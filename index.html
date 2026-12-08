@@ -239,12 +239,12 @@ tailwind.config = {
       <!-- 패널: 계산기 -->
       <section id="panel-calc" role="tabpanel" aria-label="위험물 지정수량 계산기" class="hidden">
         <div class="rounded-2xl bg-navy-900 text-white border border-slate-800 shadow-sm overflow-hidden">
-          <div class="px-5 pt-5 pb-4 border-b border-slate-800 flex items-start justify-between gap-3 flex-wrap">
-            <div>
+          <div class="px-5 pt-5 pb-4 border-b border-slate-800">
+            <div class="flex items-start justify-between gap-3">
               <h2 class="text-base sm:text-lg font-bold">위험물 지정수량 배수 간이 계산기</h2>
-              <p class="text-[12px] text-slate-400 mt-1">위험물안전관리법 시행령 별표 1의 제1~6류 대표 품목 41종. 품목별 수량을 지정수량으로 나눈 합계(ΣQ<sub>i</sub>/D<sub>i</sub>)가 1.0 이상이면 제조소등 설치 허가 대상입니다.</p>
+              <span class="text-[11px] px-2 py-1 rounded-lg bg-amber-500/15 text-amber-300 border border-amber-500/30 shrink-0">간이 판정 · 참고용</span>
             </div>
-            <span class="text-[11px] px-2 py-1 rounded-lg bg-amber-500/15 text-amber-300 border border-amber-500/30 shrink-0">간이 판정 · 참고용</span>
+            <p class="text-[12px] text-slate-400 mt-1.5 leading-relaxed">위험물안전관리법 시행령 별표 1의 제1~6류 대표 품목 41종. 품목별 수량을 지정수량으로 나눈 합계(ΣQ<sub>i</sub>/D<sub>i</sub>)가 1.0 이상이면 제조소등 설치 허가 대상입니다.</p>
           </div>
 
           <div class="p-4 sm:p-5">
@@ -869,10 +869,10 @@ const HU = (function () {
         <select class="sel col-span-2 sm:col-span-1 bg-navy-950 text-slate-100 text-xs rounded-lg border border-slate-700 px-2.5 py-2 focus:outline-none focus:border-amber-500" onchange="HU.onCalcSelect(${i},this.value)" aria-label="위험물 품목">
           ${optionsHtml(row.sel)}
         </select>
-        <input class="qty bg-navy-950 text-slate-100 text-xs rounded-lg border border-slate-700 px-2.5 py-2 focus:outline-none focus:border-amber-500 mono" type="number" min="0" step="any" inputmode="decimal" placeholder="수량" value="${esc(row.qty)}" oninput="HU.onCalcQty(${i},this.value)" aria-label="보관·취급량">
+        <input class="qty appearance-none bg-navy-950 text-slate-100 text-xs rounded-lg border border-slate-700 px-2.5 py-2 focus:outline-none focus:border-amber-500 mono" type="number" min="0" step="any" inputmode="decimal" placeholder="수량" value="${esc(row.qty)}" oninput="HU.onCalcQty(${i},this.value)" aria-label="보관·취급량">
         <div class="flex items-center gap-1">
           ${isCustom
-            ? `<input class="cbase w-16 bg-navy-950 text-slate-100 text-xs rounded-lg border border-slate-700 px-2 py-2 mono" type="number" min="0" step="any" placeholder="지정수량" value="${esc(row.base)}" oninput="HU.onCalcBase(${i},this.value)" aria-label="지정수량">
+            ? `<input class="cbase appearance-none w-16 bg-navy-950 text-slate-100 text-xs rounded-lg border border-slate-700 px-2 py-2 mono" type="number" min="0" step="any" placeholder="지정수량" value="${esc(row.base)}" oninput="HU.onCalcBase(${i},this.value)" aria-label="지정수량">
                <select class="cunit bg-navy-950 text-slate-100 text-[11px] rounded-lg border border-slate-700 px-1.5 py-2" onchange="HU.onCalcUnit(${i},this.value)" aria-label="단위">
                  <option value="kg" ${row.unit === 'kg' ? 'selected' : ''}>kg</option><option value="L" ${row.unit === 'L' ? 'selected' : ''}>L</option>
                </select>`
