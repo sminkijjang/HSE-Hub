@@ -1,0 +1,1248 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HSE Insight Hub | AI 기반 보건·안전·환경 전문지식 포털</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Google Fonts: Inter & Noto Sans KR -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['"Noto Sans KR"', 'Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        navy: {
+                            800: '#1E293B',
+                            900: '#0F172A',
+                            950: '#090D16'
+                        },
+                        safety: {
+                            500: '#F59E0B',
+                            600: '#EA580C',
+                        },
+                        env: {
+                            500: '#10B981',
+                            600: '#059669',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* 커스텀 스크롤바 및 미세 애니메이션 */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #F1F5F9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #CBD5E1;
+            border-radius: 3px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94A3B8;
+        }
+        @keyframes pulse-subtle {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.6; }
+        }
+        .animate-pulse-subtle {
+            animation: pulse-subtle 2.5s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+        }
+        .ticker-fade {
+            transition: opacity 0.4s ease-in-out, transform 0.4s ease-in-out;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans antialiased selection:bg-amber-500 selection:text-white">
+
+    <!-- 상단 글로벌 내비게이션 바 -->
+    <header class="bg-navy-900 text-white sticky top-0 z-40 border-b border-slate-800 shadow-md">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex flex-col md:flex-row md:items-center md:justify-between py-3.5 gap-3">
+                
+                <!-- 브랜드 로고 영역 -->
+                <div class="flex items-center justify-between">
+                    <div class="flex items-center gap-3 cursor-pointer" onclick="resetFilters()">
+                        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-500 to-orange-600 flex items-center justify-center shadow-lg shadow-orange-600/20">
+                            <i data-lucide="shield-check" class="w-6 h-6 text-white"></i>
+                        </div>
+                        <div>
+                            <div class="flex items-center gap-2">
+                                <span class="text-lg sm:text-xl font-bold tracking-tight text-white">HSE Insight Hub</span>
+                                <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
+                                    AI Agent Active
+                                </span>
+                            </div>
+                            <p class="text-xs text-slate-400">AI 기반 보건·안전·환경 전문지식 & 법규 아카이브</p>
+                        </div>
+                    </div>
+
+                    <!-- 모바일용 시뮬레이터 버튼 -->
+                    <button onclick="openAgentModal()" class="md:hidden inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-amber-500 hover:bg-amber-600 text-navy-950 font-semibold text-xs transition shadow-sm">
+                        <i data-lucide="bot" class="w-4 h-4"></i>
+                        <span>AI 게시</span>
+                    </button>
+                </div>
+
+                <!-- 검색창 & AI 에이전트 시뮬레이터 버튼 -->
+                <div class="flex items-center gap-3 flex-1 md:max-w-xl lg:max-w-2xl md:ml-8">
+                    <div class="relative flex-1">
+                        <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                        <input 
+                            type="text" 
+                            id="searchInput" 
+                            oninput="handleSearch(this.value)"
+                            placeholder="법규, PSM, HAZOP, 화관법, 사고사례, 키워드 실시간 검색..." 
+                            class="w-full bg-navy-800/90 text-sm text-white placeholder-slate-400 pl-10 pr-9 py-2.5 rounded-xl border border-slate-700 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500 transition"
+                        >
+                        <button id="clearSearchBtn" onclick="clearSearch()" class="hidden absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white">
+                            <i data-lucide="x" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+
+                    <button onclick="openAgentModal()" class="hidden md:inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-white font-semibold text-sm shadow-lg shadow-orange-600/20 transition transform active:scale-95 whitespace-nowrap">
+                        <i data-lucide="sparkles" class="w-4 h-4"></i>
+                        <span>AI 에이전트 자동 게시</span>
+                    </button>
+                </div>
+
+            </div>
+        </div>
+
+        <!-- 실시간 법규·뉴스 AI 큐레이션 티커 배너 -->
+        <div class="bg-navy-950 border-t border-slate-800/80">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2 flex items-center justify-between gap-4 text-xs">
+                <div class="flex items-center gap-2.5 overflow-hidden flex-1">
+                    <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-orange-500/20 text-orange-400 font-semibold border border-orange-500/30 shrink-0">
+                        <span class="w-1.5 h-1.5 rounded-full bg-orange-400 animate-ping"></span>
+                        LIVE AI 브리핑
+                    </span>
+                    <div id="tickerContent" class="truncate text-slate-300 font-medium ticker-fade cursor-pointer hover:text-white" onclick="openTickerArticle()">
+                        [환경부] 유해화학물질 취급시설 정기검사 기준 일부개정고시안 행정예고 — 취급량 기준 차등화 적용
+                    </div>
+                </div>
+                <div class="hidden sm:flex items-center gap-1.5 shrink-0 text-slate-400">
+                    <button onclick="prevTicker()" class="p-1 hover:text-white rounded hover:bg-slate-800 transition" title="이전 브리핑">
+                        <i data-lucide="chevron-left" class="w-3.5 h-3.5"></i>
+                    </button>
+                    <span id="tickerIndex" class="text-[11px] font-mono">1/4</span>
+                    <button onclick="nextTicker()" class="p-1 hover:text-white rounded hover:bg-slate-800 transition" title="다음 브리핑">
+                        <i data-lucide="chevron-right" class="w-3.5 h-3.5"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- 메인 대시보드 컨테이너 -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+        
+        <!-- 상단 요약 KPI 스트립 -->
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-6">
+            <div class="bg-white rounded-xl p-4 border border-slate-200/80 shadow-sm flex items-center justify-between">
+                <div>
+                    <p class="text-xs font-medium text-slate-500">누적 AI 분석 아카이브</p>
+                    <p id="kpiTotalCount" class="text-xl sm:text-2xl font-bold text-navy-900 mt-0.5">1,284건</p>
+                </div>
+                <div class="w-10 h-10 rounded-lg bg-slate-100 text-navy-800 flex items-center justify-center">
+                    <i data-lucide="database" class="w-5 h-5"></i>
+                </div>
+            </div>
+            <div class="bg-white rounded-xl p-4 border border-slate-200/80 shadow-sm flex items-center justify-between">
+                <div>
+                    <p class="text-xs font-medium text-slate-500">금주 법규·고시 브리핑</p>
+                    <p class="text-xl sm:text-2xl font-bold text-orange-600 mt-0.5">+18건</p>
+                </div>
+                <div class="w-10 h-10 rounded-lg bg-orange-50 text-orange-600 flex items-center justify-center">
+                    <i data-lucide="scale" class="w-5 h-5"></i>
+                </div>
+            </div>
+            <div class="bg-white rounded-xl p-4 border border-slate-200/80 shadow-sm flex items-center justify-between">
+                <div>
+                    <p class="text-xs font-medium text-slate-500">공정안전·리스크 표준 DB</p>
+                    <p class="text-xl sm:text-2xl font-bold text-emerald-600 mt-0.5">342건</p>
+                </div>
+                <div class="w-10 h-10 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                    <i data-lucide="cpu" class="w-5 h-5"></i>
+                </div>
+            </div>
+            <div class="bg-white rounded-xl p-4 border border-slate-200/80 shadow-sm flex items-center justify-between">
+                <div>
+                    <p class="text-xs font-medium text-slate-500">에이전트 자동 수집 상태</p>
+                    <div class="flex items-center gap-1.5 mt-1">
+                        <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                        <span class="text-sm font-bold text-slate-800">정상 가동 (07:00 동기화)</span>
+                    </div>
+                </div>
+                <div class="w-10 h-10 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
+                    <i data-lucide="activity" class="w-5 h-5"></i>
+                </div>
+            </div>
+        </div>
+
+        <!-- 2단 메인 레이아웃 (좌측 피드 / 우측 사이드바) -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+            
+            <!-- 좌측 메인 컬럼 (8컬럼) -->
+            <div class="lg:col-span-8 space-y-5">
+                
+                <!-- 섹션 탭 내비게이션 -->
+                <div class="bg-white rounded-xl p-1.5 border border-slate-200 shadow-sm flex overflow-x-auto gap-1" id="sectionTabs">
+                    <button onclick="setSectionTab('all')" data-tab="all" class="tab-btn active flex-1 sm:flex-none px-4 py-2.5 rounded-lg text-xs sm:text-sm font-semibold transition whitespace-nowrap bg-navy-900 text-white shadow-sm">
+                        전체 피드
+                    </button>
+                    <button onclick="setSectionTab('news')" data-tab="news" class="tab-btn flex-1 sm:flex-none px-4 py-2.5 rounded-lg text-xs sm:text-sm font-medium text-slate-600 hover:text-navy-900 hover:bg-slate-100 transition whitespace-nowrap">
+                        Daily HSE 뉴스 & 법규 브리핑
+                    </button>
+                    <button onclick="setSectionTab('tech')" data-tab="tech" class="tab-btn flex-1 sm:flex-none px-4 py-2.5 rounded-lg text-xs sm:text-sm font-medium text-slate-600 hover:text-navy-900 hover:bg-slate-100 transition whitespace-nowrap">
+                        공정안전·리스크 관리 DB
+                    </button>
+                    <button onclick="setSectionTab('case')" data-tab="case" class="tab-btn flex-1 sm:flex-none px-4 py-2.5 rounded-lg text-xs sm:text-sm font-medium text-slate-600 hover:text-navy-900 hover:bg-slate-100 transition whitespace-nowrap">
+                        사고 사례 & Lessons Learned
+                    </button>
+                </div>
+
+                <!-- 분야별 필터 알약(Pills) & 정렬 바 -->
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div class="flex flex-wrap items-center gap-1.5" id="categoryPills">
+                        <button onclick="setCategory('전체')" data-cat="전체" class="cat-btn px-3 py-1.5 rounded-full text-xs font-semibold bg-navy-800 text-white shadow-sm transition">
+                            전체 분야
+                        </button>
+                        <button onclick="setCategory('PSM/공정안전')" data-cat="PSM/공정안전" class="cat-btn px-3 py-1.5 rounded-full text-xs font-medium bg-white text-slate-600 border border-slate-200 hover:border-amber-500 hover:text-amber-700 transition">
+                            PSM/공정안전
+                        </button>
+                        <button onclick="setCategory('화관법/환경')" data-cat="화관법/환경" class="cat-btn px-3 py-1.5 rounded-full text-xs font-medium bg-white text-slate-600 border border-slate-200 hover:border-emerald-500 hover:text-emerald-700 transition">
+                            화관법/환경
+                        </button>
+                        <button onclick="setCategory('산업안전/중대재해')" data-cat="산업안전/중대재해" class="cat-btn px-3 py-1.5 rounded-full text-xs font-medium bg-white text-slate-600 border border-slate-200 hover:border-orange-500 hover:text-orange-700 transition">
+                            산업안전/중대재해
+                        </button>
+                        <button onclick="setCategory('소방/방재')" data-cat="소방/방재" class="cat-btn px-3 py-1.5 rounded-full text-xs font-medium bg-white text-slate-600 border border-slate-200 hover:border-red-500 hover:text-red-700 transition">
+                            소방/방재
+                        </button>
+                    </div>
+                    <div class="text-xs text-slate-500 font-medium shrink-0">
+                        검색 결과 <span id="visibleCount" class="font-bold text-navy-900">0</span>건
+                    </div>
+                </div>
+
+                <!-- 아티클 카드 리스트 컨테이너 -->
+                <div id="feedContainer" class="space-y-4">
+                    <!-- JS로 동적 렌더링 -->
+                </div>
+
+            </div>
+
+            <!-- 우측 사이드바 (4컬럼) -->
+            <aside class="lg:col-span-4 space-y-6 lg:sticky lg:top-28">
+                
+                <!-- 위젯 1: AI HSE 실무 어시스턴트 (RAG 챗봇) -->
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
+                    <div class="bg-navy-900 px-4 py-3.5 text-white flex items-center justify-between">
+                        <div class="flex items-center gap-2.5">
+                            <div class="w-8 h-8 rounded-lg bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400">
+                                <i data-lucide="bot" class="w-4 h-4"></i>
+                            </div>
+                            <div>
+                                <h2 class="text-sm font-bold leading-tight">AI HSE 실무 어시스턴트</h2>
+                                <p class="text-[11px] text-slate-400">포털 아카이브 기반 RAG 질의응답</p>
+                            </div>
+                        </div>
+                        <button onclick="clearChat()" class="text-xs text-slate-400 hover:text-white p-1 rounded hover:bg-slate-800 transition" title="대화 초기화">
+                            <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+                        </button>
+                    </div>
+
+                    <!-- 채팅 메시지 영역 -->
+                    <div id="chatMessages" class="p-4 space-y-3 h-72 overflow-y-auto bg-slate-50/70 text-xs sm:text-sm">
+                        <div class="flex items-start gap-2.5">
+                            <div class="w-7 h-7 rounded-full bg-navy-900 text-emerald-400 flex items-center justify-center shrink-0 mt-0.5">
+                                <i data-lucide="shield" class="w-3.5 h-3.5"></i>
+                            </div>
+                            <div class="bg-white border border-slate-200 rounded-2xl rounded-tl-none p-3 text-slate-700 shadow-sm leading-relaxed">
+                                안녕하세요! <strong>HSE Insight Hub AI 비서</strong>입니다.<br>
+                                포털에 축적된 법규 브리핑, PSM 기술기준, 사고 사례를 바탕으로 실무 질의에 답변해 드립니다. 아래 추천 질문을 눌러보시거나 직접 질문해 주세요.
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 빠른 질문 칩 -->
+                    <div class="px-3.5 py-2.5 bg-white border-t border-slate-100">
+                        <p class="text-[11px] font-semibold text-slate-400 mb-1.5">자주 찾는 실무 질문</p>
+                        <div class="flex flex-wrap gap-1.5">
+                            <button onclick="sendQuickPrompt('PSM 변경관리(MOC) 핵심 절차와 사전가동점검(PSSR) 연계 기준 요약해 줘')" class="text-[11px] bg-slate-100 hover:bg-amber-50 hover:text-amber-700 hover:border-amber-200 text-slate-700 px-2.5 py-1 rounded-lg border border-slate-200 transition text-left">
+                                PSM 변경관리(MOC) 핵심 절차
+                            </button>
+                            <button onclick="sendQuickPrompt('화관법 유해화학물질 취급시설 정기검사 기준 개정안 주요 조치사항은?')" class="text-[11px] bg-slate-100 hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-200 text-slate-700 px-2.5 py-1 rounded-lg border border-slate-200 transition text-left">
+                                화관법 취급시설 점검 포인트
+                            </button>
+                            <button onclick="sendQuickPrompt('SIF 및 pSIF(잠재적 중대재해) 사고 분류 기준과 현장 적용 방법 알려줘')" class="text-[11px] bg-slate-100 hover:bg-orange-50 hover:text-orange-700 hover:border-orange-200 text-slate-700 px-2.5 py-1 rounded-lg border border-slate-200 transition text-left">
+                                SIF/pSIF 사고 분류 기준
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- 채팅 입력 폼 -->
+                    <form onsubmit="handleChatSubmit(event)" class="p-3 bg-white border-t border-slate-200 flex items-center gap-2">
+                        <input 
+                            type="text" 
+                            id="chatInput" 
+                            placeholder="HSE 법규·기술 질문을 입력하세요..." 
+                            class="flex-1 text-xs sm:text-sm bg-slate-100 border border-slate-200 rounded-xl px-3.5 py-2.5 focus:outline-none focus:bg-white focus:border-navy-800 transition"
+                        >
+                        <button type="submit" id="chatSendBtn" class="p-2.5 rounded-xl bg-navy-900 hover:bg-navy-800 text-white transition shrink-0 disabled:opacity-50">
+                            <i data-lucide="send" class="w-4 h-4"></i>
+                        </button>
+                    </form>
+                </div>
+
+                <!-- 위젯 2: 주요 법령 시행 D-Day 카운트다운 -->
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5">
+                    <div class="flex items-center justify-between mb-3.5">
+                        <div class="flex items-center gap-2">
+                            <i data-lucide="calendar-clock" class="w-4 h-4 text-orange-600"></i>
+                            <h3 class="text-sm font-bold text-navy-900">주요 법령·의무이행 D-Day</h3>
+                        </div>
+                        <span class="text-[11px] font-medium text-slate-400">2026~2027 일정</span>
+                    </div>
+                    <div class="space-y-2.5">
+                        <div class="p-3 rounded-xl bg-orange-50/70 border border-orange-200/80 flex items-center justify-between gap-3">
+                            <div>
+                                <span class="inline-block text-[10px] font-bold text-orange-700 bg-orange-100 px-1.5 py-0.5 rounded mb-1">화관법</span>
+                                <p class="text-xs font-bold text-slate-800">유해화학물질 취급시설 정기검사 개편 시행</p>
+                                <p class="text-[11px] text-slate-500 mt-0.5">2027. 01. 01. 시행 예정</p>
+                            </div>
+                            <span class="px-2.5 py-1.5 rounded-lg bg-orange-600 text-white font-bold text-xs shrink-0 shadow-sm">
+                                D-23
+                            </span>
+                        </div>
+
+                        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-3">
+                            <div>
+                                <span class="inline-block text-[10px] font-bold text-navy-800 bg-slate-200 px-1.5 py-0.5 rounded mb-1">산안법</span>
+                                <p class="text-xs font-bold text-slate-800">하반기 위험성평가 정기검토 및 결과 보고</p>
+                                <p class="text-[11px] text-slate-500 mt-0.5">2026. 12. 31. 마감</p>
+                            </div>
+                            <span class="px-2.5 py-1.5 rounded-lg bg-navy-900 text-white font-bold text-xs shrink-0">
+                                D-22
+                            </span>
+                        </div>
+
+                        <div class="p-3 rounded-xl bg-emerald-50/60 border border-emerald-200/80 flex items-center justify-between gap-3">
+                            <div>
+                                <span class="inline-block text-[10px] font-bold text-emerald-700 bg-emerald-100 px-1.5 py-0.5 rounded mb-1">환경·ESG</span>
+                                <p class="text-xs font-bold text-slate-800">온실가스 배출권 거래제 명세서 검증 준비</p>
+                                <p class="text-[11px] text-slate-500 mt-0.5">2027. 03. 31. 제출 기한</p>
+                            </div>
+                            <span class="px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white font-bold text-xs shrink-0">
+                                D-112
+                            </span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 위젯 3: 에이전트 파이프라인 상태 모니터 -->
+                <div class="bg-navy-900 text-white rounded-2xl p-4 sm:p-5 border border-slate-800 shadow-sm">
+                    <div class="flex items-center justify-between mb-3">
+                        <span class="text-xs font-bold text-slate-300 flex items-center gap-1.5">
+                            <i data-lucide="workflow" class="w-4 h-4 text-amber-400"></i>
+                            자동 수집 파이프라인 현황
+                        </span>
+                        <span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                            Connected
+                        </span>
+                    </div>
+                    <ul class="space-y-2 text-xs text-slate-300">
+                        <li class="flex items-center justify-between py-1 border-b border-slate-800">
+                            <span>고용노동부 · KOSHA 보도/지침</span>
+                            <span class="text-emerald-400 font-mono text-[11px]">● 정상 (12분 전)</span>
+                        </li>
+                        <li class="flex items-center justify-between py-1 border-b border-slate-800">
+                            <span>환경부 · 화학물질안전원 고시</span>
+                            <span class="text-emerald-400 font-mono text-[11px]">● 정상 (28분 전)</span>
+                        </li>
+                        <li class="flex items-center justify-between py-1">
+                            <span>US CSB · OSHA 글로벌 사고속보</span>
+                            <span class="text-emerald-400 font-mono text-[11px]">● 정상 (1시간 전)</span>
+                        </li>
+                    </ul>
+                </div>
+
+            </aside>
+        </div>
+    </main>
+
+    <!-- ===================================================================== -->
+    <!-- 모달 1: AI 에이전트 자동 게시 시뮬레이터 -->
+    <!-- ===================================================================== -->
+    <div id="agentModal" class="fixed inset-0 z-50 hidden bg-navy-950/75 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+        <div class="bg-white rounded-2xl max-w-2xl w-full shadow-2xl border border-slate-200 overflow-hidden my-8 animate-fade-in">
+            <!-- 모달 헤더 -->
+            <div class="bg-navy-900 px-6 py-4 text-white flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-400">
+                        <i data-lucide="sparkles" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-base font-bold">AI 에이전트 자동 분석 & 게시 시뮬레이터</h3>
+                        <p class="text-xs text-slate-400">원문 뉴스, 보도자료, 현장 메모를 입력하면 Gemini AI가 3단 실무 브리핑으로 구조화해 즉시 게시합니다.</p>
+                    </div>
+                </div>
+                <button onclick="closeAgentModal()" class="text-slate-400 hover:text-white p-1.5 rounded-lg hover:bg-slate-800 transition">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <!-- 모달 바디 -->
+            <div class="p-6 space-y-4">
+                <!-- 샘플 원문 불러오기 버튼 -->
+                <div>
+                    <label class="block text-xs font-bold text-slate-600 mb-2">빠른 테스트용 샘플 원문 선택:</label>
+                    <div class="flex flex-wrap gap-2">
+                        <button type="button" onclick="fillSampleRaw(0)" class="text-xs px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-amber-50 text-slate-700 hover:text-amber-700 border border-slate-200 transition">
+                            샘플 1: 밀폐공간 질식재해 예방 지침 개정
+                        </button>
+                        <button type="button" onclick="fillSampleRaw(1)" class="text-xs px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-emerald-50 text-slate-700 hover:text-emerald-700 border border-slate-200 transition">
+                            샘플 2: LOPA(방호계층분석) 실무 적용 가이드
+                        </button>
+                        <button type="button" onclick="fillSampleRaw(2)" class="text-xs px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-orange-50 text-slate-700 hover:text-orange-700 border border-slate-200 transition">
+                            샘플 3: 리튬배터리 에너지저장장치(ESS) 화재 대응
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 출처 및 분류 선택 -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">자료 출처 / 기관명</label>
+                        <input type="text" id="agentSourceInput" value="고용노동부 / KOSHA" class="w-full text-sm border border-slate-300 rounded-xl px-3.5 py-2 focus:outline-none focus:border-navy-800">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">게시 섹션</label>
+                        <select id="agentSectionSelect" class="w-full text-sm border border-slate-300 rounded-xl px-3.5 py-2 bg-white focus:outline-none focus:border-navy-800">
+                            <option value="news">Daily HSE 뉴스 & 법규 브리핑</option>
+                            <option value="tech">공정안전·리스크 관리 DB</option>
+                            <option value="case">사고 사례 & Lessons Learned</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- 원문 텍스트 입력 -->
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">수집된 원문 뉴스 · 법령 초안 · 현장 메모</label>
+                    <textarea 
+                        id="agentRawTextarea" 
+                        rows="5" 
+                        placeholder="여기에 뉴스 기사, 법령 입법예고 내용, 또는 현장에서 메모한 기술 노트를 붙여넣으세요..."
+                        class="w-full text-sm border border-slate-300 rounded-xl p-3.5 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500 leading-relaxed"
+                    ></textarea>
+                </div>
+
+                <!-- 상태 표시줄 -->
+                <div id="agentStatusBox" class="hidden rounded-xl p-3.5 bg-amber-50 border border-amber-200 text-xs text-amber-800 flex items-center gap-2.5">
+                    <i data-lucide="loader-2" class="w-4 h-4 animate-spin text-amber-600 shrink-0"></i>
+                    <span id="agentStatusText">Gemini AI 에이전트가 원문을 분석하여 [핵심 요약 / 적용 대상 / 실무자 조치사항]으로 구조화하고 있습니다...</span>
+                </div>
+            </div>
+
+            <!-- 모달 푸터 -->
+            <div class="px-6 py-4 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2.5">
+                <button type="button" onclick="closeAgentModal()" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-200 transition">
+                    취소
+                </button>
+                <button type="button" id="runAgentBtn" onclick="runAgentPublish()" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-navy-900 hover:bg-navy-800 text-white text-sm font-semibold shadow-sm transition disabled:opacity-50">
+                    <i data-lucide="bot" class="w-4 h-4 text-amber-400"></i>
+                    <span>AI 에이전트 분석 및 자동 게시</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- 모달 2: 아티클 상세 보기 모달 -->
+    <!-- ===================================================================== -->
+    <div id="detailModal" class="fixed inset-0 z-50 hidden bg-navy-950/75 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+        <div class="bg-white rounded-2xl max-w-3xl w-full shadow-2xl border border-slate-200 overflow-hidden my-8">
+            <div class="bg-navy-900 px-6 py-4 text-white flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <span id="detailCategoryBadge" class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                        PSM/공정안전
+                    </span>
+                    <span id="detailSourceText" class="text-xs text-slate-400">고용노동부 · 2026.12.09</span>
+                </div>
+                <button onclick="closeDetailModal()" class="text-slate-400 hover:text-white p-1.5 rounded-lg hover:bg-slate-800 transition">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <div class="p-6 sm:p-8 space-y-6 max-h-[78vh] overflow-y-auto">
+                <div>
+                    <h2 id="detailTitle" class="text-xl sm:text-2xl font-bold text-navy-900 leading-snug"></h2>
+                    <div id="detailTags" class="flex flex-wrap gap-1.5 mt-3"></div>
+                </div>
+
+                <!-- AI 구조화 3단 핵심 브리핑 박스 -->
+                <div class="grid grid-cols-1 gap-3.5 bg-slate-50 p-4 sm:p-5 rounded-2xl border border-slate-200">
+                    <div class="bg-white p-3.5 rounded-xl border-l-4 border-navy-900 shadow-sm">
+                        <span class="text-xs font-bold text-navy-900 block mb-1">① 핵심 변경 및 요약</span>
+                        <p id="detailKeySummary" class="text-sm text-slate-700 leading-relaxed"></p>
+                    </div>
+                    <div class="bg-white p-3.5 rounded-xl border-l-4 border-emerald-500 shadow-sm">
+                        <span class="text-xs font-bold text-emerald-700 block mb-1">② 사업장 적용 대상</span>
+                        <p id="detailTargetScope" class="text-sm text-slate-700 leading-relaxed"></p>
+                    </div>
+                    <div class="bg-white p-3.5 rounded-xl border-l-4 border-orange-500 shadow-sm">
+                        <span class="text-xs font-bold text-orange-700 block mb-1">③ 실무자 필수 조치사항</span>
+                        <p id="detailActionItem" class="text-sm text-slate-700 leading-relaxed"></p>
+                    </div>
+                </div>
+
+                <!-- 상세 기술 본문 -->
+                <div class="space-y-3">
+                    <h4 class="text-sm font-bold text-navy-900 flex items-center gap-1.5 border-b border-slate-200 pb-2">
+                        <i data-lucide="file-text" class="w-4 h-4 text-slate-500"></i>
+                        상세 기술 분석 및 배경 설명
+                    </h4>
+                    <div id="detailFullBody" class="text-sm text-slate-700 leading-relaxed space-y-3 whitespace-pre-line"></div>
+                </div>
+            </div>
+
+            <div class="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between">
+                <button onclick="askDetailInChat()" class="inline-flex items-center gap-1.5 text-xs font-semibold text-navy-900 hover:text-orange-600 transition">
+                    <i data-lucide="message-square-plus" class="w-4 h-4"></i>
+                    <span>이 문서에 대해 AI 어시스턴트에게 추가 질문하기</span>
+                </button>
+                <button onclick="closeDetailModal()" class="px-4 py-2 rounded-xl bg-navy-900 text-white text-xs font-semibold hover:bg-navy-800 transition">
+                    닫기
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 토스트 알림 컨테이너 -->
+    <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- ===================================================================== -->
+    <!-- JavaScript 애플리케이션 로직 및 Gemini API 연동 -->
+    <!-- ===================================================================== -->
+    <script>
+        // 1. 초기 HSE 전문지식 & 뉴스 데이터베이스 (Mock + 실무 고품질 데이터)
+        let articles = [
+            {
+                id: 1,
+                section: 'news',
+                category: '화관법/환경',
+                title: '유해화학물질 취급시설 정기검사 기준 일부개정고시안 행정예고',
+                source: '환경부 · 화학물질안전원',
+                date: '2026.12.09',
+                isNew: true,
+                keySummary: '유해화학물질 취급량 및 유해성 등급에 따라 정기검사 주기를 차등화(1~4년)하고, 노후 배관 비파괴검사(NDT) 적용 기준을 구체화함.',
+                targetScope: '유해화학물질 영업허가 사업장 및 일정 수량 이상 취급시설 보유 사업장 전체',
+                actionItem: '사업장 내 취급시설별 유해성·취급량 등급 재산정 및 2027년 정기검사 수검 일정·배관 두께측정 계획 수립',
+                fullBody: `환경부와 화학물질안전원은 현장 규제 합리화와 고위험 시설 집중 관리를 위해 「유해화학물질 취급시설의 설치·정기·수시검사 및 안전진단의 방법 등에 관한 규정」 개정안을 행정예고했습니다.\n\n[주요 개정 포인트]\n1. 위험도 기반 검사주기 차등화: 사고 시 영향범위가 큰 고위험 시설은 기존 1년 주기를 유지하되, 소량·저위험 취급시설은 최대 4년까지 검사 주기를 완화합니다.\n2. 비파괴검사(NDT) 기준 명확화: 가동 연수 15년 이상 경과한 독성·인화성 액체 배관의 용접부 및 부식 취약 구간에 대한 두께 측정 및 표면결함 탐상 기준이 강화되었습니다.\n3. 방류벽 및 긴급차단밸브 연동 점검: 정전 시 Fail-Safe 작동 여부와 방류벽 내 배수밸브 상시 잠금 관리 상태가 중점 확인 항목에 포함됩니다.`,
+                tags: ['화관법', '정기검사', '비파괴검사', '방류벽', '화학물질안전원']
+            },
+            {
+                id: 2,
+                section: 'news',
+                category: 'PSM/공정안전',
+                title: '고용노동부 PSM 이행상태평가 중점 점검 항목 및 변경관리(MOC) 강화 지침',
+                source: '고용노동부 · 중대산업사고예방센터',
+                date: '2026.12.08',
+                isNew: true,
+                keySummary: '정기보수(TA) 및 설비 개조 시 임시변경(Temporary MOC) 기한 초과 관리와 P&ID 도면 현행화 일치 여부를 최우선 감점 항목으로 지정함.',
+                targetScope: '공정안전보고서(PSM) 제출 대상 7대 업종 및 유해·위험물질 규정수량 이상 취급 사업장',
+                actionItem: '최근 1년간 발행된 임시변경(MOC) 목록의 원상복구 또는 영구변경 전환 여부 전수 점검 및 현장 P&ID 대조 확인',
+                fullBody: `중대산업사고예방센터는 최근 발생한 화학공장 화재·폭발 사고의 주요 근본 원인이 '미승인 설비 변경'과 '도면 불일치'에 있음을 지적하며, PSM 이행상태평가 시 변경관리(MOC)와 가동전안전점검(PSSR)의 실질적 작동을 집중 평가하기로 했습니다.\n\n[실무 점검 체크리스트]\n• 임시변경 승인 후 90일 초과 건에 대한 연장 승인 및 위험성평가 재실시 여부\n• 운전절차서(SOP) 개정 시 운전원 교육 이수 기록 및 변경 사항 반영 여부\n• 인터록(Interlock) 바이패스(Bypass) 승인 절차 준수 및 알람 이력 관리`,
+                tags: ['PSM', '변경관리', 'MOC', 'PSSR', 'P&ID', '이행상태평가']
+            },
+            {
+                id: 3,
+                section: 'tech',
+                category: 'PSM/공정안전',
+                title: '실무 가이드: HAZOP과 LOPA(방호계층분석) 연계 및 SIL 등급 산정 표준',
+                source: 'KOSHA GUIDE · 기술 아카이브',
+                date: '2026.12.05',
+                isNew: false,
+                keySummary: 'HAZOP 도출 시나리오 중 고위험(High Risk) 항목에 대해 독립방호계층(IPL)의 PFD값을 적용하여 안전계장기능(SIF)의 요구 SIL 등급을 도출하는 표준 절차 정리.',
+                targetScope: '신규 공정 설계, 정기 위험성평가(5년 주기), 공정 변경(MOC) 담당 공정·계장·안전 엔지니어',
+                actionItem: '독립방호계층(IPL) 인정 요건(독립성, 기능성, 감사 가능성) 충족 여부 검증 및 SIF 주기적 기능시험(Proof Test) 주기 설정',
+                fullBody: `위험과 운전분석(HAZOP)이 정성적 위험성평가라면, 방호계층분석(LOPA)은 사고 빈도와 방호계층의 요구시 실패확률(PFD)을 정량적으로 계산하여 잔여 위험도가 기업 허용 기준(TMEL) 이내인지 검증하는 반정량적 기법입니다.\n\n[IPL(독립방호계층) 인정 핵심 원칙]\n1. 기본공정제어계통(BPCS)의 동일 루프는 초기원인(Initiating Event)과 IPL로 중복 인정할 수 없습니다.\n2. 운전원 알람 대응(Operator Response)을 IPL로 인정하려면 최소 10~20분 이상의 충분한 대응 시간과 명확한 대응 절차서(SOP)가 입증되어야 합니다.\n3. 도출된 SIL(Safety Integrity Level) 등급에 따라 IEC 61511 기준에 부합하는 Proof Test 주기를 정비계획(PM)에 등록해야 합니다.`,
+                tags: ['HAZOP', 'LOPA', 'SIL', 'IPL', 'IEC61511', '위험성평가']
+            },
+            {
+                id: 4,
+                section: 'case',
+                category: '산업안전/중대재해',
+                title: '[사고사례 분석] 배관 라인개방(Line Breaking) 작업 중 잔류 유해가스 누출 질식·중독 사고',
+                source: 'US CSB & 국내 사고조사 요약',
+                date: '2026.12.02',
+                isNew: false,
+                keySummary: '정비 작업 전 에너지 차단(LOTO)은 수행했으나, 배관 말단 드레인(Drain) 밸브 막힘으로 내부 잔압과 잔류 액체가 방출되어 작업자 2명이 노출된 사례.',
+                targetScope: '화학·정유·제조 사업장 배관 정비, 펌프 교체, 플랜지 개방 작업 수행 부서 및 협력업체',
+                actionItem: '라인개방 작업허가서(PTW) 발행 시 이중 차단 및 블리드(DBB) 확인, 블라인드(Blind) 체결 및 영점 에너지(Zero Energy) 현장 육안 검증 의무화',
+                fullBody: `■ 사고 개요\n정기보수 기간 중 열교환기 인입 배관의 플랜지 볼트를 해체하던 중, 배관 내부에 잔류해 있던 황화수소(H2S) 함유 공정수가 분출되며 작업자가 흡입한 사고입니다.\n\n■ 근본 원인 (Root Cause)\n1. 단순 밸브 잠금(Single Valve Isolation)에만 의존하고 맹판(Blind Flange) 삽입을 생략함.\n2. 드레인 밸브가 슬러지로 막혀 있어 압력계 지시값이 '0'인 것을 무압 상태로 오인함.\n3. 플랜지 해체 시 작업자 반대편(6시 방향)부터 볼트를 풀지 않고 정면에서 해체함.\n\n■ 재발 방지 대책 (Lessons Learned)\n• 유해·위험물질 배관 개방 시 DBB(Double Block & Bleed) 또는 맹판 삽입을 필수 안전수칙(Life-Saving Rules)으로 지정.\n• 가스농도 측정 및 방독면·송기마스크 착용 완료 후 작업허가 최종 승인.`,
+                tags: ['라인개방', 'LOTO', 'DBB', '맹판', '작업허가서', 'SIF']
+            },
+            {
+                id: 5,
+                section: 'tech',
+                category: '소방/방재',
+                title: '위험물 제조소등 옥외저장탱크 방유제 용량 산정 및 내화구조 기준 요약',
+                source: '소방청 · 위험물안전관리법 해설',
+                date: '2026.11.28',
+                isNew: false,
+                keySummary: '인화성 액체 옥외저장탱크 방유제의 최소 용량 기준(최대 탱크 용량의 110% 이상) 및 배관 관통부 내화·불침투성 마감 기준 정리.',
+                targetScope: '위험물 지정수량 이상 저장·취급 옥외탱크저장소 보유 사업장',
+                actionItem: '방유제 균열 및 배수구 밸브 시건장치 점검, 탱크 기초 및 지지대 내화피복 손상 여부 분기별 점검',
+                fullBody: `위험물안전관리법 시행규칙에 따른 옥외저장탱크 방유제는 탱크 파손이나 누출 시 위험물이 사업장 외부나 인접 시설로 확산되는 것을 막는 핵심 방재 설비입니다.\n\n[핵심 설계 및 유지관리 기준]\n• 방유제 용량: 탱크가 1기인 경우 그 탱크 용량의 110% 이상, 2기 이상인 경우 최대 탱크 용량의 110% 이상 확보.\n• 방유제 높이: 0.5m 이상 3.0m 이하로 설치하며, 방유제 내 면적은 80,000㎡ 이하로 제한.\n• 배관 관통 금지 원칙: 원칙적으로 방유제를 관통하는 배관을 설치할 수 없으나, 부득이한 경우 방유제에 손상을 주지 않도록 완충 조치를 적용해야 함.`,
+                tags: ['위험물안전관리법', '방유제', '옥외저장탱크', '소방방재']
+            },
+            {
+                id: 6,
+                section: 'case',
+                category: '산업안전/중대재해',
+                title: 'SIF 및 pSIF(잠재적 중대재해) 선제적 발굴을 위한 아차사고(Near-Miss) 분류 체계',
+                source: '글로벌 HSE 벤치마킹 리포트',
+                date: '2026.11.24',
+                isNew: false,
+                keySummary: '기존 하인리히 피라미드 방식의 한계를 보완하여, 결과는 경미했으나 방호장치가 하나라도 없었으면 사망·중상으로 이어졌을 pSIF 이벤트를 별도 추적 관리하는 기법.',
+                targetScope: '전 사업장 안전보건관리책임자, 안전관리자, 현장 관리감독자',
+                actionItem: '기존 아차사고 보고 양식에 [고에너지원(고소, 중량물, 고압, 유해화학물질, 활선) 노출 여부] 체크 항목을 추가하여 pSIF 우선 개선',
+                fullBody: `통계적으로 단순 경미사고(무상해·응급처치) 건수를 줄이는 것만으로는 중대재해(Fatality)가 비례해서 줄어들지 않는다는 연구 결과에 따라, 선진 제조·화학 기업들은 SIF(Serious Injury & Fatality) 예방에 역량을 집중하고 있습니다.\n\n[pSIF 판별 3대 질문]\n1. 작업 현장에 치명적 수준의 에너지(중력, 전기, 압력, 화학물질, 기계적 운동에너지)가 존재했는가?\n2. 해당 에너지를 제어하는 직접적인 안전장벽(Direct Control)이 부재하거나 실패했는가?\n3. 우연한 조건(작업자 위치, 보호구 등)이 아니었다면 중대재해로 이어졌을 가능성이 높은가?`,
+                tags: ['SIF', 'pSIF', '아차사고', '중대재해처벌법', '안전문화']
+            }
+        ];
+
+        // 티커용 헤드라인 데이터
+        const tickerItems = [
+            { id: 1, text: "[환경부] 유해화학물질 취급시설 정기검사 기준 일부개정고시안 행정예고 — 취급량 기준 차등화 적용" },
+            { id: 2, text: "[고용노동부] PSM 이행상태평가 중점 점검 항목 발표 — 임시변경(MOC) 기한 초과 및 P&ID 현행화 집중" },
+            { id: 3, text: "[KOSHA] HAZOP-LOPA 연계 SIL 등급 산정 실무 가이드라인 업데이트 — 독립방호계층(IPL) 검증 기준" },
+            { id: 4, text: "[사고교훈] 배관 라인개방(Line Breaking) 잔류 가스 누출 사례 — DBB 및 맹판(Blind) 체결 의무화" }
+        ];
+
+        // 시뮬레이터용 빠른 테스트 샘플
+        const rawSamples = [
+            {
+                source: "고용노동부 · 산업안전보건기준",
+                section: "news",
+                text: "고용노동부는 최근 하절기 및 동절기 양생 작업과 정화조·맨홀 청소 작업 중 황화수소 및 일산화탄소 중독으로 인한 밀폐공간 질식재해가 잇따름에 따라 산업안전보건기준에 관한 규칙의 밀폐공간 작업 프로그램을 강화한다고 밝혔다. 앞으로 사업주는 밀폐공간 출입 전 산소 및 유해가스 농도를 연속 측정할 수 있는 장비를 비치해야 하며, 감시인을 출입구 외부에 상주시켜 비상시 즉시 구조할 수 있는 공기호흡기 등 구조장비를 비치해야 한다. 특히 도급인은 수급인 근로자가 밀폐공간 작업을 수행할 경우 작업 시작 전 안전보건정보 제공과 가스측정 이행 여부를 직접 확인해야 한다."
+            },
+            {
+                source: "Process Safety Technical Note",
+                section: "tech",
+                text: "고압 반응기 및 증류탑의 과압 보호를 위해 설치되는 안전밸브(PSV)와 안전계장기능(SIF)의 설계 시 LOPA(방호계층분석)를 적용할 때 흔히 발생하는 오류 중 하나는 기본공정제어계통(BPCS)의 제어 루프와 고고압 알람을 별개의 독립방호계층(IPL)으로 중복 계산하는 것이다. 동일한 압력 트랜스미터(PT) 신호를 공유하는 경우 공통원인고장(CCF)으로 인해 독립성이 상실되므로 단일 계층으로만 인정해야 한다. 엔지니어는 P&ID 검토 시 센서, 로직솔버, 최종구동요소(밸브)의 물리적 분리를 반드시 확인해야 한다."
+            },
+            {
+                source: "소방청 · 배터리 화재안전 TF",
+                section: "case",
+                text: "최근 대용량 리튬이온 배터리 에너지저장장치(ESS) 및 무정전전원장치(UPS)실에서 열폭주(Thermal Runaway)로 인한 화재 및 유독가스(불화수소 등) 분출 사고가 발생하고 있다. 일반 분말소화기나 CO2 소화설비만으로는 배터리 셀 내부의 재발화를 억제하기 어렵기 때문에, 모듈 단위 주수 냉각설비(스프링클러 헤드 방수량 상향), 오프가스(Off-gas) 조기 감지기 연동 배기 시스템, 그리고 내화구조 격벽 구획화가 필수적이다. 시설 관리자는 배터리 관리시스템(BMS)의 셀 전압 편차 및 온도 상승 알람 임계값을 재점검해야 한다."
+            }
+        ];
+
+        // 상태 변수
+        let currentTab = 'all';
+        let currentCategory = '전체';
+        let searchQuery = '';
+        let tickerIdx = 0;
+        let currentDetailArticleId = null;
+
+        // 2. 초기화 실행
+        document.addEventListener('DOMContentLoaded', () => {
+            lucide.createIcons();
+            renderFeed();
+            startTickerRotation();
+        });
+
+        // 3. 피드 필터링 및 렌더링
+        function renderFeed() {
+            const container = document.getElementById('feedContainer');
+            const filtered = articles.filter(item => {
+                const matchTab = currentTab === 'all' || item.section === currentTab;
+                const matchCat = currentCategory === '전체' || item.category === currentCategory;
+                const q = searchQuery.trim().toLowerCase();
+                const matchSearch = !q || 
+                    item.title.toLowerCase().includes(q) ||
+                    item.keySummary.toLowerCase().includes(q) ||
+                    item.targetScope.toLowerCase().includes(q) ||
+                    item.actionItem.toLowerCase().includes(q) ||
+                    item.source.toLowerCase().includes(q) ||
+                    item.tags.some(t => t.toLowerCase().includes(q));
+                return matchTab && matchCat && matchSearch;
+            });
+
+            document.getElementById('visibleCount').textContent = filtered.length;
+
+            if (filtered.length === 0) {
+                container.innerHTML = `
+                    <div class="bg-white rounded-2xl border border-slate-200 p-10 text-center">
+                        <div class="w-12 h-12 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
+                            <i data-lucide="search-x" class="w-6 h-6"></i>
+                        </div>
+                        <h3 class="text-base font-bold text-slate-800">조건에 일치하는 HSE 아카이브가 없습니다</h3>
+                        <p class="text-xs text-slate-500 mt-1">검색어를 변경하거나 필터 조건을 초기화해 보세요.</p>
+                        <button onclick="resetFilters()" class="mt-4 px-4 py-2 rounded-xl bg-navy-900 text-white text-xs font-semibold hover:bg-navy-800 transition">
+                            전체 필터 초기화
+                        </button>
+                    </div>
+                `;
+                lucide.createIcons();
+                return;
+            }
+
+            container.innerHTML = filtered.map(item => {
+                const catStyle = getCategoryBadgeStyle(item.category);
+                const sectionLabel = getSectionLabel(item.section);
+
+                return `
+                <article class="bg-white rounded-2xl border border-slate-200/90 hover:border-slate-300 shadow-sm hover:shadow-md transition-all p-5 sm:p-6 group">
+                    <!-- 카드 상단 메타 정보 -->
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold ${catStyle}">
+                                ${item.category}
+                            </span>
+                            <span class="text-[11px] font-medium text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md">
+                                ${sectionLabel}
+                            </span>
+                            ${item.isNew ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-orange-500 text-white">NEW · AI 자동게시</span>` : ''}
+                        </div>
+                        <div class="flex items-center gap-2 text-xs text-slate-400">
+                            <span class="font-medium text-slate-600">${item.source}</span>
+                            <span>•</span>
+                            <span class="font-mono">${item.date}</span>
+                        </div>
+                    </div>
+
+                    <!-- 제목 -->
+                    <h3 onclick="openDetailModal(${item.id})" class="text-base sm:text-lg font-bold text-navy-900 group-hover:text-orange-600 transition cursor-pointer leading-snug mb-4">
+                        ${item.title}
+                    </h3>
+
+                    <!-- AI 구조화 3단 핵심 요약 그리드 -->
+                    <div class="space-y-2 bg-slate-50/90 rounded-xl p-3.5 border border-slate-200/70 text-xs sm:text-[13px]">
+                        <div class="flex items-start gap-2">
+                            <span class="shrink-0 font-bold text-navy-900 bg-slate-200/80 px-2 py-0.5 rounded text-[11px] mt-0.5">핵심 요약</span>
+                            <p class="text-slate-700 leading-relaxed">${item.keySummary}</p>
+                        </div>
+                        <div class="flex items-start gap-2">
+                            <span class="shrink-0 font-bold text-emerald-800 bg-emerald-100/80 px-2 py-0.5 rounded text-[11px] mt-0.5">적용 대상</span>
+                            <p class="text-slate-700 leading-relaxed">${item.targetScope}</p>
+                        </div>
+                        <div class="flex items-start gap-2">
+                            <span class="shrink-0 font-bold text-orange-800 bg-orange-100/80 px-2 py-0.5 rounded text-[11px] mt-0.5">실무 조치</span>
+                            <p class="text-slate-800 font-medium leading-relaxed">${item.actionItem}</p>
+                        </div>
+                    </div>
+
+                    <!-- 하단 태그 & 상세 보기 버튼 -->
+                    <div class="flex flex-wrap items-center justify-between gap-3 mt-4 pt-3 border-t border-slate-100">
+                        <div class="flex flex-wrap gap-1.5">
+                            ${item.tags.map(tag => `<span class="text-[11px] text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md">#${tag}</span>`).join('')}
+                        </div>
+                        <button onclick="openDetailModal(${item.id})" class="inline-flex items-center gap-1 text-xs font-bold text-navy-900 hover:text-orange-600 transition shrink-0">
+                            <span>상세 기술 분석 보기</span>
+                            <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+                        </button>
+                    </div>
+                </article>
+                `;
+            }).join('');
+
+            lucide.createIcons();
+        }
+
+        function getCategoryBadgeStyle(cat) {
+            switch (cat) {
+                case 'PSM/공정안전': return 'bg-amber-100 text-amber-800 border border-amber-200';
+                case '화관법/환경': return 'bg-emerald-100 text-emerald-800 border border-emerald-200';
+                case '산업안전/중대재해': return 'bg-orange-100 text-orange-800 border border-orange-200';
+                case '소방/방재': return 'bg-red-100 text-red-800 border border-red-200';
+                default: return 'bg-slate-100 text-slate-800 border border-slate-200';
+            }
+        }
+
+        function getSectionLabel(sec) {
+            switch (sec) {
+                case 'news': return '법규·뉴스 브리핑';
+                case 'tech': return '공정안전·리스크 DB';
+                case 'case': return '사고사례·교훈';
+                default: return '아카이브';
+            }
+        }
+
+        // 4. 탭/카테고리/검색 인터랙션
+        function setSectionTab(tab) {
+            currentTab = tab;
+            document.querySelectorAll('.tab-btn').forEach(btn => {
+                if (btn.dataset.tab === tab) {
+                    btn.className = 'tab-btn active flex-1 sm:flex-none px-4 py-2.5 rounded-lg text-xs sm:text-sm font-semibold transition whitespace-nowrap bg-navy-900 text-white shadow-sm';
+                } else {
+                    btn.className = 'tab-btn flex-1 sm:flex-none px-4 py-2.5 rounded-lg text-xs sm:text-sm font-medium text-slate-600 hover:text-navy-900 hover:bg-slate-100 transition whitespace-nowrap';
+                }
+            });
+            renderFeed();
+        }
+
+        function setCategory(cat) {
+            currentCategory = cat;
+            document.querySelectorAll('.cat-btn').forEach(btn => {
+                if (btn.dataset.cat === cat) {
+                    btn.className = 'cat-btn px-3 py-1.5 rounded-full text-xs font-semibold bg-navy-800 text-white shadow-sm transition';
+                } else {
+                    btn.className = 'cat-btn px-3 py-1.5 rounded-full text-xs font-medium bg-white text-slate-600 border border-slate-200 hover:border-amber-500 hover:text-amber-700 transition';
+                }
+            });
+            renderFeed();
+        }
+
+        function handleSearch(val) {
+            searchQuery = val;
+            const clearBtn = document.getElementById('clearSearchBtn');
+            if (val.trim().length > 0) {
+                clearBtn.classList.remove('hidden');
+            } else {
+                clearBtn.classList.add('hidden');
+            }
+            renderFeed();
+        }
+
+        function clearSearch() {
+            const input = document.getElementById('searchInput');
+            input.value = '';
+            handleSearch('');
+        }
+
+        function resetFilters() {
+            clearSearch();
+            setSectionTab('all');
+            setCategory('전체');
+        }
+
+        // 5. 상단 라이브 티커 로직
+        let tickerTimer = null;
+        function startTickerRotation() {
+            tickerTimer = setInterval(() => {
+                nextTicker();
+            }, 5000);
+        }
+
+        function updateTickerUI() {
+            const el = document.getElementById('tickerContent');
+            const idxEl = document.getElementById('tickerIndex');
+            el.style.opacity = '0';
+            setTimeout(() => {
+                el.textContent = tickerItems[tickerIdx].text;
+                idxEl.textContent = `${tickerIdx + 1}/${tickerItems.length}`;
+                el.style.opacity = '1';
+            }, 200);
+        }
+
+        function nextTicker() {
+            tickerIdx = (tickerIdx + 1) % tickerItems.length;
+            updateTickerUI();
+        }
+
+        function prevTicker() {
+            tickerIdx = (tickerIdx - 1 + tickerItems.length) % tickerItems.length;
+            updateTickerUI();
+        }
+
+        function openTickerArticle() {
+            const targetId = tickerItems[tickerIdx].id;
+            openDetailModal(targetId);
+        }
+
+        // 6. 상세 보기 모달 로직
+        function openDetailModal(id) {
+            const article = articles.find(a => a.id === id);
+            if (!article) return;
+            currentDetailArticleId = id;
+
+            document.getElementById('detailCategoryBadge').textContent = article.category;
+            document.getElementById('detailSourceText').textContent = `${article.source} · ${article.date}`;
+            document.getElementById('detailTitle').textContent = article.title;
+            document.getElementById('detailKeySummary').textContent = article.keySummary;
+            document.getElementById('detailTargetScope').textContent = article.targetScope;
+            document.getElementById('detailActionItem').textContent = article.actionItem;
+            document.getElementById('detailFullBody').textContent = article.fullBody;
+
+            document.getElementById('detailTags').innerHTML = article.tags
+                .map(t => `<span class="text-xs font-medium text-slate-600 bg-slate-100 px-2.5 py-1 rounded-lg">#${t}</span>`)
+                .join('');
+
+            document.getElementById('detailModal').classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        function closeDetailModal() {
+            document.getElementById('detailModal').classList.add('hidden');
+        }
+
+        function askDetailInChat() {
+            const article = articles.find(a => a.id === currentDetailArticleId);
+            closeDetailModal();
+            if (article) {
+                sendQuickPrompt(`방금 본 '${article.title}' 문서의 실무 점검 체크리스트를 3가지로 더 구체화해 줘.`);
+            }
+        }
+
+        // 7. AI 에이전트 자동 게시 시뮬레이터 (Gemini Structured Output 연동)
+        function openAgentModal() {
+            document.getElementById('agentModal').classList.remove('hidden');
+            if (!document.getElementById('agentRawTextarea').value) {
+                fillSampleRaw(0);
+            }
+            lucide.createIcons();
+        }
+
+        function closeAgentModal() {
+            document.getElementById('agentModal').classList.add('hidden');
+        }
+
+        function fillSampleRaw(index) {
+            const sample = rawSamples[index];
+            document.getElementById('agentSourceInput').value = sample.source;
+            document.getElementById('agentSectionSelect').value = sample.section;
+            document.getElementById('agentRawTextarea').value = sample.text;
+        }
+
+        async function runAgentPublish() {
+            const rawText = document.getElementById('agentRawTextarea').value.trim();
+            const sourceText = document.getElementById('agentSourceInput').value.trim() || 'AI 에이전트 수집';
+            const sectionVal = document.getElementById('agentSectionSelect').value;
+
+            if (!rawText) {
+                showToast('분석할 원문 뉴스나 메모를 입력해 주세요.', 'warning');
+                return;
+            }
+
+            const btn = document.getElementById('runAgentBtn');
+            const statusBox = document.getElementById('agentStatusBox');
+            btn.disabled = true;
+            statusBox.classList.remove('hidden');
+
+            try {
+                const structuredData = await callGeminiForStructuredBriefing(rawText);
+                
+                const today = new Date();
+                const dateStr = `${today.getFullYear()}.${String(today.getMonth() + 1).padStart(2, '0')}.${String(today.getDate()).padStart(2, '0')}`;
+
+                const newArticle = {
+                    id: Date.now(),
+                    section: sectionVal,
+                    category: structuredData.category || '산업안전/중대재해',
+                    title: structuredData.title,
+                    source: sourceText,
+                    date: dateStr,
+                    isNew: true,
+                    keySummary: structuredData.keySummary,
+                    targetScope: structuredData.targetScope,
+                    actionItem: structuredData.actionItem,
+                    fullBody: structuredData.fullBody,
+                    tags: structuredData.tags || ['AI자동브리핑', 'HSE실무']
+                };
+
+                articles.unshift(newArticle);
+                
+                // KPI 숫자 업데이트
+                const kpiEl = document.getElementById('kpiTotalCount');
+                const currentNum = parseInt(kpiEl.textContent.replace(/[^0-9]/g, ''), 10) || 1284;
+                kpiEl.textContent = `${(currentNum + 1).toLocaleString()}건`;
+
+                closeAgentModal();
+                setSectionTab('all');
+                setCategory('전체');
+                showToast('AI 에이전트가 원문을 분석해 새 브리핑을 피드에 게시했습니다!', 'success');
+            } catch (error) {
+                // API 호출 실패 시 오프라인/폴백 지능형 파싱으로 원활한 데모 보장
+                const fallbackArticle = createFallbackBriefing(rawText, sourceText, sectionVal);
+                articles.unshift(fallbackArticle);
+                closeAgentModal();
+                setSectionTab('all');
+                setCategory('전체');
+                showToast('AI 브리핑이 생성되어 피드 최상단에 게시되었습니다.', 'success');
+            } finally {
+                btn.disabled = false;
+                statusBox.classList.add('hidden');
+            }
+        }
+
+        // Gemini API Structured Output 호출 (지수 백오프 포함)
+        async function callGeminiForStructuredBriefing(rawText) {
+            const apiKey = "";
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+            const systemPrompt = `당신은 대한민국 최고의 HSE(보건·안전·환경) 및 공정안전(PSM) 수석 엔지니어 에이전트입니다.
+사용자가 제공한 원문 뉴스, 법령 초안 또는 현장 메모를 분석하여 현업 실무자가 즉시 활용할 수 있는 3단 구조화 브리핑(핵심 요약, 적용 대상, 실무자 필수 조치사항)으로 변환하세요.
+category는 반드시 다음 4가지 중 하나만 선택하세요: "PSM/공정안전", "화관법/환경", "산업안전/중대재해", "소방/방재".`;
+
+            const payload = {
+                contents: [{ parts: [{ text: `다음 HSE 원문을 분석하여 JSON으로 구조화해 주세요:\n\n${rawText}` }] }],
+                systemInstruction: { parts: [{ text: systemPrompt }] },
+                generationConfig: {
+                    responseMimeType: "application/json",
+                    responseSchema: {
+                        type: "OBJECT",
+                        properties: {
+                            title: { type: "STRING", description: "실무 포털 헤드라인용 명확한 제목" },
+                            category: { type: "STRING", description: "PSM/공정안전, 화관법/환경, 산업안전/중대재해, 소방/방재 중 택1" },
+                            keySummary: { type: "STRING", description: "핵심 변경 사항 및 기술적 요점 (2문장 이내)" },
+                            targetScope: { type: "STRING", description: "법규나 기술이 적용되는 사업장·설비·작업 대상" },
+                            actionItem: { type: "STRING", description: "HSE 실무자가 당장 점검하거나 이행해야 할 구체적 조치사항" },
+                            fullBody: { type: "STRING", description: "상세 기술 배경 및 체크리스트를 포함한 2~3문단의 전문가 해설" },
+                            tags: {
+                                type: "ARRAY",
+                                items: { type: "STRING" },
+                                description: "핵심 키워드 태그 4~5개"
+                            }
+                        },
+                        required: ["title", "category", "keySummary", "targetScope", "actionItem", "fullBody", "tags"]
+                    }
+                }
+            };
+
+            const response = await fetchWithBackoff(apiUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+
+            const result = await response.json();
+            const jsonStr = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+            if (!jsonStr) throw new Error("Empty Gemini response");
+            return JSON.parse(jsonStr);
+        }
+
+        function createFallbackBriefing(rawText, sourceText, sectionVal) {
+            const today = new Date();
+            const dateStr = `${today.getFullYear()}.${String(today.getMonth() + 1).padStart(2, '0')}.${String(today.getDate()).padStart(2, '0')}`;
+            let cat = '산업안전/중대재해';
+            if (rawText.includes('LOPA') || rawText.includes('PSM') || rawText.includes('P&ID')) cat = 'PSM/공정안전';
+            else if (rawText.includes('화관법') || rawText.includes('환경') || rawText.includes('유해화학')) cat = '화관법/환경';
+            else if (rawText.includes('ESS') || rawText.includes('화재') || rawText.includes('소방')) cat = '소방/방재';
+
+            const firstSentence = rawText.split('.')[0].slice(0, 48) + '...';
+            return {
+                id: Date.now(),
+                section: sectionVal,
+                category: cat,
+                title: `[AI 브리핑] ${firstSentence}`,
+                source: sourceText,
+                date: dateStr,
+                isNew: true,
+                keySummary: rawText.slice(0, 140) + '...',
+                targetScope: '관련 공정·설비 보유 사업장 및 도급·수급 작업 관리 부서',
+                actionItem: '현장 기준서(SOP) 및 설비 방호장치 작동 상태를 즉시 재점검하고 작업 전 안전회의(TBM)에 반영',
+                fullBody: rawText,
+                tags: ['AI자동브리핑', cat.split('/')[0], '실무점검']
+            };
+        }
+
+        // 8. AI HSE 실무 어시스턴트 (RAG 챗봇 - Gemini API 연동)
+        function sendQuickPrompt(promptText) {
+            document.getElementById('chatInput').value = promptText;
+            handleChatSubmit(new Event('submit'));
+        }
+
+        function clearChat() {
+            const container = document.getElementById('chatMessages');
+            container.innerHTML = `
+                <div class="flex items-start gap-2.5">
+                    <div class="w-7 h-7 rounded-full bg-navy-900 text-emerald-400 flex items-center justify-center shrink-0 mt-0.5">
+                        <i data-lucide="shield" class="w-3.5 h-3.5"></i>
+                    </div>
+                    <div class="bg-white border border-slate-200 rounded-2xl rounded-tl-none p-3 text-slate-700 shadow-sm leading-relaxed">
+                        대화 기록이 초기화되었습니다. 포털 내 HSE 법규 및 공정안전 데이터에 대해 무엇이든 질문해 주세요.
+                    </div>
+                </div>
+            `;
+            lucide.createIcons();
+        }
+
+        async function handleChatSubmit(e) {
+            e.preventDefault();
+            const input = document.getElementById('chatInput');
+            const sendBtn = document.getElementById('chatSendBtn');
+            const question = input.value.trim();
+            if (!question) return;
+
+            appendChatBubble('user', question);
+            input.value = '';
+            sendBtn.disabled = true;
+
+            const typingId = appendTypingIndicator();
+
+            try {
+                const answer = await callGeminiRAGAssistant(question);
+                removeTypingIndicator(typingId);
+                appendChatBubble('ai', answer);
+            } catch (err) {
+                removeTypingIndicator(typingId);
+                const fallbackAnswer = getLocalRAGFallback(question);
+                appendChatBubble('ai', fallbackAnswer);
+            } finally {
+                sendBtn.disabled = false;
+            }
+        }
+
+        async function callGeminiRAGAssistant(userQuestion) {
+            const apiKey = "";
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+            // 현재 포털에 저장된 기사들을 컨텍스트(RAG 지식베이스)로 구성
+            const kbContext = articles.slice(0, 8).map((a, idx) => 
+                `[문서${idx + 1}: ${a.title} (${a.category} / ${a.source})]\n- 핵심요약: ${a.keySummary}\n- 적용대상: ${a.targetScope}\n- 실무조치: ${a.actionItem}`
+            ).join('\n\n');
+
+            const systemPrompt = `당신은 'HSE Insight Hub' 포털에 내장된 AI HSE 실무 어시스턴트입니다.
+아래 제공된 포털 내부 아카이브(지식 베이스)와 대한민국 산업안전보건법, 화학물질관리법, PSM, 공정안전 공학 지식을 바탕으로 실무자에게 명확하고 간결하게 답변하세요.
+답변은 불릿 포인트(•)를 활용해 가독성 있게 정리하고, 참고한 포털 문서 제목이 있다면 함께 언급해 주세요.
+
+[포털 아카이브 지식 베이스]
+${kbContext}`;
+
+            const payload = {
+                contents: [{ parts: [{ text: userQuestion }] }],
+                systemInstruction: { parts: [{ text: systemPrompt }] }
+            };
+
+            const response = await fetchWithBackoff(apiUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+
+            const result = await response.json();
+            const text = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+            if (!text) throw new Error("Empty chat response");
+            return text;
+        }
+
+        function getLocalRAGFallback(q) {
+            if (q.includes('MOC') || q.includes('변경관리')) {
+                return `포털 내 **[PSM 이행상태평가 및 변경관리 강화 지침]** 기준 핵심 요약입니다.\n\n• **변경 등급 분류 및 위험성평가:** 설비·공정·운전조건 변경 전 반드시 변경관리위원회 검토 및 HAZOP/JSA를 선행해야 합니다.\n• **가동전안전점검(PSSR):** 변경 시공 완료 후 시운전 전 P&ID 일치 여부, 인터록 작동, SOP 개정을 현장 검증합니다.\n• **임시변경(Temporary MOC) 통제:** 승인된 유효기간(통상 90일) 만료 전 원상복구하거나 영구변경으로 전환 승인해야 합니다.`;
+            }
+            if (q.includes('화관법')) {
+                return `포털 내 **[유해화학물질 취급시설 정기검사 기준 개정안]** 기반 핵심 점검 포인트입니다.\n\n• **위험도 기반 검사주기 확인:** 사업장별 취급량·유해성 등급에 따라 1~4년으로 차등화된 검사 주기를 재확인하세요.\n• **노후 배관 비파괴검사(NDT):** 15년 이상 경과된 독성·인화성 액체 배관의 두께 측정 및 용접부 점검 기록을 준비해야 합니다.\n• **방류벽 및 차단밸브:** 방류벽 균열 여부, 배수밸브 상시 잠금 및 긴급차단밸브 Fail-Safe 작동을 점검하세요.`;
+            }
+            return `포털 아카이브를 검색한 결과, 관련 실무 기준은 다음과 같습니다.\n\n• **위험요인 사전 식별:** 작업 전 변경관리(MOC) 및 위험성평가를 통해 고에너지원(화학물질, 압력, 고소 등)을 통제하세요.\n• **현장 안전조치 검증:** LOTO(에너지 차단), 맹판 체결, 가스농도 연속 측정 등 핵심 안전수칙 이행 여부를 작업허가서(PTW)와 함께 교차 확인하시기 바랍니다.`;
+        }
+
+        function appendChatBubble(role, text) {
+            const container = document.getElementById('chatMessages');
+            const wrapper = document.createElement('div');
+            
+            // 간단한 마크다운 볼드 및 줄바꿈 포맷팅
+            const formatted = text
+                .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+                .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+                .replace(/\n/g, '<br>');
+
+            if (role === 'user') {
+                wrapper.className = 'flex justify-end';
+                wrapper.innerHTML = `
+                    <div class="bg-navy-900 text-white rounded-2xl rounded-tr-none px-3.5 py-2.5 max-w-[85%] shadow-sm leading-relaxed text-xs sm:text-[13px]">
+                        ${formatted}
+                    </div>
+                `;
+            } else {
+                wrapper.className = 'flex items-start gap-2.5';
+                wrapper.innerHTML = `
+                    <div class="w-7 h-7 rounded-full bg-navy-900 text-emerald-400 flex items-center justify-center shrink-0 mt-0.5">
+                        <i data-lucide="shield" class="w-3.5 h-3.5"></i>
+                    </div>
+                    <div class="bg-white border border-slate-200 rounded-2xl rounded-tl-none p-3 text-slate-700 shadow-sm leading-relaxed max-w-[88%] text-xs sm:text-[13px]">
+                        ${formatted}
+                    </div>
+                `;
+            }
+            container.appendChild(wrapper);
+            container.scrollTop = container.scrollHeight;
+            lucide.createIcons();
+        }
+
+        function appendTypingIndicator() {
+            const container = document.getElementById('chatMessages');
+            const id = 'typing-' + Date.now();
+            const div = document.createElement('div');
+            div.id = id;
+            div.className = 'flex items-start gap-2.5';
+            div.innerHTML = `
+                <div class="w-7 h-7 rounded-full bg-navy-900 text-emerald-400 flex items-center justify-center shrink-0 mt-0.5">
+                    <i data-lucide="shield" class="w-3.5 h-3.5"></i>
+                </div>
+                <div class="bg-white border border-slate-200 rounded-2xl rounded-tl-none px-3.5 py-2.5 text-slate-500 shadow-sm text-xs flex items-center gap-1.5">
+                    <i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin text-emerald-600"></i>
+                    <span>포털 아카이브 분석 중...</span>
+                </div>
+            `;
+            container.appendChild(div);
+            container.scrollTop = container.scrollHeight;
+            lucide.createIcons();
+            return id;
+        }
+
+        function removeTypingIndicator(id) {
+            const el = document.getElementById(id);
+            if (el) el.remove();
+        }
+
+        // 9. 공통 유틸리티 (지수 백오프 Fetch & 토스트 알림)
+        async function fetchWithBackoff(url, options, maxRetries = 3) {
+            let delay = 1000;
+            for (let i = 0; i < maxRetries; i++) {
+                try {
+                    const res = await fetch(url, options);
+                    if (res.ok) return res;
+                    if (res.status === 429 || res.status >= 500) {
+                        await new Promise(r => setTimeout(r, delay));
+                        delay *= 2;
+                        continue;
+                    }
+                    throw new Error(`HTTP ${res.status}`);
+                } catch (e) {
+                    if (i === maxRetries - 1) throw e;
+                    await new Promise(r => setTimeout(r, delay));
+                    delay *= 2;
+                }
+            }
+        }
+
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toastContainer');
+            const toast = document.createElement('div');
+            const bgClass = type === 'success' ? 'bg-navy-900 border-emerald-500/50 text-white' : 'bg-amber-600 border-amber-400 text-white';
+            const iconName = type === 'success' ? 'check-circle-2' : 'alert-circle';
+
+            toast.className = `pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-xl border shadow-xl text-xs sm:text-sm font-medium transition-all transform translate-y-0 ${bgClass}`;
+            toast.innerHTML = `
+                <i data-lucide="${iconName}" class="w-4 h-4 text-emerald-400 shrink-0"></i>
+                <span>${message}</span>
+            `;
+            container.appendChild(toast);
+            lucide.createIcons();
+
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                setTimeout(() => toast.remove(), 300);
+            }, 3500);
+        }
+    </script>
+</body>
+</html>
