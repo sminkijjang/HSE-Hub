@@ -71,8 +71,8 @@ tailwind.config = {
     .print-hide, header, nav, aside, footer, #toastContainer { display: none !important; }
     main { padding: 0 !important; max-width: none !important; }
     #contentCol { display: block !important; width: 100% !important; }
-    #panel-laws { display: block !important; }
-    #panel-chem { display: block !important; }
+    /* 인쇄할 때는 지금 보고 있는 패널만 출력한다(다른 탭 패널을 강제로 끌어오면 빈 페이지·중복 출력이 생긴다) */
+    #contentCol > section.hidden { display: none !important; }
     #panel-laws > div { border: 0 !important; box-shadow: none !important; border-radius: 0 !important; }
     #lawReport { padding: 0 !important; }
     #lawReport .rounded-2xl { box-shadow: none !important; border-color: #cbd5e1 !important; }
@@ -1702,9 +1702,9 @@ if (document.readyState !== 'loading') HU.boot();
 </script>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
-<script src="laws.js?v=20261209-14"></script>
+<script src="laws.js?v=20261210-08"></script>
 <script src="board.js?v=20261209-16"></script>
-<script src="chem.js?v=20261209-16"></script>
+<script src="chem.js?v=20261210-08"></script>
 <script src="admin.js?v=20261209-14"></script>
 <script src="agent.js?v=20261209-15"></script>
 <script>

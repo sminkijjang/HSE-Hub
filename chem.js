@@ -92,27 +92,55 @@ const HC = (function () {
   .chem-sec{font-size:11.5px;line-height:1.65;white-space:pre-wrap;word-break:break-word;color:#334155;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:.6rem;padding:8px 10px;max-height:180px;overflow:auto}
   .print-only{display:none}
   @media print{
-    @page{size:A4;margin:11mm}
-    html,body{background:#fff!important}
-    body *{visibility:hidden!important}
-    #panel-chem, #panel-chem *{visibility:visible!important}
+    @page{size:A4;margin:10mm}
+    html,body{background:#fff!important;height:auto!important}
     .print-hide{display:none!important}
-    #panel-chem{position:absolute;left:0;top:0;width:100%;padding:0!important;margin:0!important}
-    #chemRoot > div{border:0!important;box-shadow:none!important;border-radius:0!important}
-    #chemBody{padding:0!important}
+    /* 화학물질 보고서 인쇄 — 화학 패널만 인쇄 흐름에 남긴다.
+       (visibility로 숨기면 숨은 패널이 자리를 그대로 차지해 뒤쪽에 빈 페이지가 생긴다) */
+    body.print-chem header, body.print-chem nav, body.print-chem footer, body.print-chem #toastContainer,
+    body.print-chem #kpiSection, body.print-chem #sideCol, body.print-chem #contentCol > section:not(#panel-chem){display:none!important}
+    body.print-chem main{padding:0!important;margin:0!important;max-width:none!important}
+    body.print-chem #contentCol{display:block!important;width:100%!important;margin:0!important;padding:0!important}
+    body.print-chem #panel-chem{display:block!important;position:static!important;width:auto!important;padding:0!important;margin:0!important}
+    body.print-chem #chemRoot > div{border:0!important;box-shadow:none!important;border-radius:0!important;overflow:visible!important}
+    body.print-chem #chemBody{padding:0!important}
+    /* body 클래스가 없는 인쇄(Ctrl+P 등)에서도 같은 화면이 나가도록 :has로 한 번 더 건다 */
+    body:has(#panel-chem:not(.hidden)) header, body:has(#panel-chem:not(.hidden)) nav,
+    body:has(#panel-chem:not(.hidden)) footer, body:has(#panel-chem:not(.hidden)) #toastContainer,
+    body:has(#panel-chem:not(.hidden)) #kpiSection, body:has(#panel-chem:not(.hidden)) #sideCol,
+    body:has(#panel-chem:not(.hidden)) #contentCol > section:not(#panel-chem){display:none!important}
+    body:has(#panel-chem:not(.hidden)) main{padding:0!important;margin:0!important;max-width:none!important}
+    body:has(#panel-chem:not(.hidden)) #contentCol{display:block!important;width:100%!important;margin:0!important;padding:0!important}
+    body:has(#panel-chem:not(.hidden)) #panel-chem{display:block!important;position:static!important;width:auto!important;padding:0!important;margin:0!important}
+    body:has(#panel-chem:not(.hidden)) #chemRoot > div{border:0!important;box-shadow:none!important;border-radius:0!important;overflow:visible!important}
+    body:has(#panel-chem:not(.hidden)) #chemBody{padding:0!important}
+
     .print-only{display:block!important}
     #chemReportTitle{display:block!important}
-    #chemTable{font-size:8.6px}
-    #chemTable th{background:#0F172A!important;color:#fff!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-    #chemTable td{border-color:#CBD5E1!important}
-    #chemTable td.mono{white-space:nowrap}
-    #chemTable th,#chemTable td{padding:5px 6px}
+    #chemReport{display:block!important}
+    #chemSummary{break-inside:avoid;page-break-inside:avoid}
+    /* 9열 비교 요약표 — 인쇄 폭에 고정 배치하고 모든 열을 페이지 안에 넣는다 */
     #chemTableWrap{overflow:visible!important;border-color:#94A3B8!important}
-    #chemTable td.chem-name{position:static!important;box-shadow:none!important}
+    #chemTable{width:100%!important;min-width:0!important;max-width:100%!important;table-layout:fixed;font-size:8px}
+    #chemTable, #chemTable *{font-size:8px!important;line-height:1.35!important}
+    #chemTable col.c0{width:12%} #chemTable col.c1{width:8%} #chemTable col.c2{width:5%}
+    #chemTable col.c3{width:12%} #chemTable col.c4{width:10%} #chemTable col.c5{width:16%}
+    #chemTable col.c6{width:11%} #chemTable col.c7{width:6%} #chemTable col.c8{width:9%}
+    #chemTable col.c9{width:11%}
+    #chemTable th,#chemTable td{padding:3px 4px!important;white-space:normal!important;word-break:break-word;overflow-wrap:anywhere;vertical-align:top}
+    #chemTable th{background:#0F172A!important;color:#fff!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    #chemTable td{border-color:#CBD5E1!important;border-top:1px solid #CBD5E1!important}
+    #chemTable td.mono{white-space:normal!important}
+    #chemTable td.chem-name{position:static!important;box-shadow:none!important;min-width:0!important}
+    #chemTable thead{display:table-header-group}
+    #chemTable tr{break-inside:avoid;page-break-inside:avoid}
+    #chemTable .chem-badge{font-size:7px!important;padding:0 3px!important;white-space:normal}
     .chem-card{break-inside:avoid;page-break-inside:avoid;border-color:#94A3B8!important;box-shadow:none!important}
     .chem-card summary{pointer-events:none}
     .chem-badge{border:1px solid #CBD5E1!important;color:#0F172A!important;background:#F8FAFC!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    .chem-sec{max-height:none!important;overflow:visible!important}
     details.chem-card > div{display:block!important}
+    #chemFooter{break-inside:avoid;page-break-inside:avoid}
   }`;
 
   /* ---------------- UI shell ---------------- */
@@ -200,6 +228,14 @@ const HC = (function () {
     paintChips();
     bind();
     initSupabase();
+    /* 브라우저 메뉴·Ctrl+P로 인쇄해도 화학 패널만 깔끔하게 나가도록 */
+    window.addEventListener('beforeprint', () => {
+      if ((state.results || []).length) {
+        document.querySelectorAll('#panel-chem details.chem-card').forEach((d) => { d.open = true; });
+      }
+      setPrintState(true);
+    });
+    window.addEventListener('afterprint', () => setPrintState(false));
   }
 
   function paintChips() {
@@ -553,6 +589,7 @@ const HC = (function () {
       </div>
       <div id="chemTableWrap">
         <table id="chemTable">
+          <colgroup><col class="c0"><col class="c1"><col class="c2"><col class="c3"><col class="c4"><col class="c5"><col class="c6"><col class="c7"><col class="c8"><col class="c9"></colgroup>
           <thead><tr>
             <th>물질명</th><th>CAS No.</th><th>함유량</th><th>화관법<br><span class="font-normal text-[9.5px]">고유번호·지정</span></th><th>함량기준(%)<br><span class="font-normal text-[9.5px]">이상이면 규제</span></th><th>산안법</th><th>위험물안전관리법</th><th>고압가스</th><th>환경법</th><th>관리의무</th>
           </tr></thead>
@@ -776,7 +813,31 @@ const HC = (function () {
     if (!(state.results || []).length) return;
     document.querySelectorAll('#panel-chem details.chem-card').forEach((d) => { d.open = true; });
     renderReportTitle();
+    setPrintState(true);
     setTimeout(() => window.print(), 150);
+  }
+
+  /* 인쇄용 페이지 설정·본문 격리는 인쇄하는 동안에만 건다.
+     (A4 가로 @page는 문서 전체에 걸리므로 인쇄 직전에 넣고 afterprint에서 걷어낸다) */
+  const PRINT_PAGE_ID = 'chemPrintPage';
+  function setPrintPage(on) {
+    const old = document.getElementById(PRINT_PAGE_ID);
+    if (on) {
+      if (old) return;
+      const s = document.createElement('style');
+      s.id = PRINT_PAGE_ID;
+      s.textContent = '@media print{@page{size:A4 landscape;margin:10mm}}';
+      document.head.appendChild(s);
+    } else if (old) {
+      old.remove();
+    }
+  }
+  function setPrintState(on) {
+    const panel = $('panel-chem');
+    const active = !!(panel && !panel.classList.contains('hidden'));
+    const hasReport = (state.results || []).length > 0;
+    document.body.classList.toggle('print-chem', !!(on && active));
+    setPrintPage(!!(on && active && hasReport));
   }
 
   /* ---------------- MSDS ---------------- */

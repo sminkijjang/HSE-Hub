@@ -1057,10 +1057,12 @@ module.exports = async function handler(req, res) {
     domestic: kr,
     intl,
     kosha: (kosha && kosha.guides) || [],
+    koshaAbolished: (kosha && kosha.abolished) || [],
     counts: {
       domestic: kr.length,
       intl: intl.length,
       kosha: ((kosha && kosha.guides) || []).length,
+      koshaAbolished: ((kosha && kosha.abolished) || []).length,
       koshaLive: (kosha && kosha.live && kosha.live.count) || 0
     },
     notes,
@@ -1074,7 +1076,7 @@ module.exports = async function handler(req, res) {
     elapsedMs: nowMs() - started
   };
 
-  if (kr.length || intl.length || data.kosha.length) cache.set(key, { t: nowMs(), data });
+  if (kr.length || intl.length || data.kosha.length || data.koshaAbolished.length) cache.set(key, { t: nowMs(), data });
   res.setHeader('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=600');
   res.status(200).json(data);
 };

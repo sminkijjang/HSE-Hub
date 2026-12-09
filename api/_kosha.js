@@ -360,6 +360,8 @@ async function searchKosha(query, opts) {
 
   idx.forEach((g) => {
     if (guides.length >= limit) return;
+    /* 폐지 지침은 현행 '권고' 목록에 섞지 않는다(abolished로 따로 돌려준다) */
+    if (g.status === '폐지') return;
     add({ ...g });
   });
 
@@ -404,21 +406,25 @@ async function searchKosha(query, opts) {
     }
   }
 
+  const toGuide = (g) => ({
+    code: g.code || '',
+    name: g.name,
+    field: g.cat || '',
+    sub: g.sub || '',
+    status: g.status || '현행',
+    date: g.date || '',
+    section: g.section || '',
+    excerpt: g.excerpt || '',
+    summary: g.summary && !/^연관검색어/.test(g.summary) ? String(g.summary).slice(0, 220) : '',
+    url: g.url || PORTAL_URL,
+    source: g.source || 'index'
+  });
+
   return {
     query,
-    guides: guides.map((g) => ({
-      code: g.code || '',
-      name: g.name,
-      field: g.cat || '',
-      sub: g.sub || '',
-      status: g.status || '현행',
-      date: g.date || '',
-      section: g.section || '',
-      excerpt: g.excerpt || '',
-      summary: g.summary && !/^연관검색어/.test(g.summary) ? String(g.summary).slice(0, 220) : '',
-      url: g.url || PORTAL_URL,
-      source: g.source || 'index'
-    })),
+    guides: guides.map(toGuide),
+    /* 폐지된 지침은 현행 권고 건수와 섞지 않고 참고용으로만 따로 전달한다 */
+    abolished: idx.filter((g) => g.status === '폐지').slice(0, 3).map(toGuide),
     live: Array.isArray(liveResult)
       ? { ok: true, count: liveResult.length }
       : { ok: false, error: liveResult && liveResult.error, count: 0 },

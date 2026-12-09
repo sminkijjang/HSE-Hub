@@ -393,6 +393,17 @@ const HL = (function () {
   function liveDom(q) { const d = liveData(q); return (d && d.domestic) || []; }
   function liveIntl(q) { const d = liveData(q); return (d && d.intl) || []; }
   function liveKosha(q) { const d = liveData(q); return (d && d.kosha) || []; }
+  /** 폐지된 KOSHA GUIDE인가 */
+  function isAbolishedGuide(g) {
+    return /^폐지/.test(String((g && g.status) || '').replace(/\s+/g, ''));
+  }
+  /** ④ KOSHA GUIDE[권고]에 실제로 표시되는 현행 지침 — 폐지는 권고 건수에서 뺀다 */
+  function koshaCurrent(q) { return liveKosha(q).filter((g) => !isAbolishedGuide(g)); }
+  /** 폐지된 지침(참고용) — 권고로 세지 않고 따로 표시한다 */
+  function koshaAbolished(q) {
+    const d = liveData(q);
+    return (((d && d.koshaAbolished) || []).filter(isAbolishedGuide));
+  }
   /** KOSHA GUIDE 카드 본문 — 규정명 반복·개정 이력 머리말은 걷어낸다 */
   function koshaBody(g) {
     let b = String(g.excerpt || g.summary || '').trim();
@@ -422,17 +433,29 @@ const HL = (function () {
     return state.scope === 'all' || state.scope === scope;
   }
 
-  function liveBadge() {
+  /* 보고서에 실제로 표시되는 건수 — ①②③④의 목록과 같은 기준으로 센다.
+     (요약·상태줄이 본문보다 많은 수를 보여 주지 않도록 한 군데에서 계산한다) */
+  function reportCounts(m) {
+    return {
+      dom: scopeIncluded('kr') ? domAll(m).length : 0,
+      intl: scopeIncluded('intl') ? (m.intlItems.length + liveIntl(m.q).length) : 0,
+      kosha: scopeIncluded('kr') ? koshaCurrent(m.q).length : 0
+    };
+  }
+
+  function liveBadge(m) {
     if (live.loading && live.q === state.q) {
       return `<span class="inline-flex items-center gap-1.5 rounded-full bg-sky-50 border border-sky-200 text-sky-800 text-[11px] font-semibold px-2.5 py-1">
         <span class="w-2 h-2 rounded-full bg-sky-500 animate-pulse"></span>실시간 법령·KOSHA GUIDE 조회 중…</span>`;
     }
     if (live.data && live.q === state.q) {
-      const n = (live.data.domestic || []).length;
-      const m = (live.data.intl || []).length;
-      const k = (live.data.kosha || []).length;
+      const c = m ? reportCounts(m) : { dom: 0, intl: 0, kosha: 0 };
+      const parts = [];
+      if (scopeIncluded('kr')) parts.push(`국내 조문 ${c.dom}`);
+      if (scopeIncluded('intl')) parts.push(`해외 ${c.intl}`);
+      if (scopeIncluded('kr')) parts.push(`KOSHA GUIDE ${c.kosha}`);
       return `<span class="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-semibold px-2.5 py-1">
-        <span class="w-2 h-2 rounded-full bg-emerald-500"></span>실시간 조회 완료 · 국내 조문 ${n} · 해외 ${m} · KOSHA GUIDE ${k}</span>`;
+        <span class="w-2 h-2 rounded-full bg-emerald-500"></span>실시간 조회 완료 · ${parts.join(' · ')} <span class="font-normal text-emerald-700">(보고서 반영 기준)</span></span>`;
     }
     if (live.error && live.q === state.q) {
       return `<span class="inline-flex items-center gap-1.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-semibold px-2.5 py-1">실시간 조회 실패 · 큐레이션 결과만 표시</span>`;
@@ -450,6 +473,11 @@ const HL = (function () {
   }
 
   function reportHeader(m) {
+    const sourceLine = state.scope === 'intl'
+      ? 'eCFR (29·40 CFR) · EUR-Lex · OSHA'
+      : state.scope === 'kr'
+        ? '국가법령정보센터 · KOSHA GUIDE'
+        : '법령정보센터 · eCFR · KOSHA';
     return `
     <div class="law-print-block rounded-2xl bg-gradient-to-br from-navy-900 to-navy-800 text-white p-5 sm:p-6 shadow-sm">
       <div class="flex items-start justify-between gap-3 flex-wrap">
@@ -457,7 +485,7 @@ const HL = (function () {
           <p class="text-[11px] font-semibold text-amber-300 tracking-wide">통합 법규 검토 보고서 · INTEGRATED LEGAL REVIEW</p>
           <h2 class="mt-1 text-xl sm:text-2xl font-bold tracking-tight break-words">${esc(m.q)}</h2>
           <p class="mt-1.5 text-[12px] text-slate-300 break-keep">${m.main ? esc(m.main.label) : '검색어 기반 통합 검토 (큐레이션 + 실시간 법령 + KOSHA GUIDE)'}</p>
-          <div class="mt-2 print-hide">${liveBadge()}</div>
+          <div class="mt-2 print-hide">${liveBadge(m)}</div>
         </div>
         <div class="flex gap-2 shrink-0 print-hide">
           <button type="button" onclick="HL.print()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white/10 hover:bg-white/20 border border-white/20 text-[12px] font-semibold transition">
@@ -474,7 +502,7 @@ const HL = (function () {
         <div class="rounded-lg bg-white/5 border border-white/10 px-3 py-2"><dt class="text-slate-400">검색어</dt><dd class="font-semibold mt-0.5 break-all">${esc(m.q)}</dd></div>
         <div class="rounded-lg bg-white/5 border border-white/10 px-3 py-2"><dt class="text-slate-400">적용 범위</dt><dd class="font-semibold mt-0.5">${esc(SCOPE_LABEL[state.scope])}</dd></div>
         <div class="rounded-lg bg-white/5 border border-white/10 px-3 py-2"><dt class="text-slate-400">생성 기준일</dt><dd class="font-semibold mt-0.5">${esc(today())}</dd></div>
-        <div class="rounded-lg bg-white/5 border border-white/10 px-3 py-2"><dt class="text-slate-400">실시간 출처</dt><dd class="font-semibold mt-0.5">법령정보센터 · eCFR · KOSHA</dd></div>
+        <div class="rounded-lg bg-white/5 border border-white/10 px-3 py-2"><dt class="text-slate-400">실시간 출처</dt><dd class="font-semibold mt-0.5">${esc(sourceLine)}</dd></div>
       </dl>
     </div>`;
   }
@@ -491,9 +519,11 @@ const HL = (function () {
   /* ① 통합 검토 보고서 — 개요 · 핵심 의무·수치 · 국내/해외/KOSHA 비교 */
   function renderSummary(m) {
     const t = m.main;
-    const ld = liveDom(m.q);
-    const li = liveIntl(m.q);
-    const lk = liveKosha(m.q);
+    /* 범위 필터: 선택한 범위에 속하지 않는 근거는 ①단계에서부터 가져오지 않는다 */
+    const ld = scopeIncluded('kr') ? liveDom(m.q) : [];
+    const li = scopeIncluded('intl') ? liveIntl(m.q) : [];
+    const lk = scopeIncluded('kr') ? koshaCurrent(m.q) : [];
+    const lkAbolished = scopeIncluded('kr') ? koshaAbolished(m.q) : [];
 
     const shortLaw = (n) => String(n || '')
       .replace(/산업안전보건기준에 관한 규칙/g, '안전보건규칙')
@@ -513,54 +543,78 @@ const HL = (function () {
     const items = [];
     /* 실시간 조문에 수치·주기가 없으면 큐레이션 주기 표기를 빌려온다 */
     const curatedOf = (lawName, no) => (m.domItems || []).find((d) => norm(d.law.name) === norm(lawName) && norm(d.art.no) === norm(no));
-    ld.slice(0, 5).forEach((x) => {
-      const core = (x.keyClauses || [])[0];
-      const figs = (x.figures || []).slice(0, 4);
-      const cur = curatedOf(x.law, x.no);
-      items.push({
-        head: `${x.law} ${x.no}(${x.title || ''})`,
-        shortHead: `${shortLaw(x.law)} ${x.no}`,
-        body: (core && core.text) || x.excerpt || '',
-        figures: figs.length ? figs : (cur && cur.art.period && cur.art.period.length <= 30 ? [cur.art.period] : []),
-        url: lawArticleUrl(x.law, x.no) || x.url
+    if (scopeIncluded('kr')) {
+      ld.slice(0, 5).forEach((x) => {
+        const core = (x.keyClauses || [])[0];
+        const figs = (x.figures || []).slice(0, 4);
+        const cur = curatedOf(x.law, x.no);
+        items.push({
+          head: `${x.law} ${x.no}(${x.title || ''})`,
+          shortHead: `${shortLaw(x.law)} ${x.no}`,
+          body: (core && core.text) || x.excerpt || '',
+          figures: figs.length ? figs : (cur && cur.art.period && cur.art.period.length <= 30 ? [cur.art.period] : []),
+          url: lawArticleUrl(x.law, x.no) || x.url
+        });
       });
-    });
-    if (!items.length) {
-      m.domItems.slice(0, 4).forEach((it) => items.push({
-        head: `${it.law.name} ${it.art.no}(${it.art.title || ''})`,
-        shortHead: `${shortLaw(it.law.name)} ${it.art.no}`,
-        body: it.art.point || '',
-        figures: [it.art.period, it.art.target].filter(Boolean),
-        url: lawArticleUrl(it.law.name, it.art.no) || it.art.url
+      if (!items.length) {
+        m.domItems.slice(0, 4).forEach((it) => items.push({
+          head: `${it.law.name} ${it.art.no}(${it.art.title || ''})`,
+          shortHead: `${shortLaw(it.law.name)} ${it.art.no}`,
+          body: it.art.point || '',
+          figures: [it.art.period, it.art.target].filter(Boolean),
+          url: lawArticleUrl(it.law.name, it.art.no) || it.art.url
+        }));
+      }
+    } else {
+      /* 해외법 범위 — 같은 표를 해외 조항 단위로 채운다 */
+      m.intlItems.forEach((it) => it.clauses.slice(0, 2).forEach((c) => items.push({
+        head: `${it.std.name} ${c.ref}`,
+        shortHead: c.title,
+        body: c.point || c.compare || '',
+        figures: [],
+        url: ecfrUrl(it.std.name) || it.std.url
+      })));
+      li.slice(0, 3).forEach((x) => items.push({
+        head: `${x.ref} ${x.heading || ''}`.trim(),
+        shortHead: x.heading || '',
+        body: x.excerpt || '',
+        figures: [],
+        url: x.url
       }));
     }
     const koshaTop = lk[0] || null;
     const intlTop = li[0] || null;
     const intlCurated = m.intlItems[0] || null;
 
-    const domCount = m.domItems.length + ld.length;
-    const intlCount = m.intlItems.length + li.length;
-    const koshaCount = lk.length;
+    /* 건수는 ②③④에 실제로 표시되는 목록과 같은 기준(reportCounts)으로 센다 */
+    const c = reportCounts(m);
+    const domCount = c.dom, intlCount = c.intl, koshaCount = c.kosha;
     const top = items[0];
 
     let overview;
-    if (top) {
-      const fig = top.figures.join(' · ');
-      overview = `「${m.q}」에 대해 국내 조문 ${domCount}건 · 해외 기준 ${intlCount}건 · KOSHA GUIDE ${koshaCount}건을 대조했습니다. 국내 핵심 근거는 ${top.head}이며, ${fig ? '조문에 명시된 수치·주기는 ' + fig + '입니다.' : '세부 요건은 아래 표와 ②의 조문 본문에서 확인하세요.'}`
+    if (scopeIncluded('kr') && top) {
+      const fig = top.figures.filter(Boolean).join(' · ');
+      const parts = [];
+      if (domCount) parts.push(`국내 조문 ${domCount}건`);
+      if (intlCount) parts.push(`해외 기준 ${intlCount}건`);
+      if (koshaCount) parts.push(`KOSHA GUIDE ${koshaCount}건`);
+      overview = `「${m.q}」에 대해 ${parts.join(' · ')}을 대조했습니다. 국내 핵심 근거는 ${top.head}이며, ${fig ? '조문에 명시된 수치·주기는 ' + fig + '입니다.' : '세부 요건은 아래 표와 ②의 조문 본문에서 확인하세요.'}`
         + (koshaTop ? ` KOSHA ${koshaTop.code || ''}「${koshaTop.name}」은 같은 주제의 권고 기술지침입니다.` : '')
-        + (intlTop || intlCurated ? ` 해외 기준(${intlTop ? (intlTop.ref || '') + ' ' + (intlTop.heading || '') : intlCurated.std.name})과 비교해 설계·서면절차 요건을 보완하세요.` : '');
-    } else if (t) {
-      overview = t.headline || '';
+        + (scopeIncluded('intl') && (intlTop || intlCurated) ? ` 해외 기준(${intlTop ? (intlTop.ref || '') + ' ' + (intlTop.heading || '') : intlCurated.std.name})과 비교해 설계·서면절차 요건을 보완하세요.` : '');
+    } else if (scopeIncluded('intl') && (intlTop || intlCurated)) {
+      const src = intlTop ? `${intlTop.ref || ''} ${intlTop.heading || ''}`.trim() : `${intlCurated.std.name} — ${intlCurated.std.title}`;
+      overview = `「${m.q}」에 대해 해외 기준 ${intlCount}건을 정리했습니다. 핵심 조항은 ${src}입니다. 국내 법적 의무는 범위를 '🇰🇷 국내법'으로 바꿔 확인하세요.`;
+    } else if (scopeIncluded('kr') && t && t.headline) {
+      overview = t.headline;
     } else {
-      overview = `「${m.q}」에 대한 실시간 법령 조회 결과가 아직 없습니다. 검색어를 조문·물질·작업 유형 중심으로 바꾸거나 ⑤의 공식 사이트 검색을 이용하세요.`;
+      overview = `「${m.q}」에 대해 이 범위에서 매칭된 근거가 아직 없습니다. 검색어를 ${scopeIncluded('intl') ? '영문 규정명·조항 번호' : '조문·물질·작업 유형'} 중심으로 바꾸거나 ⑤의 공식 사이트 검색을 이용하세요.`;
     }
 
-    const counts = [
-      ['국내 법령 조문', `${domCount}건`, 'law'],
-      ['해외 기준(eCFR)', `${intlCount}건`, 'intl'],
-      ['KOSHA GUIDE', live.loading && live.q === m.q ? '조회 중' : `${koshaCount}건`, 'kosha']
-    ];
-    const countHtml = `<div class="grid grid-cols-3 gap-2 mb-3">
+    const counts = [];
+    if (scopeIncluded('kr')) counts.push(['국내 법령 조문', `${domCount}건`, 'law']);
+    if (scopeIncluded('intl')) counts.push(['해외 기준(eCFR)', `${intlCount}건`, 'intl']);
+    if (scopeIncluded('kr')) counts.push(['KOSHA GUIDE', live.loading && live.q === m.q ? '조회 중' : `${koshaCount}건`, 'kosha']);
+    const countHtml = `<div class="mb-3" style="display:grid;grid-template-columns:repeat(${Math.max(1, counts.length)},minmax(0,1fr));gap:.5rem">
       ${counts.map(([label, v, kind]) => `<div class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
         <p class="text-[10.5px] font-semibold text-slate-500">${esc(label)}</p>
         <p class="text-[15px] font-bold ${kind === 'kosha' ? 'text-emerald-700' : kind === 'intl' ? 'text-sky-700' : 'text-navy-900'}">${esc(v)}</p>
@@ -575,27 +629,53 @@ const HL = (function () {
         <td class="py-2 text-orange-800 font-semibold break-keep whitespace-nowrap">${esc(it.figures.join(' · ') || '—')}</td>
       </tr>`).join('');
 
-    const compare = `
-      <div class="mt-3 grid grid-cols-1 sm:grid-cols-3 gap-2">
+    const compareBlocks = [];
+    if (scopeIncluded('kr')) compareBlocks.push(`
         <div class="rounded-xl border border-amber-200 bg-amber-50/60 p-3">
           <p class="text-[11px] font-bold text-amber-900">⚖️ 국내법 · 법적 의무 <span class="font-normal">${domCount}건</span></p>
-          <p class="mt-1 text-[11.5px] text-slate-700 leading-relaxed break-keep">${top ? esc(top.shortHead + ' — ' + trim(top.body, 80)) : '국내 조문 미검출'}</p>
-        </div>
+          <p class="mt-1 text-[11.5px] text-slate-700 leading-relaxed break-keep">${top && domCount ? esc(top.shortHead + ' — ' + trim(top.body, 80)) : '국내 조문 미검출'}</p>
+        </div>`);
+    if (scopeIncluded('intl')) compareBlocks.push(`
         <div class="rounded-xl border border-sky-200 bg-sky-50/60 p-3">
           <p class="text-[11px] font-bold text-sky-900">🌐 해외 기준 · 비교 참고 <span class="font-normal">${intlCount}건</span></p>
           <p class="mt-1 text-[11.5px] text-slate-700 leading-relaxed break-keep">${intlTop ? esc(`${intlTop.ref || ''} ${intlTop.heading || ''} — ${trim(intlTop.excerpt, 80)}`) : (intlCurated ? esc(`${intlCurated.std.name} — ${intlCurated.std.title}`) : '해외 기준 미검출')}</p>
-        </div>
+        </div>`);
+    if (scopeIncluded('kr')) compareBlocks.push(`
         <div class="rounded-xl border border-emerald-200 bg-emerald-50/60 p-3">
           <p class="text-[11px] font-bold text-emerald-900">📘 KOSHA GUIDE · 권고 <span class="font-normal">${koshaCount}건</span></p>
           <p class="mt-1 text-[11.5px] text-slate-700 leading-relaxed break-keep">${koshaTop ? esc(`${koshaTop.code || ''} ${koshaTop.name} — ${trim(koshaBrief(koshaTop), 80)}`) : '권고 지침 미검출'}</p>
-        </div>
+          ${lkAbolished.length ? `<p class="mt-1 text-[10.5px] text-slate-500 break-keep">폐지 ${lkAbolished.length}건은 권고 건수에서 제외하고 ④에 참고용으로 따로 표시했습니다.</p>` : ''}
+        </div>`);
+    const compareTitle = state.scope === 'intl' ? '해외 기준 비교 포인트'
+      : state.scope === 'kr' ? '국내법 · KOSHA 비교 포인트' : '국내법 · 해외법 · KOSHA 비교 포인트';
+    const compareOrder = state.scope === 'intl'
+      ? '해외 기준(eCFR·OSHA)은 성능·서면절차를 비교하는 참고입니다. 국내 법적 의무는 범위를 국내법으로 바꿔 확인하세요.'
+      : state.scope === 'kr'
+        ? '적용 순서 — ① 국내 조문은 법적 의무(위반 시 제재·과태료) ② KOSHA GUIDE는 의무를 구현하는 권고 기술지침입니다.'
+        : '적용 순서 — ① 국내 조문은 법적 의무(위반 시 제재·과태료) ② 해외 기준(eCFR·OSHA)은 성능·서면절차를 비교하는 참고 ③ KOSHA GUIDE는 의무를 구현하는 권고 기술지침입니다.';
+    const compare = `
+      <div class="mt-3" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:.5rem">
+        ${compareBlocks.join('')}
       </div>
-      <p class="mt-2 text-[11px] text-slate-500 leading-relaxed break-keep">적용 순서 — ① 국내 조문은 법적 의무(위반 시 제재·과태료) ② 해외 기준(eCFR·OSHA)은 성능·서면절차를 비교하는 참고 ③ KOSHA GUIDE는 의무를 구현하는 권고 기술지침입니다.</p>`;
+      <p class="mt-2 text-[11px] text-slate-500 leading-relaxed break-keep">${esc(compareOrder)}</p>`;
 
-    const chain = (t && t.chain) ? `<div class="mt-4 rounded-xl bg-slate-50 border border-slate-200 p-3.5">
+    /* 법령 연계 구조 — 국내법 범위에서는 해외 기준 구간을 빼고 보여 준다 */
+    const chainText = (t && t.chain)
+      ? (state.scope === 'kr'
+        ? String(t.chain).split('→').filter((seg) => !/(OSHA|ASME|API|NFPA|eCFR|EU\b|ISO|EN\s*\d)/i.test(seg)).join('→').trim()
+        : state.scope === 'intl' ? '' : String(t.chain))
+      : '';
+    const chain = chainText ? `<div class="mt-4 rounded-xl bg-slate-50 border border-slate-200 p-3.5">
         <p class="text-[11px] font-bold text-slate-500 mb-1">법령 연계 구조</p>
-        <p class="text-[12px] font-medium text-navy-800 leading-relaxed break-keep">${esc(t.chain)}</p>
+        <p class="text-[12px] font-medium text-navy-800 leading-relaxed break-keep">${esc(chainText)}</p>
       </div>` : '';
+
+    /* 주제 요약 문단 — 선택한 범위에 속하지 않는 문단(예: 국내법 범위의 '해외에서는…')은 뺀다 */
+    const otherScopeRe = state.scope === 'kr' ? /^(해외|국외|국제|EU|OSHA|EPA|ASME|API|NFPA|eCFR|ISO)/i
+      : state.scope === 'intl' ? /^(국내|우리나라|국내법)/ : null;
+    const bullets = (t ? (t.summary || []) : [])
+      .filter((b) => !otherScopeRe || !otherScopeRe.test(String(b).trim()))
+      .slice(0, 4);
 
     const rel = (m.topics || []).slice(0, 4).filter((x) => x.t !== m.main);
     const relHtml = rel.length ? `<div class="mt-3 flex flex-wrap items-center gap-1.5">
@@ -604,12 +684,12 @@ const HL = (function () {
       </div>` : '';
 
     return `<div class="rounded-2xl bg-white border border-slate-200 shadow-sm p-4 sm:p-5">
-      ${sectionTitle('①', '통합 검토 보고서', '개요 · 핵심 의무·수치 · 국내/해외/KOSHA 비교')}
+      ${sectionTitle('①', '통합 검토 보고서', state.scope === 'intl' ? '개요 · 해외 기준 비교' : state.scope === 'kr' ? '개요 · 핵심 의무·수치 · 국내법/KOSHA 비교' : '개요 · 핵심 의무·수치 · 국내/해외/KOSHA 비교')}
       ${countHtml}
       <div class="rounded-xl bg-amber-50 border border-amber-200 p-3.5 mb-3">
         <p class="text-[13px] font-bold text-amber-900 leading-relaxed break-keep">${esc(overview)}</p>
       </div>
-      <p class="text-[11px] font-bold text-slate-500 mb-1.5">핵심 의무 및 수치 기준 요약</p>
+      <p class="text-[11px] font-bold text-slate-500 mb-1.5">${scopeIncluded('intl') && !scopeIncluded('kr') ? '해외 기준 조항 요약' : '핵심 의무 및 수치 기준 요약'}</p>
       <div class="rounded-xl border border-slate-200 bg-white overflow-x-auto">
         <table class="w-full text-[12px]">
           <thead><tr class="bg-slate-50 text-[10.5px] text-slate-500">
@@ -621,9 +701,9 @@ const HL = (function () {
           <tbody class="px-2">${tableRows || `<tr><td colspan="4" class="px-2 py-3 text-slate-500">조문 매칭 결과가 없습니다.</td></tr>`}</tbody>
         </table>
       </div>
-      <p class="mt-3 text-[11px] font-bold text-slate-500 mb-1.5">국내법 · 해외법 · KOSHA 비교 포인트</p>
+      <p class="mt-3 text-[11px] font-bold text-slate-500 mb-1.5">${esc(compareTitle)}</p>
       ${compare}
-      ${t ? `<ul class="mt-3 space-y-2">${(t.summary || []).slice(0, 4).map((b) => `<li class="text-[12.5px] text-slate-600 leading-relaxed break-keep">· ${esc(b)}</li>`).join('')}</ul>` : ''}
+      ${bullets.length ? `<ul class="mt-3 space-y-2">${bullets.map((b) => `<li class="text-[12.5px] text-slate-600 leading-relaxed break-keep">· ${esc(b)}</li>`).join('')}</ul>` : ''}
       ${chain}
       ${relHtml}
     </div>`;
@@ -789,7 +869,9 @@ const HL = (function () {
   /* ④ KOSHA GUIDE [권고] */
   function renderKosha(m) {
     if (!scopeIncluded('kr')) return '';
-    const lk = liveKosha(m.q);
+    /* ④에는 현행 지침만 센다 — 폐지 지침은 권고 건수에서 빼고 아래에 참고용으로 따로 표시한다 */
+    const lk = koshaCurrent(m.q);
+    const lkAbolished = koshaAbolished(m.q);
     const meta = (live.data && live.data.koshaMeta) || {};
     const notice = `※ KOSHA GUIDE는 법적 강제 의무가 아닌 안전보건공단 기술지침(권고 기준)입니다. 법적 의무는 ②의 법령·조문을 기준으로 판단하고, KOSHA GUIDE는 기준을 구현하는 기술적 방법으로 활용하세요.`;
 
@@ -823,12 +905,21 @@ const HL = (function () {
 
     const metaLine = `정적 인덱스 현행 ${Number(meta.indexCurrent || 0).toLocaleString()}건${meta.indexAbolished ? ' · 폐지 ' + Number(meta.indexAbolished).toLocaleString() + '건' : ''}${meta.collectedAt ? ' · ' + meta.collectedAt + ' 수집' : ''} · 실시간 본문 보완 ${((live.data && live.data.counts && live.data.counts.koshaLive) || 0)}건`;
 
+    const abolishedBlock = lkAbolished.length ? `<div class="mt-3 rounded-xl border border-slate-300 bg-slate-50 p-3">
+        <p class="text-[11.5px] font-bold text-slate-600 mb-1.5">🗂 폐지된 지침 <span class="font-normal text-slate-500">${lkAbolished.length}건 · 참고용(권고 건수 제외)</span></p>
+        <ul class="space-y-1">
+          ${lkAbolished.map((g) => `<li class="text-[11.5px] text-slate-500 leading-relaxed break-keep"><span class="line-through">${esc(g.name)}</span>${g.code ? ` <span class="text-[10.5px] text-slate-400">${esc(g.code)}</span>` : ''}${g.date ? ` <span class="text-[10.5px] text-slate-400">· ${esc(g.date)} 폐지</span>` : ''}</li>`).join('')}
+        </ul>
+        <p class="mt-1.5 text-[10.5px] text-slate-500 leading-relaxed">폐지된 지침은 법적 효력도, 현행 권고 기준도 아닙니다. 설비·작업 기준은 위 현행 지침이나 ②의 법령 조문으로 판단하세요.</p>
+      </div>` : '';
+
     return `<div class="rounded-2xl bg-emerald-50/40 border border-emerald-200 shadow-sm p-4 sm:p-5">
-      ${sectionTitle('④', 'KOSHA GUIDE · 안전보건기술지침', `${lk.length}건`, [['📘 KOSHA GUIDE · 기술지침(권고)', 'kosha']])}
+      ${sectionTitle('④', 'KOSHA GUIDE · 안전보건기술지침', `${lk.length}건${lkAbolished.length ? ' · 폐지 ' + lkAbolished.length + '건 별도' : ''}`, [['📘 KOSHA GUIDE · 기술지침(권고)', 'kosha']])}
       <div class="rounded-xl bg-white border border-emerald-300 p-3 mb-3">
         <p class="text-[12px] font-bold text-emerald-900 leading-relaxed break-keep">${esc(notice)}</p>
       </div>
       ${body}
+      ${abolishedBlock}
       <p class="mt-3 text-[10.5px] text-slate-500 leading-relaxed">${esc(metaLine)}</p>
       ${(live.loading && live.q === m.q) ? `<div class="mt-3 rounded-xl border border-emerald-200 bg-white p-3 text-[11.5px] font-semibold text-emerald-800">KOSHA GUIDE 조회 중…</div>` : ''}
     </div>`;
@@ -855,7 +946,7 @@ const HL = (function () {
       liveIntl(m.q).forEach((x) => push(intlRefs, x.url, `${x.ref} ${x.heading || ''}`.trim(), `eCFR · ${x.agency || ''}`));
     }
     if (scopeIncluded('kr')) {
-      liveKosha(m.q).forEach((g) => push(koshaRefs, g.url || 'https://portal.kosha.or.kr/archive/resources/tech-support/search/all', `${g.code ? g.code + ' ' : ''}${g.name}`, `KOSHA GUIDE(권고) · ${g.field || ''}`));
+      koshaCurrent(m.q).forEach((g) => push(koshaRefs, g.url || 'https://portal.kosha.or.kr/archive/resources/tech-support/search/all', `${g.code ? g.code + ' ' : ''}${g.name}`, `KOSHA GUIDE(권고) · ${g.field || ''}`));
     }
     return { lawRefs, intlRefs, koshaRefs };
   }
@@ -1038,14 +1129,19 @@ const HL = (function () {
 
   function plainText(m) {
     const L = [];
-    const ld = liveDom(m.q), li = liveIntl(m.q), lk = liveKosha(m.q);
+    const ld = scopeIncluded('kr') ? liveDom(m.q) : [];
+    const li = scopeIncluded('intl') ? liveIntl(m.q) : [];
+    const lk = scopeIncluded('kr') ? koshaCurrent(m.q) : [];
+    const lkAbolished = scopeIncluded('kr') ? koshaAbolished(m.q) : [];
+    const c = reportCounts(m);
     L.push('[법규·조문 통합 검토 보고서]');
     L.push(`검색어: ${m.q}`);
     L.push(`적용 범위: ${SCOPE_LABEL[state.scope]}`);
     L.push(`생성 기준일: ${today()}`);
     L.push('');
     L.push('① 핵심 통합 요약');
-    if (m.main) L.push('- ' + m.main.headline);
+    L.push(`- 반영 건수: ${[scopeIncluded('kr') ? `국내 조문 ${c.dom}건` : '', scopeIncluded('intl') ? `해외 기준 ${c.intl}건` : '', scopeIncluded('kr') ? `KOSHA GUIDE ${c.kosha}건` : ''].filter(Boolean).join(' · ')}`);
+    if (m.main && scopeIncluded('kr')) L.push('- ' + m.main.headline);
     ld.slice(0, 4).forEach((x) => {
       L.push(`- [법적 의무] ${x.law} ${x.no}(${x.title})`);
       (x.keyClauses || []).slice(0, 2).forEach((c) => L.push(`   · ${c.label || ''} ${c.text}`));
@@ -1054,7 +1150,8 @@ const HL = (function () {
     lk.slice(0, 3).forEach((g) => L.push(`- [권고] KOSHA GUIDE ${g.code || ''} ${g.name}${g.excerpt ? ': ' + g.excerpt.slice(0, 120) : ''}`));
     L.push('');
     L.push('② 국내 법령 [법적 의무]');
-    domAll(m).forEach((it, i) => {
+    if (!scopeIncluded('kr')) L.push('(국내법 범위가 아니므로 생략)');
+    if (scopeIncluded('kr')) domAll(m).forEach((it, i) => {
       L.push(`${i + 1}) [${HIER[it.hier]}] ${it.lawName} ${it.no} ${it.title}`);
       (it.keyClauses || []).forEach((c) => L.push(`   · ${c.label || ''} ${c.text}`));
       if (!it.keyClauses.length && it.point) L.push(`   · ${it.point}`);
@@ -1063,7 +1160,8 @@ const HL = (function () {
     });
     L.push('');
     L.push('③ 해외 기준');
-    m.intlItems.forEach((it) => {
+    if (!scopeIncluded('intl')) L.push('(해외법 범위가 아니므로 생략)');
+    if (scopeIncluded('intl')) m.intlItems.forEach((it) => {
       L.push(`- ${it.std.name} — ${it.std.title} (${it.std.region})`);
       it.clauses.forEach((c) => L.push(`   · ${c.ref} ${c.title}: ${c.point}`));
       L.push(`   · 원문: ${it.std.url}`);
@@ -1071,12 +1169,16 @@ const HL = (function () {
     li.forEach((x) => L.push(`- ${x.agency} ${x.ref} ${x.heading || ''}: ${x.excerpt} (${x.url})`));
     L.push('');
     L.push('④ KOSHA GUIDE [기술지침·권고] — 법적 강제 의무 아님');
+    if (!scopeIncluded('kr')) L.push('(국내법 범위가 아니므로 생략)');
     lk.forEach((g, i) => {
       L.push(`${i + 1}) ${g.code ? '[' + g.code + '] ' : ''}${g.name} (${g.field || ''} ${g.status || ''} ${g.date || ''})`);
       const body = g.excerpt || g.summary;
       if (body) L.push(`   · ${body.slice(0, 200)}`);
       L.push(`   · 원문: ${g.url}`);
     });
+    if (lkAbolished.length) {
+      L.push(`※ 폐지된 지침 ${lkAbolished.length}건은 권고 건수에서 제외(참고용): ${lkAbolished.map((g) => `${g.code || ''} ${g.name}`.trim()).join(' / ')}`);
+    }
     L.push('');
     L.push('⑤ 체크포인트');
     (m.checkpoints || []).forEach((c) => L.push('□ ' + c));
