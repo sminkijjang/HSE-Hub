@@ -538,8 +538,9 @@ function scoreArticle(a, q, terms, core, law) {
     }
   }
 
-  // 근거 컷: 검색어(또는 검색어 구성어)가 있거나, 동의어가 2개 이상 함께 걸려야 한다
-  if (!coreHits && synHit.size < 2) return null;
+  // 근거 컷: 검색어(또는 검색어 구성어)가 있거나, 조문제목에 동의어가 있거나, 동의어가 2개 이상 함께 걸려야 한다
+  const titleSyn = Array.from(synHit).some((t) => nTitle.includes(t));
+  if (!coreHits && !titleSyn && synHit.size < 2) return null;
 
   const rank = coreRank(law.name);
   s += Math.min(rank / 60, 16);
@@ -554,9 +555,6 @@ async function searchKorean(q, notes) {
     [normKO(q)].concat(String(q).split(/[\s,·/]+/).map(normKO)).filter((t) => t && t.length >= 2)
   );
   const laws = await searchLawList(q).catch(() => []);
-  if (!laws.length) {
-    notes.push('국가법령정보센터 본문검색 결과가 없습니다.');
-  }
   laws.sort((a, b) => (b.rank - a.rank) || (a.name.length - b.name.length));
 
   const picks = [];
@@ -622,7 +620,9 @@ async function searchKorean(q, notes) {
   });
 
   if (!out.length) {
-    notes.push('본문검색으로 법령은 찾았지만 검색어가 포함된 조문을 추출하지 못했습니다.');
+    notes.push(laws.length
+      ? '본문검색으로 법령은 찾았지만 검색어가 포함된 조문을 추출하지 못했습니다.'
+      : '국가법령정보센터 본문검색 결과가 없습니다.');
     return [];
   }
   const top = out.reduce((m, x) => Math.max(m, x.score), 0);
