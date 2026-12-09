@@ -16,22 +16,24 @@
 ├── assets/
 │   └── og-image.png         # OpenGraph 대표 이미지 (1200×630)
 ├── scripts/
-│   └── add_briefings.py     # 새 브리핑을 JSON에 추가하는 헬퍼 (검증·중복 제거·id 부여)
+│   ├── add_briefings.py     # 새 브리핑을 JSON에 추가하는 헬퍼 (검증·중복 제거·id 부여)
+│   └── add_accidents.py     # 새 사고/심화 Lessons를 JSON에 추가하는 헬퍼 (1년 경과 정리 옵션)
 ├── robots.txt
 ├── sitemap.xml
 └── README.md
 ```
 
-## data/hseData.json 스키마 (schemaVersion 1)
+## data/hseData.json 스키마 (schemaVersion 2)
 
 ```jsonc
 {
   "meta": {
-    "schemaVersion": 1,
+    "schemaVersion": 2,
     "title": "HSE Insight Hub",
     "description": "…",
     "dataAsOf": "2026-12-09",              // 데이터 기준일 (YYYY-MM-DD)
     "updatedAt": "2026-12-09T05:40:00+09:00", // 최종 갱신 시각 (ISO 8601, KST)
+    "recentAccidentsNote": "…",            // 최근 사고 수집 범위·기준
     "disclaimer": "…"
   },
   "briefings": [
@@ -52,9 +54,32 @@
   ],
   "lessons": [
     {
-      "id": "l1", "year": "2026", "title": "…",
-      "direct": "직접 원인", "root": "근본 원인", "sif": "SIF 관점", "action": "재발 방지",
+      "id": "l1", "year": "2025", "title": "…",
+      "accidentSummary": "사고 내용",
+      "directCause": "직접 원인",
+      "rootCause": "근본 원인",
+      "sifPerspective": "SIF 관점 — 치명/중대재해 잠재위험, 에너지원·방호벽 붕괴 분석",
+      "prevention": "재발방지대책",
+      "sourceName": "연합뉴스 (2026-12-08)",
+      "sourceUrl": "https://…",
       "tags": ["화재", "건설"]
+    }
+  ],
+  "recentAccidents": [
+    {
+      "id": "ra-20261207-1",              // ra-YYYYMMDD-N (자동 부여)
+      "date": "2026-12-07",               // 사고 발생일
+      "title": "…",
+      "industry": "건설",                  // 건설 | 제조 | 화학·에너지 | 기타
+      "type": "떨어짐",                    // 재해 유형 (떨어짐/끼임/부딪힘/맞음/깔림·뒤집힘/무너짐·매몰/질식·중독/화재·폭발/감전)
+      "location": "전북 김제시",
+      "casualties": "1명 사망",
+      "summary": "사고 내용 2~3문장",
+      "cause": "원인 요약 (공개자료·조사 기준)",
+      "isMajor": true,                     // 주요 이슈 배지
+      "sourceName": "더팩트 (2026-12-07)",
+      "sourceUrl": "https://…",
+      "tags": ["해상", "비계"]
     }
   ],
   "ddays": [
@@ -92,6 +117,31 @@
    ```bash
    git add data/hseData.json
    git commit -m "data: add EHS briefing YYYY-MM-DD"
+   git push origin main
+   ```
+
+## 새 사고 추가 (일일 브리핑 자동화용)
+
+1. 새 사고를 위 `recentAccidents` 형식의 **배열**로 저장합니다 (예: `new-accidents.json`). 주요 사고면 `new-lessons.json`도 함께 준비합니다.
+2. 헬퍼 실행:
+
+   ```bash
+   python3 scripts/add_accidents.py new-accidents.json                 # 사고만 추가
+   python3 scripts/add_accidents.py new-accidents.json --lessons new-lessons.json
+   python3 scripts/add_accidents.py new-accidents.json --dry-run       # 미리보기
+   python3 scripts/add_accidents.py new-accidents.json --prune         # 365일 지난 사고 삭제
+   ```
+
+   - 필수 필드(`date, title, industry, type, location, casualties, summary, cause, sourceName, sourceUrl`)와 Lessons 필수 필드를 검증하고, 오류가 있으면 저장하지 않고 종료코드 1을 반환합니다.
+   - 같은 날짜·제목(공백/기호 무시) 또는 같은 `sourceUrl`이면 건너뜁니다.
+   - `id`는 `ra-YYYYMMDD-N`, Lessons는 `lN`으로 자동 부여하고 최신 날짜 우선으로 정렬합니다.
+   - `--prune`을 주지 않으면 1년이 지난 항목도 보존합니다.
+   - `meta.dataAsOf`(오늘, KST)와 `meta.updatedAt`을 갱신합니다.
+3. 커밋·푸시하면 Vercel이 자동 배포합니다.
+
+   ```bash
+   git add data/hseData.json
+   git commit -m "data: add accidents YYYY-MM-DD"
    git push origin main
    ```
 
