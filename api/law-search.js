@@ -49,6 +49,24 @@ const CORE_LAWS = [
 ];
 const ALWAYS_LAWS = ['산업안전보건기준에 관한 규칙', '산업안전보건법'];
 
+/* 검색어 영역별로 반드시 함께 조회할 법령 */
+const DOMAIN_LAWS = [
+  { re: /보일러|압력용기|검사대상기기|열사용기자재|에너지진단|에너지이용/, laws: ['에너지이용 합리화법'] },
+  { re: /전기안전|전기설비|감전|누전|배선|차단기|전기사업/, laws: ['전기안전관리법', '전기사업법'] },
+  { re: /도시가스|가스배관|가스누출|가스시설/, laws: ['도시가스사업법'] },
+  { re: /LPG|액화석유가스/i, laws: ['액화석유가스의 안전관리 및 사업법'] },
+  { re: /고압가스/, laws: ['고압가스 안전관리법'] },
+  { re: /소방|화재|자체소방대/, laws: ['소방시설 설치 및 관리에 관한 법률', '화재의 예방 및 안전관리에 관한 법률'] },
+  { re: /토양/, laws: ['토양환경보전법'] },
+  { re: /악취/, laws: ['악취방지법'] },
+  { re: /통합허가|통합환경/, laws: ['환경오염시설의 통합관리에 관한 법률'] },
+  { re: /연구실/, laws: ['연구실 안전환경 조성에 관한 법률'] },
+  { re: /건설기술|안전관리계획|건설공사/, laws: ['건설기술 진흥법'] },
+  { re: /온실가스|배출권|탄소중립|CBAM|넷제로/i, laws: ['온실가스 배출권의 할당 및 거래에 관한 법률', '기후위기 대응을 위한 탄소중립ㆍ녹색성장 기본법'] },
+  { re: /석면/, laws: ['석면안전관리법'] },
+  { re: /화학물질|MSDS|화관법/, laws: ['화학물질관리법'] }
+];
+
 /* 검색어 동의어 확장 (국내) */
 const KO_SYN_GROUPS = [
   ['지게차', 'forklift', '포크리프트', '차량계 하역운반기계', '구내운반차'],
@@ -330,7 +348,11 @@ async function searchKorean(q, notes) {
 
   const picks = [];
   const seenMst = new Set();
-  const resolved = await Promise.all(ALWAYS_LAWS.map((n) => resolveLawByName(n).catch(() => null)));
+  const domainNames = [];
+  DOMAIN_LAWS.forEach((d) => {
+    if (d.re.test(q)) d.laws.forEach((n) => { if (!domainNames.includes(n)) domainNames.push(n); });
+  });
+  const resolved = await Promise.all(domainNames.concat(ALWAYS_LAWS).map((n) => resolveLawByName(n).catch(() => null)));
   resolved.forEach((base) => {
     if (base && base.mst && !seenMst.has(base.mst)) { picks.push(base); seenMst.add(base.mst); }
   });
