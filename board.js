@@ -20,7 +20,7 @@ const HB = (function () {
   const ORDER = ['notice', 'qna', 'case', 'free'];
 
   let sb = null;
-  const state = { posts: [], filter: 'all', q: '', session: null, isAdmin: false, current: null, comments: [], busy: false };
+  const state = { posts: [], filter: 'all', q: '', session: null, isAdmin: false, current: null, comments: [], busy: false, page: 1, size: null };
 
   /* ---------------- utils ---------------- */
   const $ = (id) => document.getElementById(id);
@@ -183,11 +183,13 @@ const HB = (function () {
   }
   function setFilter(k) {
     state.filter = k;
+    state.page = 1;
     paintCats();
     renderList();
   }
   function onSearch(v) {
     state.q = (v || '').trim().toLowerCase();
+    state.page = 1;
     renderList();
   }
 
@@ -225,14 +227,48 @@ const HB = (function () {
     return hay.indexOf(state.q) > -1;
   }
 
+  function boardPageSize() {
+    const own = state.size;
+    const def = (window.HS ? ((HS.settings().layout || {}).pageSize) : 10) || 10;
+    if ([10, 20, 30].includes(own)) return own;
+    return [10, 20, 30].includes(def) ? def : 10;
+  }
+  function paintPager(total, size, page) {
+    const html = (window.HU && HU.pagerHtml) ? HU.pagerHtml('board', total, size, page) : '';
+    const top = $('pager-board-top');
+    const bottom = $('pager-board-bottom');
+    if (top) top.innerHTML = html;
+    if (bottom) bottom.innerHTML = html;
+  }
+  function goPage(p) {
+    state.page = Number(p) || 1;
+    renderList();
+    const el = $('panel-board');
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  function setPageSize(n) {
+    const v = Number(n);
+    if (![10, 20, 30].includes(v)) return;
+    state.size = v;
+    state.page = 1;
+    renderList();
+  }
+
   function renderList() {
     const box = $('boardList');
     if (!box) return;
     const list = state.posts.filter(matches);
+    const total = list.length;
     const cnt = $('boardCount');
-    if (cnt) cnt.textContent = list.length + '건';
+    if (cnt) cnt.textContent = total + '건';
 
-    if (!list.length) {
+    const size = boardPageSize();
+    const pages = Math.max(1, Math.ceil(total / size) || 1);
+    const page = Math.min(Math.max(1, state.page || 1), pages);
+    state.page = page;
+    paintPager(total, size, page);
+
+    if (!total) {
       box.innerHTML = `<div class="px-5 py-12 text-center">
         <p class="text-sm text-slate-500">${state.q ? '검색 결과가 없습니다.' : '아직 등록된 글이 없습니다.'}</p>
         <button onclick="HB.openWrite()" class="mt-3 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-navy-900 hover:bg-navy-800 text-white text-xs font-semibold transition">첫 글 쓰기</button>
@@ -240,7 +276,7 @@ const HB = (function () {
       return;
     }
 
-    box.innerHTML = list.map((p) => {
+    box.innerHTML = list.slice((page - 1) * size, page * size).map((p) => {
       const c = CATS[p.category] || { label: p.category, cls: 'bg-slate-100 text-slate-600 border-slate-200' };
       const pin = p.is_notice ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-orange-500/10 text-orange-600 border border-orange-500/30">고정</span>` : '';
       return `<button onclick="HB.openPost('${p.id}')" class="w-full text-left px-4 sm:px-5 py-3.5 hover:bg-slate-50 transition ${p.is_notice ? 'bg-amber-50/40' : ''}">
@@ -740,7 +776,11 @@ const HB = (function () {
     boot, openPost, closeDetail, setFilter, onSearch,
     openAuth, closeAuth, setAuthTab, submitAuth, sendMagicLink, logout,
     openWrite, closeWrite, setWriteCat, submitPost,
-    submitComment, deleteComment, deletePost, loadPosts
+    submitComment, deleteComment, deletePost, loadPosts,
+    goPage, setPageSize,
+    isAdmin: () => state.isAdmin,
+    session: () => state.session,
+    accessToken: () => (state.session && state.session.access_token) || null
   };
 })();
 window.HB = HB;

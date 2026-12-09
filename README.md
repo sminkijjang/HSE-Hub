@@ -10,12 +10,18 @@
 
 ```
 .
-├── index.html               # 전체 앱 (스타일·렌더링·계산기·체크리스트)
+├── index.html               # 전체 앱 (스타일·렌더링·계산기·체크리스트·페이지네이션)
+├── settings.js              # 사이트 설정 로더 (Supabase site_settings + localStorage 캐시)
+├── admin.js                 # ⚙️ 관리자 모드 (레이아웃·메뉴·티커·AI 설정)
+├── agent.js                 # 🤖 HSE AI 어시스턴트 플로팅 대화창
 ├── laws.js                  # 법규·조문 통합 검색 & 검토 보고서 모듈
 ├── chem.js                  # 화학물질 규제·MSDS 분석 모듈 (표·CSV·PDF·이력)
 ├── api/
 │   ├── law-search.js        # 실시간 법규 검색 (law.go.kr · eCFR)
-│   └── chem-search.js       # 화학물질 규제정보 조회 (정밀 DB + PubChem)
+│   ├── chem-search.js       # 화학물질 규제정보 조회 (정밀 DB + PubChem)
+│   ├── kosha-guide.js       # KOSHA GUIDE 검색
+│   ├── hse-agent.js         # HSE AI 어시스턴트 엔진 (내장 무료 엔진 + 선택 LLM 다듬기)
+│   └── _kosha.js            # KOSHA GUIDE 인덱스·실시간 검색 공용 모듈
 ├── data/
 │   ├── hseData.json         # 모든 콘텐츠 데이터 (브리핑·사고사례·D-Day·체크리스트·위험물)
 │   ├── lawsData.json        # 국내법 28개 법령·179개 조문 / 해외법·국제기준 42건 / 실무 주제 24개
@@ -189,8 +195,25 @@
 - 모든 URL은 공식 출처이며, 추가 시 HTTP 200 응답을 확인하세요.
 - 보고서는 `laws.js`의 `buildModel()` → ①~⑤ 섹션 렌더러 → `window.print()` / 클립보드 복사로 출력됩니다.
 
-## 로컬 확인
+## 페이지네이션 · 관리자 모드 · HSE AI 어시스턴트
 
+### 1) 리스트 페이지네이션
+- 적용 탭: 「법규·뉴스 브리핑」·「최근 사고 (1년)」·「사고사례·Lessons」·「소통·게시판」
+- 각 탭 상·하단에 **페이지당 개수(10/20/30개, 기본값은 관리자 설정)** 선택과 **이전 / 1 2 3 … / 다음** 바를 제공합니다.
+- 필터·검색어를 바꾸면 1페이지로 돌아가고, 페이지를 넘기면 해당 섹션 상단으로 부드럽게 스크롤됩니다.
+
+### 2) ⚙️ 관리자 모드 (`admin.js`)
+- 헤더의 **관리자 모드** 버튼 → 관리자 코드(`HseAdmin26`) 또는 관리자 이메일 로그인(`user@example.com`, `hse_is_admin()`)으로 잠금 해제.
+- 설정은 Supabase **`public.site_settings`** 1행에 저장됩니다(모든 방문자 SELECT 허용 / 쓰기는 `hse_save_site_settings` RPC로 관리자만). localStorage 캐시를 병행해 새로고침·다른 기기에서도 동일하게 적용됩니다.
+- 관리 항목: 사이트 제목·부제목, KPI 카드·사이드바 표시, 기본 페이지당 개수, 강조 컬러 테마, 탭 노출/이름/순서, 「오늘의 핵심」 티커 문구, 브리핑·사고사례 숨김/상단 고정, AI 에이전트 이름·인사말.
+- DB 설정 SQL: `supabase/site_settings.sql` (테이블·RLS·RPC 2종).
+
+### 3) 🤖 HSE AI 어시스턴트 (`agent.js` + `api/hse-agent.js`)
+- 우측 하단 플로팅 버튼으로 어디서든 열고 닫는 대화형 창. 빠른 질문 칩 4개(법규·화학물질·사고사례·KOSHA GUIDE) 제공.
+- `POST /api/hse-agent` `{ "question": "…" }` → 의도를 분류하고 `data/hseData.json`(브리핑·최근사고·Lessons), `data/lawsData.json` + `/api/law-search` 실시간 법령, `data/koshaGuides.json`, `data/chemData.json` + `/api/chem-search`를 조회·결합합니다.
+- 응답은 **① 핵심 답변 → ② 근거 법령(의무) / KOSHA GUIDE(권고) → ③ 원문 링크·해당 탭 바로가기** 구조입니다. 유료 API 키 없이 내장 엔진으로 동작하며, Vercel 환경변수에 `GEMINI_API_KEY` 또는 `OPENAI_API_KEY`가 있으면 핵심 답변 문장만 자연어로 다듬습니다.
+
+## 로컬 확인
 `fetch`를 쓰므로 파일을 직접 열지 말고 정적 서버로 확인합니다.
 
 ```bash

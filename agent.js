@@ -1,0 +1,304 @@
+/* ============================================================
+   HSE Insight Hub — 🤖 HSE AI 어시스턴트 (플로팅 대화창)
+   · 서버: api/hse-agent.js (실제 데이터 근거 + 구조화 답변)
+   · 어디서든 우측 하단 버튼으로 열고 닫기
+   ============================================================ */
+const HAI = (function () {
+  'use strict';
+
+  const ENDPOINT = '/api/hse-agent';
+  const CHIPS = [
+    { label: 'PSV 안전검사 주기', q: 'PSV 안전검사 주기랑 관련 KOSHA GUIDE 알려줘' },
+    { label: '벤젠 화관법·산안법', q: '벤젠 취급 시 화관법·산안법 기준 정리해줘' },
+    { label: '최근 화재·폭발 사고', q: '최근 1년 화재·폭발 사고 주요 사례 알려줘' },
+    { label: '지게차 법적 점검', q: '지게차 법적 점검 사항 알려줘' }
+  ];
+
+  let name = 'HSE AI 어시스턴트';
+  let greeting = '법규·KOSHA GUIDE·화학물질·사고사례를 실제 데이터로 찾아 드립니다. 무엇이 궁금하신가요?';
+  let busy = false;
+  let greeted = false;
+
+  const $ = (id) => document.getElementById(id);
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  function ensure() {
+    if ($('hseAgentRoot')) return;
+    document.body.insertAdjacentHTML('beforeend', `
+<div id="hseAgentRoot" class="print-hide">
+  <button id="hseAgentFab" onclick="HAI.toggle()" aria-label="HSE AI 어시스턴트 열기" aria-expanded="false"
+    class="fixed right-4 bottom-4 sm:right-5 sm:bottom-5 z-[55] inline-flex items-center gap-2 pl-3 pr-3.5 py-3 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-white shadow-xl shadow-orange-600/30 active:scale-95 transition">
+    <svg viewBox="0 0 24 24" fill="none" class="w-5 h-5" aria-hidden="true"><rect x="4" y="7" width="16" height="12" rx="3.2" stroke="currentColor" stroke-width="1.8"/><path d="M12 7V4M9 12h.01M15 12h.01M9.5 15.5h5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><circle cx="12" cy="3" r="1.2" fill="currentColor"/></svg>
+    <span class="text-[12.5px] font-bold whitespace-nowrap">HSE AI</span>
+  </button>
+
+  <section id="hseAgentPanel" class="hidden fixed inset-x-2 bottom-2 sm:inset-auto sm:right-5 sm:bottom-24 z-[56] bg-white rounded-2xl border border-slate-200 shadow-2xl overflow-hidden flex flex-col" style="max-height:min(80vh,660px);" aria-label="HSE AI 어시스턴트 대화창">
+    <div class="px-3.5 py-3 bg-navy-900 text-white flex items-start justify-between gap-2 shrink-0">
+      <div class="min-w-0">
+        <p class="text-[13.5px] font-bold flex items-center gap-1.5">
+          <span class="inline-flex w-6 h-6 rounded-lg bg-amber-500/20 text-amber-300 items-center justify-center text-[12px]">🤖</span>
+          <span id="hseAgentName">HSE AI 어시스턴트</span>
+        </p>
+        <p class="text-[10.5px] text-slate-400 mt-0.5">법규·KOSHA GUIDE·화학물질·사고사례 실제 데이터 기반</p>
+      </div>
+      <button onclick="HAI.close()" class="text-slate-400 hover:text-white p-1.5 rounded-lg hover:bg-slate-800 transition shrink-0" aria-label="닫기">
+        <svg viewBox="0 0 24 24" fill="none" class="w-4.5 h-4.5" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+
+    <div id="hseAgentThread" class="flex-1 overflow-y-auto p-3 space-y-3 bg-slate-50" style="min-height:220px;"></div>
+
+    <div id="hseAgentChips" class="px-2.5 pt-2 pb-1 flex gap-1.5 overflow-x-auto shrink-0 bg-white tab-scroll border-t border-slate-100"></div>
+
+    <form onsubmit="HAI.sendFromInput(event)" class="p-2.5 pt-1.5 bg-white flex items-end gap-1.5 shrink-0">
+      <input id="hseAgentInput" type="text" autocomplete="off" maxlength="300" placeholder="예: PSV 안전검사 주기랑 KOSHA GUIDE 알려줘"
+        class="flex-1 text-[12.5px] px-3 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500">
+      <button id="hseAgentSend" type="submit" class="shrink-0 px-3 py-2.5 rounded-xl bg-navy-900 hover:bg-navy-800 text-white text-[12px] font-bold transition disabled:opacity-50">전송</button>
+    </form>
+    <p class="text-[10px] text-slate-400 px-3 pb-2 bg-white shrink-0">근거 조문·원문 링크를 함께 보여 드립니다. 법령 해석은 원문 기준으로 최종 확인하세요.</p>
+  </section>
+</div>`);
+    renderChips();
+  }
+
+  function renderChips() {
+    const box = $('hseAgentChips');
+    if (!box) return;
+    box.innerHTML = CHIPS.map((c) => `<button type="button" onclick="HAI.ask(${JSON.stringify(c.q).replace(/"/g, '&quot;')})" class="shrink-0 px-2.5 py-1.5 rounded-full text-[10.5px] font-semibold bg-slate-100 hover:bg-amber-100 text-slate-600 hover:text-amber-800 border border-slate-200 transition">${esc(c.label)}</button>`).join('');
+  }
+
+  function toggle() { const p = $('hseAgentPanel'); if (!p) return; if (p.classList.contains('hidden')) open(); else close(); }
+
+  function open() {
+    ensure();
+    const p = $('hseAgentPanel');
+    p.classList.remove('hidden');
+    p.classList.add('flex');
+    const fab = $('hseAgentFab');
+    if (fab) fab.setAttribute('aria-expanded', 'true');
+    if (!greeted) {
+      greeted = true;
+      pushAssistantHtml(greetingHtml());
+    }
+    setTimeout(() => { const i = $('hseAgentInput'); if (i && window.innerWidth > 640) i.focus(); }, 150);
+  }
+
+  function close() {
+    const p = $('hseAgentPanel');
+    if (!p) return;
+    p.classList.add('hidden');
+    p.classList.remove('flex');
+    const fab = $('hseAgentFab');
+    if (fab) fab.setAttribute('aria-expanded', 'false');
+  }
+
+  function greetingHtml() {
+    return `<div class="bg-white border border-slate-200 rounded-2xl rounded-tl-sm p-3 shadow-sm">
+      <p class="text-[12.5px] text-slate-700 leading-relaxed">${esc(greeting)}</p>
+      <p class="mt-1.5 text-[10.5px] text-slate-400">아래 빠른 질문을 눌러 보거나 직접 입력해 보세요.</p>
+    </div>`;
+  }
+
+  function pushUser(text) {
+    const t = $('hseAgentThread');
+    if (!t) return;
+    const el = document.createElement('div');
+    el.className = 'flex justify-end';
+    el.innerHTML = `<div class="max-w-[86%] bg-navy-900 text-white rounded-2xl rounded-tr-sm px-3 py-2 text-[12.5px] leading-relaxed whitespace-pre-line">${esc(text)}</div>`;
+    t.appendChild(el);
+    t.scrollTop = t.scrollHeight;
+  }
+  function pushAssistantHtml(html) {
+    const t = $('hseAgentThread');
+    if (!t) return;
+    const el = document.createElement('div');
+    el.className = 'flex justify-start';
+    el.innerHTML = `<div class="max-w-[94%] w-full">${html}</div>`;
+    t.appendChild(el);
+    t.scrollTop = t.scrollHeight;
+  }
+  function loadingHtml() {
+    return `<div id="hseAgentLoading" class="bg-white border border-slate-200 rounded-2xl rounded-tl-sm p-3 shadow-sm">
+      <p class="text-[11.5px] text-slate-500 flex items-center gap-2">
+        <span class="inline-flex gap-0.5"><span class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-bounce" style="animation-delay:0ms"></span><span class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-bounce" style="animation-delay:120ms"></span><span class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-bounce" style="animation-delay:240ms"></span></span>
+        법령·KOSHA GUIDE·사고사례를 조회하고 있습니다…
+      </p>
+    </div>`;
+  }
+
+  function section(title, badge, inner, openDefault) {
+    return `<details ${openDefault ? 'open' : ''} class="mt-2 rounded-xl border border-slate-200 bg-slate-50/70 overflow-hidden">
+      <summary class="px-2.5 py-2 text-[11.5px] font-bold text-navy-900 flex items-center justify-between gap-2 cursor-pointer">
+        <span>${title}</span><span class="text-[10px] font-semibold text-slate-500 shrink-0">${badge || ''}</span>
+      </summary>
+      <div class="px-2.5 pb-2.5">${inner}</div>
+    </details>`;
+  }
+
+  function answerHtml(d) {
+    const a = d.answer || {};
+    const legal = d.legal || [];
+    const kosha = d.kosha || [];
+    const chem = d.chem || [];
+    const acc = d.accidents || [];
+    const links = d.links || [];
+    const tabs = d.tabs || [];
+    const intents = (d.intent || []).map((i) => ({ law: '법규', chem: '화학물질', accident: '사고사례', kosha: 'KOSHA' }[i] || i));
+
+    let html = `<div class="bg-white border border-slate-200 rounded-2xl rounded-tl-sm p-3 shadow-sm text-[12px] leading-relaxed">`;
+    if (intents.length) {
+      html += `<div class="flex flex-wrap gap-1 mb-1.5">${intents.map((i) => `<span class="px-1.5 py-0.5 rounded bg-navy-900 text-amber-300 text-[9.5px] font-bold">${esc(i)}</span>`).join('')}</div>`;
+    }
+    html += `<p class="font-bold text-navy-900 text-[13px] leading-snug">${esc(a.headline || '')}</p>`;
+    if ((a.bullets || []).length) {
+      html += `<ul class="mt-2 space-y-1.5">${a.bullets.map((b) => `<li class="flex gap-1.5"><span class="text-orange-500 shrink-0 mt-px">•</span><span class="text-slate-700 break-keep">${esc(b)}</span></li>`).join('')}</ul>`;
+    }
+
+    if (legal.length) {
+      html += section('⚖️ 근거 법령 (의무)', legal.length + '건', legal.map((l) => `
+        <div class="py-1.5 border-b border-slate-200/70 last:border-0">
+          <a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer" class="font-bold text-navy-800 hover:text-orange-600 underline underline-offset-2 break-all">${esc(l.law)} ${esc(l.article)}</a>
+          <span class="text-slate-700"> ${esc(l.title || '')}</span>
+          ${l.point ? `<p class="mt-0.5 text-[11.5px] text-slate-600 break-keep">${esc(l.point)}</p>` : ''}
+          ${(l.figures || []).length ? `<div class="mt-1 flex flex-wrap gap-1">${l.figures.slice(0, 4).map((f) => `<span class="px-1.5 py-0.5 rounded bg-orange-50 border border-orange-100 text-orange-800 text-[10px] font-semibold">${esc(f)}</span>`).join('')}</div>` : ''}
+          ${l.period ? `<p class="mt-0.5 text-[10.5px] text-slate-400">주기: ${esc(l.period)}</p>` : ''}
+        </div>`).join(''), true);
+    }
+
+    if (kosha.length) {
+      html += section('📘 KOSHA GUIDE (권고)', kosha.length + '건', kosha.map((g) => `
+        <div class="py-1.5 border-b border-slate-200/70 last:border-0">
+          <a href="${esc(g.url || 'https://portal.kosha.or.kr/archive/resources/tech-support/search/all')}" target="_blank" rel="noopener noreferrer" class="font-bold text-navy-800 hover:text-orange-600 underline underline-offset-2 break-keep">${esc(g.code ? g.code + ' ' : '')}${esc(g.name)}</a>
+          <span class="ml-1 px-1 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[9.5px] font-bold">권고</span>
+          ${g.excerpt ? `<p class="mt-0.5 text-[11.5px] text-slate-600 break-keep">${esc(g.excerpt)}</p>` : ''}
+        </div>`).join(''), false);
+    }
+
+    if (chem.length) {
+      html += section('🧪 화학물질 규제', chem.length + '건', chem.map((c) => `
+        <div class="py-1.5 border-b border-slate-200/70 last:border-0">
+          <p class="font-bold text-navy-800">${esc(c.name)}${c.cas ? ' <span class="font-mono text-[10.5px] text-slate-500">CAS ' + esc(c.cas) + '</span>' : ''}</p>
+          <p class="text-[11.5px] text-slate-600">노출기준 TWA ${esc(c.twa || '—')}${c.stel ? ' · STEL ' + esc(c.stel) : ''}</p>
+          <p class="text-[11.5px] text-slate-600">${c.hwaryung && c.hwaryung.accident ? '화관법 사고대비물질' : c.hwaryung && c.hwaryung.toxic ? '화관법 유독물질' : '화관법 지정 여부 확인 필요'}${c.sanan && c.sanan.special ? ' · 산안법 특별관리물질' : ''}</p>
+          ${c.dangerous && c.dangerous.qty ? `<p class="text-[11.5px] text-slate-600">위험물: ${esc(c.dangerous.cls)} · 지정수량 ${esc(c.dangerous.qty)}</p>` : ''}
+        </div>`).join(''), false);
+    }
+
+    if (acc.length) {
+      html += section('🚨 관련 사고사례', acc.length + '건', acc.map((x) => `
+        <div class="py-1.5 border-b border-slate-200/70 last:border-0">
+          <p class="text-[11px] text-slate-400 font-mono">${esc(x.date)} · ${esc(x.industry)} · ${esc(x.type)}</p>
+          <p class="font-semibold text-slate-800 leading-snug">${esc(x.title)}</p>
+          <p class="text-[11px] text-slate-600">${esc(x.casualties)} ${x.isMajor ? '<span class="ml-1 px-1 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200 text-[9.5px] font-bold">주요</span>' : ''}</p>
+          ${x.url ? `<a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer" class="text-[10.5px] font-semibold text-navy-800 hover:text-orange-600 underline underline-offset-2 break-all">원문 · ${esc(x.sourceName || '출처')}</a>` : ''}
+        </div>`).join(''), true);
+    }
+
+    if (links.length) {
+      html += section('🔗 원문 링크', links.length + '건', links.map((l) => `
+        <a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer" class="block py-1 text-[11.5px] font-semibold text-navy-800 hover:text-orange-600 underline underline-offset-2 break-all">${esc(l.label)}</a>`).join(''), false);
+    }
+
+    if (tabs.length) {
+      html += `<div class="mt-2.5 flex flex-wrap gap-1.5">${tabs.map((t) => `<button type="button" onclick="HAI.jump('${esc(t.tab)}',${JSON.stringify(t.q || '').replace(/"/g, '&quot;')})" class="px-2.5 py-1.5 rounded-lg bg-navy-900 hover:bg-navy-800 text-white text-[10.5px] font-bold transition">${esc(t.label)} →</button>`).join('')}</div>`;
+    }
+
+    const notes = (d.notes || []).slice(0, 2);
+    if (notes.length) html += `<p class="mt-2 text-[10px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2 py-1.5 leading-relaxed">${esc(notes.join(' '))}</p>`;
+    if (a.disclaimer) html += `<p class="mt-2 text-[10px] text-slate-400 leading-relaxed">${esc(a.disclaimer)}</p>`;
+    const engine = d.engine && d.engine.indexOf('builtin+') === 0 ? 'AI 다듬기 적용' : '내장 엔진';
+    html += `<p class="mt-1 text-[9.5px] text-slate-300">${esc(engine)}${d.liveLaw ? ' · 실시간 법령 조회 반영' : ''}</p>`;
+    html += '</div>';
+    return html;
+  }
+
+  async function ask(q) {
+    ensure();
+    const question = String(q || '').trim();
+    if (!question || busy) return;
+    if ($('hseAgentPanel').classList.contains('hidden')) open();
+    pushUser(question);
+    const input = $('hseAgentInput');
+    if (input) input.value = '';
+    busy = true;
+    const send = $('hseAgentSend');
+    if (send) send.disabled = true;
+    pushAssistantHtml(loadingHtml());
+
+    try {
+      const res = await fetch(ENDPOINT, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ question })
+      });
+      const data = await res.json().catch(() => null);
+      removeLoading();
+      if (!res.ok || !data || data.ok === false) {
+        throw new Error((data && (data.message || data.error)) || ('HTTP ' + res.status));
+      }
+      pushAssistantHtml(answerHtml(data));
+    } catch (e) {
+      removeLoading();
+      pushAssistantHtml(`<div class="bg-rose-50 border border-rose-200 rounded-2xl rounded-tl-sm p-3">
+        <p class="text-[12px] text-rose-700 font-semibold">답변을 만들지 못했습니다.</p>
+        <p class="text-[11px] text-rose-600 mt-1 leading-relaxed">${esc(String((e && e.message) || e))}</p>
+        <p class="text-[11px] text-slate-500 mt-1">잠시 후 다시 시도하거나, 법규·조문 검색 탭에서 직접 검색해 보세요.</p>
+      </div>`);
+    } finally {
+      busy = false;
+      if (send) send.disabled = false;
+      setTimeout(() => { if ($('hseAgentInput') && window.innerWidth > 640) $('hseAgentInput').focus(); }, 50);
+    }
+  }
+
+  function removeLoading() {
+    const l = $('hseAgentLoading');
+    if (l && l.parentNode && l.parentNode.parentNode) l.parentNode.parentNode.removeChild(l.parentNode);
+  }
+
+  function sendFromInput(ev) {
+    if (ev) ev.preventDefault();
+    const i = $('hseAgentInput');
+    if (!i) return;
+    const v = i.value;
+    i.value = '';
+    ask(v);
+  }
+
+  function jump(tab, q) {
+    close();
+    if (window.HU && HU.go) HU.go(tab);
+    setTimeout(() => {
+      if (tab === 'laws' && q && window.HL && HL.chip) { try { HL.chip(q); } catch (e) {} }
+      else if (tab === 'chem' && q && window.HC && HC.search) { try { HC.search([q]); } catch (e) {} }
+      else if ((tab === 'briefing' || tab === 'recent' || tab === 'lessons') && q && window.HU && HU.onSearch) {
+        const s = document.getElementById('searchInput');
+        if (s) s.value = q;
+        HU.onSearch(q);
+      }
+    }, 320);
+  }
+
+  function applySettings(s) {
+    ensure();
+    const a = (s && s.agent) || {};
+    name = a.name || name;
+    greeting = a.greeting || greeting;
+    const n = $('hseAgentName');
+    if (n) n.textContent = name;
+    if ($('hseAgentFab')) $('hseAgentFab').setAttribute('aria-label', name + ' 열기');
+    if (greeted) {
+      const first = $('hseAgentThread') && $('hseAgentThread').firstElementChild;
+      if (first && $('hseAgentThread').children.length === 1) {
+        first.innerHTML = `<div class="max-w-[94%] w-full">${greetingHtml()}</div>`;
+      }
+    }
+  }
+
+  document.addEventListener('DOMContentLoaded', function () { ensure(); });
+  if (document.readyState !== 'loading') ensure();
+
+  return { toggle, open, close, ask, sendFromInput, jump, applySettings };
+})();
+window.HAI = HAI;
