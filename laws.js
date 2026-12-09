@@ -607,12 +607,16 @@ const HL = (function () {
     } else if (scopeIncluded('kr') && t && t.headline) {
       overview = t.headline;
     } else {
-      overview = `「${m.q}」에 대해 이 범위에서 매칭된 근거가 아직 없습니다. 검색어를 ${scopeIncluded('intl') ? '영문 규정명·조항 번호' : '조문·물질·작업 유형'} 중심으로 바꾸거나 ⑤의 공식 사이트 검색을 이용하세요.`;
+      overview = `「${m.q}」에 대해 이 범위에서 매칭된 근거가 아직 없습니다. 검색어를 ${state.scope === 'intl' ? '영문 규정명·조항 번호' : '조문·물질·작업 유형'} 중심으로 바꾸거나 ⑤의 공식 사이트 검색을 이용하세요.`;
     }
 
+    /* 실시간 조회가 끝나기 전에는 0건 대신 '조회 중'을 보여 준다 */
+    const pending = live.loading && live.q === m.q && !live.data;
+    const cnt = (n) => (pending ? '조회 중' : `${n}건`);
+
     const counts = [];
-    if (scopeIncluded('kr')) counts.push(['국내 법령 조문', `${domCount}건`, 'law']);
-    if (scopeIncluded('intl')) counts.push(['해외 기준(eCFR)', `${intlCount}건`, 'intl']);
+    if (scopeIncluded('kr')) counts.push(['국내 법령 조문', cnt(domCount), 'law']);
+    if (scopeIncluded('intl')) counts.push(['해외 기준(eCFR)', cnt(intlCount), 'intl']);
     if (scopeIncluded('kr')) counts.push(['KOSHA GUIDE', live.loading && live.q === m.q ? '조회 중' : `${koshaCount}건`, 'kosha']);
     const countHtml = `<div class="mb-3" style="display:grid;grid-template-columns:repeat(${Math.max(1, counts.length)},minmax(0,1fr));gap:.5rem">
       ${counts.map(([label, v, kind]) => `<div class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
@@ -796,11 +800,12 @@ const HL = (function () {
       </div>`).join('');
 
     const empty = `<p class="text-[12.5px] text-slate-500">국내법 매칭 결과가 없습니다. ⑤의 국가법령정보센터 검색 링크를 이용하세요.</p>`;
+    const domLoading = live.loading && live.q === m.q;
     return `<div class="rounded-2xl bg-white border border-slate-200 shadow-sm p-4 sm:p-5">
-      ${sectionTitle('②', '국내 법령 · 조문', `${rows.length}개 조문`, [['⚖️ 법령 · 법적 의무', 'law']])}
+      ${sectionTitle('②', '국내 법령 · 조문', domLoading && !rows.length ? '실시간 조회 중' : `${rows.length}개 조문`, [['⚖️ 법령 · 법적 의무', 'law']])}
       <p class="mb-3 text-[11.5px] text-slate-500 break-keep">법률 → 시행령 → 시행규칙·고시 순으로 정리했습니다. 아래 본문은 국가법령정보센터 현행 조문에서 발췌한 실제 항·호 내용입니다.</p>
-      ${rows.length ? body : empty}
-      ${(live.loading && live.q === m.q) ? `<div class="mt-3 rounded-xl border border-sky-200 bg-sky-50/60 p-3 text-[11.5px] font-semibold text-sky-800">국가법령정보센터 현행 조문 조회 중…</div>` : ''}
+      ${rows.length ? body : (domLoading ? '' : empty)}
+      ${domLoading ? `<div class="mt-3 rounded-xl border border-sky-200 bg-sky-50/60 p-3 text-[11.5px] font-semibold text-sky-800">국가법령정보센터 현행 조문 조회 중…</div>` : ''}
     </div>`;
   }
 
@@ -858,10 +863,11 @@ const HL = (function () {
       </div>` : '';
 
     const empty = `<p class="text-[12.5px] text-slate-500">해외 기준 매칭 결과가 없습니다. ⑤의 OSHA·eCFR·EPA·EUR-Lex 검색 링크를 이용하세요.</p>`;
+    const intlLoading = live.loading && live.q === m.q;
     return `<div class="rounded-2xl bg-white border border-slate-200 shadow-sm p-4 sm:p-5">
-      ${sectionTitle('③', '해외 기준 · OSHA / EPA / EU', `${m.intlItems.length + li.length}건`, [['🌐 해외 규정', 'intl']])}
-      ${(m.intlItems.length || li.length) ? blocks + liveBlock : empty}
-      ${(live.loading && live.q === m.q) ? `<div class="mt-3 rounded-xl border border-sky-200 bg-sky-50/60 p-3 text-[11.5px] font-semibold text-sky-800">실시간 eCFR 조회 중…</div>` : ''}
+      ${sectionTitle('③', '해외 기준 · OSHA / EPA / EU', intlLoading && !(m.intlItems.length || li.length) ? '실시간 조회 중' : `${m.intlItems.length + li.length}건`, [['🌐 해외 규정', 'intl']])}
+      ${(m.intlItems.length || li.length) ? blocks + liveBlock : (intlLoading ? '' : empty)}
+      ${intlLoading ? `<div class="mt-3 rounded-xl border border-sky-200 bg-sky-50/60 p-3 text-[11.5px] font-semibold text-sky-800">실시간 eCFR 조회 중…</div>` : ''}
     </div>`;
   }
 
