@@ -87,6 +87,15 @@ const HL = (function () {
       ready = true;
       renderScope();
       renderChips();
+      // 공유 링크 지원: ?q=PSV#laws
+      try {
+        const q0 = (new URLSearchParams(location.search).get('q') || '').trim();
+        if (q0 && !state.q) {
+          state.q = q0;
+          const el = $('lawSearchInput');
+          if (el) el.value = q0;
+        }
+      } catch (e) { /* ignore */ }
       if (state.q) renderReport(); else renderStart();
     } catch (err) {
       $('lawReport').innerHTML = `<div class="rounded-xl border border-rose-200 bg-rose-50 p-5 text-sm text-rose-700">
