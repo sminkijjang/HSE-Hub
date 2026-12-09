@@ -57,6 +57,7 @@ const SYN_GROUPS = [
   ['분진', '먼지'],
   ['밀폐공간', '산소결핍', '산소결핍증'],
   ['화기작업', '용접', '용단', '불티'],
+  ['안전작업허가서', '안전작업허가', '작업허가서', '작업허가', 'PTW', 'permit to work', '화기허가'],
   ['위험물', '인화성', '인화점'],
   ['방폭', '폭발위험장소'],
   ['위험성평가', '유해위험요인', '리스크평가'],
@@ -75,7 +76,13 @@ function expand(q) {
   const nq = norm(q);
   const out = new Set();
   if (nq) out.add(nq);
-  String(q).split(/[\s,·/]+/).forEach((t) => { const n = norm(t); if (n) out.add(n); });
+  String(q).split(/[\s,·/]+/).forEach((t) => {
+    const n = norm(t);
+    if (!n) return;
+    out.add(n);
+    /* '안전작업허가서' → '안전작업허가'처럼 서술형 꼬리를 뗀 변형도 함께 찾는다 */
+    if (/허가서$/.test(n) && n.length >= 4) out.add(n.replace(/서$/, ''));
+  });
   SYN.forEach((g, i) => {
     if (g.some((m) => m && (nq.includes(m) || (nq.length >= 2 && m.includes(nq))))) {
       SYN_GROUPS[i].forEach((m) => { const n = norm(m); if (n) out.add(n); });
