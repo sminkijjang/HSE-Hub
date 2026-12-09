@@ -1,16 +1,24 @@
 /**
- * HSE Hub — 실시간 법규 검색 API
+ * HSE Hub — 실시간 법규·기준 검색 API  (v2)
  * GET /api/law-search?q=<검색어>&scope=all|kr|intl
  *
- * 국내: 국가법령정보센터(open.law.go.kr DRF) 법령 본문검색 + 법령 본문(조문) 조회
- * 해외: eCFR 공개 검색 API (29 CFR = OSHA, 40 CFR = EPA)
+ * 국내 : 국가법령정보센터(open.law.go.kr DRF) 법령 본문검색 + 법령 본문(조문) 조회
+ * 해외 : eCFR 공개 검색 API (29 CFR = OSHA, 40 CFR = EPA, 49 CFR = DOT)
+ * 권고 : KOSHA GUIDE(기술지원규정) — 산업안전포털 정적 인덱스 + 스마트검색 실시간 보완
  *
- * 응답: { query, scope, generatedAt, domestic: [...], intl: [...], notes: [], errors: [] }
+ * v2 개선
+ *  - EHS 핵심 법령 우선 + 조문제목 일치·검색어 인접도·본문 빈도 가중 스코어링
+ *  - 단일 짧은 토큰만 걸린 조문(예: '안전검사' 검색 시 '품질검사') 컷오프
+ *  - 조문의 실제 항·호 단위 본문과 수치·주기(figure) 추출
+ *  - 법률 → 시행령 → 시행규칙/고시 위계(hier) 표시
  */
+'use strict';
+
+const { searchKosha } = require('./_kosha');
 
 const LAW_OC = process.env.LAW_OC || 'abcd';
 const LAW_BASE = 'https://www.law.go.kr/DRF';
-const UA = 'Mozilla/5.0 (compatible; HSE-Hub/1.0; +https://hse-hub-mu.vercel.app)';
+const UA = 'Mozilla/5.0 (compatible; HSE-Hub/2.0; +https://hse-hub-mu.vercel.app)';
 
 /* 핵심 EHS 법령 — 항상 함께 조회하고 우선 정렬 */
 const CORE_LAWS = [
@@ -19,6 +27,7 @@ const CORE_LAWS = [
   '산업안전보건법 시행령',
   '산업안전보건법 시행규칙',
   '중대재해 처벌 등에 관한 법률',
+  '중대재해 처벌 등에 관한 법률 시행령',
   '연구실 안전환경 조성에 관한 법률',
   '건설기술 진흥법',
   '건설기계관리법',
@@ -51,7 +60,7 @@ const ALWAYS_LAWS = ['산업안전보건기준에 관한 규칙', '산업안전�
 
 /* 검색어 영역별로 반드시 함께 조회할 법령 */
 const DOMAIN_LAWS = [
-  { re: /보일러|압력용기|검사대상기기|열사용기자재|에너지진단|에너지이용/, laws: ['에너지이용 합리화법'] },
+  { re: /보일러|압력용기|psv|안전밸브|검사대상기기|열사용기자재|에너지진단|에너지이용/i, laws: ['에너지이용 합리화법'] },
   { re: /전기안전|전기설비|감전|누전|배선|차단기|전기사업/, laws: ['전기안전관리법'] },
   { re: /도시가스|가스배관|가스누출|가스시설/, laws: ['도시가스사업법'] },
   { re: /LPG|액화석유가스/i, laws: ['액화석유가스의 안전관리 및 사업법'] },
@@ -61,10 +70,13 @@ const DOMAIN_LAWS = [
   { re: /악취/, laws: ['악취방지법'] },
   { re: /통합허가|통합환경/, laws: ['환경오염시설의 통합관리에 관한 법률'] },
   { re: /연구실/, laws: ['연구실 안전환경 조성에 관한 법률'] },
-  { re: /건설기술|안전관리계획|건설공사/, laws: ['건설기술 진흥법'] },
+  { re: /건설기술|안전관리계획|건설공사|비계|굴착|철거|해체/, laws: ['건설기술 진흥법'] },
   { re: /온실가스|배출권|탄소중립|CBAM|넷제로/i, laws: ['온실가스 배출권의 할당 및 거래에 관한 법률', '기후위기 대응을 위한 탄소중립ㆍ녹색성장 기본법'] },
   { re: /석면/, laws: ['석면안전관리법'] },
-  { re: /화학물질|MSDS|화관법/, laws: ['화학물질관리법'] }
+  { re: /화학물질|MSDS|화관법|물질안전보건자료/i, laws: ['화학물질관리법'] },
+  { re: /위험물/, laws: ['위험물안전관리법'] },
+  { re: /승강기|에스컬레이터/, laws: ['승강기 안전관리법'] },
+  { re: /중대재해/, laws: ['중대재해 처벌 등에 관한 법률'] }
 ];
 
 /* 검색어 동의어 확장 (국내) */
@@ -95,7 +107,10 @@ const KO_SYN_GROUPS = [
   ['소방', '소방시설', '화재'],
   ['토양오염', '토양'],
   ['악취', '악취배출시설'],
-  ['온실가스', '배출권', '탄소중립', '온실가스배출']
+  ['온실가스', '배출권', '탄소중립', '온실가스배출'],
+  ['PSV', '안전밸브', '파열판', '압력방출장치'],
+  ['LOTO', '잠금장치', '표지', '에너지차단'],
+  ['국소배기', '환기', '환기장치']
 ];
 
 /* 한글 검색어 → eCFR 영문 검색어 */
@@ -128,7 +143,7 @@ const KO_EN = [
   [/화학물질|MSDS|물질안전보건자료/g, 'hazard communication safety data sheet'],
   [/전기|감전/g, 'electrical safety'],
   [/환기|국소배기/g, 'ventilation'],
-  [/압력용기|안전밸브/g, 'pressure vessel relief valve'],
+  [/압력용기|PSV|안전밸브|파열판/gi, 'pressure vessel relief valve'],
   [/보일러/g, 'boiler'],
   [/전기안전|전기설비|누전/g, 'electrical safety'],
   [/도시가스|가스배관|가스누출/g, 'gas pipeline distribution'],
@@ -148,7 +163,7 @@ const KO_EN = [
   [/해체|철거/g, 'demolition']
 ];
 
-/* 자주 찾는 주제의 대표 OSHA 조항 — eCFR 검색 상위에 없어도 직접 확인 */
+/* 자주 찾는 주제의 대표 OSHA 조항 */
 const KNOWN_SECTIONS = [
   [/석면|asbestos/i, '1910.1001'],
   [/결정질\s*실리카|silica/i, '1910.1053'],
@@ -168,13 +183,20 @@ const KNOWN_SECTIONS = [
   [/화기작업|hot work|welding/i, '1910.252'],
   [/위험물|인화성|flammable liquids/i, '1910.106'],
   [/보호구|personal protective|ppe/i, '1910.132'],
-  [/전기안전|electrical safety/i, '1910.303']
+  [/전기안전|electrical safety/i, '1910.303'],
+  [/안전검사|periodic inspection|inspection/i, '1910.179'],
+  [/압력용기|pressure vessel|psv|relief valve/i, '1910.106']
 ];
 
 const cache = new Map();
 const lawTextCache = new Map();
 const lawMetaCache = new Map();
 const TTL = 5 * 60 * 1000;
+
+/* 너무 흔해 단독으로는 근거가 되지 못하는 토큰 */
+const WEAK_TOKENS = new Set(['안전', '관리', '기준', '조치', '검사', '작업', '사업', '관련', '위험', '보건', '산업', '설비', '시설', '의무', '규정', '법령']);
+
+const FIG_RE = /(\d+(?:\.\d+)?)\s*(개월|년|주|일|시간|분|초|미터|센티미터|밀리미터|킬로그램|톤|킬로|℃|%|퍼센트|럭스|데시벨|회|명|배|mm|cm|kg|dB|lux)/g;
 
 function nowMs() { return Date.now(); }
 
@@ -216,12 +238,12 @@ function cleanText(s) {
 }
 
 function tag(body, name) {
-  const m = body.match(new RegExp('<' + name + '>([\\s\\S]*?)</' + name + '>'));
+  const m = String(body || '').match(new RegExp('<' + name + '>([\\s\\S]*?)</' + name + '>'));
   return m ? decodeXml(m[1]).trim() : '';
 }
 
 function normKO(s) {
-  return String(s || '').toLowerCase().replace(/[\s·ㆍ,\-_/()[\]{}'"“”‘’]/g, '');
+  return String(s || '').toLowerCase().replace(/[\s·ㆍ,\-_/()[\]{}'"“”‘’ㆍ]/g, '');
 }
 
 function asArray(v) {
@@ -229,22 +251,35 @@ function asArray(v) {
   return Array.isArray(v) ? v : [v];
 }
 
-function lawUrl(name) {
-  return 'https://www.law.go.kr/법령/' + encodeURIComponent(String(name || '').replace(/\s+/g, ''));
+function lawUrl(law) {
+  if (law && law.mst) return 'https://www.law.go.kr/LSW/lsInfoP.do?lsiSeq=' + encodeURIComponent(law.mst);
+  return 'https://www.law.go.kr/LSW/lsSc.do?query=' + encodeURIComponent(String((law && law.name) || '').replace(/\s+/g, ''));
 }
 
 function expandTerms(q) {
   const nq = normKO(q);
   const set = new Set();
   if (nq) set.add(nq);
-  String(q).split(/\s+/).forEach((t) => { const n = normKO(t); if (n) set.add(n); });
+  String(q).split(/[\s,·/]+/).forEach((t) => { const n = normKO(t); if (n) set.add(n); });
   KO_SYN_GROUPS.forEach((g) => {
     const gn = g.map(normKO);
-    if (gn.some((m) => m && (nq.includes(m) || (nq.length >= 2 && m.includes(nq))) )) {
+    if (gn.some((m) => m && (nq.includes(m) || (nq.length >= 2 && m.includes(nq))))) {
       gn.forEach((m) => { if (m) set.add(m); });
     }
   });
   return [...set].filter((t) => t.length >= 1);
+}
+
+function lawHier(law) {
+  const n = String((law && law.name) || '');
+  const kind = String((law && law.kind) || '');
+  if (/시행규칙$/.test(n)) return { h: 3, label: '시행규칙' };
+  if (/시행령$/.test(n)) return { h: 2, label: '시행령' };
+  if (/고시|훈령|예규|지침$/.test(n) || /고시/.test(kind)) return { h: 4, label: '고시·예규' };
+  if (/법률/.test(kind) || /법$/.test(n)) return { h: 1, label: '법률' };
+  if (/대통령령/.test(kind)) return { h: 2, label: '시행령' };
+  if (/부령|총리령/.test(kind)) return { h: 3, label: '시행규칙' };
+  return { h: 2, label: kind || '법령' };
 }
 
 /* ------------------------------- 국내 ------------------------------- */
@@ -252,10 +287,10 @@ function expandTerms(q) {
 function coreRank(name) {
   const n = String(name || '').replace(/\s+/g, '');
   for (let i = 0; i < CORE_LAWS.length; i++) {
-    if (n === CORE_LAWS[i].replace(/\s+/g, '')) return 1000 - i * 5;
+    if (n === CORE_LAWS[i].replace(/\s+/g, '')) return 1000 - i * 3;
   }
   for (let i = 0; i < CORE_LAWS.length; i++) {
-    if (n.includes(CORE_LAWS[i].replace(/\s+/g, ''))) return 400 - i * 3;
+    if (n.includes(CORE_LAWS[i].replace(/\s+/g, ''))) return 500 - i * 2;
   }
   return 0;
 }
@@ -312,25 +347,52 @@ async function searchLawList(q) {
   }).filter((x) => x.name && x.mst);
 }
 
+/** 조문단위 XML → { no, title, text, items:[{label,text,lvl}] } */
+function parseArticleUnit(u) {
+  const no = tag(u, '조문번호');
+  const gaji = tag(u, '조문가지번호');
+  const title = cleanText(tag(u, '조문제목'));
+  const items = [];
+
+  const mainText = cleanText(tag(u, '조문내용'));
+  if (mainText) items.push({ label: '', text: mainText, lvl: 0 });
+
+  const hangBlocks = String(u).match(/<항>[\s\S]*?<\/항>/g) || [];
+  hangBlocks.forEach((hb) => {
+    const num = cleanText(tag(hb, '항번호'));
+    const txt = cleanText(tag(hb, '항내용'));
+    if (txt) items.push({ label: num, text: txt, lvl: 1 });
+    const hoBlocks = hb.match(/<호>[\s\S]*?<\/호>/g) || [];
+    hoBlocks.forEach((hob) => {
+      const hn = cleanText(tag(hob, '호번호'));
+      const ht = cleanText(tag(hob, '호내용'));
+      if (ht) items.push({ label: hn, text: ht, lvl: 2 });
+    });
+  });
+
+  const rest = String(u).replace(/<항>[\s\S]*?<\/항>/g, '');
+  (rest.match(/<호>[\s\S]*?<\/호>/g) || []).forEach((hob) => {
+    const hn = cleanText(tag(hob, '호번호'));
+    const ht = cleanText(tag(hob, '호내용'));
+    if (ht) items.push({ label: hn, text: ht, lvl: 2 });
+  });
+
+  if (!items.length) return null;
+  let noLabel = no ? '제' + no + '조' : '';
+  if (gaji && gaji !== '00' && gaji !== '0') noLabel += '의' + String(Number(gaji));
+  if (!noLabel) return null;
+  const text = items.map((it) => it.text).join(' ').replace(/\s+/g, ' ').trim();
+  return { no: noLabel, title: title || titleFromText(text) || '', text, items };
+}
+
 function parseArticles(xml) {
   const body = String(xml || '');
   const units = body.match(/<조문단위[^>]*>[\s\S]*?<\/조문단위>/g) || [];
   const out = [];
   for (const u of units) {
     if (tag(u, '조문여부') !== '조문') continue;
-    const no = tag(u, '조문번호');
-    const gaji = tag(u, '조문가지번호');
-    const title = tag(u, '조문제목');
-    const parts = [];
-    const re = /<(조문내용|항내용|호내용|목내용)>([\s\S]*?)<\/\1>/g;
-    let m;
-    while ((m = re.exec(u))) parts.push(cleanText(m[2]));
-    const text = parts.join(' ').replace(/\s+/g, ' ').trim();
-    if (!text) continue;
-    let noLabel = no ? '제' + no + '조' : '';
-    if (gaji && gaji !== '00' && gaji !== '0') noLabel += '의' + String(Number(gaji));
-    if (!noLabel) continue;
-    out.push({ no: noLabel, title: title || titleFromText(text) || '', text });
+    const a = parseArticleUnit(u);
+    if (a) out.push(a);
   }
   return out;
 }
@@ -356,7 +418,7 @@ function makeExcerpt(text, tokens, width) {
   const lower = t.toLowerCase();
   let pos = -1;
   for (const tok of tokens) {
-    const p = lower.indexOf(tok.toLowerCase());
+    const p = lower.indexOf(String(tok).toLowerCase());
     if (p >= 0 && (pos < 0 || p < pos)) pos = p;
   }
   const w = width || 240;
@@ -366,13 +428,99 @@ function makeExcerpt(text, tokens, width) {
   return (start > 0 ? '…' : '') + t.slice(start, end).trim() + (end < t.length ? '…' : '');
 }
 
+/** 항·호 중 검색어가 걸리고 수치·기준을 담은 본문을 고른다 */
+function pickKeyClauses(items, terms, max) {
+  const out = [];
+  for (const it of items) {
+    if (!it.text || it.text.length < 8) continue;
+    const n = normKO(it.text);
+    let s = 0;
+    terms.forEach((t) => {
+      if (t.length >= 2 && n.includes(t)) s += t.length >= 4 ? 4 : t.length >= 3 ? 3 : 1.5;
+    });
+    if (FIG_RE.test(it.text)) { s += 3; FIG_RE.lastIndex = 0; }
+    if (/(하여야 한다|해야 한다|이상|이하|이내|마다|초과|미만|금지)/.test(it.text)) s += 1.5;
+    if (it.lvl === 0) s -= 1; // 조문 머리말은 후순위
+    if (s <= 0) continue;
+    out.push({ it, s });
+  }
+  out.sort((a, b) => b.s - a.s);
+  return out.slice(0, max || 3).map(({ it }) => ({
+    label: it.label || '',
+    text: it.text.length > 260 ? it.text.slice(0, 260) + '…' : it.text
+  }));
+}
+
+/** 수치·주기 추출 */
+function figuresOf(text) {
+  const out = [];
+  const seen = new Set();
+  const s = String(text || '');
+  let m;
+  FIG_RE.lastIndex = 0;
+  while ((m = FIG_RE.exec(s))) {
+    const unit = m[2];
+    if (unit === 'm' || unit === 'cm' || unit === 'mm' || unit === 'kg' || unit === 'dB' || unit === 'lux') {
+      // 영문 단위는 앞에 공백이 있어야 수치로 인정
+      const before = s[m.index + m[0].length] || '';
+      if (before && /[a-zA-Z]/.test(before)) continue;
+    }
+    const key = m[0].replace(/\s+/g, ' ');
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(key);
+    if (out.length >= 8) break;
+  }
+  return out;
+}
+
+function scoreArticle(a, q, terms, law) {
+  const nq = normKO(q);
+  const nTitle = normKO(a.title);
+  const nText = normKO(a.text);
+  let s = 0;
+  let evidence = 0;
+  let titleHits = 0;
+  let bodyHits = 0;
+
+  if (nq.length >= 2 && nTitle.includes(nq)) { s += 36; evidence += 3; }
+  const phrase = nq.length >= 2 && nText.includes(nq);
+  if (phrase) {
+    const occ = Math.min(nText.split(nq).length - 1, 5);
+    s += 18 + occ * 2;
+    evidence += 2;
+  }
+
+  for (const t of terms) {
+    if (!t || t.length < 2) continue;
+    const strongToken = t.length >= 3 && !WEAK_TOKENS.has(t);
+    if (nTitle.includes(t)) {
+      titleHits++;
+      s += t.length >= 4 ? 15 : 11;
+      if (strongToken) evidence += 1;
+    } else if (nText.includes(t)) {
+      bodyHits++;
+      s += t.length >= 4 ? 5 : t.length >= 3 ? 4 : 1.5;
+      if (t.length >= 4) evidence += 0.5;
+    }
+  }
+
+  // 노이즈 컷: 제목 일치도, 검색어 구절도 없이 짧은 토큰 하나만 스친 조문
+  if (!titleHits && !phrase && bodyHits < 2) return null;
+  if (evidence < 1 && !phrase) return null;
+
+  const rank = coreRank(law.name);
+  s += Math.min(rank / 60, 16);
+  if (figuresOf(a.text).length) s += 2;
+  return { s, evidence };
+}
+
 async function searchKorean(q, notes) {
   const terms = expandTerms(q);
   const strong = terms.filter((t) => t.length >= 2);
-  const laws = await searchLawList(q);
+  const laws = await searchLawList(q).catch(() => []);
   if (!laws.length) {
     notes.push('국가법령정보센터 본문검색 결과가 없습니다.');
-    return [];
   }
   laws.sort((a, b) => (b.rank - a.rank) || (a.name.length - b.name.length));
 
@@ -387,48 +535,43 @@ async function searchKorean(q, notes) {
     if (base && base.mst && !seenMst.has(base.mst)) { picks.push(base); seenMst.add(base.mst); }
   });
   laws.forEach((l) => {
-    if (picks.length >= 3) return;
+    if (picks.length >= 5) return;
     if (seenMst.has(l.mst)) return;
     seenMst.add(l.mst);
     picks.push(l);
   });
 
-  const results = await Promise.allSettled(picks.slice(0, 3).map(async (law) => {
+  const results = await Promise.allSettled(picks.slice(0, 5).map(async (law) => {
     const xml = await fetchLawXml(law);
     const arts = parseArticles(xml);
     const scored = [];
     for (const a of arts) {
-      const hay = normKO(a.text + ' ' + a.title + ' ' + a.no);
-      let hits = 0;
-      let score = 0;
-      for (const t of strong) {
-        if (!hay.includes(t)) continue;
-        hits++;
-        const inTitle = normKO(a.title).includes(t) ? 6 : 0;
-        score += (t.length >= 4 ? 4 : t.length >= 3 ? 3 : 2) + inTitle;
-      }
-      if (!hits) continue;
-      const nq0 = normKO(q);
-      if (nq0.length >= 2) {
-        const occ = hay.split(nq0).length - 1;
-        score += Math.min(occ, 6) * 1.5;
-      }
-      score += law.rank / 400;
-      scored.push({ a, score });
+      if (a.text.length < 12) continue;
+      const r = scoreArticle(a, q, strong, law);
+      if (!r) continue;
+      scored.push({ a, ...r });
     }
-    scored.sort((x, y) => y.score - x.score);
-    return scored.slice(0, 6).map(({ a, score }) => ({
-      law: law.name,
-      lawId: law.id,
-      kind: law.kind,
-      ministry: law.ministry,
-      eff: law.eff,
-      no: a.no,
-      title: a.title || a.no,
-      excerpt: makeExcerpt(a.text, strong.concat([q]), 260),
-      url: lawUrl(law.name),
-      score
-    }));
+    scored.sort((x, y) => y.s - x.s);
+    const hier = lawHier(law);
+    return scored.slice(0, 5).map(({ a, s }) => {
+      const keyClauses = pickKeyClauses(a.items, strong, 3);
+      return {
+        law: law.name,
+        lawId: law.id,
+        kind: law.kind,
+        ministry: law.ministry,
+        eff: law.eff,
+        hier: hier.h,
+        hierLabel: hier.label,
+        no: a.no,
+        title: a.title || a.no,
+        excerpt: makeExcerpt(keyClauses.length ? keyClauses[0].text : a.text, strong.concat([q]), 260),
+        keyClauses,
+        figures: figuresOf(a.text),
+        url: lawUrl(law),
+        score: s
+      };
+    });
   }));
 
   const out = [];
@@ -442,9 +585,17 @@ async function searchKorean(q, notes) {
       out.push(x);
     });
   });
-  out.sort((a, b) => b.score - a.score);
-  if (!out.length) notes.push('본문검색으로 법령은 찾았지만 검색어가 포함된 조문을 추출하지 못했습니다.');
-  return out.slice(0, 14).map(({ score, ...rest }) => rest);
+
+  if (!out.length) {
+    notes.push('본문검색으로 법령은 찾았지만 검색어가 포함된 조문을 추출하지 못했습니다.');
+    return [];
+  }
+  const top = out.reduce((m, x) => Math.max(m, x.score), 0);
+  const cut = Math.max(14, top * 0.3);
+  const kept = out.filter((x) => x.score >= cut);
+  // 위계(법률 → 시행령 → 시행규칙/고시) → 점수 순
+  kept.sort((a, b) => (a.hier - b.hier) || (b.score - a.score));
+  return kept.slice(0, 12).map(({ score, ...rest }) => ({ ...rest, score: Math.round(score) }));
 }
 
 /* ------------------------------- 해외 ------------------------------- */
@@ -535,7 +686,6 @@ async function searchEcFR(q, notes) {
   }
   out.sort((a, b) => b.score - a.score);
 
-  /* 대표 조항 직접 조회 후 맨 앞에 배치 */
   const known = KNOWN_SECTIONS.find(([re]) => re.test(q));
   if (known) {
     try {
@@ -585,11 +735,15 @@ module.exports = async function handler(req, res) {
   const errors = [];
   const wantKR = scope === 'all' || scope === 'kr';
   const wantIntl = scope === 'all' || scope === 'intl';
+  const wantKosha = scope === 'all' || scope === 'kr';
 
-  const [kr, intl] = await Promise.all([
-    wantKR ? withTimeout(searchKorean(query, notes), 18000, 'law.go.kr').catch((e) => { errors.push('국내: ' + e.message); return []; }) : Promise.resolve([]),
-    wantIntl ? withTimeout(searchEcFR(query, notes), 12000, 'eCFR').catch((e) => { errors.push('해외: ' + e.message); return []; }) : Promise.resolve([])
+  const [kr, intl, kosha] = await Promise.all([
+    wantKR ? withTimeout(searchKorean(query, notes), 20000, 'law.go.kr').catch((e) => { errors.push('국내: ' + e.message); return []; }) : Promise.resolve([]),
+    wantIntl ? withTimeout(searchEcFR(query, notes), 12000, 'eCFR').catch((e) => { errors.push('해외: ' + e.message); return []; }) : Promise.resolve([]),
+    wantKosha ? withTimeout(searchKosha(query, { limit: 6 }), 7000, 'KOSHA GUIDE').catch((e) => { errors.push('KOSHA GUIDE: ' + e.message); return { guides: [], live: { ok: false, error: e.message, count: 0 } }; }) : Promise.resolve({ guides: [] })
   ]);
+
+  if (kosha && kosha.live && kosha.live.ok === false) notes.push('KOSHA GUIDE 실시간 본문 조회는 응답하지 않아 정적 인덱스 결과만 표시합니다.');
 
   const data = {
     query,
@@ -597,17 +751,25 @@ module.exports = async function handler(req, res) {
     generatedAt: new Date().toISOString(),
     domestic: kr,
     intl,
-    counts: { domestic: kr.length, intl: intl.length },
+    kosha: (kosha && kosha.guides) || [],
+    counts: {
+      domestic: kr.length,
+      intl: intl.length,
+      kosha: ((kosha && kosha.guides) || []).length,
+      koshaLive: (kosha && kosha.live && kosha.live.count) || 0
+    },
     notes,
     errors,
     source: {
       kr: '국가법령정보센터 법령데이터 API (law.go.kr)',
-      intl: 'eCFR 공개 검색 API (ecfr.gov) — OSHA 29 CFR / EPA 40 CFR / DOT 49 CFR'
+      intl: 'eCFR 공개 검색 API (ecfr.gov) — OSHA 29 CFR / EPA 40 CFR / DOT 49 CFR',
+      kosha: '한국산업안전보건공단 산업안전포털 · 스마트검색 (KOSHA GUIDE)'
     },
+    koshaMeta: (kosha && kosha.meta) || null,
     elapsedMs: nowMs() - started
   };
 
-  if (kr.length || intl.length) cache.set(key, { t: nowMs(), data });
+  if (kr.length || intl.length || data.kosha.length) cache.set(key, { t: nowMs(), data });
   res.setHeader('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=600');
   res.status(200).json(data);
 };
