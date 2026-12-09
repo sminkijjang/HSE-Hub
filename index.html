@@ -178,7 +178,7 @@ tailwind.config = {
       <div class="min-w-0">
         <p class="text-xs font-medium text-slate-500">사고사례 DB</p>
         <p id="kpiLessons" class="text-xl sm:text-2xl font-bold text-orange-600 mt-0.5 mono">—</p>
-        <p id="kpiRecent" class="text-[11px] text-slate-400 mt-0.5 truncate">최근 1년 —</p>
+        <p id="kpiRecent" onclick="event.stopPropagation();HU.jump('recent','panel-recent')" class="text-[11px] text-slate-400 hover:text-orange-600 hover:underline underline-offset-2 cursor-pointer mt-0.5 truncate">최근 1년 —</p>
       </div>
       <div class="w-10 h-10 rounded-lg bg-orange-50 text-orange-600 flex items-center justify-center">
         <svg viewBox="0 0 24 24" fill="none" class="w-5 h-5" aria-hidden="true"><path d="M12 4l8.5 15h-17L12 4z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M12 10v4M12 16.5v.5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
