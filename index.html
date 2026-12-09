@@ -79,12 +79,14 @@ tailwind.config = {
     #lawReport h3 { break-after: avoid; }
     #lawReport a { color: #0F172A !important; text-decoration: none !important; }
     /* 화면용 다크 헤더를 인쇄용 라이트 카드로 */
-    .law-print-block, .law-print-block * {
+    #lawReport .law-print-block, #lawReport .law-print-block * {
       background: transparent !important; background-image: none !important;
       color: #0F172A !important; border-color: #cbd5e1 !important;
+      text-shadow: none !important;
     }
-    .law-print-block { border: 1px solid #94a3b8 !important; padding: 12px 14px !important; }
-    .law-print-block dt { color: #64748B !important; }
+    #lawReport .law-print-block { border: 1px solid #94a3b8 !important; padding: 12px 14px !important; }
+    #lawReport .law-print-block dt, #lawReport .law-print-block p { color: #334155 !important; }
+    #lawReport .law-print-block h2 { color: #0F172A !important; }
   }
 </style>
 
@@ -394,7 +396,7 @@ tailwind.config = {
             </div>
           </div>
 
-          <div id="lawFilterWrap" class="px-4 sm:px-5 py-3 border-b border-slate-100 bg-slate-50 space-y-2">
+          <div id="lawFilterWrap" class="print-hide px-4 sm:px-5 py-3 border-b border-slate-100 bg-slate-50 space-y-2">
             <div id="lawScopeBtns" class="flex flex-wrap items-center gap-1.5"></div>
             <div id="lawChips" class="flex flex-wrap items-center gap-1.5"></div>
           </div>
