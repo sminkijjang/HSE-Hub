@@ -331,6 +331,18 @@ const HL = (function () {
   function liveDom(q) { const d = liveData(q); return (d && d.domestic) || []; }
   function liveIntl(q) { const d = liveData(q); return (d && d.intl) || []; }
   function liveKosha(q) { const d = liveData(q); return (d && d.kosha) || []; }
+  /** KOSHA GUIDE 카드 본문 — 규정명 반복·개정 이력 머리말은 걷어낸다 */
+  function koshaBody(g) {
+    let b = String(g.excerpt || g.summary || '').trim();
+    b = b.replace(/\s*○\s*작성자[\s\S]*$/, '').replace(/\s*개요\s*$/, '').trim();
+    if (!b || b.length < 60) return '';
+    const n = norm(g.name).slice(0, 10);
+    if (n && norm(b).slice(0, 12) === n.slice(0, 12)) {
+      const rest = b.slice(g.name.length).replace(/^[\s:·-]+/, '');
+      return rest.length >= 40 ? rest : '';
+    }
+    return b;
+  }
 
   /* ---------------- HTML renderers ---------------- */
   function refLink(url, label, cls) {
@@ -444,7 +456,7 @@ const HL = (function () {
       facts.push({
         tag: '권고 기준', kind: 'kosha',
         head: `KOSHA GUIDE ${g.code || ''} ${g.name}`,
-        body: g.excerpt || g.summary || '',
+        body: koshaBody(g),
         figures: '',
         meta: [g.field, g.date ? '공표 ' + g.date : ''].filter(Boolean).join(' · '),
         url: g.url
@@ -673,7 +685,7 @@ const HL = (function () {
     const notice = `※ KOSHA GUIDE는 법적 강제 의무가 아닌 안전보건공단 기술지침(권고 기준)입니다. 법적 의무는 ②의 법령·조문을 기준으로 판단하고, KOSHA GUIDE는 기준을 구현하는 기술적 방법으로 활용하세요.`;
 
     const cards = lk.map((g, i) => {
-      const body = g.excerpt || g.summary || '';
+      const body = koshaBody(g);
       return `<div class="rounded-xl border ${g.source === 'live' && !g.code ? 'border-emerald-200 bg-emerald-50/50' : 'border-slate-200 bg-white'} p-3.5">
         <div class="flex items-start justify-between gap-2 flex-wrap">
           <div class="min-w-0">
