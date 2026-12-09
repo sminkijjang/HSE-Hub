@@ -96,24 +96,6 @@ const HL = (function () {
     return String(s == null ? '' : s).toLowerCase()
       .replace(/[\s\u00b7\u318d\u30fb,\-_/()[\]{}'"“”‘’ㆍ]/g, '');
   }
-
-  /* 한국어 복합명사 띄어쓰기 무시 — norm()이 공백을 지우므로 비교는 이미 공백 무관이다.
-     토큰 단위에서도 같도록 붙여 쓴 말의 머리말을 함께 본다(단기간작업 → 단기간). */
-  const KO_TAILS = ['작업', '관리', '검사', '점검', '설비', '기준', '물질', '허가', '신고', '교육', '측정', '진단', '보호구', '장치', '시설',
-    '공사', '운반', '하역', '해체', '철거', '굴착', '비계', '전기', '가스', '소방', '화재', '폭발', '누출', '중독', '질식', '감전', '추락', '끼임',
-    '설치', '운영', '사용', '제조', '저장', '보관', '처리', '평가', '계획', '기록', '표지', '경고', '방호', '환기', '배기', '조명', '조도', '소음',
-    '분진', '석면', '압력', '안전', '보건', '대상', '약품', '용기', '배관', '밸브', '화학', '독성', '노출', '건강', '재해', '사고', '대응', '대피',
-    '비상', '훈련', '기계', '공구', '현장', '공정', '배출', '폐기'];
-
-  function koCompoundHeads(t) {
-    const s = String(t || '');
-    if (!/^[가-힣]{5,}$/.test(s)) return [];
-    for (const tail of KO_TAILS) {
-      const head = s.slice(0, s.length - tail.length);
-      if (s.endsWith(tail) && head.length >= 3) return [head];
-    }
-    return [];
-  }
   function today() {
     const p = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
     const g = (t) => (p.find((x) => x.type === t) || {}).value;
@@ -239,16 +221,13 @@ const HL = (function () {
     const out = new Set();
     if (!nq) return [];
     out.add(nq);
-    const add = (t) => {
+    String(q).toLowerCase().split(/[\s,\u00b7/]+/).forEach((t) => {
       const n = norm(t);
       if (n.length >= 1) out.add(n);
-      /* 붙여 쓴 복합명사도 띄어 쓴 검색어와 같은 토큰을 갖게 한다(단기간작업 → 단기간) */
-      koCompoundHeads(n).forEach((h) => { const hn = norm(h); if (hn) out.add(hn); });
-    };
-    String(q).toLowerCase().split(/[\s,\u00b7/]+/).forEach(add);
+    });
     SYN.forEach((g, i) => {
       const hit = g.some((m) => m && (nq.includes(m) || (nq.length >= 2 && m.includes(nq))));
-      if (hit) SYN_GROUPS[i].forEach((m) => add(m));
+      if (hit) SYN_GROUPS[i].forEach((m) => { const n = norm(m); if (n) out.add(n); });
     });
     const all = [...out].filter((t) => t.length >= 1);
     const kept = all.filter((t) => !STOP_TERMS.has(t));
