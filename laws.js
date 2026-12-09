@@ -479,10 +479,17 @@ const HL = (function () {
         </div>
       </li>`).join('');
 
-    const headline = t ? t.headline
-      : (ld.length
-        ? `「${m.q}」 현행 법령 본문에서 국내 조문 ${ld.length}건, KOSHA GUIDE ${lk.length}건을 찾았습니다. 아래 ②~④에서 조문 원문과 권고 지침을 구분해 확인하세요.`
-        : `「${m.q}」에 대한 실시간 법령 조회 결과가 아직 없습니다. ⑤의 공식 사이트 검색 링크를 이용하세요.`);
+    let headline;
+    if (t) headline = t.headline;
+    else if (ld.length) {
+      const top = ld[0];
+      const lawShort = top.law.replace('산업안전보건기준에 관한 규칙', '안전보건규칙').replace('산업안전보건법 시행규칙', '산안법 시행규칙').replace('산업안전보건법 시행령', '산안법 시행령');
+      const fig = (top.figures || []).slice(0, 3).join(' · ');
+      headline = `국내 법령 ${ld.length}건 중 핵심은 ${lawShort} ${top.no}(${top.title})이며, ${fig ? '조문에 나온 핵심 수치·기준은 ' + fig + '입니다.' : '아래 본문에서 요건을 확인하세요.'}`
+        + (lk.length ? ` KOSHA GUIDE ${lk.length}건은 같은 주제의 권고 기술지침입니다.` : '');
+    } else {
+      headline = `「${m.q}」에 대한 실시간 법령 조회 결과가 아직 없습니다. ⑤의 공식 사이트 검색 링크를 이용하세요.`;
+    }
 
     const counts = [
       ['국내 법령 조문', `${m.domItems.length + ld.length}건`, 'law'],
