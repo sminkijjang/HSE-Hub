@@ -104,6 +104,8 @@ const HC = (function () {
     #chemTable{font-size:8.6px}
     #chemTable th{background:#0F172A!important;color:#fff!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
     #chemTable td{border-color:#CBD5E1!important}
+    #chemTable td.mono{white-space:nowrap}
+    #chemTable th,#chemTable td{padding:5px 6px}
     #chemTableWrap{overflow:visible!important;border-color:#94A3B8!important}
     #chemTable td.chem-name{position:static!important;box-shadow:none!important}
     .chem-card{break-inside:avoid;page-break-inside:avoid;border-color:#94A3B8!important;box-shadow:none!important}
@@ -222,7 +224,12 @@ const HC = (function () {
     $('chemSearchBtn').addEventListener('click', () => { switchMode('text'); search(); });
     $('chemMsdsBtn').addEventListener('click', () => {
       const d = $('chemDrop');
+      const willOpen = d.classList.contains('hidden');
       d.classList.toggle('hidden');
+      if (willOpen) {
+        state.files = [];
+        if ($('chemMsdsResult')) $('chemMsdsResult').innerHTML = '';
+      }
       if (!d.classList.contains('hidden')) d.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     });
     $('chemPick').addEventListener('click', () => $('chemFile').click());
@@ -805,7 +812,8 @@ const HC = (function () {
     $('chemMsdsResult').innerHTML = `<div class="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600 flex items-center gap-2">
       <span class="inline-block w-4 h-4 rounded-full border-2 border-amber-500 border-t-transparent animate-spin"></span>
       ${files.length}개 파일에서 텍스트를 추출하는 중…</div>`;
-    state.files = [];
+    // 같은 이름의 파일은 교체, 새 파일은 추가 (여러 파일을 나눠 선택해도 누적)
+    files.forEach((f) => { state.files = (state.files || []).filter((x) => x.fileName !== f.name); });
 
     for (const f of files) {
       try {
@@ -999,7 +1007,7 @@ const HC = (function () {
     if (p) { p.remove(); return; }
     p = document.createElement('div');
     p.id = 'chemHistoryPanel';
-    p.className = 'mt-3 rounded-xl border border-slate-200 bg-white overflow-hidden';
+    p.className = 'print-hide mt-3 rounded-xl border border-slate-200 bg-white overflow-hidden';
     $('chemBody').insertBefore(p, $('chemReport'));
     if (!state.history.length) loadHistory();
     paintHistory();
