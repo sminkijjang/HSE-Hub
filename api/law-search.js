@@ -408,11 +408,12 @@ async function searchEcFR(q, notes) {
     const excerpt = cleanText(r.full_text_excerpt || '').replace(/\s*…\s*/g, ' … ').slice(0, 320);
     const hLower = heading.toLowerCase();
     const exLower = excerpt.toLowerCase();
-    let score = 0;
+    let score = 0, hScore = 0;
     words.forEach((w) => {
-      if (hLower.includes(w)) score += 6;
+      if (hLower.includes(w)) { score += 6; hScore += 6; }
       if (exLower.includes(w)) score += 1;
     });
+    if (title === '40' && hScore === 0) continue;
     const phrase = en.toLowerCase();
     if (hLower.includes(phrase) || exLower.includes(phrase)) score += 6;
     if (title === '29') score += 2;
