@@ -18,6 +18,29 @@ const HL = (function () {
 
   const SCOPE_LABEL = { all: '전체 (국내+해외 통합)', kr: '🇰🇷 국내법', intl: '🌐 해외법·국제기준' };
 
+  /* 국내 조문 직행 URL — law.go.kr이 해당 조문을 화면 맨 위에 표시한다(검증 완료) */
+  function lawArticleUrl(lawName, no) {
+    const name = String(lawName || '').replace(/\s+/g, '');
+    let art = String(no || '').replace(/\s+/g, '');
+    if (!name || !art) return '';
+    if (!/^제/.test(art)) art = '제' + art;
+    if (!/조$/.test(art)) art = art + '조';
+    return 'https://www.law.go.kr/법령/' + encodeURIComponent(name) + '/' + encodeURIComponent(art);
+  }
+
+  /* eCFR 섹션 직행 URL — '29 CFR 1910.23' → title-29/section-1910.23 */
+  function ecfrUrl(ref, section) {
+    const m = (String(ref || '') + ' ' + String(section || '')).match(/(\d+)\s*CFR\s*(\d+\.\d+[a-z]?)/i);
+    if (m) return 'https://www.ecfr.gov/current/title-' + m[1] + '/section-' + m[2];
+    const sm = (String(section || '') + ' ' + String(ref || '')).match(/(\d+\.\d+[a-z]?)/);
+    if (sm) {
+      const sec = sm[1];
+      const title = /^19(10|26|04)\./.test(sec) ? '29' : '40';
+      return 'https://www.ecfr.gov/current/title-' + title + '/section-' + sec;
+    }
+    return '';
+  }
+
   const HIER = { 1: '법률', 2: '시행령', 3: '시행규칙', 4: '고시·예규' };
 
   /* 실시간 검색 상태 */
@@ -174,6 +197,9 @@ const HL = (function () {
   }
 
   /* ---------------- matching ---------------- */
+  /* 단독으로는 근거가 되지 못하는 일반어 — 검색 토큰에서 제외한다. */
+  const STOP_TERMS = new Set(['기준', '법규', '규정', '법', '법령', '제도', '안전', '관리', '조치', '점검', '절차', '방법', '사항', '내용', '경우', '때', '관련', '의무', '검사', '작업', '사업', '위험', '보건', '산업', '설비', '시설']);
+
   function terms(q) {
     const nq = norm(q);
     const out = new Set();
@@ -187,7 +213,10 @@ const HL = (function () {
       const hit = g.some((m) => m && (nq.includes(m) || (nq.length >= 2 && m.includes(nq))));
       if (hit) SYN_GROUPS[i].forEach((m) => { const n = norm(m); if (n) out.add(n); });
     });
-    return [...out].filter((t) => t.length >= 1);
+    const all = [...out].filter((t) => t.length >= 1);
+    const kept = all.filter((t) => !STOP_TERMS.has(t));
+    /* 질문이 전부 일반어로만 이루어진 경우(예: '기준')에만 원래 토큰을 쓴다. */
+    return kept.length ? kept : all;
   }
 
   function scoreText(ts, text, weight) {
@@ -443,81 +472,66 @@ const HL = (function () {
     </div>`;
   }
 
-  /* ① 핵심 통합 요약 */
+  /* ① 통합 검토 보고서 — 개요 · 핵심 의무·수치 · 국내/해외/KOSHA 비교 */
   function renderSummary(m) {
     const t = m.main;
     const ld = liveDom(m.q);
     const li = liveIntl(m.q);
     const lk = liveKosha(m.q);
 
-    const facts = [];
-    ld.slice(0, 4).forEach((x) => {
-      const figures = (x.figures || []).slice(0, 3).join(', ');
+    const shortLaw = (n) => String(n || '')
+      .replace(/산업안전보건기준에 관한 규칙/g, '안전보건규칙')
+      .replace(/산업안전보건법 시행규칙/g, '산안법 시행규칙')
+      .replace(/산업안전보건법 시행령/g, '산안법 시행령')
+      .replace(/산업안전보건법/g, '산안법');
+    const trim = (v, n) => { const x = String(v == null ? '' : v).replace(/\s+/g, ' ').trim(); return x.length > n ? x.slice(0, n - 1) + '…' : x; };
+
+    /* 핵심 의무·수치 — 실시간 현행 조문 우선, 없으면 큐레이션 */
+    const items = [];
+    ld.slice(0, 5).forEach((x) => {
       const core = (x.keyClauses || [])[0];
-      const body = core ? core.text : (x.excerpt || '');
-      facts.push({
-        tag: '법적 의무',
-        kind: 'law',
-        head: `${x.law} ${x.no}(${x.title})`,
-        body: body.length > 150 ? body.slice(0, 150) + '…' : body,
-        figures,
-        url: x.url
+      items.push({
+        head: `${x.law} ${x.no}(${x.title || ''})`,
+        shortHead: `${shortLaw(x.law)} ${x.no}`,
+        body: (core && core.text) || x.excerpt || '',
+        figures: (x.figures || []).slice(0, 4),
+        url: lawArticleUrl(x.law, x.no) || x.url
       });
     });
-    if (!facts.length) {
-      m.domItems.slice(0, 3).forEach((it) => {
-        facts.push({
-          tag: '법적 의무', kind: 'law',
-          head: `${it.law.name} ${it.art.no}(${it.art.title})`,
-          body: it.art.point || '',
-          figures: [it.art.period, it.art.target].filter(Boolean).join(' · '),
-          url: it.art.url
-        });
-      });
+    if (!items.length) {
+      m.domItems.slice(0, 4).forEach((it) => items.push({
+        head: `${it.law.name} ${it.art.no}(${it.art.title || ''})`,
+        shortHead: `${shortLaw(it.law.name)} ${it.art.no}`,
+        body: it.art.point || '',
+        figures: [it.art.period, it.art.target].filter(Boolean),
+        url: lawArticleUrl(it.law.name, it.art.no) || it.art.url
+      }));
     }
-    lk.slice(0, 3).forEach((g) => {
-      facts.push({
-        tag: '권고 기준', kind: 'kosha',
-        head: `KOSHA GUIDE ${g.code || ''} ${g.name}`,
-        body: koshaBody(g),
-        figures: '',
-        meta: [g.field, g.date ? '공표 ' + g.date : ''].filter(Boolean).join(' · '),
-        url: g.url
-      });
-    });
+    const koshaTop = lk[0] || null;
+    const intlTop = li[0] || null;
+    const intlCurated = m.intlItems[0] || null;
 
-    const factHtml = facts.slice(0, 6).map((f, i) => `
-      <li class="rounded-xl border ${f.kind === 'kosha' ? 'border-emerald-200 bg-emerald-50/40' : 'border-slate-200 bg-white'} p-3">
-        <div class="flex items-start gap-2">
-          <span class="shrink-0 mt-0.5 w-4 h-4 rounded-full ${f.kind === 'kosha' ? 'bg-emerald-600' : 'bg-amber-500'} text-white text-[10px] font-bold flex items-center justify-center">${i + 1}</span>
-          <div class="min-w-0">
-            <div class="flex items-center gap-1.5 flex-wrap">
-              ${badge(f.tag === '권고 기준' ? '📘 KOSHA GUIDE · 권고' : '⚖️ 법령 · 법적 의무', f.kind)}
-              <span class="text-[12.5px] font-bold text-navy-900 break-keep">${esc(f.head)}</span>
-            </div>
-            ${f.body ? `<p class="mt-1 text-[12.5px] text-slate-700 leading-relaxed break-keep">${esc(f.body)}</p>` : ''}
-            ${f.figures ? `<p class="mt-1 text-[11px] font-semibold text-orange-700">▸ 핵심 수치·기준: ${esc(f.figures)}</p>` : ''}
-            ${f.meta ? `<p class="mt-1 text-[11px] font-semibold text-emerald-700">▸ ${esc(f.meta)}</p>` : ''}
-          </div>
-        </div>
-      </li>`).join('');
+    const domCount = m.domItems.length + ld.length;
+    const intlCount = m.intlItems.length + li.length;
+    const koshaCount = lk.length;
+    const top = items[0];
 
-    let headline;
-    if (t) headline = t.headline;
-    else if (ld.length) {
-      const top = ld[0];
-      const lawShort = top.law.replace('산업안전보건기준에 관한 규칙', '안전보건규칙').replace('산업안전보건법 시행규칙', '산안법 시행규칙').replace('산업안전보건법 시행령', '산안법 시행령');
-      const fig = (top.figures || []).slice(0, 3).join(' · ');
-      headline = `국내 법령 ${ld.length}건 중 핵심은 ${lawShort} ${top.no}(${top.title})이며, ${fig ? '조문에 나온 핵심 수치·기준은 ' + fig + '입니다.' : '아래 본문에서 요건을 확인하세요.'}`
-        + (lk.length ? ` KOSHA GUIDE ${lk.length}건은 같은 주제의 권고 기술지침입니다.` : '');
+    let overview;
+    if (top) {
+      const fig = top.figures.join(' · ');
+      overview = `「${m.q}」에 대해 국내 조문 ${domCount}건 · 해외 기준 ${intlCount}건 · KOSHA GUIDE ${koshaCount}건을 대조했습니다. 국내 핵심 근거는 ${top.head}이며, ${fig ? '조문에 명시된 수치·주기는 ' + fig + '입니다.' : '세부 요건은 아래 표와 ②의 조문 본문에서 확인하세요.'}`
+        + (koshaTop ? ` KOSHA ${koshaTop.code || ''}「${koshaTop.name}」은 같은 주제의 권고 기술지침입니다.` : '')
+        + (intlTop || intlCurated ? ` 해외 기준(${intlTop ? (intlTop.ref || '') + ' ' + (intlTop.heading || '') : intlCurated.std.name})과 비교해 설계·서면절차 요건을 보완하세요.` : '');
+    } else if (t) {
+      overview = t.headline || '';
     } else {
-      headline = `「${m.q}」에 대한 실시간 법령 조회 결과가 아직 없습니다. ⑤의 공식 사이트 검색 링크를 이용하세요.`;
+      overview = `「${m.q}」에 대한 실시간 법령 조회 결과가 아직 없습니다. 검색어를 조문·물질·작업 유형 중심으로 바꾸거나 ⑤의 공식 사이트 검색을 이용하세요.`;
     }
 
     const counts = [
-      ['국내 법령 조문', `${m.domItems.length + ld.length}건`, 'law'],
-      ['해외 기준(eCFR)', `${m.intlItems.length + li.length}건`, 'intl'],
-      ['KOSHA GUIDE', live.loading && live.q === m.q ? '조회 중' : `${lk.length}건`, 'kosha']
+      ['국내 법령 조문', `${domCount}건`, 'law'],
+      ['해외 기준(eCFR)', `${intlCount}건`, 'intl'],
+      ['KOSHA GUIDE', live.loading && live.q === m.q ? '조회 중' : `${koshaCount}건`, 'kosha']
     ];
     const countHtml = `<div class="grid grid-cols-3 gap-2 mb-3">
       ${counts.map(([label, v, kind]) => `<div class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
@@ -525,6 +539,31 @@ const HL = (function () {
         <p class="text-[15px] font-bold ${kind === 'kosha' ? 'text-emerald-700' : kind === 'intl' ? 'text-sky-700' : 'text-navy-900'}">${esc(v)}</p>
       </div>`).join('')}
     </div>`;
+
+    const tableRows = items.map((it, i) => `
+      <tr class="border-t border-slate-100 align-top">
+        <td class="py-2 pr-1.5"><span class="inline-flex w-5 h-5 rounded-full bg-amber-500 text-white text-[10px] font-bold items-center justify-center">${i + 1}</span></td>
+        <td class="py-2 pr-2 min-w-[180px]"><a href="${esc(it.url)}" target="_blank" rel="noopener noreferrer" class="font-bold text-navy-800 underline underline-offset-2 hover:text-orange-600 break-keep">${esc(it.head)}</a></td>
+        <td class="py-2 pr-2 text-slate-600 break-keep">${esc(trim(it.body, 130))}</td>
+        <td class="py-2 text-orange-800 font-semibold break-keep whitespace-nowrap">${esc(it.figures.join(' · ') || '—')}</td>
+      </tr>`).join('');
+
+    const compare = `
+      <div class="mt-3 grid grid-cols-1 sm:grid-cols-3 gap-2">
+        <div class="rounded-xl border border-amber-200 bg-amber-50/60 p-3">
+          <p class="text-[11px] font-bold text-amber-900">⚖️ 국내법 · 법적 의무 <span class="font-normal">${domCount}건</span></p>
+          <p class="mt-1 text-[11.5px] text-slate-700 leading-relaxed break-keep">${top ? esc(top.shortHead + ' — ' + trim(top.body, 80)) : '국내 조문 미검출'}</p>
+        </div>
+        <div class="rounded-xl border border-sky-200 bg-sky-50/60 p-3">
+          <p class="text-[11px] font-bold text-sky-900">🌐 해외 기준 · 비교 참고 <span class="font-normal">${intlCount}건</span></p>
+          <p class="mt-1 text-[11.5px] text-slate-700 leading-relaxed break-keep">${intlTop ? esc(`${intlTop.ref || ''} ${intlTop.heading || ''} — ${trim(intlTop.excerpt, 80)}`) : (intlCurated ? esc(`${intlCurated.std.name} — ${intlCurated.std.title}`) : '해외 기준 미검출')}</p>
+        </div>
+        <div class="rounded-xl border border-emerald-200 bg-emerald-50/60 p-3">
+          <p class="text-[11px] font-bold text-emerald-900">📘 KOSHA GUIDE · 권고 <span class="font-normal">${koshaCount}건</span></p>
+          <p class="mt-1 text-[11.5px] text-slate-700 leading-relaxed break-keep">${koshaTop ? esc(`${koshaTop.code || ''} ${koshaTop.name} — ${trim(koshaBody(koshaTop), 80)}`) : '권고 지침 미검출'}</p>
+        </div>
+      </div>
+      <p class="mt-2 text-[11px] text-slate-500 leading-relaxed break-keep">적용 순서 — ① 국내 조문은 법적 의무(위반 시 제재·과태료) ② 해외 기준(eCFR·OSHA)은 성능·서면절차를 비교하는 참고 ③ KOSHA GUIDE는 의무를 구현하는 권고 기술지침입니다.</p>`;
 
     const chain = (t && t.chain) ? `<div class="mt-4 rounded-xl bg-slate-50 border border-slate-200 p-3.5">
         <p class="text-[11px] font-bold text-slate-500 mb-1">법령 연계 구조</p>
@@ -538,12 +577,25 @@ const HL = (function () {
       </div>` : '';
 
     return `<div class="rounded-2xl bg-white border border-slate-200 shadow-sm p-4 sm:p-5">
-      ${sectionTitle('①', '핵심 통합 요약', '실제 조문 본문에서 뽑은 결론')}
+      ${sectionTitle('①', '통합 검토 보고서', '개요 · 핵심 의무·수치 · 국내/해외/KOSHA 비교')}
       ${countHtml}
       <div class="rounded-xl bg-amber-50 border border-amber-200 p-3.5 mb-3">
-        <p class="text-[13px] font-bold text-amber-900 leading-relaxed break-keep">${esc(headline)}</p>
+        <p class="text-[13px] font-bold text-amber-900 leading-relaxed break-keep">${esc(overview)}</p>
       </div>
-      <ul class="space-y-2">${factHtml}</ul>
+      <p class="text-[11px] font-bold text-slate-500 mb-1.5">핵심 의무 및 수치 기준 요약</p>
+      <div class="rounded-xl border border-slate-200 bg-white overflow-x-auto">
+        <table class="w-full text-[12px]">
+          <thead><tr class="bg-slate-50 text-[10.5px] text-slate-500">
+            <th class="text-left px-2 py-1.5 font-semibold">#</th>
+            <th class="text-left px-2 py-1.5 font-semibold">근거</th>
+            <th class="text-left px-2 py-1.5 font-semibold">핵심 요건</th>
+            <th class="text-left px-2 py-1.5 font-semibold">수치·주기</th>
+          </tr></thead>
+          <tbody class="px-2">${tableRows || `<tr><td colspan="4" class="px-2 py-3 text-slate-500">조문 매칭 결과가 없습니다.</td></tr>`}</tbody>
+        </table>
+      </div>
+      <p class="mt-3 text-[11px] font-bold text-slate-500 mb-1.5">국내법 · 해외법 · KOSHA 비교 포인트</p>
+      ${compare}
       ${t ? `<ul class="mt-3 space-y-2">${(t.summary || []).slice(0, 4).map((b) => `<li class="text-[12.5px] text-slate-600 leading-relaxed break-keep">· ${esc(b)}</li>`).join('')}</ul>` : ''}
       ${chain}
       ${relHtml}
@@ -566,7 +618,7 @@ const HL = (function () {
         lawName: it.law.name, kind: it.law.kind, eff: it.law.eff,
         no: it.art.no, title: it.art.title, point: it.art.point,
         target: it.art.target, period: it.art.period,
-        url: (lv && lv.url) || it.art.url,
+        url: lawArticleUrl(it.law.name, it.art.no) || (lv && lv.url) || it.art.url,
         hier: hierOfName({ name: it.law.name, kind: it.law.kind }),
         source: lv ? 'curation+live' : 'curation',
         keyClauses: (lv && lv.keyClauses) || [],
@@ -581,7 +633,7 @@ const HL = (function () {
       rows.push({
         lawName: x.law, kind: x.kind, eff: x.eff,
         no: x.no, title: x.title, point: '', target: '', period: '',
-        url: x.url, hier: x.hier || hierOfName({ name: x.law, kind: x.kind }),
+        url: lawArticleUrl(x.law, x.no) || x.url, hier: x.hier || hierOfName({ name: x.law, kind: x.kind }),
         source: 'live', keyClauses: x.keyClauses || [], figures: x.figures || [], note: '', score: x.score
       });
     });
@@ -675,7 +727,7 @@ const HL = (function () {
           </div>
           <div class="shrink-0 text-right">
             <p class="text-[10px] font-bold text-slate-400">${String(i + 1).padStart(2, '0')}</p>
-            ${refLink(it.std.url, '원문')}
+            ${refLink(ecfrUrl(it.std.name) || it.std.url, '원문')}
           </div>
         </div>
         ${it.note ? `<p class="mt-2 text-[11.5px] text-sky-900 bg-sky-50 border border-sky-100 rounded-lg px-2.5 py-1.5 break-keep">▸ ${esc(it.note)}</p>` : ''}
@@ -771,7 +823,7 @@ const HL = (function () {
     }
     if (scopeIncluded('intl')) {
       m.intlItems.forEach((it) => {
-        push(intlRefs, it.std.url, `${it.std.name} — ${it.std.title}`, `${it.std.region} · ${it.std.agency}`);
+        push(intlRefs, ecfrUrl(it.std.name) || it.std.url, `${it.std.name} — ${it.std.title}`, `${it.std.region} · ${it.std.agency}`);
       });
       liveIntl(m.q).forEach((x) => push(intlRefs, x.url, `${x.ref} ${x.heading || ''}`.trim(), `eCFR · ${x.agency || ''}`));
     }

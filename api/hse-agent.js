@@ -48,6 +48,15 @@ function hasAny(text, words) {
   const t = String(text || '').toLowerCase();
   return words.some((w) => t.indexOf(String(w).toLowerCase()) > -1);
 }
+/* 국내 조문 직행 URL (법령 첫 화면이 아니라 해당 조문으로 이동) */
+function lawArticlePath(lawName, no) {
+  const name = String(lawName || '').replace(/\s+/g, '');
+  let art = String(no || '').replace(/\s+/g, '');
+  if (!name || !art) return '';
+  if (!/^제/.test(art)) art = '제' + art;
+  if (!/조$/.test(art)) art = art + '조';
+  return 'https://www.law.go.kr/법령/' + encodeURIComponent(name) + '/' + encodeURIComponent(art);
+}
 function uniqBy(arr, keyFn) {
   const seen = new Set();
   const out = [];
@@ -848,7 +857,7 @@ async function answer(question) {
     },
     legal: legal.map((l) => ({
       law: l.law, article: l.article, title: l.title, point: clip(l.point || l.note, 320),
-      period: l.period || '', figures: l.figures || [], url: l.url, basis: '의무', source: l.source || 'curation'
+      period: l.period || '', figures: l.figures || [], url: lawArticlePath(l.law, l.article) || l.url, basis: '의무', source: l.source || 'curation'
     })),
     kosha: kosha.map((g) => ({ code: g.code, name: g.name, cat: g.cat || '', status: g.status || '', excerpt: g.excerpt || '', url: g.url || KOSHA_PORTAL, basis: '권고' })),
     chem: chems,

@@ -193,8 +193,12 @@ const lawTextCache = new Map();
 const lawMetaCache = new Map();
 const TTL = 5 * 60 * 1000;
 
-/* 너무 흔해 단독으로는 근거가 되지 못하는 토큰 */
-const WEAK_TOKENS = new Set(['안전', '관리', '기준', '조치', '검사', '작업', '사업', '관련', '위험', '보건', '산업', '설비', '시설', '의무', '규정', '법령']);
+/* 너무 흔해 단독으로는 근거가 되지 못하는 토큰 — 검색어에서 빼고 조문 매칭에 쓰지 않는다.
+   (예: '사다리 기준'의 '기준'이 제270조(내화기준)·제348조(발파의 작업기준)를 끌어오던 문제) */
+const WEAK_TOKENS = new Set([
+  '기준', '법규', '규정', '법', '법령', '제도', '안전', '관리', '조치', '점검', '절차', '방법', '사항', '내용',
+  '경우', '때', '관련', '의무', '검사', '작업', '사업', '위험', '보건', '산업', '설비', '시설'
+]);
 
 const FIG_RE = /(\d+(?:\.\d+)?)\s*(개월|년|주|일|시간|분|초|미터|센티미터|밀리미터|킬로그램|톤|킬로|℃|%|퍼센트|럭스|데시벨|회|명|배|mm|cm|kg|dB|lux)/g;
 
@@ -259,6 +263,12 @@ function asArray(v) {
 function lawUrl(law) {
   if (law && law.mst) return 'https://www.law.go.kr/LSW/lsInfoP.do?lsiSeq=' + encodeURIComponent(law.mst);
   return 'https://www.law.go.kr/LSW/lsSc.do?query=' + encodeURIComponent(String((law && law.name) || '').replace(/\s+/g, ''));
+}
+
+function termsUsable(t, q) {
+  if (!t) return false;
+  if (!WEAK_TOKENS.has(t)) return true;
+  return normKO(q) === t; // 질문 전체가 그 단어 하나일 때만 유지
 }
 
 function expandTerms(q) {
@@ -562,11 +572,13 @@ function scoreArticle(a, q, terms, core, law) {
 }
 
 async function searchKorean(q, notes) {
-  const terms = expandTerms(q);
-  const strong = terms.filter((t) => t.length >= 2);
-  const CORE_TERMS = new Set(
-    [normKO(q)].concat(String(q).split(/[\s,·/]+/).map(normKO)).filter((t) => t && t.length >= 2)
-  );
+  const words = String(q).split(/[\s,·/]+/).map(normKO).filter((t) => t && t.length >= 2);
+  const keptWords = words.filter((t) => !WEAK_TOKENS.has(t));
+  /* 모든 단어가 일반어뿐이면(예: '기준') 그때만 원래 단어를 쓴다. */
+  const useWords = keptWords.length ? keptWords : words;
+  const terms = expandTerms(q).filter((t) => termsUsable(t, q));
+  const strong = terms.filter((t) => t.length >= 2 && !WEAK_TOKENS.has(t));
+  const CORE_TERMS = new Set(useWords.concat(normKO(q) ? [normKO(q)] : []));
   const laws = await searchLawList(q).catch(() => []);
   laws.sort((a, b) => (b.rank - a.rank) || (a.name.length - b.name.length));
 
