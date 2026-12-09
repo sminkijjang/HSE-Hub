@@ -1117,6 +1117,8 @@ const HC = (function () {
         state.session = session;
         setTimeout(() => { renderAuth(); renderActions(); if (session) loadHistory(); else state.history = []; }, 0);
       });
+      // 게시판 모듈이 회원 등급을 읽어오면 배지를 다시 그린다
+      document.addEventListener('hse:role', () => { renderAuth(); renderActions(); });
     } catch (e) { /* 로그인 없이도 동작 */ }
   }
 

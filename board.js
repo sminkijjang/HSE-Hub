@@ -192,6 +192,8 @@ const HB = (function () {
     }
     renderAuthBar();
     paintRoleNotice();
+    // 다른 모듈(화학물질 탭 등)도 등급 배지를 다시 그릴 수 있게 알린다
+    try { document.dispatchEvent(new CustomEvent('hse:role', { detail: { role: state.role } })); } catch (e) {}
     if (!silent) renderWriteHints();
   }
 
