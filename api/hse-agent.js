@@ -282,15 +282,17 @@ function specificCompoundsIn(q) {
 const CHEM_INTENT_WORDS = ['화학물질', 'msds', '물질안전보건자료', '유해물질', '독성', '노출기준', '화학식', '분자식', '규제물질'];
 const CHEM_TOKEN_SKIP = new Set(['psv', 'prv', 'psm', 'cctv', 'twa', 'sts', 'sif', 'loto', 'kosha', 'epa', 'osha', 'cas', 'msds', 'api', 'hse', 'guide', 'pdf', 'csv', 'hazop', 'lopa', 'moc', 'sds']);
 function looksLikeChemQuery(q, tokens) {
-  if (hasAny(q, CHEM_INTENT_WORDS)) return true;
+  if (hasAny(q, CHEM_INTENT_WORDS)) return 'intent';
   const list = (tokens && tokens.length ? tokens : tokenize(q)).map((t) => norm(t));
-  /* 화학식(H2SO4·C6H6) 또는 영문 물질명(acetone·toluene) */
+  /* 화학식(H2SO4·C6H6) 또는 영문 물질명(acetone·toluene) — 오탐이 적어 법령 근거가 있어도 조회한다. */
   const ascii = list.some((t) => /^[a-z0-9]+$/.test(t) && /[a-z]/.test(t) && t.length >= 2 && t.length <= 24
     && !CHEM_TOKEN_SKIP.has(t) && (/\d/.test(t) || /^[a-z]+$/.test(t)));
-  if (ascii) return true;
-  /* 한글 물질명 형태 — 핵심 명사 하나짜리 짧은 질문('과염소산나트륨') */
+  if (ascii) return 'ascii';
+  /* 한글 물질명 형태 — 핵심 명사 하나짜리 짧은 질문('과염소산나트륨'). KReACH 한글 검색 적중률이 낮아
+     다른 근거가 전혀 없을 때만 시도한다. */
   const nouns = list.filter((t) => /^[가-힣]{2,}$/.test(t) && !WEAK.has(t) && !STOP.has(t));
-  return nouns.length === 1 && nouns[0].length <= 20;
+  if (nouns.length === 1 && nouns[0].length <= 20) return 'korean';
+  return '';
 }
 
 function detectTopics(q, terms) {
@@ -924,14 +926,16 @@ async function answer(question) {
   if (!chems.length) {
     const chemQuery = (chemHits[0] && (chemHits[0].s.ko || chemHits[0].s.en)) || phrases[0] || strongTerms[0] || tokens[0] || '';
     const noOtherEvidence = !legal.length && !kosha.length && !accidents.length;
+    const shape = looksLikeChemQuery(q, strongTerms);
     const shouldTry = chemQuery && chemQuery.length <= 40
-      && (wantChem || (noOtherEvidence && looksLikeChemQuery(q, strongTerms)));
+      && (wantChem || shape === 'ascii' || (noOtherEvidence && shape === 'korean'));
     if (shouldTry) {
       const live = await liveChemSearch(chemQuery);
       if (live.status === 'kreach' && live.data) {
-        chems = [chemEntryFromKreach(live.data.kreach || live.data, live.data.pubchem)];
+        const kr = live.data.kreach || live.data;
+        chems = [chemEntryFromKreach(kr, live.data.pubchem)];
         notes.push(`내부 화학물질 DB(65종)에 없는 물질이라 KReACH 실시간 조회로 확인했습니다. (${chemQuery})`);
-        if (live.data.kreach && live.data.kreach.nameExact === false) {
+        if (kr.nameExact === false) {
           notes.push('KReACH에 이름이 정확히 일치하는 물질이 없어 가장 유사한 항목으로 답변했습니다. CAS 번호로 다시 확인해 주세요.');
         }
       } else if (live.status === 'pubchem' && live.data) {
