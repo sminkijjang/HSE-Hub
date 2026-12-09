@@ -97,16 +97,23 @@ function escRe(s) {
   return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-/** 2글자 토큰은 앞 글자 경계를 본다(설계단계 ≠ 계단) */
+/** 2글자 토큰은 뒤 글자 경계를 본다(설계단계 ≠ 계단) */
 function strictHit(rawLower, term) {
   if (!term) return false;
-  const chars = Array.from(term).map(escRe).join('\\s*');
-  const guard = term.length <= 2 ? '(^|[^가-힣a-z0-9])' : '';
   try {
-    return new RegExp(guard + chars, 'i').test(rawLower);
+    return new RegExp(termPattern(term), 'i').test(rawLower);
   } catch (e) {
     return rawLower.includes(term);
   }
+}
+
+const PARTICLE = '을|를|이|가|은|는|의|에|와|과|로|도|만|께|서|부터|까지|보다|처럼|등|및|이다|에서는|으로|라고|라는';
+
+function termPattern(term) {
+  const chars = Array.from(term).map(escRe).join('\\s*');
+  if (Array.from(term).length > 2) return chars;
+  // 2글자 이하 토큰은 뒤에 조사·공백·문장부호가 와야 단어로 인정한다(설계단계 ≠ 계단, 구조도 ≠ 조도)
+  return chars + '(?=$|[^가-힣]|' + PARTICLE + ')';
 }
 
 function searchStatic(query, limit) {
