@@ -334,7 +334,10 @@ const HL = (function () {
   /** KOSHA GUIDE 카드 본문 — 규정명 반복·개정 이력 머리말은 걷어낸다 */
   function koshaBody(g) {
     let b = String(g.excerpt || g.summary || '').trim();
-    b = b.replace(/\s*○\s*작성자[\s\S]*$/, '').replace(/\s*개요\s*$/, '').trim();
+    b = b.replace(/\s*[○◦◯〇]\s*작성자[\s\S]*$/, '')
+      .replace(/\s*[○◦◯〇]\s*제\s*[·ㆍ]\s*개정[\s\S]*$/, '')
+      .replace(/^가이드\s*명칭\s*변경\s*/, '')
+      .replace(/\s*개요\s*$/, '').trim();
     if (!b || b.length < 60) return '';
     if (/\d{4}\s*년\s*\d{0,2}\s*월?.{0,12}(제정|개정)/.test(b.slice(0, 120)) && /변경|통폐합|폐지/.test(b.slice(0, 200))) return '';
     if (/기술지원규정 개편|연계표|필수사항 추가|현행화하여 개정/.test(b)) return '';
