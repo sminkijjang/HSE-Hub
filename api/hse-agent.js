@@ -525,7 +525,7 @@ async function answer(question) {
   if (accidentFirst) {
     const a0 = accidents[0];
     const types = [...new Set(accidents.map((a) => a.type))].join('·');
-    headline = `최근 1년 공개자료에서 ${types ? '「' + types + '」 ' : ''}사고 ${accidents.length}건을 확인했습니다. 가장 최근은 ${String(a0.date).replace(/-/g, '.')} ${clip(a0.title, 70)} (${a0.casualties})입니다.`;
+    headline = `최근 1년 공개자료에서 ${types ? '「' + types + '」 ' : ''}사고 ${accidents.length}건을 확인했습니다. 가장 최근은 ${String(a0.date).replace(/-/g, '.')} ${clip(a0.title, 80)}입니다.`;
     accidents.slice(1, 5).forEach((a) => bullets.push(`${String(a.date).replace(/-/g, '.')} ${a.title} — ${a.casualties} · ${a.location || a.industry || ''}${a.isMajor ? ' (주요 이슈)' : ''}`));
   } else if (topics.length && topics[0].headline) {
     headline = topics[0].headline;
