@@ -255,7 +255,8 @@ function detectTopics(q, terms) {
     /* 구체 복합명사가 질문에 있는데 그 주제의 키워드가 그 말을 담고 있지 않으면 주제 요약으로 답하지 않는다. */
     if (specific.length) {
       const kws = (t.keywords || []).map(norm);
-      const covers = specific.some((sp) => kws.some((k) => k.indexOf(norm(sp)) > -1 || norm(sp).indexOf(k) > -1 && norm(sp).length > k.length + 1));
+      /* 주제 키워드가 구체 명사 자체를 담고 있어야 한다('비계'만으로 '강관비계'를 덮지 않는다). */
+      const covers = specific.some((sp) => kws.some((k) => k.indexOf(norm(sp)) > -1));
       if (!covers) return;
     }
     let s = 0;
