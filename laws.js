@@ -334,7 +334,7 @@ const HL = (function () {
     if (!scopeIncluded('kr')) return '';
     if (!m.domItems.length) {
       return `<div class="rounded-2xl bg-white border border-slate-200 shadow-sm p-4 sm:p-5">
-        ${sectionTitle('②', '국내 적용 법규 및 조문 상세', '선택 범위: 국내법')}
+        ${sectionTitle('②', '국내 적용 법규 및 조문 상세', '국내법')}
         <p class="text-[12.5px] text-slate-500">국내법 매칭 결과가 없습니다. ⑤의 국가법령정보센터 검색 링크를 이용하세요.</p>
       </div>`;
     }
@@ -369,7 +369,7 @@ const HL = (function () {
     if (!scopeIncluded('intl')) return '';
     if (!m.intlItems.length) {
       return `<div class="rounded-2xl bg-white border border-slate-200 shadow-sm p-4 sm:p-5">
-        ${sectionTitle('③', '해외 관련 법규 및 국제 기준', '선택 범위: 해외법·국제기준')}
+        ${sectionTitle('③', '해외 관련 법규 및 국제 기준', '해외법·국제기준')}
         <p class="text-[12.5px] text-slate-500">해외 기준 매칭 결과가 없습니다. ⑤의 OSHA·eCFR·EPA·EUR-Lex 검색 링크를 이용하세요.</p>
       </div>`;
     }
@@ -440,7 +440,7 @@ const HL = (function () {
     if (scopeIncluded('intl')) {
       m.intlItems.forEach((it) => {
         push(it.std.url, `${it.std.name} — ${it.std.title}`, `${it.std.region} · ${it.std.agency}`);
-        if (it.std.altUrl) push(it.std.altUrl, `${it.std.name} 대체 원문(${new URL(it.std.altUrl).hostname})`, '공식 원문');
+        if (it.std.altUrl) push(it.std.altUrl, `${it.std.name} 추가 원문(${new URL(it.std.altUrl).hostname})`, '공식 원문');
       });
     }
     // 관련 법령(상세에 포함되지 않았지만 매칭된 법령)
