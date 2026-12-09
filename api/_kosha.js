@@ -69,6 +69,7 @@ const SYN_GROUPS = [
   ['LOTO', '잠금', '표지', '에너지차단']
 ];
 const SYN = SYN_GROUPS.map((g) => g.map(norm));
+const WEAK = new Set(['검사', '안전', '관리', '기준', '작업', '설비', '시설', '위반', '조치', '사용', '안전보건', '기술']);
 
 function expand(q) {
   const nq = norm(q);
@@ -120,8 +121,9 @@ function searchStatic(query, limit) {
       if (nSum.includes(nq)) { s += 8; sumHits++; }
     }
     for (const t of strong) {
-      if (t.length < 3) continue; // '검사' 같은 2글자 일반어는 단독 근거로 쓰지 않는다
-      const w = t.length >= 4 ? 10 : 6;
+      if (t.length < 2) continue;
+      if (WEAK.has(t)) continue; // '검사' 같은 일반어는 단독 근거로 쓰지 않는다
+      const w = t.length >= 4 ? 10 : t.length >= 3 ? 6 : 4;
       if (nName.includes(t)) { s += w; nameHits++; }
       else if (nCat.includes(t)) { s += 2; }
       else if (nSum.includes(t)) { sumHits++; s += 1; }
