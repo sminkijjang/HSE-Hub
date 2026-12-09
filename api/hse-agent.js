@@ -108,10 +108,22 @@ LAWS.laws.forEach((l) => { LAW_BY_ID[l.id] = l; });
 const LAW_BY_NAME = {};
 LAWS.laws.forEach((l) => { LAW_BY_NAME[norm(l.name)] = l; LAW_BY_NAME[norm(l.short)] = l; (l.keywords || []).forEach((k) => { if (k) LAW_BY_NAME[norm(k)] = l; }); });
 
+/* 화학식(NaOH·H2SO4·NO2/N2O4 …)은 '/'로 나눠 각각을 별칭처럼 색인한다. */
+const ASCII_KEY = /^[a-z0-9]+$/;
+function formulaParts(f) {
+  return String(f || '').split('/').map((x) => x.trim()).filter(Boolean);
+}
+
 const CHEM_INDEX = [];
 CHEM.substances.forEach((s) => {
-  const keys = [s.ko, s.en, s.cas, ...(s.aliases || [])].filter(Boolean);
-  keys.forEach((k) => CHEM_INDEX.push({ key: norm(k), raw: String(k), s }));
+  const keys = [s.ko, s.en, s.cas, ...formulaParts(s.formula), ...(s.aliases || [])].filter(Boolean);
+  const seenKeys = new Set();
+  keys.forEach((k) => {
+    const nk = norm(k);
+    if (!nk || seenKeys.has(nk)) return;
+    seenKeys.add(nk);
+    CHEM_INDEX.push({ key: nk, raw: String(k), s });
+  });
 });
 
 /* 질문에서 빼야 하는 조사·어미·요청 표현 — 검색어로 쓰면 엉뚱한 조문에 걸린다. */
@@ -202,26 +214,40 @@ function expandTerms(tokens) {
 }
 
 /* ------------------------------ 의도 분류 ------------------------------ */
+/* 'cas no.'의 no, 'an MSDS'의 an 처럼 화학식과 겹치는 일반 영단어 — 물질로 매칭하지 않는다. */
+const ASCII_KEY_STOP = new Set([
+  'no', 'an', 'in', 'on', 'at', 'to', 'of', 'or', 'so', 'is', 'be', 'by', 'do', 'if', 'it', 'as',
+  'we', 'us', 'me', 'my', 'the', 'and', 'for', 'not', 'was', 'are', 'you', 'can', 'gas', 'cas'
+]);
+
+/* 아래첨자 화학식(H₂SO₄)도 숫자로 펴서 매칭한다. */
+const SUBSCRIPT = '₀₁₂₃₄₅₆₇₈₉';
+function lowerAscii(q) {
+  return String(q || '').toLowerCase().replace(/[₀-₉]/g, (ch) => String(SUBSCRIPT.indexOf(ch)));
+}
+
+/* 영문명·화학식 경계 검사 — 앞뒤가 영숫자가 아니면 인정하므로 'NAOH에'처럼 조사가 붙어도 잡힌다. */
+function asciiKeyHit(key, raw, low) {
+  if (ASCII_KEY_STOP.has(key)) return false;
+  const esc = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  if (key.length <= 2) {
+    /* 2자 이하 약어(CO·HF·NH3 등)는 대문자로 적은 경우만 — 소문자 'co'·'no'의 오매칭 방지 */
+    return new RegExp('(?<![A-Za-z0-9])' + esc.toUpperCase() + '(?![A-Za-z0-9])').test(String(raw || ''));
+  }
+  return new RegExp('(?<![A-Za-z0-9])' + esc + '(?![A-Za-z0-9])').test(low);
+}
+
 function detectChem(q) {
   const nq = norm(q);
-  const low = String(q || '').toLowerCase();
-  const words = low.replace(/[^0-9a-z가-힣ㄱ-ㅎ+\-]+/g, ' ').split(/\s+/).filter(Boolean);
-  const wordSet = new Set(words);
+  const low = lowerAscii(q);
   const hits = [];
   for (const e of CHEM_INDEX) {
     if (e.key.length < 2) continue;
     if (CAS_EXACT.test(e.key)) continue;            // CAS는 casNumbers() 정확 일치에서만 처리
     let score = 0;
-    if (/^[a-z0-9]+$/.test(e.key)) {
-      /* 영문 약어·분자식(NO2, CO, HF …)은 단어 단위로만 인정 — 'cas no.'의 no가 NO2에 걸리지 않게 */
-      if (e.key.length <= 5) {
-        if (wordSet.has(e.key)) score = e.key.length + 3;
-      } else {
-        const esc = e.key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        if (nq.indexOf(e.key) > -1 || new RegExp('(^|[^a-z0-9])' + esc + '($|[^a-z0-9])').test(low)) {
-          score = e.key.length + 2;
-        }
-      }
+    if (ASCII_KEY.test(e.key)) {
+      /* 영문명·별칭·화학식 — 대소문자 무시 + 영숫자 경계 검사(조사가 붙어도 인정) */
+      if (asciiKeyHit(e.key, q, low)) score = e.key.length + (e.key.length <= 3 ? 4 : 3);
     } else if (nq.indexOf(e.key) > -1) {
       score = e.key.length + (e.key.length >= 4 ? 2 : 0);
     }
@@ -244,6 +270,22 @@ const SPECIFIC_COMPOUNDS = [
 function specificCompoundsIn(q) {
   const nq = norm(q);
   return SPECIFIC_COMPOUNDS.filter((k) => nq.indexOf(norm(k)) > -1);
+}
+
+/* 물질명·화학식으로 보이는 질의인지 — 법령·KOSHA에 근거가 0건일 때 KReACH/PubChem 실시간 조회를 시도하는 기준.
+   예: 'H2SO4', 'NaOH', 'acetone', '과염소산나트륨', 'CAS 1310-73-2' */
+const CHEM_INTENT_WORDS = ['화학물질', 'msds', '물질안전보건자료', '유해물질', '독성', '노출기준', '화학식', '분자식', '규제물질'];
+const CHEM_TOKEN_SKIP = new Set(['psv', 'prv', 'psm', 'cctv', 'twa', 'sts', 'sif', 'loto', 'kosha', 'epa', 'osha', 'cas', 'msds', 'api', 'hse', 'guide', 'pdf', 'csv', 'hazop', 'lopa', 'moc', 'sds']);
+function looksLikeChemQuery(q, tokens) {
+  if (hasAny(q, CHEM_INTENT_WORDS)) return true;
+  const list = (tokens && tokens.length ? tokens : tokenize(q)).map((t) => norm(t));
+  /* 화학식(H2SO4·C6H6) 또는 영문 물질명(acetone·toluene) */
+  const ascii = list.some((t) => /^[a-z0-9]+$/.test(t) && /[a-z]/.test(t) && t.length >= 2 && t.length <= 24
+    && !CHEM_TOKEN_SKIP.has(t) && (/\d/.test(t) || /^[a-z]+$/.test(t)));
+  if (ascii) return true;
+  /* 한글 물질명 형태 — 핵심 명사 하나짜리 짧은 질문('과염소산나트륨') */
+  const nouns = list.filter((t) => /^[가-힣]{2,}$/.test(t) && !WEAK.has(t) && !STOP.has(t));
+  return nouns.length === 1 && nouns[0].length <= 20;
 }
 
 function detectTopics(q, terms) {
@@ -527,9 +569,20 @@ function chemEntryFromKreach(kr, pc) {
   };
 }
 
+/* 노출기준 표기 — 천장값(C)은 TWA처럼 비우지 않는다. 예: 'TWA 500 ppm · STEL 750 ppm', '천장값(C) 2 ㎎/㎥' */
+function exposureText(c) {
+  const bits = [];
+  if (c.twa) bits.push('TWA ' + c.twa);
+  if (c.stel) {
+    const stel = String(c.stel);
+    bits.push(/^C(\s|$)/.test(stel) ? '천장값(C) ' + stel.replace(/^C\s*/, '') : 'STEL ' + stel);
+  }
+  return bits.join(' · ');
+}
+
 function chemPoints(c) {
   const out = [];
-  if (c.twa || c.stel) out.push(`노출기준: TWA ${c.twa || '—'}${c.stel ? ' · STEL ' + c.stel : ''} (산업안전보건법 노출기준 고시)`);
+  if (c.twa || c.stel) out.push(`노출기준: ${exposureText(c)} (산업안전보건법 노출기준 고시)`);
   if (c.hwaryung.accident) {
     const accBits = [];
     if (c.hwaryung.accidentLimit) accBits.push(`함량기준 ${c.hwaryung.accidentLimit}`);
@@ -861,13 +914,26 @@ async function answer(question) {
     }
   }
 
-  /* 화학물질 실시간 보완 */
-  if (wantChem && !chems.length && (chemHits.length || strongTerms.length)) {
-    const name = (chemHits[0] && chemHits[0].s.ko) || phrases[0] || strongTerms[0];
-    const live = await liveChemSearch(name);
-    if (live.status === 'kreach' && live.data) chems = [chemEntryFromKreach(live.data.kreach || live.data, live.data.pubchem)];
-    else if (live.status === 'pubchem' && live.data) chems = [chemEntryFromPubchem(live.data, live.data.cas || '')];
-    else if (live.status === 'db' && live.data) chems = [Object.assign(chemEntry(live.data), { source: 'db' })];
+  /* 화학물질 실시간 보완 — 내부 DB에 없는 물질명·화학식이면 KReACH/PubChem으로 확인한다.
+     법령·KOSHA에서도 근거가 0건인데 질문이 물질명·화학식 형태일 때도 시도한다. */
+  if (!chems.length) {
+    const chemQuery = (chemHits[0] && (chemHits[0].s.ko || chemHits[0].s.en)) || phrases[0] || strongTerms[0] || tokens[0] || '';
+    const noOtherEvidence = !legal.length && !kosha.length && !accidents.length;
+    const shouldTry = chemQuery && chemQuery.length <= 40
+      && (wantChem || (noOtherEvidence && looksLikeChemQuery(q, strongTerms)));
+    if (shouldTry) {
+      const live = await liveChemSearch(chemQuery);
+      if (live.status === 'kreach' && live.data) {
+        chems = [chemEntryFromKreach(live.data.kreach || live.data, live.data.pubchem)];
+        notes.push(`내부 화학물질 DB(65종)에 없는 물질이라 KReACH 실시간 조회로 확인했습니다. (${chemQuery})`);
+      } else if (live.status === 'pubchem' && live.data) {
+        chems = [chemEntryFromPubchem(live.data, live.data.cas || '')];
+        notes.push(`국내 규제정보를 찾지 못해 PubChem 식별정보만 표시합니다. (${chemQuery})`);
+      } else if (live.status === 'db' && live.data) {
+        chems = [Object.assign(chemEntry(live.data), { source: 'db' })];
+      }
+      if (chems.length && intent.indexOf('chem') === -1) intent.push('chem');
+    }
   }
 
   legal = legal.slice(0, 6);
@@ -900,7 +966,7 @@ async function answer(question) {
   if (chems.length) {
     const c = chems[0];
     const parts = [];
-    if (c.twa || c.stel) parts.push(`노출기준 TWA ${c.twa || '—'}${c.stel ? '·STEL ' + c.stel : ''}`);
+    if (c.twa || c.stel) parts.push(`노출기준 ${exposureText(c)}`);
     if (c.hwaryung && c.hwaryung.accident) parts.push('화관법 사고대비물질');
     else if (c.hwaryung && c.hwaryung.toxic) parts.push('화관법 인체등유해성물질(구 유독물질)');
     else if (c.hwaryung && c.hwaryung.toxicConf === 'h') parts.push('화관법 인체등유해성물질 비대상');

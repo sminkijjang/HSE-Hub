@@ -179,7 +179,7 @@ tailwind.config = {
         <div class="relative flex-1">
           <svg viewBox="0 0 24 24" fill="none" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" aria-hidden="true"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2"/><path d="M20 20l-3.2-3.2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
           <label for="searchInput" class="sr-only">브리핑·사고사례 통합 검색</label>
-          <input type="search" id="searchInput" autocomplete="off"
+          <input type="text" id="searchInput" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-form-type="other" aria-autocomplete="none"
                  oninput="HU.onSearch(this.value)"
                  placeholder="법령·물질·사고명 검색 (예: 화관법, 암모니아, PSM)"
                  class="w-full bg-navy-800/90 text-sm text-white placeholder-slate-400 pl-10 pr-9 py-2.5 rounded-xl border border-slate-700 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500 transition">
@@ -428,7 +428,7 @@ tailwind.config = {
               <div class="relative flex-1 min-w-0">
                 <svg viewBox="0 0 24 24" fill="none" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" aria-hidden="true"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2"/><path d="M20 20l-3.2-3.2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
                 <label for="lawSearchInput" class="sr-only">법규·조문 검색어</label>
-                <input id="lawSearchInput" type="search" autocomplete="off"
+                <input id="lawSearchInput" type="text" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-form-type="other" aria-autocomplete="none"
                        oninput="HL.onInput(this.value)"
                        onkeydown="if(event.key==='Enter'){event.preventDefault();HL.searchFromInput();}"
                        placeholder="예: 지게차, 안전검사, 기계방호장치, 조도, 석면, 계단 (한글·영문·조문 모두)"
@@ -473,7 +473,7 @@ tailwind.config = {
             <div class="flex items-center gap-2">
               <span id="boardCount" class="text-[11px] font-semibold text-slate-400 shrink-0 w-8"></span>
               <div class="relative flex-1 min-w-0">
-                <input id="boardSearch" type="search" autocomplete="off" placeholder="제목·내용 검색" aria-label="게시글 검색" class="w-full text-xs px-3 py-2 rounded-lg border border-slate-300 bg-white focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500">
+                <input id="boardSearch" type="text" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-form-type="other" aria-autocomplete="none" placeholder="제목·내용 검색" aria-label="게시글 검색" class="w-full text-xs px-3 py-2 rounded-lg border border-slate-300 bg-white focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500">
               </div>
               <button onclick="HB.openWrite()" class="shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-white text-xs font-semibold shadow-sm transition active:scale-95">
                 <svg viewBox="0 0 24 24" fill="none" class="w-3.5 h-3.5" aria-hidden="true"><path d="M4 20h4l10-10a2.5 2.5 0 10-3.5-3.5L4.5 16.5 4 20z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
@@ -616,13 +616,15 @@ tailwind.config = {
         <button id="authTabSignup" onclick="HB.setAuthTab('signup')" class="flex-1 px-3 py-2 rounded-lg text-xs font-semibold transition">회원가입</button>
       </div>
       <input type="hidden" id="authMode" value="login">
+      <form id="authForm" autocomplete="on" onsubmit="event.preventDefault();HB.submitAuth();" novalidate>
       <label for="authEmail" class="block text-[11px] font-semibold text-slate-600 mb-1">이메일</label>
-      <input id="authEmail" type="email" autocomplete="email" placeholder="you@example.com" class="w-full text-sm px-3 py-2.5 rounded-lg border border-slate-300 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500">
+      <input id="authEmail" name="email" type="email" autocomplete="username" inputmode="email" autocapitalize="none" spellcheck="false" placeholder="you@example.com" class="w-full text-sm px-3 py-2.5 rounded-lg border border-slate-300 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500">
       <label for="authPass" class="block text-[11px] font-semibold text-slate-600 mb-1 mt-3">비밀번호 <span class="text-slate-400 font-normal">(매직링크 사용 시 불필요)</span></label>
-      <input id="authPass" type="password" autocomplete="current-password" placeholder="6자 이상" class="w-full text-sm px-3 py-2.5 rounded-lg border border-slate-300 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500">
+      <input id="authPass" name="password" type="password" autocomplete="current-password" placeholder="6자 이상" class="w-full text-sm px-3 py-2.5 rounded-lg border border-slate-300 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500">
       <div id="authMsg" class="hidden"></div>
-      <button id="authSubmit" onclick="HB.submitAuth()" class="mt-3 w-full px-4 py-2.5 rounded-xl bg-navy-900 hover:bg-navy-800 text-white text-sm font-semibold transition">로그인</button>
-      <button onclick="HB.sendMagicLink()" class="mt-2 w-full px-4 py-2.5 rounded-xl bg-white border border-emerald-500 text-emerald-700 hover:bg-emerald-50 text-sm font-semibold transition">✉️ 매직링크 보내기 (비밀번호 없이)</button>
+      <button id="authSubmit" type="submit" class="mt-3 w-full px-4 py-2.5 rounded-xl bg-navy-900 hover:bg-navy-800 text-white text-sm font-semibold transition">로그인</button>
+      <button type="button" onclick="HB.sendMagicLink()" class="mt-2 w-full px-4 py-2.5 rounded-xl bg-white border border-emerald-500 text-emerald-700 hover:bg-emerald-50 text-sm font-semibold transition">✉️ 매직링크 보내기 (비밀번호 없이)</button>
+      </form>
       <p class="mt-3 text-[10.5px] text-slate-400 leading-relaxed">가입 시 확인 메일이 발송되며, 메일의 링크를 누르면 인증이 완료됩니다. 메일이 보이지 않으면 스팸함도 확인해 주세요.</p>
     </div>
   </div>
@@ -747,7 +749,7 @@ tailwind.config = {
   </div>
 </footer>
 
-<script src="settings.js?v=20261209-13"></script>
+<script src="settings.js?v=20261209-14"></script>
 <script>
 /* ============================================================
    HSE Insight Hub — app
@@ -1691,15 +1693,56 @@ if (document.readyState !== 'loading') HU.boot();
 </script>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
-<script src="laws.js?v=20261209-13"></script>
-<script src="board.js?v=20261209-13"></script>
-<script src="chem.js?v=20261209-13"></script>
-<script src="admin.js?v=20261209-13"></script>
-<script src="agent.js?v=20261209-13"></script>
+<script src="laws.js?v=20261209-14"></script>
+<script src="board.js?v=20261209-14"></script>
+<script src="chem.js?v=20261209-14"></script>
+<script src="admin.js?v=20261209-14"></script>
+<script src="agent.js?v=20261209-14"></script>
 <script>
   function bootBoard() { if (window.HB) { try { HB.boot(); } catch (e) { console.error(e); } } }
   document.addEventListener('DOMContentLoaded', bootBoard);
   if (document.readyState !== 'loading') bootBoard();
+</script>
+<script>
+/* 검색창 자동완성 가드 — 브라우저(Chrome·Edge)가 로그인 아이디(user@example.com 같은 이메일)를
+   검색·필터 입력창에 자동으로 채우는 현상을 막는다. 로그인 모달은 <form>+autocomplete=username/current-password로
+   분리했고, 여기서는 검색창에 이메일이 들어오면 지운다(사용자가 직접 입력한 값은 건드리지 않는다). */
+(function () {
+  var IDS = ['searchInput', 'lawSearchInput', 'boardSearch', 'chemInput', 'hseAgentInput'];
+  var EMAIL = /^[^\s@]+@[^\s@]+\.[A-Za-z]{2,}$/;
+  function isEmail(v) { return EMAIL.test(String(v == null ? '' : v).trim()); }
+  function clearIfAutofilled(el) {
+    if (!el || el.dataset.userTyped === '1') return;
+    if (!isEmail(el.value)) return;
+    el.value = '';
+    try {
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+    } catch (e) { /* ignore */ }
+  }
+  function guard(el) {
+    if (!el || el.dataset.autofillGuard === '1') return;
+    el.dataset.autofillGuard = '1';
+    el.setAttribute('autocomplete', 'off');
+    el.setAttribute('autocorrect', 'off');
+    el.setAttribute('autocapitalize', 'none');
+    el.setAttribute('spellcheck', 'false');
+    el.setAttribute('data-lpignore', 'true');
+    el.setAttribute('data-1p-ignore', 'true');
+    el.setAttribute('data-form-type', 'other');
+    if (el.tagName === 'INPUT') el.setAttribute('type', 'text');
+    /* 실제 사용자 입력만 표시 — 자동완성은 keydown/paste를 일으키지 않는다. */
+    el.addEventListener('keydown', function () { el.dataset.userTyped = '1'; });
+    el.addEventListener('paste', function () { el.dataset.userTyped = '1'; });
+    el.addEventListener('compositionstart', function () { el.dataset.userTyped = '1'; });
+    el.addEventListener('focus', function () { clearIfAutofilled(el); });
+    clearIfAutofilled(el);
+  }
+  function apply() { IDS.forEach(function (id) { guard(document.getElementById(id)); }); }
+  ['DOMContentLoaded', 'load'].forEach(function (ev) { window.addEventListener(ev, apply); });
+  [0, 150, 500, 1500, 3000].forEach(function (ms) { setTimeout(apply, ms); });
+  if (document.readyState !== 'loading') apply();
+})();
 </script>
 </body>
 </html>

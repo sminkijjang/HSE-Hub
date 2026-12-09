@@ -52,12 +52,15 @@ function stripTags(s) {
     .trim();
 }
 
-/* 색인 */
+/* 색인 — 화학식(NaOH·H2SO4·NO2/N2O4 …)도 수색 키로 포함한다. */
+function formulaParts(f) {
+  return String(f || '').split('/').map((x) => x.trim()).filter(Boolean);
+}
 const byCas = new Map();
 const byName = new Map();
 for (const s of CHEM.substances) {
   byCas.set(s.cas, s);
-  const keys = [s.ko, s.en, s.cas, ...(s.aliases || [])];
+  const keys = [s.ko, s.en, s.cas, ...formulaParts(s.formula), ...(s.aliases || [])];
   for (const k of keys) {
     const n = norm(k);
     if (n && !byName.has(n)) byName.set(n, s);
@@ -77,7 +80,7 @@ function findLocal(q) {
   // 부분 일치 (한글 2자 이상 / 영문 4자 이상)
   if (n.length >= 2) {
     const hit = CHEM.substances.find((s) =>
-      [s.ko, s.en, ...(s.aliases || [])].some((k) => {
+      [s.ko, s.en, ...formulaParts(s.formula), ...(s.aliases || [])].some((k) => {
         const kk = norm(k);
         if (!kk) return false;
         if (/[가-힣]/.test(n)) return kk.includes(n) || n.includes(kk) || kk.replace(/[()]/g, '') === n;

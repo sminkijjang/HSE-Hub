@@ -563,6 +563,9 @@ const HB = (function () {
       ? 'flex-1 px-3 py-2 rounded-lg text-xs font-bold bg-navy-900 text-white transition'
       : 'flex-1 px-3 py-2 rounded-lg text-xs font-semibold text-slate-500 hover:bg-slate-100 transition';
     $('authMode').value = login ? 'login' : 'signup';
+    /* 로그인은 기존 비밀번호, 회원가입은 새 비밀번호로 브라우저에 알려 준다. */
+    const pw = $('authPass');
+    if (pw) pw.setAttribute('autocomplete', login ? 'current-password' : 'new-password');
     const btn = $('authSubmit');
     if (btn) btn.textContent = login ? '로그인' : '회원가입';
   }

@@ -57,7 +57,7 @@ const HAI = (function () {
     <div id="hseAgentChips" class="px-2.5 pt-2 pb-1 flex gap-1.5 overflow-x-auto shrink-0 bg-white tab-scroll border-t border-slate-100"></div>
 
     <form onsubmit="HAI.sendFromInput(event)" class="p-2.5 pt-1.5 bg-white flex items-end gap-1.5 shrink-0">
-      <input id="hseAgentInput" type="text" autocomplete="off" maxlength="300" placeholder="예: PSV 안전검사 주기랑 KOSHA GUIDE 알려줘"
+      <input id="hseAgentInput" type="text" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-form-type="other" aria-autocomplete="none" maxlength="300" placeholder="예: PSV 안전검사 주기랑 KOSHA GUIDE 알려줘"
         class="flex-1 text-[12.5px] px-3 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500">
       <button id="hseAgentSend" type="submit" class="shrink-0 px-3 py-2.5 rounded-xl bg-navy-900 hover:bg-navy-800 text-white text-[12px] font-bold transition disabled:opacity-50">전송</button>
     </form>
