@@ -1283,6 +1283,8 @@ const HU = (function () {
     });
     if (!silent && location.hash !== '#' + tab) history.replaceState(null, '', '#' + tab);
     if (!silent) window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (tab === 'recent') renderRecent();
+    if (tab === 'lessons') renderLessons();
   }
 
   /* ---------- KPI 카드 · 티커 클릭 이동 ---------- */
