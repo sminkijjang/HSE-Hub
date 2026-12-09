@@ -775,7 +775,7 @@ module.exports = async function handler(req, res) {
   const [kr, intl, kosha] = await Promise.all([
     wantKR ? withTimeout(searchKorean(query, notes), 20000, 'law.go.kr').catch((e) => { errors.push('국내: ' + e.message); return []; }) : Promise.resolve([]),
     wantIntl ? withTimeout(searchEcFR(query, notes), 12000, 'eCFR').catch((e) => { errors.push('해외: ' + e.message); return []; }) : Promise.resolve([]),
-    wantKosha ? withTimeout(searchKosha(query, { limit: 6 }), 7000, 'KOSHA GUIDE').catch((e) => { errors.push('KOSHA GUIDE: ' + e.message); return { guides: [], live: { ok: false, error: e.message, count: 0 } }; }) : Promise.resolve({ guides: [] })
+    wantKosha ? searchKosha(query, { limit: 6 }).catch((e) => { errors.push('KOSHA GUIDE: ' + e.message); return { guides: [], live: { ok: false, error: e.message, count: 0 } }; }) : Promise.resolve({ guides: [] })
   ]);
 
   if (kosha && kosha.live && kosha.live.ok === false && !((kosha.guides || []).length)) {

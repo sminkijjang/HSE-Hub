@@ -239,8 +239,8 @@ const HL = (function () {
   function hierOfName(law) {
     const n = String((law && law.name) || '');
     const kind = String((law && law.kind) || '');
-    if (/시행규칙$/.test(n)) return 3;
-    if (/시행령$/.test(n)) return 2;
+    if (/시행규칙$/.test(n) || /규칙$/.test(n)) return 3;
+    if (/시행령$/.test(n) || /대통령령/.test(kind)) return 2;
     if (/고시|훈령|예규|지침$/.test(n) || /고시/.test(kind)) return 4;
     if (/법$/.test(n) || /법률/.test(kind)) return 1;
     return 2;
@@ -464,7 +464,7 @@ const HL = (function () {
     const counts = [
       ['국내 법령 조문', `${m.domItems.length + ld.length}건`, 'law'],
       ['해외 기준(eCFR)', `${m.intlItems.length + li.length}건`, 'intl'],
-      ['KOSHA GUIDE', `${lk.length}건`, 'kosha']
+      ['KOSHA GUIDE', live.loading && live.q === m.q ? '조회 중' : `${lk.length}건`, 'kosha']
     ];
     const countHtml = `<div class="grid grid-cols-3 gap-2 mb-3">
       ${counts.map(([label, v, kind]) => `<div class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
@@ -500,18 +500,25 @@ const HL = (function () {
   /* ② 국내 법령 [법적 의무] */
   function domAll(m) {
     const ld = liveDom(m.q);
+    const liveByKey = {};
+    ld.forEach((x) => { liveByKey[norm(x.law) + '|' + x.no] = x; });
     const rows = [];
     const seen = new Set();
     m.domItems.forEach((it) => {
       const k = norm(it.law.name) + '|' + it.art.no;
       if (seen.has(k)) return;
       seen.add(k);
+      const lv = liveByKey[k];
       rows.push({
         lawName: it.law.name, kind: it.law.kind, eff: it.law.eff,
         no: it.art.no, title: it.art.title, point: it.art.point,
-        target: it.art.target, period: it.art.period, url: it.art.url,
+        target: it.art.target, period: it.art.period,
+        url: (lv && lv.url) || it.art.url,
         hier: hierOfName({ name: it.law.name, kind: it.law.kind }),
-        source: 'curation', keyClauses: [], figures: [], note: it.note
+        source: lv ? 'curation+live' : 'curation',
+        keyClauses: (lv && lv.keyClauses) || [],
+        figures: (lv && lv.figures) || [],
+        note: it.note
       });
     });
     ld.forEach((x) => {
@@ -543,7 +550,7 @@ const HL = (function () {
             <div class="flex items-center gap-1.5 flex-wrap">
               <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-navy-900 text-white">${esc(it.lawName)}</span>
               <span class="text-[10px] font-semibold text-slate-500">${esc(it.kind || HIER[it.hier] || '')}${it.eff ? ' · 시행 ' + esc(String(it.eff)) : ''}</span>
-              ${it.source === 'live' ? `<span class="text-[9.5px] font-bold px-1.5 py-0.5 rounded bg-sky-100 text-sky-800 border border-sky-200">실시간 현행 조문</span>` : `<span class="text-[9.5px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200">큐레이션</span>`}
+              ${it.source === 'live' ? `<span class="text-[9.5px] font-bold px-1.5 py-0.5 rounded bg-sky-100 text-sky-800 border border-sky-200">실시간 현행 조문</span>` : it.source === 'curation+live' ? `<span class="text-[9.5px] font-bold px-1.5 py-0.5 rounded bg-sky-50 text-sky-800 border border-sky-200">큐레이션 + 현행 조문</span>` : `<span class="text-[9.5px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200">큐레이션</span>`}
             </div>
             <p class="mt-1 text-[13.5px] font-bold text-navy-900 break-keep"><span class="text-orange-700">${esc(it.no)}</span> ${esc(it.title)}</p>
           </div>
@@ -677,8 +684,10 @@ const HL = (function () {
       </div>`;
     }).join('');
 
+    const loadingNow = live.loading && live.q === m.q;
     const body = lk.length ? `<div class="space-y-2.5">${cards}</div>`
-      : `<p class="text-[12.5px] text-slate-500">이 검색어에 해당하는 KOSHA GUIDE를 찾지 못했습니다. <a href="${esc('https://portal.kosha.or.kr/archive/resources/tech-support/search/all')}" target="_blank" rel="noopener noreferrer" class="font-semibold text-navy-700 underline">공단 포털 기술지원규정 조회</a>에서 직접 검색할 수 있습니다.</p>`;
+      : (loadingNow ? `<p class="text-[12.5px] text-emerald-800">KOSHA GUIDE를 조회하고 있습니다…</p>`
+        : `<p class="text-[12.5px] text-slate-500">이 검색어에 해당하는 KOSHA GUIDE를 찾지 못했습니다. <a href="${esc('https://portal.kosha.or.kr/archive/resources/tech-support/search/all')}" target="_blank" rel="noopener noreferrer" class="font-semibold text-navy-700 underline">공단 포털 기술지원규정 조회</a>에서 직접 검색할 수 있습니다.</p>`);
 
     const metaLine = `정적 인덱스 현행 ${Number(meta.indexCurrent || 0).toLocaleString()}건${meta.indexAbolished ? ' · 폐지 ' + Number(meta.indexAbolished).toLocaleString() + '건' : ''}${meta.collectedAt ? ' · ' + meta.collectedAt + ' 수집' : ''} · 실시간 본문 보완 ${((live.data && live.data.counts && live.data.counts.koshaLive) || 0)}건`;
 
