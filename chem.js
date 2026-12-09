@@ -439,7 +439,7 @@ const HC = (function () {
       return;
     }
     const meta = state.meta || {};
-    const unm = rs.filter((r) => r.status !== 'db');
+    const unm = rs.filter((r) => r.status === 'unknown' || r.status === 'pubchem');
     const counts = state.counts || { total: rs.length, db: 0, kreach: 0, pubchem: 0, unknown: 0 };
 
     $('chemSummary').innerHTML = `
@@ -586,10 +586,10 @@ const HC = (function () {
               <span class="text-[11px] text-slate-500 mono">${esc(c.cas)}</span>
               ${c.formula ? `<span class="text-[11px] text-slate-500">${esc(c.formula)}</span>` : ''}
               ${ghs.signal ? badge('GHS ' + ghs.signal, ghs.signal === '위험' ? 'yes' : 'mid') : ''}
-              ${c.msdsPct ? badge('MSDS ' + c.msdsPct, 'info') : ''}
+              ${c.msdsPct ? badge('MSDS ' + c.msdsPct + '%', 'info') : ''}
             </div>
             <p class="text-[11px] text-slate-500 mt-1">${esc(c.en || '')}${c.group ? ' · ' + esc(c.group) : ''}</p>
-            <div class="mt-1 flex flex-wrap gap-1">${hwaryungCell(c)} ${s.special === 'y' ? badge('특별관리물질', 'yes') : ''} ${a.designated ? badge(`사고대비 규정수량 ${a.lower}/${a.upper}톤`, 'mid') : ''}</div>
+            <div class="mt-1 flex flex-wrap gap-1">${hwaryungCell(c)} ${s.special === 'y' ? badge('특별관리물질', 'yes') : ''} ${a.designated ? badge(a.lower ? `사고대비 규정수량 ${a.lower}/${a.upper}톤` : `사고대비 함량기준 ${a.pct || ''}%`, 'mid') : ''}</div>
           </div>
           <span class="text-slate-400 text-xs print-hide">▾</span>
         </summary>
