@@ -474,7 +474,7 @@ const HL = (function () {
               ${badge(f.tag === '권고 기준' ? '📘 KOSHA GUIDE · 권고' : '⚖️ 법령 · 법적 의무', f.kind)}
               <span class="text-[12.5px] font-bold text-navy-900 break-keep">${esc(f.head)}</span>
             </div>
-            <p class="mt-1 text-[12.5px] text-slate-700 leading-relaxed break-keep">${esc(f.body)}</p>
+            ${f.body ? `<p class="mt-1 text-[12.5px] text-slate-700 leading-relaxed break-keep">${esc(f.body)}</p>` : ''}
             ${f.figures ? `<p class="mt-1 text-[11px] font-semibold text-orange-700">▸ 핵심 수치·기준: ${esc(f.figures)}</p>` : ''}
             ${f.meta ? `<p class="mt-1 text-[11px] font-semibold text-emerald-700">▸ ${esc(f.meta)}</p>` : ''}
           </div>
@@ -570,7 +570,7 @@ const HL = (function () {
 
   function domItemHtml(it, i) {
     const clauses = (it.keyClauses || []).length
-      ? `<ul class="mt-2 space-y-1.5">${it.keyClauses.map((c) => `<li class="text-[12.5px] text-slate-700 leading-relaxed break-keep"><span class="font-bold text-navy-800">${esc(c.label || '본문')}</span> ${esc(c.text)}</li>`).join('')}</ul>`
+      ? `<ul class="mt-2 space-y-1.5">${it.keyClauses.map((c) => `<li class="text-[12.5px] text-slate-700 leading-relaxed break-keep">${c.label ? `<span class="font-bold text-navy-800">${esc(c.label)}</span> ` : ''}${esc(c.text)}</li>`).join('')}</ul>`
       : `<p class="mt-2 text-[12.5px] text-slate-700 leading-relaxed break-keep">${esc(it.point)}</p>`;
     const figures = (it.figures || []).length
       ? `<div class="mt-2 flex flex-wrap gap-1">${it.figures.slice(0, 5).map((f) => `<span class="px-1.5 py-0.5 rounded bg-orange-50 border border-orange-100 text-orange-800 text-[10.5px] font-semibold">${esc(f)}</span>`).join('')}</div>`
