@@ -39,6 +39,48 @@ function norm(s) {
     .replace(/[\s\u00b7\u318d\u30fb,\-_/()[\]{}'"“”‘’ㆍ·]/g, '');
 }
 
+/* 한국어 복합명사 띄어쓰기 무시 — norm()이 공백을 지우므로 비교는 이미 공백 무관이다.
+   토큰 단위에서도 같게 만들기 위해 붙여 쓴 말의 머리말을 함께 찾는다(단기간작업 → 단기간). */
+const KO_TAILS = ['물질안전보건자료', '작업환경측정', '특수건강진단', '유해화학물질', '안전보건관리', '안전작업허가', '작업허가서', '위험성평가', '관리체계',
+  '유해물질', '화학물질', '건강진단', '작업환경', '작업허가', '보건자료', '안전보건', '보호구', '배출량', '작업계획', '점검표',
+  '작업', '관리', '검사', '점검', '설비', '기준', '물질', '허가', '신고', '교육', '측정', '진단', '장치', '시설', '공간', '조치', '조명', '조도',
+  '공사', '운반', '하역', '해체', '철거', '굴착', '비계', '전기', '가스', '소방', '화재', '폭발', '누출', '중독', '질식', '감전', '추락', '끼임',
+  '설치', '운영', '사용', '제조', '저장', '보관', '처리', '평가', '계획', '기록', '표지', '경고', '방호', '환기', '배기', '소음',
+  '분진', '석면', '압력', '안전', '보건', '대상', '약품', '용기', '배관', '밸브', '화학', '독성', '노출', '건강', '재해', '사고', '대응', '대피',
+  '비상', '훈련', '기계', '공구', '현장', '공정', '배출', '폐기'];
+
+/* 가장 긴 꼬리말 하나로만 나누고, 꼬리말이 3자 이상일 때만 꼬리말도 토큰으로 쓴다.
+   ('허가대상유해물질' → 허가대상 + 유해물질 / '단기간작업' → 단기간 + 작업)' */
+function koCompoundHeads(t) {
+  const s = String(t || '');
+  if (!/^[가-힣]{5,}$/.test(s)) return [];
+  let best = '';
+  for (const tail of KO_TAILS) {
+    if (!s.endsWith(tail)) continue;
+    if (s.length - tail.length < 2) continue;
+    if (tail.length > best.length) best = tail;
+  }
+  if (!best) return [];
+  const head = s.slice(0, s.length - best.length);
+  return head.length >= 2 ? [head].concat(best.length >= 3 ? [best] : []) : [];
+}
+
+/* 실시간 검색어 — 입력한 띄어쓰기를 공백 하나로 정리한다(가운데 공백만 다르면 같은 질의) */
+function koLiveQuery(q) {
+  return String(q || '').replace(/\s+/g, ' ').trim();
+}
+
+/* 실시간 검색에 함께 보낼 띄어쓰기 변형 — 입력한 띄어쓰기가 달라도 같은 질의를 보낸다 */
+function koVariants(q) {
+  const live = koLiveQuery(q);
+  if (!live) return [];
+  const out = [live];
+  const glued = norm(live);
+  const heads = koCompoundHeads(glued);
+  if (heads.length) out.push(heads[0] + ' ' + glued.slice(heads[0].length));
+  return [...new Set(out)].slice(0, 2);
+}
+
 /* 검색어 확장(국내 법령 검색과 같은 계열의 현장 용어) */
 const SYN_GROUPS = [
   ['지게차', 'forklift', '포크 리프트', '포크리프트', '차량계 하역운반기계', '구내운반차'],
@@ -68,12 +110,49 @@ const SYN_GROUPS = [
   ['중대재해', '안전보건관리체계', '경영책임자'],
   ['국소배기', '환기', '환기장치'],
   ['도급업체', '도급', '도급인', '수급인', '관계수급인', '협력업체', '협력사', '하도급', '하청', '외주', '수급사업'],
-  ['LOTO', '잠금', '표지', '에너지차단']
+  ['LOTO', '잠금', '표지', '에너지차단'],
+  /* 실무 약칭 — 지침명은 '관리대상 유해물질'·'특별관리물질'로 적는다 */
+  ['관리대상물질', '관리대상 유해물질', '관리대상유해물질', '특별관리물질'],
+  ['허가대상물질', '허가대상 유해물질', '허가대상유해물질'],
+  ['유독물질', '인체등유해성물질', '유해화학물질'],
+  ['특검', '특수건강진단'],
+  /* 실무에서는 '단기간 작업'이라 부르지만 법령 용어는 '단시간작업'이다 */
+  ['단기간 작업', '단기간작업', '단시간 작업', '단시간작업', '단기간', '단시간']
 ];
 const SYN = SYN_GROUPS.map((g) => g.map(norm));
-const WEAK = new Set(['검사', '안전', '관리', '기준', '작업', '설비', '시설', '위반', '조치', '사용', '안전보건', '기술',
+const WEAK = new Set(['검사', '안전', '관리', '기준', '작업', '설비', '시설', '위반', '조치', '사용', '안전보건', '기술', '공간',
   /* 일반 복합어 — 지침명에 흔히 붙어 엉뚱한 지침을 끌어온다 */
   '안전관리', '안전보건관리', '안전대책', '관리계획', '안전관리계획', '보건관리']);
+
+/* 검색 개념 → 현행 KOSHA GUIDE 코드.
+   지침명에 검색어가 들어 있지 않아도(규정명이 '특별관리물질…'·'작업환경측정…'인 경우) 같은 주제의
+   지침을 보여준다. 코드는 data/koshaGuides.json의 현행 항목만 적는다. */
+const CONCEPT_GUIDES = [
+  {
+    /* 관리대상물질 = 산안규칙 제420조의 '관리대상 유해물질' → 작업환경 측정·특검·환기·MSDS 지침이 짝을 이룬다 */
+    re: /관리대상\s*(?:유해)?\s*물질/,
+    codes: ['H-147-2021', 'H-102-2014', 'A-180-2020', 'H-45-2022', 'E-G-21-2026', 'W-15-2020']
+  },
+  {
+    /* 허가대상물질 — 산안법 제118조 허가 대상 물질의 취급·노출관리 */
+    re: /허가대상\s*(?:유해)?\s*물질/,
+    codes: ['H-147-2021', 'H-102-2014', 'A-180-2020', 'H-45-2022']
+  },
+  {
+    re: /특별관리\s*물질/,
+    codes: ['H-147-2021', 'E-G-17-2026', 'H-45-2022']
+  },
+  {
+    /* 유독물질 → 화관법 '인체등유해성물질' */
+    re: /유독물질|인체등유해성물질/,
+    codes: ['H-102-2014', 'W-15-2020', 'H-147-2021']
+  },
+  {
+    /* 특검 → 특수건강진단 */
+    re: /특검|특수건강진단/,
+    codes: ['H-45-2022', 'H-223-2023', 'A-180-2020']
+  }
+];
 
 function expand(q) {
   const nq = norm(q);
@@ -85,7 +164,10 @@ function expand(q) {
     out.add(n);
     /* '안전작업허가서' → '안전작업허가'처럼 서술형 꼬리를 뗀 변형도 함께 찾는다 */
     if (/허가서$/.test(n) && n.length >= 4) out.add(n.replace(/서$/, ''));
+    /* 붙여 쓴 복합명사의 머리말(단기간작업 → 단기간)도 띄어 쓴 검색어와 같게 본다 */
+    koCompoundHeads(n).forEach((h) => { const hn = norm(h); if (hn) out.add(hn); });
   });
+  if (nq) koCompoundHeads(nq).forEach((h) => { const hn = norm(h); if (hn) out.add(hn); });
   SYN.forEach((g, i) => {
     if (g.some((m) => m && (nq.includes(m) || (nq.length >= 2 && m.includes(nq))))) {
       SYN_GROUPS[i].forEach((m) => { const n = norm(m); if (n) out.add(n); });
@@ -172,7 +254,28 @@ function searchStatic(query, limit) {
     scored.push({ g, s, nameHits });
   }
   scored.sort((a, b) => b.s - a.s || b.nameHits - a.nameHits);
-  return (limit ? scored.slice(0, limit) : scored).map((x) => ({ ...x.g, score: Math.round(x.s), source: 'index' }));
+
+  /* 개념 매핑 — 규정명에 검색어가 없어도 그 주제의 현행 지침을 앞에 둔다 */
+  const conceptCodes = [];
+  CONCEPT_GUIDES.forEach((c) => {
+    if (!c.re.test(String(query || ''))) return;
+    c.codes.forEach((code) => { if (!conceptCodes.includes(code)) conceptCodes.push(code); });
+  });
+  if (conceptCodes.length) {
+    const byCode = new Map();
+    guides.forEach((g) => { const k = String(g.code || '').toUpperCase(); if (k && !byCode.has(k)) byCode.set(k, g); });
+    conceptCodes.forEach((code, i) => {
+      const g = byCode.get(String(code).toUpperCase());
+      if (!g || g.status === '폐지') return;
+      const cur = scored.find((x) => x.g === g);
+      const s = 130 - i;
+      if (cur) { cur.s += s; cur.nameHits += 1; cur.concept = true; }
+      else scored.push({ g, s, nameHits: 1, concept: true });
+    });
+    scored.sort((a, b) => b.s - a.s || b.nameHits - a.nameHits);
+  }
+
+  return (limit ? scored.slice(0, limit) : scored).map((x) => ({ ...x.g, score: Math.round(x.s), source: x.concept ? 'concept' : 'index' }));
 }
 
 /** 실시간(스마트검색) 보완 — 지침 본문 발췌 */
@@ -218,7 +321,24 @@ async function searchKosha(query, opts) {
   const limit = options.limit || 6;
   const meta = loadIndex().meta || {};
   const idx = searchStatic(query, 12);
-  const live = await fetchLive(query, 20);
+  /* 실시간 검색도 띄어쓰기와 무관하게 — '밀폐 공간'과 '밀폐공간'이 같은 결과를 내도록
+     입력한 띄어쓰기는 공백 하나로 정리하고, 붙여 쓴 질의만 띄어 쓴 형태를 함께 보낸다. */
+  const liveQueries = koVariants(query);
+  const liveParts = await Promise.all(liveQueries.slice(0, 1).map((q) => fetchLive(q, 20)));
+  const liveRows = [];
+  let liveError = '';
+  liveParts.forEach((part) => {
+    if (Array.isArray(part)) liveRows.push(...part);
+    else if (part && part.error && !liveError) liveError = part.error;
+  });
+  const seenLive = new Set();
+  const live = liveRows.filter((row) => {
+    const k = norm(row.name) + '|' + norm(row.section);
+    if (seenLive.has(k)) return false;
+    seenLive.add(k);
+    return true;
+  });
+  const liveResult = (live.length || !liveError) ? live : { error: liveError };
 
   const guides = [];
   const used = new Set();
@@ -243,9 +363,9 @@ async function searchKosha(query, opts) {
     add({ ...g });
   });
 
-  if (Array.isArray(live)) {
+  if (Array.isArray(liveResult)) {
     // 실시간 결과를 지침 단위로 묶어 인덱스 항목에 본문 발췌를 붙인다
-    for (const row of live) {
+    for (const row of liveResult) {
       const target = guides.find((g) => {
         const a = baseName(g.name), b = baseName(row.name);
         return a === b || (a.length >= 7 && b.length >= 7 && (a.includes(b) || b.includes(a)));
@@ -299,9 +419,9 @@ async function searchKosha(query, opts) {
       url: g.url || PORTAL_URL,
       source: g.source || 'index'
     })),
-    live: Array.isArray(live)
-      ? { ok: true, count: live.length }
-      : { ok: false, error: live && live.error, count: 0 },
+    live: Array.isArray(liveResult)
+      ? { ok: true, count: liveResult.length }
+      : { ok: false, error: liveResult && liveResult.error, count: 0 },
     meta: {
       source: '한국산업안전보건공단 산업안전포털 · 스마트검색(KOSHA GUIDE)',
       sourceUrl: PORTAL_URL,

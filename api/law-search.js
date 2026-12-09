@@ -58,6 +58,10 @@ const CORE_LAWS = [
 ];
 const ALWAYS_LAWS = ['산업안전보건기준에 관한 규칙', '산업안전보건법'];
 
+/* 실무 약칭 ↔ 법령 정식 용어 — 관리대상물질·허가대상물질·유독물질 계열.
+   normKO가 공백을 지우므로 '관리대상유해물질'과 '관리대상 유해물질'이 같은 말로 취급된다. */
+const MANAGED_SUBSTANCE_RE = /관리대상\s*(?:유해)?\s*물질|특별관리\s*물질|허가대상\s*(?:유해)?\s*물질|유독물질|인체등유해성물질|유해화학물질/;
+
 /* 검색어 영역별로 반드시 함께 조회할 법령 */
 const DOMAIN_LAWS = [
   { re: /보일러|압력용기|psv|안전밸브|검사대상기기|열사용기자재|에너지진단|에너지이용/i, laws: ['에너지이용 합리화법'] },
@@ -73,7 +77,7 @@ const DOMAIN_LAWS = [
   { re: /건설기술|안전관리계획|건설공사|비계|굴착|철거|해체/, laws: ['건설기술 진흥법'] },
   { re: /온실가스|배출권|탄소중립|CBAM|넷제로/i, laws: ['온실가스 배출권의 할당 및 거래에 관한 법률', '기후위기 대응을 위한 탄소중립ㆍ녹색성장 기본법'] },
   { re: /석면/, laws: ['석면안전관리법'] },
-  { re: /화학물질|MSDS|화관법|물질안전보건자료/i, laws: ['화학물질관리법'] },
+  { re: /화학물질|MSDS|화관법|물질안전보건자료|유독물질|인체등유해성물질|유해화학물질/i, laws: ['화학물질관리법'] },
   { re: /위험물/, laws: ['위험물안전관리법'] },
   { re: /승강기|에스컬레이터/, laws: ['승강기 안전관리법'] },
   { re: /중대재해/, laws: ['중대재해 처벌 등에 관한 법률'] },
@@ -112,7 +116,20 @@ const KO_SYN_GROUPS = [
   ['온실가스', '배출권', '탄소중립', '온실가스배출'],
   ['PSV', '안전밸브', '파열판', '압력방출장치'],
   ['LOTO', '잠금장치', '표지', '에너지차단'],
-  ['국소배기', '환기', '환기장치']
+  ['국소배기', '환기', '환기장치'],
+  /* 실무 약칭 — 법령은 '관리대상 유해물질'·'허가대상 유해물질'로 적는다 */
+  ['관리대상물질', '관리대상유해물질', '관리대상 유해물질', '특별관리물질'],
+  ['허가대상물질', '허가대상유해물질', '허가대상 유해물질'],
+  ['유독물질', '인체등유해성물질', '유해화학물질'],
+  ['특검', '특수건강진단'],
+  ['MSDS', '물질안전보건자료', 'SDS'],
+  /* 실무에서는 '단기간 작업'이라 부르지만 법령 용어는 '단시간작업'(규칙 제420조 제9호·제424조)이다 */
+  ['단기간 작업', '단기간작업', '단시간 작업', '단시간작업', '단기간', '단시간'],
+  /* 법령 약칭 */
+  ['산안법', '산업안전보건법'],
+  ['화관법', '화학물질관리법'],
+  ['화평법', '화학물질의 등록 및 평가 등에 관한 법률'],
+  ['중처법', '중대법', '중대재해처벌법', '중대재해 처벌 등에 관한 법률']
 ];
 
 /* 검색 개념 → 법령 원문 용어. 법령은 '도급업체'라는 말을 쓰지 않고 '도급인·수급인·관계수급인·도급'으로 적는다.
@@ -122,6 +139,31 @@ const CONCEPT_GROUPS = [
     re: /도급|수급인|하도급|하수급|협력업체|협력사|외주|하청|원청|발주자|contractor/i,
     core: ['도급', '도급인', '수급인', '관계수급인', '적격수급인', '안전보건총괄책임자', '도급사업', '하도급', '협력업체'],
     extra: ['협의체', '순회점검', '합동점검', '안전보건정보']
+  },
+  /* 관리대상물질·특별관리물질 — 법령 원문은 '관리대상 유해물질'이다. 정의(제420조)와
+     설비·저장·환기 조문이 이 말로 서로를 가리키므로 함께 매칭한다. */
+  {
+    re: /관리대상\s*(?:유해)?\s*물질|특별관리\s*물질/,
+    core: ['관리대상 유해물질', '관리대상유해물질', '특별관리물질'],
+    extra: ['유해물질', '별표 12', '국소배기장치', '전체환기장치', '작업환경측정', '특수건강진단']
+  },
+  /* 허가대상물질 — 규칙 제3편 제3장(제452조~)과 산안법 제118조 */
+  {
+    re: /허가대상\s*(?:유해)?\s*물질/,
+    core: ['허가대상 유해물질', '허가대상유해물질'],
+    extra: ['허가대상', '유해ㆍ위험물질의 제조 등 허가', '제조 등 허가']
+  },
+  /* 유독물질 → 화관법의 '인체등유해성물질'(2024년 개편 이후 용어) */
+  {
+    re: /유독물질|인체등유해성물질/,
+    core: ['인체등유해성물질', '인체급성유해성물질', '인체만성유해성물질'],
+    extra: ['유해화학물질', '수입신고', '취급제한']
+  },
+  /* 특검 → 특수건강진단 */
+  {
+    re: /특검|특수건강진단/,
+    core: ['특수건강진단'],
+    extra: ['배치전건강진단', '수시건강진단', '건강진단']
   }
 ];
 
@@ -153,6 +195,12 @@ const KO_EN = [
   [/위험물|인화성|인화점/g, 'flammable liquids'],
   [/방폭|폭발위험장소/g, 'explosion proof'],
   [/위험성평가/g, 'risk assessment'],
+  /* 관리대상물질·허가대상물질·특별관리물질 — OSHA는 HazCom(1910.1200)와 Subpart Z(1910.1000)로 규율한다.
+     'hazardous substances' 같은 넓은 말은 49 CFR(위험물 운송)만 끌어오므로 HazCom으로 좁힌다. */
+  [/관리대상\s*(?:유해)?\s*물질|특별관리\s*물질|허가대상\s*(?:유해)?\s*물질/g, 'hazard communication'],
+  [/유독물질|인체등유해성물질/g, 'toxic substances'],
+  [/유해화학물질/g, 'hazardous chemicals'],
+  [/특수건강진단|특검/g, 'medical surveillance'],
   [/화학물질|MSDS|물질안전보건자료/g, 'hazard communication safety data sheet'],
   [/전기|감전/g, 'electrical safety'],
   [/환기|국소배기/g, 'ventilation'],
@@ -178,6 +226,9 @@ const KO_EN = [
 
 /* 자주 찾는 주제의 대표 OSHA 조항 */
 const KNOWN_SECTIONS = [
+  /* 관리대상 유해물질 — HazCom(1910.1200)과 허용농도(Subpart Z, 1910.1000)를 대표 조항으로 직접 조회한다 */
+  [/관리대상\s*(?:유해)?\s*물질|특별관리\s*물질|허가대상\s*(?:유해)?\s*물질|유독물질|인체등유해성물질|유해화학물질/, '1910.1200'],
+  [/관리대상\s*(?:유해)?\s*물질|특별관리\s*물질|허가대상\s*(?:유해)?\s*물질|유독물질|인체등유해성물질/, '1910.1000'],
   [/석면|asbestos/i, '1910.1001'],
   [/결정질\s*실리카|silica/i, '1910.1053'],
   [/납\b|lead\b/i, '1910.1025'],
@@ -214,6 +265,23 @@ const CONCEPT_PRIORITY = [
       ['중대재해 처벌 등에 관한 법률', ['제5조']],
       ['산업안전보건법 시행규칙', ['제79조', '제80조', '제81조', '제82조', '제83조']],
       ['산업안전보건법 시행령', ['제52조', '제53조', '제53조의2']]
+    ]
+  },
+  /* 관리대상물질 → 규칙 제3편 제2장(관리대상 유해물질): 정의 → 설비 → 저장 → 국소·전체환기,
+     이어서 산안법의 측정·특검 의무 */
+  {
+    re: /관리대상\s*(?:유해)?\s*물질/,
+    keys: [
+      ['산업안전보건기준에 관한 규칙', ['제420조', '제422조', '제443조', '제429조', '제430조']],
+      ['산업안전보건법', ['제125조', '제130조']]
+    ]
+  },
+  /* 허가대상물질 → 규칙 제3편 제3장(허가대상 유해물질) + 산안법 제118조 */
+  {
+    re: /허가대상\s*(?:유해)?\s*물질/,
+    keys: [
+      ['산업안전보건법', ['제118조']],
+      ['산업안전보건기준에 관한 규칙', ['제452조', '제453조', '제454조', '제455조', '제457조', '제468조']]
     ]
   }
 ];
@@ -301,6 +369,48 @@ function normKO(s) {
     .replace(/[\s·ㆍ,\-_/()[\]{}'"“”‘’ㆍ]/g, '');
 }
 
+/* 한국어 복합명사 띄어쓰기 무시 — 법령은 '관리대상 유해물질'처럼 띄어 쓰고 실무는 붙여 쓴다.
+   normKO가 공백을 지우므로 비교는 이미 공백 무관이고, 토큰 단위에서도 같게 만들기 위해
+   붙여 쓴 말에서 머리말(단기간작업 → 단기간, 관리대상물질 → 관리대상)을 뽑아 함께 쓴다. */
+const KO_TAILS = ['물질안전보건자료', '작업환경측정', '특수건강진단', '유해화학물질', '안전보건관리', '안전작업허가', '작업허가서', '위험성평가', '관리체계',
+  '유해물질', '화학물질', '건강진단', '작업환경', '작업허가', '보건자료', '안전보건', '보호구', '배출량', '작업계획', '점검표',
+  '작업', '관리', '검사', '점검', '설비', '기준', '물질', '허가', '신고', '교육', '측정', '진단', '장치', '시설', '공간', '조치', '조명', '조도',
+  '공사', '운반', '하역', '해체', '철거', '굴착', '비계', '전기', '가스', '소방', '화재', '폭발', '누출', '중독', '질식', '감전', '추락', '끼임',
+  '설치', '운영', '사용', '제조', '저장', '보관', '처리', '평가', '계획', '기록', '표지', '경고', '방호', '환기', '배기', '소음',
+  '분진', '석면', '압력', '안전', '보건', '대상', '약품', '용기', '배관', '밸브', '화학', '독성', '노출', '건강', '재해', '사고', '대응', '대피',
+  '비상', '훈련', '기계', '공구', '현장', '공정', '배출', '폐기'];
+
+/** 가장 긴 꼬리말 하나로만 나누고, 꼬리말이 3자 이상일 때만 꼬리말도 함께 쓴다.
+ *  ('허가대상유해물질' → 허가대상 + 유해물질 / '단기간작업' → 단기간 + 작업) */
+function koCompoundHeads(t) {
+  const s = String(t || '');
+  if (!/^[가-힣]{5,}$/.test(s)) return [];
+  let best = '';
+  for (const tail of KO_TAILS) {
+    if (!s.endsWith(tail)) continue;
+    if (s.length - tail.length < 2) continue;
+    if (tail.length > best.length) best = tail;
+  }
+  if (!best) return [];
+  const head = s.slice(0, s.length - best.length);
+  return head.length >= 2 ? [head].concat(best.length >= 3 ? [best] : []) : [];
+}
+
+function uniqStr(arr) {
+  return [...new Set(arr.filter(Boolean))];
+}
+
+/* law.go.kr 본문검색에 함께 보낼 띄어쓰기 변형 — 입력한 띄어쓰기와 무관하게 같은 질의를 보낸다.
+   기준은 공백을 지운 형태(glued)이고, 복합명사 경계에서 띄어 쓴 형태를 하나 더 보낸다.
+   ('단기간작업'과 '단기간 작업'이 서로 다른 법령 목록을 받지 않게 하려는 것) */
+function queryVariants(q) {
+  const glued = String(q || '').replace(/\s+/g, '').trim();
+  if (!glued) return [String(q || '').trim()];
+  const heads = koCompoundHeads(glued);
+  const split = heads.length ? heads[0] + ' ' + glued.slice(heads[0].length) : '';
+  return uniqStr([glued, split]).slice(0, 2);
+}
+
 function asArray(v) {
   if (!v) return [];
   return Array.isArray(v) ? v : [v];
@@ -331,7 +441,14 @@ function expandTerms(q) {
   const nq = normKO(q);
   const set = new Set();
   if (nq) set.add(nq);
-  String(q).split(/[\s,·/]+/).forEach((t) => { const n = normKO(t); if (n) set.add(n); });
+  const addTok = (t) => {
+    const n = normKO(t);
+    if (!n) return;
+    set.add(n);
+    /* 붙여 쓴 복합명사는 머리말도 함께 찾는다(단기간작업 → 단기간) */
+    koCompoundHeads(n).forEach((h) => { const hn = normKO(h); if (hn) set.add(hn); });
+  };
+  String(q).split(/[\s,·/]+/).forEach(addTok);
   KO_SYN_GROUPS.forEach((g) => {
     const gn = g.map(normKO);
     if (gn.some((m) => m && (nq.includes(m) || (nq.length >= 2 && m.includes(nq))))) {
@@ -655,7 +772,10 @@ function scoreArticle(a, q, terms, core, law, conceptCore) {
 }
 
 async function searchKorean(q, notes) {
-  const words = String(q).split(/[\s,·/]+/).map(normKO).filter((t) => t && t.length >= 2);
+  const rawWords = String(q).split(/[\s,·/]+/).map(normKO).filter((t) => t && t.length >= 2);
+  /* 붙여 쓴 복합명사도 띄어 쓴 검색어와 같은 토큰을 갖게 한다(단기간작업 → 단기간 + 단기간작업) */
+  const headWords = rawWords.flatMap((w) => koCompoundHeads(w).map(normKO));
+  const words = uniqStr(rawWords.concat(headWords)).filter((t) => t.length >= 2);
   const keptWords = words.filter((t) => !WEAK_TOKENS.has(t));
   /* 모든 단어가 일반어뿐이면(예: '기준') 그때만 원래 단어를 쓴다. */
   const useWords = keptWords.length ? keptWords : words;
@@ -664,7 +784,15 @@ async function searchKorean(q, notes) {
   const concept = conceptTerms(q);
   const CORE_TERMS = new Set(useWords.concat(normKO(q) ? [normKO(q)] : []).map(normKO).concat(concept.core.map(normKO)));
   const CONCEPT_CORE = new Set(concept.core.map(normKO));
-  const laws = await searchLawList(q).catch(() => []);
+  /* 띄어쓰기 변형(붙여 쓰기/띄어 쓰기)도 함께 조회해 결과를 합친다 */
+  const lawLists = await Promise.all(queryVariants(q).map((v) => searchLawList(v).catch(() => [])));
+  const laws = [];
+  const seenLawMst = new Set();
+  lawLists.forEach((list) => (list || []).forEach((l) => {
+    if (!l || !l.mst || seenLawMst.has(l.mst)) return;
+    seenLawMst.add(l.mst);
+    laws.push(l);
+  }));
   laws.sort((a, b) => (b.rank - a.rank) || (a.name.length - b.name.length));
 
   const picks = [];

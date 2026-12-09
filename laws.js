@@ -71,7 +71,20 @@ const HL = (function () {
     ['중대재해', '안전보건관리체계', '경영책임자'],
     ['도급업체', '도급', '도급인', '수급인', '관계수급인', '적격수급인', '하도급', '하수급인', '협력업체', '협력사', '외주업체', '외주', '하청', '원청', '안전보건총괄책임자', '안전보건협의체', 'contractor', 'contractors'],
     ['PSV', 'psv', '안전밸브', 'relief valve', '파열판', '압력방출'],
-    ['LOTO', '잠금', '표지', 'lockout', 'energy control']
+    ['LOTO', '잠금', '표지', 'lockout', 'energy control'],
+    /* 실무 약칭 — 법령은 '관리대상 유해물질'·'허가대상 유해물질'로 적는다 */
+    ['관리대상물질', '관리대상유해물질', '관리대상 유해물질', '특별관리물질', '유해물질'],
+    ['허가대상물질', '허가대상유해물질', '허가대상 유해물질'],
+    ['유독물질', '인체등유해성물질', '유해화학물질'],
+    ['특검', '특수건강진단'],
+    ['MSDS', '물질안전보건자료', 'SDS'],
+    /* 실무에서는 '단기간 작업'이라 부르지만 법령 용어는 '단시간작업'이다 */
+    ['단기간 작업', '단기간작업', '단시간 작업', '단시간작업', '단기간', '단시간'],
+    /* 법령 약칭 */
+    ['산안법', '산업안전보건법'],
+    ['화관법', '화학물질관리법'],
+    ['화평법', '화학물질의 등록 및 평가 등에 관한 법률'],
+    ['중처법', '중대법', '중대재해처벌법', '중대재해 처벌 등에 관한 법률']
   ];
   const SYN = SYN_GROUPS.map((g) => g.map(norm));
 
@@ -82,6 +95,24 @@ const HL = (function () {
   function norm(s) {
     return String(s == null ? '' : s).toLowerCase()
       .replace(/[\s\u00b7\u318d\u30fb,\-_/()[\]{}'"“”‘’ㆍ]/g, '');
+  }
+
+  /* 한국어 복합명사 띄어쓰기 무시 — norm()이 공백을 지우므로 비교는 이미 공백 무관이다.
+     토큰 단위에서도 같도록 붙여 쓴 말의 머리말을 함께 본다(단기간작업 → 단기간). */
+  const KO_TAILS = ['작업', '관리', '검사', '점검', '설비', '기준', '물질', '허가', '신고', '교육', '측정', '진단', '보호구', '장치', '시설',
+    '공사', '운반', '하역', '해체', '철거', '굴착', '비계', '전기', '가스', '소방', '화재', '폭발', '누출', '중독', '질식', '감전', '추락', '끼임',
+    '설치', '운영', '사용', '제조', '저장', '보관', '처리', '평가', '계획', '기록', '표지', '경고', '방호', '환기', '배기', '조명', '조도', '소음',
+    '분진', '석면', '압력', '안전', '보건', '대상', '약품', '용기', '배관', '밸브', '화학', '독성', '노출', '건강', '재해', '사고', '대응', '대피',
+    '비상', '훈련', '기계', '공구', '현장', '공정', '배출', '폐기'];
+
+  function koCompoundHeads(t) {
+    const s = String(t || '');
+    if (!/^[가-힣]{5,}$/.test(s)) return [];
+    for (const tail of KO_TAILS) {
+      const head = s.slice(0, s.length - tail.length);
+      if (s.endsWith(tail) && head.length >= 3) return [head];
+    }
+    return [];
   }
   function today() {
     const p = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
@@ -150,7 +181,7 @@ const HL = (function () {
   function renderChips() {
     const list = ['PSV', '지게차', '안전검사', '기계방호장치', '조도', '석면', '계단', '보일러', '전기안전', '가스', '온실가스',
       '크레인', '고소작업대', '보호구', '방호조치', '안전인증', 'PSM', '위험성평가', 'LOTO',
-      '화기작업', '밀폐공간', '유해화학물질', '위험물 지정수량', '방폭', '중대재해 안전보건관리체계', '도급업체 안전관리',
+      '화기작업', '밀폐공간', '관리대상물질', '유해화학물질', '위험물 지정수량', '방폭', '중대재해 안전보건관리체계', '도급업체 안전관리',
       '안전작업허가서', '국소배기장치', '대기·수질·폐기물', 'Seveso', 'OSHA'];
     const shown = state.showAllChips ? list : list.slice(0, CHIP_LIMIT);
     const rest = list.length - shown.length;
@@ -208,13 +239,16 @@ const HL = (function () {
     const out = new Set();
     if (!nq) return [];
     out.add(nq);
-    String(q).toLowerCase().split(/[\s,\u00b7/]+/).forEach((t) => {
+    const add = (t) => {
       const n = norm(t);
       if (n.length >= 1) out.add(n);
-    });
+      /* 붙여 쓴 복합명사도 띄어 쓴 검색어와 같은 토큰을 갖게 한다(단기간작업 → 단기간) */
+      koCompoundHeads(n).forEach((h) => { const hn = norm(h); if (hn) out.add(hn); });
+    };
+    String(q).toLowerCase().split(/[\s,\u00b7/]+/).forEach(add);
     SYN.forEach((g, i) => {
       const hit = g.some((m) => m && (nq.includes(m) || (nq.length >= 2 && m.includes(nq))));
-      if (hit) SYN_GROUPS[i].forEach((m) => { const n = norm(m); if (n) out.add(n); });
+      if (hit) SYN_GROUPS[i].forEach((m) => add(m));
     });
     const all = [...out].filter((t) => t.length >= 1);
     const kept = all.filter((t) => !STOP_TERMS.has(t));

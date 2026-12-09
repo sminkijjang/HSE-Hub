@@ -153,7 +153,7 @@ const SYN = {
   화관법: ['화학물질관리법'],
   화평법: ['화학물질의 등록 및 평가 등에 관한 법률'],
   중처법: ['중대재해 처벌 등에 관한 법률', '중대재해'],
-  msds: ['물질안전보건자료', 'msds'],
+  msds: ['물질안전보건자료', 'msds', 'sds'],
   twa: ['노출기준'],
   psm: ['공정안전관리', '공정안전보고서'],
   loto: ['잠금장치', '표지', '에너지 차단'],
@@ -168,6 +168,7 @@ const SYN = {
   위험성평가: ['위험성 평가'],
   안전검사: ['안전검사', '정기검사'],
   안전작업허가서: ['안전작업허가', '작업허가', '작업허가서'],
+  물질안전보건자료: ['msds', 'sds', '물질안전보건자료'],
   안전작업허가: ['안전작업허가서', '작업허가', '작업허가서'],
   작업허가서: ['작업허가', '안전작업허가'],
   작업허가: ['안전작업허가', '작업허가서', '화기허가'],
@@ -179,6 +180,20 @@ const SYN = {
   환기: ['환기설비'],
   전기: ['전기안전관리법', '감전'],
   보일러: ['압력용기', '보일러'],
+  /* 실무 약칭 — 법령은 '관리대상 유해물질'·'허가대상 유해물질'로 적는다 */
+  관리대상물질: ['관리대상 유해물질', '관리대상유해물질', '특별관리물질'],
+  관리대상유해물질: ['관리대상물질', '관리대상 유해물질', '특별관리물질'],
+  허가대상물질: ['허가대상 유해물질', '허가대상유해물질'],
+  허가대상유해물질: ['허가대상물질', '허가대상 유해물질'],
+  유독물질: ['인체등유해성물질', '유해화학물질'],
+  인체등유해성물질: ['유독물질', '유해화학물질'],
+  특검: ['특수건강진단'],
+  /* 실무에서는 '단기간 작업'이라 부르지만 법령 용어는 '단시간작업'이다 */
+  단기간작업: ['단시간작업', '단기간', '단시간'],
+  단기간: ['단시간', '단시간작업', '단기간작업'],
+  단시간작업: ['단기간작업', '단기간', '단시간'],
+  단시간: ['단기간', '단기간작업', '단시간작업'],
+  중대법: ['중대재해처벌법', '중대재해 처벌 등에 관한 법률'],
   /* 도급·협력업체 — 법령은 도급인·수급인·관계수급인으로 적는다 */
   도급업체: ['도급', '도급인', '수급인', '관계수급인', '적격수급인', '안전보건총괄책임자', '협력업체', '하도급', 'contractor'],
   협력업체: ['도급', '도급인', '수급인', '관계수급인', '안전보건총괄책임자', '도급업체', '하도급'],
@@ -189,6 +204,24 @@ const SYN = {
   도급: ['도급인', '수급인', '관계수급인', '적격수급인', '안전보건총괄책임자'],
   수급인: ['도급', '도급인', '관계수급인', '적격수급인', '안전보건총괄책임자']
 };
+
+/* 한국어 복합명사 띄어쓰기 무시 — 붙여 쓴 말도 띄어 쓴 검색어와 같은 토큰을 갖게 한다.
+   (단기간작업 → 단기간 + 단기간작업) */
+const KO_TAILS = ['작업', '관리', '검사', '점검', '설비', '기준', '물질', '허가', '신고', '교육', '측정', '진단', '보호구', '장치', '시설',
+  '공사', '운반', '하역', '해체', '철거', '굴착', '비계', '전기', '가스', '소방', '화재', '폭발', '누출', '중독', '질식', '감전', '추락', '끼임',
+  '설치', '운영', '사용', '제조', '저장', '보관', '처리', '평가', '계획', '기록', '표지', '경고', '방호', '환기', '배기', '조명', '조도', '소음',
+  '분진', '석면', '압력', '안전', '보건', '대상', '약품', '용기', '배관', '밸브', '화학', '독성', '노출', '건강', '재해', '사고', '대응', '대피',
+  '비상', '훈련', '기계', '공구', '현장', '공정', '배출', '폐기'];
+
+function koCompoundHeads(t) {
+  const s = String(t || '');
+  if (!/^[가-힣]{5,}$/.test(s)) return [];
+  for (const tail of KO_TAILS) {
+    const head = s.slice(0, s.length - tail.length);
+    if (s.endsWith(tail) && head.length >= 3) return [head];
+  }
+  return [];
+}
 
 function tokenize(q) {
   const raw = String(q || '').toLowerCase()
@@ -211,6 +244,13 @@ function tokenize(q) {
     if (STOP.has(w)) return;
     if (w.length < 2 && !/^(psv|prv|psm|msds|cctv|twa|sts|sif|loto|kosha|epa|osha|cas|co|no|hf)$/.test(w)) return;
     if (out.indexOf(w) === -1) out.push(w);
+    /* 붙여 쓴 복합명사는 머리말과 꼬리말을 모두 토큰으로 넣어 '단기간작업'과 '단기간 작업'이 같은 토큰을 갖게 한다 */
+    const splitHead = koCompoundHeads(w)[0];
+    if (splitHead) {
+      if (out.indexOf(splitHead) === -1) out.push(splitHead);
+      const tail = w.slice(splitHead.length);
+      if (tail.length >= 2 && out.indexOf(tail) === -1) out.push(tail);
+    }
   });
   return out;
 }
@@ -290,6 +330,9 @@ function specificCompoundsIn(q) {
 
 /* 물질명·화학식으로 보이는 질의인지 — 법령·KOSHA에 근거가 0건일 때 KReACH/PubChem 실시간 조회를 시도하는 기준.
    예: 'H2SO4', 'NaOH', 'acetone', '과염소산나트륨', 'CAS 1310-73-2' */
+/* 실무 약칭(관리대상물질·특별관리물질 등) — 법령은 '관리대상 유해물질'·'허가대상 유해물질'로 적는다.
+   조문 제목에 질문한 말이 없어 내장 색인만으로는 놓치므로, 실시간 법령 검색을 태우고 그 결과를 먼저 보여준다. */
+const MANAGED_SUBSTANCE_RE = /관리대상\s*(?:유해)?\s*물질|특별관리\s*물질|허가대상\s*(?:유해)?\s*물질|유독물질|인체등유해성물질/;
 const CHEM_INTENT_WORDS = ['화학물질', 'msds', '물질안전보건자료', '유해물질', '독성', '노출기준', '화학식', '분자식', '규제물질'];
 const CHEM_TOKEN_SKIP = new Set(['psv', 'prv', 'psm', 'cctv', 'twa', 'sts', 'sif', 'loto', 'kosha', 'epa', 'osha', 'cas', 'msds', 'api', 'hse', 'guide', 'pdf', 'csv', 'hazop', 'lopa', 'moc', 'sds']);
 function looksLikeChemQuery(q, tokens) {
@@ -328,7 +371,8 @@ function detectTopics(q, terms) {
     });
     terms.forEach((x) => {
       const nx = norm(x);
-      if (nx.length >= 2 && norm(t.label).indexOf(nx) > -1) s += 2;
+      /* 두 글자 일반어(작업·관리·설비…)로 주제를 잡으면 엉뚱한 주제가 선택된다 */
+      if (nx.length >= 2 && !(WEAK.has(nx) && nx.length <= 2) && norm(t.label).indexOf(nx) > -1) s += 2;
     });
     if (s > 0) scored.push({ t, s });
   });
@@ -845,7 +889,8 @@ async function answer(question) {
   const wantChem = chemHits.length > 0 || hasAny(q, ['화학물질', 'msds', '물질안전보건자료', '노출기준', '유해물질', '독성', '취급']);
   const wantAccident = hasAny(q, ['사고', '사례', '재해', '화재', '폭발', '누출', '끼임', '떨어짐', '추락', '질식', '사망', '부상']);
   const wantKosha = hasAny(q, ['kosha', '지침', '가이드', '기술지침', '권고']);
-  const wantLaw = hasAny(q, ['법', '조문', '조', '규칙', '기준', '의무', '주기', '점검', '검사', '허가', '신고', '교육', '평가', '측정', '설치', '보고', '규정']) || topics.length > 0;
+  const wantLaw = hasAny(q, ['법', '조문', '조', '규칙', '기준', '의무', '주기', '점검', '검사', '허가', '신고', '교육', '평가', '측정', '설치', '보고', '규정'])
+    || topics.length > 0 || MANAGED_SUBSTANCE_RE.test(q);
 
   const intent = [];
   if (wantLaw) intent.push('law');
@@ -900,18 +945,23 @@ async function answer(question) {
   if (inQuestion.length) phrases.splice(0, phrases.length, ...inQuestion);
   const specificInQuery = specificCompoundsIn(q);
   let liveQuery = specificInQuery[0] || phrases[0] || tokens[0] || '';
-  if (!specificInQuery.length && kosha.length && liveQuery) {
+  if (!specificInQuery.length && !MANAGED_SUBSTANCE_RE.test(q) && kosha.length && liveQuery) {
     const best = KOSHA.guides.find((g) => g.code === kosha[0].code);
     if (best && norm(best.name).indexOf(norm(liveQuery)) === -1) {
       const core = guideCore(best.name);
       if (core.length >= 3 && core.length <= 24) liveQuery = core;
     }
   }
-  if ((wantLaw || wantKosha) && liveQuery && liveQuery.length <= 60) {
+  if ((wantLaw || wantKosha || (!legal.length && !kosha.length)) && liveQuery && liveQuery.length <= 60) {
     const live = await liveLawSearch(liveQuery);
     if (live.ok) {
       liveUsed = true;
-      legal = uniqBy(legal.concat(live.legal), (r) => norm(r.law) + '|' + norm(r.article));
+      /* 관리대상물질·특별관리물질 계열은 내장 색인이 '관리대상 유해물질'이라는 다른 표기를 놓치므로
+         실시간 조문(정의·설비·저장·환기)을 앞에 둔다. */
+      const substanceQuery = MANAGED_SUBSTANCE_RE.test(q);
+      legal = substanceQuery
+        ? uniqBy(live.legal.concat(legal), (r) => norm(r.law) + '|' + norm(r.article))
+        : uniqBy(legal.concat(live.legal), (r) => norm(r.law) + '|' + norm(r.article));
       /* 같은 지침이면 초록(excerpt)이 있는 실시간 항목을 남긴다 */
       const byName = new Map();
       kosha.concat(live.kosha).forEach((g) => {
