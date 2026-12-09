@@ -337,6 +337,7 @@ const HL = (function () {
     b = b.replace(/\s*○\s*작성자[\s\S]*$/, '').replace(/\s*개요\s*$/, '').trim();
     if (!b || b.length < 60) return '';
     if (/\d{4}\s*년\s*\d{0,2}\s*월?.{0,12}(제정|개정)/.test(b.slice(0, 120)) && /변경|통폐합|폐지/.test(b.slice(0, 200))) return '';
+    if (/기술지원규정 개편|연계표|필수사항 추가|현행화하여 개정/.test(b)) return '';
     const n = norm(g.name).slice(0, 10);
     if (n && norm(b).slice(0, 12) === n.slice(0, 12)) {
       const rest = b.slice(g.name.length).replace(/^[\s:·-]+/, '');
@@ -738,8 +739,10 @@ const HL = (function () {
     const lawRefs = [], intlRefs = [], koshaRefs = [];
     const seen = new Set();
     const push = (arr, url, label, meta) => {
-      if (!url || seen.has(url)) return;
-      seen.add(url);
+      if (!url) return;
+      const k = url + '|' + (label || '');
+      if (seen.has(k)) return;
+      seen.add(k);
       arr.push({ url, label, meta });
     };
     if (scopeIncluded('kr')) {
