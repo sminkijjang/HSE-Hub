@@ -382,8 +382,15 @@ const HL = (function () {
 
   function renderSummary(m) {
     const t = m.main;
+    const liveDom = (live.data && live.q === m.q) ? (live.data.domestic || []) : [];
+    const liveIntl = (live.data && live.q === m.q) ? (live.data.intl || []) : [];
     let bullets = [], chain = '', headline = '';
-    if (t) {
+    if (!t && !m.domItems.length && !m.intlItems.length && (liveDom.length || liveIntl.length)) {
+      headline = `「${m.q}」 실시간 법령 조회에서 국내 현행 조문 ${liveDom.length}건과 해외 기준 ${liveIntl.length}건을 찾았습니다. 아래 ②③에서 조문 원문과 출처를 확인하세요.`;
+      bullets = liveDom.slice(0, 4).map((x) => `${x.law} ${x.no}(${x.title}): ${(x.excerpt || '').slice(0, 110)}`);
+      liveIntl.slice(0, 2).forEach((x) => bullets.push(`${x.agency} ${x.ref} ${x.heading || ''}: ${(x.excerpt || '').slice(0, 100)}`));
+      if (!bullets.length) bullets = ['실시간 조회 결과가 없습니다. ⑤의 공식 사이트 검색 링크를 이용하세요.'];
+    } else if (t) {
       headline = t.headline || '';
       bullets = (t.summary || []).slice();
       chain = t.chain || '';
@@ -559,7 +566,14 @@ const HL = (function () {
   }
 
   function renderCheckpoints(m) {
-    const list = m.checkpoints || [];
+    let list = (m.checkpoints || []).slice();
+    if (!list.length) {
+      const ld = (live.data && live.q === m.q) ? (live.data.domestic || []) : [];
+      ld.slice(0, 5).forEach((x) => {
+        const c = `「${x.title}」(${x.law} ${x.no}) 요건과 현장 기록·조치를 대조 확인`;
+        if (list.indexOf(c) < 0) list.push(c);
+      });
+    }
     const body = list.length
       ? `<ul class="grid grid-cols-1 sm:grid-cols-2 gap-2">${list.map((c) => `
           <li class="flex gap-2 items-start rounded-lg bg-slate-50 border border-slate-200 px-3 py-2">

@@ -52,7 +52,7 @@ const ALWAYS_LAWS = ['산업안전보건기준에 관한 규칙', '산업안전�
 /* 검색어 영역별로 반드시 함께 조회할 법령 */
 const DOMAIN_LAWS = [
   { re: /보일러|압력용기|검사대상기기|열사용기자재|에너지진단|에너지이용/, laws: ['에너지이용 합리화법'] },
-  { re: /전기안전|전기설비|감전|누전|배선|차단기|전기사업/, laws: ['전기안전관리법', '전기사업법'] },
+  { re: /전기안전|전기설비|감전|누전|배선|차단기|전기사업/, laws: ['전기안전관리법'] },
   { re: /도시가스|가스배관|가스누출|가스시설/, laws: ['도시가스사업법'] },
   { re: /LPG|액화석유가스/i, laws: ['액화석유가스의 안전관리 및 사업법'] },
   { re: /고압가스/, laws: ['고압가스 안전관리법'] },
@@ -146,6 +146,29 @@ const KO_EN = [
   [/난간/g, 'guardrail'],
   [/굴착|토공/g, 'excavation'],
   [/해체|철거/g, 'demolition']
+];
+
+/* 자주 찾는 주제의 대표 OSHA 조항 — eCFR 검색 상위에 없어도 직접 확인 */
+const KNOWN_SECTIONS = [
+  [/석면|asbestos/i, '1910.1001'],
+  [/결정질\s*실리카|silica/i, '1910.1053'],
+  [/납\b|lead\b/i, '1910.1025'],
+  [/소음|noise|hearing/i, '1910.95'],
+  [/벤젠|benzene/i, '1910.1028'],
+  [/포름알데히드|formaldehyde/i, '1910.1048'],
+  [/일산화탄소|carbon monoxide/i, '1910.1000'],
+  [/황화수소|hydrogen sulfide/i, '1910.1000'],
+  [/밀폐공간|confined space/i, '1910.146'],
+  [/기계\s*방호|machine guarding/i, '1910.212'],
+  [/지게차|forklift|powered industrial/i, '1910.178'],
+  [/크레인|crane/i, '1910.179'],
+  [/조도|조명|illumination|lighting/i, '1926.56'],
+  [/계단|stair/i, '1910.25'],
+  [/추락|fall protection/i, '1910.28'],
+  [/화기작업|hot work|welding/i, '1910.252'],
+  [/위험물|인화성|flammable liquids/i, '1910.106'],
+  [/보호구|personal protective|ppe/i, '1910.132'],
+  [/전기안전|electrical safety/i, '1910.303']
 ];
 
 const cache = new Map();
@@ -436,6 +459,24 @@ function toEnglish(q) {
   return s;
 }
 
+async function fetchSectionRecord(sec) {
+  const part = String(sec).split('.')[0];
+  const url = `https://www.ecfr.gov/api/renderer/v1/content/enhanced/current/title-29?part=${part}&section=${sec}`;
+  const raw = await fetchText(url, 7000);
+  const text = cleanText(raw);
+  const m = text.match(new RegExp('§+\\s*' + sec.replace('.', '\\.') + '\\s*([A-Z][^.]{0,90})'));
+  const heading = m ? m[1].trim() : '';
+  const start = heading ? text.indexOf(heading) + heading.length : 0;
+  const excerpt = text.slice(start, start + 300).trim();
+  return {
+    agency: 'OSHA', titleNo: '29', part,
+    ref: '§ ' + sec,
+    heading: heading.replace(/\.$/, ''),
+    excerpt,
+    url: `https://www.ecfr.gov/current/title-29/section-${sec}`
+  };
+}
+
 async function searchEcFR(q, notes) {
   const en = toEnglish(q);
   if (!en) {
@@ -493,6 +534,18 @@ async function searchEcFR(q, notes) {
     });
   }
   out.sort((a, b) => b.score - a.score);
+
+  /* 대표 조항 직접 조회 후 맨 앞에 배치 */
+  const known = KNOWN_SECTIONS.find(([re]) => re.test(q));
+  if (known) {
+    try {
+      const rec = await fetchSectionRecord(known[1]);
+      if (rec && rec.excerpt && !out.some((x) => x.ref === rec.ref && x.url === rec.url)) {
+        out.unshift(Object.assign({ score: 999 }, rec));
+      }
+    } catch (e) { /* 대표 조항 조회 실패는 무시 */ }
+  }
+
   if (!out.length) notes.push(`eCFR에서 "${en}" 검색 결과(29·40 CFR)가 없습니다.`);
   const general = out.filter((x) => x.titleNo === '40' || x.part === '1910' || x.part === '1926');
   const general29 = general.filter((x) => x.titleNo === '29');
