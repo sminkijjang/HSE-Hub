@@ -412,7 +412,13 @@ async function fetchLawXml(law) {
   const hit = lawTextCache.get(key);
   if (hit && nowMs() - hit.t < 30 * 60 * 1000) return hit.xml;
   const url = `${LAW_BASE}/lawService.do?OC=${LAW_OC}&target=law&type=XML&MST=${law.mst}&efYd=${law.eff || ''}`;
-  const xml = await fetchText(url, 9000);
+  let xml = '';
+  try {
+    xml = await fetchText(url, 12000);
+    if (!xml || xml.indexOf('<조문') < 0) xml = await fetchText(url, 12000); // 일시 오류 1회 재시도
+  } catch (e) {
+    xml = await fetchText(url, 12000);
+  }
   if (!xml || xml.indexOf('<조문') < 0) throw new Error('법령 본문 없음');
   lawTextCache.set(key, { t: nowMs(), xml });
   return xml;
