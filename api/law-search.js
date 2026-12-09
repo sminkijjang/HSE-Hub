@@ -88,7 +88,14 @@ const KO_SYN_GROUPS = [
   ['화기작업', '용접', '용단'],
   ['위험물', '인화성', '인화점'],
   ['방폭', '폭발위험장소'],
-  ['위험성평가', '유해위험요인']
+  ['위험성평가', '유해위험요인'],
+  ['보일러', '검사대상기기', '특정열사용기자재', '압력용기'],
+  ['전기안전', '전기설비', '자가용전기설비', '감전'],
+  ['가스', '가스시설', '도시가스', '액화석유가스'],
+  ['소방', '소방시설', '화재'],
+  ['토양오염', '토양'],
+  ['악취', '악취배출시설'],
+  ['온실가스', '배출권', '탄소중립', '온실가스배출']
 ];
 
 /* 한글 검색어 → eCFR 영문 검색어 */
@@ -440,12 +447,14 @@ async function searchEcFR(q, notes) {
   let j;
   try { j = JSON.parse(raw); } catch (e) { throw new Error('eCFR 응답 파싱 실패'); }
   const rows = asArray(j.results || []);
+  const wantDOT = /운송|수송|위험물|DOT|49\s*CFR|transport|hazardous/i.test(q);
   const words = en.toLowerCase().split(/\s+/).filter((w) => w.length >= 3);
   const out = [];
   const seen = new Set();
   for (const r of rows) {
     const h = r.hierarchy || {};
     const title = String(h.title || '');
+    if (title === '49' && !wantDOT) continue;
     if (title !== '29' && title !== '40' && title !== '49') continue;
     const section = h.section || '';
     const part = h.part || '';
