@@ -444,7 +444,9 @@ begin
   update public.site_settings
      set member_approval_mode = v_mode,
          updated_at = now(),
-         updated_by = coalesce(auth.jwt() ->> 'email', 'admin-code')
+         updated_by = coalesce(nullif(auth.jwt() ->> 'email', ''),
+                               nullif(auth.jwt() -> 'user_metadata' ->> 'name', ''),
+                               'admin-code')
    where id = 1;
 
   return v_mode;
@@ -491,7 +493,9 @@ begin
   end if;
 
   insert into public.site_settings (id, settings, updated_at, updated_by)
-  values (1, p_settings, now(), coalesce(auth.jwt() ->> 'email', 'admin-code'))
+  values (1, p_settings, now(), coalesce(nullif(auth.jwt() ->> 'email', ''),
+                                            nullif(auth.jwt() -> 'user_metadata' ->> 'name', ''),
+                                            'admin-code'))
   on conflict (id) do update
     set settings   = excluded.settings,
         updated_at = now(),
