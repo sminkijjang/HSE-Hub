@@ -93,6 +93,22 @@ function cleanExcerpt(s) {
 }
 
 /** 정적 인덱스 검색 */
+function escRe(s) {
+  return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/** 2글자 토큰은 앞 글자 경계를 본다(설계단계 ≠ 계단) */
+function strictHit(rawLower, term) {
+  if (!term) return false;
+  const chars = Array.from(term).map(escRe).join('\\s*');
+  const guard = term.length <= 2 ? '(^|[^가-힣a-z0-9])' : '';
+  try {
+    return new RegExp(guard + chars, 'i').test(rawLower);
+  } catch (e) {
+    return rawLower.includes(term);
+  }
+}
+
 function searchStatic(query, limit) {
   const { guides } = loadIndex();
   const nq = norm(query);
@@ -101,39 +117,42 @@ function searchStatic(query, limit) {
   const scored = [];
 
   for (const g of guides) {
-    const nName = norm(g.name);
+    const rawName = String(g.name || '').toLowerCase();
+    const rawSum = String(g.summary || '').toLowerCase();
     const nCode = norm(g.code);
     const nCat = norm(g.cat + ' ' + g.sub);
-    const nSum = norm(g.summary || '');
     let s = 0, nameHits = 0, sumHits = 0;
 
-    if (nq) {
+    // 규정번호 직접 검색
+    if (nq && nCode) {
       if (nCode === nq) { s += 140; nameHits += 3; }
-      else if (nCode.includes(nq) && nq.length >= 4) { s += 60; nameHits += 2; }
-      if (nName === nq) { s += 100; nameHits += 3; }
-      else if (nName.includes(nq)) {
+      else if (nq.length >= 4 && nCode.includes(nq)) { s += 60; nameHits += 2; }
+    }
+
+    if (nq) {
+      if (strictHit(rawName, nq)) {
         s += 60 + (nq.length >= 3 ? 10 : 0);
         nameHits += 2;
-        // 규정명 앞쪽에 검색어가 올수록 주제 지침일 가능성이 높다
-        const pos = nName.indexOf(nq);
+        const pos = rawName.indexOf(String(nq).charAt(0));
         if (pos >= 0 && pos <= 4) s += 6;
       }
-      if (nSum.includes(nq)) { s += 8; sumHits++; }
+      if (strictHit(rawSum, nq)) { s += 8; sumHits++; }
     }
+
     for (const t of strong) {
-      if (t.length < 2) continue;
-      if (WEAK.has(t)) continue; // '검사' 같은 일반어는 단독 근거로 쓰지 않는다
+      if (t.length < 2 || WEAK.has(t)) continue;
       const w = t.length >= 4 ? 10 : t.length >= 3 ? 6 : 4;
-      if (nName.includes(t)) { s += w; nameHits++; }
+      if (strictHit(rawName, t)) { s += w; nameHits++; }
       else if (nCat.includes(t)) { s += 2; }
-      else if (nSum.includes(t)) { sumHits++; s += 1; }
+      else if (strictHit(rawSum, t)) { sumHits++; s += 1; }
     }
-    if (nameHits || sumHits >= 3) {
-      if (g.status !== '폐지') s += 6;
-      else s -= 8;
-      if (g.date) s += Math.max(0, Math.min(4, (Number(g.date.slice(0, 4)) - 2014) / 3));
-      scored.push({ g, s, nameHits });
-    }
+
+    // 규정명에 검색어가 걸린 지침만 노출한다(정밀도 우선, 본문 검색은 실시간 보완이 담당)
+    if (!nameHits) continue;
+    if (g.status !== '폐지') s += 6;
+    else s -= 8;
+    if (g.date) s += Math.max(0, Math.min(4, (Number(g.date.slice(0, 4)) - 2014) / 3));
+    scored.push({ g, s, nameHits });
   }
   scored.sort((a, b) => b.s - a.s || b.nameHits - a.nameHits);
   return (limit ? scored.slice(0, limit) : scored).map((x) => ({ ...x.g, score: Math.round(x.s), source: 'index' }));

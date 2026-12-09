@@ -687,7 +687,7 @@ const HL = (function () {
     const loadingNow = live.loading && live.q === m.q;
     const body = lk.length ? `<div class="space-y-2.5">${cards}</div>`
       : (loadingNow ? `<p class="text-[12.5px] text-emerald-800">KOSHA GUIDE를 조회하고 있습니다…</p>`
-        : `<p class="text-[12.5px] text-slate-500">이 검색어에 해당하는 KOSHA GUIDE를 찾지 못했습니다. <a href="${esc('https://portal.kosha.or.kr/archive/resources/tech-support/search/all')}" target="_blank" rel="noopener noreferrer" class="font-semibold text-navy-700 underline">공단 포털 기술지원규정 조회</a>에서 직접 검색할 수 있습니다.</p>`);
+        : `<p class="text-[12.5px] text-slate-500 leading-relaxed break-keep">현행 KOSHA GUIDE ${meta.indexCurrent ? Number(meta.indexCurrent).toLocaleString() + '건' : ''}의 규정명에 「${esc(m.q)}」가 포함된 지침이 없습니다. 법적 의무가 아닌 권고 지침이므로 ②의 법령 조문으로 판단하면 되고, 본문까지 찾으려면 <a href="http://smartsearch.kosha.or.kr/" target="_blank" rel="noopener noreferrer" class="font-semibold text-navy-700 underline">KOSHA 스마트검색</a> 또는 <a href="${esc('https://portal.kosha.or.kr/archive/resources/tech-support/search/all')}" target="_blank" rel="noopener noreferrer" class="font-semibold text-navy-700 underline">공단 포털 기술지원규정 조회</a>를 이용하세요.</p>`);
 
     const metaLine = `정적 인덱스 현행 ${Number(meta.indexCurrent || 0).toLocaleString()}건${meta.indexAbolished ? ' · 폐지 ' + Number(meta.indexAbolished).toLocaleString() + '건' : ''}${meta.collectedAt ? ' · ' + meta.collectedAt + ' 수집' : ''} · 실시간 본문 보완 ${((live.data && live.data.counts && live.data.counts.koshaLive) || 0)}건`;
 
