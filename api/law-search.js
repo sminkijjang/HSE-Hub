@@ -496,50 +496,63 @@ function figuresOf(text) {
   return out;
 }
 
-function scoreArticle(a, q, terms, law) {
+function escRe(s) {
+  return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/** 본문에서 토큰이 '단어'로 등장하는지 — 짧은 토큰은 앞 글자 경계를 본다(구조도 ≠ 조도) */
+function bodyHit(rawLower, term) {
+  if (!term) return false;
+  const chars = Array.from(term).map(escRe).join('\\s*');
+  const guard = term.length <= 2 ? '(^|[^가-힣a-z0-9])' : '';
+  try {
+    return new RegExp(guard + chars, 'i').test(rawLower);
+  } catch (e) {
+    return rawLower.includes(term);
+  }
+}
+
+function scoreArticle(a, q, terms, core, law) {
   const nq = normKO(q);
   const nTitle = normKO(a.title);
-  const nText = normKO(a.text);
+  const raw = String(a.text || '').toLowerCase();
   let s = 0;
-  let evidence = 0;
-  let titleHits = 0;
-  let bodyHits = 0;
+  let coreHits = 0;
+  const synHit = new Set();
 
-  if (nq.length >= 2 && nTitle.includes(nq)) { s += 36; evidence += 3; }
-  const phrase = nq.length >= 2 && nText.includes(nq);
-  if (phrase) {
-    const occ = Math.min(nText.split(nq).length - 1, 5);
-    s += 18 + occ * 2;
-    evidence += 2;
+  if (nq.length >= 2) {
+    if (nTitle.includes(nq)) { s += 36; coreHits += 2; }
+    const inBody = q.length > 30 ? raw.includes(String(q).toLowerCase()) : bodyHit(raw, nq);
+    if (inBody) { s += 20; coreHits += 2; }
   }
 
   for (const t of terms) {
     if (!t || t.length < 2) continue;
-    const strongToken = t.length >= 3 && !WEAK_TOKENS.has(t);
+    const isCore = core.has(t);
     if (nTitle.includes(t)) {
-      titleHits++;
-      s += t.length >= 4 ? 15 : 11;
-      if (strongToken) evidence += 1;
-    } else if (nText.includes(t)) {
-      bodyHits++;
-      s += t.length >= 4 ? 5 : t.length >= 3 ? 4 : 1.5;
-      if (t.length >= 4) evidence += 0.5;
+      s += isCore ? 14 : 8;
+      if (isCore) coreHits++; else synHit.add(t);
+    } else if (bodyHit(raw, t)) {
+      s += isCore ? 5 : 2.5;
+      if (isCore) coreHits++; else synHit.add(t);
     }
   }
 
-  // 노이즈 컷: 제목 일치도, 검색어 구절도 없이 짧은 토큰 하나만 스친 조문
-  if (!titleHits && !phrase && bodyHits < 2) return null;
-  if (evidence < 1 && !phrase) return null;
+  // 근거 컷: 검색어(또는 검색어 구성어)가 있거나, 동의어가 2개 이상 함께 걸려야 한다
+  if (!coreHits && synHit.size < 2) return null;
 
   const rank = coreRank(law.name);
   s += Math.min(rank / 60, 16);
   if (figuresOf(a.text).length) s += 2;
-  return { s, evidence };
+  return { s, evidence: coreHits + synHit.size };
 }
 
 async function searchKorean(q, notes) {
   const terms = expandTerms(q);
   const strong = terms.filter((t) => t.length >= 2);
+  const CORE_TERMS = new Set(
+    [normKO(q)].concat(String(q).split(/[\s,·/]+/).map(normKO)).filter((t) => t && t.length >= 2)
+  );
   const laws = await searchLawList(q).catch(() => []);
   if (!laws.length) {
     notes.push('국가법령정보센터 본문검색 결과가 없습니다.');
@@ -569,7 +582,7 @@ async function searchKorean(q, notes) {
     const scored = [];
     for (const a of arts) {
       if (a.text.length < 12) continue;
-      const r = scoreArticle(a, q, strong, law);
+      const r = scoreArticle(a, q, strong, CORE_TERMS, law);
       if (!r) continue;
       scored.push({ a, ...r });
     }
