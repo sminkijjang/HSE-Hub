@@ -1,6 +1,6 @@
 /* ============================================================
    HSE Insight Hub — 법규·조문 검색 & 통합 검토 보고서 (laws.js)
-   데이터: data/lawsData.json
+   데이터: data/lawsData.json (큐레이션) + /api/law-search (실시간)
    ============================================================ */
 const HL = (function () {
   'use strict';
@@ -12,6 +12,35 @@ const HL = (function () {
   const LAW = {}, INT = {}, TOP = {};
 
   const SCOPE_LABEL = { all: '전체 (국내+해외 통합)', kr: '🇰🇷 국내법', intl: '🌐 해외법·국제기준' };
+
+  /* 실시간 검색 상태 */
+  const live = { token: 0, q: '', loading: false, data: null, error: '' };
+
+  /* 동의어·유사어 그룹: 하나가 걸리면 그룹 전체로 확장 */
+  const SYN_GROUPS = [
+    ['지게차', 'forklift', 'fork lift', '포크리프트', '포크 리프트', 'powered industrial truck', '차량계 하역운반기계', '하역운반기계', '구내운반차'],
+    ['안전검사', '검사주기', '정기검사', '안전검사 주기', '검사', '합격표시'],
+    ['안전인증', '자율안전확인', '자율안전확인신고', '자율검사프로그램', '인증', '안전인증대상'],
+    ['기계방호장치', '기계 방호장치', '방호장치', '방호조치', '기계방호', '덮개', '울', '안전매트', '말림', '끼임'],
+    ['조도', '조명', '럭스', 'lux', '채광', '밝기', 'foot-candle', 'foot candle', '눈부심'],
+    ['크레인', '호이스트', '양중기', '이동식 크레인', '타워크레인', '줄걸이', '달기구'],
+    ['고소작업대', '비계', '추락', '추락방지', '안전난간', '개구부', '작업발판', '안전대'],
+    ['보호구', '개인보호구', 'ppe', '안전모', '안전화', '보안경', '보안면', '방진마스크', '귀마개'],
+    ['작업환경측정', '특수건강진단', '건강진단', '배치전건강진단', '수시건강진단'],
+    ['소음', '청력보호', '청력보존', 'noise'],
+    ['석면', 'asbestos'],
+    ['계단', 'stair', 'stairway', '계단참'],
+    ['정전기', 'static electricity', 'static'],
+    ['분진', 'dust'],
+    ['아황산가스', 'sulfur dioxide', 'so2'],
+    ['밀폐공간', 'confined space'],
+    ['화기작업', 'hot work', '용접', 'welding'],
+    ['위험물', 'flammable', '인화성'],
+    ['방폭', 'explosion proof', 'explosion-proof'],
+    ['위험성평가', 'risk assessment'],
+    ['중대재해', '안전보건관리체계', '경영책임자']
+  ];
+  const SYN = SYN_GROUPS.map((g) => g.map(norm));
 
   function esc(s) {
     return String(s == null ? '' : s)
@@ -77,9 +106,11 @@ const HL = (function () {
   }
 
   function renderChips() {
-    const chips = ['PSV', '산업안전보건법', 'PSM', '위험성평가', 'LOTO', '화기작업', '밀폐공간', '유해화학물질', '위험물 지정수량', '방폭', '중대재해 안전보건관리체계', '국소배기장치', '대기·수질·폐기물', 'Seveso', 'OSHA'];
+    const list = ['지게차', '안전검사', '기계방호장치', '조도', '크레인', '고소작업대', '보호구', '방호조치',
+      '안전인증', 'PSV', '산업안전보건법', 'PSM', '위험성평가', 'LOTO', '화기작업', '밀폐공간',
+      '유해화학물질', '위험물 지정수량', '방폭', '중대재해 안전보건관리체계', '국소배기장치', '대기·수질·폐기물', 'Seveso', 'OSHA'];
     $('lawChips').innerHTML = `<span class="text-[11px] font-semibold text-slate-400 mr-1 self-center">추천 검색어</span>` +
-      chips.map((c) => `<button type="button" onclick="HL.chip('${esc(c)}')" class="px-2.5 py-1 rounded-full bg-slate-100 hover:bg-amber-100 hover:text-amber-800 text-slate-600 text-[11.5px] font-medium border border-slate-200 transition">${esc(c)}</button>`).join('');
+      list.map((c) => `<button type="button" onclick="HL.chip('${esc(c)}')" class="px-2.5 py-1 rounded-full bg-slate-100 hover:bg-amber-100 hover:text-amber-800 text-slate-600 text-[11.5px] font-medium border border-slate-200 transition">${esc(c)}</button>`).join('');
   }
 
   function setScope(k) {
@@ -109,58 +140,88 @@ const HL = (function () {
   }
 
   /* ---------------- matching ---------------- */
-  function scoreKeys(q, keys) {
+  function terms(q) {
     const nq = norm(q);
-    if (!nq) return 0;
+    const out = new Set();
+    if (!nq) return [];
+    out.add(nq);
+    String(q).toLowerCase().split(/[\s,\u00b7/]+/).forEach((t) => {
+      const n = norm(t);
+      if (n.length >= 1) out.add(n);
+    });
+    SYN.forEach((g, i) => {
+      const hit = g.some((m) => m && (nq.includes(m) || (nq.length >= 2 && m.includes(nq))));
+      if (hit) SYN_GROUPS[i].forEach((m) => { const n = norm(m); if (n) out.add(n); });
+    });
+    return [...out].filter((t) => t.length >= 1);
+  }
+
+  function scoreText(ts, text, weight) {
+    const nh = norm(text);
+    if (!nh) return { s: 0, hit: 0 };
+    let s = 0, hit = 0;
+    ts.forEach((t) => {
+      if (!t) return;
+      if (nh === t) { s += 12 * weight; hit++; return; }
+      if (t.length >= 2 && nh.includes(t)) { s += (t.length >= 4 ? 7 : t.length >= 3 ? 6 : 4) * weight; hit++; }
+    });
+    return { s, hit };
+  }
+
+  function scoreKeys(q, keys) {
+    const ts = terms(q);
     let best = 0;
     (keys || []).forEach((k) => {
-      const nk = norm(k);
-      if (!nk) return;
-      if (nk === nq) best = Math.max(best, 100);
-      else if (nq.length >= 2 && nk.includes(nq)) best = Math.max(best, nq.length >= 3 ? 82 : 68);
-      else if (nk.length >= 2 && nq.includes(nk)) best = Math.max(best, 74);
+      const r = scoreText(ts, k, 1);
+      if (r.hit) best = Math.max(best, r.s * 6);
     });
     return best;
   }
 
-  function textHit(q, text) {
-    const nq = norm(q);
-    if (nq.length < 2 || !text) return 0;
-    return norm(text).includes(nq) ? 40 : 0;
-  }
-
   function matchTopics(q) {
+    const ts = terms(q);
     const out = [];
     Object.values(TOP).forEach((t) => {
-      let s = scoreKeys(q, [t.label].concat(t.keywords || []));
-      if (!s) s = textHit(q, (t.headline || '') + ' ' + (t.summary || []).join(' '));
-      if (s) out.push({ t, s });
+      const keyText = [t.label].concat(t.keywords || []).join(' ');
+      const ex = scoreText(ts, keyText, 3);
+      const head = scoreText(ts, (t.headline || '') + ' ' + (t.summary || []).join(' '), 1);
+      const dom = (t.domestic || []).length ? 1 : 0;
+      let s = ex.s + head.s * 0.6;
+      if (ex.hit) s += 20;
+      if (s > 0 && dom) out.push({ t, s });
     });
     return out.sort((a, b) => b.s - a.s);
   }
 
-  function matchLaws(q) {
+  function searchArticles(q) {
+    const ts = terms(q);
     const out = [];
     Object.values(LAW).forEach((l) => {
-      let s = scoreKeys(q, [l.name, l.short].concat(l.keywords || []));
-      if (!s) {
-        const hay = l.articles.map((a) => a.title + ' ' + a.point).join(' ');
-        s = textHit(q, hay);
-      }
-      if (s) out.push({ l, s });
+      (l.articles || []).forEach((a) => {
+        const titleHay = (a.title || '') + ' ' + (a.no || '');
+        const bodyHay = [l.name, l.short, a.point, a.target, (a.tags || []).join(' ')].join(' ');
+        const t1 = scoreText(ts, titleHay, 2);
+        const t2 = scoreText(ts, bodyHay, 1);
+        const score = t1.s + t2.s;
+        if (score > 0 && (t1.hit || t2.hit)) out.push({ law: l, art: a, score, hits: t1.hit + t2.hit, titleHit: t1.hit });
+      });
     });
-    return out.sort((a, b) => b.s - a.s);
+    return out.sort((a, b) => b.score - a.score || b.hits - a.hits);
   }
 
-  function matchIntl(q) {
+  function searchClauses(q) {
+    const ts = terms(q);
     const out = [];
     Object.values(INT).forEach((s0) => {
-      let s = scoreKeys(q, [s0.name, s0.title].concat(s0.keywords || []));
-      if (!s) {
-        const hay = s0.clauses.map((c) => c.title + ' ' + c.point).join(' ');
-        s = textHit(q, hay);
-      }
-      if (s) out.push({ s: s0, score: s });
+      const stdHit = scoreText(ts, [s0.name, s0.title, (s0.keywords || []).join(' ')].join(' '), 2);
+      const matched = [];
+      (s0.clauses || []).forEach((c) => {
+        const r = scoreText(ts, [c.ref, c.title, c.point, c.compare].join(' '), 1);
+        if (r.hit) matched.push({ c, s: r.s });
+      });
+      matched.sort((a, b) => b.s - a.s);
+      const score = stdHit.s + matched.reduce((x, m) => x + m.s, 0);
+      if (score > 0) out.push({ std: s0, score, clauses: matched });
     });
     return out.sort((a, b) => b.score - a.score);
   }
@@ -179,59 +240,78 @@ const HL = (function () {
 
   function buildModel(q) {
     const topics = matchTopics(q);
-    const laws = matchLaws(q);
-    const intls = matchIntl(q);
-    const main = (topics[0] && topics[0].s >= 68) ? topics[0].t : null;
+    const mains = [];
+    if (topics[0] && topics[0].s >= 40) mains.push(topics[0].t);
+    if (topics[1] && topics[1].s >= 90 && topics[1].t !== topics[0].t) mains.push(topics[1].t);
 
     const domItems = [];
     const seenDom = new Set();
-    if (main) {
-      (main.domestic || []).forEach((d) => {
+    const pushDom = (law, art, note) => {
+      const k = law.id + '|' + art.no;
+      if (seenDom.has(k)) return;
+      seenDom.add(k);
+      domItems.push({ law, art, note: note || '' });
+    };
+    mains.forEach((t) => {
+      (t.domestic || []).forEach((d) => {
         const L = LAW[d.law], a = articleOf(d.law, d.no);
-        if (!L || !a) return;
-        const k = d.law + '|' + d.no;
-        if (seenDom.has(k)) return;
-        seenDom.add(k);
-        domItems.push({ law: L, art: a, note: d.note || '' });
-      });
-    }
-    laws.forEach(({ l }) => {
-      l.articles.forEach((a) => {
-        const k = l.id + '|' + a.no;
-        if (seenDom.has(k)) return;
-        seenDom.add(k);
-        domItems.push({ law: l, art: a, note: '' });
+        if (L && a) pushDom(L, a, d.note);
       });
     });
 
+    /* 자동 조문 매칭: 큐레이션 주제에 없어도 전체 조문을 토큰 검색 */
+    const auto = searchArticles(q);
+    const autoLimit = mains.length ? 26 : 18;
+    auto.forEach((r) => {
+      if (domItems.length >= autoLimit) return;
+      pushDom(r.law, r.art, mains.length ? '' : '검색어 토큰 자동 매칭');
+    });
+
+    /* 해외 기준 */
     const intlItems = [];
-    const seenIntl = new Set();
-    if (main) {
-      (main.overseas || []).forEach((o) => {
+    const seenStd = new Set();
+    mains.forEach((t) => {
+      (t.overseas || []).forEach((o) => {
         const S = INT[o.std];
         if (!S) return;
-        const clauses = o.refs.map((r) => clauseOf(o.std, r)).filter(Boolean);
+        const clauses = (o.refs || []).map((r) => clauseOf(o.std, r)).filter(Boolean);
         if (!clauses.length) return;
-        const k = o.std + '|' + o.refs.join(',');
-        if (seenIntl.has(k)) return;
-        seenIntl.add(k);
+        if (seenStd.has(S.id)) {
+          const cur = intlItems.find((x) => x.std.id === S.id);
+          if (cur) clauses.forEach((c) => { if (!cur.clauses.some((x) => x.ref === c.ref)) cur.clauses.push(c); });
+          return;
+        }
+        seenStd.add(S.id);
         intlItems.push({ std: S, clauses, note: o.note || '' });
       });
-    }
-    intls.forEach(({ s }) => {
-      const k = s.id + '|all';
-      if (seenIntl.has(k)) return;
-      const already = intlItems.some((it) => it.std.id === s.id);
-      if (already) return;
-      seenIntl.add(k);
-      intlItems.push({ std: s, clauses: s.clauses.slice(0, 4), note: '' });
+    });
+    const autoIntl = searchClauses(q);
+    autoIntl.forEach((r) => {
+      const cur = intlItems.find((x) => x.std.id === r.std.id);
+      if (cur) {
+        r.clauses.forEach((m) => { if (!cur.clauses.some((x) => x.ref === m.c.ref)) cur.clauses.push(m.c); });
+        return;
+      }
+      if (intlItems.length >= 6) return;
+      seenStd.add(r.std.id);
+      intlItems.push({
+        std: r.std,
+        clauses: (r.clauses.length ? r.clauses.map((m) => m.c) : r.std.clauses.slice(0, 3)),
+        note: r.clauses.length ? '검색어 토큰 자동 매칭 조항' : ''
+      });
     });
 
+    /* 체크포인트 */
     const checkpoints = [];
-    if (main) (main.checkpoints || []).forEach((c) => checkpoints.push(c));
-    laws.slice(0, 3).forEach(({ l }) => (l.checkpoints || []).forEach((c) => { if (checkpoints.indexOf(c) < 0) checkpoints.push(c); }));
+    mains.forEach((t) => (t.checkpoints || []).forEach((c) => { if (checkpoints.indexOf(c) < 0) checkpoints.push(c); }));
+    if (!checkpoints.length) {
+      auto.slice(0, 5).forEach((r) => {
+        const c = `「${r.art.title}」(${r.law.short || r.law.name} ${r.art.no}) 요건을 현장 기준·기록과 대조해 확인`;
+        if (checkpoints.indexOf(c) < 0) checkpoints.push(c);
+      });
+    }
 
-    return { q, main, topics, laws, intls, domItems, intlItems, checkpoints };
+    return { q, mains, main: mains[0] || null, topics, domItems, intlItems, checkpoints };
   }
 
   /* ---------------- HTML renderers ---------------- */
@@ -244,15 +324,31 @@ const HL = (function () {
     return state.scope === 'all' || state.scope === scope;
   }
 
+  function liveBadge() {
+    if (live.loading && live.q === state.q) {
+      return `<span class="inline-flex items-center gap-1.5 rounded-full bg-sky-50 border border-sky-200 text-sky-800 text-[11px] font-semibold px-2.5 py-1">
+        <span class="w-2 h-2 rounded-full bg-sky-500 animate-pulse"></span>실시간 법령 조회 중…</span>`;
+    }
+    if (live.data && live.q === state.q) {
+      const n = (live.data.domestic || []).length, m = (live.data.intl || []).length;
+      return `<span class="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-semibold px-2.5 py-1">
+        <span class="w-2 h-2 rounded-full bg-emerald-500"></span>실시간 조회 완료 · 국내 ${n} · 해외 ${m}</span>`;
+    }
+    if (live.error && live.q === state.q) {
+      return `<span class="inline-flex items-center gap-1.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-semibold px-2.5 py-1">실시간 조회 실패 · 큐레이션 결과만 표시</span>`;
+    }
+    return '';
+  }
+
   function reportHeader(m) {
-    const d = (DATA.meta || {});
     return `
     <div class="law-print-block rounded-2xl bg-gradient-to-br from-navy-900 to-navy-800 text-white p-5 sm:p-6 shadow-sm">
       <div class="flex items-start justify-between gap-3 flex-wrap">
         <div class="min-w-0">
           <p class="text-[11px] font-semibold text-amber-300 tracking-wide">통합 법규 검토 보고서 · INTEGRATED LEGAL REVIEW</p>
           <h2 class="mt-1 text-xl sm:text-2xl font-bold tracking-tight break-words">${esc(m.q)}</h2>
-          <p class="mt-1.5 text-[12px] text-slate-300 break-keep">${m.main ? esc(m.main.label) : '검색어 기반 통합 검토'}</p>
+          <p class="mt-1.5 text-[12px] text-slate-300 break-keep">${m.main ? esc(m.main.label) : '검색어 기반 통합 검토 (큐레이션 + 실시간 법령)'}</p>
+          <div class="mt-2 print-hide">${liveBadge()}</div>
         </div>
         <div class="flex gap-2 shrink-0 print-hide">
           <button type="button" onclick="HL.print()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white/10 hover:bg-white/20 border border-white/20 text-[12px] font-semibold transition">
@@ -287,20 +383,25 @@ const HL = (function () {
     let bullets = [], chain = '', headline = '';
     if (t) {
       headline = t.headline || '';
-      bullets = t.summary || [];
+      bullets = (t.summary || []).slice();
       chain = t.chain || '';
-    } else if (m.laws.length || m.intls.length) {
-      const names = m.laws.slice(0, 3).map((x) => x.l.name).concat(m.intls.slice(0, 3).map((x) => x.s.name));
-      headline = `「${m.q}」에 직접 대응하는 법령·기준 ${names.length}건을 찾았습니다. 아래 조문 상세와 참조 링크에서 원문을 확인하세요.`;
-      bullets = m.laws.slice(0, 3).map((x) => `${x.l.name}: ${x.l.summary}`);
-      m.intls.slice(0, 2).forEach((x) => bullets.push(`${x.s.name} — ${x.s.title}: ${x.s.summary}`));
-      if (!bullets.length) bullets = ['큐레이션된 DB에 직접 일치하는 법령이 없습니다. 아래 공식 사이트 직접 검색 링크를 이용하세요.'];
+      if (m.mains[1]) {
+        bullets = bullets.concat((m.mains[1].summary || []).slice(0, 2));
+        if (m.mains[1].chain) chain = chain ? chain + ' ⟂ ' + m.mains[1].chain : m.mains[1].chain;
+      }
+    } else if (m.domItems.length || m.intlItems.length) {
+      const names = m.domItems.slice(0, 3).map((x) => x.law.name + ' ' + x.art.no)
+        .concat(m.intlItems.slice(0, 2).map((x) => x.std.name));
+      headline = `「${m.q}」에 해당하는 국내 조문 ${m.domItems.length}건과 해외 기준 ${m.intlItems.length}건을 찾았습니다. 아래 조문·조항 상세와 원문 링크에서 실제 요건을 확인하세요.`;
+      bullets = m.domItems.slice(0, 4).map((x) => `${x.law.name} ${x.art.no}(${x.art.title}): ${(x.art.point || '').slice(0, 120)}`);
+      m.intlItems.slice(0, 2).forEach((x) => bullets.push(`${x.std.name} — ${x.std.title}: ${x.std.summary}`));
+      if (!bullets.length) bullets = ['큐레이션 DB에 직접 일치하는 항목이 없습니다. 아래 ⑤의 공식 사이트 검색 링크를 이용하세요.'];
     } else {
-      headline = `「${m.q}」는 큐레이션 DB에 직접 일치하는 항목이 없습니다. 아래 ⑤의 공식 사이트 검색 링크에서 국가법령정보센터·OSHA·eCFR·EPA·EUR-Lex를 바로 검색할 수 있습니다.`;
+      headline = `「${m.q}」는 큐레이션 DB에 직접 일치하는 항목이 없습니다. 실시간 법령 조회 결과와 ⑤의 공식 사이트 검색 링크를 확인하세요.`;
       bullets = [
         '국내법은 국가법령정보센터에서 법령명·조문·키워드로 검색할 수 있습니다(법령명을 모르면 본문 검색 활용).',
-        '미국 기준은 OSHA 표준번호(예: 1910.119) 또는 eCFR 파트 번호(예: 40 CFR 68)로 검색하면 원문에 바로 도달합니다.',
-        'EU 기준은 EUR-Lex에서 CELEX 번호나 지침 번호(예: 2012/18/EU)로 검색하세요.'
+        '미국 기준은 OSHA 표준번호(예: 1910.178) 또는 eCFR 파트 번호로 검색하면 원문에 바로 도달합니다.',
+        'EU 기준은 EUR-Lex에서 CELEX 번호나 지침 번호로 검색하세요.'
       ];
     }
 
@@ -313,10 +414,10 @@ const HL = (function () {
         <p class="text-[12px] font-medium text-navy-800 leading-relaxed break-keep">${esc(chain)}</p>
       </div>` : '';
 
-    const related = (m.topics || []).slice(1, 5).filter((x) => x.s >= 40);
+    const related = (m.topics || []).slice(0, 4).filter((x) => x.t !== m.main);
     const relHtml = related.length ? `<div class="mt-3 flex flex-wrap items-center gap-1.5">
         <span class="text-[11px] font-semibold text-slate-400">관련 주제</span>
-        ${related.map((x) => `<button type="button" onclick="HL.chip('${esc(x.t.keywords[0])}')" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:border-amber-400 hover:text-amber-700 text-[11.5px] font-medium text-slate-600 transition">${esc(x.t.label)}</button>`).join('')}
+        ${related.map((x) => `<button type="button" onclick="HL.chip('${esc((x.t.keywords || [x.t.label])[0])}')" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:border-amber-400 hover:text-amber-700 text-[11.5px] font-medium text-slate-600 transition">${esc(x.t.label)}</button>`).join('')}
       </div>` : '';
 
     return `<div class="rounded-2xl bg-white border border-slate-200 shadow-sm p-4 sm:p-5">
@@ -332,7 +433,9 @@ const HL = (function () {
 
   function renderDomestic(m) {
     if (!scopeIncluded('kr')) return '';
-    if (!m.domItems.length) {
+    const liveDom = (live.data && live.q === m.q) ? (live.data.domestic || []) : [];
+    const liveRows = liveDom.filter((x) => !m.domItems.some((it) => it.law.name === x.law && it.art.no === x.no));
+    if (!m.domItems.length && !liveRows.length) {
       return `<div class="rounded-2xl bg-white border border-slate-200 shadow-sm p-4 sm:p-5">
         ${sectionTitle('②', '국내 적용 법규 및 조문 상세', '국내법')}
         <p class="text-[12.5px] text-slate-500">국내법 매칭 결과가 없습니다. ⑤의 국가법령정보센터 검색 링크를 이용하세요.</p>
@@ -358,16 +461,39 @@ const HL = (function () {
           ${refLink(it.art.url, '원문(국가법령정보센터)')}
         </div>
       </div>`).join('');
+
+    const liveBlock = liveRows.length ? `
+      <div class="mt-3 rounded-xl border border-sky-200 bg-sky-50/60 p-3">
+        <p class="text-[11.5px] font-bold text-sky-900 mb-2">실시간 국가법령정보센터 조회 · ${liveRows.length}건 <span class="font-normal text-sky-700">(현행 법령 본문에서 검색어가 포함된 조문)</span></p>
+        <div class="space-y-2">
+          ${liveRows.map((x, i) => `<div class="rounded-lg bg-white border border-sky-100 p-2.5">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-sky-700 text-white">${esc(x.law)}</span>
+              <span class="text-[10px] font-semibold text-slate-500">${esc(x.kind || '')}${x.eff ? ' · 시행 ' + esc(x.eff) : ''}</span>
+            </div>
+            <p class="mt-1 text-[12.5px] font-bold text-navy-900 break-keep"><span class="text-orange-700">${esc(x.no)}</span> ${esc(x.title)}</p>
+            <p class="mt-1 text-[12px] text-slate-600 leading-relaxed break-keep">${esc(x.excerpt)}</p>
+            <div class="mt-1.5">${refLink(x.url, '원문 보기')}</div>
+          </div>`).join('')}
+        </div>
+      </div>` : '';
+
+    const loadingBlock = (live.loading && live.q === m.q) ? `
+      <div class="mt-3 rounded-xl border border-sky-200 bg-sky-50/60 p-3 text-[11.5px] font-semibold text-sky-800">실시간 국가법령정보센터 조회 중…</div>` : '';
+
     return `<div class="rounded-2xl bg-white border border-slate-200 shadow-sm p-4 sm:p-5">
-      ${sectionTitle('②', '국내 적용 법규 및 조문 상세', `${m.domItems.length}개 조문`)}
+      ${sectionTitle('②', '국내 적용 법규 및 조문 상세', `${m.domItems.length}개 조문${liveRows.length ? ' + 실시간 ' + liveRows.length + '건' : ''}`)}
       <div class="space-y-2.5">${items}</div>
+      ${liveBlock}
+      ${loadingBlock}
       <p class="mt-3 text-[11px] text-slate-400 leading-relaxed">국가법령정보센터 링크는 해당 법령 본문으로 이동합니다. 조문 번호는 본문 내 '화면내 검색'으로 찾을 수 있습니다.</p>
     </div>`;
   }
 
   function renderIntl(m) {
     if (!scopeIncluded('intl')) return '';
-    if (!m.intlItems.length) {
+    const liveIntl = (live.data && live.q === m.q) ? (live.data.intl || []) : [];
+    if (!m.intlItems.length && !liveIntl.length) {
       return `<div class="rounded-2xl bg-white border border-slate-200 shadow-sm p-4 sm:p-5">
         ${sectionTitle('③', '해외 관련 법규 및 국제 기준', '해외법·국제기준')}
         <p class="text-[12.5px] text-slate-500">해외 기준 매칭 결과가 없습니다. ⑤의 OSHA·eCFR·EPA·EUR-Lex 검색 링크를 이용하세요.</p>
@@ -405,9 +531,28 @@ const HL = (function () {
         <ul class="mt-2.5">${clauses}</ul>
       </div>`;
     }).join('');
+
+    const liveBlock = liveIntl.length ? `
+      <div class="mt-3 rounded-xl border border-sky-200 bg-sky-50/60 p-3">
+        <p class="text-[11.5px] font-bold text-sky-900 mb-2">실시간 eCFR 조회 · ${liveIntl.length}건 <span class="font-normal text-sky-700">(OSHA 29 CFR · EPA 40 CFR 현행 원문)</span></p>
+        <div class="space-y-2">
+          ${liveIntl.map((x) => `<div class="rounded-lg bg-white border border-sky-100 p-2.5">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span class="text-[10px] font-bold px-1.5 py-0.5 rounded ${x.titleNo === '40' ? 'bg-emerald-700' : 'bg-sky-700'} text-white">${esc(x.agency || (x.titleNo === '40' ? 'EPA' : 'OSHA'))}</span>
+              <span class="text-[10px] font-semibold text-slate-500">${esc(x.title || '')}</span>
+            </div>
+            <p class="mt-1 text-[12.5px] font-bold text-navy-900 break-keep">${esc(x.ref)} ${esc(x.heading || '')}</p>
+            <p class="mt-1 text-[12px] text-slate-600 leading-relaxed break-keep">${esc(x.excerpt)}</p>
+            <div class="mt-1.5">${refLink(x.url, 'eCFR 원문')}</div>
+          </div>`).join('')}
+        </div>
+      </div>` : '';
+
     return `<div class="rounded-2xl bg-white border border-slate-200 shadow-sm p-4 sm:p-5">
-      ${sectionTitle('③', '해외 관련 법규 및 국제 기준', `${m.intlItems.length}개 기준`)}
+      ${sectionTitle('③', '해외 관련 법규 및 국제 기준', `${m.intlItems.length}개 기준${liveIntl.length ? ' + 실시간 ' + liveIntl.length + '건' : ''}`)}
       <div class="space-y-2.5">${blocks}</div>
+      ${liveBlock}
+      ${(live.loading && live.q === m.q) ? `<div class="mt-3 rounded-xl border border-sky-200 bg-sky-50/60 p-3 text-[11.5px] font-semibold text-sky-800">실시간 eCFR 조회 중…</div>` : ''}
     </div>`;
   }
 
@@ -435,15 +580,16 @@ const HL = (function () {
       refs.push({ url, label, meta });
     };
     if (scopeIncluded('kr')) {
-      m.domItems.forEach((it) => push(it.art.url, it.law.name, `${it.law.kind} · 시행 ${it.law.eff}`));
+      m.domItems.forEach((it) => push(it.art.url, `${it.law.name} ${it.art.no}`, `${it.law.kind} · 시행 ${it.law.eff}`));
+      ((live.data && live.q === m.q) ? (live.data.domestic || []) : []).forEach((x) => push(x.url, `${x.law} ${x.no}`, `실시간 조회 · ${x.kind || ''}`));
     }
     if (scopeIncluded('intl')) {
       m.intlItems.forEach((it) => {
         push(it.std.url, `${it.std.name} — ${it.std.title}`, `${it.std.region} · ${it.std.agency}`);
         if (it.std.altUrl) push(it.std.altUrl, `${it.std.name} 추가 원문(${new URL(it.std.altUrl).hostname})`, '공식 원문');
       });
+      ((live.data && live.q === m.q) ? (live.data.intl || []) : []).forEach((x) => push(x.url, `${x.ref} ${x.heading || ''}`.trim(), `실시간 eCFR · ${x.agency || ''}`));
     }
-    // 관련 법령(상세에 포함되지 않았지만 매칭된 법령)
     return refs;
   }
 
@@ -489,11 +635,7 @@ const HL = (function () {
     </div>`;
   }
 
-  function renderReport() {
-    const q = (state.q || '').trim();
-    if (!ready) { boot(); return; }
-    if (!q) { renderStart(); return; }
-    const m = buildModel(q);
+  function paint(m) {
     const html = [
       reportHeader(m),
       renderSummary(m),
@@ -503,14 +645,51 @@ const HL = (function () {
       renderRefs(m)
     ].join('<div class="h-4"></div>');
     $('lawReport').innerHTML = `<div class="space-y-4">${html}</div>`;
+  }
+
+  function renderReport(opts) {
+    const q = (state.q || '').trim();
+    if (!ready) { boot(); return; }
+    if (!q) { renderStart(); return; }
+    const m = buildModel(q);
     lastModel = m;
+    paint(m);
+    if (!(opts && opts.noLive)) loadLive(q);
+  }
+
+  /* ---------------- 실시간 API ---------------- */
+  function loadLive(q) {
+    const token = ++live.token;
+    live.q = q;
+    live.loading = true;
+    live.data = null;
+    live.error = '';
+    const scope = (state.scope === 'kr' || state.scope === 'intl') ? state.scope : 'all';
+    const ctl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    const timer = ctl ? setTimeout(() => ctl.abort(), 12000) : null;
+    fetch(`/api/law-search?q=${encodeURIComponent(q)}&scope=${scope}`, ctl ? { signal: ctl.signal } : undefined)
+      .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then((d) => {
+        if (token !== live.token) return;
+        live.data = d;
+        live.loading = false;
+        if (timer) clearTimeout(timer);
+        if (lastModel) paint(lastModel);
+      })
+      .catch((e) => {
+        if (token !== live.token) return;
+        live.loading = false;
+        live.error = String((e && e.message) || e);
+        if (timer) clearTimeout(timer);
+        if (lastModel) paint(lastModel);
+      });
   }
 
   /* ---------------- start screen ---------------- */
   function renderStart() {
     if (!ready) { boot(); return; }
     const cards = Object.values(TOP).map((t) => `
-      <button type="button" onclick="HL.chip('${esc(t.keywords[0])}')" class="text-left rounded-xl border border-slate-200 bg-white hover:border-amber-400 hover:shadow-md hover:-translate-y-0.5 transition p-3.5">
+      <button type="button" onclick="HL.chip('${esc((t.keywords || [t.label])[0])}')" class="text-left rounded-xl border border-slate-200 bg-white hover:border-amber-400 hover:shadow-md hover:-translate-y-0.5 transition p-3.5">
         <div class="flex items-center gap-2">
           <span class="text-base">${esc(t.emoji || '📘')}</span>
           <span class="text-[12.5px] font-bold text-navy-900 break-keep">${esc(t.label)}</span>
@@ -528,7 +707,7 @@ const HL = (function () {
       <div class="rounded-2xl bg-gradient-to-br from-navy-900 to-navy-800 text-white p-5">
         <p class="text-[11px] font-semibold text-amber-300 tracking-wide">법규·조문 통합 검색</p>
         <h2 class="mt-1 text-lg sm:text-xl font-bold">검색어를 입력하면 통합 검토 보고서가 만들어집니다</h2>
-        <p class="mt-1.5 text-[12px] text-slate-300 leading-relaxed">국내법 ${counts.laws}개 법령 ${counts.arts}개 조문 · 해외법·국제기준 ${counts.intl}건 · 실무 주제 ${Object.keys(TOP).length}개를 한 번에 검색합니다.</p>
+        <p class="mt-1.5 text-[12px] text-slate-300 leading-relaxed">국내법 ${counts.laws}개 법령 ${counts.arts}개 조문 · 해외법·국제기준 ${counts.intl}건 · 실무 주제 ${Object.keys(TOP).length}개를 한 번에 검색하고, 국가법령정보센터·eCFR에서 현행 법령을 실시간으로 함께 조회합니다.</p>
         <div class="mt-3 grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
           ${[['①', '핵심 통합 요약'], ['②', '국내 조문 상세'], ['③', '해외 기준 비교'], ['④', '점검 체크포인트']].map(([n, t]) => `<div class="rounded-lg bg-white/5 border border-white/10 px-2.5 py-2"><span class="text-amber-300 font-bold">${n}</span> ${esc(t)}</div>`).join('')}
         </div>
@@ -554,12 +733,12 @@ const HL = (function () {
     L.push('① 핵심 통합 요약');
     if (m.main) {
       L.push('- ' + m.main.headline);
-      (m.main.summary || []).forEach((s) => L.push('- ' + s));
-      if (m.main.chain) L.push('- 연계 구조: ' + m.main.chain);
+      m.mains.forEach((t) => (t.summary || []).forEach((s) => L.push('- ' + s)));
+      m.mains.forEach((t) => { if (t.chain) L.push('- 연계 구조: ' + t.chain); });
     } else {
-      L.push('- 직접 일치하는 큐레이션 항목이 없습니다. 아래 참조 링크의 공식 사이트에서 검색하세요.');
-      m.laws.slice(0, 3).forEach((x) => L.push(`- ${x.l.name}: ${x.l.summary}`));
-      m.intls.slice(0, 3).forEach((x) => L.push(`- ${x.s.name} (${x.s.title}): ${x.s.summary}`));
+      L.push('- 직접 일치하는 큐레이션 항목이 없습니다. 아래 실시간 조회 결과와 참조 링크를 확인하세요.');
+      m.domItems.slice(0, 5).forEach((x) => L.push(`- ${x.law.name} ${x.art.no} ${x.art.title}`));
+      m.intlItems.slice(0, 3).forEach((x) => L.push(`- ${x.std.name} (${x.std.title})`));
     }
     L.push('');
     if (scopeIncluded('kr')) {
@@ -571,6 +750,15 @@ const HL = (function () {
         if (it.note) L.push(`   · 참고: ${it.note}`);
         L.push(`   · 원문: ${it.art.url}`);
       });
+      if (live.data && live.q === m.q && (live.data.domestic || []).length) {
+        L.push('');
+        L.push('[실시간 국가법령정보센터 조회]');
+        live.data.domestic.forEach((x, i) => {
+          L.push(`${i + 1}) ${x.law} ${x.no} ${x.title}`);
+          L.push(`   · ${x.excerpt}`);
+          L.push(`   · 원문: ${x.url}`);
+        });
+      }
       L.push('');
     }
     if (scopeIncluded('intl')) {
@@ -583,6 +771,15 @@ const HL = (function () {
         });
         L.push(`   · 원문: ${it.std.url}`);
       });
+      if (live.data && live.q === m.q && (live.data.intl || []).length) {
+        L.push('');
+        L.push('[실시간 eCFR 조회]');
+        live.data.intl.forEach((x, i) => {
+          L.push(`${i + 1}) ${x.ref} ${x.heading || ''} (${x.agency || ''})`);
+          L.push(`   · ${x.excerpt}`);
+          L.push(`   · 원문: ${x.url}`);
+        });
+      }
       L.push('');
     }
     L.push('④ 실무 이행·점검 체크포인트');

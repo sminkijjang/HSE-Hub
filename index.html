@@ -374,9 +374,9 @@ tailwind.config = {
             <div class="flex items-start justify-between gap-3 flex-wrap">
               <div class="min-w-0">
                 <h2 class="text-base sm:text-lg font-bold tracking-tight">법규·조문 통합 검색 &amp; 검토 보고서</h2>
-                <p class="text-[11.5px] text-slate-300 mt-1 leading-relaxed break-keep">국내법·해외법·국제기준을 한 번에 검색해 「통합 법규 검토 보고서」로 정리합니다. 모든 원문 링크는 공식 출처입니다.</p>
+                <p class="text-[11.5px] text-slate-300 mt-1 leading-relaxed break-keep">국내법·해외법·국제기준을 한 번에 검색해 「통합 법규 검토 보고서」로 정리합니다. 큐레이션 DB에 없는 키워드도 국가법령정보센터·eCFR에서 현행 법령을 실시간 조회합니다. 모든 원문 링크는 공식 출처입니다.</p>
               </div>
-              <span class="text-[10px] px-2 py-1 rounded-lg bg-amber-500/15 text-amber-300 border border-amber-500/30 shrink-0">공식 출처 검증 완료</span>
+              <span class="text-[10px] px-2 py-1 rounded-lg bg-amber-500/15 text-amber-300 border border-amber-500/30 shrink-0">큐레이션 + 실시간 조회</span>
             </div>
 
             <div id="lawSearchWrap" class="mt-3 flex items-center gap-2">
@@ -386,7 +386,7 @@ tailwind.config = {
                 <input id="lawSearchInput" type="search" autocomplete="off"
                        oninput="HL.onInput(this.value)"
                        onkeydown="if(event.key==='Enter'){event.preventDefault();HL.searchFromInput();}"
-                       placeholder="예: PSV, 산업안전보건법, 밀폐공간, PSM, 화관법, LOTO, Seveso (영문·한글·조문 모두)"
+                       placeholder="예: 지게차, 안전검사, 기계방호장치, 조도, 석면, 계단 (한글·영문·조문 모두)"
                        class="w-full bg-white text-sm text-navy-900 placeholder-slate-400 pl-10 pr-3 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500 transition">
               </div>
               <button type="button" onclick="HL.searchFromInput()" class="shrink-0 inline-flex items-center gap-1.5 px-3 sm:px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-white font-semibold text-xs sm:text-sm shadow-lg shadow-orange-600/20 transition active:scale-95">
