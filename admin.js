@@ -14,6 +14,14 @@ const HA = (function () {
   let tab = 'layout';
   let busy = false;
   let dataCache = null;
+  /* 등급 기반 접근 제어 */
+  let level = 'super';          // 'super' | 'admin' | 'none'
+  let myRole = null;            // super_admin | admin | ...
+  let approvalMode = 'auto';    // auto | manual
+  let members = [];
+  let membersLoaded = false;
+  let membersLoading = false;
+  let memberMsg = '';
 
   const $ = (id) => document.getElementById(id);
   function esc(s) {
@@ -58,12 +66,21 @@ const HA = (function () {
       <div id="adminMsg" class="mt-4 text-[11.5px] leading-relaxed rounded-lg px-3 py-2 bg-slate-50 text-slate-600 border border-slate-200">관리자 코드는 게시판 공지 작성에 쓰는 코드와 같습니다.</div>
     </div>
 
+    <div id="adminRestricted" class="hidden p-5 sm:p-6">
+      <div class="rounded-xl border border-sky-200 bg-sky-50 p-4">
+        <p class="text-[13.5px] font-bold text-sky-900">🛡️ 운영 관리자 계정입니다</p>
+        <p class="text-[12px] text-sky-800 mt-2 leading-relaxed">운영 관리자는 <b>공지사항 작성</b>과 <b>게시글·댓글 관리(수정·삭제)</b>를 맡습니다.<br>사이트 레이아웃·테마·메뉴 설정과 <b>회원·관리자 등급 변경</b>은 <b>👑 최고 관리자</b> 전용입니다.</p>
+        <button onclick="HA.close(); if(window.HU)HU.go('board')" class="mt-3.5 px-3.5 py-2 rounded-xl bg-navy-900 hover:bg-navy-800 text-white text-[12px] font-semibold transition">게시판에서 공지·게시글 관리하기</button>
+      </div>
+    </div>
+
     <div id="adminEditor" class="hidden">
       <div class="px-3 sm:px-5 pt-3 border-b border-slate-200 flex items-center gap-1 overflow-x-auto tab-scroll bg-slate-50">
         <button data-atab="layout" onclick="HA.setTab('layout')" class="admin-tab shrink-0 px-3 py-2 rounded-t-lg text-[12px] font-semibold transition">레이아웃</button>
         <button data-atab="menu" onclick="HA.setTab('menu')" class="admin-tab shrink-0 px-3 py-2 rounded-t-lg text-[12px] font-semibold transition">메뉴(탭)</button>
         <button data-atab="content" onclick="HA.setTab('content')" class="admin-tab shrink-0 px-3 py-2 rounded-t-lg text-[12px] font-semibold transition">콘텐츠·티커</button>
         <button data-atab="agent" onclick="HA.setTab('agent')" class="admin-tab shrink-0 px-3 py-2 rounded-t-lg text-[12px] font-semibold transition">AI 에이전트</button>
+        <button data-atab="members" onclick="HA.setTab('members')" class="admin-tab shrink-0 px-3 py-2 rounded-t-lg text-[12px] font-semibold transition">👥 회원·등급 관리</button>
       </div>
       <div id="adminBody" class="p-4 sm:p-5 max-h-[62vh] overflow-y-auto"></div>
       <div class="px-4 sm:px-5 py-3 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2">
@@ -104,11 +121,21 @@ const HA = (function () {
     ensureDom();
     show();
     if (unlocked) {
+      if (level === 'admin') {
+        $('adminLocked').classList.add('hidden');
+        $('adminEditor').classList.add('hidden');
+        $('adminRestricted').classList.remove('hidden');
+        return;
+      }
+      $('adminLocked').classList.add('hidden');
+      $('adminRestricted').classList.add('hidden');
+      $('adminEditor').classList.remove('hidden');
       loadDraft();
       render();
     } else {
       $('adminLocked').classList.remove('hidden');
       $('adminEditor').classList.add('hidden');
+      $('adminRestricted').classList.add('hidden');
       msg('관리자 코드는 게시판 공지 작성에 쓰는 코드와 같습니다.');
       setTimeout(() => { const i = $('adminCode'); if (i) i.focus(); }, 120);
     }
@@ -117,9 +144,28 @@ const HA = (function () {
   async function unlock() {
     unlocked = true;
     $('adminLocked').classList.add('hidden');
-    $('adminEditor').classList.remove('hidden');
+    const restricted = level === 'admin';
+    $('adminEditor').classList.toggle('hidden', restricted);
+    $('adminRestricted').classList.toggle('hidden', !restricted);
     loadDraft();
-    render();
+    if (!restricted) render();
+  }
+
+  /* 등급 확인: 최고 관리자(super) / 운영 관리자(admin) / 권한 없음(none) */
+  async function fetchAccess(code) {
+    let data = null;
+    if (window.HB && HB.rpc) {
+      try {
+        const r = await HB.rpc('hse_admin_access', { p_code: code || null });
+        if (!r.error && r.data && r.data.level) data = r.data;
+      } catch (e) {}
+    }
+    if (!data) data = { level: 'super', role: 'super_admin' }; // 구버전 DB 호환
+    level = data.level;
+    myRole = data.role || null;
+    if (data.approval_mode) approvalMode = data.approval_mode;
+    membersLoaded = false;
+    return level;
   }
 
   async function tryUnlock() {
@@ -131,9 +177,16 @@ const HA = (function () {
       msg('확인할 수 없습니다. 관리자 코드가 올바른지, 또는 관리자 이메일로 로그인했는지 확인해 주세요.', 'error');
       return;
     }
+    await fetchAccess(code);
+    if (level === 'none') {
+      msg('이 계정에는 관리자 권한이 없습니다.', 'error');
+      return;
+    }
     adminCode = code;
     await unlock();
-    msg('관리자 모드가 열렸습니다. 설정을 바꾼 뒤 저장하세요.', 'ok');
+    msg(level === 'admin'
+      ? '운영 관리자 권한으로 열렸습니다. 공지·게시판 관리는 게시판에서 하실 수 있습니다.'
+      : '최고 관리자 모드가 열렸습니다. 설정을 바꾼 뒤 저장하세요.', level === 'admin' ? 'warn' : 'ok');
   }
 
   async function checkSession() {
@@ -141,9 +194,11 @@ const HA = (function () {
     let ok = false;
     try { ok = await HS.checkAdmin(null); } catch (e) { ok = false; }
     if (!ok) { msg('관리자 이메일(user@example.com)로 로그인되어 있지 않습니다. 아래 버튼으로 로그인 후 다시 시도하세요.', 'error'); return; }
+    await fetchAccess(null);
+    if (level === 'none') { msg('이 계정에는 관리자 권한이 없습니다.', 'error'); return; }
     adminCode = '';
     await unlock();
-    msg('관리자 계정으로 확인되었습니다.', 'ok');
+    msg(level === 'admin' ? '운영 관리자 계정으로 확인되었습니다.' : '최고 관리자 계정으로 확인되었습니다.', 'ok');
   }
 
   function emailLogin() {
@@ -240,6 +295,7 @@ const HA = (function () {
     if (tab === 'layout') body.innerHTML = layoutHtml();
     else if (tab === 'menu') body.innerHTML = menuHtml();
     else if (tab === 'content') body.innerHTML = contentHtml();
+    else if (tab === 'members') { body.innerHTML = membersHtml(); if (level === 'super' && !membersLoaded && !membersLoading) loadMembers(); }
     else body.innerHTML = agentHtml();
   }
 
@@ -376,6 +432,162 @@ const HA = (function () {
     else delete draft.tabs.labels[key];
   }
 
+  /* ---------------- 👥 회원 · 등급 관리 ---------------- */
+  const ROLE_OPTIONS = [
+    { key: 'super_admin', label: '👑 최고관리자' },
+    { key: 'admin', label: '🛡️ 운영관리자' },
+    { key: 'member', label: '⭐ 정회원' },
+    { key: 'pending', label: '⏳ 승인대기' },
+    { key: 'suspended', label: '🚫 이용정지' }
+  ];
+  const ROLE_BADGE = {
+    super_admin: 'bg-amber-100 text-amber-900 border-amber-300',
+    admin: 'bg-sky-100 text-sky-800 border-sky-200',
+    member: 'bg-emerald-100 text-emerald-800 border-emerald-200',
+    pending: 'bg-slate-100 text-slate-600 border-slate-300',
+    suspended: 'bg-rose-100 text-rose-700 border-rose-200'
+  };
+  const PROVIDER_LABEL = { kakao: '카카오', email: '이메일' };
+
+  function dateOnly(iso) {
+    const d = new Date(iso);
+    if (isNaN(d)) return '-';
+    return new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d).replace(/\s/g, '');
+  }
+
+  async function loadMembers() {
+    if (membersLoading) return;
+    membersLoading = true;
+    memberMsg = '회원 목록을 불러오는 중…';
+    render();
+    let rows = [], err = null;
+    if (window.HB && HB.rpc) {
+      const r = await HB.rpc('hse_list_members', { p_admin_code: adminCode || null });
+      if (r.error) err = r.error; else rows = r.data || [];
+    } else {
+      err = new Error('게시판 모듈을 불러오지 못했습니다.');
+    }
+    membersLoading = false;
+    if (err) { memberMsg = '회원 목록을 불러오지 못했습니다: ' + String(err.message || err); }
+    else { members = rows; membersLoaded = true; memberMsg = ''; }
+    if (tab === 'members') render();
+  }
+
+  function membersHtml() {
+    if (level !== 'super') {
+      return `<div class="rounded-xl border border-sky-200 bg-sky-50 p-4 text-[12px] text-sky-800 leading-relaxed">
+        🛡️ 회원·등급 관리는 <b>최고 관리자(👑)</b> 전용입니다. 운영 관리자는 공지·게시글 관리를 맡습니다.</div>`;
+    }
+    const mode = approvalMode || 'auto';
+    const counts = members.reduce((a, m) => { a[m.role] = (a[m.role] || 0) + 1; return a; }, {});
+
+    const rows = members.length ? members.map((m) => {
+      const name = m.display_name || m.email || '(이름 없음)';
+      const locked = m.role === 'super_admin' && (m.user_id === '00000000-0000-0000-0000-000000000000' || (m.email || '').toLowerCase() === 'user@example.com' || (m.email || '').toLowerCase() === 'user@example.com');
+      const opts = ROLE_OPTIONS.map((o) => `<option value="${o.key}" ${m.role === o.key ? 'selected' : ''}>${o.label}</option>`).join('');
+      return `<tr class="border-b border-slate-100">
+        <td class="py-2 pr-2 align-middle">
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <span class="font-semibold text-slate-800">${esc(name)}</span>
+            <span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold border ${ROLE_BADGE[m.role] || 'bg-slate-100 text-slate-600 border-slate-200'}">${esc((ROLE_OPTIONS.find((o) => o.key === m.role) || {}).label || m.role)}</span>
+          </div>
+          <p class="text-[10.5px] text-slate-400 truncate max-w-[220px]">${esc(m.email || '—')}</p>
+        </td>
+        <td class="py-2 pr-2 align-middle text-slate-600">${esc(PROVIDER_LABEL[m.provider] || m.provider || '-')}</td>
+        <td class="py-2 pr-2 align-middle text-slate-500 whitespace-nowrap">${esc(dateOnly(m.created_at))}</td>
+        <td class="py-2 pr-2 align-middle">
+          ${locked
+            ? '<span class="text-[10.5px] text-slate-400">최고 관리자 고정</span>'
+            : `<select id="mrole-${m.user_id}" class="text-[11.5px] px-2 py-1.5 rounded-lg border border-slate-300 bg-white focus:outline-none focus:border-amber-500">${opts}</select>`}
+        </td>
+        <td class="py-2 align-middle text-right">
+          ${locked ? '' : `<button onclick="HA.saveRole('${m.user_id}')" class="text-[11px] font-semibold text-navy-900 border border-slate-300 rounded-lg px-2.5 py-1 hover:border-amber-400 transition">저장</button>`}
+        </td>
+      </tr>`;
+    }).join('') : '<tr><td colspan="5" class="p-3 text-[11.5px] text-slate-400">회원이 없습니다.</td></tr>';
+
+    return `<div class="space-y-4">
+      <div class="rounded-xl border border-slate-200 p-3">
+        <div class="flex items-center justify-between gap-2 mb-2">
+          <p class="text-[12px] font-bold text-navy-900">가입 승인 방식</p>
+          <span class="text-[10.5px] px-2 py-0.5 rounded-full border ${mode === 'auto' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-amber-50 text-amber-800 border-amber-200'}">현재: ${mode === 'auto' ? '가입 시 자동 정회원' : '관리자 승인 후 정회원'}</span>
+        </div>
+        <div class="space-y-2">
+          <label class="flex items-start gap-2 rounded-lg border ${mode === 'auto' ? 'border-emerald-300 bg-emerald-50/60' : 'border-slate-200'} px-3 py-2 cursor-pointer">
+            <input type="radio" name="approvalMode" value="auto" ${mode === 'auto' ? 'checked' : ''} onchange="HA.setApprovalMode('auto')" class="mt-0.5 w-3.5 h-3.5 accent-emerald-600">
+            <span class="text-[12px] text-slate-700 leading-relaxed"><b>가입 시 자동 정회원</b> — 가입하면 바로 ⭐ 정회원으로 글·댓글·이력 저장을 씁니다.</span>
+          </label>
+          <label class="flex items-start gap-2 rounded-lg border ${mode === 'manual' ? 'border-amber-300 bg-amber-50/60' : 'border-slate-200'} px-3 py-2 cursor-pointer">
+            <input type="radio" name="approvalMode" value="manual" ${mode === 'manual' ? 'checked' : ''} onchange="HA.setApprovalMode('manual')" class="mt-0.5 w-3.5 h-3.5 accent-amber-600">
+            <span class="text-[12px] text-slate-700 leading-relaxed"><b>관리자 승인 후 정회원</b> — 신규 가입자는 ⏳ 승인대기가 되고, 아래 목록에서 승인해야 정회원이 됩니다.</span>
+          </label>
+        </div>
+        <p class="mt-2 text-[10.5px] text-slate-500 leading-relaxed">이 설정은 <b>앞으로 가입하는 회원</b>에게 적용됩니다. 이미 가입한 회원의 등급은 아래 목록에서 바꿀 수 있습니다.</p>
+      </div>
+
+      <div>
+        <div class="flex items-center justify-between gap-2 mb-1.5">
+          <p class="text-[12px] font-bold text-navy-900">전체 회원 <span class="text-slate-400 font-normal">(${members.length}명 · 👑 ${counts.super_admin || 0} / 🛡️ ${counts.admin || 0} / ⭐ ${counts.member || 0} / ⏳ ${counts.pending || 0} / 🚫 ${counts.suspended || 0})</span></p>
+          <button onclick="HA.reloadMembers()" class="text-[11px] font-semibold text-slate-600 border border-slate-300 rounded-lg px-2 py-1 hover:border-amber-400 transition">↻ 새로고침</button>
+        </div>
+        <div class="rounded-lg border border-slate-200 overflow-x-auto">
+          <table class="w-full text-[11.5px]">
+            <thead class="bg-slate-50"><tr class="text-[10.5px] text-slate-400">
+              <th class="text-left font-semibold px-2.5 py-1.5">회원 · 이메일</th>
+              <th class="text-left font-semibold px-2 py-1.5">로그인</th>
+              <th class="text-left font-semibold px-2 py-1.5">가입일</th>
+              <th class="text-left font-semibold px-2 py-1.5">등급</th>
+              <th class="text-right font-semibold px-2.5 py-1.5"></th>
+            </tr></thead>
+            <tbody>${rows}</tbody>
+          </table>
+        </div>
+        <p id="memberMsg" class="mt-2 text-[11px] ${/실패|못했습니다/.test(memberMsg) ? 'text-rose-600 font-semibold' : /저장|바꿨|승인/.test(memberMsg) ? 'text-emerald-600 font-semibold' : 'text-slate-500'}">${esc(memberMsg || '')}</p>
+      </div>
+    </div>`;
+  }
+
+  function reloadMembers() {
+    membersLoaded = false;
+    members = [];
+    memberMsg = '';
+    loadMembers();
+  }
+
+  async function setApprovalMode(mode) {
+    if (mode !== 'auto' && mode !== 'manual') return;
+    memberMsg = '가입 승인 방식을 저장하는 중…';
+    render();
+    const r = window.HB && HB.rpc ? await HB.rpc('hse_set_member_approval_mode', { p_mode: mode, p_admin_code: adminCode || null }) : { error: new Error('게시판 모듈을 불러오지 못했습니다.') };
+    if (r.error) {
+      memberMsg = '저장하지 못했습니다: ' + String(r.error.message || r.error);
+    } else {
+      approvalMode = r.data || mode;
+      memberMsg = approvalMode === 'auto' ? '가입 승인 방식을 「가입 시 자동 정회원」으로 바꿨습니다.' : '가입 승인 방식을 「관리자 승인 후 정회원」으로 바꿨습니다. 신규 가입자는 승인대기가 됩니다.';
+    }
+    render();
+  }
+
+  async function saveRole(userId) {
+    const sel = $('mrole-' + userId);
+    if (!sel) return;
+    const role = sel.value;
+    const target = members.find((m) => m.user_id === userId) || {};
+    memberMsg = '등급을 저장하는 중…';
+    render();
+    const r = window.HB && HB.rpc ? await HB.rpc('hse_update_member_role', { p_user_id: userId, p_role: role, p_admin_code: adminCode || null }) : { error: new Error('게시판 모듈을 불러오지 못했습니다.') };
+    if (r.error) {
+      memberMsg = '등급을 바꾸지 못했습니다: ' + String(r.error.message || r.error);
+      render();
+      return;
+    }
+    const idx = members.findIndex((m) => m.user_id === userId);
+    if (idx > -1) members[idx].role = role;
+    const label = (ROLE_OPTIONS.find((o) => o.key === role) || {}).label || role;
+    memberMsg = `${target.display_name || target.email || '회원'} 님의 등급을 ${label}로 바꿨습니다.`;
+    render();
+  }
+
   async function save() {
     if (busy) return;
     busy = true;
@@ -421,8 +633,11 @@ const HA = (function () {
     open, close, tryUnlock, checkSession, emailLogin,
     setTab, setPath, toggleArr, moveTab, setLabel,
     addTicker, delTicker, setTicker,
+    setApprovalMode, saveRole, reloadMembers,
     save, resetAll, applySettings,
-    isUnlocked: () => unlocked
+    isUnlocked: () => unlocked,
+    level: () => level,
+    myRole: () => myRole
   };
 })();
 window.HA = HA;

@@ -469,6 +469,8 @@ tailwind.config = {
             <div id="boardAuthBar" class="flex items-center gap-2 shrink-0"></div>
           </div>
 
+          <div id="boardRoleNotice" class="hidden"></div>
+
           <div class="px-4 sm:px-5 py-3 border-b border-slate-100 bg-slate-50 space-y-2">
             <div id="boardCats" class="flex flex-wrap items-center gap-1.5"></div>
             <div class="flex items-center gap-2">
@@ -1703,9 +1705,9 @@ if (document.readyState !== 'loading') HU.boot();
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
 <script src="laws.js?v=20261210-10"></script>
-<script src="board.js?v=20261209-16"></script>
-<script src="chem.js?v=20261210-09"></script>
-<script src="admin.js?v=20261209-14"></script>
+<script src="board.js?v=20261210-10"></script>
+<script src="chem.js?v=20261210-10"></script>
+<script src="admin.js?v=20261210-10"></script>
 <script src="agent.js?v=20261209-15"></script>
 <script>
   function bootBoard() { if (window.HB) { try { HB.boot(); } catch (e) { console.error(e); } } }

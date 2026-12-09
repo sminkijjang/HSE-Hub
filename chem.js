@@ -1137,9 +1137,13 @@ const HC = (function () {
     if (state.session && state.session.user) {
       const u = state.session.user;
       const pic = userPic(u);
+      const role = (window.HB && HB.role) ? HB.role() : null;
+      const badge = (window.HB && HB.roleBadgeHtml) ? HB.roleBadgeHtml(role) : '';
+      const blocked = role === 'pending' || role === 'suspended';
       bar.innerHTML = `<span class="inline-flex items-center gap-1.5 text-emerald-700 font-semibold">
           ${pic ? `<img src="${esc(pic)}" alt="" class="w-4 h-4 rounded-full object-cover border border-emerald-200" referrerpolicy="no-referrer">` : '✓'} ${esc(userName(u))}</span>
-        <span class="text-slate-400">·</span><span class="text-slate-500">조회·MSDS 이력이 계정에 저장됩니다</span>`;
+        ${badge}
+        <span class="text-slate-400">·</span><span class="text-slate-500">${blocked ? (role === 'suspended' ? '이용이 정지되어 이력 저장이 제한됩니다' : '가입 승인 대기 중 — 승인 후 이력 저장 가능') : '조회·MSDS 이력이 계정에 저장됩니다'}</span>`;
     } else {
       bar.innerHTML = `<span class="text-slate-600">로그인하면 조회·MSDS 분석 이력이 개인 계정에 저장됩니다.</span>
         <button type="button" onclick="HC.kakaoLogin()" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold text-[#3C1E1E] hover:brightness-95 transition" style="background:#FEE500">💬 카카오로 로그인</button>
@@ -1168,6 +1172,11 @@ const HC = (function () {
 
   async function saveCurrent() {
     if (!state.session) { login(); return; }
+    const myRole = (window.HB && HB.role) ? HB.role() : null;
+    if (myRole === 'pending' || myRole === 'suspended') {
+      toast(myRole === 'suspended' ? '이용이 정지된 계정이라 이력을 저장할 수 없습니다.' : '가입 승인 대기 중입니다. 최고 관리자 승인 후 이력을 저장할 수 있습니다.', 'warn');
+      return;
+    }
     if (!(state.results || []).length) return;
     const key = JSON.stringify([state.lastQueryItems, state.lastInputType]);
     if (state.savedKey === key) { toast('이미 저장된 조회입니다.', 'warn'); return; }

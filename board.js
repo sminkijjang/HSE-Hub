@@ -19,8 +19,18 @@ const HB = (function () {
   };
   const ORDER = ['notice', 'qna', 'case', 'free'];
 
+  /* 회원 등급 (Supabase public.member_profiles.role) */
+  const ROLES = {
+    super_admin: { label: '👑 최고관리자', cls: 'bg-amber-100 text-amber-900 border-amber-300' },
+    admin:       { label: '🛡️ 운영관리자', cls: 'bg-sky-100 text-sky-800 border-sky-200' },
+    member:      { label: '⭐ 정회원',     cls: 'bg-emerald-100 text-emerald-800 border-emerald-200' },
+    pending:     { label: '⏳ 승인대기',   cls: 'bg-slate-100 text-slate-600 border-slate-300' },
+    suspended:   { label: '🚫 이용정지',   cls: 'bg-rose-100 text-rose-700 border-rose-200' }
+  };
+  const ROLE_TEXT = { super_admin: '최고관리자', admin: '운영관리자', member: '정회원', pending: '승인대기', suspended: '이용정지' };
+
   let sb = null;
-  const state = { posts: [], filter: 'all', q: '', session: null, isAdmin: false, current: null, comments: [], busy: false, page: 1, size: null, editing: null, images: [] };
+  const state = { posts: [], filter: 'all', q: '', session: null, isAdmin: false, isSuper: false, role: null, current: null, comments: [], busy: false, page: 1, size: null, editing: null, images: [] };
 
   /* ---------------- utils ---------------- */
   const $ = (id) => document.getElementById(id);
@@ -154,14 +164,65 @@ const HB = (function () {
       state.session = (data && data.session) || null;
     } catch (e) { state.session = null; }
     state.isAdmin = false;
+    state.isSuper = false;
+    state.role = null;
+
     if (state.session) {
+      const u = state.session.user || {};
+      // 로그인할 때마다 회원 프로필을 동기화하고 등급을 받아온다 (신규 가입자는 승인 방식에 따라 member/pending)
       try {
-        const { data } = await sb.rpc('hse_is_admin');
-        state.isAdmin = data === true;
-      } catch (e) { state.isAdmin = false; }
+        const { data, error } = await sb.rpc('sync_my_member_profile', { p_display_name: userName(u) });
+        if (!error && data && data.role) state.role = data.role;
+      } catch (e) {}
+      if (!state.role) {
+        try {
+          const { data } = await sb.rpc('hse_my_role');
+          if (typeof data === 'string') state.role = data;
+        } catch (e) {}
+      }
+      if (!state.role) {
+        // 구버전 DB 호환
+        try {
+          const { data } = await sb.rpc('hse_is_admin');
+          state.role = data === true ? 'admin' : 'member';
+        } catch (e) { state.role = 'member'; }
+      }
+      state.isAdmin = state.role === 'admin' || state.role === 'super_admin';
+      state.isSuper = state.role === 'super_admin';
     }
     renderAuthBar();
+    paintRoleNotice();
     if (!silent) renderWriteHints();
+  }
+
+  /* ---------------- 등급 배지 ---------------- */
+  function roleInfo(role) { return ROLES[role] || null; }
+  function roleBadgeHtml(role) {
+    const r = roleInfo(role);
+    return r ? `<span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold border ${r.cls}">${r.label}</span>` : '';
+  }
+  function roleText(role) { return ROLE_TEXT[role] || ''; }
+  function canWrite() { return ['member', 'admin', 'super_admin'].indexOf(state.role) > -1; }
+  function isBlocked() {
+    return !!state.session && (state.role === 'pending' || state.role === 'suspended');
+  }
+
+  function paintRoleNotice() {
+    const el = $('boardRoleNotice');
+    if (!el) return;
+    if (!state.session) { el.classList.add('hidden'); el.innerHTML = ''; return; }
+    if (state.role === 'pending') {
+      el.className = 'px-4 sm:px-5 py-2.5 border-b border-amber-200 bg-amber-50 text-[11.5px] text-amber-900 leading-relaxed';
+      el.innerHTML = '⏳ <b>가입 승인 대기 중입니다.</b> 최고 관리자가 승인하면 실무 Q&amp;A·현장 사례 글쓰기와 화학물질 이력 저장을 쓸 수 있습니다. 읽기는 지금도 가능합니다.';
+      el.classList.remove('hidden');
+    } else if (state.role === 'suspended') {
+      el.className = 'px-4 sm:px-5 py-2.5 border-b border-rose-200 bg-rose-50 text-[11.5px] text-rose-800 leading-relaxed';
+      el.innerHTML = '🚫 <b>이용이 정지된 계정입니다.</b> 글·댓글 작성과 이력 저장이 제한됩니다.';
+      el.classList.remove('hidden');
+    } else {
+      el.classList.add('hidden');
+      el.innerHTML = '';
+    }
   }
 
   /* ---------------- auth bar ---------------- */
@@ -180,7 +241,7 @@ const HB = (function () {
           ${esc(name)}
         </span>
         ${isKakaoUser(u) ? '<span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold text-[#3C1E1E] border border-[#e6d200]" style="background:#FEE500">카카오</span>' : ''}
-        ${state.isAdmin ? '<span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">관리자</span>' : ''}
+        ${roleBadgeHtml(state.role)}
         <button onclick="HB.logout()" class="text-[11px] font-semibold text-slate-500 border border-slate-300 rounded-lg px-2.5 py-1.5 hover:border-rose-400 hover:text-rose-600 transition">로그아웃</button>`;
     } else {
       el.innerHTML = `
@@ -397,6 +458,11 @@ const HB = (function () {
     const box = $('bdCommentForm');
     if (!box) return;
     const freeGuest = p.category === 'free' && !state.session;
+    if (state.session && !canWrite()) {
+      box.innerHTML = `<div class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-[11.5px] text-amber-900 leading-relaxed">
+        ${state.role === 'suspended' ? '🚫 이용이 정지된 계정이라 댓글을 쓸 수 없습니다.' : '⏳ 가입 승인 대기 중이라 댓글을 쓸 수 없습니다. 승인 후 바로 작성할 수 있습니다.'}</div>`;
+      return;
+    }
     if (state.session) {
       box.innerHTML = `
         <div class="rounded-xl border border-slate-200 bg-slate-50 p-3">
@@ -771,6 +837,7 @@ const HB = (function () {
     if (!$('writeModal')) return;
     const cat = writeCat();
     const logged = !!state.session;
+    const blocked = logged && !canWrite();
 
     // 비밀번호(게스트 자유게시판)
     const passRow = $('wPassRow');
@@ -780,11 +847,15 @@ const HB = (function () {
     const adminRow = $('wAdminRow');
     adminRow.classList.toggle('hidden', cat !== 'notice');
 
-    // 로그인 필요 안내
+    // 로그인 필요 · 승인대기 안내
     const hint = $('wHint');
     const needLogin = (cat === 'qna' || cat === 'case') && !logged;
-    hint.classList.toggle('hidden', !needLogin);
-    if (needLogin) {
+    hint.classList.toggle('hidden', !(needLogin || blocked));
+    if (blocked) {
+      hint.innerHTML = state.role === 'suspended'
+        ? '<p class="font-semibold mb-1">🚫 이용이 정지된 계정입니다.</p><p class="text-[11px]">글·댓글 작성이 제한됩니다. 문의는 사이트 운영자에게 남겨 주세요.</p>'
+        : '<p class="font-semibold mb-1">⏳ 가입 승인 대기 중입니다.</p><p class="text-[11px]">최고 관리자가 승인하면 글을 쓸 수 있습니다. 승인되면 이 화면에서 바로 작성할 수 있습니다.</p>';
+    } else if (needLogin) {
       hint.innerHTML = `<p class="font-semibold mb-1">이 카테고리는 로그인이 필요합니다.</p>
         <p class="text-[11px]">Q&amp;A·현장 사례는 실명에 가까운 소통을 위해 로그인 후 작성합니다. 카카오 계정으로 1초면 됩니다.</p>
         <div class="mt-2 flex flex-wrap gap-1.5">
@@ -794,8 +865,8 @@ const HB = (function () {
     }
 
     const submit = $('wSubmit');
-    submit.disabled = needLogin;
-    submit.className = needLogin
+    submit.disabled = needLogin || blocked;
+    submit.className = (needLogin || blocked)
       ? 'px-4 py-2 rounded-xl bg-slate-300 text-slate-500 text-sm font-semibold cursor-not-allowed'
       : 'px-4 py-2 rounded-xl bg-navy-900 hover:bg-navy-800 text-white text-sm font-semibold transition';
 
@@ -889,6 +960,9 @@ const HB = (function () {
     const content = ($('wContent').value || '').trim();
     const name = ($('wName').value || '').trim();
     const role = ($('wRole').value || '').trim();
+    if (state.session && !state.editing && !canWrite()) {
+      return toast(state.role === 'suspended' ? '이용이 정지된 계정입니다. 글을 쓸 수 없습니다.' : '가입 승인 대기 중입니다. 최고 관리자 승인 후 글을 쓸 수 있습니다.', 'warn');
+    }
     if (title.length < 2) return toast('제목을 2자 이상 입력해 주세요.', 'warn');
     if (!content) return toast('내용을 입력해 주세요.', 'warn');
     if (!name) return toast('닉네임을 입력해 주세요.', 'warn');
@@ -993,6 +1067,16 @@ const HB = (function () {
     submitComment, deleteComment, deletePost, loadPosts,
     goPage, setPageSize,
     isAdmin: () => state.isAdmin,
+    isSuper: () => state.isSuper,
+    role: () => state.role,
+    roleText,
+    roleInfo,
+    roleBadgeHtml,
+    canWrite,
+    rpc: async (name, args) => {
+      if (!sb) return { data: null, error: new Error('게시판 모듈을 불러오지 못했습니다.') };
+      try { return await sb.rpc(name, args || {}); } catch (e) { return { data: null, error: e }; }
+    },
     session: () => state.session,
     accessToken: () => (state.session && state.session.access_token) || null
   };
