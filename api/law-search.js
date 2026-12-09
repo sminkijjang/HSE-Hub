@@ -243,7 +243,12 @@ function tag(body, name) {
 }
 
 function normKO(s) {
-  return String(s || '').toLowerCase().replace(/[\s·ㆍ,\-_/()[\]{}'"“”‘’ㆍ]/g, '');
+  return String(s || '').toLowerCase()
+    // '제59조 도급'처럼 조문번호와 단어가 붙어 '조도' 같은 가짜 일치가 생기는 것을 막기 위해 경계를 넣는다
+    .replace(/제\s*\d+\s*조(?:\s*의\s*\d+)?/g, (m) => m.replace(/\s+/g, '') + '|')
+    .replace(/제\s*\d+\s*항/g, (m) => m.replace(/\s+/g, '') + '|')
+    .replace(/제\s*\d+\s*호/g, (m) => m.replace(/\s+/g, '') + '|')
+    .replace(/[\s·ㆍ,\-_/()[\]{}'"“”‘’ㆍ]/g, '');
 }
 
 function asArray(v) {
@@ -428,6 +433,20 @@ function makeExcerpt(text, tokens, width) {
   return (start > 0 ? '…' : '') + t.slice(start, end).trim() + (end < t.length ? '…' : '');
 }
 
+/** 항·호 번호가 본문 앞에 이미 붙어 있으면 중복 표기를 피한다 */
+function stripLeadLabel(label, text) {
+  const t = String(text || '').trim();
+  const l = String(label || '').trim();
+  if (!l) return t;
+  for (const v of [l, l.replace(/\.$/, ''), l.replace(/[()]/g, '')]) {
+    if (v && t.startsWith(v)) {
+      const rest = t.slice(v.length);
+      if (!rest || /^[\s)]/.test(rest)) return rest.trim();
+    }
+  }
+  return t;
+}
+
 /** 항·호 중 검색어가 걸리고 수치·기준을 담은 본문을 고른다 */
 function pickKeyClauses(items, terms, max) {
   const out = [];
@@ -445,10 +464,13 @@ function pickKeyClauses(items, terms, max) {
     out.push({ it, s });
   }
   out.sort((a, b) => b.s - a.s);
-  return out.slice(0, max || 3).map(({ it }) => ({
-    label: it.label || '',
-    text: it.text.length > 260 ? it.text.slice(0, 260) + '…' : it.text
-  }));
+  return out.slice(0, max || 3).map(({ it }) => {
+    const body = stripLeadLabel(it.label, it.text);
+    return {
+      label: body === String(it.text || '').trim() ? (it.label || '') : '',
+      text: body.length > 260 ? body.slice(0, 260) + '…' : body
+    };
+  });
 }
 
 /** 수치·주기 추출 */
@@ -593,8 +615,8 @@ async function searchKorean(q, notes) {
   const top = out.reduce((m, x) => Math.max(m, x.score), 0);
   const cut = Math.max(14, top * 0.3);
   const kept = out.filter((x) => x.score >= cut);
-  // 위계(법률 → 시행령 → 시행규칙/고시) → 점수 순
-  kept.sort((a, b) => (a.hier - b.hier) || (b.score - a.score));
+  // 점수 순으로 상위 12건을 고른 뒤 화면에서 법률→시행령→시행규칙 순으로 묶어 보여준다
+  kept.sort((a, b) => b.score - a.score);
   return kept.slice(0, 12).map(({ score, ...rest }) => ({ ...rest, score: Math.round(score) }));
 }
 
@@ -743,7 +765,9 @@ module.exports = async function handler(req, res) {
     wantKosha ? withTimeout(searchKosha(query, { limit: 6 }), 7000, 'KOSHA GUIDE').catch((e) => { errors.push('KOSHA GUIDE: ' + e.message); return { guides: [], live: { ok: false, error: e.message, count: 0 } }; }) : Promise.resolve({ guides: [] })
   ]);
 
-  if (kosha && kosha.live && kosha.live.ok === false) notes.push('KOSHA GUIDE 실시간 본문 조회는 응답하지 않아 정적 인덱스 결과만 표시합니다.');
+  if (kosha && kosha.live && kosha.live.ok === false && !((kosha.guides || []).length)) {
+    notes.push('KOSHA GUIDE 실시간 본문 조회는 응답하지 않아 정적 인덱스 결과만 표시합니다.');
+  }
 
   const data = {
     query,

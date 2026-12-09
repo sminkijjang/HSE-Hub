@@ -104,29 +104,32 @@ function searchStatic(query, limit) {
     const nCode = norm(g.code);
     const nCat = norm(g.cat + ' ' + g.sub);
     const nSum = norm(g.summary || '');
-    let s = 0, evid = 0;
+    let s = 0, nameHits = 0, sumHits = 0;
 
     if (nq) {
-      if (nCode === nq) { s += 120; evid += 4; }
-      else if (nCode.includes(nq) && nq.length >= 4) { s += 60; evid += 3; }
-      if (nName === nq) { s += 90; evid += 3; }
-      else if (nName.includes(nq)) { s += 40; evid += 2; }
-      if (nSum.includes(nq)) { s += 12; evid += 1; }
+      if (nCode === nq) { s += 140; nameHits += 3; }
+      else if (nCode.includes(nq) && nq.length >= 4) { s += 60; nameHits += 2; }
+      if (nName === nq) { s += 100; nameHits += 3; }
+      else if (nName.includes(nq)) {
+        s += 60 + (nq.length >= 3 ? 10 : 0);
+        nameHits += 2;
+        // 규정명 앞쪽에 검색어가 올수록 주제 지침일 가능성이 높다
+        const pos = nName.indexOf(nq);
+        if (pos >= 0 && pos <= 4) s += 6;
+      }
+      if (nSum.includes(nq)) { s += 8; sumHits++; }
     }
-    let nameHits = 0, sumHits = 0;
     for (const t of strong) {
-      if (t.length < 2) continue;
-      const w = t.length >= 4 ? 11 : t.length >= 3 ? 8 : 5;
+      if (t.length < 3) continue; // '검사' 같은 2글자 일반어는 단독 근거로 쓰지 않는다
+      const w = t.length >= 4 ? 10 : 6;
       if (nName.includes(t)) { s += w; nameHits++; }
-      else if (nCat.includes(t)) { s += 3; }
-      else if (nSum.includes(t)) { sumHits++; s += 2; }
+      else if (nCat.includes(t)) { s += 2; }
+      else if (nSum.includes(t)) { sumHits++; s += 1; }
     }
-    evid += nameHits;
-    if (sumHits >= 2) evid += 1;
-    if (nameHits || evid >= 3) {
+    if (nameHits || sumHits >= 3) {
       if (g.status !== '폐지') s += 6;
-      else s -= 4;
-      if (g.date) s += Math.max(0, Math.min(3, (Number(g.date.slice(0, 4)) - 2015) / 4));
+      else s -= 8;
+      if (g.date) s += Math.max(0, Math.min(4, (Number(g.date.slice(0, 4)) - 2014) / 3));
       scored.push({ g, s, nameHits });
     }
   }
@@ -181,6 +184,14 @@ async function searchKosha(query, opts) {
 
   const guides = [];
   const used = new Set();
+  let livesOnly = 0;
+  const baseName = (v) => norm(v)
+    .replace(/기술지원규정/g, '')
+    .replace(/기술지침/g, '')
+    .replace(/안전기술지침/g, '')
+    .replace(/안전보건작업|안전작업/g, '')
+    .replace(/에관한|등에관한|관한/g, '')
+    .replace(/지침|규정/g, '');
   const add = (g) => {
     const k = norm(g.code || '') + '|' + norm(g.name);
     if (used.has(k)) return;
@@ -197,8 +208,8 @@ async function searchKosha(query, opts) {
     // 실시간 결과를 지침 단위로 묶어 인덱스 항목에 본문 발췌를 붙인다
     for (const row of live) {
       const target = guides.find((g) => {
-        const a = norm(g.name), b = norm(row.name);
-        return a === b || (a.length >= 8 && b.length >= 8 && (a.includes(b) || b.includes(a)));
+        const a = baseName(g.name), b = baseName(row.name);
+        return a === b || (a.length >= 7 && b.length >= 7 && (a.includes(b) || b.includes(a)));
       });
       if (target) {
         if (!target.excerpt) target.excerpt = row.excerpt;
@@ -206,8 +217,16 @@ async function searchKosha(query, opts) {
         continue;
       }
       if (guides.length >= limit) continue;
+      if (livesOnly >= 2) continue;
+      // 본문 어딘가에 스친 지침은 제외하고, 지침명에 검색어가 있는 경우만 별도 항목으로 넣는다
+      const nRowName = norm(row.name);
+      const nQuery = norm(query);
+      const titleHit = (nQuery && (nRowName.includes(nQuery) || nQuery.includes(nRowName)))
+        || expand(query).some((t) => t.length >= 3 && nRowName.includes(t));
+      if (!titleHit) continue;
       const inIdx = idx.find((g) => norm(g.name) === norm(row.name));
       if (inIdx) continue;
+      livesOnly++;
       add({
         code: '',
         name: row.name,
