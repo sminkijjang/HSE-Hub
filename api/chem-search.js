@@ -198,16 +198,27 @@ async function kreachLookup(query) {
   const hit = cache.get(key);
   if (hit && Date.now() - hit.t < 1000 * 60 * 60 * 12) return hit.data;
 
-  /* 목록 조회: CAS → 국문명 → 영문명 순. CAS 검색은 부분일치이므로 정확 일치 행만 인정. */
+  /* 목록 조회: CAS → 국문명 → 영문명 순. CAS 검색은 부분일치이므로 정확 일치 행만 인정.
+     이름 검색은 KReACH가 유사어를 섞어 주므로 이름이 정확히 같은 행이 있으면 그 행을 쓰고,
+     없으면 첫 행을 쓰되 nameExact=false로 표시해 답변에서 '유사 항목'임을 알린다. */
   const tries = cas
     ? [['searchCasnoKeyword', cas]]
     : [['searchKrKeyword', q], ['searchEnKeyword', q]];
+  const nqName = norm(q);
   let row = null;
+  let nameExact = !!cas;
   for (const [param, val] of tries) {
     const html = await fetchText(`${KREACH}/mttrList.do?${param}=${encodeURIComponent(val)}`, null, 8000);
     const parsed = parseKreachRows(html);
-    const exact = cas ? parsed.rows.filter((r) => r.cas === cas) : parsed.rows;
-    if (exact.length) { row = exact[0]; break; }
+    if (!parsed.rows.length) continue;
+    if (cas) {
+      const exact = parsed.rows.filter((r) => r.cas === cas);
+      if (exact.length) { row = exact[0]; break; }
+      continue;
+    }
+    const same = parsed.rows.find((r) => norm(r.ko) === nqName || norm(r.en) === nqName);
+    if (same) { row = same; nameExact = true; break; }
+    if (!row) { row = parsed.rows[0]; nameExact = false; }
   }
   if (!row) {
     const miss = { found: false, cas: cas || null, url: `${KREACH}/mttrList.do?searchCasnoKeyword=${encodeURIComponent(cas || q)}` };
@@ -229,7 +240,7 @@ async function kreachLookup(query) {
     }, 8000);
     regs = parseKreachPopup(pop);
   }
-  const data = Object.assign({ found: true, mttrId: row.mttrId }, kreachSummary(row.cas, row, regs));
+  const data = Object.assign({ found: true, mttrId: row.mttrId, nameExact: nameExact }, kreachSummary(row.cas, row, regs));
   cache.set(key, { t: Date.now(), data });
   return data;
 }
@@ -358,6 +369,7 @@ async function resolveOne(item, wantLive) {
 
   if (kr && kr.found) {
     const notes = ['내부 65종 DB에 없는 물질입니다. 화학물질정보처리시스템(KReACH) 실시간 조회 결과입니다.'];
+    if (kr.nameExact === false) notes.push('KReACH에 이름이 정확히 일치하는 항목이 없어 가장 유사한 항목을 표시합니다. CAS 번호로 다시 확인하세요.');
     if (!kr.toxic && !kr.accident.designated && !(kr.restricted || []).length) {
       notes.push('KReACH 고시정보에 인체등유해성물질·사고대비물질·제한/금지/허가물질 지정이 없습니다(비대상).');
     }

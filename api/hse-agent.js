@@ -931,6 +931,9 @@ async function answer(question) {
       if (live.status === 'kreach' && live.data) {
         chems = [chemEntryFromKreach(live.data.kreach || live.data, live.data.pubchem)];
         notes.push(`내부 화학물질 DB(65종)에 없는 물질이라 KReACH 실시간 조회로 확인했습니다. (${chemQuery})`);
+        if (live.data.kreach && live.data.kreach.nameExact === false) {
+          notes.push('KReACH에 이름이 정확히 일치하는 물질이 없어 가장 유사한 항목으로 답변했습니다. CAS 번호로 다시 확인해 주세요.');
+        }
       } else if (live.status === 'pubchem' && live.data) {
         chems = [chemEntryFromPubchem(live.data, live.data.cas || '')];
         notes.push(`국내 규제정보를 찾지 못해 PubChem 식별정보만 표시합니다. (${chemQuery})`);
