@@ -106,9 +106,10 @@ const HL = (function () {
   }
 
   function renderChips() {
-    const list = ['지게차', '안전검사', '기계방호장치', '조도', '크레인', '고소작업대', '보호구', '방호조치',
-      '안전인증', 'PSV', '산업안전보건법', 'PSM', '위험성평가', 'LOTO', '화기작업', '밀폐공간',
-      '유해화학물질', '위험물 지정수량', '방폭', '중대재해 안전보건관리체계', '국소배기장치', '대기·수질·폐기물', 'Seveso', 'OSHA'];
+    const list = ['지게차', '안전검사', '기계방호장치', '조도', '보일러', '전기안전', '가스', '온실가스',
+      '크레인', '고소작업대', '보호구', '방호조치', '안전인증', 'PSV', 'PSM', '위험성평가', 'LOTO',
+      '화기작업', '밀폐공간', '유해화학물질', '위험물 지정수량', '방폭', '중대재해 안전보건관리체계',
+      '국소배기장치', '대기·수질·폐기물', 'Seveso', 'OSHA'];
     $('lawChips').innerHTML = `<span class="text-[11px] font-semibold text-slate-400 mr-1 self-center">추천 검색어</span>` +
       list.map((c) => `<button type="button" onclick="HL.chip('${esc(c)}')" class="px-2.5 py-1 rounded-full bg-slate-100 hover:bg-amber-100 hover:text-amber-800 text-slate-600 text-[11.5px] font-medium border border-slate-200 transition">${esc(c)}</button>`).join('');
   }

@@ -19,19 +19,33 @@ const CORE_LAWS = [
   '산업안전보건법 시행령',
   '산업안전보건법 시행규칙',
   '중대재해 처벌 등에 관한 법률',
+  '연구실 안전환경 조성에 관한 법률',
+  '건설기술 진흥법',
+  '건설기계관리법',
+  '에너지이용 합리화법',
+  '에너지이용 합리화법 시행령',
+  '에너지이용 합리화법 시행규칙',
+  '고압가스 안전관리법',
+  '도시가스사업법',
+  '액화석유가스의 안전관리 및 사업법',
+  '전기안전관리법',
+  '전기사업법',
   '화학물질관리법',
   '화학물질의 등록 및 평가 등에 관한 법률',
+  '생활화학제품 및 살생물제의 안전관리에 관한 법률',
   '위험물안전관리법',
-  '고압가스 안전관리법',
-  '건설기계관리법',
+  '화재의 예방 및 안전관리에 관한 법률',
+  '소방시설 설치 및 관리에 관한 법률',
+  '소방기본법',
   '대기환경보전법',
   '물환경보전법',
   '폐기물관리법',
-  '소방시설 설치 및 관리에 관한 법률',
-  '전기안전관리법',
+  '토양환경보전법',
+  '소음ㆍ진동관리법',
+  '악취방지법',
+  '환경오염시설의 통합관리에 관한 법률',
   '승강기 안전관리법',
-  '석면안전관리법',
-  '소음ㆍ진동관리법'
+  '석면안전관리법'
 ];
 const ALWAYS_LAWS = ['산업안전보건기준에 관한 규칙', '산업안전보건법'];
 
@@ -90,6 +104,19 @@ const KO_EN = [
   [/전기|감전/g, 'electrical safety'],
   [/환기|국소배기/g, 'ventilation'],
   [/압력용기|안전밸브/g, 'pressure vessel relief valve'],
+  [/보일러/g, 'boiler'],
+  [/전기안전|전기설비|누전/g, 'electrical safety'],
+  [/도시가스|가스배관|가스누출/g, 'gas pipeline distribution'],
+  [/액화석유가스|LPG/gi, 'liquefied petroleum gas'],
+  [/소방|소화설비|화재예방/g, 'fire protection'],
+  [/토양오염|토양/g, 'soil contamination'],
+  [/악취/g, 'odor'],
+  [/연구실/g, 'laboratory safety'],
+  [/위험물\s*운송|유해화학물질\s*운송/g, 'hazardous materials transportation'],
+  [/온실가스|탄소배출/g, 'greenhouse gas reporting'],
+  [/배출권|배출권거래|탄소시장/g, 'emissions trading'],
+  [/탄소중립|넷제로|감축목표/g, 'carbon neutrality emissions reduction'],
+  [/CBAM|탄소국경조정/gi, 'carbon border adjustment mechanism'],
   [/사다리/g, 'ladder'],
   [/난간/g, 'guardrail'],
   [/굴착|토공/g, 'excavation'],
@@ -397,7 +424,7 @@ async function searchEcFR(q, notes) {
   for (const r of rows) {
     const h = r.hierarchy || {};
     const title = String(h.title || '');
-    if (title !== '29' && title !== '40') continue;
+    if (title !== '29' && title !== '40' && title !== '49') continue;
     const section = h.section || '';
     const part = h.part || '';
     const heading = cleanText((r.headings && r.headings.section) || '');
@@ -413,7 +440,7 @@ async function searchEcFR(q, notes) {
       if (hLower.includes(w)) { score += 6; hScore += 6; }
       if (exLower.includes(w)) score += 1;
     });
-    if (title === '40' && hScore === 0) continue;
+    if (title !== '29' && hScore === 0) continue;
     const phrase = en.toLowerCase();
     if (hLower.includes(phrase) || exLower.includes(phrase)) score += 6;
     if (title === '29') score += 2;
@@ -422,7 +449,7 @@ async function searchEcFR(q, notes) {
     if (score < 6) continue;
     seen.add(key);
     out.push({
-      agency: title === '40' ? 'EPA' : 'OSHA',
+      agency: title === '40' ? 'EPA' : title === '49' ? 'DOT(PhMSA)' : 'OSHA',
       titleNo: title,
       part,
       ref,
@@ -491,7 +518,7 @@ module.exports = async function handler(req, res) {
     errors,
     source: {
       kr: '국가법령정보센터 법령데이터 API (law.go.kr)',
-      intl: 'eCFR 공개 검색 API (ecfr.gov) — OSHA 29 CFR / EPA 40 CFR'
+      intl: 'eCFR 공개 검색 API (ecfr.gov) — OSHA 29 CFR / EPA 40 CFR / DOT 49 CFR'
     },
     elapsedMs: nowMs() - started
   };
