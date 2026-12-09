@@ -68,7 +68,7 @@ const HC = (function () {
   #panel-chem .chem-chip{border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);color:#E2E8F0}
   #panel-chem .chem-chip:hover{background:rgba(245,158,11,.2);border-color:rgba(245,158,11,.6);color:#FDE68A}
   #chemTableWrap{overflow-x:auto;border:1px solid #E2E8F0;border-radius:.75rem}
-  #chemTable{border-collapse:separate;border-spacing:0;width:100%;min-width:1180px;font-size:11.5px}
+  #chemTable{border-collapse:separate;border-spacing:0;width:100%;min-width:1380px;font-size:11.5px}
   #chemTable th{position:sticky;top:0;background:#0F172A;color:#fff;font-weight:600;padding:8px 9px;text-align:left;white-space:nowrap;z-index:2}
   #chemTable td{padding:8px 9px;border-top:1px solid #EEF2F7;vertical-align:top;background:#fff}
   #chemTable tbody tr:nth-child(even) td{background:#FAFBFC}
@@ -386,14 +386,14 @@ const HC = (function () {
     const a = h.accident || {};
     const s = c.sanan || {};
     const lines = [];
-    if (h.toxic === 'y' && h.limit) lines.push(`<span class="block" title="${esc(h.limit)}"><b class="text-slate-700">화관법</b> ${esc(limitShort(h.limit))}<span class="text-[9.5px] text-slate-400"> 이상</span></span>`);
-    if (a.designated) lines.push(`<span class="block" title="${esc(a.limitText || '')}"><b class="text-slate-700">사고대비</b> ${esc(a.pct ? a.pct + '%' : '—')}<span class="text-[9.5px] text-slate-400"> 이상</span></span>`);
-    if (s.limit) lines.push(`<span class="block"><b class="text-slate-700">산안법</b> ${esc(s.limit)}${s.special === 'y' ? ' <span class="text-[9.5px] text-rose-600">특별</span>' : ''}</span>`);
+    if (h.toxic === 'y' && h.limit) lines.push(`<span class="block whitespace-nowrap" title="${esc(h.limit)}"><b class="text-slate-700">화관법</b> ${esc(limitShort(h.limit))}<span class="text-[9.5px] text-slate-400"> 이상</span></span>`);
+    if (a.designated) lines.push(`<span class="block whitespace-nowrap" title="${esc(a.limitText || '')}"><b class="text-slate-700">사고대비</b> ${esc(a.pct ? a.pct + '%' : '—')}<span class="text-[9.5px] text-slate-400"> 이상</span></span>`);
+    if (s.limit) lines.push(`<span class="block whitespace-nowrap"><b class="text-slate-700">산안법</b> ${esc(s.limit)}${s.special === 'y' ? ' <span class="text-[9.5px] text-rose-600">특별</span>' : ''}</span>`);
     if (!lines.length) lines.push('<span class="text-[10.5px] text-slate-400">—</span>');
     const cmp = msdsCompare(c);
     if (cmp) {
       const over = cmp.rows.filter((r) => r.hit);
-      lines.push(`<span class="block mt-0.5 text-[10px] ${over.length ? 'text-rose-700 font-semibold' : 'text-emerald-700'}">MSDS ${esc(c.msdsPct)}% → ${over.length ? over.map((r) => r.label).join('·') + ' 기준 이상' : '모든 기준 미만'}</span>`);
+      lines.push(`<span class="block mt-0.5 whitespace-nowrap text-[10px] ${over.length ? 'text-rose-700 font-semibold' : 'text-emerald-700'}">MSDS ${esc(c.msdsPct)}% → ${over.length ? over.map((r) => r.label).join('·') + ' 기준 이상' : '모든 기준 미만'}</span>`);
     }
     return lines.join('');
   }
