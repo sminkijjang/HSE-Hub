@@ -26,6 +26,7 @@ const HAI = (function () {
 
   function ensure() {
     if ($('hseAgentRoot')) return;
+    bindEsc();
     document.body.insertAdjacentHTML('beforeend', `
 <div id="hseAgentRoot" class="print-hide">
   <button id="hseAgentFab" onclick="HAI.toggle()" aria-label="HSE AI 어시스턴트 열기" aria-expanded="false"
@@ -43,8 +44,9 @@ const HAI = (function () {
         </p>
         <p class="text-[10.5px] text-slate-400 mt-0.5">법규·KOSHA GUIDE·화학물질·사고사례 실제 데이터 기반</p>
       </div>
-      <button onclick="HAI.close()" class="text-slate-400 hover:text-white p-1.5 rounded-lg hover:bg-slate-800 transition shrink-0" aria-label="닫기">
-        <svg viewBox="0 0 24 24" fill="none" class="w-4.5 h-4.5" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      <button type="button" onclick="HAI.close()" aria-label="닫기 (Esc)" title="닫기 (Esc)"
+        class="shrink-0 inline-flex items-center justify-center w-8 h-8 rounded-lg bg-white/10 hover:bg-white/25 text-white ring-1 ring-white/25 transition">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
       </button>
     </div>
 
@@ -70,6 +72,18 @@ const HAI = (function () {
   }
 
   function toggle() { const p = $('hseAgentPanel'); if (!p) return; if (p.classList.contains('hidden')) open(); else close(); }
+
+  /* Esc 키로도 닫기 */
+  let escBound = false;
+  function bindEsc() {
+    if (escBound) return;
+    escBound = true;
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape' && e.key !== 'Esc') return;
+      const p = $('hseAgentPanel');
+      if (p && !p.classList.contains('hidden')) { e.stopPropagation(); close(); }
+    });
+  }
 
   function open() {
     ensure();
@@ -177,13 +191,28 @@ const HAI = (function () {
     }
 
     if (chem.length) {
-      html += section('🧪 화학물질 규제', chem.length + '건', chem.map((c) => `
+      const chemOpen = !legal.length && !kosha.length;
+      html += section('🧪 화학물질 정보', chem.length + '건', chem.map((c) => {
+        const idLine = [
+          c.formula ? '분자식 ' + c.formula : '',
+          c.molecularWeight ? '분자량 ' + c.molecularWeight : '',
+          c.iupac ? 'IUPAC ' + c.iupac : ''
+        ].filter(Boolean).join(' · ');
+        const ghsLine = c.ghs && ((c.ghs.h || []).length || c.ghs.signal)
+          ? [c.ghs.signal].concat((c.ghs.h || []).slice(0, 6)).filter(Boolean).join(' · ') : '';
+        return `
         <div class="py-1.5 border-b border-slate-200/70 last:border-0">
-          <p class="font-bold text-navy-800">${esc(c.name)}${c.cas ? ' <span class="font-mono text-[10.5px] text-slate-500">CAS ' + esc(c.cas) + '</span>' : ''}</p>
-          <p class="text-[11.5px] text-slate-600">노출기준 TWA ${esc(c.twa || '—')}${c.stel ? ' · STEL ' + esc(c.stel) : ''}</p>
-          <p class="text-[11.5px] text-slate-600">${c.hwaryung && c.hwaryung.accident ? '화관법 사고대비물질' : c.hwaryung && c.hwaryung.toxic ? '화관법 유독물질' : '화관법 지정 여부 확인 필요'}${c.sanan && c.sanan.special ? ' · 산안법 특별관리물질' : ''}</p>
+          <p class="font-bold text-navy-800">${esc(c.name)}${c.abbr ? ' <span class="text-[11px] font-semibold text-slate-500">(' + esc(c.abbr) + ')</span>' : ''}${c.cas ? ' <span class="font-mono text-[10.5px] text-slate-500">CAS ' + esc(c.cas) + '</span>' : ''}${c.source === 'pubchem' ? ' <span class="ml-1 px-1 py-0.5 rounded bg-sky-50 text-sky-700 border border-sky-200 text-[9.5px] font-bold">PubChem</span>' : ''}</p>
+          ${c.en && c.en !== c.name ? `<p class="text-[11.5px] text-slate-600">${esc(c.en)}</p>` : ''}
+          ${idLine ? `<p class="text-[11.5px] text-slate-600">${esc(idLine)}</p>` : ''}
+          ${(c.twa || c.stel) ? `<p class="text-[11.5px] text-slate-600">노출기준 TWA ${esc(c.twa || '—')}${c.stel ? ' · STEL ' + esc(c.stel) : ''}</p>` : ''}
+          ${c.source === 'pubchem'
+            ? '<p class="text-[11.5px] text-slate-600">국내 규제 지정 여부: <span class="font-semibold">확인 필요</span> · NCIS·KOSHA MSDS</p>'
+            : `<p class="text-[11.5px] text-slate-600">${c.hwaryung && c.hwaryung.accident ? '화관법 사고대비물질' : c.hwaryung && c.hwaryung.toxic ? '화관법 유독물질' : '화관법 지정 여부 확인 필요'}${c.sanan && c.sanan.special ? ' · 산안법 특별관리물질' : ''}</p>`}
           ${c.dangerous && c.dangerous.qty ? `<p class="text-[11.5px] text-slate-600">위험물: ${esc(c.dangerous.cls)} · 지정수량 ${esc(c.dangerous.qty)}</p>` : ''}
-        </div>`).join(''), false);
+          ${ghsLine ? `<p class="text-[11.5px] text-slate-600">GHS: ${esc(ghsLine)}</p>` : ''}
+        </div>`;
+      }).join(''), chemOpen);
     }
 
     if (acc.length) {

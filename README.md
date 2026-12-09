@@ -24,7 +24,7 @@
 │   └── _kosha.js            # KOSHA GUIDE 인덱스·실시간 검색 공용 모듈
 ├── data/
 │   ├── hseData.json         # 모든 콘텐츠 데이터 (브리핑·사고사례·D-Day·체크리스트·위험물)
-│   ├── lawsData.json        # 국내법 28개 법령·179개 조문 / 해외법·국제기준 42건 / 실무 주제 24개
+│   ├── lawsData.json        # 국내법 28개 법령·179개 조문 / 해외법·국제기준 42건 / 실무 주제 25개
 │   └── chemData.json        # 화학물질 65종 정밀 규제 DB (노출기준·사고대비 규정수량 등)
 ├── assets/
 │   └── og-image.png         # OpenGraph 대표 이미지 (1200×630)

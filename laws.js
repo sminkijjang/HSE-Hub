@@ -10,7 +10,9 @@ const HL = (function () {
 
   const $ = (id) => document.getElementById(id);
   let DATA = null, loading = false, ready = false;
-  const state = { scope: 'all', q: '' };
+  const state = { scope: 'all', q: '', showAllTopics: false, showAllChips: false };
+  const FEATURED_TOPICS = ['psv', 'psm', 'ra', 'forklift', 'inspection', 'chem'];
+  const CHIP_LIMIT = 12;
   let lastModel = null;
   const LAW = {}, INT = {}, TOP = {};
 
@@ -125,9 +127,24 @@ const HL = (function () {
     const list = ['PSV', '지게차', '안전검사', '기계방호장치', '조도', '석면', '계단', '보일러', '전기안전', '가스', '온실가스',
       '크레인', '고소작업대', '보호구', '방호조치', '안전인증', 'PSM', '위험성평가', 'LOTO',
       '화기작업', '밀폐공간', '유해화학물질', '위험물 지정수량', '방폭', '중대재해 안전보건관리체계',
-      '국소배기장치', '대기·수질·폐기물', 'Seveso', 'OSHA'];
+      '안전작업허가서', '국소배기장치', '대기·수질·폐기물', 'Seveso', 'OSHA'];
+    const shown = state.showAllChips ? list : list.slice(0, CHIP_LIMIT);
+    const rest = list.length - shown.length;
+    const more = list.length > CHIP_LIMIT
+      ? `<button type="button" onclick="HL.toggleChips()" class="px-2.5 py-1 rounded-full bg-white hover:bg-amber-50 text-navy-800 text-[11.5px] font-bold border border-slate-300 transition">${state.showAllChips ? '접기 ▴' : '+ 더보기 (' + rest + ')'}</button>`
+      : '';
     $('lawChips').innerHTML = `<span class="text-[11px] font-semibold text-slate-400 mr-1 self-center">추천 검색어</span>` +
-      list.map((c) => `<button type="button" onclick="HL.chip('${esc(c)}')" class="px-2.5 py-1 rounded-full bg-slate-100 hover:bg-amber-100 hover:text-amber-800 text-slate-600 text-[11.5px] font-medium border border-slate-200 transition">${esc(c)}</button>`).join('');
+      shown.map((c) => `<button type="button" onclick="HL.chip('${esc(c)}')" class="px-2.5 py-1 rounded-full bg-slate-100 hover:bg-amber-100 hover:text-amber-800 text-slate-600 text-[11.5px] font-medium border border-slate-200 transition">${esc(c)}</button>`).join('') + more;
+  }
+
+  function toggleChips() {
+    state.showAllChips = !state.showAllChips;
+    renderChips();
+  }
+
+  function toggleTopics() {
+    state.showAllTopics = !state.showAllTopics;
+    renderStart();
   }
 
   function setScope(k) {
@@ -893,7 +910,11 @@ const HL = (function () {
   /* ---------------- start screen ---------------- */
   function renderStart() {
     if (!ready) { boot(); return; }
-    const cards = Object.values(TOP).map((t) => `
+    const allTopics = Object.values(TOP);
+    const featured = FEATURED_TOPICS.map((id) => TOP[id]).filter(Boolean);
+    const showAll = state.showAllTopics || featured.length < 4;
+    const topics = showAll ? allTopics : featured;
+    const cards = topics.map((t) => `
       <button type="button" onclick="HL.chip('${esc((t.keywords || [t.label])[0])}')" class="text-left rounded-xl border border-slate-200 bg-white hover:border-amber-400 hover:shadow-md hover:-translate-y-0.5 transition p-3.5">
         <div class="flex items-center gap-2">
           <span class="text-base">${esc(t.emoji || '📘')}</span>
@@ -901,6 +922,13 @@ const HL = (function () {
         </div>
         <p class="mt-1.5 text-[11.5px] text-slate-500 leading-relaxed line-clamp-3 break-keep">${esc(t.headline)}</p>
       </button>`).join('');
+    const topicToggle = allTopics.length > featured.length
+      ? `<div class="mt-3 text-center">
+          <button type="button" onclick="HL.toggleTopics()" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white border border-slate-300 hover:border-amber-400 hover:text-amber-700 text-slate-600 text-[12px] font-bold transition">
+            ${state.showAllTopics ? '접기 ▴' : '전체 실무 주제 더보기 (총 ' + allTopics.length + '개) ▾'}
+          </button>
+        </div>`
+      : '';
 
     const counts = {
       laws: (DATA.laws || []).length,
@@ -918,6 +946,7 @@ const HL = (function () {
         </div>
       </div>
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mt-4">${cards}</div>
+      ${topicToggle}
       <p class="mt-4 text-[11px] text-slate-400 leading-relaxed">원문 링크는 국가법령정보센터·OSHA·eCFR·EPA·EUR-Lex·한국산업안전보건공단(KOSHA GUIDE)의 공식 페이지입니다. KOSHA GUIDE는 법적 강제 의무가 아닌 기술지침(권고 기준)입니다.</p>`;
     lastModel = null;
   }
@@ -1009,6 +1038,6 @@ const HL = (function () {
   document.addEventListener('DOMContentLoaded', boot);
   if (document.readyState !== 'loading') boot();
 
-  return { boot, setScope, chip, searchFromInput, onInput, print, copy, focusInput, renderReport };
+  return { boot, setScope, chip, searchFromInput, onInput, print, copy, focusInput, renderReport, toggleChips, toggleTopics };
 })();
 window.HL = HL;

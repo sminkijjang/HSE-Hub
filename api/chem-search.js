@@ -11,6 +11,7 @@
 const CHEM = require('../data/chemData.json');
 
 const PUBCHEM = 'https://pubchem.ncbi.nlm.nih.gov/rest/pug';
+const PUBCHEM_VIEW = 'https://pubchem.ncbi.nlm.nih.gov/rest/pug_view';
 const UA = 'Mozilla/5.0 (compatible; HSE-Hub/1.0; +https://hse-hub-mu.vercel.app)';
 const CAS_RE = /^\d{2,7}-\d{2}-\d$/;
 const cache = new Map(); // key -> {t, data}
@@ -48,7 +49,10 @@ function findLocal(q) {
   const raw = String(q || '').trim();
   if (!raw) return null;
   const cas = casOf(raw);
-  if (cas && byCas.has(cas)) return { compound: byCas.get(cas), how: 'CAS' };
+  if (cas) {
+    /* CAS 번호가 들어 있으면 해당 CAS의 정확한 일치만 인정 — 이름·부분일치로 다른 물질을 매칭하지 않는다. */
+    return byCas.has(cas) ? { compound: byCas.get(cas), how: 'CAS' } : null;
+  }
   const n = norm(raw);
   if (byName.has(n)) return { compound: byName.get(n), how: '이름' };
   // 부분 일치 (한글 2자 이상 / 영문 4자 이상)
@@ -80,6 +84,42 @@ async function fetchJSON(url, ms) {
   }
 }
 
+/* PubChem GHS Classification (PUG View) — 신호어·H코드 수집 */
+async function pubchemGhs(cid) {
+  if (!cid) return null;
+  const key = 'ghs:' + cid;
+  const hit = cache.get(key);
+  if (hit && Date.now() - hit.t < 1000 * 60 * 60 * 24) return hit.data;
+  const d = await fetchJSON(`${PUBCHEM_VIEW}/data/compound/${cid}/JSON?heading=GHS+Classification`, 7000);
+  let out = null;
+  if (d && d.Record) {
+    const texts = [];
+    const walk = (sec) => {
+      (sec.Section || []).forEach(walk);
+      (sec.Information || []).forEach((info) => {
+        const v = (info && info.Value) || {};
+        (v.StringWithMarkup || []).forEach((x) => { if (x && x.String) texts.push(String(x.String).trim()); });
+        if (typeof v.String === 'string') texts.push(v.String.trim());
+      });
+    };
+    walk(d.Record);
+    const signal = texts.find((t) => /^(Danger|Warning)$/i.test(t)) || '';
+    const h = [];
+    const seen = new Set();
+    texts.forEach((t) => {
+      const clean = t.replace(/\s*\([^)]*\)\s*/g, ' ').replace(/\[[^\]]*\]/g, ' ').replace(/\s+/g, ' ').trim();
+      const m = clean.match(/^(H\d{3}(?:\+H\d{3})*)\s*:?\s*(.*)$/);
+      if (!m) return;
+      if (seen.has(m[1])) return;
+      seen.add(m[1]);
+      h.push((m[1] + (m[2] ? ' ' + m[2] : '')).slice(0, 90));
+    });
+    if (signal || h.length) out = { signal, h: h.slice(0, 8), note: 'PubChem GHS Classification(ECHA C&L 집계)' };
+  }
+  if (out) cache.set(key, { t: Date.now(), data: out });
+  return out;
+}
+
 /* PubChem 조회 — CAS 우선, 없으면 이름 */
 async function pubchemLookup(query) {
   const cas = casOf(query);
@@ -89,7 +129,7 @@ async function pubchemLookup(query) {
 
   const names = [];
   if (cas) names.push(cas);
-  names.push(String(query).trim());
+  else names.push(String(query).trim());
 
   let data = null;
   for (const nm of names) {
@@ -100,7 +140,11 @@ async function pubchemLookup(query) {
       const syn = await fetchJSON(`${base}/synonyms/JSON`, 6000);
       const syns = (syn && syn.InformationList && syn.InformationList.Information) ? (syn.InformationList.Information[0].Synonym || []) : [];
       const casList = syns.filter((x) => /^\d{2,7}-\d{2}-\d$/.test(x)).slice(0, 3);
+      const abbr = syns.slice(0, 15).find((x) => /^[A-Z]{2,6}$/.test(x) && ['CAS', 'CID', 'EPA', 'DOT', 'UN', 'NIOSH', 'ECHA'].indexOf(x) === -1) || '';
+      /* CAS로 조회했는데 그 CAS를 가진 레코드가 아니면 다른 물질을 답하지 않도록 버린다. */
+      if (cas && casList.indexOf(cas) === -1) continue;
       const cid = p.CID;
+      const ghs = await pubchemGhs(cid);
       data = {
         cid,
         cas: cas || casList[0] || null,
@@ -109,6 +153,8 @@ async function pubchemLookup(query) {
         formula: p.MolecularFormula || null,
         molecularWeight: p.MolecularWeight || null,
         iupac: p.IUPACName || null,
+        abbr: abbr || '',
+        ghs: ghs || null,
         url: cid ? `https://pubchem.ncbi.nlm.nih.gov/compound/${cid}` : null,
       };
       break;
