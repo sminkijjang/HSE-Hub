@@ -198,7 +198,7 @@ const HB = (function () {
     const box = $('boardList');
     if (box) box.innerHTML = skeleton();
     const { data, error } = await sb.from('hse_posts_public')
-      .select('id,category,is_notice,title,content,author_name,author_role,views,created_at,is_guest,has_guest_password,is_mine,comment_count')
+      .select('id,category,is_notice,title,content,author_name,author_role,views,created_at,is_guest,has_guest_password,is_mine,comment_count,image_urls')
       .order('is_notice', { ascending: false })
       .order('created_at', { ascending: false })
       .limit(200);
@@ -525,7 +525,7 @@ const HB = (function () {
   }
 
   async function refreshCounts() {
-    const { data } = await sb.from('hse_posts_public').select('id,comment_count,views,is_notice,category,title,content,author_name,author_role,created_at,is_guest,has_guest_password,is_mine');
+    const { data } = await sb.from('hse_posts_public').select('id,comment_count,views,is_notice,category,title,content,author_name,author_role,created_at,is_guest,has_guest_password,is_mine,image_urls');
     if (data) {
       state.posts = data.sort((a, b) => (b.is_notice - a.is_notice) || (new Date(b.created_at) - new Date(a.created_at)));
       renderList();
