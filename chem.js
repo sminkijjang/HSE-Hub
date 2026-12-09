@@ -68,7 +68,7 @@ const HC = (function () {
   #panel-chem .chem-chip{border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);color:#E2E8F0}
   #panel-chem .chem-chip:hover{background:rgba(245,158,11,.2);border-color:rgba(245,158,11,.6);color:#FDE68A}
   #chemTableWrap{overflow-x:auto;border:1px solid #E2E8F0;border-radius:.75rem}
-  #chemTable{border-collapse:separate;border-spacing:0;width:100%;font-size:11.5px}
+  #chemTable{border-collapse:separate;border-spacing:0;width:100%;min-width:1180px;font-size:11.5px}
   #chemTable th{position:sticky;top:0;background:#0F172A;color:#fff;font-weight:600;padding:8px 9px;text-align:left;white-space:nowrap;z-index:2}
   #chemTable td{padding:8px 9px;border-top:1px solid #EEF2F7;vertical-align:top;background:#fff}
   #chemTable tbody tr:nth-child(even) td{background:#FAFBFC}
@@ -335,6 +335,19 @@ const HC = (function () {
     return Math.max.apply(null, m.map((x) => parseFloat(x)));
   }
 
+  /* '인체급성유해성 : 25% 인체만성유해성 : 1%' → '급성 25%·만성 1%' (표 열을 좁게 쓰기 위한 축약) */
+  function limitShort(text) {
+    const s = String(text || '');
+    const out = [];
+    const re = /(인체급성|인체만성|생태)유해성\s*:\s*(\d+(?:\.\d+)?)\s*%/g;
+    let m;
+    while ((m = re.exec(s))) {
+      const k = m[1] === '인체급성' ? '급성' : m[1] === '인체만성' ? '만성' : '생태';
+      out.push(k + ' ' + m[2] + '%');
+    }
+    return out.length ? out.join('·') : s;
+  }
+
   /* MSDS 함유량 vs 법적 함량기준 비교 — 기준 이상이면 규제 대상 */
   function msdsCompare(c) {
     const pct = c.msdsPct != null && c.msdsPct !== '' ? parseFloat(c.msdsPct) : null;
@@ -352,17 +365,17 @@ const HC = (function () {
     return { pct, rows };
   }
 
-  function hwaryungCell(c) {
+  function hwaryungCell(c, compact) {
     const h = c.hwaryung || {};
     const a = h.accident || {};
     const parts = [];
     if (h.toxic === 'y') parts.push(badge(h.regNo ? `인체등유해성 ${h.regNo}` : '인체등유해성물질', 'yes'));
     else if (h.toxic === 'n') parts.push(badge('비대상', 'no'));
     else parts.push(badge('확인', 'mid'));
-    if (h.limit) parts.push(`<span class="block text-[10.5px] text-slate-600 mt-0.5">함량기준 ${esc(h.limit)}</span>`);
+    if (!compact && h.limit) parts.push(`<span class="block text-[10.5px] text-slate-600 mt-0.5">함량기준 ${esc(h.limit)}</span>`);
     if (a.designated) {
       parts.push(badge(`사고대비 ${a.lower ? a.lower + '/' + a.upper + 't' : (a.pct ? a.pct + '%' : '')}`, 'mid'));
-      if (a.limitText) parts.push(`<span class="block text-[10.5px] text-slate-600 mt-0.5">함량기준 ${esc(a.limitText)}</span>`);
+      if (!compact && a.limitText) parts.push(`<span class="block text-[10.5px] text-slate-600 mt-0.5">함량기준 ${esc(a.limitText)}</span>`);
     }
     return parts.join(' ');
   }
@@ -373,9 +386,9 @@ const HC = (function () {
     const a = h.accident || {};
     const s = c.sanan || {};
     const lines = [];
-    if (h.toxic === 'y' && h.limit) lines.push(`<span class="block"><b class="text-slate-700">화관법</b> ${esc(h.limit)}</span>`);
-    if (a.designated) lines.push(`<span class="block"><b class="text-slate-700">사고대비</b> ${esc(a.pct ? a.pct + '% 이상' : (a.limitText || ''))}</span>`);
-    if (s.limit) lines.push(`<span class="block"><b class="text-slate-700">산안법</b> ${esc(s.limit)}${s.special === 'y' ? ' <span class="text-[9.5px] text-rose-600">특별관리</span>' : ''}</span>`);
+    if (h.toxic === 'y' && h.limit) lines.push(`<span class="block" title="${esc(h.limit)}"><b class="text-slate-700">화관법</b> ${esc(limitShort(h.limit))}<span class="text-[9.5px] text-slate-400"> 이상</span></span>`);
+    if (a.designated) lines.push(`<span class="block" title="${esc(a.limitText || '')}"><b class="text-slate-700">사고대비</b> ${esc(a.pct ? a.pct + '%' : '—')}<span class="text-[9.5px] text-slate-400"> 이상</span></span>`);
+    if (s.limit) lines.push(`<span class="block"><b class="text-slate-700">산안법</b> ${esc(s.limit)}${s.special === 'y' ? ' <span class="text-[9.5px] text-rose-600">특별</span>' : ''}</span>`);
     if (!lines.length) lines.push('<span class="text-[10.5px] text-slate-400">—</span>');
     const cmp = msdsCompare(c);
     if (cmp) {
@@ -515,7 +528,7 @@ const HC = (function () {
           <span class="block text-[9.5px] text-slate-400">${esc(c.group || '')}${c.kreach && c.kreach.ke ? ' · ' + esc(c.kreach.ke) : ''}</span></td>
         <td class="mono">${esc(c.cas)}</td>
         <td class="mono">${esc(msdsPct(c))}</td>
-        <td>${hwaryungCell(c)}</td>
+        <td>${hwaryungCell(c, true)}</td>
         <td>${limitCell(c)}</td>
         <td>${sananCell(c)}</td>
         <td>${dangerCell(c)}</td>
@@ -534,7 +547,7 @@ const HC = (function () {
       <div id="chemTableWrap">
         <table id="chemTable">
           <thead><tr>
-            <th>물질명</th><th>CAS No.</th><th>함유량</th><th>화관법<br><span class="font-normal text-[9.5px]">고유번호·함량기준</span></th><th>함량기준(%)<br><span class="font-normal text-[9.5px]">화관법·사고대비·산안법</span></th><th>산안법</th><th>위험물안전관리법</th><th>고압가스</th><th>환경법</th><th>관리의무</th>
+            <th>물질명</th><th>CAS No.</th><th>함유량</th><th>화관법<br><span class="font-normal text-[9.5px]">고유번호·지정</span></th><th>함량기준(%)<br><span class="font-normal text-[9.5px]">이상이면 규제</span></th><th>산안법</th><th>위험물안전관리법</th><th>고압가스</th><th>환경법</th><th>관리의무</th>
           </tr></thead>
           <tbody>${rows}</tbody>
         </table>
