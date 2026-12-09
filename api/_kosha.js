@@ -214,8 +214,10 @@ async function searchKosha(query, opts) {
         return a === b || (a.length >= 7 && b.length >= 7 && (a.includes(b) || b.includes(a)));
       });
       if (target) {
-        if (!target.excerpt) target.excerpt = row.excerpt;
-        if (!target.section && row.section) target.section = row.section;
+        const ex = row.excerpt || '';
+        const good = ex.length >= 50 && !/^연관검색어/.test(ex) && !/^목\s*적/.test(ex);
+        if (good && ex.length > (target.excerpt || '').length) target.excerpt = ex;
+        if (!target.section && row.section && row.section.length < 40) target.section = row.section;
         continue;
       }
       if (guides.length >= limit) continue;
@@ -256,7 +258,7 @@ async function searchKosha(query, opts) {
       date: g.date || '',
       section: g.section || '',
       excerpt: g.excerpt || '',
-      summary: g.summary ? String(g.summary).slice(0, 220) : '',
+      summary: g.summary && !/^연관검색어/.test(g.summary) ? String(g.summary).slice(0, 220) : '',
       url: g.url || PORTAL_URL,
       source: g.source || 'index'
     })),
