@@ -34,7 +34,7 @@ const HAI = (function () {
     <span class="text-[12.5px] font-bold whitespace-nowrap">HSE AI</span>
   </button>
 
-  <section id="hseAgentPanel" class="hidden fixed inset-x-2 bottom-2 sm:inset-auto sm:right-5 sm:bottom-24 z-[56] bg-white rounded-2xl border border-slate-200 shadow-2xl overflow-hidden flex flex-col" style="max-height:min(80vh,660px);" aria-label="HSE AI 어시스턴트 대화창">
+  <section id="hseAgentPanel" class="hidden fixed inset-x-2 bottom-2 sm:inset-auto sm:right-5 sm:bottom-24 sm:w-[400px] lg:w-[430px] z-[56] bg-white rounded-2xl border border-slate-200 shadow-2xl overflow-hidden flex flex-col" style="max-height:min(80vh,660px);" aria-label="HSE AI 어시스턴트 대화창">
     <div class="px-3.5 py-3 bg-navy-900 text-white flex items-start justify-between gap-2 shrink-0">
       <div class="min-w-0">
         <p class="text-[13.5px] font-bold flex items-center gap-1.5">
