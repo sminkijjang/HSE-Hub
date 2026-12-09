@@ -325,15 +325,20 @@ async function searchKorean(q, notes) {
       for (const t of strong) {
         if (!hay.includes(t)) continue;
         hits++;
-        const inTitle = normKO(a.title).includes(t) ? 2 : 0;
+        const inTitle = normKO(a.title).includes(t) ? 6 : 0;
         score += (t.length >= 4 ? 4 : t.length >= 3 ? 3 : 2) + inTitle;
       }
       if (!hits) continue;
+      const nq0 = normKO(q);
+      if (nq0.length >= 2) {
+        const occ = hay.split(nq0).length - 1;
+        score += Math.min(occ, 6) * 1.5;
+      }
       score += law.rank / 400;
       scored.push({ a, score });
     }
     scored.sort((x, y) => y.score - x.score);
-    return scored.slice(0, 5).map(({ a, score }) => ({
+    return scored.slice(0, 6).map(({ a, score }) => ({
       law: law.name,
       lawId: law.id,
       kind: law.kind,
@@ -413,7 +418,7 @@ async function searchEcFR(q, notes) {
     if (title === '29') score += 2;
     if (section.startsWith('1910.')) score += 2;
     else if (section.startsWith('1926.')) score += 1;
-    if (!score) continue;
+    if (score < 6) continue;
     seen.add(key);
     out.push({
       agency: title === '40' ? 'EPA' : 'OSHA',
