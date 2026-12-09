@@ -425,7 +425,7 @@ function buildTabs(q, opts) {
   if (o.chem) tabs.push({ label: '화학물질·MSDS', tab: 'chem', q: o.chem });
   if (o.accident) tabs.push({ label: '최근 사고 (1년)', tab: 'recent' });
   if (o.lessons) tabs.push({ label: '사고사례·Lessons', tab: 'lessons' });
-  if (o.briefing) tabs.push({ label: '법규·뉴스 브리핑', tab: 'briefing', q: o.briefing });
+  if (o.briefing) tabs.push({ label: '법규·뉴스 브리핑', tab: 'briefing' });
   if (!tabs.length) tabs.push({ label: '법규·조문 검색', tab: 'laws', q: q.slice(0, 40) });
   return tabs;
 }
@@ -519,7 +519,15 @@ async function answer(question) {
   const bullets = [];
   let headline = '';
 
-  if (topics.length && topics[0].headline) {
+  const lawExplicit = hasAny(q, ['법령', '법률', '조문', '조', '규칙', '의무', '기준', '주기', '점검', '검사', '허가', '신고', '교육', '평가', '측정', '설치', '보고']);
+  const accidentFirst = wantAccident && accidents.length > 0 && !lawExplicit;
+
+  if (accidentFirst) {
+    const a0 = accidents[0];
+    const types = [...new Set(accidents.map((a) => a.type))].join('·');
+    headline = `최근 1년 공개자료에서 ${types ? '「' + types + '」 ' : ''}사고 ${accidents.length}건을 확인했습니다. 가장 최근은 ${String(a0.date).replace(/-/g, '.')} ${clip(a0.title, 70)} (${a0.casualties})입니다.`;
+    accidents.slice(1, 5).forEach((a) => bullets.push(`${String(a.date).replace(/-/g, '.')} ${a.title} — ${a.casualties} · ${a.location || a.industry || ''}${a.isMajor ? ' (주요 이슈)' : ''}`));
+  } else if (topics.length && topics[0].headline) {
     headline = topics[0].headline;
   }
 
@@ -534,12 +542,12 @@ async function answer(question) {
     const line = `${c.name}${c.cas ? '(' + c.cas + ')' : ''}은(는)${parts.length ? ' ' + parts.join(' · ') + ' 규제 대상입니다.' : ' 국내 화학물질 규제 정보를 확인했습니다.'}`;
     headline = headline ? headline + ' ' + line : line;
     chemPoints(c).slice(0, 6).forEach((p) => bullets.push(p));
-  } else if (topics.length) {
+  } else if (topics.length && !accidentFirst) {
     const t = topics[0];
     (t.summary || []).slice(0, 2).forEach((s) => bullets.push(clip(s, 300)));
   }
 
-  if (!bullets.length && wantAccident && accidents.length) {
+  if (!bullets.length && accidents.length && !accidentFirst) {
     bullets.push(`최근 1년 공개자료에서 조건에 맞는 사고 ${accidents.length}건을 확인했습니다.`);
     accidents.slice(0, 3).forEach((a) => bullets.push(`${a.date.replace(/-/g, '.')} ${a.title} — ${a.casualties}${a.isMajor ? ' (주요 이슈)' : ''}`));
   }
