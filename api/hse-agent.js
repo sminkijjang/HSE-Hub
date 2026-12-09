@@ -234,11 +234,30 @@ function detectChem(q) {
   return hits.slice(0, 3);
 }
 
+/* 질문에 들어 있는 구체적 복합명사 — 주제(keyword)보다 좁은 범위라 주제 요약으로 답하면 안 되는 말들.
+   예: '강관비계'는 '비계'를 키워드로 가진 '추락방지' 주제에 빨려 들어가면 규칙 제59~62조를 놓친다. */
+const SPECIFIC_COMPOUNDS = [
+  '강관비계', '시스템비계', '시스템 비계', '달비계', '이동식비계', '이동식 비계', '틀비계', '쌍줄비계',
+  '외줄비계', '내부비계', '말비계', '비계공', '작업발판', '안전난간', '개구부', '고소작업대'
+];
+
+function specificCompoundsIn(q) {
+  const nq = norm(q);
+  return SPECIFIC_COMPOUNDS.filter((k) => nq.indexOf(norm(k)) > -1);
+}
+
 function detectTopics(q, terms) {
   const nq = norm(q);
   const tokenSet = new Set(terms.map((t) => norm(t)).filter((t) => t.length >= 2));
+  const specific = specificCompoundsIn(q);
   const scored = [];
   LAWS.topics.forEach((t) => {
+    /* 구체 복합명사가 질문에 있는데 그 주제의 키워드가 그 말을 담고 있지 않으면 주제 요약으로 답하지 않는다. */
+    if (specific.length) {
+      const kws = (t.keywords || []).map(norm);
+      const covers = specific.some((sp) => kws.some((k) => k.indexOf(norm(sp)) > -1 || norm(sp).indexOf(k) > -1 && norm(sp).length > k.length + 1));
+      if (!covers) return;
+    }
     let s = 0;
     (t.keywords || []).forEach((k) => {
       const nk = norm(k);
@@ -804,7 +823,8 @@ async function answer(question) {
     return n.length >= 3 && !WEAK.has(n) && !STOP.has(n);
   }), (t) => norm(t));
   phrases.sort((a, b) => norm(b).length - norm(a).length);
-  let liveQuery = phrases[0] || tokens[0] || '';
+  const specificInQuery = specificCompoundsIn(q);
+  let liveQuery = specificInQuery[0] || phrases[0] || tokens[0] || '';
   if (kosha.length && liveQuery) {
     const best = KOSHA.guides.find((g) => g.code === kosha[0].code);
     if (best && norm(best.name).indexOf(norm(liveQuery)) === -1) {
@@ -857,6 +877,13 @@ async function answer(question) {
     accidents.slice(1, 5).forEach((a) => bullets.push(`${String(a.date).replace(/-/g, '.')} ${a.title} — ${a.casualties} · ${a.location || a.industry || ''}${a.isMajor ? ' (주요 이슈)' : ''}`));
   } else if (topics.length && topics[0].headline) {
     headline = topics[0].headline;
+  } else if (legal.length) {
+    /* 주제 요약 없이 조문 근거로 답하는 경우 — 첫 조문과 KOSHA 지침을 먼저 제시 */
+    const l0 = legal[0];
+    const kg = kosha[0];
+    headline = `「${clip(q, 40)}」은(는) ${l0.law} ${l0.article || ''}(${l0.title || ''})`
+      + (kg ? `과 KOSHA ${kg.code ? kg.code + ' ' : ''}${kg.name}` : '')
+      + '에서 확인합니다.';
   }
 
   if (chems.length) {
