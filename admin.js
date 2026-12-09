@@ -483,6 +483,7 @@ const HA = (function () {
 
     const rows = members.length ? members.map((m) => {
       const name = m.display_name || m.email || '(이름 없음)';
+      const sub = m.email && m.email !== name ? m.email : (m.email ? '' : '—');
       const locked = m.role === 'super_admin' && (m.user_id === '00000000-0000-0000-0000-000000000000' || (m.email || '').toLowerCase() === 'user@example.com' || (m.email || '').toLowerCase() === 'user@example.com');
       const opts = ROLE_OPTIONS.map((o) => `<option value="${o.key}" ${m.role === o.key ? 'selected' : ''}>${o.label}</option>`).join('');
       return `<tr class="border-b border-slate-100">
@@ -491,7 +492,7 @@ const HA = (function () {
             <span class="font-semibold text-slate-800">${esc(name)}</span>
             <span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold border ${ROLE_BADGE[m.role] || 'bg-slate-100 text-slate-600 border-slate-200'}">${esc((ROLE_OPTIONS.find((o) => o.key === m.role) || {}).label || m.role)}</span>
           </div>
-          <p class="text-[10.5px] text-slate-400 truncate max-w-[220px]">${esc(m.email || '—')}</p>
+          <p class="text-[10.5px] text-slate-400 truncate max-w-[220px]">${esc(sub)}</p>
         </td>
         <td class="py-2 pr-2 align-middle text-slate-600">${esc(PROVIDER_LABEL[m.provider] || m.provider || '-')}</td>
         <td class="py-2 pr-2 align-middle text-slate-500 whitespace-nowrap">${esc(dateOnly(m.created_at))}</td>

@@ -326,6 +326,7 @@ language plpgsql
 security definer
 set search_path = public, extensions
 as $$
+#variable_conflict use_column
 declare
   v_mode text := coalesce((select member_approval_mode from public.site_settings where id = 1), 'auto');
 begin
@@ -357,7 +358,8 @@ begin
 
   return query
   select mp.user_id, mp.display_name, mp.email, mp.provider, mp.role,
-         mp.created_at, mp.updated_at, u.last_sign_in_at
+         u.created_at,             -- 가입일은 Auth 계정 생성일
+         mp.updated_at, u.last_sign_in_at
     from public.member_profiles mp
     join auth.users u on u.id = mp.user_id
    order by case mp.role
