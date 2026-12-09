@@ -83,7 +83,8 @@ function findLocal(q) {
       [s.ko, s.en, ...formulaParts(s.formula), ...(s.aliases || [])].some((k) => {
         const kk = norm(k);
         if (!kk) return false;
-        if (/[가-힣]/.test(n)) return kk.includes(n) || n.includes(kk) || kk.replace(/[()]/g, '') === n;
+        /* 한글은 입력어 전체에 수록명이 들어있을 때(액체염소)만 인정 — 2글자 이름(염소)이 '과염소산나트륨'에 걸리지 않도록 3자 이상만 부분일치 */
+        if (/[가-힣]/.test(n)) return kk.includes(n) || (n.includes(kk) && kk.length >= 3) || kk.replace(/[()]/g, '') === n;
         return n.length >= 4 && (kk.includes(n) || n.includes(kk));
       })
     );

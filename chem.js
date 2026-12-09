@@ -131,7 +131,7 @@ const HC = (function () {
         <div class="mt-3">
           <label for="chemInput" class="sr-only">화학물질명 또는 CAS 번호</label>
           <textarea id="chemInput" rows="2" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="none" data-lpignore="true" data-1p-ignore="true" data-form-type="other"
-            placeholder="예: 벤젠, 71-43-2, 황산, 톨루엔, 7664-93-9  (쉼표·세미콜론·줄바꿈으로 구분해 여러 개 동시 조회)"
+            placeholder="예: 벤젠, 71-43-2, 황산, 톨루엔, 7664-93-9  (쉼표·세미콜론·줄바꿈으로 구분 · Enter로 바로 조회, Shift+Enter는 줄바꿈)"
             class="w-full bg-white text-sm text-navy-900 placeholder-slate-400 px-3.5 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500 transition resize-y"></textarea>
           <div id="chemChips" class="mt-2 flex flex-wrap items-center gap-1.5"></div>
           <div class="mt-2.5 flex flex-wrap items-center gap-2">
@@ -213,7 +213,14 @@ const HC = (function () {
   function bind() {
     const input = $('chemInput');
     input.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); search(); }
+      if (e.key !== 'Enter') return;
+      /* 한글·중국어 IME 조합 중의 Enter는 조합 확정용 — 검색하지 않는다. */
+      if (e.isComposing || e.keyCode === 229) return;
+      /* Shift+Enter는 줄바꿈(여러 물질 입력), Enter 단독·Ctrl/Cmd+Enter는 바로 조회 */
+      if (e.shiftKey) return;
+      e.preventDefault();
+      switchMode('text');
+      search();
     });
     $('chemChips').addEventListener('click', (e) => {
       const b = e.target.closest('button[data-q]');

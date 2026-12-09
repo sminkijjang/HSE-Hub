@@ -905,7 +905,14 @@ const HB = (function () {
   /* ---------------- bind ---------------- */
   function bindUi() {
     const s = $('boardSearch');
-    if (s) s.addEventListener('input', (e) => onSearch(e.target.value));
+    if (s) {
+      s.addEventListener('input', (e) => onSearch(e.target.value));
+      s.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return;
+        e.preventDefault();
+        onSearch(s.value);
+      });
+    }
     document.querySelectorAll('input[name="wcat"]').forEach((el) => {
       el.addEventListener('change', refreshWriteHints);
     });

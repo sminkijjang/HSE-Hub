@@ -181,6 +181,7 @@ tailwind.config = {
           <label for="searchInput" class="sr-only">브리핑·사고사례 통합 검색</label>
           <input type="text" id="searchInput" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-form-type="other" aria-autocomplete="none"
                  oninput="HU.onSearch(this.value)"
+                 onkeydown="if(event.key==='Enter'&&!event.isComposing){event.preventDefault();HU.onSearch(this.value);}"
                  placeholder="법령·물질·사고명 검색 (예: 화관법, 암모니아, PSM)"
                  class="w-full bg-navy-800/90 text-sm text-white placeholder-slate-400 pl-10 pr-9 py-2.5 rounded-xl border border-slate-700 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500 transition">
           <button id="clearSearchBtn" onclick="HU.clearSearch()" class="hidden absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white" aria-label="검색어 지우기">

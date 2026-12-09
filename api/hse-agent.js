@@ -240,6 +240,8 @@ function asciiKeyHit(key, raw, low) {
 function detectChem(q) {
   const nq = norm(q);
   const low = lowerAscii(q);
+  /* 조사·어미를 뗀 토큰 — 2글자 물질명(염소·황산·벤젠)은 이 토큰과 통째로 같을 때만 인정한다. */
+  const qTokens = new Set(tokenize(q).map((t) => norm(t)));
   const hits = [];
   for (const e of CHEM_INDEX) {
     if (e.key.length < 2) continue;
@@ -248,6 +250,9 @@ function detectChem(q) {
     if (ASCII_KEY.test(e.key)) {
       /* 영문명·별칭·화학식 — 대소문자 무시 + 영숫자 경계 검사(조사가 붙어도 인정) */
       if (asciiKeyHit(e.key, q, low)) score = e.key.length + (e.key.length <= 3 ? 4 : 3);
+    } else if (e.key.length <= 2) {
+      /* '과염소산나트륨'을 '염소'로 답하지 않도록 2글자 한글명은 부분일치를 인정하지 않는다. */
+      if (qTokens.has(e.key)) score = e.key.length + 4;
     } else if (nq.indexOf(e.key) > -1) {
       score = e.key.length + (e.key.length >= 4 ? 2 : 0);
     }
