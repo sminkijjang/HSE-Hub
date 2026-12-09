@@ -12,7 +12,7 @@
 .
 ├── index.html               # 전체 앱 (스타일·렌더링·계산기·체크리스트·페이지네이션)
 ├── settings.js              # 사이트 설정 로더 (Supabase site_settings + localStorage 캐시)
-├── admin.js                 # ⚙️ 관리자 모드 (레이아웃·메뉴·티커·AI 설정)
+├── admin.js                 # ⚙️ 관리자 모드 (레이아웃·메뉴·티커·AI 설정·회원 등급)
 ├── agent.js                 # 🤖 HSE AI 어시스턴트 플로팅 대화창
 ├── laws.js                  # 법규·조문 통합 검색 & 검토 보고서 모듈
 ├── chem.js                  # 화학물질 규제·MSDS 분석 모듈 (표·CSV·PDF·이력)
@@ -206,9 +206,17 @@
 - 헤더의 **관리자 모드** 버튼 → 관리자 코드(게시판 공지 작성에 쓰는 코드와 동일) 또는 관리자 이메일 로그인(`user@example.com`, `hse_is_admin()`)으로 잠금 해제.
 - 설정은 Supabase **`public.site_settings`** 1행에 저장됩니다(모든 방문자 SELECT 허용 / 쓰기는 `hse_save_site_settings` RPC로 관리자만). localStorage 캐시를 병행해 새로고침·다른 기기에서도 동일하게 적용됩니다.
 - 관리 항목: 사이트 제목·부제목, KPI 카드·사이드바 표시, 기본 페이지당 개수, 강조 컬러 테마, 탭 노출/이름/순서, 「오늘의 핵심」 티커 문구, 브리핑·사고사례 숨김/상단 고정, AI 에이전트 이름·인사말.
-- DB 설정 SQL: `supabase/site_settings.sql` (테이블·RLS·RPC 2종).
+- DB 설정 SQL: `supabase/site_settings.sql` (테이블·RLS·RPC 2종), `supabase/member_roles.sql` (회원·등급).
 
-### 3) 🤖 HSE AI 어시스턴트 (`agent.js` + `api/hse-agent.js`)
+### 3) 👥 회원제 · 관리자 등급 (`supabase/member_roles.sql`)
+- 등급: **👑 최고관리자(super_admin)** · **🛡️ 운영관리자(admin)** · **⭐ 정회원(member)** · **⏳ 승인대기(pending)** · **🚫 이용정지(suspended)**. 비로그인 방문자는 기존처럼 공개 탭과 자유게시판(게스트 닉네임+비번)을 씁니다.
+- 회원 프로필은 `public.member_profiles`(user_id, display_name, email, provider, role)에 있고, 로그인·가입 때 `sync_my_member_profile` RPC(및 `auth.users` 트리거)가 자동으로 동기화합니다.
+- 가입 승인 방식은 `site_settings.member_approval_mode` = `auto`(가입 시 자동 정회원, **기본값**) / `manual`(관리자 승인 후 정회원). 관리자 모드 「👥 회원·등급 관리」에서 클릭 한 번으로 바꿉니다.
+- 로그인 상태 표시(게시판·화학물질 탭)에 닉네임 옆 **등급 배지**가 붙고, 승인대기·이용정지는 글·댓글 작성과 화학물질 이력 저장이 막히며 안내 문구가 표시됩니다.
+- 권한: 최고관리자 = 사이트 설정·레이아웃·테마·가입 방식·회원 등급·공지·모든 글 / 운영관리자 = 공지 작성·게시글·댓글 관리(수정·삭제) / 정회원 = Q&A·현장사례 글쓰기·댓글·이력 저장. 운영관리자가 관리자 모드에 들어가면 레이아웃·회원 등급은 잠금 안내가 뜹니다.
+- RPC: `hse_list_members` · `hse_update_member_role`(자기 자신 최고관리자 강등 방지) · `hse_set_member_approval_mode` · `hse_admin_access` · `hse_my_role` · `hse_is_super` · `hse_can_post`. 사이트 설정 저장(`hse_save_site_settings`)은 최고관리자 전용입니다.
+
+### 4) 🤖 HSE AI 어시스턴트 (`agent.js` + `api/hse-agent.js`)
 - 우측 하단 플로팅 버튼으로 어디서든 열고 닫는 대화형 창. 빠른 질문 칩 4개(법규·화학물질·사고사례·KOSHA GUIDE) 제공.
 - `POST /api/hse-agent` `{ "question": "…" }` → 의도를 분류하고 `data/hseData.json`(브리핑·최근사고·Lessons), `data/lawsData.json` + `/api/law-search` 실시간 법령, `data/koshaGuides.json`, `data/chemData.json` + `/api/chem-search`를 조회·결합합니다.
 - 응답은 **① 핵심 답변 → ② 근거 법령(의무) / KOSHA GUIDE(권고) → ③ 원문 링크·해당 탭 바로가기** 구조입니다. 유료 API 키 없이 내장 엔진으로 동작하며, Vercel 환경변수에 `GEMINI_API_KEY` 또는 `OPENAI_API_KEY`가 있으면 핵심 답변 문장만 자연어로 다듬습니다.
