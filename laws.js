@@ -498,13 +498,17 @@ const HL = (function () {
 
     /* 핵심 의무·수치 — 실시간 현행 조문 우선, 없으면 큐레이션 */
     const items = [];
+    /* 실시간 조문에 수치·주기가 없으면 큐레이션 주기 표기를 빌려온다 */
+    const curatedOf = (lawName, no) => (m.domItems || []).find((d) => norm(d.law.name) === norm(lawName) && norm(d.art.no) === norm(no));
     ld.slice(0, 5).forEach((x) => {
       const core = (x.keyClauses || [])[0];
+      const figs = (x.figures || []).slice(0, 4);
+      const cur = curatedOf(x.law, x.no);
       items.push({
         head: `${x.law} ${x.no}(${x.title || ''})`,
         shortHead: `${shortLaw(x.law)} ${x.no}`,
         body: (core && core.text) || x.excerpt || '',
-        figures: (x.figures || []).slice(0, 4),
+        figures: figs.length ? figs : (cur && cur.art.period && cur.art.period.length <= 30 ? [cur.art.period] : []),
         url: lawArticleUrl(x.law, x.no) || x.url
       });
     });
