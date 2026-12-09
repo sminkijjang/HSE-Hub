@@ -587,8 +587,8 @@
       "rootCause": "공정 위험성평가와 운전절차 미비, 경보·안전 인터록 미작동, 비용 절감과 생산 압박 속 안전문화 붕괴, 임시 사무실을 위험구역에 배치한 배치(layout) 관리 실패가 함께 작용했다.",
       "sifPerspective": "SIF(15명). 에너지원은 탄화수소 증기운의 폭발이다. 방호벽은 ① 액위·온도 제어 ② 고압경보·인터록 ③ 릴리프·플레어 ④ 점화원 통제 ⑤ 인원 배치(임시 사무실) 분리. ①~③이 연쇄적으로 무너지고 ⑤가 부재해 폭발이 곧바로 인명피해로 이어졌다. '공정안전 방호벽은 하나가 아니라 층으로 설계해야 한다'는 교훈의 원형이다.",
       "prevention": "공정 위험성평가(HAZOP)와 실제성 있는 운전절차, 안전 인터록·경보의 주기적 시험, 위험구역 내 상주 인원·임시 사무실 배치 금지, 경영진의 안전문화 진단과 생산 압박 관리를 실시한다. PSM 12요소를 실질적으로 이행한다.",
-      "sourceName": "U.S. Chemical Safety Board (CSB) · BP Texas City 조사",
-      "sourceUrl": "https://www.csb.gov/bp-america-texas-city-refinery-explosion/",
+      "sourceName": "U.S. Chemical Safety Board (CSB) · BP Texas City 최종보고서 (2007)",
+      "sourceUrl": "https://www.csb.gov/assets/1/20/csbfinalreportbp.pdf?13841=",
       "tags": [
         "PSM",
         "폭발",
