@@ -485,6 +485,13 @@ const HL = (function () {
       .replace(/산업안전보건법 시행령/g, '산안법 시행령')
       .replace(/산업안전보건법/g, '산안법');
     const trim = (v, n) => { const x = String(v == null ? '' : v).replace(/\s+/g, ' ').trim(); return x.length > n ? x.slice(0, n - 1) + '…' : x; };
+    /* KOSHA 카드 본문이 작성자·개정 이력 머리말뿐이면 요약 대신 안내 문구 */
+    const koshaBrief = (g) => {
+      const b = String(koshaBody(g) || g.summary || '').trim();
+      if (!b) return '권고 기술지침';
+      if (/작성자|개정자|개정\s*경과|연혁/.test(b.slice(0, 90))) return '권고 기술지침 — 상세 절차는 ④ 본문·공단 포털 원문 참조';
+      return b;
+    };
 
     /* 핵심 의무·수치 — 실시간 현행 조문 우선, 없으면 큐레이션 */
     const items = [];
@@ -560,7 +567,7 @@ const HL = (function () {
         </div>
         <div class="rounded-xl border border-emerald-200 bg-emerald-50/60 p-3">
           <p class="text-[11px] font-bold text-emerald-900">📘 KOSHA GUIDE · 권고 <span class="font-normal">${koshaCount}건</span></p>
-          <p class="mt-1 text-[11.5px] text-slate-700 leading-relaxed break-keep">${koshaTop ? esc(`${koshaTop.code || ''} ${koshaTop.name} — ${trim(koshaBody(koshaTop) || koshaTop.summary || '권고 기술지침(본문은 공단 포털에서 확인)', 80)}`) : '권고 지침 미검출'}</p>
+          <p class="mt-1 text-[11.5px] text-slate-700 leading-relaxed break-keep">${koshaTop ? esc(`${koshaTop.code || ''} ${koshaTop.name} — ${trim(koshaBrief(koshaTop), 80)}`) : '권고 지침 미검출'}</p>
         </div>
       </div>
       <p class="mt-2 text-[11px] text-slate-500 leading-relaxed break-keep">적용 순서 — ① 국내 조문은 법적 의무(위반 시 제재·과태료) ② 해외 기준(eCFR·OSHA)은 성능·서면절차를 비교하는 참고 ③ KOSHA GUIDE는 의무를 구현하는 권고 기술지침입니다.</p>`;
@@ -819,7 +826,7 @@ const HL = (function () {
       arr.push({ url, label, meta });
     };
     if (scopeIncluded('kr')) {
-      domAll(m).forEach((it) => push(lawRefs, it.url, `${it.lawName} ${it.no}`, `${it.kind || HIER[it.hier] || ''}${it.eff ? ' · 시행 ' + it.eff : ''}`));
+      domAll(m).forEach((it) => push(lawRefs, it.url, `${it.lawName} ${it.no}`, `${it.kind || HIER[it.hier] || ''}${it.eff ? ' · 시행 ' + String(it.eff).replace(/^(\d{4})(\d{2})(\d{2})$/, '$1-$2-$3') : ''}`));
     }
     if (scopeIncluded('intl')) {
       m.intlItems.forEach((it) => {
