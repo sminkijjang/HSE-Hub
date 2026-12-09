@@ -73,6 +73,7 @@ const HC = (function () {
   #chemTable td{padding:8px 9px;border-top:1px solid #EEF2F7;vertical-align:top;background:#fff}
   #chemTable tbody tr:nth-child(even) td{background:#FAFBFC}
   #chemTable td.chem-name{position:sticky;left:0;background:inherit;z-index:1;min-width:150px;box-shadow:1px 0 0 #E2E8F0}
+  #chemTable td.mono{white-space:nowrap}
   #chemTable tbody tr:nth-child(even) td.chem-name{background:#FAFBFC}
   .chem-badge{display:inline-block;font-size:10px;line-height:1.35;padding:1px 5px;border-radius:5px;font-weight:600;white-space:nowrap}
   .chem-yes{background:#FEF2F2;color:#B91C1C;border:1px solid #FECACA}
@@ -760,13 +761,13 @@ const HC = (function () {
         if (seen.has(cas)) continue;
         seen.add(cas);
         // 이름: 같은 줄에서 CAS 앞부분, 없으면 이전 줄
-        let name = line.split(cas)[0]
+        let name = line.slice(0, line.indexOf(cas))
           .replace(/[|│┃]/g, ' ')
-          .replace(/\b\d+(\.\d+)?\s*%/g, ' ')
-          .replace(/[\d.,]+/g, ' ')
+          .replace(/\d+(\.\d+)?\s*%/g, ' ')
           .replace(/\s{2,}/g, ' ')
           .trim();
-        name = name.replace(/^[-–:：·ㆍ\s]+/, '').replace(/[-–:：·ㆍ\s]+$/, '');
+        // 열 구분용으로 붙은 꼬리 숫자만 제거 (2-부톡시에탄올 같은 위치번호는 유지)
+        name = name.replace(/(?:\s+\d+(\.\d+)?)+\s*$/, '').replace(/^[-–:：·ㆍ\s]+/, '').replace(/[-–:：·ㆍ\s]+$/, '').trim();
         if (name.length < 2 || /^[A-Za-z]{0,1}$/.test(name)) {
           const prev = (lines[i - 1] || '').replace(/[|│┃]/g, ' ').replace(/\s{2,}/g, ' ').trim();
           if (prev && prev.length > 1 && !/\d{2,7}-\d{2}-\d/.test(prev)) name = prev.slice(0, 60);

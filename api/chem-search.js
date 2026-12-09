@@ -163,7 +163,7 @@ async function resolveOne(item) {
 
   return {
     input: q, status: 'unknown',
-    notes: ['DB·PubChem에서 확인되지 않았습니다. 물질명 표기(국문/영문)나 CAS 번호를 확인해 다시 조회하세요.'],
+    notes: ['DB·PubChem에서 확인되지 않았습니다. PubChem은 영문명·CAS만 인식하므로 영문명이나 CAS 번호로 다시 조회해 보세요.'],
     links: linksFor(q, casOf(q)),
     file: fromFile,
   };
