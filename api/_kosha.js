@@ -112,8 +112,8 @@ const PARTICLE = '을|를|이|가|은|는|의|에|와|과|로|도|만|께|서|�
 function termPattern(term) {
   const chars = Array.from(term).map(escRe).join('\\s*');
   if (Array.from(term).length > 2) return chars;
-  // 2글자 이하 토큰은 뒤에 조사·공백·문장부호가 와야 단어로 인정한다(설계단계 ≠ 계단, 구조도 ≠ 조도)
-  return chars + '(?=$|[^가-힣]|' + PARTICLE + ')';
+  // 2글자 이하 토큰은 단어의 앞이나 뒤에 걸쳐야 인정한다(가설계단·조도계 ○, 설계단계 ✗)
+  return '(?:^|[^가-힣a-z0-9])' + chars + '|' + chars + '(?=$|[^가-힣]|' + PARTICLE + ')';
 }
 
 function searchStatic(query, limit) {
