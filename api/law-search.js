@@ -260,6 +260,16 @@ function asArray(v) {
   return Array.isArray(v) ? v : [v];
 }
 
+/* 국내 조문 직행 URL — law.go.kr이 해당 조문을 맨 위에 표시한다 */
+function articleUrl(lawName, no) {
+  const name = String(lawName || '').replace(/\s+/g, '');
+  let art = String(no || '').replace(/\s+/g, '');
+  if (!name || !art) return '';
+  if (!/^제/.test(art)) art = '제' + art;
+  if (!/조$/.test(art)) art = art + '조';
+  return 'https://www.law.go.kr/법령/' + encodeURIComponent(name) + '/' + encodeURIComponent(art);
+}
+
 function lawUrl(law) {
   if (law && law.mst) return 'https://www.law.go.kr/LSW/lsInfoP.do?lsiSeq=' + encodeURIComponent(law.mst);
   return 'https://www.law.go.kr/LSW/lsSc.do?query=' + encodeURIComponent(String((law && law.name) || '').replace(/\s+/g, ''));
@@ -626,7 +636,7 @@ async function searchKorean(q, notes) {
         excerpt: makeExcerpt(keyClauses.length ? keyClauses[0].text : a.text, strong.concat([q]), 260),
         keyClauses,
         figures: figuresOf(a.text),
-        url: lawUrl(law),
+        url: articleUrl(law.name || law.short, a.no) || lawUrl(law),
         score: s
       };
     });

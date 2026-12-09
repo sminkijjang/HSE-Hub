@@ -560,7 +560,7 @@ const HL = (function () {
         </div>
         <div class="rounded-xl border border-emerald-200 bg-emerald-50/60 p-3">
           <p class="text-[11px] font-bold text-emerald-900">📘 KOSHA GUIDE · 권고 <span class="font-normal">${koshaCount}건</span></p>
-          <p class="mt-1 text-[11.5px] text-slate-700 leading-relaxed break-keep">${koshaTop ? esc(`${koshaTop.code || ''} ${koshaTop.name} — ${trim(koshaBody(koshaTop), 80)}`) : '권고 지침 미검출'}</p>
+          <p class="mt-1 text-[11.5px] text-slate-700 leading-relaxed break-keep">${koshaTop ? esc(`${koshaTop.code || ''} ${koshaTop.name} — ${trim(koshaBody(koshaTop) || koshaTop.summary || '권고 기술지침(본문은 공단 포털에서 확인)', 80)}`) : '권고 지침 미검출'}</p>
         </div>
       </div>
       <p class="mt-2 text-[11px] text-slate-500 leading-relaxed break-keep">적용 순서 — ① 국내 조문은 법적 의무(위반 시 제재·과태료) ② 해외 기준(eCFR·OSHA)은 성능·서면절차를 비교하는 참고 ③ KOSHA GUIDE는 의무를 구현하는 권고 기술지침입니다.</p>`;
@@ -654,7 +654,7 @@ const HL = (function () {
           <div class="min-w-0">
             <div class="flex items-center gap-1.5 flex-wrap">
               <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-navy-900 text-white">${esc(it.lawName)}</span>
-              <span class="text-[10px] font-semibold text-slate-500">${esc(it.kind || HIER[it.hier] || '')}${it.eff ? ' · 시행 ' + esc(String(it.eff)) : ''}</span>
+              <span class="text-[10px] font-semibold text-slate-500">${esc(it.kind || HIER[it.hier] || '')}${it.eff ? ' · 시행 ' + esc(String(it.eff).replace(/^(\d{4})(\d{2})(\d{2})$/, '$1-$2-$3')) : ''}</span>
               ${it.source === 'live' ? `<span class="text-[9.5px] font-bold px-1.5 py-0.5 rounded bg-sky-100 text-sky-800 border border-sky-200">실시간 현행 조문</span>` : it.source === 'curation+live' ? `<span class="text-[9.5px] font-bold px-1.5 py-0.5 rounded bg-sky-50 text-sky-800 border border-sky-200">큐레이션 + 현행 조문</span>` : `<span class="text-[9.5px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200">큐레이션</span>`}
             </div>
             <p class="mt-1 text-[13.5px] font-bold text-navy-900 break-keep"><span class="text-orange-700">${esc(it.no)}</span> ${esc(it.title)}</p>
