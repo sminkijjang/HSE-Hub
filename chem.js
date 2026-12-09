@@ -118,9 +118,15 @@ const HC = (function () {
     .print-only{display:block!important}
     #chemReportTitle{display:block!important}
     #chemReport{display:block!important}
+    /* 인쇄에서는 요약·비교표·출처를 앞 페이지에 모아 두고 상세 카드를 뒤에 둔다
+       (카드가 페이지를 거의 다 차지해 출처만 홀로 남는 페이지가 생기는 것을 막는다) */
+    #chemReport{display:flex!important;flex-direction:column}
+    #chemReportTitle{order:0} #chemSummary{order:1} #chemMsdsResult{order:2}
+    #chemTableBlock{order:3;margin-top:0!important} #chemFooter{order:4}
+    #chemCards{order:5;margin-top:8px!important}
     #chemSummary{break-inside:avoid;page-break-inside:avoid}
     /* 9열 비교 요약표 — 인쇄 폭에 고정 배치하고 모든 열을 페이지 안에 넣는다 */
-    #chemTableWrap{overflow:visible!important;border-color:#94A3B8!important}
+    #chemTableWrap{overflow:hidden!important;border-color:#94A3B8!important;border-radius:0!important}
     #chemTable{width:100%!important;min-width:0!important;max-width:100%!important;table-layout:fixed;font-size:8px}
     #chemTable, #chemTable *{font-size:8px!important;line-height:1.35!important}
     #chemTable col.c0{width:12%} #chemTable col.c1{width:8%} #chemTable col.c2{width:5%}

@@ -670,10 +670,9 @@ const HL = (function () {
         <p class="text-[12px] font-medium text-navy-800 leading-relaxed break-keep">${esc(chainText)}</p>
       </div>` : '';
 
-    /* 주제 요약 문단 — 선택한 범위에 속하지 않는 문단(예: 국내법 범위의 '해외에서는…')은 뺀다 */
-    const otherScopeRe = state.scope === 'kr' ? /^(해외|국외|국제|EU|OSHA|EPA|ASME|API|NFPA|eCFR|ISO)/i
-      : state.scope === 'intl' ? /^(국내|우리나라|국내법)/ : null;
-    const bullets = (t ? (t.summary || []) : [])
+    /* 주제 요약 문단 — 국내법 중심 문단이므로 국내법 범위에서만 보여 준다 */
+    const otherScopeRe = state.scope === 'kr' ? /^(해외|국외|국제|EU|OSHA|EPA|ASME|API|NFPA|eCFR|ISO)/i : null;
+    const bullets = (scopeIncluded('kr') && t ? (t.summary || []) : [])
       .filter((b) => !otherScopeRe || !otherScopeRe.test(String(b).trim()))
       .slice(0, 4);
 
@@ -904,6 +903,7 @@ const HL = (function () {
         : `<p class="text-[12.5px] text-slate-500 leading-relaxed break-keep">현행 KOSHA GUIDE ${meta.indexCurrent ? Number(meta.indexCurrent).toLocaleString() + '건' : ''}의 규정명에 「${esc(m.q)}」가 포함된 지침이 없습니다. 법적 의무가 아닌 권고 지침이므로 ②의 법령 조문으로 판단하면 되고, 본문까지 찾으려면 <a href="http://smartsearch.kosha.or.kr/" target="_blank" rel="noopener noreferrer" class="font-semibold text-navy-700 underline">KOSHA 스마트검색</a> 또는 <a href="${esc('https://portal.kosha.or.kr/archive/resources/tech-support/search/all')}" target="_blank" rel="noopener noreferrer" class="font-semibold text-navy-700 underline">공단 포털 기술지원규정 조회</a>를 이용하세요.</p>`);
 
     const metaLine = `정적 인덱스 현행 ${Number(meta.indexCurrent || 0).toLocaleString()}건${meta.indexAbolished ? ' · 폐지 ' + Number(meta.indexAbolished).toLocaleString() + '건' : ''}${meta.collectedAt ? ' · ' + meta.collectedAt + ' 수집' : ''} · 실시간 본문 보완 ${((live.data && live.data.counts && live.data.counts.koshaLive) || 0)}건`;
+    const metaHtml = (live.loading && live.q === m.q && !meta.indexCurrent) ? '' : `<p class="mt-3 text-[10.5px] text-slate-500 leading-relaxed">${esc(metaLine)}</p>`;
 
     const abolishedBlock = lkAbolished.length ? `<div class="mt-3 rounded-xl border border-slate-300 bg-slate-50 p-3">
         <p class="text-[11.5px] font-bold text-slate-600 mb-1.5">🗂 폐지된 지침 <span class="font-normal text-slate-500">${lkAbolished.length}건 · 참고용(권고 건수 제외)</span></p>
@@ -920,7 +920,7 @@ const HL = (function () {
       </div>
       ${body}
       ${abolishedBlock}
-      <p class="mt-3 text-[10.5px] text-slate-500 leading-relaxed">${esc(metaLine)}</p>
+      ${metaHtml}
       ${(live.loading && live.q === m.q) ? `<div class="mt-3 rounded-xl border border-emerald-200 bg-white p-3 text-[11.5px] font-semibold text-emerald-800">KOSHA GUIDE 조회 중…</div>` : ''}
     </div>`;
   }
@@ -960,7 +960,7 @@ const HL = (function () {
       { label: 'OSHA (osha.gov)', url: `https://www.osha.gov/search/site?search_api_fulltext=${e}`, desc: '미국 산업안전보건 기준·해석', kind: 'intl' },
       { label: 'eCFR (ecfr.gov)', url: `https://www.ecfr.gov/search?search%5Bquery%5D=${e}`, desc: '미국 연방규정 원문(29·40 CFR)', kind: 'intl' },
       { label: 'EUR-Lex', url: `https://eur-lex.europa.eu/search.html?text=${e}&scope=EURLEX&type=quick&lang=en`, desc: 'EU 법령 원문(CELEX)', kind: 'intl' }
-    ];
+    ].filter((s) => (s.kind === 'intl' ? scopeIncluded('intl') : scopeIncluded('kr')));
   }
 
   function refGroup(title, arr, icon) {
