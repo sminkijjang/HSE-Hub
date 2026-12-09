@@ -212,7 +212,8 @@ async function searchKosha(query, opts) {
     .replace(/안전기술지침/g, '')
     .replace(/안전보건작업|안전작업/g, '')
     .replace(/에관한|등에관한|관한/g, '')
-    .replace(/지침|규정/g, '');
+    .replace(/지침|규정/g, '')
+    .replace(/[의및등]/g, '');
   const add = (g) => {
     const k = norm(g.code || '') + '|' + norm(g.name);
     if (used.has(k)) return;
