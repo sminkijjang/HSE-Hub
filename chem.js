@@ -1053,16 +1053,36 @@ const HC = (function () {
     } catch (e) { /* 로그인 없이도 동작 */ }
   }
 
+  /* 카카오 로그인 사용자는 이메일이 없을 수 있어 닉네임/이름을 우선 쓴다. */
+  function userName(u) {
+    if (!u) return '';
+    const m = u.user_metadata || {};
+    return m.name || m.preferred_username || m.full_name || m.nickname || m.user_name || m.username || u.email || '카카오 사용자';
+  }
+  function userPic(u) {
+    const m = (u && u.user_metadata) || {};
+    return m.avatar_url || m.picture || m.profile_image_url || '';
+  }
+
   function renderAuth() {
     const bar = $('chemAuthBar');
     if (!bar) return;
     if (state.session && state.session.user) {
-      bar.innerHTML = `<span class="inline-flex items-center gap-1.5 text-emerald-700 font-semibold">✓ ${esc(state.session.user.email)}</span>
+      const u = state.session.user;
+      const pic = userPic(u);
+      bar.innerHTML = `<span class="inline-flex items-center gap-1.5 text-emerald-700 font-semibold">
+          ${pic ? `<img src="${esc(pic)}" alt="" class="w-4 h-4 rounded-full object-cover border border-emerald-200" referrerpolicy="no-referrer">` : '✓'} ${esc(userName(u))}</span>
         <span class="text-slate-400">·</span><span class="text-slate-500">조회·MSDS 이력이 계정에 저장됩니다</span>`;
     } else {
       bar.innerHTML = `<span class="text-slate-600">로그인하면 조회·MSDS 분석 이력이 개인 계정에 저장됩니다.</span>
+        <button type="button" onclick="HC.kakaoLogin()" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold text-[#3C1E1E] hover:brightness-95 transition" style="background:#FEE500">💬 카카오로 로그인</button>
         <button type="button" onclick="HC.login()" class="px-2.5 py-1.5 rounded-lg bg-navy-900 hover:bg-navy-800 text-white text-[11px] font-semibold transition">이메일 로그인</button>`;
     }
+  }
+
+  function kakaoLogin() {
+    if (window.HB && HB.kakaoLogin) HB.kakaoLogin();
+    else toast('게시판 탭에서 카카오 로그인을 시도해 주세요.', 'warn');
   }
 
   function login() {
@@ -1201,7 +1221,7 @@ const HC = (function () {
   return {
     boot, search, openCard, downloadCsv, printReport,
     handleFiles, toggleFileAll, lookupChecked, useNamesOnly,
-    saveCurrent, toggleHistory, openHistory, deleteHistory, login
+    saveCurrent, toggleHistory, openHistory, deleteHistory, login, kakaoLogin
   };
 })();
 window.HC = HC;

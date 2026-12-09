@@ -65,10 +65,22 @@ const HB = (function () {
     try { return localStorage.getItem('hsehub.nick') || ''; } catch (e) { return ''; }
   }
   function setNick(v) { try { localStorage.setItem('hsehub.nick', v); } catch (e) {} }
+  /* 카카오 로그인 사용자: 이메일이 없을 수 있으므로 닉네임 → 이름 → 이메일 순으로 표시명을 정한다. */
+  function userName(u) {
+    if (!u) return '';
+    const m = u.user_metadata || {};
+    return m.name || m.preferred_username || m.full_name || m.nickname || m.user_name || m.username || u.email || '카카오 사용자';
+  }
+  function userPic(u) {
+    const m = (u && u.user_metadata) || {};
+    return m.avatar_url || m.picture || m.profile_image_url || '';
+  }
+  function isKakaoUser(u) {
+    try { return /kakao/i.test((u && u.app_metadata && u.app_metadata.provider) || ''); } catch (e) { return false; }
+  }
   function defaultNick() {
     if (nick()) return nick();
-    const em = state.session && state.session.user && state.session.user.email;
-    if (em) return em.split('@')[0];
+    if (state.session && state.session.user) return userName(state.session.user);
     return '';
   }
   function errMsg(e, fallback) {
@@ -123,8 +135,14 @@ const HB = (function () {
 
   function cleanAuthHash() {
     hasAuthHash = false;
-    history.replaceState(null, '', location.pathname + '#board');
-    if (window.HU && HU.go) HU.go('board');
+    let back = '#board';
+    try {
+      const saved = sessionStorage.getItem('hsehub.afterLogin');
+      if (saved) { back = saved; sessionStorage.removeItem('hsehub.afterLogin'); }
+    } catch (e) {}
+    if (!/^#[a-z]+$/i.test(back)) back = '#board';
+    history.replaceState(null, '', location.pathname + back);
+    if (window.HU && HU.go) { try { HU.go(back.slice(1), true); } catch (e) {} }
     renderAuthBar();
     refreshWriteHints();
     toast('로그인되었습니다.', 'ok');
@@ -151,16 +169,25 @@ const HB = (function () {
     const el = $('boardAuthBar');
     if (!el) return;
     if (state.session) {
-      const email = state.session.user.email || '';
+      const u = state.session.user || {};
+      const name = userName(u);
+      const pic = userPic(u);
       el.innerHTML = `
-        <span class="hidden sm:inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-500 max-w-[180px] truncate">
-          <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>${esc(email)}
+        <span class="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 max-w-[120px] sm:max-w-[190px] truncate" title="${esc(name)}">
+          ${pic
+            ? `<img src="${esc(pic)}" alt="" class="w-4 h-4 rounded-full object-cover border border-slate-200" referrerpolicy="no-referrer">`
+            : '<span class="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0"></span>'}
+          ${esc(name)}
         </span>
+        ${isKakaoUser(u) ? '<span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold text-[#3C1E1E] border border-[#e6d200]" style="background:#FEE500">카카오</span>' : ''}
         ${state.isAdmin ? '<span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">관리자</span>' : ''}
         <button onclick="HB.logout()" class="text-[11px] font-semibold text-slate-500 border border-slate-300 rounded-lg px-2.5 py-1.5 hover:border-rose-400 hover:text-rose-600 transition">로그아웃</button>`;
     } else {
       el.innerHTML = `
         <span class="text-[11px] text-slate-400 hidden sm:inline mr-1">게스트로 읽는 중</span>
+        <button onclick="HB.kakaoLogin()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-[11.5px] font-bold text-[#3C1E1E] shadow-sm hover:brightness-95 active:scale-[.98] transition" style="background:#FEE500" title="카카오 계정으로 로그인">
+          💬 카카오로 로그인
+        </button>
         <button onclick="HB.openAuth('login')" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-navy-900 hover:bg-navy-800 text-white text-xs font-semibold transition">
           <svg viewBox="0 0 24 24" fill="none" class="w-3.5 h-3.5" aria-hidden="true"><path d="M12 12a4 4 0 100-8 4 4 0 000 8z" stroke="currentColor" stroke-width="1.9"/><path d="M4.5 20a7.5 7.5 0 0115 0" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
           이메일 로그인
@@ -398,8 +425,11 @@ const HB = (function () {
     } else {
       box.innerHTML = `
         <div class="rounded-xl border border-slate-200 bg-slate-50 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <p class="text-[11px] text-slate-500">이 글의 댓글은 이메일 로그인 후 작성할 수 있습니다.</p>
-          <button onclick="HB.openAuth('login')" class="shrink-0 px-3 py-1.5 rounded-lg bg-navy-900 hover:bg-navy-800 text-white text-[11px] font-semibold transition">이메일 로그인</button>
+          <p class="text-[11px] text-slate-500">이 글의 댓글은 로그인 후 작성할 수 있습니다.</p>
+          <div class="flex shrink-0 gap-1.5">
+            <button onclick="HB.kakaoLogin()" class="px-3 py-1.5 rounded-lg text-[11px] font-bold text-[#3C1E1E] hover:brightness-95 transition" style="background:#FEE500">💬 카카오로 로그인</button>
+            <button onclick="HB.openAuth('login')" class="px-3 py-1.5 rounded-lg bg-navy-900 hover:bg-navy-800 text-white text-[11px] font-semibold transition">이메일 로그인</button>
+          </div>
         </div>`;
     }
   }
@@ -628,6 +658,34 @@ const HB = (function () {
     } finally { setBusy(false); }
   }
 
+  /* Supabase 내장 Kakao 프로바이더는 인가 요청에 account_email을 항상 붙여 KOE205가 난다.
+     카카오 앱에 이메일 동의항목 권한이 없어(비즈앱 전환 필요) Supabase Custom OIDC 프로바이더(custom:kakao)로
+     openid·profile_nickname·profile_image만 요청한다. */
+  const KAKAO_PROVIDER = 'custom:kakao';
+
+  async function kakaoLogin() {
+    if (!sb) { toast('인증 라이브러리를 불러오지 못했습니다. 새로고침해 주세요.', 'error'); return; }
+    // 돌아올 화면을 기억한다. Supabase는 redirectTo 뒤에 #access_token=…을 붙이므로
+    // 해시 라우팅(#board)을 redirectTo에 넣으면 토큰 파싱이 깨진다. 루트로 돌아온 뒤 복원한다.
+    try { sessionStorage.setItem('hsehub.afterLogin', location.hash || '#board'); } catch (e) {}
+    setBusy(true);
+    try {
+      const { error } = await sb.auth.signInWithOAuth({
+        provider: KAKAO_PROVIDER,
+        options: { redirectTo: window.location.origin + '/' }
+      });
+      if (error) {
+        const m = errMsg(error, '카카오 로그인을 시작하지 못했습니다.');
+        authMsg(m, 'error');
+        toast('카카오 로그인 실패: ' + m, 'error');
+        setBusy(false);
+      }
+    } catch (e) {
+      setBusy(false);
+      toast('카카오 로그인 중 오류가 발생했습니다: ' + ((e && e.message) || e), 'error');
+    }
+  }
+
   async function logout() {
     await sb.auth.signOut();
     state.session = null;
@@ -727,9 +785,12 @@ const HB = (function () {
     const needLogin = (cat === 'qna' || cat === 'case') && !logged;
     hint.classList.toggle('hidden', !needLogin);
     if (needLogin) {
-      hint.innerHTML = `<p class="font-semibold mb-1">이 카테고리는 이메일 로그인이 필요합니다.</p>
-        <p class="text-[11px]">Q&amp;A·현장 사례는 실명에 가까운 소통을 위해 로그인 후 작성합니다. 매직링크(비밀번호 없이 메일 링크)로 10초면 됩니다.</p>
-        <button type="button" onclick="HB.closeWrite(); HB.openAuth('login')" class="mt-2 px-3 py-1.5 rounded-lg bg-navy-900 hover:bg-navy-800 text-white text-[11px] font-semibold">이메일 로그인 / 회원가입</button>`;
+      hint.innerHTML = `<p class="font-semibold mb-1">이 카테고리는 로그인이 필요합니다.</p>
+        <p class="text-[11px]">Q&amp;A·현장 사례는 실명에 가까운 소통을 위해 로그인 후 작성합니다. 카카오 계정으로 1초면 됩니다.</p>
+        <div class="mt-2 flex flex-wrap gap-1.5">
+          <button type="button" onclick="HB.closeWrite(); HB.kakaoLogin()" class="px-3 py-1.5 rounded-lg text-[11px] font-bold text-[#3C1E1E] hover:brightness-95 transition" style="background:#FEE500">💬 카카오로 로그인</button>
+          <button type="button" onclick="HB.closeWrite(); HB.openAuth('login')" class="px-3 py-1.5 rounded-lg bg-navy-900 hover:bg-navy-800 text-white text-[11px] font-semibold">이메일 로그인 / 회원가입</button>
+        </div>`;
     }
 
     const submit = $('wSubmit');
@@ -926,7 +987,7 @@ const HB = (function () {
 
   return {
     boot, openPost, closeDetail, setFilter, onSearch,
-    openAuth, closeAuth, setAuthTab, submitAuth, sendMagicLink, logout,
+    openAuth, closeAuth, setAuthTab, submitAuth, sendMagicLink, logout, kakaoLogin,
     openWrite, closeWrite, setWriteCat, submitPost, openEdit,
     pickImages, onImagesPicked, removeImage,
     submitComment, deleteComment, deletePost, loadPosts,
