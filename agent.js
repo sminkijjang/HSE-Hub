@@ -45,8 +45,10 @@ const HAI = (function () {
         <p class="text-[10.5px] text-slate-400 mt-0.5">법규·KOSHA GUIDE·화학물질·사고사례 실제 데이터 기반</p>
       </div>
       <button type="button" onclick="HAI.close()" aria-label="닫기 (Esc)" title="닫기 (Esc)"
-        class="shrink-0 inline-flex items-center justify-center w-8 h-8 rounded-lg bg-white/10 hover:bg-white/25 text-white ring-1 ring-white/25 transition">
-        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+        class="shrink-0 inline-flex items-center gap-1 h-8 px-2.5 rounded-lg font-bold text-[11.5px] transition"
+        style="background:rgba(255,255,255,0.18);color:#ffffff;border:1px solid rgba(255,255,255,0.55);box-shadow:0 0 0 1px rgba(0,0,0,0.25) inset;">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round"/></svg>
+        <span style="color:#ffffff;">닫기</span>
       </button>
     </div>
 
@@ -207,8 +209,8 @@ const HAI = (function () {
           ${idLine ? `<p class="text-[11.5px] text-slate-600">${esc(idLine)}</p>` : ''}
           ${(c.twa || c.stel) ? `<p class="text-[11.5px] text-slate-600">노출기준 TWA ${esc(c.twa || '—')}${c.stel ? ' · STEL ' + esc(c.stel) : ''}</p>` : ''}
           ${c.source === 'pubchem'
-            ? '<p class="text-[11.5px] text-slate-600">국내 규제 지정 여부: <span class="font-semibold">확인 필요</span> · NCIS·KOSHA MSDS</p>'
-            : `<p class="text-[11.5px] text-slate-600">${c.hwaryung && c.hwaryung.accident ? '화관법 사고대비물질' : c.hwaryung && c.hwaryung.toxic ? '화관법 유독물질' : '화관법 지정 여부 확인 필요'}${c.sanan && c.sanan.special ? ' · 산안법 특별관리물질' : ''}</p>`}
+            ? '<p class="text-[11.5px] text-slate-600">국내 규제 지정 여부: <span class="font-semibold">확인 필요</span> · KReACH·KOSHA MSDS</p>'
+            : `<p class="text-[11.5px] text-slate-600">${c.hwaryung && c.hwaryung.accident ? '화관법 사고대비물질' : c.hwaryung && c.hwaryung.toxic ? '화관법 인체등유해성물질(구 유독물질)' : c.hwaryung && c.hwaryung.toxicConf === 'h' ? '화관법 인체등유해성물질 비대상' : '화관법 지정 여부 확인 필요'}${c.hwaryung && c.hwaryung.regNo ? ' (' + esc(c.hwaryung.regNo) + ')' : ''}${c.hwaryung && c.hwaryung.limit ? ' · 함량기준 ' + esc(c.hwaryung.limit) : ''}${c.sanan && c.sanan.special ? ' · 산안법 특별관리물질' : ''}</p>`}
           ${c.dangerous && c.dangerous.qty ? `<p class="text-[11.5px] text-slate-600">위험물: ${esc(c.dangerous.cls)} · 지정수량 ${esc(c.dangerous.qty)}</p>` : ''}
           ${ghsLine ? `<p class="text-[11.5px] text-slate-600">GHS: ${esc(ghsLine)}</p>` : ''}
         </div>`;

@@ -24,9 +24,13 @@
    "toxic": {
     "label": "화학물질안전원고시 「인체급성유해성물질, 인체만성유해성물질 및 생태유해성물질의 지정」(제2026-5호)",
     "url": "https://www.law.go.kr/행정규칙/인체급성유해성물질인체만성유해성물질및생태유해성물질의지정고시"
+   },
+   "kreach": {
+    "label": "화학물질정보처리시스템(KReACH) 화학물질통합검색 — 인체등유해성물질·사고대비물질·제한·금지·허가물질 고유번호 및 혼합물 함량기준(%)",
+    "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do"
    }
   },
-  "notice": "GHS 문구·위험물 유별·환경법 해당 여부는 자체 큐레이션 값으로, 확신도가 낮은 항목은 \"확인\"으로 표시됩니다. 노출기준(TWA/STEL)과 사고대비물질 규정수량은 국가법령정보센터 고시·별표에서 자동 추출했습니다. 최종 판단은 법령 별표 원문·제조사 MSDS·NCIS 화학물질정보로 확인하세요.",
+  "notice": "함량기준(%)·고유번호·지정 여부는 2026-12-09 화학물질정보처리시스템(KReACH) 통합검색 \"규제대상함량정보\" 조회값입니다(고시정보가 없으면 비대상). 사고대비물질 규정수량은 화관법 시행규칙 [별표 3의2], 노출기준은 고용노동부 고시, 산안법 함량기준은 안전보건규칙 [별표 12](혼합물 1%, 특별관리 0.1%·일부 0.3%) 기준입니다. GHS 문구·위험물 유별·환경법 해당 여부는 자체 큐레이션 값으로, 확신도가 낮은 항목은 \"확인\"으로 표시됩니다. 최종 판단은 법령 별표 원문·제조사 MSDS로 확인하세요.",
   "disclaimer": "본 DB는 실무 참고용입니다. 법적 판단의 근거로 사용하지 말고 반드시 공식 원문을 확인하세요."
  },
  "substances": [
@@ -62,22 +66,29 @@
     "toxic": "y",
     "toxicConf": "h",
     "regNo": "97-1-99",
-    "limit": "0.1% 이상 함유 혼합물(2028.1.1부터 0.1~1.0% 구간 적용)",
+    "limit": "인체만성유해성 : 0.1%",
     "accident": {
      "designated": true,
      "pct": "85",
      "lower": "2",
      "upper": "20",
      "star": false,
-     "no": 5
-    }
+     "no": 5,
+     "limitText": "벤젠 및 이를 85% 이상 함유한 혼합물"
+    },
+    "limitPct": 0.1,
+    "limitKinds": [
+     "인체만성유해성 : 0.1%"
+    ]
    },
    "sanan": {
     "managed": "y",
     "special": "y",
     "specialPct": "0.1% 이상",
     "measure": "6개월 1회",
-    "exam": "6개월 1회"
+    "exam": "6개월 1회",
+    "limit": "0.1% 이상",
+    "limitBasis": "특별관리물질 혼합물 기준(별표 12)"
    },
    "dangerous": {
     "class": "제4류 제1석유류",
@@ -115,8 +126,8 @@
    "note": "TWA 0.5 ppm은 2020년 고시 이후 강화된 기준입니다. 벤젠 함유 원료(석유계 용제)는 0.1% 기준으로 혼합물 해당 여부를 먼저 확인하세요.",
    "links": [
     {
-     "label": "NCIS 화학물질정보",
-     "url": "https://ncis.nier.go.kr/"
+     "label": "KReACH 화학물질정보처리시스템",
+     "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=71-43-2"
     },
     {
      "label": "KOSHA MSDS 검색",
@@ -134,7 +145,28 @@
      "label": "산안규칙 별표12",
      "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
     }
-   ]
+   ],
+   "kreach": {
+    "ke": "KE-02150",
+    "mttrId": "44597",
+    "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=71-43-2",
+    "registered": "등록유예기간 없음",
+    "designations": [
+     {
+      "kind": "인체등유해성물질",
+      "no": "97-1-99",
+      "limit": "인체만성유해성 : 0.1%",
+      "note": ""
+     },
+     {
+      "kind": "사고대비물질",
+      "no": "5",
+      "limit": "벤젠 및 이를 85% 이상 함유한 혼합물",
+      "note": ""
+     }
+    ],
+    "fetchedAt": "2026-12-09"
+   }
   },
   {
    "id": "108-88-3",
@@ -164,7 +196,7 @@
     "note": "생식독성 2(노출기준 고시 비고)"
    },
    "hwaryung": {
-    "toxic": "y",
+    "toxic": "n",
     "toxicConf": "h",
     "regNo": null,
     "limit": null,
@@ -174,7 +206,8 @@
      "lower": "2",
      "upper": "400",
      "star": false,
-     "no": 28
+     "no": 28,
+     "limitText": "톨루엔 및 이를 85% 이상 함유한 혼합물"
     }
    },
    "sanan": {
@@ -182,7 +215,9 @@
     "special": "n",
     "specialPct": null,
     "measure": "6개월 1회",
-    "exam": "12개월 1회"
+    "exam": "12개월 1회",
+    "limit": "1% 이상",
+    "limitBasis": "관리대상 유해물질 혼합물 기준(별표 12)"
    },
    "dangerous": {
     "class": "제4류 제1석유류",
@@ -217,8 +252,8 @@
    "note": "사고대비물질(85% 이상 함유 혼합물) — 하위 규정수량 2톤, 상위 400톤.",
    "links": [
     {
-     "label": "NCIS 화학물질정보",
-     "url": "https://ncis.nier.go.kr/"
+     "label": "KReACH 화학물질정보처리시스템",
+     "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=108-88-3"
     },
     {
      "label": "KOSHA MSDS 검색",
@@ -236,7 +271,22 @@
      "label": "산안규칙 별표12",
      "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
     }
-   ]
+   ],
+   "kreach": {
+    "ke": "KE-33936",
+    "mttrId": "35074",
+    "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=108-88-3",
+    "registered": "등록유예기간 없음",
+    "designations": [
+     {
+      "kind": "사고대비물질",
+      "no": "28",
+      "limit": "톨루엔 및 이를 85% 이상 함유한 혼합물",
+      "note": ""
+     }
+    ],
+    "fetchedAt": "2026-12-09"
+   }
   },
   {
    "id": "1330-20-7",
@@ -273,12 +323,17 @@
     "note": "이성체 혼합물 기준. 흡입·경피 흡수"
    },
    "hwaryung": {
-    "toxic": "y",
-    "toxicConf": "m",
+    "toxic": "n",
+    "toxicConf": "h",
     "regNo": null,
     "limit": null,
     "accident": {
-     "designated": false
+     "designated": true,
+     "no": 98,
+     "limitText": "자일렌 및 이를 85% 이상 함유한 혼합물",
+     "pct": "85",
+     "upper": "400",
+     "qtyNote": "상위 규정수량 400톤(화학물질안전원고시 제2025-26호, 2025.9.26. 시행). 하위 규정수량은 화학물질관리법 시행규칙 [별표 3의2] 최신본에서 확인하세요."
     }
    },
    "sanan": {
@@ -286,7 +341,9 @@
     "special": "n",
     "specialPct": null,
     "measure": "6개월 1회",
-    "exam": "12개월 1회"
+    "exam": "12개월 1회",
+    "limit": "1% 이상",
+    "limitBasis": "관리대상 유해물질 혼합물 기준(별표 12)"
    },
    "dangerous": {
     "class": "제4류 제2석유류",
@@ -320,8 +377,8 @@
    "note": "이성체별 CAS(95-47-6 / 108-38-3 / 106-42-3)도 함께 검색됩니다.",
    "links": [
     {
-     "label": "NCIS 화학물질정보",
-     "url": "https://ncis.nier.go.kr/"
+     "label": "KReACH 화학물질정보처리시스템",
+     "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=1330-20-7"
     },
     {
      "label": "KOSHA MSDS 검색",
@@ -339,7 +396,22 @@
      "label": "산안규칙 별표12",
      "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
     }
-   ]
+   ],
+   "kreach": {
+    "ke": "KE-35427",
+    "mttrId": "36561",
+    "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=1330-20-7",
+    "registered": "등록유예기간 없음",
+    "designations": [
+     {
+      "kind": "사고대비물질",
+      "no": "98",
+      "limit": "자일렌 및 이를 85% 이상 함유한 혼합물",
+      "note": ""
+     }
+    ],
+    "fetchedAt": "2026-12-09"
+   }
   },
   {
    "id": "100-42-5",
@@ -371,19 +443,30 @@
    },
    "hwaryung": {
     "toxic": "y",
-    "toxicConf": "m",
-    "regNo": null,
-    "limit": null,
+    "toxicConf": "h",
+    "regNo": "2021-1-1054",
+    "limit": "인체만성유해성 : 10%",
     "accident": {
-     "designated": false
-    }
+     "designated": true,
+     "no": 99,
+     "limitText": "스티렌 및 이를 25% 이상 함유한 혼합물",
+     "pct": "25",
+     "upper": "200",
+     "qtyNote": "상위 규정수량 200톤(화학물질안전원고시 제2025-26호, 2025.9.26. 시행). 하위 규정수량은 화학물질관리법 시행규칙 [별표 3의2] 최신본에서 확인하세요."
+    },
+    "limitPct": 10,
+    "limitKinds": [
+     "인체만성유해성 : 10%"
+    ]
    },
    "sanan": {
     "managed": "y",
     "special": "n",
     "specialPct": null,
     "measure": "6개월 1회",
-    "exam": "12개월 1회"
+    "exam": "12개월 1회",
+    "limit": "1% 이상",
+    "limitBasis": "관리대상 유해물질 혼합물 기준(별표 12)"
    },
    "dangerous": {
     "class": "제4류 제2석유류",
@@ -417,8 +500,8 @@
    "note": "중합 반응성 물질 — 저장온도·억제제 관리와 과산화물 생성을 확인하세요.",
    "links": [
     {
-     "label": "NCIS 화학물질정보",
-     "url": "https://ncis.nier.go.kr/"
+     "label": "KReACH 화학물질정보처리시스템",
+     "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=100-42-5"
     },
     {
      "label": "KOSHA MSDS 검색",
@@ -436,7 +519,28 @@
      "label": "산안규칙 별표12",
      "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
     }
-   ]
+   ],
+   "kreach": {
+    "ke": "KE-35342",
+    "mttrId": "36476",
+    "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=100-42-5",
+    "registered": "등록유예기간 없음",
+    "designations": [
+     {
+      "kind": "인체등유해성물질",
+      "no": "2021-1-1054",
+      "limit": "인체만성유해성 : 10%",
+      "note": ""
+     },
+     {
+      "kind": "사고대비물질",
+      "no": "99",
+      "limit": "스티렌 및 이를 25% 이상 함유한 혼합물",
+      "note": ""
+     }
+    ],
+    "fetchedAt": "2026-12-09"
+   }
   },
   {
    "id": "100-41-4",
@@ -466,8 +570,8 @@
     "note": "발암성 1B·생식세포 변이원성 1B(제조사 MSDS 확인)"
    },
    "hwaryung": {
-    "toxic": "y",
-    "toxicConf": "m",
+    "toxic": "n",
+    "toxicConf": "h",
     "regNo": null,
     "limit": null,
     "accident": {
@@ -479,7 +583,9 @@
     "special": "n",
     "specialPct": null,
     "measure": "6개월 1회",
-    "exam": "12개월 1회"
+    "exam": "12개월 1회",
+    "limit": "1% 이상",
+    "limitBasis": "관리대상 유해물질 혼합물 기준(별표 12)"
    },
    "dangerous": {
     "class": "제4류 제1석유류",
@@ -503,17 +609,14 @@
     "MSDS 작성·게시 및 제공(산안법 §110·§114)",
     "작업환경측정 6개월 1회(노출기준 1/2 미만 2회 연속 시 연 1회)",
     "특수건강진단 12개월 1회(관리대상유해물질)",
-    "유해화학물질 표시·용기 포장(화관법 §16) 및 취급기준·보호구(§13·§14)",
-    "유해화학물질 영업허가 또는 영업신고 대상 확인(§28)",
-    "취급시설 설치·정기검사(§24)",
     "위험물 저장·취급 기준 및 지정수량 배수 관리(위험물안전관리법)",
     "국소배기장치"
    ],
    "note": "스티렌 제조 원료. 벤젠과 함께 취급 시 노출 평가를 분리하세요.",
    "links": [
     {
-     "label": "NCIS 화학물질정보",
-     "url": "https://ncis.nier.go.kr/"
+     "label": "KReACH 화학물질정보처리시스템",
+     "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=100-41-4"
     },
     {
      "label": "KOSHA MSDS 검색",
@@ -531,7 +634,15 @@
      "label": "산안규칙 별표12",
      "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
     }
-   ]
+   ],
+   "kreach": {
+    "ke": "KE-13532",
+    "mttrId": null,
+    "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=100-41-4",
+    "registered": null,
+    "designations": [],
+    "fetchedAt": "2026-12-09"
+   }
   },
   {
    "id": "67-56-1",
@@ -563,23 +674,30 @@
    "hwaryung": {
     "toxic": "y",
     "toxicConf": "h",
-    "regNo": null,
-    "limit": null,
+    "regNo": "97-1-80",
+    "limit": "인체급성유해성 : 10%",
     "accident": {
      "designated": true,
      "pct": "85",
      "lower": "2",
      "upper": "400",
      "star": false,
-     "no": 4
-    }
+     "no": 4,
+     "limitText": "메틸알코올 및 이를 85% 이상 함유한 혼합물"
+    },
+    "limitPct": 10,
+    "limitKinds": [
+     "인체급성유해성 : 10%"
+    ]
    },
    "sanan": {
     "managed": "y",
     "special": "n",
     "specialPct": null,
     "measure": "6개월 1회",
-    "exam": "12개월 1회"
+    "exam": "12개월 1회",
+    "limit": "1% 이상",
+    "limitBasis": "관리대상 유해물질 혼합물 기준(별표 12)"
    },
    "dangerous": {
     "class": "제4류 알코올류",
@@ -615,8 +733,8 @@
    "note": "소량(10 mL 내외)으로도 실명·사망 사례가 있습니다. 사고대비물질(85% 이상 함유 혼합물) 하위 2톤/상위 400톤.",
    "links": [
     {
-     "label": "NCIS 화학물질정보",
-     "url": "https://ncis.nier.go.kr/"
+     "label": "KReACH 화학물질정보처리시스템",
+     "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=67-56-1"
     },
     {
      "label": "KOSHA MSDS 검색",
@@ -634,7 +752,28 @@
      "label": "산안규칙 별표12",
      "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
     }
-   ]
+   ],
+   "kreach": {
+    "ke": "KE-23193",
+    "mttrId": "24352",
+    "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=67-56-1",
+    "registered": "등록유예기간 없음",
+    "designations": [
+     {
+      "kind": "인체등유해성물질",
+      "no": "97-1-80",
+      "limit": "인체급성유해성 : 10%",
+      "note": ""
+     },
+     {
+      "kind": "사고대비물질",
+      "no": "4",
+      "limit": "메틸알코올 및 이를 85% 이상 함유한 혼합물",
+      "note": ""
+     }
+    ],
+    "fetchedAt": "2026-12-09"
+   }
   },
   {
    "id": "64-17-5",
@@ -662,7 +801,7 @@
    },
    "hwaryung": {
     "toxic": "n",
-    "toxicConf": "m",
+    "toxicConf": "h",
     "regNo": null,
     "limit": null,
     "accident": {
@@ -674,7 +813,8 @@
     "special": "n",
     "specialPct": null,
     "measure": null,
-    "exam": null
+    "exam": null,
+    "limit": null
    },
    "dangerous": {
     "class": "제4류 알코올류",
@@ -703,8 +843,8 @@
    "note": "화관법 유해화학물질(인체등유해성물질)에는 해당하지 않으나, 산안법상 MSDS 작성·게시와 화기엄금 조치는 적용됩니다.",
    "links": [
     {
-     "label": "NCIS 화학물질정보",
-     "url": "https://ncis.nier.go.kr/"
+     "label": "KReACH 화학물질정보처리시스템",
+     "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=64-17-5"
     },
     {
      "label": "KOSHA MSDS 검색",
@@ -722,7 +862,15 @@
      "label": "산안규칙 별표12",
      "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
     }
-   ]
+   ],
+   "kreach": {
+    "ke": "KE-13217",
+    "mttrId": null,
+    "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=64-17-5",
+    "registered": null,
+    "designations": [],
+    "fetchedAt": "2026-12-09"
+   }
   },
   {
    "id": "67-63-0",
@@ -751,7 +899,7 @@
    },
    "hwaryung": {
     "toxic": "n",
-    "toxicConf": "m",
+    "toxicConf": "h",
     "regNo": null,
     "limit": null,
     "accident": {
@@ -763,7 +911,9 @@
     "special": "n",
     "specialPct": null,
     "measure": "6개월 1회",
-    "exam": "12개월 1회"
+    "exam": "12개월 1회",
+    "limit": "1% 이상",
+    "limitBasis": "관리대상 유해물질 혼합물 기준(별표 12)"
    },
    "dangerous": {
     "class": "제4류 알코올류",
@@ -794,8 +944,8 @@
    "note": "소독용 70% 제품도 인화성 기준에 해당 — 대량 보관 시 위험물 지정수량을 확인하세요.",
    "links": [
     {
-     "label": "NCIS 화학물질정보",
-     "url": "https://ncis.nier.go.kr/"
+     "label": "KReACH 화학물질정보처리시스템",
+     "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=67-63-0"
     },
     {
      "label": "KOSHA MSDS 검색",
@@ -813,7 +963,15 @@
      "label": "산안규칙 별표12",
      "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
     }
-   ]
+   ],
+   "kreach": {
+    "ke": "KE-29363",
+    "mttrId": null,
+    "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=67-63-0",
+    "registered": null,
+    "designations": [],
+    "fetchedAt": "2026-12-09"
+   }
   },
   {
    "id": "67-64-1",
@@ -840,8 +998,8 @@
     "note": "인화성 액체 2 — 고인화성"
    },
    "hwaryung": {
-    "toxic": "y",
-    "toxicConf": "m",
+    "toxic": "n",
+    "toxicConf": "h",
     "regNo": null,
     "limit": null,
     "accident": {
@@ -853,7 +1011,9 @@
     "special": "n",
     "specialPct": null,
     "measure": "6개월 1회",
-    "exam": "12개월 1회"
+    "exam": "12개월 1회",
+    "limit": "1% 이상",
+    "limitBasis": "관리대상 유해물질 혼합물 기준(별표 12)"
    },
    "dangerous": {
     "class": "제4류 제1석유류",
@@ -877,9 +1037,6 @@
     "MSDS 작성·게시 및 제공(산안법 §110·§114)",
     "작업환경측정 6개월 1회(노출기준 1/2 미만 2회 연속 시 연 1회)",
     "특수건강진단 12개월 1회(관리대상유해물질)",
-    "유해화학물질 표시·용기 포장(화관법 §16) 및 취급기준·보호구(§13·§14)",
-    "유해화학물질 영업허가 또는 영업신고 대상 확인(§28)",
-    "취급시설 설치·정기검사(§24)",
     "위험물 저장·취급 기준 및 지정수량 배수 관리(위험물안전관리법)",
     "정전기 대책",
     "국소배기장치"
@@ -887,8 +1044,8 @@
    "note": "인화점 -20℃, 증기가 낮은 곳에 체류 — 국소배기 우선.",
    "links": [
     {
-     "label": "NCIS 화학물질정보",
-     "url": "https://ncis.nier.go.kr/"
+     "label": "KReACH 화학물질정보처리시스템",
+     "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=67-64-1"
     },
     {
      "label": "KOSHA MSDS 검색",
@@ -906,7 +1063,15 @@
      "label": "산안규칙 별표12",
      "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
     }
-   ]
+   ],
+   "kreach": {
+    "ke": "KE-29367",
+    "mttrId": null,
+    "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=67-64-1",
+    "registered": null,
+    "designations": [],
+    "fetchedAt": "2026-12-09"
+   }
   },
   {
    "id": "78-93-3",
@@ -934,8 +1099,8 @@
     "note": "인화성 액체 2 — 생식독성 2 의심"
    },
    "hwaryung": {
-    "toxic": "y",
-    "toxicConf": "m",
+    "toxic": "n",
+    "toxicConf": "h",
     "regNo": null,
     "limit": null,
     "accident": {
@@ -944,7 +1109,8 @@
      "lower": "2",
      "upper": "400",
      "star": false,
-     "no": 15
+     "no": 15,
+     "limitText": "메틸 에틸 케톤 및 이를 25% 이상 함유한 혼합물"
     }
    },
    "sanan": {
@@ -952,7 +1118,9 @@
     "special": "n",
     "specialPct": null,
     "measure": "6개월 1회",
-    "exam": "12개월 1회"
+    "exam": "12개월 1회",
+    "limit": "1% 이상",
+    "limitBasis": "관리대상 유해물질 혼합물 기준(별표 12)"
    },
    "dangerous": {
     "class": "제4류 제1석유류",
@@ -987,8 +1155,8 @@
    "note": "사고대비물질(25% 이상 함유 혼합물) 하위 2톤/상위 400톤.",
    "links": [
     {
-     "label": "NCIS 화학물질정보",
-     "url": "https://ncis.nier.go.kr/"
+     "label": "KReACH 화학물질정보처리시스템",
+     "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=78-93-3"
     },
     {
      "label": "KOSHA MSDS 검색",
@@ -1006,7 +1174,22 @@
      "label": "산안규칙 별표12",
      "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
     }
-   ]
+   ],
+   "kreach": {
+    "ke": "KE-24094",
+    "mttrId": "25248",
+    "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=78-93-3",
+    "registered": "등록유예기간 없음",
+    "designations": [
+     {
+      "kind": "사고대비물질",
+      "no": "15",
+      "limit": "메틸 에틸 케톤 및 이를 25% 이상 함유한 혼합물",
+      "note": ""
+     }
+    ],
+    "fetchedAt": "2026-12-09"
+   }
   },
   {
    "id": "108-10-1",
@@ -1034,8 +1217,8 @@
     "note": "인화성 액체 2 — 흡입 자극"
    },
    "hwaryung": {
-    "toxic": "y",
-    "toxicConf": "m",
+    "toxic": "n",
+    "toxicConf": "h",
     "regNo": null,
     "limit": null,
     "accident": {
@@ -1047,7 +1230,9 @@
     "special": "n",
     "specialPct": null,
     "measure": "6개월 1회",
-    "exam": "12개월 1회"
+    "exam": "12개월 1회",
+    "limit": "1% 이상",
+    "limitBasis": "관리대상 유해물질 혼합물 기준(별표 12)"
    },
    "dangerous": {
     "class": "제4류 제1석유류",
@@ -1071,9 +1256,6 @@
     "MSDS 작성·게시 및 제공(산안법 §110·§114)",
     "작업환경측정 6개월 1회(노출기준 1/2 미만 2회 연속 시 연 1회)",
     "특수건강진단 12개월 1회(관리대상유해물질)",
-    "유해화학물질 표시·용기 포장(화관법 §16) 및 취급기준·보호구(§13·§14)",
-    "유해화학물질 영업허가 또는 영업신고 대상 확인(§28)",
-    "취급시설 설치·정기검사(§24)",
     "위험물 저장·취급 기준 및 지정수량 배수 관리(위험물안전관리법)",
     "정전기 대책",
     "국소배기장치"
@@ -1081,8 +1263,8 @@
    "note": "도료·잉크 희석제. 위험물 유별·지정수량은 위험물안전관리법 시행령 별표 1에서 최종 확인하세요.",
    "links": [
     {
-     "label": "NCIS 화학물질정보",
-     "url": "https://ncis.nier.go.kr/"
+     "label": "KReACH 화학물질정보처리시스템",
+     "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=108-10-1"
     },
     {
      "label": "KOSHA MSDS 검색",
@@ -1100,7 +1282,15 @@
      "label": "산안규칙 별표12",
      "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
     }
-   ]
+   ],
+   "kreach": {
+    "ke": "KE-24725",
+    "mttrId": null,
+    "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=108-10-1",
+    "registered": null,
+    "designations": [],
+    "fetchedAt": "2026-12-09"
+   }
   },
   {
    "id": "110-54-3",
@@ -1131,8 +1321,8 @@
     "note": "생식독성 2 — 말초신경병증(정상헥산)"
    },
    "hwaryung": {
-    "toxic": "y",
-    "toxicConf": "m",
+    "toxic": "n",
+    "toxicConf": "h",
     "regNo": null,
     "limit": null,
     "accident": {
@@ -1144,7 +1334,9 @@
     "special": "n",
     "specialPct": null,
     "measure": "6개월 1회",
-    "exam": "12개월 1회"
+    "exam": "12개월 1회",
+    "limit": "1% 이상",
+    "limitBasis": "관리대상 유해물질 혼합물 기준(별표 12)"
    },
    "dangerous": {
     "class": "제4류 제1석유류",
@@ -1168,9 +1360,6 @@
     "MSDS 작성·게시 및 제공(산안법 §110·§114)",
     "작업환경측정 6개월 1회(노출기준 1/2 미만 2회 연속 시 연 1회)",
     "특수건강진단 12개월 1회(관리대상유해물질)",
-    "유해화학물질 표시·용기 포장(화관법 §16) 및 취급기준·보호구(§13·§14)",
-    "유해화학물질 영업허가 또는 영업신고 대상 확인(§28)",
-    "취급시설 설치·정기검사(§24)",
     "위험물 저장·취급 기준 및 지정수량 배수 관리(위험물안전관리법)",
     "국소배기장치",
     "정전기 대책",
@@ -1179,8 +1368,8 @@
    "note": "노말헥산은 말초신경 장해로 특수건강진단 항목이 중요합니다. 상업용 헥산은 노말헥산 함량을 MSDS로 확인하세요.",
    "links": [
     {
-     "label": "NCIS 화학물질정보",
-     "url": "https://ncis.nier.go.kr/"
+     "label": "KReACH 화학물질정보처리시스템",
+     "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=110-54-3"
     },
     {
      "label": "KOSHA MSDS 검색",
@@ -1198,7 +1387,15 @@
      "label": "산안규칙 별표12",
      "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
     }
-   ]
+   ],
+   "kreach": {
+    "ke": "KE-18626",
+    "mttrId": null,
+    "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=110-54-3",
+    "registered": null,
+    "designations": [],
+    "fetchedAt": "2026-12-09"
+   }
   },
   {
    "id": "110-82-7",
@@ -1226,19 +1423,25 @@
    },
    "hwaryung": {
     "toxic": "y",
-    "toxicConf": "m",
-    "regNo": null,
-    "limit": null,
+    "toxicConf": "h",
+    "regNo": "2021-1-1047",
+    "limit": "생태유해성 : 25%",
     "accident": {
      "designated": false
-    }
+    },
+    "limitPct": 25,
+    "limitKinds": [
+     "생태유해성 : 25%"
+    ]
    },
    "sanan": {
     "managed": "y",
     "special": "n",
     "specialPct": null,
     "measure": "6개월 1회",
-    "exam": "12개월 1회"
+    "exam": "12개월 1회",
+    "limit": "1% 이상",
+    "limitBasis": "관리대상 유해물질 혼합물 기준(별표 12)"
    },
    "dangerous": {
     "class": "제4류 제1석유류",
@@ -1272,8 +1475,8 @@
    "note": "비수용성·물보다 가벼움 — 누출 시 수면 확산.",
    "links": [
     {
-     "label": "NCIS 화학물질정보",
-     "url": "https://ncis.nier.go.kr/"
+     "label": "KReACH 화학물질정보처리시스템",
+     "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=110-82-7"
     },
     {
      "label": "KOSHA MSDS 검색",
@@ -1291,7 +1494,22 @@
      "label": "산안규칙 별표12",
      "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
     }
-   ]
+   ],
+   "kreach": {
+    "ke": "KE-18562",
+    "mttrId": "19726",
+    "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=110-82-7",
+    "registered": "등록유예기간 없음",
+    "designations": [
+     {
+      "kind": "인체등유해성물질",
+      "no": "2021-1-1047",
+      "limit": "생태유해성 : 25%",
+      "note": ""
+     }
+    ],
+    "fetchedAt": "2026-12-09"
+   }
   },
   {
    "id": "75-09-2",
@@ -1325,18 +1543,32 @@
    "hwaryung": {
     "toxic": "y",
     "toxicConf": "h",
-    "regNo": null,
-    "limit": null,
+    "regNo": "2019-1-931",
+    "limit": "인체만성유해성 : 0.1%",
     "accident": {
      "designated": false
-    }
+    },
+    "limitPct": 0.1,
+    "limitKinds": [
+     "인체만성유해성 : 0.1%"
+    ],
+    "restricted": [
+     {
+      "kind": "제한물질",
+      "no": "06-5-15",
+      "limit": "염화 메틸렌[Methylene chloride; 75-09-2] 및 이를 0.1% 이상 함유한 혼합물",
+      "note": "다음 각 호의 어느 하나에 해당하는 용도로는 제조, 수입, 판매, 보관ㆍ저장, 운반, 사용을 금지한다. 가. 가정용 세정제 및 에어러졸 용도 나. 가정용, 건축용, 가구용 용도로 사용되는 페인트 제거 용도"
+     }
+    ]
    },
    "sanan": {
     "managed": "y",
     "special": "n",
     "specialPct": null,
     "measure": "6개월 1회",
-    "exam": "12개월 1회"
+    "exam": "12개월 1회",
+    "limit": "1% 이상",
+    "limitBasis": "관리대상 유해물질 혼합물 기준(별표 12)"
    },
    "dangerous": null,
    "gas": null,
@@ -1365,8 +1597,8 @@
    "note": "비인화성이지만 밀폐공간·탱크 내부 작업 시 산소결핍·고농도 노출 위험이 큽니다. 탈지·도장 세척 용도에서 대체물질 검토 대상입니다.",
    "links": [
     {
-     "label": "NCIS 화학물질정보",
-     "url": "https://ncis.nier.go.kr/"
+     "label": "KReACH 화학물질정보처리시스템",
+     "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=75-09-2"
     },
     {
      "label": "KOSHA MSDS 검색",
@@ -1384,7 +1616,28 @@
      "label": "산안규칙 별표12",
      "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
     }
-   ]
+   ],
+   "kreach": {
+    "ke": "KE-23893",
+    "mttrId": "44592",
+    "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=75-09-2",
+    "registered": "등록유예기간 없음",
+    "designations": [
+     {
+      "kind": "인체등유해성물질",
+      "no": "2019-1-931",
+      "limit": "인체만성유해성 : 0.1%",
+      "note": ""
+     },
+     {
+      "kind": "제한물질",
+      "no": "06-5-15",
+      "limit": "염화 메틸렌[Methylene chloride; 75-09-2] 및 이를 0.1% 이상 함유한 혼합물",
+      "note": "다음 각 호의 어느 하나에 해당하는 용도로는 제조, 수입, 판매, 보관ㆍ저장, 운반, 사용을 금지한다. 가. 가정용 세정제 및 에어러졸 용도 나. 가정용, 건축용, 가구용 용도로 사용되는 페인트 제거 용도"
+     }
+    ],
+    "fetchedAt": "2026-12-09"
+   }
   },
   {
    "id": "79-01-6",
@@ -1416,18 +1669,32 @@
    "hwaryung": {
     "toxic": "y",
     "toxicConf": "h",
-    "regNo": null,
-    "limit": null,
+    "regNo": "97-1-309",
+    "limit": "인체만성유해성 : 0.1%",
     "accident": {
      "designated": false
-    }
+    },
+    "limitPct": 0.1,
+    "limitKinds": [
+     "인체만성유해성 : 0.1%"
+    ],
+    "restricted": [
+     {
+      "kind": "제한물질",
+      "no": "06-5-11",
+      "limit": "트리클로로에틸렌 및 이를 0.1% 이상 함유한 혼합물",
+      "note": "가정용 세정제 및 에어러졸 용도로 제조, 수입, 판매, 보관?저장, 운반, 사용을 금지"
+     }
+    ]
    },
    "sanan": {
     "managed": "y",
     "special": "y",
     "specialPct": "0.1% 이상",
     "measure": "6개월 1회",
-    "exam": "6개월 1회"
+    "exam": "6개월 1회",
+    "limit": "0.1% 이상",
+    "limitBasis": "특별관리물질 혼합물 기준(별표 12)"
    },
    "dangerous": null,
    "gas": null,
@@ -1458,8 +1725,8 @@
    "note": "금속 탈지 세척에서 대체물질 전환이 우선 검토됩니다. 열분해 시 포스겐·염화수소 발생.",
    "links": [
     {
-     "label": "NCIS 화학물질정보",
-     "url": "https://ncis.nier.go.kr/"
+     "label": "KReACH 화학물질정보처리시스템",
+     "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=79-01-6"
     },
     {
      "label": "KOSHA MSDS 검색",
@@ -1477,7 +1744,28 @@
      "label": "산안규칙 별표12",
      "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
     }
-   ]
+   ],
+   "kreach": {
+    "ke": "KE-13680",
+    "mttrId": "44593",
+    "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=79-01-6",
+    "registered": "등록유예기간 없음",
+    "designations": [
+     {
+      "kind": "인체등유해성물질",
+      "no": "97-1-309",
+      "limit": "인체만성유해성 : 0.1%",
+      "note": ""
+     },
+     {
+      "kind": "제한물질",
+      "no": "06-5-11",
+      "limit": "트리클로로에틸렌 및 이를 0.1% 이상 함유한 혼합물",
+      "note": "가정용 세정제 및 에어러졸 용도로 제조, 수입, 판매, 보관?저장, 운반, 사용을 금지"
+     }
+    ],
+    "fetchedAt": "2026-12-09"
+   }
   },
   {
    "id": "127-18-4",
@@ -1509,18 +1797,32 @@
    "hwaryung": {
     "toxic": "y",
     "toxicConf": "h",
-    "regNo": null,
-    "limit": null,
+    "regNo": "97-1-297",
+    "limit": "인체만성유해성 : 0.1%",
     "accident": {
      "designated": false
-    }
+    },
+    "limitPct": 0.1,
+    "limitKinds": [
+     "인체만성유해성 : 0.1%"
+    ],
+    "restricted": [
+     {
+      "kind": "제한물질",
+      "no": "06-5-12",
+      "limit": "테트라클로로에틸렌 및 이를 0.1%이상 함유한 혼합물",
+      "note": "가정용 세정제 및 에어러졸 용도로 제조, 수입, 판매, 보관?저장, 운반, 사용을 금지"
+     }
+    ]
    },
    "sanan": {
     "managed": "y",
     "special": "y",
     "specialPct": "0.1% 이상",
     "measure": "6개월 1회",
-    "exam": "6개월 1회"
+    "exam": "6개월 1회",
+    "limit": "0.1% 이상",
+    "limitBasis": "특별관리물질 혼합물 기준(별표 12)"
    },
    "dangerous": null,
    "gas": null,
@@ -1551,8 +1853,8 @@
    "note": "세탁업 드라이클리닝 용제 — 대기 배출·잔류 관리와 대체 용제 검토가 함께 필요합니다.",
    "links": [
     {
-     "label": "NCIS 화학물질정보",
-     "url": "https://ncis.nier.go.kr/"
+     "label": "KReACH 화학물질정보처리시스템",
+     "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=127-18-4"
     },
     {
      "label": "KOSHA MSDS 검색",
@@ -1570,7 +1872,28 @@
      "label": "산안규칙 별표12",
      "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
     }
-   ]
+   ],
+   "kreach": {
+    "ke": "KE-33294",
+    "mttrId": "34432",
+    "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=127-18-4",
+    "registered": "등록유예기간 없음",
+    "designations": [
+     {
+      "kind": "인체등유해성물질",
+      "no": "97-1-297",
+      "limit": "인체만성유해성 : 0.1%",
+      "note": ""
+     },
+     {
+      "kind": "제한물질",
+      "no": "06-5-12",
+      "limit": "테트라클로로에틸렌 및 이를 0.1%이상 함유한 혼합물",
+      "note": "가정용 세정제 및 에어러졸 용도로 제조, 수입, 판매, 보관?저장, 운반, 사용을 금지"
+     }
+    ],
+    "fetchedAt": "2026-12-09"
+   }
   },
   {
    "id": "71-55-6",
@@ -1598,8 +1921,8 @@
     "note": "오존층 파괴물질(몬트리올 의정서) — 사용 제한"
    },
    "hwaryung": {
-    "toxic": "y",
-    "toxicConf": "m",
+    "toxic": "n",
+    "toxicConf": "h",
     "regNo": null,
     "limit": null,
     "accident": {
@@ -1611,7 +1934,9 @@
     "special": "n",
     "specialPct": null,
     "measure": "6개월 1회",
-    "exam": "12개월 1회"
+    "exam": "12개월 1회",
+    "limit": "1% 이상",
+    "limitBasis": "관리대상 유해물질 혼합물 기준(별표 12)"
    },
    "dangerous": null,
    "gas": null,
@@ -1630,17 +1955,14 @@
     "MSDS 작성·게시 및 제공(산안법 §110·§114)",
     "작업환경측정 6개월 1회(노출기준 1/2 미만 2회 연속 시 연 1회)",
     "특수건강진단 12개월 1회(관리대상유해물질)",
-    "유해화학물질 표시·용기 포장(화관법 §16) 및 취급기준·보호구(§13·§14)",
-    "유해화학물질 영업허가 또는 영업신고 대상 확인(§28)",
-    "취급시설 설치·정기검사(§24)",
     "국소배기장치",
     "오존층파괴물질 관리대장"
    ],
    "note": "오존층파괴물질로 신규 사용이 제한됩니다. 보유·사용 실태를 먼저 확인하세요.",
    "links": [
     {
-     "label": "NCIS 화학물질정보",
-     "url": "https://ncis.nier.go.kr/"
+     "label": "KReACH 화학물질정보처리시스템",
+     "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=71-55-6"
     },
     {
      "label": "KOSHA MSDS 검색",
@@ -1658,7 +1980,15 @@
      "label": "산안규칙 별표12",
      "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
     }
-   ]
+   ],
+   "kreach": {
+    "ke": "KE-34068",
+    "mttrId": null,
+    "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=71-55-6",
+    "registered": null,
+    "designations": [],
+    "fetchedAt": "2026-12-09"
+   }
   },
   {
    "id": "56-23-5",
@@ -1689,18 +2019,33 @@
    "hwaryung": {
     "toxic": "y",
     "toxicConf": "h",
-    "regNo": null,
-    "limit": null,
+    "regNo": "97-1-126",
+    "limit": "인체급성유해성 : 25% 인체만성유해성 : 1%",
     "accident": {
      "designated": false
-    }
+    },
+    "limitPct": 25,
+    "limitKinds": [
+     "인체급성유해성 : 25%",
+     "인체만성유해성 : 1%"
+    ],
+    "restricted": [
+     {
+      "kind": "제한물질",
+      "no": "06-5-3",
+      "limit": "사염화 탄소 및 이를 1% 이상 함유한 혼합물",
+      "note": "옥외살충제용으로는 제조, 수입, 판매, 보관?저장, 운반, 사용을 금지"
+     }
+    ]
    },
    "sanan": {
     "managed": "y",
     "special": "y",
     "specialPct": "0.1% 이상",
     "measure": "6개월 1회",
-    "exam": "6개월 1회"
+    "exam": "6개월 1회",
+    "limit": "0.1% 이상",
+    "limitBasis": "특별관리물질 혼합물 기준(별표 12)"
    },
    "dangerous": null,
    "gas": null,
@@ -1731,8 +2076,8 @@
    "note": "실험실·분석실 외 사용은 사실상 제한 대상입니다.",
    "links": [
     {
-     "label": "NCIS 화학물질정보",
-     "url": "https://ncis.nier.go.kr/"
+     "label": "KReACH 화학물질정보처리시스템",
+     "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=56-23-5"
     },
     {
      "label": "KOSHA MSDS 검색",
@@ -1750,7 +2095,28 @@
      "label": "산안규칙 별표12",
      "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
     }
-   ]
+   ],
+   "kreach": {
+    "ke": "KE-04756",
+    "mttrId": "5943",
+    "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=56-23-5",
+    "registered": "등록유예기간 없음",
+    "designations": [
+     {
+      "kind": "인체등유해성물질",
+      "no": "97-1-126",
+      "limit": "인체급성유해성 : 25% 인체만성유해성 : 1%",
+      "note": ""
+     },
+     {
+      "kind": "제한물질",
+      "no": "06-5-3",
+      "limit": "사염화 탄소 및 이를 1% 이상 함유한 혼합물",
+      "note": "옥외살충제용으로는 제조, 수입, 판매, 보관?저장, 운반, 사용을 금지"
+     }
+    ],
+    "fetchedAt": "2026-12-09"
+   }
   },
   {
    "id": "67-66-3",
@@ -1782,18 +2148,25 @@
    "hwaryung": {
     "toxic": "y",
     "toxicConf": "h",
-    "regNo": null,
-    "limit": null,
+    "regNo": "97-1-281",
+    "limit": "인체급성유해성 : 25% 인체만성유해성 : 10%",
     "accident": {
      "designated": false
-    }
+    },
+    "limitPct": 25,
+    "limitKinds": [
+     "인체급성유해성 : 25%",
+     "인체만성유해성 : 10%"
+    ]
    },
    "sanan": {
     "managed": "y",
     "special": "n",
     "specialPct": null,
     "measure": "6개월 1회",
-    "exam": "12개월 1회"
+    "exam": "12개월 1회",
+    "limit": "1% 이상",
+    "limitBasis": "관리대상 유해물질 혼합물 기준(별표 12)"
    },
    "dangerous": null,
    "gas": null,
@@ -1821,8 +2194,8 @@
    "note": "장기 보관 시 포스겐으로 분해됩니다. 실험실 배기 후드 상태를 확인하세요.",
    "links": [
     {
-     "label": "NCIS 화학물질정보",
-     "url": "https://ncis.nier.go.kr/"
+     "label": "KReACH 화학물질정보처리시스템",
+     "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=67-66-3"
     },
     {
      "label": "KOSHA MSDS 검색",
@@ -1840,7 +2213,22 @@
      "label": "산안규칙 별표12",
      "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
     }
-   ]
+   ],
+   "kreach": {
+    "ke": "KE-34076",
+    "mttrId": "35214",
+    "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=67-66-3",
+    "registered": "등록유예기간 없음",
+    "designations": [
+     {
+      "kind": "인체등유해성물질",
+      "no": "97-1-281",
+      "limit": "인체급성유해성 : 25% 인체만성유해성 : 10%",
+      "note": ""
+     }
+    ],
+    "fetchedAt": "2026-12-09"
+   }
   },
   {
    "id": "107-06-2",
@@ -1874,18 +2262,24 @@
    "hwaryung": {
     "toxic": "y",
     "toxicConf": "h",
-    "regNo": null,
-    "limit": null,
+    "regNo": "2001-1-518",
+    "limit": "인체만성유해성 : 0.1%",
     "accident": {
      "designated": false
-    }
+    },
+    "limitPct": 0.1,
+    "limitKinds": [
+     "인체만성유해성 : 0.1%"
+    ]
    },
    "sanan": {
     "managed": "y",
     "special": "y",
     "specialPct": "0.1% 이상",
     "measure": "6개월 1회",
-    "exam": "6개월 1회"
+    "exam": "6개월 1회",
+    "limit": "0.1% 이상",
+    "limitBasis": "특별관리물질 혼합물 기준(별표 12)"
    },
    "dangerous": {
     "class": "제4류 제1석유류",
@@ -1921,8 +2315,8 @@
    "note": "VCM 제조 원료. 위험물 품명 표기는 시행령 별표에서 확인하세요.",
    "links": [
     {
-     "label": "NCIS 화학물질정보",
-     "url": "https://ncis.nier.go.kr/"
+     "label": "KReACH 화학물질정보처리시스템",
+     "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=107-06-2"
     },
     {
      "label": "KOSHA MSDS 검색",
@@ -1940,7 +2334,22 @@
      "label": "산안규칙 별표12",
      "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
     }
-   ]
+   ],
+   "kreach": {
+    "ke": "KE-10121",
+    "mttrId": "11294",
+    "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=107-06-2",
+    "registered": "등록유예기간 없음",
+    "designations": [
+     {
+      "kind": "인체등유해성물질",
+      "no": "2001-1-518",
+      "limit": "인체만성유해성 : 0.1%",
+      "note": ""
+     }
+    ],
+    "fetchedAt": "2026-12-09"
+   }
   },
   {
    "id": "75-01-4",
@@ -1971,23 +2380,30 @@
    "hwaryung": {
     "toxic": "y",
     "toxicConf": "h",
-    "regNo": null,
-    "limit": null,
+    "regNo": "2001-1-519",
+    "limit": "인체만성유해성 : 0.1%",
     "accident": {
      "designated": true,
      "pct": "0.1",
      "lower": "2",
      "upper": "400",
      "star": false,
-     "no": 9
-    }
+     "no": 9,
+     "limitText": "염화 비닐 및 이를 0.1% 이상 함유한 혼합물"
+    },
+    "limitPct": 0.1,
+    "limitKinds": [
+     "인체만성유해성 : 0.1%"
+    ]
    },
    "sanan": {
     "managed": "y",
     "special": "n",
     "specialPct": null,
     "measure": "6개월 1회",
-    "exam": "12개월 1회"
+    "exam": "12개월 1회",
+    "limit": "1% 이상",
+    "limitBasis": "관리대상 유해물질 혼합물 기준(별표 12)"
    },
    "dangerous": {
     "class": "고압가스",
@@ -2027,8 +2443,8 @@
    "note": "사고대비물질(0.1% 이상 함유 혼합물) 하위 2톤/상위 400톤. 1종 발암물질로 밀폐·국소배기 필수.",
    "links": [
     {
-     "label": "NCIS 화학물질정보",
-     "url": "https://ncis.nier.go.kr/"
+     "label": "KReACH 화학물질정보처리시스템",
+     "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=75-01-4"
     },
     {
      "label": "KOSHA MSDS 검색",
@@ -2046,7 +2462,28 @@
      "label": "산안규칙 별표12",
      "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
     }
-   ]
+   ],
+   "kreach": {
+    "ke": "KE-05651",
+    "mttrId": "6835",
+    "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=75-01-4",
+    "registered": "등록유예기간 없음",
+    "designations": [
+     {
+      "kind": "인체등유해성물질",
+      "no": "2001-1-519",
+      "limit": "인체만성유해성 : 0.1%",
+      "note": ""
+     },
+     {
+      "kind": "사고대비물질",
+      "no": "9",
+      "limit": "염화 비닐 및 이를 0.1% 이상 함유한 혼합물",
+      "note": ""
+     }
+    ],
+    "fetchedAt": "2026-12-09"
+   }
   },
   {
    "id": "107-13-1",
@@ -2082,23 +2519,31 @@
    "hwaryung": {
     "toxic": "y",
     "toxicConf": "h",
-    "regNo": null,
-    "limit": null,
+    "regNo": "97-1-170",
+    "limit": "인체급성유해성 : 1% 인체만성유해성 : 0.1%",
     "accident": {
      "designated": true,
      "pct": "0.1",
      "lower": "2",
      "upper": "20",
      "star": false,
-     "no": 24
-    }
+     "no": 24,
+     "limitText": "아크릴로니트릴 및 이를 0.1% 이상 함유한 혼합물"
+    },
+    "limitPct": 1,
+    "limitKinds": [
+     "인체급성유해성 : 1%",
+     "인체만성유해성 : 0.1%"
+    ]
    },
    "sanan": {
     "managed": "y",
     "special": "y",
     "specialPct": "0.1% 이상",
     "measure": "6개월 1회",
-    "exam": "6개월 1회"
+    "exam": "6개월 1회",
+    "limit": "0.1% 이상",
+    "limitBasis": "특별관리물질 혼합물 기준(별표 12)"
    },
    "dangerous": {
     "class": "제4류 제1석유류",
@@ -2136,8 +2581,8 @@
    "note": "사고대비물질(0.1% 이상 함유 혼합물) 하위 2톤/상위 20톤. 중합 반응 runaway 위험 — 냉각·억제제 확인.",
    "links": [
     {
-     "label": "NCIS 화학물질정보",
-     "url": "https://ncis.nier.go.kr/"
+     "label": "KReACH 화학물질정보처리시스템",
+     "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=107-13-1"
     },
     {
      "label": "KOSHA MSDS 검색",
@@ -2155,7 +2600,28 @@
      "label": "산안규칙 별표12",
      "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
     }
-   ]
+   ],
+   "kreach": {
+    "ke": "KE-29393",
+    "mttrId": "30534",
+    "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=107-13-1",
+    "registered": "등록유예기간 없음",
+    "designations": [
+     {
+      "kind": "인체등유해성물질",
+      "no": "97-1-170",
+      "limit": "인체급성유해성 : 1% 인체만성유해성 : 0.1%",
+      "note": ""
+     },
+     {
+      "kind": "사고대비물질",
+      "no": "24",
+      "limit": "아크릴로니트릴 및 이를 0.1% 이상 함유한 혼합물",
+      "note": ""
+     }
+    ],
+    "fetchedAt": "2026-12-09"
+   }
   },
   {
    "id": "75-21-8",
@@ -2190,23 +2656,31 @@
    "hwaryung": {
     "toxic": "y",
     "toxicConf": "h",
-    "regNo": null,
-    "limit": null,
+    "regNo": "2001-1-520",
+    "limit": "인체급성유해성 : 10% 인체만성유해성 : 0.1%",
     "accident": {
      "designated": true,
      "pct": "0.1",
      "lower": "2",
      "upper": "20",
      "star": false,
-     "no": 11
-    }
+     "no": 11,
+     "limitText": "산화 에틸렌 및 이를 0.1% 이상 함유한 혼합물"
+    },
+    "limitPct": 10,
+    "limitKinds": [
+     "인체급성유해성 : 10%",
+     "인체만성유해성 : 0.1%"
+    ]
    },
    "sanan": {
     "managed": "y",
     "special": "y",
     "specialPct": "0.1% 이상",
     "measure": "6개월 1회",
-    "exam": "6개월 1회"
+    "exam": "6개월 1회",
+    "limit": "0.1% 이상",
+    "limitBasis": "특별관리물질 혼합물 기준(별표 12)"
    },
    "dangerous": {
     "class": "고압가스",
@@ -2248,8 +2722,8 @@
    "note": "의료기기 EO 멸균 사업장은 화학사고예방관리계획서 대상 여부를 반드시 확인하세요(하위 2톤/상위 20톤).",
    "links": [
     {
-     "label": "NCIS 화학물질정보",
-     "url": "https://ncis.nier.go.kr/"
+     "label": "KReACH 화학물질정보처리시스템",
+     "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=75-21-8"
     },
     {
      "label": "KOSHA MSDS 검색",
@@ -2267,7 +2741,28 @@
      "label": "산안규칙 별표12",
      "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
     }
-   ]
+   ],
+   "kreach": {
+    "ke": "KE-27537",
+    "mttrId": "28684",
+    "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=75-21-8",
+    "registered": "등록유예기간 없음",
+    "designations": [
+     {
+      "kind": "인체등유해성물질",
+      "no": "2001-1-520",
+      "limit": "인체급성유해성 : 10% 인체만성유해성 : 0.1%",
+      "note": ""
+     },
+     {
+      "kind": "사고대비물질",
+      "no": "11",
+      "limit": "산화 에틸렌 및 이를 0.1% 이상 함유한 혼합물",
+      "note": ""
+     }
+    ],
+    "fetchedAt": "2026-12-09"
+   }
   },
   {
    "id": "75-56-9",
@@ -2303,23 +2798,31 @@
    "hwaryung": {
     "toxic": "y",
     "toxicConf": "h",
-    "regNo": null,
-    "limit": null,
+    "regNo": "97-1-129",
+    "limit": "인체급성유해성 : 25% 인체만성유해성 : 0.1%",
     "accident": {
      "designated": true,
      "pct": "0.1",
      "lower": "2",
      "upper": "20",
      "star": false,
-     "no": 14
-    }
+     "no": 14,
+     "limitText": "산화 프로필렌 및 이를 0.1% 이상 함유한 혼합물"
+    },
+    "limitPct": 25,
+    "limitKinds": [
+     "인체급성유해성 : 25%",
+     "인체만성유해성 : 0.1%"
+    ]
    },
    "sanan": {
     "managed": "y",
     "special": "y",
     "specialPct": "0.1% 이상",
     "measure": "6개월 1회",
-    "exam": "6개월 1회"
+    "exam": "6개월 1회",
+    "limit": "0.1% 이상",
+    "limitBasis": "특별관리물질 혼합물 기준(별표 12)"
    },
    "dangerous": {
     "class": "제4류 특수인화물",
@@ -2357,8 +2860,8 @@
    "note": "인화점 -37℃, 특수인화물(지정수량 50 L) — 소량으로도 위험물 저장 기준에 해당합니다.",
    "links": [
     {
-     "label": "NCIS 화학물질정보",
-     "url": "https://ncis.nier.go.kr/"
+     "label": "KReACH 화학물질정보처리시스템",
+     "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=75-56-9"
     },
     {
      "label": "KOSHA MSDS 검색",
@@ -2376,7 +2879,28 @@
      "label": "산안규칙 별표12",
      "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
     }
-   ]
+   ],
+   "kreach": {
+    "ke": "KE-24565",
+    "mttrId": "45546",
+    "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=75-56-9",
+    "registered": "등록유예기간 없음",
+    "designations": [
+     {
+      "kind": "인체등유해성물질",
+      "no": "97-1-129",
+      "limit": "인체급성유해성 : 25% 인체만성유해성 : 0.1%",
+      "note": ""
+     },
+     {
+      "kind": "사고대비물질",
+      "no": "14",
+      "limit": "산화 프로필렌 및 이를 0.1% 이상 함유한 혼합물",
+      "note": ""
+     }
+    ],
+    "fetchedAt": "2026-12-09"
+   }
   },
   {
    "id": "64-19-7",
@@ -2403,19 +2927,25 @@
    },
    "hwaryung": {
     "toxic": "y",
-    "toxicConf": "m",
-    "regNo": null,
-    "limit": null,
+    "toxicConf": "h",
+    "regNo": "2023-1-1147",
+    "limit": "인체급성유해성 : 25%",
     "accident": {
      "designated": false
-    }
+    },
+    "limitPct": 25,
+    "limitKinds": [
+     "인체급성유해성 : 25%"
+    ]
    },
    "sanan": {
     "managed": "y",
     "special": "n",
     "specialPct": null,
     "measure": "6개월 1회",
-    "exam": "12개월 1회"
+    "exam": "12개월 1회",
+    "limit": "1% 이상",
+    "limitBasis": "관리대상 유해물질 혼합물 기준(별표 12)"
    },
    "dangerous": {
     "class": "제4류 제2석유류",
@@ -2450,8 +2980,8 @@
    "note": "빙초산(99%)은 인화점 39℃ — 저장온도·증기 관리.",
    "links": [
     {
-     "label": "NCIS 화학물질정보",
-     "url": "https://ncis.nier.go.kr/"
+     "label": "KReACH 화학물질정보처리시스템",
+     "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=64-19-7"
     },
     {
      "label": "KOSHA MSDS 검색",
@@ -2469,7 +2999,22 @@
      "label": "산안규칙 별표12",
      "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
     }
-   ]
+   ],
+   "kreach": {
+    "ke": "KE-00013",
+    "mttrId": "1213",
+    "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=64-19-7",
+    "registered": null,
+    "designations": [
+     {
+      "kind": "인체등유해성물질",
+      "no": "2023-1-1147",
+      "limit": "인체급성유해성 : 25%",
+      "note": ""
+     }
+    ],
+    "fetchedAt": "2026-12-09"
+   }
   },
   {
    "id": "64-18-6",
@@ -2498,23 +3043,30 @@
    "hwaryung": {
     "toxic": "y",
     "toxicConf": "h",
-    "regNo": null,
-    "limit": null,
+    "regNo": "2022-1-1091",
+    "limit": "인체급성유해성 : 10%",
     "accident": {
      "designated": true,
      "pct": "25",
      "lower": "5",
      "upper": "40",
      "star": false,
-     "no": 3
-    }
+     "no": 3,
+     "limitText": "포름산 및 이를 25% 이상 함유한 혼합물"
+    },
+    "limitPct": 10,
+    "limitKinds": [
+     "인체급성유해성 : 10%"
+    ]
    },
    "sanan": {
     "managed": "y",
     "special": "n",
     "specialPct": null,
     "measure": "6개월 1회",
-    "exam": "12개월 1회"
+    "exam": "12개월 1회",
+    "limit": "1% 이상",
+    "limitBasis": "관리대상 유해물질 혼합물 기준(별표 12)"
    },
    "dangerous": {
     "class": "제4류 제3석유류",
@@ -2549,8 +3101,8 @@
    "note": "사고대비물질(25% 이상 함유 혼합물) 하위 5톤/상위 40톤. 위험물 유별은 시행령 별표에서 확인.",
    "links": [
     {
-     "label": "NCIS 화학물질정보",
-     "url": "https://ncis.nier.go.kr/"
+     "label": "KReACH 화학물질정보처리시스템",
+     "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=64-18-6"
     },
     {
      "label": "KOSHA MSDS 검색",
@@ -2568,7 +3120,28 @@
      "label": "산안규칙 별표12",
      "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
     }
-   ]
+   ],
+   "kreach": {
+    "ke": "KE-17233",
+    "mttrId": "18397",
+    "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=64-18-6",
+    "registered": "등록유예기간 없음",
+    "designations": [
+     {
+      "kind": "인체등유해성물질",
+      "no": "2022-1-1091",
+      "limit": "인체급성유해성 : 10%",
+      "note": ""
+     },
+     {
+      "kind": "사고대비물질",
+      "no": "3",
+      "limit": "포름산 및 이를 25% 이상 함유한 혼합물",
+      "note": ""
+     }
+    ],
+    "fetchedAt": "2026-12-09"
+   }
   },
   {
    "id": "79-10-7",
@@ -2598,23 +3171,31 @@
    "hwaryung": {
     "toxic": "y",
     "toxicConf": "h",
-    "regNo": null,
-    "limit": null,
+    "regNo": "2020-1-983",
+    "limit": "인체급성유해성 : 5% 생태유해성 : 25%",
     "accident": {
      "designated": true,
      "pct": "25",
      "lower": "5",
      "upper": "40",
      "star": false,
-     "no": 17
-    }
+     "no": 17,
+     "limitText": "아크릴산 및 이를 25% 이상 함유한 혼합물"
+    },
+    "limitPct": 25,
+    "limitKinds": [
+     "인체급성유해성 : 5%",
+     "생태유해성 : 25%"
+    ]
    },
    "sanan": {
     "managed": "y",
     "special": "n",
     "specialPct": null,
     "measure": "6개월 1회",
-    "exam": "12개월 1회"
+    "exam": "12개월 1회",
+    "limit": "1% 이상",
+    "limitBasis": "관리대상 유해물질 혼합물 기준(별표 12)"
    },
    "dangerous": {
     "class": "제4류 제2석유류",
@@ -2650,8 +3231,8 @@
    "note": "사고대비물질(25% 이상 함유 혼합물) 하위 5톤/상위 40톤. 동결·중합 시 용기 파열 위험.",
    "links": [
     {
-     "label": "NCIS 화학물질정보",
-     "url": "https://ncis.nier.go.kr/"
+     "label": "KReACH 화학물질정보처리시스템",
+     "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=79-10-7"
     },
     {
      "label": "KOSHA MSDS 검색",
@@ -2669,7 +3250,28 @@
      "label": "산안규칙 별표12",
      "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
     }
-   ]
+   ],
+   "kreach": {
+    "ke": "KE-29442",
+    "mttrId": "30583",
+    "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=79-10-7",
+    "registered": "등록유예기간 없음",
+    "designations": [
+     {
+      "kind": "인체등유해성물질",
+      "no": "2020-1-983",
+      "limit": "인체급성유해성 : 5% 생태유해성 : 25%",
+      "note": ""
+     },
+     {
+      "kind": "사고대비물질",
+      "no": "17",
+      "limit": "아크릴산 및 이를 25% 이상 함유한 혼합물",
+      "note": ""
+     }
+    ],
+    "fetchedAt": "2026-12-09"
+   }
   },
   {
    "id": "7664-93-9",
@@ -2698,23 +3300,31 @@
    "hwaryung": {
     "toxic": "y",
     "toxicConf": "h",
-    "regNo": null,
-    "limit": null,
+    "regNo": "97-1-405",
+    "limit": "인체급성유해성 : 10%",
     "accident": {
      "designated": true,
      "pct": "10",
      "lower": "5",
      "upper": "400",
      "star": false,
-     "no": 45
-    }
+     "no": 45,
+     "limitText": "황산 및 이를 10% 이상 함유한 혼합물"
+    },
+    "limitPct": 10,
+    "limitKinds": [
+     "인체급성유해성 : 10%"
+    ]
    },
    "sanan": {
     "managed": "y",
     "special": "y",
-    "specialPct": "0.1% 이상(pH 2.0 이하 강산)",
+    "specialPct": "0.1% 이상",
     "measure": "6개월 1회",
-    "exam": "6개월 1회"
+    "exam": "6개월 1회",
+    "limit": "0.1% 이상",
+    "limitBasis": "특별관리물질 혼합물 기준(별표 12)",
+    "limitNote": "pH 2.0 이하인 강산만 특별관리물질"
    },
    "dangerous": {
     "class": "제6류 산화성 액체",
@@ -2753,8 +3363,8 @@
    "note": "사고대비물질(10% 이상 함유 혼합물) 하위 5톤/상위 400톤. 노출기준은 흉곽성 분진 기준(0.2 ㎎/㎥)입니다.",
    "links": [
     {
-     "label": "NCIS 화학물질정보",
-     "url": "https://ncis.nier.go.kr/"
+     "label": "KReACH 화학물질정보처리시스템",
+     "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=7664-93-9"
     },
     {
      "label": "KOSHA MSDS 검색",
@@ -2772,7 +3382,28 @@
      "label": "산안규칙 별표12",
      "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
     }
-   ]
+   ],
+   "kreach": {
+    "ke": "KE-32570",
+    "mttrId": "33708",
+    "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=7664-93-9",
+    "registered": "등록유예기간 없음",
+    "designations": [
+     {
+      "kind": "인체등유해성물질",
+      "no": "97-1-405",
+      "limit": "인체급성유해성 : 10%",
+      "note": ""
+     },
+     {
+      "kind": "사고대비물질",
+      "no": "45",
+      "limit": "황산 및 이를 10% 이상 함유한 혼합물",
+      "note": ""
+     }
+    ],
+    "fetchedAt": "2026-12-09"
+   }
   },
   {
    "id": "7647-01-0",
@@ -2802,23 +3433,30 @@
    "hwaryung": {
     "toxic": "y",
     "toxicConf": "h",
-    "regNo": null,
-    "limit": null,
+    "regNo": "97-1-203",
+    "limit": "인체급성유해성 : 10%",
     "accident": {
      "designated": true,
      "pct": "10",
      "lower": "5",
      "upper": "40",
      "star": true,
-     "no": 42
-    }
+     "no": 42,
+     "limitText": "염화 수소 및 이를 10% 이상 함유한 혼합물"
+    },
+    "limitPct": 10,
+    "limitKinds": [
+     "인체급성유해성 : 10%"
+    ]
    },
    "sanan": {
     "managed": "y",
     "special": "n",
     "specialPct": null,
     "measure": "6개월 1회",
-    "exam": "12개월 1회"
+    "exam": "12개월 1회",
+    "limit": "1% 이상",
+    "limitBasis": "관리대상 유해물질 혼합물 기준(별표 12)"
    },
    "dangerous": null,
    "gas": {
@@ -2852,8 +3490,8 @@
    "note": "사고대비물질(10% 이상 함유 혼합물) 하위 5톤(20톤*)/상위 40톤(400톤*) — 함량 구간별 수량은 별표 비고를 확인하세요.",
    "links": [
     {
-     "label": "NCIS 화학물질정보",
-     "url": "https://ncis.nier.go.kr/"
+     "label": "KReACH 화학물질정보처리시스템",
+     "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=7647-01-0"
     },
     {
      "label": "KOSHA MSDS 검색",
@@ -2871,7 +3509,28 @@
      "label": "산안규칙 별표12",
      "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
     }
-   ]
+   ],
+   "kreach": {
+    "ke": "KE-20189",
+    "mttrId": "45822",
+    "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=7647-01-0",
+    "registered": "등록유예기간 없음",
+    "designations": [
+     {
+      "kind": "인체등유해성물질",
+      "no": "97-1-203",
+      "limit": "인체급성유해성 : 10%",
+      "note": ""
+     },
+     {
+      "kind": "사고대비물질",
+      "no": "42",
+      "limit": "염화 수소 및 이를 10% 이상 함유한 혼합물",
+      "note": ""
+     }
+    ],
+    "fetchedAt": "2026-12-09"
+   }
   },
   {
    "id": "7697-37-2",
@@ -2900,23 +3559,30 @@
    "hwaryung": {
     "toxic": "y",
     "toxicConf": "h",
-    "regNo": null,
-    "limit": null,
+    "regNo": "97-1-246",
+    "limit": "인체급성유해성 : 10%",
     "accident": {
      "designated": true,
      "pct": "10",
      "lower": "5",
      "upper": "400",
      "star": false,
-     "no": 46
-    }
+     "no": 46,
+     "limitText": "질산 및 이를 10% 이상 함유한 혼합물"
+    },
+    "limitPct": 10,
+    "limitKinds": [
+     "인체급성유해성 : 10%"
+    ]
    },
    "sanan": {
     "managed": "y",
     "special": "n",
     "specialPct": null,
     "measure": "6개월 1회",
-    "exam": "12개월 1회"
+    "exam": "12개월 1회",
+    "limit": "1% 이상",
+    "limitBasis": "관리대상 유해물질 혼합물 기준(별표 12)"
    },
    "dangerous": {
     "class": "제6류 산화성 액체",
@@ -2952,8 +3618,8 @@
    "note": "사고대비물질(10% 이상 함유 혼합물) 하위 5톤/상위 400톤. 유기물과 접촉 시 자연발화·폭발 위험.",
    "links": [
     {
-     "label": "NCIS 화학물질정보",
-     "url": "https://ncis.nier.go.kr/"
+     "label": "KReACH 화학물질정보처리시스템",
+     "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=7697-37-2"
     },
     {
      "label": "KOSHA MSDS 검색",
@@ -2971,7 +3637,28 @@
      "label": "산안규칙 별표12",
      "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
     }
-   ]
+   ],
+   "kreach": {
+    "ke": "KE-25911",
+    "mttrId": "27060",
+    "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=7697-37-2",
+    "registered": "등록유예기간 없음",
+    "designations": [
+     {
+      "kind": "인체등유해성물질",
+      "no": "97-1-246",
+      "limit": "인체급성유해성 : 10%",
+      "note": ""
+     },
+     {
+      "kind": "사고대비물질",
+      "no": "46",
+      "limit": "질산 및 이를 10% 이상 함유한 혼합물",
+      "note": ""
+     }
+    ],
+    "fetchedAt": "2026-12-09"
+   }
   },
   {
    "id": "7664-39-3",
@@ -3002,23 +3689,30 @@
    "hwaryung": {
     "toxic": "y",
     "toxicConf": "h",
-    "regNo": null,
-    "limit": null,
+    "regNo": "97-1-382",
+    "limit": "인체급성유해성 : 1%",
     "accident": {
      "designated": true,
      "pct": "1",
      "lower": "0.4",
      "upper": "2",
      "star": true,
-     "no": 43
-    }
+     "no": 43,
+     "limitText": "플루오르화 수소 및 이를 1% 이상 함유한 혼합물"
+    },
+    "limitPct": 1,
+    "limitKinds": [
+     "인체급성유해성 : 1%"
+    ]
    },
    "sanan": {
     "managed": "y",
     "special": "n",
     "specialPct": null,
     "measure": "6개월 1회",
-    "exam": "12개월 1회"
+    "exam": "12개월 1회",
+    "limit": "1% 이상",
+    "limitBasis": "관리대상 유해물질 혼합물 기준(별표 12)"
    },
    "dangerous": null,
    "gas": {
@@ -3053,8 +3747,8 @@
    "note": "사고대비물질(1% 이상 함유 혼합물) 하위 0.4톤(4톤*)/상위 2톤(20톤*). 소량 접촉도 지연성 전신중독 — 응급체계 필수.",
    "links": [
     {
-     "label": "NCIS 화학물질정보",
-     "url": "https://ncis.nier.go.kr/"
+     "label": "KReACH 화학물질정보처리시스템",
+     "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=7664-39-3"
     },
     {
      "label": "KOSHA MSDS 검색",
@@ -3072,7 +3766,28 @@
      "label": "산안규칙 별표12",
      "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
     }
-   ]
+   ],
+   "kreach": {
+    "ke": "KE-20198",
+    "mttrId": "21362",
+    "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=7664-39-3",
+    "registered": "등록유예기간 없음",
+    "designations": [
+     {
+      "kind": "인체등유해성물질",
+      "no": "97-1-382",
+      "limit": "인체급성유해성 : 1%",
+      "note": ""
+     },
+     {
+      "kind": "사고대비물질",
+      "no": "43",
+      "limit": "플루오르화 수소 및 이를 1% 이상 함유한 혼합물",
+      "note": ""
+     }
+    ],
+    "fetchedAt": "2026-12-09"
+   }
   },
   {
    "id": "7664-38-2",
@@ -3097,19 +3812,26 @@
    },
    "hwaryung": {
     "toxic": "y",
-    "toxicConf": "m",
-    "regNo": null,
-    "limit": null,
+    "toxicConf": "h",
+    "regNo": "2026-1-1355",
+    "limit": "인체급성유해성 : 25%",
     "accident": {
      "designated": false
-    }
+    },
+    "limitPct": 25,
+    "limitKinds": [
+     "인체급성유해성 : 25%"
+    ],
+    "limitNote": "시행일: 2026년 12월 19일"
    },
    "sanan": {
     "managed": "y",
     "special": "n",
     "specialPct": null,
     "measure": "6개월 1회",
-    "exam": "12개월 1회"
+    "exam": "12개월 1회",
+    "limit": "1% 이상",
+    "limitBasis": "관리대상 유해물질 혼합물 기준(별표 12)"
    },
    "dangerous": null,
    "gas": null,
@@ -3137,8 +3859,8 @@
    "note": "금속 표면처리·식품첨가물 공정에서 사용. 인산 미스트 노출을 확인하세요.",
    "links": [
     {
-     "label": "NCIS 화학물질정보",
-     "url": "https://ncis.nier.go.kr/"
+     "label": "KReACH 화학물질정보처리시스템",
+     "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=7664-38-2"
     },
     {
      "label": "KOSHA MSDS 검색",
@@ -3156,7 +3878,22 @@
      "label": "산안규칙 별표12",
      "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
     }
-   ]
+   ],
+   "kreach": {
+    "ke": "KE-27427",
+    "mttrId": "28574",
+    "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=7664-38-2",
+    "registered": null,
+    "designations": [
+     {
+      "kind": "인체등유해성물질",
+      "no": "2026-1-1355",
+      "limit": "인체급성유해성 : 25%",
+      "note": "시행일: 2026년 12월 19일"
+     }
+    ],
+    "fetchedAt": "2026-12-09"
+   }
   },
   {
    "id": "7722-84-1",
@@ -3186,23 +3923,30 @@
    "hwaryung": {
     "toxic": "y",
     "toxicConf": "h",
-    "regNo": null,
-    "limit": null,
+    "regNo": "97-1-2",
+    "limit": "인체급성유해성 : 6%",
     "accident": {
      "designated": true,
      "pct": "35",
      "lower": "5",
      "upper": "60",
      "star": false,
-     "no": 61
-    }
+     "no": 61,
+     "limitText": "과산화 수소 및 이를 35% 이상 함유한 혼합물"
+    },
+    "limitPct": 6,
+    "limitKinds": [
+     "인체급성유해성 : 6%"
+    ]
    },
    "sanan": {
     "managed": "y",
     "special": "n",
     "specialPct": null,
     "measure": "6개월 1회",
-    "exam": "12개월 1회"
+    "exam": "12개월 1회",
+    "limit": "1% 이상",
+    "limitBasis": "관리대상 유해물질 혼합물 기준(별표 12)"
    },
    "dangerous": {
     "class": "제6류 산화성 액체",
@@ -3238,8 +3982,8 @@
    "note": "사고대비물질(35% 이상 함유 혼합물) 하위 5톤/상위 60톤. 분해 시 산소 발생 — 밀폐 용기 압력 상승.",
    "links": [
     {
-     "label": "NCIS 화학물질정보",
-     "url": "https://ncis.nier.go.kr/"
+     "label": "KReACH 화학물질정보처리시스템",
+     "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=7722-84-1"
     },
     {
      "label": "KOSHA MSDS 검색",
@@ -3257,7 +4001,28 @@
      "label": "산안규칙 별표12",
      "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
     }
-   ]
+   ],
+   "kreach": {
+    "ke": "KE-20204",
+    "mttrId": "21368",
+    "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=7722-84-1",
+    "registered": "등록유예기간 없음",
+    "designations": [
+     {
+      "kind": "인체등유해성물질",
+      "no": "97-1-2",
+      "limit": "인체급성유해성 : 6%",
+      "note": ""
+     },
+     {
+      "kind": "사고대비물질",
+      "no": "61",
+      "limit": "과산화 수소 및 이를 35% 이상 함유한 혼합물",
+      "note": ""
+     }
+    ],
+    "fetchedAt": "2026-12-09"
+   }
   },
   {
    "id": "1310-73-2",
@@ -3284,19 +4049,25 @@
    },
    "hwaryung": {
     "toxic": "y",
-    "toxicConf": "m",
-    "regNo": null,
-    "limit": null,
+    "toxicConf": "h",
+    "regNo": "97-1-136",
+    "limit": "인체급성유해성 : 5%",
     "accident": {
      "designated": false
-    }
+    },
+    "limitPct": 5,
+    "limitKinds": [
+     "인체급성유해성 : 5%"
+    ]
    },
    "sanan": {
     "managed": "y",
     "special": "n",
     "specialPct": null,
     "measure": "6개월 1회",
-    "exam": "12개월 1회"
+    "exam": "12개월 1회",
+    "limit": "1% 이상",
+    "limitBasis": "관리대상 유해물질 혼합물 기준(별표 12)"
    },
    "dangerous": null,
    "gas": null,
@@ -3325,8 +4096,8 @@
    "note": "노출기준은 천장값(C) 2 ㎎/㎥ — 순간 고농도 노출을 관리해야 합니다.",
    "links": [
     {
-     "label": "NCIS 화학물질정보",
-     "url": "https://ncis.nier.go.kr/"
+     "label": "KReACH 화학물질정보처리시스템",
+     "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=1310-73-2"
     },
     {
      "label": "KOSHA MSDS 검색",
@@ -3344,7 +4115,22 @@
      "label": "산안규칙 별표12",
      "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
     }
-   ]
+   ],
+   "kreach": {
+    "ke": "KE-31487",
+    "mttrId": "32627",
+    "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=1310-73-2",
+    "registered": "등록유예기간 없음",
+    "designations": [
+     {
+      "kind": "인체등유해성물질",
+      "no": "97-1-136",
+      "limit": "인체급성유해성 : 5%",
+      "note": ""
+     }
+    ],
+    "fetchedAt": "2026-12-09"
+   }
   },
   {
    "id": "1310-58-3",
@@ -3371,19 +4157,25 @@
    },
    "hwaryung": {
     "toxic": "y",
-    "toxicConf": "m",
-    "regNo": null,
-    "limit": null,
+    "toxicConf": "h",
+    "regNo": "97-1-137",
+    "limit": "인체급성유해성 : 5%",
     "accident": {
      "designated": false
-    }
+    },
+    "limitPct": 5,
+    "limitKinds": [
+     "인체급성유해성 : 5%"
+    ]
    },
    "sanan": {
     "managed": "y",
     "special": "n",
     "specialPct": null,
     "measure": "6개월 1회",
-    "exam": "12개월 1회"
+    "exam": "12개월 1회",
+    "limit": "1% 이상",
+    "limitBasis": "관리대상 유해물질 혼합물 기준(별표 12)"
    },
    "dangerous": null,
    "gas": null,
@@ -3411,8 +4203,8 @@
    "note": "알루미늄과 반응해 수소 발생 — 용기 재질 확인.",
    "links": [
     {
-     "label": "NCIS 화학물질정보",
-     "url": "https://ncis.nier.go.kr/"
+     "label": "KReACH 화학물질정보처리시스템",
+     "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=1310-58-3"
     },
     {
      "label": "KOSHA MSDS 검색",
@@ -3430,7 +4222,22 @@
      "label": "산안규칙 별표12",
      "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
     }
-   ]
+   ],
+   "kreach": {
+    "ke": "KE-29139",
+    "mttrId": "30280",
+    "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=1310-58-3",
+    "registered": "등록유예기간 없음",
+    "designations": [
+     {
+      "kind": "인체등유해성물질",
+      "no": "97-1-137",
+      "limit": "인체급성유해성 : 5%",
+      "note": ""
+     }
+    ],
+    "fetchedAt": "2026-12-09"
+   }
   },
   {
    "id": "7664-41-7",
@@ -3461,23 +4268,31 @@
    "hwaryung": {
     "toxic": "y",
     "toxicConf": "h",
-    "regNo": null,
-    "limit": null,
+    "regNo": "97-1-184",
+    "limit": "인체급성유해성 : 10% 생태유해성 : 25%",
     "accident": {
      "designated": true,
      "pct": "10",
      "lower": "2",
      "upper": "40",
      "star": true,
-     "no": 44
-    }
+     "no": 44,
+     "limitText": "암모니아 및 이를 10% 이상 함유한 혼합물"
+    },
+    "limitPct": 25,
+    "limitKinds": [
+     "인체급성유해성 : 10%",
+     "생태유해성 : 25%"
+    ]
    },
    "sanan": {
     "managed": "y",
     "special": "n",
     "specialPct": null,
     "measure": "6개월 1회",
-    "exam": "12개월 1회"
+    "exam": "12개월 1회",
+    "limit": "1% 이상",
+    "limitBasis": "관리대상 유해물질 혼합물 기준(별표 12)"
    },
    "dangerous": {
     "class": "고압가스",
@@ -3518,8 +4333,8 @@
    "note": "사고대비물질(10% 이상 함유 혼합물) 하위 2톤(20톤*)/상위 40톤(400톤*). 냉동·요소수·탈황 설비에서 대량 취급 — 화학사고예방관리계획서 대상 여부를 확인하세요.",
    "links": [
     {
-     "label": "NCIS 화학물질정보",
-     "url": "https://ncis.nier.go.kr/"
+     "label": "KReACH 화학물질정보처리시스템",
+     "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=7664-41-7"
     },
     {
      "label": "KOSHA MSDS 검색",
@@ -3537,7 +4352,28 @@
      "label": "산안규칙 별표12",
      "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
     }
-   ]
+   ],
+   "kreach": {
+    "ke": "KE-01625",
+    "mttrId": "2820",
+    "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=7664-41-7",
+    "registered": "등록유예기간 없음",
+    "designations": [
+     {
+      "kind": "인체등유해성물질",
+      "no": "97-1-184",
+      "limit": "인체급성유해성 : 10% 생태유해성 : 25%",
+      "note": ""
+     },
+     {
+      "kind": "사고대비물질",
+      "no": "44",
+      "limit": "암모니아 및 이를 10% 이상 함유한 혼합물",
+      "note": ""
+     }
+    ],
+    "fetchedAt": "2026-12-09"
+   }
   },
   {
    "id": "7782-50-5",
@@ -3569,23 +4405,31 @@
    "hwaryung": {
     "toxic": "y",
     "toxicConf": "h",
-    "regNo": null,
-    "limit": null,
+    "regNo": "2022-1-1087",
+    "limit": "인체급성유해성 : 1% 생태유해성 : 2.5%",
     "accident": {
      "designated": true,
      "pct": "25",
      "lower": "4",
      "upper": "20",
      "star": false,
-     "no": 49
-    }
+     "no": 49,
+     "limitText": "염소 및 이를 25% 이상 함유한 혼합물"
+    },
+    "limitPct": 2.5,
+    "limitKinds": [
+     "인체급성유해성 : 1%",
+     "생태유해성 : 2.5%"
+    ]
    },
    "sanan": {
     "managed": "y",
     "special": "n",
     "specialPct": null,
     "measure": "6개월 1회",
-    "exam": "12개월 1회"
+    "exam": "12개월 1회",
+    "limit": "1% 이상",
+    "limitBasis": "관리대상 유해물질 혼합물 기준(별표 12)"
    },
    "dangerous": {
     "class": "고압가스",
@@ -3626,8 +4470,8 @@
    "note": "사고대비물질(25% 이상 함유 혼합물) 하위 4톤/상위 20톤. 정수·표백 공정 대량 취급 — 비상조치계획 필수.",
    "links": [
     {
-     "label": "NCIS 화학물질정보",
-     "url": "https://ncis.nier.go.kr/"
+     "label": "KReACH 화학물질정보처리시스템",
+     "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=7782-50-5"
     },
     {
      "label": "KOSHA MSDS 검색",
@@ -3645,7 +4489,28 @@
      "label": "산안규칙 별표12",
      "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
     }
-   ]
+   ],
+   "kreach": {
+    "ke": "KE-05486",
+    "mttrId": "6672",
+    "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=7782-50-5",
+    "registered": "등록유예기간 없음",
+    "designations": [
+     {
+      "kind": "인체등유해성물질",
+      "no": "2022-1-1087",
+      "limit": "인체급성유해성 : 1% 생태유해성 : 2.5%",
+      "note": ""
+     },
+     {
+      "kind": "사고대비물질",
+      "no": "49",
+      "limit": "염소 및 이를 25% 이상 함유한 혼합물",
+      "note": ""
+     }
+    ],
+    "fetchedAt": "2026-12-09"
+   }
   },
   {
    "id": "7783-06-4",
@@ -3674,23 +4539,31 @@
    "hwaryung": {
     "toxic": "y",
     "toxicConf": "h",
-    "regNo": null,
-    "limit": null,
+    "regNo": "2019-1-941",
+    "limit": "인체급성유해성 : 1% 생태유해성 : 2.5%",
     "accident": {
      "designated": true,
      "pct": "25",
      "lower": "0.4",
      "upper": "2",
      "star": false,
-     "no": 50
-    }
+     "no": 50,
+     "limitText": "황화 수소 및 이를 25% 이상 함유한 혼합물"
+    },
+    "limitPct": 2.5,
+    "limitKinds": [
+     "인체급성유해성 : 1%",
+     "생태유해성 : 2.5%"
+    ]
    },
    "sanan": {
     "managed": "y",
     "special": "n",
     "specialPct": null,
     "measure": "6개월 1회",
-    "exam": "12개월 1회"
+    "exam": "12개월 1회",
+    "limit": "1% 이상",
+    "limitBasis": "관리대상 유해물질 혼합물 기준(별표 12)"
    },
    "dangerous": {
     "class": "고압가스",
@@ -3731,8 +4604,8 @@
    "note": "사고대비물질(25% 이상 함유 혼합물) 하위 0.4톤/상위 2톤. 100 ppm 이상에서 후각이 마비되어 즉시 사망 위험 — 밀폐공간 진입 전 측정 필수.",
    "links": [
     {
-     "label": "NCIS 화학물질정보",
-     "url": "https://ncis.nier.go.kr/"
+     "label": "KReACH 화학물질정보처리시스템",
+     "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=7783-06-4"
     },
     {
      "label": "KOSHA MSDS 검색",
@@ -3750,7 +4623,28 @@
      "label": "산안규칙 별표12",
      "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
     }
-   ]
+   ],
+   "kreach": {
+    "ke": "KE-20209",
+    "mttrId": "21373",
+    "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=7783-06-4",
+    "registered": "등록유예기간 없음",
+    "designations": [
+     {
+      "kind": "인체등유해성물질",
+      "no": "2019-1-941",
+      "limit": "인체급성유해성 : 1% 생태유해성 : 2.5%",
+      "note": ""
+     },
+     {
+      "kind": "사고대비물질",
+      "no": "50",
+      "limit": "황화 수소 및 이를 25% 이상 함유한 혼합물",
+      "note": ""
+     }
+    ],
+    "fetchedAt": "2026-12-09"
+   }
   },
   {
    "id": "7446-09-5",
@@ -3778,18 +4672,24 @@
    "hwaryung": {
     "toxic": "y",
     "toxicConf": "h",
-    "regNo": null,
-    "limit": null,
+    "regNo": "2023-1-1130",
+    "limit": "인체급성유해성 : 10%",
     "accident": {
      "designated": false
-    }
+    },
+    "limitPct": 10,
+    "limitKinds": [
+     "인체급성유해성 : 10%"
+    ]
    },
    "sanan": {
     "managed": "y",
     "special": "n",
     "specialPct": null,
     "measure": "6개월 1회",
-    "exam": "12개월 1회"
+    "exam": "12개월 1회",
+    "limit": "1% 이상",
+    "limitBasis": "관리대상 유해물질 혼합물 기준(별표 12)"
    },
    "dangerous": {
     "class": "고압가스",
@@ -3828,8 +4728,8 @@
    "note": "냉매·표백·살균 용도. 배관 부식과 누출 지점 점검이 핵심입니다.",
    "links": [
     {
-     "label": "NCIS 화학물질정보",
-     "url": "https://ncis.nier.go.kr/"
+     "label": "KReACH 화학물질정보처리시스템",
+     "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=7446-09-5"
     },
     {
      "label": "KOSHA MSDS 검색",
@@ -3847,7 +4747,22 @@
      "label": "산안규칙 별표12",
      "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
     }
-   ]
+   ],
+   "kreach": {
+    "ke": "KE-32567",
+    "mttrId": "33705",
+    "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=7446-09-5",
+    "registered": null,
+    "designations": [
+     {
+      "kind": "인체등유해성물질",
+      "no": "2023-1-1130",
+      "limit": "인체급성유해성 : 10%",
+      "note": ""
+     }
+    ],
+    "fetchedAt": "2026-12-09"
+   }
   },
   {
    "id": "10102-44-0",
@@ -3876,7 +4791,7 @@
     "note": "액화 독성가스 — 지연성 폐부종"
    },
    "hwaryung": {
-    "toxic": "y",
+    "toxic": "n",
     "toxicConf": "h",
     "regNo": null,
     "limit": null,
@@ -3889,7 +4804,9 @@
     "special": "n",
     "specialPct": null,
     "measure": "6개월 1회",
-    "exam": "12개월 1회"
+    "exam": "12개월 1회",
+    "limit": "1% 이상",
+    "limitBasis": "관리대상 유해물질 혼합물 기준(별표 12)"
    },
    "dangerous": {
     "class": "고압가스",
@@ -3916,9 +4833,6 @@
     "MSDS 작성·게시 및 제공(산안법 §110·§114)",
     "작업환경측정 6개월 1회(노출기준 1/2 미만 2회 연속 시 연 1회)",
     "특수건강진단 12개월 1회(관리대상유해물질)",
-    "유해화학물질 표시·용기 포장(화관법 §16) 및 취급기준·보호구(§13·§14)",
-    "유해화학물질 영업허가 또는 영업신고 대상 확인(§28)",
-    "취급시설 설치·정기검사(§24)",
     "위험물 저장·취급 기준 및 지정수량 배수 관리(위험물안전관리법)",
     "고압가스 저장·취급·검사 기준(고압가스 안전관리법)",
     "가스검지기",
@@ -3928,8 +4842,8 @@
    "note": "노출 후 수 시간 뒤 폐부종이 나타날 수 있어 무증상이라도 의료 관찰이 필요합니다.",
    "links": [
     {
-     "label": "NCIS 화학물질정보",
-     "url": "https://ncis.nier.go.kr/"
+     "label": "KReACH 화학물질정보처리시스템",
+     "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=10102-44-0"
     },
     {
      "label": "KOSHA MSDS 검색",
@@ -3947,7 +4861,15 @@
      "label": "산안규칙 별표12",
      "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
     }
-   ]
+   ],
+   "kreach": {
+    "ke": "KE-25995",
+    "mttrId": null,
+    "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=10102-44-0",
+    "registered": null,
+    "designations": [],
+    "fetchedAt": "2026-12-09"
+   }
   },
   {
    "id": "630-08-0",
@@ -3976,23 +4898,31 @@
    "hwaryung": {
     "toxic": "y",
     "toxicConf": "h",
-    "regNo": null,
-    "limit": null,
+    "regNo": "2023-1-1123",
+    "limit": "인체급성유해성 : 25% 인체만성유해성 : 0.3%",
     "accident": {
      "designated": true,
      "pct": "25",
      "lower": "2",
      "upper": "20",
      "star": false,
-     "no": 36
-    }
+     "no": 36,
+     "limitText": "일산화 탄소 및 이를 25% 이상 함유한 혼합물"
+    },
+    "limitPct": 25,
+    "limitKinds": [
+     "인체급성유해성 : 25%",
+     "인체만성유해성 : 0.3%"
+    ]
    },
    "sanan": {
     "managed": "y",
     "special": "n",
     "specialPct": null,
     "measure": "6개월 1회",
-    "exam": "12개월 1회"
+    "exam": "12개월 1회",
+    "limit": "1% 이상",
+    "limitBasis": "관리대상 유해물질 혼합물 기준(별표 12)"
    },
    "dangerous": {
     "class": "고압가스",
@@ -4032,8 +4962,8 @@
    "note": "사고대비물질(25% 이상 함유 혼합물) 하위 2톤/상위 20톤. 무색·무취 — 검지기 없이는 감지 불가.",
    "links": [
     {
-     "label": "NCIS 화학물질정보",
-     "url": "https://ncis.nier.go.kr/"
+     "label": "KReACH 화학물질정보처리시스템",
+     "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=630-08-0"
     },
     {
      "label": "KOSHA MSDS 검색",
@@ -4051,7 +4981,28 @@
      "label": "산안규칙 별표12",
      "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
     }
-   ]
+   ],
+   "kreach": {
+    "ke": "KE-04745",
+    "mttrId": "5932",
+    "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=630-08-0",
+    "registered": null,
+    "designations": [
+     {
+      "kind": "인체등유해성물질",
+      "no": "2023-1-1123",
+      "limit": "인체급성유해성 : 25% 인체만성유해성 : 0.3%",
+      "note": ""
+     },
+     {
+      "kind": "사고대비물질",
+      "no": "36",
+      "limit": "일산화 탄소 및 이를 25% 이상 함유한 혼합물",
+      "note": ""
+     }
+    ],
+    "fetchedAt": "2026-12-09"
+   }
   },
   {
    "id": "74-90-8",
@@ -4083,23 +5034,31 @@
    "hwaryung": {
     "toxic": "y",
     "toxicConf": "h",
-    "regNo": null,
-    "limit": null,
+    "regNo": "97-1-90(1)",
+    "limit": "인체급성유해성 : 1% 생태유해성 : 25%",
     "accident": {
      "designated": true,
      "pct": "1",
      "lower": "0.6",
      "upper": "3",
      "star": false,
-     "no": 8
-    }
+     "no": 8,
+     "limitText": "시안화 수소 및 이를 1% 이상 함유한 혼합물"
+    },
+    "limitPct": 25,
+    "limitKinds": [
+     "인체급성유해성 : 1%",
+     "생태유해성 : 25%"
+    ]
    },
    "sanan": {
     "managed": "y",
     "special": "n",
     "specialPct": null,
     "measure": "6개월 1회",
-    "exam": "12개월 1회"
+    "exam": "12개월 1회",
+    "limit": "1% 이상",
+    "limitBasis": "관리대상 유해물질 혼합물 기준(별표 12)"
    },
    "dangerous": null,
    "gas": {
@@ -4134,8 +5093,8 @@
    "note": "사고대비물질(1% 이상 함유 혼합물) 하위 0.6톤/상위 3톤. 도금·금속처리에서 발생 — 비상 대응체계 없이 취급 금지.",
    "links": [
     {
-     "label": "NCIS 화학물질정보",
-     "url": "https://ncis.nier.go.kr/"
+     "label": "KReACH 화학물질정보처리시스템",
+     "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=74-90-8"
     },
     {
      "label": "KOSHA MSDS 검색",
@@ -4153,7 +5112,28 @@
      "label": "산안규칙 별표12",
      "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
     }
-   ]
+   ],
+   "kreach": {
+    "ke": "KE-20190",
+    "mttrId": "21354",
+    "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=74-90-8",
+    "registered": "등록유예기간 없음",
+    "designations": [
+     {
+      "kind": "인체등유해성물질",
+      "no": "97-1-90(1)",
+      "limit": "인체급성유해성 : 1% 생태유해성 : 25%",
+      "note": ""
+     },
+     {
+      "kind": "사고대비물질",
+      "no": "8",
+      "limit": "시안화 수소 및 이를 1% 이상 함유한 혼합물",
+      "note": ""
+     }
+    ],
+    "fetchedAt": "2026-12-09"
+   }
   },
   {
    "id": "74-87-3",
@@ -4181,8 +5161,8 @@
     "note": "발암성 2 의심 — 액화 가연성가스"
    },
    "hwaryung": {
-    "toxic": "y",
-    "toxicConf": "m",
+    "toxic": "n",
+    "toxicConf": "h",
     "regNo": null,
     "limit": null,
     "accident": {
@@ -4191,7 +5171,8 @@
      "lower": "2",
      "upper": "20",
      "star": false,
-     "no": 6
+     "no": 6,
+     "limitText": "염화 메틸 및 이를 1% 이상 함유한 혼합물"
     }
    },
    "sanan": {
@@ -4199,7 +5180,9 @@
     "special": "n",
     "specialPct": null,
     "measure": "6개월 1회",
-    "exam": "12개월 1회"
+    "exam": "12개월 1회",
+    "limit": "1% 이상",
+    "limitBasis": "관리대상 유해물질 혼합물 기준(별표 12)"
    },
    "dangerous": {
     "class": "고압가스",
@@ -4239,8 +5222,8 @@
    "note": "사고대비물질(1% 이상 함유 혼합물) 하위 2톤/상위 20톤. 실리콘 제조 원료 등.",
    "links": [
     {
-     "label": "NCIS 화학물질정보",
-     "url": "https://ncis.nier.go.kr/"
+     "label": "KReACH 화학물질정보처리시스템",
+     "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=74-87-3"
     },
     {
      "label": "KOSHA MSDS 검색",
@@ -4258,7 +5241,22 @@
      "label": "산안규칙 별표12",
      "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
     }
-   ]
+   ],
+   "kreach": {
+    "ke": "KE-05720",
+    "mttrId": "6904",
+    "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=74-87-3",
+    "registered": "등록유예기간 없음",
+    "designations": [
+     {
+      "kind": "사고대비물질",
+      "no": "6",
+      "limit": "염화 메틸 및 이를 1% 이상 함유한 혼합물",
+      "note": ""
+     }
+    ],
+    "fetchedAt": "2026-12-09"
+   }
   },
   {
    "id": "75-44-5",
@@ -4288,23 +5286,30 @@
    "hwaryung": {
     "toxic": "y",
     "toxicConf": "h",
-    "regNo": null,
-    "limit": null,
+    "regNo": "97-1-349",
+    "limit": "인체급성유해성 : 1%",
     "accident": {
      "designated": true,
      "pct": "1",
      "lower": "0.3",
      "upper": "1.5",
      "star": false,
-     "no": 12
-    }
+     "no": 12,
+     "limitText": "포스겐 및 이를 1% 이상 함유한 혼합물"
+    },
+    "limitPct": 1,
+    "limitKinds": [
+     "인체급성유해성 : 1%"
+    ]
    },
    "sanan": {
     "managed": "y",
     "special": "n",
     "specialPct": null,
     "measure": "6개월 1회",
-    "exam": "12개월 1회"
+    "exam": "12개월 1회",
+    "limit": "1% 이상",
+    "limitBasis": "관리대상 유해물질 혼합물 기준(별표 12)"
    },
    "dangerous": {
     "class": "고압가스",
@@ -4345,8 +5350,8 @@
    "note": "사고대비물질(1% 이상 함유 혼합물) 하위 0.3톤/상위 1.5톤. 냄새가 역치 이하로 감지가 어렵습니다.",
    "links": [
     {
-     "label": "NCIS 화학물질정보",
-     "url": "https://ncis.nier.go.kr/"
+     "label": "KReACH 화학물질정보처리시스템",
+     "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=75-44-5"
     },
     {
      "label": "KOSHA MSDS 검색",
@@ -4364,7 +5369,28 @@
      "label": "산안규칙 별표12",
      "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
     }
-   ]
+   ],
+   "kreach": {
+    "ke": "KE-28456",
+    "mttrId": "29598",
+    "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=75-44-5",
+    "registered": "등록유예기간 없음",
+    "designations": [
+     {
+      "kind": "인체등유해성물질",
+      "no": "97-1-349",
+      "limit": "인체급성유해성 : 1%",
+      "note": ""
+     },
+     {
+      "kind": "사고대비물질",
+      "no": "12",
+      "limit": "포스겐 및 이를 1% 이상 함유한 혼합물",
+      "note": ""
+     }
+    ],
+    "fetchedAt": "2026-12-09"
+   }
   },
   {
    "id": "108-95-2",
@@ -4395,23 +5421,30 @@
    "hwaryung": {
     "toxic": "y",
     "toxicConf": "h",
-    "regNo": null,
-    "limit": null,
+    "regNo": "97-1-332",
+    "limit": "인체급성유해성 : 5%",
     "accident": {
      "designated": true,
      "pct": "5",
      "lower": "8",
      "upper": "40",
      "star": false,
-     "no": 29
-    }
+     "no": 29,
+     "limitText": "페놀 및 이를 5% 이상 함유한 혼합물"
+    },
+    "limitPct": 5,
+    "limitKinds": [
+     "인체급성유해성 : 5%"
+    ]
    },
    "sanan": {
     "managed": "y",
     "special": "y",
     "specialPct": "0.3% 이상",
     "measure": "6개월 1회",
-    "exam": "6개월 1회"
+    "exam": "6개월 1회",
+    "limit": "0.3% 이상",
+    "limitBasis": "특별관리물질 혼합물 기준(별표 12)"
    },
    "dangerous": {
     "class": "제4류 제3석유류",
@@ -4449,8 +5482,8 @@
    "note": "사고대비물질(5% 이상 함유 혼합물) 하위 8톤/상위 40톤. 피부 흡수로 전신중독 — 불침투성 장갑 필수.",
    "links": [
     {
-     "label": "NCIS 화학물질정보",
-     "url": "https://ncis.nier.go.kr/"
+     "label": "KReACH 화학물질정보처리시스템",
+     "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=108-95-2"
     },
     {
      "label": "KOSHA MSDS 검색",
@@ -4468,7 +5501,28 @@
      "label": "산안규칙 별표12",
      "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
     }
-   ]
+   ],
+   "kreach": {
+    "ke": "KE-28209",
+    "mttrId": "29353",
+    "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=108-95-2",
+    "registered": "등록유예기간 없음",
+    "designations": [
+     {
+      "kind": "인체등유해성물질",
+      "no": "97-1-332",
+      "limit": "인체급성유해성 : 5%",
+      "note": ""
+     },
+     {
+      "kind": "사고대비물질",
+      "no": "29",
+      "limit": "페놀 및 이를 5% 이상 함유한 혼합물",
+      "note": ""
+     }
+    ],
+    "fetchedAt": "2026-12-09"
+   }
   },
   {
    "id": "50-00-0",
@@ -4501,23 +5555,39 @@
    "hwaryung": {
     "toxic": "y",
     "toxicConf": "h",
-    "regNo": null,
-    "limit": null,
+    "regNo": "97-1-345",
+    "limit": "인체급성유해성 : 1% 인체만성유해성 : 0.1%",
     "accident": {
      "designated": true,
      "pct": "1",
      "lower": "2",
      "upper": "400",
      "star": false,
-     "no": 1
-    }
+     "no": 1,
+     "limitText": "포르말린 또는 포름알데히드 및 이를 1% 이상 함유한 혼합물"
+    },
+    "limitPct": 1,
+    "limitKinds": [
+     "인체급성유해성 : 1%",
+     "인체만성유해성 : 0.1%"
+    ],
+    "restricted": [
+     {
+      "kind": "제한물질",
+      "no": "06-5-5",
+      "limit": "폼알데하이드 및 이를 1% 이상 함유한 혼합물",
+      "note": "가구용 무늬목, 직물, 3세이하 유아용제품, 도배용 풀, 피혁가공 유연제의 용도로 제조, 수입, 판매, 보관?저장, 운반, 사용을 금지"
+     }
+    ]
    },
    "sanan": {
     "managed": "y",
     "special": "y",
     "specialPct": "0.1% 이상",
     "measure": "6개월 1회",
-    "exam": "6개월 1회"
+    "exam": "6개월 1회",
+    "limit": "0.1% 이상",
+    "limitBasis": "특별관리물질 혼합물 기준(별표 12)"
    },
    "dangerous": {
     "class": "제4류 제3석유류",
@@ -4553,11 +5623,11 @@
     "감작성 고지",
     "대체(저포름알데히드 수지) 검토"
    ],
-   "note": "사고대비물질(1% 이상 함유 혼합물) 하위 2톤/상위 400톤. 병원·실험실·합판 접착 공정에서 문제됩니다. 인체등유해성물질 고유번호·함량기준은 NCIS에서 확인하세요.",
+   "note": "사고대비물질(1% 이상 함유 혼합물) 하위 2톤/상위 400톤. 병원·실험실·합판 접착 공정에서 문제됩니다. 인체등유해성물질 고유번호 97-1-345, 함량기준 인체급성유해성 : 1% 인체만성유해성 : 0.1%.",
    "links": [
     {
-     "label": "NCIS 화학물질정보",
-     "url": "https://ncis.nier.go.kr/"
+     "label": "KReACH 화학물질정보처리시스템",
+     "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=50-00-0"
     },
     {
      "label": "KOSHA MSDS 검색",
@@ -4575,7 +5645,34 @@
      "label": "산안규칙 별표12",
      "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
     }
-   ]
+   ],
+   "kreach": {
+    "ke": "KE-17074",
+    "mttrId": "18238",
+    "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=50-00-0",
+    "registered": "등록유예기간 없음",
+    "designations": [
+     {
+      "kind": "인체등유해성물질",
+      "no": "97-1-345",
+      "limit": "인체급성유해성 : 1% 인체만성유해성 : 0.1%",
+      "note": ""
+     },
+     {
+      "kind": "제한물질",
+      "no": "06-5-5",
+      "limit": "폼알데하이드 및 이를 1% 이상 함유한 혼합물",
+      "note": "가구용 무늬목, 직물, 3세이하 유아용제품, 도배용 풀, 피혁가공 유연제의 용도로 제조, 수입, 판매, 보관?저장, 운반, 사용을 금지"
+     },
+     {
+      "kind": "사고대비물질",
+      "no": "1",
+      "limit": "포르말린 또는 포름알데히드 및 이를 1% 이상 함유한 혼합물",
+      "note": ""
+     }
+    ],
+    "fetchedAt": "2026-12-09"
+   }
   },
   {
    "id": "75-07-0",
@@ -4604,19 +5701,25 @@
    },
    "hwaryung": {
     "toxic": "y",
-    "toxicConf": "m",
-    "regNo": null,
-    "limit": null,
+    "toxicConf": "h",
+    "regNo": "2020-1-996",
+    "limit": "인체만성유해성 : 0.1%",
     "accident": {
      "designated": false
-    }
+    },
+    "limitPct": 0.1,
+    "limitKinds": [
+     "인체만성유해성 : 0.1%"
+    ]
    },
    "sanan": {
     "managed": "y",
     "special": "n",
     "specialPct": null,
     "measure": "6개월 1회",
-    "exam": "12개월 1회"
+    "exam": "12개월 1회",
+    "limit": "1% 이상",
+    "limitBasis": "관리대상 유해물질 혼합물 기준(별표 12)"
    },
    "dangerous": {
     "class": "제4류 특수인화물",
@@ -4651,8 +5754,8 @@
    "note": "인화점 -39℃ — 특수인화물(지정수량 50 L).",
    "links": [
     {
-     "label": "NCIS 화학물질정보",
-     "url": "https://ncis.nier.go.kr/"
+     "label": "KReACH 화학물질정보처리시스템",
+     "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=75-07-0"
     },
     {
      "label": "KOSHA MSDS 검색",
@@ -4670,7 +5773,22 @@
      "label": "산안규칙 별표12",
      "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
     }
-   ]
+   ],
+   "kreach": {
+    "ke": "KE-00003",
+    "mttrId": "1203",
+    "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=75-07-0",
+    "registered": "등록유예기간 없음",
+    "designations": [
+     {
+      "kind": "인체등유해성물질",
+      "no": "2020-1-996",
+      "limit": "인체만성유해성 : 0.1%",
+      "note": ""
+     }
+    ],
+    "fetchedAt": "2026-12-09"
+   }
   },
   {
    "id": "68-12-2",
@@ -4700,19 +5818,25 @@
    },
    "hwaryung": {
     "toxic": "y",
-    "toxicConf": "m",
-    "regNo": null,
-    "limit": null,
+    "toxicConf": "h",
+    "regNo": "2014-1-694",
+    "limit": "인체만성유해성 : 0.1%",
     "accident": {
      "designated": false
-    }
+    },
+    "limitPct": 0.1,
+    "limitKinds": [
+     "인체만성유해성 : 0.1%"
+    ]
    },
    "sanan": {
     "managed": "y",
     "special": "y",
     "specialPct": "0.3% 이상",
     "measure": "6개월 1회",
-    "exam": "6개월 1회"
+    "exam": "6개월 1회",
+    "limit": "0.3% 이상",
+    "limitBasis": "특별관리물질 혼합물 기준(별표 12)"
    },
    "dangerous": {
     "class": "제4류 제2석유류",
@@ -4750,8 +5874,8 @@
    "note": "폴리우레탄·합성피혁 공정 대표 물질. 생식독성 1B로 취급일지와 고지 의무가 함께 적용됩니다.",
    "links": [
     {
-     "label": "NCIS 화학물질정보",
-     "url": "https://ncis.nier.go.kr/"
+     "label": "KReACH 화학물질정보처리시스템",
+     "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=68-12-2"
     },
     {
      "label": "KOSHA MSDS 검색",
@@ -4769,7 +5893,22 @@
      "label": "산안규칙 별표12",
      "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
     }
-   ]
+   ],
+   "kreach": {
+    "ke": "KE-11411",
+    "mttrId": "12580",
+    "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=68-12-2",
+    "registered": "등록유예기간 없음",
+    "designations": [
+     {
+      "kind": "인체등유해성물질",
+      "no": "2014-1-694",
+      "limit": "인체만성유해성 : 0.1%",
+      "note": ""
+     }
+    ],
+    "fetchedAt": "2026-12-09"
+   }
   },
   {
    "id": "872-50-4",
@@ -4798,19 +5937,25 @@
    },
    "hwaryung": {
     "toxic": "y",
-    "toxicConf": "m",
-    "regNo": null,
-    "limit": null,
+    "toxicConf": "h",
+    "regNo": "2014-1-700",
+    "limit": "인체만성유해성 : 0.3%",
     "accident": {
      "designated": false
-    }
+    },
+    "limitPct": 0.3,
+    "limitKinds": [
+     "인체만성유해성 : 0.3%"
+    ]
    },
    "sanan": {
     "managed": "y",
     "special": "n",
     "specialPct": null,
     "measure": "6개월 1회",
-    "exam": "12개월 1회"
+    "exam": "12개월 1회",
+    "limit": "1% 이상",
+    "limitBasis": "관리대상 유해물질 혼합물 기준(별표 12)"
    },
    "dangerous": {
     "class": "제4류 제4석유류",
@@ -4845,8 +5990,8 @@
    "note": "전자·도료 박리 공정에서 사용. 생식독성 1B로 대체물질 검토 대상입니다.",
    "links": [
     {
-     "label": "NCIS 화학물질정보",
-     "url": "https://ncis.nier.go.kr/"
+     "label": "KReACH 화학물질정보처리시스템",
+     "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=872-50-4"
     },
     {
      "label": "KOSHA MSDS 검색",
@@ -4864,7 +6009,22 @@
      "label": "산안규칙 별표12",
      "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
     }
-   ]
+   ],
+   "kreach": {
+    "ke": "KE-25324",
+    "mttrId": "26476",
+    "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=872-50-4",
+    "registered": "등록유예기간 없음",
+    "designations": [
+     {
+      "kind": "인체등유해성물질",
+      "no": "2014-1-700",
+      "limit": "인체만성유해성 : 0.3%",
+      "note": ""
+     }
+    ],
+    "fetchedAt": "2026-12-09"
+   }
   },
   {
    "id": "141-78-6",
@@ -4890,8 +6050,8 @@
     "note": "인화성 액체 2 — 눈 자극"
    },
    "hwaryung": {
-    "toxic": "y",
-    "toxicConf": "m",
+    "toxic": "n",
+    "toxicConf": "h",
     "regNo": null,
     "limit": null,
     "accident": {
@@ -4900,7 +6060,8 @@
      "lower": "2",
      "upper": "400",
      "star": false,
-     "no": 32
+     "no": 32,
+     "limitText": "아세트산 에틸 및 이를 25% 이상 함유한 혼합물"
     }
    },
    "sanan": {
@@ -4908,7 +6069,9 @@
     "special": "n",
     "specialPct": null,
     "measure": "6개월 1회",
-    "exam": "12개월 1회"
+    "exam": "12개월 1회",
+    "limit": "1% 이상",
+    "limitBasis": "관리대상 유해물질 혼합물 기준(별표 12)"
    },
    "dangerous": {
     "class": "제4류 제1석유류",
@@ -4943,8 +6106,8 @@
    "note": "사고대비물질(25% 이상 함유 혼합물) 하위 2톤/상위 400톤.",
    "links": [
     {
-     "label": "NCIS 화학물질정보",
-     "url": "https://ncis.nier.go.kr/"
+     "label": "KReACH 화학물질정보처리시스템",
+     "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=141-78-6"
     },
     {
      "label": "KOSHA MSDS 검색",
@@ -4962,7 +6125,22 @@
      "label": "산안규칙 별표12",
      "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
     }
-   ]
+   ],
+   "kreach": {
+    "ke": "KE-00047",
+    "mttrId": "1247",
+    "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=141-78-6",
+    "registered": "등록유예기간 없음",
+    "designations": [
+     {
+      "kind": "사고대비물질",
+      "no": "32",
+      "limit": "아세트산 에틸 및 이를 25% 이상 함유한 혼합물",
+      "note": ""
+     }
+    ],
+    "fetchedAt": "2026-12-09"
+   }
   },
   {
    "id": "123-86-4",
@@ -4988,8 +6166,8 @@
     "note": "인화성 액체 3 — 눈 자극"
    },
    "hwaryung": {
-    "toxic": "y",
-    "toxicConf": "m",
+    "toxic": "n",
+    "toxicConf": "h",
     "regNo": null,
     "limit": null,
     "accident": {
@@ -5001,7 +6179,9 @@
     "special": "n",
     "specialPct": null,
     "measure": "6개월 1회",
-    "exam": "12개월 1회"
+    "exam": "12개월 1회",
+    "limit": "1% 이상",
+    "limitBasis": "관리대상 유해물질 혼합물 기준(별표 12)"
    },
    "dangerous": {
     "class": "제4류 제2석유류",
@@ -5025,9 +6205,6 @@
     "MSDS 작성·게시 및 제공(산안법 §110·§114)",
     "작업환경측정 6개월 1회(노출기준 1/2 미만 2회 연속 시 연 1회)",
     "특수건강진단 12개월 1회(관리대상유해물질)",
-    "유해화학물질 표시·용기 포장(화관법 §16) 및 취급기준·보호구(§13·§14)",
-    "유해화학물질 영업허가 또는 영업신고 대상 확인(§28)",
-    "취급시설 설치·정기검사(§24)",
     "위험물 저장·취급 기준 및 지정수량 배수 관리(위험물안전관리법)",
     "정전기 대책",
     "국소배기장치"
@@ -5035,8 +6212,8 @@
    "note": "도료 희석제로 톨루엔 대체 사용이 늘어난 물질입니다.",
    "links": [
     {
-     "label": "NCIS 화학물질정보",
-     "url": "https://ncis.nier.go.kr/"
+     "label": "KReACH 화학물질정보처리시스템",
+     "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=123-86-4"
     },
     {
      "label": "KOSHA MSDS 검색",
@@ -5054,7 +6231,15 @@
      "label": "산안규칙 별표12",
      "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
     }
-   ]
+   ],
+   "kreach": {
+    "ke": "KE-04179",
+    "mttrId": null,
+    "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=123-86-4",
+    "registered": null,
+    "designations": [],
+    "fetchedAt": "2026-12-09"
+   }
   },
   {
    "id": "584-84-9",
@@ -5088,23 +6273,30 @@
    "hwaryung": {
     "toxic": "y",
     "toxicConf": "h",
-    "regNo": null,
-    "limit": null,
+    "regNo": "2010-1-611",
+    "limit": "인체급성유해성 : 1%",
     "accident": {
      "designated": true,
      "pct": "25",
      "lower": "5",
      "upper": "40",
      "star": false,
-     "no": 35
-    }
+     "no": 35,
+     "limitText": "톨루엔-2,4-디이소시아네이트 및 이를 25% 이상 함유한 혼합물"
+    },
+    "limitPct": 1,
+    "limitKinds": [
+     "인체급성유해성 : 1%"
+    ]
    },
    "sanan": {
     "managed": "y",
     "special": "n",
     "specialPct": null,
     "measure": "6개월 1회",
-    "exam": "12개월 1회"
+    "exam": "12개월 1회",
+    "limit": "1% 이상",
+    "limitBasis": "관리대상 유해물질 혼합물 기준(별표 12)"
    },
    "dangerous": {
     "class": "제4류 제4석유류",
@@ -5140,8 +6332,8 @@
    "note": "폴리우레탄 발포 공정. 감작되면 극소량에도 천식 발작 — 배치 전 건강진단과 노출관리가 중요합니다.",
    "links": [
     {
-     "label": "NCIS 화학물질정보",
-     "url": "https://ncis.nier.go.kr/"
+     "label": "KReACH 화학물질정보처리시스템",
+     "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=584-84-9"
     },
     {
      "label": "KOSHA MSDS 검색",
@@ -5159,7 +6351,28 @@
      "label": "산안규칙 별표12",
      "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
     }
-   ]
+   ],
+   "kreach": {
+    "ke": "KE-10929",
+    "mttrId": "43163",
+    "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=584-84-9",
+    "registered": "등록유예기간 없음",
+    "designations": [
+     {
+      "kind": "인체등유해성물질",
+      "no": "2010-1-611",
+      "limit": "인체급성유해성 : 1%",
+      "note": ""
+     },
+     {
+      "kind": "사고대비물질",
+      "no": "35",
+      "limit": "톨루엔-2,4-디이소시아네이트 및 이를 25% 이상 함유한 혼합물",
+      "note": ""
+     }
+    ],
+    "fetchedAt": "2026-12-09"
+   }
   },
   {
    "id": "101-68-8",
@@ -5191,19 +6404,25 @@
    },
    "hwaryung": {
     "toxic": "y",
-    "toxicConf": "m",
-    "regNo": null,
-    "limit": null,
+    "toxicConf": "h",
+    "regNo": "97-1-423",
+    "limit": "인체급성유해성 : 25%",
     "accident": {
      "designated": false
-    }
+    },
+    "limitPct": 25,
+    "limitKinds": [
+     "인체급성유해성 : 25%"
+    ]
    },
    "sanan": {
     "managed": "y",
     "special": "n",
     "specialPct": null,
     "measure": "6개월 1회",
-    "exam": "12개월 1회"
+    "exam": "12개월 1회",
+    "limit": "1% 이상",
+    "limitBasis": "관리대상 유해물질 혼합물 기준(별표 12)"
    },
    "dangerous": null,
    "gas": null,
@@ -5232,8 +6451,8 @@
    "note": "상온 고체(플레이크)이나 분진·증기 흡입 시 감작성 — 분진 관리가 핵심입니다.",
    "links": [
     {
-     "label": "NCIS 화학물질정보",
-     "url": "https://ncis.nier.go.kr/"
+     "label": "KReACH 화학물질정보처리시스템",
+     "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=101-68-8"
     },
     {
      "label": "KOSHA MSDS 검색",
@@ -5251,7 +6470,22 @@
      "label": "산안규칙 별표12",
      "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
     }
-   ]
+   ],
+   "kreach": {
+    "ke": "KE-12080",
+    "mttrId": "13249",
+    "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=101-68-8",
+    "registered": "등록유예기간 없음",
+    "designations": [
+     {
+      "kind": "인체등유해성물질",
+      "no": "97-1-423",
+      "limit": "인체급성유해성 : 25%",
+      "note": ""
+     }
+    ],
+    "fetchedAt": "2026-12-09"
+   }
   },
   {
    "id": "106-89-8",
@@ -5284,18 +6518,25 @@
    "hwaryung": {
     "toxic": "y",
     "toxicConf": "h",
-    "regNo": null,
-    "limit": null,
+    "regNo": "97-1-192",
+    "limit": "인체급성유해성 : 10% 인체만성유해성 : 0.1%",
     "accident": {
      "designated": false
-    }
+    },
+    "limitPct": 10,
+    "limitKinds": [
+     "인체급성유해성 : 10%",
+     "인체만성유해성 : 0.1%"
+    ]
    },
    "sanan": {
     "managed": "y",
     "special": "y",
     "specialPct": "0.1% 이상",
     "measure": "6개월 1회",
-    "exam": "6개월 1회"
+    "exam": "6개월 1회",
+    "limit": "0.1% 이상",
+    "limitBasis": "특별관리물질 혼합물 기준(별표 12)"
    },
    "dangerous": {
     "class": "제4류 제2석유류",
@@ -5332,8 +6573,8 @@
    "note": "에폭시 수지 원료. 발암성 1B·감작성 물질로 대체 원료 검토가 우선됩니다.",
    "links": [
     {
-     "label": "NCIS 화학물질정보",
-     "url": "https://ncis.nier.go.kr/"
+     "label": "KReACH 화학물질정보처리시스템",
+     "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=106-89-8"
     },
     {
      "label": "KOSHA MSDS 검색",
@@ -5351,7 +6592,22 @@
      "label": "산안규칙 별표12",
      "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
     }
-   ]
+   ],
+   "kreach": {
+    "ke": "KE-05647",
+    "mttrId": "6831",
+    "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=106-89-8",
+    "registered": "등록유예기간 없음",
+    "designations": [
+     {
+      "kind": "인체등유해성물질",
+      "no": "97-1-192",
+      "limit": "인체급성유해성 : 10% 인체만성유해성 : 0.1%",
+      "note": ""
+     }
+    ],
+    "fetchedAt": "2026-12-09"
+   }
   },
   {
    "id": "302-01-2",
@@ -5385,18 +6641,26 @@
    "hwaryung": {
     "toxic": "y",
     "toxicConf": "h",
-    "regNo": null,
-    "limit": null,
+    "regNo": "97-1-409",
+    "limit": "인체급성유해성 : 1% 인체만성유해성 : 0.1% 생태유해성 : 2.5%",
     "accident": {
      "designated": false
-    }
+    },
+    "limitPct": 2.5,
+    "limitKinds": [
+     "인체급성유해성 : 1%",
+     "인체만성유해성 : 0.1%",
+     "생태유해성 : 2.5%"
+    ]
    },
    "sanan": {
     "managed": "y",
     "special": "y",
     "specialPct": "0.1% 이상",
     "measure": "6개월 1회",
-    "exam": "6개월 1회"
+    "exam": "6개월 1회",
+    "limit": "0.1% 이상",
+    "limitBasis": "특별관리물질 혼합물 기준(별표 12)"
    },
    "dangerous": {
     "class": "제4류 제2석유류",
@@ -5434,8 +6698,8 @@
    "note": "보일러 탈산소제·발전소 설비에서 사용. 발암성 1B로 밀폐와 노출기록이 필수입니다.",
    "links": [
     {
-     "label": "NCIS 화학물질정보",
-     "url": "https://ncis.nier.go.kr/"
+     "label": "KReACH 화학물질정보처리시스템",
+     "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=302-01-2"
     },
     {
      "label": "KOSHA MSDS 검색",
@@ -5453,7 +6717,22 @@
      "label": "산안규칙 별표12",
      "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
     }
-   ]
+   ],
+   "kreach": {
+    "ke": "KE-19981",
+    "mttrId": "21145",
+    "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=302-01-2",
+    "registered": "등록유예기간 없음",
+    "designations": [
+     {
+      "kind": "인체등유해성물질",
+      "no": "97-1-409",
+      "limit": "인체급성유해성 : 1% 인체만성유해성 : 0.1% 생태유해성 : 2.5%",
+      "note": ""
+     }
+    ],
+    "fetchedAt": "2026-12-09"
+   }
   },
   {
    "id": "62-53-3",
@@ -5487,18 +6766,26 @@
    "hwaryung": {
     "toxic": "y",
     "toxicConf": "h",
-    "regNo": null,
-    "limit": null,
+    "regNo": "97-1-156",
+    "limit": "인체급성유해성 : 25% 인체만성유해성 : 10% 생태유해성 : 25%",
     "accident": {
      "designated": false
-    }
+    },
+    "limitPct": 25,
+    "limitKinds": [
+     "인체급성유해성 : 25%",
+     "인체만성유해성 : 10%",
+     "생태유해성 : 25%"
+    ]
    },
    "sanan": {
     "managed": "y",
     "special": "n",
     "specialPct": null,
     "measure": "6개월 1회",
-    "exam": "12개월 1회"
+    "exam": "12개월 1회",
+    "limit": "1% 이상",
+    "limitBasis": "관리대상 유해물질 혼합물 기준(별표 12)"
    },
    "dangerous": {
     "class": "제4류 제3석유류",
@@ -5533,8 +6820,8 @@
    "note": "피부 흡수로 청색증(메트헤모글로빈혈증)이 발생합니다. 피부 접촉 즉시 세척.",
    "links": [
     {
-     "label": "NCIS 화학물질정보",
-     "url": "https://ncis.nier.go.kr/"
+     "label": "KReACH 화학물질정보처리시스템",
+     "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=62-53-3"
     },
     {
      "label": "KOSHA MSDS 검색",
@@ -5552,7 +6839,22 @@
      "label": "산안규칙 별표12",
      "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
     }
-   ]
+   ],
+   "kreach": {
+    "ke": "KE-01180",
+    "mttrId": "2377",
+    "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=62-53-3",
+    "registered": "등록유예기간 없음",
+    "designations": [
+     {
+      "kind": "인체등유해성물질",
+      "no": "97-1-156",
+      "limit": "인체급성유해성 : 25% 인체만성유해성 : 10% 생태유해성 : 25%",
+      "note": ""
+     }
+    ],
+    "fetchedAt": "2026-12-09"
+   }
   },
   {
    "id": "98-95-3",
@@ -5584,23 +6886,31 @@
    "hwaryung": {
     "toxic": "y",
     "toxicConf": "h",
-    "regNo": null,
-    "limit": null,
+    "regNo": "97-1-12",
+    "limit": "인체급성유해성 : 25% 인체만성유해성 : 0.3%",
     "accident": {
      "designated": true,
      "pct": "25",
      "lower": "5",
      "upper": "40",
      "star": false,
-     "no": 19
-    }
+     "no": 19,
+     "limitText": "니트로벤젠 및 이를 25% 이상 함유한 혼합물"
+    },
+    "limitPct": 25,
+    "limitKinds": [
+     "인체급성유해성 : 25%",
+     "인체만성유해성 : 0.3%"
+    ]
    },
    "sanan": {
     "managed": "y",
     "special": "n",
     "specialPct": null,
     "measure": "6개월 1회",
-    "exam": "12개월 1회"
+    "exam": "12개월 1회",
+    "limit": "1% 이상",
+    "limitBasis": "관리대상 유해물질 혼합물 기준(별표 12)"
    },
    "dangerous": {
     "class": "제4류 제3석유류",
@@ -5636,8 +6946,8 @@
    "note": "사고대비물질(25% 이상 함유 혼합물) 하위 5톤/상위 40톤.",
    "links": [
     {
-     "label": "NCIS 화학물질정보",
-     "url": "https://ncis.nier.go.kr/"
+     "label": "KReACH 화학물질정보처리시스템",
+     "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=98-95-3"
     },
     {
      "label": "KOSHA MSDS 검색",
@@ -5655,7 +6965,28 @@
      "label": "산안규칙 별표12",
      "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
     }
-   ]
+   ],
+   "kreach": {
+    "ke": "KE-25965",
+    "mttrId": "27114",
+    "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=98-95-3",
+    "registered": "등록유예기간 없음",
+    "designations": [
+     {
+      "kind": "인체등유해성물질",
+      "no": "97-1-12",
+      "limit": "인체급성유해성 : 25% 인체만성유해성 : 0.3%",
+      "note": ""
+     },
+     {
+      "kind": "사고대비물질",
+      "no": "19",
+      "limit": "니트로벤젠 및 이를 25% 이상 함유한 혼합물",
+      "note": ""
+     }
+    ],
+    "fetchedAt": "2026-12-09"
+   }
   },
   {
    "id": "75-15-0",
@@ -5687,23 +7018,31 @@
    "hwaryung": {
     "toxic": "y",
     "toxicConf": "h",
-    "regNo": null,
-    "limit": null,
+    "regNo": "97-1-239",
+    "limit": "인체급성유해성 : 1% 인체만성유해성 : 1%",
     "accident": {
      "designated": true,
      "pct": "0.1",
      "lower": "2",
      "upper": "20",
      "star": false,
-     "no": 10
-    }
+     "no": 10,
+     "limitText": "이황화 탄소 및 이를 0.1% 이상 함유한 혼합물"
+    },
+    "limitPct": 1,
+    "limitKinds": [
+     "인체급성유해성 : 1%",
+     "인체만성유해성 : 1%"
+    ]
    },
    "sanan": {
     "managed": "y",
     "special": "n",
     "specialPct": null,
     "measure": "6개월 1회",
-    "exam": "12개월 1회"
+    "exam": "12개월 1회",
+    "limit": "1% 이상",
+    "limitBasis": "관리대상 유해물질 혼합물 기준(별표 12)"
    },
    "dangerous": {
     "class": "제4류 특수인화물",
@@ -5739,8 +7078,8 @@
    "note": "인화점 -30℃, 자연발화 온도 낮음(90℃) — 스팀 배관 등 열원과 격리하세요.",
    "links": [
     {
-     "label": "NCIS 화학물질정보",
-     "url": "https://ncis.nier.go.kr/"
+     "label": "KReACH 화학물질정보처리시스템",
+     "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=75-15-0"
     },
     {
      "label": "KOSHA MSDS 검색",
@@ -5758,7 +7097,28 @@
      "label": "산안규칙 별표12",
      "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
     }
-   ]
+   ],
+   "kreach": {
+    "ke": "KE-04755",
+    "mttrId": "5942",
+    "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=75-15-0",
+    "registered": "등록유예기간 없음",
+    "designations": [
+     {
+      "kind": "인체등유해성물질",
+      "no": "97-1-239",
+      "limit": "인체급성유해성 : 1% 인체만성유해성 : 1%",
+      "note": ""
+     },
+     {
+      "kind": "사고대비물질",
+      "no": "10",
+      "limit": "이황화 탄소 및 이를 0.1% 이상 함유한 혼합물",
+      "note": ""
+     }
+    ],
+    "fetchedAt": "2026-12-09"
+   }
   },
   {
    "id": "121-44-8",
@@ -5787,24 +7147,31 @@
    },
    "hwaryung": {
     "toxic": "y",
-    "toxicConf": "m",
-    "regNo": null,
-    "limit": null,
+    "toxicConf": "h",
+    "regNo": "2021-1-1017",
+    "limit": "인체급성유해성 : 5%",
     "accident": {
      "designated": true,
      "pct": "25",
      "lower": "2",
      "upper": "20",
      "star": false,
-     "no": 31
-    }
+     "no": 31,
+     "limitText": "트리에틸아민 및 이를 25% 이상 함유한 혼합물"
+    },
+    "limitPct": 5,
+    "limitKinds": [
+     "인체급성유해성 : 5%"
+    ]
    },
    "sanan": {
     "managed": "y",
     "special": "n",
     "specialPct": null,
     "measure": "6개월 1회",
-    "exam": "12개월 1회"
+    "exam": "12개월 1회",
+    "limit": "1% 이상",
+    "limitBasis": "관리대상 유해물질 혼합물 기준(별표 12)"
    },
    "dangerous": {
     "class": "제4류 제1석유류",
@@ -5840,8 +7207,8 @@
    "note": "사고대비물질(25% 이상 함유 혼합물) 하위 2톤/상위 20톤. 악취 민원이 잦은 물질입니다.",
    "links": [
     {
-     "label": "NCIS 화학물질정보",
-     "url": "https://ncis.nier.go.kr/"
+     "label": "KReACH 화학물질정보처리시스템",
+     "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=121-44-8"
     },
     {
      "label": "KOSHA MSDS 검색",
@@ -5859,7 +7226,28 @@
      "label": "산안규칙 별표12",
      "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
     }
-   ]
+   ],
+   "kreach": {
+    "ke": "KE-10472",
+    "mttrId": "11645",
+    "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=121-44-8",
+    "registered": "등록유예기간 없음",
+    "designations": [
+     {
+      "kind": "인체등유해성물질",
+      "no": "2021-1-1017",
+      "limit": "인체급성유해성 : 5%",
+      "note": ""
+     },
+     {
+      "kind": "사고대비물질",
+      "no": "31",
+      "limit": "트리에틸아민 및 이를 25% 이상 함유한 혼합물",
+      "note": ""
+     }
+    ],
+    "fetchedAt": "2026-12-09"
+   }
   },
   {
    "id": "110-86-1",
@@ -5886,8 +7274,8 @@
     "note": "인화성 액체 2 — 부식성·흡입 독성"
    },
    "hwaryung": {
-    "toxic": "y",
-    "toxicConf": "m",
+    "toxic": "n",
+    "toxicConf": "h",
     "regNo": null,
     "limit": null,
     "accident": {
@@ -5899,7 +7287,9 @@
     "special": "n",
     "specialPct": null,
     "measure": "6개월 1회",
-    "exam": "12개월 1회"
+    "exam": "12개월 1회",
+    "limit": "1% 이상",
+    "limitBasis": "관리대상 유해물질 혼합물 기준(별표 12)"
    },
    "dangerous": {
     "class": "제4류 제1석유류",
@@ -5923,9 +7313,6 @@
     "MSDS 작성·게시 및 제공(산안법 §110·§114)",
     "작업환경측정 6개월 1회(노출기준 1/2 미만 2회 연속 시 연 1회)",
     "특수건강진단 12개월 1회(관리대상유해물질)",
-    "유해화학물질 표시·용기 포장(화관법 §16) 및 취급기준·보호구(§13·§14)",
-    "유해화학물질 영업허가 또는 영업신고 대상 확인(§28)",
-    "취급시설 설치·정기검사(§24)",
     "위험물 저장·취급 기준 및 지정수량 배수 관리(위험물안전관리법)",
     "국소배기장치",
     "정전기 대책"
@@ -5933,8 +7320,8 @@
    "note": "불쾌한 악취와 중추신경 영향 — 국소배기 우선.",
    "links": [
     {
-     "label": "NCIS 화학물질정보",
-     "url": "https://ncis.nier.go.kr/"
+     "label": "KReACH 화학물질정보처리시스템",
+     "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=110-86-1"
     },
     {
      "label": "KOSHA MSDS 검색",
@@ -5952,7 +7339,15 @@
      "label": "산안규칙 별표12",
      "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
     }
-   ]
+   ],
+   "kreach": {
+    "ke": "KE-29929",
+    "mttrId": null,
+    "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=110-86-1",
+    "registered": null,
+    "designations": [],
+    "fetchedAt": "2026-12-09"
+   }
   },
   {
    "id": "75-05-8",
@@ -5982,19 +7377,25 @@
    },
    "hwaryung": {
     "toxic": "y",
-    "toxicConf": "m",
-    "regNo": null,
-    "limit": null,
+    "toxicConf": "h",
+    "regNo": "2021-1-1056",
+    "limit": "인체급성유해성 : 25%",
     "accident": {
      "designated": false
-    }
+    },
+    "limitPct": 25,
+    "limitKinds": [
+     "인체급성유해성 : 25%"
+    ]
    },
    "sanan": {
     "managed": "y",
     "special": "n",
     "specialPct": null,
     "measure": "6개월 1회",
-    "exam": "12개월 1회"
+    "exam": "12개월 1회",
+    "limit": "1% 이상",
+    "limitBasis": "관리대상 유해물질 혼합물 기준(별표 12)"
    },
    "dangerous": {
     "class": "제4류 제1석유류",
@@ -6029,8 +7430,8 @@
    "note": "HPLC 이동상 등 실험실 다량 사용 — 폐액은 시안화물 함유 폐기물로 분리하세요.",
    "links": [
     {
-     "label": "NCIS 화학물질정보",
-     "url": "https://ncis.nier.go.kr/"
+     "label": "KReACH 화학물질정보처리시스템",
+     "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=75-05-8"
     },
     {
      "label": "KOSHA MSDS 검색",
@@ -6048,7 +7449,22 @@
      "label": "산안규칙 별표12",
      "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
     }
-   ]
+   ],
+   "kreach": {
+    "ke": "KE-00067",
+    "mttrId": "1267",
+    "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=75-05-8",
+    "registered": "등록유예기간 없음",
+    "designations": [
+     {
+      "kind": "인체등유해성물질",
+      "no": "2021-1-1056",
+      "limit": "인체급성유해성 : 25%",
+      "note": ""
+     }
+    ],
+    "fetchedAt": "2026-12-09"
+   }
   },
   {
    "id": "111-76-2",
@@ -6078,19 +7494,26 @@
    },
    "hwaryung": {
     "toxic": "y",
-    "toxicConf": "m",
-    "regNo": null,
-    "limit": null,
+    "toxicConf": "h",
+    "regNo": "2026-1-1361",
+    "limit": "인체급성유해성 : 25%",
     "accident": {
      "designated": false
-    }
+    },
+    "limitPct": 25,
+    "limitKinds": [
+     "인체급성유해성 : 25%"
+    ],
+    "limitNote": "시행일: 2026년 12월 19일"
    },
    "sanan": {
     "managed": "y",
     "special": "n",
     "specialPct": null,
     "measure": "6개월 1회",
-    "exam": "12개월 1회"
+    "exam": "12개월 1회",
+    "limit": "1% 이상",
+    "limitBasis": "관리대상 유해물질 혼합물 기준(별표 12)"
    },
    "dangerous": {
     "class": "제4류 제2석유류",
@@ -6124,8 +7547,8 @@
    "note": "수용성 세정제 원료 — 피부 흡수가 빠릅니다.",
    "links": [
     {
-     "label": "NCIS 화학물질정보",
-     "url": "https://ncis.nier.go.kr/"
+     "label": "KReACH 화학물질정보처리시스템",
+     "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=111-76-2"
     },
     {
      "label": "KOSHA MSDS 검색",
@@ -6143,7 +7566,22 @@
      "label": "산안규칙 별표12",
      "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
     }
-   ]
+   ],
+   "kreach": {
+    "ke": "KE-04134",
+    "mttrId": "5325",
+    "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=111-76-2",
+    "registered": null,
+    "designations": [
+     {
+      "kind": "인체등유해성물질",
+      "no": "2026-1-1361",
+      "limit": "인체급성유해성 : 25%",
+      "note": "시행일: 2026년 12월 19일"
+     }
+    ],
+    "fetchedAt": "2026-12-09"
+   }
   },
   {
    "id": "77-78-1",
@@ -6173,18 +7611,25 @@
    "hwaryung": {
     "toxic": "y",
     "toxicConf": "h",
-    "regNo": null,
-    "limit": null,
+    "regNo": "97-1-406",
+    "limit": "인체급성유해성 : 1% 인체만성유해성 : 0.1%",
     "accident": {
      "designated": false
-    }
+    },
+    "limitPct": 1,
+    "limitKinds": [
+     "인체급성유해성 : 1%",
+     "인체만성유해성 : 0.1%"
+    ]
    },
    "sanan": {
     "managed": "y",
     "special": "y",
     "specialPct": "0.1% 이상",
     "measure": "6개월 1회",
-    "exam": "6개월 1회"
+    "exam": "6개월 1회",
+    "limit": "0.1% 이상",
+    "limitBasis": "특별관리물질 혼합물 기준(별표 12)"
    },
    "dangerous": {
     "class": "제4류 제3석유류",
@@ -6221,8 +7666,8 @@
    "note": "무색·무취로 흡입 중독을 인지하기 어렵습니다. 발암성 1B — 대체 시약 우선 검토.",
    "links": [
     {
-     "label": "NCIS 화학물질정보",
-     "url": "https://ncis.nier.go.kr/"
+     "label": "KReACH 화학물질정보처리시스템",
+     "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=77-78-1"
     },
     {
      "label": "KOSHA MSDS 검색",
@@ -6240,7 +7685,22 @@
      "label": "산안규칙 별표12",
      "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
     }
-   ]
+   ],
+   "kreach": {
+    "ke": "KE-32593",
+    "mttrId": "33731",
+    "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=77-78-1",
+    "registered": "등록유예기간 없음",
+    "designations": [
+     {
+      "kind": "인체등유해성물질",
+      "no": "97-1-406",
+      "limit": "인체급성유해성 : 1% 인체만성유해성 : 0.1%",
+      "note": ""
+     }
+    ],
+    "fetchedAt": "2026-12-09"
+   }
   },
   {
    "id": "142-82-5",
@@ -6270,8 +7730,8 @@
     "note": "인화성 액체 2 — 흡입 시 폐 손상"
    },
    "hwaryung": {
-    "toxic": "y",
-    "toxicConf": "m",
+    "toxic": "n",
+    "toxicConf": "h",
     "regNo": null,
     "limit": null,
     "accident": {
@@ -6283,7 +7743,9 @@
     "special": "n",
     "specialPct": null,
     "measure": "6개월 1회",
-    "exam": "12개월 1회"
+    "exam": "12개월 1회",
+    "limit": "1% 이상",
+    "limitBasis": "관리대상 유해물질 혼합물 기준(별표 12)"
    },
    "dangerous": {
     "class": "제4류 제1석유류",
@@ -6307,9 +7769,6 @@
     "MSDS 작성·게시 및 제공(산안법 §110·§114)",
     "작업환경측정 6개월 1회(노출기준 1/2 미만 2회 연속 시 연 1회)",
     "특수건강진단 12개월 1회(관리대상유해물질)",
-    "유해화학물질 표시·용기 포장(화관법 §16) 및 취급기준·보호구(§13·§14)",
-    "유해화학물질 영업허가 또는 영업신고 대상 확인(§28)",
-    "취급시설 설치·정기검사(§24)",
     "위험물 저장·취급 기준 및 지정수량 배수 관리(위험물안전관리법)",
     "정전기 대책",
     "국소배기장치"
@@ -6317,8 +7776,8 @@
    "note": "실험실·분석용 용제. 인화점 -4℃.",
    "links": [
     {
-     "label": "NCIS 화학물질정보",
-     "url": "https://ncis.nier.go.kr/"
+     "label": "KReACH 화학물질정보처리시스템",
+     "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=142-82-5"
     },
     {
      "label": "KOSHA MSDS 검색",
@@ -6336,7 +7795,15 @@
      "label": "산안규칙 별표12",
      "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
     }
-   ]
+   ],
+   "kreach": {
+    "ke": "KE-18271",
+    "mttrId": null,
+    "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=142-82-5",
+    "registered": null,
+    "designations": [],
+    "fetchedAt": "2026-12-09"
+   }
   },
   {
    "id": "7681-52-9",
@@ -6365,19 +7832,27 @@
    },
    "hwaryung": {
     "toxic": "y",
-    "toxicConf": "m",
-    "regNo": null,
-    "limit": null,
+    "toxicConf": "h",
+    "regNo": "2026-1-1354",
+    "limit": "인체급성유해성 : 10% 생태유해성 : 2.5%",
     "accident": {
      "designated": false
-    }
+    },
+    "limitPct": 10,
+    "limitKinds": [
+     "인체급성유해성 : 10%",
+     "생태유해성 : 2.5%"
+    ],
+    "limitNote": "시행일: 2028년 1월 1일"
    },
    "sanan": {
     "managed": "y",
     "special": "n",
     "specialPct": null,
     "measure": "6개월 1회",
-    "exam": "12개월 1회"
+    "exam": "12개월 1회",
+    "limit": "1% 이상",
+    "limitBasis": "관리대상 유해물질 혼합물 기준(별표 12)"
    },
    "dangerous": null,
    "gas": null,
@@ -6406,8 +7881,8 @@
    "note": "2026년 고시로 인체등유해성물질에 신규 지정(고유번호 2026-1-1354, 2028.1.1 시행). 산성 세정제와 혼합 시 염소가스 발생 사고가 반복되고 있습니다.",
    "links": [
     {
-     "label": "NCIS 화학물질정보",
-     "url": "https://ncis.nier.go.kr/"
+     "label": "KReACH 화학물질정보처리시스템",
+     "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=7681-52-9"
     },
     {
      "label": "KOSHA MSDS 검색",
@@ -6425,7 +7900,22 @@
      "label": "산안규칙 별표12",
      "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
     }
-   ]
+   ],
+   "kreach": {
+    "ke": "KE-31506",
+    "mttrId": "32646",
+    "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=7681-52-9",
+    "registered": "등록유예기간 없음",
+    "designations": [
+     {
+      "kind": "인체등유해성물질",
+      "no": "2026-1-1354",
+      "limit": "인체급성유해성 : 10% 생태유해성 : 2.5%",
+      "note": "시행일: 2028년 1월 1일"
+     }
+    ],
+    "fetchedAt": "2026-12-09"
+   }
   }
  ]
 }

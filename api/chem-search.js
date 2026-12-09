@@ -1,18 +1,23 @@
 /**
  * HSE Hub — 화학물질 규제정보 조회 API
- *   GET  /api/chem-search?q=벤젠,71-43-2,황산
+ *   GET  /api/chem-search?q=벤젠,71-43-2,황산          (&live=1 → KReACH 실시간 재조회)
  *   POST /api/chem-search   { "items": ["벤젠", {"name":"톨루엔","pct":30}, {"cas":"7664-93-9"}] }
  *
- * 1) data/chemData.json (65종 정밀 큐레이션 DB: 노출기준·사고대비 규정수량·특별관리물질 등)
- * 2) DB에 없으면 PubChem PUG REST 로 화학물질 식별정보(분자식·분자량·IUPAC명·CAS) 보강
- * 3) 국내 규제 항목은 "확인 필요"로 정직하게 구분 (추측으로 비대상 단정 금지)
+ * 1) data/chemData.json (65종 정밀 큐레이션 DB — 인체등유해성물질 고유번호·함량기준은
+ *    화학물질정보처리시스템(KReACH) 조회값으로 확정)
+ * 2) DB에 없으면 화학물질정보처리시스템(KReACH, kreach.mcee.go.kr) 통합검색을 실시간 호출해
+ *    인체등유해성물질(구 유독물질)·사고대비물질·제한/금지/허가물질 지정 여부와
+ *    고유번호·혼합물 함량기준(%)을 가져온다.
+ * 3) 그래도 없으면 PubChem PUG REST 로 식별정보(분자식·분자량·IUPAC·CAS)만 보강한다.
+ * 4) 확인되지 않은 국내 규제는 "확인 필요"로 정직하게 구분한다(추측으로 비대상 단정 금지).
  */
 
 const CHEM = require('../data/chemData.json');
 
 const PUBCHEM = 'https://pubchem.ncbi.nlm.nih.gov/rest/pug';
 const PUBCHEM_VIEW = 'https://pubchem.ncbi.nlm.nih.gov/rest/pug_view';
-const UA = 'Mozilla/5.0 (compatible; HSE-Hub/1.0; +https://hse-hub-mu.vercel.app)';
+const KREACH = 'https://kreach.mcee.go.kr/repwrt/mttr/kr';
+const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36';
 const CAS_RE = /^\d{2,7}-\d{2}-\d$/;
 const cache = new Map(); // key -> {t, data}
 
@@ -31,6 +36,20 @@ function casOf(v) {
   if (!v) return null;
   const m = String(v).match(/\d{2,7}-\d{2}-\d/);
   return m ? m[0] : null;
+}
+
+function stripTags(s) {
+  return String(s == null ? '' : s)
+    .replace(/<br\s*\/?>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 /* 색인 */
@@ -82,6 +101,144 @@ async function fetchJSON(url, ms) {
   } finally {
     clearTimeout(t);
   }
+}
+
+async function fetchText(url, opts, ms) {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), ms || 8000);
+  try {
+    const r = await fetch(url, Object.assign({ signal: ctl.signal, headers: { 'User-Agent': UA } }, opts || {}));
+    if (!r.ok) return null;
+    return await r.text();
+  } catch (e) {
+    return null;
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+/* ---------------- KReACH (화학물질정보처리시스템) ---------------- */
+/* 통합검색 목록 HTML → 행 파싱. CAS 검색은 부분일치(67-63-0 → 467-63-0)라 정확 일치만 채택한다. */
+function parseKreachRows(html) {
+  const out = { total: null, rows: [] };
+  if (!html) return out;
+  const tm = html.match(/class="total">([\d,]+)</);
+  if (tm) out.total = tm[1];
+  const trs = html.match(/<tr>[\s\S]*?<\/tr>/g) || [];
+  for (const tr of trs) {
+    const idm = tr.match(/fn_pop_contentInfo\('(\d+)'\)/);
+    const tds = (tr.match(/<td[^>]*>[\s\S]*?<\/td>/g) || []).map(stripTags);
+    if (tds.length < 9) continue;
+    const cas = tds[0];
+    if (!CAS_RE.test(cas)) continue;
+    out.rows.push({
+      mttrId: idm ? idm[1] : null,
+      cas,
+      en: (tds[1] || '').split('[이명')[0].trim(),
+      ko: (tds[2] || '').split('[이명')[0].trim(),
+      ke: tds[3] || null,
+      identRaw: tds.slice(4, -2).join(' '),
+      registered: tds[tds.length - 2] || null,
+    });
+  }
+  return out;
+}
+
+/* '정보보기' 팝업 HTML → 규제대상 함량정보 행 */
+function parseKreachPopup(html) {
+  const regs = [];
+  if (!html) return regs;
+  const trs = html.match(/<tr>[\s\S]*?<\/tr>/g) || [];
+  for (const tr of trs) {
+    const tds = (tr.match(/<td[^>]*>[\s\S]*?<\/td>/g) || []).map(stripTags);
+    if (tds.length >= 3 && tds[0]) regs.push({ kind: tds[0], no: tds[1], limit: tds[2], note: tds[3] || '' });
+  }
+  return regs;
+}
+
+function pctOf(text) {
+  const nums = String(text || '').match(/(\d+(?:\.\d+)?)\s*%/g);
+  if (!nums) return null;
+  const vals = nums.map((x) => parseFloat(x));
+  return Math.max.apply(null, vals);
+}
+
+function kreachSummary(cas, row, regs) {
+  const toxic = regs.find((r) => r.kind === '인체등유해성물질') || null;
+  const accident = regs.find((r) => r.kind === '사고대비물질') || null;
+  const restricted = regs.filter((r) => ['제한물질', '금지물질', '허가물질'].indexOf(r.kind) > -1);
+  return {
+    source: 'KReACH 화학물질정보처리시스템 실시간 조회',
+    url: `${KREACH}/mttrList.do?searchCasnoKeyword=${encodeURIComponent(cas || '')}`,
+    cas: cas || (row && row.cas) || null,
+    ko: (row && row.ko) || null,
+    en: (row && row.en) || null,
+    ke: (row && row.ke) || null,
+    registered: (row && row.registered) || null,
+    regs,
+    toxic: !!toxic,
+    regNo: toxic ? toxic.no : null,
+    limit: toxic ? toxic.limit : null,
+    limitPct: toxic ? pctOf(toxic.limit) : null,
+    accident: accident
+      ? { designated: true, no: accident.no, limitText: accident.limit, pct: pctOf(accident.limit) }
+      : { designated: false },
+    restricted: restricted.map((r) => ({ kind: r.kind, no: r.no, limit: r.limit, note: r.note })),
+  };
+}
+
+async function kreachLookup(query) {
+  const q = String(query || '').trim();
+  const cas = casOf(q);
+  const key = 'kreach:' + (cas || norm(q));
+  const hit = cache.get(key);
+  if (hit && Date.now() - hit.t < 1000 * 60 * 60 * 12) return hit.data;
+
+  /* 목록 조회: CAS → 국문명 → 영문명 순. CAS 검색은 부분일치이므로 정확 일치 행만 인정. */
+  const tries = cas
+    ? [['searchCasnoKeyword', cas]]
+    : [['searchKrKeyword', q], ['searchEnKeyword', q]];
+  let row = null;
+  for (const [param, val] of tries) {
+    const html = await fetchText(`${KREACH}/mttrList.do?${param}=${encodeURIComponent(val)}`, null, 8000);
+    const parsed = parseKreachRows(html);
+    const exact = cas ? parsed.rows.filter((r) => r.cas === cas) : parsed.rows;
+    if (exact.length) { row = exact[0]; break; }
+  }
+  if (!row) {
+    const miss = { found: false, cas: cas || null, url: `${KREACH}/mttrList.do?searchCasnoKeyword=${encodeURIComponent(cas || q)}` };
+    cache.set(key, { t: Date.now(), data: miss });
+    return miss;
+  }
+
+  let regs = [];
+  if (row.mttrId) {
+    const pop = await fetchText(`${KREACH}/popup/searchContentInfoPopup.do`, {
+      method: 'POST',
+      headers: {
+        'User-Agent': UA,
+        'Content-Type': 'application/x-www-form-urlencoded',
+        'X-Requested-With': 'XMLHttpRequest',
+        Referer: `${KREACH}/mttrList.do`,
+      },
+      body: 'MTTR_ID=' + encodeURIComponent(row.mttrId),
+    }, 8000);
+    regs = parseKreachPopup(pop);
+  }
+  const data = Object.assign({ found: true, mttrId: row.mttrId }, kreachSummary(row.cas, row, regs));
+  cache.set(key, { t: Date.now(), data });
+  return data;
+}
+
+function kreachToLinks(kr, q, cas) {
+  const list = [
+    { label: 'KReACH 화학물질정보처리시스템', url: (kr && kr.url) || `${KREACH}/mttrList.do?searchCasnoKeyword=${encodeURIComponent(cas || q)}` },
+    { label: 'KOSHA MSDS 검색', url: 'https://msds.kosha.or.kr/MSDSInfo/' },
+    { label: 'PubChem', url: cas ? `https://pubchem.ncbi.nlm.nih.gov/#query=${encodeURIComponent(cas)}` : `https://pubchem.ncbi.nlm.nih.gov/#query=${encodeURIComponent(q)}` },
+    { label: '화학물질관리법', url: 'https://www.law.go.kr/법령/화학물질관리법' },
+    { label: '산업안전보건기준에 관한 규칙', url: 'https://www.law.go.kr/법령/산업안전보건기준에관한규칙' },
+  ];
+  return list;
 }
 
 /* PubChem GHS Classification (PUG View) — 신호어·H코드 수집 */
@@ -164,18 +321,7 @@ async function pubchemLookup(query) {
   return data;
 }
 
-function linksFor(q, cas) {
-  const enc = encodeURIComponent(q);
-  return [
-    { label: 'NCIS 화학물질정보', url: 'https://ncis.nier.go.kr/' },
-    { label: 'KOSHA MSDS 검색', url: 'https://msds.kosha.or.kr/MSDSInfo/' },
-    { label: 'PubChem', url: cas ? `https://pubchem.ncbi.nlm.nih.gov/#query=${encodeURIComponent(cas)}` : `https://pubchem.ncbi.nlm.nih.gov/#query=${enc}` },
-    { label: '화학물질관리법', url: 'https://www.law.go.kr/법령/화학물질관리법' },
-    { label: '산업안전보건기준에 관한 규칙', url: 'https://www.law.go.kr/법령/산업안전보건기준에관한규칙' },
-  ];
-}
-
-async function resolveOne(item) {
+async function resolveOne(item, wantLive) {
   const input = typeof item === 'string' ? item : (item && (item.cas || item.name || item.query)) || '';
   const pct = typeof item === 'object' && item ? item.pct : undefined;
   const fromFile = typeof item === 'object' && item ? item.file : undefined;
@@ -187,30 +333,55 @@ async function resolveOne(item) {
   if (local) {
     const c = JSON.parse(JSON.stringify(local.compound));
     if (pct != null && pct !== '') c.msdsPct = String(pct);
+    let live = null;
+    /* DB 값이 비어 있거나 live=1이면 KReACH 실시간 보완 */
+    if (wantLive || !c.kreach) live = await kreachLookup(c.cas);
+    const linked = Object.assign({}, c, {
+      kreach: c.kreach || null,
+      kreachLive: live && live.found ? live : null,
+    });
     return {
-      input: q, status: 'db', how: local.how, compound: c,
+      input: q, status: 'db', how: local.how, compound: linked,
       notes: local.how === '부분일치' ? ['입력어와 정확히 일치하는 물질이 없어 유사 이름으로 매칭했습니다. CAS 번호로 다시 확인하세요.'] : [],
+      kreach: live && live.found ? live : (c.kreach || null),
       file: fromFile,
     };
   }
 
-  const pc = await pubchemLookup(q);
+  /* DB에 없는 물질 → KReACH 실시간 조회(국내 규제·함량기준) 후 PubChem으로 식별정보 보완 */
+  const kr = await kreachLookup(q);
+  const pc = await pubchemLookup(kr && kr.cas ? kr.cas : q);
+
+  if (kr && kr.found) {
+    const notes = ['내부 65종 DB에 없는 물질입니다. 화학물질정보처리시스템(KReACH) 실시간 조회 결과입니다.'];
+    if (!kr.toxic && !kr.accident.designated && !(kr.restricted || []).length) {
+      notes.push('KReACH 고시정보에 인체등유해성물질·사고대비물질·제한/금지/허가물질 지정이 없습니다(비대상).');
+    }
+    if (kr.registered) notes.push(`KReACH 등록대상: ${kr.registered}`);
+    return {
+      input: q, status: 'kreach', kreach: kr, pubchem: pc,
+      links: kreachToLinks(kr, q, kr.cas),
+      notes,
+      file: fromFile,
+    };
+  }
+
   if (pc) {
     return {
       input: q, status: 'pubchem', pubchem: pc,
       notes: [
-        '국내 큐레이션 DB에 없는 물질입니다. PubChem에서 확인된 식별정보만 표시합니다.',
-        '화관법·산안법·위험물안전관리법 해당 여부는 확인되지 않았습니다 — NCIS·KOSHA 원문에서 직접 확인하세요.',
+        'KReACH 통합검색·내부 큐레이션 DB에 없는 물질입니다. PubChem에서 확인된 식별정보만 표시합니다.',
+        '화관법·산안법·위험물안전관리법 해당 여부는 확인되지 않았습니다 — KReACH·KOSHA 원문에서 직접 확인하세요.',
       ],
-      links: linksFor(q, pc.cas),
+      links: kreachToLinks(null, q, pc.cas),
       file: fromFile,
     };
   }
 
   return {
     input: q, status: 'unknown',
-    notes: ['DB·PubChem에서 확인되지 않았습니다. PubChem은 영문명·CAS만 인식하므로 영문명이나 CAS 번호로 다시 조회해 보세요.'],
-    links: linksFor(q, casOf(q)),
+    notes: ['KReACH·DB·PubChem에서 확인되지 않았습니다. CAS 번호나 국문/영문 물질명으로 다시 조회해 보세요.'],
+    links: kreachToLinks(null, q, casOf(q)),
     file: fromFile,
   };
 }
@@ -230,6 +401,7 @@ module.exports = async function handler(req, res) {
 
   try {
     let items = [];
+    let wantLive = false;
     if (req.method === 'POST') {
       let body = req.body;
       if (typeof body === 'string') {
@@ -238,8 +410,10 @@ module.exports = async function handler(req, res) {
       if (body && Array.isArray(body.items)) items = body.items;
       else if (body && typeof body.q === 'string') items = splitQuery(body.q);
       else if (typeof body === 'string') items = splitQuery(body);
+      if (body && (body.live === 1 || body.live === true)) wantLive = true;
     } else {
       items = splitQuery(req.query.q || req.query.query || '');
+      if (String(req.query.live || '') === '1') wantLive = true;
     }
 
     // 중복 제거 (입력 순서 유지)
@@ -259,8 +433,8 @@ module.exports = async function handler(req, res) {
     const results = [];
     const seenKey = new Map();
     for (const it of items) {
-      const r = await resolveOne(it);
-      const key = (r.compound && r.compound.cas) || (r.pubchem && r.pubchem.cas) || norm(r.input);
+      const r = await resolveOne(it, wantLive);
+      const key = (r.compound && r.compound.cas) || (r.kreach && r.kreach.cas) || (r.pubchem && r.pubchem.cas) || norm(r.input);
       if (seenKey.has(key)) {
         const first = seenKey.get(key);
         (first.duplicates = first.duplicates || []).push(r.input);
@@ -274,6 +448,7 @@ module.exports = async function handler(req, res) {
     const counts = {
       total: results.length,
       db: results.filter((r) => r.status === 'db').length,
+      kreach: results.filter((r) => r.status === 'kreach').length,
       pubchem: results.filter((r) => r.status === 'pubchem').length,
       unknown: results.filter((r) => r.status === 'unknown').length,
     };

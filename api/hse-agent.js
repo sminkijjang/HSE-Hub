@@ -385,6 +385,7 @@ async function liveChemSearch(query) {
     const first = rows[0] || data.item || null;
     if (!first) return { ok: true, status: 'unknown', data: null };
     if (first.status === 'db' && first.compound) return { ok: true, status: 'db', data: first.compound };
+    if (first.status === 'kreach' && first.kreach) return { ok: true, status: 'kreach', data: { kreach: first.kreach, pubchem: first.pubchem || null } };
     if (first.status === 'pubchem' && first.pubchem) return { ok: true, status: 'pubchem', data: first.pubchem };
     if (first.status === 'unknown') return { ok: true, status: 'unknown', data: null };
     /* 이전 형식 호환 */
@@ -450,20 +451,58 @@ function chemEntry(s) {
   const h = s.hwaryung || {};
   const san = s.sanan || {};
   const acc = h.accident || {};
+  const kre = s.kreach || {};
   return {
     name: s.ko, en: s.en, cas: s.cas, formula: s.formula || '', group: s.group || '',
     twa: s.twa || '', stel: s.stel || '',
     ghs: s.ghs ? { signal: s.ghs.signal || '', h: (s.ghs.h || []).slice(0, 6), note: clip(s.ghs.note || '', 180) } : null,
     hwaryung: {
-      toxic: h.toxic === 'y', accident: !!acc.designated,
-      accidentPct: acc.pct || '', limit: clip(h.limit || '', 160), regNo: h.regNo || ''
+      toxic: h.toxic === 'y', toxicConf: h.toxicConf || '', accident: !!acc.designated,
+      accidentPct: acc.pct || '', accidentLimit: clip(acc.limitText || '', 120),
+      accidentQty: acc.lower ? (acc.lower + '/' + acc.upper + '톤') : '',
+      accidentQtyNote: acc.lower ? '' : clip(acc.qtyNote || '', 120),
+      limit: clip(h.limit || '', 160), regNo: h.regNo || '',
+      restricted: (h.restricted || []).map((r) => r.kind + ' ' + r.no),
+      kreachUrl: kre.url || ('https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=' + encodeURIComponent(s.cas || ''))
     },
     sanan: {
       managed: san.managed === 'y', special: san.special === 'y', specialPct: san.specialPct || '',
+      limit: san.limit || '', limitNote: san.limitNote || '',
       measure: san.measure || '', exam: san.exam || ''
     },
     dangerous: s.dangerous ? { cls: s.dangerous.class || '', qty: s.dangerous.qty || '' } : null,
     env: s.env ? clip([s.env.air === 'y' ? '대기' : '', s.env.water === 'y' ? '수질' : '', s.env.waste === 'y' ? '폐기물' : ''].filter(Boolean).join('·') + ' ' + (s.env.note || ''), 160) : '',
+    source: 'db',
+    url: 'https://hse-hub-mu.vercel.app/#chem'
+  };
+}
+
+/* KReACH 실시간 조회 결과를 답변 형식으로 변환 */
+function chemEntryFromKreach(kr, pc) {
+  const g = pc && pc.ghs && ((pc.ghs.h || []).length || pc.ghs.signal) ? pc.ghs : null;
+  const kind = kr.toxic ? 'y' : 'n';
+  return {
+    name: kr.ko || (pc && pc.nameEn) || ('CAS ' + (kr.cas || '')),
+    en: kr.en || (pc && pc.nameEn) || '',
+    cas: kr.cas || (pc && pc.cas) || '',
+    formula: (pc && pc.formula) || '',
+    group: '',
+    twa: '', stel: '',
+    ghs: g ? { signal: g.signal || '', h: (g.h || []).slice(0, 8), note: clip(g.note || '', 180) } : null,
+    hwaryung: {
+      toxic: kr.toxic, toxicConf: 'h', accident: !!(kr.accident && kr.accident.designated),
+      accidentPct: (kr.accident && kr.accident.pct) || '', accidentLimit: clip((kr.accident && kr.accident.limitText) || '', 120),
+      accidentQty: '', accidentQtyNote: '',
+      limit: clip(kr.limit || '', 160), regNo: kr.regNo || '',
+      restricted: (kr.restricted || []).map((r) => r.kind + ' ' + r.no),
+      kreachUrl: kr.url || '', toxicKnown: kind
+    },
+    sanan: { managed: false, special: false, specialPct: '', limit: '', measure: '', exam: '', unknown: true },
+    dangerous: null,
+    env: '',
+    source: 'kreach',
+    ke: kr.ke || '',
+    pubchemUrl: (pc && pc.url) || '',
     url: 'https://hse-hub-mu.vercel.app/#chem'
   };
 }
@@ -471,10 +510,25 @@ function chemEntry(s) {
 function chemPoints(c) {
   const out = [];
   if (c.twa || c.stel) out.push(`노출기준: TWA ${c.twa || '—'}${c.stel ? ' · STEL ' + c.stel : ''} (산업안전보건법 노출기준 고시)`);
-  if (c.hwaryung.accident) out.push(`화관법: 사고대비물질 지정${c.hwaryung.accidentPct ? ' — 규정수량 ' + c.hwaryung.accidentPct + '%' : ''}${c.hwaryung.limit ? ' · ' + c.hwaryung.limit : ''}`);
-  else if (c.hwaryung.toxic) out.push(`화관법: 유독물질 지정${c.hwaryung.limit ? ' · ' + c.hwaryung.limit : ''}`);
-  if (c.sanan.special) out.push(`산안법: 특별관리물질${c.sanan.specialPct ? ' (' + c.sanan.specialPct + ')' : ''} — ${c.sanan.measure ? '작업환경측정 ' + c.sanan.measure + ', ' : ''}${c.sanan.exam ? '특수건강진단 ' + c.sanan.exam : ''}`);
-  else if (c.sanan.managed) out.push(`산안법: 관리대상 유해물질 — ${c.sanan.measure ? '작업환경측정 ' + c.sanan.measure + ', ' : ''}${c.sanan.exam ? '특수건강진단 ' + c.sanan.exam : ''}`);
+  if (c.hwaryung.accident) {
+    const accBits = [];
+    if (c.hwaryung.accidentLimit) accBits.push(`함량기준 ${c.hwaryung.accidentLimit}`);
+    else if (c.hwaryung.accidentPct) accBits.push(`함량기준 ${c.hwaryung.accidentPct}% 이상 함유 혼합물`);
+    if (c.hwaryung.accidentQty) accBits.push(`규정수량 하위 ${c.hwaryung.accidentQty.split('/')[0]}톤·상위 ${c.hwaryung.accidentQty.split('/')[1]}`);
+    else if (c.hwaryung.accidentQtyNote) accBits.push(c.hwaryung.accidentQtyNote);
+    out.push(`화관법: 사고대비물질 지정${accBits.length ? ' — ' + accBits.join(' · ') : ''}`);
+  }
+  if (c.hwaryung.toxic) {
+    const bits = [];
+    if (c.hwaryung.regNo) bits.push(`고유번호 ${c.hwaryung.regNo}`);
+    if (c.hwaryung.limit) bits.push(`함량기준 ${c.hwaryung.limit}`);
+    out.push(`화관법: 인체등유해성물질(구 유독물질) 지정${bits.length ? ' — ' + bits.join(' · ') : ''}`);
+  } else if (c.hwaryung.toxic === false && c.hwaryung.toxicConf === 'h') {
+    out.push('화관법: 인체등유해성물질(구 유독물질) 비대상 — KReACH 고시정보에 지정 없음');
+  }
+  if ((c.hwaryung.restricted || []).length) out.push(`화관법: ${c.hwaryung.restricted.join(', ')}`);
+  if (c.sanan.special) out.push(`산안법: 특별관리물질${c.sanan.specialPct ? ' — 혼합물 ' + c.sanan.specialPct : ''}${c.sanan.limitNote ? ' (' + c.sanan.limitNote + ')' : ''} — ${c.sanan.measure ? '작업환경측정 ' + c.sanan.measure + ', ' : ''}${c.sanan.exam ? '특수건강진단 ' + c.sanan.exam : ''}`);
+  else if (c.sanan.managed) out.push(`산안법: 관리대상 유해물질${c.sanan.limit ? ' — 혼합물 ' + c.sanan.limit : ''} — ${c.sanan.measure ? '작업환경측정 ' + c.sanan.measure + ', ' : ''}${c.sanan.exam ? '특수건강진단 ' + c.sanan.exam : ''}`);
   if (c.dangerous && c.dangerous.qty) out.push(`위험물안전관리법: ${c.dangerous.cls} · 지정수량 ${c.dangerous.qty}`);
   if (c.env) out.push(`환경: ${c.env}`);
   if (c.ghs && c.ghs.note) out.push(`GHS: ${c.ghs.note}`);
@@ -526,7 +580,9 @@ async function answerByCas(q, casList) {
     if (local) { entries.push(Object.assign(chemEntry(local), { source: 'db' })); continue; }
 
     const live = await liveChemSearch(cas);
-    if (live.status === 'pubchem' && live.data && pubchemHasCas(live.data, cas)) {
+    if (live.status === 'kreach' && live.data && String((live.data.kreach && live.data.kreach.cas) || '') === cas) {
+      entries.push(chemEntryFromKreach(live.data.kreach || live.data, live.data.pubchem));
+    } else if (live.status === 'pubchem' && live.data && pubchemHasCas(live.data, cas)) {
       entries.push(chemEntryFromPubchem(live.data, cas));
     } else if (live.status === 'db' && live.data && String(live.data.cas || '') === cas) {
       entries.push(Object.assign(chemEntry(live.data), { source: 'db' }));
@@ -534,7 +590,7 @@ async function answerByCas(q, casList) {
       missing.push(cas);
     } else {
       missing.push(cas);
-      notes.push('PubChem 실시간 조회가 응답하지 않아 CAS ' + cas + '를 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.');
+      notes.push('KReACH·PubChem 실시간 조회가 응답하지 않아 CAS ' + cas + '를 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.');
     }
   }
 
@@ -542,11 +598,17 @@ async function answerByCas(q, casList) {
   entries.forEach((c) => {
     if (c.source === 'pubchem') {
       head.push(`CAS ${c.cas}는 ${c.en || c.name}${c.abbr ? ' (' + c.abbr + ')' : ''}${c.formula ? ' (분자식 ' + c.formula + ')' : ''}${c.molecularWeight ? ', 분자량 ' + c.molecularWeight : ''}입니다. PubChem 실시간 조회로 확인했습니다.`);
+    } else if (c.source === 'kreach') {
+      const bits = [];
+      if (c.hwaryung.accident) bits.push('화관법 사고대비물질');
+      if (c.hwaryung.toxic) bits.push('화관법 인체등유해성물질(구 유독물질)');
+      if (!c.hwaryung.accident && !c.hwaryung.toxic) bits.push('화관법 인체등유해성물질·사고대비물질 비대상');
+      head.push(`CAS ${c.cas}는 ${c.ko || c.name}${c.en ? ' (' + c.en + ')' : ''}${c.ke ? ' · KReACH ' + c.ke : ''}입니다. KReACH 실시간 조회로 확인했습니다. ${bits.join(' · ')}.`);
     } else {
       const parts = [];
       if (c.twa || c.stel) parts.push(`노출기준 TWA ${c.twa || '—'}${c.stel ? '·STEL ' + c.stel : ''}`);
       if (c.hwaryung.accident) parts.push('화관법 사고대비물질');
-      else if (c.hwaryung.toxic) parts.push('화관법 유독물질');
+      else if (c.hwaryung.toxic) parts.push('화관법 인체등유해성물질(구 유독물질)');
       if (c.sanan.special) parts.push('산안법 특별관리물질');
       if (c.dangerous && c.dangerous.qty && c.dangerous.qty !== '—') parts.push(`위험물 ${c.dangerous.cls}`);
       head.push(`${c.name}(${c.cas})은(는)${parts.length ? ' ' + parts.join(' · ') + ' 규제 대상입니다.' : ' 국내 화학물질 규제 정보를 확인했습니다.'}`);
@@ -565,13 +627,16 @@ async function answerByCas(q, casList) {
       if (c.ghs && ((c.ghs.h || []).length || c.ghs.signal)) {
         bullets.push(`GHS: ${[c.ghs.signal].concat((c.ghs.h || []).slice(0, 5)).filter(Boolean).join(' · ')}`);
       }
-      bullets.push(`국내 규제(화관법·산안법·위험물안전관리법) 지정 여부는 내부 DB에 없어 확인되지 않았습니다 — NCIS·KOSHA MSDS에서 CAS ${c.cas}로 원문을 확인하세요.`);
+      bullets.push(`국내 규제(화관법·산안법·위험물안전관리법) 지정 여부는 확인되지 않았습니다 — KReACH 화학물질정보처리시스템·KOSHA MSDS에서 CAS ${c.cas}로 원문을 확인하세요.`);
+    } else if (c.source === 'kreach') {
+      bullets.push(`KReACH 확인 — ${[c.ko || c.name, c.cas, c.ke].filter(Boolean).join(' · ')}`);
+      chemPoints(c).slice(0, 6).forEach((p) => bullets.push(p));
     } else {
       chemPoints(c).slice(0, 6).forEach((p) => bullets.push(p));
     }
   });
   if (missing.length) {
-    bullets.push(`CAS ${missing.join(', ')}는 내부 DB와 PubChem(PUG REST) 모두에서 일치하는 물질을 찾지 못했습니다. NCIS·KOSHA MSDS에서 번호를 다시 확인하세요.`);
+    bullets.push(`CAS ${missing.join(', ')}는 KReACH·내부 DB·PubChem 모두에서 일치하는 물질을 찾지 못했습니다. 번호를 다시 확인하거나 KReACH에서 직접 검색하세요.`);
   }
   if (!bullets.length) bullets.push('CAS 번호를 영문명과 함께 다시 조회해 주세요.');
 
@@ -580,7 +645,7 @@ async function answerByCas(q, casList) {
     if (c.pubchemUrl) links.push({ label: `PubChem ${c.name} (CID ${(c.pubchemUrl.split('/').pop() || '')})`, url: c.pubchemUrl, kind: 'chem' });
     else links.push({ label: `PubChem CAS ${c.cas}`, url: 'https://pubchem.ncbi.nlm.nih.gov/#query=' + encodeURIComponent(c.cas), kind: 'chem' });
   });
-  links.push({ label: 'NCIS 화학물질정보 (국내 규제 확인)', url: 'https://ncis.nier.go.kr/', kind: 'chem' });
+  links.push({ label: 'KReACH 화학물질정보처리시스템 (국내 규제·함량기준 확인)', url: 'https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do', kind: 'chem' });
   links.push({ label: 'KOSHA MSDS 검색', url: 'https://msds.kosha.or.kr/MSDSInfo/', kind: 'chem' });
 
   return {
@@ -592,7 +657,7 @@ async function answerByCas(q, casList) {
     answer: {
       headline: head.join(' '),
       bullets: uniqBy(bullets.map((b) => clip(b, 380)), (b) => b).slice(0, 8),
-      disclaimer: 'PubChem 식별정보는 참고용입니다. 국내 법규 적용·MSDS는 NCIS·KOSHA 원문과 관할 기관 기준으로 최종 확인하세요.'
+      disclaimer: 'PubChem 식별정보는 참고용입니다. 국내 법규 적용·MSDS는 KReACH(화학물질정보처리시스템)·KOSHA 원문과 관할 기관 기준으로 최종 확인하세요.'
     },
     legal: [],
     kosha: [],
@@ -769,7 +834,8 @@ async function answer(question) {
   if (wantChem && !chems.length && (chemHits.length || strongTerms.length)) {
     const name = (chemHits[0] && chemHits[0].s.ko) || phrases[0] || strongTerms[0];
     const live = await liveChemSearch(name);
-    if (live.status === 'pubchem' && live.data) chems = [chemEntryFromPubchem(live.data, live.data.cas || '')];
+    if (live.status === 'kreach' && live.data) chems = [chemEntryFromKreach(live.data.kreach || live.data, live.data.pubchem)];
+    else if (live.status === 'pubchem' && live.data) chems = [chemEntryFromPubchem(live.data, live.data.cas || '')];
     else if (live.status === 'db' && live.data) chems = [Object.assign(chemEntry(live.data), { source: 'db' })];
   }
 
@@ -798,7 +864,8 @@ async function answer(question) {
     const parts = [];
     if (c.twa || c.stel) parts.push(`노출기준 TWA ${c.twa || '—'}${c.stel ? '·STEL ' + c.stel : ''}`);
     if (c.hwaryung && c.hwaryung.accident) parts.push('화관법 사고대비물질');
-    else if (c.hwaryung && c.hwaryung.toxic) parts.push('화관법 유독물질');
+    else if (c.hwaryung && c.hwaryung.toxic) parts.push('화관법 인체등유해성물질(구 유독물질)');
+    else if (c.hwaryung && c.hwaryung.toxicConf === 'h') parts.push('화관법 인체등유해성물질 비대상');
     if (c.sanan && c.sanan.special) parts.push('산안법 특별관리물질');
     if (c.dangerous && c.dangerous.qty) parts.push(`위험물 ${c.dangerous.cls}`);
     const line = `${c.name}${c.cas ? '(' + c.cas + ')' : ''}은(는)${parts.length ? ' ' + parts.join(' · ') + ' 규제 대상입니다.' : ' 국내 화학물질 규제 정보를 확인했습니다.'}`;

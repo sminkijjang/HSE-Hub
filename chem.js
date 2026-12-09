@@ -123,7 +123,7 @@ const HC = (function () {
         <div class="flex items-start justify-between gap-3 flex-wrap">
           <div class="min-w-0">
             <h2 class="text-base sm:text-lg font-bold tracking-tight">화학물질 규제·MSDS 분석</h2>
-            <p class="text-[11.5px] text-slate-300 mt-1 leading-relaxed break-keep">물질명·CAS를 여러 개 한 번에 조회하고, MSDS PDF 여러 건을 올려 Section 3 구성성분을 자동 추출합니다. 화관법·산안법·위험물·고압가스·환경법 규제를 표로 비교하고 CSV·보고서로 내려받으세요.</p>
+            <p class="text-[11.5px] text-slate-300 mt-1 leading-relaxed break-keep">물질명·CAS를 여러 개 한 번에 조회하고, MSDS PDF 여러 건을 올려 Section 3 구성성분을 자동 추출합니다. 화관법·산안법·위험물·고압가스·환경법 규제와 <b>고유번호·함량기준(%)</b>을 표로 비교하고 CSV·보고서로 내려받으세요. DB에 없는 물질은 화학물질정보처리시스템(KReACH)에서 실시간 조회합니다.</p>
           </div>
           <span class="text-[10px] px-2 py-1 rounded-lg bg-amber-500/15 text-amber-300 border border-amber-500/30 shrink-0">정밀 DB 65종 + PubChem 실시간</span>
         </div>
@@ -161,7 +161,7 @@ const HC = (function () {
       <div id="chemBody" class="p-4 sm:p-5">
         <div id="chemIdle" class="rounded-xl border border-slate-200 bg-slate-50 p-5">
           <p class="text-sm font-semibold text-navy-900">조회할 물질을 입력하세요</p>
-          <p class="text-[12px] text-slate-600 mt-1.5 leading-relaxed">예시 칩을 누르면 바로 조회됩니다. MSDS PDF를 올리면 <b>구성성분(Section 3)</b>의 물질명·CAS·함유량을 자동으로 뽑아 일괄 조회합니다.</p>
+          <p class="text-[12px] text-slate-600 mt-1.5 leading-relaxed">예시 칩을 누르면 바로 조회됩니다. MSDS PDF를 올리면 <b>구성성분(Section 3)</b>의 물질명·CAS·함유량을 자동으로 뽑아 일괄 조회하고, <b>법적 함량기준(%)</b>과 비교합니다.</p>
           <ul class="mt-3 grid sm:grid-cols-2 gap-1.5 text-[11.5px] text-slate-600">
             <li>· 화관법 — 인체등유해성물질(구 유독물질)·사고대비물질 규정수량</li>
             <li>· 산안법 — 관리대상·특별관리·측정/특검 주기·TWA/STEL</li>
@@ -307,7 +307,7 @@ const HC = (function () {
   function loadingCard(n) {
     return `<div class="rounded-xl border border-slate-200 bg-slate-50 p-5 flex items-center gap-3">
       <span class="inline-block w-4 h-4 rounded-full border-2 border-amber-500 border-t-transparent animate-spin"></span>
-      <span class="text-sm text-slate-600">${n}개 물질의 규제정보를 조회하는 중… (DB 우선, 미확인 물질은 PubChem 실시간 조회)</span>
+      <span class="text-sm text-slate-600">${n}개 물질의 규제정보를 조회하는 중… (정밀 DB 우선, 미확인 물질은 KReACH·PubChem 실시간 조회)</span>
     </div>`;
   }
 
@@ -328,15 +328,61 @@ const HC = (function () {
   }
   function msdsPct(c) { return c.msdsPct ? c.msdsPct + '%' : '—'; }
 
+  /* 함량기준(%) 숫자만 뽑기 — '인체급성유해성 : 10%' → 10 */
+  function pctNum(text) {
+    const m = String(text || '').match(/(\d+(?:\.\d+)?)\s*%/g);
+    if (!m) return null;
+    return Math.max.apply(null, m.map((x) => parseFloat(x)));
+  }
+
+  /* MSDS 함유량 vs 법적 함량기준 비교 — 기준 이상이면 규제 대상 */
+  function msdsCompare(c) {
+    const pct = c.msdsPct != null && c.msdsPct !== '' ? parseFloat(c.msdsPct) : null;
+    if (pct == null || isNaN(pct)) return null;
+    const rows = [];
+    const h = c.hwaryung || {};
+    const a = h.accident || {};
+    const base = pctNum(h.limit);
+    if (base != null) rows.push({ label: '화관법 인체등유해성물질', base, hit: pct >= base });
+    const acc = a.pct != null && a.pct !== '' ? parseFloat(a.pct) : pctNum(a.limitText);
+    if (a.designated && acc != null && !isNaN(acc)) rows.push({ label: '화관법 사고대비물질', base: acc, hit: pct >= acc });
+    const san = pctNum((c.sanan || {}).limit);
+    if (san != null) rows.push({ label: (c.sanan || {}).special === 'y' ? '산안법 특별관리물질' : '산안법 관리대상유해물질', base: san, hit: pct >= san });
+    if (!rows.length) return null;
+    return { pct, rows };
+  }
+
   function hwaryungCell(c) {
     const h = c.hwaryung || {};
     const a = h.accident || {};
     const parts = [];
-    if (h.toxic === 'y') parts.push(badge(h.regNo ? `유해화학 ${h.regNo}` : '유해화학물질', 'yes'));
-    else if (h.toxic === 'n') parts.push(badge('미지정', 'no'));
+    if (h.toxic === 'y') parts.push(badge(h.regNo ? `인체등유해성 ${h.regNo}` : '인체등유해성물질', 'yes'));
+    else if (h.toxic === 'n') parts.push(badge('비대상', 'no'));
     else parts.push(badge('확인', 'mid'));
-    if (a.designated) parts.push(badge(`사고대비 ${a.lower}/${a.upper}t`, 'mid'));
+    if (h.limit) parts.push(`<span class="block text-[10.5px] text-slate-600 mt-0.5">함량기준 ${esc(h.limit)}</span>`);
+    if (a.designated) {
+      parts.push(badge(`사고대비 ${a.lower ? a.lower + '/' + a.upper + 't' : (a.pct ? a.pct + '%' : '')}`, 'mid'));
+      if (a.limitText) parts.push(`<span class="block text-[10.5px] text-slate-600 mt-0.5">함량기준 ${esc(a.limitText)}</span>`);
+    }
     return parts.join(' ');
+  }
+
+  /* 비교 요약표 전용 — 화관법·산안법 함량기준을 한눈에 */
+  function limitCell(c) {
+    const h = c.hwaryung || {};
+    const a = h.accident || {};
+    const s = c.sanan || {};
+    const lines = [];
+    if (h.toxic === 'y' && h.limit) lines.push(`<span class="block"><b class="text-slate-700">화관법</b> ${esc(h.limit)}</span>`);
+    if (a.designated) lines.push(`<span class="block"><b class="text-slate-700">사고대비</b> ${esc(a.pct ? a.pct + '% 이상' : (a.limitText || ''))}</span>`);
+    if (s.limit) lines.push(`<span class="block"><b class="text-slate-700">산안법</b> ${esc(s.limit)}${s.special === 'y' ? ' <span class="text-[9.5px] text-rose-600">특별관리</span>' : ''}</span>`);
+    if (!lines.length) lines.push('<span class="text-[10.5px] text-slate-400">—</span>');
+    const cmp = msdsCompare(c);
+    if (cmp) {
+      const over = cmp.rows.filter((r) => r.hit);
+      lines.push(`<span class="block mt-0.5 text-[10px] ${over.length ? 'text-rose-700 font-semibold' : 'text-emerald-700'}">MSDS ${esc(c.msdsPct)}% → ${over.length ? over.map((r) => r.label).join('·') + ' 기준 이상' : '모든 기준 미만'}</span>`);
+    }
+    return lines.join('');
   }
   function sananCell(c) {
     const s = c.sanan || {};
@@ -349,7 +395,7 @@ const HC = (function () {
   }
   function dangerCell(c) {
     const d = c.dangerous;
-    if (!d) return badge('비해당(자체DB)', 'no');
+    if (!d) return c.live ? badge('확인 필요', 'mid') : badge('비해당(자체DB)', 'no');
     const warn = d.conf !== 'h';
     return `${badge(d.class, 'mid')}<span class="block text-[10.5px] text-slate-600 mt-0.5">${esc(d.name)} · ${esc(d.qty)}${warn ? ' <span title="시행령 별표 원문 확인 권장" class="text-amber-600">≈</span>' : ''}</span>`;
   }
@@ -381,7 +427,7 @@ const HC = (function () {
     }
     const meta = state.meta || {};
     const unm = rs.filter((r) => r.status !== 'db');
-    const counts = state.counts || { total: rs.length, db: 0, pubchem: 0, unknown: 0 };
+    const counts = state.counts || { total: rs.length, db: 0, kreach: 0, pubchem: 0, unknown: 0 };
 
     $('chemSummary').innerHTML = `
       <div class="rounded-xl border border-slate-200 bg-white p-4">
@@ -389,13 +435,14 @@ const HC = (function () {
           <div class="flex flex-wrap items-center gap-2">
             <span class="text-sm font-bold text-navy-900">총 <span class="mono">${counts.total}</span>개 물질</span>
             ${badge(`정밀 DB ${counts.db}`, 'ok')}
+            ${counts.kreach ? badge(`KReACH 실시간 ${counts.kreach}`, 'info') : ''}
             ${counts.pubchem ? badge(`PubChem 보강 ${counts.pubchem}`, 'info') : ''}
             ${counts.unknown ? badge(`미확인 ${counts.unknown}`, 'mid') : ''}
           </div>
           <span class="text-[11px] text-slate-500">데이터 기준일 ${esc(meta.dataAsOf || '')} · ${fmtDate(new Date().toISOString())} 조회</span>
         </div>
         ${unm.length ? `<div class="mt-2 rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-[11.5px] text-amber-900 leading-relaxed">
-          <b>확인 필요:</b> ${unm.map((u) => esc(u.input)).join(', ')} — ${counts.pubchem ? 'PubChem 식별정보로만 표시하며 국내 규제 해당 여부는 확인되지 않았습니다. ' : ''}NCIS·KOSHA 원문에서 직접 확인하세요.
+          <b>확인 필요:</b> ${unm.map((u) => esc(u.input)).join(', ')} — ${counts.pubchem ? 'PubChem 식별정보로만 표시하며 국내 규제 해당 여부는 확인되지 않았습니다. ' : ''}KReACH(화학물질정보처리시스템)·KOSHA 원문에서 직접 확인하세요.
         </div>` : ''}
       </div>`;
 
@@ -417,28 +464,59 @@ const HC = (function () {
     </div>`;
   }
 
+  /* KReACH 실시간 조회 결과를 상세카드·표에서도 같은 모양으로 보여주기 위한 변환 */
+  function krToCompound(r) {
+    const kr = r.kreach || {};
+    const pc = r.pubchem || {};
+    const acc = kr.accident || {};
+    return {
+      id: kr.cas || r.input, ko: kr.ko || r.input, en: kr.en || pc.nameEn || '', cas: kr.cas || pc.cas || '',
+      formula: pc.formula || '', group: 'KReACH 실시간 조회',
+      twa: null, stel: null, ghs: pc.ghs || null,
+      hwaryung: {
+        toxic: kr.toxic ? 'y' : 'n', toxicConf: 'h', regNo: kr.regNo || null, limit: kr.limit || null,
+        restricted: kr.restricted || [],
+        accident: acc.designated
+          ? { designated: true, no: acc.no, pct: acc.pct != null ? acc.pct : null, limitText: acc.limitText || null }
+          : { designated: false },
+      },
+      sanan: { managed: '?', special: '?', specialPct: null, limit: null, measure: '', exam: '' },
+      dangerous: null, gas: null, env: {}, hwapyeong: null, live: true,
+      duties: ['국내 규제 항목·함량기준은 KReACH 원문에서 최종 확인하세요.'],
+      note: '내부 65종 DB에 없는 물질입니다. 화학물질정보처리시스템(KReACH) 통합검색 실시간 조회 결과입니다.',
+      links: r.links || [], kreach: kr,
+    };
+  }
+
+  function compoundOf(r) {
+    if (r.compound) return r.compound;
+    if (r.status === 'kreach' && r.kreach) return krToCompound(r);
+    return null;
+  }
+
   function renderTable(rs) {
     const rows = rs.map((r, i) => {
-      const c = r.compound;
+      const c = compoundOf(r);
       if (!c) {
         const p = r.pubchem || {};
         return `<tr>
           <td class="chem-name">${r.status === 'pubchem' ? badge('PubChem', 'info') + '<br>' : ''}<b>${esc(r.input)}</b></td>
           <td class="mono">${esc(p.cas || '—')}</td>
           <td>—</td>
-          <td colspan="5" class="text-[11px] text-amber-800 bg-amber-50">${r.status === 'pubchem'
-            ? `PubChem 식별정보: ${esc(p.nameEn || '')} ${p.formula ? '· ' + esc(p.formula) : ''} ${p.iupac ? '<br><span class="text-slate-500">' + esc(p.iupac) + '</span>' : ''}<br><b>국내 규제 항목은 확인되지 않았습니다 — NCIS/KOSHA 확인 필요</b>`
-            : '<b>DB·PubChem에서 확인되지 않았습니다 — 물질명 표기 또는 CAS를 확인하세요.</b>'}</td>
+          <td colspan="6" class="text-[11px] text-amber-800 bg-amber-50">${r.status === 'pubchem'
+            ? `PubChem 식별정보: ${esc(p.nameEn || '')} ${p.formula ? '· ' + esc(p.formula) : ''} ${p.iupac ? '<br><span class="text-slate-500">' + esc(p.iupac) + '</span>' : ''}<br><b>국내 규제 항목은 확인되지 않았습니다 — KReACH/KOSHA 확인 필요</b>`
+            : '<b>DB·KReACH·PubChem에서 확인되지 않았습니다 — 물질명 표기 또는 CAS를 확인하세요.</b>'}</td>
           <td>${(r.links || []).slice(0, 2).map((l) => `<a href="${esc(l.url)}" target="_blank" rel="noopener" class="text-[10.5px] text-blue-700 underline block">${esc(l.label)}</a>`).join('')}</td>
         </tr>`;
       }
       return `<tr>
         <td class="chem-name"><button type="button" class="text-left font-bold text-navy-900 hover:text-orange-600 underline underline-offset-2" onclick="HC.openCard(${i})">${esc(c.ko)}</button>
           <span class="block text-[10px] text-slate-500">${esc(c.en || '')}</span>
-          <span class="block text-[9.5px] text-slate-400">${esc(c.group || '')}</span></td>
+          <span class="block text-[9.5px] text-slate-400">${esc(c.group || '')}${c.kreach && c.kreach.ke ? ' · ' + esc(c.kreach.ke) : ''}</span></td>
         <td class="mono">${esc(c.cas)}</td>
         <td class="mono">${esc(msdsPct(c))}</td>
         <td>${hwaryungCell(c)}</td>
+        <td>${limitCell(c)}</td>
         <td>${sananCell(c)}</td>
         <td>${dangerCell(c)}</td>
         <td>${gasCell(c)}</td>
@@ -456,7 +534,7 @@ const HC = (function () {
       <div id="chemTableWrap">
         <table id="chemTable">
           <thead><tr>
-            <th>물질명</th><th>CAS No.</th><th>함유량</th><th>화관법</th><th>산안법</th><th>위험물안전관리법</th><th>고압가스</th><th>환경법</th><th>주요 관리의무</th>
+            <th>물질명</th><th>CAS No.</th><th>함유량</th><th>화관법<br><span class="font-normal text-[9.5px]">고유번호·함량기준</span></th><th>함량기준(%)<br><span class="font-normal text-[9.5px]">화관법·사고대비·산안법</span></th><th>산안법</th><th>위험물안전관리법</th><th>고압가스</th><th>환경법</th><th>관리의무</th>
           </tr></thead>
           <tbody>${rows}</tbody>
         </table>
@@ -465,7 +543,7 @@ const HC = (function () {
 
   function renderCards(rs) {
     const cards = rs.map((r, i) => {
-      const c = r.compound;
+      const c = compoundOf(r);
       if (!c) {
         const p = r.pubchem || {};
         return `<details class="chem-card" id="chemCard-${i}">
@@ -507,21 +585,23 @@ const HC = (function () {
             <div>
               <h4 class="text-[11px] font-bold text-navy-900 mb-1.5">① 화관법 (화학물질관리법)</h4>
               <dl class="chem-kv">
-                <dt>유해화학물질</dt><dd>${h.toxic === 'y' ? '인체등유해성물질(구 유독물질) 지정' : h.toxic === 'n' ? '미지정' : '확인 필요'}
-                  ${h.regNo ? `<span class="block text-[10.5px] text-slate-500">고유번호 ${esc(h.regNo)}</span>` : ''}
-                  ${h.limit ? `<span class="block text-[10.5px] text-slate-500">함량기준 ${esc(h.limit)}</span>` : '<span class="block text-[10.5px] text-amber-700">함량기준·고유번호는 NCIS 확인</span>'}</dd>
+                <dt>유해화학물질</dt><dd>${h.toxic === 'y' ? '<b class="text-rose-700">인체등유해성물질(구 유독물질) 지정</b>' : h.toxic === 'n' ? '<b class="text-emerald-700">비대상</b> <span class="text-[10px] text-slate-500">(KReACH 고시정보 없음)</span>' : '확인 필요'}
+                  ${h.regNo ? `<span class="block text-[10.5px] text-slate-600">고유번호 <b>${esc(h.regNo)}</b></span>` : ''}
+                  ${h.limit ? `<span class="block text-[10.5px] text-slate-600">혼합물 함량기준 <b>${esc(h.limit)}</b></span>` : ''}
+                  ${(h.restricted || []).length ? `<span class="block text-[10.5px] text-rose-700">${h.restricted.map((x) => esc(x.kind + ' ' + x.no)).join(' · ')}</span>` : ''}</dd>
                 <dt>사고대비물질</dt><dd>${a.designated
-                  ? `지정 — 함량기준 ${esc(a.pct || '?')}% 이상 함유 혼합물<br><span class="text-[10.5px] text-slate-600">하위 규정수량 ${esc(a.lower)}톤 / 상위 규정수량 ${esc(a.upper)}톤${a.star ? ' (함량·용도별 구분 있음 — 별표 비고 확인)' : ''}</span>`
-                  : '자체 DB 기준 미지정 — 공식 확인 권장'}</dd>
-                <dt>영업·시설</dt><dd class="text-[11.5px]">${h.toxic === 'y' ? '영업허가 또는 영업신고 대상 확인 · 취급시설 설치검사·정기검사' : '해당 여부 확인 필요'}</dd>
-                <dt>사고대비 계획서</dt><dd class="text-[11.5px]">${a.designated ? `하위 규정수량(${esc(a.lower)}톤) 이상 취급 시 화학사고예방관리계획서 작성·제출` : '취급량 기준 미달 여부 확인'}</dd>
+                  ? `지정 — ${a.limitText ? '함량기준 ' + esc(a.limitText) : '함량기준 ' + esc(a.pct || '?') + '% 이상 함유 혼합물'}${a.star ? ' (함량·용도별 구분 있음)' : ''}<br><span class="text-[10.5px] text-slate-600">${a.lower ? `하위 규정수량 ${esc(a.lower)}톤 / 상위 규정수량 ${esc(a.upper)}톤` : esc(a.qtyNote || '규정수량 확인 필요')}</span>`
+                  : '비대상 — KReACH 고시정보에 지정 없음'}</dd>
+                <dt>영업·시설</dt><dd class="text-[11.5px]">${h.toxic === 'y' || a.designated ? '영업허가 또는 영업신고 대상 확인 · 취급시설 설치검사·정기검사' : '유해화학물질·사고대비물질 미해당 — 해당 없음'}</dd>
+                <dt>사고대비 계획서</dt><dd class="text-[11.5px]">${a.designated ? `하위 규정수량(${esc(a.lower || '별표 확인')}톤) 이상 취급 시 화학사고예방관리계획서 작성·제출` : '취급량 기준 미달 여부 확인'}</dd>
               </dl>
             </div>
             <div>
               <h4 class="text-[11px] font-bold text-navy-900 mb-1.5">② 산업안전보건법</h4>
               <dl class="chem-kv">
-                <dt>관리대상</dt><dd>${s.managed === 'y' ? '관리대상유해물질' : s.managed === 'n' ? '미해당(자체DB)' : '확인 필요'}</dd>
-                <dt>특별관리</dt><dd>${s.special === 'y' ? `특별관리물질${s.specialPct ? ' (' + esc(s.specialPct) + ')' : ''}` : s.special === 'n' ? '미해당(자체DB)' : '확인 필요'}</dd>
+                <dt>관리대상</dt><dd>${s.managed === 'y' ? '관리대상유해물질' : s.managed === 'n' ? '미해당' : '확인 필요'}</dd>
+                <dt>특별관리</dt><dd>${s.special === 'y' ? `특별관리물질${s.specialPct ? ' (' + esc(s.specialPct) + ')' : ''}${s.limitNote ? ' <span class="text-[10px] text-slate-500">— ' + esc(s.limitNote) + '</span>' : ''}` : s.special === 'n' ? '미해당' : '확인 필요'}</dd>
+                <dt>함량기준</dt><dd>${s.limit ? `<b>${esc(s.limit)}</b> <span class="text-[10px] text-slate-500">${esc(s.limitBasis || '')}</span>` : '—'}</dd>
                 <dt>노출기준</dt><dd class="mono">${c.twa ? 'TWA ' + esc(c.twa) : 'TWA —'}${c.stel ? ' / ' + esc(c.stel) : ''}</dd>
                 <dt>작업환경측정</dt><dd>${esc(s.measure || '—')}${s.special === 'y' ? ' (임시·단시간 작업도 실시)' : ''}</dd>
                 <dt>특수건강진단</dt><dd>${esc(s.exam || '—')}</dd>
@@ -547,6 +627,23 @@ const HC = (function () {
             </div>
           </div>
 
+          ${(function () {
+            const cmp = msdsCompare(c);
+            if (!cmp) return '';
+            const over = cmp.rows.filter((x) => x.hit);
+            return `<div class="mt-3 rounded-lg border ${over.length ? 'border-rose-200 bg-rose-50' : 'border-emerald-200 bg-emerald-50'} px-3 py-2.5">
+              <h4 class="text-[11px] font-bold ${over.length ? 'text-rose-800' : 'text-emerald-800'} mb-1">MSDS 함유량 vs 법적 함량기준</h4>
+              <p class="text-[11.5px] ${over.length ? 'text-rose-900' : 'text-emerald-900'} leading-relaxed">
+                이 제품의 <b>${esc(c.msdsPct)}%</b>${over.length
+                  ? ` — <b>${over.map((x) => esc(x.label + ' ' + x.base + '% 이상')).join(', ')}</b> 기준을 넘어 <b>규제 대상</b>입니다.`
+                  : ' — 화관법·산안법 함량기준에 모두 미달합니다.'}
+              </p>
+              <ul class="mt-1 grid sm:grid-cols-2 gap-x-3 text-[10.5px] ${over.length ? 'text-rose-800' : 'text-emerald-800'}">
+                ${cmp.rows.map((x) => `<li>· ${esc(x.label)} 기준 ${esc(x.base)}% 이상 → <b>${x.hit ? '기준 이상' : '미만'}</b></li>`).join('')}
+              </ul>
+            </div>`;
+          })()}
+
           <div class="mt-3">
             <h4 class="text-[11px] font-bold text-navy-900 mb-1.5">⑤ 주요 관리의무</h4>
             <ul class="grid sm:grid-cols-2 gap-x-4 gap-y-1 text-[11.5px] text-slate-700">
@@ -556,6 +653,7 @@ const HC = (function () {
 
           ${c.note ? `<div class="mt-3 rounded-lg bg-slate-50 border border-slate-200 px-3 py-2.5 text-[11.5px] text-slate-700 leading-relaxed"><b class="text-navy-900">실무 포인트</b><br>${esc(c.note)}</div>` : ''}
 
+          ${c.kreach && (c.kreach.ke || c.kreach.fetchedAt) ? `<div class="mt-2 text-[10px] text-slate-500">KReACH ${esc(c.kreach.ke || '')}${c.kreach.fetchedAt ? ' · ' + esc(c.kreach.fetchedAt) + ' 조회' : ''}${c.kreach.registered ? ' · ' + esc(c.kreach.registered) : ''}</div>` : ''}
           <div class="mt-3 flex flex-wrap gap-1.5 print-hide">
             ${(c.links || []).map((l) => `<a href="${esc(l.url)}" target="_blank" rel="noopener" class="text-[11px] px-2 py-1 rounded-lg border border-slate-200 text-slate-700 hover:border-amber-400 hover:text-orange-600">${esc(l.label)} ↗</a>`).join('')}
           </div>
@@ -610,33 +708,37 @@ const HC = (function () {
     const rs = state.results || [];
     if (!rs.length) return;
     const head = ['물질명', '영문명', 'CAS No.', '분자식', 'MSDS 함유량(%)', 'GHS 신호어', '유해위험문구(H-code)',
-      '화관법-유해화학물질(인체등유해성)', '화관법-고유번호', '화관법-함량기준', '화관법-사정대비물질'.replace('사정', '사고'), '사고대비 함량기준(%)',
-      '하위 규정수량(톤)', '상위 규정수량(톤)', '산안법-관리대상', '산안법-특별관리', '특별관리 관리범위', 'TWA', 'STEL',
+      '화관법-인체등유해성물질', '화관법-고유번호', '화관법-함량기준', '화관법-제한/금지/허가', '화관법-사고대비물질', '사고대비 함량기준(%)', '사고대비 함량기준(문구)',
+      '하위 규정수량(톤)', '상위 규정수량(톤)', '산안법-관리대상', '산안법-특별관리', '산안법-함량기준', '특별관리 관리범위', 'TWA', 'STEL',
       '작업환경측정', '특수건강진단', '위험물 유별', '위험물 품명', '지정수량', '고압가스(독성)', '고압가스(가연성)',
-      '환경법-특정대기', '환경법-특정수질', '지정폐기물', '주요 관리의무', '실무 포인트', '조회 상태'];
+      '환경법-특정대기', '환경법-특정수질', '지정폐기물', 'MSDS 함유량 기준대비', 'KReACH 화학물질정보(KE)', '주요 관리의무', '실무 포인트', '조회 상태'];
     const yn = (v) => (v === 'y' ? '대상' : v === 'n' ? '비해당' : '확인 필요');
     const lines = [head.map(csvCell).join(',')];
     rs.forEach((r) => {
-      const c = r.compound;
+      const c = compoundOf(r);
       if (!c) {
         const p = r.pubchem || {};
         lines.push([r.input, p.nameEn || '', p.cas || '', p.formula || '', '', '', '',
-          '확인 필요', '', '', '확인 필요', '', '', '', '확인 필요', '확인 필요', '', '', '', '', '', '', '', '', '', '', '확인 필요', '확인 필요', '확인 필요',
-          'PubChem 식별정보만 확인 — 국내 규제 확인 필요', '', r.status === 'pubchem' ? 'PubChem 보강' : '미확인'].map(csvCell).join(','));
+          '확인 필요', '', '', '', '확인 필요', '', '', '', '', '확인 필요', '확인 필요', '', '', '', '', '', '', '', '', '', '', '확인 필요', '확인 필요', '확인 필요',
+          '', '', 'KReACH·PubChem에서 확인되지 않음 — 원문 확인 필요', '', r.status === 'pubchem' ? 'PubChem 보강' : '미확인'].map(csvCell).join(','));
         return;
       }
       const h = c.hwaryung || {}, a = h.accident || {}, s = c.sanan || {}, e = c.env || {}, d = c.dangerous || {};
+      const cmp = msdsCompare(c);
+      const cmpTxt = cmp ? cmp.rows.map((x) => `${x.label} ${x.base}% ${x.hit ? '이상(규제)' : '미만'}`).join(' / ') : '';
       lines.push([
         c.ko, c.en || '', c.cas, c.formula || '', c.msdsPct || '',
         (c.ghs && c.ghs.signal) || '', ((c.ghs && c.ghs.h) || []).join(' '),
-        yn(h.toxic), h.regNo || '', h.limit || '', a.designated ? '대상' : '미지정(자체DB)', a.designated ? (a.pct || '') : '',
-        a.designated ? a.lower : '', a.designated ? a.upper : '',
-        yn(s.managed), yn(s.special), s.specialPct || '', c.twa || '', c.stel || '',
+        yn(h.toxic), h.regNo || '', h.limit || '', (h.restricted || []).map((x) => x.kind + ' ' + x.no).join(' '),
+        a.designated ? '대상' : '비대상', a.designated ? (a.pct || '') : '', a.designated ? (a.limitText || '') : '',
+        a.designated ? (a.lower || '') : '', a.designated ? (a.upper || '') : '',
+        yn(s.managed), yn(s.special), s.limit || '', s.specialPct || '', c.twa || '', c.stel || '',
         s.measure || '', s.exam || '',
         d.class || '', d.name || '', d.qty || '',
         c.gas ? (c.gas.toxic ? '독성' : '비독성') : '', c.gas ? (c.gas.flammable ? '가연성' : '비가연성') : '',
         yn(e.air), yn(e.water), yn(e.waste),
-        (c.duties || []).join(' | '), c.note || '', '정밀 DB'
+        cmpTxt, (c.kreach && c.kreach.ke) || '',
+        (c.duties || []).join(' | '), c.note || '', c.live ? 'KReACH 실시간' : '정밀 DB'
       ].map(csvCell).join(','));
     });
     const csv = '\uFEFF' + lines.join('\r\n');
