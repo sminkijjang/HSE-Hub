@@ -76,7 +76,9 @@ const DOMAIN_LAWS = [
   { re: /화학물질|MSDS|화관법|물질안전보건자료/i, laws: ['화학물질관리법'] },
   { re: /위험물/, laws: ['위험물안전관리법'] },
   { re: /승강기|에스컬레이터/, laws: ['승강기 안전관리법'] },
-  { re: /중대재해/, laws: ['중대재해 처벌 등에 관한 법률'] }
+  { re: /중대재해/, laws: ['중대재해 처벌 등에 관한 법률'] },
+  /* 도급·협력업체는 도급인·수급인 의무가 산안법과 중대재해처벌법에 나뉘어 있어 함께 조회한다 */
+  { re: /도급|수급인|하도급|하수급|협력업체|협력사|외주|하청|원청|contractor/i, laws: ['산업안전보건법 시행령', '산업안전보건법 시행규칙', '중대재해 처벌 등에 관한 법률'] }
 ];
 
 /* 검색어 동의어 확장 (국내) */
@@ -113,8 +115,19 @@ const KO_SYN_GROUPS = [
   ['국소배기', '환기', '환기장치']
 ];
 
+/* 검색 개념 → 법령 원문 용어. 법령은 '도급업체'라는 말을 쓰지 않고 '도급인·수급인·관계수급인·도급'으로 적는다.
+   core는 조문 매칭의 핵심어로 승격하고, extra는 점수만 보태는 보조어로 둔다. */
+const CONCEPT_GROUPS = [
+  {
+    re: /도급|수급인|하도급|하수급|협력업체|협력사|외주|하청|원청|발주자|contractor/i,
+    core: ['도급', '도급인', '수급인', '관계수급인', '적격수급인', '안전보건총괄책임자', '도급사업', '하도급', '협력업체'],
+    extra: ['협의체', '순회점검', '합동점검', '안전보건정보']
+  }
+];
+
 /* 한글 검색어 → eCFR 영문 검색어 */
 const KO_EN = [
+  [/도급업체|도급인|수급인|하도급|하수급인|협력업체|협력사|외주업체|외주|하청|원청|도급/g, 'contractor'],
   [/지게차|포크리프트/g, 'powered industrial truck'],
   [/안전검사|검사주기|정기검사/g, 'periodic inspection'],
   [/안전인증|자율안전확인/g, 'certification'],
@@ -185,8 +198,39 @@ const KNOWN_SECTIONS = [
   [/보호구|personal protective|ppe/i, '1910.132'],
   [/전기안전|electrical safety/i, '1910.303'],
   [/안전검사|periodic inspection|inspection/i, '1910.179'],
-  [/압력용기|pressure vessel|psv|relief valve/i, '1910.106']
+  [/압력용기|pressure vessel|psv|relief valve/i, '1910.106'],
+  /* 도급·협력업체 — OSHA PSM의 계약업체(contractor) 조항과 건설공사 도급 책임 조항 */
+  [/도급|수급인|하도급|하수급|협력업체|협력사|외주|하청|원청|contractor/i, '1910.119(h)'],
+  [/도급|수급인|하도급|하수급|협력업체|협력사|외주|하청|원청|contractor/i, '1926.16']
 ];
+
+/* 검색 개념별 핵심 의무 조문 — 점수와 무관하게 먼저 보여 줄 조문 순서.
+   (도급업체 검색 시 산안법 제61~66조 → 중대재해처벌법 제5조 → 시행령·시행규칙 순) */
+const CONCEPT_PRIORITY = [
+  {
+    re: /도급|수급인|하도급|하수급|협력업체|협력사|외주|하청|원청|contractor/i,
+    keys: [
+      ['산업안전보건법', ['제61조', '제62조', '제63조', '제64조', '제65조', '제66조']],
+      ['중대재해 처벌 등에 관한 법률', ['제5조']],
+      ['산업안전보건법 시행규칙', ['제79조', '제80조', '제81조', '제82조', '제83조']],
+      ['산업안전보건법 시행령', ['제52조', '제53조', '제53조의2']]
+    ]
+  }
+];
+
+function conceptPriorityRank(q, x) {
+  const grp = CONCEPT_PRIORITY.find((g) => g.re.test(String(q || '')));
+  if (!grp) return 9999;
+  const nLaw = normKO(x.law);
+  const nNo = normKO(x.no);
+  for (let i = 0; i < grp.keys.length; i++) {
+    const [lawName, nos] = grp.keys[i];
+    if (nLaw !== normKO(lawName)) continue; // '산업안전보건법'이 '산업안전보건법 시행령'을 덮지 않게 정확히 비교
+    const j = nos.findIndex((n) => normKO(n) === nNo);
+    if (j >= 0) return i * 10 + j;
+  }
+  return 9999;
+}
 
 const cache = new Map();
 const lawTextCache = new Map();
@@ -197,7 +241,9 @@ const TTL = 5 * 60 * 1000;
    (예: '사다리 기준'의 '기준'이 제270조(내화기준)·제348조(발파의 작업기준)를 끌어오던 문제) */
 const WEAK_TOKENS = new Set([
   '기준', '법규', '규정', '법', '법령', '제도', '안전', '관리', '조치', '점검', '절차', '방법', '사항', '내용',
-  '경우', '때', '관련', '의무', '검사', '작업', '사업', '위험', '보건', '산업', '설비', '시설'
+  '경우', '때', '관련', '의무', '검사', '작업', '사업', '위험', '보건', '산업', '설비', '시설',
+  /* 일반 복합어 — '안전관리'가 '안전관리자·안전관리전문기관' 제목에 걸려 엉뚱한 조문을 끌어오던 문제 */
+  '안전관리', '안전보건관리', '안전보건', '안전대책', '관리계획', '안전관리계획', '안전보건관리계획', '보건관리', '안전보건조치', '안전보건활동'
 ]);
 
 const FIG_RE = /(\d+(?:\.\d+)?)\s*(개월|년|주|일|시간|분|초|미터|센티미터|밀리미터|킬로그램|톤|킬로|℃|%|퍼센트|럭스|데시벨|회|명|배|mm|cm|kg|dB|lux)/g;
@@ -292,7 +338,21 @@ function expandTerms(q) {
       gn.forEach((m) => { if (m) set.add(m); });
     }
   });
+  const concept = conceptTerms(q);
+  concept.core.concat(concept.extra).forEach((t) => { const n = normKO(t); if (n) set.add(n); });
   return [...set].filter((t) => t.length >= 1);
+}
+
+/* 검색 개념(도급업체·협력업체 등)에서 법령 원문 용어를 끌어낸다 */
+function conceptTerms(q) {
+  const core = [], extra = [];
+  CONCEPT_GROUPS.forEach((g) => {
+    if (g.re.test(String(q || ''))) {
+      g.core.forEach((t) => { if (!core.includes(t)) core.push(t); });
+      g.extra.forEach((t) => { if (!extra.includes(t)) extra.push(t); });
+    }
+  });
+  return { core, extra };
 }
 
 function lawHier(law) {
@@ -545,13 +605,16 @@ function termPattern(term) {
   return chars + '(?=$|[^가-힣]|' + PARTICLE + ')';
 }
 
-function scoreArticle(a, q, terms, core, law) {
+function scoreArticle(a, q, terms, core, law, conceptCore) {
   const nq = normKO(q);
   const nTitle = normKO(a.title);
   const raw = String(a.text || '').toLowerCase();
   let s = 0;
   let coreHits = 0;
   const synHit = new Set();
+  const cc = conceptCore || new Set();
+  /* 법령 원문 용어(도급인·수급인 등)가 조문제목에 있어야 그 개념의 기준 조문으로 인정한다 */
+  const conceptInTitle = Array.from(cc).some((t) => t && nTitle.includes(t));
 
   if (nq.length >= 2) {
     if (nTitle.includes(nq)) { s += 36; coreHits += 2; }
@@ -562,12 +625,22 @@ function scoreArticle(a, q, terms, core, law) {
   for (const t of terms) {
     if (!t || t.length < 2) continue;
     const isCore = core.has(t);
+    const isConcept = cc.has(t);
     if (nTitle.includes(t)) {
-      s += isCore ? 14 : 8;
-      if (isCore) coreHits++; else synHit.add(t);
+      if (isConcept) { s += 18; coreHits++; }
+      else {
+        s += isCore ? 14 : 8;
+        if (isCore) coreHits++; else synHit.add(t);
+      }
     } else if (bodyHit(raw, t)) {
-      s += isCore ? 5 : 2.5;
-      if (isCore) coreHits++; else synHit.add(t);
+      if (isConcept) {
+        /* 제목에 개념어가 없는 조문은 본문 언급만으로 핵심 근거가 되지 못한다(안전보건위원회·자료제출 등) */
+        if (conceptInTitle) { s += 7; coreHits++; }
+        else { s += 2.5; synHit.add(t); }
+      } else {
+        s += isCore ? 5 : 2.5;
+        if (isCore) coreHits++; else synHit.add(t);
+      }
     }
   }
 
@@ -588,7 +661,9 @@ async function searchKorean(q, notes) {
   const useWords = keptWords.length ? keptWords : words;
   const terms = expandTerms(q).filter((t) => termsUsable(t, q));
   const strong = terms.filter((t) => t.length >= 2 && !WEAK_TOKENS.has(t));
-  const CORE_TERMS = new Set(useWords.concat(normKO(q) ? [normKO(q)] : []));
+  const concept = conceptTerms(q);
+  const CORE_TERMS = new Set(useWords.concat(normKO(q) ? [normKO(q)] : []).map(normKO).concat(concept.core.map(normKO)));
+  const CONCEPT_CORE = new Set(concept.core.map(normKO));
   const laws = await searchLawList(q).catch(() => []);
   laws.sort((a, b) => (b.rank - a.rank) || (a.name.length - b.name.length));
 
@@ -615,13 +690,16 @@ async function searchKorean(q, notes) {
     const scored = [];
     for (const a of arts) {
       if (a.text.length < 12) continue;
-      const r = scoreArticle(a, q, strong, CORE_TERMS, law);
+      const r = scoreArticle(a, q, strong, CORE_TERMS, law, CONCEPT_CORE);
       if (!r) continue;
       scored.push({ a, ...r });
     }
     scored.sort((x, y) => y.s - x.s);
     const hier = lawHier(law);
-    return scored.slice(0, 5).map(({ a, s }) => {
+    const perLaw = 5;
+    const prio = scored.filter((x) => conceptPriorityRank(q, { law: law.name, no: x.a.no }) < 9999);
+    const ordered = prio.concat(scored.filter((x) => prio.indexOf(x) < 0));
+    return ordered.slice(0, Math.max(perLaw, prio.length)).map(({ a, s }) => {
       const keyClauses = pickKeyClauses(a.items, strong, 3);
       return {
         law: law.name,
@@ -662,10 +740,12 @@ async function searchKorean(q, notes) {
   }
   const top = out.reduce((m, x) => Math.max(m, x.score), 0);
   const cut = Math.max(14, top * 0.3);
-  const kept = out.filter((x) => x.score >= cut);
-  // 점수 순으로 상위 12건을 고른 뒤 화면에서 법률→시행령→시행규칙 순으로 묶어 보여준다
-  kept.sort((a, b) => b.score - a.score);
-  return kept.slice(0, 12).map(({ score, ...rest }) => ({ ...rest, score: Math.round(score) }));
+  const kept = out.filter((x) => x.score >= cut || conceptPriorityRank(q, x) < 9999);
+  // 점수 순으로 상위 건을 고른 뒤 화면에서 법률→시행령→시행규칙 순으로 묶어 보여준다
+  // (개념 우선순위가 있는 검색어는 그 조문을 먼저 놓는다)
+  kept.sort((a, b) => (conceptPriorityRank(q, a) - conceptPriorityRank(q, b)) || (b.score - a.score));
+  const limit = CONCEPT_PRIORITY.some((g) => g.re.test(String(q || ''))) ? 14 : 12;
+  return kept.slice(0, limit).map(({ score, ...rest }) => ({ ...rest, score: Math.round(score) }));
 }
 
 /* ------------------------------- 해외 ------------------------------- */
@@ -681,20 +761,42 @@ function toEnglish(q) {
 }
 
 async function fetchSectionRecord(sec) {
-  const part = String(sec).split('.')[0];
-  const url = `https://www.ecfr.gov/api/renderer/v1/content/enhanced/current/title-29?part=${part}&section=${sec}`;
-  const raw = await fetchText(url, 7000);
+  /* '1910.119(h)'처럼 항 단위까지 지정하면 그 항의 제목·본문을 발취한다 */
+  const sm = String(sec || '').match(/^([\d.]+[a-z]?)(?:\(([a-z0-9]+)\))?$/i);
+  if (!sm) return null;
+  const base = sm[1];
+  const para = sm[2] || '';
+  const part = base.split('.')[0];
+  const url = `https://www.ecfr.gov/api/renderer/v1/content/enhanced/current/title-29?part=${part}&section=${base}`;
+  const raw = await fetchText(url, 8000);
   const text = cleanText(raw);
-  const m = text.match(new RegExp('§+\\s*' + sec.replace('.', '\\.') + '\\s*([A-Z][^.]{0,90})'));
-  const heading = m ? m[1].trim() : '';
-  const start = heading ? text.indexOf(heading) + heading.length : 0;
-  const excerpt = text.slice(start, start + 300).trim();
+  let heading = '';
+  let start = 0;
+  let ref = '§ ' + base;
+  if (para) {
+    const pm = text.match(new RegExp('\\(\\s*' + para + '\\s*\\)\\s*([A-Z][^.]{0,90})'));
+    if (pm) {
+      heading = pm[1].trim();
+      start = text.indexOf(pm[0]) + pm[0].length;
+      ref = '§ ' + base + '(' + para + ')';
+    }
+  }
+  if (!heading) {
+    const m = text.match(new RegExp('§+\\s*' + base.replace('.', '\\.') + '\\s*([A-Z][^.]{0,90})'));
+    heading = m ? m[1].trim() : '';
+    start = heading ? text.indexOf(heading) + heading.length : 0;
+  }
+  const excerpt = text.slice(start, start + 320).trim();
+  /* "Contractors — ( 1 ) Application"처럼 뒤따라오는 단락 표지를 제목에서 띄다 */
+  heading = heading.split(/\s+[\u2014\u2013-]\s+/)[0].trim();
   return {
     agency: 'OSHA', titleNo: '29', part,
-    ref: '§ ' + sec,
+    ref,
     heading: heading.replace(/\.$/, ''),
     excerpt,
-    url: `https://www.ecfr.gov/current/title-29/section-${sec}`
+    url: para
+      ? `https://www.ecfr.gov/current/title-29/section-${base}#p-${base}(${para})`
+      : `https://www.ecfr.gov/current/title-29/section-${base}`
   };
 }
 
@@ -720,6 +822,7 @@ async function searchEcFR(q, notes) {
     if (title !== '29' && title !== '40' && title !== '49') continue;
     const section = h.section || '';
     const part = h.part || '';
+    if (title === '29' && !/^(1910|1926|1904|1903|1902)/.test(String(part))) continue; // OSHA 안전·보건 기준 이외 29편(기록·노동기준 등) 제외
     const heading = cleanText((r.headings && r.headings.section) || '');
     const key = title + '|' + section + '|' + part;
     if (seen.has(key)) continue;
@@ -756,15 +859,17 @@ async function searchEcFR(q, notes) {
   }
   out.sort((a, b) => b.score - a.score);
 
-  const known = KNOWN_SECTIONS.find(([re]) => re.test(q));
-  if (known) {
+  const knownSecs = KNOWN_SECTIONS.filter(([re]) => re.test(q)).map(([, sec]) => sec).slice(0, 2);
+  const knownRecs = [];
+  for (const sec of knownSecs) {
     try {
-      const rec = await fetchSectionRecord(known[1]);
-      if (rec && rec.excerpt && !out.some((x) => x.ref === rec.ref && x.url === rec.url)) {
-        out.unshift(Object.assign({ score: 999 }, rec));
+      const rec = await fetchSectionRecord(sec);
+      if (rec && rec.excerpt && !out.some((x) => x.ref === rec.ref)) {
+        knownRecs.push(Object.assign({ score: 999 }, rec));
       }
     } catch (e) { /* 대표 조항 조회 실패는 무시 */ }
   }
+  if (knownRecs.length) out.unshift(...knownRecs);
 
   if (!out.length) notes.push(`eCFR에서 "${en}" 검색 결과(29·40 CFR)가 없습니다.`);
   const general = out.filter((x) => x.titleNo === '40' || x.part === '1910' || x.part === '1926');
