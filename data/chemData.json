@@ -1,0 +1,6431 @@
+{
+ "meta": {
+  "schemaVersion": 1,
+  "title": "HSE Hub 화학물질 규제 DB",
+  "count": 65,
+  "dataAsOf": "2026-12-09",
+  "sources": {
+   "exposure": {
+    "label": "고용노동부 고시 「화학물질 및 물리적 인자의 노출기준」(제2020-48호)",
+    "url": "https://www.law.go.kr/행정규칙/화학물질및물리적인자의노출기준"
+   },
+   "accident": {
+    "label": "화학물질관리법 시행규칙 [별표 3의2] 유해화학물질별 수량 기준(사고대비물질 규정수량)",
+    "url": "https://www.law.go.kr/법령/화학물질관리법시행규칙"
+   },
+   "accidentList": {
+    "label": "화학물질안전원고시 「사고대비물질의 지정」(제2026-2호, 2026.3.10.)",
+    "url": "https://www.law.go.kr/행정규칙/사고대비물질의지정"
+   },
+   "special": {
+    "label": "산업안전보건기준에 관한 규칙 [별표 12] 관리대상 유해물질·특별관리물질(2024.7.10. 개정)",
+    "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
+   },
+   "toxic": {
+    "label": "화학물질안전원고시 「인체급성유해성물질, 인체만성유해성물질 및 생태유해성물질의 지정」(제2026-5호)",
+    "url": "https://www.law.go.kr/행정규칙/인체급성유해성물질인체만성유해성물질및생태유해성물질의지정고시"
+   }
+  },
+  "notice": "GHS 문구·위험물 유별·환경법 해당 여부는 자체 큐레이션 값으로, 확신도가 낮은 항목은 \"확인\"으로 표시됩니다. 노출기준(TWA/STEL)과 사고대비물질 규정수량은 국가법령정보센터 고시·별표에서 자동 추출했습니다. 최종 판단은 법령 별표 원문·제조사 MSDS·NCIS 화학물질정보로 확인하세요.",
+  "disclaimer": "본 DB는 실무 참고용입니다. 법적 판단의 근거로 사용하지 말고 반드시 공식 원문을 확인하세요."
+ },
+ "substances": [
+  {
+   "id": "71-43-2",
+   "ko": "벤젠",
+   "en": "Benzene",
+   "cas": "71-43-2",
+   "aliases": [
+    "벤졸",
+    "benzol",
+    "벤젠"
+   ],
+   "group": "방향족 탄화수소",
+   "formula": "C6H6",
+   "twa": "0.5 ppm",
+   "stel": "2.5 ppm",
+   "ghs": {
+    "signal": "위험",
+    "h": [
+     "H225",
+     "H304",
+     "H315",
+     "H319",
+     "H340",
+     "H350",
+     "H372",
+     "H412"
+    ],
+    "note": "발암성 1A·생식세포 변이원성 1B(노출기준 고시 비고) · 피부 흡수"
+   },
+   "hwaryung": {
+    "toxic": "y",
+    "toxicConf": "h",
+    "regNo": "97-1-99",
+    "limit": "0.1% 이상 함유 혼합물(2028.1.1부터 0.1~1.0% 구간 적용)",
+    "accident": {
+     "designated": true,
+     "pct": "85",
+     "lower": "2",
+     "upper": "20",
+     "star": false,
+     "no": 5
+    }
+   },
+   "sanan": {
+    "managed": "y",
+    "special": "y",
+    "specialPct": "0.1% 이상",
+    "measure": "6개월 1회",
+    "exam": "6개월 1회"
+   },
+   "dangerous": {
+    "class": "제4류 제1석유류",
+    "name": "벤젠",
+    "qty": "200 L",
+    "conf": "h"
+   },
+   "gas": null,
+   "env": {
+    "air": "y",
+    "water": "y",
+    "waste": "y",
+    "note": "특정대기유해물질·특정수질유해물질 · 폐유기용제는 지정폐기물"
+   },
+   "hwapyeong": {
+    "status": "기존화학물질",
+    "register": "등록대상(연 1톤 이상 제조·수입)",
+    "jungjeom": "?"
+   },
+   "duties": [
+    "MSDS 작성·게시 및 제공(산안법 §110·§114)",
+    "작업환경측정 6개월 1회(노출기준 1/2 미만 2회 연속 시 연 1회)",
+    "특수건강진단 6개월 1회(특별관리물질)",
+    "특별관리물질 취급일지 작성·비치(안전보건규칙 §439) 및 근로자 고지(§440)",
+    "임시·단시간 작업도 작업환경측정 실시",
+    "유해화학물질 표시·용기 포장(화관법 §16) 및 취급기준·보호구(§13·§14)",
+    "유해화학물질 영업허가 또는 영업신고 대상 확인(§28)",
+    "취급시설 설치·정기검사(§24)",
+    "화학사고예방관리계획서 — 하위 규정수량 2톤 이상 취급 시 작성·제출(화관법 §23)",
+    "위험물 저장·취급 기준 및 지정수량 배수 관리(위험물안전관리법)",
+    "국소배기장치 등 환기설비(밀폐 우선)",
+    "특별관리물질 취급일지 작성·비치",
+    "임시·단시간 작업도 작업환경측정 실시"
+   ],
+   "note": "TWA 0.5 ppm은 2020년 고시 이후 강화된 기준입니다. 벤젠 함유 원료(석유계 용제)는 0.1% 기준으로 혼합물 해당 여부를 먼저 확인하세요.",
+   "links": [
+    {
+     "label": "NCIS 화학물질정보",
+     "url": "https://ncis.nier.go.kr/"
+    },
+    {
+     "label": "KOSHA MSDS 검색",
+     "url": "https://msds.kosha.or.kr/MSDSInfo/"
+    },
+    {
+     "label": "PubChem",
+     "url": "https://pubchem.ncbi.nlm.nih.gov/#query=71-43-2"
+    },
+    {
+     "label": "화관법",
+     "url": "https://www.law.go.kr/법령/화학물질관리법"
+    },
+    {
+     "label": "산안규칙 별표12",
+     "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
+    }
+   ]
+  },
+  {
+   "id": "108-88-3",
+   "ko": "톨루엔",
+   "en": "Toluene",
+   "cas": "108-88-3",
+   "aliases": [
+    "톨루올",
+    "toluol",
+    "메틸벤젠"
+   ],
+   "group": "방향족 탄화수소",
+   "formula": "C6H5CH3",
+   "twa": "50 ppm",
+   "stel": "150 ppm",
+   "ghs": {
+    "signal": "위험",
+    "h": [
+     "H225",
+     "H304",
+     "H315",
+     "H336",
+     "H361d",
+     "H373",
+     "H412"
+    ],
+    "note": "생식독성 2(노출기준 고시 비고)"
+   },
+   "hwaryung": {
+    "toxic": "y",
+    "toxicConf": "h",
+    "regNo": null,
+    "limit": null,
+    "accident": {
+     "designated": true,
+     "pct": "85",
+     "lower": "2",
+     "upper": "400",
+     "star": false,
+     "no": 28
+    }
+   },
+   "sanan": {
+    "managed": "y",
+    "special": "n",
+    "specialPct": null,
+    "measure": "6개월 1회",
+    "exam": "12개월 1회"
+   },
+   "dangerous": {
+    "class": "제4류 제1석유류",
+    "name": "톨루엔",
+    "qty": "200 L",
+    "conf": "h"
+   },
+   "gas": null,
+   "env": {
+    "air": "n",
+    "water": "n",
+    "waste": "y",
+    "note": "폐유기용제 — 지정폐기물"
+   },
+   "hwapyeong": {
+    "status": "기존화학물질",
+    "register": "등록대상(연 1톤 이상 제조·수입)",
+    "jungjeom": "?"
+   },
+   "duties": [
+    "MSDS 작성·게시 및 제공(산안법 §110·§114)",
+    "작업환경측정 6개월 1회(노출기준 1/2 미만 2회 연속 시 연 1회)",
+    "특수건강진단 12개월 1회(관리대상유해물질)",
+    "유해화학물질 표시·용기 포장(화관법 §16) 및 취급기준·보호구(§13·§14)",
+    "유해화학물질 영업허가 또는 영업신고 대상 확인(§28)",
+    "취급시설 설치·정기검사(§24)",
+    "화학사고예방관리계획서 — 하위 규정수량 2톤 이상 취급 시 작성·제출(화관법 §23)",
+    "위험물 저장·취급 기준 및 지정수량 배수 관리(위험물안전관리법)",
+    "국소배기장치",
+    "정전기 대책(도전성 바닥·접지)"
+   ],
+   "note": "사고대비물질(85% 이상 함유 혼합물) — 하위 규정수량 2톤, 상위 400톤.",
+   "links": [
+    {
+     "label": "NCIS 화학물질정보",
+     "url": "https://ncis.nier.go.kr/"
+    },
+    {
+     "label": "KOSHA MSDS 검색",
+     "url": "https://msds.kosha.or.kr/MSDSInfo/"
+    },
+    {
+     "label": "PubChem",
+     "url": "https://pubchem.ncbi.nlm.nih.gov/#query=108-88-3"
+    },
+    {
+     "label": "화관법",
+     "url": "https://www.law.go.kr/법령/화학물질관리법"
+    },
+    {
+     "label": "산안규칙 별표12",
+     "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
+    }
+   ]
+  },
+  {
+   "id": "1330-20-7",
+   "ko": "자일렌",
+   "en": "Xylene",
+   "cas": "1330-20-7",
+   "aliases": [
+    "크실렌",
+    "xylene",
+    "o-자일렌",
+    "m-자일렌",
+    "p-자일렌",
+    "95-47-6",
+    "108-38-3",
+    "106-42-3"
+   ],
+   "group": "방향족 탄화수소",
+   "formula": "C6H4(CH3)2",
+   "twa": "100 ppm",
+   "stel": "150 ppm",
+   "ghs": {
+    "signal": "위험",
+    "h": [
+     "H226",
+     "H304",
+     "H312",
+     "H315",
+     "H319",
+     "H332",
+     "H335",
+     "H373",
+     "H412"
+    ],
+    "note": "이성체 혼합물 기준. 흡입·경피 흡수"
+   },
+   "hwaryung": {
+    "toxic": "y",
+    "toxicConf": "m",
+    "regNo": null,
+    "limit": null,
+    "accident": {
+     "designated": false
+    }
+   },
+   "sanan": {
+    "managed": "y",
+    "special": "n",
+    "specialPct": null,
+    "measure": "6개월 1회",
+    "exam": "12개월 1회"
+   },
+   "dangerous": {
+    "class": "제4류 제2석유류",
+    "name": "크실렌",
+    "qty": "1000 L",
+    "conf": "m"
+   },
+   "gas": null,
+   "env": {
+    "air": "n",
+    "water": "n",
+    "waste": "y",
+    "note": "폐유기용제 — 지정폐기물"
+   },
+   "hwapyeong": {
+    "status": "기존화학물질",
+    "register": "등록대상(연 1톤 이상 제조·수입)",
+    "jungjeom": "?"
+   },
+   "duties": [
+    "MSDS 작성·게시 및 제공(산안법 §110·§114)",
+    "작업환경측정 6개월 1회(노출기준 1/2 미만 2회 연속 시 연 1회)",
+    "특수건강진단 12개월 1회(관리대상유해물질)",
+    "유해화학물질 표시·용기 포장(화관법 §16) 및 취급기준·보호구(§13·§14)",
+    "유해화학물질 영업허가 또는 영업신고 대상 확인(§28)",
+    "취급시설 설치·정기검사(§24)",
+    "위험물 저장·취급 기준 및 지정수량 배수 관리(위험물안전관리법)",
+    "국소배기장치",
+    "정전기 대책"
+   ],
+   "note": "이성체별 CAS(95-47-6 / 108-38-3 / 106-42-3)도 함께 검색됩니다.",
+   "links": [
+    {
+     "label": "NCIS 화학물질정보",
+     "url": "https://ncis.nier.go.kr/"
+    },
+    {
+     "label": "KOSHA MSDS 검색",
+     "url": "https://msds.kosha.or.kr/MSDSInfo/"
+    },
+    {
+     "label": "PubChem",
+     "url": "https://pubchem.ncbi.nlm.nih.gov/#query=1330-20-7"
+    },
+    {
+     "label": "화관법",
+     "url": "https://www.law.go.kr/법령/화학물질관리법"
+    },
+    {
+     "label": "산안규칙 별표12",
+     "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
+    }
+   ]
+  },
+  {
+   "id": "100-42-5",
+   "ko": "스티렌",
+   "en": "Styrene",
+   "cas": "100-42-5",
+   "aliases": [
+    "styrene",
+    "비닐벤젠",
+    "에테닐벤젠"
+   ],
+   "group": "방향족 탄화수소",
+   "formula": "C6H5CHCH2",
+   "twa": "20 ppm",
+   "stel": "40 ppm",
+   "ghs": {
+    "signal": "위험",
+    "h": [
+     "H226",
+     "H315",
+     "H319",
+     "H332",
+     "H335",
+     "H361d",
+     "H372",
+     "H412"
+    ],
+    "note": "발암성 2·생식독성 2 의심(제조사 MSDS 확인)"
+   },
+   "hwaryung": {
+    "toxic": "y",
+    "toxicConf": "m",
+    "regNo": null,
+    "limit": null,
+    "accident": {
+     "designated": false
+    }
+   },
+   "sanan": {
+    "managed": "y",
+    "special": "n",
+    "specialPct": null,
+    "measure": "6개월 1회",
+    "exam": "12개월 1회"
+   },
+   "dangerous": {
+    "class": "제4류 제2석유류",
+    "name": "스티렌",
+    "qty": "1000 L",
+    "conf": "m"
+   },
+   "gas": null,
+   "env": {
+    "air": "y",
+    "water": "n",
+    "waste": "y",
+    "note": "특정대기유해물질 · 폐유기용제 지정폐기물"
+   },
+   "hwapyeong": {
+    "status": "기존화학물질",
+    "register": "등록대상(연 1톤 이상 제조·수입)",
+    "jungjeom": "?"
+   },
+   "duties": [
+    "MSDS 작성·게시 및 제공(산안법 §110·§114)",
+    "작업환경측정 6개월 1회(노출기준 1/2 미만 2회 연속 시 연 1회)",
+    "특수건강진단 12개월 1회(관리대상유해물질)",
+    "유해화학물질 표시·용기 포장(화관법 §16) 및 취급기준·보호구(§13·§14)",
+    "유해화학물질 영업허가 또는 영업신고 대상 확인(§28)",
+    "취급시설 설치·정기검사(§24)",
+    "위험물 저장·취급 기준 및 지정수량 배수 관리(위험물안전관리법)",
+    "국소배기장치",
+    "중합 방지(억제제·온도관리)"
+   ],
+   "note": "중합 반응성 물질 — 저장온도·억제제 관리와 과산화물 생성을 확인하세요.",
+   "links": [
+    {
+     "label": "NCIS 화학물질정보",
+     "url": "https://ncis.nier.go.kr/"
+    },
+    {
+     "label": "KOSHA MSDS 검색",
+     "url": "https://msds.kosha.or.kr/MSDSInfo/"
+    },
+    {
+     "label": "PubChem",
+     "url": "https://pubchem.ncbi.nlm.nih.gov/#query=100-42-5"
+    },
+    {
+     "label": "화관법",
+     "url": "https://www.law.go.kr/법령/화학물질관리법"
+    },
+    {
+     "label": "산안규칙 별표12",
+     "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
+    }
+   ]
+  },
+  {
+   "id": "100-41-4",
+   "ko": "에틸벤젠",
+   "en": "Ethyl benzene",
+   "cas": "100-41-4",
+   "aliases": [
+    "ethylbenzene",
+    "에틸 벤젠"
+   ],
+   "group": "방향족 탄화수소",
+   "formula": "C2H5C6H5",
+   "twa": "100 ppm",
+   "stel": "125 ppm",
+   "ghs": {
+    "signal": "위험",
+    "h": [
+     "H225",
+     "H304",
+     "H332",
+     "H335",
+     "H340",
+     "H350",
+     "H373",
+     "H412"
+    ],
+    "note": "발암성 1B·생식세포 변이원성 1B(제조사 MSDS 확인)"
+   },
+   "hwaryung": {
+    "toxic": "y",
+    "toxicConf": "m",
+    "regNo": null,
+    "limit": null,
+    "accident": {
+     "designated": false
+    }
+   },
+   "sanan": {
+    "managed": "y",
+    "special": "n",
+    "specialPct": null,
+    "measure": "6개월 1회",
+    "exam": "12개월 1회"
+   },
+   "dangerous": {
+    "class": "제4류 제1석유류",
+    "name": "에틸벤젠",
+    "qty": "200 L",
+    "conf": "m"
+   },
+   "gas": null,
+   "env": {
+    "air": "n",
+    "water": "n",
+    "waste": "y",
+    "note": "폐유기용제 — 지정폐기물"
+   },
+   "hwapyeong": {
+    "status": "기존화학물질",
+    "register": "등록대상(연 1톤 이상 제조·수입)",
+    "jungjeom": "?"
+   },
+   "duties": [
+    "MSDS 작성·게시 및 제공(산안법 §110·§114)",
+    "작업환경측정 6개월 1회(노출기준 1/2 미만 2회 연속 시 연 1회)",
+    "특수건강진단 12개월 1회(관리대상유해물질)",
+    "유해화학물질 표시·용기 포장(화관법 §16) 및 취급기준·보호구(§13·§14)",
+    "유해화학물질 영업허가 또는 영업신고 대상 확인(§28)",
+    "취급시설 설치·정기검사(§24)",
+    "위험물 저장·취급 기준 및 지정수량 배수 관리(위험물안전관리법)",
+    "국소배기장치"
+   ],
+   "note": "스티렌 제조 원료. 벤젠과 함께 취급 시 노출 평가를 분리하세요.",
+   "links": [
+    {
+     "label": "NCIS 화학물질정보",
+     "url": "https://ncis.nier.go.kr/"
+    },
+    {
+     "label": "KOSHA MSDS 검색",
+     "url": "https://msds.kosha.or.kr/MSDSInfo/"
+    },
+    {
+     "label": "PubChem",
+     "url": "https://pubchem.ncbi.nlm.nih.gov/#query=100-41-4"
+    },
+    {
+     "label": "화관법",
+     "url": "https://www.law.go.kr/법령/화학물질관리법"
+    },
+    {
+     "label": "산안규칙 별표12",
+     "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
+    }
+   ]
+  },
+  {
+   "id": "67-56-1",
+   "ko": "메탄올",
+   "en": "Methanol",
+   "cas": "67-56-1",
+   "aliases": [
+    "메틸알코올",
+    "메틸 알코올",
+    "methanol",
+    "목정"
+   ],
+   "group": "알코올",
+   "formula": "CH3OH",
+   "twa": "200 ppm",
+   "stel": "250 ppm",
+   "ghs": {
+    "signal": "위험",
+    "h": [
+     "H225",
+     "H301",
+     "H311",
+     "H331",
+     "H370",
+     "H412"
+    ],
+    "note": "특정표적장기독성(시신경·중추신경) 1 — 피부 흡수"
+   },
+   "hwaryung": {
+    "toxic": "y",
+    "toxicConf": "h",
+    "regNo": null,
+    "limit": null,
+    "accident": {
+     "designated": true,
+     "pct": "85",
+     "lower": "2",
+     "upper": "400",
+     "star": false,
+     "no": 4
+    }
+   },
+   "sanan": {
+    "managed": "y",
+    "special": "n",
+    "specialPct": null,
+    "measure": "6개월 1회",
+    "exam": "12개월 1회"
+   },
+   "dangerous": {
+    "class": "제4류 알코올류",
+    "name": "메틸알코올",
+    "qty": "400 L",
+    "conf": "h"
+   },
+   "gas": null,
+   "env": {
+    "air": "n",
+    "water": "y",
+    "waste": "y",
+    "note": "특정수질유해물질 · 폐유기용제 지정폐기물"
+   },
+   "hwapyeong": {
+    "status": "기존화학물질",
+    "register": "등록대상(연 1톤 이상 제조·수입)",
+    "jungjeom": "?"
+   },
+   "duties": [
+    "MSDS 작성·게시 및 제공(산안법 §110·§114)",
+    "작업환경측정 6개월 1회(노출기준 1/2 미만 2회 연속 시 연 1회)",
+    "특수건강진단 12개월 1회(관리대상유해물질)",
+    "유해화학물질 표시·용기 포장(화관법 §16) 및 취급기준·보호구(§13·§14)",
+    "유해화학물질 영업허가 또는 영업신고 대상 확인(§28)",
+    "취급시설 설치·정기검사(§24)",
+    "화학사고예방관리계획서 — 하위 규정수량 2톤 이상 취급 시 작성·제출(화관법 §23)",
+    "위험물 저장·취급 기준 및 지정수량 배수 관리(위험물안전관리법)",
+    "국소배기장치",
+    "피부 흡수 방지(불침투성 장갑)",
+    "음용 금지 표시"
+   ],
+   "note": "소량(10 mL 내외)으로도 실명·사망 사례가 있습니다. 사고대비물질(85% 이상 함유 혼합물) 하위 2톤/상위 400톤.",
+   "links": [
+    {
+     "label": "NCIS 화학물질정보",
+     "url": "https://ncis.nier.go.kr/"
+    },
+    {
+     "label": "KOSHA MSDS 검색",
+     "url": "https://msds.kosha.or.kr/MSDSInfo/"
+    },
+    {
+     "label": "PubChem",
+     "url": "https://pubchem.ncbi.nlm.nih.gov/#query=67-56-1"
+    },
+    {
+     "label": "화관법",
+     "url": "https://www.law.go.kr/법령/화학물질관리법"
+    },
+    {
+     "label": "산안규칙 별표12",
+     "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
+    }
+   ]
+  },
+  {
+   "id": "64-17-5",
+   "ko": "에탄올",
+   "en": "Ethyl alcohol",
+   "cas": "64-17-5",
+   "aliases": [
+    "에틸알코올",
+    "ethanol",
+    "ethyl alcohol",
+    "주정"
+   ],
+   "group": "알코올",
+   "formula": "C2H5OH",
+   "twa": "1,000 ppm",
+   "stel": null,
+   "ghs": {
+    "signal": "위험",
+    "h": [
+     "H225",
+     "H319",
+     "H336"
+    ],
+    "note": "인화성 액체 2 — 눈 자극"
+   },
+   "hwaryung": {
+    "toxic": "n",
+    "toxicConf": "m",
+    "regNo": null,
+    "limit": null,
+    "accident": {
+     "designated": false
+    }
+   },
+   "sanan": {
+    "managed": "n",
+    "special": "n",
+    "specialPct": null,
+    "measure": null,
+    "exam": null
+   },
+   "dangerous": {
+    "class": "제4류 알코올류",
+    "name": "에틸알코올",
+    "qty": "400 L",
+    "conf": "h"
+   },
+   "gas": null,
+   "env": {
+    "air": "n",
+    "water": "n",
+    "waste": "n",
+    "note": "유해화학물질 미지정(일반 유기용제로 관리)"
+   },
+   "hwapyeong": {
+    "status": "기존화학물질",
+    "register": "등록대상(연 1톤 이상 제조·수입)",
+    "jungjeom": "?"
+   },
+   "duties": [
+    "MSDS 작성·게시 및 제공(산안법 §110·§114)",
+    "위험물 저장·취급 기준 및 지정수량 배수 관리(위험물안전관리법)",
+    "정전기 대책",
+    "환기"
+   ],
+   "note": "화관법 유해화학물질(인체등유해성물질)에는 해당하지 않으나, 산안법상 MSDS 작성·게시와 화기엄금 조치는 적용됩니다.",
+   "links": [
+    {
+     "label": "NCIS 화학물질정보",
+     "url": "https://ncis.nier.go.kr/"
+    },
+    {
+     "label": "KOSHA MSDS 검색",
+     "url": "https://msds.kosha.or.kr/MSDSInfo/"
+    },
+    {
+     "label": "PubChem",
+     "url": "https://pubchem.ncbi.nlm.nih.gov/#query=64-17-5"
+    },
+    {
+     "label": "화관법",
+     "url": "https://www.law.go.kr/법령/화학물질관리법"
+    },
+    {
+     "label": "산안규칙 별표12",
+     "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
+    }
+   ]
+  },
+  {
+   "id": "67-63-0",
+   "ko": "이소프로필알코올",
+   "en": "Isopropyl alcohol",
+   "cas": "67-63-0",
+   "aliases": [
+    "IPA",
+    "이소프로판올",
+    "isopropanol",
+    "2-propanol",
+    "이소프로필 알코올"
+   ],
+   "group": "알코올",
+   "formula": "CH3CHOHCH3",
+   "twa": "200 ppm",
+   "stel": "400 ppm",
+   "ghs": {
+    "signal": "위험",
+    "h": [
+     "H225",
+     "H319",
+     "H336"
+    ],
+    "note": "인화성 액체 2 — 눈 자극·졸음"
+   },
+   "hwaryung": {
+    "toxic": "n",
+    "toxicConf": "m",
+    "regNo": null,
+    "limit": null,
+    "accident": {
+     "designated": false
+    }
+   },
+   "sanan": {
+    "managed": "y",
+    "special": "n",
+    "specialPct": null,
+    "measure": "6개월 1회",
+    "exam": "12개월 1회"
+   },
+   "dangerous": {
+    "class": "제4류 알코올류",
+    "name": "이소프로필알코올",
+    "qty": "400 L",
+    "conf": "h"
+   },
+   "gas": null,
+   "env": {
+    "air": "n",
+    "water": "n",
+    "waste": "n",
+    "note": "폐유기용제로 배출 시 지정폐기물"
+   },
+   "hwapyeong": {
+    "status": "기존화학물질",
+    "register": "등록대상(연 1톤 이상 제조·수입)",
+    "jungjeom": "?"
+   },
+   "duties": [
+    "MSDS 작성·게시 및 제공(산안법 §110·§114)",
+    "작업환경측정 6개월 1회(노출기준 1/2 미만 2회 연속 시 연 1회)",
+    "특수건강진단 12개월 1회(관리대상유해물질)",
+    "위험물 저장·취급 기준 및 지정수량 배수 관리(위험물안전관리법)",
+    "정전기 대책",
+    "환기"
+   ],
+   "note": "소독용 70% 제품도 인화성 기준에 해당 — 대량 보관 시 위험물 지정수량을 확인하세요.",
+   "links": [
+    {
+     "label": "NCIS 화학물질정보",
+     "url": "https://ncis.nier.go.kr/"
+    },
+    {
+     "label": "KOSHA MSDS 검색",
+     "url": "https://msds.kosha.or.kr/MSDSInfo/"
+    },
+    {
+     "label": "PubChem",
+     "url": "https://pubchem.ncbi.nlm.nih.gov/#query=67-63-0"
+    },
+    {
+     "label": "화관법",
+     "url": "https://www.law.go.kr/법령/화학물질관리법"
+    },
+    {
+     "label": "산안규칙 별표12",
+     "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
+    }
+   ]
+  },
+  {
+   "id": "67-64-1",
+   "ko": "아세톤",
+   "en": "Acetone",
+   "cas": "67-64-1",
+   "aliases": [
+    "아세톤",
+    "acetone",
+    "2-propanone",
+    "디메틸케톤"
+   ],
+   "group": "케톤",
+   "formula": "CH3COCH3",
+   "twa": "500 ppm",
+   "stel": "750 ppm",
+   "ghs": {
+    "signal": "위험",
+    "h": [
+     "H225",
+     "H319",
+     "H336"
+    ],
+    "note": "인화성 액체 2 — 고인화성"
+   },
+   "hwaryung": {
+    "toxic": "y",
+    "toxicConf": "m",
+    "regNo": null,
+    "limit": null,
+    "accident": {
+     "designated": false
+    }
+   },
+   "sanan": {
+    "managed": "y",
+    "special": "n",
+    "specialPct": null,
+    "measure": "6개월 1회",
+    "exam": "12개월 1회"
+   },
+   "dangerous": {
+    "class": "제4류 제1석유류",
+    "name": "아세톤",
+    "qty": "200 L",
+    "conf": "h"
+   },
+   "gas": null,
+   "env": {
+    "air": "n",
+    "water": "n",
+    "waste": "y",
+    "note": "폐유기용제 — 지정폐기물"
+   },
+   "hwapyeong": {
+    "status": "기존화학물질",
+    "register": "등록대상(연 1톤 이상 제조·수입)",
+    "jungjeom": "?"
+   },
+   "duties": [
+    "MSDS 작성·게시 및 제공(산안법 §110·§114)",
+    "작업환경측정 6개월 1회(노출기준 1/2 미만 2회 연속 시 연 1회)",
+    "특수건강진단 12개월 1회(관리대상유해물질)",
+    "유해화학물질 표시·용기 포장(화관법 §16) 및 취급기준·보호구(§13·§14)",
+    "유해화학물질 영업허가 또는 영업신고 대상 확인(§28)",
+    "취급시설 설치·정기검사(§24)",
+    "위험물 저장·취급 기준 및 지정수량 배수 관리(위험물안전관리법)",
+    "정전기 대책",
+    "국소배기장치"
+   ],
+   "note": "인화점 -20℃, 증기가 낮은 곳에 체류 — 국소배기 우선.",
+   "links": [
+    {
+     "label": "NCIS 화학물질정보",
+     "url": "https://ncis.nier.go.kr/"
+    },
+    {
+     "label": "KOSHA MSDS 검색",
+     "url": "https://msds.kosha.or.kr/MSDSInfo/"
+    },
+    {
+     "label": "PubChem",
+     "url": "https://pubchem.ncbi.nlm.nih.gov/#query=67-64-1"
+    },
+    {
+     "label": "화관법",
+     "url": "https://www.law.go.kr/법령/화학물질관리법"
+    },
+    {
+     "label": "산안규칙 별표12",
+     "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
+    }
+   ]
+  },
+  {
+   "id": "78-93-3",
+   "ko": "메틸에틸케톤",
+   "en": "Methyl ethyl ketone",
+   "cas": "78-93-3",
+   "aliases": [
+    "MEK",
+    "2-butanone",
+    "부탄온",
+    "메틸 에틸 케톤"
+   ],
+   "group": "케톤",
+   "formula": "CH3COC2H5",
+   "twa": "200 ppm",
+   "stel": "300 ppm",
+   "ghs": {
+    "signal": "위험",
+    "h": [
+     "H225",
+     "H319",
+     "H336",
+     "H361d"
+    ],
+    "note": "인화성 액체 2 — 생식독성 2 의심"
+   },
+   "hwaryung": {
+    "toxic": "y",
+    "toxicConf": "m",
+    "regNo": null,
+    "limit": null,
+    "accident": {
+     "designated": true,
+     "pct": "25",
+     "lower": "2",
+     "upper": "400",
+     "star": false,
+     "no": 15
+    }
+   },
+   "sanan": {
+    "managed": "y",
+    "special": "n",
+    "specialPct": null,
+    "measure": "6개월 1회",
+    "exam": "12개월 1회"
+   },
+   "dangerous": {
+    "class": "제4류 제1석유류",
+    "name": "메틸에틸케톤",
+    "qty": "200 L",
+    "conf": "h"
+   },
+   "gas": null,
+   "env": {
+    "air": "n",
+    "water": "n",
+    "waste": "y",
+    "note": "폐유기용제 — 지정폐기물"
+   },
+   "hwapyeong": {
+    "status": "기존화학물질",
+    "register": "등록대상(연 1톤 이상 제조·수입)",
+    "jungjeom": "?"
+   },
+   "duties": [
+    "MSDS 작성·게시 및 제공(산안법 §110·§114)",
+    "작업환경측정 6개월 1회(노출기준 1/2 미만 2회 연속 시 연 1회)",
+    "특수건강진단 12개월 1회(관리대상유해물질)",
+    "유해화학물질 표시·용기 포장(화관법 §16) 및 취급기준·보호구(§13·§14)",
+    "유해화학물질 영업허가 또는 영업신고 대상 확인(§28)",
+    "취급시설 설치·정기검사(§24)",
+    "화학사고예방관리계획서 — 하위 규정수량 2톤 이상 취급 시 작성·제출(화관법 §23)",
+    "위험물 저장·취급 기준 및 지정수량 배수 관리(위험물안전관리법)",
+    "정전기 대책",
+    "국소배기장치"
+   ],
+   "note": "사고대비물질(25% 이상 함유 혼합물) 하위 2톤/상위 400톤.",
+   "links": [
+    {
+     "label": "NCIS 화학물질정보",
+     "url": "https://ncis.nier.go.kr/"
+    },
+    {
+     "label": "KOSHA MSDS 검색",
+     "url": "https://msds.kosha.or.kr/MSDSInfo/"
+    },
+    {
+     "label": "PubChem",
+     "url": "https://pubchem.ncbi.nlm.nih.gov/#query=78-93-3"
+    },
+    {
+     "label": "화관법",
+     "url": "https://www.law.go.kr/법령/화학물질관리법"
+    },
+    {
+     "label": "산안규칙 별표12",
+     "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
+    }
+   ]
+  },
+  {
+   "id": "108-10-1",
+   "ko": "메틸이소부틸케톤",
+   "en": "Methyl isobutyl ketone",
+   "cas": "108-10-1",
+   "aliases": [
+    "MIBK",
+    "4-methyl-2-pentanone",
+    "헥사논"
+   ],
+   "group": "케톤",
+   "formula": "CH3COCH2CH(CH3)2",
+   "twa": "50 ppm",
+   "stel": "75 ppm",
+   "ghs": {
+    "signal": "위험",
+    "h": [
+     "H225",
+     "H319",
+     "H332",
+     "H335",
+     "H336"
+    ],
+    "note": "인화성 액체 2 — 흡입 자극"
+   },
+   "hwaryung": {
+    "toxic": "y",
+    "toxicConf": "m",
+    "regNo": null,
+    "limit": null,
+    "accident": {
+     "designated": false
+    }
+   },
+   "sanan": {
+    "managed": "y",
+    "special": "n",
+    "specialPct": null,
+    "measure": "6개월 1회",
+    "exam": "12개월 1회"
+   },
+   "dangerous": {
+    "class": "제4류 제1석유류",
+    "name": "메틸이소부틸케톤",
+    "qty": "200 L",
+    "conf": "l"
+   },
+   "gas": null,
+   "env": {
+    "air": "n",
+    "water": "n",
+    "waste": "y",
+    "note": "폐유기용제 — 지정폐기물"
+   },
+   "hwapyeong": {
+    "status": "기존화학물질",
+    "register": "등록대상(연 1톤 이상 제조·수입)",
+    "jungjeom": "?"
+   },
+   "duties": [
+    "MSDS 작성·게시 및 제공(산안법 §110·§114)",
+    "작업환경측정 6개월 1회(노출기준 1/2 미만 2회 연속 시 연 1회)",
+    "특수건강진단 12개월 1회(관리대상유해물질)",
+    "유해화학물질 표시·용기 포장(화관법 §16) 및 취급기준·보호구(§13·§14)",
+    "유해화학물질 영업허가 또는 영업신고 대상 확인(§28)",
+    "취급시설 설치·정기검사(§24)",
+    "위험물 저장·취급 기준 및 지정수량 배수 관리(위험물안전관리법)",
+    "정전기 대책",
+    "국소배기장치"
+   ],
+   "note": "도료·잉크 희석제. 위험물 유별·지정수량은 위험물안전관리법 시행령 별표 1에서 최종 확인하세요.",
+   "links": [
+    {
+     "label": "NCIS 화학물질정보",
+     "url": "https://ncis.nier.go.kr/"
+    },
+    {
+     "label": "KOSHA MSDS 검색",
+     "url": "https://msds.kosha.or.kr/MSDSInfo/"
+    },
+    {
+     "label": "PubChem",
+     "url": "https://pubchem.ncbi.nlm.nih.gov/#query=108-10-1"
+    },
+    {
+     "label": "화관법",
+     "url": "https://www.law.go.kr/법령/화학물질관리법"
+    },
+    {
+     "label": "산안규칙 별표12",
+     "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
+    }
+   ]
+  },
+  {
+   "id": "110-54-3",
+   "ko": "노말헥산",
+   "en": "n-Hexane",
+   "cas": "110-54-3",
+   "aliases": [
+    "n-hexane",
+    "헥산",
+    "n-헥산",
+    "정헥산"
+   ],
+   "group": "지방족 탄화수소",
+   "formula": "CH3(CH2)4CH3",
+   "twa": "50 ppm",
+   "stel": null,
+   "ghs": {
+    "signal": "위험",
+    "h": [
+     "H225",
+     "H304",
+     "H315",
+     "H336",
+     "H361f",
+     "H373",
+     "H411"
+    ],
+    "note": "생식독성 2 — 말초신경병증(정상헥산)"
+   },
+   "hwaryung": {
+    "toxic": "y",
+    "toxicConf": "m",
+    "regNo": null,
+    "limit": null,
+    "accident": {
+     "designated": false
+    }
+   },
+   "sanan": {
+    "managed": "y",
+    "special": "n",
+    "specialPct": null,
+    "measure": "6개월 1회",
+    "exam": "12개월 1회"
+   },
+   "dangerous": {
+    "class": "제4류 제1석유류",
+    "name": "노말헥산",
+    "qty": "200 L",
+    "conf": "m"
+   },
+   "gas": null,
+   "env": {
+    "air": "n",
+    "water": "n",
+    "waste": "y",
+    "note": "폐유기용제 — 지정폐기물"
+   },
+   "hwapyeong": {
+    "status": "기존화학물질",
+    "register": "등록대상(연 1톤 이상 제조·수입)",
+    "jungjeom": "?"
+   },
+   "duties": [
+    "MSDS 작성·게시 및 제공(산안법 §110·§114)",
+    "작업환경측정 6개월 1회(노출기준 1/2 미만 2회 연속 시 연 1회)",
+    "특수건강진단 12개월 1회(관리대상유해물질)",
+    "유해화학물질 표시·용기 포장(화관법 §16) 및 취급기준·보호구(§13·§14)",
+    "유해화학물질 영업허가 또는 영업신고 대상 확인(§28)",
+    "취급시설 설치·정기검사(§24)",
+    "위험물 저장·취급 기준 및 지정수량 배수 관리(위험물안전관리법)",
+    "국소배기장치",
+    "정전기 대책",
+    "특수건강진단 시 신경계 검사"
+   ],
+   "note": "노말헥산은 말초신경 장해로 특수건강진단 항목이 중요합니다. 상업용 헥산은 노말헥산 함량을 MSDS로 확인하세요.",
+   "links": [
+    {
+     "label": "NCIS 화학물질정보",
+     "url": "https://ncis.nier.go.kr/"
+    },
+    {
+     "label": "KOSHA MSDS 검색",
+     "url": "https://msds.kosha.or.kr/MSDSInfo/"
+    },
+    {
+     "label": "PubChem",
+     "url": "https://pubchem.ncbi.nlm.nih.gov/#query=110-54-3"
+    },
+    {
+     "label": "화관법",
+     "url": "https://www.law.go.kr/법령/화학물질관리법"
+    },
+    {
+     "label": "산안규칙 별표12",
+     "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
+    }
+   ]
+  },
+  {
+   "id": "110-82-7",
+   "ko": "시클로헥산",
+   "en": "Cyclohexane",
+   "cas": "110-82-7",
+   "aliases": [
+    "cyclohexane",
+    "사이클로헥세인"
+   ],
+   "group": "지방족 탄화수소",
+   "formula": "C6H12",
+   "twa": "200 ppm",
+   "stel": null,
+   "ghs": {
+    "signal": "위험",
+    "h": [
+     "H225",
+     "H304",
+     "H315",
+     "H336",
+     "H410"
+    ],
+    "note": "인화성 액체 2 — 수생환경 유해"
+   },
+   "hwaryung": {
+    "toxic": "y",
+    "toxicConf": "m",
+    "regNo": null,
+    "limit": null,
+    "accident": {
+     "designated": false
+    }
+   },
+   "sanan": {
+    "managed": "y",
+    "special": "n",
+    "specialPct": null,
+    "measure": "6개월 1회",
+    "exam": "12개월 1회"
+   },
+   "dangerous": {
+    "class": "제4류 제1석유류",
+    "name": "시클로헥산",
+    "qty": "200 L",
+    "conf": "m"
+   },
+   "gas": null,
+   "env": {
+    "air": "n",
+    "water": "n",
+    "waste": "y",
+    "note": "폐유기용제 — 지정폐기물"
+   },
+   "hwapyeong": {
+    "status": "기존화학물질",
+    "register": "등록대상(연 1톤 이상 제조·수입)",
+    "jungjeom": "?"
+   },
+   "duties": [
+    "MSDS 작성·게시 및 제공(산안법 §110·§114)",
+    "작업환경측정 6개월 1회(노출기준 1/2 미만 2회 연속 시 연 1회)",
+    "특수건강진단 12개월 1회(관리대상유해물질)",
+    "유해화학물질 표시·용기 포장(화관법 §16) 및 취급기준·보호구(§13·§14)",
+    "유해화학물질 영업허가 또는 영업신고 대상 확인(§28)",
+    "취급시설 설치·정기검사(§24)",
+    "위험물 저장·취급 기준 및 지정수량 배수 관리(위험물안전관리법)",
+    "정전기 대책",
+    "국소배기장치"
+   ],
+   "note": "비수용성·물보다 가벼움 — 누출 시 수면 확산.",
+   "links": [
+    {
+     "label": "NCIS 화학물질정보",
+     "url": "https://ncis.nier.go.kr/"
+    },
+    {
+     "label": "KOSHA MSDS 검색",
+     "url": "https://msds.kosha.or.kr/MSDSInfo/"
+    },
+    {
+     "label": "PubChem",
+     "url": "https://pubchem.ncbi.nlm.nih.gov/#query=110-82-7"
+    },
+    {
+     "label": "화관법",
+     "url": "https://www.law.go.kr/법령/화학물질관리법"
+    },
+    {
+     "label": "산안규칙 별표12",
+     "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
+    }
+   ]
+  },
+  {
+   "id": "75-09-2",
+   "ko": "디클로로메탄",
+   "en": "Dichloromethane",
+   "cas": "75-09-2",
+   "aliases": [
+    "DCM",
+    "메틸렌클로라이드",
+    "methylene chloride",
+    "염화메틸렌"
+   ],
+   "group": "염소계 용제",
+   "formula": "CH2Cl2",
+   "twa": "50 ppm",
+   "stel": null,
+   "ghs": {
+    "signal": "경고",
+    "h": [
+     "H315",
+     "H319",
+     "H332",
+     "H335",
+     "H336",
+     "H341",
+     "H351",
+     "H373"
+    ],
+    "note": "발암성 2(노출기준 고시 비고) — 비인화성이나 증기 비중 큼"
+   },
+   "hwaryung": {
+    "toxic": "y",
+    "toxicConf": "h",
+    "regNo": null,
+    "limit": null,
+    "accident": {
+     "designated": false
+    }
+   },
+   "sanan": {
+    "managed": "y",
+    "special": "n",
+    "specialPct": null,
+    "measure": "6개월 1회",
+    "exam": "12개월 1회"
+   },
+   "dangerous": null,
+   "gas": null,
+   "env": {
+    "air": "y",
+    "water": "y",
+    "waste": "y",
+    "note": "특정대기·특정수질유해물질 · 폐유기용제 지정폐기물"
+   },
+   "hwapyeong": {
+    "status": "기존화학물질",
+    "register": "등록대상(연 1톤 이상 제조·수입)",
+    "jungjeom": "?"
+   },
+   "duties": [
+    "MSDS 작성·게시 및 제공(산안법 §110·§114)",
+    "작업환경측정 6개월 1회(노출기준 1/2 미만 2회 연속 시 연 1회)",
+    "특수건강진단 12개월 1회(관리대상유해물질)",
+    "유해화학물질 표시·용기 포장(화관법 §16) 및 취급기준·보호구(§13·§14)",
+    "유해화학물질 영업허가 또는 영업신고 대상 확인(§28)",
+    "취급시설 설치·정기검사(§24)",
+    "국소배기장치(밀폐 우선)",
+    "피부·호흡기 보호구",
+    "야간 작업 시 노출관리"
+   ],
+   "note": "비인화성이지만 밀폐공간·탱크 내부 작업 시 산소결핍·고농도 노출 위험이 큽니다. 탈지·도장 세척 용도에서 대체물질 검토 대상입니다.",
+   "links": [
+    {
+     "label": "NCIS 화학물질정보",
+     "url": "https://ncis.nier.go.kr/"
+    },
+    {
+     "label": "KOSHA MSDS 검색",
+     "url": "https://msds.kosha.or.kr/MSDSInfo/"
+    },
+    {
+     "label": "PubChem",
+     "url": "https://pubchem.ncbi.nlm.nih.gov/#query=75-09-2"
+    },
+    {
+     "label": "화관법",
+     "url": "https://www.law.go.kr/법령/화학물질관리법"
+    },
+    {
+     "label": "산안규칙 별표12",
+     "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
+    }
+   ]
+  },
+  {
+   "id": "79-01-6",
+   "ko": "트리클로로에틸렌",
+   "en": "Trichloroethylene",
+   "cas": "79-01-6",
+   "aliases": [
+    "TCE",
+    "트리클로로에틸렌",
+    "trichloroethylene"
+   ],
+   "group": "염소계 용제",
+   "formula": "CCl2CHCl",
+   "twa": "10 ppm",
+   "stel": "25 ppm",
+   "ghs": {
+    "signal": "위험",
+    "h": [
+     "H315",
+     "H319",
+     "H336",
+     "H341",
+     "H350",
+     "H372",
+     "H412"
+    ],
+    "note": "발암성 1A·생식세포 변이원성 2 — 피부 흡수"
+   },
+   "hwaryung": {
+    "toxic": "y",
+    "toxicConf": "h",
+    "regNo": null,
+    "limit": null,
+    "accident": {
+     "designated": false
+    }
+   },
+   "sanan": {
+    "managed": "y",
+    "special": "y",
+    "specialPct": "0.1% 이상",
+    "measure": "6개월 1회",
+    "exam": "6개월 1회"
+   },
+   "dangerous": null,
+   "gas": null,
+   "env": {
+    "air": "y",
+    "water": "y",
+    "waste": "y",
+    "note": "특정대기·특정수질유해물질 · 폐유기용제 지정폐기물"
+   },
+   "hwapyeong": {
+    "status": "기존화학물질",
+    "register": "등록대상(연 1톤 이상 제조·수입)",
+    "jungjeom": "?"
+   },
+   "duties": [
+    "MSDS 작성·게시 및 제공(산안법 §110·§114)",
+    "작업환경측정 6개월 1회(노출기준 1/2 미만 2회 연속 시 연 1회)",
+    "특수건강진단 6개월 1회(특별관리물질)",
+    "특별관리물질 취급일지 작성·비치(안전보건규칙 §439) 및 근로자 고지(§440)",
+    "임시·단시간 작업도 작업환경측정 실시",
+    "유해화학물질 표시·용기 포장(화관법 §16) 및 취급기준·보호구(§13·§14)",
+    "유해화학물질 영업허가 또는 영업신고 대상 확인(§28)",
+    "취급시설 설치·정기검사(§24)",
+    "특별관리물질 취급일지",
+    "국소배기장치(개방조 작업 금지)",
+    "임시작업도 작업환경측정"
+   ],
+   "note": "금속 탈지 세척에서 대체물질 전환이 우선 검토됩니다. 열분해 시 포스겐·염화수소 발생.",
+   "links": [
+    {
+     "label": "NCIS 화학물질정보",
+     "url": "https://ncis.nier.go.kr/"
+    },
+    {
+     "label": "KOSHA MSDS 검색",
+     "url": "https://msds.kosha.or.kr/MSDSInfo/"
+    },
+    {
+     "label": "PubChem",
+     "url": "https://pubchem.ncbi.nlm.nih.gov/#query=79-01-6"
+    },
+    {
+     "label": "화관법",
+     "url": "https://www.law.go.kr/법령/화학물질관리법"
+    },
+    {
+     "label": "산안규칙 별표12",
+     "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
+    }
+   ]
+  },
+  {
+   "id": "127-18-4",
+   "ko": "퍼클로로에틸렌",
+   "en": "Perchloroethylene",
+   "cas": "127-18-4",
+   "aliases": [
+    "PCE",
+    "테트라클로로에틸렌",
+    "perchloroethylene",
+    "perc"
+   ],
+   "group": "염소계 용제",
+   "formula": "CCl2CCl2",
+   "twa": "25 ppm",
+   "stel": "100 ppm",
+   "ghs": {
+    "signal": "위험",
+    "h": [
+     "H315",
+     "H319",
+     "H332",
+     "H336",
+     "H351",
+     "H411"
+    ],
+    "note": "발암성 2 의심 — 드라이클리닝 용제"
+   },
+   "hwaryung": {
+    "toxic": "y",
+    "toxicConf": "h",
+    "regNo": null,
+    "limit": null,
+    "accident": {
+     "designated": false
+    }
+   },
+   "sanan": {
+    "managed": "y",
+    "special": "y",
+    "specialPct": "0.1% 이상",
+    "measure": "6개월 1회",
+    "exam": "6개월 1회"
+   },
+   "dangerous": null,
+   "gas": null,
+   "env": {
+    "air": "y",
+    "water": "y",
+    "waste": "y",
+    "note": "특정대기·특정수질유해물질 · 폐유기용제 지정폐기물"
+   },
+   "hwapyeong": {
+    "status": "기존화학물질",
+    "register": "등록대상(연 1톤 이상 제조·수입)",
+    "jungjeom": "?"
+   },
+   "duties": [
+    "MSDS 작성·게시 및 제공(산안법 §110·§114)",
+    "작업환경측정 6개월 1회(노출기준 1/2 미만 2회 연속 시 연 1회)",
+    "특수건강진단 6개월 1회(특별관리물질)",
+    "특별관리물질 취급일지 작성·비치(안전보건규칙 §439) 및 근로자 고지(§440)",
+    "임시·단시간 작업도 작업환경측정 실시",
+    "유해화학물질 표시·용기 포장(화관법 §16) 및 취급기준·보호구(§13·§14)",
+    "유해화학물질 영업허가 또는 영업신고 대상 확인(§28)",
+    "취급시설 설치·정기검사(§24)",
+    "특별관리물질 취급일지",
+    "국소배기장치",
+    "드라이클리닝 사업장 배출저감"
+   ],
+   "note": "세탁업 드라이클리닝 용제 — 대기 배출·잔류 관리와 대체 용제 검토가 함께 필요합니다.",
+   "links": [
+    {
+     "label": "NCIS 화학물질정보",
+     "url": "https://ncis.nier.go.kr/"
+    },
+    {
+     "label": "KOSHA MSDS 검색",
+     "url": "https://msds.kosha.or.kr/MSDSInfo/"
+    },
+    {
+     "label": "PubChem",
+     "url": "https://pubchem.ncbi.nlm.nih.gov/#query=127-18-4"
+    },
+    {
+     "label": "화관법",
+     "url": "https://www.law.go.kr/법령/화학물질관리법"
+    },
+    {
+     "label": "산안규칙 별표12",
+     "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
+    }
+   ]
+  },
+  {
+   "id": "71-55-6",
+   "ko": "1,1,1-트리클로로에탄",
+   "en": "Methyl chloroform",
+   "cas": "71-55-6",
+   "aliases": [
+    "1,1,1-TCA",
+    "메틸클로로포름",
+    "methyl chloroform"
+   ],
+   "group": "염소계 용제",
+   "formula": "CH3CCl3",
+   "twa": "350 ppm",
+   "stel": "450 ppm",
+   "ghs": {
+    "signal": "경고",
+    "h": [
+     "H315",
+     "H319",
+     "H332",
+     "H336",
+     "H412"
+    ],
+    "note": "오존층 파괴물질(몬트리올 의정서) — 사용 제한"
+   },
+   "hwaryung": {
+    "toxic": "y",
+    "toxicConf": "m",
+    "regNo": null,
+    "limit": null,
+    "accident": {
+     "designated": false
+    }
+   },
+   "sanan": {
+    "managed": "y",
+    "special": "n",
+    "specialPct": null,
+    "measure": "6개월 1회",
+    "exam": "12개월 1회"
+   },
+   "dangerous": null,
+   "gas": null,
+   "env": {
+    "air": "n",
+    "water": "n",
+    "waste": "y",
+    "note": "폐유기용제 — 지정폐기물 · 오존층파괴물질 사용제한"
+   },
+   "hwapyeong": {
+    "status": "기존화학물질",
+    "register": "등록대상(연 1톤 이상 제조·수입)",
+    "jungjeom": "?"
+   },
+   "duties": [
+    "MSDS 작성·게시 및 제공(산안법 §110·§114)",
+    "작업환경측정 6개월 1회(노출기준 1/2 미만 2회 연속 시 연 1회)",
+    "특수건강진단 12개월 1회(관리대상유해물질)",
+    "유해화학물질 표시·용기 포장(화관법 §16) 및 취급기준·보호구(§13·§14)",
+    "유해화학물질 영업허가 또는 영업신고 대상 확인(§28)",
+    "취급시설 설치·정기검사(§24)",
+    "국소배기장치",
+    "오존층파괴물질 관리대장"
+   ],
+   "note": "오존층파괴물질로 신규 사용이 제한됩니다. 보유·사용 실태를 먼저 확인하세요.",
+   "links": [
+    {
+     "label": "NCIS 화학물질정보",
+     "url": "https://ncis.nier.go.kr/"
+    },
+    {
+     "label": "KOSHA MSDS 검색",
+     "url": "https://msds.kosha.or.kr/MSDSInfo/"
+    },
+    {
+     "label": "PubChem",
+     "url": "https://pubchem.ncbi.nlm.nih.gov/#query=71-55-6"
+    },
+    {
+     "label": "화관법",
+     "url": "https://www.law.go.kr/법령/화학물질관리법"
+    },
+    {
+     "label": "산안규칙 별표12",
+     "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
+    }
+   ]
+  },
+  {
+   "id": "56-23-5",
+   "ko": "사염화탄소",
+   "en": "Carbon tetrachloride",
+   "cas": "56-23-5",
+   "aliases": [
+    "carbon tetrachloride",
+    "사염화탄소"
+   ],
+   "group": "염소계 용제",
+   "formula": "CCl4",
+   "twa": "5 ppm",
+   "stel": null,
+   "ghs": {
+    "signal": "위험",
+    "h": [
+     "H301",
+     "H311",
+     "H331",
+     "H351",
+     "H372",
+     "H412",
+     "H420"
+    ],
+    "note": "발암성 2·특정표적장기독성(간·신장) — 오존층 파괴물질"
+   },
+   "hwaryung": {
+    "toxic": "y",
+    "toxicConf": "h",
+    "regNo": null,
+    "limit": null,
+    "accident": {
+     "designated": false
+    }
+   },
+   "sanan": {
+    "managed": "y",
+    "special": "y",
+    "specialPct": "0.1% 이상",
+    "measure": "6개월 1회",
+    "exam": "6개월 1회"
+   },
+   "dangerous": null,
+   "gas": null,
+   "env": {
+    "air": "y",
+    "water": "n",
+    "waste": "y",
+    "note": "특정대기유해물질 · 폐유기용제 지정폐기물"
+   },
+   "hwapyeong": {
+    "status": "기존화학물질",
+    "register": "등록대상(연 1톤 이상 제조·수입)",
+    "jungjeom": "?"
+   },
+   "duties": [
+    "MSDS 작성·게시 및 제공(산안법 §110·§114)",
+    "작업환경측정 6개월 1회(노출기준 1/2 미만 2회 연속 시 연 1회)",
+    "특수건강진단 6개월 1회(특별관리물질)",
+    "특별관리물질 취급일지 작성·비치(안전보건규칙 §439) 및 근로자 고지(§440)",
+    "임시·단시간 작업도 작업환경측정 실시",
+    "유해화학물질 표시·용기 포장(화관법 §16) 및 취급기준·보호구(§13·§14)",
+    "유해화학물질 영업허가 또는 영업신고 대상 확인(§28)",
+    "취급시설 설치·정기검사(§24)",
+    "특별관리물질 취급일지",
+    "밀폐설비",
+    "대체물질 사용"
+   ],
+   "note": "실험실·분석실 외 사용은 사실상 제한 대상입니다.",
+   "links": [
+    {
+     "label": "NCIS 화학물질정보",
+     "url": "https://ncis.nier.go.kr/"
+    },
+    {
+     "label": "KOSHA MSDS 검색",
+     "url": "https://msds.kosha.or.kr/MSDSInfo/"
+    },
+    {
+     "label": "PubChem",
+     "url": "https://pubchem.ncbi.nlm.nih.gov/#query=56-23-5"
+    },
+    {
+     "label": "화관법",
+     "url": "https://www.law.go.kr/법령/화학물질관리법"
+    },
+    {
+     "label": "산안규칙 별표12",
+     "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
+    }
+   ]
+  },
+  {
+   "id": "67-66-3",
+   "ko": "클로로포름",
+   "en": "Trichloromethane",
+   "cas": "67-66-3",
+   "aliases": [
+    "chloroform",
+    "트리클로로메탄",
+    "삼염화메탄"
+   ],
+   "group": "염소계 용제",
+   "formula": "CHCl3",
+   "twa": "10 ppm",
+   "stel": null,
+   "ghs": {
+    "signal": "위험",
+    "h": [
+     "H302",
+     "H315",
+     "H319",
+     "H331",
+     "H336",
+     "H351",
+     "H372"
+    ],
+    "note": "발암성 2 의심 — 마취성"
+   },
+   "hwaryung": {
+    "toxic": "y",
+    "toxicConf": "h",
+    "regNo": null,
+    "limit": null,
+    "accident": {
+     "designated": false
+    }
+   },
+   "sanan": {
+    "managed": "y",
+    "special": "n",
+    "specialPct": null,
+    "measure": "6개월 1회",
+    "exam": "12개월 1회"
+   },
+   "dangerous": null,
+   "gas": null,
+   "env": {
+    "air": "y",
+    "water": "y",
+    "waste": "y",
+    "note": "특정대기·특정수질유해물질 · 폐유기용제 지정폐기물"
+   },
+   "hwapyeong": {
+    "status": "기존화학물질",
+    "register": "등록대상(연 1톤 이상 제조·수입)",
+    "jungjeom": "?"
+   },
+   "duties": [
+    "MSDS 작성·게시 및 제공(산안법 §110·§114)",
+    "작업환경측정 6개월 1회(노출기준 1/2 미만 2회 연속 시 연 1회)",
+    "특수건강진단 12개월 1회(관리대상유해물질)",
+    "유해화학물질 표시·용기 포장(화관법 §16) 및 취급기준·보호구(§13·§14)",
+    "유해화학물질 영업허가 또는 영업신고 대상 확인(§28)",
+    "취급시설 설치·정기검사(§24)",
+    "국소배기장치",
+    "빛·열 차단 보관(포스겐 생성 방지)"
+   ],
+   "note": "장기 보관 시 포스겐으로 분해됩니다. 실험실 배기 후드 상태를 확인하세요.",
+   "links": [
+    {
+     "label": "NCIS 화학물질정보",
+     "url": "https://ncis.nier.go.kr/"
+    },
+    {
+     "label": "KOSHA MSDS 검색",
+     "url": "https://msds.kosha.or.kr/MSDSInfo/"
+    },
+    {
+     "label": "PubChem",
+     "url": "https://pubchem.ncbi.nlm.nih.gov/#query=67-66-3"
+    },
+    {
+     "label": "화관법",
+     "url": "https://www.law.go.kr/법령/화학물질관리법"
+    },
+    {
+     "label": "산안규칙 별표12",
+     "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
+    }
+   ]
+  },
+  {
+   "id": "107-06-2",
+   "ko": "1,2-디클로로에탄",
+   "en": "Ethylidene chloride",
+   "cas": "107-06-2",
+   "aliases": [
+    "1,2-DCE",
+    "EDC",
+    "염화에틸렌",
+    "ethylene dichloride"
+   ],
+   "group": "염소계 용제",
+   "formula": "CH3CHCl2",
+   "twa": "10 ppm",
+   "stel": null,
+   "ghs": {
+    "signal": "위험",
+    "h": [
+     "H225",
+     "H302",
+     "H315",
+     "H319",
+     "H332",
+     "H335",
+     "H350",
+     "H412"
+    ],
+    "note": "발암성 1B — 인화성 액체 2"
+   },
+   "hwaryung": {
+    "toxic": "y",
+    "toxicConf": "h",
+    "regNo": null,
+    "limit": null,
+    "accident": {
+     "designated": false
+    }
+   },
+   "sanan": {
+    "managed": "y",
+    "special": "y",
+    "specialPct": "0.1% 이상",
+    "measure": "6개월 1회",
+    "exam": "6개월 1회"
+   },
+   "dangerous": {
+    "class": "제4류 제1석유류",
+    "name": "1,2-디클로로에틸렌",
+    "qty": "200 L",
+    "conf": "l"
+   },
+   "gas": null,
+   "env": {
+    "air": "y",
+    "water": "y",
+    "waste": "y",
+    "note": "특정대기·특정수질유해물질 · 폐유기용제 지정폐기물"
+   },
+   "hwapyeong": {
+    "status": "기존화학물질",
+    "register": "등록대상(연 1톤 이상 제조·수입)",
+    "jungjeom": "?"
+   },
+   "duties": [
+    "MSDS 작성·게시 및 제공(산안법 §110·§114)",
+    "작업환경측정 6개월 1회(노출기준 1/2 미만 2회 연속 시 연 1회)",
+    "특수건강진단 6개월 1회(특별관리물질)",
+    "특별관리물질 취급일지 작성·비치(안전보건규칙 §439) 및 근로자 고지(§440)",
+    "임시·단시간 작업도 작업환경측정 실시",
+    "유해화학물질 표시·용기 포장(화관법 §16) 및 취급기준·보호구(§13·§14)",
+    "유해화학물질 영업허가 또는 영업신고 대상 확인(§28)",
+    "취급시설 설치·정기검사(§24)",
+    "위험물 저장·취급 기준 및 지정수량 배수 관리(위험물안전관리법)",
+    "특별관리물질 취급일지",
+    "국소배기장치"
+   ],
+   "note": "VCM 제조 원료. 위험물 품명 표기는 시행령 별표에서 확인하세요.",
+   "links": [
+    {
+     "label": "NCIS 화학물질정보",
+     "url": "https://ncis.nier.go.kr/"
+    },
+    {
+     "label": "KOSHA MSDS 검색",
+     "url": "https://msds.kosha.or.kr/MSDSInfo/"
+    },
+    {
+     "label": "PubChem",
+     "url": "https://pubchem.ncbi.nlm.nih.gov/#query=107-06-2"
+    },
+    {
+     "label": "화관법",
+     "url": "https://www.law.go.kr/법령/화학물질관리법"
+    },
+    {
+     "label": "산안규칙 별표12",
+     "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
+    }
+   ]
+  },
+  {
+   "id": "75-01-4",
+   "ko": "염화비닐",
+   "en": "Chloroethylene",
+   "cas": "75-01-4",
+   "aliases": [
+    "VCM",
+    "vinyl chloride",
+    "염화비닐모노머",
+    "클로로에틸렌"
+   ],
+   "group": "할로겐화 탄화수소",
+   "formula": "CH2CHCl",
+   "twa": "1 ppm",
+   "stel": null,
+   "ghs": {
+    "signal": "위험",
+    "h": [
+     "H220",
+     "H280",
+     "H341",
+     "H350",
+     "H373"
+    ],
+    "note": "발암성 1A·인화성 가스 — 간혈관육종"
+   },
+   "hwaryung": {
+    "toxic": "y",
+    "toxicConf": "h",
+    "regNo": null,
+    "limit": null,
+    "accident": {
+     "designated": true,
+     "pct": "0.1",
+     "lower": "2",
+     "upper": "400",
+     "star": false,
+     "no": 9
+    }
+   },
+   "sanan": {
+    "managed": "y",
+    "special": "n",
+    "specialPct": null,
+    "measure": "6개월 1회",
+    "exam": "12개월 1회"
+   },
+   "dangerous": {
+    "class": "고압가스",
+    "name": "액화가스(가연성)",
+    "qty": "—",
+    "conf": "m"
+   },
+   "gas": {
+    "toxic": true,
+    "flammable": true
+   },
+   "env": {
+    "air": "y",
+    "water": "n",
+    "waste": "y",
+    "note": "특정대기유해물질"
+   },
+   "hwapyeong": {
+    "status": "기존화학물질",
+    "register": "등록대상(연 1톤 이상 제조·수입)",
+    "jungjeom": "?"
+   },
+   "duties": [
+    "MSDS 작성·게시 및 제공(산안법 §110·§114)",
+    "작업환경측정 6개월 1회(노출기준 1/2 미만 2회 연속 시 연 1회)",
+    "특수건강진단 12개월 1회(관리대상유해물질)",
+    "유해화학물질 표시·용기 포장(화관법 §16) 및 취급기준·보호구(§13·§14)",
+    "유해화학물질 영업허가 또는 영업신고 대상 확인(§28)",
+    "취급시설 설치·정기검사(§24)",
+    "화학사고예방관리계획서 — 하위 규정수량 2톤 이상 취급 시 작성·제출(화관법 §23)",
+    "위험물 저장·취급 기준 및 지정수량 배수 관리(위험물안전관리법)",
+    "고압가스 저장·취급·검사 기준(고압가스 안전관리법)",
+    "밀폐설비",
+    "가스검지기",
+    "정전기·화기 관리"
+   ],
+   "note": "사고대비물질(0.1% 이상 함유 혼합물) 하위 2톤/상위 400톤. 1종 발암물질로 밀폐·국소배기 필수.",
+   "links": [
+    {
+     "label": "NCIS 화학물질정보",
+     "url": "https://ncis.nier.go.kr/"
+    },
+    {
+     "label": "KOSHA MSDS 검색",
+     "url": "https://msds.kosha.or.kr/MSDSInfo/"
+    },
+    {
+     "label": "PubChem",
+     "url": "https://pubchem.ncbi.nlm.nih.gov/#query=75-01-4"
+    },
+    {
+     "label": "화관법",
+     "url": "https://www.law.go.kr/법령/화학물질관리법"
+    },
+    {
+     "label": "산안규칙 별표12",
+     "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
+    }
+   ]
+  },
+  {
+   "id": "107-13-1",
+   "ko": "아크릴로니트릴",
+   "en": "Acrylonitrile",
+   "cas": "107-13-1",
+   "aliases": [
+    "AN",
+    "acrylonitrile",
+    "아크릴로나이트릴",
+    "시아노에틸렌"
+   ],
+   "group": "니트릴",
+   "formula": "CH2CHCN",
+   "twa": "2 ppm",
+   "stel": null,
+   "ghs": {
+    "signal": "위험",
+    "h": [
+     "H225",
+     "H301",
+     "H311",
+     "H315",
+     "H319",
+     "H331",
+     "H335",
+     "H340",
+     "H350",
+     "H411"
+    ],
+    "note": "발암성 1B·생식세포 변이원성 1B — 피부 흡수"
+   },
+   "hwaryung": {
+    "toxic": "y",
+    "toxicConf": "h",
+    "regNo": null,
+    "limit": null,
+    "accident": {
+     "designated": true,
+     "pct": "0.1",
+     "lower": "2",
+     "upper": "20",
+     "star": false,
+     "no": 24
+    }
+   },
+   "sanan": {
+    "managed": "y",
+    "special": "y",
+    "specialPct": "0.1% 이상",
+    "measure": "6개월 1회",
+    "exam": "6개월 1회"
+   },
+   "dangerous": {
+    "class": "제4류 제1석유류",
+    "name": "아크릴로니트릴",
+    "qty": "200 L",
+    "conf": "m"
+   },
+   "gas": null,
+   "env": {
+    "air": "y",
+    "water": "y",
+    "waste": "y",
+    "note": "특정대기·특정수질유해물질 · 폐유기용제 지정폐기물"
+   },
+   "hwapyeong": {
+    "status": "기존화학물질",
+    "register": "등록대상(연 1톤 이상 제조·수입)",
+    "jungjeom": "?"
+   },
+   "duties": [
+    "MSDS 작성·게시 및 제공(산안법 §110·§114)",
+    "작업환경측정 6개월 1회(노출기준 1/2 미만 2회 연속 시 연 1회)",
+    "특수건강진단 6개월 1회(특별관리물질)",
+    "특별관리물질 취급일지 작성·비치(안전보건규칙 §439) 및 근로자 고지(§440)",
+    "임시·단시간 작업도 작업환경측정 실시",
+    "유해화학물질 표시·용기 포장(화관법 §16) 및 취급기준·보호구(§13·§14)",
+    "유해화학물질 영업허가 또는 영업신고 대상 확인(§28)",
+    "취급시설 설치·정기검사(§24)",
+    "화학사고예방관리계획서 — 하위 규정수량 2톤 이상 취급 시 작성·제출(화관법 §23)",
+    "위험물 저장·취급 기준 및 지정수량 배수 관리(위험물안전관리법)",
+    "특별관리물질 취급일지",
+    "국소배기장치(밀폐)",
+    "중합 방지"
+   ],
+   "note": "사고대비물질(0.1% 이상 함유 혼합물) 하위 2톤/상위 20톤. 중합 반응 runaway 위험 — 냉각·억제제 확인.",
+   "links": [
+    {
+     "label": "NCIS 화학물질정보",
+     "url": "https://ncis.nier.go.kr/"
+    },
+    {
+     "label": "KOSHA MSDS 검색",
+     "url": "https://msds.kosha.or.kr/MSDSInfo/"
+    },
+    {
+     "label": "PubChem",
+     "url": "https://pubchem.ncbi.nlm.nih.gov/#query=107-13-1"
+    },
+    {
+     "label": "화관법",
+     "url": "https://www.law.go.kr/법령/화학물질관리법"
+    },
+    {
+     "label": "산안규칙 별표12",
+     "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
+    }
+   ]
+  },
+  {
+   "id": "75-21-8",
+   "ko": "산화에틸렌",
+   "en": "Ethylene oxide",
+   "cas": "75-21-8",
+   "aliases": [
+    "에틸렌옥사이드",
+    "EO",
+    "ethylene oxide",
+    "옥시란"
+   ],
+   "group": "에폭시",
+   "formula": "(CH2)2O",
+   "twa": "1 ppm",
+   "stel": null,
+   "ghs": {
+    "signal": "위험",
+    "h": [
+     "H220",
+     "H280",
+     "H301",
+     "H314",
+     "H331",
+     "H335",
+     "H336",
+     "H340",
+     "H350"
+    ],
+    "note": "발암성 1B·생식세포 변이원성 1B — 액화 독성가스"
+   },
+   "hwaryung": {
+    "toxic": "y",
+    "toxicConf": "h",
+    "regNo": null,
+    "limit": null,
+    "accident": {
+     "designated": true,
+     "pct": "0.1",
+     "lower": "2",
+     "upper": "20",
+     "star": false,
+     "no": 11
+    }
+   },
+   "sanan": {
+    "managed": "y",
+    "special": "y",
+    "specialPct": "0.1% 이상",
+    "measure": "6개월 1회",
+    "exam": "6개월 1회"
+   },
+   "dangerous": {
+    "class": "고압가스",
+    "name": "액화가스(독성·가연성)",
+    "qty": "—",
+    "conf": "m"
+   },
+   "gas": {
+    "toxic": true,
+    "flammable": true
+   },
+   "env": {
+    "air": "n",
+    "water": "n",
+    "waste": "n",
+    "note": "대기오염물질 배출시설 관리 대상 여부 확인"
+   },
+   "hwapyeong": {
+    "status": "기존화학물질",
+    "register": "등록대상(연 1톤 이상 제조·수입)",
+    "jungjeom": "?"
+   },
+   "duties": [
+    "MSDS 작성·게시 및 제공(산안법 §110·§114)",
+    "작업환경측정 6개월 1회(노출기준 1/2 미만 2회 연속 시 연 1회)",
+    "특수건강진단 6개월 1회(특별관리물질)",
+    "특별관리물질 취급일지 작성·비치(안전보건규칙 §439) 및 근로자 고지(§440)",
+    "임시·단시간 작업도 작업환경측정 실시",
+    "유해화학물질 표시·용기 포장(화관법 §16) 및 취급기준·보호구(§13·§14)",
+    "유해화학물질 영업허가 또는 영업신고 대상 확인(§28)",
+    "취급시설 설치·정기검사(§24)",
+    "화학사고예방관리계획서 — 하위 규정수량 2톤 이상 취급 시 작성·제출(화관법 §23)",
+    "위험물 저장·취급 기준 및 지정수량 배수 관리(위험물안전관리법)",
+    "고압가스 저장·취급·검사 기준(고압가스 안전관리법)",
+    "특별관리물질 취급일지",
+    "밀폐시스템",
+    "멸균(EO가스소독) 작업 환기·잔류가스 처리"
+   ],
+   "note": "의료기기 EO 멸균 사업장은 화학사고예방관리계획서 대상 여부를 반드시 확인하세요(하위 2톤/상위 20톤).",
+   "links": [
+    {
+     "label": "NCIS 화학물질정보",
+     "url": "https://ncis.nier.go.kr/"
+    },
+    {
+     "label": "KOSHA MSDS 검색",
+     "url": "https://msds.kosha.or.kr/MSDSInfo/"
+    },
+    {
+     "label": "PubChem",
+     "url": "https://pubchem.ncbi.nlm.nih.gov/#query=75-21-8"
+    },
+    {
+     "label": "화관법",
+     "url": "https://www.law.go.kr/법령/화학물질관리법"
+    },
+    {
+     "label": "산안규칙 별표12",
+     "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
+    }
+   ]
+  },
+  {
+   "id": "75-56-9",
+   "ko": "산화프로필렌",
+   "en": "1,2-Epoxypropane",
+   "cas": "75-56-9",
+   "aliases": [
+    "프로필렌옥사이드",
+    "propylene oxide",
+    "PO",
+    "1,2-에폭시프로판",
+    "메틸옥시란"
+   ],
+   "group": "에폭시",
+   "formula": "CH3CHOCH2",
+   "twa": "2 ppm",
+   "stel": null,
+   "ghs": {
+    "signal": "위험",
+    "h": [
+     "H224",
+     "H302",
+     "H311",
+     "H314",
+     "H331",
+     "H335",
+     "H340",
+     "H350",
+     "H361"
+    ],
+    "note": "발암성 1B·생식세포 변이원성 1B — 특수인화물"
+   },
+   "hwaryung": {
+    "toxic": "y",
+    "toxicConf": "h",
+    "regNo": null,
+    "limit": null,
+    "accident": {
+     "designated": true,
+     "pct": "0.1",
+     "lower": "2",
+     "upper": "20",
+     "star": false,
+     "no": 14
+    }
+   },
+   "sanan": {
+    "managed": "y",
+    "special": "y",
+    "specialPct": "0.1% 이상",
+    "measure": "6개월 1회",
+    "exam": "6개월 1회"
+   },
+   "dangerous": {
+    "class": "제4류 특수인화물",
+    "name": "산화프로필렌",
+    "qty": "50 L",
+    "conf": "m"
+   },
+   "gas": null,
+   "env": {
+    "air": "n",
+    "water": "n",
+    "waste": "n",
+    "note": "배출시설·수질 항목은 사업장별 확인"
+   },
+   "hwapyeong": {
+    "status": "기존화학물질",
+    "register": "등록대상(연 1톤 이상 제조·수입)",
+    "jungjeom": "?"
+   },
+   "duties": [
+    "MSDS 작성·게시 및 제공(산안법 §110·§114)",
+    "작업환경측정 6개월 1회(노출기준 1/2 미만 2회 연속 시 연 1회)",
+    "특수건강진단 6개월 1회(특별관리물질)",
+    "특별관리물질 취급일지 작성·비치(안전보건규칙 §439) 및 근로자 고지(§440)",
+    "임시·단시간 작업도 작업환경측정 실시",
+    "유해화학물질 표시·용기 포장(화관법 §16) 및 취급기준·보호구(§13·§14)",
+    "유해화학물질 영업허가 또는 영업신고 대상 확인(§28)",
+    "취급시설 설치·정기검사(§24)",
+    "화학사고예방관리계획서 — 하위 규정수량 2톤 이상 취급 시 작성·제출(화관법 §23)",
+    "위험물 저장·취급 기준 및 지정수량 배수 관리(위험물안전관리법)",
+    "특별관리물질 취급일지",
+    "밀폐·환기",
+    "정전기 대책"
+   ],
+   "note": "인화점 -37℃, 특수인화물(지정수량 50 L) — 소량으로도 위험물 저장 기준에 해당합니다.",
+   "links": [
+    {
+     "label": "NCIS 화학물질정보",
+     "url": "https://ncis.nier.go.kr/"
+    },
+    {
+     "label": "KOSHA MSDS 검색",
+     "url": "https://msds.kosha.or.kr/MSDSInfo/"
+    },
+    {
+     "label": "PubChem",
+     "url": "https://pubchem.ncbi.nlm.nih.gov/#query=75-56-9"
+    },
+    {
+     "label": "화관법",
+     "url": "https://www.law.go.kr/법령/화학물질관리법"
+    },
+    {
+     "label": "산안규칙 별표12",
+     "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
+    }
+   ]
+  },
+  {
+   "id": "64-19-7",
+   "ko": "아세트산",
+   "en": "Acetic acid",
+   "cas": "64-19-7",
+   "aliases": [
+    "초산",
+    "acetic acid",
+    "빙초산",
+    "glacial acetic acid"
+   ],
+   "group": "유기산",
+   "formula": "CH3COOH",
+   "twa": "10 ppm",
+   "stel": "15 ppm",
+   "ghs": {
+    "signal": "위험",
+    "h": [
+     "H226",
+     "H314"
+    ],
+    "note": "인화성 액체 3 — 심한 화상"
+   },
+   "hwaryung": {
+    "toxic": "y",
+    "toxicConf": "m",
+    "regNo": null,
+    "limit": null,
+    "accident": {
+     "designated": false
+    }
+   },
+   "sanan": {
+    "managed": "y",
+    "special": "n",
+    "specialPct": null,
+    "measure": "6개월 1회",
+    "exam": "12개월 1회"
+   },
+   "dangerous": {
+    "class": "제4류 제2석유류",
+    "name": "초산",
+    "qty": "1000 L",
+    "conf": "m"
+   },
+   "gas": null,
+   "env": {
+    "air": "n",
+    "water": "n",
+    "waste": "y",
+    "note": "폐산 — 지정폐기물(pH 2 이하)"
+   },
+   "hwapyeong": {
+    "status": "기존화학물질",
+    "register": "등록대상(연 1톤 이상 제조·수입)",
+    "jungjeom": "?"
+   },
+   "duties": [
+    "MSDS 작성·게시 및 제공(산안법 §110·§114)",
+    "작업환경측정 6개월 1회(노출기준 1/2 미만 2회 연속 시 연 1회)",
+    "특수건강진단 12개월 1회(관리대상유해물질)",
+    "유해화학물질 표시·용기 포장(화관법 §16) 및 취급기준·보호구(§13·§14)",
+    "유해화학물질 영업허가 또는 영업신고 대상 확인(§28)",
+    "취급시설 설치·정기검사(§24)",
+    "위험물 저장·취급 기준 및 지정수량 배수 관리(위험물안전관리법)",
+    "국소배기장치",
+    "내산성 보호구",
+    "정전기 대책"
+   ],
+   "note": "빙초산(99%)은 인화점 39℃ — 저장온도·증기 관리.",
+   "links": [
+    {
+     "label": "NCIS 화학물질정보",
+     "url": "https://ncis.nier.go.kr/"
+    },
+    {
+     "label": "KOSHA MSDS 검색",
+     "url": "https://msds.kosha.or.kr/MSDSInfo/"
+    },
+    {
+     "label": "PubChem",
+     "url": "https://pubchem.ncbi.nlm.nih.gov/#query=64-19-7"
+    },
+    {
+     "label": "화관법",
+     "url": "https://www.law.go.kr/법령/화학물질관리법"
+    },
+    {
+     "label": "산안규칙 별표12",
+     "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
+    }
+   ]
+  },
+  {
+   "id": "64-18-6",
+   "ko": "포름산",
+   "en": "Formic acid",
+   "cas": "64-18-6",
+   "aliases": [
+    "폼산",
+    "formic acid",
+    "메탄산"
+   ],
+   "group": "유기산",
+   "formula": "HCOOH",
+   "twa": "5 ppm",
+   "stel": null,
+   "ghs": {
+    "signal": "위험",
+    "h": [
+     "H226",
+     "H302",
+     "H314",
+     "H331"
+    ],
+    "note": "피부 부식성 1 — 흡입 독성"
+   },
+   "hwaryung": {
+    "toxic": "y",
+    "toxicConf": "h",
+    "regNo": null,
+    "limit": null,
+    "accident": {
+     "designated": true,
+     "pct": "25",
+     "lower": "5",
+     "upper": "40",
+     "star": false,
+     "no": 3
+    }
+   },
+   "sanan": {
+    "managed": "y",
+    "special": "n",
+    "specialPct": null,
+    "measure": "6개월 1회",
+    "exam": "12개월 1회"
+   },
+   "dangerous": {
+    "class": "제4류 제3석유류",
+    "name": "포름산",
+    "qty": "2000 L",
+    "conf": "l"
+   },
+   "gas": null,
+   "env": {
+    "air": "n",
+    "water": "n",
+    "waste": "y",
+    "note": "폐산 — 지정폐기물"
+   },
+   "hwapyeong": {
+    "status": "기존화학물질",
+    "register": "등록대상(연 1톤 이상 제조·수입)",
+    "jungjeom": "?"
+   },
+   "duties": [
+    "MSDS 작성·게시 및 제공(산안법 §110·§114)",
+    "작업환경측정 6개월 1회(노출기준 1/2 미만 2회 연속 시 연 1회)",
+    "특수건강진단 12개월 1회(관리대상유해물질)",
+    "유해화학물질 표시·용기 포장(화관법 §16) 및 취급기준·보호구(§13·§14)",
+    "유해화학물질 영업허가 또는 영업신고 대상 확인(§28)",
+    "취급시설 설치·정기검사(§24)",
+    "화학사고예방관리계획서 — 하위 규정수량 5톤 이상 취급 시 작성·제출(화관법 §23)",
+    "위험물 저장·취급 기준 및 지정수량 배수 관리(위험물안전관리법)",
+    "국소배기장치",
+    "내산성 보호구"
+   ],
+   "note": "사고대비물질(25% 이상 함유 혼합물) 하위 5톤/상위 40톤. 위험물 유별은 시행령 별표에서 확인.",
+   "links": [
+    {
+     "label": "NCIS 화학물질정보",
+     "url": "https://ncis.nier.go.kr/"
+    },
+    {
+     "label": "KOSHA MSDS 검색",
+     "url": "https://msds.kosha.or.kr/MSDSInfo/"
+    },
+    {
+     "label": "PubChem",
+     "url": "https://pubchem.ncbi.nlm.nih.gov/#query=64-18-6"
+    },
+    {
+     "label": "화관법",
+     "url": "https://www.law.go.kr/법령/화학물질관리법"
+    },
+    {
+     "label": "산안규칙 별표12",
+     "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
+    }
+   ]
+  },
+  {
+   "id": "79-10-7",
+   "ko": "아크릴산",
+   "en": "Acrylic acid",
+   "cas": "79-10-7",
+   "aliases": [
+    "acrylic acid",
+    "프로펜산"
+   ],
+   "group": "유기산",
+   "formula": "CH2CHCOOH",
+   "twa": "2 ppm",
+   "stel": null,
+   "ghs": {
+    "signal": "위험",
+    "h": [
+     "H226",
+     "H302",
+     "H312",
+     "H314",
+     "H332",
+     "H335"
+    ],
+    "note": "피부 부식성 1 — 중합 반응성"
+   },
+   "hwaryung": {
+    "toxic": "y",
+    "toxicConf": "h",
+    "regNo": null,
+    "limit": null,
+    "accident": {
+     "designated": true,
+     "pct": "25",
+     "lower": "5",
+     "upper": "40",
+     "star": false,
+     "no": 17
+    }
+   },
+   "sanan": {
+    "managed": "y",
+    "special": "n",
+    "specialPct": null,
+    "measure": "6개월 1회",
+    "exam": "12개월 1회"
+   },
+   "dangerous": {
+    "class": "제4류 제2석유류",
+    "name": "아크릴산",
+    "qty": "1000 L",
+    "conf": "l"
+   },
+   "gas": null,
+   "env": {
+    "air": "n",
+    "water": "n",
+    "waste": "y",
+    "note": "폐산 — 지정폐기물"
+   },
+   "hwapyeong": {
+    "status": "기존화학물질",
+    "register": "등록대상(연 1톤 이상 제조·수입)",
+    "jungjeom": "?"
+   },
+   "duties": [
+    "MSDS 작성·게시 및 제공(산안법 §110·§114)",
+    "작업환경측정 6개월 1회(노출기준 1/2 미만 2회 연속 시 연 1회)",
+    "특수건강진단 12개월 1회(관리대상유해물질)",
+    "유해화학물질 표시·용기 포장(화관법 §16) 및 취급기준·보호구(§13·§14)",
+    "유해화학물질 영업허가 또는 영업신고 대상 확인(§28)",
+    "취급시설 설치·정기검사(§24)",
+    "화학사고예방관리계획서 — 하위 규정수량 5톤 이상 취급 시 작성·제출(화관법 §23)",
+    "위험물 저장·취급 기준 및 지정수량 배수 관리(위험물안전관리법)",
+    "중합 억제제·저장온도 관리",
+    "국소배기장치",
+    "내산성 보호구"
+   ],
+   "note": "사고대비물질(25% 이상 함유 혼합물) 하위 5톤/상위 40톤. 동결·중합 시 용기 파열 위험.",
+   "links": [
+    {
+     "label": "NCIS 화학물질정보",
+     "url": "https://ncis.nier.go.kr/"
+    },
+    {
+     "label": "KOSHA MSDS 검색",
+     "url": "https://msds.kosha.or.kr/MSDSInfo/"
+    },
+    {
+     "label": "PubChem",
+     "url": "https://pubchem.ncbi.nlm.nih.gov/#query=79-10-7"
+    },
+    {
+     "label": "화관법",
+     "url": "https://www.law.go.kr/법령/화학물질관리법"
+    },
+    {
+     "label": "산안규칙 별표12",
+     "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
+    }
+   ]
+  },
+  {
+   "id": "7664-93-9",
+   "ko": "황산",
+   "en": "Sulfuric acid",
+   "cas": "7664-93-9",
+   "aliases": [
+    "sulfuric acid",
+    "유산",
+    "oleum",
+    "발연황산"
+   ],
+   "group": "무기산",
+   "formula": "H2SO4",
+   "twa": "0.2 ㎎/㎥",
+   "stel": "0.6 ㎎/㎥",
+   "ghs": {
+    "signal": "위험",
+    "h": [
+     "H290",
+     "H314",
+     "H335"
+    ],
+    "note": "피부 부식성 1A — 금속 부식성"
+   },
+   "hwaryung": {
+    "toxic": "y",
+    "toxicConf": "h",
+    "regNo": null,
+    "limit": null,
+    "accident": {
+     "designated": true,
+     "pct": "10",
+     "lower": "5",
+     "upper": "400",
+     "star": false,
+     "no": 45
+    }
+   },
+   "sanan": {
+    "managed": "y",
+    "special": "y",
+    "specialPct": "0.1% 이상(pH 2.0 이하 강산)",
+    "measure": "6개월 1회",
+    "exam": "6개월 1회"
+   },
+   "dangerous": {
+    "class": "제6류 산화성 액체",
+    "name": "황산",
+    "qty": "300 kg",
+    "conf": "h"
+   },
+   "gas": null,
+   "env": {
+    "air": "n",
+    "water": "y",
+    "waste": "y",
+    "note": "특정수질유해물질(pH) · 폐산 지정폐기물"
+   },
+   "hwapyeong": {
+    "status": "기존화학물질",
+    "register": "등록대상(연 1톤 이상 제조·수입)",
+    "jungjeom": "?"
+   },
+   "duties": [
+    "MSDS 작성·게시 및 제공(산안법 §110·§114)",
+    "작업환경측정 6개월 1회(노출기준 1/2 미만 2회 연속 시 연 1회)",
+    "특수건강진단 6개월 1회(특별관리물질)",
+    "특별관리물질 취급일지 작성·비치(안전보건규칙 §439) 및 근로자 고지(§440)",
+    "임시·단시간 작업도 작업환경측정 실시",
+    "유해화학물질 표시·용기 포장(화관법 §16) 및 취급기준·보호구(§13·§14)",
+    "유해화학물질 영업허가 또는 영업신고 대상 확인(§28)",
+    "취급시설 설치·정기검사(§24)",
+    "화학사고예방관리계획서 — 하위 규정수량 5톤 이상 취급 시 작성·제출(화관법 §23)",
+    "위험물 저장·취급 기준 및 지정수량 배수 관리(위험물안전관리법)",
+    "특별관리물질 취급일지",
+    "내산성 배관·탱크",
+    "희석 시 물에 산을 넣기(역순 금지)",
+    "중화·누출 대응 자재"
+   ],
+   "note": "사고대비물질(10% 이상 함유 혼합물) 하위 5톤/상위 400톤. 노출기준은 흉곽성 분진 기준(0.2 ㎎/㎥)입니다.",
+   "links": [
+    {
+     "label": "NCIS 화학물질정보",
+     "url": "https://ncis.nier.go.kr/"
+    },
+    {
+     "label": "KOSHA MSDS 검색",
+     "url": "https://msds.kosha.or.kr/MSDSInfo/"
+    },
+    {
+     "label": "PubChem",
+     "url": "https://pubchem.ncbi.nlm.nih.gov/#query=7664-93-9"
+    },
+    {
+     "label": "화관법",
+     "url": "https://www.law.go.kr/법령/화학물질관리법"
+    },
+    {
+     "label": "산안규칙 별표12",
+     "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
+    }
+   ]
+  },
+  {
+   "id": "7647-01-0",
+   "ko": "염화수소",
+   "en": "Hydrogen chloride",
+   "cas": "7647-01-0",
+   "aliases": [
+    "염산",
+    "hydrogen chloride",
+    "hydrochloric acid",
+    "염화수소"
+   ],
+   "group": "무기산",
+   "formula": "HCl",
+   "twa": "1 ppm",
+   "stel": "2 ppm",
+   "ghs": {
+    "signal": "위험",
+    "h": [
+     "H280",
+     "H314",
+     "H331",
+     "H335"
+    ],
+    "note": "가스(무수) 및 수용액(염산) — 부식성·흡입 독성"
+   },
+   "hwaryung": {
+    "toxic": "y",
+    "toxicConf": "h",
+    "regNo": null,
+    "limit": null,
+    "accident": {
+     "designated": true,
+     "pct": "10",
+     "lower": "5",
+     "upper": "40",
+     "star": true,
+     "no": 42
+    }
+   },
+   "sanan": {
+    "managed": "y",
+    "special": "n",
+    "specialPct": null,
+    "measure": "6개월 1회",
+    "exam": "12개월 1회"
+   },
+   "dangerous": null,
+   "gas": {
+    "toxic": true,
+    "flammable": false
+   },
+   "env": {
+    "air": "y",
+    "water": "y",
+    "waste": "y",
+    "note": "특정대기유해물질(염화수소) · 폐산 지정폐기물 — 수용액은 수질 항목 확인"
+   },
+   "hwapyeong": {
+    "status": "기존화학물질",
+    "register": "등록대상(연 1톤 이상 제조·수입)",
+    "jungjeom": "?"
+   },
+   "duties": [
+    "MSDS 작성·게시 및 제공(산안법 §110·§114)",
+    "작업환경측정 6개월 1회(노출기준 1/2 미만 2회 연속 시 연 1회)",
+    "특수건강진단 12개월 1회(관리대상유해물질)",
+    "유해화학물질 표시·용기 포장(화관법 §16) 및 취급기준·보호구(§13·§14)",
+    "유해화학물질 영업허가 또는 영업신고 대상 확인(§28)",
+    "취급시설 설치·정기검사(§24)",
+    "화학사고예방관리계획서 — 하위 규정수량 5톤 이상 취급 시 작성·제출(화관법 §23)",
+    "고압가스 저장·취급·검사 기준(고압가스 안전관리법)",
+    "국소배기장치",
+    "내산성 보호구",
+    "가스검지기(무수)"
+   ],
+   "note": "사고대비물질(10% 이상 함유 혼합물) 하위 5톤(20톤*)/상위 40톤(400톤*) — 함량 구간별 수량은 별표 비고를 확인하세요.",
+   "links": [
+    {
+     "label": "NCIS 화학물질정보",
+     "url": "https://ncis.nier.go.kr/"
+    },
+    {
+     "label": "KOSHA MSDS 검색",
+     "url": "https://msds.kosha.or.kr/MSDSInfo/"
+    },
+    {
+     "label": "PubChem",
+     "url": "https://pubchem.ncbi.nlm.nih.gov/#query=7647-01-0"
+    },
+    {
+     "label": "화관법",
+     "url": "https://www.law.go.kr/법령/화학물질관리법"
+    },
+    {
+     "label": "산안규칙 별표12",
+     "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
+    }
+   ]
+  },
+  {
+   "id": "7697-37-2",
+   "ko": "질산",
+   "en": "Nitric acid",
+   "cas": "7697-37-2",
+   "aliases": [
+    "nitric acid",
+    "초강수",
+    "발연질산"
+   ],
+   "group": "무기산",
+   "formula": "HNO3",
+   "twa": "2 ppm",
+   "stel": "4 ppm",
+   "ghs": {
+    "signal": "위험",
+    "h": [
+     "H272",
+     "H290",
+     "H314",
+     "H331"
+    ],
+    "note": "산화성 액체 3 — 부식성·흡입 독성"
+   },
+   "hwaryung": {
+    "toxic": "y",
+    "toxicConf": "h",
+    "regNo": null,
+    "limit": null,
+    "accident": {
+     "designated": true,
+     "pct": "10",
+     "lower": "5",
+     "upper": "400",
+     "star": false,
+     "no": 46
+    }
+   },
+   "sanan": {
+    "managed": "y",
+    "special": "n",
+    "specialPct": null,
+    "measure": "6개월 1회",
+    "exam": "12개월 1회"
+   },
+   "dangerous": {
+    "class": "제6류 산화성 액체",
+    "name": "질산",
+    "qty": "300 kg",
+    "conf": "h"
+   },
+   "gas": null,
+   "env": {
+    "air": "n",
+    "water": "y",
+    "waste": "y",
+    "note": "특정수질유해물질(질산성질소) · 폐산 지정폐기물"
+   },
+   "hwapyeong": {
+    "status": "기존화학물질",
+    "register": "등록대상(연 1톤 이상 제조·수입)",
+    "jungjeom": "?"
+   },
+   "duties": [
+    "MSDS 작성·게시 및 제공(산안법 §110·§114)",
+    "작업환경측정 6개월 1회(노출기준 1/2 미만 2회 연속 시 연 1회)",
+    "특수건강진단 12개월 1회(관리대상유해물질)",
+    "유해화학물질 표시·용기 포장(화관법 §16) 및 취급기준·보호구(§13·§14)",
+    "유해화학물질 영업허가 또는 영업신고 대상 확인(§28)",
+    "취급시설 설치·정기검사(§24)",
+    "화학사고예방관리계획서 — 하위 규정수량 5톤 이상 취급 시 작성·제출(화관법 §23)",
+    "위험물 저장·취급 기준 및 지정수량 배수 관리(위험물안전관리법)",
+    "내산성 재질(스테인리스 사용 금지)",
+    "국소배기장치",
+    "유기물 혼촉 금지"
+   ],
+   "note": "사고대비물질(10% 이상 함유 혼합물) 하위 5톤/상위 400톤. 유기물과 접촉 시 자연발화·폭발 위험.",
+   "links": [
+    {
+     "label": "NCIS 화학물질정보",
+     "url": "https://ncis.nier.go.kr/"
+    },
+    {
+     "label": "KOSHA MSDS 검색",
+     "url": "https://msds.kosha.or.kr/MSDSInfo/"
+    },
+    {
+     "label": "PubChem",
+     "url": "https://pubchem.ncbi.nlm.nih.gov/#query=7697-37-2"
+    },
+    {
+     "label": "화관법",
+     "url": "https://www.law.go.kr/법령/화학물질관리법"
+    },
+    {
+     "label": "산안규칙 별표12",
+     "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
+    }
+   ]
+  },
+  {
+   "id": "7664-39-3",
+   "ko": "불화수소",
+   "en": "Hydrogen fluoride, as F",
+   "cas": "7664-39-3",
+   "aliases": [
+    "불산",
+    "hydrogen fluoride",
+    "hydrofluoric acid",
+    "HF"
+   ],
+   "group": "무기산",
+   "formula": "HF",
+   "twa": "0.5 ppm",
+   "stel": "C 3 ppm ppm",
+   "ghs": {
+    "signal": "위험",
+    "h": [
+     "H280",
+     "H300",
+     "H310",
+     "H314",
+     "H330"
+    ],
+    "note": "급성 독성 1(경구·경피·흡입) — 피부 부식성"
+   },
+   "hwaryung": {
+    "toxic": "y",
+    "toxicConf": "h",
+    "regNo": null,
+    "limit": null,
+    "accident": {
+     "designated": true,
+     "pct": "1",
+     "lower": "0.4",
+     "upper": "2",
+     "star": true,
+     "no": 43
+    }
+   },
+   "sanan": {
+    "managed": "y",
+    "special": "n",
+    "specialPct": null,
+    "measure": "6개월 1회",
+    "exam": "12개월 1회"
+   },
+   "dangerous": null,
+   "gas": {
+    "toxic": true,
+    "flammable": false
+   },
+   "env": {
+    "air": "y",
+    "water": "y",
+    "waste": "y",
+    "note": "특정대기유해물질 · 불소화합물 수질 기준"
+   },
+   "hwapyeong": {
+    "status": "기존화학물질",
+    "register": "등록대상(연 1톤 이상 제조·수입)",
+    "jungjeom": "?"
+   },
+   "duties": [
+    "MSDS 작성·게시 및 제공(산안법 §110·§114)",
+    "작업환경측정 6개월 1회(노출기준 1/2 미만 2회 연속 시 연 1회)",
+    "특수건강진단 12개월 1회(관리대상유해물질)",
+    "유해화학물질 표시·용기 포장(화관법 §16) 및 취급기준·보호구(§13·§14)",
+    "유해화학물질 영업허가 또는 영업신고 대상 확인(§28)",
+    "취급시설 설치·정기검사(§24)",
+    "화학사고예방관리계획서 — 하위 규정수량 0.4톤 이상 취급 시 작성·제출(화관법 §23)",
+    "고압가스 저장·취급·검사 기준(고압가스 안전관리법)",
+    "밀폐·국소배기",
+    "불산 전용 보호구(불소화물 비산 방지)",
+    "글루콘산칼슘 응급 비치",
+    "피부 접촉 즉시 세척·의료조치"
+   ],
+   "note": "사고대비물질(1% 이상 함유 혼합물) 하위 0.4톤(4톤*)/상위 2톤(20톤*). 소량 접촉도 지연성 전신중독 — 응급체계 필수.",
+   "links": [
+    {
+     "label": "NCIS 화학물질정보",
+     "url": "https://ncis.nier.go.kr/"
+    },
+    {
+     "label": "KOSHA MSDS 검색",
+     "url": "https://msds.kosha.or.kr/MSDSInfo/"
+    },
+    {
+     "label": "PubChem",
+     "url": "https://pubchem.ncbi.nlm.nih.gov/#query=7664-39-3"
+    },
+    {
+     "label": "화관법",
+     "url": "https://www.law.go.kr/법령/화학물질관리법"
+    },
+    {
+     "label": "산안규칙 별표12",
+     "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
+    }
+   ]
+  },
+  {
+   "id": "7664-38-2",
+   "ko": "인산",
+   "en": "Phosphoric acid",
+   "cas": "7664-38-2",
+   "aliases": [
+    "phosphoric acid",
+    "오르토인산"
+   ],
+   "group": "무기산",
+   "formula": "H3PO4",
+   "twa": "1 ㎎/㎥",
+   "stel": "3 ㎎/㎥",
+   "ghs": {
+    "signal": "위험",
+    "h": [
+     "H290",
+     "H314"
+    ],
+    "note": "피부 부식성 1B — 금속 부식성"
+   },
+   "hwaryung": {
+    "toxic": "y",
+    "toxicConf": "m",
+    "regNo": null,
+    "limit": null,
+    "accident": {
+     "designated": false
+    }
+   },
+   "sanan": {
+    "managed": "y",
+    "special": "n",
+    "specialPct": null,
+    "measure": "6개월 1회",
+    "exam": "12개월 1회"
+   },
+   "dangerous": null,
+   "gas": null,
+   "env": {
+    "air": "n",
+    "water": "y",
+    "waste": "y",
+    "note": "폐산 — 지정폐기물 · 수질(총인) 관리"
+   },
+   "hwapyeong": {
+    "status": "기존화학물질",
+    "register": "등록대상(연 1톤 이상 제조·수입)",
+    "jungjeom": "?"
+   },
+   "duties": [
+    "MSDS 작성·게시 및 제공(산안법 §110·§114)",
+    "작업환경측정 6개월 1회(노출기준 1/2 미만 2회 연속 시 연 1회)",
+    "특수건강진단 12개월 1회(관리대상유해물질)",
+    "유해화학물질 표시·용기 포장(화관법 §16) 및 취급기준·보호구(§13·§14)",
+    "유해화학물질 영업허가 또는 영업신고 대상 확인(§28)",
+    "취급시설 설치·정기검사(§24)",
+    "내산성 보호구",
+    "국소배기장치"
+   ],
+   "note": "금속 표면처리·식품첨가물 공정에서 사용. 인산 미스트 노출을 확인하세요.",
+   "links": [
+    {
+     "label": "NCIS 화학물질정보",
+     "url": "https://ncis.nier.go.kr/"
+    },
+    {
+     "label": "KOSHA MSDS 검색",
+     "url": "https://msds.kosha.or.kr/MSDSInfo/"
+    },
+    {
+     "label": "PubChem",
+     "url": "https://pubchem.ncbi.nlm.nih.gov/#query=7664-38-2"
+    },
+    {
+     "label": "화관법",
+     "url": "https://www.law.go.kr/법령/화학물질관리법"
+    },
+    {
+     "label": "산안규칙 별표12",
+     "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
+    }
+   ]
+  },
+  {
+   "id": "7722-84-1",
+   "ko": "과산화수소",
+   "en": "Hydrogen peroxide",
+   "cas": "7722-84-1",
+   "aliases": [
+    "hydrogen peroxide",
+    "H2O2",
+    "과산화수소수"
+   ],
+   "group": "과산화물",
+   "formula": "H2O2",
+   "twa": "1 ppm",
+   "stel": null,
+   "ghs": {
+    "signal": "위험",
+    "h": [
+     "H271",
+     "H302",
+     "H315",
+     "H318",
+     "H335"
+    ],
+    "note": "산화성 액체 1 — 35% 이상 고농도는 폭발성 위험"
+   },
+   "hwaryung": {
+    "toxic": "y",
+    "toxicConf": "h",
+    "regNo": null,
+    "limit": null,
+    "accident": {
+     "designated": true,
+     "pct": "35",
+     "lower": "5",
+     "upper": "60",
+     "star": false,
+     "no": 61
+    }
+   },
+   "sanan": {
+    "managed": "y",
+    "special": "n",
+    "specialPct": null,
+    "measure": "6개월 1회",
+    "exam": "12개월 1회"
+   },
+   "dangerous": {
+    "class": "제6류 산화성 액체",
+    "name": "과산화수소",
+    "qty": "300 kg",
+    "conf": "h"
+   },
+   "gas": null,
+   "env": {
+    "air": "n",
+    "water": "n",
+    "waste": "y",
+    "note": "폐산·폐알칼리 지정폐기물(농도 기준)"
+   },
+   "hwapyeong": {
+    "status": "기존화학물질",
+    "register": "등록대상(연 1톤 이상 제조·수입)",
+    "jungjeom": "?"
+   },
+   "duties": [
+    "MSDS 작성·게시 및 제공(산안법 §110·§114)",
+    "작업환경측정 6개월 1회(노출기준 1/2 미만 2회 연속 시 연 1회)",
+    "특수건강진단 12개월 1회(관리대상유해물질)",
+    "유해화학물질 표시·용기 포장(화관법 §16) 및 취급기준·보호구(§13·§14)",
+    "유해화학물질 영업허가 또는 영업신고 대상 확인(§28)",
+    "취급시설 설치·정기검사(§24)",
+    "화학사고예방관리계획서 — 하위 규정수량 5톤 이상 취급 시 작성·제출(화관법 §23)",
+    "위험물 저장·취급 기준 및 지정수량 배수 관리(위험물안전관리법)",
+    "환기(산소 발생)",
+    "유기물·금속분진 혼촉 금지",
+    "전용 용기(통기구)"
+   ],
+   "note": "사고대비물질(35% 이상 함유 혼합물) 하위 5톤/상위 60톤. 분해 시 산소 발생 — 밀폐 용기 압력 상승.",
+   "links": [
+    {
+     "label": "NCIS 화학물질정보",
+     "url": "https://ncis.nier.go.kr/"
+    },
+    {
+     "label": "KOSHA MSDS 검색",
+     "url": "https://msds.kosha.or.kr/MSDSInfo/"
+    },
+    {
+     "label": "PubChem",
+     "url": "https://pubchem.ncbi.nlm.nih.gov/#query=7722-84-1"
+    },
+    {
+     "label": "화관법",
+     "url": "https://www.law.go.kr/법령/화학물질관리법"
+    },
+    {
+     "label": "산안규칙 별표12",
+     "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
+    }
+   ]
+  },
+  {
+   "id": "1310-73-2",
+   "ko": "수산화나트륨",
+   "en": "Sodium hydroxide",
+   "cas": "1310-73-2",
+   "aliases": [
+    "가성소다",
+    "sodium hydroxide",
+    "NaOH",
+    "수산화소다"
+   ],
+   "group": "알칼리",
+   "formula": "NaOH",
+   "twa": null,
+   "stel": "C 2 ㎎/㎥",
+   "ghs": {
+    "signal": "위험",
+    "h": [
+     "H290",
+     "H314"
+    ],
+    "note": "피부 부식성 1A — 최고노출기준(C) 2 ㎎/㎥"
+   },
+   "hwaryung": {
+    "toxic": "y",
+    "toxicConf": "m",
+    "regNo": null,
+    "limit": null,
+    "accident": {
+     "designated": false
+    }
+   },
+   "sanan": {
+    "managed": "y",
+    "special": "n",
+    "specialPct": null,
+    "measure": "6개월 1회",
+    "exam": "12개월 1회"
+   },
+   "dangerous": null,
+   "gas": null,
+   "env": {
+    "air": "n",
+    "water": "y",
+    "waste": "y",
+    "note": "폐알칼리 — 지정폐기물(pH 12.5 이상)"
+   },
+   "hwapyeong": {
+    "status": "기존화학물질",
+    "register": "등록대상(연 1톤 이상 제조·수입)",
+    "jungjeom": "?"
+   },
+   "duties": [
+    "MSDS 작성·게시 및 제공(산안법 §110·§114)",
+    "작업환경측정 6개월 1회(노출기준 1/2 미만 2회 연속 시 연 1회)",
+    "특수건강진단 12개월 1회(관리대상유해물질)",
+    "유해화학물질 표시·용기 포장(화관법 §16) 및 취급기준·보호구(§13·§14)",
+    "유해화학물질 영업허가 또는 영업신고 대상 확인(§28)",
+    "취급시설 설치·정기검사(§24)",
+    "알칼리 전용 보호구",
+    "국소배기장치(분말·플레이크)",
+    "물 첨가 시 발열 주의"
+   ],
+   "note": "노출기준은 천장값(C) 2 ㎎/㎥ — 순간 고농도 노출을 관리해야 합니다.",
+   "links": [
+    {
+     "label": "NCIS 화학물질정보",
+     "url": "https://ncis.nier.go.kr/"
+    },
+    {
+     "label": "KOSHA MSDS 검색",
+     "url": "https://msds.kosha.or.kr/MSDSInfo/"
+    },
+    {
+     "label": "PubChem",
+     "url": "https://pubchem.ncbi.nlm.nih.gov/#query=1310-73-2"
+    },
+    {
+     "label": "화관법",
+     "url": "https://www.law.go.kr/법령/화학물질관리법"
+    },
+    {
+     "label": "산안규칙 별표12",
+     "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
+    }
+   ]
+  },
+  {
+   "id": "1310-58-3",
+   "ko": "수산화칼륨",
+   "en": "Potassium hydroxide",
+   "cas": "1310-58-3",
+   "aliases": [
+    "가성칼리",
+    "potassium hydroxide",
+    "KOH"
+   ],
+   "group": "알칼리",
+   "formula": "KOH",
+   "twa": null,
+   "stel": "C 2 ㎎/㎥",
+   "ghs": {
+    "signal": "위험",
+    "h": [
+     "H290",
+     "H302",
+     "H314"
+    ],
+    "note": "피부 부식성 1A — 경구 독성"
+   },
+   "hwaryung": {
+    "toxic": "y",
+    "toxicConf": "m",
+    "regNo": null,
+    "limit": null,
+    "accident": {
+     "designated": false
+    }
+   },
+   "sanan": {
+    "managed": "y",
+    "special": "n",
+    "specialPct": null,
+    "measure": "6개월 1회",
+    "exam": "12개월 1회"
+   },
+   "dangerous": null,
+   "gas": null,
+   "env": {
+    "air": "n",
+    "water": "n",
+    "waste": "y",
+    "note": "폐알칼리 — 지정폐기물"
+   },
+   "hwapyeong": {
+    "status": "기존화학물질",
+    "register": "등록대상(연 1톤 이상 제조·수입)",
+    "jungjeom": "?"
+   },
+   "duties": [
+    "MSDS 작성·게시 및 제공(산안법 §110·§114)",
+    "작업환경측정 6개월 1회(노출기준 1/2 미만 2회 연속 시 연 1회)",
+    "특수건강진단 12개월 1회(관리대상유해물질)",
+    "유해화학물질 표시·용기 포장(화관법 §16) 및 취급기준·보호구(§13·§14)",
+    "유해화학물질 영업허가 또는 영업신고 대상 확인(§28)",
+    "취급시설 설치·정기검사(§24)",
+    "알칼리 전용 보호구",
+    "국소배기장치"
+   ],
+   "note": "알루미늄과 반응해 수소 발생 — 용기 재질 확인.",
+   "links": [
+    {
+     "label": "NCIS 화학물질정보",
+     "url": "https://ncis.nier.go.kr/"
+    },
+    {
+     "label": "KOSHA MSDS 검색",
+     "url": "https://msds.kosha.or.kr/MSDSInfo/"
+    },
+    {
+     "label": "PubChem",
+     "url": "https://pubchem.ncbi.nlm.nih.gov/#query=1310-58-3"
+    },
+    {
+     "label": "화관법",
+     "url": "https://www.law.go.kr/법령/화학물질관리법"
+    },
+    {
+     "label": "산안규칙 별표12",
+     "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
+    }
+   ]
+  },
+  {
+   "id": "7664-41-7",
+   "ko": "암모니아",
+   "en": "Ammonia",
+   "cas": "7664-41-7",
+   "aliases": [
+    "ammonia",
+    "무수암모니아",
+    "NH3"
+   ],
+   "group": "가스",
+   "formula": "NH3",
+   "twa": "25 ppm",
+   "stel": "35 ppm",
+   "ghs": {
+    "signal": "위험",
+    "h": [
+     "H221",
+     "H280",
+     "H314",
+     "H331",
+     "H400",
+     "H410"
+    ],
+    "note": "가연성·독성 가스 — 부식성"
+   },
+   "hwaryung": {
+    "toxic": "y",
+    "toxicConf": "h",
+    "regNo": null,
+    "limit": null,
+    "accident": {
+     "designated": true,
+     "pct": "10",
+     "lower": "2",
+     "upper": "40",
+     "star": true,
+     "no": 44
+    }
+   },
+   "sanan": {
+    "managed": "y",
+    "special": "n",
+    "specialPct": null,
+    "measure": "6개월 1회",
+    "exam": "12개월 1회"
+   },
+   "dangerous": {
+    "class": "고압가스",
+    "name": "액화가스(독성·가연성)",
+    "qty": "—",
+    "conf": "h"
+   },
+   "gas": {
+    "toxic": true,
+    "flammable": true
+   },
+   "env": {
+    "air": "y",
+    "water": "y",
+    "waste": "n",
+    "note": "특정대기유해물질(암모니아) · 수질(총질소)"
+   },
+   "hwapyeong": {
+    "status": "기존화학물질",
+    "register": "등록대상(연 1톤 이상 제조·수입)",
+    "jungjeom": "?"
+   },
+   "duties": [
+    "MSDS 작성·게시 및 제공(산안법 §110·§114)",
+    "작업환경측정 6개월 1회(노출기준 1/2 미만 2회 연속 시 연 1회)",
+    "특수건강진단 12개월 1회(관리대상유해물질)",
+    "유해화학물질 표시·용기 포장(화관법 §16) 및 취급기준·보호구(§13·§14)",
+    "유해화학물질 영업허가 또는 영업신고 대상 확인(§28)",
+    "취급시설 설치·정기검사(§24)",
+    "화학사고예방관리계획서 — 하위 규정수량 2톤 이상 취급 시 작성·제출(화관법 §23)",
+    "위험물 저장·취급 기준 및 지정수량 배수 관리(위험물안전관리법)",
+    "고압가스 저장·취급·검사 기준(고압가스 안전관리법)",
+    "가스검지기·경보",
+    "냉동설비 정기검사",
+    "방독마스크·송기마스크",
+    "비상 방류조"
+   ],
+   "note": "사고대비물질(10% 이상 함유 혼합물) 하위 2톤(20톤*)/상위 40톤(400톤*). 냉동·요소수·탈황 설비에서 대량 취급 — 화학사고예방관리계획서 대상 여부를 확인하세요.",
+   "links": [
+    {
+     "label": "NCIS 화학물질정보",
+     "url": "https://ncis.nier.go.kr/"
+    },
+    {
+     "label": "KOSHA MSDS 검색",
+     "url": "https://msds.kosha.or.kr/MSDSInfo/"
+    },
+    {
+     "label": "PubChem",
+     "url": "https://pubchem.ncbi.nlm.nih.gov/#query=7664-41-7"
+    },
+    {
+     "label": "화관법",
+     "url": "https://www.law.go.kr/법령/화학물질관리법"
+    },
+    {
+     "label": "산안규칙 별표12",
+     "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
+    }
+   ]
+  },
+  {
+   "id": "7782-50-5",
+   "ko": "염소",
+   "en": "Chlorine",
+   "cas": "7782-50-5",
+   "aliases": [
+    "chlorine",
+    "Cl2",
+    "액화염소"
+   ],
+   "group": "가스",
+   "formula": "Cl2",
+   "twa": "0.5 ppm",
+   "stel": "1 ppm",
+   "ghs": {
+    "signal": "위험",
+    "h": [
+     "H270",
+     "H280",
+     "H315",
+     "H319",
+     "H330",
+     "H335",
+     "H400"
+    ],
+    "note": "산화성 가스 — 급성흡입독성 1"
+   },
+   "hwaryung": {
+    "toxic": "y",
+    "toxicConf": "h",
+    "regNo": null,
+    "limit": null,
+    "accident": {
+     "designated": true,
+     "pct": "25",
+     "lower": "4",
+     "upper": "20",
+     "star": false,
+     "no": 49
+    }
+   },
+   "sanan": {
+    "managed": "y",
+    "special": "n",
+    "specialPct": null,
+    "measure": "6개월 1회",
+    "exam": "12개월 1회"
+   },
+   "dangerous": {
+    "class": "고압가스",
+    "name": "액화가스(독성)",
+    "qty": "—",
+    "conf": "h"
+   },
+   "gas": {
+    "toxic": true,
+    "flammable": false
+   },
+   "env": {
+    "air": "y",
+    "water": "y",
+    "waste": "n",
+    "note": "특정대기유해물질(염소) — 잔류염소 수질 기준"
+   },
+   "hwapyeong": {
+    "status": "기존화학물질",
+    "register": "등록대상(연 1톤 이상 제조·수입)",
+    "jungjeom": "?"
+   },
+   "duties": [
+    "MSDS 작성·게시 및 제공(산안법 §110·§114)",
+    "작업환경측정 6개월 1회(노출기준 1/2 미만 2회 연속 시 연 1회)",
+    "특수건강진단 12개월 1회(관리대상유해물질)",
+    "유해화학물질 표시·용기 포장(화관법 §16) 및 취급기준·보호구(§13·§14)",
+    "유해화학물질 영업허가 또는 영업신고 대상 확인(§28)",
+    "취급시설 설치·정기검사(§24)",
+    "화학사고예방관리계획서 — 하위 규정수량 4톤 이상 취급 시 작성·제출(화관법 §23)",
+    "위험물 저장·취급 기준 및 지정수량 배수 관리(위험물안전관리법)",
+    "고압가스 저장·취급·검사 기준(고압가스 안전관리법)",
+    "가스검지기·경보",
+    "중화설비(알칼리 스크러버)",
+    "방독마스크·송기마스크",
+    "정기검사"
+   ],
+   "note": "사고대비물질(25% 이상 함유 혼합물) 하위 4톤/상위 20톤. 정수·표백 공정 대량 취급 — 비상조치계획 필수.",
+   "links": [
+    {
+     "label": "NCIS 화학물질정보",
+     "url": "https://ncis.nier.go.kr/"
+    },
+    {
+     "label": "KOSHA MSDS 검색",
+     "url": "https://msds.kosha.or.kr/MSDSInfo/"
+    },
+    {
+     "label": "PubChem",
+     "url": "https://pubchem.ncbi.nlm.nih.gov/#query=7782-50-5"
+    },
+    {
+     "label": "화관법",
+     "url": "https://www.law.go.kr/법령/화학물질관리법"
+    },
+    {
+     "label": "산안규칙 별표12",
+     "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
+    }
+   ]
+  },
+  {
+   "id": "7783-06-4",
+   "ko": "황화수소",
+   "en": "Hydrogen sulfide",
+   "cas": "7783-06-4",
+   "aliases": [
+    "hydrogen sulfide",
+    "H2S",
+    "황화수소가스"
+   ],
+   "group": "가스",
+   "formula": "H2S",
+   "twa": "10 ppm",
+   "stel": "15 ppm",
+   "ghs": {
+    "signal": "위험",
+    "h": [
+     "H220",
+     "H280",
+     "H330",
+     "H400"
+    ],
+    "note": "급성흡입독성 1 — 후각 마비(냄새로 판단 불가)"
+   },
+   "hwaryung": {
+    "toxic": "y",
+    "toxicConf": "h",
+    "regNo": null,
+    "limit": null,
+    "accident": {
+     "designated": true,
+     "pct": "25",
+     "lower": "0.4",
+     "upper": "2",
+     "star": false,
+     "no": 50
+    }
+   },
+   "sanan": {
+    "managed": "y",
+    "special": "n",
+    "specialPct": null,
+    "measure": "6개월 1회",
+    "exam": "12개월 1회"
+   },
+   "dangerous": {
+    "class": "고압가스",
+    "name": "액화가스(독성·가연성)",
+    "qty": "—",
+    "conf": "h"
+   },
+   "gas": {
+    "toxic": true,
+    "flammable": true
+   },
+   "env": {
+    "air": "n",
+    "water": "y",
+    "waste": "n",
+    "note": "수질(황화물) — 배출허용기준 확인"
+   },
+   "hwapyeong": {
+    "status": "기존화학물질",
+    "register": "등록대상(연 1톤 이상 제조·수입)",
+    "jungjeom": "?"
+   },
+   "duties": [
+    "MSDS 작성·게시 및 제공(산안법 §110·§114)",
+    "작업환경측정 6개월 1회(노출기준 1/2 미만 2회 연속 시 연 1회)",
+    "특수건강진단 12개월 1회(관리대상유해물질)",
+    "유해화학물질 표시·용기 포장(화관법 §16) 및 취급기준·보호구(§13·§14)",
+    "유해화학물질 영업허가 또는 영업신고 대상 확인(§28)",
+    "취급시설 설치·정기검사(§24)",
+    "화학사고예방관리계획서 — 하위 규정수량 0.4톤 이상 취급 시 작성·제출(화관법 §23)",
+    "위험물 저장·취급 기준 및 지정수량 배수 관리(위험물안전관리법)",
+    "고압가스 저장·취급·검사 기준(고압가스 안전관리법)",
+    "고정식 가스검지기·경보",
+    "밀폐공간 작업허가·감시인",
+    "송기마스크(비상용)",
+    "하수·슬러지 작업 환기"
+   ],
+   "note": "사고대비물질(25% 이상 함유 혼합물) 하위 0.4톤/상위 2톤. 100 ppm 이상에서 후각이 마비되어 즉시 사망 위험 — 밀폐공간 진입 전 측정 필수.",
+   "links": [
+    {
+     "label": "NCIS 화학물질정보",
+     "url": "https://ncis.nier.go.kr/"
+    },
+    {
+     "label": "KOSHA MSDS 검색",
+     "url": "https://msds.kosha.or.kr/MSDSInfo/"
+    },
+    {
+     "label": "PubChem",
+     "url": "https://pubchem.ncbi.nlm.nih.gov/#query=7783-06-4"
+    },
+    {
+     "label": "화관법",
+     "url": "https://www.law.go.kr/법령/화학물질관리법"
+    },
+    {
+     "label": "산안규칙 별표12",
+     "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
+    }
+   ]
+  },
+  {
+   "id": "7446-09-5",
+   "ko": "이산화황",
+   "en": "Sulfur dioxide",
+   "cas": "7446-09-5",
+   "aliases": [
+    "sulfur dioxide",
+    "SO2",
+    "아황산가스"
+   ],
+   "group": "가스",
+   "formula": "SO2",
+   "twa": "2 ppm",
+   "stel": "5 ppm",
+   "ghs": {
+    "signal": "위험",
+    "h": [
+     "H280",
+     "H314",
+     "H331"
+    ],
+    "note": "액화 독성가스 — 부식성"
+   },
+   "hwaryung": {
+    "toxic": "y",
+    "toxicConf": "h",
+    "regNo": null,
+    "limit": null,
+    "accident": {
+     "designated": false
+    }
+   },
+   "sanan": {
+    "managed": "y",
+    "special": "n",
+    "specialPct": null,
+    "measure": "6개월 1회",
+    "exam": "12개월 1회"
+   },
+   "dangerous": {
+    "class": "고압가스",
+    "name": "액화가스(독성)",
+    "qty": "—",
+    "conf": "m"
+   },
+   "gas": {
+    "toxic": true,
+    "flammable": false
+   },
+   "env": {
+    "air": "n",
+    "water": "n",
+    "waste": "n",
+    "note": "대기오염물질(황산화물) 배출시설 관리"
+   },
+   "hwapyeong": {
+    "status": "기존화학물질",
+    "register": "등록대상(연 1톤 이상 제조·수입)",
+    "jungjeom": "?"
+   },
+   "duties": [
+    "MSDS 작성·게시 및 제공(산안법 §110·§114)",
+    "작업환경측정 6개월 1회(노출기준 1/2 미만 2회 연속 시 연 1회)",
+    "특수건강진단 12개월 1회(관리대상유해물질)",
+    "유해화학물질 표시·용기 포장(화관법 §16) 및 취급기준·보호구(§13·§14)",
+    "유해화학물질 영업허가 또는 영업신고 대상 확인(§28)",
+    "취급시설 설치·정기검사(§24)",
+    "위험물 저장·취급 기준 및 지정수량 배수 관리(위험물안전관리법)",
+    "고압가스 저장·취급·검사 기준(고압가스 안전관리법)",
+    "가스검지기",
+    "중화 스크러버",
+    "방독마스크"
+   ],
+   "note": "냉매·표백·살균 용도. 배관 부식과 누출 지점 점검이 핵심입니다.",
+   "links": [
+    {
+     "label": "NCIS 화학물질정보",
+     "url": "https://ncis.nier.go.kr/"
+    },
+    {
+     "label": "KOSHA MSDS 검색",
+     "url": "https://msds.kosha.or.kr/MSDSInfo/"
+    },
+    {
+     "label": "PubChem",
+     "url": "https://pubchem.ncbi.nlm.nih.gov/#query=7446-09-5"
+    },
+    {
+     "label": "화관법",
+     "url": "https://www.law.go.kr/법령/화학물질관리법"
+    },
+    {
+     "label": "산안규칙 별표12",
+     "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
+    }
+   ]
+  },
+  {
+   "id": "10102-44-0",
+   "ko": "이산화질소",
+   "en": "Nitrogen dioxide",
+   "cas": "10102-44-0",
+   "aliases": [
+    "nitrogen dioxide",
+    "NO2",
+    "사산화이질소",
+    "N2O4",
+    "10544-72-6"
+   ],
+   "group": "가스",
+   "formula": "NO2/N2O4",
+   "twa": "3 ppm",
+   "stel": "5 ppm",
+   "ghs": {
+    "signal": "위험",
+    "h": [
+     "H270",
+     "H280",
+     "H314",
+     "H330"
+    ],
+    "note": "액화 독성가스 — 지연성 폐부종"
+   },
+   "hwaryung": {
+    "toxic": "y",
+    "toxicConf": "h",
+    "regNo": null,
+    "limit": null,
+    "accident": {
+     "designated": false
+    }
+   },
+   "sanan": {
+    "managed": "y",
+    "special": "n",
+    "specialPct": null,
+    "measure": "6개월 1회",
+    "exam": "12개월 1회"
+   },
+   "dangerous": {
+    "class": "고압가스",
+    "name": "액화가스(독성·산화성)",
+    "qty": "—",
+    "conf": "m"
+   },
+   "gas": {
+    "toxic": true,
+    "flammable": false
+   },
+   "env": {
+    "air": "n",
+    "water": "n",
+    "waste": "n",
+    "note": "대기오염물질(질소산화물) 배출시설 관리"
+   },
+   "hwapyeong": {
+    "status": "기존화학물질",
+    "register": "등록대상(연 1톤 이상 제조·수입)",
+    "jungjeom": "?"
+   },
+   "duties": [
+    "MSDS 작성·게시 및 제공(산안법 §110·§114)",
+    "작업환경측정 6개월 1회(노출기준 1/2 미만 2회 연속 시 연 1회)",
+    "특수건강진단 12개월 1회(관리대상유해물질)",
+    "유해화학물질 표시·용기 포장(화관법 §16) 및 취급기준·보호구(§13·§14)",
+    "유해화학물질 영업허가 또는 영업신고 대상 확인(§28)",
+    "취급시설 설치·정기검사(§24)",
+    "위험물 저장·취급 기준 및 지정수량 배수 관리(위험물안전관리법)",
+    "고압가스 저장·취급·검사 기준(고압가스 안전관리법)",
+    "가스검지기",
+    "밀폐·국소배기",
+    "지연성 폐부종 관찰(노출 후 24~48시간)"
+   ],
+   "note": "노출 후 수 시간 뒤 폐부종이 나타날 수 있어 무증상이라도 의료 관찰이 필요합니다.",
+   "links": [
+    {
+     "label": "NCIS 화학물질정보",
+     "url": "https://ncis.nier.go.kr/"
+    },
+    {
+     "label": "KOSHA MSDS 검색",
+     "url": "https://msds.kosha.or.kr/MSDSInfo/"
+    },
+    {
+     "label": "PubChem",
+     "url": "https://pubchem.ncbi.nlm.nih.gov/#query=10102-44-0"
+    },
+    {
+     "label": "화관법",
+     "url": "https://www.law.go.kr/법령/화학물질관리법"
+    },
+    {
+     "label": "산안규칙 별표12",
+     "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
+    }
+   ]
+  },
+  {
+   "id": "630-08-0",
+   "ko": "일산화탄소",
+   "en": "Carbon monoxide",
+   "cas": "630-08-0",
+   "aliases": [
+    "carbon monoxide",
+    "CO",
+    "일산화탄소"
+   ],
+   "group": "가스",
+   "formula": "CO",
+   "twa": "30 ppm",
+   "stel": "200 ppm",
+   "ghs": {
+    "signal": "위험",
+    "h": [
+     "H220",
+     "H280",
+     "H331",
+     "H372"
+    ],
+    "note": "화학적 질식·특정표적장기독성(심장·중추신경)"
+   },
+   "hwaryung": {
+    "toxic": "y",
+    "toxicConf": "h",
+    "regNo": null,
+    "limit": null,
+    "accident": {
+     "designated": true,
+     "pct": "25",
+     "lower": "2",
+     "upper": "20",
+     "star": false,
+     "no": 36
+    }
+   },
+   "sanan": {
+    "managed": "y",
+    "special": "n",
+    "specialPct": null,
+    "measure": "6개월 1회",
+    "exam": "12개월 1회"
+   },
+   "dangerous": {
+    "class": "고압가스",
+    "name": "가스(독성·가연성)",
+    "qty": "—",
+    "conf": "h"
+   },
+   "gas": {
+    "toxic": true,
+    "flammable": true
+   },
+   "env": {
+    "air": "n",
+    "water": "n",
+    "waste": "n",
+    "note": "대기오염물질(일산화탄소) 배출시설 관리"
+   },
+   "hwapyeong": {
+    "status": "기존화학물질",
+    "register": "등록대상(연 1톤 이상 제조·수입)",
+    "jungjeom": "?"
+   },
+   "duties": [
+    "MSDS 작성·게시 및 제공(산안법 §110·§114)",
+    "작업환경측정 6개월 1회(노출기준 1/2 미만 2회 연속 시 연 1회)",
+    "특수건강진단 12개월 1회(관리대상유해물질)",
+    "유해화학물질 표시·용기 포장(화관법 §16) 및 취급기준·보호구(§13·§14)",
+    "유해화학물질 영업허가 또는 영업신고 대상 확인(§28)",
+    "취급시설 설치·정기검사(§24)",
+    "화학사고예방관리계획서 — 하위 규정수량 2톤 이상 취급 시 작성·제출(화관법 §23)",
+    "위험물 저장·취급 기준 및 지정수량 배수 관리(위험물안전관리법)",
+    "고압가스 저장·취급·검사 기준(고압가스 안전관리법)",
+    "CO 검지기·경보",
+    "환기",
+    "연소설비 불완전연소 관리"
+   ],
+   "note": "사고대비물질(25% 이상 함유 혼합물) 하위 2톤/상위 20톤. 무색·무취 — 검지기 없이는 감지 불가.",
+   "links": [
+    {
+     "label": "NCIS 화학물질정보",
+     "url": "https://ncis.nier.go.kr/"
+    },
+    {
+     "label": "KOSHA MSDS 검색",
+     "url": "https://msds.kosha.or.kr/MSDSInfo/"
+    },
+    {
+     "label": "PubChem",
+     "url": "https://pubchem.ncbi.nlm.nih.gov/#query=630-08-0"
+    },
+    {
+     "label": "화관법",
+     "url": "https://www.law.go.kr/법령/화학물질관리법"
+    },
+    {
+     "label": "산안규칙 별표12",
+     "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
+    }
+   ]
+  },
+  {
+   "id": "74-90-8",
+   "ko": "시안화수소",
+   "en": "Hydrogen cyanide",
+   "cas": "74-90-8",
+   "aliases": [
+    "hydrogen cyanide",
+    "HCN",
+    "청산",
+    "프루식애시드"
+   ],
+   "group": "가스",
+   "formula": "HCN",
+   "twa": null,
+   "stel": "C 4.7 ppm ppm",
+   "ghs": {
+    "signal": "위험",
+    "h": [
+     "H225",
+     "H280",
+     "H300",
+     "H310",
+     "H330",
+     "H410"
+    ],
+    "note": "급성 독성 1(경구·경피·흡입) — 혈액 독성"
+   },
+   "hwaryung": {
+    "toxic": "y",
+    "toxicConf": "h",
+    "regNo": null,
+    "limit": null,
+    "accident": {
+     "designated": true,
+     "pct": "1",
+     "lower": "0.6",
+     "upper": "3",
+     "star": false,
+     "no": 8
+    }
+   },
+   "sanan": {
+    "managed": "y",
+    "special": "n",
+    "specialPct": null,
+    "measure": "6개월 1회",
+    "exam": "12개월 1회"
+   },
+   "dangerous": null,
+   "gas": {
+    "toxic": true,
+    "flammable": true
+   },
+   "env": {
+    "air": "y",
+    "water": "y",
+    "waste": "n",
+    "note": "특정대기유해물질 · 수질(시안화물)"
+   },
+   "hwapyeong": {
+    "status": "기존화학물질",
+    "register": "등록대상(연 1톤 이상 제조·수입)",
+    "jungjeom": "?"
+   },
+   "duties": [
+    "MSDS 작성·게시 및 제공(산안법 §110·§114)",
+    "작업환경측정 6개월 1회(노출기준 1/2 미만 2회 연속 시 연 1회)",
+    "특수건강진단 12개월 1회(관리대상유해물질)",
+    "유해화학물질 표시·용기 포장(화관법 §16) 및 취급기준·보호구(§13·§14)",
+    "유해화학물질 영업허가 또는 영업신고 대상 확인(§28)",
+    "취급시설 설치·정기검사(§24)",
+    "화학사고예방관리계획서 — 하위 규정수량 0.6톤 이상 취급 시 작성·제출(화관법 §23)",
+    "고압가스 저장·취급·검사 기준(고압가스 안전관리법)",
+    "밀폐설비",
+    "가스검지기",
+    "해독제(하이드록소코발라민) 비치",
+    "단독 작업 금지"
+   ],
+   "note": "사고대비물질(1% 이상 함유 혼합물) 하위 0.6톤/상위 3톤. 도금·금속처리에서 발생 — 비상 대응체계 없이 취급 금지.",
+   "links": [
+    {
+     "label": "NCIS 화학물질정보",
+     "url": "https://ncis.nier.go.kr/"
+    },
+    {
+     "label": "KOSHA MSDS 검색",
+     "url": "https://msds.kosha.or.kr/MSDSInfo/"
+    },
+    {
+     "label": "PubChem",
+     "url": "https://pubchem.ncbi.nlm.nih.gov/#query=74-90-8"
+    },
+    {
+     "label": "화관법",
+     "url": "https://www.law.go.kr/법령/화학물질관리법"
+    },
+    {
+     "label": "산안규칙 별표12",
+     "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
+    }
+   ]
+  },
+  {
+   "id": "74-87-3",
+   "ko": "메틸클로라이드",
+   "en": "Methyl chloride",
+   "cas": "74-87-3",
+   "aliases": [
+    "chloromethane",
+    "염화메틸",
+    "methyl chloride",
+    "클로로메탄"
+   ],
+   "group": "가스",
+   "formula": "CH3Cl",
+   "twa": "50 ppm",
+   "stel": "100 ppm",
+   "ghs": {
+    "signal": "위험",
+    "h": [
+     "H220",
+     "H280",
+     "H351",
+     "H373"
+    ],
+    "note": "발암성 2 의심 — 액화 가연성가스"
+   },
+   "hwaryung": {
+    "toxic": "y",
+    "toxicConf": "m",
+    "regNo": null,
+    "limit": null,
+    "accident": {
+     "designated": true,
+     "pct": "1",
+     "lower": "2",
+     "upper": "20",
+     "star": false,
+     "no": 6
+    }
+   },
+   "sanan": {
+    "managed": "y",
+    "special": "n",
+    "specialPct": null,
+    "measure": "6개월 1회",
+    "exam": "12개월 1회"
+   },
+   "dangerous": {
+    "class": "고압가스",
+    "name": "액화가스(독성·가연성)",
+    "qty": "—",
+    "conf": "m"
+   },
+   "gas": {
+    "toxic": true,
+    "flammable": true
+   },
+   "env": {
+    "air": "n",
+    "water": "n",
+    "waste": "n",
+    "note": "배출시설 항목은 사업장별 확인"
+   },
+   "hwapyeong": {
+    "status": "기존화학물질",
+    "register": "등록대상(연 1톤 이상 제조·수입)",
+    "jungjeom": "?"
+   },
+   "duties": [
+    "MSDS 작성·게시 및 제공(산안법 §110·§114)",
+    "작업환경측정 6개월 1회(노출기준 1/2 미만 2회 연속 시 연 1회)",
+    "특수건강진단 12개월 1회(관리대상유해물질)",
+    "유해화학물질 표시·용기 포장(화관법 §16) 및 취급기준·보호구(§13·§14)",
+    "유해화학물질 영업허가 또는 영업신고 대상 확인(§28)",
+    "취급시설 설치·정기검사(§24)",
+    "화학사고예방관리계획서 — 하위 규정수량 2톤 이상 취급 시 작성·제출(화관법 §23)",
+    "위험물 저장·취급 기준 및 지정수량 배수 관리(위험물안전관리법)",
+    "고압가스 저장·취급·검사 기준(고압가스 안전관리법)",
+    "가스검지기",
+    "밀폐설비",
+    "정전기 대책"
+   ],
+   "note": "사고대비물질(1% 이상 함유 혼합물) 하위 2톤/상위 20톤. 실리콘 제조 원료 등.",
+   "links": [
+    {
+     "label": "NCIS 화학물질정보",
+     "url": "https://ncis.nier.go.kr/"
+    },
+    {
+     "label": "KOSHA MSDS 검색",
+     "url": "https://msds.kosha.or.kr/MSDSInfo/"
+    },
+    {
+     "label": "PubChem",
+     "url": "https://pubchem.ncbi.nlm.nih.gov/#query=74-87-3"
+    },
+    {
+     "label": "화관법",
+     "url": "https://www.law.go.kr/법령/화학물질관리법"
+    },
+    {
+     "label": "산안규칙 별표12",
+     "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
+    }
+   ]
+  },
+  {
+   "id": "75-44-5",
+   "ko": "포스겐",
+   "en": "Phosgene",
+   "cas": "75-44-5",
+   "aliases": [
+    "phosgene",
+    "COCl2",
+    "염화카르보닐",
+    "탄산염화물"
+   ],
+   "group": "가스",
+   "formula": "COCl2",
+   "twa": "0.1 ppm",
+   "stel": null,
+   "ghs": {
+    "signal": "위험",
+    "h": [
+     "H280",
+     "H301",
+     "H314",
+     "H330"
+    ],
+    "note": "급성흡입독성 1 — 지연성 폐부종"
+   },
+   "hwaryung": {
+    "toxic": "y",
+    "toxicConf": "h",
+    "regNo": null,
+    "limit": null,
+    "accident": {
+     "designated": true,
+     "pct": "1",
+     "lower": "0.3",
+     "upper": "1.5",
+     "star": false,
+     "no": 12
+    }
+   },
+   "sanan": {
+    "managed": "y",
+    "special": "n",
+    "specialPct": null,
+    "measure": "6개월 1회",
+    "exam": "12개월 1회"
+   },
+   "dangerous": {
+    "class": "고압가스",
+    "name": "액화가스(독성)",
+    "qty": "—",
+    "conf": "m"
+   },
+   "gas": {
+    "toxic": true,
+    "flammable": false
+   },
+   "env": {
+    "air": "n",
+    "water": "n",
+    "waste": "n",
+    "note": "배출시설 항목은 사업장별 확인"
+   },
+   "hwapyeong": {
+    "status": "기존화학물질",
+    "register": "등록대상(연 1톤 이상 제조·수입)",
+    "jungjeom": "?"
+   },
+   "duties": [
+    "MSDS 작성·게시 및 제공(산안법 §110·§114)",
+    "작업환경측정 6개월 1회(노출기준 1/2 미만 2회 연속 시 연 1회)",
+    "특수건강진단 12개월 1회(관리대상유해물질)",
+    "유해화학물질 표시·용기 포장(화관법 §16) 및 취급기준·보호구(§13·§14)",
+    "유해화학물질 영업허가 또는 영업신고 대상 확인(§28)",
+    "취급시설 설치·정기검사(§24)",
+    "화학사고예방관리계획서 — 하위 규정수량 0.3톤 이상 취급 시 작성·제출(화관법 §23)",
+    "위험물 저장·취급 기준 및 지정수량 배수 관리(위험물안전관리법)",
+    "고압가스 저장·취급·검사 기준(고압가스 안전관리법)",
+    "완전 밀폐",
+    "가스검지기·경보",
+    "송기마스크",
+    "비상조치계획"
+   ],
+   "note": "사고대비물질(1% 이상 함유 혼합물) 하위 0.3톤/상위 1.5톤. 냄새가 역치 이하로 감지가 어렵습니다.",
+   "links": [
+    {
+     "label": "NCIS 화학물질정보",
+     "url": "https://ncis.nier.go.kr/"
+    },
+    {
+     "label": "KOSHA MSDS 검색",
+     "url": "https://msds.kosha.or.kr/MSDSInfo/"
+    },
+    {
+     "label": "PubChem",
+     "url": "https://pubchem.ncbi.nlm.nih.gov/#query=75-44-5"
+    },
+    {
+     "label": "화관법",
+     "url": "https://www.law.go.kr/법령/화학물질관리법"
+    },
+    {
+     "label": "산안규칙 별표12",
+     "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
+    }
+   ]
+  },
+  {
+   "id": "108-95-2",
+   "ko": "페놀",
+   "en": "Phenol",
+   "cas": "108-95-2",
+   "aliases": [
+    "phenol",
+    "석탄산",
+    "카르볼산",
+    "hydroxybenzene"
+   ],
+   "group": "페놀류",
+   "formula": "C6H5OH",
+   "twa": "5 ppm",
+   "stel": null,
+   "ghs": {
+    "signal": "위험",
+    "h": [
+     "H301",
+     "H311",
+     "H314",
+     "H341",
+     "H373"
+    ],
+    "note": "급성 독성 3(경구·경피) — 피부 부식성"
+   },
+   "hwaryung": {
+    "toxic": "y",
+    "toxicConf": "h",
+    "regNo": null,
+    "limit": null,
+    "accident": {
+     "designated": true,
+     "pct": "5",
+     "lower": "8",
+     "upper": "40",
+     "star": false,
+     "no": 29
+    }
+   },
+   "sanan": {
+    "managed": "y",
+    "special": "y",
+    "specialPct": "0.3% 이상",
+    "measure": "6개월 1회",
+    "exam": "6개월 1회"
+   },
+   "dangerous": {
+    "class": "제4류 제3석유류",
+    "name": "페놀",
+    "qty": "2000 L",
+    "conf": "l"
+   },
+   "gas": null,
+   "env": {
+    "air": "y",
+    "water": "y",
+    "waste": "y",
+    "note": "특정대기·특정수질유해물질 · 지정폐기물"
+   },
+   "hwapyeong": {
+    "status": "기존화학물질",
+    "register": "등록대상(연 1톤 이상 제조·수입)",
+    "jungjeom": "?"
+   },
+   "duties": [
+    "MSDS 작성·게시 및 제공(산안법 §110·§114)",
+    "작업환경측정 6개월 1회(노출기준 1/2 미만 2회 연속 시 연 1회)",
+    "특수건강진단 6개월 1회(특별관리물질)",
+    "특별관리물질 취급일지 작성·비치(안전보건규칙 §439) 및 근로자 고지(§440)",
+    "임시·단시간 작업도 작업환경측정 실시",
+    "유해화학물질 표시·용기 포장(화관법 §16) 및 취급기준·보호구(§13·§14)",
+    "유해화학물질 영업허가 또는 영업신고 대상 확인(§28)",
+    "취급시설 설치·정기검사(§24)",
+    "화학사고예방관리계획서 — 하위 규정수량 8톤 이상 취급 시 작성·제출(화관법 §23)",
+    "위험물 저장·취급 기준 및 지정수량 배수 관리(위험물안전관리법)",
+    "특별관리물질 취급일지",
+    "국소배기장치",
+    "피부 노출 즉시 세척(폴리에틸렌글리콜 세척)"
+   ],
+   "note": "사고대비물질(5% 이상 함유 혼합물) 하위 8톤/상위 40톤. 피부 흡수로 전신중독 — 불침투성 장갑 필수.",
+   "links": [
+    {
+     "label": "NCIS 화학물질정보",
+     "url": "https://ncis.nier.go.kr/"
+    },
+    {
+     "label": "KOSHA MSDS 검색",
+     "url": "https://msds.kosha.or.kr/MSDSInfo/"
+    },
+    {
+     "label": "PubChem",
+     "url": "https://pubchem.ncbi.nlm.nih.gov/#query=108-95-2"
+    },
+    {
+     "label": "화관법",
+     "url": "https://www.law.go.kr/법령/화학물질관리법"
+    },
+    {
+     "label": "산안규칙 별표12",
+     "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
+    }
+   ]
+  },
+  {
+   "id": "50-00-0",
+   "ko": "포름알데히드",
+   "en": "Formaldehyde",
+   "cas": "50-00-0",
+   "aliases": [
+    "폼알데하이드",
+    "formaldehyde",
+    "포르말린",
+    "formalin",
+    "메탄알"
+   ],
+   "group": "알데히드",
+   "formula": "HCHO",
+   "twa": "0.3 ppm",
+   "stel": null,
+   "ghs": {
+    "signal": "위험",
+    "h": [
+     "H301",
+     "H314",
+     "H317",
+     "H331",
+     "H341",
+     "H350"
+    ],
+    "note": "발암성 1B — 피부 감작성"
+   },
+   "hwaryung": {
+    "toxic": "y",
+    "toxicConf": "h",
+    "regNo": null,
+    "limit": null,
+    "accident": {
+     "designated": true,
+     "pct": "1",
+     "lower": "2",
+     "upper": "400",
+     "star": false,
+     "no": 1
+    }
+   },
+   "sanan": {
+    "managed": "y",
+    "special": "y",
+    "specialPct": "0.1% 이상",
+    "measure": "6개월 1회",
+    "exam": "6개월 1회"
+   },
+   "dangerous": {
+    "class": "제4류 제3석유류",
+    "name": "포르말린(메탄올 함유)",
+    "qty": "2000 L",
+    "conf": "l"
+   },
+   "gas": null,
+   "env": {
+    "air": "y",
+    "water": "n",
+    "waste": "y",
+    "note": "특정대기유해물질 · 지정폐기물"
+   },
+   "hwapyeong": {
+    "status": "기존화학물질",
+    "register": "등록대상(연 1톤 이상 제조·수입)",
+    "jungjeom": "?"
+   },
+   "duties": [
+    "MSDS 작성·게시 및 제공(산안법 §110·§114)",
+    "작업환경측정 6개월 1회(노출기준 1/2 미만 2회 연속 시 연 1회)",
+    "특수건강진단 6개월 1회(특별관리물질)",
+    "특별관리물질 취급일지 작성·비치(안전보건규칙 §439) 및 근로자 고지(§440)",
+    "임시·단시간 작업도 작업환경측정 실시",
+    "유해화학물질 표시·용기 포장(화관법 §16) 및 취급기준·보호구(§13·§14)",
+    "유해화학물질 영업허가 또는 영업신고 대상 확인(§28)",
+    "취급시설 설치·정기검사(§24)",
+    "화학사고예방관리계획서 — 하위 규정수량 2톤 이상 취급 시 작성·제출(화관법 §23)",
+    "위험물 저장·취급 기준 및 지정수량 배수 관리(위험물안전관리법)",
+    "특별관리물질 취급일지",
+    "국소배기장치",
+    "감작성 고지",
+    "대체(저포름알데히드 수지) 검토"
+   ],
+   "note": "사고대비물질(1% 이상 함유 혼합물) 하위 2톤/상위 400톤. 병원·실험실·합판 접착 공정에서 문제됩니다. 인체등유해성물질 고유번호·함량기준은 NCIS에서 확인하세요.",
+   "links": [
+    {
+     "label": "NCIS 화학물질정보",
+     "url": "https://ncis.nier.go.kr/"
+    },
+    {
+     "label": "KOSHA MSDS 검색",
+     "url": "https://msds.kosha.or.kr/MSDSInfo/"
+    },
+    {
+     "label": "PubChem",
+     "url": "https://pubchem.ncbi.nlm.nih.gov/#query=50-00-0"
+    },
+    {
+     "label": "화관법",
+     "url": "https://www.law.go.kr/법령/화학물질관리법"
+    },
+    {
+     "label": "산안규칙 별표12",
+     "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
+    }
+   ]
+  },
+  {
+   "id": "75-07-0",
+   "ko": "아세트알데히드",
+   "en": "Acetaldehyde",
+   "cas": "75-07-0",
+   "aliases": [
+    "acetaldehyde",
+    "에탄알",
+    "아세트알데히드"
+   ],
+   "group": "알데히드",
+   "formula": "CH3CHO",
+   "twa": "50 ppm",
+   "stel": "150 ppm",
+   "ghs": {
+    "signal": "위험",
+    "h": [
+     "H224",
+     "H319",
+     "H335",
+     "H341",
+     "H350"
+    ],
+    "note": "발암성 1B — 특수인화물"
+   },
+   "hwaryung": {
+    "toxic": "y",
+    "toxicConf": "m",
+    "regNo": null,
+    "limit": null,
+    "accident": {
+     "designated": false
+    }
+   },
+   "sanan": {
+    "managed": "y",
+    "special": "n",
+    "specialPct": null,
+    "measure": "6개월 1회",
+    "exam": "12개월 1회"
+   },
+   "dangerous": {
+    "class": "제4류 특수인화물",
+    "name": "아세트알데히드",
+    "qty": "50 L",
+    "conf": "h"
+   },
+   "gas": null,
+   "env": {
+    "air": "n",
+    "water": "n",
+    "waste": "n",
+    "note": "배출시설 항목은 사업장별 확인"
+   },
+   "hwapyeong": {
+    "status": "기존화학물질",
+    "register": "등록대상(연 1톤 이상 제조·수입)",
+    "jungjeom": "?"
+   },
+   "duties": [
+    "MSDS 작성·게시 및 제공(산안법 §110·§114)",
+    "작업환경측정 6개월 1회(노출기준 1/2 미만 2회 연속 시 연 1회)",
+    "특수건강진단 12개월 1회(관리대상유해물질)",
+    "유해화학물질 표시·용기 포장(화관법 §16) 및 취급기준·보호구(§13·§14)",
+    "유해화학물질 영업허가 또는 영업신고 대상 확인(§28)",
+    "취급시설 설치·정기검사(§24)",
+    "위험물 저장·취급 기준 및 지정수량 배수 관리(위험물안전관리법)",
+    "밀폐·국소배기",
+    "정전기 대책",
+    "중합 방지"
+   ],
+   "note": "인화점 -39℃ — 특수인화물(지정수량 50 L).",
+   "links": [
+    {
+     "label": "NCIS 화학물질정보",
+     "url": "https://ncis.nier.go.kr/"
+    },
+    {
+     "label": "KOSHA MSDS 검색",
+     "url": "https://msds.kosha.or.kr/MSDSInfo/"
+    },
+    {
+     "label": "PubChem",
+     "url": "https://pubchem.ncbi.nlm.nih.gov/#query=75-07-0"
+    },
+    {
+     "label": "화관법",
+     "url": "https://www.law.go.kr/법령/화학물질관리법"
+    },
+    {
+     "label": "산안규칙 별표12",
+     "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
+    }
+   ]
+  },
+  {
+   "id": "68-12-2",
+   "ko": "N,N-디메틸포름아미드",
+   "en": "Dimethylformamide",
+   "cas": "68-12-2",
+   "aliases": [
+    "DMF",
+    "디메틸포름아미드",
+    "dimethylformamide",
+    "N,N-디메틸포름아미드"
+   ],
+   "group": "아미드",
+   "formula": "HCON(CH3)2",
+   "twa": "10 ppm",
+   "stel": null,
+   "ghs": {
+    "signal": "위험",
+    "h": [
+     "H315",
+     "H319",
+     "H332",
+     "H360D",
+     "H341"
+    ],
+    "note": "생식독성 1B — 간 독성"
+   },
+   "hwaryung": {
+    "toxic": "y",
+    "toxicConf": "m",
+    "regNo": null,
+    "limit": null,
+    "accident": {
+     "designated": false
+    }
+   },
+   "sanan": {
+    "managed": "y",
+    "special": "y",
+    "specialPct": "0.3% 이상",
+    "measure": "6개월 1회",
+    "exam": "6개월 1회"
+   },
+   "dangerous": {
+    "class": "제4류 제2석유류",
+    "name": "디메틸포름아미드",
+    "qty": "1000 L",
+    "conf": "l"
+   },
+   "gas": null,
+   "env": {
+    "air": "n",
+    "water": "n",
+    "waste": "y",
+    "note": "폐유기용제 — 지정폐기물"
+   },
+   "hwapyeong": {
+    "status": "기존화학물질",
+    "register": "등록대상(연 1톤 이상 제조·수입)",
+    "jungjeom": "?"
+   },
+   "duties": [
+    "MSDS 작성·게시 및 제공(산안법 §110·§114)",
+    "작업환경측정 6개월 1회(노출기준 1/2 미만 2회 연속 시 연 1회)",
+    "특수건강진단 6개월 1회(특별관리물질)",
+    "특별관리물질 취급일지 작성·비치(안전보건규칙 §439) 및 근로자 고지(§440)",
+    "임시·단시간 작업도 작업환경측정 실시",
+    "유해화학물질 표시·용기 포장(화관법 §16) 및 취급기준·보호구(§13·§14)",
+    "유해화학물질 영업허가 또는 영업신고 대상 확인(§28)",
+    "취급시설 설치·정기검사(§24)",
+    "위험물 저장·취급 기준 및 지정수량 배수 관리(위험물안전관리법)",
+    "특별관리물질 취급일지",
+    "국소배기장치",
+    "피부 흡수 방지",
+    "여성 근로자 생식독성 고지"
+   ],
+   "note": "폴리우레탄·합성피혁 공정 대표 물질. 생식독성 1B로 취급일지와 고지 의무가 함께 적용됩니다.",
+   "links": [
+    {
+     "label": "NCIS 화학물질정보",
+     "url": "https://ncis.nier.go.kr/"
+    },
+    {
+     "label": "KOSHA MSDS 검색",
+     "url": "https://msds.kosha.or.kr/MSDSInfo/"
+    },
+    {
+     "label": "PubChem",
+     "url": "https://pubchem.ncbi.nlm.nih.gov/#query=68-12-2"
+    },
+    {
+     "label": "화관법",
+     "url": "https://www.law.go.kr/법령/화학물질관리법"
+    },
+    {
+     "label": "산안규칙 별표12",
+     "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
+    }
+   ]
+  },
+  {
+   "id": "872-50-4",
+   "ko": "N-메틸-2-피롤리돈",
+   "en": "",
+   "cas": "872-50-4",
+   "aliases": [
+    "NMP",
+    "n-methyl-2-pyrrolidone",
+    "N-메틸피롤리돈",
+    "메틸피롤리돈"
+   ],
+   "group": "아미드",
+   "formula": "C5H9NO",
+   "twa": null,
+   "stel": null,
+   "ghs": {
+    "signal": "위험",
+    "h": [
+     "H315",
+     "H319",
+     "H335",
+     "H360D"
+    ],
+    "note": "생식독성 1B — 피부 흡수"
+   },
+   "hwaryung": {
+    "toxic": "y",
+    "toxicConf": "m",
+    "regNo": null,
+    "limit": null,
+    "accident": {
+     "designated": false
+    }
+   },
+   "sanan": {
+    "managed": "y",
+    "special": "n",
+    "specialPct": null,
+    "measure": "6개월 1회",
+    "exam": "12개월 1회"
+   },
+   "dangerous": {
+    "class": "제4류 제4석유류",
+    "name": "N-메틸-2-피롤리돈",
+    "qty": "6000 L",
+    "conf": "l"
+   },
+   "gas": null,
+   "env": {
+    "air": "n",
+    "water": "n",
+    "waste": "y",
+    "note": "폐유기용제 — 지정폐기물"
+   },
+   "hwapyeong": {
+    "status": "기존화학물질",
+    "register": "등록대상(연 1톤 이상 제조·수입)",
+    "jungjeom": "?"
+   },
+   "duties": [
+    "MSDS 작성·게시 및 제공(산안법 §110·§114)",
+    "작업환경측정 6개월 1회(노출기준 1/2 미만 2회 연속 시 연 1회)",
+    "특수건강진단 12개월 1회(관리대상유해물질)",
+    "유해화학물질 표시·용기 포장(화관법 §16) 및 취급기준·보호구(§13·§14)",
+    "유해화학물질 영업허가 또는 영업신고 대상 확인(§28)",
+    "취급시설 설치·정기검사(§24)",
+    "위험물 저장·취급 기준 및 지정수량 배수 관리(위험물안전관리법)",
+    "국소배기장치",
+    "불침투성 장갑",
+    "생식독성 고지"
+   ],
+   "note": "전자·도료 박리 공정에서 사용. 생식독성 1B로 대체물질 검토 대상입니다.",
+   "links": [
+    {
+     "label": "NCIS 화학물질정보",
+     "url": "https://ncis.nier.go.kr/"
+    },
+    {
+     "label": "KOSHA MSDS 검색",
+     "url": "https://msds.kosha.or.kr/MSDSInfo/"
+    },
+    {
+     "label": "PubChem",
+     "url": "https://pubchem.ncbi.nlm.nih.gov/#query=872-50-4"
+    },
+    {
+     "label": "화관법",
+     "url": "https://www.law.go.kr/법령/화학물질관리법"
+    },
+    {
+     "label": "산안규칙 별표12",
+     "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
+    }
+   ]
+  },
+  {
+   "id": "141-78-6",
+   "ko": "에틸아세테이트",
+   "en": "Ethyl acetate",
+   "cas": "141-78-6",
+   "aliases": [
+    "초산에틸",
+    "ethyl acetate",
+    "아세트산에틸"
+   ],
+   "group": "에스테르",
+   "formula": "CH3COOC2H5",
+   "twa": "400 ppm",
+   "stel": null,
+   "ghs": {
+    "signal": "위험",
+    "h": [
+     "H225",
+     "H319",
+     "H336"
+    ],
+    "note": "인화성 액체 2 — 눈 자극"
+   },
+   "hwaryung": {
+    "toxic": "y",
+    "toxicConf": "m",
+    "regNo": null,
+    "limit": null,
+    "accident": {
+     "designated": true,
+     "pct": "25",
+     "lower": "2",
+     "upper": "400",
+     "star": false,
+     "no": 32
+    }
+   },
+   "sanan": {
+    "managed": "y",
+    "special": "n",
+    "specialPct": null,
+    "measure": "6개월 1회",
+    "exam": "12개월 1회"
+   },
+   "dangerous": {
+    "class": "제4류 제1석유류",
+    "name": "초산에틸",
+    "qty": "200 L",
+    "conf": "h"
+   },
+   "gas": null,
+   "env": {
+    "air": "n",
+    "water": "n",
+    "waste": "y",
+    "note": "폐유기용제 — 지정폐기물"
+   },
+   "hwapyeong": {
+    "status": "기존화학물질",
+    "register": "등록대상(연 1톤 이상 제조·수입)",
+    "jungjeom": "?"
+   },
+   "duties": [
+    "MSDS 작성·게시 및 제공(산안법 §110·§114)",
+    "작업환경측정 6개월 1회(노출기준 1/2 미만 2회 연속 시 연 1회)",
+    "특수건강진단 12개월 1회(관리대상유해물질)",
+    "유해화학물질 표시·용기 포장(화관법 §16) 및 취급기준·보호구(§13·§14)",
+    "유해화학물질 영업허가 또는 영업신고 대상 확인(§28)",
+    "취급시설 설치·정기검사(§24)",
+    "화학사고예방관리계획서 — 하위 규정수량 2톤 이상 취급 시 작성·제출(화관법 §23)",
+    "위험물 저장·취급 기준 및 지정수량 배수 관리(위험물안전관리법)",
+    "정전기 대책",
+    "국소배기장치"
+   ],
+   "note": "사고대비물질(25% 이상 함유 혼합물) 하위 2톤/상위 400톤.",
+   "links": [
+    {
+     "label": "NCIS 화학물질정보",
+     "url": "https://ncis.nier.go.kr/"
+    },
+    {
+     "label": "KOSHA MSDS 검색",
+     "url": "https://msds.kosha.or.kr/MSDSInfo/"
+    },
+    {
+     "label": "PubChem",
+     "url": "https://pubchem.ncbi.nlm.nih.gov/#query=141-78-6"
+    },
+    {
+     "label": "화관법",
+     "url": "https://www.law.go.kr/법령/화학물질관리법"
+    },
+    {
+     "label": "산안규칙 별표12",
+     "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
+    }
+   ]
+  },
+  {
+   "id": "123-86-4",
+   "ko": "부틸아세테이트",
+   "en": "n-Butyl acetate",
+   "cas": "123-86-4",
+   "aliases": [
+    "n-butyl acetate",
+    "초산부틸",
+    "아세트산부틸"
+   ],
+   "group": "에스테르",
+   "formula": "CH3COO(CH2)3CH3",
+   "twa": "150 ppm",
+   "stel": "200 ppm",
+   "ghs": {
+    "signal": "위험",
+    "h": [
+     "H226",
+     "H319",
+     "H336"
+    ],
+    "note": "인화성 액체 3 — 눈 자극"
+   },
+   "hwaryung": {
+    "toxic": "y",
+    "toxicConf": "m",
+    "regNo": null,
+    "limit": null,
+    "accident": {
+     "designated": false
+    }
+   },
+   "sanan": {
+    "managed": "y",
+    "special": "n",
+    "specialPct": null,
+    "measure": "6개월 1회",
+    "exam": "12개월 1회"
+   },
+   "dangerous": {
+    "class": "제4류 제2석유류",
+    "name": "초산부틸",
+    "qty": "1000 L",
+    "conf": "l"
+   },
+   "gas": null,
+   "env": {
+    "air": "n",
+    "water": "n",
+    "waste": "y",
+    "note": "폐유기용제 — 지정폐기물"
+   },
+   "hwapyeong": {
+    "status": "기존화학물질",
+    "register": "등록대상(연 1톤 이상 제조·수입)",
+    "jungjeom": "?"
+   },
+   "duties": [
+    "MSDS 작성·게시 및 제공(산안법 §110·§114)",
+    "작업환경측정 6개월 1회(노출기준 1/2 미만 2회 연속 시 연 1회)",
+    "특수건강진단 12개월 1회(관리대상유해물질)",
+    "유해화학물질 표시·용기 포장(화관법 §16) 및 취급기준·보호구(§13·§14)",
+    "유해화학물질 영업허가 또는 영업신고 대상 확인(§28)",
+    "취급시설 설치·정기검사(§24)",
+    "위험물 저장·취급 기준 및 지정수량 배수 관리(위험물안전관리법)",
+    "정전기 대책",
+    "국소배기장치"
+   ],
+   "note": "도료 희석제로 톨루엔 대체 사용이 늘어난 물질입니다.",
+   "links": [
+    {
+     "label": "NCIS 화학물질정보",
+     "url": "https://ncis.nier.go.kr/"
+    },
+    {
+     "label": "KOSHA MSDS 검색",
+     "url": "https://msds.kosha.or.kr/MSDSInfo/"
+    },
+    {
+     "label": "PubChem",
+     "url": "https://pubchem.ncbi.nlm.nih.gov/#query=123-86-4"
+    },
+    {
+     "label": "화관법",
+     "url": "https://www.law.go.kr/법령/화학물질관리법"
+    },
+    {
+     "label": "산안규칙 별표12",
+     "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
+    }
+   ]
+  },
+  {
+   "id": "584-84-9",
+   "ko": "톨루엔-2,4-디이소시아네이트",
+   "en": "Toluene-2,4-diisocyanate",
+   "cas": "584-84-9",
+   "aliases": [
+    "TDI",
+    "toluene diisocyanate",
+    "톨루엔디이소시아네이트"
+   ],
+   "group": "이소시아네이트",
+   "formula": "CH3C6H3(NCO)2",
+   "twa": "0.005 ppm",
+   "stel": "0.02 ppm",
+   "ghs": {
+    "signal": "위험",
+    "h": [
+     "H315",
+     "H317",
+     "H319",
+     "H330",
+     "H332",
+     "H334",
+     "H335",
+     "H351",
+     "H412"
+    ],
+    "note": "호흡기 감작성 1 — 천식 유발"
+   },
+   "hwaryung": {
+    "toxic": "y",
+    "toxicConf": "h",
+    "regNo": null,
+    "limit": null,
+    "accident": {
+     "designated": true,
+     "pct": "25",
+     "lower": "5",
+     "upper": "40",
+     "star": false,
+     "no": 35
+    }
+   },
+   "sanan": {
+    "managed": "y",
+    "special": "n",
+    "specialPct": null,
+    "measure": "6개월 1회",
+    "exam": "12개월 1회"
+   },
+   "dangerous": {
+    "class": "제4류 제4석유류",
+    "name": "톨루엔디이소시아네이트",
+    "qty": "6000 L",
+    "conf": "l"
+   },
+   "gas": null,
+   "env": {
+    "air": "n",
+    "water": "n",
+    "waste": "y",
+    "note": "폐유기용제·폐합성수지 지정폐기물"
+   },
+   "hwapyeong": {
+    "status": "기존화학물질",
+    "register": "등록대상(연 1톤 이상 제조·수입)",
+    "jungjeom": "?"
+   },
+   "duties": [
+    "MSDS 작성·게시 및 제공(산안법 §110·§114)",
+    "작업환경측정 6개월 1회(노출기준 1/2 미만 2회 연속 시 연 1회)",
+    "특수건강진단 12개월 1회(관리대상유해물질)",
+    "유해화학물질 표시·용기 포장(화관법 §16) 및 취급기준·보호구(§13·§14)",
+    "유해화학물질 영업허가 또는 영업신고 대상 확인(§28)",
+    "취급시설 설치·정기검사(§24)",
+    "화학사고예방관리계획서 — 하위 규정수량 5톤 이상 취급 시 작성·제출(화관법 §23)",
+    "위험물 저장·취급 기준 및 지정수량 배수 관리(위험물안전관리법)",
+    "밀폐·국소배기장치",
+    "호흡기 보호구(감작성)",
+    "경화 반응 온도·습도 관리"
+   ],
+   "note": "폴리우레탄 발포 공정. 감작되면 극소량에도 천식 발작 — 배치 전 건강진단과 노출관리가 중요합니다.",
+   "links": [
+    {
+     "label": "NCIS 화학물질정보",
+     "url": "https://ncis.nier.go.kr/"
+    },
+    {
+     "label": "KOSHA MSDS 검색",
+     "url": "https://msds.kosha.or.kr/MSDSInfo/"
+    },
+    {
+     "label": "PubChem",
+     "url": "https://pubchem.ncbi.nlm.nih.gov/#query=584-84-9"
+    },
+    {
+     "label": "화관법",
+     "url": "https://www.law.go.kr/법령/화학물질관리법"
+    },
+    {
+     "label": "산안규칙 별표12",
+     "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
+    }
+   ]
+  },
+  {
+   "id": "101-68-8",
+   "ko": "메틸렌비스페닐이소시아네이트",
+   "en": "Methylene bisphenyl isocyanate",
+   "cas": "101-68-8",
+   "aliases": [
+    "MDI",
+    "methylene diphenyl diisocyanate",
+    "디페닐메탄디이소시아네이트"
+   ],
+   "group": "이소시아네이트",
+   "formula": "NCOC6H4CH2C6H4NCO",
+   "twa": "0.005 ppm",
+   "stel": null,
+   "ghs": {
+    "signal": "위험",
+    "h": [
+     "H315",
+     "H317",
+     "H319",
+     "H332",
+     "H334",
+     "H335",
+     "H351",
+     "H373"
+    ],
+    "note": "호흡기 감작성 1 — 발암성 2 의심"
+   },
+   "hwaryung": {
+    "toxic": "y",
+    "toxicConf": "m",
+    "regNo": null,
+    "limit": null,
+    "accident": {
+     "designated": false
+    }
+   },
+   "sanan": {
+    "managed": "y",
+    "special": "n",
+    "specialPct": null,
+    "measure": "6개월 1회",
+    "exam": "12개월 1회"
+   },
+   "dangerous": null,
+   "gas": null,
+   "env": {
+    "air": "n",
+    "water": "n",
+    "waste": "y",
+    "note": "폐합성수지 지정폐기물"
+   },
+   "hwapyeong": {
+    "status": "기존화학물질",
+    "register": "등록대상(연 1톤 이상 제조·수입)",
+    "jungjeom": "?"
+   },
+   "duties": [
+    "MSDS 작성·게시 및 제공(산안법 §110·§114)",
+    "작업환경측정 6개월 1회(노출기준 1/2 미만 2회 연속 시 연 1회)",
+    "특수건강진단 12개월 1회(관리대상유해물질)",
+    "유해화학물질 표시·용기 포장(화관법 §16) 및 취급기준·보호구(§13·§14)",
+    "유해화학물질 영업허가 또는 영업신고 대상 확인(§28)",
+    "취급시설 설치·정기검사(§24)",
+    "밀폐·국소배기장치",
+    "호흡기 보호구",
+    "반응성 물질 격리 보관"
+   ],
+   "note": "상온 고체(플레이크)이나 분진·증기 흡입 시 감작성 — 분진 관리가 핵심입니다.",
+   "links": [
+    {
+     "label": "NCIS 화학물질정보",
+     "url": "https://ncis.nier.go.kr/"
+    },
+    {
+     "label": "KOSHA MSDS 검색",
+     "url": "https://msds.kosha.or.kr/MSDSInfo/"
+    },
+    {
+     "label": "PubChem",
+     "url": "https://pubchem.ncbi.nlm.nih.gov/#query=101-68-8"
+    },
+    {
+     "label": "화관법",
+     "url": "https://www.law.go.kr/법령/화학물질관리법"
+    },
+    {
+     "label": "산안규칙 별표12",
+     "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
+    }
+   ]
+  },
+  {
+   "id": "106-89-8",
+   "ko": "에피클로로히드린",
+   "en": "Epichlorohydrin",
+   "cas": "106-89-8",
+   "aliases": [
+    "epichlorohydrin",
+    "ECH",
+    "클로로프로필렌옥사이드",
+    "에피클로로하이드린"
+   ],
+   "group": "에폭시",
+   "formula": "C3H5OCl",
+   "twa": "0.5 ppm",
+   "stel": null,
+   "ghs": {
+    "signal": "위험",
+    "h": [
+     "H226",
+     "H301",
+     "H311",
+     "H314",
+     "H317",
+     "H341",
+     "H350"
+    ],
+    "note": "발암성 1B — 피부 감작성"
+   },
+   "hwaryung": {
+    "toxic": "y",
+    "toxicConf": "h",
+    "regNo": null,
+    "limit": null,
+    "accident": {
+     "designated": false
+    }
+   },
+   "sanan": {
+    "managed": "y",
+    "special": "y",
+    "specialPct": "0.1% 이상",
+    "measure": "6개월 1회",
+    "exam": "6개월 1회"
+   },
+   "dangerous": {
+    "class": "제4류 제2석유류",
+    "name": "에피클로로히드린",
+    "qty": "1000 L",
+    "conf": "l"
+   },
+   "gas": null,
+   "env": {
+    "air": "n",
+    "water": "n",
+    "waste": "y",
+    "note": "폐유기용제 — 지정폐기물"
+   },
+   "hwapyeong": {
+    "status": "기존화학물질",
+    "register": "등록대상(연 1톤 이상 제조·수입)",
+    "jungjeom": "?"
+   },
+   "duties": [
+    "MSDS 작성·게시 및 제공(산안법 §110·§114)",
+    "작업환경측정 6개월 1회(노출기준 1/2 미만 2회 연속 시 연 1회)",
+    "특수건강진단 6개월 1회(특별관리물질)",
+    "특별관리물질 취급일지 작성·비치(안전보건규칙 §439) 및 근로자 고지(§440)",
+    "임시·단시간 작업도 작업환경측정 실시",
+    "유해화학물질 표시·용기 포장(화관법 §16) 및 취급기준·보호구(§13·§14)",
+    "유해화학물질 영업허가 또는 영업신고 대상 확인(§28)",
+    "취급시설 설치·정기검사(§24)",
+    "위험물 저장·취급 기준 및 지정수량 배수 관리(위험물안전관리법)",
+    "특별관리물질 취급일지",
+    "밀폐·국소배기",
+    "피부 흡수 방지"
+   ],
+   "note": "에폭시 수지 원료. 발암성 1B·감작성 물질로 대체 원료 검토가 우선됩니다.",
+   "links": [
+    {
+     "label": "NCIS 화학물질정보",
+     "url": "https://ncis.nier.go.kr/"
+    },
+    {
+     "label": "KOSHA MSDS 검색",
+     "url": "https://msds.kosha.or.kr/MSDSInfo/"
+    },
+    {
+     "label": "PubChem",
+     "url": "https://pubchem.ncbi.nlm.nih.gov/#query=106-89-8"
+    },
+    {
+     "label": "화관법",
+     "url": "https://www.law.go.kr/법령/화학물질관리법"
+    },
+    {
+     "label": "산안규칙 별표12",
+     "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
+    }
+   ]
+  },
+  {
+   "id": "302-01-2",
+   "ko": "히드라진",
+   "en": "Hydrazine",
+   "cas": "302-01-2",
+   "aliases": [
+    "hydrazine",
+    "하이드라진",
+    "디아민"
+   ],
+   "group": "히드라진",
+   "formula": "(NH2)2",
+   "twa": "0.05 ppm",
+   "stel": null,
+   "ghs": {
+    "signal": "위험",
+    "h": [
+     "H226",
+     "H301",
+     "H311",
+     "H314",
+     "H317",
+     "H331",
+     "H341",
+     "H350",
+     "H410"
+    ],
+    "note": "발암성 1B·생식세포 변이원성 2 — 피부 흡수"
+   },
+   "hwaryung": {
+    "toxic": "y",
+    "toxicConf": "h",
+    "regNo": null,
+    "limit": null,
+    "accident": {
+     "designated": false
+    }
+   },
+   "sanan": {
+    "managed": "y",
+    "special": "y",
+    "specialPct": "0.1% 이상",
+    "measure": "6개월 1회",
+    "exam": "6개월 1회"
+   },
+   "dangerous": {
+    "class": "제4류 제2석유류",
+    "name": "히드라진",
+    "qty": "1000 L",
+    "conf": "l"
+   },
+   "gas": null,
+   "env": {
+    "air": "n",
+    "water": "y",
+    "waste": "y",
+    "note": "특정수질유해물질 · 지정폐기물"
+   },
+   "hwapyeong": {
+    "status": "기존화학물질",
+    "register": "등록대상(연 1톤 이상 제조·수입)",
+    "jungjeom": "?"
+   },
+   "duties": [
+    "MSDS 작성·게시 및 제공(산안법 §110·§114)",
+    "작업환경측정 6개월 1회(노출기준 1/2 미만 2회 연속 시 연 1회)",
+    "특수건강진단 6개월 1회(특별관리물질)",
+    "특별관리물질 취급일지 작성·비치(안전보건규칙 §439) 및 근로자 고지(§440)",
+    "임시·단시간 작업도 작업환경측정 실시",
+    "유해화학물질 표시·용기 포장(화관법 §16) 및 취급기준·보호구(§13·§14)",
+    "유해화학물질 영업허가 또는 영업신고 대상 확인(§28)",
+    "취급시설 설치·정기검사(§24)",
+    "위험물 저장·취급 기준 및 지정수량 배수 관리(위험물안전관리법)",
+    "특별관리물질 취급일지",
+    "밀폐설비",
+    "해독제·응급세척",
+    "불소·산화제 혼촉 금지"
+   ],
+   "note": "보일러 탈산소제·발전소 설비에서 사용. 발암성 1B로 밀폐와 노출기록이 필수입니다.",
+   "links": [
+    {
+     "label": "NCIS 화학물질정보",
+     "url": "https://ncis.nier.go.kr/"
+    },
+    {
+     "label": "KOSHA MSDS 검색",
+     "url": "https://msds.kosha.or.kr/MSDSInfo/"
+    },
+    {
+     "label": "PubChem",
+     "url": "https://pubchem.ncbi.nlm.nih.gov/#query=302-01-2"
+    },
+    {
+     "label": "화관법",
+     "url": "https://www.law.go.kr/법령/화학물질관리법"
+    },
+    {
+     "label": "산안규칙 별표12",
+     "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
+    }
+   ]
+  },
+  {
+   "id": "62-53-3",
+   "ko": "아닐린",
+   "en": "Aniline & homologues",
+   "cas": "62-53-3",
+   "aliases": [
+    "aniline",
+    "아닐린유",
+    "페닐아민"
+   ],
+   "group": "방향족 아민",
+   "formula": "C6H5NH2",
+   "twa": "2 ppm",
+   "stel": null,
+   "ghs": {
+    "signal": "위험",
+    "h": [
+     "H301",
+     "H311",
+     "H317",
+     "H318",
+     "H331",
+     "H341",
+     "H351",
+     "H372",
+     "H400"
+    ],
+    "note": "발암성 2 의심 — 메트헤모글로빈 형성"
+   },
+   "hwaryung": {
+    "toxic": "y",
+    "toxicConf": "h",
+    "regNo": null,
+    "limit": null,
+    "accident": {
+     "designated": false
+    }
+   },
+   "sanan": {
+    "managed": "y",
+    "special": "n",
+    "specialPct": null,
+    "measure": "6개월 1회",
+    "exam": "12개월 1회"
+   },
+   "dangerous": {
+    "class": "제4류 제3석유류",
+    "name": "아닐린",
+    "qty": "2000 L",
+    "conf": "l"
+   },
+   "gas": null,
+   "env": {
+    "air": "y",
+    "water": "y",
+    "waste": "y",
+    "note": "특정대기·특정수질유해물질 · 지정폐기물"
+   },
+   "hwapyeong": {
+    "status": "기존화학물질",
+    "register": "등록대상(연 1톤 이상 제조·수입)",
+    "jungjeom": "?"
+   },
+   "duties": [
+    "MSDS 작성·게시 및 제공(산안법 §110·§114)",
+    "작업환경측정 6개월 1회(노출기준 1/2 미만 2회 연속 시 연 1회)",
+    "특수건강진단 12개월 1회(관리대상유해물질)",
+    "유해화학물질 표시·용기 포장(화관법 §16) 및 취급기준·보호구(§13·§14)",
+    "유해화학물질 영업허가 또는 영업신고 대상 확인(§28)",
+    "취급시설 설치·정기검사(§24)",
+    "위험물 저장·취급 기준 및 지정수량 배수 관리(위험물안전관리법)",
+    "피부 흡수 방지(불침투성 장갑)",
+    "국소배기장치",
+    "메트헤모글로빈혈증 대비"
+   ],
+   "note": "피부 흡수로 청색증(메트헤모글로빈혈증)이 발생합니다. 피부 접촉 즉시 세척.",
+   "links": [
+    {
+     "label": "NCIS 화학물질정보",
+     "url": "https://ncis.nier.go.kr/"
+    },
+    {
+     "label": "KOSHA MSDS 검색",
+     "url": "https://msds.kosha.or.kr/MSDSInfo/"
+    },
+    {
+     "label": "PubChem",
+     "url": "https://pubchem.ncbi.nlm.nih.gov/#query=62-53-3"
+    },
+    {
+     "label": "화관법",
+     "url": "https://www.law.go.kr/법령/화학물질관리법"
+    },
+    {
+     "label": "산안규칙 별표12",
+     "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
+    }
+   ]
+  },
+  {
+   "id": "98-95-3",
+   "ko": "니트로벤젠",
+   "en": "Nitrobenzene",
+   "cas": "98-95-3",
+   "aliases": [
+    "nitrobenzene",
+    "나이트로벤젠",
+    "미르반유"
+   ],
+   "group": "방향족 질화물",
+   "formula": "C6H5NO2",
+   "twa": "1 ppm",
+   "stel": null,
+   "ghs": {
+    "signal": "위험",
+    "h": [
+     "H301",
+     "H311",
+     "H331",
+     "H351",
+     "H361",
+     "H372",
+     "H411"
+    ],
+    "note": "발암성 2 의심 — 메트헤모글로빈 형성"
+   },
+   "hwaryung": {
+    "toxic": "y",
+    "toxicConf": "h",
+    "regNo": null,
+    "limit": null,
+    "accident": {
+     "designated": true,
+     "pct": "25",
+     "lower": "5",
+     "upper": "40",
+     "star": false,
+     "no": 19
+    }
+   },
+   "sanan": {
+    "managed": "y",
+    "special": "n",
+    "specialPct": null,
+    "measure": "6개월 1회",
+    "exam": "12개월 1회"
+   },
+   "dangerous": {
+    "class": "제4류 제3석유류",
+    "name": "니트로벤젠",
+    "qty": "2000 L",
+    "conf": "l"
+   },
+   "gas": null,
+   "env": {
+    "air": "y",
+    "water": "y",
+    "waste": "y",
+    "note": "특정대기·특정수질유해물질 · 지정폐기물"
+   },
+   "hwapyeong": {
+    "status": "기존화학물질",
+    "register": "등록대상(연 1톤 이상 제조·수입)",
+    "jungjeom": "?"
+   },
+   "duties": [
+    "MSDS 작성·게시 및 제공(산안법 §110·§114)",
+    "작업환경측정 6개월 1회(노출기준 1/2 미만 2회 연속 시 연 1회)",
+    "특수건강진단 12개월 1회(관리대상유해물질)",
+    "유해화학물질 표시·용기 포장(화관법 §16) 및 취급기준·보호구(§13·§14)",
+    "유해화학물질 영업허가 또는 영업신고 대상 확인(§28)",
+    "취급시설 설치·정기검사(§24)",
+    "화학사고예방관리계획서 — 하위 규정수량 5톤 이상 취급 시 작성·제출(화관법 §23)",
+    "위험물 저장·취급 기준 및 지정수량 배수 관리(위험물안전관리법)",
+    "피부 흡수 방지",
+    "국소배기장치",
+    "청색증 대비"
+   ],
+   "note": "사고대비물질(25% 이상 함유 혼합물) 하위 5톤/상위 40톤.",
+   "links": [
+    {
+     "label": "NCIS 화학물질정보",
+     "url": "https://ncis.nier.go.kr/"
+    },
+    {
+     "label": "KOSHA MSDS 검색",
+     "url": "https://msds.kosha.or.kr/MSDSInfo/"
+    },
+    {
+     "label": "PubChem",
+     "url": "https://pubchem.ncbi.nlm.nih.gov/#query=98-95-3"
+    },
+    {
+     "label": "화관법",
+     "url": "https://www.law.go.kr/법령/화학물질관리법"
+    },
+    {
+     "label": "산안규칙 별표12",
+     "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
+    }
+   ]
+  },
+  {
+   "id": "75-15-0",
+   "ko": "이황화탄소",
+   "en": "Carbon disulfide",
+   "cas": "75-15-0",
+   "aliases": [
+    "carbon disulfide",
+    "CS2",
+    "이황화탄소"
+   ],
+   "group": "유기황",
+   "formula": "CS2",
+   "twa": "1 ppm",
+   "stel": null,
+   "ghs": {
+    "signal": "위험",
+    "h": [
+     "H225",
+     "H315",
+     "H319",
+     "H336",
+     "H361",
+     "H372",
+     "H412"
+    ],
+    "note": "생식독성 2 — 중추·말초신경 장해"
+   },
+   "hwaryung": {
+    "toxic": "y",
+    "toxicConf": "h",
+    "regNo": null,
+    "limit": null,
+    "accident": {
+     "designated": true,
+     "pct": "0.1",
+     "lower": "2",
+     "upper": "20",
+     "star": false,
+     "no": 10
+    }
+   },
+   "sanan": {
+    "managed": "y",
+    "special": "n",
+    "specialPct": null,
+    "measure": "6개월 1회",
+    "exam": "12개월 1회"
+   },
+   "dangerous": {
+    "class": "제4류 특수인화물",
+    "name": "이황화탄소",
+    "qty": "50 L",
+    "conf": "h"
+   },
+   "gas": null,
+   "env": {
+    "air": "n",
+    "water": "y",
+    "waste": "y",
+    "note": "특정수질유해물질 · 지정폐기물"
+   },
+   "hwapyeong": {
+    "status": "기존화학물질",
+    "register": "등록대상(연 1톤 이상 제조·수입)",
+    "jungjeom": "?"
+   },
+   "duties": [
+    "MSDS 작성·게시 및 제공(산안법 §110·§114)",
+    "작업환경측정 6개월 1회(노출기준 1/2 미만 2회 연속 시 연 1회)",
+    "특수건강진단 12개월 1회(관리대상유해물질)",
+    "유해화학물질 표시·용기 포장(화관법 §16) 및 취급기준·보호구(§13·§14)",
+    "유해화학물질 영업허가 또는 영업신고 대상 확인(§28)",
+    "취급시설 설치·정기검사(§24)",
+    "화학사고예방관리계획서 — 하위 규정수량 2톤 이상 취급 시 작성·제출(화관법 §23)",
+    "위험물 저장·취급 기준 및 지정수량 배수 관리(위험물안전관리법)",
+    "완전 밀폐·국소배기",
+    "정전기·화기 관리",
+    "신경계 건강진단"
+   ],
+   "note": "인화점 -30℃, 자연발화 온도 낮음(90℃) — 스팀 배관 등 열원과 격리하세요.",
+   "links": [
+    {
+     "label": "NCIS 화학물질정보",
+     "url": "https://ncis.nier.go.kr/"
+    },
+    {
+     "label": "KOSHA MSDS 검색",
+     "url": "https://msds.kosha.or.kr/MSDSInfo/"
+    },
+    {
+     "label": "PubChem",
+     "url": "https://pubchem.ncbi.nlm.nih.gov/#query=75-15-0"
+    },
+    {
+     "label": "화관법",
+     "url": "https://www.law.go.kr/법령/화학물질관리법"
+    },
+    {
+     "label": "산안규칙 별표12",
+     "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
+    }
+   ]
+  },
+  {
+   "id": "121-44-8",
+   "ko": "트리에틸아민",
+   "en": "Triethylamine",
+   "cas": "121-44-8",
+   "aliases": [
+    "triethylamine",
+    "TEA",
+    "트리에틸아민"
+   ],
+   "group": "아민",
+   "formula": "(C2H5)3N",
+   "twa": "2 ppm",
+   "stel": "4 ppm",
+   "ghs": {
+    "signal": "위험",
+    "h": [
+     "H225",
+     "H302",
+     "H312",
+     "H314",
+     "H332"
+    ],
+    "note": "인화성 액체 2 — 부식성"
+   },
+   "hwaryung": {
+    "toxic": "y",
+    "toxicConf": "m",
+    "regNo": null,
+    "limit": null,
+    "accident": {
+     "designated": true,
+     "pct": "25",
+     "lower": "2",
+     "upper": "20",
+     "star": false,
+     "no": 31
+    }
+   },
+   "sanan": {
+    "managed": "y",
+    "special": "n",
+    "specialPct": null,
+    "measure": "6개월 1회",
+    "exam": "12개월 1회"
+   },
+   "dangerous": {
+    "class": "제4류 제1석유류",
+    "name": "트리에틸아민",
+    "qty": "200 L",
+    "conf": "m"
+   },
+   "gas": null,
+   "env": {
+    "air": "n",
+    "water": "n",
+    "waste": "n",
+    "note": "악취·수질 항목은 사업장별 확인"
+   },
+   "hwapyeong": {
+    "status": "기존화학물질",
+    "register": "등록대상(연 1톤 이상 제조·수입)",
+    "jungjeom": "?"
+   },
+   "duties": [
+    "MSDS 작성·게시 및 제공(산안법 §110·§114)",
+    "작업환경측정 6개월 1회(노출기준 1/2 미만 2회 연속 시 연 1회)",
+    "특수건강진단 12개월 1회(관리대상유해물질)",
+    "유해화학물질 표시·용기 포장(화관법 §16) 및 취급기준·보호구(§13·§14)",
+    "유해화학물질 영업허가 또는 영업신고 대상 확인(§28)",
+    "취급시설 설치·정기검사(§24)",
+    "화학사고예방관리계획서 — 하위 규정수량 2톤 이상 취급 시 작성·제출(화관법 §23)",
+    "위험물 저장·취급 기준 및 지정수량 배수 관리(위험물안전관리법)",
+    "국소배기장치",
+    "정전기 대책",
+    "내알칼리 보호구"
+   ],
+   "note": "사고대비물질(25% 이상 함유 혼합물) 하위 2톤/상위 20톤. 악취 민원이 잦은 물질입니다.",
+   "links": [
+    {
+     "label": "NCIS 화학물질정보",
+     "url": "https://ncis.nier.go.kr/"
+    },
+    {
+     "label": "KOSHA MSDS 검색",
+     "url": "https://msds.kosha.or.kr/MSDSInfo/"
+    },
+    {
+     "label": "PubChem",
+     "url": "https://pubchem.ncbi.nlm.nih.gov/#query=121-44-8"
+    },
+    {
+     "label": "화관법",
+     "url": "https://www.law.go.kr/법령/화학물질관리법"
+    },
+    {
+     "label": "산안규칙 별표12",
+     "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
+    }
+   ]
+  },
+  {
+   "id": "110-86-1",
+   "ko": "피리딘",
+   "en": "Pyridine",
+   "cas": "110-86-1",
+   "aliases": [
+    "pyridine",
+    "피리딘"
+   ],
+   "group": "복소환",
+   "formula": "C5H5N",
+   "twa": "2 ppm",
+   "stel": null,
+   "ghs": {
+    "signal": "위험",
+    "h": [
+     "H225",
+     "H302",
+     "H312",
+     "H314",
+     "H332"
+    ],
+    "note": "인화성 액체 2 — 부식성·흡입 독성"
+   },
+   "hwaryung": {
+    "toxic": "y",
+    "toxicConf": "m",
+    "regNo": null,
+    "limit": null,
+    "accident": {
+     "designated": false
+    }
+   },
+   "sanan": {
+    "managed": "y",
+    "special": "n",
+    "specialPct": null,
+    "measure": "6개월 1회",
+    "exam": "12개월 1회"
+   },
+   "dangerous": {
+    "class": "제4류 제1석유류",
+    "name": "피리딘",
+    "qty": "200 L",
+    "conf": "m"
+   },
+   "gas": null,
+   "env": {
+    "air": "n",
+    "water": "n",
+    "waste": "n",
+    "note": "수질 항목은 사업장별 확인"
+   },
+   "hwapyeong": {
+    "status": "기존화학물질",
+    "register": "등록대상(연 1톤 이상 제조·수입)",
+    "jungjeom": "?"
+   },
+   "duties": [
+    "MSDS 작성·게시 및 제공(산안법 §110·§114)",
+    "작업환경측정 6개월 1회(노출기준 1/2 미만 2회 연속 시 연 1회)",
+    "특수건강진단 12개월 1회(관리대상유해물질)",
+    "유해화학물질 표시·용기 포장(화관법 §16) 및 취급기준·보호구(§13·§14)",
+    "유해화학물질 영업허가 또는 영업신고 대상 확인(§28)",
+    "취급시설 설치·정기검사(§24)",
+    "위험물 저장·취급 기준 및 지정수량 배수 관리(위험물안전관리법)",
+    "국소배기장치",
+    "정전기 대책"
+   ],
+   "note": "불쾌한 악취와 중추신경 영향 — 국소배기 우선.",
+   "links": [
+    {
+     "label": "NCIS 화학물질정보",
+     "url": "https://ncis.nier.go.kr/"
+    },
+    {
+     "label": "KOSHA MSDS 검색",
+     "url": "https://msds.kosha.or.kr/MSDSInfo/"
+    },
+    {
+     "label": "PubChem",
+     "url": "https://pubchem.ncbi.nlm.nih.gov/#query=110-86-1"
+    },
+    {
+     "label": "화관법",
+     "url": "https://www.law.go.kr/법령/화학물질관리법"
+    },
+    {
+     "label": "산안규칙 별표12",
+     "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
+    }
+   ]
+  },
+  {
+   "id": "75-05-8",
+   "ko": "아세토니트릴",
+   "en": "Acetonitrile",
+   "cas": "75-05-8",
+   "aliases": [
+    "acetonitrile",
+    "ACN",
+    "메틸시아나이드",
+    "에탄니트릴"
+   ],
+   "group": "니트릴",
+   "formula": "CH3CN",
+   "twa": "20 ppm",
+   "stel": null,
+   "ghs": {
+    "signal": "위험",
+    "h": [
+     "H225",
+     "H302",
+     "H312",
+     "H319",
+     "H332"
+    ],
+    "note": "인화성 액체 2 — 대사 시 시안화물 생성"
+   },
+   "hwaryung": {
+    "toxic": "y",
+    "toxicConf": "m",
+    "regNo": null,
+    "limit": null,
+    "accident": {
+     "designated": false
+    }
+   },
+   "sanan": {
+    "managed": "y",
+    "special": "n",
+    "specialPct": null,
+    "measure": "6개월 1회",
+    "exam": "12개월 1회"
+   },
+   "dangerous": {
+    "class": "제4류 제1석유류",
+    "name": "아세토니트릴",
+    "qty": "200 L",
+    "conf": "m"
+   },
+   "gas": null,
+   "env": {
+    "air": "n",
+    "water": "n",
+    "waste": "n",
+    "note": "수질(시안화물) 배출 기준 확인"
+   },
+   "hwapyeong": {
+    "status": "기존화학물질",
+    "register": "등록대상(연 1톤 이상 제조·수입)",
+    "jungjeom": "?"
+   },
+   "duties": [
+    "MSDS 작성·게시 및 제공(산안법 §110·§114)",
+    "작업환경측정 6개월 1회(노출기준 1/2 미만 2회 연속 시 연 1회)",
+    "특수건강진단 12개월 1회(관리대상유해물질)",
+    "유해화학물질 표시·용기 포장(화관법 §16) 및 취급기준·보호구(§13·§14)",
+    "유해화학물질 영업허가 또는 영업신고 대상 확인(§28)",
+    "취급시설 설치·정기검사(§24)",
+    "위험물 저장·취급 기준 및 지정수량 배수 관리(위험물안전관리법)",
+    "국소배기장치",
+    "정전기 대책",
+    "시안화물 노출 대비"
+   ],
+   "note": "HPLC 이동상 등 실험실 다량 사용 — 폐액은 시안화물 함유 폐기물로 분리하세요.",
+   "links": [
+    {
+     "label": "NCIS 화학물질정보",
+     "url": "https://ncis.nier.go.kr/"
+    },
+    {
+     "label": "KOSHA MSDS 검색",
+     "url": "https://msds.kosha.or.kr/MSDSInfo/"
+    },
+    {
+     "label": "PubChem",
+     "url": "https://pubchem.ncbi.nlm.nih.gov/#query=75-05-8"
+    },
+    {
+     "label": "화관법",
+     "url": "https://www.law.go.kr/법령/화학물질관리법"
+    },
+    {
+     "label": "산안규칙 별표12",
+     "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
+    }
+   ]
+  },
+  {
+   "id": "111-76-2",
+   "ko": "2-부톡시에탄올",
+   "en": "2-Butoxyethanol",
+   "cas": "111-76-2",
+   "aliases": [
+    "부틸셀로솔브",
+    "2-butoxyethanol",
+    "BCS",
+    "에틸렌글리콜모노부틸에테르"
+   ],
+   "group": "글리콜에테르",
+   "formula": "C4H9OCH2CH2OH",
+   "twa": "20 ppm",
+   "stel": null,
+   "ghs": {
+    "signal": "위험",
+    "h": [
+     "H302",
+     "H311",
+     "H315",
+     "H319",
+     "H331"
+    ],
+    "note": "급성 독성 — 피부 흡수·용혈"
+   },
+   "hwaryung": {
+    "toxic": "y",
+    "toxicConf": "m",
+    "regNo": null,
+    "limit": null,
+    "accident": {
+     "designated": false
+    }
+   },
+   "sanan": {
+    "managed": "y",
+    "special": "n",
+    "specialPct": null,
+    "measure": "6개월 1회",
+    "exam": "12개월 1회"
+   },
+   "dangerous": {
+    "class": "제4류 제2석유류",
+    "name": "부틸셀로솔브",
+    "qty": "1000 L",
+    "conf": "l"
+   },
+   "gas": null,
+   "env": {
+    "air": "n",
+    "water": "n",
+    "waste": "y",
+    "note": "폐유기용제 — 지정폐기물"
+   },
+   "hwapyeong": {
+    "status": "기존화학물질",
+    "register": "등록대상(연 1톤 이상 제조·수입)",
+    "jungjeom": "?"
+   },
+   "duties": [
+    "MSDS 작성·게시 및 제공(산안법 §110·§114)",
+    "작업환경측정 6개월 1회(노출기준 1/2 미만 2회 연속 시 연 1회)",
+    "특수건강진단 12개월 1회(관리대상유해물질)",
+    "유해화학물질 표시·용기 포장(화관법 §16) 및 취급기준·보호구(§13·§14)",
+    "유해화학물질 영업허가 또는 영업신고 대상 확인(§28)",
+    "취급시설 설치·정기검사(§24)",
+    "위험물 저장·취급 기준 및 지정수량 배수 관리(위험물안전관리법)",
+    "국소배기장치",
+    "불침투성 장갑"
+   ],
+   "note": "수용성 세정제 원료 — 피부 흡수가 빠릅니다.",
+   "links": [
+    {
+     "label": "NCIS 화학물질정보",
+     "url": "https://ncis.nier.go.kr/"
+    },
+    {
+     "label": "KOSHA MSDS 검색",
+     "url": "https://msds.kosha.or.kr/MSDSInfo/"
+    },
+    {
+     "label": "PubChem",
+     "url": "https://pubchem.ncbi.nlm.nih.gov/#query=111-76-2"
+    },
+    {
+     "label": "화관법",
+     "url": "https://www.law.go.kr/법령/화학물질관리법"
+    },
+    {
+     "label": "산안규칙 별표12",
+     "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
+    }
+   ]
+  },
+  {
+   "id": "77-78-1",
+   "ko": "황산디메틸",
+   "en": "Dimethyl sulfate",
+   "cas": "77-78-1",
+   "aliases": [
+    "dimethyl sulfate",
+    "DMS",
+    "디메틸설페이트"
+   ],
+   "group": "황산에스테르",
+   "formula": "(CH3)2SO4",
+   "twa": "0.1 ppm",
+   "stel": null,
+   "ghs": {
+    "signal": "위험",
+    "h": [
+     "H301",
+     "H314",
+     "H317",
+     "H341",
+     "H350"
+    ],
+    "note": "발암성 1B — 급성 독성·부식성"
+   },
+   "hwaryung": {
+    "toxic": "y",
+    "toxicConf": "h",
+    "regNo": null,
+    "limit": null,
+    "accident": {
+     "designated": false
+    }
+   },
+   "sanan": {
+    "managed": "y",
+    "special": "y",
+    "specialPct": "0.1% 이상",
+    "measure": "6개월 1회",
+    "exam": "6개월 1회"
+   },
+   "dangerous": {
+    "class": "제4류 제3석유류",
+    "name": "황산디메틸",
+    "qty": "2000 L",
+    "conf": "l"
+   },
+   "gas": null,
+   "env": {
+    "air": "n",
+    "water": "n",
+    "waste": "y",
+    "note": "폐산·유기용제 지정폐기물"
+   },
+   "hwapyeong": {
+    "status": "기존화학물질",
+    "register": "등록대상(연 1톤 이상 제조·수입)",
+    "jungjeom": "?"
+   },
+   "duties": [
+    "MSDS 작성·게시 및 제공(산안법 §110·§114)",
+    "작업환경측정 6개월 1회(노출기준 1/2 미만 2회 연속 시 연 1회)",
+    "특수건강진단 6개월 1회(특별관리물질)",
+    "특별관리물질 취급일지 작성·비치(안전보건규칙 §439) 및 근로자 고지(§440)",
+    "임시·단시간 작업도 작업환경측정 실시",
+    "유해화학물질 표시·용기 포장(화관법 §16) 및 취급기준·보호구(§13·§14)",
+    "유해화학물질 영업허가 또는 영업신고 대상 확인(§28)",
+    "취급시설 설치·정기검사(§24)",
+    "위험물 저장·취급 기준 및 지정수량 배수 관리(위험물안전관리법)",
+    "특별관리물질 취급일지",
+    "완전 밀폐",
+    "비상 세척·해독"
+   ],
+   "note": "무색·무취로 흡입 중독을 인지하기 어렵습니다. 발암성 1B — 대체 시약 우선 검토.",
+   "links": [
+    {
+     "label": "NCIS 화학물질정보",
+     "url": "https://ncis.nier.go.kr/"
+    },
+    {
+     "label": "KOSHA MSDS 검색",
+     "url": "https://msds.kosha.or.kr/MSDSInfo/"
+    },
+    {
+     "label": "PubChem",
+     "url": "https://pubchem.ncbi.nlm.nih.gov/#query=77-78-1"
+    },
+    {
+     "label": "화관법",
+     "url": "https://www.law.go.kr/법령/화학물질관리법"
+    },
+    {
+     "label": "산안규칙 별표12",
+     "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
+    }
+   ]
+  },
+  {
+   "id": "142-82-5",
+   "ko": "n-헵탄",
+   "en": "Heptane",
+   "cas": "142-82-5",
+   "aliases": [
+    "heptane",
+    "헵탄",
+    "정헵탄"
+   ],
+   "group": "지방족 탄화수소",
+   "formula": "CH3(CH2)5CH3",
+   "twa": "400 ppm",
+   "stel": "500 ppm",
+   "ghs": {
+    "signal": "위험",
+    "h": [
+     "H225",
+     "H304",
+     "H315",
+     "H336",
+     "H361f",
+     "H400",
+     "H411"
+    ],
+    "note": "인화성 액체 2 — 흡입 시 폐 손상"
+   },
+   "hwaryung": {
+    "toxic": "y",
+    "toxicConf": "m",
+    "regNo": null,
+    "limit": null,
+    "accident": {
+     "designated": false
+    }
+   },
+   "sanan": {
+    "managed": "y",
+    "special": "n",
+    "specialPct": null,
+    "measure": "6개월 1회",
+    "exam": "12개월 1회"
+   },
+   "dangerous": {
+    "class": "제4류 제1석유류",
+    "name": "헵탄",
+    "qty": "200 L",
+    "conf": "m"
+   },
+   "gas": null,
+   "env": {
+    "air": "n",
+    "water": "n",
+    "waste": "y",
+    "note": "폐유기용제 — 지정폐기물"
+   },
+   "hwapyeong": {
+    "status": "기존화학물질",
+    "register": "등록대상(연 1톤 이상 제조·수입)",
+    "jungjeom": "?"
+   },
+   "duties": [
+    "MSDS 작성·게시 및 제공(산안법 §110·§114)",
+    "작업환경측정 6개월 1회(노출기준 1/2 미만 2회 연속 시 연 1회)",
+    "특수건강진단 12개월 1회(관리대상유해물질)",
+    "유해화학물질 표시·용기 포장(화관법 §16) 및 취급기준·보호구(§13·§14)",
+    "유해화학물질 영업허가 또는 영업신고 대상 확인(§28)",
+    "취급시설 설치·정기검사(§24)",
+    "위험물 저장·취급 기준 및 지정수량 배수 관리(위험물안전관리법)",
+    "정전기 대책",
+    "국소배기장치"
+   ],
+   "note": "실험실·분석용 용제. 인화점 -4℃.",
+   "links": [
+    {
+     "label": "NCIS 화학물질정보",
+     "url": "https://ncis.nier.go.kr/"
+    },
+    {
+     "label": "KOSHA MSDS 검색",
+     "url": "https://msds.kosha.or.kr/MSDSInfo/"
+    },
+    {
+     "label": "PubChem",
+     "url": "https://pubchem.ncbi.nlm.nih.gov/#query=142-82-5"
+    },
+    {
+     "label": "화관법",
+     "url": "https://www.law.go.kr/법령/화학물질관리법"
+    },
+    {
+     "label": "산안규칙 별표12",
+     "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
+    }
+   ]
+  },
+  {
+   "id": "7681-52-9",
+   "ko": "차아염소산나트륨",
+   "en": "",
+   "cas": "7681-52-9",
+   "aliases": [
+    "sodium hypochlorite",
+    "락스",
+    "차아염소산 소다",
+    "표백제"
+   ],
+   "group": "산화제",
+   "formula": "NaOCl",
+   "twa": null,
+   "stel": null,
+   "ghs": {
+    "signal": "위험",
+    "h": [
+     "H290",
+     "H314",
+     "H400",
+     "H410"
+    ],
+    "note": "금속 부식성 — 수생환경 유해"
+   },
+   "hwaryung": {
+    "toxic": "y",
+    "toxicConf": "m",
+    "regNo": null,
+    "limit": null,
+    "accident": {
+     "designated": false
+    }
+   },
+   "sanan": {
+    "managed": "y",
+    "special": "n",
+    "specialPct": null,
+    "measure": "6개월 1회",
+    "exam": "12개월 1회"
+   },
+   "dangerous": null,
+   "gas": null,
+   "env": {
+    "air": "n",
+    "water": "y",
+    "waste": "n",
+    "note": "잔류염소 수질 기준"
+   },
+   "hwapyeong": {
+    "status": "기존화학물질",
+    "register": "등록대상(연 1톤 이상 제조·수입)",
+    "jungjeom": "?"
+   },
+   "duties": [
+    "MSDS 작성·게시 및 제공(산안법 §110·§114)",
+    "작업환경측정 6개월 1회(노출기준 1/2 미만 2회 연속 시 연 1회)",
+    "특수건강진단 12개월 1회(관리대상유해물질)",
+    "유해화학물질 표시·용기 포장(화관법 §16) 및 취급기준·보호구(§13·§14)",
+    "유해화학물질 영업허가 또는 영업신고 대상 확인(§28)",
+    "취급시설 설치·정기검사(§24)",
+    "산과 혼합 금지(염소가스 발생)",
+    "환기",
+    "전용 용기·직사광선 차단"
+   ],
+   "note": "2026년 고시로 인체등유해성물질에 신규 지정(고유번호 2026-1-1354, 2028.1.1 시행). 산성 세정제와 혼합 시 염소가스 발생 사고가 반복되고 있습니다.",
+   "links": [
+    {
+     "label": "NCIS 화학물질정보",
+     "url": "https://ncis.nier.go.kr/"
+    },
+    {
+     "label": "KOSHA MSDS 검색",
+     "url": "https://msds.kosha.or.kr/MSDSInfo/"
+    },
+    {
+     "label": "PubChem",
+     "url": "https://pubchem.ncbi.nlm.nih.gov/#query=7681-52-9"
+    },
+    {
+     "label": "화관법",
+     "url": "https://www.law.go.kr/법령/화학물질관리법"
+    },
+    {
+     "label": "산안규칙 별표12",
+     "url": "https://www.law.go.kr/법령/산업안전보건기준에관한규칙"
+    }
+   ]
+  }
+ ]
+}

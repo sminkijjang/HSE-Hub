@@ -1,6 +1,6 @@
 # HSE Insight Hub
 
-보건·안전·환경(EHS) 법규 브리핑, 공정안전(PSM) 실무 자료, 사고사례 아카이브와 위험물 지정수량 계산기·점검 체크리스트를 한 화면에 모은 정적 포털입니다.
+보건·안전·환경(EHS) 법규 브리핑, 공정안전(PSM) 실무 자료, 사고사례 아카이브와 위험물 지정수량 계산기·점검 체크리스트, 법규·조문 검색, 소통 게시판, **화학물질 규제·MSDS 분석**을 한 화면에 모은 포털입니다.
 
 - 배포 주소: **https://hse-hub-mu.vercel.app**
 - 구성: 빌드 단계가 없는 정적 사이트 (`index.html` + `data/hseData.json` + 정적 자산)
@@ -12,9 +12,14 @@
 .
 ├── index.html               # 전체 앱 (스타일·렌더링·계산기·체크리스트)
 ├── laws.js                  # 법규·조문 통합 검색 & 검토 보고서 모듈
+├── chem.js                  # 화학물질 규제·MSDS 분석 모듈 (표·CSV·PDF·이력)
+├── api/
+│   ├── law-search.js        # 실시간 법규 검색 (law.go.kr · eCFR)
+│   └── chem-search.js       # 화학물질 규제정보 조회 (정밀 DB + PubChem)
 ├── data/
 │   ├── hseData.json         # 모든 콘텐츠 데이터 (브리핑·사고사례·D-Day·체크리스트·위험물)
-│   └── lawsData.json        # 국내법 28개 법령·179개 조문 / 해외법·국제기준 42건 / 실무 주제 24개
+│   ├── lawsData.json        # 국내법 28개 법령·179개 조문 / 해외법·국제기준 42건 / 실무 주제 24개
+│   └── chemData.json        # 화학물질 65종 정밀 규제 DB (노출기준·사고대비 규정수량 등)
 ├── assets/
 │   └── og-image.png         # OpenGraph 대표 이미지 (1200×630)
 ├── scripts/

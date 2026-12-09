@@ -1,0 +1,1086 @@
+/* ============================================================
+   HSE Insight Hub — 🧪 화학물질 규제·MSDS 분석
+     · 단일/복수 물질명·CAS 조회  → /api/chem-search
+     · MSDS PDF(복수) 업로드 → PDF.js 텍스트 추출·Section 2/3/8/15 파싱
+     · 비교 요약표 · 물질별 상세 카드 · CSV / 인쇄(PDF) 보고서
+     · 로그인 시 Supabase chem_reports 에 개인 이력 저장
+   ============================================================ */
+const HC = (function () {
+  'use strict';
+
+  const SUPABASE_URL = 'https://brvimcswnwizbmipukpe.supabase.co';
+  const SUPABASE_KEY = 'sb_publishable_dt_CFcIjLcnSr5mnChZeRQ_lXGqrBHe';
+  const PDFJS_SRC = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js';
+  const PDFJS_WORKER = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
+
+  const EXAMPLES = [
+    ['벤젠', '벤젠'],
+    ['황산·염산·질산', '황산, 염산, 질산'],
+    ['톨루엔·자일렌·MEK', '톨루엔, 자일렌, MEK'],
+    ['암모니아·염소', '암모니아, 염소'],
+    ['CAS 혼합', '71-43-2, 108-88-3, 7664-93-9']
+  ];
+
+  const state = {
+    booted: false,
+    mode: 'text',
+    busy: false,
+    results: [],
+    meta: null,
+    counts: null,
+    files: [],       // {name, size, items:[], product, sec2, sec8, sec15, error}
+    history: [],
+    session: null,
+    savedKey: null,
+    lastInputType: 'text',
+    lastQueryItems: []
+  };
+  let sb = null;
+
+  /* ---------------- utils ---------------- */
+  const $ = (id) => document.getElementById(id);
+  function esc(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+  function toast(msg, type) {
+    const box = $('toastContainer');
+    if (!box) { console.log(msg); return; }
+    const el = document.createElement('div');
+    const tone = type === 'warn' ? 'bg-amber-600' : type === 'error' ? 'bg-rose-600' : type === 'ok' ? 'bg-emerald-600' : 'bg-navy-900';
+    el.className = `${tone} text-white text-xs font-medium px-3.5 py-2.5 rounded-xl shadow-lg pointer-events-auto max-w-xs whitespace-pre-line`;
+    el.textContent = msg;
+    box.appendChild(el);
+    setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity .3s'; }, 3200);
+    setTimeout(() => el.remove(), 3600);
+  }
+  function fmtDate(iso) {
+    const d = new Date(iso);
+    if (isNaN(d)) return '';
+    return new Intl.DateTimeFormat('ko-KR', {
+      timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false
+    }).format(d);
+  }
+
+  /* ---------------- styles (print 포함) ---------------- */
+  const STYLE = `
+  #panel-chem .chem-chip{border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);color:#E2E8F0}
+  #panel-chem .chem-chip:hover{background:rgba(245,158,11,.2);border-color:rgba(245,158,11,.6);color:#FDE68A}
+  #chemTableWrap{overflow-x:auto;border:1px solid #E2E8F0;border-radius:.75rem}
+  #chemTable{border-collapse:separate;border-spacing:0;width:100%;font-size:11.5px}
+  #chemTable th{position:sticky;top:0;background:#0F172A;color:#fff;font-weight:600;padding:8px 9px;text-align:left;white-space:nowrap;z-index:2}
+  #chemTable td{padding:8px 9px;border-top:1px solid #EEF2F7;vertical-align:top;background:#fff}
+  #chemTable tbody tr:nth-child(even) td{background:#FAFBFC}
+  #chemTable td.chem-name{position:sticky;left:0;background:inherit;z-index:1;min-width:150px;box-shadow:1px 0 0 #E2E8F0}
+  #chemTable tbody tr:nth-child(even) td.chem-name{background:#FAFBFC}
+  .chem-badge{display:inline-block;font-size:10px;line-height:1.35;padding:1px 5px;border-radius:5px;font-weight:600;white-space:nowrap}
+  .chem-yes{background:#FEF2F2;color:#B91C1C;border:1px solid #FECACA}
+  .chem-info{background:#EFF6FF;color:#1D4ED8;border:1px solid #BFDBFE}
+  .chem-mid{background:#FFFBEB;color:#B45309;border:1px solid #FDE68A}
+  .chem-no{background:#F1F5F9;color:#64748B;border:1px solid #E2E8F0}
+  .chem-ok{background:#ECFDF5;color:#047857;border:1px solid #A7F3D0}
+  .chem-card{border:1px solid #E2E8F0;border-radius:.9rem;background:#fff;overflow:hidden}
+  .chem-card[open]{box-shadow:0 6px 20px -12px rgba(15,23,42,.35)}
+  .chem-card summary{list-style:none;cursor:pointer}
+  .chem-card summary::-webkit-details-marker{display:none}
+  .chem-kv{display:grid;grid-template-columns:98px 1fr;gap:4px 10px;font-size:12px}
+  .chem-kv dt{color:#64748B;font-weight:600}
+  .chem-kv dd{color:#0F172A}
+  #chemDrop.is-over{background:#FEF3C7;border-color:#F59E0B}
+  .chem-sec{font-size:11.5px;line-height:1.65;white-space:pre-wrap;word-break:break-word;color:#334155;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:.6rem;padding:8px 10px;max-height:180px;overflow:auto}
+  .print-only{display:none}
+  @media print{
+    @page{size:A4;margin:11mm}
+    html,body{background:#fff!important}
+    body *{visibility:hidden!important}
+    #panel-chem, #panel-chem *{visibility:visible!important}
+    .print-hide{display:none!important}
+    #panel-chem{position:absolute;left:0;top:0;width:100%;padding:0!important;margin:0!important}
+    #chemRoot > div{border:0!important;box-shadow:none!important;border-radius:0!important}
+    #chemBody{padding:0!important}
+    .print-only{display:block!important}
+    #chemReportTitle{display:block!important}
+    #chemTable{font-size:8.6px}
+    #chemTable th{background:#0F172A!important;color:#fff!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    #chemTable td{border-color:#CBD5E1!important}
+    #chemTableWrap{overflow:visible!important;border-color:#94A3B8!important}
+    #chemTable td.chem-name{position:static!important;box-shadow:none!important}
+    .chem-card{break-inside:avoid;page-break-inside:avoid;border-color:#94A3B8!important;box-shadow:none!important}
+    .chem-card summary{pointer-events:none}
+    .chem-badge{border:1px solid #CBD5E1!important;color:#0F172A!important;background:#F8FAFC!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    details.chem-card > div{display:block!important}
+  }`;
+
+  /* ---------------- UI shell ---------------- */
+  function shell() {
+    return `
+    <div class="rounded-2xl bg-white border border-slate-200 shadow-sm overflow-hidden">
+      <div class="print-hide px-4 sm:px-5 pt-4 pb-4 bg-gradient-to-r from-navy-900 via-navy-800 to-navy-900 text-white">
+        <div class="flex items-start justify-between gap-3 flex-wrap">
+          <div class="min-w-0">
+            <h2 class="text-base sm:text-lg font-bold tracking-tight">화학물질 규제·MSDS 분석</h2>
+            <p class="text-[11.5px] text-slate-300 mt-1 leading-relaxed break-keep">물질명·CAS를 여러 개 한 번에 조회하고, MSDS PDF 여러 건을 올려 Section 3 구성성분을 자동 추출합니다. 화관법·산안법·위험물·고압가스·환경법 규제를 표로 비교하고 CSV·보고서로 내려받으세요.</p>
+          </div>
+          <span class="text-[10px] px-2 py-1 rounded-lg bg-amber-500/15 text-amber-300 border border-amber-500/30 shrink-0">정밀 DB 65종 + PubChem 실시간</span>
+        </div>
+
+        <div class="mt-3">
+          <label for="chemInput" class="sr-only">화학물질명 또는 CAS 번호</label>
+          <textarea id="chemInput" rows="2" spellcheck="false"
+            placeholder="예: 벤젠, 71-43-2, 황산, 톨루엔, 7664-93-9  (쉼표·세미콜론·줄바꿈으로 구분해 여러 개 동시 조회)"
+            class="w-full bg-white text-sm text-navy-900 placeholder-slate-400 px-3.5 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500 transition resize-y"></textarea>
+          <div id="chemChips" class="mt-2 flex flex-wrap items-center gap-1.5"></div>
+          <div class="mt-2.5 flex flex-wrap items-center gap-2">
+            <button type="button" id="chemSearchBtn" class="inline-flex items-center gap-1.5 px-3 sm:px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-white font-semibold text-xs sm:text-sm shadow-lg shadow-orange-600/20 transition active:scale-95">
+              <svg viewBox="0 0 24 24" fill="none" class="w-4 h-4" aria-hidden="true"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2"/><path d="M20 20l-3.2-3.2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+              규제정보 조회
+            </button>
+            <button type="button" id="chemMsdsBtn" class="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/25 text-white font-semibold text-xs sm:text-sm transition">
+              📄 MSDS 파일 분석
+            </button>
+            <span class="text-[11px] text-slate-400">로그인 없이 조회·다운로드 모두 가능</span>
+          </div>
+        </div>
+
+        <div id="chemDrop" class="mt-3 hidden rounded-xl border-2 border-dashed border-slate-500/60 bg-white/5 px-4 py-5 text-center transition">
+          <input id="chemFile" type="file" multiple accept=".pdf,.txt,.csv" class="hidden">
+          <p class="text-sm font-semibold text-white">MSDS PDF·TXT·CSV를 끌어다 놓거나 <button type="button" id="chemPick" class="underline text-amber-300 hover:text-amber-200">파일 선택</button></p>
+          <p class="text-[11px] text-slate-400 mt-1">여러 파일 동시 업로드 가능 · PDF는 브라우저에서 텍스트를 추출합니다(서버 저장 없음)</p>
+        </div>
+      </div>
+
+      <div id="chemToolbar" class="print-hide px-4 sm:px-5 py-2.5 border-b border-slate-100 bg-slate-50 flex flex-wrap items-center justify-between gap-2">
+        <div id="chemAuthBar" class="flex items-center gap-2 text-[11.5px] text-slate-600"></div>
+        <div id="chemActions" class="flex flex-wrap items-center gap-1.5"></div>
+      </div>
+
+      <div id="chemBody" class="p-4 sm:p-5">
+        <div id="chemIdle" class="rounded-xl border border-slate-200 bg-slate-50 p-5">
+          <p class="text-sm font-semibold text-navy-900">조회할 물질을 입력하세요</p>
+          <p class="text-[12px] text-slate-600 mt-1.5 leading-relaxed">예시 칩을 누르면 바로 조회됩니다. MSDS PDF를 올리면 <b>구성성분(Section 3)</b>의 물질명·CAS·함유량을 자동으로 뽑아 일괄 조회합니다.</p>
+          <ul class="mt-3 grid sm:grid-cols-2 gap-1.5 text-[11.5px] text-slate-600">
+            <li>· 화관법 — 인체등유해성물질(구 유독물질)·사고대비물질 규정수량</li>
+            <li>· 산안법 — 관리대상·특별관리·측정/특검 주기·TWA/STEL</li>
+            <li>· 위험물안전관리법 — 유별·품명·지정수량</li>
+            <li>· 고압가스·환경법 — 독성/가연성, 대기·수질·폐기물</li>
+          </ul>
+        </div>
+        <div id="chemReport" class="hidden">
+          <div id="chemReportTitle" class="print-only mb-3"></div>
+          <div id="chemSummary"></div>
+          <div id="chemMsdsResult"></div>
+          <div id="chemTableBlock" class="mt-4 hidden"></div>
+          <div id="chemCards" class="mt-4 space-y-2.5"></div>
+          <div id="chemFooter" class="mt-4 hidden"></div>
+        </div>
+      </div>
+    </div>`;
+  }
+
+  function inlineStyles() {
+    if ($('chemStyle')) return;
+    const s = document.createElement('style');
+    s.id = 'chemStyle';
+    s.textContent = STYLE;
+    document.head.appendChild(s);
+  }
+
+  /* ---------------- boot ---------------- */
+  function boot() {
+    if (state.booted) return;
+    const root = $('chemRoot');
+    if (!root) return;
+    state.booted = true;
+    inlineStyles();
+    root.innerHTML = shell();
+    paintChips();
+    bind();
+    initSupabase();
+  }
+
+  function paintChips() {
+    const wrap = $('chemChips');
+    if (!wrap) return;
+    wrap.innerHTML = EXAMPLES.map(([label, value]) =>
+      `<button type="button" class="chem-chip text-[11px] px-2.5 py-1 rounded-lg transition" data-q="${esc(value)}">${esc(label)}</button>`
+    ).join('');
+  }
+
+  function bind() {
+    const input = $('chemInput');
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); search(); }
+    });
+    $('chemChips').addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-q]');
+      if (!b) return;
+      input.value = b.dataset.q;
+      switchMode('text');
+      search();
+    });
+    $('chemSearchBtn').addEventListener('click', () => { switchMode('text'); search(); });
+    $('chemMsdsBtn').addEventListener('click', () => {
+      const d = $('chemDrop');
+      d.classList.toggle('hidden');
+      if (!d.classList.contains('hidden')) d.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    });
+    $('chemPick').addEventListener('click', () => $('chemFile').click());
+    $('chemFile').addEventListener('change', (e) => handleFiles(e.target.files));
+    const drop = $('chemDrop');
+    ['dragenter', 'dragover'].forEach((ev) => drop.addEventListener(ev, (e) => {
+      e.preventDefault(); e.stopPropagation(); drop.classList.add('is-over');
+    }));
+    ['dragleave', 'drop'].forEach((ev) => drop.addEventListener(ev, (e) => {
+      e.preventDefault(); e.stopPropagation(); drop.classList.remove('is-over');
+    }));
+    drop.addEventListener('drop', (e) => {
+      if (e.dataTransfer && e.dataTransfer.files) handleFiles(e.dataTransfer.files);
+    });
+  }
+
+  function switchMode(mode) {
+    state.mode = mode;
+    if (mode === 'msds') {
+      $('chemDrop').classList.remove('hidden');
+    }
+  }
+
+  /* ---------------- search ---------------- */
+  function parseInput() {
+    const v = ($('chemInput') && $('chemInput').value) || '';
+    const seen = new Set();
+    return v.split(/[,;\n\r]+/).map((x) => x.trim()).filter((x) => {
+      if (!x) return false;
+      const k = x.toLowerCase().replace(/\s+/g, '');
+      if (seen.has(k)) return false;
+      seen.add(k); return true;
+    });
+  }
+
+  async function search(items, inputType) {
+    if (state.busy) return;
+    const list = items || parseInput();
+    if (!list.length) { toast('조회할 물질명 또는 CAS 번호를 입력해 주세요.', 'warn'); return; }
+    if (list.length > 40) toast('한 번에 최대 40개까지 조회합니다. 앞에서부터 조회합니다.', 'warn');
+
+    setBusy(true);
+    $('chemIdle').classList.add('hidden');
+    $('chemReport').classList.remove('hidden');
+    $('chemSummary').innerHTML = loadingCard(list.length);
+    $('chemMsdsResult').innerHTML = '';
+    $('chemTableBlock').classList.add('hidden');
+    $('chemCards').innerHTML = '';
+    $('chemFooter').classList.add('hidden');
+
+    try {
+      const res = await fetch('/api/chem-search', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ items: list.slice(0, 40) })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error || ('HTTP ' + res.status));
+      state.results = data.results || [];
+      state.meta = data.meta;
+      state.counts = data.counts;
+      state.lastInputType = inputType || state.mode || 'text';
+      state.lastQueryItems = list;
+      state.savedKey = null;
+      renderResults();
+    } catch (e) {
+      $('chemSummary').innerHTML = `<div class="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">조회 중 오류가 발생했습니다. ${esc(e.message || '')}<br><span class="text-[11.5px] text-rose-600">잠시 후 다시 시도해 주세요. 네트워크·API 응답 상태를 확인하세요.</span></div>`;
+    } finally {
+      setBusy(false);
+      renderActions();
+    }
+  }
+
+  function loadingCard(n) {
+    return `<div class="rounded-xl border border-slate-200 bg-slate-50 p-5 flex items-center gap-3">
+      <span class="inline-block w-4 h-4 rounded-full border-2 border-amber-500 border-t-transparent animate-spin"></span>
+      <span class="text-sm text-slate-600">${n}개 물질의 규제정보를 조회하는 중… (DB 우선, 미확인 물질은 PubChem 실시간 조회)</span>
+    </div>`;
+  }
+
+  function setBusy(v) {
+    state.busy = v;
+    const b = $('chemSearchBtn');
+    if (b) { b.disabled = v; b.classList.toggle('opacity-60', v); }
+  }
+
+  /* ---------------- rendering ---------------- */
+  function badge(text, tone) {
+    return `<span class="chem-badge chem-${tone}">${esc(text)}</span>`;
+  }
+  function yn(v, yes, tone) {
+    if (v === 'y') return badge(yes, tone || 'yes');
+    if (v === 'n') return badge('—', 'no');
+    return badge('확인', 'mid');
+  }
+  function msdsPct(c) { return c.msdsPct ? c.msdsPct + '%' : '—'; }
+
+  function hwaryungCell(c) {
+    const h = c.hwaryung || {};
+    const a = h.accident || {};
+    const parts = [];
+    if (h.toxic === 'y') parts.push(badge(h.regNo ? `유해화학 ${h.regNo}` : '유해화학물질', 'yes'));
+    else if (h.toxic === 'n') parts.push(badge('미지정', 'no'));
+    else parts.push(badge('확인', 'mid'));
+    if (a.designated) parts.push(badge(`사고대비 ${a.lower}/${a.upper}t`, 'mid'));
+    return parts.join(' ');
+  }
+  function sananCell(c) {
+    const s = c.sanan || {};
+    const parts = [];
+    parts.push(s.managed === 'y' ? badge('관리대상', 'info') : (s.managed === 'n' ? badge('관리대상 —', 'no') : badge('관리 확인', 'mid')));
+    if (s.special === 'y') parts.push(badge('특별관리', 'yes'));
+    if (s.measure) parts.push(`<span class="text-[10.5px] text-slate-500">측정 ${esc(s.measure)}${s.exam ? ' · 특검 ' + esc(s.exam) : ''}</span>`);
+    if (c.twa) parts.push(`<span class="text-[10.5px] text-slate-600">TWA ${esc(c.twa)}${c.stel ? ' / STEL ' + esc(c.stel) : ''}</span>`);
+    return parts.join(' ');
+  }
+  function dangerCell(c) {
+    const d = c.dangerous;
+    if (!d) return badge('비해당(자체DB)', 'no');
+    const warn = d.conf !== 'h';
+    return `${badge(d.class, 'mid')}<span class="block text-[10.5px] text-slate-600 mt-0.5">${esc(d.name)} · ${esc(d.qty)}${warn ? ' <span title="시행령 별표 원문 확인 권장" class="text-amber-600">≈</span>' : ''}</span>`;
+  }
+  function gasCell(c) {
+    if (!c.gas) return badge('—', 'no');
+    const t = [];
+    if (c.gas.toxic) t.push('독성');
+    if (c.gas.flammable) t.push('가연성');
+    return badge(t.join('·') || '가스', 'mid');
+  }
+  function envCell(c) {
+    const e = c.env || {};
+    const m = { y: '대상', n: '—', '?': '확인' };
+    const tone = (v) => (v === 'y' ? 'yes' : v === 'n' ? 'no' : 'mid');
+    return `<span class="text-[10.5px] text-slate-600">대기 ${badge(m[e.air] || '확인', tone(e.air))}</span>
+      <span class="text-[10.5px] text-slate-600 block mt-0.5">수질 ${badge(m[e.water] || '확인', tone(e.water))}</span>
+      <span class="text-[10.5px] text-slate-600 block mt-0.5">폐기물 ${badge(m[e.waste] || '확인', tone(e.waste))}</span>`;
+  }
+  function dutyShort(c) {
+    const d = (c.duties || []).slice(0, 2);
+    return d.map((x) => `<span class="block text-[10.5px] text-slate-600 leading-snug">· ${esc(x.replace(/\(.*?\)/g, '').slice(0, 34))}</span>`).join('');
+  }
+
+  function renderResults() {
+    const rs = state.results || [];
+    if (!rs.length) {
+      $('chemSummary').innerHTML = '<div class="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600">결과가 없습니다.</div>';
+      return;
+    }
+    const meta = state.meta || {};
+    const unm = rs.filter((r) => r.status !== 'db');
+    const counts = state.counts || { total: rs.length, db: 0, pubchem: 0, unknown: 0 };
+
+    $('chemSummary').innerHTML = `
+      <div class="rounded-xl border border-slate-200 bg-white p-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-sm font-bold text-navy-900">총 <span class="mono">${counts.total}</span>개 물질</span>
+            ${badge(`정밀 DB ${counts.db}`, 'ok')}
+            ${counts.pubchem ? badge(`PubChem 보강 ${counts.pubchem}`, 'info') : ''}
+            ${counts.unknown ? badge(`미확인 ${counts.unknown}`, 'mid') : ''}
+          </div>
+          <span class="text-[11px] text-slate-500">데이터 기준일 ${esc(meta.dataAsOf || '')} · ${fmtDate(new Date().toISOString())} 조회</span>
+        </div>
+        ${unm.length ? `<div class="mt-2 rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-[11.5px] text-amber-900 leading-relaxed">
+          <b>확인 필요:</b> ${unm.map((u) => esc(u.input)).join(', ')} — ${counts.pubchem ? 'PubChem 식별정보로만 표시하며 국내 규제 해당 여부는 확인되지 않았습니다. ' : ''}NCIS·KOSHA 원문에서 직접 확인하세요.
+        </div>` : ''}
+      </div>`;
+
+    renderTable(rs);
+    renderCards(rs);
+    renderFooter();
+    renderReportTitle();
+    renderActions();
+  }
+
+  function renderReportTitle() {
+    const el = $('chemReportTitle');
+    if (!el) return;
+    const n = (state.results || []).length;
+    const kind = state.lastInputType === 'msds' ? 'MSDS 분석' : '물질 조회';
+    el.innerHTML = `<div style="border-bottom:2px solid #0F172A;padding-bottom:6px;margin-bottom:8px">
+      <div style="font-size:15px;font-weight:800;color:#0F172A">화학물질 규제·관리 검토 보고서</div>
+      <div style="font-size:10.5px;color:#475569;margin-top:2px">${esc(kind)} · ${n}개 물질 · 출력 ${esc(fmtDate(new Date().toISOString()))} · HSE Insight Hub</div>
+    </div>`;
+  }
+
+  function renderTable(rs) {
+    const rows = rs.map((r, i) => {
+      const c = r.compound;
+      if (!c) {
+        const p = r.pubchem || {};
+        return `<tr>
+          <td class="chem-name">${r.status === 'pubchem' ? badge('PubChem', 'info') + '<br>' : ''}<b>${esc(r.input)}</b></td>
+          <td class="mono">${esc(p.cas || '—')}</td>
+          <td>—</td>
+          <td colspan="5" class="text-[11px] text-amber-800 bg-amber-50">${r.status === 'pubchem'
+            ? `PubChem 식별정보: ${esc(p.nameEn || '')} ${p.formula ? '· ' + esc(p.formula) : ''} ${p.iupac ? '<br><span class="text-slate-500">' + esc(p.iupac) + '</span>' : ''}<br><b>국내 규제 항목은 확인되지 않았습니다 — NCIS/KOSHA 확인 필요</b>`
+            : '<b>DB·PubChem에서 확인되지 않았습니다 — 물질명 표기 또는 CAS를 확인하세요.</b>'}</td>
+          <td>${(r.links || []).slice(0, 2).map((l) => `<a href="${esc(l.url)}" target="_blank" rel="noopener" class="text-[10.5px] text-blue-700 underline block">${esc(l.label)}</a>`).join('')}</td>
+        </tr>`;
+      }
+      return `<tr>
+        <td class="chem-name"><button type="button" class="text-left font-bold text-navy-900 hover:text-orange-600 underline underline-offset-2" onclick="HC.openCard(${i})">${esc(c.ko)}</button>
+          <span class="block text-[10px] text-slate-500">${esc(c.en || '')}</span>
+          <span class="block text-[9.5px] text-slate-400">${esc(c.group || '')}</span></td>
+        <td class="mono">${esc(c.cas)}</td>
+        <td class="mono">${esc(msdsPct(c))}</td>
+        <td>${hwaryungCell(c)}</td>
+        <td>${sananCell(c)}</td>
+        <td>${dangerCell(c)}</td>
+        <td>${gasCell(c)}</td>
+        <td>${envCell(c)}</td>
+        <td>${dutyShort(c)}</td>
+      </tr>`;
+    }).join('');
+
+    $('chemTableBlock').classList.remove('hidden');
+    $('chemTableBlock').innerHTML = `
+      <div class="flex items-center justify-between gap-2 mb-1.5 print-hide">
+        <h3 class="text-sm font-bold text-navy-900">비교 요약표</h3>
+        <span class="text-[10.5px] text-slate-500">≈ 표시는 시행령 별표 원문 확인 권장 · <span class="text-amber-700">확인</span>은 공식 확인 필요</span>
+      </div>
+      <div id="chemTableWrap">
+        <table id="chemTable">
+          <thead><tr>
+            <th>물질명</th><th>CAS No.</th><th>함유량</th><th>화관법</th><th>산안법</th><th>위험물안전관리법</th><th>고압가스</th><th>환경법</th><th>주요 관리의무</th>
+          </tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>`;
+  }
+
+  function renderCards(rs) {
+    const cards = rs.map((r, i) => {
+      const c = r.compound;
+      if (!c) {
+        const p = r.pubchem || {};
+        return `<details class="chem-card" id="chemCard-${i}">
+          <summary class="px-4 py-3 flex items-start justify-between gap-3">
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5 flex-wrap">${badge(r.status === 'pubchem' ? 'PubChem 식별정보' : '미확인', 'mid')}<span class="text-sm font-bold text-navy-900">${esc(r.input)}</span></div>
+              <p class="text-[11px] text-slate-500 mt-0.5">${esc(p.nameEn || '')} ${p.formula ? '· ' + esc(p.formula) : ''} ${p.molecularWeight ? '· ' + esc(p.molecularWeight) : ''}</p>
+            </div>
+            <span class="text-slate-400 text-xs">▾</span>
+          </summary>
+          <div class="px-4 pb-4">
+            ${p.iupac ? `<p class="text-[11.5px] text-slate-600 mb-2">IUPAC: ${esc(p.iupac)}</p>` : ''}
+            <div class="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2.5 text-[11.5px] text-amber-900 leading-relaxed">
+              ${(r.notes || []).map(esc).join('<br>')}
+            </div>
+            <div class="mt-2 flex flex-wrap gap-1.5">${(r.links || []).map((l) => `<a href="${esc(l.url)}" target="_blank" rel="noopener" class="text-[11px] px-2 py-1 rounded-lg border border-slate-200 text-slate-700 hover:border-amber-400 hover:text-orange-600">${esc(l.label)} ↗</a>`).join('')}</div>
+          </div>
+        </details>`;
+      }
+      const h = c.hwaryung || {}, a = h.accident || {}, s = c.sanan || {}, e = c.env || {};
+      const ghs = c.ghs || {};
+      return `<details class="chem-card" id="chemCard-${i}">
+        <summary class="px-4 py-3 flex items-start justify-between gap-3 bg-white">
+          <div class="min-w-0">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span class="text-sm font-bold text-navy-900">${esc(c.ko)}</span>
+              <span class="text-[11px] text-slate-500 mono">${esc(c.cas)}</span>
+              ${c.formula ? `<span class="text-[11px] text-slate-500">${esc(c.formula)}</span>` : ''}
+              ${ghs.signal ? badge('GHS ' + ghs.signal, ghs.signal === '위험' ? 'yes' : 'mid') : ''}
+              ${c.msdsPct ? badge('MSDS ' + c.msdsPct, 'info') : ''}
+            </div>
+            <p class="text-[11px] text-slate-500 mt-1">${esc(c.en || '')}${c.group ? ' · ' + esc(c.group) : ''}</p>
+            <div class="mt-1 flex flex-wrap gap-1">${hwaryungCell(c)} ${s.special === 'y' ? badge('특별관리물질', 'yes') : ''} ${a.designated ? badge(`사고대비 규정수량 ${a.lower}/${a.upper}톤`, 'mid') : ''}</div>
+          </div>
+          <span class="text-slate-400 text-xs print-hide">▾</span>
+        </summary>
+        <div class="px-4 pb-4 border-t border-slate-100">
+          <div class="grid sm:grid-cols-2 gap-4 pt-3">
+            <div>
+              <h4 class="text-[11px] font-bold text-navy-900 mb-1.5">① 화관법 (화학물질관리법)</h4>
+              <dl class="chem-kv">
+                <dt>유해화학물질</dt><dd>${h.toxic === 'y' ? '인체등유해성물질(구 유독물질) 지정' : h.toxic === 'n' ? '미지정' : '확인 필요'}
+                  ${h.regNo ? `<span class="block text-[10.5px] text-slate-500">고유번호 ${esc(h.regNo)}</span>` : ''}
+                  ${h.limit ? `<span class="block text-[10.5px] text-slate-500">함량기준 ${esc(h.limit)}</span>` : '<span class="block text-[10.5px] text-amber-700">함량기준·고유번호는 NCIS 확인</span>'}</dd>
+                <dt>사고대비물질</dt><dd>${a.designated
+                  ? `지정 — 함량기준 ${esc(a.pct || '?')}% 이상 함유 혼합물<br><span class="text-[10.5px] text-slate-600">하위 규정수량 ${esc(a.lower)}톤 / 상위 규정수량 ${esc(a.upper)}톤${a.star ? ' (함량·용도별 구분 있음 — 별표 비고 확인)' : ''}</span>`
+                  : '자체 DB 기준 미지정 — 공식 확인 권장'}</dd>
+                <dt>영업·시설</dt><dd class="text-[11.5px]">${h.toxic === 'y' ? '영업허가 또는 영업신고 대상 확인 · 취급시설 설치검사·정기검사' : '해당 여부 확인 필요'}</dd>
+                <dt>사고대비 계획서</dt><dd class="text-[11.5px]">${a.designated ? `하위 규정수량(${esc(a.lower)}톤) 이상 취급 시 화학사고예방관리계획서 작성·제출` : '취급량 기준 미달 여부 확인'}</dd>
+              </dl>
+            </div>
+            <div>
+              <h4 class="text-[11px] font-bold text-navy-900 mb-1.5">② 산업안전보건법</h4>
+              <dl class="chem-kv">
+                <dt>관리대상</dt><dd>${s.managed === 'y' ? '관리대상유해물질' : s.managed === 'n' ? '미해당(자체DB)' : '확인 필요'}</dd>
+                <dt>특별관리</dt><dd>${s.special === 'y' ? `특별관리물질${s.specialPct ? ' (' + esc(s.specialPct) + ')' : ''}` : s.special === 'n' ? '미해당(자체DB)' : '확인 필요'}</dd>
+                <dt>노출기준</dt><dd class="mono">${c.twa ? 'TWA ' + esc(c.twa) : 'TWA —'}${c.stel ? ' / ' + esc(c.stel) : ''}</dd>
+                <dt>작업환경측정</dt><dd>${esc(s.measure || '—')}${s.special === 'y' ? ' (임시·단시간 작업도 실시)' : ''}</dd>
+                <dt>특수건강진단</dt><dd>${esc(s.exam || '—')}</dd>
+                <dt>GHS</dt><dd class="text-[11px]">${esc(ghs.signal || '')} ${(ghs.h || []).join(' ')}${ghs.note ? `<span class="block text-[10.5px] text-slate-500 mt-0.5">${esc(ghs.note)}</span>` : ''}</dd>
+              </dl>
+            </div>
+            <div>
+              <h4 class="text-[11px] font-bold text-navy-900 mb-1.5">③ 위험물안전관리법·고압가스</h4>
+              <dl class="chem-kv">
+                <dt>위험물</dt><dd>${c.dangerous ? `${esc(c.dangerous.class)} · ${esc(c.dangerous.name)}<span class="block text-[10.5px] text-slate-600">지정수량 ${esc(c.dangerous.qty)}${c.dangerous.conf !== 'h' ? ' ≈ (시행령 별표 확인)' : ''}</span>` : '비해당(자체DB)'}</dd>
+                <dt>지정수량 배수</dt><dd>${c.dangerous ? '저장량 ÷ 지정수량 = 배수 → 위험물 저장소·관리자 선임 기준 확인' : '—'}</dd>
+                <dt>고압가스</dt><dd>${c.gas ? `${c.gas.toxic ? '독성가스' : '비독성'} · ${c.gas.flammable ? '가연성' : '비가연성'}` : '—'}</dd>
+              </dl>
+            </div>
+            <div>
+              <h4 class="text-[11px] font-bold text-navy-900 mb-1.5">④ 환경법</h4>
+              <dl class="chem-kv">
+                <dt>대기</dt><dd>${e.air === 'y' ? '특정대기유해물질' : e.air === 'n' ? '비해당(자체DB)' : '확인 필요'}</dd>
+                <dt>수질</dt><dd>${e.water === 'y' ? '특정수질유해물질' : e.water === 'n' ? '비해당(자체DB)' : '확인 필요'}</dd>
+                <dt>폐기물</dt><dd>${e.waste === 'y' ? '지정폐기물(폐유기용제·폐산·폐알칼리 등)' : e.waste === 'n' ? '일반폐기물' : '확인 필요'}</dd>
+                ${e.note ? `<dt>비고</dt><dd class="text-[11px] text-slate-600">${esc(e.note)}</dd>` : ''}
+              </dl>
+            </div>
+          </div>
+
+          <div class="mt-3">
+            <h4 class="text-[11px] font-bold text-navy-900 mb-1.5">⑤ 주요 관리의무</h4>
+            <ul class="grid sm:grid-cols-2 gap-x-4 gap-y-1 text-[11.5px] text-slate-700">
+              ${(c.duties || []).map((d) => `<li class="flex gap-1.5"><span class="text-amber-500">·</span><span>${esc(d)}</span></li>`).join('')}
+            </ul>
+          </div>
+
+          ${c.note ? `<div class="mt-3 rounded-lg bg-slate-50 border border-slate-200 px-3 py-2.5 text-[11.5px] text-slate-700 leading-relaxed"><b class="text-navy-900">실무 포인트</b><br>${esc(c.note)}</div>` : ''}
+
+          <div class="mt-3 flex flex-wrap gap-1.5 print-hide">
+            ${(c.links || []).map((l) => `<a href="${esc(l.url)}" target="_blank" rel="noopener" class="text-[11px] px-2 py-1 rounded-lg border border-slate-200 text-slate-700 hover:border-amber-400 hover:text-orange-600">${esc(l.label)} ↗</a>`).join('')}
+          </div>
+          <div class="mt-2 text-[10px] text-slate-400 print-only">링크: ${(c.links || []).map((l) => esc(l.label)).join(' · ')}</div>
+        </div>
+      </details>`;
+    }).join('');
+    $('chemCards').innerHTML = cards;
+  }
+
+  function renderFooter() {
+    const meta = state.meta || {};
+    const srcs = meta.sources || {};
+    $('chemFooter').classList.remove('hidden');
+    $('chemFooter').innerHTML = `
+      <div class="rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-[10.5px] text-slate-500 leading-relaxed">
+        <b class="text-slate-700">출처·기준</b> · ${esc(meta.notice || '')}
+        <div class="mt-1.5 flex flex-wrap gap-x-3 gap-y-1">
+          ${Object.keys(srcs).map((k) => `<a href="${esc(srcs[k].url)}" target="_blank" rel="noopener" class="underline hover:text-orange-600">${esc(srcs[k].label)}</a>`).join('')}
+        </div>
+        <div class="mt-1.5 text-[10px] text-slate-400">${esc(meta.disclaimer || '')}</div>
+      </div>`;
+  }
+
+  function openCard(i) {
+    const el = $('chemCard-' + i);
+    if (!el) return;
+    el.open = true;
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    el.classList.add('ring-2', 'ring-amber-400');
+    setTimeout(() => el.classList.remove('ring-2', 'ring-amber-400'), 1600);
+  }
+
+  /* ---------------- actions (download / save / history) ---------------- */
+  function renderActions() {
+    const bar = $('chemActions');
+    if (!bar) return;
+    const has = (state.results || []).length > 0;
+    bar.innerHTML = `
+      ${has ? `<button type="button" onclick="HC.downloadCsv()" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold transition">📊 CSV 다운로드</button>
+      <button type="button" onclick="HC.printReport()" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-navy-900 hover:bg-navy-800 text-white text-[11px] font-semibold transition">📄 보고서 인쇄/PDF</button>` : ''}
+      ${state.session && has ? `<button type="button" onclick="HC.saveCurrent()" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-navy-900 text-[11px] font-bold transition">💾 내 이력에 저장</button>` : ''}
+      ${state.session ? `<button type="button" onclick="HC.toggleHistory()" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 text-slate-700 hover:border-amber-400 text-[11px] font-semibold transition">📂 내 조회 이력</button>` : ''}`;
+    if ($('chemHistoryPanel') && state.session) paintHistory();
+  }
+
+  function csvCell(v) {
+    const s = String(v == null ? '' : v);
+    return '"' + s.replace(/"/g, '""').replace(/\r?\n/g, ' ') + '"';
+  }
+  function downloadCsv() {
+    const rs = state.results || [];
+    if (!rs.length) return;
+    const head = ['물질명', '영문명', 'CAS No.', '분자식', 'MSDS 함유량(%)', 'GHS 신호어', '유해위험문구(H-code)',
+      '화관법-유해화학물질(인체등유해성)', '화관법-고유번호', '화관법-함량기준', '화관법-사정대비물질'.replace('사정', '사고'), '사고대비 함량기준(%)',
+      '하위 규정수량(톤)', '상위 규정수량(톤)', '산안법-관리대상', '산안법-특별관리', '특별관리 관리범위', 'TWA', 'STEL',
+      '작업환경측정', '특수건강진단', '위험물 유별', '위험물 품명', '지정수량', '고압가스(독성)', '고압가스(가연성)',
+      '환경법-특정대기', '환경법-특정수질', '지정폐기물', '주요 관리의무', '실무 포인트', '조회 상태'];
+    const yn = (v) => (v === 'y' ? '대상' : v === 'n' ? '비해당' : '확인 필요');
+    const lines = [head.map(csvCell).join(',')];
+    rs.forEach((r) => {
+      const c = r.compound;
+      if (!c) {
+        const p = r.pubchem || {};
+        lines.push([r.input, p.nameEn || '', p.cas || '', p.formula || '', '', '', '',
+          '확인 필요', '', '', '확인 필요', '', '', '', '확인 필요', '확인 필요', '', '', '', '', '', '', '', '', '', '', '확인 필요', '확인 필요', '확인 필요',
+          'PubChem 식별정보만 확인 — 국내 규제 확인 필요', '', r.status === 'pubchem' ? 'PubChem 보강' : '미확인'].map(csvCell).join(','));
+        return;
+      }
+      const h = c.hwaryung || {}, a = h.accident || {}, s = c.sanan || {}, e = c.env || {}, d = c.dangerous || {};
+      lines.push([
+        c.ko, c.en || '', c.cas, c.formula || '', c.msdsPct || '',
+        (c.ghs && c.ghs.signal) || '', ((c.ghs && c.ghs.h) || []).join(' '),
+        yn(h.toxic), h.regNo || '', h.limit || '', a.designated ? '대상' : '미지정(자체DB)', a.designated ? (a.pct || '') : '',
+        a.designated ? a.lower : '', a.designated ? a.upper : '',
+        yn(s.managed), yn(s.special), s.specialPct || '', c.twa || '', c.stel || '',
+        s.measure || '', s.exam || '',
+        d.class || '', d.name || '', d.qty || '',
+        c.gas ? (c.gas.toxic ? '독성' : '비독성') : '', c.gas ? (c.gas.flammable ? '가연성' : '비가연성') : '',
+        yn(e.air), yn(e.water), yn(e.waste),
+        (c.duties || []).join(' | '), c.note || '', '정밀 DB'
+      ].map(csvCell).join(','));
+    });
+    const csv = '\uFEFF' + lines.join('\r\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `화학물질_규제비교_${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    toast('CSV 파일을 내려받았습니다. (UTF-8 BOM — Excel 한글 정상)', 'ok');
+  }
+
+  function printReport() {
+    if (!(state.results || []).length) return;
+    document.querySelectorAll('#panel-chem details.chem-card').forEach((d) => { d.open = true; });
+    renderReportTitle();
+    setTimeout(() => window.print(), 150);
+  }
+
+  /* ---------------- MSDS ---------------- */
+  let pdfjsPromise = null;
+  function loadPdfJs() {
+    if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+    if (pdfjsPromise) return pdfjsPromise;
+    pdfjsPromise = new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = PDFJS_SRC;
+      s.onload = () => {
+        try {
+          if (window.pdfjsLib) {
+            window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER;
+            resolve(window.pdfjsLib);
+          } else reject(new Error('PDF 라이브러리를 초기화하지 못했습니다.'));
+        } catch (e) { reject(e); }
+      };
+      s.onerror = () => reject(new Error('PDF.js를 불러오지 못했습니다. 네트워크를 확인하세요.'));
+      document.head.appendChild(s);
+    });
+    return pdfjsPromise;
+  }
+
+  async function pdfText(file) {
+    const lib = await loadPdfJs();
+    const buf = await file.arrayBuffer();
+    const base = PDFJS_SRC.replace('/build/pdf.min.js', '/');
+    const pdf = await lib.getDocument({
+      data: buf,
+      cMapUrl: base + 'cmaps/',
+      cMapPacked: true,
+      standardFontDataUrl: base + 'standard_fonts/',
+      useSystemFonts: true
+    }).promise;
+    let out = [];
+    for (let p = 1; p <= Math.min(pdf.numPages, 40); p++) {
+      const page = await pdf.getPage(p);
+      const tc = await page.getTextContent();
+      // 줄바꿈 복원: y좌표가 바뀌면 개행
+      let lastY = null, line = [];
+      const lines = [];
+      tc.items.forEach((it) => {
+        const y = it.transform ? Math.round(it.transform[5]) : null;
+        if (lastY !== null && y !== null && Math.abs(y - lastY) > 2) { lines.push(line.join('')); line = []; }
+        line.push(it.str);
+        lastY = y;
+      });
+      if (line.length) lines.push(line.join(''));
+      out.push(lines.join('\n'));
+    }
+    return out.join('\n\f\n');
+  }
+
+  const SECTION_NAMES = {
+    1: /(?:^|\n)\s*(?:1\s*[.．]\s*화학제품과\s*회사|SECTION\s*1\b|1\.\s*Identification)/i,
+    2: /(?:^|\n)\s*(?:2\s*[.．]\s*유해성?\s*[·ㆍ\/]?\s*위험성|SECTION\s*2\b|2\.\s*Hazard)/i,
+    3: /(?:^|\n)\s*(?:3\s*[.．]\s*구성\s*성분|SECTION\s*3\b|3\.\s*Composition)/i,
+    4: /(?:^|\n)\s*(?:4\s*[.．]\s*응급\s*조치|SECTION\s*4\b|4\.\s*First)/i,
+    8: /(?:^|\n)\s*(?:8\s*[.．]\s*노출\s*방지|SECTION\s*8\b|8\.\s*Exposure)/i,
+    9: /(?:^|\n)\s*(?:9\s*[.．]\s*물리\s*[·ㆍ]?\s*화학적|SECTION\s*9\b|9\.\s*Physical)/i,
+    15: /(?:^|\n)\s*(?:15\s*[.．]\s*법적\s*규제|SECTION\s*15\b|15\.\s*Regulatory)/i,
+    16: /(?:^|\n)\s*(?:16\s*[.．]\s*그\s*밖|SECTION\s*16\b|16\.\s*Other)/i
+  };
+
+  function section(text, n, nextN) {
+    const a = SECTION_NAMES[n], b = SECTION_NAMES[nextN];
+    const m = a ? a.exec(text) : null;
+    if (!m) return '';
+    const start = m.index + m[0].length;
+    let end = text.length;
+    if (b) {
+      const rest = text.slice(start);
+      const m2 = b.exec(rest);
+      if (m2) end = start + m2.index;
+    }
+    return text.slice(start, Math.min(end, start + 4000)).trim();
+  }
+
+  function parseMsds(text, fileName) {
+    const res = { fileName, product: '', items: [], sec2: '', sec8: '', sec15: '', chars: text.length, error: '' };
+
+    const pm = text.match(/(?:제품\s*(?:명|이름)|상품명|Product\s*(?:name|identifier))\s*[:：]?\s*([^\n]{2,90})/i);
+    if (pm) res.product = pm[1].replace(/\s{2,}/g, ' ').trim().slice(0, 80);
+    if (!res.product) res.product = fileName.replace(/\.(pdf|txt|csv)$/i, '');
+
+    const s3 = section(text, 3, 4) || text;
+    const s2 = section(text, 2, 3);
+    const s8 = section(text, 8, 9);
+    const s15 = section(text, 15, 16);
+
+    res.sec2 = (s2 || '').slice(0, 900);
+    res.sec8 = (s8 || '').slice(0, 900);
+    res.sec15 = (s15 || '').slice(0, 900);
+
+    // CAS 기반 구성성분 추출
+    const lines = s3.split('\n');
+    const seen = new Set();
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      const casses = line.match(/\d{2,7}-\d{2}-\d/g);
+      if (!casses) continue;
+      for (const cas of casses) {
+        if (seen.has(cas)) continue;
+        seen.add(cas);
+        // 이름: 같은 줄에서 CAS 앞부분, 없으면 이전 줄
+        let name = line.split(cas)[0]
+          .replace(/[|│┃]/g, ' ')
+          .replace(/\b\d+(\.\d+)?\s*%/g, ' ')
+          .replace(/[\d.,]+/g, ' ')
+          .replace(/\s{2,}/g, ' ')
+          .trim();
+        name = name.replace(/^[-–:：·ㆍ\s]+/, '').replace(/[-–:：·ㆍ\s]+$/, '');
+        if (name.length < 2 || /^[A-Za-z]{0,1}$/.test(name)) {
+          const prev = (lines[i - 1] || '').replace(/[|│┃]/g, ' ').replace(/\s{2,}/g, ' ').trim();
+          if (prev && prev.length > 1 && !/\d{2,7}-\d{2}-\d/.test(prev)) name = prev.slice(0, 60);
+        }
+        // 함유량: CAS 뒤쪽 숫자 → "%" 표기 → 다음 줄 순서로 탐색
+        let pct = null;
+        const after = line.slice(line.indexOf(cas) + cas.length);
+        const pmAfter = after.match(/(\d{1,3}(?:\.\d+)?)\s*%/);
+        const pmAll = line.match(/(\d{1,3}(?:\.\d+)?)\s*%/);
+        const pmTail = after.match(/(\d{1,3}(?:\.\d+)?)/);
+        if (pmAfter) pct = pmAfter[1];
+        else if (pmAll) pct = pmAll[1];
+        else if (pmTail) pct = pmTail[1];
+        else {
+          const nx = (lines[i + 1] || '').trim();
+          const pm3 = nx.match(/^(\d{1,3}(?:\.\d+)?)\s*%?$/);
+          if (pm3) pct = pm3[1];
+        }
+        res.items.push({ name: name || cas, cas, pct });
+      }
+    }
+
+    if (!res.items.length) {
+      if (text.replace(/\s/g, '').length < 200) {
+        res.error = '텍스트가 거의 없는 PDF입니다(스캔 이미지). OCR 없이는 구성성분을 추출할 수 없습니다.';
+      } else {
+        res.error = 'Section 3(구성성분)에서 CAS 번호를 찾지 못했습니다. MSDS 원본 표기를 확인하거나 물질명으로 직접 조회하세요.';
+      }
+    }
+    return res;
+  }
+
+  async function handleFiles(fileList) {
+    const files = Array.from(fileList || []).filter((f) => /\.(pdf|txt|csv)$/i.test(f.name));
+    if (!files.length) { toast('PDF·TXT·CSV 파일만 지원합니다.', 'warn'); return; }
+    switchMode('msds');
+    $('chemIdle').classList.add('hidden');
+    $('chemReport').classList.remove('hidden');
+    $('chemTableBlock').classList.add('hidden');
+    $('chemCards').innerHTML = '';
+    $('chemFooter').classList.add('hidden');
+    $('chemSummary').innerHTML = '';
+    $('chemMsdsResult').innerHTML = `<div class="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600 flex items-center gap-2">
+      <span class="inline-block w-4 h-4 rounded-full border-2 border-amber-500 border-t-transparent animate-spin"></span>
+      ${files.length}개 파일에서 텍스트를 추출하는 중…</div>`;
+    state.files = [];
+
+    for (const f of files) {
+      try {
+        let text = '';
+        if (/\.pdf$/i.test(f.name)) text = await pdfText(f);
+        else text = await f.text();
+        state.files.push(parseMsds(text, f.name));
+      } catch (e) {
+        state.files.push({ fileName: f.name, product: f.name, items: [], sec2: '', sec8: '', sec15: '', error: (e && e.message) || '파일을 읽지 못했습니다.' });
+      }
+    }
+    renderMsds();
+  }
+
+  function renderMsds() {
+    const fs = state.files || [];
+    const total = fs.reduce((n, f) => n + f.items.length, 0);
+    const okFiles = fs.filter((f) => f.items.length).length;
+    const rows = fs.map((f, fi) => `
+      <div class="rounded-xl border border-slate-200 bg-white overflow-hidden">
+        <div class="px-3.5 py-2.5 bg-slate-50 border-b border-slate-100 flex items-start justify-between gap-2">
+          <div class="min-w-0">
+            <p class="text-[12.5px] font-bold text-navy-900 truncate">${esc(f.product || f.fileName)}</p>
+            <p class="text-[10.5px] text-slate-500 truncate">${esc(f.fileName)} · ${f.items.length}개 성분${f.chars ? ' · ' + f.chars.toLocaleString() + '자 추출' : ''}</p>
+          </div>
+          ${f.items.length ? badge(f.items.length + '성분', 'ok') : badge('추출 실패', 'mid')}
+        </div>
+        ${f.error ? `<div class="px-3.5 py-2.5 text-[11.5px] text-amber-900 bg-amber-50">${esc(f.error)}</div>` : ''}
+        ${f.items.length ? `<div class="p-3 space-y-2">
+          <div class="overflow-x-auto">
+            <table class="w-full text-[11.5px]">
+              <thead><tr class="text-slate-500 text-left">
+                <th class="py-1 pr-2 w-7"><input type="checkbox" checked onchange="HC.toggleFileAll(${fi}, this.checked)" class="accent-amber-500"></th>
+                <th class="py-1 pr-2">물질명</th><th class="py-1 pr-2">CAS No.</th><th class="py-1 pr-2">함유량(%)</th>
+              </tr></thead>
+              <tbody>${f.items.map((it, ii) => `<tr class="border-t border-slate-100">
+                <td class="py-1 pr-2"><input type="checkbox" class="chem-item-check accent-amber-500" data-fi="${fi}" data-ii="${ii}" checked></td>
+                <td class="py-1 pr-2 font-medium text-navy-900">${esc(it.name)}</td>
+                <td class="py-1 pr-2 mono">${esc(it.cas)}</td>
+                <td class="py-1 pr-2 mono">${esc(it.pct == null ? '—' : it.pct)}</td>
+              </tr>`).join('')}</tbody>
+            </table>
+          </div>
+          <div class="grid gap-2 sm:grid-cols-3">
+            ${f.sec2 ? `<details class="rounded-lg border border-slate-200"><summary class="px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 cursor-pointer">Section 2 유해성·위험성</summary><div class="chem-sec">${esc(f.sec2)}</div></details>` : ''}
+            ${f.sec8 ? `<details class="rounded-lg border border-slate-200"><summary class="px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 cursor-pointer">Section 8 노출방지</summary><div class="chem-sec">${esc(f.sec8)}</div></details>` : ''}
+            ${f.sec15 ? `<details class="rounded-lg border border-slate-200"><summary class="px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 cursor-pointer">Section 15 법적 규제</summary><div class="chem-sec">${esc(f.sec15)}</div></details>` : ''}
+          </div>
+        </div>` : ''}
+      </div>`).join('');
+
+    $('chemMsdsResult').innerHTML = `
+      <div class="rounded-xl border border-slate-200 bg-white p-4 print-hide">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-sm font-bold text-navy-900">MSDS 분석 결과</span>
+            ${badge(`파일 ${fs.length}건`, 'info')}
+            ${badge(`성분 ${total}개`, total ? 'ok' : 'mid')}
+            <span class="text-[11px] text-slate-500">${okFiles}/${fs.length}건에서 구성성분 추출</span>
+          </div>
+          <div class="flex gap-1.5">
+            <button type="button" onclick="HC.lookupChecked()" class="px-3 py-2 rounded-lg bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-white text-[11.5px] font-bold shadow-sm transition">선택 성분 일괄 규제조회</button>
+            <button type="button" onclick="HC.useNamesOnly()" class="px-3 py-2 rounded-lg border border-slate-300 text-slate-700 hover:border-amber-400 text-[11.5px] font-semibold transition">파일 삭제</button>
+          </div>
+        </div>
+        <p class="text-[10.5px] text-slate-500 mt-1.5">추출은 자동 파싱 결과입니다. 함량·성분명이 원본과 다른 경우 체크를 해제하고 직접 조회하세요. 파일은 브라우저에서만 처리되며 서버로 전송되지 않습니다.</p>
+      </div>
+      <div class="mt-2.5 space-y-2.5">${rows}</div>`;
+    $('chemActions') && renderActions();
+  }
+
+  function toggleFileAll(fi, on) {
+    document.querySelectorAll(`.chem-item-check[data-fi="${fi}"]`).forEach((cb) => { cb.checked = on; });
+  }
+
+  function useNamesOnly() {
+    state.files = [];
+    $('chemMsdsResult').innerHTML = '';
+    $('chemDrop').classList.add('hidden');
+    $('chemIdle').classList.remove('hidden');
+    $('chemReport').classList.add('hidden');
+  }
+
+  function lookupChecked() {
+    const picked = [];
+    document.querySelectorAll('.chem-item-check').forEach((cb) => {
+      if (!cb.checked) return;
+      const f = state.files[+cb.dataset.fi], it = f && f.items[+cb.dataset.ii];
+      if (!it) return;
+      picked.push({ name: it.name, cas: it.cas, pct: it.pct, file: f.product || f.fileName });
+    });
+    if (!picked.length) { toast('조회할 성분을 선택해 주세요.', 'warn'); return; }
+    // CAS 우선, 없으면 이름
+    const items = picked.map((p) => ({ cas: p.cas || undefined, name: p.name, pct: p.pct, file: p.file }));
+    search(items, 'msds');
+  }
+
+  /* ---------------- Supabase history ---------------- */
+  function initSupabase() {
+    try {
+      if (!window.supabase || !window.supabase.createClient) return;
+      sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
+        auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false }
+      });
+      sb.auth.getSession().then(({ data }) => {
+        state.session = (data && data.session) || null;
+        renderAuth(); renderActions();
+        if (state.session) loadHistory();
+      });
+      sb.auth.onAuthStateChange((evt, session) => {
+        state.session = session;
+        setTimeout(() => { renderAuth(); renderActions(); if (session) loadHistory(); else state.history = []; }, 0);
+      });
+    } catch (e) { /* 로그인 없이도 동작 */ }
+  }
+
+  function renderAuth() {
+    const bar = $('chemAuthBar');
+    if (!bar) return;
+    if (state.session && state.session.user) {
+      bar.innerHTML = `<span class="inline-flex items-center gap-1.5 text-emerald-700 font-semibold">✓ ${esc(state.session.user.email)}</span>
+        <span class="text-slate-400">·</span><span class="text-slate-500">조회·MSDS 이력이 계정에 저장됩니다</span>`;
+    } else {
+      bar.innerHTML = `<span class="text-slate-600">로그인하면 조회·MSDS 분석 이력이 개인 계정에 저장됩니다.</span>
+        <button type="button" onclick="HC.login()" class="px-2.5 py-1.5 rounded-lg bg-navy-900 hover:bg-navy-800 text-white text-[11px] font-semibold transition">이메일 로그인</button>`;
+    }
+  }
+
+  function login() {
+    if (window.HB && HB.openAuth) HB.openAuth('login');
+    else toast('게시판 탭에서 로그인해 주세요.', 'warn');
+  }
+
+  function titleForCurrent() {
+    const rs = state.results || [];
+    const names = rs.slice(0, 3).map((r) => (r.compound && r.compound.ko) || r.input);
+    const kind = state.lastInputType === 'msds' ? 'MSDS 분석' : '물질 조회';
+    const fnames = (state.files || []).map((f) => f.fileName).slice(0, 2).join(', ');
+    const head = names.join(', ') + (rs.length > 3 ? ` 외 ${rs.length - 3}종` : '');
+    return `${kind} · ${head}${state.lastInputType === 'msds' && fnames ? ` (${fnames})` : ''}`.slice(0, 180);
+  }
+
+  async function saveCurrent() {
+    if (!state.session) { login(); return; }
+    if (!(state.results || []).length) return;
+    const key = JSON.stringify([state.lastQueryItems, state.lastInputType]);
+    if (state.savedKey === key) { toast('이미 저장된 조회입니다.', 'warn'); return; }
+    try {
+      const payload = {
+        title: titleForCurrent(),
+        input_type: state.lastInputType === 'msds' ? 'msds' : 'text',
+        query_items: state.lastQueryItems,
+        results: { results: state.results, meta: state.meta, counts: state.counts, files: (state.files || []).map((f) => ({ fileName: f.fileName, product: f.product, sec2: f.sec2, sec8: f.sec8, sec15: f.sec15 })) }
+      };
+      const { data, error } = await sb.from('chem_reports').insert(payload).select('id').single();
+      if (error) throw error;
+      state.savedKey = key;
+      toast('내 이력에 저장했습니다. (ID ' + String(data.id).slice(0, 8) + ')', 'ok');
+      loadHistory();
+    } catch (e) {
+      const m = (e && e.message) || '';
+      if (/relation .*chem_reports.* does not exist|schema cache/i.test(m)) {
+        toast('이력 테이블(chem_reports)이 아직 없습니다. 관리자에게 SQL 적용을 요청하세요.', 'error');
+      } else if (/row-level security/i.test(m)) {
+        toast('저장 권한이 없습니다. 다시 로그인해 주세요.', 'error');
+      } else {
+        toast('저장 실패: ' + m, 'error');
+      }
+    }
+  }
+
+  async function loadHistory() {
+    if (!sb || !state.session) return;
+    try {
+      const { data, error } = await sb.from('chem_reports')
+        .select('id,title,input_type,created_at,query_items')
+        .order('created_at', { ascending: false })
+        .limit(50);
+      if (error) throw error;
+      state.history = data || [];
+      if ($('chemHistoryPanel')) paintHistory();
+    } catch (e) {
+      state.history = [];
+      if ($('chemHistoryPanel')) paintHistory('이력을 불러오지 못했습니다: ' + ((e && e.message) || ''));
+    }
+  }
+
+  function toggleHistory() {
+    if (!state.session) { login(); return; }
+    let p = $('chemHistoryPanel');
+    if (p) { p.remove(); return; }
+    p = document.createElement('div');
+    p.id = 'chemHistoryPanel';
+    p.className = 'mt-3 rounded-xl border border-slate-200 bg-white overflow-hidden';
+    $('chemBody').insertBefore(p, $('chemReport'));
+    if (!state.history.length) loadHistory();
+    paintHistory();
+  }
+
+  function paintHistory(err) {
+    const p = $('chemHistoryPanel');
+    if (!p) return;
+    if (err) { p.innerHTML = `<div class="p-3 text-[11.5px] text-rose-700 bg-rose-50">${esc(err)}</div>`; return; }
+    const rows = (state.history || []).map((h) => `
+      <li class="flex items-center justify-between gap-2 px-3.5 py-2.5 border-t border-slate-100 hover:bg-slate-50">
+        <button type="button" class="text-left min-w-0 flex-1" onclick="HC.openHistory('${esc(h.id)}')">
+          <span class="block text-[12px] font-semibold text-navy-900 truncate">${esc(h.title)}</span>
+          <span class="block text-[10.5px] text-slate-500">${esc(fmtDate(h.created_at))} · ${h.input_type === 'msds' ? 'MSDS' : '텍스트'} · ${(h.query_items || []).length}개 입력</span>
+        </button>
+        <button type="button" class="shrink-0 text-[10.5px] px-2 py-1 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50" onclick="HC.deleteHistory('${esc(h.id)}')">삭제</button>
+      </li>`).join('');
+    p.innerHTML = `
+      <div class="px-3.5 py-2.5 bg-slate-50 flex items-center justify-between">
+        <span class="text-[12px] font-bold text-navy-900">📂 내 조회 이력 <span class="text-slate-500 font-normal">(${(state.history || []).length})</span></span>
+        <button type="button" onclick="HC.toggleHistory()" class="text-[11px] text-slate-500 hover:text-orange-600">닫기 ✕</button>
+      </div>
+      ${rows ? `<ul>${rows}</ul>` : '<div class="p-4 text-[11.5px] text-slate-500">저장된 이력이 없습니다. 조회 후 「💾 내 이력에 저장」을 눌러 주세요.</div>'}`;
+  }
+
+  async function openHistory(id) {
+    try {
+      const { data, error } = await sb.from('chem_reports').select('*').eq('id', id).single();
+      if (error) throw error;
+      const r = data.results || {};
+      state.results = r.results || [];
+      state.meta = r.meta || null;
+      state.counts = r.counts || null;
+      state.lastInputType = data.input_type || 'text';
+      state.lastQueryItems = data.query_items || [];
+      state.files = (r.files || []).map((f) => ({ ...f, items: [], chars: 0 }));
+      state.savedKey = JSON.stringify([state.lastQueryItems, state.lastInputType]);
+      $('chemIdle').classList.add('hidden');
+      $('chemReport').classList.remove('hidden');
+      $('chemMsdsResult').innerHTML = '';
+      if (state.files.length) {
+        $('chemMsdsResult').innerHTML = `<div class="rounded-xl border border-slate-200 bg-white p-3.5 print-hide">
+          <p class="text-[12px] font-bold text-navy-900">저장된 MSDS 분석 (파일 ${state.files.length}건)</p>
+          <ul class="mt-1.5 text-[11.5px] text-slate-600">${state.files.map((f) => `<li>· ${esc(f.product || f.fileName)} — ${esc(f.fileName)}${f.sec2 ? ' (Section 2·8·15 요약 저장)' : ''}</li>`).join('')}</ul>
+        </div>`;
+      }
+      renderResults();
+      $('chemReport').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      toast('저장된 조회 결과를 불러왔습니다.', 'ok');
+    } catch (e) {
+      toast('이력을 불러오지 못했습니다: ' + ((e && e.message) || ''), 'error');
+    }
+  }
+
+  async function deleteHistory(id) {
+    if (!confirm('이 이력을 삭제할까요? 되돌릴 수 없습니다.')) return;
+    try {
+      const { error } = await sb.from('chem_reports').delete().eq('id', id);
+      if (error) throw error;
+      state.history = (state.history || []).filter((h) => h.id !== id);
+      paintHistory();
+      toast('삭제되었습니다.', 'ok');
+    } catch (e) {
+      toast('삭제 실패: ' + ((e && e.message) || ''), 'error');
+    }
+  }
+
+  return {
+    boot, search, openCard, downloadCsv, printReport,
+    handleFiles, toggleFileAll, lookupChecked, useNamesOnly,
+    saveCurrent, toggleHistory, openHistory, deleteHistory, login
+  };
+})();
+window.HC = HC;
+document.addEventListener('DOMContentLoaded', function () {
+  // 패널이 준비된 뒤 부팅 (다른 탭 모듈과 충돌 없이)
+  var t = setInterval(function () {
+    if (document.getElementById('chemRoot')) { clearInterval(t); try { HC.boot(); } catch (e) { console.error(e); } }
+  }, 60);
+  setTimeout(function () { clearInterval(t); }, 4000);
+});
+if (document.readyState !== 'loading') {
+  setTimeout(function () { if (document.getElementById('chemRoot')) { try { HC.boot(); } catch (e) { console.error(e); } } }, 0);
+}
