@@ -248,7 +248,7 @@ async function searchKosha(query, opts) {
       const titleHit = (nQuery && (nRowName.includes(nQuery) || nQuery.includes(nRowName)))
         || expand(query).some((t) => t.length >= 3 && nRowName.includes(t));
       if (!titleHit) continue;
-      const inIdx = idx.find((g) => norm(g.name) === norm(row.name));
+      const inIdx = idx.find((g) => baseName(g.name) === baseName(row.name) || norm(g.name) === norm(row.name));
       if (inIdx) continue;
       livesOnly++;
       add({
