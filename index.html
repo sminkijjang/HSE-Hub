@@ -146,7 +146,7 @@ tailwind.config = {
           <span class="w-1.5 h-1.5 rounded-full bg-orange-400 animate-pulse"></span>
           오늘의 핵심
         </span>
-        <div id="tickerContent" class="truncate text-slate-300 font-medium ticker-fade cursor-pointer hover:text-white" onclick="HU.openTicker()">브리핑 데이터를 불러오는 중…</div>
+        <div id="tickerContent" class="truncate text-slate-300 font-medium ticker-fade cursor-pointer hover:text-white hover:underline decoration-amber-400 decoration-2 underline-offset-4" onclick="HU.openTicker()" title="클릭하면 브리핑 상세가 열립니다">브리핑 데이터를 불러오는 중…</div>
       </div>
       <div class="hidden sm:flex items-center gap-1.5 shrink-0 text-slate-400">
         <button onclick="HU.prevTicker()" class="p-1 hover:text-white rounded hover:bg-slate-800 transition" aria-label="이전 브리핑">
@@ -165,7 +165,7 @@ tailwind.config = {
 
   <!-- KPI -->
   <section aria-label="요약 지표" class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-6">
-    <div class="bg-white rounded-xl p-4 border border-slate-200/80 shadow-sm flex items-center justify-between">
+    <div class="bg-white rounded-xl p-4 border border-slate-200/80 shadow-sm flex items-center justify-between cursor-pointer transition hover:shadow-md hover:border-amber-300 hover:-translate-y-0.5 focus:outline-none focus:ring-2 focus:ring-amber-400" role="button" tabindex="0" onclick="HU.jump('briefing','panel-briefing')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();HU.jump('briefing','panel-briefing')}">
       <div>
         <p class="text-xs font-medium text-slate-500">법규·뉴스 브리핑</p>
         <p id="kpiBrief" class="text-xl sm:text-2xl font-bold text-navy-900 mt-0.5 mono">—</p>
@@ -174,7 +174,7 @@ tailwind.config = {
         <svg viewBox="0 0 24 24" fill="none" class="w-5 h-5" aria-hidden="true"><path d="M5 4h11l3 3v13H5V4z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M8 9h8M8 13h8M8 17h5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
       </div>
     </div>
-    <div class="bg-white rounded-xl p-4 border border-slate-200/80 shadow-sm flex items-center justify-between">
+    <div class="bg-white rounded-xl p-4 border border-slate-200/80 shadow-sm flex items-center justify-between cursor-pointer transition hover:shadow-md hover:border-amber-300 hover:-translate-y-0.5 focus:outline-none focus:ring-2 focus:ring-amber-400" role="button" tabindex="0" onclick="HU.jump('lessons','panel-lessons')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();HU.jump('lessons','panel-lessons')}">
       <div>
         <p class="text-xs font-medium text-slate-500">사고사례 DB</p>
         <p id="kpiLessons" class="text-xl sm:text-2xl font-bold text-orange-600 mt-0.5 mono">—</p>
@@ -183,7 +183,7 @@ tailwind.config = {
         <svg viewBox="0 0 24 24" fill="none" class="w-5 h-5" aria-hidden="true"><path d="M12 4l8.5 15h-17L12 4z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M12 10v4M12 16.5v.5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
       </div>
     </div>
-    <div class="bg-white rounded-xl p-4 border border-slate-200/80 shadow-sm flex items-center justify-between">
+    <div class="bg-white rounded-xl p-4 border border-slate-200/80 shadow-sm flex items-center justify-between cursor-pointer transition hover:shadow-md hover:border-amber-300 hover:-translate-y-0.5 focus:outline-none focus:ring-2 focus:ring-amber-400" role="button" tabindex="0" onclick="HU.jump('checklist','panel-checklist')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();HU.jump('checklist','panel-checklist')}">
       <div>
         <p class="text-xs font-medium text-slate-500">점검 체크리스트</p>
         <p id="kpiChecks" class="text-xl sm:text-2xl font-bold text-emerald-600 mt-0.5 mono">—</p>
@@ -192,7 +192,7 @@ tailwind.config = {
         <svg viewBox="0 0 24 24" fill="none" class="w-5 h-5" aria-hidden="true"><path d="M4 6h10M4 12h10M4 18h7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M16.5 17.5l2 2 3.5-4" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </div>
     </div>
-    <div class="bg-white rounded-xl p-4 border border-slate-200/80 shadow-sm flex items-center justify-between">
+    <div class="bg-white rounded-xl p-4 border border-slate-200/80 shadow-sm flex items-center justify-between cursor-pointer transition hover:shadow-md hover:border-amber-300 hover:-translate-y-0.5 focus:outline-none focus:ring-2 focus:ring-amber-400" role="button" tabindex="0" onclick="HU.jumpDday()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();HU.jumpDday()}">
       <div class="min-w-0">
         <p class="text-xs font-medium text-slate-500">다가오는 일정</p>
         <p id="kpiNext" class="text-sm sm:text-base font-bold text-navy-900 mt-1 truncate">—</p>
@@ -209,6 +209,7 @@ tailwind.config = {
     <button role="tab" data-tab="lessons" onclick="HU.go('lessons')" class="tab-btn flex-1 px-3 sm:px-4 py-2.5 rounded-lg text-xs sm:text-sm font-medium text-slate-600 hover:text-navy-900 hover:bg-slate-100 transition whitespace-nowrap">사고사례 &amp; Lessons Learned</button>
     <button role="tab" data-tab="calc" onclick="HU.go('calc')" class="tab-btn flex-1 px-3 sm:px-4 py-2.5 rounded-lg text-xs sm:text-sm font-medium text-slate-600 hover:text-navy-900 hover:bg-slate-100 transition whitespace-nowrap">위험물 지정수량 계산기</button>
     <button role="tab" data-tab="checklist" onclick="HU.go('checklist')" class="tab-btn flex-1 px-3 sm:px-4 py-2.5 rounded-lg text-xs sm:text-sm font-medium text-slate-600 hover:text-navy-900 hover:bg-slate-100 transition whitespace-nowrap">PSM·화관법 체크리스트</button>
+    <button role="tab" data-tab="board" onclick="HU.go('board')" class="tab-btn flex-1 px-3 sm:px-4 py-2.5 rounded-lg text-xs sm:text-sm font-medium text-slate-600 hover:text-navy-900 hover:bg-slate-100 transition whitespace-nowrap">소통·게시판</button>
   </nav>
 
   <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
@@ -321,6 +322,38 @@ tailwind.config = {
         </div>
       </section>
 
+      <!-- 패널: 소통·게시판 -->
+      <section id="panel-board" role="tabpanel" aria-label="소통·게시판" class="hidden">
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="px-4 sm:px-5 py-4 border-b border-slate-100 flex items-start justify-between gap-3 flex-wrap">
+            <div class="min-w-0">
+              <h2 class="text-base font-bold text-navy-900">소통·게시판</h2>
+              <p class="text-[12px] text-slate-500 mt-1 leading-relaxed">읽기는 누구나 · ❓ Q&amp;A·📌 사례 글쓰기는 이메일 로그인 · 💬 자유게시판은 게스트(닉네임+비밀번호)</p>
+            </div>
+            <div id="boardAuthBar" class="flex items-center gap-2 shrink-0"></div>
+          </div>
+
+          <div class="px-4 sm:px-5 py-3 border-b border-slate-100 bg-slate-50 flex flex-wrap items-center gap-2">
+            <div id="boardCats" class="flex flex-wrap items-center gap-1.5"></div>
+            <div class="flex-1"></div>
+            <span id="boardCount" class="text-[11px] font-semibold text-slate-400 shrink-0"></span>
+            <div class="relative shrink-0">
+              <input id="boardSearch" type="search" autocomplete="off" placeholder="제목·내용 검색" aria-label="게시글 검색" class="w-36 sm:w-52 text-xs pl-3 pr-3 py-2 rounded-lg border border-slate-300 bg-white focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500">
+            </div>
+            <button onclick="HB.openWrite()" class="shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-white text-xs font-semibold shadow-sm transition active:scale-95">
+              <svg viewBox="0 0 24 24" fill="none" class="w-3.5 h-3.5" aria-hidden="true"><path d="M4 20h4l10-10a2.5 2.5 0 10-3.5-3.5L4.5 16.5 4 20z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+              글쓰기
+            </button>
+          </div>
+
+          <div id="boardList" class="divide-y divide-slate-100"></div>
+
+          <div class="px-4 sm:px-5 py-3 bg-slate-50 border-t border-slate-100 text-[11px] text-slate-500 leading-relaxed">
+            게시글은 Supabase에 저장됩니다. 개인정보·회사 기밀은 올리지 말아 주세요. 본인이 쓴 글과 댓글은 직접 삭제할 수 있고, 관리자는 운영상 필요 시 정리합니다.
+          </div>
+        </div>
+      </section>
+
     </div>
 
     <!-- 우측 사이드바 -->
@@ -424,6 +457,118 @@ tailwind.config = {
 </div>
 
 <div id="toastContainer" class="fixed bottom-5 right-5 z-[60] flex flex-col gap-2 pointer-events-none"></div>
+
+<!-- ===================== 소통·게시판: 이메일 로그인 모달 ===================== -->
+<div id="authModal" class="fixed inset-0 z-[56] hidden bg-navy-950/75 backdrop-blur-sm items-center justify-center p-4 overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="authTitle" onclick="if(event.target===this)HB.closeAuth()">
+  <div class="bg-white w-full max-w-sm rounded-2xl shadow-2xl overflow-hidden my-8">
+    <div class="px-5 py-4 bg-navy-900 text-white flex items-start justify-between gap-3">
+      <div>
+        <h2 id="authTitle" class="text-sm font-bold">이메일 인증</h2>
+        <p class="text-[11px] text-slate-400 mt-0.5">비밀번호 없이 메일 링크(매직링크)로도 로그인됩니다.</p>
+      </div>
+      <button onclick="HB.closeAuth()" class="text-slate-400 hover:text-white text-lg leading-none shrink-0" aria-label="닫기">×</button>
+    </div>
+    <div class="p-4 sm:p-5">
+      <div class="flex gap-1 bg-slate-100 p-1 rounded-lg mb-3">
+        <button id="authTabLogin" onclick="HB.setAuthTab('login')" class="flex-1 px-3 py-2 rounded-lg text-xs font-semibold transition">로그인</button>
+        <button id="authTabSignup" onclick="HB.setAuthTab('signup')" class="flex-1 px-3 py-2 rounded-lg text-xs font-semibold transition">회원가입</button>
+      </div>
+      <input type="hidden" id="authMode" value="login">
+      <label for="authEmail" class="block text-[11px] font-semibold text-slate-600 mb-1">이메일</label>
+      <input id="authEmail" type="email" autocomplete="email" placeholder="you@example.com" class="w-full text-sm px-3 py-2.5 rounded-lg border border-slate-300 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500">
+      <label for="authPass" class="block text-[11px] font-semibold text-slate-600 mb-1 mt-3">비밀번호 <span class="text-slate-400 font-normal">(매직링크 사용 시 불필요)</span></label>
+      <input id="authPass" type="password" autocomplete="current-password" placeholder="6자 이상" class="w-full text-sm px-3 py-2.5 rounded-lg border border-slate-300 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500">
+      <div id="authMsg" class="hidden"></div>
+      <button id="authSubmit" onclick="HB.submitAuth()" class="mt-3 w-full px-4 py-2.5 rounded-xl bg-navy-900 hover:bg-navy-800 text-white text-sm font-semibold transition">로그인</button>
+      <button onclick="HB.sendMagicLink()" class="mt-2 w-full px-4 py-2.5 rounded-xl bg-white border border-emerald-500 text-emerald-700 hover:bg-emerald-50 text-sm font-semibold transition">✉️ 매직링크 보내기 (비밀번호 없이)</button>
+      <p class="mt-3 text-[10.5px] text-slate-400 leading-relaxed">가입 시 확인 메일이 발송되며, 메일의 링크를 누르면 인증이 완료됩니다. 메일이 보이지 않으면 스팸함도 확인해 주세요.</p>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== 소통·게시판: 글쓰기 모달 ===================== -->
+<div id="writeModal" class="fixed inset-0 z-[56] hidden bg-navy-950/75 backdrop-blur-sm items-center justify-center p-4 overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="writeTitle" onclick="if(event.target===this)HB.closeWrite()">
+  <div class="bg-white w-full max-w-lg rounded-2xl shadow-2xl overflow-hidden my-8">
+    <div class="px-5 py-4 bg-navy-900 text-white flex items-center justify-between gap-3">
+      <h2 id="writeTitle" class="text-sm font-bold">새 글 쓰기</h2>
+      <button onclick="HB.closeWrite()" class="text-slate-400 hover:text-white text-lg leading-none" aria-label="닫기">×</button>
+    </div>
+    <div class="p-4 sm:p-5 max-h-[70vh] overflow-y-auto">
+      <div class="grid grid-cols-2 gap-1.5" role="radiogroup" aria-label="게시판 선택">
+        <label class="cursor-pointer"><input type="radio" name="wcat" value="notice" class="peer sr-only"><span class="block px-2 py-2 rounded-lg border border-slate-200 text-[11px] font-semibold text-slate-600 text-center peer-checked:bg-navy-900 peer-checked:text-white peer-checked:border-navy-900 transition">📢 관리자 공지·칼럼</span></label>
+        <label class="cursor-pointer"><input type="radio" name="wcat" value="qna" class="peer sr-only"><span class="block px-2 py-2 rounded-lg border border-slate-200 text-[11px] font-semibold text-slate-600 text-center peer-checked:bg-navy-900 peer-checked:text-white peer-checked:border-navy-900 transition">❓ 실무 Q&amp;A</span></label>
+        <label class="cursor-pointer"><input type="radio" name="wcat" value="case" class="peer sr-only"><span class="block px-2 py-2 rounded-lg border border-slate-200 text-[11px] font-semibold text-slate-600 text-center peer-checked:bg-navy-900 peer-checked:text-white peer-checked:border-navy-900 transition">📌 현장 사례</span></label>
+        <label class="cursor-pointer"><input type="radio" name="wcat" value="free" class="peer sr-only"><span class="block px-2 py-2 rounded-lg border border-slate-200 text-[11px] font-semibold text-slate-600 text-center peer-checked:bg-navy-900 peer-checked:text-white peer-checked:border-navy-900 transition">💬 자유게시판</span></label>
+      </div>
+
+      <div id="wHint" class="hidden mt-3 rounded-lg bg-amber-50 border border-amber-200 px-3 py-2.5 text-[11px] text-amber-900 leading-relaxed"></div>
+
+      <label for="wTitle" class="block text-[11px] font-semibold text-slate-600 mb-1 mt-3">제목</label>
+      <input id="wTitle" type="text" maxlength="200" placeholder="한 줄로 정리해 주세요" class="w-full text-sm px-3 py-2.5 rounded-lg border border-slate-300 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500">
+
+      <div class="grid grid-cols-2 gap-2 mt-3">
+        <div>
+          <label for="wName" class="block text-[11px] font-semibold text-slate-600 mb-1">닉네임</label>
+          <input id="wName" type="text" maxlength="40" placeholder="현장에서 부르는 이름" class="w-full text-sm px-3 py-2.5 rounded-lg border border-slate-300 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500">
+        </div>
+        <div>
+          <label for="wRole" class="block text-[11px] font-semibold text-slate-600 mb-1">소속·직무 <span class="text-slate-400 font-normal">(선택)</span></label>
+          <input id="wRole" type="text" maxlength="60" placeholder="예: 안전보건팀" class="w-full text-sm px-3 py-2.5 rounded-lg border border-slate-300 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500">
+        </div>
+      </div>
+
+      <label for="wContent" class="block text-[11px] font-semibold text-slate-600 mb-1 mt-3">내용</label>
+      <textarea id="wContent" rows="6" placeholder="상황·질문·사례를 구체적으로 적어 주시면 답변이 빨라집니다." class="w-full text-sm px-3 py-2.5 rounded-lg border border-slate-300 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500"></textarea>
+
+      <div id="wPassRow" class="mt-3 hidden">
+        <label for="wPass" class="block text-[11px] font-semibold text-slate-600 mb-1">삭제 비밀번호 <span class="text-rose-500">*</span></label>
+        <input id="wPass" type="password" inputmode="numeric" maxlength="20" placeholder="4자 이상 (삭제할 때 필요)" class="w-full text-sm px-3 py-2.5 rounded-lg border border-slate-300 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500">
+        <p id="wPassHelp" class="mt-1 text-[10.5px] text-slate-400">로그인 없이 게스트로 작성합니다. 비밀번호를 잊으면 삭제할 수 없으니 꼭 기억해 주세요.</p>
+      </div>
+
+      <div id="wAdminRow" class="mt-3 hidden">
+        <label for="wAdmin" class="block text-[11px] font-semibold text-slate-600 mb-1">관리자 코드</label>
+        <input id="wAdmin" type="password" placeholder="공지·칼럼 작성용 코드" class="w-full text-sm px-3 py-2.5 rounded-lg border border-slate-300 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500">
+      </div>
+
+      <p id="wNote" class="mt-3 text-[10.5px] text-slate-500 leading-relaxed"></p>
+    </div>
+    <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
+      <button onclick="HB.closeWrite()" class="px-4 py-2 rounded-xl text-sm font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-100 transition">취소</button>
+      <button id="wSubmit" onclick="HB.submitPost()" class="px-4 py-2 rounded-xl bg-navy-900 hover:bg-navy-800 text-white text-sm font-semibold transition">등록</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== 소통·게시판: 글 상세 모달 ===================== -->
+<div id="boardDetailModal" class="fixed inset-0 z-50 hidden bg-navy-950/75 backdrop-blur-sm items-center justify-center p-4 overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="bdTitle" onclick="if(event.target===this)HB.closeDetail()">
+  <div class="bg-white w-full max-w-2xl rounded-2xl shadow-2xl overflow-hidden my-8">
+    <div class="px-5 py-4 bg-navy-900 text-white">
+      <div class="flex items-start justify-between gap-3">
+        <div class="flex items-center gap-2 flex-wrap">
+          <span id="bdCat" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold border">—</span>
+          <span id="bdViews" class="text-[11px] text-slate-400 mono">조회 0</span>
+        </div>
+        <button onclick="HB.closeDetail()" class="text-slate-400 hover:text-white text-lg leading-none shrink-0" aria-label="닫기">×</button>
+      </div>
+      <h2 id="bdTitle" class="mt-2 text-lg font-bold leading-snug"></h2>
+      <p id="bdMeta" class="mt-1 text-[11px] text-slate-400"></p>
+    </div>
+    <div class="p-4 sm:p-5 max-h-[58vh] overflow-y-auto">
+      <div id="bdContent" class="text-[13px] text-slate-700 leading-relaxed"></div>
+      <div class="mt-5 pt-4 border-t border-slate-200">
+        <p class="text-xs font-bold text-navy-900 mb-2">댓글 <span id="bdCommentCount" class="text-emerald-600 mono">0</span></p>
+        <div id="bdComments" class="mb-3"></div>
+        <div id="bdCommentForm"></div>
+      </div>
+    </div>
+    <div class="px-5 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-2">
+      <button id="bdDelete" onclick="HB.deletePost()" class="hidden px-3 py-2 rounded-xl text-xs font-semibold text-rose-600 bg-white border border-rose-200 hover:bg-rose-50 transition">삭제</button>
+      <span class="flex-1"></span>
+      <button onclick="HB.closeDetail()" class="px-4 py-2 rounded-xl text-sm font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-100 transition">닫기</button>
+    </div>
+  </div>
+</div>
 
 <noscript>
   <div class="max-w-3xl mx-auto my-6 p-4 rounded-xl bg-amber-50 border border-amber-200 text-sm text-amber-900">
@@ -556,7 +701,7 @@ const HU = (function () {
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeDetail(); });
     window.addEventListener('hashchange', () => {
       const tab = location.hash ? location.hash.slice(1) : 'briefing';
-      if (['briefing', 'lessons', 'calc', 'checklist'].includes(tab)) go(tab, true);
+      if (['briefing', 'lessons', 'calc', 'checklist', 'board'].includes(tab)) go(tab, true);
     });
   }
 
@@ -999,9 +1144,9 @@ const HU = (function () {
 
   /* ---------- tabs ---------- */
   function go(tab, silent) {
-    if (!['briefing', 'lessons', 'calc', 'checklist'].includes(tab)) tab = 'briefing';
+    if (!['briefing', 'lessons', 'calc', 'checklist', 'board'].includes(tab)) tab = 'briefing';
     state.tab = tab;
-    ['briefing', 'lessons', 'calc', 'checklist'].forEach((t) => {
+    ['briefing', 'lessons', 'calc', 'checklist', 'board'].forEach((t) => {
       const p = $('panel-' + t);
       if (p) p.classList.toggle('hidden', t !== tab);
     });
@@ -1014,6 +1159,28 @@ const HU = (function () {
     });
     if (!silent && location.hash !== '#' + tab) history.replaceState(null, '', '#' + tab);
     if (!silent) window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  /* ---------- KPI 카드 · 티커 클릭 이동 ---------- */
+  function jump(tab, targetId) {
+    if (['briefing', 'lessons', 'calc', 'checklist', 'board'].includes(tab)) go(tab);
+    const el = targetId ? $(targetId) : $('panel-' + tab);
+    if (!el) return;
+    setTimeout(() => {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      el.classList.add('ring-2', 'ring-amber-400', 'ring-offset-2', 'rounded-2xl', 'transition');
+      setTimeout(() => el.classList.remove('ring-2', 'ring-amber-400', 'ring-offset-2', 'ring-offset-slate-50'), 1600);
+    }, 80);
+  }
+  function jumpDday() {
+    const el = $('ddayList');
+    if (!el) return;
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const first = el.querySelector('li');
+    if (first) {
+      first.classList.add('ring-2', 'ring-orange-400', 'rounded-lg');
+      setTimeout(() => first.classList.remove('ring-2', 'ring-orange-400'), 2000);
+    }
   }
 
   /* ---------- search ---------- */
@@ -1037,7 +1204,7 @@ const HU = (function () {
   function setCat(cat) { state.cat = cat; paintCats(); renderFeed(); }
 
   return {
-    boot, go, setCat, onSearch, clearSearch, resetFilters,
+    boot, go, jump, jumpDday, setCat, onSearch, clearSearch, resetFilters,
     nextTicker, prevTicker, openTicker,
     openDetail, closeDetail,
     setCheckSet, toggleCheck, resetChecklist,
@@ -1049,6 +1216,14 @@ window.HU = HU;
 
 document.addEventListener('DOMContentLoaded', HU.boot);
 if (document.readyState !== 'loading') HU.boot();
+</script>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<script src="board.js"></script>
+<script>
+  function bootBoard() { if (window.HB) { try { HB.boot(); } catch (e) { console.error(e); } } }
+  document.addEventListener('DOMContentLoaded', bootBoard);
+  if (document.readyState !== 'loading') bootBoard();
 </script>
 </body>
 </html>
