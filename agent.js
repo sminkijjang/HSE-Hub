@@ -269,15 +269,20 @@ const HAI = (function () {
   function jump(tab, q) {
     close();
     if (window.HU && HU.go) HU.go(tab);
-    setTimeout(() => {
-      if (tab === 'laws' && q && window.HL && HL.chip) { try { HL.chip(q); } catch (e) {} }
-      else if (tab === 'chem' && q && window.HC && HC.search) { try { HC.search([q]); } catch (e) {} }
-      else if ((tab === 'briefing' || tab === 'recent' || tab === 'lessons') && q && window.HU && HU.onSearch) {
+    if (!q) return;
+    let tries = 0;
+    const timer = setInterval(function () {
+      tries += 1;
+      if (tab === 'laws') {
+        if (window.HL && HL.chip && document.getElementById('lawSearchInput')) { clearInterval(timer); try { HL.chip(q); } catch (e) {} return; }
+      } else if (tab === 'chem') {
+        if (window.HC && HC.search && document.getElementById('chemIdle')) { clearInterval(timer); try { HC.search([q]); } catch (e) {} return; }
+      } else if (tab === 'briefing' || tab === 'recent' || tab === 'lessons') {
         const s = document.getElementById('searchInput');
-        if (s) s.value = q;
-        HU.onSearch(q);
+        if (s && window.HU && HU.onSearch) { clearInterval(timer); s.value = q; HU.onSearch(q); return; }
       }
-    }, 320);
+      if (tries >= 20) clearInterval(timer);
+    }, 200);
   }
 
   function applySettings(s) {
