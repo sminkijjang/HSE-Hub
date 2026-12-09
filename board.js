@@ -20,7 +20,7 @@ const HB = (function () {
   const ORDER = ['notice', 'qna', 'case', 'free'];
 
   let sb = null;
-  const state = { posts: [], filter: 'all', q: '', session: null, isAdmin: false, current: null, comments: [], busy: false, page: 1, size: null };
+  const state = { posts: [], filter: 'all', q: '', session: null, isAdmin: false, current: null, comments: [], busy: false, page: 1, size: null, editing: null, images: [] };
 
   /* ---------------- utils ---------------- */
   const $ = (id) => document.getElementById(id);
@@ -340,7 +340,23 @@ const HB = (function () {
     $('bdViews').textContent = '조회 ' + p.views;
     $('bdContent').innerHTML = nl2br(p.content);
 
-    // 삭제 버튼 노출 규칙
+    // 첨부 사진
+    const imgs = Array.isArray(p.image_urls) ? p.image_urls.filter(Boolean) : [];
+    const imgBox = $('bdImages');
+    if (imgBox) {
+      imgBox.innerHTML = imgs.map((u, i) => `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer" class="block rounded-lg overflow-hidden border border-slate-200 bg-slate-50">
+          <img src="${esc(u)}" alt="첨부 사진 ${i + 1}" loading="lazy" class="w-full h-32 object-cover hover:opacity-90 transition">
+        </a>`).join('');
+      imgBox.classList.toggle('hidden', !imgs.length);
+    }
+
+    // 수정·삭제 버튼 노출 규칙
+    const canEdit = p.is_mine || state.isAdmin || p.has_guest_password;
+    const edit = $('bdEdit');
+    if (edit) {
+      edit.classList.toggle('hidden', !canEdit);
+      edit.textContent = (p.is_mine || state.isAdmin) ? '✏️ 수정' : '✏️ 비밀번호로 수정';
+    }
     const canDelete = p.is_mine || state.isAdmin || p.has_guest_password;
     const del = $('bdDelete');
     del.classList.toggle('hidden', !canDelete);
@@ -625,24 +641,50 @@ const HB = (function () {
   }
 
   /* ---------------- write modal ---------------- */
-  function openWrite() {
+  function openWrite(cat, post) {
     const m = $('writeModal');
     if (!m) return;
+    state.editing = post || null;
+    state.images = (post && Array.isArray(post.image_urls)) ? post.image_urls.map((u) => ({ url: u })) : [];
     m.classList.remove('hidden');
     m.classList.add('flex');
     document.body.style.overflow = 'hidden';
-    const cat = state.filter === 'all' ? (state.session ? 'qna' : 'free') : state.filter;
-    $('wTitle').value = '';
-    $('wContent').value = '';
-    $('wName').value = defaultNick();
-    $('wRole').value = '';
+    const first = cat || (post && post.category) || (state.filter === 'all' ? (state.session ? 'qna' : 'free') : state.filter);
+    const titleEl = $('writeTitle');
+    if (titleEl) titleEl.textContent = post ? '글 수정' : '새 글 쓰기';
+    const submitEl = $('wSubmit');
+    if (submitEl) submitEl.textContent = post ? '수정 저장' : '등록';
+    $('wTitle').value = post ? (post.title || '') : '';
+    $('wContent').value = post ? (post.content || '') : '';
+    $('wName').value = post ? (post.author_name || defaultNick()) : defaultNick();
+    $('wRole').value = post ? (post.author_role || '') : '';
     $('wPass').value = '';
     $('wAdmin').value = '';
-    setWriteCat(cat);
+    setWriteCat(first);
+    if (post) {
+      const radio = document.querySelector(`input[name="wcat"][value="${post.category}"]`);
+      if (radio) radio.checked = true;
+      refreshWriteHints();
+    }
+    renderImagePreview();
+  }
+
+  /* 글 상세 → 수정 모달 */
+  function openEdit() {
+    const p = state.current;
+    if (!p) return;
+    const post = Object.assign({}, p);
+    closeDetail();
+    openWrite(post.category, post);
   }
   function closeWrite() {
     const m = $('writeModal');
     if (!m) return;
+    state.editing = null;
+    state.images = [];
+    renderImagePreview();
+    const t = $('writeTitle'); if (t) t.textContent = '새 글 쓰기';
+    const sb2 = $('wSubmit'); if (sb2) sb2.textContent = '등록';
     m.classList.add('hidden');
     m.classList.remove('flex');
     if (($('boardDetailModal') ? $('boardDetailModal').classList.contains('hidden') : true) &&
@@ -659,6 +701,11 @@ const HB = (function () {
     if (el) el.checked = true;
     refreshWriteHints();
   }
+  /* (구) 호출부 호환 — 실제 구현은 refreshWriteHints */
+  function renderWriteHints() {
+    refreshWriteHints();
+  }
+
   function refreshWriteHints() {
     if (!$('writeModal')) return;
     const cat = writeCat();
@@ -707,6 +754,71 @@ const HB = (function () {
     if (p) p.classList.toggle('hidden', !(cat === 'free' && !logged));
   }
 
+  /* ---------------- 사진 첨부 (Supabase Storage: board-images) ---------------- */
+  const IMG_MAX = 5;
+  const IMG_BYTES = 5 * 1024 * 1024;
+
+  function pickImages() {
+    const el = $('wImages');
+    if (el) el.click();
+  }
+
+  async function uploadImage(file) {
+    const ext = (String(file.name || '').split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
+    const uid = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : (Date.now() + '-' + Math.random().toString(36).slice(2));
+    const path = `posts/${new Date().toISOString().slice(0, 10)}/${uid}.${ext}`;
+    const { error } = await sb.storage.from('board-images').upload(path, file, {
+      cacheControl: '31536000', contentType: file.type || 'image/jpeg', upsert: false
+    });
+    if (error) throw error;
+    const { data } = sb.storage.from('board-images').getPublicUrl(path);
+    return data.publicUrl;
+  }
+
+  async function onImagesPicked(e) {
+    const input = e && e.target;
+    const files = Array.from((input && input.files) || []);
+    if (input) input.value = '';
+    if (!files.length) return;
+    const room = IMG_MAX - state.images.length;
+    if (room <= 0) return toast('사진은 최대 ' + IMG_MAX + '장까지 첨부할 수 있습니다.', 'warn');
+    const list = files.slice(0, room);
+    if (files.length > room) toast('사진은 최대 ' + IMG_MAX + '장까지 첨부됩니다.', 'warn');
+    const status = $('wImageStatus');
+    for (let i = 0; i < list.length; i++) {
+      const f = list[i];
+      if (!/^image\//.test(f.type || '')) { toast('이미지 파일만 첨부할 수 있습니다: ' + f.name, 'warn'); continue; }
+      if (f.size > IMG_BYTES) { toast('5MB 이하 이미지만 첨부할 수 있습니다: ' + f.name, 'warn'); continue; }
+      if (status) status.textContent = `업로드 중… (${i + 1}/${list.length})`;
+      try {
+        const url = await uploadImage(f);
+        state.images.push({ url, name: f.name });
+        renderImagePreview();
+      } catch (err) {
+        toast(errMsg(err, '사진 업로드에 실패했습니다.'), 'error');
+      }
+    }
+    if (status) status.textContent = state.images.length ? `${state.images.length}/${IMG_MAX}장 첨부됨` : '';
+  }
+
+  function removeImage(i) {
+    state.images.splice(i, 1);
+    renderImagePreview();
+  }
+
+  function renderImagePreview() {
+    const box = $('wImagePreview');
+    if (!box) return;
+    box.innerHTML = state.images.map((im, i) => `<div class="relative rounded-lg overflow-hidden border border-slate-200 bg-slate-50">
+        <img src="${esc(im.url)}" alt="첨부 사진 ${i + 1}" class="w-full h-24 object-cover">
+        <button type="button" onclick="HB.removeImage(${i})" class="absolute top-1 right-1 w-6 h-6 rounded-full bg-black/60 hover:bg-rose-600 text-white text-xs font-bold leading-none" aria-label="사진 삭제">×</button>
+      </div>`).join('');
+    const status = $('wImageStatus');
+    if (status && !/업로드 중/.test(status.textContent || '')) {
+      status.textContent = state.images.length ? `${state.images.length}/${IMG_MAX}장 첨부됨` : '';
+    }
+  }
+
   async function submitPost() {
     const cat = writeCat();
     const title = ($('wTitle').value || '').trim();
@@ -720,6 +832,35 @@ const HB = (function () {
 
     const btn = $('wSubmit');
     const old = btn.textContent;
+    const images = state.images.map((x) => x.url);
+
+    /* 수정 저장 */
+    if (state.editing) {
+      const post = state.editing;
+      const needsAdminCode = post.category === 'notice' && !state.isAdmin;
+      const needsGuestPass = post.has_guest_password && !post.is_mine && !state.isAdmin;
+      let pass = null;
+      if (needsAdminCode) pass = window.prompt('공지·칼럼 수정에는 관리자 코드가 필요합니다. 코드를 입력해 주세요.');
+      else if (needsGuestPass) pass = window.prompt('작성 시 입력한 비밀번호를 입력해 주세요.');
+      if ((needsAdminCode || needsGuestPass) && (pass == null || !pass.trim())) return;
+      btn.disabled = true; btn.textContent = '저장 중…';
+      try {
+        const { error } = await sb.rpc('update_hse_post', {
+          p_post_id: post.id, p_title: title, p_content: content,
+          p_category: cat, p_image_urls: images, p_password: pass ? pass.trim() : null
+        });
+        if (error) return toast(errMsg(error, '수정에 실패했습니다.'), 'error');
+        toast('글을 수정했습니다.', 'ok');
+        const id = post.id;
+        closeWrite();
+        await loadPosts();
+        await openPost(id, true);
+      } finally {
+        btn.disabled = false; btn.textContent = old;
+      }
+      return;
+    }
+
     btn.disabled = true; btn.textContent = '등록 중…';
     try {
       if (cat === 'notice') {
@@ -727,7 +868,7 @@ const HB = (function () {
         if (!state.isAdmin && !code) return toast('관리자 코드를 입력해 주세요.', 'warn');
         const { error } = await sb.rpc('create_hse_notice', {
           p_title: title, p_content: content, p_author_name: name,
-          p_author_role: role || '운영자', p_admin_code: code || null
+          p_author_role: role || '운영자', p_admin_code: code || null, p_image_urls: images
         });
         if (error) return toast(errMsg(error, '공지 등록에 실패했습니다.'), 'error');
       } else if (cat === 'free' && !state.session) {
@@ -735,14 +876,15 @@ const HB = (function () {
         if (pass.length < 4) return toast('삭제 비밀번호는 4자리 이상 입력해 주세요.', 'warn');
         const { error } = await sb.rpc('create_hse_free_post', {
           p_title: title, p_content: content, p_author_name: name,
-          p_author_role: role || null, p_password: pass
+          p_author_role: role || null, p_password: pass, p_image_urls: images
         });
         if (error) return toast(errMsg(error, '글 등록에 실패했습니다.'), 'error');
       } else {
         if (!state.session) { closeWrite(); return openAuth('login'); }
         const { error } = await sb.from('hse_posts').insert({
           category: cat, is_notice: false, title: title, content: content,
-          author_name: name, author_role: role || null, user_id: state.session.user.id
+          author_name: name, author_role: role || null, user_id: state.session.user.id,
+          image_urls: images
         });
         if (error) return toast(errMsg(error, '글 등록에 실패했습니다.'), 'error');
       }
@@ -775,7 +917,8 @@ const HB = (function () {
   return {
     boot, openPost, closeDetail, setFilter, onSearch,
     openAuth, closeAuth, setAuthTab, submitAuth, sendMagicLink, logout,
-    openWrite, closeWrite, setWriteCat, submitPost,
+    openWrite, closeWrite, setWriteCat, submitPost, openEdit,
+    pickImages, onImagesPicked, removeImage,
     submitComment, deleteComment, deletePost, loadPosts,
     goPage, setPageSize,
     isAdmin: () => state.isAdmin,
