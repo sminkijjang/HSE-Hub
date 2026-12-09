@@ -210,18 +210,19 @@ const HL = (function () {
   }
 
   function searchClauses(q) {
-    const ts = terms(q);
+    const nq = norm(q);
+    const ts = terms(q).filter((t) => t === nq || t.length >= 3);
     const out = [];
     Object.values(INT).forEach((s0) => {
       const stdHit = scoreText(ts, [s0.name, s0.title, (s0.keywords || []).join(' ')].join(' '), 2);
       const matched = [];
       (s0.clauses || []).forEach((c) => {
-        const r = scoreText(ts, [c.ref, c.title, c.point, c.compare].join(' '), 1);
+        const r = scoreText(ts, [c.ref, c.title, c.point].join(' '), 1);
         if (r.hit) matched.push({ c, s: r.s });
       });
       matched.sort((a, b) => b.s - a.s);
       const score = stdHit.s + matched.reduce((x, m) => x + m.s, 0);
-      if (score > 0) out.push({ std: s0, score, clauses: matched });
+      if (stdHit.hit || matched.length >= 2) out.push({ std: s0, score, clauses: matched });
     });
     return out.sort((a, b) => b.score - a.score);
   }
@@ -664,6 +665,7 @@ const HL = (function () {
     live.loading = true;
     live.data = null;
     live.error = '';
+    if (lastModel && lastModel.q === q) paint(lastModel);
     const scope = (state.scope === 'kr' || state.scope === 'intl') ? state.scope : 'all';
     const ctl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
     const timer = ctl ? setTimeout(() => ctl.abort(), 12000) : null;

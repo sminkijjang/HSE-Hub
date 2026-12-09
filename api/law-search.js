@@ -436,7 +436,11 @@ async function searchEcFR(q, notes) {
   }
   out.sort((a, b) => b.score - a.score);
   if (!out.length) notes.push(`eCFR에서 "${en}" 검색 결과(29·40 CFR)가 없습니다.`);
-  return out.slice(0, 8).map(({ score, ...rest }) => rest);
+  const general = out.filter((x) => x.titleNo === '40' || x.part === '1910' || x.part === '1926');
+  const general29 = general.filter((x) => x.titleNo === '29');
+  const picked = general29.length >= 3 ? general : out;
+  picked.sort((a, b) => b.score - a.score);
+  return picked.slice(0, 7).map(({ score, ...rest }) => rest);
 }
 
 /* ------------------------------- handler ------------------------------- */
