@@ -826,7 +826,7 @@ async function answer(question) {
   phrases.sort((a, b) => norm(b).length - norm(a).length);
   const specificInQuery = specificCompoundsIn(q);
   let liveQuery = specificInQuery[0] || phrases[0] || tokens[0] || '';
-  if (kosha.length && liveQuery) {
+  if (!specificInQuery.length && kosha.length && liveQuery) {
     const best = KOSHA.guides.find((g) => g.code === kosha[0].code);
     if (best && norm(best.name).indexOf(norm(liveQuery)) === -1) {
       const core = guideCore(best.name);
@@ -846,6 +846,12 @@ async function answer(question) {
         if (!prev || (!prev.excerpt && g.excerpt) || (!prev.code && g.code)) byName.set(k, g);
       });
       kosha = [...byName.values()];
+      /* 구체 복합명사 질문이면 그 명사를 이름에 담은 지침을 먼저 보여준다(예: 강관비계 → C-30·D-C-7). */
+      if (specificInQuery.length) {
+        const sp = norm(specificInQuery[0]);
+        const only = kosha.filter((g) => norm(g.name).indexOf(sp) > -1);
+        if (only.length) kosha = only.concat(kosha.filter((g) => only.indexOf(g) === -1)).slice(0, 4);
+      }
     } else {
       notes.push('실시간 법령 조회(law.go.kr)가 응답하지 않아 내장 데이터 기준으로 답변했습니다.');
     }
