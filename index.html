@@ -65,6 +65,17 @@ tailwind.config = {
   input[type="number"]::-webkit-outer-spin-button,
   input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
   .mono { font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; }
+  @page { margin: 12mm; }
+  @media print {
+    html, body { background: #fff !important; }
+    body * { visibility: hidden !important; }
+    #panel-laws, #panel-laws * { visibility: visible !important; }
+    #panel-laws { position: absolute !important; left: 0 !important; top: 0 !important; width: 100% !important; display: block !important; }
+    #panel-laws .print-hide, #lawSearchWrap, #lawFilterWrap { display: none !important; }
+    #panel-laws .rounded-2xl { box-shadow: none !important; break-inside: avoid; }
+    #panel-laws a { color: #0F172A !important; text-decoration: none !important; }
+    #lawReport { padding: 0 !important; }
+  }
 </style>
 
 <script type="application/ld+json">
@@ -211,13 +222,14 @@ tailwind.config = {
     <button role="tab" data-tab="lessons" onclick="HU.go('lessons')" class="tab-btn flex-1 px-3 sm:px-4 py-2.5 rounded-lg text-xs sm:text-sm font-medium text-slate-600 hover:text-navy-900 hover:bg-slate-100 transition whitespace-nowrap">사고사례 &amp; Lessons Learned</button>
     <button role="tab" data-tab="calc" onclick="HU.go('calc')" class="tab-btn flex-1 px-3 sm:px-4 py-2.5 rounded-lg text-xs sm:text-sm font-medium text-slate-600 hover:text-navy-900 hover:bg-slate-100 transition whitespace-nowrap">위험물 지정수량 계산기</button>
     <button role="tab" data-tab="checklist" onclick="HU.go('checklist')" class="tab-btn flex-1 px-3 sm:px-4 py-2.5 rounded-lg text-xs sm:text-sm font-medium text-slate-600 hover:text-navy-900 hover:bg-slate-100 transition whitespace-nowrap">PSM·화관법 체크리스트</button>
+    <button role="tab" data-tab="laws" onclick="HU.go('laws')" class="tab-btn flex-1 px-3 sm:px-4 py-2.5 rounded-lg text-xs sm:text-sm font-medium text-slate-600 hover:text-navy-900 hover:bg-slate-100 transition whitespace-nowrap">⚖️ 법규·조문 검색</button>
     <button role="tab" data-tab="board" onclick="HU.go('board')" class="tab-btn flex-1 px-3 sm:px-4 py-2.5 rounded-lg text-xs sm:text-sm font-medium text-slate-600 hover:text-navy-900 hover:bg-slate-100 transition whitespace-nowrap">소통·게시판</button>
   </nav>
 
   <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
 
     <!-- 좌측: 콘텐츠 -->
-    <div class="lg:col-span-8 space-y-5">
+    <div id="contentCol" class="lg:col-span-8 space-y-5">
 
       <!-- 패널: 브리핑 -->
       <section id="panel-briefing" role="tabpanel" aria-label="법규·뉴스 브리핑">
@@ -343,6 +355,46 @@ tailwind.config = {
         </div>
       </section>
 
+      <!-- 패널: 법규·조문 검색 -->
+      <section id="panel-laws" role="tabpanel" aria-label="법규·조문 검색" class="hidden">
+        <div class="rounded-2xl bg-white border border-slate-200 shadow-sm overflow-hidden">
+          <div class="px-4 sm:px-5 pt-4 pb-3 bg-gradient-to-r from-navy-900 via-navy-800 to-navy-900 text-white">
+            <div class="flex items-start justify-between gap-3 flex-wrap">
+              <div class="min-w-0">
+                <h2 class="text-base sm:text-lg font-bold tracking-tight">법규·조문 통합 검색 &amp; 검토 보고서</h2>
+                <p class="text-[11.5px] text-slate-300 mt-1 leading-relaxed break-keep">국내법·해외법·국제기준을 한 번에 검색해 「통합 법규 검토 보고서」로 정리합니다. 모든 원문 링크는 공식 출처입니다.</p>
+              </div>
+              <span class="text-[10px] px-2 py-1 rounded-lg bg-amber-500/15 text-amber-300 border border-amber-500/30 shrink-0">공식 출처 검증 완료</span>
+            </div>
+
+            <div id="lawSearchWrap" class="mt-3 flex items-center gap-2">
+              <div class="relative flex-1 min-w-0">
+                <svg viewBox="0 0 24 24" fill="none" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" aria-hidden="true"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2"/><path d="M20 20l-3.2-3.2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+                <label for="lawSearchInput" class="sr-only">법규·조문 검색어</label>
+                <input id="lawSearchInput" type="search" autocomplete="off"
+                       oninput="HL.onInput(this.value)"
+                       onkeydown="if(event.key==='Enter'){event.preventDefault();HL.searchFromInput();}"
+                       placeholder="예: PSV, 산업안전보건법, 밀폐공간, PSM, 화관법, LOTO, Seveso (영문·한글·조문 모두)"
+                       class="w-full bg-white text-sm text-navy-900 placeholder-slate-400 pl-10 pr-3 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500 transition">
+              </div>
+              <button type="button" onclick="HL.searchFromInput()" class="shrink-0 inline-flex items-center gap-1.5 px-3 sm:px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-white font-semibold text-xs sm:text-sm shadow-lg shadow-orange-600/20 transition active:scale-95">
+                <span>검색</span>
+                <svg viewBox="0 0 24 24" fill="none" class="w-3.5 h-3.5" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <div id="lawFilterWrap" class="px-4 sm:px-5 py-3 border-b border-slate-100 bg-slate-50 space-y-2">
+            <div id="lawScopeBtns" class="flex flex-wrap items-center gap-1.5"></div>
+            <div id="lawChips" class="flex flex-wrap items-center gap-1.5"></div>
+          </div>
+
+          <div id="lawReport" class="p-4 sm:p-5">
+            <div class="rounded-xl border border-slate-200 bg-slate-50 p-5 text-sm text-slate-500">법규 데이터를 불러오는 중…</div>
+          </div>
+        </div>
+      </section>
+
       <!-- 패널: 소통·게시판 -->
       <section id="panel-board" role="tabpanel" aria-label="소통·게시판" class="hidden">
         <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
@@ -379,7 +431,7 @@ tailwind.config = {
     </div>
 
     <!-- 우측 사이드바 -->
-    <aside class="lg:col-span-4 space-y-6 lg:sticky lg:top-28">
+    <aside id="sideCol" class="lg:col-span-4 space-y-6 lg:sticky lg:top-28">
 
       <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5" aria-label="주요 일정 D-Day">
         <div class="flex items-center justify-between mb-3.5">
@@ -728,7 +780,7 @@ const HU = (function () {
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeDetail(); });
     window.addEventListener('hashchange', () => {
       const tab = location.hash ? location.hash.slice(1) : 'briefing';
-      if (['briefing', 'recent', 'lessons', 'calc', 'checklist', 'board'].includes(tab)) go(tab, true);
+      if (['briefing', 'recent', 'lessons', 'calc', 'checklist', 'laws', 'board'].includes(tab)) go(tab, true);
     });
   }
 
@@ -1268,12 +1320,20 @@ const HU = (function () {
 
   /* ---------- tabs ---------- */
   function go(tab, silent) {
-    if (!['briefing', 'recent', 'lessons', 'calc', 'checklist', 'board'].includes(tab)) tab = 'briefing';
+    if (!['briefing', 'recent', 'lessons', 'calc', 'checklist', 'laws', 'board'].includes(tab)) tab = 'briefing';
     state.tab = tab;
-    ['briefing', 'recent', 'lessons', 'calc', 'checklist', 'board'].forEach((t) => {
+    ['briefing', 'recent', 'lessons', 'calc', 'checklist', 'laws', 'board'].forEach((t) => {
       const p = $('panel-' + t);
       if (p) p.classList.toggle('hidden', t !== tab);
     });
+    // 법규 탭은 보고서 폭 확보를 위해 본문을 전체 폭으로, 사이드바는 숨김
+    const col = $('contentCol'), side = $('sideCol');
+    if (col) {
+      col.classList.toggle('lg:col-span-12', tab === 'laws');
+      col.classList.toggle('lg:col-span-8', tab !== 'laws');
+    }
+    if (side) side.classList.toggle('hidden', tab === 'laws');
+    if (tab === 'laws' && window.HL) { try { HL.boot(); } catch (e) {} }
     document.querySelectorAll('.tab-btn').forEach((b) => {
       const on = b.dataset.tab === tab;
       b.className = on
@@ -1313,6 +1373,7 @@ const HU = (function () {
   function onSearch(v) {
     state.q = v.trim().toLowerCase();
     $('clearSearchBtn').classList.toggle('hidden', !v.trim());
+    if (state.tab === 'laws') { if (window.HL) { try { HL.chip(v.trim()); } catch (e) {} } return; }
     if (state.tab === 'calc' || state.tab === 'checklist') go('briefing');
     renderFeed();
     if (state.tab === 'recent') renderRecent();
@@ -1350,6 +1411,7 @@ if (document.readyState !== 'loading') HU.boot();
 </script>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<script src="laws.js"></script>
 <script src="board.js"></script>
 <script>
   function bootBoard() { if (window.HB) { try { HB.boot(); } catch (e) { console.error(e); } } }

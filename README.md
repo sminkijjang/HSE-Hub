@@ -11,8 +11,10 @@
 ```
 .
 ├── index.html               # 전체 앱 (스타일·렌더링·계산기·체크리스트)
+├── laws.js                  # 법규·조문 통합 검색 & 검토 보고서 모듈
 ├── data/
-│   └── hseData.json         # 모든 콘텐츠 데이터 (브리핑·사고사례·D-Day·체크리스트·위험물)
+│   ├── hseData.json         # 모든 콘텐츠 데이터 (브리핑·사고사례·D-Day·체크리스트·위험물)
+│   └── lawsData.json        # 국내법 13개 법령·93개 조문 / 해외법·국제기준 22건 / 실무 주제 13개
 ├── assets/
 │   └── og-image.png         # OpenGraph 대표 이미지 (1200×630)
 ├── scripts/
@@ -144,6 +146,43 @@
    git commit -m "data: add accidents YYYY-MM-DD"
    git push origin main
    ```
+
+## data/lawsData.json 스키마 (법규·조문 검색)
+
+```jsonc
+{
+  "meta":  { "dataAsOf": "2026-12-09", "disclaimer": "..." },
+  "laws":  [   // 국내법 (scope: "kr")
+    { "id": "osh", "name": "산업안전보건법", "short": "산안법", "kind": "법률",
+      "authority": "고용노동부", "eff": "2026-12-08",
+      "keywords": ["산업안전보건법", "산안법"],
+      "summary": "...", "checkpoints": ["..."],
+      "url": "https://www.law.go.kr/법령/산업안전보건법",
+      "articles": [ { "no": "제36조", "title": "위험성평가의 실시",
+                      "point": "핵심 기준·수치·주기", "target": "적용 대상",
+                      "period": "주기", "url": "..." } ] }
+  ],
+  "intl":  [   // 해외법·국제기준 (scope: "intl")
+    { "id": "osha-psm", "region": "US", "flag": "🇺🇸", "agency": "OSHA",
+      "name": "29 CFR 1910.119", "title": "Process Safety Management ...",
+      "keywords": ["PSM", "1910.119"], "summary": "...",
+      "url": "https://www.osha.gov/...", "altUrl": "https://www.ecfr.gov/...",
+      "clauses": [ { "ref": "(e) Process hazard analysis", "title": "PHA",
+                     "point": "핵심 요건", "compare": "국내법 비교 포인트" } ] }
+  ],
+  "topics": [  // 검색 키워드 → 통합 보고서 (①~④ 본문)
+    { "id": "psv", "label": "PSV (안전밸브·파열판)", "keywords": ["PSV", "안전밸브"],
+      "headline": "한 줄 결론", "summary": ["① 요약 문단"], "chain": "법령 연계 구조",
+      "domestic": [ { "law": "osh_std", "no": "제261조", "note": "이 주제에서의 의미" } ],
+      "overseas": [ { "std": "osha-psm", "refs": ["(j) Mechanical integrity"] } ],
+      "checkpoints": ["현장 점검 항목"], "related": ["psm", "chem"] }
+  ]
+}
+```
+
+- `domestic[].article`·`overseas[].clause`는 렌더 시 상위 `laws`/`intl`에서 해석합니다. 새 조문을 인용하려면 먼저 해당 법령의 `articles`/`clauses`에 추가해야 합니다.
+- 모든 URL은 공식 출처이며, 추가 시 HTTP 200 응답을 확인하세요.
+- 보고서는 `laws.js`의 `buildModel()` → ①~⑤ 섹션 렌더러 → `window.print()` / 클립보드 복사로 출력됩니다.
 
 ## 로컬 확인
 
