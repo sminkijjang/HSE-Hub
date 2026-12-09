@@ -849,8 +849,12 @@ async function answer(question) {
       /* 구체 복합명사 질문이면 그 명사를 이름에 담은 지침을 먼저 보여준다(예: 강관비계 → C-30·D-C-7). */
       if (specificInQuery.length) {
         const sp = norm(specificInQuery[0]);
-        const only = kosha.filter((g) => norm(g.name).indexOf(sp) > -1);
-        if (only.length) kosha = only.concat(kosha.filter((g) => only.indexOf(g) === -1)).slice(0, 4);
+        const generic = sp.replace(/^(강관|시스템|달|이동식|틀|쌍줄|외줄|내부|말)/, '');
+        const only = kosha.filter((g) => {
+          const n = norm(g.name);
+          return n.indexOf(sp) > -1 || (generic.length >= 2 && n.indexOf(generic) > -1);
+        });
+        if (only.length) kosha = only.slice(0, 4);
       }
     } else {
       notes.push('실시간 법령 조회(law.go.kr)가 응답하지 않아 내장 데이터 기준으로 답변했습니다.');
@@ -889,7 +893,7 @@ async function answer(question) {
     const l0 = legal[0];
     const kg = kosha[0];
     headline = `「${clip(q, 40)}」은(는) ${l0.law} ${l0.article || ''}(${l0.title || ''})`
-      + (kg ? `과 KOSHA ${kg.code ? kg.code + ' ' : ''}${kg.name}` : '')
+      + (kg ? `과 KOSHA ${kg.code ? kg.code + ' ' : ''}${kg.name}${/폐지/.test(kg.status || '') ? '(폐지 — 후속 지침 확인)' : ''}` : '')
       + '에서 확인합니다.';
   }
 
