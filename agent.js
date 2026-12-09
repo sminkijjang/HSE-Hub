@@ -207,7 +207,7 @@ const HAI = (function () {
           <p class="font-bold text-navy-800">${esc(c.name)}${c.abbr ? ' <span class="text-[11px] font-semibold text-slate-500">(' + esc(c.abbr) + ')</span>' : ''}${c.cas ? ' <span class="font-mono text-[10.5px] text-slate-500">CAS ' + esc(c.cas) + '</span>' : ''}${c.source === 'pubchem' ? ' <span class="ml-1 px-1 py-0.5 rounded bg-sky-50 text-sky-700 border border-sky-200 text-[9.5px] font-bold">PubChem</span>' : ''}</p>
           ${c.en && c.en !== c.name ? `<p class="text-[11.5px] text-slate-600">${esc(c.en)}</p>` : ''}
           ${idLine ? `<p class="text-[11.5px] text-slate-600">${esc(idLine)}</p>` : ''}
-          ${(c.twa || c.stel) ? `<p class="text-[11.5px] text-slate-600">노출기준 TWA ${esc(c.twa || '—')}${c.stel ? ' · STEL ' + esc(c.stel) : ''}</p>` : ''}
+          ${(c.twa || c.stel) ? `<p class="text-[11.5px] text-slate-600">노출기준 ${esc([c.twa ? 'TWA ' + c.twa : '', c.stel ? (/^C(\s|$)/.test(String(c.stel)) ? '천장값(C) ' + String(c.stel).replace(/^C\s*/, '') : 'STEL ' + c.stel) : ''].filter(Boolean).join(' · '))}</p>` : ''}
           ${c.source === 'pubchem'
             ? '<p class="text-[11.5px] text-slate-600">국내 규제 지정 여부: <span class="font-semibold">확인 필요</span> · KReACH·KOSHA MSDS</p>'
             : `<p class="text-[11.5px] text-slate-600">${c.hwaryung && c.hwaryung.accident ? '화관법 사고대비물질' : c.hwaryung && c.hwaryung.toxic ? '화관법 인체등유해성물질(구 유독물질)' : c.hwaryung && c.hwaryung.toxicConf === 'h' ? '화관법 인체등유해성물질 비대상' : '화관법 지정 여부 확인 필요'}${c.hwaryung && c.hwaryung.regNo ? ' (' + esc(c.hwaryung.regNo) + ')' : ''}${c.hwaryung && c.hwaryung.limit ? ' · 함량기준 ' + esc(c.hwaryung.limit) : ''}${c.sanan && c.sanan.special ? ' · 산안법 특별관리물질' : ''}</p>`}
