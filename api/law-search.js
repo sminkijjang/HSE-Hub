@@ -333,7 +333,7 @@ async function searchKorean(q, notes) {
       scored.push({ a, score });
     }
     scored.sort((x, y) => y.score - x.score);
-    return scored.slice(0, 4).map(({ a }) => ({
+    return scored.slice(0, 5).map(({ a, score }) => ({
       law: law.name,
       lawId: law.id,
       kind: law.kind,
@@ -342,7 +342,8 @@ async function searchKorean(q, notes) {
       no: a.no,
       title: a.title || a.no,
       excerpt: makeExcerpt(a.text, strong.concat([q]), 260),
-      url: lawUrl(law.name)
+      url: lawUrl(law.name),
+      score
     }));
   }));
 
@@ -357,8 +358,9 @@ async function searchKorean(q, notes) {
       out.push(x);
     });
   });
+  out.sort((a, b) => b.score - a.score);
   if (!out.length) notes.push('본문검색으로 법령은 찾았지만 검색어가 포함된 조문을 추출하지 못했습니다.');
-  return out.slice(0, 14);
+  return out.slice(0, 14).map(({ score, ...rest }) => rest);
 }
 
 /* ------------------------------- 해외 ------------------------------- */
@@ -406,6 +408,9 @@ async function searchEcFR(q, notes) {
       if (hLower.includes(w)) score += 6;
       if (exLower.includes(w)) score += 1;
     });
+    const phrase = en.toLowerCase();
+    if (hLower.includes(phrase) || exLower.includes(phrase)) score += 6;
+    if (title === '29') score += 2;
     if (section.startsWith('1910.')) score += 2;
     else if (section.startsWith('1926.')) score += 1;
     if (!score) continue;
