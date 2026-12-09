@@ -334,8 +334,9 @@ const HL = (function () {
   /** KOSHA GUIDE 카드 본문 — 규정명 반복·개정 이력 머리말은 걷어낸다 */
   function koshaBody(g) {
     let b = String(g.excerpt || g.summary || '').trim();
-    b = b.replace(/\s*[○◦◯〇]\s*작성자[\s\S]*$/, '')
-      .replace(/\s*[○◦◯〇]\s*제\s*[·ㆍ]\s*개정[\s\S]*$/, '')
+    b = b.replace(/\s*[○◦◯〇ㅇo]\s*작성자[\s\S]*$/, '')
+      .replace(/\s*[○◦◯〇ㅇo]\s*제\s*[·ㆍ?？]\s*개정[\s\S]*$/, '')
+      .replace(/^\s*(기술지원규정의\s*|안전보건기술지침의\s*)?개요\s*/, '')
       .replace(/^가이드\s*명칭\s*변경\s*/, '')
       .replace(/\s*개요\s*$/, '').trim();
     if (!b || b.length < 60) return '';
