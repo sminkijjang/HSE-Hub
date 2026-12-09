@@ -336,6 +336,7 @@ const HL = (function () {
     let b = String(g.excerpt || g.summary || '').trim();
     b = b.replace(/\s*○\s*작성자[\s\S]*$/, '').replace(/\s*개요\s*$/, '').trim();
     if (!b || b.length < 60) return '';
+    if (/\d{4}\s*년\s*\d{0,2}\s*월?.{0,12}(제정|개정)/.test(b.slice(0, 120)) && /변경|통폐합|폐지/.test(b.slice(0, 200))) return '';
     const n = norm(g.name).slice(0, 10);
     if (n && norm(b).slice(0, 12) === n.slice(0, 12)) {
       const rest = b.slice(g.name.length).replace(/^[\s:·-]+/, '');
