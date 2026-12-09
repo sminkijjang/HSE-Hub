@@ -489,6 +489,8 @@ const HB = (function () {
     document.body.style.overflow = 'hidden';
     const msg = $('authMsg');
     if (msg) { msg.textContent = ''; msg.className = 'hidden'; }
+    const p = $('authPass');
+    if (p) p.value = '';
     const e = $('authEmail');
     if (e && !e.value && state.session && state.session.user) e.value = state.session.user.email || '';
     setAuthTab(mode || 'login');
