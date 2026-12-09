@@ -333,17 +333,18 @@ tailwind.config = {
             <div id="boardAuthBar" class="flex items-center gap-2 shrink-0"></div>
           </div>
 
-          <div class="px-4 sm:px-5 py-3 border-b border-slate-100 bg-slate-50 flex flex-wrap items-center gap-2">
+          <div class="px-4 sm:px-5 py-3 border-b border-slate-100 bg-slate-50 space-y-2">
             <div id="boardCats" class="flex flex-wrap items-center gap-1.5"></div>
-            <div class="flex-1"></div>
-            <span id="boardCount" class="text-[11px] font-semibold text-slate-400 shrink-0"></span>
-            <div class="relative shrink-0">
-              <input id="boardSearch" type="search" autocomplete="off" placeholder="제목·내용 검색" aria-label="게시글 검색" class="w-36 sm:w-52 text-xs pl-3 pr-3 py-2 rounded-lg border border-slate-300 bg-white focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500">
+            <div class="flex items-center gap-2">
+              <span id="boardCount" class="text-[11px] font-semibold text-slate-400 shrink-0 w-8"></span>
+              <div class="relative flex-1 min-w-0">
+                <input id="boardSearch" type="search" autocomplete="off" placeholder="제목·내용 검색" aria-label="게시글 검색" class="w-full text-xs px-3 py-2 rounded-lg border border-slate-300 bg-white focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500">
+              </div>
+              <button onclick="HB.openWrite()" class="shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-white text-xs font-semibold shadow-sm transition active:scale-95">
+                <svg viewBox="0 0 24 24" fill="none" class="w-3.5 h-3.5" aria-hidden="true"><path d="M4 20h4l10-10a2.5 2.5 0 10-3.5-3.5L4.5 16.5 4 20z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+                글쓰기
+              </button>
             </div>
-            <button onclick="HB.openWrite()" class="shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-white text-xs font-semibold shadow-sm transition active:scale-95">
-              <svg viewBox="0 0 24 24" fill="none" class="w-3.5 h-3.5" aria-hidden="true"><path d="M4 20h4l10-10a2.5 2.5 0 10-3.5-3.5L4.5 16.5 4 20z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
-              글쓰기
-            </button>
           </div>
 
           <div id="boardList" class="divide-y divide-slate-100"></div>
