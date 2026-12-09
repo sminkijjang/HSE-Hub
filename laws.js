@@ -445,7 +445,8 @@ const HL = (function () {
         tag: '권고 기준', kind: 'kosha',
         head: `KOSHA GUIDE ${g.code || ''} ${g.name}`,
         body: g.excerpt || g.summary || '',
-        figures: [g.field, g.date].filter(Boolean).join(' · '),
+        figures: '',
+        meta: [g.field, g.date ? '공표 ' + g.date : ''].filter(Boolean).join(' · '),
         url: g.url
       });
     });
@@ -461,6 +462,7 @@ const HL = (function () {
             </div>
             <p class="mt-1 text-[12.5px] text-slate-700 leading-relaxed break-keep">${esc(f.body)}</p>
             ${f.figures ? `<p class="mt-1 text-[11px] font-semibold text-orange-700">▸ 핵심 수치·기준: ${esc(f.figures)}</p>` : ''}
+            ${f.meta ? `<p class="mt-1 text-[11px] font-semibold text-emerald-700">▸ ${esc(f.meta)}</p>` : ''}
           </div>
         </div>
       </li>`).join('');
