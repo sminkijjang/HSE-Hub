@@ -534,6 +534,7 @@ const CONCEPT_PRIORITY = [
       ['산업안전보건기준에 관한 규칙', ['제113조']],
       ['위험물안전관리법 시행규칙', ['제49조']],
       ['화학물질관리법', ['제13조']],
+      ['위험물안전관리법 시행령', ['제2조', '제3조']],
       ['위험물안전관리법', ['제4조', '제6조']],
       ['산업안전보건기준에 관한 규칙', ['제225조', '제281조']]
     ]
@@ -555,16 +556,26 @@ const FORCE_PRIORITY = [
      조문 본문 점수와 무관하게 관련 법령의 핵심 조문을 함께 넣어 법령별로 고르게 보여 준다. */
   {
     re: /과산화물|자기반응성/,
+    base: 120,
     keys: [
       ['위험물안전관리법', ['제5조']],
       ['산업안전보건기준에 관한 규칙', ['제113조']],
       ['위험물안전관리법 시행규칙', ['제49조']],
       ['화학물질관리법', ['제13조']],
+      ['위험물안전관리법 시행령', ['제2조', '제3조']],
       ['위험물안전관리법', ['제4조', '제6조']],
       ['산업안전보건기준에 관한 규칙', ['제225조', '제281조']]
     ]
   }
 ];
+
+/** 강제 포함 조문의 기준 점수(그룹별 base, 없으면 56) */
+function forceBase(q) {
+  for (const g of FORCE_PRIORITY) {
+    if (g.re.test(String(q || ''))) return g.base || 56;
+  }
+  return 56;
+}
 
 function forceRank(q, lawName, no) {
   const nLaw = normKO(lawName), nNo = normKO(no);
@@ -1145,14 +1156,25 @@ async function searchKorean(q, notes) {
     }
     scored.sort((x, y) => y.s - x.s);
     const hier = lawHier(law);
-    const perLaw = target ? (lawFamilyIndex(law.name, target) < 9 ? 6 : 2) : 5;
+    /* 법령명 지칭 검색 — 소속 법령은 그 법령의 주요 조문이 골고루 들어가도록 넉넉히 담는다 */
+    const famIdx = target ? lawFamilyIndex(law.name, target) : 9;
+    const perLaw = target ? (famIdx === 0 ? 6 : famIdx < 9 ? 4 : 2) : 5;
     const prio = scored.filter((x) => conceptPriorityRank(q, { law: law.name, no: x.a.no }) < 9999);
     /* 별표로 위임하는 조문(보유공지의 시행규칙 제28~35조 등)은 본문에 검색어가 없어 점수가 0이므로 강제로 넣는다 */
     const forced = arts
       .map((a) => ({ a, r: forceRank(q, law.name, a.no) }))
       .filter((x) => x.r < 9999 && !scored.some((s2) => s2.a.no === x.a.no))
-      .map((x) => ({ a: x.a, s: 56 - x.r, forced: true }));
+      .map((x) => ({ a: x.a, s: forceBase(q) - x.r, forced: true }));
     const ordered = forced.concat(prio).concat(scored.filter((x) => prio.indexOf(x) < 0 && !forced.some((f) => f.a === x.a)));
+    /* 법령명만 지정한 검색은 조문번호 순서(법령 목차)로 보여 주고, 목적·정의를 먼저 놓는다 */
+    if (target && !target.articleRef && famIdx < 9) {
+      const noNum = (a) => {
+        const m = String(a.no || '').match(/제\s*(\d+)\s*조(?:\s*의\s*(\d+))?/);
+        return m ? Number(m[1]) + (m[2] ? Number(m[2]) / 100 : 0) : 9999;
+      };
+      const overview = (a) => (/^제1조$/.test(a.no) || /^제2조$/.test(a.no) || /목적|정의|총칙/.test(String(a.title || '')) ? 0 : 1);
+      ordered.sort((p, r) => (overview(p.a) - overview(r.a)) || (noNum(p.a) - noNum(r.a)));
+    }
     return ordered.slice(0, Math.max(perLaw, prio.length + forced.length)).map(({ a, s }) => {
       const keyClauses = pickKeyClauses(a.items, strong, 3);
       /* 별표 위임 조문은 본문이 "별표 4와 같다"뿐이므로 시설기준 조문이라는 점을 발췌로 남긴다 */
@@ -1208,15 +1230,22 @@ async function searchKorean(q, notes) {
     || FORCE_PRIORITY.some((g) => g.re.test(String(q || '')));
   let ordered;
   if (target) {
-    /* 법령명 지칭 — 소속 법령(법→시행령→시행규칙) 조문 먼저, 다른 법령의 인용 조문은 뒤로 */
-    ordered = kept.slice().sort((a, b) => (lawFamilyIndex(a.law, target) - lawFamilyIndex(b.law, target)) || (b.score - a.score));
+    /* 법령명 지칭 — 소속 법령(법→시행령→시행규칙) 조문 먼저, 같은 법 안에서는 조문번호 순서(목차) */
+    const noNum = (x) => {
+      const m = String(x.no || '').match(/제\s*(\d+)\s*조(?:\s*의\s*(\d+))?/);
+      return m ? Number(m[1]) + (m[2] ? Number(m[2]) / 100 : 0) : 9999;
+    };
+    const overview = (x) => (/^제1조$/.test(x.no) || /^제2조$/.test(x.no) || /목적|정의|총칙/.test(String(x.title || '')) ? 0 : 1);
+    ordered = kept.slice().sort((a, b) => target.articleRef
+      ? ((lawFamilyIndex(a.law, target) - lawFamilyIndex(b.law, target)) || (b.score - a.score))
+      : ((lawFamilyIndex(a.law, target) - lawFamilyIndex(b.law, target)) || (overview(a) - overview(b)) || (noNum(a) - noNum(b))));
   } else if (hasConcept) {
     ordered = kept.slice().sort((a, b) => (conceptPriorityRank(q, a) - conceptPriorityRank(q, b)) || (b.score - a.score));
   } else {
     /* 일반 주제·물질 검색 — 한 법령이 상위를 독점하지 않도록 법령별로 번갈아 놓는다(라운드 로빈) */
     ordered = diversifyByLaw(kept);
   }
-  const limit = target ? 12 : (CONCEPT_PRIORITY.some((g) => g.re.test(String(q || ''))) ? 14 : 12);
+  const limit = target ? 14 : (CONCEPT_PRIORITY.some((g) => g.re.test(String(q || ''))) ? 14 : 12);
   return ordered.slice(0, limit).map(({ score, ...rest }) => ({ ...rest, score: Math.round(score) }));
 }
 
