@@ -1530,7 +1530,14 @@ async function geminiAnswer(question, evidence, builtin, typeHint) {
   for (const model of GEMINI_MODELS) {
     const left = GEMINI_BUDGET_MS - (Date.now() - started);
     if (left < 2500) { lastErr = lastErr || 'budget'; break; }
-    const r = await geminiCall(model, prompt, Math.min(12000, left));
+    let r = await geminiCall(model, prompt, Math.min(12000, left));
+    /* 무료 티어의 일시적 503(수요 급증)·429(한도)는 곧 풀린다 — 시간이 남으면 같은 모델로 한 번 더 시도한다 */
+    if (!r.ok && (r.status === 503 || r.status === 429 || r.status === 0)
+      && (GEMINI_BUDGET_MS - (Date.now() - started)) > 6000) {
+      await new Promise((res) => setTimeout(res, 600));
+      const left2 = GEMINI_BUDGET_MS - (Date.now() - started);
+      if (left2 > 3000) r = await geminiCall(model, prompt, Math.min(12000, left2));
+    }
     if (r.ok && r.text.length >= 80) {
       return { markdown: r.text, model, ms: Date.now() - started, truncated: !!r.truncated };
     }
