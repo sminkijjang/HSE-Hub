@@ -189,6 +189,31 @@ const SYN = {
   유독물질: ['인체등유해성물질', '유해화학물질'],
   인체등유해성물질: ['유독물질', '유해화학물질'],
   특검: ['특수건강진단'],
+  /* 건강진단 — 법령은 '특수건강진단·일반건강진단·배치전건강진단'으로 적고 현장은 '특수검진·배치전검진'이라 부른다 */
+  특수검진: ['특수건강진단', '배치전건강진단', '수시건강진단', '임시건강진단', '건강진단'],
+  특수건강진단: ['특수검진', '특검', '배치전건강진단', '수시건강진단', '건강진단'],
+  배치전검진: ['배치전건강진단', '특수건강진단'],
+  수시검진: ['수시건강진단', '특수건강진단'],
+  임시검진: ['임시건강진단', '특수건강진단'],
+  일반검진: ['일반건강진단', '건강진단', '건강검진'],
+  일반건강진단: ['일반검진', '건강진단', '건강검진'],
+  건강검진: ['일반건강진단', '건강진단', '일반검진'],
+  건강진단: ['특수건강진단', '일반건강진단', '배치전건강진단', '수시건강진단', '건강검진'],
+  /* '근로자 건강 상담' — 법령은 '사후관리'·'건강관리'로 적는다 */
+  건강상담: ['사후관리', '건강진단', '건강관리', '근로자건강센터', '산업보건의'],
+  상담: ['건강상담', '사후관리', '건강관리'],
+  사후관리: ['건강진단', '건강상담', '건강관리'],
+  근로자건강센터: ['건강상담', '건강관리'],
+  산업보건의: ['건강관리', '건강상담'],
+  건강: ['건강진단', '건강관리', '건강상담'],
+  /* 기타 현장 약칭 */
+  작업측정: ['작업환경측정'],
+  근골: ['근골격계', '근골격계질환'],
+  근골격계: ['근골격계질환', '근골격계부담작업'],
+  국소배기: ['국소배기장치', '환기'],
+  밀폐: ['밀폐공간', '산소결핍'],
+  방독마스크: ['호흡보호구', '보호구'],
+  방진마스크: ['호흡보호구', '보호구'],
   /* 실무에서는 '단기간 작업'이라 부르지만 법령 용어는 '단시간작업'이다 */
   단기간작업: ['단시간작업', '단기간', '단시간'],
   단기간: ['단시간', '단시간작업', '단기간작업'],
@@ -263,6 +288,162 @@ function expandTerms(tokens) {
     (SYN[norm(t)] || []).forEach((x) => set.add(String(x).toLowerCase()));
   });
   return [...set];
+}
+
+/* --------------------- 건강진단·건강상담 개념 --------------------- */
+/* 법령 원문은 '특수건강진단·일반건강진단·사후관리'로 적고 현장은 '특수검진·배치전검진·건강상담'이라 부른다.
+   약칭만으로는 조문이 잡히지 않으므로, 개념별 직접 조문을 정해 앞세우고 실시간 검색어도 이에 맞춰 준다.
+   (조문은 data/lawsData.json에 있는 것만 쓰고, 없는 것은 /api/law-search 실시간 결과가 채운다) */
+const HEALTH_CONCEPTS = [
+  {
+    /* 특수검진·배치전검진·수시검진·임시검진 → 특수건강진단 (산안법 제130조, 시행규칙 제201~207조) */
+    re: /특검|특수\s*검진|특수\s*건강\s*진단|배치전\s*검진|배치전\s*건강\s*진단|수시\s*검진|수시\s*건강\s*진단|임시\s*검진|임시\s*건강\s*진단/,
+    live: '특수건강진단',
+    keys: [
+      ['산업안전보건법', ['제130조', '제132조']],
+      ['산업안전보건법 시행규칙', ['제202조', '제209조', '제210조', '제201조', '제205조', '제203조', '제204조']],
+      ['산업안전보건법', ['제129조', '제131조', '제133조', '제134조']]
+    ],
+    kosha: ['H-45-2022', 'H-223-2023', 'H-217-2022', 'H-218-2022']
+  },
+  {
+    /* 일반검진·일반건강진단·건강검진 → 산안법 제129조, 시행규칙 제197·198조 */
+    re: /일반\s*검진|일반\s*건강\s*진단|건강\s*검진/,
+    live: '일반건강진단',
+    keys: [
+      ['산업안전보건법', ['제129조', '제132조', '제134조']],
+      ['산업안전보건법 시행규칙', ['제197조', '제198조', '제209조', '제210조']]
+    ],
+    kosha: ['H-4-2021', 'G-37-2012']
+  },
+  {
+    /* 근로자 건강 상담·사후관리 → 건강진단 결과 조치(제132조)·사후관리(규칙 제210조)·건강관리카드(제137조·규칙 제215조),
+       근로자건강센터 상담(규칙 제27조), 직무스트레스·뇌심혈관(규칙 제669조) */
+    re: /건강\s*상담|사후\s*관리|근로자\s*건강\s*센터|산업\s*보건의|건강\s*관리\s*카드|건강관리카드|직무\s*스트레스|뇌심혈관|뇌혈관/,
+    live: '건강상담',
+    keys: [
+      ['산업안전보건법', ['제132조']],
+      ['산업안전보건법 시행규칙', ['제210조', '제209조']],
+      ['산업안전보건법', ['제137조']],
+      ['산업안전보건법 시행규칙', ['제215조', '제27조']],
+      ['산업안전보건기준에 관한 규칙', ['제669조', '제660조', '제657조']],
+      ['산업안전보건법', ['제134조', '제129조', '제130조']]
+    ],
+    kosha: ['H-217-2022', 'H-218-2022', 'H-4-2021', 'H-200-2018', 'E-G-2-2025']
+  },
+  {
+    /* 근골격계·뇌심혈관 — 산안규칙 제5편 제3장(제656~667조)과 관련 지침 */
+    re: /근골격계|근골|뇌심혈관|뇌혈관/,
+    live: '근골격계질환',
+    keys: [['산업안전보건기준에 관한 규칙', ['제657조', '제660조', '제662조', '제669조']]],
+    kosha: ['E-G-1-2025', 'E-G-4-2025', 'H-200-2018']
+  }
+];
+
+function healthConcept(q) {
+  return conceptOf(HEALTH_CONCEPTS, q);
+}
+
+/* 선임·자격(안전관리자·보건관리자·안전보건관리책임자·관리감독자) — 법령은 제17조·제18조에서 대통령령으로
+   위임하고, 실제 자격 목록은 시행령 별표 4·6에 있다. 현장 질문('보건관리자의 자격')에 바로 답하도록
+   법 → 시행령 별표 조문 순서로 앞세운다. */
+const DUTY_CONCEPTS = [
+  {
+    re: /보건관리자|보건관리\s*자격|산업보건의/,
+    live: '보건관리자',
+    keys: [
+      ['산업안전보건법 시행령', ['제21조', '제20조']],
+      ['산업안전보건법', ['제18조', '제15조']]
+    ]
+  },
+  {
+    re: /안전관리자|안전관리\s*자격/,
+    live: '안전관리자',
+    keys: [
+      ['산업안전보건법 시행령', ['제17조', '제16조']],
+      ['산업안전보건법', ['제17조', '제15조']]
+    ]
+  },
+  {
+    re: /안전보건관리책임자|관리\s*책임자/,
+    live: '안전보건관리책임자',
+    keys: [
+      ['산업안전보건법', ['제15조']],
+      ['산업안전보건법 시행령', ['제14조']]
+    ]
+  },
+  {
+    re: /관리감독자/,
+    live: '관리감독자',
+    keys: [
+      ['산업안전보건법', ['제16조']],
+      ['산업안전보건법 시행령', ['제15조']]
+    ]
+  }
+];
+
+function dutyConcept(q) {
+  return conceptOf(DUTY_CONCEPTS, q);
+}
+
+/* 여러 개념이 함께 걸리면 조문을 개념 순서대로 합친다 */
+function conceptOf(list, q) {
+  const hits = (list || []).filter((c) => c.re.test(String(q || '')));
+  if (!hits.length) return null;
+  const keys = [];
+  hits.forEach((c) => (c.keys || []).forEach(([law, nos]) => nos.forEach((no) => {
+    if (!keys.some((k) => norm(k.law) === norm(law) && norm(k.no) === norm(no))) keys.push({ law, no });
+  })));
+  const koshaCodes = [];
+  hits.forEach((c) => (c.kosha || []).forEach((code) => { if (koshaCodes.indexOf(code) < 0) koshaCodes.push(code); }));
+  return { keys, koshaCodes, live: (hits[0] && hits[0].live) || '' };
+}
+
+/* 현장 약칭 → 법령 용어 — 답변 첫문장에서 두 용어를 이어 준다('특수검진'은 '특수건강진단') */
+const HEALTH_ALIASES = [
+  [/특수\s*검진/, '특수검진', '특수건강진단'],
+  [/특검/, '특검', '특수건강진단'],
+  [/배치전\s*검진/, '배치전검진', '배치전건강진단'],
+  [/수시\s*검진/, '수시검진', '수시건강진단'],
+  [/임시\s*검진/, '임시검진', '임시건강진단'],
+  [/일반\s*검진/, '일반검진', '일반건강진단'],
+  [/건강\s*검진/, '건강검진', '일반건강진단(법 제129조)·특수건강진단(법 제130조)'],
+  [/건강\s*상담/, '건강 상담', '건강진단 결과에 따른 사후관리·건강관리(법 제132조·시행규칙 제210조)']
+];
+
+function healthAlias(q) {
+  const s = String(q || '');
+  for (const [re, alias, canonical] of HEALTH_ALIASES) {
+    if (re.test(s)) return { alias, canonical };
+  }
+  return null;
+}
+
+/* 개념 조문을 lawsData.json에서 꺼낸다 — 인덱스에 없는 조문은 건너뛴다(실시간 조회가 채운다) */
+function healthLegal(concept) {
+  const out = [];
+  concept.keys.forEach((k) => {
+    const law = lawOf(k.law);
+    const art = articleOf(law, k.no);
+    if (!law || !art) return;
+    out.push({
+      law: law.name, lawShort: law.short || law.name, article: art.no, title: art.title,
+      point: art.point, target: art.target || '', period: art.period || '', note: '',
+      url: art.url || law.url || LAW_HOME, basis: '의무', source: 'curation'
+    });
+  });
+  return out;
+}
+
+/* 개념 지침을 현행 KOSHA GUIDE 인덱스에서 꺼낸다 */
+function healthKosha(concept, limit) {
+  const out = [];
+  (concept.koshaCodes || []).forEach((code) => {
+    const g = KOSHA.guides.find((x) => String(x.code || '').toUpperCase() === String(code).toUpperCase() && x.status !== '폐지');
+    if (!g) return;
+    out.push({ code: g.code, name: g.name, cat: g.cat || '', status: g.status || '', date: g.date || '', url: g.url || KOSHA_PORTAL, basis: '권고', source: 'index' });
+  });
+  return out.slice(0, limit || 4);
 }
 
 /* ------------------------------ 의도 분류 ------------------------------ */
@@ -539,8 +720,25 @@ function koshaSearch(terms, limit) {
   list.sort((a, b) => b.s - a.s || String(b.g.date || '').localeCompare(String(a.g.date || '')));
   return list.slice(0, limit || 4).map((x) => ({
     code: x.g.code, name: x.g.name, cat: x.g.cat, status: x.g.status, date: x.g.date,
+    summary: x.g.summary || '', excerpt: '',
     url: KOSHA_PORTAL, basis: '권고', source: 'index', score: x.s
   }));
+}
+
+/* 지침 본문에서 답변에 바로 쓸 핵심 문장을 골라 낸다 — '작성자·제개정 경과' 머리말은 걷어 낸다. */
+function koshaGist(g) {
+  if (!g) return '';
+  let s = String(g.excerpt || g.summary || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+  s = s.replace(/^\s*(안전보건기술지침의\s*|기술지원규정의\s*)?개요\s*/, '')
+    .replace(/\s*[○◦◯〇ㅇo]\s*작성자[\s\S]*$/, '')
+    .replace(/\s*[○◦◯〇ㅇo]\s*제\s*[·ㆍ?？]?\s*개정[\s\S]*$/, '')
+    .replace(/^\s*가이드\s*명칭\s*변경\s*/, '')
+    .replace(/\s*개요\s*$/, '').trim();
+  if (!s || s.length < 40) return '';
+  if (/기술지원규정 개편|연계표|필수사항 추가|현행화하여 개정|변경ㆍ통폐합|통폐합/.test(s)) return '';
+  const n = norm(g.name).slice(0, 10);
+  if (n && norm(s).slice(0, 12) === n.slice(0, 12)) s = s.slice(String(g.name || '').length).replace(/^[\s:·-]+/, '');
+  return s.length >= 40 ? s : '';
 }
 
 /* ------------------------------ 실시간 API ------------------------------ */
@@ -951,6 +1149,13 @@ async function answer(question) {
 
   const chemHits = detectChem(q);
   const topics = detectTopics(q, terms);
+  /* 호칭만 다른 현장 용어 — '특수검진·건강상담'을 법령 조문으로 바로 이어진다 */
+  const health = healthConcept(q);
+  /* 선임·자격(보건관리자·안전관리자 등) — 시행령 별표 조문으로 바로 이어진다 */
+  const duty = dutyConcept(q);
+  const focus = health || duty;
+  /* 선임·자격 질문은 주제 요약(가스 3법 등)을 끌어오지 않는다 — 법·시행령 조문이 답이다 */
+  if (duty) topics.length = 0;
 
   /* 전문용어 사전 매칭 — 화학물질·구체 설비 질문은 기존 경로를 우선하고, 용어 자체를 물었을 때만 앞세운다 */
   const pstHits = detectProcessTerm(q);
@@ -959,7 +1164,7 @@ async function answer(question) {
   const wantChem = chemHits.length > 0 || hasAny(q, ['화학물질', 'msds', '물질안전보건자료', '노출기준', '유해물질', '독성', '취급']);
   const wantAccident = hasAny(q, ['사고', '사례', '재해', '화재', '폭발', '누출', '끼임', '떨어짐', '추락', '질식', '사망', '부상']);
   const wantKosha = hasAny(q, ['kosha', '지침', '가이드', '기술지침', '권고']);
-  const wantLaw = !!pst || hasAny(q, ['법', '조문', '조', '규칙', '기준', '의무', '주기', '점검', '검사', '허가', '신고', '교육', '평가', '측정', '설치', '보고', '규정'])
+  const wantLaw = !!focus || !!pst || hasAny(q, ['법', '조문', '조', '규칙', '기준', '의무', '주기', '점검', '검사', '허가', '신고', '교육', '평가', '측정', '설치', '보고', '규정'])
     || topics.length > 0 || MANAGED_SUBSTANCE_RE.test(q);
 
   const intent = [];
@@ -975,11 +1180,16 @@ async function answer(question) {
 
   const strongTerms = terms.filter((t) => norm(t).length >= 2 && !WEAK.has(norm(t)));
   const articleTerms = strongTerms.length ? strongTerms : terms;
-  legal = legal.concat(searchArticles(articleTerms));
-  legal = uniqBy(legal, (r) => norm(r.law) + '|' + norm(r.article));
+  const autoLegal = uniqBy(legal.concat(searchArticles(articleTerms)), (r) => norm(r.law) + '|' + norm(r.article));
+  /* 건강진단·건강상담·선임·자격은 개념 조문을 앞에 놓는다 — 주제 요약(작업환경측정·보호구)이 먼저 오지 않게 */
+  if (duty) legal = healthLegal(duty);
+  else if (health) legal = uniqBy(healthLegal(health).concat(autoLegal), (r) => norm(r.law) + '|' + norm(r.article));
+  else legal = autoLegal;
 
   let kosha = koshaSearch(terms.concat(topics.flatMap((t) => (t.keywords || []).slice(0, 4))), 5);
-  /* 사고·브리핑은 사고를 물었을 때만 붙인다 — 다른 질문에 무관한 사고 링크가 섞이지 않게. */
+  if (health) kosha = uniqBy(healthKosha(health, 4).concat(kosha), (g) => norm(g.code || g.name));
+  if (duty) kosha = uniqBy(healthKosha(duty, 4).concat(kosha), (g) => norm(g.code || g.name));
+
   let accidents = wantAccident ? searchAccidents(terms, 5) : [];
   let lessons = wantAccident ? searchLessons(terms, 3) : [];
   let briefings = wantAccident ? searchBriefings(terms, 3) : [];
@@ -1034,6 +1244,8 @@ async function answer(question) {
   let liveQuery = specificInQuery[0] || phrases[0] || tokens[0] || '';
   /* 용어 사전에 적어 둔 한글 검색어로 실시간 조문을 찾는다(BLEVE → 안전밸브·폭발위험장소 등) */
   if (pst && pst.liveQuery) liveQuery = pst.liveQuery;
+  /* 건강진단·건강상담·선임·자격은 법령 원문 용어로 실시간 조문을 조회한다(특수검진 → 특수건강진단) */
+  if (focus && !pst) liveQuery = focus.live || liveQuery;
   if (!pst && !specificInQuery.length && !MANAGED_SUBSTANCE_RE.test(q) && kosha.length && liveQuery) {
     const best = KOSHA.guides.find((g) => g.code === kosha[0].code);
     if (best && norm(best.name).indexOf(norm(liveQuery)) === -1) {
@@ -1041,7 +1253,10 @@ async function answer(question) {
       if (core.length >= 3 && core.length <= 24) liveQuery = core;
     }
   }
-  if ((wantLaw || wantKosha || (!legal.length && !kosha.length)) && liveQuery && liveQuery.length <= 60) {
+  if ((wantLaw || wantKosha || (!legal.length && !kosha.length)
+    /* 지칭만 걸리고 본문 발취가 없으면 실시간 조회로 지칭 본문을 가져온다 */
+    || (kosha.length && !legal.length && !kosha.some((g) => koshaGist(g))) )
+    && liveQuery && liveQuery.length <= 60) {
     const live = await liveLawSearch(liveQuery);
     if (live.ok) {
       liveUsed = true;
@@ -1051,6 +1266,13 @@ async function answer(question) {
       legal = substanceQuery
         ? uniqBy(live.legal.concat(legal), (r) => norm(r.law) + '|' + norm(r.article))
         : uniqBy(legal.concat(live.legal), (r) => norm(r.law) + '|' + norm(r.article));
+      /* 선임·자격은 개념 조문과 제목이 맞는 실시간 조문만 남긴다(무관한 본문 일치 제외) */
+      if (duty) {
+        const keep = /관리자|책임자|감독자|자격|선임|산업보건의/;
+        legal = legal.filter((r) => (r.source === 'curation'
+          ? duty.keys.some((k) => norm(k.law) === norm(r.law) && norm(k.no) === norm(r.article))
+          : keep.test(String(r.title || ''))));
+      }
       /* 같은 지침이면 초록(excerpt)이 있는 실시간 항목을 남긴다 */
       const byName = new Map();
       kosha.concat(live.kosha).forEach((g) => {
@@ -1101,8 +1323,12 @@ async function answer(question) {
     }
   }
 
-  legal = legal.slice(0, 6);
-  kosha = kosha.slice(0, pst ? 5 : 4);
+  legal = legal.slice(0, focus ? 8 : 6);
+  kosha = kosha.slice(0, (pst || focus) ? 5 : 4);
+  /* 건강진단·건강상담·선임·자격 답변에는 폐지 지침을 섞지 않는다 */
+  if (focus) kosha = kosha.filter((g) => !/폐지/.test(String(g.status || '')));
+  /* 폐지 지침은 현행 지침 뒤로 — 자격·업무 질문에 폐지본이 먼저 오지 않게(정렬은 안정 정렬) */
+  kosha.sort((a, b) => (/^폐지/.test(String(a.status || '')) ? 1 : 0) - (/^폐지/.test(String(b.status || '')) ? 1 : 0));
   chems = chems.slice(0, 3);
 
   /* -------- ① 핵심 답변 -------- */
@@ -1123,8 +1349,22 @@ async function answer(question) {
     const types = [...new Set(accidents.map((a) => a.type))].join('·');
     headline = `최근 1년 공개자료에서 ${types ? '「' + types + '」 ' : ''}사고 ${accidents.length}건을 확인했습니다. 가장 최근은 ${String(a0.date).replace(/-/g, '.')} ${clip(a0.title, 80)}입니다.`;
     accidents.slice(1, 5).forEach((a) => bullets.push(`${String(a.date).replace(/-/g, '.')} ${a.title} — ${a.casualties} · ${a.location || a.industry || ''}${a.isMajor ? ' (주요 이슈)' : ''}`));
-  } else if (topics.length && topics[0].headline) {
+  } else if (!focus && topics.length && topics[0].headline) {
     headline = topics[0].headline;
+  } else if (health && legal.length) {
+    const l0 = legal[0];
+    const kg = kosha[0];
+    const al = healthAlias(q);
+    headline = (al ? `현장에서 '${al.alias}'이라고 부르는 것은 법령상 '${al.canonical}'입니다. ` : '')
+      + `1차 근거는 ${l0.law} ${l0.article}(${l0.title || ''})`
+      + (kg ? `, KOSHA ${kg.code ? kg.code + ' ' : ''}${kg.name}` : '')
+      + '입니다. 아래 조문의 대상·주기와 사후관리 절차를 확인하세요.';
+  } else if (duty && legal.length) {
+    const l0 = legal[0];
+    const topic = /자각|자격/.test(q) ? '자격·선임 기준' : (/업무/.test(q) ? '업무·선임 기준' : '선임·자격 기준');
+    headline = `${topic}은 ${l0.law} ${l0.article}(${l0.title || ''})`
+      + (legal[1] ? `과 ${legal[1].law} ${legal[1].article}(${legal[1].title || ''})` : '')
+      + '에 있습니다. 아래와 같이 정리했습니다.';
   } else if (legal.length) {
     /* 주제 요약 없이 조문 근거로 답하는 경우 — 첫 조문과 KOSHA 지침을 먼저 제시 */
     const l0 = legal[0];
@@ -1146,7 +1386,7 @@ async function answer(question) {
     const line = `${c.name}${c.cas ? '(' + c.cas + ')' : ''}은(는)${parts.length ? ' ' + parts.join(' · ') + ' 규제 대상입니다.' : ' 국내 화학물질 규제 정보를 확인했습니다.'}`;
     headline = headline ? headline + ' ' + line : line;
     chemPoints(c).slice(0, 6).forEach((p) => bullets.push(p));
-  } else if (topics.length && !accidentFirst && !pst) {
+  } else if (!focus && topics.length && !accidentFirst && !pst) {
     const t = topics[0];
     (t.summary || []).slice(0, 2).forEach((s) => bullets.push(clip(s, 300)));
   }
@@ -1157,21 +1397,39 @@ async function answer(question) {
   }
 
   if (!bullets.length && legal.length) {
-    legal.slice(0, 3).forEach((l) => {
+    legal.slice(0, duty ? Math.min(4, duty.keys.length) : (health ? 5 : 3)).forEach((l) => {
       const fig = (l.figures || []).length ? ' [기준: ' + l.figures.slice(0, 3).join(', ') + ']' : '';
       bullets.push(`${l.law} ${l.article} ${l.title} — ${clip(l.point || l.note, 200)}${fig}`);
     });
   }
 
+  /* KOSHA GUIDE만 걸린 질문 — 건수만 알리지 말고 지침이 다루는 내용을 본문에 정리한다 */
+  if (!bullets.length && kosha.length) {
+    kosha.slice(0, 3).forEach((g) => {
+      const gist = koshaGist(g);
+      const tail = gist ? ' — ' + clip(gist, 220)
+        : (g.cat ? ` — ${g.cat} 분야 기술지침(권고). 원문에서 세부 기준을 확인하세요.` : '');
+      bullets.push(`${g.code ? g.code + ' ' : ''}${g.name}${/폐지/.test(String(g.status || '')) ? '(폐지 — 후속 지침 확인)' : ''}${tail}`);
+    });
+  }
+
   if (!headline) {
-    const counts = [];
-    if (legal.length) counts.push(`법령 조문 ${legal.length}건`);
-    if (kosha.length) counts.push(`KOSHA GUIDE ${kosha.length}건`);
-    if (accidents.length) counts.push(`사고사례 ${accidents.length}건`);
-    if (briefings.length) counts.push(`브리핑 ${briefings.length}건`);
-    headline = counts.length
-      ? `'${clip(q, 40)}' 관련 자료를 ${counts.join(' · ')} 찾았습니다. 아래 근거를 확인하세요.`
-      : `'${clip(q, 40)}'에 대한 근거를 데이터베이스에서 찾지 못했습니다. 법규·조문 검색 탭에서 직접 검색하거나 질문을 조금 더 구체적으로 적어 주세요.`;
+    /* 지침만 걸렸어도 첫 지침이 다루는 내용으로 핵심 답변을 만든다 */
+    if (kosha.length) {
+      const g0 = kosha[0];
+      const gist = koshaGist(g0);
+      headline = `'${clip(q, 40)}'은(는) ${g0.code ? g0.code + ' ' : ''}${g0.name}`
+        + (gist ? `에서 다룹니다. ${clip(gist, 240)}`
+          : ` 등 KOSHA GUIDE ${kosha.length}건으로 확인됩니다. 아래 지침과 법규·조문 검색에서 세부 기준을 확인하세요.`);
+    } else {
+      const counts = [];
+      if (legal.length) counts.push(`법령 조문 ${legal.length}건`);
+      if (accidents.length) counts.push(`사고사례 ${accidents.length}건`);
+      if (briefings.length) counts.push(`브리핑 ${briefings.length}건`);
+      headline = counts.length
+        ? `'${clip(q, 40)}' 관련 자료를 ${counts.join(' · ')} 찾았습니다. 아래 근거를 확인하세요.`
+        : `'${clip(q, 40)}'에 대한 근거를 데이터베이스에서 찾지 못했습니다. 법규·조문 검색 탭에서 직접 검색하거나 질문을 조금 더 구체적으로 적어 주세요.`;
+    }
   }
 
   if (!bullets.length && !legal.length && !kosha.length && !accidents.length && !chems.length) {
