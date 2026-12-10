@@ -153,7 +153,17 @@ const HC = (function () {
     .chem-file-head p{font-size:9px!important;line-height:1.3!important}
     .chem-file-block .chem-table-wrap{border:0!important;overflow:visible!important}
     .print-badges .chem-badge{display:inline-block;margin-left:2px}
+    /* 상세 카드 — A4 가로 한 장에 카드 하나가 들어가도록 글자·여백을 줄인다.
+       (카드가 한 장을 넘기면 꼬리만 남은 거의 빈 페이지가 생긴다) */
     .chem-card{break-inside:avoid;page-break-inside:avoid;border-color:#94A3B8!important;box-shadow:none!important}
+    .chem-card, .chem-card *{font-size:9.5px!important;line-height:1.36!important}
+    .chem-card summary{padding:5px 7px!important}
+    .chem-card summary .text-sm{font-size:11px!important}
+    .chem-card > div{padding:0 7px 6px!important}
+    .chem-card h4{font-size:10px!important;margin-bottom:1px!important}
+    .chem-card .grid{gap:4px 14px!important}
+    .chem-card .pt-3{padding-top:4px!important}
+    .chem-kv{grid-template-columns:76px 1fr!important;gap:0 6px!important}
     .chem-card summary{pointer-events:none}
     .chem-badge{border:1px solid #CBD5E1!important;color:#0F172A!important;background:#F8FAFC!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
     .chem-sec{max-height:none!important;overflow:visible!important}
