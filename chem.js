@@ -32,6 +32,7 @@ const HC = (function () {
     history: [],
     session: null,
     savedKey: null,
+    view: 'file',     // 'file' = MSDS 파일별 보기 / 'all' = 전체 합쳐서 보기
     lastInputType: 'text',
     lastQueryItems: []
   };
@@ -67,14 +68,14 @@ const HC = (function () {
   const STYLE = `
   #panel-chem .chem-chip{border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);color:#E2E8F0}
   #panel-chem .chem-chip:hover{background:rgba(245,158,11,.2);border-color:rgba(245,158,11,.6);color:#FDE68A}
-  #chemTableWrap{overflow-x:auto;border:1px solid #E2E8F0;border-radius:.75rem}
-  #chemTable{border-collapse:separate;border-spacing:0;width:100%;min-width:1380px;font-size:11.5px}
-  #chemTable th{position:sticky;top:0;background:#0F172A;color:#fff;font-weight:600;padding:8px 9px;text-align:left;white-space:nowrap;z-index:2}
-  #chemTable td{padding:8px 9px;border-top:1px solid #EEF2F7;vertical-align:top;background:#fff}
-  #chemTable tbody tr:nth-child(even) td{background:#FAFBFC}
-  #chemTable td.chem-name{position:sticky;left:0;background:inherit;z-index:1;min-width:150px;box-shadow:1px 0 0 #E2E8F0}
-  #chemTable td.mono{white-space:nowrap}
-  #chemTable tbody tr:nth-child(even) td.chem-name{background:#FAFBFC}
+  .chem-table-wrap{overflow-x:auto;border:1px solid #E2E8F0;border-radius:.75rem}
+  .chem-table{border-collapse:separate;border-spacing:0;width:100%;min-width:1380px;font-size:11.5px}
+  .chem-table th{position:sticky;top:0;background:#0F172A;color:#fff;font-weight:600;padding:8px 9px;text-align:left;white-space:nowrap;z-index:2}
+  .chem-table td{padding:8px 9px;border-top:1px solid #EEF2F7;vertical-align:top;background:#fff}
+  .chem-table tbody tr:nth-child(even) td{background:#FAFBFC}
+  .chem-table td.chem-name{position:sticky;left:0;background:inherit;z-index:1;min-width:150px;box-shadow:1px 0 0 #E2E8F0}
+  .chem-table td.mono{white-space:nowrap}
+  .chem-table tbody tr:nth-child(even) td.chem-name{background:#FAFBFC}
   .chem-badge{display:inline-block;font-size:10px;line-height:1.35;padding:1px 5px;border-radius:5px;font-weight:600;white-space:nowrap}
   .chem-yes{background:#FEF2F2;color:#B91C1C;border:1px solid #FECACA}
   .chem-info{background:#EFF6FF;color:#1D4ED8;border:1px solid #BFDBFE}
@@ -88,6 +89,10 @@ const HC = (function () {
   .chem-kv{display:grid;grid-template-columns:98px 1fr;gap:4px 10px;font-size:12px}
   .chem-kv dt{color:#64748B;font-weight:600}
   .chem-kv dd{color:#0F172A}
+  .chem-file-block{border:1px solid #E2E8F0;border-radius:.85rem;background:#fff;overflow:hidden;margin-bottom:12px}
+  .chem-file-block:last-child{margin-bottom:0}
+  .chem-file-head{padding:9px 12px;background:#F8FAFC;border-bottom:1px solid #E2E8F0}
+  .chem-file-block .chem-table-wrap{border:0;border-radius:0}
   #chemDrop.is-over{background:#FEF3C7;border-color:#F59E0B}
   .chem-sec{font-size:11.5px;line-height:1.65;white-space:pre-wrap;word-break:break-word;color:#334155;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:.6rem;padding:8px 10px;max-height:180px;overflow:auto}
   .print-only{display:none}
@@ -122,25 +127,32 @@ const HC = (function () {
        (카드가 페이지를 거의 다 차지해 출처만 홀로 남는 페이지가 생기는 것을 막는다) */
     #chemReport{display:flex!important;flex-direction:column}
     #chemReportTitle{order:0} #chemSummary{order:1} #chemMsdsResult{order:2}
-    #chemTableBlock{order:3;margin-top:0!important} #chemFooter{order:4}
+    .chem-tableBlock{order:3;margin-top:0!important} #chemFooter{order:4}
     #chemCards{order:5;margin-top:8px!important}
     #chemSummary{break-inside:avoid;page-break-inside:avoid}
     /* 9열 비교 요약표 — 인쇄 폭에 고정 배치하고 모든 열을 페이지 안에 넣는다 */
-    #chemTableWrap{overflow:hidden!important;border-color:#94A3B8!important;border-radius:0!important}
-    #chemTable{width:100%!important;min-width:0!important;max-width:100%!important;table-layout:fixed;font-size:8px}
-    #chemTable, #chemTable *{font-size:8px!important;line-height:1.35!important}
-    #chemTable col.c0{width:12%} #chemTable col.c1{width:8%} #chemTable col.c2{width:5%}
-    #chemTable col.c3{width:12%} #chemTable col.c4{width:10%} #chemTable col.c5{width:16%}
-    #chemTable col.c6{width:11%} #chemTable col.c7{width:6%} #chemTable col.c8{width:9%}
-    #chemTable col.c9{width:11%}
-    #chemTable th,#chemTable td{padding:3px 4px!important;white-space:normal!important;word-break:break-word;overflow-wrap:anywhere;vertical-align:top}
-    #chemTable th{background:#0F172A!important;color:#fff!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-    #chemTable td{border-color:#CBD5E1!important;border-top:1px solid #CBD5E1!important}
-    #chemTable td.mono{white-space:normal!important}
-    #chemTable td.chem-name{position:static!important;box-shadow:none!important;min-width:0!important}
-    #chemTable thead{display:table-header-group}
-    #chemTable tr{break-inside:avoid;page-break-inside:avoid}
-    #chemTable .chem-badge{font-size:7px!important;padding:0 3px!important;white-space:normal}
+    .chem-table-wrap{overflow:hidden!important;border-color:#94A3B8!important;border-radius:0!important}
+    .chem-table{width:100%!important;min-width:0!important;max-width:100%!important;table-layout:fixed;font-size:8px}
+    .chem-table, .chem-table *{font-size:8px!important;line-height:1.35!important}
+    .chem-table col.c0{width:12%} .chem-table col.c1{width:8%} .chem-table col.c2{width:5%}
+    .chem-table col.c3{width:12%} .chem-table col.c4{width:10%} .chem-table col.c5{width:16%}
+    .chem-table col.c6{width:11%} .chem-table col.c7{width:6%} .chem-table col.c8{width:9%}
+    .chem-table col.c9{width:11%}
+    .chem-table th,.chem-table td{padding:3px 4px!important;white-space:normal!important;word-break:break-word;overflow-wrap:anywhere;vertical-align:top}
+    .chem-table th{background:#0F172A!important;color:#fff!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    .chem-table td{border-color:#CBD5E1!important;border-top:1px solid #CBD5E1!important}
+    .chem-table td.mono{white-space:normal!important}
+    .chem-table td.chem-name{position:static!important;box-shadow:none!important;min-width:0!important}
+    .chem-table thead{display:table-header-group}
+    .chem-table tr{break-inside:avoid;page-break-inside:avoid}
+    .chem-table .chem-badge{font-size:7px!important;padding:0 3px!important;white-space:normal}
+    /* MSDS 파일별 보기 — 파일 구분 헤더는 표와 붙여 두고, 헤더만 페이지 끝에 남지 않게 한다 */
+    .chem-file-block{border-color:#94A3B8!important;border-radius:0!important;margin:0 0 8px!important;overflow:visible!important;break-inside:auto}
+    .chem-file-block:last-child{margin-bottom:0!important}
+    .chem-file-head{background:#F1F5F9!important;border-color:#CBD5E1!important;padding:5px 6px!important;break-inside:avoid;break-after:avoid;page-break-after:avoid;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    .chem-file-head p{font-size:9px!important;line-height:1.3!important}
+    .chem-file-block .chem-table-wrap{border:0!important;overflow:visible!important}
+    .print-badges .chem-badge{display:inline-block;margin-left:2px}
     .chem-card{break-inside:avoid;page-break-inside:avoid;border-color:#94A3B8!important;box-shadow:none!important}
     .chem-card summary{pointer-events:none}
     .chem-badge{border:1px solid #CBD5E1!important;color:#0F172A!important;background:#F8FAFC!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
@@ -348,6 +360,8 @@ const HC = (function () {
       state.meta = data.meta;
       state.counts = data.counts;
       state.lastInputType = inputType || state.mode || 'text';
+      /* MSDS 파일 분석은 「파일별 보기」가 기본, 직접 입력은 한 표 */
+      state.view = state.lastInputType === 'msds' ? 'file' : 'all';
       state.lastQueryItems = list;
       state.savedKey = null;
       renderResults();
@@ -501,7 +515,9 @@ const HC = (function () {
       <div class="rounded-xl border border-slate-200 bg-white p-4">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="flex flex-wrap items-center gap-2">
-            <span class="text-sm font-bold text-navy-900">총 <span class="mono">${counts.total}</span>개 물질</span>
+            <span class="text-sm font-bold text-navy-900">총 <span class="mono">${counts.total}</span>개 ${state.lastInputType === 'msds' ? '성분' : '물질'}</span>
+            ${state.lastInputType === 'msds' ? badge(`MSDS 파일 ${fileGroups(rs).filter((g) => g.file).length}건`, 'info') : ''}
+            ${state.lastInputType === 'msds' && fileGroups(rs).some((g) => !g.file) ? badge('직접 입력 포함', 'mid') : ''}
             ${badge(`정밀 DB ${counts.db}`, 'ok')}
             ${counts.kreach ? badge(`KReACH 실시간 ${counts.kreach}`, 'info') : ''}
             ${counts.pubchem ? badge(`PubChem 보강 ${counts.pubchem}`, 'info') : ''}
@@ -514,7 +530,7 @@ const HC = (function () {
         </div>` : ''}
       </div>`;
 
-    renderTable(rs);
+    renderTables(rs);
     renderCards(rs);
     renderFooter();
     renderReportTitle();
@@ -525,10 +541,13 @@ const HC = (function () {
     const el = $('chemReportTitle');
     if (!el) return;
     const n = (state.results || []).length;
-    const kind = state.lastInputType === 'msds' ? 'MSDS 분석' : '물질 조회';
+    const msds = state.lastInputType === 'msds';
+    const kind = msds ? 'MSDS 분석' : '물질 조회';
+    const files = msds ? fileGroups(state.results || []).filter((g) => g.file).length : 0;
+    const byFile = msds && state.view !== 'all' && files > 0;
     el.innerHTML = `<div style="border-bottom:2px solid #0F172A;padding-bottom:6px;margin-bottom:8px">
       <div style="font-size:15px;font-weight:800;color:#0F172A">화학물질 규제·관리 검토 보고서</div>
-      <div style="font-size:10.5px;color:#475569;margin-top:2px">${esc(kind)} · ${n}개 물질 · 출력 ${esc(fmtDate(new Date().toISOString()))} · HSE Insight Hub</div>
+      <div style="font-size:10.5px;color:#475569;margin-top:2px">${esc(kind)} · ${n}개 물질${files ? ` · MSDS 파일 ${files}건` : ''}${byFile ? ' (파일별 구분)' : ''} · 출력 ${esc(fmtDate(new Date().toISOString()))} · HSE Insight Hub</div>
     </div>`;
   }
 
@@ -540,6 +559,8 @@ const HC = (function () {
     return {
       id: kr.cas || r.input, ko: kr.ko || r.input, en: kr.en || pc.nameEn || '', cas: kr.cas || pc.cas || '',
       formula: pc.formula || '', group: 'KReACH 실시간 조회',
+      /* MSDS 파일에서 뽑은 함유량 — 실시간 조회 물질도 함량기준과 비교한다 */
+      msdsPct: r.pct != null && r.pct !== '' ? String(r.pct) : undefined,
       twa: null, stel: null, ghs: pc.ghs || null,
       hwaryung: {
         toxic: kr.toxic ? 'y' : 'n', toxicConf: 'h', regNo: kr.regNo || null, limit: kr.limit || null,
@@ -562,8 +583,11 @@ const HC = (function () {
     return null;
   }
 
-  function renderTable(rs) {
-    const rows = rs.map((r, i) => {
+  /* ---- 표 한 개(10열 비교 요약표) ----
+     파일별 보기에서는 MSDS 파일마다 이 표가 하나씩 따로 나온다. */
+  function tableHtml(rs) {
+    const rows = rs.map((r) => {
+      const i = state.results.indexOf(r);
       const c = compoundOf(r);
       if (!c) {
         const p = r.pubchem || {};
@@ -593,14 +617,8 @@ const HC = (function () {
       </tr>`;
     }).join('');
 
-    $('chemTableBlock').classList.remove('hidden');
-    $('chemTableBlock').innerHTML = `
-      <div class="flex items-center justify-between gap-2 mb-1.5 print-hide">
-        <h3 class="text-sm font-bold text-navy-900">비교 요약표</h3>
-        <span class="text-[10.5px] text-slate-500">≈ 표시는 시행령 별표 원문 확인 권장 · <span class="text-amber-700">확인</span>은 공식 확인 필요</span>
-      </div>
-      <div id="chemTableWrap">
-        <table id="chemTable">
+    return `<div class="chem-table-wrap">
+        <table class="chem-table">
           <colgroup><col class="c0"><col class="c1"><col class="c2"><col class="c3"><col class="c4"><col class="c5"><col class="c6"><col class="c7"><col class="c8"><col class="c9"></colgroup>
           <thead><tr>
             <th>물질명</th><th>CAS No.</th><th>함유량</th><th>화관법<br><span class="font-normal text-[9.5px]">고유번호·지정</span></th><th>함량기준(%)<br><span class="font-normal text-[9.5px]">이상이면 규제</span></th><th>산안법</th><th>위험물안전관리법</th><th>고압가스</th><th>환경법</th><th>관리의무</th>
@@ -608,6 +626,100 @@ const HC = (function () {
           <tbody>${rows}</tbody>
         </table>
       </div>`;
+  }
+
+  /* ---- MSDS 파일별 그룹 ----
+     파일명(원본 파일) 단위로 묶고, 파일 정보가 없는 직접 입력분은 「직접 입력」으로 모은다. */
+  function fileGroups(rs) {
+    const order = [];
+    const map = {};
+    rs.forEach((r) => {
+      const k = r.file || '';
+      if (!map[k]) { map[k] = { file: k, product: '', items: [] }; order.push(k); }
+      if (!map[k].product && r.product && r.product !== k) map[k].product = r.product;
+      map[k].items.push(r);
+    });
+    return order.map((k) => map[k]);
+  }
+
+  /* 파일 카드의 주요 규제 요약 배지 */
+  function fileBadges(items) {
+    let tox = 0, acc = 0, san = 0, dan = 0, chk = 0;
+    items.forEach((r) => {
+      const c = compoundOf(r);
+      if (!c) { chk++; return; }
+      const h = c.hwaryung || {}, a = h.accident || {}, sn = c.sanan || {};
+      if (h.toxic === 'y') tox++;
+      if (a.designated) acc++;
+      if (sn.managed === 'y' || sn.special === 'y') san++;
+      if (c.dangerous) dan++;
+    });
+    const out = [];
+    if (tox) out.push(badge('화관법 유해 ' + tox, 'yes'));
+    if (acc) out.push(badge('사고대비 ' + acc, 'mid'));
+    if (san) out.push(badge('산안법 관리 ' + san, 'info'));
+    if (dan) out.push(badge('위험물 ' + dan, 'mid'));
+    if (chk) out.push(badge('확인필요 ' + chk, 'mid'));
+    return out.length ? out.join(' ') : badge('규제 지정 없음', 'ok');
+  }
+
+  function viewToggleHtml(nFiles) {
+    const on = state.view !== 'all';
+    const base = 'px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition';
+    return `<div class="flex flex-wrap items-center justify-between gap-2 mb-2 print-hide">
+        <div class="inline-flex rounded-xl bg-slate-100 p-0.5 border border-slate-200">
+          <button type="button" onclick="HC.setView('file')" aria-pressed="${on}" class="${base} ${on ? 'bg-white text-navy-900 shadow-sm border border-slate-200' : 'text-slate-500 hover:text-navy-900'}">📁 파일별 보기</button>
+          <button type="button" onclick="HC.setView('all')" aria-pressed="${!on}" class="${base} ${!on ? 'bg-white text-navy-900 shadow-sm border border-slate-200' : 'text-slate-500 hover:text-navy-900'}">📊 전체 합쳐서 보기</button>
+        </div>
+        <span class="text-[10.5px] text-slate-500">${on
+          ? `MSDS 파일 <b class="text-navy-900">${nFiles}</b>건 — 파일마다 비교표를 따로 표시`
+          : `모든 파일 <b class="text-navy-900">${nFiles}</b>건의 성분을 한 표로 합쳤습니다`}</span>
+      </div>`;
+  }
+
+  /* ---- 조회 결과 표 영역 ---- */
+  function renderTables(rs) {
+    const box = $('chemTableBlock');
+    if (!box) return;
+    const msds = state.lastInputType === 'msds';
+    const groups = msds ? fileGroups(rs) : [];
+    const hasFiles = groups.some((g) => g.file);
+    const byFile = msds && state.view !== 'all' && hasFiles;
+
+    box.classList.remove('hidden');
+    if (byFile) {
+      box.innerHTML = `<div class="print-only" style="font-size:11px;font-weight:800;color:#0F172A;margin:0 0 4px">MSDS 파일별 비교 요약표 (${groups.length}건)</div>`
+        + viewToggleHtml(groups.length) + groups.map((g) => {
+        const key = g.file || '직접 입력';
+        return `<section class="chem-file-block" data-file="${esc(key)}">
+            <div class="chem-file-head">
+              <div class="flex items-start justify-between gap-2 flex-wrap">
+                <div class="min-w-0">
+                  <p class="text-[12.5px] font-bold text-navy-900 break-all">${g.file ? '📄 ' + esc(g.file) : '✍️ 직접 입력'}</p>
+                  <p class="text-[10.5px] text-slate-500 mt-0.5">${g.product ? '제품명 ' + esc(g.product) + ' · ' : ''}성분 ${g.items.length}개</p>
+                </div>
+                <div class="flex flex-wrap gap-1 justify-end print-badges">${fileBadges(g.items)}</div>
+              </div>
+            </div>
+            ${tableHtml(g.items)}
+          </section>`;
+      }).join('');
+      return;
+    }
+
+    box.innerHTML = `${msds && hasFiles ? viewToggleHtml(groups.length) : ''}
+      <div class="flex items-center justify-between gap-2 mb-1.5 print-hide">
+        <h3 class="text-sm font-bold text-navy-900">비교 요약표 <span class="text-[11px] font-normal text-slate-500">전체 ${rs.length}개 물질</span></h3>
+        <span class="text-[10.5px] text-slate-500">≈ 표시는 시행령 별표 원문 확인 권장 · <span class="text-amber-700">확인</span>은 공식 확인 필요</span>
+      </div>
+      ${tableHtml(rs)}`;
+  }
+
+  function setView(v) {
+    state.view = v === 'all' ? 'all' : 'file';
+    renderResults();
+    const el = $('chemTableBlock');
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
   function renderCards(rs) {
@@ -776,7 +888,7 @@ const HC = (function () {
   function downloadCsv() {
     const rs = state.results || [];
     if (!rs.length) return;
-    const head = ['물질명', '영문명', 'CAS No.', '분자식', 'MSDS 함유량(%)', 'GHS 신호어', '유해위험문구(H-code)',
+    const head = ['MSDS 파일명', '물질명', '영문명', 'CAS No.', '분자식', 'MSDS 함유량(%)', 'GHS 신호어', '유해위험문구(H-code)',
       '화관법-인체등유해성물질', '화관법-고유번호', '화관법-함량기준', '화관법-제한/금지/허가', '화관법-사고대비물질', '사고대비 함량기준(%)', '사고대비 함량기준(문구)',
       '하위 규정수량(톤)', '상위 규정수량(톤)', '산안법-관리대상', '산안법-특별관리', '산안법-함량기준', '특별관리 관리범위', 'TWA', 'STEL',
       '작업환경측정', '특수건강진단', '위험물 유별', '위험물 품명', '지정수량', '고압가스(독성)', '고압가스(가연성)',
@@ -787,7 +899,7 @@ const HC = (function () {
       const c = compoundOf(r);
       if (!c) {
         const p = r.pubchem || {};
-        lines.push([r.input, p.nameEn || '', p.cas || '', p.formula || '', '', '', '',
+        lines.push([r.file || '', r.input, p.nameEn || '', p.cas || '', p.formula || '', '', '', '',
           '확인 필요', '', '', '', '확인 필요', '', '', '', '', '확인 필요', '확인 필요', '', '', '', '', '', '', '', '', '', '', '확인 필요', '확인 필요', '확인 필요',
           '', '', 'KReACH·PubChem에서 확인되지 않음 — 원문 확인 필요', '', r.status === 'pubchem' ? 'PubChem 보강' : '미확인'].map(csvCell).join(','));
         return;
@@ -796,7 +908,7 @@ const HC = (function () {
       const cmp = msdsCompare(c);
       const cmpTxt = cmp ? cmp.rows.map((x) => `${x.label} ${x.base}% ${x.hit ? '이상(규제)' : '미만'}`).join(' / ') : '';
       lines.push([
-        c.ko, c.en || '', c.cas, c.formula || '', c.msdsPct || '',
+        r.file || '', c.ko, c.en || '', c.cas, c.formula || '', c.msdsPct || '',
         (c.ghs && c.ghs.signal) || '', ((c.ghs && c.ghs.h) || []).join(' '),
         yn(h.toxic), h.regNo || '', h.limit || '', (h.restricted || []).map((x) => x.kind + ' ' + x.no).join(' '),
         a.designated ? '대상' : '비대상', a.designated ? (a.pct || '') : '', a.designated ? (a.limitText || '') : '',
@@ -1678,11 +1790,11 @@ const HC = (function () {
       if (!cb.checked) return;
       const f = state.files[+cb.dataset.fi], it = f && f.items[+cb.dataset.ii];
       if (!it) return;
-      picked.push({ name: it.name, cas: it.cas, pct: it.pct, file: f.product || f.fileName });
+      picked.push({ name: it.name, cas: it.cas, pct: it.pct, file: f.fileName, product: f.product || '' });
     });
     if (!picked.length) { toast('조회할 성분을 선택해 주세요.', 'warn'); return; }
     // CAS 우선, 없으면 이름
-    const items = picked.map((p) => ({ cas: p.cas || undefined, name: p.name, pct: p.pct, file: p.file }));
+    const items = picked.map((p) => ({ cas: p.cas || undefined, name: p.name, pct: p.pct, file: p.file, product: p.product }));
     search(items, 'msds');
   }
 
@@ -1848,6 +1960,7 @@ const HC = (function () {
       state.meta = r.meta || null;
       state.counts = r.counts || null;
       state.lastInputType = data.input_type || 'text';
+      state.view = state.lastInputType === 'msds' ? 'file' : 'all';
       state.lastQueryItems = data.query_items || [];
       state.files = (r.files || []).map((f) => ({ ...f, items: [], chars: 0 }));
       state.savedKey = JSON.stringify([state.lastQueryItems, state.lastInputType]);
@@ -1883,7 +1996,7 @@ const HC = (function () {
 
   return {
     boot, search, openCard, downloadCsv, printReport,
-    handleFiles, toggleFileAll, lookupChecked, useNamesOnly,
+    handleFiles, toggleFileAll, lookupChecked, useNamesOnly, setView,
     saveCurrent, toggleHistory, openHistory, deleteHistory, login, kakaoLogin
   };
 })();

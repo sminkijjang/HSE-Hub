@@ -93,6 +93,55 @@ tailwind.config = {
   /* ---- 페이지네이션: 페이지 이동 시 섹션 상단으로 부드럽게 ---- */
   #panel-briefing, #panel-recent, #panel-lessons, #panel-board, #panel-laws, #panel-chem { scroll-margin-top: 96px; }
 
+  /* ================= 관리자 레이아웃 편집 (👑 최고관리자) =================
+     html[data-width] 컨테이너 폭 · html[data-side] 사이드바 위치
+     html[data-density] 카드 밀도 · html[data-cols] 목록 열 수 */
+  .page-wrap { max-width: 80rem; }
+  html[data-width="wide"] .page-wrap { max-width: 95rem; }
+  html[data-width="full"] .page-wrap { max-width: 100%; }
+
+  @media (min-width: 1024px) {
+    html[data-side="left"] #sideCol { order: -1; }
+  }
+
+  /* 목록 밀도 — 카드 안쪽 여백과 목록 간격만 조절한다 */
+  html[data-density="compact"] #feedContainer > * + *,
+  html[data-density="compact"] #recentList > * + *,
+  html[data-density="compact"] #lessonList > * + * { margin-top: .55rem; }
+  html[data-density="relaxed"] #feedContainer > * + *,
+  html[data-density="relaxed"] #recentList > * + *,
+  html[data-density="relaxed"] #lessonList > * + * { margin-top: 1.2rem; }
+  html[data-density="compact"] #feedContainer article,
+  html[data-density="compact"] #recentList > *,
+  html[data-density="compact"] #lessonList > * { padding: .7rem .8rem !important; }
+  html[data-density="relaxed"] #feedContainer article,
+  html[data-density="relaxed"] #recentList > *,
+  html[data-density="relaxed"] #lessonList > * { padding: 1.35rem 1.4rem !important; }
+  html[data-density="compact"] #feedContainer article h3,
+  html[data-density="compact"] #lessonList h3 { font-size: .95rem !important; }
+
+  /* 목록 열 수 — lg 이상에서만 2열/1열로 고정한다 */
+  @media (min-width: 1024px) {
+    html[data-cols="2"] #feedContainer,
+    html[data-cols="2"] #recentList,
+    html[data-cols="2"] #lessonList {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 1rem; align-items: start;
+    }
+    html[data-cols="1"] #feedContainer,
+    html[data-cols="1"] #recentList,
+    html[data-cols="1"] #lessonList {
+      display: grid; grid-template-columns: minmax(0, 1fr);
+      gap: 1rem;
+    }
+    html[data-cols="2"] #feedContainer > * + *,
+    html[data-cols="2"] #recentList > * + *,
+    html[data-cols="2"] #lessonList > * + *,
+    html[data-cols="1"] #feedContainer > * + *,
+    html[data-cols="1"] #recentList > * + *,
+    html[data-cols="1"] #lessonList > * + * { margin-top: 0 !important; }
+  }
+
   /* ---- 관리자 모드: 강조 컬러 테마 프리셋 (프리셋별 CSS 변수) ---- */
   html[data-theme="blue"]    { --acc-1:#3B82F6; --acc-2:#2563EB; --acc-l:#93C5FD; --acc-d:#1E40AF; --acc-soft:#DBEAFE; --acc-soft2:#EFF6FF; --acc-bd:#BFDBFE; }
   html[data-theme="emerald"] { --acc-1:#10B981; --acc-2:#059669; --acc-l:#6EE7B7; --acc-d:#065F46; --acc-soft:#D1FAE5; --acc-soft2:#ECFDF5; --acc-bd:#A7F3D0; }
@@ -155,7 +204,7 @@ tailwind.config = {
 
 <!-- ===================== HEADER ===================== -->
 <header class="print-hide bg-navy-900 text-white sticky top-0 z-40 border-b border-slate-800 shadow-md">
-  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+  <div class="page-wrap max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
     <div class="flex flex-col md:flex-row md:items-center md:justify-between py-3.5 gap-3">
 
       <a href="#briefing" class="flex items-center justify-between" onclick="HU.go('briefing')">
@@ -201,8 +250,8 @@ tailwind.config = {
   </div>
 
   <!-- 티커 -->
-  <div class="bg-navy-950 border-t border-slate-800/80">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2 flex items-center justify-between gap-4 text-xs">
+  <div id="tickerBar" class="bg-navy-950 border-t border-slate-800/80">
+    <div class="page-wrap max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2 flex items-center justify-between gap-4 text-xs">
       <div class="flex items-center gap-2.5 overflow-hidden flex-1">
         <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-orange-500/20 text-orange-400 font-semibold border border-orange-500/30 shrink-0">
           <span class="w-1.5 h-1.5 rounded-full bg-orange-400 animate-pulse"></span>
@@ -223,7 +272,7 @@ tailwind.config = {
   </div>
 </header>
 
-<main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+<main id="mainWrap" class="page-wrap max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
 
   <!-- KPI -->
   <section id="kpiSection" aria-label="요약 지표" class="print-hide grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-6">
@@ -278,7 +327,7 @@ tailwind.config = {
     <button role="tab" data-tab="board" onclick="HU.go('board')" class="tab-btn px-2 sm:px-2.5 py-2.5 rounded-lg text-[11.5px] sm:text-[12.5px] font-medium text-slate-600 hover:text-navy-900 hover:bg-slate-100 transition leading-tight break-keep">소통·게시판</button>
   </nav>
 
-  <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+  <div id="layoutGrid" class="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
 
     <!-- 좌측: 콘텐츠 -->
     <div id="contentCol" class="lg:col-span-8 space-y-5">
@@ -748,7 +797,7 @@ tailwind.config = {
 </noscript>
 
 <footer class="print-hide border-t border-slate-200 bg-white mt-10">
-  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs text-slate-500">
+  <div class="page-wrap max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs text-slate-500">
     <div>
       <p class="font-semibold text-slate-700">HSE Insight Hub</p>
       <p class="mt-0.5">보건·안전·환경 법규 브리핑 · 공정안전 실무 · 사고사례 아카이브</p>
@@ -760,7 +809,7 @@ tailwind.config = {
   </div>
 </footer>
 
-<script src="settings.js?v=20261209-14"></script>
+<script src="settings.js?v=20261210-22"></script>
 <script>
 /* ============================================================
    HSE Insight Hub — app
@@ -864,8 +913,16 @@ const HU = (function () {
     renderCheckTabs();
     renderChecklist();
     renderCalc();
-    go(location.hash ? location.hash.slice(1) : 'briefing', true);
+    go(location.hash ? location.hash.slice(1) : defaultTab(), true);
     applySettings(state.settings || (window.HS ? HS.settings() : null));
+  }
+
+  /* 관리자 모드 「첫 화면 기본 탭」 — 비어 있으면 브리핑 */
+  function defaultTab() {
+    const s = state.settings || (window.HS ? HS.settings() : null) || {};
+    const k = s.layout && s.layout.defaultTab;
+    const known = ['briefing', 'recent', 'lessons', 'calc', 'checklist', 'laws', 'chem', 'board'];
+    return known.indexOf(k) > -1 ? k : 'briefing';
   }
 
   function restoreUi() {
@@ -877,7 +934,7 @@ const HU = (function () {
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeDetail(); });
     window.addEventListener('hashchange', () => {
       const tab = location.hash ? location.hash.slice(1) : 'briefing';
-      if (['briefing', 'recent', 'lessons', 'calc', 'checklist', 'laws', 'board'].includes(tab)) go(tab, true);
+      if (['briefing', 'recent', 'lessons', 'calc', 'checklist', 'laws', 'chem', 'board'].includes(tab)) go(tab, true);
     });
   }
 
@@ -984,7 +1041,10 @@ const HU = (function () {
   /* ---------- 설정 · 페이지네이션 ---------- */
   const DEFAULT_CFG = {
     site: { title: 'HSE Insight Hub', subtitle: '보건·안전·환경 법규 브리핑 & 실무 도구' },
-    layout: { showKpi: true, showSidebar: true, pageSize: 10, theme: 'navy' },
+    layout: {
+      showKpi: true, showSidebar: true, pageSize: 10, theme: 'navy',
+      width: 'default', sidebar: '', defaultTab: '', density: 'normal', cols: 'auto', showTicker: true
+    },
     tabs: { order: [], labels: {}, hidden: [] },
     ticker: { items: [] },
     content: { hiddenBriefings: [], pinnedBriefings: [], hiddenLessons: [], pinnedLessons: [] },
@@ -1115,12 +1175,25 @@ const HU = (function () {
     }
   }
 
+  function sidebarMode(c) {
+    const s = c.layout.sidebar;
+    if (s === 'right' || s === 'left' || s === 'hidden') return s;
+    return c.layout.showSidebar === false ? 'hidden' : 'right';
+  }
+
   function applySettings(s) {
     if (s) state.settings = s;
     const c = cfg();
     const root = document.documentElement;
     root.dataset.theme = c.layout.theme || 'navy';
     root.dataset.accent = root.dataset.theme === 'navy' ? '' : 'on';
+    /* 레이아웃 편집값 — 폭·사이드바 위치·밀도·열 수·티커 */
+    root.dataset.width = ['default', 'wide', 'full'].indexOf(c.layout.width) > -1 ? c.layout.width : 'default';
+    const side = sidebarMode(c);
+    root.dataset.side = side;
+    root.dataset.density = ['relaxed', 'normal', 'compact'].indexOf(c.layout.density) > -1 ? c.layout.density : 'normal';
+    root.dataset.cols = ['auto', '1', '2'].indexOf(String(c.layout.cols)) > -1 ? String(c.layout.cols) : 'auto';
+    if ($('tickerBar')) $('tickerBar').classList.toggle('hidden', c.layout.showTicker === false);
 
     if ($('siteTitle')) $('siteTitle').textContent = c.site.title || 'HSE Insight Hub';
     if ($('siteSubtitle')) $('siteSubtitle').textContent = c.site.subtitle || '';
@@ -1130,10 +1203,11 @@ const HU = (function () {
     applyTabs(c);
 
     const wide = state.tab === 'laws' || state.tab === 'chem';
-    if ($('sideCol')) $('sideCol').classList.toggle('hidden', wide || c.layout.showSidebar === false);
+    const hideSide = wide || side === 'hidden';
+    if ($('sideCol')) $('sideCol').classList.toggle('hidden', hideSide);
     if ($('contentCol')) {
-      $('contentCol').classList.toggle('lg:col-span-12', wide || c.layout.showSidebar === false);
-      $('contentCol').classList.toggle('lg:col-span-8', !(wide || c.layout.showSidebar === false));
+      $('contentCol').classList.toggle('lg:col-span-12', hideSide);
+      $('contentCol').classList.toggle('lg:col-span-8', !hideSide);
     }
 
     if (DATA) {
@@ -1615,7 +1689,7 @@ const HU = (function () {
     });
     // 법규 탭은 보고서 폭 확보를 위해 본문을 전체 폭으로, 사이드바는 숨김
     const col = $('contentCol'), side = $('sideCol');
-    const wide = (tab === 'laws' || tab === 'chem') || cfg().layout.showSidebar === false;
+    const wide = (tab === 'laws' || tab === 'chem') || sidebarMode(cfg()) === 'hidden';
     if (col) {
       col.classList.toggle('lg:col-span-12', wide);
       col.classList.toggle('lg:col-span-8', !wide);
@@ -1706,8 +1780,8 @@ if (document.readyState !== 'loading') HU.boot();
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
 <script src="laws.js?v=20261210-19"></script>
 <script src="board.js?v=20261210-12"></script>
-<script src="chem.js?v=20261210-21"></script>
-<script src="admin.js?v=20261210-11"></script>
+<script src="chem.js?v=20261210-22"></script>
+<script src="admin.js?v=20261210-22"></script>
 <script src="agent.js?v=20261210-15"></script>
 <script>
   function bootBoard() { if (window.HB) { try { HB.boot(); } catch (e) { console.error(e); } } }

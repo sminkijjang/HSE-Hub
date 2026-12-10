@@ -340,6 +340,8 @@ async function resolveOne(item, wantLive) {
   const input = typeof item === 'string' ? item : (item && (item.cas || item.name || item.query)) || '';
   const pct = typeof item === 'object' && item ? item.pct : undefined;
   const fromFile = typeof item === 'object' && item ? item.file : undefined;
+  /* MSDS 파일별 구분용 — 원본 파일명(sourceFile)과 제품명을 결과에 함께 돌려준다 */
+  const fromProduct = typeof item === 'object' && item ? item.product : undefined;
   const q = String(input || '').trim();
 
   if (!q) return { input: q, status: 'empty', message: '빈 입력' };
@@ -359,7 +361,7 @@ async function resolveOne(item, wantLive) {
       input: q, status: 'db', how: local.how, compound: linked,
       notes: local.how === '부분일치' ? ['입력어와 정확히 일치하는 물질이 없어 유사 이름으로 매칭했습니다. CAS 번호로 다시 확인하세요.'] : [],
       kreach: live && live.found ? live : (c.kreach || null),
-      file: fromFile,
+      file: fromFile, product: fromProduct,
     };
   }
 
@@ -378,7 +380,8 @@ async function resolveOne(item, wantLive) {
       input: q, status: 'kreach', kreach: kr, pubchem: pc,
       links: kreachToLinks(kr, q, kr.cas),
       notes,
-      file: fromFile,
+      file: fromFile, product: fromProduct,
+      pct: pct == null || pct === '' ? undefined : pct,
     };
   }
 
@@ -390,7 +393,8 @@ async function resolveOne(item, wantLive) {
         '화관법·산안법·위험물안전관리법 해당 여부는 확인되지 않았습니다 — KReACH·KOSHA 원문에서 직접 확인하세요.',
       ],
       links: kreachToLinks(null, q, pc.cas),
-      file: fromFile,
+      file: fromFile, product: fromProduct,
+      pct: pct == null || pct === '' ? undefined : pct,
     };
   }
 
@@ -398,7 +402,8 @@ async function resolveOne(item, wantLive) {
     input: q, status: 'unknown',
     notes: ['KReACH·DB·PubChem에서 확인되지 않았습니다. CAS 번호나 국문/영문 물질명으로 다시 조회해 보세요.'],
     links: kreachToLinks(null, q, casOf(q)),
-    file: fromFile,
+    file: fromFile, product: fromProduct,
+    pct: pct == null || pct === '' ? undefined : pct,
   };
 }
 
@@ -432,11 +437,12 @@ module.exports = async function handler(req, res) {
       if (String(req.query.live || '') === '1') wantLive = true;
     }
 
-    // 중복 제거 (입력 순서 유지)
+    // 중복 제거 (입력 순서 유지) — MSDS 파일별 조회에서는 파일이 다르면 따로 남긴다
     const seen = new Set();
     items = items.filter((it) => {
-      const k = typeof it === 'string' ? norm(it) : norm((it && (it.cas || it.name)) || '');
-      if (!k || seen.has(k)) return false;
+      const base = typeof it === 'string' ? norm(it) : norm((it && (it.cas || it.name)) || '');
+      const k = base + (typeof it === 'object' && it && it.file ? '|f:' + it.file : '');
+      if (!base || seen.has(k)) return false;
       seen.add(k);
       return true;
     });
@@ -450,7 +456,9 @@ module.exports = async function handler(req, res) {
     const seenKey = new Map();
     for (const it of items) {
       const r = await resolveOne(it, wantLive);
-      const key = (r.compound && r.compound.cas) || (r.kreach && r.kreach.cas) || (r.pubchem && r.pubchem.cas) || norm(r.input);
+      /* 같은 물질이라도 MSDS 파일이 다르면 각각 표시한다 */
+      const key = ((r.compound && r.compound.cas) || (r.kreach && r.kreach.cas) || (r.pubchem && r.pubchem.cas) || norm(r.input))
+        + (r.file ? '|f:' + r.file : '');
       if (seenKey.has(key)) {
         const first = seenKey.get(key);
         (first.duplicates = first.duplicates || []).push(r.input);

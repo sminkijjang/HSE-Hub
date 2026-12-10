@@ -112,6 +112,8 @@ const HA = (function () {
   function close() {
     const m = $('adminModal');
     if (!m) return;
+    /* 저장하지 않은 미리보기 변경을 되돌린다 */
+    try { if (window.HS && HS.pushToPage) HS.pushToPage(); } catch (e) { /* noop */ }
     m.classList.add('hidden');
     m.classList.remove('flex');
     document.body.style.overflow = '';
@@ -239,6 +241,47 @@ const HA = (function () {
       o = o[parts[i]];
     }
     o[parts[parts.length - 1]] = value;
+    if (tab === 'layout') preview();
+  }
+
+  /* 레이아웃 탭은 값을 바꾸는 즉시 화면에 반영한다(미리보기).
+     저장하지 않고 닫으면 close()가 저장된 설정으로 되돌린다. */
+  function preview() {
+    if (!draft || tab !== 'layout') return;
+    try { if (window.HU && HU.applySettings) HU.applySettings(HS.sanitize(draft)); } catch (e) { /* noop */ }
+  }
+
+  /* 한 줄 선택 버튼(컨테이너 폭·사이드바·밀도·열 수) */
+  const SEG_ON = 'bg-white text-navy-900 shadow-sm border border-slate-200';
+  const SEG_OFF = 'text-slate-500 hover:text-navy-900';
+  function seg(pathKey, opts, cur) {
+    return `<div data-seg="${pathKey}" class="grid gap-1.5 rounded-xl bg-slate-100 p-1" style="grid-template-columns:repeat(${opts.length},minmax(0,1fr))">${opts.map((o) => `<button type="button" data-key="${o.key}" onclick="HA.pick('${pathKey}','${o.key}')" class="px-2 py-2 rounded-lg text-[11.5px] font-semibold transition ${String(cur) === String(o.key) ? SEG_ON : SEG_OFF}">${o.label}</button>`).join('')}</div>`;
+  }
+
+  /* 선택 표시만 다시 칠한다(모달 본문을 통째로 다시 그리면 스크롤 위치가 맨 위로 튄다) */
+  function paintSeg(pathKey, value) {
+    const root = document.querySelector(`#adminBody [data-seg="${pathKey}"]`);
+    if (!root) return;
+    root.querySelectorAll('button[data-key]').forEach((b) => {
+      b.className = 'px-2 py-2 rounded-lg text-[11.5px] font-semibold transition ' + (b.dataset.key === String(value) ? SEG_ON : SEG_OFF);
+    });
+  }
+
+  function pick(pathKey, value) {
+    setPath('layout.' + pathKey, value);
+    /* 사이드바는 예전 showSidebar 값과도 계속 맞춰 둔다 */
+    if (pathKey === 'sidebar') setPath('layout.showSidebar', value !== 'hidden');
+    paintSeg(pathKey, value);
+    if (pathKey === 'sidebar') {
+      const cb = $('sideShowChk');
+      if (cb) cb.checked = value !== 'hidden';
+    }
+  }
+
+  function setKpi(on) {
+    setPath('layout.showKpi', !!on);
+    const n = $('kpiStateNote');
+    if (n) n.textContent = on ? '(현재 표시)' : '(현재 숨김)';
   }
   function toggleArr(path, id) {
     const parts = path.split('.');
@@ -301,23 +344,68 @@ const HA = (function () {
 
   function layoutHtml() {
     const l = draft.layout;
+    const LO = HS.layoutOptions ? HS.layoutOptions() : { widths: [], sides: [], densities: [], cols: [] };
     const opts = HS.themes().map((t) => `<option value="${t.key}" ${l.theme === t.key ? 'selected' : ''}>${t.label}</option>`).join('');
     const sizes = [10, 20, 30].map((n) => `<option value="${n}" ${Number(l.pageSize) === n ? 'selected' : ''}>${n}개씩</option>`).join('');
+    const defaults = HS.tabDefaults();
+    const side = ['right', 'left', 'hidden'].indexOf(l.sidebar) > -1 ? l.sidebar : (l.showSidebar === false ? 'hidden' : 'right');
+    const hiddenTabs = draft.tabs.hidden || [];
+    const tabOpts = [`<option value="" ${!l.defaultTab ? 'selected' : ''}>자동 (첫 번째 탭)</option>`]
+      .concat(defaults.filter((t) => hiddenTabs.indexOf(t.key) < 0)
+        .map((t) => `<option value="${t.key}" ${l.defaultTab === t.key ? 'selected' : ''}>${esc((draft.tabs.labels || {})[t.key] || t.label)}</option>`)).join('');
+
     return `<div class="space-y-4">
+      <div class="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-[11px] text-amber-900 leading-relaxed">
+        👑 <b>최고 관리자 전용</b> · 값을 바꾸면 <b>뒤 화면에 바로 반영</b>됩니다(미리보기). 마음에 들면 <b>저장</b>을 누르세요 — 저장하지 않고 닫으면 원래 화면으로 돌아갑니다.
+      </div>
+
       <div>
-        <p class="text-[12px] font-bold text-navy-900 mb-2">사이트 제목·부제목</p>
+        <p class="text-[12px] font-bold text-navy-900 mb-1.5">🖥️ 컨테이너 폭</p>
+        ${seg('width', LO.widths, l.width || 'default')}
+        <p class="text-[10.5px] text-slate-500 mt-1">헤더·본문이 쓸 수 있는 최대 폭입니다. 넓은 모니터에서는 「넓게」·「전체 폭」이 표를 더 많이 보여줍니다.</p>
+      </div>
+
+      <div>
+        <p class="text-[12px] font-bold text-navy-900 mb-1.5">🧭 사이드바 위치</p>
+        ${seg('sidebar', LO.sides, side)}
+        <p class="text-[10.5px] text-slate-500 mt-1">D-Day·아카이브 정보 상자의 위치입니다. 「숨김」은 상단 KPI 설정과 별개로 동작합니다.</p>
+      </div>
+
+      <div>
+        <p class="text-[12px] font-bold text-navy-900 mb-1.5">🚪 첫 화면 기본 탭</p>
+        <select onchange="HA.pick('defaultTab', this.value)" class="w-full text-sm px-3 py-2 rounded-lg border border-slate-300 focus:outline-none focus:border-amber-500">${tabOpts}</select>
+        <p class="text-[10.5px] text-slate-500 mt-1">주소에 <code class="mono">#탭</code>이 없을 때 처음 열리는 탭입니다. 숨긴 탭은 목록에 나오지 않습니다.</p>
+      </div>
+
+      <div class="grid sm:grid-cols-2 gap-3">
+        <div>
+          <p class="text-[12px] font-bold text-navy-900 mb-1.5">▦ 카드·목록 밀도</p>
+          ${seg('density', LO.densities, l.density || 'normal')}
+        </div>
+        <div>
+          <p class="text-[12px] font-bold text-navy-900 mb-1.5">▥ 목록 열 수</p>
+          ${seg('cols', LO.cols, String(l.cols || 'auto'))}
+        </div>
+      </div>
+      <p class="text-[10.5px] text-slate-500">밀도·열 수는 브리핑·최근 사고·사고사례 목록에 적용됩니다. 2열은 넓은 화면(lg 이상)에서만 나란히 배치됩니다.</p>
+
+      <div class="rounded-xl border border-slate-200 p-3 space-y-2.5">
+        <p class="text-[12px] font-bold text-navy-900">상단 영역 표시</p>
+        <label class="flex items-center gap-2 text-[12.5px] text-slate-700"><input type="checkbox" ${l.showTicker !== false ? 'checked' : ''} onchange="HA.setPath('layout.showTicker',this.checked)" class="w-4 h-4 accent-emerald-600">상단 「오늘의 핵심」 티커 표시</label>
+        <label class="flex items-center gap-2 text-[12.5px] text-slate-700"><input type="checkbox" ${l.showKpi !== false ? 'checked' : ''} onchange="HA.setKpi(this.checked)" class="w-4 h-4 accent-emerald-600">상단 KPI 4개 카드 표시 <span id="kpiStateNote" class="text-[10px] text-slate-400">(현재 ${l.showKpi === false ? '숨김' : '표시'})</span></label>
+        <label class="flex items-center gap-2 text-[12.5px] text-slate-700"><input id="sideShowChk" type="checkbox" ${side !== 'hidden' ? 'checked' : ''} onchange="HA.pick('sidebar', this.checked ? 'right' : 'hidden')" class="w-4 h-4 accent-emerald-600">우측 사이드바(D-Day·아카이브 정보) 표시</label>
+      </div>
+
+      <div>
+        <p class="text-[12px] font-bold text-navy-900 mb-2">사이트 제목·헤더 부제목</p>
         <div class="grid sm:grid-cols-2 gap-2">
           <label class="block"><span class="block text-[11px] font-semibold text-slate-500 mb-1">사이트 제목</span>
             <input value="${esc(draft.site.title)}" oninput="HA.setPath('site.title',this.value)" class="w-full text-sm px-3 py-2 rounded-lg border border-slate-300 focus:outline-none focus:border-amber-500"></label>
-          <label class="block"><span class="block text-[11px] font-semibold text-slate-500 mb-1">부제목</span>
+          <label class="block"><span class="block text-[11px] font-semibold text-slate-500 mb-1">헤더 부제목 문구</span>
             <input value="${esc(draft.site.subtitle)}" oninput="HA.setPath('site.subtitle',this.value)" class="w-full text-sm px-3 py-2 rounded-lg border border-slate-300 focus:outline-none focus:border-amber-500"></label>
         </div>
       </div>
-      <div class="rounded-xl border border-slate-200 p-3 space-y-2.5">
-        <p class="text-[12px] font-bold text-navy-900">표시 항목</p>
-        <label class="flex items-center gap-2 text-[12.5px] text-slate-700"><input type="checkbox" ${l.showKpi !== false ? 'checked' : ''} onchange="HA.setPath('layout.showKpi',this.checked)" class="w-4 h-4 accent-emerald-600">상단 KPI 4개 카드 표시</label>
-        <label class="flex items-center gap-2 text-[12.5px] text-slate-700"><input type="checkbox" ${l.showSidebar !== false ? 'checked' : ''} onchange="HA.setPath('layout.showSidebar',this.checked)" class="w-4 h-4 accent-emerald-600">우측 사이드바(D-Day·아카이브 정보) 표시</label>
-      </div>
+
       <div class="grid sm:grid-cols-2 gap-2">
         <label class="block"><span class="block text-[11px] font-semibold text-slate-500 mb-1">기본 페이지당 항목 수</span>
           <select onchange="HA.setPath('layout.pageSize',Number(this.value))" class="w-full text-sm px-3 py-2 rounded-lg border border-slate-300 focus:outline-none focus:border-amber-500">${sizes}</select></label>
@@ -326,6 +414,7 @@ const HA = (function () {
       </div>
       <div class="rounded-lg bg-slate-50 border border-slate-200 px-3 py-2 text-[11px] text-slate-500 leading-relaxed">
         페이지당 항목 수는 방문자가 각 목록에서 직접 10/20/30개로 바꿀 수 있고, 처음 보이는 값이 여기서 정한 기본값입니다.
+        탭 이름·순서·숨김은 옆의 <b>메뉴(탭)</b> 탭에서 함께 바꿀 수 있습니다.
       </div>
     </div>`;
   }
@@ -632,7 +721,7 @@ const HA = (function () {
 
   return {
     open, close, tryUnlock, checkSession, emailLogin,
-    setTab, setPath, toggleArr, moveTab, setLabel,
+    setTab, setPath, toggleArr, moveTab, setLabel, pick, preview, setKpi,
     addTicker, delTicker, setTicker,
     setApprovalMode, saveRole, reloadMembers,
     save, resetAll, applySettings,

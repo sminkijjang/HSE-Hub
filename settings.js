@@ -28,9 +28,34 @@ const HS = (function () {
     { key: 'slate', label: '슬레이트' }
   ];
 
+  /* 레이아웃 편집(👑 최고관리자) — 값이 비어 있으면 기존값·기본값을 쓴다 */
+  const WIDTHS = [
+    { key: 'default', label: '기본 (1280px)' },
+    { key: 'wide', label: '넓게 (1520px)' },
+    { key: 'full', label: '전체 폭 (Full)' }
+  ];
+  const SIDES = [
+    { key: 'right', label: '오른쪽' },
+    { key: 'left', label: '왼쪽' },
+    { key: 'hidden', label: '숨김' }
+  ];
+  const DENSITIES = [
+    { key: 'relaxed', label: '여유롭게' },
+    { key: 'normal', label: '보통' },
+    { key: 'compact', label: '촘촘하게' }
+  ];
+  const COLS = [
+    { key: 'auto', label: '자동 (기본)' },
+    { key: '1', label: '1열' },
+    { key: '2', label: '2열' }
+  ];
+
   const DEFAULTS = {
     site: { title: 'HSE Insight Hub', subtitle: '보건·안전·환경 법규 브리핑 & 실무 도구' },
-    layout: { showKpi: true, showSidebar: true, pageSize: 10, theme: 'navy' },
+    layout: {
+      showKpi: true, showSidebar: true, pageSize: 10, theme: 'navy',
+      width: 'default', sidebar: '', defaultTab: '', density: 'normal', cols: 'auto', showTicker: true
+    },
     tabs: { order: TABS.map((t) => t.key), labels: {}, hidden: [] },
     ticker: { items: [] },
     content: { hiddenBriefings: [], pinnedBriefings: [], hiddenLessons: [], pinnedLessons: [] },
@@ -63,6 +88,18 @@ const HS = (function () {
     if (![10, 20, 30].includes(Number(x.layout.pageSize))) x.layout.pageSize = 10;
     x.layout.pageSize = Number(x.layout.pageSize);
     if (!THEMES.some((t) => t.key === x.layout.theme)) x.layout.theme = 'navy';
+    /* 컨테이너 폭·사이드바 위치·밀도·열 수·첫 화면 탭 */
+    if (!WIDTHS.some((t) => t.key === x.layout.width)) x.layout.width = 'default';
+    if (!SIDES.some((t) => t.key === x.layout.sidebar)) {
+      /* 예전 값(layout.showSidebar=false)은 「숨김」으로 이어받는다 */
+      x.layout.sidebar = x.layout.showSidebar === false ? 'hidden' : 'right';
+    }
+    x.layout.showSidebar = x.layout.sidebar !== 'hidden';
+    if (!DENSITIES.some((t) => t.key === x.layout.density)) x.layout.density = 'normal';
+    if (!COLS.some((t) => t.key === x.layout.cols)) x.layout.cols = 'auto';
+    if (!TABS.some((t) => t.key === x.layout.defaultTab)) x.layout.defaultTab = '';
+    x.layout.showTicker = x.layout.showTicker !== false;
+    x.layout.showKpi = x.layout.showKpi !== false;
     if (!Array.isArray(x.ticker.items)) x.ticker.items = [];
     x.ticker.items = x.ticker.items.filter((i) => i && String(i.text || '').trim()).map((i) => ({ text: String(i.text).trim().slice(0, 160), briefingId: i.briefingId || '' }));
     ['hiddenBriefings', 'pinnedBriefings', 'hiddenLessons', 'pinnedLessons'].forEach((k) => {
@@ -173,6 +210,7 @@ const HS = (function () {
     defaults: () => clone(DEFAULTS),
     tabDefaults: () => clone(TABS),
     themes: () => clone(THEMES),
+    layoutOptions: () => clone({ widths: WIDTHS, sides: SIDES, densities: DENSITIES, cols: COLS }),
     remoteState: () => remoteState,
     sanitize
   };
