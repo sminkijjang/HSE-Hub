@@ -225,6 +225,15 @@ function tagsFor(title, base) {
   return tags;
 }
 
+/* 구글뉴스 설명은 '제목 + 출처'뿐이라 요약으로 쓰지 않는다 */
+function summarize(desc, key, max) {
+  const d = String(desc || '').trim();
+  if (!d) return '';
+  const nd = normTitle(d);
+  if (!nd || nd === key || nd.indexOf(key) === 0 || key.indexOf(nd) === 0) return '';
+  return d.length > max ? d.slice(0, max) + '…' : d;
+}
+
 /* 요청마다 초기화한다 — 웜 인스턴스에서 이전 요청의 중복 집합이 남아 전부 걸러지는 것을 막는다 */
 let seenTitles = new Set();
 let seenUrls = new Set();
@@ -265,7 +274,7 @@ function similarAccepted(title) {
       const union = a.size + b.size - inter;
       if (union > 0 && inter / union >= 0.45) return true;
     }
-    if (dice(g, prev.grams) >= 0.5) return true;
+    if (dice(g, prev.grams) >= 0.45) return true;
   }
   return false;
 }
@@ -294,7 +303,7 @@ function toBriefing(item, feed, now) {
   if (OFFTOPIC.test(title)) return null;
   const key = titleKey(title, srcLabel);
   if (!addUnique(key, item.link)) return null;
-  const summary = item.desc && normTitle(item.desc) !== key ? item.desc.slice(0, 220) : '';
+  const summary = summarize(item.desc, key, 220);
   const hours = (now - date) / 3600000;
   return {
     id: 'live-b-' + hash(key),
@@ -331,7 +340,7 @@ function toAccident(item, feed, now) {
   const key = titleKey(title, srcLabel);
   if (!addUnique(key, item.link)) return null;
   const type = detectType(title);
-  const summary = item.desc && normTitle(item.desc) !== key ? item.desc.slice(0, 260) : '';
+  const summary = summarize(item.desc, key, 260);
   return {
     id: 'live-a-' + hash(key),
     date: kstDate(date),
