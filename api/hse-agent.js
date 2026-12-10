@@ -1433,7 +1433,7 @@ const GEMINI_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models
 const GEMINI_MODELS = process.env.GEMINI_MODEL
   ? [process.env.GEMINI_MODEL]
   : ['gemini-3.5-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite'];
-const GEMINI_BUDGET_MS = Math.max(4000, Number(process.env.GEMINI_BUDGET_MS || 15000));
+const GEMINI_BUDGET_MS = Math.max(4000, Number(process.env.GEMINI_BUDGET_MS || 24000));
 
 const GEMINI_SYSTEM = [
   '너는 한국 HSE(보건·안전·환경) 실무자를 돕는 법규·기술기준 정리 도우미다.',
@@ -1675,6 +1675,317 @@ async function answerRelation(q, named) {
   return out;
 }
 
+/* -------------------- 법정 정의·기준 질문 (중대재해·산업재해) --------------------
+   "중대재해란"처럼 용어의 뜻·기준을 묻는 질문은 최근 사고 사례 목록이 아니라 법령의 정의 조문으로 답한다.
+   조문 본문은 국가법령정보센터(DRF) 현행 본문을 실시간 조회하고, 조회가 실패한 조문만
+   2026-12-11에 직접 확인한 본문으로 채운다. Gemini에도 같은 조문을 근거로 넣어 두 경로의 답을 맞춘다. */
+const DEFINITION_CASES_RE = /사례|실제\s*사고|최근\s*(?:\d+\s*(?:년|개월|일|주))?\s*(?:간)?\s*사고|사고\s*목록|발생\s*현황|어떤\s*사고|건수|몇\s*건/;
+
+/* '~란·~이란·정의·개념·뜻'처럼 용어의 뜻을 묻는 질문인지 — 사고 사례를 묻는 말이 있으면 정의 질문이 아니다. */
+function isDefinitionQuestion(q) {
+  const nq = norm(q);
+  if (!nq || DEFINITION_CASES_RE.test(nq)) return false;
+  return /(?:이?란|이란)$/.test(nq)
+    || /정의|개념|뜻|의미/.test(nq)
+    || /(?:란|이란)\s*(?:무엇|뭐|뭔|무슨|어떤|인가요|입니까)/.test(nq)
+    || /무엇인가요|무엇입니까|뭐야|뭔가요|뭡니까|무슨\s*뜻/.test(nq);
+}
+
+/* 어떤 정의·기준을 물었는지 — all(중대재해 전반) / sanup(중대산업재해) / simin(중대시민재해) */
+function majorAccidentKind(q) {
+  const nq = norm(q);
+  if (!/중대(?:산업|시민)?재해|중처법|중대재해처벌법/.test(nq)) return null;
+  if (DEFINITION_CASES_RE.test(nq)) return null;
+  const bare = /^(?:중대(?:산업|시민)?재해|중대재해처벌법|중처법)$/.test(nq);
+  const defLike = /(?:이?란|이란)|정의|개념|뜻|의미|무슨\s*말|무엇|뭐야|뭔가요|뭡니까|기준|범위|요건|적용\s*대상|언제부터|5인|다르|차이|구분|처벌|벌칙/.test(nq);
+  if (!bare && !defLike) return null;
+  if (/중대\s*시민\s*재해/.test(nq)) return 'simin';
+  if (/중대\s*산업\s*재해/.test(nq)) return 'sanup';
+  return 'all';
+}
+
+/* 조문 단위 JSON의 본문을 항·호·목까지 펴서 한 문단으로 만든다(정의 조문은 호에 내용이 있다). */
+function drfArticleText(u) {
+  const parts = [];
+  const push = (s) => { const t = String(s == null ? '' : s).replace(/\s+/g, ' ').trim(); if (t) parts.push(t); };
+  push(u['조문내용']);
+  asList(u['항']).forEach((h) => {
+    if (!h || typeof h !== 'object') return;
+    push(h['항내용']);
+    asList(h['호']).forEach((ho) => {
+      if (!ho || typeof ho !== 'object') return;
+      push(ho['호내용']);
+      asList(ho['목']).forEach((m) => { if (m && typeof m === 'object') push(m['목내용']); });
+    });
+  });
+  asList(u['호']).forEach((ho) => {
+    if (!ho || typeof ho !== 'object') return;
+    push(ho['호내용']);
+    asList(ho['목']).forEach((m) => { if (m && typeof m === 'object') push(m['목내용']); });
+  });
+  return parts.join(' ').replace(/\s+/g, ' ').trim();
+}
+
+/* 지목 법령의 현행 조문 전부 — 정의 조문은 '정의' 같은 제목으로만 골라낼 수 없어 조문 단위로 받아 둔다. */
+const DRF_ARTICLE_CACHE = new Map();
+async function drfLawArticles(lawName) {
+  if (DRF_ARTICLE_CACHE.has(lawName)) return DRF_ARTICLE_CACHE.get(lawName);
+  const search = await drfJson('/lawSearch.do?OC=' + encodeURIComponent(LAW_DRF_OC)
+    + '&target=law&type=JSON&query=' + encodeURIComponent(lawName) + '&display=20', 7000);
+  const hits = asList(search && search.LawSearch && search.LawSearch.law);
+  const exact = hits.find((l) => String(l['법령명한글'] || '') === lawName)
+    || hits.find((l) => norm(l['법령명한글']) === norm(lawName));
+  if (!exact || !exact['법령일련번호']) return null;
+  const svc = await drfJson('/lawService.do?OC=' + encodeURIComponent(LAW_DRF_OC)
+    + '&target=law&type=JSON&MST=' + encodeURIComponent(exact['법령일련번호']), 9000);
+  const units = asList(svc && svc['법령'] && svc['법령']['조문'] && svc['법령']['조문']['조문단위']);
+  const articles = [];
+  units.forEach((u) => {
+    if (!u || u['조문여부'] !== '조문') return;
+    const n = String(u['조문번호'] || '').trim();
+    if (!n) return;
+    const branch = String(u['조문가지번호'] || '').trim();
+    const no = '제' + n + '조' + (branch && branch !== '0' ? '의' + branch : '');
+    const text = drfArticleText(u);
+    if (!text || /^제\d+장/.test(text)) return;
+    articles.push({ no, title: String(u['조문제목'] || '').replace(/\s+/g, ' ').trim(), text });
+  });
+  const out = articles.length
+    ? { law: String(exact['법령명한글'] || lawName), '시행일자': String(exact['시행일자'] || ''), articles }
+    : null;
+  if (out) DRF_ARTICLE_CACHE.set(lawName, out);
+  return out;
+}
+
+/* 실시간 조회가 실패했을 때만 쓰는 본문 — 2026-12-11 국가법령정보센터 현행 본문에서 직접 확인한 값. */
+const MAJOR_STATIC = {
+  '산업안전보건법': {
+    '제2조': '제2조(정의) 1. "산업재해"란 노무를 제공하는 사람이 업무에 관계되는 건설물·설비·원재료·가스·증기·분진 등에 의하거나 작업 또는 그 밖의 업무로 인하여 사망 또는 부상하거나 질병에 걸리는 것을 말한다. 2. "중대재해"란 산업재해 중 사망 등 재해 정도가 심하거나 다수의 재해자가 발생한 경우로서 고용노동부령으로 정하는 재해를 말한다.',
+    '제3조': '제3조(적용 범위) 이 법은 모든 사업에 적용한다. 다만, 유해·위험의 정도, 사업의 종류, 사업장의 상시근로자 수 등을 고려하여 대통령령으로 정하는 종류의 사업 또는 사업장에는 이 법의 전부 또는 일부를 적용하지 아니할 수 있다.',
+    '제54조': '제54조(중대재해 발생 시 사업주의 조치) ① 사업주는 중대재해가 발생하였을 때에는 즉시 해당 작업을 중지시키고 근로자를 작업장소에서 대피시키는 등 안전 및 보건에 관하여 필요한 조치를 하여야 한다. ② 사업주는 중대재해가 발생한 사실을 알게 된 경우에는 고용노동부령으로 정하는 바에 따라 지체 없이 고용노동부장관에게 보고하여야 한다. 다만, 천재지변 등 부득이한 사유가 발생한 경우에는 그 사유가 소멸되면 지체 없이 보고하여야 한다.',
+    '제57조': '제57조(산업재해 발생 은폐 금지 및 보고 등) 사업주는 산업재해가 발생하였을 때에는 그 발생 사실을 은폐하여서는 아니 되며, 발생 원인 등을 기록·보존하고 고용노동부령으로 정하는 산업재해에 대해서는 발생 개요·원인, 재발방지 계획 등을 고용노동부장관에게 보고하여야 한다.'
+  },
+  '산업안전보건법 시행규칙': {
+    '제3조': '제3조(중대재해의 범위) 법 제2조제2호에서 "고용노동부령으로 정하는 재해"란 다음 각 호의 어느 하나에 해당하는 재해를 말한다. 1. 사망자가 1명 이상 발생한 재해 2. 3개월 이상의 요양이 필요한 부상자가 동시에 2명 이상 발생한 재해 3. 부상자 또는 직업성 질병자가 동시에 10명 이상 발생한 재해'
+  },
+  '중대재해 처벌 등에 관한 법률': {
+    '제1조': '제1조(목적) 이 법은 사업 또는 사업장, 공중이용시설 및 공중교통수단을 운영하거나 인체에 해로운 원료나 제조물을 취급하면서 안전·보건 조치의무를 위반하여 인명피해를 발생하게 한 사업주, 경영책임자, 공무원 및 법인의 처벌 등을 규정함으로써 중대재해를 예방하고 시민과 종사자의 생명과 신체를 보호함을 목적으로 한다.',
+    '제2조': '제2조(정의) 1. "중대재해"란 "중대산업재해"와 "중대시민재해"를 말한다. 2. "중대산업재해"란 「산업안전보건법」 제2조제1호에 따른 산업재해 중 다음 각 목의 어느 하나에 해당하는 결과를 야기한 재해를 말한다. 가. 사망자가 1명 이상 발생 나. 동일한 사고로 6개월 이상 치료가 필요한 부상자가 2명 이상 발생 다. 동일한 유해요인으로 급성중독 등 대통령령으로 정하는 직업성 질병자가 1년 이내에 3명 이상 발생 3. "중대시민재해"란 특정 원료 또는 제조물, 공중이용시설 또는 공중교통수단의 설계, 제조, 설치, 관리상의 결함을 원인으로 하여 발생한 재해로서 다음 각 목의 어느 하나에 해당하는 결과를 야기한 재해를 말한다. 다만, 중대산업재해에 해당하는 재해는 제외한다. 가. 사망자가 1명 이상 발생 나. 동일한 사고로 2개월 이상 치료가 필요한 부상자가 10명 이상 발생 다. 동일한 원인으로 3개월 이상 치료가 필요한 질병자가 10명 이상 발생',
+    '제3조': '제3조(적용범위) 상시 근로자가 5명 미만인 사업 또는 사업장의 사업주(개인사업주에 한정한다. 이하 같다) 또는 경영책임자등에게는 이 장의 규정을 적용하지 아니한다.',
+    '제4조': '제4조(사업주와 경영책임자등의 안전 및 보건 확보의무) ① 사업주 또는 경영책임자등은 사업주나 법인 또는 기관이 실질적으로 지배·운영·관리하는 사업 또는 사업장에서 종사자의 안전·보건상 유해 또는 위험을 방지하기 위하여 그 사업 또는 사업장의 특성 및 규모 등을 고려하여 다음 각 호에 따른 조치를 하여야 한다.',
+    '제6조': '제6조(중대산업재해 사업주와 경영책임자등의 처벌) ① 제4조 또는 제5조를 위반하여 제2조제2호가목의 중대산업재해에 이르게 한 사업주 또는 경영책임자등은 1년 이상의 징역 또는 10억원 이하의 벌금에 처한다. 이 경우 징역과 벌금을 병과할 수 있다. ② 제4조 또는 제5조를 위반하여 제2조제2호나목 또는 다목의 중대산업재해에 이르게 한 사업주 또는 경영책임자등은 7년 이하의 징역 또는 1억원 이하의 벌금에 처한다.'
+  }
+};
+
+/* 기준 표 — 답변 본문·Gemini 근거·표가 같은 값을 쓰도록 한 곳에 둔다. */
+const MAJOR_CRITERIA = [
+  {
+    구분: '산업안전보건법상 중대재해',
+    근거: '산업안전보건법 제2조 제2호 · 시행규칙 제3조',
+    사망: '사망자 1명 이상 발생',
+    부상: '3개월 이상의 요양이 필요한 부상자가 동시에 2명 이상 발생',
+    질병: '부상자 또는 직업성 질병자가 동시에 10명 이상 발생'
+  },
+  {
+    구분: '중대재해처벌법상 중대산업재해',
+    근거: '중대재해 처벌 등에 관한 법률 제2조 제2호',
+    사망: '사망자 1명 이상 발생',
+    부상: '동일한 사고로 6개월 이상 치료가 필요한 부상자가 2명 이상 발생',
+    질병: '동일한 유해요인으로 급성중독 등 대통령령으로 정하는 직업성 질병자가 1년 이내에 3명 이상 발생'
+  },
+  {
+    구분: '중대재해처벌법상 중대시민재해',
+    근거: '중대재해 처벌 등에 관한 법률 제2조 제3호',
+    사망: '사망자 1명 이상 발생',
+    부상: '동일한 사고로 2개월 이상 치료가 필요한 부상자가 10명 이상 발생',
+    질병: '동일한 원인으로 3개월 이상 치료가 필요한 질병자가 10명 이상 발생'
+  }
+];
+
+/* 산안법·산안법 시행규칙·중처법의 현행 조문을 실시간 조회하고, 실패분만 확인된 본문으로 채운다. */
+async function definitionBasis() {
+  const names = ['산업안전보건법', '산업안전보건법 시행규칙', '중대재해 처벌 등에 관한 법률'];
+  const got = await Promise.all(names.map((n) => drfLawArticles(n).catch(() => null)));
+  const live = new Map();
+  let liveCount = 0;
+  got.forEach((g, i) => {
+    if (!g) return;
+    liveCount += 1;
+    g.articles.forEach((a) => live.set(names[i] + '|' + a.no, Object.assign({ law: names[i], '시행일자': g['시행일자'] || '', source: 'law.go.kr' }, a)));
+  });
+  const pick = (law, no) => {
+    const hit = live.get(law + '|' + no);
+    if (hit && hit.text && hit.text.length >= 20) return hit;
+    const st = (MAJOR_STATIC[law] || {})[no];
+    if (!st) return null;
+    return { law, no, title: (st.match(/\(([^)]*)\)/) || [])[1] || '', text: st, source: 'curation', '시행일자': '' };
+  };
+  return { pick, liveCount, tried: names.length };
+}
+
+function legalCardFromArticle(a, titleOverride) {
+  if (!a) return null;
+  return {
+    law: a.law, lawShort: '', article: a.no, title: titleOverride || a.title || '',
+    point: clip(a.text, 620), target: '', period: '', figures: [],
+    url: lawArticlePath(a.law, a.urlNo || a.no) || LAW_HOME, basis: '의무', source: a.source || 'curation'
+  };
+}
+
+/* 중대재해(전반·중대산업재해·중대시민재해)와 산업재해의 법정 정의·기준 답변 */
+async function answerLegalDefinition(q, topic) {
+  const basis = await definitionBasis();
+  const industry = topic === 'industry';
+  const wantAll = topic === 'all';
+  const wantSanan = wantAll || industry;
+  const wantSanup = wantAll || topic === 'sanup' || industry;
+  const wantSimin = wantAll || topic === 'simin';
+
+  const aSanan2 = basis.pick('산업안전보건법', '제2조');
+  const aSanan3 = basis.pick('산업안전보건법', '제3조');
+  const aSanan54 = basis.pick('산업안전보건법', '제54조');
+  const aSanan57 = basis.pick('산업안전보건법', '제57조');
+  const aRule3 = basis.pick('산업안전보건법 시행규칙', '제3조');
+  const aSapa1 = basis.pick('중대재해 처벌 등에 관한 법률', '제1조');
+  const aSapa2 = basis.pick('중대재해 처벌 등에 관한 법률', '제2조');
+  const aSapa3 = basis.pick('중대재해 처벌 등에 관한 법률', '제3조');
+  const aSapa4 = basis.pick('중대재해 처벌 등에 관한 법률', '제4조');
+  const aSapa6 = basis.pick('중대재해 처벌 등에 관한 법률', '제6조');
+
+  const c = MAJOR_CRITERIA;
+  const nq = norm(q);
+  const lawQ = /중대재해처벌법|중처법|중대법/.test(nq);
+  const bullets = [];
+  let headline = '';
+
+  if (industry) {
+    headline = '산업재해는 노무를 제공하는 사람이 업무에 관계되는 건설물·설비·원재료·가스·증기·분진 등에 의하거나 작업 또는 그 밖의 업무로 인하여 사망 또는 부상하거나 질병에 걸리는 것을 말합니다(산업안전보건법 제2조 제1호).';
+    bullets.push('정의의 주어가 "근로자"가 아니라 "노무를 제공하는 사람"이라, 근로기준법상 근로자 외에도 도급·용역 등 계약 형식과 관계없이 노무를 제공하는 사람을 포괄하려는 취지입니다(산업안전보건법 제2조 제1호).');
+    bullets.push('산업재해보상보험법상 "업무상의 재해"는 보험급여 지급 여부를 정하는 별도 개념으로, 인정 기준은 같은 법 제37조(업무상의 재해의 인정 기준)에 있습니다. 산안법상 산업재해 성립과는 요건·판단 절차가 다릅니다.');
+    bullets.push('산업재해 중 산안법 시행규칙 제3조의 기준(사망자 1명 이상 / 3개월 이상 요양 부상자 동시 2명 이상 / 부상자·직업성질병자 동시 10명 이상)에 해당하면 산안법상 "중대재해"가 됩니다.');
+    bullets.push('중대재해처벌법의 "중대산업재해"는 별도 기준(사망자 1명 이상 / 동일한 사고로 6개월 이상 치료 부상자 2명 이상 / 동일한 유해요인으로 직업성 질병자 1년 이내 3명 이상)을 충족한 산업재해입니다(중대재해처벌법 제2조 제2호).');
+    bullets.push('산업재해가 발생하면 사업주는 산안법 제57조에 따라 은폐하지 않고 발생 원인·재발방지 계획을 기록·보고해야 하고, 중대재해는 제54조에 따라 즉시 작업 중지·근로자 대피 등 조치 후 지체 없이 고용노동부장관에게 보고해야 합니다.');
+  } else {
+    headline = wantAll
+      ? (lawQ
+        ? '중대재해처벌법(중대재해 처벌 등에 관한 법률)은 중대재해를 예방하고 시민과 종사자의 생명·신체를 보호하기 위해 사업주·경영책임자등의 안전·보건 확보의무와 처벌을 정한 법률입니다(제1조). 중대재해는 중대산업재해와 중대시민재해로 나뉘고, 그 기준은 제2조에 있습니다.'
+        : '중대재해는 「중대산업재해」와 「중대시민재해」를 말하며(중대재해처벌법 제2조 제1호), 산업안전보건법상 중대재해(제2조 제2호·시행규칙 제3조)와 중대재해처벌법상 중대산업재해(제2조 제2호)는 성립 기준이 서로 다릅니다.')
+      : topic === 'sanup'
+        ? '중대산업재해는 산업재해 중 ① 사망자 1명 이상 ② 동일한 사고로 6개월 이상 치료가 필요한 부상자 2명 이상 ③ 동일한 유해요인에 따른 직업성 질병자가 1년 이내 3명 이상 발생한 재해입니다(중대재해처벌법 제2조 제2호).'
+        : '중대시민재해는 특정 원료·제조물, 공중이용시설·공중교통수단의 설계·제조·설치·관리상 결함으로 ① 사망자 1명 이상 ② 동일한 사고로 2개월 이상 치료가 필요한 부상자 10명 이상 ③ 동일한 원인으로 3개월 이상 치료가 필요한 질병자 10명 이상 발생한 재해입니다(중대재해처벌법 제2조 제3호).';
+    if (wantSanan) {
+      bullets.push(`산업안전보건법상 중대재해(제2조 제2호·시행규칙 제3조) — ① ${c[0].사망} ② ${c[0].부상} ③ ${c[0].질병}. 어느 하나에 해당하면 중대재해입니다.`);
+    }
+    if (wantSanup) {
+      bullets.push(`중대재해처벌법상 중대산업재해(제2조 제2호) — ① ${c[1].사망} ② ${c[1].부상} ③ ${c[1].질병}.`);
+    }
+    if (wantSimin) {
+      bullets.push(`중대재해처벌법상 중대시민재해(제2조 제3호) — ① ${c[2].사망} ② ${c[2].부상} ③ ${c[2].질병}. 중대산업재해에 해당하는 재해는 제외합니다.`);
+    }
+    if (wantAll) {
+      bullets.push('두 기준의 차이 — 산안법은 "동시에" 발생한 부상자·질병자 수(2명·10명)로, 중처법은 "동일한 사고·동일한 유해요인"과 치료기간(6개월, 1년 이내 3명)으로 판단합니다. 산안법상 중대재해라도 중처법상 중대산업재해가 아닐 수 있어, 산안법 제54조 보고와 중처법 처벌은 나눠서 판단해야 합니다.');
+    }
+    if (wantAll || topic === 'sanup') {
+      bullets.push('적용 대상 — 산안법은 모든 사업에 적용하고 유해·위험 정도·사업 종류·상시근로자 수를 고려해 시행령으로 일부 사업을 제외합니다(제3조). 중처법 제2장(중대산업재해)은 상시 근로자 5명 미만 사업·사업장의 사업주(개인사업주)와 경영책임자등에는 적용하지 않아, 상시 5명 이상 사업장부터 적용됩니다(중처법 제3조).');
+    }
+    if (wantAll) {
+      bullets.push('50인 미만 적용 시점 — 중처법 부칙에 따라 상시 50명 미만(건설업은 공사금액 50억원 미만) 사업장도 2024-01-27부터 적용되어, 지금은 상시 5명 이상이면 중대산업재해 규정의 적용 대상입니다.');
+    }
+    if (wantSimin) {
+      bullets.push('중대시민재해 대상 — 공중이용시설(실내공기질 관리법 제3조제1항 시설, 시설물안전법 제2조제1호 시설물, 다중이용업소 중 바닥면적 합계 1천㎡ 이상 등)과 공중교통수단(도시철도차량, 철도차량 중 동력차·객차, 노선 여객자동차운송사업 승합자동차, 여객선, 항공기)이 대상입니다(중대재해처벌법 제2조 제4호·제5호, 시행령이 규모·면적을 정함).');
+      bullets.push('적용 범위 — 중대시민재해는 사업장 상시 근로자 수와 관계없이 적용되고, 중대재해처벌법 제3장에서 사업주·경영책임자등의 의무와 처벌을 정합니다.');
+    }
+    if (wantSanup || wantAll) {
+      bullets.push('발생 시 의무 — 산안법 제54조에 따라 즉시 해당 작업을 중지시키고 근로자를 대피시키는 등 조치를 한 뒤 지체 없이 고용노동부장관에게 보고해야 하고, 중처법 제4조·제5조의 안전·보건 확보의무(도급·용역·위탁 포함)가 함께 적용됩니다.');
+      bullets.push('처벌 — 중처법 제6조: 제4조·제5조를 위반해 사망자 1명 이상의 중대산업재해를 발생시키면 1년 이상 징역 또는 10억원 이하 벌금, 6개월 이상 치료 부상자 2명 이상·직업성질병자 1년 이내 3명 이상이면 7년 이하 징역 또는 1억원 이하 벌금입니다.');
+    }
+  }
+
+  /* 중처법 제2조는 중대산업재해(제2호)·중대시민재해(제3호)가 한 조문에 있어 근거 카드에서 둘로 나눠 보여 준다 */
+  const sapaSplit = (() => {
+    if (!aSapa2) return null;
+    const t = String(aSapa2.text || '');
+    const at = t.search(/(?:^|\s)3\.\s*["“]?중대시민재해/);
+    if (at < 0) return null;
+    const base = { law: aSapa2.law, source: aSapa2.source, '시행일자': aSapa2['시행일자'], urlNo: '제2조' };
+    return [
+      Object.assign({}, base, { no: '제2조 제2호(중대산업재해)', title: '정의', text: t.slice(0, at).trim() }),
+      Object.assign({}, base, { no: '제2조 제3호(중대시민재해)', title: '정의', text: t.slice(at).trim() })
+    ];
+  })();
+  const sapaSanupCard = sapaSplit ? sapaSplit[0] : aSapa2;
+  const sapaSiminCard = sapaSplit ? sapaSplit[1] : aSapa2;
+
+  const order = industry
+    ? [aSanan2, aRule3, aSanan57, aSanan54, aSapa2]
+    : wantAll
+      ? [aSanan2, aRule3, sapaSanupCard, sapaSiminCard, aSanan54, aSapa6]
+      : topic === 'sanup'
+        ? [sapaSanupCard, aSapa3, aSanan54, aSapa6, aRule3]
+        : [sapaSiminCard, aSapa1];
+  const legal = order.map((a) => legalCardFromArticle(a)).filter(Boolean);
+  const links = legal.slice(0, 4).map((l) => ({ label: `${l.law} ${l.article}`, url: l.url, kind: 'law' }));
+
+  const 요약 = {
+    headline,
+    bullets: uniqBy(bullets.map((b) => clip(b, 380)), (b) => b).slice(0, 8),
+    disclaimer: '법령 해석·적용은 원문과 관할 기관 기준으로 최종 판단하세요. KOSHA GUIDE는 법적 강제 의무가 아닌 권고 기준입니다.'
+  };
+
+  const evidence = {
+    질문유형: industry ? '산업재해 정의' : (wantAll ? '중대재해 정의·기준(전반)' : (topic === 'sanup' ? '중대산업재해 정의·기준' : '중대시민재해 정의·기준')),
+    법정정의: [aSanan2, aRule3, aSapa2, aSapa3, aSanan54, aSapa6].filter(Boolean).map((a) => ({
+      법령: a.law, 시행일: a['시행일자'] || '', 조문: a.no, 제목: a.title || '', 본문: clip(a.text, 1000), 출처: a.source
+    })),
+    기준표: MAJOR_CRITERIA,
+    적용대상: '산업안전보건법 제3조 — 모든 사업에 적용하고, 유해·위험 정도·사업 종류·상시근로자 수를 고려해 대통령령(시행령)으로 정하는 사업은 전부·일부 제외. 중대재해처벌법 제3조 — 상시 근로자 5명 미만 사업·사업장의 사업주(개인사업주)와 경영책임자등에게는 제2장(중대산업재해) 규정을 적용하지 않음. 중대시민재해(제3장)는 사업장 규모 제한 없음.',
+    실시간법령조회: basis.liveCount > 0,
+    내장엔진근거: { headline, bullets: 요약.bullets.slice(0, 6) }
+  };
+
+  const hint = industry
+    ? '산업재해의 법적 정의를 묻는 질문입니다. 최근 사고 사례를 나열하지 말고, 산업안전보건법 제2조 제1호의 정의, 산업재해보상보험법상 업무상의 재해와의 차이, 산안법 시행규칙 제3조의 중대재해·중처법 제2조제2호 중대산업재해와의 관계를 정리하세요. <근거>에 있는 조문만 인용하세요.'
+    : '중대재해의 법적 정의·기준을 묻는 질문입니다. 최근 사고 사례를 나열하지 마세요. 산업안전보건법상 중대재해(제2조 제2호·시행규칙 제3조)와 중대재해처벌법상 중대산업재해·중대시민재해(제2조 제2호·제3호)의 기준을 표로 정리하고, 적용 대상(상시 5명 이상)과 두 기준의 차이를 설명하세요. <근거>에 있는 조문만 인용하고 사고 사례는 쓰지 마세요.';
+
+  const notes = [];
+  if (basis.liveCount < basis.tried) notes.push('일부 법령은 국가법령정보센터 실시간 조회가 되지 않아 2026-12-11에 확인한 현행 조문 본문으로 답변했습니다.');
+
+  const out = {
+    ok: true,
+    question: q,
+    intent: ['law'],
+    keywords: industry ? ['산업재해'] : ['중대재해', '중대산업재해', '중대시민재해'],
+    topics: [],
+    answer: 요약,
+    legal,
+    kosha: [],
+    chem: [],
+    term: null,
+    accidents: [],
+    lessons: [],
+    briefings: [],
+    links: uniqBy(links, (l) => l.url).slice(0, 6),
+    tabs: [{ label: '법규·조문 검색', tab: 'laws', q: industry ? '산업재해' : '중대재해' }],
+    engine: 'builtin',
+    liveLaw: basis.liveCount > 0,
+    definition: true,
+    notes,
+    generatedAt: new Date().toISOString()
+  };
+
+  const g = await geminiAnswer(q, evidence, 요약, hint);
+  if (g && g.markdown) {
+    out.answer.markdown = g.markdown;
+    out.engine = 'gemini';
+    out.llm = { provider: 'gemini', model: g.model, ms: g.ms, truncated: !!g.truncated };
+  } else {
+    out.engine = 'builtin';
+    out.llm = { provider: 'builtin', fallback: !!(g && g.failed), reason: (g && g.reason) || '' };
+    notes.push('AI 정리(Gemini)가 응답하지 않아 내장 엔진이 국가법령정보센터 조문 본문으로 답변했습니다.');
+  }
+  return out;
+}
+
 async function answer(question) {
   const q = String(question || '').trim();
 
@@ -1686,6 +1997,12 @@ async function answer(question) {
   const tokens = tokenize(q);
   const terms = expandTerms(tokens);
   const nq = norm(q);
+
+  /* 중대재해·산업재해의 정의·기준 질문 — 사고 사례 목록보다 법정 정의 조문을 먼저 답한다.
+     '중대재해란'이 「끼임·떨어짐…」 사고 목록으로 빠지던 문제의 입구 차단. */
+  const defTopic = majorAccidentKind(q)
+    || (isDefinitionQuestion(q) && /산업재해/.test(nq) && nq.length <= 24 ? 'industry' : null);
+  if (defTopic) return answerLegalDefinition(q, defTopic);
 
   /* 질문에 직접 적힌 법령 이름 — 지목된 법령의 조문만 근거로 삼는 기준이 된다 */
   const named = namedLawsIn(q);
@@ -1721,7 +2038,9 @@ async function answer(question) {
   }
 
   const wantChem = chemHits.length > 0 || hasAny(q, ['화학물질', 'msds', '물질안전보건자료', '노출기준', '유해물질', '독성', '취급']);
-  const wantAccident = hasAny(q, ['사고', '사례', '재해', '화재', '폭발', '누출', '끼임', '떨어짐', '추락', '질식', '사망', '부상']);
+  /* '~란·~이란·정의' 질문은 용어의 뜻을 묻는 것이라, 질문 제목에 '재해·사고'가 들어 있어도 사고 사례를 앞세우지 않는다 */
+  const definitionQ = isDefinitionQuestion(nq);
+  const wantAccident = !definitionQ && hasAny(q, ['사고', '사례', '재해', '화재', '폭발', '누출', '끼임', '떨어짐', '추락', '질식', '사망', '부상']);
   const wantKosha = hasAny(q, ['kosha', '지침', '가이드', '기술지침', '권고']);
   const wantLaw = !!focus || !!pst || hasAny(q, ['법', '조문', '조', '규칙', '기준', '의무', '주기', '점검', '검사', '허가', '신고', '교육', '평가', '측정', '설치', '보고', '규정'])
     || topics.length > 0 || MANAGED_SUBSTANCE_RE.test(q);
