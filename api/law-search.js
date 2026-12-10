@@ -176,6 +176,11 @@ const DOMAIN_LAWS = [
   { re: /석면/, laws: ['석면안전관리법'] },
   { re: /화학물질|MSDS|화관법|물질안전보건자료|유독물질|인체등유해성물질|유해화학물질/i, laws: ['화학물질관리법'] },
   { re: /위험물/, laws: ['위험물안전관리법'] },
+  /* 지정수량·규정수량 — 위험물안전관리법 시행령 별표 1이 지정수량을 정하고 법 제2·4~6조가 그 수량을 쓴다.
+     본문검색(law.go.kr) 결과는 법령명 가나다순이라 'ㄱ' 법령만 잡히므로 법령을 직접 지정한다. */
+  { re: /지정\s*수량/, laws: ['위험물안전관리법', '위험물안전관리법 시행령', '위험물안전관리법 시행규칙'] },
+  /* 규정수량 — 화학물질관리법 시행규칙 별표 3의2(사고대비물질 규정수량)의 용어 */
+  { re: /규정\s*수량/, laws: ['화학물질관리법', '화학물질관리법 시행규칙'] },
   /* 보유공지·안전거리 — 너비는 위험물안전관리법 시행규칙 별표 4·5·6·11에 있고, 조문(제28~35조)은
      "별표 4와 같다"고만 적으므로 시행규칙 본문을 함께 조회한다. */
   { re: /보유\s*공지|공지\s*너비|이격\s*거리|방유제|안전\s*거리/, laws: ['위험물안전관리법 시행규칙', '위험물안전관리법'] },
@@ -522,6 +527,16 @@ const CONCEPT_PRIORITY = [
     keys: [
       ['위험물안전관리법 시행규칙', ['제28조', '제30조', '제29조', '제35조']],
       ['산업안전보건기준에 관한 규칙', ['제271조', '제272조']]
+    ]
+  },
+  /* 지정수량 — 시행령 제3조(위험물의 지정수량)가 수량표를 정하고, 법 제2조(정의)·제5조(저장·취급 제한)·
+     제6조(시설 설치)가 그 수량을 기준으로 쓴다. */
+  {
+    re: /지정\s*수량/,
+    keys: [
+      ['위험물안전관리법 시행령', ['제3조', '제4조', '제5조']],
+      ['위험물안전관리법', ['제2조', '제5조', '제6조', '제4조']],
+      ['위험물안전관리법 시행규칙', ['제28조', '제30조']]
     ]
   },
   /* 과산화물 — 한 법령이 독점하지 않도록 위험물안전관리법 → 산안규칙 → 시행규칙 → 화관법 순으로 번갈아 놓는다.
@@ -1096,6 +1111,37 @@ function scoreArticle(a, q, terms, core, law, conceptCore, target) {
 }
 
 async function searchKorean(q, notes) {
+  /* 조문 번호만 입력한 경우('제5조') — 어느 법령인지 알 수 없어 조문 추출이 늘 0건이었다.
+     산업안전보건법·안전보건규칙의 그 조문을 대표로 보여 주고, 법령명을 함께 입력하도록 안내한다. */
+  const refOnly = String(q || '').replace(/\s+/g, '').match(/^(?:제)?(\d{1,4})조(?:의(\d{1,2}))?$/);
+  if (refOnly) {
+    const noLabel = '제' + refOnly[1] + '조' + (refOnly[2] ? '의' + Number(refOnly[2]) : '');
+    const out = [];
+    for (const name of ALWAYS_LAWS) {
+      let law = null;
+      try { law = await resolveLawByName(name); } catch (e) { law = null; }
+      if (!law) continue;
+      let arts = [];
+      try { arts = parseArticles(await fetchLawXml(law)); } catch (e) { arts = []; }
+      const a = arts.find((x) => normKO(x.no) === normKO(noLabel));
+      if (!a) continue;
+      const hier = lawHier(law);
+      const keyClauses = pickKeyClauses(a.items, [], 3);
+      if (!keyClauses.length && a.text) keyClauses.push({ label: '', text: a.text.slice(0, 260) });
+      out.push({
+        law: law.name, lawId: law.id, kind: law.kind, ministry: law.ministry, eff: law.eff,
+        hier: hier.h, hierLabel: hier.label, no: a.no, title: a.title || a.no,
+        excerpt: makeExcerpt(keyClauses[0].text, [noLabel], 260),
+        keyClauses, figures: figuresOf(a.text),
+        url: articleUrl(law.name, a.no) || lawUrl(law), score: 40
+      });
+    }
+    notes.push('조문 번호만으로 조회했습니다. 법령명을 함께 입력하면(예: 「산업안전보건법 ' + noLabel + '」) 그 법령의 조문으로 바로 찾습니다.');
+    if (out.length) return out;
+    notes.push('법령명 없이 ' + noLabel + '만으로는 해당 조문을 찾지 못했습니다.');
+    return out;
+  }
+
   const rawWords = String(q).split(/[\s,·/]+/).map(normKO).filter((t) => t && t.length >= 2);
   /* 붙여 쓴 복합명사도 띄어 쓴 검색어와 같은 토큰을 갖게 한다(단기간작업 → 단기간 + 단기간작업) */
   const headWords = rawWords.flatMap((w) => koCompoundHeads(w).map(normKO));
@@ -1144,7 +1190,8 @@ async function searchKorean(q, notes) {
     picks.push(l);
   });
 
-  const results = await Promise.allSettled(picks.slice(0, maxPicks).map(async (law) => {
+  /* 한 법령의 조문을 점수화해 카드로 만든다 — 첫 조회가 0건이면 핵심 법령을 더 훑는 2차 조회에도 같은 함수를 쓴다 */
+  const collectLaw = async (law) => {
     const xml = await fetchLawXml(law);
     const arts = parseArticles(xml);
     const scored = [];
@@ -1196,19 +1243,37 @@ async function searchKorean(q, notes) {
         score: s
       };
     });
-  }));
+  };
+
+  const results = await Promise.allSettled(picks.slice(0, maxPicks).map((law) => collectLaw(law)));
 
   const out = [];
   const seen = new Set();
-  results.forEach((r) => {
-    if (r.status !== 'fulfilled') return;
-    r.value.forEach((x) => {
+  const pushCards = (rows) => {
+    (rows || []).forEach((x) => {
       const k = x.law + '|' + x.no;
       if (seen.has(k)) return;
       seen.add(k);
       out.push(x);
     });
+  };
+  results.forEach((r) => {
+    if (r.status !== 'fulfilled') return;
+    pushCards(r.value);
   });
+
+  /* 2차 조회 — 본문검색이 돌려준 법령 목록은 법령명 가나다순이라 알파벳 앞쪽 법령만 잡힌다.
+     그래서 '지정수량'처럼 여러 법령이 쓰는 말은 조문이 하나도 안 나올 수 있다.
+     이때는 EHS 핵심 법령(산안법·위험물법·화관법 등)을 직접 훑어 실제 조문을 채운다. */
+  if (!out.length && !target) {
+    const tried = new Set(picks.map((p) => normKO(p.name)));
+    const extraNames = CORE_LAWS.filter((n) => !tried.has(normKO(n))).slice(0, 10);
+    const extraLaws = (await Promise.all(extraNames.map((n) => resolveLawByName(n).catch(() => null)))).filter(Boolean);
+    if (extraLaws.length) {
+      const res2 = await Promise.allSettled(extraLaws.map((law) => collectLaw(law)));
+      res2.forEach((r) => { if (r.status === 'fulfilled') pushCards(r.value); });
+    }
+  }
 
   if (!out.length) {
     notes.push(laws.length

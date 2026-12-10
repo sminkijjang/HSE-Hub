@@ -1725,12 +1725,13 @@ const HU = (function () {
     let total = 0;
     document.querySelectorAll('#calcRows .calc-row').forEach((r, i) => {
       const row = state.calc[i] || {};
-      const qty = parseFloat(row.qty) || 0;
+      /* 음수(-50)는 배수를 -0.13배로 만들어 판정과 모순되므로 0으로 본다 */
+      const qty = Math.max(0, parseFloat(row.qty) || 0);
       const dEl = r.querySelector('.d');
       const bEl = r.querySelector('.b');
       let ratio = 0;
       if (row.sel === 'custom') {
-        const base = parseFloat(row.base) || 0;
+        const base = Math.max(0, parseFloat(row.base) || 0);
         if (dEl) dEl.textContent = base ? base.toLocaleString('ko-KR') + ' ' + (row.unit || 'kg') : '지정수량';
         ratio = base ? qty / base : 0;
         bEl.textContent = base ? ratio.toFixed(2) : '—';
@@ -1781,8 +1782,31 @@ const HU = (function () {
   function persistCalc() { store(LS_CALC, state.calc); }
 
   function onCalcSelect(i, v) { if (!state.calc[i]) return; state.calc[i].sel = v; renderCalc(); persistCalc(); }
-  function onCalcQty(i, v) { if (!state.calc[i]) return; state.calc[i].qty = v; calcAll(); persistCalc(); }
-  function onCalcBase(i, v) { if (!state.calc[i]) return; state.calc[i].base = v; calcAll(); persistCalc(); }
+  /* 음수 입력은 0으로 되돌린다 — 그대로 두면 배수 합계가 음수로 표시되고 판정 문구와 모순된다 */
+  function nonNegative(v) {
+    if (v === '' || v == null) return '';
+    const n = parseFloat(v);
+    return isFinite(n) && n < 0 ? '0' : v;
+  }
+  function setRowInput(i, cls, val) {
+    const row = document.querySelectorAll('#calcRows .calc-row')[i];
+    const el = row && row.querySelector(cls);
+    if (el && el.value !== val) el.value = val;
+  }
+  function onCalcQty(i, v) {
+    if (!state.calc[i]) return;
+    const val = nonNegative(v);
+    state.calc[i].qty = val;
+    if (val !== v) setRowInput(i, '.qty', val);
+    calcAll(); persistCalc();
+  }
+  function onCalcBase(i, v) {
+    if (!state.calc[i]) return;
+    const val = nonNegative(v);
+    state.calc[i].base = val;
+    if (val !== v) setRowInput(i, '.cbase', val);
+    calcAll(); persistCalc();
+  }
   function onCalcUnit(i, v) { if (!state.calc[i]) return; state.calc[i].unit = v; calcAll(); persistCalc(); }
   function addCalcRow() {
     if (state.calc.length >= 20) { toast('한 번에 20개 품목까지 계산할 수 있습니다.', 'warn'); return; }

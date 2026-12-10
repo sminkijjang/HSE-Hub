@@ -237,6 +237,84 @@ CHEM.substances.forEach((s) => {
   });
 });
 
+/* HSE 어휘 색인 — 질문의 한 단어가 HSE 영역에서 쓰이는 말인지 판단한다.
+   '오늘·날씨' 같은 일반어를 법령 본문검색 검색어로 쓰거나 근거 카드의 연결고리로 인정하던 문제를 막는다. */
+const DOMAIN_VOCAB = (() => {
+  const parts = [];
+  (LAWS.laws || []).forEach((l) => {
+    parts.push(l.name || '', l.short || '', l.summary || '');
+    (l.articles || []).forEach((a) => parts.push(a.title || '', a.point || '', a.target || '', (a.tags || []).join(' ')));
+  });
+  (LAWS.topics || []).forEach((t) => {
+    parts.push(t.label || '', t.headline || '', (t.keywords || []).join(' '), (t.summary || []).join(' '));
+  });
+  (LAWS.intl || []).forEach((x) => parts.push(String((x && (x.name || x.title)) || '')));
+  (KOSHA.guides || []).forEach((g) => parts.push(g.name || ''));
+  (CHEM.substances || []).forEach((s) => parts.push(s.ko || '', s.en || '', (s.aliases || []).join(' ')));
+  (PST.terms || []).forEach((t) => parts.push(t.label || '', (t.aliases || []).join(' '), t.definition || ''));
+  (HSE.briefings || []).forEach((b) => parts.push(b.title || '', b.category || '', (b.tags || []).join(' ')));
+  (HSE.recentAccidents || []).forEach((a) => parts.push(a.title || '', a.type || '', a.industry || ''));
+  (HSE.lessons || []).forEach((x) => parts.push(x.title || '', (x.tags || []).join(' ')));
+  return norm(parts.join(' '));
+})();
+
+/** 이 말이 HSE 법령·기술기준·물질에서 실제로 쓰이는 말인가 */
+function inDomainVocab(term) {
+  const n = norm(term);
+  return n.length >= 2 && DOMAIN_VOCAB.indexOf(n) > -1;
+}
+
+/* HSE 질문의 검색어로 쓰면 안 되는 말 — 시간·날씨·지명처럼 법령 본문에 우연히 들어 있는 일반어.
+   (이 말로 law.go.kr 본문검색을 걸면 「국가보훈 기본법」 같은 무관한 법령이 결과로 온다) */
+const NON_DOMAIN = new Set([
+  '오늘', '어제', '내일', '모레', '지금', '오전', '오후', '아침', '저녁', '점심', '날짜', '요일', '시간',
+  '날씨', '기온', '강수', '비', '눈', '바람', '습도', '미세먼지', '초미세먼지', '황사', '대기질',
+  '서울', '부산', '대구', '인천', '광주', '대전', '울산', '세종', '제주', '경기', '강원', '충북', '충남', '전북', '전남', '경북', '경남',
+  '뭐', '뭐야', '어때', '어떄', '얼마', '누구', '언제', '어디'
+]);
+
+/** 실시간 법령 본문검색 검색어로 쓸 수 있는 말인가 */
+function isLiveQueryTerm(term) {
+  const n = norm(term);
+  return n.length >= 2 && !NON_DOMAIN.has(n) && inDomainVocab(n);
+}
+
+/* 근거 카드 관련도 판정 — 질문 핵심어와 겹치지 않는 조문은 근거에서 뺀다.
+   (법령 본문검색이 '오늘' 같은 흔한 말에 걸려 「국가보훈 기본법」을 끌어오던 문제) */
+function legalCoreTerms(terms) {
+  const out = [];
+  (terms || []).forEach((t) => {
+    const n = norm(t);
+    if (n.length < 2 || STOP.has(n) || WEAK.has(n)) return;
+    if (out.indexOf(n) === -1) out.push(n);
+  });
+  return out;
+}
+
+/** 2글자 일반어(오늘·서울·날씨)는 근거 연결고리로 인정하지 않는다 — 2글자여도 석면·조도·소음 같은 HSE 말은 인정 */
+function isSpecificTerm(n) {
+  if (!n || n.length < 2) return false;
+  return !NON_DOMAIN.has(n);
+}
+
+function legalCardRelevant(r, ctx) {
+  const core = (ctx && ctx.core) || [];
+  if (!core.length) return true;
+  /* 주제 요약·용어 사전 큐레이션(검색어 매칭 표시가 없는 것)은 그 주제의 근거이므로 그대로 둔다 */
+  if (r.source === 'curation' && !(r.matched && r.matched.length)) return true;
+  if (ctx.namedFams && ctx.namedFams.has(lawFamily(r.law))) return true;
+  const titleN = norm(r.title);
+  const bodyN = norm([r.title, r.point, r.note, r.target].join(' '));
+  const matchedN = (r.matched || []).map(norm);
+  return core.some((t) => {
+    if (!isSpecificTerm(t)) return false;
+    if (titleN.indexOf(t) > -1) return true;
+    if (matchedN.indexOf(t) > -1) return true;
+    /* 본문만 걸린 경우 — HSE 어휘에 있는 말만(‘오늘’처럼 흔한 말은 제목에 있을 때만) */
+    return inDomainVocab(t) && bodyN.indexOf(t) > -1;
+  });
+}
+
 /* 질문에서 빼야 하는 조사·어미·요청 표현 — 검색어로 쓰면 엉뚱한 조문에 걸린다. */
 const STOP = new Set([
   '알려', '알려줘', '알려주세요', '알려주십시오', '설명', '설명해', '설명해줘', '설명해주세요', '정리', '정리해', '정리해줘', '정리해주세요',
@@ -494,6 +572,27 @@ const DUTY_CONCEPTS = [
 
 function dutyConcept(q) {
   return conceptOf(DUTY_CONCEPTS, q);
+}
+
+/* 산업안전지도사·산업보건지도사 — 자격·시험·응시자격.
+   법 제142조(직무)·제143조(자격 및 시험)·제144조(부정행위자 제재)·제145조(등록),
+   시행령 제101~105조(직무·업무영역·자격시험 실시·일부면제·합격자 결정)가 근거다.
+   이 개념을 잡아 두면 '안전관리자의 자격'(시행령 제17조)·타워크레인의 지지·유사명칭 사용 금지처럼
+   '산업안전지도사'라는 글자만 스친 조문이 근거 카드에 섞이지 않는다. */
+const GISA_CONCEPTS = [
+  {
+    re: /산업안전지도사|산업보건지도사|지도사\s*(?:자격|시험|응시|등록|면제)/,
+    live: '산업안전지도사',
+    keys: [
+      ['산업안전보건법', ['제143조', '제144조', '제142조', '제145조']],
+      ['산업안전보건법 시행령', ['제103조', '제104조', '제105조', '제101조', '제102조']]
+    ],
+    kosha: []
+  }
+];
+
+function gisaConcept(q) {
+  return conceptOf(GISA_CONCEPTS, q);
 }
 
 /* 법정 안전보건교육 — '안전교육주기'처럼 현장에서 쓰는 말은 법령 본문에 그대로 없습니다.
@@ -1449,6 +1548,8 @@ const GEMINI_SYSTEM = [
   '7. 질문이 개념·법령 간 관계·실무 비교(예: "근로기준법과 산업안전보건법의 관계")일 때는 억지로 "수치·배수별 기준" 표를 만들지 말고, 질문 의도에 맞게 일반법(근로기준법)과 특별법(산업안전보건법)의 관계, 적용 대상·목적 차이, 상호 연계(근로기준법 제76조의 위임, 산업안전보건법 제2조·제3조·제28조 등 근거에 있는 조문)를 명확하게 정리한다.',
   '8. "근거: …" 줄도 실제로 답변에 인용한 관련 법령·지침만 적고, 무관한 조문은 쓰지 않는다.',
   '9. 한국어로만 쓴다. 한자·중국어·일본어 글자나 외국어 단어를 섞지 않는다(예: "유해气体" → "유해가스").',
+  /* 수식은 화면(agent.js mdToHtml)이 LaTeX을 렌더하지 않아 `$\frac{Q_1}{D_1}$`가 그대로 보였다 — 일반 문자로 쓰게 한다 */
+  '10. 수식은 LaTeX로 쓰지 않는다. `$`, `$$`, `\\(`, `\\frac`, `\\Sigma`, `\\times`, `_{}` 같은 문법을 쓰지 말고 "배수 합계 = Q1/D1 + Q2/D2 + …", "Σ(Q/D)"처럼 일반 문자·유니코드로 적는다. 계산 예는 "250 L ÷ 200 L = 1.25배"처럼 한 줄로 쓴다.',
   '',
   '[출력 형식] 마크다운',
   '- 첫 1~3문장: 핵심 결론(무엇이 기준이고 어느 법령·조문인지).',
@@ -1523,6 +1624,37 @@ async function geminiCall(model, prompt, timeoutMs) {
   }
 }
 
+/* LaTeX 수식이 `$배수 합계(\Sigma) = \frac{Q_1}{D_1} + …$`처럼 원문으로 노출되던 문제.
+   프롬프트로 막고도 Gemini가 수식을 쓰는 경우가 있어 서버에서 한 번 더 일반 문자로 바꿔 내보낸다. */
+function stripLatex(src) {
+  let s = String(src == null ? '' : src);
+  if (!/[\\$]/.test(s)) return s;
+  /* 문서 어딘가에 LaTeX 명령이 있으면 $...$는 모두 수식으로 본다($Q$·$D$ 같은 한 글자 수식) */
+  const mathDoc = /\\[A-Za-z]|\$\$/.test(s);
+  s = s.replace(/\\\\\s*\n/g, '\n');
+  s = s.replace(/\$\$([\s\S]*?)\$\$/g, ' $1 ');
+  s = s.replace(/\\\[([\s\S]*?)\\\]/g, ' $1 ');
+  s = s.replace(/\\\(([\s\S]*?)\\\)/g, ' $1 ');
+  /* $…$는 안에 수식 기호가 있을 때만 벗긴다(가격 표기의 $는 건드리지 않는다) */
+  s = s.replace(/\$([^$\n]{1,160}?)\$/g, (m, inner) => {
+    const mathy = mathDoc || /[\\^_{}=+]/.test(inner) || /^[A-Za-z][A-Za-z0-9_^]*$/.test(inner.trim());
+    return mathy ? ' ' + inner + ' ' : m;   /* '$5 … $10' 같은 가격 표기는 건드리지 않는다 */
+  });
+  for (let i = 0; i < 3; i++) s = s.replace(/\\[dt]?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g, '($1)/($2)');
+  s = s.replace(/\\[dt]?frac\s*([^\s{]+)\s*([^\s}]+)/g, '$1/$2');
+  const greek = {
+    Sigma: 'Σ', sigma: 'σ', alpha: 'α', beta: 'β', gamma: 'γ', delta: 'δ', Delta: 'Δ', pi: 'π',
+    times: '×', cdot: '·', div: '÷', leq: '≤', le: '≤', geq: '≥', ge: '≥', neq: '≠', ne: '≠',
+    approx: '≈', sum: 'Σ', infty: '∞', pm: '±', mp: '∓', to: '→', rightarrow: '→',
+    dots: '…', ldots: '…', cdots: '…', quad: ' ', qquad: ' '
+  };
+  s = s.replace(/\\([A-Za-z]+)/g, (m, name) => (greek[name] !== undefined ? greek[name] : ''));
+  s = s.replace(/[_^]\{([^{}]*)\}/g, '$1').replace(/[_^]([A-Za-z0-9])/g, '$1');
+  s = s.replace(/[{}]/g, '');
+  s = s.replace(/[ \t]{2,}/g, ' ').replace(/[ \t]+\n/g, '\n');
+  return s;
+}
+
 async function geminiAnswer(question, evidence, builtin, typeHint) {
   if (!process.env.GEMINI_API_KEY) return { failed: true, reason: 'no_key' };
   const started = Date.now();
@@ -1540,7 +1672,7 @@ async function geminiAnswer(question, evidence, builtin, typeHint) {
       if (left2 > 3000) r = await geminiCall(model, prompt, Math.min(12000, left2));
     }
     if (r.ok && r.text.length >= 80) {
-      return { markdown: r.text, model, ms: Date.now() - started, truncated: !!r.truncated };
+      return { markdown: stripLatex(r.text), model, ms: Date.now() - started, truncated: !!r.truncated };
     }
     lastErr = model + ' ' + (r.status || '') + ' ' + (r.reason || '');
   }
@@ -2027,9 +2159,11 @@ async function answer(question) {
   const env = envConcept(q);
   /* 선임·자격(보건관리자·안전관리자 등) — 시행령 별표 조문으로 바로 이어진다 */
   const duty = edu ? null : dutyConcept(q);
-  const focus = env || health || duty;
+  /* 산업안전지도사·산업보건지도사(자격·시험·응시자격) — 법 제142~145조·시행령 제101~105조만 근거로 쓴다 */
+  const gisa = (edu || duty) ? null : gisaConcept(q);
+  const focus = env || health || duty || gisa;
   /* 선임·자격 질문은 주제 요약(가스 3법 등)을 끌어오지 않는다 — 법·시행령 조문이 답이다 */
-  if (duty || env) topics.length = 0;
+  if (duty || env || gisa) topics.length = 0;
 
   /* 전문용어 사전 매칭 — 화학물질·구체 설비 질문은 기존 경로를 우선하고, 용어 자체를 물었을 때만 앞세운다 */
   const pstHits = detectProcessTerm(q);
@@ -2037,7 +2171,7 @@ async function answer(question) {
 
   /* 개념·법령 관계 질문 — 수치표가 아니라 법령 사이의 관계를 설명할 질문.
      도급 '관계'처럼 다른 뜻으로 쓰인 경우를 피해, 법령 이름이 둘 이상이거나 일반법·특별법을 직접 물을 때만 탄다. */
-  const relationQ = !pst && !chemHits.length && !env && !edu && !health && !duty && !clearance
+  const relationQ = !pst && !chemHits.length && !env && !edu && !health && !duty && !gisa && !clearance
     && ((named.length >= 2 && RELATION_RE.test(nq))
       || (named.length >= 1 && /(법령|법률|법)(간|사이)의?관계|일반법|특별법/.test(nq)));
   if (relationQ) {
@@ -2069,6 +2203,7 @@ async function answer(question) {
   const autoLegal = uniqBy(legal.concat(searchArticles(articleTerms)), (r) => norm(r.law) + '|' + norm(r.article));
   /* 건강진단·건강상담·선임·자격은 개념 조문을 앞에 놓는다 — 주제 요약(작업환경측정·보호구)이 먼저 오지 않게 */
   if (duty) legal = healthLegal(duty);
+  else if (gisa) legal = healthLegal(gisa);
   else if (env) legal = uniqBy(healthLegal(env).concat(autoLegal), (r) => norm(r.law) + '|' + norm(r.article));
   else if (edu) legal = uniqBy(healthLegal(edu).concat(autoLegal), (r) => norm(r.law) + '|' + norm(r.article));
   else if (health) legal = uniqBy(healthLegal(health).concat(autoLegal), (r) => norm(r.law) + '|' + norm(r.article));
@@ -2134,7 +2269,9 @@ async function answer(question) {
   const inQuestion = phrases.filter((t) => nq.indexOf(norm(t)) > -1);
   if (inQuestion.length) phrases.splice(0, phrases.length, ...inQuestion);
   const specificInQuery = specificCompoundsIn(q);
-  let liveQuery = specificInQuery[0] || phrases[0] || tokens[0] || '';
+  /* 마지막 대체 검색어는 HSE 영역 말일 때만 — '오늘·날씨' 같은 일반어로 법령 본문검색을 걸면
+     엉뚱한 법령(국가보훈 기본법)이 근거로 붙는다. */
+  let liveQuery = specificInQuery[0] || phrases[0] || tokens.find((t) => isLiveQueryTerm(t)) || '';
   /* 용어 사전에 적어 둔 한글 검색어로 실시간 조문을 찾는다(BLEVE → 안전밸브·폭발위험장소 등) */
   if (pst && pst.liveQuery) liveQuery = pst.liveQuery;
   /* 건강진단·건강상담·선임·자격·법정교육은 법령 원문 용어로 실시간 조문을 조회한다(특수검진 → 특수건강진단) */
@@ -2167,6 +2304,14 @@ async function answer(question) {
         const keep = /관리자|책임자|감독자|자격|선임|산업보건의/;
         legal = legal.filter((r) => (r.source === 'curation'
           ? duty.keys.some((k) => norm(k.law) === norm(r.law) && norm(k.no) === norm(r.article))
+          : keep.test(String(r.title || ''))));
+      }
+      /* 지도사 자격·시험도 제목이 지도사·시험인 조문만 — '산업안전지도사' 글자만 본문에 스친
+         타워크레인 지지(산안규칙 제142조)·유사명칭 사용 금지를 빼기 */
+      if (gisa) {
+        const keep = /지도사|자격시험|응시|면제|합격/;
+        legal = legal.filter((r) => (r.source === 'curation'
+          ? gisa.keys.some((k) => norm(k.law) === norm(r.law) && norm(k.no) === norm(r.article))
           : keep.test(String(r.title || ''))));
       }
       /* 같은 지침이면 초록(excerpt)이 있는 실시간 항목을 남긴다 */
@@ -2252,6 +2397,19 @@ async function answer(question) {
     if (kept.length) legal = kept;
   }
 
+  /* 관련도 필터 — 실시간 법령 본문검색을 질문의 일반 단어로 걸었을 때만 적용한다.
+     용어사전·개념·법령명처럼 질문이 검색어를 정한 경우(pst·focus·named)는 그 근거를 그대로 쓰고,
+     흔한 말에 걸려 온 무관한 조문(예: '오늘' → 국가보훈 기본법 제2조)만 걸러 낸다. */
+  const liveConstrained = !!(pst || focus || edu || named.length || specificInQuery.length || MANAGED_SUBSTANCE_RE.test(q));
+  if (legal.length && !liveConstrained) {
+    const coreTerms = legalCoreTerms(terms.concat(tokens));
+    const ctx = { core: coreTerms, namedFams: new Set(named.map((n) => lawFamily(n.name))) };
+    const kept = legal.filter((r) => legalCardRelevant(r, ctx));
+    if (kept.length) legal = kept;
+    else if (focus || edu || clearance) legal = legal.slice(0, 4);
+    else legal = [];
+  }
+
   legal = legal.slice(0, (focus || edu || clearance) ? 8 : 6);
   kosha = kosha.slice(0, (pst || focus) ? 5 : 4);
   /* 건강진단·건강상담·선임·자격 답변에는 폐지 지침을 섞지 않는다 */
@@ -2302,6 +2460,13 @@ async function answer(question) {
     const alias = /대기/.test(q) ? '대기관리자' : (/수질/.test(q) ? '수질관리자' : '환경기술인');
     headline = `현장에서 '${alias}'라 부르는 자격은 법령상 '환경기술인'이며, ${l0.law} ${l0.article}(${l0.title || ''})${josa(l0.article, '이', '가')} 사업장별 환경기술인 선임과 자격기준을 정하고`
       + (a0 ? ` 구체적 자격기준은 ${a0.label}(${a0.title})에 있습니다.` : ' 구체적 자격기준은 시행령 별표에 있습니다.');
+  } else if (gisa && legal.length) {
+    /* 산업안전지도사·산업보건지도사 — '안전관리자 자격' 같은 무관 조문 대신 자격·시험 조문을 먼저 */
+    const l0 = legal[0];
+    const askQual = /응시|자격|시험/.test(q);
+    headline = `${askQual ? '지도사 응시·자격 기준' : '지도사 제도'}은 ${l0.law} ${l0.article}(${l0.title || ''})`
+      + (legal[1] ? `·${legal[1].law} ${legal[1].article}(${legal[1].title || ''})` : '')
+      + '에 있습니다. 법에 학력·경력 등 별도 응시자격 제한은 두지 않았고, 시험과목·면제 범위는 시행령 별표 32에 있습니다.';
   } else if (legal.length) {
     /* 주제 요약 없이 조문 근거로 답하는 경우 — 첫 조문과 KOSHA 지침을 먼저 제시 */
     const l0 = legal[0];
@@ -2344,6 +2509,12 @@ async function answer(question) {
       const fig = (l.figures || []).length ? ' [기준: ' + l.figures.slice(0, 3).join(', ') + ']' : '';
       bullets.push(`${l.law} ${l.article} ${l.title} — ${clip(l.point || l.note, 200)}${fig}`);
     });
+  }
+
+  /* 근거가 하나도 없는 질문 — HSE 범위 밖이라는 점을 정직하게 알린다 */
+  if (!headline && !legal.length && !kosha.length && !chems.length && !accidents.length && !pst) {
+    headline = '이 질문에 해당하는 HSE 법령·기준·물질 근거를 찾지 못했습니다.';
+    notes.push('HSE-Hub는 산업안전·보건·환경 법령과 기술기준을 다룹니다. 질문에 법령명·물질명·설비명을 넣으면 근거 조문을 찾습니다.');
   }
 
   /* 별표 원문(환경기술인 자격 등)이 있으면 1~5종 기준을 먼저 보여 준다 */

@@ -67,6 +67,55 @@ for (const s of CHEM.substances) {
   }
 }
 
+/* 이름 비교용 단어 분해 — 'sodium perchlorate' → [sodium, perchlorate]
+   (부분일치는 글자 겹침이 아니라 단어 단위로 본다) */
+function words(s) {
+  return String(s == null ? '' : s)
+    .toLowerCase()
+    .replace(/[()\[\]{}·ㆍ・,;]/g, ' ')
+    .replace(/－|–|—/g, ' ')
+    .split(/[^a-z0-9-]+/)
+    .map((w) => w.replace(/^-+|-+$/g, ''))
+    .filter(Boolean);
+}
+
+function hasWordSeq(hay, needle) {
+  if (!Array.isArray(hay) || !Array.isArray(needle)) return false;
+  if (!needle.length || needle.length > hay.length) return false;
+  for (let i = 0; i + needle.length <= hay.length; i++) {
+    let ok = true;
+    for (let j = 0; j < needle.length; j++) {
+      if (hay[i + j] !== needle[j]) { ok = false; break; }
+    }
+    if (ok) return true;
+  }
+  return false;
+}
+
+/* 부분일치 판정
+   ★ 짧은 영문 약어·코드(PERC·PCE·AN·TEA·PO)는 입력의 한 단어와 정확히 같을 때만 인정한다.
+     글자 겹침만 보면 'sodium perchlorate'의 perc, 'methyl isocyanate'의 an 처럼
+     전혀 다른 물질의 규제값(함량기준·지정수량·노출기준)이 표시된다. */
+function partialKeyHit(rawInput, nInput, rawKey, nKey) {
+  if (!nKey) return false;
+  if (/[가-힣]/.test(nInput)) {
+    /* 한글은 입력어 안에 수록명이 들어 있으면 인정 — 2글자 이름(염소)이 '과염소산나트륨'에 걸리지 않도록 3자 이상만 */
+    if (nKey.includes(nInput) || (nInput.includes(nKey) && nKey.length >= 3)) return true;
+    /* '벤젠 30%'처럼 수량·농도가 붙은 입력은 한글 단어가 수록명과 같을 때만 */
+    const chunks = String(rawInput || '').toLowerCase().match(/[가-힣]+/g) || [];
+    return chunks.some((c) => c === nKey);
+  }
+  const inWords = words(rawInput);
+  const keyWords = words(rawKey);
+  if (!inWords.length || !keyWords.length) return false;
+  /* 한 단어 키(영문명·약어·화학식)는 단어 경계 일치만 — 'perc' ⊂ 'perchlorate' 같은 글자 겹침은 인정하지 않는다 */
+  if (keyWords.length === 1) return keyWords[0].length >= 2 && inWords.indexOf(keyWords[0]) > -1;
+  /* 여러 단어 키: 입력 문장 안에 이름이 통째로 들어 있으면 인정('hydrogen peroxide 30%') */
+  if (hasWordSeq(inWords, keyWords)) return true;
+  /* 입력이 이름의 일부일 때 — 두 단어 이상일 때만(‘oxide’ 한 단어로 엉뚱한 물질을 끌어오지 않게) */
+  return inWords.length >= 2 && hasWordSeq(keyWords, inWords);
+}
+
 function findLocal(q) {
   const raw = String(q || '').trim();
   if (!raw) return null;
@@ -77,16 +126,10 @@ function findLocal(q) {
   }
   const n = norm(raw);
   if (byName.has(n)) return { compound: byName.get(n), how: '이름' };
-  // 부분 일치 (한글 2자 이상 / 영문 4자 이상)
+  // 부분 일치 (한글 2자 이상 / 영문은 단어 경계 기준)
   if (n.length >= 2) {
     const hit = CHEM.substances.find((s) =>
-      [s.ko, s.en, ...formulaParts(s.formula), ...(s.aliases || [])].some((k) => {
-        const kk = norm(k);
-        if (!kk) return false;
-        /* 한글은 입력어 전체에 수록명이 들어있을 때(액체염소)만 인정 — 2글자 이름(염소)이 '과염소산나트륨'에 걸리지 않도록 3자 이상만 부분일치 */
-        if (/[가-힣]/.test(n)) return kk.includes(n) || (n.includes(kk) && kk.length >= 3) || kk.replace(/[()]/g, '') === n;
-        return n.length >= 4 && (kk.includes(n) || n.includes(kk));
-      })
+      [s.ko, s.en, ...formulaParts(s.formula), ...(s.aliases || [])].some((k) => partialKeyHit(raw, n, k, norm(k)))
     );
     if (hit) return { compound: hit, how: '부분일치' };
   }

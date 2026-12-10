@@ -165,6 +165,30 @@ const HAI = (function () {
   }
 
   /* --- Gemini 마크다운(소제목·표·불릿)을 모바일에서 읽기 좋게 렌더링 --- */
+  /* LaTeX 수식("$배수 합계(\\Sigma) = \\frac{Q_1}{D_1}$")이 그대로 보이던 문제 — 서버에서도 지우지만
+     화면에서도 한 번 더 일반 문자로 바꾼다. */
+  function cleanMathText(src) {
+    let s = String(src == null ? '' : src);
+    if (!/[\\$]/.test(s)) return s;
+    const mathDoc = /\\[A-Za-z]|\$\$/.test(s);
+    s = s.replace(/\\\\\s*\n/g, '\n');
+    s = s.replace(/\$\$([\s\S]*?)\$\$/g, ' $1 ');
+    s = s.replace(/\\\[([\s\S]*?)\\\]/g, ' $1 ');
+    s = s.replace(/\\\(([\s\S]*?)\\\)/g, ' $1 ');
+    s = s.replace(/\$([^$\n]{1,160}?)\$/g, function (m, inner) {
+      const mathy = mathDoc || /[\\^_{}=+]/.test(inner) || /^[A-Za-z][A-Za-z0-9_^]*$/.test(inner.trim());
+      return mathy ? ' ' + inner + ' ' : m;   /* '$5 … $10' 같은 가격 표기는 건드리지 않는다 */
+    });
+    for (let i = 0; i < 3; i++) s = s.replace(/\\[dt]?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g, '($1)/($2)');
+    s = s.replace(/\\[dt]?frac\s*([^\s{]+)\s*([^\s}]+)/g, '$1/$2');
+    const greek = { Sigma: 'Σ', sigma: 'σ', alpha: 'α', beta: 'β', gamma: 'γ', delta: 'δ', Delta: 'Δ', pi: 'π', times: '×', cdot: '·', div: '÷', leq: '≤', le: '≤', geq: '≥', ge: '≥', neq: '≠', ne: '≠', approx: '≈', sum: 'Σ', infty: '∞', pm: '±', to: '→', rightarrow: '→', dots: '…', ldots: '…', cdots: '…' };
+    s = s.replace(/\\([A-Za-z]+)/g, function (m, name) { return greek[name] !== undefined ? greek[name] : ''; });
+    s = s.replace(/[_^]\{([^{}]*)\}/g, '$1').replace(/[_^]([A-Za-z0-9])/g, '$1');
+    s = s.replace(/[{}]/g, '');
+    s = s.replace(/[ \t]{2,}/g, ' ').replace(/[ \t]+\n/g, '\n');
+    return s;
+  }
+
   function mdInline(s) {
     return esc(s)
       /* Gemini가 표 셀에 줄바꿈 태그를 그대로 넣는 경우가 있어 표에서 깨지지 않게 살린다 */
@@ -254,8 +278,8 @@ const HAI = (function () {
       html += `<p class="font-bold text-navy-900 text-[13px] leading-snug">${esc(a.headline || '')}</p>`;
     }
     if (a.markdown) {
-      /* Gemini가 정리한 답변 — 소제목·표·불릿 */
-      html += `<div class="mt-1">${mdToHtml(a.markdown)}</div>`;
+      /* Gemini가 정리한 답변 — 소제목·표·불릿 (LaTeX 원문은 먼저 일반 문자로 바꿈) */
+      html += `<div class="mt-1">${mdToHtml(cleanMathText(a.markdown))}</div>`;
     } else if ((a.bullets || []).length) {
       html += `<ul class="mt-2 space-y-1.5">${a.bullets.map((b) => `<li class="flex gap-1.5"><span class="text-orange-500 shrink-0 mt-px">•</span><span class="text-slate-700 break-keep">${esc(b)}</span></li>`).join('')}</ul>`;
     }
@@ -385,12 +409,23 @@ const HAI = (function () {
     const send = $('hseAgentSend');
     if (send) send.disabled = true;
     pushAssistantHtml(loadingHtml());
+    /* 오래 걸리는 질문(실시간 법령 조회)에도 화면이 멈춘 것처럼 보이지 않게 단계를 알려 준다.
+       실제로 하는 일: 내장 근거 검색 → law.go.kr·KOSHA 실시간 조회 → Gemini 정리. */
+    const steps = [
+      [2500, '법령·기준 조회 중…'],
+      [9000, '법령 원문(law.go.kr)·KOSHA 지침 확인 중…'],
+      [18000, '답변 정리 중…'],
+      [30000, '답변이 길어지고 있습니다. 조문을 확인하는 중이니 잠시만 기다려 주세요…']
+    ];
+    const stepTimers = steps.map(([ms, msg]) => setTimeout(() => setLoadingText(msg), ms));
+    const stopSteps = () => { stepTimers.forEach((t) => clearTimeout(t)); };
 
     try {
       let lastErr = null;
       for (let attempt = 1; attempt <= 2; attempt++) {
         try {
           const data = await postOnce(question);
+          stopSteps();
           removeLoading();
           pushAssistantHtml(answerHtml(data));
           return;
@@ -398,6 +433,7 @@ const HAI = (function () {
           lastErr = e;
           /* 일시적 끊김·502/503/504 → 짧게 기다렸다가 자동 1회 재시도 */
           if (attempt === 1 && e && e.retryable) {
+            stopSteps();
             setLoadingText('서버 연결을 다시 시도하고 있어요…');
             await sleep(RETRY_DELAY_MS);
             continue;
@@ -405,9 +441,11 @@ const HAI = (function () {
           break;
         }
       }
+      stopSteps();
       removeLoading();
       pushError(question, lastErr);
     } finally {
+      stopSteps();
       busy = false;
       if (send) send.disabled = false;
       setTimeout(() => { if ($('hseAgentInput') && window.innerWidth > 640) $('hseAgentInput').focus(); }, 50);
