@@ -157,7 +157,7 @@ const HC = (function () {
         <div class="flex items-start justify-between gap-3 flex-wrap">
           <div class="min-w-0">
             <h2 class="text-base sm:text-lg font-bold tracking-tight">화학물질 규제·MSDS 분석</h2>
-            <p class="text-[11.5px] text-slate-300 mt-1 leading-relaxed break-keep">물질명·CAS를 여러 개 한 번에 조회하고, MSDS 파일(PDF·DOCX·DOC·XLSX·HWPX·TXT·CSV) 여러 건을 올려 Section 3 구성성분을 자동 추출합니다. 화관법·산안법·위험물·고압가스·환경법 규제와 <b>고유번호·함량기준(%)</b>을 표로 비교하고 CSV·보고서로 내려받으세요. DB에 없는 물질은 화학물질정보처리시스템(KReACH)에서 실시간 조회합니다.</p>
+            <p class="text-[11.5px] text-slate-300 mt-1 leading-relaxed break-keep">물질명·CAS를 여러 개 한 번에 조회하고, MSDS 파일(PDF·DOCX·DOC·XLSX·XLS·HWPX·TXT·CSV) 여러 건을 올려 Section 3 구성성분을 자동 추출합니다. 화관법·산안법·위험물·고압가스·환경법 규제와 <b>고유번호·함량기준(%)</b>을 표로 비교하고 CSV·보고서로 내려받으세요. DB에 없는 물질은 화학물질정보처리시스템(KReACH)에서 실시간 조회합니다.</p>
           </div>
           <span class="text-[10px] px-2 py-1 rounded-lg bg-amber-500/15 text-amber-300 border border-amber-500/30 shrink-0">정밀 DB 65종 + PubChem 실시간</span>
         </div>
