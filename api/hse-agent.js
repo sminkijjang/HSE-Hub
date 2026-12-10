@@ -386,6 +386,30 @@ function dutyConcept(q) {
   return conceptOf(DUTY_CONCEPTS, q);
 }
 
+/* 법정 안전보건교육 — '안전교육주기'처럼 현장에서 쓰는 말은 법령 본문에 그대로 없습니다.
+   교육시간·주기를 정한 조문(법 제29·31·32조, 시행규칙 제26·28·29조)으로 이어 주고,
+   실시간 조회는 '안전보건교육'으로 겁니다. 관리감독자·건강진단 개념보다 교육 질문을 먼저 봅니다. */
+const EDU_RE = /안전\s*교육|안전보건\s*교육|법정\s*교육|정기\s*교육|정기안전교육|특별\s*교육|채용\s*시?\s*교육|작업내용\s*변경\s*시?\s*교육|관리감독자\s*교육|직무\s*교육|기초\s*안전\s*보건\s*교육|기초안전보건교육|교육\s*주기|교육시간/;
+const EDU_CONCEPTS = [
+  {
+    re: EDU_RE,
+    live: '안전보건교육',
+    keys: [
+      ['산업안전보건법', ['제29조']],
+      ['산업안전보건법 시행규칙', ['제26조']],
+      ['산업안전보건법', ['제31조']],
+      ['산업안전보건법 시행규칙', ['제28조']],
+      ['산업안전보건법', ['제32조']],
+      ['산업안전보건법 시행규칙', ['제29조', '제27조']]
+    ],
+    kosha: ['C-C-51-2026', 'G-93-2012']
+  }
+];
+
+function educationConcept(q) {
+  return conceptOf(EDU_CONCEPTS, q);
+}
+
 /* 여러 개념이 함께 걸리면 조문을 개념 순서대로 합친다 */
 function conceptOf(list, q) {
   const hits = (list || []).filter((c) => c.re.test(String(q || '')));
@@ -1149,10 +1173,12 @@ async function answer(question) {
 
   const chemHits = detectChem(q);
   const topics = detectTopics(q, terms);
+  /* 법정 안전보건교육 — 교육 주기·시간 질문은 교육 조문으로 답한다(관리감독자 선임·자격 아님) */
+  const edu = educationConcept(q);
   /* 호칭만 다른 현장 용어 — '특수검진·건강상담'을 법령 조문으로 바로 이어진다 */
-  const health = healthConcept(q);
+  const health = edu ? null : healthConcept(q);
   /* 선임·자격(보건관리자·안전관리자 등) — 시행령 별표 조문으로 바로 이어진다 */
-  const duty = dutyConcept(q);
+  const duty = edu ? null : dutyConcept(q);
   const focus = health || duty;
   /* 선임·자격 질문은 주제 요약(가스 3법 등)을 끌어오지 않는다 — 법·시행령 조문이 답이다 */
   if (duty) topics.length = 0;
@@ -1183,10 +1209,12 @@ async function answer(question) {
   const autoLegal = uniqBy(legal.concat(searchArticles(articleTerms)), (r) => norm(r.law) + '|' + norm(r.article));
   /* 건강진단·건강상담·선임·자격은 개념 조문을 앞에 놓는다 — 주제 요약(작업환경측정·보호구)이 먼저 오지 않게 */
   if (duty) legal = healthLegal(duty);
+  else if (edu) legal = uniqBy(healthLegal(edu).concat(autoLegal), (r) => norm(r.law) + '|' + norm(r.article));
   else if (health) legal = uniqBy(healthLegal(health).concat(autoLegal), (r) => norm(r.law) + '|' + norm(r.article));
   else legal = autoLegal;
 
   let kosha = koshaSearch(terms.concat(topics.flatMap((t) => (t.keywords || []).slice(0, 4))), 5);
+  if (edu) kosha = healthKosha(edu, 3);
   if (health) kosha = uniqBy(healthKosha(health, 4).concat(kosha), (g) => norm(g.code || g.name));
   if (duty) kosha = uniqBy(healthKosha(duty, 4).concat(kosha), (g) => norm(g.code || g.name));
 
@@ -1244,9 +1272,10 @@ async function answer(question) {
   let liveQuery = specificInQuery[0] || phrases[0] || tokens[0] || '';
   /* 용어 사전에 적어 둔 한글 검색어로 실시간 조문을 찾는다(BLEVE → 안전밸브·폭발위험장소 등) */
   if (pst && pst.liveQuery) liveQuery = pst.liveQuery;
-  /* 건강진단·건강상담·선임·자격은 법령 원문 용어로 실시간 조문을 조회한다(특수검진 → 특수건강진단) */
-  if (focus && !pst) liveQuery = focus.live || liveQuery;
-  if (!pst && !specificInQuery.length && !MANAGED_SUBSTANCE_RE.test(q) && kosha.length && liveQuery) {
+  /* 건강진단·건강상담·선임·자격·법정교육은 법령 원문 용어로 실시간 조문을 조회한다(특수검진 → 특수건강진단) */
+  if (edu && !pst) liveQuery = edu.live || liveQuery;
+  else if (focus && !pst) liveQuery = focus.live || liveQuery;
+  if (!pst && !focus && !edu && !specificInQuery.length && !MANAGED_SUBSTANCE_RE.test(q) && kosha.length && liveQuery) {
     const best = KOSHA.guides.find((g) => g.code === kosha[0].code);
     if (best && norm(best.name).indexOf(norm(liveQuery)) === -1) {
       const core = guideCore(best.name);
@@ -1323,10 +1352,12 @@ async function answer(question) {
     }
   }
 
-  legal = legal.slice(0, focus ? 8 : 6);
+  legal = legal.slice(0, (focus || edu) ? 8 : 6);
   kosha = kosha.slice(0, (pst || focus) ? 5 : 4);
   /* 건강진단·건강상담·선임·자격 답변에는 폐지 지침을 섞지 않는다 */
   if (focus) kosha = kosha.filter((g) => !/폐지/.test(String(g.status || '')));
+  /* 법정 안전보건교육 답변에는 교육·훈련을 다룬 지침만 남긴다(실시간 검색이 끌어온 무관한 지침 제외) */
+  if (edu) kosha = kosha.filter((g) => /교육|훈련/.test(String(g.name || '')));
   /* 폐지 지침은 현행 지침 뒤로 — 자격·업무 질문에 폐지본이 먼저 오지 않게(정렬은 안정 정렬) */
   kosha.sort((a, b) => (/^폐지/.test(String(a.status || '')) ? 1 : 0) - (/^폐지/.test(String(b.status || '')) ? 1 : 0));
   chems = chems.slice(0, 3);
