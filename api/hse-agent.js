@@ -410,6 +410,27 @@ function educationConcept(q) {
   return conceptOf(EDU_CONCEPTS, q);
 }
 
+/* 보유공지·안전거리 — 너비는 위험물안전관리법 시행규칙 별표 4(제조소)·별표 5(옥내저장소)·별표 6(옥외탱크저장소)·
+   별표 11(옥외저장소)에 있고, 조문(제28~35조)은 "별표 4와 같다"고만 적습니다. 화학설비 쪽은
+   산업안전보건기준에 관한 규칙 제271조·별표 8(10m·20m)과 제272조(방유제)로 답합니다. */
+const CLEARANCE_RE = /보유\s*공지|공지\s*너비|이격\s*거리|방유제|안전\s*거리/;
+const CLEARANCE_CONCEPTS = [
+  {
+    re: CLEARANCE_RE,
+    live: '보유공지',
+    keys: [
+      ['위험물안전관리법 시행규칙', ['별표 4', '별표 6', '별표 5', '별표 11']],
+      ['위험물안전관리법 시행규칙', ['제28조', '제30조', '제29조', '제35조']],
+      ['산업안전보건기준에 관한 규칙', ['제271조', '제272조']]
+    ],
+    kosha: ['C-C-88-2026', 'P-74-2011', 'C-C-93-2026']
+  }
+];
+
+function clearanceConcept(q) {
+  return conceptOf(CLEARANCE_CONCEPTS, q);
+}
+
 /* 여러 개념이 함께 걸리면 조문을 개념 순서대로 합친다 */
 function conceptOf(list, q) {
   const hits = (list || []).filter((c) => c.re.test(String(q || '')));
@@ -1177,6 +1198,8 @@ async function answer(question) {
   const edu = educationConcept(q);
   /* 호칭만 다른 현장 용어 — '특수검진·건강상담'을 법령 조문으로 바로 이어진다 */
   const health = edu ? null : healthConcept(q);
+  /* 보유공지·안전거리 — 위험물 시설기준 별표와 안전보건규칙 안전거리 조문으로 바로 이어진다 */
+  const clearance = clearanceConcept(q);
   /* 선임·자격(보건관리자·안전관리자 등) — 시행령 별표 조문으로 바로 이어진다 */
   const duty = edu ? null : dutyConcept(q);
   const focus = health || duty;
@@ -1211,12 +1234,14 @@ async function answer(question) {
   if (duty) legal = healthLegal(duty);
   else if (edu) legal = uniqBy(healthLegal(edu).concat(autoLegal), (r) => norm(r.law) + '|' + norm(r.article));
   else if (health) legal = uniqBy(healthLegal(health).concat(autoLegal), (r) => norm(r.law) + '|' + norm(r.article));
+  else if (clearance) legal = uniqBy(healthLegal(clearance).concat(autoLegal), (r) => norm(r.law) + '|' + norm(r.article));
   else legal = autoLegal;
 
   let kosha = koshaSearch(terms.concat(topics.flatMap((t) => (t.keywords || []).slice(0, 4))), 5);
   if (edu) kosha = healthKosha(edu, 3);
   if (health) kosha = uniqBy(healthKosha(health, 4).concat(kosha), (g) => norm(g.code || g.name));
   if (duty) kosha = uniqBy(healthKosha(duty, 4).concat(kosha), (g) => norm(g.code || g.name));
+  if (clearance) kosha = uniqBy(healthKosha(clearance, 3).concat(kosha), (g) => norm(g.code || g.name));
 
   let accidents = wantAccident ? searchAccidents(terms, 5) : [];
   let lessons = wantAccident ? searchLessons(terms, 3) : [];
@@ -1352,7 +1377,7 @@ async function answer(question) {
     }
   }
 
-  legal = legal.slice(0, (focus || edu) ? 8 : 6);
+  legal = legal.slice(0, (focus || edu || clearance) ? 8 : 6);
   kosha = kosha.slice(0, (pst || focus) ? 5 : 4);
   /* 건강진단·건강상담·선임·자격 답변에는 폐지 지침을 섞지 않는다 */
   if (focus) kosha = kosha.filter((g) => !/폐지/.test(String(g.status || '')));
@@ -1419,7 +1444,7 @@ async function answer(question) {
     chemPoints(c).slice(0, 6).forEach((p) => bullets.push(p));
   } else if (!focus && topics.length && !accidentFirst && !pst) {
     const t = topics[0];
-    (t.summary || []).slice(0, 2).forEach((s) => bullets.push(clip(s, 300)));
+    (t.summary || []).slice(0, t.summaryLimit ? Math.min(4, t.summaryLimit) : 2).forEach((s) => bullets.push(clip(s, 320)));
   }
 
   if (!bullets.length && accidents.length && !accidentFirst) {
