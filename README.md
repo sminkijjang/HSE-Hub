@@ -248,7 +248,7 @@
 - RPC: `hse_list_members` · `hse_update_member_role`(자기 자신 최고관리자 강등 방지) · `hse_set_member_approval_mode` · `hse_admin_access` · `hse_my_role` · `hse_is_super` · `hse_can_post`. 사이트 설정 저장(`hse_save_site_settings`)은 최고관리자 전용입니다.
 
 ### 4) 🤖 HSE AI 어시스턴트 (`agent.js` + `api/hse-agent.js`)
-- 우측 하단 플로팅 버튼으로 어디서든 열고 닫는 대화형 창. 빠른 질문 칩 6개(법규·화학물질·사고사례·KOSHA GUIDE·전문용어) 제공.
+- 우측 하단 플로팅 버튼으로 어디서든 열고 닫는 대화형 창. 빠른 질문 칩 7개(법규·전문용어(BLEVE·HAZOP·분진폭발)·화학물질·사고사례) 제공.
 - `POST /api/hse-agent` `{ "question": "…" }` → 의도를 분류하고 `data/hseData.json`(브리핑·최근사고·Lessons), `data/lawsData.json` + `/api/law-search` 실시간 법령, `data/koshaGuides.json`, `data/chemData.json` + `/api/chem-search`를 조회·결합합니다. `data/processSafetyTerms.json`에 있는 용어를 물으면 **정의·발생 메커니즘·방지대책**을 먼저 제시하고, 사전에 연결된 국내 조문·해외 기준·현행 KOSHA GUIDE를 근거로 붙입니다.
 - 응답은 **① 핵심 답변 → ② 근거 법령(의무) / KOSHA GUIDE(권고) → ③ 원문 링크·해당 탭 바로가기** 구조입니다. 유료 API 키 없이 내장 엔진으로 동작하며, Vercel 환경변수에 `GEMINI_API_KEY` 또는 `OPENAI_API_KEY`가 있으면 핵심 답변 문장만 자연어로 다듬습니다.
 
