@@ -64,6 +64,8 @@ const HL = (function () {
     ['일반검진', '일반건강진단', '건강검진'],
     /* 건강상담·사후관리 — 근로자건강센터 상담(규칙 제27조)과 결과 조치(제210조)로 이어진다 */
     ['건강상담', '사후관리', '건강관리', '근로자건강센터', '산업보건의', '건강관리카드'],
+    /* 안전보건교육 — 현장은 '안전교육주기·교육시간'이라 묻고 법령은 '정기교육·채용 시 교육·특별교육·직무교육'으로 적는다 */
+    ['안전교육주기', '안전교육 주기', '안전교육', '안전보건교육', '법정교육', '법정 안전보건교육', '정기교육', '정기 안전보건교육', '특별교육', '채용시교육', '채용 시 교육', '작업내용변경교육', '작업내용 변경 시 교육', '관리감독자 교육', '관리감독자교육', '직무교육', '건설업 기초안전보건교육', '기초안전보건교육', '교육시간', '교육 주기'],
     ['작업측정', '작업환경측정'],
     ['근골', '근골격계', '근골격계질환'],
     ['뇌심혈관', '뇌심혈관계', '뇌심혈관계질환', '뇌혈관'],
@@ -134,6 +136,15 @@ const HL = (function () {
       re: /건강\s*상담|사후\s*관리|근로자\s*건강\s*센터|산업\s*보건의|건강\s*관리\s*카드|건강관리카드|직무\s*스트레스|뇌심혈관/,
       keys: [['osh', '제132조'], ['osh', '제134조'], ['osh', '제137조'], ['osh_r', '제210조'], ['osh_r', '제209조'],
         ['osh_r', '제215조'], ['osh_r', '제27조'], ['osh_std', '제669조']]
+    }
+  ];
+
+  /* 법정 안전보건교육 — 주기·시간은 시행규칙 제26조가 별표 4로 위임한다.
+     '안전교육주기' 같은 현장 말만 적어도 ② 국내 조문의 첫 근거를 해당 조문으로 놉는다. */
+  const EDUCATION_CONCEPT = [
+    {
+      re: /안전\s*교육|안전보건\s*교육|법정\s*교육|정기\s*교육|정기안전교육|특별\s*교육|채용\s*시?\s*교육|작업내용\s*변경\s*시?\s*교육|관리감독자\s*교육|직무\s*교육|기초\s*안전\s*보건\s*교육|기초안전보건교육|교육\s*주기|교육시간/,
+      keys: [['osh', '제29조'], ['osh_r', '제26조'], ['osh', '제31조'], ['osh_r', '제28조'], ['osh', '제32조'], ['osh_r', '제29조'], ['osh_r', '제27조']]
     }
   ];
 
@@ -429,16 +440,24 @@ const HL = (function () {
     if (termHit) mains.length = 0;
     /* 사전 대표 조문은 ②에서도 앞에 놓는다(정렬용 키) */
     const termKeys = [];
+    /* 법정 안전보건교육 — 교육시간·주기 조문을 ②의 첫 근거로 놉는다. 교육 질문이면 건강진단·선임 개념보다 먼저 */
+    const eduHit = EDUCATION_CONCEPT.find((c) => c.re.test(String(q || '')));
+    if (eduHit) {
+      eduHit.keys.forEach(([lid, no]) => {
+        const L = LAW[lid], a = articleOf(lid, no);
+        if (L && a) { pushDom(L, a, '법정교육 주기·시간 조문'); termKeys.push(norm(L.name) + '|' + norm(a.no)); }
+      });
+    }
     /* 건강진단·건강상담 약칭 — 해당 조문을 ②의 첫 근거로 놉는다(작업환경측정·보호구보다 앞) */
-    const healthHit = HEALTH_CONCEPT.find((c) => c.re.test(String(q || '')));
+    const healthHit = eduHit ? null : HEALTH_CONCEPT.find((c) => c.re.test(String(q || '')));
     if (healthHit) {
       healthHit.keys.forEach(([lid, no]) => {
         const L = LAW[lid], a = articleOf(lid, no);
         if (L && a) { pushDom(L, a, '건강진단·건강상담 핵심 조문'); termKeys.push(norm(L.name) + '|' + norm(a.no)); }
       });
     }
-    /* 선임·자격 — 법 조문보다 시행령 별표(자격 목록)를 먼저 */
-    const roleHit = ROLE_CONCEPT.find((c) => c.re.test(String(q || '')));
+    /* 선임·자격 — 법 조문보다 시행령 별표(자격 목록)를 먼저 (단 '관리감독자 교육' 같은 교육 질문은 교육 조문이 먼저) */
+    const roleHit = eduHit ? null : ROLE_CONCEPT.find((c) => c.re.test(String(q || '')));
     if (roleHit) {
       mains.length = 0;
       roleHit.keys.forEach(([lid, no]) => {
