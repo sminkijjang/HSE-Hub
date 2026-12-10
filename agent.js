@@ -167,6 +167,8 @@ const HAI = (function () {
   /* --- Gemini 마크다운(소제목·표·불릿)을 모바일에서 읽기 좋게 렌더링 --- */
   function mdInline(s) {
     return esc(s)
+      /* Gemini가 표 셀에 줄바꿈 태그를 그대로 넣는 경우가 있어 표에서 깨지지 않게 살린다 */
+      .replace(/&lt;br\s*\/?&gt;/gi, '<br>')
       .replace(/\*\*([^*]+)\*\*/g, '<strong class="font-bold text-navy-900">$1</strong>')
       .replace(/`([^`]+)`/g, '<code class="px-1 py-0.5 rounded bg-slate-100 text-[10.5px]">$1</code>');
   }
