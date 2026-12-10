@@ -942,7 +942,10 @@ const HL = (function () {
   function domItemHtml(it, i) {
     const clauses = (it.keyClauses || []).length
       ? `<ul class="mt-2 space-y-1.5">${it.keyClauses.map((c) => `<li class="text-[12.5px] text-slate-700 leading-relaxed break-keep">${c.label ? `<span class="font-bold text-navy-800">${esc(c.label)}</span> ` : ''}${esc(c.text)}</li>`).join('')}</ul>`
-      : `<p class="mt-2 text-[12.5px] text-slate-700 leading-relaxed break-keep">${esc(it.point)}</p>`;
+      : '';
+    /* 큐레이션 요약(핵심 요건·자격 목록 등)과 현행 조문 발췌를 함께 둔다 — 별표 내용처럼
+       조문 본문에 없는 요건은 큐레이션 요약에만 있다 */
+    const summary = it.point ? `<p class="mt-2 text-[12.5px] text-slate-700 leading-relaxed break-keep">${esc(it.point)}</p>` : '';
     const figures = (it.figures || []).length
       ? `<div class="mt-2 flex flex-wrap gap-1">${it.figures.slice(0, 5).map((f) => `<span class="px-1.5 py-0.5 rounded bg-orange-50 border border-orange-100 text-orange-800 text-[10.5px] font-semibold">${esc(f)}</span>`).join('')}</div>`
       : '';
@@ -959,6 +962,7 @@ const HL = (function () {
           </div>
           <span class="text-[10px] font-bold text-slate-400 shrink-0">${String(i + 1).padStart(2, '0')}</span>
         </div>
+        ${summary}
         ${clauses}
         ${figures}
         ${it.note ? `<p class="mt-1.5 text-[11.5px] text-orange-800 bg-orange-50 border border-orange-100 rounded-lg px-2.5 py-1.5 break-keep">▸ ${esc(it.note)}</p>` : ''}
