@@ -142,6 +142,8 @@ const HC = (function () {
     .chem-table th{background:#0F172A!important;color:#fff!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
     .chem-table td{border-color:#CBD5E1!important;border-top:1px solid #CBD5E1!important}
     .chem-table td.mono{white-space:normal!important}
+    /* 셀 안의 nowrap(함량기준·산안법 요약)이 옆 칸을 침범하지 않도록 인쇄에서는 줄바꿈 허용 */
+    .chem-table .whitespace-nowrap{white-space:normal!important}
     .chem-table td.chem-name{position:static!important;box-shadow:none!important;min-width:0!important}
     .chem-table thead{display:table-header-group}
     .chem-table tr{break-inside:avoid;page-break-inside:avoid}
