@@ -428,7 +428,13 @@ const CLEARANCE_CONCEPTS = [
 ];
 
 function clearanceConcept(q) {
-  return conceptOf(CLEARANCE_CONCEPTS, q);
+  const c = conceptOf(CLEARANCE_CONCEPTS, q);
+  /* '방유제'를 직접 물었으면 방유제 조문(안전보건규칙 제272조)과 방유제 기준(별표 6 Ⅸ)을 먼저 보여 준다 */
+  if (c && /방유제/.test(String(q || ''))) {
+    const first = [{ law: '산업안전보건기준에 관한 규칙', no: '제272조' }, { law: '위험물안전관리법 시행규칙', no: '별표 6' }];
+    c.keys = first.concat(c.keys.filter((k) => !first.some((f) => f.law === k.law && f.no === k.no)));
+  }
+  return c;
 }
 
 /* 여러 개념이 함께 걸리면 조문을 개념 순서대로 합친다 */
@@ -1445,6 +1451,12 @@ async function answer(question) {
   } else if (!focus && topics.length && !accidentFirst && !pst) {
     const t = topics[0];
     (t.summary || []).slice(0, t.summaryLimit ? Math.min(4, t.summaryLimit) : 2).forEach((s) => bullets.push(clip(s, 320)));
+  }
+
+  /* '방유제'를 직접 물었으면 보유공지 정의 대신 방유제 기준을 첫 문장·첫 근거로 놓는다 */
+  if (/방유제/.test(q) && !pst && !focus && !accidentFirst) {
+    headline = '방유제(防油堤)는 인화성 액체 위험물이 누출되어 확산되는 것을 막기 위해 저장탱크 주위에 설치하는 둑입니다. 산업안전보건기준에 관한 규칙 제272조가 설치 의무를 정하고, 위험물안전관리법 시행규칙 별표 6 Ⅸ가 용량·높이·두께·탱크와의 거리 등 세부 기준을 정합니다.';
+    bullets.unshift('방유제 기준 — 용량은 방유제 안 탱크가 1기이면 그 탱크 용량의 110%, 2기 이상이면 최대 탱크 용량의 110% 이상이고, 높이 0.5~3m·두께 0.2m 이상·지하매설 깊이 1m 이상, 방유제 안 면적 8만㎡ 이하, 탱크 옆판과의 거리는 지름 15m 미만이면 탱크 높이의 3분의 1·15m 이상이면 2분의 1 이상입니다(위험물안전관리법 시행규칙 별표 6 Ⅸ).');
   }
 
   if (!bullets.length && accidents.length && !accidentFirst) {
