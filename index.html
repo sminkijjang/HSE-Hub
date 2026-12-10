@@ -327,6 +327,23 @@ tailwind.config = {
     <button role="tab" data-tab="board" onclick="HU.go('board')" class="tab-btn px-2 sm:px-2.5 py-2.5 rounded-lg text-[11.5px] sm:text-[12.5px] font-medium text-slate-600 hover:text-navy-900 hover:bg-slate-100 transition leading-tight break-keep">소통·게시판</button>
   </nav>
 
+  <!-- 실시간 뉴스·사고 동기화 상태 -->
+  <div id="liveBar" class="print-hide hidden items-center justify-between gap-2 flex-wrap bg-white border border-slate-200 rounded-xl px-3 py-2 mb-4">
+    <div class="flex items-center gap-2 text-[11.5px] text-slate-600 min-w-0">
+      <span class="relative flex h-2 w-2 shrink-0">
+        <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+        <span class="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+      </span>
+      <span class="font-semibold text-slate-700">실시간 동기화</span>
+      <span id="liveTime" class="mono text-navy-900">—</span>
+      <span id="liveCount" class="text-slate-400 truncate">· 확인 중…</span>
+    </div>
+    <button id="liveRefreshBtn" type="button" onclick="HU.refreshLive()" class="inline-flex items-center gap-1.5 text-[11.5px] font-bold text-navy-900 bg-amber-50 hover:bg-amber-100 border border-amber-300 rounded-lg px-2.5 py-1.5 transition disabled:opacity-60 disabled:cursor-wait">
+      <svg viewBox="0 0 24 24" fill="none" class="w-3.5 h-3.5" aria-hidden="true"><path d="M20 11a8 8 0 10-2.3 5.7M20 5v6h-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span>실시간 새로고침</span>
+    </button>
+  </div>
+
   <div id="layoutGrid" class="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
 
     <!-- 좌측: 콘텐츠 -->
@@ -624,20 +641,20 @@ tailwind.config = {
     </div>
     <div class="p-5 sm:p-6 space-y-4 max-h-[70vh] overflow-y-auto">
       <div class="space-y-2 bg-slate-50 rounded-xl p-4 border border-slate-200/70 text-[13px]">
-        <div class="flex items-start gap-2">
+        <div id="detailSummaryRow" class="flex items-start gap-2">
           <span class="shrink-0 font-bold text-navy-900 bg-slate-200/80 px-2 py-0.5 rounded text-[11px] mt-0.5">핵심 요약</span>
           <p id="detailSummary" class="text-slate-700 leading-relaxed"></p>
         </div>
-        <div class="flex items-start gap-2">
+        <div id="detailTargetRow" class="flex items-start gap-2">
           <span class="shrink-0 font-bold text-emerald-800 bg-emerald-100/80 px-2 py-0.5 rounded text-[11px] mt-0.5">적용 대상</span>
           <p id="detailTarget" class="text-slate-700 leading-relaxed"></p>
         </div>
-        <div class="flex items-start gap-2">
+        <div id="detailActionRow" class="flex items-start gap-2">
           <span class="shrink-0 font-bold text-orange-800 bg-orange-100/80 px-2 py-0.5 rounded text-[11px] mt-0.5">실무 조치</span>
           <p id="detailAction" class="text-slate-800 font-medium leading-relaxed"></p>
         </div>
       </div>
-      <div>
+      <div id="detailBodyWrap">
         <h3 class="text-xs font-bold text-slate-500 mb-1.5">상세 내용</h3>
         <p id="detailBody" class="text-[13px] text-slate-700 leading-relaxed whitespace-pre-line"></p>
       </div>
@@ -650,6 +667,10 @@ tailwind.config = {
   </div>
 </div>
 
+<button id="scrollTopBtn" type="button" onclick="HU.scrollTop()" aria-label="맨 위로" title="맨 위로"
+  class="print-hide fixed right-4 sm:right-5 bottom-[4.6rem] sm:bottom-[4.7rem] z-[54] inline-flex items-center justify-center w-11 h-11 rounded-full bg-navy-900 text-white shadow-lg shadow-navy-900/25 hover:bg-navy-800 active:scale-95 transition-all duration-300 opacity-0 translate-y-2 pointer-events-none">
+  <svg viewBox="0 0 24 24" fill="none" class="w-5 h-5" aria-hidden="true"><path d="M12 19V6M6 11l6-6 6 6" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>
+</button>
 <div id="toastContainer" class="fixed bottom-5 right-5 z-[60] flex flex-col gap-2 pointer-events-none"></div>
 
 <!-- ===================== 소통·게시판: 이메일 로그인 모달 ===================== -->
@@ -823,11 +844,14 @@ const HU = (function () {
   const CAT = {
     safety: { name: '산업안전/중대재해', badge: 'bg-orange-100 text-orange-800 border-orange-200', dot: 'bg-orange-500', pill: 'hover:border-orange-400 hover:text-orange-700' },
     env:    { name: '화관법/환경',      badge: 'bg-emerald-100 text-emerald-800 border-emerald-200', dot: 'bg-emerald-500', pill: 'hover:border-emerald-400 hover:text-emerald-700' },
+    fire:   { name: '소방/위험물',     badge: 'bg-rose-100 text-rose-800 border-rose-200', dot: 'bg-rose-500', pill: 'hover:border-rose-400 hover:text-rose-700' },
     psm:    { name: 'PSM/공정안전',    badge: 'bg-amber-100 text-amber-800 border-amber-200', dot: 'bg-amber-500', pill: 'hover:border-amber-400 hover:text-amber-700' },
     global: { name: '해외 OSHA·EPA',   badge: 'bg-sky-100 text-sky-800 border-sky-200', dot: 'bg-sky-500', pill: 'hover:border-sky-400 hover:text-sky-700' }
   };
 
   let DATA = null;
+  /* 실시간(api/live-news)으로 받아 온 새 항목 — 아카이브 DATA와 별도로 보관하고 화면에서만 합친다 */
+  const LIVE = { briefings: [], accidents: [], fetchedAt: null, loading: false, error: null };
   const state = { tab: 'briefing', cat: 'all', q: '', set: null, calc: [], rMonth: 'all', rType: 'all',
     page: { briefing: 1, recent: 1, lessons: 1 }, size: { briefing: null, recent: null, lessons: null }, settings: null };
   let tickerTimer = null, tickerIdx = 0, tickerItems = [];
@@ -896,6 +920,117 @@ const HU = (function () {
       return;
     }
     initUi();
+    fetchLive();           /* 아카이브를 먼저 그린 뒤 실시간 소식을 비동기로 합친다 */
+  }
+
+  /* ---------- 실시간 뉴스·사고 (api/live-news) ---------- */
+  function liveTitleKey(t) {
+    return String(t || '').toLowerCase().replace(/\[[^\]]*\]|\([^)]*\)/g, ' ').replace(/[^0-9a-z가-힣]/g, '');
+  }
+  function liveClock() {
+    if (!LIVE.fetchedAt) return '—';
+    const d = new Date(LIVE.fetchedAt);
+    if (isNaN(d)) return '—';
+    const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(d);
+    const g = (t) => (parts.find((x) => x.type === t) || {}).value;
+    return g('hour') + ':' + g('minute');
+  }
+  function syncLiveBar() {
+    const bar = $('liveBar');
+    if (!bar) return;
+    const show = state.tab === 'briefing' || state.tab === 'recent';
+    bar.classList.toggle('hidden', !show);
+    bar.classList.toggle('flex', show);
+  }
+  function paintLive() {
+    const tEl = $('liveTime');
+    if (tEl) tEl.textContent = liveClock();
+    const cEl = $('liveCount');
+    if (cEl) {
+      const nb = (LIVE.briefings || []).length;
+      const na = (LIVE.accidents || []).length;
+      cEl.textContent = LIVE.loading ? '· 확인 중…'
+        : LIVE.error ? '· 조회 실패 — 새로고침을 눌러 주세요'
+        : (nb + na) ? '· 새 소식 브리핑 ' + nb + '건 · 사고 ' + na + '건'
+        : '· 새 소식 없음';
+    }
+    const btn = $('liveRefreshBtn');
+    if (btn) {
+      btn.disabled = !!LIVE.loading;
+      btn.classList.toggle('opacity-60', !!LIVE.loading);
+      btn.classList.toggle('cursor-wait', !!LIVE.loading);
+    }
+    syncLiveBar();
+  }
+  async function fetchLive(force) {
+    if (LIVE.loading) return;
+    LIVE.loading = true;
+    paintLive();
+    try {
+      const url = '/api/live-news' + (force ? '?refresh=1&t=' + Date.now() : '');
+      const res = await fetch(url, force ? { cache: 'no-store' } : undefined);
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const data = await res.json();
+      const keys = new Set();
+      (DATA.briefings || []).forEach((b) => {
+        const k = liveTitleKey(b.title);
+        if (k) keys.add(k);
+      });
+      (DATA.recentAccidents || []).forEach((r) => {
+        const k = liveTitleKey(r.title);
+        if (k) keys.add(k);
+      });
+      const take = (list) => (Array.isArray(list) ? list : []).filter((x) => {
+        const k = liveTitleKey(x.title);
+        if (!k || keys.has(k)) return false;
+        keys.add(k);
+        return true;
+      });
+      LIVE.briefings = take(data.briefings);
+      LIVE.accidents = take(data.accidents);
+      LIVE.fetchedAt = data.fetchedAt || new Date().toISOString();
+      LIVE.error = null;
+      state.page.briefing = 1;
+      state.page.recent = 1;
+      renderCategories();
+      renderFeed();
+      renderRecent();
+      if (force) {
+        const n = LIVE.briefings.length + LIVE.accidents.length;
+        toast(n ? '실시간 새 소식 ' + n + '건을 반영했습니다' : '새로 올라온 소식이 없습니다');
+      }
+    } catch (e) {
+      LIVE.error = e;
+      if (force) toast('실시간 조회에 실패했습니다. 잠시 후 다시 시도해 주세요.', 'warn');
+    } finally {
+      LIVE.loading = false;
+      paintLive();
+    }
+  }
+
+  /* ---------- 맨 위로 (플로팅) ---------- */
+  function agentPanelOpen() {
+    const p = $('hseAgentPanel');
+    return !!(p && !p.classList.contains('hidden'));
+  }
+  let agentPanelWatched = false;
+  function updateScrollTop() {
+    const btn = $('scrollTopBtn');
+    if (!btn) return;
+    const on = window.scrollY > 300 && !agentPanelOpen();
+    btn.classList.toggle('opacity-0', !on);
+    btn.classList.toggle('pointer-events-none', !on);
+    btn.classList.toggle('translate-y-2', !on);
+    if (!agentPanelWatched) {
+      const p = $('hseAgentPanel');
+      if (p && window.MutationObserver) {
+        new MutationObserver(updateScrollTop).observe(p, { attributes: true, attributeFilter: ['class'] });
+        agentPanelWatched = true;
+      }
+    }
+  }
+  function scrollTop() {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
   /* ---------- UI init ---------- */
@@ -932,6 +1067,9 @@ const HU = (function () {
 
   function bindStatic() {
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeDetail(); });
+    window.addEventListener('scroll', updateScrollTop, { passive: true });
+    window.addEventListener('resize', updateScrollTop);
+    setTimeout(updateScrollTop, 600);
     window.addEventListener('hashchange', () => {
       const tab = location.hash ? location.hash.slice(1) : 'briefing';
       if (['briefing', 'recent', 'lessons', 'calc', 'checklist', 'laws', 'chem', 'board'].includes(tab)) go(tab, true);
@@ -1127,7 +1265,9 @@ const HU = (function () {
     if (!DATA) return [];
     const hidden = cfg().content.hiddenBriefings || [];
     const pins = cfg().content.pinnedBriefings || [];
-    const arr = DATA.briefings.filter((b) => hidden.indexOf(b.id) < 0);
+    const arr = (LIVE.briefings || []).concat(DATA.briefings)
+      .filter((b) => hidden.indexOf(b.id) < 0)
+      .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
     if (!pins.length) return arr;
     return arr.slice().sort((a, b) => {
       const ia = pins.indexOf(a.id); const ib = pins.indexOf(b.id);
@@ -1247,43 +1387,50 @@ const HU = (function () {
     const asOf = new Date(DATA.meta.dataAsOf || Date.now());
     $('feedContainer').innerHTML = list.slice(info.start, info.end).map((b) => {
       const c = CAT[b.category] || { name: b.category, badge: 'bg-slate-100 text-slate-700 border-slate-200' };
-      const isNew = !isNaN(asOf) && (asOf - new Date(b.date)) / 86400000 <= 2;
-      return `<article class="bg-white rounded-2xl border border-slate-200 shadow-sm hover:shadow-md hover:border-slate-300 transition p-4 sm:p-5">
+      const isNew = !b.isLive && !isNaN(asOf) && (asOf - new Date(b.date)) / 86400000 <= 2;
+      const srcUrl = b.url || (b.source && b.source.url) || '';
+      const liveBadge = b.isLive ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-600 text-white">🔴 실시간</span>' : '';
+      const rows = [];
+      if (b.summary) rows.push(['핵심 요약', b.summary, 'text-navy-900 bg-slate-200/80', 'text-slate-700']);
+      if (b.target) rows.push(['적용 대상', b.target, 'text-emerald-800 bg-emerald-100/80', 'text-slate-700']);
+      if (b.action) rows.push(['실무 조치', b.action, 'text-orange-800 bg-orange-100/80', 'text-slate-800 font-medium']);
+      const infoBox = rows.length ? `<div class="mt-3 space-y-2 bg-slate-50/90 rounded-xl p-3.5 border border-slate-200/70 text-[12px] sm:text-[13px]">
+          ${rows.map((r) => `<div class="flex items-start gap-2">
+            <span class="shrink-0 font-bold ${r[2]} px-2 py-0.5 rounded text-[11px] mt-0.5">${r[0]}</span>
+            <p class="${r[3]} leading-relaxed">${esc(r[1])}</p>
+          </div>`).join('')}
+        </div>` : '';
+      return `<article class="bg-white rounded-2xl border ${b.isLive ? 'border-rose-200' : 'border-slate-200'} shadow-sm hover:shadow-md hover:border-slate-300 transition p-4 sm:p-5">
         <div class="flex items-start justify-between gap-3 flex-wrap">
           <div class="flex items-center gap-1.5 flex-wrap">
             <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${c.badge}">${esc(c.name)}</span>
             <span class="px-2 py-0.5 rounded-full text-[11px] font-medium bg-slate-100 text-slate-600">${esc(b.status || '')}</span>
+            ${liveBadge}
             ${isNew ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-orange-500 text-white">NEW</span>' : ''}
             ${typeof b.top === 'number' && b.top <= 5 ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-navy-900 text-amber-300">핵심</span>' : ''}
           </div>
           <span class="text-[11px] text-slate-400 mono">${esc(fmtDate(b.date))}</span>
         </div>
 
-        <h3 onclick="HU.openDetail('${esc(b.id)}')" class="mt-2.5 text-base sm:text-lg font-bold text-navy-900 hover:text-orange-600 transition cursor-pointer leading-snug">${esc(b.title)}</h3>
+        ${b.isLive && srcUrl
+          ? `<a href="${esc(srcUrl)}" target="_blank" rel="noopener noreferrer" class="block mt-2.5 text-base sm:text-lg font-bold text-navy-900 hover:text-orange-600 transition leading-snug">${esc(b.title)}</a>`
+          : `<h3 onclick="HU.openDetail('${esc(b.id)}')" class="mt-2.5 text-base sm:text-lg font-bold text-navy-900 hover:text-orange-600 transition cursor-pointer leading-snug">${esc(b.title)}</h3>`}
 
-        <div class="mt-3 space-y-2 bg-slate-50/90 rounded-xl p-3.5 border border-slate-200/70 text-[12px] sm:text-[13px]">
-          <div class="flex items-start gap-2">
-            <span class="shrink-0 font-bold text-navy-900 bg-slate-200/80 px-2 py-0.5 rounded text-[11px] mt-0.5">핵심 요약</span>
-            <p class="text-slate-700 leading-relaxed">${esc(b.summary)}</p>
-          </div>
-          <div class="flex items-start gap-2">
-            <span class="shrink-0 font-bold text-emerald-800 bg-emerald-100/80 px-2 py-0.5 rounded text-[11px] mt-0.5">적용 대상</span>
-            <p class="text-slate-700 leading-relaxed">${esc(b.target)}</p>
-          </div>
-          <div class="flex items-start gap-2">
-            <span class="shrink-0 font-bold text-orange-800 bg-orange-100/80 px-2 py-0.5 rounded text-[11px] mt-0.5">실무 조치</span>
-            <p class="text-slate-800 font-medium leading-relaxed">${esc(b.action)}</p>
-          </div>
-        </div>
+        ${infoBox}
 
         <div class="flex flex-wrap items-center justify-between gap-3 mt-3.5 pt-3 border-t border-slate-100">
           <div class="flex flex-wrap gap-1.5">
             ${(b.tags || []).map((t) => `<span class="text-[11px] text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md">#${esc(t)}</span>`).join('')}
           </div>
-          <button onclick="HU.openDetail('${esc(b.id)}')" class="inline-flex items-center gap-1 text-xs font-bold text-navy-900 hover:text-orange-600 transition shrink-0">
+          ${b.isLive
+            ? `<a href="${esc(srcUrl)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 text-xs font-bold text-rose-600 hover:text-rose-700 transition shrink-0">
+            원문 기사 · ${esc((b.source || {}).label || '')}
+            <svg viewBox="0 0 24 24" fill="none" class="w-3.5 h-3.5" aria-hidden="true"><path d="M14 5h5v5M19 5l-8 8M11 5H6a1 1 0 00-1 1v12a1 1 0 001 1h12a1 1 0 001-1v-5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </a>`
+            : `<button onclick="HU.openDetail('${esc(b.id)}')" class="inline-flex items-center gap-1 text-xs font-bold text-navy-900 hover:text-orange-600 transition shrink-0">
             상세 보기
             <svg viewBox="0 0 24 24" fill="none" class="w-3.5 h-3.5" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          </button>
+          </button>`}
         </div>
       </article>`;
     }).join('');
@@ -1296,7 +1443,11 @@ const HU = (function () {
     '화학·에너지': 'bg-emerald-100 text-emerald-800 border-emerald-200',
     '기타': 'bg-slate-100 text-slate-700 border-slate-200'
   };
-  function recentList() { return (DATA && DATA.recentAccidents) || []; }
+  function recentList() {
+    const base = (DATA && DATA.recentAccidents) || [];
+    return (LIVE.accidents || []).concat(base)
+      .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+  }
   function ymLabel(ym) { const p = ym.split('-'); return p[0] + '년 ' + (+p[1]) + '월'; }
 
   function renderRecentFilters() {
@@ -1344,23 +1495,29 @@ const HU = (function () {
     }
     $('recentList').innerHTML = filtered.slice(info.start, info.end).map((r) => {
       const tone = RECENT_INS[r.industry] || RECENT_INS['기타'];
+      const live = r.isLive ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-600 text-white">🔴 실시간</span>' : '';
       const major = r.isMajor ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-600 text-white">주요 이슈</span>' : '';
-      return `<article class="bg-white rounded-2xl border border-slate-200 shadow-sm hover:shadow-md hover:border-slate-300 transition p-4 sm:p-5 ${r.isMajor ? 'border-l-4 border-l-rose-500' : ''}">
+      const metaLine = (r.location || r.casualties) ? `<p class="mt-1 text-[12px] text-slate-500">${r.location ? `<span class="font-semibold text-slate-600">${esc(r.location)}</span>` : ''}${r.location && r.casualties ? '<span class="mx-1.5 text-slate-300">|</span>' : ''}${r.casualties ? `<span class="font-semibold ${r.isMajor ? 'text-rose-600' : 'text-slate-600'}">${esc(r.casualties)}</span>` : ''}</p>` : '';
+      const causeBox = r.cause ? `<div class="mt-2.5 rounded-lg bg-slate-50 border border-slate-200/70 px-3 py-2.5">
+          <span class="inline-block text-[11px] font-bold text-slate-500 mb-1">원인 요약</span>
+          <p class="text-[12px] sm:text-[13px] text-slate-700 leading-relaxed">${esc(r.cause)}</p>
+        </div>` : '';
+      return `<article class="bg-white rounded-2xl border ${r.isLive ? 'border-rose-200' : 'border-slate-200'} shadow-sm hover:shadow-md hover:border-slate-300 transition p-4 sm:p-5 ${r.isMajor ? 'border-l-4 border-l-rose-500' : ''}">
         <div class="flex items-start justify-between gap-3 flex-wrap">
           <div class="flex items-center gap-1.5 flex-wrap">
             <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${tone}">${esc(r.industry)}</span>
             <span class="px-2 py-0.5 rounded-full text-[11px] font-medium bg-slate-100 text-slate-600">${esc(r.type)}</span>
+            ${live}
             ${major}
           </div>
           <span class="text-[11px] text-slate-400 mono">${esc(fmtDate(r.date))}</span>
         </div>
-        <h3 class="mt-2.5 text-sm sm:text-base font-bold text-navy-900 leading-snug">${esc(r.title)}</h3>
-        <p class="mt-1 text-[12px] text-slate-500"><span class="font-semibold text-slate-600">${esc(r.location)}</span><span class="mx-1.5 text-slate-300">|</span><span class="font-semibold ${r.isMajor ? 'text-rose-600' : 'text-slate-600'}">${esc(r.casualties)}</span></p>
-        <p class="mt-2.5 text-[13px] text-slate-700 leading-relaxed">${esc(r.summary)}</p>
-        <div class="mt-2.5 rounded-lg bg-slate-50 border border-slate-200/70 px-3 py-2.5">
-          <span class="inline-block text-[11px] font-bold text-slate-500 mb-1">원인 요약</span>
-          <p class="text-[12px] sm:text-[13px] text-slate-700 leading-relaxed">${esc(r.cause)}</p>
-        </div>
+        ${r.isLive && r.sourceUrl
+          ? `<a href="${esc(r.sourceUrl)}" target="_blank" rel="noopener noreferrer" class="block mt-2.5 text-sm sm:text-base font-bold text-navy-900 hover:text-orange-600 leading-snug">${esc(r.title)}</a>`
+          : `<h3 class="mt-2.5 text-sm sm:text-base font-bold text-navy-900 leading-snug">${esc(r.title)}</h3>`}
+        ${metaLine}
+        ${r.summary ? `<p class="mt-2.5 text-[13px] text-slate-700 leading-relaxed">${esc(r.summary)}</p>` : ''}
+        ${causeBox}
         <div class="flex flex-wrap items-center justify-between gap-2 mt-3 pt-3 border-t border-slate-100">
           <div class="flex flex-wrap gap-1.5">
             ${(r.tags || []).map((t) => `<span class="text-[11px] text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md">#${esc(t)}</span>`).join('')}
@@ -1646,17 +1803,23 @@ const HU = (function () {
   /* ---------- detail modal ---------- */
   function openDetail(id) {
     if (!DATA) return;
-    const b = DATA.briefings.find((x) => x.id === id);
+    const b = DATA.briefings.find((x) => x.id === id) || (LIVE.briefings || []).find((x) => x.id === id);
     if (!b) return;
     const c = CAT[b.category] || { name: b.category };
     $('detailCategory').textContent = c.name;
-    $('detailStatus').textContent = b.status || '';
+    $('detailStatus').textContent = b.isLive ? '실시간' : (b.status || '');
     $('detailSourceMeta').textContent = `${fmtDate(b.date)} · ${(b.source || {}).label || ''}`;
     $('detailTitle').textContent = b.title;
-    $('detailSummary').textContent = b.summary;
-    $('detailTarget').textContent = b.target;
-    $('detailAction').textContent = b.action;
-    $('detailBody').textContent = b.core;
+    $('detailSummary').textContent = b.summary || '';
+    $('detailTarget').textContent = b.target || '';
+    $('detailAction').textContent = b.action || '';
+    $('detailBody').textContent = b.core || '';
+    const rowToggle = (rowId, val) => { const el = $(rowId); if (el) el.classList.toggle('hidden', !val); };
+    rowToggle('detailSummaryRow', b.summary);
+    rowToggle('detailTargetRow', b.target);
+    rowToggle('detailActionRow', b.action);
+    const bodyWrap = $('detailBodyWrap');
+    if (bodyWrap) bodyWrap.classList.toggle('hidden', !b.core);
     $('detailTags').innerHTML = (b.tags || []).map((t) => `<span class="text-xs font-medium text-slate-600 bg-slate-100 px-2.5 py-1 rounded-lg">#${esc(t)}</span>`).join('');
     $('detailSourceLink').innerHTML = b.source && b.source.url
       ? `<a href="${esc(b.source.url)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 text-xs font-semibold text-navy-900 hover:text-orange-600 underline underline-offset-2 break-all">원문 출처: ${esc(b.source.label)}</a>`
@@ -1709,6 +1872,7 @@ const HU = (function () {
     if (!silent) window.scrollTo({ top: 0, behavior: 'smooth' });
     if (tab === 'recent') renderRecent();
     if (tab === 'lessons') renderLessons();
+    syncLiveBar();
   }
 
   /* ---------- KPI 카드 · 티커 클릭 이동 ---------- */
@@ -1763,6 +1927,7 @@ const HU = (function () {
   return {
     boot, go, jump, jumpDday, setCat, onSearch, clearSearch, resetFilters,
     setRecentType, setRecentMonth, resetRecentFilters,
+    refreshLive: () => fetchLive(true), scrollTop, updateScrollTop,
     goPage, setPageSize, pagerHtml, applySettings,
     nextTicker, prevTicker, openTicker,
     openDetail, closeDetail,
