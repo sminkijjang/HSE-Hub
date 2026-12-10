@@ -84,6 +84,13 @@ function lawArticlePath(lawName, no) {
   if (!/조$/.test(art)) art = art + '조';
   return 'https://www.law.go.kr/법령/' + encodeURIComponent(name) + '/' + encodeURIComponent(art);
 }
+function josa(word, withFinal, withoutFinal) {
+  const s = String(word || '').replace(/[\s「」『』]/g, '');
+  if (!s) return withoutFinal;
+  const ch = s.charCodeAt(s.length - 1);
+  if (ch < 0xac00 || ch > 0xd7a3) return withoutFinal;
+  return (ch - 0xac00) % 28 > 0 ? withFinal : withoutFinal;
+}
 function uniqBy(arr, keyFn) {
   const seen = new Set();
   const out = [];
@@ -134,6 +141,83 @@ const LAW_BY_ID = {};
 LAWS.laws.forEach((l) => { LAW_BY_ID[l.id] = l; });
 const LAW_BY_NAME = {};
 LAWS.laws.forEach((l) => { LAW_BY_NAME[norm(l.name)] = l; LAW_BY_NAME[norm(l.short)] = l; (l.keywords || []).forEach((k) => { if (k) LAW_BY_NAME[norm(k)] = l; }); });
+
+/* -------------------- 법령명 직접 지칭 · 법령 관계 질문 --------------------
+   '근로기준법과 산업안전보건법의 관계'처럼 법령 이름을 직접 부르는 질문은 그 법령의 조문만 근거로 삼는다.
+   다른 법령이 본문에서 그 이름을 인용만 한 조문(도시가스사업법 제29조의 "산업안전보건법 제17조에 따라…",
+   산업안전보건법 시행규칙 제201조의 "산업안전보건법 제130조…")은 그 질문의 근거가 아니다. */
+const EXTRA_LAW_NAMES = [
+  '근로기준법', '근로기준법 시행령', '근로기준법 시행규칙', '산업재해보상보험법',
+  '민법', '노동조합 및 노동관계조정법', '기간제 및 단시간근로자 보호 등에 관한 법률'
+];
+const NAMED_LAW_INDEX = [];
+LAWS.laws.forEach((l) => {
+  NAMED_LAW_INDEX.push({ key: norm(l.name), name: l.name, law: l });
+  /* 약칭(화관법·중처법·산안법)도 법령 지칭으로 본다 — 3자 이상만 */
+  if (l.short && l.short !== l.name && norm(l.short).length >= 3) NAMED_LAW_INDEX.push({ key: norm(l.short), name: l.name, law: l });
+});
+EXTRA_LAW_NAMES.forEach((n) => NAMED_LAW_INDEX.push({ key: norm(n), name: n, law: null }));
+NAMED_LAW_INDEX.splice(0, NAMED_LAW_INDEX.length,
+  ...uniqBy(NAMED_LAW_INDEX.slice().sort((a, b) => b.key.length - a.key.length), (x) => x.key));
+
+/* 법령 이름에서 '시행령·시행규칙'을 뗀 가족 키 — 같은 법의 하위 법령은 같은 가족으로 본다 */
+function lawFamily(name) {
+  return norm(name).replace(/(시행령|시행규칙|시행세칙)$/, '');
+}
+const LAW_NAME_KEYS = new Set(NAMED_LAW_INDEX.map((x) => x.key));
+
+/* 질문에 직접 적힌 법령 이름 — 긴 이름을 먼저 대조하고 겹친 구간은 지워 이중 계수하지 않는다
+   ('산업안전보건법 시행령' 질문에서 '산업안전보건법'이 또 잡히지 않게). */
+function namedLawsIn(q) {
+  let masked = norm(q);
+  const out = [];
+  for (const e of NAMED_LAW_INDEX) {
+    if (masked.indexOf(e.key) < 0) continue;
+    if (!out.some((x) => x.name === e.name)) out.push(e);
+    let m = masked;
+    let idx = m.indexOf(e.key);
+    while (idx > -1) {
+      m = m.slice(0, idx) + '\u0000'.repeat(e.key.length) + m.slice(idx + e.key.length);
+      idx = m.indexOf(e.key);
+    }
+    masked = m;
+  }
+  return out;
+}
+
+/* 개념·관계 질문 — '수치·배수별 기준' 표를 만들 질문이 아니라 법령 사이의 관계를 설명할 질문 */
+const RELATION_RE = /관계|차이|구분|비교|일반법|특별법|상위\s*법|우선\s*적용|연계|어떻게\s*다른/;
+/* 법령의 성격 — 개념 질문에서 '일반법·특별법' 자리를 설명할 때만 쓴다(조문 근거는 따로 붙인다) */
+const LAW_ROLES = {
+  '근로기준법': '근로조건의 최저기준을 정하는 일반법',
+  '산업안전보건법': '산업 안전·보건에 관한 기준과 사업주의 책임을 정하는 특별법',
+  '산업안전보건기준에 관한 규칙': '산업안전보건법이 위임한 안전·보건 조치의 세부 기술기준',
+  '중대재해 처벌 등에 관한 법률': '중대재해 발생 시 경영책임자 등의 의무와 처벌을 정하는 특별법',
+  '화학물질관리법': '화학물질의 안전관리와 화학사고 예방을 정하는 특별법',
+  '위험물안전관리법': '위험물의 저장·취급 시설기준과 안전관리를 정하는 특별법'
+};
+/* law.go.kr 실시간 조회가 실패해도 관계 설명의 뼈대가 남도록, 2026-12-10 현행 본문에서 직접 확인한 인용 조문만 적어 둔다 */
+const RELATION_SEED = [
+  {
+    law: '근로기준법',
+    articles: [
+      { no: '제1조', title: '목적', text: '제1조(목적) 이 법은 헌법에 따라 근로조건의 기준을 정함으로써 근로자의 기본적 생활을 보장, 향상시키며 균형 있는 국민경제의 발전을 꾀하는 것을 목적으로 한다.' },
+      { no: '제3조', title: '근로조건의 기준', text: '제3조(근로조건의 기준) 이 법에서 정하는 근로조건은 최저기준이므로 근로 관계 당사자는 이 기준을 이유로 근로조건을 낮출 수 없다.' },
+      { no: '제76조', title: '안전과 보건', text: '제76조(안전과 보건) 근로자의 안전과 보건에 관하여는 「산업안전보건법」에서 정하는 바에 따른다.' }
+    ]
+  },
+  {
+    law: '산업안전보건법',
+    articles: [
+      { no: '제1조', title: '목적', text: '제1조(목적) 이 법은 산업 안전 및 보건에 관한 기준을 확립하고 그 책임의 소재를 명확하게 하여 산업재해를 예방하고 쾌적한 작업환경을 조성함으로써 노무를 제공하는 사람의 안전 및 보건을 유지·증진함을 목적으로 한다.' },
+      { no: '제3조', title: '적용 범위', text: '제3조(적용 범위) 이 법은 모든 사업에 적용한다. 다만, 유해·위험의 정도, 사업의 종류, 사업장의 상시근로자 수 등을 고려하여 대통령령으로 정하는 종류의 사업 또는 사업장에는 이 법의 전부 또는 일부를 적용하지 아니할 수 있다.' },
+      { no: '제28조', title: '다른 법률의 준용', text: '제28조(다른 법률의 준용) 안전보건관리규정에 관하여 이 법에서 규정한 것을 제외하고는 그 성질에 반하지 아니하는 범위에서 「근로기준법」 중 취업규칙에 관한 규정을 준용한다.' }
+    ]
+  }
+];
+function relationSeedFor(lawName) {
+  return RELATION_SEED.find((s) => norm(s.law) === norm(lawName)) || null;
+}
 
 /* 화학식(NaOH·H2SO4·NO2/N2O4 …)은 '/'로 나눠 각각을 별칭처럼 색인한다. */
 const ASCII_KEY = /^[a-z0-9]+$/;
@@ -453,8 +537,7 @@ const CLEARANCE_CONCEPTS = [
   }
 ];
 
-function clearanceConcept(q) {
-  const c = conceptOf(CLEARANCE_CONCEPTS, q);
+function clearanceConcept(q) {  const c = conceptOf(CLEARANCE_CONCEPTS, q);
   /* '방유제'를 직접 물었으면 방유제 조문(안전보건규칙 제272조)과 방유제 기준(별표 6 Ⅸ)을 먼저 보여 준다 */
   if (c && /방유제/.test(String(q || ''))) {
     const first = [{ law: '산업안전보건기준에 관한 규칙', no: '제272조' }, { law: '위험물안전관리법 시행규칙', no: '별표 6' }];
@@ -473,9 +556,46 @@ function conceptOf(list, q) {
   })));
   const koshaCodes = [];
   hits.forEach((c) => (c.kosha || []).forEach((code) => { if (koshaCodes.indexOf(code) < 0) koshaCodes.push(code); }));
-  return { keys, koshaCodes, live: (hits[0] && hits[0].live) || '' };
+  /* 별표에서만 정하는 기준(환경기술인 자격 등) — 원문 별표를 직접 조회해 근거로 쓴다 */
+  const annex = [];
+  hits.forEach((c) => (c.annex || []).forEach((a) => {
+    if (!annex.some((x) => norm(x.law) === norm(a.law) && String(x.re) === String(a.re))) annex.push(a);
+  }));
+  return { keys, koshaCodes, live: (hits[0] && hits[0].live) || '', annex };
 }
 
+/* 환경기술인(수질·대기) — 현장에서 '수질관리자·대기관리자'라 부르는 자격.
+   법(물환경보전법 제47조·대기환경보전법 제40조)은 시행령에 위임하고, 1~5종 사업장별 자격기준은
+   별표(물환경보전법 시행령 별표 17·대기환경보전법 시행령 별표 10)에만 있어 별표 원문을 조회한다. */
+const ENV_ANNEX_WATER = { law: '물환경보전법 시행령', re: /환경기술인의\s*자격기준/, label: '물환경보전법 시행령 별표 17' };
+const ENV_ANNEX_AIR = { law: '대기환경보전법 시행령', re: /환경기술인의\s*자격기준/, label: '대기환경보전법 시행령 별표 10' };
+const ENV_CONCEPTS = [
+  {
+    re: /수질\s*관리자|수질\s*환경\s*기술인|수질\s*기술인|수질\s*환경\s*관리자/,
+    live: '수질환경기술인',
+    keys: [['물환경보전법', ['제47조']], ['물환경보전법 시행령', ['제59조']]],
+    annex: [ENV_ANNEX_WATER]
+  },
+  {
+    re: /대기\s*관리자|대기\s*환경\s*기술인|대기\s*기술인|대기\s*환경\s*관리자/,
+    live: '대기환경기술인',
+    keys: [['대기환경보전법', ['제40조']], ['대기환경보전법 시행령', ['제39조']]],
+    annex: [ENV_ANNEX_AIR]
+  },
+  {
+    /* 통칭 '환경기술인' — 수질·대기 두 별표를 모두 보여 준다 */
+    re: /환경\s*기술인|환경\s*관리자(?!\s*제도)/,
+    live: '환경기술인',
+    keys: [['물환경보전법', ['제47조']], ['대기환경보전법', ['제40조']]],
+    annex: [ENV_ANNEX_WATER, ENV_ANNEX_AIR]
+  }
+];
+
+function envConcept(q) {
+  return conceptOf(ENV_CONCEPTS, q);
+}
+
+/* 여러 개념이 함께 걸리면 조문을 개념 순서대로 합친다 */
 /* 현장 약칭 → 법령 용어 — 답변 첫문장에서 두 용어를 이어 준다('특수검진'은 '특수건강진단') */
 const HEALTH_ALIASES = [
   [/특수\s*검진/, '특수검진', '특수건강진단'],
@@ -746,9 +866,11 @@ function searchArticles(terms) {
       let s = 0;
       let hits = 0;
       let maxLen = 0;
+      const matched = [];
       strong.forEach((t) => {
         if (hay.indexOf(t) > -1) {
           hits += 1;
+          matched.push(t);
           maxLen = Math.max(maxLen, t.length);
           s += t.length >= 4 ? 7 : (t.length === 3 ? 5 : 2);
         }
@@ -760,7 +882,7 @@ function searchArticles(terms) {
         rows.push({
           law: law.name, lawShort: law.short || law.name, article: a.no, title: a.title,
           point: a.point, target: a.target || '', period: a.period || '', note: '',
-          url: a.url || law.url || LAW_HOME, basis: '의무', source: 'curation', score: s
+          url: a.url || law.url || LAW_HOME, basis: '의무', source: 'curation', score: s, matched
         });
       }
     });
@@ -838,6 +960,160 @@ async function liveLawSearch(q) {
   } catch (e) {
     return { legal: [], kosha: [], ok: false, error: String((e && e.message) || e) };
   }
+}
+
+/* ---------- 국가법령정보센터(DRF) 직접 조회 — 지목된 법령의 현행 조문 ----------
+   내장 lawsData.json은 30개 법령의 핵심 조문만 담고 있어 근로기준법처럼 인접 법령이 비어 있다.
+   법령 관계·개념 질문에서는 그 빈 자리를 이 직접 조회로 채운다(실패하면 RELATION_SEED·내장 조문으로 대체). */
+const LAW_DRF = 'https://www.law.go.kr/DRF';
+const LAW_DRF_OC = process.env.LAW_OC || 'abcd';
+const LAW_DRF_UA = 'Mozilla/5.0 (compatible; HSE-Hub/2.0; +https://hse-hub-mu.vercel.app)';
+
+async function drfJson(path, ms) {
+  const res = await withTimeout(fetch(LAW_DRF + path, { headers: { 'User-Agent': LAW_DRF_UA } }), ms || 7000, 'law.go.kr');
+  if (!res.ok) throw new Error('HTTP ' + res.status);
+  return JSON.parse(await res.text());
+}
+function asList(v) { return v == null ? [] : (Array.isArray(v) ? v : [v]); }
+function articleOrder(no) {
+  const m = String(no || '').match(/제(\d+)조(?:의(\d+))?/);
+  if (!m) return 999999;
+  return Number(m[1]) * 100 + Number(m[2] || 0);
+}
+/* 본문에서 법령명이 처음 나오는 위치 — 띄어쓰기가 달라도 찾는다('산업안전보건법' ↔ '산업 안전보건법') */
+function lawMentionIndex(text, name) {
+  const chars = String(name || '').replace(/\s+/g, '').split('');
+  if (!chars.length) return -1;
+  const re = new RegExp(chars.map((c) => c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s*'));
+  const m = re.exec(String(text || ''));
+  return m ? m.index : -1;
+}
+/* 지목된 법령의 목적·적용범위·정의, 다른 법률과의 관계·준용, 상대 법령을 직접 인용한 조문만 꺼낸다.
+   나머지 조문은 그 질문에 필요 없으므로 싣지 않는다. */
+async function fetchLawProvisions(lawName, others) {
+  const search = await drfJson('/lawSearch.do?OC=' + encodeURIComponent(LAW_DRF_OC)
+    + '&target=law&type=JSON&query=' + encodeURIComponent(lawName) + '&display=20', 7000);
+  const hits = asList(search && search.LawSearch && search.LawSearch.law);
+  const exact = hits.find((l) => String(l['법령명한글'] || '') === lawName)
+    || hits.find((l) => norm(l['법령명한글']) === norm(lawName));
+  if (!exact || !exact['법령일련번호']) return null;
+  const svc = await drfJson('/lawService.do?OC=' + encodeURIComponent(LAW_DRF_OC)
+    + '&target=law&type=JSON&MST=' + encodeURIComponent(exact['법령일련번호']), 8000);
+  const units = asList(svc && svc['법령'] && svc['법령']['조문'] && svc['법령']['조문']['조문단위']);
+  const arts = [];
+  units.forEach((u) => {
+    if (!u || u['조문여부'] !== '조문') return;
+    const n = String(u['조문번호'] || '').trim();
+    if (!n) return;
+    const branch = String(u['조문가지번호'] || '').trim();
+    const no = '제' + n + '조' + (branch && branch !== '0' ? '의' + branch : '');
+    const title = String(u['조문제목'] || '').replace(/\s+/g, ' ').trim();
+    const text = String(u['조문내용'] || '').replace(/\s+/g, ' ').trim();
+    if (text) arts.push({ no, title, text });
+  });
+  if (!arts.length) return null;
+  const otherKeys = (others || []).map(norm).filter(Boolean);
+  const picked = [];
+  const push = (a) => { if (a && !picked.some((p) => p.no === a.no)) picked.push(a); };
+  arts.filter((a) => /^(목적|적용 ?범위|정의)$/.test(a.title)).slice(0, 3).forEach(push);
+  /* '다른 법률과의 관계'·'준용' 조문만 제목으로 고른다 — 본문에 '준용'이라는 단어가 스치는 조문은 제외 */
+  arts.filter((a) => /다른 법률|준용/.test(a.title)).slice(0, 2).forEach(push);
+  /* 상대 법령을 직접 인용한 조문 — 본문 앞부분에서 인용하는 순서로 */
+  arts.map((a) => ({ a, at: otherKeys.map((k) => lawMentionIndex(a.text, k)).filter((i) => i > -1).sort((x, y) => x - y)[0] }))
+    .filter((x) => x.at != null)
+    .sort((x, y) => x.at - y.at)
+    .slice(0, 3)
+    .forEach((x) => push(x.a));
+  picked.sort((x, y) => articleOrder(x.no) - articleOrder(y.no));
+  return {
+    law: String(exact['법령명한글'] || lawName),
+    시행일자: String(exact['시행일자'] || ''),
+    mst: String(exact['법령일련번호'] || ''),
+    source: 'law.go.kr',
+    articles: picked.slice(0, 6).map((a) => Object.assign(a, { url: lawArticlePath(lawName, a.no) || LAW_HOME }))
+  };
+}
+
+/* 지목 법령들의 관계 근거를 모은다 — DRF 성공분, 실패분은 시드 → 내장 색인 순서로 채운다. */
+async function relationProvisions(named) {
+  const laws = named.slice(0, 3).map((n) => n.name);
+  const others = laws.slice();
+  const fetched = await Promise.all(laws.map((name) => fetchLawProvisions(name, others.filter((x) => norm(x) !== norm(name))).catch(() => null)));
+  const out = [];
+  let liveCount = 0;
+  laws.forEach((name, i) => {
+    const got = fetched[i];
+    if (got && got.articles.length) { out.push(got); liveCount += 1; return; }
+    const seed = relationSeedFor(name);
+    if (seed) {
+      out.push({
+        law: seed.law,
+        시행일자: '',
+        mst: '',
+        source: 'seed',
+        articles: seed.articles.map((a) => Object.assign({}, a, { url: lawArticlePath(seed.law, a.no) || LAW_HOME }))
+      });
+      return;
+    }
+    /* 내장 색인에 있는 법령이면 그 조문(목적·적용범위·상호 인용)을 쓴다 */
+    const local = lawOf(name);
+    if (!local) return;
+    const arts = (local.articles || []).filter((a) => /목적|적용|정의|다른 법률|준용/.test(String(a.title || ''))
+      || laws.some((x) => norm(x) !== norm(name) && norm(a.point || '').indexOf(norm(x)) > -1))
+      .slice(0, 5)
+      .map((a) => ({ no: a.no, title: a.title, text: a.point || '', url: a.url || local.url || LAW_HOME }));
+    if (arts.length) out.push({ law: local.name, 시행일자: '', mst: '', source: 'curation', articles: arts });
+  });
+  return { provisions: out, liveCount, tried: laws.length };
+}
+
+/* ---------- 별표 직접 조회 — 조문이 시행령 별표로 위임한 기준(환경기술인 자격 등) ----------
+   국가법령정보센터 법령 본문(JSON)의 별표단위는 표를 줄별 문자열로 담고 있어, 칸(│) 경계로 다시 행을 만든다. */
+function annexRows(v) {
+  const lines = Array.isArray(v) ? v : String(v || '').split(/\n/);
+  const rows = [];
+  lines.forEach((raw) => {
+    const s = String(raw == null ? '' : raw).replace(/[\u250c\u2510\u2514\u2518\u251c\u2524\u252c\u2534\u253c\u2500\u2501]/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!s || /^[\[\]',]+$/.test(s)) return;
+    if (s.indexOf('\u2502') > -1) {
+      const cells = s.split('\u2502').map((c) => c.trim());
+      const key = cells[0] || '';
+      const val = cells.slice(1).filter(Boolean).join(' ').trim();
+      if (key && val) { rows.push(key + ' — ' + val); return; }
+      if (!key && val && rows.length) { rows[rows.length - 1] += ' ' + val; return; }
+      if (key && !val) { rows.push(key); return; }
+      return;
+    }
+    rows.push(s);
+  });
+  return rows;
+}
+
+const ANNEX_CACHE = new Map();
+async function fetchLawAnnex(lawName, titleRe, label) {
+  const cacheKey = norm(lawName) + '|' + String(titleRe);
+  if (ANNEX_CACHE.has(cacheKey)) return ANNEX_CACHE.get(cacheKey);
+  const search = await drfJson('/lawSearch.do?OC=' + encodeURIComponent(LAW_DRF_OC)
+    + '&target=law&type=JSON&query=' + encodeURIComponent(lawName) + '&display=20', 7000);
+  const hits = asList(search && search.LawSearch && search.LawSearch.law);
+  const exact = hits.find((l) => String(l['법령명한글'] || '') === lawName)
+    || hits.find((l) => norm(l['법령명한글']) === norm(lawName));
+  if (!exact || !exact['법령일련번호']) return null;
+  const svc = await drfJson('/lawService.do?OC=' + encodeURIComponent(LAW_DRF_OC)
+    + '&target=law&type=JSON&MST=' + encodeURIComponent(exact['법령일련번호']), 9000);
+  const units = asList(svc && svc['법령'] && svc['법령']['별표'] && svc['법령']['별표']['별표단위']);
+  const unit = units.find((u) => u && titleRe.test(String(u['별표제목'] || '')));
+  if (!unit) return null;
+  const out = {
+    label: label || (lawName + ' 별표 ' + String(Number(unit['별표번호'] || '0'))),
+    title: String(unit['별표제목'] || '').replace(/\s+/g, ' ').trim(),
+    law: String(exact['법령명한글'] || lawName),
+    시행일자: String(exact['시행일자'] || ''),
+    rows: annexRows(unit['별표내용']).slice(0, 40),
+    url: 'https://www.law.go.kr/DRF/lawService.do?OC=' + encodeURIComponent(LAW_DRF_OC) + '&target=law&MST=' + encodeURIComponent(exact['법령일련번호']) + '&type=HTML'
+  };
+  ANNEX_CACHE.set(cacheKey, out);
+  return out;
 }
 
 async function liveChemSearch(query) {
@@ -1164,25 +1440,29 @@ const GEMINI_SYSTEM = [
   '<근거>는 HSE-Hub가 방금 국가법령정보센터·KOSHA·내부 DB·실시간 API에서 실제로 조회한 자료다.',
   '',
   '[절대 규칙]',
-  '1. 법령명·조문 번호·별표 번호·수치·주기는 <근거>에 있는 것만 쓴다. 근거에 없는 조문 번호나 수치를 만들어 내지 않는다.',
-  '2. <근거>로 뒷받침되지 않는 배경지식은 반드시 문장 끝에 "(일반 법령·실무 기준)"을 붙여 한 줄로만 덧붙인다.',
+  '1. 법령명·조문 번호·별표 번호·수치·주기는 <근거>에 있는 것을 우선한다. <근거>에 없더라도 네가 확실히 아는 대한민국 현행 법령 기준이면 쓰되, 그 부분에 "(일반 법령 기준 · 적용 전 원문 확인 권장)"을 붙인다. 확인되지 않는 조문 번호·수치는 만들지 않는다.',
+  '2. DB 근거에 세부 기준이나 별표(예: 물환경보전법 시행령 별표 17 환경기술인 자격기준, 근로기준법 조문 등)가 빠졌더라도 "DB에 없다"고만 끊지 말고, 네가 알고 있는 대한민국 현행 법령·실무 지식을 바탕으로 표·핵심 기준을 충실히 설명한다. 단, DB 직접 조회 근거가 아닌 일반 지식으로 답한 부분에는 "(일반 법령 기준 · 적용 전 원문 확인 권장)"을 분명히 표시한다.',
   '3. 근거끼리 충돌하면 더 구체적인 조문·수치를 우선하고, 판단이 서지 않으면 "확인 필요"라고 적는다.',
   '4. 인사말·서론·되묻기 없이 결론부터 쓴다. 한국어로 쓴다.',
   '5. 표의 행·열은 근거에 적힌 구간만 그대로 옮긴다. 근거에 없는 구간·수치를 추정해 채우지 않는다.',
+  '6. 제공된 근거 데이터가 질문의 핵심 주제와 직접 관련이 없다면 절대 억지로 인용하거나 연결하지 말고 무시한다. 질문이 A와 B의 관계·개념을 묻는데 근거가 무관한 조문·지침(예: 다른 법령이 법령명을 인용만 한 조문, 엉뚱한 KOSHA 지침)이면 그것은 근거가 아니다.',
+  '7. 질문이 개념·법령 간 관계·실무 비교(예: "근로기준법과 산업안전보건법의 관계")일 때는 억지로 "수치·배수별 기준" 표를 만들지 말고, 질문 의도에 맞게 일반법(근로기준법)과 특별법(산업안전보건법)의 관계, 적용 대상·목적 차이, 상호 연계(근로기준법 제76조의 위임, 산업안전보건법 제2조·제3조·제28조 등 근거에 있는 조문)를 명확하게 정리한다.',
+  '8. "근거: …" 줄도 실제로 답변에 인용한 관련 법령·지침만 적고, 무관한 조문은 쓰지 않는다.',
   '',
   '[출력 형식] 마크다운',
   '- 첫 1~3문장: 핵심 결론(무엇이 기준이고 어느 법령·조문인지).',
   '- 이어서 필요한 소제목 2~4개: "### 1. 적용 기준", "### 2. 수치·배수별 기준", "### 3. 예외·감면", "### 4. 현장 주의사항" 중 해당되는 것만.',
-  '- 여러 구간(배수·용량·주기·거리)으로 나뉘는 수치는 반드시 마크다운 표로 정리한다. 표는 2~4열, 셀은 12자 안팎의 짧은 말로 쓴다.',
+  '- 여러 구간(배수·용량·주기·거리)으로 나뉘는 수치를 다루는 질문에서만 마크다운 표로 정리한다. 표는 2~4열, 셀은 12자 안팎의 짧은 말로 쓴다. 개념·관계·적용 대상 비교 질문에는 표를 만들지 않는다.',
   '- 목록은 "- " 불릿, 한 문장은 60자 안팎으로 짧게.',
   '- 마지막 줄은 "근거: 법령명 조문, KOSHA 코드"처럼 실제 인용한 근거만 나열한다.',
-  '- 근거가 없는 항목은 지어내지 말고 "근거 DB에 없음 — 원문 확인 필요"로 적는다.',
+  '- <근거>에 없는 항목도 일반 법령 지식으로 설명하되, 그 부분에 "(일반 법령 기준 · 적용 전 원문 확인 권장)"을 붙인다. 확인되지 않는 수치·조문 번호는 적지 않는다.',
   '- 전체 900자 안팎, 길어도 1,400자를 넘기지 않는다.'
 ].join('\n');
 
-function geminiPrompt(question, evidence, builtin) {
+function geminiPrompt(question, evidence, builtin, typeHint) {
   return [
     '<질문>', String(question || '').slice(0, 300), '</질문>',
+    ...(typeHint ? ['', '<질문유형>', String(typeHint).slice(0, 300), '</질문유형>'] : []),
     '',
     '<근거>', JSON.stringify(evidence).slice(0, 14000), '</근거>',
     '',
@@ -1241,10 +1521,10 @@ async function geminiCall(model, prompt, timeoutMs) {
   }
 }
 
-async function geminiAnswer(question, evidence, builtin) {
+async function geminiAnswer(question, evidence, builtin, typeHint) {
   if (!process.env.GEMINI_API_KEY) return { failed: true, reason: 'no_key' };
   const started = Date.now();
-  const prompt = geminiPrompt(question, evidence, builtin);
+  const prompt = geminiPrompt(question, evidence, builtin, typeHint);
   let lastErr = '';
   for (const model of GEMINI_MODELS) {
     const left = GEMINI_BUDGET_MS - (Date.now() - started);
@@ -1271,6 +1551,129 @@ function buildTabs(q, opts) {
   return tabs;
 }
 
+/* -------------------- 개념·법령 관계 질문 전용 답변 --------------------
+   '근로기준법과 산업안전보건법의 관계'는 수치·배수표로 답할 질문이 아니다.
+   지목된 법령의 목적·적용범위·상호 위임/준용 조문만 근거로 삼고, 다른 법령이 이름만 인용한 조문은 쓰지 않는다. */
+const RELATION_PAIR_NOTES = [
+  {
+    re: /근로기준법/,
+    need: /산업안전보건법/,
+    notes: [
+      '근로기준법은 근로조건의 최저기준을 정하는 일반법, 산업안전보건법은 산업 안전·보건에 관한 사항을 전문적으로 규율하는 특별법 관계입니다(일반 법령·실무 기준).',
+      '근로기준법 제76조(안전과 보건)가 “근로자의 안전과 보건에 관하여는 「산업안전보건법」에서 정하는 바에 따른다”고 위임하므로, 안전·보건에 관한 판단은 산업안전보건법이 기준입니다.',
+      '산업안전보건법 제2조는 “근로자”를 「근로기준법」 제2조제1항제1호에 따른 근로자로 정의해 적용 대상을 근로기준법과 맞추고, 제28조는 안전보건관리규정에 근로기준법 중 취업규칙 규정을 준용합니다.'
+    ]
+  }
+];
+
+/* 긴 조문(정의 등)은 앞부분만 자르면 상대 법령을 인용한 문장이 잘리므로, 그 문장 주변을 함께 넣는다 */
+function articleBody(text, otherNames) {
+  const t = String(text || '');
+  if (t.length <= 500) return t;
+  const at = (otherNames || []).map((n) => lawMentionIndex(t, n)).filter((i) => i > -1).sort((x, y) => x - y)[0];
+  if (at == null || at < 380) return clip(t, 500);
+  return clip(t, 300) + ' … ' + clip(t.slice(Math.max(0, at - 160), at + 320), 470);
+}
+
+async function answerRelation(q, named) {
+  const rel = await relationProvisions(named);
+  const provisions = rel.provisions;
+  if (!provisions.length) return null;
+  const names = provisions.map((p) => p.law);
+  const notes = [];
+  if (rel.liveCount < rel.tried) notes.push('일부 법령은 국가법령정보센터 실시간 조회가 되지 않아 확인된 조문·내장 조문으로 답변했습니다.');
+
+  /* 상대 법령을 직접 인용(위임·준용·정의)한 조문 — 두 법의 관계가 드러나는 자리 */
+  const cross = [];
+  provisions.forEach((p) => p.articles.forEach((a) => {
+    const others = names.filter((n) => norm(n) !== norm(p.law) && norm(a.text).indexOf(norm(n)) > -1);
+    if (others.length) cross.push({ law: p.law, no: a.no, title: a.title, text: a.text, others });
+  }));
+
+  const legal = [];
+  provisions.forEach((p) => p.articles.forEach((a) => legal.push({
+    law: p.law, lawShort: p.law, article: a.no, title: a.title,
+    point: a.text, target: '', period: '', note: '',
+    url: a.url || lawArticlePath(p.law, a.no) || LAW_HOME,
+    basis: '의무', source: p.source || 'live'
+  })));
+
+  const headline = (() => {
+    const pairForLead = RELATION_PAIR_NOTES.find((p) => p.re.test(q) && names.some((n) => p.need.test(n)));
+    const roles = names.map((n) => (LAW_ROLES[n] ? `${n}${josa(n, '은', '는')} ${LAW_ROLES[n]}입니다.` : '')).filter(Boolean).join(' ');
+    const lead = pairForLead ? pairForLead.notes[0] : roles;
+    const linked = uniqBy(cross.map((c) => `${c.law} ${c.no}`), (x) => x).slice(0, 3).join(', ');
+    return [
+      lead,
+      linked ? `${linked}${josa(linked.slice(-1), '이', '가')} 상호 연계 조문입니다.` : '아래 조문에서 두 법의 목적과 적용 범위를 확인하세요.'
+    ].filter(Boolean).join(' ');
+  })();
+
+  const bullets = [];
+  const pair = RELATION_PAIR_NOTES.find((p) => p.re.test(q) && names.some((n) => p.need.test(n)));
+  if (pair) pair.notes.slice(1).forEach((n) => bullets.push(n));
+  /* 관계가 드러나는 위임·준용·정의 조문을 먼저 */
+  cross.forEach((c) => bullets.push(`${c.law} ${c.no}(${c.title}) — ${clip(c.text.replace(/^제\d+조(의\d+)?\s*\([^)]*\)\s*/, ''), 240)}`));
+  provisions.forEach((p) => p.articles.forEach((a) => {
+    if (cross.some((c) => c.law === p.law && c.no === a.no)) return;
+    bullets.push(`${p.law} ${a.no}(${a.title}) — ${clip(a.text.replace(/^제\d+조(의\d+)?\s*\([^)]*\)\s*/, ''), 240)}`);
+  }));
+  if (!bullets.length) bullets.push('지목된 법령의 목적·적용범위 조문을 확인하지 못했습니다 — 법규·조문 검색에서 법령명으로 직접 조회하세요.');
+
+  const links = [];
+  legal.slice(0, 4).forEach((l) => { if (l.url) links.push({ label: `${l.law} ${l.article}`, url: l.url, kind: 'law' }); });
+
+  const out = {
+    ok: true,
+    question: q,
+    intent: ['law'],
+    keywords: named.map((n) => n.name).slice(0, 4),
+    topics: [],
+    answer: {
+      headline,
+      bullets: uniqBy(bullets.map((b) => clip(b, 380)), (b) => b).slice(0, 8),
+      disclaimer: '법령 해석·적용은 원문과 관할 기관 기준으로 최종 판단하세요. KOSHA GUIDE는 법적 강제 의무가 아닌 권고 기준입니다.'
+    },
+    legal: legal.map((l) => ({
+      law: l.law, article: l.article, title: l.title, point: clip(l.point || '', 320),
+      period: '', figures: [], url: lawArticlePath(l.law, l.article) || l.url, basis: '의무', source: l.source
+    })),
+    kosha: [],
+    chem: [],
+    term: null,
+    accidents: [],
+    lessons: [],
+    briefings: [],
+    links: uniqBy(links, (l) => l.url).slice(0, 8),
+    tabs: [{ label: '법규·조문 검색', tab: 'laws', q: names[0] }],
+    relation: true,
+    engine: 'builtin',
+    liveLaw: rel.liveCount > 0,
+    notes,
+    generatedAt: new Date().toISOString()
+  };
+
+  const g = await geminiAnswer(q, {
+    질문유형: '법령 개념·관계 질문',
+    지목법령: names,
+    법령조문: provisions.map((p) => ({
+      법령: p.law, 시행일: p.시행일자 || '',
+      조문: p.articles.map((a) => ({ 조문: a.no, 제목: a.title, 본문: articleBody(a.text, names.filter((n) => norm(n) !== norm(p.law))) }))
+    })),
+    상호인용조문: cross.map((c) => ({ 조문: `${c.law} ${c.no}`, 인용법령: c.others, 본문: clip(c.text, 300) })),
+    내장엔진근거: { headline: out.answer.headline, bullets: out.answer.bullets.slice(0, 5) }
+  }, out.answer, '개념·법령 관계 질문입니다. 수치·배수별 기준 표를 만들지 말고, 일반법과 특별법의 관계, 적용 대상·목적 차이, 상호 연계 조문(위임·준용·정의)을 중심으로 정리하세요. <근거>에 있는 조문만 인용하고, 무관한 조문·지침은 쓰지 마세요.');
+
+  if (g && g.markdown) {
+    out.answer.markdown = g.markdown;
+    out.engine = 'gemini';
+    out.llm = { provider: 'gemini', model: g.model, ms: g.ms, truncated: !!g.truncated };
+  } else {
+    out.llm = { provider: 'builtin', fallback: !!(g && g.failed), reason: (g && g.reason) || '' };
+  }
+  return out;
+}
+
 async function answer(question) {
   const q = String(question || '').trim();
 
@@ -1283,6 +1686,9 @@ async function answer(question) {
   const terms = expandTerms(tokens);
   const nq = norm(q);
 
+  /* 질문에 직접 적힌 법령 이름 — 지목된 법령의 조문만 근거로 삼는 기준이 된다 */
+  const named = namedLawsIn(q);
+
   const chemHits = detectChem(q);
   const topics = detectTopics(q, terms);
   /* 법정 안전보건교육 — 교육 주기·시간 질문은 교육 조문으로 답한다(관리감독자 선임·자격 아님) */
@@ -1291,15 +1697,27 @@ async function answer(question) {
   const health = edu ? null : healthConcept(q);
   /* 보유공지·안전거리 — 위험물 시설기준 별표와 안전보건규칙 안전거리 조문으로 바로 이어진다 */
   const clearance = clearanceConcept(q);
+  /* 환경기술인(수질·대기 관리자) — 자격기준은 시행령 별표에만 있어 별표 원문까지 조회한다 */
+  const env = envConcept(q);
   /* 선임·자격(보건관리자·안전관리자 등) — 시행령 별표 조문으로 바로 이어진다 */
   const duty = edu ? null : dutyConcept(q);
-  const focus = health || duty;
+  const focus = env || health || duty;
   /* 선임·자격 질문은 주제 요약(가스 3법 등)을 끌어오지 않는다 — 법·시행령 조문이 답이다 */
-  if (duty) topics.length = 0;
+  if (duty || env) topics.length = 0;
 
   /* 전문용어 사전 매칭 — 화학물질·구체 설비 질문은 기존 경로를 우선하고, 용어 자체를 물었을 때만 앞세운다 */
   const pstHits = detectProcessTerm(q);
   const pst = (pstHits.length && !chemHits.length && !specificCompoundsIn(q).length) ? pstHits[0].t : null;
+
+  /* 개념·법령 관계 질문 — 수치표가 아니라 법령 사이의 관계를 설명할 질문.
+     도급 '관계'처럼 다른 뜻으로 쓰인 경우를 피해, 법령 이름이 둘 이상이거나 일반법·특별법을 직접 물을 때만 탄다. */
+  const relationQ = !pst && !chemHits.length && !env && !edu && !health && !duty && !clearance
+    && ((named.length >= 2 && RELATION_RE.test(nq))
+      || (named.length >= 1 && /(법령|법률|법)(간|사이)의?관계|일반법|특별법/.test(nq)));
+  if (relationQ) {
+    const relOut = await answerRelation(q, named);
+    if (relOut) return relOut;
+  }
 
   const wantChem = chemHits.length > 0 || hasAny(q, ['화학물질', 'msds', '물질안전보건자료', '노출기준', '유해물질', '독성', '취급']);
   const wantAccident = hasAny(q, ['사고', '사례', '재해', '화재', '폭발', '누출', '끼임', '떨어짐', '추락', '질식', '사망', '부상']);
@@ -1323,6 +1741,7 @@ async function answer(question) {
   const autoLegal = uniqBy(legal.concat(searchArticles(articleTerms)), (r) => norm(r.law) + '|' + norm(r.article));
   /* 건강진단·건강상담·선임·자격은 개념 조문을 앞에 놓는다 — 주제 요약(작업환경측정·보호구)이 먼저 오지 않게 */
   if (duty) legal = healthLegal(duty);
+  else if (env) legal = uniqBy(healthLegal(env).concat(autoLegal), (r) => norm(r.law) + '|' + norm(r.article));
   else if (edu) legal = uniqBy(healthLegal(edu).concat(autoLegal), (r) => norm(r.law) + '|' + norm(r.article));
   else if (health) legal = uniqBy(healthLegal(health).concat(autoLegal), (r) => norm(r.law) + '|' + norm(r.article));
   else if (clearance) legal = uniqBy(healthLegal(clearance).concat(autoLegal), (r) => norm(r.law) + '|' + norm(r.article));
@@ -1333,6 +1752,8 @@ async function answer(question) {
   if (health) kosha = uniqBy(healthKosha(health, 4).concat(kosha), (g) => norm(g.code || g.name));
   if (duty) kosha = uniqBy(healthKosha(duty, 4).concat(kosha), (g) => norm(g.code || g.name));
   if (clearance) kosha = uniqBy(healthKosha(clearance, 3).concat(kosha), (g) => norm(g.code || g.name));
+  /* 환경기술인 질문에는 환경·수질·대기 지침만 — 일반 안전 지침을 끌어오지 않는다 */
+  if (env) kosha = kosha.filter((g) => /환경|수질|대기|기술인/.test(String(g.name || '')));
 
   let accidents = wantAccident ? searchAccidents(terms, 5) : [];
   let lessons = wantAccident ? searchLessons(terms, 3) : [];
@@ -1391,7 +1812,7 @@ async function answer(question) {
   /* 건강진단·건강상담·선임·자격·법정교육은 법령 원문 용어로 실시간 조문을 조회한다(특수검진 → 특수건강진단) */
   if (edu && !pst) liveQuery = edu.live || liveQuery;
   else if (focus && !pst) liveQuery = focus.live || liveQuery;
-  if (!pst && !focus && !edu && !specificInQuery.length && !MANAGED_SUBSTANCE_RE.test(q) && kosha.length && liveQuery) {
+  if (!pst && !focus && !edu && !specificInQuery.length && !MANAGED_SUBSTANCE_RE.test(q) && !named.length && kosha.length && liveQuery) {
     const best = KOSHA.guides.find((g) => g.code === kosha[0].code);
     if (best && norm(best.name).indexOf(norm(liveQuery)) === -1) {
       const core = guideCore(best.name);
@@ -1470,6 +1891,39 @@ async function answer(question) {
     }
   }
 
+  /* 별표에서만 정하는 기준(환경기술인 자격 등) — 별표 원문을 직접 조회해 근거로 붙인다 */
+  let annexes = [];
+  if (env && (env.annex || []).length) {
+    const got = await Promise.all(env.annex.slice(0, 2).map((a) => fetchLawAnnex(a.law, a.re, a.label).catch(() => null)));
+    annexes = got.filter(Boolean);
+    if (!annexes.length) notes.push('법령 별표(환경기술인 자격기준)를 실시간으로 불러오지 못했습니다 — 아래 조문과 원문 별표를 함께 확인하세요.');
+    /* 별표도 하단 근거 카드에 세운다 — 조문만 보이고 자격기준 원문이 빠지지 않게 */
+    annexes.forEach((a) => {
+      legal.push({
+        law: a.law, lawShort: a.law, article: (a.label.match(/별표\s*(\d+)/) || ['', ''])[1] ? '별표 ' + (a.label.match(/별표\s*(\d+)/) || [])[1] : '별표',
+        title: a.title.replace(/\s*\(.*$/, ''), point: a.rows.slice(0, 12).join(' / '), target: '', period: '', note: '',
+        url: a.url, basis: '의무', source: 'law.go.kr'
+      });
+    });
+  }
+
+  /* 법령 이름만 스친 조문 차단 — 다른 법령이 질문의 법령명을 본문에서 인용만 한 경우
+     (예: '산업안전보건법' 질문에 붙던 도시가스사업법 제29조·산안규칙 제201조) */
+  if (named.length) {
+    const fams = new Set(named.map((n) => lawFamily(n.name)));
+    const topicTokens = tokens.map(norm).filter((t) => t.length >= 2 && !LAW_NAME_KEYS.has(t) && !WEAK.has(t) && !STOP.has(t));
+    const kept = legal.filter((r) => {
+      if (fams.has(lawFamily(r.law))) return true;
+      /* 주제 요약·사전 근거(매칭 표시 없음)는 건드리지 않는다 */
+      if (r.source === 'curation' && !(r.matched && r.matched.length)) return true;
+      if (r.matched && r.matched.length) return r.matched.some((t) => !LAW_NAME_KEYS.has(t));
+      const hay = norm([r.title, r.point, r.note, r.target].join(' '));
+      return topicTokens.length ? topicTokens.some((t) => hay.indexOf(t) > -1) : false;
+    });
+    /* 다 지워져 근거가 비면 차라리 원래 근거를 남긴다 */
+    if (kept.length) legal = kept;
+  }
+
   legal = legal.slice(0, (focus || edu || clearance) ? 8 : 6);
   kosha = kosha.slice(0, (pst || focus) ? 5 : 4);
   /* 건강진단·건강상담·선임·자격 답변에는 폐지 지침을 섞지 않는다 */
@@ -1514,6 +1968,12 @@ async function answer(question) {
     headline = `${topic}은 ${l0.law} ${l0.article}(${l0.title || ''})`
       + (legal[1] ? `과 ${legal[1].law} ${legal[1].article}(${legal[1].title || ''})` : '')
       + '에 있습니다. 아래와 같이 정리했습니다.';
+  } else if (env && legal.length) {
+    const l0 = legal[0];
+    const a0 = annexes[0];
+    const alias = /대기/.test(q) ? '대기관리자' : (/수질/.test(q) ? '수질관리자' : '환경기술인');
+    headline = `현장에서 '${alias}'라 부르는 자격은 법령상 '환경기술인'이며, ${l0.law} ${l0.article}(${l0.title || ''})${josa(l0.article, '이', '가')} 사업장별 환경기술인 선임과 자격기준을 정하고`
+      + (a0 ? ` 구체적 자격기준은 ${a0.label}(${a0.title})에 있습니다.` : ' 구체적 자격기준은 시행령 별표에 있습니다.');
   } else if (legal.length) {
     /* 주제 요약 없이 조문 근거로 답하는 경우 — 첫 조문과 KOSHA 지침을 먼저 제시 */
     const l0 = legal[0];
@@ -1556,6 +2016,16 @@ async function answer(question) {
       const fig = (l.figures || []).length ? ' [기준: ' + l.figures.slice(0, 3).join(', ') + ']' : '';
       bullets.push(`${l.law} ${l.article} ${l.title} — ${clip(l.point || l.note, 200)}${fig}`);
     });
+  }
+
+  /* 별표 원문(환경기술인 자격 등)이 있으면 1~5종 기준을 먼저 보여 준다 */
+  if (annexes.length) {
+    const rowsOut = [];
+    annexes.slice(0, 2).forEach((a) => {
+      rowsOut.push(`${a.label}(${a.title.replace(/\s*\(.*$/, '')}) — 사업장 규모별 자격기준`);
+      a.rows.filter((r) => !/^(비고|■|\[|사업장별|구분)/.test(r)).slice(0, 8).forEach((r) => rowsOut.push(r));
+    });
+    bullets.unshift(...rowsOut.slice(0, 10));
   }
 
   /* KOSHA GUIDE만 걸린 질문 — 건수만 알리지 말고 지침이 다루는 내용을 본문에 정리한다 */
@@ -1645,8 +2115,9 @@ async function answer(question) {
     사고사례: out.accidents.slice(0, 3).map((a) => ({ 일자: a.date, 제목: a.title, 유형: a.type, 사상자: a.casualties })),
     실시간법령조회: !!out.liveLaw,
     위험물_별표수치: hazmatFacts(q),
+    별표원문: annexes.map((a) => ({ 별표: `${a.label} — ${a.title}`, 시행일: a.시행일자 || '', 행: a.rows, 원문: a.url })),
     내장엔진근거: { headline: out.answer.headline, bullets: (out.answer.bullets || []).slice(0, 6) }
-  }, out.answer);
+  }, out.answer, env ? '자격·선임 기준 질문입니다. 사업장 규모(1~5종)별 자격기준은 <근거> 별표원문의 행을 그대로 옮겨 표로 정리하고, <근거>에 없는 세부 요건은 네가 아는 현행 법령 기준으로 보충하되 "(일반 법령 기준 · 적용 전 원문 확인 권장)"을 붙이세요.' : '');
 
   if (g && g.markdown) {
     out.answer.markdown = g.markdown;
