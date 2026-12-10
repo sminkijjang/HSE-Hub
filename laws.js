@@ -387,11 +387,13 @@ const HL = (function () {
     const termHit = (detectTerm(q)[0] || {}).t || null;
     /* 전문용어를 물었을 때는 주제 요약 대신 용어 카드를 앞세운다 — 'BLEVE'를 PSV 주제로 라벨링하지 않는다 */
     if (termHit) mains.length = 0;
+    /* 사전 대표 조문은 ②에서도 앞에 놓는다(정렬용 키) */
+    const termKeys = [];
     /* 전문용어 사전의 대표 조문을 ②의 첫 근거로 놓는다(BLEVE → 안전밸브·파열판·고압가스법 등) */
     if (termHit) {
       (termHit.domestic || []).forEach((d) => {
         const L = LAW[d.law], a = articleOf(d.law, d.no);
-        if (L && a) pushDom(L, a, d.note || '전문용어 사전 대표 조문');
+        if (L && a) { pushDom(L, a, d.note || '전문용어 사전 대표 조문'); termKeys.push(norm(L.name) + '|' + norm(a.no)); }
       });
     }
     mains.forEach((t) => {
@@ -462,7 +464,7 @@ const HL = (function () {
     const checkpoints = [];
     mains.forEach((t) => (t.checkpoints || []).forEach((c) => { if (checkpoints.indexOf(c) < 0) checkpoints.push(c); }));
 
-    return { q, mains, main: mains[0] || null, topics, domItems, intlItems, checkpoints, term: (detectTerm(q)[0] || {}).t || null };
+    return { q, mains, main: mains[0] || null, topics, domItems, intlItems, checkpoints, termKeys, term: (detectTerm(q)[0] || {}).t || null };
   }
 
   /* ---------------- 실시간 데이터 헬퍼 ---------------- */
@@ -868,6 +870,15 @@ const HL = (function () {
       });
     });
     rows.sort((a, b) => (a.hier - b.hier) || ((b.score || 0) - (a.score || 0)));
+    /* 전문용어 사전 대표 조문을 같은 위계 안에서 앞에 둔다 */
+    const tk = (m && m.termKeys) || [];
+    if (tk.length) {
+      rows.forEach((r) => {
+        const i = tk.indexOf(norm(r.lawName) + '|' + norm(r.no));
+        if (i >= 0) r.score = 900 - i;
+      });
+      rows.sort((a, b) => (a.hier - b.hier) || ((b.score || 0) - (a.score || 0)));
+    }
     return rows;
   }
 
