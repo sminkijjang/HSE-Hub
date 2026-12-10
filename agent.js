@@ -7,6 +7,8 @@ const HAI = (function () {
   'use strict';
 
   const ENDPOINT = '/api/hse-agent';
+  const RETRY_DELAY_MS = 600;           /* 일시적 네트워크 끊김 시 자동 재시도 대기 */
+  const RETRYABLE_STATUS = [502, 503, 504]; /* 게이트웨이·일시 장애만 자동 재시도 */
   const CHIPS = [
     { label: 'PSV 안전검사 주기', q: 'PSV 안전검사 주기랑 관련 KOSHA GUIDE 알려줘' },
     { label: 'BLEVE', q: 'BLEVE(비등액체팽창증기폭발)가 뭐고 방지대책은?' },
@@ -131,20 +133,26 @@ const HAI = (function () {
   }
   function pushAssistantHtml(html) {
     const t = $('hseAgentThread');
-    if (!t) return;
+    if (!t) return null;
     const el = document.createElement('div');
     el.className = 'flex justify-start';
     el.innerHTML = `<div class="max-w-[94%] w-full">${html}</div>`;
     t.appendChild(el);
     t.scrollTop = t.scrollHeight;
+    return el;
   }
-  function loadingHtml() {
+  function loadingHtml(msg) {
     return `<div id="hseAgentLoading" class="bg-white border border-slate-200 rounded-2xl rounded-tl-sm p-3 shadow-sm">
       <p class="text-[11.5px] text-slate-500 flex items-center gap-2">
         <span class="inline-flex gap-0.5"><span class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-bounce" style="animation-delay:0ms"></span><span class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-bounce" style="animation-delay:120ms"></span><span class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-bounce" style="animation-delay:240ms"></span></span>
-        법령·KOSHA GUIDE·사고사례를 조회하고 있습니다…
+        <span id="hseAgentLoadingText">${esc(msg || '법령·KOSHA GUIDE·사고사례를 조회하고 있습니다…')}</span>
       </p>
     </div>`;
+  }
+  /* 로딩 문구를 부드럽게 바꿔 끼움 (재시도 안내 등) */
+  function setLoadingText(msg) {
+    const t = $('hseAgentLoadingText');
+    if (t) t.textContent = msg;
   }
 
   function section(title, badge, inner, openDefault) {
@@ -327,12 +335,48 @@ const HAI = (function () {
     return html;
   }
 
-  async function ask(q) {
+  /* --- 네트워크 오류 판별 · 1회 재시도 --- */
+  function sleep(ms) { return new Promise((r) => setTimeout(r, ms)); }
+
+  function isRetryableNetErr(e) {
+    if (!e) return false;
+    if (e.name === 'AbortError' || e.name === 'TypeError') return true;
+    const m = String(e.message || e).toLowerCase();
+    return /load failed|failed to fetch|networkerror|network error|fetch failed|internet connection|network connection|timed? ?out|offline/.test(m);
+  }
+
+  /* 요청 1회 — 실패하면 e.retryable 로 재시도 가능 여부를 표시 */
+  async function postOnce(question) {
+    let res;
+    try {
+      res = await fetch(ENDPOINT, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ question })
+      });
+    } catch (e) {
+      const detail = (e && e.message) ? ' (' + e.message + ')' : '';
+      const err = new Error('네트워크 연결이 끊겼습니다' + detail);
+      err.network = true;
+      err.retryable = isRetryableNetErr(e);
+      throw err;
+    }
+    const data = await res.json().catch(() => null);
+    if (!res.ok || !data || data.ok === false) {
+      const err = new Error((data && (data.message || data.error)) || ('HTTP ' + res.status));
+      err.status = res.status;
+      err.retryable = !data ? true : RETRYABLE_STATUS.indexOf(res.status) > -1;
+      throw err;
+    }
+    return data;
+  }
+
+  async function ask(q, opts) {
     ensure();
     const question = String(q || '').trim();
     if (!question || busy) return;
+    const replay = !!(opts && opts.replay);
     if ($('hseAgentPanel').classList.contains('hidden')) open();
-    pushUser(question);
+    if (!replay) pushUser(question);
     const input = $('hseAgentInput');
     if (input) input.value = '';
     busy = true;
@@ -341,28 +385,47 @@ const HAI = (function () {
     pushAssistantHtml(loadingHtml());
 
     try {
-      const res = await fetch(ENDPOINT, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ question })
-      });
-      const data = await res.json().catch(() => null);
-      removeLoading();
-      if (!res.ok || !data || data.ok === false) {
-        throw new Error((data && (data.message || data.error)) || ('HTTP ' + res.status));
+      let lastErr = null;
+      for (let attempt = 1; attempt <= 2; attempt++) {
+        try {
+          const data = await postOnce(question);
+          removeLoading();
+          pushAssistantHtml(answerHtml(data));
+          return;
+        } catch (e) {
+          lastErr = e;
+          /* 일시적 끊김·502/503/504 → 짧게 기다렸다가 자동 1회 재시도 */
+          if (attempt === 1 && e && e.retryable) {
+            setLoadingText('서버 연결을 다시 시도하고 있어요…');
+            await sleep(RETRY_DELAY_MS);
+            continue;
+          }
+          break;
+        }
       }
-      pushAssistantHtml(answerHtml(data));
-    } catch (e) {
       removeLoading();
-      pushAssistantHtml(`<div class="bg-rose-50 border border-rose-200 rounded-2xl rounded-tl-sm p-3">
-        <p class="text-[12px] text-rose-700 font-semibold">답변을 만들지 못했습니다.</p>
-        <p class="text-[11px] text-rose-600 mt-1 leading-relaxed">${esc(String((e && e.message) || e))}</p>
-        <p class="text-[11px] text-slate-500 mt-1">잠시 후 다시 시도하거나, 법규·조문 검색 탭에서 직접 검색해 보세요.</p>
-      </div>`);
+      pushError(question, lastErr);
     } finally {
       busy = false;
       if (send) send.disabled = false;
       setTimeout(() => { if ($('hseAgentInput') && window.innerWidth > 640) $('hseAgentInput').focus(); }, 50);
     }
+  }
+
+  /* 실패 시 마지막 질문을 원클릭으로 다시 보낼 수 있는 에러 박스 */
+  function pushError(question, err) {
+    const detail = String((err && err.message) || err || '알 수 없는 오류');
+    const box = pushAssistantHtml(`<div class="bg-rose-50 border border-rose-200 rounded-2xl rounded-tl-sm p-3">
+        <p class="text-[12px] text-rose-700 font-semibold">답변을 만들지 못했습니다.</p>
+        <p class="text-[11px] text-rose-600 mt-1 leading-relaxed">${esc(detail)}</p>
+        <p class="text-[11px] text-slate-500 mt-1">잠시 후 다시 시도하거나, 법규·조문 검색 탭에서 직접 검색해 보세요.</p>
+        <button type="button" data-hai-retry class="mt-2 inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-[11.5px] font-bold transition active:scale-95">🔄 다시 시도</button>
+      </div>`);
+    const btn = box && box.querySelector('[data-hai-retry]');
+    if (btn) btn.addEventListener('click', function () {
+      if (busy) return;
+      ask(question, { replay: true });
+    });
   }
 
   function removeLoading() {
