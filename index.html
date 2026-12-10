@@ -1786,7 +1786,9 @@ const HU = (function () {
   function nonNegative(v) {
     if (v === '' || v == null) return '';
     const n = parseFloat(v);
-    return isFinite(n) && n < 0 ? '0' : v;
+    if (isFinite(n) && n < 0) return '0';
+    /* '-50'을 0으로 되돌린 뒤 이어 친 숫자가 '00'·'05'로 남지 않게 앞자리 0을 정리한다 */
+    return String(v).replace(/^0+(?=\d)/, '');
   }
   function setRowInput(i, cls, val) {
     const row = document.querySelectorAll('#calcRows .calc-row')[i];
