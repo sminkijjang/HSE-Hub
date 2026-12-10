@@ -372,6 +372,7 @@ module.exports = async function handler(req, res) {
   if (req.method !== 'GET') { res.status(405).json({ ok: false, error: 'method_not_allowed' }); return; }
 
   const force = String((req.query && req.query.refresh) || '') === '1';
+  const debug = String((req.query && req.query.debug) || '') === '1';
   const now = Date.now();
 
   const settled = await Promise.allSettled(FEEDS.map(async (f) => ({ feed: f, xml: await fetchText(f.url, FEED_TIMEOUT_MS) })));
@@ -389,6 +390,9 @@ module.exports = async function handler(req, res) {
     try {
       const items = parseRss(s.value.xml);
       parsed = items.length;
+      if (debug) {
+        base.sample = items.slice(0, 3).map((it) => ({ title: String(it.title).slice(0, 50), pub: it.pub, ageDays: Math.round((now - new Date(it.pub)) / 86400000) }));
+      }
       items.forEach((it) => {
         if (count >= MAX_PER_FEED) return;
         const row = f.kind === 'accidents' ? toAccident(it, f, now) : toBriefing(it, f, now);
