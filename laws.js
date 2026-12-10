@@ -1107,7 +1107,9 @@ const HL = (function () {
         source: 'live', keyClauses: x.keyClauses || [], figures: x.figures || [], note: '', score: x.score
       });
     });
-    rows.sort((a, b) => (a.hier - b.hier) || ((b.score || 0) - (a.score || 0)));
+    /* ②는 API가 돌려준 순서(법령 지칭 시 법→시행령→시행규칙 목차순, 주제 검색은 법령 균형순)를 그대로 살린다.
+       위계(법률→시행령→시행규칙)로만 묶고, 같은 위계 안에서는 들어온 순서를 유지한다(안정 정렬). */
+    rows.sort((a, b) => a.hier - b.hier);
     /* 전문용어 사전 대표 조문을 같은 위계 안에서 앞에 둔다 */
     const tk = (m && m.termKeys) || [];
     if (tk.length) {
