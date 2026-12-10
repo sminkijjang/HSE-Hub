@@ -1214,7 +1214,7 @@ async function answer(question) {
   else legal = autoLegal;
 
   let kosha = koshaSearch(terms.concat(topics.flatMap((t) => (t.keywords || []).slice(0, 4))), 5);
-  if (edu) kosha = uniqBy(healthKosha(edu, 3).concat(kosha.filter((g) => /안전보건교육|교육훈련/.test(String(g.name || '')))), (g) => norm(g.code || g.name));
+  if (edu) kosha = healthKosha(edu, 3);
   if (health) kosha = uniqBy(healthKosha(health, 4).concat(kosha), (g) => norm(g.code || g.name));
   if (duty) kosha = uniqBy(healthKosha(duty, 4).concat(kosha), (g) => norm(g.code || g.name));
 
