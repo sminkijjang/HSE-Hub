@@ -1527,7 +1527,10 @@ const HC = (function () {
           .replace(/\s{2,}/g, ' ')
           .trim();
         // 열 구분용으로 붙은 꼬리 숫자만 제거 (2-부톡시에탄올 같은 위치번호는 유지)
-        name = name.replace(/(?:\s+\d+(\.\d+)?)+\s*$/, '').replace(/^[-–:：·ㆍ\s]+/, '').replace(/[-–:：·ㆍ\s]+$/, '').trim();
+        name = name.replace(/(?:\s+\d+(\.\d+)?)+\s*$/, '')
+          .replace(/^[-–:：·ㆍ,*†\s]+/, '')
+          .replace(/[-–:：·ㆍ,*†\s]+$/, '')
+          .trim();
         if (name.length < 2 || /^[A-Za-z]{0,1}$/.test(name)) {
           const prev = (lines[i - 1] || '').replace(/[|│┃]/g, ' ').replace(/\s{2,}/g, ' ').trim();
           if (prev && prev.length > 1 && !/\d{2,7}-\d{2}-\d/.test(prev)) name = prev.slice(0, 60);
@@ -1566,7 +1569,10 @@ const HC = (function () {
     const skipped = all.filter((f) => !DOC_EXT_RE.test(f.name));
     if (!files.length) { toast(DOC_FORMAT_LABEL + ' 파일만 지원합니다.', 'warn'); return; }
     if (skipped.length) {
-      toast(skipped.length + '개 파일은 지원하지 않는 형식이라 건너뛰었습니다: ' + skipped.slice(0, 3).map((f) => f.name).join(', '), 'warn');
+      const hwp = skipped.filter((f) => /\.hwp$/i.test(f.name));
+      const rest = skipped.filter((f) => !/\.hwp$/i.test(f.name));
+      if (hwp.length) toast('구형 한글(.hwp) 파일은 한글에서 "다른 이름으로 저장 → HWPX" 또는 PDF로 저장해 올려 주세요: ' + hwp.slice(0, 2).map((f) => f.name).join(', '), 'warn');
+      if (rest.length) toast(rest.length + '개 파일은 지원하지 않는 형식이라 건너뛰었습니다: ' + rest.slice(0, 3).map((f) => f.name).join(', '), 'warn');
     }
     switchMode('msds');
     $('chemIdle').classList.add('hidden');
