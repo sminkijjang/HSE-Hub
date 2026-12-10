@@ -15,6 +15,7 @@
 'use strict';
 
 const { searchKosha } = require('./_kosha');
+const PST = require('../data/processSafetyTerms.json');
 
 const LAW_OC = process.env.LAW_OC || 'abcd';
 const LAW_BASE = 'https://www.law.go.kr/DRF';
@@ -61,6 +62,33 @@ const ALWAYS_LAWS = ['산업안전보건기준에 관한 규칙', '산업안전�
 /* 실무 약칭 ↔ 법령 정식 용어 — 관리대상물질·허가대상물질·유독물질 계열.
    normKO가 공백을 지우므로 '관리대상유해물질'과 '관리대상 유해물질'이 같은 말로 취급된다. */
 const MANAGED_SUBSTANCE_RE = /관리대상\s*(?:유해)?\s*물질|특별관리\s*물질|허가대상\s*(?:유해)?\s*물질|유독물질|인체등유해성물질|유해화학물질/;
+
+/* 화공안전 전문용어 사전(data/processSafetyTerms.json)
+   — BLEVE·UVCE·HAZOP·LOPA·MOC·QRA 같은 약어를 법령 본문에 실제로 적히는 한글 용어로 확장한다. */
+const PST_ALIASES = [];
+(PST.terms || []).forEach((t) => {
+  (t.aliases || []).forEach((a) => {
+    const k = normKO(a);
+    if (k && k.length >= 2) PST_ALIASES.push({ key: k, raw: String(a), t });
+  });
+});
+PST_ALIASES.sort((a, b) => b.key.length - a.key.length);
+
+/** 질의에 포함된 전문용어를 찾는다(영문 약어는 단어 경계, 한글은 부분일치). */
+function pstTerm(q) {
+  const nq = normKO(q);
+  const raw = String(q || '');
+  for (const e of PST_ALIASES) {
+    let hit = false;
+    if (/^[a-z0-9]+$/.test(e.key)) {
+      hit = new RegExp('(?<![a-z0-9])' + Array.from(e.key).map(escRe).join('\\s*') + '(?![a-z0-9])', 'i').test(raw);
+    } else {
+      hit = nq.indexOf(e.key) > -1;
+    }
+    if (hit) return e.t;
+  }
+  return null;
+}
 
 /* 검색어 영역별로 반드시 함께 조회할 법령 */
 const DOMAIN_LAWS = [
@@ -469,6 +497,12 @@ function conceptTerms(q) {
       g.extra.forEach((t) => { if (!extra.includes(t)) extra.push(t); });
     }
   });
+  /* 전문용어 사전의 핵심어(BLEVE → 안전밸브·파열판·저장탱크 등)를 조문 매칭 핵심어로 승격한다 */
+  const pt = pstTerm(q);
+  if (pt) {
+    (pt.core || []).forEach((t) => { if (!core.includes(t)) core.push(t); });
+    (pt.extra || []).forEach((t) => { if (!extra.includes(t)) extra.push(t); });
+  }
   return { core, extra };
 }
 
@@ -801,18 +835,22 @@ async function searchKorean(q, notes) {
   DOMAIN_LAWS.forEach((d) => {
     if (d.re.test(q)) d.laws.forEach((n) => { if (!domainNames.includes(n)) domainNames.push(n); });
   });
+  /* 전문용어 사전의 영역 법령(예: BLEVE → 고압가스·위험물·화학물질관리법)을 함께 조회한다 */
+  const pt = pstTerm(q);
+  if (pt) (pt.laws || []).forEach((n) => { if (!domainNames.includes(n)) domainNames.push(n); });
+  const maxPicks = pt ? 6 : 5;
   const resolved = await Promise.all(domainNames.concat(ALWAYS_LAWS).map((n) => resolveLawByName(n).catch(() => null)));
   resolved.forEach((base) => {
     if (base && base.mst && !seenMst.has(base.mst)) { picks.push(base); seenMst.add(base.mst); }
   });
   laws.forEach((l) => {
-    if (picks.length >= 5) return;
+    if (picks.length >= maxPicks) return;
     if (seenMst.has(l.mst)) return;
     seenMst.add(l.mst);
     picks.push(l);
   });
 
-  const results = await Promise.allSettled(picks.slice(0, 5).map(async (law) => {
+  const results = await Promise.allSettled(picks.slice(0, maxPicks).map(async (law) => {
     const xml = await fetchLawXml(law);
     const arts = parseArticles(xml);
     const scored = [];
@@ -929,7 +967,8 @@ async function fetchSectionRecord(sec) {
 }
 
 async function searchEcFR(q, notes) {
-  const en = toEnglish(q);
+  const pt = pstTerm(q);
+  const en = (pt && pt.enQuery) ? pt.enQuery : toEnglish(q);
   if (!en) {
     notes.push('한글 검색어를 eCFR 영문 검색어로 변환하지 못해 해외 조회를 건너뛰었습니다.');
     return [];
@@ -987,7 +1026,8 @@ async function searchEcFR(q, notes) {
   }
   out.sort((a, b) => b.score - a.score);
 
-  const knownSecs = KNOWN_SECTIONS.filter(([re]) => re.test(q)).map(([, sec]) => sec).slice(0, 2);
+  /* 전문용어 사전의 대표 OSHA 조항(예: BLEVE → 1910.119·1910.110)을 먼저 직접 조회한다 */
+  const knownSecs = uniqStr(((pt && pt.osha) || []).concat(KNOWN_SECTIONS.filter(([re]) => re.test(q)).map(([, sec]) => sec))).slice(0, 2);
   const knownRecs = [];
   for (const sec of knownSecs) {
     try {
@@ -1002,7 +1042,12 @@ async function searchEcFR(q, notes) {
   if (!out.length) notes.push(`eCFR에서 "${en}" 검색 결과(29·40 CFR)가 없습니다.`);
   const general = out.filter((x) => x.titleNo === '40' || x.part === '1910' || x.part === '1926');
   const general29 = general.filter((x) => x.titleNo === '29');
-  const picked = general29.length >= 3 ? general : out;
+  let picked = general29.length >= 3 ? general : out;
+  /* 용어 사전 매칭(BLEVE 등)은 대표 조항 중심으로 보여 준다 — 단어 하나가 스친 무관 조항은 제외 */
+  if (pt) {
+    const keep = picked.filter((x) => knownRecs.some((r) => r.ref === x.ref) || x.score >= 12);
+    if (keep.length) picked = keep;
+  }
   picked.sort((a, b) => b.score - a.score);
   return picked.slice(0, 7).map(({ score, ...rest }) => rest);
 }

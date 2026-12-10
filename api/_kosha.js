@@ -120,6 +120,33 @@ const SYN_GROUPS = [
   ['단기간 작업', '단기간작업', '단시간 작업', '단시간작업', '단기간', '단시간']
 ];
 const SYN = SYN_GROUPS.map((g) => g.map(norm));
+
+/* 화공안전 전문용어 사전 — BLEVE·UVCE처럼 지침명에 약어가 없는 용어를 현행 지침 코드로 잇는다.
+   코드는 data/processSafetyTerms.json에 적힌 현행 항목만 쓴다. */
+const PST = require('../data/processSafetyTerms.json');
+const PST_ALIASES = [];
+((PST && PST.terms) || []).forEach((t) => {
+  (t.aliases || []).forEach((a) => {
+    const k = norm(a);
+    if (k && k.length >= 2) PST_ALIASES.push({ key: k, raw: String(a), t });
+  });
+});
+PST_ALIASES.sort((a, b) => b.key.length - a.key.length);
+
+function pstGuideCodes(q) {
+  const nq = norm(q);
+  const raw = String(q || '');
+  for (const e of PST_ALIASES) {
+    let hit = false;
+    if (/^[a-z0-9]+$/.test(e.key)) {
+      hit = new RegExp('(?<![a-z0-9])' + Array.from(e.key).map(escRe).join('\\s*') + '(?![a-z0-9])', 'i').test(raw);
+    } else {
+      hit = nq.indexOf(e.key) > -1;
+    }
+    if (hit) return (e.t.kosha || []).slice(0, 6);
+  }
+  return [];
+}
 const WEAK = new Set(['검사', '안전', '관리', '기준', '작업', '설비', '시설', '위반', '조치', '사용', '안전보건', '기술', '공간',
   /* 일반 복합어 — 지침명에 흔히 붙어 엉뚱한 지침을 끌어온다 */
   '안전관리', '안전보건관리', '안전대책', '관리계획', '안전관리계획', '보건관리']);
@@ -261,6 +288,8 @@ function searchStatic(query, limit) {
     if (!c.re.test(String(query || ''))) return;
     c.codes.forEach((code) => { if (!conceptCodes.includes(code)) conceptCodes.push(code); });
   });
+  /* 전문용어 사전의 현행 지침 코드(예: BLEVE → 물분무·고열로부터 용기 보호·내화구조) */
+  pstGuideCodes(query).forEach((code) => { if (!conceptCodes.includes(code)) conceptCodes.push(code); });
   if (conceptCodes.length) {
     const byCode = new Map();
     guides.forEach((g) => { const k = String(g.code || '').toUpperCase(); if (k && !byCode.has(k)) byCode.set(k, g); });

@@ -15,6 +15,8 @@ const HL = (function () {
   const CHIP_LIMIT = 12;
   let lastModel = null;
   const LAW = {}, INT = {}, TOP = {};
+  /* 화공안전 전문용어 사전(data/processSafetyTerms.json) — 약어를 한글 법령 용어로 확장한다 */
+  const TERMS = {}, PST_LIST = [], PST_ALIASES = [];
 
   const SCOPE_LABEL = { all: '전체 (국내+해외 통합)', kr: '🇰🇷 국내법', intl: '🌐 해외법·국제기준' };
 
@@ -78,6 +80,13 @@ const HL = (function () {
     ['유독물질', '인체등유해성물질', '유해화학물질'],
     ['특검', '특수건강진단'],
     ['MSDS', '물질안전보건자료', 'SDS'],
+    ['BLEVE', '비등액체팽창증기폭발', '저장탱크 폭발', '액화가스'],
+    ['UVCE', 'VCE', '증기운폭발', '증기운 폭발'],
+    ['HAZOP', '위험과 운전분석', '공정위험성평가'],
+    ['LOPA', '방호계층분석'],
+    ['MOC', '변경관리', '변경요소관리'],
+    ['QRA', '정량적 위험성평가'],
+    ['분진폭발', '가연성 분진'],
     /* 실무에서는 '단기간 작업'이라 부르지만 법령 용어는 '단시간작업'이다 */
     ['단기간 작업', '단기간작업', '단시간 작업', '단시간작업', '단기간', '단시간'],
     /* 법령 약칭 */
@@ -91,6 +100,9 @@ const HL = (function () {
   function esc(s) {
     return String(s == null ? '' : s)
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+  function escRe(s) {
+    return String(s == null ? '' : s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   }
   function norm(s) {
     return String(s == null ? '' : s).toLowerCase()
@@ -123,6 +135,23 @@ const HL = (function () {
       (DATA.laws || []).forEach((l) => { LAW[l.id] = l; });
       (DATA.intl || []).forEach((s) => { INT[s.id] = s; });
       (DATA.topics || []).forEach((t) => { TOP[t.id] = t; });
+      /* 전문용어 사전 — 없거나 깨져도 기존 검색은 그대로 동작한다 */
+      try {
+        const tr = await fetch('data/processSafetyTerms.json', { cache: 'no-cache' });
+        if (tr.ok) {
+          const td = await tr.json();
+          (td.terms || []).forEach((t) => {
+            if (!t || !t.id) return;
+            TERMS[t.id] = t;
+            PST_LIST.push(t);
+            (t.aliases || []).forEach((a) => {
+              const k = norm(a);
+              if (k && k.length >= 2) PST_ALIASES.push({ key: k, raw: String(a), t });
+            });
+          });
+          PST_ALIASES.sort((a, b) => b.key.length - a.key.length);
+        }
+      } catch (e) { /* 사전 로드 실패는 무시 */ }
       ready = true;
       renderScope();
       renderChips();
@@ -161,8 +190,8 @@ const HL = (function () {
   }
 
   function renderChips() {
-    const list = ['PSV', '지게차', '안전검사', '기계방호장치', '조도', '석면', '계단', '보일러', '전기안전', '가스', '온실가스',
-      '크레인', '고소작업대', '보호구', '방호조치', '안전인증', 'PSM', '위험성평가', 'LOTO',
+    const list = ['BLEVE', 'UVCE', 'HAZOP', 'LOPA', 'MOC', '분진폭발', 'PSV', '지게차', '안전검사', '기계방호장치', '조도', '석면', '계단', '보일러', '전기안전', '가스', '온실가스',
+      '크레인', '고소작업대', '보호구', '방호조치', '안전인증', 'PSM', '위험성평가', 'LOTO', 'QRA',
       '화기작업', '밀폐공간', '관리대상물질', '유해화학물질', '위험물 지정수량', '방폭', '중대재해 안전보건관리체계', '도급업체 안전관리',
       '안전작업허가서', '국소배기장치', '대기·수질·폐기물', 'Seveso', 'OSHA'];
     const shown = state.showAllChips ? list : list.slice(0, CHIP_LIMIT);
@@ -210,6 +239,27 @@ const HL = (function () {
     onInput._t = setTimeout(renderReport, 220);
   }
 
+  /* ---------------- 전문용어 사전 ---------------- */
+  function termRe(key) {
+    return new RegExp('(?<![a-z0-9])' + Array.from(key).map(escRe).join('\\s*') + '(?![a-z0-9])', 'i');
+  }
+  /** 질의에서 사전 용어를 찾는다(영문 약어는 단어 경계, 한글은 부분일치). 상위 2개까지. */
+  function detectTerm(q) {
+    if (!PST_ALIASES.length) return [];
+    const nq = norm(q);
+    const raw = String(q || '');
+    const hits = [];
+    PST_ALIASES.forEach((e) => {
+      const hit = /^[a-z0-9]+$/.test(e.key) ? termRe(e.key).test(raw) : nq.indexOf(e.key) > -1;
+      if (!hit) return;
+      const dup = hits.find((h) => h.t.id === e.t.id);
+      if (dup) { dup.score = Math.max(dup.score, e.key.length); return; }
+      hits.push({ t: e.t, score: e.key.length });
+    });
+    hits.sort((a, b) => b.score - a.score);
+    return hits.slice(0, 2);
+  }
+
   /* ---------------- matching ---------------- */
   /* 단독으로는 근거가 되지 못하는 일반어 — 검색 토큰에서 제외한다. */
   const STOP_TERMS = new Set(['기준', '법규', '규정', '법', '법령', '제도', '안전', '관리', '조치', '점검', '절차', '방법', '사항', '내용', '경우', '때', '관련', '의무', '검사', '작업', '사업', '위험', '보건', '산업', '설비', '시설',
@@ -229,6 +279,9 @@ const HL = (function () {
       const hit = g.some((m) => m && (nq.includes(m) || (nq.length >= 2 && m.includes(nq))));
       if (hit) SYN_GROUPS[i].forEach((m) => { const n = norm(m); if (n) out.add(n); });
     });
+    /* 전문용어 사전의 한글 확장어(BLEVE → 비등액체·저장탱크·안전밸브 등)를 함께 검색한다 */
+    const pt = detectTerm(q)[0];
+    if (pt) (pt.t.core || []).concat(pt.t.extra || []).forEach((x) => { const n = norm(x); if (n) out.add(n); });
     const all = [...out].filter((t) => t.length >= 1);
     const kept = all.filter((t) => !STOP_TERMS.has(t));
     /* 질문이 전부 일반어로만 이루어진 경우(예: '기준')에만 원래 토큰을 쓴다. */
@@ -331,6 +384,16 @@ const HL = (function () {
       seenDom.add(k);
       domItems.push({ law, art, note: note || '' });
     };
+    const termHit = (detectTerm(q)[0] || {}).t || null;
+    /* 전문용어를 물었을 때는 주제 요약 대신 용어 카드를 앞세운다 — 'BLEVE'를 PSV 주제로 라벨링하지 않는다 */
+    if (termHit) mains.length = 0;
+    /* 전문용어 사전의 대표 조문을 ②의 첫 근거로 놓는다(BLEVE → 안전밸브·파열판·고압가스법 등) */
+    if (termHit) {
+      (termHit.domestic || []).forEach((d) => {
+        const L = LAW[d.law], a = articleOf(d.law, d.no);
+        if (L && a) pushDom(L, a, d.note || '전문용어 사전 대표 조문');
+      });
+    }
     mains.forEach((t) => {
       (t.domestic || []).forEach((d) => {
         const L = LAW[d.law], a = articleOf(d.law, d.no);
@@ -348,6 +411,22 @@ const HL = (function () {
     /* 해외 기준 */
     const intlItems = [];
     const seenStd = new Set();
+    /* 전문용어 사전의 해외 기준을 ③의 첫 근거로 놓는다(BLEVE → OSHA 1910.119·1910.110, NFPA 30, API 520/521 등) */
+    if (termHit) {
+      (termHit.overseas || []).forEach((o) => {
+        const S = INT[o.std];
+        if (!S) return;
+        const clauses = (o.refs || []).map((r) => clauseOf(o.std, r)).filter(Boolean);
+        if (!clauses.length) return;
+        if (seenStd.has(S.id)) {
+          const cur = intlItems.find((x) => x.std.id === S.id);
+          if (cur) clauses.forEach((c) => { if (!cur.clauses.some((x) => x.ref === c.ref)) cur.clauses.push(c); });
+          return;
+        }
+        seenStd.add(S.id);
+        intlItems.push({ std: S, clauses, note: o.note || '전문용어 사전 대표 기준' });
+      });
+    }
     mains.forEach((t) => {
       (t.overseas || []).forEach((o) => {
         const S = INT[o.std];
@@ -383,7 +462,7 @@ const HL = (function () {
     const checkpoints = [];
     mains.forEach((t) => (t.checkpoints || []).forEach((c) => { if (checkpoints.indexOf(c) < 0) checkpoints.push(c); }));
 
-    return { q, mains, main: mains[0] || null, topics, domItems, intlItems, checkpoints };
+    return { q, mains, main: mains[0] || null, topics, domItems, intlItems, checkpoints, term: (detectTerm(q)[0] || {}).t || null };
   }
 
   /* ---------------- 실시간 데이터 헬퍼 ---------------- */
@@ -484,7 +563,7 @@ const HL = (function () {
         <div class="min-w-0">
           <p class="text-[11px] font-semibold text-amber-300 tracking-wide">통합 법규 검토 보고서 · INTEGRATED LEGAL REVIEW</p>
           <h2 class="mt-1 text-xl sm:text-2xl font-bold tracking-tight break-words">${esc(m.q)}</h2>
-          <p class="mt-1.5 text-[12px] text-slate-300 break-keep">${m.main ? esc(m.main.label) : '검색어 기반 통합 검토 (큐레이션 + 실시간 법령 + KOSHA GUIDE)'}</p>
+          <p class="mt-1.5 text-[12px] text-slate-300 break-keep">${m.term ? esc(m.term.label) : (m.main ? esc(m.main.label) : '검색어 기반 통합 검토 (큐레이션 + 실시간 법령 + KOSHA GUIDE)')}</p>
           <div class="mt-2 print-hide">${liveBadge(m)}</div>
         </div>
         <div class="flex gap-2 shrink-0 print-hide">
@@ -513,6 +592,47 @@ const HL = (function () {
       <h3 class="text-[15px] font-bold text-navy-900">${esc(title)}</h3>
       ${(badges || []).map((b) => badge(b[0], b[1])).join('')}
       ${sub ? `<span class="text-[11px] text-slate-400">${esc(sub)}</span>` : ''}
+    </div>`;
+  }
+
+  /* ⓪ 전문용어 카드 — BLEVE·HAZOP 같은 약어를 정의·메커니즘·방지대책으로 먼저 설명한다 */
+  function renderTermCard(m) {
+    const t = m && m.term;
+    if (!t) return '';
+    const bullets = (arr) => (arr || []).map((x) => `<li class="flex gap-1.5"><span class="shrink-0 text-orange-500 mt-px">•</span><span class="break-keep">${esc(x)}</span></li>`).join('');
+    const caseHtml = (t.cases || []).length
+      ? `<div class="mt-2 rounded-xl bg-white border border-slate-200 p-3">
+          <p class="text-[11.5px] font-bold text-navy-900 mb-1.5">대표 사례</p>
+          <ul class="space-y-1.5 text-[11.5px] text-slate-700">${(t.cases || []).map((c) => `<li class="break-keep">${esc(c.note)}${c.url ? ' ' + refLink(c.url, '사례 원문') : ''}</li>`).join('')}</ul>
+        </div>`
+      : '';
+    const linksHtml = (t.links || []).length
+      ? `<div class="mt-2 flex flex-wrap gap-x-3 gap-y-1">${(t.links || []).map((l) => refLink(l.url, l.label)).join('')}</div>`
+      : '';
+    const expand = (t.core || []).concat(t.extra || []).slice(0, 10);
+    return `
+    <div class="law-print-block rounded-2xl border border-amber-200 bg-amber-50/50 p-4 sm:p-5">
+      <div class="flex items-baseline gap-2 flex-wrap">
+        <span class="text-lg">${esc(t.emoji || '📖')}</span>
+        <h3 class="text-[15px] font-bold text-navy-900">${esc(t.label)}</h3>
+        ${t.category ? badge(t.category, 'intl') : ''}
+        <span class="text-[11px] text-slate-400">전문용어 해설 · 발생 메커니즘 · 방지대책</span>
+      </div>
+      <p class="mt-2 text-[12.5px] leading-relaxed text-slate-700 break-keep">${esc(t.definition)}</p>
+      <div class="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <div class="rounded-xl bg-white border border-slate-200 p-3">
+          <p class="text-[11.5px] font-bold text-navy-900 mb-1.5">발생 메커니즘</p>
+          <ul class="space-y-1 text-[11.5px] text-slate-700">${(t.mechanism || []).map((x) => `<li class="break-keep">${esc(x)}</li>`).join('')}</ul>
+        </div>
+        <div class="rounded-xl bg-white border border-slate-200 p-3">
+          <p class="text-[11.5px] font-bold text-navy-900 mb-1.5">핵심 방지대책</p>
+          <ul class="space-y-1 text-[11.5px] text-slate-700">${bullets(t.prevention)}</ul>
+        </div>
+      </div>
+      ${(t.practice || []).length ? `<div class="mt-2 rounded-xl bg-white border border-slate-200 p-3"><p class="text-[11.5px] font-bold text-navy-900 mb-1.5">실무 포인트</p><ul class="space-y-1 text-[11.5px] text-slate-700">${bullets(t.practice)}</ul></div>` : ''}
+      ${caseHtml}
+      ${expand.length ? `<p class="mt-2 text-[10.5px] text-slate-500 break-keep">검색어 확장: <span class="font-semibold text-slate-700">${esc(expand.join(' · '))}</span> 등 관련 한글 용어로 국내 조문·해외기준·KOSHA GUIDE를 함께 조회합니다.</p>` : ''}
+      ${linksHtml}
     </div>`;
   }
 
@@ -1035,6 +1155,7 @@ const HL = (function () {
   function paint(m) {
     const html = [
       reportHeader(m),
+      renderTermCard(m),
       renderSummary(m),
       renderDomestic(m),
       renderIntl(m),
@@ -1145,6 +1266,26 @@ const HL = (function () {
     L.push(`적용 범위: ${SCOPE_LABEL[state.scope]}`);
     L.push(`생성 기준일: ${today()}`);
     L.push('');
+    if (m.term) {
+      L.push('⓪ 전문용어 해설 — ' + m.term.label);
+      L.push('- ' + m.term.definition);
+      if ((m.term.mechanism || []).length) {
+        L.push('- 발생 메커니즘');
+        m.term.mechanism.forEach((x) => L.push('   · ' + x));
+      }
+      if ((m.term.prevention || []).length) {
+        L.push('- 핵심 방지대책');
+        m.term.prevention.forEach((x) => L.push('   · ' + x));
+      }
+      if ((m.term.practice || []).length) {
+        L.push('- 실무 포인트');
+        m.term.practice.forEach((x) => L.push('   · ' + x));
+      }
+      (m.term.cases || []).forEach((c) => L.push('- 사례: ' + c.note + (c.url ? ' (' + c.url + ')' : '')));
+      const ex = (m.term.core || []).concat(m.term.extra || []).slice(0, 10);
+      if (ex.length) L.push('- 검색어 확장: ' + ex.join(' · '));
+      L.push('');
+    }
     L.push('① 핵심 통합 요약');
     L.push(`- 반영 건수: ${[scopeIncluded('kr') ? `국내 조문 ${c.dom}건` : '', scopeIncluded('intl') ? `해외 기준 ${c.intl}건` : '', scopeIncluded('kr') ? `KOSHA GUIDE ${c.kosha}건` : ''].filter(Boolean).join(' · ')}`);
     if (m.main && scopeIncluded('kr')) L.push('- ' + m.main.headline);

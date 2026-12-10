@@ -24,6 +24,7 @@ const HSE = require('../data/hseData.json');
 const LAWS = require('../data/lawsData.json');
 const KOSHA = require('../data/koshaGuides.json');
 const CHEM = require('../data/chemData.json');
+const PST = require('../data/processSafetyTerms.json');
 
 const BASE = process.env.HSE_AGENT_BASE
   || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? 'https://' + process.env.VERCEL_PROJECT_PRODUCTION_URL : '')
@@ -314,6 +315,71 @@ function detectChem(q) {
   }
   hits.sort((a, b) => b.score - a.score);
   return hits.slice(0, 3);
+}
+
+/* ------------------ 화공안전 전문용어 사전 (BLEVE·HAZOP·LOPA 등) ------------------ */
+/* 용어 하나를 물었을 때는 조문·지침 매칭보다 정의·메커니즘·방지대책을 먼저 보여 준다.
+   영문 약어는 단어 경계로, 한글 용어는 조사가 붙어도 잡히도록 부분일치로 찾는다. */
+const PST_ALIASES = [];
+(PST.terms || []).forEach((t) => {
+  (t.aliases || []).forEach((a) => {
+    const key = norm(a);
+    if (key && key.length >= 2) PST_ALIASES.push({ key, raw: String(a), t });
+  });
+});
+PST_ALIASES.sort((a, b) => b.key.length - a.key.length);
+
+const KOSHA_BY_CODE = {};
+KOSHA.guides.forEach((g) => { const c = String(g.code || '').toUpperCase(); if (c && !KOSHA_BY_CODE[c]) KOSHA_BY_CODE[c] = g; });
+
+/* 사전에 적어 둔 지침 코드 → 현행 지침만 답변 형식으로 */
+function pstGuides(t) {
+  const out = [];
+  (t.kosha || []).forEach((code) => {
+    const g = KOSHA_BY_CODE[String(code || '').toUpperCase()];
+    if (!g || g.status === '폐지') return;
+    out.push({ code: g.code, name: g.name, cat: g.cat || '', status: g.status || '', excerpt: '', url: KOSHA_PORTAL, basis: '권고', source: 'glossary' });
+  });
+  return out;
+}
+
+/* 사전에 적어 둔 국내 조문 — 조문 본문은 lawsData에서 제목·요지를 가져오고, 없으면 사전 note를 쓴다 */
+function pstLegal(t) {
+  return (t.domestic || []).map((d) => {
+    const law = lawOf(d.law);
+    const art = articleOf(law, d.no);
+    return {
+      law: law ? law.name : String(d.law),
+      lawShort: law ? (law.short || law.name) : '',
+      article: d.no,
+      title: art ? art.title : '',
+      point: art ? art.point : '',
+      target: art ? (art.target || '') : '',
+      period: art ? (art.period || '') : '',
+      note: d.note || '',
+      figures: [],
+      url: (art && art.url) || (law && law.url) || LAW_HOME,
+      basis: '의무',
+      source: 'glossary'
+    };
+  });
+}
+
+function detectProcessTerm(q) {
+  const nq = norm(q);
+  const low = lowerAscii(q);
+  const hits = [];
+  for (const e of PST_ALIASES) {
+    let hit = false;
+    if (ASCII_KEY.test(e.key)) hit = asciiKeyHit(e.key, q, low);
+    else hit = nq.indexOf(e.key) > -1;
+    if (!hit) continue;
+    const dup = hits.find((h) => h.t.id === e.t.id);
+    if (dup) { dup.score = Math.max(dup.score, e.key.length); dup.keys.push(e.raw); continue; }
+    hits.push({ t: e.t, score: e.key.length, keys: [e.raw] });
+  }
+  hits.sort((a, b) => b.score - a.score);
+  return hits;
 }
 
 /* 질문에 들어 있는 구체적 복합명사 — 주제(keyword)보다 좁은 범위라 주제 요약으로 답하면 안 되는 말들.
@@ -886,10 +952,14 @@ async function answer(question) {
   const chemHits = detectChem(q);
   const topics = detectTopics(q, terms);
 
+  /* 전문용어 사전 매칭 — 화학물질·구체 설비 질문은 기존 경로를 우선하고, 용어 자체를 물었을 때만 앞세운다 */
+  const pstHits = detectProcessTerm(q);
+  const pst = (pstHits.length && !chemHits.length && !specificCompoundsIn(q).length) ? pstHits[0].t : null;
+
   const wantChem = chemHits.length > 0 || hasAny(q, ['화학물질', 'msds', '물질안전보건자료', '노출기준', '유해물질', '독성', '취급']);
   const wantAccident = hasAny(q, ['사고', '사례', '재해', '화재', '폭발', '누출', '끼임', '떨어짐', '추락', '질식', '사망', '부상']);
   const wantKosha = hasAny(q, ['kosha', '지침', '가이드', '기술지침', '권고']);
-  const wantLaw = hasAny(q, ['법', '조문', '조', '규칙', '기준', '의무', '주기', '점검', '검사', '허가', '신고', '교육', '평가', '측정', '설치', '보고', '규정'])
+  const wantLaw = !!pst || hasAny(q, ['법', '조문', '조', '규칙', '기준', '의무', '주기', '점검', '검사', '허가', '신고', '교육', '평가', '측정', '설치', '보고', '규정'])
     || topics.length > 0 || MANAGED_SUBSTANCE_RE.test(q);
 
   const intent = [];
@@ -914,6 +984,23 @@ async function answer(question) {
   let lessons = wantAccident ? searchLessons(terms, 3) : [];
   let briefings = wantAccident ? searchBriefings(terms, 3) : [];
   let chems = chemHits.map((h) => chemEntry(h.s));
+
+  /* 전문용어 사전 근거를 앞에 둔다 — 사전의 조문·지침이 이 답변의 1차 근거다 */
+  if (pst) {
+    const gs = pstGuides(pst);
+    /* 사전 답변은 현행 지침만 — 폐지 지침이 유용한 현행 지침 자리를 차지하지 않게 한다 */
+    kosha = kosha.filter((g) => !/폐지/.test(String(g.status || '')));
+    const byCode = new Map();
+    gs.concat(kosha).forEach((g) => {
+      const k = norm(g.code || g.name);
+      const prev = byCode.get(k);
+      if (!prev) { byCode.set(k, g); return; }
+      /* 같은 지침이면 초록(excerpt)이 있는 항목을 남긴다 */
+      if (!prev.excerpt && g.excerpt) byCode.set(k, Object.assign({}, prev, g));
+    });
+    kosha = [...byCode.values()];
+    legal = uniqBy(pstLegal(pst).concat(legal), (r) => norm(r.law) + '|' + norm(r.article));
+  }
 
   /* 사고 유형만 지정된 경우(예: 화재·폭발) 유형 필터로 보완 */
   if (!accidents.length && wantAccident) {
@@ -945,7 +1032,9 @@ async function answer(question) {
   if (inQuestion.length) phrases.splice(0, phrases.length, ...inQuestion);
   const specificInQuery = specificCompoundsIn(q);
   let liveQuery = specificInQuery[0] || phrases[0] || tokens[0] || '';
-  if (!specificInQuery.length && !MANAGED_SUBSTANCE_RE.test(q) && kosha.length && liveQuery) {
+  /* 용어 사전에 적어 둔 한글 검색어로 실시간 조문을 찾는다(BLEVE → 안전밸브·폭발위험장소 등) */
+  if (pst && pst.liveQuery) liveQuery = pst.liveQuery;
+  if (!pst && !specificInQuery.length && !MANAGED_SUBSTANCE_RE.test(q) && kosha.length && liveQuery) {
     const best = KOSHA.guides.find((g) => g.code === kosha[0].code);
     if (best && norm(best.name).indexOf(norm(liveQuery)) === -1) {
       const core = guideCore(best.name);
@@ -987,7 +1076,7 @@ async function answer(question) {
 
   /* 화학물질 실시간 보완 — 내부 DB에 없는 물질명·화학식이면 KReACH/PubChem으로 확인한다.
      법령·KOSHA에서도 근거가 0건인데 질문이 물질명·화학식 형태일 때도 시도한다. */
-  if (!chems.length) {
+  if (!chems.length && !pst) {
     const chemQuery = (chemHits[0] && (chemHits[0].s.ko || chemHits[0].s.en)) || phrases[0] || strongTerms[0] || tokens[0] || '';
     const noOtherEvidence = !legal.length && !kosha.length && !accidents.length;
     const shape = looksLikeChemQuery(q, strongTerms);
@@ -1013,7 +1102,7 @@ async function answer(question) {
   }
 
   legal = legal.slice(0, 6);
-  kosha = kosha.slice(0, 4);
+  kosha = kosha.slice(0, pst ? 5 : 4);
   chems = chems.slice(0, 3);
 
   /* -------- ① 핵심 답변 -------- */
@@ -1023,7 +1112,13 @@ async function answer(question) {
   const lawExplicit = hasAny(q, ['법령', '법률', '조문', '조', '규칙', '의무', '기준', '주기', '점검', '검사', '허가', '신고', '교육', '평가', '측정', '설치', '보고']);
   const accidentFirst = wantAccident && accidents.length > 0 && !lawExplicit;
 
-  if (accidentFirst) {
+  if (pst) {
+    headline = pst.definition;
+    (pst.mechanism || []).slice(0, 3).forEach((x) => bullets.push(x));
+    (pst.prevention || []).slice(0, 3).forEach((x) => bullets.push(x));
+    (pst.practice || []).slice(0, 1).forEach((x) => bullets.push(x));
+    (pst.cases || []).slice(0, 1).forEach((c) => { if (c && c.note) bullets.push(c.note); });
+  } else if (accidentFirst) {
     const a0 = accidents[0];
     const types = [...new Set(accidents.map((a) => a.type))].join('·');
     headline = `최근 1년 공개자료에서 ${types ? '「' + types + '」 ' : ''}사고 ${accidents.length}건을 확인했습니다. 가장 최근은 ${String(a0.date).replace(/-/g, '.')} ${clip(a0.title, 80)}입니다.`;
@@ -1051,7 +1146,7 @@ async function answer(question) {
     const line = `${c.name}${c.cas ? '(' + c.cas + ')' : ''}은(는)${parts.length ? ' ' + parts.join(' · ') + ' 규제 대상입니다.' : ' 국내 화학물질 규제 정보를 확인했습니다.'}`;
     headline = headline ? headline + ' ' + line : line;
     chemPoints(c).slice(0, 6).forEach((p) => bullets.push(p));
-  } else if (topics.length && !accidentFirst) {
+  } else if (topics.length && !accidentFirst && !pst) {
     const t = topics[0];
     (t.summary || []).slice(0, 2).forEach((s) => bullets.push(clip(s, 300)));
   }
@@ -1089,6 +1184,7 @@ async function answer(question) {
   kosha.slice(0, 2).forEach((g) => links.push({ label: `KOSHA ${g.code ? g.code + ' ' : ''}${clip(g.name, 46)}`, url: g.url || KOSHA_PORTAL, kind: 'kosha' }));
   accidents.slice(0, 3).forEach((a) => { if (a.url) links.push({ label: `${a.date} ${clip(a.title, 40)}`, url: a.url, kind: 'accident' }); });
   briefings.slice(0, 2).forEach((b) => { if (b.url) links.push({ label: clip(b.title, 46), url: b.url, kind: 'briefing' }); });
+  if (pst) (pst.links || []).forEach((l) => { if (l && l.url) links.push({ label: l.label, url: l.url, kind: 'term' }); });
   const uniqueLinks = uniqBy(links, (l) => l.url);
 
   const out = {
@@ -1099,7 +1195,7 @@ async function answer(question) {
     topics: topics.map((t) => ({ id: t.id, label: t.label })),
     answer: {
       headline,
-      bullets: uniqBy(bullets.map((b) => clip(b, 380)), (b) => b).slice(0, 7),
+      bullets: uniqBy(bullets.map((b) => clip(b, 380)), (b) => b).slice(0, 8),
       disclaimer: '법령 해석·적용은 원문과 관할 기관 기준으로 최종 판단하세요. KOSHA GUIDE는 법적 강제 의무가 아닌 권고 기준입니다.'
     },
     legal: legal.map((l) => ({
@@ -1108,12 +1204,13 @@ async function answer(question) {
     })),
     kosha: kosha.map((g) => ({ code: g.code, name: g.name, cat: g.cat || '', status: g.status || '', excerpt: g.excerpt || '', url: g.url || KOSHA_PORTAL, basis: '권고' })),
     chem: chems,
+    term: pst ? { id: pst.id, label: pst.label, category: pst.category || '' } : null,
     accidents: accidents.slice(0, 5),
     lessons: lessons.slice(0, 2),
     briefings,
     links: uniqueLinks.slice(0, 8),
     tabs: buildTabs(q, {
-      law: liveQuery || (topics[0] && (topics[0].keywords || [])[0]) || strongTerms[0] || tokens[0],
+      law: (pst && pst.liveQuery) || liveQuery || (topics[0] && (topics[0].keywords || [])[0]) || strongTerms[0] || tokens[0],
       chem: chems[0] ? chems[0].name : (wantChem ? (strongTerms[0] || '') : ''),
       accident: accidents.length > 0,
       lessons: lessons.length > 0,

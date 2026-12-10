@@ -25,6 +25,7 @@
 ├── data/
 │   ├── hseData.json         # 모든 콘텐츠 데이터 (브리핑·사고사례·D-Day·체크리스트·위험물)
 │   ├── lawsData.json        # 국내법 28개 법령·179개 조문 / 해외법·국제기준 42건 / 실무 주제 25개
+│   ├── processSafetyTerms.json # 화공안전 전문용어 사전 16개(BLEVE·UVCE·HAZOP·LOPA·MOC·LOTO·QRA·분진폭발 등)
 │   └── chemData.json        # 화학물질 65종 정밀 규제 DB (노출기준·사고대비 규정수량 등)
 ├── assets/
 │   └── og-image.png         # OpenGraph 대표 이미지 (1200×630)
@@ -195,6 +196,36 @@
 - 모든 URL은 공식 출처이며, 추가 시 HTTP 200 응답을 확인하세요.
 - 보고서는 `laws.js`의 `buildModel()` → ①~⑤ 섹션 렌더러 → `window.print()` / 클립보드 복사로 출력됩니다.
 
+## data/processSafetyTerms.json 스키마 (화공안전 전문용어 사전)
+
+`BLEVE`처럼 지침명·조문에 그 글자가 없어 검색이 0건이 되던 약어를, 정의·발생 메커니즘·방지대책과 함께 한글 법령 용어로 연결합니다. AI 어시스턴트(`api/hse-agent.js`)와 법규·조문 통합 검색(`api/law-search.js`·`api/_kosha.js`·`laws.js`)이 같은 사전을 읽습니다.
+
+```jsonc
+{
+  "meta": { "name": "화공안전·HSE 전문용어 사전", "version": "2026-12-10", "count": 16 },
+  "terms": [
+    { "id": "bleve", "label": "BLEVE (비등액체팽창증기폭발)", "emoji": "🔥", "category": "화재·폭발",
+      "aliases": ["BLEVE", "비등액체팽창증기폭발", "저장탱크 폭발", "boiling liquid expanding vapor explosion"],
+      "definition": "한 문장 정의(답변 머리말)",
+      "summary": ["보고서 요약 문단"],
+      "mechanism": ["① …"], "prevention": ["대책"], "practice": ["실무 포인트"],
+      "cases": [ { "note": "대표 사고 사례", "url": "공식 출처" } ],
+      "core": ["안전밸브", "파열판", "저장탱크"],   // 조문·지침 매칭 핵심어
+      "extra": ["폭발위험장소"],                      // 보조 확장어
+      "laws": ["고압가스 안전관리법"],                // 함께 조회할 영역 법령
+      "domestic": [ { "law": "osh_std", "no": "제261조", "note": "…" } ],
+      "overseas": [ { "std": "osha-psm", "refs": ["(j) Mechanical integrity"], "note": "…" } ],
+      "kosha": ["C-C-90-2026"],                       // 현행 KOSHA GUIDE 코드만
+      "liveQuery": "안전밸브", "enQuery": "boiling liquid expanding vapor explosion",
+      "osha": ["1910.119", "1910.110"], "links": [ { "label": "…", "url": "…" } ] }
+  ]
+}
+```
+
+- `domestic[].law`는 `lawsData.json`의 법령 id, `overseas[].std`는 `intl[].id`, `kosha` 코드는 `koshaGuides.json`의 **현행** 항목과 대응해야 합니다(폐지 코드는 표시하지 않음).
+- `core`/`extra`는 조문 본문검색(law.go.kr) 확장어, `laws`는 함께 조회할 법령, `osha`/`enQuery`는 eCFR 조회에 쓰입니다.
+- 용어를 추가한 뒤 `api/hse-agent.js`와 `api/law-search.js`는 별도 수정 없이 새 항목을 읽습니다(색인은 모듈 로드 시 생성).
+
 ## 페이지네이션 · 관리자 모드 · HSE AI 어시스턴트
 
 ### 1) 리스트 페이지네이션
@@ -217,8 +248,8 @@
 - RPC: `hse_list_members` · `hse_update_member_role`(자기 자신 최고관리자 강등 방지) · `hse_set_member_approval_mode` · `hse_admin_access` · `hse_my_role` · `hse_is_super` · `hse_can_post`. 사이트 설정 저장(`hse_save_site_settings`)은 최고관리자 전용입니다.
 
 ### 4) 🤖 HSE AI 어시스턴트 (`agent.js` + `api/hse-agent.js`)
-- 우측 하단 플로팅 버튼으로 어디서든 열고 닫는 대화형 창. 빠른 질문 칩 4개(법규·화학물질·사고사례·KOSHA GUIDE) 제공.
-- `POST /api/hse-agent` `{ "question": "…" }` → 의도를 분류하고 `data/hseData.json`(브리핑·최근사고·Lessons), `data/lawsData.json` + `/api/law-search` 실시간 법령, `data/koshaGuides.json`, `data/chemData.json` + `/api/chem-search`를 조회·결합합니다.
+- 우측 하단 플로팅 버튼으로 어디서든 열고 닫는 대화형 창. 빠른 질문 칩 6개(법규·화학물질·사고사례·KOSHA GUIDE·전문용어) 제공.
+- `POST /api/hse-agent` `{ "question": "…" }` → 의도를 분류하고 `data/hseData.json`(브리핑·최근사고·Lessons), `data/lawsData.json` + `/api/law-search` 실시간 법령, `data/koshaGuides.json`, `data/chemData.json` + `/api/chem-search`를 조회·결합합니다. `data/processSafetyTerms.json`에 있는 용어를 물으면 **정의·발생 메커니즘·방지대책**을 먼저 제시하고, 사전에 연결된 국내 조문·해외 기준·현행 KOSHA GUIDE를 근거로 붙입니다.
 - 응답은 **① 핵심 답변 → ② 근거 법령(의무) / KOSHA GUIDE(권고) → ③ 원문 링크·해당 탭 바로가기** 구조입니다. 유료 API 키 없이 내장 엔진으로 동작하며, Vercel 환경변수에 `GEMINI_API_KEY` 또는 `OPENAI_API_KEY`가 있으면 핵심 답변 문장만 자연어로 다듬습니다.
 
 ## 로컬 확인

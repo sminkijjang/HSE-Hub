@@ -9,6 +9,9 @@ const HAI = (function () {
   const ENDPOINT = '/api/hse-agent';
   const CHIPS = [
     { label: 'PSV 안전검사 주기', q: 'PSV 안전검사 주기랑 관련 KOSHA GUIDE 알려줘' },
+    { label: 'BLEVE', q: 'BLEVE(비등액체팽창증기폭발)가 뭐고 방지대책은?' },
+    { label: 'HAZOP 공정위험성평가', q: 'HAZOP 위험과 운전분석이 뭐고 관련 KOSHA GUIDE 알려줘' },
+    { label: '분진폭발', q: '분진폭발 원인과 방지대책 알려줘' },
     { label: '벤젠 화관법·산안법', q: '벤젠 취급 시 화관법·산안법 기준 정리해줘' },
     { label: '최근 화재·폭발 사고', q: '최근 1년 화재·폭발 사고 주요 사례 알려줘' },
     { label: '지게차 법적 점검', q: '지게차 법적 점검 사항 알려줘' }
