@@ -402,7 +402,7 @@ const EDU_CONCEPTS = [
       ['산업안전보건법', ['제32조']],
       ['산업안전보건법 시행규칙', ['제29조', '제27조']]
     ],
-    kosha: ['C-C-51-2026', 'G-93-2012']
+    kosha: ['C-C-51-2026', 'Z-11-2022', 'G-93-2012']
   }
 ];
 
@@ -1214,7 +1214,7 @@ async function answer(question) {
   else legal = autoLegal;
 
   let kosha = koshaSearch(terms.concat(topics.flatMap((t) => (t.keywords || []).slice(0, 4))), 5);
-  if (edu) kosha = uniqBy(healthKosha(edu, 3).concat(kosha), (g) => norm(g.code || g.name));
+  if (edu) kosha = uniqBy(healthKosha(edu, 3).concat(kosha.filter((g) => /안전보건교육|교육훈련/.test(String(g.name || '')))), (g) => norm(g.code || g.name));
   if (health) kosha = uniqBy(healthKosha(health, 4).concat(kosha), (g) => norm(g.code || g.name));
   if (duty) kosha = uniqBy(healthKosha(duty, 4).concat(kosha), (g) => norm(g.code || g.name));
 
@@ -1275,7 +1275,7 @@ async function answer(question) {
   /* 건강진단·건강상담·선임·자격·법정교육은 법령 원문 용어로 실시간 조문을 조회한다(특수검진 → 특수건강진단) */
   if (edu && !pst) liveQuery = edu.live || liveQuery;
   else if (focus && !pst) liveQuery = focus.live || liveQuery;
-  if (!pst && !specificInQuery.length && !MANAGED_SUBSTANCE_RE.test(q) && kosha.length && liveQuery) {
+  if (!pst && !focus && !edu && !specificInQuery.length && !MANAGED_SUBSTANCE_RE.test(q) && kosha.length && liveQuery) {
     const best = KOSHA.guides.find((g) => g.code === kosha[0].code);
     if (best && norm(best.name).indexOf(norm(liveQuery)) === -1) {
       const core = guideCore(best.name);
