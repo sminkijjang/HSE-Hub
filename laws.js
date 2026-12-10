@@ -366,6 +366,70 @@ const HL = (function () {
     return { s, hit };
   }
 
+  /* ---------------- 법령명 직접 지칭 검색 ---------------- */
+  const LAW_ALIASES = {
+    '산안법': '산업안전보건법',
+    '화관법': '화학물질관리법',
+    '화평법': '화학물질의 등록 및 평가 등에 관한 법률',
+    '중처법': '중대재해 처벌 등에 관한 법률',
+    '중대재해처벌법': '중대재해 처벌 등에 관한 법률',
+    '중대법': '중대재해 처벌 등에 관한 법률',
+    '고압가스법': '고압가스 안전관리법',
+    '위험물법': '위험물안전관리법',
+    '소방시설법': '소방시설 설치 및 관리에 관한 법률',
+    '화재예방법': '화재의 예방 및 안전관리에 관한 법률',
+    '안전보건규칙': '산업안전보건기준에 관한 규칙',
+    '산안규칙': '산업안전보건기준에 관한 규칙'
+  };
+  const LAW_FAMILIES = (() => {
+    const out = [];
+    Object.values(LAW).forEach((l) => {
+      const n = String((l && l.name) || '');
+      if (!n || /시행령$|시행규칙$/.test(n)) return;
+      const members = [n];
+      if (!/규칙$/.test(n)) members.push(n + ' 시행령', n + ' 시행규칙');
+      out.push({ name: n, members });
+    });
+    return out;
+  })();
+
+  /** 검색어가 법령명을 직접 가리키면 그 법령과 소속 법령(시행령·시행규칙)을 돌려준다 */
+  function lawTarget(q) {
+    const raw = String(q || '');
+    const nq = norm(raw);
+    if (!nq || nq.length < 4) return null;
+    let best = null;
+    const consider = (name, canonical) => {
+      const key = norm(name);
+      if (!key || key.length < 4) return;
+      let score = 0;
+      if (nq === key) score = 1000 + key.length;
+      else if (nq.startsWith(key)) score = 800 + key.length;
+      else if (key.startsWith(nq)) score = 600 + nq.length * 2 - (key.length - nq.length);
+      if (!score) return;
+      if (!best || score > best.score) best = { score, key, canonical };
+    };
+    LAW_FAMILIES.forEach((f) => f.members.forEach((m) => consider(m, f.name)));
+    Object.keys(LAW_ALIASES).forEach((a) => consider(a, LAW_ALIASES[a]));
+    if (!best) return null;
+    const family = LAW_FAMILIES.find((f) => f.name === best.canonical);
+    if (!family) return null;
+    return {
+      name: family.name,
+      keyNorm: best.key,
+      members: family.members,
+      names: family.members.map(norm),
+      articleRef: /제\s*\d+\s*조/.test(raw)
+    };
+  }
+
+  /** 소속 법령이면 순번(법 0·시행령 1·시행규칙 2), 아니면 9 */
+  function lawFamilyIdx(lawName, target) {
+    if (!target) return 9;
+    const i = target.names.indexOf(norm(lawName));
+    return i >= 0 ? i : 9;
+  }
+
   function matchTopics(q) {
     const ts = terms(q);
     const out = [];
@@ -383,15 +447,32 @@ const HL = (function () {
 
   function searchArticles(q) {
     const ts = terms(q);
+    const target = lawTarget(q);
     const out = [];
     Object.values(LAW).forEach((l) => {
+      const famIdx = target ? lawFamilyIdx(l.name, target) : 9;
       (l.articles || []).forEach((a) => {
         const titleHay = (a.title || '') + ' ' + (a.no || '');
         const bodyHay = [l.name, l.short, a.point, a.target, (a.tags || []).join(' ')].join(' ');
         const t1 = scoreText(ts, titleHay, 2);
         const t2 = scoreText(ts, bodyHay, 1);
-        const score = t1.s + t2.s;
-        if (score > 0 && (t1.hit || t2.hit)) out.push({ law: l, art: a, score, hits: t1.hit + t2.hit, titleHit: t1.hit });
+        let score = t1.s + t2.s;
+        let targetNote = '';
+        if (target) {
+          if (famIdx < 9) {
+            /* 법령명을 직접 지칭했으면 그 법령·시행령·시행규칙 소속 조문이 1순위 */
+            score += 120;
+          } else if (!target.articleRef && norm(bodyHay).includes(target.keyNorm)) {
+            /* 다른 법령이 법령명만 인용한 조문은 소속 조문 뒤로 */
+            score = Math.min(score, 20);
+          }
+        }
+        /* 소속 법령의 목적·정의 조문은 검색어가 없어도 법령 개요로 보여 준다 */
+        const overview = target && famIdx < 9 && !target.articleRef
+          && (/^제1조$/.test(a.no) || /^제2조$/.test(a.no) || /목적|정의|총칙/.test(String(a.title || '')));
+        if (overview) targetNote = '법령 개요(목적·정의) 조문';
+        if (!overview && !(score > 0 && (t1.hit || t2.hit))) return;
+        out.push({ law: l, art: a, score: overview && !score ? 200 - famIdx * 10 : score, hits: t1.hit + t2.hit, titleHit: t1.hit, targetNote });
       });
     });
     return out.sort((a, b) => b.score - a.score || b.hits - a.hits);
@@ -434,6 +515,58 @@ const HL = (function () {
     if (/고시|훈령|예규|지침$/.test(n) || /고시/.test(kind)) return 4;
     if (/법$/.test(n) || /법률/.test(kind)) return 1;
     return 2;
+  }
+
+  /* ---------------- 물질·주제별 대표 조문(여러 법령 함께 보기) ---------------- */
+  /* 조문 본문에 물질명이 없고 별표로만 정해지는 물질 — 여러 법령의 핵심 조문을 함께 놓는다.
+     (예: 유기과산화물 = 위험물안전관리법 제5류 위험물 + 산안규칙 폭발성 물질 + 화학물질관리법 취급기준) */
+  const SUBSTANCE_ANCHORS = [
+    {
+      re: /과산화물|자기반응성/,
+      keys: [
+        ['hazmat', '제5조', '유기과산화물은 위험물안전관리법상 제5류 위험물(자기반응성물질 및 유기과산화물) — 지정수량 이상은 제조소등에서만 저장·취급'],
+        ['hazmat_r', '제49조', '제조소등에서의 저장·취급 기준은 시행규칙 별표 18 — 혼재 금지·용기 적재·경계표시'],
+        ['cca', '제13조', '유해화학물질 취급기준 — 화학사고 예방대책·방재장비·혼합 보관 금지'],
+        ['hazmat', '제4조', '지정수량 미만 위험물의 저장·취급은 시·도 조례의 기술상 기준'],
+        ['hazmat', '제6조', '위험물시설(제조소등) 설치·변경은 시·도지사 허가']
+      ]
+    }
+  ];
+  function substanceAnchors(q) {
+    const out = [];
+    SUBSTANCE_ANCHORS.forEach((g) => {
+      if (!g.re.test(String(q || ''))) return;
+      g.keys.forEach(([lid, no, note]) => out.push({ lid, no, note }));
+    });
+    return out;
+  }
+
+  /** 한 법령이 자동 매칭 목록을 독점하지 않게 법령별로 번갈아 놓는다 */
+  function diversifyByLawAuto(rows) {
+    if (!rows || rows.length < 4) return rows || [];
+    const top = rows[0].score || 0;
+    const groups = new Map();
+    rows.forEach((r) => {
+      const k = (r.law && r.law.name) || '';
+      if (!groups.has(k)) groups.set(k, []);
+      groups.get(k).push(r);
+    });
+    if (groups.size < 2) return rows;
+    const major = [...groups.entries()]
+      .filter(([, arr]) => (arr[0].score || 0) >= top * 0.45)
+      .sort((a, b) => (b[1][0].score || 0) - (a[1][0].score || 0));
+    const used = new Set();
+    const out = [];
+    let round = 0;
+    while (major.some(([, arr]) => arr.length > round)) {
+      major.forEach(([, arr]) => {
+        const x = arr[round];
+        if (x && !used.has(x)) { used.add(x); out.push(x); }
+      });
+      round += 1;
+    }
+    rows.forEach((x) => { if (!used.has(x)) out.push(x); });
+    return out;
   }
 
   function buildModel(q) {
@@ -502,11 +635,16 @@ const HL = (function () {
       });
     });
 
-    const auto = searchArticles(q);
+    const auto = diversifyByLawAuto(searchArticles(q));
+    /* 물질·주제 검색이면 여러 법령의 대표 조문을 먼저 놓는다(한 법령만 보여 주지 않게) */
+    substanceAnchors(q).forEach((a) => {
+      const L = LAW[a.lid], art = articleOf(a.lid, a.no);
+      if (L && art) pushDom(L, art, a.note || '물질·주제 관련 대표 조문');
+    });
     const autoLimit = mains.length ? 26 : 18;
     auto.forEach((r) => {
       if (domItems.length >= autoLimit) return;
-      pushDom(r.law, r.art, mains.length ? '' : '검색어 토큰 자동 매칭');
+      pushDom(r.law, r.art, r.targetNote || (mains.length ? '' : '검색어 토큰 자동 매칭'));
     });
 
     /* 해외 기준 */

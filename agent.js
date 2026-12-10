@@ -156,6 +156,76 @@ const HAI = (function () {
     </details>`;
   }
 
+  /* --- Gemini 마크다운(소제목·표·불릿)을 모바일에서 읽기 좋게 렌더링 --- */
+  function mdInline(s) {
+    return esc(s)
+      .replace(/\*\*([^*]+)\*\*/g, '<strong class="font-bold text-navy-900">$1</strong>')
+      .replace(/`([^`]+)`/g, '<code class="px-1 py-0.5 rounded bg-slate-100 text-[10.5px]">$1</code>');
+  }
+  function mdToHtml(md) {
+    const lines = String(md || '').replace(/\r/g, '').split('\n');
+    let html = '';
+    let list = null;
+    let table = null;
+    const closeList = () => { if (list) { html += '</' + list + '>'; list = null; } };
+    const closeTable = () => {
+      if (!table) return;
+      const head = table.head.length ? `<thead><tr>${table.head.map((h) => `<th class="text-left font-bold bg-slate-100 border border-slate-200 px-1.5 py-1 align-top">${mdInline(h)}</th>`).join('')}</tr></thead>` : '';
+      const body = table.rows.length ? `<tbody>${table.rows.map((r) => `<tr>${r.map((c) => `<td class="border border-slate-200 px-1.5 py-1.5 align-top break-keep text-slate-700">${mdInline(c)}</td>`).join('')}</tr>`).join('')}</tbody>` : '';
+      html += `<div class="mt-2 -mx-0.5 overflow-x-auto"><table class="w-full text-[11px] leading-snug border-collapse">${head}${body}</table></div>`;
+      table = null;
+    };
+    const flush = () => { closeList(); closeTable(); };
+    const isSep = (cells) => cells.length > 0 && cells.every((c) => /^:?-{2,}:?$/.test(c.trim()));
+
+    lines.forEach((raw) => {
+      const line = raw.replace(/\s+$/, '');
+      const t = line.trim();
+      if (!t) { flush(); return; }
+
+      /* 표 — | a | b | */
+      if (/^\|.*\|$/.test(t)) {
+        closeList();
+        const cells = t.replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim());
+        if (!table) table = { head: [], rows: [] };
+        if (isSep(cells)) return;
+        if (!table.head.length) { table.head = cells; return; }
+        table.rows.push(cells);
+        return;
+      }
+      closeTable();
+
+      /* 소제목 */
+      const h = t.match(/^(#{1,4})\s+(.*)$/);
+      if (h) {
+        closeList();
+        const lvl = h[1].length;
+        const cls = lvl <= 2 ? 'mt-3 mb-1 text-[13px] font-bold text-navy-900' : 'mt-2.5 mb-1 text-[12px] font-bold text-navy-900';
+        html += `<p class="${cls}">${mdInline(h[2])}</p>`;
+        return;
+      }
+
+      /* 불릿 */
+      const b = t.match(/^[-*•]\s+(.*)$/);
+      if (b) {
+        if (list !== 'ul') { closeList(); html += '<ul class="mt-1 space-y-1">'; list = 'ul'; }
+        html += `<li class="flex gap-1.5"><span class="text-orange-500 shrink-0 mt-px">•</span><span class="text-slate-700 break-keep">${mdInline(b[1])}</span></li>`;
+        return;
+      }
+      /* 번호 목록 */
+      const o = t.match(/^(\d+)[.)]\s+(.*)$/);
+      if (o) {
+        if (list !== 'ol') { closeList(); html += '<ol class="mt-1 space-y-1 list-none">'; list = 'ol'; }
+        html += `<li class="flex gap-1.5"><span class="text-orange-600 font-bold shrink-0">${esc(o[1])}.</span><span class="text-slate-700 break-keep">${mdInline(o[2])}</span></li>`;
+        return;
+      }
+      closeList();
+      html += `<p class="mt-1.5 text-slate-700 break-keep leading-relaxed">${mdInline(t)}</p>`;
+    });
+    flush();
+    return html;
+  }
+
   function answerHtml(d) {
     const a = d.answer || {};
     const legal = d.legal || [];
@@ -170,8 +240,13 @@ const HAI = (function () {
     if (intents.length) {
       html += `<div class="flex flex-wrap gap-1 mb-1.5">${intents.map((i) => `<span class="px-1.5 py-0.5 rounded bg-navy-900 text-amber-300 text-[9.5px] font-bold">${esc(i)}</span>`).join('')}</div>`;
     }
-    html += `<p class="font-bold text-navy-900 text-[13px] leading-snug">${esc(a.headline || '')}</p>`;
-    if ((a.bullets || []).length) {
+    if (!a.markdown) {
+      html += `<p class="font-bold text-navy-900 text-[13px] leading-snug">${esc(a.headline || '')}</p>`;
+    }
+    if (a.markdown) {
+      /* Gemini가 정리한 답변 — 소제목·표·불릿 */
+      html += `<div class="mt-1">${mdToHtml(a.markdown)}</div>`;
+    } else if ((a.bullets || []).length) {
       html += `<ul class="mt-2 space-y-1.5">${a.bullets.map((b) => `<li class="flex gap-1.5"><span class="text-orange-500 shrink-0 mt-px">•</span><span class="text-slate-700 break-keep">${esc(b)}</span></li>`).join('')}</ul>`;
     }
 
@@ -242,7 +317,11 @@ const HAI = (function () {
     const notes = (d.notes || []).slice(0, 2);
     if (notes.length) html += `<p class="mt-2 text-[10px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2 py-1.5 leading-relaxed">${esc(notes.join(' '))}</p>`;
     if (a.disclaimer) html += `<p class="mt-2 text-[10px] text-slate-400 leading-relaxed">${esc(a.disclaimer)}</p>`;
-    const engine = d.engine && d.engine.indexOf('builtin+') === 0 ? 'AI 다듬기 적용' : '내장 엔진';
+    const llm = d.llm || {};
+    const isGemini = String(d.engine || '').indexOf('gemini') > -1;
+    const engine = isGemini
+      ? '🤖 Gemini' + (llm.model ? ' ' + llm.model : '') + ' · 실시간 법령·DB 근거 반영'
+      : '내장 엔진' + (llm.fallback ? ' · 무료 AI 한도·장애 시 자동 전환' : '');
     html += `<p class="mt-1 text-[9.5px] text-slate-300">${esc(engine)}${d.liveLaw ? ' · 실시간 법령 조회 반영' : ''}</p>`;
     html += '</div>';
     return html;
