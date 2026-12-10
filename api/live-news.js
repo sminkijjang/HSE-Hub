@@ -225,9 +225,16 @@ function tagsFor(title, base) {
   return tags;
 }
 
-const seenTitles = new Set();
-const seenUrls = new Set();
-const acceptedTokenSets = [];
+/* 요청마다 초기화한다 — 웜 인스턴스에서 이전 요청의 중복 집합이 남아 전부 걸러지는 것을 막는다 */
+let seenTitles = new Set();
+let seenUrls = new Set();
+let acceptedTokenSets = [];
+
+function resetDedupe() {
+  seenTitles = new Set();
+  seenUrls = new Set();
+  acceptedTokenSets = [];
+}
 
 function tokenSet(title) {
   return new Set(normTitle(title).replace(/[^0-9a-z가-힣\s]/g, ' ').split(/\s+/).filter((w) => w.length >= 2));
@@ -371,6 +378,7 @@ module.exports = async function handler(req, res) {
   if (req.method === 'OPTIONS') { res.status(204).end(); return; }
   if (req.method !== 'GET') { res.status(405).json({ ok: false, error: 'method_not_allowed' }); return; }
 
+  resetDedupe();
   const force = String((req.query && req.query.refresh) || '') === '1';
   const debug = String((req.query && req.query.debug) || '') === '1';
   const now = Date.now();
