@@ -1168,6 +1168,7 @@ const GEMINI_SYSTEM = [
   '2. <근거>로 뒷받침되지 않는 배경지식은 반드시 문장 끝에 "(일반 법령·실무 기준)"을 붙여 한 줄로만 덧붙인다.',
   '3. 근거끼리 충돌하면 더 구체적인 조문·수치를 우선하고, 판단이 서지 않으면 "확인 필요"라고 적는다.',
   '4. 인사말·서론·되묻기 없이 결론부터 쓴다. 한국어로 쓴다.',
+  '5. 표의 행·열은 근거에 적힌 구간만 그대로 옮긴다. 근거에 없는 구간·수치를 추정해 채우지 않는다.',
   '',
   '[출력 형식] 마크다운',
   '- 첫 1~3문장: 핵심 결론(무엇이 기준이고 어느 법령·조문인지).',
@@ -1195,7 +1196,11 @@ async function geminiCall(model, prompt, timeoutMs) {
   const key = process.env.GEMINI_API_KEY;
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), timeoutMs);
-  try {
+  /* Flash 3.x는 thinking 토큰이 출력 한도를 잡아먹어 답변이 중간에 잘린다.
+     thinkingLevel low로 두면 4~6초에 완결된 답변이 나온다(thinking 미지원 lite 모델은 설정하지 않는다). */
+  const baseGen = { temperature: 0.25, topP: 0.9, maxOutputTokens: 4096 };
+  const gen = /-lite/.test(model) ? baseGen : Object.assign({ thinkingConfig: { thinkingLevel: 'low' } }, baseGen);
+  const send = async (generationConfig) => {
     const res = await fetch(`${GEMINI_ENDPOINT}/${model}:generateContent?key=${key}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -1203,12 +1208,20 @@ async function geminiCall(model, prompt, timeoutMs) {
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: GEMINI_SYSTEM }] },
         contents: [{ role: 'user', parts: [{ text: prompt }] }],
-        generationConfig: { temperature: 0.25, topP: 0.9, maxOutputTokens: 2048 }
+        generationConfig
       })
     });
     const text = await res.text();
     let j = {};
     try { j = JSON.parse(text); } catch (e) { j = {}; }
+    return { res, j };
+  };
+  try {
+    let { res, j } = await send(gen);
+    /* thinkingConfig를 거절하는 모델이면 설정 없이 한 번 다시 보낸다 */
+    if (res.status === 400 && gen.thinkingConfig) {
+      ({ res, j } = await send(baseGen));
+    }
     if (!res.ok) {
       const msg = (j && j.error && j.error.message) || '';
       return { ok: false, status: res.status, reason: String(msg).slice(0, 160) };
@@ -1220,7 +1233,7 @@ async function geminiCall(model, prompt, timeoutMs) {
       const why = (j.promptFeedback && j.promptFeedback.blockReason) || cand.finishReason || 'empty';
       return { ok: false, status: 200, reason: String(why) };
     }
-    return { ok: true, text: out };
+    return { ok: true, text: out, truncated: cand.finishReason === 'MAX_TOKENS' };
   } catch (e) {
     return { ok: false, status: 0, reason: ctl.signal.aborted ? 'timeout' : String((e && e.message) || e).slice(0, 120) };
   } finally {
@@ -1238,7 +1251,7 @@ async function geminiAnswer(question, evidence, builtin) {
     if (left < 2500) { lastErr = lastErr || 'budget'; break; }
     const r = await geminiCall(model, prompt, Math.min(12000, left));
     if (r.ok && r.text.length >= 80) {
-      return { markdown: r.text, model, ms: Date.now() - started };
+      return { markdown: r.text, model, ms: Date.now() - started, truncated: !!r.truncated };
     }
     lastErr = model + ' ' + (r.status || '') + ' ' + (r.reason || '');
   }
@@ -1638,7 +1651,7 @@ async function answer(question) {
   if (g && g.markdown) {
     out.answer.markdown = g.markdown;
     out.engine = 'gemini';
-    out.llm = { provider: 'gemini', model: g.model, ms: g.ms };
+    out.llm = { provider: 'gemini', model: g.model, ms: g.ms, truncated: !!g.truncated };
   } else {
     out.engine = 'builtin';
     out.llm = { provider: 'builtin', fallback: !!(g && g.failed), reason: (g && g.reason) || '' };
