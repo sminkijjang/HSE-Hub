@@ -1703,10 +1703,10 @@ const HU = (function () {
         <select class="sel col-span-2 sm:col-span-1 bg-navy-950 text-slate-100 text-xs rounded-lg border border-slate-700 px-2.5 py-2 focus:outline-none focus:border-amber-500" onchange="HU.onCalcSelect(${i},this.value)" aria-label="위험물 품목">
           ${optionsHtml(row.sel)}
         </select>
-        <input class="qty appearance-none bg-navy-950 text-slate-100 text-xs rounded-lg border border-slate-700 px-2.5 py-2 focus:outline-none focus:border-amber-500 mono" type="number" min="0" step="any" inputmode="decimal" placeholder="수량" value="${esc(row.qty)}" oninput="HU.onCalcQty(${i},this.value)" aria-label="보관·취급량">
+        <input class="qty appearance-none bg-navy-950 text-slate-100 text-xs rounded-lg border border-slate-700 px-2.5 py-2 focus:outline-none focus:border-amber-500 mono" type="number" min="0" step="any" inputmode="decimal" placeholder="수량" value="${esc(nonNegative(row.qty))}" oninput="HU.onCalcQty(${i},this.value)" aria-label="보관·취급량">
         <div class="flex items-center gap-1">
           ${isCustom
-            ? `<input class="cbase appearance-none w-16 bg-navy-950 text-slate-100 text-xs rounded-lg border border-slate-700 px-2 py-2 mono" type="number" min="0" step="any" placeholder="지정수량" value="${esc(row.base)}" oninput="HU.onCalcBase(${i},this.value)" aria-label="지정수량">
+            ? `<input class="cbase appearance-none w-16 bg-navy-950 text-slate-100 text-xs rounded-lg border border-slate-700 px-2 py-2 mono" type="number" min="0" step="any" placeholder="지정수량" value="${esc(nonNegative(row.base))}" oninput="HU.onCalcBase(${i},this.value)" aria-label="지정수량">
                <select class="cunit bg-navy-950 text-slate-100 text-[11px] rounded-lg border border-slate-700 px-1.5 py-2" onchange="HU.onCalcUnit(${i},this.value)" aria-label="단위">
                  <option value="kg" ${row.unit === 'kg' ? 'selected' : ''}>kg</option><option value="L" ${row.unit === 'L' ? 'selected' : ''}>L</option>
                </select>`
