@@ -34,6 +34,32 @@ const BASE = process.env.HSE_AGENT_BASE
 const KOSHA_PORTAL = 'https://portal.kosha.or.kr/archive/resources/tech-support/search/all';
 const LAW_HOME = 'https://www.law.go.kr';
 
+/* 위험물안전관리법 시행령 별표 1(위험물의 종류 및 지정수량) 중 물질군별 핵심 수치.
+   ★2026-12-10 국가법령정보센터 현행 본문에서 직접 확인한 값만 적는다.
+   조문(제3조)은 "별표 1의 지정수량란"으로만 위임하므로, 별표 수치를 근거로 함께 제시한다. */
+const HAZMAT_CLASS_FACTS = [
+  {
+    re: /과산화물|자기반응성|제5류/, // 제5류 위험물
+    source: '위험물안전관리법 시행령 별표 1(현행)',
+    facts: [
+      '제5류 자기반응성물질 1. 유기과산화물 — 지정수량 제1종 10킬로그램, 제2종 100킬로그램',
+      '제5류 2. 질산에스터류·3. 나이트로화함물 등도 같은 지정수량(제1종 10kg·제2종 100kg)',
+      '자기반응성물질은 고시로 정하는 시험에서 폭발 위험성·가열분해 격렬함에 따라 제1종·제2종으로 분류한다'
+    ]
+  }
+];
+
+function hazmatFacts(q) {
+  const nq = String(q || '');
+  const rows = HAZMAT_CLASS_FACTS.filter((g) => g.re.test(nq));
+  if (!rows.length) return null;
+  return {
+    주의: '국가법령정보센터 현행 별표 본문에서 직접 확인한 수치입니다. 조문 제3조는 별표 1을 인용할 뿐입니다.',
+    출처: rows.map((r) => r.source),
+    수치: rows.flatMap((r) => r.facts)
+  };
+}
+
 /* ---------------------------------- utils ---------------------------------- */
 function clip(s, n) {
   const t = String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
@@ -803,7 +829,7 @@ async function liveLawSearch(q) {
       law: x.law, lawShort: '', article: x.no, title: x.title || '',
       point: (x.keyClauses || []).map((c) => (c.label ? c.label + ' ' : '') + c.text).join(' ').slice(0, 400),
       figures: x.figures || [], url: x.url || LAW_HOME, basis: '의무', source: 'live'
-    })), (r) => norm(r.law) + '|' + norm(r.article)).slice(0, 5);
+    })), (r) => norm(r.law) + '|' + norm(r.article)).slice(0, 8);
     const kosha = uniqBy((data.kosha || []).map((g) => ({
       code: g.code || '', name: g.name || '', cat: g.cat || g.field || '', status: g.status || '',
       excerpt: clip(g.excerpt || g.summary || '', 240), url: g.url || KOSHA_PORTAL, basis: '권고', source: 'live'
@@ -1361,7 +1387,9 @@ async function answer(question) {
   }
   if ((wantLaw || wantKosha || (!legal.length && !kosha.length)
     /* 지칭만 걸리고 본문 발취가 없으면 실시간 조회로 지칭 본문을 가져온다 */
-    || (kosha.length && !legal.length && !kosha.some((g) => koshaGist(g))) )
+    || (kosha.length && !legal.length && !kosha.some((g) => koshaGist(g)))
+    /* 물질·주제 질문에서 내장 근거가 얇으면 실시간 법령으로 보강한다(위험물법·화관법 등 다른 법령 포함) */
+    || (legal.length < 4 && !focus && !duty) )
     && liveQuery && liveQuery.length <= 60) {
     const live = await liveLawSearch(liveQuery);
     if (live.ok) {
@@ -1603,6 +1631,7 @@ async function answer(question) {
     화학물질: out.chem.slice(0, 2).map((c) => ({ 명칭: c.name, cas: c.cas, 노출기준: exposureText(c), 화관법: c.hwaryung, 산안법: c.sanan, 위험물: c.dangerous })),
     사고사례: out.accidents.slice(0, 3).map((a) => ({ 일자: a.date, 제목: a.title, 유형: a.type, 사상자: a.casualties })),
     실시간법령조회: !!out.liveLaw,
+    위험물_별표수치: hazmatFacts(q),
     내장엔진근거: { headline: out.answer.headline, bullets: (out.answer.bullets || []).slice(0, 6) }
   }, out.answer);
 
