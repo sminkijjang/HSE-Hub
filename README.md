@@ -54,7 +54,7 @@
     {
       "id": "20261210-1",                  // YYYYMMDD-N (자동 부여)
       "date": "2026-12-10",                // YYYY-MM-DD
-      "category": "safety",                // safety | env | psm | global
+      "category": "safety",                // safety | env | psm | fire(소방/위험물) | global
       "status": "마감",                     // 시행/마감/점검 중/자료/의견/사고/판례/입법예고/통계/해외 …
       "title": "…",
       "summary": "한두 문장 핵심 요약",

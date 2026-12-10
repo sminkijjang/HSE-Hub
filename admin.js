@@ -7,7 +7,7 @@
 const HA = (function () {
   'use strict';
 
-  const CAT_NAMES = { safety: '산업안전', env: '화관법/환경', psm: 'PSM', global: '해외' };
+  const CAT_NAMES = { safety: '산업안전', env: '화관법/환경', psm: 'PSM', fire: '소방/위험물', global: '해외' };
   let unlocked = false;
   let adminCode = '';
   let draft = null;

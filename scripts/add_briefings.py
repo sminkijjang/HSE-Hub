@@ -10,7 +10,7 @@ new-items.json 형식 (배열, 항목 1개 이상):
 [
   {
     "date": "2026-12-10",
-    "category": "safety",              // safety | env | psm | global
+    "category": "safety",              // safety | env | psm | fire(소방/위험물) | global
     "status": "시행",                   // 시행/마감/점검 중/자료/의견/사고/판례/입법예고/통계/해외 등 자유 문자열
     "title": "...",
     "summary": "...",                  // 한두 문장 핵심 요약
@@ -39,7 +39,9 @@ from zoneinfo import ZoneInfo
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_DATA = ROOT / "data" / "hseData.json"
 KST = ZoneInfo("Asia/Seoul")
-CATEGORIES = {"safety", "env", "psm", "global"}
+CATEGORIES = {"safety", "env", "psm", "global", "fire", "소방/위험물"}
+# 화면·API(live-news)는 fire 키를 쓰므로 입력 단계에서 정규화한다
+CATEGORY_ALIASES = {"소방/위험물": "fire"}
 REQUIRED = ["date", "category", "status", "title", "summary", "core", "action"]
 
 
@@ -145,7 +147,7 @@ def main() -> int:
         entry = {
             "id": next_id(briefings, item["date"]),
             "date": item["date"],
-            "category": item["category"],
+            "category": CATEGORY_ALIASES.get(item["category"], item["category"]),
             "status": item["status"].strip(),
             "title": item["title"].strip(),
             "summary": item["summary"].strip(),
