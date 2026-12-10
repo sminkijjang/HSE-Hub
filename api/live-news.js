@@ -94,6 +94,8 @@ const ACCIDENT_EXCLUDE = /개인정보|정보\s*유출|해킹|랜섬|보이스�
 const EVENT_KEYS = ['화재', '폭발', '누출', '추락', '떨어', '끼임', '끼여', '질식', '붕괴', '감전', '사망',
   '숨져', '중상', '매몰', '화학사고', '폭발사고'];
 const ACCIDENT_NOISE = /점검|훈련|캠페인|교육|간담회|협약|선정|수상|표창|모의|예방|대비|분석|통계|실태|캠페인/;
+/* 사고 자체가 아닌 통계·정책·재판·후속 보도 — 최근 사고 탭에서 제외 */
+const NOT_AN_ACCIDENT = /통계|집계|현황|추이|전망|폭증|증가율|감소율|줄었|줄어|늘었|늘어|최다|년간|법원|판결|선고|징역|금고형|벌금|과태료|무죄|유죄|항소|비판|논란|공모|수상|선정|캠페인|세미나|토론회|개최|간담회|장관|정부대책|대책 발표|안내|당부|공시|가이드|입법|국회|개정안|시행령|고시|원인|조사 결과|합동조사|미흡|개선|칼부림|흉기|폭행|살인|사건·사고|집행유예|사례|주의|오늘\s*\(/;
 /* 스포츠·연예 등 동음이의 노이즈 (예: 축구팀 PSM) */
 const OFFTOPIC = /축구|야구|농구|배구|리그|구단|경기\s*분석|로또|연예|아이돌|드라마|영화|주식|코인/;
 
@@ -351,6 +353,7 @@ function toAccident(item, feed, now) {
   if (ACCIDENT_EXCLUDE.test(title) || OFFTOPIC.test(title)) return null;
   if (!WORK_KEYS.some((k) => title.includes(k))) return null;
   if (ACCIDENT_NOISE.test(title) && !/사망|숨져|부상|중상|발생/.test(title)) return null;
+  if (NOT_AN_ACCIDENT.test(title)) return null;
   const srcLabel = item.src || feed.label;
   const key = titleKey(title, srcLabel);
   if (!addUnique(key, item.link)) return null;
