@@ -196,7 +196,7 @@ const HC = (function () {
       <div id="chemBody" class="p-4 sm:p-5">
         <div id="chemIdle" class="rounded-xl border border-slate-200 bg-slate-50 p-5">
           <p class="text-sm font-semibold text-navy-900">조회할 물질을 입력하세요</p>
-          <p class="text-[12px] text-slate-600 mt-1.5 leading-relaxed">예시 칩을 누르면 바로 조회됩니다. MSDS 파일(PDF·DOCX·DOC·XLSX·HWPX·TXT·CSV)을 올리면 <b>구성성분(Section 3)</b>의 물질명·CAS·함유량을 자동으로 뽑아 일괄 조회하고, <b>법적 함량기준(%)</b>과 비교합니다.</p>
+          <p class="text-[12px] text-slate-600 mt-1.5 leading-relaxed">예시 칩을 누르면 바로 조회됩니다. MSDS 파일(PDF·DOCX·DOC·XLSX·XLS·HWPX·TXT·CSV)을 올리면 <b>구성성분(Section 3)</b>의 물질명·CAS·함유량을 자동으로 뽑아 일괄 조회하고, <b>법적 함량기준(%)</b>과 비교합니다.</p>
           <ul class="mt-3 grid sm:grid-cols-2 gap-1.5 text-[11.5px] text-slate-600">
             <li>· 화관법 — 인체등유해성물질(구 유독물질)·사고대비물질 규정수량</li>
             <li>· 산안법 — 관리대상·특별관리·측정/특검 주기·TWA/STEL</li>
