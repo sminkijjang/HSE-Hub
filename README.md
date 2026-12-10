@@ -252,6 +252,13 @@
 - `POST /api/hse-agent` `{ "question": "…" }` → 의도를 분류하고 `data/hseData.json`(브리핑·최근사고·Lessons), `data/lawsData.json` + `/api/law-search` 실시간 법령, `data/koshaGuides.json`, `data/chemData.json` + `/api/chem-search`를 조회·결합합니다. `data/processSafetyTerms.json`에 있는 용어를 물으면 **정의·발생 메커니즘·방지대책**을 먼저 제시하고, 사전에 연결된 국내 조문·해외 기준·현행 KOSHA GUIDE를 근거로 붙입니다.
 - 응답은 **① 핵심 답변 → ② 근거 법령(의무) / KOSHA GUIDE(권고) → ③ 원문 링크·해당 탭 바로가기** 구조입니다. 유료 API 키 없이 내장 엔진으로 동작하며, Vercel 환경변수에 `GEMINI_API_KEY` 또는 `OPENAI_API_KEY`가 있으면 핵심 답변 문장만 자연어로 다듬습니다.
 
+### 5) 📡 실시간 법규·뉴스·사고 (`api/live-news.js`)
+- `GET /api/live-news` → 오늘 기준 최근 14일 기사 중 아카이브에 없는 것만 `{ ok, fetchedAt, briefings[], accidents[], sources[] }`로 반환합니다.
+- 피드는 공개 RSS만 씁니다: Google 뉴스 검색 RSS(산업안전·중대재해 / 화관법·화평법 / PSM·공정안전 / 소방·위험물안전관리법 / OSHA·EPA) + 연합뉴스·뉴시스 사회 RSS. `Promise.allSettled` 병렬 조회, 피드별 4초 타임아웃이라 하나가 실패해도 200으로 응답합니다.
+- 응답은 `Cache-Control: public, s-maxage=900, stale-while-revalidate=300`로 Vercel CDN에 15분 캐시되고, `?refresh=1`은 `no-store`로 즉시 재조회합니다. 화면의 「실시간 새로고침」 버튼이 이 경로를 씁니다.
+- `data/hseData.json`과 제목·URL이 겹치면 제외하고, 같은 사건을 다룬 다른 매체 기사(제목 유사도)도 걸러 냅니다. 사고 탭은 사업장·산업 맥락이 있는 실제 사건만 통과시킵니다. 가짜 기사는 만들지 않으며, 피드가 모두 실패하면 빈 배열로 응답합니다.
+- 화면은 아카이브(`data/hseData.json`)를 먼저 그린 뒤 실시간 결과를 위에 합쳐 `🔴 실시간` 배지로 표시합니다(`index.html`의 `LIVE` 상태).
+
 ## 로컬 확인
 `fetch`를 쓰므로 파일을 직접 열지 말고 정적 서버로 확인합니다.
 
