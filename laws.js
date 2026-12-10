@@ -107,6 +107,14 @@ const HL = (function () {
   ];
   const SYN = SYN_GROUPS.map((g) => g.map(norm));
 
+  /* 선임·자격 — 현장 질문('보건관리자의 자격')에 시행령 별표 조문을 ②의 첫 근거로 놓는다 */
+  const ROLE_CONCEPT = [
+    { re: /보건관리자/, keys: [['osh_d', '제21조'], ['osh_d', '제20조'], ['osh', '제18조'], ['osh', '제15조']] },
+    { re: /안전관리자/, keys: [['osh_d', '제17조'], ['osh_d', '제16조'], ['osh', '제17조'], ['osh', '제15조']] },
+    { re: /안전보건관리책임자/, keys: [['osh', '제15조'], ['osh_d', '제14조']] },
+    { re: /관리감독자/, keys: [['osh', '제16조'], ['osh_d', '제15조']] }
+  ];
+
   /* 건강진단·건강상담 — 현장 약칭만 적어도 ② 국내 조문의 첫 근거를 해당 조문으로 놉는다.
      (조문 id·번호는 data/lawsData.json 기준) */
   const HEALTH_CONCEPT = [
