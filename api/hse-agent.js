@@ -402,7 +402,7 @@ const EDU_CONCEPTS = [
       ['산업안전보건법', ['제32조']],
       ['산업안전보건법 시행규칙', ['제29조', '제27조']]
     ],
-    kosha: ['C-C-51-2026', 'Z-11-2022', 'G-93-2012']
+    kosha: ['C-C-51-2026', 'G-93-2012']
   }
 ];
 
@@ -1356,6 +1356,8 @@ async function answer(question) {
   kosha = kosha.slice(0, (pst || focus) ? 5 : 4);
   /* 건강진단·건강상담·선임·자격 답변에는 폐지 지침을 섞지 않는다 */
   if (focus) kosha = kosha.filter((g) => !/폐지/.test(String(g.status || '')));
+  /* 법정 안전보건교육 답변에는 교육·훈련을 다룬 지침만 남긴다(실시간 검색이 끌어온 무관한 지침 제외) */
+  if (edu) kosha = kosha.filter((g) => /교육|훈련/.test(String(g.name || '')));
   /* 폐지 지침은 현행 지침 뒤로 — 자격·업무 질문에 폐지본이 먼저 오지 않게(정렬은 안정 정렬) */
   kosha.sort((a, b) => (/^폐지/.test(String(a.status || '')) ? 1 : 0) - (/^폐지/.test(String(b.status || '')) ? 1 : 0));
   chems = chems.slice(0, 3);
