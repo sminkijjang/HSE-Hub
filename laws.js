@@ -25,6 +25,8 @@ const HL = (function () {
     const name = String(lawName || '').replace(/\s+/g, '');
     let art = String(no || '').replace(/\s+/g, '');
     if (!name || !art) return '';
+    /* 별표는 조문 직행 주소가 없다('별표4조'가 되어 404) — 큐레이션에 적어 둔 법령 원문 주소를 쓴다 */
+    if (/^별표/.test(art)) return '';
     if (!/^제/.test(art)) art = '제' + art;
     if (!/조$/.test(art)) art = art + '조';
     return 'https://www.law.go.kr/법령/' + encodeURIComponent(name) + '/' + encodeURIComponent(art);
@@ -66,6 +68,8 @@ const HL = (function () {
     ['건강상담', '사후관리', '건강관리', '근로자건강센터', '산업보건의', '건강관리카드'],
     /* 안전보건교육 — 현장은 '안전교육주기·교육시간'이라 묻고 법령은 '정기교육·채용 시 교육·특별교육·직무교육'으로 적는다 */
     ['안전교육주기', '안전교육 주기', '안전교육', '안전보건교육', '법정교육', '법정 안전보건교육', '정기교육', '정기 안전보건교육', '특별교육', '채용시교육', '채용 시 교육', '작업내용변경교육', '작업내용 변경 시 교육', '관리감독자 교육', '관리감독자교육', '직무교육', '건설업 기초안전보건교육', '기초안전보건교육', '교육시간', '교육 주기'],
+    /* 보유공지·안전거리 — 현장은 '보유공지·이격거리'라 묻고 법령은 '보유공지(별표 4·5·6·11)'·'안전거리(별표 8)'로 적는다 */
+    ['보유공지', '보유 공지', '공지 너비', '공지의 너비', '안전거리', '이격거리', '이격 거리', '방유제', '경계표시', '위험물 시설 거리', '지정수량 배수', '별표 8'],
     ['작업측정', '작업환경측정'],
     ['근골', '근골격계', '근골격계질환'],
     ['뇌심혈관', '뇌심혈관계', '뇌심혈관계질환', '뇌혈관'],
@@ -145,6 +149,17 @@ const HL = (function () {
     {
       re: /안전\s*교육|안전보건\s*교육|법정\s*교육|정기\s*교육|정기안전교육|특별\s*교육|채용\s*시?\s*교육|작업내용\s*변경\s*시?\s*교육|관리감독자\s*교육|직무\s*교육|기초\s*안전\s*보건\s*교육|기초안전보건교육|교육\s*주기|교육시간/,
       keys: [['osh', '제29조'], ['osh_r', '제26조'], ['osh', '제31조'], ['osh_r', '제28조'], ['osh', '제32조'], ['osh_r', '제29조'], ['osh_r', '제27조']]
+    }
+  ];
+
+  /* 보유공지·안전거리 — 위험물 시설 주위 공지 너비는 조문이 아니라 시행규칙 별표(4·5·6·11)에 있고,
+     화학설비 안전거리는 안전보건규칙 제271조·별표 8에 있다. 그 조문·별표를 ②의 첫 근거로 놉는다. */
+  const CLEARANCE_CONCEPT = [
+    {
+      re: /보유\s*공지|공지\s*너비|이격\s*거리|방유제|안전\s*거리/,
+      keys: [['hazmat_r', '별표 4'], ['hazmat_r', '별표 6'], ['hazmat_r', '별표 5'], ['hazmat_r', '별표 11'],
+        ['hazmat_r', '제28조'], ['hazmat_r', '제30조'], ['hazmat_r', '제29조'], ['hazmat_r', '제35조'],
+        ['osh_std', '제271조'], ['osh_std', '제272조']]
     }
   ];
 
@@ -243,7 +258,7 @@ const HL = (function () {
   function renderChips() {
     const list = ['BLEVE', 'UVCE', 'HAZOP', 'LOPA', 'MOC', '분진폭발', 'PSV', '지게차', '안전검사', '기계방호장치', '조도', '석면', '계단', '보일러', '전기안전', '가스', '온실가스',
       '크레인', '고소작업대', '보호구', '방호조치', '안전인증', 'PSM', '위험성평가', 'LOTO', 'QRA', '특수검진', '근로자 건강상담',
-      '화기작업', '밀폐공간', '관리대상물질', '유해화학물질', '위험물 지정수량', '방폭', '중대재해 안전보건관리체계', '도급업체 안전관리',
+      '화기작업', '밀폐공간', '관리대상물질', '유해화학물질', '위험물 지정수량', '보유공지', '안전거리', '방유제', '방폭', '중대재해 안전보건관리체계', '도급업체 안전관리',
       '안전작업허가서', '국소배기장치', '대기·수질·폐기물', 'Seveso', 'OSHA'];
     const shown = state.showAllChips ? list : list.slice(0, CHIP_LIMIT);
     const rest = list.length - shown.length;
@@ -446,6 +461,14 @@ const HL = (function () {
       eduHit.keys.forEach(([lid, no]) => {
         const L = LAW[lid], a = articleOf(lid, no);
         if (L && a) { pushDom(L, a, '법정교육 주기·시간 조문'); termKeys.push(norm(L.name) + '|' + norm(a.no)); }
+      });
+    }
+    /* 보유공지·안전거리 — 시설별 공지 너비(별표 4·5·6·11)와 안전보건규칙 별표 8을 ②의 첫 근거로 놉는다 */
+    const clearanceHit = CLEARANCE_CONCEPT.find((c) => c.re.test(String(q || '')));
+    if (clearanceHit) {
+      clearanceHit.keys.forEach(([lid, no]) => {
+        const L = LAW[lid], a = articleOf(lid, no);
+        if (L && a) { pushDom(L, a, '보유공지·안전거리 핵심 조문'); termKeys.push(norm(L.name) + '|' + norm(a.no)); }
       });
     }
     /* 건강진단·건강상담 약칭 — 해당 조문을 ②의 첫 근거로 놉는다(작업환경측정·보호구보다 앞) */
@@ -877,7 +900,7 @@ const HL = (function () {
     const otherScopeRe = state.scope === 'kr' ? /^(해외|국외|국제|EU|OSHA|EPA|ASME|API|NFPA|eCFR|ISO)/i : null;
     const bullets = (scopeIncluded('kr') && t ? (t.summary || []) : [])
       .filter((b) => !otherScopeRe || !otherScopeRe.test(String(b).trim()))
-      .slice(0, 4);
+      .slice(0, (t && t.summaryLimit) || 4);
 
     const rel = (m.topics || []).slice(0, 4).filter((x) => x.t !== m.main);
     const relHtml = rel.length ? `<div class="mt-3 flex flex-wrap items-center gap-1.5">
