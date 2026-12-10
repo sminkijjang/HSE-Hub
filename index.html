@@ -365,15 +365,27 @@ tailwind.config = {
       <!-- 패널: 최근 사고 -->
       <section id="panel-recent" role="tabpanel" aria-label="최근 사고" class="hidden">
         <div class="flex flex-col gap-2.5 mb-3">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <div class="flex flex-wrap items-center gap-1.5" id="recentTypePills"></div>
+          <div class="flex flex-col sm:flex-row sm:items-center gap-2">
+            <div class="relative flex-1 min-w-0">
+              <svg viewBox="0 0 24 24" fill="none" class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" aria-hidden="true"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2"/><path d="M16.5 16.5L21 21" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+              <label for="recentSearch" class="sr-only">최근 사고 검색</label>
+              <input id="recentSearch" type="text" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-form-type="other" aria-autocomplete="none"
+                     oninput="HU.onRecentSearch(this.value)"
+                     onkeydown="if(event.key==='Escape'){event.preventDefault();HU.clearRecentSearch();}"
+                     placeholder="제목·요약·지역·사고유형·출처로 검색 (예: 울산, 추락, 화학)"
+                     class="w-full text-[13px] font-medium bg-white border border-slate-200 rounded-xl pl-9 pr-9 py-2.5 text-slate-700 placeholder:text-slate-400 focus:outline-none focus:border-amber-400 focus:ring-2 focus:ring-amber-100 transition" />
+              <button id="recentClearBtn" type="button" onclick="HU.clearRecentSearch()" aria-label="검색어 지우기" class="hidden absolute right-2 top-1/2 -translate-y-1/2 w-6 h-6 flex items-center justify-center rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 transition">
+                <svg viewBox="0 0 24 24" fill="none" class="w-3.5 h-3.5" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+              </button>
+            </div>
             <div class="flex items-center gap-2 shrink-0">
               <label for="recentMonth" class="sr-only">월별 필터</label>
-              <select id="recentMonth" onchange="HU.setRecentMonth(this.value)" class="text-xs font-medium bg-white border border-slate-200 rounded-lg px-2.5 py-2 text-slate-600 focus:outline-none focus:border-amber-400"></select>
-              <span class="text-xs text-slate-500 font-medium whitespace-nowrap">검색 결과 <span id="recentCount" class="font-bold text-navy-900 mono">0</span>건</span>
+              <select id="recentMonth" onchange="HU.setRecentMonth(this.value)" class="text-xs font-medium bg-white border border-slate-200 rounded-lg px-2.5 py-2.5 text-slate-600 focus:outline-none focus:border-amber-400"></select>
+              <span class="text-xs text-slate-500 font-medium whitespace-nowrap">검색 결과 <span id="recentCount" class="font-bold text-navy-900 mono">0</span> / <span id="recentTotal" class="font-bold text-slate-500 mono">0</span>건</span>
             </div>
           </div>
-          <p class="text-[11px] text-slate-500 leading-relaxed">2025.12 ~ 2026.12 · 고용노동부 중대재해 사이렌 공개자료와 언론 보도로 확인된 사고입니다. 인명피해·원인은 발생 직후 공개자료 기준이며 조사·판결에 따라 달라질 수 있습니다. 날짜순 최신 우선 정렬.</p>
+          <div class="flex flex-wrap items-center gap-1.5" id="recentTypePills"></div>
+          <p class="text-[11px] text-slate-500 leading-relaxed">2025.12 ~ 2026.12 · 고용노동부 중대재해 사이렌 공개자료와 언론 보도로 확인된 사고입니다. 사고유형은 화재·폭발 / 누출·화학 / 질식·중독 / 추락·붕괴 / 끼임·충돌 / 감전·기타 6개 분류로 통일했고, 괄호 안은 세부 재해유형입니다. 인명피해·원인은 발생 직후 공개자료 기준이며 조사·판결에 따라 달라질 수 있습니다. 날짜순 최신 우선 정렬.</p>
         </div>
         <div id="pager-recent-top" class="mb-3"></div>
         <div id="recentList" class="space-y-3"></div>
@@ -852,8 +864,28 @@ const HU = (function () {
   let DATA = null;
   /* 실시간(api/live-news)으로 받아 온 새 항목 — 아카이브 DATA와 별도로 보관하고 화면에서만 합친다 */
   const LIVE = { briefings: [], accidents: [], fetchedAt: null, loading: false, error: null };
-  const state = { tab: 'briefing', cat: 'all', q: '', set: null, calc: [], rMonth: 'all', rType: 'all',
+  const state = { tab: 'briefing', cat: 'all', q: '', rq: '', set: null, calc: [], rMonth: 'all', rType: 'all',
     page: { briefing: 1, recent: 1, lessons: 1 }, size: { briefing: null, recent: null, lessons: null }, settings: null };
+  /* 최근 사고 사고유형 표준 분류 — 아카이브·실시간(live-news) 공통 체계 */
+  const RECENT_TYPES = [
+    { key: '화재·폭발', cls: 'bg-rose-100 text-rose-800 border-rose-200', on: 'bg-rose-600 text-white border-rose-600' },
+    { key: '누출·화학', cls: 'bg-emerald-100 text-emerald-800 border-emerald-200', on: 'bg-emerald-600 text-white border-emerald-600' },
+    { key: '질식·중독', cls: 'bg-violet-100 text-violet-800 border-violet-200', on: 'bg-violet-600 text-white border-violet-600' },
+    { key: '추락·붕괴', cls: 'bg-amber-100 text-amber-900 border-amber-200', on: 'bg-amber-500 text-white border-amber-500' },
+    { key: '끼임·충돌', cls: 'bg-sky-100 text-sky-800 border-sky-200', on: 'bg-sky-600 text-white border-sky-600' },
+    { key: '감전·기타', cls: 'bg-slate-100 text-slate-700 border-slate-200', on: 'bg-slate-700 text-white border-slate-700' }
+  ];
+  const TYPE_MAP_LIVE = {
+    '폭발': '화재·폭발', '화재': '화재·폭발', '파열': '화재·폭발', '누출': '누출·화학', '유출': '누출·화학',
+    '질식': '질식·중독', '중독': '질식·중독', '떨어짐': '추락·붕괴', '추락': '추락·붕괴', '붕괴': '추락·붕괴',
+    '무너짐': '추락·붕괴', '매몰': '추락·붕괴', '끼임': '끼임·충돌', '협착': '끼임·충돌', '부딪힘': '끼임·충돌',
+    '맞음': '끼임·충돌', '깔림': '끼임·충돌', '전도': '끼임·충돌', '감전': '감전·기타', '사고': '감전·기타'
+  };
+  function stdType(t) {
+    const v = String(t || '').trim();
+    if (RECENT_TYPES.some((x) => x.key === v)) return v;
+    return TYPE_MAP_LIVE[v] || '감전·기타';
+  }
   let tickerTimer = null, tickerIdx = 0, tickerItems = [];
 
   /* ---------- utils ---------- */
@@ -1445,7 +1477,8 @@ const HU = (function () {
   };
   function recentList() {
     const base = (DATA && DATA.recentAccidents) || [];
-    return (LIVE.accidents || []).concat(base)
+    return (LIVE.accidents || []).map((r) => Object.assign({}, r, { type: stdType(r.type) }))
+      .concat(base.map((r) => Object.assign({}, r, { type: stdType(r.type) })))
       .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
   }
   function ymLabel(ym) { const p = ym.split('-'); return p[0] + '년 ' + (+p[1]) + '월'; }
@@ -1453,27 +1486,30 @@ const HU = (function () {
   function renderRecentFilters() {
     const list = recentList();
     const months = {};
-    list.forEach((r) => { const ym = r.date.slice(0, 7); months[ym] = (months[ym] || 0) + 1; });
+    list.forEach((r) => { const ym = String(r.date || '').slice(0, 7); months[ym] = (months[ym] || 0) + 1; });
     const opts = ['<option value="all"' + (state.rMonth === 'all' ? ' selected' : '') + '>전체 기간 ' + list.length + '건</option>'];
     Object.keys(months).sort().reverse().forEach((ym) => {
       opts.push('<option value="' + ym + '"' + (state.rMonth === ym ? ' selected' : '') + '>' + ymLabel(ym) + ' (' + months[ym] + ')</option>');
     });
-    $('recentMonth').innerHTML = opts.join('');
-    const types = {};
-    list.forEach((r) => { types[r.type] = (types[r.type] || 0) + 1; });
-    const pill = (on) => on
-      ? 'px-3 py-1.5 rounded-full text-xs font-semibold bg-navy-800 text-white shadow-sm transition'
-      : 'px-3 py-1.5 rounded-full text-xs font-medium bg-white text-slate-600 border border-slate-200 hover:border-rose-300 hover:text-rose-700 transition';
-    const parts = ['<button onclick="HU.setRecentType(\'all\')" class="' + pill(state.rType === 'all') + '">전체 ' + list.length + '</button>'];
-    Object.keys(types).sort((a, b) => types[b] - types[a]).forEach((t) => {
-      parts.push('<button onclick="HU.setRecentType(\'' + esc(t) + '\')" class="' + pill(state.rType === t) + '">' + esc(t) + ' ' + types[t] + '</button>');
+    if ($('recentMonth')) $('recentMonth').innerHTML = opts.join('');
+
+    const counts = {};
+    list.forEach((r) => { counts[r.type] = (counts[r.type] || 0) + 1; });
+    if (state.rType !== 'all' && !RECENT_TYPES.some((t) => t.key === state.rType)) state.rType = 'all';
+    const parts = ['<button type="button" onclick="HU.setRecentType(\'all\')" class="px-3 py-1.5 rounded-full text-xs font-semibold border transition ' +
+      (state.rType === 'all' ? 'bg-navy-800 text-white border-navy-800 shadow-sm' : 'bg-white text-slate-600 border-slate-200 hover:border-rose-300 hover:text-rose-700') + '">전체 <span class="mono opacity-80">' + list.length + '</span></button>'];
+    RECENT_TYPES.forEach((t) => {
+      const n = counts[t.key] || 0;
+      if (!n && state.rType !== t.key) return;
+      parts.push('<button type="button" onclick="HU.setRecentType(\'' + t.key + '\')" aria-pressed="' + (state.rType === t.key) + '" class="px-3 py-1.5 rounded-full text-xs font-semibold border transition ' +
+        (state.rType === t.key ? t.on + ' shadow-sm' : t.cls + ' hover:brightness-95') + '">' + t.key + ' <span class="mono opacity-80">' + n + '</span></button>');
     });
-    $('recentTypePills').innerHTML = parts.join('');
+    if ($('recentTypePills')) $('recentTypePills').innerHTML = parts.join('');
   }
 
   function matchesRecent(r, q) {
     if (!q) return true;
-    return [r.title, r.summary, r.cause, r.location, r.industry, r.type, r.casualties, (r.tags || []).join(' '), r.sourceName]
+    return [r.title, r.summary, r.cause, r.prevention, r.location, r.industry, r.type, r.detailType, r.casualties, (r.tags || []).join(' '), r.sourceName]
       .join(' ').toLowerCase().indexOf(q) > -1;
   }
 
@@ -1482,31 +1518,42 @@ const HU = (function () {
     const list = recentList();
     if (!$('recentMonth')) return;
     renderRecentFilters();
-    const filtered = list.filter((r) => (state.rMonth === 'all' || r.date.indexOf(state.rMonth) === 0)
-      && (state.rType === 'all' || r.type === state.rType) && matchesRecent(r, state.q));
-    $('recentCount').textContent = filtered.length;
+    const q = (state.rq || state.q || '').trim();
+    const filtered = list.filter((r) => (state.rMonth === 'all' || String(r.date || '').indexOf(state.rMonth) === 0)
+      && (state.rType === 'all' || r.type === state.rType) && matchesRecent(r, q));
+    if ($('recentCount')) $('recentCount').textContent = filtered.length;
+    if ($('recentTotal')) $('recentTotal').textContent = list.length;
     const size = pageSizeFor('recent');
     const info = paginate(filtered.length, size, state.page.recent);
     state.page.recent = info.page;
     paintPager('recent', filtered.length, size, info.page);
     if (!filtered.length) {
-      $('recentList').innerHTML = '<div class="bg-white border border-slate-200 rounded-xl p-8 text-center text-sm text-slate-500">조건에 맞는 사고가 없습니다. <button onclick="HU.resetRecentFilters()" class="text-navy-900 font-semibold underline underline-offset-2">필터 초기화</button></div>';
+      $('recentList').innerHTML = '<div class="bg-white border border-slate-200 rounded-xl p-8 text-center text-sm text-slate-500">' +
+        (q ? '‘' + esc(q) + '’ 검색 결과가 없습니다. ' : '조건에 맞는 사고가 없습니다. ') +
+        '<button onclick="HU.resetRecentFilters()" class="text-navy-900 font-semibold underline underline-offset-2">필터 초기화</button></div>';
       return;
     }
     $('recentList').innerHTML = filtered.slice(info.start, info.end).map((r) => {
       const tone = RECENT_INS[r.industry] || RECENT_INS['기타'];
+      const tc = RECENT_TYPES.find((t) => t.key === r.type) || RECENT_TYPES[5];
       const live = r.isLive ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-600 text-white">🔴 실시간</span>' : '';
       const major = r.isMajor ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-600 text-white">주요 이슈</span>' : '';
+      const detail = (r.detailType && r.detailType !== r.type) ? '<span class="px-2 py-0.5 rounded-full text-[10.5px] font-medium bg-white text-slate-500 border border-slate-200">' + esc(r.detailType) + '</span>' : '';
       const metaLine = (r.location || r.casualties) ? `<p class="mt-1 text-[12px] text-slate-500">${r.location ? `<span class="font-semibold text-slate-600">${esc(r.location)}</span>` : ''}${r.location && r.casualties ? '<span class="mx-1.5 text-slate-300">|</span>' : ''}${r.casualties ? `<span class="font-semibold ${r.isMajor ? 'text-rose-600' : 'text-slate-600'}">${esc(r.casualties)}</span>` : ''}</p>` : '';
       const causeBox = r.cause ? `<div class="mt-2.5 rounded-lg bg-slate-50 border border-slate-200/70 px-3 py-2.5">
           <span class="inline-block text-[11px] font-bold text-slate-500 mb-1">원인 요약</span>
           <p class="text-[12px] sm:text-[13px] text-slate-700 leading-relaxed">${esc(r.cause)}</p>
         </div>` : '';
+      const prevBox = r.prevention ? `<div class="mt-2 rounded-lg bg-emerald-50/70 border border-emerald-200/80 px-3 py-2.5">
+          <span class="inline-block text-[11px] font-bold text-emerald-800 mb-1">예방 포인트</span>
+          <p class="text-[12px] sm:text-[13px] text-emerald-900 leading-relaxed">${esc(r.prevention)}</p>
+        </div>` : '';
       return `<article class="bg-white rounded-2xl border ${r.isLive ? 'border-rose-200' : 'border-slate-200'} shadow-sm hover:shadow-md hover:border-slate-300 transition p-4 sm:p-5 ${r.isMajor ? 'border-l-4 border-l-rose-500' : ''}">
         <div class="flex items-start justify-between gap-3 flex-wrap">
           <div class="flex items-center gap-1.5 flex-wrap">
             <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${tone}">${esc(r.industry)}</span>
-            <span class="px-2 py-0.5 rounded-full text-[11px] font-medium bg-slate-100 text-slate-600">${esc(r.type)}</span>
+            <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${tc.cls}">${esc(r.type)}</span>
+            ${detail}
             ${live}
             ${major}
           </div>
@@ -1518,6 +1565,7 @@ const HU = (function () {
         ${metaLine}
         ${r.summary ? `<p class="mt-2.5 text-[13px] text-slate-700 leading-relaxed">${esc(r.summary)}</p>` : ''}
         ${causeBox}
+        ${prevBox}
         <div class="flex flex-wrap items-center justify-between gap-2 mt-3 pt-3 border-t border-slate-100">
           <div class="flex flex-wrap gap-1.5">
             ${(r.tags || []).map((t) => `<span class="text-[11px] text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md">#${esc(t)}</span>`).join('')}
@@ -1948,11 +1996,31 @@ const HU = (function () {
   function setCat(cat) { state.cat = cat; state.page.briefing = 1; paintCats(); renderFeed(); }
   function setRecentType(t) { state.rType = t; state.page.recent = 1; renderRecent(); }
   function setRecentMonth(m) { state.rMonth = m; state.page.recent = 1; renderRecent(); }
-  function resetRecentFilters() { state.rMonth = 'all'; state.rType = 'all'; state.page.recent = 1; clearSearch(); renderRecent(); }
+  function onRecentSearch(v) {
+    state.rq = String(v || '').trim().toLowerCase();
+    const btn = $('recentClearBtn');
+    if (btn) btn.classList.toggle('hidden', !String(v || '').trim());
+    state.page.recent = 1;
+    renderRecent();
+  }
+  function clearRecentSearch() {
+    const el = $('recentSearch');
+    if (el) { el.value = ''; el.focus(); }
+    onRecentSearch('');
+  }
+  function resetRecentFilters() {
+    state.rMonth = 'all'; state.rType = 'all'; state.page.recent = 1;
+    const el = $('recentSearch');
+    if (el) el.value = '';
+    state.rq = '';
+    const btn = $('recentClearBtn');
+    if (btn) btn.classList.add('hidden');
+    renderRecent();
+  }
 
   return {
     boot, go, jump, jumpDday, setCat, onSearch, clearSearch, resetFilters,
-    setRecentType, setRecentMonth, resetRecentFilters,
+    setRecentType, setRecentMonth, resetRecentFilters, onRecentSearch, clearRecentSearch,
     refreshLive: () => fetchLive(true), scrollTop, updateScrollTop,
     goPage, setPageSize, pagerHtml, applySettings,
     nextTicker, prevTicker, openTicker,
@@ -1969,11 +2037,11 @@ if (document.readyState !== 'loading') HU.boot();
 </script>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
-<script src="laws.js?v=20261210-28"></script>
-<script src="board.js?v=20261210-12"></script>
-<script src="chem.js?v=20261210-24"></script>
-<script src="admin.js?v=20261210-22"></script>
-<script src="agent.js?v=20261210-17"></script>
+<script src="laws.js?v=20261211-1"></script>
+<script src="board.js?v=20261211-1"></script>
+<script src="chem.js?v=20261211-1"></script>
+<script src="admin.js?v=20261211-1"></script>
+<script src="agent.js?v=20261211-1"></script>
 <script>
   function bootBoard() { if (window.HB) { try { HB.boot(); } catch (e) { console.error(e); } } }
   document.addEventListener('DOMContentLoaded', bootBoard);
@@ -1984,7 +2052,7 @@ if (document.readyState !== 'loading') HU.boot();
    검색·필터 입력창에 자동으로 채우는 현상을 막는다. 로그인 모달은 <form>+autocomplete=username/current-password로
    분리했고, 여기서는 검색창에 이메일이 들어오면 지운다(사용자가 직접 입력한 값은 건드리지 않는다). */
 (function () {
-  var IDS = ['searchInput', 'lawSearchInput', 'boardSearch', 'chemInput', 'hseAgentInput'];
+  var IDS = ['searchInput', 'lawSearchInput', 'boardSearch', 'chemInput', 'hseAgentInput', 'recentSearch'];
   var EMAIL = /^[^\s@]+@[^\s@]+\.[A-Za-z]{2,}$/;
   function isEmail(v) { return EMAIL.test(String(v == null ? '' : v).trim()); }
   function clearIfAutofilled(el) {

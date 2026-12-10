@@ -209,13 +209,28 @@ function detectIndustry(title) {
   if (/물류|창고|운반|지게차|항만|선박|조선/.test(title)) return '제조';
   return '기타';
 }
+/* 사고유형 표준 분류 — data/hseData.json 아카이브와 동일 체계
+   화재·폭발 / 누출·화학 / 질식·중독 / 추락·붕괴 / 끼임·충돌 / 감전·기타 */
+const TYPE_RULES = [
+  [/폭발|파열|화재|착화|불꽃|인화|방화|발화/, '화재·폭발'],
+  [/누출|유출|화학물질|유해화학|가스\s*누\s*출|질산|암모니아|염소|불산|황산/, '누출·화학'],
+  [/질식|중독|산소결핍|산소\s*결핍|황화수소|일산화탄소|매몰/, '질식·중독'],
+  [/추락|떨어|곤두박질|무너|붕괴|까짐/, '추락·붕괴'],
+  [/끼임|끼여|협착|말림|부딪|충돌|맞|깔림|깔려|전도|뒤집|넘어/, '끼임·충돌'],
+  [/감전|익사|폭염|한랭|온열/, '감전·기타']
+];
 function detectType(title) {
-  const map = [
-    [/폭발/, '폭발'], [/화재/, '화재'], [/누출|유출/, '누출·유출'], [/추락|떨어|곤두박질/, '떨어짐'],
-    [/끼임|끼여|말림/, '끼임'], [/질식/, '질식'], [/붕괴|무너/, '붕괴'], [/감전/, '감전']
-  ];
+  for (const [re, label] of TYPE_RULES) if (re.test(title)) return label;
+  return '감전·기타';
+}
+/* 세부 재해유형(떨어짐·끼임·맞음 등) — 화면에서 유형 배지 옆에 표시 */
+function detectDetailType(title) {
+  const map = [[/폭발|파열/, '폭발'], [/화재|착화|불꽃|발화/, '화재'], [/누출|유출/, '누출'],
+    [/질식/, '질식'], [/중독/, '중독'], [/추락|떨어|곤두박질/, '떨어짐'], [/끼임|끼여|말림|협착/, '끼임'],
+    [/부딪|충돌/, '부딪힘'], [/맞아|맞음/, '맞음'], [/깔림|깔려|전도|뒤집|넘어/, '깔림'],
+    [/붕괴|무너/, '붕괴'], [/매몰/, '매몰'], [/감전/, '감전']];
   for (const [re, label] of map) if (re.test(title)) return label;
-  return '사고';
+  return '';
 }
 function tagsFor(title, base) {
   const tags = base.slice();
@@ -340,6 +355,7 @@ function toAccident(item, feed, now) {
   const key = titleKey(title, srcLabel);
   if (!addUnique(key, item.link)) return null;
   const type = detectType(title);
+  const detailType = detectDetailType(title);
   const summary = summarize(item.desc, key, 260);
   return {
     id: 'live-a-' + hash(key),
@@ -348,6 +364,7 @@ function toAccident(item, feed, now) {
     title: title,
     industry: detectIndustry(title),
     type: type,
+    detailType: detailType,
     location: '',
     casualties: '',
     summary: summary,
