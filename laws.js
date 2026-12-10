@@ -730,7 +730,8 @@ const HL = (function () {
         items.push({
           head: `${x.law} ${x.no}(${x.title || ''})`,
           shortHead: `${shortLaw(x.law)} ${x.no}`,
-          body: (core && core.text) || x.excerpt || '',
+          /* 큐레이션 요약이 있으면 그쪽을 — 현행 조문 본문은 ②에서 함께 보여 준다(별표 내용은 조문에 없다) */
+          body: (cur && cur.art.point) ? cur.art.point : ((core && core.text) || x.excerpt || ''),
           figures: figs.length ? figs : (cur && cur.art.period && cur.art.period.length <= 30 ? [cur.art.period] : []),
           url: lawArticleUrl(x.law, x.no) || x.url
         });
