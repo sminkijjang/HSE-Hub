@@ -1,5 +1,5 @@
 /**
- * HSE Hub — 홈페이지 HSE AI 어시스턴트 엔진  (100% 무료 내장 엔진)
+ * HSE Hub — 홈페이지 HSE AI 어시스턴트 엔진  (RAG + 무료 내장 엔진 Fallback)
  *   POST /api/hse-agent   { "question": "PSV 안전검사 주기랑 관련 KOSHA GUIDE 알려줘" }
  *   GET  /api/hse-agent?q=<질문>
  *
@@ -15,8 +15,8 @@
  *  3) ① 핵심 답변 → ② 근거 법령(의무) / KOSHA GUIDE(권고) → ③ 원문 링크·탭 바로가기
  *     구조화된 답변을 반환합니다.
  *
- * 선택: Vercel 환경변수에 GEMINI_API_KEY 또는 OPENAI_API_KEY가 있으면
- *       조회된 근거를 바탕으로 핵심 답변 문장만 자연어로 다듬습니다(없으면 내장 엔진).
+ * 선택: Vercel 환경변수 GEMINI_API_KEY가 있으면 위 근거를 바탕으로 Gemini가 실무 기준(목적·수치표·예외·현장 주의)으로
+ *       정리해 answer.markdown 으로 돌려준다. 무료 한도 초과(429)·타임아웃·키 오류면 조회 없이 내장 엔진 답변으로 자동 전환한다.
  */
 'use strict';
 
@@ -1124,53 +1124,99 @@ async function answerByCas(q, casList) {
   };
 }
 
-/* ------------------------------ 선택: LLM 다듬기 ------------------------------ */
-async function polish(question, evidence) {
-  const prompt = [
-    '다음은 한국 HSE(보건·안전·환경) 데이터베이스에서 검색한 실제 근거입니다.',
-    '근거에 없는 내용은 쓰지 말고, 3~5문장의 한국어 핵심 답변만 작성하세요. 수치·주기·조문번호는 근거 그대로 인용하세요.',
+/* -------------------- 선택: Gemini(무료 Flash) RAG 답변 정리 --------------------
+   · 위에서 조회한 실제 근거(조문·KOSHA·화학물질·사고)만 인용해 실무 기준(목적·수치표·예외·현장 주의)으로 정리한다.
+   · 모델은 무료 티어에서 동작하는 Flash 계열 — 실패(429·타임아웃·키 오류)하면 다음 모델, 모두 실패하면 내장 엔진으로 무중단 Fallback. */
+const GEMINI_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models';
+const GEMINI_MODELS = process.env.GEMINI_MODEL
+  ? [process.env.GEMINI_MODEL]
+  : ['gemini-3.5-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite'];
+const GEMINI_BUDGET_MS = Math.max(4000, Number(process.env.GEMINI_BUDGET_MS || 15000));
+
+const GEMINI_SYSTEM = [
+  '너는 한국 HSE(보건·안전·환경) 실무자를 돕는 법규·기술기준 정리 도우미다.',
+  '<근거>는 HSE-Hub가 방금 국가법령정보센터·KOSHA·내부 DB·실시간 API에서 실제로 조회한 자료다.',
+  '',
+  '[절대 규칙]',
+  '1. 법령명·조문 번호·별표 번호·수치·주기는 <근거>에 있는 것만 쓴다. 근거에 없는 조문 번호나 수치를 만들어 내지 않는다.',
+  '2. <근거>로 뒷받침되지 않는 배경지식은 반드시 문장 끝에 "(일반 법령·실무 기준)"을 붙여 한 줄로만 덧붙인다.',
+  '3. 근거끼리 충돌하면 더 구체적인 조문·수치를 우선하고, 판단이 서지 않으면 "확인 필요"라고 적는다.',
+  '4. 인사말·서론·되묻기 없이 결론부터 쓴다. 한국어로 쓴다.',
+  '',
+  '[출력 형식] 마크다운',
+  '- 첫 1~3문장: 핵심 결론(무엇이 기준이고 어느 법령·조문인지).',
+  '- 이어서 필요한 소제목 2~4개: "### 1. 적용 기준", "### 2. 수치·배수별 기준", "### 3. 예외·감면", "### 4. 현장 주의사항" 중 해당되는 것만.',
+  '- 여러 구간(배수·용량·주기·거리)으로 나뉘는 수치는 반드시 마크다운 표로 정리한다. 표는 2~4열, 셀은 12자 안팎의 짧은 말로 쓴다.',
+  '- 목록은 "- " 불릿, 한 문장은 60자 안팎으로 짧게.',
+  '- 마지막 줄은 "근거: 법령명 조문, KOSHA 코드"처럼 실제 인용한 근거만 나열한다.',
+  '- 근거가 없는 항목은 지어내지 말고 "근거 DB에 없음 — 원문 확인 필요"로 적는다.',
+  '- 전체 900자 안팎, 길어도 1,400자를 넘기지 않는다.'
+].join('\n');
+
+function geminiPrompt(question, evidence, builtin) {
+  return [
+    '<질문>', String(question || '').slice(0, 300), '</질문>',
     '',
-    '질문: ' + question,
-    '근거(JSON): ' + JSON.stringify(evidence).slice(0, 6000)
+    '<근거>', JSON.stringify(evidence).slice(0, 14000), '</근거>',
+    '',
+    '<내장엔진 요약 — 문장을 그대로 옮기지 말고 사실 확인용으로만 참고>',
+    String((builtin && builtin.headline) || '').slice(0, 700),
+    '</내장엔진 요약>'
   ].join('\n');
+}
 
-  if (process.env.GEMINI_API_KEY) {
-    try {
-      const model = process.env.GEMINI_MODEL || 'gemini-2.0-flash';
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${process.env.GEMINI_API_KEY}`;
-      const res = await withTimeout(fetch(url, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0.2, maxOutputTokens: 600 } })
-      }), 12000, 'gemini');
-      if (res.ok) {
-        const j = await res.json();
-        const text = (((j.candidates || [])[0] || {}).content || {}).parts;
-        const out = Array.isArray(text) ? text.map((p) => p.text || '').join(' ').trim() : '';
-        if (out.length > 40) return { text: out, engine: 'builtin+gemini' };
-      }
-    } catch (e) { /* 내장 엔진 결과 유지 */ }
+async function geminiCall(model, prompt, timeoutMs) {
+  const key = process.env.GEMINI_API_KEY;
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), timeoutMs);
+  try {
+    const res = await fetch(`${GEMINI_ENDPOINT}/${model}:generateContent?key=${key}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      signal: ctl.signal,
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: GEMINI_SYSTEM }] },
+        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+        generationConfig: { temperature: 0.25, topP: 0.9, maxOutputTokens: 2048 }
+      })
+    });
+    const text = await res.text();
+    let j = {};
+    try { j = JSON.parse(text); } catch (e) { j = {}; }
+    if (!res.ok) {
+      const msg = (j && j.error && j.error.message) || '';
+      return { ok: false, status: res.status, reason: String(msg).slice(0, 160) };
+    }
+    const cand = ((j.candidates || [])[0]) || {};
+    const parts = (cand.content && cand.content.parts) || [];
+    const out = parts.map((p) => p.text || '').join('').trim();
+    if (!out) {
+      const why = (j.promptFeedback && j.promptFeedback.blockReason) || cand.finishReason || 'empty';
+      return { ok: false, status: 200, reason: String(why) };
+    }
+    return { ok: true, text: out };
+  } catch (e) {
+    return { ok: false, status: 0, reason: ctl.signal.aborted ? 'timeout' : String((e && e.message) || e).slice(0, 120) };
+  } finally {
+    clearTimeout(timer);
   }
+}
 
-  if (process.env.OPENAI_API_KEY) {
-    try {
-      const res = await withTimeout(fetch('https://api.openai.com/v1/chat/completions', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + process.env.OPENAI_API_KEY },
-        body: JSON.stringify({
-          model: process.env.OPENAI_MODEL || 'gpt-4o-mini',
-          temperature: 0.2, max_tokens: 600,
-          messages: [{ role: 'system', content: '한국 HSE 실무 보조자입니다. 주어진 근거만 사용해 간결한 한국어로 답합니다.' }, { role: 'user', content: prompt }]
-        })
-      }), 12000, 'openai');
-      if (res.ok) {
-        const j = await res.json();
-        const out = ((((j.choices || [])[0] || {}).message || {}).content || '').trim();
-        if (out.length > 40) return { text: out, engine: 'builtin+openai' };
-      }
-    } catch (e) { /* 내장 엔진 결과 유지 */ }
+async function geminiAnswer(question, evidence, builtin) {
+  if (!process.env.GEMINI_API_KEY) return { failed: true, reason: 'no_key' };
+  const started = Date.now();
+  const prompt = geminiPrompt(question, evidence, builtin);
+  let lastErr = '';
+  for (const model of GEMINI_MODELS) {
+    const left = GEMINI_BUDGET_MS - (Date.now() - started);
+    if (left < 2500) { lastErr = lastErr || 'budget'; break; }
+    const r = await geminiCall(model, prompt, Math.min(12000, left));
+    if (r.ok && r.text.length >= 80) {
+      return { markdown: r.text, model, ms: Date.now() - started };
+    }
+    lastErr = model + ' ' + (r.status || '') + ' ' + (r.reason || '');
   }
-
-  return null;
+  return { failed: true, reason: lastErr };
 }
 
 /* ------------------------------ 답변 조합 ------------------------------ */
@@ -1548,17 +1594,25 @@ async function answer(question) {
     generatedAt: new Date().toISOString()
   };
 
-  /* -------- 선택: LLM 다듬기 -------- */
-  const polished = await polish(q, {
-    topics: topics.map((t) => ({ id: t.id, headline: t.headline, summary: (t.summary || []).slice(0, 2) })),
-    legal: out.legal.slice(0, 4),
-    kosha: out.kosha.slice(0, 3),
-    chem: out.chem.map((c) => ({ name: c.name, cas: c.cas, twa: c.twa, stel: c.stel, hwaryung: c.hwaryung, sanan: c.sanan })),
-    accidents: out.accidents.slice(0, 3)
-  });
-  if (polished) {
-    out.answer.headline = polished.text;
-    out.engine = polished.engine;
+  /* -------- 선택: Gemini(무료 Flash) 로 실무 기준 정리 -------- */
+  const g = await geminiAnswer(q, {
+    질문의도: intent,
+    주제: topics.map((t) => ({ id: t.id, label: t.label, headline: t.headline, summary: (t.summary || []).slice(0, 2) })),
+    법령조문: out.legal.slice(0, 6).map((l) => ({ law: l.law, 조문: l.article, 제목: l.title, 요지: l.point, 수치: l.figures, 주기: l.period })),
+    kosha_guide: out.kosha.slice(0, 4).map((k) => ({ 코드: k.code, 명칭: k.name, 상태: k.status, 발췌: String(k.excerpt || '').slice(0, 260) })),
+    화학물질: out.chem.slice(0, 2).map((c) => ({ 명칭: c.name, cas: c.cas, 노출기준: exposureText(c), 화관법: c.hwaryung, 산안법: c.sanan, 위험물: c.dangerous })),
+    사고사례: out.accidents.slice(0, 3).map((a) => ({ 일자: a.date, 제목: a.title, 유형: a.type, 사상자: a.casualties })),
+    실시간법령조회: !!out.liveLaw,
+    내장엔진근거: { headline: out.answer.headline, bullets: (out.answer.bullets || []).slice(0, 6) }
+  }, out.answer);
+
+  if (g && g.markdown) {
+    out.answer.markdown = g.markdown;
+    out.engine = 'gemini';
+    out.llm = { provider: 'gemini', model: g.model, ms: g.ms };
+  } else {
+    out.engine = 'builtin';
+    out.llm = { provider: 'builtin', fallback: !!(g && g.failed), reason: (g && g.reason) || '' };
   }
 
   return out;
@@ -1597,4 +1651,4 @@ module.exports = async function handler(req, res) {
   }
 };
 
-module.exports.config = { maxDuration: 30 };
+module.exports.config = { maxDuration: 45 };
