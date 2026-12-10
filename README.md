@@ -24,7 +24,7 @@
 │   └── _kosha.js            # KOSHA GUIDE 인덱스·실시간 검색 공용 모듈
 ├── data/
 │   ├── hseData.json         # 모든 콘텐츠 데이터 (브리핑·사고사례·D-Day·체크리스트·위험물)
-│   ├── lawsData.json        # 국내법 29개 법령·222개 조문 / 해외법·국제기준 43건 / 실무 주제 26개
+│   ├── lawsData.json        # 국내법 30개 법령·238개 조문 / 해외법·국제기준 43건 / 실무 주제 28개
 │   ├── processSafetyTerms.json # 화공안전 전문용어 사전 16개(BLEVE·UVCE·HAZOP·LOPA·MOC·LOTO·QRA·분진폭발 등)
 │   └── chemData.json        # 화학물질 65종 정밀 규제 DB (노출기준·사고대비 규정수량 등)
 ├── assets/

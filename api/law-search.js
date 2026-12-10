@@ -242,7 +242,7 @@ const CONCEPT_GROUPS = [
      조문 본문에는 "별표 4와 같다"처럼만 적는다. 별표를 가리키는 말과 시설명을 함께 매칭한다. */
   {
     re: /보유\s*공지|공지\s*너비|이격\s*거리|방유제|안전\s*거리/,
-    core: ['보유공지', '안전거리', '공지', '방유제'],
+    core: ['보유공지', '안전거리', '방유제'],
     extra: ['별표 4', '별표 5', '별표 6', '별표 11', '별표 8', '제조소', '옥내저장소', '옥외탱크저장소', '옥외저장소', '지정수량', '경계표시']
   }
 ];
@@ -440,8 +440,43 @@ const CONCEPT_PRIORITY = [
       ['산업안전보건법', ['제16조']],
       ['산업안전보건법 시행령', ['제15조']]
     ]
+  },
+  /* 보유공지·안전거리 — 위험물 시설기준(시행규칙 제28~35조)과 화학설비 안전거리(안전보건규칙 제271·272조)를
+     먼저 보여 준다. 별표의 너비 값은 화면의 큐레이션 요약(①·②)이 함께 보여 준다. */
+  {
+    re: /보유\s*공지|공지\s*너비|이격\s*거리|방유제|안전\s*거리/,
+    keys: [
+      ['위험물안전관리법 시행규칙', ['제28조', '제30조', '제29조', '제35조']],
+      ['산업안전보건기준에 관한 규칙', ['제271조', '제272조']]
+    ]
   }
 ];
+
+/* 조문 본문에 검색어가 없어 점수 매칭으로는 잡히지 않는 개념 — 조문이 별표로 위임하는 경우.
+   (예: '보유공지'는 시행규칙 별표 4·5·6·11에만 있고 제28~35조는 "별표 4와 같다"고만 적는다.)
+   여기 적은 조문은 점수와 무관하게 실시간 조회 결과에 넣는다. */
+const FORCE_PRIORITY = [
+  {
+    re: /보유\s*공지|공지\s*너비|이격\s*거리|방유제|안전\s*거리/,
+    keys: [
+      ['위험물안전관리법 시행규칙', ['제28조', '제30조', '제29조', '제35조']],
+      ['산업안전보건기준에 관한 규칙', ['제271조', '제272조']]
+    ]
+  }
+];
+
+function forceRank(q, lawName, no) {
+  const nLaw = normKO(lawName), nNo = normKO(no);
+  for (const g of FORCE_PRIORITY) {
+    if (!g.re.test(String(q || ''))) continue;
+    for (let i = 0; i < g.keys.length; i++) {
+      if (nLaw !== normKO(g.keys[i][0])) continue;
+      const j = g.keys[i][1].findIndex((n) => normKO(n) === nNo);
+      if (j >= 0) return i * 10 + j;
+    }
+  }
+  return 9999;
+}
 
 function conceptPriorityRank(q, x) {
   const grp = CONCEPT_PRIORITY.find((g) => g.re.test(String(q || '')));
@@ -993,9 +1028,16 @@ async function searchKorean(q, notes) {
     const hier = lawHier(law);
     const perLaw = 5;
     const prio = scored.filter((x) => conceptPriorityRank(q, { law: law.name, no: x.a.no }) < 9999);
-    const ordered = prio.concat(scored.filter((x) => prio.indexOf(x) < 0));
-    return ordered.slice(0, Math.max(perLaw, prio.length)).map(({ a, s }) => {
+    /* 별표로 위임하는 조문(보유공지의 시행규칙 제28~35조 등)은 본문에 검색어가 없어 점수가 0이므로 강제로 넣는다 */
+    const forced = arts
+      .map((a) => ({ a, r: forceRank(q, law.name, a.no) }))
+      .filter((x) => x.r < 9999 && !scored.some((s2) => s2.a.no === x.a.no))
+      .map((x) => ({ a: x.a, s: 56 - x.r, forced: true }));
+    const ordered = forced.concat(prio).concat(scored.filter((x) => prio.indexOf(x) < 0 && !forced.some((f) => f.a === x.a)));
+    return ordered.slice(0, Math.max(perLaw, prio.length + forced.length)).map(({ a, s }) => {
       const keyClauses = pickKeyClauses(a.items, strong, 3);
+      /* 별표 위임 조문은 본문이 "별표 4와 같다"뿐이므로 시설기준 조문이라는 점을 발췌로 남긴다 */
+      if (!keyClauses.length && a.text) keyClauses.push({ label: '', text: a.text.slice(0, 200) });
       return {
         law: law.name,
         lawId: law.id,
@@ -1035,7 +1077,12 @@ async function searchKorean(q, notes) {
   }
   const top = out.reduce((m, x) => Math.max(m, x.score), 0);
   const cut = Math.max(14, top * 0.3);
-  const kept = out.filter((x) => x.score >= cut || conceptPriorityRank(q, x) < 9999);
+  let kept = out.filter((x) => x.score >= cut || conceptPriorityRank(q, x) < 9999);
+  /* 보유공지·안전거리는 시설기준 조문과 별표만 근거다 — 같은 법의 허가·승계·폐지 조문이 '위험물'이라는
+     동의어로 함께 딸려 오므로, 이 개념에서는 점수가 높거나 강제 포함한 조문만 남긴다. */
+  if (FORCE_PRIORITY.some((g) => g.re.test(String(q || '')))) {
+    kept = kept.filter((x) => x.score >= 30 || forceRank(q, x.law, x.no) < 9999 || conceptPriorityRank(q, x) < 9999);
+  }
   // 점수 순으로 상위 건을 고른 뒤 화면에서 법률→시행령→시행규칙 순으로 묶어 보여준다
   // (개념 우선순위가 있는 검색어는 그 조문을 먼저 놓는다)
   kept.sort((a, b) => (conceptPriorityRank(q, a) - conceptPriorityRank(q, b)) || (b.score - a.score));
