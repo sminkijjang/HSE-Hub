@@ -157,7 +157,7 @@ const HC = (function () {
         <div class="flex items-start justify-between gap-3 flex-wrap">
           <div class="min-w-0">
             <h2 class="text-base sm:text-lg font-bold tracking-tight">화학물질 규제·MSDS 분석</h2>
-            <p class="text-[11.5px] text-slate-300 mt-1 leading-relaxed break-keep">물질명·CAS를 여러 개 한 번에 조회하고, MSDS PDF 여러 건을 올려 Section 3 구성성분을 자동 추출합니다. 화관법·산안법·위험물·고압가스·환경법 규제와 <b>고유번호·함량기준(%)</b>을 표로 비교하고 CSV·보고서로 내려받으세요. DB에 없는 물질은 화학물질정보처리시스템(KReACH)에서 실시간 조회합니다.</p>
+            <p class="text-[11.5px] text-slate-300 mt-1 leading-relaxed break-keep">물질명·CAS를 여러 개 한 번에 조회하고, MSDS 파일(PDF·DOCX·DOC·XLSX·HWPX·TXT·CSV) 여러 건을 올려 Section 3 구성성분을 자동 추출합니다. 화관법·산안법·위험물·고압가스·환경법 규제와 <b>고유번호·함량기준(%)</b>을 표로 비교하고 CSV·보고서로 내려받으세요. DB에 없는 물질은 화학물질정보처리시스템(KReACH)에서 실시간 조회합니다.</p>
           </div>
           <span class="text-[10px] px-2 py-1 rounded-lg bg-amber-500/15 text-amber-300 border border-amber-500/30 shrink-0">정밀 DB 65종 + PubChem 실시간</span>
         </div>
@@ -181,9 +181,10 @@ const HC = (function () {
         </div>
 
         <div id="chemDrop" class="mt-3 hidden rounded-xl border-2 border-dashed border-slate-500/60 bg-white/5 px-4 py-5 text-center transition">
-          <input id="chemFile" type="file" multiple accept=".pdf,.txt,.csv" class="hidden">
-          <p class="text-sm font-semibold text-white">MSDS PDF·TXT·CSV를 끌어다 놓거나 <button type="button" id="chemPick" class="underline text-amber-300 hover:text-amber-200">파일 선택</button></p>
-          <p class="text-[11px] text-slate-400 mt-1">여러 파일 동시 업로드 가능 · PDF는 브라우저에서 텍스트를 추출합니다(서버 저장 없음)</p>
+          <input id="chemFile" type="file" multiple accept="${DOC_ACCEPT}" class="hidden">
+          <p class="text-sm font-semibold text-white">MSDS PDF·DOCX·DOC·XLSX·XLS·HWPX·TXT·CSV를 끌어다 놓거나 <button type="button" id="chemPick" class="underline text-amber-300 hover:text-amber-200">파일 선택</button></p>
+          <p class="text-[11px] text-slate-400 mt-1">여러 파일 동시 업로드 가능 · 모든 문서는 브라우저 안에서만 텍스트를 추출합니다(서버 저장·전송 없음)</p>
+          <p class="text-[10.5px] text-slate-500 mt-0.5">스캔 PDF(이미지)는 OCR이 필요합니다 · 암호가 걸린 문서는 암호를 해제한 뒤 올려 주세요</p>
         </div>
       </div>
 
@@ -195,7 +196,7 @@ const HC = (function () {
       <div id="chemBody" class="p-4 sm:p-5">
         <div id="chemIdle" class="rounded-xl border border-slate-200 bg-slate-50 p-5">
           <p class="text-sm font-semibold text-navy-900">조회할 물질을 입력하세요</p>
-          <p class="text-[12px] text-slate-600 mt-1.5 leading-relaxed">예시 칩을 누르면 바로 조회됩니다. MSDS PDF를 올리면 <b>구성성분(Section 3)</b>의 물질명·CAS·함유량을 자동으로 뽑아 일괄 조회하고, <b>법적 함량기준(%)</b>과 비교합니다.</p>
+          <p class="text-[12px] text-slate-600 mt-1.5 leading-relaxed">예시 칩을 누르면 바로 조회됩니다. MSDS 파일(PDF·DOCX·DOC·XLSX·HWPX·TXT·CSV)을 올리면 <b>구성성분(Section 3)</b>의 물질명·CAS·함유량을 자동으로 뽑아 일괄 조회하고, <b>법적 함량기준(%)</b>과 비교합니다.</p>
           <ul class="mt-3 grid sm:grid-cols-2 gap-1.5 text-[11.5px] text-slate-600">
             <li>· 화관법 — 인체등유해성물질(구 유독물질)·사고대비물질 규정수량</li>
             <li>· 산안법 — 관리대상·특별관리·측정/특검 주기·TWA/STEL</li>
@@ -283,7 +284,12 @@ const HC = (function () {
       if (!d.classList.contains('hidden')) d.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     });
     $('chemPick').addEventListener('click', () => $('chemFile').click());
-    $('chemFile').addEventListener('change', (e) => handleFiles(e.target.files));
+    $('chemFile').addEventListener('change', (e) => {
+      const picked = e.target.files;
+      handleFiles(picked);
+      // 같은 파일을 다시 골라도 인식되도록 input 값 초기화
+      setTimeout(() => { try { e.target.value = ''; } catch (err) { /* noop */ } }, 0);
+    });
     const drop = $('chemDrop');
     ['dragenter', 'dragover'].forEach((ev) => drop.addEventListener(ev, (e) => {
       e.preventDefault(); e.stopPropagation(); drop.classList.add('is-over');
@@ -898,6 +904,571 @@ const HC = (function () {
     return out.join('\n\f\n');
   }
 
+  /* ---------------- 문서 형식 확장 (DOCX · DOC · HWPX · XLSX · XLS) ----------------
+     · 모든 변환은 브라우저 안에서만 (서버 저장·전송 없음)
+     · DOCX/HWPX = ZIP + XML, XLSX/XLS = SheetJS(CDN), DOC = OLE(CFB) + 조각표
+     · 라이브러리는 필요할 때만 CDN에서 불러온다
+  ------------------------------------------------------------------ */
+  const DOC_ACCEPT = '.pdf,.txt,.csv,.docx,.doc,.hwpx,.xlsx,.xls';
+  const DOC_EXT_RE = /\.(pdf|txt|csv|docx|doc|hwpx|xlsx|xls)$/i;
+  const DOC_FORMAT_LABEL = 'PDF·DOCX·DOC·HWPX·XLSX·XLS·TXT·CSV';
+  const FFLATE_SRC = 'https://cdn.jsdelivr.net/npm/fflate@0.8.2/umd/index.js';
+  const XLSX_SRC = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
+  const MAX_FILE_MB = 30;
+  const UTF8_DEC = new TextDecoder('utf-8');
+  const UTF16LE_DEC = new TextDecoder('utf-16le');
+  const CP949_DEC = (function () {
+    try { return new TextDecoder('euc-kr'); } catch (e) { return new TextDecoder('utf-8'); }
+  })();
+  const scriptLoads = {};
+
+  function loadScriptOnce(src, ready, errMsg) {
+    if (ready()) return Promise.resolve(true);
+    if (scriptLoads[src]) return scriptLoads[src];
+    scriptLoads[src] = new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = src;
+      s.onload = () => { try { ready(); } catch (e) { /* noop */ } resolve(true); };
+      s.onerror = () => { delete scriptLoads[src]; reject(new Error(errMsg)); };
+      document.head.appendChild(s);
+    });
+    return scriptLoads[src];
+  }
+
+  async function loadSheetJs() {
+    await loadScriptOnce(XLSX_SRC, () => !!window.XLSX, 'Excel 라이브러리를 불러오지 못했습니다. 네트워크를 확인하세요.');
+    if (!window.XLSX) throw new Error('Excel 라이브러리를 초기화하지 못했습니다.');
+    return window.XLSX;
+  }
+
+  async function loadFflate() {
+    await loadScriptOnce(FFLATE_SRC, () => !!window.fflate, '압축 해제 라이브러리를 불러오지 못했습니다. 네트워크를 확인하세요.');
+    if (!window.fflate) throw new Error('압축 해제 라이브러리를 초기화하지 못했습니다.');
+    return window.fflate;
+  }
+
+  /* ---- ZIP(OOXML·OWPML) 읽기: DecompressionStream 우선, 없으면 fflate ---- */
+  function zipIndex(u8) {
+    const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+    let eocd = -1;
+    const floor = Math.max(0, u8.length - 66000);
+    for (let i = u8.length - 22; i >= floor; i--) {
+      if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+    }
+    if (eocd < 0) throw new Error('ZIP 구조를 찾지 못했습니다. 암호가 걸린 문서이거나, 확장자와 실제 형식이 다른 파일입니다.');
+    const count = dv.getUint16(eocd + 10, true);
+    let p = dv.getUint32(eocd + 16, true);
+    const entries = new Map();
+    for (let i = 0; i < count; i++) {
+      if (p + 46 > u8.length || dv.getUint32(p, true) !== 0x02014b50) break;
+      const method = dv.getUint16(p + 10, true);
+      const csize = dv.getUint32(p + 20, true);
+      const nlen = dv.getUint16(p + 28, true);
+      const xlen = dv.getUint16(p + 30, true);
+      const clen = dv.getUint16(p + 32, true);
+      const lho = dv.getUint32(p + 42, true);
+      const name = UTF8_DEC.decode(u8.subarray(p + 46, p + 46 + nlen));
+      entries.set(name, { method, csize, lho });
+      p += 46 + nlen + xlen + clen;
+    }
+    return entries;
+  }
+
+  async function inflateRaw(bytes) {
+    const ds = new DecompressionStream('deflate-raw');
+    const stream = new Blob([bytes]).stream().pipeThrough(ds);
+    return new Uint8Array(await new Response(stream).arrayBuffer());
+  }
+
+  async function zipEntryBytes(u8, e) {
+    const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+    if (dv.getUint32(e.lho, true) !== 0x04034b50) throw new Error('ZIP 항목 헤더가 올바르지 않습니다.');
+    const nlen = dv.getUint16(e.lho + 26, true);
+    const xlen = dv.getUint16(e.lho + 28, true);
+    const start = e.lho + 30 + nlen + xlen;
+    const end = e.csize ? Math.min(start + e.csize, u8.length) : u8.length;
+    const raw = u8.subarray(start, end);
+    if (e.method === 0) return raw;
+    if (e.method !== 8) throw new Error('지원하지 않는 ZIP 압축 방식입니다.');
+    return inflateRaw(raw);
+  }
+
+  async function zipOpen(buf) {
+    const u8 = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
+    if (typeof DecompressionStream === 'function') {
+      const entries = zipIndex(u8);
+      return {
+        names: () => Array.from(entries.keys()),
+        has: (n) => entries.has(n),
+        bytes: async (n) => {
+          const e = entries.get(n);
+          if (!e) throw new Error('문서 안에서 ' + n + ' 을(를) 찾지 못했습니다.');
+          return zipEntryBytes(u8, e);
+        }
+      };
+    }
+    const ff = await loadFflate();
+    let obj;
+    try { obj = ff.unzipSync(u8); } catch (e) {
+      throw new Error('문서 압축을 해제하지 못했습니다. 암호가 걸려 있거나 손상된 파일일 수 있습니다.');
+    }
+    return {
+      names: () => Object.keys(obj),
+      has: (n) => Object.prototype.hasOwnProperty.call(obj, n),
+      bytes: async (n) => obj[n]
+    };
+  }
+
+  /* ---- XML(OOXML·OWPML) → 평문: 문단=줄, 표 셀=탭 ---- */
+  function decodeXmlEntities(s) {
+    return s
+      .replace(/&#x([0-9a-fA-F]+);/g, (m, h) => {
+        try { return String.fromCodePoint(parseInt(h, 16)); } catch (e) { return ''; }
+      })
+      .replace(/&#(\d+);/g, (m, d) => {
+        try { return String.fromCodePoint(parseInt(d, 10)); } catch (e) { return ''; }
+      })
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&quot;/g, '"')
+      .replace(/&apos;/g, "'")
+      .replace(/&nbsp;/g, ' ')
+      .replace(/&amp;/g, '&');
+  }
+
+  function xmlToText(xml) {
+    let s = String(xml)
+      .replace(/<\?[\s\S]*?\?>/g, ' ')
+      .replace(/<!--[\s\S]*?-->/g, ' ')
+      .replace(/<w:p\b[^>]*\/>/gi, '\n')
+      .replace(/<hp:p\b[^>]*\/>/gi, '\n');
+    // 표: 셀 안의 마지막 문단은 줄바꿈 없이 셀 구분(탭)으로
+    s = s.replace(/<\/(?:w|hp):p>\s*<\/(?:w|hp):tc>/gi, '\u0001');
+    s = s.replace(/<\/(?:w|hp):tc>/gi, '\t');
+    s = s.replace(/<\/(?:w|hp):tr>/gi, '\n');
+    s = s.replace(/<\/(?:w|hp):p>/gi, '\n');
+    s = s.replace(/<\/(?:a|w|hp):(?:hdr|ftr|sectPr)>/gi, '\n');
+    s = s.replace(/<(?:w|hp):tab\b[^>]*\/>/gi, '\t');
+    s = s.replace(/<(?:w|hp):br\b[^>]*\/>/gi, '\n');
+    s = s.replace(/<\/(?:w|hp):tbl>/gi, '\n');
+    s = s.replace(/<[^>]+>/g, '');
+    s = decodeXmlEntities(s);
+    return s
+      .replace(/\u0001/g, '\t')
+      .replace(/[ \t]+\t/g, '\t')
+      .replace(/\t{3,}/g, '\t\t')
+      .replace(/[ \t]+\n/g, '\n')
+      .replace(/\n{3,}/g, '\n\n')
+      .replace(/\u0000/g, '');
+  }
+
+  async function docxText(file) {
+    const zip = await zipOpen(await file.arrayBuffer());
+    if (!zip.has('word/document.xml')) {
+      throw new Error('DOCX 본문(word/document.xml)이 없습니다. 암호가 걸린 문서이거나 실제로는 DOCX가 아닌 파일입니다.');
+    }
+    let out = xmlToText(UTF8_DEC.decode(await zip.bytes('word/document.xml')));
+    // 각주·미주에 성분표가 들어간 경우 보강
+    for (const n of ['word/footnotes.xml', 'word/endnotes.xml']) {
+      if (!zip.has(n)) continue;
+      const extra = xmlToText(UTF8_DEC.decode(await zip.bytes(n))).trim();
+      if (extra) out += '\n' + extra;
+    }
+    return out;
+  }
+
+  async function hwpxText(file) {
+    const zip = await zipOpen(await file.arrayBuffer());
+    const names = zip.names()
+      .filter((n) => /^Contents\/section[0-9]*\.xml$/i.test(n))
+      .sort((a, b) => (parseInt((a.match(/(\d+)\.xml$/) || [0, '0'])[1], 10) - parseInt((b.match(/(\d+)\.xml$/) || [0, '0'])[1], 10)));
+    if (!names.length) {
+      throw new Error('HWPX 본문(Contents/section*.xml)을 찾지 못했습니다. 한글에서 다시 저장하거나 .docx·PDF로 올려 주세요.');
+    }
+    const parts = [];
+    for (const n of names) parts.push(xmlToText(UTF8_DEC.decode(await zip.bytes(n))));
+    return parts.join('\n\f\n');
+  }
+
+  /* ---- XLSX·XLS: SheetJS (모든 시트를 탭 구분 텍스트로) ---- */
+  async function sheetText(file) {
+    const lib = await loadSheetJs();
+    const buf = await file.arrayBuffer();
+    const wb = lib.read(new Uint8Array(buf), { type: 'array' });
+    const parts = [];
+    (wb.SheetNames || []).forEach((name) => {
+      const ws = wb.Sheets[name];
+      if (!ws) return;
+      const csv = lib.utils.sheet_to_csv(ws, { FS: '\t', blankrows: false });
+      if (csv && csv.trim()) parts.push(csv);
+    });
+    if (!parts.length) throw new Error('시트에서 텍스트를 찾지 못했습니다. 빈 문서이거나 암호가 걸려 있을 수 있습니다.');
+    return parts.join('\n\f\n');
+  }
+
+  /* ---- DOC(Word 97-2003, OLE 복합문서): FIB + 조각표(pt) 기반 추출 ---- */
+  const CFB_SIG = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
+
+  function isCfb(u8) {
+    for (let i = 0; i < 8; i++) { if (u8[i] !== CFB_SIG[i]) return false; }
+    return true;
+  }
+
+  function cfbStreams(u8) {
+    if (!isCfb(u8)) throw new Error('Word 97-2003(OLE) 형식이 아닙니다.');
+    const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+    const sec = 1 << dv.getUint16(0x1E, true);
+    const mini = 1 << dv.getUint16(0x20, true);
+    const dirStart = dv.getUint32(0x30, true);
+    const miniCutoff = dv.getUint32(0x38, true);
+    const miniFatStart = dv.getUint32(0x3C, true);
+    const numMiniFat = dv.getUint32(0x40, true);
+    const difatStart = dv.getUint32(0x44, true);
+    const numDifat = dv.getUint32(0x48, true);
+    const END = 0xFFFFFFFA;
+
+    const sector = (i) => u8.subarray((i + 1) * sec, (i + 1) * sec + sec);
+    const dvOf = (a) => new DataView(a.buffer, a.byteOffset, a.byteLength);
+
+    const fatSectors = [];
+    for (let i = 0; i < 109; i++) {
+      const v = dv.getUint32(0x4C + i * 4, true);
+      if (v >= END) break;
+      fatSectors.push(v);
+    }
+    let cur = difatStart, guard = 0;
+    while (numDifat && cur < END && guard++ < 4096) {
+      const sdv = dvOf(sector(cur));
+      const n = (sec / 4) - 1;
+      for (let i = 0; i < n; i++) {
+        const v = sdv.getUint32(i * 4, true);
+        if (v >= END) break;
+        fatSectors.push(v);
+      }
+      cur = sdv.getUint32(n * 4, true);
+    }
+    const fat = [];
+    fatSectors.forEach((fs) => {
+      const sdv = dvOf(sector(fs));
+      for (let i = 0; i < sec / 4; i++) fat.push(sdv.getUint32(i * 4, true));
+    });
+
+    const chain = (start) => {
+      const out = [];
+      let c = start, g = 0;
+      while (c < END && g++ < 1000000) {
+        out.push(c);
+        if (c >= fat.length) break;
+        c = fat[c];
+      }
+      return out;
+    };
+    const readStream = (start, size) => {
+      const parts = chain(start).map(sector);
+      const total = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+      let o = 0;
+      parts.forEach((p) => { total.set(p, o); o += p.length; });
+      return total.subarray(0, Math.min(size, total.length));
+    };
+
+    const dirData = readStream(dirStart, 1 << 24);
+    const entries = [];
+    for (let off = 0; off + 128 <= dirData.length; off += 128) {
+      const e = dirData.subarray(off, off + 128);
+      const edv = dvOf(e);
+      const nlen = edv.getUint16(64, true);
+      const name = nlen > 2 ? UTF16LE_DEC.decode(e.subarray(0, Math.min(nlen - 2, 62))) : '';
+      entries.push({
+        name,
+        type: e[66],
+        start: edv.getUint32(116, true),
+        size: edv.getUint32(120, true)
+      });
+    }
+    const root = entries.find((e) => e.type === 5);
+    const ministream = root ? readStream(root.start, root.size) : new Uint8Array(0);
+    const minifat = [];
+    if (numMiniFat) {
+      const mf = readStream(miniFatStart, numMiniFat * sec);
+      const mdv = dvOf(mf);
+      for (let i = 0; i + 4 <= mf.length; i += 4) minifat.push(mdv.getUint32(i, true));
+    }
+    const readMini = (start, size) => {
+      const parts = [];
+      let c = start, g = 0;
+      while (c < END && g++ < 1000000) {
+        parts.push(ministream.subarray(c * mini, c * mini + mini));
+        if (c >= minifat.length) break;
+        c = minifat[c];
+      }
+      const total = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+      let o = 0;
+      parts.forEach((p) => { total.set(p, o); o += p.length; });
+      return total.subarray(0, Math.min(size, total.length));
+    };
+
+    const streams = new Map();
+    entries.forEach((e) => {
+      if (e.type !== 2) return;
+      streams.set(e.name, e.size < miniCutoff ? readMini(e.start, e.size) : readStream(e.start, e.size));
+    });
+    return streams;
+  }
+
+  function cleanWordText(raw) {
+    let s = '';
+    for (const ch of String(raw)) {
+      const o = ch.charCodeAt(0);
+      if (o === 0x0D || o === 0x0B || o === 0x0C) s += '\n';
+      else if (o === 0x07) s += '\t';
+      else if (o === 0x1E || o === 0x1F || o === 0x1C || o === 0x1D || o === 0x00) s += '';
+      else s += ch;
+    }
+    // 필드 코드(\x13 지시문 \x14 결과 \x15)에서 결과만 남긴다
+    let out = '';
+    let depth = 0;
+    for (const ch of s) {
+      if (ch === '\u0013') { depth++; continue; }
+      if (ch === '\u0014') continue;
+      if (ch === '\u0015') { depth = Math.max(0, depth - 1); continue; }
+      if (depth) continue;
+      out += ch;
+    }
+    return out.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n');
+  }
+
+  function docBinaryText(u8) {
+    const streams = cfbStreams(u8);
+    const wd = streams.get('WordDocument');
+    if (!wd || wd.length < 0x200) throw new Error('WordDocument 스트림이 없습니다. Word 문서가 아니거나 손상된 파일입니다.');
+    const dv = new DataView(wd.buffer, wd.byteOffset, wd.byteLength);
+    const ident = dv.getUint16(0, true);
+    const flags = dv.getUint16(0x0A, true);
+    if (ident === 0xA5DC) throw new Error('Word 95 이전 형식입니다. Word에서 "다른 이름으로 저장 → Word 문서(.docx)"로 변환해 올려 주세요.');
+    if (ident !== 0xA5EC) throw new Error('Word 97-2003 문서 헤더를 찾지 못했습니다. 확장자만 .doc인 파일일 수 있습니다.');
+    if (flags & 0x0100) throw new Error('암호가 설정된 문서입니다. Word에서 암호를 해제하거나 PDF로 저장해 올려 주세요.');
+
+    const fExtChar = !!(flags & 0x1000);
+    const whichTbl = (flags & 0x0200) ? '1Table' : '0Table';
+    const fcMin = dv.getUint32(0x18, true);
+    const ccpText = dv.getInt32(0x4C, true) || 0;
+    const table = streams.get(whichTbl);
+    let text = '';
+
+    const fcClx = dv.getUint32(0x01A2, true);
+    const lcbClx = dv.getUint32(0x01A6, true);
+    if (table && lcbClx && fcClx + lcbClx <= table.length) {
+      const tdv = new DataView(table.buffer, table.byteOffset, table.byteLength);
+      let p = fcClx;
+      const end = fcClx + lcbClx;
+      let pcdt = null;
+      let guard = 0;
+      while (p < end && guard++ < 1000) {
+        const t = table[p];
+        if (t === 0x01) p += 3 + tdv.getInt16(p + 1, true);          // Prc (속성 묶음) 건너뛰기
+        else if (t === 0x02) {                                        // Pcdt (조각표)
+          const lcb = tdv.getUint32(p + 1, true);
+          if (p + 5 + lcb > table.length) break;
+          pcdt = table.subarray(p + 5, p + 5 + lcb);
+          break;
+        } else break;
+      }
+      if (pcdt && pcdt.length >= 16) {
+        const pdv = new DataView(pcdt.buffer, pcdt.byteOffset, pcdt.byteLength);
+        const n = Math.floor((pcdt.length - 4) / 12);
+        const base = 4 * (n + 1);
+        for (let i = 0; i < n; i++) {
+          const cch = pdv.getUint32((i + 1) * 4, true) - pdv.getUint32(i * 4, true);
+          if (cch <= 0 || cch > 0x4000000) continue;
+          const fcRaw = pdv.getUint32(base + i * 8 + 2, true);
+          const compressed = !!(fcRaw & 0x40000000);
+          const off = compressed ? (fcRaw & 0x3FFFFFFF) / 2 : fcRaw;
+          if (off + (compressed ? cch : cch * 2) > wd.length) continue;
+          let piece;
+          if (compressed) piece = CP949_DEC.decode(wd.subarray(off, off + cch));
+          else piece = UTF16LE_DEC.decode(wd.subarray(off, off + cch * 2));
+          text += piece.length > cch ? piece.slice(0, cch) : piece;
+        }
+      }
+    }
+    if (!text && ccpText > 0 && fcMin < wd.length) {
+      const bytes = fExtChar ? wd.subarray(fcMin, fcMin + ccpText * 2) : wd.subarray(fcMin, fcMin + ccpText);
+      text = fExtChar ? UTF16LE_DEC.decode(bytes) : CP949_DEC.decode(bytes);
+      if (text.length > ccpText) text = text.slice(0, ccpText);
+    }
+    return cleanWordText(text);
+  }
+
+  function printableRuns(str) {
+    const chunks = [];
+    let cur = '';
+    for (const ch of String(str)) {
+      const o = ch.codePointAt(0);
+      const ok = (o >= 0x20 && o <= 0x7E) || (o >= 0xAC00 && o <= 0xD7A3) || (o >= 0x3131 && o <= 0x318F) ||
+        o === 0x00B7 || o === 0x3000 || o === 0x2022 || (o >= 0x2010 && o <= 0x201F) || (o >= 0x2030 && o <= 0x203B) ||
+        o === 0x2103 || o === 0x2109 || (o >= 0x2460 && o <= 0x24FF);
+      if (ok) cur += ch;
+      else {
+        if (cur.length >= 4) chunks.push(cur);
+        cur = '';
+      }
+    }
+    if (cur.length >= 4) chunks.push(cur);
+    return chunks.join('\n');
+  }
+
+  function textScore(s) {
+    if (!s) return -1;
+    const hangul = (s.match(/[\uAC00-\uD7A3]/g) || []).length;
+    const latin = (s.match(/[A-Za-z]/g) || []).length;
+    const cas = /(?:CAS|cas)\s*(?:No|NO|번호|#)?[^\n]{0,12}\d{2,7}-\d{2}-\d/i.test(s) ? 400 : 0;
+    return hangul * 3 + latin + cas;
+  }
+
+  function docHeuristicText(u8) {
+    const even = u8.subarray(0, u8.length - (u8.length % 2));
+    const odd = u8.subarray(1, u8.length - ((u8.length - 1) % 2));
+    const cands = [printableRuns(UTF16LE_DEC.decode(even)), printableRuns(UTF16LE_DEC.decode(odd)), printableRuns(CP949_DEC.decode(u8))];
+    let best = '';
+    let score = -1;
+    cands.forEach((c) => {
+      const s = textScore(c);
+      if (s > score) { score = s; best = c; }
+    });
+    return best;
+  }
+
+  /* ---- .doc 확장자지만 RTF·HTML로 저장된 파일(국내 양식에서 흔함) ---- */
+  function rtfText(u8) {
+    const src = CP949_DEC.decode(u8);
+    let out = '';
+    let i = 0;
+    let depth = 0;
+    let skipDepth = 0;
+    while (i < src.length) {
+      const ch = src[i];
+      if (ch === '{') {
+        depth++;
+        if (skipDepth === 0 && src.slice(i + 1, i + 3) === '\\*') skipDepth = depth;
+        i++;
+        continue;
+      }
+      if (ch === '}') {
+        if (skipDepth && depth === skipDepth) skipDepth = 0;
+        depth = Math.max(0, depth - 1);
+        i++;
+        continue;
+      }
+      if (skipDepth) { i++; continue; }
+      if (ch === '\\') {
+        const hb = /^\\'([0-9a-fA-F]{2})/.exec(src.slice(i));
+        if (hb) {
+          const bytes = [];
+          let j = i;
+          while (j < src.length) {
+            const hm = /^\\'([0-9a-fA-F]{2})/.exec(src.slice(j));
+            if (!hm) break;
+            bytes.push(parseInt(hm[1], 16));
+            j += hm[0].length;
+          }
+          out += CP949_DEC.decode(new Uint8Array(bytes));
+          i = j;
+          continue;
+        }
+        const sym = /^\\([{}\\])/.exec(src.slice(i));
+        if (sym) { out += sym[1]; i += 2; continue; }
+        const m = /^\\([a-zA-Z]{1,32})(-?\d{1,10})? ?/.exec(src.slice(i));
+        if (m) {
+          const word = m[1];
+          if (word === 'par' || word === 'line' || word === 'sect' || word === 'page' || word === 'row') out += '\n';
+          else if (word === 'tab' || word === 'cell') out += '\t';
+          else if (word === 'u' && m[2]) {
+            const code = ((parseInt(m[2], 10) % 65536) + 65536) % 65536;
+            out += String.fromCharCode(code);
+            i += m[0].length;
+            if (src[i] === '?') i++;
+            continue;
+          }
+          i += m[0].length;
+          continue;
+        }
+        i += 1;
+        continue;
+      }
+      if (ch === '\r' || ch === '\n') { i++; continue; }
+      out += ch;
+      i++;
+    }
+    return out.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n');
+  }
+
+  function htmlToText(u8) {
+    const src = decodeTextBytes(u8);
+    try {
+      const doc = new DOMParser().parseFromString(src, 'text/html');
+      doc.querySelectorAll('td,th').forEach((c) => c.appendChild(doc.createTextNode('\t')));
+      doc.querySelectorAll('tr,li,h1,h2,h3,h4,h5,h6,p,div,br').forEach((el) => el.appendChild(doc.createTextNode('\n')));
+      const body = doc.body ? doc.body.textContent : doc.documentElement.textContent;
+      return (body || '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n');
+    } catch (e) {
+      return src.replace(/<[^>]+>/g, ' ');
+    }
+  }
+
+  function plainLen(s) {
+    return String(s || '').replace(/[\s\u0000]/g, '').length;
+  }
+
+  async function docText(file) {
+    const u8 = new Uint8Array(await file.arrayBuffer());
+    const head = UTF8_DEC.decode(u8.subarray(0, 1024));
+    if (/^\s*\{\\rtf/i.test(head)) return rtfText(u8);
+    if (/^\s*<(?:!doctype|html|\?xml|table|p\b)/i.test(head)) return htmlToText(u8);
+    if (!isCfb(u8)) {
+      throw new Error('.doc(Word 97-2003) 형식이 아닙니다. 확장자만 .doc인 파일이면 Word에서 .docx로 저장해 올려 주세요.');
+    }
+    let text = '';
+    let failure = null;
+    try { text = docBinaryText(u8); } catch (e) { failure = e; }
+    if (plainLen(text) >= 60) return text;
+    const alt = docHeuristicText(u8);
+    if (textScore(alt) > textScore(text)) return alt;
+    if (text) return text;
+    throw failure || new Error('문서에서 텍스트를 찾지 못했습니다. Word에서 .docx로 저장해 다시 시도하세요.');
+  }
+
+  /* ---- TXT·CSV: BOM·UTF-8·CP949 자동 판별 ---- */
+  function decodeTextBytes(buf) {
+    const u8 = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
+    if (u8[0] === 0xEF && u8[1] === 0xBB && u8[2] === 0xBF) return UTF8_DEC.decode(u8.subarray(3));
+    if (u8[0] === 0xFF && u8[1] === 0xFE) return UTF16LE_DEC.decode(u8.subarray(2));
+    if (u8[0] === 0xFE && u8[1] === 0xFF) {
+      try { return new TextDecoder('utf-16be').decode(u8.subarray(2)); } catch (e) { /* noop */ }
+    }
+    const s = UTF8_DEC.decode(u8);
+    const bad = (s.match(/\uFFFD/g) || []).length;
+    if (bad > 2) {
+      const k = CP949_DEC.decode(u8);
+      if ((k.match(/\uFFFD/g) || []).length < bad) return k;
+    }
+    return s;
+  }
+
+  function docExt(name) {
+    const e = (String(name).match(/\.([a-z0-9]+)$/i) || [null, ''])[1];
+    return e ? e.toUpperCase() : '';
+  }
+
+  async function extractText(file) {
+    const name = String(file.name || '').toLowerCase();
+    if (/\.pdf$/.test(name)) return pdfText(file);
+    if (/\.docx$/.test(name)) return docxText(file);
+    if (/\.doc$/.test(name)) return docText(file);
+    if (/\.hwpx$/.test(name)) return hwpxText(file);
+    if (/\.xlsx?$/.test(name)) return sheetText(file);
+    return decodeTextBytes(await file.arrayBuffer());
+  }
+
   const SECTION_NAMES = {
     1: /(?:^|\n)\s*(?:1\s*[.．]\s*화학제품과\s*회사|SECTION\s*1\b|1\.\s*Identification)/i,
     2: /(?:^|\n)\s*(?:2\s*[.．]\s*유해성?\s*[·ㆍ\/]?\s*위험성|SECTION\s*2\b|2\.\s*Hazard)/i,
@@ -928,7 +1499,7 @@ const HC = (function () {
 
     const pm = text.match(/(?:제품\s*(?:명|이름)|상품명|Product\s*(?:name|identifier))\s*[:：]?\s*([^\n]{2,90})/i);
     if (pm) res.product = pm[1].replace(/\s{2,}/g, ' ').trim().slice(0, 80);
-    if (!res.product) res.product = fileName.replace(/\.(pdf|txt|csv)$/i, '');
+    if (!res.product) res.product = fileName.replace(DOC_EXT_RE, '');
 
     const s3 = section(text, 3, 4) || text;
     const s2 = section(text, 2, 3);
@@ -990,8 +1561,13 @@ const HC = (function () {
   }
 
   async function handleFiles(fileList) {
-    const files = Array.from(fileList || []).filter((f) => /\.(pdf|txt|csv)$/i.test(f.name));
-    if (!files.length) { toast('PDF·TXT·CSV 파일만 지원합니다.', 'warn'); return; }
+    const all = Array.from(fileList || []);
+    const files = all.filter((f) => DOC_EXT_RE.test(f.name));
+    const skipped = all.filter((f) => !DOC_EXT_RE.test(f.name));
+    if (!files.length) { toast(DOC_FORMAT_LABEL + ' 파일만 지원합니다.', 'warn'); return; }
+    if (skipped.length) {
+      toast(skipped.length + '개 파일은 지원하지 않는 형식이라 건너뛰었습니다: ' + skipped.slice(0, 3).map((f) => f.name).join(', '), 'warn');
+    }
     switchMode('msds');
     $('chemIdle').classList.add('hidden');
     $('chemReport').classList.remove('hidden');
@@ -1007,12 +1583,15 @@ const HC = (function () {
 
     for (const f of files) {
       try {
-        let text = '';
-        if (/\.pdf$/i.test(f.name)) text = await pdfText(f);
-        else text = await f.text();
-        state.files.push(parseMsds(text, f.name));
+        if (f.size > MAX_FILE_MB * 1024 * 1024) {
+          throw new Error(MAX_FILE_MB + 'MB가 넘는 파일은 처리하지 않습니다. MSDS의 구성성분(Section 3) 부분만 남겨 저장한 뒤 올려 주세요.');
+        }
+        const text = await extractText(f);
+        const parsed = parseMsds(text, f.name);
+        parsed.fmt = docExt(f.name);
+        state.files.push(parsed);
       } catch (e) {
-        state.files.push({ fileName: f.name, product: f.name, items: [], sec2: '', sec8: '', sec15: '', error: (e && e.message) || '파일을 읽지 못했습니다.' });
+        state.files.push({ fileName: f.name, product: f.name, items: [], sec2: '', sec8: '', sec15: '', fmt: docExt(f.name), error: (e && e.message) || '파일을 읽지 못했습니다.' });
       }
     }
     renderMsds();
@@ -1027,7 +1606,7 @@ const HC = (function () {
         <div class="px-3.5 py-2.5 bg-slate-50 border-b border-slate-100 flex items-start justify-between gap-2">
           <div class="min-w-0">
             <p class="text-[12.5px] font-bold text-navy-900 truncate">${esc(f.product || f.fileName)}</p>
-            <p class="text-[10.5px] text-slate-500 truncate">${esc(f.fileName)} · ${f.items.length}개 성분${f.chars ? ' · ' + f.chars.toLocaleString() + '자 추출' : ''}</p>
+            <p class="text-[10.5px] text-slate-500 truncate">${f.fmt ? `<span class="inline-block mr-1 px-1 rounded border border-slate-300 text-slate-500 font-semibold">${esc(f.fmt)}</span>` : ''}${esc(f.fileName)} · ${f.items.length}개 성분${f.chars ? ' · ' + f.chars.toLocaleString() + '자 추출' : ''}</p>
           </div>
           ${f.items.length ? badge(f.items.length + '성분', 'ok') : badge('추출 실패', 'mid')}
         </div>
