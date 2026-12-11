@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>안전보건교육 LMS — HSE Insight Hub</title>
+<meta name="description" content="산업안전보건법 시행규칙 별표 4·5 기준 안전보건교육 과정을 모듈별로 학습하고 확인 문제로 점검한 뒤 수료증을 발급받는 안전교육 LMS. 채용 시 교육 8시간, 특별교육 16시간, 단기간 작업 2시간 과정.">
+<meta name="robots" content="index,follow">
+<meta name="theme-color" content="#0F172A">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230F172A'/%3E%3Cpath d='M16 6l8 3v7c0 5-3.4 8.6-8 10-4.6-1.4-8-5-8-10V9l8-3z' fill='%23F59E0B'/%3E%3Cpath d='M11.5 16.2l3.1 3.1 6-6' fill='none' stroke='%230F172A' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<script>
+tailwind.config = {
+  theme: {
+    extend: {
+      fontFamily: { sans: ['"Noto Sans KR"', 'system-ui', 'sans-serif'] },
+      colors: {
+        navy: { 700:'#1E293B', 800:'#141E31', 900:'#0F172A', 950:'#080D18' },
+        safety: { 500:'#F59E0B', 600:'#EA580C' },
+        env: { 500:'#10B981', 600:'#059669' }
+      }
+    }
+  }
+};
+</script>
+<style>
+  html { scroll-behavior: smooth; }
+  body { background:#F1F5F9; }
+  ::-webkit-scrollbar { width:7px; height:7px; }
+  ::-webkit-scrollbar-thumb { background:#CBD5E1; border-radius:4px; }
+  .mono { font-variant-numeric: tabular-nums; }
+  .card { background:#fff; border:1px solid #E2E8F0; border-radius:1rem; box-shadow:0 1px 2px rgba(15,23,42,.04); }
+  .chip { display:inline-flex; align-items:center; gap:.25rem; padding:.15rem .5rem; border-radius:999px; font-size:.6875rem; font-weight:700; }
+  .prog { height:8px; border-radius:999px; background:#E2E8F0; overflow:hidden; }
+  .prog > span { display:block; height:100%; border-radius:999px; background:linear-gradient(90deg,#F59E0B,#EA580C); transition:width .25s ease; }
+  .prog.sky > span { background:linear-gradient(90deg,#0EA5E9,#0369A1); }
+  .prog.rose > span { background:linear-gradient(90deg,#F43F5E,#BE123C); }
+  .module-row { transition:border-color .15s, box-shadow .15s, background .15s; }
+  .module-row:hover { border-color:#FCD34D; box-shadow:0 2px 8px rgba(15,23,42,.06); }
+  .opt { display:flex; gap:.5rem; align-items:flex-start; width:100%; text-align:left; border:1px solid #CBD5E1; background:#fff; border-radius:.6rem; padding:.55rem .7rem; font-size:.8125rem; line-height:1.45; transition:border-color .12s, background .12s; }
+  .opt:hover:not(:disabled) { border-color:#F59E0B; background:#FFFBEB; }
+  .opt.sel { border-color:#F59E0B; background:#FFF7ED; }
+  .opt.ok { border-color:#10B981; background:#ECFDF5; color:#065F46; font-weight:700; }
+  .opt.ng { border-color:#F43F5E; background:#FFF1F2; color:#9F1239; font-weight:700; }
+  .opt:disabled { cursor:default; }
+  .quiz-explain { border-left:3px solid #F59E0B; }
+  .sec h3 { font-size:.9375rem; font-weight:800; color:#0F172A; margin-bottom:.35rem; }
+  .sec p { font-size:.875rem; line-height:1.75; color:#334155; margin-bottom:.55rem; }
+  .sec li { font-size:.8125rem; line-height:1.7; color:#334155; }
+  .tip { border-radius:.75rem; padding:.7rem .85rem; font-size:.8125rem; line-height:1.65; }
+  .fld { width:100%; border:1px solid #CBD5E1; border-radius:.6rem; padding:.55rem .7rem; font-size:.875rem; background:#fff; color:#0F172A; }
+  .fld:focus { outline:none; border-color:#F59E0B; box-shadow:0 0 0 3px rgba(245,158,11,.15); }
+  .cert-wrap { overflow-x:auto; }
+  /* ---------- 수료증 (화면 미리보기 · 인쇄 공용) ---------- */
+  .cert-sheet { width:1122px; height:793px; box-sizing:border-box; background:#fff; color:#0F172A;
+    font-family:"Noto Sans KR",system-ui,sans-serif; position:relative; overflow:hidden;
+    padding:34px; }
+  .cert-inner { border:3px solid #0F172A; height:100%; box-sizing:border-box; padding:16px; position:relative; }
+  .cert-inner2 { border:1px solid #B45309; height:100%; box-sizing:border-box; padding:38px 54px; display:flex; flex-direction:column; }
+  .cert-kicker { font-size:13px; letter-spacing:.42em; color:#B45309; font-weight:700; }
+  .cert-title { font-size:46px; font-weight:900; letter-spacing:.28em; margin-top:10px; }
+  .cert-sub { font-size:12.5px; letter-spacing:.22em; color:#64748B; margin-top:6px; }
+  .cert-course { font-size:29px; font-weight:800; line-height:1.3; }
+  .cert-name { font-size:38px; font-weight:900; letter-spacing:.08em; border-bottom:1.5px solid #0F172A; padding:0 26px 6px; display:inline-block; min-width:220px; }
+  .cert-meta td { font-size:12.5px; color:#334155; padding:3px 0; vertical-align:top; }
+  .cert-meta td.k { color:#64748B; width:104px; white-space:nowrap; }
+  .cert-seal { width:104px; height:104px; border:2px solid #B45309; border-radius:999px; display:flex; flex-direction:column; align-items:center; justify-content:center; color:#B45309; font-weight:900; font-size:11px; line-height:1.3; letter-spacing:.06em; text-align:center; }
+  .cert-no { font-size:11.5px; color:#475569; letter-spacing:.02em; }
+  #printRoot { display:none; }
+  @media print {
+    @page { size: A4 landscape; margin: 0; }
+    html, body { background:#fff !important; margin:0 !important; padding:0 !important; }
+    body.print-cert > * { display:none !important; }
+    body.print-cert #printRoot { display:block !important; }
+    #printRoot .cert-sheet { width:297mm; height:210mm; padding:8mm; page-break-after:avoid; }
+    #printRoot .cert-inner { border-width:2.6pt; }
+    #printRoot .cert-inner2 { padding:9mm 13mm; }
+  }
+</style>
+</head>
+<body class="font-sans text-navy-900">
+
+<!-- ================= 헤더 ================= -->
+<header class="bg-navy-900 text-white sticky top-0 z-40 border-b border-slate-800 shadow-md print-hide">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <div class="flex items-center justify-between gap-3 py-3">
+      <a href="index.html" class="flex items-center gap-3 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-500 to-orange-600 flex items-center justify-center shadow-lg shadow-orange-600/20 shrink-0">
+          <svg viewBox="0 0 24 24" fill="none" class="w-5 h-5 text-white" aria-hidden="true"><path d="M12 3l7 2.6v6.2c0 4.3-2.9 7.4-7 8.7-4.1-1.3-7-4.4-7-8.7V5.6L12 3z" fill="currentColor" opacity=".95"/><path d="M8.4 12.1l2.5 2.5 4.7-4.7" stroke="#0F172A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <span class="text-lg font-bold tracking-tight truncate">HSE Insight Hub</span>
+            <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-sky-500/20 text-sky-300 border border-sky-500/30">안전교육 LMS</span>
+          </div>
+          <p class="text-[11px] text-slate-400 truncate">법정 안전보건교육 과정 · 모듈 학습 · 확인 문제 · 수료증</p>
+        </div>
+      </a>
+      <div class="flex items-center gap-2">
+        <a href="index.html" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-navy-800/80 hover:bg-navy-700 border border-slate-700 text-slate-200 font-semibold text-xs transition">
+          <svg viewBox="0 0 24 24" fill="none" class="w-4 h-4" aria-hidden="true"><path d="M4 11l8-7 8 7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M6.5 10v9h11v-9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span class="hidden sm:inline">홈으로</span>
+        </a>
+        <a href="jsa.html" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-navy-800/80 hover:bg-navy-700 border border-amber-500/40 text-amber-300 hover:text-amber-200 font-semibold text-xs transition">
+          <svg viewBox="0 0 24 24" fill="none" class="w-4 h-4" aria-hidden="true"><path d="M8 4h8l3.5 3.5V20H5V4h3z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M8.5 11h7M8.5 14.5h7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+          <span class="hidden sm:inline">AI JSA</span>
+        </a>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+
+  <!-- ================= 과정 카탈로그 ================= -->
+  <section id="viewCatalog">
+    <div class="rounded-2xl bg-navy-900 text-white border border-slate-800 shadow-sm overflow-hidden">
+      <div class="p-5 sm:p-7">
+        <div class="flex flex-wrap items-center gap-2 mb-3">
+          <span class="chip bg-amber-500/20 text-amber-300 border border-amber-500/30">산업안전보건법 제29조</span>
+          <span class="chip bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">시행규칙 별표 4·5 기준</span>
+          <span class="chip bg-slate-700/50 text-slate-300 border border-slate-600">개인 학습용 MVP</span>
+        </div>
+        <h1 class="text-xl sm:text-2xl font-bold tracking-tight">안전보건교육 LMS</h1>
+        <p class="mt-2 text-[13px] sm:text-sm text-slate-300 leading-relaxed max-w-3xl">
+          법정 교육시간(별표 4)과 교육내용(별표 5)을 기준으로 만든 과정을 1시간 = 1모듈로 나눠 학습합니다.
+          모듈마다 확인 문제로 이해를 점검하고, 모든 모듈을 마치면 수료증을 발급합니다.
+        </p>
+        <div class="mt-4 flex flex-wrap items-center gap-2 text-[11.5px]">
+          <span id="storageBadge" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-navy-800 border border-slate-700 text-slate-300">
+            <span id="storageDot" class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+            <span id="storageText">진도는 이 브라우저에 저장됩니다</span>
+          </span>
+          <button onclick="EDU.showCerts()" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-navy-800 hover:bg-navy-700 border border-slate-700 text-slate-200 font-semibold transition">
+            내 수료증
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div id="courseGrid" class="grid grid-cols-1 lg:grid-cols-3 gap-4 mt-5"></div>
+
+    <div class="card p-4 sm:p-5 mt-4">
+      <div class="flex items-start gap-3">
+        <div class="w-8 h-8 rounded-lg bg-amber-50 border border-amber-200 text-amber-700 flex items-center justify-center shrink-0">
+          <svg viewBox="0 0 24 24" fill="none" class="w-4 h-4" aria-hidden="true"><path d="M12 8v5m0 3.5h.01" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><circle cx="12" cy="12" r="8.5" stroke="currentColor" stroke-width="1.6"/></svg>
+        </div>
+        <div class="text-[12px] leading-relaxed text-slate-600">
+          <p class="font-bold text-slate-800 mb-1">교육 근거와 한계</p>
+          <p>교육시간·내용은 산업안전보건법 시행규칙 별표 4·5(2025.5.30. 개정 반영)와 산업안전보건법·시행령·시행규칙, 산업안전보건기준에 관한 규칙 조문을 근거로 정리했습니다. 법령 개정과 사업장별 기준(설비·물질·지반 등)에 따라 달라질 수 있는 사항은 본문에 “현장 확인 필요”로 표시했습니다.</p>
+          <p class="mt-1.5">이 페이지의 이수 기록은 개인 학습 확인용입니다. 회사 공식 교육 이수 증빙은 사내 교육일지·이수확인서 등 별도 절차로 관리해야 합니다.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 과정 상세 ================= -->
+  <section id="viewCourse" class="hidden">
+    <button onclick="EDU.goCatalog()" class="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-slate-600 hover:text-navy-900 mb-3">
+      <svg viewBox="0 0 24 24" fill="none" class="w-4 h-4" aria-hidden="true"><path d="M14 6l-6 6 6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      과정 목록
+    </button>
+    <div id="courseHead"></div>
+    <div id="autoCertBox" class="hidden mt-4"></div>
+
+    <div class="card p-4 sm:p-5 mt-4">
+      <div class="flex items-center justify-between gap-3 flex-wrap">
+        <h2 class="text-base font-bold text-navy-900">모듈 목록</h2>
+        <div class="flex items-center gap-3">
+          <span id="courseProgressText" class="text-[12px] font-bold text-slate-600 mono">0 / 8</span>
+          <button id="btnCert" onclick="EDU.openCert()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-500 font-bold text-xs transition" disabled>
+            <svg viewBox="0 0 24 24" fill="none" class="w-4 h-4" aria-hidden="true"><path d="M7 4h10v6a5 5 0 11-10 0V4z" stroke="currentColor" stroke-width="1.7"/><path d="M9 18.5l-1 2.5 4-1.6 4 1.6-1-2.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            수료증
+          </button>
+        </div>
+      </div>
+      <div class="prog mt-3" id="courseProgressBarWrap"><span id="courseProgressBar" style="width:0%"></span></div>
+      <div id="moduleList" class="mt-4 space-y-2"></div>
+    </div>
+  </section>
+
+  <!-- ================= 모듈 학습 ================= -->
+  <section id="viewModule" class="hidden">
+    <div class="flex items-center justify-between gap-3 mb-3">
+      <button onclick="EDU.backToCourse()" class="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-slate-600 hover:text-navy-900">
+        <svg viewBox="0 0 24 24" fill="none" class="w-4 h-4" aria-hidden="true"><path d="M14 6l-6 6 6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span id="backCourseLabel">과정으로</span>
+      </button>
+      <span id="modProgressLabel" class="text-[12px] font-bold text-slate-500 mono"></span>
+    </div>
+    <div id="modHead"></div>
+    <div id="modBody" class="mt-4 space-y-3"></div>
+    <div id="quizWrap" class="mt-4"></div>
+
+    <div class="card p-4 sm:p-5 mt-4 flex items-center justify-between gap-2 flex-wrap">
+      <button id="btnPrevModule" onclick="EDU.prevModule()" class="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-700 font-bold text-xs transition">
+        <svg viewBox="0 0 24 24" fill="none" class="w-4 h-4" aria-hidden="true"><path d="M14 6l-6 6 6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        이전 모듈
+      </button>
+      <div class="flex items-center gap-2">
+        <button id="btnComplete" onclick="EDU.completeModule()" class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-white font-bold text-xs shadow-lg shadow-orange-600/20 transition">
+          <svg viewBox="0 0 24 24" fill="none" class="w-4 h-4" aria-hidden="true"><path d="M6 12.5l4 4 8-8.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          학습 완료
+        </button>
+        <button id="btnNextModule" onclick="EDU.nextModule()" class="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-navy-900 hover:bg-navy-800 text-white font-bold text-xs transition">
+          다음 모듈
+          <svg viewBox="0 0 24 24" fill="none" class="w-4 h-4" aria-hidden="true"><path d="M10 6l6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 수료증 ================= -->
+  <section id="viewCert" class="hidden">
+    <button onclick="EDU.backFromCert()" class="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-slate-600 hover:text-navy-900 mb-3">
+      <svg viewBox="0 0 24 24" fill="none" class="w-4 h-4" aria-hidden="true"><path d="M14 6l-6 6 6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      돌아가기
+    </button>
+
+    <div id="certPicker" class="hidden">
+      <h2 class="text-lg font-bold text-navy-900 mb-3">내 수료증</h2>
+      <div id="certHistory" class="space-y-2"></div>
+    </div>
+
+    <div id="certIssue" class="hidden">
+      <div class="card p-4 sm:p-5">
+        <div class="flex flex-wrap items-center gap-2 mb-2">
+          <h2 class="text-base font-bold text-navy-900">수료증 발급</h2>
+          <span id="certCourseBadge" class="chip bg-amber-100 text-amber-800 border border-amber-200"></span>
+        </div>
+        <p id="certIssueNote" class="text-[12px] text-slate-500 leading-relaxed"></p>
+        <div class="mt-3 grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-2">
+          <div>
+            <label for="certName" class="block text-[11px] font-bold text-slate-500 mb-1">수료자 이름</label>
+            <input id="certName" type="text" class="fld" maxlength="30" placeholder="이름을 입력하세요" autocomplete="name">
+          </div>
+          <div class="flex items-end">
+            <button onclick="EDU.issueCert()" class="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-navy-900 hover:bg-navy-800 text-white font-bold text-xs transition">
+              수료증 만들기
+            </button>
+          </div>
+        </div>
+        <p class="mt-2 text-[11px] text-slate-400">이름은 수료증 표시에만 쓰이며, 서버에 저장하지 않습니다. 브라우저에만 보관됩니다.</p>
+      </div>
+
+      <div id="certPreviewBox" class="mt-4 hidden">
+        <div class="card p-3 sm:p-4">
+          <div class="flex items-center justify-between gap-2 flex-wrap mb-3">
+            <span class="text-[12px] font-bold text-slate-600">미리보기 · A4 가로 1장</span>
+            <div class="flex items-center gap-2">
+              <button onclick="EDU.printCert()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-white font-bold text-xs shadow-lg shadow-orange-600/20 transition">
+                <svg viewBox="0 0 24 24" fill="none" class="w-4 h-4" aria-hidden="true"><path d="M7 9V4h10v5" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><rect x="4" y="9" width="16" height="7" rx="1.6" stroke="currentColor" stroke-width="1.8"/><path d="M7 14h10v6H7z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+                인쇄 / PDF 저장
+              </button>
+              <button onclick="EDU.closeCertPreview()" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-600 font-bold text-xs transition">닫기</button>
+            </div>
+          </div>
+          <div class="cert-wrap"><div id="certPreview"></div></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer class="border-t border-slate-200 bg-white mt-10 print-hide">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs text-slate-500">
+    <div>
+      <p class="font-semibold text-slate-700">HSE Insight Hub · 안전보건교육 LMS</p>
+      <p class="mt-0.5">산업안전보건법 제29조 · 시행규칙 제26조 · 별표 4·5 기준</p>
+    </div>
+    <div class="text-[11px] leading-relaxed sm:text-right">
+      <p>본 콘텐츠는 법령 원문을 요약한 교육 자료이며 법적 판단을 대신하지 않습니다.</p>
+      <p>개정 법령과 사업장 기준을 함께 확인하세요.</p>
+    </div>
+  </div>
+</footer>
+
+<div id="printRoot"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<script src="js/edu-data.js?v=20261211-1"></script>
+<script src="js/edu.js?v=20261211-1"></script>
+</body>
+</html>
