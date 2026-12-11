@@ -2691,12 +2691,22 @@ async function answer(question) {
       산정식: 'R = C1/T1 + C2/T2 + … + Cn/Tn 이 1 이상이면 대상(별표 13 비고 7)'
     } : undefined,
     내장엔진근거: { headline: out.answer.headline, bullets: (out.answer.bullets || []).slice(0, 6) }
-  }, out.answer, env ? '자격·선임 기준 질문입니다. 사업장 규모(1~5종)별 자격기준은 <근거> 별표원문의 행을 그대로 옮겨 표로 정리하고, <근거>에 없는 세부 요건은 네가 아는 현행 법령 기준으로 보충하되 "(일반 법령 기준 · 적용 전 원문 확인 권장)"을 붙이세요.' : '');
+  }, out.answer, psmArt
+    ? 'PSM 제출 대상 질문입니다. 업종 목록은 <근거>의 PSM_확정목록.대상업종 8개를 이름·순서 그대로 빠짐없이 나열하고, 항목을 더하거나 빼지 마세요. 별표 13 규정량도 <근거>에 있는 값만 쓰세요.'
+    : (env ? '자격·선임 기준 질문입니다. 사업장 규모(1~5종)별 자격기준은 <근거> 별표원문의 행을 그대로 옮겨 표로 정리하고, <근거>에 없는 세부 요건은 네가 아는 현행 법령 기준으로 보충하되 "(일반 법령 기준 · 적용 전 원문 확인 권장)"을 붙이세요.' : ''));
 
   if (g && g.markdown) {
     out.answer.markdown = g.markdown;
     /* PSM 대상 목록은 LLM 출력과 무관하게 확정 목록을 항상 뒤에 붙인다(호출마다 다른 목록 방지) */
-    if (psmArt) out.answer.markdown = out.answer.markdown.replace(/\s+$/, '') + '\n' + psmMarkdown(psmArt);
+    if (psmArt) {
+      let md = out.answer.markdown.replace(/\s+$/, '');
+      /* 본문이 업종을 빠뜨렸으면 어느 목록이 기준인지 먼저 밝힌다 */
+      const missing = (psmArt.targets || []).filter((t) => t.code && md.indexOf(t.code) < 0);
+      if (missing.length) {
+        md = '※ 본문의 업종 목록이 법령 원문과 다를 수 있습니다. 아래 「PSM 제출 대상 업종 — 확정 목록」 8개 업종이 기준입니다.\n\n' + md;
+      }
+      out.answer.markdown = md + '\n' + psmMarkdown(psmArt);
+    }
     out.engine = 'gemini';
     out.llm = { provider: 'gemini', model: g.model, ms: g.ms, truncated: !!g.truncated };
   } else {
