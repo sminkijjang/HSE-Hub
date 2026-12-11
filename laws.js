@@ -1088,6 +1088,13 @@ const HL = (function () {
   }
 
   /* ② 국내 법령 [법적 의무] */
+  /* 개념 검색에서 그 제도를 다루지 않는 조문(예: PSM 대상 검색에 딸려오는 안전인증·MSDS·건강진단 조문)을 뺀다 */
+  const CONCEPT_TITLE_FILTERS = [
+    { re: /^(?=.*(?:PSM|공정안전))(?=.*(?:대상|업종|적용|해당|보유\s*설비|규정\s*량))/i, keep: /공정안전|PSM/i },
+    { re: /화학사고\s*예방\s*관리\s*계획서|장외\s*영향\s*평가/, keep: /화학사고|취급시설|공정안전보고서/ },
+    { re: /밀폐\s*공간[\s\S]*(?:산소|적정\s*공기|농도)|산소\s*농도[\s\S]*밀폐/, keep: /밀폐|산소|환기|감시인/ }
+  ];
+
   function domAll(m) {
     const ld = liveDom(m.q);
     const liveByKey = {};
@@ -1122,6 +1129,12 @@ const HL = (function () {
         source: 'live', keyClauses: x.keyClauses || [], figures: x.figures || [], note: '', score: x.score
       });
     });
+    /* 개념 검색 — 제목이 그 제도와 무관한 조문은 뺄다 */
+    const cf = CONCEPT_TITLE_FILTERS.find((c) => c.re.test(String(m.q || '')));
+    if (cf) {
+      const rel = rows.filter((r) => cf.keep.test(String(r.title || '')));
+      if (rel.length) rows = rel;
+    }
     /* 법령명+조문번호를 지정한 검색 — 그 법령(법·시행령·시행규칙)의 요청 조문과 그 조문을 인용한 조문만 남긴다.
        (예전에는 '산업안전보건법 제29조'에 도시가스사업법·건설기계관리법 제29조가 같이 쏬였다) */
     const tgt = lawTarget(m.q);
