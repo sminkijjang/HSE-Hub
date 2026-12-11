@@ -2484,6 +2484,10 @@ async function answer(question) {
     (pst.prevention || []).slice(0, 3).forEach((x) => bullets.push(x));
     (pst.practice || []).slice(0, 1).forEach((x) => bullets.push(x));
     (pst.cases || []).slice(0, 1).forEach((c) => { if (c && c.note) bullets.push(c.note); });
+  } else if (CCA_PLAN_RE.test(q) && !/사례|건수|최근|발생|목록/.test(q)) {
+    /* 화학사고예방관리계획서 제도 질문(주체·군·절차·차이)은 사고 사례보다 먼저 제도 요약으로 답한다 */
+    headline = '화학사고예방관리계획서는 화학물질관리법 제23조·시행규칙 제19조에 따른 제도로, 2021년 4월 1일부터 기존 장외영향평가서를 대체했습니다. '
+      + '유해화학물질 취급시설 검사 개시일 60일 이전까지 화학물질안전원장에게 제출하고, 취급량에 따라 1군(상위 규정수량 이상, 주요취급시설 — 적합통보 후 5년마다 재제출)과 2군(하위 이상~상위 미만)으로 구분합니다.';
   } else if (accidentFirst) {
     const a0 = accidents[0];
     const types = [...new Set(accidents.map((a) => a.type))].join('·');
@@ -2502,10 +2506,6 @@ async function answer(question) {
     headline = MIXTURE_RE.test(q)
       ? `작용이 유사한 물질이 함께 있으면 각 물질의 노출기준 대비 농도비 C/L을 더한 값(Σ C/L)이 1을 넘는지로 판단합니다. ${chems.length > 1 ? chems.map((c) => c.name).join('·') + '의' : '질문한 물질의'} 기준은 ${bits}입니다.`
       : `${chems.map((c) => c.name).join('·')}의 노출기준은 ${bits}입니다.`;
-  } else if (CCA_PLAN_RE.test(q)) {
-    /* 화학사고예방관리계획서 질문에 '화관법·산안법·화평법 3중 구조' 같은 일반론을 첫 문장으로 쓰지 않는다 */
-    headline = '화학사고예방관리계획서는 화학물질관리법 제23조·시행규칙 제19조에 따른 제도로, 2021년 4월 1일부터 기존 장외영향평가서를 대체했습니다. '
-      + '유해화학물질 취급시설 검사 개시일 60일 이전까지 화학물질안전원장에게 제출하고, 취급량에 따라 1군(상위 규정수량 이상, 주요취급시설 — 적합통보 후 5년마다 재제출)과 2군(하위 이상~상위 미만)으로 구분합니다.';
   } else if (!focus && topics.length && topics[0].headline) {
     headline = topics[0].headline;
   } else if (health && legal.length) {
