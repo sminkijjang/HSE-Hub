@@ -388,8 +388,8 @@ def hookline(seed, salt, cores):
     """도입 문장 — attention + core 조합으로 슬라이드마다 다른 첫 문장."""
     core = pick(seed, salt + 'c', cores)
     pre = pick(seed, salt + 'a', ATTN)
-    if pre.rstrip().endswith('자,') and core.startswith('자,'):
-        pre = ''
+    if pre and '자,' in pre and core.startswith('자,'):
+        core = core[2:].lstrip()
     return pre + core
 
 
