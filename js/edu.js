@@ -25,7 +25,7 @@
     slide: 0,            // 0..5
     gate: null,
     quiz: null,
-    tts: { on: false, auto: false, autoNext: true, rate: 1, voice: 'hyunsu', engine: '', playId: 0, audio: null, queue: [], idx: 0, blobs: {}, unlocked: false, unlocking: false, silentAt: 0 },
+    tts: { on: false, auto: false, autoNext: true, rate: 1, voice: 'hyunsu', engine: '', playId: 0, audio: null, queue: [], idx: 0, blobs: {}, unlocked: false, unlocking: false, silentAt: 0, script: false, started: false },
     sync: null,          // 음성-화면 싱크 상태(섹션 포커스·자막)
     sb: null, session: null, serverReady: null,
     certDraft: null,
@@ -641,6 +641,8 @@
     $('slideInner').innerHTML = slideHtml(sl, m);
     setupReveal(sl);
     syncNarrVisibility();
+    capCache = { i: -2, spans: null, lens: null };
+    paintSeek(0);
     setTimeout(fitSlide, 40);
     $('pBody').scrollTop = 0;
     syncClear();
@@ -793,6 +795,8 @@
   }
   function closePlayer() {
     state.tts.auto = false;
+    state.tts.script = false;
+    state.tts.started = false;
     cancelAutoNext();
     stopTts();
     if (state.gate && state.gate.timer) clearInterval(state.gate.timer);
@@ -896,20 +900,41 @@
   function prefersReduce() {
     try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; }
   }
-  function paintCaption(i) {
+  /* 하단 자막 — 지금 재생 중인 청크(1~2문장)만 보여 주고, 그 안에서도 오디오가 지나간
+     문장을 노랗게 짚어 준다. 청크가 곧 오디오 한 개이므로 자막과 음성이 어긋나지 않는다. */
+  var capCache = { i: -2, spans: null, lens: null };
+  function captionChunks() {
+    if (state.tts.on && state.tts.queue && state.tts.queue.length) return state.tts.queue;
+    return (state.sync && state.sync.chunks) || [];
+  }
+  function paintCaption(i, frac) {
     var cap = $('pCaption'); if (!cap) return;
-    var sy = state.sync;
-    if (!state.tts.on || !sy || !sy.chunks || !sy.chunks.length || i < 0) { cap.classList.add('hidden'); return; }
+    var chunks = captionChunks();
+    if (!state.tts.on || !chunks.length || i < 0) {
+      cap.classList.add('hidden'); capCache = { i: -2, spans: null, lens: null }; return;
+    }
     cap.classList.remove('hidden');
     var who = $('pCapWho'); if (who) who.textContent = '🎙️ 강사 해설 · ' + voiceKindLabel(state.tts.voice);
-    var cnt = $('pCapCount'); if (cnt) cnt.textContent = (i + 1) + ' / ' + sy.chunks.length;
-    var box = $('pCapText');
-    if (box) {
-      var prev = i > 0 ? sy.chunks[i - 1] : '';
-      box.innerHTML = (prev ? '<span class="prev">…' + esc(prev.slice(-44)) + '</span> ' : '') +
-        '<b>' + esc(sy.chunks[i] || '') + '</b>';
+    var cnt = $('pCapCount'); if (cnt) cnt.textContent = (i + 1) + ' / ' + chunks.length;
+    var box = $('pCapText'); if (!box) return;
+    if (capCache.i !== i) {
+      var cur = chunks[i] || '';
+      var prev = i > 0 ? String(chunks[i - 1] || '') : '';
+      var parts = sentParts(cur).filter(Boolean);
+      if (!parts.length) parts = [cur];
+      var html = (prev ? '<span class="prev">…' + esc(prev.slice(-26)) + '</span> ' : '') +
+        parts.map(function (p) { return '<span class="cs">' + esc(p) + '</span>'; }).join(' ');
+      box.innerHTML = html;
+      capCache = { i: i, spans: box.querySelectorAll('.cs'), lens: parts.map(function (p) { return p.length; }) };
     }
+    if (!capCache.spans || !capCache.spans.length) return;
+    var lens = capCache.lens || [], total = 0;
+    lens.forEach(function (l) { total += l; });
+    var at = Math.max(0, Math.min(total - 1, (frac || 0) * total)), acc = 0, act = 0;
+    for (var k = 0; k < lens.length; k++) { acc += lens[k]; act = k; if (at < acc) break; }
+    for (var j = 0; j < capCache.spans.length; j++) capCache.spans[j].classList.toggle('on', j === act);
   }
+  function paintCaptionProgress(i, frac) { paintCaption(i, frac); }
   function scrollSyncIntoView(el) {
     var body = $('pBody'); if (!body || !el || !el.getBoundingClientRect) return;
     if (state.sync && state.sync.userLock) return;
@@ -942,8 +967,9 @@
     var cap = $('pCaption'); if (cap) cap.classList.add('hidden');
   }
   function setChunkActive(i) {
+    paintCaption(i, 0);
+    paintSeekForChunk(i);
     var sy = state.sync; if (!sy) return;
-    paintCaption(i);
     var text = $('narrText');
     if (text) {
       var spans = text.querySelectorAll('.narr-chunk');
@@ -1005,24 +1031,37 @@
     return h;
   }
   /* 슬라이드 보조 시각자료 — 현장 사진 또는 인라인 SVG 도해 */
+  function svgBlock(key) {
+    if (!key || !window.EDU_DIAGRAM) return '';
+    var info = window.EDU_SVG_INFO ? window.EDU_SVG_INFO(key) : null;
+    var hints = (info && info.hints) ? info.hints : [];
+    return '<div class="svg-block my-3"><div class="svg-wrap">' + window.EDU_DIAGRAM(key) + '</div>' +
+      '<div class="mt-1.5 flex flex-wrap items-center gap-1.5">' +
+      hints.map(function (x) {
+        return '<span class="chip bg-slate-50 text-slate-600 border border-slate-200">' + esc(x) + '</span>';
+      }).join('') +
+      '<button type="button" class="chip bg-white text-slate-600 border border-slate-300 sm:hidden ml-auto" onclick="EDU.zoomSvg(this)" aria-label="도해 확대">🔍 확대</button>' +
+      '</div></div>';
+  }
+  /* 휴대폰에서는 도해를 화면 폭에 맞춰 전부 보여 주고, 필요할 때만 확대해 좌우로 본다 */
+  function zoomSvg(btn) {
+    var wrap = btn && btn.closest ? btn.closest('.svg-block').querySelector('.svg-wrap') : null;
+    if (!wrap) return;
+    var on = wrap.classList.toggle('zoom');
+    btn.textContent = on ? '↩ 전체 보기' : '🔍 확대';
+    if (on) { try { wrap.scrollLeft = 0; } catch (e) { } }
+  }
   function slideVisual(b) {
     if (!b) return '';
     if (b.image) {
       return '<div class="img-wrap my-3"><img src="' + esc(b.image) + '" alt="' + esc(b.caption || '') + '" loading="eager" decoding="async" width="800" height="450">' +
         (b.caption ? '<span class="img-cap">' + esc(b.caption) + '</span>' : '') + '</div>';
     }
-    if (b.svg && window.EDU_DIAGRAM) {
-      var info = window.EDU_SVG_INFO ? window.EDU_SVG_INFO(b.svg) : null;
-      var hints = (info && info.hints) ? info.hints : [];
-      return '<div class="my-3"><div class="svg-wrap">' + window.EDU_DIAGRAM(b.svg) + '</div>' +
-        (hints.length ? '<div class="mt-1.5 flex flex-wrap gap-1.5">' + hints.map(function (x) {
-          return '<span class="chip bg-slate-50 text-slate-600 border border-slate-200">' + esc(x) + '</span>';
-        }).join('') + '</div>' : '') + '</div>';
-    }
+    if (b.svg) return svgBlock(b.svg);
     return '';
   }
 
-  function lectureQuote(sl, b) {
+  function lectureQuoteText(sl, b) {
     var q = '';
     if (sl.kind === 'orient') q = b.focus ? ('오늘의 초점 — ' + b.focus) : ((b.goals || [])[0] || '');
     else if (sl.kind === 'scene') q = b.caption || (b.points || [])[1] || '';
@@ -1032,12 +1071,24 @@
     else q = b.lead || (b.points || [])[0] || (b.criteria && b.criteria[0] ? (b.criteria[0].k + ' — ' + b.criteria[0].v) : '');
     q = String(q || '').replace(/\s+/g, ' ').trim();
     if (q.length > 110) q = q.slice(0, 108).trim() + '…';
+    return q;
+  }
+  function lectureQuote(sl, b) {
+    var q = lectureQuoteText(sl, b);
     if (!q) return '';
     return '<div class="lecture-quote" role="note"><span class="lq-mark" aria-hidden="true">“</span><p>' + esc(q) + '</p></div>';
+  }
+  /* 본문 첫 줄(b.lead)이 위 인용 배너와 같은 문장이면 두 번 쓰지 않는다 */
+  function leadP(b, q) {
+    var t = String((b && b.lead) || '').replace(/\s+/g, ' ').trim();
+    if (!t) return '';
+    if (q && q.slice(0, 16) === t.slice(0, 16)) return '';
+    return '<p class="text-[12px] text-slate-600 leading-relaxed mb-2">' + esc(t) + '</p>';
   }
   function slideHtml(sl, m) {
     var b = sl.board || {};
     var total = m.slides.length;
+    var qtxt = lectureQuoteText(sl, b);
     var head = lectureQuote(sl, b) +
       '<div class="mb-3"><p class="slide-kicker">' + esc((m.title.split(' · ')[0] || '') + ' · 슬라이드 ' + (state.slide + 1) + '/' + total) + '</p>' +
       '<h2 class="slide-title">' + esc(sl.title) + '</h2></div>';
@@ -1060,12 +1111,12 @@
           return '<div class="flex items-start gap-1.5 text-[10.5px] leading-snug ' + (i === 0 ? 'text-amber-800 font-bold' : 'text-slate-500') + '"><span class="mono shrink-0">' + (i + 1) + '.</span><span>' + esc(t) + '</span></div>';
         }).join('') + '</div></div>';
     } else if (sl.kind === 'law') {
-      if (b.lead) body += '<p class="text-[12px] text-slate-600 leading-relaxed mb-2">' + esc(b.lead) + '</p>';
+      body += leadP(b, qtxt);
       body += '<div class="space-y-2">' + (b.articles || []).map(lawBox).join('') + '</div>';
       if (b.sanction) body += '<div class="em-box mt-3"><p class="board-h mb-1">위반 시 법적 쟁점</p><p class="text-[11.5px] text-orange-900 leading-relaxed">' + esc(b.sanction) + '</p></div>';
       if (b.note) body += '<p class="mt-2 text-[10.5px] text-slate-400 leading-relaxed">' + esc(b.note) + '</p>';
     } else if (sl.kind === 'tech') {
-      if (b.lead) body += '<p class="text-[12px] text-slate-600 leading-relaxed mb-2">' + esc(b.lead) + '</p>';
+      body += leadP(b, qtxt);
       body += tbl(['항목', '기준·수치', '근거'], (b.criteria || []).map(function (c) { return [c.k, c.v, c.b]; }));
       if (b.guides && b.guides.length) {
         body += '<div class="mt-3"><p class="board-h mb-1.5">KOSHA GUIDE</p><div class="flex flex-wrap gap-1.5">' +
@@ -1080,7 +1131,7 @@
       }).join('') + '</div>';
       if (b.components && b.components.length) body += '<div class="mt-3">' + tbl(['설비·구역', '역할', '주요 위험'], b.components.map(function (c) { return [c.n, c.r, c.k]; })) + '</div>';
     } else if (sl.kind === 'mech1') {
-      if (b.lead) body += '<p class="text-[12px] text-slate-600 leading-relaxed mb-2">' + esc(b.lead) + '</p>';
+      body += leadP(b, qtxt);
       body += '<div class="space-y-2">' + (b.items || []).map(function (it, i) {
         return '<div class="card p-3" data-sync><p class="text-[13px] font-black text-navy-900">' + (i + 1) + '. ' + esc(it.n) + '</p>' +
           '<p class="text-[12px] text-slate-600 leading-relaxed mt-1">' + esc(it.body) + '</p>' +
@@ -1091,19 +1142,19 @@
           (i < b.chain.length - 1 ? '<span class="text-amber-500 font-black">→</span>' : '') + '</div>';
       }).join('') + '</div>';
     } else if (sl.kind === 'mech2') {
-      if (b.lead) body += '<p class="text-[12px] text-slate-600 leading-relaxed mb-2">' + esc(b.lead) + '</p>';
+      body += leadP(b, qtxt);
       body += '<p class="board-h mb-1.5">인적 오류 요인</p>' + tbl(['요인', '현장 양상'], (b.human || []).map(function (x) { return [x.f, x.b]; }));
       body += '<p class="board-h mt-3 mb-1.5">작업환경 악화 요인</p>' + tbl(['요인', '영향'], (b.env || []).map(function (x) { return [x.f, x.b]; }));
       if (b.trap) body += '<div class="em-box mt-3"><p class="text-[11.5px] text-orange-900 leading-relaxed"><b>함정</b> · ' + esc(b.trap) + '</p></div>';
     } else if (sl.kind === 'diagram') {
-      body += '<div class="svg-wrap">' + (window.EDU_DIAGRAM ? window.EDU_DIAGRAM(b.diagram || '') : '') + '</div>';
+      body += svgBlock(b.diagram || '');
       if (b.bullets) body += '<div class="mt-2.5 space-y-1.5">' + b.bullets.map(function (p) {
         return '<div class="pt"><span class="text-sky-600 font-black shrink-0">›</span><span>' + esc(p) + '</span></div>';
       }).join('') + '</div>';
       if (b.table) body += '<div class="mt-3"><p class="board-h mb-1.5">핵심 수치·한계 기준표</p>' + tbl(b.table.head, b.table.rows) + '</div>';
-      body += '<p class="mt-1.5 text-[10.5px] text-slate-400 sm:hidden">도해가 잘리면 좌우로 넘겨서 보세요.</p>';
+      body += '<p class="mt-1.5 text-[10.5px] text-slate-400 sm:hidden">도해는 화면 폭에 맞춰 표시됩니다. 글자가 작으면 🔍 확대를 눌러 주세요.</p>';
     } else if (sl.kind === 'pre' || sl.kind === 'during' || sl.kind === 'after') {
-      if (b.lead) body += '<p class="text-[12px] text-slate-600 leading-relaxed mb-2">' + esc(b.lead) + '</p>';
+      body += leadP(b, qtxt);
       body += slideVisual(b);
       if (b.rules) body += '<div class="space-y-1.5 mb-2">' + b.rules.map(function (r) {
         return '<div class="pt"><span class="text-amber-500 font-black shrink-0">▪</span><span>' + esc(r) + '</span></div>';
@@ -1128,7 +1179,7 @@
         return '<li class="pt"><span class="text-sky-600 font-black shrink-0">›</span><span>' + esc(p) + '</span></li>';
       }).join('') + '</ul></div>';
     } else if (sl.kind === 'ppe') {
-      if (b.lead) body += '<p class="text-[12px] text-slate-600 leading-relaxed mb-2">' + esc(b.lead) + '</p>';
+      body += leadP(b, qtxt);
       body += slideVisual(b);
       body += tbl(['보호구', '선정 기준', '점검'], (b.ppe || []).map(function (p) { return [p.n, p.s, p.c]; }));
       if (b.inst) body += '<div class="mt-3">' + tbl(['계측기', '용도', '점검'], b.inst.map(function (p) { return [p.n, p.u, p.c]; })) + '</div>';
@@ -1146,7 +1197,7 @@
       if (b.stop) body += '<div class="mt-2 em-box"><p class="text-[12px] font-black text-orange-900">작업중지권 · ' + esc(b.stop.t) + '</p><p class="text-[11.5px] text-orange-900 leading-relaxed mt-1">' + esc(b.stop.o) + '</p><p class="text-[11.5px] font-bold mt-1">' + esc(b.stop.l) + '</p></div>';
       body += slideVisual(b);
     } else if (sl.kind === 'practice') {
-      if (b.lead) body += '<p class="text-[12px] text-slate-600 leading-relaxed mb-2">' + esc(b.lead) + '</p>';
+      body += leadP(b, qtxt);
       body += slideVisual(b);
       if (b.emerg) body += '<div class="em-box"><p class="board-h mb-1.5">비상조치 순서</p><ol class="list-decimal pl-4 space-y-1 text-[11.5px] text-orange-900">' + b.emerg.map(function (p) { return '<li>' + esc(p) + '</li>'; }).join('') + '</ol></div>';
       if (b.report) body += '<div class="mt-2 card p-3"><p class="board-h mb-1.5">보고체계</p><ul class="space-y-1">' + b.report.map(function (p) {
@@ -1277,28 +1328,46 @@
     if (start < s.length) parts.push(s.slice(start).trim());
     return parts.filter(Boolean);
   }
+  /* 자막 한 덩어리 길이. 한 청크를 1~2문장(최대 92자)으로 묶어 두면 하단 자막에
+     '지금 말하는 문장'만 남고, 오디오 태그 하나가 곧 그 문장이라 싱크가 어긋나지 않는다.
+     (예전에는 400자씩 묶어 한 화면에 네댓 문장이 한꺼번에 떠서 지금 말하는 문장과 달랐다) */
+  var CHUNK_MAX = 92;
+  /* 너무 긴 문장은 쉼표·접속어에서 한 번 더 끊어 자막이 두 줄을 넘지 않게 한다. */
+  function softParts(p, max) {
+    var out = [], rest = String(p || '').trim();
+    while (rest.length > max) {
+      var win = rest.slice(0, max + 26), cut = -1, m;
+      var re = /[,·、]\s|\s(?:그리고|또는|하지만|그런데|즉|및|먼저|다음으로|마지막으로)\s/g;
+      while ((m = re.exec(win))) cut = m.index + m[0].length;
+      if (cut < max * 0.45) { var sp = win.lastIndexOf(' ', max); cut = sp > max * 0.5 ? sp + 1 : max; }
+      out.push(rest.slice(0, cut).trim()); rest = rest.slice(cut).trim();
+    }
+    if (rest) out.push(rest);
+    return out;
+  }
   function narrationChunks(txt) {
     var s = String(txt || '').replace(/\s+/g, ' ').trim();
     if (!s) return [];
-    var out = [], buf = '';
-    // 첫 청크는 짧게(90자 이내) 잡아 첫 소리가 빨리 나게 하고, 이후는 188자씩 묶는다
+    var parts = [];
     sentParts(s).forEach(function (p) {
-      p = p.trim(); if (!p) return;
+      softParts(p, CHUNK_MAX).forEach(function (q) { if (q) parts.push(q); });
+    });
+    var chunks = [], buf = '';
+    parts.forEach(function (p) {
       if (!buf) { buf = p; return; }
-      var cap = out.length === 0 ? 130 : 400;
-      if ((buf + ' ' + p).length > cap) { out.push(buf); buf = p; } else { buf += ' ' + p; }
+      if ((buf + ' ' + p).length > CHUNK_MAX) { chunks.push(buf); buf = p; } else { buf += ' ' + p; }
     });
-    if (buf) out.push(buf);
-    var chunks = [];
-    out.forEach(function (c) {
-      while (c.length > 450) {
-        var cut = c.lastIndexOf(' ', 450);
-        if (cut < 120) { cut = c.indexOf(' ', 450); if (cut < 0) cut = c.length; }
-        chunks.push(c.slice(0, cut).trim()); c = c.slice(cut).trim();
-      }
-      if (c) chunks.push(c);
-    });
+    if (buf) chunks.push(buf);
     return chunks.filter(Boolean);
+  }
+  /* 청크가 나레이션 원문의 몇 번째 글자에서 시작하는지 — 자막·순차 등장 위치 계산의 기준 */
+  function chunkStarts(narration, chunks) {
+    var s = String(narration || '').replace(/\s+/g, ' ').trim(), pos = 0, out = [];
+    (chunks || []).forEach(function (c) {
+      var i = s.indexOf(c, pos); if (i < 0) i = Math.min(pos, Math.max(0, s.length - 1));
+      out.push(i); pos = i + c.length;
+    });
+    return out;
   }
   // 기기 음성(speechSynthesis)으로 말할 때의 약어·기호 발음 정규화.
   // 서버(/api/edu-tts)도 같은 규칙으로 한 번 더 정리하므로 여기서는 기기 음성용으로만 쓴다.
@@ -1377,58 +1446,121 @@
       if (z < 0.995) inner.style.zoom = z.toFixed(3);
     }
   }
+  /* 각 항목이 ‘실제로 설명되는 문장’을 찾아, 그 문장이 시작되는 순간 등장시킨다.
+     문장 단위로 단어 겹임을 세고, 앞뒤 항목의 순서를 지키며, 못 찾은 항목은 사이에 고르게 끼운다. */
+  function sentUnits(narration) {
+    var s = String(narration || '').replace(/\s+/g, ' ').trim();
+    var raw = [], pos = 0;
+    sentParts(s).forEach(function (p) {
+      var i = s.indexOf(p, pos); if (i < 0) i = pos;
+      raw.push({ text: p, off: i });
+      pos = i + p.length;
+    });
+    var out = [];
+    raw.forEach(function (u) {
+      var last = out[out.length - 1];
+      if (last && (last.text.length < 16 || u.text.length < 12) && (last.text.length + u.text.length) <= 64) last.text += ' ' + u.text;
+      else out.push({ text: u.text, off: u.off });
+    });
+    return out;
+  }
   function setupReveal(sl) {
     state.reveal = null;
     var root = $('slideInner'); if (!root || !sl) return;
-    if ((state.gate && state.gate.review) || sl.kind === 'quiz') return;
-    if (!state.tts.on && !state.tts.auto) return;      /* 음성을 끈 상태면 처음부터 전부 표시 */
+    if (sl.kind === 'quiz') return;
+    /* 음성을 켜기 전(정지 상태)에는 교안을 다 펼쳐 두고, 재생이 시작되면
+       1번 항목부터 다시 차례로 등장시킨다. 복습으로 다시 듣는 교시도 똑같이 적용된다. */
+    if (!(state.tts.on || state.tts.auto)) return;
     var narration = String(sl.narration || '').replace(/\s+/g, ' ').trim();
     if (narration.length < 60) return;
+    var sents = sentUnits(narration);
+    if (sents.length < 2) return;
     var all = [].slice.call(root.querySelectorAll(REVEAL_SEL));
-    var norm = function (t) { return String(t || '').replace(/[^가-힣0-9A-Za-z]/g, ''); };
-    var nNarr = norm(narration);
     var units = [];
     all.forEach(function (el) {
       if (el.closest('.narr')) return;
       if (units.some(function (u) { return u.el.contains(el) || el.contains(u.el); })) return;
-      var key = norm(el.textContent).slice(0, 12);
-      var idx = key.length >= 4 ? nNarr.indexOf(key) : -1;
-      units.push({ el: el, off: idx >= 0 ? Math.round(narration.length * idx / Math.max(1, nNarr.length)) : -1 });
+      units.push({ el: el });
     });
     if (units.length < 2) return;
-    var n = units.length, span = narration.length;
-    for (var i = 0; i < n; i++) {
-      if (units[i].off < 0) units[i].off = Math.round(span * i / n);   /* 못 찾으면 순서대로 고르게 */
+    var st = sents.map(function (x) { return syncTokens(x.text); });
+    var last = 0;
+    units.forEach(function (u) {
+      var toks = syncTokens(u.el.textContent || '');
+      var best = -1, bs = 0.99;
+      for (var i = last; i < sents.length; i++) {
+        var sc = syncOverlap(toks, st[i]);
+        if (sc > bs) { bs = sc; best = i; }
+      }
+      u.si = best;
+      if (best >= 0) last = best;
+    });
+    /* 짝을 못 찾은 항목은 앞뒤에서 찾은 문장 사이에 순서대로 끼워 넣는다 */
+    var n = units.length, idx = 0, LIM = sents.length - 1;
+    while (idx < n) {
+      if (units[idx].si >= 0) { idx++; continue; }
+      var j = idx;
+      while (j < n && units[j].si < 0) j++;
+      var a = idx > 0 ? units[idx - 1].si : -1;
+      var b = j < n ? units[j].si : -1;
+      var cnt = j - idx;
+      for (var g = 0; g < cnt; g++) {
+        var t;
+        if (a >= 0 && b >= 0) t = a + Math.round((b - a) * (g + 1) / (cnt + 1));
+        else if (a >= 0) t = a + 1 + g;
+        else if (b >= 0) t = b - cnt + g;
+        else t = Math.round((idx + g + 1) * sents.length / (n + 1)) - 1;
+        units[idx + g].si = Math.max(0, Math.min(LIM, t));
+      }
+      idx = j;
     }
-    units.sort(function (a, b) { return a.off - b.off; });
-    var offsets = [], acc = 0;
-    narrationChunks(narration).forEach(function (c) { offsets.push(acc); acc += c.length + 1; });
-    units.forEach(function (u) { u.el.classList.add('rv'); });
-    state.reveal = { units: units, chunks: narrationChunks(narration), offsets: offsets };
+    var off = -1;
+    var pv = -1;
+    units.forEach(function (u) {
+      var si = Math.max(0, Math.min(LIM, u.si));
+      if (si <= pv) si = Math.min(LIM, pv + 1);      /* 한 문장에 몰리면 다음 문장으로 하나씩 흘린다 */
+      u.si = si; pv = si;
+      var o = sents[si].off;
+      if (o < off) o = off;
+      u.off = o; off = o;
+      u.el.classList.add('rv');
+    });
+    /* 첫 항목은 강의가 시작되면 바로 보이게 한다(첫 문장이 인사말인 경우가 많다) */
+    if (units.length) units[0].off = 0;
+    var chunks = narrationChunks(narration);
+    state.reveal = { units: units, sents: sents, chunks: chunks, starts: chunkStarts(narration, chunks), pos: -1 };
   }
   function revealToOffset(pos) {
     var r = state.reveal; if (!r) return;
-    var best = -1;
-    r.units.forEach(function (u, k) { if (u.off <= pos + 1) best = k; });
-    if (best < 0) return;
-    for (var k = 0; k <= best; k++) r.units[k].el.classList.add('in');
-    r.units.forEach(function (u) { u.el.classList.remove('cur'); });
-    r.units[best].el.classList.add('cur');
+    if (r.pos === pos) return;
+    r.pos = pos;
+    var last = -1;
+    for (var k = 0; k < r.units.length; k++) {
+      var u = r.units[k];
+      if (u.off <= pos + 1) {
+        if (!u.el.classList.contains('in')) u.el.classList.add('in');
+        last = k;
+      } else if (u.el.classList.contains('in')) {
+        u.el.classList.remove('in');        /* 뒤로 되감으면 아직 차례가 아닌 항목은 다시 숨긴다 */
+      }
+    }
+    for (var j = 0; j < r.units.length; j++) r.units[j].el.classList.toggle('cur', j === last);
   }
   function revealToChunk(i) {
     var r = state.reveal; if (!r) return;
-    revealToOffset(r.offsets[i] || 0);
+    revealToOffset((r.starts && r.starts[i]) || 0);
   }
   /* 같은 청크 안에서도 문장이 진행되는 만큼 한 줄씩 등장시킨다(오디오 진행률 기반). */
   function revealChunkProgress(i, frac) {
     var r = state.reveal; if (!r) return;
-    var start = r.offsets[i] || 0;
+    var start = (r.starts && r.starts[i]) || 0;
     var len = String(r.chunks[i] || '').length;
-    revealToOffset(start + len * Math.max(0, Math.min(1, frac || 0)));
+    revealToOffset(start + Math.round(len * Math.max(0, Math.min(1, frac || 0))));
   }
   function revealAll() {
     var r = state.reveal; if (!r) return;
     r.units.forEach(function (u) { u.el.classList.add('in'); u.el.classList.remove('cur'); });
+    r.pos = -1;
   }
 
   /* ---------------- 관련 공단 유튜브 영상 ---------------- */
@@ -1501,7 +1633,13 @@
     a.ontimeupdate = function () {
       if (playId !== state.tts.playId || !state.tts.on || state.tts.idx !== i) return;
       var d = a.duration;
-      if (d && isFinite(d) && d > 0) revealChunkProgress(i, a.currentTime / d);
+      if (d && isFinite(d) && d > 0) {
+        var f = a.currentTime / d;
+        revealChunkProgress(i, f);
+        paintCaptionProgress(i, f);
+        var tl = ttsTimeline();
+        if (tl) paintSeek((tl.starts[i] + String(tl.chunks[i] || '').length * f) / tl.total);
+      }
     };
     var pr = null;
     try { pr = a.play(); } catch (e) { speechFallback(playId, false); return; }
@@ -1512,6 +1650,7 @@
       });
     }
     ttsPrefetch(playId, i + 1);
+    ttsPrefetch(playId, i + 2);
   }
   function finishTts(playId, complete) {
     if (playId !== state.tts.playId) return;
@@ -1624,7 +1763,7 @@
     speakCurrent(true);
   }
 
-  function speakCurrent(quiet) {
+  function speakCurrent(quiet, startIdx) {
     var sl = seqModule() && seqModule().slides[state.slide];
     var chunks = narrationChunks((sl && sl.narration) || '');
     var box = $('narrBox');
@@ -1636,10 +1775,12 @@
     }
     state.tts.playId = (state.tts.playId || 0) + 1;
     var playId = state.tts.playId;
+    var at = Math.max(0, Math.min(chunks.length - 1, parseInt(startIdx, 10) || 0));
     state.tts.on = true;
+    state.tts.started = true;
     state.tts.engine = 'audio';
     state.tts.queue = chunks;
-    state.tts.idx = 0;
+    state.tts.idx = at;
     ttsClearBlobs();
     if (box) box.classList.add('playing');
     updateTtsBtn();
@@ -1654,8 +1795,8 @@
       state.tts.silentAt = Date.now();
       try { a.src = TTS_SILENT; var p0 = a.play(); if (p0 && p0.catch) p0.catch(function () { }); } catch (e) { state.tts.unlocking = false; state.tts.silentAt = 0; }
     }
-    playChunk(playId, 0);
-    ttsPrefetch(playId, 1);
+    playChunk(playId, at);
+    ttsPrefetch(playId, at + 1);
   }
   function stopTts(opts) {
     if (!(opts && opts.keepReveal)) revealAll();
@@ -1749,11 +1890,27 @@
     var box = $('narrBox'); if (!box) return;
     var sl = seqModule() && seqModule().slides[state.slide];
     var hasNarr = !!(sl && sl.narration && String(sl.narration).trim());
-    /* 음성 재생 중(tts.on) 또는 자동재생 모드(tts.auto)에는 본문 해설 박스를 완전히 숨기고
-       하단 자막 바(#pCaption)만 보여 준다. 일시정지하면 다시 표시한다. */
-    var playing = !!state.tts.on || (!!state.tts.auto && hasNarr);
-    box.classList.toggle('tts-hide', playing);
-    box.setAttribute('aria-hidden', playing ? 'true' : 'false');
+    /* 음성을 한 번이라도 시작하면 본문 대본 상자는 숨긴다(재생·일시정지 무관).
+       대본이 필요할 때만 자막 바의 📜 대본 버튼으로 연다. */
+    var hide = hasNarr && !state.tts.script && !!state.tts.started;
+    box.classList.toggle('tts-hide', hide);
+    box.setAttribute('aria-hidden', hide ? 'true' : 'false');
+    var sb = $('pCapScript');
+    if (sb) {
+      sb.textContent = state.tts.script ? '📜 대본 접기' : '📜 대본';
+      sb.setAttribute('aria-pressed', state.tts.script ? 'true' : 'false');
+      sb.classList.toggle('on', !!state.tts.script);
+    }
+  }
+  function toggleScript() {
+    state.tts.script = !state.tts.script;
+    if (!state.tts.script) state.tts.started = true;      /* 대본 접기 = 다시 숨김 */
+    syncNarrVisibility();
+    if (state.tts.script) {
+      var box = $('narrBox');
+      if (box) { var t = $('narrText'); if (t && t.scrollIntoView) t.scrollIntoView({ block: 'nearest' }); }
+      toast('강사 해설 대본을 폅니다. 다시 누르면 접습니다.', 'ok');
+    }
   }
   function updateTtsBtn() {
     syncNarrVisibility();
@@ -1781,6 +1938,86 @@
     }
     var h = $('ttsHint');
     if (h) h.textContent = state.tts.auto ? '자동 재생 중 — 슬라이드를 넘기면 이어서 재생됩니다' : '음성 정지 — 슬라이드를 넘겨도 재생하지 않습니다';
+  }
+
+  /* ---------------- 해설 시크바 — 복습·통과 슬라이드에서 문장 단위로 이동 ---------------- */
+  function seekAllowed() {
+    if (state.settings.mode === 'preview') return true;
+    var g = state.gate; if (!g) return false;
+    return !!g.review || !!(g.passed && g.passed[state.slide]);
+  }
+  function ttsTimeline() {
+    var sl = seqModule() && seqModule().slides[state.slide];
+    var chunks = narrationChunks((sl && sl.narration) || '');
+    if (!chunks.length) return null;
+    var starts = [], total = 0;
+    chunks.forEach(function (c) { starts.push(total); total += c.length; });
+    return { chunks: chunks, starts: starts, total: Math.max(1, total) };
+  }
+  function paintSeek(frac) {
+    var row = $('pSeekRow'), fill = $('pSeekFill'), knob = $('pSeekKnob'), lab = $('pSeekLab'), el = $('pSeek');
+    if (!row) return;
+    var t = ttsTimeline();
+    if (!t) { row.classList.add('hidden'); return; }
+    row.classList.remove('hidden');
+    var f = Math.max(0, Math.min(1, frac || 0));
+    var pct = (f * 100).toFixed(2) + '%';
+    if (fill) fill.style.width = pct;
+    if (knob) knob.style.left = pct;
+    if (el) {
+      var ok = seekAllowed();
+      el.classList.toggle('locked', !ok);
+      el.setAttribute('aria-valuenow', String(Math.round(f * 100)));
+      el.title = ok ? '해설 위치로 이동 (문장 단위)' : '이미 들은 교시(복습)나 통과한 슬라이드에서만 위치를 옮길 수 있습니다';
+    }
+    if (lab) lab.textContent = state.tts.on ? ((state.tts.idx + 1) + '/' + t.chunks.length) : ('해설 ' + t.chunks.length + '문장');
+  }
+  function paintSeekForChunk(i) {
+    var t = ttsTimeline(); if (!t) return;
+    var k = Math.max(0, Math.min(t.chunks.length - 1, i));
+    paintSeek((t.starts[k] || 0) / t.total);
+  }
+  function seekToChunk(k) {
+    if (!seekAllowed()) { toast('이미 들은 교시(복습)·통과한 슬라이드에서만 위치를 옮길 수 있습니다.', 'warn'); return; }
+    var t = ttsTimeline(); if (!t) return;
+    var idx = Math.max(0, Math.min(t.chunks.length - 1, k));
+    unlockIosAudio();
+    if (state.tts.on && state.tts.engine === 'audio' && (state.tts.queue || []).length === t.chunks.length) {
+      playChunk(state.tts.playId, idx);
+    } else {
+      state.tts.auto = true;
+      speakCurrent(true, idx);
+    }
+    syncNarrVisibility();
+  }
+  function seekToFrac(f) {
+    var t = ttsTimeline(); if (!t) return;
+    var pos = Math.max(0, Math.min(1, f)) * t.total, k = 0;
+    for (var i = 0; i < t.chunks.length; i++) if (pos + 1 >= t.starts[i]) k = i;
+    seekToChunk(k);
+  }
+  function bindSeek() {
+    var el = $('pSeek'); if (!el || el.__bound) return; el.__bound = true;
+    var drag = false;
+    var fracOf = function (ev) {
+      var r = el.getBoundingClientRect();
+      return Math.max(0, Math.min(1, (ev.clientX - r.left) / Math.max(1, r.width)));
+    };
+    el.addEventListener('pointerdown', function (ev) {
+      if (!seekAllowed()) { seekToChunk(-1); return; }
+      drag = true;
+      try { el.setPointerCapture(ev.pointerId); } catch (e) { }
+      paintSeek(fracOf(ev));
+      try { ev.preventDefault(); } catch (e) { }
+    });
+    el.addEventListener('pointermove', function (ev) { if (drag) paintSeek(fracOf(ev)); });
+    el.addEventListener('pointerup', function (ev) { if (!drag) return; drag = false; seekToFrac(fracOf(ev)); });
+    el.addEventListener('pointercancel', function () { drag = false; });
+    el.addEventListener('keydown', function (ev) {
+      if (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight') return;
+      ev.preventDefault(); ev.stopPropagation();
+      seekToChunk(state.tts.idx + (ev.key === 'ArrowRight' ? 1 : -1));
+    });
   }
 
   /* ---------------- 수료증 ---------------- */
@@ -2876,7 +3113,7 @@
       if (e.key === 'ArrowLeft') prevSlide();
       if (e.key === 'Escape') closePlayer();
     });
-    loadCatalog().then(function () { route(); syncSettings(); });
+    loadCatalog().then(function () { route(); syncSettings(); bindSeek(); });
     window.addEventListener('hashchange', route);
     window.addEventListener('beforeunload', stopTts);
   }
@@ -2889,7 +3126,8 @@
     setCourseTrack: function (cid, tid) { state.tracks[cid] = tid; if (state.course && state.course.id === cid) renderCourse(cid, true); else renderCatalog(); toast('이수 트랙을 바꿨습니다.', 'ok'); },
     nextSlide: nextSlide, prevSlide: prevSlide, goSlide: goSlide,
     answer: answer, submitQuiz: submitQuiz, retryQuiz: retryQuiz,
-    toggleTts: toggleTts, cycleRate: cycleRate,
+    toggleTts: toggleTts, cycleRate: cycleRate, toggleScript: toggleScript,
+    seekToChunk: seekToChunk, seekToFrac: seekToFrac,
     setVoice: setVoice, cycleVoice: cycleVoice,
     openCert: openCert, issueCert: issueCert, printCert: printCert, closeCertPreview: closeCertPreview, showCerts: showCerts, reprint: reprint, backFromCert: backFromCert,
     closePlayer: closePlayer,
@@ -2898,7 +3136,7 @@
     toggleAutoNext: toggleAutoNext, setGate: setGate,
     _narrEnd: function () { onNarrationEnd(); },
     openVideos: openVideos, closeVideos: closeVideos, playVideo: playVideo,
-    pptxAll: pptxAll, pptxCurrent: pptxCurrent,
+    pptxAll: pptxAll, pptxCurrent: pptxCurrent, zoomSvg: zoomSvg,
     _pptB64: function (cid, lessonNo) {
       var c = findCourse(cid); if (!c) return Promise.reject(new Error('no-course'));
       state.course = c;
