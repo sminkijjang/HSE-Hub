@@ -19,6 +19,7 @@ const BUDGET_MS = Math.max(12000, Number(process.env.JSA_BUDGET_MS || 90000));
 const MAX_PHOTOS = 5;
 const MAX_IMAGE_B64 = 2400000;          // 장당 2.4MB(base64) — 클라이언트가 300KB 안팎으로 줄여 보낸다
 const PHASES = ['1. 작업전', '2. 작업시', '3. 작업종료 후'];
+const DETAIL_LEVELS = ['simple', 'detailed'];
 
 const SYSTEM = [
   '너는 한국 제조업·화학공장의 HSE(안전보건환경) 담당자를 돕는 JSA(작업안전분석) 초안 작성 보조다.',
@@ -33,18 +34,48 @@ const SYSTEM = [
   '6. 법령명·조문 번호·법정 기준 수치를 새로 만들어 쓰지 않는다. 법적 의무라고 단정하지 않는다.',
   '7. 사진에 사람의 얼굴이 식별되면 개인을 특정하지 말고 "작업자"로만 쓴다.',
   '8. 한국어로 쓴다. 현장에서 바로 읽을 수 있게 짧고 구체적으로 쓴다. 한 문장은 60자 안팎.',
-  '9. 출력은 지정된 JSON 스키마만. 설명 문장·마크다운·코드블록을 붙이지 않는다.',
-  '',
-  '[분량]',
-  '- flow: 실제 작업 순서 6~10단계. "1. …" 형태의 번호를 붙인다.',
-  '- phases 의 각 단계 rows: 2~6행. 사진과 입력정보로 근거가 서는 만큼만 만든다.',
+  '9. 출력은 지정된 JSON 스키마만. 설명 문장·마크다운·코드블록을 붙이지 않는다.'
+].join('\n');
+
+/* 세 단계에 공통으로 담아야 하는 내용 */
+const PHASE_GUIDE = [
+  '[3단계 구성]',
   '- 1. 작업전: 작업 준비·작업장 및 설비 상태 확인·작업허가서·위험에너지 차단(LOTO)·보호구/안전장비 확인',
   '- 2. 작업시: 실제 작업 순서별 세부 작업과 그 단계의 위험요인·대책',
-  '- 3. 작업종료 후: 정리·공구/잔여물 제거·방호장치 복구·인원 확인·재가동 전 확인',
-  '',
+  '- 3. 작업종료 후: 정리·공구/잔여물 제거·방호장치 복구·인원 확인·재가동 전 확인'
+].join('\n');
+
+const CONVEYOR_NOTE = [
   '[특히 컨베이어·회전기계 작업]',
   '협착·말림, 위험에너지 격리(LOTO), 무에너지 상태 확인, 방호장치 복구, 재가동 전 확인을 반드시 다룬다.'
 ].join('\n');
+
+/* 작성 모드별 분량·밀도 지시 */
+const SPEC = {
+  simple: [
+    '[분량 — 간단 버전 · 핵심 요약 · A4 1장용]',
+    '- flow: 실제 작업 순서 4~6단계. "1. …" 형태의 번호를 붙인다.',
+    '- phases 의 각 단계 rows: 2~3행. 세 단계 합계 6~9행을 넘기지 않는다.',
+    '- 각 칸은 현장에서 바로 읽히는 실무 문장 1개(60자 안팎)로 쓴다. 한 칸에 여러 줄을 늘어놓지 않는다.',
+    '- 같은 내용을 반복하지 않고, 위험 요소와 안전 대책은 핵심만 남긴다.',
+    '- 출력 전체가 12열 A4 1장에 들어가는 분량이어야 한다.',
+    '- 행 수를 채우기 위해 근거 없는 항목을 만들지 않는다.'
+  ].join('\n'),
+  detailed: [
+    '[분량 — 상세 버전 · 세부 Flow · 정밀 대책]',
+    '- flow: 8~12단계. 공정·동작을 잘게 나눠 실제 순서대로 쓴다. "1. …" 형태의 번호를 붙인다.',
+    '- phases 의 각 단계 rows: 4~6행 이상. 세 단계 합계 12~18행 이상으로 만든다.',
+    '- task: 동작 단위로 구체적으로 쓴다(예: "방호덮개 고정 볼트 4개를 풀어 지정 장소에 보관").',
+    '- hazard: 위험이 어떤 원인과 어떤 상황에서 발생하는지 구체적으로 쓴다. 발생 조건과 그 결과(끼임·절단·추락 등)를 함께 적는다.',
+    '- measure: 제거 → 대체 → 공학적 대책 → 관리적 대책 → 개인보호구 우선순위에 따라 점검 항목·수치·절차까지 단계적으로 쓴다. 가능한 범위에서 서로 다른 단계의 대책을 2개 이상 조합한다.',
+    '- 사진·입력정보에 없는 사실을 만들지 않는 원칙은 그대로 지킨다. 근거가 서지 않으면 단정하지 말고 needCheck 에 적는다.',
+    '- 행 수를 채우기 위해 같은 내용을 표현만 바꿔 반복하지 않는다.'
+  ].join('\n')
+};
+
+function buildSystem(detailLevel) {
+  return [SYSTEM, '', SPEC[detailLevel === 'detailed' ? 'detailed' : 'simple'], '', PHASE_GUIDE, '', CONVEYOR_NOTE].join('\n');
+}
 
 const SCHEMA = {
   type: 'object',
@@ -139,7 +170,8 @@ function parseJsonLoose(text) {
 }
 
 /* 모델이 스키마를 어겨도 화면이 깨지지 않도록 형태를 강제한다. */
-function normalize(raw) {
+function normalize(raw, detailLevel) {
+  const detailed = detailLevel === 'detailed';
   const out = {
     summary: cleanText(raw && raw.summary, 1200),
     flow: [],
@@ -150,7 +182,7 @@ function normalize(raw) {
     tools: []
   };
   const arr = function (v) { return Array.isArray(v) ? v : []; };
-  out.flow = arr(raw && raw.flow).map(function (s) { return cleanText(s, 160); }).filter(Boolean).slice(0, 12);
+  out.flow = arr(raw && raw.flow).map(function (s) { return cleanText(s, 200); }).filter(Boolean).slice(0, detailed ? 12 : 8);
   out.observed = arr(raw && raw.observed).map(function (s) { return cleanText(s, 240); }).filter(Boolean).slice(0, 12);
   out.needCheck = arr(raw && raw.needCheck).map(function (s) { return cleanText(s, 240); }).filter(Boolean).slice(0, 12);
   out.ppe = arr(raw && raw.ppe).map(function (s) { return cleanText(s, 60); }).filter(Boolean).slice(0, 12);
@@ -165,9 +197,9 @@ function normalize(raw) {
     else if (/종료|작업\s*후/.test(name)) idx = 2;
     if (idx < 0) return;
     arr(ph && ph.rows).forEach(function (r) {
-      const task = cleanText(r && r.task, 300);
-      const hazard = cleanText(r && r.hazard, 300);
-      const measure = cleanText(r && r.measure, 400);
+      const task = cleanText(r && r.task, detailed ? 400 : 300);
+      const hazard = cleanText(r && r.hazard, detailed ? 500 : 300);
+      const measure = cleanText(r && r.measure, detailed ? 600 : 400);
       if (!task && !hazard && !measure) return;
       out.phases[idx].rows.push({
         task: task,
@@ -177,17 +209,21 @@ function normalize(raw) {
       });
     });
   });
-  out.phases.forEach(function (p) { p.rows = p.rows.slice(0, 8); });
+  out.phases.forEach(function (p) { p.rows = p.rows.slice(0, detailed ? 10 : 4); });
   return out;
+}
+
+function countRows(result) {
+  return (result.phases || []).reduce(function (n, p) { return n + ((p.rows || []).length); }, 0);
 }
 
 function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 
-async function callModel(model, parts, timeoutMs, useSchema) {
+async function callModel(model, parts, timeoutMs, useSchema, opts) {
   const key = process.env.GEMINI_API_KEY;
   const ctl = new AbortController();
   const timer = setTimeout(function () { ctl.abort(); }, timeoutMs);
-  const baseGen = { temperature: 0.2, topP: 0.9, maxOutputTokens: 4096 };
+  const baseGen = { temperature: 0.2, topP: 0.9, maxOutputTokens: (opts && opts.maxTokens) || 4096 };
   const gen = Object.assign({}, baseGen);
   if (useSchema) {
     gen.responseMimeType = 'application/json';
@@ -200,7 +236,7 @@ async function callModel(model, parts, timeoutMs, useSchema) {
       headers: { 'Content-Type': 'application/json' },
       signal: ctl.signal,
       body: JSON.stringify({
-        systemInstruction: { parts: [{ text: SYSTEM }] },
+        systemInstruction: { parts: [{ text: (opts && opts.system) || SYSTEM }] },
         contents: [{ role: 'user', parts: parts }],
         generationConfig: g
       })
@@ -263,6 +299,11 @@ module.exports = async function handler(req, res) {
   try {
     const body = await readBody(req);
     const meta = (body && body.meta) || {};
+    const askedLevel = String((body && body.detailLevel) || 'simple').trim().toLowerCase();
+    const detailLevel = DETAIL_LEVELS.indexOf(askedLevel) >= 0 ? askedLevel : 'simple';
+    const detailed = detailLevel === 'detailed';
+    const systemText = buildSystem(detailLevel);
+    const maxTokens = detailed ? 8192 : 4096;
     const photos = Array.isArray(body && body.photos) ? body.photos.slice(0, MAX_PHOTOS + 1) : [];
     if (photos.length > MAX_PHOTOS) {
       res.status(400).json({ ok: false, error: 'too_many_photos', message: '사진은 최대 ' + MAX_PHOTOS + '장까지 분석합니다.' });
@@ -298,33 +339,50 @@ module.exports = async function handler(req, res) {
     }
 
     let lastErr = '';
+    let upgraded = false;
     for (let mi = 0; mi < MODELS.length; mi++) {
       const model = MODELS[mi];
       const left = BUDGET_MS - (Date.now() - started);
       if (left < 6000) { lastErr = lastErr || 'budget'; break; }
-      let r = await callModel(model, parts, Math.min(70000, left), true);
+      const callOpts = { maxTokens: maxTokens, system: systemText };
+      let r = await callModel(model, parts, Math.min(70000, left), true, callOpts);
       if (!r.ok && (r.status === 429 || r.status === 503 || r.status === 0) && (BUDGET_MS - (Date.now() - started)) > 12000) {
         await sleep(700);
         const left2 = BUDGET_MS - (Date.now() - started);
-        if (left2 > 8000) r = await callModel(model, parts, Math.min(70000, left2), true);
+        if (left2 > 8000) r = await callModel(model, parts, Math.min(70000, left2), true, callOpts);
       }
       if (r.ok) {
         const parsed = parseJsonLoose(r.text);
         if (parsed) {
-          const result = normalize(parsed);
-          const rowCount = result.phases.reduce(function (n, p) { return n + p.rows.length; }, 0);
+          let result = normalize(parsed, detailLevel);
+          let rowCount = countRows(result);
           if (!rowCount && !result.flow.length) {
             lastErr = model + ' empty_result';
             continue;
+          }
+          /* 상세 버전인데 행이 너무 적으면 같은 모델에 한 번만 보강 요구 */
+          if (detailed && !upgraded && rowCount < 8 && (BUDGET_MS - (Date.now() - started)) > 45000) {
+            upgraded = true;
+            const moreParts = parts.concat([{ text: '행 수가 상세 버전 기준에 모자란다. 각 단계 4~6행 이상, 합계 12~18행 이상, flow 8~12단계로 근거가 서는 범위에서 다시 작성하라. 같은 내용을 반복하지 말고 동작·원인·대책 절차를 더 나누어라.' }]);
+            const left3 = BUDGET_MS - (Date.now() - started);
+            const r2 = await callModel(model, moreParts, Math.min(70000, left3), true, callOpts);
+            if (r2.ok) {
+              const p2 = parseJsonLoose(r2.text);
+              if (p2) {
+                const n2 = normalize(p2, detailLevel);
+                if (countRows(n2) > rowCount) { result = n2; rowCount = countRows(n2); }
+              }
+            }
           }
           res.setHeader('Cache-Control', 'no-store');
           res.status(200).json({
             ok: true,
             model: model,
+            detailLevel: detailLevel,
             ms: Date.now() - started,
             truncated: r.finish === 'MAX_TOKENS',
             result: result,
-            usage: { photos: usable.length }
+            usage: { photos: usable.length, rows: rowCount, flowSteps: result.flow.length }
           });
           return;
         }
@@ -337,6 +395,7 @@ module.exports = async function handler(req, res) {
     res.status(200).json({
       ok: false,
       error: 'ai_failed',
+      detailLevel: detailLevel,
       message: 'AI 분석이 지금 응답하지 않습니다. 잠시 뒤 다시 시도하거나, 아래에서 직접 입력해 주세요.',
       detail: lastErr.slice(0, 200),
       fallback: blankSkeleton()

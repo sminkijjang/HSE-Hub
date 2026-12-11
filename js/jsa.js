@@ -25,6 +25,25 @@
 
   var PHASES = ['1. 작업전', '2. 작업시', '3. 작업종료 후'];
 
+  /* ---------------------------------------- 작성 모드(간단/상세) 정의
+     결과의 깊이를 정한다. 서버(api/jsa-analyze.js)가 같은 키(detailLevel)로
+     프롬프트 분량을 바꿔 생성한다. */
+  var MODES = {
+    simple: { key: 'simple', icon: '⚡', name: '간단 버전', chip: '⚡ 간단 버전', desc: '핵심 요약 · A4 1장용' },
+    detailed: { key: 'detailed', icon: '📋', name: '상세 버전', chip: '📋 상세 버전', desc: '세부 Flow · 정밀 대책' }
+  };
+  var MODE_STORE_KEY = 'hse.jsa.detailLevel';
+  function loadMode() {
+    try {
+      var v = window.localStorage && window.localStorage.getItem(MODE_STORE_KEY);
+      if (v === 'simple' || v === 'detailed') return v;
+    } catch (e) { /* 저장소 사용 불가 시 기본값 */ }
+    return 'simple';
+  }
+  function saveMode(level) {
+    try { if (window.localStorage) window.localStorage.setItem(MODE_STORE_KEY, level); } catch (e) { /* ignore */ }
+  }
+
   /* ------------------------------------- 회사 표준 양식 레이아웃 (사진 실측) */
   /* A: 좌측 여백열, B:C 구분, D:F 작업 내용, G:J 위험 요소, K:L 안전 대책      */
   var COLS = [
@@ -87,7 +106,10 @@
     doc: null,
     ai: null,
     showEvidence: true,
-    busy: false
+    busy: false,
+    detailLevel: 'simple',   /* 지금 고른 모드(다음 분석에 적용) */
+    appliedLevel: null,      /* 화면에 들어가 있는 결과의 모드 */
+    edited: false            /* 결과를 직접 수정했는지 — 모드 전환 시 덮어쓰기 확인용 */
   };
   JSA.state = state;
 
@@ -253,8 +275,82 @@
     el.innerHTML = html;
   }
 
+  /* -------------------------------------------------- 작성 모드 UI 렌더 */
+  function paintModeButtons() {
+    var lv = state.detailLevel;
+    document.querySelectorAll('#modeSelect [data-mode]').forEach(function (b) {
+      var on = b.getAttribute('data-mode') === lv;
+      b.classList.toggle('mode-on', on);
+      b.setAttribute('aria-checked', on ? 'true' : 'false');
+    });
+    var hint = $('modeHint');
+    if (hint) {
+      hint.innerHTML = lv === 'detailed'
+        ? '<b>상세 버전</b> — 작업 Flow 8~12단계, 단계별 4~6항목 이상. 위험 발생 원인과 대책 절차까지 담아 허가서 첨부·교육용으로 씁니다.'
+        : '<b>간단 버전</b> — 작업 Flow 4~6단계, 단계별 핵심 2~3항목. TBM·일반작업처럼 한 장으로 보는 현장용입니다.';
+    }
+    var label = $('btnAnalyzeText');
+    if (label && !state.busy) label.textContent = 'AI 분석 실행 (' + MODES[lv].icon + ' ' + MODES[lv].name + ')';
+  }
+
+  function paintResultMode() {
+    var lv = state.appliedLevel || state.detailLevel;
+    var info = MODES[lv] || MODES.simple;
+    var bar = $('modeBar');
+    if (bar) {
+      if (state.doc) { bar.classList.remove('hidden'); bar.classList.add('flex'); }
+      else { bar.classList.add('hidden'); bar.classList.remove('flex'); }
+    }
+    var badge = $('modeBadge');
+    if (badge) badge.textContent = info.chip;
+    var txt = $('modeBarText');
+    if (txt) txt.innerHTML = '지금 화면은 <b>' + info.name + '</b> 결과입니다. 입력한 정보·사진은 그대로 두고 반대 버전으로 다시 만들 수 있습니다.';
+    var other = lv === 'simple' ? MODES.detailed : MODES.simple;
+    var rb = $('btnRegenText');
+    if (rb) rb.textContent = other.icon + ' ' + other.name + '으로 다시 생성';
+    var pv = $('previewModeBadge');
+    if (pv) {
+      pv.textContent = info.chip;
+      pv.classList.toggle('hidden', !state.doc);
+    }
+    var btn = $('btnRegen');
+    if (btn) btn.disabled = !!state.busy;
+  }
+
+  function paintMode() {
+    paintModeButtons();
+    paintResultMode();
+  }
+
+  function setMode(level) {
+    if (level !== 'simple' && level !== 'detailed') return;
+    state.detailLevel = level;
+    saveMode(level);
+    paintMode();
+  }
+
+  /* 결과를 직접 고쳤는지 표시 (모드 전환 시 덮어쓰기 확인) */
+  function markEdited() {
+    if (state.doc && state.appliedLevel) state.edited = true;
+  }
+
+  /* 반대 버전으로 다시 생성 — 입력정보·사진은 그대로 쓴다 */
+  async function regenerate() {
+    if (state.busy || !state.doc) return;
+    var target = state.appliedLevel === 'simple' ? 'detailed' : 'simple';
+    if (state.edited) {
+      var go = window.confirm('작업 Flow·분석표에 직접 수정한 내용이 있습니다.\n' +
+        MODES[target].name + ' 결과로 새로 만들면 그 수정 내용은 새 결과로 바뀝니다.\n계속할까요?');
+      if (!go) return;
+    }
+    setMode(target);
+    state.edited = false;
+    await analyze();
+  }
+
   async function analyze() {
     if (state.busy) return;
+    var level = state.detailLevel;
     var meta = readForm();
     if (!meta.taskName && !state.photos.length) {
       toast('작업명을 입력하거나 사진을 1장 이상 올려 주세요.', 'err');
@@ -266,15 +362,19 @@
     state.busy = true;
     var btn = $('btnAnalyze');
     var label = $('btnAnalyzeText');
+    var regenBtn = $('btnRegen');
     btn.disabled = true;
+    if (regenBtn) regenBtn.disabled = true;
     label.textContent = 'AI 분석 중…';
-    setStatus('<b>AI가 ' + (state.photos.length ? '사진 ' + state.photos.length + '장과 ' : '') + '작업정보를 분석하고 있습니다.</b> 보통 5~20초 걸립니다. 화면을 닫지 마세요.');
+    setStatus('<b>' + MODES[level].icon + ' ' + MODES[level].name + ' 초안을 만들고 있습니다.</b> ' +
+      (state.photos.length ? '사진 ' + state.photos.length + '장과 ' : '') + '작업정보를 분석합니다. 보통 5~25초 걸립니다. 화면을 닫지 마세요.');
 
     try {
       var res = await fetch(CFG.api, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          detailLevel: level,
           meta: meta,
           photos: state.photos.map(function (p) {
             return { name: p.name, mimeType: p.mimeType, data: p.b64 };
@@ -286,13 +386,15 @@
       if (!data) throw new Error('서버 응답을 해석하지 못했습니다. (HTTP ' + res.status + ')');
 
       if (data.ok && data.result) {
-        applyResult(data.result, data);
-        setStatus('<b>분석 완료</b> · 모델 <span class="mono">' + esc(data.model || '') + '</span> · ' +
-          Math.round((data.ms || 0) / 100) / 10 + '초 · 아래 3단계 분석표를 검토·수정하세요.', 'ok');
-        toast('AI 초안이 준비되었습니다. 검토 후 출력하세요.', 'ok');
+        var got = (data.detailLevel === 'detailed' || data.detailLevel === 'simple') ? data.detailLevel : level;
+        applyResult(data.result, data, got);
+        var rows = (data.result.phases || []).reduce(function (n, p) { return n + ((p.rows || []).length); }, 0);
+        setStatus('<b>' + MODES[got].icon + ' ' + MODES[got].name + ' 분석 완료</b> · Flow ' + (data.result.flow || []).length + '단계 · 분석표 ' + rows + '행 · 모델 <span class="mono">' + esc(data.model || '') + '</span> · ' +
+          Math.round((data.ms || 0) / 100) / 10 + '초 · 아래에서 검토·수정하세요.', 'ok');
+        toast(MODES[got].name + ' 초안이 준비되었습니다. 검토 후 출력하세요.', 'ok');
       } else {
         var fb = data.fallback;
-        if (fb) applyResult(fb, { model: 'manual' });
+        if (fb) applyResult(fb, { model: 'manual' }, level);
         setStatus('<b>AI 분석을 받지 못했습니다.</b> ' + esc(data.message || '') +
           (data.detail ? '<br><span class="text-[11px] opacity-70">(' + esc(data.detail) + ')</span>' : '') +
           '<br>빈 양식으로 열어 두었습니다. 작업 내용·위험 요소·안전 대책을 직접 입력해 주세요.', 'err');
@@ -300,18 +402,18 @@
       }
     } catch (err) {
       console.error(err);
-      applyResult(null, { model: 'manual' });
+      applyResult(null, { model: 'manual' }, level);
       setStatus('<b>AI 분석 요청이 실패했습니다.</b> ' + esc(err && err.message ? err.message : '') +
         '<br>네트워크 상태를 확인한 뒤 다시 시도하거나, 아래에서 직접 입력해 주세요.', 'err');
       toast('AI 분석 실패 — 직접 입력으로 진행합니다.', 'err');
     } finally {
       state.busy = false;
       btn.disabled = false;
-      label.textContent = 'AI 분석 실행';
+      paintMode();
     }
   }
 
-  function applyResult(result, info) {
+  function applyResult(result, info, level) {
     var meta = readForm();
     var doc = {
       meta: meta,
@@ -329,6 +431,8 @@
       doc.meta = readForm();
     }
     state.doc = doc;
+    state.appliedLevel = (level === 'detailed' || level === 'simple') ? level : state.detailLevel;
+    state.edited = false;
     state.ai = {
       model: (info && info.model) || '',
       ms: (info && info.ms) || 0,
@@ -340,6 +444,7 @@
     renderFlow();
     renderPhases();
     renderPreview();
+    paintResultMode();
     $('chkReviewed').checked = false;
     syncOutputButtons();
     var sec = $('secResult');
@@ -352,7 +457,10 @@
     var ai = state.ai || {};
     var meta = $('aiMeta');
     if (meta) {
-      meta.textContent = ai.model ? ('AI 초안 · ' + ai.model + (ai.ms ? ' · ' + (Math.round(ai.ms / 100) / 10) + '초' : '')) : '직접 입력 모드';
+      var lv = MODES[state.appliedLevel || state.detailLevel] || MODES.simple;
+      meta.textContent = ai.model
+        ? ('AI 초안 · ' + lv.icon + ' ' + lv.name + ' · ' + ai.model + (ai.ms ? ' · ' + (Math.round(ai.ms / 100) / 10) + '초' : ''))
+        : ('직접 입력 모드 · ' + lv.icon + ' ' + lv.name);
     }
     var obs = ai.observed || [], need = ai.needCheck || [];
     if (!obs.length && !need.length) { box.innerHTML = ''; return; }
@@ -386,21 +494,22 @@
     box.querySelectorAll('[data-flow]').forEach(function (inp) {
       inp.addEventListener('input', function () {
         state.doc.flow[Number(inp.getAttribute('data-flow'))] = inp.value;
+        markEdited();
         schedulePreview();
       });
     });
     box.querySelectorAll('[data-flow-up]').forEach(function (b) {
-      b.addEventListener('click', function () { move(state.doc.flow, Number(b.getAttribute('data-flow-up')), -1); renderFlow(); schedulePreview(); });
+      b.addEventListener('click', function () { move(state.doc.flow, Number(b.getAttribute('data-flow-up')), -1); markEdited(); renderFlow(); schedulePreview(); });
     });
     box.querySelectorAll('[data-flow-down]').forEach(function (b) {
-      b.addEventListener('click', function () { move(state.doc.flow, Number(b.getAttribute('data-flow-down')), 1); renderFlow(); schedulePreview(); });
+      b.addEventListener('click', function () { move(state.doc.flow, Number(b.getAttribute('data-flow-down')), 1); markEdited(); renderFlow(); schedulePreview(); });
     });
     box.querySelectorAll('[data-flow-del]').forEach(function (b) {
       b.addEventListener('click', function () {
         var i = Number(b.getAttribute('data-flow-del'));
         state.doc.flow.splice(i, 1);
         if (!state.doc.flow.length) state.doc.flow.push('');
-        renderFlow(); schedulePreview();
+        markEdited(); renderFlow(); schedulePreview();
       });
     });
   }
@@ -449,13 +558,14 @@
       el.addEventListener('input', function () {
         var p = el.getAttribute('data-cell').split(':');
         state.doc.phases[Number(p[0])].rows[Number(p[1])][p[2]] = el.value;
+        markEdited();
         schedulePreview();
       });
     });
     box.querySelectorAll('[data-phase-add]').forEach(function (b) {
       b.addEventListener('click', function () {
         state.doc.phases[Number(b.getAttribute('data-phase-add'))].rows.push({ task: '', hazard: '', measure: '', evidence: '' });
-        renderPhases(); schedulePreview();
+        markEdited(); renderPhases(); schedulePreview();
       });
     });
     box.querySelectorAll('[data-row-del]').forEach(function (b) {
@@ -464,21 +574,21 @@
         var ph = state.doc.phases[Number(p[0])];
         ph.rows.splice(Number(p[1]), 1);
         if (!ph.rows.length) ph.rows.push({ task: '', hazard: '', measure: '', evidence: '' });
-        renderPhases(); schedulePreview();
+        markEdited(); renderPhases(); schedulePreview();
       });
     });
     box.querySelectorAll('[data-row-up]').forEach(function (b) {
       b.addEventListener('click', function () {
         var p = b.getAttribute('data-row-up').split(':');
         move(state.doc.phases[Number(p[0])].rows, Number(p[1]), -1);
-        renderPhases(); schedulePreview();
+        markEdited(); renderPhases(); schedulePreview();
       });
     });
     box.querySelectorAll('[data-row-down]').forEach(function (b) {
       b.addEventListener('click', function () {
         var p = b.getAttribute('data-row-down').split(':');
         move(state.doc.phases[Number(p[0])].rows, Number(p[1]), 1);
-        renderPhases(); schedulePreview();
+        markEdited(); renderPhases(); schedulePreview();
       });
     });
   }
@@ -1002,6 +1112,14 @@
     $('fDate').value = todayISO();
     $('fDocNo').placeholder = autoDocNo();
 
+    /* 작성 모드(간단/상세) — 지난 선택을 기억한다 */
+    state.detailLevel = loadMode();
+    document.querySelectorAll('#modeSelect [data-mode]').forEach(function (b) {
+      b.addEventListener('click', function () { setMode(b.getAttribute('data-mode')); });
+    });
+    var regenBtn = $('btnRegen');
+    if (regenBtn) regenBtn.addEventListener('click', regenerate);
+
     /* 사진 업로드 */
     var dz = $('dropZone'), fi = $('fileInput');
     dz.addEventListener('click', function () { fi.click(); });
@@ -1024,12 +1142,14 @@
     $('btnFlowAdd').addEventListener('click', function () {
       if (!state.doc) state.doc = blankDoc();
       state.doc.flow.push('');
+      markEdited();
       renderFlow();
     });
     $('btnRowAdd').addEventListener('click', function () {
       if (!state.doc) state.doc = blankDoc();
       var lastIdx = state.doc.phases.length - 1;
       state.doc.phases[lastIdx].rows.push({ task: '', hazard: '', measure: '', evidence: '' });
+      markEdited();
       renderPhases(); schedulePreview();
     });
 
@@ -1067,6 +1187,8 @@
 
     /* 첫 진입 안내 */
     if (!state.doc) setTimeout(function () { toast('작업명을 입력하고 사진을 올리면 AI 초안이 만들어집니다.'); }, 900);
+
+    paintMode();
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
