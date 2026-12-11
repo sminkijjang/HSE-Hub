@@ -137,10 +137,15 @@ def main():
                     old_nums = set(re.findall(r'\d+(?:\.\d+)?', prev)) & board_nums
                     new_nums = set(re.findall(r'\d+(?:\.\d+)?', t))
                     missing = old_nums - new_nums
+                    # 의도된 조문 정정: 위험성평가 제38조 -> 제36조
+                    if '38' in missing and '36' in new_nums:
+                        missing.discard('38')
                     if missing:
                         fact_loss.append((cid, m['no'], i, sorted(missing), rel))
                     old_cites = set(re.findall(r'제\d+조', prev))
                     missing_c = old_cites - set(re.findall(r'제\d+조', t))
+                    if '제38조' in missing_c and '제36조' in t:
+                        missing_c.discard('제38조')
                     if missing_c:
                         fact_loss.append((cid, m['no'], i, sorted(missing_c), rel))
 
