@@ -34,7 +34,7 @@ const crypto = require('crypto');
 const tls = require('tls');
 const https = require('https');
 
-const MAX_CHARS = 240;
+const MAX_CHARS = 500;
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36 Edg/143.0.0.0';
 
 /* Edge 낭독(Read Aloud) 공개 클라이언트 토큰 — 브라우저 확장이 쓰는 값 그대로 */
