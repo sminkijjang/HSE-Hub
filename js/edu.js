@@ -211,7 +211,7 @@
 
   /* ---------------- 데이터 로드 ---------------- */
   function loadCatalog() {
-    return fetch(BASE + 'catalog.json', { cache: 'force-cache' }).then(function (r) { return r.json(); }).then(function (j) {
+    return fetch(BASE + 'catalog.json', { cache: 'no-cache' }).then(function (r) { return r.json(); }).then(function (j) {
       state.cat = j;
       if (j.orientation && j.orientation.strict_default) { /* 기본 엄격 */ }
       renderCatalog();
@@ -220,7 +220,7 @@
     });
   }
   function fetchJson(path) {
-    return fetch(path, { cache: 'force-cache' }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
+    return fetch(path, { cache: 'no-cache' }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
   }
   function loadCommon() {
     if (state.common) return Promise.resolve(state.common);
@@ -354,7 +354,7 @@
         '<div class="flex items-center gap-2 mb-3"><span class="w-8 h-8 rounded-lg bg-navy-900 text-amber-300 flex items-center justify-center text-[13px] font-black">i</span><h2 class="text-[15px] font-black text-navy-900">교육 오리엔테이션</h2></div>' +
         '<div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">' +
           '<div class="rounded-xl bg-slate-50 border border-slate-200 p-3"><p class="text-[10.5px] font-black text-slate-500">법정 교육시간</p><p class="text-[13px] font-extrabold text-navy-900 mt-0.5">' + c.hours + '시간</p><p class="text-[10.5px] text-slate-500 mt-1">' + esc(c.legal_short || '') + '</p></div>' +
-          '<div class="rounded-xl bg-slate-50 border border-slate-200 p-3"><p class="text-[10.5px] font-black text-slate-500">수료 기준</p><p class="text-[12.5px] font-extrabold text-navy-900 mt-0.5">전 교시 이수 + 퀴즈 합격</p><p class="text-[10.5px] text-slate-500 mt-1">교시당 3문항 중 2문항 이상</p></div>' +
+          '<div class="rounded-xl bg-slate-50 border border-slate-200 p-3"><p class="text-[10.5px] font-black text-slate-500">수료 기준</p><p class="text-[12.5px] font-extrabold text-navy-900 mt-0.5">전 교시 이수 + 퀴즈 합격</p><p class="text-[10.5px] text-slate-500 mt-1">교시당 4문항 중 3문항 이상</p></div>' +
           '<div class="rounded-xl bg-slate-50 border border-slate-200 p-3"><p class="text-[10.5px] font-black text-slate-500">평가·이수</p><p class="text-[12.5px] font-extrabold text-navy-900 mt-0.5">슬라이드 학습 후 확인 퀴즈</p><p class="text-[10.5px] text-slate-500 mt-1">진도 자동 저장</p></div>' +
         '</div>' +
         '<p class="mt-3 text-[11.5px] text-slate-500 leading-relaxed">' + esc(ori.notice || 'HSE Insight Hub 자체 온라인 안전보건교육입니다.') + '</p>' +
