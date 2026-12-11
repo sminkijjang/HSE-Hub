@@ -414,12 +414,15 @@ const HL = (function () {
     if (!best) return null;
     const family = LAW_FAMILIES.find((f) => f.name === best.canonical);
     if (!family) return null;
+    const am = raw.match(/제\s*(\d{1,4})\s*조(?:\s*의\s*(\d{1,2}))?/);
+    const articleNo = am ? '제' + am[1] + '조' + (am[2] ? '의' + Number(am[2]) : '') : '';
     return {
       name: family.name,
       keyNorm: best.key,
       members: family.members,
       names: family.members.map(norm),
-      articleRef: /제\s*\d+\s*조/.test(raw)
+      articleRef: !!articleNo,
+      articleNo
     };
   }
 
@@ -462,10 +465,14 @@ const HL = (function () {
           if (famIdx < 9) {
             /* 법령명을 직접 지칭했으면 그 법령·시행령·시행규칙 소속 조문이 1순위 */
             score += 120;
+            /* 조문번호까지 지정했으면 그 조문을 1순위로 */
+            if (target.articleNo && norm(a.no) === norm(target.articleNo)) score += 300;
           } else if (!target.articleRef && norm(bodyHay).includes(target.keyNorm)) {
             /* 다른 법령이 법령명만 인용한 조문은 소속 조문 뒤로 */
             score = Math.min(score, 20);
           }
+          /* 법령명+조문번호를 지정했으면 다른 법령의 같은 번호 조문은 싣지 않는다 */
+          if (target.articleNo && famIdx >= 9) score = -1;
         }
         /* 소속 법령의 목적·정의 조문은 검색어가 없어도 법령 개요로 보여 준다 */
         const overview = target && famIdx < 9 && !target.articleRef

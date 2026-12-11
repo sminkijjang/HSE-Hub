@@ -450,11 +450,61 @@ async function resolveOne(item, wantLive) {
   };
 }
 
-function splitQuery(s) {
+/* 입력 분리 — 쉼표·세미콜론·줄바꿈으로 나누고, 한 항목에 여러 성분이 붙어 있으면
+   ("톨루엔 60% 에틸벤젠 40%") 성분별 { name, pct } 으로 나눈다.
+   예전에는 이 문자열을 통째로 첫 성분에만 매칭해 두 번째 성분이 조용히 빠졌다. */
+function cleanItemName(s) {
   return String(s || '')
-    .split(/[,;\n\r]+/)
-    .map((x) => x.trim())
-    .filter(Boolean);
+    .replace(/^[\s:：,;/·+&()[\]{}]+/, '')
+    .replace(/[\s:：,;/·+&()[\]{}]+$/, '')
+    .replace(/\s*(?:wt|vol)\s*%?$/i, '')
+    .replace(/(?:함유량|함량|농도|순도)$/, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function parsePctSegment(seg) {
+  const s = String(seg || '');
+  const out = [];
+  const re = /(\d+(?:\.\d+)?)\s*%/g;
+  let last = 0;
+  let m;
+  while ((m = re.exec(s))) {
+    const name = cleanItemName(s.slice(last, m.index));
+    last = m.index + m[0].length;
+    const pct = Number(m[1]);
+    if (name) out.push({ name, pct });
+    else if (out.length && !isNaN(pct)) out[out.length - 1].pct = pct;
+  }
+  const tail = cleanItemName(s.slice(last));
+  if (tail) out.push({ name: tail });
+  if (!out.length) {
+    const only = cleanItemName(s);
+    return only ? [only] : [];
+  }
+  return out;
+}
+
+function splitQuery(s) {
+  const raw = String(s || '');
+  const segs = [];
+  let cur = '';
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw[i];
+    if (ch === ',') {
+      /* '1,2-디클로로에탄'처럼 숫자 사이의 쉼표는 이름의 일부 */
+      if (/\d/.test(raw[i - 1] || '') && /\d/.test(raw[i + 1] || '')) { cur += ch; continue; }
+      segs.push(cur); cur = ''; continue;
+    }
+    if (ch === ';' || ch === '\n' || ch === '\r' || ch === '·') { segs.push(cur); cur = ''; continue; }
+    cur += ch;
+  }
+  segs.push(cur);
+  const out = [];
+  segs.map((x) => x.trim()).filter(Boolean).forEach((seg) => {
+    parsePctSegment(seg).forEach((it) => out.push(it));
+  });
+  return out;
 }
 
 module.exports = async function handler(req, res) {

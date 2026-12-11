@@ -62,7 +62,10 @@ const FEEDS = [
   {
     id: 'kr-psm', kind: 'briefings', category: 'psm', lang: 'ko',
     label: 'Google 뉴스 · PSM·공정안전',
-    url: gnews('공정안전관리 OR 정밀안전진단 OR PSM when:30d', 'ko')
+    url: gnews('공정안전관리 OR 정밀안전진단 OR 공정안전보고서 OR PSM when:30d', 'ko'),
+    /* 단독 약어 'PSM'은 인도네시아 축구팀(PSM Makassar) 등 동음이의를 끌어온다.
+       공정안전 맥락어가 제목에 있어야만 이 피드의 기사로 인정한다. */
+    require: /공정안전|정밀안전진단|공정\s*안전\s*보고서|위험성\s*평가|석유화학|플랜트|정유|화학설비|PSM\s*(?:제도|도입|관리|대상|평가|인증)/
   },
   {
     id: 'kr-fire-hazmat', kind: 'briefings', category: 'fire', lang: 'ko',
@@ -97,7 +100,9 @@ const ACCIDENT_NOISE = /점검|훈련|캠페인|교육|간담회|협약|선정|�
 /* 사고 자체가 아닌 통계·정책·재판·후속 보도 — 최근 사고 탭에서 제외 */
 const NOT_AN_ACCIDENT = /통계|집계|현황|추이|전망|폭증|증가율|감소율|줄었|줄어|늘었|늘어|최다|년간|법원|판결|선고|징역|금고형|벌금|과태료|무죄|유죄|항소|비판|논란|공모|수상|선정|캠페인|세미나|토론회|개최|간담회|장관|정부대책|대책 발표|안내|당부|공시|가이드|입법|국회|개정안|시행령|고시|원인|조사 결과|합동조사|미흡|개선|칼부림|흉기|폭행|살인|사건·사고|집행유예|사례|주의|오늘\s*\(/;
 /* 스포츠·연예 등 동음이의 노이즈 (예: 축구팀 PSM) */
-const OFFTOPIC = /축구|야구|농구|배구|리그|구단|경기\s*분석|로또|연예|아이돌|드라마|영화|주식|코인/;
+const OFFTOPIC = /축구|야구|농구|배구|리그|구단|득점|골\s*기록|경기\s*(?:결과|중계|일정|시작|종료|하이라이트)|월드컵|올림픽|경기\s*분석|로또|연예|아이돌|드라마\s*(?:촬영|출연|시청률)|영화\s*(?:개봉|시사회|제작발표)|주식|코인/;
+/* 'A vs B' 대진 표기 — 스포츠 기사의 전형적 제목 */
+const VERSUS = /\bvs\.?\b|대\s*\S+\s*전\b/i;
 
 /* ---------- 아카이브 중복 제거용 인덱스 ---------- */
 function normTitle(t) {
@@ -201,7 +206,8 @@ function detectCategory(title, fallback) {
   const t = title.toLowerCase();
   if (/위험물안전관리법|위험물 안전|소방시설|소방청|소방법|화재예방법|화재의 예방|방화|소방\s*안전|화재감정|소방시설법/.test(title)) return 'fire';
   if (/화학물질|화관법|화평법|유해화학|환경부|화학사고|폐수|대기|악취|토양|환경규제/.test(title)) return 'env';
-  if (/psm|공정안전|정밀안전진단|위험성평가|석유화학|플랜트/.test(t) || /공정안전|정밀안전진단/.test(title)) return 'psm';
+  if (/공정안전|정밀안전진단|위험성평가|석유화학|플랜트|정유|화학설비/.test(title)) return 'psm';
+  if (/psm\s*(?:제도|도입|관리|대상|평가|인증)/i.test(t)) return 'psm';
   if (/osha|epa|chemical safety|process safety/.test(t)) return 'global';
   return fallback;
 }
@@ -317,7 +323,9 @@ function toBriefing(item, feed, now) {
   const gate = feed.lang === 'en' ? EN_BRIEFING_KEYS : KR_BRIEFING_KEYS;
   const hay = title.toLowerCase();
   if (!gate.some((k) => hay.includes(k.toLowerCase()))) return null;
-  if (OFFTOPIC.test(title)) return null;
+  if (OFFTOPIC.test(title) || VERSUS.test(title)) return null;
+  /* 피드별 맥락 게이트 — PSM 피드는 공정안전 맥락어가 제목에 있어야 인정한다 */
+  if (feed.require && !feed.require.test(title)) return null;
   const key = titleKey(title, srcLabel);
   if (!addUnique(key, item.link)) return null;
   const summary = summarize(item.desc, key, 220);
@@ -350,7 +358,7 @@ function toAccident(item, feed, now) {
   const title = cleanTitle(item.title, item.src);
   if (!title) return null;
   if (!EVENT_KEYS.some((k) => title.includes(k))) return null;
-  if (ACCIDENT_EXCLUDE.test(title) || OFFTOPIC.test(title)) return null;
+  if (ACCIDENT_EXCLUDE.test(title) || OFFTOPIC.test(title) || VERSUS.test(title)) return null;
   if (!WORK_KEYS.some((k) => title.includes(k))) return null;
   if (ACCIDENT_NOISE.test(title) && !/사망|숨져|부상|중상|발생/.test(title)) return null;
   if (NOT_AN_ACCIDENT.test(title)) return null;

@@ -110,13 +110,16 @@ function lawTarget(q) {
   if (!best) return null;
   const family = LAW_FAMILIES.find((f) => f.name === best.canonical);
   if (!family) return null;
+  /* '산업안전보건법 제29조'처럼 조문을 함께 지정하면 그 조문을 점수와 무관하게 1순위로 넣는다 */
+  const am = raw.match(/제\s*(\d{1,4})\s*조(?:\s*의\s*(\d{1,2}))?/);
+  const articleNo = am ? '제' + am[1] + '조' + (am[2] ? '의' + Number(am[2]) : '') : '';
   return {
     name: family.name,
     keyNorm: best.key,
     members: family.members,
     names: family.members.map(normKO),
-    /* '산업안전보건법 제29조'처럼 조문을 함께 지정하면 목적·정의 조문을 앞세우지 않고 그 조문을 그대로 찾는다 */
-    articleRef: /제\s*\d+\s*조/.test(raw)
+    articleRef: !!articleNo,
+    articleNo
   };
 }
 
@@ -430,6 +433,40 @@ const KNOWN_SECTIONS = [
 /* 검색 개념별 핵심 의무 조문 — 점수와 무관하게 먼저 보여 줄 조문 순서.
    (도급업체 검색 시 산안법 제61~66조 → 중대재해처벌법 제5조 → 시행령·시행규칙 순) */
 const CONCEPT_PRIORITY = [
+  /* PSM 제출 대상·업종·규정량 — 시행령 제43조(업종·별표 13)가 핵심 근거이고,
+     작성·제출·심사 조문(법 제44~46조, 시행규칙 제50~52조)이 뒤따른다.
+     '대상'을 물었는데 '제출 시기'(시행규칙 제51조)가 첫 근거가 되던 문제를 막는다. */
+  {
+    re: /^(?=[\s\S]*(?:PSM|공정안전(?:관리|보고서|자료)))(?=[\s\S]*(?:대상|업종|적용|해당|보유\s*설비|규정\s*량|7대|8개))/i,
+    laws: ['산업안전보건법 시행령', '산업안전보건법 시행규칙'],
+    only: ['산업안전보건법', '산업안전보건법 시행령', '산업안전보건법 시행규칙'],
+    keys: [
+      ['산업안전보건법 시행령', ['제43조', '제44조', '제45조']],
+      ['산업안전보건법', ['제44조', '제45조', '제46조']],
+      ['산업안전보건법 시행규칙', ['제50조', '제51조', '제52조']]
+    ]
+  },
+  /* 화학사고예방관리계획서 — 화관법 제23조(본법) → 시행규칙 제19조(제출·적합통보·5년 재제출) 순.
+     '장외영향평가'로 물어도 같은 제도다. */
+  {
+    re: /화학사고\s*예방\s*관리\s*계획서|장외\s*영향\s*평가/,
+    laws: ['화학물질관리법', '화학물질관리법 시행규칙'],
+    only: ['화학물질관리법', '화학물질관리법 시행규칙', '화학물질관리법 시행령', '산업안전보건법', '산업안전보건법 시행령'],
+    keys: [
+      ['화학물질관리법', ['제23조', '제23조의2', '제24조']],
+      ['화학물질관리법 시행규칙', ['제19조', '제21조']],
+      ['산업안전보건법 시행령', ['제45조']]
+    ]
+  },
+  /* 밀폐공간 산소농도 — 적정공기 기준은 제618조, 측정·기록은 제619조의2,
+     작업 프로그램은 제619조다(제619조가 첫 근거가 되던 문제). */
+  {
+    re: /밀폐\s*공간[\s\S]*(?:산소|적정\s*공기|농도)|산소\s*농도[\s\S]*밀폐/,
+    only: ['산업안전보건기준에 관한 규칙'],
+    keys: [
+      ['산업안전보건기준에 관한 규칙', ['제618조', '제619조의2', '제619조', '제620조', '제623조']]
+    ]
+  },
   /* 안전보건교육 — 법 제29조(근로자 교육) → 규칙 제26조(교육시간·내용) → 법 제31조·규칙 제28조(건설업 기초안전보건교육)
      → 법 제32조·규칙 제29조(직무교육) → 규칙 제27조(면제·감면) 순으로 보여 준다 */
   {
@@ -1056,6 +1093,10 @@ function scoreArticle(a, q, terms, core, law, conceptCore, target) {
   const synHit = new Set();
   const cc = conceptCore || new Set();
   const famIdx = target ? lawFamilyIndex(law.name, target) : 9;
+  /* 법령명+조문번호로 묻는 경우 — 그 법령 소속의 그 조문만 1순위. 다른 법령의 같은 번호 조문은 근거가 아니다 */
+  const reqArt = !!(target && target.articleNo && normKO(a.no) === normKO(target.articleNo));
+  if (target && target.articleNo && famIdx >= 9) return null;
+  if (reqArt) return { s: 900, evidence: 9, requested: true };
   /* 법령명만 지정한 검색에서 소속 법령의 목적·정의 조문은 검색어가 없어도 법령 개요로 함께 보여 준다 */
   const overviewByTarget = !!target && famIdx < 9 && !target.articleRef
     && (/^제1조$/.test(a.no) || /^제2조$/.test(a.no) || /목적|정의|총칙/.test(String(a.title || '')));
@@ -1171,6 +1212,10 @@ async function searchKorean(q, notes) {
   const seenMst = new Set();
   const domainNames = [];
   if (target) target.members.forEach((n) => { if (!domainNames.includes(n)) domainNames.push(n); });
+  /* 개념별로 근거 법령을 직접 지정 — 본문검색이 그 법령을 돌려주지 않아도 그 법령을 받아 와서 조문을 찾는다
+     (예: '화학사고예방관리계획서' → 화학물질관리법 시행규칙 제19조) */
+  const conceptLaws = CONCEPT_PRIORITY.find((g) => g.re.test(String(q || '')) && (g.laws || []).length);
+  if (conceptLaws) conceptLaws.laws.forEach((n) => { if (!domainNames.includes(n)) domainNames.push(n); });
   DOMAIN_LAWS.forEach((d) => {
     if (d.re.test(q)) d.laws.forEach((n) => { if (!domainNames.includes(n)) domainNames.push(n); });
   });
@@ -1207,12 +1252,22 @@ async function searchKorean(q, notes) {
     const famIdx = target ? lawFamilyIndex(law.name, target) : 9;
     const perLaw = target ? (famIdx === 0 ? 6 : famIdx < 9 ? 4 : 2) : 5;
     const prio = scored.filter((x) => conceptPriorityRank(q, { law: law.name, no: x.a.no }) < 9999);
-    /* 별표로 위임하는 조문(보유공지의 시행규칙 제28~35조 등)은 본문에 검색어가 없어 점수가 0이므로 강제로 넣는다 */
-    const forced = arts
-      .map((a) => ({ a, r: forceRank(q, law.name, a.no) }))
-      .filter((x) => x.r < 9999 && !scored.some((s2) => s2.a.no === x.a.no))
-      .map((x) => ({ a: x.a, s: forceBase(q) - x.r, forced: true }));
+    /* 별표로 위임하는 조문(보유공지의 시행규칙 제28~35조 등)은 본문에 검색어가 없어 점수가 0이므로 강제로 넣는다.
+       개념별 핵심 조문(CONCEPT_PRIORITY)도 같은 방식으로 넣어 "본문에 단어가 없어 탈락"하는 일을 막는다. */
+    const forced = [];
+    arts.forEach((a) => {
+      if (scored.some((s2) => s2.a.no === a.no)) return;
+      const fr = forceRank(q, law.name, a.no);
+      const cr = conceptPriorityRank(q, { law: law.name, no: a.no });
+      if (fr < 9999) forced.push({ a, s: forceBase(q) - fr, forced: true });
+      else if (cr < 9999) forced.push({ a, s: 92 - Math.min(cr, 40), forced: true });
+    });
     const ordered = forced.concat(prio).concat(scored.filter((x) => prio.indexOf(x) < 0 && !forced.some((f) => f.a === x.a)));
+    /* 법령명+조문번호 질문 — 요청한 조문을 점수와 상관없이 맨 앞에 놓는다(2차 정렬 전 잘림 방지) */
+    if (target && target.articleNo) {
+      const at = ordered.findIndex((x) => normKO(x.a.no) === normKO(target.articleNo));
+      if (at > 0) ordered.unshift(ordered.splice(at, 1)[0]);
+    }
     /* 법령명만 지정한 검색은 조문번호 순서(법령 목차)로 보여 주고, 목적·정의를 먼저 놓는다 */
     if (target && !target.articleRef && famIdx < 9) {
       const noNum = (a) => {
@@ -1262,10 +1317,10 @@ async function searchKorean(q, notes) {
     pushCards(r.value);
   });
 
-  /* 2차 조회 — 본문검색이 돌려준 법령 목록은 법령명 가나다순이라 알파벳 앞쪽 법령만 잡힌다.
+  /* 2차 조회 — 본문검색이 돌려준 법령 목록은 법령명 가나다순이라 앞쪽 법령만 잡힌다.
      그래서 '지정수량'처럼 여러 법령이 쓰는 말은 조문이 하나도 안 나올 수 있다.
-     이때는 EHS 핵심 법령(산안법·위험물법·화관법 등)을 직접 훑어 실제 조문을 채운다. */
-  if (!out.length && !target) {
+     법령명이 인식됐더라도(target) 0건이면 핵심 법령을 직접 훑어 요청 조문을 찾는다(예: 중대재해처벌법 제4조). */
+  if (!out.length) {
     const tried = new Set(picks.map((p) => normKO(p.name)));
     const extraNames = CORE_LAWS.filter((n) => !tried.has(normKO(n))).slice(0, 10);
     const extraLaws = (await Promise.all(extraNames.map((n) => resolveLawByName(n).catch(() => null)))).filter(Boolean);
@@ -1284,6 +1339,25 @@ async function searchKorean(q, notes) {
   const top = out.reduce((m, x) => Math.max(m, x.score), 0);
   const cut = Math.max(14, top * 0.3);
   let kept = out.filter((x) => x.score >= cut || conceptPriorityRank(q, x) < 9999 || (target && lawFamilyIndex(x.law, target) < 9));
+  /* 법령명+조문번호 질문 — 소속 법령(법·시행령·시행규칙) 외 조문은 다른 번호라도 근거가 아니다.
+     (예: '산안법 제29조'에 섮인 도시가스사업법 제29조·건설기계관리법 제29조) */
+  if (target && target.articleNo) {
+    const fam = kept.filter((x) => lawFamilyIndex(x.law, target) < 9);
+    if (fam.length) kept = fam;
+    /* 요청 조문 + 같은 법의 관련 조문 상위 6건만 — 같은 번호 규칙·다른 주제 조문이 섮이는 것을 막는다 */
+    const req = kept.filter((x) => normKO(x.no) === normKO(target.articleNo));
+    if (req.length) {
+      const rest = kept.filter((x) => req.indexOf(x) < 0).sort((a, b) => (b.score || 0) - (a.score || 0)).slice(0, 6);
+      kept = req.concat(rest);
+    }
+  }
+  /* 개념 검색 — 그 제도를 규율하는 법령만 남긴다(예: PSM 대상에 섮인 고용노동부 직제 시행규칙) */
+  const conceptGroup = CONCEPT_PRIORITY.find((g) => g.re.test(String(q || '')));
+  if (conceptGroup && (conceptGroup.only || []).length) {
+    const allow = new Set(conceptGroup.only.map(normKO));
+    const rel = kept.filter((x) => allow.has(normKO(x.law)) || conceptPriorityRank(q, x) < 9999);
+    if (rel.length) kept = rel;
+  }
   /* 보유공지·안전거리는 시설기준 조문과 별표만 근거다 — 같은 법의 허가·승계·폐지 조문이 '위험물'이라는
      동의어로 함께 딸려 오므로, 이 개념에서는 점수가 높거나 강제 포함한 조문만 남긴다. */
   if (FORCE_PRIORITY.some((g) => g.re.test(String(q || '')))) {
@@ -1295,14 +1369,16 @@ async function searchKorean(q, notes) {
     || FORCE_PRIORITY.some((g) => g.re.test(String(q || '')));
   let ordered;
   if (target) {
-    /* 법령명 지칭 — 소속 법령(법→시행령→시행규칙) 조문 먼저, 같은 법 안에서는 조문번호 순서(목차) */
+    /* 법령명 지칭 — 소속 법령(법→시행령→시행규칙) 조문 먼저, 같은 법 안에서는 조문번호 순서(목차).
+       조문번호까지 지정하면 그 조문이 무조건 첫 번째다. */
     const noNum = (x) => {
       const m = String(x.no || '').match(/제\s*(\d+)\s*조(?:\s*의\s*(\d+))?/);
       return m ? Number(m[1]) + (m[2] ? Number(m[2]) / 100 : 0) : 9999;
     };
     const overview = (x) => (/^제1조$/.test(x.no) || /^제2조$/.test(x.no) || /목적|정의|총칙/.test(String(x.title || '')) ? 0 : 1);
+    const reqRank = (x) => (target.articleNo && normKO(x.no) === normKO(target.articleNo) ? 0 : 1);
     ordered = kept.slice().sort((a, b) => target.articleRef
-      ? ((lawFamilyIndex(a.law, target) - lawFamilyIndex(b.law, target)) || (b.score - a.score))
+      ? (reqRank(a) - reqRank(b) || lawFamilyIndex(a.law, target) - lawFamilyIndex(b.law, target) || (b.score - a.score))
       : ((lawFamilyIndex(a.law, target) - lawFamilyIndex(b.law, target)) || (overview(a) - overview(b)) || (noNum(a) - noNum(b))));
   } else if (hasConcept) {
     ordered = kept.slice().sort((a, b) => (conceptPriorityRank(q, a) - conceptPriorityRank(q, b)) || (b.score - a.score));

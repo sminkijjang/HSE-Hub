@@ -84,13 +84,51 @@ function lawArticlePath(lawName, no) {
   if (!/조$/.test(art)) art = art + '조';
   return 'https://www.law.go.kr/법령/' + encodeURIComponent(name) + '/' + encodeURIComponent(art);
 }
+/* 조사 선택 — 괄호·CAS·기호로 끝나는 말('톨루엔(108-88-3)')은 마지막 한글 글자로 판정한다.
+   (예전에는 마지막 글자가 ')'여서 '은(는)'이 그대로 나왔다) */
 function josa(word, withFinal, withoutFinal) {
-  const s = String(word || '').replace(/[\s「」『』]/g, '');
-  if (!s) return withoutFinal;
-  const ch = s.charCodeAt(s.length - 1);
-  if (ch < 0xac00 || ch > 0xd7a3) return withoutFinal;
+  const s = String(word == null ? '' : word);
+  const hangul = s.match(/[가-힣]/g);
+  if (!hangul || !hangul.length) return withoutFinal;
+  const ch = hangul[hangul.length - 1].charCodeAt(0);
   return (ch - 0xac00) % 28 > 0 ? withFinal : withoutFinal;
 }
+/* ---------------------- PSM 제출 대상 확정 목록 ----------------------
+   시행령 제43조는 대상을 업종으로 열거하므로 LLM에 맡기면 호출마다 목록이 달라진다(2026-12-11 QA S1).
+   data/lawsData.json에 고정한 8개 업종(표준산업분류)과 별표 13 규정량을 코드에서 그대로 주입한다. */
+const PSM_Q_RE = /PSM|공정안전관리|공정안전\s*보고서|공정안전자료/i;
+const CCA_PLAN_RE = /화학사고\s*예방\s*관리\s*계획서|장외\s*영향\s*평가/;
+function psmIntent(q) {
+  const s = String(q || '');
+  return PSM_Q_RE.test(s) && /대상|업종|적용|해당|보유\s*설비|규정\s*량|7대|8개/.test(s);
+}
+function psmArticle() {
+  const law = (LAWS.laws || []).find((l) => l.id === 'osh_d');
+  const art = law && (law.articles || []).find((a) => a.no === '제43조');
+  return art && (art.targets || []).length ? art : null;
+}
+function psmMarkdown(art) {
+  const rows = (art.targets || []).map((t, i) => `| ${i + 1} | ${t.name} | ${t.code || '—'} | ${t.note || ''} |`);
+  const qty = (art.quantities || []).slice(0, 14)
+    .map((q) => `${q.name} ${q.limit.replace(/제조·취급·저장 /, '')}`).join(' · ');
+  return [
+    '',
+    '### PSM 제출 대상 업종 — 산업안전보건법 시행령 제43조 (확정 목록)',
+    '',
+    '| 번호 | 업종 | 표준산업분류 | 비고 |',
+    '| --- | --- | --- | --- |',
+    ...rows,
+    '',
+    '- 위 8개 업종에 해당하는 사업장은 **보유설비 전체**가 공정안전보고서 제출 대상입니다(제43조제1항).',
+    '- 그 밖의 사업장은 별표 13의 유해·위험물질을 **규정량 이상** 제조·취급·저장하는 설비와 그 운영 관련 공정설비가 대상입니다.',
+    `- 별표 13 주요 규정량: ${qty}`,
+    '- 두 종류 이상 물질을 취급하면 물질별 (하루 최대량 ÷ 규정량)을 합산한 값 R이 1 이상일 때 대상입니다(R = C1/T1 + C2/T2 + … + Cn/Tn, 별표 13 비고 7).',
+    '- 제외 설비: 원자력 설비, 군사시설, 사업장 내 직접 사용하는 난방용 연료 저장·사용설비, 도매·소매시설, 차량 등 운송설비, LPG 충전·저장시설, 도시가스 공급시설(제43조제2항).',
+    '- 위 목록은 data/lawsData.json에 고정한 법령 원문(2026-12-08 시행본) 기준입니다.',
+    ''
+  ].join('\n');
+}
+
 function uniqBy(arr, keyFn) {
   const seen = new Set();
   const out = [];
@@ -1462,7 +1500,7 @@ async function answerByCas(q, casList) {
       else if (c.hwaryung.toxic) parts.push('화관법 인체등유해성물질(구 유독물질)');
       if (c.sanan.special) parts.push('산안법 특별관리물질');
       if (c.dangerous && c.dangerous.qty && c.dangerous.qty !== '—') parts.push(`위험물 ${c.dangerous.cls}`);
-      head.push(`${c.name}(${c.cas})은(는)${parts.length ? ' ' + parts.join(' · ') + ' 규제 대상입니다.' : ' 국내 화학물질 규제 정보를 확인했습니다.'}`);
+      head.push(`${c.name}(${c.cas})${josa(c.name, '은', '는')}${parts.length ? ' ' + parts.join(' · ') + ' 규제 대상입니다.' : ' 국내 화학물질 규제 정보를 확인했습니다.'}`);
     }
   });
   if (missing.length) head.push(`해당 CAS 번호(${missing.join(', ')})는 확인할 수 없습니다.`);
@@ -1550,6 +1588,7 @@ const GEMINI_SYSTEM = [
   '9. 한국어로만 쓴다. 한자·중국어·일본어 글자나 외국어 단어를 섞지 않는다(예: "유해气体" → "유해가스").',
   /* 수식은 화면(agent.js mdToHtml)이 LaTeX을 렌더하지 않아 `$\frac{Q_1}{D_1}$`가 그대로 보였다 — 일반 문자로 쓰게 한다 */
   '10. 수식은 LaTeX로 쓰지 않는다. `$`, `$$`, `\\(`, `\\frac`, `\\Sigma`, `\\times`, `_{}` 같은 문법을 쓰지 말고 "배수 합계 = Q1/D1 + Q2/D2 + …", "Σ(Q/D)"처럼 일반 문자·유니코드로 적는다. 계산 예는 "250 L ÷ 200 L = 1.25배"처럼 한 줄로 쓴다.',
+  '11. 업종·대상·물질처럼 법령이 열거한 목록은 <근거>에 적힌 것만 그대로 인용하고 항목을 더하거나 빼거나 이름을 바꾸지 않는다. <근거>에 확정 목록(예: PSM_확정목록)이 있으면 그 목록을 순서까지 그대로 쓰고, 목록이 없으면 "근거에 목록 없음"이라고 적는다. "7대 업종"처럼 개수를 먼저 정해 놓고 항목을 맞추지 않는다.',
   '',
   '[출력 형식] 마크다운',
   '- 첫 1~3문장: 핵심 결론(무엇이 기준이고 어느 법령·조문인지).',
@@ -2410,6 +2449,13 @@ async function answer(question) {
     else legal = [];
   }
 
+  /* 물질·노출기준 질문 — 질문의 물질과 무관한 기계·설비 조문(예: 시행령 제74조 안전인증대상기계등)은 근거에서 뺀다 */
+  if (chems.length && !focus && !duty && (MIXTURE_RE.test(q) || /노출\s*기준|노출\s*농도|TWA|STEL|MSDS|상가/.test(q))) {
+    const noise = /안전인증|자율안전확인|안전검사|방호|기계|기구|크레인|지게차|보일러|압력용기|전기|건설|비계|추락/;
+    const kept = legal.filter((r) => !noise.test(String(r.title || '')));
+    if (kept.length) legal = kept;
+  }
+
   legal = legal.slice(0, (focus || edu || clearance) ? 8 : 6);
   kosha = kosha.slice(0, (pst || focus) ? 5 : 4);
   /* 건강진단·건강상담·선임·자격 답변에는 폐지 지침을 섞지 않는다 */
@@ -2423,6 +2469,10 @@ async function answer(question) {
   /* -------- ① 핵심 답변 -------- */
   const bullets = [];
   let headline = '';
+
+  /* PSM 제출 대상·업종·규정량 질문 — 목록은 데이터에 고정된 확정값으로만 답한다 */
+  const psmArt = psmIntent(q) ? psmArticle() : null;
+  const MIXTURE_RE = /상가\s*작용|혼합\s*노출|복합\s*노출|시너지|노출\s*기준\s*합|Σ/;
 
   const lawExplicit = hasAny(q, ['법령', '법률', '조문', '조', '규칙', '의무', '기준', '주기', '점검', '검사', '허가', '신고', '교육', '평가', '측정', '설치', '보고']);
   const accidentFirst = wantAccident && accidents.length > 0 && !lawExplicit;
@@ -2438,6 +2488,23 @@ async function answer(question) {
     const types = [...new Set(accidents.map((a) => a.type))].join('·');
     headline = `최근 1년 공개자료에서 ${types ? '「' + types + '」 ' : ''}사고 ${accidents.length}건을 확인했습니다. 가장 최근은 ${String(a0.date).replace(/-/g, '.')} ${clip(a0.title, 80)}입니다.`;
     accidents.slice(1, 5).forEach((a) => bullets.push(`${String(a.date).replace(/-/g, '.')} ${a.title} — ${a.casualties} · ${a.location || a.industry || ''}${a.isMajor ? ' (주요 이슈)' : ''}`));
+  } else if (psmArt) {
+    /* 목록·수치는 데이터에서 결정적으로 짜 맞춘다(호출마다 다른 답을 막는다) */
+    const names = (psmArt.targets || []).map((t) => t.name);
+    headline = `PSM(공정안전보고서) 제출 대상은 산업안전보건법 시행령 제43조의 8개 업종 — ${names.slice(0, 3).join(', ')} 등 — 에 해당하는 사업장의 보유설비 전체이거나, `
+      + '그 밖의 사업장에서 별표 13의 유해·위험물질을 규정량 이상 제조·취급·저장하는 설비 및 그 운영 관련 공정설비입니다.';
+    (psmArt.targets || []).forEach((t, i) => bullets.push(`${i + 1}. ${t.name}${t.code ? ' (표준산업분류 ' + t.code + ')' : ''}${t.note ? ' — ' + t.note : ''}`));
+    bullets.push('별표 13 주요 규정량 — 인화성 가스·인화성 액체 각각 제조·취급 5,000 kg(저장 200,000 kg), 메틸 이소시아네이트 1,000 kg, 포스겐 500 kg, 염소 1,500 kg, 암모니아 10,000 kg, 황화수소 1,000 kg.');
+  } else if (chems.length && !focus && !duty && (MIXTURE_RE.test(q) || /노출\s*기준|노출\s*농도|TWA|STEL|허용\s*농도/.test(q))) {
+    /* 혼합물·노출기준 질문은 '보건관리 흐름' 같은 일반 틀 대신 물질별 기준과 판단식을 첫 문장에 둔다 */
+    const bits = chems.map((c) => `${c.name}${c.cas ? '(' + c.cas + ')' : ''}${(c.twa || c.stel) ? ' ' + exposureText(c) : ''}`).join(' · ');
+    headline = MIXTURE_RE.test(q)
+      ? `작용이 유사한 물질이 함께 있으면 각 물질의 노출기준 대비 농도비 C/L을 더한 값(Σ C/L)이 1을 넘는지로 판단합니다. ${chems.length > 1 ? chems.map((c) => c.name).join('·') + '의' : '질문한 물질의'} 기준은 ${bits}입니다.`
+      : `${chems.map((c) => c.name).join('·')}의 노출기준은 ${bits}입니다.`;
+  } else if (CCA_PLAN_RE.test(q)) {
+    /* 화학사고예방관리계획서 질문에 '화관법·산안법·화평법 3중 구조' 같은 일반론을 첫 문장으로 쓰지 않는다 */
+    headline = '화학사고예방관리계획서는 화학물질관리법 제23조·시행규칙 제19조에 따른 제도로, 2021년 4월 1일부터 기존 장외영향평가서를 대체했습니다. '
+      + '유해화학물질 취급시설 검사 개시일 60일 이전까지 화학물질안전원장에게 제출하고, 취급량에 따라 1군(상위 규정수량 이상, 주요취급시설 — 적합통보 후 5년마다 재제출)과 2군(하위 이상~상위 미만)으로 구분합니다.';
   } else if (!focus && topics.length && topics[0].headline) {
     headline = topics[0].headline;
   } else if (health && legal.length) {
@@ -2471,7 +2538,7 @@ async function answer(question) {
     /* 주제 요약 없이 조문 근거로 답하는 경우 — 첫 조문과 KOSHA 지침을 먼저 제시 */
     const l0 = legal[0];
     const kg = kosha[0];
-    headline = `「${clip(q, 40)}」은(는) ${l0.law} ${l0.article || ''}(${l0.title || ''})`
+    headline = `「${clip(q, 40)}」${josa(clip(q, 40), '은', '는')} ${l0.law} ${l0.article || ''}(${l0.title || ''})`
       + (kg ? `과 KOSHA ${kg.code ? kg.code + ' ' : ''}${kg.name}${/폐지/.test(kg.status || '') ? '(폐지 — 후속 지침 확인)' : ''}` : '')
       + '에서 확인합니다.';
   }
@@ -2485,7 +2552,7 @@ async function answer(question) {
     else if (c.hwaryung && c.hwaryung.toxicConf === 'h') parts.push('화관법 인체등유해성물질 비대상');
     if (c.sanan && c.sanan.special) parts.push('산안법 특별관리물질');
     if (c.dangerous && c.dangerous.qty) parts.push(`위험물 ${c.dangerous.cls}`);
-    const line = `${c.name}${c.cas ? '(' + c.cas + ')' : ''}은(는)${parts.length ? ' ' + parts.join(' · ') + ' 규제 대상입니다.' : ' 국내 화학물질 규제 정보를 확인했습니다.'}`;
+    const line = `${c.name}${c.cas ? '(' + c.cas + ')' : ''}${josa(c.name, '은', '는')}${parts.length ? ' ' + parts.join(' · ') + ' 규제 대상입니다.' : ' 국내 화학물질 규제 정보를 확인했습니다.'}`;
     headline = headline ? headline + ' ' + line : line;
     chemPoints(c).slice(0, 6).forEach((p) => bullets.push(p));
   } else if (!focus && topics.length && !accidentFirst && !pst) {
@@ -2542,7 +2609,7 @@ async function answer(question) {
     if (kosha.length) {
       const g0 = kosha[0];
       const gist = koshaGist(g0);
-      headline = `'${clip(q, 40)}'은(는) ${g0.code ? g0.code + ' ' : ''}${g0.name}`
+      headline = `'${clip(q, 40)}'${josa(clip(q, 40), '은', '는')} ${g0.code ? g0.code + ' ' : ''}${g0.name}`
         + (gist ? `에서 다룹니다. ${clip(gist, 240)}`
           : ` 등 KOSHA GUIDE ${kosha.length}건으로 확인됩니다. 아래 지침과 법규·조문 검색에서 세부 기준을 확인하세요.`);
     } else {
@@ -2615,11 +2682,21 @@ async function answer(question) {
     실시간법령조회: !!out.liveLaw,
     위험물_별표수치: hazmatFacts(q),
     별표원문: annexes.map((a) => ({ 별표: `${a.label} — ${a.title}`, 시행일: a.시행일자 || '', 행: a.rows, 원문: a.url })),
+    /* PSM 제출 대상 — LLM이 목록을 창작하지 않도록 확정 목록을 그대로 건넨다 */
+    PSM_확정목록: psmArt ? {
+      근거: '산업안전보건법 시행령 제43조·별표 13(2026-12-08 시행본)',
+      대상업종: (psmArt.targets || []).map((t, i) => `${i + 1}. ${t.name}${t.code ? '(' + t.code + ')' : ''}${t.note ? ' — ' + t.note : ''}`),
+      제외설비: psmArt.exclusions || [],
+      규정량: (psmArt.quantities || []).map((q) => `${q.name}${q.cas && q.cas !== '-' ? '(' + q.cas + ')' : ''}: ${q.limit}`),
+      산정식: 'R = C1/T1 + C2/T2 + … + Cn/Tn 이 1 이상이면 대상(별표 13 비고 7)'
+    } : undefined,
     내장엔진근거: { headline: out.answer.headline, bullets: (out.answer.bullets || []).slice(0, 6) }
   }, out.answer, env ? '자격·선임 기준 질문입니다. 사업장 규모(1~5종)별 자격기준은 <근거> 별표원문의 행을 그대로 옮겨 표로 정리하고, <근거>에 없는 세부 요건은 네가 아는 현행 법령 기준으로 보충하되 "(일반 법령 기준 · 적용 전 원문 확인 권장)"을 붙이세요.' : '');
 
   if (g && g.markdown) {
     out.answer.markdown = g.markdown;
+    /* PSM 대상 목록은 LLM 출력과 무관하게 확정 목록을 항상 뒤에 붙인다(호출마다 다른 목록 방지) */
+    if (psmArt) out.answer.markdown = out.answer.markdown.replace(/\s+$/, '') + '\n' + psmMarkdown(psmArt);
     out.engine = 'gemini';
     out.llm = { provider: 'gemini', model: g.model, ms: g.ms, truncated: !!g.truncated };
   } else {

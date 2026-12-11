@@ -18,6 +18,7 @@ const HC = (function () {
     ['황산·염산·질산', '황산, 염산, 질산'],
     ['톨루엔·자일렌·MEK', '톨루엔, 자일렌, MEK'],
     ['암모니아·염소', '암모니아, 염소'],
+    ['복합물질(함량%)', '톨루엔 60% 에틸벤젠 40%'],
     ['CAS 혼합', '71-43-2, 108-88-3, 7664-93-9']
   ];
 
@@ -189,7 +190,7 @@ const HC = (function () {
         <div class="mt-3">
           <label for="chemInput" class="sr-only">화학물질명 또는 CAS 번호</label>
           <textarea id="chemInput" rows="2" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="none" data-lpignore="true" data-1p-ignore="true" data-form-type="other"
-            placeholder="예: 벤젠, 71-43-2, 황산, 톨루엔, 7664-93-9  (쉼표·세미콜론·줄바꿈으로 구분 · Enter로 바로 조회, Shift+Enter는 줄바꿈)"
+            placeholder="예: 벤젠, 71-43-2, 톨루엔 60% 에틸벤젠 40%  (쉼표·세미콜론·줄바꿈으로 구분 · 성분별 함량(%)까지 입력 가능 · Enter로 바로 조회)"
             class="w-full bg-white text-sm text-navy-900 placeholder-slate-400 px-3.5 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500 transition resize-y"></textarea>
           <div id="chemChips" class="mt-2 flex flex-wrap items-center gap-1.5"></div>
           <div class="mt-2.5 flex flex-wrap items-center gap-2">
@@ -334,15 +335,76 @@ const HC = (function () {
   }
 
   /* ---------------- search ---------------- */
+  /* 입력 분리 — 쉼표·세미콜론·줄바꿈으로 나누되 '1,2-디클로로에탄'처럼 숫자 사이의 쉼표는 이름의 일부로 본다 */
+  function splitSegments(v) {
+    const s = String(v || '');
+    const out = [];
+    let cur = '';
+    for (let i = 0; i < s.length; i++) {
+      const ch = s[i];
+      if (ch === ',') {
+        const prev = s[i - 1] || '';
+        const next = s[i + 1] || '';
+        if (/\d/.test(prev) && /\d/.test(next)) { cur += ch; continue; }
+        out.push(cur); cur = ''; continue;
+      }
+      if (ch === ';' || ch === '\n' || ch === '\r' || ch === '·') { out.push(cur); cur = ''; continue; }
+      cur += ch;
+    }
+    out.push(cur);
+    return out.map((x) => x.trim()).filter(Boolean);
+  }
+
+  /* 이름 정리 — 앞뒤 구분자·괄호·'함량/함유' 같은 꼬리말을 뗀다 */
+  function cleanName(s) {
+    return String(s || '')
+      .replace(/^[\s:：,;/·+&()[\]{}]+/, '')
+      .replace(/[\s:：,;/·+&()[\]{}]+$/, '')
+      .replace(/\s*(?:wt|vol)\s*%?$/i, '')
+      .replace(/(?:함유량|함량|농도|순도)$/, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  /* 한 항목 안에 여러 성분이 붙어 있으면("톨루엔 60% 에틸벤젠 40%") 성분별 이름·함량으로 나눈다 */
+  function parseSegment(seg) {
+    const s = String(seg || '');
+    const out = [];
+    const re = /(\d+(?:\.\d+)?)\s*%/g;
+    let last = 0;
+    let m;
+    while ((m = re.exec(s))) {
+      const nameRaw = s.slice(last, m.index);
+      last = m.index + m[0].length;
+      const name = cleanName(nameRaw);
+      const pct = Number(m[1]);
+      if (name) out.push({ name, pct });
+      else if (out.length && !isNaN(pct)) out[out.length - 1].pct = pct;  /* 이름 없이 %만 이어지면 앞 항목의 함량 */
+    }
+    const tail = cleanName(s.slice(last));
+    if (tail) out.push({ name: tail });
+    if (!out.length) {
+      const only = cleanName(s);
+      return only ? [only] : [];
+    }
+    return out;
+  }
+
   function parseInput() {
     const v = ($('chemInput') && $('chemInput').value) || '';
     const seen = new Set();
-    return v.split(/[,;\n\r]+/).map((x) => x.trim()).filter((x) => {
-      if (!x) return false;
-      const k = x.toLowerCase().replace(/\s+/g, '');
-      if (seen.has(k)) return false;
-      seen.add(k); return true;
+    const out = [];
+    splitSegments(v).forEach((seg) => {
+      parseSegment(seg).forEach((it) => {
+        const name = typeof it === 'string' ? it : (it && it.name);
+        if (!name) return;
+        const k = String(name).toLowerCase().replace(/\s+/g, '');
+        if (seen.has(k)) return;
+        seen.add(k);
+        out.push(it);
+      });
     });
+    return out;
   }
 
   async function search(items, inputType) {
@@ -408,6 +470,8 @@ const HC = (function () {
     return badge('확인', 'mid');
   }
   function msdsPct(c) { return c.msdsPct ? c.msdsPct + '%' : '—'; }
+  /* 함유량 라벨 — MSDS 파일에서 읽은 값과 직접 입력한 함량을 구분해 표시한다 */
+  function pctWord() { return state.lastInputType === 'msds' ? 'MSDS' : '입력'; }
 
   /* 함량기준(%) 숫자만 뽑기 — '인체급성유해성 : 10%' → 10 */
   function pctNum(text) {
@@ -474,7 +538,7 @@ const HC = (function () {
     const cmp = msdsCompare(c);
     if (cmp) {
       const over = cmp.rows.filter((r) => r.hit);
-      lines.push(`<span class="block mt-0.5 whitespace-nowrap text-[10px] ${over.length ? 'text-rose-700 font-semibold' : 'text-emerald-700'}">MSDS ${esc(c.msdsPct)}% → ${over.length ? over.map((r) => r.label).join('·') + ' 기준 이상' : '모든 기준 미만'}</span>`);
+      lines.push(`<span class="block mt-0.5 whitespace-nowrap text-[10px] ${over.length ? 'text-rose-700 font-semibold' : 'text-emerald-700'}">${esc(pctWord())} ${esc(c.msdsPct)}% → ${over.length ? over.map((r) => r.label).join('·') + ' 기준 이상' : '모든 기준 미만'}</span>`);
     }
     return lines.join('');
   }
@@ -521,6 +585,14 @@ const HC = (function () {
     }
     const meta = state.meta || {};
     const unm = rs.filter((r) => r.status === 'unknown' || r.status === 'pubchem');
+    /* 물질을 찾았더라도 API가 유사매칭·추정 경고를 내려주면 화면에 보여 준다.
+       (예전에는 매칭 성공 결과의 notes를 버려 '정밀 DB로 정확히 찾은 결과'처럼 보였다) */
+    const noted = rs.filter((r) => (r.notes || []).length && compoundOf(r));
+    const notedHtml = noted.length ? `<div class="mt-2 rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-[11.5px] text-amber-900 leading-relaxed">
+          <b>유사매칭·확인 필요:</b>
+          <ul class="mt-1 space-y-0.5">${noted.map((r) => `<li>· <b>${esc(r.input)}</b> — ${(r.notes || []).map(esc).join(' ')}</li>`).join('')}</ul>
+          <p class="mt-1 text-[10.5px] text-amber-800">여러 성분이 섞인 제품이라면 쉼표(,)로 구분하거나 성분별 함량으로 입력하세요(예: 톨루엔 60% 에틸벤젠 40%).</p>
+        </div>` : '';
     const counts = state.counts || { total: rs.length, db: 0, kreach: 0, pubchem: 0, unknown: 0 };
 
     $('chemSummary').innerHTML = `
@@ -540,6 +612,7 @@ const HC = (function () {
         ${unm.length ? `<div class="mt-2 rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-[11.5px] text-amber-900 leading-relaxed">
           <b>확인 필요:</b> ${unm.map((u) => esc(u.input)).join(', ')} — ${counts.pubchem ? 'PubChem 식별정보로만 표시하며 국내 규제 해당 여부는 확인되지 않았습니다. ' : ''}KReACH(화학물질정보처리시스템)·KOSHA 원문에서 직접 확인하세요.
         </div>` : ''}
+        ${notedHtml}
       </div>`;
 
     renderTables(rs);
@@ -615,6 +688,7 @@ const HC = (function () {
       }
       return `<tr>
         <td class="chem-name"><button type="button" class="text-left font-bold text-navy-900 hover:text-orange-600 underline underline-offset-2" onclick="HC.openCard(${i})">${esc(c.ko)}</button>
+          ${(r.notes || []).length ? '<span class="block text-[9.5px] font-bold text-amber-700" title="' + esc((r.notes || []).join(' ')) + '">⚠ 유사매칭·확인</span>' : ''}
           <span class="block text-[10px] text-slate-500">${esc(c.en || '')}</span>
           <span class="block text-[9.5px] text-slate-400">${esc(c.group || '')}${c.kreach && c.kreach.ke ? ' · ' + esc(c.kreach.ke) : ''}</span></td>
         <td class="mono">${esc(c.cas)}</td>
@@ -766,7 +840,8 @@ const HC = (function () {
               <span class="text-[11px] text-slate-500 mono">${esc(c.cas)}</span>
               ${c.formula ? `<span class="text-[11px] text-slate-500">${esc(c.formula)}</span>` : ''}
               ${ghs.signal ? badge('GHS ' + ghs.signal, ghs.signal === '위험' ? 'yes' : 'mid') : ''}
-              ${c.msdsPct ? badge('MSDS ' + c.msdsPct + '%', 'info') : ''}
+              ${c.msdsPct ? badge(pctWord() + ' ' + c.msdsPct + '%', 'info') : ''}
+              ${(r.notes || []).length ? badge('유사매칭 확인', 'mid') : ''}
             </div>
             <p class="text-[11px] text-slate-500 mt-1">${esc(c.en || '')}${c.group ? ' · ' + esc(c.group) : ''}</p>
             <div class="mt-1 flex flex-wrap gap-1">${hwaryungCell(c)} ${s.special === 'y' ? badge('특별관리물질', 'yes') : ''} ${a.designated ? badge(a.lower ? `사고대비 규정수량 ${a.lower}/${a.upper}톤` : `사고대비 함량기준 ${a.pct || ''}%`, 'mid') : ''}</div>
@@ -825,7 +900,7 @@ const HC = (function () {
             if (!cmp) return '';
             const over = cmp.rows.filter((x) => x.hit);
             return `<div class="mt-3 rounded-lg border ${over.length ? 'border-rose-200 bg-rose-50' : 'border-emerald-200 bg-emerald-50'} px-3 py-2.5">
-              <h4 class="text-[11px] font-bold ${over.length ? 'text-rose-800' : 'text-emerald-800'} mb-1">MSDS 함유량 vs 법적 함량기준</h4>
+              <h4 class="text-[11px] font-bold ${over.length ? 'text-rose-800' : 'text-emerald-800'} mb-1">${esc(pctWord())} 함유량 vs 법적 함량기준</h4>
               <p class="text-[11.5px] ${over.length ? 'text-rose-900' : 'text-emerald-900'} leading-relaxed">
                 이 제품의 <b>${esc(c.msdsPct)}%</b>${over.length
                   ? ` — <b>${over.map((x) => esc(x.label + ' ' + x.base + '% 이상')).join(', ')}</b> 기준을 넘어 <b>규제 대상</b>입니다.`
@@ -846,6 +921,7 @@ const HC = (function () {
 
           ${c.note ? `<div class="mt-3 rounded-lg bg-slate-50 border border-slate-200 px-3 py-2.5 text-[11.5px] text-slate-700 leading-relaxed"><b class="text-navy-900">실무 포인트</b><br>${esc(c.note)}</div>` : ''}
 
+          ${(r.notes || []).length ? `<div class="mt-3 rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-[11px] text-amber-900 leading-relaxed">${(r.notes || []).map(esc).join('<br>')}</div>` : ''}
           ${c.kreach && (c.kreach.ke || c.kreach.fetchedAt) ? `<div class="mt-2 text-[10px] text-slate-500">KReACH ${esc(c.kreach.ke || '')}${c.kreach.fetchedAt ? ' · ' + esc(c.kreach.fetchedAt) + ' 조회' : ''}${c.kreach.registered ? ' · ' + esc(c.kreach.registered) : ''}</div>` : ''}
           <div class="mt-3 flex flex-wrap gap-1.5 print-hide">
             ${(c.links || []).map((l) => `<a href="${esc(l.url)}" target="_blank" rel="noopener" class="text-[11px] px-2 py-1 rounded-lg border border-slate-200 text-slate-700 hover:border-amber-400 hover:text-orange-600">${esc(l.label)} ↗</a>`).join('')}
