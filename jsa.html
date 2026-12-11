@@ -67,25 +67,49 @@ tailwind.config = {
   .jsa-sheet .ev { font-size:8.5px; color:#4B5563; margin-top:2px; }
   .jsa-sheet tr.net td { border-top:2px solid #000; }
 
-  /* ---------- 인쇄(PDF) : 화면 전체를 숨기고 양식만 A4 세로로 출력 ---------- */
+  /* ---------- 하단 분석표 : 페이지가 나뉘어도 테두리가 깨지지 않는 구성 ----------
+     · border-collapse: separate + 각 칸이 자기 윗선·오른선만 그린다(경계에서 2px 로 겹치지 않음)
+     · rowspan 대신 단계 첫 행에만 이름을 적고 이어지는 행의 구분 칸은 윗선을 지운다
+     · 맨 왼쪽 여백 열(A)은 가로선을 그리지 않아 행마다 쪼개진 사다리 칸이 생기지 않는다 */
+  .jsa-analysis { border-collapse:separate; border-spacing:0; }
+  .jsa-analysis th, .jsa-analysis td { border:0; border-top:1px solid #000; border-right:1px solid #000; }
+  .jsa-analysis thead th { border-top:0; }
+  .jsa-analysis td.spacer, .jsa-analysis th.spacer-head { border-top:0; border-left:1px solid #000; }
+  .jsa-analysis tbody tr:last-child td { border-bottom:1px solid #000; }
+  .jsa-analysis td.phase-cont { border-top:0; }
+
+  /* ---------- 출력 잠금(검토 완료 전) : 클릭은 살려 두고 안내를 띄운다 ---------- */
+  #btnXlsx.is-locked, #btnPdf.is-locked { opacity:.5; cursor:not-allowed; }
+  .review-gate { border-color:#FCD34D; background:#FFFBEB; transition:box-shadow .2s, border-color .2s, background .2s; }
+  .review-gate.is-on { border-color:#6EE7B7; background:#ECFDF5; }
+  .review-gate.review-flash { animation: reviewFlash 1.8s ease; }
+  @keyframes reviewFlash {
+    0%   { box-shadow:0 0 0 0 rgba(245,158,11,.65); }
+    45%  { box-shadow:0 0 0 8px rgba(245,158,11,0); }
+    100% { box-shadow:0 0 0 0 rgba(245,158,11,0); }
+  }
+
+  /* ---------- 인쇄(PDF) : 화면 전체를 숨기고 양식만 A4 세로로 출력 ----------
+     body.print-jsa 뿐 아니라, #printRoot 에 양식이 들어 있으면(body:has)에도 적용한다.
+     iOS Safari 가 인쇄 도중 클래스를 먼저 떼어 내도 빈 페이지가 나오지 않게 하는 안전판. */
   @media print {
     @page { size: A4 portrait; margin: 8mm 8mm 10mm 8mm; }
-    body.print-jsa > * { display:none !important; }
-    body.print-jsa #printRoot { display:block !important; }
+    body:is(.print-jsa, :has(#printRoot .jsa-sheet)) > * { display:none !important; }
+    body:is(.print-jsa, :has(#printRoot .jsa-sheet)) #printRoot { display:block !important; }
     #printRoot { display:none; }
-    body.print-jsa #printRoot .jsa-sheet { width:100%; }
-    body.print-jsa #printRoot .jsa-sheet td { font-size:8.4pt; padding:1.5px 3px; }
-    body.print-jsa #printRoot .jsa-sheet td.title { font-size:15pt; }
-    body.print-jsa #printRoot .jsa-sheet td.task-label { font-size:10pt; }
-    body.print-jsa #printRoot .jsa-sheet td.task-val { font-size:10pt; }
-    body.print-jsa #printRoot .jsa-sheet td.item-label,
-    body.print-jsa #printRoot .jsa-sheet td.item-val { font-size:8.6pt; }
-    body.print-jsa #printRoot .jsa-sheet td.th { font-size:9pt; }
-    body.print-jsa #printRoot thead { display:table-header-group; }
-    body.print-jsa #printRoot tr { break-inside:avoid; page-break-inside:avoid; }
-    body.print-jsa #printRoot td[style] { height:auto !important; }
-    body.print-jsa #printRoot tr.filler { height:2.2mm; }
-    body.print-jsa #printRoot .jsa-foot { display:block !important; }
+    body:is(.print-jsa, :has(#printRoot .jsa-sheet)) #printRoot .jsa-sheet { width:100%; }
+    body:is(.print-jsa, :has(#printRoot .jsa-sheet)) #printRoot .jsa-sheet td { font-size:8.4pt; padding:1.5px 3px; }
+    body:is(.print-jsa, :has(#printRoot .jsa-sheet)) #printRoot .jsa-sheet td.title { font-size:15pt; }
+    body:is(.print-jsa, :has(#printRoot .jsa-sheet)) #printRoot .jsa-sheet td.task-label { font-size:10pt; }
+    body:is(.print-jsa, :has(#printRoot .jsa-sheet)) #printRoot .jsa-sheet td.task-val { font-size:10pt; }
+    body:is(.print-jsa, :has(#printRoot .jsa-sheet)) #printRoot .jsa-sheet td.item-label,
+    body:is(.print-jsa, :has(#printRoot .jsa-sheet)) #printRoot .jsa-sheet td.item-val { font-size:8.6pt; }
+    body:is(.print-jsa, :has(#printRoot .jsa-sheet)) #printRoot .jsa-sheet td.th { font-size:9pt; }
+    body:is(.print-jsa, :has(#printRoot .jsa-sheet)) #printRoot thead { display:table-header-group; }
+    body:is(.print-jsa, :has(#printRoot .jsa-sheet)) #printRoot tr { break-inside:avoid; page-break-inside:avoid; }
+    body:is(.print-jsa, :has(#printRoot .jsa-sheet)) #printRoot td[style] { height:auto !important; }
+    body:is(.print-jsa, :has(#printRoot .jsa-sheet)) #printRoot tr.filler { height:2.2mm; }
+    body:is(.print-jsa, :has(#printRoot .jsa-sheet)) #printRoot .jsa-foot { display:block !important; }
   }
   #printRoot { display:none; }
 </style>
@@ -411,7 +435,17 @@ tailwind.config = {
             </button>
           </div>
         </div>
-        <p class="text-[11px] text-slate-500 mb-2.5">A4 세로 · 12열(A~L) 회사 표준 양식 · 분석표 4열 고정(점수 열 없음) · 페이지마다 제목 반복</p>
+        <!-- 검토 완료 게이트 — 3번 섹션까지 올라가지 않고 여기서 바로 체크 -->
+        <label id="reviewBox4" for="chkReviewed2" class="review-gate flex items-start gap-2.5 rounded-xl border p-2.5 mb-2.5 cursor-pointer">
+          <input id="chkReviewed2" type="checkbox" class="mt-0.5 w-4 h-4 accent-amber-600">
+          <span class="min-w-0 text-[12px] leading-relaxed">
+            <b class="text-amber-900">검토 완료</b>
+            <span id="reviewState4" class="chip bg-amber-100 text-amber-800 border border-amber-300 ml-1">🔒 아직 잠김</span>
+            <span class="block text-[11px] text-slate-600">작업 내용·위험 요소·안전 대책을 현장 기준으로 확인했습니다. 체크하면 위의 <b>Excel · PDF / 인쇄</b>가 열립니다. (3번 「검토 완료」와 같은 항목입니다)</span>
+          </span>
+        </label>
+        <p class="text-[11px] text-slate-500 mb-1">A4 세로 · 12열(A~L) 회사 표준 양식 · 분석표 4열 고정(점수 열 없음) · 페이지마다 제목 반복</p>
+        <p class="text-[11px] text-slate-500 mb-2.5">📱 아이폰·안드로이드는 인쇄 화면이 열리면 <b>공유 → 파일에 저장</b>(또는 「PDF로 저장」)을 골라 PDF로 보관하세요.</p>
         <label class="inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-slate-600 mb-2.5 cursor-pointer">
           <input id="chkEvidence" type="checkbox" checked class="w-3.5 h-3.5 accent-amber-600">
           근거(사진 파일명) 표시 — 끄면 작업 내용에 근거 줄이 빠집니다
@@ -499,6 +533,6 @@ tailwind.config = {
 <div id="toast" class="fixed left-1/2 -translate-x-1/2 bottom-5 z-50 hidden px-4 py-2.5 rounded-xl bg-navy-900 text-white text-[12.5px] font-semibold shadow-xl"></div>
 
 <script src="js/byok.js?v=20261211-byok-b"></script>
-<script src="js/jsa.js?v=20261211-byok-b"></script>
+<script src="js/jsa.js?v=20261211-printfix"></script>
 </body>
 </html>

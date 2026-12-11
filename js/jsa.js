@@ -757,28 +757,36 @@
 
   function colIndex(letter) { return 'ABCDEFGHIJKL'.indexOf(letter); }
 
-  /* 하단(22행~): 분석표 — 인쇄 시 페이지마다 머리행 반복 */
+  /* 하단(22행~): 분석표 — 인쇄 시 페이지마다 머리행 반복
+     · iOS Safari(WebKit)도 매 페이지에 머리행을 반복하도록 독립 <table> + 실제 <thead>·<th> 로 둔다.
+     · rowspan 은 페이지 경계에서 WebKit 이 테두리를 깨므로 쓰지 않는다.
+       단계명은 단계 첫 행에만 적고, 이어지는 행의 구분 칸은 윗선을 지워 한 칸처럼 보이게 한다. */
   function bodyTableHtml(doc, withEvidence) {
     var h = [];
-    h.push('<table class="jsa-sheet">');
+    h.push('<table class="jsa-sheet jsa-analysis">');
     h.push(colgroup());
     h.push('<thead><tr>' +
-      '<td class="th" style="border-left:1px solid #000"></td>' +
-      '<td class="th" colspan="2">구분</td>' +
-      '<td class="th" colspan="3">작 업 내 용</td>' +
-      '<td class="th" colspan="4">위험 요소</td>' +
-      '<td class="th" colspan="2">안전 대책</td>' +
+      '<th class="th spacer-head" aria-hidden="true"></th>' +
+      '<th class="th" colspan="2">구분</th>' +
+      '<th class="th" colspan="3">작 업 내 용</th>' +
+      '<th class="th" colspan="4">위험 요소</th>' +
+      '<th class="th" colspan="2">안전 대책</th>' +
       '</tr></thead><tbody>');
     doc.phases.forEach(function (ph) {
       var rows = (ph.rows || []).filter(function (r) {
         return trim(r.task) || trim(r.hazard) || trim(r.measure);
       });
       if (!rows.length) rows = [{ task: '', hazard: '', measure: '', evidence: '' }];
+      var last = rows.length - 1;
       rows.forEach(function (r, i) {
         var t = rowText(r, withEvidence);
         var ev = (withEvidence && t.evidence) ? '<div class="ev">근거: ' + esc(t.evidence) + '</div>' : '';
-        h.push('<tr>' + '<td class="spacer"></td>');
-        if (i === 0) h.push('<td class="phase" colspan="2" rowspan="' + rows.length + '">' + esc(ph.phase) + '</td>');
+        var cls = (i === 0 ? 'row-first' : 'row-cont') + (i === last ? ' row-last' : '');
+        h.push('<tr class="' + cls + '">');
+        h.push('<td class="spacer"></td>');
+        h.push(i === 0
+          ? '<td class="phase" colspan="2">' + esc(ph.phase) + '</td>'
+          : '<td class="phase phase-cont" colspan="2"></td>');
         h.push('<td colspan="3">' + nl2br(t.task) + ev + '</td>');
         h.push('<td colspan="4">' + nl2br(t.hazard) + '</td>');
         h.push('<td colspan="2">' + nl2br(t.measure) + '</td>');
@@ -884,6 +892,16 @@
           var bt = ws.getCell(COLS[c2].k + rr);
           bt.border = Object.assign({}, bt.border, { bottom: MED });
         }
+      }
+    }
+    /* 분석표 A열(맨 왼쪽 여백 칸) — 행마다 위·아래 선이 그려져 사다리처럼 쪼개지지 않게
+       가로선을 지우고 좌·우 외곽선만 남긴다(마지막 행만 아래 외곽선 유지). */
+    if (maxRow > HEADER_ROW) {
+      for (var ar = HEADER_ROW + 1; ar <= maxRow; ar++) {
+        var aCell = ws.getCell('A' + ar);
+        aCell.border = (ar === maxRow)
+          ? { left: MED, right: THIN, bottom: MED }
+          : { left: MED, right: THIN };
       }
     }
   }
@@ -1170,20 +1188,51 @@
   };
 
   /* ==================================================== 6) PDF / 인쇄 */
-  /* 문서 하나를 A4 양식으로 인쇄(브라우저 인쇄 → PDF 저장) */
+  /* 문서 하나를 A4 양식으로 인쇄(브라우저 인쇄 → PDF 저장)
+     iOS Safari 는 클릭 제스처(User Activation) 안에서 window.print() 를 호출해야
+     인쇄 시트를 연다. setTimeout 으로 미루면 활성화가 만료되어 조용히 무시되므로
+     양식 렌더 → 동기 리플로우 → window.print() 를 모두 클릭 핸들러 안에서 끝낸다. */
   function printDocFor(doc, withEvidence) {
     var root = $('printRoot');
+    if (!root) return;
     root.innerHTML = formHtml(doc, { withEvidence: withEvidence });
     document.body.classList.add('print-jsa');
-    var done = function () {
+    void root.offsetHeight;   /* 인쇄용 스타일 적용을 동기로 끝낸다 */
+
+    var mq = (window.matchMedia ? window.matchMedia('print') : null);
+    var mqHandler = null, focusHandler = null, timer = null, ended = false;
+    function finish() {
+      if (ended) return;
+      ended = true;
+      if (timer) { clearTimeout(timer); timer = null; }
       document.body.classList.remove('print-jsa');
-      window.removeEventListener('afterprint', done);
+      window.removeEventListener('afterprint', finish);
+      if (mq && mqHandler) {
+        if (mq.removeEventListener) mq.removeEventListener('change', mqHandler);
+        else if (mq.removeListener) mq.removeListener(mqHandler);
+      }
+      if (focusHandler) { window.removeEventListener('focus', focusHandler); focusHandler = null; }
+    }
+    window.addEventListener('afterprint', finish);
+    if (mq) {
+      mqHandler = function (e) { if (!e.matches) finish(); };  /* 인쇄 모드가 끝나면 해제 */
+      if (mq.addEventListener) mq.addEventListener('change', mqHandler);
+      else if (mq.addListener) mq.addListener(mqHandler);
+    }
+    /* 인쇄 창을 닫고 돌아오면 정리(미리보기 시트가 열린 동안에는 mq.matches 가 true) */
+    focusHandler = function () {
+      setTimeout(function () { if (!mq || !mq.matches) finish(); }, 300);
     };
-    window.addEventListener('afterprint', done);
-    setTimeout(function () {
+    window.addEventListener('focus', focusHandler);
+    /* 안전장치: 시트를 아주 오래 열어 둔 경우. (인쇄 도중 클래스가 사라지지 않도록 길게) */
+    timer = setTimeout(finish, 20000);
+
+    try {
       window.print();
-      setTimeout(done, 1500);
-    }, 120);
+    } catch (err) {
+      finish();
+      toast('인쇄 창을 열지 못했습니다. 브라우저 메뉴의 「인쇄」를 이용해 주세요.', 'err');
+    }
   }
 
   function printDoc() {
@@ -1197,17 +1246,57 @@
   }
 
   /* ------------------------------------------------------------- 출력 게이트 */
+  /* 섹션 4 의 검토 완료 상자를 화면 가운데로 올리고 잠깐 강조한다 */
+  function flashReviewBox() {
+    var box = $('reviewBox4') || ($('chkReviewed') && $('chkReviewed').closest('label'));
+    if (!box) return;
+    try { box.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) { box.scrollIntoView(); }
+    box.classList.add('review-flash');
+    setTimeout(function () { box.classList.remove('review-flash'); }, 1900);
+    var mirror = $('chkReviewed2');
+    if (mirror) { try { mirror.focus({ preventScroll: true }); } catch (e) { /* ignore */ } }
+  }
+
   function gateReview() {
-    if (state.doc && $('chkReviewed').checked) return true;
+    if (state.doc && $('chkReviewed') && $('chkReviewed').checked) return true;
+    if (!state.doc) {
+      toast('먼저 AI 분석을 실행하거나 작업 정보를 입력해 주세요.', 'err');
+      var first = $('fTaskName') || $('dropZone');
+      if (first) {
+        try { first.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) { /* ignore */ }
+        try { first.focus({ preventScroll: true }); } catch (e) { /* ignore */ }
+      }
+      return false;
+    }
     toast('「검토 완료」에 체크한 뒤 출력할 수 있습니다.', 'err');
-    if ($('chkReviewed')) $('chkReviewed').focus();
+    flashReviewBox();
     return false;
   }
+
+  /* 버튼을 disabled 로 죽이지 않고 aria-disabled + 잠금 스타일로 둔다.
+     잠겨 있어도 누를 수는 있으므로 gateReview 가 안내를 띄운다. */
   function syncOutputButtons() {
-    var on = !!(state.doc && $('chkReviewed') && $('chkReviewed').checked);
+    var checked = !!($('chkReviewed') && $('chkReviewed').checked);
+    var on = !!(state.doc && checked);
+
+    var mirror = $('chkReviewed2');
+    if (mirror) mirror.checked = checked;
+    var box = $('reviewBox4');
+    if (box) box.classList.toggle('is-on', checked);
+    var badge = $('reviewState4');
+    if (badge) {
+      badge.textContent = on ? '✅ 출력 가능' : (checked ? '✅ 체크됨' : '🔒 아직 잠김');
+      badge.className = 'chip ml-1 border ' + (checked
+        ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+        : 'bg-amber-100 text-amber-800 border-amber-300');
+    }
+
     ['btnXlsx', 'btnPdf'].forEach(function (id) {
       var b = $(id);
-      if (b) b.disabled = !on;
+      if (!b) return;
+      b.removeAttribute('disabled');
+      b.setAttribute('aria-disabled', on ? 'false' : 'true');
+      b.classList.toggle('is-locked', !on);
     });
   }
 
@@ -2221,6 +2310,23 @@
     });
 
     $('chkReviewed').addEventListener('change', syncOutputButtons);
+    /* 섹션 4 의 검토 완료 체크박스(미러) — 3번 섹션과 양방향 동기화 */
+    var chkReviewed2 = $('chkReviewed2');
+    if (chkReviewed2) {
+      chkReviewed2.addEventListener('change', function () {
+        $('chkReviewed').checked = chkReviewed2.checked;
+        syncOutputButtons();
+        if (chkReviewed2.checked) toast('검토 완료로 표시했습니다 — Excel · PDF 출력이 열렸습니다.', 'ok');
+      });
+    }
+    /* 인쇄 직전에 한 번 더 인쇄 모드를 걸어 둔다(너무 이른 해제로 빈 페이지가 나오지 않도록) */
+    window.addEventListener('beforeprint', function () {
+      var pr = $('printRoot');
+      if (pr && pr.innerHTML && pr.innerHTML.trim()) document.body.classList.add('print-jsa');
+    });
+    window.addEventListener('afterprint', function () {
+      document.body.classList.remove('print-jsa');
+    });
     var chkEv = $('chkEvidence');
     if (chkEv) {
       chkEv.checked = state.showEvidence;
