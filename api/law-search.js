@@ -1354,12 +1354,13 @@ async function searchKorean(q, notes) {
   if (target && target.articleNo) {
     const fam = kept.filter((x) => lawFamilyIndex(x.law, target) < 9);
     if (fam.length) kept = fam;
-    /* 요청 조문 + 같은 법의 관련 조문 상위 6건만 — 같은 번호 규칙·다른 주제 조문이 섮이는 것을 막는다 */
+    /* 요청 조문 + 그 조문을 본문에서 인용하는 같은 법령 조문만 — 번호만 같은 다른 법령·다른 주제 조문을 막는다 */
     const req = kept.filter((x) => normKO(x.no) === normKO(target.articleNo) && normKO(x.law) === target.lawKey);
     if (req.length) {
-      const rest = kept.filter((x) => req.indexOf(x) < 0 && (x.evidence || 0) >= 1)
-        .sort((a, b) => (b.score || 0) - (a.score || 0)).slice(0, 6);
-      kept = req.concat(rest);
+      const cited = kept.filter((x) => req.indexOf(x) < 0
+        && (x.keyClauses || []).some((c) => String(c.text || '').indexOf(target.articleNo) > -1))
+        .sort((a, b) => (b.score || 0) - (a.score || 0)).slice(0, 3);
+      kept = req.concat(cited);
     }
   }
   /* 개념 검색 — 그 제도를 규율하는 법령만 남긴다(예: PSM 대상에 섮인 고용노동부 직제 시행규칙) */
