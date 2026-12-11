@@ -15,7 +15,7 @@
 
   var state = {
     store: null,
-    settings: { mode: 'strict', dwell: 3000, gate: 'voice', voice: 'sunhi' },
+    settings: { mode: 'strict', dwell: 3000, gate: 'voice', voice: 'hyunsu' },
     cat: null,
     course: null,        // 카탈로그 항목
     body: null,          // 과정 본문 {modules:[...]}
@@ -25,10 +25,11 @@
     slide: 0,            // 0..5
     gate: null,
     quiz: null,
-    tts: { on: false, auto: false, autoNext: true, rate: 1, voice: 'sunhi', engine: '', playId: 0, audio: null, queue: [], idx: 0, blobs: {}, unlocked: false, unlocking: false, silentAt: 0 },
+    tts: { on: false, auto: false, autoNext: true, rate: 1, voice: 'hyunsu', engine: '', playId: 0, audio: null, queue: [], idx: 0, blobs: {}, unlocked: false, unlocking: false, silentAt: 0 },
     sync: null,          // 음성-화면 싱크 상태(섹션 포커스·자막)
     sb: null, session: null, serverReady: null,
     certDraft: null,
+    tracks: {},          // 과정별 이수 트랙(정기교육 6시간·12시간 등)
     loadingCourse: false
   };
 
@@ -52,7 +53,7 @@
     if (!s.courses) s.courses = {};
     if (!Array.isArray(s.certs)) s.certs = [];
     if (s.settings) state.settings = Object.assign(state.settings, s.settings);
-    if (['sunhi', 'injoon', 'hyunsu'].indexOf(String(state.settings.voice)) < 0) state.settings.voice = 'sunhi';
+    if (['sunhi', 'injoon', 'hyunsu'].indexOf(String(state.settings.voice)) < 0) state.settings.voice = 'hyunsu';
     // v3: 기본 체류시간 50분(3,000초). v2 기본값(60초)만 남아 있으면 1회 3,000초로 승계
     try {
       var okDwell = [0, 60, 600, 1200, 1800, 3000];
@@ -101,9 +102,27 @@
   }
 
   /* ---------------- 과정 모델 ---------------- */
+  function proCourses() { return (state.cat && state.cat.pro && state.cat.pro.courses) || []; }
+  function regularCourses() { return (state.cat && state.cat.regular) || []; }
   function allCourses() {
     if (!state.cat) return [];
-    return (state.cat.extras || []).concat(state.cat.courses || []);
+    return (state.cat.extras || []).concat(state.cat.courses || []).concat(regularCourses()).concat(proCourses());
+  }
+  function isPro(c) { return !!c && (c.group === 'pro' || c.cat === 'pro'); }
+  function isRegular(c) { return !!c && (c.group === 'regular' || c.cat === 'regular'); }
+  function trackOf(c) {
+    if (!c || !c.tracks || !c.tracks.length) return null;
+    var want = state.tracks[c.id], fallback = c.tracks[0];
+    for (var i = 0; i < c.tracks.length; i++) if (c.tracks[i].id === want) return c.tracks[i];
+    return fallback;
+  }
+  function requiredModules(c) {
+    if (isPro(c) || isRegular(c)) {
+      var t = trackOf(c);
+      if (t && t.count) return Math.min(t.count, (c.modules || []).length);
+      return (c.modules || []).length;
+    }
+    return (c.modules || []).length;
   }
   function findCourse(id) {
     var list = allCourses(); for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
@@ -120,13 +139,18 @@
     return false;
   }
   function jobDoneCount(c) {
-    var n = 0; (c.modules || []).forEach(function (m) { if (isDone(c.id, m.no)) n++; }); return n;
+    var n = 0, need = requiredModules(c);
+    (c.modules || []).forEach(function (m, i) {
+      if (i < need && isDone(c.id, m.no)) n++;
+    });
+    return n;
   }
   function isCourseComplete(id) {
     var c = (id && typeof id === 'object') ? id : findCourse(id); if (!c) return false;
     id = c.id;
     if (id === 'hire8') { return jobDoneCount(c) >= (c.modules || []).length; }
     if (id === 'special2') { return jobDoneCount(c) >= (c.modules || []).length; }
+    if (isPro(c) || isRegular(c)) { var need = requiredModules(c); return need > 0 && jobDoneCount(c) >= need; }
     return isCommonCredited() && jobDoneCount(c) >= 8;
   }
   function coursePercent(c) {
@@ -134,10 +158,10 @@
       var total = 16, done = (isCommonCredited() ? 8 : commonDoneCount()) + jobDoneCount(c);
       return Math.round(done / total * 100);
     }
-    var len = (c.modules || []).length;
+    var len = requiredModules(c);
     return len ? Math.round(jobDoneCount(c) / len * 100) : 0;
   }
-  function _isSpecial(c) { return c && c.id !== 'hire8' && c.id !== 'special2' && c.cat !== 'common'; }
+  function _isSpecial(c) { return c && !isPro(c) && !isRegular(c) && c.id !== 'hire8' && c.id !== 'special2' && c.cat !== 'common'; }
   function commonDoneCount() {
     var c = findCourse('hire8'); if (!c) return 0;
     return Math.min(8, jobDoneCount(c));
@@ -146,7 +170,7 @@
     if (_isSpecial(c)) return (isCommonCredited() ? 8 : commonDoneCount()) + jobDoneCount(c);
     return jobDoneCount(c);
   }
-  function courseTotal(c) { return _isSpecial(c) ? 16 : (c.modules || []).length; }
+  function courseTotal(c) { return _isSpecial(c) ? 16 : requiredModules(c); }
 
   /* ---------------- Supabase ---------------- */
   function initSupabase() {
@@ -255,41 +279,95 @@
   }
 
   /* ---------------- 카탈로그 ---------------- */
-  var filter = { q: '', cat: 'all' };
+  var filter = { q: '', group: 'legal', cat: 'all', track: 'all' };
 
+  function countBy(list) { return list.length; }
+  function groupTabs() {
+    var tabs = [{ id: 'legal', label: '법정안전보건교육', sub: '채용 시·단기간·정기·특별교육' },
+                { id: 'pro', label: '전문화교육', sub: '실무 심화 · 자격증(산업안전지도사)' }];
+    return tabs.map(function (t) {
+      var on = filter.group === t.id;
+      return '<button onclick="EDU.setGroup(\'' + t.id + '\')" class="gtab' + (on ? ' on' : '') + '" aria-pressed="' + (on ? 'true' : 'false') + '">' +
+        '<span class="gtab-t">' + esc(t.label) + '</span><span class="gtab-s">' + esc(t.sub) + '</span></button>';
+    }).join('');
+  }
   function chipRow() {
-    var cats = [{ id: 'all', label: '전체' }].concat((state.cat.categories || []).map(function (c) { return { id: c.id, label: c.label }; }));
-    cats.push({ id: 'common', label: '채용·단기간' });
+    var cats = [];
+    if (filter.group === 'legal') {
+      cats = [{ id: 'all', label: '전체' }, { id: 'apply', label: '채용 시·단기간' },
+              { id: 'regular', label: '정기안전보건교육' }, { id: 'special', label: '특별교육 39종' }];
+      var n = function (id) {
+        if (id === 'all') return (state.cat.extras || []).length + regularCourses().length + (state.cat.courses || []).length;
+        if (id === 'apply') return (state.cat.extras || []).length;
+        if (id === 'regular') return regularCourses().length;
+        return (state.cat.courses || []).length;
+      };
+      return cats.map(function (c) {
+        var on = filter.cat === c.id;
+        return '<button onclick="EDU.setCat(\'' + c.id + '\')" class="chip ' + (on ? 'bg-navy-900 text-white border border-navy-900' : 'bg-white text-slate-600 border border-slate-300 hover:border-amber-400') + ' px-2.5 py-1.5">' + esc(c.label + (c.id === 'all' ? '' : ' ' + n(c.id))) + '</button>';
+      }).join('') + (filter.cat === 'special' ? '<span class="w-px h-5 bg-slate-200 mx-1"></span>' + jobChips() : '');
+    }
+    var tracks = [{ id: 'all', label: '전체' }].concat(((state.cat.pro && state.cat.pro.tracks) || []).map(function (t) { return { id: t.id, label: t.label }; }));
+    return tracks.map(function (t) {
+      var on = filter.track === t.id;
+      var n = t.id === 'all' ? proCourses().length : proCourses().filter(function (c) { return c.track === t.id; }).length;
+      return '<button onclick="EDU.setTrack(\'' + t.id + '\')" class="chip ' + (on ? 'bg-navy-900 text-white border border-navy-900' : 'bg-white text-slate-600 border border-slate-300 hover:border-amber-400') + ' px-2.5 py-1.5">' + esc(t.label + (t.id === 'all' ? '' : ' ' + n)) + '</button>';
+    }).join('');
+  }
+  function jobChips() {
+    var cats = [{ id: 'all', label: '작업 분류 전체' }].concat((state.cat.categories || []).map(function (c) { return { id: c.id, label: c.label }; }));
     return cats.map(function (c) {
-      var on = filter.cat === c.id;
-      var n = c.id === 'all' ? (state.cat.courses || []).length : (c.id === 'common' ? (state.cat.extras || []).length : (state.cat.courses || []).filter(function (x) { return x.cat === c.id; }).length);
-      var label = c.label + (c.id === 'all' ? '' : ' ' + n);
-      return '<button onclick="EDU.setCat(\'' + c.id + '\')" class="chip ' + (on ? 'bg-navy-900 text-white border border-navy-900' : 'bg-white text-slate-600 border border-slate-300 hover:border-amber-400') + ' px-2.5 py-1.5">' + esc(label) + '</button>';
+      var on = filter.special === c.id;
+      var n = c.id === 'all' ? (state.cat.courses || []).length : (state.cat.courses || []).filter(function (x) { return x.cat === c.id; }).length;
+      return '<button onclick="EDU.setSpecial(\'' + c.id + '\')" class="chip ' + (on ? 'bg-amber-100 text-amber-900 border border-amber-400' : 'bg-white text-slate-500 border border-slate-200') + ' px-2 py-1 text-[11px]">' + esc(c.label + ' ' + n) + '</button>';
     }).join('');
   }
   function match(c) {
-    if (filter.cat === 'common') { if (c.cat !== 'common') return false; }
-    else if (filter.cat !== 'all' && c.cat !== filter.cat) return false;
+    if (filter.group === 'pro') {
+      if (!isPro(c)) return false;
+      if (filter.track !== 'all' && c.track !== filter.track) return false;
+    } else {
+      if (isPro(c)) return false;
+      if (filter.cat === 'apply') { if ((state.cat.extras || []).indexOf(c) < 0) return false; }
+      else if (filter.cat === 'regular') { if (!isRegular(c)) return false; }
+      else if (filter.cat === 'special') { if (!_isSpecial(c)) return false; if (filter.special !== 'all' && c.cat !== filter.special) return false; }
+      else if (isRegular(c) || _isSpecial(c) || (state.cat.extras || []).indexOf(c) >= 0) { /* 전체 */ }
+      else return false;
+    }
     if (!filter.q) return true;
     var q = filter.q.toLowerCase().replace(/\s+/g, '');
     var blob = (c.title + ' ' + c.short + ' ' + (c.keywords || []).join(' ') + ' ' + (c.audience || '') + ' ' + (c.summary || '')).toLowerCase().replace(/\s+/g, '');
     return blob.indexOf(q) >= 0;
+  }
+  function trackLabel(c) {
+    if (isPro(c)) {
+      var ts = ((state.cat.pro && state.cat.pro.tracks) || []);
+      for (var i = 0; i < ts.length; i++) if (ts[i].id === c.track) return ts[i].label;
+      return '전문교육';
+    }
+    return '정기교육';
   }
   function card(c, compact) {
     var pct = coursePercent(c), done = courseDoneCount(c), total = courseTotal(c), complete = isCourseComplete(c);
     var started = done > 0;
     var label = complete ? '복습하기' : (started ? '이어서 학습' : '교육 시작');
     var img = c.image || 'assets/edu/ppe.webp';
-    return '<div class="card overflow-hidden flex flex-col">' +
-      (compact ? '' : '<div class="img-wrap"><img src="' + esc(img) + '" alt="' + esc(c.short || c.title) + ' 현장 이미지" loading="lazy" decoding="async" width="800" height="450"><span class="img-cap">' + esc(c.cat === 'common' ? (c.hours + '시간 과정') : '특별교육 16시간 과정') + '</span></div>') +
+    var badge = _isSpecial(c) ? ('별표 5 제' + c.no + '호')
+      : isPro(c) ? ('전문 ' + (c.lessons || (c.modules || []).length) + '교시')
+        : (c.tracks && c.tracks.length ? '매반기 6·12시간' : (c.hours + '시간'));
+    var cap = _isSpecial(c) ? '특별교육 16시간 과정'
+      : isPro(c) ? (trackLabel(c) + ' · ' + c.hours + '시간')
+        : (isRegular(c) ? ('정기교육 ' + c.hours + '시간') : (c.hours + '시간 과정'));
+    return '<div class="card overflow-hidden flex flex-col lift">' +
+      (compact ? '' : '<div class="img-wrap"><img src="' + esc(img) + '" alt="' + esc(c.short || c.title) + ' 현장 이미지" loading="lazy" decoding="async" width="800" height="450"><span class="img-cap">' + esc(cap) + '</span></div>') +
       '<div class="p-3.5 flex flex-col flex-1">' +
         '<div class="flex items-center gap-1.5 flex-wrap mb-1">' +
-          '<span class="chip bg-amber-100 text-amber-800 border border-amber-200">' + esc(shortCat(c.cat)) + '</span>' +
-          (c.no ? '<span class="chip bg-slate-100 text-slate-500 border border-slate-200">별표 5 제' + c.no + '호</span>' : '<span class="chip bg-slate-100 text-slate-500 border border-slate-200">' + c.hours + '시간</span>') +
+          '<span class="chip ' + (isPro(c) ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-amber-100 text-amber-800 border-amber-200') + '">' + esc(isPro(c) ? (c.track === 'cert' ? '자격증 준비' : '실무 심화') : shortCat(c.cat)) + '</span>' +
+          '<span class="chip bg-slate-100 text-slate-500 border border-slate-200">' + esc(badge) + '</span>' +
           (complete ? '<span class="chip bg-emerald-100 text-emerald-700 border border-emerald-200">이수 완료</span>' : '') +
         '</div>' +
         '<h3 class="text-[14px] font-extrabold text-navy-900 leading-snug">' + esc(c.title) + '</h3>' +
-        (compact ? '' : '<p class="text-[11.5px] text-slate-500 mt-1 leading-snug line-clamp-3">' + esc(c.audience || '') + '</p>') +
+        (compact ? '' : '<p class="text-[11.5px] text-slate-500 mt-1 leading-snug line-clamp-3">' + esc(c.audience || c.summary || '') + '</p>') +
         '<div class="mt-auto pt-2.5">' +
           '<div class="flex items-center justify-between text-[10.5px] font-bold text-slate-500 mb-1"><span>' + done + ' / ' + total + '교시</span><span class="mono">' + pct + '%</span></div>' +
           '<div class="prog"><span style="width:' + pct + '%"></span></div>' +
@@ -301,52 +379,94 @@
     var cats = (state.cat && state.cat.categories) || []; for (var i = 0; i < cats.length; i++) if (cats[i].id === id) return cats[i].label;
     return id === 'common' ? '공통' : id;
   }
+  function sectionHead(title, desc, tone) {
+    return '<div class="sm:col-span-2 lg:col-span-3 mt-2"><h2 class="text-[13px] font-black text-navy-900 flex items-center gap-1.5"><span class="w-1.5 h-1.5 rounded-full ' + (tone || 'bg-amber-500') + '"></span>' + esc(title) + '</h2>' +
+      (desc ? '<p class="text-[11.5px] text-slate-500 mt-0.5 ml-3">' + esc(desc) + '</p>' : '') + '</div>';
+  }
   function renderCatalog() {
     if (!state.cat) return;
-    var list = (state.cat.courses || []).filter(match);
-    var extras = (state.cat.extras || []).filter(match);
+    if ($('groupTabs')) $('groupTabs').innerHTML = groupTabs();
     if ($('catChips')) $('catChips').innerHTML = chipRow();
-    if ($('resultCount')) $('resultCount').textContent = list.length;
-    var pinned = list.filter(function (c) { var d = courseDoneCount(c); return d > 0 && !isCourseComplete(c); });
+    var html = '';
+    var shown = 0;
+    if (filter.group === 'pro') {
+      var proList = proCourses().filter(match);
+      shown = proList.length;
+      var groups = [{ id: 'practice', title: '실무 심화과정', desc: '위험성평가 · LOTO · PSM · 화학물질 — 4교시 × 15슬라이드' },
+                    { id: 'cert', title: '자격증 준비 — 산업안전지도사 (1·2·3차)', desc: '법령 5 · 산업안전일반 4 · 기업진단·지도 3 · 화공안전 6 · 면접 2 = 20교시' }];
+      groups.forEach(function (g) {
+        if (filter.track !== 'all' && filter.track !== g.id) return;
+        var sub = proList.filter(function (c) { return c.track === g.id; });
+        if (!sub.length) return;
+        html += sectionHead(g.title, g.desc, g.id === 'cert' ? 'bg-emerald-500' : 'bg-sky-500');
+        html += sub.map(function (c) { return card(c); }).join('');
+      });
+      if (!shown) html = '<div class="card p-6 text-center text-[13px] text-slate-500 sm:col-span-2 lg:col-span-3">검색 결과가 없습니다. 다른 키워드로 찾아보세요.</div>';
+    } else {
+      var extras = (state.cat.extras || []).filter(match);
+      var regs = regularCourses().filter(match);
+      var specials = (state.cat.courses || []).filter(match);
+      shown = extras.length + regs.length + specials.length;
+      if (extras.length) {
+        html += sectionHead('채용 시 · 단기간 교육', '산업안전보건법 제29조 · 시행규칙 별표 4·5', 'bg-emerald-500');
+        html += extras.map(function (c) { return card(c); }).join('');
+      }
+      if (regs.length) {
+        html += sectionHead('정기안전보건교육', '사무직·판매직 매반기 6시간 / 그 외 매반기 12시간 / 관리감독자 연 16시간', 'bg-sky-500');
+        html += regs.map(function (c) { return card(c); }).join('');
+      }
+      if (specials.length) {
+        html += sectionHead('특별교육 39개 작업 과정', '별표 5 제1호라목 — 공통 8 + 작업별 8 = 16교시', 'bg-amber-500');
+        html += specials.map(function (c) { return card(c); }).join('');
+      }
+      if (!shown) html = '<div class="card p-6 text-center text-[13px] text-slate-500 sm:col-span-2 lg:col-span-3">검색 결과가 없습니다. 다른 키워드로 찾아보세요.</div>';
+    }
+    if ($('resultCount')) $('resultCount').textContent = shown;
+    var pinned = allCourses().filter(function (c) { var d = courseDoneCount(c); return d > 0 && !isCourseComplete(c); });
     var pinWrap = $('pinnedWrap');
     if (pinned.length) { pinWrap.classList.remove('hidden'); $('pinnedGrid').innerHTML = pinned.slice(0, 3).map(function (c) { return card(c, true); }).join(''); }
     else pinWrap.classList.add('hidden');
-
-    var html = '';
-    if (extras.length) {
-      html += '<div class="sm:col-span-2 lg:col-span-3"><h2 class="text-[13px] font-black text-navy-900 flex items-center gap-1.5"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>공통 과정</h2></div>';
-      html += extras.map(function (c) { return card(c); }).join('');
-    }
-    if (list.length) {
-      html += '<div class="sm:col-span-2 lg:col-span-3 mt-2"><h2 class="text-[13px] font-black text-navy-900 flex items-center gap-1.5"><span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>특별교육 39개 작업 과정 <span class="text-slate-400 font-bold">(공통 8 + 작업별 8 = 16교시)</span></h2></div>';
-      html += list.map(function (c) { return card(c); }).join('');
-    }
-    if (!list.length && !extras.length) html = '<div class="card p-6 text-center text-[13px] text-slate-500 sm:col-span-2 lg:col-span-3">검색 결과가 없습니다. 다른 키워드로 찾아보세요.</div>';
     $('courseGrid').innerHTML = html;
     show('viewCatalog');
   }
+  function setGroup(g) { filter.group = g; filter.cat = 'all'; filter.track = 'all'; renderCatalog(); }
+  function setCat(c) { filter.cat = c; if (c !== 'special') filter.special = 'all'; renderCatalog(); }
+  function setTrack(t) { filter.track = t; renderCatalog(); }
+  function setSpecial(s) { filter.special = s; renderCatalog(); }
 
   /* ---------------- 과정 안내 ---------------- */
   function renderCourse(id, keepView) {
     var c = findCourse(id); if (!c) { goCatalog(); return; }
     state.course = c;
     var total = courseTotal(c), done = courseDoneCount(c), pct = coursePercent(c), complete = isCourseComplete(c);
+    var tr = trackOf(c);
+    var trackHours = tr ? tr.hours : c.hours;
+    var headBadge = isPro(c) ? (c.track === 'cert' ? '자격증 준비 · 산업안전지도사' : '실무 심화과정')
+      : isRegular(c) ? '법정 정기안전보건교육' : shortCat(c.cat);
+    var trackPick = (c.tracks && c.tracks.length)
+      ? '<div class="mt-3 rounded-xl bg-white/5 border border-white/15 p-2.5"><p class="text-[10.5px] font-black text-slate-300 mb-1.5">이수 트랙 선택 — 법정 시간 기준</p><div class="flex flex-wrap gap-1.5">' +
+        c.tracks.map(function (t) {
+          var on = tr && tr.id === t.id;
+          return '<button onclick="EDU.setCourseTrack(\'' + esc(c.id) + '\',\'' + esc(t.id) + '\')" class="chip ' + (on ? 'bg-amber-500 text-navy-900 border-amber-400 font-black' : 'bg-white/10 text-slate-200 border-white/20') + ' px-2.5 py-1.5">' + esc(t.label) + '</button>';
+        }).join('') + '</div></div>'
+      : '';
     $('courseHead').innerHTML =
       '<div class="rounded-2xl bg-navy-900 text-white border border-slate-800 overflow-hidden">' +
         '<div class="p-5 sm:p-6">' +
           '<div class="flex flex-wrap gap-2 mb-2">' +
-            '<span class="chip bg-amber-500/20 text-amber-300 border border-amber-500/30">' + esc(shortCat(c.cat)) + '</span>' +
+            '<span class="chip bg-amber-500/20 text-amber-300 border border-amber-500/30">' + esc(headBadge) + '</span>' +
             (_isSpecial(c) ? '<span class="chip bg-slate-700/50 text-slate-200 border border-slate-600">별표 5 제1호라목 제' + c.no + '호</span>' : '') +
-            '<span class="chip bg-slate-700/50 text-slate-200 border border-slate-600">' + total + '교시 · ' + c.hours + '시간</span>' +
+            '<span class="chip bg-slate-700/50 text-slate-200 border border-slate-600">' + total + '교시 · ' + trackHours + '시간</span>' +
             (complete ? '<span class="chip bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">이수 완료</span>' : '') +
           '</div>' +
           '<h1 class="text-xl sm:text-2xl font-bold tracking-tight">' + esc(c.title) + '</h1>' +
           '<p class="mt-1.5 text-[12.5px] text-slate-300">' + esc(c.audience || '') + '</p>' +
-          (_isSpecial(c) ? '<p class="mt-2 text-[12px] text-slate-400">' + esc(c.summary || '') + '</p>' : '') +
+          (c.summary ? '<p class="mt-2 text-[12px] text-slate-400">' + esc(c.summary) + '</p>' : '') +
           '<div class="mt-4 flex items-center gap-3"><div class="prog flex-1" style="background:#1E293B"><span style="width:' + pct + '%"></span></div><span class="text-[11.5px] font-bold text-slate-300 mono">' + done + '/' + total + '</span></div>' +
+          trackPick +
           '<div class="mt-3 flex flex-wrap items-center gap-2">' +
             '<button onclick="EDU.pptxAll()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white/10 hover:bg-white/20 border border-white/20 text-white font-bold text-[11.5px]">📊 전체 교안 PPT (.pptx)</button>' +
-            '<button onclick="EDU.openVideos(\'' + esc(c.id) + '\')" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-200 font-bold text-[11.5px]">🎬 공단 공식 영상 ' + (c.video_count || 0) + '편</button>' +
+            (c.video_count ? '<button onclick="EDU.openVideos(\'' + esc(c.id) + '\')" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-200 font-bold text-[11.5px]">🎬 공단 공식 영상 ' + (c.video_count || 0) + '편</button>' : '') +
             '<span class="text-[10.5px] text-slate-400">교시당 15슬라이드 · 발표자 노트에 강사 해설 포함</span>' +
           '</div>' +
         '</div></div>';
@@ -356,8 +476,8 @@
       '<div class="card p-4 sm:p-5">' +
         '<div class="flex items-center gap-2 mb-3"><span class="w-8 h-8 rounded-lg bg-navy-900 text-amber-300 flex items-center justify-center text-[13px] font-black">i</span><h2 class="text-[15px] font-black text-navy-900">교육 오리엔테이션</h2></div>' +
         '<div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">' +
-          '<div class="rounded-xl bg-slate-50 border border-slate-200 p-3"><p class="text-[10.5px] font-black text-slate-500">법정 교육시간</p><p class="text-[13px] font-extrabold text-navy-900 mt-0.5">' + c.hours + '시간</p><p class="text-[10.5px] text-slate-500 mt-1">' + esc(c.legal_short || '') + '</p></div>' +
-          '<div class="rounded-xl bg-slate-50 border border-slate-200 p-3"><p class="text-[10.5px] font-black text-slate-500">수료 기준</p><p class="text-[12.5px] font-extrabold text-navy-900 mt-0.5">전 교시 이수 + 퀴즈 합격</p><p class="text-[10.5px] text-slate-500 mt-1">교시당 4문항 중 3문항 이상</p></div>' +
+          '<div class="rounded-xl bg-slate-50 border border-slate-200 p-3"><p class="text-[10.5px] font-black text-slate-500">' + (isPro(c) ? '과정 시간' : '법정 교육시간') + '</p><p class="text-[13px] font-extrabold text-navy-900 mt-0.5">' + (trackHours) + '시간</p><p class="text-[10.5px] text-slate-500 mt-1">' + esc(c.legal_short || '') + '</p></div>' +
+          '<div class="rounded-xl bg-slate-50 border border-slate-200 p-3"><p class="text-[10.5px] font-black text-slate-500">수료 기준</p><p class="text-[12.5px] font-extrabold text-navy-900 mt-0.5">' + (c.tracks && c.tracks.length ? '선택한 트랙 교시 이수' : '전 교시 이수') + ' + 퀴즈 합격</p><p class="text-[10.5px] text-slate-500 mt-1">교시당 4문항 중 3문항 이상</p></div>' +
           '<div class="rounded-xl bg-slate-50 border border-slate-200 p-3"><p class="text-[10.5px] font-black text-slate-500">평가·이수</p><p class="text-[12.5px] font-extrabold text-navy-900 mt-0.5">슬라이드 학습 후 확인 퀴즈</p><p class="text-[10.5px] text-slate-500 mt-1">진도 자동 저장</p></div>' +
         '</div>' +
         '<p class="mt-3 text-[11.5px] text-slate-500 leading-relaxed">' + esc(ori.notice || 'HSE Insight Hub 자체 온라인 안전보건교육입니다.') + '</p>' +
@@ -458,19 +578,20 @@
   function seqModule() {
     var c = state.course, s = state.seq;
     if (!c || !state.body) return null;
-    if (c.cat === 'common') return state.body.modules[s - 1];
+    if (c.cat === 'common' || isPro(c) || isRegular(c)) return state.body.modules[s - 1];
     if (s <= 8) return (state.common && state.common.hire8 && state.common.hire8.modules[s - 1]) || null;
     return state.body.modules[s - 9];
   }
   function seqCourseId() {
     var c = state.course;
     if (!c) return null;
-    if (c.cat === 'common') return c.id;
+    if (c.cat === 'common' || isPro(c) || isRegular(c)) return c.id;
     return state.seq <= 8 ? 'hire8' : c.id;
   }
   function seqModuleNo() {
     var c = state.course;
-    if (c.cat === 'common') return state.seq;
+    if (!c) return 0;
+    if (c.cat === 'common' || isPro(c) || isRegular(c)) return state.seq;
     return state.seq <= 8 ? state.seq : state.seq - 8;
   }
   function seqIsDone() {
@@ -644,7 +765,7 @@
         closePlayer(); renderCourse(c.id); return;
       }
       state.seq = next; state.slide = 0;
-      if (state.seq <= 8 && c.cat !== 'common') { loadCommon().then(function () { setupGate(); renderSlide(); }); }
+      if (state.seq <= 8 && c.cat !== 'common' && !isPro(c) && !isRegular(c)) { loadCommon().then(function () { setupGate(); renderSlide(); }); }
       else { setupGate(); renderSlide(); }
       setHash('#/learn/' + c.id + '/' + state.seq);
     } else {
@@ -888,10 +1009,24 @@
     return '';
   }
 
+  function lectureQuote(sl, b) {
+    var q = '';
+    if (sl.kind === 'orient') q = b.focus ? ('오늘의 초점 — ' + b.focus) : ((b.goals || [])[0] || '');
+    else if (sl.kind === 'scene') q = b.caption || (b.points || [])[1] || '';
+    else if (sl.kind === 'case1' || sl.kind === 'case2') q = (b.case && b.case.l) || '';
+    else if (sl.kind === 'diagram') q = (b.bullets || [])[0] || '';
+    else if (sl.kind === 'quiz') q = '오늘 배운 내용을 상황으로 확인합니다. 4문항 중 3문항 이상이면 통과입니다.';
+    else q = b.lead || (b.points || [])[0] || (b.criteria && b.criteria[0] ? (b.criteria[0].k + ' — ' + b.criteria[0].v) : '');
+    q = String(q || '').replace(/\s+/g, ' ').trim();
+    if (q.length > 110) q = q.slice(0, 108).trim() + '…';
+    if (!q) return '';
+    return '<div class="lecture-quote" role="note"><span class="lq-mark" aria-hidden="true">“</span><p>' + esc(q) + '</p></div>';
+  }
   function slideHtml(sl, m) {
     var b = sl.board || {};
     var total = m.slides.length;
-    var head = '<div class="mb-3"><p class="slide-kicker">' + esc((m.title.split(' · ')[0] || '') + ' · 슬라이드 ' + (state.slide + 1) + '/' + total) + '</p>' +
+    var head = lectureQuote(sl, b) +
+      '<div class="mb-3"><p class="slide-kicker">' + esc((m.title.split(' · ')[0] || '') + ' · 슬라이드 ' + (state.slide + 1) + '/' + total) + '</p>' +
       '<h2 class="slide-title">' + esc(sl.title) + '</h2></div>';
     var body = '';
 
@@ -1026,7 +1161,7 @@
           return '<span class="narr-chunk" data-chunk="' + i + '">' + esc(c) + '</span>';
         }).join(' ') + '</p>'
       : '<p class="narr-body text-slate-400" id="narrText">이 슬라이드에는 강사 해설 음성이 없습니다. 화면의 확인 퀴즈를 풀어 주세요.</p>';
-    var narr = '<div class="narr mt-3" id="narrBox"><div class="flex items-center justify-between gap-2 flex-wrap"><p class="who">🎙️ 강사 해설</p>' +
+    var narr = '<div class="narr edu-narration-box mt-3" id="narrBox"><div class="flex items-center justify-between gap-2 flex-wrap"><p class="who">🎙️ 강사 해설</p>' +
       '<div class="flex items-center gap-1.5">' +
       '<button onclick="EDU.openVideos()" class="chip bg-white/10 text-amber-200 border border-white/20" title="안전보건공단 공식 영상 보기">🎬 공단 영상 보기</button>' +
       '<button id="narrTtsBtn" onclick="EDU.toggleTts()" class="chip bg-white/10 text-amber-200 border border-white/20">' + (state.tts.on ? '⏸ 음성 정지' : '🔊 음성 듣기') + '</button></div></div>' +
@@ -1583,7 +1718,13 @@
   }
   function syncNarrVisibility() {
     var box = $('narrBox'); if (!box) return;
-    box.classList.toggle('tts-hide', !!state.tts.on);
+    var sl = seqModule() && seqModule().slides[state.slide];
+    var hasNarr = !!(sl && sl.narration && String(sl.narration).trim());
+    /* 음성 재생 중(tts.on) 또는 자동재생 모드(tts.auto)에는 본문 해설 박스를 완전히 숨기고
+       하단 자막 바(#pCaption)만 보여 준다. 일시정지하면 다시 표시한다. */
+    var playing = !!state.tts.on || (!!state.tts.auto && hasNarr);
+    box.classList.toggle('tts-hide', playing);
+    box.setAttribute('aria-hidden', playing ? 'true' : 'false');
   }
   function updateTtsBtn() {
     syncNarrVisibility();
@@ -1621,7 +1762,7 @@
   function renderCertIssue(c) {
     $('certPicker').classList.add('hidden'); $('certIssue').classList.remove('hidden');
     $('certPreviewBox').classList.add('hidden'); $('certPreview').innerHTML = '';
-    $('certCourseBadge').textContent = c.title + (_isSpecial(c) ? ' · 특별교육 16시간' : ' · ' + c.hours + '시간');
+    $('certCourseBadge').textContent = c.title + (_isSpecial(c) ? ' · 특별교육 16시간' : ' · ' + (trackOf(c) ? trackOf(c).hours : c.hours) + '시간');
     var keeps = state.store.certs.filter(function (x) { return x.courseId === c.id; });
     $('certIssueNote').innerHTML = keeps.length ? '이미 발급한 수료증이 ' + keeps.length + '건 있습니다. 이름을 바꿔 새로 발급할 수 있습니다. (최근 ' + esc(keeps[keeps.length - 1].no) + ')' : '모든 교시를 이수했습니다. 이름을 입력하면 수료증이 만들어집니다.';
     try { $('certName').value = localStorage.getItem('hsehub.edu.name') || ''; } catch (e) { }
@@ -1632,12 +1773,16 @@
     if (!name) { toast('수료자 이름을 입력해 주세요.', 'warn'); $('certName').focus(); return; }
     if (name.length > 30) { toast('이름은 30자 이내로 입력해 주세요.', 'warn'); return; }
     try { localStorage.setItem('hsehub.edu.name', name); } catch (e) { }
-    var code = _isSpecial(c) ? 'SP16' : (c.id === 'hire8' ? 'HR8' : 'SP2');
+    var tr = trackOf(c);
+    var hours = tr ? tr.hours : c.hours;
+    var code = _isSpecial(c) ? 'SP16' : (c.id === 'hire8' ? 'HR8' : isPro(c) ? (c.track === 'cert' ? 'CERT' : 'PRO') : isRegular(c) ? (tr ? 'REG' + tr.count : 'REG') : 'SP2');
     var no = 'HSE-EDU-' + ymd() + '-' + code + '-' + Math.random().toString(36).slice(2, 8).toUpperCase();
-    var rec = { no: no, courseId: c.id, name: name, hours: c.hours, legalHours: c.hours,
-      doneHours: _isSpecial(c) ? '16시간 (공통 8 + 작업별 8)' : (c.hours + '시간'),
+    var rec = { no: no, courseId: c.id, name: name, hours: hours, legalHours: hours,
+      doneHours: _isSpecial(c) ? '16시간 (공통 8 + 작업별 8)' : (courseTotal(c) + '교시 · ' + hours + '시간'),
       issued: todayStr(), includesHire: _isSpecial(c),
-      note: _isSpecial(c) ? '공통 8교시와 작업별 전문 8교시를 이수함. 특별교육 16시간 이수로 채용 시 안전보건교육을 실시한 것으로 인정(산업안전보건법 제29조③).' : '',
+      note: _isSpecial(c) ? '공통 8교시와 작업별 전문 8교시를 이수함. 특별교육 16시간 이수로 채용 시 안전보건교육을 실시한 것으로 인정(산업안전보건법 제29조③).'
+        : isPro(c) ? '전문화교육 ' + courseTotal(c) + '교시를 이수함. 법정 교육기관 위탁 과정이 아닌 자체 온라인 교육입니다.'
+          : isRegular(c) ? '정기안전보건교육을 이수함. ' + (tr ? tr.label + ' 기준' : '') : '',
       at: new Date().toISOString() };
     state.certDraft = rec;
     state.store.certs.push({ no: rec.no, courseId: rec.courseId, name: rec.name, hours: rec.hours, doneHours: rec.doneHours, issued: rec.issued, note: rec.note, includesHire: rec.includesHire, at: rec.at });
@@ -1649,7 +1794,11 @@
     $('certPreviewBox').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
   function certHtml(rec, c) {
-    var sub = _isSpecial(c) ? '특별교육 · 별표 5 제1호라목 제' + c.no + '호' : (c.id === 'hire8' ? '채용 시 안전보건교육' : '단기간·간헐적 작업 특별교육');
+    var trc = trackOf(c);
+    var sub = _isSpecial(c) ? '특별교육 · 별표 5 제1호라목 제' + c.no + '호'
+      : isPro(c) ? '전문화교육 · ' + (c.track === 'cert' ? '자격증 준비(산업안전지도사)' : '실무 심화과정')
+        : isRegular(c) ? '정기안전보건교육 · ' + (trc ? trc.label : '관리감독자 연 16시간')
+          : (c.id === 'hire8' ? '채용 시 안전보건교육' : '단기간·간헐적 작업 특별교육');
     return '<div class="cert-sheet"><div class="cert-inner"><div class="cert-inner2">' +
       '<div style="display:flex;justify-content:space-between;align-items:flex-start"><div>' +
         '<p class="cert-kicker">HSE INSIGHT HUB · SAFETY EDUCATION</p>' +
@@ -1664,7 +1813,7 @@
         '<p style="text-align:center;font-size:11.5px;color:#64748B;margin-top:5px">' + esc(sub) + '</p>' +
         '<table class="cert-meta" style="margin:14px auto 0;border-collapse:collapse">' +
           '<tr><td class="k">법정 교육시간</td><td>' + esc(String(rec.legalHours)) + '시간 이상</td><td class="k" style="padding-left:34px">이수 시간</td><td>' + esc(String(rec.doneHours)) + '</td></tr>' +
-          '<tr><td class="k">교육 내용</td><td colspan="3">' + esc(_isSpecial(c) ? '공통 8교시 + 작업별 전문 8교시' : (c.id === 'special2' ? '단기간·간헐적 작업 특별교육 2교시' : '채용 시 안전보건교육 8교시')) + '</td></tr>' +
+          '<tr><td class="k">교육 내용</td><td colspan="3">' + esc(_isSpecial(c) ? '공통 8교시 + 작업별 전문 8교시' : isPro(c) ? (courseTotal(c) + '교시 · 교시당 15슬라이드') : isRegular(c) ? (courseTotal(c) + '교시 정기안전보건교육') : (c.id === 'special2' ? '단기간·간헐적 작업 특별교육 2교시' : '채용 시 안전보건교육 8교시')) + '</td></tr>' +
           (rec.includesHire ? '<tr><td class="k">포함 사항</td><td colspan="3" style="color:#065F46;font-weight:700">채용 시 안전보건교육 포함 (산안법 제29조③)</td></tr>' : '') +
         '</table></div>' +
       '<div style="display:flex;justify-content:space-between;align-items:flex-end;gap:28px;margin-top:auto;padding-top:14px">' +
@@ -2461,6 +2610,12 @@
         };
       });
     }
+    if (isPro(c) || isRegular(c)) {
+      return loadCourseBody(c).then(function (body) {
+        var list = (body.modules || []).map(function (m, i) { return { no: i + 1, label: m.title || ('제' + (i + 1) + '교시'), module: m }; });
+        return { label: c.title, lessons: list };
+      });
+    }
     return Promise.all([loadCourseBody(c), loadCommon()]).then(function (r) {
       var body = r[0], cm = r[1];
       var list = [];
@@ -2694,7 +2849,8 @@
     openCourse: openCourse,
     openSeq: openSeq,
     goCatalog: goCatalog,
-    setCat: function (id) { filter.cat = id; renderCatalog(); },
+    setCat: setCat, setGroup: setGroup, setTrack: setTrack, setSpecial: setSpecial,
+    setCourseTrack: function (cid, tid) { state.tracks[cid] = tid; if (state.course && state.course.id === cid) renderCourse(cid, true); else renderCatalog(); toast('이수 트랙을 바꿨습니다.', 'ok'); },
     nextSlide: nextSlide, prevSlide: prevSlide, goSlide: goSlide,
     answer: answer, submitQuiz: submitQuiz, retryQuiz: retryQuiz,
     toggleTts: toggleTts, cycleRate: cycleRate,
