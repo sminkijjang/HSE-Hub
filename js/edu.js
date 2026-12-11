@@ -641,7 +641,7 @@
     $('slideInner').innerHTML = slideHtml(sl, m);
     setupReveal(sl);
     syncNarrVisibility();
-    capCache = { i: -2, spans: null, lens: null };
+    capCache = { i: -2, s: -1 };
     paintSeek(0);
     setTimeout(fitSlide, 40);
     $('pBody').scrollTop = 0;
@@ -902,7 +902,7 @@
   }
   /* 하단 자막 — 지금 재생 중인 청크(1~2문장)만 보여 주고, 그 안에서도 오디오가 지나간
      문장을 노랗게 짚어 준다. 청크가 곧 오디오 한 개이므로 자막과 음성이 어긋나지 않는다. */
-  var capCache = { i: -2, spans: null, lens: null };
+  var capCache = { i: -2, s: -1 };
   function captionChunks() {
     if (state.tts.on && state.tts.queue && state.tts.queue.length) return state.tts.queue;
     return (state.sync && state.sync.chunks) || [];
@@ -911,28 +911,24 @@
     var cap = $('pCaption'); if (!cap) return;
     var chunks = captionChunks();
     if (!state.tts.on || !chunks.length || i < 0) {
-      cap.classList.add('hidden'); capCache = { i: -2, spans: null, lens: null }; return;
+      cap.classList.add('hidden'); capCache = { i: -2, s: -1 }; return;
     }
     cap.classList.remove('hidden');
     var who = $('pCapWho'); if (who) who.textContent = '🎙️ 강사 해설 · ' + voiceKindLabel(state.tts.voice);
     var cnt = $('pCapCount'); if (cnt) cnt.textContent = (i + 1) + ' / ' + chunks.length;
     var box = $('pCapText'); if (!box) return;
-    if (capCache.i !== i) {
-      var cur = chunks[i] || '';
-      var prev = i > 0 ? String(chunks[i - 1] || '') : '';
-      var parts = sentParts(cur).filter(Boolean);
-      if (!parts.length) parts = [cur];
-      var html = (prev ? '<span class="prev">…' + esc(prev.slice(-26)) + '</span> ' : '') +
-        parts.map(function (p) { return '<span class="cs">' + esc(p) + '</span>'; }).join(' ');
-      box.innerHTML = html;
-      capCache = { i: i, spans: box.querySelectorAll('.cs'), lens: parts.map(function (p) { return p.length; }) };
-    }
-    if (!capCache.spans || !capCache.spans.length) return;
-    var lens = capCache.lens || [], total = 0;
-    lens.forEach(function (l) { total += l; });
-    var at = Math.max(0, Math.min(total - 1, (frac || 0) * total)), acc = 0, act = 0;
-    for (var k = 0; k < lens.length; k++) { acc += lens[k]; act = k; if (at < acc) break; }
-    for (var j = 0; j < capCache.spans.length; j++) capCache.spans[j].classList.toggle('on', j === act);
+    var cur = String(chunks[i] || '');
+    var parts = sentParts(cur).filter(Boolean);
+    if (!parts.length) parts = [cur];
+    /* 오디오 진행률로 지금 말하는 문장을 고른다 — 청크 안에서도 문장 단위로 넘긴다 */
+    var total = 0, lens = parts.map(function (p) { total += p.length; return p.length; });
+    var at = Math.max(0, Math.min(total - 1, (frac || 0) * total)), acc = 0, si = 0;
+    for (var k = 0; k < lens.length; k++) { acc += lens[k]; si = k; if (at < acc) break; }
+    if (capCache.i === i && capCache.s === si) return;
+    var prev = si > 0 ? parts[si - 1] : (i > 0 ? String(chunks[i - 1] || '') : '');
+    box.innerHTML = (prev ? '<span class="prev">…' + esc(prev.slice(-22)) + '</span> ' : '') +
+      '<b>' + esc(parts[si]) + '</b>';
+    capCache = { i: i, s: si };
   }
   function paintCaptionProgress(i, frac) { paintCaption(i, frac); }
   function scrollSyncIntoView(el) {
@@ -1352,10 +1348,10 @@
     sentParts(s).forEach(function (p) {
       softParts(p, CHUNK_MAX).forEach(function (q) { if (q) parts.push(q); });
     });
-    var chunks = [], buf = '';
+    var chunks = [], buf = '', cnt = 0;
     parts.forEach(function (p) {
-      if (!buf) { buf = p; return; }
-      if ((buf + ' ' + p).length > CHUNK_MAX) { chunks.push(buf); buf = p; } else { buf += ' ' + p; }
+      if (!buf) { buf = p; cnt = 1; return; }
+      if ((buf + ' ' + p).length > CHUNK_MAX || cnt >= 2) { chunks.push(buf); buf = p; cnt = 1; } else { buf += ' ' + p; cnt++; }
     });
     if (buf) chunks.push(buf);
     return chunks.filter(Boolean);
