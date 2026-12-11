@@ -2833,7 +2833,14 @@
   /* ---------------- 시작 ---------------- */
   function boot() {
     state.store = loadStore();
-    state.tts.voice = state.settings.voice || 'sunhi';
+    /* v5: 기본 강사 음성을 남성 '현수'로 변경. 예전 기본값(선희)을 그대로 쓰던 사용자만 1회 승계하고,
+       이미 인준·현수를 고른 사용자의 선택은 건드리지 않는다. */
+    if (!state.store.settingsV5) {
+      if (String(state.settings.voice) === 'sunhi') state.settings.voice = 'hyunsu';
+      state.store.settingsV5 = true;
+      saveStore();
+    }
+    state.tts.voice = state.settings.voice || 'hyunsu';
     initSupabase();
     var search = $('searchBox');
     if (search) search.addEventListener('input', function () { filter.q = search.value.trim(); renderCatalog(); });
