@@ -1084,7 +1084,7 @@ const HL = (function () {
     const ld = liveDom(m.q);
     const liveByKey = {};
     ld.forEach((x) => { liveByKey[norm(x.law) + '|' + x.no] = x; });
-    const rows = [];
+    let rows = [];
     const seen = new Set();
     m.domItems.forEach((it) => {
       const k = norm(it.law.name) + '|' + it.art.no;
@@ -1114,6 +1114,18 @@ const HL = (function () {
         source: 'live', keyClauses: x.keyClauses || [], figures: x.figures || [], note: '', score: x.score
       });
     });
+    /* 법령명+조문번호를 지정한 검색 — 그 법령(법·시행령·시행규칙)의 요청 조문과 그 조문을 인용한 조문만 남긴다.
+       (예전에는 '산업안전보건법 제29조'에 도시가스사업법·건설기계관리법 제29조가 같이 쏬였다) */
+    const tgt = lawTarget(m.q);
+    if (tgt && tgt.articleNo) {
+      const fam = tgt.names;
+      const nNo = norm(tgt.articleNo);
+      const inFam = rows.filter((r) => fam.indexOf(norm(r.lawName)) > -1);
+      const req = inFam.filter((r) => norm(r.no) === nNo);
+      const cited = inFam.filter((r) => norm(r.no) !== nNo && String(r.point || '').indexOf(tgt.articleNo) > -1).slice(0, 3);
+      rows = req.concat(cited);
+      if (!rows.length) rows = inFam.slice(0, 5);
+    }
     /* ②는 API가 돌려준 순서(법령 지칭 시 법→시행령→시행규칙 목차순, 주제 검색은 법령 균형순)를 그대로 살린다.
        위계(법률→시행령→시행규칙)로만 묶고, 같은 위계 안에서는 들어온 순서를 유지한다(안정 정렬). */
     rows.sort((a, b) => a.hier - b.hier);
