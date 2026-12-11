@@ -1,0 +1,638 @@
+'use strict';
+/* ============================================================================
+   API — POST /api/jsa-upgrade
+   기존 JSA 문서(텍스트로 추출된 원문) + 선택 사진 → ① 진단·개선 리포트 ② 표준 3단계 JSA 초안
+
+   · 브라우저가 문서에서 뽑은 텍스트만 받는다(원본 파일 업로드·저장 없음). 길이는 안전하게 자른다.
+   · AI 호출 순서는 api/jsa-analyze.js 와 같다:
+       0순위 내 AI 키(BYOK) → 1순위 Gemini(무료 Flash) → 2순위 Groq → 3순위 OpenRouter
+     실패·한도 초과 시 userKeyWarning 을 응답에 붙이고 다음 단계로 넘어간다.
+   · 원칙: 기존 문서·사진에 없는 설비·수치·법령 조문을 지어내지 않는다.
+     문서에서 확인되지 않은 사항은 needCheck=true 로 분리한다.
+   ========================================================================== */
+
+const BYOK = require('./_byok');
+
+const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models';
+const MODELS = process.env.JSA_MODEL
+  ? [process.env.JSA_MODEL]
+  : ['gemini-3.5-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite'];
+const BUDGET_MS = Math.max(12000, Number(process.env.JSA_BUDGET_MS || 100000));
+
+const GROQ_ENDPOINT = 'https://api.groq.com/openai/v1/chat/completions';
+const GROQ_VISION_MODELS = process.env.JSA_GROQ_MODEL ? [process.env.JSA_GROQ_MODEL] : ['qwen/qwen3.8-27b'];
+const OPENROUTER_ENDPOINT = 'https://openrouter.ai/api/v1/chat/completions';
+const OPENROUTER_VISION_MODELS = process.env.JSA_OPENROUTER_MODEL
+  ? [process.env.JSA_OPENROUTER_MODEL]
+  : ['nvidia/nemotron-3.5-super-vl:free', 'google/gemma-4-31b-it:free', 'google/gemma-4-26b-a4b-it:free'];
+const OPENROUTER_REFERER = process.env.OPENROUTER_REFERER || 'https://hse-hub-mu.vercel.app';
+const CHAT_USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+
+const MAX_PHOTOS = 3;
+const MAX_IMAGE_B64 = 2400000;
+const MAX_TEXT = 40000;              /* 원문 안전 절단(약 4만 자) */
+const MIN_TEXT = 40;
+const PHASES = ['1. 작업전', '2. 작업시', '3. 작업종료 후'];
+const DETAIL_LEVELS = ['simple', 'detailed'];
+
+const SYSTEM = [
+  '너는 한국 제조업·화학공장의 HSE(안전보건환경) 담당자를 돕는 JSA(작업안전분석) 개선 전문가다.',
+  '사용자가 올린 "기존 JSA 문서"의 원문 텍스트(필요하면 현장 사진)를 읽고, ① 그 문서의 문제점을 진단하고 ② 회사 표준 3단계(1. 작업전 / 2. 작업시 / 3. 작업종료 후) JSA로 개선한 초안을 만든다.',
+  '',
+  '[절대 규칙]',
+  '1. 기존 문서에 적힌 작업 내용·설비·공정·보호구·공구는 그대로 살린다. 문서에 없는 설비명·설비 번호·수치·화학물질명을 새로 지어내지 않는다.',
+  '2. 법령명·조문 번호·법정 기준 수치를 만들어 쓰지 않는다. 법적 의무라고 단정하지 않는다.',
+  '3. 문서·사진에서 확인되지 않은 사항은 추측해서 단정하지 말고 items 의 needCheck=true 로 표시하고, 그 항목의 evidence 에 무엇을 확인해야 하는지 적는다.',
+  '4. evidence 에는 그 행의 근거를 적는다: 원문에 있던 내용이면 "기존 문서", 사진에서 확인했으면 사진 파일명, 원문을 재구성·보완한 것이면 "기존 문서 + 보완".',
+  '5. 안전대책은 제거 → 대체 → 공학적 대책 → 관리적 대책 → 개인보호구 순으로 우선한다. "보호구 착용"만 있는 대책은 다른 대책이 정말 없을 때만 쓴다.',
+  '6. 진단은 근거를 들어 구체적으로 쓴다. "위험요인이 부족합니다" 같은 막연한 지적 대신, 어떤 단계에서 무엇이 빠졌는지 쓴다.',
+  '7. 기존 문서의 문장을 그대로 베끼지 말고 현장에서 바로 읽히는 짧은 문장으로 다시 쓴다(한 문장 60자 안팎).',
+  '8. 문서에 사람 이름·연락처가 있으면 결과에 옮기지 않는다. 개인을 특정하지 않고 "작업자"로 쓴다.',
+  '9. 한국어로 쓴다. 출력은 지정된 JSON 스키마만. 설명 문장·마크다운·코드블록을 붙이지 않는다.'
+].join('\n');
+
+const SPEC = {
+  simple: [
+    '[분량 — 간단 버전 · A4 1장용]',
+    '- flowSteps: 4~6단계. "1. …" 형태의 번호를 붙인다.',
+    '- items: 3단계 합계 6~9행. 단계마다 2~3행.',
+    '- 각 칸은 실무 문장 1개로 짧게 쓴다.',
+    '- 진단 항목(missingSteps·weakHazards·weakControls)은 각 2~4개, improvements 는 2~4개.'
+  ].join('\n'),
+  detailed: [
+    '[분량 — 상세 버전 · 허가서 첨부·교육용]',
+    '- flowSteps: 8~12단계. 동작 단위로 잘게 나눠 실제 순서대로 쓴다.',
+    '- items: 3단계 합계 12~18행 이상. 단계마다 4~6행.',
+    '- hazard 는 발생 조건(어떤 상황에서)과 결과(끼임·절단·추락 등)를 함께 쓴다.',
+    '- control 은 점검 항목·절차·수치까지 단계적으로 쓴다(제거→대체→공학적→관리적→보호구).',
+    '- 진단 항목은 각 4~8개, improvements 는 4~8개. 기존 문서에서 실제로 빠진 단계·모호한 위험요인·근거 없는 대책을 짚는다.'
+  ].join('\n')
+};
+
+const SCHEMA = {
+  type: 'object',
+  properties: {
+    diagnosis: {
+      type: 'object',
+      properties: {
+        summary: { type: 'string', description: '기존 JSA 전체 진단 요약 3~6문장' },
+        missingSteps: { type: 'array', items: { type: 'string' }, description: '누락되었거나 보완이 필요한 작업 단계' },
+        weakHazards: { type: 'array', items: { type: 'string' }, description: '모호·추상적이거나 빠진 위험요인 지적' },
+        weakControls: { type: 'array', items: { type: 'string' }, description: '구체성·우선순위가 부족한 안전대책 지적' },
+        improvements: {
+          type: 'array',
+          description: '핵심 개선 포인트(Before → After)',
+          items: {
+            type: 'object',
+            properties: {
+              before: { type: 'string', description: '기존 문서의 문제 문장·상태' },
+              after: { type: 'string', description: '개선 후 문장·상태' }
+            },
+            required: ['before', 'after']
+          }
+        }
+      },
+      required: ['summary', 'missingSteps', 'weakHazards', 'weakControls', 'improvements']
+    },
+    upgraded: {
+      type: 'object',
+      properties: {
+        meta: {
+          type: 'object',
+          properties: {
+            docTitle: { type: 'string', description: '문서 제목·작업명' },
+            processName: { type: 'string', description: '공정' },
+            equipment: { type: 'string', description: '설비·기계장치' },
+            ppe: { type: 'array', items: { type: 'string' } },
+            tools: { type: 'array', items: { type: 'string' } },
+            jobSummary: { type: 'string', description: '작업개요 2~4문장' }
+          },
+          required: ['docTitle', 'processName', 'equipment', 'ppe', 'tools', 'jobSummary']
+        },
+        flowSteps: { type: 'array', items: { type: 'string' }, description: '개선된 작업 Flow' },
+        items: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              phase: { type: 'string', enum: PHASES },
+              work: { type: 'string', description: '작업 내용' },
+              hazard: { type: 'string', description: '위험 요소' },
+              control: { type: 'string', description: '안전 대책(우선순위 반영)' },
+              evidence: { type: 'string', description: '기존 문서 / 사진 파일명 / 기존 문서 + 보완' },
+              needCheck: { type: 'boolean', description: '현장 확인이 필요한 항목' }
+            },
+            required: ['phase', 'work', 'hazard', 'control', 'evidence', 'needCheck']
+          }
+        }
+      },
+      required: ['meta', 'flowSteps', 'items']
+    }
+  },
+  required: ['diagnosis', 'upgraded']
+};
+
+const BACKUP_JSON_NOTE = [
+  '',
+  '[출력 형식 — 아래 키를 모두 가진 JSON 객체 하나만 출력하고, 코드블록·설명 문장을 붙이지 않는다]',
+  '{"diagnosis":{"summary":"...","missingSteps":["..."],"weakHazards":["..."],"weakControls":["..."],',
+  '  "improvements":[{"before":"...","after":"..."}]},',
+  ' "upgraded":{"meta":{"docTitle":"","processName":"","equipment":"","ppe":[""],"tools":[""],"jobSummary":""},',
+  '  "flowSteps":["1. ...","2. ..."],',
+  '  "items":[{"phase":"1. 작업전","work":"","hazard":"","control":"","evidence":"기존 문서","needCheck":false},',
+  '           {"phase":"2. 작업시","work":"","hazard":"","control":"","evidence":"기존 문서","needCheck":false},',
+  '           {"phase":"3. 작업종료 후","work":"","hazard":"","control":"","evidence":"기존 문서","needCheck":false}]}}',
+  '진단 항목과 items 를 비우지 않는다. 세 단계(1작업전·2작업시·3작업종료 후)를 모두 채운다.'
+].join('\n');
+
+function buildSystem(detailLevel) {
+  return [SYSTEM, '', SPEC[detailLevel === 'detailed' ? 'detailed' : 'simple']].join('\n');
+}
+
+function buildPrompt(text, photos, meta, detailLevel) {
+  const lines = [];
+  const m = meta || {};
+  const hints = [
+    ['docTitle', '문서 제목·작업명(사용자 입력)'],
+    ['process', '공정(사용자 입력)'],
+    ['equipment', '설비(사용자 입력)'],
+    ['site', '사업장(사용자 입력)']
+  ].filter(function (h) { return String(m[h[0]] || '').trim(); });
+  if (hints.length) {
+    lines.push('<사용자 입력>');
+    hints.forEach(function (h) { lines.push(h[1] + ': ' + String(m[h[0]]).trim().slice(0, 200)); });
+    lines.push('</사용자 입력>');
+    lines.push('');
+  }
+  if (photos.length) {
+    lines.push('<현장사진 목록>');
+    photos.forEach(function (n) { lines.push('- ' + n); });
+    lines.push('</현장사진 목록>');
+    lines.push('사진은 위 순서대로 첨부했다. 각 사진 바로 앞의 "[사진 파일명: …]" 표시가 그 사진의 이름이다.');
+    lines.push('');
+  }
+  lines.push('<기존 JSA 원문>');
+  lines.push(text);
+  lines.push('</기존 JSA 원문>');
+  lines.push('');
+  lines.push('위 원문' + (photos.length ? '과 사진' : '') + '을 근거로 기존 JSA를 진단하고 개선 초안을 만들어라.');
+  lines.push('작성 모드는 ' + (detailLevel === 'detailed' ? '상세 버전' : '간단 버전') + '이다.');
+  lines.push('원문이 표(엑셀·한글 표)에서 뽑힌 텍스트라 칸 순서가 섞여 있을 수 있다. 작업 내용·위험 요소·안전 대책을 문맥으로 판단해 정리하라.');
+  lines.push('원문에 작업명이 있으면 meta.docTitle 에 그대로 쓰고, 없으면 원문에서 가장 잘 드러난 작업으로 정한 뒤 그 사실을 진단 summary 에 한 줄로 밝혀라.');
+  return lines.join('\n');
+}
+
+function cleanText(s, max) {
+  return String(s == null ? '' : s)
+    .replace(/\r/g, '')
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+    .slice(0, max || 400);
+}
+
+function parseJsonLoose(text) {
+  let t = String(text || '').trim();
+  if (!t) return null;
+  const fence = t.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  if (fence) t = fence[1].trim();
+  try { return JSON.parse(t); } catch (e) { /* fall through */ }
+  const i = t.indexOf('{');
+  const j = t.lastIndexOf('}');
+  if (i >= 0 && j > i) {
+    const cut = t.slice(i, j + 1);
+    try { return JSON.parse(cut); } catch (e) { /* fall through */ }
+    try { return JSON.parse(cut.replace(/,\s*([}\]])/g, '$1')); } catch (e) { /* fall through */ }
+  }
+  return null;
+}
+
+function arr(v) { return Array.isArray(v) ? v : []; }
+
+/* 단계 표기를 회사 표준 3단계로 모은다 */
+function phaseIndex(name) {
+  const n = String(name || '');
+  if (/작업\s*전|작업\s*준비|사전/.test(n) && !/종료/.test(n)) return 0;
+  if (/작업\s*시|작업\s*중|작업\s*수행/.test(n)) return 1;
+  if (/종료|작업\s*후|마무리|정리/.test(n)) return 2;
+  return -1;
+}
+
+function normalize(raw, detailLevel) {
+  const detailed = detailLevel === 'detailed';
+  const d = (raw && raw.diagnosis) || {};
+  const up = (raw && raw.upgraded) || {};
+  const out = {
+    diagnosis: {
+      summary: cleanText(d.summary, 1600),
+      missingSteps: arr(d.missingSteps).map(function (s) { return cleanText(s, 300); }).filter(Boolean).slice(0, detailed ? 10 : 6),
+      weakHazards: arr(d.weakHazards).map(function (s) { return cleanText(s, 300); }).filter(Boolean).slice(0, detailed ? 10 : 6),
+      weakControls: arr(d.weakControls).map(function (s) { return cleanText(s, 300); }).filter(Boolean).slice(0, detailed ? 10 : 6),
+      improvements: arr(d.improvements).map(function (x) {
+        if (typeof x === 'string') return { before: cleanText(x, 300), after: '' };
+        return { before: cleanText(x && x.before, 300), after: cleanText(x && x.after, 300) };
+      }).filter(function (x) { return x.before || x.after; }).slice(0, detailed ? 10 : 6)
+    },
+    upgraded: {
+      meta: {
+        docTitle: cleanText(up.meta && up.meta.docTitle, 200),
+        processName: cleanText(up.meta && up.meta.processName, 200),
+        equipment: cleanText(up.meta && up.meta.equipment, 200),
+        ppe: arr(up.meta && up.meta.ppe).map(function (s) { return cleanText(s, 60); }).filter(Boolean).slice(0, 12),
+        tools: arr(up.meta && up.meta.tools).map(function (s) { return cleanText(s, 60); }).filter(Boolean).slice(0, 12),
+        jobSummary: cleanText(up.meta && up.meta.jobSummary, 1200)
+      },
+      flowSteps: arr(up.flowSteps).map(function (s) { return cleanText(s, 200); }).filter(Boolean).slice(0, detailed ? 12 : 8),
+      items: PHASES.map(function (p) { return { phase: p, rows: [] }; })
+    }
+  };
+  /* items: 단계별로 모으고, 표기가 어긋나면 문맥 순서대로 배분한다 */
+  const buckets = [[], [], []];
+  arr(up.items).forEach(function (it, idx) {
+    if (!it) return;
+    let pi = phaseIndex(it.phase);
+    if (pi < 0) pi = Math.min(2, Math.floor(idx / Math.max(1, Math.ceil(arr(up.items).length / 3))));
+    const work = cleanText(it.work, detailed ? 400 : 300);
+    const hazard = cleanText(it.hazard, detailed ? 500 : 300);
+    const control = cleanText(it.control, detailed ? 600 : 400);
+    if (!work && !hazard && !control) return;
+    buckets[pi].push({
+      work: work,
+      hazard: hazard,
+      control: control,
+      evidence: cleanText(it.evidence, 200) || '기존 문서',
+      needCheck: !!it.needCheck
+    });
+  });
+  out.upgraded.items = PHASES.map(function (p, i) {
+    return { phase: p, rows: buckets[i].slice(0, detailed ? 10 : 6) };
+  });
+  return out;
+}
+
+function countItems(result) {
+  return (result.upgraded.items || []).reduce(function (n, p) { return n + ((p.rows || []).length); }, 0);
+}
+
+function isUseful(result) {
+  return countItems(result) > 0 || (result.upgraded.flowSteps || []).length > 0;
+}
+
+function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+async function callGemini(model, parts, promptText, uploads, timeoutMs, systemText, maxTokens) {
+  const key = process.env.GEMINI_API_KEY;
+  const ctl = new AbortController();
+  const timer = setTimeout(function () { ctl.abort(); }, timeoutMs);
+  const baseGen = { temperature: 0.2, topP: 0.9, maxOutputTokens: maxTokens || 6144 };
+  const gen = Object.assign({}, baseGen, { responseMimeType: 'application/json', responseSchema: SCHEMA });
+  if (!/-lite/.test(model)) gen.thinkingConfig = { thinkingLevel: 'low' };
+  const send = async function (g) {
+    const res = await fetch(ENDPOINT + '/' + model + ':generateContent?key=' + key, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      signal: ctl.signal,
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: systemText }] },
+        contents: [{ role: 'user', parts: parts }],
+        generationConfig: g
+      })
+    });
+    const text = await res.text();
+    let j = {};
+    try { j = JSON.parse(text); } catch (e) { j = {}; }
+    return { res: res, j: j };
+  };
+  try {
+    let r = await send(gen);
+    if (r.res.status === 400 && (gen.thinkingConfig || gen.responseSchema)) {
+      const retry = Object.assign({}, baseGen, { responseMimeType: 'application/json', responseSchema: SCHEMA });
+      r = await send(retry);
+      if (r.res.status === 400) r = await send(baseGen);
+    }
+    if (!r.res.ok) {
+      const msg = (r.j && r.j.error && r.j.error.message) || '';
+      return { ok: false, status: r.res.status, reason: String(msg).slice(0, 160) };
+    }
+    const cand = ((r.j.candidates || [])[0]) || {};
+    const outParts = (cand.content && cand.content.parts) || [];
+    const out = outParts.map(function (p) { return p.text || ''; }).join('').trim();
+    if (!out) {
+      const why = (r.j.promptFeedback && r.j.promptFeedback.blockReason) || cand.finishReason || 'empty';
+      return { ok: false, status: 200, reason: String(why) };
+    }
+    return { ok: true, text: out, finish: cand.finishReason || '' };
+  } catch (e) {
+    return { ok: false, status: 0, reason: ctl.signal.aborted ? 'timeout' : String((e && e.message) || e).slice(0, 120) };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function visionChat(opts) {
+  const ctl = new AbortController();
+  const timer = setTimeout(function () { ctl.abort(); }, opts.timeoutMs);
+  const content = [{ type: 'text', text: String(opts.promptText || '') }];
+  (opts.images || []).forEach(function (im) {
+    content.push({ type: 'text', text: '[사진 파일명: ' + im.name + ']' });
+    content.push({ type: 'image_url', image_url: { url: 'data:' + im.mimeType + ';base64,' + im.data } });
+  });
+  const body = {
+    model: opts.model,
+    messages: [
+      { role: 'system', content: String(opts.systemText || '') },
+      { role: 'user', content: content }
+    ],
+    temperature: 0.2,
+    top_p: 0.9,
+    max_tokens: opts.maxTokens || 6144
+  };
+  const headers = Object.assign({
+    'Content-Type': 'application/json',
+    'User-Agent': CHAT_USER_AGENT,
+    Authorization: 'Bearer ' + opts.key
+  }, opts.headers || {});
+  try {
+    const res = await fetch(opts.endpoint, { method: 'POST', headers: headers, signal: ctl.signal, body: JSON.stringify(body) });
+    const text = await res.text();
+    let j = {};
+    try { j = JSON.parse(text); } catch (e) { j = {}; }
+    if (!res.ok) {
+      const err = (j && j.error) || {};
+      const msg = typeof err === 'string' ? err : (err.message || err.code || '');
+      return { ok: false, status: res.status, reason: String(msg || text.slice(0, 120)).slice(0, 160) };
+    }
+    const ch = ((j && j.choices) || [])[0] || {};
+    const out = String((ch.message && ch.message.content) || '').trim();
+    if (!out) return { ok: false, status: 200, reason: String(ch.finish_reason || 'empty') };
+    return { ok: true, text: out, truncated: ch.finish_reason === 'length' };
+  } catch (e) {
+    return { ok: false, status: 0, reason: ctl.signal.aborted ? 'timeout' : String((e && e.message) || e).slice(0, 120) };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function backupUpgrade(ctx) {
+  const started = ctx.started || Date.now();
+  const tries = [];
+  const images = (ctx.images || []).slice(0, MAX_PHOTOS);
+  const chains = [
+    { provider: 'groq', endpoint: GROQ_ENDPOINT, key: process.env.GROQ_API_KEY, models: GROQ_VISION_MODELS, headers: {}, maxTokens: 7000, timeoutMs: 45000 },
+    { provider: 'openrouter', endpoint: OPENROUTER_ENDPOINT, key: process.env.OPENROUTER_API_KEY, models: OPENROUTER_VISION_MODELS, headers: { 'HTTP-Referer': OPENROUTER_REFERER, 'X-Title': 'HSE-Hub' }, maxTokens: 8000, timeoutMs: 65000 }
+  ];
+  for (let ci = 0; ci < chains.length; ci++) {
+    const chain = chains[ci];
+    if (!chain.key) { tries.push(chain.provider + ' no_key'); continue; }
+    for (let mi = 0; mi < chain.models.length; mi++) {
+      const model = chain.models[mi];
+      const left = BUDGET_MS - (Date.now() - started);
+      if (left < 20000) { tries.push(chain.provider + ' budget'); break; }
+      const r = await visionChat({
+        endpoint: chain.endpoint, key: chain.key, model: model,
+        systemText: ctx.systemText + BACKUP_JSON_NOTE, promptText: ctx.promptText, images: images,
+        headers: chain.headers,
+        timeoutMs: Math.min(chain.timeoutMs, left - 5000),
+        maxTokens: chain.maxTokens
+      });
+      if (!r.ok) { tries.push(chain.provider + ' ' + model + ' ' + (r.status || '') + ' ' + (r.reason || '')); continue; }
+      const parsed = parseJsonLoose(r.text);
+      if (!parsed) { tries.push(chain.provider + ' ' + model + ' unparsable'); continue; }
+      const result = normalize(parsed, ctx.detailLevel);
+      if (!isUseful(result)) { tries.push(chain.provider + ' ' + model + ' empty_result'); continue; }
+      return { provider: chain.provider, model: model, result: result, items: countItems(result), truncated: !!r.truncated };
+    }
+  }
+  return { reason: tries.join(' | ').slice(0, 300) };
+}
+
+/* 0순위: 사용자가 연결한 본인 AI 키(BYOK) */
+async function upgradeWithUserKey(ctx) {
+  const models = BYOK.modelsFor(ctx.userKey.provider, 'text');
+  const tries = [];
+  let lastKind = 'error';
+  const isChat = ctx.userKey.provider !== 'gemini';
+  const systemText = ctx.systemText + (isChat ? BACKUP_JSON_NOTE : '');
+  for (let mi = 0; mi < models.length; mi++) {
+    const model = models[mi];
+    const left = ctx.deadline - Date.now();
+    if (left < 15000) { tries.push(model + ' budget'); break; }
+    const r = await BYOK.callProvider({
+      provider: ctx.userKey.provider,
+      apiKey: ctx.userKey.apiKey,
+      model: model,
+      system: systemText,
+      prompt: ctx.promptText,
+      images: ctx.images,
+      schema: isChat ? null : SCHEMA,
+      jsonMode: ctx.userKey.provider === 'openai',
+      maxTokens: ctx.maxTokens,
+      timeoutMs: Math.min(45000, left - 5000)
+    });
+    if (!r.ok) {
+      lastKind = r.kind || 'error';
+      tries.push(model + ' ' + (r.status || '') + ' ' + (r.reason || ''));
+      if (r.kind === 'auth') break;
+      continue;
+    }
+    const parsed = parseJsonLoose(r.text);
+    if (!parsed) { tries.push(model + ' unparsable'); continue; }
+    const result = normalize(parsed, ctx.detailLevel);
+    if (!isUseful(result)) { tries.push(model + ' empty_result'); continue; }
+    return { ok: true, provider: ctx.userKey.provider, model: model, result: result, items: countItems(result), truncated: !!r.truncated };
+  }
+  return { ok: false, kind: lastKind, reason: tries.join(' | ').slice(0, 300) };
+}
+
+async function readBody(req) {
+  if (req.body && typeof req.body === 'object') return req.body;
+  if (typeof req.body === 'string') {
+    try { return JSON.parse(req.body); } catch (e) { return {}; }
+  }
+  const chunks = [];
+  for await (const c of req) chunks.push(c);
+  try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch (e) { return {}; }
+}
+
+function safeName(n, i) {
+  const s = String(n || ('photo-' + (i + 1))).replace(/[\\/:*?"<>|\r\n]/g, '_').slice(-60);
+  return s || ('photo-' + (i + 1));
+}
+
+module.exports = async function handler(req, res) {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  if (req.method === 'OPTIONS') { res.status(204).end(); return; }
+  if (req.method !== 'POST') {
+    res.status(405).json({ ok: false, error: 'method_not_allowed', message: 'POST 로 호출하세요.' });
+    return;
+  }
+
+  const started = Date.now();
+  try {
+    const body = await readBody(req);
+    const askedLevel = String((body && body.detailLevel) || 'simple').trim().toLowerCase();
+    const detailLevel = DETAIL_LEVELS.indexOf(askedLevel) >= 0 ? askedLevel : 'simple';
+    const systemText = buildSystem(detailLevel);
+    const maxTokens = detailLevel === 'detailed' ? 8192 : 6144;
+
+    let text = String((body && body.text) || '').replace(/\r/g, '').trim();
+    if (text.length < MIN_TEXT) {
+      res.status(400).json({
+        ok: false, error: 'missing_text',
+        message: '기존 JSA 문서에서 뽑은 원문이 너무 짧습니다. 파일을 올리거나 원문을 붙여 넣어 주세요. (40자 이상)'
+      });
+      return;
+    }
+    const textTruncated = text.length > MAX_TEXT;
+    if (textTruncated) text = text.slice(0, MAX_TEXT);
+
+    const photos = Array.isArray(body && body.photos) ? body.photos : [];
+    if (photos.length > MAX_PHOTOS) {
+      res.status(400).json({ ok: false, error: 'too_many_photos', message: '사진은 최대 ' + MAX_PHOTOS + '장까지 분석합니다.' });
+      return;
+    }
+    const usable = photos.filter(function (p) { return p && p.data && String(p.data).length <= MAX_IMAGE_B64; })
+      .map(function (p, i) {
+        const mime = String(p.mimeType || 'image/jpeg');
+        return { name: safeName(p.name, i), mimeType: mime, data: String(p.data || '') };
+      })
+      .filter(function (p) { return /^image\/(jpeg|jpg|png|webp|heic|heif)$/i.test(p.mimeType); });
+
+    const meta = (body && body.meta) || {};
+    const promptText = buildPrompt(text, usable.map(function (p) { return p.name; }), meta, detailLevel);
+    const parts = [{ text: promptText }];
+    usable.forEach(function (p) {
+      parts.push({ text: '[사진 파일명: ' + p.name + ']' });
+      parts.push({ inlineData: { mimeType: p.mimeType === 'image/jpg' ? 'image/jpeg' : p.mimeType, data: p.data } });
+    });
+
+    const baseUsage = { textChars: text.length, textTruncated: textTruncated, photos: usable.length };
+
+    /* ---------------- 0순위: 본인 AI 키(BYOK) ---------------- */
+    const userKey = BYOK.readUserKey(body);
+    let userKeyWarning = '';
+    if (userKey) {
+      const u = await upgradeWithUserKey({
+        deadline: started + BUDGET_MS,
+        userKey: userKey,
+        systemText: systemText,
+        promptText: promptText,
+        images: usable,
+        detailLevel: detailLevel,
+        maxTokens: maxTokens
+      });
+      if (u && u.ok) {
+        res.setHeader('Cache-Control', 'no-store');
+        res.status(200).json({
+          ok: true,
+          provider: 'user:' + u.provider,
+          usedUserKey: true,
+          model: u.model,
+          detailLevel: detailLevel,
+          ms: Date.now() - started,
+          truncated: !!u.truncated,
+          result: u.result,
+          usage: Object.assign({}, baseUsage, { items: u.items, flowSteps: u.result.upgraded.flowSteps.length, userKey: true })
+        });
+        return;
+      }
+      const why = BYOK.messageFor(u.kind, userKey.provider);
+      if (!userKey.fallbackToServer) {
+        res.setHeader('Cache-Control', 'no-store');
+        res.status(200).json({
+          ok: false,
+          error: 'user_key_failed',
+          usedUserKey: false,
+          provider: 'user:' + userKey.provider,
+          userKeyKind: u.kind || 'error',
+          detailLevel: detailLevel,
+          message: why + ' 사이트 기본 AI로 자동 전환은 꺼져 있습니다. 키를 다시 확인해 주세요.',
+          detail: u.reason || ''
+        });
+        return;
+      }
+      userKeyWarning = why + ' 사이트 기본 AI로 자동 전환했습니다.';
+    }
+
+    if (!process.env.GEMINI_API_KEY && !process.env.GROQ_API_KEY && !process.env.OPENROUTER_API_KEY) {
+      res.status(200).json({
+        ok: false, error: 'no_key',
+        message: '서버에 AI API 키(GEMINI_API_KEY·GROQ_API_KEY·OPENROUTER_API_KEY)가 하나도 설정되어 있지 않습니다. 관리자에게 문의해 주세요.'
+      });
+      return;
+    }
+
+    let lastErr = '';
+    for (let mi = 0; mi < MODELS.length; mi++) {
+      const model = MODELS[mi];
+      const left = BUDGET_MS - (Date.now() - started);
+      if (left < 8000) { lastErr = lastErr || 'budget'; break; }
+      let r = await callGemini(model, parts, promptText, usable, Math.min(45000, left), systemText, maxTokens);
+      if (!r.ok && (r.status === 429 || r.status === 503 || r.status === 0) && (BUDGET_MS - (Date.now() - started)) > 14000) {
+        await sleep(700);
+        const left2 = BUDGET_MS - (Date.now() - started);
+        if (left2 > 10000) r = await callGemini(model, parts, promptText, usable, Math.min(45000, left2), systemText, maxTokens);
+      }
+      if (r.ok) {
+        const parsed = parseJsonLoose(r.text);
+        if (!parsed) { lastErr = model + ' unparsable'; continue; }
+        const result = normalize(parsed, detailLevel);
+        if (!isUseful(result)) { lastErr = model + ' empty_result'; continue; }
+        res.setHeader('Cache-Control', 'no-store');
+        res.status(200).json({
+          ok: true,
+          provider: 'gemini',
+          model: model,
+          detailLevel: detailLevel,
+          ms: Date.now() - started,
+          truncated: r.finish === 'MAX_TOKENS',
+          result: result,
+          userKeyWarning: userKeyWarning || undefined,
+          usage: Object.assign({}, baseUsage, { items: countItems(result), flowSteps: result.upgraded.flowSteps.length })
+        });
+        return;
+      }
+      lastErr = model + ' ' + (r.status || '') + ' ' + (r.reason || '');
+    }
+
+    /* -------- 2순위 Groq → 3순위 OpenRouter -------- */
+    const backup = await backupUpgrade({
+      started: started,
+      systemText: systemText,
+      promptText: promptText,
+      images: usable,
+      detailLevel: detailLevel
+    });
+    if (backup && backup.result) {
+      res.setHeader('Cache-Control', 'no-store');
+      res.status(200).json({
+        ok: true,
+        provider: backup.provider,
+        model: backup.model,
+        detailLevel: detailLevel,
+        ms: Date.now() - started,
+        truncated: !!backup.truncated,
+        result: backup.result,
+        userKeyWarning: userKeyWarning || undefined,
+        usage: Object.assign({}, baseUsage, { items: backup.items, flowSteps: backup.result.upgraded.flowSteps.length, backup: true })
+      });
+      return;
+    }
+    if (backup && backup.reason) lastErr = (lastErr ? lastErr + ' | ' : '') + backup.reason;
+
+    res.status(200).json({
+      ok: false,
+      error: 'ai_failed',
+      detailLevel: detailLevel,
+      message: 'AI가 지금 응답하지 않습니다. 잠시 뒤 다시 시도해 주세요.',
+      userKeyWarning: userKeyWarning || undefined,
+      detail: lastErr.slice(0, 200)
+    });
+  } catch (e) {
+    res.status(500).json({ ok: false, error: 'jsa_upgrade_failed', message: String((e && e.message) || e) });
+  }
+};
+
+module.exports.config = { maxDuration: 120 };

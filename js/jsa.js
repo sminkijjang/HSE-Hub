@@ -17,7 +17,11 @@
   var CFG = JSA.config = {
     templateUrl: null,          /* 예: 'assets/jsa-template.xlsx' — 켜면 서식 유지 모드 */
     api: '/api/jsa-analyze',
+    upgradeApi: '/api/jsa-upgrade',
     maxPhotos: 5,
+    maxUpgradePhotos: 3,
+    maxUpgradeFiles: 3,
+    maxUpgradeTextChars: 40000,
     maxPhotoMB: 20,             /* 원본 파일 상한(브라우저에서 축소) */
     maxSidePx: 1280,            /* 전송 전 긴 변 축소 */
     jpegQuality: 0.78,
@@ -126,13 +130,18 @@
     appliedLevel: null,      /* 화면에 들어가 있는 결과의 모드 */
     edited: false,           /* 결과를 직접 수정했는지 — 모드 전환 시 덮어쓰기 확인용 */
     /* --- Phase 2 --- */
-    view: 'new',             /* new | history | similar */
+    view: 'new',             /* new | history | similar | upgrade */
     docs: [],                /* 저장된 JSA 목록(서버 + 로컬 병합) */
     docsLoaded: false,
     current: null,           /* 지금 편집 중인 저장 문서(없으면 미저장) */
     reference: null,         /* 참고·복제 원본 정보 {sourceId, docNo, rev} */
     mediaRefs: [],           /* 저장된 참고 사진 썸네일 */
-    saveMode: null           /* insert | overwrite | revision | copy */
+    saveMode: null,          /* insert | overwrite | revision | copy */
+    /* --- Phase 3: 기존 JSA 업그레이드 --- */
+    upFiles: [],             /* {name, ext, text, chars, pages, sheets} */
+    upPhotos: [],            /* 업그레이드용 현장 사진(최대 3장) */
+    upgrade: null,           /* 마지막 진단 결과 {diagnosis, meta, model, ms, keyProvider, chars, files} */
+    busyUpgrade: false
   };
   JSA.state = state;
 
@@ -235,12 +244,16 @@
     return { dataUrl: dataUrl, w: cw, h: ch, b64: dataUrl.split(',')[1] || '' };
   }
 
-  async function addFiles(fileList) {
+  async function addFiles(fileList, opts) {
+    opts = opts || {};
+    var list = opts.list || state.photos;
+    var max = opts.max || CFG.maxPhotos;
+    var done = opts.done || renderPhotos;
     var files = Array.prototype.slice.call(fileList || []);
     if (!files.length) return;
     for (var i = 0; i < files.length; i++) {
-      if (state.photos.length >= CFG.maxPhotos) {
-        toast('사진은 최대 ' + CFG.maxPhotos + '장까지 올릴 수 있습니다.', 'err');
+      if (list.length >= max) {
+        toast('사진은 최대 ' + max + '장까지 올릴 수 있습니다.', 'err');
         break;
       }
       var f = files[i];
@@ -256,9 +269,9 @@
         var bmp = await fileToBitmap(f);
         var out = resizeAndEncode(bmp);
         if (bmp.close) { try { bmp.close(); } catch (e) { /* ignore */ } }
-        state.photos.push({
+        list.push({
           id: 'p' + Date.now() + '_' + i,
-          name: f.name || ('photo-' + (state.photos.length + 1) + '.jpg'),
+          name: f.name || ('photo-' + (list.length + 1) + '.jpg'),
           dataUrl: out.dataUrl,
           b64: out.b64,
           mimeType: 'image/jpeg',
@@ -270,7 +283,7 @@
         toast('사진을 처리하지 못했습니다: ' + (err && err.message ? err.message : f.name), 'err');
       }
     }
-    renderPhotos();
+    done();
   }
 
   function renderPhotos() {
@@ -325,7 +338,7 @@
   /* -------------------------------------------------- 작성 모드 UI 렌더 */
   function paintModeButtons() {
     var lv = state.detailLevel;
-    document.querySelectorAll('#modeSelect [data-mode]').forEach(function (b) {
+    document.querySelectorAll('#modeSelect [data-mode], #upgModeSelect [data-mode]').forEach(function (b) {
       var on = b.getAttribute('data-mode') === lv;
       b.classList.toggle('mode-on', on);
       b.setAttribute('aria-checked', on ? 'true' : 'false');
@@ -496,6 +509,7 @@
     state.doc = doc;
     state.appliedLevel = (level === 'detailed' || level === 'simple') ? level : state.detailLevel;
     state.edited = false;
+    state.upgrade = null;      /* 새 AI 분석은 기존 JSA 업그레이드 결과를 대신한다 */
     state.ai = {
       model: (info && info.model) || '',
       ms: (info && info.ms) || 0,
@@ -511,6 +525,7 @@
     paintResultMode();
     if (state.photos.length) renderPhotoRefs([]);   /* 새 사진으로 다시 분석하면 저장된 참고 썸네일은 내린다 */
     paintSaveState();
+    paintUpgradeBanner();
     $('chkReviewed').checked = false;
     syncOutputButtons();
     var sec = $('secResult');
@@ -1177,6 +1192,11 @@
     applyResult(result, info || { model: 'test' }, level || state.detailLevel);
   };
 
+  /* 테스트용: 기존 JSA 업그레이드 결과를 ③ 편집기에 반영하고 진단 리포트를 그린다 */
+  JSA.debugApplyUpgrade = function (result, info) {
+    applyUpgrade(result, info || { model: 'test', detailLevel: state.detailLevel });
+  };
+
   /* 테스트용: 워크북을 base64 로 돌려준다(UI 노출 없음) */
   JSA.debugXlsxBase64 = async function (opts) {
     var wb = await buildWorkbook(opts || {});
@@ -1841,12 +1861,13 @@
     state.edited = false;
     state.current = rec;
     state.reference = null;
+    state.upgrade = null;
     state.ai = { model: '', ms: 0, observed: [], needCheck: [] };
     $('secResult').classList.remove('hidden');
     $('chkReviewed').checked = rec.status === 'reviewed';
     renderPhotoRefs(rec.media || []);
     renderNotes(); renderFlow(); renderPhases(); renderPreview();
-    paintMode(); paintSaveState(); paintRefBanner(); syncOutputButtons();
+    paintMode(); paintSaveState(); paintRefBanner(); paintUpgradeBanner(); syncOutputButtons();
     var p = $('savePanel'); if (p) p.classList.add('hidden');
     setView('new');
     var sec = $('secResult');
@@ -1863,13 +1884,14 @@
     state.appliedLevel = rec.detailLevel || 'simple';
     state.current = null;
     state.edited = true;
+    state.upgrade = null;
     state.reference = { sourceId: rec.id, docNo: rec.meta.docNo, rev: rec.meta.rev };
     state.ai = { model: '', ms: 0, observed: [], needCheck: [] };
     $('secResult').classList.remove('hidden');
     $('chkReviewed').checked = false;
     renderPhotoRefs(rec.media || []);
     renderNotes(); renderFlow(); renderPhases(); renderPreview();
-    paintMode(); paintSaveState(); paintRefBanner(); syncOutputButtons();
+    paintMode(); paintSaveState(); paintRefBanner(); paintUpgradeBanner(); syncOutputButtons();
     var p = $('savePanel'); if (p) p.classList.add('hidden');
     setView('new');
     var sec = $('secResult');
@@ -2125,7 +2147,7 @@
   /* --------------------------------------------------------------- 탭 전환 */
   function setView(v) {
     state.view = v;
-    var map = { new: 'viewNew', history: 'viewHistory', similar: 'viewSimilar' };
+    var map = { new: 'viewNew', history: 'viewHistory', similar: 'viewSimilar', upgrade: 'viewUpgrade' };
     Object.keys(map).forEach(function (k) {
       var el = $(map[k]);
       if (el) el.classList.toggle('hidden', k !== v);
@@ -2139,6 +2161,7 @@
     });
     if (v === 'history') { ensureDocsLoaded(true).then(renderHistory); }
     if (v === 'similar') { ensureDocsLoaded().then(function () { renderSimilar(); }); }
+    if (v === 'upgrade') { paintUpgrade(); }
     try { if (window.history && history.replaceState) history.replaceState(null, '', '#' + v); } catch (e) { /* ignore */ }
     if (v !== 'new' && window.scrollTo) window.scrollTo({ top: 0, behavior: 'smooth' });
   }
@@ -2227,10 +2250,10 @@
     }
     document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') closeModal(); });
 
-    /* 주소의 #history / #similar / #new 로도 화면이 따라간다 (뒤로가기 포함) */
+    /* 주소의 #new / #history / #similar / #upgrade 로도 화면이 따라간다 (뒤로가기 포함) */
     window.addEventListener('hashchange', function () {
       var h = (location.hash || '').replace('#', '');
-      if ((h === 'new' || h === 'history' || h === 'similar') && h !== state.view) setView(h);
+      if ((h === 'new' || h === 'history' || h === 'similar' || h === 'upgrade') && h !== state.view) setView(h);
     });
 
     /* 저장소(로그인 상태) 확인 → 목록 로드 */
@@ -2257,9 +2280,516 @@
         }
       });
 
-    /* 해시로 바로 열기(#history / #similar) */
+    /* 해시로 바로 열기(#history / #similar / #upgrade) */
     var hash = (location.hash || '').replace('#', '');
-    if (hash === 'history' || hash === 'similar') setView(hash);
+    if (hash === 'history' || hash === 'similar' || hash === 'upgrade') setView(hash);
+  }
+
+  /* ============================================ 8.5) 기존 JSA AI Upgrade (Phase 3)
+     기존 문서(파일 또는 붙여넣기) → ① 진단 리포트 ② 표준 3단계 개선 초안
+     → ③ 검토·편집(state.doc) 으로 넘기면 Phase 1·2 의 저장·Excel·PDF 가 그대로 이어진다.
+  ========================================================================= */
+  var UP_EXT_LABEL = { pdf: 'PDF', docx: 'Word', doc: 'Word', hwpx: '한글', xlsx: 'Excel', xls: 'Excel', txt: 'TXT', csv: 'CSV' };
+
+  function upgText() {
+    var parts = [];
+    (state.upFiles || []).forEach(function (f) {
+      var t = trim(f.text || '');
+      if (t) parts.push('===== ' + f.name + ' =====\n' + t);
+    });
+    var paste = $('upgPaste') ? trim($('upgPaste').value) : '';
+    if (paste) parts.push('===== 직접 붙여넣은 원문 =====\n' + paste);
+    return parts.join('\n\n');
+  }
+
+  function setUpgStatus(html, kind) {
+    var el = $('upgStatus');
+    if (!el) return;
+    if (!html) { el.className = 'hidden mt-2.5 rounded-xl border p-3 text-[12px]'; el.innerHTML = ''; return; }
+    var tone = kind === 'err'
+      ? 'bg-rose-50 border-rose-200 text-rose-800'
+      : kind === 'warn' ? 'bg-amber-50 border-amber-200 text-amber-900'
+      : kind === 'ok' ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+      : 'bg-slate-50 border-slate-200 text-slate-700';
+    el.className = 'mt-2.5 rounded-xl border p-3 text-[12px] ' + tone;
+    el.innerHTML = html;
+  }
+
+  async function addUpgradeFiles(fileList) {
+    var files = Array.prototype.slice.call(fileList || []);
+    if (!files.length) return;
+    if (!window.HSEDocExtract) { toast('문서 읽기 모듈을 불러오지 못했습니다. 페이지를 새로고침해 주세요.', 'err'); return; }
+    for (var i = 0; i < files.length; i++) {
+      if (state.upFiles.length >= CFG.maxUpgradeFiles) {
+        toast('문서는 최대 ' + CFG.maxUpgradeFiles + '개까지 올릴 수 있습니다.', 'err');
+        break;
+      }
+      var f = files[i];
+      if (f.size > 30 * 1024 * 1024) {
+        toast(f.name + ' — 30MB 이하 파일만 올릴 수 있습니다.', 'err');
+        continue;
+      }
+      setUpgStatus('<b>' + esc(f.name) + '</b> 에서 글자를 추출하는 중입니다…');
+      try {
+        var r = await window.HSEDocExtract.extract(f);
+        var dup = state.upFiles.some(function (x) { return x.name === r.name && x.chars === r.chars; });
+        if (dup) { toast('이미 올린 문서입니다: ' + r.name, 'warn'); continue; }
+        state.upFiles.push(r);
+        var extra = [];
+        if (r.pages) extra.push('PDF ' + r.pages + '쪽' + (r.truncated ? ' 중 40쪽' : ''));
+        if (r.sheets) extra.push('시트 ' + r.sheets + '개');
+        if (r.format) extra.push(r.format);
+        toast(r.name + ' — ' + r.chars.toLocaleString() + '자 추출' + (extra.length ? ' (' + extra.join(' · ') + ')' : ''), 'ok');
+        setUpgStatus('');
+      } catch (e) {
+        var msg = (e && e.message) ? e.message : String(e);
+        var hwp = !!(e && e.code === 'hwp') || /\.hwp$/i.test(f.name || '');
+        setUpgStatus('<b>' + (hwp ? '구형 한글(.hwp) 파일 안내' : '문서를 읽지 못했습니다.') + '</b> ' +
+          esc(msg) +
+          '<div class="mt-1.5 text-[11px] leading-relaxed">→ 한글에서 <b>다른 이름으로 저장 → HWPX</b> 또는 <b>PDF로 저장</b>한 뒤 다시 올리거나, 아래 ② 칸에 문서 내용을 붙여넣어 주세요.</div>', 'err');
+        toast(hwp ? '구형 .hwp 파일 — HWPX·PDF로 저장해 올려 주세요.' : '문서를 읽지 못했습니다: ' + msg, 'err');
+      }
+    }
+    paintUpgrade();
+    var pre = $('upgPreview');
+    if (pre && pre.classList.contains('hidden') && state.upFiles.length) { pre.classList.remove('hidden'); if ($('upgToggleText')) $('upgToggleText').textContent = '접기'; }
+  }
+
+  function renderUpPhotos() {
+    var box = $('upgPhotoList');
+    if (!box) return;
+    if (!state.upPhotos.length) { box.innerHTML = ''; return; }
+    box.innerHTML = state.upPhotos.map(function (p, i) {
+      return '<div class="relative rounded-xl overflow-hidden border border-slate-200 bg-white">' +
+        '<img src="' + p.dataUrl + '" alt="' + esc(p.name) + '" class="w-full h-20 object-cover">' +
+        '<div class="px-1.5 py-1"><p class="text-[10px] font-semibold text-slate-700 truncate" title="' + esc(p.name) + '">' + esc(p.name) + '</p>' +
+        '<p class="text-[9.5px] text-slate-400 mono">' + p.w + '×' + p.h + ' · ' + p.sizeKB + 'KB</p></div>' +
+        '<button type="button" data-rm-upphoto="' + i + '" aria-label="' + esc(p.name) + ' 삭제" class="absolute top-1 right-1 w-6 h-6 rounded-full bg-navy-900/80 hover:bg-rose-600 text-white text-[13px] leading-none flex items-center justify-center">×</button>' +
+      '</div>';
+    }).join('');
+    box.querySelectorAll('[data-rm-upphoto]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        state.upPhotos.splice(Number(b.getAttribute('data-rm-upphoto')), 1);
+        renderUpPhotos();
+      });
+    });
+  }
+
+  function paintUpgrade() {
+    if (!$('viewUpgrade')) return;
+    var fl = $('upgFileList');
+    if (fl) {
+      fl.innerHTML = state.upFiles.map(function (f, i) {
+        var meta = [];
+        if (f.pages) meta.push('PDF ' + f.pages + '쪽');
+        if (f.sheets) meta.push('시트 ' + f.sheets);
+        meta.push(f.chars.toLocaleString() + '자');
+        return '<div class="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-2.5 py-2">' +
+          '<span class="chip bg-slate-100 text-slate-600 shrink-0">' + esc(UP_EXT_LABEL[f.ext] || f.ext.toUpperCase()) + '</span>' +
+          '<span class="min-w-0 flex-1 text-[11.5px] font-semibold text-slate-700 truncate" title="' + esc(f.name) + '">' + esc(f.name) + '</span>' +
+          '<span class="text-[10.5px] text-slate-500 mono shrink-0">' + esc(meta.join(' · ')) + '</span>' +
+          '<button type="button" data-rm-upfile="' + i + '" class="w-6 h-6 rounded-lg border border-slate-200 text-rose-500 hover:bg-rose-50 text-[13px] shrink-0" aria-label="' + esc(f.name) + ' 제거">×</button>' +
+        '</div>';
+      }).join('');
+      fl.querySelectorAll('[data-rm-upfile]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          state.upFiles.splice(Number(b.getAttribute('data-rm-upfile')), 1);
+          paintUpgrade();
+        });
+      });
+    }
+
+    var text = upgText();
+    var wrap = $('upgTextWrap');
+    if (wrap) wrap.classList.toggle('hidden', !text);
+    var ch = $('upgChars');
+    if (ch) ch.textContent = text.length.toLocaleString() + '자';
+    var pre = $('upgPreview');
+    if (pre) {
+      pre.textContent = text.slice(0, 8000) + (text.length > 8000 ? '\n\n… (미리보기는 앞 8,000자까지 — 분석에는 40,000자까지 쓰입니다)' : '');
+    }
+    var pc = $('upgPasteChars');
+    if (pc) pc.textContent = (($('upgPaste') && $('upgPaste').value.length) || 0).toLocaleString() + '자';
+
+    renderUpPhotos();
+    paintModeButtons();
+
+    var btn = $('btnUpgrade');
+    if (btn) btn.disabled = !!state.busyUpgrade;
+    var hint = $('upgHint');
+    if (hint) {
+      if (text.length) {
+        hint.innerHTML = '원문 <b>' + text.length.toLocaleString() + '자</b>' + (state.upPhotos.length ? ' · 사진 ' + state.upPhotos.length + '장' : '') +
+          ' 기준으로 진단합니다.' + (text.length > CFG.maxUpgradeTextChars ? ' <span class="text-amber-700">앞 40,000자까지만 분석합니다.</span>' : '');
+      } else {
+        hint.textContent = '문서 파일 또는 붙여넣은 원문이 있어야 실행됩니다. 사진은 없어도 됩니다.';
+      }
+    }
+    if (state.upgrade) renderUpgradeReport();
+  }
+
+  function applyExtractedMeta(m) {
+    if (!m) return;
+    function setIfEmpty(id, v) {
+      var el = $(id);
+      if (!el) return;
+      var s = trim(v);
+      if (!trim(el.value) && s) el.value = s;
+    }
+    setIfEmpty('fTaskName', m.docTitle);
+    setIfEmpty('fProcess', m.processName);
+    setIfEmpty('fEquipment', m.equipment);
+    setIfEmpty('fPpe', (m.ppe || []).join(', '));
+    setIfEmpty('fTools', (m.tools || []).join(', '));
+    setIfEmpty('fSummary', m.jobSummary);
+    if ($('fDocNo') && !trim($('fDocNo').value)) $('fDocNo').value = autoDocNo();
+  }
+
+  function applyUpgrade(result, info) {
+    var up = (result && result.upgraded) || {};
+    var meta = up.meta || {};
+    var diag = (result && result.diagnosis) || {};
+    applyExtractedMeta(meta);
+
+    /* 서버는 items 를 단계별 {phase, rows} 로 묶어 보내지만, 단계 표기가 흔들리거나
+       평평한 [{phase, work, …}] 로 올 수도 있어 두 모양을 모두 받아 단계로 묶는다. */
+    var flat = [];
+    (up.items || []).forEach(function (x) {
+      if (!x) return;
+      if (Array.isArray(x.rows)) {
+        x.rows.forEach(function (r) {
+          if (r) flat.push({ phase: x.phase, work: r.work, hazard: r.hazard, control: r.control, evidence: r.evidence, needCheck: r.needCheck });
+        });
+      } else {
+        flat.push(x);
+      }
+    });
+    function phaseOf(name) {
+      var n = String(name || '');
+      if (/작업\s*전|준비|사전/.test(n) && !/종료/.test(n)) return PHASES[0];
+      if (/작업\s*시|작업\s*중|수행/.test(n)) return PHASES[1];
+      if (/종료|작업\s*후|마무리|정리/.test(n)) return PHASES[2];
+      return '';
+    }
+
+    var needRows = [];
+    var phases = PHASES.map(function (p) {
+      var rows = flat.filter(function (r) { return phaseOf(r.phase) === p; }).map(function (r) {
+        if (r.needCheck) needRows.push('확인 필요 항목 — ' + (trim(r.work) || trim(r.hazard) || p) + (r.evidence ? ' (' + r.evidence + ')' : ''));
+        return {
+          task: r.work || '',
+          hazard: r.hazard || '',
+          measure: r.control || '',
+          evidence: trim(r.evidence || '') + (r.needCheck ? ' · 확인 필요' : '')
+        };
+      });
+      return { phase: p, rows: rows.length ? rows : blankRows(1) };
+    });
+
+    state.doc = {
+      meta: readForm(),
+      flow: (up.flowSteps && up.flowSteps.length) ? up.flowSteps.slice() : ['', '', ''],
+      phases: phases
+    };
+    var lv = (info && (info.detailLevel || info.appliedLevel)) === 'detailed' ? 'detailed' : (state.detailLevel === 'detailed' ? 'detailed' : 'simple');
+    state.appliedLevel = lv;
+    state.detailLevel = lv;
+    saveMode(lv);
+    state.edited = false;
+    state.current = null;
+    state.reference = null;
+    state.mediaRefs = [];
+    renderPhotoRefs([]);
+    state.upgrade = {
+      diagnosis: diag,
+      meta: meta,
+      model: (info && info.model) || '',
+      ms: (info && info.ms) || 0,
+      keyProvider: (info && info.usedUserKey) ? keyLabel(info.provider) : '',
+      chars: (info && info.usage && info.usage.textChars) || 0,
+      files: (state.upFiles || []).map(function (f) { return f.name; }),
+      truncated: !!(info && info.usage && info.usage.textTruncated)
+    };
+    state.ai = {
+      model: (info && info.model) || '',
+      ms: (info && info.ms) || 0,
+      keyProvider: (info && info.usedUserKey) ? keyLabel(info.provider) : '',
+      observed: [],
+      needCheck: needRows.slice(0, 12)
+    };
+
+    $('secResult').classList.remove('hidden');
+    renderNotes();
+    renderFlow();
+    renderPhases();
+    renderPreview();
+    paintMode();
+    paintSaveState();
+    paintUpgradeBanner();
+    $('chkReviewed').checked = false;
+    syncOutputButtons();
+    renderUpgradeReport();
+    var sec = $('upgReport');
+    if (sec && sec.scrollIntoView) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function paintUpgradeBanner() {
+    var box = $('upgradeBanner'), from = $('upgradeBannerFrom');
+    if (!box) return;
+    if (!state.upgrade) { box.classList.add('hidden'); return; }
+    box.classList.remove('hidden');
+    if (from) {
+      var u = state.upgrade;
+      var src = (u.files || []).length ? u.files.join(', ') : '직접 붙여넣은 원문';
+      from.innerHTML = '원본: <b>' + esc(src) + '</b> · 원문 ' + (u.chars || 0).toLocaleString() + '자' +
+        (u.keyProvider ? ' · 🔑 ' + esc(u.keyProvider) : '') + ' · ④ 기존 JSA AI Upgrade에서 실행' +
+        (u.truncated ? ' · 앞 40,000자만 분석' : '');
+    }
+  }
+
+  function renderUpgradeReport() {
+    var sec = $('upgReport'), body = $('upgReportBody');
+    if (!sec || !body) return;
+    var u = state.upgrade;
+    if (!u || !u.diagnosis) { sec.classList.add('hidden'); body.innerHTML = ''; return; }
+    var d = u.diagnosis;
+    var m = u.meta || {};
+    sec.classList.remove('hidden');
+    var badge = $('upgMetaBadge');
+    if (badge) {
+      badge.textContent = [u.model, u.ms ? (Math.round(u.ms / 100) / 10) + '초' : '', u.keyProvider].filter(Boolean).join(' · ');
+    }
+
+    function listBox(title, items, icon, tone) {
+      var list = items || [];
+      return '<div class="rounded-xl border ' + (tone || 'border-slate-200') + ' p-3">' +
+        '<p class="text-[11.5px] font-bold mb-1.5">' + icon + ' ' + esc(title) + ' <span class="text-[10.5px] font-semibold text-slate-400">' + list.length + '건</span></p>' +
+        (list.length
+          ? '<ul class="text-[11.5px] leading-relaxed space-y-1">' + list.map(function (x) { return '<li>· ' + esc(x) + '</li>'; }).join('') + '</ul>'
+          : '<p class="text-[11px] text-slate-400">지적된 항목이 없습니다.</p>') +
+        '</div>';
+    }
+
+    var html = '';
+    html += '<div class="rounded-xl border border-sky-200 bg-sky-50 p-3 mb-3">' +
+      '<p class="text-[11.5px] font-bold text-sky-900 mb-1">🧭 총평</p>' +
+      '<p class="text-[12px] leading-relaxed text-sky-900 whitespace-pre-wrap">' + (trim(d.summary) ? nl2br(d.summary) : '진단 요약이 비어 있습니다.') + '</p>' +
+      '</div>';
+    html += '<div class="grid grid-cols-1 md:grid-cols-3 gap-2.5 mb-3">' +
+      listBox('누락·보완 필요 단계', d.missingSteps, '1️⃣', 'border-amber-200 bg-amber-50/60') +
+      listBox('위험요인 보완', d.weakHazards, '2️⃣', 'border-rose-200 bg-rose-50/60') +
+      listBox('안전대책 보완', d.weakControls, '3️⃣', 'border-emerald-200 bg-emerald-50/60') +
+      '</div>';
+
+    var imps = d.improvements || [];
+    html += '<div class="rounded-xl border border-slate-200 p-3 mb-3">' +
+      '<p class="text-[11.5px] font-bold mb-1.5">🎯 핵심 개선 포인트 <span class="text-[10.5px] font-semibold text-slate-400">' + imps.length + '건 · Before → After</span></p>' +
+      (imps.length
+        ? '<ul class="space-y-1.5">' + imps.map(function (x) {
+            return '<li class="rounded-lg bg-slate-50 border border-slate-200 p-2">' +
+              '<p class="text-[11px] leading-relaxed text-slate-500"><b class="text-rose-600">Before</b> ' + esc(x.before || '—') + '</p>' +
+              '<p class="text-[11px] leading-relaxed text-slate-700 mt-0.5"><b class="text-emerald-600">After</b> ' + esc(x.after || '—') + '</p>' +
+              '</li>';
+          }).join('') + '</ul>'
+        : '<p class="text-[11px] text-slate-400">개선 포인트가 비어 있습니다.</p>') +
+      '</div>';
+
+    var chips = [];
+    function chip(label, val) {
+      if (!trim(val)) return;
+      chips.push('<span class="chip bg-white border border-emerald-200 text-emerald-800"><b class="text-emerald-600">' + esc(label) + '</b> ' + esc(val) + '</span>');
+    }
+    chip('문서 제목', m.docTitle);
+    chip('공정', m.processName);
+    chip('설비', m.equipment);
+    chip('보호구', (m.ppe || []).join(', '));
+    chip('공구', (m.tools || []).join(', '));
+    html += '<div class="rounded-xl border border-emerald-200 bg-emerald-50 p-3 mb-3">' +
+      '<p class="text-[11.5px] font-bold text-emerald-900 mb-1.5">📄 기존 문서에서 읽은 정보 — ③ 검토·편집의 작업정보 칸에 넣었습니다</p>' +
+      (chips.length ? '<div class="flex flex-wrap gap-1.5">' + chips.join('') + '</div>' : '<p class="text-[11px] text-emerald-800">문서에서 작업명·공정·설비를 따로 읽지 못했습니다. ③에서 직접 입력해 주세요.</p>') +
+      (trim(m.jobSummary) ? '<p class="mt-2 text-[11px] leading-relaxed text-emerald-900"><b>작업개요</b> ' + esc(m.jobSummary) + '</p>' : '') +
+      '<p class="mt-1.5 text-[10.5px] text-emerald-700">이미 입력해 둔 칸은 그대로 두었습니다. 값이 맞지 않으면 ③에서 고쳐 주세요.</p>' +
+      '</div>';
+
+    html += '<div class="flex flex-wrap items-center gap-2">' +
+      '<button type="button" data-upg-act="go" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-navy-900 hover:bg-navy-800 text-white font-bold text-[12.5px] transition active:scale-95">③ 검토·편집으로 이동</button>' +
+      '<button type="button" data-upg-act="preview" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 font-bold text-[12px] transition">④ 표준 양식 미리보기</button>' +
+      '<button type="button" data-upg-act="again" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 font-bold text-[12px] transition">다시 진단</button>' +
+      '<span class="text-[11px] text-slate-500">검토 완료 체크 후 Excel·PDF가 열립니다.</span>' +
+      '</div>';
+
+    body.innerHTML = html;
+    body.querySelectorAll('[data-upg-act]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var act = b.getAttribute('data-upg-act');
+        if (act === 'go') {
+          setView('new');
+          var sec3 = $('secResult');
+          if (sec3) sec3.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        } else if (act === 'preview') {
+          setView('new');
+          var pw = $('previewWrap');
+          if (pw) pw.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        } else {
+          var top = $('viewUpgrade');
+          if (top) top.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          toast('문서·옵션을 바꾼 뒤 다시 실행해 주세요.');
+        }
+      });
+    });
+    paintUpgradeBanner();
+  }
+
+  async function runUpgrade() {
+    if (state.busyUpgrade) return;
+    var raw = upgText();
+    if (raw.length < 40) {
+      setUpgStatus('<b>분석할 원문이 없습니다.</b> 기존 JSA 문서를 올리거나 ② 칸에 원문을 붙여넣어 주세요. (40자 이상)', 'err');
+      toast('문서를 올리거나 원문을 붙여넣어 주세요.', 'err');
+      return;
+    }
+    if (state.doc && state.edited && !window.confirm('③ 검토·편집에 직접 수정한 내용이 있습니다.\n기존 JSA 업그레이드를 실행하면 그 내용이 새 초안으로 바뀝니다.\n계속할까요?')) return;
+
+    var level = state.detailLevel;
+    var text = raw;
+    if (text.length > CFG.maxUpgradeTextChars) text = text.slice(0, CFG.maxUpgradeTextChars);
+    var photos = state.upPhotos.map(function (p) { return { name: p.name, mimeType: p.mimeType, data: p.b64 }; });
+
+    state.busyUpgrade = true;
+    var btn = $('btnUpgrade'), label = $('btnUpgradeText');
+    if (btn) btn.disabled = true;
+    if (label) label.textContent = '진단·개선 중…';
+    setUpgStatus('<b>' + MODES[level].icon + ' ' + MODES[level].name + '로 기존 문서를 진단하고 개선 초안을 만듭니다.</b> 원문 ' +
+      text.length.toLocaleString() + '자' + (photos.length ? ' · 사진 ' + photos.length + '장' : '') +
+      '을 분석합니다. 보통 10~40초 걸립니다. 화면을 닫지 마세요.');
+
+    try {
+      var meta = readForm();
+      var res = await fetch(CFG.upgradeApi, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(Object.assign({
+          detailLevel: level,
+          text: text,
+          photos: photos,
+          meta: { docTitle: meta.taskName, process: meta.process, equipment: meta.equipment, site: meta.site }
+        }, keyPayload()))
+      });
+      var data = null;
+      try { data = await res.json(); } catch (e) { data = null; }
+      if (!data) throw new Error('서버 응답을 해석하지 못했습니다. (HTTP ' + res.status + ')');
+
+      if (data.ok && data.result) {
+        applyUpgrade(data.result, data);
+        var items = (data.result.upgraded.items || []).reduce(function (n, p) { return n + ((p.rows || []).length); }, 0);
+        var got = data.detailLevel === 'detailed' ? MODES.detailed : MODES.simple;
+        var doneHtml = '<b>' + (data.usedUserKey ? '🔑 ' + esc(keyLabel(data.provider)) + '로 ' : '') + got.icon + ' ' + got.name + ' 진단·개선 완료</b>' +
+          ' · 개선 항목 ' + items + '행 · Flow ' + (data.result.upgraded.flowSteps || []).length + '단계 · 모델 <span class="mono">' + esc(data.model || '') + '</span> · ' +
+          (Math.round((data.ms || 0) / 100) / 10) + '초<br>진단 리포트를 아래에 정리했고, 개선 초안은 <b>③ 검토·편집</b>에 넣었습니다. 원문과 대조해 확인한 뒤 「검토 완료」를 체크하세요.';
+        if (data.userKeyWarning) {
+          doneHtml += '<div class="mt-2 rounded-lg bg-amber-100 border border-amber-300 px-2.5 py-2 text-[11.5px] leading-relaxed text-amber-900">⚠️ ' + esc(data.userKeyWarning) + '</div>';
+        }
+        setUpgStatus(doneHtml, 'ok');
+        toast(data.usedUserKey ? keyLabel(data.provider) + '로 진단·개선했습니다.' : '기존 JSA 진단·개선이 끝났습니다.', data.userKeyWarning ? 'warn' : 'ok');
+      } else if (data.error === 'user_key_failed') {
+        setUpgStatus('<b>🔑 ' + esc(keyLabel(data.provider)) + '로 분석하지 못했습니다.</b> ' + esc(data.message || '') +
+          (data.detail ? '<div class="mt-1 text-[11px] opacity-70">(' + esc(data.detail) + ')</div>' : '') +
+          '<div class="mt-2"><button type="button" onclick="window.HSEBYOK && window.HSEBYOK.open()" class="px-3 py-1.5 rounded-lg bg-navy-900 hover:bg-navy-800 text-white font-bold text-[11.5px]">🔑 내 AI 키 설정 열기</button></div>', 'err');
+        toast('🔑 내 키로 분석하지 못했습니다. 키를 확인해 주세요.', 'err');
+      } else {
+        setUpgStatus('<b>진단·개선을 받지 못했습니다.</b> ' + esc(data.message || '') +
+          (data.detail ? '<br><span class="text-[11px] opacity-70">(' + esc(data.detail) + ')</span>' : '') +
+          '<br>잠시 뒤 다시 실행하거나, ③ 검토·편집에서 직접 입력해 주세요.', 'err');
+        toast('기존 JSA 진단·개선 실패', 'err');
+      }
+    } catch (err) {
+      console.error(err);
+      setUpgStatus('<b>요청이 실패했습니다.</b> ' + esc(err && err.message ? err.message : '') +
+        '<br>네트워크 상태를 확인한 뒤 다시 실행해 주세요.', 'err');
+      toast('요청 실패 — 다시 시도해 주세요.', 'err');
+    } finally {
+      state.busyUpgrade = false;
+      if (btn) btn.disabled = false;
+      if (label) label.textContent = '기존 JSA 진단·개선 실행';
+      paintUpgrade();
+    }
+  }
+
+  function initUpgrade() {
+    var fi = $('upgFileInput');
+    var dz = $('upgDropZone');
+    if (!dz || !fi) return;
+    dz.addEventListener('click', function () { fi.click(); });
+    dz.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fi.click(); } });
+    dz.setAttribute('tabindex', '0');
+    dz.setAttribute('role', 'button');
+    fi.addEventListener('change', function () { addUpgradeFiles(fi.files); fi.value = ''; });
+    ['dragenter', 'dragover'].forEach(function (ev) {
+      dz.addEventListener(ev, function (e) { e.preventDefault(); dz.classList.add('border-amber-500', 'bg-amber-50'); });
+    });
+    ['dragleave', 'drop'].forEach(function (ev) {
+      dz.addEventListener(ev, function (e) { e.preventDefault(); dz.classList.remove('border-amber-500', 'bg-amber-50'); });
+    });
+    dz.addEventListener('drop', function (e) {
+      if (e.dataTransfer && e.dataTransfer.files) addUpgradeFiles(e.dataTransfer.files);
+    });
+
+    var paste = $('upgPaste');
+    if (paste) paste.addEventListener('input', debounce(paintUpgrade, 200));
+
+    var toggle = $('upgToggle');
+    if (toggle) {
+      toggle.addEventListener('click', function () {
+        var pre = $('upgPreview');
+        var lbl = $('upgToggleText');
+        if (!pre) return;
+        var opening = pre.classList.contains('hidden');
+        pre.classList.toggle('hidden', !opening);
+        if (lbl) lbl.textContent = opening ? '접기' : '펼치기';
+      });
+    }
+
+    /* 사진(선택 · 최대 3장) */
+    var pz = $('upgPhotoZone'), pi = $('upgPhotoInput');
+    if (pz && pi) {
+      pz.addEventListener('click', function () { pi.click(); });
+      pz.setAttribute('tabindex', '0');
+      pz.setAttribute('role', 'button');
+      pi.addEventListener('change', function () {
+        addFiles(pi.files, { list: state.upPhotos, max: CFG.maxUpgradePhotos, done: renderUpPhotos });
+        pi.value = '';
+      });
+      ['dragenter', 'dragover'].forEach(function (ev) {
+        pz.addEventListener(ev, function (e) { e.preventDefault(); pz.classList.add('border-amber-500', 'bg-amber-50'); });
+      });
+      ['dragleave', 'drop'].forEach(function (ev) {
+        pz.addEventListener(ev, function (e) { e.preventDefault(); pz.classList.remove('border-amber-500', 'bg-amber-50'); });
+      });
+      pz.addEventListener('drop', function (e) {
+        if (e.dataTransfer && e.dataTransfer.files) {
+          addFiles(e.dataTransfer.files, { list: state.upPhotos, max: CFG.maxUpgradePhotos, done: renderUpPhotos });
+        }
+      });
+    }
+
+    document.querySelectorAll('#upgModeSelect [data-mode]').forEach(function (b) {
+      b.addEventListener('click', function () { setMode(b.getAttribute('data-mode')); });
+    });
+    var run = $('btnUpgrade');
+    if (run) run.addEventListener('click', runUpgrade);
+    var rep = $('btnUpgReport');
+    if (rep) {
+      rep.addEventListener('click', function () {
+        setView('upgrade');
+        var sec = $('upgReport');
+        if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+    }
+
+    /* 🔑 내 AI 키(BYOK) 바 — 새 화면의 자리에 같은 모듈을 붙인다 */
+    if (window.HSEBYOK && window.HSEBYOK.mount) {
+      try { window.HSEBYOK.mount($('upgByokBar'), { variant: 'bar' }); } catch (e) { /* ignore */ }
+    }
   }
 
   /* ================================================================= 9) 초기화 */
@@ -2356,6 +2886,7 @@
 
     paintMode();
     initPhase2();
+    initUpgrade();
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

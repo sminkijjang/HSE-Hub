@@ -28,6 +28,8 @@ tailwind.config = {
 </script>
 <style>
   html { scroll-behavior: smooth; }
+  /* 고정 헤더(약 57px)에 섹션 제목이 가려지지 않도록 scrollIntoView 여백을 준다 */
+  #secInput, #secPhoto, #secResult, #upgReport, #previewWrap, #viewUpgrade > section, #viewNew > .card, #viewUpgrade > .card { scroll-margin-top: 76px; }
   body { background:#F1F5F9; }
   ::-webkit-scrollbar { width:7px; height:7px; }
   ::-webkit-scrollbar-thumb { background:#CBD5E1; border-radius:4px; }
@@ -129,7 +131,7 @@ tailwind.config = {
             <span class="text-lg font-bold tracking-tight truncate">HSE Insight Hub</span>
             <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/30">AI JSA</span>
           </div>
-          <p class="text-[11px] text-slate-400 truncate">AI Integrated HSE &amp; JSA Management — Phase 2</p>
+          <p class="text-[11px] text-slate-400 truncate">AI Integrated HSE &amp; JSA Management — Phase 3</p>
         </div>
       </a>
       <div class="flex items-center gap-2">
@@ -144,9 +146,9 @@ tailwind.config = {
 
 <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
 
-  <!-- ================= 기능 메뉴 : ① 신규 ② 과거 조회 ③ 유사 참고 활성 · ④⑤ 예정 ================= -->
+  <!-- ================= 기능 메뉴 : ①②③④ 활성 · ⑤ 예정 ================= -->
   <section aria-label="AI JSA 기능" class="mb-4">
-    <div id="tabBar" class="grid grid-cols-3 lg:grid-cols-5 gap-2.5">
+    <div id="tabBar" class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-5 gap-2.5">
       <button type="button" data-tab="new" class="tab-btn is-on text-left card p-3 sm:p-3.5">
         <div class="flex items-center gap-2 mb-1">
           <span class="w-6 h-6 rounded-lg bg-amber-500 text-white text-[11px] font-black flex items-center justify-center">1</span>
@@ -171,14 +173,14 @@ tailwind.config = {
         <p class="hidden sm:block text-[11px] text-slate-500 leading-snug">작업명·공정·설비로 비슷한 사례 찾기</p>
         <span class="chip mt-1.5 bg-amber-100 text-amber-800">NEW</span>
       </button>
-      <div class="hidden lg:block card p-3 sm:p-3.5 opacity-70">
+      <button type="button" data-tab="upgrade" class="tab-btn text-left card p-3 sm:p-3.5">
         <div class="flex items-center gap-2 mb-1">
-          <span class="w-6 h-6 rounded-lg bg-slate-200 text-slate-500 text-[11px] font-black flex items-center justify-center">4</span>
-          <span class="text-[12.5px] font-bold text-slate-600">기존 JSA AI Upgrade</span>
+          <span class="w-6 h-6 rounded-lg bg-amber-500 text-white text-[11px] font-black flex items-center justify-center">4</span>
+          <span class="text-[12.5px] font-bold">기존 JSA AI Upgrade</span>
         </div>
-        <p class="text-[11px] text-slate-400 leading-snug">PDF·Excel·Word·HWP 문서 통합 분석</p>
-        <span class="chip mt-1.5 bg-slate-100 text-slate-500">Phase 3 예정</span>
-      </div>
+        <p class="hidden sm:block text-[11px] text-slate-500 leading-snug">기존 문서(PDF·Excel·Word·HWPX) → 진단·개선</p>
+        <span class="chip mt-1.5 bg-amber-100 text-amber-800">NEW</span>
+      </button>
       <div class="hidden lg:block card p-3 sm:p-3.5 opacity-70">
         <div class="flex items-center gap-2 mb-1">
           <span class="w-6 h-6 rounded-lg bg-slate-200 text-slate-500 text-[11px] font-black flex items-center justify-center">5</span>
@@ -341,6 +343,13 @@ tailwind.config = {
         <div id="refBanner" class="hidden mb-3 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2.5">
           <p class="text-[12px] font-bold text-amber-900">과거 JSA 참고본입니다. 현재 현장 조건에 맞게 검토·수정 후 확정하세요.</p>
           <p id="refBannerFrom" class="text-[11px] text-amber-800 mt-0.5"></p>
+        </div>
+
+        <!-- 기존 JSA 업그레이드 결과 배지 -->
+        <div id="upgradeBanner" class="hidden mb-3 rounded-xl border border-sky-300 bg-sky-50 px-3 py-2.5">
+          <p class="text-[12px] font-bold text-sky-900">기존 JSA를 AI로 진단·개선한 초안입니다. 문서에서 확인되지 않은 항목은 「확인 필요」로 표시했습니다.</p>
+          <p id="upgradeBannerFrom" class="text-[11px] text-sky-800 mt-0.5"></p>
+          <button id="btnUpgReport" type="button" class="mt-1.5 text-[11.5px] font-bold text-sky-800 underline hover:text-sky-900">진단·개선 리포트 보기 →</button>
         </div>
 
         <!-- 현재 적용된 버전 + 반대 버전으로 원클릭 재생성 -->
@@ -506,8 +515,133 @@ tailwind.config = {
     </section>
   </div>
 
+  <!-- ============================================================ ④ 기존 JSA AI Upgrade -->
+  <div id="viewUpgrade" class="hidden">
+    <section class="card p-4 sm:p-5 mb-5">
+      <div class="flex flex-wrap items-start justify-between gap-2 mb-3">
+        <div>
+          <h2 class="text-base font-bold flex items-center gap-2">
+            <span class="w-6 h-6 rounded-lg bg-navy-900 text-white text-[11px] font-black flex items-center justify-center">4</span>
+            기존 JSA AI Upgrade
+            <span class="chip bg-amber-100 text-amber-800">NEW</span>
+          </h2>
+          <p class="text-[11.5px] text-slate-500 mt-0.5">이미 쓰고 있는 JSA 문서를 올리면 AI가 <b>진단 리포트</b>(누락 단계·위험요인·안전대책·개선 포인트)를 만들고, 회사 표준 3단계 JSA로 고쳐 <b>③ 검토·편집</b>에 넣습니다. 검토 후 Excel·PDF로 출력하세요.</p>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-3">
+        <div class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2"><p class="text-[11px] font-bold text-slate-700">① 기존 문서 올리기</p><p class="text-[10.5px] text-slate-500 leading-snug">PDF·Excel·Word·HWPX 또는 원문 붙여넣기</p></div>
+        <div class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2"><p class="text-[11px] font-bold text-slate-700">② AI 진단·개선</p><p class="text-[10.5px] text-slate-500 leading-snug">빠진 단계·모호한 위험요인·약한 대책 지적</p></div>
+        <div class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2"><p class="text-[11px] font-bold text-slate-700">③ 검토 후 출력</p><p class="text-[10.5px] text-slate-500 leading-snug">표준 12열 양식 · Excel · PDF / 인쇄</p></div>
+      </div>
+
+      <!-- 🔑 내 AI 키(BYOK) — 이 브라우저(localStorage)에만 저장, JSA·어시스턴트 공용 -->
+      <div id="upgByokBar" class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 mb-3"></div>
+
+      <!-- 1) 기존 문서 파일 -->
+      <div class="rounded-2xl border border-slate-200 bg-slate-50 p-2.5 sm:p-3 mb-3">
+        <div class="flex flex-wrap items-baseline justify-between gap-1">
+          <p class="text-[12px] font-bold text-slate-700">① 기존 JSA 문서 올리기</p>
+          <p class="text-[10.5px] text-slate-400">PDF · Word(DOCX·DOC) · 한글(HWPX) · Excel(XLSX·XLS) · TXT · CSV · 최대 3개</p>
+        </div>
+        <div id="upgDropZone" class="mt-2 rounded-xl border-2 border-dashed border-slate-300 hover:border-amber-400 bg-white hover:bg-amber-50/40 transition p-4 text-center cursor-pointer">
+          <svg viewBox="0 0 24 24" fill="none" class="w-7 h-7 mx-auto text-slate-400" aria-hidden="true"><path d="M12 16V5m0 0l-3.5 3.5M12 5l3.5 3.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M4.5 15.5v2A2.5 2.5 0 007 20h10a2.5 2.5 0 002.5-2.5v-2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          <p class="mt-1 text-[12.5px] font-semibold text-slate-700">기존 JSA 문서를 끌어다 놓거나 눌러서 선택</p>
+          <p class="text-[11px] text-slate-500 mt-0.5">본문은 이 브라우저에서만 읽고, 추출된 텍스트만 AI로 전송합니다 · 파일당 30MB 이하</p>
+          <input id="upgFileInput" type="file" accept=".pdf,.docx,.doc,.hwpx,.hwp,.xlsx,.xls,.txt,.csv" multiple class="hidden">
+        </div>
+        <div id="upgFileList" class="mt-2 space-y-1.5"></div>
+        <div id="upgTextWrap" class="mt-2.5 hidden rounded-xl border border-slate-200 bg-white overflow-hidden">
+          <button id="upgToggle" type="button" class="w-full flex items-center justify-between gap-2 px-3 py-2 text-left hover:bg-slate-50">
+            <span class="text-[11.5px] font-bold text-slate-700">추출된 원문 미리보기</span>
+            <span class="flex items-center gap-2 shrink-0">
+              <span id="upgChars" class="chip bg-slate-100 text-slate-600 mono"></span>
+              <span id="upgToggleText" class="text-[11px] font-bold text-amber-700">펼치기</span>
+            </span>
+          </button>
+          <pre id="upgPreview" class="hidden max-h-64 overflow-auto border-t border-slate-200 bg-slate-50 px-3 py-2 text-[11px] leading-relaxed text-slate-700 whitespace-pre-wrap break-words"></pre>
+        </div>
+      </div>
+
+      <!-- 2) 원문 붙여넣기 -->
+      <div class="rounded-2xl border border-slate-200 bg-slate-50 p-2.5 sm:p-3 mb-3">
+        <div class="flex items-baseline justify-between gap-1">
+          <label class="text-[12px] font-bold text-slate-700" for="upgPaste">② 또는 원문 직접 붙여넣기</label>
+          <span id="upgPasteChars" class="text-[10.5px] text-slate-400 mono">0자</span>
+        </div>
+        <p class="text-[10.5px] text-slate-400 mt-0.5">스캔 PDF·구형 HWP처럼 파일에서 글자를 못 뽑는 문서는 내용을 복사해 붙여 넣어도 됩니다. 파일 원문과 함께 분석합니다.</p>
+        <textarea id="upgPaste" rows="4" class="fld mt-1.5" placeholder="기존 JSA 표 내용을 그대로 붙여 넣으세요.&#10;예) 구분 | 작업내용 | 위험요소 | 안전대책&#10;작업전 | 전원 차단 확인 | 감전 | 차단기 잠금 후 검전"></textarea>
+      </div>
+
+      <!-- 3) 작성 모드 -->
+      <div class="rounded-2xl border border-slate-200 bg-slate-50 p-2.5 sm:p-3 mb-3">
+        <div class="flex flex-wrap items-baseline justify-between gap-1 mb-1.5">
+          <p class="text-[12px] font-bold text-slate-700">③ 작성 모드 선택 <span class="text-[10.5px] font-medium text-slate-400">— 개선 결과의 깊이</span></p>
+          <p class="text-[10.5px] text-slate-400">결과 화면에서 원클릭으로 바꿔 다시 만들 수 있습니다</p>
+        </div>
+        <div id="upgModeSelect" class="grid grid-cols-1 sm:grid-cols-2 gap-2" role="radiogroup" aria-label="업그레이드 작성 모드">
+          <button type="button" data-mode="simple" role="radio" aria-checked="true" class="mode-btn">
+            <span class="mode-name">⚡ 간단 버전</span>
+            <span class="mode-desc">핵심만 정리 · A4 1장용 — 기존 표를 짧게 다듬기</span>
+          </button>
+          <button type="button" data-mode="detailed" role="radio" aria-checked="false" class="mode-btn">
+            <span class="mode-name">📋 상세 버전</span>
+            <span class="mode-desc">세부 Flow · 정밀 대책 — 허가서 첨부·위험작업·교육용</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 4) 현장 사진(선택) -->
+      <div class="rounded-2xl border border-slate-200 bg-slate-50 p-2.5 sm:p-3 mb-3">
+        <div class="flex flex-wrap items-baseline justify-between gap-1">
+          <p class="text-[12px] font-bold text-slate-700">④ 현장 사진 추가 <span class="text-[10.5px] font-medium text-slate-400">(선택 · 최대 3장)</span></p>
+          <p class="text-[10.5px] text-slate-400">지금 현장 상태를 함께 보여 주면 위험요인 보완이 정확해집니다</p>
+        </div>
+        <div id="upgPhotoZone" class="mt-2 rounded-xl border-2 border-dashed border-slate-300 hover:border-amber-400 bg-white hover:bg-amber-50/40 transition p-3 text-center cursor-pointer">
+          <p class="text-[11.5px] font-semibold text-slate-700">사진을 끌어다 놓거나 눌러서 선택</p>
+          <p class="text-[10.5px] text-slate-500 mt-0.5">JPG · PNG · WEBP · HEIC / 장당 20MB 이하 · 브라우저에서 자동 축소 후 전송</p>
+          <input id="upgPhotoInput" type="file" accept="image/*,.heic,.heif" multiple class="hidden">
+        </div>
+        <div id="upgPhotoList" class="mt-2 grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-5 gap-2"></div>
+      </div>
+
+      <div class="rounded-xl bg-sky-50 border border-sky-200 p-3 flex gap-2 mb-3">
+        <svg viewBox="0 0 24 24" fill="none" class="w-4 h-4 text-sky-600 shrink-0 mt-0.5" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.8"/><path d="M12 11v5M12 7.6v.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        <p class="text-[11.5px] leading-relaxed text-sky-900">
+          올린 <b>문서에서 추출된 텍스트·사진은 AI 분석을 위해 Google Gemini로 전송</b>되며, Gemini 응답이 어려울 때(한도·장애) <b>Groq·OpenRouter의 무료 모델로도 전송될 수 있습니다.</b>
+          무료 티어에서는 각 서비스의 서비스 개선에 활용될 수 있으니 사업장 기밀 문서는 유료 티어 전환 후 사용을 권장합니다. 원본 파일은 서버로 보내지 않고 저장하지도 않습니다.
+          <b>🔑 내 AI 키를 연결한 경우에는 선택한 공급자(내 계정)로만 전송됩니다.</b>
+        </p>
+      </div>
+
+      <div class="flex flex-col sm:flex-row sm:items-center gap-2.5">
+        <button id="btnUpgrade" type="button" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-white font-bold text-[13px] shadow-lg shadow-orange-600/20 transition active:scale-95 disabled:opacity-60 disabled:cursor-not-allowed">
+          <svg viewBox="0 0 24 24" fill="none" class="w-4 h-4" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+          <span id="btnUpgradeText">기존 JSA 진단·개선 실행</span>
+        </button>
+        <p id="upgHint" class="text-[11px] text-slate-500">문서 파일 또는 붙여넣은 원문이 있어야 실행됩니다. 사진은 없어도 됩니다.</p>
+      </div>
+      <div id="upgStatus" class="hidden mt-2.5 rounded-xl border p-3 text-[12px]"></div>
+    </section>
+
+    <!-- ================= 진단·개선 리포트 ================= -->
+    <section id="upgReport" class="hidden card p-4 sm:p-5 mb-5" aria-live="polite">
+      <div class="flex flex-wrap items-start justify-between gap-2 mb-3">
+        <div>
+          <h2 class="text-base font-bold flex items-center gap-2">
+            <span class="w-6 h-6 rounded-lg bg-amber-500 text-white text-[11px] font-black flex items-center justify-center">✓</span>
+            진단 및 개선 리포트
+          </h2>
+          <p class="text-[11.5px] text-slate-500 mt-0.5">기존 문서를 읽고 정리한 결과입니다. 지적 사항은 원문과 대조해 확인해 주세요. 개선 초안은 <b>③ 검토·편집</b>에 넣어 두었습니다.</p>
+        </div>
+        <span id="upgMetaBadge" class="chip bg-slate-100 text-slate-600"></span>
+      </div>
+      <div id="upgReportBody"></div>
+    </section>
+  </div>
+
   <footer class="text-center text-[11px] text-slate-400 py-6">
-    <p>HSE Insight Hub · AI JSA Management (Phase 2 — 저장·조회·유사 추천·복제)</p>
+    <p>HSE Insight Hub · AI JSA Management (Phase 3 — 기존 JSA 진단·개선 + 저장·조회·유사 추천)</p>
     <p class="mt-1">AI 분석 결과는 초안입니다. 현장 확인과 책임자 검토 후 사용하세요. · <a href="index.html" class="underline hover:text-slate-600">홈으로</a></p>
   </footer>
 </main>
@@ -533,6 +667,7 @@ tailwind.config = {
 <div id="toast" class="fixed left-1/2 -translate-x-1/2 bottom-5 z-50 hidden px-4 py-2.5 rounded-xl bg-navy-900 text-white text-[12.5px] font-semibold shadow-xl"></div>
 
 <script src="js/byok.js?v=20261211-byok-b"></script>
-<script src="js/jsa.js?v=20261211-printfix"></script>
+<script src="js/doc-extract.js?v=20261211-phase3"></script>
+<script src="js/jsa.js?v=20261211-phase3"></script>
 </body>
 </html>
