@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>AI JSA Management — HSE Insight Hub</title>
+<meta name="description" content="현장 사진과 작업정보로 작업 Flow와 3단계(작업전·작업시·작업종료 후) 위험요인·안전대책을 만들고, 회사 표준 Job Safety Analysis 양식(12열)으로 Excel·PDF 출력합니다.">
+<meta name="robots" content="index,follow">
+<meta name="theme-color" content="#0F172A">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230F172A'/%3E%3Cpath d='M16 6l8 3v7c0 5-3.4 8.6-8 10-4.6-1.4-8-5-8-10V9l8-3z' fill='%23F59E0B'/%3E%3Cpath d='M11.5 16.2l3.1 3.1 6-6' fill='none' stroke='%230F172A' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<script>
+tailwind.config = {
+  theme: {
+    extend: {
+      fontFamily: { sans: ['"Noto Sans KR"', 'system-ui', 'sans-serif'] },
+      colors: {
+        navy: { 700:'#1E293B', 800:'#141E31', 900:'#0F172A', 950:'#080D18' },
+        safety: { 500:'#F59E0B', 600:'#EA580C' },
+        env: { 500:'#10B981', 600:'#059669' }
+      }
+    }
+  }
+};
+</script>
+<style>
+  html { scroll-behavior: smooth; }
+  body { background:#F1F5F9; }
+  ::-webkit-scrollbar { width:7px; height:7px; }
+  ::-webkit-scrollbar-thumb { background:#CBD5E1; border-radius:4px; }
+  .mono { font-variant-numeric: tabular-nums; }
+  .fld { width:100%; border:1px solid #CBD5E1; border-radius:.5rem; padding:.5rem .625rem; font-size:.8125rem; background:#fff; color:#0F172A; }
+  .fld:focus { outline:none; border-color:#F59E0B; box-shadow:0 0 0 3px rgba(245,158,11,.15); }
+  .lbl { display:block; font-size:.6875rem; font-weight:700; color:#475569; margin-bottom:.25rem; letter-spacing:-.01em; }
+  .card { background:#fff; border:1px solid #E2E8F0; border-radius:1rem; box-shadow:0 1px 2px rgba(15,23,42,.04); }
+  .chip { display:inline-flex; align-items:center; gap:.25rem; padding:.15rem .5rem; border-radius:999px; font-size:.6875rem; font-weight:700; }
+
+  /* ---------- 회사 표준 JSA 양식 (화면 미리보기 · 인쇄 공용) ---------- */
+  .jsa-sheet { width:100%; border-collapse:collapse; table-layout:fixed; background:#fff; color:#000; font-family:"Noto Sans KR",system-ui,sans-serif; }
+  .jsa-sheet td { border:1px solid #000; padding:2px 4px; font-size:10px; line-height:1.35; vertical-align:top; word-break:break-word; white-space:pre-wrap; }
+  .jsa-sheet td.title { text-align:center; vertical-align:middle; font-size:19px; font-weight:900; letter-spacing:.04em; padding:6px 4px; }
+  .jsa-sheet td.meta-label { text-align:center; vertical-align:middle; font-size:10px; padding:2px 2px; white-space:nowrap; }
+  .jsa-sheet td.meta-val { vertical-align:middle; font-size:10px; }
+  .jsa-sheet td.task-label { text-align:center; vertical-align:middle; font-weight:700; font-size:12px; letter-spacing:.35em; }
+  .jsa-sheet td.task-val { vertical-align:middle; font-size:12px; font-weight:700; }
+  .jsa-sheet td.item-label { vertical-align:middle; font-weight:700; font-size:10.5px; padding-left:6px; }
+  .jsa-sheet td.item-val { vertical-align:middle; font-size:10.5px; }
+  .jsa-sheet td.th { text-align:center; vertical-align:middle; font-weight:700; font-size:11px; padding:4px 2px; letter-spacing:.05em; }
+  .jsa-sheet td.phase { text-align:left; vertical-align:top; font-weight:700; font-size:10.5px; padding:4px; }
+  .jsa-sheet td.spacer { border-left:1px solid #000; border-right:1px solid #000; }
+  .jsa-sheet .ev { font-size:8.5px; color:#4B5563; margin-top:2px; }
+  .jsa-sheet tr.net td { border-top:2px solid #000; }
+
+  /* ---------- 인쇄(PDF) : 화면 전체를 숨기고 양식만 A4 세로로 출력 ---------- */
+  @media print {
+    @page { size: A4 portrait; margin: 8mm 8mm 10mm 8mm; }
+    body.print-jsa > * { display:none !important; }
+    body.print-jsa #printRoot { display:block !important; }
+    #printRoot { display:none; }
+    body.print-jsa #printRoot .jsa-sheet { width:100%; }
+    body.print-jsa #printRoot .jsa-sheet td { font-size:8.4pt; padding:1.5px 3px; }
+    body.print-jsa #printRoot .jsa-sheet td.title { font-size:15pt; }
+    body.print-jsa #printRoot .jsa-sheet td.task-label { font-size:10pt; }
+    body.print-jsa #printRoot .jsa-sheet td.task-val { font-size:10pt; }
+    body.print-jsa #printRoot .jsa-sheet td.item-label,
+    body.print-jsa #printRoot .jsa-sheet td.item-val { font-size:8.6pt; }
+    body.print-jsa #printRoot .jsa-sheet td.th { font-size:9pt; }
+    body.print-jsa #printRoot thead { display:table-header-group; }
+    body.print-jsa #printRoot tr { break-inside:avoid; page-break-inside:avoid; }
+    body.print-jsa #printRoot .jsa-foot { display:block !important; }
+  }
+  #printRoot { display:none; }
+</style>
+</head>
+<body class="font-sans text-navy-900">
+
+<!-- ================= 상단 헤더 (기존 사이트와 같은 톤) ================= -->
+<header class="bg-navy-900 text-white sticky top-0 z-40 border-b border-slate-800 shadow-md">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <div class="flex items-center justify-between gap-3 py-3">
+      <a href="index.html" class="flex items-center gap-3 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-500 to-orange-600 flex items-center justify-center shadow-lg shadow-orange-600/20 shrink-0">
+          <svg viewBox="0 0 24 24" fill="none" class="w-5 h-5 text-white" aria-hidden="true"><path d="M12 3l7 2.6v6.2c0 4.3-2.9 7.4-7 8.7-4.1-1.3-7-4.4-7-8.7V5.6L12 3z" fill="currentColor" opacity=".95"/><path d="M8.4 12.1l2.5 2.5 4.7-4.7" stroke="#0F172A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <span class="text-lg font-bold tracking-tight truncate">HSE Insight Hub</span>
+            <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/30">AI JSA</span>
+          </div>
+          <p class="text-[11px] text-slate-400 truncate">AI Integrated HSE &amp; JSA Management — Phase 1</p>
+        </div>
+      </a>
+      <div class="flex items-center gap-2">
+        <a href="index.html" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-navy-800/80 hover:bg-navy-700 border border-slate-700 text-slate-200 font-semibold text-xs transition">
+          <svg viewBox="0 0 24 24" fill="none" class="w-4 h-4" aria-hidden="true"><path d="M4 11l8-7 8 7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M6.5 10v9h11v-9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span class="hidden sm:inline">홈으로</span>
+        </a>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+
+  <!-- ================= 기능 메뉴 (명세서 2장 5개) ================= -->
+  <section aria-label="AI JSA 기능" class="mb-6">
+    <div class="grid grid-cols-2 lg:grid-cols-5 gap-2.5">
+      <button type="button" data-feature="new" class="text-left card p-3 sm:p-3.5 ring-2 ring-amber-500 bg-amber-50/40">
+        <div class="flex items-center gap-2 mb-1">
+          <span class="w-6 h-6 rounded-lg bg-amber-500 text-white text-[11px] font-black flex items-center justify-center">1</span>
+          <span class="text-[12.5px] font-bold">신규 JSA 자동 작성</span>
+        </div>
+        <p class="text-[11px] text-slate-500 leading-snug">작업정보 + 현장 사진 → 작업 Flow·위험요인·안전대책</p>
+        <span class="chip mt-1.5 bg-emerald-100 text-emerald-700">사용 가능</span>
+      </button>
+      <div class="card p-3 sm:p-3.5 opacity-75">
+        <div class="flex items-center gap-2 mb-1">
+          <span class="w-6 h-6 rounded-lg bg-slate-200 text-slate-500 text-[11px] font-black flex items-center justify-center">2</span>
+          <span class="text-[12.5px] font-bold text-slate-600">기존 JSA AI Upgrade</span>
+        </div>
+        <p class="text-[11px] text-slate-400 leading-snug">기존 JSA를 올려 누락·미흡 항목 개선</p>
+        <span class="chip mt-1.5 bg-slate-100 text-slate-500">Phase 2 예정</span>
+      </div>
+      <div class="card p-3 sm:p-3.5 opacity-75">
+        <div class="flex items-center gap-2 mb-1">
+          <span class="w-6 h-6 rounded-lg bg-slate-200 text-slate-500 text-[11px] font-black flex items-center justify-center">3</span>
+          <span class="text-[12.5px] font-bold text-slate-600">다중 파일 통합 분석</span>
+        </div>
+        <p class="text-[11px] text-slate-400 leading-snug">PDF·Excel·Word·HWP 등 문서 통합 분석</p>
+        <span class="chip mt-1.5 bg-slate-100 text-slate-500">Phase 3 예정</span>
+      </div>
+      <div class="card p-3 sm:p-3.5 opacity-75">
+        <div class="flex items-center gap-2 mb-1">
+          <span class="w-6 h-6 rounded-lg bg-slate-200 text-slate-500 text-[11px] font-black flex items-center justify-center">4</span>
+          <span class="text-[12.5px] font-bold text-slate-600">AI Video 안전분석</span>
+        </div>
+        <p class="text-[11px] text-slate-400 leading-snug">작업 영상 시간대별 위험요인 분석</p>
+        <span class="chip mt-1.5 bg-slate-100 text-slate-500">Phase 4 예정</span>
+      </div>
+      <div class="card p-3 sm:p-3.5 opacity-75">
+        <div class="flex items-center gap-2 mb-1">
+          <span class="w-6 h-6 rounded-lg bg-slate-200 text-slate-500 text-[11px] font-black flex items-center justify-center">5</span>
+          <span class="text-[12.5px] font-bold text-slate-600">JSA 이력 및 관리</span>
+        </div>
+        <p class="text-[11px] text-slate-400 leading-snug">버전·승인 이력·검색·대시보드</p>
+        <span class="chip mt-1.5 bg-slate-100 text-slate-500">Phase 5 예정</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 1. 작업정보 입력 ================= -->
+  <section id="secInput" class="card p-4 sm:p-5 mb-5">
+    <div class="flex items-start justify-between gap-3 mb-3">
+      <div>
+        <h2 class="text-base font-bold flex items-center gap-2">
+          <span class="w-6 h-6 rounded-lg bg-navy-900 text-white text-[11px] font-black flex items-center justify-center">1</span>
+          작업정보 입력
+        </h2>
+        <p class="text-[11.5px] text-slate-500 mt-0.5">작업명만 있으면 AI 분석이 가능합니다. 나머지는 비워 두어도 사진에서 확인되는 범위로 초안을 만듭니다.</p>
+      </div>
+      <span class="chip bg-amber-50 text-amber-700 border border-amber-200 shrink-0">* 작업명 필수</span>
+    </div>
+
+    <div class="grid grid-cols-2 md:grid-cols-4 gap-2.5">
+      <div><label class="lbl" for="fDate">작업일자</label><input id="fDate" type="date" class="fld mono"></div>
+      <div><label class="lbl" for="fDocNo">Doc. No.</label><input id="fDocNo" type="text" class="fld mono" placeholder="HSE-JSA-2026-001"></div>
+      <div><label class="lbl" for="fRev">Revision No.</label><input id="fRev" type="text" class="fld mono" value="0"></div>
+      <div><label class="lbl" for="fSite">사업장</label><input id="fSite" type="text" class="fld" placeholder="예: ○○화학"></div>
+
+      <div><label class="lbl" for="fProcess">공정</label><input id="fProcess" type="text" class="fld" placeholder="예: 제2 원료이송"></div>
+      <div class="col-span-1 md:col-span-2"><label class="lbl" for="fTaskName">작업명 <span class="text-orange-600">*</span></label><input id="fTaskName" type="text" class="fld" placeholder="예: 컨베이어 롤러 청소"></div>
+      <div><label class="lbl" for="fDept">작업 부서</label><input id="fDept" type="text" class="fld" placeholder="예: 생산2팀"></div>
+
+      <div class="col-span-2 md:col-span-4"><label class="lbl" for="fSummary">작업개요</label><textarea id="fSummary" rows="2" class="fld" placeholder="무엇을, 왜, 어떤 조건에서 하는 작업인지 (예: 생산 중단 시간에 원료 이송 컨베이어 벨트·롤러 주변 분진을 청소한다)"></textarea></div>
+
+      <div><label class="lbl" for="fOwner">작업 책임자</label><input id="fOwner" type="text" class="fld" placeholder="예: 김현장"></div>
+      <div><label class="lbl" for="fCrew">참여 인원</label><input id="fCrew" type="text" class="fld" placeholder="예: 2명"></div>
+      <div><label class="lbl" for="fPermit">작업허가서</label>
+        <select id="fPermit" class="fld">
+          <option value="">선택</option>
+          <option>일반작업</option><option>화기작업</option><option>밀폐공간작업</option>
+          <option>고소작업</option><option>정전작업</option><option>중량물취급</option>
+          <option>굴착작업</option><option>해당 없음</option>
+        </select>
+      </div>
+      <div><label class="lbl" for="fEquipment">설비·기계장치</label><input id="fEquipment" type="text" class="fld" placeholder="예: 원료 이송 컨베이어(CV-201)"></div>
+
+      <div class="col-span-2"><label class="lbl" for="fPpe">개인보호구 및 안전장비</label><input id="fPpe" type="text" class="fld" placeholder="예: 안전모, 안전화, 보호장갑, 방진마스크"></div>
+      <div class="col-span-2"><label class="lbl" for="fTools">작업공구</label><input id="fTools" type="text" class="fld" placeholder="예: 삽, 청소용 브러시, 육각렌치"></div>
+
+      <div class="col-span-2 md:col-span-4"><label class="lbl" for="fNotes">특이사항</label><textarea id="fNotes" rows="2" class="fld" placeholder="예: 주간 정기 청소, 생산 중단 시간에 실시. 전원 차단 후 작업 지시"></textarea></div>
+    </div>
+  </section>
+
+  <!-- ================= 2. 현장 사진 ================= -->
+  <section id="secPhoto" class="card p-4 sm:p-5 mb-5">
+    <h2 class="text-base font-bold flex items-center gap-2">
+      <span class="w-6 h-6 rounded-lg bg-navy-900 text-white text-[11px] font-black flex items-center justify-center">2</span>
+      현장 사진 업로드 <span class="text-[11px] font-semibold text-slate-400">(최대 5장)</span>
+    </h2>
+
+    <div class="mt-2.5 rounded-xl bg-sky-50 border border-sky-200 p-3 flex gap-2">
+      <svg viewBox="0 0 24 24" fill="none" class="w-4 h-4 text-sky-600 shrink-0 mt-0.5" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.8"/><path d="M12 11v5M12 7.6v.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      <p class="text-[11.5px] leading-relaxed text-sky-900">
+        업로드한 <b>사진·텍스트는 Google Gemini AI로 전송</b>되며, <b>무료 티어에서는 Google 서비스 개선에 활용될 수 있습니다.</b>
+        사업장 기밀 사진은 유료 티어 전환 후 사용을 권장합니다. 사진은 분석 목적으로만 서버를 거치며 저장하지 않습니다.
+      </p>
+    </div>
+
+    <div id="dropZone" class="mt-2.5 rounded-xl border-2 border-dashed border-slate-300 hover:border-amber-400 bg-slate-50 hover:bg-amber-50/40 transition p-5 text-center cursor-pointer">
+      <svg viewBox="0 0 24 24" fill="none" class="w-7 h-7 mx-auto text-slate-400" aria-hidden="true"><path d="M12 16V5m0 0l-3.5 3.5M12 5l3.5 3.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M4.5 15.5v2A2.5 2.5 0 007 20h10a2.5 2.5 0 002.5-2.5v-2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      <p class="mt-1 text-[12.5px] font-semibold text-slate-700">사진을 끌어다 놓거나 눌러서 선택</p>
+      <p class="text-[11px] text-slate-500 mt-0.5">JPG · PNG · WEBP · HEIC / 장당 20MB 이하 · 브라우저에서 자동 축소 후 전송</p>
+      <input id="fileInput" type="file" accept="image/*,.heic,.heif" multiple class="hidden">
+    </div>
+
+    <div id="photoList" class="mt-2.5 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5"></div>
+
+    <div class="mt-3.5 flex flex-col sm:flex-row sm:items-center gap-2.5">
+      <button id="btnAnalyze" type="button" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-white font-bold text-[13px] shadow-lg shadow-orange-600/20 transition active:scale-95 disabled:opacity-60 disabled:cursor-not-allowed">
+        <svg viewBox="0 0 24 24" fill="none" class="w-4 h-4" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+        <span id="btnAnalyzeText">AI 분석 실행</span>
+      </button>
+      <p id="analyzeHint" class="text-[11px] text-slate-500">사진 없이 작업명만으로도 초안을 만들 수 있습니다.</p>
+    </div>
+    <div id="analyzeStatus" class="hidden mt-2.5 rounded-xl border p-3 text-[12px]"></div>
+  </section>
+
+  <!-- ================= 3. 검토·편집 ================= -->
+  <section id="secResult" class="hidden">
+    <div class="card p-4 sm:p-5 mb-5">
+      <div class="flex flex-wrap items-start justify-between gap-2 mb-3">
+        <div>
+          <h2 class="text-base font-bold flex items-center gap-2">
+            <span class="w-6 h-6 rounded-lg bg-navy-900 text-white text-[11px] font-black flex items-center justify-center">3</span>
+            AI 분석 결과 — 검토·편집
+          </h2>
+          <p class="text-[11.5px] text-slate-500 mt-0.5">AI 초안은 <b>승인본이 아닙니다</b>. 현장과 맞는지 확인하며 직접 고쳐 주세요. 수정한 내용이 양식에 그대로 들어갑니다.</p>
+        </div>
+        <span id="aiMeta" class="chip bg-slate-100 text-slate-600"></span>
+      </div>
+
+      <div id="aiNotes" class="grid md:grid-cols-2 gap-2.5 mb-4"></div>
+
+      <div class="mb-4">
+        <div class="flex items-center justify-between mb-1.5">
+          <h3 class="text-[13px] font-bold">작업 Flow <span class="text-[11px] font-medium text-slate-500">(시간 순서 · 6. 작업 Flow 칸에 들어갑니다)</span></h3>
+          <button id="btnFlowAdd" type="button" class="text-[11.5px] font-bold text-amber-700 hover:text-amber-800">+ 단계 추가</button>
+        </div>
+        <div id="flowEditor" class="space-y-1.5"></div>
+      </div>
+
+      <div class="flex items-center justify-between mb-1.5">
+        <h3 class="text-[13px] font-bold">3단계 분석표 <span class="text-[11px] font-medium text-slate-500">(구분 · 작업 내용 · 위험 요소 · 안전 대책)</span></h3>
+        <button id="btnRowAdd" type="button" class="text-[11.5px] font-bold text-amber-700 hover:text-amber-800">+ 행 추가</button>
+      </div>
+      <div id="phaseEditors" class="space-y-4"></div>
+
+      <label class="mt-4 flex items-start gap-2.5 rounded-xl bg-amber-50 border border-amber-200 p-3 cursor-pointer">
+        <input id="chkReviewed" type="checkbox" class="mt-0.5 w-4 h-4 accent-amber-600">
+        <span class="text-[12px] leading-relaxed text-amber-900">
+          <b>검토 완료</b> — 작업 내용·위험 요소·안전 대책을 현장 기준으로 확인했습니다. 이 체크 전에는 Excel/PDF 출력이 열리지 않습니다.
+        </span>
+      </label>
+    </div>
+
+    <!-- ================= 4. 표준 양식 미리보기 · 출력 ================= -->
+    <div class="card p-4 sm:p-5 mb-5">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <h2 class="text-base font-bold flex items-center gap-2">
+          <span class="w-6 h-6 rounded-lg bg-navy-900 text-white text-[11px] font-black flex items-center justify-center">4</span>
+          회사 표준 양식 미리보기 · 출력
+        </h2>
+        <div class="flex flex-wrap gap-2">
+          <button id="btnXlsx" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[12px] transition active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed">
+            <svg viewBox="0 0 24 24" fill="none" class="w-4 h-4" aria-hidden="true"><path d="M12 4v10m0 0l-3.5-3.5M12 14l3.5-3.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 17.5V19a1.5 1.5 0 001.5 1.5h11A1.5 1.5 0 0019 19v-1.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+            Excel(.xlsx)
+          </button>
+          <button id="btnPdf" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-navy-900 hover:bg-navy-800 text-white font-bold text-[12px] transition active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed">
+            <svg viewBox="0 0 24 24" fill="none" class="w-4 h-4" aria-hidden="true"><path d="M7 9V4.5h10V9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><rect x="4.5" y="9" width="15" height="7.5" rx="1.5" stroke="currentColor" stroke-width="1.8"/><path d="M7 14.5h10V20H7z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+            PDF / 인쇄
+          </button>
+          <button id="btnTemplate" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 font-bold text-[12px] transition active:scale-95">
+            빈 양식
+          </button>
+        </div>
+      </div>
+      <p class="text-[11px] text-slate-500 mb-2.5">A4 세로 · 12열(A~L) 회사 표준 양식 · 분석표 4열 고정(점수 열 없음) · 페이지마다 제목 반복</p>
+      <label class="inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-slate-600 mb-2.5 cursor-pointer">
+        <input id="chkEvidence" type="checkbox" checked class="w-3.5 h-3.5 accent-amber-600">
+        근거(사진 파일명) 표시 — 끄면 작업 내용에 근거 줄이 빠집니다
+      </label>
+      <div id="previewWrap" class="overflow-x-auto rounded-lg border border-slate-200 bg-slate-100 p-2 sm:p-4">
+        <div id="previewInner" class="mx-auto bg-white shadow-sm" style="min-width:900px"></div>
+      </div>
+    </div>
+  </section>
+
+  <footer class="text-center text-[11px] text-slate-400 py-6">
+    <p>HSE Insight Hub · AI JSA Management (Phase 1)</p>
+    <p class="mt-1">AI 분석 결과는 초안입니다. 현장 확인과 책임자 검토 후 사용하세요. · <a href="index.html" class="underline hover:text-slate-600">홈으로</a></p>
+  </footer>
+</main>
+
+<!-- 인쇄 전용 (화면에서는 숨김) -->
+<div id="printRoot"></div>
+
+<div id="toast" class="fixed left-1/2 -translate-x-1/2 bottom-5 z-50 hidden px-4 py-2.5 rounded-xl bg-navy-900 text-white text-[12.5px] font-semibold shadow-xl"></div>
+
+<script src="js/jsa.js"></script>
+</body>
+</html>
