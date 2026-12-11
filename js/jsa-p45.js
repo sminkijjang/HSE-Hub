@@ -257,7 +257,9 @@
     if (!v || !d) return;
     v.classList.toggle('hidden', !wantVideo);
     d.classList.toggle('hidden', wantVideo);
-    ['viewNew', 'viewHistory', 'viewSimilar'].forEach(function (id) { var el = $(id); if (el) el.classList.add('hidden'); });
+    /* jsa.js 는 자기 탭만 알고 있으므로, 이 모듈이 만든 탭에서 돌아올 때는
+       다른 화면(특히 ④ Upgrade)까지 여기서 닫아야 두 화면이 겹치지 않는다 */
+    ['viewNew', 'viewHistory', 'viewSimilar', 'viewUpgrade'].forEach(function (id) { var el = $(id); if (el) el.classList.add('hidden'); });
     document.querySelectorAll('#tabBar [data-tab]').forEach(function (b) {
       var on = b.getAttribute('data-tab') === key;
       b.classList.toggle('is-on', on);
@@ -622,7 +624,7 @@
 
   function switchToNewTab() {
     hideP45Views();
-    ['viewNew', 'viewHistory', 'viewSimilar'].forEach(function (id) { var el = $(id); if (el) el.classList.toggle('hidden', id !== 'viewNew'); });
+    ['viewNew', 'viewHistory', 'viewSimilar', 'viewUpgrade'].forEach(function (id) { var el = $(id); if (el) el.classList.toggle('hidden', id !== 'viewNew'); });
     document.querySelectorAll('#tabBar [data-tab]').forEach(function (b) {
       var on = b.getAttribute('data-tab') === 'new';
       b.classList.toggle('is-on', on);
@@ -1389,7 +1391,7 @@
     if (key === 'history' || key === 'similar' || key === 'new') {
       hideP45Views();
       var map = { new: 'viewNew', history: 'viewHistory', similar: 'viewSimilar' };
-      ['viewNew', 'viewHistory', 'viewSimilar'].forEach(function (id) {
+      ['viewNew', 'viewHistory', 'viewSimilar', 'viewUpgrade'].forEach(function (id) {
         var el = $(id); if (el) el.classList.toggle('hidden', id !== map[key]);
       });
       document.querySelectorAll('#tabBar [data-tab]').forEach(function (b) {
