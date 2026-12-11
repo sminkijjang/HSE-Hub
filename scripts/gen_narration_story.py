@@ -377,7 +377,7 @@ def bridge(seed, salt, pct=45):
     return pick(seed, salt, BRIDGE_Q) if maybe(seed, salt, pct) else ''
 
 
-ATTN = ['', '', '자, ', '좋습니다, ', '여기서 잠깐, ', '이제 ', '자, 여러분, ']
+ATTN = ['', '', '자, ', '여기서 잠깐, ', '자, 여러분, ']
 
 
 def hookline(seed, salt, cores):
@@ -386,6 +386,12 @@ def hookline(seed, salt, cores):
     pre = pick(seed, salt + 'a', ATTN)
     if pre and '자,' in pre and core.startswith('자,'):
         core = core[2:].lstrip()
+    if core.startswith(('반갑습니다', '어서 오세요', '자,')):
+        pre = ''
+    if pre.strip() == '이제' and core.startswith(('자,', '이제')):
+        pre = '자, ' if core.startswith('자,') else ''
+        if core.startswith('이제'):
+            core = core[2:].lstrip()
     if pre.strip().rstrip(',') and core.startswith(pre.strip().rstrip(',')):
         core = core[len(pre.strip().rstrip(',')):].lstrip(' ,')
     return pre + core
@@ -410,7 +416,7 @@ def orient(b, ctx, seed):
     hook = hookline(seed, 'hook', [
         f"자, {lesson} 시작하겠습니다. 오늘 주제는 {topic}입니다.",
         f"어서 오세요. {lesson}입니다. 오늘은 {eul(topic)} 같이 뜯어 보겠습니다.",
-        f"좋습니다, {lesson} 들어갑니다. {topic}, 이름은 익숙하시죠? 막상 물어보면 대답이 갈리는 주제입니다.",
+        f"반갑습니다, {lesson} 바로 들어가 보겠습니다. {topic}, 이름은 익숙하시죠? 막상 물어보면 대답이 갈리는 주제입니다.",
         f"{lesson}입니다. {topic} 하나만 제대로 잡고 가셔도 오늘 시간은 남는 장사입니다.",
         f"자, 여러분, {lesson}입니다. 오늘은 {topic}, 커피 한 잔 옆에 두셨으면 잠깐 손 떼 주시고, 50분만 집중해 주세요.",
         f"이번 시간 주제는 {topic}입니다. 여기서 사고가 자주 나는 데는 다 이유가 있습니다.",
@@ -844,7 +850,7 @@ def case1(b, ctx, seed):
     c = b.get('case') or {}
     controls = b.get('controls') or []
     s = [hookline(seed, 'hook', [
-        "이제 사례입니다. 제가 제일 좋아하는 부분이에요. 남의 사고로 미리 배우는 게 제일 싼 수업이거든요.",
+        "사례입니다. 제가 제일 좋아하는 부분이에요. 남의 사고로 미리 배우는 게 제일 싼 수업이거든요.",
         "사례 하나 보겠습니다. 듣다 보시면 어, 우리 현장 같은데, 하실 겁니다.",
         "이번 화면은 실제 사고 사례입니다. 남 일로 듣지 마시고, 우리 현장에 대입해서 들으세요.",
     ])]
@@ -928,7 +934,7 @@ def practice(b, ctx, seed):
 def quiz(b, ctx, seed):
     s = [hookline(seed, 'hook', [
         "자, 마지막입니다. 확인 퀴즈예요. 긴장 푸시고, 오늘 들은 것만 나옵니다.",
-        "이제 퀴즈입니다. 어렵게 안 냈습니다. 화면에 있던 것만 냈습니다.",
+        "이제 확인 퀴즈입니다. 어렵게 안 냈습니다. 화면에 있던 것만 냈습니다.",
         "교시 마무리입니다. 오늘 배운 걸 한 번 확인해 보시죠.",
     ])]
     topic = speak(ctx['topic']).rstrip('.')
