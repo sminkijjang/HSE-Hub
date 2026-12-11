@@ -208,6 +208,9 @@ tailwind.config = { theme: { extend: {
     #viewPlayer .check-table th,#viewPlayer .check-table td { font-size:13.5px; padding:8px 8px; }
     #viewPlayer .narr p.narr-body { font-size:15.5px; }
   }
+  /* 음성 재생 중에는 본문 강사 해설 박스를 접고 하단 자막(pCaption)만 사용 */
+  #viewPlayer .narr.tts-hide { display:none; }
+  #viewPlayer .narr.tts-hide + * { margin-top:0; }
   /* PPT식 순차 공개 */
   .rv { opacity:0; transform:translateY(10px); transition:opacity .42s ease, transform .42s ease; }
   .rv.in { opacity:1; transform:none; }
@@ -533,6 +536,6 @@ tailwind.config = { theme: { extend: {
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
 <script src="js/edu-svg.js?v=20261211-4"></script>
 <script src="https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js" defer></script>
-<script src="js/edu.js?v=20261211-32"></script>
+<script src="js/edu.js?v=20261211-33"></script>
 </body>
 </html>

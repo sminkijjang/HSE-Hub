@@ -514,6 +514,7 @@
     }
     $('slideInner').innerHTML = slideHtml(sl, m);
     setupReveal(sl);
+    syncNarrVisibility();
     $('pBody').scrollTop = 0;
     syncClear();
     syncSetup(sl);
@@ -1560,7 +1561,12 @@
     for (var j = 0; j < TTS_VOICES.length; j++) if (TTS_VOICES[j].key === state.tts.voice) i = j;
     setVoice(TTS_VOICES[(i + 1) % TTS_VOICES.length].key);
   }
+  function syncNarrVisibility() {
+    var box = $('narrBox'); if (!box) return;
+    box.classList.toggle('tts-hide', !!state.tts.on);
+  }
   function updateTtsBtn() {
+    syncNarrVisibility();
     var b = $('btnTts');
     if (b) {
       b.innerHTML = state.tts.on
