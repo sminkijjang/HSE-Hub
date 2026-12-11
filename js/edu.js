@@ -1429,24 +1429,24 @@
     var arts = (b.articles || []).slice(0, 3);
     var top = Y0 + (b.lead ? 0.48 : 0);
     var hasSan = !!b.sanction, hasNote = !!b.note;
-    var bottom = Y1 - (hasSan ? 0.62 : 0) - (hasNote ? 0.24 : 0);
-    var gap = 0.12, hh = (bottom - top - gap * (arts.length - 1)) / Math.max(1, arts.length);
+    var bottom = Y1 - (hasSan ? 0.58 : 0) - (hasNote ? 0.20 : 0);
+    var gap = 0.10, hh = (bottom - top - gap * (arts.length - 1)) / Math.max(1, arts.length);
     arts.forEach(function (a, i) {
       var y = top + i * (hh + gap);
       pptCard(s, { x: CX, y: y, w: CW, h: hh, fill: 'FFFFFF', line: P.line, accent: P.navy });
-      pptTxt(s, pptClip(a.cite, 34), { x: CX + 0.18, y: y + 0.10, w: CW - 0.36, h: 0.24, size: 10, bold: true, color: P.navy });
-      pptTxt(s, pptFit(a.text || '', CW - 0.36, 8.4, hh > 1.1 ? 2 : 1), { x: CX + 0.18, y: y + 0.36, w: CW - 0.36, h: 0.34, size: 8.4, color: P.slate, lsm: 1.15 });
+      pptTxt(s, pptClip(a.cite, 34), { x: CX + 0.18, y: y + 0.08, w: CW - 0.36, h: 0.22, size: 10, bold: true, color: P.navy });
+      pptTxt(s, pptFit(a.text || '', CW - 0.36, 8.2, Math.max(1, Math.floor((hh - 0.74) / 0.16))), { x: CX + 0.18, y: y + 0.30, w: CW - 0.36, h: Math.max(0.18, hh - 0.72), size: 8.2, color: P.slate, lsm: 1.12 });
       if (a.point) {
-        var py = y + hh - 0.30;
-        pptBox(s, { x: CX + 0.18, y: py - 0.02, w: CW - 0.36, h: 0.30, fill: P.amberSoft, round: true, radius: 0.04 });
-        pptTxt(s, pptFit('현장 적용 · ' + a.point, CW - 0.50, 7.8, 1), { x: CX + 0.28, y: py + 0.02, w: CW - 0.50, h: 0.24, size: 7.8, color: P.amberText, bold: true });
+        var py = y + hh - 0.34;
+        pptBox(s, { x: CX + 0.18, y: py, w: CW - 0.36, h: 0.28, fill: P.amberSoft, round: true, radius: 0.04 });
+        pptTxt(s, pptFit('현장 적용 · ' + a.point, CW - 0.50, 7.6, 1), { x: CX + 0.28, y: py + 0.04, w: CW - 0.50, h: 0.22, size: 7.6, color: P.amberText, bold: true });
       }
     });
     var sy = bottom + 0.10;
     if (hasSan) {
-      pptCard(s, { x: CX, y: sy, w: CW, h: 0.48, fill: P.redSoft, line: P.redLine, accent: P.red });
-      pptTxt(s, pptFit('위반 시 법적 쟁점 · ' + b.sanction, CW - 0.40, 8, 2), { x: CX + 0.20, y: sy + 0.06, w: CW - 0.40, h: 0.36, size: 8, color: P.redText, lsm: 1.1 });
-      sy += 0.56;
+      pptCard(s, { x: CX, y: sy, w: CW, h: 0.46, fill: P.redSoft, line: P.redLine, accent: P.red });
+      pptTxt(s, pptFit('위반 시 법적 쟁점 · ' + b.sanction, CW - 0.40, 7.8, 2), { x: CX + 0.20, y: sy + 0.05, w: CW - 0.40, h: 0.36, size: 7.8, color: P.redText, lsm: 1.1 });
+      sy += 0.54;
     }
     if (hasNote) pptTxt(s, pptFit(b.note, CW, 7, 1), { x: CX, y: Math.min(sy, Y1 - 0.20), w: CW, h: 0.20, size: 7, color: '94A3B8' });
   }
@@ -1626,6 +1626,7 @@
     if (!sides.length && b.rules) sides.push({ t: '핵심 수칙', color: P.navy, fill: P.soft, line: P.line, items: b.rules });
     var avail = Y1 - top, sg = 0.14;
     var wants = sides.map(function (x) { return 0.46 + x.items.slice(0, 5).length * 0.34; });
+    if (sides.length === 1) wants = [avail];
     var sum = wants.reduce(function (a, c) { return a + c; }, 0) + sg * (sides.length - 1);
     var scale = sum > avail ? avail / sum : 1;
     var sy = top;
@@ -1634,9 +1635,11 @@
       pptCard(s, { x: sideX, y: sy, w: sideW, h: h, fill: card.fill, line: card.line, accent: card.color });
       pptTxt(s, card.t, { x: sideX + 0.18, y: sy + 0.08, w: sideW - 0.30, h: 0.22, size: 8.6, color: card.color, bold: true });
       var its = card.items.slice(0, 5);
-      var step = (h - 0.40) / Math.max(1, its.length);
+      var step = Math.min(0.62, (h - 0.50) / Math.max(1, its.length));
+      var startY = sy + 0.34 + Math.max(0, (h - 0.44 - step * its.length) / 2);
       its.forEach(function (t, i) {
-        var y = sy + 0.34 + i * step;
+        var y = startY + i * step;
+        if (i > 0) pptBox(s, { x: sideX + 0.16, y: y - Math.min(0.14, step * 0.22), w: sideW - 0.32, h: 0.008, fill: card.line });
         pptBadge(s, sideX + 0.16, y + 0.02, 0.20, i + 1, card.color);
         pptTxt(s, pptFit(t, sideW - 0.62, 7.4, 2), { x: sideX + 0.42, y: y - 0.02, w: sideW - 0.54, h: Math.min(step, 0.42), size: 7.4, color: P.slate, lsm: 1.08 });
       });
@@ -1645,9 +1648,18 @@
 
     /* 왼쪽: 체크리스트 표 + TBM/수칙 */
     var tbm = b.tbm || null;
-    var leftH = Y1 - top - (tbm ? 0.92 : 0);
-    var rowH = Math.min(0.44, (leftH - 0.30) / Math.max(1, rows.length));
+    var rules = (b.rules && b.rules.length) ? b.rules : null;
+    var leftH = Y1 - top - (tbm ? 0.92 : 0) - (rules ? 1.02 : 0);
+    var rowH = Math.min(0.50, (leftH - 0.30) / Math.max(1, rows.length));
+    var blockH = rowH * (rows.length + 1) + (rules ? 1.02 : 0) + (tbm ? 0.92 : 0);
+    top += Math.max(0, Math.min(0.30, (Y1 - top - blockH) / 3));
     pptTable(s, { x: CX, y: top, w: tw, colW: [0.85, 1.95, 1.80, 1.45], size: 7.6, rowH: rowH, head: ['단계', '확인 항목', '기준·방법', '불량·이상 시'], rows: rows, boldCol: 1, maxLines: 2 });
+    if (rules) {
+      var ry2 = Math.min(Y1 - 0.94, top + rowH * (rows.length + 1) + 0.16);
+      pptCard(s, { x: CX, y: ry2, w: tw, h: Math.min(0.86, Y1 - ry2), fill: P.soft, line: P.line, accent: P.navy });
+      pptTxt(s, '핵심 수칙', { x: CX + 0.16, y: ry2 + 0.08, w: tw - 0.30, h: 0.20, size: 8, color: P.navy, bold: true });
+      pptBulletBlock(s, rules, { x: CX + 0.16, y: ry2 + 0.30, w: tw - 0.30, h: Math.min(0.50, Y1 - ry2 - 0.34), size: 7.4, lines: 1, max: 2, gap: 2 });
+    }
     if (tbm) {
       var ty2 = top + rowH * (rows.length + 1) + 0.14;
       pptCard(s, { x: CX, y: ty2, w: tw, h: Math.min(0.78, Y1 - ty2), fill: P.blueSoft, line: P.blueLine, accent: P.blue });
