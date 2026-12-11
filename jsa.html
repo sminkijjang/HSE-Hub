@@ -534,7 +534,7 @@ tailwind.config = {
       </div>
 
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-3">
-        <div class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2"><p class="text-[11px] font-bold text-slate-700">① 기존 문서 올리기</p><p class="text-[10.5px] text-slate-500 leading-snug">PDF·Excel·Word·HWPX 또는 원문 붙여넣기</p></div>
+        <div class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2"><p class="text-[11px] font-bold text-slate-700">① 기존 문서 올리기</p><p class="text-[10.5px] text-slate-500 leading-snug">PDF·Excel·Word·HWPX·사진(JPG·PNG·스캔 PDF) 또는 원문 붙여넣기</p></div>
         <div class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2"><p class="text-[11px] font-bold text-slate-700">② AI 진단·개선</p><p class="text-[10.5px] text-slate-500 leading-snug">빠진 단계·모호한 위험요인·약한 대책 지적</p></div>
         <div class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2"><p class="text-[11px] font-bold text-slate-700">③ 검토 후 출력</p><p class="text-[10.5px] text-slate-500 leading-snug">표준 12열 양식 · Excel · PDF / 인쇄</p></div>
       </div>
@@ -546,13 +546,19 @@ tailwind.config = {
       <div class="rounded-2xl border border-slate-200 bg-slate-50 p-2.5 sm:p-3 mb-3">
         <div class="flex flex-wrap items-baseline justify-between gap-1">
           <p class="text-[12px] font-bold text-slate-700">① 기존 JSA 문서 올리기</p>
-          <p class="text-[10.5px] text-slate-400">PDF · Word(DOCX·DOC) · 한글(HWPX) · Excel(XLSX·XLS) · TXT · CSV · 최대 3개</p>
+          <p class="text-[10.5px] text-slate-400">PDF · Word(DOCX·DOC) · 한글(HWPX) · Excel(XLSX·XLS) · TXT · CSV · 사진(JPG·PNG·WEBP·HEIC) · 최대 3개</p>
         </div>
         <div id="upgDropZone" class="mt-2 rounded-xl border-2 border-dashed border-slate-300 hover:border-amber-400 bg-white hover:bg-amber-50/40 transition p-4 text-center cursor-pointer">
           <svg viewBox="0 0 24 24" fill="none" class="w-7 h-7 mx-auto text-slate-400" aria-hidden="true"><path d="M12 16V5m0 0l-3.5 3.5M12 5l3.5 3.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M4.5 15.5v2A2.5 2.5 0 007 20h10a2.5 2.5 0 002.5-2.5v-2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
           <p class="mt-1 text-[12.5px] font-semibold text-slate-700">기존 JSA 문서를 끌어다 놓거나 눌러서 선택</p>
           <p class="text-[11px] text-slate-500 mt-0.5">본문은 이 브라우저에서만 읽고, 추출된 텍스트만 AI로 전송합니다 · 파일당 30MB 이하</p>
-          <input id="upgFileInput" type="file" accept=".pdf,.docx,.doc,.hwpx,.hwp,.xlsx,.xls,.txt,.csv" multiple class="hidden">
+          <p class="text-[11px] text-slate-500 mt-0.5"><b class="text-amber-700">종이 JSA는 사진으로 찍어 올려도 됩니다</b> — 사진은 브라우저에서 1280px JPEG로 줄여 AI가 표를 직접 읽습니다</p>
+          <input id="upgFileInput" type="file" accept=".pdf,.docx,.doc,.hwpx,.hwp,.xlsx,.xls,.txt,.csv,.jpg,.jpeg,.png,.webp,.heic,.heif,image/*" multiple class="hidden">
+        </div>
+        <div id="upgDocImgWrap" class="hidden mt-2 rounded-xl border border-amber-200 bg-amber-50/60 p-2.5">
+          <p class="text-[11px] font-bold text-amber-900">문서 판독용 이미지 <span class="text-[10px] font-semibold text-amber-700">(기존 JSA 표를 AI가 직접 읽습니다)</span> <span id="upgDocCount" class="ml-0.5 text-[10px] font-bold text-amber-700"></span></p>
+          <p id="upgDocNote" class="mt-0.5 text-[10.5px] leading-relaxed text-amber-800"></p>
+          <div id="upgDocImgList" class="mt-2 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2"></div>
         </div>
         <div id="upgFileList" class="mt-2 space-y-1.5"></div>
         <div id="upgTextWrap" class="mt-2.5 hidden rounded-xl border border-slate-200 bg-white overflow-hidden">
@@ -573,7 +579,7 @@ tailwind.config = {
           <label class="text-[12px] font-bold text-slate-700" for="upgPaste">② 또는 원문 직접 붙여넣기</label>
           <span id="upgPasteChars" class="text-[10.5px] text-slate-400 mono">0자</span>
         </div>
-        <p class="text-[10.5px] text-slate-400 mt-0.5">스캔 PDF·구형 HWP처럼 파일에서 글자를 못 뽑는 문서는 내용을 복사해 붙여 넣어도 됩니다. 파일 원문과 함께 분석합니다.</p>
+        <p class="text-[10.5px] text-slate-400 mt-0.5">글자를 못 뽑는 문서는 내용을 복사해 붙여 넣어도 됩니다. 파일·사진 원문과 함께 분석합니다. (스캔 PDF·사진은 위 ①에 올리면 AI가 이미지로 직접 읽습니다)</p>
         <textarea id="upgPaste" rows="4" class="fld mt-1.5" placeholder="기존 JSA 표 내용을 그대로 붙여 넣으세요.&#10;예) 구분 | 작업내용 | 위험요소 | 안전대책&#10;작업전 | 전원 차단 확인 | 감전 | 차단기 잠금 후 검전"></textarea>
       </div>
 
@@ -599,7 +605,7 @@ tailwind.config = {
       <div class="rounded-2xl border border-slate-200 bg-slate-50 p-2.5 sm:p-3 mb-3">
         <div class="flex flex-wrap items-baseline justify-between gap-1">
           <p class="text-[12px] font-bold text-slate-700">④ 현장 사진 추가 <span class="text-[10.5px] font-medium text-slate-400">(선택 · 최대 3장)</span></p>
-          <p class="text-[10.5px] text-slate-400">지금 현장 상태를 함께 보여 주면 위험요인 보완이 정확해집니다</p>
+          <p class="text-[10.5px] text-slate-400">문서가 아닌 <b>지금 현장 상태</b>를 보완하는 사진입니다 — 위 ① 문서 이미지와 구분해 전송됩니다</p>
         </div>
         <div id="upgPhotoZone" class="mt-2 rounded-xl border-2 border-dashed border-slate-300 hover:border-amber-400 bg-white hover:bg-amber-50/40 transition p-3 text-center cursor-pointer">
           <p class="text-[11.5px] font-semibold text-slate-700">사진을 끌어다 놓거나 눌러서 선택</p>
@@ -612,7 +618,7 @@ tailwind.config = {
       <div class="rounded-xl bg-sky-50 border border-sky-200 p-3 flex gap-2 mb-3">
         <svg viewBox="0 0 24 24" fill="none" class="w-4 h-4 text-sky-600 shrink-0 mt-0.5" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.8"/><path d="M12 11v5M12 7.6v.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
         <p class="text-[11.5px] leading-relaxed text-sky-900">
-          올린 <b>문서에서 추출된 텍스트·사진은 AI 분석을 위해 Google Gemini로 전송</b>되며, Gemini 응답이 어려울 때(한도·장애) <b>Groq·OpenRouter의 무료 모델로도 전송될 수 있습니다.</b>
+          올린 <b>문서에서 추출된 텍스트·문서 이미지(사진·스캔 PDF 페이지)·현장 사진은 AI 분석을 위해 Google Gemini로 전송</b>되며, Gemini 응답이 어려울 때(한도·장애) <b>Groq·OpenRouter의 무료 모델로도 전송될 수 있습니다.</b>
           무료 티어에서는 각 서비스의 서비스 개선에 활용될 수 있으니 사업장 기밀 문서는 유료 티어 전환 후 사용을 권장합니다. 원본 파일은 서버로 보내지 않고 저장하지도 않습니다.
           <b>🔑 내 AI 키를 연결한 경우에는 선택한 공급자(내 계정)로만 전송됩니다.</b>
         </p>
@@ -623,7 +629,7 @@ tailwind.config = {
           <svg viewBox="0 0 24 24" fill="none" class="w-4 h-4" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
           <span id="btnUpgradeText">기존 JSA 진단·개선 실행</span>
         </button>
-        <p id="upgHint" class="text-[11px] text-slate-500">문서 파일 또는 붙여넣은 원문이 있어야 실행됩니다. 사진은 없어도 됩니다.</p>
+        <p id="upgHint" class="text-[11px] text-slate-500">문서 파일·사진 또는 붙여넣은 원문이 있어야 실행됩니다. 현장 사진은 없어도 됩니다.</p>
       </div>
       <div id="upgStatus" class="hidden mt-2.5 rounded-xl border p-3 text-[12px]"></div>
     </section>
@@ -671,8 +677,8 @@ tailwind.config = {
 <div id="toast" class="fixed left-1/2 -translate-x-1/2 bottom-5 z-50 hidden px-4 py-2.5 rounded-xl bg-navy-900 text-white text-[12.5px] font-semibold shadow-xl"></div>
 
 <script src="js/byok.js?v=20261211-byok-b"></script>
-<script src="js/doc-extract.js?v=20261211-phase3"></script>
-<script src="js/jsa.js?v=20261211-p45a"></script>
+<script src="js/doc-extract.js?v=20261211-photodoc-a"></script>
+<script src="js/jsa.js?v=20261211-photodoc-a"></script>
 <script src="js/jsa-p45.js?v=20261211-p45e"></script>
 </body>
 </html>

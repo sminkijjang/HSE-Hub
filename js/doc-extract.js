@@ -6,6 +6,10 @@
      브라우저 안에서만 읽어 텍스트로 바꾼다(서버 업로드 없음 — 추출된 텍스트만 전송).
    · 지원: PDF · DOCX · DOC(Word 97-2003/RTF/HTML) · HWPX · XLSX · XLS · TXT · CSV
      구형 .hwp(바이너리)는 브라우저에서 읽지 않고 안내 문구를 돌려준다.
+   · 스캔 이미지 PDF: 페이지당 글자가 거의 없으면 pdf.js 로 앞쪽 페이지(최대 4쪽)를
+     캔버스에 그려 JPEG 이미지로 돌려준다(images). 글자가 없어도 이미지가 있으면 실패가 아니다.
+   · 사진 문서(JPG·PNG·WEBP·HEIC)는 jsa.js 가 브라우저에서 축소·JPEG 변환해 문서 이미지로 쓴다.
+     이 모듈은 형식 판별(isImage)과 안내 문구를 제공한다.
    · 구현 참고: 같은 사이트의 chem.js(MSDS 파일 파서)와 같은 방식
        PDF  = pdf.js(CDN)
        DOCX·HWPX = ZIP + XML (DecompressionStream, 없으면 fflate)
@@ -22,10 +26,17 @@
   var FFLATE_SRC = 'https://cdn.jsdelivr.net/npm/fflate@0.8.2/umd/index.js';
   var XLSX_SRC = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
 
-  var ACCEPT = '.pdf,.docx,.doc,.hwpx,.hwp,.xlsx,.xls,.txt,.csv';
+  var ACCEPT = '.pdf,.docx,.doc,.hwpx,.hwp,.xlsx,.xls,.txt,.csv,.jpg,.jpeg,.png,.webp,.heic,.heif';
   var EXT_RE = /\.(pdf|docx|doc|hwpx|hwp|xlsx|xls|txt|csv)$/i;
-  var LABEL = 'PDF·Word(DOCX·DOC)·한글(HWPX)·Excel(XLSX·XLS)·TXT·CSV';
+  var IMAGE_EXT_RE = /\.(jpe?g|png|webp|heic|heif|bmp|gif|tiff?)$/i;
+  var IMAGE_ACCEPT = '.jpg,.jpeg,.png,.webp,.heic,.heif,image/*';
+  var LABEL = 'PDF·Word(DOCX·DOC)·한글(HWPX)·Excel(XLSX·XLS)·TXT·CSV·사진(JPG·PNG·스캔 PDF)';
   var MAX_PDF_PAGES = 40;
+  /* 스캔 PDF 판정: 페이지당 이만큼도 글자가 없으면 이미지 문서로 보고 페이지를 그린다 */
+  var SCAN_MIN_CHARS_PER_PAGE = 80;
+  var MAX_SCAN_PAGES = 4;
+  var PDF_RENDER_LONG_SIDE = 1500;   /* 문서 판독용 — 글자가 읽히도록 1280보다 크게 */
+  var PDF_RENDER_QUALITY = 0.8;
   var HWP_GUIDE = '구형 한글(.hwp) 파일은 브라우저에서 본문을 읽을 수 없습니다. 한글에서 「다른 이름으로 저장 → HWPX」로 저장하거나 PDF로 인쇄해 올려 주세요.';
 
   var UTF8_DEC = new TextDecoder('utf-8');
@@ -75,18 +86,23 @@
     return pdfjsPromise;
   }
 
-  async function pdfText(file) {
+  async function openPdf(file) {
     var lib = await loadPdfJs();
     var buf = await file.arrayBuffer();
     var base = PDFJS_SRC.replace('/build/pdf.min.js', '/');
-    var pdf = await lib.getDocument({
+    return lib.getDocument({
       data: buf,
       cMapUrl: base + 'cmaps/',
       cMapPacked: true,
       standardFontDataUrl: base + 'standard_fonts/',
       useSystemFonts: true
     }).promise;
+  }
+
+  async function pdfText(file) {
+    var pdf = await openPdf(file);
     var out = [];
+    var pageChars = [];
     var pages = Math.min(pdf.numPages, MAX_PDF_PAGES);
     for (var p = 1; p <= pages; p++) {
       var page = await pdf.getPage(p);
@@ -100,9 +116,44 @@
         lastY = y;
       });
       if (line.length) lines.push(line.join(''));
-      out.push(lines.join('\n'));
+      var pageText = lines.join('\n');
+      out.push(pageText);
+      pageChars.push(plainLen(pageText));
     }
-    return { text: out.join('\n\f\n'), pages: pdf.numPages, truncated: pdf.numPages > pages };
+    return { text: out.join('\n\f\n'), pages: pdf.numPages, truncated: pdf.numPages > pages, pageChars: pageChars };
+  }
+
+  /* 스캔 이미지 PDF → 페이지를 캔버스에 그려 JPEG(base64) 로. 앞 최대 4쪽. */
+  async function pdfPageImages(file, maxPages) {
+    var pdf = await openPdf(file);
+    var count = Math.min(pdf.numPages, maxPages || MAX_SCAN_PAGES);
+    var images = [];
+    var stem = String(file.name || 'document.pdf').replace(/\.pdf$/i, '').slice(0, 60);
+    for (var p = 1; p <= count; p++) {
+      var page = await pdf.getPage(p);
+      var v1 = page.getViewport({ scale: 1 });
+      var scale = Math.min(3, Math.max(1, PDF_RENDER_LONG_SIDE / Math.max(1, Math.max(v1.width, v1.height))));
+      var vp = page.getViewport({ scale: scale });
+      var canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(vp.width));
+      canvas.height = Math.max(1, Math.round(vp.height));
+      var ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      await page.render({ canvasContext: ctx, viewport: vp }).promise;
+      var dataUrl = canvas.toDataURL('image/jpeg', PDF_RENDER_QUALITY);
+      images.push({
+        name: stem + ' ' + p + '쪽',
+        mimeType: 'image/jpeg',
+        b64: dataUrl.split(',')[1] || '',
+        w: canvas.width,
+        h: canvas.height,
+        page: p
+      });
+      canvas.width = 0;
+      canvas.height = 0;
+    }
+    return { images: images, pages: pdf.numPages, rendered: images.length };
   }
 
   /* ------------------------------------------------- ZIP (DOCX · HWPX) */
@@ -664,8 +715,24 @@
     else res = { text: decodeTextBytes(await file.arrayBuffer()) };
 
     var text = tidy(res.text);
-    if (!plainLen(text)) {
-      throw new Error('문서에서 글자를 찾지 못했습니다. 스캔 이미지 PDF이거나 빈 문서일 수 있습니다 — 원문을 복사해 아래 칸에 붙여 넣어 주세요.');
+    var images = [];
+    var scanned = false;
+    if (ext === 'pdf') {
+      var len = plainLen(text);
+      var pageChars = res.pageChars || [];
+      var avg = pageChars.length
+        ? pageChars.reduce(function (n, v) { return n + v; }, 0) / pageChars.length
+        : len / Math.max(1, res.pages || 1);
+      if (len < 40 || avg < SCAN_MIN_CHARS_PER_PAGE) {
+        try {
+          var rendered = await pdfPageImages(file, MAX_SCAN_PAGES);
+          images = rendered.images || [];
+          scanned = images.length > 0;
+        } catch (e) { /* 렌더 실패 → 텍스트 결과만 쓴다 */ }
+      }
+    }
+    if (!plainLen(text) && !images.length) {
+      throw new Error('문서에서 글자를 찾지 못했습니다. 스캔 이미지 PDF이거나 빈 문서일 수 있습니다 — JSA 문서를 사진으로 찍어 올리거나 원문을 복사해 아래 칸에 붙여 넣어 주세요.');
     }
     return {
       name: String(file.name || ''),
@@ -675,17 +742,25 @@
       pages: res.pages || 0,
       sheets: res.sheets || 0,
       truncated: !!res.truncated,
-      format: res.format || ''
+      format: res.format || '',
+      scanned: scanned,          /* 스캔 이미지 PDF 로 판단해 페이지 이미지를 함께 돌려줌 */
+      images: images,            /* [{name, mimeType, b64, w, h, page}] */
+      imageCount: images.length  /* 실제로 그린 페이지 수 */
     };
   }
 
   window.HSEDocExtract = {
     extract: extract,
+    pdfPageImages: pdfPageImages,
     ACCEPT: ACCEPT,
     EXT_RE: EXT_RE,
+    IMAGE_EXT_RE: IMAGE_EXT_RE,
+    IMAGE_ACCEPT: IMAGE_ACCEPT,
     LABEL: LABEL,
     HWP_GUIDE: HWP_GUIDE,
+    MAX_SCAN_PAGES: MAX_SCAN_PAGES,
     extOf: extOf,
-    supports: function (name) { return EXT_RE.test(String(name || '')); }
+    supports: function (name) { return EXT_RE.test(String(name || '')); },
+    isImage: function (name) { return IMAGE_EXT_RE.test(String(name || '')); }
   };
 })();

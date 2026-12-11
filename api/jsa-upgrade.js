@@ -1,9 +1,12 @@
 'use strict';
 /* ============================================================================
    API — POST /api/jsa-upgrade
-   기존 JSA 문서(텍스트로 추출된 원문) + 선택 사진 → ① 진단·개선 리포트 ② 표준 3단계 JSA 초안
+   기존 JSA 문서(텍스트로 추출된 원문 + 문서 사진·스캔 PDF 페이지 이미지) + 선택 현장 사진
+     → ① 진단·개선 리포트 ② 표준 3단계 JSA 초안
 
-   · 브라우저가 문서에서 뽑은 텍스트만 받는다(원본 파일 업로드·저장 없음). 길이는 안전하게 자른다.
+   · 브라우저가 문서에서 뽑은 텍스트와 축소한 문서 이미지만 받는다(원본 파일 업로드·저장 없음).
+     글자가 없는 스캔 PDF·종이 문서 사진은 docImages 로 와서 AI가 표를 직접 판독한다.
+   · 길이·장수는 안전하게 자른다.
    · AI 호출 순서는 api/jsa-analyze.js 와 같다:
        0순위 내 AI 키(BYOK) → 1순위 Gemini(무료 Flash) → 2순위 Groq → 3순위 OpenRouter
      실패·한도 초과 시 userKeyWarning 을 응답에 붙이고 다음 단계로 넘어간다.
@@ -29,18 +32,22 @@ const OPENROUTER_REFERER = process.env.OPENROUTER_REFERER || 'https://hse-hub-mu
 const CHAT_USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
 const MAX_PHOTOS = 3;
+const MAX_DOC_IMAGES = 5;            /* 기존 문서 판독용 이미지(사진·스캔 PDF 페이지) */
+const MAX_BACKUP_IMAGES = 6;         /* Groq·OpenRouter 백업에 보내는 이미지 상한 */
 const MAX_IMAGE_B64 = 2400000;
-const MAX_TEXT = 40000;              /* 원문 안전 절단(약 4만 자) */
+const MAX_TEXT = 40000;              /* 원문 안전 자르기(약 4만 자) */
 const MIN_TEXT = 40;
 const PHASES = ['1. 작업전', '2. 작업시', '3. 작업종료 후'];
 const DETAIL_LEVELS = ['simple', 'detailed'];
 
 const SYSTEM = [
   '너는 한국 제조업·화학공장의 HSE(안전보건환경) 담당자를 돕는 JSA(작업안전분석) 개선 전문가다.',
-  '사용자가 올린 "기존 JSA 문서"의 원문 텍스트(필요하면 현장 사진)를 읽고, ① 그 문서의 문제점을 진단하고 ② 회사 표준 3단계(1. 작업전 / 2. 작업시 / 3. 작업종료 후) JSA로 개선한 초안을 만든다.',
+  '사용자가 올린 "기존 JSA 문서"의 원문 텍스트와 문서 사진·스캔 PDF 페이지 이미지(필요하면 현장 사진)를 읽고, ① 그 문서의 문제점을 진단하고 ② 회사 표준 3단계(1. 작업전 / 2. 작업시 / 3. 작업종료 후) JSA로 개선한 초안을 만든다.',
   '',
   '[절대 규칙]',
   '1. 기존 문서에 적힌 작업 내용·설비·공정·보호구·공구는 그대로 살린다. 문서에 없는 설비명·설비 번호·수치·화학물질명을 새로 지어내지 않는다.',
+  '1-1. 문서 이미지(종이 문서 사진·스캔 PDF 페이지)는 기존 JSA 문서 그 자체다. 표의 칸(구분·작업내용·위험요인·안전대책)과 기본정보(공정·작업명·보호구·공구)를 OCR 수준으로 읽어라. 흐리거나 잘려 읽히지 않는 칸은 지어내지 말고 needCheck=true 로 표시하고 evidence 에 무엇을 확인해야 하는지 적는다.',
+  '1-2. 여러 장의 문서 이미지는 같은 문서의 앞뒤 페이지일 수 있다. 작업 단계가 이어지면 순서대로 합쳐라. 현장 사진은 문서 내용을 보완하는 자료로만 쓰고, 문서에 없는 작업을 사진만으로 새로 만들지 않는다.',
   '2. 법령명·조문 번호·법정 기준 수치를 만들어 쓰지 않는다. 법적 의무라고 단정하지 않는다.',
   '3. 문서·사진에서 확인되지 않은 사항은 추측해서 단정하지 말고 items 의 needCheck=true 로 표시하고, 그 항목의 evidence 에 무엇을 확인해야 하는지 적는다.',
   '4. evidence 에는 그 행의 근거를 적는다: 원문에 있던 내용이면 "기존 문서", 사진에서 확인했으면 사진 파일명, 원문을 재구성·보완한 것이면 "기존 문서 + 보완".',
@@ -149,7 +156,7 @@ function buildSystem(detailLevel) {
   return [SYSTEM, '', SPEC[detailLevel === 'detailed' ? 'detailed' : 'simple']].join('\n');
 }
 
-function buildPrompt(text, photos, meta, detailLevel) {
+function buildPrompt(text, docImages, photos, meta, detailLevel) {
   const lines = [];
   const m = meta || {};
   const hints = [
@@ -164,21 +171,35 @@ function buildPrompt(text, photos, meta, detailLevel) {
     lines.push('</사용자 입력>');
     lines.push('');
   }
+  if (docImages.length) {
+    lines.push('<기존 JSA 문서 이미지 목록>');
+    docImages.forEach(function (n, i) { lines.push('- ' + (i + 1) + '번째 이미지: ' + n); });
+    lines.push('</기존 JSA 문서 이미지 목록>');
+    lines.push('위 이미지들은 사용자가 올린 기존 JSA 문서를 사진으로 찍거나 스캔한 것이다. 이미지에 보이는 표를 OCR 수준으로 읽어 구분(작업전·작업시·작업종료 후)·작업내용·위험요인·안전대책과 기본정보로 정리하라. 이미지에 실제로 적힌 내용만 근거로 쓴다.');
+    if (!String(text || '').trim()) {
+      lines.push('이 문서는 글자를 추출하지 못한 스캔·사진 문서다. 아래 원문이 비어 있으니 문서 이미지만으로 판독해 진단·개선하라.');
+    }
+    lines.push('');
+  }
   if (photos.length) {
     lines.push('<현장사진 목록>');
     photos.forEach(function (n) { lines.push('- ' + n); });
     lines.push('</현장사진 목록>');
-    lines.push('사진은 위 순서대로 첨부했다. 각 사진 바로 앞의 "[사진 파일명: …]" 표시가 그 사진의 이름이다.');
+    lines.push('현장 사진은 지금 현장 상태를 보완하는 자료다. 사진은 위 순서대로 첨부했다. 각 사진 바로 앞의 "[현장 사진: …]" 표시가 그 사진의 이름이다.');
     lines.push('');
   }
   lines.push('<기존 JSA 원문>');
-  lines.push(text);
+  lines.push(String(text || '').trim() || '(원문 텍스트 없음 — 위 기존 JSA 문서 이미지만으로 판독)');
   lines.push('</기존 JSA 원문>');
   lines.push('');
-  lines.push('위 원문' + (photos.length ? '과 사진' : '') + '을 근거로 기존 JSA를 진단하고 개선 초안을 만들어라.');
+  lines.push('위 원문' + (docImages.length ? '과 기존 JSA 문서 이미지' : '') + (photos.length ? '과 현장 사진' : '') + '을 근거로 기존 JSA를 진단하고 개선 초안을 만들어라.');
   lines.push('작성 모드는 ' + (detailLevel === 'detailed' ? '상세 버전' : '간단 버전') + '이다.');
   lines.push('원문이 표(엑셀·한글 표)에서 뽑힌 텍스트라 칸 순서가 섞여 있을 수 있다. 작업 내용·위험 요소·안전 대책을 문맥으로 판단해 정리하라.');
   lines.push('원문에 작업명이 있으면 meta.docTitle 에 그대로 쓰고, 없으면 원문에서 가장 잘 드러난 작업으로 정한 뒤 그 사실을 진단 summary 에 한 줄로 밝혀라.');
+  if (docImages.length) {
+    lines.push('meta 의 공정·작업명·보호구·공구는 기존 문서 이미지에 실제로 적힌 값만 옮겨 적는다. 현장에 필요해 보충한 보호구·공구는 items 의 control 에만 쓰고 meta 에는 넣지 않는다.');
+    lines.push('문서 이미지에서 읽은 행은 evidence 에 그 이미지의 이름(위 목록에 적힌 파일명)을 쓰고, 원문을 재구성한 행은 "기존 문서 + 보완" 으로 쓴다.');
+  }
   return lines.join('\n');
 }
 
@@ -334,7 +355,7 @@ async function visionChat(opts) {
   const timer = setTimeout(function () { ctl.abort(); }, opts.timeoutMs);
   const content = [{ type: 'text', text: String(opts.promptText || '') }];
   (opts.images || []).forEach(function (im) {
-    content.push({ type: 'text', text: '[사진 파일명: ' + im.name + ']' });
+    content.push({ type: 'text', text: '[사진: ' + (im.label || im.name) + ']' });
     content.push({ type: 'image_url', image_url: { url: 'data:' + im.mimeType + ';base64,' + im.data } });
   });
   const body = {
@@ -376,7 +397,7 @@ async function visionChat(opts) {
 async function backupUpgrade(ctx) {
   const started = ctx.started || Date.now();
   const tries = [];
-  const images = (ctx.images || []).slice(0, MAX_PHOTOS);
+  const images = (ctx.images || []).slice(0, MAX_BACKUP_IMAGES);
   const chains = [
     { provider: 'groq', endpoint: GROQ_ENDPOINT, key: process.env.GROQ_API_KEY, models: GROQ_VISION_MODELS, headers: {}, maxTokens: 7000, timeoutMs: 45000 },
     { provider: 'openrouter', endpoint: OPENROUTER_ENDPOINT, key: process.env.OPENROUTER_API_KEY, models: OPENROUTER_VISION_MODELS, headers: { 'HTTP-Referer': OPENROUTER_REFERER, 'X-Title': 'HSE-Hub' }, maxTokens: 8000, timeoutMs: 65000 }
@@ -478,10 +499,26 @@ module.exports = async function handler(req, res) {
     const maxTokens = detailLevel === 'detailed' ? 8192 : 6144;
 
     let text = String((body && body.text) || '').replace(/\r/g, '').trim();
-    if (text.length < MIN_TEXT) {
+
+    /* 기존 JSA 문서를 사진·스캔 PDF로 올린 경우(docImages) — 글자가 없어도 통과 */
+    const askedDocImages = Array.isArray(body && body.docImages) ? body.docImages : [];
+    if (askedDocImages.length > MAX_DOC_IMAGES) {
+      res.status(400).json({ ok: false, error: 'too_many_doc_images', message: '기존 문서 이미지는 최대 ' + MAX_DOC_IMAGES + '장까지 분석합니다.' });
+      return;
+    }
+    const docImages = askedDocImages
+      .filter(function (p) { return p && p.data && String(p.data).length <= MAX_IMAGE_B64; })
+      .map(function (p, i) {
+        const mime = String(p.mimeType || 'image/jpeg');
+        return { label: '기존 JSA 문서 — ' + safeName(p.name, i), name: safeName(p.name, i), mimeType: mime, data: String(p.data || '') };
+      })
+      .filter(function (p) { return /^image\/(jpeg|jpg|png|webp|heic|heif)$/i.test(p.mimeType); });
+    const docImageDropped = askedDocImages.length - docImages.length;
+
+    if (text.length < MIN_TEXT && !docImages.length) {
       res.status(400).json({
         ok: false, error: 'missing_text',
-        message: '기존 JSA 문서에서 뽑은 원문이 너무 짧습니다. 파일을 올리거나 원문을 붙여 넣어 주세요. (40자 이상)'
+        message: '기존 JSA 문서를 읽을 내용이 없습니다. 문서 파일·사진(JPG·PNG·스캔 PDF)을 ①에 올리거나 원문을 붙여넣어 주세요. (원문 40자 이상 또는 사진 1장)'
       });
       return;
     }
@@ -490,25 +527,38 @@ module.exports = async function handler(req, res) {
 
     const photos = Array.isArray(body && body.photos) ? body.photos : [];
     if (photos.length > MAX_PHOTOS) {
-      res.status(400).json({ ok: false, error: 'too_many_photos', message: '사진은 최대 ' + MAX_PHOTOS + '장까지 분석합니다.' });
+      res.status(400).json({ ok: false, error: 'too_many_photos', message: '현장 사진은 최대 ' + MAX_PHOTOS + '장까지 분석합니다.' });
       return;
     }
     const usable = photos.filter(function (p) { return p && p.data && String(p.data).length <= MAX_IMAGE_B64; })
       .map(function (p, i) {
         const mime = String(p.mimeType || 'image/jpeg');
-        return { name: safeName(p.name, i), mimeType: mime, data: String(p.data || '') };
+        return { label: '현장 사진 — ' + safeName(p.name, i), name: safeName(p.name, i), mimeType: mime, data: String(p.data || '') };
       })
       .filter(function (p) { return /^image\/(jpeg|jpg|png|webp|heic|heif)$/i.test(p.mimeType); });
 
     const meta = (body && body.meta) || {};
-    const promptText = buildPrompt(text, usable.map(function (p) { return p.name; }), meta, detailLevel);
+    const promptText = buildPrompt(text, docImages.map(function (p) { return p.name; }), usable.map(function (p) { return p.name; }), meta, detailLevel);
     const parts = [{ text: promptText }];
+    docImages.forEach(function (p) {
+      parts.push({ text: '[기존 JSA 문서 이미지: ' + p.name + ']' });
+      parts.push({ inlineData: { mimeType: p.mimeType === 'image/jpg' ? 'image/jpeg' : p.mimeType, data: p.data } });
+    });
     usable.forEach(function (p) {
-      parts.push({ text: '[사진 파일명: ' + p.name + ']' });
+      parts.push({ text: '[현장 사진: ' + p.name + ']' });
       parts.push({ inlineData: { mimeType: p.mimeType === 'image/jpg' ? 'image/jpeg' : p.mimeType, data: p.data } });
     });
 
-    const baseUsage = { textChars: text.length, textTruncated: textTruncated, photos: usable.length };
+    /* AI 호출에 넘길 이미지 — 문서 이미지를 먼저, 현장 사진을 뒤에 */
+    const allImages = docImages.concat(usable);
+
+    const baseUsage = {
+      textChars: text.length,
+      textTruncated: textTruncated,
+      docImages: docImages.length,
+      docImagesDropped: docImageDropped > 0 ? docImageDropped : 0,
+      photos: usable.length
+    };
 
     /* ---------------- 0순위: 본인 AI 키(BYOK) ---------------- */
     const userKey = BYOK.readUserKey(body);
@@ -519,7 +569,7 @@ module.exports = async function handler(req, res) {
         userKey: userKey,
         systemText: systemText,
         promptText: promptText,
-        images: usable,
+        images: allImages,
         detailLevel: detailLevel,
         maxTokens: maxTokens
       });
@@ -569,11 +619,11 @@ module.exports = async function handler(req, res) {
       const model = MODELS[mi];
       const left = BUDGET_MS - (Date.now() - started);
       if (left < 8000) { lastErr = lastErr || 'budget'; break; }
-      let r = await callGemini(model, parts, promptText, usable, Math.min(45000, left), systemText, maxTokens);
+      let r = await callGemini(model, parts, promptText, allImages, Math.min(45000, left), systemText, maxTokens);
       if (!r.ok && (r.status === 429 || r.status === 503 || r.status === 0) && (BUDGET_MS - (Date.now() - started)) > 14000) {
         await sleep(700);
         const left2 = BUDGET_MS - (Date.now() - started);
-        if (left2 > 10000) r = await callGemini(model, parts, promptText, usable, Math.min(45000, left2), systemText, maxTokens);
+        if (left2 > 10000) r = await callGemini(model, parts, promptText, allImages, Math.min(45000, left2), systemText, maxTokens);
       }
       if (r.ok) {
         const parsed = parseJsonLoose(r.text);
@@ -602,7 +652,7 @@ module.exports = async function handler(req, res) {
       started: started,
       systemText: systemText,
       promptText: promptText,
-      images: usable,
+      images: allImages,
       detailLevel: detailLevel
     });
     if (backup && backup.result) {

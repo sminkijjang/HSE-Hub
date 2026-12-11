@@ -20,6 +20,7 @@
     upgradeApi: '/api/jsa-upgrade',
     maxPhotos: 5,
     maxUpgradePhotos: 3,
+    maxUpgradeDocImages: 5,     /* 기존 문서 판독용 사진·스캔 PDF 페이지 이미지 */
     maxUpgradeFiles: 3,
     maxUpgradeTextChars: 40000,
     maxPhotoMB: 20,             /* 원본 파일 상한(브라우저에서 축소) */
@@ -139,6 +140,8 @@
     saveMode: null,          /* insert | overwrite | revision | copy */
     /* --- Phase 3: 기존 JSA 업그레이드 --- */
     upFiles: [],             /* {name, ext, text, chars, pages, sheets} */
+    upDocImages: [],         /* 기존 문서 판독용 사진·스캔 PDF 페이지 이미지(최대 5장) */
+    upDocScanned: false,     /* 스캔 이미지 PDF로 페이지를 그렸는지 */
     upPhotos: [],            /* 업그레이드용 현장 사진(최대 3장) */
     upgrade: null,           /* 마지막 진단 결과 {diagnosis, meta, model, ms, keyProvider, chars, files} */
     busyUpgrade: false
@@ -228,10 +231,12 @@
     });
   }
 
-  function resizeAndEncode(bmp) {
+  function resizeAndEncode(bmp, maxSide, quality) {
     var w = bmp.width || bmp.naturalWidth;
     var h = bmp.height || bmp.naturalHeight;
-    var scale = Math.min(1, CFG.maxSidePx / Math.max(w, h));
+    var side = maxSide || CFG.maxSidePx;
+    var q = quality || CFG.jpegQuality;
+    var scale = Math.min(1, side / Math.max(w, h));
     var cw = Math.max(1, Math.round(w * scale));
     var ch = Math.max(1, Math.round(h * scale));
     var canvas = document.createElement('canvas');
@@ -240,8 +245,26 @@
     ctx.fillStyle = '#fff';
     ctx.fillRect(0, 0, cw, ch);
     ctx.drawImage(bmp, 0, 0, cw, ch);
-    var dataUrl = canvas.toDataURL('image/jpeg', CFG.jpegQuality);
+    var dataUrl = canvas.toDataURL('image/jpeg', q);
     return { dataUrl: dataUrl, w: cw, h: ch, b64: dataUrl.split(',')[1] || '' };
+  }
+
+  /* 문서 사진은 글자가 읽혀야 하므로 1280px·0.8 화질로 줄이고,
+     그래도 너무 크면 단계적으로 더 줄여 요청 용량을 지킨다. */
+  function encodeDocImage(bmp) {
+    var out = resizeAndEncode(bmp, CFG.maxSidePx, 0.8);
+    if (out.b64.length > 620000) out = resizeAndEncode(bmp, 1200, 0.66);
+    if (out.b64.length > 620000) out = resizeAndEncode(bmp, 1000, 0.55);
+    return out;
+  }
+
+  function loadDataUrlImage(dataUrl) {
+    return new Promise(function (resolve, reject) {
+      var img = new Image();
+      img.onload = function () { resolve(img); };
+      img.onerror = function () { reject(new Error('이미지를 다시 열지 못했습니다.')); };
+      img.src = dataUrl;
+    });
   }
 
   async function addFiles(fileList, opts) {
@@ -2322,7 +2345,10 @@
      기존 문서(파일 또는 붙여넣기) → ① 진단 리포트 ② 표준 3단계 개선 초안
      → ③ 검토·편집(state.doc) 으로 넘기면 Phase 1·2 의 저장·Excel·PDF 가 그대로 이어진다.
   ========================================================================= */
-  var UP_EXT_LABEL = { pdf: 'PDF', docx: 'Word', doc: 'Word', hwpx: '한글', xlsx: 'Excel', xls: 'Excel', txt: 'TXT', csv: 'CSV' };
+  var UP_EXT_LABEL = {
+    pdf: 'PDF', docx: 'Word', doc: 'Word', hwpx: '한글', xlsx: 'Excel', xls: 'Excel', txt: 'TXT', csv: 'CSV',
+    jpg: '사진', jpeg: '사진', png: '사진', webp: '사진', heic: '사진', heif: '사진', bmp: '사진', gif: '사진', tif: '사진', tiff: '사진'
+  };
 
   function upgText() {
     var parts = [];
@@ -2348,6 +2374,77 @@
     el.innerHTML = html;
   }
 
+  function isDocImage(file) {
+    if (!file) return false;
+    if (/^image\//i.test(file.type || '')) return true;
+    if (window.HSEDocExtract && window.HSEDocExtract.isImage) return window.HSEDocExtract.isImage(file.name);
+    return /\.(jpe?g|png|webp|heic|heif|bmp|gif|tiff?)$/i.test(file.name || '');
+  }
+
+  function makeDocImage(name, b64, w, h, extra) {
+    var id = 'd' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+    return Object.assign({
+      id: id,
+      name: name || ('문서이미지-' + id + '.jpg'),
+      dataUrl: 'data:image/jpeg;base64,' + b64,
+      b64: b64,
+      mimeType: 'image/jpeg',
+      sizeKB: Math.round(b64.length * 0.75 / 1024),
+      w: w,
+      h: h
+    }, extra || {});
+  }
+
+  /* ①에 올린 사진 파일 → 문서 이미지(표를 직접 판독) */
+  async function addDocImageFiles(fileList) {
+    var files = Array.prototype.slice.call(fileList || []);
+    if (!files.length) return;
+    for (var i = 0; i < files.length; i++) {
+      if (state.upDocImages.length >= CFG.maxUpgradeDocImages) {
+        toast('문서 사진은 최대 ' + CFG.maxUpgradeDocImages + '장까지 읽습니다.', 'err');
+        break;
+      }
+      var f = files[i];
+      if (!isDocImage(f)) { toast('사진 파일이 아닙니다: ' + f.name, 'err'); continue; }
+      if (f.size > CFG.maxPhotoMB * 1024 * 1024) {
+        toast(f.name + ' — ' + CFG.maxPhotoMB + 'MB 이하만 올릴 수 있습니다.', 'err');
+        continue;
+      }
+      if (state.upDocImages.some(function (x) { return x.name === f.name && x.source === 'photo'; })) {
+        toast('이미 올린 문서 사진입니다: ' + f.name, 'warn');
+        continue;
+      }
+      setUpgStatus('<b>' + esc(f.name) + '</b> 사진을 문서 이미지로 준비하는 중입니다…');
+      try {
+        var bmp = await fileToBitmap(f);
+        var out = encodeDocImage(bmp);
+        if (bmp.close) { try { bmp.close(); } catch (e) { /* ignore */ } }
+        state.upDocImages.push(makeDocImage(f.name || ('문서사진-' + (state.upDocImages.length + 1) + '.jpg'), out.b64, out.w, out.h, { source: 'photo' }));
+        setUpgStatus('');
+        toast(f.name + ' — 문서 사진으로 읽습니다 (' + out.w + '×' + out.h + ' · ' + Math.round(out.b64.length * 0.75 / 1024) + 'KB)', 'ok');
+      } catch (err) {
+        console.error(err);
+        setUpgStatus('<b>사진을 문서로 읽지 못했습니다.</b> ' + esc(err && err.message ? err.message : f.name) +
+          '<div class="mt-1.5 text-[11px] leading-relaxed">JPG·PNG로 저장해 다시 올려 주세요. 아이폰 HEIC 사진은 브라우저에서 자동으로 JPEG 변환을 시도합니다.</div>', 'err');
+        toast('사진을 처리하지 못했습니다: ' + f.name, 'err');
+      }
+    }
+    paintUpgrade();
+  }
+
+  /* 스캔 PDF에서 그린 페이지 이미지를 문서 이미지에 넣는다 */
+  function addScannedPages(fileName, images) {
+    var added = 0;
+    (images || []).forEach(function (im) {
+      if (state.upDocImages.length >= CFG.maxUpgradeDocImages) return;
+      if (!im || !im.b64) return;
+      state.upDocImages.push(makeDocImage(im.name, im.b64, im.w, im.h, { source: 'scan', page: im.page || 0, fileName: fileName }));
+      added++;
+    });
+    if (added) state.upDocScanned = true;
+    return added;
+  }
+
   async function addUpgradeFiles(fileList) {
     var files = Array.prototype.slice.call(fileList || []);
     if (!files.length) return;
@@ -2358,6 +2455,8 @@
         break;
       }
       var f = files[i];
+      /* 사진 문서(JPG·PNG·WEBP·HEIC)는 글자 추출 대신 이미지로 바로 읽는다 */
+      if (isDocImage(f)) { await addDocImageFiles([f]); continue; }
       if (f.size > 30 * 1024 * 1024) {
         toast(f.name + ' — 30MB 이하 파일만 올릴 수 있습니다.', 'err');
         continue;
@@ -2368,12 +2467,22 @@
         var dup = state.upFiles.some(function (x) { return x.name === r.name && x.chars === r.chars; });
         if (dup) { toast('이미 올린 문서입니다: ' + r.name, 'warn'); continue; }
         state.upFiles.push(r);
+        var addedPages = addScannedPages(r.name, r.images || []);
         var extra = [];
         if (r.pages) extra.push('PDF ' + r.pages + '쪽' + (r.truncated ? ' 중 40쪽' : ''));
         if (r.sheets) extra.push('시트 ' + r.sheets + '개');
         if (r.format) extra.push(r.format);
-        toast(r.name + ' — ' + r.chars.toLocaleString() + '자 추출' + (extra.length ? ' (' + extra.join(' · ') + ')' : ''), 'ok');
-        setUpgStatus('');
+        if (addedPages) {
+          var short = (r.imageCount || addedPages) > addedPages
+            ? ' 문서 이미지는 최대 ' + CFG.maxUpgradeDocImages + '장까지라 앞 ' + addedPages + '쪽만 사용합니다.'
+            : '';
+          toast(r.name + ' — 스캔 PDF로 인식해 ' + addedPages + '쪽 페이지 이미지를 직접 읽습니다', 'ok');
+          setUpgStatus('<b>' + esc(r.name) + '</b> — 글자가 거의 없는 <b>스캔 이미지 PDF</b>로 인식해 페이지 이미지 ' + addedPages + '장을 AI가 직접 읽습니다.' +
+            (r.chars ? ' (추출된 글자 ' + r.chars.toLocaleString() + '자도 함께 전달)' : '') + short, 'warn');
+        } else {
+          toast(r.name + ' — ' + r.chars.toLocaleString() + '자 추출' + (extra.length ? ' (' + extra.join(' · ') + ')' : ''), 'ok');
+          setUpgStatus('');
+        }
       } catch (e) {
         var msg = (e && e.message) ? e.message : String(e);
         var hwp = !!(e && e.code === 'hwp') || /\.hwp$/i.test(f.name || '');
@@ -2386,6 +2495,37 @@
     paintUpgrade();
     var pre = $('upgPreview');
     if (pre && pre.classList.contains('hidden') && state.upFiles.length) { pre.classList.remove('hidden'); if ($('upgToggleText')) $('upgToggleText').textContent = '접기'; }
+  }
+
+  function renderUpDocImages() {
+    var wrap = $('upgDocImgWrap'), box = $('upgDocImgList'), note = $('upgDocNote'), cnt = $('upgDocCount');
+    if (cnt) cnt.textContent = state.upDocImages.length ? state.upDocImages.length + '/' + CFG.maxUpgradeDocImages + '장' : '';
+    if (!wrap || !box) return;
+    if (!state.upDocImages.length) { wrap.classList.add('hidden'); box.innerHTML = ''; return; }
+    wrap.classList.remove('hidden');
+    if (note) {
+      var scans = state.upDocImages.filter(function (x) { return x.source === 'scan'; }).length;
+      note.innerHTML = state.upDocScanned
+        ? '<b>스캔 PDF로 인식해 페이지 이미지를 직접 읽습니다</b> — 글자가 거의 없어 페이지를 그림으로 바꿔 AI가 표를 판독합니다.'
+        : '<b>사진 문서로 인식해 이미지를 직접 읽습니다</b> — AI가 표의 구분·작업내용·위험요인·안전대책을 판독합니다.' +
+          (scans ? ' (스캔 PDF ' + scans + '쪽 포함)' : '');
+    }
+    box.innerHTML = state.upDocImages.map(function (p, i) {
+      var tag = p.source === 'scan' ? '스캔 ' + (p.page || '') + '쪽' : '문서 사진';
+      return '<div class="relative rounded-xl overflow-hidden border border-slate-200 bg-white">' +
+        '<img src="' + p.dataUrl + '" alt="' + esc(p.name) + '" class="w-full h-24 object-cover object-top bg-white">' +
+        '<div class="px-1.5 py-1"><p class="text-[10px] font-semibold text-slate-700 truncate" title="' + esc(p.name) + '">' + esc(p.name) + '</p>' +
+        '<p class="text-[9.5px] text-slate-400 mono">' + esc(tag) + ' · ' + p.w + '×' + p.h + ' · ' + p.sizeKB + 'KB</p></div>' +
+        '<button type="button" data-rm-updocimg="' + i + '" aria-label="' + esc(p.name) + ' 삭제" class="absolute top-1 right-1 w-6 h-6 rounded-full bg-navy-900/80 hover:bg-rose-600 text-white text-[13px] leading-none flex items-center justify-center">×</button>' +
+      '</div>';
+    }).join('');
+    box.querySelectorAll('[data-rm-updocimg]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        state.upDocImages.splice(Number(b.getAttribute('data-rm-updocimg')), 1);
+        if (!state.upDocImages.some(function (x) { return x.source === 'scan'; })) state.upDocScanned = false;
+        paintUpgrade();
+      });
+    });
   }
 
   function renderUpPhotos() {
@@ -2416,7 +2556,9 @@
         var meta = [];
         if (f.pages) meta.push('PDF ' + f.pages + '쪽');
         if (f.sheets) meta.push('시트 ' + f.sheets);
-        meta.push(f.chars.toLocaleString() + '자');
+        if (f.scanned && f.imageCount) meta.push('스캔 이미지 ' + f.imageCount + '장');
+        if (f.chars) meta.push(f.chars.toLocaleString() + '자');
+        if (!meta.length) meta.push('0자');
         return '<div class="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-2.5 py-2">' +
           '<span class="chip bg-slate-100 text-slate-600 shrink-0">' + esc(UP_EXT_LABEL[f.ext] || f.ext.toUpperCase()) + '</span>' +
           '<span class="min-w-0 flex-1 text-[11.5px] font-semibold text-slate-700 truncate" title="' + esc(f.name) + '">' + esc(f.name) + '</span>' +
@@ -2445,17 +2587,25 @@
     if (pc) pc.textContent = (($('upgPaste') && $('upgPaste').value.length) || 0).toLocaleString() + '자';
 
     renderUpPhotos();
+    renderUpDocImages();
     paintModeButtons();
 
     var btn = $('btnUpgrade');
     if (btn) btn.disabled = !!state.busyUpgrade;
     var hint = $('upgHint');
     if (hint) {
+      var docN = state.upDocImages.length;
+      var pN = state.upPhotos.length;
       if (text.length) {
-        hint.innerHTML = '원문 <b>' + text.length.toLocaleString() + '자</b>' + (state.upPhotos.length ? ' · 사진 ' + state.upPhotos.length + '장' : '') +
+        hint.innerHTML = '원문 <b>' + text.length.toLocaleString() + '자</b>' +
+          (docN ? ' · 문서 이미지 ' + docN + '장' : '') +
+          (pN ? ' · 현장 사진 ' + pN + '장' : '') +
           ' 기준으로 진단합니다.' + (text.length > CFG.maxUpgradeTextChars ? ' <span class="text-amber-700">앞 40,000자까지만 분석합니다.</span>' : '');
+      } else if (docN) {
+        hint.innerHTML = '문서 이미지 <b>' + docN + '장</b>' + (pN ? ' · 현장 사진 ' + pN + '장' : '') +
+          '을 AI가 직접 읽어 진단합니다' + (state.upDocScanned ? ' <span class="text-amber-700">(스캔 PDF 페이지 이미지)</span>' : ' (사진 문서)') + '.';
       } else {
-        hint.textContent = '문서 파일 또는 붙여넣은 원문이 있어야 실행됩니다. 사진은 없어도 됩니다.';
+        hint.textContent = '문서 파일·사진 또는 붙여넣은 원문이 있어야 실행됩니다. 현장 사진(④)만으로는 실행되지 않습니다.';
       }
     }
     if (state.upgrade) renderUpgradeReport();
@@ -2540,7 +2690,10 @@
       ms: (info && info.ms) || 0,
       keyProvider: (info && info.usedUserKey) ? keyLabel(info.provider) : '',
       chars: (info && info.usage && info.usage.textChars) || 0,
+      imageCount: (info && info.usage && info.usage.docImages) || 0,
       files: (state.upFiles || []).map(function (f) { return f.name; }),
+      docImageNames: (state.upDocImages || []).map(function (p) { return p.name; }),
+      scanned: !!state.upDocScanned,
       truncated: !!(info && info.usage && info.usage.textTruncated)
     };
     state.ai = {
@@ -2573,8 +2726,12 @@
     box.classList.remove('hidden');
     if (from) {
       var u = state.upgrade;
-      var src = (u.files || []).length ? u.files.join(', ') : '직접 붙여넣은 원문';
-      from.innerHTML = '원본: <b>' + esc(src) + '</b> · 원문 ' + (u.chars || 0).toLocaleString() + '자' +
+      var files = (u.files || []).slice();
+      var images = (u.docImageNames || []).concat(u.imageCount && !(u.docImageNames || []).length ? ['문서 이미지 ' + u.imageCount + '장'] : []);
+      var src = files.concat(images).join(', ') || '직접 붙여넣은 원문';
+      from.innerHTML = '원본: <b>' + esc(src) + '</b>' +
+        (u.chars ? ' · 원문 ' + (u.chars || 0).toLocaleString() + '자' : '') +
+        (u.imageCount ? ' · 문서 이미지 ' + u.imageCount + '장' + (u.scanned ? ' (스캔 PDF)' : '') : '') +
         (u.keyProvider ? ' · 🔑 ' + esc(u.keyProvider) : '') + ' · ④ 기존 JSA AI Upgrade에서 실행' +
         (u.truncated ? ' · 앞 40,000자만 분석' : '');
     }
@@ -2673,12 +2830,39 @@
     paintUpgradeBanner();
   }
 
+  /* 요청 본문이 너무 커지지 않도록(서버리스 4.5MB 제한) 문서 이미지를 단계적으로 줄인다 */
+  async function fitDocImageBudget() {
+    var BUDGET = 2500000;   /* base64 글자 수 합 */
+    var list = state.upDocImages;
+    function total() { return list.reduce(function (n, x) { return n + (x.b64 || '').length; }, 0); }
+    if (total() <= BUDGET) return;
+    var ladders = [[1100, 0.6], [950, 0.5]];
+    for (var li = 0; li < ladders.length && total() > BUDGET; li++) {
+      for (var i = 0; i < list.length && total() > BUDGET; i++) {
+        try {
+          var img = await loadDataUrlImage(list[i].dataUrl);
+          var out = resizeAndEncode(img, ladders[li][0], ladders[li][1]);
+          list[i].dataUrl = out.dataUrl;
+          list[i].b64 = out.b64;
+          list[i].w = out.w;
+          list[i].h = out.h;
+          list[i].sizeKB = Math.round(out.b64.length * 0.75 / 1024);
+        } catch (e) { /* 그 장은 그대로 둔다 */ }
+      }
+    }
+    if (total() > BUDGET) {
+      while (list.length > 1 && total() > BUDGET) list.pop();
+      toast('전송 용량 때문에 문서 이미지를 앞쪽 ' + list.length + '장만 분석합니다.', 'warn');
+    }
+    paintUpgrade();
+  }
+
   async function runUpgrade() {
     if (state.busyUpgrade) return;
     var raw = upgText();
-    if (raw.length < 40) {
-      setUpgStatus('<b>분석할 원문이 없습니다.</b> 기존 JSA 문서를 올리거나 ② 칸에 원문을 붙여넣어 주세요. (40자 이상)', 'err');
-      toast('문서를 올리거나 원문을 붙여넣어 주세요.', 'err');
+    if (raw.length < 40 && !state.upDocImages.length) {
+      setUpgStatus('<b>분석할 기존 문서가 없습니다.</b> 기존 JSA 문서·사진을 ①에 올리거나 ② 칸에 원문을 붙여넣어 주세요. (원문 40자 이상 또는 문서 사진 1장)', 'err');
+      toast('기존 JSA 문서·사진을 올리거나 원문을 붙여넣어 주세요.', 'err');
       return;
     }
     if (state.doc && state.edited && !window.confirm('③ 검토·편집에 직접 수정한 내용이 있습니다.\n기존 JSA 업그레이드를 실행하면 그 내용이 새 초안으로 바뀝니다.\n계속할까요?')) return;
@@ -2686,14 +2870,20 @@
     var level = state.detailLevel;
     var text = raw;
     if (text.length > CFG.maxUpgradeTextChars) text = text.slice(0, CFG.maxUpgradeTextChars);
+    await fitDocImageBudget();
+    var docImages = state.upDocImages.map(function (p) {
+      return { name: p.name, mimeType: 'image/jpeg', data: p.b64, page: p.page || 0 };
+    });
     var photos = state.upPhotos.map(function (p) { return { name: p.name, mimeType: p.mimeType, data: p.b64 }; });
 
     state.busyUpgrade = true;
     var btn = $('btnUpgrade'), label = $('btnUpgradeText');
     if (btn) btn.disabled = true;
     if (label) label.textContent = '진단·개선 중…';
-    setUpgStatus('<b>' + MODES[level].icon + ' ' + MODES[level].name + '로 기존 문서를 진단하고 개선 초안을 만듭니다.</b> 원문 ' +
-      text.length.toLocaleString() + '자' + (photos.length ? ' · 사진 ' + photos.length + '장' : '') +
+    setUpgStatus('<b>' + MODES[level].icon + ' ' + MODES[level].name + '로 기존 문서를 진단하고 개선 초안을 만듭니다.</b> ' +
+      (text.length ? '원문 ' + text.length.toLocaleString() + '자' : '원문 없이') +
+      (docImages.length ? ' · 문서 이미지 ' + docImages.length + '장' : '') +
+      (photos.length ? ' · 현장 사진 ' + photos.length + '장' : '') +
       '을 분석합니다. 보통 10~40초 걸립니다. 화면을 닫지 마세요.');
 
     try {
@@ -2704,6 +2894,7 @@
         body: JSON.stringify(Object.assign({
           detailLevel: level,
           text: text,
+          docImages: docImages,
           photos: photos,
           meta: { docTitle: meta.taskName, process: meta.process, equipment: meta.equipment, site: meta.site }
         }, keyPayload()))
