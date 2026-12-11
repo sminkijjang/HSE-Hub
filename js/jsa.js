@@ -20,7 +20,14 @@
     maxPhotos: 5,
     maxPhotoMB: 20,             /* 원본 파일 상한(브라우저에서 축소) */
     maxSidePx: 1280,            /* 전송 전 긴 변 축소 */
-    jpegQuality: 0.78
+    jpegQuality: 0.78,
+    /* --- Phase 2: 저장소 (로그인 = Supabase / 게스트 = localStorage) --- */
+    supabaseUrl: 'https://brvimcswnwizbmipukpe.supabase.co',
+    supabaseKey: 'sb_publishable_dt_CFcIjLcnSr5mnChZeRQ_lXGqrBHe',
+    docPrefix: 'HSE-JSA',
+    thumbPx: 320,               /* 저장하는 경량 썸네일 긴 변 */
+    thumbQuality: 0.55,
+    maxLocalDocs: 80            /* 게스트 브라우저에 보관하는 최대 건수 */
   };
 
   var PHASES = ['1. 작업전', '2. 작업시', '3. 작업종료 후'];
@@ -79,6 +86,14 @@
     return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
   }
   function trim(s) { return String(s == null ? '' : s).replace(/\s+$/g, '').replace(/^\s+/, ''); }
+  /* 같은 HTML이면 다시 그리지 않는다 — 입력칸 blur(change) 때 목록이 재생성되어
+     그 위를 누른 클릭이 사라지는 것을 막는다. */
+  function setHtml(el, html) {
+    if (!el) return;
+    if (el.__jsaHtml === html) return;
+    el.__jsaHtml = html;
+    el.innerHTML = html;
+  }
   function debounce(fn, ms) {
     var t;
     return function () {
@@ -109,7 +124,15 @@
     busy: false,
     detailLevel: 'simple',   /* 지금 고른 모드(다음 분석에 적용) */
     appliedLevel: null,      /* 화면에 들어가 있는 결과의 모드 */
-    edited: false            /* 결과를 직접 수정했는지 — 모드 전환 시 덮어쓰기 확인용 */
+    edited: false,           /* 결과를 직접 수정했는지 — 모드 전환 시 덮어쓰기 확인용 */
+    /* --- Phase 2 --- */
+    view: 'new',             /* new | history | similar */
+    docs: [],                /* 저장된 JSA 목록(서버 + 로컬 병합) */
+    docsLoaded: false,
+    current: null,           /* 지금 편집 중인 저장 문서(없으면 미저장) */
+    reference: null,         /* 참고·복제 원본 정보 {sourceId, docNo, rev} */
+    mediaRefs: [],           /* 저장된 참고 사진 썸네일 */
+    saveMode: null           /* insert | overwrite | revision | copy */
   };
   JSA.state = state;
 
@@ -141,9 +164,21 @@
     });
     return m;
   }
-  function autoDocNo() {
-    return 'HSE-JSA-' + new Date().getFullYear() + '-001';
+  /* 저장된 문서 중 같은 연도의 가장 큰 번호 +1 (예: HSE-JSA-2026-003) */
+  function nextDocNo(docs) {
+    var y = new Date().getFullYear();
+    var re = new RegExp('^' + CFG.docPrefix + '-' + y + '-(\\d{1,4})$');
+    var max = 0;
+    (docs || []).forEach(function (d) {
+      var no = trim(((d && d.meta) || {}).docNo || '');
+      var mm = re.exec(no);
+      if (mm) max = Math.max(max, Number(mm[1]));
+    });
+    var n = String(max + 1);
+    while (n.length < 3) n = '0' + n;
+    return CFG.docPrefix + '-' + y + '-' + n;
   }
+  function autoDocNo() { return nextDocNo(state.docs); }
 
   /* =========================================================== 1) 사진 처리 */
   function isHeic(file) {
@@ -445,6 +480,8 @@
     renderPhases();
     renderPreview();
     paintResultMode();
+    if (state.photos.length) renderPhotoRefs([]);   /* 새 사진으로 다시 분석하면 저장된 참고 썸네일은 내린다 */
+    paintSaveState();
     $('chkReviewed').checked = false;
     syncOutputButtons();
     var sec = $('secResult');
@@ -460,7 +497,9 @@
       var lv = MODES[state.appliedLevel || state.detailLevel] || MODES.simple;
       meta.textContent = ai.model
         ? ('AI 초안 · ' + lv.icon + ' ' + lv.name + ' · ' + ai.model + (ai.ms ? ' · ' + (Math.round(ai.ms / 100) / 10) + '초' : ''))
-        : ('직접 입력 모드 · ' + lv.icon + ' ' + lv.name);
+        : (state.current
+            ? ((state.current.meta.docNo || '') + ' Rev ' + ((state.current.meta.rev) || 0) + ' · ' + lv.icon + ' ' + lv.name + ' 저장본')
+            : ('직접 입력 모드 · ' + lv.icon + ' ' + lv.name));
     }
     var obs = ai.observed || [], need = ai.needCheck || [];
     if (!obs.length && !need.length) { box.innerHTML = ''; return; }
@@ -1021,9 +1060,10 @@
 
   async function buildWorkbook(opts) {
     var blank = !!(opts && opts.blank);
+    var docArg = opts && opts.doc;
     var ExcelJS = await ensureExcelJS();
-    var doc = blank ? blankDoc() : currentDoc();
-    if (!blank) doc.meta = readForm();
+    var doc = blank ? blankDoc() : (docArg ? JSON.parse(JSON.stringify(docArg)) : currentDoc());
+    if (!blank && !docArg) doc.meta = readForm();
     var wb;
     if (CFG.templateUrl && !blank) {
       try { wb = await buildFromTemplate(ExcelJS, doc, blank); }
@@ -1048,20 +1088,45 @@
     try {
       toast('Excel 파일을 만드는 중입니다…');
       var wb = await buildWorkbook({ blank: !!blank });
-      var buf = await wb.xlsx.writeBuffer();
-      var blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-      var url = URL.createObjectURL(blob);
-      var a = document.createElement('a');
-      a.href = url;
-      a.download = blank ? 'HSE-JSA-표준양식(빈양식).xlsx' : fileName(currentDoc(), 'xlsx');
-      document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+      var name = blank ? 'HSE-JSA-표준양식(빈양식).xlsx' : fileName(currentDoc(), 'xlsx');
+      downloadWorkbook(wb, name);
       toast('Excel 파일을 내려받았습니다.', 'ok');
     } catch (e) {
       console.error(e);
       toast('Excel 생성 실패: ' + (e && e.message ? e.message : e), 'err');
     }
   }
+
+  function downloadWorkbook(wb, name) {
+    return wb.xlsx.writeBuffer().then(function (buf) {
+      var blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = name;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+    });
+  }
+
+  /* 저장 목록에서 바로 Excel 출력 (편집 화면을 거치지 않는다) */
+  async function exportRecXlsx(rec) {
+    try {
+      toast('Excel 파일을 만드는 중입니다…');
+      var doc = docFromRec(rec);
+      var wb = await buildWorkbook({ doc: doc });
+      await downloadWorkbook(wb, fileName(doc, 'xlsx'));
+      toast('Excel 파일을 내려받았습니다.', 'ok');
+    } catch (e) {
+      console.error(e);
+      toast('Excel 생성 실패: ' + (e && e.message ? e.message : e), 'err');
+    }
+  }
+
+  /* 테스트용: AI 응답을 받은 상태를 그대로 재현(UI 노출 없음) */
+  JSA.debugApplyResult = function (result, info, level) {
+    applyResult(result, info || { model: 'test' }, level || state.detailLevel);
+  };
 
   /* 테스트용: 워크북을 base64 로 돌려준다(UI 노출 없음) */
   JSA.debugXlsxBase64 = async function (opts) {
@@ -1074,11 +1139,10 @@
   };
 
   /* ==================================================== 6) PDF / 인쇄 */
-  function printDoc() {
-    if (!gateReview()) return;
-    var doc = currentDoc();
+  /* 문서 하나를 A4 양식으로 인쇄(브라우저 인쇄 → PDF 저장) */
+  function printDocFor(doc, withEvidence) {
     var root = $('printRoot');
-    root.innerHTML = formHtml(doc, { withEvidence: state.showEvidence });
+    root.innerHTML = formHtml(doc, { withEvidence: withEvidence });
     document.body.classList.add('print-jsa');
     var done = function () {
       document.body.classList.remove('print-jsa');
@@ -1089,6 +1153,16 @@
       window.print();
       setTimeout(done, 1500);
     }, 120);
+  }
+
+  function printDoc() {
+    if (!gateReview()) return;
+    printDocFor(currentDoc(), state.showEvidence);
+  }
+
+  /* 저장 목록에서 바로 PDF 출력 */
+  function printRec(rec) {
+    printDocFor(docFromRec(rec), state.showEvidence);
   }
 
   /* ------------------------------------------------------------- 출력 게이트 */
@@ -1106,7 +1180,955 @@
     });
   }
 
-  /* ================================================================= 7) 초기화 */
+  /* =============================================== 7) 저장소 (Phase 2)
+     · 로그인(auth 세션 있음) → Supabase public.jsa_documents
+     · 비로그인(게스트)      → 브라우저 localStorage
+     화면은 두 저장소를 합친 한 목록(state.docs)을 본다. 로그인 사용자의 문서는
+     로컬에도 캐시해 두어 목록·유사 추천이 즉시 뜨게 한다.
+  ========================================================================= */
+  var LS_DOCS = 'hse.jsa.docs.v1';       /* 게스트 저장 */
+  var LS_CACHE = 'hse.jsa.cache.v1';     /* 로그인 사용자 로컬 캐시 */
+  var sb = null, sbLoading = null, session = null, dbError = null;
+
+  function lsGet(key) {
+    try { var s = window.localStorage.getItem(key); return s ? JSON.parse(s) : null; } catch (e) { return null; }
+  }
+  function lsSet(key, val) {
+    try { window.localStorage.setItem(key, JSON.stringify(val)); return true; } catch (e) { return false; }
+  }
+  function readLocal(key) { var v = lsGet(key); return Array.isArray(v) ? v : []; }
+  function writeLocal(key, arr) { return lsSet(key, arr); }
+  function upsertRec(arr, rec) {
+    var out = (arr || []).filter(function (d) { return d && d.id !== rec.id; });
+    out.unshift(rec);
+    return out;
+  }
+
+  function loadSupabase() {
+    if (sbLoading) return sbLoading;
+    sbLoading = new Promise(function (resolve) {
+      function make() {
+        try {
+          sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, {
+            auth: { persistSession: true, autoRefreshToken: false, detectSessionInUrl: false }
+          });
+        } catch (e) { sb = null; }
+        resolve(sb);
+      }
+      if (window.supabase && window.supabase.createClient) return make();
+      var s = document.createElement('script');
+      s.src = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js';
+      s.onload = make;
+      s.onerror = function () { sb = null; resolve(null); };
+      document.head.appendChild(s);
+    });
+    return sbLoading;
+  }
+
+  /* 게시판에서 로그인한 세션을 그대로 읽는다(같은 도메인·같은 저장 키) */
+  async function refreshSession() {
+    await loadSupabase();
+    session = null;
+    if (sb) {
+      try {
+        var r = await sb.auth.getSession();
+        session = (r && r.data && r.data.session) || null;
+      } catch (e) { session = null; }
+    }
+    paintStorage();
+    return session;
+  }
+
+  function paintStorage() {
+    var text = $('storageText'), dot = $('storageDot'), link = $('storageLink');
+    if (text) {
+      if (session) {
+        text.innerHTML = '<b>서버 저장</b> · ' + esc((session.user && session.user.email) || '로그인 사용자') + ' 계정으로 Supabase DB에 저장됩니다. 다른 기기에서도 이어 쓸 수 있습니다.';
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-500 shrink-0';
+      } else {
+        text.innerHTML = '<b>게스트 모드</b> · 로그인하지 않아 이 브라우저(localStorage)에만 저장됩니다.';
+        dot.className = 'w-2 h-2 rounded-full bg-amber-500 shrink-0';
+      }
+    }
+    if (link) link.classList.toggle('hidden', !!session);
+
+    var ha = $('histAuth');
+    if (ha) {
+      if (session) {
+        ha.className = 'mt-2.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11.5px] text-emerald-900';
+        ha.innerHTML = '✅ <b>서버 저장</b> — ' + esc((session.user && session.user.email) || '') + ' 계정의 JSA를 DB에서 불러옵니다.';
+      } else {
+        ha.className = 'mt-2.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11.5px] text-amber-900';
+        ha.innerHTML = '⚠️ <b>게스트 모드</b> — 이 브라우저에 저장된 JSA만 보입니다. 로그인하면 서버에 저장되어 다른 기기에서도 이어 쓸 수 있습니다. <a class="font-bold underline" href="index.html#board">게시판에서 로그인 →</a>';
+      }
+      if (dbError && session) {
+        ha.innerHTML += '<br><span class="text-rose-700">DB 조회 오류: ' + esc(dbError) + ' — 게시판에서 다시 로그인한 뒤 새로고침해 주세요.</span>';
+      }
+    }
+  }
+
+  /* --------------------------------------------------- 레코드 <-> 행 매핑 */
+  function toArr(v) {
+    if (Array.isArray(v)) return v;
+    if (typeof v === 'string' && v) { try { var p = JSON.parse(v); return Array.isArray(p) ? p : []; } catch (e) { return []; } }
+    return [];
+  }
+  function rowToRec(r) {
+    return {
+      id: r.id,
+      origin: 'remote',
+      meta: {
+        date: r.doc_date || '', docNo: r.doc_no || '', rev: String(r.revision_no == null ? 0 : r.revision_no),
+        site: r.site_name || '', process: r.process_name || '', taskName: r.job_title || '',
+        taskSummary: r.job_summary || '', dept: r.department || '', owner: r.manager_name || '',
+        crew: r.participants || '', permit: r.permit_type || '', equipment: r.equipment || '',
+        ppe: r.ppe || '', tools: r.tools || '', notes: r.notes || ''
+      },
+      flow: toArr(r.flow_steps),
+      items: toArr(r.items),
+      media: toArr(r.media_refs),
+      detailLevel: r.detail_level === 'detailed' ? 'detailed' : 'simple',
+      status: r.status === 'reviewed' ? 'reviewed' : 'draft',
+      sourceDocId: r.source_doc_id || null,
+      createdAt: r.created_at || '',
+      updatedAt: r.updated_at || ''
+    };
+  }
+  function recToRow(rec) {
+    var m = rec.meta || {};
+    return {
+      doc_no: trim(m.docNo) || autoDocNo(),
+      revision_no: Number(m.rev) || 0,
+      doc_date: m.date || null,
+      site_name: m.site || null,
+      process_name: m.process || null,
+      job_title: trim(m.taskName),
+      job_summary: m.taskSummary || null,
+      department: m.dept || null,
+      manager_name: m.owner || null,
+      participants: m.crew || null,
+      equipment: m.equipment || null,
+      permit_type: m.permit || null,
+      ppe: m.ppe || null,
+      tools: m.tools || null,
+      notes: m.notes || null,
+      detail_level: rec.detailLevel === 'detailed' ? 'detailed' : 'simple',
+      status: rec.status === 'reviewed' ? 'reviewed' : 'draft',
+      source_doc_id: rec.sourceDocId || null,
+      flow_steps: rec.flow || [],
+      items: rec.items || [],
+      media_refs: rec.media || []
+    };
+  }
+  function phasesFromItems(items) {
+    var grouped = {};
+    PHASES.forEach(function (p) { grouped[p] = []; });
+    (items || []).forEach(function (it) {
+      if (!it) return;
+      var key = it.phase && grouped[it.phase] !== undefined ? it.phase : PHASES[0];
+      if (!grouped[key]) grouped[key] = [];
+      grouped[key].push({
+        task: it.task || '', hazard: it.hazard || '', measure: it.measure || '', evidence: it.evidence || ''
+      });
+    });
+    return PHASES.map(function (p) {
+      return { phase: p, rows: grouped[p] && grouped[p].length ? grouped[p] : blankRows(1) };
+    });
+  }
+  function docFromRec(rec) {
+    var m = rec.meta || {};
+    return {
+      meta: {
+        date: m.date || '', docNo: m.docNo || '', rev: String(m.rev == null ? 0 : m.rev),
+        site: m.site || '', process: m.process || '', taskName: m.taskName || '',
+        taskSummary: m.taskSummary || '', dept: m.dept || '', owner: m.owner || '',
+        crew: m.crew || '', permit: m.permit || '', equipment: m.equipment || '',
+        ppe: m.ppe || '', tools: m.tools || '', notes: m.notes || ''
+      },
+      flow: (rec.flow || []).slice(),
+      phases: phasesFromItems(rec.items)
+    };
+  }
+
+  /* --------------------------------------------------- 목록 · 조회 · 저장 */
+  async function fetchRemote() {
+    if (!session || !sb) return null;
+    try {
+      var res = await sb.from('jsa_documents')
+        .select('*')
+        .order('updated_at', { ascending: false })
+        .limit(300);
+      if (res.error) { dbError = res.error.message || 'select 실패'; return null; }
+      dbError = null;
+      return (res.data || []).map(rowToRec);
+    } catch (e) {
+      dbError = (e && e.message) || String(e);
+      return null;
+    }
+  }
+
+  async function loadDocs() {
+    var local = readLocal(session ? LS_CACHE : LS_DOCS);
+    var remote = session ? await fetchRemote() : null;
+    var map = {};
+    local.forEach(function (d) { if (d && d.id) map[d.id] = d; });
+    if (remote) remote.forEach(function (d) { map[d.id] = d; });
+    var all = Object.keys(map).map(function (k) { return map[k]; });
+    all.sort(function (a, b) {
+      return (Date.parse(b.updatedAt || 0) || 0) - (Date.parse(a.updatedAt || 0) || 0);
+    });
+    state.docs = all;
+    state.docsLoaded = true;
+    paintStorage();
+    return all;
+  }
+  async function ensureDocsLoaded(force) {
+    if (force || !state.docsLoaded) await loadDocs();
+    return state.docs || [];
+  }
+  function findRec(id) {
+    var hit = null;
+    (state.docs || []).forEach(function (d) { if (!hit && d.id === id) hit = d; });
+    return hit;
+  }
+
+  function makeLocalRec(rec) {
+    var out = JSON.parse(JSON.stringify(rec));
+    out.id = (rec.id && /^loc-/.test(rec.id)) ? rec.id : ('loc-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6));
+    out.origin = 'local';
+    out.updatedAt = new Date().toISOString();
+    out.createdAt = rec.createdAt || out.updatedAt;
+    return out;
+  }
+
+  async function saveDoc(rec, mode) {
+    if (session && sb) {
+      var row = recToRow(rec);
+      var res;
+      if (mode === 'update' && rec.id) {
+        res = await sb.from('jsa_documents').update(row).eq('id', rec.id).select('*').single();
+      } else {
+        res = await sb.from('jsa_documents').insert(row).select('*').single();
+      }
+      if (res.error) {
+        var msg = res.error.message || 'DB 저장 실패';
+        if (res.error.details) msg += ' / ' + res.error.details;
+        throw new Error(msg);
+      }
+      var saved = rowToRec(res.data);
+      var cache = upsertRec(readLocal(LS_CACHE), saved);
+      if (!writeLocal(LS_CACHE, cache)) {
+        writeLocal(LS_CACHE, cache.map(function (d) { return Object.assign({}, d, { media: [] }); }));
+      }
+      return saved;
+    }
+
+    /* 게스트 — 브라우저에만 저장 */
+    var local = makeLocalRec(rec);
+    var arr0 = readLocal(LS_DOCS);
+    var dup = arr0.some(function (d) {
+      return d && d.id !== local.id &&
+        trim(((d.meta) || {}).docNo) === trim(local.meta.docNo) &&
+        String(((d.meta) || {}).rev) === String(local.meta.rev);
+    });
+    if (dup) throw new Error('duplicate key: 같은 Doc No.·Rev 문서가 이미 이 브라우저에 있습니다.');
+    var arr = upsertRec(readLocal(LS_DOCS), local);
+    arr.sort(function (a, b) { return (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0); });
+    if (arr.length > CFG.maxLocalDocs) arr = arr.slice(0, CFG.maxLocalDocs);
+    if (!writeLocal(LS_DOCS, arr)) {
+      arr = arr.map(function (d) { return Object.assign({}, d, { media: [] }); });
+      writeLocal(LS_DOCS, arr);
+      toast('브라우저 저장 공간이 부족해 사진 썸네일은 저장하지 못했습니다.', 'err');
+    }
+    return local;
+  }
+
+  async function deleteRec(rec) {
+    if (!rec) return;
+    if (rec.origin === 'remote' && session && sb) {
+      var res = await sb.from('jsa_documents').delete().eq('id', rec.id);
+      if (res.error) throw new Error(res.error.message || 'DB 삭제 실패');
+    }
+    writeLocal(LS_DOCS, readLocal(LS_DOCS).filter(function (d) { return d.id !== rec.id; }));
+    writeLocal(LS_CACHE, readLocal(LS_CACHE).filter(function (d) { return d.id !== rec.id; }));
+    state.docs = (state.docs || []).filter(function (d) { return d.id !== rec.id; });
+    if (state.current && state.current.id === rec.id) { state.current = null; paintSaveState(); }
+  }
+
+  /* ------------------------------------------- 편집 중 문서 → 저장 레코드 */
+  function currentRecord(opts) {
+    opts = opts || {};
+    var doc = currentDoc();
+    var items = [];
+    (doc.phases || []).forEach(function (ph) {
+      (ph.rows || []).forEach(function (r) {
+        if (!trim(r.task) && !trim(r.hazard) && !trim(r.measure)) return;
+        items.push({
+          phase: ph.phase,
+          task: trim(r.task), hazard: trim(r.hazard), measure: trim(r.measure),
+          evidence: trim(r.evidence)
+        });
+      });
+    });
+    return {
+      id: (state.current && state.current.id) || null,
+      origin: (state.current && state.current.origin) || 'local',
+      meta: doc.meta,
+      flow: (doc.flow || []).filter(function (s) { return trim(s); }).map(function (s) { return trim(s); }),
+      items: items,
+      media: (state.current && state.current.media) || state.mediaRefs || [],
+      detailLevel: state.appliedLevel || state.detailLevel,
+      status: opts.status || ($('chkReviewed') && $('chkReviewed').checked ? 'reviewed' : 'draft'),
+      sourceDocId: (state.reference && state.reference.sourceId) || (state.current && state.current.sourceDocId) || null,
+      createdAt: (state.current && state.current.createdAt) || '',
+      updatedAt: ''
+    };
+  }
+
+  function makeThumb(dataUrl, maxSide) {
+    return new Promise(function (resolve) {
+      if (!dataUrl) return resolve(null);
+      var img = new Image();
+      img.onload = function () {
+        var scale = Math.min(1, maxSide / Math.max(img.width || 1, img.height || 1));
+        var c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round((img.width || 1) * scale));
+        c.height = Math.max(1, Math.round((img.height || 1) * scale));
+        var ctx = c.getContext('2d');
+        ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+        ctx.drawImage(img, 0, 0, c.width, c.height);
+        try { resolve({ dataUrl: c.toDataURL('image/jpeg', CFG.thumbQuality), w: c.width, h: c.height }); }
+        catch (e) { resolve(null); }
+      };
+      img.onerror = function () { resolve(null); };
+      img.src = dataUrl;
+    });
+  }
+  async function collectMedia() {
+    var out = [];
+    for (var i = 0; i < state.photos.length; i++) {
+      var p = state.photos[i];
+      var t = await makeThumb(p.dataUrl, CFG.thumbPx);
+      out.push({
+        name: p.name, w: p.w, h: p.h, sizeKB: p.sizeKB,
+        thumbKB: t ? Math.round(t.dataUrl.length * 0.75 / 1024) : 0,
+        thumb: t ? t.dataUrl : ''
+      });
+    }
+    return out;
+  }
+  function renderPhotoRefs(media) {
+    state.mediaRefs = media || [];
+    var box = $('photoRefs'), list = $('photoRefsList');
+    if (!box || !list) return;
+    var withThumb = state.mediaRefs.filter(function (m) { return m && m.thumb; });
+    if (!withThumb.length) { box.classList.add('hidden'); list.innerHTML = ''; return; }
+    box.classList.remove('hidden');
+    list.innerHTML = withThumb.map(function (m) {
+      return '<div class="rounded-lg overflow-hidden border border-slate-200 bg-white">' +
+        '<img src="' + m.thumb + '" alt="' + esc(m.name || '참고 사진') + '" class="w-full h-20 object-cover">' +
+        '<p class="px-1.5 py-1 text-[10px] text-slate-500 truncate" title="' + esc(m.name || '') + '">' + esc(m.name || '참고 사진') + '</p></div>';
+    }).join('');
+  }
+
+  /* ------------------------------------------------------------- 폼 채우기 */
+  function fillForm(meta) {
+    Object.keys(META_INPUTS).forEach(function (k) {
+      var el = $(META_INPUTS[k]);
+      if (!el) return;
+      var v = meta && meta[k] != null ? String(meta[k]) : '';
+      if (el.tagName === 'SELECT') {
+        el.value = v;
+        if (el.value !== v) el.value = '';
+      } else {
+        el.value = v;
+      }
+    });
+  }
+
+  /* ------------------------------------------------------- 저장 UI · 실행 */
+  function paintSaveState() {
+    var el = $('saveState');
+    if (!el) return;
+    if (state.current) {
+      el.classList.remove('hidden');
+      el.className = 'chip ' + (state.current.status === 'reviewed' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800');
+      el.textContent = (state.current.status === 'reviewed' ? '검토완료 저장됨' : '임시저장됨') +
+        ' · ' + ((state.current.meta && state.current.meta.docNo) || '') +
+        ' Rev ' + ((state.current.meta && state.current.meta.rev) || 0) +
+        ' · ' + (state.current.origin === 'local' ? '이 브라우저' : '서버');
+    } else if (state.doc) {
+      el.classList.remove('hidden');
+      el.className = 'chip bg-slate-100 text-slate-600';
+      el.textContent = '아직 저장하지 않았습니다';
+    } else {
+      el.classList.add('hidden');
+    }
+  }
+
+  function paintRefBanner() {
+    var box = $('refBanner'), from = $('refBannerFrom');
+    if (!box) return;
+    if (!state.reference) { box.classList.add('hidden'); return; }
+    box.classList.remove('hidden');
+    if (from) {
+      var r = state.reference;
+      from.innerHTML = '원본: <b>' + esc(r.docNo || '') + '</b> Rev ' + esc(String(r.rev == null ? 0 : r.rev)) +
+        ' · 복제 시 새 문서번호(Rev 0)로 시작하며, 이 문서에는 원본 참조가 기록됩니다.';
+    }
+  }
+
+  function renderSaveModes() {
+    var box = $('svModes');
+    if (!box) return;
+    var curRev = state.current ? (Number(state.current.meta.rev) || 0) : 0;
+    var modes = state.current
+      ? [
+          { k: 'overwrite', t: '덮어쓰기', d: 'Rev ' + curRev + ' 유지' },
+          { k: 'revision', t: '새 개정판', d: 'Rev ' + (curRev + 1) + '로 저장' },
+          { k: 'copy', t: '새 문서로', d: '새 Doc No.' }
+        ]
+      : [{ k: 'insert', t: '새로 저장', d: '새 문서' }];
+    var has = modes.some(function (m) { return m.k === state.saveMode; });
+    if (!has) state.saveMode = modes[0].k;
+    box.innerHTML = modes.map(function (m) {
+      var on = m.k === state.saveMode;
+      return '<button type="button" data-savemode="' + m.k + '" class="mode-btn ' + (on ? 'mode-on' : '') + ' px-2 py-1">' +
+        '<span class="mode-name text-[11.5px]">' + esc(m.t) + '</span>' +
+        '<span class="mode-desc text-[10px]">' + esc(m.d) + '</span></button>';
+    }).join('');
+    box.querySelectorAll('[data-savemode]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        state.saveMode = b.getAttribute('data-savemode');
+        renderSaveModes();
+      });
+    });
+  }
+
+  async function openSavePanel(scroll) {
+    if (!state.doc) {
+      toast('먼저 AI 분석을 실행하거나 작업 정보를 입력해 주세요.', 'err');
+      return;
+    }
+    var p = $('savePanel');
+    if (!p) return;
+    p.classList.remove('hidden');
+    var formNo = trim($('fDocNo') ? $('fDocNo').value : '');
+    if (!formNo) {
+      await ensureDocsLoaded();
+      formNo = (state.current && state.current.meta && state.current.meta.docNo) || nextDocNo(state.docs);
+      if ($('fDocNo')) $('fDocNo').value = formNo;
+    }
+    $('svDocNo').value = formNo;
+    $('svRev').textContent = String(state.current ? ((state.current.meta && state.current.meta.rev) || 0) : ($('fRev') ? ($('fRev').value || 0) : 0));
+    $('svReviewed').checked = !!($('chkReviewed') && $('chkReviewed').checked);
+    renderSaveModes();
+    var hint = $('svHint');
+    if (hint) {
+      hint.textContent = session
+        ? '로그인 계정의 DB에 저장합니다.'
+        : '게스트 모드 — 이 브라우저에만 저장됩니다. 로그인하면 서버에 저장됩니다.';
+    }
+    if (scroll && p.scrollIntoView) p.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  async function doSave() {
+    if (!state.doc) return;
+    var btn = $('btnSaveGo'), hint = $('svHint');
+    if (btn) btn.disabled = true;
+    try {
+      if (hint) hint.textContent = '저장 중…';
+      await refreshSession();
+
+      var status = $('svReviewed').checked ? 'reviewed' : 'draft';
+      var rec = currentRecord({ status: status });
+      rec.meta.docNo = trim($('svDocNo').value) || autoDocNo();
+      rec.meta.rev = String(Number(rec.meta.rev) || 0);
+      if (!trim(rec.meta.taskName)) throw new Error('작업명을 입력해 주세요.');
+      if (!rec.items.length) throw new Error('3단계 분석표에 최소 1행을 입력해 주세요.');
+
+      if ($('svThumbs').checked && state.photos.length) {
+        rec.media = await collectMedia();
+      } else if (state.current) {
+        rec.media = state.current.media || [];
+      } else {
+        rec.media = [];
+      }
+
+      var mode = state.saveMode || (state.current ? 'overwrite' : 'insert');
+      if (mode === 'revision' && state.current) {
+        rec.meta.rev = String((Number(state.current.meta.rev) || 0) + 1);
+        rec.sourceDocId = state.current.id;
+        rec.id = null;
+      } else if (mode === 'copy' && state.current) {
+        await ensureDocsLoaded();
+        rec.meta.docNo = nextDocNo(state.docs);
+        rec.meta.rev = '0';
+        rec.sourceDocId = state.current.id;
+        rec.id = null;
+      }
+
+      var saved = await saveDoc(rec, (mode === 'overwrite' && state.current) ? 'update' : 'insert');
+      state.current = saved;
+      $('fDocNo').value = saved.meta.docNo;
+      $('fRev').value = String(saved.meta.rev);
+      $('svDocNo').value = saved.meta.docNo;
+      $('svRev').textContent = String(saved.meta.rev);
+      if (saved.status === 'reviewed' && $('chkReviewed')) {
+        $('chkReviewed').checked = true;
+        syncOutputButtons();
+      }
+      state.saveMode = 'overwrite';
+      renderSaveModes();
+      paintSaveState();
+      paintRefBanner();
+      await loadDocs();
+      renderHistory();
+      paintReco();
+      renderSimilar();
+      if (hint) hint.textContent = '';
+      toast((saved.status === 'reviewed' ? '검토완료로 ' : '임시저장으로 ') +
+        '저장했습니다 — ' + saved.meta.docNo + ' Rev ' + saved.meta.rev +
+        (saved.origin === 'local' ? ' (이 브라우저)' : ' (서버)'), 'ok');
+    } catch (e) {
+      var msg = (e && e.message) ? e.message : String(e);
+      if (/duplicate key|unique|이미 존재/i.test(msg)) {
+        msg = '같은 Doc No.·Rev 문서가 이미 있습니다. 「새 개정판」으로 저장하거나 Doc No.를 바꿔 주세요.';
+      }
+      if (hint) hint.textContent = '저장하지 못했습니다: ' + msg;
+      toast('저장 실패: ' + msg, 'err');
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  /* --------------------------------------------------------- 문서 열기·복제 */
+  function openRecord(rec) {
+    var doc = docFromRec(rec);
+    fillForm(doc.meta);
+    state.doc = doc;
+    state.appliedLevel = rec.detailLevel || 'simple';
+    state.detailLevel = rec.detailLevel === 'detailed' ? 'detailed' : 'simple';
+    saveMode(rec.detailLevel === 'detailed' ? 'detailed' : 'simple');
+    state.edited = false;
+    state.current = rec;
+    state.reference = null;
+    state.ai = { model: '', ms: 0, observed: [], needCheck: [] };
+    $('secResult').classList.remove('hidden');
+    $('chkReviewed').checked = rec.status === 'reviewed';
+    renderPhotoRefs(rec.media || []);
+    renderNotes(); renderFlow(); renderPhases(); renderPreview();
+    paintMode(); paintSaveState(); paintRefBanner(); syncOutputButtons();
+    var p = $('savePanel'); if (p) p.classList.add('hidden');
+    setView('new');
+    var sec = $('secResult');
+    if (sec && sec.scrollIntoView) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    toast(rec.meta.docNo + ' Rev ' + rec.meta.rev + ' 문서를 열었습니다.', 'ok');
+  }
+
+  function loadAsNew(rec) {
+    var doc = docFromRec(rec);
+    doc.meta.docNo = nextDocNo(state.docs || []);
+    doc.meta.rev = '0';
+    fillForm(doc.meta);
+    state.doc = doc;
+    state.appliedLevel = rec.detailLevel || 'simple';
+    state.current = null;
+    state.edited = true;
+    state.reference = { sourceId: rec.id, docNo: rec.meta.docNo, rev: rec.meta.rev };
+    state.ai = { model: '', ms: 0, observed: [], needCheck: [] };
+    $('secResult').classList.remove('hidden');
+    $('chkReviewed').checked = false;
+    renderPhotoRefs(rec.media || []);
+    renderNotes(); renderFlow(); renderPhases(); renderPreview();
+    paintMode(); paintSaveState(); paintRefBanner(); syncOutputButtons();
+    var p = $('savePanel'); if (p) p.classList.add('hidden');
+    setView('new');
+    var sec = $('secResult');
+    if (sec && sec.scrollIntoView) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    toast('참고본을 새 JSA로 불러왔습니다. 현장 조건에 맞게 고친 뒤 저장하세요.', 'ok');
+  }
+
+  /* ============================================ 8) 유사도 (키워드 기반)
+     형태소 분석기 없이 동작하도록 토큰 부분일치 + 필드 가중치로 계산한다.
+     작업명 3 · 공정 2 · 설비 2 (같은 단어가 본문 어디에든 있으면 1 보조)
+  ========================================================================= */
+  function normText(s) {
+    return String(s == null ? '' : s).toLowerCase()
+      .replace(/[^0-9a-z가-힣]+/g, ' ').replace(/\s+/g, ' ').trim();
+  }
+  function tokensOf(s) {
+    var words = normText(s).split(' ').filter(function (w) { return w.length >= 2; });
+    var seen = {}, out = [];
+    words.forEach(function (w) {
+      if (!seen[w]) { seen[w] = 1; out.push(w); }
+    });
+    return out;
+  }
+  function docSearchText(rec) {
+    var m = rec.meta || {};
+    var items = (rec.items || []).map(function (it) {
+      return [it.task, it.hazard, it.measure].join(' ');
+    }).join(' ');
+    return [m.taskName, m.process, m.equipment, m.taskSummary, m.site, m.dept, (rec.flow || []).join(' '), items].join(' ');
+  }
+  function scoreSimilar(q, rec) {
+    var qTask = tokensOf(q.task), qProc = tokensOf(q.process), qEq = tokensOf(q.equipment);
+    var m = rec.meta || {};
+    var all = normText(docSearchText(rec));
+    var checks = [
+      { list: qTask, text: normText(m.taskName), w: 3 },
+      { list: qTask, text: all, w: 1 },
+      { list: qProc, text: normText(m.process), w: 2 },
+      { list: qEq, text: normText(m.equipment), w: 2 }
+    ];
+    var got = 0, max = 0;
+    checks.forEach(function (c) {
+      if (!c.list.length) return;
+      max += c.w;
+      var n = 0;
+      c.list.forEach(function (tok) { if (c.text.indexOf(tok) >= 0) n++; });
+      got += c.w * (n / c.list.length);
+    });
+    if (!max) return 0;
+    return Math.round((got / max) * 100);
+  }
+  function similarList(q, excludeId) {
+    return (state.docs || [])
+      .filter(function (d) { return d.id !== excludeId; })
+      .map(function (d) { return { rec: d, score: scoreSimilar(q, d) }; })
+      .filter(function (x) { return x.score >= 15; })
+      .sort(function (a, b) { return b.score - a.score; })
+      .slice(0, 10);
+  }
+
+  /* --------------------------------------------------------- 카드 렌더러 */
+  function badgeList(rec) {
+    var lv = MODES[rec.detailLevel] || MODES.simple;
+    var out = '';
+    out += '<span class="chip bg-white border border-slate-300 text-slate-700 mono">' + esc((rec.meta && rec.meta.docNo) || '') + '</span>';
+    out += '<span class="chip bg-slate-100 text-slate-600">Rev ' + esc(String((rec.meta && rec.meta.rev) || 0)) + '</span>';
+    out += rec.status === 'reviewed'
+      ? '<span class="chip bg-emerald-100 text-emerald-700">검토완료</span>'
+      : '<span class="chip bg-amber-100 text-amber-800">임시저장</span>';
+    out += '<span class="chip bg-amber-50 text-amber-700 border border-amber-200">' + lv.chip + '</span>';
+    out += rec.origin === 'local'
+      ? '<span class="chip bg-slate-100 text-slate-500">이 브라우저</span>'
+      : '<span class="chip bg-sky-50 text-sky-700 border border-sky-200">서버</span>';
+    if (rec.sourceDocId) out += '<span class="chip bg-orange-50 text-orange-700 border border-orange-200">참고·개정</span>';
+    if ((rec.media || []).length) out += '<span class="chip bg-slate-100 text-slate-500">사진 ' + rec.media.length + '장</span>';
+    return out;
+  }
+  function metaLine(rec) {
+    var m = rec.meta || {};
+    var parts = [m.date, m.site, m.process, m.equipment].filter(function (x) { return trim(x); });
+    var t = parts.join(' · ');
+    if (rec.updatedAt) {
+      var d = new Date(rec.updatedAt);
+      if (!isNaN(d)) t += (t ? ' · ' : '') + '수정 ' + d.toLocaleDateString('ko-KR');
+    }
+    return t;
+  }
+  function historyCard(rec) {
+    return '<div class="rounded-xl border border-slate-200 bg-white p-3 flex flex-col sm:flex-row sm:items-start gap-2.5">' +
+      '<div class="min-w-0 flex-1">' +
+        '<div class="flex flex-wrap items-center gap-1.5 mb-1">' + badgeList(rec) + '</div>' +
+        '<p class="text-[13px] font-bold truncate">' + esc((rec.meta && rec.meta.taskName) || '(작업명 없음)') + '</p>' +
+        '<p class="text-[11px] text-slate-500 truncate">' + esc(metaLine(rec)) + '</p>' +
+      '</div>' +
+      '<div class="flex flex-wrap gap-1.5 shrink-0">' +
+        '<button type="button" data-act="open" data-id="' + esc(rec.id) + '" class="px-2.5 py-1.5 rounded-lg bg-navy-900 hover:bg-navy-800 text-white text-[11.5px] font-bold">열기</button>' +
+        '<button type="button" data-act="xlsx" data-id="' + esc(rec.id) + '" class="px-2.5 py-1.5 rounded-lg bg-white border border-emerald-600 text-emerald-700 hover:bg-emerald-50 text-[11.5px] font-bold">Excel</button>' +
+        '<button type="button" data-act="pdf" data-id="' + esc(rec.id) + '" class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 text-[11.5px] font-bold">PDF</button>' +
+        '<button type="button" data-act="dup" data-id="' + esc(rec.id) + '" class="px-2.5 py-1.5 rounded-lg bg-amber-50 border border-amber-300 text-amber-800 hover:bg-amber-100 text-[11.5px] font-bold">복제</button>' +
+        '<button type="button" data-act="del" data-id="' + esc(rec.id) + '" class="px-2.5 py-1.5 rounded-lg bg-white border border-rose-200 text-rose-600 hover:bg-rose-50 text-[11.5px] font-bold">삭제</button>' +
+      '</div></div>';
+  }
+  function matchCard(rec, score) {
+    return '<div class="min-w-0 rounded-xl border border-slate-200 bg-white p-3">' +
+      '<div class="flex items-center justify-between gap-2 mb-1">' +
+        '<div class="flex flex-wrap items-center gap-1.5">' + badgeList(rec) + '</div>' +
+        '<span class="chip bg-orange-100 text-orange-700 shrink-0">유사도 ' + score + '%</span>' +
+      '</div>' +
+      '<p class="text-[13px] font-bold truncate">' + esc((rec.meta && rec.meta.taskName) || '(작업명 없음)') + '</p>' +
+      '<p class="text-[11px] text-slate-500 truncate">' + esc(metaLine(rec)) + '</p>' +
+      '<div class="mt-2 flex flex-wrap gap-1.5">' +
+        '<button type="button" data-act="preview" data-id="' + esc(rec.id) + '" class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 text-[11.5px] font-bold">미리보기</button>' +
+        '<button type="button" data-act="dup" data-id="' + esc(rec.id) + '" class="px-2.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-[11.5px] font-bold">참고용으로 불러오기</button>' +
+      '</div></div>';
+  }
+
+  /* ------------------------------------------------------- ② 과거 조회 목록 */
+  function renderHistory() {
+    var box = $('histList');
+    if (!box) return;
+    var q = normText($('histQ') ? $('histQ').value : '');
+    var st = $('histStatus') ? $('histStatus').value : '';
+    var lv = $('histMode') ? $('histMode').value : '';
+    var docs = state.docs || [];
+    var rows = docs.filter(function (d) {
+      if (st && d.status !== st) return false;
+      if (lv && d.detailLevel !== lv) return false;
+      if (!q) return true;
+      var hay = normText([
+        (d.meta && d.meta.docNo), (d.meta && d.meta.taskName), (d.meta && d.meta.process),
+        (d.meta && d.meta.equipment), (d.meta && d.meta.site), (d.meta && d.meta.date),
+        (d.meta && d.meta.dept), (d.meta && d.meta.owner), (d.items || []).map(function (it) { return it.task; }).join(' ')
+      ].join(' '));
+      return hay.indexOf(q) >= 0;
+    });
+    var cnt = $('histCount');
+    if (cnt) {
+      cnt.textContent = '전체 ' + docs.length + '건 · 조건에 맞는 문서 ' + rows.length + '건' +
+        (session ? '' : ' · 게스트(이 브라우저) 저장') + (q ? ' · 검색어 “' + q + '”' : '');
+    }
+    if (!rows.length) {
+      setHtml(box, '<div class="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center">' +
+        '<p class="text-[12.5px] font-bold text-slate-600">' + (docs.length ? '조건에 맞는 JSA가 없습니다.' : '아직 저장된 JSA가 없습니다.') + '</p>' +
+        '<p class="text-[11.5px] text-slate-500 mt-1">' + (docs.length ? '검색어나 필터를 바꿔 보세요.' : '① 신규 JSA 작성에서 초안을 만들고 「💾 JSA 저장」을 눌러 보세요.') + '</p></div>');
+      return;
+    }
+    setHtml(box, rows.map(historyCard).join(''));
+  }
+
+  /* --------------------------------------------------------- ③ 유사 참고 목록 */
+  function renderSimilar() {
+    var box = $('simList');
+    if (!box) return;
+    var q = {
+      task: $('simTask') ? $('simTask').value : '',
+      process: $('simProcess') ? $('simProcess').value : '',
+      equipment: $('simEquip') ? $('simEquip').value : ''
+    };
+    var hasQ = trim(q.task).length >= 2 || trim(q.process).length >= 2 || trim(q.equipment).length >= 2;
+    var cnt = $('simCount');
+    if (!hasQ) {
+      if (cnt) cnt.textContent = '작업명·공정·설비 중 하나를 2자 이상 입력해 주세요. (저장된 문서 ' + (state.docs || []).length + '건)';
+      box.innerHTML = '';
+      return;
+    }
+    var list = similarList(q, null);
+    if (cnt) cnt.textContent = list.length ? '비슷한 JSA ' + list.length + '건 (유사도 15% 이상)' : '비슷한 JSA가 없습니다.';
+    setHtml(box, list.length
+      ? list.map(function (x) { return matchCard(x.rec, x.score); }).join('')
+      : '<div class="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center text-[12px] text-slate-500">조건에 맞는 과거 JSA가 없습니다. 작업명을 더 짧게(예: “컨베이어 청소”) 입력해 보세요.</div>');
+  }
+
+  /* --------------------------------------- 신규 작성 화면의 실시간 추천 패널 */
+  var scheduleReco = debounce(function () { paintReco(); }, 450);
+  async function paintReco() {
+    var panel = $('recoPanel'), box = $('recoList'), cnt = $('recoCount');
+    if (!panel || !box) return;
+    var q = {
+      task: $('fTaskName') ? $('fTaskName').value : '',
+      process: $('fProcess') ? $('fProcess').value : '',
+      equipment: $('fEquipment') ? $('fEquipment').value : ''
+    };
+    var hasQ = trim(q.task).length >= 2 || trim(q.process).length >= 2 || trim(q.equipment).length >= 2;
+    if (!hasQ) { panel.classList.add('hidden'); box.innerHTML = ''; return; }
+    await ensureDocsLoaded();
+    var list = similarList(q, (state.current && state.current.id) || null).slice(0, 3);
+    panel.classList.remove('hidden');
+    if (cnt) cnt.textContent = list.length ? '상위 ' + list.length + '건' : '';
+    if (!list.length) {
+      setHtml(box, '<p class="sm:col-span-2 lg:col-span-3 text-[11.5px] text-slate-500 rounded-xl border border-dashed border-slate-300 bg-slate-50 p-3">' +
+        '입력한 조건과 비슷한 과거 JSA가 아직 없습니다. 이 작업을 저장해 두면 다음에 자동으로 추천됩니다.</p>');
+      return;
+    }
+    setHtml(box, list.map(function (x) { return matchCard(x.rec, x.score); }).join(''));
+  }
+
+  /* ------------------------------------------------------------- 미리보기 모달 */
+  function closeModal() {
+    var m = $('jsaModal');
+    if (m) m.classList.add('hidden');
+  }
+  function openPreview(rec) {
+    var m = $('jsaModal');
+    if (!m) return;
+    var doc = docFromRec(rec);
+    var meta = rec.meta || {};
+    var v = itemValues(doc);
+    $('jsaModalTitle').textContent = (meta.docNo || '') + ' Rev ' + (meta.rev || 0) + ' — ' + (meta.taskName || '');
+    $('jsaModalSub').textContent = [meta.date, meta.site, meta.process, meta.equipment,
+      (rec.status === 'reviewed' ? '검토완료' : '임시저장')].filter(function (x) { return trim(x); }).join(' · ');
+
+    var html = '';
+    html += '<div class="mb-3"><p class="text-[11.5px] font-bold text-slate-700 mb-1">작업개요</p>' +
+      '<p class="text-[12px] leading-relaxed text-slate-700 whitespace-pre-wrap">' + esc(trim(meta.taskSummary) || '—') + '</p></div>';
+    html += '<div class="mb-3"><p class="text-[11.5px] font-bold text-slate-700 mb-1">작업 Flow</p>' +
+      (v.flow ? '<p class="text-[12px] leading-relaxed text-slate-700 whitespace-pre-wrap">' + nl2br(v.flow) + '</p>' : '<p class="text-[11.5px] text-slate-400">—</p>') + '</div>';
+
+    var rowsHtml = '';
+    doc.phases.forEach(function (ph) {
+      var rows = (ph.rows || []).filter(function (r) { return trim(r.task) || trim(r.hazard) || trim(r.measure); });
+      rows.forEach(function (r, i) {
+        rowsHtml += '<tr class="border-t border-slate-200 align-top">' +
+          (i === 0 ? '<td class="p-1.5 font-bold text-slate-700 whitespace-nowrap bg-slate-50" rowspan="' + rows.length + '">' + esc(ph.phase) + '</td>' : '') +
+          '<td class="p-1.5">' + nl2br(r.task) + '</td>' +
+          '<td class="p-1.5">' + nl2br(r.hazard) + '</td>' +
+          '<td class="p-1.5">' + nl2br(r.measure) + '</td></tr>';
+      });
+    });
+    html += '<div class="mb-3"><p class="text-[11.5px] font-bold text-slate-700 mb-1">3단계 분석표</p>' +
+      (rowsHtml
+        ? '<div class="overflow-x-auto rounded-lg border border-slate-200"><table class="w-full text-[11.5px] border-collapse">' +
+          '<thead><tr class="bg-slate-100 text-slate-600"><th class="p-1.5 text-left font-bold">구분</th><th class="p-1.5 text-left font-bold">작업 내용</th><th class="p-1.5 text-left font-bold">위험 요소</th><th class="p-1.5 text-left font-bold">안전 대책</th></tr></thead><tbody>' +
+          rowsHtml + '</tbody></table></div>'
+        : '<p class="text-[11.5px] text-slate-400">—</p>') + '</div>';
+
+    var thumbs = (rec.media || []).filter(function (x) { return x && x.thumb; });
+    if (thumbs.length) {
+      html += '<div><p class="text-[11.5px] font-bold text-slate-700 mb-1">참고 사진(경량 썸네일 ' + thumbs.length + '장)</p><div class="flex flex-wrap gap-1.5">' +
+        thumbs.map(function (t) {
+          return '<img src="' + t.thumb + '" alt="' + esc(t.name || '참고 사진') + '" class="w-24 h-20 object-cover rounded-lg border border-slate-200">';
+        }).join('') + '</div></div>';
+    }
+    $('jsaModalBody').innerHTML = html;
+
+    $('jsaModalFoot').innerHTML =
+      '<button type="button" id="mClose" class="px-3 py-2 rounded-xl bg-white border border-slate-300 text-slate-700 font-bold text-[12px]">닫기</button>' +
+      '<button type="button" id="mDup" class="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-[12px]">참고용으로 불러와 새 JSA 작성</button>';
+    $('mClose').addEventListener('click', closeModal);
+    $('mDup').addEventListener('click', function () { closeModal(); loadAsNew(rec); });
+    m.classList.remove('hidden');
+  }
+
+  /* --------------------------------------------------------------- 탭 전환 */
+  function setView(v) {
+    state.view = v;
+    var map = { new: 'viewNew', history: 'viewHistory', similar: 'viewSimilar' };
+    Object.keys(map).forEach(function (k) {
+      var el = $(map[k]);
+      if (el) el.classList.toggle('hidden', k !== v);
+    });
+    document.querySelectorAll('#tabBar [data-tab]').forEach(function (b) {
+      var on = b.getAttribute('data-tab') === v;
+      b.classList.toggle('is-on', on);
+      b.classList.toggle('ring-2', on);
+      b.classList.toggle('ring-amber-500', on);
+      b.classList.toggle('bg-amber-50/40', on);
+    });
+    if (v === 'history') { ensureDocsLoaded(true).then(renderHistory); }
+    if (v === 'similar') { ensureDocsLoaded().then(function () { renderSimilar(); }); }
+    try { if (window.history && history.replaceState) history.replaceState(null, '', '#' + v); } catch (e) { /* ignore */ }
+    if (v !== 'new' && window.scrollTo) window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  /* --------------------------------------------------- 목록 카드 동작 위임 */
+  function bindCardActions(container) {
+    if (!container) return;
+    container.addEventListener('click', function (ev) {
+      var btn = ev.target && ev.target.closest ? ev.target.closest('[data-act]') : null;
+      if (!btn || !container.contains(btn)) return;
+      var rec = findRec(btn.getAttribute('data-id'));
+      if (!rec) return;
+      var act = btn.getAttribute('data-act');
+      if (act === 'open') openRecord(rec);
+      else if (act === 'xlsx') exportRecXlsx(rec);
+      else if (act === 'pdf') printRec(rec);
+      else if (act === 'dup') loadAsNew(rec);
+      else if (act === 'preview') openPreview(rec);
+      else if (act === 'del') {
+        var label = (rec.meta && rec.meta.docNo) || '';
+        if (!window.confirm(label + ' Rev ' + ((rec.meta && rec.meta.rev) || 0) + ' 문서를 삭제할까요?\n삭제하면 되돌릴 수 없습니다.')) return;
+        deleteRec(rec).then(function () {
+          renderHistory(); paintReco(); renderSimilar();
+          toast('삭제했습니다.', 'ok');
+        }).catch(function (e) {
+          toast('삭제 실패: ' + ((e && e.message) || e), 'err');
+        });
+      }
+    });
+  }
+
+  /* ----------------------------------------------------------------- 초기화 */
+  function initPhase2() {
+    document.querySelectorAll('#tabBar [data-tab]').forEach(function (b) {
+      b.addEventListener('click', function () { setView(b.getAttribute('data-tab')); });
+    });
+
+    /* 저장 */
+    ['btnSave', 'btnSave2'].forEach(function (id) {
+      var b = $(id);
+      if (b) b.addEventListener('click', function () { openSavePanel(true); });
+    });
+    if ($('btnSaveClose')) $('btnSaveClose').addEventListener('click', function () { $('savePanel').classList.add('hidden'); });
+    if ($('btnSaveGo')) $('btnSaveGo').addEventListener('click', doSave);
+    if ($('svDocNo')) {
+      $('svDocNo').addEventListener('input', function () {
+        if ($('fDocNo')) $('fDocNo').value = $('svDocNo').value;
+      });
+    }
+
+    /* 과거 조회 */
+    bindCardActions($('histList'));
+    ['histQ', 'histStatus', 'histMode'].forEach(function (id) {
+      var el = $(id);
+      if (!el) return;
+      el.addEventListener('input', renderHistory);
+      el.addEventListener('change', renderHistory);
+    });
+    if ($('btnHistReload')) {
+      $('btnHistReload').addEventListener('click', function () {
+        state.docsLoaded = false;
+        loadDocs().then(function () { renderHistory(); paintReco(); renderSimilar(); toast('목록을 새로 고쳤습니다.', 'ok'); });
+      });
+    }
+
+    /* 유사 참고 */
+    bindCardActions($('simList'));
+    bindCardActions($('recoList'));
+    ['simTask', 'simProcess', 'simEquip'].forEach(function (id) {
+      var el = $(id);
+      if (el) { el.addEventListener('input', debounce(renderSimilar, 350)); el.addEventListener('change', renderSimilar); }
+    });
+    if ($('btnSimSearch')) $('btnSimSearch').addEventListener('click', function () { ensureDocsLoaded().then(renderSimilar); });
+    if ($('btnRecoFind')) $('btnRecoFind').addEventListener('click', function () { ensureDocsLoaded(true).then(paintReco); });
+
+    /* 신규 작성: 작업명·공정·설비 입력 → 실시간 추천 */
+    ['fTaskName', 'fProcess', 'fEquipment'].forEach(function (id) {
+      var el = $(id);
+      if (el) el.addEventListener('input', scheduleReco);
+    });
+
+    /* 모달 */
+    if ($('jsaModalClose')) $('jsaModalClose').addEventListener('click', closeModal);
+    if ($('jsaModal')) {
+      $('jsaModal').addEventListener('click', function (ev) { if (ev.target === $('jsaModal')) closeModal(); });
+    }
+    document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') closeModal(); });
+
+    /* 저장소(로그인 상태) 확인 → 목록 로드 */
+    refreshSession()
+      .then(function () { return loadDocs(); })
+      .then(function () {
+        if ($('fDocNo') && !trim($('fDocNo').value)) $('fDocNo').placeholder = nextDocNo(state.docs);
+        paintSaveState();
+        renderHistory();
+        paintReco();
+        renderSimilar();
+
+        /* 게시판에서 로그인/로그아웃하면 이 화면도 따라간다 */
+        if (sb && sb.auth && sb.auth.onAuthStateChange) {
+          try {
+            sb.auth.onAuthStateChange(function () {
+              setTimeout(function () {
+                refreshSession().then(loadDocs).then(function () {
+                  renderHistory(); paintReco(); renderSimilar(); paintSaveState();
+                });
+              }, 0);
+            });
+          } catch (e) { /* ignore */ }
+        }
+      });
+
+    /* 해시로 바로 열기(#history / #similar) */
+    var hash = (location.hash || '').replace('#', '');
+    if (hash === 'history' || hash === 'similar') setView(hash);
+  }
+
+  /* ================================================================= 9) 초기화 */
   function init() {
     if (!$('fDate')) return;
     $('fDate').value = todayISO();
@@ -1178,17 +2200,11 @@
       });
     });
 
-    /* 메뉴 카드: phase 1 이외는 안내만 */
-    document.querySelectorAll('[data-feature]').forEach(function (b) {
-      if (b.getAttribute('data-feature') !== 'new') {
-        b.addEventListener('click', function () { toast('이 기능은 다음 단계(Phase 2~)에서 열립니다.'); });
-      }
-    });
-
     /* 첫 진입 안내 */
     if (!state.doc) setTimeout(function () { toast('작업명을 입력하고 사진을 올리면 AI 초안이 만들어집니다.'); }, 900);
 
     paintMode();
+    initPhase2();
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

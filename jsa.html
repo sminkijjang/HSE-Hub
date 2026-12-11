@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>AI JSA Management — HSE Insight Hub</title>
-<meta name="description" content="현장 사진과 작업정보로 작업 Flow와 3단계(작업전·작업시·작업종료 후) 위험요인·안전대책을 만들고, 간단(A4 1장 요약)·상세(세부 Flow·정밀 대책) 버전을 골라 회사 표준 Job Safety Analysis 양식(12열)으로 Excel·PDF 출력합니다.">
+<meta name="description" content="현장 사진과 작업정보로 작업 Flow와 3단계(작업전·작업시·작업종료 후) 위험요인·안전대책을 만들고, 간단(A4 1장 요약)·상세(세부 Flow·정밀 대책) 버전을 골라 회사 표준 Job Safety Analysis 양식(12열)으로 Excel·PDF 출력합니다. 작성한 JSA는 저장·검색·복제하고 유사 사례를 참고할 수 있습니다.">
 <meta name="robots" content="index,follow">
 <meta name="theme-color" content="#0F172A">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230F172A'/%3E%3Cpath d='M16 6l8 3v7c0 5-3.4 8.6-8 10-4.6-1.4-8-5-8-10V9l8-3z' fill='%23F59E0B'/%3E%3Cpath d='M11.5 16.2l3.1 3.1 6-6' fill='none' stroke='%230F172A' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
@@ -37,6 +37,11 @@ tailwind.config = {
   .lbl { display:block; font-size:.6875rem; font-weight:700; color:#475569; margin-bottom:.25rem; letter-spacing:-.01em; }
   .card { background:#fff; border:1px solid #E2E8F0; border-radius:1rem; box-shadow:0 1px 2px rgba(15,23,42,.04); }
   .chip { display:inline-flex; align-items:center; gap:.25rem; padding:.15rem .5rem; border-radius:999px; font-size:.6875rem; font-weight:700; }
+
+  /* ---------- 상단 기능 탭 (Phase 2에서 ②③ 활성화) ---------- */
+  .tab-btn { text-align:left; transition:box-shadow .15s, border-color .15s, background .15s; }
+  .tab-btn:not([disabled]):hover { border-color:#F59E0B; }
+  .tab-btn[disabled] { cursor:default; }
 
   /* ---------- 작성 모드(간단/상세) 선택 카드 ---------- */
   .mode-btn { text-align:left; border:1px solid #CBD5E1; background:#fff; border-radius:.75rem; padding:.5rem .625rem; transition:border-color .15s, background .15s, box-shadow .15s; }
@@ -100,7 +105,7 @@ tailwind.config = {
             <span class="text-lg font-bold tracking-tight truncate">HSE Insight Hub</span>
             <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/30">AI JSA</span>
           </div>
-          <p class="text-[11px] text-slate-400 truncate">AI Integrated HSE &amp; JSA Management — Phase 1</p>
+          <p class="text-[11px] text-slate-400 truncate">AI Integrated HSE &amp; JSA Management — Phase 2</p>
         </div>
       </a>
       <div class="flex items-center gap-2">
@@ -115,10 +120,10 @@ tailwind.config = {
 
 <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
 
-  <!-- ================= 기능 메뉴 (명세서 2장 5개) ================= -->
-  <section aria-label="AI JSA 기능" class="mb-6">
-    <div class="grid grid-cols-2 lg:grid-cols-5 gap-2.5">
-      <button type="button" data-feature="new" class="text-left card p-3 sm:p-3.5 ring-2 ring-amber-500 bg-amber-50/40">
+  <!-- ================= 기능 메뉴 : ① 신규 ② 과거 조회 ③ 유사 참고 활성 · ④⑤ 예정 ================= -->
+  <section aria-label="AI JSA 기능" class="mb-4">
+    <div id="tabBar" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
+      <button type="button" data-tab="new" class="tab-btn is-on text-left card p-3 sm:p-3.5">
         <div class="flex items-center gap-2 mb-1">
           <span class="w-6 h-6 rounded-lg bg-amber-500 text-white text-[11px] font-black flex items-center justify-center">1</span>
           <span class="text-[12.5px] font-bold">신규 JSA 자동 작성</span>
@@ -126,230 +131,369 @@ tailwind.config = {
         <p class="text-[11px] text-slate-500 leading-snug">작업정보 + 현장 사진 → 작업 Flow·위험요인·안전대책</p>
         <span class="chip mt-1.5 bg-emerald-100 text-emerald-700">사용 가능</span>
       </button>
-      <div class="card p-3 sm:p-3.5 opacity-75">
+      <button type="button" data-tab="history" class="tab-btn text-left card p-3 sm:p-3.5">
         <div class="flex items-center gap-2 mb-1">
-          <span class="w-6 h-6 rounded-lg bg-slate-200 text-slate-500 text-[11px] font-black flex items-center justify-center">2</span>
-          <span class="text-[12.5px] font-bold text-slate-600">기존 JSA AI Upgrade</span>
+          <span class="w-6 h-6 rounded-lg bg-navy-900 text-white text-[11px] font-black flex items-center justify-center">2</span>
+          <span class="text-[12.5px] font-bold">과거 JSA 조회</span>
         </div>
-        <p class="text-[11px] text-slate-400 leading-snug">기존 JSA를 올려 누락·미흡 항목 개선</p>
-        <span class="chip mt-1.5 bg-slate-100 text-slate-500">Phase 2 예정</span>
-      </div>
-      <div class="card p-3 sm:p-3.5 opacity-75">
+        <p class="text-[11px] text-slate-500 leading-snug">저장한 JSA 검색·필터·열기·복제·삭제</p>
+        <span class="chip mt-1.5 bg-amber-100 text-amber-800">NEW</span>
+      </button>
+      <button type="button" data-tab="similar" class="tab-btn text-left card p-3 sm:p-3.5">
         <div class="flex items-center gap-2 mb-1">
-          <span class="w-6 h-6 rounded-lg bg-slate-200 text-slate-500 text-[11px] font-black flex items-center justify-center">3</span>
-          <span class="text-[12.5px] font-bold text-slate-600">다중 파일 통합 분석</span>
+          <span class="w-6 h-6 rounded-lg bg-navy-900 text-white text-[11px] font-black flex items-center justify-center">3</span>
+          <span class="text-[12.5px] font-bold">유사 JSA 참고</span>
         </div>
-        <p class="text-[11px] text-slate-400 leading-snug">PDF·Excel·Word·HWP 등 문서 통합 분석</p>
-        <span class="chip mt-1.5 bg-slate-100 text-slate-500">Phase 3 예정</span>
-      </div>
-      <div class="card p-3 sm:p-3.5 opacity-75">
+        <p class="text-[11px] text-slate-500 leading-snug">작업명·공정·설비로 비슷한 사례 찾기</p>
+        <span class="chip mt-1.5 bg-amber-100 text-amber-800">NEW</span>
+      </button>
+      <div class="card p-3 sm:p-3.5 opacity-70">
         <div class="flex items-center gap-2 mb-1">
           <span class="w-6 h-6 rounded-lg bg-slate-200 text-slate-500 text-[11px] font-black flex items-center justify-center">4</span>
-          <span class="text-[12.5px] font-bold text-slate-600">AI Video 안전분석</span>
+          <span class="text-[12.5px] font-bold text-slate-600">기존 JSA AI Upgrade</span>
         </div>
-        <p class="text-[11px] text-slate-400 leading-snug">작업 영상 시간대별 위험요인 분석</p>
-        <span class="chip mt-1.5 bg-slate-100 text-slate-500">Phase 4 예정</span>
+        <p class="text-[11px] text-slate-400 leading-snug">PDF·Excel·Word·HWP 문서 통합 분석</p>
+        <span class="chip mt-1.5 bg-slate-100 text-slate-500">Phase 3 예정</span>
       </div>
-      <div class="card p-3 sm:p-3.5 opacity-75">
+      <div class="card p-3 sm:p-3.5 opacity-70">
         <div class="flex items-center gap-2 mb-1">
           <span class="w-6 h-6 rounded-lg bg-slate-200 text-slate-500 text-[11px] font-black flex items-center justify-center">5</span>
-          <span class="text-[12.5px] font-bold text-slate-600">JSA 이력 및 관리</span>
+          <span class="text-[12.5px] font-bold text-slate-600">AI Video · 이력 관리</span>
         </div>
-        <p class="text-[11px] text-slate-400 leading-snug">버전·승인 이력·검색·대시보드</p>
-        <span class="chip mt-1.5 bg-slate-100 text-slate-500">Phase 5 예정</span>
+        <p class="text-[11px] text-slate-400 leading-snug">영상 안전분석 · 승인 워크플로 대시보드</p>
+        <span class="chip mt-1.5 bg-slate-100 text-slate-500">Phase 4·5 예정</span>
       </div>
     </div>
   </section>
 
-  <!-- ================= 1. 작업정보 입력 ================= -->
-  <section id="secInput" class="card p-4 sm:p-5 mb-5">
-    <div class="flex items-start justify-between gap-3 mb-3">
-      <div>
-        <h2 class="text-base font-bold flex items-center gap-2">
-          <span class="w-6 h-6 rounded-lg bg-navy-900 text-white text-[11px] font-black flex items-center justify-center">1</span>
-          작업정보 입력
-        </h2>
-        <p class="text-[11.5px] text-slate-500 mt-0.5">작업명만 있으면 AI 분석이 가능합니다. 나머지는 비워 두어도 사진에서 확인되는 범위로 초안을 만듭니다.</p>
-      </div>
-      <span class="chip bg-amber-50 text-amber-700 border border-amber-200 shrink-0">* 작업명 필수</span>
-    </div>
+  <!-- 저장소 상태 (로그인 = Supabase DB / 게스트 = 브라우저) -->
+  <div id="storageBar" class="mb-5 flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2">
+    <span id="storageDot" class="w-2 h-2 rounded-full bg-slate-300 shrink-0"></span>
+    <span id="storageText" class="text-[11.5px] text-slate-600">저장소 확인 중…</span>
+    <a id="storageLink" href="index.html#board" class="ml-auto text-[11.5px] font-bold text-amber-700 hover:underline hidden">게시판에서 로그인 →</a>
+  </div>
 
-    <!-- 작성 모드: 결과의 깊이를 정한다 (한 번 골라 두면 다음 방문에도 유지) -->
-    <div class="rounded-2xl border border-slate-200 bg-slate-50 p-2.5 sm:p-3 mb-3">
-      <div class="flex flex-wrap items-baseline justify-between gap-1 mb-1.5">
-        <p class="text-[12px] font-bold text-slate-700">작성 모드 선택 <span class="text-[10.5px] font-medium text-slate-400">— AI가 만드는 결과의 깊이</span></p>
-        <p class="text-[10.5px] text-slate-400">결과 화면에서 원클릭으로 바꿔 다시 만들 수 있습니다</p>
-      </div>
-      <div id="modeSelect" class="grid grid-cols-1 sm:grid-cols-2 gap-2" role="radiogroup" aria-label="작성 모드">
-        <button type="button" data-mode="simple" role="radio" aria-checked="true" class="mode-btn">
-          <span class="mode-name">⚡ 간단 버전</span>
-          <span class="mode-desc">핵심 요약 · A4 1장용 — TBM·일반작업·일상 점검</span>
-        </button>
-        <button type="button" data-mode="detailed" role="radio" aria-checked="false" class="mode-btn">
-          <span class="mode-name">📋 상세 버전</span>
-          <span class="mode-desc">세부 Flow · 정밀 대책 — 허가서 첨부·위험작업·교육용</span>
-        </button>
-      </div>
-      <p id="modeHint" class="mt-1.5 text-[11px] leading-relaxed text-slate-500"></p>
-    </div>
+  <!-- ============================================================ ① 신규 JSA 작성 -->
+  <div id="viewNew">
 
-    <div class="grid grid-cols-2 md:grid-cols-4 gap-2.5">
-      <div><label class="lbl" for="fDate">작업일자</label><input id="fDate" type="date" class="fld mono"></div>
-      <div><label class="lbl" for="fDocNo">Doc. No.</label><input id="fDocNo" type="text" class="fld mono" placeholder="HSE-JSA-2026-001"></div>
-      <div><label class="lbl" for="fRev">Revision No.</label><input id="fRev" type="text" class="fld mono" value="0"></div>
-      <div><label class="lbl" for="fSite">사업장</label><input id="fSite" type="text" class="fld" placeholder="예: ○○화학 1공장"></div>
-
-      <div><label class="lbl" for="fProcess">공정</label><input id="fProcess" type="text" class="fld" placeholder="예: 제2 원료이송"></div>
-      <div class="col-span-1 md:col-span-2"><label class="lbl" for="fTaskName">작업명 <span class="text-orange-600">*</span></label><input id="fTaskName" type="text" class="fld" placeholder="예: 컨베이어 롤러 청소"></div>
-      <div><label class="lbl" for="fDept">작업 부서</label><input id="fDept" type="text" class="fld" placeholder="예: 생산2팀"></div>
-
-      <div class="col-span-2 md:col-span-4"><label class="lbl" for="fSummary">작업개요</label><textarea id="fSummary" rows="2" class="fld" placeholder="무엇을, 왜, 어떤 조건에서 하는 작업인지 (예: 생산 중단 시간에 원료 이송 컨베이어 벨트·롤러 주변 분진을 청소한다)"></textarea></div>
-
-      <div><label class="lbl" for="fOwner">작업 책임자</label><input id="fOwner" type="text" class="fld" placeholder="예: 김현장"></div>
-      <div><label class="lbl" for="fCrew">참여 인원</label><input id="fCrew" type="text" class="fld" placeholder="예: 2명"></div>
-      <div><label class="lbl" for="fPermit">작업허가서</label>
-        <select id="fPermit" class="fld">
-          <option value="">선택</option>
-          <option>일반작업</option><option>화기작업</option><option>밀폐공간작업</option>
-          <option>고소작업</option><option>정전작업</option><option>중량물취급</option>
-          <option>굴착작업</option><option>해당 없음</option>
-        </select>
-      </div>
-      <div><label class="lbl" for="fEquipment">설비·기계장치</label><input id="fEquipment" type="text" class="fld" placeholder="예: 원료 이송 컨베이어(CV-201)"></div>
-
-      <div class="col-span-2"><label class="lbl" for="fPpe">개인보호구 및 안전장비</label><input id="fPpe" type="text" class="fld" placeholder="예: 안전모, 안전화, 보호장갑, 방진마스크"></div>
-      <div class="col-span-2"><label class="lbl" for="fTools">작업공구</label><input id="fTools" type="text" class="fld" placeholder="예: 삽, 청소용 브러시, 육각렌치"></div>
-
-      <div class="col-span-2 md:col-span-4"><label class="lbl" for="fNotes">특이사항</label><textarea id="fNotes" rows="2" class="fld" placeholder="예: 주간 정기 청소, 생산 중단 시간에 실시. 전원 차단 후 작업 지시"></textarea></div>
-    </div>
-  </section>
-
-  <!-- ================= 2. 현장 사진 ================= -->
-  <section id="secPhoto" class="card p-4 sm:p-5 mb-5">
-    <h2 class="text-base font-bold flex items-center gap-2">
-      <span class="w-6 h-6 rounded-lg bg-navy-900 text-white text-[11px] font-black flex items-center justify-center">2</span>
-      현장 사진 업로드 <span class="text-[11px] font-semibold text-slate-400">(최대 5장)</span>
-    </h2>
-
-    <div class="mt-2.5 rounded-xl bg-sky-50 border border-sky-200 p-3 flex gap-2">
-      <svg viewBox="0 0 24 24" fill="none" class="w-4 h-4 text-sky-600 shrink-0 mt-0.5" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.8"/><path d="M12 11v5M12 7.6v.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-      <p class="text-[11.5px] leading-relaxed text-sky-900">
-        업로드한 <b>사진·텍스트는 Google Gemini AI로 전송</b>되며, <b>무료 티어에서는 Google 서비스 개선에 활용될 수 있습니다.</b>
-        사업장 기밀 사진은 유료 티어 전환 후 사용을 권장합니다. 사진은 분석 목적으로만 서버를 거치며 저장하지 않습니다.
-      </p>
-    </div>
-
-    <div id="dropZone" class="mt-2.5 rounded-xl border-2 border-dashed border-slate-300 hover:border-amber-400 bg-slate-50 hover:bg-amber-50/40 transition p-5 text-center cursor-pointer">
-      <svg viewBox="0 0 24 24" fill="none" class="w-7 h-7 mx-auto text-slate-400" aria-hidden="true"><path d="M12 16V5m0 0l-3.5 3.5M12 5l3.5 3.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M4.5 15.5v2A2.5 2.5 0 007 20h10a2.5 2.5 0 002.5-2.5v-2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-      <p class="mt-1 text-[12.5px] font-semibold text-slate-700">사진을 끌어다 놓거나 눌러서 선택</p>
-      <p class="text-[11px] text-slate-500 mt-0.5">JPG · PNG · WEBP · HEIC / 장당 20MB 이하 · 브라우저에서 자동 축소 후 전송</p>
-      <input id="fileInput" type="file" accept="image/*,.heic,.heif" multiple class="hidden">
-    </div>
-
-    <div id="photoList" class="mt-2.5 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5"></div>
-
-    <div class="mt-3.5 flex flex-col sm:flex-row sm:items-center gap-2.5">
-      <button id="btnAnalyze" type="button" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-white font-bold text-[13px] shadow-lg shadow-orange-600/20 transition active:scale-95 disabled:opacity-60 disabled:cursor-not-allowed">
-        <svg viewBox="0 0 24 24" fill="none" class="w-4 h-4" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
-        <span id="btnAnalyzeText">AI 분석 실행</span>
-      </button>
-      <p id="analyzeHint" class="text-[11px] text-slate-500">사진 없이 작업명만으로도 초안을 만들 수 있습니다.</p>
-    </div>
-    <div id="analyzeStatus" class="hidden mt-2.5 rounded-xl border p-3 text-[12px]"></div>
-  </section>
-
-  <!-- ================= 3. 검토·편집 ================= -->
-  <section id="secResult" class="hidden">
-    <div class="card p-4 sm:p-5 mb-5">
-      <div class="flex flex-wrap items-start justify-between gap-2 mb-3">
+    <!-- ================= 1. 작업정보 입력 ================= -->
+    <section id="secInput" class="card p-4 sm:p-5 mb-5">
+      <div class="flex items-start justify-between gap-3 mb-3">
         <div>
           <h2 class="text-base font-bold flex items-center gap-2">
-            <span class="w-6 h-6 rounded-lg bg-navy-900 text-white text-[11px] font-black flex items-center justify-center">3</span>
-            AI 분석 결과 — 검토·편집
+            <span class="w-6 h-6 rounded-lg bg-navy-900 text-white text-[11px] font-black flex items-center justify-center">1</span>
+            작업정보 입력
           </h2>
-          <p class="text-[11.5px] text-slate-500 mt-0.5">AI 초안은 <b>승인본이 아닙니다</b>. 현장과 맞는지 확인하며 직접 고쳐 주세요. 수정한 내용이 양식에 그대로 들어갑니다.</p>
+          <p class="text-[11.5px] text-slate-500 mt-0.5">작업명만 있으면 AI 분석이 가능합니다. 나머지는 비워 두어도 사진에서 확인되는 범위로 초안을 만듭니다.</p>
         </div>
-        <span id="aiMeta" class="chip bg-slate-100 text-slate-600"></span>
+        <span class="chip bg-amber-50 text-amber-700 border border-amber-200 shrink-0">* 작업명 필수</span>
       </div>
 
-      <!-- 현재 적용된 버전 + 반대 버전으로 원클릭 재생성 -->
-      <div id="modeBar" class="mb-3 hidden flex-wrap items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2">
-        <span id="modeBadge" class="chip bg-white text-amber-800 border border-amber-300">⚡ 간단 버전</span>
-        <span id="modeBarText" class="flex-1 min-w-[13rem] text-[11.5px] leading-snug text-amber-900"></span>
-        <button id="btnRegen" type="button" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-navy-900 hover:bg-navy-800 text-white font-bold text-[11.5px] transition active:scale-95 disabled:opacity-60 disabled:cursor-not-allowed">
-          <svg viewBox="0 0 24 24" fill="none" class="w-3.5 h-3.5" aria-hidden="true"><path d="M4 12a8 8 0 0113.7-5.6L20 8" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="M20 4v4h-4" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="M20 12a8 8 0 01-13.7 5.6L4 16" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 20v-4h4" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          <span id="btnRegenText">📋 상세 버전으로 다시 생성</span>
-        </button>
-      </div>
-
-      <div id="aiNotes" class="grid md:grid-cols-2 gap-2.5 mb-4"></div>
-
-      <div class="mb-4">
-        <div class="flex items-center justify-between mb-1.5">
-          <h3 class="text-[13px] font-bold">작업 Flow <span class="text-[11px] font-medium text-slate-500">(시간 순서 · 6. 작업 Flow 칸에 들어갑니다)</span></h3>
-          <button id="btnFlowAdd" type="button" class="text-[11.5px] font-bold text-amber-700 hover:text-amber-800">+ 단계 추가</button>
+      <!-- 작성 모드: 결과의 깊이를 정한다 (한 번 골라 두면 다음 방문에도 유지) -->
+      <div class="rounded-2xl border border-slate-200 bg-slate-50 p-2.5 sm:p-3 mb-3">
+        <div class="flex flex-wrap items-baseline justify-between gap-1 mb-1.5">
+          <p class="text-[12px] font-bold text-slate-700">작성 모드 선택 <span class="text-[10.5px] font-medium text-slate-400">— AI가 만드는 결과의 깊이</span></p>
+          <p class="text-[10.5px] text-slate-400">결과 화면에서 원클릭으로 바꿔 다시 만들 수 있습니다</p>
         </div>
-        <div id="flowEditor" class="space-y-1.5"></div>
+        <div id="modeSelect" class="grid grid-cols-1 sm:grid-cols-2 gap-2" role="radiogroup" aria-label="작성 모드">
+          <button type="button" data-mode="simple" role="radio" aria-checked="true" class="mode-btn">
+            <span class="mode-name">⚡ 간단 버전</span>
+            <span class="mode-desc">핵심 요약 · A4 1장용 — TBM·일반작업·일상 점검</span>
+          </button>
+          <button type="button" data-mode="detailed" role="radio" aria-checked="false" class="mode-btn">
+            <span class="mode-name">📋 상세 버전</span>
+            <span class="mode-desc">세부 Flow · 정밀 대책 — 허가서 첨부·위험작업·교육용</span>
+          </button>
+        </div>
+        <p id="modeHint" class="mt-1.5 text-[11px] leading-relaxed text-slate-500"></p>
       </div>
 
-      <div class="flex items-center justify-between mb-1.5">
-        <h3 class="text-[13px] font-bold">3단계 분석표 <span class="text-[11px] font-medium text-slate-500">(구분 · 작업 내용 · 위험 요소 · 안전 대책)</span></h3>
-        <button id="btnRowAdd" type="button" class="text-[11.5px] font-bold text-amber-700 hover:text-amber-800">+ 행 추가</button>
+      <div class="grid grid-cols-2 md:grid-cols-4 gap-2.5">
+        <div><label class="lbl" for="fDate">작업일자</label><input id="fDate" type="date" class="fld mono"></div>
+        <div><label class="lbl" for="fDocNo">Doc. No.</label><input id="fDocNo" type="text" class="fld mono" placeholder="HSE-JSA-2026-001"></div>
+        <div><label class="lbl" for="fRev">Revision No.</label><input id="fRev" type="text" class="fld mono" value="0"></div>
+        <div><label class="lbl" for="fSite">사업장</label><input id="fSite" type="text" class="fld" placeholder="예: ○○화학 1공장"></div>
+
+        <div><label class="lbl" for="fProcess">공정</label><input id="fProcess" type="text" class="fld" placeholder="예: 제2 원료이송"></div>
+        <div class="col-span-1 md:col-span-2"><label class="lbl" for="fTaskName">작업명 <span class="text-orange-600">*</span></label><input id="fTaskName" type="text" class="fld" placeholder="예: 컨베이어 롤러 청소"></div>
+        <div><label class="lbl" for="fDept">작업 부서</label><input id="fDept" type="text" class="fld" placeholder="예: 생산2팀"></div>
+
+        <div class="col-span-2 md:col-span-4"><label class="lbl" for="fSummary">작업개요</label><textarea id="fSummary" rows="2" class="fld" placeholder="무엇을, 왜, 어떤 조건에서 하는 작업인지 (예: 생산 중단 시간에 원료 이송 컨베이어 벨트·롤러 주변 분진을 청소한다)"></textarea></div>
+
+        <div><label class="lbl" for="fOwner">작업 책임자</label><input id="fOwner" type="text" class="fld" placeholder="예: 김현장"></div>
+        <div><label class="lbl" for="fCrew">참여 인원</label><input id="fCrew" type="text" class="fld" placeholder="예: 2명"></div>
+        <div><label class="lbl" for="fPermit">작업허가서</label>
+          <select id="fPermit" class="fld">
+            <option value="">선택</option>
+            <option>일반작업</option><option>화기작업</option><option>밀폐공간작업</option>
+            <option>고소작업</option><option>정전작업</option><option>중량물취급</option>
+            <option>굴착작업</option><option>해당 없음</option>
+          </select>
+        </div>
+        <div><label class="lbl" for="fEquipment">설비·기계장치</label><input id="fEquipment" type="text" class="fld" placeholder="예: 원료 이송 컨베이어(CV-201)"></div>
+
+        <div class="col-span-2"><label class="lbl" for="fPpe">개인보호구 및 안전장비</label><input id="fPpe" type="text" class="fld" placeholder="예: 안전모, 안전화, 보호장갑, 방진마스크"></div>
+        <div class="col-span-2"><label class="lbl" for="fTools">작업공구</label><input id="fTools" type="text" class="fld" placeholder="예: 삽, 청소용 브러시, 육각렌치"></div>
+
+        <div class="col-span-2 md:col-span-4"><label class="lbl" for="fNotes">특이사항</label><textarea id="fNotes" rows="2" class="fld" placeholder="예: 주간 정기 청소, 생산 중단 시간에 실시. 전원 차단 후 작업 지시"></textarea></div>
       </div>
-      <div id="phaseEditors" class="space-y-4"></div>
+    </section>
 
-      <label class="mt-4 flex items-start gap-2.5 rounded-xl bg-amber-50 border border-amber-200 p-3 cursor-pointer">
-        <input id="chkReviewed" type="checkbox" class="mt-0.5 w-4 h-4 accent-amber-600">
-        <span class="text-[12px] leading-relaxed text-amber-900">
-          <b>검토 완료</b> — 작업 내용·위험 요소·안전 대책을 현장 기준으로 확인했습니다. 이 체크 전에는 Excel/PDF 출력이 열리지 않습니다.
-        </span>
-      </label>
-    </div>
-
-    <!-- ================= 4. 표준 양식 미리보기 · 출력 ================= -->
-    <div class="card p-4 sm:p-5 mb-5">
-      <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+    <!-- ================= 유사 JSA 추천 (작업명·공정·설비 입력 시 자동) ================= -->
+    <section id="recoPanel" class="card p-4 sm:p-5 mb-5 hidden" aria-live="polite">
+      <div class="flex flex-wrap items-center justify-between gap-2">
         <h2 class="text-base font-bold flex items-center gap-2">
-          <span class="w-6 h-6 rounded-lg bg-navy-900 text-white text-[11px] font-black flex items-center justify-center">4</span>
-          회사 표준 양식 미리보기 · 출력
-          <span id="previewModeBadge" class="chip bg-amber-50 text-amber-700 border border-amber-200 hidden">⚡ 간단 버전</span>
+          <span class="w-6 h-6 rounded-lg bg-amber-500 text-white text-[11px] font-black flex items-center justify-center">🔎</span>
+          유사 JSA 추천
+          <span id="recoCount" class="text-[11px] font-semibold text-slate-400"></span>
         </h2>
-        <div class="flex flex-wrap gap-2">
-          <button id="btnXlsx" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[12px] transition active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed">
-            <svg viewBox="0 0 24 24" fill="none" class="w-4 h-4" aria-hidden="true"><path d="M12 4v10m0 0l-3.5-3.5M12 14l3.5-3.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 17.5V19a1.5 1.5 0 001.5 1.5h11A1.5 1.5 0 0019 19v-1.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-            Excel(.xlsx)
-          </button>
-          <button id="btnPdf" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-navy-900 hover:bg-navy-800 text-white font-bold text-[12px] transition active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed">
-            <svg viewBox="0 0 24 24" fill="none" class="w-4 h-4" aria-hidden="true"><path d="M7 9V4.5h10V9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><rect x="4.5" y="9" width="15" height="7.5" rx="1.5" stroke="currentColor" stroke-width="1.8"/><path d="M7 14.5h10V20H7z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
-            PDF / 인쇄
-          </button>
-          <button id="btnTemplate" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 font-bold text-[12px] transition active:scale-95">
-            빈 양식
-          </button>
+        <div class="flex items-center gap-2">
+          <button id="btnRecoFind" type="button" class="text-[11.5px] font-bold text-amber-700 hover:text-amber-800">유사 JSA 찾기</button>
+          <span class="text-[11px] text-slate-400">저장된 과거 JSA와 작업명·공정·설비를 비교합니다</span>
         </div>
       </div>
-      <p class="text-[11px] text-slate-500 mb-2.5">A4 세로 · 12열(A~L) 회사 표준 양식 · 분석표 4열 고정(점수 열 없음) · 페이지마다 제목 반복</p>
-      <label class="inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-slate-600 mb-2.5 cursor-pointer">
-        <input id="chkEvidence" type="checkbox" checked class="w-3.5 h-3.5 accent-amber-600">
-        근거(사진 파일명) 표시 — 끄면 작업 내용에 근거 줄이 빠집니다
-      </label>
-      <div id="previewWrap" class="overflow-x-auto rounded-lg border border-slate-200 bg-slate-100 p-2 sm:p-4">
-        <div id="previewInner" class="mx-auto bg-white shadow-sm" style="min-width:900px"></div>
+      <div id="recoList" class="mt-2.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2"></div>
+    </section>
+
+    <!-- ================= 2. 현장 사진 ================= -->
+    <section id="secPhoto" class="card p-4 sm:p-5 mb-5">
+      <h2 class="text-base font-bold flex items-center gap-2">
+        <span class="w-6 h-6 rounded-lg bg-navy-900 text-white text-[11px] font-black flex items-center justify-center">2</span>
+        현장 사진 업로드 <span class="text-[11px] font-semibold text-slate-400">(최대 5장)</span>
+      </h2>
+
+      <div class="mt-2.5 rounded-xl bg-sky-50 border border-sky-200 p-3 flex gap-2">
+        <svg viewBox="0 0 24 24" fill="none" class="w-4 h-4 text-sky-600 shrink-0 mt-0.5" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.8"/><path d="M12 11v5M12 7.6v.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        <p class="text-[11.5px] leading-relaxed text-sky-900">
+          업로드한 <b>사진·텍스트는 Google Gemini AI로 전송</b>되며, <b>무료 티어에서는 Google 서비스 개선에 활용될 수 있습니다.</b>
+          사업장 기밀 사진은 유료 티어 전환 후 사용을 권장합니다. 사진은 분석 목적으로만 서버를 거치며 원본은 저장하지 않습니다(저장 시 320px 경량 썸네일만 선택 보관).
+        </p>
       </div>
-    </div>
-  </section>
+
+      <div id="dropZone" class="mt-2.5 rounded-xl border-2 border-dashed border-slate-300 hover:border-amber-400 bg-slate-50 hover:bg-amber-50/40 transition p-5 text-center cursor-pointer">
+        <svg viewBox="0 0 24 24" fill="none" class="w-7 h-7 mx-auto text-slate-400" aria-hidden="true"><path d="M12 16V5m0 0l-3.5 3.5M12 5l3.5 3.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M4.5 15.5v2A2.5 2.5 0 007 20h10a2.5 2.5 0 002.5-2.5v-2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        <p class="mt-1 text-[12.5px] font-semibold text-slate-700">사진을 끌어다 놓거나 눌러서 선택</p>
+        <p class="text-[11px] text-slate-500 mt-0.5">JPG · PNG · WEBP · HEIC / 장당 20MB 이하 · 브라우저에서 자동 축소 후 전송</p>
+        <input id="fileInput" type="file" accept="image/*,.heic,.heif" multiple class="hidden">
+      </div>
+
+      <div id="photoList" class="mt-2.5 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5"></div>
+
+      <!-- 저장된 문서를 열었을 때: DB에 보관된 경량 썸네일 -->
+      <div id="photoRefs" class="mt-2.5 hidden">
+        <p class="text-[11px] font-semibold text-slate-500 mb-1">이 JSA에 저장된 참고 사진(썸네일) — 원본은 보관하지 않습니다</p>
+        <div id="photoRefsList" class="grid grid-cols-3 sm:grid-cols-5 lg:grid-cols-6 gap-2"></div>
+      </div>
+
+      <div class="mt-3.5 flex flex-col sm:flex-row sm:items-center gap-2.5">
+        <button id="btnAnalyze" type="button" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-white font-bold text-[13px] shadow-lg shadow-orange-600/20 transition active:scale-95 disabled:opacity-60 disabled:cursor-not-allowed">
+          <svg viewBox="0 0 24 24" fill="none" class="w-4 h-4" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+          <span id="btnAnalyzeText">AI 분석 실행</span>
+        </button>
+        <p id="analyzeHint" class="text-[11px] text-slate-500">사진 없이 작업명만으로도 초안을 만들 수 있습니다.</p>
+      </div>
+      <div id="analyzeStatus" class="hidden mt-2.5 rounded-xl border p-3 text-[12px]"></div>
+    </section>
+
+    <!-- ================= 3. 검토·편집 ================= -->
+    <section id="secResult" class="hidden">
+      <div class="card p-4 sm:p-5 mb-5">
+        <div class="flex flex-wrap items-start justify-between gap-2 mb-3">
+          <div>
+            <h2 class="text-base font-bold flex items-center gap-2">
+              <span class="w-6 h-6 rounded-lg bg-navy-900 text-white text-[11px] font-black flex items-center justify-center">3</span>
+              AI 분석 결과 — 검토·편집
+            </h2>
+            <p class="text-[11.5px] text-slate-500 mt-0.5">AI 초안은 <b>승인본이 아닙니다</b>. 현장과 맞는지 확인하며 직접 고쳐 주세요. 수정한 내용이 양식에 그대로 들어갑니다.</p>
+          </div>
+          <span id="aiMeta" class="chip bg-slate-100 text-slate-600"></span>
+        </div>
+
+        <!-- 과거 JSA 참고본 배지 (복제·유사 참고로 불러왔을 때) -->
+        <div id="refBanner" class="hidden mb-3 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2.5">
+          <p class="text-[12px] font-bold text-amber-900">과거 JSA 참고본입니다. 현재 현장 조건에 맞게 검토·수정 후 확정하세요.</p>
+          <p id="refBannerFrom" class="text-[11px] text-amber-800 mt-0.5"></p>
+        </div>
+
+        <!-- 현재 적용된 버전 + 반대 버전으로 원클릭 재생성 -->
+        <div id="modeBar" class="mb-3 hidden flex-wrap items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2">
+          <span id="modeBadge" class="chip bg-white text-amber-800 border border-amber-300">⚡ 간단 버전</span>
+          <span id="modeBarText" class="flex-1 min-w-[13rem] text-[11.5px] leading-snug text-amber-900"></span>
+          <button id="btnRegen" type="button" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-navy-900 hover:bg-navy-800 text-white font-bold text-[11.5px] transition active:scale-95 disabled:opacity-60 disabled:cursor-not-allowed">
+            <svg viewBox="0 0 24 24" fill="none" class="w-3.5 h-3.5" aria-hidden="true"><path d="M4 12a8 8 0 0113.7-5.6L20 8" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="M20 4v4h-4" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="M20 12a8 8 0 01-13.7 5.6L4 16" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 20v-4h4" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span id="btnRegenText">📋 상세 버전으로 다시 생성</span>
+          </button>
+        </div>
+
+        <div id="aiNotes" class="grid md:grid-cols-2 gap-2.5 mb-4"></div>
+
+        <div class="mb-4">
+          <div class="flex items-center justify-between mb-1.5">
+            <h3 class="text-[13px] font-bold">작업 Flow <span class="text-[11px] font-medium text-slate-500">(시간 순서 · 6. 작업 Flow 칸에 들어갑니다)</span></h3>
+            <button id="btnFlowAdd" type="button" class="text-[11.5px] font-bold text-amber-700 hover:text-amber-800">+ 단계 추가</button>
+          </div>
+          <div id="flowEditor" class="space-y-1.5"></div>
+        </div>
+
+        <div class="flex items-center justify-between mb-1.5">
+          <h3 class="text-[13px] font-bold">3단계 분석표 <span class="text-[11px] font-medium text-slate-500">(구분 · 작업 내용 · 위험 요소 · 안전 대책)</span></h3>
+          <button id="btnRowAdd" type="button" class="text-[11.5px] font-bold text-amber-700 hover:text-amber-800">+ 행 추가</button>
+        </div>
+        <div id="phaseEditors" class="space-y-4"></div>
+
+        <label class="mt-4 flex items-start gap-2.5 rounded-xl bg-amber-50 border border-amber-200 p-3 cursor-pointer">
+          <input id="chkReviewed" type="checkbox" class="mt-0.5 w-4 h-4 accent-amber-600">
+          <span class="text-[12px] leading-relaxed text-amber-900">
+            <b>검토 완료</b> — 작업 내용·위험 요소·안전 대책을 현장 기준으로 확인했습니다. 이 체크 전에는 Excel/PDF 출력이 열리지 않습니다.
+          </span>
+        </label>
+
+        <!-- 저장 -->
+        <div class="mt-3 flex flex-wrap items-center gap-2">
+          <button id="btnSave" type="button" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[12.5px] shadow-sm transition active:scale-95">
+            💾 JSA 저장
+          </button>
+          <span id="saveState" class="chip bg-slate-100 text-slate-600 hidden"></span>
+          <span id="saveHint" class="text-[11px] text-slate-500">저장하면 「과거 JSA 조회」에서 다시 찾아 열 수 있습니다.</span>
+        </div>
+
+        <div id="savePanel" class="hidden mt-2.5 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <p class="text-[12px] font-bold text-emerald-900">💾 JSA 저장</p>
+            <button id="btnSaveClose" type="button" class="text-[11.5px] font-bold text-slate-500 hover:text-slate-700">닫기</button>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <div><label class="lbl" for="svDocNo">Doc. No.</label><input id="svDocNo" type="text" class="fld mono" placeholder="HSE-JSA-2026-001"></div>
+            <div><label class="lbl">개정(Revision)</label><div id="svRev" class="fld mono bg-slate-100 text-slate-600">0</div></div>
+            <div class="col-span-2"><span class="lbl">저장 방식</span><div id="svModes" class="flex flex-wrap gap-1.5"></div></div>
+          </div>
+          <label class="mt-2 flex items-start gap-2 text-[11.5px] text-emerald-900 cursor-pointer">
+            <input id="svReviewed" type="checkbox" class="mt-0.5 w-3.5 h-3.5 accent-emerald-600">
+            <span><b>검토 완료</b>로 저장 — 현장 확인을 마친 문서로 표시합니다.</span>
+          </label>
+          <label class="mt-1 flex items-start gap-2 text-[11.5px] text-emerald-900 cursor-pointer">
+            <input id="svThumbs" type="checkbox" class="mt-0.5 w-3.5 h-3.5 accent-emerald-600" checked>
+            <span>사진 썸네일 함께 저장 <span class="text-[10.5px] text-emerald-700/80">(원본 저장 없음 · 320px 경량 썸네일만)</span></span>
+          </label>
+          <div class="mt-2.5 flex flex-wrap items-center gap-2">
+            <button id="btnSaveGo" type="button" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[12.5px] transition active:scale-95 disabled:opacity-60">저장</button>
+            <span id="svHint" class="text-[11px] text-emerald-800"></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- ================= 4. 표준 양식 미리보기 · 출력 ================= -->
+      <div class="card p-4 sm:p-5 mb-5">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <h2 class="text-base font-bold flex items-center gap-2">
+            <span class="w-6 h-6 rounded-lg bg-navy-900 text-white text-[11px] font-black flex items-center justify-center">4</span>
+            회사 표준 양식 미리보기 · 출력
+            <span id="previewModeBadge" class="chip bg-amber-50 text-amber-700 border border-amber-200 hidden">⚡ 간단 버전</span>
+          </h2>
+          <div class="flex flex-wrap gap-2">
+            <button id="btnSave2" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[12px] transition active:scale-95">
+              💾 JSA 저장
+            </button>
+            <button id="btnXlsx" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-emerald-600 text-emerald-700 hover:bg-emerald-50 font-bold text-[12px] transition active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed">
+              <svg viewBox="0 0 24 24" fill="none" class="w-4 h-4" aria-hidden="true"><path d="M12 4v10m0 0l-3.5-3.5M12 14l3.5-3.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 17.5V19a1.5 1.5 0 001.5 1.5h11A1.5 1.5 0 0019 19v-1.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+              Excel(.xlsx)
+            </button>
+            <button id="btnPdf" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-navy-900 hover:bg-navy-800 text-white font-bold text-[12px] transition active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed">
+              <svg viewBox="0 0 24 24" fill="none" class="w-4 h-4" aria-hidden="true"><path d="M7 9V4.5h10V9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><rect x="4.5" y="9" width="15" height="7.5" rx="1.5" stroke="currentColor" stroke-width="1.8"/><path d="M7 14.5h10V20H7z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+              PDF / 인쇄
+            </button>
+            <button id="btnTemplate" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 font-bold text-[12px] transition active:scale-95">
+              빈 양식
+            </button>
+          </div>
+        </div>
+        <p class="text-[11px] text-slate-500 mb-2.5">A4 세로 · 12열(A~L) 회사 표준 양식 · 분석표 4열 고정(점수 열 없음) · 페이지마다 제목 반복</p>
+        <label class="inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-slate-600 mb-2.5 cursor-pointer">
+          <input id="chkEvidence" type="checkbox" checked class="w-3.5 h-3.5 accent-amber-600">
+          근거(사진 파일명) 표시 — 끄면 작업 내용에 근거 줄이 빠집니다
+        </label>
+        <div id="previewWrap" class="overflow-x-auto rounded-lg border border-slate-200 bg-slate-100 p-2 sm:p-4">
+          <div id="previewInner" class="mx-auto bg-white shadow-sm" style="min-width:900px"></div>
+        </div>
+      </div>
+    </section>
+  </div><!-- /viewNew -->
+
+  <!-- ============================================================ ② 과거 JSA 조회 -->
+  <div id="viewHistory" class="hidden">
+    <section class="card p-4 sm:p-5 mb-5">
+      <div class="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <h2 class="text-base font-bold flex items-center gap-2">
+            <span class="w-6 h-6 rounded-lg bg-navy-900 text-white text-[11px] font-black flex items-center justify-center">2</span>
+            과거 JSA 조회
+          </h2>
+          <p class="text-[11.5px] text-slate-500 mt-0.5">저장한 JSA를 검색·필터로 찾아 열어 편집하고, Excel/PDF로 출력하거나 복제해 새 JSA를 만듭니다.</p>
+        </div>
+        <button id="btnHistReload" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 font-bold text-[12px] transition">🔄 새로고침</button>
+      </div>
+      <div id="histAuth" class="mt-2.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-[11.5px] text-slate-600">저장소 확인 중…</div>
+      <div class="mt-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+        <div class="sm:col-span-2"><label class="lbl" for="histQ">검색</label><input id="histQ" class="fld" type="search" placeholder="작업명 · 공정 · 설비 · 문서번호 · 작성일 · 부서"></div>
+        <div><label class="lbl" for="histStatus">상태</label>
+          <select id="histStatus" class="fld"><option value="">전체</option><option value="reviewed">검토완료</option><option value="draft">임시저장</option></select>
+        </div>
+        <div><label class="lbl" for="histMode">작성 모드</label>
+          <select id="histMode" class="fld"><option value="">전체</option><option value="simple">⚡ 간단</option><option value="detailed">📋 상세</option></select>
+        </div>
+      </div>
+      <p id="histCount" class="mt-2 text-[11px] text-slate-500"></p>
+      <div id="histList" class="mt-2 space-y-2"></div>
+    </section>
+  </div>
+
+  <!-- ============================================================ ③ 유사 JSA 참고 -->
+  <div id="viewSimilar" class="hidden">
+    <section class="card p-4 sm:p-5 mb-5">
+      <h2 class="text-base font-bold flex items-center gap-2">
+        <span class="w-6 h-6 rounded-lg bg-navy-900 text-white text-[11px] font-black flex items-center justify-center">3</span>
+        유사 JSA 참고
+      </h2>
+      <p class="text-[11.5px] text-slate-500 mt-0.5">작업명·공정·설비를 입력하면 저장된 과거 JSA 중 비슷한 사례를 유사도 순으로 보여 줍니다. 불러온 내용은 <b>참고본</b>이며 그대로 확정되지 않습니다.</p>
+      <div class="mt-3 grid grid-cols-1 sm:grid-cols-3 gap-2">
+        <div><label class="lbl" for="simTask">작업명</label><input id="simTask" class="fld" placeholder="예: 컨베이어 롤러 청소"></div>
+        <div><label class="lbl" for="simProcess">공정</label><input id="simProcess" class="fld" placeholder="예: 제2 원료이송"></div>
+        <div><label class="lbl" for="simEquip">설비·기계장치</label><input id="simEquip" class="fld" placeholder="예: 컨베이어(CV-201)"></div>
+      </div>
+      <div class="mt-2.5 flex flex-wrap items-center gap-2">
+        <button id="btnSimSearch" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 text-white font-bold text-[12.5px] transition active:scale-95">유사 JSA 찾기</button>
+        <span id="simCount" class="text-[11px] text-slate-500"></span>
+      </div>
+      <div id="simList" class="mt-3 space-y-2"></div>
+    </section>
+  </div>
 
   <footer class="text-center text-[11px] text-slate-400 py-6">
-    <p>HSE Insight Hub · AI JSA Management (Phase 1)</p>
+    <p>HSE Insight Hub · AI JSA Management (Phase 2 — 저장·조회·유사 추천·복제)</p>
     <p class="mt-1">AI 분석 결과는 초안입니다. 현장 확인과 책임자 검토 후 사용하세요. · <a href="index.html" class="underline hover:text-slate-600">홈으로</a></p>
   </footer>
 </main>
+
+<!-- 문서 미리보기 모달 -->
+<div id="jsaModal" class="fixed inset-0 z-50 hidden bg-navy-950/60 px-3 py-6 overflow-y-auto">
+  <div class="mx-auto max-w-3xl bg-white rounded-2xl shadow-2xl overflow-hidden">
+    <div class="flex items-start justify-between gap-3 px-4 py-3 border-b border-slate-200 bg-slate-50">
+      <div class="min-w-0">
+        <h3 id="jsaModalTitle" class="text-[13.5px] font-bold truncate">JSA 미리보기</h3>
+        <p id="jsaModalSub" class="text-[11px] text-slate-500 truncate"></p>
+      </div>
+      <button id="jsaModalClose" type="button" class="w-8 h-8 rounded-lg border border-slate-300 text-slate-500 hover:bg-slate-100 text-[15px] leading-none" aria-label="닫기">×</button>
+    </div>
+    <div id="jsaModalBody" class="p-4 max-h-[70vh] overflow-y-auto"></div>
+    <div id="jsaModalFoot" class="px-4 py-3 border-t border-slate-200 bg-slate-50 flex flex-wrap justify-end gap-2"></div>
+  </div>
+</div>
 
 <!-- 인쇄 전용 (화면에서는 숨김) -->
 <div id="printRoot"></div>
 
 <div id="toast" class="fixed left-1/2 -translate-x-1/2 bottom-5 z-50 hidden px-4 py-2.5 rounded-xl bg-navy-900 text-white text-[12.5px] font-semibold shadow-xl"></div>
 
-<script src="js/jsa.js?v=20261211a"></script>
+<script src="js/jsa.js?v=20261211b"></script>
 </body>
 </html>
