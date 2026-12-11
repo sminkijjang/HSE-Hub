@@ -490,7 +490,7 @@ def scene_board(asset, course_short):
         f"사진 속 작업: {a['subject']}",
         f"이 장면에서 먼저 볼 것: {gwa(els[0][0])} {els[1][0]}",
         "사진 한 장에는 설비·통로·사람의 위치·보호구가 함께 담겨 있습니다. 무엇이 정상과 다른지 찾아보세요.",
-        f"발견한 이상은 그 자리에서 기록하고 관리감독자에게 알린 뒤 {course_short} 기준에 따라 조치합니다.",
+        "발견한 이상은 그 자리에서 기록하고 관리감독자와 함께 조치합니다.",
     ]
     return a['caption'], points, [{'n': n, 'r': r, 'k': k} for n, r, k in els]
 
