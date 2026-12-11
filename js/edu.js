@@ -25,7 +25,7 @@
     slide: 0,            // 0..5
     gate: null,
     quiz: null,
-    tts: { on: false, rate: 1.5, engine: '', playId: 0, audio: null, queue: [], idx: 0, blobs: {}, unlocked: false, unlocking: false },
+    tts: { on: false, rate: 1.5, engine: '', playId: 0, audio: null, queue: [], idx: 0, blobs: {}, unlocked: false, unlocking: false, silentAt: 0 },
     sb: null, session: null, serverReady: null,
     certDraft: null,
     loadingCourse: false
@@ -934,10 +934,13 @@
       a.preload = 'auto';
       try { a.setAttribute('playsinline', ''); } catch (e) { }
       a.addEventListener('ended', function () {
-        // 무음 클립(아이폰 잠금 해제용)의 ended는 재생 끝으로 치지 않는다.
-        // (청크 URL로 바꾼 뒤에는 이 분기를 타지 않으므로 다음 청크로 정상 진행된다)
-        if ((a.currentSrc || a.src || '').indexOf('data:') === 0) { state.tts.unlocking = false; return; }
-        if (state.tts.unlocking) state.tts.unlocking = false;
+        // 아이폰 잠금 해제용 무음 클립의 ended는 재생 끝으로 치지 않는다.
+        // (무음 클립의 ended는 첫 청크 소스로 바꾼 뒤에 늦게 도착하기도 해서,
+        //  소스가 data: 이거나 무음 클립을 튼 직후 1.5초 안이면 무시한다)
+        var silent = (a.currentSrc || a.src || '').indexOf('data:') === 0
+          || (state.tts.silentAt > 0 && Date.now() - state.tts.silentAt < 1500);
+        if (silent) { state.tts.unlocking = false; state.tts.silentAt = 0; return; }
+        state.tts.unlocking = false;
         if (!state.tts.on || state.tts.engine !== 'audio') return;
         playChunk(state.tts.playId, state.tts.idx + 1);
       });
@@ -1063,7 +1066,8 @@
     if (firstEver) {
       // 아이폰: 클릭(제스처) 안에서 조용한 소리를 재생해 <audio> 잠금을 푼다
       state.tts.unlocking = true;
-      try { a.src = TTS_SILENT; var p0 = a.play(); if (p0 && p0.catch) p0.catch(function () { }); } catch (e) { state.tts.unlocking = false; }
+      state.tts.silentAt = Date.now();
+      try { a.src = TTS_SILENT; var p0 = a.play(); if (p0 && p0.catch) p0.catch(function () { }); } catch (e) { state.tts.unlocking = false; state.tts.silentAt = 0; }
     }
     playChunk(playId, 0);
     ttsPrefetch(playId, 1);
@@ -1072,6 +1076,7 @@
     state.tts.playId = (state.tts.playId || 0) + 1;   // 진행 중인 재생 무효화
     state.tts.on = false;
     state.tts.unlocking = false;
+    state.tts.silentAt = 0;
     try {
       var a = state.tts.audio;
       if (a) { a.pause(); a.removeAttribute('src'); try { a.load(); } catch (e) { } }
