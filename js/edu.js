@@ -1230,7 +1230,7 @@
   function setupReveal(sl) {
     state.reveal = null;
     var root = $('slideInner'); if (!root || !sl) return;
-    if ((state.gate && state.gate.review) || sl.kind === 'quiz' || state.settings.mode === 'preview') return;
+    if ((state.gate && state.gate.review) || sl.kind === 'quiz') return;
     if (!state.tts.on && !state.tts.auto) return;      /* 음성을 끈 상태면 처음부터 전부 표시 */
     var narration = String(sl.narration || '').replace(/\s+/g, ' ').trim();
     if (narration.length < 60) return;
