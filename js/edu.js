@@ -346,6 +346,7 @@
           '<div class="mt-4 flex items-center gap-3"><div class="prog flex-1" style="background:#1E293B"><span style="width:' + pct + '%"></span></div><span class="text-[11.5px] font-bold text-slate-300 mono">' + done + '/' + total + '</span></div>' +
           '<div class="mt-3 flex flex-wrap items-center gap-2">' +
             '<button onclick="EDU.pptxAll()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white/10 hover:bg-white/20 border border-white/20 text-white font-bold text-[11.5px]">📊 전체 교안 PPT (.pptx)</button>' +
+            '<button onclick="EDU.openVideos(\'' + esc(c.id) + '\')" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-200 font-bold text-[11.5px]">🎬 공단 공식 영상 ' + (c.video_count || 0) + '편</button>' +
             '<span class="text-[10.5px] text-slate-400">교시당 15슬라이드 · 발표자 노트에 강사 해설 포함</span>' +
           '</div>' +
         '</div></div>';
@@ -512,6 +513,7 @@
       jump.innerHTML = m.slides.map(function (s, i) { return '<option value="' + i + '"' + (i === state.slide ? ' selected' : '') + '>' + (i + 1) + '. ' + esc(String(s.title || '').slice(0, 26)) + '</option>'; }).join('');
     }
     $('slideInner').innerHTML = slideHtml(sl, m);
+    setupReveal(sl);
     $('pBody').scrollTop = 0;
     syncClear();
     syncSetup(sl);
@@ -1020,8 +1022,10 @@
           return '<span class="narr-chunk" data-chunk="' + i + '">' + esc(c) + '</span>';
         }).join(' ') + '</p>'
       : '<p class="narr-body text-slate-400" id="narrText">이 슬라이드에는 강사 해설 음성이 없습니다. 화면의 확인 퀴즈를 풀어 주세요.</p>';
-    var narr = '<div class="narr mt-3" id="narrBox"><div class="flex items-center justify-between gap-2"><p class="who">🎙️ 강사 해설</p>' +
-      '<button id="narrTtsBtn" onclick="EDU.toggleTts()" class="chip bg-white/10 text-amber-200 border border-white/20">' + (state.tts.on ? '⏸ 음성 정지' : '🔊 음성 듣기') + '</button></div>' +
+    var narr = '<div class="narr mt-3" id="narrBox"><div class="flex items-center justify-between gap-2 flex-wrap"><p class="who">🎙️ 강사 해설</p>' +
+      '<div class="flex items-center gap-1.5">' +
+      '<button onclick="EDU.openVideos()" class="chip bg-white/10 text-amber-200 border border-white/20" title="안전보건공단 공식 영상 보기">🎬 공단 영상 보기</button>' +
+      '<button id="narrTtsBtn" onclick="EDU.toggleTts()" class="chip bg-white/10 text-amber-200 border border-white/20">' + (state.tts.on ? '⏸ 음성 정지' : '🔊 음성 듣기') + '</button></div></div>' +
       narrBody + '</div>';
     return head + body + narr;
   }
@@ -1129,15 +1133,15 @@
     sentParts(s).forEach(function (p) {
       p = p.trim(); if (!p) return;
       if (!buf) { buf = p; return; }
-      var cap = out.length === 0 ? 90 : 188;
+      var cap = out.length === 0 ? 130 : 400;
       if ((buf + ' ' + p).length > cap) { out.push(buf); buf = p; } else { buf += ' ' + p; }
     });
     if (buf) out.push(buf);
     var chunks = [];
     out.forEach(function (c) {
-      while (c.length > 188) {
-        var cut = c.lastIndexOf(' ', 188);
-        if (cut < 60) { cut = c.indexOf(' ', 188); if (cut < 0) cut = c.length; }
+      while (c.length > 450) {
+        var cut = c.lastIndexOf(' ', 450);
+        if (cut < 120) { cut = c.indexOf(' ', 450); if (cut < 0) cut = c.length; }
         chunks.push(c.slice(0, cut).trim()); c = c.slice(cut).trim();
       }
       if (c) chunks.push(c);
@@ -1207,12 +1211,110 @@
       state.tts.blobs[i] = URL.createObjectURL(b);
     }).catch(function () { });
   }
+  /* ---------------- PPT식 순차 공개 + 현재 항목 하이라이트 ---------------- */
+  var REVEAL_SEL = '.goal,.card,.pt,.law-box,.case-box,.em-box,.img-wrap,.svg-wrap,.check-table tbody tr,.p-inner li,.opt';
+  function setupReveal(sl) {
+    state.reveal = null;
+    var root = $('slideInner'); if (!root || !sl) return;
+    if ((state.gate && state.gate.review) || sl.kind === 'quiz' || state.settings.mode === 'preview') return;
+    if (!state.tts.on && !state.tts.auto) return;      /* 음성을 끈 상태면 처음부터 전부 표시 */
+    var narration = String(sl.narration || '').replace(/\s+/g, ' ').trim();
+    if (narration.length < 60) return;
+    var all = [].slice.call(root.querySelectorAll(REVEAL_SEL));
+    var units = [];
+    all.forEach(function (el) {
+      if (el.closest('.narr')) return;
+      if (units.some(function (u) { return u.el.contains(el) || el.contains(u.el); })) return;
+      var txt = (el.textContent || '').replace(/\s+/g, ' ').trim();
+      var key = txt.slice(0, 14).replace(/[.,·]/g, '');
+      var off = key.length >= 4 ? narration.indexOf(key) : -1;
+      units.push({ el: el, off: off });
+    });
+    if (units.length < 2) return;
+    var last = 0;
+    units.forEach(function (u) { if (u.off < 0) { u.off = last + 1; } last = Math.max(last, u.off); });
+    units.sort(function (a, b) { return a.off - b.off; });
+    var offsets = [], acc = 0;
+    narrationChunks(narration).forEach(function (c) { offsets.push(acc); acc += c.length + 1; });
+    units.forEach(function (u) { u.el.classList.add('rv'); });
+    state.reveal = { units: units, chunks: narrationChunks(narration), offsets: offsets };
+  }
+  function revealToChunk(i) {
+    var r = state.reveal; if (!r) return;
+    var start = r.offsets[i] || 0;
+    var end = start + String(r.chunks[i] || '').length + 2;
+    var best = -1;
+    r.units.forEach(function (u, k) { if (u.off <= end) best = k; });
+    if (best < 0) return;
+    for (var k = 0; k <= best; k++) { r.units[k].el.classList.add('in'); }
+    r.units.forEach(function (u) { u.el.classList.remove('cur'); });
+    r.units[best].el.classList.add('cur');
+  }
+  function revealAll() {
+    var r = state.reveal; if (!r) return;
+    r.units.forEach(function (u) { u.el.classList.add('in'); u.el.classList.remove('cur'); });
+  }
+
+  /* ---------------- 관련 공단 유튜브 영상 ---------------- */
+  function videoListFor(c, cb) {
+    if (!c) return cb([]);
+    if (c.cat === 'common') {
+      loadCommon().then(function (cm) { var b = cm[c.key] || cm[c.id]; cb((b && b.videos) || []); })
+        .catch(function () { cb([]); });
+      return;
+    }
+    loadCourseBody(c).then(function (b) { cb((b && b.videos) || []); }).catch(function () { cb([]); });
+  }
+  function openVideos(cid) {
+    stopTts();
+    revealAll();
+    var c = cid ? findCourse(cid) : state.course;
+    if (!c) return;
+    videoListFor(c, function (list) { renderVideoModal(c, list); });
+  }
+  function renderVideoModal(c, list) {
+    var m = $('videoModal'); if (!m) return;
+    $('videoTitle').textContent = c.title + ' — 관련 공단 영상 ' + list.length + '편';
+    var cur = (state.course && state.course.id === c.id && state.seq > 8) ? seqModuleNo() : 0;
+    $('videoPlayer').classList.add('hidden');
+    $('videoPlayer').innerHTML = '';
+    var rows = list.map(function (v) {
+      var mine = v.module && cur && v.module === cur;
+      return '<button type="button" onclick="EDU.playVideo(\'' + esc(v.youtube_id) + '\')" class="w-full text-left card p-3 hover:border-amber-400 ' + (mine ? 'border-amber-300' : '') + '">' +
+        '<div class="flex items-start gap-2"><span class="shrink-0 mt-0.5 chip ' + (mine ? 'bg-amber-100 text-amber-800 border border-amber-200' : 'bg-slate-100 text-slate-600 border border-slate-200') + '">' + (mine ? '이 교시' : (v.role === 'primary' ? '대표' : '보조')) + '</span>' +
+        '<div class="min-w-0"><p class="text-[13px] font-bold text-navy-900 leading-snug">' + esc(v.title) + '</p>' +
+        '<p class="mt-1 text-[11px] text-slate-500">' + esc(v.channel || '') + (v.duration ? ' · ' + esc(v.duration) : '') + (v.published ? ' · ' + esc(v.published) : '') + '</p>' +
+        '<p class="mt-1 text-[11px] text-sky-700 underline">원본 링크 열기</p></div></div></button>';
+    }).join('');
+    if (!list.length) {
+      rows = '<div class="card p-4 text-[12.5px] text-slate-600 leading-relaxed">' + esc(c.video_note || '이 과정에 연결된 공단 공식 영상이 없습니다. 자체 교안으로 학습하세요.') + '</div>';
+    }
+    $('videoList').innerHTML = rows;
+    m.classList.remove('hidden');
+    document.body.classList.add('no-scroll');
+  }
+  function playVideo(id) {
+    stopTts();
+    var box = $('videoPlayer'); if (!box) return;
+    box.classList.remove('hidden');
+    box.innerHTML = '<iframe src="https://www.youtube-nocookie.com/embed/' + encodeURIComponent(id) + '?rel=0&modestbranding=1&playsinline=1&autoplay=1" title="안전보건공단 공식 영상" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen style="width:100%;height:100%;border:0"></iframe>';
+    try { box.scrollIntoView({ block: 'start', behavior: 'smooth' }); } catch (e) { }
+  }
+  function closeVideos() {
+    var m = $('videoModal'); if (!m) return;
+    var box = $('videoPlayer');
+    if (box) { box.innerHTML = ''; box.classList.add('hidden'); }
+    m.classList.add('hidden');
+    document.body.classList.remove('no-scroll');
+  }
+
   function playChunk(playId, i) {
     if (playId !== state.tts.playId || !state.tts.on || state.tts.engine !== 'audio') return;
     var chunks = state.tts.queue || [];
     if (i >= chunks.length) { finishTts(playId, true); return; }
     state.tts.idx = i;
     setChunkActive(i);
+    revealToChunk(i);
     var a = ttsAudio();
     try { a.src = state.tts.blobs[i] || ttsUrl(chunks[i]); } catch (e) { speechFallback(playId, false); return; }
     a.playbackRate = state.tts.rate;
@@ -1297,6 +1399,7 @@
       u.onstart = function () {
         if (playId !== state.tts.playId) return;
         setChunkActive(i);
+        revealToChunk(i);
         var b = $('narrBox'); if (b) b.classList.add('playing');
       };
       u.onend = function () {
@@ -1370,6 +1473,7 @@
     ttsPrefetch(playId, 1);
   }
   function stopTts() {
+    revealAll();
     state.tts.playId = (state.tts.playId || 0) + 1;   // 진행 중인 재생 무효화
     state.tts.on = false;
     state.tts.unlocking = false;
@@ -2570,6 +2674,7 @@
     jumpSlide: function (i) { goSlide(parseInt(i, 10) || 0); },
     toggleAutoNext: toggleAutoNext, setGate: setGate,
     _narrEnd: function () { onNarrationEnd(); },
+    openVideos: openVideos, closeVideos: closeVideos, playVideo: playVideo,
     pptxAll: pptxAll, pptxCurrent: pptxCurrent,
     _pptB64: function (cid, lessonNo) {
       var c = findCourse(cid); if (!c) return Promise.reject(new Error('no-course'));

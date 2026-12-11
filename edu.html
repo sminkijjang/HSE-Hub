@@ -167,6 +167,52 @@ tailwind.config = { theme: { extend: {
     .cert-sheet { transform-origin:top left; }
   }
   .no-scroll { overflow:hidden; }
+
+  /* ===== 발표 화면 가독성·화면 맞춤 (2026-12-11) ===== */
+  #viewPlayer .p-inner { max-width:1180px; padding:clamp(12px,1.5vw,24px) clamp(12px,1.7vw,28px) clamp(16px,1.8vw,28px); }
+  #viewPlayer .slide-title { font-size:clamp(20px,2.2vw,28px); font-weight:900; line-height:1.28; letter-spacing:-.01em; }
+  #viewPlayer .slide-kicker { font-size:clamp(11px,1vw,13px); }
+  #viewPlayer .board-h { font-size:clamp(15.5px,1.4vw,19px); }
+  #viewPlayer .p-inner .text-\[10\.5px\],
+  #viewPlayer .p-inner .text-\[11px\],
+  #viewPlayer .p-inner .text-\[11\.5px\],
+  #viewPlayer .p-inner .text-\[12px\],
+  #viewPlayer .p-inner .text-\[12\.5px\],
+  #viewPlayer .p-inner .text-\[13px\] { font-size:clamp(15px,1.35vw,18.5px) !important; line-height:1.65; }
+  #viewPlayer .p-inner .text-\[13\.5px\],
+  #viewPlayer .p-inner .text-\[15px\] { font-size:clamp(16px,1.45vw,20px) !important; }
+  #viewPlayer .p-inner .goal b { font-size:clamp(12px,1.05vw,14px); }
+  #viewPlayer .p-inner .law-box .cite { font-size:clamp(13px,1.1vw,15px); }
+  #viewPlayer .p-inner .law-box p,
+  #viewPlayer .p-inner .pt { font-size:clamp(15px,1.35vw,18.5px); line-height:1.65; }
+  #viewPlayer .p-inner .case-box dl,
+  #viewPlayer .p-inner .case-box p,
+  #viewPlayer .p-inner .em-box p,
+  #viewPlayer .p-inner .case-box h4 { font-size:clamp(15px,1.35vw,18px); line-height:1.65; }
+  #viewPlayer .p-inner .opt { font-size:clamp(15px,1.35vw,18px); line-height:1.6; }
+  #viewPlayer .check-table { table-layout:auto; }
+  #viewPlayer .check-table th,
+  #viewPlayer .check-table td { font-size:clamp(14px,1.2vw,17px); padding:10px 11px; word-break:keep-all; overflow-wrap:anywhere; }
+  #viewPlayer .check-table th { font-size:clamp(13.5px,1.15vw,16px); }
+  #viewPlayer .check-table td:first-child { width:auto; min-width:72px; }
+  #viewPlayer .narr .who { font-size:clamp(12px,1.05vw,14px); }
+  #viewPlayer .narr p.narr-body { font-size:clamp(15.5px,1.35vw,19px); line-height:1.7; }
+  #viewPlayer .img-wrap img { max-height:min(42vh,480px); }
+  #viewPlayer .btn { font-size:clamp(14px,1.2vw,16px); }
+  @media (max-width:640px){
+    #viewPlayer .p-inner { padding:10px 12px 16px; }
+    #viewPlayer .slide-title { font-size:clamp(19px,5.2vw,23px); }
+    #viewPlayer .p-inner .text-\[10\.5px\],#viewPlayer .p-inner .text-\[11px\],
+    #viewPlayer .p-inner .text-\[11\.5px\],#viewPlayer .p-inner .text-\[12px\],
+    #viewPlayer .p-inner .text-\[12\.5px\],#viewPlayer .p-inner .text-\[13px\] { font-size:15px !important; }
+    #viewPlayer .check-table th,#viewPlayer .check-table td { font-size:13.5px; padding:8px 8px; }
+    #viewPlayer .narr p.narr-body { font-size:15.5px; }
+  }
+  /* PPT식 순차 공개 */
+  .rv { opacity:0; transform:translateY(10px); transition:opacity .42s ease, transform .42s ease; }
+  .rv.in { opacity:1; transform:none; }
+  tr.rv { transform:none; }
+  .rv.cur { box-shadow:0 0 0 3px rgba(245,158,11,.45); border-radius:.75rem; }
 </style>
 </head>
 <body class="font-sans">
@@ -463,11 +509,30 @@ tailwind.config = { theme: { extend: {
   </div>
 </div>
 
+
+<!-- ============ 관련 공단 공식 영상 ============ -->
+<div id="videoModal" class="hidden fixed inset-0 z-[75] bg-navy-950/70 backdrop-blur-sm p-3 sm:p-6 overflow-y-auto">
+  <div class="max-w-4xl mx-auto my-2 sm:my-6 card overflow-hidden">
+    <div class="flex items-center justify-between gap-2 px-4 py-3 bg-navy-900 text-white">
+      <div class="min-w-0">
+        <p class="text-[11px] font-bold text-amber-300">안전보건공단 공식 유튜브</p>
+        <h2 id="videoTitle" class="text-[15px] font-black truncate">관련 공단 영상</h2>
+      </div>
+      <button onclick="EDU.closeVideos()" class="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 text-white shrink-0" aria-label="닫기">✕</button>
+    </div>
+    <div id="videoPlayer" class="hidden bg-black" style="aspect-ratio:16/9"></div>
+    <div id="videoList" class="p-3 sm:p-4 space-y-2 max-h-[52vh] overflow-y-auto"></div>
+    <div class="px-4 py-3 border-t border-slate-200 text-[11px] text-slate-500 leading-relaxed">
+      출처 · 안전보건공단(KOSHA) 공식 유튜브 채널. 공공누리 제4유형(출처표시·상업적 이용 및 변경 금지)에 따라 채널명과 원본 링크를 표시합니다. 영상을 재생하면 강사 해설 음성은 자동으로 멈춥니다.
+    </div>
+  </div>
+</div>
+
 <div id="printRoot"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
 <script src="js/edu-svg.js?v=20261211-4"></script>
 <script src="https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js" defer></script>
-<script src="js/edu.js?v=20261211-23"></script>
+<script src="js/edu.js?v=20261211-32"></script>
 </body>
 </html>
