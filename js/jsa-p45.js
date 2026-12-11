@@ -1468,8 +1468,10 @@
 
   function fixFooter() {
     var f = document.querySelector('footer');
-    if (!f) return;
-    f.innerHTML = f.innerHTML.replace('Phase 2 — 저장·조회·유사 추천·복제', 'Phase 5 — AI 영상 분석 · 승인 워크플로 · 이력 대시보드');
+    if (f) {
+      /* (Phase 3 — …) 처럼 이전 단계 문구가 남아 있으면 현재 단계로 맞춘다 */
+      f.innerHTML = f.innerHTML.replace(/\(Phase\s*\d[^)]*\)/, '(Phase 5 — AI 영상 분석 · 승인 워크플로 · 이력 대시보드)');
+    }
     syncHeaderPhase();
   }
 
