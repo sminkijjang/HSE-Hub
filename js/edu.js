@@ -516,6 +516,17 @@
     startTimer();
     updateNav();
     stopTts();
+    warmTts(sl);
+  }
+  // 음성을 한 번이라도 쓴 사용자라면, 다음 슬라이드의 첫 청크를 미리 받아 두어
+  // 🔊 을 누를 때 기다리지 않고 바로 재생되게 한다(CDN·브라우저 캐시에 남아 즉시 응답).
+  function warmTts(sl) {
+    if (!state.tts.unlocked) return;
+    try {
+      var chunks = narrationChunks((sl && sl.narration) || '');
+      if (!chunks.length || !window.fetch) return;
+      fetch(ttsUrl(chunks[0])).then(function (r) { return r && r.ok ? r.blob() : null; }).catch(function () { });
+    } catch (e) { }
   }
   function bindScroll() {
     var body = $('pBody');
@@ -923,7 +934,10 @@
       a.preload = 'auto';
       try { a.setAttribute('playsinline', ''); } catch (e) { }
       a.addEventListener('ended', function () {
-        if (state.tts.unlocking) { state.tts.unlocking = false; return; }
+        // 무음 클립(아이폰 잠금 해제용)의 ended는 재생 끝으로 치지 않는다.
+        // (청크 URL로 바꾼 뒤에는 이 분기를 타지 않으므로 다음 청크로 정상 진행된다)
+        if ((a.currentSrc || a.src || '').indexOf('data:') === 0) { state.tts.unlocking = false; return; }
+        if (state.tts.unlocking) state.tts.unlocking = false;
         if (!state.tts.on || state.tts.engine !== 'audio') return;
         playChunk(state.tts.playId, state.tts.idx + 1);
       });
