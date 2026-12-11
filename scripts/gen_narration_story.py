@@ -865,11 +865,11 @@ def case1(b, ctx, seed):
         s.append("그래서 대책을 세울 때 보호구부터 꺼내 들면 순서가 틀립니다.")
         s.append("보호구는 사람이 매번 바르게 착용해야 효과가 나고, 한 번 벗거나 느슨하면 그 순간 아무것도 막지 못합니다. 그래서 위험 자체를 없애는 제거와 대체를 먼저 보고, 그다음 공학적 통제, 관리적 통제, 마지막이 보호구입니다.")
         first = controls[0]
-        s.append(f"이 사례에서도 {fragment(first.get('lv', ''))} 단계로 {fragment(first.get('b', ''))}를 먼저 두었습니다.")
+        s.append(f"이 사례에서도 가장 위쪽 통제인 {fragment(first.get('lv', ''))} 단계부터 손댔습니다. 화면의 대책 표에 그 내용이 정리돼 있습니다.")
         extra = [x for x in controls[1:] if re.search(r'\d', fragment(x.get('b', '')))]
         if extra:
             x = extra[0]
-            s.append(f"그리고 {fragment(x.get('lv', ''))} 단계에는 {fragment(x.get('b', ''))}까지 넣어 두었습니다.")
+            s.append(f"그리고 {fragment(x.get('lv', ''))} 단계에는 {fragment(x.get('b', ''))} 같은 숫자 기준도 함께 넣어 두었습니다.")
     if c.get('l'):
         s.append(f"이 사례가 남기는 한 줄은 이겁니다. {speak(c['l'])}")
     return fix(s)
