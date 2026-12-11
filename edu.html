@@ -169,7 +169,12 @@ tailwind.config = { theme: { extend: {
   .no-scroll { overflow:hidden; }
 
   /* ===== 발표 화면 가독성·화면 맞춤 (2026-12-11) ===== */
-  #viewPlayer .p-inner { max-width:1180px; padding:clamp(12px,1.5vw,24px) clamp(12px,1.7vw,28px) clamp(16px,1.8vw,28px); }
+  #viewPlayer .p-inner { max-width:1180px; padding:clamp(8px,1vw,14px) clamp(12px,1.7vw,28px) clamp(14px,1.6vw,24px); }
+  #viewPlayer .p-body { scroll-padding-top:10px; }
+  #viewPlayer .lecture-quote { margin-bottom:.55rem; padding:.55rem .85rem .55rem .75rem; }
+  #viewPlayer .slide-kicker { margin-bottom:1px; }
+  #viewPlayer .slide-title { margin-top:0; margin-bottom:2px; }
+  #viewPlayer .p-inner > .lecture-quote + div.mb-3 { margin-bottom:.45rem !important; }
   #viewPlayer .slide-title { font-size:clamp(20px,2.2vw,28px); font-weight:900; line-height:1.28; letter-spacing:-.01em; }
   #viewPlayer .slide-kicker { font-size:clamp(11px,1vw,13px); }
   #viewPlayer .board-h { font-size:clamp(15.5px,1.4vw,19px); }
@@ -225,9 +230,14 @@ tailwind.config = { theme: { extend: {
   @keyframes lqIn { from { opacity:0; transform:translateY(-8px); } to { opacity:1; transform:none; } }
 
   /* PPT식 순차 공개 — 한 줄씩 스르륵(fade-in + slide-up) */
-  .rv { opacity:0; transform:translateY(16px) scale(.994); filter:blur(1.5px);
-    transition:opacity .58s cubic-bezier(.22,1,.36,1), transform .58s cubic-bezier(.22,1,.36,1), filter .58s ease; }
-  .rv.in { opacity:1; transform:none; filter:none; }
+  .rv { opacity:0; visibility:hidden; transform:translateY(18px) scale(.994); filter:blur(2px);
+    transition:opacity .55s cubic-bezier(.22,1,.36,1), transform .55s cubic-bezier(.22,1,.36,1),
+      filter .55s ease, visibility 0s linear .55s; }
+  .rv.in { opacity:1; visibility:visible; transform:none; filter:none;
+    transition:opacity .55s cubic-bezier(.22,1,.36,1), transform .55s cubic-bezier(.22,1,.36,1),
+      filter .55s ease, visibility 0s linear 0s;
+    animation:eduFadeSlide .55s cubic-bezier(.22,1,.36,1) both; }
+  @keyframes eduFadeSlide { from { opacity:0; transform:translateY(18px); } to { opacity:1; transform:none; } }
   tr.rv { transform:none; filter:none; }
   .rv.cur { box-shadow:0 0 0 3px rgba(245,158,11,.45); border-radius:.75rem; }
 
@@ -575,6 +585,6 @@ tailwind.config = { theme: { extend: {
 <script src="js/edu-svg.js?v=20261211-4"></script>
 <script src="js/edu-svg-pro.js?v=20261211-1"></script>
 <script src="https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js" defer></script>
-<script src="js/edu.js?v=20261211-60"></script>
+<script src="js/edu.js?v=20261211-72"></script>
 </body>
 </html>

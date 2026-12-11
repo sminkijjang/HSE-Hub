@@ -652,8 +652,13 @@
     startTimer();
     updateNav();
     cancelAutoNext();
-    stopTts();
-    if (state.tts.auto) autoSpeak(); else warmTts(sl);
+    stopTts({ keepReveal: true });      /* 슬라이드를 새로 그릴 때는 아직 차례가 아닌 항목을 숨긴 채로 둔다 */
+    $('pBody').scrollTop = 0;
+    setTimeout(function () {
+      var b = $('pBody');
+      if (b && (!state.sync || !state.sync.userLock) && b.scrollTop > 0) b.scrollTop = 0;
+    }, 160);
+    if (state.tts.auto) autoSpeak(); else { revealAll(); warmTts(sl); }
   }
   // 음성을 한 번이라도 쓴 사용자라면, 다음 슬라이드의 첫 청크를 미리 받아 두어
   // 🔊 을 누를 때 기다리지 않고 바로 재생되게 한다(CDN·브라우저 캐시에 남아 즉시 응답).
@@ -907,10 +912,15 @@
   }
   function scrollSyncIntoView(el) {
     var body = $('pBody'); if (!body || !el || !el.getBoundingClientRect) return;
+    if (state.sync && state.sync.userLock) return;
     var er = el.getBoundingClientRect(), br = body.getBoundingClientRect();
-    if (er.top >= br.top + 10 && er.bottom <= br.bottom - 10) return;    // 이미 화면 안
-    try { el.scrollIntoView({ behavior: prefersReduce() ? 'auto' : 'smooth', block: 'center' }); }
-    catch (e) { try { el.scrollIntoView(); } catch (e2) { } }
+    var topGap = br.top + 12, bottomGap = br.bottom - 12;
+    if (er.top >= topGap && er.bottom <= bottomGap) return;    // 이미 화면 안
+    /* 화면 중앙으로 끌어오면 위쪽 제목·인용 배너가 밀려 잘린다. 필요한 만큼만 움직인다. */
+    var delta = er.top < topGap ? er.top - topGap : er.bottom - bottomGap;
+    if (delta < 0 && body.scrollTop + delta < 0) delta = -body.scrollTop;   // 맨 위에서 음수로 밀리지 않게
+    try { body.scrollBy({ top: delta, behavior: prefersReduce() ? 'auto' : 'smooth' }); }
+    catch (e) { body.scrollTop = Math.max(0, body.scrollTop + delta); }
   }
   function syncScrollToEnd() {
     if (state.sync && state.sync.userLock) return;     // 사용자가 직접 보고 있는 중
@@ -1394,16 +1404,25 @@
     units.forEach(function (u) { u.el.classList.add('rv'); });
     state.reveal = { units: units, chunks: narrationChunks(narration), offsets: offsets };
   }
-  function revealToChunk(i) {
+  function revealToOffset(pos) {
     var r = state.reveal; if (!r) return;
-    var start = r.offsets[i] || 0;
-    var end = start + String(r.chunks[i] || '').length + 2;
     var best = -1;
-    r.units.forEach(function (u, k) { if (u.off <= end) best = k; });
+    r.units.forEach(function (u, k) { if (u.off <= pos + 1) best = k; });
     if (best < 0) return;
-    for (var k = 0; k <= best; k++) { r.units[k].el.classList.add('in'); }
+    for (var k = 0; k <= best; k++) r.units[k].el.classList.add('in');
     r.units.forEach(function (u) { u.el.classList.remove('cur'); });
     r.units[best].el.classList.add('cur');
+  }
+  function revealToChunk(i) {
+    var r = state.reveal; if (!r) return;
+    revealToOffset(r.offsets[i] || 0);
+  }
+  /* 같은 청크 안에서도 문장이 진행되는 만큼 한 줄씩 등장시킨다(오디오 진행률 기반). */
+  function revealChunkProgress(i, frac) {
+    var r = state.reveal; if (!r) return;
+    var start = r.offsets[i] || 0;
+    var len = String(r.chunks[i] || '').length;
+    revealToOffset(start + len * Math.max(0, Math.min(1, frac || 0)));
   }
   function revealAll() {
     var r = state.reveal; if (!r) return;
@@ -1477,6 +1496,11 @@
     var a = ttsAudio();
     try { a.src = state.tts.blobs[i] || ttsUrl(chunks[i]); } catch (e) { speechFallback(playId, false); return; }
     a.playbackRate = state.tts.rate;
+    a.ontimeupdate = function () {
+      if (playId !== state.tts.playId || !state.tts.on || state.tts.idx !== i) return;
+      var d = a.duration;
+      if (d && isFinite(d) && d > 0) revealChunkProgress(i, a.currentTime / d);
+    };
     var pr = null;
     try { pr = a.play(); } catch (e) { speechFallback(playId, false); return; }
     if (pr && pr.catch) {
@@ -1631,8 +1655,8 @@
     playChunk(playId, 0);
     ttsPrefetch(playId, 1);
   }
-  function stopTts() {
-    revealAll();
+  function stopTts(opts) {
+    if (!(opts && opts.keepReveal)) revealAll();
     state.tts.playId = (state.tts.playId || 0) + 1;   // 진행 중인 재생 무효화
     state.tts.on = false;
     state.tts.unlocking = false;
