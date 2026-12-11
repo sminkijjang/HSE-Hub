@@ -1892,7 +1892,8 @@
     state.upgrade = null;
     state.ai = { model: '', ms: 0, observed: [], needCheck: [] };
     $('secResult').classList.remove('hidden');
-    $('chkReviewed').checked = rec.status === 'reviewed';
+    /* 승인완료 문서도 검토를 마친 문서다 — 열 때 Excel/PDF 잠금을 풀어 둔다 */
+    $('chkReviewed').checked = rec.status === 'reviewed' || rec.status === 'approved';
     renderPhotoRefs(rec.media || []);
     renderNotes(); renderFlow(); renderPhases(); renderPreview();
     paintMode(); paintSaveState(); paintRefBanner(); paintUpgradeBanner(); syncOutputButtons();
