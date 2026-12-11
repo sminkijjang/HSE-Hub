@@ -204,6 +204,8 @@ def speak(t):
     t = str(t)
     t = t.replace('🎙️', '').replace('🎙', '')
     t = t.replace('」 작업에서', '에서').replace('…', ' ')
+    # 계산식은 말로 읽으면 의미가 흐려진다 — 음성에서는 '화면에 적힌 계산식'으로 안내한다.
+    t = re.sub(r'[^,.!?;]*[=ΣηΔ][^,.!?;]*', ' 화면에 적힌 계산식 ', t)
     t = _units(t)
     for ch in '「」『』‘’“”"':
         t = t.replace(ch, '')
@@ -306,14 +308,8 @@ def fix(sentences):
 
 
 def to_go(t):
-    """문장 끝을 '-고요'로 이어 붙일 수 있게 바꾼다(내용은 그대로)."""
-    t = str(t).strip()
-    core = t.rstrip('.')
-    if core.endswith('습니다'):
-        return core[:-3] + '고요.'
-    if len(core) >= 3 and core.endswith('니다') and _jong(core[-3]) == 17:
-        return core[:-3] + _with_jong(core[-3], 0) + '고요.'
-    return t
+    """문장을 그대로 둔다. (예전에는 '~고요'로 이어 붙였지만, 반복되면 기계적으로 들려서 쓰지 않는다.)"""
+    return str(t).strip()
 
 
 FLOW_LEADS = ['먼저', '또', '그리고', '마지막으로']
@@ -324,15 +320,15 @@ def _verb_end(t):
 
 
 def polish_item(t, last):
-    """목록 항목을 말로 이어 붙일 수 있는 형태로. 명사 나열은 '…이고요/…입니다'로."""
+    """목록 항목을 말로 이어 붙일 수 있는 형태로. 명사 나열은 '…입니다.'로 끝낸다."""
     t = str(t).strip()
     if _verb_end(t):
-        return t if last else to_go(t)
-    return t.rstrip('.') + ('입니다.' if last else '이고요.')
+        return t if re.search(r'[.!?]$', t) else t + '.'
+    return t.rstrip('.') + '입니다.'
 
 
 def flow(items):
-    """목록 항목을 '…고요, 또 …'처럼 끊김 없이 이어 붙인다."""
+    """목록 항목을 '먼저 …입니다. 또 …입니다.'처럼 한 문장씩 이어 붙인다."""
     items = [x for x in items if x]
     out = []
     n = len(items)
@@ -390,6 +386,8 @@ def hookline(seed, salt, cores):
     pre = pick(seed, salt + 'a', ATTN)
     if pre and '자,' in pre and core.startswith('자,'):
         core = core[2:].lstrip()
+    if pre.strip().rstrip(',') and core.startswith(pre.strip().rstrip(',')):
+        core = core[len(pre.strip().rstrip(',')):].lstrip(' ,')
     return pre + core
 
 
@@ -414,7 +412,7 @@ def orient(b, ctx, seed):
         f"어서 오세요. {lesson}입니다. 오늘은 {eul(topic)} 같이 뜯어 보겠습니다.",
         f"좋습니다, {lesson} 들어갑니다. {topic}, 이름은 익숙하시죠? 막상 물어보면 대답이 갈리는 주제입니다.",
         f"{lesson}입니다. {topic} 하나만 제대로 잡고 가셔도 오늘 시간은 남는 장사입니다.",
-        f"자, 여러분, {lesson}입니다. 오늘은 {topic}, 커피 한 잔 옆에 두셨으면 잠깐 손 떼 주시고요, 50분만 집중해 주세요.",
+        f"자, 여러분, {lesson}입니다. 오늘은 {topic}, 커피 한 잔 옆에 두셨으면 잠깐 손 떼 주시고, 50분만 집중해 주세요.",
         f"이번 시간 주제는 {topic}입니다. 여기서 사고가 자주 나는 데는 다 이유가 있습니다.",
     ])
     follow = pick(seed, 'follow', [
@@ -459,7 +457,7 @@ def law(b, ctx, seed):
     ])]
     s.append(pick(seed, 'layer', [
         "법령은 네 층으로 이해하시면 편합니다. 법에서 의무를 정하고, 시행령과 시행규칙에서 대상과 시간을 정하고, 안전보건기준규칙에서 기술 기준을 정합니다. 그 위에 코샤 가이드가 얹혀서 어떻게 구현할지 알려줍니다.",
-        "구조는 이렇습니다. 법이 '무엇을 하라'를 정하고, 시행령과 시행규칙이 '누가, 언제, 몇 시간'을 정합니다. 안전보건기준규칙은 '어떻게'를 정하고요. 코샤 가이드는 그 사이를 이어 주는 기술지침입니다.",
+        "구조는 이렇습니다. 법이 '무엇을 하라'를 정하고, 시행령과 시행규칙이 '누가, 언제, 몇 시간'을 정합니다. 안전보건기준규칙은 '어떻게'를 정합니다. 코샤 가이드는 그 사이를 이어 주는 기술지침입니다.",
         "법, 시행령, 시행규칙, 안전보건기준규칙, 그리고 코샤 가이드까지, 이렇게 다섯 층입니다. 위에서 아래로 갈수록 구체적인 숫자가 나옵니다.",
     ]))
     if cites:
@@ -564,7 +562,7 @@ def tech(b, ctx, seed):
     s.extend(flow(items))
     if b.get('guides'):
         s.append(pick(seed, 'guide', [
-            "여기까지 숫자만 보면 반쪽이고요, 코샤 가이드에 그 숫자를 어떤 절차와 어떤 기록으로 확인하는지가 나와 있습니다.",
+            "여기까지 숫자만 보면 반쪽입니다. 코샤 가이드에 그 숫자를 어떤 절차와 어떤 기록으로 확인하는지가 나와 있습니다.",
             "코샤 가이드도 같이 보시면 좋습니다. 같은 기준을 현장에서 어떻게 확인하는지 정리돼 있거든요.",
         ]))
     s.append(pick(seed, 'note', [
@@ -573,7 +571,7 @@ def tech(b, ctx, seed):
     ]))
     s.append(pick(seed, 'wrap', [
         "그래서 기준을 벗어난 걸 발견하면 기록보다 조치가 먼저입니다. 멈추고, 원인을 없애고, 다시 재세요.",
-        "숫자가 기준을 넘으면 그 자리에서 멈추시면 됩니다. 기록은 그다음이고요.",
+        "숫자가 기준을 넘으면 그 자리에서 멈추시면 됩니다. 기록은 그다음입니다.",
     ]))
     return fix(s)
 
@@ -601,7 +599,12 @@ def scene(b, ctx, seed):
             n = fragment(c.get('n', ''))
             r = fragment(c.get('r', ''))
             k = fragment(c.get('k', ''))
-            items.append(f"{eun(n)} {r} 역할을 하고, 주요 위험은 {k}입니다.")
+            items.append(pick_rot(seed, 'comp', len(items), [
+                f"{n} — {r}입니다. 여기서 생길 수 있는 문제는 {k}입니다.",
+                f"{n}에서 먼저 볼 것은 {k}입니다. {r} 항목입니다.",
+                f"{n} — {r}. 주의할 지점은 {k}입니다.",
+                f"{n}, {r} 부분입니다. {k} 쪽이 의심되면 바로 확인하세요.",
+            ]))
         s.extend(flow(items))
     if len(points) > 1:
         p = re.sub(r'^이 장면에서 먼저 볼 것[:：,]?\s*', '', points[1]).lstrip(', ')
@@ -652,7 +655,7 @@ def mech2(b, ctx, seed):
     env = b.get('env') or []
     s = [hookline(seed, 'hook', [
         "같은 설비, 같은 작업인데도 사람이 바뀌면 사고가 납니다. 왜 그럴까요?",
-        "사고의 절반은 절차를 줄이는 순간에 시작됩니다. 나머지 절반은 환경이 나빠지는 순간이고요.",
+        "사고의 절반은 절차를 줄이는 순간에 시작됩니다. 나머지 절반은 환경이 나빠지는 순간입니다.",
         "설비는 그대로인데 위험이 커지는 순간이 있습니다. 사람과 환경이 그렇습니다.",
     ])]
     if human:
@@ -733,13 +736,13 @@ def pre(b, ctx, seed):
     if b.get('permit'):
         s.append(pick(seed, 'permit', [
             "그리고 작업허가 대상인지, 승인자가 누구인지도 확인하셔야 하는데요, 허가 없이 손대는 건 사고의 시작입니다.",
-            "허가서 없이 착수하는 현장을 가끔 봅니다. 딱 한 번의 예외가 사고가 되더라고요.",
+            "허가서 없이 착수하는 현장을 가끔 봅니다. 딱 한 번의 예외가 사고가 됩니다.",
         ]))
     if b.get('tbm'):
         s.append("티비엠에서는 오늘의 위험과 조치, 역할을 공유합니다.")
         s.extend(flow([speak(x) for x in (b['tbm'] or [])[:2]]))
     if b.get('loto'):
-        s.append("에너지 격리는 차단, 잠금, 표지, 잔류 에너지 방출, 확인 순서로 하시고요, 해제는 잠금한 본인이 인원을 확인하고 나서 하셔야 합니다.")
+        s.append("에너지 격리는 차단, 잠금, 표지, 잔류 에너지 방출, 확인 순서로 하시고, 해제는 잠금한 본인이 인원을 확인하고 나서 하셔야 합니다.")
     s.append(pick(seed, 'wrap', [
         "준비가 끝나면 측정하고 점검한 값을 먼저 기록하세요. 확인 없이 착수하는 게 제일 위험합니다.",
         "확인하고 기록하세요. 그 한 줄이 나중에 나를 지켜 줍니다.",
@@ -757,7 +760,7 @@ def during(b, ctx, seed):
     ])]
     if rows and len(rows[0]) >= 4:
         r = rows[0]
-        s.append(f"가장 먼저 볼 것은 {fragment(r[1])}이고요, 기준은 {fragment(r[2])}입니다. {risk_clean(r[3])} 상황이면 멈추시면 됩니다.")
+        s.append(f"가장 먼저 볼 것은 {fragment(r[1])}입니다. 기준은 {fragment(r[2])}입니다. {risk_clean(r[3])} 상황이면 멈추시면 됩니다.")
     items = [speak(rule) for rule in rules[:3]]
     s.extend(flow(items))
     if stop:
@@ -860,7 +863,7 @@ def case1(b, ctx, seed):
         if numeric:
             s.append(f"중간 단계에 이미 숫자로 된 신호가 있었는데요, {speak(numeric[0])}")
             s.append("그때 멈췄다면 이 사고는 없었습니다. 숫자는 그렇게 우리를 세워 주는 장치입니다.")
-        s.append("그리고 마지막 칸은 결과일 뿐입니다. 우리가 손댈 수 있는 건 결과가 아니라 그 위 칸이고요.")
+        s.append("그리고 마지막 칸은 결과일 뿐입니다. 우리가 손댈 수 있는 건 결과가 아니라 그 위 칸입니다.")
     if controls:
         s.append("그래서 대책을 세울 때 보호구부터 꺼내 들면 순서가 틀립니다.")
         s.append("보호구는 사람이 매번 바르게 착용해야 효과가 나고, 한 번 벗거나 느슨하면 그 순간 아무것도 막지 못합니다. 그래서 위험 자체를 없애는 제거와 대체를 먼저 보고, 그다음 공학적 통제, 관리적 통제, 마지막이 보호구입니다.")
@@ -924,7 +927,7 @@ def practice(b, ctx, seed):
 
 def quiz(b, ctx, seed):
     s = [hookline(seed, 'hook', [
-        "자, 마지막입니다. 확인 퀴즈예요. 긴장 푸시고요, 오늘 들은 것만 나옵니다.",
+        "자, 마지막입니다. 확인 퀴즈예요. 긴장 푸시고, 오늘 들은 것만 나옵니다.",
         "이제 퀴즈입니다. 어렵게 안 냈습니다. 화면에 있던 것만 냈습니다.",
         "교시 마무리입니다. 오늘 배운 걸 한 번 확인해 보시죠.",
     ])]
@@ -966,8 +969,9 @@ def build(kind, board, ctx, seed):
 # ---------------------------------------------------------------- 실행
 def iter_files():
     yield os.path.join(EDU, 'common.json')
-    for p in sorted(glob.glob(os.path.join(EDU, 'jobs', '*.json'))):
-        yield p
+    for pat in ('jobs/*.json', 'pro/*.json', 'regular-*.json'):
+        for p in sorted(glob.glob(os.path.join(EDU, pat))):
+            yield p
 
 
 def groups(d):

@@ -11,7 +11,7 @@
  *
  * 음성 엔진 (2026-12 기준)
  *  1) edge-neural — Microsoft Edge 낭독(Read Aloud)의 한국어 뉴럴 음성.
- *     기본 ko-KR-SunHiNeural(여성 강사). 실시간 합성이라 저장이 필요 없다.
+ *     기본 ko-KR-HyunsuMultilingualNeural(남성 강사). 실시간 합성이라 저장이 필요 없다.
  *     · 엔드포인트: wss://api.msedgeservices.com/tts/cognitiveservices/websocket/v1
  *     · 인증: Ocp-Apim-Subscription-Key(공개 클라이언트 토큰) + Sec-MS-GEC(5분 창 SHA-256)
  *     · 2026-10 이전 호스트(speech.platform.bing.com)는 Sec-MS-GEC v2 토큰을 요구하며
@@ -49,7 +49,7 @@ const VOICE_MAP = {
   injoon: 'ko-KR-InJoonNeural',      // 남성
   hyunsu: 'ko-KR-HyunsuMultilingualNeural'
 };
-const DEFAULT_VOICE = 'sunhi';
+const DEFAULT_VOICE = 'hyunsu';
 
 const CACHE_NEURAL = 'public, max-age=86400, s-maxage=604800, stale-while-revalidate=604800';
 const CACHE_FALLBACK = 'public, max-age=300, s-maxage=900';
@@ -72,6 +72,28 @@ const PRONOUNCE = [
   [/%/g, ' 퍼센트']
 ];
 
+/* 수사·관형사 + 단위 의존명사는 붙여 읽는다.
+   화면 글자는 '네 개', '세 가지' 그대로 두고, 합성 입력에서만 '네개', '세가지'로 바꾼다.
+   (TTS가 띄어쓰기를 보면 '네'와 '개'를 따로 또박또박 읽어 어색해진다.) */
+const NUM_UNIT = [
+  [/(한|두|세|네|다섯|여섯|일곱|여덟|아홉|열|몇)\s+(개|가지|번|명|건|곳|군데|단계|줄|칸|장|시간|분|초|미터|퍼센트|배)/g, '$1$2']
+];
+
+/* 보조용언·의존명사 연음: '받을까 봐' → '받을까봐', '할 수' → '할수'처럼 붙여 읽는다. */
+const AUX_JOIN = [
+  [/([가-힣])ㄹ까\s*봐/g, '$1ㄹ까봐'],
+  [/([가-힣])까\s*봐/g, '$1까봐'],
+  [/\s+수\s+(있|없)/g, '수$1'],
+  [/듯\s*(하|싶|보)/g, '듯$1']
+];
+
+/* 경음화: 화면 표기는 그대로, 발음만 된소리로 바꾼다. */
+const TENSE = [
+  [/작업중지권/g, '작업중지꿘'],
+  [/안전보건권/g, '안전보건꿘'],
+  [/([가-힣])권(?=\s|$|[.,!?])/g, function (m, a) { return a + '권'; }]
+];
+
 /* 문장 호흡: 가운뎃점·줄표·따옴표·괄호부호는 읽지 않고 끊어 읽도록 바꾼다. */
 const SYMBOLS = [
   [/[·・]/g, ', '],
@@ -90,6 +112,9 @@ function pronounce(s) {
   let t = String(s || '');
   for (const [re, to] of SYMBOLS) t = t.replace(re, to);
   for (const [re, to] of PRONOUNCE) t = t.replace(re, to);
+  for (const [re, to] of NUM_UNIT) t = t.replace(re, to);
+  for (const [re, to] of AUX_JOIN) t = t.replace(re, to);
+  for (const [re, to] of TENSE) t = t.replace(re, to);
   return t;
 }
 
@@ -332,7 +357,7 @@ function sendMp3(res, buf, engine, extra) {
   res.status(200).send(buf);
 }
 
-module.exports = async function handler(req, res) {
+async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
@@ -409,3 +434,8 @@ module.exports = async function handler(req, res) {
   res.setHeader('Retry-After', '5');
   res.status(503).json({ error: 'tts_unavailable', detail: lastErr || null });
 };
+
+/* 발음 사전 단위 검증용(서버 동작에는 영향 없음) */
+module.exports = handler;
+module.exports.pronounce = pronounce;
+module.exports.normalize = normalize;
