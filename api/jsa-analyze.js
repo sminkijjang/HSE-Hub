@@ -15,7 +15,24 @@ const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models';
 const MODELS = process.env.JSA_MODEL
   ? [process.env.JSA_MODEL]
   : ['gemini-3.5-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite'];
-const BUDGET_MS = Math.max(12000, Number(process.env.JSA_BUDGET_MS || 90000));
+const BUDGET_MS = Math.max(12000, Number(process.env.JSA_BUDGET_MS || 100000));
+/* -------------------- 무료 AI 3단 백업 체인: Gemini → Groq → OpenRouter --------------------
+   · 1순위 Gemini(무료 Flash)가 429·503·타임아웃·키 오류로 실패할 때만 2순위 Groq(무료 티어 비전),
+     Groq도 실패할 때만 3순위 OpenRouter 무료 비전 모델(:free)을 호출한다.
+     사진은 백업 단계에서 최대 3장으로 줄여 무료 티어 TPM 한도를 넘기지 않는다.
+   · 셋 다 실패해도 안전 뼈대(blankSkeleton)로 200 을 돌려준다(500·빈 화면 없음). */
+const GROQ_ENDPOINT = 'https://api.groq.com/openai/v1/chat/completions';
+const GROQ_VISION_MODELS = process.env.JSA_GROQ_MODEL
+  ? [process.env.JSA_GROQ_MODEL]
+  : ['qwen/qwen3.8-27b'];
+const OPENROUTER_ENDPOINT = 'https://openrouter.ai/api/v1/chat/completions';
+const OPENROUTER_VISION_MODELS = process.env.JSA_OPENROUTER_MODEL
+  ? [process.env.JSA_OPENROUTER_MODEL]
+  : ['nvidia/nemotron-3.5-super-vl:free', 'google/gemma-4-31b-it:free', 'google/gemma-4-26b-a4b-it:free'];
+const OPENROUTER_REFERER = process.env.OPENROUTER_REFERER || 'https://hse-hub-mu.vercel.app';
+const BACKUP_PHOTO_MAX = 3;
+/* Groq·OpenRouter 는 기본 런타임 UA 가 Cloudflare 에 막히는 경우가 있어 브라우저 UA 를 쓴다 */
+const CHAT_USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 const MAX_PHOTOS = 5;
 const MAX_IMAGE_B64 = 2400000;          // 장당 2.4MB(base64) — 클라이언트가 300KB 안팎으로 줄여 보낸다
 const PHASES = ['1. 작업전', '2. 작업시', '3. 작업종료 후'];
@@ -274,6 +291,97 @@ async function callModel(model, parts, timeoutMs, useSchema, opts) {
   }
 }
 
+/* OpenAI 호환 비전 chat/completions — Groq·OpenRouter 공용 (사진은 data URL 로 보낸다) */
+async function visionChat(opts) {
+  const ctl = new AbortController();
+  const timer = setTimeout(function () { ctl.abort(); }, opts.timeoutMs);
+  const content = [{ type: 'text', text: String(opts.promptText || '') }];
+  (opts.images || []).forEach(function (im) {
+    content.push({ type: 'text', text: '[사진 파일명: ' + im.name + ']' });
+    content.push({ type: 'image_url', image_url: { url: 'data:' + im.mimeType + ';base64,' + im.data } });
+  });
+  const body = {
+    model: opts.model,
+    messages: [
+      { role: 'system', content: String(opts.systemText || '') },
+      { role: 'user', content: content }
+    ],
+    temperature: 0.2,
+    top_p: 0.9,
+    max_tokens: opts.maxTokens || 4096
+  };
+  const headers = Object.assign({
+    'Content-Type': 'application/json',
+    'User-Agent': CHAT_USER_AGENT,
+    Authorization: 'Bearer ' + opts.key
+  }, opts.headers || {});
+  try {
+    const res = await fetch(opts.endpoint, {
+      method: 'POST', headers: headers, signal: ctl.signal, body: JSON.stringify(body)
+    });
+    const text = await res.text();
+    let j = {};
+    try { j = JSON.parse(text); } catch (e) { j = {}; }
+    if (!res.ok) {
+      const err = (j && j.error) || {};
+      const msg = typeof err === 'string' ? err : (err.message || err.code || '');
+      return { ok: false, status: res.status, reason: String(msg || text.slice(0, 120)).slice(0, 160) };
+    }
+    const ch = ((j && j.choices) || [])[0] || {};
+    const out = String((ch.message && ch.message.content) || '').trim();
+    if (!out) return { ok: false, status: 200, reason: String(ch.finish_reason || 'empty') };
+    return { ok: true, text: out, truncated: ch.finish_reason === 'length' };
+  } catch (e) {
+    return { ok: false, status: 0, reason: ctl.signal.aborted ? 'timeout' : String((e && e.message) || e).slice(0, 120) };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/* 백업 모델용 JSON 스키마 지시 — OpenAI 호환 모델은 responseSchema 를 모르므로 글로 준다 */
+const BACKUP_JSON_NOTE = [
+  '',
+  '[출력 형식 — 아래 키를 모두 가진 JSON 객체 하나만 출력하고, 코드블록·설명 문장을 붙이지 않는다]',
+  '{"summary":"작업개요 2~4문장","flow":["1. ...","2. ..."],',
+  ' "phases":[{"phase":"1. 작업전","rows":[{"task":"","hazard":"","measure":"","evidence":""}]},',
+  '           {"phase":"2. 작업시","rows":[...]},{"phase":"3. 작업종료 후","rows":[...]}],',
+  ' "observed":["사진에서 확인된 사실"],"needCheck":["추가 확인 필요 사항"],"ppe":["보호구"],"tools":["공구"]}',
+  'summary·observed·needCheck 는 비우지 말고 채운다. 각 row 의 measure 도 비우지 않는다.'
+].join('\n');
+
+/* Gemini 실패 시 2순위 Groq → 3순위 OpenRouter 로 같은 JSA 초안을 만든다. */
+async function backupAnalyze(ctx) {
+  const started = ctx.started || Date.now();
+  const tries = [];
+  const images = (ctx.images || []).slice(0, BACKUP_PHOTO_MAX);
+  const chains = [
+    { provider: 'groq', endpoint: GROQ_ENDPOINT, key: process.env.GROQ_API_KEY, models: GROQ_VISION_MODELS, headers: {}, maxTokens: Math.min(ctx.maxTokens || 4096, 8192), timeoutMs: 45000 },
+    { provider: 'openrouter', endpoint: OPENROUTER_ENDPOINT, key: process.env.OPENROUTER_API_KEY, models: OPENROUTER_VISION_MODELS, headers: { 'HTTP-Referer': OPENROUTER_REFERER, 'X-Title': 'HSE-Hub' }, maxTokens: 8000, timeoutMs: 65000 }
+  ];
+  for (const chain of chains) {
+    if (!chain.key) { tries.push(chain.provider + ' no_key'); continue; }
+    for (const model of chain.models) {
+      const left = BUDGET_MS - (Date.now() - started);
+      if (left < 20000) { tries.push(chain.provider + ' budget'); break; }
+      const r = await visionChat({
+        endpoint: chain.endpoint, key: chain.key, model: model,
+        systemText: ctx.systemText + BACKUP_JSON_NOTE, promptText: ctx.promptText, images: images,
+        headers: chain.headers,
+        timeoutMs: Math.min(chain.timeoutMs, left - 5000),
+        maxTokens: chain.maxTokens
+      });
+      if (!r.ok) { tries.push(chain.provider + ' ' + model + ' ' + (r.status || '') + ' ' + (r.reason || '')); continue; }
+      const parsed = parseJsonLoose(r.text);
+      if (!parsed) { tries.push(chain.provider + ' ' + model + ' unparsable'); continue; }
+      const result = normalize(parsed, ctx.detailLevel);
+      const rows = countRows(result);
+      if (!rows && !result.flow.length) { tries.push(chain.provider + ' ' + model + ' empty_result'); continue; }
+      return { provider: chain.provider, model: model, result: result, rows: rows, truncated: !!r.truncated };
+    }
+  }
+  return { reason: tries.join(' | ').slice(0, 300) };
+}
+
 async function readBody(req) {
   if (req.body && typeof req.body === 'object') return req.body;
   if (typeof req.body === 'string') {
@@ -330,10 +438,10 @@ module.exports = async function handler(req, res) {
       parts.push({ inlineData: { mimeType: mime === 'image/jpg' ? 'image/jpeg' : mime, data: data } });
     });
 
-    if (!process.env.GEMINI_API_KEY) {
+    if (!process.env.GEMINI_API_KEY && !process.env.GROQ_API_KEY && !process.env.OPENROUTER_API_KEY) {
       res.status(200).json({
         ok: false, error: 'no_key',
-        message: '서버에 GEMINI_API_KEY 가 설정되어 있지 않습니다. 관리자에게 문의해 주세요.'
+        message: '서버에 AI API 키(GEMINI_API_KEY·GROQ_API_KEY·OPENROUTER_API_KEY)가 하나도 설정되어 있지 않습니다. 관리자에게 문의해 주세요.'
       });
       return;
     }
@@ -345,11 +453,11 @@ module.exports = async function handler(req, res) {
       const left = BUDGET_MS - (Date.now() - started);
       if (left < 6000) { lastErr = lastErr || 'budget'; break; }
       const callOpts = { maxTokens: maxTokens, system: systemText };
-      let r = await callModel(model, parts, Math.min(70000, left), true, callOpts);
+      let r = await callModel(model, parts, Math.min(40000, left), true, callOpts);
       if (!r.ok && (r.status === 429 || r.status === 503 || r.status === 0) && (BUDGET_MS - (Date.now() - started)) > 12000) {
         await sleep(700);
         const left2 = BUDGET_MS - (Date.now() - started);
-        if (left2 > 8000) r = await callModel(model, parts, Math.min(70000, left2), true, callOpts);
+        if (left2 > 8000) r = await callModel(model, parts, Math.min(40000, left2), true, callOpts);
       }
       if (r.ok) {
         const parsed = parseJsonLoose(r.text);
@@ -365,7 +473,7 @@ module.exports = async function handler(req, res) {
             upgraded = true;
             const moreParts = parts.concat([{ text: '행 수가 상세 버전 기준에 모자란다. 각 단계 4~6행 이상, 합계 12~18행 이상, flow 8~12단계로 근거가 서는 범위에서 다시 작성하라. 같은 내용을 반복하지 말고 동작·원인·대책 절차를 더 나누어라.' }]);
             const left3 = BUDGET_MS - (Date.now() - started);
-            const r2 = await callModel(model, moreParts, Math.min(70000, left3), true, callOpts);
+            const r2 = await callModel(model, moreParts, Math.min(40000, left3), true, callOpts);
             if (r2.ok) {
               const p2 = parseJsonLoose(r2.text);
               if (p2) {
@@ -377,6 +485,7 @@ module.exports = async function handler(req, res) {
           res.setHeader('Cache-Control', 'no-store');
           res.status(200).json({
             ok: true,
+            provider: 'gemini',
             model: model,
             detailLevel: detailLevel,
             ms: Date.now() - started,
@@ -391,6 +500,32 @@ module.exports = async function handler(req, res) {
       }
       lastErr = model + ' ' + (r.status || '') + ' ' + (r.reason || '');
     }
+
+    /* -------- 2순위 Groq → 3순위 OpenRouter 비전 백업 -------- */
+    const backup = await backupAnalyze({
+      started: started,
+      systemText: systemText,
+      promptText: parts[0].text,
+      images: usable.map(function (p, i) { return { name: safeName(p.name, i), mimeType: String(p.mimeType || 'image/jpeg'), data: String(p.data || '') }; })
+        .filter(function (im) { return im.data && im.data.length <= MAX_IMAGE_B64; }),
+      detailLevel: detailLevel,
+      maxTokens: maxTokens
+    });
+    if (backup && backup.result) {
+      res.setHeader('Cache-Control', 'no-store');
+      res.status(200).json({
+        ok: true,
+        provider: backup.provider,
+        model: backup.model,
+        detailLevel: detailLevel,
+        ms: Date.now() - started,
+        truncated: !!backup.truncated,
+        result: backup.result,
+        usage: { photos: Math.min(usable.length, BACKUP_PHOTO_MAX), rows: backup.rows, flowSteps: backup.result.flow.length, backup: true }
+      });
+      return;
+    }
+    if (backup && backup.reason) lastErr = (lastErr ? lastErr + ' | ' : '') + backup.reason;
 
     res.status(200).json({
       ok: false,

@@ -1565,14 +1565,37 @@ async function answerByCas(q, casList) {
   };
 }
 
-/* -------------------- 선택: Gemini(무료 Flash) RAG 답변 정리 --------------------
+/* -------------------- 선택: 무료 AI 3단 백업 체인 (Gemini → Groq → OpenRouter) --------------------
    · 위에서 조회한 실제 근거(조문·KOSHA·화학물질·사고)만 인용해 실무 기준(목적·수치표·예외·현장 주의)으로 정리한다.
-   · 모델은 무료 티어에서 동작하는 Flash 계열 — 실패(429·타임아웃·키 오류)하면 다음 모델, 모두 실패하면 내장 엔진으로 무중단 Fallback. */
+   · 1순위 Gemini(무료 Flash) → 429·503·타임아웃·키 오류면 2순위 Groq(무료 티어) → 3순위 OpenRouter(:free)
+   · 셋 다 실패하면 내장 엔진으로 무중단 Fallback(500·빈 화면 없음). 답한 AI 는 engine·llm.provider 에 표기. */
 const GEMINI_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models';
 const GEMINI_MODELS = process.env.GEMINI_MODEL
   ? [process.env.GEMINI_MODEL]
   : ['gemini-3.5-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite'];
 const GEMINI_BUDGET_MS = Math.max(4000, Number(process.env.GEMINI_BUDGET_MS || 24000));
+
+/* -------------------- 무료 AI 3단 백업 체인: Gemini → Groq → OpenRouter --------------------
+   1순위 Gemini(무료 Flash)가 429(일일 한도)·503·타임아웃·키 오류로 실패할 때만
+   2순위 Groq(openai/gpt-oss-120b → openai/gpt-oss-20b, 무료 티어),
+   Groq도 실패할 때만 3순위 OpenRouter 무료 모델(:free)을 호출한다.
+   셋 다 실패하면 기존 내장 엔진이 그대로 답한다(500·빈 화면 없음).
+   키는 서버 환경변수로만 쓰고 브라우저로 내보내지 않는다. */
+const GROQ_ENDPOINT = 'https://api.groq.com/openai/v1/chat/completions';
+const GROQ_MODELS = process.env.GROQ_MODEL
+  ? [process.env.GROQ_MODEL]
+  : ['openai/gpt-oss-120b', 'openai/gpt-oss-20b'];
+const OPENROUTER_ENDPOINT = 'https://openrouter.ai/api/v1/chat/completions';
+const OPENROUTER_MODELS = process.env.OPENROUTER_MODEL
+  ? [process.env.OPENROUTER_MODEL]
+  : ['nvidia/nemotron-3.5-super-vl:free', 'google/gemma-4-31b-it:free'];
+const OPENROUTER_REFERER = process.env.OPENROUTER_REFERER || 'https://hse-hub-mu.vercel.app';
+const OPENROUTER_TITLE = 'HSE-Hub';
+/* Gemini 한 단계에 줄 시간 / 체인 전체에 줄 시간(앞단 근거 조회 시간까지 더해 maxDuration 45초 안에서 끝낸다) */
+const GEMINI_PHASE_MS = Math.min(GEMINI_BUDGET_MS, Math.max(6000, Number(process.env.GEMINI_PHASE_MS || 12000)));
+const AI_TOTAL_BUDGET_MS = Math.max(9000, Number(process.env.AI_TOTAL_BUDGET_MS || 30000));
+/* Groq·OpenRouter 는 Cloudflare 가 기본 런타임 UA 를 막는 경우가 있어 브라우저 UA 를 함께 보낸다 */
+const CHAT_USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
 const GEMINI_SYSTEM = [
   '너는 한국 HSE(보건·안전·환경) 실무자를 돕는 법규·기술기준 정리 도우미다.',
@@ -1696,20 +1719,20 @@ function stripLatex(src) {
   return s;
 }
 
-async function geminiAnswer(question, evidence, builtin, typeHint) {
+/* 1순위 — Gemini 단독 시도 */
+async function geminiPhase(prompt) {
   if (!process.env.GEMINI_API_KEY) return { failed: true, reason: 'no_key' };
   const started = Date.now();
-  const prompt = geminiPrompt(question, evidence, builtin, typeHint);
   let lastErr = '';
   for (const model of GEMINI_MODELS) {
-    const left = GEMINI_BUDGET_MS - (Date.now() - started);
+    const left = GEMINI_PHASE_MS - (Date.now() - started);
     if (left < 2500) { lastErr = lastErr || 'budget'; break; }
     let r = await geminiCall(model, prompt, Math.min(12000, left));
     /* 무료 티어의 일시적 503(수요 급증)·429(한도)는 곧 풀린다 — 시간이 남으면 같은 모델로 한 번 더 시도한다 */
     if (!r.ok && (r.status === 503 || r.status === 429 || r.status === 0)
-      && (GEMINI_BUDGET_MS - (Date.now() - started)) > 6000) {
+      && (GEMINI_PHASE_MS - (Date.now() - started)) > 6000) {
       await new Promise((res) => setTimeout(res, 600));
-      const left2 = GEMINI_BUDGET_MS - (Date.now() - started);
+      const left2 = GEMINI_PHASE_MS - (Date.now() - started);
       if (left2 > 3000) r = await geminiCall(model, prompt, Math.min(12000, left2));
     }
     if (r.ok && r.text.length >= 80) {
@@ -1718,6 +1741,135 @@ async function geminiAnswer(question, evidence, builtin, typeHint) {
     lastErr = model + ' ' + (r.status || '') + ' ' + (r.reason || '');
   }
   return { failed: true, reason: lastErr };
+}
+
+/* OpenAI 호환 chat/completions 호출 — Groq·OpenRouter 공용 */
+async function chatCompletion(opts) {
+  const endpoint = opts.endpoint;
+  const key = opts.key;
+  const model = opts.model;
+  const timeoutMs = opts.timeoutMs;
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), timeoutMs);
+  const body = {
+    model: model,
+    messages: [
+      { role: 'system', content: String(opts.system || '') },
+      { role: 'user', content: String(opts.prompt || '') }
+    ],
+    temperature: 0.25,
+    top_p: 0.9,
+    max_tokens: opts.maxTokens || 2048
+  };
+  /* gpt-oss 계열은 reasoning 토큰이 출력 한도를 다 먹어 본문이 비는 경우가 있어 낮춘다 */
+  if (opts.reasoningEffort) body.reasoning_effort = opts.reasoningEffort;
+  const headers = Object.assign({
+    'Content-Type': 'application/json',
+    'User-Agent': CHAT_USER_AGENT,
+    Authorization: 'Bearer ' + key
+  }, opts.headers || {});
+  try {
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers: headers,
+      signal: ctl.signal,
+      body: JSON.stringify(body)
+    });
+    const text = await res.text();
+    let j = {};
+    try { j = JSON.parse(text); } catch (e) { j = {}; }
+    if (!res.ok) {
+      const err = (j && j.error) || {};
+      const msg = typeof err === 'string' ? err : (err.message || err.code || '');
+      return { ok: false, status: res.status, reason: String(msg || text.slice(0, 120)).slice(0, 160) };
+    }
+    const ch = ((j && j.choices) || [])[0] || {};
+    const out = String((ch.message && ch.message.content) || '').trim();
+    if (!out) return { ok: false, status: 200, reason: String(ch.finish_reason || 'empty') };
+    return { ok: true, text: out, truncated: ch.finish_reason === 'length' };
+  } catch (e) {
+    return { ok: false, status: 0, reason: ctl.signal.aborted ? 'timeout' : String((e && e.message) || e).slice(0, 120) };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/* 2순위 — Groq(무료 티어) */
+async function groqPhase(prompt, started) {
+  if (!process.env.GROQ_API_KEY) return { failed: true, reason: 'no_key' };
+  const errs = [];
+  for (const model of GROQ_MODELS) {
+    const left = AI_TOTAL_BUDGET_MS - (Date.now() - started);
+    if (left < 6000) { errs.push('budget'); break; }
+    const r = await chatCompletion({
+      endpoint: GROQ_ENDPOINT,
+      key: process.env.GROQ_API_KEY,
+      model: model,
+      system: GEMINI_SYSTEM,
+      prompt: prompt,
+      timeoutMs: Math.min(10000, left - 3000),
+      maxTokens: 2048,
+      reasoningEffort: 'low'
+    });
+    if (r.ok && r.text.length >= 80) {
+      return { markdown: stripLatex(r.text), model: model, ms: Date.now() - started, truncated: !!r.truncated };
+    }
+    errs.push('groq ' + model + ' ' + (r.status || '') + ' ' + (r.reason || ''));
+  }
+  return { failed: true, reason: errs.join(' | ') };
+}
+
+/* 3순위 — OpenRouter 무료 모델(:free). HTTP-Referer·X-Title 헤더는 OpenRouter 권장 표기다.
+   무료 티어는 분당 요청 한도로 429 가 종종 나므로 첫 모델은 짧게 한 번 더 시도한다. */
+async function openRouterPhase(prompt, started) {
+  if (!process.env.OPENROUTER_API_KEY) return { failed: true, reason: 'no_key' };
+  const errs = [];
+  for (const model of OPENROUTER_MODELS) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const left = AI_TOTAL_BUDGET_MS - (Date.now() - started);
+      if (left < 4000) { errs.push('budget'); return { failed: true, reason: errs.join(' | ') }; }
+      const r = await chatCompletion({
+        endpoint: OPENROUTER_ENDPOINT,
+        key: process.env.OPENROUTER_API_KEY,
+        model: model,
+        system: GEMINI_SYSTEM,
+        prompt: prompt,
+        timeoutMs: Math.min(20000, left - 1000),
+        /* :free 추론형 모델은 thinking 토큰이 본문을 밀어내므로 넉넉히 준다 */
+        maxTokens: 4000,
+        headers: { 'HTTP-Referer': OPENROUTER_REFERER, 'X-Title': OPENROUTER_TITLE }
+      });
+      if (r.ok && r.text.length >= 80) {
+        return { markdown: stripLatex(r.text), model: model, ms: Date.now() - started, truncated: !!r.truncated };
+      }
+      errs.push('openrouter ' + model + ' ' + (r.status || '') + ' ' + (r.reason || ''));
+      /* 429(분당 한도)만 짧게 쉬고 한 번 더, 나머지는 다음 모델로 */
+      if (r.status !== 429 || attempt > 0) break;
+      await new Promise((res) => setTimeout(res, 900));
+    }
+  }
+  return { failed: true, reason: errs.join(' | ') };
+}
+
+/* 무료 AI 3단 체인 — 실제로 답한 AI 를 provider 로 돌려준다. 모두 실패하면 failed. */
+async function llmAnswer(question, evidence, builtin, typeHint) {
+  const started = Date.now();
+  const prompt = geminiPrompt(question, evidence, builtin, typeHint);
+  const tries = [];
+
+  const g = await geminiPhase(prompt);
+  if (g && g.markdown) return { markdown: g.markdown, provider: 'gemini', model: g.model, ms: Date.now() - started, truncated: !!g.truncated };
+  tries.push('gemini ' + ((g && g.reason) || ''));
+
+  const q = await groqPhase(prompt, started);
+  if (q && q.markdown) return { markdown: q.markdown, provider: 'groq', model: q.model, ms: Date.now() - started, truncated: !!q.truncated };
+  tries.push((q && q.reason) || 'groq failed');
+
+  const o = await openRouterPhase(prompt, started);
+  if (o && o.markdown) return { markdown: o.markdown, provider: 'openrouter', model: o.model, ms: Date.now() - started, truncated: !!o.truncated };
+  tries.push((o && o.reason) || 'openrouter failed');
+
+  return { failed: true, reason: tries.join(' | ').slice(0, 300) };
 }
 
 /* ------------------------------ 답변 조합 ------------------------------ */
@@ -1835,7 +1987,7 @@ async function answerRelation(q, named) {
     generatedAt: new Date().toISOString()
   };
 
-  const g = await geminiAnswer(q, {
+  const g = await llmAnswer(q, {
     질문유형: '법령 개념·관계 질문',
     지목법령: names,
     법령조문: provisions.map((p) => ({
@@ -1848,8 +2000,8 @@ async function answerRelation(q, named) {
 
   if (g && g.markdown) {
     out.answer.markdown = g.markdown;
-    out.engine = 'gemini';
-    out.llm = { provider: 'gemini', model: g.model, ms: g.ms, truncated: !!g.truncated };
+    out.engine = g.provider || 'gemini';
+    out.llm = { provider: g.provider || 'gemini', model: g.model, ms: g.ms, truncated: !!g.truncated };
   } else {
     out.llm = { provider: 'builtin', fallback: !!(g && g.failed), reason: (g && g.reason) || '' };
   }
@@ -2154,15 +2306,15 @@ async function answerLegalDefinition(q, topic) {
     generatedAt: new Date().toISOString()
   };
 
-  const g = await geminiAnswer(q, evidence, 요약, hint);
+  const g = await llmAnswer(q, evidence, 요약, hint);
   if (g && g.markdown) {
     out.answer.markdown = g.markdown;
-    out.engine = 'gemini';
-    out.llm = { provider: 'gemini', model: g.model, ms: g.ms, truncated: !!g.truncated };
+    out.engine = g.provider || 'gemini';
+    out.llm = { provider: g.provider || 'gemini', model: g.model, ms: g.ms, truncated: !!g.truncated };
   } else {
     out.engine = 'builtin';
     out.llm = { provider: 'builtin', fallback: !!(g && g.failed), reason: (g && g.reason) || '' };
-    notes.push('AI 정리(Gemini)가 응답하지 않아 내장 엔진이 국가법령정보센터 조문 본문으로 답변했습니다.');
+    notes.push('무료 AI(Gemini·Groq·OpenRouter)가 모두 응답하지 않아 내장 엔진이 국가법령정보센터 조문 본문으로 답변했습니다.');
   }
   return out;
 }
@@ -2672,8 +2824,8 @@ async function answer(question) {
     generatedAt: new Date().toISOString()
   };
 
-  /* -------- 선택: Gemini(무료 Flash) 로 실무 기준 정리 -------- */
-  const g = await geminiAnswer(q, {
+  /* -------- 선택: 무료 AI 3단 체인(Gemini → Groq → OpenRouter)으로 실무 기준 정리 -------- */
+  const g = await llmAnswer(q, {
     질문의도: intent,
     주제: topics.map((t) => ({ id: t.id, label: t.label, headline: t.headline, summary: (t.summary || []).slice(0, 2) })),
     법령조문: out.legal.slice(0, 6).map((l) => ({ law: l.law, 조문: l.article, 제목: l.title, 요지: l.point, 수치: l.figures, 주기: l.period })),
@@ -2708,8 +2860,8 @@ async function answer(question) {
       }
       out.answer.markdown = md + '\n' + psmMarkdown(psmArt);
     }
-    out.engine = 'gemini';
-    out.llm = { provider: 'gemini', model: g.model, ms: g.ms, truncated: !!g.truncated };
+    out.engine = g.provider || 'gemini';
+    out.llm = { provider: g.provider || 'gemini', model: g.model, ms: g.ms, truncated: !!g.truncated };
   } else {
     out.engine = 'builtin';
     out.llm = { provider: 'builtin', fallback: !!(g && g.failed), reason: (g && g.reason) || '' };

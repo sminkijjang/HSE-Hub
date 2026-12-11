@@ -352,9 +352,11 @@ const HAI = (function () {
     if (notes.length) html += `<p class="mt-2 text-[10px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2 py-1.5 leading-relaxed">${esc(notes.join(' '))}</p>`;
     if (a.disclaimer) html += `<p class="mt-2 text-[10px] text-slate-400 leading-relaxed">${esc(a.disclaimer)}</p>`;
     const llm = d.llm || {};
-    const isGemini = String(d.engine || '').indexOf('gemini') > -1;
-    const engine = isGemini
-      ? '🤖 Gemini' + (llm.model ? ' ' + llm.model : '') + ' · 실시간 법령·DB 근거 반영'
+    /* 실제로 답한 AI 표시 — Gemini → Groq → OpenRouter 3단 백업 체인 */
+    const AI_LABELS = { gemini: '🤖 Gemini', groq: '⚡ Groq', openrouter: '🔀 OpenRouter' };
+    const providerKey = String((llm.provider || d.engine || '')).toLowerCase();
+    const engine = AI_LABELS[providerKey]
+      ? AI_LABELS[providerKey] + (llm.model ? ' ' + llm.model : '') + ' · 실시간 법령·DB 근거 반영'
       : '내장 엔진' + (llm.fallback ? ' · 무료 AI 한도·장애 시 자동 전환' : '');
     html += `<p class="mt-1 text-[9.5px] text-slate-300">${esc(engine)}${d.liveLaw ? ' · 실시간 법령 조회 반영' : ''}</p>`;
     html += '</div>';
