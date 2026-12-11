@@ -25,7 +25,7 @@
     slide: 0,            // 0..5
     gate: null,
     quiz: null,
-    tts: { on: false, rate: 1, engine: '', playId: 0, audio: null, queue: [], idx: 0, blobs: {}, unlocked: false, unlocking: false },
+    tts: { on: false, rate: 1.5, engine: '', playId: 0, audio: null, queue: [], idx: 0, blobs: {}, unlocked: false, unlocking: false },
     sb: null, session: null, serverReady: null,
     certDraft: null,
     loadingCourse: false
@@ -863,27 +863,56 @@
   }
   if (window.speechSynthesis) { try { window.speechSynthesis.onvoiceschanged = function () { refreshVoices(); }; } catch (e) { } }
 
-  // 문장 단위 120자 이내 청크 — 서버 TTS 요청 1건의 길이이자 끊김 없는 재생 단위
+  // 문장 단위 188자 이내 청크 — 서버 TTS 요청 1건의 길이이자 끊김 없는 재생 단위
+  // 문장 끝(. ! ? 。) 뒤가 공백일 때만 끊는다 → "1.5배" 같은 소수점은 한 문장으로 유지
+  function sentParts(s) {
+    var parts = [], start = 0;
+    for (var i = 0; i < s.length; i++) {
+      var c = s.charAt(i);
+      if ((c === '.' || c === '!' || c === '?' || c === '。') && (i + 1 >= s.length || /\s/.test(s.charAt(i + 1)))) {
+        parts.push(s.slice(start, i + 1).trim());
+        start = i + 1;
+      }
+    }
+    if (start < s.length) parts.push(s.slice(start).trim());
+    return parts.filter(Boolean);
+  }
   function narrationChunks(txt) {
     var s = String(txt || '').replace(/\s+/g, ' ').trim();
     if (!s) return [];
-    var parts = s.match(/[^.!?。]+[.!?。]?/g) || [s];
     var glued = [], buf = '';
-    parts.forEach(function (p) {
+    sentParts(s).forEach(function (p) {
       p = p.trim(); if (!p) return;
       if (!buf) { buf = p; return; }
-      if ((buf + ' ' + p).length > 118) { glued.push(buf); buf = p; } else { buf += ' ' + p; }
+      if ((buf + ' ' + p).length > 188) { glued.push(buf); buf = p; } else { buf += ' ' + p; }
     });
     if (buf) glued.push(buf);
     var out = [];
     glued.forEach(function (c) {
-      while (c.length > 118) {
-        var cut = c.lastIndexOf(' ', 118); if (cut < 40) cut = 118;
+      while (c.length > 188) {
+        var cut = c.lastIndexOf(' ', 188);
+        if (cut < 60) { cut = c.indexOf(' ', 188); if (cut < 0) cut = c.length; }
         out.push(c.slice(0, cut).trim()); c = c.slice(cut).trim();
       }
       if (c) out.push(c);
     });
     return out.filter(Boolean);
+  }
+  // 기기 음성(speechSynthesis)으로 말할 때의 약어·기호 발음 정규화.
+  // 서버(/api/edu-tts)도 같은 규칙으로 한 번 더 정리하므로 여기서는 기기 음성용으로만 쓴다.
+  var TTS_PRONOUNCE = [
+    [/\bKOSHA[\s-]*GUIDE\b/gi, '코샤 가이드'], [/\bKOSHA\b/gi, '코샤'], [/\bOSHA\b/gi, '오샤'],
+    [/\bLOTO\b/gi, '로토'], [/\bTBM\b/gi, '티비엠'],
+    [/\bMSDS\b/gi, '엠에스디에스'], [/\bSDS\b/gi, '에스디에스'],
+    [/\bPSM\b/gi, '피에스엠'], [/\bPPE\b/gi, '피피이'], [/\bJSA\b/gi, '제이에스에이'],
+    [/(^|[^A-Za-z])ppm(?![A-Za-z])/gi, '$1피피엠'], [/(^|[^A-Za-z])dB(?![A-Za-z])/g, '$1데시벨'],
+    [/%/g, ' 퍼센트'],
+    [/[·・]/g, ', '], [/[—–]/g, ', '], [/[‘’“”「」『』]/g, '']
+  ];
+  function normalizeTtsText(txt) {
+    var t = String(txt || '');
+    TTS_PRONOUNCE.forEach(function (r) { t = t.replace(r[0], r[1]); });
+    return t.replace(/\s+/g, ' ').trim();
   }
   function ttsUrl(text) { return TTS_API + '?text=' + encodeURIComponent(text); }
   function ttsHint() { return '음성 재생이 차단됐거나 아이폰 무음(매너) 모드가 켜져 있을 수 있어요. 무음 모드를 해제한 뒤 🔊 음성을 다시 눌러 주세요.'; }
@@ -969,7 +998,7 @@
     function speakAt(i) {
       if (playId !== state.tts.playId || !state.tts.on) return;
       if (i >= chunks.length) { finishTts(playId); return; }
-      var u = new SpeechSynthesisUtterance(chunks[i]);
+      var u = new SpeechSynthesisUtterance(normalizeTtsText(chunks[i]));
       u.lang = 'ko-KR'; u.rate = state.tts.rate; u.pitch = 1; u.volume = 1;
       if (v) u.voice = v;
       u.onstart = function () {
@@ -1044,7 +1073,8 @@
     speakCurrent();
   }
   function cycleRate() {
-    var rates = [1, 1.25, 1.5]; var i = rates.indexOf(state.tts.rate);
+    var rates = [1, 1.25, 1.5, 1.75]; var i = rates.indexOf(state.tts.rate);
+    if (i < 0) i = 2;
     state.tts.rate = rates[(i + 1) % rates.length];
     var b = $('btnRate'); if (b) b.textContent = state.tts.rate.toFixed(2).replace(/0$/, '') + 'x';
     if (state.tts.on) {

@@ -330,7 +330,7 @@ tailwind.config = { theme: { extend: {
             <div class="prog flex-1"><span id="pSlideBar" style="width:7%"></span></div>
             <select id="pJump" onchange="EDU.jumpSlide(this.value)" class="hidden sm:block max-w-[150px] text-[10.5px] font-bold text-slate-600 border border-slate-300 rounded-md px-1.5 py-1 bg-white shrink-0" aria-label="슬라이드 선택"></select>
             <button id="btnTts" onclick="EDU.toggleTts()" class="chip bg-sky-50 text-sky-700 border border-sky-200 shrink-0" title="강사 해설 음성 듣기">🔊 음성</button>
-            <button id="btnRate" onclick="EDU.cycleRate()" class="chip bg-white text-slate-600 border border-slate-300 mono shrink-0" title="배속">1.0x</button>
+            <button id="btnRate" onclick="EDU.cycleRate()" class="chip bg-white text-slate-600 border border-slate-300 mono shrink-0" title="배속 (기본 1.5x)">1.5x</button>
           </div>
         </div>
         <button id="btnNextSlide" onclick="EDU.nextSlide()" class="btn btn-amber shrink-0 px-2.5">
@@ -384,6 +384,6 @@ tailwind.config = { theme: { extend: {
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
 <script src="js/edu-svg.js?v=20261211-2"></script>
 <script src="https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js" defer></script>
-<script src="js/edu.js?v=20261211-13"></script>
+<script src="js/edu.js?v=20261211-16"></script>
 </body>
 </html>
