@@ -296,6 +296,9 @@
           ? '<span>· 이 브라우저에 저장된 ' + esc(p.short) + ' 키가 있습니다</span>'
           : '');
     }
+    /* 방금 저장해도 삭제 버튼이 바로 쓸 수 있게 상태를 맞춘다 */
+    var del = document.getElementById('byokDelete');
+    if (del) del.disabled = !read();
   }
 
   function msg(text, kind) {

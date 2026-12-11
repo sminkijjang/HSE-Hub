@@ -41,22 +41,26 @@ const HAI = (function () {
   </button>
 
   <section id="hseAgentPanel" class="hidden fixed inset-x-2 bottom-2 sm:inset-auto sm:right-5 sm:bottom-24 sm:w-[400px] lg:w-[430px] z-[56] bg-white rounded-2xl border border-slate-200 shadow-2xl overflow-hidden flex flex-col" style="max-height:min(80vh,660px);" aria-label="HSE AI 어시스턴트 대화창">
-    <div class="px-3.5 py-3 bg-navy-900 text-white flex items-start justify-between gap-2 shrink-0">
-      <div class="min-w-0">
-        <p class="text-[13.5px] font-bold flex items-center gap-1.5 flex-wrap">
-          <span class="inline-flex w-6 h-6 rounded-lg bg-amber-500/20 text-amber-300 items-center justify-center text-[12px]">🤖</span>
-          <span id="hseAgentName">HSE AI 어시스턴트</span>
-          <span id="hseByokBadge"></span>
-        </p>
-        <p class="text-[10.5px] text-slate-400 mt-0.5">법규·KOSHA GUIDE·화학물질·사고사례 실제 데이터 기반</p>
+    <div class="px-3.5 py-3 bg-navy-900 text-white shrink-0">
+      <div class="flex items-start justify-between gap-2">
+        <div class="min-w-0">
+          <p class="text-[13.5px] font-bold flex items-center gap-1.5 flex-wrap">
+            <span class="inline-flex w-6 h-6 rounded-lg bg-amber-500/20 text-amber-300 items-center justify-center text-[12px]">🤖</span>
+            <span id="hseAgentName">HSE AI 어시스턴트</span>
+            <span id="hseByokBadge"></span>
+          </p>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <div id="hseByokChip"></div>
+          <button type="button" onclick="HAI.close()" aria-label="닫기 (Esc)" title="닫기 (Esc)"
+            class="shrink-0 inline-flex items-center gap-1 h-8 px-2.5 rounded-lg font-bold text-[11.5px] transition"
+            style="background:rgba(255,255,255,0.18);color:#ffffff;border:1px solid rgba(255,255,255,0.55);box-shadow:0 0 0 1px rgba(0,0,0,0.25) inset;">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round"/></svg>
+            <span style="color:#ffffff;">닫기</span>
+          </button>
+        </div>
       </div>
-      <div id="hseByokChip" class="shrink-0"></div>
-      <button type="button" onclick="HAI.close()" aria-label="닫기 (Esc)" title="닫기 (Esc)"
-        class="shrink-0 inline-flex items-center gap-1 h-8 px-2.5 rounded-lg font-bold text-[11.5px] transition"
-        style="background:rgba(255,255,255,0.18);color:#ffffff;border:1px solid rgba(255,255,255,0.55);box-shadow:0 0 0 1px rgba(0,0,0,0.25) inset;">
-        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round"/></svg>
-        <span style="color:#ffffff;">닫기</span>
-      </button>
+      <p class="text-[10.5px] text-slate-400 mt-0.5">법규·KOSHA GUIDE·화학물질·사고사례 실제 데이터 기반</p>
     </div>
 
     <div id="hseAgentThread" class="flex-1 overflow-y-auto p-3 space-y-3 bg-slate-50" style="min-height:220px;"></div>

@@ -54,7 +54,7 @@ security definer
 set search_path = public, extensions
 as $$
   select coalesce(
-    (p_uid is not null and p_uid = '00000000-0000-0000-0000-000000000000'::uuid)
+    (p_uid is not null and p_uid = '2d9b763d-cb1e-4fff-b6c6-da1b9e7bb20a'::uuid)
     or (
       coalesce(p_email, '') <> ''
       and exists (
@@ -252,7 +252,7 @@ begin
 
   v_role := case when v_mode = 'manual' then 'pending' else 'member' end;
 
-  if new.id = '00000000-0000-0000-0000-000000000000'::uuid
+  if new.id = '2d9b763d-cb1e-4fff-b6c6-da1b9e7bb20a'::uuid
      or (coalesce(new.email, '') <> '' and exists (
            select 1 from public.hse_config c, unnest(c.admin_emails) e
             where c.id = 1 and lower(btrim(e)) = lower(new.email)
@@ -355,7 +355,7 @@ begin
          case when coalesce(u.raw_app_meta_data ->> 'provider', '') ilike '%kakao%' then 'kakao'
               when coalesce(u.raw_app_meta_data ->> 'provider', '') = '' then 'email'
               else u.raw_app_meta_data ->> 'provider' end,
-         case when u.id = '00000000-0000-0000-0000-000000000000'::uuid
+         case when u.id = '2d9b763d-cb1e-4fff-b6c6-da1b9e7bb20a'::uuid
                 or (coalesce(u.email, '') <> '' and exists (
                       select 1 from public.hse_config c, unnest(c.admin_emails) e
                        where c.id = 1 and lower(btrim(e)) = lower(u.email)))
@@ -412,7 +412,7 @@ begin
   end if;
 
   -- 고정 소유자 계정은 등급 변경 불가
-  if p_user_id = '00000000-0000-0000-0000-000000000000'::uuid
+  if p_user_id = '2d9b763d-cb1e-4fff-b6c6-da1b9e7bb20a'::uuid
      or (v_email <> '' and exists (
            select 1 from public.hse_config c, unnest(c.admin_emails) e
             where c.id = 1 and lower(btrim(e)) = v_email))
@@ -523,7 +523,7 @@ select u.id,
        lower(u.email),
        case when coalesce(u.raw_app_meta_data ->> 'provider', '') ilike '%kakao%' then 'kakao'
             else coalesce(u.raw_app_meta_data ->> 'provider', 'email') end,
-       case when u.id = '00000000-0000-0000-0000-000000000000'::uuid
+       case when u.id = '2d9b763d-cb1e-4fff-b6c6-da1b9e7bb20a'::uuid
               or (coalesce(u.email, '') <> '' and exists (
                     select 1 from public.hse_config c, unnest(c.admin_emails) e
                      where c.id = 1 and lower(btrim(e)) = lower(u.email)))
@@ -536,7 +536,7 @@ on conflict (user_id) do nothing;
 -- 소유자 이메일 목록은 DB(public.hse_config.admin_emails)에만 두고, 이 스크립트에는 남기지 않는다.
 update public.member_profiles set role = 'super_admin', updated_at = now()
  where role <> 'super_admin'
-   and (user_id = '00000000-0000-0000-0000-000000000000'::uuid
+   and (user_id = '2d9b763d-cb1e-4fff-b6c6-da1b9e7bb20a'::uuid
         or lower(coalesce(email, '')) in (
              select lower(btrim(e)) from public.hse_config c, unnest(c.admin_emails) e where c.id = 1));
 
