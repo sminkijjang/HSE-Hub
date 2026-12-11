@@ -156,10 +156,10 @@ function buildPrompt(meta, photoNames, video) {
     photoNames.forEach(function (n) { lines.push('- ' + n); });
     lines.push('</작업영상 프레임 목록>');
     lines.push('첨부된 이미지는 한 편의 작업 영상에서 일정한 시간 간격으로 뽑은 프레임이다(원본 영상은 전송되지 않았다).');
-    lines.push('파일명의 시각(예: "영상 00:03")이 그 장면의 영상 내 위치이며, 위 목록 순서가 실제 시간 순서다.');
+    lines.push('파일명의 시각(예: "영상 00분03초")이 그 장면의 영상 내 위치이며, 위 목록 순서가 실제 시간 순서다.');
     lines.push('따라서 flow 는 프레임에서 확인되는 장면의 진행 순서(작업전 → 작업시 → 작업종료 후)를 따라 작성한다.');
-    lines.push('프레임 사이에 일어났을 것으로 보이는 일은 단정하지 말고, 필요하면 needCheck 에 "프레임 사이 구간 확인 필요(00:03~00:08)"처럼 적는다.');
-    lines.push('각 행의 evidence 에는 근거가 된 프레임 시각(예: "영상 00:03")을 적는다.');
+    lines.push('프레임 사이에 일어났을 것으로 보이는 일은 단정하지 말고, 필요하면 needCheck 에 "프레임 사이 구간 확인 필요(00분03초~00분08초)"처럼 적는다.');
+    lines.push('각 행의 evidence 에는 근거가 된 프레임의 파일명(예: "영상 00분03초")을 그대로 적는다.');
   } else if (photoNames.length) {
     lines.push('<현장사진 목록>');
     photoNames.forEach(function (n) { lines.push('- ' + n); });

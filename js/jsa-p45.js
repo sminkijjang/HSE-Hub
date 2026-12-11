@@ -56,6 +56,14 @@
     var h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = Math.floor(sec % 60);
     return (h ? h + ':' + pad2(m) : pad2(m)) + ':' + pad2(s);
   }
+  /* AI·문서에 적는 시각 표기 — 파일명에 쓸 수 없는 ':' 대신 한글 단위를 쓴다 */
+  function fmtStamp(ts) {
+    var p = String(ts || '0:00').split(':');
+    var h = p.length > 2 ? Number(p[0]) : 0;
+    var m = Number(p.length > 2 ? p[1] : p[0]) || 0;
+    var s = Number(p.length > 2 ? p[2] : p[1]) || 0;
+    return (h ? h + '시간' : '') + pad2(m) + '분' + pad2(s) + '초';
+  }
   function fmtBytes(n) {
     n = Number(n) || 0;
     if (n > 1048576) return (Math.round(n / 104857) / 10) + 'MB';
@@ -651,7 +659,7 @@
       frameTimestamps: V.frames.map(function (f) { return f.ts; }),
       meta: metaForApi,
       photos: V.frames.map(function (f) {
-        return { name: '영상 ' + f.ts, mimeType: 'image/jpeg', data: f.b64 };
+        return { name: '영상 ' + fmtStamp(f.ts), mimeType: 'image/jpeg', data: f.b64 };
       })
     }, (window.HSEBYOK && HSEBYOK.payload) ? HSEBYOK.payload() : {});
 
@@ -673,7 +681,7 @@
         var media = picked.map(function (f) {
           var kb = Math.round(f.thumb.length * 0.75 / 1024);
           return {
-            name: '영상 ' + f.ts, w: f.tw, h: f.th, sizeKB: f.kb, thumbKB: kb, thumb: f.thumb,
+            name: '영상 ' + fmtStamp(f.ts), w: f.tw, h: f.th, sizeKB: f.kb, thumbKB: kb, thumb: f.thumb,
             ts: f.ts, kind: 'video-frame'
           };
         });
