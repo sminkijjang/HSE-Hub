@@ -15,7 +15,7 @@
 
   var state = {
     store: null,
-    settings: { mode: 'strict', dwell: 60 },
+    settings: { mode: 'strict', dwell: 3000 },
     cat: null,
     course: null,        // 카탈로그 항목
     body: null,          // 과정 본문 {modules:[...]}
@@ -51,6 +51,15 @@
     if (!s.courses) s.courses = {};
     if (!Array.isArray(s.certs)) s.certs = [];
     if (s.settings) state.settings = Object.assign(state.settings, s.settings);
+    // v3: 기본 체류시간 50분(3,000초). v2 기본값(60초)만 남아 있으면 1회 3,000초로 승계
+    try {
+      var okDwell = [0, 60, 600, 1200, 1800, 3000];
+      if (okDwell.indexOf(Number(state.settings.dwell)) < 0) state.settings.dwell = 3000;
+      if (!s.settingsV3) {
+        if (Number(state.settings.dwell) === 60) state.settings.dwell = 3000;
+        s.settingsV3 = true;
+      }
+    } catch (e) { }
     try {
       var old = localStorage.getItem(LS_OLD);
       if (old && !s.migrated) {
@@ -72,7 +81,7 @@
     return s;
   }
   function saveStore() {
-    state.store.settings = state.settings;
+    state.store.settings = state.settings; state.store.settingsV3 = true;
     try { localStorage.setItem(LS_KEY, JSON.stringify(state.store)); } catch (e) { }
   }
   function courseStore(cid) {
@@ -186,6 +195,12 @@
     state.sb.from('hse_edu_progress').upsert({ user_id: state.session.user.id, course_id: cid, module_id: cid + '-m' + pad(no), quiz_score: score }, { onConflict: 'user_id,module_id' }).then(function (r) {
       if (r && r.error) { state.serverReady = false; setStorageBadge('noserver'); }
     }).catch(function () { state.serverReady = false; setStorageBadge('noserver'); });
+  }
+  function markEnrollmentComplete(cid) {
+    if (!state.sb || !state.session || state.serverReady === false) return;
+    state.sb.from('hse_edu_enrollments').upsert({ user_id: state.session.user.id, course_id: cid, completed_at: new Date().toISOString() }, { onConflict: 'user_id,course_id' }).then(function (r) {
+      if (r && r.error) console.warn('[edu] 수강 완료 기록 실패', r.error.message);
+    }).catch(function () { });
   }
   function pushCertificate(rec) {
     if (!state.sb || !state.session || state.serverReady === false) return;
@@ -327,6 +342,10 @@
           '<p class="mt-1.5 text-[12.5px] text-slate-300">' + esc(c.audience || '') + '</p>' +
           (_isSpecial(c) ? '<p class="mt-2 text-[12px] text-slate-400">' + esc(c.summary || '') + '</p>' : '') +
           '<div class="mt-4 flex items-center gap-3"><div class="prog flex-1" style="background:#1E293B"><span style="width:' + pct + '%"></span></div><span class="text-[11.5px] font-bold text-slate-300 mono">' + done + '/' + total + '</span></div>' +
+          '<div class="mt-3 flex flex-wrap items-center gap-2">' +
+            '<button onclick="EDU.pptxAll()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white/10 hover:bg-white/20 border border-white/20 text-white font-bold text-[11.5px]">📊 전체 교안 PPT (.pptx)</button>' +
+            '<span class="text-[10.5px] text-slate-400">교시당 15슬라이드 · 발표자 노트에 강사 해설 포함</span>' +
+          '</div>' +
         '</div></div>';
 
     var ori = (state.cat && state.cat.orientation) || {};
@@ -347,6 +366,7 @@
     var btn = $('btnCert'); btn.disabled = !complete;
     btn.className = 'btn ' + (complete ? 'btn-amber' : 'btn-line');
 
+    if ($('moduleListTitle')) $('moduleListTitle').textContent = '교육 과정 (' + total + '교시)';
     $('moduleList').innerHTML = curriculumHtml(c);
     if ($('viewPlayer').classList.contains('hidden')) show('viewCourse');
   }
@@ -453,15 +473,17 @@
     return isDone(seqCourseId(), seqModuleNo());
   }
   function setupGate() {
-    var per = Math.ceil((state.settings.dwell || 0) / 6);
+    var m = null;
+    try { m = seqModule(); } catch (e) { m = null; }
+    var n = (m && m.slides && m.slides.length) ? m.slides.length : 15;
+    var per = Math.ceil((state.settings.dwell || 0) / n);
     // 이미 이수한 교시를 복습으로 다시 열면 체류 시간·스크롤 잠금을 면제
     var review = false;
     try { review = !!seqIsDone(); } catch (e) { review = false; }
+    var arr = function () { var a = []; for (var i = 0; i < n; i++) a.push(false); return a; };
     state.gate = {
-      per: per, start: Date.now(), elapsed: 0, review: review,
-      scrolled: [false, false, false, false, false, false],
-      visited: [false, false, false, false, false, false],
-      passed: [false, false, false, false, false, false],   // 이미 통과한 슬라이드(재방문 시 대기 없음)
+      per: per, start: Date.now(), elapsed: 0, review: review, armed: false,
+      scrolled: arr(), visited: arr(), passed: arr(),
       quizPassed: false, timer: null
     };
     state.quiz = { answers: {}, results: {}, submitted: false };
@@ -478,9 +500,13 @@
     $('pSlideNo').textContent = (state.slide + 1) + ' / ' + m.slides.length;
     $('pSlideBar').style.width = Math.round((state.slide + 1) / m.slides.length * 100) + '%';
     $('pDots').innerHTML = m.slides.map(function (s, i) {
-      var cls = i === state.slide ? 'on' : (state.gate.visited[i] ? 'done' : '');
-      return '<button class="p-dot ' + cls + '" onclick="EDU.goSlide(' + i + ')" aria-label="슬라이드 ' + (i + 1) + '">' + (state.gate.visited[i] && i !== state.slide ? '✓' : (i + 1)) + '</button>';
+      var cls = 'p-seg' + (i === state.slide ? ' on' : (state.gate.visited[i] ? ' done' : ''));
+      return '<button class="' + cls + '" onclick="EDU.goSlide(' + i + ')" aria-label="슬라이드 ' + (i + 1) + ' ' + esc(s.title || '') + '" title="' + (i + 1) + '. ' + esc(s.title || '') + '"></button>';
     }).join('');
+    var jump = $('pJump');
+    if (jump) {
+      jump.innerHTML = m.slides.map(function (s, i) { return '<option value="' + i + '"' + (i === state.slide ? ' selected' : '') + '>' + (i + 1) + '. ' + esc(String(s.title || '').slice(0, 26)) + '</option>'; }).join('');
+    }
     $('slideInner').innerHTML = slideHtml(sl, m);
     $('pBody').scrollTop = 0;
     state.gate.start = Date.now();
@@ -495,7 +521,7 @@
     var body = $('pBody');
     var check = function () {
       var atEnd = body.scrollHeight - body.scrollTop - body.clientHeight < 36;
-      if (atEnd || body.scrollHeight <= body.clientHeight + 8) { state.gate.scrolled[state.slide] = true; updateNav(); }
+      if (atEnd || body.scrollHeight <= body.clientHeight + 8) { state.gate.scrolled[state.slide] = true; state.gate.armed = true; updateNav(); }
     };
     body.onscroll = check;
     setTimeout(check, 60);
@@ -521,6 +547,7 @@
   function gateOk() {
     var g = state.gate; if (!g) return false;
     if (state.settings.mode === 'preview' || g.review) return true;
+    if (!g.armed) return false;                       // 1번 슬라이드 포함: 진입 직후 즉시 통과 금지
     if (g.passed[state.slide]) return true;          // 한 번 통과한 슬라이드는 다시 기다리지 않음
     var timeOk = g.per <= 0 || (Date.now() - g.start) / 1000 >= g.per;
     var ok = timeOk && g.scrolled[state.slide];
@@ -563,6 +590,7 @@
       var score = currentScore();
       markDone(cid, no, score);
       pushModule(cid, no, score);
+      if (isCourseComplete(c)) markEnrollmentComplete(c.id);
       toast('제' + state.seq + '교시를 이수했습니다.', 'ok');
     }
     stopTts();
@@ -582,8 +610,12 @@
       toast(isCourseComplete(c) ? '과정을 모두 이수했습니다. 수료증을 발급할 수 있습니다.' : '마지막 교시를 마쳤습니다.', 'ok');
     }
   }
+  function quizSlide() {
+    var m = seqModule(); if (!m || !m.slides || !m.slides.length) return null;
+    return m.slides[m.slides.length - 1];
+  }
   function currentScore() {
-    var n = 0, ok = 0; var q = seqModule().slides[5].board.quiz;
+    var n = 0, ok = 0; var q = quizSlide().board.quiz;
     q.forEach(function (item, i) { if (state.quiz.answers[i] != null) { n++; if (state.quiz.results[i]) ok++; } });
     return ok;
   }
@@ -597,43 +629,154 @@
   }
 
   /* ---------------- 슬라이드 HTML ---------------- */
+  function tbl(head, rows, cls) {
+    return '<div class="card overflow-hidden"><table class="check-table ' + (cls || '') + '"><thead><tr>' +
+      head.map(function (h) { return '<th>' + esc(h) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+      rows.map(function (r) {
+        return '<tr>' + r.map(function (c) { return '<td>' + esc(c) + '</td>'; }).join('') + '</tr>';
+      }).join('') + '</tbody></table></div>';
+  }
+  function lawBox(a) {
+    return '<div class="law-box"><p class="cite">' + esc(a.cite) + '</p>' +
+      (a.text ? '<p class="mt-0.5">' + esc(a.text) + '</p>' : '') +
+      (a.point ? '<p class="mt-1 text-[11px] text-amber-800"><b>현장 적용</b> · ' + esc(a.point) + '</p>' : '') + '</div>';
+  }
+  function caseBlock(c, withWhy) {
+    var h = '<div class="case-box"><h4>' + esc(c.t || c.title) + '</h4><dl>' +
+      '<dt>상황</dt><dd>' + esc(c.o || c.overview || '') + '</dd>' +
+      '<dt>직접 원인</dt><dd>' + esc(c.c || c.cause || '') + '</dd>';
+    if (withWhy && c.why && c.why.length) {
+      h += '<dt>5-Why 추적</dt><dd><ol class="list-decimal pl-4 space-y-0.5">' +
+        c.why.map(function (w) { return '<li>' + esc(w) + '</li>'; }).join('') + '</ol></dd>';
+    }
+    h += '<dt>교훈</dt><dd class="font-bold">' + esc(c.l || c.lesson || '') + '</dd></dl></div>';
+    return h;
+  }
   function slideHtml(sl, m) {
     var b = sl.board || {};
-    var head = '<div class="mb-3"><p class="slide-kicker">' + esc((m.title.split(' · ')[0] || '') + ' · 슬라이드 ' + (state.slide + 1) + '/6') + '</p>' +
+    var total = m.slides.length;
+    var head = '<div class="mb-3"><p class="slide-kicker">' + esc((m.title.split(' · ')[0] || '') + ' · 슬라이드 ' + (state.slide + 1) + '/' + total) + '</p>' +
       '<h2 class="slide-title">' + esc(sl.title) + '</h2></div>';
     var body = '';
-    if (sl.kind === 'objectives') {
+
+    if (sl.kind === 'orient') {
+      body += '<div class="flex flex-wrap items-center gap-1.5 mb-2">' +
+        '<span class="chip bg-amber-100 text-amber-800 border border-amber-200">' + esc(b.focus || '') + '</span>' +
+        '<span class="chip bg-slate-100 text-slate-600 border border-slate-200">15슬라이드 · 약 50분 강의</span></div>';
       body += '<div class="space-y-2">' + (b.goals || []).map(function (g, i) {
         return '<div class="goal"><b>' + (i + 1) + '</b><span class="text-[12.5px] leading-relaxed text-slate-700">' + esc(g) + '</span></div>';
       }).join('') + '</div>';
-      body += '<div class="mt-3 space-y-2">' + (b.law || []).map(function (l) {
-        return '<div class="law-box"><p class="cite">' + esc(l.cite) + '</p><p>' + esc(l.text) + '</p></div>';
-      }).join('') + '</div>';
-      if (b.note) body += '<p class="mt-2 text-[11px] text-slate-400 leading-relaxed">' + esc(b.note) + '</p>';
-    } else if (sl.kind === 'visual') {
+      if (b.why && b.why.length) {
+        body += '<div class="mt-3 space-y-1.5">' + b.why.map(function (p) {
+          return '<div class="pt"><span class="text-amber-500 font-black shrink-0">▪</span><span>' + esc(p) + '</span></div>';
+        }).join('') + '</div>';
+      }
+      body += '<div class="mt-3 card p-3"><p class="board-h mb-2">이 교시 15단계 로드맵</p><div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5">' +
+        (b.roadmap || []).map(function (t, i) {
+          return '<div class="flex items-start gap-1.5 text-[10.5px] leading-snug ' + (i === 0 ? 'text-amber-800 font-bold' : 'text-slate-500') + '"><span class="mono shrink-0">' + (i + 1) + '.</span><span>' + esc(t) + '</span></div>';
+        }).join('') + '</div></div>';
+    } else if (sl.kind === 'law') {
+      if (b.lead) body += '<p class="text-[12px] text-slate-600 leading-relaxed mb-2">' + esc(b.lead) + '</p>';
+      body += '<div class="space-y-2">' + (b.articles || []).map(lawBox).join('') + '</div>';
+      if (b.sanction) body += '<div class="em-box mt-3"><p class="board-h mb-1">위반 시 법적 쟁점</p><p class="text-[11.5px] text-orange-900 leading-relaxed">' + esc(b.sanction) + '</p></div>';
+      if (b.note) body += '<p class="mt-2 text-[10.5px] text-slate-400 leading-relaxed">' + esc(b.note) + '</p>';
+    } else if (sl.kind === 'tech') {
+      if (b.lead) body += '<p class="text-[12px] text-slate-600 leading-relaxed mb-2">' + esc(b.lead) + '</p>';
+      body += tbl(['항목', '기준·수치', '근거'], (b.criteria || []).map(function (c) { return [c.k, c.v, c.b]; }));
+      if (b.guides && b.guides.length) {
+        body += '<div class="mt-3"><p class="board-h mb-1.5">KOSHA GUIDE</p><div class="flex flex-wrap gap-1.5">' +
+          b.guides.map(function (g) { return '<span class="chip bg-sky-50 text-sky-800 border border-sky-200">' + esc(g.code) + '</span>'; }).join('') + '</div>' +
+          '<p class="text-[10.5px] text-slate-400 mt-1">기술지침은 조문의 요구를 구현하는 방법을 제시합니다. 원문은 KOSHA 홈페이지에서 확인하세요.</p></div>';
+      }
+      if (b.note) body += '<p class="mt-2 text-[10.5px] text-slate-400 leading-relaxed">' + esc(b.note) + '</p>';
+    } else if (sl.kind === 'scene') {
       body += '<div class="img-wrap"><img src="' + esc(b.image || '') + '" alt="' + esc(b.caption || '') + '" loading="eager" decoding="async" width="800" height="450"><span class="img-cap">' + esc(b.caption || '') + '</span></div>';
-      body += '<div class="mt-3 space-y-2">' + (b.points || []).map(function (p) {
+      body += '<div class="mt-3 space-y-1.5">' + (b.points || []).map(function (p) {
         return '<div class="pt"><span class="text-amber-500 font-black shrink-0">▪</span><span>' + esc(p) + '</span></div>';
       }).join('') + '</div>';
+      if (b.components && b.components.length) body += '<div class="mt-3">' + tbl(['설비·구역', '역할', '주요 위험'], b.components.map(function (c) { return [c.n, c.r, c.k]; })) + '</div>';
+    } else if (sl.kind === 'mech1') {
+      if (b.lead) body += '<p class="text-[12px] text-slate-600 leading-relaxed mb-2">' + esc(b.lead) + '</p>';
+      body += '<div class="space-y-2">' + (b.items || []).map(function (it, i) {
+        return '<div class="card p-3"><p class="text-[13px] font-black text-navy-900">' + (i + 1) + '. ' + esc(it.n) + '</p>' +
+          '<p class="text-[12px] text-slate-600 leading-relaxed mt-1">' + esc(it.body) + '</p>' +
+          '<p class="text-[11px] font-bold text-amber-800 mt-1.5">관리 기준 · ' + esc(it.threshold) + '</p></div>';
+      }).join('') + '</div>';
+      if (b.chain) body += '<div class="mt-3 flex items-stretch gap-1 overflow-x-auto pb-1">' + b.chain.map(function (c, i) {
+        return '<div class="flex items-center gap-1 shrink-0"><div class="rounded-lg bg-slate-100 border border-slate-200 px-2 py-1.5 text-[10.5px] font-bold text-slate-700">' + esc(c) + '</div>' +
+          (i < b.chain.length - 1 ? '<span class="text-amber-500 font-black">→</span>' : '') + '</div>';
+      }).join('') + '</div>';
+    } else if (sl.kind === 'mech2') {
+      if (b.lead) body += '<p class="text-[12px] text-slate-600 leading-relaxed mb-2">' + esc(b.lead) + '</p>';
+      body += '<p class="board-h mb-1.5">인적 오류 요인</p>' + tbl(['요인', '현장 양상'], (b.human || []).map(function (x) { return [x.f, x.b]; }));
+      body += '<p class="board-h mt-3 mb-1.5">작업환경 악화 요인</p>' + tbl(['요인', '영향'], (b.env || []).map(function (x) { return [x.f, x.b]; }));
+      if (b.trap) body += '<div class="em-box mt-3"><p class="text-[11.5px] text-orange-900 leading-relaxed"><b>함정</b> · ' + esc(b.trap) + '</p></div>';
     } else if (sl.kind === 'diagram') {
       body += '<div class="svg-wrap">' + (window.EDU_DIAGRAM ? window.EDU_DIAGRAM(b.diagram || '') : '') + '</div>';
-      body += '<div class="mt-3 space-y-2">' + (b.bullets || []).map(function (p) {
+      if (b.bullets) body += '<div class="mt-2.5 space-y-1.5">' + b.bullets.map(function (p) {
         return '<div class="pt"><span class="text-sky-600 font-black shrink-0">›</span><span>' + esc(p) + '</span></div>';
       }).join('') + '</div>';
+      if (b.table) body += '<div class="mt-3"><p class="board-h mb-1.5">핵심 수치·한계 기준표</p>' + tbl(b.table.head, b.table.rows) + '</div>';
       body += '<p class="mt-1.5 text-[10.5px] text-slate-400 sm:hidden">도해가 잘리면 좌우로 넘겨서 보세요.</p>';
-    } else if (sl.kind === 'checklist') {
-      body += '<div class="card overflow-hidden"><table class="check-table"><thead><tr><th>단계</th><th>확인 항목</th><th>불량·이상 시</th></tr></thead><tbody>' +
-        (b.rows || []).map(function (r) { return '<tr><td>' + esc(r[0]) + '</td><td>' + esc(r[1]) + '</td><td>' + esc(r[2]) + '</td></tr>'; }).join('') +
-        '</tbody></table></div>';
-      if (b.note) body += '<p class="mt-2 text-[11px] text-slate-500 leading-relaxed">' + esc(b.note) + '</p>';
-    } else if (sl.kind === 'case') {
-      var cs = b.case || {};
-      body += '<div class="case-box"><h4>' + esc(cs.title) + '</h4><dl><dt>원인·경과</dt><dd>' + esc(cs.cause) + '</dd><dt>교훈</dt><dd>' + esc(cs.lesson) + '</dd></dl></div>';
-      body += '<div class="em-box mt-3"><p class="board-h mb-1.5">비상대응 요령</p><ul class="space-y-1.5">' + (b.emerg || []).map(function (e) {
-        return '<li class="pt"><span class="text-rose-600 font-black shrink-0">!</span><span>' + esc(e) + '</span></li>';
+    } else if (sl.kind === 'pre' || sl.kind === 'during' || sl.kind === 'after') {
+      if (b.lead) body += '<p class="text-[12px] text-slate-600 leading-relaxed mb-2">' + esc(b.lead) + '</p>';
+      if (b.rules) body += '<div class="space-y-1.5 mb-2">' + b.rules.map(function (r) {
+        return '<div class="pt"><span class="text-amber-500 font-black shrink-0">▪</span><span>' + esc(r) + '</span></div>';
+      }).join('') + '</div>';
+      if (b.rows) body += tbl(['단계', '확인 항목', '기준·방법', '불량·이상 시'], b.rows, 'quad');
+      if (b.permit) body += '<div class="mt-3 card p-3"><p class="board-h mb-1.5">허가·TBM</p><ul class="space-y-1">' + b.permit.map(function (p) {
+        return '<li class="pt"><span class="text-emerald-600 font-black shrink-0">✓</span><span>' + esc(p) + '</span></li>';
       }).join('') + '</ul></div>';
+      if (b.tbm) body += '<div class="mt-2 card p-3"><p class="board-h mb-1.5">오늘 TBM 전달사항</p><ul class="space-y-1">' + b.tbm.map(function (p) {
+        return '<li class="pt"><span class="text-sky-600 font-black shrink-0">›</span><span>' + esc(p) + '</span></li>';
+      }).join('') + '</ul></div>';
+      if (b.loto) body += '<div class="mt-2 em-box"><p class="board-h mb-1">에너지 격리(LOTO)</p><ol class="list-decimal pl-4 space-y-0.5 text-[11.5px] text-orange-900">' + b.loto.map(function (p) {
+        return '<li>' + esc(p) + '</li>';
+      }).join('') + '</ol></div>';
+      if (b.stop) body += '<div class="mt-2 case-box"><p class="board-h mb-1 text-rose-900">즉시 중지 기준</p><ul class="space-y-1">' + b.stop.map(function (p) {
+        return '<li class="pt"><span class="text-rose-600 font-black shrink-0">!</span><span class="text-rose-900">' + esc(p) + '</span></li>';
+      }).join('') + '</ul></div>';
+      if (b.restore) body += '<div class="mt-2 card p-3"><p class="board-h mb-1.5">원상복구</p><ul class="space-y-1">' + b.restore.map(function (p) {
+        return '<li class="pt"><span class="text-emerald-600 font-black shrink-0">✓</span><span>' + esc(p) + '</span></li>';
+      }).join('') + '</ul></div>';
+      if (b.handover) body += '<div class="mt-2 card p-3"><p class="board-h mb-1.5">인계 사항</p><ul class="space-y-1">' + b.handover.map(function (p) {
+        return '<li class="pt"><span class="text-sky-600 font-black shrink-0">›</span><span>' + esc(p) + '</span></li>';
+      }).join('') + '</ul></div>';
+    } else if (sl.kind === 'ppe') {
+      if (b.lead) body += '<p class="text-[12px] text-slate-600 leading-relaxed mb-2">' + esc(b.lead) + '</p>';
+      body += tbl(['보호구', '선정 기준', '점검'], (b.ppe || []).map(function (p) { return [p.n, p.s, p.c]; }));
+      if (b.inst) body += '<div class="mt-3">' + tbl(['계측기', '용도', '점검'], b.inst.map(function (p) { return [p.n, p.u, p.c]; })) + '</div>';
+      if (b.fit) body += '<div class="mt-3 em-box"><p class="board-h mb-1">착용·점검 원칙</p><ul class="space-y-0.5 text-[11.5px] text-orange-900">' + b.fit.map(function (p) { return '<li>· ' + esc(p) + '</li>'; }).join('') + '</ul></div>';
+    } else if (sl.kind === 'case1') {
+      body += caseBlock(b.case, true);
+      if (b.controls) body += '<p class="board-h mt-3 mb-1.5">계층적 통제</p><div class="space-y-1">' + b.controls.map(function (c) {
+        return '<div class="flex gap-2 items-start"><span class="chip shrink-0 bg-slate-100 text-slate-700 border border-slate-200">' + esc(c.lv) + '</span><span class="text-[11.5px] text-slate-700 leading-relaxed">' + esc(c.b) + '</span></div>';
+      }).join('') + '</div>';
+      if (b.note) body += '<p class="mt-2 text-[10.5px] text-slate-400 leading-relaxed">' + esc(b.note) + '</p>';
+    } else if (sl.kind === 'case2') {
+      body += caseBlock(b.case, true);
+      if (b.near) body += '<div class="mt-3 card p-3 border-sky-200"><p class="text-[12px] font-black text-sky-900">아차사고 · ' + esc(b.near.t) + '</p><p class="text-[11.5px] text-slate-600 leading-relaxed mt-1">' + esc(b.near.o) + '</p><p class="text-[11.5px] font-bold text-sky-800 mt-1">' + esc(b.near.l) + '</p></div>';
+      if (b.stop) body += '<div class="mt-2 em-box"><p class="text-[12px] font-black text-orange-900">작업중지권 · ' + esc(b.stop.t) + '</p><p class="text-[11.5px] text-orange-900 leading-relaxed mt-1">' + esc(b.stop.o) + '</p><p class="text-[11.5px] font-bold mt-1">' + esc(b.stop.l) + '</p></div>';
+    } else if (sl.kind === 'practice') {
+      if (b.lead) body += '<p class="text-[12px] text-slate-600 leading-relaxed mb-2">' + esc(b.lead) + '</p>';
+      if (b.emerg) body += '<div class="em-box"><p class="board-h mb-1.5">비상조치 순서</p><ol class="list-decimal pl-4 space-y-1 text-[11.5px] text-orange-900">' + b.emerg.map(function (p) { return '<li>' + esc(p) + '</li>'; }).join('') + '</ol></div>';
+      if (b.report) body += '<div class="mt-2 card p-3"><p class="board-h mb-1.5">보고체계</p><ul class="space-y-1">' + b.report.map(function (p) {
+        return '<li class="pt"><span class="text-sky-600 font-black shrink-0">›</span><span>' + esc(p) + '</span></li>';
+      }).join('') + '</ul></div>';
+      if (b.ox) body += '<p class="board-h mt-3 mb-1.5">실무 OX 판단</p><div class="space-y-2">' + b.ox.map(function (x, i) {
+        return '<details class="card p-3"><summary class="text-[12px] font-bold text-navy-900 cursor-pointer">OX ' + (i + 1) + '. ' + esc(x.q) + '</summary>' +
+          '<p class="mt-2 text-[12px] font-black ' + (x.a ? 'text-emerald-700' : 'text-rose-700') + '">정답 ' + (x.a ? 'O' : 'X') + '</p>' +
+          '<p class="text-[11.5px] text-slate-600 leading-relaxed mt-0.5">' + esc(x.x) + '</p></details>';
+      }).join('') + '</div>';
     } else if (sl.kind === 'quiz') {
       body += quizHtml(b);
+    } else if (sl.kind === 'objectives') {
+      body += '<div class="space-y-2">' + (b.goals || []).map(function (g, i) {
+        return '<div class="goal"><b>' + (i + 1) + '</b><span class="text-[12.5px] leading-relaxed text-slate-700">' + esc(g) + '</span></div>';
+      }).join('') + '</div>';
+      body += '<div class="mt-3 space-y-2">' + (b.law || []).map(lawBox).join('') + '</div>';
+    } else if (sl.kind === 'checklist') {
+      body += tbl(['단계', '확인 항목', '불량·이상 시'], b.rows || []);
     }
     var hasNarr = !!(sl.narration && String(sl.narration).trim());
     var narr = '<div class="narr mt-3" id="narrBox"><div class="flex items-center justify-between gap-2"><p class="who">🎙️ 강사 해설</p>' +
@@ -642,6 +785,7 @@
         : '<p class="narr-body text-slate-400" id="narrText">이 슬라이드에는 강사 해설 음성이 없습니다. 화면의 확인 퀴즈를 풀어 주세요.</p>') + '</div>';
     return head + body + narr;
   }
+
   function quizHtml(b) {
     var qs = b.quiz || [];
     var passed = state.gate.quizPassed;
@@ -673,14 +817,14 @@
   }
   function answer(qi, oi) {
     if (state.quiz.answers[qi] != null) return;
-    var q = seqModule().slides[5].board.quiz[qi];
+    var q = quizSlide().board.quiz[qi];
     state.quiz.answers[qi] = oi;
     state.quiz.results[qi] = (oi === q.a);
     $('slideInner').innerHTML = slideHtml(seqModule().slides[state.slide], seqModule());
     bindScroll();
   }
   function submitQuiz() {
-    var qs = seqModule().slides[5].board.quiz;
+    var qs = quizSlide().board.quiz;
     var ok = 0; qs.forEach(function (q, i) { if (state.quiz.results[i]) ok++; });
     state.quiz.submitted = true;
     var need = qs.length <= 3 ? 2 : 3;
@@ -850,6 +994,7 @@
     state.certDraft = rec;
     state.store.certs.push({ no: rec.no, courseId: rec.courseId, name: rec.name, hours: rec.hours, doneHours: rec.doneHours, issued: rec.issued, note: rec.note, includesHire: rec.includesHire, at: rec.at });
     saveStore(); pushCertificate(rec);
+    markEnrollmentComplete(c.id);
     $('certPreview').innerHTML = certHtml(rec, c);
     $('certPreviewBox').classList.remove('hidden');
     $('certIssueNote').textContent = '수료증이 생성되었습니다. 인쇄 또는 PDF 저장으로 보관하세요. 발급번호 ' + rec.no;
@@ -871,7 +1016,7 @@
         '<p style="text-align:center;font-size:11.5px;color:#64748B;margin-top:5px">' + esc(sub) + '</p>' +
         '<table class="cert-meta" style="margin:14px auto 0;border-collapse:collapse">' +
           '<tr><td class="k">법정 교육시간</td><td>' + esc(String(rec.legalHours)) + '시간 이상</td><td class="k" style="padding-left:34px">이수 시간</td><td>' + esc(String(rec.doneHours)) + '</td></tr>' +
-          '<tr><td class="k">교육 내용</td><td colspan="3">공통 8교시 + ' + (sub.indexOf('특별') === 0 ? '작업별 전문 8교시' : '과정 전 교시') + '</td></tr>' +
+          '<tr><td class="k">교육 내용</td><td colspan="3">' + esc(_isSpecial(c) ? '공통 8교시 + 작업별 전문 8교시' : (c.id === 'special2' ? '단기간·간헐적 작업 특별교육 2교시' : '채용 시 안전보건교육 8교시')) + '</td></tr>' +
           (rec.includesHire ? '<tr><td class="k">포함 사항</td><td colspan="3" style="color:#065F46;font-weight:700">채용 시 안전보건교육 포함 (산안법 제29조③)</td></tr>' : '') +
         '</table></div>' +
       '<div style="display:flex;justify-content:space-between;align-items:flex-end;gap:28px;margin-top:auto;padding-top:14px">' +
@@ -919,6 +1064,160 @@
   function backFromCert() { if (state.course) { setHash('#/course/' + state.course.id); renderCourse(state.course.id); } else goCatalog(); }
   function goCatalog() { state.course = null; state.body = null; state.bodyId = null; state.seq = 0; stopTts(); setHash('#/catalog'); renderCatalog(); }
 
+  /* ---------------- 교안 PPT (브라우저에서 .pptx 생성) ---------------- */
+  var PPT_FONT = 'Malgun Gothic';
+  var pptBusy = false;
+  function pptSafe(s) {
+    return String(s || 'course').replace(/[\\/:*?"<>|]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60) || 'course';
+  }
+  function courseLessonList(c) {
+    if (c.cat === 'common') {
+      return loadCommon().then(function (cm) {
+        var body = cm[c.key] || cm.hire8;
+        return {
+          label: c.title,
+          lessons: body.modules.map(function (m, i) { return { label: (m.title || ('제' + (i + 1) + '교시')), module: m }; })
+        };
+      });
+    }
+    return Promise.all([loadCourseBody(c), loadCommon()]).then(function (r) {
+      var body = r[0], cm = r[1];
+      var list = [];
+      (cm.hire8.modules || []).forEach(function (m, i) { list.push({ label: '제' + (i + 1) + '교시 · 공통', module: m }); });
+      (body.modules || []).forEach(function (m, i) { list.push({ label: m.title || ('제' + (i + 9) + '교시'), module: m }); });
+      return { label: c.title, lessons: list };
+    });
+  }
+  function pptBullets(b, kind) {
+    var out = [];
+    var push = function (t) { if (t) out.push(String(t)); };
+    if (!b) return out;
+    if (kind === 'orient') { (b.goals || []).forEach(push); }
+    else if (kind === 'law') { out.push(b.lead || ''); (b.articles || []).forEach(function (a) { push(a.cite + ' — ' + (a.point || a.text || '')); }); }
+    else if (kind === 'tech') { (b.criteria || []).forEach(function (c) { push(c.k + ': ' + c.v + ' (' + c.b + ')'); }); }
+    else if (kind === 'scene') { (b.points || []).forEach(push); (b.components || []).forEach(function (c) { push(c.n + ' — ' + c.k); }); }
+    else if (kind === 'mech1') { (b.items || []).forEach(function (x) { push(x.n + ': ' + x.body); push('기준: ' + x.threshold); }); }
+    else if (kind === 'mech2') { (b.human || []).forEach(function (x) { push(x.f + ': ' + x.b); }); (b.env || []).forEach(function (x) { push(x.f + ': ' + x.b); }); }
+    else if (kind === 'diagram') { (b.table ? b.table.rows : []).forEach(function (r) { push(r[0] + ': ' + r[1] + ' (' + r[2] + ')'); }); }
+    else if (kind === 'pre' || kind === 'during' || kind === 'after') {
+      (b.rows || []).forEach(function (r) { push(r[1] + ' — ' + r[2] + ' / 불량 시 ' + r[3]); });
+      (b.rules || []).forEach(push);
+      (b.tbm || []).forEach(function (t) { push('TBM: ' + t); });
+    }
+    else if (kind === 'ppe') { (b.ppe || []).forEach(function (p) { push(p.n + ': ' + p.s + ' / 점검 ' + p.c); }); (b.inst || []).forEach(function (p) { push('계측기 ' + p.n + ': ' + p.u); }); }
+    else if (kind === 'case1' || kind === 'case2') {
+      var c = b.case || {};
+      out.push('상황: ' + (c.o || ''));
+      out.push('직접 원인: ' + (c.c || ''));
+      (c.why || []).forEach(function (w, i) { push('Why' + (i + 1) + ': ' + w); });
+      out.push('교훈: ' + (c.l || ''));
+      if (b.near) out.push('아차사고: ' + b.near.t);
+      if (b.stop) out.push('작업중지권: ' + b.stop.t);
+      (b.controls || []).forEach(function (x) { push(x.lv + ': ' + x.b); });
+    }
+    else if (kind === 'practice') { (b.emerg || []).forEach(push); (b.report || []).forEach(function (r) { push('보고: ' + r); }); (b.ox || []).forEach(function (x) { push('OX: ' + x.q + ' (정답 ' + (x.a ? 'O' : 'X') + ')'); }); }
+    else if (kind === 'quiz') { (b.quiz || []).forEach(function (q, i) { push('Q' + (i + 1) + '. ' + q.q); }); }
+    return out;
+  }
+  function pptTableFor(b, kind) {
+    if (kind === 'diagram' && b.table) return b.table;
+    if (kind === 'tech') return { head: ['항목', '기준·수치', '근거'], rows: (b.criteria || []).map(function (c) { return [c.k, c.v, c.b]; }) };
+    if (kind === 'pre' || kind === 'during' || kind === 'after') return { head: ['단계', '확인 항목', '기준·방법', '불량·이상 시'], rows: (b.rows || []).slice(0, 5) };
+    if (kind === 'ppe') return { head: ['보호구', '선정 기준', '점검'], rows: (b.ppe || []).map(function (p) { return [p.n, p.s, p.c]; }) };
+    if (kind === 'scene' && b.components) return { head: ['설비·구역', '역할', '주요 위험'], rows: b.components.slice(0, 5).map(function (c) { return [c.n, c.r, c.k]; }) };
+    return null;
+  }
+  function pptAddBase(slide, title, idx, total) {
+    slide.background = { color: 'FFFFFF' };
+    slide.addShape('rect', { x: 0, y: 0, w: 10, h: 0.72, fill: { color: '0F172A' }, line: { color: '0F172A' } });
+    slide.addText(String(title || ''), { x: 0.35, y: 0.12, w: 8.4, h: 0.5, fontFace: PPT_FONT, fontSize: 17, bold: true, color: 'FFFFFF', valign: 'middle' });
+    slide.addText(idx + ' / ' + total, { x: 8.85, y: 0.16, w: 0.9, h: 0.4, fontFace: PPT_FONT, fontSize: 9, color: 'FCD34D', align: 'right', valign: 'middle' });
+    slide.addShape('rect', { x: 0, y: 5.42, w: 10, h: 0.2, fill: { color: 'F59E0B' }, line: { color: 'F59E0B' } });
+  }
+  function pptBuildDeck(info, c, lessonFilter) {
+    if (!window.PptxGenJS) return Promise.reject(new Error('no-pptx'));
+    var pptx = new window.PptxGenJS();
+    pptx.layout = 'LAYOUT_16x9';
+    pptx.author = 'HSE Insight Hub';
+    pptx.company = 'HSE Insight Hub';
+    pptx.subject = '안전보건교육 교안';
+    pptx.title = info.label + ' 교안';
+    var lessons = lessonFilter ? [lessonFilter] : info.lessons;
+    var total = 1 + lessons.length * 16;
+    var idx = 0;
+
+    var cover = pptx.addSlide();
+    cover.background = { color: '0F172A' };
+    cover.addText('HSE INSIGHT HUB · SAFETY EDUCATION', { x: 0.6, y: 0.55, w: 8.8, h: 0.35, fontFace: PPT_FONT, fontSize: 10, color: 'F59E0B', charSpacing: 2 });
+    cover.addText(info.label, { x: 0.6, y: 1.15, w: 8.8, h: 1.15, fontFace: PPT_FONT, fontSize: 30, bold: true, color: 'FFFFFF' });
+    cover.addText('안전보건교육 교안', { x: 0.6, y: 2.25, w: 8.8, h: 0.45, fontFace: PPT_FONT, fontSize: 16, color: 'E2E8F0' });
+    cover.addText('법정 교육시간 ' + (c.hours || 8) + '시간 · 교시당 15슬라이드 · 발표자 노트에 강사 해설 수록', { x: 0.6, y: 2.95, w: 8.8, h: 0.4, fontFace: PPT_FONT, fontSize: 11, color: 'CBD5E1' });
+    cover.addText('근거: 산업안전보건법 제29조 · 시행규칙 제26조 및 별표 4·5', { x: 0.6, y: 3.45, w: 8.8, h: 0.35, fontFace: PPT_FONT, fontSize: 10, color: '94A3B8' });
+    cover.addText('본 교안은 HSE Insight Hub 자체 온라인 안전보건교육 자료입니다. 법정 교육기관 지정·위탁 과정이 아니며, 회사 공식 이수 증빙은 사내 절차로 발급합니다.', { x: 0.6, y: 4.15, w: 8.8, h: 0.75, fontFace: PPT_FONT, fontSize: 9.5, color: 'CBD5E1', lineSpacingMultiple: 1.15 });
+    cover.addText('생성일 ' + new Date().toISOString().slice(0, 10), { x: 0.6, y: 5.02, w: 4, h: 0.3, fontFace: PPT_FONT, fontSize: 9, color: '64748B' });
+    cover.addNotes('교안 표지. 과정명·법정 교육시간·근거·자체 교육 고지를 확인한다.');
+
+    lessons.forEach(function (L, li) {
+      var m = L.module;
+      var sec = pptx.addSlide();
+      idx++;
+      sec.background = { color: '0F172A' };
+      sec.addText(L.label, { x: 0.6, y: 2.05, w: 8.8, h: 0.9, fontFace: PPT_FONT, fontSize: 26, bold: true, color: 'FFFFFF' });
+      sec.addText('15슬라이드 · 약 50분', { x: 0.6, y: 3.0, w: 8.8, h: 0.4, fontFace: PPT_FONT, fontSize: 13, color: 'F59E0B' });
+      sec.addNotes('교시 구분 슬라이드. 이 교시의 학습 목표와 순서를 안내한다.');
+      (m.slides || []).forEach(function (sl, si) {
+        idx++;
+        var s = pptx.addSlide();
+        pptAddBase(s, sl.title, idx, total);
+        var bullets = pptBullets(sl.board || {}, sl.kind).slice(0, 9);
+        var tb = pptTableFor(sl.board || {}, sl.kind);
+        var y = 0.95;
+        if (bullets.length) {
+          s.addText(bullets.map(function (t) { return { text: t, options: { bullet: { code: '25AA' }, breakLine: true } }; }), {
+            x: 0.45, y: y, w: (tb ? 4.7 : 9.1), h: (tb ? 4.2 : 4.1), fontFace: PPT_FONT, fontSize: 11.5,
+            color: '334155', lineSpacingMultiple: 1.18, valign: 'top', fit: 'shrink'
+          });
+        }
+        if (tb) {
+          var rows = [tb.head.map(function (h) { return { text: h, options: { bold: true, fill: { color: 'F1F5F9' }, color: '0F172A' } }; })];
+          tb.rows.slice(0, 6).forEach(function (r) { rows.push(r.map(function (c2) { return { text: String(c2) }; })); });
+          s.addTable(rows, {
+            x: 5.25, y: y, w: 4.35, fontFace: PPT_FONT, fontSize: 8.5, color: '334155',
+            border: { type: 'solid', pt: 0.5, color: 'CBD5E1' }, valign: 'top',
+            colW: tb.head.length === 4 ? [0.75, 1.35, 1.15, 1.1] : [1.1, 2.1, 1.15]
+          });
+        }
+        s.addText('🎙️ ' + (sl.narration || ''), { x: 0.45, y: 4.72, w: 9.1, h: 0.6, fontFace: PPT_FONT, fontSize: 8, color: '64748B', italic: true, valign: 'top', fit: 'shrink' });
+        s.addNotes((sl.narration || '') + '\n\n[보드 요약]\n' + bullets.join('\n'));
+      });
+    });
+    var name = 'HSE-Hub_' + pptSafe(c.short || c.title) + (lessonFilter ? '_' + pptSafe(lessonFilter.label) : '_전체교안') + '.pptx';
+    return pptx.writeFile({ fileName: name }).then(function () { return name; });
+  }
+  function pptRun(info, c, lessonFilter) {
+    if (pptBusy) { toast('교안 PPT를 만드는 중입니다. 잠시만 기다려 주세요.', 'warn'); return; }
+    if (!window.PptxGenJS) { toast('PPT 생성 도구를 불러오지 못했습니다. 새로고침 후 다시 시도해 주세요.', 'err'); return; }
+    pptBusy = true;
+    toast(lessonFilter ? '현재 교시 교안 PPT를 만드는 중입니다…' : '전체 교안 PPT를 만드는 중입니다… (슬라이드가 많아 잠시 걸립니다)', 'ok');
+    pptBuildDeck(info, c, lessonFilter).then(function (name) {
+      pptBusy = false; toast('교안 PPT를 내려받았습니다: ' + name, 'ok');
+    }).catch(function (e) {
+      pptBusy = false;
+      console.error('[edu] pptx', e);
+      toast('PPT 생성에 실패했습니다. 잠시 후 다시 시도해 주세요.', 'err');
+    });
+  }
+  function pptxAll() {
+    var c = state.course; if (!c) return;
+    courseLessonList(c).then(function (info) { pptRun(info, c, null); }).catch(function () { toast('과정 데이터를 불러오지 못했습니다.', 'err'); });
+  }
+  function pptxCurrent() {
+    var c = state.course, m = seqModule(); if (!c || !m) return;
+    var info = { label: c.title, lessons: [{ label: m.title, module: m }] };
+    pptRun(info, c, { label: m.title, module: m });
+  }
+
+
   /* ---------------- 설정 ---------------- */
   function openSettings() { $('settingsModal').classList.remove('hidden'); syncSettings(); }
   function closeSettings() { $('settingsModal').classList.add('hidden'); }
@@ -932,7 +1231,12 @@
     if (!$('viewPlayer').classList.contains('hidden')) { setupGate(); renderSlide(); }
     toast(state.settings.mode === 'strict' ? '엄격 모드로 전환했습니다.' : '테스트/미리보기 모드로 전환했습니다.', 'ok');
   }
-  function setDwell(v) { state.settings.dwell = parseInt(v, 10) || 0; saveStore(); if (!$('viewPlayer').classList.contains('hidden')) { setupGate(); renderSlide(); } }
+  function setDwell(v) {
+    state.settings.dwell = parseInt(v, 10) || 0; saveStore();
+    if (!$('viewPlayer').classList.contains('hidden')) { setupGate(); renderSlide(); }
+    var lab = { 0: '제한 없음', 60: '1분(빠른 확인)', 600: '10분', 1200: '20분', 1800: '30분', 3000: '50분(법정 1교시)' };
+    toast('교시당 최소 학습 시간을 ' + (lab[state.settings.dwell] || (state.settings.dwell + '초')) + '(으)로 설정했습니다.', 'ok');
+  }
   function resetProgress() {
     if (!confirm('이 브라우저에 저장된 학습 진도를 모두 지웁니다. 계속할까요?')) return;
     state.store = blankStore(); state.store.migrated = true; saveStore();
@@ -993,6 +1297,8 @@
     openCert: openCert, issueCert: issueCert, printCert: printCert, closeCertPreview: closeCertPreview, showCerts: showCerts, reprint: reprint, backFromCert: backFromCert,
     closePlayer: closePlayer,
     openSettings: openSettings, closeSettings: closeSettings, setMode: setMode, setDwell: setDwell, resetProgress: resetProgress,
+    jumpSlide: function (i) { goSlide(parseInt(i, 10) || 0); },
+    pptxAll: pptxAll, pptxCurrent: pptxCurrent,
     state: state,
     _module: function(){ return seqModule(); },
     _complete: function(id){ var c=findCourse(id); return { id:id, found:!!c, modules:c?c.modules.length:0, job:jobDoneCount(c||{id:id,modules:[]}), credited:isCommonCredited(), complete:isCourseComplete(id), hireDone:isCourseComplete('hire8') }; },

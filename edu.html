@@ -42,11 +42,15 @@ tailwind.config = { theme: { extend: {
   .p-body { flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; }
   .p-inner { max-width:960px; margin:0 auto; padding:14px 16px 20px; }
   .p-bar { flex:none; background:#fff; border-top:1px solid var(--line); box-shadow:0 -4px 18px rgba(15,23,42,.06); padding-bottom:env(safe-area-inset-bottom); }
-  .p-dots { display:flex; gap:5px; align-items:center; overflow-x:auto; scrollbar-width:none; -ms-overflow-style:none; }
+  .p-dots { display:flex; gap:3px; align-items:center; flex:1; min-width:0; overflow-x:auto; scrollbar-width:none; -ms-overflow-style:none; }
   .p-dots::-webkit-scrollbar { display:none; }
   .p-dot { width:26px; height:26px; border-radius:8px; font-size:11px; font-weight:800; display:flex; align-items:center; justify-content:center; border:1px solid #CBD5E1; background:#fff; color:#64748B; }
   .p-dot.on { background:#0F172A; color:#fff; border-color:#0F172A; }
   .p-dot.done { background:#ECFDF5; color:#059669; border-color:#6EE7B7; }
+  .p-seg { flex:1 1 0; min-width:5px; height:8px; border-radius:3px; background:#E2E8F0; border:0; padding:0; transition:background .15s; }
+  .p-seg.done { background:#6EE7B7; }
+  .p-seg.on { background:#0F172A; }
+  @media (max-width:640px){ .p-seg { height:7px; } }
   .btn { display:inline-flex; align-items:center; justify-content:center; gap:.35rem; border-radius:.7rem; font-weight:800; font-size:.8125rem; padding:.6rem .9rem; transition:.15s; }
   .btn:disabled { opacity:.45; cursor:not-allowed; }
   .btn-dark { background:#0F172A; color:#fff; }
@@ -163,7 +167,7 @@ tailwind.config = { theme: { extend: {
         <h1 class="text-xl sm:text-2xl font-bold tracking-tight">안전보건교육 LMS</h1>
         <p class="mt-2 text-[13px] sm:text-sm text-slate-300 leading-relaxed max-w-3xl">
           특별교육 대상 작업 39종을 <b class="text-amber-300">공통 8교시 + 작업별 전문 8교시 = 16교시</b>로 구성했습니다.
-          교시마다 슬라이드 보드·현장 이미지·도해·강사 해설·확인 퀴즈로 진행하며, 공통 8교시는 한 번 이수하면 모든 특별교육에서 인정됩니다.
+          교시마다 <b class="text-amber-300">15슬라이드</b>로 법령·기술기준·위험 원리·작업 전후 점검·보호구·사고사례·비상조치·퀴즈를 이어가고, 모든 슬라이드에 🎙️ 강사 해설이 붙습니다. 공통 8교시는 한 번 이수하면 모든 특별교육에서 인정됩니다.
         </p>
         <div class="mt-4 flex flex-wrap items-center gap-2 text-[11.5px]">
           <span id="storageBadge" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-navy-800 border border-slate-700 text-slate-300">
@@ -217,7 +221,7 @@ tailwind.config = { theme: { extend: {
     <div id="orientBox" class="mt-4"></div>
     <div class="card p-4 sm:p-5 mt-4">
       <div class="flex items-center justify-between gap-3 flex-wrap">
-        <h2 class="text-base font-bold text-navy-900">교육 과정 (16교시)</h2>
+        <h2 id="moduleListTitle" class="text-base font-bold text-navy-900">교육 과정</h2>
         <div class="flex items-center gap-3">
           <span id="courseProgressText" class="text-[12px] font-bold text-slate-600 mono">0 / 16</span>
           <button id="btnCert" onclick="EDU.openCert()" class="btn btn-line" disabled>수료증</button>
@@ -252,7 +256,7 @@ tailwind.config = { theme: { extend: {
           </div>
           <div class="flex items-end"><button onclick="EDU.issueCert()" class="btn btn-dark w-full sm:w-auto">수료증 만들기</button></div>
         </div>
-        <p class="mt-2 text-[11px] text-slate-400">이름은 수료증 표시에만 쓰이며 서버에 저장하지 않습니다. 브라우저에만 보관됩니다.</p>
+        <p class="mt-2 text-[11px] text-slate-400">이름은 수료증 발급 및 사내 이수 이력 조회를 위해 안전하게 저장됩니다.</p>
       </div>
       <div id="certPreviewBox" class="mt-4 hidden">
         <div class="card p-3 sm:p-4">
@@ -295,6 +299,7 @@ tailwind.config = { theme: { extend: {
           <p id="pCourse" class="text-[11px] text-slate-400 truncate">과정</p>
           <p id="pModule" class="text-[13px] font-bold text-white truncate">제1교시</p>
         </div>
+        <button onclick="EDU.pptxCurrent()" class="chip bg-white/10 text-amber-200 border border-white/20 shrink-0" title="현재 교시 교안 PPT 내려받기">📊 PPT</button>
         <span id="pSeq" class="chip bg-amber-500/20 text-amber-300 border border-amber-500/30 shrink-0">1 / 16교시</span>
       </div>
       <div class="mt-2 flex items-center gap-2">
@@ -321,8 +326,9 @@ tailwind.config = { theme: { extend: {
             <span id="pTimer" class="chip bg-slate-100 text-slate-600 border border-slate-200 mono ml-auto shrink-0">대기</span>
           </div>
           <div class="flex items-center gap-1.5 mt-1">
-            <span id="pSlideNo" class="text-[11px] font-bold text-slate-500 mono shrink-0">1 / 6</span>
-            <div class="prog flex-1"><span id="pSlideBar" style="width:17%"></span></div>
+            <span id="pSlideNo" class="text-[11px] font-bold text-slate-500 mono shrink-0">1 / 15</span>
+            <div class="prog flex-1"><span id="pSlideBar" style="width:7%"></span></div>
+            <select id="pJump" onchange="EDU.jumpSlide(this.value)" class="hidden sm:block max-w-[150px] text-[10.5px] font-bold text-slate-600 border border-slate-300 rounded-md px-1.5 py-1 bg-white shrink-0" aria-label="슬라이드 선택"></select>
             <button id="btnTts" onclick="EDU.toggleTts()" class="chip bg-sky-50 text-sky-700 border border-sky-200 shrink-0" title="강사 해설 음성 듣기">🔊 음성</button>
             <button id="btnRate" onclick="EDU.cycleRate()" class="chip bg-white text-slate-600 border border-slate-300 mono shrink-0" title="배속">1.0x</button>
           </div>
@@ -343,7 +349,7 @@ tailwind.config = { theme: { extend: {
       <h2 class="text-base font-bold text-navy-900">수강 규칙 설정</h2>
       <button onclick="EDU.closeSettings()" class="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center" aria-label="닫기">✕</button>
     </div>
-    <p class="text-[12px] text-slate-500 mt-2 leading-relaxed">엄격 모드는 슬라이드별 최소 체류 시간과 스크롤 확인을 통과해야 다음으로 넘어갑니다. 테스트/미리보기 모드는 교육 화면을 빠르게 확인할 때 사용합니다.</p>
+    <p class="text-[12px] text-slate-500 mt-2 leading-relaxed">엄격 모드는 슬라이드별 최소 체류 시간(기본 50분 ÷ 15장 = 장당 200초)과 스크롤 확인을 통과해야 다음으로 넘어갑니다. 테스트/미리보기 모드는 빠른 화면 확인용입니다. 이미 이수한 교시는 복습으로 열려 대기 없이 볼 수 있습니다.</p>
     <div class="mt-4 space-y-2">
       <label class="flex items-start gap-2.5 p-3 rounded-xl border border-slate-200 cursor-pointer">
         <input type="radio" name="mode" value="strict" class="mt-0.5" onchange="EDU.setMode('strict')">
@@ -357,12 +363,14 @@ tailwind.config = { theme: { extend: {
     <div class="mt-4">
       <label class="block text-[11.5px] font-bold text-slate-600 mb-1">교시당 최소 학습 시간</label>
       <select id="dwellSelect" class="fld" onchange="EDU.setDwell(this.value)">
+        <option value="60">1분 (빠른 확인 · 슬라이드당 4초)</option>
+        <option value="600">10분 (슬라이드당 40초)</option>
+        <option value="1200">20분 (슬라이드당 80초)</option>
+        <option value="1800">30분 (슬라이드당 120초)</option>
+        <option value="3000" selected>50분 (기본 · 법정 1교시 · 슬라이드당 200초)</option>
         <option value="0">제한 없음</option>
-        <option value="60">60초 (기본 · 슬라이드당 10초)</option>
-        <option value="120">120초 (슬라이드당 20초)</option>
-        <option value="300">300초 (슬라이드당 50초)</option>
       </select>
-      <p class="text-[11px] text-slate-400 mt-1">실제 1교시(60분)를 기다릴 수 없어 운영용 최소 체류 시간으로 대체합니다. 사내 규정에 맞게 조정하세요.</p>
+      <p class="text-[11px] text-slate-400 mt-1">15슬라이드 교안에서 법정 1교시(50분)에 맞춘 기본값입니다. 화면 확인만 할 때는 1분이나 테스트 모드를 사용하세요.</p>
     </div>
     <div class="mt-5 flex items-center justify-between gap-2">
       <button onclick="EDU.resetProgress()" class="text-[11.5px] font-bold text-rose-600 hover:text-rose-700">내 진도 초기화</button>
@@ -375,6 +383,7 @@ tailwind.config = { theme: { extend: {
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
 <script src="js/edu-svg.js?v=20261211-2"></script>
-<script src="js/edu.js?v=20261211-3"></script>
+<script src="https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js" defer></script>
+<script src="js/edu.js?v=20261211-4"></script>
 </body>
 </html>
