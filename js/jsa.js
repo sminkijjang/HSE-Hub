@@ -2109,6 +2109,12 @@
     }
     document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') closeModal(); });
 
+    /* 주소의 #history / #similar / #new 로도 화면이 따라간다 (뒤로가기 포함) */
+    window.addEventListener('hashchange', function () {
+      var h = (location.hash || '').replace('#', '');
+      if ((h === 'new' || h === 'history' || h === 'similar') && h !== state.view) setView(h);
+    });
+
     /* 저장소(로그인 상태) 확인 → 목록 로드 */
     refreshSession()
       .then(function () { return loadDocs(); })
