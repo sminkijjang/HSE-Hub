@@ -891,23 +891,25 @@
   function narrationChunks(txt) {
     var s = String(txt || '').replace(/\s+/g, ' ').trim();
     if (!s) return [];
-    var glued = [], buf = '';
+    var out = [], buf = '';
+    // 첫 청크는 짧게(90자 이내) 잡아 첫 소리가 빨리 나게 하고, 이후는 188자씩 묶는다
     sentParts(s).forEach(function (p) {
       p = p.trim(); if (!p) return;
       if (!buf) { buf = p; return; }
-      if ((buf + ' ' + p).length > 188) { glued.push(buf); buf = p; } else { buf += ' ' + p; }
+      var cap = out.length === 0 ? 90 : 188;
+      if ((buf + ' ' + p).length > cap) { out.push(buf); buf = p; } else { buf += ' ' + p; }
     });
-    if (buf) glued.push(buf);
-    var out = [];
-    glued.forEach(function (c) {
+    if (buf) out.push(buf);
+    var chunks = [];
+    out.forEach(function (c) {
       while (c.length > 188) {
         var cut = c.lastIndexOf(' ', 188);
         if (cut < 60) { cut = c.indexOf(' ', 188); if (cut < 0) cut = c.length; }
-        out.push(c.slice(0, cut).trim()); c = c.slice(cut).trim();
+        chunks.push(c.slice(0, cut).trim()); c = c.slice(cut).trim();
       }
-      if (c) out.push(c);
+      if (c) chunks.push(c);
     });
-    return out.filter(Boolean);
+    return chunks.filter(Boolean);
   }
   // 기기 음성(speechSynthesis)으로 말할 때의 약어·기호 발음 정규화.
   // 서버(/api/edu-tts)도 같은 규칙으로 한 번 더 정리하므로 여기서는 기기 음성용으로만 쓴다.
