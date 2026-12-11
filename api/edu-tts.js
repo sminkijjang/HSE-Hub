@@ -87,6 +87,12 @@ const AUX_JOIN = [
   [/듯\s*(하|싶|보)/g, '듯$1']
 ];
 
+/* 법령 표기: '법제1조'처럼 붙어 있으면 '법, 제1조'로, '산업안전보건법제1조'는 '법 제1조'로 띄어 읽는다. */
+const LAW_ARTICLE = [
+  [/([가-힣])법\s*제(\d+)조/g, '$1법 제$2조'],
+  [/(^|[^가-힣])법\s*제(\d+)조/g, '$1법, 제$2조']
+];
+
 /* 경음화: 화면 표기는 그대로, 발음만 된소리로 바꾼다. */
 const TENSE = [
   [/작업중지권/g, '작업중지꿘'],
@@ -114,6 +120,7 @@ function pronounce(s) {
   for (const [re, to] of PRONOUNCE) t = t.replace(re, to);
   for (const [re, to] of NUM_UNIT) t = t.replace(re, to);
   for (const [re, to] of AUX_JOIN) t = t.replace(re, to);
+  for (const [re, to] of LAW_ARTICLE) t = t.replace(re, to);
   for (const [re, to] of TENSE) t = t.replace(re, to);
   return t;
 }
