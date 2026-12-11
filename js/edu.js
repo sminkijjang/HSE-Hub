@@ -113,7 +113,10 @@
   function trackOf(c) {
     if (!c || !c.tracks || !c.tracks.length) return null;
     var want = state.tracks[c.id], fallback = c.tracks[0];
-    for (var i = 0; i < c.tracks.length; i++) if (c.tracks[i].id === want) return c.tracks[i];
+    for (var i = 0; i < c.tracks.length; i++) {
+      if (c.tracks[i].id === want) return c.tracks[i];
+      if (c.tracks[i].count > fallback.count) fallback = c.tracks[i];
+    }
     return fallback;
   }
   function requiredModules(c) {
@@ -362,7 +365,7 @@
       (compact ? '' : '<div class="img-wrap"><img src="' + esc(img) + '" alt="' + esc(c.short || c.title) + ' 현장 이미지" loading="lazy" decoding="async" width="800" height="450"><span class="img-cap">' + esc(cap) + '</span></div>') +
       '<div class="p-3.5 flex flex-col flex-1">' +
         '<div class="flex items-center gap-1.5 flex-wrap mb-1">' +
-          '<span class="chip ' + (isPro(c) ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-amber-100 text-amber-800 border-amber-200') + '">' + esc(isPro(c) ? (c.track === 'cert' ? '자격증 준비' : '실무 심화') : shortCat(c.cat)) + '</span>' +
+          '<span class="chip ' + (isPro(c) ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-amber-100 text-amber-800 border-amber-200') + '">' + esc(isPro(c) ? (c.track === 'cert' ? '자격증 준비' : '실무 심화') : isRegular(c) ? '정기교육' : shortCat(c.cat)) + '</span>' +
           '<span class="chip bg-slate-100 text-slate-500 border border-slate-200">' + esc(badge) + '</span>' +
           (complete ? '<span class="chip bg-emerald-100 text-emerald-700 border border-emerald-200">이수 완료</span>' : '') +
         '</div>' +
