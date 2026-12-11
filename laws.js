@@ -199,6 +199,7 @@ const HL = (function () {
       if (!res.ok) throw new Error('HTTP ' + res.status);
       DATA = await res.json();
       (DATA.laws || []).forEach((l) => { LAW[l.id] = l; });
+      resetLawFamilies();
       (DATA.intl || []).forEach((s) => { INT[s.id] = s; });
       (DATA.topics || []).forEach((t) => { TOP[t.id] = t; });
       /* 전문용어 사전 — 없거나 깨져도 기존 검색은 그대로 동작한다 */
@@ -381,7 +382,12 @@ const HL = (function () {
     '안전보건규칙': '산업안전보건기준에 관한 규칙',
     '산안규칙': '산업안전보건기준에 관한 규칙'
   };
-  const LAW_FAMILIES = (() => {
+  /* LAW는 boot()에서 data/lawsData.json을 받은 뒤에 채워진다.
+     예전에는 스크립트 로드 시점에 한 번만 계산해서 항상 빈 목록이었고,
+     그래서 '법령명+조문번호' 검색이 법령 지칭으로 인식되지 않았다. */
+  let LAW_FAMILIES_CACHE = null;
+  function lawFamilies() {
+    if (LAW_FAMILIES_CACHE) return LAW_FAMILIES_CACHE;
     const out = [];
     Object.values(LAW).forEach((l) => {
       const n = String((l && l.name) || '');
@@ -390,8 +396,10 @@ const HL = (function () {
       if (!/규칙$/.test(n)) members.push(n + ' 시행령', n + ' 시행규칙');
       out.push({ name: n, members });
     });
+    LAW_FAMILIES_CACHE = out;
     return out;
-  })();
+  }
+  function resetLawFamilies() { LAW_FAMILIES_CACHE = null; }
 
   /** 검색어가 법령명을 직접 가리키면 그 법령과 소속 법령(시행령·시행규칙)을 돌려준다 */
   function lawTarget(q) {
@@ -409,10 +417,10 @@ const HL = (function () {
       if (!score) return;
       if (!best || score > best.score) best = { score, key, canonical };
     };
-    LAW_FAMILIES.forEach((f) => f.members.forEach((m) => consider(m, f.name)));
+    lawFamilies().forEach((f) => f.members.forEach((m) => consider(m, f.name)));
     Object.keys(LAW_ALIASES).forEach((a) => consider(a, LAW_ALIASES[a]));
     if (!best) return null;
-    const family = LAW_FAMILIES.find((f) => f.name === best.canonical);
+    const family = lawFamilies().find((f) => f.name === best.canonical);
     if (!family) return null;
     const am = raw.match(/제\s*(\d{1,4})\s*조(?:\s*의\s*(\d{1,2}))?/);
     const articleNo = am ? '제' + am[1] + '조' + (am[2] ? '의' + Number(am[2]) : '') : '';
