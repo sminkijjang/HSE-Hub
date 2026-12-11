@@ -122,13 +122,13 @@ tailwind.config = {
 
   <!-- ================= 기능 메뉴 : ① 신규 ② 과거 조회 ③ 유사 참고 활성 · ④⑤ 예정 ================= -->
   <section aria-label="AI JSA 기능" class="mb-4">
-    <div id="tabBar" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
+    <div id="tabBar" class="grid grid-cols-3 lg:grid-cols-5 gap-2.5">
       <button type="button" data-tab="new" class="tab-btn is-on text-left card p-3 sm:p-3.5">
         <div class="flex items-center gap-2 mb-1">
           <span class="w-6 h-6 rounded-lg bg-amber-500 text-white text-[11px] font-black flex items-center justify-center">1</span>
           <span class="text-[12.5px] font-bold">신규 JSA 자동 작성</span>
         </div>
-        <p class="text-[11px] text-slate-500 leading-snug">작업정보 + 현장 사진 → 작업 Flow·위험요인·안전대책</p>
+        <p class="hidden sm:block text-[11px] text-slate-500 leading-snug">작업정보 + 현장 사진 → 작업 Flow·위험요인·안전대책</p>
         <span class="chip mt-1.5 bg-emerald-100 text-emerald-700">사용 가능</span>
       </button>
       <button type="button" data-tab="history" class="tab-btn text-left card p-3 sm:p-3.5">
@@ -136,7 +136,7 @@ tailwind.config = {
           <span class="w-6 h-6 rounded-lg bg-navy-900 text-white text-[11px] font-black flex items-center justify-center">2</span>
           <span class="text-[12.5px] font-bold">과거 JSA 조회</span>
         </div>
-        <p class="text-[11px] text-slate-500 leading-snug">저장한 JSA 검색·필터·열기·복제·삭제</p>
+        <p class="hidden sm:block text-[11px] text-slate-500 leading-snug">저장한 JSA 검색·필터·열기·복제·삭제</p>
         <span class="chip mt-1.5 bg-amber-100 text-amber-800">NEW</span>
       </button>
       <button type="button" data-tab="similar" class="tab-btn text-left card p-3 sm:p-3.5">
@@ -144,10 +144,10 @@ tailwind.config = {
           <span class="w-6 h-6 rounded-lg bg-navy-900 text-white text-[11px] font-black flex items-center justify-center">3</span>
           <span class="text-[12.5px] font-bold">유사 JSA 참고</span>
         </div>
-        <p class="text-[11px] text-slate-500 leading-snug">작업명·공정·설비로 비슷한 사례 찾기</p>
+        <p class="hidden sm:block text-[11px] text-slate-500 leading-snug">작업명·공정·설비로 비슷한 사례 찾기</p>
         <span class="chip mt-1.5 bg-amber-100 text-amber-800">NEW</span>
       </button>
-      <div class="card p-3 sm:p-3.5 opacity-70">
+      <div class="hidden lg:block card p-3 sm:p-3.5 opacity-70">
         <div class="flex items-center gap-2 mb-1">
           <span class="w-6 h-6 rounded-lg bg-slate-200 text-slate-500 text-[11px] font-black flex items-center justify-center">4</span>
           <span class="text-[12.5px] font-bold text-slate-600">기존 JSA AI Upgrade</span>
@@ -155,7 +155,7 @@ tailwind.config = {
         <p class="text-[11px] text-slate-400 leading-snug">PDF·Excel·Word·HWP 문서 통합 분석</p>
         <span class="chip mt-1.5 bg-slate-100 text-slate-500">Phase 3 예정</span>
       </div>
-      <div class="card p-3 sm:p-3.5 opacity-70">
+      <div class="hidden lg:block card p-3 sm:p-3.5 opacity-70">
         <div class="flex items-center gap-2 mb-1">
           <span class="w-6 h-6 rounded-lg bg-slate-200 text-slate-500 text-[11px] font-black flex items-center justify-center">5</span>
           <span class="text-[12.5px] font-bold text-slate-600">AI Video · 이력 관리</span>
