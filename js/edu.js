@@ -15,7 +15,7 @@
 
   var state = {
     store: null,
-    settings: { mode: 'strict', dwell: 3000, gate: 'voice' },
+    settings: { mode: 'strict', dwell: 3000, gate: 'voice', voice: 'sunhi' },
     cat: null,
     course: null,        // 카탈로그 항목
     body: null,          // 과정 본문 {modules:[...]}
@@ -25,7 +25,8 @@
     slide: 0,            // 0..5
     gate: null,
     quiz: null,
-    tts: { on: false, auto: false, autoNext: true, rate: 1, engine: '', playId: 0, audio: null, queue: [], idx: 0, blobs: {}, unlocked: false, unlocking: false, silentAt: 0 },
+    tts: { on: false, auto: false, autoNext: true, rate: 1, voice: 'sunhi', engine: '', playId: 0, audio: null, queue: [], idx: 0, blobs: {}, unlocked: false, unlocking: false, silentAt: 0 },
+    sync: null,          // 음성-화면 싱크 상태(섹션 포커스·자막)
     sb: null, session: null, serverReady: null,
     certDraft: null,
     loadingCourse: false
@@ -51,6 +52,7 @@
     if (!s.courses) s.courses = {};
     if (!Array.isArray(s.certs)) s.certs = [];
     if (s.settings) state.settings = Object.assign(state.settings, s.settings);
+    if (['sunhi', 'injoon', 'hyunsu'].indexOf(String(state.settings.voice)) < 0) state.settings.voice = 'sunhi';
     // v3: 기본 체류시간 50분(3,000초). v2 기본값(60초)만 남아 있으면 1회 3,000초로 승계
     try {
       var okDwell = [0, 60, 600, 1200, 1800, 3000];
@@ -511,6 +513,8 @@
     }
     $('slideInner').innerHTML = slideHtml(sl, m);
     $('pBody').scrollTop = 0;
+    syncClear();
+    syncSetup(sl);
     state.gate.start = Date.now();
     state.gate.visited[state.slide] = true;
     state.gate.scrolled[state.slide] = false;
@@ -663,6 +667,179 @@
     else goCatalog();
   }
 
+  /* ---------------- 음성-화면 싱크 (자막 하이라이트 + 섹션 포커스) ---------------- */
+  /* 강사 해설은 문장 청크 단위로 재생된다. 그 청크가 슬라이드의 어느 카드·표·도해를
+     설명하는지 단어 겹임으로 짚어(앵커) 순서를 지키며 포커스를 옮기고, 화면 밖이면
+     부드럽게 따라간다. 겹임이 약한 슬라이드는 재생 진행률로 고르게 나눈다. */
+  var SYNC_STOP = {
+    '그리고': 1, '그러면': 1, '그러나': 1, '또한': 1, '때문에': 1, '대한': 1, '대해': 1,
+    '에서': 1, '으로': 1, '하고': 1, '하는': 1, '되는': 1, '있습니다': 1, '합니다': 1, '입니다': 1,
+    '이것은': 1, '그것은': 1, '여러분': 1, '다음': 1, '먼저': 1, '이번': 1, '오늘': 1,
+    '현장': 1, '작업': 1, '확인': 1, '기준': 1, '경우': 1, '정도': 1, '위험': 1, '안전': 1
+  };
+  function syncTokens(s) {
+    var out = {}, m = String(s || '').toLowerCase().match(/[가-힣]{2,}|[a-z]{2,}|\d+(?:\.\d+)?/g) || [];
+    m.forEach(function (w) { if (!SYNC_STOP[w]) out[w] = 1; });
+    return out;
+  }
+  function syncOverlap(a, b) {
+    var s = 0, k;
+    for (k in a) if (b[k]) s += Math.min(6, k.length) / 2;
+    return s;
+  }
+  /* 포커스를 옮길 대상 — 슬라이드 본문의 주요 블록(제목·해설 상자는 제외) */
+  function collectSyncTargets() {
+    var root = $('slideInner'); if (!root || !root.children) return [];
+    var out = [];
+    Array.prototype.forEach.call(root.children, function (ch) {
+      if (!ch || ch.id === 'narrBox') return;
+      if (ch.querySelector && ch.querySelector('.slide-title')) return;   // 제목 헤더
+      var marks = [];
+      if (ch.hasAttribute && ch.hasAttribute('data-sync')) marks = [ch];
+      else if (ch.querySelectorAll) marks = Array.prototype.slice.call(ch.querySelectorAll('[data-sync]'));
+      if (marks.length) { marks.forEach(function (m) { out.push(m); }); return; }
+      var tag = (ch.tagName || '').toLowerCase();
+      if (tag === 'p' || tag === 'h2' || tag === 'h3' || tag === 'h4') return;   // 소제목·설명문
+      var txt = (ch.textContent || '').trim();
+      var hasVisual = !!(ch.querySelector && ch.querySelector('svg,img'));
+      if (txt.length < 12 && !hasVisual) return;
+      if (!hasVisual && ch.querySelector && ch.querySelector('.chip') && txt.length < 80) return;  // 칩 한 줄 메타
+      out.push(ch);
+    });
+    return out;
+  }
+  function buildSyncMap(targets, chunks) {
+    var n = chunks.length, T = targets.length, map = [], i, k, t;
+    if (!n || !T) return map;
+    if (T === 1) { for (i = 0; i < n; i++) map.push(0); return map; }
+    var ct = chunks.map(syncTokens);
+    var tt = targets.map(function (el) {
+      return syncTokens((el.textContent || '') + ' ' + (el.getAttribute && el.getAttribute('aria-label') || ''));
+    });
+    var sc = ct.map(function (a) { return tt.map(function (b) { return syncOverlap(a, b); }); });
+    /* 앵커: 각 섹션이 가장 잘 맞는 청크(청크 순서를 거슬러 가지 않게) */
+    var anchors = [], last = 0;
+    for (t = 0; t < T; t++) {
+      var bi = -1, bs = 0;
+      for (i = last; i < n; i++) if (sc[i][t] > bs) { bs = sc[i][t]; bi = i; }
+      if (bi >= 0) { anchors.push({ t: t, i: bi }); last = bi; }
+    }
+    if (anchors.length < 2) {                       // 겹임이 약하면 진행률로 나누기
+      for (k = 0; k < n; k++) map.push(Math.min(T - 1, Math.floor(k * T / n)));
+      return map;
+    }
+    var ai = 0;
+    /* 앵커 사이에 건너뛴 섞션은 그 사이 청크에 고르게 채워, 0 → 3 처럼 건너뛰지 않게 한다 */
+    var full = [anchors[0]];
+    for (var a2 = 1; a2 < anchors.length; a2++) {
+      var pv = full[full.length - 1], nx = anchors[a2];
+      var gapT = nx.t - pv.t, gapI = nx.i - pv.i;
+      if (gapT > 1 && gapI > 1) {
+        for (var g = 1; g < gapT; g++) full.push({ t: pv.t + g, i: pv.i + Math.round(gapI * g / gapT) });
+      }
+      full.push(nx);
+    }
+    /* 첫 앵커보다 앞선 청크는 앞쪽 섞션들로 나누어 배치 */
+    if (full[0].i > 0 && full[0].t > 0 && full[0].i >= full[0].t) {
+      var lead = [];
+      for (var lg = 0; lg < full[0].t; lg++) lead.push({ t: lg, i: Math.round(full[0].i * (lg + 1) / (full[0].t + 1)) });
+      full = lead.concat(full);
+    }
+    for (k = 0; k < n; k++) {
+      while (ai + 1 < full.length && full[ai + 1].i <= k) ai++;
+      map.push(full[ai].t);
+    }
+    return map;
+  }
+  function syncSetup(sl) {
+    var targets = collectSyncTargets();
+    var chunks = narrationChunks((sl && sl.narration) || '');
+    state.sync = { targets: targets, chunks: chunks, map: buildSyncMap(targets, chunks), active: -1, userLock: false };
+    bindScrollIntent();
+    paintCaption(-1);
+  }
+  function prefersReduce() {
+    try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; }
+  }
+  function paintCaption(i) {
+    var cap = $('pCaption'); if (!cap) return;
+    var sy = state.sync;
+    if (!state.tts.on || !sy || !sy.chunks || !sy.chunks.length || i < 0) { cap.classList.add('hidden'); return; }
+    cap.classList.remove('hidden');
+    var who = $('pCapWho'); if (who) who.textContent = '🎙️ 강사 해설 · ' + voiceKindLabel(state.tts.voice);
+    var cnt = $('pCapCount'); if (cnt) cnt.textContent = (i + 1) + ' / ' + sy.chunks.length;
+    var box = $('pCapText');
+    if (box) {
+      var prev = i > 0 ? sy.chunks[i - 1] : '';
+      box.innerHTML = (prev ? '<span class="prev">…' + esc(prev.slice(-44)) + '</span> ' : '') +
+        '<b>' + esc(sy.chunks[i] || '') + '</b>';
+    }
+  }
+  function scrollSyncIntoView(el) {
+    var body = $('pBody'); if (!body || !el || !el.getBoundingClientRect) return;
+    var er = el.getBoundingClientRect(), br = body.getBoundingClientRect();
+    if (er.top >= br.top + 10 && er.bottom <= br.bottom - 10) return;    // 이미 화면 안
+    try { el.scrollIntoView({ behavior: prefersReduce() ? 'auto' : 'smooth', block: 'center' }); }
+    catch (e) { try { el.scrollIntoView(); } catch (e2) { } }
+  }
+  function syncScrollToEnd() {
+    if (state.sync && state.sync.userLock) return;     // 사용자가 직접 보고 있는 중
+    var body = $('pBody'); if (!body) return;
+    try { body.scrollTo({ top: body.scrollHeight, behavior: prefersReduce() ? 'auto' : 'smooth' }); }
+    catch (e) { body.scrollTop = body.scrollHeight; }
+  }
+  function syncClear() {
+    var sy = state.sync;
+    if (sy) {
+      for (var i = 0; i < sy.targets.length; i++) sy.targets[i].classList.remove('edu-sync-active');
+      sy.active = -1;
+    }
+    var text = $('narrText');
+    if (text) {
+      var spans = text.querySelectorAll('.narr-chunk');
+      for (var k = 0; k < spans.length; k++) spans[k].classList.remove('on', 'done');
+    }
+    var cap = $('pCaption'); if (cap) cap.classList.add('hidden');
+  }
+  function setChunkActive(i) {
+    var sy = state.sync; if (!sy) return;
+    paintCaption(i);
+    var text = $('narrText');
+    if (text) {
+      var spans = text.querySelectorAll('.narr-chunk');
+      for (var k = 0; k < spans.length; k++) {
+        if (k === i) { spans[k].classList.add('on'); spans[k].classList.remove('done'); }
+        else if (k < i) { spans[k].classList.remove('on'); spans[k].classList.add('done'); }
+        else { spans[k].classList.remove('on'); spans[k].classList.remove('done'); }
+      }
+    }
+    var t = sy.map[i];
+    if (t == null || t === sy.active) return;
+    sy.active = t;
+    for (var j = 0; j < sy.targets.length; j++) sy.targets[j].classList.remove('edu-sync-active');
+    var el = sy.targets[t]; if (!el) return;
+    el.classList.add('edu-sync-active');
+    if (!sy.userLock) scrollSyncIntoView(el);
+  }
+  /* 사용자가 직접 스크롤하는 동안에만 자동 스크롤을 잠시 멈춘다(다음 슬라이드에서 재개). */
+  var scrollLockTimer = null;
+  function bindScrollIntent() {
+    var body = $('pBody');
+    if (!body || body.__eduSyncBound) return;
+    body.__eduSyncBound = true;
+    var mark = function () {
+      if (!state.sync) return;
+      state.sync.userLock = true;
+      if (scrollLockTimer) clearTimeout(scrollLockTimer);
+      scrollLockTimer = setTimeout(function () { if (state.sync) state.sync.userLock = false; }, 4500);
+    };
+    body.addEventListener('wheel', mark, { passive: true });
+    body.addEventListener('touchmove', mark, { passive: true });
+    body.addEventListener('keydown', function (e) {
+      if (/^(ArrowUp|ArrowDown|PageUp|PageDown|Home|End| )$/.test(e.key)) mark();
+    });
+  }
+
   /* ---------------- 슬라이드 HTML ---------------- */
   function tbl(head, rows, cls) {
     return '<div class="card overflow-hidden"><table class="check-table ' + (cls || '') + '"><thead><tr>' +
@@ -672,7 +849,7 @@
       }).join('') + '</tbody></table></div>';
   }
   function lawBox(a) {
-    return '<div class="law-box"><p class="cite">' + esc(a.cite) + '</p>' +
+    return '<div class="law-box" data-sync><p class="cite">' + esc(a.cite) + '</p>' +
       (a.text ? '<p class="mt-0.5">' + esc(a.text) + '</p>' : '') +
       (a.point ? '<p class="mt-1 text-[11px] text-amber-800"><b>현장 적용</b> · ' + esc(a.point) + '</p>' : '') + '</div>';
   }
@@ -717,7 +894,7 @@
         '<span class="chip bg-amber-100 text-amber-800 border border-amber-200">' + esc(b.focus || '') + '</span>' +
         '<span class="chip bg-slate-100 text-slate-600 border border-slate-200">15슬라이드 · 약 50분 강의</span></div>';
       body += '<div class="space-y-2">' + (b.goals || []).map(function (g, i) {
-        return '<div class="goal"><b>' + (i + 1) + '</b><span class="text-[12.5px] leading-relaxed text-slate-700">' + esc(g) + '</span></div>';
+        return '<div class="goal" data-sync><b>' + (i + 1) + '</b><span class="text-[12.5px] leading-relaxed text-slate-700">' + esc(g) + '</span></div>';
       }).join('') + '</div>';
       if (b.why && b.why.length) {
         body += '<div class="mt-3 space-y-1.5">' + b.why.map(function (p) {
@@ -751,7 +928,7 @@
     } else if (sl.kind === 'mech1') {
       if (b.lead) body += '<p class="text-[12px] text-slate-600 leading-relaxed mb-2">' + esc(b.lead) + '</p>';
       body += '<div class="space-y-2">' + (b.items || []).map(function (it, i) {
-        return '<div class="card p-3"><p class="text-[13px] font-black text-navy-900">' + (i + 1) + '. ' + esc(it.n) + '</p>' +
+        return '<div class="card p-3" data-sync><p class="text-[13px] font-black text-navy-900">' + (i + 1) + '. ' + esc(it.n) + '</p>' +
           '<p class="text-[12px] text-slate-600 leading-relaxed mt-1">' + esc(it.body) + '</p>' +
           '<p class="text-[11px] font-bold text-amber-800 mt-1.5">관리 기준 · ' + esc(it.threshold) + '</p></div>';
       }).join('') + '</div>';
@@ -830,17 +1007,22 @@
       body += quizHtml(b);
     } else if (sl.kind === 'objectives') {
       body += '<div class="space-y-2">' + (b.goals || []).map(function (g, i) {
-        return '<div class="goal"><b>' + (i + 1) + '</b><span class="text-[12.5px] leading-relaxed text-slate-700">' + esc(g) + '</span></div>';
+        return '<div class="goal" data-sync><b>' + (i + 1) + '</b><span class="text-[12.5px] leading-relaxed text-slate-700">' + esc(g) + '</span></div>';
       }).join('') + '</div>';
       body += '<div class="mt-3 space-y-2">' + (b.law || []).map(lawBox).join('') + '</div>';
     } else if (sl.kind === 'checklist') {
       body += tbl(['단계', '확인 항목', '불량·이상 시'], b.rows || []);
     }
     var hasNarr = !!(sl.narration && String(sl.narration).trim());
+    var chunks = hasNarr ? narrationChunks(sl.narration) : [];
+    var narrBody = hasNarr
+      ? '<p class="narr-body" id="narrText">' + chunks.map(function (c, i) {
+          return '<span class="narr-chunk" data-chunk="' + i + '">' + esc(c) + '</span>';
+        }).join(' ') + '</p>'
+      : '<p class="narr-body text-slate-400" id="narrText">이 슬라이드에는 강사 해설 음성이 없습니다. 화면의 확인 퀴즈를 풀어 주세요.</p>';
     var narr = '<div class="narr mt-3" id="narrBox"><div class="flex items-center justify-between gap-2"><p class="who">🎙️ 강사 해설</p>' +
       '<button id="narrTtsBtn" onclick="EDU.toggleTts()" class="chip bg-white/10 text-amber-200 border border-white/20">' + (state.tts.on ? '⏸ 음성 정지' : '🔊 음성 듣기') + '</button></div>' +
-      (hasNarr ? '<p class="narr-body" id="narrText">' + esc(sl.narration) + '</p>'
-        : '<p class="narr-body text-slate-400" id="narrText">이 슬라이드에는 강사 해설 음성이 없습니다. 화면의 확인 퀴즈를 풀어 주세요.</p>') + '</div>';
+      narrBody + '</div>';
     return head + body + narr;
   }
 
@@ -879,6 +1061,7 @@
     state.quiz.answers[qi] = oi;
     state.quiz.results[qi] = (oi === q.a);
     $('slideInner').innerHTML = slideHtml(seqModule().slides[state.slide], seqModule());
+    syncClear(); syncSetup(seqModule().slides[state.slide]);
     bindScroll();
   }
   function submitQuiz() {
@@ -889,16 +1072,19 @@
     if (ok >= need) {
       state.gate.quizPassed = true;
       $('slideInner').innerHTML = slideHtml(seqModule().slides[state.slide], seqModule());
+      syncClear(); syncSetup(seqModule().slides[state.slide]);
       updateNav();
       toast('확인 퀴즈 합격 (' + ok + '/' + qs.length + ')', 'ok');
     } else {
       $('slideInner').innerHTML = slideHtml(seqModule().slides[state.slide], seqModule());
+      syncClear(); syncSetup(seqModule().slides[state.slide]);
       toast('합격 기준 미달입니다. 해설을 확인하고 다시 풀어 주세요.', 'warn');
     }
   }
   function retryQuiz() {
     state.quiz = { answers: {}, results: {}, submitted: false };
     $('slideInner').innerHTML = slideHtml(seqModule().slides[state.slide], seqModule());
+    syncClear(); syncSetup(seqModule().slides[state.slide]);
     bindScroll();
   }
 
@@ -974,7 +1160,7 @@
     TTS_PRONOUNCE.forEach(function (r) { t = t.replace(r[0], r[1]); });
     return t.replace(/\s+/g, ' ').trim();
   }
-  function ttsUrl(text) { return TTS_API + '?text=' + encodeURIComponent(text); }
+  function ttsUrl(text) { return TTS_API + '?voice=' + encodeURIComponent(state.tts.voice || 'sunhi') + '&text=' + encodeURIComponent(text); }
   function ttsHint() { return '음성 재생이 차단됐거나 아이폰 무음(매너) 모드가 켜져 있을 수 있어요. 무음 모드를 해제한 뒤 🔊 음성을 다시 눌러 주세요.'; }
 
   function ttsAudio() {
@@ -1026,6 +1212,7 @@
     var chunks = state.tts.queue || [];
     if (i >= chunks.length) { finishTts(playId, true); return; }
     state.tts.idx = i;
+    setChunkActive(i);
     var a = ttsAudio();
     try { a.src = state.tts.blobs[i] || ttsUrl(chunks[i]); } catch (e) { speechFallback(playId, false); return; }
     a.playbackRate = state.tts.rate;
@@ -1045,6 +1232,7 @@
     var b = $('narrBox'); if (b) b.classList.remove('playing');
     try { var a = state.tts.audio; if (a) a.pause(); } catch (e) { }
     ttsClearBlobs();
+    syncClear();
     updateTtsBtn();
     if (complete) onNarrationEnd();     // 실제로 끝까지 재생된 경우에만 통과 처리
   }
@@ -1058,6 +1246,7 @@
     if (g.voiceDone) g.voiceDone[state.slide] = true;
     if (g.scrolled) g.scrolled[state.slide] = true;
     g.armed = true;
+    syncScrollToEnd();               // 마지막 청크가 끝나면 화면도 끝까지(수강 완료 조건)
     updateNav();
     if (!state.tts.auto || !state.tts.autoNext) return;
     var m = seqModule(); if (!m) return;
@@ -1107,6 +1296,7 @@
       if (v) u.voice = v;
       u.onstart = function () {
         if (playId !== state.tts.playId) return;
+        setChunkActive(i);
         var b = $('narrBox'); if (b) b.classList.add('playing');
       };
       u.onend = function () {
@@ -1192,6 +1382,7 @@
     ttsClearBlobs();
     state.tts.queue = []; state.tts.idx = 0;
     var box = $('narrBox'); if (box) box.classList.remove('playing');
+    syncClear();
     updateTtsBtn();
   }
   function toggleAutoNext() {
@@ -1218,6 +1409,52 @@
         stopTts(); speakCurrent();                      // 기기 음성은 처음부터 다시
       }
     }
+  }
+  /* ---------------- 강사 목소리 선택 (SunHi · InJoon · Hyunsu) ---------------- */
+  var TTS_VOICES = [
+    { key: 'sunhi', label: '선희', kind: '여성' },
+    { key: 'injoon', label: '인준', kind: '남성' },
+    { key: 'hyunsu', label: '현수', kind: '남성' }
+  ];
+  function voiceInfo(k) {
+    for (var i = 0; i < TTS_VOICES.length; i++) if (TTS_VOICES[i].key === k) return TTS_VOICES[i];
+    return TTS_VOICES[0];
+  }
+  function voiceKindLabel(k) { var v = voiceInfo(k); return v.kind + ' ' + v.label; }
+  function updateVoiceBtn() {
+    var b = $('btnVoice');
+    if (b) {
+      var v = voiceInfo(state.tts.voice);
+      b.textContent = '🎙 ' + v.label;
+      b.title = '강사 목소리: ' + v.kind + ' ' + v.label + ' (누르면 다음 목소리로)';
+    }
+    var rs = document.querySelectorAll('input[name=ttsvoice]');
+    for (var i = 0; i < rs.length; i++) rs[i].checked = (rs[i].value === state.tts.voice);
+    var who = $('pCapWho');
+    if (who && state.tts.on) who.textContent = '🎙️ 강사 해설 · ' + voiceKindLabel(state.tts.voice);
+  }
+  function setVoice(k, quiet) {
+    var v = voiceInfo(k);
+    if (!v || v.key === state.tts.voice) { updateVoiceBtn(); return; }
+    state.tts.voice = v.key;
+    state.settings.voice = v.key;
+    saveStore();
+    updateVoiceBtn();
+    if (state.tts.on) {
+      if (state.tts.engine === 'audio') {
+        ttsClearBlobs();                                   // 새 목소리로 다시 받기
+        playChunk(state.tts.playId, state.tts.idx);
+        ttsPrefetch(state.tts.playId, state.tts.idx + 1);
+      } else {                                             // 기기 음성은 처음부터
+        stopTts(); state.tts.auto = true; speakCurrent(true);
+      }
+    }
+    if (!quiet) toast('강사 목소리를 ' + v.kind + ' ' + v.label + ' 목소리로 바꿨습니다.', 'ok');
+  }
+  function cycleVoice() {
+    var i = 0;
+    for (var j = 0; j < TTS_VOICES.length; j++) if (TTS_VOICES[j].key === state.tts.voice) i = j;
+    setVoice(TTS_VOICES[(i + 1) % TTS_VOICES.length].key);
   }
   function updateTtsBtn() {
     var b = $('btnTts');
@@ -2248,6 +2485,7 @@
   function syncSettings() {
     document.querySelectorAll('input[name=mode]').forEach(function (r) { r.checked = (r.value === state.settings.mode); });
     if ($('dwellSelect')) $('dwellSelect').value = String(state.settings.dwell);
+    updateVoiceBtn();
     var b = $('modeBadge'); if (b) b.textContent = state.settings.mode === 'strict' ? '엄격 모드' : '테스트/미리보기 모드';
   }
   function setMode(m) {
@@ -2302,6 +2540,7 @@
   /* ---------------- 시작 ---------------- */
   function boot() {
     state.store = loadStore();
+    state.tts.voice = state.settings.voice || 'sunhi';
     initSupabase();
     var search = $('searchBox');
     if (search) search.addEventListener('input', function () { filter.q = search.value.trim(); renderCatalog(); });
@@ -2324,6 +2563,7 @@
     nextSlide: nextSlide, prevSlide: prevSlide, goSlide: goSlide,
     answer: answer, submitQuiz: submitQuiz, retryQuiz: retryQuiz,
     toggleTts: toggleTts, cycleRate: cycleRate,
+    setVoice: setVoice, cycleVoice: cycleVoice,
     openCert: openCert, issueCert: issueCert, printCert: printCert, closeCertPreview: closeCertPreview, showCerts: showCerts, reprint: reprint, backFromCert: backFromCert,
     closePlayer: closePlayer,
     openSettings: openSettings, closeSettings: closeSettings, setMode: setMode, setDwell: setDwell, resetProgress: resetProgress,
@@ -2343,7 +2583,8 @@
     state: state,
     _module: function(){ return seqModule(); },
     _complete: function(id){ var c=findCourse(id); return { id:id, found:!!c, modules:c?c.modules.length:0, job:jobDoneCount(c||{id:id,modules:[]}), credited:isCommonCredited(), complete:isCourseComplete(id), hireDone:isCourseComplete('hire8') }; },
-    _debug: function () { return { seq: state.seq, slide: state.slide, gate: state.gate, quiz: state.quiz, store: state.store, settings: state.settings }; }
+    _debug: function () { return { seq: state.seq, slide: state.slide, gate: state.gate, quiz: state.quiz, store: state.store, settings: state.settings }; },
+    _sync: function () { var sy = state.sync; return sy ? { targets: sy.targets.length, chunks: sy.chunks.length, map: sy.map.slice(), active: sy.active, locked: sy.userLock } : null; }
   };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);

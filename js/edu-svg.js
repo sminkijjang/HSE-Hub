@@ -4,3 +4,56 @@ window.EDU_DIAGRAMS = {"air": "<svg viewBox=\"0 0 800 320\" width=\"100%\" role=
 window.EDU_SVG_META = {"energy-types": {"label": "에너지 격리 대상 6종 — 차단 지점을 모두 확인", "hints": ["전기·공기·유압·증기·중력·화학 6종을 모두 확인", "차단 후 잔류에너지 방출·검전까지 마쳐야 작업 시작"]}, "confined-gas": {"label": "밀폐공간 4가스 측정 기준 (적정공기)", "hints": ["산소 18~23.5%, CO 30ppm, H₂S 10ppm, LEL 10% 미만", "상·중·하 3점 측정, 작업 중 2시간마다 재측정"]}, "fall-clearance": {"label": "안전대 추락 여유거리 계산", "hints": ["자유낙하 1.8m + 감속 1.0m + 여유 1.0m = 3.8m 이상", "걸이 지점은 등 D링, 1.8m 초과 낙하 시 승강식 사용"]}, "msds-ghs": {"label": "GHS 9대 그림문자 — MSDS·용기 표지 확인", "hints": ["용기·배관의 GHS 표지와 MSDS를 작업 전 확인", "9종 그림문자로 위험성을 한눈에 구분"]}, "fire-triangle": {"label": "연소 3요소와 소화기 적응 화재", "hints": ["가연물·산소·점화원 중 하나를 제거·차단·냉각", "A/B/C/D/K 화재별로 맞는 소화기를 사용"]}, "5why-tree": {"label": "5-Why 원인분석 구조 — 근본원인에서 통제로", "hints": ["현상에서 Why를 4~5회 반복해 근본원인 도출", "도출한 원인은 계층적 통제(위에서부터)로 연결"]}, "ppe-check": {"label": "보호구 착용·점검 포인트", "hints": ["안전모·안전대·마스크·안전화 4종 점검 항목", "밀착도·후크·발끝 보호처럼 놓치기 쉬운 지점 확인"]}, "emergency-flow": {"label": "비상조치 6단계 — 발견에서 기록까지", "hints": ["발견·외침 → 중지 → 구조 → 119 → 보고 → 기록", "구조 전 보호구 착용, 무호흡 진입 금지"]}, "stop-work": {"label": "작업중지권 3단계 — 멈춤·알림·개선", "hints": ["위험이 보이면 지시와 관계없이 즉시 중지", "알림·기록 후 위험 제거를 확인하고 재개"]}, "handover": {"label": "작업 종료 인계 4항목", "hints": ["설비 상태·잔류 위험·미완료 작업·복구 4항목", "구두 인계는 기록으로 남겨 다음 작업자에게 전달"]}, "forklift-triangle": {"label": "지게차 안정성 삼각형과 하중 중심", "hints": ["안정성 삼각형 밖으로 무게중심이 나가면 전도", "정격하중·마스트 기울기 준수, 들어올린 채 주행 금지"]}, "crane-signal": {"label": "크레인 신호수 수신호 6종", "hints": ["권상·권하·정지·천천히·이동·비상정지 6종", "신호수 1인 지정, 무전과 수신호 병행"]}, "scaffold-tag": {"label": "비계 점검 태그 — 적합·보류·사용금지", "hints": ["점검 태그 3종(적합·보류·사용금지) 부착", "발판·난간·벽이음·발끝막이·하중 5항목 점검"]}, "welding-fume": {"label": "용접 흄·불티 통제 — 배기와 방화", "hints": ["국소배기 후드와 전체 환기로 흄·가스 배출", "불티 비산 범위 가연물 제거, 화재감시자 배치"]}, "chemical-store": {"label": "화학물질 보관·혼합 금지 원칙", "hints": ["산·염기·산화제 분리, 밀폐·환기·2차 가둠", "GHS 표지·MSDS 비치, 혼합·분주 시 전용 용기"]}, "heat-stress": {"label": "온열질환 3단계와 예방", "hints": ["열경련 → 열탈진 → 열사병 순으로 위험 증가", "열사병은 즉시 119, 물·그늘·휴식·교대로 예방"]}, "silo-entry": {"label": "사일로·호퍼 내부작업 — 걸림과 붕괴", "hints": ["상부 투입구·공급을 잠그고 외부 감시인 배치", "걸림 제거를 위한 내부 진입 금지(매몰 위험)"]}, "hyperbaric": {"label": "고압실·잠함 작업 — 압력과 감압 관리", "hints": ["작업 전 압력·환기·통신 확인, 2인1조", "감압은 정해진 시간·단계로, 증상 즉시 보고"]}, "demolition": {"label": "해체·파쇄 작업 순서 — 위에서부터, 통제된 반경", "hints": ["계획·통제·상부부터·지보·비산억제·기록 6단계", "작업 반경 출입 통제, 구조물 붕괴 방향 확인"]}, "stack-load": {"label": "적재·무너뜨리기 작업 — 높이와 무게중심", "hints": ["바닥 지지력·평탄도, 무게중심·높이 제한", "무너짐 반경 출입 통제, 2m 이상은 특별교육"]}};
 window.EDU_DIAGRAM = function(k){ return window.EDU_DIAGRAMS[k] || ''; };
 window.EDU_SVG_INFO = function(k){ return window.EDU_SVG_META[k] || null; };
+
+/* ── 움직이는 도해 ──────────────────────────────────────────────
+   정적 SVG 문자열에 CSS 애니메이션 클래스를 입혀, 흐름선이 흐르고
+   경고가 맥동하고 단계가 차례로 켜지는 '살아 있는 교육 도해'로 만든다.
+   실제 @keyframes 는 edu.html 의 <style> 에 있고, prefers-reduced-motion
+   사용자에게는 CSS 쪽에서 애니메이션을 끈다.
+   · PPT·썸네일처럼 SVG 를 <img> 로 굽는 경로에는 CSS 가 없으므로 정지 그림 그대로다.
+   · 같은 도해는 한 번만 손질해 캐시한다(슬라이드 이동마다 재파싱 방지). */
+(function () {
+  var base = window.EDU_DIAGRAM;
+  if (typeof base !== 'function' || base.__eduAnim) return;
+  var cache = {};
+
+  function addClass(tag, cls) {
+    if (/\sclass="/.test(tag)) return tag.replace(/\sclass="/, ' class="' + cls + ' ');
+    return tag.replace(/^<([a-zA-Z][\w:-]*)/, '<$1 class="' + cls + '"');
+  }
+  function decorate(k, svg) {
+    if (!svg) return svg;
+    /* 1) 점선 = 흐르는 흐름(환기·가스·불티·화살표 경로) */
+    svg = svg.replace(/<(path|line|polyline|rect|circle|ellipse)\b[^>]*stroke-dasharray="[^"]+"[^>]*>/g,
+      function (t) { return addClass(t, 'edu-flow'); });
+    /* 2) 위험·금지 표시 = 맥동(경고 펄스) */
+    svg = svg.replace(/<(circle|rect|path|polygon)\b[^>]*(?:fill|stroke)="#(?:DC2626|F43F5E|EF4444|B91C1C)"[^>]*>/g,
+      function (t) { return addClass(t, 'edu-pulse'); });
+    /* 3) 진행 화살표 = 앞으로 밀리는 움직임 */
+    svg = svg.replace(/<path\b[^>]*d="M[\d.]+ [\d.]+ l[\d.]+ [\d.]+ m[^"]*l[^"]*"[^>]*>/g,
+      function (t) { return addClass(t, 'edu-arrow'); });
+    /* 5) 연소 삼각형처럼 옅게 채운 경고 도형 = 은은한 호흡 */
+    svg = svg.replace(/<(path|polygon|rect)\b[^>]*fill="#FFF7ED"[^>]*stroke="#F59E0B"[^>]*>/g,
+      function (t) { return addClass(t, 'edu-glow'); });
+    /* 4) 번호가 붙은 단계 원 = 차례로 켜지는 진행 표시
+       (LOTO·정전작업·비상조치·해체 순서 등 r 12~16 원, LOTO/정전은 큰 원까지) */
+    var n = 0;
+    var maxR = (k === 'loto' || k === 'electric') ? 28 : 16;
+    svg = svg.replace(/<circle\b[^>]*r="(\d+)"[^>]*>/g, function (t, r) {
+      var rr = parseInt(r, 10);
+      if (!(rr >= 12 && rr <= maxR)) return t;
+      if (!/fill="#[0-9A-Fa-f]{6}"/.test(t)) return t;
+      if (/edu-/.test(t)) return t;
+      var out = addClass(t, 'edu-step');
+      return out.replace(/\/?>$/, ' style="animation-delay:' + (n++ * 0.45).toFixed(2) + 's">');
+    });
+    return svg.replace('<svg ', '<svg data-anim="1" ');
+  }
+
+  var wrapped = function (k) {
+    if (!(k in cache)) cache[k] = decorate(k, base(k));
+    return cache[k];
+  };
+  wrapped.__eduAnim = true;
+  window.EDU_DIAGRAM = wrapped;
+})();
