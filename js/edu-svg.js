@@ -45,7 +45,11 @@ window.EDU_SVG_INFO = function(k){ return window.EDU_SVG_META[k] || null; };
       if (!/fill="#[0-9A-Fa-f]{6}"/.test(t)) return t;
       if (/edu-/.test(t)) return t;
       var out = addClass(t, 'edu-step');
-      return out.replace(/\/?>$/, ' style="animation-delay:' + (n++ * 0.45).toFixed(2) + 's">');
+      /* 자기닫힘 태그(<circle .../>)는 반드시 자기닫힘으로 유지한다.
+         '>'로 바꾸면 뒤따르는 카드·글자가 이 원의 자식이 되어 SVG에서 그려지지 않는다. */
+      var closed = /\/>$/.test(out);
+      var style = ' style="animation-delay:' + (n++ * 0.45).toFixed(2) + 's"';
+      return out.replace(/\/?>$/, style + (closed ? '/>' : '>'));
     });
     return svg.replace('<svg ', '<svg data-anim="1" ');
   }
