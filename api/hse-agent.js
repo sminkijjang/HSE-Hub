@@ -98,6 +98,8 @@ function josa(word, withFinal, withoutFinal) {
    data/lawsData.json에 고정한 8개 업종(표준산업분류)과 별표 13 규정량을 코드에서 그대로 주입한다. */
 const PSM_Q_RE = /PSM|공정안전관리|공정안전\s*보고서|공정안전자료/i;
 const CCA_PLAN_RE = /화학사고\s*예방\s*관리\s*계획서|장외\s*영향\s*평가/;
+/* 혼합물·상가작용 질문 판별 */
+const MIXTURE_RE = /상가\s*작용|혼합\s*노출|복합\s*노출|시너지|노출\s*기준\s*합|Σ/;
 function psmIntent(q) {
   const s = String(q || '');
   return PSM_Q_RE.test(s) && /대상|업종|적용|해당|보유\s*설비|규정\s*량|7대|8개/.test(s);
@@ -2472,7 +2474,6 @@ async function answer(question) {
 
   /* PSM 제출 대상·업종·규정량 질문 — 목록은 데이터에 고정된 확정값으로만 답한다 */
   const psmArt = psmIntent(q) ? psmArticle() : null;
-  const MIXTURE_RE = /상가\s*작용|혼합\s*노출|복합\s*노출|시너지|노출\s*기준\s*합|Σ/;
 
   const lawExplicit = hasAny(q, ['법령', '법률', '조문', '조', '규칙', '의무', '기준', '주기', '점검', '검사', '허가', '신고', '교육', '평가', '측정', '설치', '보고']);
   const accidentFirst = wantAccident && accidents.length > 0 && !lawExplicit;
