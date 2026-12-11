@@ -1584,6 +1584,10 @@
   }
   function updateTtsBtn() {
     syncNarrVisibility();
+    if (state.tts.on && !state.reveal) {
+      var m = seqModule();
+      if (m && m.slides) setupReveal(m.slides[state.slide]);
+    }
     var b = $('btnTts');
     if (b) {
       b.innerHTML = state.tts.on
