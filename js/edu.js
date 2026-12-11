@@ -15,7 +15,7 @@
 
   var state = {
     store: null,
-    settings: { mode: 'strict', dwell: 3000 },
+    settings: { mode: 'strict', dwell: 3000, gate: 'voice' },
     cat: null,
     course: null,        // 카탈로그 항목
     body: null,          // 과정 본문 {modules:[...]}
@@ -25,7 +25,7 @@
     slide: 0,            // 0..5
     gate: null,
     quiz: null,
-    tts: { on: false, auto: false, rate: 1, engine: '', playId: 0, audio: null, queue: [], idx: 0, blobs: {}, unlocked: false, unlocking: false, silentAt: 0 },
+    tts: { on: false, auto: false, autoNext: true, rate: 1, engine: '', playId: 0, audio: null, queue: [], idx: 0, blobs: {}, unlocked: false, unlocking: false, silentAt: 0 },
     sb: null, session: null, serverReady: null,
     certDraft: null,
     loadingCourse: false
@@ -485,7 +485,7 @@
     var arr = function () { var a = []; for (var i = 0; i < n; i++) a.push(false); return a; };
     state.gate = {
       per: per, start: Date.now(), elapsed: 0, review: review, armed: false,
-      scrolled: arr(), visited: arr(), passed: arr(),
+      scrolled: arr(), visited: arr(), passed: arr(), voiceDone: arr(),
       quizPassed: false, timer: null
     };
     state.quiz = { answers: {}, results: {}, submitted: false };
@@ -517,6 +517,7 @@
     bindScroll();
     startTimer();
     updateNav();
+    cancelAutoNext();
     stopTts();
     if (state.tts.auto) autoSpeak(); else warmTts(sl);
   }
@@ -547,6 +548,15 @@
       if (state.settings.mode === 'preview') { el.textContent = '미리보기'; el.className = 'chip bg-sky-50 text-sky-700 border border-sky-200 mono'; }
       else if (g.review) { el.textContent = '복습 중 · 제한 없음'; el.className = 'chip bg-emerald-50 text-emerald-700 border border-emerald-200 mono'; }
       else if (g.passed[state.slide]) { el.textContent = '✓ 통과한 슬라이드'; el.className = 'chip bg-emerald-50 text-emerald-700 border border-emerald-200 mono'; }
+      else if (state.settings.gate !== 'timer') {
+        if (g.voiceDone && g.voiceDone[state.slide]) { el.textContent = '✓ 해설 완료 · 통과'; el.className = 'chip bg-emerald-50 text-emerald-700 border border-emerald-200 mono'; }
+        else if (state.tts.on) { el.textContent = '🎧 해설 듣는 중'; el.className = 'chip bg-sky-50 text-sky-700 border border-sky-200 mono'; }
+        else {
+          var leftR = Math.max(0, READ_SEC - (Date.now() - g.start) / 1000);
+          if (leftR > 0) { el.textContent = '🎧 해설 시작 대기 · ' + Math.ceil(leftR) + '초'; el.className = 'chip bg-amber-50 text-amber-800 border border-amber-200 mono'; }
+          else { el.textContent = '✓ 체류 충족'; el.className = 'chip bg-emerald-50 text-emerald-700 border border-emerald-200 mono'; }
+        }
+      }
       else {
         var left = g.per - (Date.now() - g.start) / 1000;
         if (g.per <= 0) { el.textContent = '시간 제한 없음'; el.className = 'chip bg-slate-100 text-slate-600 border border-slate-200 mono'; }
@@ -557,13 +567,23 @@
     };
     tick(); state.gate.timer = setInterval(tick, 500);
   }
+  /* 음성이 없거나 끈 상태에서 눈으로만 볼 때의 최소 읽기 시간(초) */
+  var READ_SEC = 20;
   function gateOk() {
     var g = state.gate; if (!g) return false;
     if (state.settings.mode === 'preview' || g.review) return true;
-    if (!g.armed) return false;                       // 1번 슬라이드 포함: 진입 직후 즉시 통과 금지
     if (g.passed[state.slide]) return true;          // 한 번 통과한 슬라이드는 다시 기다리지 않음
-    var timeOk = g.per <= 0 || (Date.now() - g.start) / 1000 >= g.per;
-    var ok = timeOk && g.scrolled[state.slide];
+    var voiced = !!(g.voiceDone && g.voiceDone[state.slide]);
+    if (!g.armed && !voiced) return false;            // 진입 직후 즉시 통과 금지
+    var elapsed = (Date.now() - g.start) / 1000;
+    var timeOk;
+    if (state.settings.gate === 'timer') {
+      timeOk = g.per <= 0 || elapsed >= g.per;        // ⚙️ 설정한 교시 타이머(엄격)
+    } else {
+      /* 기본: 강사 해설을 끝까지 들으면 통과. 음성이 없으면 읽기 시간(20초) */
+      timeOk = voiced || elapsed >= READ_SEC;
+    }
+    var ok = timeOk && (voiced || g.scrolled[state.slide]);
     if (ok) g.passed[state.slide] = true;
     return ok;
   }
@@ -634,6 +654,7 @@
   }
   function closePlayer() {
     state.tts.auto = false;
+    cancelAutoNext();
     stopTts();
     if (state.gate && state.gate.timer) clearInterval(state.gate.timer);
     $('viewPlayer').classList.add('hidden');
@@ -1003,7 +1024,7 @@
   function playChunk(playId, i) {
     if (playId !== state.tts.playId || !state.tts.on || state.tts.engine !== 'audio') return;
     var chunks = state.tts.queue || [];
-    if (i >= chunks.length) { finishTts(playId); return; }
+    if (i >= chunks.length) { finishTts(playId, true); return; }
     state.tts.idx = i;
     var a = ttsAudio();
     try { a.src = state.tts.blobs[i] || ttsUrl(chunks[i]); } catch (e) { speechFallback(playId, false); return; }
@@ -1018,13 +1039,51 @@
     }
     ttsPrefetch(playId, i + 1);
   }
-  function finishTts(playId) {
+  function finishTts(playId, complete) {
     if (playId !== state.tts.playId) return;
     state.tts.on = false;
     var b = $('narrBox'); if (b) b.classList.remove('playing');
     try { var a = state.tts.audio; if (a) a.pause(); } catch (e) { }
     ttsClearBlobs();
     updateTtsBtn();
+    if (complete) onNarrationEnd();     // 실제로 끝까지 재생된 경우에만 통과 처리
+  }
+  /* 해설이 끝나면 해당 슬라이드를 '체류 충족'으로 처리하고, 자동넘김이 켜져 있으면 다음으로 */
+  var autoNextTimer = null;
+  function cancelAutoNext() {
+    if (autoNextTimer) { clearInterval(autoNextTimer); autoNextTimer = null; var c = $('autoBar'); if (c) c.remove(); }
+  }
+  function onNarrationEnd() {
+    var g = state.gate; if (!g) return;
+    if (g.voiceDone) g.voiceDone[state.slide] = true;
+    if (g.scrolled) g.scrolled[state.slide] = true;
+    g.armed = true;
+    updateNav();
+    if (!state.tts.auto || !state.tts.autoNext) return;
+    var m = seqModule(); if (!m) return;
+    if (state.slide >= m.slides.length - 1) return;   // 15/15 퀴즈 슬라이드에서는 멈춤
+    scheduleAutoNext();
+  }
+  function scheduleAutoNext() {
+    cancelAutoNext();
+    var bar = document.createElement('div');
+    bar.id = 'autoBar';
+    bar.className = 'fixed left-1/2 -translate-x-1/2 bottom-36 z-[75] px-4 py-2 rounded-full bg-navy-900/90 text-white text-[12px] font-bold shadow-lg';
+    document.body.appendChild(bar);
+    var left = 1.5;
+    var paint = function () { bar.textContent = '⏭ ' + left.toFixed(1) + '초 후 다음 슬라이드 · 터치하면 취소'; };
+    paint();
+    autoNextTimer = setInterval(function () {
+      left -= 0.1;
+      if (left <= 0) {
+        cancelAutoNext();
+        var m = seqModule();
+        if (!m) return;
+        if (state.slide < m.slides.length - 1) { state.slide++; renderSlide(); }
+        return;
+      }
+      paint();
+    }, 100);
   }
 
   /* 서버 음성을 못 쓰는 환경(오프라인·API 차단·아이폰 잠금 해제 실패)에서 기기 음성으로 */
@@ -1042,7 +1101,7 @@
     var v = koVoice();
     function speakAt(i) {
       if (playId !== state.tts.playId || !state.tts.on) return;
-      if (i >= chunks.length) { finishTts(playId); return; }
+      if (i >= chunks.length) { finishTts(playId, true); return; }
       var u = new SpeechSynthesisUtterance(normalizeTtsText(chunks[i]));
       u.lang = 'ko-KR'; u.rate = state.tts.rate; u.pitch = 1; u.volume = 1;
       if (v) u.voice = v;
@@ -1135,6 +1194,12 @@
     var box = $('narrBox'); if (box) box.classList.remove('playing');
     updateTtsBtn();
   }
+  function toggleAutoNext() {
+    state.tts.autoNext = !state.tts.autoNext;
+    if (!state.tts.autoNext) cancelAutoNext();
+    updateTtsBtn();
+    toast(state.tts.autoNext ? '자동넘김을 켰습니다. 해설이 끝나면 다음 슬라이드로 넘어갑니다.' : '자동넘김을 껐습니다. 직접 넘길 수 있습니다.', 'ok');
+  }
   function toggleTts() {
     if (state.tts.on) { state.tts.auto = false; stopTts(); return; }
     state.tts.auto = true;
@@ -1167,6 +1232,12 @@
     }
     var n = $('narrTtsBtn');
     if (n) n.textContent = state.tts.on ? '⏸ 일시정지' : '▶ 음성 재생';
+    var an = $('btnAuto');
+    if (an) {
+      an.className = state.tts.autoNext ? 'p-rate on' : 'p-rate';
+      an.setAttribute('aria-pressed', state.tts.autoNext ? 'true' : 'false');
+      an.textContent = (state.tts.autoNext ? '⏭ 자동넘김' : '⏸ 자동넘김');
+    }
     var h = $('ttsHint');
     if (h) h.textContent = state.tts.auto ? '자동 재생 중 — 슬라이드를 넘기면 이어서 재생됩니다' : '음성 정지 — 슬라이드를 넘겨도 재생하지 않습니다';
   }
@@ -2184,6 +2255,12 @@
     if (!$('viewPlayer').classList.contains('hidden')) { setupGate(); renderSlide(); }
     toast(state.settings.mode === 'strict' ? '엄격 모드로 전환했습니다.' : '테스트/미리보기 모드로 전환했습니다.', 'ok');
   }
+  function setGate(g) {
+    state.settings.gate = g === 'timer' ? 'timer' : 'voice';
+    saveStore();
+    if (!$('viewPlayer').classList.contains('hidden')) { updateNav(); startTimer(); }
+    toast(state.settings.gate === 'voice' ? '수강 규칙: 강사 해설 완료 기준으로 설정했습니다.' : '수강 규칙: 타이머 기준으로 설정했습니다.', 'ok');
+  }
   function setDwell(v) {
     state.settings.dwell = parseInt(v, 10) || 0; saveStore();
     if (!$('viewPlayer').classList.contains('hidden')) { setupGate(); renderSlide(); }
@@ -2251,6 +2328,8 @@
     closePlayer: closePlayer,
     openSettings: openSettings, closeSettings: closeSettings, setMode: setMode, setDwell: setDwell, resetProgress: resetProgress,
     jumpSlide: function (i) { goSlide(parseInt(i, 10) || 0); },
+    toggleAutoNext: toggleAutoNext, setGate: setGate,
+    _narrEnd: function () { onNarrationEnd(); },
     pptxAll: pptxAll, pptxCurrent: pptxCurrent,
     _pptB64: function (cid, lessonNo) {
       var c = findCourse(cid); if (!c) return Promise.reject(new Error('no-course'));
