@@ -497,9 +497,11 @@
       var lv = MODES[state.appliedLevel || state.detailLevel] || MODES.simple;
       meta.textContent = ai.model
         ? ('AI 초안 · ' + lv.icon + ' ' + lv.name + ' · ' + ai.model + (ai.ms ? ' · ' + (Math.round(ai.ms / 100) / 10) + '초' : ''))
-        : (state.current
-            ? ((state.current.meta.docNo || '') + ' Rev ' + ((state.current.meta.rev) || 0) + ' · ' + lv.icon + ' ' + lv.name + ' 저장본')
-            : ('직접 입력 모드 · ' + lv.icon + ' ' + lv.name));
+        : (state.reference
+            ? ('참고본 · ' + lv.icon + ' ' + lv.name + ' · 원본 ' + (state.reference.docNo || '') + ' Rev ' + (state.reference.rev == null ? 0 : state.reference.rev))
+            : (state.current
+                ? ((state.current.meta.docNo || '') + ' Rev ' + ((state.current.meta.rev) || 0) + ' · ' + lv.icon + ' ' + lv.name + ' 저장본')
+                : ('직접 입력 모드 · ' + lv.icon + ' ' + lv.name)));
     }
     var obs = ai.observed || [], need = ai.needCheck || [];
     if (!obs.length && !need.length) { box.innerHTML = ''; return; }
@@ -1239,11 +1241,18 @@
     return session;
   }
 
+  function sessionLabel() {
+    if (!session || !session.user) return '로그인 사용자';
+    var u = session.user;
+    var md = u.user_metadata || {};
+    return u.email || md.name || md.nickname || md.full_name || '로그인 사용자';
+  }
+
   function paintStorage() {
     var text = $('storageText'), dot = $('storageDot'), link = $('storageLink');
     if (text) {
       if (session) {
-        text.innerHTML = '<b>서버 저장</b> · ' + esc((session.user && session.user.email) || '로그인 사용자') + ' 계정으로 Supabase DB에 저장됩니다. 다른 기기에서도 이어 쓸 수 있습니다.';
+        text.innerHTML = '<b>서버 저장</b> · ' + esc(sessionLabel()) + ' 계정으로 Supabase DB에 저장됩니다. 다른 기기에서도 이어 쓸 수 있습니다.';
         dot.className = 'w-2 h-2 rounded-full bg-emerald-500 shrink-0';
       } else {
         text.innerHTML = '<b>게스트 모드</b> · 로그인하지 않아 이 브라우저(localStorage)에만 저장됩니다.';
@@ -1256,7 +1265,7 @@
     if (ha) {
       if (session) {
         ha.className = 'mt-2.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11.5px] text-emerald-900';
-        ha.innerHTML = '✅ <b>서버 저장</b> — ' + esc((session.user && session.user.email) || '') + ' 계정의 JSA를 DB에서 불러옵니다.';
+        ha.innerHTML = '✅ <b>서버 저장</b> — ' + esc(sessionLabel()) + ' 계정의 JSA를 DB에서 불러옵니다.';
       } else {
         ha.className = 'mt-2.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11.5px] text-amber-900';
         ha.innerHTML = '⚠️ <b>게스트 모드</b> — 이 브라우저에 저장된 JSA만 보입니다. 로그인하면 서버에 저장되어 다른 기기에서도 이어 쓸 수 있습니다. <a class="font-bold underline" href="index.html#board">게시판에서 로그인 →</a>';
@@ -1647,12 +1656,13 @@
       if (!trim(rec.meta.taskName)) throw new Error('작업명을 입력해 주세요.');
       if (!rec.items.length) throw new Error('3단계 분석표에 최소 1행을 입력해 주세요.');
 
-      if ($('svThumbs').checked && state.photos.length) {
-        rec.media = await collectMedia();
-      } else if (state.current) {
-        rec.media = state.current.media || [];
+      if (state.photos.length && $('svThumbs').checked) {
+        rec.media = await collectMedia();          /* 이번에 올린 사진을 경량 썸네일로 */
+      } else if ($('svThumbs').checked) {
+        rec.media = (state.mediaRefs && state.mediaRefs.length) ? state.mediaRefs
+          : ((state.current && state.current.media) || []);   /* 불러온 문서·참고본의 썸네일 유지 */
       } else {
-        rec.media = [];
+        rec.media = [];                            /* 썸네일 저장을 끄면 비운다 */
       }
 
       var mode = state.saveMode || (state.current ? 'overwrite' : 'insert');
