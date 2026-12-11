@@ -25,7 +25,7 @@
     slide: 0,            // 0..5
     gate: null,
     quiz: null,
-    tts: { on: false, rate: 1, engine: '', playId: 0, audio: null, queue: [], idx: 0, blobs: {}, unlocked: false, unlocking: false, silentAt: 0 },
+    tts: { on: false, auto: false, rate: 1, engine: '', playId: 0, audio: null, queue: [], idx: 0, blobs: {}, unlocked: false, unlocking: false, silentAt: 0 },
     sb: null, session: null, serverReady: null,
     certDraft: null,
     loadingCourse: false
@@ -428,6 +428,8 @@
   function openSeq(seq) {
     var c = state.course; if (!c) return;
     if (!isSeqUnlocked(c, seq - 1)) { toast('이전 교시를 먼저 완료해야 합니다.', 'warn'); return; }
+    unlockIosAudio();              /* 클릭 제스처 안에서 iOS 오디오 잠금 해제 */
+    state.tts.auto = true;         /* 교시 시작 → 1번 슬라이드 음성 자동 재생 */
     state.seq = seq; state.slide = 0;
     loadPlayerData(c).then(function () {
       setupGate(); renderSlide(); showPlayer();
@@ -516,7 +518,7 @@
     startTimer();
     updateNav();
     stopTts();
-    warmTts(sl);
+    if (state.tts.auto) autoSpeak(); else warmTts(sl);
   }
   // 음성을 한 번이라도 쓴 사용자라면, 다음 슬라이드의 첫 청크를 미리 받아 두어
   // 🔊 을 누를 때 기다리지 않고 바로 재생되게 한다(CDN·브라우저 캐시에 남아 즉시 응답).
@@ -631,6 +633,7 @@
     return ok;
   }
   function closePlayer() {
+    state.tts.auto = false;
     stopTts();
     if (state.gate && state.gate.timer) clearInterval(state.gate.timer);
     $('viewPlayer').classList.add('hidden');
@@ -663,6 +666,24 @@
     h += '<dt>교훈</dt><dd class="font-bold">' + esc(c.l || c.lesson || '') + '</dd></dl></div>';
     return h;
   }
+  /* 슬라이드 보조 시각자료 — 현장 사진 또는 인라인 SVG 도해 */
+  function slideVisual(b) {
+    if (!b) return '';
+    if (b.image) {
+      return '<div class="img-wrap my-3"><img src="' + esc(b.image) + '" alt="' + esc(b.caption || '') + '" loading="eager" decoding="async" width="800" height="450">' +
+        (b.caption ? '<span class="img-cap">' + esc(b.caption) + '</span>' : '') + '</div>';
+    }
+    if (b.svg && window.EDU_DIAGRAM) {
+      var info = window.EDU_SVG_INFO ? window.EDU_SVG_INFO(b.svg) : null;
+      var hints = (info && info.hints) ? info.hints : [];
+      return '<div class="my-3"><div class="svg-wrap">' + window.EDU_DIAGRAM(b.svg) + '</div>' +
+        (hints.length ? '<div class="mt-1.5 flex flex-wrap gap-1.5">' + hints.map(function (x) {
+          return '<span class="chip bg-slate-50 text-slate-600 border border-slate-200">' + esc(x) + '</span>';
+        }).join('') + '</div>' : '') + '</div>';
+    }
+    return '';
+  }
+
   function slideHtml(sl, m) {
     var b = sl.board || {};
     var total = m.slides.length;
@@ -731,6 +752,7 @@
       body += '<p class="mt-1.5 text-[10.5px] text-slate-400 sm:hidden">도해가 잘리면 좌우로 넘겨서 보세요.</p>';
     } else if (sl.kind === 'pre' || sl.kind === 'during' || sl.kind === 'after') {
       if (b.lead) body += '<p class="text-[12px] text-slate-600 leading-relaxed mb-2">' + esc(b.lead) + '</p>';
+      body += slideVisual(b);
       if (b.rules) body += '<div class="space-y-1.5 mb-2">' + b.rules.map(function (r) {
         return '<div class="pt"><span class="text-amber-500 font-black shrink-0">▪</span><span>' + esc(r) + '</span></div>';
       }).join('') + '</div>';
@@ -755,6 +777,7 @@
       }).join('') + '</ul></div>';
     } else if (sl.kind === 'ppe') {
       if (b.lead) body += '<p class="text-[12px] text-slate-600 leading-relaxed mb-2">' + esc(b.lead) + '</p>';
+      body += slideVisual(b);
       body += tbl(['보호구', '선정 기준', '점검'], (b.ppe || []).map(function (p) { return [p.n, p.s, p.c]; }));
       if (b.inst) body += '<div class="mt-3">' + tbl(['계측기', '용도', '점검'], b.inst.map(function (p) { return [p.n, p.u, p.c]; })) + '</div>';
       if (b.fit) body += '<div class="mt-3 em-box"><p class="board-h mb-1">착용·점검 원칙</p><ul class="space-y-0.5 text-[11.5px] text-orange-900">' + b.fit.map(function (p) { return '<li>· ' + esc(p) + '</li>'; }).join('') + '</ul></div>';
@@ -764,12 +787,15 @@
         return '<div class="flex gap-2 items-start"><span class="chip shrink-0 bg-slate-100 text-slate-700 border border-slate-200">' + esc(c.lv) + '</span><span class="text-[11.5px] text-slate-700 leading-relaxed">' + esc(c.b) + '</span></div>';
       }).join('') + '</div>';
       if (b.note) body += '<p class="mt-2 text-[10.5px] text-slate-400 leading-relaxed">' + esc(b.note) + '</p>';
+      body += slideVisual(b);
     } else if (sl.kind === 'case2') {
       body += caseBlock(b.case, true);
       if (b.near) body += '<div class="mt-3 card p-3 border-sky-200"><p class="text-[12px] font-black text-sky-900">아차사고 · ' + esc(b.near.t) + '</p><p class="text-[11.5px] text-slate-600 leading-relaxed mt-1">' + esc(b.near.o) + '</p><p class="text-[11.5px] font-bold text-sky-800 mt-1">' + esc(b.near.l) + '</p></div>';
       if (b.stop) body += '<div class="mt-2 em-box"><p class="text-[12px] font-black text-orange-900">작업중지권 · ' + esc(b.stop.t) + '</p><p class="text-[11.5px] text-orange-900 leading-relaxed mt-1">' + esc(b.stop.o) + '</p><p class="text-[11.5px] font-bold mt-1">' + esc(b.stop.l) + '</p></div>';
+      body += slideVisual(b);
     } else if (sl.kind === 'practice') {
       if (b.lead) body += '<p class="text-[12px] text-slate-600 leading-relaxed mb-2">' + esc(b.lead) + '</p>';
+      body += slideVisual(b);
       if (b.emerg) body += '<div class="em-box"><p class="board-h mb-1.5">비상조치 순서</p><ol class="list-decimal pl-4 space-y-1 text-[11.5px] text-orange-900">' + b.emerg.map(function (p) { return '<li>' + esc(p) + '</li>'; }).join('') + '</ol></div>';
       if (b.report) body += '<div class="mt-2 card p-3"><p class="board-h mb-1.5">보고체계</p><ul class="space-y-1">' + b.report.map(function (p) {
         return '<li class="pt"><span class="text-sky-600 font-black shrink-0">›</span><span>' + esc(p) + '</span></li>';
@@ -1041,14 +1067,34 @@
     speakAt(0);
   }
 
-  function speakCurrent() {
+  /* 사용자 클릭(제스처) 안에서 호출 — iOS <audio> 잠금을 미리 풀어 두면
+     이후 슬라이드 이동 시 자동 재생이 차단되지 않는다. */
+  function unlockIosAudio() {
+    if (state.tts.unlocked) return;
+    try {
+      var a = ttsAudio();
+      state.tts.unlocking = true;
+      state.tts.silentAt = Date.now();
+      try { a.src = TTS_SILENT; var p0 = a.play(); if (p0 && p0.catch) p0.catch(function () { }); } catch (e) { }
+      state.tts.unlocked = true;
+    } catch (e) { }
+  }
+  /* 자동 재생: 슬라이드 이동·교시 시작 시 현재 슬라이드 음성을 바로 시작 */
+  function autoSpeak() {
+    var sl = seqModule() && seqModule().slides[state.slide];
+    var chunks = narrationChunks((sl && sl.narration) || '');
+    if (!chunks.length) { state.tts.on = false; updateTtsBtn(); return; }
+    speakCurrent(true);
+  }
+
+  function speakCurrent(quiet) {
     var sl = seqModule() && seqModule().slides[state.slide];
     var chunks = narrationChunks((sl && sl.narration) || '');
     var box = $('narrBox');
     if (!chunks.length) {
       state.tts.on = false; updateTtsBtn();
       if (box) box.classList.remove('playing');
-      toast('이 슬라이드에는 강사 해설 음성이 없습니다. 다음 슬라이드에서 🔊 음성을 눌러 주세요.', 'warn');
+      if (!quiet) toast('이 슬라이드에는 강사 해설 음성이 없습니다. 다음 슬라이드에서 ▶ 음성 재생을 눌러 주세요.', 'warn');
       return;
     }
     state.tts.playId = (state.tts.playId || 0) + 1;
@@ -1090,7 +1136,9 @@
     updateTtsBtn();
   }
   function toggleTts() {
-    if (state.tts.on) { stopTts(); return; }
+    if (state.tts.on) { state.tts.auto = false; stopTts(); return; }
+    state.tts.auto = true;
+    unlockIosAudio();
     speakCurrent();
   }
   function cycleRate() {
@@ -1107,8 +1155,20 @@
     }
   }
   function updateTtsBtn() {
-    var b = $('btnTts'); if (b) b.innerHTML = state.tts.on ? '⏸ 음성 정지' : '🔊 음성';
-    var n = $('narrTtsBtn'); if (n) n.textContent = state.tts.on ? '⏸ 음성 정지' : '🔊 음성 듣기';
+    var b = $('btnTts');
+    if (b) {
+      b.innerHTML = state.tts.on
+        ? '<svg viewBox="0 0 24 24" class="w-3.5 h-3.5" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg><span>일시정지</span>'
+        : '<svg viewBox="0 0 24 24" class="w-3.5 h-3.5" fill="currentColor"><path d="M8 5.5v13a1 1 0 0 0 1.5.87l10-6.5a1 1 0 0 0 0-1.74l-10-6.5A1 1 0 0 0 8 5.5Z"/></svg><span>음성 재생</span>';
+      b.className = state.tts.on
+        ? 'p-play on shrink-0'
+        : 'p-play shrink-0';
+      b.setAttribute('aria-pressed', state.tts.on ? 'true' : 'false');
+    }
+    var n = $('narrTtsBtn');
+    if (n) n.textContent = state.tts.on ? '⏸ 일시정지' : '▶ 음성 재생';
+    var h = $('ttsHint');
+    if (h) h.textContent = state.tts.auto ? '자동 재생 중 — 슬라이드를 넘기면 이어서 재생됩니다' : '음성 정지 — 슬라이드를 넘겨도 재생하지 않습니다';
   }
 
   /* ---------------- 수료증 ---------------- */
@@ -1301,12 +1361,20 @@
       line: o.line ? { color: o.line, width: o.lw == null ? 0.9 : o.lw } : { color: 'FFFFFF', transparency: 100 }
     });
   }
+  /* PowerPoint·모바일 뷰어에서 깨지는 컬러 이모지·변형 선택자를 제거한다. */
+  function pptClean(t) {
+    return String(t == null ? '' : t)
+      .replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}]/gu, '')
+      .replace(/[\uFE0F\u200D]/g, '')
+      .replace(/\s{2,}/g, ' ')
+      .trim();
+  }
   function pptTxt(s, txt, o) {
-    s.addText(String(txt == null ? '' : txt), {
+    s.addText(pptClean(txt), {
       x: o.x, y: o.y, w: o.w, h: o.h,
       fontFace: PPT_FONT, fontSize: o.size || 10, color: o.color || P.slate,
       bold: !!o.bold, italic: !!o.italic, align: o.align || 'left', valign: o.valign || 'top',
-      margin: o.margin == null ? 0 : o.margin,
+      margin: o.margin == null ? 1.5 : o.margin,
       charSpacing: o.spacing || 0,
       lineSpacingMultiple: o.lsm || 1.06,
       fit: 'shrink'
@@ -1335,23 +1403,25 @@
     pptTxt(s, String(page), { x: 9.0, y: 5.44, w: 0.58, h: 0.17, size: 6.8, color: '94A3B8', align: 'right' });
   }
   function pptTable(s, o) {
+    var size = o.size || 8.2, rowH = o.rowH || 0.28;
+    var maxRows = o.maxRows || 7;
     var head = o.head.map(function (h, i) {
-      return { text: pptClip(h, pptPerLine(o.colW[i], o.size || 8.2) * 2), options: { bold: true, color: 'FFFFFF', fill: { color: o.headFill || P.navy }, fontSize: o.size || 8.2, align: 'left', valign: 'middle' } };
+      return { text: pptClip(pptClean(h), pptPerLine(o.colW[i], size) * 2), options: { bold: true, color: 'FFFFFF', fill: { color: o.headFill || P.navy }, fontSize: size, align: 'left', valign: 'middle' } };
     });
     var rows = [head];
-    (o.rows || []).forEach(function (r, ri) {
+    (o.rows || []).slice(0, maxRows).forEach(function (r, ri) {
       rows.push(r.map(function (c2, ci) {
         return {
-          text: pptClip(c2, pptPerLine(o.colW[ci], o.size || 8.2) * (o.maxLines || 2)),
+          text: pptClip(pptClean(c2), pptPerLine(o.colW[ci], size) * (o.maxLines || 2)),
           options: {
-            color: o.bodyColor || P.slate, fontSize: o.size || 8.2, bold: !!(o.boldCol && ci === o.boldCol),
+            color: o.bodyColor || P.slate, fontSize: size, bold: !!(o.boldCol && ci === o.boldCol),
             fill: { color: ri % 2 === 1 ? P.soft : 'FFFFFF' }, valign: 'middle'
           }
         };
       }));
     });
     s.addTable(rows, {
-      x: o.x, y: o.y, w: o.w, colW: o.colW, rowH: o.rowH || 0.28,
+      x: o.x, y: o.y, w: o.w, colW: o.colW, rowH: rowH,
       fontFace: PPT_FONT, border: { type: 'solid', pt: 0.5, color: P.line },
       margin: 1.5, valign: 'middle', autoPage: false
     });
@@ -1359,13 +1429,29 @@
 
   function pptBulletBlock(s, items, o) {
     var txt = (items || []).slice(0, o.max || 5).map(function (t) {
-      return { text: pptFit(t, o.w, o.size || 9.5, o.lines || 2), options: { bullet: { code: '25AA' }, breakLine: true, paraSpaceAfter: o.gap == null ? 3 : o.gap } };
+      return { text: pptFit(pptClean(t), o.w, o.size || 9.5, o.lines || 2), options: { bullet: { code: '25AA' }, breakLine: true, paraSpaceAfter: o.gap == null ? 3 : o.gap } };
     });
     if (!txt.length) return;
     s.addText(txt, {
       x: o.x, y: o.y, w: o.w, h: o.h, fontFace: PPT_FONT, fontSize: o.size || 9.5,
       color: o.color || P.slate, valign: 'top', margin: 0, lineSpacingMultiple: 1.12, fit: 'shrink'
     });
+  }
+
+  /* 슬라이드 보조 시각자료(사진·도해) — 비율 유지(contain)로 넣는다. */
+  function pptVisual(s, x, y, w, h, vis) {
+    pptBox(s, { x: x, y: y, w: w, h: h, fill: 'FFFFFF', line: P.line, round: true, radius: 0.06 });
+    if (!vis || !vis.data) {
+      pptTxt(s, '시각자료를 불러오지 못했습니다.', { x: x, y: y + h / 2 - 0.10, w: w, h: 0.20, size: 7.5, color: P.muted, align: 'center', valign: 'middle' });
+      return;
+    }
+    var head = (vis.type === 'img' && vis.label) ? 0.22 : 0;
+    if (head) {
+      pptBox(s, { x: x, y: y, w: w, h: head, fill: P.soft, round: true, radius: 0.06 });
+      pptTxt(s, pptClip(vis.label, Math.floor(w * 8.2)), { x: x + 0.10, y: y + 0.035, w: w - 0.20, h: 0.15, size: 6.6, color: P.navy, bold: true });
+    }
+    var iw = w - 0.10, ih = h - head - 0.10;
+    s.addImage({ data: vis.data, x: x + 0.05, y: y + head + 0.05, w: iw, h: ih, sizing: { type: 'contain', w: iw, h: ih } });
   }
 
   function pptImgFrame(s, x, y, w, h, color) {
@@ -1409,15 +1495,16 @@
 
     /* 우측 현장 이미지 — 오렌지 프레임 + 둥근 모서리 */
     var img = ctx.coverImage;
-    var ix = 6.06, iy = 1.30, iw = 3.50, ih = 2.36;
+    var ix = 6.06, iy = 1.30, iw = 3.50, ih = iw * 9 / 16;
     if (img) {
-      s.addImage({ data: img, x: ix, y: iy, w: iw, h: ih, sizing: { type: 'cover', w: iw, h: ih } });
+      pptBox(s, { x: ix, y: iy, w: iw, h: ih, fill: '1E293B' });
+      s.addImage({ data: img, x: ix, y: iy, w: iw, h: ih, sizing: { type: 'contain', w: iw, h: ih } });
     } else {
       pptBox(s, { x: ix, y: iy, w: iw, h: ih, fill: '1E293B', line: '334155' });
       pptTxt(s, '현장 이미지', { x: ix, y: iy + ih / 2 - 0.12, w: iw, h: 0.24, size: 9, color: '64748B', align: 'center' });
     }
     pptImgFrame(s, ix - 0.07, iy - 0.07, iw + 0.14, ih + 0.14);
-    pptTxt(s, pptClip(ctx.coverCaption || '', 34), { x: ix, y: iy + ih + 0.22, w: iw, h: 0.34, size: 7.2, color: '94A3B8', align: 'center', lsm: 1.1 });
+    pptTxt(s, pptClip(ctx.coverCaption || '', 34), { x: ix, y: iy + ih + 0.20, w: iw, h: 0.34, size: 7.2, color: '94A3B8', align: 'center', lsm: 1.1 });
     s.addNotes('교안 표지. 과정명·법정 교육시간·근거·자체 교육 고지를 확인한다.');
     return s;
   }
@@ -1437,7 +1524,7 @@
       pptBox(s, { x: gx, y: gy, w: gw, h: gh, fill: 'FFFFFF', tr: 92, line: '475569', round: true, radius: 0.08 });
       pptTxt(s, '이 교시 학습 목표', { x: gx + 0.18, y: gy + 0.12, w: gw - 0.36, h: 0.22, size: 8, color: P.amber, bold: true, spacing: 0.8 });
       var items = gl.map(function (g, i) {
-        return { text: pptFit((i + 1) + '. ' + g, gw - 0.44, 9, 2), options: { breakLine: true, paraSpaceAfter: 7 } };
+        return { text: pptFit((i + 1) + '. ' + pptClean(g), gw - 0.44, 9, 2), options: { breakLine: true, paraSpaceAfter: 7 } };
       });
       s.addText(items, { x: gx + 0.18, y: gy + 0.38, w: gw - 0.36, h: gh - 0.48, fontFace: PPT_FONT, fontSize: 9, color: 'E2E8F0', margin: 0, lineSpacingMultiple: 1.2, fit: 'shrink' });
     }
@@ -1525,7 +1612,7 @@
         var w = Math.min(2.2, 0.22 + t.length * 0.062);
         if (gx + w > CX + CW) return;
         pptBox(s, { x: gx, y: gy - 0.01, w: w, h: 0.26, fill: P.blueSoft, line: P.blueLine, round: true, radius: 0.05 });
-        pptTxt(s, pptClip(t, 30), { x: gx + 0.06, y: gy + 0.02, w: w - 0.12, h: 0.22, size: 7.2, color: P.blueText, bold: true, valign: 'middle' });
+        pptTxt(s, pptClip(t, pptPerLine(w - 0.12, 7.2)), { x: gx + 0.06, y: gy + 0.02, w: w - 0.12, h: 0.22, size: 7.2, color: P.blueText, bold: true, valign: 'middle' });
         gx += w + 0.08;
       });
       gy += 0.32;
@@ -1537,7 +1624,8 @@
   function pptScene(s, b, ctx) {
     var iw = 4.55, ih = iw * 9 / 16;
     if (ctx.image) {
-      s.addImage({ data: ctx.image, x: CX, y: Y0, w: iw, h: ih, sizing: { type: 'cover', w: iw, h: ih } });
+      pptBox(s, { x: CX, y: Y0, w: iw, h: ih, fill: P.soft });
+      s.addImage({ data: ctx.image, x: CX, y: Y0, w: iw, h: ih, sizing: { type: 'contain', w: iw, h: ih } });
     } else {
       pptBox(s, { x: CX, y: Y0, w: iw, h: ih, fill: P.soft, line: P.line });
     }
@@ -1627,7 +1715,7 @@
   /* 7. 도해 + 핵심 수치 */
   function pptDiagram(s, b, ctx) {
     var dw = 5.50, dh = dw * 2 / 5;
-    if (ctx.diagram) s.addImage({ data: ctx.diagram, x: CX, y: Y0, w: dw, h: dh });
+    if (ctx.diagram) s.addImage({ data: ctx.diagram, x: CX, y: Y0, w: dw, h: dh, sizing: { type: 'contain', w: dw, h: dh } });
     else {
       pptBox(s, { x: CX, y: Y0, w: dw, h: dh, fill: P.soft, line: P.line });
       pptTxt(s, '도해를 불러오지 못했습니다.', { x: CX, y: Y0 + dh / 2, w: dw, h: 0.3, size: 9, color: P.muted, align: 'center' });
@@ -1660,170 +1748,227 @@
     }
   }
 
-  /* 8~10. 작업 전/중/후 — 체크리스트 표 + 사이드 카드 */
+  /* 8~10. 작업 전/중/후 — 체크리스트 표 + 시각자료·사이드 카드 */
   function pptWork(s, b, ctx) {
-    if (b.lead) pptTxt(s, pptFit(b.lead, CW, 8.6, 2), { x: CX, y: Y0, w: CW, h: 0.36, size: 8.6, color: P.muted, lsm: 1.15 });
-    var top = Y0 + (b.lead ? 0.42 : 0);
-    var tw = 6.05, sideX = CX + tw + 0.20, sideW = CW - tw - 0.20;
+    var vis = ctx && ctx.vis;
+    if (b.lead) pptTxt(s, pptFit(b.lead, CW, 8.4, 2), { x: CX, y: Y0, w: CW, h: 0.34, size: 8.4, color: P.muted, lsm: 1.15 });
+    var top = Y0 + (b.lead ? 0.40 : 0);
+    var tw = vis ? 5.30 : 6.05;
+    var sideX = CX + tw + 0.18, sideW = CW - tw - 0.18;
     var rows = (b.rows || []).slice(0, 5);
 
-    /* 오른쪽: 종류별 카드 1~2개 */
+    /* 오른쪽: 시각자료 + 종류별 카드 */
+    var vh = 0;
+    if (vis) {
+      var want = vis.type === 'svg' ? sideW * 0.40 + 0.22 : sideW * 0.5625;
+      vh = Math.min(want, 2.10);
+      pptVisual(s, sideX, top, sideW, vh, vis);
+      vh += 0.12;
+    }
     var sides = [];
     if (b.stop) sides.push({ t: '즉시 중지 기준', color: P.red, fill: P.redSoft, line: P.redLine, items: b.stop });
+    if (b.loto) sides.push({ t: '에너지 격리(LOTO)', color: P.orange, fill: P.amberSoft, line: P.amberLine, items: b.loto });
+    if (b.permit) sides.push({ t: '허가 · TBM', color: P.green, fill: P.greenSoft, line: P.greenLine, items: b.permit });
     if (b.restore) sides.push({ t: '원상복구', color: P.green, fill: P.greenSoft, line: P.greenLine, items: b.restore });
     if (b.handover) sides.push({ t: '인계 사항', color: P.blue, fill: P.blueSoft, line: P.blueLine, items: b.handover });
-    if (b.permit) sides.push({ t: '허가 · TBM', color: P.green, fill: P.greenSoft, line: P.greenLine, items: b.permit });
-    if (b.loto) sides.push({ t: '에너지 격리(LOTO)', color: P.orange, fill: P.amberSoft, line: P.amberLine, items: b.loto });
     if (!sides.length && b.rules) sides.push({ t: '핵심 수칙', color: P.navy, fill: P.soft, line: P.line, items: b.rules });
-    var avail = Y1 - top, sg = 0.14;
-    var wants = sides.map(function (x) { return 0.46 + x.items.slice(0, 5).length * 0.34; });
+    if (vis && sides.length > 2) sides = sides.slice(0, 2);      // 시각자료가 있으면 카드 2개로
+    var cardsTop = top + vh, avail = Y1 - cardsTop, sg = 0.12;
+    var wants = sides.map(function (x) { return 0.44 + Math.min(4, x.items.length) * 0.30; });
     if (sides.length === 1) wants = [avail];
-    var sum = wants.reduce(function (a, c) { return a + c; }, 0) + sg * (sides.length - 1);
-    var scale = sum > avail ? avail / sum : 1;
-    var sy = top;
+    var sum = wants.reduce(function (a, c) { return a + c; }, 0) + sg * Math.max(0, sides.length - 1);
+    var scale = sum > avail && sum > 0 ? avail / sum : 1;
+    var sy = cardsTop;
     sides.forEach(function (card, ci) {
-      var h = Math.max(0.60, wants[ci] * scale);
+      var h = Math.max(0.52, wants[ci] * scale);
+      if (sy + h > Y1) h = Math.max(0.40, Y1 - sy);
+      var n = Math.min(card.items.length, vis ? 3 : 4);
+      var step = Math.max(0.16, Math.min(0.40, (h - 0.44) / Math.max(1, n)));
+      if (0.44 + step * n > h) n = Math.max(1, Math.floor((h - 0.44) / step));
       pptCard(s, { x: sideX, y: sy, w: sideW, h: h, fill: card.fill, line: card.line, accent: card.color });
-      pptTxt(s, card.t, { x: sideX + 0.18, y: sy + 0.08, w: sideW - 0.30, h: 0.22, size: 8.6, color: card.color, bold: true });
-      var its = card.items.slice(0, 5);
-      var step = Math.min(0.62, (h - 0.50) / Math.max(1, its.length));
-      var startY = sy + 0.34 + Math.max(0, (h - 0.44 - step * its.length) / 2);
-      its.forEach(function (t, i) {
-        var y = startY + i * step;
-        if (i > 0) pptBox(s, { x: sideX + 0.16, y: y - Math.min(0.14, step * 0.22), w: sideW - 0.32, h: 0.008, fill: card.line });
-        pptBadge(s, sideX + 0.16, y + 0.02, 0.20, i + 1, card.color);
-        pptTxt(s, pptFit(t, sideW - 0.62, 7.4, 2), { x: sideX + 0.42, y: y - 0.02, w: sideW - 0.54, h: Math.min(step, 0.42), size: 7.4, color: P.slate, lsm: 1.08 });
-      });
+      pptTxt(s, pptClip(card.t, Math.floor(sideW * 11)), { x: sideX + 0.16, y: sy + 0.06, w: sideW - 0.28, h: 0.20, size: 8, color: card.color, bold: true });
+      for (var k = 0; k < n; k++) {
+        var y = sy + 0.30 + k * step;
+        if (y + 0.16 > sy + h - 0.04) break;
+        pptBadge(s, sideX + 0.14, y + 0.005, 0.17, k + 1, card.color);
+        pptTxt(s, pptFit(card.items[k], sideW - 0.56, 7.0, 1), { x: sideX + 0.38, y: y - 0.015, w: sideW - 0.50, h: step - 0.02, size: 7.0, color: P.slate, lsm: 1.06 });
+      }
       sy += h + sg;
     });
 
-    /* 왼쪽: 체크리스트 표 + TBM/수칙 */
+    /* 왼쪽: 체크리스트 표 (+ TBM) */
     var tbm = b.tbm || null;
-    var rules = (b.rules && b.rules.length) ? b.rules : null;
-    var leftH = Y1 - top - (tbm ? 0.92 : 0) - (rules ? 1.02 : 0);
-    var rowH = Math.min(0.50, (leftH - 0.30) / Math.max(1, rows.length));
-    var blockH = rowH * (rows.length + 1) + (rules ? 1.02 : 0) + (tbm ? 0.92 : 0);
-    top += Math.max(0, Math.min(0.30, (Y1 - top - blockH) / 3));
-    pptTable(s, { x: CX, y: top, w: tw, colW: [0.85, 1.95, 1.80, 1.45], size: 7.6, rowH: rowH, head: ['단계', '확인 항목', '기준·방법', '불량·이상 시'], rows: rows, boldCol: 1, maxLines: 2 });
-    if (rules) {
-      var ry2 = Math.min(Y1 - 0.94, top + rowH * (rows.length + 1) + 0.16);
-      pptCard(s, { x: CX, y: ry2, w: tw, h: Math.min(0.86, Y1 - ry2), fill: P.soft, line: P.line, accent: P.navy });
-      pptTxt(s, '핵심 수칙', { x: CX + 0.16, y: ry2 + 0.08, w: tw - 0.30, h: 0.20, size: 8, color: P.navy, bold: true });
-      pptBulletBlock(s, rules, { x: CX + 0.16, y: ry2 + 0.30, w: tw - 0.30, h: Math.min(0.50, Y1 - ry2 - 0.34), size: 7.4, lines: 1, max: 2, gap: 2 });
-    }
+    var leftH = Y1 - top - (tbm ? 0.86 : 0);
+    var rowH = Math.max(0.26, Math.min(0.46, (leftH - 0.30) / Math.max(1, rows.length)));
+    var blockH = rowH * (rows.length + 1) + (tbm ? 0.86 : 0);
+    if (blockH < leftH) top += Math.min(0.20, (leftH - blockH) / 3);
+    pptTable(s, {
+      x: CX, y: top, w: tw, colW: vis ? [0.70, 1.58, 1.55, 1.47] : [0.85, 1.95, 1.80, 1.45],
+      size: vis ? 7.2 : 7.6, rowH: rowH, head: ['단계', '확인 항목', '기준·방법', '불량·이상 시'],
+      rows: rows, boldCol: 1, maxLines: 2, maxRows: 5
+    });
     if (tbm) {
-      var ty2 = top + rowH * (rows.length + 1) + 0.14;
-      pptCard(s, { x: CX, y: ty2, w: tw, h: Math.min(0.78, Y1 - ty2), fill: P.blueSoft, line: P.blueLine, accent: P.blue });
-      pptTxt(s, '오늘 TBM 전달사항', { x: CX + 0.16, y: ty2 + 0.07, w: tw - 0.30, h: 0.18, size: 7.6, color: P.blueText, bold: true });
-      pptBulletBlock(s, tbm, { x: CX + 0.16, y: ty2 + 0.27, w: tw - 0.30, h: Math.min(0.45, Y1 - ty2 - 0.30), size: 7.2, lines: 1, max: 2, gap: 1 });
+      var ty2 = top + rowH * (rows.length + 1) + 0.12;
+      pptCard(s, { x: CX, y: ty2, w: tw, h: Math.min(0.74, Y1 - ty2), fill: P.blueSoft, line: P.blueLine, accent: P.blue });
+      pptTxt(s, '오늘 TBM 전달사항', { x: CX + 0.14, y: ty2 + 0.06, w: tw - 0.28, h: 0.18, size: 7.4, color: P.blueText, bold: true });
+      pptBulletBlock(s, tbm, { x: CX + 0.14, y: ty2 + 0.25, w: tw - 0.28, h: Math.min(0.42, Y1 - ty2 - 0.28), size: 7.0, lines: 1, max: 2, gap: 1 });
     }
   }
 
   /* 11. 보호구 */
   function pptPpe(s, b, ctx) {
-    if (b.lead) pptTxt(s, pptFit(b.lead, CW, 8.6, 2), { x: CX, y: Y0, w: CW, h: 0.36, size: 8.6, color: P.muted, lsm: 1.15 });
-    var top = Y0 + (b.lead ? 0.42 : 0);
-    var ppe = (b.ppe || []).slice(0, 4);
+    var vis = ctx && ctx.vis;
+    if (b.lead) pptTxt(s, pptFit(b.lead, CW, 8.4, 2), { x: CX, y: Y0, w: CW, h: 0.34, size: 8.4, color: P.muted, lsm: 1.15 });
+    var top = Y0 + (b.lead ? 0.38 : 0);
+    var ppe = (b.ppe || []).slice(0, 5);
     var inst = (b.inst || []).slice(0, 3);
     var hasFit = !!(b.fit && b.fit.length);
-    var rowH = Math.min(0.38, 2.30 / Math.max(1, ppe.length));
-    pptTxt(s, '보호구 선정·점검', { x: CX, y: top, w: 5.0, h: 0.20, size: 8.6, color: P.navy, bold: true });
-    pptTable(s, { x: CX, y: top + 0.24, w: CW, colW: [2.15, 4.45, 2.56], size: 8, rowH: rowH, head: ['보호구', '선정 기준', '점검'], rows: ppe.map(function (p) { return [p.n, p.s, p.c]; }), boldCol: 0, maxLines: 2 });
-    var y2 = top + 0.24 + rowH * (ppe.length + 1) + 0.22;
+    var rowH = Math.min(0.36, (vis ? 2.10 : 2.30) / Math.max(1, ppe.length + 1));
+    pptTxt(s, '보호구 선정·점검', { x: CX, y: top, w: 4.0, h: 0.18, size: 8.2, color: P.navy, bold: true });
+    pptTable(s, {
+      x: CX, y: top + 0.20, w: CW, colW: [2.05, 4.55, 2.56], size: 8, rowH: rowH,
+      head: ['보호구', '선정 기준', '점검'], rows: ppe.map(function (p) { return [p.n, p.s, p.c]; }), boldCol: 0, maxLines: 2
+    });
+    var y2 = top + 0.20 + rowH * (ppe.length + 1) + 0.16;
+    var bottomAvail = Y1 - y2;
+    if (vis) {
+      var vw = 4.30;
+      var vh = Math.min(vis.type === 'svg' ? vw * 0.40 + 0.22 : vw * 0.5625, bottomAvail);
+      pptVisual(s, CX, y2, vw, vh, vis);
+      var fx = CX + vw + 0.20, fw = CW - vw - 0.20;
+      if (hasFit) {
+        pptCard(s, { x: fx, y: y2, w: fw, h: Math.min(bottomAvail, 1.16), fill: P.greenSoft, line: P.greenLine, accent: P.green });
+        pptTxt(s, '착용·점검 원칙', { x: fx + 0.16, y: y2 + 0.07, w: fw - 0.28, h: 0.18, size: 8, color: P.greenText, bold: true });
+        pptBulletBlock(s, b.fit, { x: fx + 0.16, y: y2 + 0.27, w: fw - 0.28, h: 0.78, size: 7.0, lines: 1, max: 3, gap: 2 });
+      }
+      if (inst.length) {
+        var iy = y2 + Math.min(bottomAvail, 1.16) + 0.10, ih2 = Math.max(0.26, Y1 - iy);
+        pptTxt(s, '계측기', { x: fx, y: iy, w: fw, h: 0.16, size: 7.4, color: P.sky, bold: true });
+        pptTxt(s, pptFit(inst.map(function (p) { return p.n; }).join(' · '), fw, 7.2, Math.max(1, Math.round((ih2 - 0.18) / 0.13))), { x: fx, y: iy + 0.16, w: fw, h: ih2 - 0.18, size: 7.2, color: P.slate, lsm: 1.1 });
+      }
+      return;
+    }
     if (inst.length) {
       var iw = hasFit ? 4.70 : CW;
       pptTxt(s, '계측기 사용', { x: CX, y: y2, w: 3.0, h: 0.20, size: 8.4, color: P.sky, bold: true });
-      pptTable(s, { x: CX, y: y2 + 0.24, w: iw, colW: [1.60, iw - 3.10, 1.50], size: 7.8, rowH: Math.min(0.30, (Y1 - y2 - 0.32) / (inst.length + 1)), head: ['계측기', '용도', '점검'], rows: inst.map(function (p) { return [p.n, p.u, p.c]; }), boldCol: 0, maxLines: 1 });
+      pptTable(s, { x: CX, y: y2 + 0.22, w: iw, colW: [1.55, iw - 3.05, 1.50], size: 7.8, rowH: Math.min(0.30, (Y1 - y2 - 0.30) / (inst.length + 1)), head: ['계측기', '용도', '점검'], rows: inst.map(function (p) { return [p.n, p.u, p.c]; }), boldCol: 0, maxLines: 1 });
     }
     if (hasFit) {
-      var fx = CX + 4.88, fw = CW - 4.88, fy = y2 + 0.02, fh = Y1 - fy;
-      pptCard(s, { x: fx, y: fy, w: fw, h: fh, fill: P.greenSoft, line: P.greenLine, accent: P.green });
-      pptTxt(s, '착용·점검 원칙', { x: fx + 0.18, y: fy + 0.10, w: fw - 0.30, h: 0.20, size: 8.6, color: P.greenText, bold: true });
-      pptBulletBlock(s, b.fit, { x: fx + 0.18, y: fy + 0.36, w: fw - 0.30, h: fh - 0.46, size: 7.6, lines: 3, max: 4, gap: 4 });
+      var fx2 = CX + 4.88, fw2 = CW - 4.88, fy = y2 + 0.02, fh = Y1 - fy;
+      pptCard(s, { x: fx2, y: fy, w: fw2, h: fh, fill: P.greenSoft, line: P.greenLine, accent: P.green });
+      pptTxt(s, '착용·점검 원칙', { x: fx2 + 0.18, y: fy + 0.09, w: fw2 - 0.30, h: 0.20, size: 8.4, color: P.greenText, bold: true });
+      pptBulletBlock(s, b.fit, { x: fx2 + 0.18, y: fy + 0.33, w: fw2 - 0.30, h: fh - 0.42, size: 7.4, lines: 2, max: 4, gap: 3 });
     }
   }
 
-  /* 12~13. 사고사례 — 좌(원인) / 우(대책) 2단 */
+  /* 12~13. 사고사례 — 좌(원인) / 우(대책·시각자료) 2단 */
   function pptCase(s, b, ctx) {
     var c = b.case || {};
-    var lw = 4.46, rx = CX + lw + 0.20, rw = CW - lw - 0.20;
-    var CB = b.note ? Y1 - 0.24 : Y1;
+    var vis = ctx && ctx.vis;
+    var lw = 4.40, rx = CX + lw + 0.20, rw = CW - lw - 0.20;
+    var CB = b.note ? Y1 - 0.22 : Y1;
+    var vh = 0;
+    if (vis) {
+      vh = Math.min(vis.type === 'svg' ? rw * 0.40 + 0.22 : rw * 0.5625, 1.78);
+      pptVisual(s, rx, Y0, rw, vh, vis);
+      vh += 0.12;
+    }
+    var rTop = Y0 + vh;
     pptCard(s, { x: CX, y: Y0, w: lw, h: CB - Y0, fill: P.redSoft, line: P.redLine, accent: P.red });
-    pptTxt(s, '사고 경과 · 직접 원인', { x: CX + 0.18, y: Y0 + 0.12, w: lw - 0.32, h: 0.22, size: 9, color: P.red, bold: true });
-    pptTxt(s, pptClip(c.t || c.title || '', 30), { x: CX + 0.18, y: Y0 + 0.38, w: lw - 0.32, h: 0.24, size: 10.5, color: P.redText, bold: true });
-    pptTxt(s, pptFit(c.o || '', lw - 0.36, 8.2, 2), { x: CX + 0.18, y: Y0 + 0.66, w: lw - 0.32, h: 0.40, size: 8.2, color: P.slate, lsm: 1.14 });
-    pptTxt(s, pptFit('직접 원인 · ' + (c.c || ''), lw - 0.36, 8.2, 2), { x: CX + 0.18, y: Y0 + 1.10, w: lw - 0.32, h: 0.40, size: 8.2, color: P.redText, bold: true, lsm: 1.14 });
+    pptTxt(s, '사고 경과 · 직접 원인', { x: CX + 0.16, y: Y0 + 0.10, w: lw - 0.30, h: 0.20, size: 8.8, color: P.red, bold: true });
+    pptTxt(s, pptClip(c.t || c.title || '', 30), { x: CX + 0.16, y: Y0 + 0.34, w: lw - 0.30, h: 0.22, size: 10, color: P.redText, bold: true });
+    pptTxt(s, pptFit(c.o || '', lw - 0.34, 8, 2), { x: CX + 0.16, y: Y0 + 0.60, w: lw - 0.30, h: 0.38, size: 8, color: P.slate, lsm: 1.12 });
+    pptTxt(s, pptFit('직접 원인 · ' + (c.c || ''), lw - 0.34, 8, 2), { x: CX + 0.16, y: Y0 + 1.02, w: lw - 0.30, h: 0.38, size: 8, color: P.redText, bold: true, lsm: 1.12 });
     var why = (c.why || []).slice(0, 5);
-    pptTxt(s, '5-Why 추적', { x: CX + 0.18, y: Y0 + 1.58, w: lw - 0.32, h: 0.22, size: 8.4, color: P.red, bold: true });
-    why.forEach(function (w, i) {
-      var y = Y0 + 1.84 + i * 0.36;
-      pptBadge(s, CX + 0.18, y + 0.02, 0.22, i + 1, 'FFFFFF', P.red);
-      pptTxt(s, pptFit(w, lw - 0.64, 7.6, 2), { x: CX + 0.48, y: y, w: lw - 0.62, h: 0.34, size: 7.6, color: P.slate, lsm: 1.08 });
+    pptTxt(s, '5-Why 추적', { x: CX + 0.16, y: Y0 + 1.46, w: lw - 0.30, h: 0.20, size: 8.2, color: P.red, bold: true });
+    var wy0 = Y0 + 1.70, wyMax = CB - 0.62;
+    var wstep = Math.max(0.22, Math.min(0.34, (wyMax - wy0) / Math.max(1, why.length)));
+    why.forEach(function (w, wi) {
+      var y = wy0 + wi * wstep;
+      if (y + 0.18 > wyMax) return;
+      pptBadge(s, CX + 0.16, y + 0.01, 0.20, wi + 1, 'FFFFFF', P.red);
+      pptTxt(s, pptFit(w, lw - 0.60, 7.4, 1), { x: CX + 0.44, y: y - 0.01, w: lw - 0.58, h: wstep - 0.03, size: 7.4, color: P.slate, lsm: 1.06 });
     });
     if (c.l) {
-      pptBox(s, { x: CX + 0.18, y: CB - 0.52, w: lw - 0.34, h: 0.40, fill: 'FFFFFF', line: P.redLine, round: true, radius: 0.05 });
-      pptTxt(s, pptFit('교훈 · ' + c.l, lw - 0.50, 7.8, 2), { x: CX + 0.28, y: CB - 0.47, w: lw - 0.50, h: 0.32, size: 7.8, color: P.redText, bold: true });
+      pptBox(s, { x: CX + 0.16, y: CB - 0.50, w: lw - 0.32, h: 0.38, fill: 'FFFFFF', line: P.redLine, round: true, radius: 0.05 });
+      pptTxt(s, pptFit('교훈 · ' + c.l, lw - 0.48, 7.6, 2), { x: CX + 0.26, y: CB - 0.46, w: lw - 0.48, h: 0.32, size: 7.6, color: P.redText, bold: true });
     }
 
     if (b.controls) {
-      pptCard(s, { x: rx, y: Y0, w: rw, h: CB - Y0, fill: P.greenSoft, line: P.greenLine, accent: P.green });
-      pptTxt(s, '계층적 통제 — 위에서부터', { x: rx + 0.18, y: Y0 + 0.12, w: rw - 0.32, h: 0.22, size: 9, color: P.greenText, bold: true });
+      pptCard(s, { x: rx, y: rTop, w: rw, h: CB - rTop, fill: P.greenSoft, line: P.greenLine, accent: P.green });
+      pptTxt(s, '계층적 통제 — 위에서부터', { x: rx + 0.16, y: rTop + 0.09, w: rw - 0.30, h: 0.20, size: 8.6, color: P.greenText, bold: true });
       var cl = b.controls.slice(0, 5);
-      cl.forEach(function (x, i) {
-        var y = Y0 + 0.44 + i * ((CB - Y0 - 0.60) / Math.max(1, cl.length));
-        var hh = (CB - Y0 - 0.60) / Math.max(1, cl.length) - 0.06;
-        pptBox(s, { x: rx + 0.18, y: y, w: rw - 0.36, h: hh, fill: i < 2 ? 'FFFFFF' : 'FFFFFF', line: P.greenLine, round: true, radius: 0.05 });
-        pptBox(s, { x: rx + 0.18, y: y, w: 0.82, h: hh, fill: i < 2 ? P.green : 'A7F3D0', round: true, radius: 0.05 });
-        pptTxt(s, pptClip(x.lv, 8), { x: rx + 0.18, y: y + hh / 2 - 0.10, w: 0.82, h: 0.20, size: 7.4, color: i < 2 ? 'FFFFFF' : P.greenText, bold: true, align: 'center', valign: 'middle' });
-        pptTxt(s, pptFit(x.b, rw - 1.30, 7.6, 2), { x: rx + 1.08, y: y + 0.04, w: rw - 1.24, h: hh - 0.08, size: 7.6, color: P.slate, valign: 'middle', lsm: 1.1 });
+      var area = CB - rTop - 0.44;
+      var step2 = area / Math.max(1, cl.length);
+      cl.forEach(function (x, ci2) {
+        var y = rTop + 0.40 + ci2 * step2;
+        var hh = step2 - 0.05;
+        pptBox(s, { x: rx + 0.16, y: y, w: rw - 0.32, h: hh, fill: 'FFFFFF', line: P.greenLine, round: true, radius: 0.05 });
+        pptBox(s, { x: rx + 0.16, y: y, w: 0.78, h: hh, fill: ci2 < 2 ? P.green : 'A7F3D0', round: true, radius: 0.05 });
+        pptTxt(s, pptClip(x.lv, 8), { x: rx + 0.16, y: y + hh / 2 - 0.09, w: 0.78, h: 0.18, size: 7.2, color: ci2 < 2 ? 'FFFFFF' : P.greenText, bold: true, align: 'center', valign: 'middle' });
+        pptTxt(s, pptFit(x.b, rw - 1.20, 7.4, 1), { x: rx + 1.02, y: y + 0.03, w: rw - 1.16, h: hh - 0.06, size: 7.4, color: P.slate, valign: 'middle', lsm: 1.06 });
       });
     } else {
-      var near = b.near, stop = b.stop;
-      var avail2 = CB - Y0 - 0.14;
-      var cards = [];
+      var near = b.near, stop = b.stop, cards = [];
       if (near) cards.push({ t: '아차사고 · ' + near.t, o: near.o, l: near.l, fill: P.blueSoft, line: P.blueLine, accent: P.blue, color: P.blueText });
       if (stop) cards.push({ t: '작업중지권 · ' + stop.t, o: stop.o, l: stop.l, fill: P.amberSoft, line: P.amberLine, accent: P.amber, color: P.amberText });
-      var chh = Math.min(1.95, (avail2 - 0.14 * (cards.length - 1)) / Math.max(1, cards.length));
-      cards.forEach(function (cd, i) {
-        var y = Y0 + i * (chh + 0.14);
+      var avail2 = CB - rTop;
+      var chh = Math.min(1.9, (avail2 - 0.12 * Math.max(0, cards.length - 1)) / Math.max(1, cards.length));
+      cards.forEach(function (cd, ci3) {
+        var y = rTop + ci3 * (chh + 0.12);
         pptCard(s, { x: rx, y: y, w: rw, h: chh, fill: cd.fill, line: cd.line, accent: cd.accent });
-        pptTxt(s, pptClip(cd.t, 34), { x: rx + 0.18, y: y + 0.14, w: rw - 0.32, h: 0.24, size: 9, color: cd.color, bold: true });
-        pptTxt(s, pptFit(cd.o, rw - 0.36, 8, 3), { x: rx + 0.18, y: y + 0.46, w: rw - 0.32, h: chh - 0.90, size: 8, color: P.slate, lsm: 1.16 });
-        pptTxt(s, pptFit(cd.l, rw - 0.36, 8, 2), { x: rx + 0.18, y: y + chh - 0.44, w: rw - 0.32, h: 0.34, size: 8, color: cd.color, bold: true });
+        pptTxt(s, pptClip(cd.t, 34), { x: rx + 0.16, y: y + 0.10, w: rw - 0.30, h: 0.22, size: 8.6, color: cd.color, bold: true });
+        pptTxt(s, pptFit(cd.o, rw - 0.34, 7.8, 2), { x: rx + 0.16, y: y + 0.38, w: rw - 0.30, h: chh - 0.80, size: 7.8, color: P.slate, lsm: 1.12 });
+        pptTxt(s, pptFit(cd.l, rw - 0.34, 7.8, 2), { x: rx + 0.16, y: y + chh - 0.40, w: rw - 0.30, h: 0.32, size: 7.8, color: cd.color, bold: true });
       });
     }
-    if (b.note) pptTxt(s, pptFit(b.note, CW, 6.8, 1), { x: CX, y: CB + 0.05, w: CW, h: 0.17, size: 6.8, color: '94A3B8' });
+    if (b.note) pptTxt(s, pptFit(b.note, CW, 6.6, 1), { x: CX, y: CB + 0.04, w: CW, h: 0.16, size: 6.6, color: '94A3B8' });
   }
 
   /* 14. 비상조치·보고체계·OX */
   function pptPractice(s, b, ctx) {
-    if (b.lead) pptTxt(s, pptFit(b.lead, CW, 8.6, 2), { x: CX, y: Y0, w: CW, h: 0.36, size: 8.6, color: P.muted, lsm: 1.15 });
-    var top = Y0 + (b.lead ? 0.42 : 0);
-    var lw = 4.30, rx = CX + lw + 0.22, rw = CW - lw - 0.22;
+    var vis = ctx && ctx.vis;
+    if (b.lead) pptTxt(s, pptFit(b.lead, CW, 8.4, 2), { x: CX, y: Y0, w: CW, h: 0.34, size: 8.4, color: P.muted, lsm: 1.15 });
+    var top = Y0 + (b.lead ? 0.40 : 0);
+    var lw = 4.30, rx = CX + lw + 0.20, rw = CW - lw - 0.20;
     var em = (b.emerg || []).slice(0, 6);
-    var lh = Math.min(Y1 - top, 0.56 + em.length * 0.66);
+    var lh = Math.min(Y1 - top, 0.50 + em.length * 0.62);
     pptCard(s, { x: CX, y: top, w: lw, h: lh, fill: P.amberSoft, line: P.amberLine, accent: P.orange });
-    pptTxt(s, '비상조치 순서', { x: CX + 0.18, y: top + 0.12, w: lw - 0.32, h: 0.22, size: 9, color: P.amberText, bold: true });
-    em.forEach(function (t, i) {
-      var y = top + 0.46 + i * 0.64;
-      pptBadge(s, CX + 0.18, y + 0.04, 0.30, i + 1, P.orange);
-      pptTxt(s, pptFit(t, lw - 0.70, 8.4, 3), { x: CX + 0.58, y: y, w: lw - 0.70, h: 0.60, size: 8.4, color: P.slate, lsm: 1.14 });
+    pptTxt(s, '비상조치 순서', { x: CX + 0.16, y: top + 0.10, w: lw - 0.30, h: 0.20, size: 8.8, color: P.amberText, bold: true });
+    var step = em.length ? Math.min(0.62, (lh - 0.46) / em.length) : 0.55;
+    em.forEach(function (t, i2) {
+      var y = top + 0.40 + i2 * step;
+      pptBadge(s, CX + 0.16, y + 0.02, 0.26, i2 + 1, P.orange);
+      pptTxt(s, pptFit(t, lw - 0.66, 8, 2), { x: CX + 0.52, y: y - 0.01, w: lw - 0.64, h: Math.min(0.56, step - 0.02), size: 8, color: P.slate, lsm: 1.1 });
     });
-    var rh = Math.min(1.62, (Y1 - top) * 0.38);
-    pptCard(s, { x: rx, y: top, w: rw, h: rh, fill: P.blueSoft, line: P.blueLine, accent: P.blue });
-    pptTxt(s, '보고체계 · 기록', { x: rx + 0.18, y: top + 0.10, w: rw - 0.32, h: 0.22, size: 9, color: P.blueText, bold: true });
-    pptBulletBlock(s, b.report, { x: rx + 0.18, y: top + 0.38, w: rw - 0.32, h: rh - 0.48, size: 7.8, lines: 2, max: 3, gap: 3 });
-    var oy = top + rh + 0.14, oh = Y1 - oy;
-    pptCard(s, { x: rx, y: oy, w: rw, h: oh, fill: 'FFFFFF', line: P.line, accent: P.navy });
-    pptTxt(s, '실무 OX 판단', { x: rx + 0.18, y: oy + 0.10, w: rw - 0.32, h: 0.22, size: 9, color: P.navy, bold: true });
-    var ox = (b.ox || []).slice(0, 3);
-    var ostep = Math.min(0.86, (oh - 0.42) / Math.max(1, ox.length));
-    ox.forEach(function (x, i) {
-      var y = oy + 0.40 + i * ostep;
-      pptBox(s, { x: rx + 0.18, y: y, w: 0.28, h: 0.24, fill: x.a ? P.green : P.red, round: true, radius: 0.04 });
-      pptTxt(s, x.a ? 'O' : 'X', { x: rx + 0.18, y: y, w: 0.28, h: 0.24, size: 8, color: 'FFFFFF', bold: true, align: 'center', valign: 'middle' });
-      pptTxt(s, pptFit(x.q, rw - 0.62, 7.4, 2), { x: rx + 0.54, y: y - 0.02, w: rw - 0.66, h: ostep - 0.06, size: 7.4, color: P.slate, lsm: 1.1 });
-    });
+
+    var rTop = top, vh = 0;
+    if (vis) {
+      vh = Math.min(vis.type === 'svg' ? rw * 0.40 + 0.22 : rw * 0.5625, 1.70);
+      pptVisual(s, rx, rTop, rw, vh, vis);
+      vh += 0.10;
+    }
+    var rh = Math.min(1.40, (Y1 - rTop - vh) * 0.40);
+    var ry = rTop + vh;
+    if (b.report) {
+      pptCard(s, { x: rx, y: ry, w: rw, h: rh, fill: P.blueSoft, line: P.blueLine, accent: P.blue });
+      pptTxt(s, '보고체계 · 기록', { x: rx + 0.16, y: ry + 0.08, w: rw - 0.30, h: 0.20, size: 8.6, color: P.blueText, bold: true });
+      pptBulletBlock(s, b.report, { x: rx + 0.16, y: ry + 0.30, w: rw - 0.30, h: rh - 0.36, size: 7.2, lines: 1, max: 3, gap: 2 });
+    }
+    var oy = ry + rh + 0.10, oh = Math.min(1.60, Y1 - oy);
+    if (oh > 0.6 && b.ox) {
+      pptCard(s, { x: rx, y: oy, w: rw, h: oh, fill: 'FFFFFF', line: P.line, accent: P.navy });
+      pptTxt(s, '실무 OX 판단', { x: rx + 0.16, y: oy + 0.08, w: rw - 0.30, h: 0.20, size: 8.6, color: P.navy, bold: true });
+      var ox = (b.ox || []).slice(0, vis ? 2 : 3);
+      var ostep = (oh - 0.40) / Math.max(1, ox.length);
+      ox.forEach(function (x, i3) {
+        var y = oy + 0.34 + i3 * ostep, hh = Math.min(0.62, ostep - 0.06);
+        if (y + hh > oy + oh - 0.04) return;
+        pptBox(s, { x: rx + 0.16, y: y + 0.02, w: 0.26, h: 0.22, fill: x.a ? P.green : P.red, round: true, radius: 0.04 });
+        pptTxt(s, x.a ? 'O' : 'X', { x: rx + 0.16, y: y + 0.02, w: 0.26, h: 0.22, size: 7.6, color: 'FFFFFF', bold: true, align: 'center', valign: 'middle' });
+        pptTxt(s, pptFit(x.q, rw - 0.58, 7.2, 2), { x: rx + 0.50, y: y - 0.02, w: rw - 0.62, h: hh, size: 7.2, color: P.slate, lsm: 1.08 });
+      });
+    }
   }
 
   /* 15. 확인 퀴즈 */
@@ -1934,11 +2079,17 @@
     lessons.forEach(function (L) {
       ((L.module || {}).slides || []).forEach(function (sl) {
         var b = sl.board || {};
+        if (!b) return;
         if (sl.kind === 'scene') {
           var si = pptSceneImage(b, c);
           if (si) pre.push(pptLoadImage(si, 1400, 788, 'jpeg'));
+        } else if (sl.kind === 'diagram') {
+          if (b.diagram) pre.push(pptLoadDiagram(b.diagram));
+        } else if (b.image) {
+          pre.push(pptLoadImage(b.image, 1200, 675, 'jpeg'));
+        } else if (b.svg) {
+          pre.push(pptLoadDiagram(b.svg));
         }
-        if (sl.kind === 'diagram' && b.diagram) pre.push(pptLoadDiagram(b.diagram));
       });
     });
 
@@ -1970,11 +2121,21 @@
           pptFooter(s, page);
           var b = sl.board || {};
           var fn = PPT_LAYOUT[sl.kind] || pptOrient;
+          var vis = null;
+          if (sl.kind !== 'scene' && sl.kind !== 'diagram') {
+            if (b.image) {
+              vis = { type: 'img', data: PPT_IMG[b.image + '|1200x675|jpeg'] || null, label: b.caption || '' };
+            } else if (b.svg) {
+              var info = window.EDU_SVG_INFO ? window.EDU_SVG_INFO(b.svg) : null;
+              vis = { type: 'svg', data: PPT_SVG[b.svg] || null, label: info ? info.label : '', hints: info ? info.hints : [] };
+            }
+          }
           var ctx = {
             lesson: L,
             image: sl.kind === 'scene' ? PPT_IMG[(pptSceneImage(b, c) || '') + '|1400x788|jpeg'] : null,
             diagram: b.diagram ? PPT_SVG[b.diagram] : null,
-            course: c
+            course: c,
+            vis: vis
           };
           fn(s, b, ctx);
           s.addNotes((sl.narration || '') + '\n\n[보드 요약]\n' + pptBoardNotes(b, sl.kind));
