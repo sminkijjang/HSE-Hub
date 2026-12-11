@@ -1,214 +1,1527 @@
 -- ============================================================
--- HSE Insight Hub — 안전보건교육 LMS 스키마
---   과정/모듈: 공개 읽기, 이수·진도·수료증: 로그인 본인만
---   기존 테이블(board_posts, chem_reports, site_settings 등)은 건드리지 않습니다.
+-- HSE Insight Hub — 안전보건교육 LMS v2 스키마·시드
+--   39개 특별교육 작업별 16교시(공통 8 + 작업별 8) · 채용 시 8교시 · 단기간 2교시
+--   과정/모듈: 공개 읽기 · 이수/진도/수료증: 로그인 본인만
+--   v2: 공통 8교시는 course_id 'hire8' 의 모듈을 모든 특별교육이 공유합니다.
+--       특별교육 수료 판정 = hire8 8모듈 이수 + 해당 작업 8모듈 이수.
+--   모듈 본문(슬라이드·강사 해설·도해)은 data/edu/*.json 에서 제공하고, DB에는 목차만 둡니다.
+--   기존 테이블(board_posts, chem_reports 등)은 건드리지 않습니다.
 --   Supabase SQL Editor 에서 이 파일 전체를 실행하세요.
 -- ============================================================
 
--- 1) 테이블 ------------------------------------------------
 create table if not exists public.hse_edu_courses (
-  id           text primary key,
-  title        text not null,
-  subtitle     text,
-  hours        numeric not null,
-  minutes      int not null,
-  audience     text,
-  legal_basis  text,
-  legal_short  text,
-  summary      text,
-  notice       text,
-  sort_order   int not null default 0,
-  is_active    boolean not null default true,
-  created_at   timestamptz not null default now(),
-  updated_at   timestamptz not null default now()
-);
-
+  id text primary key, title text not null, subtitle text, hours numeric not null, minutes int not null,
+  audience text, legal_basis text, legal_short text, summary text, notice text,
+  sort_order int not null default 0, is_active boolean not null default true,
+  created_at timestamptz not null default now(), updated_at timestamptz not null default now());
 create table if not exists public.hse_edu_modules (
-  id           text primary key,
-  course_id    text not null references public.hse_edu_courses(id) on delete cascade,
-  module_no    int  not null,
-  title        text not null,
-  minutes      int,
-  goal         text,
-  content      jsonb not null default '{}'::jsonb,
-  created_at   timestamptz not null default now(),
-  unique (course_id, module_no)
-);
-
+  id text primary key, course_id text not null references public.hse_edu_courses(id) on delete cascade,
+  module_no int not null, title text not null, minutes int, goal text, content jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now(), unique (course_id, module_no));
 create table if not exists public.hse_edu_enrollments (
-  id           uuid primary key default gen_random_uuid(),
-  user_id      uuid not null references auth.users(id) on delete cascade,
-  course_id    text not null references public.hse_edu_courses(id) on delete cascade,
-  started_at   timestamptz not null default now(),
-  completed_at timestamptz,
-  unique (user_id, course_id)
-);
-
+  id uuid primary key default gen_random_uuid(), user_id uuid not null references auth.users(id) on delete cascade,
+  course_id text not null references public.hse_edu_courses(id) on delete cascade,
+  started_at timestamptz not null default now(), completed_at timestamptz, unique (user_id, course_id));
 create table if not exists public.hse_edu_progress (
-  id           uuid primary key default gen_random_uuid(),
-  user_id      uuid not null references auth.users(id) on delete cascade,
-  course_id    text not null references public.hse_edu_courses(id) on delete cascade,
-  module_id    text not null references public.hse_edu_modules(id) on delete cascade,
-  quiz_score   int,
-  attempts     int not null default 1,
-  completed_at timestamptz not null default now(),
-  unique (user_id, module_id)
-);
-
+  id uuid primary key default gen_random_uuid(), user_id uuid not null references auth.users(id) on delete cascade,
+  course_id text not null references public.hse_edu_courses(id) on delete cascade,
+  module_id text not null references public.hse_edu_modules(id) on delete cascade,
+  quiz_score int, attempts int not null default 1, completed_at timestamptz not null default now(),
+  unique (user_id, module_id));
 create table if not exists public.hse_edu_certificates (
-  id           uuid primary key default gen_random_uuid(),
-  user_id      uuid references auth.users(id) on delete set null,
-  course_id    text not null references public.hse_edu_courses(id),
-  holder_name  text not null,
-  cert_no      text not null unique,
-  hours        numeric not null,
-  issued_at    timestamptz not null default now(),
-  note         text,
-  meta         jsonb not null default '{}'::jsonb
-);
+  id uuid primary key default gen_random_uuid(), user_id uuid references auth.users(id) on delete set null,
+  course_id text not null references public.hse_edu_courses(id), holder_name text not null,
+  cert_no text not null unique, hours numeric not null, issued_at timestamptz not null default now(),
+  note text, meta jsonb not null default '{}'::jsonb);
 
 create index if not exists hse_edu_modules_course_idx on public.hse_edu_modules(course_id, module_no);
-create index if not exists hse_edu_progress_user_idx  on public.hse_edu_progress(user_id, course_id);
-create index if not exists hse_edu_cert_user_idx      on public.hse_edu_certificates(user_id, issued_at desc);
+create index if not exists hse_edu_progress_user_idx on public.hse_edu_progress(user_id, course_id);
+create index if not exists hse_edu_cert_user_idx on public.hse_edu_certificates(user_id, issued_at desc);
 
--- 2) RLS ---------------------------------------------------
 alter table public.hse_edu_courses enable row level security;
 alter table public.hse_edu_modules enable row level security;
 alter table public.hse_edu_enrollments enable row level security;
 alter table public.hse_edu_progress enable row level security;
 alter table public.hse_edu_certificates enable row level security;
-
--- 과정·모듈: 누구나 읽기(비로그인 포함), 쓰기는 서비스 롤/대시보드만
 drop policy if exists hse_edu_courses_read on public.hse_edu_courses;
 create policy hse_edu_courses_read on public.hse_edu_courses for select using (true);
 drop policy if exists hse_edu_modules_read on public.hse_edu_modules;
 create policy hse_edu_modules_read on public.hse_edu_modules for select using (true);
-
--- 수강: 본인 행만 조회·등록·수정
 drop policy if exists hse_edu_enr_own on public.hse_edu_enrollments;
-create policy hse_edu_enr_own on public.hse_edu_enrollments for all
-  using (auth.uid() = user_id) with check (auth.uid() = user_id);
-
--- 진도: 본인 행만
+create policy hse_edu_enr_own on public.hse_edu_enrollments for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
 drop policy if exists hse_edu_prog_own on public.hse_edu_progress;
-create policy hse_edu_prog_own on public.hse_edu_progress for all
-  using (auth.uid() = user_id) with check (auth.uid() = user_id);
+create policy hse_edu_prog_own on public.hse_edu_progress for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+drop policy if exists hse_edu_cert_read on public.hse_edu_certificates;
+create policy hse_edu_cert_read on public.hse_edu_certificates for select using (auth.uid() = user_id);
+drop policy if exists hse_edu_cert_ins on public.hse_edu_certificates;
+create policy hse_edu_cert_ins on public.hse_edu_certificates for insert with check (auth.uid() = user_id);
 
--- 수료증: 본인 것만 조회·발급. 수정·삭제는 막아 발급번호 위·변조를 방지
-drop policy if exists hse_edu_cert_read  on public.hse_edu_certificates;
-create policy hse_edu_cert_read  on public.hse_edu_certificates for select using (auth.uid() = user_id);
-drop policy if exists hse_edu_cert_ins   on public.hse_edu_certificates;
-create policy hse_edu_cert_ins   on public.hse_edu_certificates for insert with check (auth.uid() = user_id);
-
--- 3) 권한 --------------------------------------------------
 grant select on public.hse_edu_courses, public.hse_edu_modules to anon, authenticated;
 grant select, insert, update, delete on public.hse_edu_enrollments, public.hse_edu_progress to authenticated;
 grant select, insert on public.hse_edu_certificates to authenticated;
 
--- 4) 과정·모듈 시드 (재실행해도 안전한 upsert) -----------------
-insert into public.hse_edu_courses (id, title, subtitle, hours, minutes, audience, legal_basis, legal_short, summary, notice, sort_order)
-values ('hire8', '채용 시 안전보건교육', '일반 근로자 8시간', 8, 480, '신규 채용 근로자 (일용·1주일 이하 기간제는 별도 시간 기준)', '산업안전보건법 제29조제2항 · 시행규칙 제26조제1항 및 별표 4 제1호나목3) · 별표 5 제1호다목', '산안법 제29조② · 시행규칙 별표 4', '신규 채용 근로자가 작업에 들어가기 전에 알아야 할 법적 의무, 재해 발생 원리, 산업보건, 위험성평가, 기계·화학물질 위험, 작업 전 점검, 비상조치를 8시간 8모듈로 학습합니다.', '', 1)
-on conflict (id) do update set title=excluded.title, subtitle=excluded.subtitle, hours=excluded.hours, minutes=excluded.minutes,
-  audience=excluded.audience, legal_basis=excluded.legal_basis, legal_short=excluded.legal_short, summary=excluded.summary,
-  notice=excluded.notice, sort_order=excluded.sort_order, updated_at=now();
 
-insert into public.hse_edu_modules (id, course_id, module_no, title, minutes, goal, content)
-values ('hire8-m01', 'hire8', 1, '안전보건 법령과 근로자의 의무', 60, '산업안전보건법의 기본 구조와 사업주·근로자의 의무, 내가 받아야 하는 법정 교육시간을 설명할 수 있다.', '{"goal": "산업안전보건법의 기본 구조와 사업주·근로자의 의무, 내가 받아야 하는 법정 교육시간을 설명할 수 있다.", "sections": [{"h": "우리는 왜 교육을 받는가", "p": ["산업안전보건법은 사업장에서 일하는 사람이 다치지 않도록 사업주와 근로자의 역할을 정한 기본법입니다. 이 법은 사업주에게 안전·보건 조치 의무를 지우고, 근로자에게는 사업주가 마련한 예방 조치를 따라야 할 의무를 지웁니다.", "교육은 이 의무를 실제 현장 행동으로 옮기는 첫 단계입니다. 같은 설비와 같은 작업이라도 위험요인을 알고 들어간 사람과 모르고 들어간 사람의 대응은 달라집니다."]}, {"h": "사업주와 근로자의 의무", "p": ["현장에서 근로자의 의무는 지시를 따르는 데서 끝나지 않습니다. 위험을 발견하면 알리고, 급박한 위험이면 작업을 멈출 수 있는 권리도 함께 가지고 있습니다(제52조)."], "list": ["사업주(제5조): 산업재해 예방 기준을 지키고 근로자의 안전·건강을 유지·증진할 의무", "근로자(제6조): 사업주가 실시하는 산업재해 예방 조치에 따라야 할 의무", "안전보건관리책임자(제15조): 사업장 안전보건 업무 총괄", "관리감독자(제16조): 생산 업무와 소속 직원을 직접 지휘·감독하며 현장 점검과 교육·지도"]}, {"h": "내가 받아야 하는 법정 교육시간", "p": ["교육시간은 사업장 사정으로 줄일 수 있는 권고가 아니라 시행규칙 별표 4에 정한 기준입니다. 다만 전년도 무재해 사업장의 50% 범위 면제(시행규칙 제27조)처럼 법에서 정한 감면은 별도로 존재합니다."], "list": ["채용 시 교육: 그 밖의 근로자 8시간 이상 / 1주일 초과 1개월 이하 기간제 4시간 / 일용·1주일 이하 기간제 1시간", "정기교육: 사무직·판매직 매반기 6시간 이상, 그 밖의 근로자 매반기 12시간 이상, 관리감독자 연간 16시간 이상", "특별교육: 유해·위험작업 16시간 이상 (최초 작업 전 4시간 이상, 나머지 12시간은 3개월 이내 분할 가능)"]}, {"h": "산업재해보상보험과 처벌", "p": ["업무상 재해를 입으면 산업재해보상보험(산재보험)으로 요양급여, 휴업급여, 장해급여, 유족급여 등을 받을 수 있습니다. 신청은 근로자 본인이 할 수 있고, 사업장은 재해 발생 사실을 은폐하거나 기록을 남기지 않아서는 안 됩니다(제57조).", "산재 처리와 별개로 법 위반에 대한 처벌이 따릅니다. 안전조치·보건조치 의무를 위반해 근로자를 사망에 이르게 한 경우 7년 이하의 징역 또는 1억 원 이하의 벌금에 처해집니다(제167조)."]}], "summary": ["사업주는 예방 기준을 지킬 의무, 근로자는 예방 조치를 따를 의무가 있다", "채용 시 8시간, 정기 반기 6·12시간, 특별 16시간이 법정 기준이다", "산재보험 보상과 형사처벌은 별개로 진행된다"], "cautions": ["별표 4·5는 개정됩니다. 사내 교육계획을 세울 때는 최신 고시본을 확인하세요.", "무재해 50% 면제 등 감면은 요건과 증빙 서류가 필요합니다."], "field": ["입사 첫날 교육 이수 확인서와 교육일지를 함께 보관합니다.", "교육시간만 채우는 형식 교육보다 실제 작업·설비를 보며 진행하는 교육이 현장에 남습니다."], "quiz": [{"q": "시행규칙 별표 4에서 ''그 밖의 근로자''의 채용 시 안전보건교육 시간 기준은?", "o": ["1시간 이상", "4시간 이상", "8시간 이상", "16시간 이상"], "a": 2, "x": "별표 4 제1호나목에 따라 그 밖의 근로자는 8시간 이상입니다. 일용·1주일 이하 기간제는 1시간, 1주일 초과 1개월 이하 기간제는 4시간입니다."}, {"q": "산업안전보건법 제6조가 정한 근로자의 의무로 가장 알맞은 것은?", "o": ["사업주가 실시하는 산업재해 예방 조치에 따른다", "안전보건관리책임자를 선임한다", "공정안전보고서를 작성한다", "안전보건교육기관을 등록한다"], "a": 0, "x": "제6조는 근로자가 사업주가 실시하는 산업재해 예방 조치에 따라야 한다고 정합니다. 나머지는 사업주 등의 의무입니다."}, {"q": "안전조치 의무를 위반해 근로자를 사망에 이르게 한 경우의 벌칙은?", "o": ["1년 이하 징역", "3년 이하 징역 또는 5천만 원 이하 벌금", "7년 이하 징역 또는 1억 원 이하 벌금", "과태료 100만 원"], "a": 2, "x": "산업안전보건법 제167조에 따라 7년 이하의 징역 또는 1억 원 이하의 벌금에 처해집니다."}]}'::jsonb)
-on conflict (course_id, module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
-insert into public.hse_edu_modules (id, course_id, module_no, title, minutes, goal, content)
-values ('hire8-m02', 'hire8', 2, '재해는 어떻게 발생하는가', 60, '재해유형과 원인 분석의 틀을 익혀 작업 전에 위험요인을 스스로 찾아낼 수 있다.', '{"goal": "재해유형과 원인 분석의 틀을 익혀 작업 전에 위험요인을 스스로 찾아낼 수 있다.", "sections": [{"h": "재해유형을 알면 예방이 보인다", "p": ["재해는 우연히 일어나는 것처럼 보이지만 유형은 놀랍도록 반복됩니다. 떨어짐, 끼임, 부딪힘, 넘어짐은 업종을 가리지 않고 자주 나타나는 대표 유형입니다.", "우리 사업장에서 최근 몇 년간 어떤 유형이 발생했는지 확인하면, 어디에 예방 노력을 먼저 넣어야 하는지가 보입니다."], "list": ["떨어짐 · 넘어짐 · 부딪힘 · 맞음", "무너짐 · 깔림·뒤집힘", "끼임 · 절단·베임·찔림", "화상 · 폭발·파열 · 질식 · 감전"]}, {"h": "4M과 직접·간접·근본 원인", "p": ["재해는 한 가지 원인으로 일어나지 않습니다. 사람(Man), 기계(Machine), 작업환경·매체(Media), 관리(Management) 네 요소가 겹칠 때 사고가 납니다.", "넘어진 사람, 방호장치가 없는 회전부는 직접원인입니다. 교육 부족과 작업절차 미비는 간접원인, 안전보건관리체계의 빈틈은 근본원인입니다. 근본원인까지 올라가야 같은 사고가 반복되지 않습니다."]}, {"h": "아차사고를 기록하라", "p": ["다치지 않은 사고(아차사고)는 다음 재해의 예고입니다. 산업안전보건법 제57조는 재해 발생 사실의 은폐를 금지하고 원인 기록·보존을 요구합니다.", "산업안전 분야에서 흔히 인용되는 1:29:300 법칙은 큰 재해 1건 뒤에 경미한 사고 29건, 무사고 고장·아차사고 300건이 있다는 경험칙입니다. 숫자보다 중요한 것은 아차사고를 숨기지 않고 공유하는 문화입니다."]}, {"h": "화재·폭발 시 대피", "p": ["별표 5의 채용 시 교육에는 화재·폭발 사고 발생 시 대피에 관한 사항이 포함됩니다. 대피로는 항상 비워 두고, 비상구 위치와 집결지를 작업 시작 전에 확인합니다."], "list": ["비상구·대피로에 자재와 장비를 적치하지 않는다", "화재 시 엘리베이터 대신 계단을 이용한다", "연기 속에서는 낮은 자세로 벽을 짚고 이동한다", "집결지에서 인원을 확인하고 관리감독자에게 보고한다"]}], "summary": ["재해유형은 반복되므로 우리 사업장 이력부터 확인한다", "직접·간접·근본원인을 구분해야 재발을 막는다", "아차사고 기록이 실제 재해를 줄인다"], "cautions": ["아차사고를 개인 과실로만 다루면 보고가 끊기고 같은 사고가 반복됩니다."], "field": ["모듈을 마친 뒤 우리 작업장에서 최근 발생한 아차사고 1건을 골라 원인을 4M으로 나눠 적어 봅니다."], "quiz": [{"q": "다음 중 ''근본원인''에 가장 가까운 것은?", "o": ["작업자가 미끄러졌다", "바닥에 기름이 있었다", "정리정돈 점검 절차가 없었다", "안전화가 낡았다"], "a": 2, "x": "절차·체계의 부재는 근본원인입니다. 작업자, 바닥 상태, 보호구는 직접원인이나 간접원인에 해당합니다."}, {"q": "산업안전보건법 제57조가 금지하는 것은?", "o": ["산업재해 발생 사실의 은폐", "아차사고 보고", "위험성평가 실시", "안전보건교육 위탁"], "a": 0, "x": "제57조는 산업재해 발생 사실의 은폐를 금지하고 원인 기록·보존과 일정 재해의 보고를 정합니다."}, {"q": "화재로 연기가 가득한 복도에서의 대피 방법으로 가장 알맞은 것은?", "o": ["엘리베이터로 빠르게 내려간다", "낮은 자세로 벽을 짚고 계단으로 이동한다", "창문을 열고 연기를 기다린다", "사무실에 남아 구조를 기다린다"], "a": 1, "x": "연기는 위쪽에 먼저 차므로 낮은 자세로 이동하고, 화재 시 엘리베이터는 사용하지 않습니다."}]}'::jsonb)
-on conflict (course_id, module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
-insert into public.hse_edu_modules (id, course_id, module_no, title, minutes, goal, content)
-values ('hire8-m03', 'hire8', 3, '산업보건과 건강장해 예방', 60, '화학물질·소음·분진·기후 요인에 의한 건강장해와 건강진단 제도를 이해한다.', '{"goal": "화학물질·소음·분진·기후 요인에 의한 건강장해와 건강진단 제도를 이해한다.", "sections": [{"h": "화학물질은 소리 없이 다가온다", "p": ["화학물질은 넘어지거나 부딪히는 사고처럼 즉시 드러나지 않습니다. 흡입, 피부 접촉, 섭취를 통해 몸에 들어와 급성 중독을 일으키거나 수년 뒤 직업병으로 나타납니다.", "냄새가 나지 않는 물질도 있고, 냄새에 익숙해져 위험을 못 느끼는 경우도 있습니다. 그래서 감각이 아니라 경고표지와 물질안전보건자료(MSDS)로 판단해야 합니다."]}, {"h": "소음·분진·진동", "p": ["소음은 8시간 기준 노출기준(90dB(A))을 넘으면 청력 손실 위험이 커집니다. 대화가 어려운 정도라면 이미 위험 수준일 수 있으니 청력보호구를 착용하고, 발생원을 덮개·격리로 줄입니다.", "분진 작업장은 밀폐설비나 국소배기장치가 기본입니다(안전보건기준에 관한 규칙 제607조). 국소배기장치는 후드 위치와 제어풍속이 맞아야 효과가 있으므로 성능과 작동 상태를 주기적으로 확인합니다."]}, {"h": "폭염·한파와 응급조치", "p": ["별표 5의 채용 시 교육에는 폭염·한파 작업으로 인한 건강장해 발생 시 응급조치가 포함됩니다. 더위에는 물, 그늘, 휴식이 기본이고, 혼자 일하지 않도록 짝을 지어 서로의 상태를 확인합니다.", "열사병이 의심되면 시원한 곳으로 옮기고 옷을 느슨하게 한 뒤 몸을 식히며 즉시 119에 신고합니다. 의식이 없으면 음료를 억지로 먹이지 않습니다. 한파에서는 방한복·방한장갑을 착용하고 젖은 옷을 갈아입습니다."]}, {"h": "건강진단과 직무스트레스", "p": ["일반건강진단은 사무직은 2년에 1회 이상, 그 밖의 근로자는 1년에 1회 이상 실시합니다(제129조, 시행규칙 제197조). 유해인자 노출 업무는 특수건강진단 대상이 되고, 배치 전에도 건강진단을 받습니다(제130조).", "직무스트레스도 법이 다루는 건강장해입니다. 장시간·교대·정밀 작업 등 스트레스가 높은 작업에서는 요인 평가와 근로시간 단축·순환작업 같은 개선대책을 마련해야 합니다(안전보건기준에 관한 규칙 제669조). 직장 내 괴롭힘과 고객 폭언으로 인한 건강장해 예방도 교육 내용에 포함됩니다."]}], "summary": ["화학물질은 감각이 아니라 표지와 MSDS로 판단한다", "소음·분진은 발생원 차단이 우선, 보호구는 보조 수단이다", "폭염·한파 응급조치는 ''시원하게·빨리·119''가 기본이다"], "cautions": ["노출기준과 보호구 성능 기준은 물질·공정별로 다릅니다. 현장 측정 결과를 확인하세요.", "건강진단 결과는 근로자 건강 보호 외 목적으로 사용할 수 없습니다."], "field": ["우리 작업장 소음이 큰 구역 1곳을 정해 발생원을 적고, 덮개·격리·보호구 중 무엇부터 할지 정합니다."], "quiz": [{"q": "화학물질의 위험을 판단하는 가장 신뢰할 수 있는 방법은?", "o": ["냄새의 강도로 판단한다", "색깔이 진한지 본다", "경고표지와 MSDS를 확인한다", "사용 경험이 많은 동료에게만 묻는다"], "a": 2, "x": "냄새가 나지 않거나 익숙해지는 물질이 있으므로 경고표지와 MSDS로 위험성을 확인해야 합니다."}, {"q": "일반건강진단 주기로 옳은 것은?", "o": ["사무직 2년 1회, 그 밖의 근로자 1년 1회 이상", "모든 근로자 3년 1회", "사무직 1년 1회, 그 밖의 근로자 2년 1회", "희망자만 실시"], "a": 0, "x": "시행규칙 제197조에 따라 사무직은 2년에 1회 이상, 그 밖의 근로자는 1년에 1회 이상 실시합니다."}, {"q": "열사병이 의심되는 동료를 발견했을 때 가장 먼저 할 일은?", "o": ["물을 많이 마시게 한다", "시원한 곳으로 옮기고 몸을 식히며 119에 신고한다", "일단 작업을 계속하게 한다", "따뜻한 곳에서 쉬게 한다"], "a": 1, "x": "열사병은 즉시 체온을 낮추는 것이 핵심입니다. 시원한 곳으로 옮기고 몸을 식히면서 119에 신고합니다."}]}'::jsonb)
-on conflict (course_id, module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
-insert into public.hse_edu_modules (id, course_id, module_no, title, minutes, goal, content)
-values ('hire8-m04', 'hire8', 4, '위험성평가', 60, '위험성평가의 3단계 절차와 근로자 참여·공유 의무를 알고 내 작업에 적용할 수 있다.', '{"goal": "위험성평가의 3단계 절차와 근로자 참여·공유 의무를 알고 내 작업에 적용할 수 있다.", "sections": [{"h": "위험성평가란 무엇인가", "p": ["위험성평가는 건설물·기계·설비·원재료·가스·분진·작업행동에서 유해·위험요인을 찾아내고, 그 위험성이 허용 가능한 수준인지 판단한 뒤 개선대책을 세워 실행하는 절차입니다(제36조).", "위험성평가는 안전관리자만의 일이 아닙니다. 근로자가 참여하고 결과를 공유해야 하며, 이 과정에서 현장의 경험이 반영됩니다."]}, {"h": "3단계 절차와 실시 시기", "p": ["시행규칙 제37조는 ① 유해·위험요인 파악 ② 위험성 크기가 허용 가능한 수준인지 결정 ③ 허용 불가능한 요인의 개선대책 수립·이행의 순서를 정합니다.", "실시 시기는 최초평가(작업 시작 전), 정기평가(최초평가 다음 해부터 매년 1회 이상), 수시평가(새로운 유해·위험요인이 생길 우려가 있을 때)로 나뉩니다. 설비·공정·화학물질이 바뀌면 정기평가를 기다리지 않고 수시평가를 합니다."]}, {"h": "위험성은 어떻게 추정하는가", "p": ["현장에서는 사고가 일어날 가능성(빈도)과 일어났을 때의 심각도(강도)를 조합해 위험성을 추정합니다. 3×3이나 5×5 표를 쓰는 경우가 많고, 사업장마다 기준을 정해 동일하게 적용하는 것이 중요합니다.", "추정 결과는 ''허용 가능''과 ''허용 불가능''으로 나누고, 허용 불가능한 항목에는 반드시 개선대책과 담당자, 완료 기한을 붙입니다. 개선은 본질적 안전화(위험 제거) → 공학적 개선 → 관리적 조치 → 보호구 순으로 검토합니다."]}, {"h": "근로자 참여와 기록", "p": ["근로자 참여는 사업장 순회점검 방식으로 하되 참여 근로자 지정과 사전 교육 등 정해진 방법을 따릅니다(시행규칙 제37조의2). 평가 실시 전후로 계획, 유해·위험요인, 위험성 결정 결과, 개선대책을 근로자에게 공유해야 합니다(제37조의3).", "기록에는 실시 시기·담당자, 유해·위험요인, 위험성 결정 결과, 개선대책과 이행 결과가 들어가야 합니다(제37조의4). 기록이 없으면 평가를 했다는 사실도, 개선이 됐다는 사실도 증명할 수 없습니다."]}], "summary": ["위험성평가는 ''찾고-판단하고-개선한다''의 3단계다", "최초·매년 1회 이상·수시로 실시한다", "근로자 참여와 결과 공유, 기록이 법적 요건이다"], "cautions": ["위험성평가표만 작성하고 개선대책을 실행하지 않으면 평가의 의미가 없습니다."], "field": ["내 작업 하나를 골라 유해·위험요인 3개, 위험성 추정, 개선대책 1개를 적어 봅니다."], "quiz": [{"q": "위험성평가의 절차 순서로 옳은 것은?", "o": ["개선대책 수립 → 요인 파악 → 위험성 결정", "요인 파악 → 위험성 결정 → 개선대책 수립·이행", "위험성 결정 → 요인 파악 → 교육", "요인 파악 → 교육 → 보호구 지급"], "a": 1, "x": "시행규칙 제37조는 유해·위험요인 파악, 위험성 결정, 개선대책 수립·이행의 순서로 규정합니다."}, {"q": "정기 위험성평가의 실시 기준은?", "o": ["3년에 1회 이상", "최초평가 다음 해부터 매년 1회 이상", "5년에 1회", "사고가 난 경우에만"], "a": 1, "x": "최초평가 후 다음 해부터 매년 1회 이상 정기평가를 실시하고, 필요하면 수시평가를 합니다."}, {"q": "개선대책을 세울 때 가장 먼저 검토할 방법은?", "o": ["보호구 지급", "안전교육 강화", "위험요인 제거 등 본질적 안전화", "경고표지 부착"], "a": 2, "x": "위험을 없애는 본질적 안전화가 우선이고, 그다음 공학적 개선, 관리적 조치, 보호구 순으로 검토합니다."}]}'::jsonb)
-on conflict (course_id, module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
-insert into public.hse_edu_modules (id, course_id, module_no, title, minutes, goal, content)
-values ('hire8-m05', 'hire8', 5, '기계·기구·설비의 위험과 방호', 60, '끼임·절단·충돌 위험과 방호조치, 정비 시 운전정지 원칙을 설명할 수 있다.', '{"goal": "끼임·절단·충돌 위험과 방호조치, 정비 시 운전정지 원칙을 설명할 수 있다.", "sections": [{"h": "끼임은 방호장치에서 갈린다", "p": ["회전축·기어·풀리·벨트·체인 같은 동력전달부는 손이 닿는 순간 말려 들어갑니다. 사업주는 이런 위험 부위에 덮개·울·슬리브를 설치해야 합니다(안전보건기준에 관한 규칙 제87조).", "기계에 설치된 방호장치는 임의로 해체하거나 사용을 정지할 수 없습니다(제93조). 수리·조정을 위해 잠시 떼어야 할 때도 작업을 마치면 즉시 원상 복구해야 합니다."]}, {"h": "정비·청소 전에는 반드시 운전정지", "p": ["정비·청소·급유·검사 중 기계가 갑자기 움직이면 중대재해로 이어집니다. 동력으로 작동되는 기계를 정비할 때는 운전을 정지하고, 기동장치에 잠금장치를 해 열쇠를 별도 관리하거나 표지판을 설치해야 합니다(제92조).", "현장에서 흔히 LOTO(Lock-Out·Tag-Out)라고 부르는 절차입니다. 잠금, 표지, 잔류 에너지 방출, 확인까지 마쳐야 작업을 시작합니다. 압축된 기체·액체가 방출될 우려가 있으면 미리 빼내야 합니다."]}, {"h": "지게차·크레인·양중기", "p": ["지게차는 허용하중을 넘겨 사용하면 전도·낙하로 이어집니다(제178조). 전조등·후미등과 후진경보기·경광등, 헤드가드, 백레스트를 갖추고 좌석 안전띠를 착용해야 합니다(제179조~제183조).", "크레인은 정격하중을 운전자가 보기 쉬운 곳에 표시하고 초과 하중을 걸지 않습니다(제133조·제135조). 달기구는 용도별 안전계수를 만족해야 하고(제163조), 운전자와 신호수 사이의 신호 방법을 작업 전에 맞춥니다."]}, {"h": "보호구는 마지막 방어선", "p": ["보호구는 설비 개선으로 위험을 없앨 수 없을 때 제한적으로 사용하는 수단입니다(제31조). 물체가 떨어지거나 날아오는 작업에는 안전모, 2미터 이상 추락 위험에는 안전대, 끼임·감전 위험에는 안전화, 용접에는 보안면이 기본입니다(제32조).", "보호구는 맞지 않으면 착용하지 않게 됩니다. 머리 둘레와 발 크기를 확인하고, 파손·변형이 있으면 즉시 교체합니다."]}], "summary": ["동력전달부는 덮개·울로 막고, 방호장치는 해체하지 않는다", "정비 전에는 운전정지·잠금·표지·잔류에너지 확인", "지게차·크레인은 허용하중과 정격하중을 넘기지 않는다"], "cautions": ["방호장치를 ''잠깐'' 떼는 관행이 가장 위험합니다. 작업 후 원상 복구를 확인하세요."], "field": ["우리 구역 기계 1대의 방호장치 상태를 사진으로 남기고, 잠금장치 위치와 열쇠 보관자를 확인합니다."], "quiz": [{"q": "기계 정비 전 조치로 가장 알맞은 것은?", "o": ["천천히 돌리면서 정비한다", "운전을 정지하고 잠금·표지 등 방호조치를 한다", "동료가 지켜보면 그대로 정비한다", "비상정지 버튼만 확인한다"], "a": 1, "x": "안전보건기준에 관한 규칙 제92조에 따라 운전정지, 잠금장치·열쇠 관리, 표지판 설치 등 방호조치가 필요합니다."}, {"q": "기계에 설치된 방호장치에 대한 설명으로 옳은 것은?", "o": ["작업 능률을 위해 자유롭게 뗄 수 있다", "수리·조정 때만 떼고 작업 후 즉시 복구한다", "관리감독자 승인 없이 제거해도 된다", "보호구를 착용하면 없어도 된다"], "a": 1, "x": "제93조는 방호장치의 해체·사용 정지를 금지하면서 수리·조정·교체 작업을 예외로 두고, 작업 후 즉시 정상 기능을 발휘하도록 정합니다."}, {"q": "지게차 운전자가 운전위치를 이탈할 때의 조치로 옳은 것은?", "o": ["포크를 높이 든 채로 둔다", "포크를 가장 낮은 위치에 내리고 원동기를 정지한다", "시동을 켜 두고 잠시 자리를 비운다", "화물을 든 상태로 브레이크만 건다"], "a": 1, "x": "제99조에 따라 포크 등을 가장 낮은 위치에 내리고 원동기를 정지하며 브레이크를 확실히 걸어야 합니다."}]}'::jsonb)
-on conflict (course_id, module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
-insert into public.hse_edu_modules (id, course_id, module_no, title, minutes, goal, content)
-values ('hire8-m06', 'hire8', 6, '작업 개시 전 점검과 정리정돈', 60, '작업 전 점검 항목과 TBM, 정리정돈의 원칙을 현장 습관으로 만들 수 있다.', '{"goal": "작업 전 점검 항목과 TBM, 정리정돈의 원칙을 현장 습관으로 만들 수 있다.", "sections": [{"h": "작업 전 1분 점검", "p": ["별표 5는 채용 시 교육에 작업 개시 전 점검, 정리정돈 및 청소에 관한 사항을 포함합니다. 점검은 거창한 서류가 아니라 시작 전 1분의 확인입니다.", "점검은 ''내가 다칠 수 있는 것''과 ''내가 다른 사람을 다치게 할 수 있는 것'' 두 방향으로 봅니다. 발견한 이상은 혼자 판단하지 말고 관리감독자에게 알립니다."], "list": ["방호장치·비상정지장치 작동 상태", "전원·잠금·잔류 에너지", "공구·장비 파손과 정격 표시", "보호구 지급·착용 상태", "통로·조명·환기", "화기·가연물·인화성 물질"]}, {"h": "TBM(툴박스미팅) 5분", "p": ["TBM은 작업 시작 전 팀이 짧게 모여 오늘의 작업과 위험을 공유하는 시간입니다. 형식보다 대화가 중요합니다.", "작업 내용, 위험요인과 대책, 역할 분담, 이상 발생 시 행동, 확인 질문 순으로 5분이면 충분합니다. 작업이 바뀌면 TBM도 다시 합니다."]}, {"h": "정리정돈과 통로", "p": ["정리정돈은 넘어짐·부딪힘·낙하 사고를 줄이는 가장 값싼 예방입니다. 통로에는 75럭스 이상의 채광 또는 조명이 필요합니다(안전보건기준에 관한 규칙 제21조).", "자재는 무너지지 않게 쌓고, 케이블은 통행로를 가로지르지 않게 정리하며, 바닥의 기름·물은 즉시 닦습니다. 비상구와 소화기 앞은 비워 둡니다."]}, {"h": "작업허가와 변경관리", "p": ["화기작업, 밀폐공간 작업, 고소작업처럼 위험이 큰 작업은 작업허가를 받고 시작합니다. 허가서에는 작업 내용, 위험요인, 조치, 감시자, 유효 시간이 들어갑니다.", "작업 중 설비·배관·물질·인원이 바뀌면 처음 허가 조건이 맞지 않을 수 있습니다. 변경 전에 멈추고 재점검하는 것이 원칙입니다."]}], "summary": ["점검은 ''내 위험''과 ''내가 만드는 위험'' 두 방향으로 한다", "TBM은 작업·위험·대책·역할·행동을 5분에 공유한다", "통로와 비상구를 비우는 것이 가장 기본이다"], "cautions": ["점검표에 도장만 찍는 형식 점검은 위험을 놓칩니다. 발견 사항과 조치 결과를 적으세요."], "field": ["오늘 작업의 TBM을 5분간 진행하고, 참석자와 위험요인 1개를 작업일지에 남깁니다."], "quiz": [{"q": "TBM(툴박스미팅)에서 반드시 다루어야 할 내용이 아닌 것은?", "o": ["오늘 작업 내용", "위험요인과 대책", "개인별 연봉", "이상 발생 시 행동"], "a": 2, "x": "TBM은 작업 내용, 위험요인과 대책, 역할, 비상 시 행동을 공유하는 시간입니다."}, {"q": "안전보건기준에 관한 규칙상 통로에 필요한 조도 기준은?", "o": ["25럭스 이상", "75럭스 이상", "150럭스 이상", "750럭스 이상"], "a": 1, "x": "제21조는 근로자가 안전하게 통행할 수 있도록 통로에 75럭스 이상의 채광 또는 조명시설을 하도록 정합니다."}, {"q": "작업 중 설비나 물질이 바뀌었을 때 가장 알맞은 행동은?", "o": ["기존 허가서로 계속 진행한다", "작업을 멈추고 위험요인을 다시 확인한다", "작업 속도를 높여 빨리 끝낸다", "보호구만 추가로 착용한다"], "a": 1, "x": "변경된 조건에서는 기존 허가의 위험성평가가 맞지 않을 수 있으므로 작업을 멈추고 재점검해야 합니다."}]}'::jsonb)
-on conflict (course_id, module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
-insert into public.hse_edu_modules (id, course_id, module_no, title, minutes, goal, content)
-values ('hire8-m07', 'hire8', 7, '사고 발생 시 긴급조치', 60, '사고 발생 시 2차 재해를 막고 신고·응급처치·기록까지 수행할 수 있다.', '{"goal": "사고 발생 시 2차 재해를 막고 신고·응급처치·기록까지 수행할 수 있다.", "sections": [{"h": "먼저 사람, 다음 설비", "p": ["사고를 발견하면 구조보다 먼저 2차 재해를 막아야 합니다. 회전체는 전원을 차단하고, 가스·증기 누출은 밸브를 잠그고, 화재는 초기 소화 가능 여부를 판단합니다.", "혼자 뛰어들면 구조자까지 다치는 경우가 많습니다. 감시자를 두고, 구조 장비와 보호구를 갖춘 뒤 접근합니다. 밀폐공간에서는 절대 혼자 들어가지 않습니다."]}, {"h": "신고와 응급처치", "p": ["119 신고와 사내 보고를 동시에 합니다. 신고 시 위치, 사고 종류, 환자 수와 상태, 위험물질 여부를 차분히 전달합니다.", "의식과 호흡을 확인하고, 출혈은 깨끗한 천으로 압박합니다. 화상은 흐르는 시원한 물로 식히고 물집을 터뜨리지 않습니다. 목격자는 가능한 한 그대로 두고 구조대에 상황을 인계합니다."]}, {"h": "작업중지권과 불이익 금지", "p": ["산업재해가 발생할 급박한 위험이 있으면 사업주는 즉시 작업을 중지시키고 근로자를 대피시켜야 합니다(제51조). 근로자도 작업을 중지하고 대피한 뒤 관리감독자에게 지체 없이 보고할 수 있습니다(제52조).", "이를 이유로 해고·전보·감봉 등 불이익 처우를 할 수 없습니다. 작업중지권은 현장에서 가장 강력한 예방 수단입니다."]}, {"h": "중대재해와 기록", "p": ["중대재해가 발생하면 즉시 작업을 중지하고 근로자를 대피시킨 뒤 지체 없이 고용노동부장관에게 보고해야 합니다(제54조). 사망자 발생 등 중대재해에서는 중대재해처벌법에 따라 경영책임자의 안전보건 확보 의무도 함께 검토됩니다.", "재해 발생 사실을 숨기면 처벌이 가중되고 재발 방지 기회도 잃습니다(제57조). 목격자 진술, 현장 사진, 장비 상태, 작업 전 점검 기록을 남깁니다."]}], "summary": ["구조 전에 2차 재해 요인부터 차단한다", "119 신고와 사내 보고를 동시에, 위치·상태·위험물질을 전달한다", "작업중지권 행사로 불이익을 받을 수 없다"], "cautions": ["밀폐공간·감전 현장에서는 보호구와 전원 차단 없이 접근하지 않습니다."], "field": ["우리 구역의 응급연락처, 소화기 위치, 집결지를 종이에 적어 작업대에 붙입니다."], "quiz": [{"q": "사고 현장에서 가장 먼저 할 일은?", "o": ["환자를 안아 올려 이동한다", "전원 차단·가스 차단 등 2차 재해 요인을 제거한다", "사진을 먼저 촬영한다", "작업을 계속 진행한다"], "a": 1, "x": "2차 재해를 막는 것이 우선입니다. 감전·회전체·가스·화재 요인을 차단한 뒤 구조합니다."}, {"q": "산업안전보건법 제52조가 보장하는 것은?", "o": ["근로자의 작업중지·대피 권리", "사업주의 과태료 면제", "교육시간 단축", "보호구 미지급 권리"], "a": 0, "x": "제52조는 급박한 위험이 있으면 근로자가 작업을 중지하고 대피할 수 있으며, 그 이유로 불이익 처우를 할 수 없다고 정합니다."}, {"q": "중대재해 발생 시 사업주의 조치로 옳은 것은?", "o": ["원인 조사가 끝날 때까지 보고를 미룬다", "즉시 작업 중지·대피 후 지체 없이 보고한다", "현장을 정리한 뒤 나중에 보고한다", "언론 대응을 먼저 준비한다"], "a": 1, "x": "제54조에 따라 즉시 작업을 중지시키고 근로자를 대피시킨 뒤 지체 없이 고용노동부장관에게 보고해야 합니다."}]}'::jsonb)
-on conflict (course_id, module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
-insert into public.hse_edu_modules (id, course_id, module_no, title, minutes, goal, content)
-values ('hire8-m08', 'hire8', 8, 'MSDS와 화학물질 안전', 60, 'MSDS의 구성과 경고표지를 읽고, 취급·누출·접촉 시 행동을 익힌다.', '{"goal": "MSDS의 구성과 경고표지를 읽고, 취급·누출·접촉 시 행동을 익힌다.", "sections": [{"h": "MSDS는 화학물질의 사용설명서", "p": ["물질안전보건자료(MSDS)는 화학물질의 위험성과 안전한 취급 방법을 담은 문서입니다. MSDS 대상 물질을 제조·수입하는 자는 작성·제출해야 하고(제110조), 취급하는 사업주는 MSDS와 작업공정별 관리요령을 게시·비치하고 근로자에게 교육해야 합니다(제114조).", "MSDS는 읽기 어려운 서류가 아니라 ''이 물질을 어떻게 다뤄야 하는가''에 대한 답입니다. 취급 전에 내 작업과 관련된 항목부터 확인합니다."]}, {"h": "MSDS 16개 항목", "p": ["MSDS는 고용노동부 고시에 따라 16개 항목으로 구성됩니다. 모든 항목을 외울 필요는 없지만, 현장에서 자주 보는 항목은 익혀 두어야 합니다."], "list": ["화학제품과 회사에 관한 정보", "유해성·위험성", "구성성분의 명칭 및 함유량", "응급조치 요령", "폭발·화재 시 대처방법", "누출 사고 시 대처방법", "취급 및 저장 방법", "노출방지 및 개인보호구", "물리화학적 특성", "안정성 및 반응성", "독성에 관한 정보", "환경에 미치는 영향", "폐기 시 주의사항", "운송에 필요한 정보", "법적 규제 현황", "그 밖의 참고사항"]}, {"h": "경고표지와 GHS 그림문자", "p": ["용기에는 물질명, 위험·경고 문구, 그림문자, 보호구 지시가 표시됩니다. GHS 그림문자는 폭발성, 산화성, 인화성, 고압가스, 부식성, 급성 독성, 건강 유해성, 환경 유해성, 감탄부호(자극성)로 구분됩니다.", "라벨이 없거나 다른 용기에 옮겨 담은 상태는 그 자체로 사고 위험입니다. 소분 용기에는 반드시 물질명과 위험 표시를 다시 붙입니다."]}, {"h": "취급·누출·접촉 시 행동", "p": ["환기와 국소배기장치를 켜고, MSDS가 지정한 보호구를 착용합니다. 서로 반응하는 물질을 같은 곳에 두지 않고, 용기는 밀폐해 둡니다.", "눈에 들어가면 즉시 흐르는 물로 15분 이상 씻고 의료기관을 찾습니다. 피부 접촉은 오염된 옷을 벗기고 비누와 물로 씻습니다. 누출 시에는 확산을 막고 흡착재로 처리한 뒤 지정 폐기물로 분리합니다. 원인을 모르면 만지지 말고 신고합니다."]}], "summary": ["MSDS는 취급 전에 읽는 사용설명서다", "16개 항목 중 유해성·응급조치·보호구·누출 대처를 먼저 익힌다", "라벨 없는 용기와 무단 소분은 사고의 시작이다"], "cautions": ["MSDS의 응급조치·보호구 항목은 제품과 농도에 따라 다릅니다. 우리 공정의 실제 제품 MSDS로 확인하세요."], "field": ["우리 구역 화학물질 1종의 MSDS를 찾아 응급조치 요령과 보호구 항목을 작업대에 요약해 붙입니다."], "quiz": [{"q": "MSDS 대상 물질을 취급하는 사업주의 의무가 아닌 것은?", "o": ["MSDS와 작업공정별 관리요령 게시·비치", "취급 근로자에 대한 교육", "MSDS 내용의 비공개 유지", "경고표지 부착"], "a": 2, "x": "제114조는 게시·비치와 교육을 요구합니다. MSDS는 근로자가 열람할 수 있어야 하므로 비공개 유지가 아닙니다."}, {"q": "MSDS의 구성 항목에 해당하지 않는 것은?", "o": ["응급조치 요령", "노출방지 및 개인보호구", "누출 사고 시 대처방법", "근로자 개인별 급여 내역"], "a": 3, "x": "MSDS는 유해성·위험성, 응급조치, 보호구, 누출 대처 등 화학물질 취급에 필요한 16개 항목으로 구성됩니다."}, {"q": "화학물질이 눈에 들어갔을 때 가장 알맞은 조치는?", "o": ["손으로 비빈다", "15분 이상 흐르는 물로 씻고 의료기관을 찾는다", "안약을 넣고 계속 작업한다", "물기가 없어질 때까지 기다린다"], "a": 1, "x": "즉시 다량의 물로 15분 이상 세척하고 의료기관의 진료를 받아야 합니다."}]}'::jsonb)
-on conflict (course_id, module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+-- 과정 시드: 39개 특별교육 + 채용 시 + 단기간 ------------------
 
-insert into public.hse_edu_courses (id, title, subtitle, hours, minutes, audience, legal_basis, legal_short, summary, notice, sort_order)
-values ('special16', '특별교육', '유해·위험작업 16시간', 16, 960, '별표 5 제1호라목의 유해·위험작업(39종)에 종사하는 근로자', '산업안전보건법 제29조제3항 · 시행규칙 제26조제1항 및 별표 4 제1호라목 · 별표 5 제1호라목', '산안법 제29조③ · 시행규칙 별표 4', '밀폐공간·화기·고소·중량물·화학설비·전기·굴착 등 39종 유해·위험작업의 작업별 위험과 대책을 16시간 16모듈로 학습합니다. 이 과정에는 채용 시 교육 내용이 포함되어 있어, 이수하면 채용 시 안전보건교육도 함께 인정됩니다.', '산업안전보건법 제29조③ 및 시행규칙 제26조제1항: 특별교육을 실시하면 그 근로자에 대한 채용 시 교육·작업내용 변경 시 교육을 실시한 것으로 봅니다. 이 과정을 이수하면 채용 시 교육 8시간이 자동 인정됩니다.', 2)
-on conflict (id) do update set title=excluded.title, subtitle=excluded.subtitle, hours=excluded.hours, minutes=excluded.minutes,
-  audience=excluded.audience, legal_basis=excluded.legal_basis, legal_short=excluded.legal_short, summary=excluded.summary,
-  notice=excluded.notice, sort_order=excluded.sort_order, updated_at=now();
+insert into public.hse_edu_courses (id,title,subtitle,hours,minutes,audience,legal_short,summary,sort_order)
+values ('hire8','채용 시 안전보건교육','채용 시 교육',8,480,'신규 채용 근로자(일용·1주일 이하 기간제는 별도 시간 기준)','산안법 제29조② · 시행규칙 별표 4','',100)
+on conflict (id) do update set title=excluded.title, subtitle=excluded.subtitle, hours=excluded.hours, minutes=excluded.minutes, audience=excluded.audience, legal_short=excluded.legal_short, summary=excluded.summary, sort_order=excluded.sort_order, updated_at=now();
 
-insert into public.hse_edu_modules (id, course_id, module_no, title, minutes, goal, content)
-values ('special16-m01', 'special16', 1, '특별교육의 이해와 공통 안전수칙', 60, '특별교육 대상 작업과 시간 기준, 이수 효과(채용 시 교육 갈음)를 이해하고 공통 안전수칙을 정리한다.', '{"goal": "특별교육 대상 작업과 시간 기준, 이수 효과(채용 시 교육 갈음)를 이해하고 공통 안전수칙을 정리한다.", "sections": [{"h": "특별교육은 어떤 작업에 필요한가", "p": ["특별교육은 유해하거나 위험한 작업에 채용되거나 그 작업으로 작업내용을 변경할 때 추가로 실시하는 교육입니다(산업안전보건법 제29조제3항). 시행규칙 별표 5 제1호라목은 이런 작업을 39가지로 열거합니다.", "밀폐공간, 화기작업, 고소작업, 중량물 취급, 지게차·크레인, 유해물질 취급처럼 사고 시 사망에 이를 수 있는 작업이 대부분입니다. 그래서 일반 교육보다 시간이 길고 작업별 내용이 붙습니다."]}, {"h": "시간 기준과 분할 이수", "p": ["특별교육 시간은 16시간 이상입니다. 최초 작업을 시작하기 전에 4시간 이상을 먼저 실시하고, 남은 12시간은 3개월 이내에 나누어 실시할 수 있습니다(시행규칙 별표 4 제1호라목).", "일용근로자와 1주일 이하 기간제근로자는 2시간으로 줄어들지만, 타워크레인 신호업무(별표 5 제39호)는 8시간입니다. 단기간·간헐적으로 하는 작업은 2시간 이상의 별도 기준이 적용됩니다."]}, {"h": "이수하면 채용 시 교육을 함께 인정받는다", "p": ["시행규칙 제26조제1항은 특별교육을 실시한 때에는 그 근로자에 대한 채용 시 교육과 작업내용 변경 시 교육을 실시한 것으로 본다고 정합니다. 근거는 산업안전보건법 제29조제3항입니다.", "그래서 이 16시간 과정에는 채용 시 교육의 공통 내용(별표 5 제1호다목)이 포함되어 있고, 모두 이수하면 채용 시 안전보건교육 8시간도 함께 이수한 것으로 인정됩니다. 별도로 채용 시 교육을 다시 받을 필요는 없습니다."]}, {"h": "어떤 작업에서도 지키는 공통 수칙", "p": ["작업별 내용이 달라도 사망사고를 막는 원칙은 같습니다. 위험을 확인하고, 허가와 절차를 지키고, 혼자 하지 않고, 이상하면 멈추는 것입니다."], "list": ["작업 전 위험요인 확인과 TBM 참여", "작업허가·절차서 없는 고위험 작업 착수 금지", "2인 1조·감시자 배치 원칙", "보호구 착용과 사전 점검", "이상 발견 시 작업중지 후 보고"]}], "summary": ["특별교육은 별표 5 제1호라목의 39개 유해·위험작업이 대상이다", "16시간 이상, 최초 작업 전 4시간 + 3개월 내 12시간 분할", "이수 시 채용 시·작업내용 변경 시 교육을 실시한 것으로 본다"], "cautions": ["16시간을 나눠 이수해도 최초 작업 전 4시간은 반드시 먼저 마쳐야 합니다."], "field": ["내 작업이 별표 5의 39개 작업 중 어디에 해당하는지 확인해 교육계획에 표시합니다."], "quiz": [{"q": "특별교육 시간 기준으로 옳은 것은?", "o": ["8시간 이상, 분할 불가", "16시간 이상, 최초 작업 전 4시간 이상 후 3개월 내 12시간 분할 가능", "24시간 이상", "4시간 이상"], "a": 1, "x": "별표 4 제1호라목에 따라 16시간 이상이며, 최초 작업 전 4시간 이상을 실시하고 남은 12시간은 3개월 이내에 나눌 수 있습니다."}, {"q": "특별교육을 이수했을 때의 효과로 옳은 것은?", "o": ["정기교육이 면제된다", "채용 시 교육·작업내용 변경 시 교육을 실시한 것으로 본다", "관리감독자 교육을 대체한다", "아무 효과가 없다"], "a": 1, "x": "시행규칙 제26조제1항과 산안법 제29조제3항에 따라 특별교육을 실시하면 채용 시 교육과 작업내용 변경 시 교육을 한 것으로 봅니다."}, {"q": "일용근로자와 1주일 이하 기간제근로자의 특별교육 시간은 원칙적으로?", "o": ["1시간", "2시간", "8시간", "16시간"], "a": 1, "x": "원칙적으로 2시간이며, 타워크레인 신호업무(별표 5 제39호)는 8시간입니다."}]}'::jsonb)
-on conflict (course_id, module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
-insert into public.hse_edu_modules (id, course_id, module_no, title, minutes, goal, content)
-values ('special16-m02', 'special16', 2, '위험성평가와 작업계획서', 60, '고위험 작업 전 위험성평가와 작업계획서 작성·공유 절차를 적용할 수 있다.', '{"goal": "고위험 작업 전 위험성평가와 작업계획서 작성·공유 절차를 적용할 수 있다.", "sections": [{"h": "고위험 작업일수록 계획이 먼저다", "p": ["사망사고는 대개 즉흥적으로 시작한 작업에서 발생합니다. 차량계 하역운반기계, 차량계 건설기계, 중량물 취급 등 별표 4의 작업을 할 때는 작업·지형·지반 상태를 사전조사해 기록으로 남기고, 그 결과를 반영한 작업계획서를 작성해야 합니다(안전보건기준에 관한 규칙 제38조).", "작업계획서는 서류를 위한 서류가 아닙니다. 누가, 무엇으로, 어떤 순서로, 어떤 위험을 어떻게 막으며 일하는지를 작업자에게 알리기 위한 도구입니다."]}, {"h": "위험성평가와 연결하기", "p": ["위험성평가는 유해·위험요인 파악, 위험성 결정, 개선대책 수립·이행의 3단계입니다(제36조, 시행규칙 제37조). 고위험 작업은 최초평가와 수시평가 대상이 되는 경우가 많습니다.", "작업계획서의 위험요인란은 위험성평가 결과와 연결되어야 합니다. 평가표에 있던 위험이 계획서에서 사라지면 현장에서는 그대로 사고가 됩니다."]}, {"h": "허가·감시·통제", "p": ["화기작업, 밀폐공간, 고소작업 등은 작업허가를 받고 시작합니다. 허가서에는 작업 내용, 위험요인, 안전조치, 감시자, 유효 시간, 비상연락체계가 담깁니다.", "작업 구역에는 관계자 외 출입을 통제합니다. 특히 차량계 하역운반기계가 움직이는 구역에는 근로자를 출입시키지 않고, 필요한 경우 작업지휘자나 유도자를 배치합니다(제172조)."]}, {"h": "변경이 생기면 멈춘다", "p": ["현장에서 배관, 물질, 인원, 장비가 바뀌면 원래 계획의 전제가 깨집니다. 변경 전에 작업을 멈추고 위험성평가와 작업계획을 다시 확인합니다.", "공정안전보고서(PSM) 대상 사업장은 설비·공정 변경 시 변경관리(MOC) 절차를 따릅니다. 변경관리 없는 개조는 가장 흔한 중대사고 원인 중 하나입니다."]}], "summary": ["고위험 작업은 사전조사 → 작업계획서 → 작업자 공유 순서로 준비한다", "작업계획서의 위험요인은 위험성평가 결과와 연결한다", "설비·물질·인원이 바뀌면 멈추고 재평가한다"], "cautions": ["작업계획서를 작성만 하고 작업자에게 알리지 않으면 법적 요건을 충족하지 못합니다."], "field": ["다음 고위험 작업 1건의 작업계획서 초안을 쓰고, 작업자 3명에게 설명한 뒤 확인 질문을 받습니다."], "quiz": [{"q": "안전보건기준에 관한 규칙 제38조가 요구하는 것은?", "o": ["작업·지형·지반 사전조사와 작업계획서 작성", "연간 교육계획 공고", "보호구 성능검사", "근로자 건강진단"], "a": 0, "x": "제38조는 별표 4의 작업을 할 때 사전조사·기록, 작업계획서 작성, 근로자에게 알릴 것을 요구합니다."}, {"q": "작업계획서와 위험성평가의 관계로 가장 알맞은 것은?", "o": ["서로 무관하다", "계획서의 위험요인은 위험성평가 결과와 연결되어야 한다", "위험성평가가 있으면 계획서는 필요 없다", "계획서는 사무실 보관용이다"], "a": 1, "x": "위험성평가에서 확인한 위험요인과 개선대책이 실제 작업계획에 반영되어야 현장에서 작동합니다."}, {"q": "작업 중 장비나 물질이 바뀌었을 때 옳은 행동은?", "o": ["계획대로 계속한다", "작업을 멈추고 위험성평가·작업계획을 다시 확인한다", "작업자에게만 알리고 진행한다", "보호구만 바꿔 착용한다"], "a": 1, "x": "변경은 기존 계획의 전제를 바꾸므로 멈추고 재평가하는 것이 원칙입니다. PSM 대상은 변경관리 절차를 따릅니다."}]}'::jsonb)
-on conflict (course_id, module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
-insert into public.hse_edu_modules (id, course_id, module_no, title, minutes, goal, content)
-values ('special16-m03', 'special16', 3, '밀폐공간 작업', 60, '밀폐공간의 정의와 적정공기 기준, 작업 프로그램·측정·감시·구조 원칙을 익힌다.', '{"goal": "밀폐공간의 정의와 적정공기 기준, 작업 프로그램·측정·감시·구조 원칙을 익힌다.", "sections": [{"h": "밀폐공간은 왜 위험한가", "p": ["밀폐공간은 산소결핍이나 유해가스로 질식·화재·폭발 위험이 있는 장소입니다(안전보건기준에 관한 규칙 제618조). 탱크, 반응기, 맨홀, 배관, 지하 피트, 저장조가 대표적입니다.", "산소결핍은 예고 없이 찾아옵니다. 산소가 18% 아래로 떨어지면 판단력이 흐려지고, 더 낮아지면 몇 초 만에 쓰러집니다. 쓰러진 동료를 구하려 들어간 구조자가 함께 사망하는 사고가 반복되는 이유입니다."]}, {"h": "적정공기 기준", "p": ["작업 전에 측정해야 하는 기준은 법에 정해져 있습니다. 이 수치를 모르면 측정 결과를 읽을 수 없습니다."], "list": ["산소 18% 이상 23.5% 미만", "이산화탄소 1.5% 미만", "일산화탄소 30ppm 미만", "황화수소 10ppm 미만"]}, {"h": "작업 프로그램과 사전 확인", "p": ["사업주는 밀폐공간 위치 파악, 유해·위험요인 파악, 사전 확인 절차, 안전보건교육·훈련을 포함한 작업 프로그램을 수립·시행해야 합니다(제619조). 작업 전에는 작업정보, 작업자 정보, 측정 결과, 누출 가능성, 보호구, 비상연락체계를 확인하고 작업 종료 시까지 출입구에 게시합니다.", "산소와 유해가스 농도는 작업 시작 전과 일시 중단 후 재시작할 때 측정합니다. 측정·평가 지식과 실무 경험이 있는 사람을 지정해야 하며, 부적합하면 환기하거나 공기호흡기·송기마스크를 지급합니다(제619조의2)."]}, {"h": "감시인과 구조 원칙", "p": ["작업 중에는 밀폐공간 외부에 감시인을 두고 상시 연락할 수 있는 설비를 갖춥니다(제623조). 감시인은 이상이 생기면 구조 요청 등 조치를 한 뒤 즉시 관리감독자에게 알립니다. 입·퇴장 시마다 인원을 확인합니다(제621조).", "사고 시 구조는 공기호흡기와 구조 장비를 갖춘 인원이 해야 합니다. 보호구 없이 들어가는 것은 구조가 아니라 추가 사망입니다. 119 신고를 먼저 하고, 가능한 한 밖에서 로프로 끌어내는 방법을 씁니다."]}], "summary": ["밀폐공간은 산소결핍·유해가스로 질식·폭발 위험이 있는 장소다", "적정공기: O2 18~23.5%, CO2 1.5% 미만, CO 30ppm 미만, H2S 10ppm 미만", "측정 → 환기 → 감시인 → 무보호구 구조 금지"], "cautions": ["측정값이 기준 안이어도 작업 중 발생하는 가스로 달라질 수 있어 연속 측정과 환기가 필요합니다."], "field": ["우리 사업장 밀폐공간 목록을 확인하고, 출입금지 표지와 감시인 지정 방법을 점검합니다."], "quiz": [{"q": "밀폐공간 적정공기 기준으로 옳은 것은?", "o": ["산소 16% 이상", "산소 18% 이상 23.5% 미만", "이산화탄소 5% 미만", "황화수소 50ppm 미만"], "a": 1, "x": "제618조의 적정공기는 산소 18% 이상 23.5% 미만, 이산화탄소 1.5% 미만, 일산화탄소 30ppm 미만, 황화수소 10ppm 미만입니다."}, {"q": "밀폐공간 작업 중 감시인의 역할로 옳은 것은?", "o": ["작업자와 함께 내부에서 작업한다", "외부에서 작업상황을 감시하고 이상 시 구조요청 후 관리감독자에게 알린다", "작업이 끝나면 바로 철수한다", "측정기를 보관한다"], "a": 1, "x": "제623조에 따라 감시인은 외부에 배치되어 작업상황을 감시하고, 이상 발생 시 구조요청 등 조치 후 즉시 관리감독자에게 알립니다."}, {"q": "밀폐공간에서 동료가 쓰러졌을 때 가장 먼저 할 일은?", "o": ["즉시 들어가 끌어낸다", "119에 신고하고 공기호흡기 등 구조 장비를 갖춘 뒤 구조한다", "환기를 하며 기다린다", "사진을 찍어 보고한다"], "a": 1, "x": "보호구 없이 들어가면 구조자까지 사망합니다. 신고 후 장비를 갖추고 구조하며, 가능하면 밖에서 로프로 끌어냅니다."}]}'::jsonb)
-on conflict (course_id, module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
-insert into public.hse_edu_modules (id, course_id, module_no, title, minutes, goal, content)
-values ('special16-m04', 'special16', 4, '화기·용접 작업과 화재위험작업', 60, '화기작업 전 준비, 불티 비산 방지, 가스용접장치 점검과 화재감시자 역할을 익힌다.', '{"goal": "화기작업 전 준비, 불티 비산 방지, 가스용접장치 점검과 화재감시자 역할을 익힌다.", "sections": [{"h": "불티는 눈에 보이는 곳보다 멀리 간다", "p": ["용접·용단의 불티는 작고 뜨거워 좁은 틈과 배관을 타고 내려가 몇 시간 뒤에 불을 붙이기도 합니다. 그래서 화기작업은 ''불을 쓰는 작업''이 아니라 ''불이 붙을 수 있는 모든 곳을 관리하는 작업''입니다.", "위험물이 있어 폭발·화재 우려가 있는 장소나 그 상부에서는 불꽃·아크를 발생시키는 기구를 사용할 수 없습니다(제239조). 부득이한 경우에는 작업허가와 방호조치가 먼저입니다."]}, {"h": "화재위험작업 시 준수사항", "p": ["환기가 충분하지 않은 장소에서 화재위험작업을 할 때는 산소 사용을 금지합니다. 산소는 불을 크게 만들 뿐 환기 효과가 없습니다.", "가연성 물질이 있는 장소에서는 작업절차 수립, 위험물 현황 파악, 방호조치와 소화기구 비치, 용접방화포 등 불티 비산 방지, 환기, 피난교육을 해야 합니다(제241조). 작업 전 확인과 조치를 마친 뒤에 시작합니다."]}, {"h": "가스용접장치 점검", "p": ["가스용접·용단 작업은 호스, 압력조정기, 취관, 안전기 상태에 사고가 좌우됩니다. 작업 전 비누 거품 등으로 가스 누출을 확인하고, 호스의 갈라짐·경화를 살피며, 역화방지장치를 확인합니다.", "용기는 전도되지 않게 세우고 밸브를 천천히 엽니다. 작업 후에는 밸브를 잠그고 호스의 잔류 가스를 빼낸 뒤 정리합니다."]}, {"h": "화재감시자와 작업 후 확인", "p": ["화기작업 동안에는 화재감시자를 배치해 불티가 떨어진 곳과 주변 가연물을 확인합니다. 소화기를 작업 위치에서 손 닿는 곳에 둡니다.", "작업이 끝났다고 끝이 아닙니다. 불티가 남지 않도록 뒤처리를 확실히 해야 하고(제245조), 작업 종료 후 일정 시간 현장을 지켜보며 연기·냄새·온도를 확인합니다."]}], "summary": ["화기작업은 불티 이동 경로와 가연물 관리가 핵심이다", "산소 사용 금지, 용접방화포·소화기·환기·피난교육이 기본", "작업 후 잔불 확인까지가 작업 범위다"], "cautions": ["밀폐공간·배관 내부 화기작업은 가스 측정과 작업허가가 함께 필요합니다."], "field": ["화기작업 허가서에 불티 비산 방지 조치와 작업 후 확인 시간을 항목으로 넣습니다."], "quiz": [{"q": "환기가 충분하지 않은 장소의 화재위험작업에서 금지되는 것은?", "o": ["용접방화포 사용", "산소 사용", "소화기 비치", "피난교육"], "a": 1, "x": "제241조는 환기가 충분하지 않은 장소에서 화재위험작업을 할 때 산소 사용을 금지합니다."}, {"q": "화재위험작업 전 조치로 옳지 않은 것은?", "o": ["가연물 현황 파악", "불티 비산 방지 조치", "소화기구 비치", "가연물을 그대로 두고 작업 속도를 높인다"], "a": 3, "x": "가연물 제거·차폐, 방호조치, 소화기구 비치, 환기, 피난교육이 필요합니다."}, {"q": "화기작업이 끝난 뒤 가장 중요한 확인은?", "o": ["작업 시간 기록", "불티가 남지 않았는지 뒤처리와 잔불 확인", "장비 반납", "작업자 교대"], "a": 1, "x": "제245조는 화기를 사용한 사람이 불티가 남지 않도록 뒤처리를 확실히 하도록 정합니다."}]}'::jsonb)
-on conflict (course_id, module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
-insert into public.hse_edu_modules (id, course_id, module_no, title, minutes, goal, content)
-values ('special16-m05', 'special16', 5, '고소작업·비계·사다리', 60, '떨어짐 위험의 3중 방호(작업발판·추락방호망·안전대)와 개구부 조치를 이해한다.', '{"goal": "떨어짐 위험의 3중 방호(작업발판·추락방호망·안전대)와 개구부 조치를 이해한다.", "sections": [{"h": "떨어짐은 가장 흔한 사망 원인이다", "p": ["2미터만 높아도 떨어지면 머리를 다칠 수 있습니다. 고소작업은 ''높은 곳에서 하는 일''이 아니라 ''떨어지면 죽을 수 있는 일''로 다뤄야 합니다.", "사업주는 추락 위험이 있는 장소에서 작업발판(비계 조립 등)을 설치해야 합니다. 곤란하면 추락방호망, 그마저 곤란하면 안전대 착용 등 조치를 해야 합니다(안전보건기준에 관한 규칙 제42조)."]}, {"h": "개구부와 안전난간", "p": ["작업발판·통로의 끝이나 개구부에는 안전난간·울타리·수직형 추락방호망·덮개를 충분한 강도로 설치합니다(제43조). 덮개는 뒤집히거나 떨어지지 않도록 고정해야 합니다.", "어두운 장소에서도 개구부임을 알아볼 수 있게 표시하고, 임시로 덮개를 열었으면 작업 후 즉시 원상 복구합니다. 열린 채 방치된 개구부는 다음 사람에게 함정이 됩니다."]}, {"h": "안전대와 부착설비", "p": ["안전대는 걸 곳이 있어야 의미가 있습니다. 높이 2미터 이상에서 안전대를 착용시킨 경우 안전하게 걸 수 있는 설비를 설치하고, 지지로프가 처지거나 풀리지 않게 조치합니다(제44조).", "안전대와 부속설비는 작업 시작 전에 이상 유무를 점검합니다. 훅의 변형, 벨트의 마모, 충격 흡수장치 작동 여부를 확인하고, 한 번 충격을 받은 안전대는 교체합니다."]}, {"h": "비계·사다리·고소작업대", "p": ["비계는 조립·해체 자체가 별표 5의 특별교육 대상 작업입니다(제26호). 작업발판 고정, 벽 연결재, 난간과 발끝막이판을 확인하고, 조립·해체 중에는 접근을 통제합니다.", "사다리는 1:4 각도로 세우고 상단을 고정하며, 두 손으로 오르내릴 수 있게 공구는 가방에 넣습니다. 고소작업대는 수평을 유지하고 아웃트리거를 확실히 설치하며, 작업대에서 몸을 밖으로 내밀지 않습니다."]}], "summary": ["작업발판 → 추락방호망 → 안전대 순으로 방호를 겹친다", "개구부 덮개 고정과 표시, 작업 후 원상 복구", "안전대는 걸 곳과 사전 점검이 함께 있어야 작동한다"], "cautions": ["비계·고소작업대의 구조 기준과 설치 조건은 기종·높이별로 다르므로 현장 기준을 확인하세요."], "field": ["오늘 고소작업의 추락 방호 3단계를 확인하고, 안전대 부착설비 위치를 작업자에게 설명합니다."], "quiz": [{"q": "추락 방지 조치의 우선순위로 옳은 것은?", "o": ["안전대 → 추락방호망 → 작업발판", "작업발판 → 추락방호망 → 안전대", "추락방호망 → 안전대 → 작업발판", "보호구만 착용"], "a": 1, "x": "제42조는 작업발판 설치를 우선하고, 곤란하면 추락방호망, 그마저 곤란하면 안전대 착용 등의 순서로 정합니다."}, {"q": "개구부 덮개 설치 시 유의사항으로 옳은 것은?", "o": ["뒤집히거나 떨어지지 않게 고정한다", "가볍게 얹어 둔다", "표시하지 않는다", "작업 중에는 열어 둔다"], "a": 0, "x": "제43조는 충분한 강도로 튼튼하게 설치하고 덮개가 뒤집히거나 떨어지지 않도록 할 것을 요구합니다."}, {"q": "안전대 사용 전 점검 항목이 아닌 것은?", "o": ["훅의 변형", "벨트의 마모", "충격 흡수장치 상태", "안전대의 색상 선호도"], "a": 3, "x": "훅·벨트·로프·충격 흡수장치 등 기능에 영향을 주는 부분을 점검합니다. 색상은 안전 성능과 무관합니다."}]}'::jsonb)
-on conflict (course_id, module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
-insert into public.hse_edu_modules (id, course_id, module_no, title, minutes, goal, content)
-values ('special16-m06', 'special16', 6, '중량물 취급과 크레인·양중기', 60, '양중기 정격하중·달기구 안전계수와 신호·유도 원칙을 이해한다.', '{"goal": "양중기 정격하중·달기구 안전계수와 신호·유도 원칙을 이해한다.", "sections": [{"h": "매다는 순간이 가장 위험하다", "p": ["중량물이 바닥을 떠나는 순간 하중이 가장 크게 걸립니다. 양중기는 정격하중, 운전속도, 경고표시를 운전자와 작업자가 보기 쉬운 곳에 표시해야 하고(제133조), 적재하중을 초과해 사용할 수 없습니다(제135조).", "무게를 모르는 화물은 반드시 확인합니다. 무게 추정이 틀리면 와이어로프가 끊어지거나 크레인이 전도됩니다."]}, {"h": "달기구와 안전계수", "p": ["달기구의 안전계수는 절단하중을 최대 하중으로 나눈 값입니다. 근로자가 타는 운반구를 지지하는 와이어로프·체인은 10 이상, 화물 하중을 직접 지지하는 와이어로프·체인은 5 이상, 훅·샤클·클램프·리프팅 빔은 3 이상이어야 합니다(제163조).", "최대허용하중 표식이 견고하게 붙은 달기구만 사용하고, 꼬임·단선·변형이 있는 로프는 폐기합니다. 슬링 각도가 벌어질수록 각 로프에 걸리는 힘은 커집니다."]}, {"h": "신호와 유도", "p": ["운전자와 신호수는 같은 신호 체계를 써야 합니다. 신호는 한 사람만 하도록 정하고, 불명확하면 멈춥니다. 타워크레인 신호업무는 별표 5 제39호의 특별교육 대상 작업입니다.", "차량계 하역운반기계가 넘어지거나 굴러떨어질 우려가 있으면 유도자를 배치하고 지반 침하·갓길 붕괴를 방지합니다(제171조). 하역 중인 화물이나 기계에 접촉될 우려가 있는 곳에는 근로자를 출입시키지 않습니다(제172조)."]}, {"h": "작업 반경 통제와 줄걸이", "p": ["양중 작업 반경 아래에는 사람이 서지 않습니다. 인양 중에는 화물 아래를 통과하지 않고, 화물에 손을 대어 방향을 잡지 않습니다. 필요한 경우 유도 로프를 사용합니다.", "줄걸이는 날카로운 모서리에 보호재를 대고, 화물의 무게중심을 확인해 매답니다. 작업 전 인양 높이를 낮게 시작해 균형을 확인한 뒤 올립니다."]}], "summary": ["정격하중·허용하중을 넘기지 않고 무게를 먼저 확인한다", "달기구 안전계수와 표식을 확인하고 손상품은 폐기한다", "신호는 한 사람, 작업 반경 아래 출입 금지"], "cautions": ["양중기 종류별 검사 주기와 정격하중은 장비별로 다릅니다. 장비 명판과 검사 기록을 확인하세요."], "field": ["사용하는 크레인 1대의 정격하중 표시와 달기구 표식을 확인하고 사진으로 남깁니다."], "quiz": [{"q": "화물 하중을 직접 지지하는 와이어로프의 최소 안전계수는?", "o": ["3 이상", "4 이상", "5 이상", "10 이상"], "a": 2, "x": "제163조에 따라 화물 하중을 직접 지지하는 와이어로프·체인은 5 이상, 근로자 탑승 운반구 지지용은 10 이상입니다."}, {"q": "양중 작업 중 옳지 않은 행동은?", "o": ["작업 반경 아래 출입을 통제한다", "무게를 확인한 뒤 인양한다", "화물이 흔들리지 않게 손으로 직접 잡는다", "신호수를 한 사람으로 정한다"], "a": 2, "x": "인양 중 화물에 직접 손을 대면 끼임·충돌 위험이 있습니다. 유도 로프를 사용해야 합니다."}, {"q": "양중기에 반드시 표시해야 하는 것은?", "o": ["정격하중·운전속도·경고표시", "제조사 로고", "구매 가격", "운전자 취미"], "a": 0, "x": "제133조는 양중기와 달기구의 정격하중, 운전속도, 경고표시를 보기 쉬운 곳에 부착하도록 정합니다."}]}'::jsonb)
-on conflict (course_id, module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
-insert into public.hse_edu_modules (id, course_id, module_no, title, minutes, goal, content)
-values ('special16-m07', 'special16', 7, '지게차·차량계 하역운반기계', 60, '지게차의 허용하중·안정성·후방 확인과 작업장 통제 원칙을 익힌다.', '{"goal": "지게차의 허용하중·안정성·후방 확인과 작업장 통제 원칙을 익힌다.", "sections": [{"h": "전도의 시작은 무게중심", "p": ["지게차 사고의 대부분은 전도입니다. 허용하중을 넘기거나, 화물을 높이 든 채 회전하거나, 경사로에서 날카롭게 꺾을 때 무게중심이 밖으로 나갑니다.", "허용하중은 구조·재료와 포크·램 등 적재장치의 화물 중심 위치에 따라 달라집니다(제178조). 명판에 적힌 하중은 화물 중심 거리에 따른 값이므로, 긴 자재는 실제 허용하중이 줄어듭니다."]}, {"h": "장비에 갖춰야 할 것", "p": ["전조등·후미등이 없는 지게차는 조명이 확보된 장소가 아니면 사용할 수 없고, 근로자와 충돌 위험이 있으면 후진경보기·경광등이나 후방감지기를 설치합니다(제179조).", "헤드가드(제180조), 백레스트(제181조), 좌석 안전띠(제183조)는 기본입니다. 팔레트·스키드는 강도가 충분하고 손상·변형이 없어야 합니다(제182조)."]}, {"h": "운행과 하역", "p": ["작업장 지형·지반에 맞는 제한속도를 정하고 운전자는 이를 지킵니다(제98조). 운전자가 자리를 비울 때는 포크를 가장 낮게 내리고 원동기를 정지하며 브레이크를 확실히 겁니다(제99조).", "화물은 한쪽으로 치우치지 않게 싣고 운전자 시야를 가리지 않도록 적재합니다(제173조). 시야가 가리면 후진으로 서행합니다."]}, {"h": "사람과 장비의 분리", "p": ["지게차 작업 구역과 보행 통로를 구분하고, 모서리와 출입구에는 거울·표지를 둡니다. 보행자는 지게차 운전자의 사각지대를 피하고, 운전자와 눈을 맞춘 뒤 통과합니다.", "수리나 부속장치 장착·해체 작업은 작업지휘자를 지정해 순서를 정하고, 안전지지대·안전블록 사용을 점검합니다(제176조). 유압으로 든 상태에서 아래에 들어가지 않습니다."]}], "summary": ["지게차 전도는 허용하중·높이 든 화물·급회전에서 시작된다", "후진경보기·헤드가드·안전띠 등 기본 장비를 확인한다", "보행 통로와 작업 구역을 분리한다"], "cautions": ["지게차 허용하중은 화물 중심 거리에 따라 달라집니다. 장비 명판의 하중표를 확인하세요."], "field": ["지게차 작업 구역의 보행 동선과 사각지대를 확인하고, 거울·표지 위치를 조정합니다."], "quiz": [{"q": "지게차 운전자가 운전위치를 이탈할 때 조치로 옳은 것은?", "o": ["포크를 높이 든 채로 둔다", "포크를 가장 낮게 내리고 원동기를 정지한다", "시동을 켜 두고 내린다", "화물을 든 채 브레이크만 건다"], "a": 1, "x": "제99조에 따라 포크 등을 가장 낮은 위치에 내리고 원동기를 정지하며 브레이크를 걸어야 합니다."}, {"q": "지게차에 반드시 갖춰야 하는 것으로 옳지 않은 것은?", "o": ["헤드가드", "백레스트", "좌석 안전띠", "에어컨"], "a": 3, "x": "헤드가드, 백레스트, 좌석 안전띠, 전조등·후미등 등은 안전 기준이며 에어컨은 해당하지 않습니다."}, {"q": "지게차 허용하중에 대한 설명으로 옳은 것은?", "o": ["항상 명판의 숫자와 같다", "화물 중심 위치와 적재장치에 따라 달라진다", "운전자 체중에 따라 달라진다", "작업장 바닥 색에 따라 달라진다"], "a": 1, "x": "제178조의 허용하중은 구조·재료와 포크·램 등 적재장치의 화물 중심 위치에 따라 달라집니다."}]}'::jsonb)
-on conflict (course_id, module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
-insert into public.hse_edu_modules (id, course_id, module_no, title, minutes, goal, content)
-values ('special16-m08', 'special16', 8, '화학설비와 유해화학물질 취급', 60, '화학설비의 압력·누출 위험과 유해물질 취급 시 격리·환기·보호구 원칙을 익힌다.', '{"goal": "화학설비의 압력·누출 위험과 유해물질 취급 시 격리·환기·보호구 원칙을 익힌다.", "sections": [{"h": "화학설비 사고는 한 번에 크다", "p": ["화학설비는 압력과 온도, 인화성과 독성이 함께 있는 장소입니다. 작은 누출이 화재·폭발·중독으로 번지고, 주변 작업자까지 피해를 입습니다.", "공정안전보고서(PSM) 대상 설비는 공정안전자료, 위험성평가, 안전운전계획, 비상조치계획을 갖추고 변경관리를 해야 합니다(제44조, 시행령 제44조)."]}, {"h": "압력과 누출을 다루는 기본", "p": ["압력용기와 배관은 안전밸브·파열판으로 과압을 방출합니다(제261조·제262조). 안전밸브가 막히거나 파열판이 오염되면 보호 기능이 사라지므로 검사·청소 주기를 지킵니다.", "인화성 물질을 취급하는 장소는 폭발위험장소로 설정·관리하고(제230조), 그 안에서 쓰는 전기기기는 방폭구조를 선정합니다(제311조)."]}, {"h": "유해물질 취급의 3원칙", "p": ["유해화학물질은 격리, 환기, 보호구 순으로 다룹니다. 먼저 다른 곳에 두고, 밀폐·국소배기로 노출을 줄이고, 그래도 남는 노출은 보호구로 막습니다.", "허가 또는 관리대상 유해물질 취급 작업은 별표 5 제35호의 특별교육 대상입니다. 물질별 취급 기준과 관리 대상 여부를 MSDS와 규정에서 확인합니다."]}, {"h": "누출 시 행동", "p": ["누출을 발견하면 즉시 상부 보고와 경보, 주변 작업 중지, 점화원 제거 순으로 움직입니다. 바람을 등지고 대피하며, 무단으로 밸브를 조작하지 않습니다.", "초기 대응은 교육받은 인원이 보호구를 착용하고 실시합니다. 확산 방지를 위해 방유제·흡착재를 쓰고, 하수구·배수로 유입을 막습니다. 물질을 모르면 만지지 않고 분석·확인을 먼저 합니다."]}], "summary": ["화학설비는 압력·온도·인화성·독성이 겹치는 위험 구역이다", "격리 → 환기·국소배기 → 보호구 순으로 노출을 줄인다", "누출 시 점화원 제거·대피·상부 보고, 무단 밸브 조작 금지"], "cautions": ["물질별 취급·저장 기준과 규정량은 물질마다 다릅니다. MSDS와 사내 화학물질 목록을 확인하세요."], "field": ["우리 공정의 유해화학물질 1종을 골라 격리·환기·보호구 조치를 점검표로 만듭니다."], "quiz": [{"q": "유해화학물질 노출을 줄이는 우선순위로 가장 알맞은 것은?", "o": ["보호구 → 환기 → 격리", "격리 → 환기·국소배기 → 보호구", "환기 → 보호구 → 격리", "보호구만 착용"], "a": 1, "x": "위험요인을 없애거나 격리하는 것이 우선이고, 공학적 환기, 마지막으로 보호구를 사용합니다."}, {"q": "화학물질 누출을 발견했을 때 옳지 않은 행동은?", "o": ["점화원을 제거한다", "주변 작업을 중지하고 대피한다", "혼자 밸브를 조작해 막는다", "상부에 보고한다"], "a": 2, "x": "교육받지 않은 인원이 무단으로 밸브를 조작하면 피해가 커질 수 있습니다. 보고와 대피, 통제가 우선입니다."}, {"q": "인화성 물질 취급 장소의 전기기기 선정 기준은?", "o": ["가격이 저렴한 것", "방폭구조 전기기계·기구", "소형 경량 제품", "무선 제품"], "a": 1, "x": "제311조에 따라 폭발위험장소에서는 해당 증기·가스·분진에 적합한 방폭성능을 가진 방폭구조 기기를 사용해야 합니다."}]}'::jsonb)
-on conflict (course_id, module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
-insert into public.hse_edu_modules (id, course_id, module_no, title, minutes, goal, content)
-values ('special16-m09', 'special16', 9, '전기 작업과 감전·방폭', 60, '감전 경로와 전원 차단·검전·접지 원칙, 폭발위험장소의 방폭 개념을 이해한다.', '{"goal": "감전 경로와 전원 차단·검전·접지 원칙, 폭발위험장소의 방폭 개념을 이해한다.", "sections": [{"h": "감전은 심장을 멈춘다", "p": ["감전은 전기가 몸을 통과할 때 발생합니다. 손에서 발로 흐르면 심장을 지나므로 낮은 전압에서도 치명적일 수 있습니다. 젖은 손, 땀에 젖은 작업복, 철제 구조물 위 작업은 위험을 크게 높입니다.", "감전 위험 작업에는 절연용 보호구를 사용해야 합니다(안전보건기준에 관한 규칙 제32조). 절연장갑은 사용 전에 구멍·균열을 확인하고, 젖은 상태로 사용하지 않습니다."]}, {"h": "전원 차단과 검전", "p": ["전기 작업 전에는 반드시 차단기의 전원을 끄고 잠금·표지를 합니다. 그리고 ''껐다''는 사실이 아니라 ''전압이 없다''는 사실을 검전기로 확인합니다.", "검전기는 사용 전 정상 작동을 확인하고, 작업 구간의 모든 상을 확인합니다. 잔류 전하가 남을 수 있는 콘덴서·케이블은 방전 조치를 합니다. 다른 사람이 투입할 수 없도록 잠금과 표지, 담당자 지정을 함께 합니다."]}, {"h": "폭발위험장소와 방폭", "p": ["인화성 액체의 증기, 인화성 가스, 인화성 고체를 취급하는 장소는 폭발위험장소로 설정하고 구분도를 작성·관리합니다(제230조).", "그 장소에서 쓰는 전기기계·기구는 해당 증기·가스·분진에 적합한 방폭성능을 가진 것을 선정하고 정상 작동하도록 유지·관리해야 합니다(제311조). 휴대전화·손전등·무선 장비도 방폭 인증 여부를 확인합니다."]}, {"h": "설비와 배선 점검", "p": ["임시 배선과 연장선은 통행로를 가로지르지 않게 하고, 피복 손상과 젖은 콘센트를 확인합니다. 분전반 앞에는 물건을 쌓지 않습니다.", "이상한 냄새·소리·열이 나면 전원을 차단하고 보고합니다. 전기 설비 수리는 자격·권한이 있는 사람만 수행합니다."]}], "summary": ["감전은 전류 경로가 심장을 지나면 치명적이다", "전원 차단 → 잠금·표지 → 검전 확인 순서를 지킨다", "폭발위험장소에서는 방폭 인증 기기만 사용한다"], "cautions": ["전기 설비의 시설·점검 기준은 전기안전관리법 등 다른 법령과 함께 적용됩니다. 자격·권한 범위를 확인하세요."], "field": ["우리 구역 분전반 앞 적치물과 연장선 피복 상태를 확인합니다."], "quiz": [{"q": "전기 작업 전 올바른 순서는?", "o": ["검전 → 전원 차단 → 잠금", "전원 차단 → 잠금·표지 → 검전", "잠금 → 검전 → 전원 차단", "전원을 켜 둔 채 절연장갑만 착용"], "a": 1, "x": "차단 후 잠금·표지로 재투입을 막고, 검전기로 무전압을 확인한 뒤 작업합니다."}, {"q": "폭발위험장소에서 사용할 수 있는 전기기기는?", "o": ["가장 밝은 조명", "방폭구조 전기기계·기구", "무선 충전식 조명", "가정용 멀티탭"], "a": 1, "x": "제311조에 따라 해당 증기·가스·분진에 적합한 방폭성능을 가진 방폭구조 기기를 사용해야 합니다."}, {"q": "절연장갑 사용 전 확인 사항으로 옳은 것은?", "o": ["색상이 마음에 드는지", "구멍·균열과 젖은 상태 여부", "제조사 광고 문구", "장갑 두께만 확인"], "a": 1, "x": "절연 보호구는 미세한 구멍도 감전으로 이어지므로 사용 전 손상과 습기를 확인합니다."}]}'::jsonb)
-on conflict (course_id, module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
-insert into public.hse_edu_modules (id, course_id, module_no, title, minutes, goal, content)
-values ('special16-m10', 'special16', 10, '굴착·흙막이와 붕괴 예방', 60, '굴착면 붕괴의 원인과 사전조사·지보공·출입 통제 원칙을 이해한다.', '{"goal": "굴착면 붕괴의 원인과 사전조사·지보공·출입 통제 원칙을 이해한다.", "sections": [{"h": "흙은 갑자기 무너진다", "p": ["굴착면 붕괴는 예고 없이 일어나고, 흙의 무게가 커서 짧은 시간에 매몰됩니다. 지하수, 인접 구조물, 진동, 쌓아 둔 토사가 붕괴를 앞당깁니다.", "굴착 작업도 사전조사와 작업계획서가 필요한 고위험 작업입니다(안전보건기준에 관한 규칙 제38조). 지형·지반 상태, 지하매설물, 인접 구조물을 미리 확인합니다."]}, {"h": "기울기와 지보공", "p": ["굴착면은 흙의 종류와 함수 상태에 맞는 기울기로 유지하거나 흙막이 지보공을 설치해야 합니다. 구체적인 기울기·지보공 기준은 지반 조건과 설계도에 따라 달라지므로 현장 설계 기준과 최신 규정을 확인해야 합니다.", "지보공은 설치 상태를 매일 점검합니다. 버팀대 변형, 흙막이판 이완, 배수 불량을 확인하고, 이상이 있으면 작업을 멈추고 보강합니다."]}, {"h": "매설물과 인접 구조물", "p": ["굴착 전 지하매설물(전력·가스·수도·통신) 도면을 확인하고, 필요하면 탐지·시굴로 위치를 확인합니다. 매설물을 건드리면 감전·가스 누출·단수로 이어집니다.", "인접 건물·옹벽·도로에 균열이 생기면 즉시 보고합니다. 굴착 깊이에 따라 계측(침하·변위)을 하고, 계측값이 기준을 넘으면 작업을 중지합니다."]}, {"h": "출입 통제와 매몰 대응", "p": ["굴착면 상부 가장자리에는 토사·자재를 쌓지 않고, 낙하물 방지와 출입 금지 조치를 합니다. 굴착기 작업 반경에는 사람이 들어가지 않습니다.", "매몰 사고 시 무리하게 흙을 파내면 2차 붕괴가 일어납니다. 119 신고 후 구조대에 위치와 매몰 상태를 알리고, 가능한 범위에서 산소 공급과 안전한 지지 조치를 합니다."]}], "summary": ["굴착은 사전조사·작업계획서·지보공 점검이 기본이다", "매설물 도면 확인과 계측값 감시로 붕괴를 조기에 잡는다", "매몰 시 2차 붕괴 방지가 구조보다 먼저다"], "cautions": ["굴착면 기울기와 지보공 기준은 지반·깊이별로 다릅니다. 현장 설계도와 최신 기준 확인이 필요합니다."], "field": ["굴착 예정 구간의 지하매설물 도면과 지보공 점검표를 작업 전에 확인합니다."], "quiz": [{"q": "굴착 작업 전 확인해야 할 사항이 아닌 것은?", "o": ["지형·지반 상태", "지하매설물 위치", "인접 구조물 상태", "현장 식당 메뉴"], "a": 3, "x": "제38조의 사전조사 항목은 작업·지형·지반 상태이며, 매설물과 인접 구조물 확인도 함께 필요합니다."}, {"q": "굴착면 붕괴 위험을 높이는 요인은?", "o": ["지하수 유입과 진동", "배수 처리", "지보공 설치", "출입 통제"], "a": 0, "x": "지하수, 진동, 상부 적재 토사는 굴착면 붕괴를 앞당기는 대표 요인입니다."}, {"q": "매몰 사고 발생 시 가장 알맞은 행동은?", "o": ["혼자 흙을 빠르게 파낸다", "119에 신고하고 2차 붕괴를 막으며 구조대에 정보를 전달한다", "굴착기를 바로 투입한다", "기다리기만 한다"], "a": 1, "x": "무리한 굴착은 2차 붕괴를 부릅니다. 신고 후 안전한 지지와 정보 전달이 우선입니다."}]}'::jsonb)
-on conflict (course_id, module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
-insert into public.hse_edu_modules (id, course_id, module_no, title, minutes, goal, content)
-values ('special16-m11', 'special16', 11, '기계·로봇 설비 정비와 LOTO', 60, '정비·청소 시 운전정지와 에너지 차단(LOTO), 로봇 작업의 위험 구역 통제를 이해한다.', '{"goal": "정비·청소 시 운전정지와 에너지 차단(LOTO), 로봇 작업의 위험 구역 통제를 이해한다.", "sections": [{"h": "정비 사고의 절반은 ''잠깐''에서 온다", "p": ["막힌 것을 빼내려고 손을 넣는 순간, 센서가 오작동으로 설비가 기동하는 순간에 손가락과 팔이 다칩니다. 정비·청소·급유·검사·수리·교체·조정 작업에서는 운전을 정지하고 방호조치를 해야 합니다(제92조).", "동력으로 작동되는 기계에는 스위치·클러치 같은 동력차단장치를 설치하고, 절단·압축·타발·굽힘 가공 기계는 작업 위치를 옮기지 않고 조작할 수 있는 곳에 둡니다(제88조)."]}, {"h": "LOTO 6단계", "p": ["LOTO는 에너지를 잠그고 표지하는 절차입니다. 순서를 건너뛰면 잔류 에너지나 다른 사람의 재투입으로 사고가 납니다."], "list": ["작업 범위와 관련 에너지(전기·압축공기·유압·스팀·중력) 확인", "정상 정지 후 전원 차단", "개인 잠금장치와 표지 부착(열쇠는 본인 관리)", "잔류 에너지 방출·방전, 압력 빼기, 하강 부품 지지", "무전압·무압력 확인(검전·압력계)", "작업 완료 후 인원·공구 확인, 잠금 해제, 시운전"]}, {"h": "로봇 작업의 위험 구역", "p": ["산업용 로봇은 정해진 동작을 반복하므로 사람이 예측하고 피할 수 있다고 생각하기 쉽습니다. 그러나 센서 오인식, 티칭 오류, 안전펜스 해제로 사람과 로봇이 같은 공간에 들어오면 사고가 납니다.", "로봇 작업은 별표 5 제36호의 특별교육 대상입니다. 안전펜스, 인터록, 비상정지, 교시(티칭) 시 저속 모드와 조작 권한 관리가 기본입니다."]}, {"h": "설비 개조와 방호장치", "p": ["생산성을 위해 방호장치를 떼거나 센서를 무력화하면 그 순간 설비는 보호 기능을 잃습니다. 방호장치는 해체·사용 정지할 수 없고, 수리·조정 후 즉시 복구해야 합니다(제93조).", "개조가 필요하면 변경관리 절차를 거쳐 위험성평가를 다시 합니다. 현장의 임시 개조가 쌓이면 설비 도면과 실제가 달라집니다."]}], "summary": ["정비·청소 전 운전정지와 에너지 차단이 원칙이다", "LOTO는 확인·차단·잠금·방출·검증·해제 순서로 한다", "로봇은 안전펜스·인터록·비상정지를 무력화하지 않는다"], "cautions": ["설비별 에너지원과 잠금 지점은 도면으로 확인해야 합니다. 감압·방전 없이 잠금만 하면 잔류 에너지가 남습니다."], "field": ["우리 설비 1대의 에너지원 목록과 잠금 지점을 사진으로 기록하고 작업대에 붙입니다."], "quiz": [{"q": "LOTO 절차에서 빠지면 안 되는 단계는?", "o": ["잔류 에너지 방출과 무전압·무압력 확인", "작업자 교대", "작업 시간 기록", "공구 구매"], "a": 0, "x": "차단·잠금만으로는 잔류 에너지가 남을 수 있어 방출과 확인이 반드시 필요합니다."}, {"q": "방호장치를 떼야 하는 수리 작업 후 조치는?", "o": ["그대로 둔다", "작업을 마치면 즉시 정상 기능을 발휘하도록 복구한다", "다음 교대자에게 미룬다", "센서를 무력화한다"], "a": 1, "x": "제93조는 수리·조정·교체를 예외로 두되 작업 후 즉시 정상 기능을 발휘하도록 정합니다."}, {"q": "로봇 작업에서 가장 위험한 행동은?", "o": ["안전펜스 안에서 인터록을 해제하고 작업한다", "비상정지 위치를 확인한다", "교시 시 저속 모드로 운전한다", "조작 권한자를 지정한다"], "a": 0, "x": "인터록 해제와 안전펜스 내부 진입은 충돌·협착 사고의 직접 원인이 됩니다."}]}'::jsonb)
-on conflict (course_id, module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
-insert into public.hse_edu_modules (id, course_id, module_no, title, minutes, goal, content)
-values ('special16-m12', 'special16', 12, '석면·분진 작업', 60, '석면과 분진의 건강장해, 사전조사·습식 작업·보호구 원칙을 이해한다.', '{"goal": "석면과 분진의 건강장해, 사전조사·습식 작업·보호구 원칙을 이해한다.", "sections": [{"h": "보이지 않는 입자가 폐에 남는다", "p": ["석면과 미세 분진은 눈에 보이지 않고, 한 번 폐에 들어가면 오래 남습니다. 석면 노출은 수십 년 뒤 폐암·중피종으로 나타나기 때문에 ''오늘 괜찮았다''로 판단할 수 없습니다.", "석면해체·제거 작업은 별표 5 제37호의 특별교육 대상입니다. 건축물 해체·개보수 전에는 석면 조사 결과를 확인하고, 함유 자재가 있으면 해체·제거 절차를 따릅니다."]}, {"h": "분진 발생을 줄이는 방법", "p": ["분진 작업장에는 밀폐설비나 국소배기장치를 설치해야 합니다(제607조). 후드가 발생원에서 멀면 효과가 급감하므로 위치와 제어풍속을 확인합니다.", "물을 뿌리는 습식 작업, 절단·연마 시 집진기 사용, 바닥 청소 시 진공청소기 사용이 기본입니다. 압축공기로 분진을 불어내면 오히려 전체 공간을 오염시킵니다."]}, {"h": "보호구와 작업 구역", "p": ["분진 농도와 입자 크기에 맞는 방진마스크를 밀착 착용합니다. 수염이 있으면 밀착이 어려워질 수 있어 면체 밀착도를 확인합니다.", "작업 구역은 비닐·차폐로 구획하고 관계자 외 출입을 막습니다. 작업복에 붙은 분진이 다른 구역으로 옮겨가지 않도록 작업복을 따로 두고, 작업 후 세척·샤워를 합니다."]}, {"h": "폐기물 처리", "p": ["석면 함유 폐기물은 일반 폐기물과 섞지 않고 지정 용기에 밀봉해 보관·운반합니다. 표시와 인계 기록을 남깁니다.", "분진·슬러지도 지정 폐기물로 분리합니다. 처리 경로를 모르면 임의로 버리지 말고 환경·안전 담당자에게 확인합니다."]}], "summary": ["석면·분진은 수십 년 뒤 건강장해로 나타난다", "밀폐·국소배기·습식 작업이 우선, 방진마스크는 밀착이 핵심", "폐기물은 지정 용기·표시·기록으로 처리한다"], "cautions": ["석면 조사·해체 기준과 폐기물 처리 방법은 관련 법령에 따라 달라집니다. 사내 절차와 최신 기준을 확인하세요."], "field": ["석면 의심 자재가 있는 구역의 조사 결과 표시와 출입 통제 상태를 확인합니다."], "quiz": [{"q": "분진 작업장에서 가장 우선하는 조치는?", "o": ["방진마스크만 착용", "밀폐설비·국소배기장치 설치", "작업 시간 연장", "압축공기로 분진 제거"], "a": 1, "x": "제607조는 분진 작업 실내작업장에 밀폐설비나 국소배기장치를 설치하도록 정합니다."}, {"q": "석면 노출의 특징으로 옳은 것은?", "o": ["즉시 증상이 나타난다", "수십 년 뒤 폐암·중피종 등으로 나타날 수 있다", "물로 씻으면 완전히 제거된다", "냄새로 확인할 수 있다"], "a": 1, "x": "석면 관련 질환은 잠복기가 길어 장기간 추적이 필요합니다."}, {"q": "방진마스크 착용 시 가장 중요한 것은?", "o": ["색상", "얼굴 밀착도", "브랜드", "착용 시간"], "a": 1, "x": "면체와 얼굴 사이 틈으로 입자가 들어오므로 밀착도 확인이 핵심입니다."}]}'::jsonb)
-on conflict (course_id, module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
-insert into public.hse_edu_modules (id, course_id, module_no, title, minutes, goal, content)
-values ('special16-m13', 'special16', 13, '타워크레인 신호·양중 작업', 60, '타워크레인 신호 체계와 양중물 위험, 지반·풍압 조건을 이해한다.', '{"goal": "타워크레인 신호 체계와 양중물 위험, 지반·풍압 조건을 이해한다.", "sections": [{"h": "신호 한 번이 사고를 가른다", "p": ["타워크레인은 운전자가 화물과 주변을 동시에 볼 수 없습니다. 신호수는 운전자의 눈이 되어 정확한 동작과 위치를 전달합니다.", "타워크레인을 사용하는 작업의 신호업무는 별표 5 제39호의 특별교육 대상입니다. 일용·1주 이하 기간제근로자도 이 작업은 8시간 교육을 받아야 합니다."]}, {"h": "정해진 신호만 쓴다", "p": ["손신호, 깃발, 무전 등 사업장에서 정한 신호 체계를 작업 전에 맞춥니다. 신호는 한 사람만 하도록 정하고, 여러 사람이 동시에 신호하면 운전자는 멈춥니다.", "무전 사용 시 호출 부호와 위치를 정확히 말하고, ''조금'', ''천천히'' 같은 모호한 표현 대신 거리와 방향으로 지시합니다. 통신이 끊기면 작업을 중지합니다."]}, {"h": "인양물과 낙하·충돌", "p": ["인양물이 적재될 지반의 조건과 인양하중, 풍압이 인양물과 타워크레인에 미치는 영향을 확인해야 합니다. 바람이 강하면 인양 면적이 큰 자재는 더 위험해집니다.", "인양물 아래와 이동 경로 아래에는 사람이 서지 않습니다. 낙하물 방지망과 출입 통제, 유도 로프 사용이 기본입니다."]}, {"h": "설치·해체와 일상 점검", "p": ["타워크레인의 설치(상승 포함)·해체 작업도 특별교육 대상입니다. 설치·해체는 정해진 절차와 작업지휘자 지휘 아래에서만 합니다.", "운전 전에는 브레이크, 권과방지장치, 과부하방지장치, 와이어로프 상태를 확인합니다. 이상이 있으면 운전을 시작하지 않습니다."]}], "summary": ["타워크레인 신호업무는 8시간 특별교육 대상이다", "신호는 한 사람, 모호한 표현 대신 거리와 방향으로 전달한다", "인양 경로 아래 출입 통제, 지반·풍압 조건 확인"], "cautions": ["신호 방식과 설치·해체 절차는 장비 형식과 사업장 규정에 따릅니다. 작업지휘자 지시를 확인하세요."], "field": ["타워크레인 신호수와 운전자가 쓰는 신호 체계를 작업 전에 함께 확인합니다."], "quiz": [{"q": "타워크레인 신호업무의 교육 시간 기준은?", "o": ["1시간", "2시간", "8시간", "16시간"], "a": 2, "x": "별표 5 제39호의 타워크레인 신호업무는 일용·1주 이하 기간제도 8시간 교육을 받아야 합니다."}, {"q": "신호수가 여러 명일 때 운전자의 올바른 행동은?", "o": ["가장 가까운 사람의 신호를 따른다", "작업을 멈추고 신호 체계를 정리한다", "큰 소리로 지시한다", "무시하고 계속 운전한다"], "a": 1, "x": "신호가 엇갈리면 사고로 이어지므로 작업을 멈추고 신호수를 한 사람으로 정해야 합니다."}, {"q": "타워크레인 인양 전 확인 사항이 아닌 것은?", "o": ["인양물이 적재될 지반 조건", "인양하중과 풍압", "인양 경로 아래 출입 통제", "운전자의 취미"], "a": 3, "x": "지반 조건, 하중, 풍압, 낙하·충돌 위험을 확인해야 합니다."}]}'::jsonb)
-on conflict (course_id, module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
-insert into public.hse_edu_modules (id, course_id, module_no, title, minutes, goal, content)
-values ('special16-m14', 'special16', 14, '화재·폭발·질식 비상대응과 구조', 60, '비상 유형별 초기 대응, 대피·집결, 구조 요청 절차를 익힌다.', '{"goal": "비상 유형별 초기 대응, 대피·집결, 구조 요청 절차를 익힌다.", "sections": [{"h": "비상은 유형별로 대응이 다르다", "p": ["화재, 폭발, 가스 누출, 질식, 붕괴는 대응 순서가 다릅니다. 하지만 공통 원칙은 사람 대피, 2차 위험 차단, 신고, 인원 확인입니다.", "비상 시 어디로, 누구에게, 무엇을 보고할지 미리 정해 두지 않으면 현장은 소리만 커집니다. 작업 전 TBM에서 비상 시 행동을 한 번 더 확인합니다."]}, {"h": "화재·폭발", "p": ["초기 화재는 소화기로 진압할 수 있지만, 연기가 차거나 불길이 커지면 즉시 대피합니다. 소화기는 사용법(당기고-겨누고-누르고-쓸어준다)을 몸으로 익혀야 합니다.", "폭발 위험이 있으면 점화원을 제거하고, 가스 밸브를 잠그고, 바람을 등지고 대피합니다. 유독가스 누출 시에는 높은 곳과 낮은 곳 중 가스 성질에 맞는 방향으로 피합니다."]}, {"h": "질식·밀폐공간 구조", "p": ["질식 사고는 구조자 사망으로 이어지는 경우가 많습니다. 공기호흡기와 구조 장비 없이 들어가지 않고, 119와 사내 비상연락을 동시에 합니다.", "가능하면 밖에서 로프·구조대를 이용해 끌어내고, 내부 구조가 필요하면 2인 1조와 감시인을 두고 통신을 유지합니다."]}, {"h": "집결과 인원 확인", "p": ["대피 후에는 지정된 집결지에서 팀별로 인원을 확인하고, 부서장이 통제본부에 보고합니다. 한 사람이라도 확인되지 않으면 임의로 수색하지 말고 구조대에 위치와 인원을 알립니다.", "비상 훈련은 실제로 해 봐야 작동합니다. 대피 시간, 연락 두절 구간, 집결지 혼잡을 기록해 다음 훈련에 반영합니다."]}], "summary": ["비상 대응은 대피 → 2차 위험 차단 → 신고 → 인원 확인 순서다", "질식 구조는 무보호구 진입 금지, 밖에서 끌어내기 우선", "집결지 인원 확인과 미확인자 정보 전달이 구조의 시작이다"], "cautions": ["물질별 대피 방향과 소화 방법은 MSDS와 사내 비상계획을 확인해야 합니다."], "field": ["우리 구역의 집결지·비상연락처·소화기 위치를 확인하고, 대피 경로를 직접 걸어 봅니다."], "quiz": [{"q": "비상 대응의 공통 순서로 가장 알맞은 것은?", "o": ["신고 → 대피 → 인원 확인", "대피 → 2차 위험 차단 → 신고 → 인원 확인", "인원 확인 → 신고 → 대피", "설비 복구 → 신고 → 대피"], "a": 1, "x": "사람을 먼저 대피시키고 2차 위험을 차단한 뒤 신고와 인원 확인을 합니다."}, {"q": "밀폐공간에서 쓰러진 사람을 구조할 때 옳은 방법은?", "o": ["숨을 참고 들어가 끌어낸다", "공기호흡기 등 장비를 갖추고 밖에서 끌어내는 방법을 우선한다", "환기팬만 켜고 들어간다", "동료와 함께 들어간다"], "a": 1, "x": "무보호구 진입은 구조자 사망으로 이어집니다. 장비를 갖추고 가능한 한 밖에서 구조합니다."}, {"q": "대피 후 인원 확인 방법으로 옳은 것은?", "o": ["집결지에서 팀별로 확인하고 통제본부에 보고한다", "각자 집으로 간다", "확인 없이 작업을 재개한다", "SNS에 글을 올린다"], "a": 0, "x": "집결지에서 팀별 인원을 확인하고 미확인자 정보를 구조대에 전달해야 합니다."}]}'::jsonb)
-on conflict (course_id, module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
-insert into public.hse_edu_modules (id, course_id, module_no, title, minutes, goal, content)
-values ('special16-m15', 'special16', 15, '보호구 선정과 착용', 60, '작업별 보호구 기준과 지급·착용·관리 책임을 이해한다.', '{"goal": "작업별 보호구 기준과 지급·착용·관리 책임을 이해한다.", "sections": [{"h": "보호구는 마지막 방어선", "p": ["보호구를 사용하지 않더라도 근로자가 유해·위험작업으로부터 보호받을 수 있도록 설비개선 등 조치를 먼저 해야 하고, 그 조치가 어려운 경우에만 제한적으로 보호구를 사용합니다(제31조).", "보호구는 사고를 막는 장치가 아니라 피해를 줄이는 장치입니다. 보호구에 의존하는 작업은 이미 위험이 남아 있다는 뜻입니다."]}, {"h": "작업별 기본 보호구", "p": ["어떤 작업에 어떤 보호구가 필요한지는 법에 정해져 있습니다. 작업 성질에 맞지 않는 보호구는 착용해도 효과가 없습니다."], "list": ["물체 낙하·비래·추락 위험: 안전모", "높이·깊이 2미터 이상 추락 위험: 안전대", "낙하·충격·끼임·감전 위험: 안전화", "물체 흩날림: 보안경, 용접: 보안면", "감전 위험: 절연용 보호구", "분진: 방진마스크, 유해가스: 방독·송기마스크"]}, {"h": "맞지 않으면 착용하지 않는다", "p": ["보호구는 크기와 밀착이 맞아야 합니다. 안전모 턱끈을 풀고 쓰거나, 방진마스크를 코 위에 걸치면 없는 것과 같습니다.", "안전대는 걸 곳과 함께 써야 하고, 충격을 받은 뒤에는 교체합니다. 보호구의 파손·변형·오염은 즉시 보고하고 새것으로 바꿉니다."]}, {"h": "지급·교육·관리", "p": ["사업주는 필요한 보호구를 지급하고 착용하도록 교육·지도해야 합니다. 근로자는 지급받은 보호구를 소중히 다루고, 이상이 있으면 사용을 중지하고 알립니다.", "보호구 보관 장소를 습기·직사광선을 피해 정하고, 정기적으로 수량과 상태를 점검합니다. 공용 보호구는 위생 관리도 필요합니다."]}], "summary": ["보호구는 설비개선 뒤에 남는 위험을 막는 마지막 수단이다", "작업별 보호구 기준과 밀착 상태를 확인한다", "파손·충격을 받은 보호구는 즉시 교체한다"], "cautions": ["보호구 성능 기준(인증 등급)은 작업·물질별로 다릅니다. 제품의 인증 표시를 확인하세요."], "field": ["오늘 작업의 보호구 3종을 골라 인증 표시와 파손 상태를 확인합니다."], "quiz": [{"q": "보호구 사용의 올바른 원칙은?", "o": ["보호구를 먼저 지급하고 설비개선은 나중에 한다", "설비개선 등 조치가 어려울 때 제한적으로 사용한다", "보호구만 착용하면 모든 위험이 사라진다", "보호구는 개인이 알아서 구매한다"], "a": 1, "x": "제31조는 설비개선 등 조치를 우선하고, 어려운 경우에만 제한적으로 보호구를 사용하도록 정합니다."}, {"q": "높이 2미터 이상 추락 위험 작업에 필요한 보호구는?", "o": ["안전모만", "안전대", "방진마스크", "절연장갑"], "a": 1, "x": "제32조는 높이·깊이 2미터 이상 추락 위험 장소에서 안전대를 지급하도록 정합니다."}, {"q": "방진마스크 착용 상태로 옳지 않은 것은?", "o": ["코와 입을 완전히 덮는다", "얼굴에 밀착되게 쓴다", "턱끈을 느슨하게 늘어뜨린다", "수염이 있으면 밀착을 확인한다"], "a": 2, "x": "턱끈을 풀면 밀착이 깨져 분진이 새어 들어갑니다."}]}'::jsonb)
-on conflict (course_id, module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
-insert into public.hse_edu_modules (id, course_id, module_no, title, minutes, goal, content)
-values ('special16-m16', 'special16', 16, '현장 적용 종합 점검과 이수 정리', 60, '배운 내용을 내 작업에 적용해 위험요인·대책·비상행동을 정리하고 이수 상태를 확인한다.', '{"goal": "배운 내용을 내 작업에 적용해 위험요인·대책·비상행동을 정리하고 이수 상태를 확인한다.", "sections": [{"h": "내 작업으로 다시 정리하기", "p": ["교육은 들은 내용을 내 작업에 옮겨야 끝납니다. 내 작업의 유해·위험요인을 3개 이상 적고, 각각에 대해 제거·격리·환기·절차·보호구 중 무엇으로 줄일지 정합니다.", "정리한 내용은 TBM 자료와 작업계획서에 붙입니다. 같은 작업을 하는 동료와 함께 확인하면 빠뜨린 위험이 드러납니다."]}, {"h": "39개 작업 중 내 작업 확인", "p": ["별표 5 제1호라목의 작업은 39가지입니다. 나의 작업이 여러 개에 해당하면 그 내용을 모두 교육받아야 합니다.", "작업이 바뀌거나 새로운 유해·위험작업이 추가되면 특별교육을 다시 확인합니다. 작업내용 변경 시 교육도 함께 검토합니다."]}, {"h": "이수 기록의 의미", "p": ["교육 이수 기록은 사업장의 법적 증빙이자 나의 이력입니다. 교육일시, 과정명, 시간, 강사, 참석자 서명이 남아야 합니다.", "이 LMS의 이수 기록은 개인 학습·검증용입니다. 회사 공식 교육 이수 증빙은 사내 교육일지와 이수확인서로 별도 관리해야 합니다."]}, {"h": "다음 단계", "p": ["정기교육(사무직 6시간·그 밖의 근로자 12시간, 관리감독자 연간 16시간)은 반기·연간 계획으로 이어집니다. 이 과정을 마친 뒤 정기교육 일정을 확인하세요.", "현장에서 이상을 발견하면 교육 내용을 떠올리며 멈추고 보고합니다. 교육의 마지막 목적은 결국 ''멈출 줄 아는 사람''이 되는 것입니다."]}], "summary": ["내 작업의 위험요인 3개와 대책을 적어 TBM·작업계획서에 연결한다", "내 작업이 39개 중 어디에 해당하는지 확인한다", "LMS 기록은 개인 학습용, 공식 증빙은 사내 서류로 관리한다"], "cautions": ["회사 공식 교육 이수 증빙 요건은 사내 규정과 고용노동부 고시에 따릅니다. 담당자에게 확인하세요."], "field": ["내 작업 위험요인 3개-대책-비상행동을 A4 한 장으로 정리해 작업대에 붙입니다."], "quiz": [{"q": "특별교육 대상 작업은 모두 몇 가지로 열거되어 있는가?", "o": ["12가지", "24가지", "39가지", "60가지"], "a": 2, "x": "시행규칙 별표 5 제1호라목은 특별교육 대상 작업을 39가지로 열거합니다."}, {"q": "LMS 이수 기록에 대한 설명으로 옳은 것은?", "o": ["회사 공식 증빙을 대체한다", "개인 학습·검증용이며 공식 증빙은 사내 서류로 관리한다", "아무 의미가 없다", "법적 효력이 있다"], "a": 1, "x": "이 학습 기록은 개인 학습 확인용이며, 공식 교육 이수 증빙은 교육일지·이수확인서 등 사내 절차로 관리해야 합니다."}, {"q": "교육을 마친 뒤 가장 바람직한 행동은?", "o": ["수료증만 보관한다", "내 작업 위험요인과 대책을 정리해 현장에 적용한다", "교육 내용을 잊어버린다", "다른 사람에게만 설명한다"], "a": 1, "x": "교육의 목적은 현장 적용입니다. 위험요인과 대책을 정리해 TBM·작업계획에 연결해야 합니다."}]}'::jsonb)
-on conflict (course_id, module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+insert into public.hse_edu_courses (id,title,subtitle,hours,minutes,audience,legal_short,summary,sort_order)
+values ('special2','단기간·간헐적 작업 특별교육','단기간 특별교육',2,120,'단기간·간헐적 유해·위험작업에 종사하는 근로자','시행규칙 제26조(2시간 이상)','',200)
+on conflict (id) do update set title=excluded.title, subtitle=excluded.subtitle, hours=excluded.hours, minutes=excluded.minutes, audience=excluded.audience, legal_short=excluded.legal_short, summary=excluded.summary, sort_order=excluded.sort_order, updated_at=now();
 
-insert into public.hse_edu_courses (id, title, subtitle, hours, minutes, audience, legal_basis, legal_short, summary, notice, sort_order)
-values ('special2', '단기간·간헐적 작업 특별교육', '2시간 과정', 2, 120, '단기간·간헐적으로 유해·위험작업을 하는 근로자 (일용·1주일 이하 기간제 포함)', '산업안전보건법 제29조제3항 · 시행규칙 제26조제1항 및 별표 4 제1호라목', '산안법 제29조③ · 시행규칙 별표 4', '짧게 끝나는 작업일수록 준비가 생략되기 쉽습니다. 단기간·간헐적 유해·위험작업 전에 반드시 확인해야 할 허가·측정·보호구·비상행동을 2시간 2모듈로 압축했습니다.', '', 3)
-on conflict (id) do update set title=excluded.title, subtitle=excluded.subtitle, hours=excluded.hours, minutes=excluded.minutes,
-  audience=excluded.audience, legal_basis=excluded.legal_basis, legal_short=excluded.legal_short, summary=excluded.summary,
-  notice=excluded.notice, sort_order=excluded.sort_order, updated_at=now();
+insert into public.hse_edu_courses (id,title,subtitle,hours,minutes,audience,legal_short,summary,sort_order)
+values ('hyperbaric','고압실 내 작업(잠함·압기공법)','고압실 내 작업',16,960,'잠함공법 등 압기공법으로 대기압을 넘는 기압인 작업실·수갱 내부에서 작업하는 근로자','별표 5 제1호라목 제1호','고압실 내 작업(잠함공법이나 그 밖의 압기공법으로 대기압을 넘는 기압인 작업실 또는 수갱 내부에서 하는 작업)이 대상이다(별표 5 제1호라목 제1호).',1)
+on conflict (id) do update set title=excluded.title, subtitle=excluded.subtitle, hours=excluded.hours, minutes=excluded.minutes, audience=excluded.audience, legal_short=excluded.legal_short, summary=excluded.summary, sort_order=excluded.sort_order, updated_at=now();
 
-insert into public.hse_edu_modules (id, course_id, module_no, title, minutes, goal, content)
-values ('special2-m01', 'special2', 1, '단기간 작업 전 30분 준비', 60, '단기간 작업에 적용되는 특별교육 기준과 작업 전 확인 항목을 정리할 수 있다.', '{"goal": "단기간 작업에 적용되는 특별교육 기준과 작업 전 확인 항목을 정리할 수 있다.", "sections": [{"h": "왜 2시간 과정이 따로 있는가", "p": ["단기간·간헐적으로 하는 유해·위험작업은 16시간 특별교육 대신 2시간 이상의 교육으로 이수할 수 있습니다(시행규칙 별표 4 제1호라목). 일용근로자와 1주일 이하 기간제근로자도 원칙적으로 2시간입니다.", "다만 타워크레인 신호업무(별표 5 제39호)는 8시간입니다. 기간이 짧다는 이유로 위험이 줄어들지는 않으므로, 짧은 시간에 핵심을 압축해 익히는 과정입니다."]}, {"h": "작업 전 반드시 확인하는 6가지", "p": ["짧은 작업일수록 ''이번 한 번만''이라는 생각이 위험합니다. 작업을 시작하기 전에 아래 항목을 확인하고, 하나라도 빠지면 시작하지 않습니다."], "list": ["작업허가: 화기·밀폐공간·고소·정전 작업 여부", "위험요인: 가스·분진·추락·끼임·감전·중량물", "측정 결과: 산소·유해가스, 필요 시 온도·소음", "보호구: 작업에 맞는 인증 제품, 밀착 상태", "비상대응: 119·사내 연락처, 집결지, 구조 장비", "작업 범위: 관계자 외 출입 통제와 감시자"]}, {"h": "혼자 하지 않는다", "p": ["단기 작업은 인원이 적어 감시자가 없는 경우가 많습니다. 밀폐공간·화기·고소작업은 2인 1조와 감시인 배치를 원칙으로 합니다.", "감시자는 작업자가 아니라 ''구조를 요청하고 통제하는 사람''입니다. 감시자가 자리를 비우면 작업도 멈춥니다."]}, {"h": "짧은 작업의 마무리", "p": ["작업이 끝나면 잔불·잔류 가스·개구부·전원 상태를 확인합니다. 임시로 철거한 난간·덮개·방호장치는 즉시 복구합니다.", "사용한 화학물질과 폐기물은 지정 장소로 옮기고, 이상 발견 사항을 작업일지에 남깁니다."]}], "summary": ["단기간·간헐적 특별교육은 2시간 이상(타워크레인 신호는 8시간)", "허가·위험요인·측정·보호구·비상대응·통제를 확인하고 시작한다", "짧은 작업도 2인 1조·감시인 원칙을 지킨다"], "cautions": ["작업이 반복되거나 대상 작업이 바뀌면 2시간 교육으로 충분한지 사내 기준을 다시 확인하세요."], "field": ["다음 단기 작업의 허가서와 보호구를 미리 준비해 두고, 작업 전 6가지 확인을 체크합니다."], "quiz": [{"q": "단기간·간헐적 유해·위험작업의 특별교육 최소 시간은?", "o": ["1시간", "2시간", "4시간", "16시간"], "a": 1, "x": "별표 4 제1호라목에 따라 2시간 이상이며, 타워크레인 신호업무(제39호)는 8시간입니다."}, {"q": "단기 작업 전 확인 항목으로 옳지 않은 것은?", "o": ["작업허가", "산소·유해가스 측정", "관계자 외 출입 통제", "작업 후 회식 일정"], "a": 3, "x": "허가, 위험요인, 측정, 보호구, 비상대응, 통제가 확인 항목입니다."}, {"q": "감시자의 역할로 가장 알맞은 것은?", "o": ["작업자와 함께 내부에서 작업한다", "작업상황을 감시하고 이상 시 구조요청·보고를 한다", "작업 속도를 관리한다", "자재를 운반한다"], "a": 1, "x": "감시자는 외부에서 작업을 감시하고, 이상 발생 시 구조요청과 관리감독자 보고를 담당합니다."}]}'::jsonb)
-on conflict (course_id, module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
-insert into public.hse_edu_modules (id, course_id, module_no, title, minutes, goal, content)
-values ('special2-m02', 'special2', 2, '고위험 작업별 핵심 수칙', 60, '밀폐공간·화기·고소·중량물 작업의 핵심 수칙과 사고 사례형 위험을 구분할 수 있다.', '{"goal": "밀폐공간·화기·고소·중량물 작업의 핵심 수칙과 사고 사례형 위험을 구분할 수 있다.", "sections": [{"h": "밀폐공간: 측정 없이 들어가지 않는다", "p": ["산소 18% 이상 23.5% 미만, 이산화탄소 1.5% 미만, 일산화탄소 30ppm 미만, 황화수소 10ppm 미만이 적정공기 기준입니다(안전보건기준에 관한 규칙 제618조).", "작업 전과 중단 후 재시작 시 측정하고, 환기와 감시인 배치, 공기호흡기·송기마스크를 준비합니다. 구조는 무보호구 진입 금지입니다."]}, {"h": "화기작업: 불티와 가연물", "p": ["위험물이 있는 장소나 그 상부에서는 화기 사용을 금지하고(제239조), 환기가 충분하지 않으면 산소 사용을 금지합니다. 용접방화포, 소화기, 환기, 피난교육이 기본입니다(제241조).", "작업 후에는 불티가 남지 않았는지 확인합니다. 배관·탱크 내부 화기작업은 가스 측정과 작업허가가 함께 필요합니다."]}, {"h": "고소작업: 방호를 겹친다", "p": ["작업발판 → 추락방호망 → 안전대 순으로 방호를 겹칩니다(제42조). 개구부 덮개는 고정하고(제43조), 안전대는 걸 곳과 사전 점검 없이는 의미가 없습니다(제44조).", "사다리는 1:4 각도와 상단 고정, 고소작업대는 수평과 아웃트리거를 확인합니다. 작업대에서 몸을 밖으로 내밀지 않습니다."]}, {"h": "중량물·장비: 무게와 반경", "p": ["무게를 모르는 화물은 인양하지 않고, 정격하중·허용하중을 넘기지 않습니다(안전보건기준에 관한 규칙 제135조·제178조). 작업 반경 아래에는 사람이 서지 않습니다.", "지게차·크레인 작업 구역과 보행 통로를 분리하고, 유도자·신호수를 지정합니다. 장비에서 내릴 때는 포크를 가장 낮게 내리고 원동기를 정지합니다."]}], "summary": ["밀폐공간은 적정공기 측정·환기·감시인·무보호구 구조 금지", "화기작업은 가연물 제거·불티 차단·작업 후 확인", "고소·중량물 작업은 방호를 겹치고 작업 반경을 비운다"], "cautions": ["작업별 세부 기준은 장비·물질·지반에 따라 다릅니다. 현장 절차서와 최신 규정을 확인하세요."], "field": ["이번 달 단기 작업 목록을 만들고 작업별로 필요한 허가·측정·보호구를 표시합니다."], "quiz": [{"q": "밀폐공간 적정공기 기준이 아닌 것은?", "o": ["산소 18% 이상 23.5% 미만", "이산화탄소 1.5% 미만", "일산화탄소 30ppm 미만", "산소 25% 이상"], "a": 3, "x": "산소는 23.5% 미만이어야 합니다. 산소 농도가 너무 높으면 화재 위험이 커집니다."}, {"q": "화기작업 후 반드시 확인해야 할 것은?", "o": ["작업 시간", "불티 잔류와 잔불 여부", "장비 가격", "작업자 교대"], "a": 1, "x": "불티는 보이지 않는 곳에서 연소를 시작할 수 있어 작업 후 확인이 필수입니다."}, {"q": "고소작업 방호 순서로 옳은 것은?", "o": ["안전대 → 작업발판 → 추락방호망", "작업발판 → 추락방호망 → 안전대", "추락방호망만 설치", "보호구만 착용"], "a": 1, "x": "제42조는 작업발판, 추락방호망, 안전대 순으로 방호를 겹치도록 정합니다."}]}'::jsonb)
-on conflict (course_id, module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+insert into public.hse_edu_courses (id,title,subtitle,hours,minutes,audience,legal_short,summary,sort_order)
+values ('gas-welding','아세틸렌·가스집합 용접장치를 사용하는 금속 용접·용단·가열작업','가스용접·용단',16,960,'가스용접기·압력조정기·호스를 사용해 용접·용단·가열하는 근로자와 화기감시자','별표 5 제1호라목 제2호','아세틸렌 용접장치 또는 가스집합 용접장치(발생기·도관 등으로 구성되는 용접장치)를 사용하는 금속의 용접·용단 또는 가열작업이 특별교육 대상이다(별표 5 제1호라목 제2호).',2)
+on conflict (id) do update set title=excluded.title, subtitle=excluded.subtitle, hours=excluded.hours, minutes=excluded.minutes, audience=excluded.audience, legal_short=excluded.legal_short, summary=excluded.summary, sort_order=excluded.sort_order, updated_at=now();
 
--- 5) 되돌리기 (필요할 때만 주석을 풀어 실행) -------------------
+insert into public.hse_edu_courses (id,title,subtitle,hours,minutes,audience,legal_short,summary,sort_order)
+values ('confined-welding','밀폐된 장소·습한 장소에서의 용접작업','밀폐·습한 곳 용접',16,960,'탱크 내·환기 불량한 좁은 장소 또는 습한 장소에서 용접·전기용접하는 근로자','별표 5 제1호라목 제3호','밀폐된 장소(탱크 내 또는 환기가 극히 불량한 좁은 장소)에서 하는 용접작업 또는 습한 장소에서 하는 전기용접 작업이 대상이다(별표 5 제1호라목 제3호).',3)
+on conflict (id) do update set title=excluded.title, subtitle=excluded.subtitle, hours=excluded.hours, minutes=excluded.minutes, audience=excluded.audience, legal_short=excluded.legal_short, summary=excluded.summary, sort_order=excluded.sort_order, updated_at=now();
+
+insert into public.hse_edu_courses (id,title,subtitle,hours,minutes,audience,legal_short,summary,sort_order)
+values ('explosive-substances','폭발성·물반응성·자기반응성·자기발열성 물질·자연발화성 물질·인화성 액체의 제조·취급','폭발성·인화성 물질',16,960,'폭발성·물반응성·자기반응성 물질과 인화성 액체를 제조·취급·저장하는 근로자(시험연구 목적 제외)','별표 5 제1호라목 제4호','폭발성·물반응성·자기반응성·자기발열성 물질, 자연발화성 액체·고체 및 인화성 액체의 제조 또는 취급작업이 대상이다. 시험연구를 위한 취급작업은 제외된다(별표 5 제1호라목 제4호…',4)
+on conflict (id) do update set title=excluded.title, subtitle=excluded.subtitle, hours=excluded.hours, minutes=excluded.minutes, audience=excluded.audience, legal_short=excluded.legal_short, summary=excluded.summary, sort_order=excluded.sort_order, updated_at=now();
+
+insert into public.hse_edu_courses (id,title,subtitle,hours,minutes,audience,legal_short,summary,sort_order)
+values ('gas-generator','액화석유가스·수소 등 인화성 가스·폭발성 물질 가스 발생장치 취급','인화성가스 발생장치',16,960,'LPG·수소·아세틸렌 등 인화성 가스를 발생·저장·공급하는 설비 운전·취급 근로자','별표 5 제1호라목 제5호','액화석유가스·수소가스 등 인화성 가스 또는 폭발성 물질 중 가스의 발생장치를 취급하는 작업이 대상이다(별표 5 제1호라목 제5호).',5)
+on conflict (id) do update set title=excluded.title, subtitle=excluded.subtitle, hours=excluded.hours, minutes=excluded.minutes, audience=excluded.audience, legal_short=excluded.legal_short, summary=excluded.summary, sort_order=excluded.sort_order, updated_at=now();
+
+insert into public.hse_edu_courses (id,title,subtitle,hours,minutes,audience,legal_short,summary,sort_order)
+values ('reactor-agitator','화학설비 중 반응기·교반기·추출기의 사용 및 세척작업','반응기·교반기·추출기',16,960,'반응기·교반기·추출기를 운전·세척하는 화학설비 운전원과 정비 인력','별표 5 제1호라목 제6호','화학설비 중 반응기, 교반기·추출기의 사용 및 세척작업이 대상이다(별표 5 제1호라목 제6호).',6)
+on conflict (id) do update set title=excluded.title, subtitle=excluded.subtitle, hours=excluded.hours, minutes=excluded.minutes, audience=excluded.audience, legal_short=excluded.legal_short, summary=excluded.summary, sort_order=excluded.sort_order, updated_at=now();
+
+insert into public.hse_edu_courses (id,title,subtitle,hours,minutes,audience,legal_short,summary,sort_order)
+values ('chemical-tank-in','화학설비의 탱크 내 작업','화학설비 탱크 내 작업',16,960,'화학설비 탱크·반응기 내부에서 청소·점검·보수하는 근로자','별표 5 제1호라목 제7호','화학설비의 탱크 내 작업이 대상이다(별표 5 제1호라목 제7호).',7)
+on conflict (id) do update set title=excluded.title, subtitle=excluded.subtitle, hours=excluded.hours, minutes=excluded.minutes, audience=excluded.audience, legal_short=excluded.legal_short, summary=excluded.summary, sort_order=excluded.sort_order, updated_at=now();
+
+insert into public.hse_edu_courses (id,title,subtitle,hours,minutes,audience,legal_short,summary,sort_order)
+values ('hopper-silo','분말·원재료를 담은 호퍼·저장창고·저장탱크 내부작업','호퍼·저장탱크 내부',16,960,'시멘트·석회·분말 원료 호퍼·사일로·저장탱크 내부에서 청소·점검하는 근로자','별표 5 제1호라목 제8호','분말·원재료 등을 담은 호퍼(하부가 깔대기 모양인 저장통)·저장창고 등 저장탱크의 내부작업이 대상이다(별표 5 제1호라목 제8호).',8)
+on conflict (id) do update set title=excluded.title, subtitle=excluded.subtitle, hours=excluded.hours, minutes=excluded.minutes, audience=excluded.audience, legal_short=excluded.legal_short, summary=excluded.summary, sort_order=excluded.sort_order, updated_at=now();
+
+insert into public.hse_edu_courses (id,title,subtitle,hours,minutes,audience,legal_short,summary,sort_order)
+values ('dryer','건조설비에 의한 물건의 가열·건조작업','건조설비 가열·건조',16,960,'위험물·일반 물질을 건조설비로 가열·건조하는 운전·취급 근로자','별표 5 제1호라목 제9호','속부피 1㎥ 이상 위험물 관계 건조설비, 연료 최대연소소비량 시간당 10kg 이상 또는 정격소비전력 10kW 이상 건조설비에 의한 가열·건조작업이 대상이다(별표 5 제1호라목 제…',9)
+on conflict (id) do update set title=excluded.title, subtitle=excluded.subtitle, hours=excluded.hours, minutes=excluded.minutes, audience=excluded.audience, legal_short=excluded.legal_short, summary=excluded.summary, sort_order=excluded.sort_order, updated_at=now();
+
+insert into public.hse_edu_courses (id,title,subtitle,hours,minutes,audience,legal_short,summary,sort_order)
+values ('log-yard','동력 집재장치 조립·해체·수리 및 집재·운반작업','집재장치',16,960,'동력 집재장치(집재기·가선·운반기구·지주)를 조립·해체·수리하거나 집재·운반하는 근로자','별표 5 제1호라목 제10호','원동기 정격출력 7.5kW 초과, 지간 경사거리 합계 350m 이상, 최대사용하중 200kg 이상인 집재장치의 조립·해체·변경·수리작업 및 집재·운반작업이 대상이다(별표 5 제1…',10)
+on conflict (id) do update set title=excluded.title, subtitle=excluded.subtitle, hours=excluded.hours, minutes=excluded.minutes, audience=excluded.audience, legal_short=excluded.legal_short, summary=excluded.summary, sort_order=excluded.sort_order, updated_at=now();
+
+insert into public.hse_edu_courses (id,title,subtitle,hours,minutes,audience,legal_short,summary,sort_order)
+values ('press','동력 프레스기계 5대 이상 사업장의 프레스 작업','프레스',16,960,'동력 프레스기계를 5대 이상 보유한 사업장에서 프레스로 성형·전단 작업을 하는 근로자','별표 5 제1호라목 제11호','동력에 의하여 작동되는 프레스기계를 5대 이상 보유한 사업장에서 해당 기계로 하는 작업이 대상이다(별표 5 제1호라목 제11호).',11)
+on conflict (id) do update set title=excluded.title, subtitle=excluded.subtitle, hours=excluded.hours, minutes=excluded.minutes, audience=excluded.audience, legal_short=excluded.legal_short, summary=excluded.summary, sort_order=excluded.sort_order, updated_at=now();
+
+insert into public.hse_edu_courses (id,title,subtitle,hours,minutes,audience,legal_short,summary,sort_order)
+values ('woodworking','목재가공용 기계 5대 이상 사업장의 목재가공 작업','목재가공기계',16,960,'둥근톱·띠톱·대패·모떼기·라우터 등 목재가공용 기계를 5대 이상 보유한 사업장의 작업자','별표 5 제1호라목 제12호','목재가공용 기계(둥근톱기계·띠톱기계·대패기계·모떼기기계·라우터기, 휴대용 제외)를 5대 이상 보유한 사업장에서 해당 기계로 하는 작업이 대상이다(별표 5 제1호라목 제12호).',12)
+on conflict (id) do update set title=excluded.title, subtitle=excluded.subtitle, hours=excluded.hours, minutes=excluded.minutes, audience=excluded.audience, legal_short=excluded.legal_short, summary=excluded.summary, sort_order=excluded.sort_order, updated_at=now();
+
+insert into public.hse_edu_courses (id,title,subtitle,hours,minutes,audience,legal_short,summary,sort_order)
+values ('loading-machine','운반용 등 하역기계 5대 이상 사업장의 하역 작업','운반·하역기계',16,960,'지게차·구내운반차 등 운반·하역기계를 5대 이상 보유한 사업장의 운전·하역 근로자','별표 5 제1호라목 제13호','운반용 등 하역기계를 5대 이상 보유한 사업장에서 해당 기계로 하는 작업이 대상이다(별표 5 제1호라목 제13호).',13)
+on conflict (id) do update set title=excluded.title, subtitle=excluded.subtitle, hours=excluded.hours, minutes=excluded.minutes, audience=excluded.audience, legal_short=excluded.legal_short, summary=excluded.summary, sort_order=excluded.sort_order, updated_at=now();
+
+insert into public.hse_edu_courses (id,title,subtitle,hours,minutes,audience,legal_short,summary,sort_order)
+values ('crane','1톤 이상 크레인·호이스트 5대 이상 사업장의 양중작업','크레인 양중',16,960,'1톤 이상 크레인을 사용하거나 1톤 미만 크레인·호이스트를 5대 이상 보유한 사업장에서 양중작업을 하는 근로자(제39호 신호작업 제외)','별표 5 제1호라목 제14호','1톤 이상 크레인을 사용하는 작업 또는 1톤 미만 크레인·호이스트를 5대 이상 보유한 사업장에서 해당 기계로 하는 작업(제39호 작업 제외)이 대상이다.',14)
+on conflict (id) do update set title=excluded.title, subtitle=excluded.subtitle, hours=excluded.hours, minutes=excluded.minutes, audience=excluded.audience, legal_short=excluded.legal_short, summary=excluded.summary, sort_order=excluded.sort_order, updated_at=now();
+
+insert into public.hse_edu_courses (id,title,subtitle,hours,minutes,audience,legal_short,summary,sort_order)
+values ('lift-gondola','건설용 리프트·곤돌라를 이용한 작업','건설용 리프트·곤돌라',16,960,'건설용 리프트·곤돌라를 설치·운전·이용하는 근로자','별표 5 제1호라목 제15호','건설용 리프트·곤돌라를 이용한 작업이 대상이다(별표 5 제1호라목 제15호).',15)
+on conflict (id) do update set title=excluded.title, subtitle=excluded.subtitle, hours=excluded.hours, minutes=excluded.minutes, audience=excluded.audience, legal_short=excluded.legal_short, summary=excluded.summary, sort_order=excluded.sort_order, updated_at=now();
+
+insert into public.hse_edu_courses (id,title,subtitle,hours,minutes,audience,legal_short,summary,sort_order)
+values ('foundry','주물 및 단조 작업','주물·단조',16,960,'용해·주조·단조 공정에서 고열물을 취급하는 근로자','별표 5 제1호라목 제16호','주물 및 단조(금속을 두들기거나 눌러서 형체를 만드는 일) 작업이 대상이다(별표 5 제1호라목 제16호).',16)
+on conflict (id) do update set title=excluded.title, subtitle=excluded.subtitle, hours=excluded.hours, minutes=excluded.minutes, audience=excluded.audience, legal_short=excluded.legal_short, summary=excluded.summary, sort_order=excluded.sort_order, updated_at=now();
+
+insert into public.hse_edu_courses (id,title,subtitle,hours,minutes,audience,legal_short,summary,sort_order)
+values ('electrical','75V 이상 정전·활선작업','정전·활선작업',16,960,'전압 75V 이상의 전기설비를 정전·활선 상태에서 점검·보수하는 전기 작업자','별표 5 제1호라목 제17호','전압이 75볼트 이상인 정전 및 활선작업이 대상이다(별표 5 제1호라목 제17호).',17)
+on conflict (id) do update set title=excluded.title, subtitle=excluded.subtitle, hours=excluded.hours, minutes=excluded.minutes, audience=excluded.audience, legal_short=excluded.legal_short, summary=excluded.summary, sort_order=excluded.sort_order, updated_at=now();
+
+insert into public.hse_edu_courses (id,title,subtitle,hours,minutes,audience,legal_short,summary,sort_order)
+values ('concrete-breaker','콘크리트 파쇄기를 사용한 2m 이상 구축물 파쇄작업','콘크리트 파쇄',16,960,'콘크리트 파쇄기로 높이 2m 이상 구축물을 파쇄하는 근로자','별표 5 제1호라목 제18호','콘크리트 파쇄기를 사용하여 하는 파쇄작업 중 2미터 이상인 구축물의 파쇄작업이 대상이다(별표 5 제1호라목 제18호).',18)
+on conflict (id) do update set title=excluded.title, subtitle=excluded.subtitle, hours=excluded.hours, minutes=excluded.minutes, audience=excluded.audience, legal_short=excluded.legal_short, summary=excluded.summary, sort_order=excluded.sort_order, updated_at=now();
+
+insert into public.hse_edu_courses (id,title,subtitle,hours,minutes,audience,legal_short,summary,sort_order)
+values ('excavation','굴착면 높이 2m 이상 지반 굴착작업','지반 굴착',16,960,'굴착면 높이가 2m 이상이 되는 지반 굴착작업을 하는 근로자와 장비 운전자','별표 5 제1호라목 제19호','굴착면의 높이가 2미터 이상이 되는 지반 굴착(터널 및 수직갱 외의 갱 굴착은 제외)작업이 대상이다(별표 5 제1호라목 제19호).',19)
+on conflict (id) do update set title=excluded.title, subtitle=excluded.subtitle, hours=excluded.hours, minutes=excluded.minutes, audience=excluded.audience, legal_short=excluded.legal_short, summary=excluded.summary, sort_order=excluded.sort_order, updated_at=now();
+
+insert into public.hse_edu_courses (id,title,subtitle,hours,minutes,audience,legal_short,summary,sort_order)
+values ('earth-retaining','흙막이 지보공 보강·동바리 설치·해체작업','흙막이·동바리 보강',16,960,'흙막이 지보공을 보강하거나 동바리를 설치·해체하는 근로자','별표 5 제1호라목 제20호','흙막이 지보공의 보강 또는 동바리를 설치하거나 해체하는 작업이 대상이다(별표 5 제1호라목 제20호).',20)
+on conflict (id) do update set title=excluded.title, subtitle=excluded.subtitle, hours=excluded.hours, minutes=excluded.minutes, audience=excluded.audience, legal_short=excluded.legal_short, summary=excluded.summary, sort_order=excluded.sort_order, updated_at=now();
+
+insert into public.hse_edu_courses (id,title,subtitle,hours,minutes,audience,legal_short,summary,sort_order)
+values ('tunnel','터널 내 굴착·거푸집 지보공 조립·콘크리트 작업','터널 굴착',16,960,'터널 내부에서 굴착하거나 터널 거푸집 지보공을 조립하고 콘크리트를 타설하는 근로자','별표 5 제1호라목 제21호','터널 안에서의 굴착작업(근로자가 칼날 밑에 접근하지 않고 하는 굴착기계 작업은 제외) 또는 같은 작업에서의 터널 거푸집 지보공 조립·콘크리트 작업이 대상이다(별표 5 제1호라목…',21)
+on conflict (id) do update set title=excluded.title, subtitle=excluded.subtitle, hours=excluded.hours, minutes=excluded.minutes, audience=excluded.audience, legal_short=excluded.legal_short, summary=excluded.summary, sort_order=excluded.sort_order, updated_at=now();
+
+insert into public.hse_edu_courses (id,title,subtitle,hours,minutes,audience,legal_short,summary,sort_order)
+values ('rock-excavation','굴착면 높이 2m 이상 암석 굴착작업','암석 굴착',16,960,'굴착면 높이 2m 이상의 암석을 굴착·발파하는 근로자','별표 5 제1호라목 제22호','굴착면의 높이가 2미터 이상이 되는 암석의 굴착작업이 대상이다(별표 5 제1호라목 제22호).',22)
+on conflict (id) do update set title=excluded.title, subtitle=excluded.subtitle, hours=excluded.hours, minutes=excluded.minutes, audience=excluded.audience, legal_short=excluded.legal_short, summary=excluded.summary, sort_order=excluded.sort_order, updated_at=now();
+
+insert into public.hse_edu_courses (id,title,subtitle,hours,minutes,audience,legal_short,summary,sort_order)
+values ('stacking','높이 2m 이상 물건 쌓기·무너뜨리기 작업','높이 2m 적재·해체',16,960,'높이 2m 이상으로 물건을 쌓거나 무너뜨리는 작업을 하는 근로자(하역기계만 사용하는 작업 제외)','별표 5 제1호라목 제23호','높이가 2미터 이상인 물건을 쌓거나 무너뜨리는 작업(하역기계로만 하는 작업은 제외)이 대상이다(별표 5 제1호라목 제23호).',23)
+on conflict (id) do update set title=excluded.title, subtitle=excluded.subtitle, hours=excluded.hours, minutes=excluded.minutes, audience=excluded.audience, legal_short=excluded.legal_short, summary=excluded.summary, sort_order=excluded.sort_order, updated_at=now();
+
+insert into public.hse_edu_courses (id,title,subtitle,hours,minutes,audience,legal_short,summary,sort_order)
+values ('ship-cargo','선박에 짐을 쌓거나 부리거나 이동시키는 작업','선박 화물 하역',16,960,'항만·부두에서 선박 화물을 하역·적재·이동하는 근로자','별표 5 제1호라목 제24호','선박에 짐을 쌓거나 부리거나 이동시키는 작업이 대상이다(별표 5 제1호라목 제24호).',24)
+on conflict (id) do update set title=excluded.title, subtitle=excluded.subtitle, hours=excluded.hours, minutes=excluded.minutes, audience=excluded.audience, legal_short=excluded.legal_short, summary=excluded.summary, sort_order=excluded.sort_order, updated_at=now();
+
+insert into public.hse_edu_courses (id,title,subtitle,hours,minutes,audience,legal_short,summary,sort_order)
+values ('formwork-shoring','거푸집 동바리 조립·해체작업','거푸집 동바리',16,960,'거푸집 동바리를 조립·해체하는 근로자','별표 5 제1호라목 제25호','거푸집 동바리의 조립 또는 해체작업이 대상이다(별표 5 제1호라목 제25호).',25)
+on conflict (id) do update set title=excluded.title, subtitle=excluded.subtitle, hours=excluded.hours, minutes=excluded.minutes, audience=excluded.audience, legal_short=excluded.legal_short, summary=excluded.summary, sort_order=excluded.sort_order, updated_at=now();
+
+insert into public.hse_edu_courses (id,title,subtitle,hours,minutes,audience,legal_short,summary,sort_order)
+values ('scaffold','비계의 조립·해체·변경작업','비계 조립·해체',16,960,'강관비계·틀비계·달비계 등 비계를 조립·해체·변경하는 근로자','별표 5 제1호라목 제26호','비계의 조립·해체 또는 변경작업이 대상이다(별표 5 제1호라목 제26호).',26)
+on conflict (id) do update set title=excluded.title, subtitle=excluded.subtitle, hours=excluded.hours, minutes=excluded.minutes, audience=excluded.audience, legal_short=excluded.legal_short, summary=excluded.summary, sort_order=excluded.sort_order, updated_at=now();
+
+insert into public.hse_edu_courses (id,title,subtitle,hours,minutes,audience,legal_short,summary,sort_order)
+values ('steel-frame','5m 이상 건축물 골조·교량 상부·탑 금속부재 조립·해체·변경','철골 조립·해체',16,960,'높이 5m 이상 건축물 골조, 교량 상부 구조, 탑의 금속제 부재를 조립·해체·변경하는 근로자','별표 5 제1호라목 제27호','건축물의 골조, 다리의 상부구조 또는 탑의 금속제 부재로 구성되는 것(5미터 이상인 것)의 조립·해체 또는 변경작업이 대상이다(별표 5 제1호라목 제27호).',27)
+on conflict (id) do update set title=excluded.title, subtitle=excluded.subtitle, hours=excluded.hours, minutes=excluded.minutes, audience=excluded.audience, legal_short=excluded.legal_short, summary=excluded.summary, sort_order=excluded.sort_order, updated_at=now();
+
+insert into public.hse_edu_courses (id,title,subtitle,hours,minutes,audience,legal_short,summary,sort_order)
+values ('wood-structure','처마 높이 5m 이상 목조건축물 구조부재 조립·지붕·외벽 설치','목조건축 지붕·외벽',16,960,'처마 높이 5m 이상 목조건축물의 구조부재를 조립하거나 지붕·외벽 아래에서 설치작업을 하는 근로자','별표 5 제1호라목 제28호','처마 높이가 5미터 이상인 목조건축물의 구조 부재의 조립이나 건축물의 지붕 또는 외벽 밑에서의 설치작업이 대상이다(별표 5 제1호라목 제28호).',28)
+on conflict (id) do update set title=excluded.title, subtitle=excluded.subtitle, hours=excluded.hours, minutes=excluded.minutes, audience=excluded.audience, legal_short=excluded.legal_short, summary=excluded.summary, sort_order=excluded.sort_order, updated_at=now();
+
+insert into public.hse_edu_courses (id,title,subtitle,hours,minutes,audience,legal_short,summary,sort_order)
+values ('concrete-demolition','높이 2m 이상 콘크리트 인공구조물 해체·파괴작업','콘크리트 구조물 해체',16,960,'높이 2m 이상 콘크리트 구조물을 해체·파괴하는 근로자','별표 5 제1호라목 제29호','콘크리트 인공구조물(높이 2미터 이상)의 해체 또는 파괴작업이 대상이다(별표 5 제1호라목 제29호).',29)
+on conflict (id) do update set title=excluded.title, subtitle=excluded.subtitle, hours=excluded.hours, minutes=excluded.minutes, audience=excluded.audience, legal_short=excluded.legal_short, summary=excluded.summary, sort_order=excluded.sort_order, updated_at=now();
+
+insert into public.hse_edu_courses (id,title,subtitle,hours,minutes,audience,legal_short,summary,sort_order)
+values ('tower-crane-erect','타워크레인 설치(상승 포함)·해체작업','타워크레인 설치·해체',16,960,'타워크레인을 설치·상승(클라이밍)·해체하는 근로자','별표 5 제1호라목 제30호','타워크레인을 설치(상승작업 포함)·해체하는 작업이 대상이다(별표 5 제1호라목 제30호).',30)
+on conflict (id) do update set title=excluded.title, subtitle=excluded.subtitle, hours=excluded.hours, minutes=excluded.minutes, audience=excluded.audience, legal_short=excluded.legal_short, summary=excluded.summary, sort_order=excluded.sort_order, updated_at=now();
+
+insert into public.hse_edu_courses (id,title,subtitle,hours,minutes,audience,legal_short,summary,sort_order)
+values ('boiler','보일러의 설치 및 취급작업','보일러',16,960,'증기·온수보일러를 설치·운전·취급하는 근로자(소형 보일러 등 제외 대상 확인)','별표 5 제1호라목 제31호','보일러(소형 보일러 및 별표 5 제1호라목 제31호 각 목에서 정하는 보일러 제외)의 설치 및 취급작업이 대상이다.',31)
+on conflict (id) do update set title=excluded.title, subtitle=excluded.subtitle, hours=excluded.hours, minutes=excluded.minutes, audience=excluded.audience, legal_short=excluded.legal_short, summary=excluded.summary, sort_order=excluded.sort_order, updated_at=now();
+
+insert into public.hse_edu_courses (id,title,subtitle,hours,minutes,audience,legal_short,summary,sort_order)
+values ('pressure-vessel','게이지압 1kg/㎠ 이상 압력용기의 설치·취급','압력용기',16,960,'게이지 압력 1kg/㎠ 이상으로 사용하는 압력용기를 설치·취급하는 근로자','별표 5 제1호라목 제32호','게이지 압력을 제곱센티미터당 1킬로그램 이상으로 사용하는 압력용기의 설치 및 취급작업이 대상이다(별표 5 제1호라목 제32호).',32)
+on conflict (id) do update set title=excluded.title, subtitle=excluded.subtitle, hours=excluded.hours, minutes=excluded.minutes, audience=excluded.audience, legal_short=excluded.legal_short, summary=excluded.summary, sort_order=excluded.sort_order, updated_at=now();
+
+insert into public.hse_edu_courses (id,title,subtitle,hours,minutes,audience,legal_short,summary,sort_order)
+values ('radiation','방사선 업무에 관계되는 작업(의료·실험용 제외)','방사선 작업',16,960,'비파괴검사·방사선 조사 등 산업용 방사선 업무에 종사하는 근로자(의료·실험용 제외)','별표 5 제1호라목 제33호','방사선 업무에 관계되는 작업(의료 및 실험용은 제외)이 대상이다(별표 5 제1호라목 제33호).',33)
+on conflict (id) do update set title=excluded.title, subtitle=excluded.subtitle, hours=excluded.hours, minutes=excluded.minutes, audience=excluded.audience, legal_short=excluded.legal_short, summary=excluded.summary, sort_order=excluded.sort_order, updated_at=now();
+
+insert into public.hse_edu_courses (id,title,subtitle,hours,minutes,audience,legal_short,summary,sort_order)
+values ('confined-space','밀폐공간에서의 작업','밀폐공간 작업',16,960,'탱크·반응기·맨홀·피트·저장조 등 밀폐공간에 들어가 작업하는 근로자와 감시인','별표 5 제1호라목 제34호','산소결핍 또는 유해가스로 인한 질식·화재·폭발 등의 위험이 있는 장소로서 별표 18에서 정한 장소에서의 작업이 대상이다(별표 5 제1호라목 제34호).',34)
+on conflict (id) do update set title=excluded.title, subtitle=excluded.subtitle, hours=excluded.hours, minutes=excluded.minutes, audience=excluded.audience, legal_short=excluded.legal_short, summary=excluded.summary, sort_order=excluded.sort_order, updated_at=now();
+
+insert into public.hse_edu_courses (id,title,subtitle,hours,minutes,audience,legal_short,summary,sort_order)
+values ('hazardous-substance','허가 또는 관리 대상 유해물질의 제조·취급작업','허가·관리대상 유해물질',16,960,'허가물질·관리대상 유해물질을 제조·취급·저장하는 근로자','별표 5 제1호라목 제35호','허가 또는 관리 대상 유해물질의 제조 또는 취급작업이 대상이다(별표 5 제1호라목 제35호).',35)
+on conflict (id) do update set title=excluded.title, subtitle=excluded.subtitle, hours=excluded.hours, minutes=excluded.minutes, audience=excluded.audience, legal_short=excluded.legal_short, summary=excluded.summary, sort_order=excluded.sort_order, updated_at=now();
+
+insert into public.hse_edu_courses (id,title,subtitle,hours,minutes,audience,legal_short,summary,sort_order)
+values ('robot','로봇작업','로봇작업',16,960,'산업용 로봇의 운전·교시·정비 작업을 하는 근로자','별표 5 제1호라목 제36호','로봇작업이 대상이다(별표 5 제1호라목 제36호).',36)
+on conflict (id) do update set title=excluded.title, subtitle=excluded.subtitle, hours=excluded.hours, minutes=excluded.minutes, audience=excluded.audience, legal_short=excluded.legal_short, summary=excluded.summary, sort_order=excluded.sort_order, updated_at=now();
+
+insert into public.hse_edu_courses (id,title,subtitle,hours,minutes,audience,legal_short,summary,sort_order)
+values ('asbestos','석면해체·제거작업','석면 해체·제거',16,960,'건축물·설비의 석면 함유 자재를 해체·제거하는 근로자','별표 5 제1호라목 제37호','석면해체·제거작업이 대상이다(별표 5 제1호라목 제37호).',37)
+on conflict (id) do update set title=excluded.title, subtitle=excluded.subtitle, hours=excluded.hours, minutes=excluded.minutes, audience=excluded.audience, legal_short=excluded.legal_short, summary=excluded.summary, sort_order=excluded.sort_order, updated_at=now();
+
+insert into public.hse_edu_courses (id,title,subtitle,hours,minutes,audience,legal_short,summary,sort_order)
+values ('hot-work','가연물이 있는 장소에서 하는 화재위험작업','화재위험작업',16,960,'용접·용단·연삭·가열 등 불꽃·불티를 발생시키는 작업을 가연물이 있는 장소에서 하는 근로자와 화재감시자','별표 5 제1호라목 제38호','가연물이 있는 장소에서 하는 화재위험작업이 대상이다(별표 5 제1호라목 제38호).',38)
+on conflict (id) do update set title=excluded.title, subtitle=excluded.subtitle, hours=excluded.hours, minutes=excluded.minutes, audience=excluded.audience, legal_short=excluded.legal_short, summary=excluded.summary, sort_order=excluded.sort_order, updated_at=now();
+
+insert into public.hse_edu_courses (id,title,subtitle,hours,minutes,audience,legal_short,summary,sort_order)
+values ('tower-crane-signal','타워크레인 사용 작업의 신호업무','타워크레인 신호',16,960,'타워크레인 양중작업에서 신호업무를 하는 신호수','별표 5 제1호라목 제39호','타워크레인을 사용하는 작업에서 신호업무를 하는 작업이 대상이다(별표 5 제1호라목 제39호).',39)
+on conflict (id) do update set title=excluded.title, subtitle=excluded.subtitle, hours=excluded.hours, minutes=excluded.minutes, audience=excluded.audience, legal_short=excluded.legal_short, summary=excluded.summary, sort_order=excluded.sort_order, updated_at=now();
+
+
+-- 모듈 목차 시드 (본문은 data/edu/*.json) ----------------------
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('hire8-m01','hire8',1,'안전보건 법령과 근로자의 권리·의무',60,'','{"source": "data/edu/common.json#hire8", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('hire8-m02','hire8',2,'산업재해의 발생 원리와 재해 유형',60,'','{"source": "data/edu/common.json#hire8", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('hire8-m03','hire8',3,'산업보건·건강장해와 직무스트레스',60,'','{"source": "data/edu/common.json#hire8", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('hire8-m04','hire8',4,'위험성평가와 작업 전 안전점검',60,'','{"source": "data/edu/common.json#hire8", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('hire8-m05','hire8',5,'기계·기구의 위험과 방호',60,'','{"source": "data/edu/common.json#hire8", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('hire8-m06','hire8',6,'작업 개시 전 점검과 정리정돈',60,'','{"source": "data/edu/common.json#hire8", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('hire8-m07','hire8',7,'사고 발생 시 긴급조치와 응급처치',60,'','{"source": "data/edu/common.json#hire8", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('hire8-m08','hire8',8,'MSDS와 화학물질 안전',60,'','{"source": "data/edu/common.json#hire8", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('special2-m01','special2',1,'단기간 작업 전 30분 준비',60,'','{"source": "data/edu/common.json#special2", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('special2-m02','special2',2,'고위험 작업별 핵심 수칙',60,'','{"source": "data/edu/common.json#special2", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('hyperbaric-m01','hyperbaric',1,'고압실 내 작업의 작업 범위와 재해 유형',60,'','{"source": "data/edu/jobs/hyperbaric.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('hyperbaric-m02','hyperbaric',2,'관련 법령·기준과 작업계획',60,'','{"source": "data/edu/jobs/hyperbaric.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('hyperbaric-m03','hyperbaric',3,'위험 메커니즘과 기술기준',60,'','{"source": "data/edu/jobs/hyperbaric.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('hyperbaric-m04','hyperbaric',4,'작업 전 준비와 점검',60,'','{"source": "data/edu/jobs/hyperbaric.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('hyperbaric-m05','hyperbaric',5,'작업 중 안전작업방법',60,'','{"source": "data/edu/jobs/hyperbaric.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('hyperbaric-m06','hyperbaric',6,'보호구·계측기·방호장치',60,'','{"source": "data/edu/jobs/hyperbaric.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('hyperbaric-m07','hyperbaric',7,'비상대응·구조·사후관리',60,'','{"source": "data/edu/jobs/hyperbaric.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('hyperbaric-m08','hyperbaric',8,'사고사례 분석과 현장 적용',60,'','{"source": "data/edu/jobs/hyperbaric.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('gas-welding-m01','gas-welding',1,'가스용접·용단의 작업 범위와 재해 유형',60,'','{"source": "data/edu/jobs/gas-welding.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('gas-welding-m02','gas-welding',2,'관련 법령·기준과 작업계획',60,'','{"source": "data/edu/jobs/gas-welding.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('gas-welding-m03','gas-welding',3,'위험 메커니즘과 기술기준',60,'','{"source": "data/edu/jobs/gas-welding.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('gas-welding-m04','gas-welding',4,'작업 전 준비와 점검',60,'','{"source": "data/edu/jobs/gas-welding.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('gas-welding-m05','gas-welding',5,'작업 중 안전작업방법',60,'','{"source": "data/edu/jobs/gas-welding.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('gas-welding-m06','gas-welding',6,'보호구·계측기·방호장치',60,'','{"source": "data/edu/jobs/gas-welding.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('gas-welding-m07','gas-welding',7,'비상대응·구조·사후관리',60,'','{"source": "data/edu/jobs/gas-welding.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('gas-welding-m08','gas-welding',8,'사고사례 분석과 현장 적용',60,'','{"source": "data/edu/jobs/gas-welding.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('confined-welding-m01','confined-welding',1,'밀폐·습한 곳 용접의 작업 범위와 재해 유형',60,'','{"source": "data/edu/jobs/confined-welding.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('confined-welding-m02','confined-welding',2,'관련 법령·기준과 작업계획',60,'','{"source": "data/edu/jobs/confined-welding.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('confined-welding-m03','confined-welding',3,'위험 메커니즘과 기술기준',60,'','{"source": "data/edu/jobs/confined-welding.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('confined-welding-m04','confined-welding',4,'작업 전 준비와 점검',60,'','{"source": "data/edu/jobs/confined-welding.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('confined-welding-m05','confined-welding',5,'작업 중 안전작업방법',60,'','{"source": "data/edu/jobs/confined-welding.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('confined-welding-m06','confined-welding',6,'보호구·계측기·방호장치',60,'','{"source": "data/edu/jobs/confined-welding.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('confined-welding-m07','confined-welding',7,'비상대응·구조·사후관리',60,'','{"source": "data/edu/jobs/confined-welding.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('confined-welding-m08','confined-welding',8,'사고사례 분석과 현장 적용',60,'','{"source": "data/edu/jobs/confined-welding.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('explosive-substances-m01','explosive-substances',1,'폭발성·인화성 물질의 작업 범위와 재해 유형',60,'','{"source": "data/edu/jobs/explosive-substances.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('explosive-substances-m02','explosive-substances',2,'관련 법령·기준과 작업계획',60,'','{"source": "data/edu/jobs/explosive-substances.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('explosive-substances-m03','explosive-substances',3,'위험 메커니즘과 기술기준',60,'','{"source": "data/edu/jobs/explosive-substances.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('explosive-substances-m04','explosive-substances',4,'작업 전 준비와 점검',60,'','{"source": "data/edu/jobs/explosive-substances.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('explosive-substances-m05','explosive-substances',5,'작업 중 안전작업방법',60,'','{"source": "data/edu/jobs/explosive-substances.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('explosive-substances-m06','explosive-substances',6,'보호구·계측기·방호장치',60,'','{"source": "data/edu/jobs/explosive-substances.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('explosive-substances-m07','explosive-substances',7,'비상대응·구조·사후관리',60,'','{"source": "data/edu/jobs/explosive-substances.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('explosive-substances-m08','explosive-substances',8,'사고사례 분석과 현장 적용',60,'','{"source": "data/edu/jobs/explosive-substances.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('gas-generator-m01','gas-generator',1,'인화성가스 발생장치의 작업 범위와 재해 유형',60,'','{"source": "data/edu/jobs/gas-generator.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('gas-generator-m02','gas-generator',2,'관련 법령·기준과 작업계획',60,'','{"source": "data/edu/jobs/gas-generator.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('gas-generator-m03','gas-generator',3,'위험 메커니즘과 기술기준',60,'','{"source": "data/edu/jobs/gas-generator.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('gas-generator-m04','gas-generator',4,'작업 전 준비와 점검',60,'','{"source": "data/edu/jobs/gas-generator.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('gas-generator-m05','gas-generator',5,'작업 중 안전작업방법',60,'','{"source": "data/edu/jobs/gas-generator.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('gas-generator-m06','gas-generator',6,'보호구·계측기·방호장치',60,'','{"source": "data/edu/jobs/gas-generator.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('gas-generator-m07','gas-generator',7,'비상대응·구조·사후관리',60,'','{"source": "data/edu/jobs/gas-generator.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('gas-generator-m08','gas-generator',8,'사고사례 분석과 현장 적용',60,'','{"source": "data/edu/jobs/gas-generator.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('reactor-agitator-m01','reactor-agitator',1,'반응기·교반기·추출기의 작업 범위와 재해 유형',60,'','{"source": "data/edu/jobs/reactor-agitator.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('reactor-agitator-m02','reactor-agitator',2,'관련 법령·기준과 작업계획',60,'','{"source": "data/edu/jobs/reactor-agitator.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('reactor-agitator-m03','reactor-agitator',3,'위험 메커니즘과 기술기준',60,'','{"source": "data/edu/jobs/reactor-agitator.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('reactor-agitator-m04','reactor-agitator',4,'작업 전 준비와 점검',60,'','{"source": "data/edu/jobs/reactor-agitator.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('reactor-agitator-m05','reactor-agitator',5,'작업 중 안전작업방법',60,'','{"source": "data/edu/jobs/reactor-agitator.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('reactor-agitator-m06','reactor-agitator',6,'보호구·계측기·방호장치',60,'','{"source": "data/edu/jobs/reactor-agitator.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('reactor-agitator-m07','reactor-agitator',7,'비상대응·구조·사후관리',60,'','{"source": "data/edu/jobs/reactor-agitator.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('reactor-agitator-m08','reactor-agitator',8,'사고사례 분석과 현장 적용',60,'','{"source": "data/edu/jobs/reactor-agitator.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('chemical-tank-in-m01','chemical-tank-in',1,'화학설비 탱크 내 작업의 작업 범위와 재해 유형',60,'','{"source": "data/edu/jobs/chemical-tank-in.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('chemical-tank-in-m02','chemical-tank-in',2,'관련 법령·기준과 작업계획',60,'','{"source": "data/edu/jobs/chemical-tank-in.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('chemical-tank-in-m03','chemical-tank-in',3,'위험 메커니즘과 기술기준',60,'','{"source": "data/edu/jobs/chemical-tank-in.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('chemical-tank-in-m04','chemical-tank-in',4,'작업 전 준비와 점검',60,'','{"source": "data/edu/jobs/chemical-tank-in.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('chemical-tank-in-m05','chemical-tank-in',5,'작업 중 안전작업방법',60,'','{"source": "data/edu/jobs/chemical-tank-in.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('chemical-tank-in-m06','chemical-tank-in',6,'보호구·계측기·방호장치',60,'','{"source": "data/edu/jobs/chemical-tank-in.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('chemical-tank-in-m07','chemical-tank-in',7,'비상대응·구조·사후관리',60,'','{"source": "data/edu/jobs/chemical-tank-in.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('chemical-tank-in-m08','chemical-tank-in',8,'사고사례 분석과 현장 적용',60,'','{"source": "data/edu/jobs/chemical-tank-in.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('hopper-silo-m01','hopper-silo',1,'호퍼·저장탱크 내부의 작업 범위와 재해 유형',60,'','{"source": "data/edu/jobs/hopper-silo.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('hopper-silo-m02','hopper-silo',2,'관련 법령·기준과 작업계획',60,'','{"source": "data/edu/jobs/hopper-silo.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('hopper-silo-m03','hopper-silo',3,'위험 메커니즘과 기술기준',60,'','{"source": "data/edu/jobs/hopper-silo.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('hopper-silo-m04','hopper-silo',4,'작업 전 준비와 점검',60,'','{"source": "data/edu/jobs/hopper-silo.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('hopper-silo-m05','hopper-silo',5,'작업 중 안전작업방법',60,'','{"source": "data/edu/jobs/hopper-silo.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('hopper-silo-m06','hopper-silo',6,'보호구·계측기·방호장치',60,'','{"source": "data/edu/jobs/hopper-silo.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('hopper-silo-m07','hopper-silo',7,'비상대응·구조·사후관리',60,'','{"source": "data/edu/jobs/hopper-silo.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('hopper-silo-m08','hopper-silo',8,'사고사례 분석과 현장 적용',60,'','{"source": "data/edu/jobs/hopper-silo.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('dryer-m01','dryer',1,'건조설비 가열·건조의 작업 범위와 재해 유형',60,'','{"source": "data/edu/jobs/dryer.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('dryer-m02','dryer',2,'관련 법령·기준과 작업계획',60,'','{"source": "data/edu/jobs/dryer.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('dryer-m03','dryer',3,'위험 메커니즘과 기술기준',60,'','{"source": "data/edu/jobs/dryer.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('dryer-m04','dryer',4,'작업 전 준비와 점검',60,'','{"source": "data/edu/jobs/dryer.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('dryer-m05','dryer',5,'작업 중 안전작업방법',60,'','{"source": "data/edu/jobs/dryer.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('dryer-m06','dryer',6,'보호구·계측기·방호장치',60,'','{"source": "data/edu/jobs/dryer.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('dryer-m07','dryer',7,'비상대응·구조·사후관리',60,'','{"source": "data/edu/jobs/dryer.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('dryer-m08','dryer',8,'사고사례 분석과 현장 적용',60,'','{"source": "data/edu/jobs/dryer.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('log-yard-m01','log-yard',1,'집재장치의 작업 범위와 재해 유형',60,'','{"source": "data/edu/jobs/log-yard.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('log-yard-m02','log-yard',2,'관련 법령·기준과 작업계획',60,'','{"source": "data/edu/jobs/log-yard.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('log-yard-m03','log-yard',3,'위험 메커니즘과 기술기준',60,'','{"source": "data/edu/jobs/log-yard.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('log-yard-m04','log-yard',4,'작업 전 준비와 점검',60,'','{"source": "data/edu/jobs/log-yard.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('log-yard-m05','log-yard',5,'작업 중 안전작업방법',60,'','{"source": "data/edu/jobs/log-yard.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('log-yard-m06','log-yard',6,'보호구·계측기·방호장치',60,'','{"source": "data/edu/jobs/log-yard.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('log-yard-m07','log-yard',7,'비상대응·구조·사후관리',60,'','{"source": "data/edu/jobs/log-yard.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('log-yard-m08','log-yard',8,'사고사례 분석과 현장 적용',60,'','{"source": "data/edu/jobs/log-yard.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('press-m01','press',1,'프레스의 작업 범위와 재해 유형',60,'','{"source": "data/edu/jobs/press.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('press-m02','press',2,'관련 법령·기준과 작업계획',60,'','{"source": "data/edu/jobs/press.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('press-m03','press',3,'위험 메커니즘과 기술기준',60,'','{"source": "data/edu/jobs/press.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('press-m04','press',4,'작업 전 준비와 점검',60,'','{"source": "data/edu/jobs/press.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('press-m05','press',5,'작업 중 안전작업방법',60,'','{"source": "data/edu/jobs/press.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('press-m06','press',6,'보호구·계측기·방호장치',60,'','{"source": "data/edu/jobs/press.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('press-m07','press',7,'비상대응·구조·사후관리',60,'','{"source": "data/edu/jobs/press.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('press-m08','press',8,'사고사례 분석과 현장 적용',60,'','{"source": "data/edu/jobs/press.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('woodworking-m01','woodworking',1,'목재가공기계의 작업 범위와 재해 유형',60,'','{"source": "data/edu/jobs/woodworking.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('woodworking-m02','woodworking',2,'관련 법령·기준과 작업계획',60,'','{"source": "data/edu/jobs/woodworking.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('woodworking-m03','woodworking',3,'위험 메커니즘과 기술기준',60,'','{"source": "data/edu/jobs/woodworking.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('woodworking-m04','woodworking',4,'작업 전 준비와 점검',60,'','{"source": "data/edu/jobs/woodworking.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('woodworking-m05','woodworking',5,'작업 중 안전작업방법',60,'','{"source": "data/edu/jobs/woodworking.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('woodworking-m06','woodworking',6,'보호구·계측기·방호장치',60,'','{"source": "data/edu/jobs/woodworking.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('woodworking-m07','woodworking',7,'비상대응·구조·사후관리',60,'','{"source": "data/edu/jobs/woodworking.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('woodworking-m08','woodworking',8,'사고사례 분석과 현장 적용',60,'','{"source": "data/edu/jobs/woodworking.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('loading-machine-m01','loading-machine',1,'운반·하역기계의 작업 범위와 재해 유형',60,'','{"source": "data/edu/jobs/loading-machine.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('loading-machine-m02','loading-machine',2,'관련 법령·기준과 작업계획',60,'','{"source": "data/edu/jobs/loading-machine.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('loading-machine-m03','loading-machine',3,'위험 메커니즘과 기술기준',60,'','{"source": "data/edu/jobs/loading-machine.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('loading-machine-m04','loading-machine',4,'작업 전 준비와 점검',60,'','{"source": "data/edu/jobs/loading-machine.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('loading-machine-m05','loading-machine',5,'작업 중 안전작업방법',60,'','{"source": "data/edu/jobs/loading-machine.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('loading-machine-m06','loading-machine',6,'보호구·계측기·방호장치',60,'','{"source": "data/edu/jobs/loading-machine.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('loading-machine-m07','loading-machine',7,'비상대응·구조·사후관리',60,'','{"source": "data/edu/jobs/loading-machine.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('loading-machine-m08','loading-machine',8,'사고사례 분석과 현장 적용',60,'','{"source": "data/edu/jobs/loading-machine.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('crane-m01','crane',1,'크레인 양중의 작업 범위와 재해 유형',60,'','{"source": "data/edu/jobs/crane.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('crane-m02','crane',2,'관련 법령·기준과 작업계획',60,'','{"source": "data/edu/jobs/crane.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('crane-m03','crane',3,'위험 메커니즘과 기술기준',60,'','{"source": "data/edu/jobs/crane.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('crane-m04','crane',4,'작업 전 준비와 점검',60,'','{"source": "data/edu/jobs/crane.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('crane-m05','crane',5,'작업 중 안전작업방법',60,'','{"source": "data/edu/jobs/crane.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('crane-m06','crane',6,'보호구·계측기·방호장치',60,'','{"source": "data/edu/jobs/crane.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('crane-m07','crane',7,'비상대응·구조·사후관리',60,'','{"source": "data/edu/jobs/crane.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('crane-m08','crane',8,'사고사례 분석과 현장 적용',60,'','{"source": "data/edu/jobs/crane.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('lift-gondola-m01','lift-gondola',1,'건설용 리프트·곤돌라의 작업 범위와 재해 유형',60,'','{"source": "data/edu/jobs/lift-gondola.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('lift-gondola-m02','lift-gondola',2,'관련 법령·기준과 작업계획',60,'','{"source": "data/edu/jobs/lift-gondola.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('lift-gondola-m03','lift-gondola',3,'위험 메커니즘과 기술기준',60,'','{"source": "data/edu/jobs/lift-gondola.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('lift-gondola-m04','lift-gondola',4,'작업 전 준비와 점검',60,'','{"source": "data/edu/jobs/lift-gondola.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('lift-gondola-m05','lift-gondola',5,'작업 중 안전작업방법',60,'','{"source": "data/edu/jobs/lift-gondola.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('lift-gondola-m06','lift-gondola',6,'보호구·계측기·방호장치',60,'','{"source": "data/edu/jobs/lift-gondola.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('lift-gondola-m07','lift-gondola',7,'비상대응·구조·사후관리',60,'','{"source": "data/edu/jobs/lift-gondola.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('lift-gondola-m08','lift-gondola',8,'사고사례 분석과 현장 적용',60,'','{"source": "data/edu/jobs/lift-gondola.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('foundry-m01','foundry',1,'주물·단조의 작업 범위와 재해 유형',60,'','{"source": "data/edu/jobs/foundry.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('foundry-m02','foundry',2,'관련 법령·기준과 작업계획',60,'','{"source": "data/edu/jobs/foundry.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('foundry-m03','foundry',3,'위험 메커니즘과 기술기준',60,'','{"source": "data/edu/jobs/foundry.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('foundry-m04','foundry',4,'작업 전 준비와 점검',60,'','{"source": "data/edu/jobs/foundry.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('foundry-m05','foundry',5,'작업 중 안전작업방법',60,'','{"source": "data/edu/jobs/foundry.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('foundry-m06','foundry',6,'보호구·계측기·방호장치',60,'','{"source": "data/edu/jobs/foundry.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('foundry-m07','foundry',7,'비상대응·구조·사후관리',60,'','{"source": "data/edu/jobs/foundry.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('foundry-m08','foundry',8,'사고사례 분석과 현장 적용',60,'','{"source": "data/edu/jobs/foundry.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('electrical-m01','electrical',1,'정전·활선작업의 작업 범위와 재해 유형',60,'','{"source": "data/edu/jobs/electrical.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('electrical-m02','electrical',2,'관련 법령·기준과 작업계획',60,'','{"source": "data/edu/jobs/electrical.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('electrical-m03','electrical',3,'위험 메커니즘과 기술기준',60,'','{"source": "data/edu/jobs/electrical.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('electrical-m04','electrical',4,'작업 전 준비와 점검',60,'','{"source": "data/edu/jobs/electrical.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('electrical-m05','electrical',5,'작업 중 안전작업방법',60,'','{"source": "data/edu/jobs/electrical.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('electrical-m06','electrical',6,'보호구·계측기·방호장치',60,'','{"source": "data/edu/jobs/electrical.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('electrical-m07','electrical',7,'비상대응·구조·사후관리',60,'','{"source": "data/edu/jobs/electrical.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('electrical-m08','electrical',8,'사고사례 분석과 현장 적용',60,'','{"source": "data/edu/jobs/electrical.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('concrete-breaker-m01','concrete-breaker',1,'콘크리트 파쇄의 작업 범위와 재해 유형',60,'','{"source": "data/edu/jobs/concrete-breaker.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('concrete-breaker-m02','concrete-breaker',2,'관련 법령·기준과 작업계획',60,'','{"source": "data/edu/jobs/concrete-breaker.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('concrete-breaker-m03','concrete-breaker',3,'위험 메커니즘과 기술기준',60,'','{"source": "data/edu/jobs/concrete-breaker.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('concrete-breaker-m04','concrete-breaker',4,'작업 전 준비와 점검',60,'','{"source": "data/edu/jobs/concrete-breaker.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('concrete-breaker-m05','concrete-breaker',5,'작업 중 안전작업방법',60,'','{"source": "data/edu/jobs/concrete-breaker.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('concrete-breaker-m06','concrete-breaker',6,'보호구·계측기·방호장치',60,'','{"source": "data/edu/jobs/concrete-breaker.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('concrete-breaker-m07','concrete-breaker',7,'비상대응·구조·사후관리',60,'','{"source": "data/edu/jobs/concrete-breaker.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('concrete-breaker-m08','concrete-breaker',8,'사고사례 분석과 현장 적용',60,'','{"source": "data/edu/jobs/concrete-breaker.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('excavation-m01','excavation',1,'지반 굴착의 작업 범위와 재해 유형',60,'','{"source": "data/edu/jobs/excavation.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('excavation-m02','excavation',2,'관련 법령·기준과 작업계획',60,'','{"source": "data/edu/jobs/excavation.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('excavation-m03','excavation',3,'위험 메커니즘과 기술기준',60,'','{"source": "data/edu/jobs/excavation.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('excavation-m04','excavation',4,'작업 전 준비와 점검',60,'','{"source": "data/edu/jobs/excavation.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('excavation-m05','excavation',5,'작업 중 안전작업방법',60,'','{"source": "data/edu/jobs/excavation.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('excavation-m06','excavation',6,'보호구·계측기·방호장치',60,'','{"source": "data/edu/jobs/excavation.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('excavation-m07','excavation',7,'비상대응·구조·사후관리',60,'','{"source": "data/edu/jobs/excavation.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('excavation-m08','excavation',8,'사고사례 분석과 현장 적용',60,'','{"source": "data/edu/jobs/excavation.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('earth-retaining-m01','earth-retaining',1,'흙막이·동바리 보강의 작업 범위와 재해 유형',60,'','{"source": "data/edu/jobs/earth-retaining.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('earth-retaining-m02','earth-retaining',2,'관련 법령·기준과 작업계획',60,'','{"source": "data/edu/jobs/earth-retaining.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('earth-retaining-m03','earth-retaining',3,'위험 메커니즘과 기술기준',60,'','{"source": "data/edu/jobs/earth-retaining.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('earth-retaining-m04','earth-retaining',4,'작업 전 준비와 점검',60,'','{"source": "data/edu/jobs/earth-retaining.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('earth-retaining-m05','earth-retaining',5,'작업 중 안전작업방법',60,'','{"source": "data/edu/jobs/earth-retaining.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('earth-retaining-m06','earth-retaining',6,'보호구·계측기·방호장치',60,'','{"source": "data/edu/jobs/earth-retaining.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('earth-retaining-m07','earth-retaining',7,'비상대응·구조·사후관리',60,'','{"source": "data/edu/jobs/earth-retaining.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('earth-retaining-m08','earth-retaining',8,'사고사례 분석과 현장 적용',60,'','{"source": "data/edu/jobs/earth-retaining.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('tunnel-m01','tunnel',1,'터널 굴착의 작업 범위와 재해 유형',60,'','{"source": "data/edu/jobs/tunnel.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('tunnel-m02','tunnel',2,'관련 법령·기준과 작업계획',60,'','{"source": "data/edu/jobs/tunnel.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('tunnel-m03','tunnel',3,'위험 메커니즘과 기술기준',60,'','{"source": "data/edu/jobs/tunnel.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('tunnel-m04','tunnel',4,'작업 전 준비와 점검',60,'','{"source": "data/edu/jobs/tunnel.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('tunnel-m05','tunnel',5,'작업 중 안전작업방법',60,'','{"source": "data/edu/jobs/tunnel.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('tunnel-m06','tunnel',6,'보호구·계측기·방호장치',60,'','{"source": "data/edu/jobs/tunnel.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('tunnel-m07','tunnel',7,'비상대응·구조·사후관리',60,'','{"source": "data/edu/jobs/tunnel.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('tunnel-m08','tunnel',8,'사고사례 분석과 현장 적용',60,'','{"source": "data/edu/jobs/tunnel.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('rock-excavation-m01','rock-excavation',1,'암석 굴착의 작업 범위와 재해 유형',60,'','{"source": "data/edu/jobs/rock-excavation.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('rock-excavation-m02','rock-excavation',2,'관련 법령·기준과 작업계획',60,'','{"source": "data/edu/jobs/rock-excavation.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('rock-excavation-m03','rock-excavation',3,'위험 메커니즘과 기술기준',60,'','{"source": "data/edu/jobs/rock-excavation.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('rock-excavation-m04','rock-excavation',4,'작업 전 준비와 점검',60,'','{"source": "data/edu/jobs/rock-excavation.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('rock-excavation-m05','rock-excavation',5,'작업 중 안전작업방법',60,'','{"source": "data/edu/jobs/rock-excavation.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('rock-excavation-m06','rock-excavation',6,'보호구·계측기·방호장치',60,'','{"source": "data/edu/jobs/rock-excavation.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('rock-excavation-m07','rock-excavation',7,'비상대응·구조·사후관리',60,'','{"source": "data/edu/jobs/rock-excavation.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('rock-excavation-m08','rock-excavation',8,'사고사례 분석과 현장 적용',60,'','{"source": "data/edu/jobs/rock-excavation.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('stacking-m01','stacking',1,'높이 2m 적재·해체의 작업 범위와 재해 유형',60,'','{"source": "data/edu/jobs/stacking.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('stacking-m02','stacking',2,'관련 법령·기준과 작업계획',60,'','{"source": "data/edu/jobs/stacking.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('stacking-m03','stacking',3,'위험 메커니즘과 기술기준',60,'','{"source": "data/edu/jobs/stacking.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('stacking-m04','stacking',4,'작업 전 준비와 점검',60,'','{"source": "data/edu/jobs/stacking.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('stacking-m05','stacking',5,'작업 중 안전작업방법',60,'','{"source": "data/edu/jobs/stacking.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('stacking-m06','stacking',6,'보호구·계측기·방호장치',60,'','{"source": "data/edu/jobs/stacking.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('stacking-m07','stacking',7,'비상대응·구조·사후관리',60,'','{"source": "data/edu/jobs/stacking.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('stacking-m08','stacking',8,'사고사례 분석과 현장 적용',60,'','{"source": "data/edu/jobs/stacking.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('ship-cargo-m01','ship-cargo',1,'선박 화물 하역의 작업 범위와 재해 유형',60,'','{"source": "data/edu/jobs/ship-cargo.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('ship-cargo-m02','ship-cargo',2,'관련 법령·기준과 작업계획',60,'','{"source": "data/edu/jobs/ship-cargo.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('ship-cargo-m03','ship-cargo',3,'위험 메커니즘과 기술기준',60,'','{"source": "data/edu/jobs/ship-cargo.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('ship-cargo-m04','ship-cargo',4,'작업 전 준비와 점검',60,'','{"source": "data/edu/jobs/ship-cargo.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('ship-cargo-m05','ship-cargo',5,'작업 중 안전작업방법',60,'','{"source": "data/edu/jobs/ship-cargo.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('ship-cargo-m06','ship-cargo',6,'보호구·계측기·방호장치',60,'','{"source": "data/edu/jobs/ship-cargo.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('ship-cargo-m07','ship-cargo',7,'비상대응·구조·사후관리',60,'','{"source": "data/edu/jobs/ship-cargo.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('ship-cargo-m08','ship-cargo',8,'사고사례 분석과 현장 적용',60,'','{"source": "data/edu/jobs/ship-cargo.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('formwork-shoring-m01','formwork-shoring',1,'거푸집 동바리의 작업 범위와 재해 유형',60,'','{"source": "data/edu/jobs/formwork-shoring.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('formwork-shoring-m02','formwork-shoring',2,'관련 법령·기준과 작업계획',60,'','{"source": "data/edu/jobs/formwork-shoring.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('formwork-shoring-m03','formwork-shoring',3,'위험 메커니즘과 기술기준',60,'','{"source": "data/edu/jobs/formwork-shoring.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('formwork-shoring-m04','formwork-shoring',4,'작업 전 준비와 점검',60,'','{"source": "data/edu/jobs/formwork-shoring.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('formwork-shoring-m05','formwork-shoring',5,'작업 중 안전작업방법',60,'','{"source": "data/edu/jobs/formwork-shoring.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('formwork-shoring-m06','formwork-shoring',6,'보호구·계측기·방호장치',60,'','{"source": "data/edu/jobs/formwork-shoring.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('formwork-shoring-m07','formwork-shoring',7,'비상대응·구조·사후관리',60,'','{"source": "data/edu/jobs/formwork-shoring.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('formwork-shoring-m08','formwork-shoring',8,'사고사례 분석과 현장 적용',60,'','{"source": "data/edu/jobs/formwork-shoring.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('scaffold-m01','scaffold',1,'비계 조립·해체의 작업 범위와 재해 유형',60,'','{"source": "data/edu/jobs/scaffold.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('scaffold-m02','scaffold',2,'관련 법령·기준과 작업계획',60,'','{"source": "data/edu/jobs/scaffold.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('scaffold-m03','scaffold',3,'위험 메커니즘과 기술기준',60,'','{"source": "data/edu/jobs/scaffold.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('scaffold-m04','scaffold',4,'작업 전 준비와 점검',60,'','{"source": "data/edu/jobs/scaffold.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('scaffold-m05','scaffold',5,'작업 중 안전작업방법',60,'','{"source": "data/edu/jobs/scaffold.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('scaffold-m06','scaffold',6,'보호구·계측기·방호장치',60,'','{"source": "data/edu/jobs/scaffold.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('scaffold-m07','scaffold',7,'비상대응·구조·사후관리',60,'','{"source": "data/edu/jobs/scaffold.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('scaffold-m08','scaffold',8,'사고사례 분석과 현장 적용',60,'','{"source": "data/edu/jobs/scaffold.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('steel-frame-m01','steel-frame',1,'철골 조립·해체의 작업 범위와 재해 유형',60,'','{"source": "data/edu/jobs/steel-frame.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('steel-frame-m02','steel-frame',2,'관련 법령·기준과 작업계획',60,'','{"source": "data/edu/jobs/steel-frame.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('steel-frame-m03','steel-frame',3,'위험 메커니즘과 기술기준',60,'','{"source": "data/edu/jobs/steel-frame.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('steel-frame-m04','steel-frame',4,'작업 전 준비와 점검',60,'','{"source": "data/edu/jobs/steel-frame.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('steel-frame-m05','steel-frame',5,'작업 중 안전작업방법',60,'','{"source": "data/edu/jobs/steel-frame.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('steel-frame-m06','steel-frame',6,'보호구·계측기·방호장치',60,'','{"source": "data/edu/jobs/steel-frame.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('steel-frame-m07','steel-frame',7,'비상대응·구조·사후관리',60,'','{"source": "data/edu/jobs/steel-frame.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('steel-frame-m08','steel-frame',8,'사고사례 분석과 현장 적용',60,'','{"source": "data/edu/jobs/steel-frame.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('wood-structure-m01','wood-structure',1,'목조건축 지붕·외벽의 작업 범위와 재해 유형',60,'','{"source": "data/edu/jobs/wood-structure.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('wood-structure-m02','wood-structure',2,'관련 법령·기준과 작업계획',60,'','{"source": "data/edu/jobs/wood-structure.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('wood-structure-m03','wood-structure',3,'위험 메커니즘과 기술기준',60,'','{"source": "data/edu/jobs/wood-structure.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('wood-structure-m04','wood-structure',4,'작업 전 준비와 점검',60,'','{"source": "data/edu/jobs/wood-structure.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('wood-structure-m05','wood-structure',5,'작업 중 안전작업방법',60,'','{"source": "data/edu/jobs/wood-structure.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('wood-structure-m06','wood-structure',6,'보호구·계측기·방호장치',60,'','{"source": "data/edu/jobs/wood-structure.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('wood-structure-m07','wood-structure',7,'비상대응·구조·사후관리',60,'','{"source": "data/edu/jobs/wood-structure.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('wood-structure-m08','wood-structure',8,'사고사례 분석과 현장 적용',60,'','{"source": "data/edu/jobs/wood-structure.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('concrete-demolition-m01','concrete-demolition',1,'콘크리트 구조물 해체의 작업 범위와 재해 유형',60,'','{"source": "data/edu/jobs/concrete-demolition.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('concrete-demolition-m02','concrete-demolition',2,'관련 법령·기준과 작업계획',60,'','{"source": "data/edu/jobs/concrete-demolition.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('concrete-demolition-m03','concrete-demolition',3,'위험 메커니즘과 기술기준',60,'','{"source": "data/edu/jobs/concrete-demolition.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('concrete-demolition-m04','concrete-demolition',4,'작업 전 준비와 점검',60,'','{"source": "data/edu/jobs/concrete-demolition.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('concrete-demolition-m05','concrete-demolition',5,'작업 중 안전작업방법',60,'','{"source": "data/edu/jobs/concrete-demolition.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('concrete-demolition-m06','concrete-demolition',6,'보호구·계측기·방호장치',60,'','{"source": "data/edu/jobs/concrete-demolition.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('concrete-demolition-m07','concrete-demolition',7,'비상대응·구조·사후관리',60,'','{"source": "data/edu/jobs/concrete-demolition.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('concrete-demolition-m08','concrete-demolition',8,'사고사례 분석과 현장 적용',60,'','{"source": "data/edu/jobs/concrete-demolition.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('tower-crane-erect-m01','tower-crane-erect',1,'타워크레인 설치·해체의 작업 범위와 재해 유형',60,'','{"source": "data/edu/jobs/tower-crane-erect.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('tower-crane-erect-m02','tower-crane-erect',2,'관련 법령·기준과 작업계획',60,'','{"source": "data/edu/jobs/tower-crane-erect.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('tower-crane-erect-m03','tower-crane-erect',3,'위험 메커니즘과 기술기준',60,'','{"source": "data/edu/jobs/tower-crane-erect.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('tower-crane-erect-m04','tower-crane-erect',4,'작업 전 준비와 점검',60,'','{"source": "data/edu/jobs/tower-crane-erect.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('tower-crane-erect-m05','tower-crane-erect',5,'작업 중 안전작업방법',60,'','{"source": "data/edu/jobs/tower-crane-erect.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('tower-crane-erect-m06','tower-crane-erect',6,'보호구·계측기·방호장치',60,'','{"source": "data/edu/jobs/tower-crane-erect.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('tower-crane-erect-m07','tower-crane-erect',7,'비상대응·구조·사후관리',60,'','{"source": "data/edu/jobs/tower-crane-erect.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('tower-crane-erect-m08','tower-crane-erect',8,'사고사례 분석과 현장 적용',60,'','{"source": "data/edu/jobs/tower-crane-erect.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('boiler-m01','boiler',1,'보일러의 작업 범위와 재해 유형',60,'','{"source": "data/edu/jobs/boiler.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('boiler-m02','boiler',2,'관련 법령·기준과 작업계획',60,'','{"source": "data/edu/jobs/boiler.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('boiler-m03','boiler',3,'위험 메커니즘과 기술기준',60,'','{"source": "data/edu/jobs/boiler.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('boiler-m04','boiler',4,'작업 전 준비와 점검',60,'','{"source": "data/edu/jobs/boiler.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('boiler-m05','boiler',5,'작업 중 안전작업방법',60,'','{"source": "data/edu/jobs/boiler.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('boiler-m06','boiler',6,'보호구·계측기·방호장치',60,'','{"source": "data/edu/jobs/boiler.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('boiler-m07','boiler',7,'비상대응·구조·사후관리',60,'','{"source": "data/edu/jobs/boiler.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('boiler-m08','boiler',8,'사고사례 분석과 현장 적용',60,'','{"source": "data/edu/jobs/boiler.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('pressure-vessel-m01','pressure-vessel',1,'압력용기의 작업 범위와 재해 유형',60,'','{"source": "data/edu/jobs/pressure-vessel.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('pressure-vessel-m02','pressure-vessel',2,'관련 법령·기준과 작업계획',60,'','{"source": "data/edu/jobs/pressure-vessel.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('pressure-vessel-m03','pressure-vessel',3,'위험 메커니즘과 기술기준',60,'','{"source": "data/edu/jobs/pressure-vessel.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('pressure-vessel-m04','pressure-vessel',4,'작업 전 준비와 점검',60,'','{"source": "data/edu/jobs/pressure-vessel.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('pressure-vessel-m05','pressure-vessel',5,'작업 중 안전작업방법',60,'','{"source": "data/edu/jobs/pressure-vessel.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('pressure-vessel-m06','pressure-vessel',6,'보호구·계측기·방호장치',60,'','{"source": "data/edu/jobs/pressure-vessel.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('pressure-vessel-m07','pressure-vessel',7,'비상대응·구조·사후관리',60,'','{"source": "data/edu/jobs/pressure-vessel.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('pressure-vessel-m08','pressure-vessel',8,'사고사례 분석과 현장 적용',60,'','{"source": "data/edu/jobs/pressure-vessel.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('radiation-m01','radiation',1,'방사선 작업의 작업 범위와 재해 유형',60,'','{"source": "data/edu/jobs/radiation.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('radiation-m02','radiation',2,'관련 법령·기준과 작업계획',60,'','{"source": "data/edu/jobs/radiation.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('radiation-m03','radiation',3,'위험 메커니즘과 기술기준',60,'','{"source": "data/edu/jobs/radiation.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('radiation-m04','radiation',4,'작업 전 준비와 점검',60,'','{"source": "data/edu/jobs/radiation.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('radiation-m05','radiation',5,'작업 중 안전작업방법',60,'','{"source": "data/edu/jobs/radiation.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('radiation-m06','radiation',6,'보호구·계측기·방호장치',60,'','{"source": "data/edu/jobs/radiation.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('radiation-m07','radiation',7,'비상대응·구조·사후관리',60,'','{"source": "data/edu/jobs/radiation.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('radiation-m08','radiation',8,'사고사례 분석과 현장 적용',60,'','{"source": "data/edu/jobs/radiation.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('confined-space-m01','confined-space',1,'밀폐공간 작업의 작업 범위와 재해 유형',60,'','{"source": "data/edu/jobs/confined-space.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('confined-space-m02','confined-space',2,'관련 법령·기준과 작업계획',60,'','{"source": "data/edu/jobs/confined-space.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('confined-space-m03','confined-space',3,'위험 메커니즘과 기술기준',60,'','{"source": "data/edu/jobs/confined-space.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('confined-space-m04','confined-space',4,'작업 전 준비와 점검',60,'','{"source": "data/edu/jobs/confined-space.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('confined-space-m05','confined-space',5,'작업 중 안전작업방법',60,'','{"source": "data/edu/jobs/confined-space.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('confined-space-m06','confined-space',6,'보호구·계측기·방호장치',60,'','{"source": "data/edu/jobs/confined-space.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('confined-space-m07','confined-space',7,'비상대응·구조·사후관리',60,'','{"source": "data/edu/jobs/confined-space.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('confined-space-m08','confined-space',8,'사고사례 분석과 현장 적용',60,'','{"source": "data/edu/jobs/confined-space.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('hazardous-substance-m01','hazardous-substance',1,'허가·관리대상 유해물질의 작업 범위와 재해 유형',60,'','{"source": "data/edu/jobs/hazardous-substance.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('hazardous-substance-m02','hazardous-substance',2,'관련 법령·기준과 작업계획',60,'','{"source": "data/edu/jobs/hazardous-substance.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('hazardous-substance-m03','hazardous-substance',3,'위험 메커니즘과 기술기준',60,'','{"source": "data/edu/jobs/hazardous-substance.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('hazardous-substance-m04','hazardous-substance',4,'작업 전 준비와 점검',60,'','{"source": "data/edu/jobs/hazardous-substance.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('hazardous-substance-m05','hazardous-substance',5,'작업 중 안전작업방법',60,'','{"source": "data/edu/jobs/hazardous-substance.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('hazardous-substance-m06','hazardous-substance',6,'보호구·계측기·방호장치',60,'','{"source": "data/edu/jobs/hazardous-substance.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('hazardous-substance-m07','hazardous-substance',7,'비상대응·구조·사후관리',60,'','{"source": "data/edu/jobs/hazardous-substance.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('hazardous-substance-m08','hazardous-substance',8,'사고사례 분석과 현장 적용',60,'','{"source": "data/edu/jobs/hazardous-substance.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('robot-m01','robot',1,'로봇작업의 작업 범위와 재해 유형',60,'','{"source": "data/edu/jobs/robot.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('robot-m02','robot',2,'관련 법령·기준과 작업계획',60,'','{"source": "data/edu/jobs/robot.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('robot-m03','robot',3,'위험 메커니즘과 기술기준',60,'','{"source": "data/edu/jobs/robot.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('robot-m04','robot',4,'작업 전 준비와 점검',60,'','{"source": "data/edu/jobs/robot.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('robot-m05','robot',5,'작업 중 안전작업방법',60,'','{"source": "data/edu/jobs/robot.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('robot-m06','robot',6,'보호구·계측기·방호장치',60,'','{"source": "data/edu/jobs/robot.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('robot-m07','robot',7,'비상대응·구조·사후관리',60,'','{"source": "data/edu/jobs/robot.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('robot-m08','robot',8,'사고사례 분석과 현장 적용',60,'','{"source": "data/edu/jobs/robot.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('asbestos-m01','asbestos',1,'석면 해체·제거의 작업 범위와 재해 유형',60,'','{"source": "data/edu/jobs/asbestos.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('asbestos-m02','asbestos',2,'관련 법령·기준과 작업계획',60,'','{"source": "data/edu/jobs/asbestos.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('asbestos-m03','asbestos',3,'위험 메커니즘과 기술기준',60,'','{"source": "data/edu/jobs/asbestos.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('asbestos-m04','asbestos',4,'작업 전 준비와 점검',60,'','{"source": "data/edu/jobs/asbestos.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('asbestos-m05','asbestos',5,'작업 중 안전작업방법',60,'','{"source": "data/edu/jobs/asbestos.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('asbestos-m06','asbestos',6,'보호구·계측기·방호장치',60,'','{"source": "data/edu/jobs/asbestos.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('asbestos-m07','asbestos',7,'비상대응·구조·사후관리',60,'','{"source": "data/edu/jobs/asbestos.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('asbestos-m08','asbestos',8,'사고사례 분석과 현장 적용',60,'','{"source": "data/edu/jobs/asbestos.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('hot-work-m01','hot-work',1,'화재위험작업의 작업 범위와 재해 유형',60,'','{"source": "data/edu/jobs/hot-work.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('hot-work-m02','hot-work',2,'관련 법령·기준과 작업계획',60,'','{"source": "data/edu/jobs/hot-work.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('hot-work-m03','hot-work',3,'위험 메커니즘과 기술기준',60,'','{"source": "data/edu/jobs/hot-work.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('hot-work-m04','hot-work',4,'작업 전 준비와 점검',60,'','{"source": "data/edu/jobs/hot-work.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('hot-work-m05','hot-work',5,'작업 중 안전작업방법',60,'','{"source": "data/edu/jobs/hot-work.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('hot-work-m06','hot-work',6,'보호구·계측기·방호장치',60,'','{"source": "data/edu/jobs/hot-work.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('hot-work-m07','hot-work',7,'비상대응·구조·사후관리',60,'','{"source": "data/edu/jobs/hot-work.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('hot-work-m08','hot-work',8,'사고사례 분석과 현장 적용',60,'','{"source": "data/edu/jobs/hot-work.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('tower-crane-signal-m01','tower-crane-signal',1,'타워크레인 신호의 작업 범위와 재해 유형',60,'','{"source": "data/edu/jobs/tower-crane-signal.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('tower-crane-signal-m02','tower-crane-signal',2,'관련 법령·기준과 작업계획',60,'','{"source": "data/edu/jobs/tower-crane-signal.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('tower-crane-signal-m03','tower-crane-signal',3,'위험 메커니즘과 기술기준',60,'','{"source": "data/edu/jobs/tower-crane-signal.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('tower-crane-signal-m04','tower-crane-signal',4,'작업 전 준비와 점검',60,'','{"source": "data/edu/jobs/tower-crane-signal.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('tower-crane-signal-m05','tower-crane-signal',5,'작업 중 안전작업방법',60,'','{"source": "data/edu/jobs/tower-crane-signal.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('tower-crane-signal-m06','tower-crane-signal',6,'보호구·계측기·방호장치',60,'','{"source": "data/edu/jobs/tower-crane-signal.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('tower-crane-signal-m07','tower-crane-signal',7,'비상대응·구조·사후관리',60,'','{"source": "data/edu/jobs/tower-crane-signal.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+insert into public.hse_edu_modules (id,course_id,module_no,title,minutes,goal,content)
+values ('tower-crane-signal-m08','tower-crane-signal',8,'사고사례 분석과 현장 적용',60,'','{"source": "data/edu/jobs/tower-crane-signal.json", "slides": 6}'::jsonb)
+on conflict (course_id,module_no) do update set title=excluded.title, minutes=excluded.minutes, goal=excluded.goal, content=excluded.content;
+
+
+-- 5) 되돌리기 (필요할 때만 주석을 풀어 실행)
 -- drop table if exists public.hse_edu_certificates;
 -- drop table if exists public.hse_edu_progress;
 -- drop table if exists public.hse_edu_enrollments;
 -- drop table if exists public.hse_edu_modules;
 -- drop table if exists public.hse_edu_courses;
--- 기존 테이블(board_posts, chem_reports 등)은 이 스크립트가 만들지도, 지우지도 않습니다.
