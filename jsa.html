@@ -70,6 +70,8 @@ tailwind.config = {
     body.print-jsa #printRoot .jsa-sheet td.th { font-size:9pt; }
     body.print-jsa #printRoot thead { display:table-header-group; }
     body.print-jsa #printRoot tr { break-inside:avoid; page-break-inside:avoid; }
+    body.print-jsa #printRoot td[style] { height:auto !important; }
+    body.print-jsa #printRoot tr.filler { height:2.2mm; }
     body.print-jsa #printRoot .jsa-foot { display:block !important; }
   }
   #printRoot { display:none; }

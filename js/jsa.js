@@ -557,16 +557,19 @@
     h.push('<tr><td class="meta-label">Page</td><td class="meta-val">1</td></tr>');
     /* 5행: 여백 */
     h.push('<tr class="gap"><td colspan="12" style="height:10px;border-top:0;border-bottom:0"></td></tr>');
-    /* 6~21행: 기본정보 */
+    /* 6~21행: 기본정보 (원본 양식처럼 항목당 여러 행 높이를 쓴다) */
     ITEMS.forEach(function (it) {
       var span = it.rows[1] - it.rows[0] + 1;
-      var labelSpan = it.labelCols.indexOf(':') > -1 ? colIndex(it.labelCols.split(':')[1]) - colIndex(it.labelCols.split(':')[0]) + 1 : 1;
+      var labelSpan = colIndex(it.labelCols.split(':')[1]) - colIndex(it.labelCols.split(':')[0]) + 1;
       var valSpan = colIndex(it.valCols.split(':')[1]) - colIndex(it.valCols.split(':')[0]) + 1;
       var val = v[it.key] || '';
       h.push('<tr>' +
-        '<td class="item-label" colspan="' + labelSpan + '" rowspan="' + span + '">' + esc(it.no) + ' ' + esc(it.label) + '</td>' +
+        '<td class="item-label" colspan="' + labelSpan + '" rowspan="' + span + '" style="height:' + (span * 26) + 'px">' + esc(it.no) + ' ' + esc(it.label) + '</td>' +
         '<td class="item-val" colspan="' + valSpan + '" rowspan="' + span + '">' + (trim(val) ? ': ' + nl2br(val) : '') + '</td>' +
       '</tr>');
+      /* rowspan 이 12열 전체를 덮으므로, 이어지는 물리적 행은 빈 <tr> 로 명시한다
+         (생략하면 다음 항목이 그 행에 끼어들어 표 레이아웃이 깨진다) */
+      for (var k = 1; k < span; k++) h.push('<tr class="filler"></tr>');
     });
     h.push('</table>');
     return h.join('');
