@@ -47,12 +47,13 @@ begin
     raise exception '설정 형식이 올바르지 않습니다.';
   end if;
 
+  -- updated_by 는 누구나 조회 가능한 공개 테이블이므로 개인 이메일을 남기지 않는다.
   insert into public.site_settings (id, settings, updated_at, updated_by)
-  values (1, p_settings, now(), coalesce(auth.jwt() ->> 'email', 'admin-code'))
+  values (1, p_settings, now(), 'admin')
   on conflict (id) do update
     set settings   = excluded.settings,
         updated_at = now(),
-        updated_by = excluded.updated_by;
+        updated_by = 'admin';
 
   return p_settings;
 end;

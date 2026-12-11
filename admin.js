@@ -52,7 +52,7 @@ const HA = (function () {
     </div>
 
     <div id="adminLocked" class="p-5 sm:p-6">
-      <p class="text-[13px] text-slate-700 leading-relaxed">관리자만 설정을 바꿀 수 있습니다. <b>관리자 코드</b>를 입력하거나, <b>관리자 이메일(user@example.com)</b>로 로그인한 뒤 잠금을 해제하세요.</p>
+      <p class="text-[13px] text-slate-700 leading-relaxed">관리자만 설정을 바꿀 수 있습니다. <b>관리자 코드</b>를 입력하거나, <b>관리자 이메일 계정</b>으로 로그인한 뒤 잠금을 해제하세요.</p>
       <div class="mt-4 flex flex-col sm:flex-row gap-2">
         <input id="adminCode" type="password" autocomplete="off" placeholder="관리자 코드" aria-label="관리자 코드"
                onkeydown="if(event.key==='Enter')HA.tryUnlock()"
@@ -195,7 +195,7 @@ const HA = (function () {
     msg('로그인 상태 확인 중…');
     let ok = false;
     try { ok = await HS.checkAdmin(null); } catch (e) { ok = false; }
-    if (!ok) { msg('관리자 이메일(user@example.com)로 로그인되어 있지 않습니다. 아래 버튼으로 로그인 후 다시 시도하세요.', 'error'); return; }
+    if (!ok) { msg('관리자 이메일 계정으로 로그인되어 있지 않습니다. 아래 버튼으로 로그인 후 다시 시도하세요.', 'error'); return; }
     await fetchAccess(null);
     if (level === 'none') { msg('이 계정에는 관리자 권한이 없습니다.', 'error'); return; }
     adminCode = '';
@@ -573,7 +573,8 @@ const HA = (function () {
     const rows = members.length ? members.map((m) => {
       const name = m.display_name || m.email || '(이름 없음)';
       const sub = m.email && m.email !== name ? m.email : (m.email ? '' : '—');
-      const locked = m.role === 'super_admin' && (m.user_id === '00000000-0000-0000-0000-000000000000' || (m.email || '').toLowerCase() === 'user@example.com' || (m.email || '').toLowerCase() === 'user@example.com');
+      /* 최고관리자 계정은 목록에서 등급을 바꿀 수 없다(서버 RPC가 소유자 계정 강등을 막는다). */
+      const locked = m.role === 'super_admin';
       const opts = ROLE_OPTIONS.map((o) => `<option value="${o.key}" ${m.role === o.key ? 'selected' : ''}>${o.label}</option>`).join('');
       return `<tr class="border-b border-slate-100">
         <td class="py-2 pr-2 align-middle">

@@ -492,14 +492,13 @@ begin
     raise exception '설정 형식이 올바르지 않습니다.';
   end if;
 
+  -- updated_by 는 누구나 조회 가능한 공개 테이블이므로 개인 이메일을 남기지 않는다.
   insert into public.site_settings (id, settings, updated_at, updated_by)
-  values (1, p_settings, now(), coalesce(nullif(auth.jwt() ->> 'email', ''),
-                                            nullif(auth.jwt() -> 'user_metadata' ->> 'name', ''),
-                                            'admin-code'))
+  values (1, p_settings, now(), 'admin')
   on conflict (id) do update
     set settings   = excluded.settings,
         updated_at = now(),
-        updated_by = excluded.updated_by;
+        updated_by = 'admin';
 
   return p_settings;
 end;
@@ -525,10 +524,12 @@ select u.id,
   from auth.users u
 on conflict (user_id) do nothing;
 
+-- 소유자 이메일 목록은 DB(public.hse_config.admin_emails)에만 두고, 이 스크립트에는 남기지 않는다.
 update public.member_profiles set role = 'super_admin', updated_at = now()
  where role <> 'super_admin'
    and (user_id = '00000000-0000-0000-0000-000000000000'::uuid
-        or lower(coalesce(email, '')) in ('user@example.com', 'user@example.com'));
+        or lower(coalesce(email, '')) in (
+             select lower(btrim(e)) from public.hse_config c, unnest(c.admin_emails) e where c.id = 1));
 
 -- ---------------------------------------------------------------- 10. 확인
 select (select member_approval_mode from public.site_settings where id = 1) as approval_mode,
