@@ -36,6 +36,9 @@ const BACKUP_PHOTO_MAX = 3;
 /* Groq·OpenRouter 는 기본 런타임 UA 가 Cloudflare 에 막히는 경우가 있어 브라우저 UA 를 쓴다 */
 const CHAT_USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 const MAX_PHOTOS = 5;
+/* Phase 4 — 작업 영상은 브라우저가 뽑은 프레임을 사진 자리에 담아 보낸다(원본 영상 전송 없음).
+   시간 순서를 읽어야 하므로 사진(5장)보다 조금 더 받는다. */
+const MAX_VIDEO_FRAMES = 8;
 const MAX_IMAGE_B64 = 2400000;          // 장당 2.4MB(base64) — 클라이언트가 300KB 안팎으로 줄여 보낸다
 const PHASES = ['1. 작업전', '2. 작업시', '3. 작업종료 후'];
 const DETAIL_LEVELS = ['simple', 'detailed'];
@@ -139,7 +142,7 @@ const META_FIELDS = [
   ['tools', '작업공구'], ['notes', '특이사항']
 ];
 
-function buildPrompt(meta, photoNames) {
+function buildPrompt(meta, photoNames, video) {
   const lines = [];
   lines.push('<작업정보>');
   META_FIELDS.forEach(function (f) {
@@ -148,7 +151,16 @@ function buildPrompt(meta, photoNames) {
   });
   lines.push('</작업정보>');
   lines.push('');
-  if (photoNames.length) {
+  if (photoNames.length && video) {
+    lines.push('<작업영상 프레임 목록 — 시간 순서>');
+    photoNames.forEach(function (n) { lines.push('- ' + n); });
+    lines.push('</작업영상 프레임 목록>');
+    lines.push('첨부된 이미지는 한 편의 작업 영상에서 일정한 시간 간격으로 뽑은 프레임이다(원본 영상은 전송되지 않았다).');
+    lines.push('파일명의 시각(예: "영상 00:03")이 그 장면의 영상 내 위치이며, 위 목록 순서가 실제 시간 순서다.');
+    lines.push('따라서 flow 는 프레임에서 확인되는 장면의 진행 순서(작업전 → 작업시 → 작업종료 후)를 따라 작성한다.');
+    lines.push('프레임 사이에 일어났을 것으로 보이는 일은 단정하지 말고, 필요하면 needCheck 에 "프레임 사이 구간 확인 필요(00:03~00:08)"처럼 적는다.');
+    lines.push('각 행의 evidence 에는 근거가 된 프레임 시각(예: "영상 00:03")을 적는다.');
+  } else if (photoNames.length) {
     lines.push('<현장사진 목록>');
     photoNames.forEach(function (n) { lines.push('- ' + n); });
     lines.push('</현장사진 목록>');
@@ -157,7 +169,7 @@ function buildPrompt(meta, photoNames) {
     lines.push('첨부된 사진이 없다. 이 경우 모든 행의 evidence 는 "입력정보 기반"으로 하고, 사진으로 확인했다고 쓰지 않는다.');
   }
   lines.push('');
-  lines.push('위 작업정보' + (photoNames.length ? '와 사진' : '') + '을 근거로 JSA 초안을 JSON 으로 만들어라.');
+  lines.push('위 작업정보' + (photoNames.length ? (video ? '와 작업영상 프레임' : '와 사진') : '') + '을 근거로 JSA 초안을 JSON 으로 만들어라.');
   lines.push('작업명이 비어 있으면 사진에서 확인되는 설비·작업으로 작업명을 정하고, 그 사실을 needCheck 에 "작업명 확인 필요"로 적는다.');
   return lines.join('\n');
 }
@@ -458,9 +470,14 @@ module.exports = async function handler(req, res) {
     const detailed = detailLevel === 'detailed';
     const systemText = buildSystem(detailLevel);
     const maxTokens = detailed ? 8192 : 4096;
-    const photos = Array.isArray(body && body.photos) ? body.photos.slice(0, MAX_PHOTOS + 1) : [];
-    if (photos.length > MAX_PHOTOS) {
-      res.status(400).json({ ok: false, error: 'too_many_photos', message: '사진은 최대 ' + MAX_PHOTOS + '장까지 분석합니다.' });
+    const isVideo = String((body && body.sourceType) || '').trim().toLowerCase() === 'video';
+    const maxPhotos = isVideo ? MAX_VIDEO_FRAMES : MAX_PHOTOS;
+    const photos = Array.isArray(body && body.photos) ? body.photos.slice(0, maxPhotos + 1) : [];
+    if (photos.length > maxPhotos) {
+      res.status(400).json({
+        ok: false, error: 'too_many_photos',
+        message: (isVideo ? '영상 프레임은 최대 ' + MAX_VIDEO_FRAMES + '장' : '사진은 최대 ' + MAX_PHOTOS + '장') + '까지 분석합니다.'
+      });
       return;
     }
     const taskName = String(meta.taskName || '').trim();
@@ -473,7 +490,7 @@ module.exports = async function handler(req, res) {
       return;
     }
 
-    const parts = [{ text: buildPrompt(meta, usable.map(function (p, i) { return safeName(p.name, i); })) }];
+    const parts = [{ text: buildPrompt(meta, usable.map(function (p, i) { return safeName(p.name, i); }), isVideo) }];
     const promptText = parts[0].text;
     usable.forEach(function (p, i) {
       const data = String(p.data || '');
@@ -510,6 +527,7 @@ module.exports = async function handler(req, res) {
           detailLevel: detailLevel,
           ms: Date.now() - started,
           truncated: !!u.truncated,
+          sourceType: isVideo ? 'video' : 'photo',
           result: u.result,
           usage: { photos: usable.length, rows: u.rows, flowSteps: u.result.flow.length, userKey: true }
         });
@@ -586,6 +604,7 @@ module.exports = async function handler(req, res) {
             detailLevel: detailLevel,
             ms: Date.now() - started,
             truncated: r.finish === 'MAX_TOKENS',
+            sourceType: isVideo ? 'video' : 'photo',
             result: result,
             userKeyWarning: userKeyWarning || undefined,
             usage: { photos: usable.length, rows: rowCount, flowSteps: result.flow.length }

@@ -1197,6 +1197,28 @@
     applyUpgrade(result, info || { model: 'test', detailLevel: state.detailLevel });
   };
 
+  /* Phase 4·5 모듈(js/jsa-p45.js)이 쓰는 최소 연결점 — 화면·데이터 흐름은 그대로 둔다.
+     · applyMeta : 폼(기본정보) 채우기  · applyExternal : AI 결과를 3·4번 섹션에 반영
+     · openById  : 저장 문서 열기      · reload : 목록 다시 읽기      · setView : 탭 전환 */
+  JSA.p45 = {
+    setView: function (v) { setView(v); },
+    openById: function (id) {
+      var r = findRec(id);
+      if (!r) return false;
+      openRecord(r);
+      return true;
+    },
+    reload: function () {
+      return ensureDocsLoaded(true).then(function () {
+        renderHistory(); paintReco(); renderSimilar(); paintSaveState();
+      });
+    },
+    applyMeta: function (meta) { fillForm(meta); },
+    applyExternal: function (result, info, level) {
+      applyResult(result, info || { model: '' }, level || state.detailLevel);
+    }
+  };
+
   /* 테스트용: 워크북을 base64 로 돌려준다(UI 노출 없음) */
   JSA.debugXlsxBase64 = async function (opts) {
     var wb = await buildWorkbook(opts || {});
@@ -1434,8 +1456,9 @@
       flow: toArr(r.flow_steps),
       items: toArr(r.items),
       media: toArr(r.media_refs),
+      workflow: (r.workflow && typeof r.workflow === 'object' && !Array.isArray(r.workflow)) ? r.workflow : {},
       detailLevel: r.detail_level === 'detailed' ? 'detailed' : 'simple',
-      status: r.status === 'reviewed' ? 'reviewed' : 'draft',
+      status: (r.status === 'reviewed' || r.status === 'approved' || r.status === 'rejected') ? r.status : 'draft',
       sourceDocId: r.source_doc_id || null,
       createdAt: r.created_at || '',
       updatedAt: r.updated_at || ''
@@ -1958,9 +1981,13 @@
     var out = '';
     out += '<span class="chip bg-white border border-slate-300 text-slate-700 mono">' + esc((rec.meta && rec.meta.docNo) || '') + '</span>';
     out += '<span class="chip bg-slate-100 text-slate-600">Rev ' + esc(String((rec.meta && rec.meta.rev) || 0)) + '</span>';
-    out += rec.status === 'reviewed'
-      ? '<span class="chip bg-emerald-100 text-emerald-700">검토완료</span>'
-      : '<span class="chip bg-amber-100 text-amber-800">임시저장</span>';
+    out += rec.status === 'approved'
+      ? '<span class="chip bg-sky-100 text-sky-700">승인완료</span>'
+      : rec.status === 'rejected'
+        ? '<span class="chip bg-rose-100 text-rose-700">반려</span>'
+        : rec.status === 'reviewed'
+          ? '<span class="chip bg-emerald-100 text-emerald-700">검토완료</span>'
+          : '<span class="chip bg-amber-100 text-amber-800">임시저장</span>';
     out += '<span class="chip bg-amber-50 text-amber-700 border border-amber-200">' + lv.chip + '</span>';
     out += rec.origin === 'local'
       ? '<span class="chip bg-slate-100 text-slate-500">이 브라우저</span>'
@@ -2101,7 +2128,7 @@
     var v = itemValues(doc);
     $('jsaModalTitle').textContent = (meta.docNo || '') + ' Rev ' + (meta.rev || 0) + ' — ' + (meta.taskName || '');
     $('jsaModalSub').textContent = [meta.date, meta.site, meta.process, meta.equipment,
-      (rec.status === 'reviewed' ? '검토완료' : '임시저장')].filter(function (x) { return trim(x); }).join(' · ');
+      ({ draft: '임시저장', reviewed: '검토완료', approved: '승인완료', rejected: '반려' }[rec.status] || '임시저장')].filter(function (x) { return trim(x); }).join(' · ');
 
     var html = '';
     html += '<div class="mb-3"><p class="text-[11.5px] font-bold text-slate-700 mb-1">작업개요</p>' +

@@ -483,7 +483,7 @@ tailwind.config = {
       <div class="mt-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
         <div class="sm:col-span-2"><label class="lbl" for="histQ">검색</label><input id="histQ" class="fld" type="search" placeholder="작업명 · 공정 · 설비 · 문서번호 · 작성일 · 부서"></div>
         <div><label class="lbl" for="histStatus">상태</label>
-          <select id="histStatus" class="fld"><option value="">전체</option><option value="reviewed">검토완료</option><option value="draft">임시저장</option></select>
+          <select id="histStatus" class="fld"><option value="">전체</option><option value="draft">임시저장</option><option value="reviewed">검토완료</option><option value="approved">승인완료</option><option value="rejected">반려</option></select>
         </div>
         <div><label class="lbl" for="histMode">작성 모드</label>
           <select id="histMode" class="fld"><option value="">전체</option><option value="simple">⚡ 간단</option><option value="detailed">📋 상세</option></select>
@@ -669,5 +669,6 @@ tailwind.config = {
 <script src="js/byok.js?v=20261211-byok-b"></script>
 <script src="js/doc-extract.js?v=20261211-phase3"></script>
 <script src="js/jsa.js?v=20261211-phase3"></script>
+<script src="js/jsa-p45.js?v=20261211-p45a"></script>
 </body>
 </html>
