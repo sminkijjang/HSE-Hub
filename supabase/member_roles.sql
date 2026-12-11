@@ -174,14 +174,18 @@ begin
   end if;
 
   v_email := lower(coalesce(nullif(auth.jwt() ->> 'email', ''), (select u.email from auth.users u where u.id = v_uid), ''));
+  -- 표시명에는 이메일 주소를 쓰지 않는다 (member_profiles 는 관리자 화면·회원 목록에 노출됨).
+  -- 이름이 없으면 null 로 두고, 저장할 때만 '회원'으로 채우며 기존 표시명은 덮어쓰지 않는다.
   v_name  := coalesce(
                nullif(btrim(coalesce(p_display_name, '')), ''),
                nullif(v_meta ->> 'name', ''),
                nullif(v_meta ->> 'nickname', ''),
                nullif(v_meta ->> 'preferred_username', ''),
-               nullif(v_meta ->> 'full_name', ''),
-               nullif(v_email, ''),
-               '회원');
+               nullif(v_meta ->> 'full_name', ''));
+  if v_name is not null and position('@' in v_name) > 0 then
+    v_name := null;
+  end if;
+  v_name := left(v_name, 60);
   v_provider := case
                   when v_provider ilike '%kakao%' then 'kakao'
                   when v_provider = '' then 'email'
@@ -191,14 +195,14 @@ begin
   insert into public.member_profiles (user_id, display_name, email, provider, role)
   values (
     v_uid,
-    left(v_name, 60),
+    coalesce(v_name, '회원'),
     nullif(v_email, ''),
     v_provider,
     case when (select member_approval_mode from public.site_settings where id = 1) = 'manual'
          then 'pending' else 'member' end
   )
   on conflict (user_id) do update
-    set display_name = coalesce(nullif(excluded.display_name, ''), public.member_profiles.display_name),
+    set display_name = coalesce(v_name, public.member_profiles.display_name),
         email        = coalesce(excluded.email, public.member_profiles.email),
         provider     = coalesce(nullif(excluded.provider, ''), public.member_profiles.provider),
         updated_at   = now();
@@ -234,7 +238,18 @@ declare
   v_mode   text := coalesce((select member_approval_mode from public.site_settings where id = 1), 'auto');
   v_role   text;
   v_prov   text := coalesce(new.raw_app_meta_data ->> 'provider', '');
+  v_name   text;
 begin
+  -- 표시명에 이메일 주소를 넣지 않는다 (신규 가입자 포함)
+  v_name := coalesce(
+              nullif(btrim(coalesce(new.raw_user_meta_data ->> 'name', '')), ''),
+              nullif(btrim(coalesce(new.raw_user_meta_data ->> 'nickname', '')), ''),
+              nullif(btrim(coalesce(new.raw_user_meta_data ->> 'preferred_username', '')), ''));
+  if v_name is not null and position('@' in v_name) > 0 then
+    v_name := null;
+  end if;
+  v_name := left(v_name, 60);
+
   v_role := case when v_mode = 'manual' then 'pending' else 'member' end;
 
   if new.id = '00000000-0000-0000-0000-000000000000'::uuid
@@ -249,12 +264,7 @@ begin
   insert into public.member_profiles (user_id, display_name, email, provider, role)
   values (
     new.id,
-    left(coalesce(
-      nullif(new.raw_user_meta_data ->> 'name', ''),
-      nullif(new.raw_user_meta_data ->> 'nickname', ''),
-      nullif(new.raw_user_meta_data ->> 'preferred_username', ''),
-      nullif(new.email, ''),
-      '회원'), 60),
+    coalesce(v_name, '회원'),
     lower(new.email),
     case when v_prov ilike '%kakao%' then 'kakao' when v_prov = '' then 'email' else v_prov end,
     v_role
@@ -441,12 +451,11 @@ begin
     raise exception '가입 승인 방식은 auto(가입 시 자동 정회원) 또는 manual(관리자 승인)만 가능합니다.';
   end if;
 
+  -- updated_by 는 누구나 조회 가능한 공개 테이블이므로 개인 이메일을 남기지 않는다.
   update public.site_settings
      set member_approval_mode = v_mode,
          updated_at = now(),
-         updated_by = coalesce(nullif(auth.jwt() ->> 'email', ''),
-                               nullif(auth.jwt() -> 'user_metadata' ->> 'name', ''),
-                               'admin-code')
+         updated_by = 'admin'
    where id = 1;
 
   return v_mode;

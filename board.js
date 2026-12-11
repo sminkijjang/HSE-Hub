@@ -75,11 +75,15 @@ const HB = (function () {
     try { return localStorage.getItem('hsehub.nick') || ''; } catch (e) { return ''; }
   }
   function setNick(v) { try { localStorage.setItem('hsehub.nick', v); } catch (e) {} }
-  /* 카카오 로그인 사용자: 이메일이 없을 수 있으므로 닉네임 → 이름 → 이메일 순으로 표시명을 정한다. */
+  /* 로그인 계정의 표시명. 이메일 주소는 어떤 경우에도 닉네임 기본값으로 쓰지 않는다(공개 게시판에 이메일이 노출되므로).
+     이름이 없으면 빈 값을 돌려주고, 화면에 보여 줄 때만 displayName()이 일반 별칭을 붙인다. */
   function userName(u) {
     if (!u) return '';
     const m = u.user_metadata || {};
-    return m.name || m.preferred_username || m.full_name || m.nickname || m.user_name || m.username || u.email || '카카오 사용자';
+    const raw = m.name || m.preferred_username || m.full_name || m.nickname || m.user_name || m.username || '';
+    const name = String(raw).trim();
+    if (!name || name.indexOf('@') !== -1) return '';
+    return name;
   }
   function userPic(u) {
     const m = (u && u.user_metadata) || {};
@@ -88,9 +92,14 @@ const HB = (function () {
   function isKakaoUser(u) {
     try { return /kakao/i.test((u && u.app_metadata && u.app_metadata.provider) || ''); } catch (e) { return false; }
   }
+  /* 화면 표시용 이름: 이름이 없거나 이메일뿐인 계정은 일반 별칭으로 대신한다. */
+  function displayName(u) {
+    return userName(u) || (isKakaoUser(u) ? '카카오 사용자' : '회원');
+  }
   function defaultNick() {
-    if (nick()) return nick();
-    if (state.session && state.session.user) return userName(state.session.user);
+    const saved = nick();
+    if (saved && saved.indexOf('@') === -1) return saved;
+    if (state.session && state.session.user) return displayName(state.session.user);
     return '';
   }
   function errMsg(e, fallback) {
@@ -171,6 +180,7 @@ const HB = (function () {
       const u = state.session.user || {};
       // 로그인할 때마다 회원 프로필을 동기화하고 등급을 받아온다 (신규 가입자는 승인 방식에 따라 member/pending)
       try {
+        // 이름이 없는 계정은 빈 값을 보내 DB에 저장된 표시명을 그대로 둔다(이메일을 표시명으로 저장하지 않도록)
         const { data, error } = await sb.rpc('sync_my_member_profile', { p_display_name: userName(u) });
         if (!error && data && data.role) state.role = data.role;
       } catch (e) {}
@@ -233,7 +243,7 @@ const HB = (function () {
     if (!el) return;
     if (state.session) {
       const u = state.session.user || {};
-      const name = userName(u);
+      const name = displayName(u);
       const pic = userPic(u);
       el.innerHTML = `
         <span class="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 max-w-[120px] sm:max-w-[190px] truncate" title="${esc(name)}">
