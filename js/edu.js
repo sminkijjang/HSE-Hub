@@ -1235,18 +1235,21 @@
     var narration = String(sl.narration || '').replace(/\s+/g, ' ').trim();
     if (narration.length < 60) return;
     var all = [].slice.call(root.querySelectorAll(REVEAL_SEL));
+    var norm = function (t) { return String(t || '').replace(/[^가-힣0-9A-Za-z]/g, ''); };
+    var nNarr = norm(narration);
     var units = [];
     all.forEach(function (el) {
       if (el.closest('.narr')) return;
       if (units.some(function (u) { return u.el.contains(el) || el.contains(u.el); })) return;
-      var txt = (el.textContent || '').replace(/\s+/g, ' ').trim();
-      var key = txt.slice(0, 14).replace(/[.,·]/g, '');
-      var off = key.length >= 4 ? narration.indexOf(key) : -1;
-      units.push({ el: el, off: off });
+      var key = norm(el.textContent).slice(0, 12);
+      var idx = key.length >= 4 ? nNarr.indexOf(key) : -1;
+      units.push({ el: el, off: idx >= 0 ? Math.round(narration.length * idx / Math.max(1, nNarr.length)) : -1 });
     });
     if (units.length < 2) return;
-    var last = 0;
-    units.forEach(function (u) { if (u.off < 0) { u.off = last + 1; } last = Math.max(last, u.off); });
+    var n = units.length, span = narration.length;
+    for (var i = 0; i < n; i++) {
+      if (units[i].off < 0) units[i].off = Math.round(span * i / n);   /* 못 찾으면 순서대로 고르게 */
+    }
     units.sort(function (a, b) { return a.off - b.off; });
     var offsets = [], acc = 0;
     narrationChunks(narration).forEach(function (c) { offsets.push(acc); acc += c.length + 1; });
