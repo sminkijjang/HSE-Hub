@@ -130,6 +130,19 @@ tailwind.config = { theme: { extend: {
   .p-cap-txt .prev { color:#94A3B8; }
   .p-cap-txt b { color:#FCD34D; font-weight:800; }
   .p-cap-txt .on { background:#F59E0B; color:#0F172A; border-radius:3px; padding:0 2px; }
+  .p-cap-txt .cs { transition:background-color .16s ease, color .16s ease; }
+  .p-cap-txt .cs.on { background:#F59E0B; color:#0F172A; border-radius:3px; padding:0 2px; font-weight:800; }
+  .p-cap-btn { margin-left:auto; padding:1px 7px; border-radius:999px; border:1px solid rgba(252,211,77,.42); background:transparent; color:#FCD34D; font-size:9.5px; font-weight:800; line-height:1.5; }
+  .p-cap-btn.on { background:#FCD34D; color:#0F172A; border-color:#FCD34D; }
+  /* 해설 시크바 — 복습·통과 슬라이드에서 문장 단위로 이동 */
+  .p-seek-lab { font-size:10px; font-weight:800; color:#64748B; letter-spacing:-.01em; }
+  .p-seek { position:relative; flex:1; height:18px; display:flex; align-items:center; cursor:pointer; touch-action:none; }
+  .p-seek-track { position:relative; flex:1; height:5px; border-radius:999px; background:#E2E8F0; overflow:hidden; }
+  .p-seek-fill { position:absolute; left:0; top:0; bottom:0; width:0%; border-radius:999px; background:linear-gradient(90deg,#F59E0B,#EA580C); }
+  .p-seek-knob { position:absolute; top:50%; left:0; width:11px; height:11px; margin-left:-5.5px; transform:translateY(-50%); border-radius:999px; background:#fff; border:2px solid #EA580C; box-shadow:0 1px 3px rgba(15,23,42,.25); pointer-events:none; }
+  .p-seek:hover .p-seek-track { background:#CBD5E1; }
+  .p-seek.locked { opacity:.5; cursor:default; }
+  .p-seek:focus-visible { outline:2px solid #F59E0B; outline-offset:2px; border-radius:6px; }
   .img-wrap { position:relative; border-radius:.8rem; overflow:hidden; background:#E2E8F0; }
   .img-wrap img { display:block; width:100%; aspect-ratio:16/9; object-fit:cover; }
   .img-cap { position:absolute; left:0; right:0; bottom:0; padding:.55rem .7rem; font-size:11px; color:#fff; background:linear-gradient(0deg,rgba(15,23,42,.85),rgba(15,23,42,0)); }
@@ -159,8 +172,12 @@ tailwind.config = { theme: { extend: {
     #printRoot .cert-inner2 { padding:9mm 13mm; }
   }
   @media (max-width: 640px){
-    .svg-wrap { overflow-x:auto; }
-    .svg-wrap svg { min-width:560px; }
+    /* 휴대폰: 도해를 화면 폭에 맞춰 6단계가 한 번에 다 보이게 하고,
+       필요할 때만 '확대' 버튼으로 넓혀 좌우로 넘겨 본다. */
+    .svg-wrap { overflow-x:auto; overflow-y:hidden; -webkit-overflow-scrolling:touch; }
+    .svg-wrap svg { min-width:0; width:100%; }
+    .svg-wrap.zoom svg { min-width:600px; width:600px; }
+    .svg-wrap.zoom { padding-bottom:4px; }
     .p-inner { padding:10px 12px 16px; }
     .slide-title { font-size:17px; }
     .p-dot { width:24px; height:24px; font-size:10px; }
@@ -458,16 +475,24 @@ tailwind.config = { theme: { extend: {
   </div>
 
   <!-- 재생 중 실시간 자막 — 본문 스크롤과 무관하게 항상 같은 자리에 보인다 -->
-  <div id="pCaption" class="p-cap hidden" aria-live="polite" aria-atomic="true" onclick="EDU.toggleTts()" title="누르면 음성 일시정지 / 다시 재생">
+  <div id="pCaption" class="p-cap hidden" aria-live="polite" aria-atomic="true">
     <div class="p-cap-in">
-      <p class="p-cap-who"><span id="pCapWho">🎙️ 강사 해설</span><span class="n mono" id="pCapCount"></span></p>
+      <p class="p-cap-who"><span id="pCapWho">🎙️ 강사 해설</span><span class="n mono" id="pCapCount"></span>
+        <button type="button" id="pCapScript" class="p-cap-btn" onclick="EDU.toggleScript()" title="강사 해설 대본 보기 / 접기" aria-pressed="false">📜 대본</button></p>
       <p class="p-cap-txt" id="pCapText"></p>
     </div>
   </div>
 
   <div class="p-bar">
     <div class="max-w-5xl mx-auto px-3 sm:px-4 py-2">
-      <div class="flex items-center gap-2">
+      <div class="flex items-center gap-2" id="pSeekRow">
+        <span class="p-seek-lab mono" id="pSeekLab">해설</span>
+        <div class="p-seek" id="pSeek" role="slider" tabindex="0" aria-label="강사 해설 위치 이동 (문장 단위)" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <div class="p-seek-track"><span class="p-seek-fill" id="pSeekFill"></span></div>
+          <span class="p-seek-knob" id="pSeekKnob"></span>
+        </div>
+      </div>
+      <div class="flex items-center gap-2 mt-1.5">
         <button id="btnPrevSlide" onclick="EDU.prevSlide()" class="btn btn-line shrink-0 px-2.5">
           <svg viewBox="0 0 24 24" fill="none" class="w-4 h-4"><path d="M14 6l-6 6 6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
           <span class="hidden sm:inline">이전</span>
@@ -585,6 +610,6 @@ tailwind.config = { theme: { extend: {
 <script src="js/edu-svg.js?v=20261211-4"></script>
 <script src="js/edu-svg-pro.js?v=20261211-1"></script>
 <script src="https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js" defer></script>
-<script src="js/edu.js?v=20261211-72"></script>
+<script src="js/edu.js?v=20261212-c1"></script>
 </body>
 </html>
