@@ -1303,6 +1303,8 @@ async function searchKorean(q, notes) {
         excerpt: makeExcerpt(keyClauses.length ? keyClauses[0].text : a.text, strong.concat([q]), 260),
         keyClauses,
         figures: figuresOf(a.text),
+        /* 요청 조문을 본문에서 인용하는가 — 조문번호 질의에서 '관련 조문' 판단에 쓴다 */
+        citesTarget: !!(target && target.articleNo && a.text.indexOf(target.articleNo) > -1),
         url: articleUrl(law.name || law.short, a.no) || lawUrl(law),
         score: s,
         evidence: evidence || 0
@@ -1357,8 +1359,7 @@ async function searchKorean(q, notes) {
     /* 요청 조문 + 그 조문을 본문에서 인용하는 같은 법령 조문만 — 번호만 같은 다른 법령·다른 주제 조문을 막는다 */
     const req = kept.filter((x) => normKO(x.no) === normKO(target.articleNo) && normKO(x.law) === target.lawKey);
     if (req.length) {
-      const cited = kept.filter((x) => req.indexOf(x) < 0
-        && (x.keyClauses || []).some((c) => String(c.text || '').indexOf(target.articleNo) > -1))
+      const cited = kept.filter((x) => req.indexOf(x) < 0 && x.citesTarget)
         .sort((a, b) => (b.score || 0) - (a.score || 0)).slice(0, 3);
       kept = req.concat(cited);
     }
