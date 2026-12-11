@@ -25,7 +25,7 @@
     slide: 0,            // 0..5
     gate: null,
     quiz: null,
-    tts: { on: false, rate: 1, utter: null, supported: !!(window.speechSynthesis && window.SpeechSynthesisUtterance) },
+    tts: { on: false, rate: 1, utter: null, playId: 0, supported: !!(window.speechSynthesis && window.SpeechSynthesisUtterance) },
     sb: null, session: null, serverReady: null,
     certDraft: null,
     loadingCourse: false
@@ -411,6 +411,7 @@
     state.seq = seq; state.slide = 0;
     loadPlayerData(c).then(function () {
       setupGate(); renderSlide(); showPlayer();
+      if (state.gate && state.gate.review) toast('이미 이수한 교시입니다. 복습으로 열어 체류 시간 없이 자유롭게 볼 수 있어요.', 'ok');
       setHash('#/learn/' + c.id + '/' + seq);
     }).catch(function () { toast('과정 데이터를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.', 'err'); });
   }
@@ -453,7 +454,16 @@
   }
   function setupGate() {
     var per = Math.ceil((state.settings.dwell || 0) / 6);
-    state.gate = { per: per, start: Date.now(), elapsed: 0, scrolled: [false, false, false, false, false, false], visited: [false, false, false, false, false, false], quizPassed: false, timer: null };
+    // 이미 이수한 교시를 복습으로 다시 열면 체류 시간·스크롤 잠금을 면제
+    var review = false;
+    try { review = !!seqIsDone(); } catch (e) { review = false; }
+    state.gate = {
+      per: per, start: Date.now(), elapsed: 0, review: review,
+      scrolled: [false, false, false, false, false, false],
+      visited: [false, false, false, false, false, false],
+      passed: [false, false, false, false, false, false],   // 이미 통과한 슬라이드(재방문 시 대기 없음)
+      quizPassed: false, timer: null
+    };
     state.quiz = { answers: {}, results: {}, submitted: false };
   }
   function renderSlide() {
@@ -480,7 +490,6 @@
     startTimer();
     updateNav();
     stopTts();
-    if (state.tts.on) speakCurrent();
   }
   function bindScroll() {
     var body = $('pBody');
@@ -493,23 +502,30 @@
   }
   function startTimer() {
     if (state.gate.timer) clearInterval(state.gate.timer);
-    var per = state.gate.per;
     var tick = function () {
-      var left = state.settings.mode === 'preview' ? 0 : per - (Date.now() - state.gate.start) / 1000;
       var el = $('pTimer'); if (!el) return;
+      var g = state.gate; if (!g) return;
       if (state.settings.mode === 'preview') { el.textContent = '미리보기'; el.className = 'chip bg-sky-50 text-sky-700 border border-sky-200 mono'; }
-      else if (per <= 0) { el.textContent = '시간 제한 없음'; el.className = 'chip bg-slate-100 text-slate-600 border border-slate-200 mono'; }
-      else if (left > 0) { el.textContent = '⏱ ' + mmss(left); el.className = 'chip bg-amber-50 text-amber-800 border border-amber-200 mono'; }
-      else { el.textContent = '✓ 체류 충족'; el.className = 'chip bg-emerald-50 text-emerald-700 border border-emerald-200 mono'; }
+      else if (g.review) { el.textContent = '복습 중 · 제한 없음'; el.className = 'chip bg-emerald-50 text-emerald-700 border border-emerald-200 mono'; }
+      else if (g.passed[state.slide]) { el.textContent = '✓ 통과한 슬라이드'; el.className = 'chip bg-emerald-50 text-emerald-700 border border-emerald-200 mono'; }
+      else {
+        var left = g.per - (Date.now() - g.start) / 1000;
+        if (g.per <= 0) { el.textContent = '시간 제한 없음'; el.className = 'chip bg-slate-100 text-slate-600 border border-slate-200 mono'; }
+        else if (left > 0) { el.textContent = '⏱ ' + mmss(left); el.className = 'chip bg-amber-50 text-amber-800 border border-amber-200 mono'; }
+        else { el.textContent = '✓ 체류 충족'; el.className = 'chip bg-emerald-50 text-emerald-700 border border-emerald-200 mono'; }
+      }
       updateNav();
     };
     tick(); state.gate.timer = setInterval(tick, 500);
   }
   function gateOk() {
-    if (state.settings.mode === 'preview') return true;
-    var per = state.gate.per;
-    var timeOk = per <= 0 || (Date.now() - state.gate.start) / 1000 >= per;
-    return timeOk && state.gate.scrolled[state.slide];
+    var g = state.gate; if (!g) return false;
+    if (state.settings.mode === 'preview' || g.review) return true;
+    if (g.passed[state.slide]) return true;          // 한 번 통과한 슬라이드는 다시 기다리지 않음
+    var timeOk = g.per <= 0 || (Date.now() - g.start) / 1000 >= g.per;
+    var ok = timeOk && g.scrolled[state.slide];
+    if (ok) g.passed[state.slide] = true;
+    return ok;
   }
   function updateNav() {
     var m = seqModule(); if (!m) return;
@@ -619,9 +635,11 @@
     } else if (sl.kind === 'quiz') {
       body += quizHtml(b);
     }
+    var hasNarr = !!(sl.narration && String(sl.narration).trim());
     var narr = '<div class="narr mt-3" id="narrBox"><div class="flex items-center justify-between gap-2"><p class="who">🎙️ 강사 해설</p>' +
-      '<button onclick="EDU.toggleTts()" class="chip bg-white/10 text-amber-200 border border-white/20">' + (state.tts.on ? '⏸ 음성 정지' : '🔊 음성 듣기') + '</button></div>' +
-      '<p class="narr-body" id="narrText">' + esc(sl.narration || '') + '</p></div>';
+      '<button id="narrTtsBtn" onclick="EDU.toggleTts()" class="chip bg-white/10 text-amber-200 border border-white/20">' + (state.tts.on ? '⏸ 음성 정지' : '🔊 음성 듣기') + '</button></div>' +
+      (hasNarr ? '<p class="narr-body" id="narrText">' + esc(sl.narration) + '</p>'
+        : '<p class="narr-body text-slate-400" id="narrText">이 슬라이드에는 강사 해설 음성이 없습니다. 화면의 확인 퀴즈를 풀어 주세요.</p>') + '</div>';
     return head + body + narr;
   }
   function quizHtml(b) {
@@ -682,44 +700,114 @@
     bindScroll();
   }
 
-  /* ---------------- TTS ---------------- */
+  /* ---------------- TTS (iOS Safari 대응) ---------------- */
+  var VOICES = [];
+  function refreshVoices() {
+    try { VOICES = window.speechSynthesis.getVoices() || []; } catch (e) { VOICES = []; }
+    return VOICES;
+  }
   function koVoice() {
-    var vs = window.speechSynthesis.getVoices() || [];
+    var vs = refreshVoices();
     for (var i = 0; i < vs.length; i++) if (/ko(-|_)?KR/i.test(vs[i].lang)) return vs[i];
     for (var j = 0; j < vs.length; j++) if (/^ko/i.test(vs[j].lang)) return vs[j];
     return null;
   }
-  if (state.tts.supported) { try { window.speechSynthesis.onvoiceschanged = function () { }; } catch (e) { } }
+  if (state.tts.supported) { try { window.speechSynthesis.onvoiceschanged = function () { refreshVoices(); }; } catch (e) { } }
+
+  // 문장 단위 120자 이내 청크 — iOS Safari는 긴 문장이나 큐 일괄 투입에서 끊김·무음이 잦음
+  function narrationChunks(txt) {
+    var s = String(txt || '').replace(/\s+/g, ' ').trim();
+    if (!s) return [];
+    var parts = s.match(/[^.!?。]+[.!?。]?/g) || [s];
+    var glued = [], buf = '';
+    parts.forEach(function (p) {
+      p = p.trim(); if (!p) return;
+      if (!buf) { buf = p; return; }
+      if ((buf + ' ' + p).length > 120) { glued.push(buf); buf = p; } else { buf += ' ' + p; }
+    });
+    if (buf) glued.push(buf);
+    var out = [];
+    glued.forEach(function (c) {
+      while (c.length > 120) {
+        var cut = c.lastIndexOf(' ', 120); if (cut < 40) cut = 120;
+        out.push(c.slice(0, cut).trim()); c = c.slice(cut).trim();
+      }
+      if (c) out.push(c);
+    });
+    return out.filter(Boolean);
+  }
+  function ttsBlockedHint() { return '음성 재생이 차단됐거나 아이폰 무음(매너) 모드가 켜져 있을 수 있어요. 무음 모드를 해제한 뒤 🔊 음성을 다시 눌러 주세요.'; }
+
   function speakCurrent() {
     if (!state.tts.supported) { toast('이 브라우저는 음성 듣기를 지원하지 않습니다.', 'warn'); return; }
-    var txt = (seqModule() && seqModule().slides[state.slide].narration) || '';
-    if (!txt) return;
-    window.speechSynthesis.cancel();
-    var parts = txt.match(/[^.!?。]+[.!?。]?/g) || [txt];
-    var buf = '', chunks = [];
-    parts.forEach(function (p) { if ((buf + p).length > 160) { chunks.push(buf); buf = p; } else buf += p; });
-    if (buf) chunks.push(buf);
+    var synth = window.speechSynthesis;
+    var sl = seqModule() && seqModule().slides[state.slide];
+    var chunks = narrationChunks((sl && sl.narration) || '');
+    var box = $('narrBox');
+    if (!chunks.length) {
+      state.tts.on = false; updateTtsBtn();
+      if (box) box.classList.remove('playing');
+      toast('이 슬라이드에는 강사 해설 음성이 없습니다. 다음 슬라이드에서 🔊 음성을 눌러 주세요.', 'warn');
+      return;
+    }
+    var playId = state.tts.playId = (state.tts.playId || 0) + 1;
+    var busy = false;
+    try { busy = !!(synth.speaking || synth.pending); } catch (e) { busy = false; }
     state.tts.on = true;
-    var v = koVoice();
-    chunks.forEach(function (c, i) {
-      var u = new SpeechSynthesisUtterance(c.trim());
-      u.lang = 'ko-KR'; u.rate = state.tts.rate; u.pitch = 1;
-      if (v) u.voice = v;
-      if (i === 0) { u.onstart = function () { var box = $('narrBox'); if (box) box.classList.add('playing'); }; }
-      if (i === chunks.length - 1) { u.onend = function () { state.tts.on = false; var box = $('narrBox'); if (box) box.classList.remove('playing'); updateTtsBtn(); }; }
-      window.speechSynthesis.speak(u);
-    });
+    if (box) box.classList.add('playing');
     updateTtsBtn();
+    // 정지 상태에서는 cancel()을 부르지 않는다(iOS Safari가 같은 틱의 speak()를 취소함)
+    if (busy) { try { synth.cancel(); } catch (e) { } }
+
+    var v = koVoice();
+    function finish() {
+      if (playId !== state.tts.playId) return;
+      state.tts.on = false;
+      var b = $('narrBox'); if (b) b.classList.remove('playing');
+      updateTtsBtn();
+    }
+    function speakAt(i) {
+      if (playId !== state.tts.playId || !state.tts.on) { finish(); return; }
+      if (i >= chunks.length) { finish(); return; }
+      var u = new SpeechSynthesisUtterance(chunks[i]);
+      u.lang = 'ko-KR'; u.rate = state.tts.rate; u.pitch = 1; u.volume = 1;
+      if (v) u.voice = v;
+      u.onstart = function () {
+        if (playId !== state.tts.playId) return;
+        var b = $('narrBox'); if (b) b.classList.add('playing');
+      };
+      u.onend = function () {
+        if (playId !== state.tts.playId) return;
+        speakAt(i + 1);                       // 다음 청크를 onend에서 순차 재생
+      };
+      u.onerror = function (ev) {
+        if (playId !== state.tts.playId) return;
+        var err = (ev && ev.error) || '';
+        finish();
+        if (err && err !== 'canceled' && err !== 'interrupted') toast(ttsBlockedHint(), 'warn');
+      };
+      try { synth.speak(u); } catch (e) { finish(); toast(ttsBlockedHint(), 'warn'); }
+    }
+    function begin() {
+      if (playId !== state.tts.playId) return;
+      var paused = false; try { paused = !!synth.paused; } catch (e) { }
+      if (paused) { try { synth.resume(); } catch (e) { } }
+      speakAt(0);
+    }
+    // 유휴 상태면 클릭 이벤트 안에서 동기적으로 첫 speak() (iOS 오디오 정책)
+    if (busy) setTimeout(begin, 60); else begin();
   }
   function stopTts() {
     if (!state.tts.supported) return;
+    state.tts.playId = (state.tts.playId || 0) + 1;   // 진행 중인 재생 체인 무효화
     try { window.speechSynthesis.cancel(); } catch (e) { }
     state.tts.on = false; updateTtsBtn();
     var box = $('narrBox'); if (box) box.classList.remove('playing');
   }
   function toggleTts() {
     if (!state.tts.supported) { toast('이 브라우저는 음성 듣기를 지원하지 않습니다.', 'warn'); return; }
-    if (state.tts.on) { stopTts(); return; }
+    var speaking = false; try { speaking = !!(window.speechSynthesis.speaking || window.speechSynthesis.pending); } catch (e) { }
+    if (state.tts.on || speaking) { stopTts(); return; }
     speakCurrent();
   }
   function cycleRate() {
@@ -730,6 +818,7 @@
   }
   function updateTtsBtn() {
     var b = $('btnTts'); if (b) b.innerHTML = state.tts.on ? '⏸ 음성 정지' : '🔊 음성';
+    var n = $('narrTtsBtn'); if (n) n.textContent = state.tts.on ? '⏸ 음성 정지' : '🔊 음성 듣기';
   }
 
   /* ---------------- 수료증 ---------------- */
