@@ -103,13 +103,17 @@ function lawTarget(q) {
     else if (nq.startsWith(key)) score = 800 + key.length;
     else if (key.startsWith(nq)) score = 600 + nq.length * 2 - (key.length - nq.length);
     if (!score) return;
-    if (!best || score > best.score) best = { score, key, canonical };
+    if (!best || score > best.score) best = { score, key, canonical, matched: name };
   };
   LAW_FAMILIES.forEach((f) => f.members.forEach((m) => consider(m, f.name)));
   Object.keys(LAW_ALIASES).forEach((a) => consider(a, LAW_ALIASES[a]));
   if (!best) return null;
   const family = LAW_FAMILIES.find((f) => f.name === best.canonical);
   if (!family) return null;
+  /* 질문이 지칭한 법령(법·시행령·시행규칙) — 다른 호의 같은 번호 조문을 요청 조문으로 착각하지 않게 */
+  const memberNorm = family.members.map(normKO);
+  let targetLaw = normKO(best.matched || '');
+  if (memberNorm.indexOf(targetLaw) < 0) targetLaw = normKO(family.name);
   /* '산업안전보건법 제29조'처럼 조문을 함께 지정하면 그 조문을 점수와 무관하게 1순위로 넣는다 */
   const am = raw.match(/제\s*(\d{1,4})\s*조(?:\s*의\s*(\d{1,2}))?/);
   const articleNo = am ? '제' + am[1] + '조' + (am[2] ? '의' + Number(am[2]) : '') : '';
@@ -118,6 +122,7 @@ function lawTarget(q) {
     keyNorm: best.key,
     members: family.members,
     names: family.members.map(normKO),
+    lawKey: targetLaw, // 요청 조문이 소속된 법령의 normKO
     articleRef: !!articleNo,
     articleNo
   };
@@ -440,6 +445,7 @@ const CONCEPT_PRIORITY = [
     re: /^(?=[\s\S]*(?:PSM|공정안전(?:관리|보고서|자료)))(?=[\s\S]*(?:대상|업종|적용|해당|보유\s*설비|규정\s*량|7대|8개))/i,
     laws: ['산업안전보건법 시행령', '산업안전보건법 시행규칙'],
     only: ['산업안전보건법', '산업안전보건법 시행령', '산업안전보건법 시행규칙'],
+    keepRe: /공정안전|PSM/i,
     keys: [
       ['산업안전보건법 시행령', ['제43조', '제44조', '제45조']],
       ['산업안전보건법', ['제44조', '제45조', '제46조']],
@@ -452,6 +458,7 @@ const CONCEPT_PRIORITY = [
     re: /화학사고\s*예방\s*관리\s*계획서|장외\s*영향\s*평가/,
     laws: ['화학물질관리법', '화학물질관리법 시행규칙'],
     only: ['화학물질관리법', '화학물질관리법 시행규칙', '화학물질관리법 시행령', '산업안전보건법', '산업안전보건법 시행령'],
+    keepRe: /화학사고|취급시설|공정안전보고서/,
     keys: [
       ['화학물질관리법', ['제23조', '제23조의2', '제24조']],
       ['화학물질관리법 시행규칙', ['제19조', '제21조']],
@@ -463,6 +470,7 @@ const CONCEPT_PRIORITY = [
   {
     re: /밀폐\s*공간[\s\S]*(?:산소|적정\s*공기|농도)|산소\s*농도[\s\S]*밀폐/,
     only: ['산업안전보건기준에 관한 규칙'],
+    keepRe: /밀폐|산소|환기|감시인/,
     keys: [
       ['산업안전보건기준에 관한 규칙', ['제618조', '제619조의2', '제619조', '제620조', '제623조']]
     ]
@@ -1094,7 +1102,8 @@ function scoreArticle(a, q, terms, core, law, conceptCore, target) {
   const cc = conceptCore || new Set();
   const famIdx = target ? lawFamilyIndex(law.name, target) : 9;
   /* 법령명+조문번호로 묻는 경우 — 그 법령 소속의 그 조문만 1순위. 다른 법령의 같은 번호 조문은 근거가 아니다 */
-  const reqArt = !!(target && target.articleNo && normKO(a.no) === normKO(target.articleNo));
+  const reqArt = !!(target && target.articleNo && famIdx < 9
+    && normKO(law.name) === target.lawKey && normKO(a.no) === normKO(target.articleNo));
   if (target && target.articleNo && famIdx >= 9) return null;
   if (reqArt) return { s: 900, evidence: 9, requested: true };
   /* 법령명만 지정한 검색에서 소속 법령의 목적·정의 조문은 검색어가 없어도 법령 개요로 함께 보여 준다 */
@@ -1264,7 +1273,7 @@ async function searchKorean(q, notes) {
     });
     const ordered = forced.concat(prio).concat(scored.filter((x) => prio.indexOf(x) < 0 && !forced.some((f) => f.a === x.a)));
     /* 법령명+조문번호 질문 — 요청한 조문을 점수와 상관없이 맨 앞에 놓는다(2차 정렬 전 잘림 방지) */
-    if (target && target.articleNo) {
+    if (target && target.articleNo && normKO(law.name) === target.lawKey) {
       const at = ordered.findIndex((x) => normKO(x.a.no) === normKO(target.articleNo));
       if (at > 0) ordered.unshift(ordered.splice(at, 1)[0]);
     }
@@ -1277,7 +1286,7 @@ async function searchKorean(q, notes) {
       const overview = (a) => (/^제1조$/.test(a.no) || /^제2조$/.test(a.no) || /목적|정의|총칙/.test(String(a.title || '')) ? 0 : 1);
       ordered.sort((p, r) => (overview(p.a) - overview(r.a)) || (noNum(p.a) - noNum(r.a)));
     }
-    return ordered.slice(0, Math.max(perLaw, prio.length + forced.length)).map(({ a, s }) => {
+    return ordered.slice(0, Math.max(perLaw, prio.length + forced.length)).map(({ a, s, evidence }) => {
       const keyClauses = pickKeyClauses(a.items, strong, 3);
       /* 별표 위임 조문은 본문이 "별표 4와 같다"뿐이므로 시설기준 조문이라는 점을 발췌로 남긴다 */
       if (!keyClauses.length && a.text) keyClauses.push({ label: '', text: a.text.slice(0, 200) });
@@ -1295,7 +1304,8 @@ async function searchKorean(q, notes) {
         keyClauses,
         figures: figuresOf(a.text),
         url: articleUrl(law.name || law.short, a.no) || lawUrl(law),
-        score: s
+        score: s,
+        evidence: evidence || 0
       };
     });
   };
@@ -1345,9 +1355,10 @@ async function searchKorean(q, notes) {
     const fam = kept.filter((x) => lawFamilyIndex(x.law, target) < 9);
     if (fam.length) kept = fam;
     /* 요청 조문 + 같은 법의 관련 조문 상위 6건만 — 같은 번호 규칙·다른 주제 조문이 섮이는 것을 막는다 */
-    const req = kept.filter((x) => normKO(x.no) === normKO(target.articleNo));
+    const req = kept.filter((x) => normKO(x.no) === normKO(target.articleNo) && normKO(x.law) === target.lawKey);
     if (req.length) {
-      const rest = kept.filter((x) => req.indexOf(x) < 0).sort((a, b) => (b.score || 0) - (a.score || 0)).slice(0, 6);
+      const rest = kept.filter((x) => req.indexOf(x) < 0 && (x.evidence || 0) >= 1)
+        .sort((a, b) => (b.score || 0) - (a.score || 0)).slice(0, 6);
       kept = req.concat(rest);
     }
   }
@@ -1356,6 +1367,11 @@ async function searchKorean(q, notes) {
   if (conceptGroup && (conceptGroup.only || []).length) {
     const allow = new Set(conceptGroup.only.map(normKO));
     const rel = kept.filter((x) => allow.has(normKO(x.law)) || conceptPriorityRank(q, x) < 9999);
+    if (rel.length) kept = rel;
+  }
+  /* 개념 검색 — 제목이 그 제도와 무관한 조문(예: '대상' 단어만 겹친 공표대상 사업장)은 뺄다 */
+  if (conceptGroup && conceptGroup.keepRe) {
+    const rel = kept.filter((x) => conceptGroup.keepRe.test(String(x.title || '')) || conceptPriorityRank(q, x) < 9999);
     if (rel.length) kept = rel;
   }
   /* 보유공지·안전거리는 시설기준 조문과 별표만 근거다 — 같은 법의 허가·승계·폐지 조문이 '위험물'이라는
@@ -1376,7 +1392,8 @@ async function searchKorean(q, notes) {
       return m ? Number(m[1]) + (m[2] ? Number(m[2]) / 100 : 0) : 9999;
     };
     const overview = (x) => (/^제1조$/.test(x.no) || /^제2조$/.test(x.no) || /목적|정의|총칙/.test(String(x.title || '')) ? 0 : 1);
-    const reqRank = (x) => (target.articleNo && normKO(x.no) === normKO(target.articleNo) ? 0 : 1);
+    const reqRank = (x) => (target.articleNo && normKO(x.no) === normKO(target.articleNo)
+      && normKO(x.law) === target.lawKey ? 0 : 1);
     ordered = kept.slice().sort((a, b) => target.articleRef
       ? (reqRank(a) - reqRank(b) || lawFamilyIndex(a.law, target) - lawFamilyIndex(b.law, target) || (b.score - a.score))
       : ((lawFamilyIndex(a.law, target) - lawFamilyIndex(b.law, target)) || (overview(a) - overview(b)) || (noNum(a) - noNum(b))));
