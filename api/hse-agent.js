@@ -20,6 +20,9 @@
  */
 'use strict';
 
+const { AsyncLocalStorage } = require('node:async_hooks');
+const BYOK = require('./_byok');
+
 const HSE = require('../data/hseData.json');
 const LAWS = require('../data/lawsData.json');
 const KOSHA = require('../data/koshaGuides.json');
@@ -1581,6 +1584,13 @@ const GEMINI_BUDGET_MS = Math.max(4000, Number(process.env.GEMINI_BUDGET_MS || 2
    Groq도 실패할 때만 3순위 OpenRouter 무료 모델(:free)을 호출한다.
    셋 다 실패하면 기존 내장 엔진이 그대로 답한다(500·빈 화면 없음).
    키는 서버 환경변수로만 쓰고 브라우저로 내보내지 않는다. */
+/* -------------------- 요청별 BYOK(Bring Your Own Key) 문맥 --------------------
+   · 사용자가 브라우저에서 보낸 본인 키는 이 요청 하나에만 적용되어야 한다(동시 요청끼리 섮이지 않게).
+   · handler 에서 AsyncLocalStorage 로 문맥을 열어 두면 answer() 안의 llmAnswer 가 어느 경로로
+     불리든 같은 키를 본다. 키는 저장하지 않고 응답·로그에 남기지 않는다. */
+const reqStore = new AsyncLocalStorage();
+function requestContext() { return reqStore.getStore() || null; }
+
 const GROQ_ENDPOINT = 'https://api.groq.com/openai/v1/chat/completions';
 const GROQ_MODELS = process.env.GROQ_MODEL
   ? [process.env.GROQ_MODEL]
@@ -1639,8 +1649,8 @@ function geminiPrompt(question, evidence, builtin, typeHint) {
   ].join('\n');
 }
 
-async function geminiCall(model, prompt, timeoutMs) {
-  const key = process.env.GEMINI_API_KEY;
+async function geminiCall(model, prompt, timeoutMs, keyOverride) {
+  const key = keyOverride || process.env.GEMINI_API_KEY;
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), timeoutMs);
   /* Flash 3.x는 thinking 토큰이 출력 한도를 잡아먹어 답변이 중간에 잘린다.
@@ -1851,11 +1861,62 @@ async function openRouterPhase(prompt, started) {
   return { failed: true, reason: errs.join(' | ') };
 }
 
+/* 0순위 — 사용자가 연결한 본인 키(BYOK). 실패하면 kind(auth/quota/timeout/error)로 알려 준다. */
+async function userKeyPhase(prompt, userKey, started) {
+  const models = BYOK.modelsFor(userKey.provider, 'text');
+  const errs = [];
+  let kind = 'error';
+  for (const model of models) {
+    const left = AI_TOTAL_BUDGET_MS - (Date.now() - started);
+    if (left < 4000) { errs.push('budget'); break; }
+    const r = BYOK.callProvider({
+      provider: userKey.provider,
+      apiKey: userKey.apiKey,
+      model: model,
+      system: GEMINI_SYSTEM,
+      prompt: prompt,
+      maxTokens: 4096,
+      timeoutMs: Math.min(20000, Math.max(6000, left - 2000))
+    });
+    const res = await r;
+    if (res.ok && res.text.length >= 80) {
+      return { markdown: stripLatex(res.text), model: model, ms: Date.now() - started, truncated: !!res.truncated };
+    }
+    kind = res.kind || 'error';
+    errs.push(model + ' ' + (res.status || '') + ' ' + (res.reason || ''));
+    /* 키 자체가 잘못됐으면 다른 모델도 같다 — 바로 멈춘다 */
+    if (kind === 'auth') break;
+  }
+  return { failed: true, kind: kind, reason: errs.join(' | ').slice(0, 240) };
+}
+
 /* 무료 AI 3단 체인 — 실제로 답한 AI 를 provider 로 돌려준다. 모두 실패하면 failed. */
 async function llmAnswer(question, evidence, builtin, typeHint) {
   const started = Date.now();
   const prompt = geminiPrompt(question, evidence, builtin, typeHint);
   const tries = [];
+
+  /* 0순위: 내 AI 키 — 성공하면 그대로 쓰고, 실패하면 fallbackToServer 설정에 따라 처리한다. */
+  const ctx = requestContext();
+  const userKey = ctx && ctx.userKey;
+  if (userKey) {
+    const u = await userKeyPhase(prompt, userKey, started);
+    if (u && u.markdown) {
+      ctx.usedUserKey = true;
+      return { markdown: u.markdown, provider: 'user:' + userKey.provider, model: u.model, ms: Date.now() - started, truncated: !!u.truncated };
+    }
+    const why = BYOK.messageFor(u && u.kind, userKey.provider);
+    if (!userKey.fallbackToServer) {
+      const e = new Error('user_key_failed');
+      e.userKeyFatal = true;
+      e.userKeyProvider = 'user:' + userKey.provider;
+      e.userKeyKind = (u && u.kind) || 'error';
+      e.userKeyMessage = why + ' 사이트 기본 AI로 자동 전환은 꺼져 있습니다. 키를 다시 확인하거나 사이트 기본 AI로 바꿔 주세요.';
+      throw e;
+    }
+    ctx.userKeyWarning = why + ' 사이트 기본 AI(Gemini·Groq·OpenRouter)로 자동 전환했습니다.';
+    tries.push('user:' + userKey.provider + ' ' + ((u && u.reason) || ''));
+  }
 
   const g = await geminiPhase(prompt);
   if (g && g.markdown) return { markdown: g.markdown, provider: 'gemini', model: g.model, ms: Date.now() - started, truncated: !!g.truncated };
@@ -2880,10 +2941,11 @@ module.exports = async function handler(req, res) {
 
   try {
     let question = '';
+    let body = null;
     if (req.method === 'GET') {
       question = String((req.query && (req.query.q || req.query.question)) || '');
     } else if (req.method === 'POST') {
-      let body = req.body;
+      body = req.body;
       if (typeof body === 'string') { try { body = JSON.parse(body); } catch (e) { body = {}; } }
       question = String((body && (body.question || body.q)) || '');
     } else {
@@ -2895,10 +2957,31 @@ module.exports = async function handler(req, res) {
     if (!question) { res.status(400).json({ ok: false, error: 'missing_question', message: '질문(question)을 입력해 주세요.' }); return; }
     if (question.length > 300) { res.status(400).json({ ok: false, error: 'question_too_long', message: '질문은 300자 이내로 입력해 주세요.' }); return; }
 
-    const data = await answer(question);
+    /* 본인 키는 POST 본문으로만 받는다(GET 은 서버 기본 AI). 요청 문맥에 넣어 answer() 전체가 본다. */
+    const store = {
+      userKey: req.method === 'POST' ? BYOK.readUserKey(body) : null,
+      usedUserKey: false,
+      userKeyWarning: ''
+    };
+    const data = await reqStore.run(store, function () { return answer(question); });
+    if (data && typeof data === 'object') {
+      if (store.usedUserKey) data.usedUserKey = true;
+      if (store.userKeyWarning) data.userKeyWarning = store.userKeyWarning;
+    }
     res.setHeader('Cache-Control', 'no-store');
     res.status(200).json(data);
   } catch (e) {
+    if (e && e.userKeyFatal) {
+      res.setHeader('Cache-Control', 'no-store');
+      res.status(200).json({
+        ok: false,
+        error: 'user_key_failed',
+        provider: e.userKeyProvider || '',
+        userKeyKind: e.userKeyKind || 'error',
+        message: e.userKeyMessage || '내 AI 키로 답하지 못했습니다. 키를 확인해 주세요.'
+      });
+      return;
+    }
     res.status(500).json({ ok: false, error: 'agent_failed', message: String((e && e.message) || e) });
   }
 };

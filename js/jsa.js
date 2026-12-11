@@ -298,6 +298,18 @@
   }
 
   /* ============================================================ 2) AI 분석 */
+  /* 🔑 내 AI 키(BYOK) — 저장된 키가 있을 때만 요청에 실어 보낸다(없으면 {}).
+     js/byok.js 가 없거나 저장소를 못 쓰면 서버 기본 AI로 그대로 동작한다. */
+  function keyPayload() {
+    try { return (window.HSEBYOK && window.HSEBYOK.payload) ? window.HSEBYOK.payload() : {}; } catch (e) { return {}; }
+  }
+  function keyLabel(provider) {
+    var id = String(provider || '').replace(/^user:/, '');
+    var list = (window.HSEBYOK && window.HSEBYOK.providers) || [];
+    for (var i = 0; i < list.length; i++) { if (list[i].id === id) return '내 ' + list[i].short + ' 키'; }
+    return '내 키';
+  }
+
   function setStatus(html, kind) {
     var el = $('analyzeStatus');
     if (!el) return;
@@ -408,13 +420,13 @@
       var res = await fetch(CFG.api, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+        body: JSON.stringify(Object.assign({
           detailLevel: level,
           meta: meta,
           photos: state.photos.map(function (p) {
             return { name: p.name, mimeType: p.mimeType, data: p.b64 };
           })
-        })
+        }, keyPayload()))
       });
       var data = null;
       try { data = await res.json(); } catch (e) { data = null; }
@@ -424,9 +436,25 @@
         var got = (data.detailLevel === 'detailed' || data.detailLevel === 'simple') ? data.detailLevel : level;
         applyResult(data.result, data, got);
         var rows = (data.result.phases || []).reduce(function (n, p) { return n + ((p.rows || []).length); }, 0);
-        setStatus('<b>' + MODES[got].icon + ' ' + MODES[got].name + ' 분석 완료</b> · Flow ' + (data.result.flow || []).length + '단계 · 분석표 ' + rows + '행 · 모델 <span class="mono">' + esc(data.model || '') + '</span> · ' +
-          Math.round((data.ms || 0) / 100) / 10 + '초 · 아래에서 검토·수정하세요.', 'ok');
-        toast(MODES[got].name + ' 초안이 준비되었습니다. 검토 후 출력하세요.', 'ok');
+        var doneHtml = '<b>' + (data.usedUserKey ? '🔑 ' + esc(keyLabel(data.provider)) + '로 ' : '') +
+          MODES[got].icon + ' ' + MODES[got].name + ' 분석 완료</b> · Flow ' + (data.result.flow || []).length + '단계 · 분석표 ' + rows + '행 · 모델 <span class="mono">' + esc(data.model || '') + '</span> · ' +
+          Math.round((data.ms || 0) / 100) / 10 + '초 · 아래에서 검토·수정하세요.';
+        if (data.userKeyWarning) {
+          doneHtml += '<div class="mt-2 rounded-lg bg-amber-100 border border-amber-300 px-2.5 py-2 text-[11.5px] leading-relaxed text-amber-900">⚠️ ' + esc(data.userKeyWarning) + '</div>';
+        }
+        setStatus(doneHtml, 'ok');
+        toast(data.usedUserKey ? keyLabel(data.provider) + '로 ' + MODES[got].name + ' 초안이 준비되었습니다.' : MODES[got].name + ' 초안이 준비되었습니다.', data.userKeyWarning ? 'warn' : 'ok');
+      } else if (data.error === 'user_key_failed') {
+        /* 폴백 꺼짐: 내 키가 실패한 사유를 그대로 알리고 키 설정으로 안내한다 */
+        var ufb = data.fallback;
+        if (ufb) applyResult(ufb, { model: 'manual' }, level);
+        setStatus('<b>🔑 ' + esc(keyLabel(data.provider)) + '로 분석하지 못했습니다.</b> ' + esc(data.message || '') +
+          (data.detail ? '<div class="mt-1 text-[11px] opacity-70">(' + esc(data.detail) + ')</div>' : '') +
+          '<div class="mt-2 flex flex-wrap items-center gap-2">' +
+          '<button type="button" onclick="window.HSEBYOK && window.HSEBYOK.open()" class="px-3 py-1.5 rounded-lg bg-navy-900 hover:bg-navy-800 text-white font-bold text-[11.5px] transition">🔑 내 AI 키 설정 열기</button>' +
+          '<span class="text-[11px] opacity-80">키를 고쳤거나 「키 삭제(기본 AI로 복귀)」를 누르면 사이트 기본 AI로 동작합니다.</span></div>' +
+          '<br>빈 양식으로 열어 두었습니다. 작업 내용·위험 요소·안전 대책을 직접 입력할 수도 있습니다.', 'err');
+        toast('🔑 내 키로 분석하지 못했습니다. 키를 확인해 주세요.', 'err');
       } else {
         var fb = data.fallback;
         if (fb) applyResult(fb, { model: 'manual' }, level);
@@ -471,6 +499,7 @@
     state.ai = {
       model: (info && info.model) || '',
       ms: (info && info.ms) || 0,
+      keyProvider: (info && info.usedUserKey) ? keyLabel(info.provider) : '',
       observed: (result && result.observed) || [],
       needCheck: (result && result.needCheck) || []
     };
@@ -496,7 +525,7 @@
     if (meta) {
       var lv = MODES[state.appliedLevel || state.detailLevel] || MODES.simple;
       meta.textContent = ai.model
-        ? ('AI 초안 · ' + lv.icon + ' ' + lv.name + ' · ' + ai.model + (ai.ms ? ' · ' + (Math.round(ai.ms / 100) / 10) + '초' : ''))
+        ? ((ai.keyProvider ? '🔑 ' + ai.keyProvider + ' · ' : '') + 'AI 초안 · ' + lv.icon + ' ' + lv.name + ' · ' + ai.model + (ai.ms ? ' · ' + (Math.round(ai.ms / 100) / 10) + '초' : ''))
         : (state.reference
             ? ('참고본 · ' + lv.icon + ' ' + lv.name + ' · 원본 ' + (state.reference.docNo || '') + ' Rev ' + (state.reference.rev == null ? 0 : state.reference.rev))
             : (state.current

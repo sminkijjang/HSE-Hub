@@ -10,6 +10,8 @@
      사실처럼 만들지 않는다. 법령·조문 표시는 하지 않는다(임의 법적 근거 금지).
    ========================================================================== */
 
+const BYOK = require('./_byok');
+
 const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models';
 /* 무료 티어에서 실제 응답하는 모델부터. 429/503 이면 같은 모델 1회 재시도 → 다음 모델. */
 const MODELS = process.env.JSA_MODEL
@@ -382,6 +384,50 @@ async function backupAnalyze(ctx) {
   return { reason: tries.join(' | ').slice(0, 300) };
 }
 
+/* -------------------- 0순위: 사용자가 연결한 본인 AI 키(BYOK) --------------------
+   · 키가 있으면 서버 무료 체인보다 먼저 이 키로 분석한다. 성공하면 provider 'user:<공급자>'.
+   · 실패하면 키 문제(auth)·한도(quota)로 나눠 안내 문구를 만들고, fallbackToServer 면 서버 체인으로
+     넘어가며 userKeyWarning 을 응답에 붙인다. fallbackToServer=false 면 서버 체인을 타지 않고
+     명확한 한국어 안내를 돌려준다. 어느 경우에도 키 문자열은 응답·로그에 남기지 않는다. */
+async function analyzeWithUserKey(ctx) {
+  const started = ctx.started || Date.now();
+  const models = BYOK.modelsFor(ctx.userKey.provider, 'vision');
+  const tries = [];
+  let lastKind = 'error';
+  const isChat = ctx.userKey.provider !== 'gemini';
+  const systemText = ctx.systemText + (isChat ? BACKUP_JSON_NOTE : '');
+  for (const model of models) {
+    const left = ctx.deadline - Date.now();
+    if (left < 15000) { tries.push(model + ' budget'); break; }
+    const r = await BYOK.callProvider({
+      provider: ctx.userKey.provider,
+      apiKey: ctx.userKey.apiKey,
+      model: model,
+      system: systemText,
+      prompt: ctx.promptText,
+      images: ctx.images,
+      schema: isChat ? null : SCHEMA,
+      jsonMode: ctx.userKey.provider === 'openai',
+      maxTokens: ctx.maxTokens,
+      timeoutMs: Math.min(45000, left - 5000)
+    });
+    if (!r.ok) {
+      lastKind = r.kind || 'error';
+      tries.push(model + ' ' + (r.status || '') + ' ' + (r.reason || ''));
+      /* 키 자체가 잘못됐으면 모델을 바꿔도 같다 — 바로 멈춘다 */
+      if (r.kind === 'auth') break;
+      continue;
+    }
+    const parsed = parseJsonLoose(r.text);
+    if (!parsed) { tries.push(model + ' unparsable'); continue; }
+    const result = normalize(parsed, ctx.detailLevel);
+    const rows = countRows(result);
+    if (!rows && !result.flow.length) { tries.push(model + ' empty_result'); continue; }
+    return { ok: true, provider: ctx.userKey.provider, model: model, result: result, rows: rows, truncated: !!r.truncated };
+  }
+  return { ok: false, kind: lastKind, reason: tries.join(' | ').slice(0, 300) };
+}
+
 async function readBody(req) {
   if (req.body && typeof req.body === 'object') return req.body;
   if (typeof req.body === 'string') {
@@ -428,6 +474,7 @@ module.exports = async function handler(req, res) {
     }
 
     const parts = [{ text: buildPrompt(meta, usable.map(function (p, i) { return safeName(p.name, i); })) }];
+    const promptText = parts[0].text;
     usable.forEach(function (p, i) {
       const data = String(p.data || '');
       if (!data) return;
@@ -437,6 +484,55 @@ module.exports = async function handler(req, res) {
       parts.push({ text: '[사진 파일명: ' + safeName(p.name, i) + ']' });
       parts.push({ inlineData: { mimeType: mime === 'image/jpg' ? 'image/jpeg' : mime, data: data } });
     });
+
+    /* ---------------- 0순위: 본인 AI 키(BYOK) ---------------- */
+    const userKey = BYOK.readUserKey(body);
+    let userKeyWarning = '';
+    if (userKey) {
+      const u = await analyzeWithUserKey({
+        started: started,
+        deadline: started + BUDGET_MS,
+        userKey: userKey,
+        systemText: systemText,
+        promptText: promptText,
+        images: usable.map(function (p, i) { return { label: safeName(p.name, i), mimeType: String(p.mimeType || 'image/jpeg'), data: String(p.data || '') }; })
+          .filter(function (im) { return im.data && im.data.length <= MAX_IMAGE_B64; }),
+        detailLevel: detailLevel,
+        maxTokens: maxTokens
+      });
+      if (u && u.ok) {
+        res.setHeader('Cache-Control', 'no-store');
+        res.status(200).json({
+          ok: true,
+          provider: 'user:' + u.provider,
+          usedUserKey: true,
+          model: u.model,
+          detailLevel: detailLevel,
+          ms: Date.now() - started,
+          truncated: !!u.truncated,
+          result: u.result,
+          usage: { photos: usable.length, rows: u.rows, flowSteps: u.result.flow.length, userKey: true }
+        });
+        return;
+      }
+      const why = BYOK.messageFor(u.kind, userKey.provider);
+      if (!userKey.fallbackToServer) {
+        res.setHeader('Cache-Control', 'no-store');
+        res.status(200).json({
+          ok: false,
+          error: 'user_key_failed',
+          usedUserKey: false,
+          provider: 'user:' + userKey.provider,
+          userKeyKind: u.kind || 'error',
+          detailLevel: detailLevel,
+          message: why + ' 사이트 기본 AI로 자동 전환은 꺼져 있습니다. 키를 다시 확인하거나 아래에서 직접 입력해 주세요.',
+          detail: u.reason || '',
+          fallback: blankSkeleton()
+        });
+        return;
+      }
+      userKeyWarning = why + ' 사이트 기본 AI로 자동 전환했습니다.';
+    }
 
     if (!process.env.GEMINI_API_KEY && !process.env.GROQ_API_KEY && !process.env.OPENROUTER_API_KEY) {
       res.status(200).json({
@@ -491,6 +587,7 @@ module.exports = async function handler(req, res) {
             ms: Date.now() - started,
             truncated: r.finish === 'MAX_TOKENS',
             result: result,
+            userKeyWarning: userKeyWarning || undefined,
             usage: { photos: usable.length, rows: rowCount, flowSteps: result.flow.length }
           });
           return;
@@ -521,6 +618,7 @@ module.exports = async function handler(req, res) {
         ms: Date.now() - started,
         truncated: !!backup.truncated,
         result: backup.result,
+        userKeyWarning: userKeyWarning || undefined,
         usage: { photos: Math.min(usable.length, BACKUP_PHOTO_MAX), rows: backup.rows, flowSteps: backup.result.flow.length, backup: true }
       });
       return;
@@ -532,6 +630,7 @@ module.exports = async function handler(req, res) {
       error: 'ai_failed',
       detailLevel: detailLevel,
       message: 'AI 분석이 지금 응답하지 않습니다. 잠시 뒤 다시 시도하거나, 아래에서 직접 입력해 주세요.',
+      userKeyWarning: userKeyWarning || undefined,
       detail: lastErr.slice(0, 200),
       fallback: blankSkeleton()
     });

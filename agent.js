@@ -43,12 +43,14 @@ const HAI = (function () {
   <section id="hseAgentPanel" class="hidden fixed inset-x-2 bottom-2 sm:inset-auto sm:right-5 sm:bottom-24 sm:w-[400px] lg:w-[430px] z-[56] bg-white rounded-2xl border border-slate-200 shadow-2xl overflow-hidden flex flex-col" style="max-height:min(80vh,660px);" aria-label="HSE AI 어시스턴트 대화창">
     <div class="px-3.5 py-3 bg-navy-900 text-white flex items-start justify-between gap-2 shrink-0">
       <div class="min-w-0">
-        <p class="text-[13.5px] font-bold flex items-center gap-1.5">
+        <p class="text-[13.5px] font-bold flex items-center gap-1.5 flex-wrap">
           <span class="inline-flex w-6 h-6 rounded-lg bg-amber-500/20 text-amber-300 items-center justify-center text-[12px]">🤖</span>
           <span id="hseAgentName">HSE AI 어시스턴트</span>
+          <span id="hseByokBadge"></span>
         </p>
         <p class="text-[10.5px] text-slate-400 mt-0.5">법규·KOSHA GUIDE·화학물질·사고사례 실제 데이터 기반</p>
       </div>
+      <div id="hseByokChip" class="shrink-0"></div>
       <button type="button" onclick="HAI.close()" aria-label="닫기 (Esc)" title="닫기 (Esc)"
         class="shrink-0 inline-flex items-center gap-1 h-8 px-2.5 rounded-lg font-bold text-[11.5px] transition"
         style="background:rgba(255,255,255,0.18);color:#ffffff;border:1px solid rgba(255,255,255,0.55);box-shadow:0 0 0 1px rgba(0,0,0,0.25) inset;">
@@ -70,6 +72,13 @@ const HAI = (function () {
   </section>
 </div>`);
     renderChips();
+    /* 🔑 내 AI 키 — 어시스턴트에서도 같은 키를 쓴다(js/byok.js) */
+    if (window.HSEBYOK) {
+      try {
+        HSEBYOK.mount($('hseByokBadge'), { variant: 'badge' });
+        HSEBYOK.mount($('hseByokChip'), { variant: 'chip' });
+      } catch (e) { /* 키 모듈 문제로 대화창이 막히지 않게 */ }
+    }
   }
 
   function renderChips() {
@@ -349,15 +358,22 @@ const HAI = (function () {
     }
 
     const notes = (d.notes || []).slice(0, 2);
+    if (d.userKeyWarning) {
+      html += `<p class="mt-2 text-[10.5px] text-amber-800 bg-amber-50 border border-amber-300 rounded-lg px-2 py-1.5 leading-relaxed">⚠️ ${esc(d.userKeyWarning)}</p>`;
+    }
     if (notes.length) html += `<p class="mt-2 text-[10px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2 py-1.5 leading-relaxed">${esc(notes.join(' '))}</p>`;
     if (a.disclaimer) html += `<p class="mt-2 text-[10px] text-slate-400 leading-relaxed">${esc(a.disclaimer)}</p>`;
     const llm = d.llm || {};
-    /* 실제로 답한 AI 표시 — Gemini → Groq → OpenRouter 3단 백업 체인 */
-    const AI_LABELS = { gemini: '🤖 Gemini', groq: '⚡ Groq', openrouter: '🔀 OpenRouter' };
-    const providerKey = String((llm.provider || d.engine || '')).toLowerCase();
-    const engine = AI_LABELS[providerKey]
-      ? AI_LABELS[providerKey] + (llm.model ? ' ' + llm.model : '') + ' · 실시간 법령·DB 근거 반영'
-      : '내장 엔진' + (llm.fallback ? ' · 무료 AI 한도·장애 시 자동 전환' : '');
+    /* 실제로 답한 AI 표시 — 0순위 내 AI 키(🔑) → Gemini → Groq → OpenRouter */
+    const AI_LABELS = { gemini: '🤖 Gemini', openai: '🤖 OpenAI', groq: '⚡ Groq', openrouter: '🔀 OpenRouter' };
+    const providerRaw = String(llm.provider || d.engine || '').toLowerCase();
+    const isUserKey = providerRaw.indexOf('user:') === 0 || !!d.usedUserKey;
+    const providerKey = providerRaw.replace(/^user:/, '');
+    const engine = isUserKey && AI_LABELS[providerKey]
+      ? '🔑 내 ' + AI_LABELS[providerKey].replace(/^[^ ]+ /, '') + ' 키' + (llm.model ? ' ' + llm.model : '') + ' · 내 키로 처리'
+      : (AI_LABELS[providerRaw]
+        ? AI_LABELS[providerRaw] + (llm.model ? ' ' + llm.model : '') + ' · 실시간 법령·DB 근거 반영'
+        : '내장 엔진' + (llm.fallback ? ' · 무료 AI 한도·장애 시 자동 전환' : ''));
     html += `<p class="mt-1 text-[9.5px] text-slate-300">${esc(engine)}${d.liveLaw ? ' · 실시간 법령 조회 반영' : ''}</p>`;
     html += '</div>';
     return html;
@@ -376,10 +392,13 @@ const HAI = (function () {
   /* 요청 1회 — 실패하면 e.retryable 로 재시도 가능 여부를 표시 */
   async function postOnce(question) {
     let res;
+    /* 저장된 내 AI 키가 있을 때만 함께 보낸다(없으면 서버 기본 AI) */
+    let keyBody = {};
+    try { keyBody = (window.HSEBYOK && HSEBYOK.payload) ? HSEBYOK.payload() : {}; } catch (e) { keyBody = {}; }
     try {
       res = await fetch(ENDPOINT, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ question })
+        body: JSON.stringify(Object.assign({ question }, keyBody))
       });
     } catch (e) {
       const detail = (e && e.message) ? ' (' + e.message + ')' : '';

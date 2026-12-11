@@ -1,0 +1,251 @@
+'use strict';
+/* ============================================================================
+   BYOK (Bring Your Own Key) — 사용자가 브라우저에서 보내온 본인 AI 키로 1순위 호출
+   api/jsa-analyze.js · api/hse-agent.js 공용 모듈 (경로가 아니므로 API 라우트 아님)
+
+   · 키는 이 요청을 처리하는 동안에만 메모리에 있고 어디에도 저장하지 않는다.
+   · 키 문자열은 로그·응답·에러 메시지·detail 에 남기지 않는다(redact 로 한 번 더 지운다).
+   · 키가 잘못됐거나(401·403) 한도를 넘었으면(429) kind 로 구분해 한국어 안내 문구를 만든다.
+   ========================================================================== */
+
+const GEMINI_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models';
+const OPENAI_ENDPOINT = 'https://api.openai.com/v1/chat/completions';
+const GROQ_ENDPOINT = 'https://api.groq.com/openai/v1/chat/completions';
+const OPENROUTER_ENDPOINT = 'https://openrouter.ai/api/v1/chat/completions';
+const OPENROUTER_REFERER = process.env.OPENROUTER_REFERER || 'https://hse-hub-mu.vercel.app';
+const CHAT_USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+
+const PROVIDERS = ['gemini', 'openai', 'groq', 'openrouter'];
+const LABELS = { gemini: 'Google Gemini', openai: 'OpenAI', groq: 'Groq', openrouter: 'OpenRouter' };
+
+/* 용도별 모델 후보 — 앞에서부터 시도하고 실패하면 다음 모델로 넘어간다.
+   vision: 사진(멀티모달) + JSON 스키마/JSON 출력, text: 법령 근거 정리(마크다운) */
+const MODELS = {
+  gemini: {
+    vision: ['gemini-3.5-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite'],
+    text: ['gemini-3.5-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite']
+  },
+  openai: {
+    vision: ['gpt-4o-mini', 'gpt-4o'],
+    text: ['gpt-4o-mini', 'gpt-4o']
+  },
+  groq: {
+    vision: ['qwen/qwen3.8-27b'],
+    text: ['openai/gpt-oss-120b', 'openai/gpt-oss-20b']
+  },
+  openrouter: {
+    vision: ['google/gemma-4-31b-it:free', 'nvidia/nemotron-3.5-super-vl:free', 'google/gemma-4-26b-a4b-it:free'],
+    text: ['google/gemma-4-31b-it:free', 'nvidia/nemotron-3.5-super-vl:free']
+  }
+};
+
+function label(provider) { return LABELS[provider] || provider || 'AI'; }
+
+function modelsFor(provider, purpose) {
+  const p = MODELS[provider] || MODELS.gemini;
+  return (p[purpose === 'vision' ? 'vision' : 'text'] || p.text).slice();
+}
+
+/* 요청 본문에서 userKey 를 꺼내 검증한다. 형식이 틀리면 null(서버 기본 AI로 처리). */
+function readUserKey(body) {
+  const raw = body && body.userKey;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const provider = String(raw.provider || '').trim().toLowerCase();
+  if (PROVIDERS.indexOf(provider) < 0) return null;
+  const apiKey = String(raw.apiKey || '').trim();
+  /* 키 모양은 공급자마다 다르다 — 공백·과도한 길이만 막는다 */
+  if (apiKey.length < 8 || apiKey.length > 512 || /\s/.test(apiKey)) return null;
+  const asked = (body && body.fallbackToServer !== undefined) ? body.fallbackToServer : raw.fallbackToServer;
+  return {
+    provider: provider,
+    apiKey: apiKey,
+    fallbackToServer: asked !== false
+  };
+}
+
+/* 에러 문구·detail 에서 키 문자열을 지운다(공급자가 메시지에 키 일부를 되돌려 주는 경우 방어) */
+function redact(text, apiKey) {
+  let s = String(text == null ? '' : text);
+  if (apiKey && apiKey.length >= 8) {
+    const esc = apiKey.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    s = s.replace(new RegExp(esc, 'g'), '••••');
+  }
+  s = s.replace(/AIza[0-9A-Za-z_\-]{10,}/g, '••••')
+    .replace(/sk-or-[A-Za-z0-9_\-]{8,}/g, '••••')
+    .replace(/sk-[A-Za-z0-9_\-]{8,}/g, '••••')
+    .replace(/gsk_[A-Za-z0-9_\-]{8,}/g, '••••')
+    .replace(/([?&]key=)[^&\s]+/gi, '$1••••');
+  return s;
+}
+
+/* 공급자 응답을 '키 문제(auth) / 한도(quota) / 기타(error)' 로 나눈다 */
+function classify(status, msg) {
+  const m = String(msg || '');
+  if (status === 401 || status === 403) return 'auth';
+  if (status === 429) return 'quota';
+  if (/API_KEY_INVALID|API key not valid|invalid[_ -]?api[_ -]?key|incorrect api key|unauthorized|authentication/i.test(m)) return 'auth';
+  if (/quota|rate limit|exceeded your current quota|billing/i.test(m)) return 'quota';
+  return 'error';
+}
+
+/* 사용자에게 보여 줄 한국어 안내 — fallbackToServer 와 무관하게 항상 이 문구를 쓴다 */
+function messageFor(kind, provider) {
+  const who = label(provider);
+  if (kind === 'auth') {
+    return '내 ' + who + ' 키가 유효하지 않습니다. 발급 페이지에서 키를 다시 복사해 넣어 주세요. (401)';
+  }
+  if (kind === 'quota') {
+    return '내 ' + who + ' 키의 요청 한도를 초과했습니다. 잠시 뒤 다시 시도하거나 결제·한도 설정을 확인해 주세요. (429)';
+  }
+  if (kind === 'timeout') {
+    return '내 ' + who + ' 키 요청이 시간 안에 끝나지 않았습니다. 잠시 뒤 다시 시도해 주세요.';
+  }
+  return '내 ' + who + ' 키로 요청하지 못했습니다. 키와 모델 사용 권한을 확인해 주세요.';
+}
+
+function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+/* ------------------------------- Gemini (generateContent) -------------------------------
+   images: [{ mimeType, data(base64) }] · schema: responseSchema (JSA JSON 스키마) */
+async function callGemini(opts) {
+  const ctl = new AbortController();
+  const timer = setTimeout(function () { ctl.abort(); }, opts.timeoutMs);
+  const parts = [];
+  if (opts.prompt) parts.push({ text: String(opts.prompt) });
+  (opts.images || []).forEach(function (im) {
+    if (im && im.label) parts.push({ text: '[사진 파일명: ' + im.label + ']' });
+    if (im && im.data) parts.push({ inlineData: { mimeType: im.mimeType || 'image/jpeg', data: im.data } });
+  });
+  const baseGen = { temperature: 0.25, topP: 0.9, maxOutputTokens: opts.maxTokens || 4096 };
+  const gen = Object.assign({}, baseGen);
+  if (opts.schema) {
+    gen.responseMimeType = 'application/json';
+    gen.responseSchema = opts.schema;
+  }
+  if (!/-lite/.test(opts.model)) gen.thinkingConfig = { thinkingLevel: 'low' };
+  const send = async function (generationConfig) {
+    const res = await fetch(GEMINI_ENDPOINT + '/' + opts.model + ':generateContent?key=' + encodeURIComponent(opts.apiKey), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      signal: ctl.signal,
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: String(opts.system || '') }] },
+        contents: [{ role: 'user', parts: parts }],
+        generationConfig: generationConfig
+      })
+    });
+    const text = await res.text();
+    let j = {};
+    try { j = JSON.parse(text); } catch (e) { j = {}; }
+    return { res: res, j: j };
+  };
+  try {
+    let r = await send(gen);
+    /* thinkingConfig·responseSchema 를 거절하는 모델이면 설정을 빼고 한 번 더 */
+    if (r.res.status === 400 && (gen.thinkingConfig || gen.responseSchema)) {
+      const retry = Object.assign({}, baseGen);
+      if (opts.schema) { retry.responseMimeType = 'application/json'; retry.responseSchema = opts.schema; }
+      r = await send(retry);
+      if (r.res.status === 400) r = await send(baseGen);
+    }
+    if (!r.res.ok) {
+      const msg = (r.j && r.j.error && r.j.error.message) || '';
+      return { ok: false, status: r.res.status, kind: classify(r.res.status, msg), reason: redact(msg, opts.apiKey).slice(0, 160), model: opts.model };
+    }
+    const cand = ((r.j.candidates || [])[0]) || {};
+    const outParts = (cand.content && cand.content.parts) || [];
+    const out = outParts.map(function (p) { return p.text || ''; }).join('').trim();
+    if (!out) {
+      const why = (r.j.promptFeedback && r.j.promptFeedback.blockReason) || cand.finishReason || 'empty';
+      return { ok: false, status: 200, kind: 'error', reason: String(why).slice(0, 160), model: opts.model };
+    }
+    return { ok: true, text: out, model: opts.model, truncated: cand.finishReason === 'MAX_TOKENS' };
+  } catch (e) {
+    const aborted = ctl.signal.aborted;
+    return { ok: false, status: 0, kind: aborted ? 'timeout' : 'error', reason: redact(String((e && e.message) || e), opts.apiKey).slice(0, 120), model: opts.model };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/* --------------------- OpenAI 호환 chat/completions (OpenAI·Groq·OpenRouter) --------------------- */
+async function callChat(opts) {
+  const ctl = new AbortController();
+  const timer = setTimeout(function () { ctl.abort(); }, opts.timeoutMs);
+  const content = [{ type: 'text', text: String(opts.prompt || '') }];
+  (opts.images || []).forEach(function (im) {
+    if (im && im.label) content.push({ type: 'text', text: '[사진 파일명: ' + im.label + ']' });
+    if (im && im.data) content.push({ type: 'image_url', image_url: { url: 'data:' + (im.mimeType || 'image/jpeg') + ';base64,' + im.data } });
+  });
+  const body = {
+    model: opts.model,
+    messages: [
+      { role: 'system', content: String(opts.system || '') },
+      { role: 'user', content: content }
+    ],
+    temperature: 0.25,
+    top_p: 0.9,
+    max_tokens: opts.maxTokens || 4096
+  };
+  if (opts.provider === 'openai' && opts.jsonMode) body.response_format = { type: 'json_object' };
+  const headers = Object.assign({
+    'Content-Type': 'application/json',
+    'User-Agent': CHAT_USER_AGENT,
+    Authorization: 'Bearer ' + opts.apiKey
+  }, opts.headers || {});
+  try {
+    const res = await fetch(opts.endpoint, {
+      method: 'POST', headers: headers, signal: ctl.signal, body: JSON.stringify(body)
+    });
+    const text = await res.text();
+    let j = {};
+    try { j = JSON.parse(text); } catch (e) { j = {}; }
+    if (!res.ok) {
+      const err = (j && j.error) || {};
+      const msg = typeof err === 'string' ? err : (err.message || err.code || '');
+      return { ok: false, status: res.status, kind: classify(res.status, msg), reason: redact(msg || text.slice(0, 120), opts.apiKey).slice(0, 160), model: opts.model };
+    }
+    const ch = ((j && j.choices) || [])[0] || {};
+    const out = String((ch.message && ch.message.content) || '').trim();
+    if (!out) return { ok: false, status: 200, kind: 'error', reason: String(ch.finish_reason || 'empty'), model: opts.model };
+    return { ok: true, text: out, model: opts.model, truncated: ch.finish_reason === 'length' };
+  } catch (e) {
+    const aborted = ctl.signal.aborted;
+    return { ok: false, status: 0, kind: aborted ? 'timeout' : 'error', reason: redact(String((e && e.message) || e), opts.apiKey).slice(0, 120), model: opts.model };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/* 공급자 하나 호출 — provider 에 맞는 엔드포인트·헤더를 고른다 */
+function callProvider(opts) {
+  const base = {
+    apiKey: opts.apiKey,
+    model: opts.model,
+    system: opts.system,
+    prompt: opts.prompt,
+    images: opts.images || [],
+    maxTokens: opts.maxTokens,
+    timeoutMs: opts.timeoutMs
+  };
+  if (opts.provider === 'gemini') return callGemini(Object.assign(base, { schema: opts.schema }));
+  if (opts.provider === 'openai') return callChat(Object.assign(base, { provider: 'openai', endpoint: OPENAI_ENDPOINT, jsonMode: !!opts.jsonMode }));
+  if (opts.provider === 'groq') return callChat(Object.assign(base, { provider: 'groq', endpoint: GROQ_ENDPOINT }));
+  return callChat(Object.assign(base, {
+    provider: 'openrouter',
+    endpoint: OPENROUTER_ENDPOINT,
+    headers: { 'HTTP-Referer': OPENROUTER_REFERER, 'X-Title': 'HSE-Hub' }
+  }));
+}
+
+module.exports = {
+  PROVIDERS: PROVIDERS,
+  label: label,
+  modelsFor: modelsFor,
+  readUserKey: readUserKey,
+  redact: redact,
+  classify: classify,
+  messageFor: messageFor,
+  callProvider: callProvider,
+  sleep: sleep
+};
