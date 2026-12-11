@@ -424,11 +424,13 @@
 
   /* ---------------- 플레이어 ---------------- */
   function openCourse(id) {
+    closeVideos();
     var c = findCourse(id); if (!c) return;
     state.course = c; state.seq = 0; state.body = null; state.bodyId = null; state.slide = 0;
     setHash('#/course/' + id); renderCourse(id);
   }
   function openSeq(seq) {
+    closeVideos();
     var c = state.course; if (!c) return;
     if (!isSeqUnlocked(c, seq - 1)) { toast('이전 교시를 먼저 완료해야 합니다.', 'warn'); return; }
     unlockIosAudio();              /* 클릭 제스처 안에서 iOS 오디오 잠금 해제 */
@@ -515,6 +517,7 @@
     $('slideInner').innerHTML = slideHtml(sl, m);
     setupReveal(sl);
     syncNarrVisibility();
+    setTimeout(fitSlide, 40);
     $('pBody').scrollTop = 0;
     syncClear();
     syncSetup(sl);
@@ -1214,6 +1217,16 @@
   }
   /* ---------------- PPT식 순차 공개 + 현재 항목 하이라이트 ---------------- */
   var REVEAL_SEL = '.goal,.card,.pt,.law-box,.case-box,.em-box,.img-wrap,.svg-wrap,.check-table tbody tr,.p-inner li,.opt';
+  function fitSlide() {
+    var body = $('pBody'), inner = $('slideInner');
+    if (!body || !inner) return;
+    inner.style.zoom = '';
+    var avail = body.clientHeight, need = inner.scrollHeight;
+    if (avail > 120 && need > avail + 4) {
+      var z = Math.max(0.78, Math.min(1, (avail - 6) / need));
+      if (z < 0.995) inner.style.zoom = z.toFixed(3);
+    }
+  }
   function setupReveal(sl) {
     state.reveal = null;
     var root = $('slideInner'); if (!root || !sl) return;
@@ -1690,7 +1703,8 @@
     $('certIssueNote').textContent = '발급된 수료증을 다시 표시합니다. 발급번호 ' + r.no;
   }
   function backFromCert() { if (state.course) { setHash('#/course/' + state.course.id); renderCourse(state.course.id); } else goCatalog(); }
-  function goCatalog() { state.course = null; state.body = null; state.bodyId = null; state.seq = 0; stopTts(); setHash('#/catalog'); renderCatalog(); }
+  function goCatalog() {
+    closeVideos(); state.course = null; state.body = null; state.bodyId = null; state.seq = 0; stopTts(); setHash('#/catalog'); renderCatalog(); }
 
   /* ---------------- 교안 PPT (브라우저에서 .pptx 생성) ---------------- */
   /* 디자인 원칙: 진한 네이비 + 안전 오렌지, 카드·표·사진·도해로 정보 구조를 보여준다.
@@ -2702,6 +2716,7 @@
     _sync: function () { var sy = state.sync; return sy ? { targets: sy.targets.length, chunks: sy.chunks.length, map: sy.map.slice(), active: sy.active, locked: sy.userLock } : null; }
   };
 
+  window.addEventListener('resize', function () { try { fitSlide(); } catch (e) { } });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();
 })();
