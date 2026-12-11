@@ -1722,8 +1722,13 @@
     if (!el) return;
     if (state.current) {
       el.classList.remove('hidden');
-      el.className = 'chip ' + (state.current.status === 'reviewed' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800');
-      el.textContent = (state.current.status === 'reviewed' ? '검토완료 저장됨' : '임시저장됨') +
+      var stChip = {
+        reviewed: 'bg-emerald-100 text-emerald-700', approved: 'bg-sky-100 text-sky-700',
+        rejected: 'bg-rose-100 text-rose-700'
+      }[state.current.status] || 'bg-amber-100 text-amber-800';
+      var stText = { reviewed: '검토완료 저장됨', approved: '승인완료', rejected: '반려됨' }[state.current.status] || '임시저장됨';
+      el.className = 'chip ' + stChip;
+      el.textContent = stText +
         ' · ' + ((state.current.meta && state.current.meta.docNo) || '') +
         ' Rev ' + ((state.current.meta && state.current.meta.rev) || 0) +
         ' · ' + (state.current.origin === 'local' ? '이 브라우저' : '서버');

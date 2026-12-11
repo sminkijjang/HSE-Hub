@@ -899,7 +899,7 @@
       wf.rejected = { by: by, at: now, reason: trim(opts.reason || '') };
       delete wf.approved;
     } else if (next === 'draft') { by = actors.author || ''; }
-    if (!wf.author) wf.author = actors.author || '';
+    if (!wf.author) wf.author = actors.author || actorName(await getSession()) || '';
     addHistory(wf, cur, next, by, opts.reason || '');
 
     if (rec.origin === 'remote') {
@@ -922,6 +922,8 @@
       if (dash.docs[i].id === rec.id) { dash.docs[i].status = next; dash.docs[i].workflow = wf; }
     }
     syncApprovalBar(true);
+    stampSig = '';
+    refreshPreviewStamp();
     if (!$('viewDash').classList.contains('hidden')) renderDashAll();
     return true;
   }
