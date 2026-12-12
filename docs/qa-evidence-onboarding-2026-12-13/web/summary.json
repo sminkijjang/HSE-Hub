@@ -1,0 +1,316 @@
+{
+ "errors": [],
+ "caption_clipped": [],
+ "overflow": [],
+ "meta_missing": [],
+ "rows": [
+  {
+   "viewport": "pc",
+   "slide": 1,
+   "kind": "orient",
+   "docOverflow": 0,
+   "slideOverflow": false,
+   "captionVisible": false,
+   "captionClipPx": 0,
+   "metaBoxes": 1
+  },
+  {
+   "viewport": "pc",
+   "slide": 2,
+   "kind": "law",
+   "docOverflow": 0,
+   "slideOverflow": false,
+   "captionVisible": false,
+   "captionClipPx": 0,
+   "metaBoxes": 0
+  },
+  {
+   "viewport": "pc",
+   "slide": 3,
+   "kind": "tech",
+   "docOverflow": 0,
+   "slideOverflow": false,
+   "captionVisible": false,
+   "captionClipPx": 0,
+   "metaBoxes": 0
+  },
+  {
+   "viewport": "pc",
+   "slide": 4,
+   "kind": "scene",
+   "docOverflow": 0,
+   "slideOverflow": false,
+   "captionVisible": false,
+   "captionClipPx": 0,
+   "metaBoxes": 0
+  },
+  {
+   "viewport": "pc",
+   "slide": 5,
+   "kind": "mech2",
+   "docOverflow": 0,
+   "slideOverflow": false,
+   "captionVisible": false,
+   "captionClipPx": 0,
+   "metaBoxes": 0
+  },
+  {
+   "viewport": "pc",
+   "slide": 6,
+   "kind": "diagram",
+   "docOverflow": 0,
+   "slideOverflow": false,
+   "captionVisible": false,
+   "captionClipPx": 0,
+   "metaBoxes": 0
+  },
+  {
+   "viewport": "pc",
+   "slide": 7,
+   "kind": "pre",
+   "docOverflow": 0,
+   "slideOverflow": false,
+   "captionVisible": false,
+   "captionClipPx": 0,
+   "metaBoxes": 0
+  },
+  {
+   "viewport": "pc",
+   "slide": 8,
+   "kind": "during",
+   "docOverflow": 0,
+   "slideOverflow": false,
+   "captionVisible": false,
+   "captionClipPx": 0,
+   "metaBoxes": 0
+  },
+  {
+   "viewport": "pc",
+   "slide": 9,
+   "kind": "after",
+   "docOverflow": 0,
+   "slideOverflow": false,
+   "captionVisible": false,
+   "captionClipPx": 0,
+   "metaBoxes": 0
+  },
+  {
+   "viewport": "pc",
+   "slide": 10,
+   "kind": "practice",
+   "docOverflow": 0,
+   "slideOverflow": false,
+   "captionVisible": false,
+   "captionClipPx": 0,
+   "metaBoxes": 0
+  },
+  {
+   "viewport": "pc",
+   "slide": 11,
+   "kind": "diagram",
+   "docOverflow": 0,
+   "slideOverflow": false,
+   "captionVisible": false,
+   "captionClipPx": 0,
+   "metaBoxes": 0
+  },
+  {
+   "viewport": "pc",
+   "slide": 12,
+   "kind": "ppe",
+   "docOverflow": 0,
+   "slideOverflow": false,
+   "captionVisible": false,
+   "captionClipPx": 0,
+   "metaBoxes": 0
+  },
+  {
+   "viewport": "pc",
+   "slide": 13,
+   "kind": "case1",
+   "docOverflow": 0,
+   "slideOverflow": false,
+   "captionVisible": false,
+   "captionClipPx": 0,
+   "metaBoxes": 0
+  },
+  {
+   "viewport": "pc",
+   "slide": 14,
+   "kind": "case2",
+   "docOverflow": 0,
+   "slideOverflow": false,
+   "captionVisible": false,
+   "captionClipPx": 0,
+   "metaBoxes": 0
+  },
+  {
+   "viewport": "pc",
+   "slide": 15,
+   "kind": "quiz",
+   "docOverflow": 0,
+   "slideOverflow": false,
+   "captionVisible": false,
+   "captionClipPx": 0,
+   "metaBoxes": 1
+  },
+  {
+   "viewport": "pc",
+   "quiz_passed": true
+  },
+  {
+   "viewport": "mobile",
+   "slide": 1,
+   "kind": "orient",
+   "docOverflow": 0,
+   "slideOverflow": false,
+   "captionVisible": false,
+   "captionClipPx": 0,
+   "metaBoxes": 1
+  },
+  {
+   "viewport": "mobile",
+   "slide": 2,
+   "kind": "law",
+   "docOverflow": 0,
+   "slideOverflow": false,
+   "captionVisible": false,
+   "captionClipPx": 0,
+   "metaBoxes": 0
+  },
+  {
+   "viewport": "mobile",
+   "slide": 3,
+   "kind": "tech",
+   "docOverflow": 0,
+   "slideOverflow": false,
+   "captionVisible": false,
+   "captionClipPx": 0,
+   "metaBoxes": 0
+  },
+  {
+   "viewport": "mobile",
+   "slide": 4,
+   "kind": "scene",
+   "docOverflow": 0,
+   "slideOverflow": false,
+   "captionVisible": false,
+   "captionClipPx": 0,
+   "metaBoxes": 0
+  },
+  {
+   "viewport": "mobile",
+   "slide": 5,
+   "kind": "mech2",
+   "docOverflow": 0,
+   "slideOverflow": false,
+   "captionVisible": false,
+   "captionClipPx": 0,
+   "metaBoxes": 0
+  },
+  {
+   "viewport": "mobile",
+   "slide": 6,
+   "kind": "diagram",
+   "docOverflow": 0,
+   "slideOverflow": false,
+   "captionVisible": false,
+   "captionClipPx": 0,
+   "metaBoxes": 0
+  },
+  {
+   "viewport": "mobile",
+   "slide": 7,
+   "kind": "pre",
+   "docOverflow": 0,
+   "slideOverflow": false,
+   "captionVisible": false,
+   "captionClipPx": 0,
+   "metaBoxes": 0
+  },
+  {
+   "viewport": "mobile",
+   "slide": 8,
+   "kind": "during",
+   "docOverflow": 0,
+   "slideOverflow": false,
+   "captionVisible": false,
+   "captionClipPx": 0,
+   "metaBoxes": 0
+  },
+  {
+   "viewport": "mobile",
+   "slide": 9,
+   "kind": "after",
+   "docOverflow": 0,
+   "slideOverflow": false,
+   "captionVisible": false,
+   "captionClipPx": 0,
+   "metaBoxes": 0
+  },
+  {
+   "viewport": "mobile",
+   "slide": 10,
+   "kind": "practice",
+   "docOverflow": 0,
+   "slideOverflow": false,
+   "captionVisible": false,
+   "captionClipPx": 0,
+   "metaBoxes": 0
+  },
+  {
+   "viewport": "mobile",
+   "slide": 11,
+   "kind": "diagram",
+   "docOverflow": 0,
+   "slideOverflow": false,
+   "captionVisible": false,
+   "captionClipPx": 0,
+   "metaBoxes": 0
+  },
+  {
+   "viewport": "mobile",
+   "slide": 12,
+   "kind": "ppe",
+   "docOverflow": 0,
+   "slideOverflow": false,
+   "captionVisible": false,
+   "captionClipPx": 0,
+   "metaBoxes": 0
+  },
+  {
+   "viewport": "mobile",
+   "slide": 13,
+   "kind": "case1",
+   "docOverflow": 0,
+   "slideOverflow": false,
+   "captionVisible": false,
+   "captionClipPx": 0,
+   "metaBoxes": 0
+  },
+  {
+   "viewport": "mobile",
+   "slide": 14,
+   "kind": "case2",
+   "docOverflow": 0,
+   "slideOverflow": false,
+   "captionVisible": false,
+   "captionClipPx": 0,
+   "metaBoxes": 0
+  },
+  {
+   "viewport": "mobile",
+   "slide": 15,
+   "kind": "quiz",
+   "docOverflow": 0,
+   "slideOverflow": false,
+   "captionVisible": false,
+   "captionClipPx": 0,
+   "metaBoxes": 1
+  },
+  {
+   "viewport": "mobile",
+   "quiz_passed": true
+  }
+ ]
+}

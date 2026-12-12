@@ -1,0 +1,43 @@
+{
+ "web": [
+  {
+   "course": "crane",
+   "lesson": 9,
+   "slides": 15,
+   "shot": 13,
+   "kinds": [
+    "orient",
+    "law",
+    "tech",
+    "scene",
+    "mech1",
+    "mech2",
+    "diagram",
+    "pre",
+    "during",
+    "after",
+    "ppe",
+    "case1",
+    "case2",
+    "practice",
+    "quiz"
+   ],
+   "js_errors": []
+  }
+ ],
+ "pptx": [
+  {
+   "course": "crane",
+   "lesson": 9,
+   "slides": 17,
+   "size_in": [
+    10.0,
+    5.62
+   ],
+   "ellipsis": [],
+   "out_of_bounds": [],
+   "slides_without_notes": []
+  }
+ ],
+ "errors": []
+}
