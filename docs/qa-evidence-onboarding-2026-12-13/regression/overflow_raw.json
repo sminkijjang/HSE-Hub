@@ -1,6 +1,6 @@
 {
  "measured_at": "2026-12-13",
- "rev": "rev.7",
+ "rev": "rev.7.1",
  "method": "Playwright chromium, /edu.html#/learn/{course}/{lesson}, EDU.jumpSlide, CSS 애니메이션 정지 후 측정",
  "definition": {
   "horizontalOverflowPx": "max(documentElement.scrollWidth-clientWidth, #slideInner.scrollWidth-clientWidth)",
