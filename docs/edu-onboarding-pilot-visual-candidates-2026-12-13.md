@@ -2,7 +2,7 @@
 
 - 조사일: 2026-12-13 (Asia/Seoul) · 브랜치 `feat/edu-onboarding-pilot` · Draft PR #9
 - 목적: 4·7·12장을 **권리가 확인된 사실적 사진**으로 바꿀 수 있는지 확인하고, 구매·적용 전에 미리보기를 확보하는 것
-- 상태: **미리보기 단계입니다. `data/edu/common.json`·PPTX·웹에는 아직 적용하지 않았습니다.** 유료 구매도 하지 않았습니다.
+- 상태: **rev.7(2026-12-13)에서 3장을 실제 적용했습니다** — 손 자세·표시등 보정 후 16:9 WebP로 `assets/edu/onboarding/`에 넣고 4·7·12장에 연결했습니다. 유료 구매는 하지 않았습니다. 생성 기록·해시·표기는 `docs/edu-onboarding-pilot-media-credits.md`.
 - 지시 변경: 유료 스톡(크라우드픽·유토이미지·어도비스톡·셔터스톡) 조사는 사용자 지시로 **중단**하고, 무료 라이선스 후보 확인 + 생성 미리보기로 전환했습니다.
 
 ## 1. 결론 요약
@@ -57,9 +57,9 @@
 - 생성 프롬프트 요지: ① "Korean manufacturing plant, morning TBM, navy uniforms, hard hats with chin straps, clipboard checklist, wall sign reading 안전모 착용·출입금지, no logos" ② "Korean worker, bare hands, fixed guard fence, red emergency stop on yellow post, rollers behind guard, machine stopped, label 비상정지, no gloves, no logos, no accident" ③ "top-down PPE still life, white hard hat with chin strap, clear safety glasses, snug gray-blue gloves, black steel-toe boots, no text, no logos".
 - **투명하게 밝힙니다**: 생성 도구(`images`)의 **이용약관·상업적 사용·재배포 조건은 이번 조사에서 확인하지 못했습니다.** 실제 적용 전에 (가) 도구 약관의 상업적 이용 허용 범위, (나) AI 생성물 표시 의무(국내 인공지능 기본법 시행 논의 포함), (다) 사내 배포 시 'AI 생성 이미지' 표기 필요 여부를 확인해야 합니다.
 
-## 5. 승인 후 적용 시 필요한 작업 (아직 하지 않음)
+## 5. 승인 후 적용 시 필요한 작업 (rev.7에서 완료)
 
-1. 4·7·12장 `board.image`를 새 파일로 바꾸고 **캡션을 `(교육용 이미지 · AI 생성)` 또는 출처 표기로 되돌립니다**(현재는 `(자체 제작 도해)`).
-2. 16:9 크롭·리사이즈 후 `assets/edu/`에 넣고, PPT 삽입용 PNG 규격(표지·p06 2800×1576, p09·p14 2400×1350)을 다시 맞춥니다.
-3. `audit_grep.py`의 캡션 검사(자체 제작 도해 3/3)를 새 표기에 맞게 바꾸고, 증거(웹·PPTX 렌더)를 다시 뽑습니다.
-4. 파일럿 승인 전이므로 **`main` 병합·Production 배포·제2~8교시 확대는 하지 않습니다.**
+1. ✅ 4·7·12장 `board.image`를 새 파일로 바꾸고 **캡션을 `(교육용 이미지 · AI 생성)`으로 되돌렸습니다**(3/3).
+2. ✅ 16:9(1536×864) 크롭 후 WebP로 `assets/edu/onboarding/`에 넣었습니다. PPT 삽입은 사진용 경로(1200×675 JPEG, 장면 1400×788)로 바뀌어 표지·p06·p09·p14 모두 비율 차이 0.06% 이하입니다.
+3. ✅ `audit_grep.py`의 캡션 검사를 `(교육용 이미지 · AI 생성)` 3/3으로 바꾸고, 증거(웹·PPTX 렌더·레이아웃 180행)를 다시 뽑았습니다.
+4. ✅ 이번에도 **`main` 병합·Production 배포·제2~8교시 확대는 하지 않았습니다**(Draft PR #9 유지).

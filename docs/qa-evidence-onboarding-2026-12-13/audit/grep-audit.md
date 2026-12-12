@@ -1,16 +1,18 @@
-# rev.5 전수 grep 감사
+# rev.7 전수 grep 감사
 
 - 옛 순서 표현 잔존: **0건** (JSON·SVG·PPTX)
 - 허용 목록 밖 조문 인용: **0건**
 - 자리표시자(TBD·TODO·N/A·placeholder·미정·추후 기재·...): **0건**
-- 이미지 캡션 '자체 제작 도해' 표기: **3/3**, 'AI 생성' 표기: **0건**
+- 이미지 캡션 '(교육용 이미지 · AI 생성)' 표기: **3/3**, '자체 제작 도해' 표기: **0건**
+- 회전체 주변 '맨손' 표현(JSON·SVG·PPTX): **0건**
+- 적용 사진 3장: onb-briefing 114812B, onb-estop 116766B, onb-ppe 154010B
 - 검토자 값: 웹/PPTX 메타 `미지정 — 시범 교안 검토 후 확정`
 
 ## 검사 범위
 
 - data/edu/common.json hire8.modules[0] 15장
 - js/edu-svg.js onb-* 3종
-- assets/edu/svg/onb-*.svg 3장
+- assets/edu/onboarding/onb-*.webp 3장(파일·해시)
 - PPTX 17장 본문+노트
 - 문서 3종(조문·표현만)
 
@@ -26,15 +28,15 @@
 
 ## json(제1교시 15장) — 텍스트 45개
 - 옛 순서 표현: 0건 · '멈춤' 단어(비순서): 0건
-- 인용 조문: 법 제52조 21회, 법 제29조 5회, 법 제114조 4회, 법 제36조 4회, 법 제31조 3회, 안전보건규칙 제92조 3회, 법 제33조 2회, 규칙 제95조 1회, 법 제6조 1회, 안전보건규칙 제95조 1회
+- 인용 조문: 법 제52조 21회, 법 제29조 5회, 안전보건규칙 제92조 5회, 법 제114조 4회, 법 제36조 4회, 법 제31조 3회, 법 제33조 2회, 규칙 제92조 1회, 규칙 제95조 1회, 법 제6조 1회, 안전보건규칙 제95조 1회
 
-## svg(onb 도해 3종 + SVG 원본 3장) — 텍스트 6개
+## svg(onb 인라인 도해 3종 — 권리·의무/5단계/비상정지) — 텍스트 3개
 - 옛 순서 표현: 0건 · '멈춤' 단어(비순서): 1건
 - 인용 조문: 법 제52조 12회, 법 제6조 4회, 법 제114조 2회, 법 제29조 2회, 법 제36조 2회, 시행규칙 제26조 1회, 안전보건규칙 제92조 1회
 
 ## pptx(슬라이드17+노트17) — 텍스트 34개
 - 옛 순서 표현: 0건 · '멈춤' 단어(비순서): 0건
-- 인용 조문: 법 제52조 13회, 법 제29조 8회, 법 제114조 4회, 법 제31조 4회, 법 제36조 4회, 법 제33조 2회, 안전보건규칙 제92조 2회, 규칙 제95조 1회, 법 제6조 1회, 시행규칙 제26조 1회, 안전보건규칙 제95조 1회
+- 인용 조문: 법 제52조 13회, 법 제29조 8회, 법 제114조 4회, 법 제31조 4회, 법 제36조 4회, 안전보건규칙 제92조 4회, 법 제33조 2회, 규칙 제92조 1회, 규칙 제95조 1회, 법 제6조 1회, 시행규칙 제26조 1회, 안전보건규칙 제95조 1회
 
 ## docs(보고서·미디어·후보·시각자료 문서) — 단어 집계 제외 — 텍스트 4개
 - 조문·단어 집계에서 제외(참고용). 문서가 감사 결과를 인용하므로 자기참조를 막는다.
@@ -44,10 +46,14 @@
 
 ## 확인 항목
 - caption_total_image_slides: 3
-- caption_with_own_diagram_label: 3/3
-- caption_with_ai_label: 0건
-- pptx_own_diagram_mentions: 4
-- pptx_ai_label_mentions: 0
+- caption_with_own_diagram_label: 0/3
+- caption_with_ai_label: 3/3건
+- caption_with_own_diagram_label_count: 0
+- pptx_own_diagram_mentions: 0
+- pptx_ai_label_mentions: 5
+- bare_hand_mentions_json_svg_pptx: 0
+- photo_assets: 3장 (경로·바이트는 grep-audit.json)
+- photo_assets_ok: True
 - reviewer_pc_meta: 미지정 — 시범 교안 검토 후 확정
 - reviewer_last_meta: 미지정 — 시범 교안 검토 후 확정
 - reviewer_ok: True
