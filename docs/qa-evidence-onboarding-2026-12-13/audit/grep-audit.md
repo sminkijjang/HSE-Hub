@@ -1,4 +1,4 @@
-# rev.7 전수 grep 감사
+# rev.7.1 전수 grep 감사
 
 - 옛 순서 표현 잔존: **0건** (JSON·SVG·PPTX)
 - 허용 목록 밖 조문 인용: **0건**
@@ -14,7 +14,7 @@
 - js/edu-svg.js onb-* 3종
 - assets/edu/onboarding/onb-*.webp 3장(파일·해시)
 - PPTX 17장 본문+노트
-- 문서 3종(조문·표현만)
+- 문서 4종(조문·표현만)
 
 ## 제외 범위(명시)
 

@@ -1,12 +1,12 @@
 {
  "generated_at": "2026-12-13",
- "rev": "rev.7",
+ "rev": "rev.7.1",
  "scope": [
   "data/edu/common.json hire8.modules[0] 15장",
   "js/edu-svg.js onb-* 3종",
   "assets/edu/onboarding/onb-*.webp 3장(파일·해시)",
   "PPTX 17장 본문+노트",
-  "문서 3종(조문·표현만)"
+  "문서 4종(조문·표현만)"
  ],
  "excluded_scope": [
   "git 이력·커밋 메시지·PR 본문 (저장소 파일 아님)",
