@@ -10,6 +10,7 @@
 시나리오
   normal  : 차단 없음(현행과 동일 조건)
   nocdn   : jsdelivr·unpkg·cdnjs·fastly·gcore 등 라이브러리 CDN 차단(tailwind는 허용)
+  allcdn  : 라이브러리 CDN + cdn.tailwindcss.com + Google Fonts 전부 차단(백엔드는 허용)
   offline : localhost 외 모든 외부 요청 차단(최악 조건)
 
 사용: LD_LIBRARY_PATH=/workspace/tmp/pwlibs/root/usr/lib/x86_64-linux-gnu \
@@ -61,6 +62,13 @@ async def block_routes(page, mode):
         async def h(route):
             await route.abort()
         await page.route("**/vendor/**", h)
+    elif mode == "allcdn":
+        # 5차: 스타일(tailwind·폰트) + 라이브러리 CDN 전부 차단 (백엔드 Supabase 는 허용)
+        async def h(route):
+            await route.abort()
+        for host in LIB_CDN + ["cdn.tailwindcss.com", "fonts.googleapis.com", "fonts.gstatic.com"]:
+            await page.route(f"**/*{host}/**", h)
+            await page.route(f"**/*{host}**", h)
     elif mode == "offline":
         async def h(route):
             u = route.request.url

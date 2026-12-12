@@ -10,15 +10,6 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
-<script src="https://cdn.tailwindcss.com/3.4.17"></script>
-<script>
-/* tailwind CDN이 닿지 않아도 이 스크립트가 멈추지 않게 한다(2026-12-13) */
-window.tailwind = window.tailwind || {};
-tailwind.config = { theme: { extend: {
-  fontFamily: { sans: ['"Noto Sans KR"', 'system-ui', 'sans-serif'] },
-  colors: { navy: { 700:'#1E293B', 800:'#141E31', 900:'#0F172A', 950:'#080D18' },
-            safety: { 500:'#F59E0B', 600:'#EA580C' } } } } };
-</script>
 <style>
   :root{ --ink:#0F172A; --sub:#475569; --line:#E2E8F0; --amber:#F59E0B; }
   html { scroll-behavior:smooth; }
@@ -297,6 +288,7 @@ tailwind.config = { theme: { extend: {
 <link rel="stylesheet" href="css/tokens.css?v=20261212-s1">
 <link rel="stylesheet" href="css/base.css?v=20261212-s2">
 <link rel="stylesheet" href="css/components.css?v=20261213-s5">
+<link rel="stylesheet" href="css/tailwind-built.css?v=20261213-tw1">
 </head>
 <body class="font-sans" data-hb-page="edu">
 

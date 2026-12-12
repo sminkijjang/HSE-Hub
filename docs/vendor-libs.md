@@ -41,9 +41,26 @@ HSELibs.status()        // { supabase: { ok, source, ms, attempts: [{url, ok, ms
 `source` 가 `vendor/…` 이면 로컬에서, `https://…` 이면 CDN 폴백으로 받은 것이다.
 CDN을 모두 차단한 상태에서 `source` 가 `vendor/…`, `ok: true` 이면 목표(100% 로컬 동작)를 만족한다.
 
-## 남은 단일 CDN 의존
+## 스타일(CSS) — 2026-12-13 정적 빌드로 전환
 
-- `cdn.tailwindcss.com/3.4.17` (전 페이지 스타일) — 라이브러리 두 개와 달리 **CSS 프레임워크 런타임**이라
-  로컬 사본으로 바꾸려면 빌드 산출물(tailwind CLI)을 만들어 넣어야 한다. 이번 범위에서 제외했고 별도 과제로 남긴다.
+`cdn.tailwindcss.com/3.4.17`(전 페이지 스타일)은 **CSS 프레임워크 런타임**이라 파일 사본으로는 대체되지 않는다.
+그래서 같은 버전의 Tailwind CLI 로 빌드한 정적 산출물을 넣었다.
+
+| 항목 | 값 |
+| --- | --- |
+| 산출물 | `css/tailwind-built.css` (69,053 B · gzip 11,832 B) |
+| 설정 | `tailwind.config.js` — 4개 HTML 인라인 `tailwind.config`(폰트 Noto Sans KR, navy/safety/env 색) 그대로 |
+| 입력 | `css/tailwind.src.css` |
+| 재빌드 | `npx tailwindcss@3.4.17 -c tailwind.config.js -i css/tailwind.src.css -o css/tailwind-built.css` |
+| HTML | 4개 화면 모두 `</head>` 직전에 `<link rel="stylesheet" href="css/tailwind-built.css?v=…">` |
+
+**HTML/JS 에 Tailwind 클래스를 새로 쓰면 위 빌드를 다시 돌려 `css/tailwind-built.css` 를 갱신해야 한다**
+(Play CDN 처럼 런타임에 클래스를 찾아 만들지 않는다). 누락 여부는 `docs/qa-evidence-2026-12-13-pr8-cdn/report.md` §11-2 의
+커버리지 측정(Play CDN 런타임 CSS ↔ 빌드 CSS 규칙 비교)으로 확인한다.
+
+## 남은 CDN 의존
+
+- **스타일**: 없음(위 정적 빌드로 해결). 페이지가 `cdn.tailwindcss.com` 을 요청하지 않는다.
+- **폰트**: `fonts.googleapis.com` / `fonts.gstatic.com` (Noto Sans KR) — 실패해도 레이아웃은 유지되고 글꼴만 대체된다(+2.7% 이내).
 - `js/jsa.js` 의 `exceljs`(jsdelivr·unpkg 2곳), `heic2any`(jsdelivr 1곳), `js/doc-extract.js`·`chem.js` 의
   `pdfjs-dist`·`fflate`·`xlsx`(jsdelivr 1곳). 이번 사고의 두 증상과 무관해 손대지 않았다.
