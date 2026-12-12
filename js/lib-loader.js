@@ -11,6 +11,7 @@
 
    쓰는 법
      HSELibs.load('supabase').then(function (ok) { ... });   // ok: true/false
+     HSELibs.ensureSupabase()                                // load('supabase') 와 같은 Promise
      HSELibs.preload(['supabase', 'pptx']);                  // 미리 시작만
      HSELibs.ready('pptx')                                   // 이미 준비됐나
      HSELibs.status()                                        // 시도 기록(검증용)
@@ -24,7 +25,7 @@
 (function (w, d) {
   'use strict';
 
-  var V = '20261213-lib1';
+  var V = '20261213-lib2';
   var LOCAL = {
     supabase: 'vendor/supabase-js/supabase-2.120.0.min.js?v=' + V,
     pptx: 'vendor/pptxgenjs/pptxgen.bundle-3.12.0.js?v=' + V
@@ -143,6 +144,9 @@
     version: V,
     local: LOCAL,
     load: load,
+    /* load() 와 같은 Promise 를 돌려주는 이름 — "끝까지 기다린다"는 뜻을 드러낸다 */
+    ensure: function (name) { return load(name); },
+    ensureSupabase: function () { return load('supabase'); },
     ready: function (name) { return !!(DEFS[name] && DEFS[name].ready()); },
     preload: function (list) { (list || []).forEach(function (n) { load(n); }); },
     status: function () {

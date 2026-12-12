@@ -321,7 +321,11 @@
      · 이 클라이언트는 토큰을 새로 고치지 않는다(autoRefreshToken:false).
        각 페이지 모듈(edu.js/risk.js/jsa.js)이 이미 세션을 유지하므로
        여러 인스턴스가 동시에 갱신을 시도하지 않게 한다.
-     · 조회가 늦거나 실패하면 4초 뒤 "회원"으로 표시한다(로그인 자체는 숨기지 않는다). */
+     · 라이브러리 도착은 공용 로더(HSELibs)의 완료 Promise 로 기다린다.
+       로컬 벤더 사본 → 다중 CDN 폴백이 아무리 느려도 끝까지 기다렸다가 붙으면 그리고,
+       후보를 전부 실패한 경우에만 조용히 끝낸다(배지는 '로그인' 그대로).
+       2026-12-13 이전에는 100ms×40회(약 4초) 폴링하다 포기해서, 느린 CDN 폴백에는
+       배지가 영영 갱신되지 않았다. */
   var SB = {
     url: 'https://brvimcswnwizbmipukpe.supabase.co',
     key: 'sb_publishable_dt_CFcIjLcnSr5mnChZeRQ_lXGqrBHe'   /* 공개(publishable) 키 — board.js·settings.js 와 같은 값 */
@@ -333,19 +337,27 @@
     return m.name || m.full_name || m.nickname || user.email || '';
   }
 
+  /* supabase-js 가 준비될 때까지 기다리는 Promise<boolean>.
+     이미 있으면 즉시 true, 없으면 공용 로더(lib-loader)의 완료 Promise.
+     로더가 없는 페이지에서는 즉시 false — 4초 폴링 같은 자체 재시도는 두지 않는다. */
+  function whenSupabase() {
+    if (window.supabase && window.supabase.createClient) return Promise.resolve(true);
+    if (window.HSELibs) {
+      if (typeof window.HSELibs.ensureSupabase === 'function') return window.HSELibs.ensureSupabase();
+      if (typeof window.HSELibs.load === 'function') return window.HSELibs.load('supabase');
+    }
+    return Promise.resolve(false);
+  }
+
   function syncRoleFromSession() {
     if (!el.role || window.HB) return;      // 첫 화면은 board.js 가 맡는다
 
     /* 페이지에 따라 supabase-js 를 나중에 불러오는 곳(jsa)이 있다.
-       4초까지 기다렸다가 붙으면 그린다. */
-    var tries = 0;
-    (function wait() {
-      if (window.supabase && window.supabase.createClient) { connect(); return; }
-      if (++tries > 40) return;
-      /* 늦게 오는 경우: 공용 로더(로컬 벤더 사본 → CDN 폴백)를 한 번 깨워 둔다 */
-      if (tries === 1 && window.HSELibs && window.HSELibs.load) window.HSELibs.load('supabase');
-      setTimeout(wait, 100);
-    })();
+       공용 로더의 완료 Promise 로 "끝까지" 기다린다 — 폴링·포기 시간 없음. */
+    whenSupabase().then(function (ok) {
+      if (!ok || !window.supabase || !window.supabase.createClient) return;   // 전부 실패 → 조용히 종료
+      connect();
+    }, function () { /* 로더가 없거나 예외 → 조용히 종료 */ });
 
     function connect() {
       var client;
