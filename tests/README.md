@@ -1,0 +1,131 @@
+# AI JSA PDF·인쇄 회귀 테스트
+
+`jsa.html` 의 **AI JSA → PDF / 인쇄 / Excel → 승인 워크플로 표시** 경로를 실제 브라우저에서 돌려 확인하는 테스트입니다.
+빌드 도구 없이 **Node.js 스크립트 하나**로 실행됩니다(`tests/jsa-pdf.test.mjs`).
+
+```
+node tests/jsa-pdf.test.mjs
+```
+
+- 스크립트가 **저장소 루트를 정적 서버로 직접 띄우고**(임의 포트, 예: `http://127.0.0.1:PORT/jsa.html?test=1`)
+  Playwright 로 Chromium 을 열어 검사합니다. 별도 서버를 미리 띄울 필요가 없습니다.
+- 결과는 `PASS/FAIL` 목록과 마지막 줄 `N/N passed` 로 출력되며, 하나라도 실패하면 **exit code 1** 입니다.
+  (전체 170개 확인 항목 / 23개 묶음)
+- 일부 묶음만 돌리려면 `JSA_PDF_TEST_ONLY=18,19` 처럼 묶음 번호를 줍니다(디버깅용).
+
+## 준비물
+
+| 항목 | 설명 |
+|---|---|
+| Node.js | 18 이상 (ESM `.mjs` 실행, 전역 `fetch`·`TextDecoder` 사용) |
+| `playwright-core` | 브라우저 자동화. 저장소에는 의존성을 넣지 않으므로 아래 중 하나로 지정합니다. |
+| Chromium 실행 파일 | `playwright-core` 는 브라우저를 함께 받지 않습니다. 설치된 Chromium/headless shell 경로를 지정합니다. |
+| 인터넷 연결 | Excel(ExcelJS·SheetJS)·문서 판독(fflate) 케이스가 jsDelivr CDN 을 씁니다. 오프라인이면 그 케이스만 실패합니다. |
+
+```bash
+# 예: 이미 설치된 playwright-core + chromium headless shell 을 쓰는 경우
+export PLAYWRIGHT_CORE=/path/to/node_modules/playwright-core/index.mjs
+export PW_EXE=/path/to/chromium_headless_shell-*/chrome-headless-shell
+node tests/jsa-pdf.test.mjs
+```
+
+- `PLAYWRIGHT_CORE` 를 주지 않으면 `import('playwright-core')` 로 해석합니다(저장소 밖 `node_modules` 사용 시 `NODE_PATH` 등으로 해석되게).
+- `PW_EXE` 를 주지 않으면 Playwright 기본 브라우저 경로를 씁니다.
+- 최소 구성 Linux(라이브러리가 없는 컨테이너)에서 `error while loading shared libraries: libnspr4.so` 가 나면
+  NSS/NSPR 등 Chromium 의존 라이브러리 디렉터리를 `LD_LIBRARY_PATH` 로 넘겨 주세요.
+  GitHub Actions 같은 환경에서는 `npx playwright install --with-deps chromium` 이 이 라이브러리까지 설치합니다.
+
+## 픽스처 출처 (`tests/fixtures/`)
+
+두 파일 모두 **테스트만을 위해 직접 만든 중립 더미 파일**입니다. 실제 회사 문서·개인 정보·외부 배포물을 쓰지 않았고,
+인터넷에서 내려받은 파일도 아닙니다(손으로 최소 OOXML 구조를 작성).
+
+| 파일 | 만든 방법·내용 | 테스트가 확인하는 표식 |
+|---|---|---|
+| `tests/fixtures/doc-extract.xlsx` | 최소 OOXML 스프레드시트(ZIP). `xl/worksheets/sheet1.xml` 에 **2열×3행 inlineStr**(`sharedStrings.xml` 없음) — `HSE-JSA-2026-001 / 구분`, `문서 판독 테스트용 예시 문서입니다… / 작업 내용`, `1. 작업전 — 방호 덮개 해체 상태 확인 … / 위험 요소` | SheetJS 로 읽은 텍스트에 `HSE-JSA-2026-001` 포함·길이 100자 이상 |
+| `tests/fixtures/doc-extract.docx` | 최소 OOXML 문서(ZIP). `word/document.xml` 한 개에 문단 2개 — `DOCX MARKER — 문서 판독 테스트용 본문입니다.`, `HSE-JSA-2026-001 작업 개요와 위험요인을 담은 예시 문단.` | fflate(DecompressionStream 미지원 분기)로 읽은 텍스트에 `DOCX MARKER` 포함 |
+
+두 파일은 `tests/jsa-pdf.test.mjs` 10번 묶음(SRI·문서 판독)에서만 쓰이며, 운영 사이트 자산이 아닙니다.
+내용을 바꿀 때는 위 표식 문자열을 함께 유지해야 테스트가 의미를 가집니다.
+
+## 무엇을 확인하나 (23개 묶음 / 170항목)
+
+| # | 묶음 | 확인 내용 |
+|---|---|---|
+| 1 | 기본 흐름 | 검토 완료 전 잠금 → 체크 후 클릭 즉시 진행 안내 → PDF 준비 완료 패널·쪽수·크기·다운로드 파일 형식 |
+| 2 | Excel | 준비 완료 안내, 인쇄 버튼 숨김, CDN `integrity`(sha384)+`crossOrigin` 적용·통과, xlsx(ZIP) 형식 (묶음 1 안에서 함께 확인) |
+| 3 | 실패 안내 | 생성 실패 시 원인 안내, **숨은 「인쇄 창 열기」를 가리키지 않고** 다시 시도 안내 (묶음 1 안에서 함께 확인) |
+| 4 | 아이폰 공유 | `navigator.share` 로 PDF 전달, 성공 시 자동 다운로드 없음, 취소(AbortError) 시 다운로드 0건 + 수동 다운로드 동작 |
+| 5 | 인앱 브라우저 | 카카오톡 UA: 인쇄 대신 공유·저장 안내, 공유 미지원 시 공유 버튼 숨김, 자동 다운로드 |
+| 6 | 문서 없음 | 먼저 작성 안내 후 중단 |
+| 7 | 초장문 행 | 쪽 나눔(↳ 계속), 문장 번호·근거 손실 0, 쪽 번호 `Page n / N`·`1 / N`, UI 양보, **쪽 캔버스 동시 생존 1장 이하** |
+| 8 | 시간 제한 | `timeoutMs` 초과 시 중단·알림 |
+| 9 | 디버그 훅 | `JSAPdf.debugBase64` 미노출 |
+| 10 | 문서 판독 SRI | SheetJS·fflate `integrity`(sha384) 적용·통과(xlsx·docx 판독) |
+| 11 | 목록 게이트 | 임시저장·반려 문서의 PDF·Excel 잠금(🔒)·차단 안내·카드 강조, 검토완료 문서는 정상 출력 |
+| 12 | 패널 인쇄 일치 | 편집기를 바꿔도 「인쇄 창 열기」는 패널을 만든 그 문서를 인쇄 |
+| 13 | 긴 값 잘림 없음 | 긴 Date·Doc. No.·작업명·승인 띠·구분 칸·기본정보가 **글자 손실 없이** 인쇄 영역 안에 그려짐 |
+| 14 | 극단 길이 | A4 한 쪽에 담을 수 없는 길이는 무음 잘림 대신 `HEADER_TOO_LONG` 오류 + 사용자 안내(캔버스 0장) |
+| 15 | 승인 띠 출처 | 승인 띠가 **출력 대상 문서**의 상태·승인자·일시를 쓴다(PDF = 인쇄본, 다른 문서 상태가 섞이지 않음, 저장 전 초안은 「미승인 초안」) |
+| 16 | Excel 공유 규칙 | 공유 성공 시 자동 다운로드 없음 / 취소 시 0건 + 「⬇ 다운로드」 유지 / Excel 패널에서는 인쇄 안 함 |
+| 17 | 배율·메모리 | 기본 배율 1.5(893×1263px), 쪽 캔버스 피크 1장·4.3MB 수준, 다중 쪽 생성 정상 |
+| 18 | 생성 취소 | 진행 중 새 요청 → 이전 생성이 **실제로 취소**(두 루프 비중첩) / 시간 초과 뒤 그리기·인코딩 0회 추가 / 시간 초과 직후 재시도 정상 |
+| 19 | finally 해제 | 동기 `build`·`canvases`·`toDataURL` 오류 경로 모두 쪽 캔버스 0장 / `keepCanvases` 는 0쪽 빈 PDF 가 아니라 실제 쪽 수 PDF + 캔버스 |
+| 20 | 결과 적용 초기화 | 새 사진·영상 분석 결과를 적용하면 이전 문서의 id·상태·승인자·일시가 남지 않고 화면·PDF·인쇄본 모두 「미승인 초안」 |
+| 21 | 상태 즉시 반영 | 대시보드에서 상태를 바꾸면 열려 있는 편집기의 미리보기·승인 바·PDF·인쇄본 띠가 즉시 따라감 / 승인완료 문서를 수정(dirty)하면 「수정됨 — 재검토/저장 필요」로 바뀌고 승인자도 숨김 |
+| 22 | 표시 규칙 일치 | 임시저장 문서에 검토자를 붙이지 않고, 승인 기록이 없을 때 검토자를 승인자로 표시하지 않음 — **화면·PDF·인쇄본 3곳 동일** |
+| 23 | 목록 실패 안내 | 저장 목록에서 PDF 실패 시 목록 화면 안(`#histOutNotice`)에 이유+「다시 시도」, 이전 성공 패널(공유·다운로드·인쇄)은 즉시 닫힘, 재시도 성공 시 안내 제거 |
+
+## CI
+
+**현재 자동 실행은 없습니다.** 원격 저장소 `sminkijjang/HSE-Hub` 에 GitHub Actions 워크플로우가 **등록되어 있지 않습니다**
+(2026-12-12 확인: `GET /repos/sminkijjang/HSE-Hub/actions/workflows` → `total_count: 0`).
+그래서 이 브랜치에 푸시하거나 PR 을 열어도 위 테스트가 자동으로 돌지 않고, **로컬에서 직접 실행**해 결과를 확인합니다.
+
+```bash
+node tests/jsa-pdf.test.mjs      # → 170/170 passed (23묶음), 실패 시 exit 1
+```
+
+자동화를 켜려면 둘 중 하나가 필요합니다.
+
+1. 저장소에 `workflows` 쓰기 권한이 있는 GitHub App(또는 PAT)으로 푸시 — 현재 연결된 GitHub App 에는 이 권한이 없어
+   워크플로우 파일이 포함된 푸시가 거절됩니다.
+2. GitHub 웹에서 `.github/workflows/jsa-pdf-test.yml` 을 직접 추가.
+
+<details>
+<summary>등록하지 않은 워크플로우 내용(참고용)</summary>
+
+```yaml
+name: JSA PDF 테스트
+on:
+  push:
+    branches: [fix/ios-jsa-pdf-print]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  jsa-pdf:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: |
+          npm init -y > /dev/null
+          npm i --no-audit --no-fund --no-save playwright@1.49.1
+          npx playwright install --with-deps chromium
+      - env:
+          PLAYWRIGHT_CORE: ${{ github.workspace }}/node_modules/playwright-core/index.mjs
+        run: node tests/jsa-pdf.test.mjs
+```
+
+저장소에는 의존성을 넣지 않고 작업 폴더에만 설치하며, 외부 CDN 은 테스트가 쓰는 jsDelivr(ExcelJS·SheetJS·fflate) 뿐입니다.
+
+</details>
+
+## 참고
+
+- 테스트는 `?test=1` 로 열어 `JSA.debugApplyResult` 같은 테스트 훅을 씁니다(운영 화면에서는 노출되지 않음).
+- 브랜치: `fix/ios-jsa-pdf-print` (Draft PR #5). `main` 병합·Production 배포는 하지 않습니다.

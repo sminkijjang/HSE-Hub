@@ -13,6 +13,12 @@
 
   var JSA = window.JSA = {};
 
+  /* 테스트 연결점 — 주소에 ?test=1 이 있을 때만 붙인다.
+     일반 방문자 화면(프로덕션)에는 디버그용 함수가 노출되지 않는다. */
+  var TEST_HOOKS = (function () {
+    try { return /[?&]test=1(&|$)/.test(window.location.search || ''); } catch (e) { return false; }
+  })();
+
   /* ------------------------------------------------------------------ 설정 */
   var CFG = JSA.config = {
     templateUrl: null,          /* 예: 'assets/jsa-template.xlsx' — 켜면 서식 유지 모드 */
@@ -197,11 +203,21 @@
     return /heic|heif/i.test(file.type) || /\.(heic|heif)$/i.test(file.name || '');
   }
 
+  /* CDN 스크립트는 버전을 고정하고 SRI(sha384)를 함께 건다 —
+     받은 파일이 조금이라도 다르면 브라우저가 실행하지 않는다(공급망 변조 차단). */
+  var CDN_HEIC = {
+    url: 'https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js',
+    /* curl 로 받은 파일과 npm 원본 tarball 의 해시가 같은 것을 확인함 */
+    integrity: 'sha384-OTofQ0MEeiSgh62havBcemCIK0gqj809wX6UA0uPISNMRnR6NZyCdGzX3SbLrgwL'
+  };
+
   function loadHeicLib() {
     return new Promise(function (resolve, reject) {
       if (window.heic2any) return resolve(window.heic2any);
       var s = document.createElement('script');
-      s.src = 'https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js';
+      s.src = CDN_HEIC.url;
+      s.integrity = CDN_HEIC.integrity;
+      s.crossOrigin = 'anonymous';
       s.onload = function () { resolve(window.heic2any); };
       s.onerror = function () { reject(new Error('HEIC 변환 모듈을 불러오지 못했습니다.')); };
       document.head.appendChild(s);
@@ -414,7 +430,13 @@
 
   /* 결과를 직접 고쳤는지 표시 (모드 전환 시 덮어쓰기 확인) */
   function markEdited() {
-    if (state.doc && state.appliedLevel) state.edited = true;
+    if (!state.doc || !state.appliedLevel) return;
+    var was = state.edited;
+    state.edited = true;
+    /* 저장된 문서를 고쳤다면 그 순간부터 화면 승인 띠·상단 승인 바도 「수정됨」이다 */
+    if (!was && state.current && state.current.id) {
+      try { window.dispatchEvent(new CustomEvent('jsa:doc-changed')); } catch (e) { /* ignore */ }
+    }
   }
 
   /* 반대 버전으로 다시 생성 — 입력정보·사진은 그대로 쓴다 */
@@ -514,8 +536,16 @@
 
   function applyResult(result, info, level) {
     var meta = readForm();
+    /* 새 사진·영상 분석 결과는 「새 문서」다 — 이전에 열어 둔 저장 문서의 id·상태·
+       승인자/검토자·일시가 새 문서에 상속되지 않도록 지금 문서의 기록 스냅샷을 모두 비운다. */
+    state.current = null;
+    state.reference = null;
+    state.saveMode = 'insert';
+    state.mediaRefs = [];
     var doc = {
       meta: meta,
+      record: null,
+      edited: false,
       flow: (result && result.flow && result.flow.length) ? result.flow.slice() : ['', '', ''],
       phases: PHASES.map(function (p, i) {
         var found = result && result.phases && result.phases.filter(function (x) { return x.phase === p; })[0];
@@ -551,6 +581,8 @@
     paintUpgradeBanner();
     $('chkReviewed').checked = false;
     syncOutputButtons();
+    /* 승인 바(jsa-p45)가 이전 문서의 상태를 들고 있지 않도록 즉시 다시 그린다 */
+    try { window.dispatchEvent(new CustomEvent('jsa:doc-changed')); } catch (e) { /* ignore */ }
     var sec = $('secResult');
     if (sec && typeof sec.scrollIntoView === 'function') sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
@@ -702,9 +734,24 @@
   }
 
   /* ------------------------------------------------ 문서 수집(단일 소스) */
+  /* 저장 레코드 → 승인 띠용 스냅샷. doc.record 에 실어 두면 PDF·인쇄가
+     지금 편집 중인 상태가 아니라 그 문서의 상태를 쓴다. */
+  function recStamp(rec) {
+    if (!rec || !rec.id) return null;
+    var wf = (rec.workflow && typeof rec.workflow === 'object' && !Array.isArray(rec.workflow)) ? rec.workflow : {};
+    return {
+      id: rec.id,
+      status: rec.status || 'draft',
+      workflow: JSON.parse(JSON.stringify(wf))
+    };
+  }
+
   function currentDoc() {
     var doc = state.doc || blankDoc();
     doc.meta = readForm();
+    doc.record = recStamp(state.current);
+    /* 저장된 문서를 고친 뒤 아직 저장하지 않았는지 — 승인 띠(화면·PDF·인쇄본)가 참고한다 */
+    doc.edited = !!(state.edited && state.current && state.current.id);
     return doc;
   }
   JSA.currentDoc = function () { return JSON.parse(JSON.stringify(currentDoc())); };
@@ -836,10 +883,26 @@
   }
 
   function formHtml(doc, opts) {
-    var withEvidence = opts && opts.withEvidence !== undefined ? opts.withEvidence : state.showEvidence;
-    return '<div class="jsa-doc">' + headerTableHtml(doc) + bodyTableHtml(doc, withEvidence) + '</div>';
+    opts = opts || {};
+    var withEvidence = opts.withEvidence !== undefined ? opts.withEvidence : state.showEvidence;
+    /* 인쇄본의 승인 띠 — 이 문서(doc)의 상태에서 만든 값을 그대로 넣는다.
+       (opts.stamp 를 주지 않는 미리보기는 jsa-p45.js 가 자기 띠를 붙인다) */
+    var stamp = opts.stamp || null;
+    return '<div class="jsa-doc">' + (stamp ? stampBandHtml(stamp) : '') +
+      headerTableHtml(doc) + bodyTableHtml(doc, withEvidence) + '</div>';
   }
   JSA.formHtml = function (doc, opts) { return formHtml(doc || currentDoc(), opts); };
+
+  /* 승인 띠 HTML — PDF(jsa-pdf.js)와 같은 순서·같은 글자로 적는다:
+     「승인 상태  <상태>   <승인자> · <일시>」 */
+  function stampBandHtml(s) {
+    var byAt = [trim(s && s.by), trim(s && s.at)].filter(function (x) { return x; }).join(' · ');
+    return '<div class="p45-stamp jsa-stamp" data-p45stamp="1" data-stamp-label="' + esc((s && s.label) || '') + '">' +
+      '<span class="jsa-stamp-key">승인 상태</span>' +
+      '<span class="p45-stamp-badge jsa-stamp-badge">' + esc((s && s.label) || '') + '</span>' +
+      (byAt ? '<span class="p45-stamp-sub">' + esc(byAt) + '</span>' : '') +
+      '</div>';
+  }
 
   var schedulePreview = debounce(function () { renderPreview(); }, 260);
   function renderPreview() {
@@ -850,22 +913,63 @@
   }
 
   /* ==================================================== 5) Excel(.xlsx) */
-  function loadScriptOnce(src) {
+  /* 외부 스크립트 로더 — opt.integrity 가 있으면 SRI 를 강제한다.
+     SRI(crossOrigin='anonymous') 는 CDN 이 CORS 헤더를 주어야 동작한다. */
+  function loadScriptOnce(src, timeoutMs, opt) {
+    opt = opt || {};
     return new Promise(function (resolve, reject) {
       var s = document.createElement('script');
+      var done = false, timer = 0;
+      function fin(err) {
+        if (done) return;
+        done = true;
+        if (timer) clearTimeout(timer);
+        if (err) { try { if (s.parentNode) s.parentNode.removeChild(s); } catch (e) { /* ignore */ } reject(err); }
+        else resolve();
+      }
       s.src = src;
-      s.onload = function () { resolve(); };
-      s.onerror = function () { reject(new Error('스크립트를 불러오지 못했습니다: ' + src)); };
+      s.async = true;
+      if (opt.integrity) {
+        s.integrity = opt.integrity;
+        s.crossOrigin = 'anonymous';   /* SRI 검사에 필요 */
+      }
+      s.onload = function () { fin(null); };
+      s.onerror = function () {
+        fin(new Error((opt.integrity ? '무결성 검사(SRI) 또는 ' : '') + '스크립트를 불러오지 못했습니다: ' + src));
+      };
+      timer = setTimeout(function () { fin(new Error('스크립트 응답 없음(시간 초과): ' + src)); }, timeoutMs || 15000);
       document.head.appendChild(s);
     });
   }
+
+  /* ExcelJS CDN — 버전 고정 + sha384 SRI.
+     두 CDN 이 같은 바이트를 준다는 것을 curl 과 npm tarball 해시로 확인했다. */
+  var EXCELJS_CDN = [
+    {
+      url: 'https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js',
+      integrity: 'sha384-Pqp51FUN2/qzfxZxBCtF0stpc9ONI6MYZpVqmo8m20SoaQCzf+arZvACkLkirlPz'
+    },
+    {
+      url: 'https://unpkg.com/exceljs@4.4.0/dist/exceljs.min.js',
+      integrity: 'sha384-Pqp51FUN2/qzfxZxBCtF0stpc9ONI6MYZpVqmo8m20SoaQCzf+arZvACkLkirlPz'
+    }
+  ];
+
+  /* ExcelJS 는 CDN 에서 받는다 — 한 곳이 막히면 다른 CDN 으로 한 번 더 시도한다 */
   function ensureExcelJS() {
     if (window.ExcelJS) return Promise.resolve(window.ExcelJS);
-    return loadScriptOnce('https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js')
-      .then(function () {
-        if (!window.ExcelJS) throw new Error('ExcelJS 초기화 실패');
-        return window.ExcelJS;
+    var chain = Promise.reject(new Error('start'));
+    EXCELJS_CDN.forEach(function (cdn) {
+      chain = chain.catch(function () {
+        return loadScriptOnce(cdn.url, 15000, { integrity: cdn.integrity }).then(function () {
+          if (!window.ExcelJS) throw new Error('ExcelJS 초기화 실패');
+          return window.ExcelJS;
+        });
       });
+    });
+    return chain.catch(function () {
+      throw new Error('Excel 라이브러리를 불러오지 못했습니다 (네트워크·차단 확인 후 다시 시도)');
+    });
   }
 
   var THIN = { style: 'thin', color: { argb: 'FF000000' } };
@@ -1171,54 +1275,73 @@
     return (base + (task ? '_' + task : '') + '.' + ext);
   }
 
-  async function exportXlsx(blank) {
+  var XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
+  /* Excel 한 건 만들기 — 즉시 안내 → 파일 생성 → 공유/다운로드/새 탭 패널 */
+  async function makeXlsx(docOrNull, blank, opts) {
+    opts = opts || {};
+    if (outBusy) { toast('파일을 만드는 중입니다…'); return; }
+    /* 이전에 성공한 결과 패널이 이번 결과와 다를 수 있다 — 먼저 닫는다(PDF 와 같은 규칙) */
+    closeOutPanel();
+    if (opts.listRec) clearListNotice();
+    outBusy = true;
+    var name = blank ? 'HSE-JSA-표준양식(빈양식).xlsx' : fileName(docOrNull || currentDoc(), 'xlsx');
+    setOutStatus('Excel 파일을 만드는 중…', 'busy');
+    toast('Excel 파일을 만드는 중입니다…');
+    busyButton('btnXlsx', true);
     try {
-      toast('Excel 파일을 만드는 중입니다…');
-      var wb = await buildWorkbook({ blank: !!blank });
-      var name = blank ? 'HSE-JSA-표준양식(빈양식).xlsx' : fileName(currentDoc(), 'xlsx');
-      downloadWorkbook(wb, name);
-      toast('Excel 파일을 내려받았습니다.', 'ok');
+      var wb = await buildWorkbook({ blank: !!blank, doc: docOrNull || undefined });
+      var buf = await wb.xlsx.writeBuffer();
+      var blob = new Blob([buf], { type: XLSX_MIME });
+      if (!blob.size) throw new Error('빈 파일이 만들어졌습니다');
+      showOutPanel('xlsx', blob, name, 0, null, false);
+      setOutStatus('✅ Excel 준비 완료 — ' + fmtBytes(blob.size), 'ok');
+      toast('Excel 준비 완료 — 「공유 · 파일에 저장」 또는 「다운로드」로 저장하세요.', 'ok');
+      /* PDF 와 같은 규칙 — 공유 결과(shared/canceled/unsupported/blocked/failed)를 그대로 해석한다.
+         사용자가 공유 시트를 취소(AbortError)하면 자동 다운로드하지 않는다. */
+      if (!canShareFile(blob, name)) {
+        downloadOut();
+        toast('Excel 파일을 내려받았습니다. 열리지 않으면 위 버튼을 눌러 주세요.', 'ok');
+        return blob;
+      }
+      return shareOut().then(function (st) {
+        handleShareResult(st, 'xlsx');
+        return blob;
+      }, function (e) {
+        console.error(e);
+        handleShareResult('failed', 'xlsx');
+        return blob;
+      });
     } catch (e) {
       console.error(e);
-      toast('Excel 생성 실패: ' + (e && e.message ? e.message : e), 'err');
+      var msg = (e && e.message) ? e.message : String(e);
+      setOutStatus('⛔ Excel을 만들지 못했습니다: ' + msg +
+        ' — 잠시 뒤 다시 시도하거나 「빈 양식」을 내려받아 직접 작성해 주세요.', 'err');
+      toast('Excel 생성 실패: ' + msg, 'err');
+      if (opts.listRec) listOutputNotice('xlsx', opts.listRec, e);
+      return null;
+    } finally {
+      outBusy = false;
+      busyButton('btnXlsx', false);
     }
   }
 
-  function downloadWorkbook(wb, name) {
-    return wb.xlsx.writeBuffer().then(function (buf) {
-      var blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-      var url = URL.createObjectURL(blob);
-      var a = document.createElement('a');
-      a.href = url;
-      a.download = name;
-      document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
-    });
-  }
+  function exportXlsx(blank) { return makeXlsx(null, !!blank); }
 
   /* 저장 목록에서 바로 Excel 출력 (편집 화면을 거치지 않는다) */
-  async function exportRecXlsx(rec) {
-    try {
-      toast('Excel 파일을 만드는 중입니다…');
-      var doc = docFromRec(rec);
-      var wb = await buildWorkbook({ doc: doc });
-      await downloadWorkbook(wb, fileName(doc, 'xlsx'));
-      toast('Excel 파일을 내려받았습니다.', 'ok');
-    } catch (e) {
-      console.error(e);
-      toast('Excel 생성 실패: ' + (e && e.message ? e.message : e), 'err');
-    }
+  function exportRecXlsx(rec) { return makeXlsx(docFromRec(rec), false, { listRec: rec }); }
+
+  /* 테스트용 연결점(?test=1 일 때만) — AI 응답을 받은 상태를 그대로 재현 */
+  if (TEST_HOOKS) {
+    JSA.debugApplyResult = function (result, info, level) {
+      applyResult(result, info || { model: 'test' }, level || state.detailLevel);
+    };
+
+    /* 기존 JSA 업그레이드 결과를 ③ 편집기에 반영하고 진단 리포트를 그린다 */
+    JSA.debugApplyUpgrade = function (result, info) {
+      applyUpgrade(result, info || { model: 'test', detailLevel: state.detailLevel });
+    };
   }
-
-  /* 테스트용: AI 응답을 받은 상태를 그대로 재현(UI 노출 없음) */
-  JSA.debugApplyResult = function (result, info, level) {
-    applyResult(result, info || { model: 'test' }, level || state.detailLevel);
-  };
-
-  /* 테스트용: 기존 JSA 업그레이드 결과를 ③ 편집기에 반영하고 진단 리포트를 그린다 */
-  JSA.debugApplyUpgrade = function (result, info) {
-    applyUpgrade(result, info || { model: 'test', detailLevel: state.detailLevel });
-  };
 
   /* Phase 4·5 모듈(js/jsa-p45.js)이 쓰는 최소 연결점 — 화면·데이터 흐름은 그대로 둔다.
      · applyMeta : 폼(기본정보) 채우기  · applyExternal : AI 결과를 3·4번 섹션에 반영
@@ -1242,25 +1365,447 @@
     }
   };
 
-  /* 테스트용: 워크북을 base64 로 돌려준다(UI 노출 없음) */
-  JSA.debugXlsxBase64 = async function (opts) {
-    var wb = await buildWorkbook(opts || {});
-    var buf = await wb.xlsx.writeBuffer();
-    var bytes = new Uint8Array(buf);
-    var bin = '';
-    for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-    return btoa(bin);
-  };
+  /* 테스트용 연결점(?test=1 일 때만): 워크북을 base64 로 돌려준다 */
+  if (TEST_HOOKS) {
+    JSA.debugXlsxBase64 = async function (opts) {
+      var wb = await buildWorkbook(opts || {});
+      var buf = await wb.xlsx.writeBuffer();
+      var bytes = new Uint8Array(buf);
+      var bin = '';
+      for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+      return btoa(bin);
+    };
+  }
 
-  /* ==================================================== 6) PDF / 인쇄 */
-  /* 문서 하나를 A4 양식으로 인쇄(브라우저 인쇄 → PDF 저장)
+  /* ==================================================== 6) PDF / 인쇄 / 출력 전달
+     아이폰에서 「PDF / 인쇄」가 무반응이던 원인과 해결
+     · 원인: window.print() 는 인앱 브라우저(카카오톡·피클 등 WKWebView)에서 아무 일도 하지
+       않고, Safari 에서도 인쇄 시트가 뜨지 않으면 사용자에게 아무 안내가 없었다.
+     · 해결: 브라우저 안에서 A4 양식을 직접 그려(js/jsa-pdf.js) 진짜 PDF 파일을 만든 뒤
+       iPhone 공유 시트(navigator.share — 「파일에 저장」·「프린트」) → 다운로드 → 새 탭 순서로
+       전달한다. 인쇄 창은 보조 수단으로 남긴다. 버튼을 누르면 즉시 상태 안내가 뜬다.
+     · 사용자가 공유 시트를 스스로 취소(AbortError)한 경우에는 자동 다운로드를 하지 않는다.
+       원하면 결과 패널의 「⬇ 다운로드」를 누르면 된다. 미지원·차단(NotAllowedError 등)일 때만 대체한다. */
+
+  /* out.doc — 이 결과 패널을 만든 바로 그 문서(스냅샷). 「인쇄 창 열기」는 편집 중인
+     상태가 아니라 이 문서를 인쇄한다(패널 내용과 인쇄물이 어긋나지 않게). */
+  var out = { kind: '', blob: null, name: '', url: '', pages: 0, doc: null, withEvidence: false };
+  var outBusy = false;
+  /* 이 페이지에서 만드는 PDF 의 A4 배율 — 모바일 WebKit 피크 메모리를 낮춘다(893×1263px) */
+  var PDF_SCALE = 1.5;
+
+  function fmtBytes(n) {
+    if (!n) return '0 KB';
+    if (n < 1024) return n + ' B';
+    if (n < 1024 * 1024) return Math.round(n / 1024) + ' KB';
+    return (n / 1024 / 1024).toFixed(1) + ' MB';
+  }
+  function isIOS() {
+    return /iP(hone|ad|od)/.test(navigator.userAgent) ||
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  }
+  /* 카카오톡·피클·SNS 등 인앱 브라우저 — 인쇄 창이 열리지 않는 환경 */
+  function isInApp() {
+    var ua = navigator.userAgent || '';
+    if (/KAKAOTALK|NAVER\(inapp|Instagram|FBAN|FBAV|Line\/|DaumApps|everytimeApp|WhatsApp|Snapchat|Pickle/i.test(ua)) return true;
+    return isIOS() && !/Safari\//.test(ua);
+  }
+
+  function setOutStatus(msg, kind) {
+    var el = $('outStatus');
+    if (!el) return;
+    if (!msg) { el.className = 'hidden'; el.textContent = ''; return; }
+    el.textContent = msg;
+    el.className = 'mt-2 rounded-xl border px-3 py-2 text-[11.5px] leading-relaxed ' + (
+      kind === 'err' ? 'bg-rose-50 border-rose-200 text-rose-800' :
+      kind === 'ok' ? 'bg-emerald-50 border-emerald-200 text-emerald-800' :
+      kind === 'busy' ? 'bg-amber-50 border-amber-200 text-amber-900' :
+      'bg-slate-50 border-slate-200 text-slate-700');
+  }
+
+  function closeOutPanel() {
+    var p = $('outPanel');
+    if (p) p.classList.add('hidden');
+    if (out.url) { try { URL.revokeObjectURL(out.url); } catch (e) { /* ignore */ } }
+    out.url = ''; out.blob = null; out.kind = ''; out.pages = 0; out.doc = null; out.withEvidence = false;
+  }
+
+  /* 페이지를 닫거나 다른 곳으로 갈 때 남은 blob: URL 을 해제한다(누적 누수 방지) */
+  function releaseOutUrls() {
+    if (out.url) { try { URL.revokeObjectURL(out.url); } catch (e) { /* ignore */ } }
+    out.url = '';
+    out.blob = null;
+    out.doc = null;
+  }
+  try {
+    window.addEventListener('pagehide', releaseOutUrls);
+    window.addEventListener('beforeunload', releaseOutUrls);
+  } catch (e) { /* ignore */ }
+
+  function canShareFile(blob, name) {
+    try {
+      if (!navigator.share || !navigator.canShare || typeof File === 'undefined') return false;
+      var f = new File([blob], name, { type: blob.type });
+      return !!navigator.canShare({ files: [f] });
+    } catch (e) { return false; }
+  }
+
+  /* 공유 시트로 넘긴다. 결과를 문자열로 알려 준다.
+       'shared'      공유(파일에 저장) 완료
+       'canceled'    사용자가 스스로 취소(AbortError) — 자동 다운로드 금지
+       'unsupported' 공유 API 없음
+       'blocked'     활성화 만료·차단(NotAllowedError 등)
+       'failed'      그 밖의 오류 */
+  function shareOut() {
+    if (!out.blob) return Promise.resolve('failed');
+    var f;
+    try { f = new File([out.blob], out.name, { type: out.blob.type }); } catch (e) { return Promise.resolve('failed'); }
+    if (!navigator.share) return Promise.resolve('unsupported');
+    return navigator.share({ files: [f], title: out.name, text: 'HSE JSA — ' + out.name })
+      .then(function () {
+        setOutStatus('공유했습니다 — 「파일에 저장」으로 보관할 수 있습니다.', 'ok');
+        return 'shared';
+      })
+      .catch(function (e) {
+        var n = e && e.name;
+        /* 사용자가 공유 시트를 닫아 취소한 경우 — 원치 않는 저장을 대신 하지 않는다 */
+        if (n === 'AbortError') return 'canceled';
+        if (n === 'NotAllowedError' || n === 'SecurityError' || n === 'InvalidStateError') return 'blocked';
+        return 'failed';
+      });
+  }
+
+  /* 공유 결과에 따른 안내·대체 경로 — PDF 와 Excel 이 같은 규칙을 쓴다.
+     'canceled'(사용자 취소)는 자동 다운로드 금지, 나머지 실패만 다운로드로 대체한다. */
+  function handleShareResult(st, kind) {
+    var isX = kind === 'xlsx';
+    var label = isX ? 'Excel' : 'PDF';
+    if (st === 'shared') {
+      toast(isX
+        ? '공유 시트에서 Excel 앱이나 「파일에 저장」을 고르세요.'
+        : '공유 시트에서 「파일에 저장」을 고르면 PDF로 보관됩니다.', 'ok');
+      return;
+    }
+    if (st === 'canceled') {
+      setOutStatus('공유를 취소했습니다. 저장하려면 「⬇ 다운로드」를 눌러 주세요.', '');
+      return;
+    }
+    if (st === 'unsupported') {
+      downloadOut();
+      toast('이 브라우저는 공유를 지원하지 않아 ' + label + ' 파일을 내려받았습니다.', 'ok');
+      return;
+    }
+    if (st === 'blocked') {
+      /* 공유 시트를 열 수 없는 환경(활성화 만료·인앱 브라우저) — 다운로드로 대신한다 */
+      downloadOut();
+      toast('공유 시트를 열 수 없어 ' + label + ' 파일을 내려받았습니다. 열리지 않으면 「⬇ 다운로드」를 눌러 주세요.', 'ok');
+      return;
+    }
+    downloadOut();
+    toast('공유를 열지 못해 ' + label + ' 파일을 내려받았습니다.', 'ok');
+  }
+
+  function downloadOut() {
+    if (!out.blob) return;
+    var url = out.url || URL.createObjectURL(out.blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = out.name;
+    a.rel = 'noopener';
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    /* 패널 URL 은 계속 쓰므로, 임시로 만든 URL 만 잠시 뒤 해제한다 */
+    if (url !== out.url) setTimeout(function () { try { URL.revokeObjectURL(url); } catch (e) { /* ignore */ } }, 4000);
+  }
+
+  function openOut() {
+    if (!out.url) return;
+    var w = window.open(out.url, '_blank');
+    if (!w) toast('새 탭이 차단되었습니다. 「다운로드」를 눌러 주세요.', 'err');
+  }
+
+  /* 출력 결과 패널 — 만든 파일을 공유·다운로드·새 탭·인쇄로 전달한다 */
+  function showOutPanel(kind, blob, name, pages, doc, withEvidence) {
+    if (out.url) { try { URL.revokeObjectURL(out.url); } catch (e) { /* ignore */ } }
+    out.kind = kind; out.blob = blob; out.name = name; out.pages = pages || 0;
+    out.doc = kind === 'pdf' && doc ? JSON.parse(JSON.stringify(doc)) : null;
+    out.withEvidence = !!withEvidence;
+    out.url = URL.createObjectURL(blob);
+
+    var p = $('outPanel');
+    if (!p) return;
+    p.classList.remove('hidden');
+    var t = $('outTitle'), meta = $('outMeta'), hint = $('outHint'), pr = $('outPrint'), sh = $('outShare');
+    if (t) t.textContent = kind === 'pdf' ? '📄 PDF 준비 완료' : '📊 Excel 준비 완료';
+    if (meta) {
+      meta.textContent = name + ' · ' + fmtBytes(blob.size) +
+        (kind === 'pdf' && out.pages ? ' · ' + out.pages + '쪽' : '') +
+        (kind === 'pdf' ? ' · A4 세로' : '');
+    }
+    if (pr) pr.classList.toggle('hidden', kind !== 'pdf');
+    if (sh) sh.classList.toggle('hidden', !canShareFile(blob, name));
+    if (hint) {
+      hint.textContent = kind === 'pdf'
+        ? (isInApp()
+          ? '지금 인앱 브라우저라 인쇄 창이 열리지 않습니다. 「공유 · 파일에 저장」으로 PDF를 저장하거나 「다운로드」를 눌러 주세요.'
+          : '인쇄 창이 열리지 않으면 「공유 · 파일에 저장」 또는 「다운로드」로 PDF를 저장하세요. (아이폰은 공유 → 「파일에 저장」)')
+        : '파일이 자동으로 열리지 않으면 「공유 · 파일에 저장」으로 Excel 앱에 보내거나 「다운로드」를 눌러 주세요.';
+    }
+    try { p.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (e) { /* ignore */ }
+  }
+
+  /* ------------------------------------ 문서 → PDF 모델 (화면·인쇄와 같은 값) */
+  /* --------------------------------- 승인 띠 — 출력할 문서(doc)의 상태에서 읽는다
+     예전에는 화면의 현재 편집 상태(JSA.state.current)를 썼기 때문에, 저장 목록에서
+     만든 PDF 나 결과 패널을 만든 뒤 편집기를 바꿔 버리면 승인 띠가 문서와 어긋났다.
+     이제 doc.record = { id, status, workflow }(만든 저장 레코드의 스냅샷)에서 계산해
+     PDF·인쇄본·패널이 항상 같은 문서 상태를 가리킨다. */
+  var STAMP_LABEL = { draft: '임시저장', reviewed: '검토완료', approved: '승인완료', rejected: '반려' };
+  /* 저장된 문서인데 화면 내용이 저장본과 다를 때(수정 후 미저장)의 표기.
+     화면 승인 띠·승인 바·PDF·인쇄본이 모두 이 한 글자를 쓴다. */
+  var STAMP_EDITED = '수정됨 — 재검토/저장 필요';
+
+  /* jsa-p45.js 의 fmtDate 와 같은 표기(YYYY-MM-DD HH:mm) */
+  function fmtStampDate(iso) {
+    if (!iso) return '';
+    var d = new Date(iso);
+    if (isNaN(d)) return '';
+    function p2(n) { return (n < 10 ? '0' : '') + n; }
+    return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()) +
+      ' ' + p2(d.getHours()) + ':' + p2(d.getMinutes());
+  }
+
+  /* 저장 레코드 → 승인 띠 { label, by, at } — 화면(jsa-p45)·PDF·인쇄본이 공유하는 유일한 규칙
+     · approved·rejected·reviewed 는 **그 상태를 만든 기록만** 쓴다. 승인 기록이 없는데
+       검토자(reviewed)를 승인자 자리에 대신 넣지 않는다(미승인 문서를 승인된 것처럼 보이지 않게).
+     · draft(임시저장)는 검토자·승인자 정보를 붙이지 않는다.
+     · 저장본과 화면 내용이 다르면(edited) 승인 상태 대신 「수정됨 — 재검토/저장 필요」. */
+  function stampOfRec(rec, edited) {
+    var st = (rec && STAMP_LABEL[rec.status]) ? rec.status : 'draft';
+    var wf = (rec && rec.workflow && typeof rec.workflow === 'object' && !Array.isArray(rec.workflow)) ? rec.workflow : {};
+    var when = null;
+    if (st === 'approved') when = wf.approved || null;
+    else if (st === 'rejected') when = wf.rejected || null;
+    else if (st === 'reviewed') when = wf.reviewed || null;
+    var saved = !!(rec && rec.id);
+    var dirty = !!(saved && edited);
+    return {
+      label: saved ? (dirty ? STAMP_EDITED : STAMP_LABEL[st]) : (st === 'draft' ? '미승인 초안' : STAMP_LABEL[st]),
+      by: (!dirty && when && when.by) ? String(when.by) : '',
+      at: (!dirty && when && when.at) ? fmtStampDate(when.at) : ''
+    };
+  }
+
+  /* 출력 문서(doc) → 승인 띠. doc.record 가 없으면 아직 저장하지 않은 초안이다. */
+  function stampOfDoc(doc) { return stampOfRec(doc && doc.record, doc && doc.edited); }
+
+  /* 화면(jsa-p45.js)도 이 함수를 쓴다 — 세 곳의 표시 규칙이 갈라지지 않게 */
+  JSA.stampOfRecord = function (rec, edited) { return stampOfRec(rec, edited); };
+  JSA.stampEditedLabel = STAMP_EDITED;
+
+  function buildPrintModel(doc, withEvidence) {
+    var v = itemValues(doc);
+    var m = doc.meta || {};
+    return {
+      meta: { date: m.date || '', docNo: m.docNo || '', rev: m.rev || '0' },
+      taskName: v.taskName || '',
+      items: ITEMS.map(function (it) {
+        var lc = it.labelCols.split(':'), vc = it.valCols.split(':');
+        return {
+          no: it.no,
+          label: it.label,
+          value: v[it.key] || '',
+          labelCols: [colIndex(lc[0]), colIndex(lc[1])],
+          valCols: [colIndex(vc[0]), colIndex(vc[1])],
+          span: it.rows[1] - it.rows[0] + 1
+        };
+      }),
+      phases: (doc.phases || []).map(function (ph) {
+        var rows = (ph.rows || []).filter(function (r) {
+          return trim(r.task) || trim(r.hazard) || trim(r.measure);
+        });
+        if (!rows.length) rows = [{ task: '', hazard: '', measure: '', evidence: '' }];
+        return {
+          phase: ph.phase,
+          rows: rows.map(function (r) {
+            var t = rowText(r, withEvidence);
+            return { task: t.task, hazard: t.hazard, measure: t.measure, evidence: withEvidence ? t.evidence : '' };
+          })
+        };
+      }),
+      stamp: stampOfDoc(doc)
+    };
+  }
+
+  function busyButton(id, on) {
+    var b = $(id);
+    if (!b) return;
+    if (on) b.setAttribute('aria-busy', 'true');
+    else b.removeAttribute('aria-busy');
+  }
+
+  /* ------------------------------------------------ PDF 만들기 (주 출력 경로) */
+  /* PDF 생성 실패 안내 — 지금 화면에서 실제로 쓸 수 있는 복구 방법만 알린다.
+     결과 패널·「인쇄 창 열기」 버튼은 생성이 실패하면 숨겨져 있으므로 그 버튼을
+     가리키지 않는다(숨은 UI를 누르라고 하면 사용자는 무반응을 다시 겪는다). */
+  function pdfFailMessage(e) {
+    var msg = (e && e.message) ? e.message : String(e);
+    var code = e && e.code;
+    var parts = ['⛔ PDF를 만들지 못했습니다: ' + msg];
+    if (code === 'HEADER_TOO_LONG' || code === 'TOO_MANY_PAGES') {
+      parts.push('작업명·기본정보·문서번호·승인 띠 길이를 줄인 뒤 「PDF / 인쇄」를 다시 눌러 주세요.');
+    } else {
+      parts.push('잠시 뒤 「PDF / 인쇄」 버튼을 다시 눌러 재시도할 수 있습니다.');
+      parts.push(isInApp()
+        ? '인앱 브라우저에서는 브라우저 인쇄가 열리지 않으니 Safari 에서 열어 다시 시도해 주세요.'
+        : '브라우저 메뉴의 「인쇄」로 PDF 저장을 시도할 수도 있습니다.');
+    }
+    return parts.join(' ');
+  }
+
+  /* 저장 목록 화면 안의 출력 안내 — 결과 패널(#outPanel)은 ① 작성 탭에 있어 목록에서는
+     보이지 않는다. 목록에서 출력이 실패하면 그 자리에서 이유와 「다시 시도」를 남긴다.
+     (이전에 성공해 남은 패널의 공유·다운로드·인쇄 버튼은 새 시도 전에 닫는다) */
+  var listRetry = null;
+
+  function clearListNotice() {
+    listRetry = null;
+    var box = $('histOutNotice');
+    if (!box) return;
+    box.classList.add('hidden');
+    box.innerHTML = '';
+  }
+
+  function listOutputNotice(kind, rec, err) {
+    var box = $('histOutNotice');
+    if (!box) return;
+    listRetry = { kind: kind, rec: rec };
+    var label = kind === 'xlsx' ? 'Excel' : 'PDF';
+    var msg = (err && err.message) ? err.message : String(err || '');
+    box.className = 'mt-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-[11.5px] leading-relaxed text-rose-800';
+    box.innerHTML = '<div class="flex flex-wrap items-start gap-2">' +
+      '<div class="min-w-0 flex-1"><b>⛔ ' + label + '를 만들지 못했습니다.</b> ' + esc(msg) +
+      '<span class="block text-[10.5px] text-rose-700">목록으로 돌아오지 않고 이 자리에서 바로 다시 시도할 수 있습니다.</span></div>' +
+      '<button type="button" data-histretry="1" class="px-2.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11.5px] font-bold">↻ 다시 시도</button>' +
+      '<button type="button" data-histnotice="close" class="px-2.5 py-1.5 rounded-lg bg-white border border-rose-300 text-rose-700 text-[11.5px] font-bold">닫기</button></div>';
+    try { box.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (e) { /* ignore */ }
+  }
+
+  function retryListOutput() {
+    var r = listRetry;
+    if (!r || !r.rec) return;
+    if (r.kind === 'xlsx') exportRecXlsx(r.rec);
+    else exportRecPdf(r.rec);
+  }
+
+  function exportPdf(docArg, opts) {
+    opts = opts || {};
+    if (!docArg && !gateReview()) return;
+    if (outBusy) { toast('PDF를 만드는 중입니다…'); return; }
+    /* 이전에 성공해 남아 있던 결과 패널(공유·다운로드·인쇄)은 이번 시도와 다른 문서일 수 있다.
+       새로 만들기 전에 닫아 두어, 실패했을 때 옛 패널을 보고 성공했다고 오해하지 않게 한다. */
+    closeOutPanel();
+    if (opts.listRec) clearListNotice();
+    outBusy = true;
+    /* 이 시점의 문서를 그대로 복사해 둔다 — 만든 PDF 와 「인쇄 창 열기」가 같은 문서가 된다 */
+    var doc = JSON.parse(JSON.stringify(docArg || currentDoc()));
+    var name = fileName(doc, 'pdf');
+
+    /* ① 누르자마자 안내 — 무반응으로 끝나지 않는다 */
+    setOutStatus('PDF 저장 준비 중… (A4 양식으로 만드는 중)', 'busy');
+    toast('인쇄 / PDF 저장 준비 중…');
+    busyButton('btnPdf', true);
+
+    function finishBusy() { outBusy = false; busyButton('btnPdf', false); }
+
+    var task;
+    try {
+      if (!window.JSAPdf || (typeof JSAPdf.build !== 'function' && typeof JSAPdf.buildAsync !== 'function')) {
+        throw new Error('PDF 생성기(js/jsa-pdf.js)를 불러오지 못했습니다');
+      }
+      if (!JSAPdf.isSupported()) throw new Error('이 브라우저는 PDF 생성(캔버스)을 지원하지 않습니다');
+      var model = buildPrintModel(doc, state.showEvidence);
+      if (typeof JSAPdf.buildAsync === 'function') {
+        /* 쪽을 그릴 때마다 UI 에 양보하고, 45초 안에 끝나지 않으면 중단한다 */
+        task = JSAPdf.buildAsync(model, { scale: PDF_SCALE, fileName: name, timeoutMs: 45000 });
+      } else {
+        /* 예전 생성기만 있는 경우 — 한 프레임 양보 뒤 동기 생성 */
+        task = new Promise(function (resolve, reject) {
+          requestAnimationFrame(function () {
+            setTimeout(function () {
+              try { resolve(JSAPdf.build(model, { scale: PDF_SCALE, fileName: name })); } catch (e) { reject(e); }
+            }, 0);
+          });
+        });
+      }
+    } catch (e) {
+      var m0 = (e && e.message) ? e.message : String(e);
+      setOutStatus(pdfFailMessage(e), 'err');
+      toast('PDF 생성 실패: ' + m0, 'err');
+      if (opts.listRec) listOutputNotice('pdf', opts.listRec, e);
+      finishBusy();
+      return;
+    }
+
+    task.then(function (res) {
+      if (!res || !res.blob || !res.blob.size) throw new Error('PDF 파일이 비어 있습니다');
+      if (opts.listRec) clearListNotice();
+      showOutPanel('pdf', res.blob, name, res.pages, doc, state.showEvidence);
+      setOutStatus('✅ PDF 준비 완료 — ' + res.pages + '쪽 · ' + fmtBytes(res.blob.size) +
+        (isInApp() ? ' · 인앱 브라우저에서는 「공유 · 파일에 저장」을 눌러 주세요.' : ''), 'ok');
+      toast('PDF 준비 완료 — 「공유 · 파일에 저장」 또는 「다운로드」로 저장하세요.', 'ok');
+      /* 파일이 나온 시점에 버튼 상태를 풀어 준다(공유 시트를 오래 열어 둬도 진행 표시가 남지 않게) */
+      finishBusy();
+
+      /* ② 아이폰: 공유 시트(파일에 저장·프린트) → 공유를 못 쓰거나 막혔을 때만 다운로드.
+         사용자가 스스로 취소(AbortError)하면 다운로드하지 않고 패널의 「⬇ 다운로드」를 남긴다. */
+      if (!canShareFile(res.blob, name)) {
+        downloadOut();
+        toast('PDF 파일을 내려받았습니다. 열리지 않으면 위 버튼을 눌러 주세요.', 'ok');
+        return;
+      }
+      return shareOut().then(function (st) { handleShareResult(st, 'pdf'); }, function (e) {
+        console.error(e);
+        handleShareResult('failed', 'pdf');
+      });
+    }).catch(function (e) {
+      console.error(e);
+      var msg = (e && e.message) ? e.message : String(e);
+      setOutStatus(pdfFailMessage(e), 'err');
+      toast('PDF 생성 실패: ' + msg, 'err');
+      if (opts.listRec) listOutputNotice('pdf', opts.listRec, e);
+    }).then(finishBusy, finishBusy);
+  }
+
+  /* 저장 목록의 카드에서 바로 PDF 를 만든다 — 실패하면 목록 화면 안에 이유·재시도 */
+  function exportRecPdf(rec) { return exportPdf(docFromRec(rec), { listRec: rec }); }
+
+  /* 결과 패널의 「🖨 인쇄 창 열기」 — 패널을 만든 그 문서(out.doc)를 그대로 인쇄한다.
+     편집기에서 그 뒤에 값을 바꿨거나 저장 목록에서 만든 PDF 라도 인쇄물이 패널과 같다. */
+  function printPanel() {
+    if (out.kind !== 'pdf' || !out.doc) {
+      toast('인쇄할 문서가 없습니다. 먼저 PDF를 만들어 주세요.', 'err');
+      return;
+    }
+    printDocFor(out.doc, out.withEvidence);
+    var sh = $('outShare');
+    var shareVisible = !!(sh && !sh.classList.contains('hidden'));
+    setOutStatus('인쇄 창을 열었습니다.' +
+      (shareVisible
+        ? ' 열리지 않으면 위 「공유 · 파일에 저장」 또는 「⬇ 다운로드」를 눌러 저장하세요.'
+        : ' 열리지 않으면 위 「⬇ 다운로드」를 눌러 저장하세요.'), '');
+  }
+
+  /* 문서 하나를 A4 양식으로 인쇄(브라우저 인쇄 → PDF 저장) — 보조 경로.
      iOS Safari 는 클릭 제스처(User Activation) 안에서 window.print() 를 호출해야
-     인쇄 시트를 연다. setTimeout 으로 미루면 활성화가 만료되어 조용히 무시되므로
-     양식 렌더 → 동기 리플로우 → window.print() 를 모두 클릭 핸들러 안에서 끝낸다. */
+     인쇄 시트를 연다. 양식 렌더 → 동기 리플로우 → window.print() 를 한 호출에서 끝낸다. */
   function printDocFor(doc, withEvidence) {
     var root = $('printRoot');
     if (!root) return;
-    root.innerHTML = formHtml(doc, { withEvidence: withEvidence });
+    /* 인쇄본의 승인 띠도 이 문서(doc)의 저장 상태에서 만든다 — PDF 와 같은 내용 */
+    root.innerHTML = formHtml(doc, { withEvidence: withEvidence, stamp: stampOfDoc(doc) });
     document.body.classList.add('print-jsa');
     void root.offsetHeight;   /* 인쇄용 스타일 적용을 동기로 끝낸다 */
 
@@ -1289,25 +1834,14 @@
       setTimeout(function () { if (!mq || !mq.matches) finish(); }, 300);
     };
     window.addEventListener('focus', focusHandler);
-    /* 안전장치: 시트를 아주 오래 열어 둔 경우. (인쇄 도중 클래스가 사라지지 않도록 길게) */
     timer = setTimeout(finish, 20000);
 
     try {
       window.print();
     } catch (err) {
       finish();
-      toast('인쇄 창을 열지 못했습니다. 브라우저 메뉴의 「인쇄」를 이용해 주세요.', 'err');
+      toast('인쇄 창을 열지 못했습니다. 「공유 · 파일에 저장」이나 「다운로드」를 이용해 주세요.', 'err');
     }
-  }
-
-  function printDoc() {
-    if (!gateReview()) return;
-    printDocFor(currentDoc(), state.showEvidence);
-  }
-
-  /* 저장 목록에서 바로 PDF 출력 */
-  function printRec(rec) {
-    printDocFor(docFromRec(rec), state.showEvidence);
   }
 
   /* ------------------------------------------------------------- 출력 게이트 */
@@ -1336,6 +1870,35 @@
     toast('「검토 완료」에 체크한 뒤 출력할 수 있습니다.', 'err');
     flashReviewBox();
     return false;
+  }
+
+  /* 저장 목록 카드의 출력 게이트 — 편집기의 「검토 완료」와 같은 뜻을 저장된 상태에서 판단한다.
+     검토완료(reviewed)·승인완료(approved)만 출력할 수 있고, 임시저장(draft)은 검토 전,
+     반려(rejected)는 보완 전이므로 둘 다 막고 이유를 알린다. */
+  function recOutputBlock(rec) {
+    var st = rec && rec.status;
+    if (st === 'reviewed' || st === 'approved') return '';
+    if (st === 'rejected') {
+      return '반려된 문서입니다 — 내용을 수정하고 검토를 다시 받은 뒤 출력할 수 있습니다.';
+    }
+    return '아직 검토 전(임시저장) 문서입니다 — 문서를 열어 「검토 완료」에 체크한 뒤 출력할 수 있습니다.';
+  }
+
+  /* 막힌 카드의 PDF·Excel 을 누르면 안내만 하고 파일은 만들지 않는다(카드로 스크롤 + 잠깐 강조) */
+  function blockRecOutput(rec, btn) {
+    var why = recOutputBlock(rec);
+    if (!why) return false;
+    toast(why, 'err');
+    setOutStatus('🔒 ' + why, 'err');
+    var card = (btn && btn.closest) ? btn.closest('.rounded-xl') : null;
+    if (card) {
+      try { card.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) { /* ignore */ }
+      card.classList.remove('card-flash');
+      void card.offsetWidth;
+      card.classList.add('card-flash');
+      setTimeout(function () { card.classList.remove('card-flash'); }, 1900);
+    }
+    return true;
   }
 
   /* 버튼을 disabled 로 죽이지 않고 aria-disabled + 잠금 스타일로 둔다.
@@ -1539,7 +2102,9 @@
         ppe: m.ppe || '', tools: m.tools || '', notes: m.notes || ''
       },
       flow: (rec.flow || []).slice(),
-      phases: phasesFromItems(rec.items)
+      phases: phasesFromItems(rec.items),
+      /* 승인 띠·출력 게이트가 이 문서의 저장 상태를 쓰도록 스냅샷을 함께 들고 간다 */
+      record: recStamp(rec)
     };
   }
 
@@ -1764,6 +2329,26 @@
     }
   }
 
+  /* 대시보드·승인 바에서 문서 상태가 바뀌면 편집 중인 문서와 미리보기·PDF/인쇄 승인 띠가
+     같은 상태를 쓰도록 한 자리에서 맞춘다(편집기를 다시 열지 않아도 즉시 반영). */
+  JSA.applyStatusChange = function (id, status, workflow) {
+    if (!id) return false;
+    var hit = false;
+    (state.docs || []).forEach(function (d) {
+      if (d && d.id === id) { d.status = status; d.workflow = workflow; hit = true; }
+    });
+    if (state.current && state.current.id === id) {
+      state.current.status = status;
+      state.current.workflow = workflow;
+      hit = true;
+    }
+    if (!hit) return false;
+    paintSaveState();
+    if (state.doc) renderPreview();       /* 미리보기 본문 + 승인 띠(jsa-p45 가 붙인다) */
+    try { window.dispatchEvent(new CustomEvent('jsa:doc-changed')); } catch (e) { /* ignore */ }
+    return true;
+  };
+
   function paintRefBanner() {
     var box = $('refBanner'), from = $('refBannerFrom');
     if (!box) return;
@@ -1869,6 +2454,7 @@
 
       var saved = await saveDoc(rec, (mode === 'overwrite' && state.current) ? 'update' : 'insert');
       state.current = saved;
+      state.edited = false;      /* 지금 화면 내용이 곧 저장본이다 — 승인 띠가 저장 상태로 돌아간다 */
       $('fDocNo').value = saved.meta.docNo;
       $('fRev').value = String(saved.meta.rev);
       $('svDocNo').value = saved.meta.docNo;
@@ -1881,6 +2467,8 @@
       renderSaveModes();
       paintSaveState();
       paintRefBanner();
+      /* 저장하면 화면 내용 = 저장본 → 승인 띠·승인 바의 「수정됨」 표기를 즉시 지운다 */
+      try { window.dispatchEvent(new CustomEvent('jsa:doc-changed')); } catch (e) { /* ignore */ }
       await loadDocs();
       renderHistory();
       paintReco();
@@ -2036,6 +2624,10 @@
     return t;
   }
   function historyCard(rec) {
+    /* 검토 전 문서는 목록에서도 출력 버튼이 잠긴 모습(🔒)으로 보이고, 눌러도 안내만 뜬다 */
+    var locked = !!recOutputBlock(rec);
+    var lockCls = locked ? ' is-locked' : '';
+    var lockAttr = locked ? ' aria-disabled="true" title="검토완료 후 출력할 수 있습니다"' : '';
     return '<div class="rounded-xl border border-slate-200 bg-white p-3 flex flex-col sm:flex-row sm:items-start gap-2.5">' +
       '<div class="min-w-0 flex-1">' +
         '<div class="flex flex-wrap items-center gap-1.5 mb-1">' + badgeList(rec) + '</div>' +
@@ -2044,8 +2636,8 @@
       '</div>' +
       '<div class="flex flex-wrap gap-1.5 shrink-0">' +
         '<button type="button" data-act="open" data-id="' + esc(rec.id) + '" class="px-2.5 py-1.5 rounded-lg bg-navy-900 hover:bg-navy-800 text-white text-[11.5px] font-bold">열기</button>' +
-        '<button type="button" data-act="xlsx" data-id="' + esc(rec.id) + '" class="px-2.5 py-1.5 rounded-lg bg-white border border-emerald-600 text-emerald-700 hover:bg-emerald-50 text-[11.5px] font-bold">Excel</button>' +
-        '<button type="button" data-act="pdf" data-id="' + esc(rec.id) + '" class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 text-[11.5px] font-bold">PDF</button>' +
+        '<button type="button" data-act="xlsx" data-id="' + esc(rec.id) + '" class="px-2.5 py-1.5 rounded-lg bg-white border border-emerald-600 text-emerald-700 hover:bg-emerald-50 text-[11.5px] font-bold' + lockCls + '"' + lockAttr + '>' + (locked ? '🔒 ' : '') + 'Excel</button>' +
+        '<button type="button" data-act="pdf" data-id="' + esc(rec.id) + '" class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 text-[11.5px] font-bold' + lockCls + '"' + lockAttr + '>' + (locked ? '🔒 ' : '') + 'PDF</button>' +
         '<button type="button" data-act="dup" data-id="' + esc(rec.id) + '" class="px-2.5 py-1.5 rounded-lg bg-amber-50 border border-amber-300 text-amber-800 hover:bg-amber-100 text-[11.5px] font-bold">복제</button>' +
         '<button type="button" data-act="del" data-id="' + esc(rec.id) + '" class="px-2.5 py-1.5 rounded-lg bg-white border border-rose-200 text-rose-600 hover:bg-rose-50 text-[11.5px] font-bold">삭제</button>' +
       '</div></div>';
@@ -2232,8 +2824,8 @@
       if (!rec) return;
       var act = btn.getAttribute('data-act');
       if (act === 'open') openRecord(rec);
-      else if (act === 'xlsx') exportRecXlsx(rec);
-      else if (act === 'pdf') printRec(rec);
+      else if (act === 'xlsx') { if (!blockRecOutput(rec, btn)) exportRecXlsx(rec); }
+      else if (act === 'pdf') { if (!blockRecOutput(rec, btn)) exportRecPdf(rec); }
       else if (act === 'dup') loadAsNew(rec);
       else if (act === 'preview') openPreview(rec);
       else if (act === 'del') {
@@ -2270,6 +2862,16 @@
 
     /* 과거 조회 */
     bindCardActions($('histList'));
+    /* 목록 화면 안의 출력 실패 안내 — 재시도·닫기 */
+    var histNotice = $('histOutNotice');
+    if (histNotice) {
+      histNotice.addEventListener('click', function (ev) {
+        var t = ev.target && ev.target.closest ? ev.target.closest('[data-histretry],[data-histnotice]') : null;
+        if (!t) return;
+        if (t.getAttribute('data-histnotice') === 'close') { clearListNotice(); return; }
+        retryListOutput();
+      });
+    }
     ['histQ', 'histStatus', 'histMode'].forEach(function (id) {
       var el = $(id);
       if (!el) return;
@@ -3090,18 +3692,37 @@
       });
     }
     $('btnXlsx').addEventListener('click', function () { if (gateReview()) exportXlsx(false); });
-    $('btnPdf').addEventListener('click', printDoc);
+    /* 「PDF / 인쇄」는 실제 PDF 파일을 만들어 공유·저장한다(인쇄 창은 보조) */
+    $('btnPdf').addEventListener('click', function () { exportPdf(null); });
     $('btnTemplate').addEventListener('click', function () { exportXlsx(true); });
 
-    /* 폼 입력 → 미리보기 갱신 */
+    /* 출력 결과 패널 — 공유 / 다운로드 / 새 탭 / 인쇄 */
+    ['outShare', 'outSave', 'outOpen', 'outPrint', 'outClose'].forEach(function (id) {
+      var b = $(id);
+      if (!b) return;
+      b.addEventListener('click', function () {
+        if (id === 'outShare') {
+          if (!canShareFile(out.blob, out.name)) { downloadOut(); return; }
+          shareOut().then(function (st) { handleShareResult(st, out.kind); }, function (e) {
+            console.error(e); handleShareResult('failed', out.kind);
+          });
+        }
+        else if (id === 'outSave') downloadOut();
+        else if (id === 'outOpen') openOut();
+        else if (id === 'outPrint') printPanel();
+        else closeOutPanel();
+      });
+    });
+
+    /* 폼 입력 → 미리보기 갱신 (저장된 문서를 고친 것이면 dirty 표시도 함께) */
     Object.keys(META_INPUTS).forEach(function (k) {
       var el = $(META_INPUTS[k]);
       if (!el) return;
       el.addEventListener('input', function () {
-        if (state.doc) { state.doc.meta = readForm(); schedulePreview(); }
+        if (state.doc) { state.doc.meta = readForm(); markEdited(); schedulePreview(); }
       });
       el.addEventListener('change', function () {
-        if (state.doc) { state.doc.meta = readForm(); schedulePreview(); }
+        if (state.doc) { state.doc.meta = readForm(); markEdited(); schedulePreview(); }
       });
     });
 
