@@ -4,9 +4,9 @@ PR #7(`fix/edu-official-symbols-qa`) 검증 리포트입니다. 이 문서는 `s
 
 | 항목 | 값 |
 |---|---|
-| 생성 시각 | 2026-12-12 21:01:04 KST |
-| 점검 항목 | 15 |
-| PASS / WARN / FAIL | 15 / 0 / 0 |
+| 생성 시각 | 2026-12-12 21:33:01 KST |
+| 점검 항목 | 18 |
+| PASS / WARN / FAIL | 18 / 0 / 0 |
 | 판정 | 통과 (FAIL 0) |
 | 소요 | 1.4초 |
 | 실행 명령 | `python3 scripts/verify_edu_symbols_qa.py --write-report docs/edu-qa-report-2026-12-12.md` |
@@ -28,9 +28,12 @@ PR #7(`fix/edu-official-symbols-qa`) 검증 리포트입니다. 이 문서는 `s
 | PASS | 캐시 버스팅(스크립트) | edu.html 3개 스크립트 모두 v=20261212-sym2 |
 | PASS | 캐시 버스팅(사진) | ASSET_V=20261212-sym2 · assetUrl() 적용 6곳 |
 | PASS | PPTX 법령 슬라이드 | 조문 4개는 2×2 배치(all.length === 4), 3개일 때만 slice(0, 3) 적용 |
-| PASS | 증거물 파일 | docs/qa-evidence-2026-12-12 7개 확인 (3.5MB) |
-| PASS | PPTX 법령 슬라이드 조문 카드 | regular-worker_L8_20261212-sym2.pptx — 네 조문 모두 표시(slide4.xml: 110→111→114→115) / 이미지 7개(최대 1600x640) |
-| PASS | PPTX 도해 이미지 | 가로 1600px 이상 PNG 7개(최대 1600x640) |
+| PASS | 증거물 파일 | docs/qa-evidence-2026-12-12 9개 모두 존재·비어 있지 않음 (4.3MB) |
+| PASS | PPTX 조문 순서(좌표 기준) | 조문 카드 슬라이드 2곳의 좌표 순서가 모두 오름차순: regular-worker slide4: 110→111→114→115 / cert-law1 slide4: 110→111→114→125 |
+| PASS | 역순 대조(좌표 순서 검사) | slide4 좌표를 뒤집은 변형본에서 FAIL 검출: 111→114→115→110 ≠ 110→111→114→115 |
+| PASS | PPTX 말줌임표(잘림) | 두 PPTX 슬라이드 텍스트 964개에서 `…`·`...` 0건 |
+| PASS | 말줌임표 검사 대조 | slide4에 `…`를 심은 변형본에서 1건 검출 |
+| PASS | 내장 GHS 해시 대조 | ppt/media/image-9-1.png = pptx_embedded_ghs_20261212-sym2.png (013d0d5ea095572c…, 1600x640) — PPTX 내장 PNG와 증거 PNG의 SHA-256 일치 |
 
 ## FAIL·WARN 상세
 
@@ -49,8 +52,12 @@ PR #7(`fix/edu-official-symbols-qa`) 검증 리포트입니다. 이 문서는 `s
 | 폭발성 사진 GHS02 캡션 | 8개 |
 | 스크립트 버전 | 20261212-sym2, 20261212-sym2, 20261212-sym2 |
 | ASSET_V / assetUrl() | 20261212-sym2 / 6곳 |
-| PPTX 슬라이드 | 17장 |
-| PPTX 삽입 PNG 최대 | 1600x640 |
+| PPTX 슬라이드 | regular-worker 17장, cert-law1 17장 |
+| PPTX 슬라이드 텍스트 | 964개 |
+| PPTX 말줄임표(잘림) | 0건 |
+| PPTX 내장 PNG | regular-worker 7개·최대 1600x640, cert-law1 PNG 없음 |
+| 내장 GHS SHA-256 | 013d0d5ea095572c973a825fcaafbad3456a240593cf75ab16b5d806bed29b25 |
+| 증거 GHS SHA-256 | 013d0d5ea095572c973a825fcaafbad3456a240593cf75ab16b5d806bed29b25 |
 
 ### 조문 카드 배열 순서 (원문 확인)
 
@@ -60,21 +67,35 @@ PR #7(`fix/edu-official-symbols-qa`) 검증 리포트입니다. 이 문서는 `s
 - `data/edu/pro/regular-supervisor.json 110→111→114→115`
 - `data/edu/pro/regular-worker.json 110→111→114→115`
 
-### PPTX 법령 슬라이드의 조문 순서 (pptx XML 직접 확인)
+### PPTX 조문 카드 순서 — 슬라이드 좌표(위→아래·왼→오른쪽) 기준
 
-- `ppt/slides/slide4.xml: 110→111→114→115`
+| 교안 | 슬라이드 | 카드 수 | 좌표 순서 | 판정 |
+|---|---|---|---|---|
+| `regular-worker_L8_20261212-sym2.pptx` | slide4 | 4 | 110 → 111 → 114 → 115 | PASS |
+| `cert-law1_L4_20261212-sym2.pptx` | slide4 | 4 | 110 → 111 → 114 → 125 | PASS |
+
+#### 음성(역순) 대조 — 좌표를 뒤집은 변형본
+
+- 변형: `slide4`의 첫 조문 카드를 가장 아래 줄로 이동
+- 변형본 좌표 순서: 111 → 114 → 115 → 110 (기대 110 → 111 → 114 → 115) → **FAIL 검출**
+
+#### 음성 대조 — 말줄임표를 심은 변형본
+
+- `slide4`에 `…` 1건 삽입 → 검출 1건
 
 ## 증거물 (저장소 커밋본)
 
 | 파일 | 크기 | SHA-256 |
 |---|---|---|
-| `docs/qa-evidence-2026-12-12/regular-worker_L8_20261212-sym2.pptx` | 2,034,215 B | `7067d75a616c5cff4e48d174e9f3df603db67ab88710f7dc603ebb810bbb297b` |
-| `docs/qa-evidence-2026-12-12/pptx_slide09_20261212-sym2.png` | 174,668 B | `0906e137bc88aac9d1cfaf8f8a8a57c82ad69a3f794ed674c5254c49601aefb2` |
-| `docs/qa-evidence-2026-12-12/pptx_embedded_ghs_20261212-sym2.png` | 167,702 B | `ece620a1575edaa657d408d4322b49a9d79ce8eb37e95d618798113d4ca77691` |
-| `docs/qa-evidence-2026-12-12/pptx_slide04_law4cards.png` | 179,102 B | `a4863643cbb654dff405d0053276e571e4d6354099e19432b953c11ad11dcc12` |
-| `docs/qa-evidence-2026-12-12/pptx_certlaw1_l4_s2_4cards.png` | 179,941 B | `1168486a4a5238cc01a0c949fe33b8b55d9ccf264eb652bd55040d5f7167b961` |
+| `docs/qa-evidence-2026-12-12/regular-worker_L8_20261212-sym2.pptx` | 1,812,146 B | `d261a2509b5fc5821968280207ae6b31be7efb7ee9463da17a4f2b0a4ef5306e` |
+| `docs/qa-evidence-2026-12-12/cert-law1_L4_20261212-sym2.pptx` | 1,135,362 B | `4d2627be189422afc9bf0015ae08db65ad84b6ac10f021a7452fe8de01ec1250` |
+| `docs/qa-evidence-2026-12-12/pptx_slide09_20261212-sym2.png` | 168,548 B | `d9497ee712cb73ad2e9ae70911d0f40069820010b0576efedd969fd4d926db15` |
+| `docs/qa-evidence-2026-12-12/pptx_embedded_ghs_20261212-sym2.png` | 130,699 B | `013d0d5ea095572c973a825fcaafbad3456a240593cf75ab16b5d806bed29b25` |
+| `docs/qa-evidence-2026-12-12/pptx_slide04_law4cards.png` | 183,150 B | `a885f8d0be853eb29dc309580f21eefe4ed60b74d6e71777d34bc0de9e968fd2` |
+| `docs/qa-evidence-2026-12-12/pptx_certlaw1_l4_s2_4cards.png` | 186,954 B | `1baa89c6a9573fd7b5a74b35b82c494b73cec630132793b881ec678319ab0b92` |
 | `docs/qa-evidence-2026-12-12/explosive_l9_s4_20261212-sym2.png` | 621,983 B | `b801fd07ea8ba622fc9728b2fde478d714d9643911ed2ee835a6b5b2206418fd` |
 | `docs/qa-evidence-2026-12-12/rw_l8_s2_law_20261212-sym2.png` | 282,212 B | `4632d2c7da376b13f6f15cac7a12aac7b1c0a1cbda530a6d9ab9209cdc4de4ae` |
+| `docs/qa-evidence-2026-12-12/README.md` | 4,274 B | `d6eaebe840882ef86fc7d9a056bb214783ad97cea2617f0ef83faa9b1a1b3d45` |
 
 ## 점검 규칙
 
@@ -84,7 +105,11 @@ PR #7(`fix/edu-official-symbols-qa`) 검증 리포트입니다. 이 문서는 `s
 - **사진 일치**: `explosive.webp`를 쓰는 슬라이드의 캡션·포인트·나레이션에 사진에 없는 설비(반응기·칼럼·압력계·게이지 등)가 남아 있으면 오류.
 - **조문 카드 순서**: `cite` 목록이 2개 이상인 조문 카드 배열 중 MSDS 조문 110·111이 함께 있는 것(법령 슬라이드)만 대상으로, 조문 번호가 오름차순인지 확인합니다(110→111→114→115). 비상조치·보건조치처럼 114 한 장만 섞인 슬라이드는 대상이 아닙니다.
 - **캐시 버스팅**: `edu.html`의 세 스크립트 버전 쿼리 일치와 `js/edu.js`의 `ASSET_V`/`assetUrl()` 적용.
-- **PPTX**: 소스에 `all.length === 4`(2×2 배치)가 있는지, 커밋된 `.pptx`의 한 슬라이드에 §110·§111·§114·§115가 모두 있고 문서 순서대로인지, 가로 1600px 이상 PNG가 삽입됐는지.
+- **PPTX 레이아웃**: 소스에 `all.length === 4`(2×2 배치)가 있는지, 커밋된 `.pptx`의 법령 슬라이드에 §110·§111·§114·§115(법령 과정은 §125)가 모두 있는지.
+- **PPTX 조문 순서(좌표 기준)**: 슬라이드 XML에서 법령명으로 시작하는 조문 인용 도형만 골라 <a:off x=… y=…> 좌표를 읽고, **위→아래·같은 줄이면 왼→오른쪽** 순서로 조문 번호를 나열해 오름차순인지 확인합니다. 문자열 등장 순서(XML 생성 순서)는 보지 않습니다. 좌표를 뒤집은 변형본을 그 자리에서 만들어 **FAIL이 나오는지도 매 실행마다 대조**합니다(음성 대조).
+- **PPTX 말줄임표**: 두 PPTX의 모든 슬라이드 `<a:t>` 텍스트에서 `…`·`...`를 찾아 0건일 때만 PASS. `…`를 심은 변형본을 만들어 검출되는지도 함께 대조합니다.
+- **내장 GHS 해시**: `ppt/slides/slide9.xml`의 관계(rels)가 가리키는 `ppt/media/*.png`의 SHA-256이 증거 PNG(`pptx_embedded_ghs_20261212-sym2.png`)와 **정확히 같은지** 대조합니다.
+- **증거물 9개**: `docs/qa-evidence-2026-12-12/`의 9개 파일(PPTX 2·PNG 6·README 1) 존재·0바이트 아님·SHA-256을 검사합니다.
 
 ## 재현
 

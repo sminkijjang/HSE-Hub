@@ -11,8 +11,10 @@
   6. GHS 9대 그림문자    GHS01~GHS09 도안·각주 조문 구분
   7. 캐시 버스팅         edu.html 스크립트 버전 + js/edu.js ASSET_V
   8. PPTX 법령 레이아웃  조문 4개가 잘리지 않고 모두 배치되는지
-  9. 조문 카드 순서      제110조 → 제111조 → 제114조 → 제115조
- 10. PPTX 증거물         docs/qa-evidence-* 파일·슬라이드 조문 순서·삽입 이미지
+  9. 조문 카드 순서      제110조 → 제111조 → 제114조 → 제115조(JSON)
+ 10. PPTX 조문 순서      실제 도형 좌표(위→아래·왼→오른쪽) 순서로 조문 순서 검사 + 역순 음성 대조
+ 11. PPTX 말줄임표      생성된 슬라이드 텍스트에 `…`/`...` 로 잘린 곳이 0건인지
+ 12. PPTX 증거물        증거 파일 9개(크기·SHA-256) + 자격 PPTX·내장 GHS PNG 해시 대조
 
 사용법
   python3 scripts/verify_edu_symbols_qa.py
@@ -31,8 +33,11 @@ import platform
 import re
 import struct
 import sys
+import tempfile
+import xml.etree.ElementTree as ET
 import zipfile
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 FAIL = 'FAIL'
 WARN = 'WARN'
@@ -41,17 +46,40 @@ PASS = 'PASS'
 # 조문 카드 순서 기준(MSDS 법령 슬라이드)
 MSDS_ORDER = [110, 111, 114, 115]
 
-# 증거물 폴더(저장소 안에 커밋되는 경로)
+# 증거물 폴더(저장소 안에 커밋되는 경로) — 이 폴더의 파일 9개를 전수 검사한다.
 EVIDENCE_DIR = 'docs/qa-evidence-2026-12-12'
 EVIDENCE_REQUIRED = [
     'regular-worker_L8_20261212-sym2.pptx',
+    'cert-law1_L4_20261212-sym2.pptx',
     'pptx_slide09_20261212-sym2.png',
     'pptx_embedded_ghs_20261212-sym2.png',
     'pptx_slide04_law4cards.png',
     'pptx_certlaw1_l4_s2_4cards.png',
     'explosive_l9_s4_20261212-sym2.png',
     'rw_l8_s2_law_20261212-sym2.png',
+    'README.md',
 ]
+# 증거 PPTX 두 개 — 존재·크기·해시뿐 아니라 슬라이드 조문 좌표 순서·말줌임표까지 검사한다.
+PPTX_DECKS = [
+    'regular-worker_L8_20261212-sym2.pptx',
+    'cert-law1_L4_20261212-sym2.pptx',
+]
+# 도해 슬라이드(9번째)에 삽입된 GHS PNG — 증거 PNG와 해시가 같아야 한다.
+GHS_SLIDE = 'ppt/slides/slide9.xml'
+GHS_EVIDENCE = 'pptx_embedded_ghs_20261212-sym2.png'
+
+NS = {
+    'p': 'http://schemas.openxmlformats.org/presentationml/2006/main',
+    'a': 'http://schemas.openxmlformats.org/drawingml/2006/main',
+    'r': 'http://schemas.openxmlformats.org/officeDocument/2006/relationships',
+}
+EMU_IN = 914400.0
+ELLIPSIS_RE = re.compile(r'…|\.\.\.')
+# 조문 카드의 인용 줄 — 법령명으로 시작하고 한 조문만 적은 짧은 도형만 카드로 본다.
+# (“현장 적용 · … 제170조 …” 같은 본문 도형이나, 서로 다른 법령을 나란히 적은 기준표는 제외)
+CITE_RE = re.compile(r'^(산업안전보건법|산업안전보건기준에\s*관한\s*규칙|안전보건규칙|시행규칙|산업안전보건법\s*시행규칙)')
+CITE_MAX = 44
+MSDS_ARTICLES = {110, 111, 114, 115, 125}
 
 ARTICLE_RE = re.compile(r'제\s*(\d{2,4})\s*조|§\s*(\d{2,4})')
 
@@ -124,6 +152,103 @@ def doc_texts(xml):
                  .replace('&quot;', '"').replace('&apos;', "'")
                  .replace('&amp;', '&'))
     return [unescape(t) for t in re.findall(r'<a:t>(.*?)</a:t>', xml, re.S)]
+
+
+def slide_shapes(xml_bytes):
+    """슬라이드 XML → [{'x','y','w','h','text'}]. 위치는 인치(Inch) 단위.
+
+    PPTX의 문자열 등장 순서는 도형 생성 순서일 뿐 화면 위치와 다르다.
+    (조문 카드가 110→111→114→115 순서로 화면에 놓여도 XML은 다른 순서일 수 있다)
+    그래서 조문 순서는 반드시 <a:off x=… y=…> 좌표로 판정한다.
+    """
+    out = []
+    root = ET.fromstring(xml_bytes)
+    for sp in root.iter('{%s}sp' % NS['p']):
+        off = sp.find('p:spPr/a:xfrm/a:off', NS)
+        ext = sp.find('p:spPr/a:xfrm/a:ext', NS)
+        if off is None:
+            continue
+        txt = ' '.join((t.text or '') for t in sp.iter('{%s}t' % NS['a']))
+        if not txt.strip():
+            continue
+        out.append({
+            'x': float(off.get('x', 0)) / EMU_IN,
+            'y': float(off.get('y', 0)) / EMU_IN,
+            'w': (float(ext.get('cx', 0)) / EMU_IN) if ext is not None else 0.0,
+            'h': (float(ext.get('cy', 0)) / EMU_IN) if ext is not None else 0.0,
+            'text': txt.strip(),
+        })
+    return out
+
+
+def article_shape_positions(xml_bytes):
+    """조문 번호를 하나만 적은 도형만 골라 (y, x, 조문, 텍스트)로 돌려준다.
+
+    제목처럼 여러 조문을 나열한 도형(‘§110·§111·§114·§125’)은 카드가 아니므로 제외한다.
+    """
+    out = []
+    for sh in slide_shapes(xml_bytes):
+        txt = ' '.join(sh['text'].split())
+        nums = sorted(set(article_numbers(txt)))
+        if len(nums) != 1:
+            continue
+        if sh['y'] < 0.60 or sh['y'] > 5.35:      # 헤더·푸터 영역 제외
+            continue
+        if len(txt) > CITE_MAX or not CITE_RE.match(txt):
+            continue                              # 조문 카드의 인용 줄만 대상
+        out.append((sh['y'], sh['x'], nums[0], txt[:48]))
+    return out
+
+
+def reading_order(positions, row_tol=0.12):
+    """위→아래, 같은 줄이면 왼→오른쪽 순서로 조문 번호를 나열한다(중복 제거)."""
+    rows = []
+    for y, x, n, _ in sorted(positions, key=lambda p: (p[0], p[1])):
+        if rows and abs(rows[-1][0] - y) <= row_tol:
+            rows[-1][1].append((x, n))
+        else:
+            rows.append([y, [(x, n)]])
+    seq = []
+    for _, items in rows:
+        seq.extend(n for _, n in sorted(items, key=lambda p: p[0]))
+    seen, out = set(), []
+    for n in seq:
+        if n not in seen:
+            seen.add(n)
+            out.append(n)
+    return out
+
+
+def deck_slides(zf):
+    names = [n for n in zf.namelist() if re.match(r'ppt/slides/slide\d+\.xml$', n)]
+    return sorted(names, key=lambda n: int(re.search(r'slide(\d+)\.xml', n).group(1)))
+
+
+def scan_ellipsis(zf):
+    """슬라이드 텍스트에서 `…`·`...` 로 잘린 곳을 (슬라이드, 텍스트)로 돌려준다."""
+    hits = []
+    for name in deck_slides(zf):
+        xml = zf.read(name).decode('utf-8', 'ignore')
+        for t in doc_texts(xml):
+            if ELLIPSIS_RE.search(t):
+                hits.append((name, t.strip()))
+    return hits
+
+
+def deck_article_orders(zf):
+    """[(슬라이드, 좌표 순서, 도형 수)] — 조문 카드가 2개 이상인 슬라이드만."""
+    out = []
+    for name in deck_slides(zf):
+        pos = article_shape_positions(zf.read(name))
+        if len(pos) < 2:
+            continue
+        order = reading_order(pos)
+        if len(order) < 2:
+            continue
+        if not set(order) <= MSDS_ARTICLES:
+            continue                              # MSDS 조문 카드 슬라이드만(기준표·설비표 제외)
+        out.append((name, order, len(pos)))
+    return out
 
 
 class Checker:
@@ -413,82 +538,239 @@ class Checker:
         elif not checked:
             self.add(WARN, '조문 카드 순서(제110→111→114→115)', 'MSDS 조문 카드 배열을 찾지 못함')
 
-    # --------------------------------------------------- 10. PPTX 증거물
+    # ------------------------------------------- 10. 증거물 9개(크기·SHA-256)
     def check_evidence(self):
         d = self.path(EVIDENCE_DIR)
         have = []
         for name in EVIDENCE_REQUIRED:
             p = os.path.join(d, name)
-            if os.path.exists(p):
-                have.append((name, os.path.getsize(p), sha256_of(p)))
-            else:
+            if not os.path.exists(p):
                 self.add(FAIL, '증거물 누락', '%s/%s' % (EVIDENCE_DIR, name))
+                continue
+            size = os.path.getsize(p)
+            if size == 0:
+                self.add(FAIL, '증거물 빈 파일', '%s/%s' % (EVIDENCE_DIR, name))
+                continue
+            have.append((name, size, sha256_of(p)))
         self.metrics['evidence'] = have
         if len(have) == len(EVIDENCE_REQUIRED):
             self.add(PASS, '증거물 파일',
-                     '%s %d개 확인 (%.1fMB)'
+                     '%s %d개 모두 존재·비어 있지 않음 (%.1fMB)'
                      % (EVIDENCE_DIR, len(have), sum(h[1] for h in have) / 1048576.0))
 
-        pptx_path = os.path.join(d, EVIDENCE_REQUIRED[0])
-        if not os.path.exists(pptx_path):
-            return
-        try:
-            zf = zipfile.ZipFile(pptx_path)
-        except Exception as e:  # noqa: BLE001
-            self.add(FAIL, 'PPTX 증거물', '열기 실패: %s' % e)
-            return
+    # ---------------------------- 11. PPTX 슬라이드 조문 순서(좌표 기준)
+    def check_pptx_order(self):
+        """슬라이드 XML의 문자열 순서가 아니라 도형 좌표(위→아래·왼→오른쪽)로 조문 순서를 본다."""
+        checked, bad, detail = 0, 0, []
+        for deck in PPTX_DECKS:
+            p = os.path.join(self.path(EVIDENCE_DIR), deck)
+            if not os.path.exists(p):
+                continue
+            try:
+                zf = zipfile.ZipFile(p)
+            except Exception as e:  # noqa: BLE001
+                self.add(FAIL, 'PPTX 조문 순서(좌표)', '%s 열기 실패: %s' % (deck, e))
+                continue
+            pngs = []
+            for n in zf.namelist():
+                if n.startswith('ppt/media/') and n.lower().endswith('.png'):
+                    sz = png_size(zf.read(n))
+                    if sz:
+                        pngs.append(sz)
+            self.metrics.setdefault('pptx_decks', []).append({
+                'deck': deck, 'slides': len(deck_slides(zf)), 'media_png': len(pngs),
+                'max_png': max(pngs, key=lambda x: x[0]) if pngs else None})
+            for name, order, n in deck_article_orders(zf):
+                checked += 1
+                expected = sorted(order)
+                ok = order == expected
+                detail.append({'deck': deck, 'slide': name, 'order': order,
+                               'expected': expected, 'cards': n, 'ok': ok})
+                if not ok:
+                    bad += 1
+                    self.add(FAIL, 'PPTX 조문 순서(좌표)',
+                             '%s %s: 좌표 순서 %s ≠ 오름차순 %s'
+                             % (deck, name, '→'.join(str(x) for x in order),
+                                '→'.join(str(x) for x in expected)))
+        self.metrics['pptx_order'] = detail
+        if checked and not bad:
+            self.add(PASS, 'PPTX 조문 순서(좌표 기준)',
+                     '조문 카드 슬라이드 %d곳의 좌표 순서가 모두 오름차순: %s'
+                     % (checked, ' / '.join('%s %s: %s' % (d['deck'].split('_')[0], Path(d['slide']).stem,
+                                                          '→'.join(str(x) for x in d['order']))
+                                            for d in detail)))
+        elif not checked:
+            self.add(FAIL, 'PPTX 조문 순서(좌표 기준)', '조문 카드 슬라이드를 찾지 못함')
 
-        slides = sorted((n for n in zf.namelist() if re.match(r'ppt/slides/slide\d+\.xml$', n)),
-                        key=lambda n: int(re.search(r'slide(\d+)\.xml', n).group(1)))
-        # 법령 슬라이드는 §110·§111·§114·§115 네 조문을 모두 담고 있어야 한다.
-        # (§110·§115만 인용하는 도해·기술 슬라이드와 구분하기 위해 3개 이상일 때만 본다.)
-        law_slides = []
-        for name in slides:
-            txt = ' '.join(doc_texts(zf.read(name).decode('utf-8', 'ignore')))
-            pos = {}
-            for n in MSDS_ORDER:
-                for pat in ('제%d조' % n, '§%d' % n):
-                    i = txt.find(pat)
-                    if i >= 0:
-                        pos[n] = i
+    # ------------------------------------- 12. 좌표 순서 검사의 음성(역순) 대조
+    def check_order_control(self):
+        """좌표를 뒤집은 변형본을 만들어 검사가 정말 FAIL을 내는지 확인한다(검사 자체의 검증)."""
+        src = os.path.join(self.path(EVIDENCE_DIR), PPTX_DECKS[0])
+        if not os.path.exists(src):
+            self.add(FAIL, '역순 대조', '%s 없음' % PPTX_DECKS[0])
+            return
+        with tempfile.TemporaryDirectory() as td:
+            dst = os.path.join(td, 'reversed.pptx')
+            target = self._reverse_article_slide(src, dst)
+            if not target:
+                self.add(FAIL, '역순 대조', '조문 카드 슬라이드를 변형하지 못함')
+                return
+            zf = zipfile.ZipFile(dst)
+            order = reading_order(article_shape_positions(zf.read(target)))
+            expected = sorted(order)
+            self.metrics['reverse_control'] = {
+                'slide': target, 'mutated_order': order, 'expected': expected,
+                'detected': order != expected}
+            if order != expected:
+                self.add(PASS, '역순 대조(좌표 순서 검사)',
+                         '%s 좌표를 뒤집은 변형본에서 FAIL 검출: %s ≠ %s'
+                         % (Path(target).stem, '→'.join(str(x) for x in order),
+                            '→'.join(str(x) for x in expected)))
+            else:
+                self.add(FAIL, '역순 대조(좌표 순서 검사)',
+                         '좌표를 뒤집었는데도 검사가 통과함(검사가 작동하지 않음): %s'
+                         % '→'.join(str(x) for x in order))
+
+    @staticmethod
+    def _reverse_article_slide(src, dst):
+        """조문 카드가 2개 이상인 첫 슬라이드에서, 첫 카드의 y를 맨 아래로 옮긴 사본을 만든다."""
+        zin = zipfile.ZipFile(src)
+        target = None
+        for name, order, _ in deck_article_orders(zin):
+            target = name
+            break
+        if not target:
+            return None
+        zout = zipfile.ZipFile(dst, 'w', zipfile.ZIP_DEFLATED)
+        for item in zin.infolist():
+            data = zin.read(item.filename)
+            if item.filename == target:
+                root = ET.fromstring(data)
+                offs, ys = [], []
+                for sp in root.iter('{%s}sp' % NS['p']):
+                    off = sp.find('p:spPr/a:xfrm/a:off', NS)
+                    if off is None:
+                        continue
+                    txt = ' '.join((t.text or '') for t in sp.iter('{%s}t' % NS['a']))
+                    nums = sorted(set(article_numbers(txt)))
+                    if len(nums) != 1 or float(off.get('y', 0)) / EMU_IN <= 0.60:
+                        continue
+                    offs.append(off)
+                    ys.append(float(off.get('y', 0)))
+                if len(offs) < 2:
+                    return None
+                # 첫 번째 카드를 가장 아래 줄로 내린다 → 좌표 순서가 역순이 된다.
+                offs[0].set('y', str(int(max(ys) + 0.60 * EMU_IN)))
+                data = ET.tostring(root, encoding='utf-8', xml_declaration=True)
+            zout.writestr(item, data)
+        zout.close()
+        return target
+
+    # ------------------------------------------- 13. PPTX 말줌임표(잘림) 검사
+    def check_pptx_ellipsis(self):
+        total, detail = 0, []
+        for deck in PPTX_DECKS:
+            p = os.path.join(self.path(EVIDENCE_DIR), deck)
+            if not os.path.exists(p):
+                continue
+            zf = zipfile.ZipFile(p)
+            hits = scan_ellipsis(zf)
+            total += len(hits)
+            self.metrics.setdefault('pptx_texts', 0)
+            for name in deck_slides(zf):
+                self.metrics['pptx_texts'] += len(doc_texts(zf.read(name).decode('utf-8', 'ignore')))
+            for name, txt in hits:
+                detail.append('%s %s: %s' % (deck, Path(name).stem, txt[:70]))
+                self.add(FAIL, 'PPTX 말줌임표(잘림)', '%s %s: %s' % (deck, Path(name).stem, txt[:120]))
+        self.metrics['pptx_ellipsis'] = detail
+        if not total:
+            self.add(PASS, 'PPTX 말줌임표(잘림)',
+                     '두 PPTX 슬라이드 텍스트 %d개에서 `…`·`...` 0건'
+                     % self.metrics.get('pptx_texts', 0))
+        # 검사기 자체 대조 — 말줌임표를 심은 변형본을 잡는지
+        self._ellipsis_control()
+
+    def _ellipsis_control(self):
+        src = os.path.join(self.path(EVIDENCE_DIR), PPTX_DECKS[0])
+        if not os.path.exists(src):
+            return
+        with tempfile.TemporaryDirectory() as td:
+            dst = os.path.join(td, 'ellipsis.pptx')
+            target = self._inject_ellipsis(src, dst)
+            if not target:
+                self.add(FAIL, '말줌임표 검사 대조', '변형본을 만들지 못함')
+                return
+            hits = scan_ellipsis(zipfile.ZipFile(dst))
+            self.metrics['ellipsis_control'] = {'slide': target, 'detected': len(hits)}
+            if hits:
+                self.add(PASS, '말줌임표 검사 대조',
+                         '%s에 `…`를 심은 변형본에서 %d건 검출'
+                         % (Path(target).stem, len(hits)))
+            else:
+                self.add(FAIL, '말줌임표 검사 대조', '`…`를 심었는데 검출하지 못함')
+
+    @staticmethod
+    def _inject_ellipsis(src, dst):
+        zin = zipfile.ZipFile(src)
+        target = deck_slides(zin)[3] if len(deck_slides(zin)) > 3 else deck_slides(zin)[0]
+        zout = zipfile.ZipFile(dst, 'w', zipfile.ZIP_DEFLATED)
+        for item in zin.infolist():
+            data = zin.read(item.filename)
+            if item.filename == target:
+                xml = data.decode('utf-8')
+                m = re.search(r'<a:t>(.*?)</a:t>', xml, re.S)
+                if m and m.group(1).strip():
+                    cut = m.group(1)[:max(1, len(m.group(1)) // 2)] + '…'
+                    xml = xml[:m.start(1)] + cut + xml[m.end(1):]
+                data = xml.encode('utf-8')
+            zout.writestr(item, data)
+        zout.close()
+        return target
+
+    # ------------------------------------ 14. 내장 GHS PNG ↔ 증거 PNG 해시 대조
+    def check_embedded_ghs(self):
+        deck = os.path.join(self.path(EVIDENCE_DIR), PPTX_DECKS[0])
+        ev = os.path.join(self.path(EVIDENCE_DIR), GHS_EVIDENCE)
+        if not (os.path.exists(deck) and os.path.exists(ev)):
+            self.add(FAIL, '내장 GHS 해시 대조', 'PPTX 또는 증거 PNG 없음')
+            return
+        zf = zipfile.ZipFile(deck)
+        rels_name = 'ppt/slides/_rels/%s.rels' % Path(GHS_SLIDE).name
+        media = None
+        if rels_name in zf.namelist():
+            rels = zf.read(rels_name).decode('utf-8')
+            for m in re.finditer(r'Target="\.\./media/([^"]+)"', rels):
+                cand = 'ppt/media/' + m.group(1)
+                if cand in zf.namelist():
+                    media = cand
+                    break
+        ev_hash = sha256_of(ev)
+        ev_size = png_size(open(ev, 'rb').read())
+        if not media:
+            # 관계 파일이 없으면 1600px 이상 PNG 중 해시가 같은 것을 찾는다
+            for n in zf.namelist():
+                if n.startswith('ppt/media/') and n.lower().endswith('.png'):
+                    if hashlib.sha256(zf.read(n)).hexdigest() == ev_hash:
+                        media = n
                         break
-            if len(pos) >= 3:
-                law_slides.append((name, [n for n in MSDS_ORDER if n in pos]))
-
-        full = [x for x in law_slides if len(x[1]) == len(MSDS_ORDER)]
-        for name, order in full:
-            if order != MSDS_ORDER:
-                self.add(FAIL, 'PPTX 조문 순서',
-                         '%s: %s (기대 110→111→114→115)' % (name, '→'.join(str(n) for n in order)))
-
-        sizes = []
-        for n in zf.namelist():
-            if n.startswith('ppt/media/') and n.lower().endswith('.png'):
-                size = png_size(zf.read(n))
-                if size:
-                    sizes.append(size)
-        big = [s for s in sizes if s[0] >= 1600]
-        self.metrics['pptx_slides'] = len(slides)
-        self.metrics['pptx_law_slides'] = ['%s: %s' % (n, '→'.join(str(x) for x in o))
-                                           for n, o in law_slides]
-        self.metrics['pptx_png_max'] = max(sizes, key=lambda s: s[0]) if sizes else None
-        if full:
-            self.add(PASS, 'PPTX 법령 슬라이드 조문 카드',
-                     '%s — 네 조문 모두 표시(%s) / 이미지 %d개(최대 %s)'
-                     % (os.path.basename(EVIDENCE_REQUIRED[0]),
-                        ' · '.join('%s: %s' % (os.path.basename(n), '→'.join(str(x) for x in o))
-                                   for n, o in full),
-                        len(sizes),
-                        ('%dx%d' % self.metrics['pptx_png_max']) if sizes else '-'))
+        if not media:
+            self.add(FAIL, '내장 GHS 해시 대조', '%s에 연결된 이미지 없음' % GHS_SLIDE)
+            return
+        blob = zf.read(media)
+        emb_hash = hashlib.sha256(blob).hexdigest()
+        emb_size = png_size(blob)
+        self.metrics['ghs_hash'] = {'media': media, 'embedded': emb_hash,
+                                    'evidence': ev_hash, 'embedded_px': emb_size,
+                                    'evidence_px': ev_size}
+        if emb_hash == ev_hash:
+            self.add(PASS, '내장 GHS 해시 대조',
+                     '%s = %s (%s, %dx%d) — PPTX 내장 PNG와 증거 PNG의 SHA-256 일치'
+                     % (media, GHS_EVIDENCE, emb_hash[:16] + '…',
+                        *(emb_size or (0, 0))))
         else:
-            self.add(FAIL, 'PPTX 법령 슬라이드 조문 카드',
-                     '§110·§111·§114·§115를 모두 담은 슬라이드를 찾지 못함(§111 누락 의심)')
-        if big:
-            self.add(PASS, 'PPTX 도해 이미지', '가로 1600px 이상 PNG %d개(최대 %dx%d)'
-                     % (len(big), *max(big, key=lambda s: s[0])))
-        elif sizes:
-            self.add(WARN, 'PPTX 도해 이미지', '가로 1600px 이상 PNG 없음(최대 %dx%d)'
-                     % max(sizes, key=lambda s: s[0]))
+            self.add(FAIL, '내장 GHS 해시 대조',
+                     '%s 해시 %s ≠ %s 해시 %s' % (media, emb_hash[:16], GHS_EVIDENCE, ev_hash[:16]))
+
 
     # ------------------------------------------------------------ 보조 순회
     def article_card_lists(self, node, path=''):
@@ -557,6 +839,10 @@ class Checker:
         self.check_cache()
         self.check_ppt_law_layout()
         self.check_evidence()
+        self.check_pptx_order()
+        self.check_order_control()
+        self.check_pptx_ellipsis()
+        self.check_embedded_ghs()
         return self.counts[FAIL] == 0
 
     def print_summary(self, out=sys.stdout):
@@ -638,8 +924,16 @@ class Checker:
             ('폭발성 사진 GHS02 캡션', '%s개' % m.get('explosive_captions', '-')),
             ('스크립트 버전', ', '.join(m.get('script_versions') or []) or '-'),
             ('ASSET_V / assetUrl()', '%s / %s곳' % (m.get('asset_v') or '-', m.get('asset_url_uses', '-'))),
-            ('PPTX 슬라이드', '%s장' % m.get('pptx_slides', '-')),
-            ('PPTX 삽입 PNG 최대', ('%dx%d' % m['pptx_png_max']) if m.get('pptx_png_max') else '-'),
+            ('PPTX 슬라이드', ', '.join('%s %s장' % (d['deck'].split('_')[0], d['slides'])
+                                        for d in (m.get('pptx_decks') or [])) or '-'),
+            ('PPTX 슬라이드 텍스트', '%s개' % m.get('pptx_texts', '-')),
+            ('PPTX 말줄임표(잘림)', '%s건' % len(m.get('pptx_ellipsis') or [])),
+            ('PPTX 내장 PNG', ', '.join('%s %s' % (d['deck'].split('_')[0],
+                                                 ('%d개·최대 %dx%d' % (d['media_png'], *d['max_png']))
+                                                 if d.get('max_png') else 'PNG 없음')
+                                      for d in (m.get('pptx_decks') or [])) or '-'),
+            ('내장 GHS SHA-256', (m.get('ghs_hash') or {}).get('embedded', '-')),
+            ('증거 GHS SHA-256', (m.get('ghs_hash') or {}).get('evidence', '-')),
         ]
         for k, v in pairs:
             A('| %s | %s |' % (k, v))
@@ -651,11 +945,32 @@ class Checker:
             for d in m['article_card_lists']:
                 A('- `%s`' % d)
             A('')
-        if m.get('pptx_law_slides'):
-            A('### PPTX 법령 슬라이드의 조문 순서 (pptx XML 직접 확인)')
+        if m.get('pptx_order'):
+            A('### PPTX 조문 카드 순서 — 슬라이드 좌표(위→아래·왼→오른쪽) 기준')
             A('')
-            for d in m['pptx_law_slides']:
-                A('- `%s`' % d)
+            A('| 교안 | 슬라이드 | 카드 수 | 좌표 순서 | 판정 |')
+            A('|---|---|---|---|---|')
+            for d in m['pptx_order']:
+                A('| `%s` | %s | %d | %s | %s |'
+                  % (d['deck'], Path(d['slide']).stem, d['cards'],
+                     ' → '.join(str(x) for x in d['order']),
+                     'PASS' if d['ok'] else 'FAIL'))
+            A('')
+        if m.get('reverse_control'):
+            rc = m['reverse_control']
+            A('#### 음성(역순) 대조 — 좌표를 뒤집은 변형본')
+            A('')
+            A('- 변형: `%s`의 첫 조문 카드를 가장 아래 줄로 이동' % Path(rc['slide']).stem)
+            A('- 변형본 좌표 순서: %s (기대 %s) → **%s**'
+              % (' → '.join(str(x) for x in rc['mutated_order']),
+                 ' → '.join(str(x) for x in rc['expected']),
+                 'FAIL 검출' if rc['detected'] else '검출 실패'))
+            A('')
+        if m.get('ellipsis_control'):
+            ec = m['ellipsis_control']
+            A('#### 음성 대조 — 말줄임표를 심은 변형본')
+            A('')
+            A('- `%s`에 `…` 1건 삽입 → 검출 %d건' % (Path(ec['slide']).stem, ec['detected']))
             A('')
 
         A('## 증거물 (저장소 커밋본)')
@@ -683,8 +998,17 @@ class Checker:
           '(법령 슬라이드)만 대상으로, 조문 번호가 오름차순인지 확인합니다(110→111→114→115). '
           '비상조치·보건조치처럼 114 한 장만 섞인 슬라이드는 대상이 아닙니다.')
         A('- **캐시 버스팅**: `edu.html`의 세 스크립트 버전 쿼리 일치와 `js/edu.js`의 `ASSET_V`/`assetUrl()` 적용.')
-        A('- **PPTX**: 소스에 `all.length === 4`(2×2 배치)가 있는지, 커밋된 `.pptx`의 한 슬라이드에 '
-          '§110·§111·§114·§115가 모두 있고 문서 순서대로인지, 가로 1600px 이상 PNG가 삽입됐는지.')
+        A('- **PPTX 레이아웃**: 소스에 `all.length === 4`(2×2 배치)가 있는지, 커밋된 `.pptx`의 법령 슬라이드에 '
+          '§110·§111·§114·§115(법령 과정은 §125)가 모두 있는지.')
+        A('- **PPTX 조문 순서(좌표 기준)**: 슬라이드 XML에서 법령명으로 시작하는 조문 인용 도형만 골라 '
+          '<a:off x=… y=…> 좌표를 읽고, **위→아래·같은 줄이면 왼→오른쪽** 순서로 조문 번호를 나열해 '
+          '오름차순인지 확인합니다. 문자열 등장 순서(XML 생성 순서)는 보지 않습니다. '
+          '좌표를 뒤집은 변형본을 그 자리에서 만들어 **FAIL이 나오는지도 매 실행마다 대조**합니다(음성 대조).')
+        A('- **PPTX 말줄임표**: 두 PPTX의 모든 슬라이드 `<a:t>` 텍스트에서 `…`·`...`를 찾아 0건일 때만 PASS. '
+          '`…`를 심은 변형본을 만들어 검출되는지도 함께 대조합니다.')
+        A('- **내장 GHS 해시**: `ppt/slides/slide9.xml`의 관계(rels)가 가리키는 `ppt/media/*.png`의 SHA-256이 '
+          '증거 PNG(`pptx_embedded_ghs_20261212-sym2.png`)와 **정확히 같은지** 대조합니다.')
+        A('- **증거물 9개**: `docs/qa-evidence-2026-12-12/`의 9개 파일(PPTX 2·PNG 6·README 1) 존재·0바이트 아님·SHA-256을 검사합니다.')
         A('')
 
         A('## 재현')
