@@ -5,7 +5,7 @@
 - **현재 산출물**: 제1교시 15장(+표지·교시구분 = PPTX 17장). 4·7·12장에 **사실적 AI 생성 사진 3장**(16:9 WebP) 적용, 캡션 `(교육용 이미지 · AI 생성)` 3/3.
 - 커밋: rev.7 코드·데이터 `d3d03a1` · rev.7.1 메타 정정 `575c246` · 이 문서와 증거는 같은 커밋(§9.2)
 - 기준: `origin/main` `19a4234` 위 rebase 상태
-- 검증 증거: `docs/qa-evidence-onboarding-2026-12-13/` — **파일 177개 / 30,799,284 bytes(29.4MB)**, 목록·해시는 `MANIFEST.json`(`MANIFEST.json` 자신 제외)
+- 검증 증거: `docs/qa-evidence-onboarding-2026-12-13/` — **파일 177개 / 30,799,304 bytes(29.4MB)**, 목록·해시는 `MANIFEST.json`(`MANIFEST.json` 자신 제외)
 
 > **보류 상태**: `main` 병합·Production 배포·제2~8교시 확대는 하지 않았습니다(Draft #9 유지). 검토자는 **`미지정`**이며, 검토자 지정과 사용자 최종 승인이 있기 전까지 병합·배포·확대를 하지 않습니다. PR #8 작업 폴더 `tmp/hse-hub-pr8-rebase`는 건드리지 않았습니다.
 
@@ -242,9 +242,10 @@ rev.4에서 rev.7까지 여러 번 바뀌면서 이 보고서에 **이전 리비
 | `pptx_render` | 17 | p01~p17 |
 | `regression` | 92 | 웹 회귀 캡처 67 + PPTX 회귀 렌더 20 + JSON 2 + summary 3 |
 | `web` | 33 | 15장×2뷰포트 30 + 퀴즈 합격 2 + `summary.json` |
-| **합계** | **177** | **30,799,284 bytes (29.4MB)** |
+| **합계** | **177** | **30,799,304 bytes (29.4MB)** |
 
 - 위 수치는 `MANIFEST.json`의 `file_count`·`total_bytes`·`counts_by_dir`와 같습니다(`MANIFEST.json` 자신은 목록 제외).
+- `MANIFEST.json`의 177개 항목을 다시 읽어 바이트·SHA-256을 재계산한 결과 **불일치 0 · 누락 0 · 목록 밖 0**이었습니다.
 - rev.7에서 증거 폴더의 `audit/svg_text_check.py`·`svg_text_report.json`이 사라졌으므로, SVG 내부 글자 검사 결과는 **현재 증거에 없습니다**(§4.3).
 
 ### 9.2 커밋
