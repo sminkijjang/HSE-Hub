@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""rev.5 — common.json 의미(구조) 단위 diff: origin/main vs HEAD.
+"""rev.7.1 — common.json 의미(구조) 단위 diff: origin/main vs HEAD.
 
 증명 목표: `courses.hire8.modules[0]` 외에 최상위 키·과정·모듈이 1개도 바뀌지 않았다.
 수정 이력: rev.4는 슬라이드 내부 경로를 `d['path'][4:]`로 잘라 changed_fields가 늘 비었고,
@@ -118,7 +118,7 @@ outside_modules = [m for m in module_changes if m['path'] != 'courses.hire8.modu
 
 result = {
     'generated_at': '2026-12-13',
-    'rev': 'rev.7',
+    'rev': 'rev.7.1',
     'base_ref': 'origin/main',
     'base_main_commit': git('rev-parse', 'origin/main'),
     'head_ref': 'HEAD',

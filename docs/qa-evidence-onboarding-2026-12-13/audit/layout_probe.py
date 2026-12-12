@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""rev.5 전수 레이아웃 실측 — 가로 넘침 · 세로 넘침 · 글자 잘림 · 요소 겹침.
+"""rev.7.1 전수 레이아웃 실측 — 가로 넘침 · 세로 넘침 · 글자 잘림 · 요소 겹침.
 
 대상: 시범 교안(hire8 1교시) + 회귀 5교시 = 6과정 × 15장 × 2뷰포트(1440×900, 390×844)
 결과: docs/qa-evidence-onboarding-2026-12-13/regression/overflow_raw.json
@@ -7,6 +7,14 @@
   - vertical: 슬라이드/카드/이미지/도해 상자의 세로 넘침(px)
   - text_clips: 글자를 담은 요소의 scrollWidth>clientWidth 또는 scrollHeight>clientHeight
   - overlaps: 레이아웃 블록(카드·표·이미지·도해) 사각형 교차(면적비 2% 초과, 부모-자식 제외)
+
+한계(명시)
+  - 브라우저는 Playwright Chromium 헤드리스이고 뷰포트는 1440×900·390×844 에뮬레이션이다.
+    실제 아이폰(Safari/WebKit)·실기기 렌더는 확인하지 않았다. 320px 폭은 이 측정에 포함되지 않는다.
+  - 인라인 SVG 도해 안의 글자(6·10·11장)는 이 측정에서 제외된다. SVG 글자는 overflow 값이 없어
+    위 클리핑 판정에 잡히지 않으므로, rev.7에서 SVG 전용 검사(svg_text_check.py)를 제거한 뒤로는
+    도해 내부 글자 넘침을 자동으로 재지 않고 1440·390 캡처 육안 확인에만 의존한다.
+  - CSS 애니메이션을 끄고 슬라이드당 430ms 고정 대기 후 측정한다.
 """
 import json, os, sys, threading, time
 
@@ -32,7 +40,7 @@ PROBE = r"""
   const clips = [];
   si.querySelectorAll('*').forEach(e => {
     if (!vis(e)) return;
-    if (e.namespaceURI === 'http://www.w3.org/2000/svg') return;  /* SVG 글자는 svg_text_check.py에서 bbox로 따로 검사 */
+    if (e.namespaceURI === 'http://www.w3.org/2000/svg') return;  /* SVG 글자는 이 측정에서 제외(위 한계 참고) */
     const hasText = [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim());
     if (!hasText) return;
     const s = getComputedStyle(e);
@@ -121,7 +129,7 @@ def main():
     cont = [r for r in rows if r['containerClip']]
     ovl = [r for r in rows if r['overlaps']]
     summary = {
-        'measured_at': '2026-12-13', 'rev': 'rev.7',
+        'measured_at': '2026-12-13', 'rev': 'rev.7.1',
         'method': 'Playwright chromium, /edu.html#/learn/{course}/{lesson}, EDU.jumpSlide, CSS 애니메이션 정지 후 측정',
         'definition': {
             'horizontalOverflowPx': 'max(documentElement.scrollWidth-clientWidth, #slideInner.scrollWidth-clientWidth)',
