@@ -2540,12 +2540,12 @@
     var cm = {};
     (ctx.meta || []).forEach(function (x) { cm[String(x.k || '')] = String(x.v || ''); });
     if (cm['작성자'] || cm['버전']) {
-      var my = 4.28;
+      var my = 4.26;
       pptBox(s, { x: 0.42, y: my, w: 0.42, h: 0.03, fill: P.orange });
       pptTxt(s, '교안 정보', { x: 0.90, y: my - 0.06, w: 1.2, h: 0.16, size: 6.4, color: P.amber, bold: true });
-      ['작성자', '검토자', '버전', '개정일', '법령 시행일', '출처'].forEach(function (k, i2) {
+      ['작성자', '검토자', '버전', '개정일', '법령 시행일', '출처', '이미지'].forEach(function (k, i2) {
         if (!cm[k]) return;
-        var yy = my + 0.15 + i2 * 0.155;
+        var yy = my + 0.15 + i2 * 0.145;
         pptTxt(s, k, { x: 0.42, y: yy, w: 0.62, h: 0.14, size: 6.0, color: '64748B', bold: true });
         pptTxt(s, cm[k], { x: 1.06, y: yy, w: 4.85, h: 0.14, size: 6.0, color: '94A3B8' });
       });
