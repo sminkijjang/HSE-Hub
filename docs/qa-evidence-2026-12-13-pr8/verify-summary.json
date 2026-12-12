@@ -5406,5 +5406,119 @@
     "shot": "modal/mclose_jsa_modal_1440x900.png"
    }
   ]
+ },
+ "pixel_3rd": {
+  "note": "3차 보완 전(3487482) vs 후(6cc8e90) — full_page, DPR 1, 임계값 14/255. 모달이 닫힌 기본 화면은 픽셀 차이 0 (터치 판은 투명, hb-modal 은 모달이 열릴 때만 작용)",
+  "threshold": 14,
+  "compare": {
+   "prev": "3487482",
+   "head": "6cc8e90"
+  },
+  "results": {
+   "index@1440x900": {
+    "size": [
+     1440,
+     4060
+    ],
+    "heights": [
+     4060,
+     4060
+    ],
+    "diffPct": 0.0,
+    "diffBodyPct": 0.0,
+    "diffPixels": 0
+   },
+   "edu@1440x900": {
+    "size": [
+     1440,
+     7621
+    ],
+    "heights": [
+     7621,
+     7621
+    ],
+    "diffPct": 0.0,
+    "diffBodyPct": 0.0,
+    "diffPixels": 0
+   },
+   "risk@1440x900": {
+    "size": [
+     1440,
+     1562
+    ],
+    "heights": [
+     1562,
+     1562
+    ],
+    "diffPct": 0.0,
+    "diffBodyPct": 0.0,
+    "diffPixels": 0
+   },
+   "jsa@1440x900": {
+    "size": [
+     1440,
+     1623
+    ],
+    "heights": [
+     1623,
+     1623
+    ],
+    "diffPct": 0.0,
+    "diffBodyPct": 0.0,
+    "diffPixels": 0
+   },
+   "index@390x844": {
+    "size": [
+     390,
+     7346
+    ],
+    "heights": [
+     7346,
+     7346
+    ],
+    "diffPct": 0.0,
+    "diffBodyPct": 0.0,
+    "diffPixels": 0
+   },
+   "edu@390x844": {
+    "size": [
+     390,
+     19231
+    ],
+    "heights": [
+     19231,
+     19231
+    ],
+    "diffPct": 0.0,
+    "diffBodyPct": 0.0,
+    "diffPixels": 0
+   },
+   "risk@390x844": {
+    "size": [
+     390,
+     2666
+    ],
+    "heights": [
+     2666,
+     2666
+    ],
+    "diffPct": 0.0,
+    "diffBodyPct": 0.0,
+    "diffPixels": 0
+   },
+   "jsa@390x844": {
+    "size": [
+     390,
+     2498
+    ],
+    "heights": [
+     2498,
+     2498
+    ],
+    "diffPct": 0.0,
+    "diffBodyPct": 0.0,
+    "diffPixels": 0
+   }
+  }
  }
 }
