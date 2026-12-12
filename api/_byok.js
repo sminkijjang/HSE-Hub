@@ -6,6 +6,8 @@
    · 키는 이 요청을 처리하는 동안에만 메모리에 있고 어디에도 저장하지 않는다.
    · 키 문자열은 로그·응답·에러 메시지·detail 에 남기지 않는다(redact 로 한 번 더 지운다).
    · 키가 잘못됐거나(401·403) 한도를 넘었으면(429) kind 로 구분해 한국어 안내 문구를 만든다.
+   · 서버 기본 키로의 자동 전환은 기본값이 '꺼짐'(false)이다. 사용자가 요청에서
+     fallbackToServer:true 를 명시한 경우에만 서버 체인으로 넘어간다.
    ========================================================================== */
 
 const GEMINI_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models';
@@ -59,7 +61,8 @@ function readUserKey(body) {
   return {
     provider: provider,
     apiKey: apiKey,
-    fallbackToServer: asked !== false
+    /* 기본값은 '자동 전환 안 함'(false). 사용자가 화면에서 명시적으로 켠 경우에만 서버 키로 넘어간다. */
+    fallbackToServer: asked === true
   };
 }
 
@@ -88,19 +91,19 @@ function classify(status, msg) {
   return 'error';
 }
 
-/* 사용자에게 보여 줄 한국어 안내 — fallbackToServer 와 무관하게 항상 이 문구를 쓴다 */
+/* 사용자에게 보여 줄 한국어 안내 — 내 키가 실패하면 항상 이 문구를 쓴다 */
 function messageFor(kind, provider) {
   const who = label(provider);
   if (kind === 'auth') {
-    return '내 ' + who + ' 키가 유효하지 않습니다. 발급 페이지에서 키를 다시 복사해 넣어 주세요. (401)';
+    return '입력하신 ' + who + ' API 키를 확인해 주세요. 키가 올바르지 않아 요청이 거부되었습니다. (401)';
   }
   if (kind === 'quota') {
-    return '내 ' + who + ' 키의 요청 한도를 초과했습니다. 잠시 뒤 다시 시도하거나 결제·한도 설정을 확인해 주세요. (429)';
+    return '입력하신 ' + who + ' API 키의 요청 한도를 초과했습니다. 잠시 뒤 다시 시도하거나 결제·한도 설정을 확인해 주세요. (429)';
   }
   if (kind === 'timeout') {
-    return '내 ' + who + ' 키 요청이 시간 안에 끝나지 않았습니다. 잠시 뒤 다시 시도해 주세요.';
+    return '입력하신 ' + who + ' 키 요청이 시간 안에 끝나지 않았습니다. 잠시 뒤 다시 시도해 주세요.';
   }
-  return '내 ' + who + ' 키로 요청하지 못했습니다. 키와 모델 사용 권한을 확인해 주세요.';
+  return '입력하신 ' + who + ' API 키로 요청하지 못했습니다. 키와 모델 사용 권한을 확인해 주세요.';
 }
 
 function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
