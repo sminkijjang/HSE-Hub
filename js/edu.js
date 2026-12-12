@@ -262,6 +262,35 @@
     });
   }
 
+  /* ---------------- 확인 퀴즈 기준 계산 ----------------
+     문항 수와 합격 기준을 데이터(board.quiz · board.pass_rule)에서 직접 계산한다.
+     과정 개요·퀴즈 슬라이드·PPT 표지·PPT 퀴즈 칸이 같은 숫자를 쓰게 하기 위한 단일 계산기다. */
+  function quizMetaOfBoard(b) {
+    b = b || {};
+    var n = (b.quiz || []).length;
+    var rule = String(b.pass_rule || '');
+    var need = Math.max(1, Math.ceil(n * 0.75));
+    var m = /(\d+)\s*문항\s*중\s*(\d+)\s*문항/.exec(rule);
+    if (m && n) need = Math.min(n, Math.max(1, Number(m[2])));
+    return { n: n, need: need, text: (n ? n + '문항 중 ' + need + '문항 이상 정답' : rule) };
+  }
+  function quizMetaFromModules(mods) {
+    mods = mods || [];
+    for (var i = 0; i < mods.length; i++) {
+      var ss = (mods[i] && mods[i].slides) || [];
+      for (var j = 0; j < ss.length; j++) if (ss[j].kind === 'quiz') return quizMetaOfBoard(ss[j].board);
+    }
+    return null;
+  }
+  function courseQuizMeta(c) {
+    if (!c) return null;
+    if (state.body && state.bodyId === c.id) {
+      var m0 = quizMetaFromModules(state.body.modules);
+      if (m0) return m0;
+    }
+    return quizMetaFromModules(c.modules);
+  }
+
   /* ---------------- 화면 ---------------- */
   function show(id) {
     ['viewCatalog', 'viewCourse', 'viewCert'].forEach(function (v) { var el = $(v); if (el) el.classList.toggle('hidden', v !== id); });
@@ -444,6 +473,15 @@
     var total = courseTotal(c), done = courseDoneCount(c), pct = coursePercent(c), complete = isCourseComplete(c);
     var tr = trackOf(c);
     var trackHours = tr ? tr.hours : c.hours;
+    var qm = courseQuizMeta(c);
+    if (!qm && c.file) {
+      loadCourseBody(c).then(function (b) {
+        if (!state.course || state.course.id !== c.id) return;
+        var m = quizMetaFromModules(b && b.modules);
+        var el = $('orientQuizRule');
+        if (m && el) el.textContent = '교시당 ' + m.text;
+      }).catch(function () { });
+    }
     var headBadge = isPro(c) ? (c.track === 'cert' ? '자격증 준비 · 산업안전지도사' : '실무 심화과정')
       : isRegular(c) ? '법정 정기안전보건교육' : shortCat(c.cat);
     var trackPick = (c.tracks && c.tracks.length)
@@ -480,7 +518,7 @@
         '<div class="flex items-center gap-2 mb-3"><span class="w-8 h-8 rounded-lg bg-navy-900 text-amber-300 flex items-center justify-center text-[13px] font-black">i</span><h2 class="text-[15px] font-black text-navy-900">교육 오리엔테이션</h2></div>' +
         '<div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">' +
           '<div class="rounded-xl bg-slate-50 border border-slate-200 p-3"><p class="text-[10.5px] font-black text-slate-500">' + (isPro(c) ? '과정 시간' : '법정 교육시간') + '</p><p class="text-[13px] font-extrabold text-navy-900 mt-0.5">' + (trackHours) + '시간</p><p class="text-[10.5px] text-slate-500 mt-1">' + esc(c.legal_short || '') + '</p></div>' +
-          '<div class="rounded-xl bg-slate-50 border border-slate-200 p-3"><p class="text-[10.5px] font-black text-slate-500">수료 기준</p><p class="text-[12.5px] font-extrabold text-navy-900 mt-0.5">' + (c.tracks && c.tracks.length ? '선택한 트랙 교시 이수' : '전 교시 이수') + ' + 퀴즈 합격</p><p class="text-[10.5px] text-slate-500 mt-1">교시당 4문항 중 3문항 이상</p></div>' +
+          '<div class="rounded-xl bg-slate-50 border border-slate-200 p-3"><p class="text-[10.5px] font-black text-slate-500">수료 기준</p><p class="text-[12.5px] font-extrabold text-navy-900 mt-0.5">' + (c.tracks && c.tracks.length ? '선택한 트랙 교시 이수' : '전 교시 이수') + ' + 퀴즈 합격</p><p class="text-[10.5px] text-slate-500 mt-1" id="orientQuizRule">' + esc(qm ? ('교시당 ' + qm.text) : '교시 확인 퀴즈 · 기준은 교시 슬라이드에 표시') + '</p></div>' +
           '<div class="rounded-xl bg-slate-50 border border-slate-200 p-3"><p class="text-[10.5px] font-black text-slate-500">평가·이수</p><p class="text-[12.5px] font-extrabold text-navy-900 mt-0.5">슬라이드 학습 후 확인 퀴즈</p><p class="text-[10.5px] text-slate-500 mt-1">진도 자동 저장</p></div>' +
         '</div>' +
         '<p class="mt-3 text-[11.5px] text-slate-500 leading-relaxed">' + esc(ori.notice || 'HSE Insight Hub 자체 온라인 안전보건교육입니다.') + '</p>' +
@@ -1081,7 +1119,7 @@
     else if (sl.kind === 'scene') q = b.caption || (b.points || [])[1] || '';
     else if (sl.kind === 'case1' || sl.kind === 'case2') q = (b.case && b.case.l) || '';
     else if (sl.kind === 'diagram') q = (b.bullets || [])[0] || '';
-    else if (sl.kind === 'quiz') q = '오늘 배운 내용을 상황으로 확인합니다. 4문항 중 3문항 이상이면 통과입니다.';
+    else if (sl.kind === 'quiz') { var qm2 = quizMetaOfBoard(b); q = '오늘 배운 내용을 상황으로 확인합니다. ' + qm2.text + '이면 통과입니다.'; }
     else q = b.lead || (b.points || [])[0] || (b.criteria && b.criteria[0] ? (b.criteria[0].k + ' — ' + b.criteria[0].v) : '');
     q = String(q || '').replace(/\s+/g, ' ').trim();
     if (q.length > 110) q = q.slice(0, 108).trim() + '…';
@@ -1267,7 +1305,7 @@
     html += '</div>';
     if (!passed) {
       var ansCount = Object.keys(state.quiz.answers).length;
-      html += '<div class="mt-3 flex items-center justify-between gap-2 flex-wrap"><span class="text-[11.5px] text-slate-500">' + ansCount + ' / ' + qs.length + '문항 응답 · ' + (b.pass_rule || '3문항 중 2문항 이상 정답') + '</span>' +
+      html += '<div class="mt-3 flex items-center justify-between gap-2 flex-wrap"><span class="text-[11.5px] text-slate-500">' + ansCount + ' / ' + qs.length + '문항 응답 · ' + quizMetaOfBoard(b).text + '</span>' +
         '<button onclick="EDU.submitQuiz()" class="btn btn-dark" ' + (ansCount < qs.length ? 'disabled' : '') + '>채점하기</button></div>';
       html += state.quiz.submitted ? '<p class="mt-2 text-[11.5px] text-slate-500">합격 기준 미달입니다. 해설을 확인하고 다시 응시할 수 있습니다. <button onclick="EDU.retryQuiz()" class="font-bold text-amber-700 underline">다시 풀기</button></p>' : '';
     } else {
@@ -1289,7 +1327,7 @@
     var qs = quizSlide().board.quiz;
     var ok = 0; qs.forEach(function (q, i) { if (state.quiz.results[i]) ok++; });
     state.quiz.submitted = true;
-    var need = qs.length <= 3 ? 2 : 3;
+    var need = quizMetaOfBoard(quizSlide().board).need;
     if (ok >= need) {
       state.gate.quizPassed = true;
       $('slideInner').innerHTML = slideHtml(seqModule().slides[state.slide], seqModule());
@@ -2098,7 +2136,7 @@
     var sub = _isSpecial(c) ? '특별교육 · 별표 5 제1호라목 제' + c.no + '호'
       : isPro(c) ? '전문화교육 · ' + (c.track === 'cert' ? '자격증 준비(산업안전지도사)' : '실무 심화과정')
         : isRegular(c) ? '정기안전보건교육 · ' + (trc ? trc.label : '관리감독자 연 16시간')
-          : (c.id === 'hire8' ? '채용 시 안전보건교육' : '단기간·간헐적 작업 특별교육');
+          : (c.id === 'hire8' ? '산업안전보건법 제29조 · 시행규칙 별표 4' : '산업안전보건법 제29조 · 시행규칙 별표 5');
     return '<div class="cert-sheet"><div class="cert-inner"><div class="cert-inner2">' +
       '<div style="display:flex;justify-content:space-between;align-items:flex-start"><div>' +
         '<p class="cert-kicker">HSE INSIGHT HUB · SAFETY EDUCATION</p>' +
@@ -2420,7 +2458,8 @@
       });
       s.addText(items, { x: gx + 0.18, y: gy + 0.38, w: gw - 0.36, h: gh - 0.48, fontFace: PPT_FONT, fontSize: 9, color: 'E2E8F0', margin: 0, lineSpacingMultiple: 1.2, fit: 'shrink' });
     }
-    pptTxt(s, (ctx.courseName || '') + ' · 15슬라이드 · 약 50분 · 확인 퀴즈 4문항', { x: 0.62, y: 4.98, w: 6.2, h: 0.26, size: 8.5, color: '94A3B8' });
+    var qmetaSec = quizMetaFromModules([L.module]);
+    pptTxt(s, (ctx.courseName || '') + ' · 15슬라이드 · 약 50분 · 확인 퀴즈 ' + (qmetaSec.n || '') + '문항', { x: 0.62, y: 4.98, w: 6.2, h: 0.26, size: 8.5, color: '94A3B8' });
     pptTxt(s, ctx.courseName || '', { x: 0.62, y: 0.52, w: 5.8, h: 0.26, size: 8.5, color: '64748B', spacing: 0.8 });
     s.addNotes('교시 구분 슬라이드. 이 교시의 학습 목표와 순서를 안내한다.');
     return s;
@@ -2865,8 +2904,9 @@
 
   /* 15. 확인 퀴즈 */
   function pptQuiz(s, b, ctx) {
-    var qs = (b.quiz || []).slice(0, 4);
-    var gw = (CW - 0.18) / 2, gh = (Y1 - Y0 - 0.62 - 0.14) / 2;
+    var qs = (b.quiz || []).slice(0, 6);
+    var rows = Math.max(1, Math.ceil(qs.length / 2));
+    var gw = (CW - 0.18) / 2, gh = (Y1 - Y0 - 0.62 - 0.14 * (rows - 1)) / rows;
     qs.forEach(function (q, i) {
       var x = CX + (i % 2) * (gw + 0.18), y = Y0 + Math.floor(i / 2) * (gh + 0.14);
       pptCard(s, { x: x, y: y, w: gw, h: gh, fill: 'FFFFFF', line: P.line, accent: P.navy });
@@ -2881,7 +2921,7 @@
     pptCard(s, { x: CX, y: ay, w: CW, h: 0.46, fill: P.greenSoft, line: P.greenLine, accent: P.green });
     var ans = qs.map(function (q, i) { return 'Q' + (i + 1) + ' ' + '①②③④'.charAt(q.a || 0); }).join('   ');
     pptTxt(s, '정답  ' + ans, { x: CX + 0.18, y: ay + 0.06, w: 3.4, h: 0.34, size: 8.6, color: P.greenText, bold: true, valign: 'middle' });
-    pptTxt(s, pptClip((b.pass_rule || '4문항 중 3문항 이상 정답') + ' · 해설은 발표자 노트', 46), { x: CX + 3.55, y: ay + 0.06, w: CW - 3.75, h: 0.34, size: 8, color: P.slate, valign: 'middle', align: 'right' });
+    pptTxt(s, pptClip(quizMetaOfBoard(b).text + ' · 해설은 발표자 노트', 46), { x: CX + 3.55, y: ay + 0.06, w: CW - 3.75, h: 0.34, size: 8, color: P.slate, valign: 'middle', align: 'right' });
   }
 
   function pptLessonName(label) {
