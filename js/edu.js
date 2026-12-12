@@ -1514,25 +1514,43 @@
     var texts = els.map(function (el) {
       return unitText(el) + ' ' + ((el.getAttribute && el.getAttribute('aria-label')) || '');
     });
-    var plan = window.EDU_REVEAL.plan(texts, narration);
+    var chunks = narrationChunks(narration);
+    var starts = chunkStarts(narration, chunks);
+    /* 마지막 자막이 시작되는 순간에는 남은 항목이 모두 떠 있어야 한다(마감선). */
+    var deadline = chunks.length > 1 ? starts[starts.length - 1] : narration.length;
+    var plan = window.EDU_REVEAL.plan(texts, narration, {
+      groups: revealGroups(root, els),
+      tags: els.map(function (el) { return String(el.tagName || '').toLowerCase(); }),
+      deadline: deadline
+    });
     if (!plan || !plan.off || !plan.off.length) return;
     var units = els.map(function (el, i) { return { el: el, off: plan.off[i], si: plan.si[i] }; });
     var sents = plan.sents.map(function (s) { return { off: s.off, len: s.text.length }; });
     units.forEach(function (u) { u.el.classList.add('rv'); u.el.classList.remove('in', 'cur'); });
-    var chunks = narrationChunks(narration);
-    state.reveal = { units: units, sents: sents, focus: plan.focus || [], chunks: chunks, starts: chunkStarts(narration, chunks), pos: -1 };
+    state.reveal = { units: units, sents: sents, focus: plan.focus || [], chunks: chunks, starts: starts, pos: -1 };
     if (state.sync) syncSetup(sl);      /* 포커스 대상도 같은 항목으로 다시 잡는다 */
+  }
+  /* 항목이 속한 묶음(블록) 번호 — 포인트 목록과 표는 서로 다른 묶음이라
+     표 첫 행이 나중 포인트보다 먼저 설명되어도 그 포인트 뒤로 밀리지 않는다. */
+  function revealGroups(root, els) {
+    var kids = [].slice.call(root.children);
+    return els.map(function (el) {
+      var n = el;
+      while (n.parentElement && n.parentElement !== root) n = n.parentElement;
+      var gi = kids.indexOf(n);
+      return gi < 0 ? 0 : gi;
+    });
   }
   function revealToOffset(pos) {
     var r = state.reveal; if (!r) return;
     if (r.pos === pos) return;
     r.pos = pos;
-    var last = -1;
+    var last = -1, lastOff = -1;
     for (var k = 0; k < r.units.length; k++) {
       var u = r.units[k];
       if (u.off <= pos + 1) {
         if (!u.el.classList.contains('in')) u.el.classList.add('in');
-        last = k;
+        if (u.off > lastOff) { lastOff = u.off; last = k; }   /* 묶음이 달라 순서가 겹칠 수 있다 */
       } else if (u.el.classList.contains('in')) {
         u.el.classList.remove('in');        /* 뒤로 되감으면 아직 차례가 아닌 항목은 다시 숨긴다 */
       }

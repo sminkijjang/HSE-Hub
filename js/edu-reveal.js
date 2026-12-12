@@ -6,17 +6,23 @@
 
    규칙
    1) 항목 텍스트에서 고유 식별 키워드를 먼저 뽑는다.
-      조문(제15조·별표 4·중처법 제4조), 따옴표 용어, 수치(8시간·6개월),
+      조문(제15조·별표 4·중처법 제4조), 따옴표 용어, 수치(8시간·6개월·50%),
       라틴 약어(MSDS·LOTO), 핵심 명사.
    2) 나레이션 문장마다 식별 키워드 일치를 강하게, 일반 명사 겹임을 약하게
-      (문장 빈도 IDF로) 점수화한다.
+      (문장 빈도 IDF로) 점수화한다. 수치는 표기가 달라도("50%" ↔ "50퍼센트")
+      같은 값으로 보고 찾는다.
    3) 여러 항목을 한꺼번에 나열하는 "목록 문장"("…제1조, 제2조, 제15조 그리고
       제16조입니다")은 개별 항목의 앵커로 쓰지 않는다. 그 문장 말고 다른 문장이
       없을 때만 쓴다.
-   4) 항목 순서는 뒤로 밀리지 않게(비감소) 유지하되, 앞당길 수 있으면 앞당긴다
-      (L1 등차 회귀). 그래야 "제15조"를 말할 때 3번 카드가 이미 떠 있다.
+   4) 항목이 묶인 블록(포인트 목록·표·카드) 단위로 순서를 지킨다. 블록이 다르면
+      서로의 순서에 묶이지 않는다(포인트가 표보다 늦게 설명되어도 표가 밀리지 않음).
+      표 행만은 예외로, 나레이션이 표를 건너뛰며 설명해도 그 행이 말해지는
+      시점에 뜨게 둔다(행 순서보다 발화 시점이 우선).
    5) 같은 문장에 여러 항목이 걸리면 문장 안에서 그 키워드가 나오는 글자 위치에
-      각각 띄운다(자막·오디오 진행률이 글자 위치로 계산되므로 실제 발화와 맞는다).
+      각각 띄우고, 한 자리에 몰리면 문장 끝까지 순서대로 나눠 한꺼번에 뜨지 않게 한다.
+   6) 마지막 자막(마지막 청크)이 시작되는 순간에는 남은 항목이 전부 떠 있어야 한다
+      (deadline). 마감선을 넘는 항목은 같은 블록의 앞 항목과 마감선 사이에
+      뒤에서부터 채워 가장 늦게, 그러나 늦지 않게 띄운다.
    ============================================================ */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
@@ -166,7 +172,7 @@
       var v = ws(n);
       if (seenH['n:' + v]) return;
       seenH['n:' + v] = 1;
-      hard.push({ t: 'num', text: v, w: 2.4 });
+      hard.push({ t: 'num', text: v, vars: numericVariants(v), w: 2.4 });
     });
 
     Object.keys(idx.tokens).forEach(function (w) {
@@ -184,6 +190,21 @@
     return { hard: hard, soft: soft };
   }
 
+  /* 수치 표기의 발음·표기 변형 — "50%"는 나레이션에서 "50퍼센트"로 읽힌다.
+     같은 값을 다르게 적은 표현을 모두 찾아 준다. */
+  function numericVariants(t) {
+    var v = ws(t), out = [v];
+    var m = v.match(/^(\d+(?:\.\d+)?)\s*(.*)$/);
+    if (!m) return out;
+    var num = m[1], unit = m[2];
+    if (unit === '%') out.push(num + '퍼센트', num + ' 퍼센트', num + '프로', num + ' 프로');
+    else if (unit === '℃' || unit === '도') out.push(num + '도', num + '℃');
+    else if (unit === '시간') out.push(num + '시', num + ' 시간');
+    else if (unit === '분') out.push(num + ' 분');
+    else if (unit === '미터' || unit === 'm') out.push(num + '미터', num + '미터 ', num + ' m');
+    else if (unit === '톤' || unit === 't') out.push(num + '톤');
+    return out;
+  }
   function kindMatch(a, b) { return a.kind === b.kind && a.n === b.n; }
   function artMatch(u, s) {
     for (var i = 0; i < s.arts.length; i++) {
@@ -211,7 +232,8 @@
       } else if (h.t === 'quote') {
         pos = findAt(sent.text, h.text.toLowerCase());
       } else if (h.t === 'num') {
-        pos = findAt(sent.text, h.text.toLowerCase());
+        var vs = h.vars || [h.text];
+        for (var vi = 0; vi < vs.length && pos < 0; vi++) pos = findAt(sent.text, vs[vi].toLowerCase());
       }
       if (a || pos >= 0) {
         score += h.w * 3;
@@ -256,7 +278,8 @@
    * plan(unitTexts, narration)
    *  → { sents, si: [문장 번호], off: [나레이션 글자 위치], how: [근거], score: [] }
    */
-  function plan(unitTexts, narration) {
+  function plan(unitTexts, narration, opts) {
+    opts = opts || {};
     var sents = sentences(narration).map(function (s) {
       var idx = indexText(s.text);
       idx.off = s.off;
@@ -280,7 +303,7 @@
       for (var i = 0; i < n; i++) if (sc[i][j].hard > 0) hit++;
       return hit;
     });
-    var listLimit = Math.max(2, Math.ceil(n / 2));
+    var listLimit = Math.max(3, Math.ceil(n / 2));
     if (n < 3) listLimit = 99;                 /* 항목이 둘뿐이면 나열 문장이어도 앵커로 쓴다 */
 
     var si = [], how = [], score = [], at = [];
@@ -289,22 +312,48 @@
          그 문장들만 후보로 삼는다 — 일반 명사가 우연히 겹친 문장에 끌려가지 않게 */
       /* 식별 키워드가 나오는 문장 + 이름(첫 줄)이 강하게 겹치는 문장만 후보 */
       var softMin = keys[i].hard.length ? 9 : 0.9;
-      var pick = null;
+      var pick = null, pickList = null;
+      /* 이 항목의 이름(첫 줄에 오는 말) — 목록 문장이라도 그 이름을 부르면 그 항목 설명이다 */
+      var labels = keys[i].soft.filter(function (x, ix) { return x.label && ix < 2; }).map(function (x) { return x.text; });
       for (var j = 0; j < S; j++) {
         var r = sc[i][j];
         if (r.hard <= 0 && r.score <= softMin) continue;
         var isList = listy[j] >= Math.min(3, listLimit);
+        if (isList) {
+          for (var lw = 0; lw < labels.length; lw++) {
+            if (labels[lw] in sents[j].tokens) { isList = false; break; }
+          }
+        }
         var cand = { j: j, score: r.score, at: r.at, listy: isList };
-        if (!pick) { pick = cand; continue; }
-        /* 목록 문장은 개별 항목의 앵커로 쓰지 않는다 — 다른 문장이 있으면 그쪽 */
-        if (pick.listy && !isList) { pick = cand; continue; }
-        if (pick.listy === isList && r.score > pick.score + 0.001) pick = cand;
+        if (isList) {                       /* 목록 문장은 후보에서 따로 보관한다 */
+          if (!pickList || cand.score > pickList.score) pickList = cand;
+          continue;
+        }
+        if (!pick || cand.score > pick.score + 0.001) pick = cand;
       }
+      /* 목록 문장이 따로 설명 문장보다 훨씬 강하면 그 문장을 쓴다(엉뚱한 약한 문장에
+         붙느니 그 문장 안에서 띄우는 편이 실제 발화에 맞다). */
+      if (pickList && !pick) pick = pickList;
       var best = pick ? pick.j : -1;
       si.push(best);
       how.push(!pick ? 'none' : (pick.listy ? 'list' : (sc[i][best].hard ? 'key' : 'word')));
       score.push(pick ? pick.score : 0);
       at.push(pick ? pick.at : -1);
+    }
+
+    /* 표 행 중 앞 행보다 훨씬 앞 문장에 약하게 걸린 것(그 문장은 다른 내용을 설명 중)은
+       매칭 실패로 보고 앞뒤 사이에 끼운다 — 표가 거꾸로 채워지지 않게. */
+    var prevRowSi = -1, prevRowTop = 0;
+    for (i = 0; i < n; i++) {
+      if (!(opts.tags && opts.tags[i] === 'tr')) { prevRowSi = -1; prevRowTop = 0; continue; }
+      if (si[i] >= 0 && prevRowSi >= 0 && si[i] < prevRowSi && score[i] < prevRowTop * 0.5) {
+        si[i] = -1; how[i] = 'none'; at[i] = -1;
+      }
+      if (si[i] >= 0) {
+        if (prevRowSi < 0) prevRowSi = si[i];
+        else prevRowSi = Math.max(prevRowSi, si[i]);
+        prevRowTop = Math.max(prevRowTop, score[i]);
+      }
     }
 
     /* 매칭 실패 항목은 앞뒤 사이에 고르게 끼운다 */
@@ -329,35 +378,114 @@
       idx = jj;
     }
 
-    /* 비감소 제약(뒤 항목이 앞 항목보다 먼저 뜨지 않게) — 뒤로 밀지 않고 앞으로 당긴다.
-       다만 "목록 문장"(조문·항목을 한 문장에서 줄줄이 부르는 곳)에서 이름이 불린 항목은
-       그 문장에서 함께 뜨게 두 문장 이내에서 앞당긴다. */
-    var isListSent = sents.map(function (s, j) { return listy[j] >= Math.min(3, listLimit); });
-    var raw = si.slice();
-    /* 첫 항목은 재생 시작과 함께 보이므로 순서 기준을 0번 문장에서 시작한다.
-       (도해처럼 큰 덩어리 항목이 뒤 문장에 걸려 뒤 항목을 전부 끌고 가는 것을 막는다) */
-    var prev = 0;
-    for (i = 1; i < n; i++) {
-      var r = raw[i];
-      if (r >= prev) { si[i] = r; prev = r; continue; }
-      if (isListSent[r] && prev - r <= 2) {              /* 목록 문장에서 이름이 불린 항목은 함께 */
-        for (var q2 = i - 1; q2 >= 0 && si[q2] > r; q2--) si[q2] = r;
-        si[i] = r; prev = r;
-      } else { si[i] = prev; }
-    }
-
-    /* 글자 위치 — 같은 문장에 걸린 항목은 그 키워드가 나오는 자리에서 띄운다 */
-    var off = [], prevOff = 0;
+    /* 비감소 제약(뒤 항목이 앞 항목보다 먼저 뜨지 않게) — 같은 묶음(그룹) 안에서만 지킨다.
+       포인트 목록과 표는 서로 다른 묶음이라, 표 첫 행이 나중 포인트보다 먼저
+       설명되어도 그 포인트 뒤로 밀리지 않는다(이전에는 이 때문에 표 행이 전부
+       마지막 문장까지 밀려 화면이 비어 있었다). */
+    var gid = [], gi;
     for (i = 0; i < n; i++) {
-      if (i === 0) { off.push(0); continue; }     /* 첫 항목은 재생 시작부터 보이게 */
-      var s = sents[si[i]];
-      var o = s.off;
-      if (at[i] > 0) o = Math.min(s.off + at[i], s.off + Math.max(0, s.text.length - 1));
-      if (o < prevOff) o = prevOff;
-      off.push(o);
-      prevOff = o;
+      gi = (opts.groups && opts.groups.length) ? Number(opts.groups[i]) : 0;
+      gid.push(isFinite(gi) ? gi : 0);
+    }
+    var prevG = {};
+    /* 앞뒤 항목이 같은 문장(±1)을 가리키는데 이 항목만 3문장 이상 벌어졌다면
+       그 한 항목의 앵커가 잘못 잡힌 것이다 — 이웃에 맞춰 바로잡는다.
+       (뒤 항목을 끌고 가지도, 멀쩡한 앞 항목을 당기지도 않는다) */
+    var raw2 = si.slice();
+    for (i = 0; i < n; i++) {
+      if (i === 0 || i === n - 1) continue;
+      if (gid[i - 1] !== gid[i] || gid[i + 1] !== gid[i]) continue;
+      var l2 = raw2[i - 1], h2 = raw2[i + 1];
+      if (Math.abs(l2 - h2) <= 1 && Math.min(Math.abs(raw2[i] - l2), Math.abs(raw2[i] - h2)) >= 3) {
+        si[i] = Math.round((l2 + h2) / 2);
+      }
+    }
+    for (i = 0; i < n; i++) {
+      var pg = prevG[gid[i]];
+      /* 표 행은 나레이션이 표를 건너뛰며 설명할 때가 많다(책임자 → 위원회 → 안전관리자 → 관리감독자).
+         행 순서에 묶으면 먼저 설명된 행이 뒤 문장까지 밀려 표가 비어 보이므로,
+         표 행만 순서를 풀고 발화 시점을 따른다. */
+      if (!(opts.tags && opts.tags[i] === 'tr') && pg != null && si[i] < pg) si[i] = pg;
+      prevG[gid[i]] = Math.max(si[i], pg != null ? pg : si[i]);
     }
 
+    /* 문장이 바뀌었으면 그 문장 안에서의 키워드 위치로 다시 잡는다
+       (앵커를 당기거나 미룰 때 원래 문장의 글자 위치가 남아 어긋나던 문제) */
+    for (i = 0; i < n; i++) {
+      if (si[i] >= 0) at[i] = sc[i][si[i]].at;
+    }
+
+    /* 글자 위치 — 같은 문장에 걸린 항목은 그 키워드가 나오는 자리에서 띄운다.
+       한 문장에 여러 항목이 몰리면(키워드가 같은 자리·목록 문장·순서 보정으로
+       밀린 경우) 그 문장 안에서 순서대로 나눠 띄운다 — 한꺼번에 나타나지 않게. */
+    var ats = [];
+    for (i = 0; i < n; i++) ats.push(at[i] > 0 ? at[i] : 0);
+    var rs = 0;
+    for (i = 1; i <= n; i++) {
+      if (i < n && si[i] === si[i - 1] && gid[i] === gid[i - 1]) continue;
+      var cnt = i - rs;
+      if (cnt > 1) {
+        var sRun = sents[si[rs]], Lrun = Math.max(1, sRun.text.length);
+        var lo = ats[rs], xs = [];
+        for (var k = rs; k < i; k++) { lo = Math.min(lo, ats[k]); xs.push(ats[k]); }
+        xs.sort(function (a, b) { return a - b; });
+        var minGap = 1e9;
+        for (var kk = 1; kk < xs.length; kk++) minGap = Math.min(minGap, xs[kk] - xs[kk - 1]);
+        if (minGap < Math.max(6, Math.round(Lrun / (cnt + 1) / 2))) {  /* 몰렸다 → 문장 끝까지 순서대로 나눈다 */
+          for (var k2 = rs; k2 < i; k2++) ats[k2] = lo + Math.round((Lrun - 1 - lo) * (k2 - rs) / (cnt - 1));
+        }
+      }
+      rs = i;
+    }
+
+    /* 각 항목의 등장 시각(나레이션 글자 위치) */
+    var off = [], prevOffG = {}, prevSiG = {};
+    for (i = 0; i < n; i++) {
+      var o = 0;
+      if (i > 0) {
+        var s0 = sents[si[i]];
+        o = s0.off + Math.min(ats[i], Math.max(0, s0.text.length - 1));
+      }
+      /* 같은 문장에 걸린 항목끼리만 같은 순간에 겹치지 않게 최소 간격을 둔다.
+         문장이 다른데 위치가 거꾸로 가는 경우(나레이션이 표를 건너뛰며 설명)는
+         그대로 둔다 — 순서보다 발화 시점이 맞는 것이 낫다. */
+      var po = prevOffG[gid[i]];
+      if (po != null && si[i] === prevSiG[gid[i]] && o <= po) {
+        var endS = sents[si[i]].off + Math.max(0, sents[si[i]].text.length - 1);
+        o = Math.min(po + 2, endS);
+      }
+      if (o > narration.length) o = narration.length;
+      off.push(o);
+      prevOffG[gid[i]] = po != null ? Math.max(po, o) : o;
+      prevSiG[gid[i]] = si[i];
+    }
+
+    /* 마감선 — 마지막 자막(마지막 청크)이 시작되는 순간에는 남은 항목이
+       반드시 전부 떠 있어야 한다(표 행이 끝까지 비어 보이던 문제).
+       마감선을 넘는 항목은 같은 묶음의 앞 항목과 마감선 사이에 순서대로 나눈다. */
+    var deadline = (opts.deadline != null && isFinite(opts.deadline)) ? Number(opts.deadline) : narration.length;
+    if (!(deadline > 0)) deadline = narration.length;
+    deadline = Math.max(0, Math.min(narration.length, deadline));
+    if (deadline < narration.length) {
+      var perG = {}, gorder = [];
+      for (i = 0; i < n; i++) {
+        var g3 = gid[i];
+        if (!perG[g3]) { perG[g3] = { lastOk: 0, late: [] }; gorder.push(g3); }
+        if (off[i] <= deadline) { if (off[i] > perG[g3].lastOk) perG[g3].lastOk = off[i]; }
+        else perG[g3].late.push(i);
+      }
+      for (var go = 0; go < gorder.length; go++) {
+        var st = perG[gorder[go]], lc = st.late.length;
+        if (!lc) continue;
+        var baseOff = Math.min(st.lastOk, deadline);
+        /* 마감선에 최대한 가깝게(늦지 않게) 뒤에서부터 배치한다 */
+        var gap = Math.max(2, Math.min(10, Math.round((deadline - baseOff) / (lc + 1))));
+        off[st.late[lc - 1]] = deadline;
+        for (var li = lc - 2; li >= 0; li--) {
+          off[st.late[li]] = Math.max(baseOff, off[st.late[li + 1]] - gap);
+        }
+      }
+    }
 
     /* 문장별 '지금 설명 중인 항목' — 그 문장에서 확실히 앞서는 항목 하나.
        (여러 항목을 나열하는 문장은 -1 → 직전 강조를 유지한다) */
@@ -372,7 +500,9 @@
       }
       focus.push(b1 >= FOCUS_MIN && b1 >= b2 * 1.6 ? bi2 : -1);
     }
-    return { sents: sents, si: si, off: off, how: how, score: score, focus: focus };
+    var out = { sents: sents, si: si, off: off, how: how, score: score, focus: focus };
+    if (opts.debug) { out.ats = ats; out.gid = gid; out.deadline = deadline; out.raw = raw2; out.listy = listy; out.listLimit = listLimit; out.sc = sc.map(function (r) { return r.map(function (x) { return [x.hard, Math.round(x.score * 10) / 10, x.at]; }); }); }
+    return out;
   }
 
   return { plan: plan, sentences: sentences, unitKeys: unitKeys, articles: articles, isotonic: isotonic };
