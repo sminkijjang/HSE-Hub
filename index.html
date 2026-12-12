@@ -171,6 +171,32 @@ tailwind.config = {
   html[data-accent="on"] .hover\:border-amber-400:hover, html[data-accent="on"] .hover\:border-orange-400:hover { border-color: var(--acc-1); }
   html[data-accent="on"] .ring-amber-400 { --tw-ring-color: var(--acc-1); }
   html[data-accent="on"] .decoration-amber-400 { text-decoration-color: var(--acc-1); }
+  /* ===== 헤더 배치 (모바일 2줄 · 데스크톱 1줄) =====
+     · ~639px: 로고 + [계산기] + [더보기] 1줄, 검색창 2줄(전체 폭)
+     · 640~1023px: 로고 + 아이콘 보조버튼 1줄, 검색창 2줄(전체 폭)
+     · 1024px~: 로고 + 검색창 + 보조버튼 한 줄 */
+  .hdr { display:flex; flex-wrap:wrap; align-items:center; gap:8px 10px; padding:10px 0 12px; }
+  .hdr-logo { display:flex; align-items:center; gap:12px; min-width:0; flex:1 1 auto; }
+  .hdr-search { flex:1 1 120px; order:3; min-width:0; }
+  .hdr-actions { display:flex; align-items:center; gap:6px; flex:none; order:4; }
+  .hdr-more { position:relative; order:2; flex:none; }
+  .hdr-more > summary { list-style:none; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; gap:.25rem; padding:.65rem .6rem; border-radius:.75rem; background:#141E31; border:1px solid #334155; color:#CBD5E1; font-size:12px; font-weight:700; }
+  .hdr-more > summary::-webkit-details-marker { display:none; }
+  .hdr-more[open] > summary { border-color:#F59E0B; color:#fff; }
+  .hdr-menu { position:absolute; right:0; top:calc(100% + 8px); min-width:196px; background:#fff; border:1px solid #E2E8F0; border-radius:.85rem; box-shadow:0 12px 30px rgba(15,23,42,.22); padding:6px; z-index:60; }
+  .hdr-menu a { display:flex; align-items:center; gap:.5rem; padding:.6rem .7rem; border-radius:.55rem; font-size:13px; font-weight:700; color:#334155; }
+  .hdr-menu a:hover { background:#F1F5F9; color:#0F172A; }
+  @media (max-width:639px) { .hdr-secondary { display:none !important; } }
+  @media (min-width:640px) {
+    .hdr-more { display:none; }
+    .hdr-search { flex:1 1 100%; order:3; }
+    .hdr-actions { order:2; margin-left:auto; gap:8px; }
+  }
+  @media (min-width:1024px) {
+    .hdr-logo { flex:0 1 auto; }
+    .hdr-search { flex:1 1 280px; order:2; }
+    .hdr-actions { order:3; margin-left:0; }
+  }
 </style>
 
 <script type="application/ld+json">
@@ -205,11 +231,10 @@ tailwind.config = {
 <!-- ===================== HEADER ===================== -->
 <header class="print-hide bg-navy-900 text-white sticky top-0 z-40 border-b border-slate-800 shadow-md">
   <div class="page-wrap max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-    <div class="flex flex-col md:flex-row md:items-center md:justify-between py-3.5 gap-3">
+    <div class="hdr">
 
-      <a href="#briefing" class="flex items-center justify-between" onclick="HU.go('briefing')">
-        <div class="flex items-center gap-3">
-          <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-500 to-orange-600 flex items-center justify-center shadow-lg shadow-orange-600/20">
+      <a href="#briefing" class="hdr-logo" onclick="HU.go('briefing')">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-500 to-orange-600 flex items-center justify-center shadow-lg shadow-orange-600/20 shrink-0">
             <svg viewBox="0 0 24 24" fill="none" class="w-6 h-6 text-white" aria-hidden="true"><path d="M12 3l7 2.6v6.2c0 4.3-2.9 7.4-7 8.7-4.1-1.3-7-4.4-7-8.7V5.6L12 3z" fill="currentColor" opacity=".95"/><path d="M8.4 12.1l2.5 2.5 4.7-4.7" stroke="#0F172A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
           </div>
           <div>
@@ -219,13 +244,12 @@ tailwind.config = {
                 실제 데이터
               </span>
             </div>
-            <p id="siteSubtitle" class="text-xs text-slate-400">보건·안전·환경 법규 브리핑 &amp; 실무 도구</p>
+            <p id="siteSubtitle" class="text-xs text-slate-400 leading-snug break-keep">보건·안전·환경 법규 브리핑 &amp; 실무 도구</p>
           </div>
-        </div>
       </a>
 
-      <div class="flex items-center gap-2 sm:gap-3 flex-1 md:max-w-xl lg:max-w-2xl md:ml-8">
-        <div class="relative flex-1">
+      <div class="hdr-search">
+        <div class="relative flex-1 min-w-0">
           <svg viewBox="0 0 24 24" fill="none" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" aria-hidden="true"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2"/><path d="M20 20l-3.2-3.2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
           <label for="searchInput" class="sr-only">브리핑·사고사례 통합 검색</label>
           <input type="text" id="searchInput" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-form-type="other" aria-autocomplete="none"
@@ -237,27 +261,43 @@ tailwind.config = {
             <svg viewBox="0 0 24 24" fill="none" class="w-4 h-4" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
           </button>
         </div>
-        <a href="edu.html" title="안전보건교육 LMS — 법정 교육과정 학습·확인문제·수료증" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2.5 rounded-xl bg-navy-800/80 hover:bg-navy-700 border border-sky-500/40 text-sky-300 hover:text-sky-200 font-semibold text-xs transition active:scale-95 whitespace-nowrap">
+      </div>
+
+      <div class="hdr-actions">
+        <a href="edu.html" title="안전보건교육 LMS — 법정 교육과정 학습·확인문제·수료증" class="hdr-secondary inline-flex items-center gap-1.5 px-2.5 py-2.5 rounded-xl bg-navy-800/80 hover:bg-navy-700 border border-sky-500/40 text-sky-300 hover:text-sky-200 font-semibold text-xs transition active:scale-95 whitespace-nowrap">
           <svg viewBox="0 0 24 24" fill="none" class="w-4 h-4" aria-hidden="true"><path d="M12 4L3 8l9 4 9-4-9-4z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M7 10v5.2c0 1.2 2.2 2.3 5 2.3s5-1.1 5-2.3V10" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
-          <span class="hidden sm:inline">안전교육</span>
+          <span class="hidden xl:inline">안전교육</span>
         </a>
-        <a href="risk.html" title="위험성평가 아카데미 — 산업안전보건법 제36조·시행규칙 제37조~제37조의4·고시 제2026-73호" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2.5 rounded-xl bg-navy-800/80 hover:bg-navy-700 border border-emerald-500/40 text-emerald-300 hover:text-emerald-200 font-semibold text-xs transition active:scale-95 whitespace-nowrap">
+        <a href="risk.html" title="위험성평가 아카데미 — 산업안전보건법 제36조·시행규칙 제37조~제37조의4·고시 제2026-73호" class="hdr-secondary inline-flex items-center gap-1.5 px-2.5 py-2.5 rounded-xl bg-navy-800/80 hover:bg-navy-700 border border-emerald-500/40 text-emerald-300 hover:text-emerald-200 font-semibold text-xs transition active:scale-95 whitespace-nowrap">
           <svg viewBox="0 0 24 24" fill="none" class="w-4 h-4" aria-hidden="true"><path d="M12 3l7 2.6v6.2c0 4.3-2.9 7.4-7 8.7-4.1-1.3-7-4.4-7-8.7V5.6L12 3z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M8.6 11.6l2.4 2.4 4.4-4.4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          <span class="hidden sm:inline">위험성평가</span>
+          <span class="hidden xl:inline">위험성평가</span>
         </a>
-        <a href="jsa.html" title="AI JSA — 현장 사진과 작업정보로 JSA 작성·표준양식 출력" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2.5 rounded-xl bg-navy-800/80 hover:bg-navy-700 border border-amber-500/40 text-amber-300 hover:text-amber-200 font-semibold text-xs transition active:scale-95 whitespace-nowrap">
+        <a href="jsa.html" title="AI JSA — 현장 사진과 작업정보로 JSA 작성·표준양식 출력" class="hdr-secondary inline-flex items-center gap-1.5 px-2.5 py-2.5 rounded-xl bg-navy-800/80 hover:bg-navy-700 border border-amber-500/40 text-amber-300 hover:text-amber-200 font-semibold text-xs transition active:scale-95 whitespace-nowrap">
           <svg viewBox="0 0 24 24" fill="none" class="w-4 h-4" aria-hidden="true"><path d="M8 4h8l3.5 3.5V20H5V4h3z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M8.5 11h7M8.5 14.5h7M8.5 7.5h3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M15.5 17.2l1.5 1.5 2.7-2.7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          <span class="hidden sm:inline">AI JSA</span>
+          <span class="hidden xl:inline">AI JSA</span>
         </a>
-        <button id="adminModeBtn" onclick="HA.open()" title="관리자 모드 — 레이아웃·메뉴·티커·AI 에이전트 설정" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2.5 rounded-xl bg-navy-800/80 hover:bg-navy-700 border border-slate-700 text-slate-300 hover:text-white font-semibold text-xs transition active:scale-95 whitespace-nowrap">
+        <button id="adminModeBtn" onclick="HA.open()" title="관리자 모드 — 레이아웃·메뉴·티커·AI 에이전트 설정" class="hdr-secondary inline-flex items-center gap-1.5 px-2.5 py-2.5 rounded-xl bg-navy-800/80 hover:bg-navy-700 border border-slate-700 text-slate-300 hover:text-white font-semibold text-xs transition active:scale-95 whitespace-nowrap">
           <svg viewBox="0 0 24 24" fill="none" class="w-4 h-4" aria-hidden="true"><path d="M12 15.2a3.2 3.2 0 100-6.4 3.2 3.2 0 000 6.4z" stroke="currentColor" stroke-width="1.8"/><path d="M19.4 15a1.7 1.7 0 00.34 1.87l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.7 1.7 0 00-1.87-.34 1.7 1.7 0 00-1 1.55V21a2 2 0 11-4 0v-.09a1.7 1.7 0 00-1.11-1.55 1.7 1.7 0 00-1.87.34l-.06.06a2 2 0 11-2.83-2.83l.06-.06A1.7 1.7 0 004.6 15a1.7 1.7 0 00-1.55-1H3a2 2 0 110-4h.09A1.7 1.7 0 004.6 9a1.7 1.7 0 00-.34-1.87l-.06-.06a2 2 0 112.83-2.83l.06.06A1.7 1.7 0 009 4.6a1.7 1.7 0 001-1.55V3a2 2 0 114 0v.09a1.7 1.7 0 001 1.55 1.7 1.7 0 001.87-.34l.06-.06a2 2 0 112.83 2.83l-.06.06A1.7 1.7 0 0019.4 9c.14.6.64 1 1.55 1H21a2 2 0 110 4h-.09a1.7 1.7 0 00-1.51 1z" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          <span class="hidden sm:inline">관리자 모드</span>
+          <span class="hidden xl:inline">관리자 모드</span>
         </button>
-        <button onclick="HU.go('calc')" class="inline-flex items-center gap-1.5 px-3 sm:px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-white font-semibold text-xs sm:text-sm shadow-lg shadow-orange-600/20 transition active:scale-95 whitespace-nowrap">
+        <button onclick="HU.go('calc')" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-white font-semibold text-xs sm:text-sm shadow-lg shadow-orange-600/20 transition active:scale-95 whitespace-nowrap">
           <svg viewBox="0 0 24 24" fill="none" class="w-4 h-4" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2.5" stroke="currentColor" stroke-width="1.8"/><path d="M8 7h8M8 11h2m4 0h2M8 15h2m4 0h2M8 18h2m4 0h2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
           <span>지정수량 계산기</span>
         </button>
       </div>
+
+      <details class="hdr-more">
+        <summary aria-label="더보기 메뉴">
+          <svg viewBox="0 0 24 24" fill="none" class="w-4 h-4" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          <span>더보기</span>
+        </summary>
+        <div class="hdr-menu">
+          <a href="edu.html">안전보건교육 LMS</a>
+          <a href="risk.html">위험성평가 아카데미</a>
+          <a href="jsa.html">AI JSA 작성</a>
+          <a href="#" onclick="HA.open();return false;">관리자 모드</a>
+        </div>
+      </details>
     </div>
   </div>
 
