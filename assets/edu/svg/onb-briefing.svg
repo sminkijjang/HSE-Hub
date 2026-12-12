@@ -1,0 +1,196 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900" role="img" aria-labelledby="t1 d1" font-family="'Noto Sans KR','Malgun Gothic','Apple SD Gothic Neo',sans-serif">
+  <title id="t1">입사 첫날 안전보건교육 장면 — 교육 책임자와 신규입사자 4명, 현장 안전표지 3종</title>
+  <desc id="d1">강사가 흰 안전모와 주황 조끼를 입고 화이트보드 옆에서 설명하고, 노란 안전모를 쓴 신규입사자 4명이 탁자에 앉아 듣는다. 벽에는 안전모 착용·출입금지·비상구 표지가 있고, 바닥에는 안전화를 신은 모습이 보인다.</desc>
+
+  <!-- 배경 · 벽 · 바닥 -->
+  <rect width="1600" height="900" fill="#F1F5F9"/>
+  <rect x="0" y="688" width="1600" height="212" fill="#E2E8F0"/>
+  <rect x="0" y="682" width="1600" height="8" fill="#CBD5E1"/>
+
+  <!-- 좌상단 미디어 표기 -->
+  <g>
+    <rect x="40" y="34" width="470" height="42" rx="21" fill="#FFFFFF" stroke="#CBD5E1"/>
+    <text x="60" y="62" font-size="19" fill="#475569">교육용 도해 · 자체 제작 SVG · 실제 사진 아님</text>
+  </g>
+
+  <!-- 화이트보드 -->
+  <g>
+    <rect x="540" y="146" width="520" height="300" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="6"/>
+    <rect x="540" y="446" width="520" height="14" rx="4" fill="#CBD5E1"/>
+    <text x="572" y="186" font-size="23" font-weight="700" fill="#64748B">오늘의 교육 내용</text>
+    <rect x="600" y="470" width="40" height="10" rx="4" fill="#94A3B8"/>
+    <!-- 위험 -->
+    <path d="M640 196 L700 296 L580 296 Z" fill="#FBBF24" stroke="#B45309" stroke-width="4"/>
+    <rect x="636" y="232" width="8" height="34" rx="4" fill="#7C2D12"/>
+    <circle cx="640" cy="280" r="5" fill="#7C2D12"/>
+    <text x="640" y="334" font-size="27" font-weight="700" fill="#0F172A" text-anchor="middle">위험</text>
+    <!-- 화살표 -->
+    <path d="M716 246 h44" stroke="#F97316" stroke-width="6" stroke-linecap="round"/>
+    <path d="M756 236 l14 10 -14 10" fill="none" stroke="#F97316" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+    <!-- 안전표지 -->
+    <circle cx="860" cy="246" r="52" fill="#0369A1"/>
+    <path d="M826 252 a34 34 0 0 1 68 0" fill="none" stroke="#FFFFFF" stroke-width="7"/>
+    <rect x="820" y="250" width="80" height="12" rx="6" fill="#FFFFFF"/>
+    <text x="860" y="334" font-size="27" font-weight="700" fill="#0F172A" text-anchor="middle">안전표지</text>
+    <!-- 화살표 -->
+    <path d="M924 246 h44" stroke="#F97316" stroke-width="6" stroke-linecap="round"/>
+    <path d="M964 236 l14 10 -14 10" fill="none" stroke="#F97316" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+    <!-- 보호구 -->
+    <circle cx="1010" cy="246" r="52" fill="#ECFDF5" stroke="#10B981" stroke-width="4"/>
+    <path d="M982 250 a28 26 0 0 1 56 0" fill="none" stroke="#047857" stroke-width="7"/>
+    <rect x="976" y="248" width="68" height="11" rx="5" fill="#047857"/>
+    <path d="M988 250 q22 30 44 0" fill="none" stroke="#94A3B8" stroke-width="4"/>
+    <text x="1010" y="334" font-size="27" font-weight="700" fill="#0F172A" text-anchor="middle">보호구</text>
+    <text x="800" y="392" font-size="23" fill="#64748B" text-anchor="middle">위험 · 표지 · 보호구를 교육 내용과 연결</text>
+  </g>
+
+  <!-- 벽면 안전표지 3종 -->
+  <g>
+    <rect x="1110" y="60" width="150" height="190" rx="12" fill="#FFFFFF" stroke="#CBD5E1"/>
+    <circle cx="1185" cy="128" r="42" fill="#0369A1"/>
+    <path d="M1158 132 a27 27 0 0 1 54 0" fill="none" stroke="#FFFFFF" stroke-width="6"/>
+    <rect x="1152" y="130" width="66" height="10" rx="5" fill="#FFFFFF"/>
+    <text x="1185" y="212" font-size="22" font-weight="700" fill="#0F172A" text-anchor="middle">안전모 착용</text>
+
+    <rect x="1276" y="60" width="150" height="190" rx="12" fill="#FFFFFF" stroke="#CBD5E1"/>
+    <circle cx="1351" cy="128" r="42" fill="#DC2626"/>
+    <circle cx="1351" cy="114" r="10" fill="#FFFFFF"/>
+    <path d="M1351 126 v26 M1351 134 l-14 12 M1351 134 l14 12 M1351 152 l-12 20 M1351 152 l12 20" stroke="#FFFFFF" stroke-width="6" stroke-linecap="round"/>
+    <path d="M1319 96 L1383 160" stroke="#FFFFFF" stroke-width="8" stroke-linecap="round"/>
+    <text x="1351" y="212" font-size="22" font-weight="700" fill="#0F172A" text-anchor="middle">출입금지</text>
+
+    <rect x="1442" y="60" width="150" height="190" rx="12" fill="#FFFFFF" stroke="#CBD5E1"/>
+    <rect x="1490" y="86" width="54" height="84" rx="6" fill="#059669"/>
+    <rect x="1498" y="94" width="38" height="68" rx="3" fill="#ECFDF5"/>
+    <path d="M1512 148 l16 -10 v20 z" fill="#059669"/>
+    <text x="1517" y="212" font-size="22" font-weight="700" fill="#0F172A" text-anchor="middle">비상구</text>
+
+    <text x="1108" y="292" font-size="21" fill="#334155">현장 안전표지 3종 — 위험 · 보호구 · 비상구</text>
+  </g>
+
+  <!-- 교육 책임자(강사) -->
+  <g>
+    <!-- 다리 -->
+    <rect x="212" y="586" width="30" height="98" rx="12" fill="#1E293B"/>
+    <rect x="258" y="586" width="30" height="98" rx="12" fill="#1E293B"/>
+    <rect x="204" y="676" width="46" height="16" rx="8" fill="#0F172A"/>
+    <rect x="250" y="676" width="46" height="16" rx="8" fill="#0F172A"/>
+    <!-- 몸통 -->
+    <path d="M206 372 q0 -34 44 -34 q44 0 44 34 v214 q0 14 -14 14 h-60 q-14 0 -14 -14 z" fill="#1E293B"/>
+    <!-- 조끼 -->
+    <path d="M214 388 q0 -22 36 -22 q36 0 36 22 v150 q0 10 -10 10 h-52 q-10 0 -10 -10 z" fill="#F97316"/>
+    <rect x="214" y="452" width="72" height="12" fill="#E2E8F0" opacity=".9"/>
+    <rect x="214" y="500" width="72" height="12" fill="#E2E8F0" opacity=".9"/>
+    <!-- 왼팔(클립보드) -->
+    <path d="M212 400 q-26 34 -22 76" fill="none" stroke="#1E293B" stroke-width="24" stroke-linecap="round"/>
+    <g transform="rotate(-10 190 500)">
+      <rect x="152" y="470" width="84" height="64" rx="6" fill="#E2E8F0" stroke="#94A3B8" stroke-width="3"/>
+      <rect x="176" y="462" width="36" height="12" rx="4" fill="#64748B"/>
+      <path d="M164 492 h60 M164 506 h60 M164 520 h40" stroke="#94A3B8" stroke-width="4"/>
+    </g>
+    <!-- 오른팔(설명) -->
+    <path d="M290 404 q66 18 108 -34" fill="none" stroke="#1E293B" stroke-width="24" stroke-linecap="round"/>
+    <circle cx="404" cy="364" r="15" fill="#F5C6A5"/>
+    <!-- 목 · 머리 -->
+    <rect x="234" y="322" width="32" height="28" fill="#F5C6A5"/>
+    <circle cx="250" cy="278" r="34" fill="#F5C6A5"/>
+    <circle cx="239" cy="285" r="3.4" fill="#334155"/>
+    <circle cx="261" cy="285" r="3.4" fill="#334155"/>
+    <path d="M240 299 q10 7 20 0" fill="none" stroke="#9A3412" stroke-width="3.4" stroke-linecap="round"/>
+    <!-- 흰 안전모 + 턱끈 -->
+    <path d="M214 274 a36 32 0 0 1 72 0 z" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="3"/>
+    <rect x="206" y="270" width="88" height="11" rx="5.5" fill="#E2E8F0" stroke="#CBD5E1" stroke-width="2"/>
+    <path d="M222 282 q28 40 56 0" fill="none" stroke="#475569" stroke-width="4.5"/>
+    <rect x="243" y="300" width="14" height="7" rx="3" fill="#475569"/>
+    <!-- 라벨 -->
+    <text x="50" y="124" font-size="31" font-weight="700" fill="#0F172A">교육 책임자</text>
+    <text x="50" y="158" font-size="22" fill="#64748B">채용 시 교육 8시간 실시</text>
+    <path d="M236 168 L248 238" stroke="#94A3B8" stroke-width="2" stroke-dasharray="6 5"/>
+  </g>
+
+  <!-- 탁자 · 신규입사자 4명 -->
+  <g>
+    <rect x="800" y="656" width="760" height="26" rx="6" fill="#CBD5E1"/>
+    <rect x="800" y="682" width="760" height="20" fill="#94A3B8"/>
+    <rect x="824" y="702" width="14" height="140" fill="#94A3B8"/>
+    <rect x="1522" y="702" width="14" height="140" fill="#94A3B8"/>
+
+    <g id="trainee-1">
+      <rect x="850" y="582" width="64" height="86" rx="14" fill="#1E293B"/>
+      <rect x="864" y="566" width="36" height="26" rx="8" fill="#334155"/>
+      <rect x="870" y="540" width="24" height="24" fill="#F5C6A5"/>
+      <circle cx="882" cy="512" r="27" fill="#F5C6A5"/>
+      <circle cx="873" cy="517" r="3.2" fill="#334155"/>
+      <circle cx="891" cy="517" r="3.2" fill="#334155"/>
+      <path d="M873 532 q9 6 18 0" fill="none" stroke="#9A3412" stroke-width="3" stroke-linecap="round"/>
+      <path d="M858 508 a29 26 0 0 1 58 0 z" fill="#FBBF24" stroke="#B45309" stroke-width="2.5"/>
+      <rect x="850" y="504" width="72" height="10" rx="5" fill="#F59E0B"/>
+      <path d="M862 514 q20 34 40 0" fill="none" stroke="#92400E" stroke-width="3.4"/>
+      <rect x="834" y="654" width="100" height="18" rx="4" fill="#FFFFFF" stroke="#CBD5E1"/>
+      <path d="M842 660 h84 M842 666 h84" stroke="#CBD5E1" stroke-width="2"/>
+    </g>
+
+    <g id="trainee-2">
+      <rect x="1008" y="582" width="64" height="86" rx="14" fill="#1E293B"/>
+      <rect x="1036" y="560" width="26" height="26" rx="8" fill="#334155"/>
+      <path d="M1052 574 q26 -6 34 -44" fill="none" stroke="#1E293B" stroke-width="20" stroke-linecap="round"/>
+      <circle cx="1088" cy="524" r="13" fill="#F5C6A5"/>
+      <rect x="1028" y="540" width="24" height="24" fill="#F5C6A5"/>
+      <circle cx="1040" cy="512" r="27" fill="#F5C6A5"/>
+      <circle cx="1031" cy="517" r="3.2" fill="#334155"/>
+      <circle cx="1049" cy="517" r="3.2" fill="#334155"/>
+      <path d="M1031 532 q9 6 18 0" fill="none" stroke="#9A3412" stroke-width="3" stroke-linecap="round"/>
+      <path d="M1016 508 a29 26 0 0 1 58 0 z" fill="#FBBF24" stroke="#B45309" stroke-width="2.5"/>
+      <rect x="1008" y="504" width="72" height="10" rx="5" fill="#F59E0B"/>
+      <path d="M1020 514 q20 34 40 0" fill="none" stroke="#92400E" stroke-width="3.4"/>
+      <rect x="992" y="654" width="100" height="18" rx="4" fill="#FFFFFF" stroke="#CBD5E1"/>
+      <path d="M1000 660 h84 M1000 666 h84" stroke="#CBD5E1" stroke-width="2"/>
+    </g>
+
+    <g id="trainee-3">
+      <rect x="1168" y="582" width="64" height="86" rx="14" fill="#1E293B"/>
+      <rect x="1182" y="566" width="36" height="26" rx="8" fill="#334155"/>
+      <rect x="1188" y="540" width="24" height="24" fill="#F5C6A5"/>
+      <circle cx="1200" cy="512" r="27" fill="#F5C6A5"/>
+      <circle cx="1191" cy="517" r="3.2" fill="#334155"/>
+      <circle cx="1209" cy="517" r="3.2" fill="#334155"/>
+      <path d="M1191 532 q9 6 18 0" fill="none" stroke="#9A3412" stroke-width="3" stroke-linecap="round"/>
+      <path d="M1176 508 a29 26 0 0 1 58 0 z" fill="#FBBF24" stroke="#B45309" stroke-width="2.5"/>
+      <rect x="1168" y="504" width="72" height="10" rx="5" fill="#F59E0B"/>
+      <path d="M1180 514 q20 34 40 0" fill="none" stroke="#92400E" stroke-width="3.4"/>
+      <rect x="1152" y="654" width="100" height="18" rx="4" fill="#FFFFFF" stroke="#CBD5E1"/>
+      <path d="M1160 660 h84 M1160 666 h84" stroke="#CBD5E1" stroke-width="2"/>
+    </g>
+
+    <g id="trainee-4">
+      <rect x="1328" y="582" width="64" height="86" rx="14" fill="#1E293B"/>
+      <rect x="1342" y="566" width="36" height="26" rx="8" fill="#334155"/>
+      <rect x="1348" y="540" width="24" height="24" fill="#F5C6A5"/>
+      <circle cx="1360" cy="512" r="27" fill="#F5C6A5"/>
+      <circle cx="1351" cy="517" r="3.2" fill="#334155"/>
+      <circle cx="1369" cy="517" r="3.2" fill="#334155"/>
+      <path d="M1351 532 q9 6 18 0" fill="none" stroke="#9A3412" stroke-width="3" stroke-linecap="round"/>
+      <path d="M1336 508 a29 26 0 0 1 58 0 z" fill="#FBBF24" stroke="#B45309" stroke-width="2.5"/>
+      <rect x="1328" y="504" width="72" height="10" rx="5" fill="#F59E0B"/>
+      <path d="M1340 514 q20 34 40 0" fill="none" stroke="#92400E" stroke-width="3.4"/>
+      <rect x="1312" y="654" width="100" height="18" rx="4" fill="#FFFFFF" stroke="#CBD5E1"/>
+      <path d="M1320 660 h84 M1320 666 h84" stroke="#CBD5E1" stroke-width="2"/>
+    </g>
+
+    <!-- 신규입사자 라벨 -->
+    <rect x="1168" y="352" width="352" height="80" rx="14" fill="#0F172A"/>
+    <text x="1190" y="387" font-size="28" font-weight="700" fill="#FFFFFF">신규입사자 4명</text>
+    <text x="1190" y="417" font-size="22" fill="#CBD5E1">노란 안전모 · 턱끈 체결</text>
+    <path d="M1216 432 L1216 478" stroke="#0F172A" stroke-width="2.5" stroke-dasharray="6 5"/>
+  </g>
+
+  <!-- 안전화(바닥) -->
+  <g>
+    <ellipse cx="1462" cy="806" rx="86" ry="10" fill="#CBD5E1"/>
+    <path d="M1404 748 h40 q12 0 12 14 v22 h-62 v-22 q0 -14 10 -14 z" fill="#0F172A"/>
+    <path d="M1406 782 h56 q12 0 12 9 v9 h-80 v-9 q0 -9 12 -9 z" fill="#1E293B"/>
+    <path d="M1476 748 h40 q12 0 12 14 v22 h-62 v-22 q0 -14 10 -14 z" fill="#0F172A"/>
+    <path d="M1478 782 h56 q12 0 12 9 v9 h-80 v-9 q0 -9 12 -9 z" fill="#1E293B"/>
+    <text x="1470" y="730" font-size="22" fill="#334155" text-anchor="middle">안전화 착용</text>
+  </g>
+</svg>

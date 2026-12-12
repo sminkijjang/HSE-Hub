@@ -1,0 +1,126 @@
+{
+ "measured_at": "2026-12-13",
+ "rev": "rev.5",
+ "items": [
+  {
+   "viewport": "pc",
+   "slide": 4,
+   "kind": "scene",
+   "image_clip": {
+    "x": 395.515625,
+    "y": 178.890625,
+    "width": 648.953125,
+    "height": 365.03125
+   },
+   "caps": [
+    {
+     "text": "입사 첫날 안전보건교육 — 교육 내용을 현장 위험·표지와 연결해 설명 (자체 제작 도해)",
+     "ch": 34,
+     "sh": 34,
+     "bottomInside": 0,
+     "clipped": false
+    }
+   ]
+  },
+  {
+   "viewport": "pc",
+   "slide": 7,
+   "kind": "pre",
+   "image_clip": {
+    "x": 395.515625,
+    "y": 182.640625,
+    "width": 648.953125,
+    "height": 365.03125
+   },
+   "caps": [
+    {
+     "text": "비상정지 확인 — 방호장치 밖에서 맨손 (자체 제작 도해)",
+     "ch": 34,
+     "sh": 34,
+     "bottomInside": 0,
+     "clipped": false
+    }
+   ]
+  },
+  {
+   "viewport": "pc",
+   "slide": 12,
+   "kind": "ppe",
+   "image_clip": {
+    "x": 395.515625,
+    "y": 182.640625,
+    "width": 648.953125,
+    "height": 365.03125
+   },
+   "caps": [
+    {
+     "text": "안전모·안전화·보안경·안전장갑 — 이 교시에서 다루는 보호구 4종 (자체 제작 도해)",
+     "ch": 34,
+     "sh": 34,
+     "bottomInside": 0,
+     "clipped": false
+    }
+   ]
+  },
+  {
+   "viewport": "mobile",
+   "slide": 4,
+   "kind": "scene",
+   "image_clip": {
+    "x": 9.359375,
+    "y": 179,
+    "width": 371.28125,
+    "height": 208.84375
+   },
+   "caps": [
+    {
+     "text": "입사 첫날 안전보건교육 — 교육 내용을 현장 위험·표지와 연결해 설명 (자체 제작 도해)",
+     "ch": 34,
+     "sh": 34,
+     "bottomInside": 0,
+     "clipped": false
+    }
+   ]
+  },
+  {
+   "viewport": "mobile",
+   "slide": 7,
+   "kind": "pre",
+   "image_clip": {
+    "x": 9.359375,
+    "y": 182.75,
+    "width": 371.28125,
+    "height": 208.84375
+   },
+   "caps": [
+    {
+     "text": "비상정지 확인 — 방호장치 밖에서 맨손 (자체 제작 도해)",
+     "ch": 34,
+     "sh": 34,
+     "bottomInside": 0,
+     "clipped": false
+    }
+   ]
+  },
+  {
+   "viewport": "mobile",
+   "slide": 12,
+   "kind": "ppe",
+   "image_clip": {
+    "x": 9.359375,
+    "y": 182.75,
+    "width": 371.28125,
+    "height": 208.84375
+   },
+   "caps": [
+    {
+     "text": "안전모·안전화·보안경·안전장갑 — 이 교시에서 다루는 보호구 4종 (자체 제작 도해)",
+     "ch": 34,
+     "sh": 34,
+     "bottomInside": 0,
+     "clipped": false
+    }
+   ]
+  }
+ ]
+}
