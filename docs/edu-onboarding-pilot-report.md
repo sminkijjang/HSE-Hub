@@ -227,9 +227,12 @@
 | `00c1b0c` | 교안·도해·렌더러·자막 보완(1~8항) |
 | `d9bfc90` | AI 사진 3장 재생성 + 미디어 문서 |
 | `fb4e4ea` | PPTX·웹·자막 증거와 보고서 rev.2 |
+| `040de8e` | 보고서에 커밋·PR·Preview 상태 기재 |
+| `dc560bc` | 표지 출처 목록에 이미지 권리 취지 추가, PPTX·렌더·웹 증거 최종본 |
+| `5ef6f35` | 교안 생성 스크립트에 표지 이미지 출처 행 반영 |
 
 - Draft PR #9: https://github.com/sminkijjang/HSE-Hub/pull/9 — 제목·본문을 rev.2 내용으로 갱신(Draft 유지).
-- Vercel Preview: 커밋 `fb4e4ea` 배포 **SUCCESS**(GitHub 상태 검사 `Vercel` = success).
+- Vercel Preview: 커밋 `dc560bc`·`5ef6f35` 배포 **SUCCESS**(GitHub 상태 검사 `Vercel` = success).
   - 별칭 `https://hse-hub-git-feat-edu-onboarding-pilot-hse-hub1.vercel.app` — 이 프로젝트의 미리보기 보호(Vercel Authentication)가 켜져 있어 로그아웃 상태에서는 302로 인증을 요구합니다. Vercel에 로그인한 소유자 브라우저에서 열면 rev.2 화면을 볼 수 있습니다.
 
 ## 남은 한계·확인 필요
