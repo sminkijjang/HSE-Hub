@@ -149,8 +149,9 @@ tailwind.config = { theme: { extend: {
   .narr-chunk { border-radius:4px; padding:0 1px; transition:background-color .3s ease, color .3s ease; }
   .narr-chunk.done { color:#94A3B8; }
   .narr-chunk.on { background:#F59E0B; color:#0F172A; font-weight:800; }
-  .img-wrap { position:relative; border-radius:.8rem; overflow:hidden; background:#E2E8F0; }
-  .img-wrap img { display:block; width:100%; aspect-ratio:16/9; object-fit:cover; max-height:min(42vh,480px); }
+  /* 현장 사진은 16:9 원본 전체가 보이도록 contain 으로 그린다(cover+높이 제한은 위아래를 잘라낸다) */
+  .img-wrap { position:relative; border-radius:.8rem; overflow:hidden; background:#0F172A; width:100%; max-width:calc(min(42vh, 480px) * 16 / 9); margin-left:auto; margin-right:auto; }
+  .img-wrap img { display:block; width:100%; height:auto; aspect-ratio:16/9; object-fit:contain; object-position:center; background:#0F172A; }
   .img-cap { position:absolute; left:0; right:0; bottom:0; padding:.55rem .7rem; font-size:11px; color:#fff; background:linear-gradient(0deg,rgba(15,23,42,.85),rgba(15,23,42,0)); }
   .svg-wrap { background:#F8FAFC; border:1px solid #E2E8F0; border-radius:.8rem; padding:6px; overflow:hidden; }
   .svg-wrap svg { display:block; width:100%; height:auto; }
@@ -164,7 +165,7 @@ tailwind.config = { theme: { extend: {
   #slideInner [data-sync] { transition:box-shadow .35s ease, border-color .35s ease, background-color .35s ease; }
   #slideInner .edu-sync-active { border-color:#F59E0B !important; background-color:#FFFDF5; box-shadow:0 0 0 2px rgba(245,158,11,.3), 0 10px 28px rgba(245,158,11,.16); }
   .rv.cur { box-shadow:0 0 0 3px rgba(245,158,11,.45); border-radius:.75rem; }
-  #slideInner .img-wrap img { animation:eduKen 28s ease-in-out infinite alternate; transform-origin:56% 44%; }
+  /* Ken Burns 확대는 contain 박스 밖으로 사진을 밀어내 가장자리를 잘랐다 → 정지 상태로 둔다 */
   @keyframes eduKen { from { transform:scale(1.01) translate3d(0,0,0); } to { transform:scale(1.09) translate3d(-1.6%,-1.3%,0); } }
   @media (prefers-reduced-motion: reduce) { .rv { transition:none; } #slideInner .img-wrap img { animation:none; } html { scroll-behavior:auto; } }
   .no-scroll { overflow:hidden; }
@@ -409,7 +410,7 @@ window.addEventListener('unhandledrejection', function (e) {
 });
 </script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
-<script src="js/edu-svg-pro.js?v=20261212-r3"></script>
+<script src="js/edu-svg-pro.js?v=20261212-cc0-v3"></script>
 <script src="js/risk-svg.js?v=20261212-r3"></script>
 <script src="js/edu-reveal.js?v=20261212-r3"></script>
 <script src="js/risk.js?v=20261212-r7"></script>
