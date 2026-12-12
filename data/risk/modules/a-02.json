@@ -759,8 +759,8 @@
       "alt": "도급인·수급인 각각 실시와 공동 실시 판단 흐름",
       "caption": "각각 실시인지 공동 실시인지에 따라 참여자와 검토 의무가 달라집니다.",
       "timestamp": null,
-      "verify_note": "3단계에서 신규 도해 등록 필요(현재 미등록)",
-      "status": "planned"
+      "verify_note": "3단계 신규 등록(js/risk-svg.js)",
+      "status": "ready"
     },
     {
       "type": "video",
