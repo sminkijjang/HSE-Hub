@@ -1,0 +1,2719 @@
+{
+ "tree": "before",
+ "root": "/workspace/tmp/pr8-before-9aa36a4",
+ "engine": "chromium",
+ "fonts": "default",
+ "viewports": {
+  "320x568": {
+   "jsErrors": [],
+   "layout": {
+    "overflowRight": 157,
+    "outsideCount": 2,
+    "clippedInCount": 0,
+    "scrollableInCount": 1,
+    "offenders": [
+     {
+      "kind": "outside",
+      "path": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div.px-3.sm:px-5.pt-3.border-b > button.admin-tab.shrink-0.px-3.py-2",
+      "tag": "button",
+      "rect": {
+       "x": 347,
+       "w": 118,
+       "right": 465,
+       "h": 34
+      },
+      "overCardRight": 157,
+      "overViewport": 145,
+      "scrollOver": 0,
+      "clientW": 118,
+      "scrollW": 118,
+      "width": "118px",
+      "maxWidth": "none",
+      "minWidth": "auto",
+      "flex": "0 0 auto",
+      "display": "block",
+      "overflowX": "visible",
+      "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div.px-3.sm:px-5.pt-3.border-b",
+      "clipsOwnChildren": false,
+      "text": "👥 회원·등급 관리"
+     },
+     {
+      "kind": "outside",
+      "path": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div.px-3.sm:px-5.pt-3.border-b > button.admin-tab.shrink-0.px-3.py-2",
+      "tag": "button",
+      "rect": {
+       "x": 260,
+       "w": 83,
+       "right": 343,
+       "h": 34
+      },
+      "overCardRight": 35,
+      "overViewport": 23,
+      "scrollOver": 0,
+      "clientW": 83,
+      "scrollW": 83,
+      "width": "83px",
+      "maxWidth": "none",
+      "minWidth": "auto",
+      "flex": "0 0 auto",
+      "display": "block",
+      "overflowX": "visible",
+      "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div.px-3.sm:px-5.pt-3.border-b",
+      "clipsOwnChildren": false,
+      "text": "AI 에이전트"
+     },
+     {
+      "kind": "scrollIn",
+      "path": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div.px-3.sm:px-5.pt-3.border-b",
+      "tag": "div",
+      "rect": {
+       "x": 13,
+       "w": 294,
+       "right": 307,
+       "h": 48
+      },
+      "overCardRight": -1,
+      "overViewport": -13,
+      "scrollOver": 170,
+      "clientW": 294,
+      "scrollW": 464,
+      "width": "294px",
+      "maxWidth": "none",
+      "minWidth": "auto",
+      "flex": "0 0 auto",
+      "display": "flex",
+      "overflowX": "auto",
+      "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl",
+      "clipsOwnChildren": false,
+      "text": "레이아웃\n        메뉴(탭)\n        콘텐츠·티커\n        AI 에이전트\n        👥"
+     }
+    ],
+    "tabStripOver": 170,
+    "tabCutCount": 2,
+    "memberRows": 0,
+    "card": {
+     "x": 12,
+     "y": 16,
+     "w": 296,
+     "h": 536,
+     "right": 308,
+     "bottom": 552
+    },
+    "cardInViewportX": true,
+    "cardLeftGap": 12,
+    "cardRightGap": 12,
+    "bodyScrollX": {
+     "scrollW": 294,
+     "clientW": 294
+    },
+    "docOverflow": 0,
+    "save": {
+     "save": {
+      "x": 121,
+      "y": 503.6,
+      "w": 56,
+      "h": 34.8,
+      "right": 177,
+      "overCardRight": -131
+     },
+     "inViewport": true,
+     "hitTest": true
+    }
+   },
+   "members": {
+    "overflowRight": 208,
+    "outsideCount": 56,
+    "clippedInCount": 0,
+    "scrollableInCount": 2,
+    "offenders": [
+     {
+      "kind": "outside",
+      "path": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto > table.w-full.text-[11.5px]",
+      "tag": "table",
+      "rect": {
+       "x": 30,
+       "w": 486,
+       "right": 516,
+       "h": 516.5
+      },
+      "overCardRight": 208,
+      "overViewport": 196,
+      "scrollOver": 0,
+      "clientW": 486,
+      "scrollW": 486,
+      "width": "486px",
+      "maxWidth": "none",
+      "minWidth": "0px",
+      "flex": "0 1 auto",
+      "display": "table",
+      "overflowX": "visible",
+      "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto",
+      "clipsOwnChildren": false,
+      "text": "회원 · 이메일\n              로그인\n              가입일\n              등"
+     },
+     {
+      "kind": "outside",
+      "path": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto > table.w-full.text-[11.5px] > thead.bg-slate-50",
+      "tag": "thead",
+      "rect": {
+       "x": 30,
+       "w": 486,
+       "right": 516,
+       "h": 43.5
+      },
+      "overCardRight": 208,
+      "overViewport": 196,
+      "scrollOver": 0,
+      "clientW": 486,
+      "scrollW": 486,
+      "width": "486px",
+      "maxWidth": "none",
+      "minWidth": "0px",
+      "flex": "0 1 auto",
+      "display": "table-header-group",
+      "overflowX": "visible",
+      "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto",
+      "clipsOwnChildren": false,
+      "text": "회원 · 이메일\n              로그인\n              가입일\n              등"
+     },
+     {
+      "kind": "outside",
+      "path": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto > table.w-full.text-[11.5px] > thead.bg-slate-50 > tr.text-[10.5px].text-slate-400",
+      "tag": "tr",
+      "rect": {
+       "x": 30,
+       "w": 486,
+       "right": 516,
+       "h": 43.5
+      },
+      "overCardRight": 208,
+      "overViewport": 196,
+      "scrollOver": 0,
+      "clientW": 486,
+      "scrollW": 486,
+      "width": "486px",
+      "maxWidth": "none",
+      "minWidth": "0px",
+      "flex": "0 1 auto",
+      "display": "table-row",
+      "overflowX": "visible",
+      "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto",
+      "clipsOwnChildren": false,
+      "text": "회원 · 이메일\n              로그인\n              가입일\n              등"
+     },
+     {
+      "kind": "outside",
+      "path": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto > table.w-full.text-[11.5px] > thead.bg-slate-50 > tr.text-[10.5px].text-slate-400 > th.text-right.font-semibold.px-2.5.py-1.5",
+      "tag": "th",
+      "rect": {
+       "x": 482,
+       "w": 34,
+       "right": 516,
+       "h": 43.5
+      },
+      "overCardRight": 208,
+      "overViewport": 196,
+      "scrollOver": 0,
+      "clientW": 34,
+      "scrollW": 34,
+      "width": "34px",
+      "maxWidth": "none",
+      "minWidth": "0px",
+      "flex": "0 1 auto",
+      "display": "table-cell",
+      "overflowX": "visible",
+      "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto",
+      "clipsOwnChildren": false,
+      "text": ""
+     },
+     {
+      "kind": "outside",
+      "path": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto > table.w-full.text-[11.5px] > tbody",
+      "tag": "tbody",
+      "rect": {
+       "x": 30,
+       "w": 486,
+       "right": 516,
+       "h": 472.5
+      },
+      "overCardRight": 208,
+      "overViewport": 196,
+      "scrollOver": 0,
+      "clientW": 486,
+      "scrollW": 486,
+      "width": "486px",
+      "maxWidth": "none",
+      "minWidth": "0px",
+      "flex": "0 1 auto",
+      "display": "table-row-group",
+      "overflowX": "visible",
+      "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto",
+      "clipsOwnChildren": false,
+      "text": "홍길동\n            👑 최고관리자\n          \n          test-user2@testcompany"
+     },
+     {
+      "kind": "outside",
+      "path": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto > table.w-full.text-[11.5px] > tbody > tr.border-b.border-slate-100",
+      "tag": "tr",
+      "rect": {
+       "x": 30,
+       "w": 486,
+       "right": 516,
+       "h": 52.5
+      },
+      "overCardRight": 208,
+      "overViewport": 196,
+      "scrollOver": 0,
+      "clientW": 486,
+      "scrollW": 486,
+      "width": "486px",
+      "maxWidth": "none",
+      "minWidth": "0px",
+      "flex": "0 1 auto",
+      "display": "table-row",
+      "overflowX": "visible",
+      "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto",
+      "clipsOwnChildren": false,
+      "text": "홍길동\n            👑 최고관리자\n          \n          test-user2@testcompany"
+     },
+     {
+      "kind": "outside",
+      "path": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto > table.w-full.text-[11.5px] > tbody > tr.border-b.border-slate-100 > td.py-2.align-middle.text-right",
+      "tag": "td",
+      "rect": {
+       "x": 482,
+       "w": 34,
+       "right": 516,
+       "h": 52.5
+      },
+      "overCardRight": 208,
+      "overViewport": 196,
+      "scrollOver": 0,
+      "clientW": 34,
+      "scrollW": 34,
+      "width": "34px",
+      "maxWidth": "none",
+      "minWidth": "0px",
+      "flex": "0 1 auto",
+      "display": "table-cell",
+      "overflowX": "visible",
+      "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto",
+      "clipsOwnChildren": false,
+      "text": ""
+     },
+     {
+      "kind": "outside",
+      "path": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto > table.w-full.text-[11.5px] > tbody > tr.border-b.border-slate-100",
+      "tag": "tr",
+      "rect": {
+       "x": 30,
+       "w": 486,
+       "right": 516,
+       "h": 60
+      },
+      "overCardRight": 208,
+      "overViewport": 196,
+      "scrollOver": 0,
+      "clientW": 486,
+      "scrollW": 486,
+      "width": "486px",
+      "maxWidth": "none",
+      "minWidth": "0px",
+      "flex": "0 1 auto",
+      "display": "table-row",
+      "overflowX": "visible",
+      "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto",
+      "clipsOwnChildren": false,
+      "text": "김하늘\n            🛡️ 운영관리자\n          \n          haneul.kim@ea"
+     },
+     {
+      "kind": "outside",
+      "path": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto > table.w-full.text-[11.5px] > tbody > tr.border-b.border-slate-100 > td.py-2.align-middle.text-right",
+      "tag": "td",
+      "rect": {
+       "x": 482,
+       "w": 34,
+       "right": 516,
+       "h": 60
+      },
+      "overCardRight": 208,
+      "overViewport": 196,
+      "scrollOver": 0,
+      "clientW": 34,
+      "scrollW": 34,
+      "width": "34px",
+      "maxWidth": "none",
+      "minWidth": "0px",
+      "flex": "0 1 auto",
+      "display": "table-cell",
+      "overflowX": "visible",
+      "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto",
+      "clipsOwnChildren": false,
+      "text": "저장"
+     },
+     {
+      "kind": "outside",
+      "path": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto > table.w-full.text-[11.5px] > tbody > tr.border-b.border-slate-100",
+      "tag": "tr",
+      "rect": {
+       "x": 30,
+       "w": 486,
+       "right": 516,
+       "h": 60
+      },
+      "overCardRight": 208,
+      "overViewport": 196,
+      "scrollOver": 0,
+      "clientW": 486,
+      "scrollW": 486,
+      "width": "486px",
+      "maxWidth": "none",
+      "minWidth": "0px",
+      "flex": "0 1 auto",
+      "display": "table-row",
+      "overflowX": "visible",
+      "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto",
+      "clipsOwnChildren": false,
+      "text": "이서준\n            ⭐ 정회원\n          \n          seojun.lee.hse.ko"
+     },
+     {
+      "kind": "outside",
+      "path": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto > table.w-full.text-[11.5px] > tbody > tr.border-b.border-slate-100 > td.py-2.align-middle.text-right",
+      "tag": "td",
+      "rect": {
+       "x": 482,
+       "w": 34,
+       "right": 516,
+       "h": 60
+      },
+      "overCardRight": 208,
+      "overViewport": 196,
+      "scrollOver": 0,
+      "clientW": 34,
+      "scrollW": 34,
+      "width": "34px",
+      "maxWidth": "none",
+      "minWidth": "0px",
+      "flex": "0 1 auto",
+      "display": "table-cell",
+      "overflowX": "visible",
+      "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto",
+      "clipsOwnChildren": false,
+      "text": "저장"
+     },
+     {
+      "kind": "outside",
+      "path": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto > table.w-full.text-[11.5px] > tbody > tr.border-b.border-slate-100",
+      "tag": "tr",
+      "rect": {
+       "x": 30,
+       "w": 486,
+       "right": 516,
+       "h": 60
+      },
+      "overCardRight": 208,
+      "overViewport": 196,
+      "scrollOver": 0,
+      "clientW": 486,
+      "scrollW": 486,
+      "width": "486px",
+      "maxWidth": "none",
+      "minWidth": "0px",
+      "flex": "0 1 auto",
+      "display": "table-row",
+      "overflowX": "visible",
+      "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto",
+      "clipsOwnChildren": false,
+      "text": "박지훈\n            ⭐ 정회원\n          \n          jihoon.park.safet"
+     }
+    ],
+    "tabStripOver": 170,
+    "tabCutCount": 2,
+    "memberRows": 8,
+    "card": {
+     "x": 12,
+     "y": 16,
+     "w": 296,
+     "h": 536,
+     "right": 308,
+     "bottom": 552
+    },
+    "cardInViewportX": true,
+    "cardLeftGap": 12,
+    "cardRightGap": 12,
+    "bodyScrollX": {
+     "scrollW": 294,
+     "clientW": 294
+    },
+    "docOverflow": 0,
+    "save": {
+     "save": {
+      "x": 121,
+      "y": 503.6,
+      "w": 56,
+      "h": 34.8,
+      "right": 177,
+      "overCardRight": -131
+     },
+     "inViewport": true,
+     "hitTest": true
+    }
+   }
+  },
+  "360x640": {
+   "jsErrors": [],
+   "layout": {
+    "overflowRight": 117,
+    "outsideCount": 1,
+    "clippedInCount": 0,
+    "scrollableInCount": 1,
+    "offenders": [
+     {
+      "kind": "outside",
+      "path": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div.px-3.sm:px-5.pt-3.border-b > button.admin-tab.shrink-0.px-3.py-2",
+      "tag": "button",
+      "rect": {
+       "x": 347,
+       "w": 118,
+       "right": 465,
+       "h": 34
+      },
+      "overCardRight": 117,
+      "overViewport": 105,
+      "scrollOver": 0,
+      "clientW": 118,
+      "scrollW": 118,
+      "width": "118px",
+      "maxWidth": "none",
+      "minWidth": "auto",
+      "flex": "0 0 auto",
+      "display": "block",
+      "overflowX": "visible",
+      "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div.px-3.sm:px-5.pt-3.border-b",
+      "clipsOwnChildren": false,
+      "text": "👥 회원·등급 관리"
+     },
+     {
+      "kind": "scrollIn",
+      "path": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div.px-3.sm:px-5.pt-3.border-b",
+      "tag": "div",
+      "rect": {
+       "x": 13,
+       "w": 334,
+       "right": 347,
+       "h": 48
+      },
+      "overCardRight": -1,
+      "overViewport": -13,
+      "scrollOver": 130,
+      "clientW": 334,
+      "scrollW": 464,
+      "width": "334px",
+      "maxWidth": "none",
+      "minWidth": "auto",
+      "flex": "0 0 auto",
+      "display": "flex",
+      "overflowX": "auto",
+      "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl",
+      "clipsOwnChildren": false,
+      "text": "레이아웃\n        메뉴(탭)\n        콘텐츠·티커\n        AI 에이전트\n        👥"
+     }
+    ],
+    "tabStripOver": 130,
+    "tabCutCount": 1,
+    "memberRows": 0,
+    "card": {
+     "x": 12,
+     "y": 16,
+     "w": 336,
+     "h": 608,
+     "right": 348,
+     "bottom": 624
+    },
+    "cardInViewportX": true,
+    "cardLeftGap": 12,
+    "cardRightGap": 12,
+    "bodyScrollX": {
+     "scrollW": 334,
+     "clientW": 334
+    },
+    "docOverflow": 0,
+    "save": {
+     "save": {
+      "x": 121,
+      "y": 575.6,
+      "w": 56,
+      "h": 34.8,
+      "right": 177,
+      "overCardRight": -171
+     },
+     "inViewport": true,
+     "hitTest": true
+    }
+   },
+   "members": {
+    "overflowRight": 168,
+    "outsideCount": 55,
+    "clippedInCount": 0,
+    "scrollableInCount": 2,
+    "offenders": [
+     {
+      "kind": "outside",
+      "path": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto > table.w-full.text-[11.5px]",
+      "tag": "table",
+      "rect": {
+       "x": 30,
+       "w": 486,
+       "right": 516,
+       "h": 516.5
+      },
+      "overCardRight": 168,
+      "overViewport": 156,
+      "scrollOver": 0,
+      "clientW": 486,
+      "scrollW": 486,
+      "width": "486px",
+      "maxWidth": "none",
+      "minWidth": "0px",
+      "flex": "0 1 auto",
+      "display": "table",
+      "overflowX": "visible",
+      "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto",
+      "clipsOwnChildren": false,
+      "text": "회원 · 이메일\n              로그인\n              가입일\n              등"
+     },
+     {
+      "kind": "outside",
+      "path": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto > table.w-full.text-[11.5px] > thead.bg-slate-50",
+      "tag": "thead",
+      "rect": {
+       "x": 30,
+       "w": 486,
+       "right": 516,
+       "h": 43.5
+      },
+      "overCardRight": 168,
+      "overViewport": 156,
+      "scrollOver": 0,
+      "clientW": 486,
+      "scrollW": 486,
+      "width": "486px",
+      "maxWidth": "none",
+      "minWidth": "0px",
+      "flex": "0 1 auto",
+      "display": "table-header-group",
+      "overflowX": "visible",
+      "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto",
+      "clipsOwnChildren": false,
+      "text": "회원 · 이메일\n              로그인\n              가입일\n              등"
+     },
+     {
+      "kind": "outside",
+      "path": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto > table.w-full.text-[11.5px] > thead.bg-slate-50 > tr.text-[10.5px].text-slate-400",
+      "tag": "tr",
+      "rect": {
+       "x": 30,
+       "w": 486,
+       "right": 516,
+       "h": 43.5
+      },
+      "overCardRight": 168,
+      "overViewport": 156,
+      "scrollOver": 0,
+      "clientW": 486,
+      "scrollW": 486,
+      "width": "486px",
+      "maxWidth": "none",
+      "minWidth": "0px",
+      "flex": "0 1 auto",
+      "display": "table-row",
+      "overflowX": "visible",
+      "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto",
+      "clipsOwnChildren": false,
+      "text": "회원 · 이메일\n              로그인\n              가입일\n              등"
+     },
+     {
+      "kind": "outside",
+      "path": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto > table.w-full.text-[11.5px] > thead.bg-slate-50 > tr.text-[10.5px].text-slate-400 > th.text-right.font-semibold.px-2.5.py-1.5",
+      "tag": "th",
+      "rect": {
+       "x": 482,
+       "w": 34,
+       "right": 516,
+       "h": 43.5
+      },
+      "overCardRight": 168,
+      "overViewport": 156,
+      "scrollOver": 0,
+      "clientW": 34,
+      "scrollW": 34,
+      "width": "34px",
+      "maxWidth": "none",
+      "minWidth": "0px",
+      "flex": "0 1 auto",
+      "display": "table-cell",
+      "overflowX": "visible",
+      "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto",
+      "clipsOwnChildren": false,
+      "text": ""
+     },
+     {
+      "kind": "outside",
+      "path": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto > table.w-full.text-[11.5px] > tbody",
+      "tag": "tbody",
+      "rect": {
+       "x": 30,
+       "w": 486,
+       "right": 516,
+       "h": 472.5
+      },
+      "overCardRight": 168,
+      "overViewport": 156,
+      "scrollOver": 0,
+      "clientW": 486,
+      "scrollW": 486,
+      "width": "486px",
+      "maxWidth": "none",
+      "minWidth": "0px",
+      "flex": "0 1 auto",
+      "display": "table-row-group",
+      "overflowX": "visible",
+      "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto",
+      "clipsOwnChildren": false,
+      "text": "홍길동\n            👑 최고관리자\n          \n          test-user2@testcompany"
+     },
+     {
+      "kind": "outside",
+      "path": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto > table.w-full.text-[11.5px] > tbody > tr.border-b.border-slate-100",
+      "tag": "tr",
+      "rect": {
+       "x": 30,
+       "w": 486,
+       "right": 516,
+       "h": 52.5
+      },
+      "overCardRight": 168,
+      "overViewport": 156,
+      "scrollOver": 0,
+      "clientW": 486,
+      "scrollW": 486,
+      "width": "486px",
+      "maxWidth": "none",
+      "minWidth": "0px",
+      "flex": "0 1 auto",
+      "display": "table-row",
+      "overflowX": "visible",
+      "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto",
+      "clipsOwnChildren": false,
+      "text": "홍길동\n            👑 최고관리자\n          \n          test-user2@testcompany"
+     },
+     {
+      "kind": "outside",
+      "path": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto > table.w-full.text-[11.5px] > tbody > tr.border-b.border-slate-100 > td.py-2.align-middle.text-right",
+      "tag": "td",
+      "rect": {
+       "x": 482,
+       "w": 34,
+       "right": 516,
+       "h": 52.5
+      },
+      "overCardRight": 168,
+      "overViewport": 156,
+      "scrollOver": 0,
+      "clientW": 34,
+      "scrollW": 34,
+      "width": "34px",
+      "maxWidth": "none",
+      "minWidth": "0px",
+      "flex": "0 1 auto",
+      "display": "table-cell",
+      "overflowX": "visible",
+      "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto",
+      "clipsOwnChildren": false,
+      "text": ""
+     },
+     {
+      "kind": "outside",
+      "path": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto > table.w-full.text-[11.5px] > tbody > tr.border-b.border-slate-100",
+      "tag": "tr",
+      "rect": {
+       "x": 30,
+       "w": 486,
+       "right": 516,
+       "h": 60
+      },
+      "overCardRight": 168,
+      "overViewport": 156,
+      "scrollOver": 0,
+      "clientW": 486,
+      "scrollW": 486,
+      "width": "486px",
+      "maxWidth": "none",
+      "minWidth": "0px",
+      "flex": "0 1 auto",
+      "display": "table-row",
+      "overflowX": "visible",
+      "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto",
+      "clipsOwnChildren": false,
+      "text": "김하늘\n            🛡️ 운영관리자\n          \n          haneul.kim@ea"
+     },
+     {
+      "kind": "outside",
+      "path": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto > table.w-full.text-[11.5px] > tbody > tr.border-b.border-slate-100 > td.py-2.align-middle.text-right",
+      "tag": "td",
+      "rect": {
+       "x": 482,
+       "w": 34,
+       "right": 516,
+       "h": 60
+      },
+      "overCardRight": 168,
+      "overViewport": 156,
+      "scrollOver": 0,
+      "clientW": 34,
+      "scrollW": 34,
+      "width": "34px",
+      "maxWidth": "none",
+      "minWidth": "0px",
+      "flex": "0 1 auto",
+      "display": "table-cell",
+      "overflowX": "visible",
+      "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto",
+      "clipsOwnChildren": false,
+      "text": "저장"
+     },
+     {
+      "kind": "outside",
+      "path": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto > table.w-full.text-[11.5px] > tbody > tr.border-b.border-slate-100",
+      "tag": "tr",
+      "rect": {
+       "x": 30,
+       "w": 486,
+       "right": 516,
+       "h": 60
+      },
+      "overCardRight": 168,
+      "overViewport": 156,
+      "scrollOver": 0,
+      "clientW": 486,
+      "scrollW": 486,
+      "width": "486px",
+      "maxWidth": "none",
+      "minWidth": "0px",
+      "flex": "0 1 auto",
+      "display": "table-row",
+      "overflowX": "visible",
+      "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto",
+      "clipsOwnChildren": false,
+      "text": "이서준\n            ⭐ 정회원\n          \n          seojun.lee.hse.ko"
+     },
+     {
+      "kind": "outside",
+      "path": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto > table.w-full.text-[11.5px] > tbody > tr.border-b.border-slate-100 > td.py-2.align-middle.text-right",
+      "tag": "td",
+      "rect": {
+       "x": 482,
+       "w": 34,
+       "right": 516,
+       "h": 60
+      },
+      "overCardRight": 168,
+      "overViewport": 156,
+      "scrollOver": 0,
+      "clientW": 34,
+      "scrollW": 34,
+      "width": "34px",
+      "maxWidth": "none",
+      "minWidth": "0px",
+      "flex": "0 1 auto",
+      "display": "table-cell",
+      "overflowX": "visible",
+      "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto",
+      "clipsOwnChildren": false,
+      "text": "저장"
+     },
+     {
+      "kind": "outside",
+      "path": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto > table.w-full.text-[11.5px] > tbody > tr.border-b.border-slate-100",
+      "tag": "tr",
+      "rect": {
+       "x": 30,
+       "w": 486,
+       "right": 516,
+       "h": 60
+      },
+      "overCardRight": 168,
+      "overViewport": 156,
+      "scrollOver": 0,
+      "clientW": 486,
+      "scrollW": 486,
+      "width": "486px",
+      "maxWidth": "none",
+      "minWidth": "0px",
+      "flex": "0 1 auto",
+      "display": "table-row",
+      "overflowX": "visible",
+      "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto",
+      "clipsOwnChildren": false,
+      "text": "박지훈\n            ⭐ 정회원\n          \n          jihoon.park.safet"
+     }
+    ],
+    "tabStripOver": 130,
+    "tabCutCount": 1,
+    "memberRows": 8,
+    "card": {
+     "x": 12,
+     "y": 16,
+     "w": 336,
+     "h": 608,
+     "right": 348,
+     "bottom": 624
+    },
+    "cardInViewportX": true,
+    "cardLeftGap": 12,
+    "cardRightGap": 12,
+    "bodyScrollX": {
+     "scrollW": 334,
+     "clientW": 334
+    },
+    "docOverflow": 0,
+    "save": {
+     "save": {
+      "x": 121,
+      "y": 575.6,
+      "w": 56,
+      "h": 34.8,
+      "right": 177,
+      "overCardRight": -171
+     },
+     "inViewport": true,
+     "hitTest": true
+    }
+   }
+  },
+  "375x667": {
+   "jsErrors": [],
+   "layout": {
+    "overflowRight": 102,
+    "outsideCount": 1,
+    "clippedInCount": 0,
+    "scrollableInCount": 1,
+    "offenders": [
+     {
+      "kind": "outside",
+      "path": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div.px-3.sm:px-5.pt-3.border-b > button.admin-tab.shrink-0.px-3.py-2",
+      "tag": "button",
+      "rect": {
+       "x": 347,
+       "w": 118,
+       "right": 465,
+       "h": 34
+      },
+      "overCardRight": 102,
+      "overViewport": 90,
+      "scrollOver": 0,
+      "clientW": 118,
+      "scrollW": 118,
+      "width": "118px",
+      "maxWidth": "none",
+      "minWidth": "auto",
+      "flex": "0 0 auto",
+      "display": "block",
+      "overflowX": "visible",
+      "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div.px-3.sm:px-5.pt-3.border-b",
+      "clipsOwnChildren": false,
+      "text": "👥 회원·등급 관리"
+     },
+     {
+      "kind": "scrollIn",
+      "path": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div.px-3.sm:px-5.pt-3.border-b",
+      "tag": "div",
+      "rect": {
+       "x": 13,
+       "w": 349,
+       "right": 362,
+       "h": 48
+      },
+      "overCardRight": -1,
+      "overViewport": -13,
+      "scrollOver": 115,
+      "clientW": 349,
+      "scrollW": 464,
+      "width": "349px",
+      "maxWidth": "none",
+      "minWidth": "auto",
+      "flex": "0 0 auto",
+      "display": "flex",
+      "overflowX": "auto",
+      "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl",
+      "clipsOwnChildren": false,
+      "text": "레이아웃\n        메뉴(탭)\n        콘텐츠·티커\n        AI 에이전트\n        👥"
+     }
+    ],
+    "tabStripOver": 115,
+    "tabCutCount": 1,
+    "memberRows": 0,
+    "card": {
+     "x": 12,
+     "y": 16,
+     "w": 351,
+     "h": 635,
+     "right": 363,
+     "bottom": 651
+    },
+    "cardInViewportX": true,
+    "cardLeftGap": 12,
+    "cardRightGap": 12,
+    "bodyScrollX": {
+     "scrollW": 349,
+     "clientW": 349
+    },
+    "docOverflow": 0,
+    "save": {
+     "save": {
+      "x": 121,
+      "y": 602.6,
+      "w": 56,
+      "h": 34.8,
+      "right": 177,
+      "overCardRight": -186
+     },
+     "inViewport": true,
+     "hitTest": true
+    }
+   },
+   "members": {
+    "overflowRight": 153,
+    "outsideCount": 46,
+    "clippedInCount": 0,
+    "scrollableInCount": 2,
+    "offenders": [
+     {
+      "kind": "outside",
+      "path": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto > table.w-full.text-[11.5px]",
+      "tag": "table",
+      "rect": {
+       "x": 30,
+       "w": 486,
+       "right": 516,
+       "h": 516.5
+      },
+      "overCardRight": 153,
+      "overViewport": 141,
+      "scrollOver": 0,
+      "clientW": 486,
+      "scrollW": 486,
+      "width": "486px",
+      "maxWidth": "none",
+      "minWidth": "0px",
+      "flex": "0 1 auto",
+      "display": "table",
+      "overflowX": "visible",
+      "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto",
+      "clipsOwnChildren": false,
+      "text": "회원 · 이메일\n              로그인\n              가입일\n              등"
+     },
+     {
+      "kind": "outside",
+      "path": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto > table.w-full.text-[11.5px] > thead.bg-slate-50",
+      "tag": "thead",
+      "rect": {
+       "x": 30,
+       "w": 486,
+       "right": 516,
+       "h": 43.5
+      },
+      "overCardRight": 153,
+      "overViewport": 141,
+      "scrollOver": 0,
+      "clientW": 486,
+      "scrollW": 486,
+      "width": "486px",
+      "maxWidth": "none",
+      "minWidth": "0px",
+      "flex": "0 1 auto",
+      "display": "table-header-group",
+      "overflowX": "visible",
+      "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto",
+      "clipsOwnChildren": false,
+      "text": "회원 · 이메일\n              로그인\n              가입일\n              등"
+     },
+     {
+      "kind": "outside",
+      "path": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto > table.w-full.text-[11.5px] > thead.bg-slate-50 > tr.text-[10.5px].text-slate-400",
+      "tag": "tr",
+      "rect": {
+       "x": 30,
+       "w": 486,
+       "right": 516,
+       "h": 43.5
+      },
+      "overCardRight": 153,
+      "overViewport": 141,
+      "scrollOver": 0,
+      "clientW": 486,
+      "scrollW": 486,
+      "width": "486px",
+      "maxWidth": "none",
+      "minWidth": "0px",
+      "flex": "0 1 auto",
+      "display": "table-row",
+      "overflowX": "visible",
+      "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto",
+      "clipsOwnChildren": false,
+      "text": "회원 · 이메일\n              로그인\n              가입일\n              등"
+     },
+     {
+      "kind": "outside",
+      "path": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto > table.w-full.text-[11.5px] > thead.bg-slate-50 > tr.text-[10.5px].text-slate-400 > th.text-right.font-semibold.px-2.5.py-1.5",
+      "tag": "th",
+      "rect": {
+       "x": 482,
+       "w": 34,
+       "right": 516,
+       "h": 43.5
+      },
+      "overCardRight": 153,
+      "overViewport": 141,
+      "scrollOver": 0,
+      "clientW": 34,
+      "scrollW": 34,
+      "width": "34px",
+      "maxWidth": "none",
+      "minWidth": "0px",
+      "flex": "0 1 auto",
+      "display": "table-cell",
+      "overflowX": "visible",
+      "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto",
+      "clipsOwnChildren": false,
+      "text": ""
+     },
+     {
+      "kind": "outside",
+      "path": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto > table.w-full.text-[11.5px] > tbody",
+      "tag": "tbody",
+      "rect": {
+       "x": 30,
+       "w": 486,
+       "right": 516,
+       "h": 472.5
+      },
+      "overCardRight": 153,
+      "overViewport": 141,
+      "scrollOver": 0,
+      "clientW": 486,
+      "scrollW": 486,
+      "width": "486px",
+      "maxWidth": "none",
+      "minWidth": "0px",
+      "flex": "0 1 auto",
+      "display": "table-row-group",
+      "overflowX": "visible",
+      "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto",
+      "clipsOwnChildren": false,
+      "text": "홍길동\n            👑 최고관리자\n          \n          test-user2@testcompany"
+     },
+     {
+      "kind": "outside",
+      "path": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto > table.w-full.text-[11.5px] > tbody > tr.border-b.border-slate-100",
+      "tag": "tr",
+      "rect": {
+       "x": 30,
+       "w": 486,
+       "right": 516,
+       "h": 52.5
+      },
+      "overCardRight": 153,
+      "overViewport": 141,
+      "scrollOver": 0,
+      "clientW": 486,
+      "scrollW": 486,
+      "width": "486px",
+      "maxWidth": "none",
+      "minWidth": "0px",
+      "flex": "0 1 auto",
+      "display": "table-row",
+      "overflowX": "visible",
+      "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto",
+      "clipsOwnChildren": false,
+      "text": "홍길동\n            👑 최고관리자\n          \n          test-user2@testcompany"
+     },
+     {
+      "kind": "outside",
+      "path": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto > table.w-full.text-[11.5px] > tbody > tr.border-b.border-slate-100 > td.py-2.align-middle.text-right",
+      "tag": "td",
+      "rect": {
+       "x": 482,
+       "w": 34,
+       "right": 516,
+       "h": 52.5
+      },
+      "overCardRight": 153,
+      "overViewport": 141,
+      "scrollOver": 0,
+      "clientW": 34,
+      "scrollW": 34,
+      "width": "34px",
+      "maxWidth": "none",
+      "minWidth": "0px",
+      "flex": "0 1 auto",
+      "display": "table-cell",
+      "overflowX": "visible",
+      "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto",
+      "clipsOwnChildren": false,
+      "text": ""
+     },
+     {
+      "kind": "outside",
+      "path": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto > table.w-full.text-[11.5px] > tbody > tr.border-b.border-slate-100",
+      "tag": "tr",
+      "rect": {
+       "x": 30,
+       "w": 486,
+       "right": 516,
+       "h": 60
+      },
+      "overCardRight": 153,
+      "overViewport": 141,
+      "scrollOver": 0,
+      "clientW": 486,
+      "scrollW": 486,
+      "width": "486px",
+      "maxWidth": "none",
+      "minWidth": "0px",
+      "flex": "0 1 auto",
+      "display": "table-row",
+      "overflowX": "visible",
+      "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto",
+      "clipsOwnChildren": false,
+      "text": "김하늘\n            🛡️ 운영관리자\n          \n          haneul.kim@ea"
+     },
+     {
+      "kind": "outside",
+      "path": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto > table.w-full.text-[11.5px] > tbody > tr.border-b.border-slate-100 > td.py-2.align-middle.text-right",
+      "tag": "td",
+      "rect": {
+       "x": 482,
+       "w": 34,
+       "right": 516,
+       "h": 60
+      },
+      "overCardRight": 153,
+      "overViewport": 141,
+      "scrollOver": 0,
+      "clientW": 34,
+      "scrollW": 34,
+      "width": "34px",
+      "maxWidth": "none",
+      "minWidth": "0px",
+      "flex": "0 1 auto",
+      "display": "table-cell",
+      "overflowX": "visible",
+      "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto",
+      "clipsOwnChildren": false,
+      "text": "저장"
+     },
+     {
+      "kind": "outside",
+      "path": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto > table.w-full.text-[11.5px] > tbody > tr.border-b.border-slate-100",
+      "tag": "tr",
+      "rect": {
+       "x": 30,
+       "w": 486,
+       "right": 516,
+       "h": 60
+      },
+      "overCardRight": 153,
+      "overViewport": 141,
+      "scrollOver": 0,
+      "clientW": 486,
+      "scrollW": 486,
+      "width": "486px",
+      "maxWidth": "none",
+      "minWidth": "0px",
+      "flex": "0 1 auto",
+      "display": "table-row",
+      "overflowX": "visible",
+      "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto",
+      "clipsOwnChildren": false,
+      "text": "이서준\n            ⭐ 정회원\n          \n          seojun.lee.hse.ko"
+     },
+     {
+      "kind": "outside",
+      "path": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto > table.w-full.text-[11.5px] > tbody > tr.border-b.border-slate-100 > td.py-2.align-middle.text-right",
+      "tag": "td",
+      "rect": {
+       "x": 482,
+       "w": 34,
+       "right": 516,
+       "h": 60
+      },
+      "overCardRight": 153,
+      "overViewport": 141,
+      "scrollOver": 0,
+      "clientW": 34,
+      "scrollW": 34,
+      "width": "34px",
+      "maxWidth": "none",
+      "minWidth": "0px",
+      "flex": "0 1 auto",
+      "display": "table-cell",
+      "overflowX": "visible",
+      "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto",
+      "clipsOwnChildren": false,
+      "text": "저장"
+     },
+     {
+      "kind": "outside",
+      "path": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto > table.w-full.text-[11.5px] > tbody > tr.border-b.border-slate-100",
+      "tag": "tr",
+      "rect": {
+       "x": 30,
+       "w": 486,
+       "right": 516,
+       "h": 60
+      },
+      "overCardRight": 153,
+      "overViewport": 141,
+      "scrollOver": 0,
+      "clientW": 486,
+      "scrollW": 486,
+      "width": "486px",
+      "maxWidth": "none",
+      "minWidth": "0px",
+      "flex": "0 1 auto",
+      "display": "table-row",
+      "overflowX": "visible",
+      "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto",
+      "clipsOwnChildren": false,
+      "text": "박지훈\n            ⭐ 정회원\n          \n          jihoon.park.safet"
+     }
+    ],
+    "tabStripOver": 115,
+    "tabCutCount": 1,
+    "memberRows": 8,
+    "card": {
+     "x": 12,
+     "y": 16,
+     "w": 351,
+     "h": 635,
+     "right": 363,
+     "bottom": 651
+    },
+    "cardInViewportX": true,
+    "cardLeftGap": 12,
+    "cardRightGap": 12,
+    "bodyScrollX": {
+     "scrollW": 349,
+     "clientW": 349
+    },
+    "docOverflow": 0,
+    "save": {
+     "save": {
+      "x": 121,
+      "y": 602.6,
+      "w": 56,
+      "h": 34.8,
+      "right": 177,
+      "overCardRight": -186
+     },
+     "inViewport": true,
+     "hitTest": true
+    }
+   }
+  },
+  "390x844": {
+   "jsErrors": [],
+   "layout": {
+    "overflowRight": 87,
+    "outsideCount": 1,
+    "clippedInCount": 0,
+    "scrollableInCount": 1,
+    "offenders": [
+     {
+      "kind": "outside",
+      "path": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div.px-3.sm:px-5.pt-3.border-b > button.admin-tab.shrink-0.px-3.py-2",
+      "tag": "button",
+      "rect": {
+       "x": 347,
+       "w": 118,
+       "right": 465,
+       "h": 34
+      },
+      "overCardRight": 87,
+      "overViewport": 75,
+      "scrollOver": 0,
+      "clientW": 118,
+      "scrollW": 118,
+      "width": "118px",
+      "maxWidth": "none",
+      "minWidth": "auto",
+      "flex": "0 0 auto",
+      "display": "block",
+      "overflowX": "visible",
+      "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div.px-3.sm:px-5.pt-3.border-b",
+      "clipsOwnChildren": false,
+      "text": "👥 회원·등급 관리"
+     },
+     {
+      "kind": "scrollIn",
+      "path": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div.px-3.sm:px-5.pt-3.border-b",
+      "tag": "div",
+      "rect": {
+       "x": 13,
+       "w": 364,
+       "right": 377,
+       "h": 48
+      },
+      "overCardRight": -1,
+      "overViewport": -13,
+      "scrollOver": 100,
+      "clientW": 364,
+      "scrollW": 464,
+      "width": "364px",
+      "maxWidth": "none",
+      "minWidth": "auto",
+      "flex": "0 0 auto",
+      "display": "flex",
+      "overflowX": "auto",
+      "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl",
+      "clipsOwnChildren": false,
+      "text": "레이아웃\n        메뉴(탭)\n        콘텐츠·티커\n        AI 에이전트\n        👥"
+     }
+    ],
+    "tabStripOver": 100,
+    "tabCutCount": 1,
+    "memberRows": 0,
+    "card": {
+     "x": 12,
+     "y": 16,
+     "w": 366,
+     "h": 812,
+     "right": 378,
+     "bottom": 828
+    },
+    "cardInViewportX": true,
+    "cardLeftGap": 12,
+    "cardRightGap": 12,
+    "bodyScrollX": {
+     "scrollW": 364,
+     "clientW": 364
+    },
+    "docOverflow": 0,
+    "save": {
+     "save": {
+      "x": 121,
+      "y": 779.6,
+      "w": 56,
+      "h": 34.8,
+      "right": 177,
+      "overCardRight": -201
+     },
+     "inViewport": true,
+     "hitTest": true
+    }
+   },
+   "members": {
+    "overflowRight": 138,
+    "outsideCount": 46,
+    "clippedInCount": 0,
+    "scrollableInCount": 2,
+    "offenders": [
+     {
+      "kind": "outside",
+      "path": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto > table.w-full.text-[11.5px]",
+      "tag": "table",
+      "rect": {
+       "x": 30,
+       "w": 486,
+       "right": 516,
+       "h": 516.5
+      },
+      "overCardRight": 138,
+      "overViewport": 126,
+      "scrollOver": 0,
+      "clientW": 486,
+      "scrollW": 486,
+      "width": "486px",
+      "maxWidth": "none",
+      "minWidth": "0px",
+      "flex": "0 1 auto",
+      "display": "table",
+      "overflowX": "visible",
+      "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto",
+      "clipsOwnChildren": false,
+      "text": "회원 · 이메일\n              로그인\n              가입일\n              등"
+     },
+     {
+      "kind": "outside",
+      "path": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto > table.w-full.text-[11.5px] > thead.bg-slate-50",
+      "tag": "thead",
+      "rect": {
+       "x": 30,
+       "w": 486,
+       "right": 516,
+       "h": 43.5
+      },
+      "overCardRight": 138,
+      "overViewport": 126,
+      "scrollOver": 0,
+      "clientW": 486,
+      "scrollW": 486,
+      "width": "486px",
+      "maxWidth": "none",
+      "minWidth": "0px",
+      "flex": "0 1 auto",
+      "display": "table-header-group",
+      "overflowX": "visible",
+      "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto",
+      "clipsOwnChildren": false,
+      "text": "회원 · 이메일\n              로그인\n              가입일\n              등"
+     },
+     {
+      "kind": "outside",
+      "path": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto > table.w-full.text-[11.5px] > thead.bg-slate-50 > tr.text-[10.5px].text-slate-400",
+      "tag": "tr",
+      "rect": {
+       "x": 30,
+       "w": 486,
+       "right": 516,
+       "h": 43.5
+      },
+      "overCardRight": 138,
+      "overViewport": 126,
+      "scrollOver": 0,
+      "clientW": 486,
+      "scrollW": 486,
+      "width": "486px",
+      "maxWidth": "none",
+      "minWidth": "0px",
+      "flex": "0 1 auto",
+      "display": "table-row",
+      "overflowX": "visible",
+      "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto",
+      "clipsOwnChildren": false,
+      "text": "회원 · 이메일\n              로그인\n              가입일\n              등"
+     },
+     {
+      "kind": "outside",
+      "path": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto > table.w-full.text-[11.5px] > thead.bg-slate-50 > tr.text-[10.5px].text-slate-400 > th.text-right.font-semibold.px-2.5.py-1.5",
+      "tag": "th",
+      "rect": {
+       "x": 482,
+       "w": 34,
+       "right": 516,
+       "h": 43.5
+      },
+      "overCardRight": 138,
+      "overViewport": 126,
+      "scrollOver": 0,
+      "clientW": 34,
+      "scrollW": 34,
+      "width": "34px",
+      "maxWidth": "none",
+      "minWidth": "0px",
+      "flex": "0 1 auto",
+      "display": "table-cell",
+      "overflowX": "visible",
+      "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto",
+      "clipsOwnChildren": false,
+      "text": ""
+     },
+     {
+      "kind": "outside",
+      "path": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto > table.w-full.text-[11.5px] > tbody",
+      "tag": "tbody",
+      "rect": {
+       "x": 30,
+       "w": 486,
+       "right": 516,
+       "h": 472.5
+      },
+      "overCardRight": 138,
+      "overViewport": 126,
+      "scrollOver": 0,
+      "clientW": 486,
+      "scrollW": 486,
+      "width": "486px",
+      "maxWidth": "none",
+      "minWidth": "0px",
+      "flex": "0 1 auto",
+      "display": "table-row-group",
+      "overflowX": "visible",
+      "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto",
+      "clipsOwnChildren": false,
+      "text": "홍길동\n            👑 최고관리자\n          \n          test-user2@testcompany"
+     },
+     {
+      "kind": "outside",
+      "path": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto > table.w-full.text-[11.5px] > tbody > tr.border-b.border-slate-100",
+      "tag": "tr",
+      "rect": {
+       "x": 30,
+       "w": 486,
+       "right": 516,
+       "h": 52.5
+      },
+      "overCardRight": 138,
+      "overViewport": 126,
+      "scrollOver": 0,
+      "clientW": 486,
+      "scrollW": 486,
+      "width": "486px",
+      "maxWidth": "none",
+      "minWidth": "0px",
+      "flex": "0 1 auto",
+      "display": "table-row",
+      "overflowX": "visible",
+      "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto",
+      "clipsOwnChildren": false,
+      "text": "홍길동\n            👑 최고관리자\n          \n          test-user2@testcompany"
+     },
+     {
+      "kind": "outside",
+      "path": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto > table.w-full.text-[11.5px] > tbody > tr.border-b.border-slate-100 > td.py-2.align-middle.text-right",
+      "tag": "td",
+      "rect": {
+       "x": 482,
+       "w": 34,
+       "right": 516,
+       "h": 52.5
+      },
+      "overCardRight": 138,
+      "overViewport": 126,
+      "scrollOver": 0,
+      "clientW": 34,
+      "scrollW": 34,
+      "width": "34px",
+      "maxWidth": "none",
+      "minWidth": "0px",
+      "flex": "0 1 auto",
+      "display": "table-cell",
+      "overflowX": "visible",
+      "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto",
+      "clipsOwnChildren": false,
+      "text": ""
+     },
+     {
+      "kind": "outside",
+      "path": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto > table.w-full.text-[11.5px] > tbody > tr.border-b.border-slate-100",
+      "tag": "tr",
+      "rect": {
+       "x": 30,
+       "w": 486,
+       "right": 516,
+       "h": 60
+      },
+      "overCardRight": 138,
+      "overViewport": 126,
+      "scrollOver": 0,
+      "clientW": 486,
+      "scrollW": 486,
+      "width": "486px",
+      "maxWidth": "none",
+      "minWidth": "0px",
+      "flex": "0 1 auto",
+      "display": "table-row",
+      "overflowX": "visible",
+      "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto",
+      "clipsOwnChildren": false,
+      "text": "김하늘\n            🛡️ 운영관리자\n          \n          haneul.kim@ea"
+     },
+     {
+      "kind": "outside",
+      "path": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto > table.w-full.text-[11.5px] > tbody > tr.border-b.border-slate-100 > td.py-2.align-middle.text-right",
+      "tag": "td",
+      "rect": {
+       "x": 482,
+       "w": 34,
+       "right": 516,
+       "h": 60
+      },
+      "overCardRight": 138,
+      "overViewport": 126,
+      "scrollOver": 0,
+      "clientW": 34,
+      "scrollW": 34,
+      "width": "34px",
+      "maxWidth": "none",
+      "minWidth": "0px",
+      "flex": "0 1 auto",
+      "display": "table-cell",
+      "overflowX": "visible",
+      "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto",
+      "clipsOwnChildren": false,
+      "text": "저장"
+     },
+     {
+      "kind": "outside",
+      "path": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto > table.w-full.text-[11.5px] > tbody > tr.border-b.border-slate-100",
+      "tag": "tr",
+      "rect": {
+       "x": 30,
+       "w": 486,
+       "right": 516,
+       "h": 60
+      },
+      "overCardRight": 138,
+      "overViewport": 126,
+      "scrollOver": 0,
+      "clientW": 486,
+      "scrollW": 486,
+      "width": "486px",
+      "maxWidth": "none",
+      "minWidth": "0px",
+      "flex": "0 1 auto",
+      "display": "table-row",
+      "overflowX": "visible",
+      "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto",
+      "clipsOwnChildren": false,
+      "text": "이서준\n            ⭐ 정회원\n          \n          seojun.lee.hse.ko"
+     },
+     {
+      "kind": "outside",
+      "path": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto > table.w-full.text-[11.5px] > tbody > tr.border-b.border-slate-100 > td.py-2.align-middle.text-right",
+      "tag": "td",
+      "rect": {
+       "x": 482,
+       "w": 34,
+       "right": 516,
+       "h": 60
+      },
+      "overCardRight": 138,
+      "overViewport": 126,
+      "scrollOver": 0,
+      "clientW": 34,
+      "scrollW": 34,
+      "width": "34px",
+      "maxWidth": "none",
+      "minWidth": "0px",
+      "flex": "0 1 auto",
+      "display": "table-cell",
+      "overflowX": "visible",
+      "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto",
+      "clipsOwnChildren": false,
+      "text": "저장"
+     },
+     {
+      "kind": "outside",
+      "path": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto > table.w-full.text-[11.5px] > tbody > tr.border-b.border-slate-100",
+      "tag": "tr",
+      "rect": {
+       "x": 30,
+       "w": 486,
+       "right": 516,
+       "h": 60
+      },
+      "overCardRight": 138,
+      "overViewport": 126,
+      "scrollOver": 0,
+      "clientW": 486,
+      "scrollW": 486,
+      "width": "486px",
+      "maxWidth": "none",
+      "minWidth": "0px",
+      "flex": "0 1 auto",
+      "display": "table-row",
+      "overflowX": "visible",
+      "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto",
+      "clipsOwnChildren": false,
+      "text": "박지훈\n            ⭐ 정회원\n          \n          jihoon.park.safet"
+     }
+    ],
+    "tabStripOver": 100,
+    "tabCutCount": 1,
+    "memberRows": 8,
+    "card": {
+     "x": 12,
+     "y": 16,
+     "w": 366,
+     "h": 812,
+     "right": 378,
+     "bottom": 828
+    },
+    "cardInViewportX": true,
+    "cardLeftGap": 12,
+    "cardRightGap": 12,
+    "bodyScrollX": {
+     "scrollW": 364,
+     "clientW": 364
+    },
+    "docOverflow": 0,
+    "save": {
+     "save": {
+      "x": 121,
+      "y": 779.6,
+      "w": 56,
+      "h": 34.8,
+      "right": 177,
+      "overCardRight": -201
+     },
+     "inViewport": true,
+     "hitTest": true
+    }
+   }
+  },
+  "480x800": {
+   "jsErrors": [],
+   "layout": {
+    "overflowRight": 0,
+    "outsideCount": 0,
+    "clippedInCount": 0,
+    "scrollableInCount": 1,
+    "offenders": [
+     {
+      "kind": "scrollIn",
+      "path": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div.px-3.sm:px-5.pt-3.border-b",
+      "tag": "div",
+      "rect": {
+       "x": 13,
+       "w": 454,
+       "right": 467,
+       "h": 48
+      },
+      "overCardRight": -1,
+      "overViewport": -13,
+      "scrollOver": 10,
+      "clientW": 454,
+      "scrollW": 464,
+      "width": "454px",
+      "maxWidth": "none",
+      "minWidth": "auto",
+      "flex": "0 0 auto",
+      "display": "flex",
+      "overflowX": "auto",
+      "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl",
+      "clipsOwnChildren": false,
+      "text": "레이아웃\n        메뉴(탭)\n        콘텐츠·티커\n        AI 에이전트\n        👥"
+     }
+    ],
+    "tabStripOver": 10,
+    "tabCutCount": 0,
+    "memberRows": 0,
+    "card": {
+     "x": 12,
+     "y": 16,
+     "w": 456,
+     "h": 768,
+     "right": 468,
+     "bottom": 784
+    },
+    "cardInViewportX": true,
+    "cardLeftGap": 12,
+    "cardRightGap": 12,
+    "bodyScrollX": {
+     "scrollW": 454,
+     "clientW": 454
+    },
+    "docOverflow": 0,
+    "save": {
+     "save": {
+      "x": 395,
+      "y": 735.6,
+      "w": 56,
+      "h": 34.8,
+      "right": 451,
+      "overCardRight": -17
+     },
+     "inViewport": true,
+     "hitTest": true
+    }
+   },
+   "members": {
+    "overflowRight": 48,
+    "outsideCount": 44,
+    "clippedInCount": 0,
+    "scrollableInCount": 2,
+    "offenders": [
+     {
+      "kind": "outside",
+      "path": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto > table.w-full.text-[11.5px]",
+      "tag": "table",
+      "rect": {
+       "x": 30,
+       "w": 486,
+       "right": 516,
+       "h": 516.5
+      },
+      "overCardRight": 48,
+      "overViewport": 36,
+      "scrollOver": 0,
+      "clientW": 486,
+      "scrollW": 486,
+      "width": "486px",
+      "maxWidth": "none",
+      "minWidth": "0px",
+      "flex": "0 1 auto",
+      "display": "table",
+      "overflowX": "visible",
+      "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto",
+      "clipsOwnChildren": false,
+      "text": "회원 · 이메일\n              로그인\n              가입일\n              등"
+     },
+     {
+      "kind": "outside",
+      "path": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto > table.w-full.text-[11.5px] > thead.bg-slate-50",
+      "tag": "thead",
+      "rect": {
+       "x": 30,
+       "w": 486,
+       "right": 516,
+       "h": 43.5
+      },
+      "overCardRight": 48,
+      "overViewport": 36,
+      "scrollOver": 0,
+      "clientW": 486,
+      "scrollW": 486,
+      "width": "486px",
+      "maxWidth": "none",
+      "minWidth": "0px",
+      "flex": "0 1 auto",
+      "display": "table-header-group",
+      "overflowX": "visible",
+      "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto",
+      "clipsOwnChildren": false,
+      "text": "회원 · 이메일\n              로그인\n              가입일\n              등"
+     },
+     {
+      "kind": "outside",
+      "path": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto > table.w-full.text-[11.5px] > thead.bg-slate-50 > tr.text-[10.5px].text-slate-400",
+      "tag": "tr",
+      "rect": {
+       "x": 30,
+       "w": 486,
+       "right": 516,
+       "h": 43.5
+      },
+      "overCardRight": 48,
+      "overViewport": 36,
+      "scrollOver": 0,
+      "clientW": 486,
+      "scrollW": 486,
+      "width": "486px",
+      "maxWidth": "none",
+      "minWidth": "0px",
+      "flex": "0 1 auto",
+      "display": "table-row",
+      "overflowX": "visible",
+      "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto",
+      "clipsOwnChildren": false,
+      "text": "회원 · 이메일\n              로그인\n              가입일\n              등"
+     },
+     {
+      "kind": "outside",
+      "path": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto > table.w-full.text-[11.5px] > thead.bg-slate-50 > tr.text-[10.5px].text-slate-400 > th.text-right.font-semibold.px-2.5.py-1.5",
+      "tag": "th",
+      "rect": {
+       "x": 482,
+       "w": 34,
+       "right": 516,
+       "h": 43.5
+      },
+      "overCardRight": 48,
+      "overViewport": 36,
+      "scrollOver": 0,
+      "clientW": 34,
+      "scrollW": 34,
+      "width": "34px",
+      "maxWidth": "none",
+      "minWidth": "0px",
+      "flex": "0 1 auto",
+      "display": "table-cell",
+      "overflowX": "visible",
+      "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto",
+      "clipsOwnChildren": false,
+      "text": ""
+     },
+     {
+      "kind": "outside",
+      "path": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto > table.w-full.text-[11.5px] > tbody",
+      "tag": "tbody",
+      "rect": {
+       "x": 30,
+       "w": 486,
+       "right": 516,
+       "h": 472.5
+      },
+      "overCardRight": 48,
+      "overViewport": 36,
+      "scrollOver": 0,
+      "clientW": 486,
+      "scrollW": 486,
+      "width": "486px",
+      "maxWidth": "none",
+      "minWidth": "0px",
+      "flex": "0 1 auto",
+      "display": "table-row-group",
+      "overflowX": "visible",
+      "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto",
+      "clipsOwnChildren": false,
+      "text": "홍길동\n            👑 최고관리자\n          \n          test-user2@testcompany"
+     },
+     {
+      "kind": "outside",
+      "path": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto > table.w-full.text-[11.5px] > tbody > tr.border-b.border-slate-100",
+      "tag": "tr",
+      "rect": {
+       "x": 30,
+       "w": 486,
+       "right": 516,
+       "h": 52.5
+      },
+      "overCardRight": 48,
+      "overViewport": 36,
+      "scrollOver": 0,
+      "clientW": 486,
+      "scrollW": 486,
+      "width": "486px",
+      "maxWidth": "none",
+      "minWidth": "0px",
+      "flex": "0 1 auto",
+      "display": "table-row",
+      "overflowX": "visible",
+      "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto",
+      "clipsOwnChildren": false,
+      "text": "홍길동\n            👑 최고관리자\n          \n          test-user2@testcompany"
+     },
+     {
+      "kind": "outside",
+      "path": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto > table.w-full.text-[11.5px] > tbody > tr.border-b.border-slate-100 > td.py-2.align-middle.text-right",
+      "tag": "td",
+      "rect": {
+       "x": 482,
+       "w": 34,
+       "right": 516,
+       "h": 52.5
+      },
+      "overCardRight": 48,
+      "overViewport": 36,
+      "scrollOver": 0,
+      "clientW": 34,
+      "scrollW": 34,
+      "width": "34px",
+      "maxWidth": "none",
+      "minWidth": "0px",
+      "flex": "0 1 auto",
+      "display": "table-cell",
+      "overflowX": "visible",
+      "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto",
+      "clipsOwnChildren": false,
+      "text": ""
+     },
+     {
+      "kind": "outside",
+      "path": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto > table.w-full.text-[11.5px] > tbody > tr.border-b.border-slate-100",
+      "tag": "tr",
+      "rect": {
+       "x": 30,
+       "w": 486,
+       "right": 516,
+       "h": 60
+      },
+      "overCardRight": 48,
+      "overViewport": 36,
+      "scrollOver": 0,
+      "clientW": 486,
+      "scrollW": 486,
+      "width": "486px",
+      "maxWidth": "none",
+      "minWidth": "0px",
+      "flex": "0 1 auto",
+      "display": "table-row",
+      "overflowX": "visible",
+      "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto",
+      "clipsOwnChildren": false,
+      "text": "김하늘\n            🛡️ 운영관리자\n          \n          haneul.kim@ea"
+     },
+     {
+      "kind": "outside",
+      "path": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto > table.w-full.text-[11.5px] > tbody > tr.border-b.border-slate-100 > td.py-2.align-middle.text-right",
+      "tag": "td",
+      "rect": {
+       "x": 482,
+       "w": 34,
+       "right": 516,
+       "h": 60
+      },
+      "overCardRight": 48,
+      "overViewport": 36,
+      "scrollOver": 0,
+      "clientW": 34,
+      "scrollW": 34,
+      "width": "34px",
+      "maxWidth": "none",
+      "minWidth": "0px",
+      "flex": "0 1 auto",
+      "display": "table-cell",
+      "overflowX": "visible",
+      "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto",
+      "clipsOwnChildren": false,
+      "text": "저장"
+     },
+     {
+      "kind": "outside",
+      "path": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto > table.w-full.text-[11.5px] > tbody > tr.border-b.border-slate-100",
+      "tag": "tr",
+      "rect": {
+       "x": 30,
+       "w": 486,
+       "right": 516,
+       "h": 60
+      },
+      "overCardRight": 48,
+      "overViewport": 36,
+      "scrollOver": 0,
+      "clientW": 486,
+      "scrollW": 486,
+      "width": "486px",
+      "maxWidth": "none",
+      "minWidth": "0px",
+      "flex": "0 1 auto",
+      "display": "table-row",
+      "overflowX": "visible",
+      "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto",
+      "clipsOwnChildren": false,
+      "text": "이서준\n            ⭐ 정회원\n          \n          seojun.lee.hse.ko"
+     },
+     {
+      "kind": "outside",
+      "path": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto > table.w-full.text-[11.5px] > tbody > tr.border-b.border-slate-100 > td.py-2.align-middle.text-right",
+      "tag": "td",
+      "rect": {
+       "x": 482,
+       "w": 34,
+       "right": 516,
+       "h": 60
+      },
+      "overCardRight": 48,
+      "overViewport": 36,
+      "scrollOver": 0,
+      "clientW": 34,
+      "scrollW": 34,
+      "width": "34px",
+      "maxWidth": "none",
+      "minWidth": "0px",
+      "flex": "0 1 auto",
+      "display": "table-cell",
+      "overflowX": "visible",
+      "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto",
+      "clipsOwnChildren": false,
+      "text": "저장"
+     },
+     {
+      "kind": "outside",
+      "path": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto > table.w-full.text-[11.5px] > tbody > tr.border-b.border-slate-100",
+      "tag": "tr",
+      "rect": {
+       "x": 30,
+       "w": 486,
+       "right": 516,
+       "h": 60
+      },
+      "overCardRight": 48,
+      "overViewport": 36,
+      "scrollOver": 0,
+      "clientW": 486,
+      "scrollW": 486,
+      "width": "486px",
+      "maxWidth": "none",
+      "minWidth": "0px",
+      "flex": "0 1 auto",
+      "display": "table-row",
+      "overflowX": "visible",
+      "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto",
+      "clipsOwnChildren": false,
+      "text": "박지훈\n            ⭐ 정회원\n          \n          jihoon.park.safet"
+     }
+    ],
+    "tabStripOver": 10,
+    "tabCutCount": 0,
+    "memberRows": 8,
+    "card": {
+     "x": 12,
+     "y": 16,
+     "w": 456,
+     "h": 768,
+     "right": 468,
+     "bottom": 784
+    },
+    "cardInViewportX": true,
+    "cardLeftGap": 12,
+    "cardRightGap": 12,
+    "bodyScrollX": {
+     "scrollW": 454,
+     "clientW": 454
+    },
+    "docOverflow": 0,
+    "save": {
+     "save": {
+      "x": 395,
+      "y": 735.6,
+      "w": 56,
+      "h": 34.8,
+      "right": 451,
+      "overCardRight": -17
+     },
+     "inViewport": true,
+     "hitTest": true
+    }
+   }
+  },
+  "639x800": {
+   "jsErrors": [],
+   "layout": {
+    "overflowRight": 0,
+    "outsideCount": 0,
+    "clippedInCount": 0,
+    "scrollableInCount": 0,
+    "offenders": [],
+    "tabStripOver": 0,
+    "tabCutCount": 0,
+    "memberRows": 0,
+    "card": {
+     "x": 12,
+     "y": 16,
+     "w": 615,
+     "h": 768,
+     "right": 627,
+     "bottom": 784
+    },
+    "cardInViewportX": true,
+    "cardLeftGap": 12,
+    "cardRightGap": 12,
+    "bodyScrollX": {
+     "scrollW": 613,
+     "clientW": 613
+    },
+    "docOverflow": 0,
+    "save": {
+     "save": {
+      "x": 554,
+      "y": 735.6,
+      "w": 56,
+      "h": 34.8,
+      "right": 610,
+      "overCardRight": -17
+     },
+     "inViewport": true,
+     "hitTest": true
+    }
+   },
+   "members": {
+    "overflowRight": 0,
+    "outsideCount": 0,
+    "clippedInCount": 0,
+    "scrollableInCount": 0,
+    "offenders": [],
+    "tabStripOver": 0,
+    "tabCutCount": 0,
+    "memberRows": 8,
+    "card": {
+     "x": 12,
+     "y": 16,
+     "w": 615,
+     "h": 768,
+     "right": 627,
+     "bottom": 784
+    },
+    "cardInViewportX": true,
+    "cardLeftGap": 12,
+    "cardRightGap": 12,
+    "bodyScrollX": {
+     "scrollW": 613,
+     "clientW": 613
+    },
+    "docOverflow": 0,
+    "save": {
+     "save": {
+      "x": 554,
+      "y": 735.6,
+      "w": 56,
+      "h": 34.8,
+      "right": 610,
+      "overCardRight": -17
+     },
+     "inViewport": true,
+     "hitTest": true
+    }
+   }
+  },
+  "640x800": {
+   "jsErrors": [],
+   "layout": {
+    "overflowRight": 0,
+    "outsideCount": 0,
+    "clippedInCount": 0,
+    "scrollableInCount": 0,
+    "offenders": [],
+    "tabStripOver": 0,
+    "tabCutCount": 0,
+    "memberRows": 0,
+    "card": {
+     "x": 16,
+     "y": 40,
+     "w": 608,
+     "h": 720,
+     "right": 624,
+     "bottom": 760
+    },
+    "cardInViewportX": true,
+    "cardLeftGap": 16,
+    "cardRightGap": 16,
+    "bodyScrollX": {
+     "scrollW": 606,
+     "clientW": 606
+    },
+    "docOverflow": 0,
+    "save": {
+     "save": {
+      "x": 547,
+      "y": 711.6,
+      "w": 56,
+      "h": 34.8,
+      "right": 603,
+      "overCardRight": -21
+     },
+     "inViewport": true,
+     "hitTest": true
+    }
+   },
+   "members": {
+    "overflowRight": 0,
+    "outsideCount": 0,
+    "clippedInCount": 0,
+    "scrollableInCount": 0,
+    "offenders": [],
+    "tabStripOver": 0,
+    "tabCutCount": 0,
+    "memberRows": 8,
+    "card": {
+     "x": 16,
+     "y": 40,
+     "w": 608,
+     "h": 720,
+     "right": 624,
+     "bottom": 760
+    },
+    "cardInViewportX": true,
+    "cardLeftGap": 16,
+    "cardRightGap": 16,
+    "bodyScrollX": {
+     "scrollW": 606,
+     "clientW": 606
+    },
+    "docOverflow": 0,
+    "save": {
+     "save": {
+      "x": 547,
+      "y": 711.6,
+      "w": 56,
+      "h": 34.8,
+      "right": 603,
+      "overCardRight": -21
+     },
+     "inViewport": true,
+     "hitTest": true
+    }
+   }
+  },
+  "768x1024": {
+   "jsErrors": [],
+   "layout": {
+    "overflowRight": 0,
+    "outsideCount": 0,
+    "clippedInCount": 0,
+    "scrollableInCount": 0,
+    "offenders": [],
+    "tabStripOver": 0,
+    "tabCutCount": 0,
+    "memberRows": 0,
+    "card": {
+     "x": 16,
+     "y": 40,
+     "w": 736,
+     "h": 944,
+     "right": 752,
+     "bottom": 984
+    },
+    "cardInViewportX": true,
+    "cardLeftGap": 16,
+    "cardRightGap": 16,
+    "bodyScrollX": {
+     "scrollW": 734,
+     "clientW": 734
+    },
+    "docOverflow": 0,
+    "save": {
+     "save": {
+      "x": 675,
+      "y": 935.6,
+      "w": 56,
+      "h": 34.8,
+      "right": 731,
+      "overCardRight": -21
+     },
+     "inViewport": true,
+     "hitTest": true
+    }
+   },
+   "members": {
+    "overflowRight": 0,
+    "outsideCount": 0,
+    "clippedInCount": 0,
+    "scrollableInCount": 0,
+    "offenders": [],
+    "tabStripOver": 0,
+    "tabCutCount": 0,
+    "memberRows": 8,
+    "card": {
+     "x": 16,
+     "y": 59.8,
+     "w": 736,
+     "h": 904.3,
+     "right": 752,
+     "bottom": 964.2
+    },
+    "cardInViewportX": true,
+    "cardLeftGap": 16,
+    "cardRightGap": 16,
+    "bodyScrollX": {
+     "scrollW": 734,
+     "clientW": 734
+    },
+    "docOverflow": 0,
+    "save": {
+     "save": {
+      "x": 675,
+      "y": 915.8,
+      "w": 56,
+      "h": 34.8,
+      "right": 731,
+      "overCardRight": -21
+     },
+     "inViewport": true,
+     "hitTest": true
+    }
+   }
+  },
+  "1024x768": {
+   "jsErrors": [],
+   "layout": {
+    "overflowRight": 0,
+    "outsideCount": 0,
+    "clippedInCount": 0,
+    "scrollableInCount": 0,
+    "offenders": [],
+    "tabStripOver": 0,
+    "tabCutCount": 0,
+    "memberRows": 0,
+    "card": {
+     "x": 128,
+     "y": 50.8,
+     "w": 768,
+     "h": 666.4,
+     "right": 896,
+     "bottom": 717.2
+    },
+    "cardInViewportX": true,
+    "cardLeftGap": 128,
+    "cardRightGap": 128,
+    "bodyScrollX": {
+     "scrollW": 766,
+     "clientW": 766
+    },
+    "docOverflow": 0,
+    "save": {
+     "save": {
+      "x": 819,
+      "y": 668.8,
+      "w": 56,
+      "h": 34.8,
+      "right": 875,
+      "overCardRight": -21
+     },
+     "inViewport": true,
+     "hitTest": true
+    }
+   },
+   "members": {
+    "overflowRight": 0,
+    "outsideCount": 0,
+    "clippedInCount": 0,
+    "scrollableInCount": 0,
+    "offenders": [],
+    "tabStripOver": 0,
+    "tabCutCount": 0,
+    "memberRows": 8,
+    "card": {
+     "x": 128,
+     "y": 50.8,
+     "w": 768,
+     "h": 666.4,
+     "right": 896,
+     "bottom": 717.2
+    },
+    "cardInViewportX": true,
+    "cardLeftGap": 128,
+    "cardRightGap": 128,
+    "bodyScrollX": {
+     "scrollW": 766,
+     "clientW": 766
+    },
+    "docOverflow": 0,
+    "save": {
+     "save": {
+      "x": 819,
+      "y": 668.8,
+      "w": 56,
+      "h": 34.8,
+      "right": 875,
+      "overCardRight": -21
+     },
+     "inViewport": true,
+     "hitTest": true
+    }
+   }
+  },
+  "1440x900": {
+   "jsErrors": [],
+   "layout": {
+    "overflowRight": 0,
+    "outsideCount": 0,
+    "clippedInCount": 0,
+    "scrollableInCount": 0,
+    "offenders": [],
+    "tabStripOver": 0,
+    "tabCutCount": 0,
+    "memberRows": 0,
+    "card": {
+     "x": 336,
+     "y": 75.9,
+     "w": 768,
+     "h": 748.3,
+     "right": 1104,
+     "bottom": 824.1
+    },
+    "cardInViewportX": true,
+    "cardLeftGap": 336,
+    "cardRightGap": 336,
+    "bodyScrollX": {
+     "scrollW": 766,
+     "clientW": 766
+    },
+    "docOverflow": 0,
+    "save": {
+     "save": {
+      "x": 1027,
+      "y": 775.8,
+      "w": 56,
+      "h": 34.8,
+      "right": 1083,
+      "overCardRight": -21
+     },
+     "inViewport": true,
+     "hitTest": true
+    }
+   },
+   "members": {
+    "overflowRight": 0,
+    "outsideCount": 0,
+    "clippedInCount": 0,
+    "scrollableInCount": 0,
+    "offenders": [],
+    "tabStripOver": 0,
+    "tabCutCount": 0,
+    "memberRows": 8,
+    "card": {
+     "x": 336,
+     "y": 75.9,
+     "w": 768,
+     "h": 748.3,
+     "right": 1104,
+     "bottom": 824.1
+    },
+    "cardInViewportX": true,
+    "cardLeftGap": 336,
+    "cardRightGap": 336,
+    "bodyScrollX": {
+     "scrollW": 766,
+     "clientW": 766
+    },
+    "docOverflow": 0,
+    "save": {
+     "save": {
+      "x": 1027,
+      "y": 775.8,
+      "w": 56,
+      "h": 34.8,
+      "right": 1083,
+      "overCardRight": -21
+     },
+     "inViewport": true,
+     "hitTest": true
+    }
+   }
+  },
+  "land844x390": {
+   "jsErrors": [],
+   "layout": {
+    "overflowRight": 0,
+    "outsideCount": 0,
+    "clippedInCount": 0,
+    "scrollableInCount": 0,
+    "offenders": [],
+    "tabStripOver": 0,
+    "tabCutCount": 0,
+    "memberRows": 0,
+    "card": {
+     "x": 38,
+     "y": 40,
+     "w": 768,
+     "h": 310,
+     "right": 806,
+     "bottom": 350
+    },
+    "cardInViewportX": true,
+    "cardLeftGap": 38,
+    "cardRightGap": 38,
+    "bodyScrollX": {
+     "scrollW": 766,
+     "clientW": 766
+    },
+    "docOverflow": 0,
+    "save": {
+     "save": {
+      "x": 729,
+      "y": 301.6,
+      "w": 56,
+      "h": 34.8,
+      "right": 785,
+      "overCardRight": -21
+     },
+     "inViewport": true,
+     "hitTest": true
+    }
+   },
+   "members": {
+    "overflowRight": 0,
+    "outsideCount": 0,
+    "clippedInCount": 0,
+    "scrollableInCount": 0,
+    "offenders": [],
+    "tabStripOver": 0,
+    "tabCutCount": 0,
+    "memberRows": 8,
+    "card": {
+     "x": 38,
+     "y": 40,
+     "w": 768,
+     "h": 310,
+     "right": 806,
+     "bottom": 350
+    },
+    "cardInViewportX": true,
+    "cardLeftGap": 38,
+    "cardRightGap": 38,
+    "bodyScrollX": {
+     "scrollW": 766,
+     "clientW": 766
+    },
+    "docOverflow": 0,
+    "save": {
+     "save": {
+      "x": 729,
+      "y": 301.6,
+      "w": 56,
+      "h": 34.8,
+      "right": 785,
+      "overCardRight": -21
+     },
+     "inViewport": true,
+     "hitTest": true
+    }
+   }
+  },
+  "land667x375": {
+   "jsErrors": [],
+   "layout": {
+    "overflowRight": 0,
+    "outsideCount": 0,
+    "clippedInCount": 0,
+    "scrollableInCount": 0,
+    "offenders": [],
+    "tabStripOver": 0,
+    "tabCutCount": 0,
+    "memberRows": 0,
+    "card": {
+     "x": 16,
+     "y": 40,
+     "w": 635,
+     "h": 295,
+     "right": 651,
+     "bottom": 335
+    },
+    "cardInViewportX": true,
+    "cardLeftGap": 16,
+    "cardRightGap": 16,
+    "bodyScrollX": {
+     "scrollW": 633,
+     "clientW": 633
+    },
+    "docOverflow": 0,
+    "save": {
+     "save": {
+      "x": 574,
+      "y": 286.6,
+      "w": 56,
+      "h": 34.8,
+      "right": 630,
+      "overCardRight": -21
+     },
+     "inViewport": true,
+     "hitTest": true
+    }
+   },
+   "members": {
+    "overflowRight": 0,
+    "outsideCount": 0,
+    "clippedInCount": 0,
+    "scrollableInCount": 0,
+    "offenders": [],
+    "tabStripOver": 0,
+    "tabCutCount": 0,
+    "memberRows": 8,
+    "card": {
+     "x": 16,
+     "y": 40,
+     "w": 635,
+     "h": 295,
+     "right": 651,
+     "bottom": 335
+    },
+    "cardInViewportX": true,
+    "cardLeftGap": 16,
+    "cardRightGap": 16,
+    "bodyScrollX": {
+     "scrollW": 633,
+     "clientW": 633
+    },
+    "docOverflow": 0,
+    "save": {
+     "save": {
+      "x": 574,
+      "y": 286.6,
+      "w": 56,
+      "h": 34.8,
+      "right": 630,
+      "overCardRight": -21
+     },
+     "inViewport": true,
+     "hitTest": true
+    }
+   }
+  }
+ },
+ "summary": {
+  "worstOverflowRight": 208
+ }
+}
