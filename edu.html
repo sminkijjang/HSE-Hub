@@ -294,7 +294,7 @@ tailwind.config = { theme: { extend: {
 </style>
 <link rel="stylesheet" href="css/tokens.css?v=20261212-s1">
 <link rel="stylesheet" href="css/base.css?v=20261212-s2">
-<link rel="stylesheet" href="css/components.css?v=20261213-s4">
+<link rel="stylesheet" href="css/components.css?v=20261213-s5">
 </head>
 <body class="font-sans" data-hb-page="edu">
 
@@ -539,7 +539,7 @@ tailwind.config = { theme: { extend: {
   <div class="p-top">
     <div class="max-w-5xl mx-auto px-3 sm:px-4 pt-2.5 pb-2">
       <div class="flex items-center gap-2">
-        <button onclick="EDU.closePlayer()" class="w-8 h-8 rounded-lg bg-navy-800 hover:bg-navy-700 border border-slate-700 text-slate-200 flex items-center justify-center shrink-0" aria-label="닫기">
+        <button onclick="EDU.closePlayer()" class="hb-tap w-8 h-8 rounded-lg bg-navy-800 hover:bg-navy-700 border border-slate-700 text-slate-200 flex items-center justify-center shrink-0" aria-label="닫기">
           <svg viewBox="0 0 24 24" fill="none" class="w-4 h-4"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
         </button>
         <div class="min-w-0 flex-1">
@@ -620,7 +620,7 @@ tailwind.config = { theme: { extend: {
   <div class="max-w-lg mx-auto mt-10 card p-5">
     <div class="flex items-center justify-between gap-2">
       <h2 class="text-base font-bold text-navy-900">수강 규칙 설정</h2>
-      <button onclick="EDU.closeSettings()" class="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center" aria-label="닫기">✕</button>
+      <button onclick="EDU.closeSettings()" class="hb-tap w-8 h-8 shrink-0 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center" aria-label="닫기">✕</button>
     </div>
     <p class="text-[12px] text-slate-500 mt-2 leading-relaxed">기본은 <b>강사 해설을 끝까지 들으면 그 슬라이드를 통과</b>로 처리합니다(음성을 끄면 20초 읽기 기준). 아래에서 법정 1교시 타이머(50분) 기준으로 바꿀 수 있습니다. 이미 이수한 교시는 복습으로 열려 대기 없이 볼 수 있습니다.</p>
     <div class="mt-4 space-y-2">
@@ -684,7 +684,7 @@ tailwind.config = { theme: { extend: {
         <p class="text-[11px] font-bold text-amber-300">안전보건공단 공식 유튜브</p>
         <h2 id="videoTitle" class="text-[15px] font-black truncate">관련 공단 영상</h2>
       </div>
-      <button onclick="EDU.closeVideos()" class="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 text-white shrink-0" aria-label="닫기">✕</button>
+      <button onclick="EDU.closeVideos()" class="hb-tap w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 text-white shrink-0" aria-label="닫기">✕</button>
     </div>
     <div id="videoPlayer" class="hidden bg-black" style="aspect-ratio:16/9"></div>
     <div id="videoList" class="p-3 sm:p-4 space-y-2 max-h-[52vh] overflow-y-auto"></div>

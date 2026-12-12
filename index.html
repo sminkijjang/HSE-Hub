@@ -201,7 +201,7 @@ tailwind.config = {
 </script>
 <link rel="stylesheet" href="css/tokens.css?v=20261212-s1">
 <link rel="stylesheet" href="css/base.css?v=20261212-s2">
-<link rel="stylesheet" href="css/components.css?v=20261213-s4">
+<link rel="stylesheet" href="css/components.css?v=20261213-s5">
 </head>
 
 <body class="bg-slate-50 text-slate-800 font-sans antialiased selection:bg-amber-500 selection:text-white">
@@ -677,7 +677,7 @@ tailwind.config = {
 </main>
 
 <!-- ===================== 상세 모달 ===================== -->
-<div id="detailModal" class="fixed inset-0 z-50 hidden bg-navy-950/75 backdrop-blur-sm items-center justify-center p-4 overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="detailTitle" onclick="if(event.target===this)HU.closeDetail()">
+<div id="detailModal" class="hb-modal fixed inset-0 z-50 hidden bg-navy-950/75 backdrop-blur-sm items-center justify-center p-4 overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="detailTitle" onclick="if(event.target===this)HU.closeDetail()">
   <div class="bg-white rounded-2xl max-w-3xl w-full shadow-2xl border border-slate-200 overflow-hidden my-8">
     <div class="bg-navy-900 px-5 sm:px-6 py-4 text-white flex items-start justify-between gap-3">
       <div class="min-w-0">
@@ -688,7 +688,7 @@ tailwind.config = {
         </div>
         <h2 id="detailTitle" class="text-lg sm:text-xl font-bold leading-snug"></h2>
       </div>
-      <button onclick="HU.closeDetail()" class="text-slate-400 hover:text-white p-1.5 rounded-lg hover:bg-slate-800 transition shrink-0" aria-label="닫기">
+      <button onclick="HU.closeDetail()" class="hb-tap text-slate-400 hover:text-white p-1.5 rounded-lg hover:bg-slate-800 transition shrink-0" aria-label="닫기">
         <svg viewBox="0 0 24 24" fill="none" class="w-5 h-5" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
       </button>
     </div>
@@ -727,14 +727,14 @@ tailwind.config = {
 <div id="toastContainer" class="fixed bottom-5 right-5 z-[60] flex flex-col gap-2 pointer-events-none"></div>
 
 <!-- ===================== 소통·게시판: 이메일 로그인 모달 ===================== -->
-<div id="authModal" class="fixed inset-0 z-[56] hidden bg-navy-950/75 backdrop-blur-sm items-center justify-center p-4 overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="authTitle" onclick="if(event.target===this)HB.closeAuth()">
+<div id="authModal" class="hb-modal fixed inset-0 z-[56] hidden bg-navy-950/75 backdrop-blur-sm items-center justify-center p-4 overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="authTitle" onclick="if(event.target===this)HB.closeAuth()">
   <div class="bg-white w-full max-w-sm rounded-2xl shadow-2xl overflow-hidden my-8">
     <div class="px-5 py-4 bg-navy-900 text-white flex items-start justify-between gap-3">
       <div>
         <h2 id="authTitle" class="text-sm font-bold">로그인</h2>
         <p class="text-[11px] text-slate-400 mt-0.5">카카오 계정으로 바로 로그인하거나, 이메일 링크(매직링크)로도 로그인됩니다.</p>
       </div>
-      <button onclick="HB.closeAuth()" aria-label="닫기" class="shrink-0 inline-flex items-center gap-1 h-8 px-2.5 rounded-lg text-[11.5px] font-bold transition" style="background:rgba(255,255,255,0.18);color:#ffffff;border:1px solid rgba(255,255,255,0.55);"><span style="color:#fff;font-size:13px;line-height:1">✕</span><span style="color:#fff">닫기</span></button>
+      <button onclick="HB.closeAuth()" aria-label="닫기" class="hb-tap shrink-0 inline-flex items-center gap-1 h-8 px-2.5 rounded-lg text-[11.5px] font-bold transition" style="background:rgba(255,255,255,0.18);color:#ffffff;border:1px solid rgba(255,255,255,0.55);"><span style="color:#fff;font-size:13px;line-height:1">✕</span><span style="color:#fff">닫기</span></button>
     </div>
     <div class="p-4 sm:p-5">
       <button type="button" onclick="HB.kakaoLogin()" class="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-sm font-bold text-[#3C1E1E] shadow-sm hover:brightness-95 active:scale-[.99] transition" style="background:#FEE500">
@@ -765,11 +765,11 @@ tailwind.config = {
 </div>
 
 <!-- ===================== 소통·게시판: 글쓰기 모달 ===================== -->
-<div id="writeModal" class="fixed inset-0 z-[56] hidden bg-navy-950/75 backdrop-blur-sm items-center justify-center p-4 overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="writeTitle" onclick="if(event.target===this)HB.closeWrite()">
+<div id="writeModal" class="hb-modal fixed inset-0 z-[56] hidden bg-navy-950/75 backdrop-blur-sm items-center justify-center p-4 overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="writeTitle" onclick="if(event.target===this)HB.closeWrite()">
   <div class="bg-white w-full max-w-lg rounded-2xl shadow-2xl overflow-hidden my-8">
     <div class="px-5 py-4 bg-navy-900 text-white flex items-center justify-between gap-3">
       <h2 id="writeTitle" class="text-sm font-bold">새 글 쓰기</h2>
-      <button onclick="HB.closeWrite()" aria-label="닫기" class="shrink-0 inline-flex items-center gap-1 h-8 px-2.5 rounded-lg text-[11.5px] font-bold transition" style="background:rgba(255,255,255,0.18);color:#ffffff;border:1px solid rgba(255,255,255,0.55);"><span style="color:#fff;font-size:13px;line-height:1">✕</span><span style="color:#fff">닫기</span></button>
+      <button onclick="HB.closeWrite()" aria-label="닫기" class="hb-tap shrink-0 inline-flex items-center gap-1 h-8 px-2.5 rounded-lg text-[11.5px] font-bold transition" style="background:rgba(255,255,255,0.18);color:#ffffff;border:1px solid rgba(255,255,255,0.55);"><span style="color:#fff;font-size:13px;line-height:1">✕</span><span style="color:#fff">닫기</span></button>
     </div>
     <div class="p-4 sm:p-5 max-h-[70vh] overflow-y-auto">
       <div class="grid grid-cols-2 gap-1.5" role="radiogroup" aria-label="게시판 선택">
@@ -834,7 +834,7 @@ tailwind.config = {
 </div>
 
 <!-- ===================== 소통·게시판: 글 상세 모달 ===================== -->
-<div id="boardDetailModal" class="fixed inset-0 z-50 hidden bg-navy-950/75 backdrop-blur-sm items-center justify-center p-4 overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="bdTitle" onclick="if(event.target===this)HB.closeDetail()">
+<div id="boardDetailModal" class="hb-modal fixed inset-0 z-50 hidden bg-navy-950/75 backdrop-blur-sm items-center justify-center p-4 overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="bdTitle" onclick="if(event.target===this)HB.closeDetail()">
   <div class="bg-white w-full max-w-2xl rounded-2xl shadow-2xl overflow-hidden my-8">
     <div class="px-5 py-4 bg-navy-900 text-white">
       <div class="flex items-start justify-between gap-3">
@@ -842,7 +842,7 @@ tailwind.config = {
           <span id="bdCat" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold border">—</span>
           <span id="bdViews" class="text-[11px] text-slate-400 mono">조회 0</span>
         </div>
-        <button onclick="HB.closeDetail()" aria-label="닫기" class="shrink-0 inline-flex items-center gap-1 h-8 px-2.5 rounded-lg text-[11.5px] font-bold transition" style="background:rgba(255,255,255,0.18);color:#ffffff;border:1px solid rgba(255,255,255,0.55);"><span style="color:#fff;font-size:13px;line-height:1">✕</span><span style="color:#fff">닫기</span></button>
+        <button onclick="HB.closeDetail()" aria-label="닫기" class="hb-tap shrink-0 inline-flex items-center gap-1 h-8 px-2.5 rounded-lg text-[11.5px] font-bold transition" style="background:rgba(255,255,255,0.18);color:#ffffff;border:1px solid rgba(255,255,255,0.55);"><span style="color:#fff;font-size:13px;line-height:1">✕</span><span style="color:#fff">닫기</span></button>
       </div>
       <h2 id="bdTitle" class="mt-2 text-lg font-bold leading-snug"></h2>
       <p id="bdMeta" class="mt-1 text-[11px] text-slate-400"></p>
