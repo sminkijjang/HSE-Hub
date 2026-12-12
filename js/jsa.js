@@ -430,7 +430,13 @@
 
   /* 결과를 직접 고쳤는지 표시 (모드 전환 시 덮어쓰기 확인) */
   function markEdited() {
-    if (state.doc && state.appliedLevel) state.edited = true;
+    if (!state.doc || !state.appliedLevel) return;
+    var was = state.edited;
+    state.edited = true;
+    /* 저장된 문서를 고쳤다면 그 순간부터 화면 승인 띠·상단 승인 바도 「수정됨」이다 */
+    if (!was && state.current && state.current.id) {
+      try { window.dispatchEvent(new CustomEvent('jsa:doc-changed')); } catch (e) { /* ignore */ }
+    }
   }
 
   /* 반대 버전으로 다시 생성 — 입력정보·사진은 그대로 쓴다 */
@@ -530,8 +536,16 @@
 
   function applyResult(result, info, level) {
     var meta = readForm();
+    /* 새 사진·영상 분석 결과는 「새 문서」다 — 이전에 열어 둔 저장 문서의 id·상태·
+       승인자/검토자·일시가 새 문서에 상속되지 않도록 지금 문서의 기록 스냅샷을 모두 비운다. */
+    state.current = null;
+    state.reference = null;
+    state.saveMode = 'insert';
+    state.mediaRefs = [];
     var doc = {
       meta: meta,
+      record: null,
+      edited: false,
       flow: (result && result.flow && result.flow.length) ? result.flow.slice() : ['', '', ''],
       phases: PHASES.map(function (p, i) {
         var found = result && result.phases && result.phases.filter(function (x) { return x.phase === p; })[0];
@@ -567,6 +581,8 @@
     paintUpgradeBanner();
     $('chkReviewed').checked = false;
     syncOutputButtons();
+    /* 승인 바(jsa-p45)가 이전 문서의 상태를 들고 있지 않도록 즉시 다시 그린다 */
+    try { window.dispatchEvent(new CustomEvent('jsa:doc-changed')); } catch (e) { /* ignore */ }
     var sec = $('secResult');
     if (sec && typeof sec.scrollIntoView === 'function') sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
@@ -734,6 +750,8 @@
     var doc = state.doc || blankDoc();
     doc.meta = readForm();
     doc.record = recStamp(state.current);
+    /* 저장된 문서를 고친 뒤 아직 저장하지 않았는지 — 승인 띠(화면·PDF·인쇄본)가 참고한다 */
+    doc.edited = !!(state.edited && state.current && state.current.id);
     return doc;
   }
   JSA.currentDoc = function () { return JSON.parse(JSON.stringify(currentDoc())); };
@@ -1260,8 +1278,12 @@
   var XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
   /* Excel 한 건 만들기 — 즉시 안내 → 파일 생성 → 공유/다운로드/새 탭 패널 */
-  async function makeXlsx(docOrNull, blank) {
+  async function makeXlsx(docOrNull, blank, opts) {
+    opts = opts || {};
     if (outBusy) { toast('파일을 만드는 중입니다…'); return; }
+    /* 이전에 성공한 결과 패널이 이번 결과와 다를 수 있다 — 먼저 닫는다(PDF 와 같은 규칙) */
+    closeOutPanel();
+    if (opts.listRec) clearListNotice();
     outBusy = true;
     var name = blank ? 'HSE-JSA-표준양식(빈양식).xlsx' : fileName(docOrNull || currentDoc(), 'xlsx');
     setOutStatus('Excel 파일을 만드는 중…', 'busy');
@@ -1296,6 +1318,7 @@
       setOutStatus('⛔ Excel을 만들지 못했습니다: ' + msg +
         ' — 잠시 뒤 다시 시도하거나 「빈 양식」을 내려받아 직접 작성해 주세요.', 'err');
       toast('Excel 생성 실패: ' + msg, 'err');
+      if (opts.listRec) listOutputNotice('xlsx', opts.listRec, e);
       return null;
     } finally {
       outBusy = false;
@@ -1306,7 +1329,7 @@
   function exportXlsx(blank) { return makeXlsx(null, !!blank); }
 
   /* 저장 목록에서 바로 Excel 출력 (편집 화면을 거치지 않는다) */
-  function exportRecXlsx(rec) { return makeXlsx(docFromRec(rec), false); }
+  function exportRecXlsx(rec) { return makeXlsx(docFromRec(rec), false, { listRec: rec }); }
 
   /* 테스트용 연결점(?test=1 일 때만) — AI 응답을 받은 상태를 그대로 재현 */
   if (TEST_HOOKS) {
@@ -1540,6 +1563,9 @@
      이제 doc.record = { id, status, workflow }(만든 저장 레코드의 스냅샷)에서 계산해
      PDF·인쇄본·패널이 항상 같은 문서 상태를 가리킨다. */
   var STAMP_LABEL = { draft: '임시저장', reviewed: '검토완료', approved: '승인완료', rejected: '반려' };
+  /* 저장된 문서인데 화면 내용이 저장본과 다를 때(수정 후 미저장)의 표기.
+     화면 승인 띠·승인 바·PDF·인쇄본이 모두 이 한 글자를 쓴다. */
+  var STAMP_EDITED = '수정됨 — 재검토/저장 필요';
 
   /* jsa-p45.js 의 fmtDate 와 같은 표기(YYYY-MM-DD HH:mm) */
   function fmtStampDate(iso) {
@@ -1551,24 +1577,33 @@
       ' ' + p2(d.getHours()) + ':' + p2(d.getMinutes());
   }
 
-  /* 저장 레코드 → 승인 띠 { label, by, at } — jsa-p45.js 의 화면 표시와 같은 규칙 */
-  function stampOfRec(rec) {
+  /* 저장 레코드 → 승인 띠 { label, by, at } — 화면(jsa-p45)·PDF·인쇄본이 공유하는 유일한 규칙
+     · approved·rejected·reviewed 는 **그 상태를 만든 기록만** 쓴다. 승인 기록이 없는데
+       검토자(reviewed)를 승인자 자리에 대신 넣지 않는다(미승인 문서를 승인된 것처럼 보이지 않게).
+     · draft(임시저장)는 검토자·승인자 정보를 붙이지 않는다.
+     · 저장본과 화면 내용이 다르면(edited) 승인 상태 대신 「수정됨 — 재검토/저장 필요」. */
+  function stampOfRec(rec, edited) {
     var st = (rec && STAMP_LABEL[rec.status]) ? rec.status : 'draft';
     var wf = (rec && rec.workflow && typeof rec.workflow === 'object' && !Array.isArray(rec.workflow)) ? rec.workflow : {};
-    var when = (st === 'approved' && wf.approved) ? wf.approved
-      : (st === 'rejected' && wf.rejected) ? wf.rejected
-        : (wf.reviewed || null);
+    var when = null;
+    if (st === 'approved') when = wf.approved || null;
+    else if (st === 'rejected') when = wf.rejected || null;
+    else if (st === 'reviewed') when = wf.reviewed || null;
     var saved = !!(rec && rec.id);
-    var label = saved ? STAMP_LABEL[st] : (st === 'draft' ? '미승인 초안' : STAMP_LABEL[st]);
+    var dirty = !!(saved && edited);
     return {
-      label: label,
-      by: (when && when.by) ? String(when.by) : '',
-      at: (when && when.at) ? fmtStampDate(when.at) : ''
+      label: saved ? (dirty ? STAMP_EDITED : STAMP_LABEL[st]) : (st === 'draft' ? '미승인 초안' : STAMP_LABEL[st]),
+      by: (!dirty && when && when.by) ? String(when.by) : '',
+      at: (!dirty && when && when.at) ? fmtStampDate(when.at) : ''
     };
   }
 
   /* 출력 문서(doc) → 승인 띠. doc.record 가 없으면 아직 저장하지 않은 초안이다. */
-  function stampOfDoc(doc) { return stampOfRec(doc && doc.record); }
+  function stampOfDoc(doc) { return stampOfRec(doc && doc.record, doc && doc.edited); }
+
+  /* 화면(jsa-p45.js)도 이 함수를 쓴다 — 세 곳의 표시 규칙이 갈라지지 않게 */
+  JSA.stampOfRecord = function (rec, edited) { return stampOfRec(rec, edited); };
+  JSA.stampEditedLabel = STAMP_EDITED;
 
   function buildPrintModel(doc, withEvidence) {
     var v = itemValues(doc);
@@ -1630,9 +1665,49 @@
     return parts.join(' ');
   }
 
-  function exportPdf(docArg) {
+  /* 저장 목록 화면 안의 출력 안내 — 결과 패널(#outPanel)은 ① 작성 탭에 있어 목록에서는
+     보이지 않는다. 목록에서 출력이 실패하면 그 자리에서 이유와 「다시 시도」를 남긴다.
+     (이전에 성공해 남은 패널의 공유·다운로드·인쇄 버튼은 새 시도 전에 닫는다) */
+  var listRetry = null;
+
+  function clearListNotice() {
+    listRetry = null;
+    var box = $('histOutNotice');
+    if (!box) return;
+    box.classList.add('hidden');
+    box.innerHTML = '';
+  }
+
+  function listOutputNotice(kind, rec, err) {
+    var box = $('histOutNotice');
+    if (!box) return;
+    listRetry = { kind: kind, rec: rec };
+    var label = kind === 'xlsx' ? 'Excel' : 'PDF';
+    var msg = (err && err.message) ? err.message : String(err || '');
+    box.className = 'mt-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-[11.5px] leading-relaxed text-rose-800';
+    box.innerHTML = '<div class="flex flex-wrap items-start gap-2">' +
+      '<div class="min-w-0 flex-1"><b>⛔ ' + label + '를 만들지 못했습니다.</b> ' + esc(msg) +
+      '<span class="block text-[10.5px] text-rose-700">목록으로 돌아오지 않고 이 자리에서 바로 다시 시도할 수 있습니다.</span></div>' +
+      '<button type="button" data-histretry="1" class="px-2.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11.5px] font-bold">↻ 다시 시도</button>' +
+      '<button type="button" data-histnotice="close" class="px-2.5 py-1.5 rounded-lg bg-white border border-rose-300 text-rose-700 text-[11.5px] font-bold">닫기</button></div>';
+    try { box.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (e) { /* ignore */ }
+  }
+
+  function retryListOutput() {
+    var r = listRetry;
+    if (!r || !r.rec) return;
+    if (r.kind === 'xlsx') exportRecXlsx(r.rec);
+    else exportRecPdf(r.rec);
+  }
+
+  function exportPdf(docArg, opts) {
+    opts = opts || {};
     if (!docArg && !gateReview()) return;
     if (outBusy) { toast('PDF를 만드는 중입니다…'); return; }
+    /* 이전에 성공해 남아 있던 결과 패널(공유·다운로드·인쇄)은 이번 시도와 다른 문서일 수 있다.
+       새로 만들기 전에 닫아 두어, 실패했을 때 옛 패널을 보고 성공했다고 오해하지 않게 한다. */
+    closeOutPanel();
+    if (opts.listRec) clearListNotice();
     outBusy = true;
     /* 이 시점의 문서를 그대로 복사해 둔다 — 만든 PDF 와 「인쇄 창 열기」가 같은 문서가 된다 */
     var doc = JSON.parse(JSON.stringify(docArg || currentDoc()));
@@ -1669,12 +1744,14 @@
       var m0 = (e && e.message) ? e.message : String(e);
       setOutStatus(pdfFailMessage(e), 'err');
       toast('PDF 생성 실패: ' + m0, 'err');
+      if (opts.listRec) listOutputNotice('pdf', opts.listRec, e);
       finishBusy();
       return;
     }
 
     task.then(function (res) {
       if (!res || !res.blob || !res.blob.size) throw new Error('PDF 파일이 비어 있습니다');
+      if (opts.listRec) clearListNotice();
       showOutPanel('pdf', res.blob, name, res.pages, doc, state.showEvidence);
       setOutStatus('✅ PDF 준비 완료 — ' + res.pages + '쪽 · ' + fmtBytes(res.blob.size) +
         (isInApp() ? ' · 인앱 브라우저에서는 「공유 · 파일에 저장」을 눌러 주세요.' : ''), 'ok');
@@ -1698,8 +1775,12 @@
       var msg = (e && e.message) ? e.message : String(e);
       setOutStatus(pdfFailMessage(e), 'err');
       toast('PDF 생성 실패: ' + msg, 'err');
+      if (opts.listRec) listOutputNotice('pdf', opts.listRec, e);
     }).then(finishBusy, finishBusy);
   }
+
+  /* 저장 목록의 카드에서 바로 PDF 를 만든다 — 실패하면 목록 화면 안에 이유·재시도 */
+  function exportRecPdf(rec) { return exportPdf(docFromRec(rec), { listRec: rec }); }
 
   /* 결과 패널의 「🖨 인쇄 창 열기」 — 패널을 만든 그 문서(out.doc)를 그대로 인쇄한다.
      편집기에서 그 뒤에 값을 바꿨거나 저장 목록에서 만든 PDF 라도 인쇄물이 패널과 같다. */
@@ -2248,6 +2329,26 @@
     }
   }
 
+  /* 대시보드·승인 바에서 문서 상태가 바뀌면 편집 중인 문서와 미리보기·PDF/인쇄 승인 띠가
+     같은 상태를 쓰도록 한 자리에서 맞춘다(편집기를 다시 열지 않아도 즉시 반영). */
+  JSA.applyStatusChange = function (id, status, workflow) {
+    if (!id) return false;
+    var hit = false;
+    (state.docs || []).forEach(function (d) {
+      if (d && d.id === id) { d.status = status; d.workflow = workflow; hit = true; }
+    });
+    if (state.current && state.current.id === id) {
+      state.current.status = status;
+      state.current.workflow = workflow;
+      hit = true;
+    }
+    if (!hit) return false;
+    paintSaveState();
+    if (state.doc) renderPreview();       /* 미리보기 본문 + 승인 띠(jsa-p45 가 붙인다) */
+    try { window.dispatchEvent(new CustomEvent('jsa:doc-changed')); } catch (e) { /* ignore */ }
+    return true;
+  };
+
   function paintRefBanner() {
     var box = $('refBanner'), from = $('refBannerFrom');
     if (!box) return;
@@ -2353,6 +2454,7 @@
 
       var saved = await saveDoc(rec, (mode === 'overwrite' && state.current) ? 'update' : 'insert');
       state.current = saved;
+      state.edited = false;      /* 지금 화면 내용이 곧 저장본이다 — 승인 띠가 저장 상태로 돌아간다 */
       $('fDocNo').value = saved.meta.docNo;
       $('fRev').value = String(saved.meta.rev);
       $('svDocNo').value = saved.meta.docNo;
@@ -2365,6 +2467,8 @@
       renderSaveModes();
       paintSaveState();
       paintRefBanner();
+      /* 저장하면 화면 내용 = 저장본 → 승인 띠·승인 바의 「수정됨」 표기를 즉시 지운다 */
+      try { window.dispatchEvent(new CustomEvent('jsa:doc-changed')); } catch (e) { /* ignore */ }
       await loadDocs();
       renderHistory();
       paintReco();
@@ -2721,7 +2825,7 @@
       var act = btn.getAttribute('data-act');
       if (act === 'open') openRecord(rec);
       else if (act === 'xlsx') { if (!blockRecOutput(rec, btn)) exportRecXlsx(rec); }
-      else if (act === 'pdf') { if (!blockRecOutput(rec, btn)) exportPdf(docFromRec(rec)); }
+      else if (act === 'pdf') { if (!blockRecOutput(rec, btn)) exportRecPdf(rec); }
       else if (act === 'dup') loadAsNew(rec);
       else if (act === 'preview') openPreview(rec);
       else if (act === 'del') {
@@ -2758,6 +2862,16 @@
 
     /* 과거 조회 */
     bindCardActions($('histList'));
+    /* 목록 화면 안의 출력 실패 안내 — 재시도·닫기 */
+    var histNotice = $('histOutNotice');
+    if (histNotice) {
+      histNotice.addEventListener('click', function (ev) {
+        var t = ev.target && ev.target.closest ? ev.target.closest('[data-histretry],[data-histnotice]') : null;
+        if (!t) return;
+        if (t.getAttribute('data-histnotice') === 'close') { clearListNotice(); return; }
+        retryListOutput();
+      });
+    }
     ['histQ', 'histStatus', 'histMode'].forEach(function (id) {
       var el = $(id);
       if (!el) return;
@@ -3600,15 +3714,15 @@
       });
     });
 
-    /* 폼 입력 → 미리보기 갱신 */
+    /* 폼 입력 → 미리보기 갱신 (저장된 문서를 고친 것이면 dirty 표시도 함께) */
     Object.keys(META_INPUTS).forEach(function (k) {
       var el = $(META_INPUTS[k]);
       if (!el) return;
       el.addEventListener('input', function () {
-        if (state.doc) { state.doc.meta = readForm(); schedulePreview(); }
+        if (state.doc) { state.doc.meta = readForm(); markEdited(); schedulePreview(); }
       });
       el.addEventListener('change', function () {
-        if (state.doc) { state.doc.meta = readForm(); schedulePreview(); }
+        if (state.doc) { state.doc.meta = readForm(); markEdited(); schedulePreview(); }
       });
     });
 

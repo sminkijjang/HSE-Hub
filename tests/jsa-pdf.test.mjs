@@ -95,6 +95,9 @@ const FIX = {
 };
 
 const results = [];
+/* 케이스 묶음 필터 — CI·디버깅에서 일부만 돌릴 때:  JSA_PDF_TEST_ONLY=18,19 node tests/jsa-pdf.test.mjs */
+const ONLY = String(process.env.JSA_PDF_TEST_ONLY || '').split(',').map((s) => Number(String(s).trim())).filter(Boolean);
+const G = (n) => !ONLY.length || ONLY.indexOf(n) >= 0;
 function ok(name, pass, detail) {
   results.push({ name, pass, detail });
   console.log((pass ? 'PASS' : 'FAIL') + '  ' + name + (detail ? '  — ' + detail : ''));
@@ -139,7 +142,7 @@ console.log('테스트 서버: ' + BASE + ' (root=' + ROOT + ')');
 
 try {
   /* ---------- 1) 데스크톱: 잠금 → 해제 → PDF ---------- */
-  {
+  if (G(1)) {
     const { page, ctx, errs } = await newPage(browser, BASE, false);
     const lockState = await page.evaluate(() => {
       const b = document.getElementById('btnPdf');
@@ -253,7 +256,7 @@ try {
   }
 
   /* ---------- 4) 아이폰 뷰포트: 공유 시트 / 취소 시 자동 다운로드 금지 ---------- */
-  {
+  if (G(4)) {
     const { page, ctx, errs } = await newPage(browser, BASE, true);
     await page.evaluate(() => {
       window.__shared = null;
@@ -313,7 +316,7 @@ try {
   }
 
   /* ---------- 5) 인앱 브라우저(카카오톡) UA: 공유 API 없음 → 다운로드 + 인앱 안내 ---------- */
-  {
+  if (G(5)) {
     const ctx = await browser.newContext({
       viewport: { width: 390, height: 844 }, acceptDownloads: true, isMobile: true, hasTouch: true,
       userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 KAKAOTALK 10.4.5'
@@ -343,7 +346,7 @@ try {
   }
 
   /* ---------- 6) 문서 없음: 안내 후 중단 ---------- */
-  {
+  if (G(6)) {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
     const page = await ctx.newPage();
     await page.goto(BASE + '?test=1', { waitUntil: 'load' });
@@ -364,7 +367,7 @@ try {
   }
 
   /* ---------- 7) (보완 1·3) 초장문 행: 쪽 나눔·내용 보존·UI 양보·캔버스 즉시 해제 ---------- */
-  {
+  if (G(7)) {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const page = await ctx.newPage();
     const errs = [];
@@ -488,7 +491,7 @@ try {
   }
 
   /* ---------- 8) (보완 3) 시간 제한 가드 ---------- */
-  {
+  if (G(8)) {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const page = await ctx.newPage();
     await page.goto(BASE + '?test=1', { waitUntil: 'load' });
@@ -512,13 +515,13 @@ try {
   }
 
   /* ---------- 9) (보완 4) 디버그 훅 제거 ---------- */
-  {
+  if (G(9)) {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const page = await ctx.newPage();
     await page.goto(BASE + '?test=1', { waitUntil: 'load' });
     await page.waitForTimeout(1500);
     const dbg = await page.evaluate(async () => {
-      const src = await fetch('js/jsa-pdf.js?v=20261212-pdfprint-d').then((r) => r.text());
+      const src = await fetch('js/jsa-pdf.js').then((r) => r.text());
       return { api: typeof JSAPdf.debugBase64, inSource: /debugBase64/.test(src) };
     });
     ok('(보완 4) JSAPdf.debugBase64 미존재', dbg.api === 'undefined' && dbg.inSource === false, JSON.stringify(dbg));
@@ -526,7 +529,7 @@ try {
   }
 
   /* ---------- 10) (보완 6) 문서 판독(SheetJS·fflate) CDN SRI ---------- */
-  {
+  if (G(10)) {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const page = await ctx.newPage();
     const errs = [];
@@ -563,7 +566,7 @@ try {
   }
 
   /* ---------- 11) (보완 7) 저장 목록의 PDF·Excel 도 검토 완료 게이트 ---------- */
-  {
+  if (G(11)) {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
     const page = await ctx.newPage();
     const errs = [];
@@ -676,7 +679,7 @@ try {
   }
 
   /* ---------- 12) (보완 8) 결과 패널의 「인쇄 창 열기」는 패널을 만든 그 문서를 인쇄 ---------- */
-  {
+  if (G(12)) {
     const { page, ctx, errs } = await newPage(browser, BASE, false);
     await page.evaluate(() => document.getElementById('chkReviewed2').click());
     const dl = page.waitForEvent('download', { timeout: 25000 }).catch(() => null);
@@ -710,7 +713,7 @@ try {
   }
 
   /* ---------- 13) (보완 9) 머리글·구분 칸·작업명·승인 띠 잘림 없음(긴 값) ---------- */
-  {
+  if (G(13)) {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const page = await ctx.newPage();
     const errs = [];
@@ -798,7 +801,7 @@ try {
   }
 
   /* ---------- 14) (보완 10) 극단 길이 — 무음 잘림 대신 명시적 오류 ---------- */
-  {
+  if (G(14)) {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const page = await ctx.newPage();
     const errs = [];
@@ -868,7 +871,7 @@ try {
   }
 
   /* ---------- 15) (보완 2) 승인 띠 = 출력 대상 문서의 상태 (PDF = 인쇄본) ---------- */
-  {
+  if (G(15)) {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
     const page = await ctx.newPage();
     const errs = [];
@@ -1002,7 +1005,7 @@ try {
   }
 
   /* ---------- 16) (보완 11) Excel 도 PDF 와 똑같은 공유 결과 규칙 ---------- */
-  {
+  if (G(16)) {
     const { page, ctx, errs } = await newPage(browser, BASE, true);
     await page.evaluate(() => {
       window.__shared = null;
@@ -1067,7 +1070,7 @@ try {
   }
 
   /* ---------- 17) (보완 12) A4 배율 1.5 — 픽셀·피크 메모리 ---------- */
-  {
+  if (G(17)) {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const page = await ctx.newPage();
     await page.goto(BASE + '?test=1', { waitUntil: 'load' });
@@ -1140,13 +1143,668 @@ try {
       (mem.err || mem.pages + '쪽') + ' / ' + mem.size + 'B ' + mem.ms + 'ms');
     await ctx.close();
   }
+  /* ---------- 18) (보완 13) 시간 초과 때 생성기 실제 취소 & 즉시 재시도 비중첩 ---------- */
+  if (G(18)) {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const page = await ctx.newPage();
+    const errs = [];
+    page.on('pageerror', (e) => errs.push(String(e)));
+    await page.goto(BASE + '?test=1', { waitUntil: 'load' });
+    await page.waitForTimeout(1500);
+
+    const out = await page.evaluate(async () => {
+      const mk = (tag, n) => ({
+        meta: { date: '2026-12-12', docNo: 'C-' + tag, rev: '0' },
+        taskName: '취소 시험 ' + tag,
+        items: [{ no: '1.', label: '공정', value: '제2 원료이송', span: 2 }],
+        phases: [{
+          phase: '1. 작업전',
+          rows: Array.from({ length: n }, (_, i) => ({
+            task: '취소 시험 작업 ' + (i + 1) + ' — 컨베이어 하부 분진 청소',
+            hazard: '회전부 끼임', measure: 'LOTO 후 청소', evidence: ''
+          }))
+        }],
+        stamp: null
+      });
+
+      const made = [];
+      const origCreate = document.createElement.bind(document);
+      document.createElement = function (tag) {
+        const el = origCreate(tag);
+        if (String(tag).toLowerCase() === 'canvas') made.push(el);
+        return el;
+      };
+      const live = () => made.filter((c) => c.width > 500 && c.height > 700).length;
+      let peak = 0;
+      const iv = setInterval(() => { const n = live(); if (n > peak) peak = n; }, 2);
+
+      let draws = 0, encodes = 0;
+      const origFT = CanvasRenderingContext2D.prototype.fillText;
+      CanvasRenderingContext2D.prototype.fillText = function () { draws++; return origFT.apply(this, arguments); };
+      const origDU = HTMLCanvasElement.prototype.toDataURL;
+      HTMLCanvasElement.prototype.toDataURL = function () { encodes++; return origDU.apply(this, arguments); };
+
+      /* ① 진행 중에 새 요청 → 앞 작업은 실제로 취소된다(두 루프 비중첩) */
+      let cancelMsg = '';
+      const pA = JSAPdf.buildAsync(mk('A', 30), { scale: 1, timeoutMs: 5000 })
+        .then(() => 'resolved', (e) => { cancelMsg = String((e && e.message) || e); return 'rejected'; });
+      const pB = JSAPdf.buildAsync(mk('B', 4), { scale: 1 });
+      const rA = await pA;
+      const rB = await pB;
+      const superseded = {
+        first: rA, cancelMsg: cancelMsg,
+        second: rB.pages, secondSize: rB.blob.size,
+        alive: live(), job: JSAPdf.jobState()
+      };
+
+      /* ② 시간 초과 → 중단·알림. 그 뒤로는 그리기·인코딩이 더 일어나지 않는다 */
+      let timeoutMsg = '';
+      const rT = await JSAPdf.buildAsync(mk('T', 15), { scale: 1, timeoutMs: 1 })
+        .then(() => 'resolved', (e) => { timeoutMsg = String((e && e.message) || e); return 'rejected'; });
+      const atReject = { draws: draws, encodes: encodes, alive: live(), active: JSAPdf.jobState().active };
+      await new Promise((r) => setTimeout(r, 700));
+      const later = { draws: draws, encodes: encodes, alive: live(), active: JSAPdf.jobState().active };
+
+      /* ③ 시간 초과 직후 재시도 — 이전 루프와 겹치지 않고 끝까지 만든다 */
+      const retry = await JSAPdf.buildAsync(mk('R', 4), { scale: 1, fileName: 'retry.pdf' });
+      const afterRetry = { pages: retry.pages, size: retry.blob.size, alive: live(), active: JSAPdf.jobState().active };
+
+      clearInterval(iv);
+      CanvasRenderingContext2D.prototype.fillText = origFT;
+      HTMLCanvasElement.prototype.toDataURL = origDU;
+      document.createElement = origCreate;
+      return { superseded, rT, timeoutMsg, atReject, later, afterRetry, peak, made: made.length };
+    });
+
+    ok('(보완 13) 진행 중 새 요청 → 이전 생성이 취소로 끝남(두 루프 비중첩)',
+      out.superseded.first === 'rejected' && /취소/.test(out.superseded.cancelMsg),
+      out.superseded.first + ' / ' + out.superseded.cancelMsg);
+    ok('(보완 13) 취소된 작업 뒤 새 요청은 정상 생성',
+      out.superseded.second >= 1 && out.superseded.secondSize > 20000,
+      out.superseded.second + '쪽 / ' + out.superseded.secondSize + 'B');
+    ok('(보완 13) 생성 중 살아 있는 A4 쪽 캔버스 최대 1장(두 작업 겹침 없음)',
+      out.peak <= 1 && out.superseded.alive === 0, 'peak=' + out.peak + ' alive=' + out.superseded.alive);
+    ok('(보완 13) 활성 작업 1개(취소 후 active=false)', out.superseded.job.active === false,
+      JSON.stringify(out.superseded.job));
+
+    ok('(보완 13) 시간 초과 → 중단하고 알림', out.rT === 'rejected' && /끝나지 않았습니다/.test(out.timeoutMsg),
+      out.timeoutMsg);
+    ok('(보완 13) 시간 초과 직후 쪽 캔버스 0장(width/height=0 해제)', out.atReject.alive === 0,
+      'alive=' + out.atReject.alive);
+    ok('(보완 13) 시간 초과 뒤 생성 루프가 더 그리지 않음(실제 취소)',
+      out.later.draws === out.atReject.draws && out.later.encodes === out.atReject.encodes,
+      'draws ' + out.atReject.draws + '→' + out.later.draws + ' / encodes ' + out.atReject.encodes + '→' + out.later.encodes);
+    ok('(보완 13) 시간 초과 0.7초 뒤에도 캔버스·활성 작업이 남지 않음',
+      out.later.alive === 0 && out.later.active === false, 'alive=' + out.later.alive + ' active=' + out.later.active);
+    ok('(보완 13) 직후 재시도는 정상 완료',
+      out.afterRetry.pages >= 1 && out.afterRetry.size > 20000 && out.afterRetry.active === false,
+      out.afterRetry.pages + '쪽 / ' + out.afterRetry.size + 'B');
+    ok('(보완 13) 모든 작업 뒤 남은 쪽 캔버스 0장', out.afterRetry.alive === 0, 'alive=' + out.afterRetry.alive);
+    ok('(보완 13) 콘솔 오류 없음(의도된 취소·시간 초과 제외)',
+      errs.filter((e) => !/PDF 생성 실패|취소/.test(e)).length === 0, errs.slice(0, 2).join(' | '));
+    await ctx.close();
+  }
+
+  /* ---------- 19) (보완 14) 동기 build/canvases/인코딩 오류 finally 해제 + keepCanvases 정상 PDF ---------- */
+  if (G(19)) {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const page = await ctx.newPage();
+    const errs = [];
+    page.on('pageerror', (e) => errs.push(String(e)));
+    await page.goto(BASE + '?test=1', { waitUntil: 'load' });
+    await page.waitForTimeout(1500);
+
+    const out = await page.evaluate(async () => {
+      const good = () => ({
+        meta: { date: '2026-12-12', docNo: 'K-1', rev: '0' },
+        taskName: '보통 작업',
+        items: [{ no: '1.', label: '공정', value: '제2 원료이송', span: 2 }],
+        phases: [{
+          phase: '1. 작업전',
+          rows: [
+            { task: '방호 덮개 해체 상태 확인', hazard: '회전부 끼임', measure: 'LOTO 적용', evidence: '' },
+            { task: '롤러 주변 청소', hazard: '분진 흡입', measure: '방진마스크', evidence: '' }
+          ]
+        }],
+        stamp: { label: '검토완료', by: '김검토', at: '2026-12-11 09:30' }
+      });
+      const bad = () => ({
+        meta: { date: '2026-12-12', docNo: Array.from({ length: 400 }, (_, i) => 'X-' + i).join(''), rev: '0' },
+        taskName: Array.from({ length: 120 }, (_, i) => '아주 긴 작업명 ' + i).join(' '),
+        items: [{ no: '1.', label: '공정', value: '제2', span: 2 }],
+        phases: [{ phase: '1. 작업전', rows: [{ task: '짧은 행', hazard: '전도', measure: '정리', evidence: '' }] }],
+        stamp: null
+      });
+
+      const made = [];
+      const origCreate = document.createElement.bind(document);
+      document.createElement = function (tag) {
+        const el = origCreate(tag);
+        if (String(tag).toLowerCase() === 'canvas') made.push(el);
+        return el;
+      };
+      const live = () => made.filter((c) => c.width > 500 && c.height > 700).length;
+
+      let e1 = '', e2 = '', e3 = '', e4 = '';
+      try { JSAPdf.build(bad(), { scale: 1 }); } catch (e) { e1 = (e && e.code) || String(e); }
+      const afterBuild = live();
+      try { JSAPdf.canvases(bad(), { scale: 1 }); } catch (e) { e2 = (e && e.code) || String(e); }
+      const afterCanvases = live();
+
+      /* 인코딩(toDataURL) 오류 — 동기·비동기 모두 캔버스를 남기지 않는다 */
+      const origDU = HTMLCanvasElement.prototype.toDataURL;
+      HTMLCanvasElement.prototype.toDataURL = function () { throw new Error('encode fail'); };
+      try { JSAPdf.build(good(), { scale: 1 }); } catch (e) { e3 = String((e && e.message) || e); }
+      const afterEncSync = live();
+      try { await JSAPdf.buildAsync(good(), { scale: 1 }); } catch (e) { e4 = String((e && e.message) || e); }
+      HTMLCanvasElement.prototype.toDataURL = origDU;
+      const afterEncAsync = live();
+
+      /* keepCanvases — 빈 0쪽 PDF 가 아니라 실제 쪽 수만큼의 PDF + 캔버스 */
+      const keep = JSAPdf.build(good(), { scale: 1, keepCanvases: true });
+      const dec = new TextDecoder('latin1');
+      const countOf = (bytes) => {
+        const m = /\/Count\s+(\d+)/.exec(dec.decode(bytes));
+        return m ? Number(m[1]) : -1;
+      };
+      const keepSync = {
+        pages: keep.pages, count: countOf(keep.bytes), canvases: keep.canvases.filter(Boolean).length,
+        size: keep.blob.size, alive: live()
+      };
+      const keepA = await JSAPdf.buildAsync(good(), { scale: 1, keepCanvases: true });
+      const keepAsync = {
+        pages: keepA.pages, count: countOf(keepA.bytes), canvases: keepA.canvases.filter(Boolean).length,
+        size: keepA.blob.size
+      };
+      keep.canvases.concat(keepA.canvases).forEach((c) => { if (c) { c.width = 0; c.height = 0; } });
+      document.createElement = origCreate;
+      return { e1, afterBuild, e2, afterCanvases, e3, afterEncSync, e4, afterEncAsync, keepSync, keepAsync, aliveEnd: live() };
+    });
+
+    ok('(보완 14) 동기 build 오류(머리글 초과) 시 쪽 캔버스 0장',
+      out.e1 === 'HEADER_TOO_LONG' && out.afterBuild === 0, out.e1 + ' / alive=' + out.afterBuild);
+    ok('(보완 14) canvases() 오류 시에도 쪽 캔버스 0장',
+      out.e2 === 'HEADER_TOO_LONG' && out.afterCanvases === 0, out.e2 + ' / alive=' + out.afterCanvases);
+    ok('(보완 14) 인코딩 오류(동기 build) 시 쪽 캔버스 0장',
+      /encode fail/.test(out.e3) && out.afterEncSync === 0, out.e3 + ' / alive=' + out.afterEncSync);
+    ok('(보완 14) 인코딩 오류(비동기 buildAsync) 시 쪽 캔버스 0장',
+      /encode fail/.test(out.e4) && out.afterEncAsync === 0, out.e4 + ' / alive=' + out.afterEncAsync);
+    ok('(보완 14) keepCanvases — 0쪽 빈 PDF 가 아니라 실제 쪽 수 PDF',
+      out.keepSync.pages >= 1 && out.keepSync.count === out.keepSync.pages && out.keepSync.size > 20000,
+      JSON.stringify(out.keepSync));
+    ok('(보완 14) keepCanvases — 쪽 캔버스도 함께 반환',
+      out.keepSync.canvases === out.keepSync.pages && out.keepSync.alive === out.keepSync.pages,
+      'canvases=' + out.keepSync.canvases + ' alive=' + out.keepSync.alive);
+    ok('(보완 14) 비동기 keepCanvases 도 같은 결과',
+      out.keepAsync.pages === out.keepSync.pages && out.keepAsync.count === out.keepAsync.pages &&
+      out.keepAsync.canvases === out.keepAsync.pages, JSON.stringify(out.keepAsync));
+    ok('(보완 14) 테스트가 넘겨받은 캔버스를 비우면 남은 쪽 캔버스 0장', out.aliveEnd === 0, 'alive=' + out.aliveEnd);
+    ok('(보완 14) 콘솔 오류 없음(의도된 PDF 실패 제외)',
+      errs.filter((e) => !/PDF 생성 실패/.test(e)).length === 0, errs.slice(0, 2).join(' | '));
+    await ctx.close();
+  }
+
+  /* ---------- 20) (보완 15) 새 사진·영상 분석 결과 적용 시 이전 문서 상태·승인자 초기화 ---------- */
+  if (G(20)) {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
+    const page = await ctx.newPage();
+    const errs = [];
+    page.on('pageerror', (e) => errs.push(String(e)));
+    await page.goto(BASE + '?test=1', { waitUntil: 'load' });
+    await page.waitForTimeout(1600);
+
+    const out = await page.evaluate(async (fix) => {
+      const seed = (rec) => {
+        localStorage.setItem('hse.jsa.docs.v1', JSON.stringify([rec]));
+      };
+      const mkRec = (id, status, docNo, taskName, workflow) => ({
+        id, origin: 'local', status, detailLevel: 'detailed', workflow,
+        updatedAt: new Date().toISOString(), createdAt: new Date().toISOString(),
+        meta: {
+          date: '2026-12-12', docNo, rev: 0, site: '테스트현장', process: '제2 원료이송',
+          taskName, taskSummary: fix.summary, dept: '생산2팀', owner: '김현장', crew: '2명', permit: '일반작업',
+          ppe: fix.ppe.join(', '), tools: fix.tools.join(', ')
+        },
+        flow: fix.flow,
+        items: fix.phases.reduce((a, p) => a.concat(p.rows.map((r) => Object.assign({ phase: p.phase }, r))), []),
+        media: []
+      });
+      const stampText = () => {
+        const el = document.querySelector('#previewInner [data-p45stamp]');
+        return el ? el.textContent.replace(/\s+/g, '') : '';
+      };
+
+      seed(mkRec('ap-1', 'approved', 'HSE-JSA-2026-301', '승인된 문서 A',
+        { reviewed: { by: '김검토', at: '2026-12-11T09:30:00+09:00' }, approved: { by: '박승인', at: '2026-12-12T14:22:00+09:00' } }));
+      await JSA.p45.reload();
+      const opened = JSA.p45.openById('ap-1');
+      await new Promise((r) => setTimeout(r, 350));
+      const before = { current: JSA.state.current && JSA.state.current.id, stamp: stampText() };
+
+      /* 새 사진 분석 결과 적용 — 이전 문서의 승인 표시를 상속하면 안 된다 */
+      JSA.debugApplyResult({
+        summary: '새 사진에서 확인한 작업',
+        flow: ['작업 전 확인', '청소', '정리'],
+        phases: [{ phase: '1. 작업전', rows: [{ task: '새 작업', hazard: '새 위험', measure: '새 대책', evidence: '' }] }]
+      }, { model: 'test' }, 'simple');
+      await new Promise((r) => setTimeout(r, 600));
+      const after = {
+        current: JSA.state.current,
+        stamp: stampText(),
+        bar: (document.getElementById('p45Approval') || {}).textContent.replace(/\s+/g, '') || '',
+        reviewed: !!document.getElementById('chkReviewed').checked,
+        saveChip: (document.getElementById('saveState') || {}).textContent || ''
+      };
+
+      /* PDF·인쇄본 승인 띠도 같은 문서(새 초안)를 가리켜야 한다 */
+      window.print = function () {};
+      document.getElementById('chkReviewed2').click();
+      const lines = [];
+      const origFT = CanvasRenderingContext2D.prototype.fillText;
+      CanvasRenderingContext2D.prototype.fillText = function (t) { lines.push(String(t)); return origFT.apply(this, arguments); };
+      const origDU = HTMLCanvasElement.prototype.toDataURL;
+      HTMLCanvasElement.prototype.toDataURL = function () {
+        if (this.width > 500 && this.height > 700) CanvasRenderingContext2D.prototype.fillText = origFT;
+        return origDU.apply(this, arguments);
+      };
+      document.getElementById('btnPdf').click();
+      await new Promise((r) => setTimeout(r, 5000));
+      CanvasRenderingContext2D.prototype.fillText = origFT;
+      HTMLCanvasElement.prototype.toDataURL = origDU;
+      const pdf = lines.join(' ').replace(/\s+/g, '');
+      document.getElementById('outPrint').click();
+      const pr = document.querySelector('#printRoot .jsa-stamp');
+      const print = pr ? pr.textContent.replace(/\s+/g, '') : '';
+      return { opened, before, after, pdf, print };
+    }, FIX);
+
+    ok('(보완 15) 준비: 승인완료 문서를 열면 승인 띠에 승인자·일시',
+      out.opened === true && /승인완료/.test(out.before.stamp) && /박승인/.test(out.before.stamp),
+      out.before.stamp);
+    ok('(보완 15) 새 분석 결과 적용 후 이전 문서 연결(id)이 비워짐',
+      out.after.current === null, JSON.stringify(out.after.current));
+    ok('(보완 15) 새 분석 결과의 승인 띠는 「미승인 초안」(이전 승인 상태 상속 없음)',
+      out.after.stamp === '승인상태미승인초안', out.after.stamp);
+    ok('(보완 15) 이전 문서의 승인자·검토자가 화면에서 사라짐',
+      !/박승인/.test(out.after.stamp) && !/김검토/.test(out.after.stamp), out.after.stamp);
+    ok('(보완 15) 승인 바도 「저장 전」으로 돌아감 + 검토 완료 체크 해제',
+      /저장전/.test(out.after.bar) && out.after.reviewed === false, out.after.bar.slice(0, 60));
+    ok('(보완 15) PDF 승인 띠도 「미승인 초안」(이전 승인자 없음)',
+      /승인상태미승인초안/.test(out.pdf) && !/박승인/.test(out.pdf) && !/김검토/.test(out.pdf),
+      out.pdf.slice(0, 60));
+    ok('(보완 15) 인쇄본 승인 띠도 「미승인 초안」',
+      out.print === '승인상태미승인초안', out.print);
+    ok('(보완 15) 콘솔 오류 없음(의도된 PDF 실패 제외)',
+      errs.filter((e) => !/PDF 생성 실패/.test(e)).length === 0, errs.slice(0, 2).join(' | '));
+    await ctx.close();
+  }
+
+  /* ---------- 21) (보완 16) 대시보드 상태 변경·승인 후 수정(dirty)의 즉시 반영 ---------- */
+  if (G(21)) {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
+    const page = await ctx.newPage();
+    const errs = [];
+    page.on('pageerror', (e) => errs.push(String(e)));
+    await page.goto(BASE + '?test=1', { waitUntil: 'load' });
+    await page.waitForTimeout(1600);
+
+    /* 편집기 → PDF 승인 띠 글자 캐기(1쪽 머리 부분) */
+    await page.evaluate(() => {
+      window.__pdfStamp = function () {
+        return new Promise((resolve) => {
+          const lines = [];
+          const origFT = CanvasRenderingContext2D.prototype.fillText;
+          CanvasRenderingContext2D.prototype.fillText = function (t) { lines.push(String(t)); return origFT.apply(this, arguments); };
+          const origDU = HTMLCanvasElement.prototype.toDataURL;
+          HTMLCanvasElement.prototype.toDataURL = function () {
+            if (this.width > 500 && this.height > 700) CanvasRenderingContext2D.prototype.fillText = origFT;
+            return origDU.apply(this, arguments);
+          };
+          document.getElementById('btnPdf').click();
+          setTimeout(() => {
+            CanvasRenderingContext2D.prototype.fillText = origFT;
+            HTMLCanvasElement.prototype.toDataURL = origDU;
+            resolve(lines.join(' ').replace(/\s+/g, ''));
+          }, 6000);
+        });
+      };
+      window.print = function () {};
+    });
+
+    /* ① 대시보드에서 상태 변경 → 열려 있는 편집기(미리보기·승인 바·PDF)가 즉시 따라감 */
+    const dash = await page.evaluate(async (fix) => {
+      const rec = {
+        id: 'ap-2', origin: 'local', status: 'approved', detailLevel: 'detailed',
+        workflow: { reviewed: { by: '김검토', at: '2026-12-11T09:30:00+09:00' }, approved: { by: '박승인', at: '2026-12-12T14:22:00+09:00' } },
+        updatedAt: new Date().toISOString(), createdAt: new Date().toISOString(),
+        meta: {
+          date: '2026-12-12', docNo: 'HSE-JSA-2026-302', rev: 0, site: '테스트현장', process: '제2 원료이송',
+          taskName: '대시보드 상태 변경 A', taskSummary: fix.summary, dept: '생산2팀', owner: '김현장', crew: '2명', permit: '일반작업',
+          ppe: fix.ppe.join(', '), tools: fix.tools.join(', ')
+        },
+        flow: fix.flow,
+        items: fix.phases.reduce((a, p) => a.concat(p.rows.map((r) => Object.assign({ phase: p.phase }, r))), []),
+        media: []
+      };
+      localStorage.setItem('hse.jsa.docs.v1', JSON.stringify([rec]));
+      await JSA.p45.reload();
+      JSA.p45.openById('ap-2');
+      await new Promise((r) => setTimeout(r, 400));
+      const stampText = () => {
+        const el = document.querySelector('#previewInner [data-p45stamp]');
+        return el ? el.textContent.replace(/\s+/g, '') : '';
+      };
+      const before = { stamp: stampText(), status: JSA.state.current && JSA.state.current.status };
+
+      await JSAP45.refreshDashboard();
+      const btn = document.querySelector('#viewDash [data-dact="reviewed"][data-id="ap-2"]');
+      const hasBtn = !!btn;
+      if (btn) btn.click();
+      await new Promise((r) => setTimeout(r, 900));
+      const after = {
+        stamp: stampText(),
+        status: JSA.state.current && JSA.state.current.status,
+        bar: (document.getElementById('p45Approval') || {}).textContent.replace(/\s+/g, '') || ''
+      };
+      const pdf = await window.__pdfStamp();
+      document.getElementById('outPrint').click();
+      const pr = document.querySelector('#printRoot .jsa-stamp');
+      const print = pr ? pr.textContent.replace(/\s+/g, '') : '';
+      return { hasBtn, before, after, pdf, print };
+    }, FIX);
+
+    ok('(보완 16) 준비: 승인완료 문서를 열면 띠에 승인자(박승인)',
+      /승인완료/.test(dash.before.stamp) && /박승인/.test(dash.before.stamp), dash.before.stamp);
+    ok('(보완 16) 대시보드 「검토로 되돌리기」 버튼 존재', dash.hasBtn === true, String(dash.hasBtn));
+    ok('(보완 16) 대시보드에서 상태 변경 → 편집기 미리보기 띠가 즉시 검토완료',
+      dash.after.status === 'reviewed' && /검토완료/.test(dash.after.stamp) && !/승인완료/.test(dash.after.stamp),
+      dash.after.status + ' / ' + dash.after.stamp);
+    ok('(보완 16) 대시보드 변경이 상단 승인 바에도 즉시 반영',
+      /검토완료/.test(dash.after.bar) && !/승인완료/.test(dash.after.bar), dash.after.bar.slice(0, 80));
+    ok('(보완 16) 대시보드 변경이 PDF 승인 띠에도 반영(이전 승인자 없음)',
+      /승인상태검토완료/.test(dash.pdf) && !/승인완료/.test(dash.pdf) && !/박승인/.test(dash.pdf), dash.pdf.slice(0, 60));
+    ok('(보완 16) 인쇄본 승인 띠도 같은 상태(검토완료)',
+      /^승인상태검토완료/.test(dash.print) && !/박승인/.test(dash.print), dash.print);
+    ok('(보완 16) PDF·인쇄본 승인 띠 글자 일치', dash.pdf.indexOf(dash.print) >= 0,
+      'pdf=' + dash.pdf.slice(0, 50) + ' / print=' + dash.print);
+
+    /* ② 승인완료 문서를 편집기에서 고치면(dirty) 승인완료로 표시하지 않는다 */
+    const dirty = await page.evaluate(async (fix) => {
+      const rec = {
+        id: 'ap-3', origin: 'local', status: 'approved', detailLevel: 'detailed',
+        workflow: { reviewed: { by: '김검토', at: '2026-12-11T09:30:00+09:00' }, approved: { by: '박승인', at: '2026-12-12T14:22:00+09:00' } },
+        updatedAt: new Date().toISOString(), createdAt: new Date().toISOString(),
+        meta: {
+          date: '2026-12-12', docNo: 'HSE-JSA-2026-303', rev: 0, site: '테스트현장', process: '제2 원료이송',
+          taskName: '승인 후 수정 B', taskSummary: fix.summary, dept: '생산2팀', owner: '김현장', crew: '2명', permit: '일반작업',
+          ppe: fix.ppe.join(', '), tools: fix.tools.join(', ')
+        },
+        flow: fix.flow,
+        items: fix.phases.reduce((a, p) => a.concat(p.rows.map((r) => Object.assign({ phase: p.phase }, r))), []),
+        media: []
+      };
+      localStorage.setItem('hse.jsa.docs.v1', JSON.stringify([rec]));
+      await JSA.p45.reload();
+      JSA.p45.openById('ap-3');
+      await new Promise((r) => setTimeout(r, 400));
+      const stampText = () => {
+        const el = document.querySelector('#previewInner [data-p45stamp]');
+        return el ? el.textContent.replace(/\s+/g, '') : '';
+      };
+      const before = stampText();
+
+      /* 편집기에서 내용 수정 — 저장하지 않은 상태 */
+      const ta = document.querySelector('[data-cell="0:0:task"]');
+      ta.value = '현장 조건에 맞춰 고친 작업 내용';
+      ta.dispatchEvent(new Event('input', { bubbles: true }));
+      await new Promise((r) => setTimeout(r, 700));
+      const afterEdit = {
+        edited: !!JSA.state.edited,
+        stamp: stampText(),
+        bar: (document.getElementById('p45Approval') || {}).textContent.replace(/\s+/g, '') || ''
+      };
+      const pdf = await window.__pdfStamp();
+      document.getElementById('outPrint').click();
+      const pr = document.querySelector('#printRoot .jsa-stamp');
+      const print = pr ? pr.textContent.replace(/\s+/g, '') : '';
+
+      /* 저장하면 저장본과 같아지므로 「수정됨」 표기가 사라진다 */
+      document.getElementById('btnSave2').click();
+      await new Promise((r) => setTimeout(r, 300));
+      const rev = document.querySelector('#svModes [data-savemode="revision"]');
+      if (rev) rev.click();
+      document.getElementById('btnSaveGo').click();
+      await new Promise((r) => setTimeout(r, 1500));
+      const afterSave = {
+        edited: !!JSA.state.edited,
+        stamp: stampText(),
+        status: JSA.state.current && JSA.state.current.status
+      };
+      return { before, afterEdit, pdf, print, afterSave };
+    }, FIX);
+
+    const EXPECT_EDITED = '승인상태수정됨—재검토/저장필요';
+    ok('(보완 16) 준비: 승인완료 문서 띠', /승인완료/.test(dirty.before) && /박승인/.test(dirty.before), dirty.before);
+    ok('(보완 16) 승인완료 문서를 수정하면 미리보기 띠가 「수정됨 — 재검토/저장 필요」',
+      dirty.afterEdit.edited === true && dirty.afterEdit.stamp === EXPECT_EDITED, dirty.afterEdit.stamp);
+    ok('(보완 16) 수정된 미저장 내용을 「승인완료」로 표시하지 않음(승인자도 숨김)',
+      !/승인완료/.test(dirty.afterEdit.stamp) && !/박승인/.test(dirty.afterEdit.stamp), dirty.afterEdit.stamp);
+    ok('(보완 16) 승인 바도 「수정됨」 칩 + 재검토 안내',
+      /수정됨—재검토\/저장필요/.test(dirty.afterEdit.bar) && /저장한뒤다시검토/.test(dirty.afterEdit.bar),
+      dirty.afterEdit.bar.slice(0, 90));
+    ok('(보완 16) PDF 승인 띠도 「수정됨 — 재검토/저장 필요」(승인완료·승인자 없음)',
+      dirty.pdf.indexOf(EXPECT_EDITED) >= 0 && !/승인완료/.test(dirty.pdf) && !/박승인/.test(dirty.pdf),
+      dirty.pdf.slice(0, 70));
+    ok('(보완 16) 인쇄본 승인 띠도 화면·PDF 와 같은 글자', dirty.print === EXPECT_EDITED, dirty.print);
+    ok('(보완 16) 저장하면 dirty 표기가 사라지고 저장된 상태로 돌아감',
+      dirty.afterSave.edited === false && !/수정됨/.test(dirty.afterSave.stamp),
+      JSON.stringify(dirty.afterSave));
+    ok('(보완 16) 콘솔 오류 없음(의도된 PDF 실패 제외)',
+      errs.filter((e) => !/PDF 생성失败|PDF 생성 실패/.test(e)).length === 0, errs.slice(0, 2).join(' | '));
+    await ctx.close();
+  }
+
+  /* ---------- 22) (보완 17) 임시저장·미승인 문서의 검토자 표시 규칙 — 화면·PDF·인쇄본 일치 ---------- */
+  if (G(22)) {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
+    const page = await ctx.newPage();
+    const errs = [];
+    page.on('pageerror', (e) => errs.push(String(e)));
+    await page.goto(BASE + '?test=1', { waitUntil: 'load' });
+    await page.waitForTimeout(1600);
+
+    await page.evaluate(() => {
+      window.print = function () {};
+      window.__stampAll = async function () {
+        const rd = () => {
+          const el = document.querySelector('#previewInner [data-p45stamp]');
+          return el ? el.textContent.replace(/\s+/g, '') : '';
+        };
+        const screen = rd();
+        /* 초안도 게이트를 열어 출력까지 확인 (클릭 토글로 닫히지 않게 직접 체크) */
+        const chk = document.getElementById('chkReviewed');
+        chk.checked = true;
+        chk.dispatchEvent(new Event('change'));
+        const lines = [];
+        const origFT = CanvasRenderingContext2D.prototype.fillText;
+        CanvasRenderingContext2D.prototype.fillText = function (t) { lines.push(String(t)); return origFT.apply(this, arguments); };
+        const origDU = HTMLCanvasElement.prototype.toDataURL;
+        HTMLCanvasElement.prototype.toDataURL = function () {
+          if (this.width > 500 && this.height > 700) CanvasRenderingContext2D.prototype.fillText = origFT;
+          return origDU.apply(this, arguments);
+        };
+        document.getElementById('btnPdf').click();
+        await new Promise((r) => setTimeout(r, 5000));
+        CanvasRenderingContext2D.prototype.fillText = origFT;
+        HTMLCanvasElement.prototype.toDataURL = origDU;
+        const pdf = lines.join(' ').replace(/\s+/g, '');
+        document.getElementById('outPrint').click();
+        const pr = document.querySelector('#printRoot .jsa-stamp');
+        const print = pr ? pr.textContent.replace(/\s+/g, '') : '';
+        const bar = (document.getElementById('p45Approval') || {}).textContent.replace(/\s+/g, '') || '';
+        /* 다음 문서를 열 때 다시 잠그지 않도록 체크를 돌려놓는다 */
+        document.getElementById('chkReviewed').checked = false;
+        document.getElementById('chkReviewed').dispatchEvent(new Event('change'));
+        return { screen, pdf, print, bar };
+      };
+    });
+
+    const out = await page.evaluate(async (fix) => {
+      const mkRec = (id, status, docNo, workflow) => ({
+        id, origin: 'local', status, detailLevel: 'detailed', workflow,
+        updatedAt: new Date().toISOString(), createdAt: new Date().toISOString(),
+        meta: {
+          date: '2026-12-12', docNo, rev: 0, site: '테스트현장', process: '제2 원료이송',
+          taskName: '표시 규칙 ' + id, taskSummary: fix.summary, dept: '생산2팀', owner: '김현장', crew: '2명', permit: '일반작업',
+          ppe: fix.ppe.join(', '), tools: fix.tools.join(', ')
+        },
+        flow: fix.flow,
+        items: fix.phases.reduce((a, p) => a.concat(p.rows.map((r) => Object.assign({ phase: p.phase }, r))), []),
+        media: []
+      });
+      const seed = async (rec) => {
+        localStorage.setItem('hse.jsa.docs.v1', JSON.stringify([rec]));
+        await JSA.p45.reload();
+        JSA.p45.openById(rec.id);
+        await new Promise((r) => setTimeout(r, 450));
+      };
+
+      /* ① 임시저장 문서에 이전 검토 기록이 남아 있어도 검토자를 붙이지 않는다 */
+      await seed(mkRec('dr-1', 'draft', 'HSE-JSA-2026-401',
+        { author: { by: '김작성' }, reviewed: { by: '김검토', at: '2026-12-11T09:30:00+09:00' } }));
+      const draft = await window.__stampAll();
+
+      /* ② 검토 기록만 있는 승인완료 문서(승인 기록 없음) — 검토자를 승인자 자리에 넣지 않는다 */
+      await seed(mkRec('ap-norec', 'approved', 'HSE-JSA-2026-402',
+        { author: { by: '김작성' }, reviewed: { by: '김검토', at: '2026-12-11T09:30:00+09:00' } }));
+      const approvedNoRec = await window.__stampAll();
+
+      return { draft, approvedNoRec };
+    }, FIX);
+
+    ok('(보완 17) 임시저장: 화면 띠에 검토자 없이 상태만',
+      out.draft.screen === '승인상태임시저장', out.draft.screen);
+    ok('(보완 17) 임시저장: PDF 띠도 검토자 없이 같은 글자',
+      out.draft.pdf.indexOf('승인상태임시저장') >= 0 && !new RegExp('김' + '검토').test(out.draft.pdf),
+      out.draft.pdf.slice(0, 60));
+    ok('(보완 17) 임시저장: 인쇄본 띠도 화면과 100% 일치',
+      out.draft.print === out.draft.screen, out.draft.print);
+    ok('(보완 17) 임시저장: 승인 바에도 검토자 이름이 올라가지 않음',
+      !new RegExp('김' + '검토').test(out.draft.bar), out.draft.bar.slice(0, 90));
+
+    ok('(보완 17) 승인기록 없는 승인완료: 검토자를 승인자로 표시하지 않음(화면)',
+      out.approvedNoRec.screen === '승인상태승인완료', out.approvedNoRec.screen);
+    ok('(보완 17) 승인기록 없는 승인완료: PDF·인쇄본도 같은 글자',
+      out.approvedNoRec.pdf.indexOf('승인상태승인완료') >= 0 &&
+      out.approvedNoRec.print === '승인상태승인완료' &&
+      !new RegExp('김' + '검토').test(out.approvedNoRec.pdf) && !new RegExp('김' + '검토').test(out.approvedNoRec.print),
+      'pdf=' + out.approvedNoRec.pdf.slice(0, 50) + ' print=' + out.approvedNoRec.print);
+    ok('(보완 17) 콘솔 오류 없음(의도된 PDF 실패 제외)',
+      errs.filter((e) => !/PDF 생성 실패/.test(e)).length === 0, errs.slice(0, 2).join(' | '));
+    await ctx.close();
+  }
+
+  /* ---------- 23) (보완 18) 목록 PDF 실패 → 목록 화면 내 안내·재시도 + 이전 성공 패널 제거 ---------- */
+  if (G(23)) {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
+    const page = await ctx.newPage();
+    const errs = [];
+    page.on('pageerror', (e) => errs.push(String(e)));
+    await page.goto(BASE + '?test=1', { waitUntil: 'load' });
+    await page.waitForTimeout(1600);
+
+    const prep = await page.evaluate(async (fix) => {
+      const rec = {
+        id: 'lc-1', origin: 'local', status: 'reviewed', detailLevel: 'detailed',
+        workflow: { reviewed: { by: '김검토', at: '2026-12-11T09:30:00+09:00' } },
+        updatedAt: new Date().toISOString(), createdAt: new Date().toISOString(),
+        meta: {
+          date: '2026-12-12', docNo: 'HSE-JSA-2026-501', rev: 0, site: '테스트현장', process: '제2 원료이송',
+          taskName: '목록 출력 실패 시험', taskSummary: fix.summary, dept: '생산2팀', owner: '김현장', crew: '2명', permit: '일반작업',
+          ppe: fix.ppe.join(', '), tools: fix.tools.join(', ')
+        },
+        flow: fix.flow,
+        items: fix.phases.reduce((a, p) => a.concat(p.rows.map((r) => Object.assign({ phase: p.phase }, r))), []),
+        media: []
+      };
+      localStorage.setItem('hse.jsa.docs.v1', JSON.stringify([rec]));
+      await JSA.p45.reload();
+      JSA.p45.setView('history');
+      await new Promise((r) => setTimeout(r, 700));
+      return { card: !!document.querySelector('#histList [data-act="pdf"][data-id="lc-1"]') };
+    }, FIX);
+
+    ok('(보완 18) 준비: 목록 화면과 카드', prep.card === true, String(prep.card));
+
+    /* ① 먼저 성공해 결과 패널(공유·다운로드·인쇄)을 만들어 둔다 */
+    const dl = page.waitForEvent('download', { timeout: 25000 }).catch(() => null);
+    await page.evaluate(() => document.querySelector('#histList [data-act="pdf"][data-id="lc-1"]').click());
+    const d = await dl;
+    await page.waitForTimeout(1500);
+    const panel1 = await page.evaluate(() => ({
+      hidden: document.getElementById('outPanel').classList.contains('hidden'),
+      printHidden: document.getElementById('outPrint').classList.contains('hidden')
+    }));
+    ok('(보완 18) 준비: 목록 성공 PDF → 결과 패널(인쇄 버튼) 노출', d !== null && !panel1.hidden,
+      d ? d.suggestedFilename() : 'no download');
+
+    /* ② 생성이 실패하면 → 목록 화면 안에 이유 + 재시도, 이전 패널은 닫힘 */
+    const failed = await page.evaluate(() => new Promise((resolve) => {
+      window.__origBuildAsync = JSAPdf.buildAsync;
+      window.__origBuild = JSAPdf.build;
+      JSAPdf.buildAsync = function () { return Promise.reject(new Error('테스트 오류 — 목록 출력 실패')); };
+      JSAPdf.build = function () { throw new Error('테스트 오류 — 목록 출력 실패'); };
+      document.querySelector('#histList [data-act="pdf"][data-id="lc-1"]').click();
+      setTimeout(() => resolve({
+        noticeHidden: document.getElementById('histOutNotice').classList.contains('hidden'),
+        noticeHtml: document.getElementById('histOutNotice').innerHTML,
+        noticeText: document.getElementById('histOutNotice').textContent,
+        inHistory: document.getElementById('viewHistory').contains(document.getElementById('histOutNotice')),
+        retry: !!document.querySelector('#histOutNotice [data-histretry]'),
+        panelHidden: document.getElementById('outPanel').classList.contains('hidden'),
+        printHidden: document.getElementById('outPrint').classList.contains('hidden'),
+        shareHidden: document.getElementById('outShare').classList.contains('hidden'),
+        busy: document.getElementById('btnPdf').getAttribute('aria-busy')
+      }), 1800);
+    }));
+
+    ok('(보완 18) 목록 PDF 실패 → 목록 화면 안(#viewHistory)에 오류 안내',
+      failed.noticeHidden === false && failed.inHistory === true && /만들지 못했습니다/.test(failed.noticeText) &&
+      /목록 출력 실패/.test(failed.noticeText), failed.noticeText.slice(0, 90));
+    ok('(보완 18) 안내에 바로 누를 수 있는 「다시 시도」 버튼', failed.retry === true, String(failed.retry));
+    ok('(보완 18) 이전 성공 패널은 즉시 닫혀 오해하지 않음(공유·다운로드·인쇄 버튼 사라짐)',
+      failed.panelHidden === true, 'panel=' + failed.panelHidden);
+    ok('(보완 18) 실패 후 버튼 잠금 해제', failed.busy === null, String(failed.busy));
+
+    /* ③ 안내의 「다시 시도」 → 복구되면 실제로 파일이 나오고 안내가 사라진다 */
+    const dl2 = page.waitForEvent('download', { timeout: 25000 }).catch(() => null);
+    const retried = await page.evaluate(async () => {
+      JSAPdf.buildAsync = window.__origBuildAsync;
+      JSAPdf.build = window.__origBuild;
+      document.querySelector('#histOutNotice [data-histretry]').click();
+      await new Promise((r) => setTimeout(r, 2500));
+      return {
+        noticeHidden: document.getElementById('histOutNotice').classList.contains('hidden'),
+        panelHidden: document.getElementById('outPanel').classList.contains('hidden')
+      };
+    });
+    const d2 = await dl2;
+    ok('(보완 18) 「다시 시도」 → PDF 재생성·다운로드', d2 !== null, d2 ? d2.suggestedFilename() : 'no download');
+    ok('(보완 18) 성공 뒤 안내 제거·결과 패널 표시', retried.noticeHidden === true && retried.panelHidden === false,
+      JSON.stringify(retried));
+    ok('(보완 18) 콘솔 오류 없음(의도된 PDF 실패 제외)',
+      errs.filter((e) => !/PDF 생성 실패|목록 출력 실패/.test(e)).length === 0, errs.slice(0, 2).join(' | '));
+    await ctx.close();
+  }
+
 } finally {
   await browser.close();
   server.close();
 }
 
 const failed = results.filter((r) => !r.pass);
-console.log('\n' + (results.length - failed.length) + '/' + results.length + ' passed');
+console.log('\n' + (results.length - failed.length) + '/' + results.length + ' passed' +
+  (ONLY.length ? '  (묶음 ' + ONLY.join(',') + '만 실행)' : ''));
 if (failed.length) {
   console.log('FAILED: ' + failed.map((f) => f.name).join(' | '));
   process.exit(1);

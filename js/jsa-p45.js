@@ -1287,6 +1287,8 @@
     rec.workflow = wf;
     if (window.JSA && JSA.state && Array.isArray(JSA.state.docs)) {
       JSA.state.docs.forEach(function (d) { if (d.id === rec.id) { d.status = next; d.workflow = wf; } });
+      /* 편집기에 같은 문서가 열려 있으면 그 문서도 같은 상태를 쓴다(편집기를 다시 열 필요 없음) */
+      if (typeof JSA.applyStatusChange === 'function') JSA.applyStatusChange(rec.id, next, wf);
     }
     patchStorageRecord(rec.id, { status: next, workflow: wf });
     var i;
@@ -1295,7 +1297,7 @@
     }
     syncApprovalBar(true);
     stampSig = '';
-    refreshPreviewStamp();
+    refreshPreviewStamp(true);
     if (!$('viewDash').classList.contains('hidden')) renderDashAll();
     return true;
   }
@@ -1412,7 +1414,10 @@
     bar.classList.toggle('hidden', !visible);
     if (!visible) return;
     var cur = (window.JSA && JSA.state) ? JSA.state.current : null;
-    var sig = (cur && cur.id ? cur.id + '|' + statusOf(cur) + '|' + JSON.stringify(wfOf(cur).history || []).length : 'none');
+    var info = currentStatusInfo();
+    var sig = (cur && cur.id
+      ? cur.id + '|' + statusOf(cur) + '|' + (info.edited ? 'E' : '-') + '|' + JSON.stringify(wfOf(cur).history || []).length
+      : 'none');
     if (!force && sig === lastBarSig) return;
     lastBarSig = sig;
 
@@ -1426,14 +1431,17 @@
     var st = statusOf(cur);
     var wf = wfOf(cur);
     var last = (wf.history || []).slice(-1)[0];
+    var prefix = st === 'approved' ? '승인 ' : st === 'rejected' ? '반려 ' : st === 'reviewed' ? '검토 ' : '';
     var line = '';
-    if (wf.approved) line = '승인 ' + esc(wf.approved.by || '') + ' · ' + esc(fmtDate(wf.approved.at));
-    else if (wf.rejected) line = '반려 ' + esc(wf.rejected.by || '') + ' · ' + esc(wf.rejected.reason || '');
-    else if (wf.reviewed) line = '검토 ' + esc(wf.reviewed.by || '') + ' · ' + esc(fmtDate(wf.reviewed.at));
-    else if (last) line = esc(STATUS[last.to] ? STATUS[last.to].label : last.to) + ' · ' + esc(fmtDate(last.at));
+    /* 승인 띠(화면·PDF·인쇄본)와 같은 규칙 — 상태를 만든 기록만 깨끗하게 붙는다.
+       임시저장(draft)에는 검토자·승인자 정보를 붙이지 않고, 승인 기록이 없는데
+       검토자를 승인자처럼 보여 주지도 않는다. */
+    if (info.edited) line = '저장본과 내용이 다릅니다 — 저장한 뒤 다시 검토·승인을 받아 주세요.';
+    else if (info.by || info.at) line = prefix + esc(info.by || '') + (info.at ? ' · ' + esc(info.at) : '');
+    else if (st !== 'draft' && last) line = esc(STATUS[last.to] ? STATUS[last.to].label : last.to) + ' · ' + esc(fmtDate(last.at));
     bar.innerHTML = '<div class="flex flex-wrap items-center gap-2">' +
       '<span class="text-[11.5px] font-bold text-slate-600">승인 워크플로</span>' +
-      statusChip(st) +
+      (info.edited ? editedChip() : statusChip(st)) +
       '<span class="text-[11px] text-slate-500 min-w-0">' + (cur.origin === 'local' ? '이 브라우저 문서 · ' : '') + line + '</span>' +
       '<span class="ml-auto flex flex-wrap gap-1.5">' + approvalButtons(cur, st) + '</span></div>' +
       (cur.origin === 'local' ? '<p class="mt-1 text-[10.5px] text-amber-700">게스트 문서입니다 — 결재 이력은 이 브라우저에만 남습니다. 로그인 후 저장하면 서버에 기록됩니다.</p>' : '');
@@ -1779,45 +1787,52 @@
   /* ======================================================================
      6) 표준 양식 승인 상태 배지 (표 구조는 그대로)
      ====================================================================== */
+  /* 승인 띠 정보 — 화면·PDF·인쇄본이 같은 글자를 쓰도록 jsa.js 의 규칙(JSA.stampOfRecord)을
+     그대로 빌려 쓴다. 여기서 따로 판단하지 않는다(세 곳의 표시 규칙이 100% 같아지는 이유). */
   function currentStatusInfo() {
     var cur = (window.JSA && JSA.state) ? JSA.state.current : null;
     var st = cur ? statusOf(cur) : 'draft';
-    var wf = wfOf(cur || {});
-    var when = st === 'approved' && wf.approved ? wf.approved : (st === 'rejected' && wf.rejected ? wf.rejected : (wf.reviewed || null));
-    var by = when && when.by ? when.by : '';
-    var at = when && when.at ? fmtDate(when.at) : '';
-    return { status: st, by: by, at: at, saved: !!(cur && cur.id) };
+    var saved = !!(cur && cur.id);
+    var edited = !!(saved && window.JSA && JSA.state && JSA.state.edited);
+    var s = (window.JSA && typeof JSA.stampOfRecord === 'function')
+      ? JSA.stampOfRecord(cur, edited)
+      : { label: (STATUS[st] || STATUS.draft).label, by: '', at: '' };
+    return { status: st, saved: saved, edited: edited, label: s.label, by: s.by, at: s.at };
   }
 
   /* 인쇄·PDF(js/jsa-pdf.js)가 승인 상태 띠를 넣을 수 있도록 공개한다 */
   P45.stampInfo = function () {
     var info = currentStatusInfo();
-    var s = STATUS[info.status] || STATUS.draft;
-    var label = info.saved ? s.label : (info.status === 'draft' ? '미승인 초안' : s.label);
-    return { label: label, by: info.by || '', at: info.at || '' };
+    return { label: info.label, by: info.by || '', at: info.at || '' };
   };
+
+  function editedChip() {
+    return '<span class="chip bg-amber-100 text-amber-800 border border-amber-300">' +
+      esc((window.JSA && JSA.stampEditedLabel) || '수정됨 — 재검토/저장 필요') + '</span>';
+  }
 
   function stampHtml() {
     var info = currentStatusInfo();
     var s = STATUS[info.status] || STATUS.draft;
-    var label = info.saved ? s.label : (info.status === 'draft' ? '미승인 초안' : s.label);
-    return '<div class="p45-stamp" data-p45stamp="1"><span>승인 상태</span>' +
-      '<span class="p45-stamp-badge" style="border-color:' + s.color + ';color:' + s.color + '">' + esc(label) + '</span>' +
+    var color = info.edited ? '#B45309' : s.color;
+    return '<div class="p45-stamp" data-p45stamp="1" data-stamp-label="' + esc(info.label) + '"><span>승인 상태</span>' +
+      '<span class="p45-stamp-badge" style="border-color:' + color + ';color:' + color + '">' + esc(info.label) + '</span>' +
       (info.by ? '<span class="p45-stamp-sub">' + esc(info.by) + (info.at ? ' · ' + esc(info.at) : '') + '</span>' : '') +
       '</div>';
   }
 
   var stampSig = '';
-  function refreshPreviewStamp() {
+  function refreshPreviewStamp(force) {
     var box = $('previewInner');
     if (!box) return;
     var sheet = box.querySelector('.jsa-sheet');
     if (!sheet) return;
     var info = currentStatusInfo();
-    var sig = String(sheet.innerHTML.length) + '|' + info.status + '|' + info.saved + '|' + info.by + '|' + info.at;
-    if (sig === stampSig) return;
-    stampSig = sig;
+    var sig = String(sheet.innerHTML.length) + '|' + info.label + '|' + info.by + '|' + info.at;
+    /* 본문이 다시 그려져 띠가 사라졌으면(sig 가 같아도) 반드시 다시 붙인다 */
     var old = box.querySelector('[data-p45stamp]');
+    if (!force && old && sig === stampSig) return;
+    stampSig = sig;
     if (old) old.parentNode.removeChild(old);
     box.insertAdjacentHTML('afterbegin', stampHtml());
   }
@@ -1825,7 +1840,7 @@
   function bindStamp() {
     var box = $('previewInner');
     if (!box) return;
-    var mo = new MutationObserver(function () { setTimeout(refreshPreviewStamp, 60); });
+    var mo = new MutationObserver(function () { setTimeout(function () { refreshPreviewStamp(false); }, 60); });
     mo.observe(box, { childList: true, subtree: false });
     window.addEventListener('beforeprint', function () {
       var root = $('printRoot');
@@ -1833,7 +1848,14 @@
       if (root.querySelector('[data-p45stamp]')) return;
       root.insertAdjacentHTML('afterbegin', stampHtml());
     });
-    setTimeout(refreshPreviewStamp, 400);
+    /* 편집기가 문서를 바꾸거나(새 분석·저장·상태 변경·수정) → 승인 띠·승인 바를 즉시 다시 그린다 */
+    window.addEventListener('jsa:doc-changed', function () {
+      stampSig = '';
+      lastBarSig = '';
+      refreshPreviewStamp(true);
+      syncApprovalBar(true);
+    });
+    setTimeout(function () { refreshPreviewStamp(false); }, 400);
   }
 
   /* ======================================================================

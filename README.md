@@ -16,11 +16,19 @@
 ├── agent.js                 # 🤖 HSE AI 어시스턴트 플로팅 대화창
 ├── laws.js                  # 법규·조문 통합 검색 & 검토 보고서 모듈
 ├── chem.js                  # 화학물질 규제·MSDS 분석 모듈 (표·CSV·PDF·이력)
+├── jsa.html                 # AI JSA 작성·검토·승인·PDF/인쇄 화면 (Phase 1~5)
+├── js/
+│   ├── jsa.js               # 편집기·표준 양식·Excel·PDF/인쇄·저장 게이트
+│   ├── jsa-pdf.js           # A4 양식 PDF 생성기(캔버스 → JPEG → 최소 PDF, CDN 불필요)
+│   ├── jsa-p45.js           # AI 영상 분석·승인 워크플로·이력 대시보드
+│   └── doc-extract.js       # 문서 판독(xlsx·docx·txt) — SheetJS·fflate SRI 로드
 ├── api/
 │   ├── law-search.js        # 실시간 법규 검색 (law.go.kr · eCFR)
 │   ├── chem-search.js       # 화학물질 규제정보 조회 (정밀 DB + PubChem)
 │   ├── kosha-guide.js       # KOSHA GUIDE 검색
 │   ├── hse-agent.js         # HSE AI 어시스턴트 엔진 (내장 무료 엔진 + 선택 LLM 다듬기)
+│   ├── jsa-analyze.js       # AI JSA 초안(사진 분석) 엔드포인트
+│   ├── jsa-upgrade.js       # 기존 JSA 업그레이드(문서 판독 → 진단) 엔드포인트
 │   └── _kosha.js            # KOSHA GUIDE 인덱스·실시간 검색 공용 모듈
 ├── data/
 │   ├── hseData.json         # 모든 콘텐츠 데이터 (브리핑·사고사례·D-Day·체크리스트·위험물)
@@ -34,6 +42,10 @@
 │   ├── validate_briefing_v3.py # 브리핑 v3 검증기 (dryrun 전수 검증 / daily 일일 반영 검증)
 │   ├── migrate_briefing_v3.py  # v2 → v3 마이그레이션 (1회성·원문 근거 표 기반)
 │   └── add_accidents.py     # 새 사고/심화 Lessons를 JSON에 추가하는 헬퍼 (1년 경과 정리 옵션)
+├── tests/
+│   ├── jsa-pdf.test.mjs     # JSA PDF·인쇄·승인 표시 회귀 테스트 (23묶음 / 170항목)
+│   ├── README.md            # 테스트 준비물·케이스 목록·픽스처 출처
+│   └── fixtures/            # 직접 만든 중립 더미(doc-extract.xlsx·.docx) — 실제 문서 아님
 ├── robots.txt
 ├── sitemap.xml
 └── README.md
@@ -353,13 +365,22 @@ python3 -m http.server 8080
 ```
 
 ## 테스트 (AI JSA PDF·인쇄)
-`jsa.html` 의 PDF·인쇄·Excel 출력 경로는 브라우저 회귀 테스트로 확인합니다(정적 서버를 스스로 띄웁니다).
+`jsa.html` 의 PDF·인쇄·Excel 출력과 승인 표시 경로는 브라우저 회귀 테스트로 확인합니다(정적 서버를 스스로 띄웁니다).
 
 ```bash
-node tests/jsa-pdf.test.mjs      # 결과: N/N passed, 실패 시 exit 1
+node tests/jsa-pdf.test.mjs      # 결과: N/N passed (23묶음·170항목), 실패 시 exit 1
+JSA_PDF_TEST_ONLY=18,19 node tests/jsa-pdf.test.mjs   # 일부 묶음만 실행
 ```
 
-준비물(Node.js 18+, `playwright-core` + Chromium 경로)과 케이스 목록은 **[`tests/README.md`](tests/README.md)** 에 있습니다.
+**준비물** — Node.js 18+, `playwright-core`(저장소에 넣지 않음), Chromium 실행 파일 경로(`PW_EXE`),
+그리고 Excel·문서 판독 케이스용 **인터넷 연결**(jsDelivr CDN). 자세한 예시·`LD_LIBRARY_PATH` 주의사항과
+케이스 23묶음 목록은 **[`tests/README.md`](tests/README.md)** 에 있습니다.
+
+**픽스처 출처** — `tests/fixtures/doc-extract.xlsx`·`.docx` 는 테스트용으로 **직접 만든 중립 더미 파일**입니다
+(손으로 작성한 최소 OOXML, 실제 회사·개인 정보 없음, 외부에서 받은 파일 아님). 표식 문자열은 각각
+`HSE-JSA-2026-001`(xlsx 판독)·`DOCX MARKER`(docx 판독)이며, 자세한 내용은 `tests/README.md` 표에 있습니다.
+
+**CI** — `.github/workflows/jsa-pdf-test.yml` 이 `fix/ios-jsa-pdf-print` 푸시·PR 에서 위 테스트를 실행합니다.
 
 ## SEO 설정
 
