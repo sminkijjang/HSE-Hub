@@ -30,7 +30,7 @@ const HB = (function () {
   const ROLE_TEXT = { super_admin: '최고관리자', admin: '운영관리자', member: '정회원', pending: '승인대기', suspended: '이용정지' };
 
   let sb = null;
-  const state = { posts: [], filter: 'all', q: '', session: null, isAdmin: false, isSuper: false, role: null, current: null, comments: [], busy: false, page: 1, size: null, editing: null, images: [] };
+  const state = { posts: [], filter: 'all', q: '', session: null, sessionReady: false, isAdmin: false, isSuper: false, role: null, roleReady: false, roleLoading: false, roleUser: null, current: null, comments: [], busy: false, page: 1, size: null, editing: null, images: [] };
 
   /* ---------------- utils ---------------- */
   const $ = (id) => document.getElementById(id);
@@ -71,10 +71,31 @@ const HB = (function () {
     setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity .3s'; }, 3200);
     setTimeout(() => el.remove(), 3600);
   }
+  /* 닉네임 저장 키
+     - v2: 게스트가 "새로 직접 입력한" 값만 저장한다. 로그인 사용자의 이름·프로필명은 어떤 경우에도 저장하지 않는다.
+     - 예전 키(hsehub.nick)는 로그인 실명이 섞여 들어갔던 오염 가능성이 있어 쓰지 않고, 발견 즉시 지운다. */
+  const NICK_KEY = 'hsehub.guestNick.v2';
+  const NICK_LEGACY = 'hsehub.nick';
   function nick() {
-    try { return localStorage.getItem('hsehub.nick') || ''; } catch (e) { return ''; }
+    try { return localStorage.getItem(NICK_KEY) || ''; } catch (e) { return ''; }
   }
-  function setNick(v) { try { localStorage.setItem('hsehub.nick', v); } catch (e) {} }
+  function setNick(v) { try { localStorage.setItem(NICK_KEY, v); } catch (e) {} }
+  function clearNick() {
+    try { localStorage.removeItem(NICK_KEY); } catch (e) {}
+  }
+  /* 앱 초기화·로그인 확인·글쓰기 진입마다 예전 키를 지운다(새 버전은 이 키를 읽지도 쓰지도 않는다). */
+  function purgeLegacyNick() {
+    try { localStorage.removeItem(NICK_LEGACY); } catch (e) {}
+  }
+  /* 예전 버전은 로그인 사용자의 실명을 localStorage에 남겼다. 그 값이 지금 로그인한 계정의 표시명과 같으면
+     실명이므로 기기에서 지운다(게스트가 같은 이름을 직접 입력한 경우에만 남는다). */
+  function purgePollutedNick() {
+    purgeLegacyNick();
+    if (!state.session || !state.session.user) return;
+    const saved = nick();
+    if (!saved) return;
+    if (saved === userName(state.session.user)) clearNick();
+  }
   /* 로그인 계정의 표시명. 이메일 주소는 어떤 경우에도 닉네임 기본값으로 쓰지 않는다(공개 게시판에 이메일이 노출되므로).
      이름이 없으면 빈 값을 돌려주고, 화면에 보여 줄 때만 displayName()이 일반 별칭을 붙인다. */
   function userName(u) {
@@ -96,11 +117,16 @@ const HB = (function () {
   function displayName(u) {
     return userName(u) || (isKakaoUser(u) ? '카카오 사용자' : '회원');
   }
+  /* 닉네임 기본값: 게스트가 마지막에 직접 입력한 값만 재사용한다.
+     - 로그인 사용자의 프로필 이름(실명)을 기본값으로 쓰지 않는다.
+     - 로그인 상태에서는 localStorage에 저장된 값도 불러오지 않는다(예전에 실명이 저장된 기기 오염 차단). */
   function defaultNick() {
+    // 세션 확인이 끝나기 전에는 아무 값도 채우지 않는다(그 사이 로그인 사용자의 옛 실명이 보이지 않도록).
+    if (!state.sessionReady) return '';
+    if (state.session) return '';
     const saved = nick();
-    if (saved && saved.indexOf('@') === -1) return saved;
-    if (state.session && state.session.user) return displayName(state.session.user);
-    return '';
+    if (!saved || saved.indexOf('@') !== -1) return '';
+    return saved;
   }
   function errMsg(e, fallback) {
     if (!e) return fallback || '알 수 없는 오류가 발생했습니다.';
@@ -110,8 +136,50 @@ const HB = (function () {
     return m;
   }
 
+  /* ---------------- 입력 중 초안 보존 ----------------
+     세션·역할 재확인으로 댓글 폼을 다시 그려도 사용자가 입력하던 값이 지워지지 않도록,
+     '사용자가 직접 입력한 필드'만 기억해 두었다가 되돌린다.
+     프로그램이 채운 기본값(게스트가 저장해 둔 닉네임 등)은 입력이 아니므로 복원 대상이 아니다. */
+  const BC_FIELDS = ['bcName', 'bcContent', 'bcPass'];
+  const WRITE_FIELDS = ['wTitle', 'wContent', 'wName', 'wRole', 'wPass', 'wAdmin'];
+  const TRACKED_FIELDS = BC_FIELDS.concat(WRITE_FIELDS);
+  const typed = Object.create(null);
+  function markTyped(id) { if (id && TRACKED_FIELDS.indexOf(id) > -1) typed[id] = true; }
+  function clearTyped(ids) { (ids || TRACKED_FIELDS).forEach((id) => { delete typed[id]; }); }
+  function captureCommentForm() {
+    const snap = { values: {}, typed: {}, focus: null, sel: null };
+    BC_FIELDS.forEach((id) => {
+      const el = $(id);
+      if (el) { snap.values[id] = el.value; snap.typed[id] = !!typed[id]; }
+    });
+    const ae = document.activeElement;
+    if (ae && ae.id && snap.values[ae.id] !== undefined && snap.typed[ae.id]) {
+      snap.focus = ae.id;
+      try { snap.sel = [ae.selectionStart, ae.selectionEnd]; } catch (e) {}
+    }
+    return snap;
+  }
+  function restoreCommentForm(snap) {
+    if (!snap) return;
+    Object.keys(snap.values).forEach((id) => {
+      const el = $(id);
+      if (!el || !snap.typed[id]) return;
+      el.value = snap.values[id];
+    });
+    if (snap.focus) {
+      const el = $(snap.focus);
+      if (el && !el.disabled && !el.readOnly) {
+        try {
+          el.focus({ preventScroll: true });
+          if (snap.sel) el.setSelectionRange(snap.sel[0], snap.sel[1]);
+        } catch (e) {}
+      }
+    }
+  }
+
   /* ---------------- boot ---------------- */
   function boot() {
+    purgeLegacyNick();   // 새 버전은 예전 키를 읽지 않는다 — 남아 있으면 즉시 제거
     if (typeof window.supabase === 'undefined' || !window.supabase.createClient) {
       renderListError('인증 라이브러리를 불러오지 못했습니다. 새로고침해 주세요.');
       return;
@@ -127,6 +195,15 @@ const HB = (function () {
 
     sb.auth.onAuthStateChange((evt, session) => {
       state.session = session;
+      // 계정이 바뀐 순간부터 역할은 '확인 중'이다. (예전 등급을 그대로 두면 승인 대기로 잘못 그려진다)
+      const uid = (session && session.user && session.user.id) || null;
+      if (uid !== state.roleUser) {
+        state.role = null;
+        state.isAdmin = false;
+        state.isSuper = false;
+        state.roleReady = !uid;
+        state.roleLoading = !!uid;
+      }
       // 콜백 안에서 Supabase 호출을 await 하면 교착될 수 있어 다음 tick으로 미룬다
       setTimeout(() => {
         loadSession(true);
@@ -167,44 +244,114 @@ const HB = (function () {
     toast('로그인되었습니다.', 'ok');
   }
 
+  /* 세션 확인 → 역할(회원 등급) 확인을 두 단계로 나눈다.
+     역할 조회가 끝나기 전에는 '가입 승인 대기'가 아니라 '회원 권한 확인 중'으로 보여 주고,
+     조회가 끝나면 열려 있는 댓글 폼·글쓰기 모달을 다시 그린다(입력 중이던 초안은 그대로 둔다). */
   async function loadSession(silent) {
     try {
       const { data } = await sb.auth.getSession();
       state.session = (data && data.session) || null;
     } catch (e) { state.session = null; }
-    state.isAdmin = false;
-    state.isSuper = false;
-    state.role = null;
+    state.sessionReady = true;
+    if (state.session) purgePollutedNick();
+    syncRoleStage();
+    rerenderAuthUi();
+    dispatchRole();
+    if (state.session && state.session.user) await loadRole();
+    if (!silent) renderWriteHints();
+  }
 
-    if (state.session) {
-      const u = state.session.user || {};
-      // 로그인할 때마다 회원 프로필을 동기화하고 등급을 받아온다 (신규 가입자는 승인 방식에 따라 member/pending)
-      try {
-        // 이름이 없는 계정은 빈 값을 보내 DB에 저장된 표시명을 그대로 둔다(이메일을 표시명으로 저장하지 않도록)
-        const { data, error } = await sb.rpc('sync_my_member_profile', { p_display_name: userName(u) });
-        if (!error && data && data.role) state.role = data.role;
-      } catch (e) {}
-      if (!state.role) {
-        try {
-          const { data } = await sb.rpc('hse_my_role');
-          if (typeof data === 'string') state.role = data;
-        } catch (e) {}
-      }
-      if (!state.role) {
-        // 구버전 DB 호환
-        try {
-          const { data } = await sb.rpc('hse_is_admin');
-          state.role = data === true ? 'admin' : 'member';
-        } catch (e) { state.role = 'member'; }
-      }
-      state.isAdmin = state.role === 'admin' || state.role === 'super_admin';
-      state.isSuper = state.role === 'super_admin';
+  /* 세션은 확인됐지만 역할은 아직인 상태를 정리한다.
+     - 처음 보는 계정(로그인·계정 전환): roleReady=false → '확인 중'
+     - 같은 계정을 다시 확인: 이전 등급을 그대로 둔 채 조용히 갱신(화면이 흔들리지 않는다) */
+  function syncRoleStage() {
+    const u = state.session && state.session.user;
+    const uid = (u && u.id) || null;
+    const same = !!uid && state.roleUser === uid && !!state.role;
+    state.roleUser = uid;
+    if (!uid) {
+      state.role = null;
+      state.isAdmin = false;
+      state.isSuper = false;
+      state.roleReady = true;
+      state.roleLoading = false;
+      return;
     }
+    if (!same) {
+      state.role = null;
+      state.isAdmin = false;
+      state.isSuper = false;
+      state.roleReady = false;
+    }
+    state.roleLoading = true;
+  }
+
+  let roleSeq = 0;
+  async function loadRole() {
+    const s = state.session;
+    if (!s || !s.user) { syncRoleStage(); rerenderAuthUi(); dispatchRole(); return; }
+    const seq = ++roleSeq;
+    if (!state.role) state.roleReady = false;
+    state.roleLoading = true;
+
+    const u = s.user;
+    let role = null;
+    try {
+      // 이름이 없는 계정은 빈 값을 보내 DB에 저장된 표시명을 그대로 둔다(이메일을 표시명으로 저장하지 않도록)
+      const { data, error } = await sb.rpc('sync_my_member_profile', { p_display_name: userName(u) });
+      if (!error && data && data.role) role = data.role;
+    } catch (e) {}
+    if (seq !== roleSeq) return;   // 더 새로운 조회가 시작됐으면 이 결과는 버린다
+    if (!role) {
+      try {
+        const { data } = await sb.rpc('hse_my_role');
+        if (typeof data === 'string' && data) role = data;
+      } catch (e) {}
+    }
+    if (seq !== roleSeq) return;
+    if (!role) {
+      // 구버전 DB 호환
+      try {
+        const { data } = await sb.rpc('hse_is_admin');
+        role = data === true ? 'admin' : 'member';
+      } catch (e) { role = 'member'; }
+    }
+    if (seq !== roleSeq) return;
+
+    state.role = role || null;
+    state.isAdmin = role === 'admin' || role === 'super_admin';
+    state.isSuper = role === 'super_admin';
+    state.roleReady = true;
+    state.roleLoading = false;
+    rerenderAuthUi();
+    dispatchRole();
+  }
+
+  /* 배지·안내·열려 있는 폼(댓글·글쓰기)을 지금 세션·역할 상태로 다시 그린다.
+     댓글 폼은 innerHTML로 통째로 다시 그려지므로, 입력 중이던 값은 먼저 읽어 두었다가 되돌린다. */
+  function rerenderAuthUi() {
+    const snap = (state.current && $('boardDetailModal') && !$('boardDetailModal').classList.contains('hidden'))
+      ? captureCommentForm() : null;
+    const wm = $('writeModal');
+    const writeOpen = !!(wm && !wm.classList.contains('hidden'));
     renderAuthBar();
     paintRoleNotice();
+    if (state.current) paintCommentForm(state.current);
+    restoreCommentForm(snap);
+    if (state.current && state.comments.length) paintComments();
+    if (writeOpen) {
+      const nameEl = $('wName');
+      const locked = !!(nameEl && (nameEl.readOnly || state.editing));
+      // 직접 입력한 닉네임은 건드리지 않는다. 비어 있으면 지금 상태의 기본값(로그인 = 빈 값)으로 맞춘다.
+      if (nameEl && !locked && !typed['wName']) nameEl.value = defaultNick();
+      refreshWriteHints();
+    }
+  }
+
+  function dispatchRole() {
+    if (state.roleReady !== true) return;   // '확인 중'에는 알리지 않는다(다른 모듈이 승인 대기로 오해하지 않도록)
     // 다른 모듈(화학물질 탭 등)도 등급 배지를 다시 그릴 수 있게 알린다
-    try { document.dispatchEvent(new CustomEvent('hse:role', { detail: { role: state.role } })); } catch (e) {}
-    if (!silent) renderWriteHints();
+    try { document.dispatchEvent(new CustomEvent('hse:role', { detail: { role: state.role, ready: true } })); } catch (e) {}
   }
 
   /* ---------------- 등급 배지 ---------------- */
@@ -218,21 +365,34 @@ const HB = (function () {
   function isBlocked() {
     return !!state.session && (state.role === 'pending' || state.role === 'suspended');
   }
+  /* 세션은 확인됐지만 역할 조회가 아직 끝나지 않은 상태 */
+  function roleLoading() { return !!state.session && !state.roleReady; }
+  /* 조회는 끝났는데 등급을 받지 못한 상태(서버 오류 등) */
+  function roleUnknown() { return !!state.session && state.roleReady && !state.role; }
 
   function paintRoleNotice() {
     const el = $('boardRoleNotice');
     if (!el) return;
-    if (!state.session) { el.classList.add('hidden'); el.innerHTML = ''; return; }
+    if (!state.session) { el.className = 'hidden'; el.innerHTML = ''; return; }
+    if (roleLoading()) {
+      el.className = 'px-4 sm:px-5 py-2.5 border-b border-sky-200 bg-sky-50 text-[11.5px] text-sky-900 leading-relaxed';
+      el.innerHTML = '<span class="inline-flex items-center gap-1.5"><span class="inline-block w-3 h-3 rounded-full border-2 border-sky-200 border-t-sky-600 animate-spin"></span><b>회원 권한 확인 중…</b></span> 회원 등급을 확인하고 있습니다. 확인이 끝나면 글·댓글 작성 권한이 바로 적용됩니다.';
+      return;
+    }
+    if (roleUnknown()) {
+      el.className = 'px-4 sm:px-5 py-2.5 border-b border-amber-200 bg-amber-50 text-[11.5px] text-amber-900 leading-relaxed';
+      el.innerHTML = '⚠️ <b>회원 권한을 확인하지 못했습니다.</b> 잠시 후 다시 시도해 주세요. '
+        + '<button type="button" onclick="HB.refreshRole()" class="underline font-semibold">권한 다시 확인</button>';
+      return;
+    }
     if (state.role === 'pending') {
       el.className = 'px-4 sm:px-5 py-2.5 border-b border-amber-200 bg-amber-50 text-[11.5px] text-amber-900 leading-relaxed';
       el.innerHTML = '⏳ <b>가입 승인 대기 중입니다.</b> 최고 관리자가 승인하면 실무 Q&amp;A·현장 사례 글쓰기와 화학물질 이력 저장을 쓸 수 있습니다. 읽기는 지금도 가능합니다.';
-      el.classList.remove('hidden');
     } else if (state.role === 'suspended') {
       el.className = 'px-4 sm:px-5 py-2.5 border-b border-rose-200 bg-rose-50 text-[11.5px] text-rose-800 leading-relaxed';
       el.innerHTML = '🚫 <b>이용이 정지된 계정입니다.</b> 글·댓글 작성과 이력 저장이 제한됩니다.';
-      el.classList.remove('hidden');
     } else {
-      el.classList.add('hidden');
+      el.className = 'hidden';
       el.innerHTML = '';
     }
   }
@@ -253,7 +413,9 @@ const HB = (function () {
           ${esc(name)}
         </span>
         ${isKakaoUser(u) ? '<span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold text-[#3C1E1E] border border-[#e6d200]" style="background:#FEE500">카카오</span>' : ''}
-        ${roleBadgeHtml(state.role)}
+        ${state.roleReady
+          ? roleBadgeHtml(state.role)
+          : '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border bg-slate-100 text-slate-500 border-slate-200"><span class="inline-block w-2 h-2 rounded-full border border-slate-300 border-t-slate-500 animate-spin"></span>권한 확인 중</span>'}
         <button onclick="HB.logout()" class="text-[11px] font-semibold text-slate-500 border border-slate-300 rounded-lg px-2.5 py-1.5 hover:border-rose-400 hover:text-rose-600 transition">로그아웃</button>`;
     } else {
       el.innerHTML = `
@@ -400,6 +562,10 @@ const HB = (function () {
   async function openPost(id, silent) {
     const p = state.posts.find((x) => x.id === id) || state.current;
     if (!p) return;
+    const samePost = !!(state.current && state.current.id === id);
+    // 세션·역할 재확인으로 같은 글을 다시 열 때는 입력 중인 댓글 초안을 지우지 않는다.
+    const snap = samePost ? captureCommentForm() : null;
+    if (!samePost) clearTyped(BC_FIELDS);
     state.current = p;
     const m = $('boardDetailModal');
     if (!m) return;
@@ -407,6 +573,7 @@ const HB = (function () {
     m.classList.add('flex');
     document.body.style.overflow = 'hidden';
     paintDetail(p);
+    restoreCommentForm(snap);
     state.comments = [];
     paintComments(true);
     const c = await sb.from('hse_comments_public')
@@ -470,21 +637,44 @@ const HB = (function () {
     const box = $('bdCommentForm');
     if (!box) return;
     const freeGuest = p.category === 'free' && !state.session;
-    if (state.session && !canWrite()) {
-      box.innerHTML = `<div class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-[11.5px] text-amber-900 leading-relaxed">
-        ${state.role === 'suspended' ? '🚫 이용이 정지된 계정이라 댓글을 쓸 수 없습니다.' : '⏳ 가입 승인 대기 중이라 댓글을 쓸 수 없습니다. 승인 후 바로 작성할 수 있습니다.'}</div>`;
-      return;
+    const loading = roleLoading();
+    if (state.session && !loading) {
+      if (roleUnknown()) {
+        box.innerHTML = `<div class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-[11.5px] text-amber-900 leading-relaxed">
+          ⚠️ <b>회원 권한을 확인하지 못했습니다.</b> 잠시 후 다시 시도해 주세요.
+          <button type="button" onclick="HB.refreshRole()" class="ml-1 underline font-semibold">권한 다시 확인</button></div>`;
+        return;
+      }
+      if (!canWrite()) {
+        box.innerHTML = `<div class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-[11.5px] text-amber-900 leading-relaxed">
+          ${state.role === 'suspended'
+            ? '🚫 이용이 정지된 계정이라 댓글을 쓸 수 없습니다.'
+            : '⏳ 가입 승인 대기 중이라 댓글을 쓸 수 없습니다. 승인 후 바로 작성할 수 있습니다.'}</div>`;
+        return;
+      }
     }
     if (state.session) {
+      /* 역할 확인 중에도 입력은 미리 해 둘 수 있게 두고, 등록 버튼만 잠근다.
+         확인이 끝나면 다시 그려지면서 입력한 값은 그대로 살아난다. */
+      const status = loading
+        ? `<p id="bcRoleStatus" class="mt-2 flex items-center gap-1.5 text-[11px] font-semibold text-slate-500"><span class="inline-block w-3 h-3 rounded-full border-2 border-slate-300 border-t-emerald-600 animate-spin"></span>회원 권한 확인 중… 확인이 끝나면 바로 등록할 수 있습니다.</p>`
+        : '';
+      const btnCls = loading
+        ? 'px-3.5 py-2 rounded-lg bg-slate-300 text-slate-500 text-xs font-semibold cursor-not-allowed'
+        : 'px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition';
       box.innerHTML = `
         <div class="rounded-xl border border-slate-200 bg-slate-50 p-3">
-          <div class="flex items-center justify-between mb-2">
+          <div class="flex items-start justify-between gap-2 mb-2">
             <p class="text-[11px] font-semibold text-slate-600">댓글 남기기${state.isAdmin ? ' · 관리자' : ''}</p>
-            <input id="bcName" value="${esc(defaultNick())}" placeholder="닉네임" class="w-28 text-[11px] px-2 py-1 rounded-md border border-slate-300 bg-white" />
+            <div class="shrink-0 text-right">
+              <input id="bcName" value="${esc(defaultNick())}" placeholder="닉네임 (실명 대신 별명)" class="w-28 text-[11px] px-2 py-1 rounded-md border border-slate-300 bg-white" />
+              <p id="bcNameNote" class="mt-0.5 text-[9.5px] leading-tight text-slate-500">게시판에 공개됩니다 · 실명 대신 별명을 권장합니다</p>
+            </div>
           </div>
           <textarea id="bcContent" rows="2" placeholder="현장 경험이나 답변을 남겨 주세요." class="w-full text-sm px-3 py-2 rounded-lg border border-slate-300 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"></textarea>
+          ${status}
           <div class="mt-2 flex justify-end">
-            <button onclick="HB.submitComment()" class="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition">댓글 등록</button>
+            <button id="bcSubmit" onclick="HB.submitComment()"${loading ? ' disabled aria-disabled="true"' : ''} class="${btnCls}">댓글 등록</button>
           </div>
         </div>`;
     } else if (freeGuest) {
@@ -492,12 +682,13 @@ const HB = (function () {
         <div class="rounded-xl border border-slate-200 bg-slate-50 p-3">
           <p class="text-[11px] font-semibold text-slate-600 mb-2">게스트 댓글 (닉네임 + 비밀번호)</p>
           <div class="grid grid-cols-2 gap-2 mb-2">
-            <input id="bcName" value="${esc(defaultNick())}" placeholder="닉네임" class="text-xs px-2.5 py-2 rounded-lg border border-slate-300 bg-white" />
+            <input id="bcName" value="${esc(defaultNick())}" placeholder="닉네임 (실명 대신 별명)" class="text-xs px-2.5 py-2 rounded-lg border border-slate-300 bg-white" />
             <input id="bcPass" type="password" inputmode="numeric" placeholder="비밀번호 4자리 이상" class="text-xs px-2.5 py-2 rounded-lg border border-slate-300 bg-white" />
           </div>
+          <p id="bcNameNote" class="mb-2 text-[10px] leading-tight text-slate-500">게시판에 공개됩니다 · 실명 대신 별명을 권장합니다</p>
           <textarea id="bcContent" rows="2" placeholder="댓글 내용" class="w-full text-sm px-3 py-2 rounded-lg border border-slate-300 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"></textarea>
           <div class="mt-2 flex justify-end">
-            <button onclick="HB.submitComment()" class="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition">댓글 등록</button>
+            <button id="bcSubmit" onclick="HB.submitComment()" class="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition">댓글 등록</button>
           </div>
         </div>`;
     } else {
@@ -544,6 +735,7 @@ const HB = (function () {
     m.classList.remove('flex');
     document.body.style.overflow = '';
     state.current = null;
+    clearTyped(BC_FIELDS);   // 닫으면 초안도 버린다(다음에 열 때는 새로 시작)
   }
 
   /* ---------------- comments ---------------- */
@@ -554,9 +746,13 @@ const HB = (function () {
     const content = ($('bcContent') && $('bcContent').value || '').trim();
     if (!name) return toast('닉네임을 입력해 주세요.', 'warn');
     if (!content) return toast('댓글 내용을 입력해 주세요.', 'warn');
-    setNick(name);
 
     if (state.session) {
+      if (roleLoading()) return toast('회원 권한을 확인 중입니다. 잠시 후 다시 등록해 주세요.', 'warn');
+      if (roleUnknown()) return toast('회원 권한을 확인하지 못했습니다. 새로고침 후 다시 시도해 주세요.', 'warn');
+      if (!canWrite()) {
+        return toast(state.role === 'suspended' ? '이용이 정지된 계정이라 댓글을 쓸 수 없습니다.' : '가입 승인 대기 중입니다. 승인 후 댓글을 쓸 수 있습니다.', 'warn');
+      }
       const { error } = await sb.from('hse_comments').insert({
         post_id: p.id, author_name: name, content: content,
         is_admin: state.isAdmin, user_id: state.session.user.id
@@ -570,12 +766,15 @@ const HB = (function () {
       });
       if (error) return toast(errMsg(error, '댓글 등록에 실패했습니다.'), 'error');
     }
+    // INSERT가 실제로 성공한 뒤에만 게스트 닉네임을 저장한다(실패 시 저장 안 함)
+    if (!state.session) setNick(name);
     toast('댓글을 등록했습니다.', 'ok');
     const c = await sb.from('hse_comments_public')
       .select('id,post_id,author_name,is_admin,content,created_at,is_guest,is_mine')
       .eq('post_id', p.id).order('created_at', { ascending: true });
     state.comments = c.data || [];
     paintComments();
+    clearTyped(BC_FIELDS);   // 등록한 내용은 남기지 않는다(닉네임은 게스트일 때만 저장된 값으로 다시 채워진다)
     paintCommentForm(p);
     await refreshCounts();
   }
@@ -767,9 +966,14 @@ const HB = (function () {
   async function logout() {
     await sb.auth.signOut();
     state.session = null;
+    state.role = null;
+    state.roleUser = null;
+    state.roleReady = true;
+    state.roleLoading = false;
     state.isAdmin = false;
-    renderAuthBar();
-    refreshWriteHints();
+    state.isSuper = false;
+    rerenderAuthUi();
+    dispatchRole();
     toast('로그아웃했습니다.');
   }
 
@@ -783,6 +987,8 @@ const HB = (function () {
   function openWrite(cat, post) {
     const m = $('writeModal');
     if (!m) return;
+    purgeLegacyNick();
+    clearTyped(WRITE_FIELDS);   // 새로 열면 지난번 입력 표시는 지운다(기본값을 다시 계산하기 위해)
     state.editing = post || null;
     state.images = (post && Array.isArray(post.image_urls)) ? post.image_urls.map((u) => ({ url: u })) : [];
     m.classList.remove('hidden');
@@ -795,7 +1001,19 @@ const HB = (function () {
     if (submitEl) submitEl.textContent = post ? '수정 저장' : '등록';
     $('wTitle').value = post ? (post.title || '') : '';
     $('wContent').value = post ? (post.content || '') : '';
-    $('wName').value = post ? (post.author_name || defaultNick()) : defaultNick();
+    /* 수정 모달: update_hse_post RPC는 author_name을 바꾸지 않는다.
+       입력칸을 읽기 전용으로 두어 "바뀐 이름이 글에는 반영되지 않고 기기에만 저장되는" 일을 막는다. */
+    const nameEl = $('wName');
+    if (nameEl) {
+      nameEl.value = post ? (post.author_name || '') : defaultNick();
+      nameEl.readOnly = !!post;
+      nameEl.setAttribute('aria-readonly', post ? 'true' : 'false');
+      nameEl.classList.toggle('bg-slate-100', !!post);
+      nameEl.classList.toggle('text-slate-500', !!post);
+      nameEl.title = post ? '작성자 닉네임은 수정할 수 없습니다.' : '';
+    }
+    const lockEl = $('wNameLock');
+    if (lockEl) lockEl.classList.toggle('hidden', !post);
     $('wRole').value = post ? (post.author_role || '') : '';
     $('wPass').value = '';
     $('wAdmin').value = '';
@@ -849,7 +1067,9 @@ const HB = (function () {
     if (!$('writeModal')) return;
     const cat = writeCat();
     const logged = !!state.session;
-    const blocked = logged && !canWrite();
+    const loading = roleLoading();
+    const unknown = roleUnknown();
+    const blocked = logged && (state.role === 'pending' || state.role === 'suspended');
 
     // 비밀번호(게스트 자유게시판)
     const passRow = $('wPassRow');
@@ -859,11 +1079,20 @@ const HB = (function () {
     const adminRow = $('wAdminRow');
     adminRow.classList.toggle('hidden', cat !== 'notice');
 
-    // 로그인 필요 · 승인대기 안내
+    // 로그인 필요 · 권한 확인 중 · 승인대기 안내
     const hint = $('wHint');
     const needLogin = (cat === 'qna' || cat === 'case') && !logged;
-    hint.classList.toggle('hidden', !(needLogin || blocked));
-    if (blocked) {
+    const showHint = needLogin || blocked || loading || unknown;
+    hint.className = 'mt-3 rounded-lg px-3 py-2.5 text-[11px] leading-relaxed '
+      + (loading ? 'bg-sky-50 border border-sky-200 text-sky-900' : 'bg-amber-50 border border-amber-200 text-amber-900')
+      + (showHint ? '' : ' hidden');
+    if (loading) {
+      hint.innerHTML = '<p class="font-semibold mb-1 flex items-center gap-1.5"><span class="inline-block w-3 h-3 rounded-full border-2 border-sky-200 border-t-sky-600 animate-spin"></span>회원 권한 확인 중…</p>'
+        + '<p class="text-[11px]">회원 등급을 확인하고 있습니다. 확인이 끝나면 이 화면에서 바로 등록할 수 있습니다. 입력한 내용은 그대로 남습니다.</p>';
+    } else if (unknown) {
+      hint.innerHTML = '<p class="font-semibold mb-1">⚠️ 회원 권한을 확인하지 못했습니다.</p>'
+        + '<p class="text-[11px]">잠시 후 다시 시도해 주세요. <button type="button" onclick="HB.refreshRole()" class="underline font-semibold">권한 다시 확인</button></p>';
+    } else if (blocked) {
       hint.innerHTML = state.role === 'suspended'
         ? '<p class="font-semibold mb-1">🚫 이용이 정지된 계정입니다.</p><p class="text-[11px]">글·댓글 작성이 제한됩니다. 문의는 사이트 운영자에게 남겨 주세요.</p>'
         : '<p class="font-semibold mb-1">⏳ 가입 승인 대기 중입니다.</p><p class="text-[11px]">최고 관리자가 승인하면 글을 쓸 수 있습니다. 승인되면 이 화면에서 바로 작성할 수 있습니다.</p>';
@@ -874,11 +1103,13 @@ const HB = (function () {
           <button type="button" onclick="HB.closeWrite(); HB.kakaoLogin()" class="px-3 py-1.5 rounded-lg text-[11px] font-bold text-[#3C1E1E] hover:brightness-95 transition" style="background:#FEE500">💬 카카오로 로그인</button>
           <button type="button" onclick="HB.closeWrite(); HB.openAuth('login')" class="px-3 py-1.5 rounded-lg bg-navy-900 hover:bg-navy-800 text-white text-[11px] font-semibold">이메일 로그인 / 회원가입</button>
         </div>`;
+    } else {
+      hint.innerHTML = '';
     }
 
     const submit = $('wSubmit');
-    submit.disabled = needLogin || blocked;
-    submit.className = (needLogin || blocked)
+    submit.disabled = needLogin || blocked || loading || unknown;
+    submit.className = submit.disabled
       ? 'px-4 py-2 rounded-xl bg-slate-300 text-slate-500 text-sm font-semibold cursor-not-allowed'
       : 'px-4 py-2 rounded-xl bg-navy-900 hover:bg-navy-800 text-white text-sm font-semibold transition';
 
@@ -899,18 +1130,71 @@ const HB = (function () {
     }
     const p = $('wPassHelp');
     if (p) p.classList.toggle('hidden', !(cat === 'free' && !logged));
+
+    // 사진 첨부: board-images insert 정책은 글쓰기 권한(canWrite())이 있는 회원만 허용한다.
+    // 비회원·승인 대기·정지·권한 확인 중·권한 확인 실패는 사진 선택과 업로드를 모두 잠그고,
+    // 지금 상태에 맞는 사유를 먼저 보여 준다. 승인된 회원(member·admin·super_admin)만 열린다.
+    const canPhoto = canWrite();
+    const imgInput = $('wImages');
+    if (imgInput) imgInput.disabled = !canPhoto;
+    const pickBtn = $('wPickBtn');
+    if (pickBtn) {
+      pickBtn.disabled = !canPhoto;
+      pickBtn.className = canPhoto
+        ? 'mt-1.5 inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white border border-slate-300 hover:border-amber-400 hover:text-amber-700 text-[11.5px] font-semibold text-slate-600 transition'
+        : 'mt-1.5 inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-100 border border-slate-200 text-[11.5px] font-semibold text-slate-400 cursor-not-allowed';
+    }
+    const photoHint = $('wImageHint');
+    if (photoHint) {
+      photoHint.classList.toggle('hidden', canPhoto);
+      if (!canPhoto) {
+        if (loading) {
+          photoHint.innerHTML = '📷 사진 첨부는 <b>회원 권한 확인</b>이 끝나면 사용할 수 있습니다.';
+        } else if (unknown) {
+          photoHint.innerHTML = '📷 회원 권한을 확인하지 못해 사진을 첨부할 수 없습니다. '
+            + '<button type="button" onclick="HB.refreshRole()" class="underline font-semibold text-amber-800">권한 다시 확인</button> 후 첨부해 주세요.';
+        } else if (state.role === 'pending') {
+          photoHint.innerHTML = '📷 사진 첨부는 <b>가입 승인 대기</b> 중에는 사용할 수 없습니다. 최고 관리자가 승인하면 이 화면에서 바로 첨부할 수 있습니다.';
+        } else if (state.role === 'suspended') {
+          photoHint.innerHTML = '📷 <b>이용이 정지된 계정</b>은 사진을 첨부할 수 없습니다. 문의는 사이트 운영자에게 남겨 주세요.';
+        } else if (logged) {
+          photoHint.innerHTML = '📷 사진 첨부는 <b>글쓰기 권한이 있는 회원</b>만 사용할 수 있습니다.';
+        } else {
+          photoHint.innerHTML = '📷 사진 첨부는 <b>로그인 후</b> 사용할 수 있습니다. 글은 로그인 없이도 쓸 수 있습니다. '
+            + '<button type="button" onclick="HB.closeWrite(); HB.openAuth(\'login\')" class="underline font-semibold text-amber-800">이메일 로그인</button> · '
+            + '<button type="button" onclick="HB.closeWrite(); HB.kakaoLogin()" class="underline font-semibold text-amber-800">카카오 로그인</button>';
+        }
+      } else {
+        photoHint.innerHTML = '';
+      }
+    }
   }
 
   /* ---------------- 사진 첨부 (Supabase Storage: board-images) ---------------- */
   const IMG_MAX = 5;
   const IMG_BYTES = 5 * 1024 * 1024;
 
+  /* 사진 첨부가 막힌 사유 — 지금 상태에 맞는 안내 문구(허용이면 null) */
+  function photoBlockMsg() {
+    if (!state.session) return '사진 첨부는 로그인 후 사용할 수 있습니다.';
+    if (roleLoading()) return '회원 권한을 확인 중입니다. 잠시 후 다시 시도해 주세요.';
+    if (roleUnknown()) return '회원 권한을 확인하지 못해 사진을 첨부할 수 없습니다. 권한을 다시 확인해 주세요.';
+    if (state.role === 'pending') return '가입 승인 대기 중에는 사진을 첨부할 수 없습니다.';
+    if (state.role === 'suspended') return '이용이 정지된 계정은 사진을 첨부할 수 없습니다.';
+    if (!canWrite()) return '사진 첨부는 글쓰기 권한이 있는 회원만 사용할 수 있습니다.';
+    return null;
+  }
+
   function pickImages() {
+    const blocked = photoBlockMsg();
+    if (blocked) return toast(blocked, 'warn');
     const el = $('wImages');
-    if (el) el.click();
+    if (el && !el.disabled) el.click();
   }
 
   async function uploadImage(file) {
+    const blocked = photoBlockMsg();
+    if (blocked) throw new Error(blocked);
     const ext = (String(file.name || '').split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
     const uid = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : (Date.now() + '-' + Math.random().toString(36).slice(2));
     const path = `posts/${new Date().toISOString().slice(0, 10)}/${uid}.${ext}`;
@@ -923,6 +1207,13 @@ const HB = (function () {
   }
 
   async function onImagesPicked(e) {
+    // 비회원·승인 대기·정지·권한 확인 중·확인 실패는 저장소 업로드 권한이 없다
+    const blocked = photoBlockMsg();
+    if (blocked) {
+      const guard = e && e.target;
+      if (guard) guard.value = '';
+      return toast(blocked, 'warn');
+    }
     const input = e && e.target;
     const files = Array.from((input && input.files) || []);
     if (input) input.value = '';
@@ -972,13 +1263,16 @@ const HB = (function () {
     const content = ($('wContent').value || '').trim();
     const name = ($('wName').value || '').trim();
     const role = ($('wRole').value || '').trim();
-    if (state.session && !state.editing && !canWrite()) {
-      return toast(state.role === 'suspended' ? '이용이 정지된 계정입니다. 글을 쓸 수 없습니다.' : '가입 승인 대기 중입니다. 최고 관리자 승인 후 글을 쓸 수 있습니다.', 'warn');
+    if (state.session && !state.editing) {
+      if (roleLoading()) return toast('회원 권한을 확인 중입니다. 잠시 후 다시 등록해 주세요.', 'warn');
+      if (roleUnknown()) return toast('회원 권한을 확인하지 못했습니다. 새로고침 후 다시 시도해 주세요.', 'warn');
+      if (!canWrite()) {
+        return toast(state.role === 'suspended' ? '이용이 정지된 계정입니다. 글을 쓸 수 없습니다.' : '가입 승인 대기 중입니다. 최고 관리자 승인 후 글을 쓸 수 있습니다.', 'warn');
+      }
     }
     if (title.length < 2) return toast('제목을 2자 이상 입력해 주세요.', 'warn');
     if (!content) return toast('내용을 입력해 주세요.', 'warn');
     if (!name) return toast('닉네임을 입력해 주세요.', 'warn');
-    setNick(name);
 
     const btn = $('wSubmit');
     const old = btn.textContent;
@@ -1038,6 +1332,8 @@ const HB = (function () {
         });
         if (error) return toast(errMsg(error, '글 등록에 실패했습니다.'), 'error');
       }
+      // 등록(INSERT/RPC)이 성공한 뒤에만 게스트 닉네임을 저장한다(실패 시 저장 안 함)
+      if (!state.session) setNick(name);
       toast('글을 등록했습니다.', 'ok');
       closeWrite();
       state.filter = 'all';
@@ -1063,6 +1359,10 @@ const HB = (function () {
     document.querySelectorAll('input[name="wcat"]').forEach((el) => {
       el.addEventListener('change', refreshWriteHints);
     });
+    // 사용자가 직접 입력한 필드 표시(재렌더링 때 이 값만 되돌린다)
+    const track = (e) => { const t = e.target; if (t && t.id) markTyped(t.id); };
+    document.addEventListener('input', track, true);
+    document.addEventListener('change', track, true);
     document.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape') return;
       if ($('writeModal') && !$('writeModal').classList.contains('hidden')) closeWrite();
@@ -1081,6 +1381,9 @@ const HB = (function () {
     isAdmin: () => state.isAdmin,
     isSuper: () => state.isSuper,
     role: () => state.role,
+    roleReady: () => state.roleReady,
+    roleLoading: () => state.roleLoading,
+    refreshRole: async () => { if (state.session) await loadRole(); },
     roleText,
     roleInfo,
     roleBadgeHtml,
@@ -1090,6 +1393,7 @@ const HB = (function () {
       try { return await sb.rpc(name, args || {}); } catch (e) { return { data: null, error: e }; }
     },
     session: () => state.session,
+    sessionReady: () => state.sessionReady,
     accessToken: () => (state.session && state.session.access_token) || null
   };
 })();
