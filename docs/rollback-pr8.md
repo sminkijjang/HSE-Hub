@@ -26,7 +26,7 @@
 | 백업 브랜치 | **`backup/pre-pr8-19a4234`** — 원격에 존재 확인: `git ls-remote --heads origin backup/pre-pr8-19a4234` → `19a42343049c3b9b1b866e73ff3cf31ba608db31 refs/heads/backup/pre-pr8-19a4234` |
 | 백업 브랜치가 없을 때 | `git fetch origin && git branch backup/pre-pr8-19a4234 19a4234` (이미 있으면 `git branch -f backup/pre-pr8-19a4234 19a4234`) |
 | Production 배포 | Vercel → `hse-hub` → **Deployments** 에서 커밋이 `19a4234` 인 **Production** 배포를 고른다(2026-12-12 확인 시점의 Production 배포 ID: `AhFa1HB2mbU9LA2BH1HYqRKaPoJU`) |
-| 이 PR 이 바꾸는 범위 | **코드·자산 19개 파일** — 아래 표. `api/`·`supabase/`(스키마·RLS·데이터) 변경 **없음** |
+| 이 PR 이 바꾸는 범위 | **코드·자산 22개 파일** — 아래 표. (나머지 변경은 `docs/` 증거) `api/`·`supabase/`(스키마·RLS·데이터) 변경 **없음** — `git diff --name-only origin/main...HEAD -- api supabase` → 출력 없음 |
 
 ```bash
 # 병합 전에 무엇이 바뀌는지 한 번 더 확인

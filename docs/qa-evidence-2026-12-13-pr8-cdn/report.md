@@ -224,6 +224,7 @@ python3 tools/cdn_style_qa.py /workspace/tmp/hse-hub-pr8-rebase verify-style-hea
 - 증거: `verify-style-head-normal.json`, `verify-style-head-blocked.json`, `verify-style-main.json`, `verify-badge-head.json`, `verify-badge-before.json`, `verify-{normal,nocdn,offline,nolocal}.json`, `verify-regress-{head,main}.json`
 - 스크린샷: `shots-cdn/` (4화면 × PC/모바일 × 4시나리오), `shots-cdn-main/` (main 기준선 nostylecdn 8장), `shots-badge/` (배지 영역 12장), `shots/` (게시판·edu 390)
 - 롤백 문서 정정: `docs/rollback-pr8.md` (영향 범위에 `vendor/`·`board.js`·`js/lib-loader.js`·`js/shell.js` 포함, 실행 불가능했던 `git checkout 19a4234 -- css/components.css` 예시를 실제 동작하는 명령으로 교체)
+- **5차 커밋**: `4cce47a` — `css/tailwind-built.css`·`css/tailwind.src.css`·`tailwind.config.js` 신규, 4개 HTML, `docs/{rollback-pr8,vendor-libs}.md`, 본 문서 §11, QA 도구(`allcdn` 시나리오)·증거(`verify-*-static.json`, `shots-cdn/` 40장, `shots-cdn-before-5th/` 16장)
 
 ---
 
