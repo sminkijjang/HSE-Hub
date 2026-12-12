@@ -143,8 +143,10 @@ tailwind.config = { theme: { extend: {
   .p-seek:hover .p-seek-track { background:#CBD5E1; }
   .p-seek.locked { opacity:.5; cursor:default; }
   .p-seek:focus-visible { outline:2px solid #F59E0B; outline-offset:2px; border-radius:6px; }
-  .img-wrap { position:relative; border-radius:.8rem; overflow:hidden; background:#E2E8F0; }
-  .img-wrap img { display:block; width:100%; aspect-ratio:16/9; object-fit:cover; }
+  /* 현장 사진은 16:9 원본 전체가 보이도록 contain 으로 그린다.
+     (cover + 높이 제한이면 33%가 위아래로 잘려 크레인 붐·작업자·GHS 표지가 사라졌다) */
+  .img-wrap { position:relative; border-radius:.8rem; overflow:hidden; background:#0F172A; }
+  .img-wrap img { display:block; width:100%; height:auto; aspect-ratio:16/9; object-fit:contain; object-position:center; background:#0F172A; }
   .img-cap { position:absolute; left:0; right:0; bottom:0; padding:.55rem .7rem; font-size:11px; color:#fff; background:linear-gradient(0deg,rgba(15,23,42,.85),rgba(15,23,42,0)); }
   .lock-note { background:#F8FAFC; border:1px dashed #CBD5E1; }
   /* ---------- 수료증 ---------- */
@@ -219,7 +221,9 @@ tailwind.config = { theme: { extend: {
   #viewPlayer .check-table td:first-child { width:auto; min-width:72px; }
   #viewPlayer .narr .who { font-size:clamp(12px,1.05vw,14px); }
   #viewPlayer .narr p.narr-body { font-size:clamp(15.5px,1.35vw,19px); line-height:1.7; }
-  #viewPlayer .img-wrap img { max-height:min(42vh,480px); }
+  /* 높이를 제한할 때는 폭도 같이 줄여 16:9 를 유지한다(높이만 자르면 다시 잘린다) */
+  #viewPlayer .img-wrap { width:100%; max-width:calc(min(52vh, 620px) * 16 / 9); margin-left:auto; margin-right:auto; }
+  #viewPlayer .img-wrap img { max-height:none; }
   #viewPlayer .btn { font-size:clamp(14px,1.2vw,16px); }
   @media (max-width:640px){
     #viewPlayer .p-inner { padding:10px 12px 16px; }
@@ -265,9 +269,9 @@ tailwind.config = { theme: { extend: {
   #slideInner tr.rv.cur > td:first-child, #slideInner tr.edu-sync-active > td:first-child { box-shadow:inset 3px 0 0 #F59E0B; }
   .rv.cur { box-shadow:0 0 0 3px rgba(245,158,11,.45); border-radius:.75rem; }
 
-  /* 현장 사진 Ken Burns — 은은한 줌·이동 */
+  /* 현장 사진 Ken Burns — 2026-12-13 제거: 확대(scale 1.01~1.09)가 contain 박스 밖으로
+     사진을 밀어내 가장자리(크레인·붐·작업자)를 다시 잘랐다. 사진은 정지 상태로 둔다. */
   #slideInner .img-wrap { overflow:hidden; }
-  #slideInner .img-wrap img { animation:eduKen 28s ease-in-out infinite alternate; transform-origin:56% 44%; will-change:transform; }
   @keyframes eduKen { from { transform:scale(1.01) translate3d(0,0,0); } to { transform:scale(1.09) translate3d(-1.6%,-1.3%,0); } }
   @media (prefers-reduced-motion: reduce) {
     .lecture-quote { animation:none; }
@@ -618,10 +622,10 @@ tailwind.config = { theme: { extend: {
 <div id="printRoot"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
-<script src="js/edu-svg.js?v=20261212-cc0-v2"></script>
-<script src="js/edu-svg-pro.js?v=20261212-cc0-v2"></script>
+<script src="js/edu-svg.js?v=20261212-cc0-v3"></script>
+<script src="js/edu-svg-pro.js?v=20261212-cc0-v3"></script>
 <script src="https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js" defer></script>
 <script src="js/edu-reveal.js?v=20261212-c5"></script>
-<script src="js/edu.js?v=20261212-cc0-v2"></script>
+<script src="js/edu.js?v=20261212-cc0-v3"></script>
 </body>
 </html>

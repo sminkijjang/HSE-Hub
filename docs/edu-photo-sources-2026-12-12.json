@@ -210,9 +210,9 @@
  },
  "crane": {
   "asset": "assets/edu/crane.webp",
-  "scene": "크레인 — 철제 거더 인양·유도 로프 작업",
-  "caption": "크레인으로 철제 거더를 교량 위로 내리며 작업자들이 유도 로프로 위치를 잡는 현장",
-  "caption_spoken": "크레인으로 철제 거더를 교량 위로 내리며 작업자들이 유도 로프로 위치를 잡는 현장",
+  "scene": "크레인 — 철제 거더 인양·유도 로프 작업(작업자 2명)",
+  "caption": "크레인으로 철제 거더를 교량 위로 내리며, 유도 로프를 잡은 작업자와 거더 곁에서 위치를 맞추는 작업자 2명이 보이는 현장",
+  "caption_spoken": "크레인으로 철제 거더를 교량 위로 내리며, 유도 로프를 잡은 작업자와 거더 곁에서 위치를 맞추는 작업자 2명이 보이는 현장",
   "title": "180822-FS-Fishlake-SR-001 (45356833282).jpg",
   "page": "https://commons.wikimedia.org/wiki/File:180822-FS-Fishlake-SR-001_(45356833282).jpg",
   "direct": "https://upload.wikimedia.org/wikipedia/commons/a/a4/180822-FS-Fishlake-SR-001_%2845356833282%29.jpg",
