@@ -4,7 +4,7 @@
  "root": "docs/qa-evidence-onboarding-2026-12-13",
  "note": "MANIFEST.json 자신은 목록에서 제외 — file_count는 그 밖의 증거 파일 수",
  "file_count": 174,
- "total_bytes": 28461099,
+ "total_bytes": 28461240,
  "counts_by_dir": {
   "(root)": 1,
   "audit": 12,
@@ -24,8 +24,8 @@
   },
   {
    "path": "audit/audit_grep.py",
-   "bytes": 13142,
-   "sha256": "4f2c5bdd10311efebad22ba1832cfe34395b95b45dbaa4a39d2de3923f287a1b"
+   "bytes": 13253,
+   "sha256": "88ed20d3bc0e630194ed7efa4033790b9a665b9a475e86adc9a8529edcc2697d"
   },
   {
    "path": "audit/common_json_semantic_diff.json",
@@ -34,13 +34,13 @@
   },
   {
    "path": "audit/grep-audit.json",
-   "bytes": 3741,
-   "sha256": "14bcf61d60c78c01c50c2dddfc6bd6373af8fa5c02344b9c9660d353e7e61a52"
+   "bytes": 3756,
+   "sha256": "7a817a2237a2d46401999ef40354412d7f98c2552de74501aa894d7e03f6cf7b"
   },
   {
    "path": "audit/grep-audit.md",
-   "bytes": 2986,
-   "sha256": "d1d6a26d9050507b1c92d402873b9f2bf0c415f3ca37f8befb01f295bc244a7f"
+   "bytes": 3001,
+   "sha256": "7fd89eb7552386ac788d9da695b2bcccdf0fd25dfcaded7184e2075fa12036ee"
   },
   {
    "path": "audit/layout_probe.py",
