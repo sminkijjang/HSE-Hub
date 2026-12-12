@@ -13,7 +13,7 @@
   var LS_OLD = 'hsehub.edu.v1';
   var BASE = 'data/edu/';
   /* 현장 사진이 교체될 때 브라우저 캐시가 옛 사진을 보여 주지 않도록 버전 쿼리를 붙인다. */
-  var ASSET_V = '20261212-cc0-v2';
+  var ASSET_V = '20261213-r7';
   function assetUrl(u) {
     u = String(u == null ? '' : u);
     if (!u || !/^assets\//.test(u)) return u;
@@ -3314,7 +3314,7 @@
         coverImg = firstScene ? (PPT_IMG[firstScene + '|1400x788|jpeg'] || null) : null;
       }
       page++;
-      pptCover(pptx, { course: c, label: info.label, subtitle: c.audience ? '대상 · ' + c.audience : (c.short || c.title), lessonCount: info.lessons.length, coverImage: coverImg, coverCaption: (coverIsPilot ? '입사 첫날 교육 장면 — 자체 제작 도해' : (c.short || c.title) + ' 현장'), meta: coverMeta });
+      pptCover(pptx, { course: c, label: info.label, subtitle: c.audience ? '대상 · ' + c.audience : (c.short || c.title), lessonCount: info.lessons.length, coverImage: coverImg, coverCaption: (coverIsPilot ? '작업 전 TBM 장면 — 교육용 이미지 · AI 생성' : (c.short || c.title) + ' 현장'), meta: coverMeta });
 
       lessons.forEach(function (L) {
         var m = L.module || {};
