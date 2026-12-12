@@ -621,7 +621,7 @@ const HA = (function () {
           <p class="text-[12px] font-bold text-navy-900">전체 회원 <span class="text-slate-400 font-normal">(${members.length}명 · 👑 ${counts.super_admin || 0} / 🛡️ ${counts.admin || 0} / ⭐ ${counts.member || 0} / ⏳ ${counts.pending || 0} / 🚫 ${counts.suspended || 0})</span></p>
           <button onclick="HA.reloadMembers()" class="text-[11px] font-semibold text-slate-600 border border-slate-300 rounded-lg px-2 py-1 hover:border-amber-400 transition">↻ 새로고침</button>
         </div>
-        <div class="rounded-lg border border-slate-200 overflow-x-auto">
+        <div class="admin-members rounded-lg border border-slate-200 overflow-x-auto">
           <table class="w-full text-[11.5px]">
             <thead class="bg-slate-50"><tr class="text-[10.5px] text-slate-400">
               <th class="text-left font-semibold px-2.5 py-1.5">회원 · 이메일</th>
