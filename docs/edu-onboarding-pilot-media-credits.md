@@ -1,125 +1,114 @@
-# 채용 시 안전보건교육 제1교시 시범 교안 — 이미지 출처·권리·검수 기록
+# 채용 시 안전보건교육 제1교시 시범 교안 — 이미지 제작·권리·검수 기록
 
 - 대상: `data/edu/common.json` → `courses.hire8.modules[0]` (제1교시 · 안전보건 법령과 근로자의 권리·의무)
-- 작성: 2026-12-13 (rev.2 → rev.3 → **rev.4**) · 브랜치 `feat/edu-onboarding-pilot`
-- 사용자(송민기) 지시: “가능한 국내용 사진을 쓰자”, 국내 현장·한국어 안전표지와 맞는 실사진이 없으면 국내 산업현장 맞춤 이미지를 직접 생성. 2026-12-13 추가 지시(사진·그림 제작 기준): 대한민국 현장 기준, 생성 서비스 권리·메타 기록, 엄격한 육안 검수, `교육용 이미지` 표시, 공식 표지·로고 복제 금지.
-- rev.3 지시: 보호구 사진과 캡션·표·나레이션 100% 일치, 이미지 생성 도구의 모델·상업적 이용 조건 확인(불가하면 국내 공공 권리 자료로 교체 또는 미확인 사유 기록).
-- rev.4 지시: 국내 공공사진(공유마당·공공누리·KOSHA/고용부 1유형·Commons)을 다시 적극 탐색. 권리·해상도·장면이 모두 맞으면 교체, 아니면 **후보·라이선스를 먼저 보고**. 캡션의 AI 생성 표기를 실제 화면에서 확인.
+- 작성: 2026-12-13 (rev.5) · 브랜치 `feat/edu-onboarding-pilot` · Draft PR #9
+- 사용자(송민기) 지시(2026-12-13): **AI 사진 3장을 직접 제작한 SVG 도해 3종으로 교체**하고, 공공사진 후보는 쓰지 않는다. 대한민국 작업장·한국어 안전표지 취지·국내 보호구·설비 기준을 지키고, 기업·기관 로고, 실제 사고사진처럼 보이는 표현, 깨진 글자, 회전체 옆 장갑 착용을 넣지 않는다. 캡션·나레이션·표 내용을 새 도해와 100% 일치시킨다.
 
-## 0. rev.2에서 바뀐 점 (이전 3장의 문제 → 처리)
+## 0. rev.5에서 바뀐 점
 
-| 이전 문제 | rev.2 처리 |
-|---|---|
-| 벽면·화이트보드의 한글 표지가 깨져 보임(오탈자·비문) | **이미지 안의 글자를 전부 제거**. 화이트보드는 완전 백지, 벽면 표지는 글자 없는 단색 패널과 기하 도형만 |
-| 안전모에 실제 기업명(대우캐피탈)이 각인된 1차본 | 해당 본 폐기, “no logo/lettering/brand names” 조건으로 재생성 |
-| 회전 설비 옆에서 장갑을 낀 장면 | **맨손**으로 재생성. 회전체·로봇은 펜스 뒤 정지 상태, 작업자는 안전거리 밖 |
-| 모델·이용 조건 미확인 | 도구가 모델·약관을 반환하지 않는 사실과 위험을 아래 4항에 그대로 기록 |
-| 실사고 사진으로 오인 가능 | 캡션·본문에 `교육용 이미지` 표기, 나레이션에서 “실제 사고 사진이 아니다”를 말함 |
+| 구분 | rev.4까지 | rev.5 |
+|---|---|---|
+| 4·7·12장 그림 | AI 생성 사진 3장(`assets/edu/onboarding/*.webp`) | **직접 작성한 SVG 도해 3장**(`assets/edu/svg/*.svg`) |
+| 캡션 | `(교육용 이미지 · AI 생성)` | `(자체 제작 도해)` |
+| 나레이션 | "화면의 사진은", "실제 촬영 사진이 아니라" | "화면의 도해는", "실제 사진이 아니라 교육용 도해입니다" |
+| 표지 | 과정 공통 사진 | 첫 장면 도해(캐시 키 오류 수정으로 표지에도 도해 사용) |
+| 메타 '이미지' | `AI 생성 3장 — 교육용 이미지, 글자·로고 없음` | `자체 제작 SVG 도해 3장 — 실사 사진·AI 이미지 아님, 글자·로고 없음` |
+| 기존 AI 자산 | 저장소에 유지 | **삭제**(같은 브랜치 커밋 `ca0c3b0` 이전 이력에서 복구 가능) |
 
-## 0-1. rev.3에서 바뀐 점
+- 공공사진 후보(공유마당 EBS 등)는 **사용하지 않았습니다.** 후보 조사 기록은 `docs/edu-onboarding-pilot-photo-candidates-2026-12-13.md`에 남겼습니다.
+- rev.3·rev.4의 AI 이미지 프롬프트·해상도 표는 이 문서에서 삭제했습니다. 그 자산은 더 이상 저장소에 없고 화면·PPTX·표지 어디에도 쓰이지 않습니다.
 
-| 지적 | rev.3 처리 |
-|---|---|
-| `onb-ppe` 사진에 캡션·표가 말하는 **보호장갑이 보이지 않음** | 보호구 슬라이드를 **사물 정물 사진**으로 다시 만들었습니다. 작업대 위에 **안전모·보안경·안전장갑(장갑 2켤레)·안전화**를 나란히 놓아, 표의 4종과 사진이 1:1로 맞습니다. 사람·회전설비가 아예 없어 “회전체 옆 장갑” 위험도 0입니다. |
-| 캡션·나레이션·표가 서로 다른 말을 함 | 캡션 `안전모·보안경·안전장갑·안전화 — 이 교시에서 다루는 보호구 4종 (교육용 이미지)`, 나레이션 “작업대 위에 안전모와 보안경, 안전장갑, 안전화 네 가지를 나란히 놓은 모습입니다. 표의 네 가지와 같은 구성입니다”로 통일 |
-| 생성 도구의 모델·상업적 이용 조건 확인 요구 | **도구 응답에 모델·약관 필드가 없음**을 실제 호출로 재확인(4-1). 확인 불가 사유와 위험을 4항에 명시. 국내 공공 권리(CC0/PD/공공누리) 후보를 5항처럼 추가 조사했으나 이 교시 장면과 맞는 자료가 없어 자체 생성본을 유지 |
+## 1. 제작물 3종
 
-## 1. 이번 교시에 사용한 이미지 3장
+| 파일 | 사용처 | 캔버스 | 원본 SHA-256 | 바이트 | 텍스트 노드 |
+|---|---|---|---|---|---|
+| `assets/edu/svg/onb-briefing.svg` | 4장(우리 현장 첫 장면), PPTX 표지·p06 | 1600×900 | `c41d4f8ce6f67213b5bdc3052045feb557235d79ee16ce5304bf60a843fd9f58` | 12,759 | 15 |
+| `assets/edu/svg/onb-site.svg` | 7장(작업 전 5단계), PPTX p09 | 1600×900 | `f4fbd7e6b6de583986bc88dde5d28ea45105261634fa9a59d7fbaab4b078a8bb` | 8,366 | 13 |
+| `assets/edu/svg/onb-ppe.svg` | 12장(보호구), PPTX p14 | 1600×900 | `f3a5744d4df3e3f192ce2a15b5c955edb70651c7cfde97f47efd725962351bc6` | 6,494 | 13 |
 
-| 파일 (`assets/edu/onboarding/`) | 사용 슬라이드 | 장면 | 원본 PNG SHA-256 | WebP SHA-256 (720×405) |
-|---|---|---|---|---|
-| `onb-briefing.webp` | 4. 우리 현장 첫 장면, PPTX 표지 | 한국 공장 교육장. 안전관리자(흰 안전모·주황 조끼)가 백지 화이트보드 옆에서 신규입사자 4명(노란 안전모·남색 작업복)에게 설명 | `31b18277cdc00bfcaaa3cd75b2e30530035d185d11ac2f417ea822cf1392ce0d` | `e628ccd4f9706d2ae5321d35b33cd58779710c1731fb06b24e871346bdf394bd` |
-| `onb-site.webp` | 7. 작업 전 5단계 | 한국 공장 라인. 작업자가 방호 펜스 **밖**에서 노란 기둥의 빨간 비상정지 버튼을 누름. **맨손**, 설비는 펜스 뒤 | `d5ebe23826d7630c073d875bbb1d3b64e9f53ee5dfa56a5ac5675c767adc5c06` | `acdf3c3d58763ea0c93797601b78c8cdf786c016e8c06174607ae7f21734ac1b` |
-| `onb-ppe.webp` **(rev.3 신규)** | 12. 보호구 | 한국 공장 탈의·작업대. 흰 안전모(턱끈 늘어뜨림)·보안경·회색 작업장갑 2켤레·검정 안전화를 나란히 놓은 정물. **사람·기계·회전체 없음** | `1cbac9a6d17bbdc8c00289e938176ca0e3af6de675b23d99805eda6f884afb2d` | `c2a3369a52b6ffb0ff4cffce1f08ea9ab28257ea3f0ebc025605c31d277eb085` |
+- 세 파일 모두 `viewBox="0 0 1600 900"`, `width="1600" height="900"`을 명시했습니다. PPTX가 SVG를 PNG로 바꿀 때 원본 픽셀 크기(1600×900)를 알아야 자르지 않고 비율을 맞출 수 있기 때문입니다.
+- 글자는 `<text>`로 넣었고, 외부 폰트 파일을 포함하지 않습니다. `font-family`에 `Noto Sans KR`, `Malgun Gothic`, `Apple SD Gothic Neo`, `sans-serif` 이름만 지정해 운영체제 폰트로 그립니다.
+- 이미지·사진·아이콘 라이브러리를 넣지 않았습니다. 모든 도형은 사각형·원·선·경로로 직접 그렸습니다.
 
-- rev.2 `onb-ppe`(안전모 균열을 확인하는 사람 장면)는 폐기했습니다. 폐기 사유: 사진에 장갑이 없는데 표·캡션이 보호장갑을 설명해 불일치.
-- 생성 시각: `onb-briefing`·`onb-site` 2026-12-13 01:44~01:47, `onb-ppe`(rev.3) 2026-12-13 02:23 (Asia/Seoul)
-- 생성 도구: Pickle `images` 명령(프롬프트 기반 이미지 생성). **모델명·버전·이용약관은 도구가 반환하지 않아 확인하지 못했습니다** — 사유와 위험은 4항 참조.
-- 후처리: 원본 1672×941 → 16:9 중앙 크롭 → 720×405 WebP(q84, method 6). 크롭·리사이즈 외 합성·보정 없음. 원본 PNG는 저장소에 커밋하지 않음.
+## 2. 장면별 구성과 기준 준수
 
-### 프롬프트 원문
+### 2.1 4장 — 입사 첫날 안전보건교육
 
-1. `onb-briefing`
-> Photorealistic editorial photograph inside a bright modern Korean manufacturing plant training room. A Korean male safety manager in his 50s wearing a white safety helmet with the chin strap fastened and an orange high-visibility vest stands beside a blank whiteboard, holding a clipboard and speaking to four newly hired Korean workers in their 20s who ALL wear yellow safety helmets with chin straps and navy blue Korean-style work uniforms, seated at a table with notebooks. The whiteboard is completely blank with no writing. Wall panels are plain solid colors with simple geometric pictograms only. Natural daylight, realistic faces and hands, 16:9 composition, absolutely no text, no letters, no numbers, no logos, no brand names, no watermark.
+| 요소 | 그린 내용 | 기준 |
+|---|---|---|
+| 교육 책임자 | 흰 안전모(턱끈 체결)·주황 조끼·클립보드, 오른손으로 설명 | 채용 시 교육 8시간 실시(표·나레이션과 일치) |
+| 신규입사자 4명 | 노란 안전모·턱끈, 남색 작업복, 탁자에 앉아 필기, 한 명은 손을 듦 | 인원 4명을 캡션·표와 일치 |
+| 화이트보드 | 위험(삼각) → 안전표지(원) → 보호구(원) 3단 흐름, 글자 없음 | "교육 내용을 위험·표지·보호구와 연결" |
+| 벽면 표지 3종 | **안전모 착용**(파란 원·안전모 도안), **출입금지**(빨간 원·사람+사선), **비상구**(초록 사각·문+화살표)와 한국어 문구 | 한국어 안전표지 취지 반영, 공식 도안·기관 로고 복제 없음 |
+| 안전화 | 바닥에 안전화 한 켤레, "안전화 착용" 표기 | 표의 보호구 행과 일치 |
 
-2. `onb-site`
-> Photorealistic wide documentary photograph of a clean modern Korean factory production line. A Korean male worker in his 30s wearing a white safety helmet with the chin strap fastened, clear safety glasses, a navy work uniform and a yellow high-visibility vest stands OUTSIDE the machine guard at a safe distance and presses a large red emergency stop button mounted on a yellow post at chest height. He wears NO gloves, bare hands. The machine behind a fixed metal guard is clearly separated from him by a yellow floor safety line. Wall panels are plain solid colors with simple geometric pictograms only. Industrial lighting, sharp focus, 16:9, absolutely no text, no letters, no numbers, no logos, no brand names, no watermark.
+### 2.2 7장 — 작업 전 비상정지 확인
 
-3. `onb-ppe` (rev.3)
-> Photorealistic documentary still-life photograph of four personal protective equipment items laid out side by side on a clean light grey metal workbench in a Korean factory changing area: a plain white industrial safety helmet with the chin strap hanging loose, a pair of clear safety goggles with a black frame, a pair of grey leather work gloves laid flat palm down, and a pair of black steel-toe safety boots standing upright. Natural cool factory lighting from a high window, soft shadows, clean tidy background with plain solid-colour wall panels and no machinery, no rotating parts, no people. 16:9 composition, sharp focus, absolutely no text, no letters, no numbers, no logos, no brand names, no watermark.
+| 요소 | 그린 내용 | 기준 |
+|---|---|---|
+| 작업자 | 흰 안전모·보안경·주황 조끼, **맨손**으로 버튼을 누름 | 회전체 옆 장갑 착용 금지 |
+| 비상정지 | 노란 기둥의 빨간 머시룸 버튼, "비상정지 버튼" 표기 | 방호장치 밖에서 직접 조작 |
+| 설비 | 고정 방호덮개(빗금 패널·볼트), 덮개 안쪽 회전부, "설비 정지 표시" | 무력화 금지·정지 상태 확인 |
+| 바닥선 | 노란 선, "노란 바닥선 · 작업자 구역" | 작업자 구역과 설비 구역 분리 |
 
-## 2. 육안 검수 결과 (2026-12-13, `read_file`로 원본 직접 확인)
+### 2.3 12장 — 보호구 4종
 
-| 항목 | onb-briefing | onb-site | onb-ppe (rev.3) |
+| 요소 | 그린 내용 | 기준 |
+|---|---|---|
+| 안전모 | 흰 안전모·늘어뜨린 턱끈, "턱끈 체결 · 모체 균열" | 표의 점검 항목과 같은 문구 |
+| 안전화 | 검정 안전화 한 켤레, "바닥 마모 · 미끄럼" | 동일 |
+| 보안경 | 검정 테·투명 렌즈, "렌즈 흠집 · 밀착" | 동일 |
+| 안전장갑 | 회색 장갑 한 켤레, "재질·파손," "회전체 옆 장갑 금지" | 표의 점검 항목과 같은 문구 |
+| 하단 원칙 | "회전체 옆 장갑 금지 — 맨손 또는 설비 정지" | `board.fit[2]`와 같은 문구 |
+| 사람·회전 설비 | **없음** | 회전체 옆 장갑 위험 0 |
+
+- 4종의 순서는 표(`board.ppe`)와 캡션 모두 **안전모 → 안전화 → 보안경 → 안전장갑**으로 통일했습니다. rev.4 캡션은 `안전모·보안경·안전장갑·안전화`로 표 순서와 달랐습니다.
+
+## 3. 캡션·나레이션·표 일치
+
+| 장 | 캡션(화면·PPTX 동일) | 나레이션 첫 문장 | 표·목록 |
 |---|---|---|---|
-| 글자·숫자 0건 | ✅ (화이트보드 백지) | ✅ | ✅ |
-| 기업·기관 로고 0건 | ✅ | ✅ | ✅ |
-| 한글 깨짐·번역체 표지 0건 | ✅ (표지 글자 없음) | ✅ | ✅ |
-| 보호구 착용 정확성 | 안전모 턱끈·조끼·작업복 ✅ | 안전모·보안경·조끼, **맨손** ✅ | 안전모·보안경·**장갑**·안전화 4종 모두 표시 ✅ |
-| 회전체 옆 장갑 착용 | 해당 없음 | **없음(맨손)** — 펜스 밖에서 조작 | **해당 없음** — 회전체·기계가 화면에 없음 |
-| 표·캡션과의 일치 | 교육 장면 1:1 | 작업 전 5단계 중 설비·비상정지 장면 | **표의 보호구 4종과 1:1** (안전모·안전화·보안경·안전장갑) |
-| 손·얼굴 왜곡 | 없음 | 없음 | 사람 없음 |
-| 판정 | **사용** | **사용** | **사용** |
+| 4 | `입사 첫날 안전보건교육 — 교육 내용을 현장 위험·표지와 연결해 설명 (자체 제작 도해)` | "화면의 도해는 입사 첫날 안전보건교육 장면을 직접 그린 것입니다." | 구성 요소 4개(교육 책임자·신규입사자·안전표지·보호구), 포인트 "도해 속 안전모와 보호구, 비상구, 안전표지 위치" |
+| 7 | `비상정지 확인 — 방호장치 밖에서 맨손 (자체 제작 도해)` | "화면의 도해는 작업자가 방호장치 밖에서 맨손으로 비상정지 버튼을 확인하는 모습을 그린 것입니다." | 5단계 표의 4단계(방호덮개·급정지·인터록), 비상정지 장 |
+| 12 | `안전모·안전화·보안경·안전장갑 — 이 교시에서 다루는 보호구 4종 (자체 제작 도해)` | "화면의 도해는 작업대 위에 안전모, 안전화, 보안경, 안전장갑 네 가지를 나란히 그린 것입니다. 표의 네 가지와 같은 순서입니다." | 보호구 표 4행(이름·선정 기준·점검), 착용·점검 원칙 4개 |
 
-- 같은 검수에서 이전본은 부적합으로 판정했습니다: 백지가 아닌 화이트보드(깨진 한글), 안전모 각인 기업명, 회전 설비 옆 장갑 착용, 보호장갑이 빠진 보호구 사진.
-- 공식 표지(KOSHA·고용노동부 로고, 공단 그림문자 규격)는 복제하지 않았습니다. 이미지 안의 도형은 사각형·원·삼각형 같은 단순 기하 도형입니다.
+- 캡션 3/3에 `자체 제작 도해` 표기, `AI 생성` 표기 **0건** (`audit/grep-audit.json`의 `checks`).
+- PPTX 본문에 `자체 제작 도해` **4회**(표지 메타 1 + p06·p09·p14 캡션 3), `AI 생성` **0회**.
 
-## 3. 화면 표기
+## 4. 검수 결과 (원자료)
 
-- 캡션: `(교육용 이미지 · AI 생성)` — 4·7·12슬라이드 및 PPTX 캡션. 12장 캡션은 사진 속 4종을 그대로 나열합니다.
-- rev.4 확인: 7·12장 캡션에 빠져 있던 `· AI 생성`을 추가해 **3/3장** 표기. 웹 1440·390px, PPTX p06·p09·p14에서 잘림 없이 표시됨(증거 `caption/ai_label_*.png`, `caption/ai_caption_measure.json`).
-- 나레이션: 4·7·12슬라이드에서 “실제 사고 사진이 아니라 교육용 이미지입니다”를 명시.
-- 교안 메타정보(표지·마지막 장): 이미지 행 `AI 생성 3장 — 교육용 이미지, 글자·로고 없음`.
+| 검사 | 방법 | 결과 |
+|---|---|---|
+| 도해 내부 글자 | `audit/svg_text_check.py` — SVG를 브라우저에 직접 열어 모든 `<text>`의 bbox 측정 | 텍스트 15·13·13개, viewBox 이탈 **0**, 텍스트끼리 겹침 **0**, 깨진 글자(U+FFFD·U+25A1) **0** |
+| 웹 1440·390 | `audit/web_shots.py` — 15장×2뷰포트, 캡션 높이·잘림 측정 | 캡션 잘림 **0**, 가로·세로 넘침 **0**, JS 오류 **0** |
+| PPTX 삽입 PNG | `audit/pptx_probe.py` — 이미지 blob 픽셀·비율, 슬라이드 경계, 말줄임표 | p06·표지 **2800×1576 PNG**, p09·p14 **2400×1350 PNG**, 프레임 비율 차이 **0.06% 이하**, 잘림(srcRect 0)·늘어남 **0**, 말줄임표 **0**, 경계 이탈 **0**, 노트 17/17 |
+| PPTX 17장 육안 | LibreOffice 26.2 렌더 → `pptx_render/p01`~`p17.png` | p01·p06·p09·p14 포함 17장 전수 확인, 글자 잘림·겹침 없음 |
 
-## 4. 권리·이용 조건 (투명 기록)
+- `svg_text_report.json`의 텍스트 목록이 곧 도해에 들어간 전체 문구입니다. 이 교시 밖 문구는 없습니다.
+- PPTX 삽입은 `js/edu.js`의 `pptLoadImage`가 `.svg`를 만나면 **자르지 않고 2배 해상도 PNG**로 바꿔 넣습니다(사진용 cover 크롭·JPEG 압축을 쓰지 않음). 그림 상자도 원본 픽셀 비율에 맞춰 줄여 넣어, PowerPoint에서 열어도 늘어나지 않습니다.
 
-- 생성물은 제3자의 저작권을 침해하지 않는 자체 생성 이미지로 취급합니다. 사진 속 인물은 실존 인물이 아닌 생성 이미지입니다.
-- **확인하지 못한 것**: 생성 도구가 모델명·버전·이용약관·상업적 이용/수정/재배포 조건을 반환하지 않습니다. 따라서 “상업적 사용·수정·재배포 허용”을 **확인된 조건으로 주장하지 않습니다**.
-- **위험**: 교안을 외부 배포·재라이선스·상업적 사용하기 전에 생성 도구의 약관을 별도로 확인해야 합니다. 확인 전에는 HSE-Hub 교육자료 게시 목적(내부·비영리 학습)으로만 사용하십시오.
-- 이 파일은 그 미확인 사실을 숨기지 않고 기록하는 것이 목적입니다. 확인이 되면 이 항목을 갱신합니다.
+## 5. 권리·출처
 
-### 4-1. rev.3에서 다시 확인한 도구 응답 (2026-12-13 02:23)
+- 세 SVG는 이 저장소를 위해 **직접 작성한 코드**(손으로 쓴 SVG 마크업)입니다. AI 이미지 생성 도구를 쓰지 않았습니다.
+- 제3자 사진·일러스트·아이콘·폰트 파일을 포함하지 않습니다. 등장인물은 실존 인물이 아닌 도식입니다.
+- 기업·기관 로고, 상표, 공식 안전표지 도안을 복제하지 않았습니다. 표지 3종은 파란 원·빨간 원·초록 사각과 단순 도형으로 만든 자체 도안입니다.
+- 라이선스: 저장소 내부 교육 자료로 자유롭게 수정·배포할 수 있습니다(자체 제작물).
 
+## 6. 기존 AI 사진 3장 처리
+
+- `assets/edu/onboarding/onb-briefing.webp`, `onb-site.webp`, `onb-ppe.webp`를 **저장소에서 삭제**했습니다(커밋 `dd22a06`).
+- 복구가 필요하면 같은 브랜치의 이전 커밋에서 꺼낼 수 있습니다: `git show ca0c3b0:assets/edu/onboarding/onb-briefing.webp > onb-briefing.webp`.
+- 교체 전 화면은 비교용으로 `docs/qa-evidence-onboarding-2026-12-13/caption/before_ai_{pc|mobile}_s{04|07|12}.png`에 남겼습니다(이전 빌드 캡처).
+- 현재 이 교시의 화면·PPTX·표지 어디에도 AI 사진은 쓰이지 않습니다. `data/edu/common.json`의 이미지 경로 3개가 모두 `assets/edu/svg/*.svg`입니다.
+- 교안 메타 '출처 상세'에서도 `이미지 AI 3장` 문구를 `이미지 자체 제작 SVG 3장`으로 바꿨습니다.
+
+## 7. 재현
+
+```bash
+python3 docs/qa-evidence-onboarding-2026-12-13/audit/svg_text_check.py
+python3 docs/qa-evidence-onboarding-2026-12-13/audit/web_shots.py
+python3 docs/qa-evidence-onboarding-2026-12-13/audit/pptx_probe.py
+python3 docs/qa-evidence-onboarding-2026-12-13/audit/layout_probe.py
 ```
-$ images '<onb-ppe rev.3 프롬프트>' --out downloads/onb-ppe-rev3.png
-{"ok": true, "code": "ok", "message": "image saved", "data": {"path": "downloads/onb-ppe-rev3.png"}}
-```
 
-- 응답 필드는 `ok/code/message/data.path` 뿐입니다. **모델명·제공자·버전·약관·상업적 이용 여부를 돌려주는 필드가 없습니다.**
-- 저장된 PNG의 메타데이터(PIL `info`)도 비어 있고 EXIF가 없습니다. 파일 안에서 모델·권리를 확인할 단서가 없습니다.
-- 명령 도움말(`images --help`)도 `unknown flag: --help`만 돌려주어 별도 문서가 없습니다.
-- 따라서 **모델·상업적 이용 조건은 공식적으로 확인 불가**이며, 위 위험 문구를 유지합니다.
-
-## 5. 검토했으나 사용하지 않은 실사 후보 (Wikimedia Commons)
-
-국내 현장 실사진을 먼저 확인했고, 라이선스는 Commons API(`LicenseShortName`, `AttributionRequired`)로 직접 확인했습니다.
-
-| 후보 | 저작자 | 라이선스 | 원본 | 결과 |
-|---|---|---|---|---|
-| [Dogok-ri, Wabu-eup 20211010 150606.jpg](https://commons.wikimedia.org/wiki/File:Dogok-ri,_Wabu-eup_20211010_150606.jpg) | H. Y. Shin 000 | **CC0** | 3024×4032 | 미사용 — 신규입사자 교육·작업자 장면이 없어 교시 맥락과 불일치 |
-| [Meiwa MSR5 walk-behind vibratory roller … South Korea.jpg](https://commons.wikimedia.org/wiki/File:Meiwa_MSR5_walk-behind_vibratory_roller_at_a_construction_site_in_South_Korea.jpg) | Jeebeen | **CC0** | 3024×4032 | 미사용 — 장비 단독 사진 |
-| [Stacked Euroform (modular formwork) panels …](https://commons.wikimedia.org/wiki/File:Stacked_Euroform_(modular_formwork)_panels_and_installed_formwork.jpg) | Jeebeen | **CC0** | 3024×4032 | 미사용 — 인물·표지 없음 |
-
-### 5-1. rev.3 추가 조사 (2026-12-13, Commons API 검색 5회)
-
-| 검색어 | 결과 |
-|---|---|
-| `안전모` | 8건. `HardHat.jpg`(CC0), `Hard hat 20111111.jpg`(PD) 등 — 안전모 단독 또는 장갑과 함께 놓인 CC BY-SA 4.0(`White Hard hat and grey gloves.jpg`)뿐. **4종 보호구를 함께 보여주는 CC0/PD 한국 현장 사진 없음** |
-| `보호구 산업`, `산업안전 교육`, `산업 현장 근로자 안전교육`, `한국 공장 작업자` | 유효 결과 0건(문서·신문 스캔만 검색됨) |
-| `safety training workers meeting`, `toolbox talk construction` | PD 자료는 모두 의회·기관 문서 스캔(PDF). 사진 없음 |
-| `emergency stop button machine` | `Emergency stop button.jpg`(CC BY-SA 3.0), `Emergency stop button on a control panel in a factory.jpg`(CC BY 2.0) — **CC0/PD 아님**, 인물·현장 맥락 없음 |
-| `safety helmet Korea`, `helmet gloves goggles safety shoes` | 미군 훈련 사진·규정 PDF뿐. 한국 산업현장 사진 없음 |
-
-> 결론: 이 교시의 장면(한국 공장 교육·현장)과 권리(CC0/PD/공공누리 1유형)를 동시에 만족하는 공공 사진을 찾지 못했습니다. 위 3장은 **자체 생성본 유지**로 결정했고, 미확인 사유·위험을 4항에 그대로 남겼습니다. 다음 교시 확장 시에도 같은 기준으로 후보를 먼저 조사합니다.
-
-## 6. rev.4 국내 공공사진 재탐색 결과 (2026-12-13)
-
-- 조사 문서: `docs/edu-onboarding-pilot-photo-candidates-2026-12-13.md`
-- 기계 판독 목록: `docs/qa-evidence-onboarding-2026-12-13/photo-candidates/photo_candidates.json` (후보 12건)
-- 채널: 공유마당(검색 12어) · 공공누리 · 고용노동부 저작권정책 · 대한민국 정책브리핑 · KOSHA(공공데이터포털) · Wikimedia Commons(API 20여 회, 분류 10개)
-- 결과
-  - **① TBM**: 공유마당 EBS `EBS_건설_건축가_직업_0002`(CC BY 4.0, 1920×1080, 원본 SHA-256 `01c1b3c7…`)가 장면·권리·해상도 기준을 만족하는 **1순위 후보**. 한계는 촬영지가 해외 건설현장이라는 점.
-  - **② 기계 방호·비상정지**: 해당 장면의 공공 사진 없음(조선소·공장 외관·장비 단독뿐).
-  - **③ 보호구 4종**: 4종을 함께 보여주는 CC0/PD/공공누리 1유형 사진 없음(안전모 단품, 안전모+장갑 SA 등).
-- 조치: **이번 개정에서는 교체를 적용하지 않고 후보·라이선스를 먼저 보고**합니다. AI 3장은 유지하되 캡션에 AI 생성 표기를 정확히 했습니다.
-- 불가 판정 근거: 정책브리핑 사진은 "텍스트에 한하여" 공공누리 1유형, KOSHA 표준교재는 공공누리 제4유형(변경금지), 공유마당 산업시설 사진은 기증저작물(교육 목적 한정·이용허락 신청).
+- 도해 원본은 `assets/edu/svg/`의 SVG 파일이 유일한 원본입니다. 별도 생성 스크립트는 없습니다(손으로 작성).
