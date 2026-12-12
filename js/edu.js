@@ -13,7 +13,7 @@
   var LS_OLD = 'hsehub.edu.v1';
   var BASE = 'data/edu/';
   /* 현장 사진이 교체될 때 브라우저 캐시가 옛 사진을 보여 주지 않도록 버전 쿼리를 붙인다. */
-  var ASSET_V = '20261212-sym2';
+  var ASSET_V = '20261212-cc0';
   function assetUrl(u) {
     u = String(u == null ? '' : u);
     if (!u || !/^assets\//.test(u)) return u;
@@ -2381,11 +2381,34 @@
     return out;
   }
 
+  /* 표 한 페이지에 실제로 들어가는 행 수(높이 기준) — 행을 조용히 잘라 버리지 않기 위한 계산. */
+  function pptRowsThatFit(o, rowH) {
+    var avail = Y1 - o.y - 0.16;
+    return Math.max(1, Math.floor(avail / Math.max(0.16, rowH)) - 1);
+  }
+
   function pptTable(s, o) {
     var maxRows = o.maxRows || 7;
     var maxLines = o.maxLines || 2;
     var size = o.size || 8.2, rowH = o.rowH || 0.28;
-    var body = (o.rows || []).slice(0, maxRows);
+    var all = o.rows || [];
+    var limit = Math.max(maxRows, pptRowsThatFit(o, rowH));
+    /* 9행 이상처럼 한 장에 다 들어가지 않는 표는 (계속) 슬라이드로 나눠 그린다.
+       나눌 수 없는 자리(cont 없음)에서는 행을 버리지 않고 행 높이를 줄여 전부 그린다. */
+    if (all.length > limit && typeof o.cont === 'function') {
+      var first = all.slice(0, limit), rest = all.slice(limit);
+      var o1 = {}; for (var k1 in o) o1[k1] = o[k1];
+      o1.rows = first; o1.cont = null;
+      pptTable(s, o1);
+      var nextSlide = o.cont(first.length);
+      var o2 = {}; for (var k2 in o) o2[k2] = o[k2];
+      o2.rows = rest;
+      o2.rowH = Math.max(0.22, Math.min(rowH, (Y1 - o.y - 0.16) / (rest.length + 1)));
+      pptTable(nextSlide, o2);
+      return;
+    }
+    var body = all.length > limit ? all : all.slice(0, limit);
+    if (all.length > limit) rowH = Math.max(0.16, Math.min(rowH, (Y1 - o.y - 0.10) / (body.length + 1)));
     var cells = [o.head].concat(body);
     function linesAt(txt, ci, pt) { return pptWrap(txt, pptPerLine(o.colW[ci] - 0.05, pt)).length; }
     /* 셀이 잘리거나 넘치지 않도록, 표 전체에서 가장 긴 셀이 maxLines 안에 들어오는 크기를 고른다. */
@@ -2736,24 +2759,36 @@
     }
   }
 
-  /* 도해 없이 표만 있는 슬라이드 — 표를 전폭으로 그리고 하단에 해설 불릿을 둔다. */
-  function pptWideTable(s, b, table) {
+  /* 도해 없이 표만 있는 슬라이드 — 표를 전폭으로 그리고 하단에 해설 불릿을 둔다.
+     행이 많아 한 장에 다 들어가지 않으면 (계속) 슬라이드로 나눠 그린다(행 누락 방지). */
+  function pptWideTable(s, b, table, ctx) {
     if (b.lead) pptTxt(s, b.lead, { fitSize: 1, x: CX, y: Y0, w: CW, h: 0.34, size: 8.4, color: P.muted, lsm: 1.15 });
     var top = Y0 + (b.lead ? 0.40 : 0.12);
-    var head = table.head || [], rows = (table.rows || []).slice(0, 8);
+    var head = table.head || [], rows = (table.rows || []);
     var ox = (head[1] || '').indexOf('정답') >= 0;
     var colW = ox ? [3.45, 0.62, 1.45, 3.64] : [1.55, 1.55, 3.70, 2.36];
     if (head.length !== colW.length) colW = head.map(function () { return CW / head.length; });
     var bl = (b.bullets || []).slice(0, 2);
     var noteH = bl.length ? 0.44 : 0;
-    var rowH = Math.min(0.46, (Y1 - top - 0.12 - noteH) / Math.max(1, rows.length + 1));
-    pptTable(s, { x: CX, y: top, w: CW, colW: colW, size: 8.0, rowH: rowH, head: head,
-                  rows: rows, boldCol: 0, maxLines: 3, maxRows: rows.length });
-    if (bl.length) {
-      var by = top + rowH * (rows.length + 1) + 0.10;
-      pptCard(s, { x: CX, y: by, w: CW, h: 0.38, fill: P.amberSoft, line: P.amberLine, accent: P.amber });
-      pptBulletBlock(s, bl, { x: CX + 0.20, y: by + 0.06, w: CW - 0.40, h: 0.28, size: 7.4, max: 2, gap: 1 });
-    }
+    var bodyH = Y1 - top - 0.12 - noteH;
+    /* 한 페이지에 8행까지, 행 높이가 0.30in 아래로 내려가지 않게 나눈다. */
+    var perPage = Math.max(1, Math.min(8, Math.floor(bodyH / 0.30) - 1));
+    var pages = [];
+    for (var i = 0; i < Math.max(1, rows.length); i += perPage) pages.push(rows.slice(i, i + perPage));
+    if (!pages.length) pages = [[]];
+    var slide = s;
+    pages.forEach(function (pageRows, pi) {
+      if (pi > 0) slide = ctx && ctx.cont ? ctx.cont('(계속)') : s;
+      var last = pi === pages.length - 1;
+      var rowH = Math.min(0.46, (Y1 - top - 0.12 - (last ? noteH : 0)) / Math.max(1, pageRows.length + 1));
+      pptTable(slide, { x: CX, y: top, w: CW, colW: colW, size: 8.0, rowH: rowH, head: head,
+                        rows: pageRows, boldCol: 0, maxLines: 3, maxRows: pageRows.length });
+      if (last && bl.length) {
+        var by = top + rowH * (pageRows.length + 1) + 0.10;
+        pptCard(slide, { x: CX, y: by, w: CW, h: 0.38, fill: P.amberSoft, line: P.amberLine, accent: P.amber });
+        pptBulletBlock(slide, bl, { x: CX + 0.20, y: by + 0.06, w: CW - 0.40, h: 0.28, size: 7.4, max: 2, gap: 1 });
+      }
+    });
   }
 
   /* 7. 도해 + 핵심 수치 */
@@ -2763,7 +2798,7 @@
     /* 도해가 없고 3열 이상 표가 있으면(법령 과정 5대 의무·주기·OX 표 등)
        빈 도해 자리에 '도해를 불러오지 못했습니다'를 띄우지 않고 표를 전폭으로 그린다. */
     if (!ctx.diagram && (wideTable.head || []).length >= 3) {
-      pptWideTable(s, b, wideTable);
+      pptWideTable(s, b, wideTable, ctx);
       return;
     }
     if (ctx.diagram) s.addImage({ data: ctx.diagram, x: CX, y: Y0, w: dw, h: dh, sizing: { type: 'contain', w: dw, h: dh } });
@@ -3199,7 +3234,22 @@
             image: sl.kind === 'scene' ? PPT_IMG[assetUrl(pptSceneImage(b, c) || '') + '|1400x788|jpeg'] : null,
             diagram: b.diagram ? PPT_SVG[b.diagram] : null,
             course: c,
-            vis: vis
+            vis: vis,
+            /* 표가 한 장을 넘길 때 이어지는 슬라이드를 만든다(행 누락 방지) — 제목에 (계속) 표기 */
+            cont: function (suffix) {
+              page++;
+              var ns = pptx.addSlide();
+              ns.background = { color: 'FFFFFF' };
+              pptHeader(ns, {
+                lesson: lessonLabel,
+                title: String(sl.title || '') + ' ' + (suffix || '(계속)'),
+                idx: sIdx < 10 ? '0' + sIdx : String(sIdx),
+                total: String(slides.length)
+              });
+              pptFooter(ns, page);
+              ns.addNotes('이전 슬라이드 표의 계속입니다. 같은 기준표의 나머지 행입니다.');
+              return ns;
+            }
           };
           fn(s, b, ctx);
           s.addNotes((sl.narration || '') + '\n\n[보드 요약]\n' + pptBoardNotes(b, sl.kind));

@@ -1,0 +1,292 @@
+{
+ "gasmeter": {
+  "asset": "assets/edu/gasmeter.webp",
+  "scene": "밀폐공간·보일러·계측기 — 휴대용 복합가스측정기로 측정",
+  "caption": "휴대용 복합가스측정기로 산소·유해가스 농도를 확인하는 작업자 — 샘플링 호스를 연결해 측정하는 모습",
+  "caption_spoken": "휴대용 복합가스측정기로 산소·유해가스 농도를 확인하는 작업자 — 샘플링 호스를 연결해 측정하는 모습",
+  "title": "SWOS Engineering Learning Site Pearl Harbor gas-free engineering training 150415-N-WF272-062.jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:SWOS_Engineering_Learning_Site_Pearl_Harbor_gas-free_engineering_training_150415-N-WF272-062.jpg",
+  "direct": "https://upload.wikimedia.org/wikipedia/commons/0/0c/SWOS_Engineering_Learning_Site_Pearl_Harbor_gas-free_engineering_training_150415-N-WF272-062.jpg",
+  "author": "Petty Officer 2nd Class Diana Quinlan",
+  "credit": "https://www.dvidshub.net/image/1878580",
+  "description": "150415-N-WF272-062 PEARL HARBOR (April 15, 2015) Damage Controlman 3rd Class Michael Lablue, assigned to the guided-missile destroyer USS O'Kane (DDG 77), tests a PHD6 confined space gas detector during the gas-free engineering training and labs held at the Surface Warfare Officers School, Engineeri",
+  "license": "Public domain",
+  "license_url": "",
+  "usage": "Public domain",
+  "attribution_required": "false",
+  "download_date": "2026-12-12",
+  "source_sha256": "ea857d551636435c4cabafbb4cd8a5edbf2c58267fc47ca8637ec6b8ee5b2fc3",
+  "webp_sha256": "0ba10d98739d736e6dd77ef0e95596b434ed2bc45b64cfb51ebafb1aa46e4eae",
+  "source_size": [
+   1920,
+   1324
+  ],
+  "webp_size": [
+   720,
+   405
+  ],
+  "source_bytes": 634952,
+  "webp_bytes": 80688
+ },
+ "forklift": {
+  "asset": "assets/edu/forklift.webp",
+  "scene": "하역기계 — 창고에서 팔레트를 지게차로 인양",
+  "caption": "창고에서 팔레트를 지게차 마스트로 들어 올린 장면 — 운전자는 안전모와 형광조끼를 착용한 모습",
+  "caption_spoken": "창고에서 팔레트를 지게차 마스트로 들어 올린 장면 — 운전자는 안전모와 형광조끼를 착용한 모습",
+  "title": "Workers drive Forklifts laden with USAID goods inside a large warehouse - 20110826-FS-LSC-0138 - Flickr - USDAgov.jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:Workers_drive_Forklifts_laden_with_USAID_goods_inside_a_large_warehouse_-_20110826-FS-LSC-0138_-_Flickr_-_USDAgov.jpg",
+  "direct": "https://upload.wikimedia.org/wikipedia/commons/a/a5/Workers_drive_Forklifts_laden_with_USAID_goods_inside_a_large_warehouse_-_20110826-FS-LSC-0138_-_Flickr_-_USDAgov.jpg",
+  "author": "U.S. Department of Agriculture",
+  "credit": "20110826-FS-LSC-0138",
+  "description": "Crowley Logistics in Miami, FL on Friday, August 26, 2011 is one of three U.S. Agency for International Development (USAID) shipping and logistics facilities in the nation. In times of emergency humanitarian relief aid, they can respond with supplies delivered to aircraft at Miami International Airp",
+  "license": "Public domain",
+  "license_url": "",
+  "usage": "Public domain",
+  "attribution_required": "false",
+  "download_date": "2026-12-12",
+  "source_sha256": "906a490aca7bd293e5c6088420e71e78adafbad1587d41b1c95f3743ac438a76",
+  "webp_sha256": "71607c46a4f0114ea1531469291cee05a6c3ac57717819694e7101490a47c1a6",
+  "source_size": [
+   1920,
+   1416
+  ],
+  "webp_size": [
+   720,
+   405
+  ],
+  "source_bytes": 857658,
+  "webp_bytes": 60538
+ },
+ "silo": {
+  "asset": "assets/edu/silo.webp",
+  "scene": "호퍼·저장탱크 — 저유 벽 덮개 작업(위험 사례)",
+  "caption": "〈교육용 위험 사례 예시〉 휠로더 포크로 덮개 비닐을 높이 든 채 벽면에서 비닐을 잡는 작업자 — 인양물 아래로 접근한 모습",
+  "caption_spoken": "〈교육용 위험 사례 예시〉 휠로더 포크로 덮개 비닐을 높이 든 채 벽면에서 비닐을 잡는 작업자 — 인양물 아래로 접근한 모습",
+  "title": "20250812-USDA-RD-VA-JGP-0032 (54721429263).jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:20250812-USDA-RD-VA-JGP-0032_(54721429263).jpg",
+  "direct": "https://upload.wikimedia.org/wikipedia/commons/b/bf/20250812-USDA-RD-VA-JGP-0032_%2854721429263%29.jpg",
+  "author": "USDAgov",
+  "credit": "20250812-USDA-RD-VA-JGP-0032",
+  "description": "Bealeton, Va. – David Poot, an employee at Cool Lawn LLC., adjusts plastic sheets on silage bay walls to cover the silage once it's placed. The use of the plastic covering protects the sillage from premature spoilage. Cool Lawn LLC is a five-generation, family-owned dairy farm in Bealeton, Virginia,",
+  "license": "Public domain",
+  "license_url": "",
+  "usage": "Public domain",
+  "attribution_required": "false",
+  "download_date": "2026-12-12",
+  "source_sha256": "07bd05c6eb5e19821afd4c348ea61806f3792c37a72963b639fbb9c08afdc8f5",
+  "webp_sha256": "fcb5b535fcc12b33cc43292aed3963d42d7a6d8dffc4ccd967a18ad42349585f",
+  "source_size": [
+   1920,
+   1440
+  ],
+  "webp_size": [
+   720,
+   405
+  ],
+  "source_bytes": 681156,
+  "webp_bytes": 53760
+ },
+ "ghslabel": {
+  "asset": "assets/edu/ghslabel.webp",
+  "scene": "유해물질 — 드럼 경고표지 부착",
+  "caption": "파란 화학물질 드럼에 경고표지(라벨)를 붙이는 작업자 — 드럼마다 흰 라벨과 마름모 표지 (사진: PEO ACWA, CC BY 2.0)",
+  "caption_spoken": "파란 화학물질 드럼에 경고표지(라벨)를 붙이는 작업자 — 드럼마다 흰 라벨과 마름모 표지",
+  "title": "Blue Grass Chemical Agent-Destruction Pilot Plant Waste Transfer Station (52249994669).jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:Blue_Grass_Chemical_Agent-Destruction_Pilot_Plant_Waste_Transfer_Station_(52249994669).jpg",
+  "direct": "https://upload.wikimedia.org/wikipedia/commons/d/d3/Blue_Grass_Chemical_Agent-Destruction_Pilot_Plant_Waste_Transfer_Station_%2852249994669%29.jpg",
+  "author": "PEO ACWA",
+  "credit": "Blue Grass Chemical Agent-Destruction Pilot Plant Waste Transfer Station",
+  "description": "A waste operator labels a drum containing secondary waste in the Waste Transfer Station at the Blue Grass Chemical Agent-Destruction Pilot Plant. Visit our website for more information. &lt;a href=\"http://www.peoacwa.army.mil\" rel=\"noreferrer nofollow\"&gt;www.peoacwa.army.mil&lt;/a&gt;",
+  "license": "CC BY 2.0",
+  "license_url": "https://creativecommons.org/licenses/by/2.0",
+  "usage": "Creative Commons Attribution 2.0",
+  "attribution_required": "true",
+  "download_date": "2026-12-12",
+  "source_sha256": "2e475bd622367e93b857c564dbaefcdfccb994f420f09a0811cd38ca31f04fc8",
+  "webp_sha256": "54f1ebc325458f1333840300fb4c875c20e126d03eb1e152e2463f114e4073a6",
+  "source_size": [
+   1600,
+   1039
+  ],
+  "webp_size": [
+   720,
+   405
+  ],
+  "source_bytes": 1159638,
+  "webp_bytes": 37110
+ },
+ "explosive": {
+  "asset": "assets/edu/explosive.webp",
+  "scene": "폭발성·인화성 — 드럼에서 호스로 연료 이송",
+  "caption": "저장 드럼에 연결한 호스로 연료를 옮겨 담는 작업자 — 보안경과 장갑을 착용한 모습",
+  "caption_spoken": "저장 드럼에 연결한 호스로 연료를 옮겨 담는 작업자 — 보안경과 장갑을 착용한 모습",
+  "title": "A civilian camp worker draws fuel from storage drums at U.S. Navy Ice Camp Nautilus in the Arctic Ocean during Ice Exercise (ICEX) 2014 March 19, 2014 140319-N-RB579-011.jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:A_civilian_camp_worker_draws_fuel_from_storage_drums_at_U.S._Navy_Ice_Camp_Nautilus_in_the_Arctic_Ocean_during_Ice_Exercise_(ICEX)_2014_March_19,_2014_140319-N-RB579-011.jpg",
+  "direct": "https://upload.wikimedia.org/wikipedia/commons/5/5d/A_civilian_camp_worker_draws_fuel_from_storage_drums_at_U.S._Navy_Ice_Camp_Nautilus_in_the_Arctic_Ocean_during_Ice_Exercise_%28ICEX%29_2014_March_19%2C_2014_140319-N-RB579-011.jpg",
+  "author": "MC2 Joshua Davies",
+  "credit": "http://www.defenseimagery.mil/imageRetrieve.action?guid=a7f0ad634dc78c1cfad1fe075042203ddb6e9450&amp;t=2",
+  "description": "A civilian camp worker draws fuel from storage drums at U.S. Navy Ice Camp Nautilus in the Arctic Ocean during Ice Exercise (ICEX) 2014 March 19, 2014. ICEX tested submarine operations in the Arctic.",
+  "license": "Public domain",
+  "license_url": "",
+  "usage": "Public domain",
+  "attribution_required": "false",
+  "download_date": "2026-12-12",
+  "source_sha256": "da6f8de2cb15bd2ab724bebc8dea3f2f45fcc43985801064e417bf247d173094",
+  "webp_sha256": "64cb88aa44eeab6d91f930b1e91f3b47c47c1de9b94bce90d0cc89303f39bea5",
+  "source_size": [
+   1920,
+   1278
+  ],
+  "webp_size": [
+   720,
+   405
+  ],
+  "source_bytes": 202285,
+  "webp_bytes": 18636
+ },
+ "towercrane": {
+  "asset": "assets/edu/towercrane.webp",
+  "scene": "타워크레인 설치 — 지브 인양 중 작업자 탑승(위반 사례)",
+  "caption": "〈교육용 위험·위반 사례 예시〉 타워크레인 지브를 이동식 크레인으로 인양하는 동안 작업자가 지브 위에 올라서 있는 장면",
+  "caption_spoken": "〈교육용 위험·위반 사례 예시〉 타워크레인 지브를 이동식 크레인으로 인양하는 동안 작업자가 지브 위에 올라서 있는 장면",
+  "title": "Assembly of a Liebherr tower crane pic-001.JPG",
+  "page": "https://commons.wikimedia.org/wiki/File:Assembly_of_a_Liebherr_tower_crane_pic-001.JPG",
+  "direct": "https://upload.wikimedia.org/wikipedia/commons/a/a7/Assembly_of_a_Liebherr_tower_crane_pic-001.JPG",
+  "author": "Alf van Beem",
+  "credit": "Own work",
+  "description": "Photographed in Leiden, The Netherlands.",
+  "license": "CC0",
+  "license_url": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+  "usage": "Creative Commons Zero, Public Domain Dedication",
+  "attribution_required": "false",
+  "download_date": "2026-12-12",
+  "source_sha256": "520622bf83f7b5da1d6fec8dbe956d2305f4f9da37d3c49fe29dce0b030c2b35",
+  "webp_sha256": "4dbed763d242a15e3d85e6de89983824c1d9a56099482e83977ebc0e4654c9f1",
+  "source_size": [
+   1920,
+   1440
+  ],
+  "webp_size": [
+   720,
+   405
+  ],
+  "source_bytes": 371553,
+  "webp_bytes": 24998
+ },
+ "woodframe": {
+  "asset": "assets/edu/woodframe.webp",
+  "scene": "목조건축 — 지붕 트러스 인양·벽체 위 작업",
+  "caption": "지상에서 조립한 지붕 트러스를 크레인으로 목조 골조 위에 올리는 장면 — 벽체 위 작업자는 안전대를 착용한 모습",
+  "caption_spoken": "지상에서 조립한 지붕 트러스를 크레인으로 목조 골조 위에 올리는 장면 — 벽체 위 작업자는 안전대를 착용한 모습",
+  "title": "Trusses LeBlanc Construction.jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:Trusses_LeBlanc_Construction.jpg",
+  "direct": "https://upload.wikimedia.org/wikipedia/commons/e/ee/Trusses_LeBlanc_Construction.jpg",
+  "author": "National Institute for Occupational Safety and Health",
+  "credit": "https://www.flickr.com/photos/niosh/9256400586/",
+  "description": "A set of trusses is assembled on the ground and then lifted by crane into place. Workers wearing personal fall arrest systems appropriately attached to already-secured parts of the frame then secure this set of trusses to the frame",
+  "license": "Public domain",
+  "license_url": "",
+  "usage": "Public domain",
+  "attribution_required": "false",
+  "download_date": "2026-12-12",
+  "source_sha256": "70c55cc540be6d557ffa83400dc52523eae37f42777443c18cc12bc31c3b313f",
+  "webp_sha256": "b0d5e283f53eabfad75b2b4742185816cb8b2367c6d7af7e24b2be6778476fb1",
+  "source_size": [
+   1920,
+   1440
+  ],
+  "webp_size": [
+   720,
+   405
+  ],
+  "source_bytes": 659205,
+  "webp_bytes": 53020
+ },
+ "crane": {
+  "asset": "assets/edu/crane.webp",
+  "scene": "크레인 — 트럭 크레인 자재 인양",
+  "caption": "건물 옆에서 트럭 크레인으로 벽돌 팔레트를 인양하는 현장 — 하중 옆 작업자와 크레인 지지 상태",
+  "caption_spoken": "건물 옆에서 트럭 크레인으로 벽돌 팔레트를 인양하는 현장 — 하중 옆 작업자와 크레인 지지 상태",
+  "title": "Truck crane lifts materials onto the roof.jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:Truck_crane_lifts_materials_onto_the_roof.jpg",
+  "direct": "https://upload.wikimedia.org/wikipedia/commons/6/6a/Truck_crane_lifts_materials_onto_the_roof.jpg",
+  "author": "Georg Pik",
+  "credit": "Own work",
+  "description": "Автомобильный кран используется в работах по устройству кровли в строительстве",
+  "license": "CC0",
+  "license_url": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+  "usage": "Creative Commons Zero, Public Domain Dedication",
+  "attribution_required": "false",
+  "download_date": "2026-12-12",
+  "source_sha256": "72b06989c50b24a20757ab481cb2faa029f64b29b0b046e7b7fe61c2d8407b31",
+  "webp_sha256": "b5885f24afd457c93da6f2e4676bce86215a2797a8feda7aee68f33284abde54",
+  "source_size": [
+   1920,
+   1440
+  ],
+  "webp_size": [
+   720,
+   405
+  ],
+  "source_bytes": 666171,
+  "webp_bytes": 93938
+ },
+ "loading": {
+  "asset": "assets/edu/loading.webp",
+  "scene": "선박 화물 — 컨테이너 터미널 갠트리 크레인",
+  "caption": "컨테이너 터미널의 갠트리 크레인과 적재 컨테이너, 크레인 아래를 지나는 셔틀버스가 보이는 장면",
+  "caption_spoken": "컨테이너 터미널의 갠트리 크레인과 적재 컨테이너, 크레인 아래를 지나는 셔틀버스가 보이는 장면",
+  "title": "Ship-to-shore cranes at the Davao International Container Terminal.jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:Ship-to-shore_cranes_at_the_Davao_International_Container_Terminal.jpg",
+  "direct": "https://upload.wikimedia.org/wikipedia/commons/4/46/Ship-to-shore_cranes_at_the_Davao_International_Container_Terminal.jpg",
+  "author": "ROBINSON NIÑAL/PPD",
+  "credit": "Presidential Communications Operations Office",
+  "description": "Ship-to-shore cranes at the Davao International Container Terminal in Panabo City.",
+  "license": "Public domain",
+  "license_url": "",
+  "usage": "Public domain",
+  "attribution_required": "false",
+  "download_date": "2026-12-12",
+  "source_sha256": "b7b3a55e4207d939a2d1fdcdc5d845aefff941776005374fb85a17fee4ec2657",
+  "webp_sha256": "a879e8d99e8292abd21d55468ac971eebebfd330af87fd8e4270d8b2e821f0fd",
+  "source_size": [
+   1920,
+   1280
+  ],
+  "webp_size": [
+   720,
+   405
+  ],
+  "source_bytes": 413440,
+  "webp_bytes": 53174
+ },
+ "logyard": {
+  "asset": "assets/edu/logyard.webp",
+  "scene": "집재 — 집재기로 원목 묶음 인양",
+  "caption": "숲 작업 현장에서 집재기(긴 붐·집게)로 원목 묶음을 들어 올리는 장면 — 집게 아래에 작업자 없음",
+  "caption_spoken": "숲 작업 현장에서 집재기(긴 붐·집게)로 원목 묶음을 들어 올리는 장면 — 집게 아래에 작업자 없음",
+  "title": "Roadside hazard tree removal (4844622108).jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:Roadside_hazard_tree_removal_(4844622108).jpg",
+  "direct": "https://upload.wikimedia.org/wikipedia/commons/d/d8/Roadside_hazard_tree_removal_%284844622108%29.jpg",
+  "author": "Forest Service - Northern Region",
+  "credit": "Roadside hazard tree removal",
+  "description": "Trees killed by mountain pine beetles along Red Rock Road are stacked alongside the road in the Beaverhead-Deerlodge National Forest by a log loader with an 80 -foot hydraulic boom with grapple. Many of the dead and hazardous trees are being removed near roads to help preserve the safety of visitors",
+  "license": "Public domain",
+  "license_url": "",
+  "usage": "Public domain",
+  "attribution_required": "false",
+  "download_date": "2026-12-12",
+  "source_sha256": "34f0a1fcee055fb7e16f4121f8b9ff99e62da1f7f3bc3902332ce775fcf9e021",
+  "webp_sha256": "b429ccd668c9e04173e07489fe5256107dea592c2fd07dccdb2587091d18d6b5",
+  "source_size": [
+   1920,
+   1280
+  ],
+  "webp_size": [
+   720,
+   405
+  ],
+  "source_bytes": 990401,
+  "webp_bytes": 101072
+ }
+}
