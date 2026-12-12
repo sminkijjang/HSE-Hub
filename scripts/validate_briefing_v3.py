@@ -34,6 +34,18 @@
   3-3  effectiveStages 날짜 오름차순, accidentId 는 형식 + recentAccidents 존재,
        accidentGroupId 는 ag-<slug>, relatedBriefingIds 는 존재하는 id
   3-4  needsReview boolean, id 중복 없음
+  3-5  section ↔ docType ↔ stage 정합성 (아래 표 벗어나면 실패)
+         law → 법령개정·고시개정 / accident → 사고발생·사고후속
+         news → 입법예고·행정예고·국회계류·규제개선추진·해외규제·일반뉴스·사고후속
+         법령개정·고시개정 → 시행·시행예정 / 입법예고·행정예고 → 입법예고·행정예고·심사
+         국회계류 → 발의·심사·국회 / 규제개선추진 → 추진·심사 / 해외규제 → 시행·시행예정·해당없음
+         일반뉴스 → 해당없음·점검·감독·마감·추진 / 사고발생 → 해당없음·조사
+         사고후속 → 수사·조사·판결·감독·해당없음
+  3-6  파생·불일치 항목은 needsReview=true (false 로 끌 수 없음)
+         basis 없이 날짜만 / basis·certainty 불일치(문서화된 CERTAINTY_OVERRIDE_IDS 제외)
+         / 날짜 없이 kind·certainty·basis
+       ※ section·docType·stage 가 status 에서 자동 파생됐는지는 저장된 데이터만으로 알 수 없으므로
+         그 강제는 add_briefings.py 입력 단계에서 한다(이 검증기는 데이터에 남는 흔적을 본다).
 
 사용 예
     python3 scripts/validate_briefing_v3.py --mode dryrun \
@@ -63,6 +75,25 @@ DOC_TYPES = {"법령개정", "고시개정", "입법예고", "행정예고", "�
              "사고발생", "사고후속", "해외규제", "일반뉴스"}
 STAGES = {"시행", "시행예정", "입법예고", "행정예고", "국회", "발의", "심사", "추진",
           "점검", "감독", "마감", "수사", "조사", "판결", "해당없음"}
+# section ↔ docType ↔ stage 정합성 표 — add_briefings.py 와 같은 표를 쓴다
+SECTION_DOC_TYPES = {
+    "law": {"법령개정", "고시개정"},
+    "accident": {"사고발생", "사고후속"},
+    # news 의 사고후속 = 사고 조사·감독 결과를 보도한 뉴스 항목
+    "news": {"입법예고", "행정예고", "국회계류", "규제개선추진", "해외규제", "일반뉴스", "사고후속"},
+}
+DOC_TYPE_STAGES = {
+    "법령개정": {"시행", "시행예정"},
+    "고시개정": {"시행", "시행예정"},
+    "입법예고": {"입법예고", "심사"},
+    "행정예고": {"행정예고", "심사"},
+    "국회계류": {"발의", "심사", "국회"},
+    "규제개선추진": {"추진", "심사"},
+    "해외규제": {"시행", "시행예정", "해당없음"},
+    "일반뉴스": {"해당없음", "점검", "감독", "마감", "추진"},
+    "사고발생": {"해당없음", "조사"},
+    "사고후속": {"수사", "조사", "판결", "감독", "해당없음"},
+}
 DATE_KINDS = {"시행일", "적용일", "신고·제출 마감일", "개정안 목표일"}
 CERTAINTIES = {"confirmed", "planned", "proposed"}
 BASES = {"법령·고시", "계획·가이드", "개정안·잠정합의"}
@@ -104,6 +135,16 @@ def _safe_date(value):
         return dt.date.fromisoformat(value)
     except (TypeError, ValueError):
         return None
+
+
+def cross_errors(section, doc, stage, where: str) -> list[str]:
+    """section ↔ docType ↔ stage 교차 정합성 위반 목록."""
+    out = []
+    if section and doc and section in SECTION_DOC_TYPES and doc not in SECTION_DOC_TYPES[section]:
+        out.append(f"{where}: section={section}에 docType={doc} 불가")
+    if doc and stage and doc in DOC_TYPE_STAGES and stage not in DOC_TYPE_STAGES[doc]:
+        out.append(f"{where}: docType={doc}에 stage={stage} 불가")
+    return out
 
 
 def main() -> int:
@@ -329,6 +370,30 @@ def main() -> int:
     check(all(isinstance(b.get("needsReview"), bool) for b in new["briefings"]), "3-4 needsReview boolean")
     ids = [b.get("id") for b in new["briefings"]]
     check(len(ids) == len(set(ids)), "3-4 id 중복 없음")
+
+    bad_cross = []
+    for b in new["briefings"]:
+        bad_cross += cross_errors(b.get("section"), b.get("docType"), b.get("stage"), str(b.get("id")))
+    check(not bad_cross,
+          f"3-5 section ↔ docType ↔ stage 정합성({len(new['briefings'])}건 전수)", ", ".join(bad_cross[:5]))
+
+    # 3-6 needsReview 강제: 파생·불일치 흔적이 있는데 false 로 적힌 항목은 거부
+    unmarked = []
+    for b in new["briefings"]:
+        eff_from = b.get("effectiveFrom")
+        basis = b.get("effectiveBasis")
+        cert = b.get("effectiveCertainty")
+        reasons = []
+        if eff_from and not basis:
+            reasons.append("basis 없이 날짜만")
+        if eff_from and basis and cert and cert != BASIS_TO_CERTAINTY[basis] and b.get("id") not in CERTAINTY_OVERRIDE_IDS:
+            reasons.append("basis·certainty 불일치")
+        if not eff_from and any(b.get(k) is not None for k in ("effectiveKind", "effectiveCertainty", "effectiveBasis")):
+            reasons.append("날짜 없이 kind·certainty·basis")
+        if reasons and b.get("needsReview") is not True:
+            unmarked.append(f"{b.get('id')}:{'/'.join(reasons)}")
+    check(not unmarked, "3-6 파생·불일치 항목은 needsReview=true(입력에서 false 로 끌 수 없음)",
+          ", ".join(unmarked[:5]))
 
     print()
     print(f"검증 {CHECKS}건 중 실패 {len(FAILS)}건 (mode={MODE})")
