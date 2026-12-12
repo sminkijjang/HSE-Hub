@@ -1,0 +1,88 @@
+{
+ "note": "full_page 스크린샷 비교(수정 전 9aa36a4 트리 vs 수정 후). 390x844 는 두 번 모두 정상 캡처, 1440 은 edu 재캡처(pix2) 값. same_tree_noise 는 같은 트리를 두 번 찍은 편차 기준선(1440).",
+ "threshold": "채널 최대차 >14/255",
+ "rows": [
+  {
+   "page": "index",
+   "viewport": "1440x900",
+   "diffPct": 0.003,
+   "diffPixels": 152,
+   "height": 4060
+  },
+  {
+   "page": "edu",
+   "viewport": "1440x900",
+   "diffPct": 0.0,
+   "diffPixels": 0,
+   "height": 7621
+  },
+  {
+   "page": "risk",
+   "viewport": "1440x900",
+   "diffPct": 0.0,
+   "diffPixels": 0,
+   "height": 1562
+  },
+  {
+   "page": "jsa",
+   "viewport": "1440x900",
+   "diffPct": 0.0,
+   "diffPixels": 0,
+   "height": 1623
+  },
+  {
+   "page": "index",
+   "viewport": "390x844",
+   "diffPct": 0.0,
+   "diffPixels": 0,
+   "height": 7346
+  },
+  {
+   "page": "edu",
+   "viewport": "390x844",
+   "diffPct": 0.0,
+   "diffPixels": 0,
+   "height": 19231
+  },
+  {
+   "page": "risk",
+   "viewport": "390x844",
+   "diffPct": 0.0,
+   "diffPixels": 0,
+   "height": 2666
+  },
+  {
+   "page": "jsa",
+   "viewport": "390x844",
+   "diffPct": 0.0,
+   "diffPixels": 0,
+   "height": 2498
+  }
+ ],
+ "same_tree_noise": [
+  {
+   "page": "index",
+   "viewport": "1440x900",
+   "diffPct": 0.003,
+   "diffPixels": 152
+  },
+  {
+   "page": "edu",
+   "viewport": "1440x900",
+   "diffPct": 0.0,
+   "diffPixels": 0
+  },
+  {
+   "page": "risk",
+   "viewport": "1440x900",
+   "diffPct": 0.0,
+   "diffPixels": 0
+  },
+  {
+   "page": "jsa",
+   "viewport": "1440x900",
+   "diffPct": 0.0,
+   "diffPixels": 0
+  }
+ ]
+}

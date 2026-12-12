@@ -1,0 +1,115 @@
+/* ============================================================
+   HSE Insight Hub — 디자인 토큰 (1단계 공통 기반)
+   ------------------------------------------------------------
+   · 이 파일이 색·글자·여백·모서리·그림자·레이아웃의 유일한 기준이다.
+   · 화면별로 새 색을 만들지 않는다. 페이지 전용 값이 필요하면
+     여기에 의미 있는 이름(--hb-*)을 추가하고 주석으로 이유를 남긴다.
+   · 기준 자료: 인수인계 06-디자인-토큰.json + 12-예시페이지
+     (색상값이 다르면 06의 값을 우선한다)
+   · 기존 페이지가 정의한 --ink/--amber/--acc-* 등과 섞이지 않도록
+     모든 이름에 --hb- 접두사를 쓴다.
+   ============================================================ */
+:root {
+  /* ---------- 색: 배경·표면 ---------- */
+  --hb-bg: #F6F8FB;          /* 페이지 배경 */
+  --hb-bg-2: #EEF3F8;        /* 위쪽 그라데이션 시작 */
+  --hb-surface: #FFFFFF;     /* 카드·헤더 표면 */
+  --hb-surface-2: #F3F6FB;   /* 보조 표면(입력·표 머리) */
+
+  /* ---------- 색: 글자·경계 ---------- */
+  --hb-ink: #142033;         /* 본문 */
+  --hb-ink-2: #5B6B82;       /* 보조 텍스트 */
+  --hb-muted: #71809A;       /* 흐린 텍스트·placeholder */
+  --hb-line: #D9E2EE;        /* 경계선 */
+  --hb-line-2: #E8EEF6;      /* 약한 경계선 */
+
+  /* ---------- 색: 강조 ---------- */
+  --hb-accent: #0B6E8C;      /* 주 강조(링크·선택) */
+  --hb-accent-hover: #095A73;
+  --hb-accent-soft: #E4F1F6;
+  --hb-on-accent: #FFFFFF;
+
+  /* ---------- 색: 의미(분류·상태) ---------- */
+  --hb-law: #2563EB;         --hb-law-soft: #E3EDFD;
+  --hb-accident: #DC2626;    --hb-accident-soft: #FDECEA;
+  --hb-news: #7C3AED;        --hb-news-soft: #EDE9FE;
+  --hb-success: #15803D;     --hb-success-soft: #E7F6EC;
+  --hb-warning: #B45309;     --hb-warning-soft: #FDF0DC;
+  --hb-danger: #B91C1C;      --hb-danger-soft: #FDE8E8;
+
+  /* ---------- 색: 포커스 ---------- */
+  --hb-focus: #F59E0B;
+  --hb-focus-ring: 0 0 0 3px rgba(245, 158, 11, .45);
+
+  /* ---------- 색: 기존 사이트 브랜드(짙은 네이비) ----------
+     새 화면은 --hb-accent를 쓰고, 브랜드 마크·히어로 등
+     "HSE Insight Hub"의 정체성을 보여 주는 자리에만 남긴다. */
+  --hb-navy: #0F172A;
+  --hb-navy-2: #1E293B;
+
+  /* ---------- 글자 ----------
+     현재 사이트 전체가 Noto Sans KR이다. Pretendard로 바꾸면
+     모든 표·카드의 줄바꿈이 달라져 전 화면 재검증이 필요하므로
+     글꼴 교체는 별도 단계로 미루고, 토큰 한 곳만 바꾸면 되게 둔다. */
+  --hb-font: "Noto Sans KR", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --hb-font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
+
+  --hb-fs-display: clamp(26px, 4.2vw, 40px);  /* 첫 화면 큰 제목 */
+  --hb-fs-h1: clamp(22px, 3vw, 30px);
+  --hb-fs-h2: 22px;
+  --hb-fs-h3: 18px;
+  --hb-fs-body: 15px;        /* 목록·본문 기본 */
+  --hb-fs-sm: 13px;
+  --hb-fs-caption: 12px;
+  --hb-fs-micro: 11px;
+
+  --hb-lh-body: 1.6;
+  --hb-lh-heading: 1.28;
+  --hb-tracking-tight: -.02em;
+
+  /* ---------- 여백 단계(4px 배수) ---------- */
+  --hb-sp-1: 4px;
+  --hb-sp-2: 8px;
+  --hb-sp-3: 12px;
+  --hb-sp-4: 16px;
+  --hb-sp-5: 20px;
+  --hb-sp-6: 24px;
+  --hb-sp-7: 32px;
+  --hb-sp-8: 40px;
+  --hb-sp-9: 56px;
+  --hb-sp-10: 72px;
+
+  /* ---------- 모서리 ---------- */
+  --hb-r-sm: 8px;
+  --hb-r-md: 12px;
+  --hb-r-lg: 16px;
+  --hb-r-xl: 20px;
+  --hb-r-pill: 999px;
+
+  /* ---------- 그림자 ---------- */
+  --hb-shadow-sm: 0 1px 2px rgba(20, 32, 51, .06);
+  --hb-shadow-card: 0 1px 2px rgba(20, 32, 51, .06), 0 8px 24px rgba(20, 32, 51, .06);
+  --hb-shadow-floating: 0 12px 32px rgba(20, 32, 51, .18);
+
+  /* ---------- 레이아웃 ---------- */
+  /* 본문 최대 폭 — 지금 각 페이지 본문이 max-w-7xl(1280px)·px-4/6/8 이라
+     셸을 같은 값에 맞춘다. 2단계에서 본문을 1240px 로 다시 그리면
+     이 값과 아래 gutter 만 바꾸면 헤더·푸터가 함께 따라온다. */
+  --hb-content-max: 1280px;
+  --hb-reading-max: 860px;      /* 긴 글 읽기 폭 */
+  --hb-gutter: 16px;            /* 좌우 여백(px-4) */
+  --hb-header-h: 64px;          /* 데스크톱 헤더 한 줄 높이 */
+  --hb-header-h-mobile: 56px;   /* 모바일 브랜드 줄 높이 */
+  --hb-touch: 44px;             /* 최소 터치 대상 */
+  --hb-safe-bottom: env(safe-area-inset-bottom, 0px);
+
+  /* ---------- 쌓임 순서 ---------- */
+  --hb-z-header: 40;
+  --hb-z-menu: 60;
+  --hb-z-fab: 70;
+  --hb-z-toast: 80;
+}
+
+/* 화면 폭에 따른 좌우 여백 — 본문의 px-4 / sm:px-6 / lg:px-8 과 같은 값 */
+@media (min-width: 640px) { :root { --hb-gutter: 24px; } }
+@media (min-width: 1024px) { :root { --hb-gutter: 32px; } }

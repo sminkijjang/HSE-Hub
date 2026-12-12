@@ -1,0 +1,354 @@
+{
+ "build": {
+  "file": "css/tailwind-built.css",
+  "bytes": 69053,
+  "gzip_bytes": 11832,
+  "sha256": "db6271c2b48c3a94fd555649a22050839178af3f121bc0846f306d6cfb088922",
+  "tailwind_version": "3.4.17",
+  "build_cmd": "npx tailwindcss@3.4.17 -c tailwind.config.js -i css/tailwind.src.css -o css/tailwind-built.css",
+  "content": [
+   "index.html",
+   "edu.html",
+   "risk.html",
+   "jsa.html",
+   "*.js",
+   "js/*.js"
+  ]
+ },
+ "coverage": {
+  "index": {
+   "load": {
+    "play_rules": 501,
+    "built_rules": 804,
+    "missing": 4,
+    "missing_real": []
+   },
+   "interact": {
+    "play_rules": 502,
+    "built_rules": 804,
+    "missing": 4,
+    "missing_real": []
+   }
+  },
+  "edu": {
+   "load": {
+    "play_rules": 227,
+    "built_rules": 804,
+    "missing": 4,
+    "missing_real": []
+   },
+   "interact": {
+    "play_rules": 236,
+    "built_rules": 804,
+    "missing": 4,
+    "missing_real": []
+   }
+  },
+  "risk": {
+   "load": {
+    "play_rules": 191,
+    "built_rules": 804,
+    "missing": 4,
+    "missing_real": []
+   },
+   "interact": {
+    "play_rules": 191,
+    "built_rules": 804,
+    "missing": 4,
+    "missing_real": []
+   }
+  },
+  "jsa": {
+   "load": {
+    "play_rules": 272,
+    "built_rules": 804,
+    "missing": 4,
+    "missing_real": []
+   },
+   "interact": {
+    "play_rules": 502,
+    "built_rules": 804,
+    "missing": 4,
+    "missing_real": []
+   }
+  }
+ },
+ "pixel": {
+  "index@1440x900": {
+   "size": [
+    1440,
+    4060
+   ],
+   "heights": [
+    4060,
+    4060
+   ],
+   "diffPct": 0.0,
+   "diffBodyPct": 0.0,
+   "diffPixels": 0,
+   "byte_identical": true
+  },
+  "edu@1440x900": {
+   "size": [
+    1440,
+    7621
+   ],
+   "heights": [
+    7621,
+    7621
+   ],
+   "diffPct": 0.0,
+   "diffBodyPct": 0.0,
+   "diffPixels": 0,
+   "byte_identical": true
+  },
+  "risk@1440x900": {
+   "size": [
+    1440,
+    1562
+   ],
+   "heights": [
+    1562,
+    1562
+   ],
+   "diffPct": 0.0,
+   "diffBodyPct": 0.0,
+   "diffPixels": 0,
+   "byte_identical": true
+  },
+  "jsa@1440x900": {
+   "size": [
+    1440,
+    1623
+   ],
+   "heights": [
+    1623,
+    1623
+   ],
+   "diffPct": 0.0,
+   "diffBodyPct": 0.0,
+   "diffPixels": 0,
+   "byte_identical": true
+  },
+  "index@390x844": {
+   "size": [
+    390,
+    7346
+   ],
+   "heights": [
+    7346,
+    7346
+   ],
+   "diffPct": 0.0,
+   "diffBodyPct": 0.0,
+   "diffPixels": 0,
+   "byte_identical": true
+  },
+  "edu@390x844": {
+   "size": [
+    390,
+    19231
+   ],
+   "heights": [
+    19231,
+    19231
+   ],
+   "diffPct": 0.0,
+   "diffBodyPct": 0.0,
+   "diffPixels": 0,
+   "byte_identical": true
+  },
+  "risk@390x844": {
+   "size": [
+    390,
+    2666
+   ],
+   "heights": [
+    2666,
+    2666
+   ],
+   "diffPct": 0.0,
+   "diffBodyPct": 0.0,
+   "diffPixels": 0,
+   "byte_identical": true
+  },
+  "jsa@390x844": {
+   "size": [
+    390,
+    2498
+   ],
+   "heights": [
+    2498,
+    2498
+   ],
+   "diffPct": 0.0,
+   "diffBodyPct": 0.0,
+   "diffPixels": 0,
+   "byte_identical": true
+  }
+ },
+ "pixel_interact": {
+  "index": {
+   "size": [
+    1440,
+    4060
+   ],
+   "heights": [
+    4060,
+    4060
+   ],
+   "diffPct": 0.0,
+   "diffBodyPct": 0.0,
+   "diffPixels": 0,
+   "byte_identical": true,
+   "exact_diff_pixels": 0,
+   "max_channel_diff": 0
+  },
+  "edu": {
+   "size": [
+    1440,
+    1191
+   ],
+   "heights": [
+    1191,
+    1191
+   ],
+   "diffPct": 0.0,
+   "diffBodyPct": 0.0,
+   "diffPixels": 0,
+   "byte_identical": true,
+   "exact_diff_pixels": 0,
+   "max_channel_diff": 0
+  },
+  "risk": {
+   "size": [
+    1440,
+    1562
+   ],
+   "heights": [
+    1562,
+    1562
+   ],
+   "diffPct": 0.0,
+   "diffBodyPct": 0.0,
+   "diffPixels": 0,
+   "byte_identical": true,
+   "exact_diff_pixels": 0,
+   "max_channel_diff": 0
+  },
+  "jsa": {
+   "size": [
+    1440,
+    1311
+   ],
+   "heights": [
+    1311,
+    1311
+   ],
+   "diffPct": 0.0,
+   "diffBodyPct": 0.0,
+   "diffPixels": 0,
+   "byte_identical": false,
+   "exact_diff_pixels": 20,
+   "max_channel_diff": 1
+  }
+ },
+ "docH": {
+  "index@pc": {
+   "normal_before": 4060,
+   "allcdn_before": 51584,
+   "normal_after": 4060,
+   "notailwind_after": 4060,
+   "nofonts_after": 4166,
+   "allcdn_after": 4166,
+   "allcdn_diff_after": 0.0459,
+   "overflow_after": 0,
+   "overlap_normal": 0,
+   "overlap_allcdn": 0
+  },
+  "edu@pc": {
+   "normal_before": 7621,
+   "allcdn_before": 48544,
+   "normal_after": 7621,
+   "notailwind_after": 7621,
+   "nofonts_after": 7621,
+   "allcdn_after": 7621,
+   "allcdn_diff_after": 0.0168,
+   "overflow_after": 0,
+   "overlap_normal": 0,
+   "overlap_allcdn": 0
+  },
+  "risk@pc": {
+   "normal_before": 1562,
+   "allcdn_before": 5309,
+   "normal_after": 1562,
+   "notailwind_after": 1562,
+   "nofonts_after": 1582,
+   "allcdn_after": 1582,
+   "allcdn_diff_after": 0.0595,
+   "overflow_after": 0,
+   "overlap_normal": 0,
+   "overlap_allcdn": 0
+  },
+  "jsa@pc": {
+   "normal_before": 1623,
+   "allcdn_before": 14932,
+   "normal_after": 1623,
+   "notailwind_after": 1623,
+   "nofonts_after": 1626,
+   "allcdn_after": 1626,
+   "allcdn_diff_after": 0.0198,
+   "overflow_after": 0,
+   "overlap_normal": 0,
+   "overlap_allcdn": 0
+  },
+  "index@mobile": {
+   "normal_before": 7346,
+   "allcdn_before": 31311,
+   "normal_after": 7346,
+   "notailwind_after": 7346,
+   "nofonts_after": 7701,
+   "allcdn_after": 7701,
+   "allcdn_diff_after": 0.0568,
+   "overflow_after": 0,
+   "overlap_normal": 1,
+   "overlap_allcdn": 1
+  },
+  "edu@mobile": {
+   "normal_before": 19231,
+   "allcdn_before": 22037,
+   "normal_after": 19231,
+   "notailwind_after": 19231,
+   "nofonts_after": 19321,
+   "allcdn_after": 19321,
+   "allcdn_diff_after": 0.1021,
+   "overflow_after": 0,
+   "overlap_normal": 1,
+   "overlap_allcdn": 1
+  },
+  "risk@mobile": {
+   "normal_before": 2666,
+   "allcdn_before": 3728,
+   "normal_after": 2666,
+   "notailwind_after": 2666,
+   "nofonts_after": 2746,
+   "allcdn_after": 2746,
+   "allcdn_diff_after": 0.09,
+   "overflow_after": 0,
+   "overlap_normal": 2,
+   "overlap_allcdn": 2
+  },
+  "jsa@mobile": {
+   "normal_before": 2498,
+   "allcdn_before": 11772,
+   "normal_after": 2498,
+   "notailwind_after": 2498,
+   "nofonts_after": 2519,
+   "allcdn_after": 2519,
+   "allcdn_diff_after": 0.0407,
+   "overflow_after": 0,
+   "overlap_normal": 0,
+   "overlap_allcdn": 0
+  }
+ }
+}

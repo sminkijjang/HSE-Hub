@@ -181,6 +181,22 @@ const HB = (function () {
   function boot() {
     purgeLegacyNick();   // 새 버전은 예전 키를 읽지 않는다 — 남아 있으면 즉시 제거
     if (typeof window.supabase === 'undefined' || !window.supabase.createClient) {
+      /* 로컬 벤더 사본이 없거나 느린 경우에는 로더(HSELibs)가 CDN 폴백까지 시도한다.
+         준비되면 boot() 를 다시 부르고, 모든 후보가 실패했을 때만 오류를 보여준다.
+         (2026-12-13: iPhone에서 cdn.jsdelivr.net 이 막혀 게시판이 멈추던 문제) */
+      if (window.HSELibs && window.HSELibs.load) {
+        const box = $('boardList');
+        if (box && !state.bootWaiting) {
+          state.bootWaiting = true;
+          box.innerHTML = '<div class="p-5 text-sm text-slate-500">게시판을 준비하는 중입니다…</div>';
+        }
+        window.HSELibs.load('supabase').then(function (ok) {
+          state.bootWaiting = false;
+          if (ok) boot();
+          else renderListError('인증 라이브러리를 불러오지 못했습니다. 새로고침해 주세요.');
+        });
+        return;
+      }
       renderListError('인증 라이브러리를 불러오지 못했습니다. 새로고침해 주세요.');
       return;
     }
@@ -358,7 +374,8 @@ const HB = (function () {
   function roleInfo(role) { return ROLES[role] || null; }
   function roleBadgeHtml(role) {
     const r = roleInfo(role);
-    return r ? `<span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold border ${r.cls}">${r.label}</span>` : '';
+    /* whitespace-nowrap — 좁은 화면에서 이름과 나란히 놓일 때 배지 글자가 두 줄로 꺾이지 않게 */
+    return r ? `<span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold border whitespace-nowrap ${r.cls}">${r.label}</span>` : '';
   }
   function roleText(role) { return ROLE_TEXT[role] || ''; }
   function canWrite() { return ['member', 'admin', 'super_admin'].indexOf(state.role) > -1; }

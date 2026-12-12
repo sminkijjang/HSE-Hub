@@ -1,0 +1,389 @@
+{
+ "root": "/workspace/tmp/wt-pr8-before",
+ "started": "2026-12-13 04:38:37",
+ "scenarios": {
+  "slow_cdn": {
+   "index": {
+    "paints": [
+     {
+      "t": 644,
+      "text": "로그인",
+      "state": "guest"
+     },
+     {
+      "t": 6749,
+      "text": "로그인",
+      "state": "guest"
+     },
+     {
+      "t": 6784,
+      "text": "로그인",
+      "state": "guest"
+     }
+    ],
+    "resources": [
+     {
+      "name": "vendor/supabase-js/supabase-2.120.0.min.js?v=20261213-lib1",
+      "start": 72,
+      "end": 78,
+      "dur": 6
+     },
+     {
+      "name": "js/lib-loader.js?v=20261213-lib1",
+      "start": 72,
+      "end": 90,
+      "dur": 18
+     },
+     {
+      "name": "vendor/supabase-js/supabase-2.120.0.min.js?v=20261213-lib1",
+      "start": 539,
+      "end": 558,
+      "dur": 19
+     },
+     {
+      "name": "https://brvimcswnwizbmipukpe.supabase.co/rest/v1/site_settings?select=settings,updated_at&id=eq.1",
+      "start": 599,
+      "end": 893,
+      "dur": 295
+     },
+     {
+      "name": "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.min.js",
+      "start": 668,
+      "end": 6716,
+      "dur": 6048
+     },
+     {
+      "name": "https://brvimcswnwizbmipukpe.supabase.co/rest/v1/hse_posts_public?select=id%2Ccategory%2Cis_notice%2Ctitle%2Ccontent%2Cauthor_name%2Cauthor_role%2Cviews%2Ccreated_at%2Cis_guest%2Chas_guest_password%2Cis_mine%2Ccomment_count%2Cimage_urls&order=is_notice.desc%2Ccreated_at.desc&limit=200",
+      "start": 6751,
+      "end": 7268,
+      "dur": 518
+     }
+    ],
+    "loader": {
+     "supabase": {
+      "ok": true,
+      "source": "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.min.js",
+      "ms": 6182,
+      "attempts": [
+       {
+        "url": "vendor/supabase-js/supabase-2.120.0.min.js?v=20261213-lib1",
+        "ok": false,
+        "ms": 129,
+        "err": "error"
+       },
+       {
+        "url": "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.min.js",
+        "ok": true,
+        "ms": 6053
+       }
+      ]
+     }
+    },
+    "badge": {
+     "text": "로그인",
+     "state": "guest",
+     "title": "로그인"
+    },
+    "hasHB": true,
+    "supabaseType": "object",
+    "supabaseReady": true,
+    "console_errors": [
+     "Failed to load resource: net::ERR_FAILED",
+     "Failed to load resource: the server responded with a status of 404 (File not found)"
+    ],
+    "verdict": {
+     "supabase_ready": true,
+     "lib_loaded": true,
+     "loader_attempts": 2,
+     "lib_source": "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.min.js",
+     "lib_ms": 6182,
+     "lib_response_end_ms": 6716,
+     "paint_count": 3,
+     "first_paint_ms": 644,
+     "last_paint_ms": 6784,
+     "painted_after_lib": true,
+     "paint_minus_lib_ms": 68,
+     "distinct_texts": [
+      "로그인"
+     ]
+    }
+   },
+   "edu": {
+    "paints": [
+     {
+      "t": 234,
+      "text": "로그인",
+      "state": "guest"
+     }
+    ],
+    "resources": [
+     {
+      "name": "vendor/supabase-js/supabase-2.120.0.min.js?v=20261213-lib1",
+      "start": 28,
+      "end": 35,
+      "dur": 7
+     },
+     {
+      "name": "js/lib-loader.js?v=20261213-lib1",
+      "start": 28,
+      "end": 40,
+      "dur": 12
+     },
+     {
+      "name": "vendor/pptxgenjs/pptxgen.bundle-3.12.0.js?v=20261213-lib1",
+      "start": 28,
+      "end": 75,
+      "dur": 46
+     },
+     {
+      "name": "vendor/supabase-js/supabase-2.120.0.min.js?v=20261213-lib1",
+      "start": 224,
+      "end": 235,
+      "dur": 11
+     },
+     {
+      "name": "vendor/pptxgenjs/pptxgen.bundle-3.12.0.js?v=20261213-lib1",
+      "start": 229,
+      "end": 248,
+      "dur": 18
+     },
+     {
+      "name": "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.min.js",
+      "start": 250,
+      "end": 6274,
+      "dur": 6024
+     }
+    ],
+    "loader": {
+     "supabase": {
+      "ok": true,
+      "source": "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.min.js",
+      "ms": 6056,
+      "attempts": [
+       {
+        "url": "vendor/supabase-js/supabase-2.120.0.min.js?v=20261213-lib1",
+        "ok": false,
+        "ms": 26,
+        "err": "error"
+       },
+       {
+        "url": "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.min.js",
+        "ok": true,
+        "ms": 6030
+       }
+      ]
+     },
+     "pptx": {
+      "ok": true,
+      "source": "https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js",
+      "ms": 231,
+      "attempts": [
+       {
+        "url": "vendor/pptxgenjs/pptxgen.bundle-3.12.0.js?v=20261213-lib1",
+        "ok": false,
+        "ms": 21,
+        "err": "error"
+       },
+       {
+        "url": "https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js",
+        "ok": true,
+        "ms": 210
+       }
+      ]
+     }
+    },
+    "badge": {
+     "text": "로그인",
+     "state": "guest",
+     "title": "로그인 · 회원 등급"
+    },
+    "hasHB": false,
+    "supabaseType": "object",
+    "supabaseReady": true,
+    "console_errors": [
+     "Failed to load resource: net::ERR_FAILED"
+    ],
+    "verdict": {
+     "supabase_ready": true,
+     "lib_loaded": true,
+     "loader_attempts": 2,
+     "lib_source": "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.min.js",
+     "lib_ms": 6056,
+     "lib_response_end_ms": 6274,
+     "paint_count": 1,
+     "first_paint_ms": 234,
+     "last_paint_ms": 234,
+     "painted_after_lib": false,
+     "paint_minus_lib_ms": -6040,
+     "distinct_texts": [
+      "로그인"
+     ]
+    }
+   },
+   "risk": {
+    "paints": [
+     {
+      "t": 212,
+      "text": "로그인",
+      "state": "guest"
+     }
+    ],
+    "resources": [
+     {
+      "name": "vendor/supabase-js/supabase-2.120.0.min.js?v=20261213-lib1",
+      "start": 55,
+      "end": 61,
+      "dur": 6
+     },
+     {
+      "name": "js/lib-loader.js?v=20261213-lib1",
+      "start": 55,
+      "end": 68,
+      "dur": 13
+     },
+     {
+      "name": "vendor/supabase-js/supabase-2.120.0.min.js?v=20261213-lib1",
+      "start": 204,
+      "end": 216,
+      "dur": 12
+     },
+     {
+      "name": "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.min.js",
+      "start": 226,
+      "end": 6249,
+      "dur": 6023
+     }
+    ],
+    "loader": {
+     "supabase": {
+      "ok": true,
+      "source": "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.min.js",
+      "ms": 6059,
+      "attempts": [
+       {
+        "url": "vendor/supabase-js/supabase-2.120.0.min.js?v=20261213-lib1",
+        "ok": false,
+        "ms": 22,
+        "err": "error"
+       },
+       {
+        "url": "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.min.js",
+        "ok": true,
+        "ms": 6036
+       }
+      ]
+     }
+    },
+    "badge": {
+     "text": "로그인",
+     "state": "guest",
+     "title": "로그인 · 회원 등급"
+    },
+    "hasHB": false,
+    "supabaseType": "object",
+    "supabaseReady": true,
+    "console_errors": [
+     "Failed to load resource: net::ERR_FAILED"
+    ],
+    "verdict": {
+     "supabase_ready": true,
+     "lib_loaded": true,
+     "loader_attempts": 2,
+     "lib_source": "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.min.js",
+     "lib_ms": 6059,
+     "lib_response_end_ms": 6249,
+     "paint_count": 1,
+     "first_paint_ms": 212,
+     "last_paint_ms": 212,
+     "painted_after_lib": false,
+     "paint_minus_lib_ms": -6037,
+     "distinct_texts": [
+      "로그인"
+     ]
+    }
+   },
+   "jsa": {
+    "paints": [
+     {
+      "t": 314,
+      "text": "로그인",
+      "state": "guest"
+     }
+    ],
+    "resources": [
+     {
+      "name": "vendor/supabase-js/supabase-2.120.0.min.js?v=20261213-lib1",
+      "start": 14,
+      "end": 19,
+      "dur": 6
+     },
+     {
+      "name": "js/lib-loader.js?v=20261213-lib1",
+      "start": 14,
+      "end": 28,
+      "dur": 14
+     },
+     {
+      "name": "vendor/supabase-js/supabase-2.120.0.min.js?v=20261213-lib1",
+      "start": 226,
+      "end": 236,
+      "dur": 11
+     },
+     {
+      "name": "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.min.js",
+      "start": 356,
+      "end": 6378,
+      "dur": 6022
+     }
+    ],
+    "loader": {
+     "supabase": {
+      "ok": true,
+      "source": "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.min.js",
+      "ms": 6161,
+      "attempts": [
+       {
+        "url": "vendor/supabase-js/supabase-2.120.0.min.js?v=20261213-lib1",
+        "ok": false,
+        "ms": 130,
+        "err": "error"
+       },
+       {
+        "url": "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.min.js",
+        "ok": true,
+        "ms": 6031
+       }
+      ]
+     }
+    },
+    "badge": {
+     "text": "로그인",
+     "state": "guest",
+     "title": "로그인 · 회원 등급"
+    },
+    "hasHB": false,
+    "supabaseType": "object",
+    "supabaseReady": true,
+    "console_errors": [
+     "Failed to load resource: net::ERR_FAILED"
+    ],
+    "verdict": {
+     "supabase_ready": true,
+     "lib_loaded": true,
+     "loader_attempts": 2,
+     "lib_source": "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.min.js",
+     "lib_ms": 6161,
+     "lib_response_end_ms": 6378,
+     "paint_count": 1,
+     "first_paint_ms": 314,
+     "last_paint_ms": 314,
+     "painted_after_lib": false,
+     "paint_minus_lib_ms": -6064,
+     "distinct_texts": [
+      "로그인"
+     ]
+    }
+   }
+  }
+ }
+}

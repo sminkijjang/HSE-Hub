@@ -1,0 +1,259 @@
+{
+ "root": "/workspace/tmp/hse-hub-pr8-rebase",
+ "started": "2026-12-13 04:22:12",
+ "scenarios": {
+  "normal": {
+   "pc": {
+    "index": {
+     "overflow": 0,
+     "docH": 4060,
+     "tailwind": "object",
+     "bodyFont": "\"Noto Sans KR\", system-ui, sans-serif",
+     "loadedFonts": [
+      "Noto Sans KR"
+     ],
+     "header": {
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 104
+     },
+     "nav": {
+      "x": 359,
+      "y": 14,
+      "w": 431,
+      "h": 37
+     },
+     "main": {
+      "x": 80,
+      "y": 104,
+      "w": 1280,
+      "h": 3800
+     },
+     "overlaps": [],
+     "overlapCount": 0,
+     "console_errors": [
+      "Failed to load resource: the server responded with a status of 404 (File not found)"
+     ]
+    },
+    "edu": {
+     "overflow": 0,
+     "docH": 7621,
+     "tailwind": "object",
+     "bodyFont": "\"Noto Sans KR\", system-ui, sans-serif",
+     "loadedFonts": [
+      "Noto Sans KR"
+     ],
+     "header": {
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 98
+     },
+     "nav": {
+      "x": 359,
+      "y": 14,
+      "w": 431,
+      "h": 37
+     },
+     "main": {
+      "x": 80,
+      "y": 98,
+      "w": 1280,
+      "h": 7376
+     },
+     "overlaps": [],
+     "overlapCount": 0,
+     "console_errors": []
+    },
+    "risk": {
+     "overflow": 0,
+     "docH": 1562,
+     "tailwind": "object",
+     "bodyFont": "\"Noto Sans KR\", system-ui, sans-serif",
+     "loadedFonts": [
+      "Noto Sans KR"
+     ],
+     "header": {
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 98
+     },
+     "nav": {
+      "x": 359,
+      "y": 14,
+      "w": 431,
+      "h": 37
+     },
+     "main": {
+      "x": 80,
+      "y": 98,
+      "w": 1280,
+      "h": 1321
+     },
+     "overlaps": [],
+     "overlapCount": 0,
+     "console_errors": []
+    },
+    "jsa": {
+     "overflow": 0,
+     "docH": 1623,
+     "tailwind": "object",
+     "bodyFont": "\"Noto Sans KR\", system-ui, sans-serif",
+     "loadedFonts": [
+      "Noto Sans KR"
+     ],
+     "header": {
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 98
+     },
+     "nav": {
+      "x": 359,
+      "y": 14,
+      "w": 431,
+      "h": 37
+     },
+     "main": {
+      "x": 80,
+      "y": 98,
+      "w": 1280,
+      "h": 1382
+     },
+     "overlaps": [],
+     "overlapCount": 0,
+     "console_errors": []
+    }
+   },
+   "mobile": {
+    "index": {
+     "overflow": 0,
+     "docH": 7346,
+     "tailwind": "object",
+     "bodyFont": "\"Noto Sans KR\", system-ui, sans-serif",
+     "loadedFonts": [
+      "Noto Sans KR"
+     ],
+     "header": {
+      "x": 0,
+      "y": 0,
+      "w": 390,
+      "h": 142
+     },
+     "nav": null,
+     "main": {
+      "x": 0,
+      "y": 142,
+      "w": 390,
+      "h": 6942
+     },
+     "overlaps": [
+      {
+       "a": "기후에너지환경부가 12월 9일 제5차 국가기",
+       "b": "HSE AI",
+       "ratio": 0.56
+      }
+     ],
+     "overlapCount": 1,
+     "console_errors": [
+      "Failed to load resource: the server responded with a status of 404 (File not found)"
+     ]
+    },
+    "edu": {
+     "overflow": 0,
+     "docH": 19231,
+     "tailwind": "object",
+     "bodyFont": "\"Noto Sans KR\", system-ui, sans-serif",
+     "loadedFonts": [
+      "Noto Sans KR"
+     ],
+     "header": {
+      "x": 0,
+      "y": 0,
+      "w": 390,
+      "h": 104
+     },
+     "nav": null,
+     "main": {
+      "x": 0,
+      "y": 104,
+      "w": 390,
+      "h": 18871
+     },
+     "overlaps": [
+      {
+       "a": "공통 8교시 + 작업별 전문 8교시 = 16",
+       "b": "15슬라이드",
+       "ratio": 1
+      }
+     ],
+     "overlapCount": 1,
+     "console_errors": []
+    },
+    "risk": {
+     "overflow": 0,
+     "docH": 2666,
+     "tailwind": "object",
+     "bodyFont": "\"Noto Sans KR\", system-ui, sans-serif",
+     "loadedFonts": [
+      "Noto Sans KR"
+     ],
+     "header": {
+      "x": 0,
+      "y": 0,
+      "w": 390,
+      "h": 104
+     },
+     "nav": null,
+     "main": {
+      "x": 0,
+      "y": 104,
+      "w": 390,
+      "h": 2306
+     },
+     "overlaps": [
+      {
+       "a": "법적 근거 → 이론 → 전문용어 → 현장 사",
+       "b": "11필드 법령 근거 카드",
+       "ratio": 0.47
+      },
+      {
+       "a": "11필드 법령 근거 카드",
+       "b": "실습·퀴즈 해설",
+       "ratio": 1
+      }
+     ],
+     "overlapCount": 2,
+     "console_errors": []
+    },
+    "jsa": {
+     "overflow": 0,
+     "docH": 2498,
+     "tailwind": "object",
+     "bodyFont": "\"Noto Sans KR\", system-ui, sans-serif",
+     "loadedFonts": [
+      "Noto Sans KR"
+     ],
+     "header": {
+      "x": 0,
+      "y": 0,
+      "w": 390,
+      "h": 104
+     },
+     "nav": null,
+     "main": {
+      "x": 0,
+      "y": 104,
+      "w": 390,
+      "h": 2157
+     },
+     "overlaps": [],
+     "overlapCount": 0,
+     "console_errors": []
+    }
+   }
+  }
+ }
+}
