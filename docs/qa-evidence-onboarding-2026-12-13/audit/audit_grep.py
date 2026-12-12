@@ -186,7 +186,7 @@ def main():
     total_bad = sum(len(g['unexpected_citations']) for g in groups)
     total_ph = sum(len(v) for v in ph.values())
     res = {
-        'generated_at': '2026-12-13', 'rev': 'rev.5',
+        'generated_at': '2026-12-13', 'rev': 'rev.6',
         'scope': ['data/edu/common.json hire8.modules[0] 15장', 'js/edu-svg.js onb-* 3종',
                   'assets/edu/svg/onb-*.svg 3장', 'PPTX 17장 본문+노트', '문서 3종(조문·표현만)'],
         'excluded_scope': EXCLUDED_SCOPE,

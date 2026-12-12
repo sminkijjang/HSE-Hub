@@ -1,7 +1,7 @@
-# 검증 증거 — 채용 시 교육 제1교시 시범 교안 (rev.5, 2026-12-13)
+# 검증 증거 — 채용 시 교육 제1교시 시범 교안 (rev.6, 2026-12-13)
 
-이 폴더의 파일은 모두 2026-12-13 rev.5 시점의 실제 렌더·측정 결과입니다. 파일 수·크기·SHA-256은 `MANIFEST.json`에 있습니다(`MANIFEST.json` 자신은 목록에서 제외).
-기준 커밋: `dd22a06` (최신 `main` `19a4234` 위로 rebase한 `feat/edu-onboarding-pilot`).
+이 폴더의 파일은 모두 2026-12-13 rev.6 시점의 실제 렌더·측정 결과입니다. rev.6은 7·10·11·12장 비상정지·장갑 안전 문구를 교정하고, 옛 AI 사진 캡처 6장과 미채택 후보 미리보기 3장을 이 폴더에서 제거했습니다. 파일 수·크기·SHA-256은 `MANIFEST.json`에 있습니다(`MANIFEST.json` 자신은 목록에서 제외).
+기준 커밋: rev.6 커밋(최신 `main` `19a4234` 위로 rebase한 `feat/edu-onboarding-pilot`). 코드·데이터 커밋 해시는 보고서 §5.2에 있습니다.
 
 ## web/
 Playwright(1440×900 `pc_*`, 390×844 `mobile_*`)로 15슬라이드 전부를 렌더한 화면.
@@ -40,10 +40,11 @@ LibreOffice 26.2 + Noto Sans CJK KR 매핑으로 PDF 변환 후 140dpi로 뽑은
 ## caption/
 - `diagram_label_{pc|mobile}_s{04|07|12}.png` — 새 SVG 도해가 들어간 장의 이미지 영역 캡처(rev.5)
 - `diagram_caption_measure.json` — 그 장들의 캡션 문구·높이·잘림 측정값(rev.5)
-- `before_ai_{pc|mobile}_s{04|07|12}.png` — 교체 전(AI 사진) 화면 캡처(비교용)
 - `se320_before_clamp.png` / `se320_after.png` — 320px 폭 자막 2줄 클램프 결함과 수정 후 화면
 - `mobile_long_before_clamp.png` / `mobile_long_after.png` — 4줄 문장 강제 시험(수정 전 39px/79px 잘림, 수정 후 전체 표시)
 - `caption_measure.json` — 390px·1440px 슬라이드별 자막 높이·잘림 120회 측정 원자료
+- rev.6에서 교체 전(AI 사진) 화면 캡처 6장(`before_ai_*`)을 제거했습니다 — AI 이미지가 저장소 병합 대상에 남지 않게 하기 위함입니다.
 
 ## photo-candidates/
-국내 공공사진 후보 12건의 기계 판독 목록(`photo_candidates.json`)과 미리보기 3장. rev.5에서 해상도(실측/표기/미측정)와 장면·부적합 사유를 실측 기준으로 정정했습니다. 후보는 사용하지 않았습니다.
+국내 공공사진 후보 12건의 기계 판독 목록(`photo_candidates.json`). rev.5에서 해상도(실측/표기/미측정)와 장면·부적합 사유를 실측 기준으로 정정했습니다. 후보는 사용하지 않았습니다.
+rev.6에서 미리보기 3장(`ebs_*.jpg`, `hanmi_factory_*.jpg`)을 제거했습니다 — 미채택 제3자 사진이 저장소 병합 대상에 남지 않게 하기 위함이며, 목록의 `preview_removed`에 옛 파일명을 기록했습니다.
