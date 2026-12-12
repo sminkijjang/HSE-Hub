@@ -11,7 +11,7 @@ node tests/jsa-pdf.test.mjs
   Playwright 로 Chromium 을 열어 검사합니다. 별도 서버를 미리 띄울 필요가 없습니다.
 - 결과는 `PASS/FAIL` 목록과 마지막 줄 `N/N passed` 로 출력되며, 하나라도 실패하면 **exit code 1** 입니다.
   (전체 170개 확인 항목 / 23개 묶음)
-- 일부 묶음만 돌리려면 `JSA_PDF_TEST_ONLY=18,19` 처럼 묶음 번호를 줍니다(CI·디버깅용).
+- 일부 묶음만 돌리려면 `JSA_PDF_TEST_ONLY=18,19` 처럼 묶음 번호를 줍니다(디버깅용).
 
 ## 준비물
 
@@ -31,9 +31,9 @@ node tests/jsa-pdf.test.mjs
 
 - `PLAYWRIGHT_CORE` 를 주지 않으면 `import('playwright-core')` 로 해석합니다(저장소 밖 `node_modules` 사용 시 `NODE_PATH` 등으로 해석되게).
 - `PW_EXE` 를 주지 않으면 Playwright 기본 브라우저 경로를 씁니다.
-- 최소 구성 Linux(라이브러리가 없는 CI 이미지)에서 `error while loading shared libraries: libnspr4.so` 가 나면
+- 최소 구성 Linux(라이브러리가 없는 컨테이너)에서 `error while loading shared libraries: libnspr4.so` 가 나면
   NSS/NSPR 등 Chromium 의존 라이브러리 디렉터리를 `LD_LIBRARY_PATH` 로 넘겨 주세요.
-  GitHub Actions 에서는 `npx playwright install --with-deps chromium` 이 이 라이브러리까지 설치합니다.
+  GitHub Actions 같은 환경에서는 `npx playwright install --with-deps chromium` 이 이 라이브러리까지 설치합니다.
 
 ## 픽스처 출처 (`tests/fixtures/`)
 
@@ -78,9 +78,52 @@ node tests/jsa-pdf.test.mjs
 
 ## CI
 
-`.github/workflows/jsa-pdf-test.yml` 이 이 브랜치(`fix/ios-jsa-pdf-print`)에 푸시·PR 할 때 위 테스트를 그대로 돌립니다.
-워크플로우는 `playwright` 패키지(Chromium 포함)를 설치한 뒤 `PLAYWRIGHT_CORE` 만 지정해 실행하므로
-외부 CDN 은 테스트가 쓰는 jsDelivr(ExcelJS·SheetJS·fflate) 뿐입니다.
+**현재 자동 실행은 없습니다.** 원격 저장소 `sminkijjang/HSE-Hub` 에 GitHub Actions 워크플로우가 **등록되어 있지 않습니다**
+(2026-12-12 확인: `GET /repos/sminkijjang/HSE-Hub/actions/workflows` → `total_count: 0`).
+그래서 이 브랜치에 푸시하거나 PR 을 열어도 위 테스트가 자동으로 돌지 않고, **로컬에서 직접 실행**해 결과를 확인합니다.
+
+```bash
+node tests/jsa-pdf.test.mjs      # → 170/170 passed (23묶음), 실패 시 exit 1
+```
+
+자동화를 켜려면 둘 중 하나가 필요합니다.
+
+1. 저장소에 `workflows` 쓰기 권한이 있는 GitHub App(또는 PAT)으로 푸시 — 현재 연결된 GitHub App 에는 이 권한이 없어
+   워크플로우 파일이 포함된 푸시가 거절됩니다.
+2. GitHub 웹에서 `.github/workflows/jsa-pdf-test.yml` 을 직접 추가.
+
+<details>
+<summary>등록하지 않은 워크플로우 내용(참고용)</summary>
+
+```yaml
+name: JSA PDF 테스트
+on:
+  push:
+    branches: [fix/ios-jsa-pdf-print]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  jsa-pdf:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: |
+          npm init -y > /dev/null
+          npm i --no-audit --no-fund --no-save playwright@1.49.1
+          npx playwright install --with-deps chromium
+      - env:
+          PLAYWRIGHT_CORE: ${{ github.workspace }}/node_modules/playwright-core/index.mjs
+        run: node tests/jsa-pdf.test.mjs
+```
+
+저장소에는 의존성을 넣지 않고 작업 폴더에만 설치하며, 외부 CDN 은 테스트가 쓰는 jsDelivr(ExcelJS·SheetJS·fflate) 뿐입니다.
+
+</details>
 
 ## 참고
 

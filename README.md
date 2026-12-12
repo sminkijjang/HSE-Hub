@@ -380,7 +380,7 @@ JSA_PDF_TEST_ONLY=18,19 node tests/jsa-pdf.test.mjs   # 일부 묶음만 실행
 (손으로 작성한 최소 OOXML, 실제 회사·개인 정보 없음, 외부에서 받은 파일 아님). 표식 문자열은 각각
 `HSE-JSA-2026-001`(xlsx 판독)·`DOCX MARKER`(docx 판독)이며, 자세한 내용은 `tests/README.md` 표에 있습니다.
 
-**CI** — `.github/workflows/jsa-pdf-test.yml` 이 `fix/ios-jsa-pdf-print` 푸시·PR 에서 위 테스트를 실행합니다.
+**CI** — **아직 자동 실행되지 않습니다.** 원격 저장소에 GitHub Actions 워크플로우가 등록되어 있지 않아(`GET /repos/sminkijjang/HSE-Hub/actions/workflows` → 0건, 2026-12-12 확인) 푸시·PR 로 위 테스트가 돌지 않습니다. 위 명령으로 **로컬에서 직접 실행**해 확인하며(로컬 2회 연속 `170/170` 통과), 자동화를 켜는 방법은 [`tests/README.md`](tests/README.md) 의 「CI」 절에 적어 두었습니다.
 
 ## SEO 설정
 
