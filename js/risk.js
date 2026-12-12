@@ -1,0 +1,1691 @@
+/* ============================================================
+   HSE Insight Hub — 위험성평가 아카데미 (js/risk.js)  ·  3단계
+   ------------------------------------------------------------
+   · 4개 과정(A~D) · 20개 모듈 카탈로그와 대시보드
+   · A-02 시범 모듈 학습 화면 — 명세서 4장의 10개 항목
+     ① 교육목표 ② 사전지식 ③ 법적 근거(11필드) ④ 상세 이론·슬라이드
+     ⑤ 전문용어 ⑥ 현장 사례(9필드) ⑦ 도면·시각자료 ⑧ 실습 12상황 판정
+     ⑨ 퀴즈 12문항·해설 ⑩ 현장 적용 체크리스트
+   · 이러닝 슬라이드 플레이어: 기존 LMS(js/edu.js)의 규약(kind/board/narration)을
+     그대로 따르고, 음성은 /api/edu-tts 를 재사용한다. 순차 등장은 js/edu-reveal.js.
+   · 진도: localStorage + 로그인 시 hse_edu_progress · risk_learning_state · risk_attempts
+   ============================================================ */
+(function () {
+  'use strict';
+
+  var SUPABASE_URL = 'https://brvimcswnwizbmipukpe.supabase.co';
+  var SUPABASE_KEY = 'sb_publishable_dt_CFcIjLcnSr5mnChZeRQ_lXGqrBHe';
+  var LS_KEY = 'hsehub.risk.v1';
+  var DATA = 'data/risk/';
+  var TTS_API = '/api/edu-tts';
+  var TTS_SILENT = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAESsAABErAAABAAgAZGF0YQAAAAA=';
+
+  var state = {
+    store: null,
+    cat: null,
+    legal: null,
+    mod: null,          // 현재 열어 둔 모듈 JSON
+    modId: null,
+    view: 'home',
+    filterLvl: 'all',
+    legalQ: '',
+    legalLvl: 'all',
+    practice: {},       // { 'A-02': { 1:'위반', ... } }
+    quiz: {},           // { 'A-02': { answers:{}, submitted:false } }
+    player: { open: false, slides: [], slide: 0, watched: {} },
+    tts: { on: false, auto: false, autoNext: true, rate: 1, voice: 'hyunsu', engine: 'audio', playId: 0, audio: null, queue: [], idx: 0, blobs: {}, unlocked: false, unlocking: false, silentAt: 0, started: false },
+    reveal: null,
+    sb: null,
+    session: null,
+    serverReady: null
+  };
+
+  var $ = function (id) { return document.getElementById(id); };
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function hhmm(min) {
+    min = Number(min || 0);
+    var h = Math.floor(min / 60), m = min % 60;
+    return h + '시간' + (m ? ' ' + pad(m) + '분' : ' 00분');
+  }
+  function toast(msg, kind) {
+    var w = $('toastWrap'); if (!w) return;
+    var d = document.createElement('div');
+    d.className = 'toast ' + (kind || '');
+    d.textContent = msg;
+    w.appendChild(d);
+    setTimeout(function () { d.style.opacity = '0'; d.style.transition = 'opacity .3s'; }, 2600);
+    setTimeout(function () { if (d.parentNode) d.parentNode.removeChild(d); }, 3000);
+  }
+
+  /* ---------------- 저장소(localStorage) ---------------- */
+  function blankStore() { return { v: 1, modules: {}, settings: { voice: 'hyunsu', rate: 1, autoNext: true } }; }
+  function loadStore() {
+    var s = null;
+    try { var raw = localStorage.getItem(LS_KEY); if (raw) s = JSON.parse(raw); } catch (e) { }
+    if (!s || typeof s !== 'object') s = blankStore();
+    if (!s.modules) s.modules = {};
+    if (!s.settings) s.settings = { voice: 'hyunsu', rate: 1, autoNext: true };
+    if (['sunhi', 'injoon', 'hyunsu'].indexOf(String(s.settings.voice)) < 0) s.settings.voice = 'hyunsu';
+    state.store = s;
+    state.tts.voice = s.settings.voice;
+    state.tts.rate = [1, 1.25, 1.5, 1.75].indexOf(Number(s.settings.rate)) >= 0 ? Number(s.settings.rate) : 1;
+    state.tts.autoNext = s.settings.autoNext !== false;
+  }
+  function saveStore() {
+    state.store.settings = { voice: state.tts.voice, rate: state.tts.rate, autoNext: state.tts.autoNext };
+    try { localStorage.setItem(LS_KEY, JSON.stringify(state.store)); } catch (e) { }
+  }
+  function modStore(id) {
+    id = String(id || '').toUpperCase();
+    if (!state.store.modules[id]) state.store.modules[id] = { last: 1, watched: {}, done: false, quizScore: null, practice: {}, checklist: [] };
+    var m = state.store.modules[id];
+    if (!m.watched) m.watched = {};
+    if (!m.practice) m.practice = {};
+    if (!Array.isArray(m.checklist)) m.checklist = [];
+    return m;
+  }
+  function modDone(id) { var m = state.store.modules[String(id || '').toUpperCase()]; return !!(m && m.done); }
+
+  /* ---------------- Supabase (기존 LMS와 같은 테이블 재사용) ---------------- */
+  function initSupabase() {
+    if (!window.supabase || !window.supabase.createClient) { setStorageBadge('local'); return; }
+    try {
+      state.sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
+        auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' }
+      });
+      state.sb.auth.getSession().then(function (r) {
+        state.session = (r && r.data && r.data.session) || null;
+        if (state.session) { setStorageBadge('checking'); pullServer(); } else setStorageBadge('local');
+      }).catch(function () { setStorageBadge('local'); });
+    } catch (e) { state.sb = null; setStorageBadge('local'); }
+  }
+  function setStorageBadge(mode) {
+    var txt = $('storageText'), dot = $('storageDot'); if (!txt) return;
+    if (mode === 'local') { txt.textContent = '진도는 이 브라우저에 저장됩니다 (로그인 없이 이용 가능)'; if (dot) dot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-400'; }
+    else if (mode === 'checking') { txt.textContent = '로그인 확인 중…'; if (dot) dot.className = 'w-1.5 h-1.5 rounded-full bg-amber-400'; }
+    else if (mode === 'server') { txt.textContent = '로그인됨 · 진도를 서버에 저장합니다'; if (dot) dot.className = 'w-1.5 h-1.5 rounded-full bg-sky-400'; }
+    else { txt.textContent = '로그인됨 · 서버 테이블 준비 전이라 브라우저에 저장합니다'; if (dot) dot.className = 'w-1.5 h-1.5 rounded-full bg-amber-400'; }
+  }
+  function pullServer() {
+    if (!state.sb || !state.session) return;
+    state.sb.from('hse_edu_progress').select('course_id,module_id,quiz_score,completed_at').then(function (r) {
+      if (r.error) { state.serverReady = false; setStorageBadge('noserver'); return; }
+      state.serverReady = true; setStorageBadge('server');
+      (r.data || []).forEach(function (row) {
+        var mid = /^risk-[a-d](\d{2})$/.exec(String(row.module_id || ''));
+        if (!mid) return;
+        var id = String(row.course_id || '').replace('risk-', '').toUpperCase() + '-' + mid[1];
+        var ms = modStore(id);
+        if (!ms.done) { ms.done = true; ms.quizScore = row.quiz_score; }
+      });
+      saveStore(); render();
+    }).catch(function () { state.serverReady = false; setStorageBadge('noserver'); });
+    state.sb.from('risk_learning_state').select('module_id,last_lesson_no,content_version,updated_at').then(function (r) {
+      if (r.error || !r.data) return;
+      r.data.forEach(function (row) {
+        var id = moduleIdFromRow(row.module_id);
+        if (!id) return;
+        var ms = modStore(id);
+        ms.last = Math.max(1, Number(row.last_lesson_no) || 1);
+      });
+      saveStore();
+    }).catch(function () { });
+  }
+  function moduleIdFromRow(mid) {
+    var m = /^risk-([a-d])(\d{2})$/.exec(String(mid || ''));
+    return m ? (m[1].toUpperCase() + '-' + m[2]) : null;
+  }
+  function rowId(id) {
+    var m = /^([A-D])-(\d{2})$/.exec(String(id || '').toUpperCase());
+    return m ? ('risk-' + m[1].toLowerCase() + m[2]) : null;
+  }
+  function pushLearningState(id, lessonNo) {
+    if (!state.sb || !state.session || state.serverReady === false) return;
+    var rid = rowId(id); if (!rid) return;
+    state.sb.from('risk_learning_state').upsert({
+      user_id: state.session.user.id, module_id: rid, last_lesson_no: lessonNo,
+      content_version: (state.mod && state.mod.version) || '1.0.0'
+    }, { onConflict: 'user_id,module_id' }).then(function (r) {
+      if (r && r.error) { state.serverReady = false; setStorageBadge('noserver'); }
+    }).catch(function () { });
+  }
+  function pushProgress(id, score) {
+    if (!state.sb || !state.session || state.serverReady === false) return;
+    var rid = rowId(id); if (!rid) return;
+    var courseId = 'risk-' + rid.charAt(5);
+    state.sb.from('hse_edu_progress').upsert({
+      user_id: state.session.user.id, course_id: courseId, module_id: rid, quiz_score: score
+    }, { onConflict: 'user_id,module_id' }).then(function (r) {
+      if (r && r.error) { state.serverReady = false; setStorageBadge('noserver'); }
+    }).catch(function () { });
+  }
+  function pushAttempt(id, score, max, passed, answers) {
+    if (!state.sb || !state.session || state.serverReady === false) return;
+    state.sb.from('risk_attempts').insert({
+      user_id: state.session.user.id, module_id: String(id).toUpperCase(), score: score, max_score: max,
+      passed: !!passed, answers: answers || {}, content_version: (state.mod && state.mod.version) || '1.0.0'
+    }).then(function (r) {
+      if (r && r.error) { /* 테이블 미적용이면 조용히 로컬 저장만 */ }
+    }).catch(function () { });
+  }
+
+  /* ---------------- 데이터 로드 ---------------- */
+  function fetchJson(path) {
+    return fetch(path, { cache: 'no-cache' }).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    });
+  }
+  function loadCatalog() {
+    return fetchJson(DATA + 'catalog-risk.json').then(function (j) { state.cat = j; });
+  }
+  function loadLegal() {
+    return fetchJson(DATA + 'legal-references.json').then(function (j) { state.legal = j; });
+  }
+  function findCourse(id) {
+    var cs = (state.cat && state.cat.courses) || [];
+    for (var i = 0; i < cs.length; i++) if (cs[i].id === id) return cs[i];
+    return null;
+  }
+  function allModules() {
+    var out = [];
+    ((state.cat && state.cat.courses) || []).forEach(function (c) {
+      (c.modules || []).forEach(function (m) { out.push({ course: c, m: m }); });
+    });
+    return out;
+  }
+  function findModule(id) {
+    var list = allModules();
+    for (var i = 0; i < list.length; i++) if (String(list[i].m.id).toUpperCase() === String(id).toUpperCase()) return list[i];
+    return null;
+  }
+  function loadModule(id) {
+    var found = findModule(id);
+    if (!found) return Promise.reject(new Error('module_not_found'));
+    if (state.mod && state.modId === String(id).toUpperCase()) return Promise.resolve(state.mod);
+    return fetchJson(found.m.file).then(function (j) { state.mod = j; state.modId = String(id).toUpperCase(); return j; });
+  }
+  function levelLabel(l) { return ({ Basic: '기초', Practitioner: '실무', Advanced: '전문' })[l] || l; }
+  function levelTone(l) {
+    return ({ Basic: 'bg-emerald-50 text-emerald-700 border-emerald-200', Practitioner: 'bg-sky-50 text-sky-700 border-sky-200', Advanced: 'bg-violet-50 text-violet-700 border-violet-200' })[l] || 'bg-slate-100 text-slate-600 border-slate-200';
+  }
+
+  /* ---------------- 라우팅 ---------------- */
+  function go(h) { if (location.hash === h) route(); else location.hash = h; }
+  function route() {
+    var h = String(location.hash || '').replace(/^#/, '');
+    closePlayer(true);
+    if (h === '' || h === '/' || h === '/home') { state.view = 'home'; showView('viewHome'); renderHome(); window.scrollTo(0, 0); return; }
+    var m;
+    if ((m = /^\/course\/([\w-]+)$/.exec(h))) { state.view = 'course'; showView('viewCourse'); renderCourse(m[1]); window.scrollTo(0, 0); return; }
+    if ((m = /^\/legal$/.exec(h))) { state.view = 'legal'; showView('viewLegal'); renderLegal(); window.scrollTo(0, 0); return; }
+    if ((m = /^\/learn\/([\w-]+)(?:\/(\d+))?$/.exec(h))) {
+      state.view = 'module'; showView('viewModule');
+      openModuleLearn(m[1], m[2] ? parseInt(m[2], 10) - 1 : null);
+      return;
+    }
+    if ((m = /^\/module\/([\w-]+)$/.exec(h))) { state.view = 'module'; showView('viewModule'); renderModule(m[1].toUpperCase()); return; }
+    state.view = 'home'; showView('viewHome'); renderHome();
+  }
+  function showView(id) {
+    ['viewHome', 'viewCourse', 'viewModule', 'viewLegal'].forEach(function (v) {
+      var el = $(v); if (el) el.classList.toggle('hidden', v !== id);
+    });
+  }
+
+  /* ---------------- 대시보드 ---------------- */
+  function courseProgress(c) {
+    var total = (c.modules || []).length, done = 0;
+    (c.modules || []).forEach(function (m) { if (modDone(m.id)) done++; });
+    return { total: total, done: done, pct: total ? Math.round(done / total * 100) : 0 };
+  }
+  function filteredCourses() {
+    var cs = (state.cat && state.cat.courses) || [];
+    if (state.filterLvl === 'all') return cs;
+    return cs.filter(function (c) {
+      if (c.level === state.filterLvl) return true;
+      return (c.modules || []).some(function (m) { return (m.level || []).indexOf(state.filterLvl) >= 0; });
+    });
+  }
+  function renderHome() {
+    if (!state.cat) {
+      $('courseGrid').innerHTML = '<div class="card p-5 text-[13px] text-slate-500">과정 목록을 불러오는 중입니다…</div>';
+      return;
+    }
+    var t = state.cat.totals || {};
+    var st = $('homeStats');
+    if (st) {
+      var kpis = [
+        { k: '과정', v: (state.cat.courses || []).length + '개' },
+        { k: '모듈', v: (t.modules || 0) + '개' },
+        { k: '전체 시간', v: t.hours_label || '22시간 30분' },
+        { k: '기본 트랙', v: t.basic_track_label || '15시간 20분' }
+      ];
+      st.innerHTML = kpis.map(function (x) {
+        return '<div class="kpi"><span class="v mono">' + esc(x.v) + '</span><span class="k">' + esc(x.k) + '</span></div>';
+      }).join('');
+    }
+    var levels = [{ id: 'all', label: '전체' }].concat((state.cat.levels || []).map(function (l) {
+      return { id: l.id, label: l.label + ' · ' + l.id };
+    }));
+    $('levelChips').innerHTML = levels.map(function (l) {
+      return '<button type="button" class="lvl-btn' + (state.filterLvl === l.id ? ' on' : '') + '" data-lvl="' + esc(l.id) + '">' + esc(l.label) + '</button>';
+    }).join('');
+    Array.prototype.forEach.call($('levelChips').querySelectorAll('[data-lvl]'), function (b) {
+      b.onclick = function () { state.filterLvl = b.getAttribute('data-lvl'); renderHome(); };
+    });
+
+    var cs = filteredCourses();
+    var modCount = 0;
+    cs.forEach(function (c) { modCount += (c.modules || []).length; });
+    $('shownCount').textContent = cs.length;
+    $('shownModules').textContent = modCount;
+
+    $('courseGrid').innerHTML = cs.map(function (c) {
+      var p = courseProgress(c);
+      var tones = { A: '#0EA5E9', B: '#10B981', C: '#8B5CF6', D: '#F59E0B' };
+      return '<article class="card course-card p-4 sm:p-5">' +
+        '<span class="bar" style="background:' + (tones[c.code] || '#0F172A') + '"></span>' +
+        '<div class="flex items-start justify-between gap-2">' +
+        '<div class="min-w-0">' +
+        '<p class="text-[11px] font-black tracking-wider text-slate-400">COURSE ' + esc(c.code) + '</p>' +
+        '<h3 class="text-[15px] font-black text-navy-900 leading-snug mt-0.5">' + esc(c.title) + '</h3>' +
+        '<p class="text-[11.5px] text-slate-500 mt-0.5">' + esc(c.subtitle || '') + '</p>' +
+        '</div>' +
+        '<span class="chip border ' + levelTone(c.level) + '">' + esc(levelLabel(c.level)) + '</span>' +
+        '</div>' +
+        '<p class="mt-2 text-[12px] leading-relaxed text-slate-600">' + esc(c.summary || '') + '</p>' +
+        (c.review_note ? '<p class="mt-2 text-[11px] font-bold text-violet-700 bg-violet-50 border border-violet-200 rounded-lg px-2.5 py-1.5">' + esc(c.review_note) + '</p>' : '') +
+        '<div class="mt-2.5 flex flex-wrap gap-1.5 text-[10.5px]">' +
+        '<span class="chip bg-slate-100 text-slate-600 border border-slate-200">' + (c.modules || []).length + '모듈</span>' +
+        '<span class="chip bg-slate-100 text-slate-600 border border-slate-200">' + esc(c.hours_label || hhmm(c.minutes)) + '</span>' +
+        '<span class="chip bg-slate-100 text-slate-600 border border-slate-200">' + esc(c.audience || '') + '</span>' +
+        '</div>' +
+        '<div class="mt-3 flex items-center gap-2">' +
+        '<div class="prog flex-1"><span style="width:' + p.pct + '%"></span></div>' +
+        '<span class="text-[11px] font-bold text-slate-500 mono">' + p.done + '/' + p.total + '</span>' +
+        '</div>' +
+        '<div class="mt-3 flex flex-wrap gap-1.5">' +
+        '<a href="#/course/' + esc(c.id) + '" class="btn btn-dark">' + (p.done ? '이어서 학습' : '과정 보기') + '</a>' +
+        '<a href="edu.html#/learn/pro-risk/1" class="btn btn-line" title="안전보건교육 LMS의 기존 전문화교육 pro-risk 4교시">기존 pro-risk 연결 ↗</a>' +
+        '</div>' +
+        '</article>';
+    }).join('');
+
+    renderResume();
+  }
+  function renderResume() {
+    var box = $('resumeBox'); if (!box) return;
+    var list = allModules().filter(function (x) { return modDone(x.m.id) || (state.store.modules[x.m.id] && state.store.modules[x.m.id].last > 1); });
+    if (!list.length) { box.classList.add('hidden'); box.innerHTML = ''; return; }
+    var x = list[0], ms = state.store.modules[x.m.id];
+    box.classList.remove('hidden');
+    box.innerHTML = '<div class="card p-3.5 sm:p-4 border-amber-300 bg-amber-50/60">' +
+      '<div class="flex flex-wrap items-center gap-2">' +
+      '<span class="chip bg-amber-500 text-white border border-amber-500">이어서 학습</span>' +
+      '<span class="text-[13px] font-black text-navy-900">' + esc(x.m.id) + ' · ' + esc(x.m.title) + '</span>' +
+      '<span class="text-[11px] text-slate-500">' + (modDone(x.m.id) ? '이수 완료 · 복습' : ('슬라이드 ' + (ms.last || 1) + '부터')) + '</span>' +
+      '<a href="#/learn/' + esc(x.m.id) + '/' + (ms.last || 1) + '" class="btn btn-amber ml-auto">' + (modDone(x.m.id) ? '복습하기' : '이어보기') + '</a>' +
+      '<a href="#/module/' + esc(x.m.id) + '" class="btn btn-line">학습 화면</a>' +
+      '</div></div>';
+  }
+
+  /* ---------------- 과정 상세 ---------------- */
+  function renderCourse(cid) {
+    var c = findCourse(cid);
+    if (!c) { $('courseHead').innerHTML = '<div class="card p-5 text-[13px] text-rose-600">과정을 찾을 수 없습니다.</div>'; $('courseModules').innerHTML = ''; return; }
+    var p = courseProgress(c);
+    $('courseHead').innerHTML = '<div class="card p-4 sm:p-6">' +
+      '<div class="flex flex-wrap items-center gap-2">' +
+      '<span class="chip bg-navy-900 text-amber-300 border border-navy-900">COURSE ' + esc(c.code) + '</span>' +
+      '<span class="chip border ' + levelTone(c.level) + '">' + esc(levelLabel(c.level)) + ' · ' + esc(c.level) + '</span>' +
+      '<span class="chip bg-slate-100 text-slate-600 border border-slate-200">' + esc(c.hours_label || hhmm(c.minutes)) + '</span>' +
+      '<span class="chip bg-slate-100 text-slate-600 border border-slate-200">' + (c.modules || []).length + '개 모듈</span>' +
+      '</div>' +
+      '<h1 class="mt-2 text-lg sm:text-xl font-black text-navy-900">' + esc(c.title) + '</h1>' +
+      '<p class="mt-1 text-[12.5px] leading-relaxed text-slate-600">' + esc(c.summary || '') + '</p>' +
+      '<div class="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11.5px]">' +
+      '<p class="text-slate-500"><b class="text-slate-700">대상</b> · ' + esc(c.audience || '') + '</p>' +
+      '<p class="text-slate-500"><b class="text-slate-700">근거</b> · ' + esc(c.legal_short || '') + '</p>' +
+      '</div>' +
+      (c.review_note ? '<p class="mt-2.5 text-[11.5px] font-bold text-violet-700 bg-violet-50 border border-violet-200 rounded-lg px-2.5 py-2">전문 검토 권장 · ' + esc(c.review_note.replace('전문 검토 권장 — ', '')) + '</p>' : '') +
+      '<div class="mt-3 flex items-center gap-2"><div class="prog flex-1"><span style="width:' + p.pct + '%"></span></div>' +
+      '<span class="text-[11.5px] font-bold text-slate-600 mono">' + p.done + ' / ' + p.total + ' 이수</span></div>' +
+      '</div>';
+
+    $('courseModules').innerHTML = '<div class="card p-4 sm:p-5">' +
+      '<div class="flex items-center justify-between gap-2 flex-wrap"><h2 class="text-[15px] font-black text-navy-900">모듈 (' + (c.modules || []).length + ')</h2>' +
+      '<span class="text-[11px] text-slate-500">A-02만 전체 학습 공개 · 나머지는 4~6단계에서 순차 제작</span></div>' +
+      '<div class="mt-3 space-y-2">' + (c.modules || []).map(function (m) {
+        var ready = !!(m.file && String(m.file).indexOf('a-02') >= 0);
+        var done = modDone(m.id);
+        var ms = state.store.modules[m.id];
+        return '<div class="mod-row' + (ready ? ' ready' : '') + '">' +
+          '<span class="mod-no">' + esc(m.id) + '</span>' +
+          '<div class="min-w-0 flex-1">' +
+          '<div class="flex flex-wrap items-center gap-1.5">' +
+          '<a href="#/module/' + esc(m.id) + '" class="text-[13px] font-black text-navy-900 hover:text-amber-700">' + esc(m.title) + '</a>' +
+          (ready ? '<span class="pill bg-amber-100 text-amber-800 border border-amber-200">학습 가능 · 시범</span>' : '<span class="pill bg-slate-100 text-slate-500 border border-slate-200">준비 중</span>') +
+          (done ? '<span class="pill bg-emerald-100 text-emerald-700 border border-emerald-200">이수</span>' : '') +
+          '</div>' +
+          '<p class="text-[11px] text-slate-500 mt-0.5">' + m.minutes + '분 · ' + (m.level || []).map(levelLabel).join('·') + ' · 산출물: ' + esc(m.deliverable || '') + '</p>' +
+          (ms && ms.last > 1 && !done ? '<p class="text-[10.5px] text-amber-700 mt-0.5">이어보기 위치 · 슬라이드 ' + ms.last + '</p>' : '') +
+          '</div>' +
+          '<div class="flex flex-col gap-1 shrink-0">' +
+          '<a href="' + (ready ? ('#/module/' + esc(m.id)) : ('#/module/' + esc(m.id))) + '" class="btn btn-line !py-1.5 !px-2.5 !text-[11px]">' + (ready ? '학습' : '안내') + '</a>' +
+          '</div></div>';
+      }).join('') + '</div></div>';
+  }
+
+  /* ---------------- 모듈 — 준비 중 ---------------- */
+  function renderPlanned(id) {
+    var f = findModule(id); if (!f) { $('moduleHead').innerHTML = ''; $('moduleBody').innerHTML = '<div class="card p-5 text-[13px] text-rose-600">모듈을 찾을 수 없습니다.</div>'; $('secNavWrap').innerHTML = ''; return; }
+    $('modBackLabel').textContent = f.course.title;
+    $('modBackLabel').parentNode.setAttribute('href', '#/course/' + f.course.id);
+    $('moduleHead').innerHTML = '<div class="card p-4 sm:p-6">' +
+      '<div class="flex flex-wrap items-center gap-2">' +
+      '<span class="chip bg-navy-900 text-amber-300 border border-navy-900">' + esc(f.m.id) + '</span>' +
+      '<span class="chip border ' + levelTone((f.m.level || ['Basic'])[0]) + '">' + esc((f.m.level || []).map(levelLabel).join(' · ')) + '</span>' +
+      '<span class="chip bg-slate-100 text-slate-600 border border-slate-200">' + f.m.minutes + '분</span>' +
+      '<span class="chip bg-slate-100 text-slate-500 border border-slate-200">준비 중</span>' +
+      '</div>' +
+      '<h1 class="mt-2 text-lg sm:text-xl font-black text-navy-900">' + esc(f.m.title) + '</h1>' +
+      '<p class="mt-1 text-[12.5px] text-slate-600">' + esc(f.course.title) + ' · ' + esc(f.m.deliverable || '') + '</p>' +
+      '</div>';
+    $('secNavWrap').innerHTML = '';
+    $('moduleBody').innerHTML = '<div class="planned">' +
+      '<p class="text-[14px] font-black text-navy-900">이 모듈은 아직 제작 전입니다</p>' +
+      '<p class="mt-1.5 text-[12.5px] leading-relaxed text-slate-600">A-02 시범 모듈을 기준으로 <b>4~6단계에서 순차 제작</b>합니다. 지금은 <a href="#/module/A-02" class="font-bold text-amber-700 underline">A-02 산업안전보건법 및 위험성평가 법적 의무</a>를 먼저 학습하실 수 있습니다.</p>' +
+      '<div class="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11.5px] text-slate-600">' +
+      '<p><b class="text-slate-800">선수 모듈</b> · ' + esc((f.m.prerequisites || []).join(', ') || '없음') + '</p>' +
+      '<p><b class="text-slate-800">산출물</b> · ' + esc(f.m.deliverable || '') + '</p>' +
+      '<p><b class="text-slate-800">과정</b> · ' + esc(f.course.title) + '</p>' +
+      '<p><b class="text-slate-800">레벨</b> · ' + esc((f.m.level || []).map(levelLabel).join(' · ')) + '</p>' +
+      '</div>' +
+      '<div class="mt-3"><a href="#/course/' + esc(f.course.id) + '" class="btn btn-line">과정으로 돌아가기</a></div>' +
+      '</div>';
+  }
+
+  /* ---------------- 모듈 — A-02 전체 학습 화면 ---------------- */
+  var SEC = [
+    { id: 'sec-obj', no: 1, t: '교육목표', s: '이 모듈을 마치면 할 수 있는 것' },
+    { id: 'sec-pre', no: 2, t: '사전지식', s: '시작 전에 알아야 할 것' },
+    { id: 'sec-law', no: 3, t: '법적 근거', s: '11필드 조문 카드' },
+    { id: 'sec-theory', no: 4, t: '상세 이론 · 슬라이드', s: '23장 강의 · 8개 이론 섹션' },
+    { id: 'sec-gloss', no: 5, t: '전문용어', s: '용어 해설' },
+    { id: 'sec-case', no: 6, t: '현장 사례', s: '9필드 사례 카드' },
+    { id: 'sec-media', no: 7, t: '도면 · 시각자료', s: '사진 · 도해' },
+    { id: 'sec-practice', no: 8, t: '실습 12상황', s: '위반/적법 판정' },
+    { id: 'sec-quiz', no: 9, t: '퀴즈 12문항', s: '해설 포함' },
+    { id: 'sec-check', no: 10, t: '체크리스트', s: '현장 적용' }
+  ];
+  function renderModule(id) {
+    id = String(id).toUpperCase();
+    var f = findModule(id);
+    if (!f) { renderPlanned(id); return; }
+    if (id !== 'A-02') { renderPlanned(id); return; }
+    loadModule(id).then(function (mod) {
+      renderModuleFull(mod, f);
+    }).catch(function () {
+      renderPlanned(id);
+    });
+  }
+  function renderModuleFull(mod, f) {
+    $('modBackLabel').textContent = f.course.title;
+    $('modBackLabel').parentNode.setAttribute('href', '#/course/' + f.course.id);
+    var ms = modStore(mod.id);
+    var practiceDone = practiceScore(mod), quizDone = quizPassed(mod);
+    $('moduleHead').innerHTML = '<div class="card p-4 sm:p-6">' +
+      '<div class="flex flex-wrap items-center gap-1.5">' +
+      '<span class="chip bg-navy-900 text-amber-300 border border-navy-900">' + esc(mod.id) + '</span>' +
+      '<span class="chip border ' + levelTone((mod.level || ['Basic'])[0]) + '">' + esc((mod.level || []).map(levelLabel).join(' · ')) + ' · ' + esc((mod.level || []).join('/')) + '</span>' +
+      '<span class="chip bg-slate-100 text-slate-600 border border-slate-200">' + mod.minutes + '분 · 슬라이드 ' + mod.slides.length + '장</span>' +
+      '<span class="chip bg-amber-50 text-amber-800 border border-amber-200">시범 모듈 전체 공개</span>' +
+      '<span class="chip bg-slate-100 text-slate-500 border border-slate-200">' + esc(mod.version) + ' · 검수 ' + esc(mod.review_status || 'draft') + '</span>' +
+      '</div>' +
+      '<h1 class="mt-2 text-lg sm:text-xl font-black text-navy-900">' + esc(mod.title) + '</h1>' +
+      '<p class="mt-1 text-[12.5px] text-slate-600 leading-relaxed">' + esc(mod.subtitle || '') + '</p>' +
+      '<div class="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-1 text-[11.5px] text-slate-500">' +
+      '<p><b class="text-slate-700">대상</b> · ' + esc(mod.audience || '') + '</p>' +
+      '<p><b class="text-slate-700">법령 기준일</b> · ' + esc(mod.legal_basis_date || '') + ' (법 ' + esc((mod.law_effective || {}).osh || '') + ' · 고시 ' + esc((mod.law_effective || {}).notice || '') + ')</p>' +
+      '<p><b class="text-slate-700">선수 모듈</b> · ' + esc((mod.prerequisite_modules || []).join(', ') || '없음') + '</p>' +
+      '<p><b class="text-slate-700">이수 기준</b> · 퀴즈 12문항 중 9문항 이상 · 실습 12상황 중 9상황 이상</p>' +
+      '</div>' +
+      '<div class="mt-3 flex flex-wrap items-center gap-2">' +
+      '<a href="#/learn/' + esc(mod.id) + '/' + (ms.last || 1) + '" class="btn btn-amber">▶ ' + (ms.last > 1 ? '슬라이드 ' + ms.last + '부터 이어보기' : '슬라이드 강의 시작') + '</a>' +
+      '<button type="button" class="btn btn-line" data-goto="sec-law">법령 근거 ' + (mod.legal_refs || []).length + '</button>' +
+      '<button type="button" class="btn btn-line" data-goto="sec-practice">실습 12</button>' +
+      '<button type="button" class="btn btn-line" data-goto="sec-quiz">퀴즈 12</button>' +
+      '<span class="ml-auto flex flex-wrap items-center gap-1.5 text-[11px]">' +
+      '<span class="pill ' + (practiceDone.passed ? 'bg-emerald-100 text-emerald-700 border border-emerald-200' : 'bg-slate-100 text-slate-600 border border-slate-200') + '">실습 ' + practiceDone.ok + '/' + practiceDone.total + '</span>' +
+      '<span class="pill ' + (quizDone ? 'bg-emerald-100 text-emerald-700 border border-emerald-200' : 'bg-slate-100 text-slate-600 border border-slate-200') + '">퀴즈 ' + (ms.quizScore == null ? '미응시' : ms.quizScore + '/12') + '</span>' +
+      (ms.done ? '<span class="pill bg-emerald-600 text-white border border-emerald-600">이수 완료</span>' : '') +
+      '</span></div>' +
+      '</div>';
+
+    $('secNavWrap').innerHTML = '<div class="inner">' + SEC.map(function (s) {
+      return '<button type="button" class="an-btn" data-goto="' + s.id + '">' + s.no + '. ' + esc(s.t) + '</button>';
+    }).join('') + '</div>';
+    Array.prototype.forEach.call(document.querySelectorAll('[data-goto]'), function (b) {
+      b.onclick = function () {
+        var el = $(b.getAttribute('data-goto'));
+        if (el) el.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      };
+    });
+
+    $('moduleBody').innerHTML =
+      secObjectives(mod) + secPrereq(mod) + secLegal(mod) + secTheory(mod) +
+      secGlossary(mod) + secCases(mod) + secMedia(mod) + secPractice(mod) + secQuiz(mod) + secChecklist(mod);
+
+    bindModuleEvents(mod);
+    bindSectionSpy();
+  }
+  function secHead(s, extra) {
+    return '<div class="flex items-start gap-2.5 mb-3">' +
+      '<span class="sec-no">' + s.no + '</span>' +
+      '<div class="min-w-0"><h2 class="sec-title">' + esc(s.t) + '</h2><p class="sec-sub">' + esc(s.s) + (extra ? ' · ' + extra : '') + '</p></div></div>';
+  }
+  function secObjectives(mod) {
+    return '<section id="sec-obj" class="sec card p-4 sm:p-5">' + secHead(SEC[0], (mod.objectives || []).length + '개') +
+      '<div class="space-y-2">' + (mod.objectives || []).map(function (g, i) {
+        return '<div class="goal"><b>' + (i + 1) + '</b><span class="text-[12.5px] leading-relaxed text-slate-700">' + esc(g) + '</span></div>';
+      }).join('') + '</div>' +
+      '<p class="mt-2.5 text-[11px] text-slate-400 leading-relaxed">모든 목표는 행동 동사로 적었습니다. 수업 후 스스로 말해 보고, 아래 실습·퀴즈에서 확인하세요.</p>' +
+      '</section>';
+  }
+  function secPrereq(mod) {
+    return '<section id="sec-pre" class="sec card p-4 sm:p-5">' + secHead(SEC[1], (mod.prereq_compact || (mod.prerequisites || [])).length + '개') +
+      '<div class="space-y-2">' + (mod.prerequisites || []).map(function (p, i) {
+        return '<div class="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50 p-2.5">' +
+          '<span class="w-5 h-5 rounded-md bg-white border border-slate-300 text-[10.5px] font-black text-slate-500 flex items-center justify-center shrink-0">' + (i + 1) + '</span>' +
+          '<span class="text-[12.5px] leading-relaxed text-slate-700">' + esc(p) + '</span></div>';
+      }).join('') + '</div>' +
+      '<div class="mt-2.5 flex flex-wrap items-center gap-1.5 text-[11px]">' +
+      '<span class="text-slate-500">선수 모듈:</span>' +
+      (mod.prerequisite_modules || []).map(function (x) { return '<a href="#/module/' + esc(x) + '" class="chip bg-slate-100 text-slate-700 border border-slate-200 hover:bg-slate-200">' + esc(x) + '</a>'; }).join('') +
+      '</div></section>';
+  }
+  function legalFieldCard(ref, open) {
+    var has = function (v) { return v != null && String(v).trim() !== ''; };
+    var body = '';
+    if (has(ref.text_full)) body += '<div class="fld-row"><div class="fld-k">조문 원문</div><div class="fld-v whitespace-pre-line">' + esc(ref.text_full) + (ref.excerpt ? ' <span class="chip bg-slate-100 text-slate-500 border border-slate-200">발췌</span>' : '') + '</div></div>';
+    if (ref.paragraphs && ref.paragraphs.length) {
+      body += '<div class="fld-row"><div class="fld-k">항별 정리</div><div class="fld-v"><ul class="space-y-1">' + ref.paragraphs.map(function (p) {
+        return '<li><b class="text-navy-900">' + esc(p.no) + '</b> ' + esc(p.text) + (p.amended ? ' <span class="text-[10.5px] text-slate-400">(' + esc(p.amended) + ')</span>' : '') + '</li>';
+      }).join('') + '</ul></div></div>';
+    }
+    if (has(ref.plain)) body += '<div class="fld-row"><div class="fld-k">쉬운 해설</div><div class="fld-v">' + esc(ref.plain) + '</div></div>';
+    if (has(ref.target)) body += '<div class="fld-row"><div class="fld-k">적용 대상</div><div class="fld-v">' + esc(ref.target) + '</div></div>';
+    if (has(ref.employer_duty)) body += '<div class="fld-row"><div class="fld-k">사업주 의무</div><div class="fld-v">' + esc(ref.employer_duty) + '</div></div>';
+    if (has(ref.worker_role)) body += '<div class="fld-row"><div class="fld-k">근로자 역할</div><div class="fld-v">' + esc(ref.worker_role) + '</div></div>';
+    if (has(ref.example)) body += '<div class="fld-row"><div class="fld-k">실무 사례</div><div class="fld-v">' + esc(ref.example) + '</div></div>';
+    if (has(ref.effective_date) || has(ref.content_since)) body += '<div class="fld-row"><div class="fld-k">시행일</div><div class="fld-v">현행 표시 ' + esc(ref.effective_date || '-') + (has(ref.content_since) ? ' · 개정 내용 적용 ' + esc(ref.content_since) : '') + '</div></div>';
+    if (has(ref.history)) body += '<div class="fld-row"><div class="fld-k">개정 이력</div><div class="fld-v">' + esc(ref.history) + '</div></div>';
+    if (has(ref.source_url)) body += '<div class="fld-row"><div class="fld-k">공식 출처</div><div class="fld-v"><a href="' + esc(ref.source_url) + '" target="_blank" rel="noopener" class="text-sky-700 underline break-all">' + esc(ref.source_url) + '</a></div></div>';
+    return '<details class="lawcard" ' + (open ? 'open' : '') + '>' +
+      '<summary><span class="chip bg-navy-900 text-amber-300 border border-navy-900 shrink-0">' + esc(ref.law_level || '조문') + '</span>' +
+      '<span class="min-w-0"><span class="block text-[12.5px] font-black text-navy-900 leading-snug">' + esc(ref.law) + ' ' + esc(ref.article) + (ref.item ? ' ' + esc(ref.item) : '') + '</span>' +
+      '<span class="block text-[11px] text-slate-500 mt-0.5">' + esc(ref.title || '') + '</span></span>' +
+      '<span class="ml-auto text-[10.5px] text-slate-400 shrink-0">11필드</span></summary>' +
+      '<div class="body">' + body + '</div></details>';
+  }
+  function secLegal(mod) {
+    var refs = mod.legal_refs || [];
+    return '<section id="sec-law" class="sec card p-4 sm:p-5">' + secHead(SEC[2], refs.length + '개 조문 · 항목을 누르면 원문이 열립니다') +
+      '<div class="space-y-2">' + refs.map(function (r, i) { return legalFieldCard(r, i === 0); }).join('') + '</div>' +
+      '<div class="mt-3 flex flex-wrap items-center gap-2">' +
+      '<a href="#/legal" class="btn btn-line">법령 근거 전체 ' + ((state.legal && state.legal.entries) ? state.legal.entries.length : 23) + '항목 보기</a>' +
+      '<span class="text-[11px] text-slate-400">개정 이력·출처까지 포함한 원문은 법령 근거 화면에 있습니다.</span>' +
+      '</div></section>';
+  }
+  function secTheory(mod) {
+    var th = mod.theory || [];
+    return '<section id="sec-theory" class="sec card p-4 sm:p-5">' + secHead(SEC[3], th.length + '개 이론 섹션 · 슬라이드 ' + mod.slides.length + '장') +
+      '<div class="rounded-xl bg-navy-900 text-white p-3.5 sm:p-4 flex flex-wrap items-center gap-2">' +
+      '<div class="min-w-0"><p class="text-[13px] font-black text-amber-300">🎙️ 강사 해설이 있는 슬라이드 강의</p>' +
+      '<p class="text-[11.5px] text-slate-300 mt-0.5">' + mod.slides.length + '장 · ' + mod.minutes + '분 · 나레이션 자동 자막 · 순차 등장</p></div>' +
+      '<a href="#/learn/' + esc(mod.id) + '/1" class="btn btn-amber ml-auto">강의 시작</a>' +
+      '</div>' +
+      '<div class="mt-3 space-y-3">' + th.map(function (s, i) {
+        var h = '<div class="rounded-xl border border-slate-200 p-3.5">' +
+          '<h3 class="text-[13.5px] font-black text-navy-900 leading-snug">' + esc(s.h2) + '</h3>' +
+          '<div class="mt-1.5 space-y-1.5">' + (s.paras || []).map(function (p) {
+            return '<p class="text-[12.5px] leading-relaxed text-slate-600">' + esc(p) + '</p>';
+          }).join('') + '</div>';
+        if (s.table && s.table.head) h += '<div class="mt-2.5 overflow-x-auto">' + tableHtml(s.table.head, s.table.rows) + '</div>';
+        if (s.callout) {
+          var tone = s.callout.type === 'warn' ? 'em-box' : 'bg-sky-50 border border-sky-200 rounded-xl p-3';
+          h += '<div class="mt-2.5 ' + tone + '"><p class="text-[12px] leading-relaxed ' + (s.callout.type === 'warn' ? 'text-orange-900' : 'text-sky-900') + '"><b>' + (s.callout.type === 'warn' ? '주의' : '참고') + '</b> · ' + esc(s.callout.text) + '</p></div>';
+        }
+        h += '</div>';
+        return h;
+      }).join('') + '</div></section>';
+  }
+  function tableHtml(head, rows, cls) {
+    return '<table class="check-table ' + (cls || '') + '"><thead><tr>' + head.map(function (h) { return '<th>' + esc(h) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+      (rows || []).map(function (r) { return '<tr>' + r.map(function (c) { return '<td>' + esc(c) + '</td>'; }).join('') + '</tr>'; }).join('') +
+      '</tbody></table>';
+  }
+  function secGlossary(mod) {
+    var g = mod.glossary || [];
+    return '<section id="sec-gloss" class="sec card p-4 sm:p-5">' + secHead(SEC[4], g.length + '개 용어') +
+      '<div class="grid grid-cols-1 sm:grid-cols-2 gap-2">' + g.map(function (x) {
+        return '<dl class="gloss"><dt>' + esc(x.term) + (x.en ? ' <span class="text-[10.5px] font-bold text-slate-400">' + esc(x.en) + '</span>' : '') + '</dt>' +
+          '<dd>' + esc(x.def) + '</dd>' +
+          (x.example ? '<dd class="mt-1 text-[11px] text-amber-800"><b>예</b> · ' + esc(x.example) + '</dd>' : '') + '</dl>';
+      }).join('') + '</div></section>';
+  }
+  function secCases(mod) {
+    var cs = mod.cases || [];
+    var F = [['situation', '상황'], ['hazard', '유해·위험요인'], ['hazardous_situation', '위험한 상황'], ['consequence', '결과(재해 형태)'], ['existing_controls', '기존 안전조치'], ['risk_decision', '위험성 결정'], ['countermeasures', '개선대책'], ['residual_risk', '잔여위험'], ['refs', '근거']];
+    return '<section id="sec-case" class="sec card p-4 sm:p-5">' + secHead(SEC[5], cs.length + '건 · 모두 가상(교육용)') +
+      '<div class="space-y-3">' + cs.map(function (c) {
+        return '<div class="case-box"><h4>' + esc(c.title) + ' <span class="chip bg-white/70 text-rose-800 border border-rose-200">' + esc(c.case_type || '가상(교육용)') + '</span></h4><dl>' +
+          F.map(function (f) { return c[f[0]] ? '<dt>' + f[1] + '</dt><dd>' + esc(c[f[0]]) + '</dd>' : ''; }).join('') +
+          '</dl></div>';
+      }).join('') + '</div>' +
+      '<p class="mt-2 text-[11px] text-slate-400">실제 재해 사례를 지어내지 않기 위해 A-02는 모두 가상 사례로 표기했습니다. 실제 사례는 공개 자료(KOSHA·고용노동부)를 인용하는 A-05·D-01에서 다룹니다.</p>' +
+      '</section>';
+  }
+  function secMedia(mod) {
+    var md = mod.media || [];
+    var ready = md.filter(function (m) { return m.status === 'ready'; }).length;
+    return '<section id="sec-media" class="sec card p-4 sm:p-5">' + secHead(SEC[6], ready + '/' + md.length + ' 제작 완료') +
+      '<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">' + md.map(function (m) {
+        var inner = '';
+        if (m.type === 'photo' && m.src) {
+          inner = '<div class="img-wrap"><img src="' + esc(m.src) + '" alt="' + esc(m.alt || '') + '" loading="lazy" decoding="async" width="800" height="450">' + (m.caption ? '<span class="img-cap">' + esc(m.caption) + '</span>' : '') + '</div>';
+        } else if (m.type === 'diagram') {
+          var svg = window.RISK_DIAGRAM ? window.RISK_DIAGRAM(m.diagram_key) : '';
+          inner = svg ? '<div class="svg-wrap">' + svg + '</div>' : '<div class="planned text-[12px] text-slate-500">도해 <b>' + esc(m.diagram_key) + '</b> 준비 중</div>';
+        } else {
+          inner = '<div class="planned"><p class="text-[12px] font-bold text-slate-600">' + esc(m.alt || '영상') + '</p><p class="text-[11px] text-slate-500 mt-1">' + esc(m.caption || '') + '</p></div>';
+        }
+        return '<figure class="rounded-xl border border-slate-200 p-2.5">' + inner +
+          '<figcaption class="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">' +
+          '<span class="chip ' + (m.status === 'ready' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-slate-100 text-slate-500 border border-slate-200') + '">' + (m.status === 'ready' ? '제작 완료' : '제작 예정') + '</span>' +
+          '<span>' + esc(m.verify_note || '') + '</span>' + (m.timestamp ? '<span class="mono">' + esc(m.timestamp) + '</span>' : '') +
+          '</figcaption></figure>';
+      }).join('') + '</div></section>';
+  }
+  function practiceScore(mod) {
+    var ms = modStore(mod.id);
+    var items = (mod.practice && mod.practice.items) || [];
+    var ok = 0;
+    items.forEach(function (it) { if (ms.practice[it.no] === it.answer) ok++; });
+    return { ok: ok, total: items.length, passed: ok >= 9, answered: Object.keys(ms.practice).length };
+  }
+  function secPractice(mod) {
+    var p = mod.practice || {}, items = p.items || [];
+    var sc = practiceScore(mod);
+    return '<section id="sec-practice" class="sec card p-4 sm:p-5">' + secHead(SEC[7], items.length + '상황 · 9개 이상 정답이면 통과') +
+      '<p class="text-[12.5px] leading-relaxed text-slate-600">' + esc(p.prompt || '') + '</p>' +
+      '<p class="mt-1.5 text-[11.5px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">' + esc(p.scenario || '') + '</p>' +
+      '<div id="pracScore" class="mt-2.5 flex flex-wrap items-center gap-2">' +
+      '<div class="prog flex-1 min-w-[140px]"><span style="width:' + Math.round(sc.ok / Math.max(1, sc.total) * 100) + '%"></span></div>' +
+      '<span class="text-[11.5px] font-bold text-slate-600 mono">' + sc.ok + ' / ' + sc.total + ' 정답</span>' +
+      (sc.passed ? '<span class="pill bg-emerald-100 text-emerald-700 border border-emerald-200">통과</span>' : '<span class="pill bg-slate-100 text-slate-500 border border-slate-200">9개 이상 필요</span>') +
+      '</div>' +
+      '<div class="mt-3 space-y-2">' + items.map(function (it) {
+        var picked = modStore(mod.id).practice[it.no];
+        var cls = picked ? (picked === it.answer ? 'ok' : 'ng') : '';
+        return '<div class="prac-item ' + cls + '" data-prac="' + it.no + '">' +
+          '<div class="flex items-start gap-2">' +
+          '<span class="chip bg-navy-900 text-amber-300 border border-navy-900 shrink-0">' + it.no + '</span>' +
+          '<p class="text-[12.5px] leading-relaxed text-slate-800">' + esc(it.situation) + '</p></div>' +
+          '<div class="mt-2 flex flex-wrap gap-1.5">' + ['위반', '적법', '해당 없음'].map(function (v) {
+            return '<button type="button" class="verdict' + (picked === v ? ' on' : '') + '" data-prac-ans="' + it.no + '" data-v="' + esc(v) + '">' + esc(v) + '</button>';
+          }).join('') + '</div>' +
+          (picked ? '<div class="mt-2 text-[11.5px] leading-relaxed ' + (picked === it.answer ? 'text-emerald-800' : 'text-rose-800') + '">' +
+            '<b>' + (picked === it.answer ? '정답' : '오답 — 정답은 ' + esc(it.answer)) + '</b> · ' + esc(it.explain) +
+            (it.refs && it.refs.length ? ' <span class="text-slate-500">[' + it.refs.map(refLabel).join(', ') + ']</span>' : '') + '</div>' : '') +
+          '</div>';
+      }).join('') + '</div>' +
+      '<details class="mt-3 rounded-xl bg-slate-50 border border-slate-200 p-3"><summary class="text-[12px] font-black text-slate-700 cursor-pointer">채점 기준(루브릭) · AI 검토 포커스</summary>' +
+      '<ol class="mt-2 list-decimal pl-4 space-y-1 text-[11.5px] text-slate-600">' + (p.rubric || []).map(function (r) { return '<li>' + esc(r) + '</li>'; }).join('') + '</ol>' +
+      '<p class="mt-2 text-[11.5px] font-bold text-slate-700">AI 검토 포커스</p><ul class="mt-1 space-y-0.5 text-[11.5px] text-slate-600">' + (p.ai_review_focus || []).map(function (r) { return '<li>· ' + esc(r) + '</li>'; }).join('') + '</ul>' +
+      '</details></section>';
+  }
+  function refLabel(id) {
+    var refs = (state.mod && state.mod.legal_refs) || [];
+    for (var i = 0; i < refs.length; i++) if (refs[i].id === id) return refs[i].law.replace('산업안전보건법', '산안법') + ' ' + refs[i].article + (refs[i].item ? ' ' + refs[i].item : '');
+    var ent = (state.legal && state.legal.entries) || [];
+    for (var j = 0; j < ent.length; j++) if (ent[j].id === id) return ent[j].law.replace('산업안전보건법', '산안법') + ' ' + ent[j].article;
+    return id;
+  }
+  function quizStore(id) {
+    id = String(id).toUpperCase();
+    if (!state.quiz[id]) state.quiz[id] = { answers: {}, submitted: false };
+    return state.quiz[id];
+  }
+  function quizPassed(mod) {
+    var ms = modStore(mod.id);
+    return ms.quizScore != null && ms.quizScore >= 9;
+  }
+  function secQuiz(mod) {
+    var qs = mod.quiz || [], q = quizStore(mod.id), ms = modStore(mod.id);
+    var answered = Object.keys(q.answers).length;
+    var ok = 0; qs.forEach(function (item, i) { if (q.answers[i] === item.a) ok++; });
+    return '<section id="sec-quiz" class="sec card p-4 sm:p-5">' + secHead(SEC[8], qs.length + '문항 · 9문항 이상 통과') +
+      '<div class="flex flex-wrap items-center gap-2 mb-2.5">' +
+      '<span class="chip bg-slate-100 text-slate-600 border border-slate-200">응답 ' + answered + '/' + qs.length + '</span>' +
+      '<span class="chip bg-slate-100 text-slate-600 border border-slate-200">정답 ' + ok + '</span>' +
+      (ms.quizScore != null ? '<span class="pill ' + (ms.quizScore >= 9 ? 'bg-emerald-100 text-emerald-700 border border-emerald-200' : 'bg-rose-100 text-rose-700 border border-rose-200') + '">최근 점수 ' + ms.quizScore + '/12</span>' : '') +
+      '<button type="button" id="btnQuizSubmit" class="btn btn-dark ml-auto" ' + (answered < qs.length ? 'disabled' : '') + '>채점하기(최종)</button>' +
+      '<button type="button" id="btnQuizReset" class="btn btn-line">다시 풀기</button>' +
+      '</div>' +
+      '<div class="space-y-2.5">' + qs.map(function (item, i) {
+        var sel = q.answers[i];
+        return '<div class="rounded-xl border border-slate-200 p-3" data-quiz="' + i + '">' +
+          '<p class="text-[12.5px] font-bold text-navy-900 leading-snug">Q' + (i + 1) + '. ' + esc(item.q) + ' <span class="chip bg-slate-100 text-slate-500 border border-slate-200 ml-1">' + esc(item.level || 'basic') + '</span></p>' +
+          '<div class="mt-1.5 space-y-1">' + (item.o || []).map(function (o, oi) {
+            var cls = 'opt';
+            if (sel != null) { if (oi === item.a) cls += ' ok'; else if (oi === sel) cls += ' ng'; }
+            return '<button type="button" class="' + cls + '" ' + (sel != null ? 'disabled' : '') + ' data-quiz-ans="' + i + '" data-o="' + oi + '"><span class="font-black shrink-0">' + '①②③④'.charAt(oi) + '</span><span>' + esc(o) + '</span></button>';
+          }).join('') + '</div>' +
+          (sel != null ? '<div class="mt-1.5 pl-2.5 py-1 border-l-[3px] border-amber-400"><p class="text-[11.5px] font-bold ' + (sel === item.a ? 'text-emerald-700' : 'text-rose-700') + '">' + (sel === item.a ? '정답입니다.' : '오답 — 정답은 ' + '①②③④'.charAt(item.a) + '입니다.') + '</p>' +
+            '<p class="text-[11.5px] leading-relaxed text-slate-600 mt-0.5">' + esc(item.x) + '</p>' +
+            (item.refs && item.refs.length ? '<p class="text-[10.5px] text-slate-500 mt-0.5">근거 · ' + item.refs.map(refLabel).join(', ') + '</p>' : '') + '</div>' : '') +
+          '</div>';
+      }).join('') + '</div></section>';
+  }
+  function secChecklist(mod) {
+    var sm = mod.summary || {}, list = sm.field_checklist || [], ms = modStore(mod.id);
+    var done = 0; list.forEach(function (_, i) { if (ms.checklist[i]) done++; });
+    return '<section id="sec-check" class="sec card p-4 sm:p-5">' + secHead(SEC[9], list.length + '항목 · 누르면 체크') +
+      '<div class="rounded-xl bg-slate-50 border border-slate-200 p-3 mb-3">' +
+      '<p class="text-[12px] font-black text-slate-800 mb-1.5">핵심 요약</p>' +
+      '<ul class="space-y-1 text-[11.8px] leading-relaxed text-slate-600">' + (sm.key_points || []).map(function (k) { return '<li>· ' + esc(k) + '</li>'; }).join('') + '</ul></div>' +
+      '<div class="flex items-center gap-2 mb-2"><div class="prog flex-1"><span style="width:' + Math.round(done / Math.max(1, list.length) * 100) + '%"></span></div>' +
+      '<span class="text-[11.5px] font-bold text-slate-600 mono" id="chkCount">' + done + '/' + list.length + '</span></div>' +
+      '<div class="space-y-1.5">' + list.map(function (c, i) {
+        return '<label class="chk' + (ms.checklist[i] ? ' done' : '') + '" data-chk="' + i + '"><input type="checkbox" ' + (ms.checklist[i] ? 'checked' : '') + ' data-chk-box="' + i + '"><span class="text-[12px] leading-relaxed text-slate-700">' + esc(c) + '</span></label>';
+      }).join('') + '</div>' +
+      (sm.next_modules && sm.next_modules.length ? '<p class="mt-3 text-[11.5px] text-slate-500">다음 모듈 · ' + sm.next_modules.map(function (x) { return '<span class="chip bg-slate-100 text-slate-700 border border-slate-200 mr-1">' + esc(x) + '</span>'; }).join('') + '</p>' : '') +
+      '</section>';
+  }
+
+  /* ---------------- 모듈 이벤트 (실습·퀴즈·체크리스트·섹션 스파이) ---------------- */
+  function bindModuleEvents(mod) {
+    Array.prototype.forEach.call(document.querySelectorAll('[data-prac-ans]'), function (b) {
+      b.onclick = function () {
+        var no = Number(b.getAttribute('data-prac-ans')), v = b.getAttribute('data-v');
+        var ms = modStore(mod.id);
+        ms.practice[no] = v; saveStore();
+        var card = document.querySelector('[data-prac="' + no + '"]');
+        var it = (mod.practice.items || []).filter(function (x) { return x.no === no; })[0];
+        if (card && it) {
+          card.classList.remove('ok', 'ng');
+          card.classList.add(v === it.answer ? 'ok' : 'ng');
+          Array.prototype.forEach.call(card.querySelectorAll('[data-prac-ans]'), function (x) {
+            x.classList.toggle('on', x.getAttribute('data-v') === v);
+          });
+          var old = card.querySelector('.prac-fb'); if (old) old.parentNode.removeChild(old);
+          var fb = document.createElement('div');
+          fb.className = 'prac-fb mt-2 text-[11.5px] leading-relaxed ' + (v === it.answer ? 'text-emerald-800' : 'text-rose-800');
+          fb.innerHTML = '<b>' + (v === it.answer ? '정답' : '오답 — 정답은 ' + esc(it.answer)) + '</b> · ' + esc(it.explain) +
+            (it.refs && it.refs.length ? ' <span class="text-slate-500">[' + it.refs.map(refLabel).join(', ') + ']</span>' : '');
+          card.appendChild(fb);
+        }
+        refreshPracticeScore(mod);
+      };
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-quiz-ans]'), function (b) {
+      b.onclick = function () {
+        var qi = Number(b.getAttribute('data-quiz-ans')), oi = Number(b.getAttribute('data-o'));
+        var q = quizStore(mod.id);
+        if (q.answers[qi] != null) return;
+        q.answers[qi] = oi; q.submitted = false;
+        rerenderSectionQuiz(mod);
+      };
+    });
+    var sub = $('btnQuizSubmit');
+    if (sub) sub.onclick = function () {
+      var q = quizStore(mod.id), qs = mod.quiz || [];
+      var ok = 0, ans = {};
+      qs.forEach(function (item, i) { ans[i] = q.answers[i] === item.a; if (ans[i]) ok++; });
+      q.submitted = true;
+      var passed = ok >= 9;
+      var ms = modStore(mod.id);
+      ms.quizScore = ok;
+      if (passed) ms.done = true;
+      saveStore();
+      pushProgress(mod.id, ok);
+      pushAttempt(mod.id, ok, qs.length, passed, ans);
+      toast(passed ? ('퀴즈 통과 ' + ok + '/12 — 모듈을 이수했습니다.') : ('퀴즈 ' + ok + '/12 — 9문항 이상이면 통과입니다.'), passed ? 'ok' : 'warn');
+      rerenderSectionQuiz(mod);
+
+    };
+    var rst = $('btnQuizReset');
+    if (rst) rst.onclick = function () { state.quiz[mod.id] = { answers: {}, submitted: false }; rerenderSectionQuiz(mod); };
+    Array.prototype.forEach.call(document.querySelectorAll('[data-chk-box]'), function (b) {
+      b.onchange = function () {
+        var i = Number(b.getAttribute('data-chk-box'));
+        var ms = modStore(mod.id);
+        ms.checklist[i] = b.checked; saveStore();
+        var lab = b.closest('.chk'); if (lab) lab.classList.toggle('done', b.checked);
+        var c = $('chkCount'); if (c) {
+          var n = 0; ms.checklist.forEach(function (v) { if (v) n++; });
+          c.textContent = n + '/' + (mod.summary.field_checklist || []).length;
+        }
+      };
+    });
+  }
+  function refreshPracticeScore(mod) {
+    var sc = practiceScore(mod), box = $('pracScore'); if (!box) return;
+    box.innerHTML = '<div class="prog flex-1 min-w-[140px]"><span style="width:' + Math.round(sc.ok / Math.max(1, sc.total) * 100) + '%"></span></div>' +
+      '<span class="text-[11.5px] font-bold text-slate-600 mono">' + sc.ok + ' / ' + sc.total + ' 정답</span>' +
+      (sc.passed ? '<span class="pill bg-emerald-100 text-emerald-700 border border-emerald-200">통과</span>' : '<span class="pill bg-slate-100 text-slate-500 border border-slate-200">9개 이상 필요</span>');
+  }
+  function rerenderSectionQuiz(mod) {
+    var old = $('sec-quiz'); if (!old) return;
+    var tmp = document.createElement('div');
+    tmp.innerHTML = secQuiz(mod);
+    var nu = tmp.firstChild;
+    old.parentNode.replaceChild(nu, old);
+    bindModuleEvents(mod);
+  }
+  function renderModuleHeaderOnly(mod) {
+    var f = findModule(mod.id); if (f) renderModuleFull(mod, f);
+  }
+  function bindSectionSpy() {
+    var btns = document.querySelectorAll('.an-btn');
+    if (!btns.length || !window.IntersectionObserver) return;
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) {
+        if (!e.isIntersecting) return;
+        Array.prototype.forEach.call(btns, function (b) { b.classList.toggle('on', b.getAttribute('data-sec') === e.target.id); });
+      });
+    }, { rootMargin: '-90px 0px -70% 0px', threshold: 0 });
+    SEC.forEach(function (s) { var el = $(s.id); if (el) io.observe(el); });
+  }
+
+  /* ---------------- 법령 근거 화면 ---------------- */
+  function renderLegal() {
+    var j = state.legal;
+    if (!j) { $('legalList').innerHTML = '<div class="card p-5 text-[13px] text-slate-500">법령 근거를 불러오는 중입니다…</div>'; return; }
+    var ent = j.entries || [];
+    $('legalMeta').innerHTML = '<span class="chip bg-white/10 text-amber-200 border border-white/20">기준일 ' + esc(j.legal_basis_date) + '</span>' +
+      '<span class="chip bg-white/10 text-slate-200 border border-white/20">항목 ' + ent.length + '</span>' +
+      '<span class="chip bg-white/10 text-slate-200 border border-white/20">필수 필드 ' + (j.required_fields || 11) + '개</span>' +
+      '<span class="chip bg-white/10 text-slate-200 border border-white/20">검토 ' + esc(j.checked_at || '') + '</span>';
+    var levels = [{ id: 'all', label: '전체' }].concat(['법률', '시행령', '시행규칙', '고시'].map(function (x) { return { id: x, label: x }; }));
+    $('legalLevels').innerHTML = levels.map(function (l) {
+      return '<button type="button" class="lvl-btn !py-1.5 !px-2.5 !text-[11px]' + (state.legalLvl === l.id ? ' on' : '') + '" data-legal-lvl="' + esc(l.id) + '">' + esc(l.label) + '</button>';
+    }).join('');
+    Array.prototype.forEach.call($('legalLevels').querySelectorAll('[data-legal-lvl]'), function (b) {
+      b.onclick = function () { state.legalLvl = b.getAttribute('data-legal-lvl'); renderLegal(); };
+    });
+    var sb = $('legalSearch');
+    if (sb && !sb.__bound) {
+      sb.__bound = true;
+      sb.oninput = function () { state.legalQ = sb.value; paintLegalList(); };
+    }
+    if (sb) sb.value = state.legalQ;
+    paintLegalList();
+  }
+  function paintLegalList() {
+    var ent = (state.legal && state.legal.entries) || [];
+    var q = String(state.legalQ || '').replace(/\s+/g, '').toLowerCase();
+    var list = ent.filter(function (e) {
+      if (state.legalLvl !== 'all' && e.law_level !== state.legalLvl) return false;
+      if (!q) return true;
+      var hay = [e.law, e.article, e.item, e.title, e.text_full, e.plain, (e.tags || []).join(' ')].join(' ').replace(/\s+/g, '').toLowerCase();
+      return hay.indexOf(q) >= 0;
+    });
+    $('legalCount').textContent = list.length;
+    $('legalList').innerHTML = list.length ? list.map(function (r) { return legalFieldCard(r, false); }).join('')
+      : '<div class="card p-5 text-[13px] text-slate-500">검색 결과가 없습니다.</div>';
+  }
+
+  /* ---------------- 슬라이드 플레이어 ---------------- */
+  function openModuleLearn(id, slideIdx) {
+    renderModule(id);
+    loadModule(String(id).toUpperCase()).then(function (mod) {
+      openPlayer(mod, slideIdx);
+    }).catch(function () { toast('이 모듈은 아직 준비 중입니다.', 'warn'); go('#/module/' + String(id).toUpperCase()); });
+  }
+  function openPlayer(mod, slideIdx) {
+    state.player.slides = mod.slides || [];
+    var ms = modStore(mod.id);
+    var at = (slideIdx == null) ? Math.max(0, (ms.last || 1) - 1) : slideIdx;
+    state.player.slide = Math.max(0, Math.min(state.player.slides.length - 1, at));
+    state.player.open = true;
+    state.player.watched = ms.watched || {};
+    $('viewPlayer').classList.remove('hidden');
+    document.body.classList.add('no-scroll');
+    state.tts.auto = false;
+    $('pModule').textContent = mod.id + ' · ' + mod.title;
+    var mf = findModule(mod.id);
+    $('pCourse').textContent = mf ? mf.course.title : '위험성평가 아카데미';
+    state.player.q = { answers: {}, passed: false };
+    $('pSeq').textContent = mod.id + ' · ' + mod.minutes + '분';
+    updateRateBtn(); updateVoiceBtn(); updateTtsBtn(); updateAutoBtn();
+    renderSlide();
+    if (state.tts.autoNext) { /* 자동 재생은 사용자가 누를 때 시작 */ }
+  }
+  function closePlayer(silent) {
+    if (!$('viewPlayer') || $('viewPlayer').classList.contains('hidden')) return;
+    stopTts();
+    state.player.open = false;
+    $('viewPlayer').classList.add('hidden');
+    document.body.classList.remove('no-scroll');
+    if (!silent && location.hash.indexOf('#/learn/') === 0) {
+      var mid = (state.mod && state.mod.id) || 'A-02';
+      location.hash = '#/module/' + mid;
+    }
+  }
+  function renderSlide() {
+    var sl = state.player.slides[state.player.slide]; if (!sl) return;
+    var mod = state.mod;
+    var total = state.player.slides.length;
+    $('pSlideNo').textContent = (state.player.slide + 1) + ' / ' + total;
+    $('pSlideBar').style.width = Math.round((state.player.slide + 1) / total * 100) + '%';
+    var doneCount = 0; Object.keys(state.player.watched || {}).forEach(function (k) { if (state.player.watched[k]) doneCount++; });
+    $('pCoursePct').textContent = Math.round(doneCount / total * 100) + '%';
+    $('pCourseBar').style.width = Math.round(doneCount / total * 100) + '%';
+    $('pSegs').innerHTML = state.player.slides.map(function (s, i) {
+      var cls = 'p-seg' + (i === state.player.slide ? ' on' : (state.player.watched[i] ? ' done' : ''));
+      return '<button class="' + cls + '" data-seg="' + i + '" aria-label="슬라이드 ' + (i + 1) + ' ' + esc(s.title || '') + '" title="' + (i + 1) + '. ' + esc(s.title || '') + '"></button>';
+    }).join('');
+    Array.prototype.forEach.call($('pSegs').querySelectorAll('[data-seg]'), function (b) {
+      b.onclick = function () { goSlide(Number(b.getAttribute('data-seg'))); };
+    });
+    var jump = $('pJump');
+    if (jump) {
+      jump.innerHTML = state.player.slides.map(function (s, i) {
+        return '<option value="' + i + '"' + (i === state.player.slide ? ' selected' : '') + '>' + (i + 1) + '. ' + esc(String(s.title || '').slice(0, 24)) + '</option>';
+      }).join('');
+      jump.onchange = function () { goSlide(Number(jump.value)); };
+    }
+    $('slideInner').innerHTML = slideHtml(sl, mod);
+    syncNarrVisibility();
+    setupReveal(sl);
+    capCache = { i: -2, s: -1 };
+    paintSeek(0);
+    bindPlayerSlideEvents();
+    bindPlayerQuiz();
+    $('pBody').scrollTop = 0;
+    state.player.watched[state.player.slide] = state.player.watched[state.player.slide] || false;
+    var ms = modStore(mod.id); ms.last = state.player.slide + 1; ms.watched = state.player.watched; saveStore();
+    pushLearningState(mod.id, ms.last);
+    updateTimerChip();
+    updateNavBtns();
+    stopTts({ keepReveal: true });
+    if (!state.tts.on) revealAll();
+  }
+  function goSlide(i) {
+    i = Math.max(0, Math.min(state.player.slides.length - 1, i));
+    if (i === state.player.slide) return;
+    state.player.slide = i;
+    renderSlide();
+  }
+  function nextSlide() {
+    if (state.player.slide < state.player.slides.length - 1) { state.player.slide++; renderSlide(); return; }
+    onAllSlidesDone();
+  }
+  function onAllSlidesDone() {
+    var mod = state.mod;
+    var ms = modStore(mod.id);
+    if (!ms.done) {
+      toast('마지막 슬라이드입니다. 아래 퀴즈(9/12)와 실습(9/12)을 마치면 이수로 기록됩니다.', 'warn');
+      closePlayer();
+      setTimeout(function () { var el = $('sec-quiz'); if (el) el.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, 80);
+      return;
+    }
+    toast('이 모듈을 이수했습니다.', 'ok');
+  }
+  function updateNavBtns() {
+    $('btnPrev').disabled = state.player.slide === 0;
+    var last = state.player.slide === state.player.slides.length - 1;
+    $('btnNextLabel').textContent = last ? '학습 마치기' : '다음';
+  }
+  function updateTimerChip() {
+    var el = $('pTimer'); if (!el) return;
+    var mod = state.mod; var ms = mod ? modStore(mod.id) : null;
+    if (ms && ms.done) { el.textContent = '이수 완료 · 복습'; el.className = 'chip bg-emerald-50 text-emerald-700 border border-emerald-200 mono'; return; }
+    if (state.tts.on) { el.textContent = '🎧 해설 듣는 중'; el.className = 'chip bg-sky-50 text-sky-700 border border-sky-200 mono'; return; }
+    if (state.player.watched[state.player.slide]) { el.textContent = '✓ 해설 완료'; el.className = 'chip bg-emerald-50 text-emerald-700 border border-emerald-200 mono'; return; }
+    el.textContent = '자유롭게 이동 가능'; el.className = 'chip bg-slate-100 text-slate-600 border border-slate-200 mono';
+  }
+  function markWatched() {
+    state.player.watched[state.player.slide] = true;
+    var mod = state.mod; if (mod) { var ms = modStore(mod.id); ms.watched = state.player.watched; saveStore(); }
+    updateTimerChip(); updateNavBtns(); renderSegsOnly();
+  }
+  function renderSegsOnly() {
+    var els = $('pSegs') ? $('pSegs').querySelectorAll('[data-seg]') : [];
+    Array.prototype.forEach.call(els, function (b, i) {
+      b.classList.toggle('done', !!state.player.watched[i] && i !== state.player.slide);
+    });
+    var total = state.player.slides.length, doneCount = 0;
+    Object.keys(state.player.watched || {}).forEach(function (k) { if (state.player.watched[k]) doneCount++; });
+    $('pCoursePct').textContent = Math.round(doneCount / total * 100) + '%';
+    $('pCourseBar').style.width = Math.round(doneCount / total * 100) + '%';
+  }
+  function bindPlayerSlideEvents() {
+    $('btnPrev').onclick = function () { if (state.player.slide > 0) goSlide(state.player.slide - 1); };
+    $('btnNext').onclick = function () { nextSlide(); };
+    $('btnClosePlayer').onclick = function () { closePlayer(); };
+    $('btnTts').onclick = function () { toggleTts(); };
+    $('btnRate').onclick = function () { cycleRate(); };
+    $('btnVoice').onclick = function () { cycleVoice(); };
+    $('btnAuto').onclick = function () { toggleAutoNext(); };
+    var nb = $('narrTtsBtn'); if (nb) nb.onclick = function () { toggleTts(); };
+    bindSeek();
+  }
+
+  /* ---------------- 슬라이드 HTML (edu.js 규약) ---------------- */
+  function lawBox(a) {
+    return '<div class="law-box" data-sync><p class="cite">' + esc(a.cite) + '</p>' +
+      (a.text ? '<p class="mt-0.5">' + esc(a.text) + '</p>' : '') +
+      (a.point ? '<p class="mt-1 text-[11px] text-amber-800"><b>현장 적용</b> · ' + esc(a.point) + '</p>' : '') + '</div>';
+  }
+  function svgBlock(key) {
+    var svg = window.RISK_DIAGRAM ? window.RISK_DIAGRAM(key) : '';
+    if (!svg) return '';
+    var info = window.RISK_DIAGRAM_INFO ? window.RISK_DIAGRAM_INFO(key) : null;
+    var hints = (info && info.hints) || [];
+    return '<div class="my-3"><div class="svg-wrap">' + svg + '</div>' +
+      '<div class="mt-1.5 flex flex-wrap items-center gap-1.5">' + hints.map(function (x) {
+        return '<span class="chip bg-slate-50 text-slate-600 border border-slate-200">' + esc(x) + '</span>';
+      }).join('') + '</div></div>';
+  }
+  function slideVisual(b) {
+    if (!b) return '';
+    if (b.image) {
+      return '<div class="img-wrap my-3"><img src="' + esc(b.image) + '" alt="' + esc(b.caption || '') + '" loading="eager" decoding="async" width="800" height="450">' +
+        (b.caption ? '<span class="img-cap">' + esc(b.caption) + '</span>' : '') + '</div>';
+    }
+    if (b.svg) return svgBlock(b.svg);
+    return '';
+  }
+  function lectureQuoteText(sl, b) {
+    var q = '';
+    if (sl.kind === 'orient') q = b.focus ? ('오늘의 초점 — ' + b.focus) : ((b.goals || [])[0] || '');
+    else if (sl.kind === 'scene') q = b.caption || (b.points || [])[1] || '';
+    else if (sl.kind === 'case1' || sl.kind === 'case2') q = (b.case && b.case.l) || ((b.case && b.case.c) || '');
+    else if (sl.kind === 'diagram') q = (b.bullets || [])[0] || '';
+    else if (sl.kind === 'quiz') q = '오늘 배운 내용을 5문항으로 확인합니다. 3문항 이상이면 통과입니다.';
+    else q = b.lead || (b.points || [])[0] || (b.criteria && b.criteria[0] ? (b.criteria[0].k + ' — ' + b.criteria[0].v) : '');
+    q = String(q || '').replace(/\s+/g, ' ').trim();
+    if (q.length > 110) q = q.slice(0, 108).trim() + '…';
+    return q;
+  }
+  function slideHtml(sl, mod) {
+    var b = sl.board || {};
+    var total = state.player.slides.length;
+    var qtxt = lectureQuoteText(sl, b);
+    var head = (qtxt ? '<div class="lecture-quote" role="note"><span class="lq-mark" aria-hidden="true">“</span><p>' + esc(qtxt) + '</p></div>' : '') +
+      '<div class="mb-3"><p class="slide-kicker">' + esc(mod.id + ' · 슬라이드 ' + (state.player.slide + 1) + '/' + total) + '</p>' +
+      '<h2 class="slide-title">' + esc(sl.title) + '</h2></div>';
+    var body = '';
+    if (sl.kind === 'orient') {
+      body += '<div class="flex flex-wrap items-center gap-1.5 mb-2">' +
+        '<span class="chip bg-amber-100 text-amber-800 border border-amber-200">' + esc(b.focus || '') + '</span>' +
+        '<span class="chip bg-slate-100 text-slate-600 border border-slate-200">' + total + '슬라이드 · 약 ' + mod.minutes + '분</span></div>' +
+        '<div class="space-y-2">' + (b.goals || []).map(function (g, i) {
+          return '<div class="goal" data-sync><b>' + (i + 1) + '</b><span class="text-[12.5px] leading-relaxed text-slate-700">' + esc(g) + '</span></div>';
+        }).join('') + '</div>';
+      if (b.why) body += '<div class="mt-3 space-y-1.5">' + b.why.map(function (p) {
+        return '<div class="pt"><span class="text-amber-500 font-black shrink-0">▪</span><span>' + esc(p) + '</span></div>';
+      }).join('') + '</div>';
+      if (b.roadmap) body += '<div class="mt-3 card p-3"><p class="board-h mb-2">이 모듈 ' + b.roadmap.length + '단계 로드맵</p><div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5">' +
+        b.roadmap.map(function (t, i) {
+          return '<div class="flex items-start gap-1.5 text-[11px] leading-snug ' + (i === state.player.slide ? 'text-amber-800 font-bold' : 'text-slate-500') + '"><span class="mono shrink-0">' + (i + 1) + '.</span><span>' + esc(t) + '</span></div>';
+        }).join('') + '</div></div>';
+    } else if (sl.kind === 'law') {
+      if (b.lead) body += '<p class="text-[13px] text-slate-600 leading-relaxed mb-2">' + esc(b.lead) + '</p>';
+      body += '<div class="space-y-2">' + (b.articles || []).map(lawBox).join('') + '</div>';
+      if (b.sanction) body += '<div class="em-box mt-3"><p class="board-h mb-1">위반 시 법적 쟁점</p><p class="text-[12px] text-orange-900 leading-relaxed">' + esc(b.sanction) + '</p></div>';
+      if (b.note) body += '<p class="mt-2 text-[11px] text-slate-400 leading-relaxed">' + esc(b.note) + '</p>';
+    } else if (sl.kind === 'tech') {
+      if (b.lead) body += '<p class="text-[13px] text-slate-600 leading-relaxed mb-2">' + esc(b.lead) + '</p>';
+      body += '<div class="overflow-x-auto">' + tableHtml(['항목', '기준·수치', '근거'], (b.criteria || []).map(function (c) { return [c.k, c.v, c.b]; })) + '</div>';
+      if (b.note) body += '<p class="mt-2 text-[11px] text-slate-400 leading-relaxed">' + esc(b.note) + '</p>';
+    } else if (sl.kind === 'scene') {
+      body += slideVisual(b);
+      body += '<div class="mt-3 space-y-1.5">' + (b.points || []).map(function (p) {
+        return '<div class="pt"><span class="text-amber-500 font-black shrink-0">▪</span><span>' + esc(p) + '</span></div>';
+      }).join('') + '</div>';
+      if (b.components) body += '<div class="mt-3 overflow-x-auto">' + tableHtml(['설비·구역', '역할', '주요 위험'], b.components.map(function (c) { return [c.n, c.r, c.k]; })) + '</div>';
+    } else if (sl.kind === 'mech1') {
+      if (b.lead) body += '<p class="text-[13px] text-slate-600 leading-relaxed mb-2">' + esc(b.lead) + '</p>';
+      body += '<div class="space-y-2">' + (b.items || []).map(function (it, i) {
+        return '<div class="card p-3" data-sync><p class="text-[13px] font-black text-navy-900">' + (i + 1) + '. ' + esc(it.n) + '</p>' +
+          '<p class="text-[12px] text-slate-600 leading-relaxed mt-1">' + esc(it.body) + '</p>' +
+          '<p class="text-[11px] font-bold text-amber-800 mt-1.5">관리 기준 · ' + esc(it.threshold) + '</p></div>';
+      }).join('') + '</div>';
+      if (b.chain) body += '<div class="mt-3 flex items-stretch gap-1 overflow-x-auto pb-1">' + b.chain.map(function (c, i) {
+        return '<div class="flex items-center gap-1 shrink-0"><div class="rounded-lg bg-slate-100 border border-slate-200 px-2 py-1.5 text-[11px] font-bold text-slate-700">' + esc(c) + '</div>' +
+          (i < b.chain.length - 1 ? '<span class="text-amber-500 font-black">→</span>' : '') + '</div>';
+      }).join('') + '</div>';
+    } else if (sl.kind === 'diagram') {
+      body += svgBlock(b.diagram || '');
+      if (b.bullets) body += '<div class="mt-2.5 space-y-1.5">' + b.bullets.map(function (p) {
+        return '<div class="pt"><span class="text-sky-600 font-black shrink-0">›</span><span>' + esc(p) + '</span></div>';
+      }).join('') + '</div>';
+      if (b.table) body += '<div class="mt-3"><p class="board-h mb-1.5">핵심 수치·한계 기준표</p><div class="overflow-x-auto">' + tableHtml(b.table.head, b.table.rows) + '</div></div>';
+    } else if (sl.kind === 'pre' || sl.kind === 'during' || sl.kind === 'after') {
+      if (b.lead) body += '<p class="text-[13px] text-slate-600 leading-relaxed mb-2">' + esc(b.lead) + '</p>';
+      body += slideVisual(b);
+      if (b.rules) body += '<div class="space-y-1.5 mb-2">' + b.rules.map(function (r) {
+        return '<div class="pt"><span class="text-amber-500 font-black shrink-0">▪</span><span>' + esc(r) + '</span></div>';
+      }).join('') + '</div>';
+      if (b.rows) body += '<div class="overflow-x-auto">' + tableHtml(['단계', '확인 항목', '기준·방법', '불량·이상 시'], b.rows) + '</div>';
+      if (b.permit) body += '<div class="mt-3 card p-3"><p class="board-h mb-1.5">허가·입증</p><ul class="space-y-1">' + b.permit.map(function (p) {
+        return '<li class="pt"><span class="text-emerald-600 font-black shrink-0">✓</span><span>' + esc(p) + '</span></li>';
+      }).join('') + '</ul></div>';
+      if (b.tbm) body += '<div class="mt-2 card p-3"><p class="board-h mb-1.5">오늘 TBM 전달사항</p><ul class="space-y-1">' + b.tbm.map(function (p) {
+        return '<li class="pt"><span class="text-sky-600 font-black shrink-0">›</span><span>' + esc(p) + '</span></li>';
+      }).join('') + '</ul></div>';
+      if (b.stop) body += '<div class="mt-2 case-box"><p class="board-h mb-1 text-rose-900">즉시 중지 기준</p><ul class="space-y-1">' + b.stop.map(function (p) {
+        return '<li class="pt"><span class="text-rose-600 font-black shrink-0">!</span><span class="text-rose-900">' + esc(p) + '</span></li>';
+      }).join('') + '</ul></div>';
+      if (b.handover) body += '<div class="mt-2 card p-3"><p class="board-h mb-1.5">인계 사항</p><ul class="space-y-1">' + b.handover.map(function (p) {
+        return '<li class="pt"><span class="text-sky-600 font-black shrink-0">›</span><span>' + esc(p) + '</span></li>';
+      }).join('') + '</ul></div>';
+    } else if (sl.kind === 'case1' || sl.kind === 'case2') {
+      var c = b.case || {};
+      body += '<div class="case-box"><h4>' + esc(c.t || '사례') + '</h4><dl>' +
+        '<dt>상황</dt><dd>' + esc(c.o || '') + '</dd>' +
+        '<dt>직접 원인</dt><dd>' + esc(c.c || '') + '</dd>' +
+        (c.why && c.why.length ? '<dt>5-Why 추적</dt><dd><ol class="list-decimal pl-4 space-y-0.5">' + c.why.map(function (w) { return '<li>' + esc(w) + '</li>'; }).join('') + '</ol></dd>' : '') +
+        '</dl></div>';
+      if (b.controls) body += '<p class="board-h mt-3 mb-1.5">계층적 통제</p><div class="space-y-1">' + b.controls.map(function (x) {
+        return '<div class="flex gap-2 items-start"><span class="chip shrink-0 bg-slate-100 text-slate-700 border border-slate-200">' + esc(x.lv) + '</span><span class="text-[12px] text-slate-700 leading-relaxed">' + esc(x.b) + '</span></div>';
+      }).join('') + '</div>';
+      if (b.near) body += '<div class="mt-3 card p-3 border-sky-200"><p class="text-[12px] font-black text-sky-900">아차사고 · ' + esc(b.near.t) + '</p><p class="text-[12px] text-slate-600 leading-relaxed mt-1">' + esc(b.near.o) + '</p><p class="text-[12px] font-bold text-sky-800 mt-1">' + esc(b.near.l) + '</p></div>';
+      if (b.stop) body += '<div class="mt-2 em-box"><p class="text-[12px] font-black text-orange-900">작업중지권 · ' + esc(b.stop.t) + '</p><p class="text-[12px] text-orange-900 leading-relaxed mt-1">' + esc(b.stop.o) + '</p><p class="text-[12px] font-bold mt-1">' + esc(b.stop.l) + '</p></div>';
+      if (b.note) body += '<p class="mt-2 text-[11px] text-slate-400 leading-relaxed">' + esc(b.note) + '</p>';
+    } else if (sl.kind === 'checklist') {
+      body += '<div class="overflow-x-auto">' + tableHtml(['#', '상황·항목', '판정·기준'], b.rows || []) + '</div>';
+    } else if (sl.kind === 'quiz') {
+      body += quizSlideHtml(b);
+    } else if (sl.kind === 'objectives') {
+      body += '<div class="space-y-2">' + (b.goals || []).map(function (g, i) {
+        return '<div class="goal" data-sync><b>' + (i + 1) + '</b><span class="text-[12.5px] leading-relaxed text-slate-700">' + esc(g) + '</span></div>';
+      }).join('') + '</div>';
+    }
+    var hasNarr = !!(sl.narration && String(sl.narration).trim());
+    var chunks = hasNarr ? narrationChunks(sl.narration) : [];
+    var narrBody = hasNarr
+      ? '<p class="narr-body" id="narrText">' + chunks.map(function (c, i) {
+        return '<span class="narr-chunk" data-chunk="' + i + '">' + esc(c) + '</span>';
+      }).join(' ') + '</p>'
+      : '<p class="narr-body text-slate-400" id="narrText">이 슬라이드에는 강사 해설 음성이 없습니다.</p>';
+    var narr = '<div class="narr mt-3" id="narrBox"><div class="flex items-center justify-between gap-2 flex-wrap"><p class="who">🎙️ 강사 해설 · ' + esc(voiceKindLabel(state.tts.voice)) + '</p>' +
+      '<button type="button" id="narrTtsBtn" class="chip bg-white/10 text-amber-200 border border-white/20">' + (state.tts.on ? '⏸ 음성 정지' : '🔊 음성 듣기') + '</button></div>' +
+      narrBody + '</div>';
+    return head + body + narr;
+  }
+  /* 플레이어 확인 퀴즈 (5문항) — 정답 즉시 표시, 3문항 이상 통과 */
+  function quizSlideHtml(b) {
+    var qs = b.quiz || [];
+    var st = state.player.q || (state.player.q = { answers: {}, passed: false });
+    var html = '<p class="board-h mb-1.5">확인 퀴즈 (' + qs.length + '문항 · ' + esc(b.pass_rule || '') + ')</p><div class="space-y-2">';
+    qs.forEach(function (q, qi) {
+      var sel = st.answers[qi];
+      html += '<div class="card p-3"><p class="text-[12.5px] font-bold text-navy-900 mb-1.5">Q' + (qi + 1) + '. ' + esc(q.q) + '</p><div class="space-y-1">';
+      (q.o || []).forEach(function (o, oi) {
+        var cls = 'opt';
+        if (sel != null) { if (oi === q.a) cls += ' ok'; else if (oi === sel) cls += ' ng'; }
+        html += '<button type="button" class="' + cls + '" ' + (sel != null ? 'disabled' : '') + ' data-pq="' + qi + '" data-po="' + oi + '"><span class="font-black shrink-0">' + '①②③④'.charAt(oi) + '</span><span>' + esc(o) + '</span></button>';
+      });
+      html += '</div>';
+      if (sel != null) html += '<p class="mt-1.5 text-[11.5px] leading-relaxed ' + (sel === q.a ? 'text-emerald-700' : 'text-rose-700') + '"><b>' + (sel === q.a ? '정답' : '오답 — 정답은 ' + '①②③④'.charAt(q.a)) + '</b> · ' + esc(q.x) + '</p>';
+      html += '</div>';
+    });
+    html += '</div>';
+    var ansCount = Object.keys(st.answers).length;
+    html += '<p class="mt-2 text-[11.5px] text-slate-500">' + ansCount + ' / ' + qs.length + ' 응답' + (st.passed ? ' · <b class="text-emerald-700">통과</b>' : '') + ' — 응답은 아래 퀴즈 12문항과 별도입니다.</p>';
+    return html;
+  }
+  function bindPlayerQuiz() {
+    Array.prototype.forEach.call(document.querySelectorAll('[data-pq]'), function (b) {
+      b.onclick = function () {
+        var qi = Number(b.getAttribute('data-pq')), oi = Number(b.getAttribute('data-po'));
+        var st = state.player.q || (state.player.q = { answers: {}, passed: false });
+        if (st.answers[qi] != null) return;
+        st.answers[qi] = oi;
+        var qs = (state.player.slides[state.player.slide].board || {}).quiz || [];
+        var ok = 0; qs.forEach(function (q, i) { if (st.answers[i] === q.a) ok++; });
+        st.passed = ok >= 3;
+        $('slideInner').innerHTML = slideHtml(state.player.slides[state.player.slide], state.mod);
+        bindPlayerQuiz(); syncNarrVisibility(); revealAll();
+        if (st.passed) toast('확인 퀴즈 통과 (' + ok + '/' + qs.length + ')', 'ok');
+      };
+    });
+  }
+
+  /* ---------------- 순차 등장 (edu-reveal.js 계획 사용) ---------------- */
+  var REVEAL_SEL = '.goal,.card,.pt,.law-box,.case-box,.em-box,.img-wrap,.svg-wrap,.check-table tbody tr,li,.opt,[data-sync]';
+  function matches(el, sel) {
+    var f = el.matches || el.msMatchesSelector || el.webkitMatchesSelector;
+    try { return f ? f.call(el, sel) : false; } catch (e) { return false; }
+  }
+  function collectRevealUnits(root) {
+    var all = [].slice.call(root.querySelectorAll(REVEAL_SEL)), out = [];
+    all.forEach(function (el) {
+      if (el.closest && el.closest('.narr')) return;
+      if (el.classList.contains('lecture-quote')) return;
+      if (matches(el, '.card') && el.querySelector('.check-table tbody tr')) return;
+      out.push(el);
+    });
+    return out.filter(function (el) {
+      for (var i = 0; i < out.length; i++) if (out[i] !== el && el.contains(out[i])) return false;
+      return true;
+    });
+  }
+  var UNIT_BLOCK = { td: 1, th: 1, tr: 1, p: 1, div: 1, li: 1, h1: 1, h2: 1, h3: 1, h4: 1, dd: 1, dt: 1, span: 1, b: 1, br: 1 };
+  function unitText(el) {
+    var t = '';
+    (function walk(n, top) {
+      if (n.nodeType === 3) { t += n.nodeValue; return; }
+      if (n.nodeType !== 1) return;
+      var tag = (n.tagName || '').toLowerCase(), block = !!UNIT_BLOCK[tag];
+      if (block && !top) t += ' ';
+      for (var c = n.firstChild; c; c = c.nextSibling) walk(c, false);
+      if (block && !top) t += ' ';
+    })(el, true);
+    return t.replace(/\s+/g, ' ').trim();
+  }
+  function setupReveal(sl) {
+    state.reveal = null;
+    var root = $('slideInner'); if (!root || !sl) return;
+    if (sl.kind === 'quiz') return;
+    if (!(state.tts.on || state.tts.auto)) return;      // 정지 상태에서는 전부 펼친다
+    var narration = String(sl.narration || '').replace(/\s+/g, ' ').trim();
+    if (narration.length < 60) return;
+    if (!window.EDU_REVEAL) return;
+    var els = collectRevealUnits(root);
+    if (els.length < 2) return;
+    var texts = els.map(function (el) { return unitText(el) + ' ' + ((el.getAttribute && el.getAttribute('aria-label')) || ''); });
+    var chunks = narrationChunks(narration);
+    var starts = chunkStarts(narration, chunks);
+    var deadline = chunks.length > 1 ? starts[starts.length - 1] : narration.length;
+    var plan = window.EDU_REVEAL.plan(texts, narration, {
+      groups: revealGroups(root, els),
+      tags: els.map(function (el) { return String(el.tagName || '').toLowerCase(); }),
+      deadline: deadline
+    });
+    if (!plan || !plan.off || !plan.off.length) return;
+    var units = els.map(function (el, i) { return { el: el, off: plan.off[i], si: plan.si[i] }; });
+    units.forEach(function (u) { u.el.classList.add('rv'); u.el.classList.remove('in', 'cur'); });
+    state.reveal = { units: units, chunks: chunks, starts: starts, pos: -1 };
+  }
+  function revealGroups(root, els) {
+    var kids = [].slice.call(root.children);
+    return els.map(function (el) {
+      var n = el;
+      while (n.parentElement && n.parentElement !== root) n = n.parentElement;
+      var gi = kids.indexOf(n);
+      return gi < 0 ? 0 : gi;
+    });
+  }
+  function revealToOffset(pos) {
+    var r = state.reveal; if (!r) return;
+    if (r.pos === pos) return;
+    r.pos = pos;
+    var last = -1;
+    for (var k = 0; k < r.units.length; k++) {
+      var u = r.units[k];
+      if (u.off <= pos + 1) { if (!u.el.classList.contains('in')) u.el.classList.add('in'); last = k; }
+      else if (u.el.classList.contains('in')) u.el.classList.remove('in');
+    }
+    for (var j = 0; j < r.units.length; j++) {
+      var on = j === last;
+      r.units[j].el.classList.toggle('cur', on);
+      r.units[j].el.classList.toggle('edu-sync-active', on);
+    }
+  }
+  function revealToChunk(i) {
+    var r = state.reveal; if (!r) return;
+    revealToOffset((r.starts && r.starts[i]) || 0);
+  }
+  function revealChunkProgress(i, frac) {
+    var r = state.reveal; if (!r) return;
+    var start = (r.starts && r.starts[i]) || 0;
+    var len = String(r.chunks[i] || '').length;
+    revealToOffset(start + Math.round(len * Math.max(0, Math.min(1, frac || 0))));
+  }
+  function revealAll() {
+    var r = state.reveal; if (!r) return;
+    r.units.forEach(function (u) { u.el.classList.add('in'); u.el.classList.remove('cur', 'edu-sync-active'); });
+    r.pos = -1;
+  }
+
+  /* ---------------- 음성(TTS) — /api/edu-tts 재사용 ---------------- */
+  var VOICES = [];
+  function refreshVoices() {
+    try { VOICES = window.speechSynthesis.getVoices() || []; } catch (e) { VOICES = []; }
+    return VOICES;
+  }
+  function koVoice() {
+    var vs = refreshVoices();
+    for (var i = 0; i < vs.length; i++) if (/ko(-|_)?KR/i.test(vs[i].lang)) return vs[i];
+    return null;
+  }
+  if (window.speechSynthesis) { try { window.speechSynthesis.onvoiceschanged = function () { refreshVoices(); }; } catch (e) { } }
+
+  function sentParts(s) {
+    var parts = [], start = 0;
+    for (var i = 0; i < s.length; i++) {
+      var c = s.charAt(i);
+      if ((c === '.' || c === '!' || c === '?' || c === '。') && (i + 1 >= s.length || /\s/.test(s.charAt(i + 1)))) {
+        parts.push(s.slice(start, i + 1).trim());
+        start = i + 1;
+      }
+    }
+    if (start < s.length) parts.push(s.slice(start).trim());
+    return parts.filter(Boolean);
+  }
+  var CHUNK_MAX = 92;
+  function softParts(p, max) {
+    var out = [], rest = String(p || '').trim();
+    while (rest.length > max) {
+      var win = rest.slice(0, max + 26), cut = -1, m;
+      var re = /[,·、]\s|\s(?:그리고|또는|하지만|그런데|즉|및|먼저|다음으로|마지막으로)\s/g;
+      while ((m = re.exec(win))) cut = m.index + m[0].length;
+      if (cut < max * 0.45) { var sp = win.lastIndexOf(' ', max); cut = sp > max * 0.5 ? sp + 1 : max; }
+      out.push(rest.slice(0, cut).trim()); rest = rest.slice(cut).trim();
+    }
+    if (rest) out.push(rest);
+    return out;
+  }
+  function narrationChunks(txt) {
+    var s = String(txt || '').replace(/\s+/g, ' ').trim();
+    if (!s) return [];
+    var parts = [];
+    sentParts(s).forEach(function (p) { softParts(p, CHUNK_MAX).forEach(function (q) { if (q) parts.push(q); }); });
+    var chunks = [], buf = '', cnt = 0;
+    parts.forEach(function (p) {
+      if (!buf) { buf = p; cnt = 1; return; }
+      if ((buf + ' ' + p).length > CHUNK_MAX || cnt >= 2) { chunks.push(buf); buf = p; cnt = 1; } else { buf += ' ' + p; cnt++; }
+    });
+    if (buf) chunks.push(buf);
+    return chunks.filter(Boolean);
+  }
+  function chunkStarts(narration, chunks) {
+    var s = String(narration || '').replace(/\s+/g, ' ').trim(), pos = 0, out = [];
+    (chunks || []).forEach(function (c) {
+      var i = s.indexOf(c, pos); if (i < 0) i = Math.min(pos, Math.max(0, s.length - 1));
+      out.push(i); pos = i + c.length;
+    });
+    return out;
+  }
+  var TTS_PRONOUNCE = [
+    [/\bKOSHA[\s-]*GUIDE\b/gi, '코샤 가이드'], [/\bKOSHA\b/gi, '코샤'], [/\bOSHA\b/gi, '오샤'],
+    [/\bLOTO\b/gi, '로토'], [/\bTBM\b/gi, '티비엠'], [/\bMSDS\b/gi, '엠에스디에스'], [/\bPSM\b/gi, '피에스엠'],
+    [/\bPPE\b/gi, '피피이'], [/\bJSA\b/gi, '제이에스에이'], [/\bPHA\b/gi, '피에이치에이'], [/\bHAZOP\b/gi, '하조프'],
+    [/(^|[^A-Za-z])ppm(?![A-Za-z])/gi, '$1피피엠'], [/%/g, ' 퍼센트'], [/[·・]/g, ', '], [/[—–]/g, ', ']
+  ];
+  function normalizeTtsText(txt) {
+    var t = String(txt || '');
+    TTS_PRONOUNCE.forEach(function (r) { t = t.replace(r[0], r[1]); });
+    return t.replace(/\s+/g, ' ').trim();
+  }
+  function ttsUrl(text) { return TTS_API + '?voice=' + encodeURIComponent(state.tts.voice || 'hyunsu') + '&text=' + encodeURIComponent(text); }
+  function ttsHint() { return '음성 재생이 차단됐거나 아이폰 무음(매너) 모드가 켜져 있을 수 있어요. 무음 모드를 해제한 뒤 🔊 음성을 다시 눌러 주세요.'; }
+
+  function ttsAudio() {
+    if (!state.tts.audio) {
+      var a = new Audio();
+      a.preload = 'auto';
+      try { a.setAttribute('playsinline', ''); } catch (e) { }
+      a.addEventListener('ended', function () {
+        var silent = (a.currentSrc || a.src || '').indexOf('data:') === 0
+          || (state.tts.silentAt > 0 && Date.now() - state.tts.silentAt < 1500);
+        if (silent) { state.tts.unlocking = false; state.tts.silentAt = 0; return; }
+        state.tts.unlocking = false;
+        if (!state.tts.on || state.tts.engine !== 'audio') return;
+        playChunk(state.tts.playId, state.tts.idx + 1);
+      });
+      a.addEventListener('error', function () {
+        if (!state.tts.on || state.tts.engine !== 'audio') return;
+        if (state.tts.idx === 0) speechFallback(state.tts.playId, true);
+        else playChunk(state.tts.playId, state.tts.idx + 1);
+      });
+      state.tts.audio = a;
+    }
+    return state.tts.audio;
+  }
+  function ttsClearBlobs() {
+    var blobs = state.tts.blobs || {};
+    Object.keys(blobs).forEach(function (k) { try { URL.revokeObjectURL(blobs[k]); } catch (e) { } });
+    state.tts.blobs = {};
+  }
+  function ttsPrefetch(playId, i) {
+    var chunks = state.tts.queue || [];
+    if (i >= chunks.length || state.tts.blobs[i]) return;
+    fetch(ttsUrl(chunks[i])).then(function (r) {
+      if (!r.ok) throw new Error('tts ' + r.status);
+      return r.blob();
+    }).then(function (b) {
+      if (playId !== state.tts.playId || !state.tts.on) return;
+      state.tts.blobs[i] = URL.createObjectURL(b);
+    }).catch(function () { });
+  }
+  function playChunk(playId, i) {
+    if (playId !== state.tts.playId || !state.tts.on || state.tts.engine !== 'audio') return;
+    var chunks = state.tts.queue || [];
+    if (i >= chunks.length) { finishTts(playId, true); return; }
+    state.tts.idx = i;
+    setChunkActive(i);
+    revealToChunk(i);
+    var a = ttsAudio();
+    try { a.src = state.tts.blobs[i] || ttsUrl(chunks[i]); } catch (e) { speechFallback(playId, false); return; }
+    a.playbackRate = state.tts.rate;
+    a.ontimeupdate = function () {
+      if (playId !== state.tts.playId || !state.tts.on || state.tts.idx !== i) return;
+      var d = a.duration;
+      if (d && isFinite(d) && d > 0) {
+        var f = a.currentTime / d;
+        revealChunkProgress(i, f);
+        paintCaptionProgress(i, f);
+        var tl = ttsTimeline();
+        if (tl) paintSeek((tl.starts[i] + String(tl.chunks[i] || '').length * f) / tl.total);
+      }
+    };
+    var pr = null;
+    try { pr = a.play(); } catch (e) { speechFallback(playId, false); return; }
+    if (pr && pr.catch) {
+      pr.catch(function (err) {
+        if (playId !== state.tts.playId || !state.tts.on) return;
+        if (state.tts.engine === 'audio' && state.tts.idx === i) speechFallback(playId, !!(err && err.name === 'NotAllowedError'));
+      });
+    }
+    ttsPrefetch(playId, i + 1);
+    ttsPrefetch(playId, i + 2);
+  }
+  function finishTts(playId, complete) {
+    if (playId !== state.tts.playId) return;
+    state.tts.on = false;
+    var b = $('narrBox'); if (b) b.classList.remove('playing');
+    try { var a = state.tts.audio; if (a) a.pause(); } catch (e) { }
+    ttsClearBlobs();
+    clearCaption();
+    updateTtsBtn(); updateTimerChip();
+    if (complete) onNarrationEnd();
+  }
+  function onNarrationEnd() {
+    markWatched();
+    var root = $('pBody'); if (root) { try { root.scrollTo({ top: root.scrollHeight, behavior: 'smooth' }); } catch (e) { root.scrollTop = root.scrollHeight; } }
+    if (!state.tts.auto || !state.tts.autoNext) return;
+    if (state.player.slide >= state.player.slides.length - 1) return;
+    scheduleAutoNext();
+  }
+  var autoNextTimer = null;
+  function cancelAutoNext() { if (autoNextTimer) { clearInterval(autoNextTimer); autoNextTimer = null; } }
+  function scheduleAutoNext() {
+    cancelAutoNext();
+    var left = 2.0;
+    autoNextTimer = setInterval(function () {
+      left -= 0.1;
+      if (left <= 0) { cancelAutoNext(); if (state.player.slide < state.player.slides.length - 1) { state.player.slide++; renderSlide(); } }
+    }, 100);
+  }
+  function speechFallback(playId, announce) {
+    if (playId !== state.tts.playId) return;
+    if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) { finishTts(playId); toast(ttsHint(), 'warn'); return; }
+    var chunks = state.tts.queue || [], synth = window.speechSynthesis;
+    state.tts.engine = 'speech';
+    try { var a = state.tts.audio; if (a) a.pause(); } catch (e) { }
+    ttsClearBlobs();
+    if (announce) toast('서버 음성을 불러오지 못해 기기 음성으로 재생합니다.', 'warn');
+    var v = koVoice();
+    function speakAt(i) {
+      if (playId !== state.tts.playId || !state.tts.on) return;
+      if (i >= chunks.length) { finishTts(playId, true); return; }
+      var u = new SpeechSynthesisUtterance(normalizeTtsText(chunks[i]));
+      u.lang = 'ko-KR'; u.rate = state.tts.rate; u.pitch = 1; u.volume = 1;
+      if (v) u.voice = v;
+      u.onstart = function () {
+        if (playId !== state.tts.playId) return;
+        setChunkActive(i); revealToChunk(i);
+        var b = $('narrBox'); if (b) b.classList.add('playing');
+      };
+      u.onend = function () { if (playId !== state.tts.playId) return; speakAt(i + 1); };
+      u.onerror = function () { if (playId !== state.tts.playId) return; finishTts(playId); };
+      try { synth.speak(u); } catch (e) { finishTts(playId); toast(ttsHint(), 'warn'); }
+    }
+    speakAt(0);
+  }
+  function speakCurrent(quiet, startIdx) {
+    var sl = state.player.slides[state.player.slide];
+    var chunks = narrationChunks((sl && sl.narration) || '');
+    var box = $('narrBox');
+    if (!chunks.length) {
+      state.tts.on = false; updateTtsBtn(); updateTimerChip();
+      if (box) box.classList.remove('playing');
+      if (!quiet) toast('이 슬라이드에는 강사 해설 음성이 없습니다.', 'warn');
+      return;
+    }
+    state.tts.playId = (state.tts.playId || 0) + 1;
+    var playId = state.tts.playId;
+    var at = Math.max(0, Math.min(chunks.length - 1, parseInt(startIdx, 10) || 0));
+    state.tts.on = true; state.tts.started = true; state.tts.engine = 'audio';
+    state.tts.queue = chunks; state.tts.idx = at;
+    ttsClearBlobs();
+    if (box) box.classList.add('playing');
+    updateTtsBtn(); updateTimerChip(); syncNarrVisibility();
+    var a = ttsAudio();
+    var firstEver = !state.tts.unlocked;
+    state.tts.unlocked = true;
+    a.playbackRate = state.tts.rate;
+    if (firstEver) {
+      state.tts.unlocking = true; state.tts.silentAt = Date.now();
+      try { a.src = TTS_SILENT; var p0 = a.play(); if (p0 && p0.catch) p0.catch(function () { }); } catch (e) { state.tts.unlocking = false; state.tts.silentAt = 0; }
+    }
+    setupReveal(sl);
+    playChunk(playId, at);
+    ttsPrefetch(playId, at + 1);
+  }
+  function stopTts(opts) {
+    if (!(opts && opts.keepReveal)) revealAll();
+    state.tts.playId = (state.tts.playId || 0) + 1;
+    state.tts.on = false; state.tts.unlocking = false; state.tts.silentAt = 0;
+    try {
+      var a = state.tts.audio;
+      if (a) { a.pause(); a.removeAttribute('src'); try { a.load(); } catch (e) { } }
+    } catch (e) { }
+    try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (e) { }
+    ttsClearBlobs();
+    state.tts.queue = []; state.tts.idx = 0;
+    var box = $('narrBox'); if (box) box.classList.remove('playing');
+    clearCaption();
+    updateTtsBtn();
+  }
+  function toggleTts() {
+    if (state.tts.on) { state.tts.auto = false; stopTts(); updateTimerChip(); return; }
+    state.tts.auto = true;
+    speakCurrent();
+  }
+  function toggleAutoNext() {
+    state.tts.autoNext = !state.tts.autoNext;
+    if (!state.tts.autoNext) cancelAutoNext();
+    saveStore(); updateAutoBtn();
+    toast(state.tts.autoNext ? '자동넘김을 켰습니다.' : '자동넘김을 껐습니다.', 'ok');
+  }
+  function updateAutoBtn() {
+    var b = $('btnAuto'); if (!b) return;
+    b.className = state.tts.autoNext ? 'p-rate on' : 'p-rate';
+    b.textContent = state.tts.autoNext ? '⏭ 자동넘김' : '⏸ 자동넘김';
+    b.setAttribute('aria-pressed', state.tts.autoNext ? 'true' : 'false');
+  }
+  function cycleRate() {
+    var rates = [1, 1.25, 1.5, 1.75], i = rates.indexOf(state.tts.rate);
+    state.tts.rate = rates[(i + 1) % rates.length];
+    updateRateBtn(); saveStore();
+    if (state.tts.on && state.tts.engine === 'audio' && state.tts.audio) state.tts.audio.playbackRate = state.tts.rate;
+  }
+  function updateRateBtn() { var b = $('btnRate'); if (b) b.textContent = String(state.tts.rate).replace(/0$/, '') + 'x'; }
+  var TTS_VOICES = [{ key: 'sunhi', label: '선희', kind: '여성' }, { key: 'injoon', label: '인준', kind: '남성' }, { key: 'hyunsu', label: '현수', kind: '남성' }];
+  function voiceInfo(k) {
+    for (var i = 0; i < TTS_VOICES.length; i++) if (TTS_VOICES[i].key === k) return TTS_VOICES[i];
+    return TTS_VOICES[2];
+  }
+  function voiceKindLabel(k) { var v = voiceInfo(k); return v.kind + ' ' + v.label; }
+  function updateVoiceBtn() {
+    var b = $('btnVoice');
+    if (b) { var v = voiceInfo(state.tts.voice); b.textContent = '🎙 ' + v.label; }
+    var who = $('pCapWho'); if (who && state.tts.on) who.textContent = '🎙️ 강사 해설 · ' + voiceKindLabel(state.tts.voice);
+  }
+  function cycleVoice() {
+    var i = 0;
+    for (var j = 0; j < TTS_VOICES.length; j++) if (TTS_VOICES[j].key === state.tts.voice) i = j;
+    var v = TTS_VOICES[(i + 1) % TTS_VOICES.length];
+    state.tts.voice = v.key; saveStore(); updateVoiceBtn();
+    if (state.tts.on) {
+      if (state.tts.engine === 'audio') { ttsClearBlobs(); playChunk(state.tts.playId, state.tts.idx); ttsPrefetch(state.tts.playId, state.tts.idx + 1); }
+      else { stopTts(); state.tts.auto = true; speakCurrent(true); }
+    }
+    toast('강사 목소리를 ' + v.kind + ' ' + v.label + ' 목소리로 바꿨습니다.', 'ok');
+  }
+  function updateTtsBtn() {
+    syncNarrVisibility();
+    var b = $('btnTts');
+    if (b) {
+      b.innerHTML = state.tts.on
+        ? '<svg viewBox="0 0 24 24" class="w-3.5 h-3.5" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg><span>일시정지</span>'
+        : '<svg viewBox="0 0 24 24" class="w-3.5 h-3.5" fill="currentColor"><path d="M8 5.5v13a1 1 0 0 0 1.5.87l10-6.5a1 1 0 0 0 0-1.74l-10-6.5A1 1 0 0 0 8 5.5Z"/></svg><span>음성 재생</span>';
+      b.className = state.tts.on ? 'p-play on shrink-0' : 'p-play shrink-0';
+      b.setAttribute('aria-pressed', state.tts.on ? 'true' : 'false');
+    }
+    var n = $('narrTtsBtn'); if (n) n.textContent = state.tts.on ? '⏸ 음성 정지' : '🔊 음성 듣기';
+  }
+  function syncNarrVisibility() {
+    var box = $('narrBox'); if (!box) return;
+    var sl = state.player.slides[state.player.slide];
+    var hasNarr = !!(sl && sl.narration && String(sl.narration).trim());
+    // 재생 중에는 하단 자막만 쓰고 본문 대본 상자는 접는다(정지하면 다시 보인다)
+    box.classList.toggle('tts-hide', !!(state.tts.on && hasNarr));
+  }
+
+  /* ---------------- 자막 · 시크바 ---------------- */
+  var capCache = { i: -2, s: -1 };
+  function captionChunks() {
+    if (state.tts.on && state.tts.queue && state.tts.queue.length) return state.tts.queue;
+    return [];
+  }
+  function paintCaption(i, frac) {
+    var cap = $('pCaption'); if (!cap) return;
+    var chunks = captionChunks();
+    if (!state.tts.on || !chunks.length || i < 0) { cap.classList.add('hidden'); capCache = { i: -2, s: -1 }; return; }
+    cap.classList.remove('hidden');
+    var who = $('pCapWho'); if (who) who.textContent = '🎙️ 강사 해설 · ' + voiceKindLabel(state.tts.voice);
+    var cnt = $('pCapCount'); if (cnt) cnt.textContent = (i + 1) + ' / ' + chunks.length;
+    var box = $('pCapText'); if (!box) return;
+    var cur = String(chunks[i] || '');
+    var parts = sentParts(cur).filter(Boolean);
+    if (!parts.length) parts = [cur];
+    var total = 0, lens = parts.map(function (p) { total += p.length; return p.length; });
+    var at = Math.max(0, Math.min(total - 1, (frac || 0) * total)), acc = 0, si = 0;
+    for (var k = 0; k < lens.length; k++) { acc += lens[k]; si = k; if (at < acc) break; }
+    if (capCache.i === i && capCache.s === si) return;
+    var prev = si > 0 ? parts[si - 1] : (i > 0 ? String(chunks[i - 1] || '') : '');
+    box.innerHTML = (prev ? '<span class="prev">…' + esc(prev.slice(-22)) + '</span> ' : '') + '<b>' + esc(parts[si]) + '</b>';
+    capCache = { i: i, s: si };
+  }
+  function paintCaptionProgress(i, frac) { paintCaption(i, frac); }
+  function clearCaption() { var cap = $('pCaption'); if (cap) cap.classList.add('hidden'); capCache = { i: -2, s: -1 }; }
+  function setChunkActive(i) {
+    paintCaption(i, 0);
+    paintSeekForChunk(i);
+    var text = $('narrText');
+    if (text) {
+      var spans = text.querySelectorAll('.narr-chunk');
+      for (var k = 0; k < spans.length; k++) {
+        if (k === i) { spans[k].classList.add('on'); spans[k].classList.remove('done'); }
+        else if (k < i) { spans[k].classList.remove('on'); spans[k].classList.add('done'); }
+        else { spans[k].classList.remove('on'); spans[k].classList.remove('done'); }
+      }
+    }
+    if (state.reveal) { revealToOffset((state.reveal.starts && state.reveal.starts[i]) || 0); return; }
+  }
+  function ttsTimeline() {
+    var sl = state.player.slides[state.player.slide];
+    var chunks = narrationChunks((sl && sl.narration) || '');
+    if (!chunks.length) return null;
+    var starts = [], total = 0;
+    chunks.forEach(function (c) { starts.push(total); total += c.length; });
+    return { chunks: chunks, starts: starts, total: Math.max(1, total) };
+  }
+  function paintSeek(frac) {
+    var fill = $('pSeekFill'), knob = $('pSeekKnob'), lab = $('pSeekLab'), el = $('pSeek');
+    var t = ttsTimeline();
+    if (!fill) return;
+    var f = Math.max(0, Math.min(1, frac || 0));
+    var pct = (f * 100).toFixed(2) + '%';
+    fill.style.width = pct;
+    if (knob) knob.style.left = pct;
+    if (el) el.setAttribute('aria-valuenow', String(Math.round(f * 100)));
+    if (lab && t) lab.textContent = state.tts.on ? ((state.tts.idx + 1) + '/' + t.chunks.length) : ('해설 ' + t.chunks.length + '문장');
+  }
+  function paintSeekForChunk(i) {
+    var t = ttsTimeline(); if (!t) return;
+    var k = Math.max(0, Math.min(t.chunks.length - 1, i));
+    paintSeek((t.starts[k] || 0) / t.total);
+  }
+  function seekToChunk(k) {
+    var t = ttsTimeline(); if (!t) return;
+    var idx = Math.max(0, Math.min(t.chunks.length - 1, k));
+    if (state.tts.on && state.tts.engine === 'audio' && (state.tts.queue || []).length === t.chunks.length) playChunk(state.tts.playId, idx);
+    else { state.tts.auto = true; speakCurrent(true, idx); }
+  }
+  function seekToFrac(f) {
+    var t = ttsTimeline(); if (!t) return;
+    var pos = Math.max(0, Math.min(1, f)) * t.total, k = 0;
+    for (var i = 0; i < t.chunks.length; i++) if (pos + 1 >= t.starts[i]) k = i;
+    seekToChunk(k);
+  }
+  function bindSeek() {
+    var el = $('pSeek'); if (!el || el.__bound) return; el.__bound = true;
+    var drag = false;
+    var fracOf = function (ev) {
+      var r = el.getBoundingClientRect();
+      return Math.max(0, Math.min(1, (ev.clientX - r.left) / Math.max(1, r.width)));
+    };
+    el.addEventListener('pointerdown', function (ev) {
+      drag = true; try { el.setPointerCapture(ev.pointerId); } catch (e) { }
+      paintSeek(fracOf(ev)); try { ev.preventDefault(); } catch (e) { }
+    });
+    el.addEventListener('pointermove', function (ev) { if (drag) paintSeek(fracOf(ev)); });
+    el.addEventListener('pointerup', function (ev) { if (!drag) return; drag = false; seekToFrac(fracOf(ev)); });
+    el.addEventListener('pointercancel', function () { drag = false; });
+    el.addEventListener('keydown', function (ev) {
+      if (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight') return;
+      ev.preventDefault(); seekToChunk(state.tts.idx + (ev.key === 'ArrowRight' ? 1 : -1));
+    });
+  }
+
+  /* ---------------- 시작 ---------------- */
+  function render() {
+    if (state.view === 'home') renderHome();
+    else if (state.view === 'course') { var m = /^#\/course\/([\w-]+)/.exec(location.hash); if (m) renderCourse(m[1]); }
+    else if (state.view === 'module') { var m2 = /^#\/(?:module|learn)\/([\w-]+)/.exec(location.hash); if (m2) renderModule(m2[1].toUpperCase()); }
+    else if (state.view === 'legal') renderLegal();
+  }
+  function boot() {
+    loadStore();
+    initSupabase();
+    window.addEventListener('hashchange', route);
+    Promise.all([loadCatalog(), loadLegal().catch(function () { })])
+      .then(function () { route(); })
+      .catch(function () {
+        $('courseGrid').innerHTML = '<div class="card p-5 text-[13px] text-rose-600">과정 목록을 불러오지 못했습니다. 새로고침해 주세요.</div>';
+      });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
+
+  window.RISK = {
+    go: go, openModule: function (id) { go('#/module/' + id); },
+    play: function (id, n) { go('#/learn/' + id + '/' + (n || 1)); },
+    state: state
+  };
+})();
