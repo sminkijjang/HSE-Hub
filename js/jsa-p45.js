@@ -29,6 +29,12 @@
     defaultFrames: 8,
     minFrames: 6,
     maxFrames: 8,
+    frameAttempts: 3,         /* 프레임 1장당 시도 횟수(재시도 포함) */
+    seekTolMin: 1.5,          /* 목표 시각 허용 오차의 최소값(초) */
+    seekTolRatio: 0.6,        /* 허용 오차 = 프레임 간격 × 이 비율 (최소값보다 작으면 최소값) */
+    blackMaxLum: 16,          /* 모든 샘플 픽셀 휘도가 이 값 이하 → 검은 프레임 */
+    flatSd: 1.2,              /* 샘플 휘도 표준편차가 이 값 미만 → 단색(빈) 프레임 */
+    samplePx: 24,             /* 빈 프레임 판별용 샘플 격자(24×24) */
     saveThumbs: 4,            /* 문서에 남기는 대표 프레임 수 */
     actorKey: 'hse.jsa.actors.v1',
     statusKey: 'hse.jsa.p45.status.v1'
@@ -292,11 +298,103 @@
 
   /* ======================================================================
      2) 영상 → 프레임 추출 (브라우저 안에서만, 원본 전송 없음)
+
+     · 세대(generation) — 새 파일 선택·「다시 추출」·프레임 수 변경이 생기면 V.gen 이 오르고,
+       이전 세대의 비동기 루프·타이머·이벤트 대기는 즉시 중단된다(이전 작업이 새 결과를 덮지 않는다).
+     · 정리 — 임시 <video>·blob URL·리스너·타이머는 disposeVideo() 한 곳에서 100% 정리한다.
+     · 품질 — 목표 시각에서 크게 벗어난 프레임과 완전 검은/단색 빈 프레임은 성공으로 넣지 않고
+       재시도한 뒤, 그래도 안 되면 '건너뜀(부분 실패)'으로 표시한다.
+     · 기록 — 프레임 시각(t·ts)은 목표 시각이 아니라 추출 순간의 실제 video.currentTime 이다.
      ====================================================================== */
   var V = {
     file: null, url: null, el: null, duration: 0, w: 0, h: 0,
-    frames: [], busy: false, count: CFG.defaultFrames, level: 'simple', analyzing: false
+    frames: [], busy: false, count: CFG.defaultFrames, level: 'simple', analyzing: false,
+    gen: 0,                 /* 세대 카운터 */
+    timers: {},             /* 살아 있는 타이머 id → 1(timeout) · 2(interval) */
+    listeners: [],          /* 등록한 이벤트 리스너 [el, name, fn, opts] */
+    pending: [],            /* 진행 중인 비동기 대기 {gen, fn} — 세대가 바뀌면 fn 으로 즉시 중단 */
+    lastExtract: null       /* 마지막 추출 결과 요약(안내·검증용) */
   };
+
+  /* ----------------------------------------------------------------- 정리 도구 */
+  function setT(fn, ms) {
+    var id = setTimeout(function () { delete V.timers[id]; fn(); }, ms);
+    V.timers[id] = 1;
+    return id;
+  }
+  function setIv(fn, ms) {
+    var id = setInterval(fn, ms);
+    V.timers[id] = 2;
+    return id;
+  }
+  function clearT(id) {
+    if (!id) return;
+    if (V.timers[id] === 2) clearInterval(id); else clearTimeout(id);
+    delete V.timers[id];
+  }
+  function clearTimers() {
+    var ids = Object.keys(V.timers);
+    for (var i = 0; i < ids.length; i++) clearT(Number(ids[i]));
+    V.timers = {};
+  }
+  function onEv(el, name, fn) {
+    el.addEventListener(name, fn);
+    V.listeners.push([el, name, fn]);
+  }
+  function offEv(el, name, fn) {
+    try { el.removeEventListener(name, fn); } catch (e) { /* ignore */ }
+    for (var i = V.listeners.length - 1; i >= 0; i--) {
+      var r = V.listeners[i];
+      if (r[0] === el && r[1] === name && r[2] === fn) V.listeners.splice(i, 1);
+    }
+  }
+  function offAllEv() {
+    for (var i = V.listeners.length - 1; i >= 0; i--) {
+      var r = V.listeners[i];
+      try { r[0].removeEventListener(r[1], r[2], r[3]); } catch (e) { /* ignore */ }
+    }
+    V.listeners = [];
+  }
+  function isStale(e) { return String((e && e.message) || e || '') === 'stale'; }
+
+  /* 비동기 대기를 세대에 묶는다 — 세대가 바뀌면 fn() 이 불려 즉시 중단(stale)된다. */
+  function trackAbort(gen, fn) {
+    var rec = { gen: gen, fn: fn };
+    V.pending.push(rec);
+    return function () {
+      var i = V.pending.indexOf(rec);
+      if (i >= 0) V.pending.splice(i, 1);
+    };
+  }
+  function abortPending(upToGen) {
+    var keep = [], hit = [];
+    V.pending.forEach(function (r) { (r.gen <= upToGen ? hit : keep).push(r); });
+    V.pending = keep;
+    hit.forEach(function (r) { try { r.fn(); } catch (e) { /* ignore */ } });
+  }
+  /* 새 세대를 연다. 이전 세대의 대기는 모두 즉시 중단된다. */
+  function newGen() {
+    var prev = V.gen;
+    V.gen = prev + 1;
+    abortPending(prev);
+    return V.gen;
+  }
+
+  /* 어느 경로로 끝나든(메타데이터 실패·0장 실패·타임아웃·예외) 이 함수 하나로 흔적을 지운다. */
+  function disposeVideo() {
+    newGen();               /* 진행 중인 추출 루프·이벤트 대기 즉시 중단 */
+    clearTimers();
+    offAllEv();
+    var el = V.el;
+    if (el) {
+      try { el.pause(); } catch (e) { /* ignore */ }
+      try { el.removeAttribute('src'); } catch (e) { /* ignore */ }
+      try { el.load(); } catch (e) { /* ignore */ }
+      try { if (el.parentNode) el.parentNode.removeChild(el); } catch (e) { /* ignore */ }
+    }
+    if (V.url) { try { URL.revokeObjectURL(V.url); } catch (e) { /* ignore */ } }
+    V.el = null; V.url = null; V.busy = false;
+  }
 
   function setVStatus(html, kind) {
     var el = $('vAnalyzeStatus');
@@ -337,16 +435,6 @@
       (extra ? '<p class="mt-1 text-[11px] text-slate-500">' + extra + '</p>' : '');
   }
 
-  function stopVideo() {
-    if (V.el) {
-      try { V.el.pause(); } catch (e) { /* ignore */ }
-      try { V.el.removeAttribute('src'); V.el.load(); } catch (e) { /* ignore */ }
-      try { if (V.el.parentNode) V.el.parentNode.removeChild(V.el); } catch (e) { /* ignore */ }
-    }
-    if (V.url) { try { URL.revokeObjectURL(V.url); } catch (e) { /* ignore */ } }
-    V.el = null; V.url = null;
-  }
-
   /* iOS Safari(WebKit)는 DOM 에 붙지 않은 <video> 로는 디코딩·구간 이동을 거의 하지 않는다.
      화면에는 보이지 않게(2px·투명) body 에 붙여 디코더가 실제로 움직이게 한다.
      display:none 은 디코딩을 멈추므로 쓰지 않는다. */
@@ -363,86 +451,117 @@
     var m = String((e && e.message) || e || '');
     if (/seek_timeout/.test(m)) return 'seek_timeout';
     if (/seek_error/.test(m)) return 'seek_error';
+    if (/off_target/.test(m)) return 'off_target';
+    if (/black/.test(m)) return 'black';
+    if (/flat/.test(m)) return 'flat';
+    if (/not_ready/.test(m)) return 'not_ready';
     if (/video_error/.test(m)) return 'video_error';
     if (/no_video/.test(m)) return 'no_video';
+    if (/no_size/.test(m)) return 'no_size';
     if (/timeout/.test(m)) return 'timeout';
     return m ? m.slice(0, 40) : '';
   }
 
-  function waitEvent(el, name, ms) {
+  function waitEvent(el, name, ms, gen) {
     return new Promise(function (resolve, reject) {
-      var done = false;
-      function onOk() { if (done) return; done = true; cleanup(); resolve(); }
-      function onErr() { if (done) return; done = true; cleanup(); reject(new Error('video_error')); }
-      function cleanup() {
-        clearTimeout(timer);
-        el.removeEventListener(name, onOk);
-        el.removeEventListener('error', onErr);
+      var done = false, timer = 0, untrack = null;
+      function fin(err) {
+        if (done) return;
+        done = true;
+        clearT(timer);
+        offEv(el, name, onOk);
+        offEv(el, 'error', onErr);
+        if (untrack) untrack();
+        if (err) reject(err); else resolve();
       }
-      var timer = setTimeout(function () { if (done) return; done = true; cleanup(); reject(new Error('timeout')); }, ms || 15000);
-      el.addEventListener(name, onOk);
-      el.addEventListener('error', onErr);
+      function onOk() { fin(null); }
+      function onErr() { fin(new Error('video_error')); }
+      onEv(el, name, onOk);
+      onEv(el, 'error', onErr);
+      timer = setT(function () { fin(new Error('timeout')); }, ms || 15000);
+      untrack = trackAbort(gen, function () { fin(new Error('stale')); });
     });
   }
 
   /* readyState 가 minState 이상이 될 때까지 짧게 기다린다(이벤트 + 폴링). */
-  function waitReady(video, minState, ms) {
-    return new Promise(function (resolve) {
-      var done = false;
-      function fin(ok) { if (done) return; done = true; cleanup(); resolve(!!ok); }
-      function tick() { if (video.readyState >= minState) fin(true); }
+  function waitReady(video, minState, ms, gen) {
+    return new Promise(function (resolve, reject) {
+      var done = false, iv = 0, timer = 0, untrack = null;
       var evs = ['loadeddata', 'canplay', 'canplaythrough', 'progress', 'timeupdate', 'error'];
-      function cleanup() {
-        clearTimeout(timer); clearInterval(iv);
-        evs.forEach(function (n) { video.removeEventListener(n, tick); });
+      function fin(ok, err) {
+        if (done) return;
+        done = true;
+        clearT(timer); clearT(iv);
+        evs.forEach(function (n) { offEv(video, n, tick); });
+        if (untrack) untrack();
+        if (err) reject(err); else resolve(!!ok);
       }
-      var iv = setInterval(tick, 120);
-      var timer = setTimeout(function () { fin(video.readyState >= minState); }, ms || 6000);
-      evs.forEach(function (n) { video.addEventListener(n, tick); });
+      function tick() { if (video.readyState >= minState) fin(true); }
+      evs.forEach(function (n) { onEv(video, n, tick); });
+      iv = setIv(tick, 120);
+      timer = setT(function () { fin(video.readyState >= minState); }, ms || 6000);
+      untrack = trackAbort(gen, function () { fin(false, new Error('stale')); });
       tick();
     });
   }
 
   /* iOS 하드웨어 디코더를 한 번 깨운다 — 이걸 하지 않으면 seek 는 끝나도 빈 프레임이 나온다. */
-  function wakeDecoder(video) {
-    return new Promise(function (resolve) {
-      var done = false;
-      function fin() { if (done) return; done = true; resolve(); }
+  function wakeDecoder(video, gen) {
+    return new Promise(function (resolve, reject) {
+      var done = false, timer = 0, untrack = null;
+      function fin(err) {
+        if (done) return;
+        done = true;
+        clearT(timer);
+        if (untrack) untrack();
+        if (err) reject(err); else resolve();
+      }
       try {
         var p = video.play();
         if (p && typeof p.then === 'function') {
-          p.then(function () { try { video.pause(); } catch (e) { /* ignore */ } fin(); }, fin);
+          p.then(function () { try { video.pause(); } catch (e) { /* ignore */ } fin(); }, function () { fin(); });
         } else {
           try { video.pause(); } catch (e) { /* ignore */ }
           fin();
         }
       } catch (e) { fin(); }
-      setTimeout(fin, 1500);
+      timer = setT(function () { fin(); }, 1500);
+      untrack = trackAbort(gen, function () {
+        try { video.pause(); } catch (e) { /* ignore */ }
+        fin(new Error('stale'));
+      });
     });
   }
 
   /* 새 프레임이 실제로 올라온 시점(Safari 15.4+). 없으면 짧게만 기다린다. */
-  function nextVideoFrame(video, ms) {
-    return new Promise(function (resolve) {
+  function nextVideoFrame(video, ms, gen) {
+    return new Promise(function (resolve, reject) {
       if (!video || typeof video.requestVideoFrameCallback !== 'function') return resolve();
-      var done = false;
-      function fin() { if (done) return; done = true; clearTimeout(timer); resolve(); }
-      var timer = setTimeout(fin, ms || 500);
-      try { video.requestVideoFrameCallback(fin); } catch (e) { fin(); }
+      var done = false, timer = 0, untrack = null;
+      function fin(err) {
+        if (done) return;
+        done = true;
+        clearT(timer);
+        if (untrack) untrack();
+        if (err) reject(err); else resolve();
+      }
+      timer = setT(function () { fin(); }, ms || 500);
+      try { video.requestVideoFrameCallback(function () { fin(); }); } catch (e) { fin(); }
+      untrack = trackAbort(gen, function () { fin(new Error('stale')); });
     });
   }
 
   /* 한 번의 구간 이동. seeked 가 오지 않는 기기(iOS)를 위해 위치·readyState 폴링도 함께 본다. */
-  function seekOnce(video, target, ms) {
+  function seekOnce(video, target, ms, gen) {
     return new Promise(function (resolve, reject) {
-      var done = false;
-      var iv = 0, timer = 0;
+      var done = false, iv = 0, timer = 0, untrack = null;
       function finish(err) {
         if (done) return;
         done = true;
-        clearInterval(iv); clearTimeout(timer);
-        video.removeEventListener('seeked', onSeeked);
-        video.removeEventListener('error', onVideoErr);
+        clearT(iv); clearT(timer);
+        offEv(video, 'seeked', onSeeked);
+        offEv(video, 'error', onVideoErr);
+        if (untrack) untrack();
         if (err) reject(err); else resolve();
       }
       function onSeeked() { finish(null); }
@@ -451,108 +570,217 @@
         if (done) return;
         if (!video.seeking && video.readyState >= 2 && Math.abs((video.currentTime || 0) - target) < 0.08) finish(null);
       }
-      iv = setInterval(poll, 150);
-      timer = setTimeout(function () { finish(new Error('seek_timeout')); }, ms || 9000);
-      video.addEventListener('seeked', onSeeked);
-      video.addEventListener('error', onVideoErr);
+      onEv(video, 'seeked', onSeeked);
+      onEv(video, 'error', onVideoErr);
+      iv = setIv(poll, 150);
+      timer = setT(function () { finish(new Error('seek_timeout')); }, ms || 9000);
+      untrack = trackAbort(gen, function () { finish(new Error('stale')); });
       try { video.currentTime = target; } catch (e) { finish(new Error('seek_error')); }
     });
   }
 
-  async function seekTo(video, t) {
+  async function seekTo(video, t, gen) {
     if (!video) throw new Error('no_video');
     var dur = video.duration || V.duration || 0;
     var target = Math.max(0, Math.min(t, Math.max(0, dur - 0.06)));
-    if (video.readyState < 1) await waitReady(video, 1, 4000);
+    if (video.readyState < 1) await waitReady(video, 1, 4000, gen);
+    if (gen !== V.gen) throw new Error('stale');
     /* 이미 그 자리에 있으면 이벤트를 기다리지 않고 바로 (다음 프레임만 기다려) 끝낸다 */
     if (video.readyState >= 2 && Math.abs((video.currentTime || 0) - target) < 0.01) {
-      await nextVideoFrame(video, 300);
+      await nextVideoFrame(video, 300, gen);
       return;
     }
     try {
-      await seekOnce(video, target);
+      await seekOnce(video, target, 9000, gen);
     } catch (e1) {
       if (e1.message !== 'seek_timeout') throw e1;
       /* 1회 재시도: 디코더를 깨우고 같은 위치로 다시 */
-      await wakeDecoder(video);
-      try {
-        await seekOnce(video, target, 4500);
-      } catch (e2) {
-        if (e2.message === 'video_error') throw e2;
-        if (video.readyState >= 2) return;   /* 그래도 프레임이 있으면 현재 화면이라도 쓴다 */
-        throw new Error('seek_timeout');
-      }
+      await wakeDecoder(video, gen);
+      await seekOnce(video, target, 4000, gen);
     }
-    await nextVideoFrame(video, 400);
+    await nextVideoFrame(video, 400, gen);
   }
 
-  function drawFrame(video, t) {
+  /* 캔버스에서 24×24 로 줄여 픽셀을 훑는다 — 완전 검은 화면·단색(빈) 화면 판별용. */
+  function sampleFrame(ctx) {
+    var n = CFG.samplePx || 24;
+    var sc = document.createElement('canvas');
+    sc.width = n; sc.height = n;
+    var sx = sc.getContext('2d');
+    var data;
+    try {
+      sx.drawImage(ctx.canvas, 0, 0, n, n);
+      data = sx.getImageData(0, 0, n, n).data;
+    } catch (e) { return null; }
+    var count = 0, sum = 0, sum2 = 0, max = 0, dark = 0;
+    for (var i = 0; i < data.length; i += 4) {
+      var l = 0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2];
+      sum += l; sum2 += l * l;
+      if (l > max) max = l;
+      if (l <= CFG.blackMaxLum) dark++;
+      count++;
+    }
+    var mean = count ? sum / count : 0;
+    var sd = count ? Math.sqrt(Math.max(0, sum2 / count - mean * mean)) : 0;
+    return {
+      mean: Math.round(mean * 10) / 10,
+      max: Math.round(max * 10) / 10,
+      sd: Math.round(sd * 100) / 100,
+      darkRatio: count ? Math.round(dark / count * 100) / 100 : 0
+    };
+  }
+
+  /* 한 장 그리기. {frame} | {blank:'black'|'flat'} | {err:'…'} */
+  function drawFrame(video, actualT) {
     var sw = video.videoWidth, sh = video.videoHeight;
-    if (!sw || !sh) return null;
+    if (!sw || !sh) return { err: 'no_size' };
     var scale = Math.min(1, CFG.frameMaxSide / Math.max(sw, sh));
     var cw = Math.max(1, Math.round(sw * scale)), ch = Math.max(1, Math.round(sh * scale));
     var cv = document.createElement('canvas');
     cv.width = cw; cv.height = ch;
     var ctx = cv.getContext('2d');
-    var data;
     try {
       ctx.drawImage(video, 0, 0, cw, ch);
-      data = cv.toDataURL('image/jpeg', CFG.frameQuality);   /* iOS: 캔버스 메모리 상한 초과 시 예외 */
-    } catch (e) { return null; }
+    } catch (e) { return { err: 'draw_error' }; }
 
-    var ts = Math.min(1, CFG.thumbPx / Math.max(sw, sh));
-    var tw = Math.max(1, Math.round(sw * ts)), th = Math.max(1, Math.round(sh * ts));
+    /* 빈·검은 프레임 거부 — 성공으로 넣지 않고 호출한 쪽이 재시도/건너뜀을 정한다 */
+    var st = sampleFrame(ctx);
+    if (st && st.max <= CFG.blackMaxLum) return { blank: 'black', stats: st };
+    if (st && st.sd < CFG.flatSd) return { blank: 'flat', stats: st };
+
+    var data;
+    try {
+      data = cv.toDataURL('image/jpeg', CFG.frameQuality);   /* iOS: 캔버스 메모리 상한 초과 시 예외 */
+    } catch (e) { return { err: 'encode_error' }; }
+
+    var ts2 = Math.min(1, CFG.thumbPx / Math.max(sw, sh));
+    var tw = Math.max(1, Math.round(sw * ts2)), th = Math.max(1, Math.round(sh * ts2));
     var tc = document.createElement('canvas');
     tc.width = tw; tc.height = th;
     tc.getContext('2d').drawImage(video, 0, 0, tw, th);
     var thumb = tc.toDataURL('image/jpeg', CFG.thumbQuality);
 
+    /* t · ts 는 목표 시각이 아니라 추출 순간의 실제 재생 위치 */
+    var t = Math.round(Math.max(0, Number(actualT) || 0) * 1000) / 1000;
     return {
-      id: 'f' + Math.random().toString(36).slice(2, 8),
-      t: t, ts: fmtTime(t),
-      b64: data.slice(data.indexOf(',') + 1),
-      thumb: thumb,
-      w: cw, h: ch, tw: tw, th: th,
-      kb: Math.round(data.length * 0.75 / 1024)
+      frame: {
+        id: 'f' + Math.random().toString(36).slice(2, 8),
+        t: t, ts: fmtTime(t),
+        b64: data.slice(data.indexOf(',') + 1),
+        thumb: thumb,
+        w: cw, h: ch, tw: tw, th: th,
+        kb: Math.round(data.length * 0.75 / 1024)
+      },
+      stats: st
     };
   }
 
-  async function extractFrames(n) {
-    if (!V.el || !V.duration) return;
-    V.busy = true;
+  function extractFrames(n) {
+    if (!V.el || !V.duration) return Promise.resolve(null);
+    var gen = newGen();          /* 이전 추출(다시 추출·프레임 수 변경·새 파일)은 여기서 즉시 중단된다 */
+    var el = V.el, dur = V.duration;
+    var want = Math.max(CFG.minFrames, Math.min(CFG.maxFrames, Number(n) || CFG.defaultFrames));
     var grid = $('vFrameGrid');
-    if (grid) grid.innerHTML = '<p class="col-span-full text-[11.5px] text-slate-500">프레임을 추출하는 중… (0/' + n + ')</p>';
-    var out = [], lastErr = null;
-    try {
-      await waitReady(V.el, 2, 6000);   /* loadeddata(첫 프레임 디코딩)까지 */
-      await wakeDecoder(V.el);          /* iOS 디코더 깨우기 */
-      for (var i = 0; i < n; i++) {
-        var t = V.duration * ((i + 0.5) / n);
-        try {
-          await seekTo(V.el, t);
-        } catch (e) {
-          lastErr = e;
-          if (!out.length) break;       /* 첫 장부터 실패하면 원인을 그대로 알린다 */
-          continue;                     /* 중간 실패는 남은 시간대로 계속 */
+    var out = [], skipped = [], lastErr = null, hardFails = 0;
+    V.busy = true;
+
+    function progress(done, note) {
+      if (gen !== V.gen || !grid) return;
+      grid.innerHTML = '<p class="col-span-full text-[11.5px] text-slate-500">' +
+        (note || ('프레임을 추출하는 중… (' + done + '/' + want + ')')) + '</p>';
+    }
+    progress(0);
+
+    /* 허용 오차: 프레임 간격의 60%(최소 1.5초) — 이보다 크게 벗어나면 성공으로 넣지 않는다 */
+    var tol = Math.max(CFG.seekTolMin, (dur / want) * CFG.seekTolRatio);
+
+    return (async function () {
+      try {
+        var ready = await waitReady(el, 2, 6000, gen);   /* loadeddata(첫 프레임 디코딩)까지 */
+        if (gen !== V.gen) return null;
+        if (!ready) throw new Error('not_ready');
+        await wakeDecoder(el, gen);                      /* iOS 디코더 깨우기 */
+        if (gen !== V.gen) return null;
+
+        for (var i = 0; i < want; i++) {
+          if (gen !== V.gen) return null;
+          var target = dur * ((i + 0.5) / want);
+          var got = null, why = '';
+          for (var at = 0; at < CFG.frameAttempts; at++) {
+            if (gen !== V.gen) return null;
+            /* 재시도는 조금 다른 지점으로 — 같은 자리에서 계속 빈 화면이 나오는 경우를 피한다 */
+            var jitter = at === 0 ? 0 : (at % 2 ? 1 : -1) * Math.min(0.35, (dur / want) * 0.2);
+            var t = Math.max(0, Math.min(target + jitter, Math.max(0, dur - 0.05)));
+            try {
+              await seekTo(el, t, gen);
+            } catch (e) {
+              if (isStale(e) || gen !== V.gen) return null;
+              lastErr = e; why = errCode(e);
+              if (e.message === 'video_error' || e.message === 'no_video') break;   /* 더 시도해도 같다 */
+              continue;
+            }
+            if (gen !== V.gen) return null;
+            var actual = Math.max(0, Number(el.currentTime) || 0);
+            if (Math.abs(actual - target) > tol) {
+              lastErr = new Error('off_target'); why = 'off_target';
+              continue;                       /* 목표 시각에서 크게 벗어남 — 성공으로 넣지 않는다 */
+            }
+            var shot = drawFrame(el, actual);
+            if (shot.blank) { lastErr = new Error(shot.blank); why = shot.blank; continue; }
+            if (shot.err) { lastErr = new Error(shot.err); why = shot.err; continue; }
+            got = shot.frame;
+            break;
+          }
+          if (got) out.push(got);
+          else {
+            /* 장치·코덱 수준의 실패만 조기 중단 대상 — 빈 화면·목표 시각 이탈은 끝까지 시도한다 */
+            if (why === 'seek_timeout' || why === 'video_error' || why === 'no_video' || why === 'not_ready') hardFails++;
+            skipped.push({ index: i, target: Math.round(target * 100) / 100, reason: why || 'unknown' });
+            if (!out.length && hardFails >= 2) break;   /* 기기·코덱 문제로 보고 일찍 멈춘다 */
+          }
+          progress(i + 1);
         }
-        var f = drawFrame(V.el, t);
-        if (f) out.push(f);
-        if (grid) grid.innerHTML = '<p class="col-span-full text-[11.5px] text-slate-500">프레임을 추출하는 중… (' + (i + 1) + '/' + n + ')</p>';
+      } catch (e) {
+        if (isStale(e) || gen !== V.gen) return null;
+        lastErr = lastErr || e;
       }
-    } catch (e) {
-      lastErr = lastErr || e;
-    }
-    V.busy = false;
-    if (!out.length) {
-      var why = errCode(lastErr);
-      showVideoError('이 브라우저에서 영상 구간을 읽지 못했습니다(코덱·형식 문제일 수 있습니다).' + (why ? ' (' + why + ')' : ''));
-      return;
-    }
-    V.frames = out;
-    clearVideoError();
-    renderFrames();
-    renderVideoMeta('프레임 <b>' + out.length + '장</b>을 뽑았습니다. 필요 없는 장면은 ✕ 로 빼고 「영상 AI 분석 실행」을 누르세요.' +
-      (out.length < n ? ' <span class="text-amber-700">(' + (n - out.length) + '장은 이 기기에서 읽지 못했습니다)</span>' : ''));
+      if (gen !== V.gen) return null;     /* 그 사이 새 작업이 시작됐다 — DOM 을 건드리지 않는다 */
+      V.busy = false;
+      V.lastExtract = {
+        gen: gen, wanted: want, got: out.length,
+        skipped: skipped, lastErr: errCode(lastErr), at: Date.now()
+      };
+
+      if (!out.length) {
+        V.frames = [];
+        disposeVideo();                   /* 0장 실패도 흔적(요소·blob·타이머)을 남기지 않는다 */
+        showVideoError('이 브라우저에서 영상 구간을 읽지 못했습니다(코덱·형식 문제일 수 있습니다).' +
+          (errCode(lastErr) ? ' (' + errCode(lastErr) + ')' : ''),
+          '「🔄 다시 추출」로 같은 파일을 한 번 더 시도하거나, 프레임 수를 줄여 보세요.');
+        renderVideoMeta();
+        renderFrames();                   /* 프레임 0장이면 섹션을 숨긴다 — 재시도 버튼만은 남긴다 */
+        var sec0 = $('vFramesSec');
+        if (sec0) sec0.classList.remove('hidden');
+        if (grid) grid.innerHTML = '<p class="col-span-full text-[11.5px] text-slate-500">프레임을 뽑지 못했습니다. 「🔄 다시 추출」로 한 번 더 시도해 보세요.</p>';
+        return null;
+      }
+
+      V.frames = out;
+      clearVideoError();
+      renderFrames();
+      var msg = '프레임 <b>' + out.length + '장</b>을 뽑았습니다.';
+      if (skipped.length) {
+        var blank = 0, off = 0;
+        skipped.forEach(function (s) { if (s.reason === 'black' || s.reason === 'flat') blank++; else if (s.reason === 'off_target') off++; });
+        var rest = skipped.length - blank - off, bits = [];
+        if (blank) bits.push(blank + '장은 빈/검은 화면');
+        if (off) bits.push(off + '장은 목표 시각을 벗어남');
+        if (rest) bits.push(rest + '장은 읽지 못함');
+        msg += ' <span class="text-amber-700">(' + bits.join(' · ') + ' — 건너뛰었습니다)</span>';
+      }
+      renderVideoMeta(msg + ' 필요 없는 장면은 ✕ 로 빼고 「영상 AI 분석 실행」을 누르세요.');
+      return out;
+    })();
   }
 
   function renderFrames() {
@@ -580,23 +808,29 @@
 
   function onVideoPicked(file) {
     if (!file) return;
-    if (V.busy || V.analyzing) { toast('지금 프레임을 처리하고 있습니다. 잠시 후 다시 시도해 주세요.', 'warn'); return; }
+    if (V.analyzing) { toast('AI 분석 중에는 영상을 바꿀 수 없습니다. 분석이 끝난 뒤 다시 시도해 주세요.', 'warn'); return; }
     clearVideoError();
-    stopVideo();
-    V.frames = []; V.duration = 0; V.w = 0; V.h = 0; V.file = file;
+    disposeVideo();                 /* 이전 파일·요소·blob·타이머·리스너 정리(세대 증가로 진행 중 추출도 중단) */
+    V.frames = []; V.duration = 0; V.w = 0; V.h = 0;
+    renderFrames();
+
     var isVideo = /^video\//i.test(file.type || '') || VIDEO_RE.test(file.name || '');
     if (!isVideo) {
+      V.file = null;
       showVideoError('동영상 파일이 아닙니다. MP4 · MOV · WEBM 파일을 올려 주세요.');
-      V.file = null; renderVideoMeta(); renderFrames();
+      renderVideoMeta(); renderFrames();
       return;
     }
     if (file.size > CFG.videoMaxMB * 1024 * 1024) {
+      V.file = null;
       showVideoError('파일이 ' + CFG.videoMaxMB + 'MB 를 넘습니다(' + fmtBytes(file.size) + ').');
-      V.file = null; renderVideoMeta(); renderFrames();
+      renderVideoMeta(); renderFrames();
       return;
     }
+
+    V.file = file;
+    var gen = V.gen;                /* 이 파일 준비 작업의 세대 */
     renderVideoMeta('영상 정보를 읽는 중…');
-    renderFrames();
 
     var el = document.createElement('video');
     el.preload = 'auto';
@@ -607,43 +841,51 @@
     el.setAttribute('webkit-playsinline', '');
     el.setAttribute('muted', '');
     V.el = el;
-    V.url = URL.createObjectURL(file);
+    try {
+      V.url = URL.createObjectURL(file);
+    } catch (e) {
+      disposeVideo(); V.file = null;
+      showVideoError('파일을 읽지 못했습니다(브라우저 메모리 부족일 수 있습니다).');
+      renderVideoMeta();
+      return;
+    }
     mountVideo(el);                 /* iOS: DOM 에 붙여야 디코딩·seek 가 된다 */
     el.src = V.url;
     try { el.load(); } catch (e) { /* ignore */ }
 
-    var settled = false;
+    /* 모든 실패 경로의 공통 출구 — 요소·blob·리스너·타이머를 남기지 않는다 */
     function fail(msg) {
-      if (settled) return;
-      settled = true;
-      stopVideo();            /* 실패해도 임시 <video>·blob 을 남기지 않는다 */
+      if (gen !== V.gen) return;    /* 이미 새 작업이 시작됐다 */
+      V.frames = [];
+      disposeVideo();
+      renderFrames();
       showVideoError(msg);
       renderVideoMeta();
     }
 
-    waitEvent(el, 'loadedmetadata', 15000).then(async function () {
-      if (settled) return;
-      settled = true;
+    waitEvent(el, 'loadedmetadata', 15000, gen).then(async function () {
+      if (gen !== V.gen) return;
       V.duration = el.duration;
       if (!isFinite(V.duration) || V.duration <= 0) {
         /* 일부 WEBM 은 duration 이 Infinity 로 온다 — 끝으로 점프해 길이를 얻는 표준 우회 */
         try {
           el.currentTime = 1e101;
-          await waitEvent(el, 'timeupdate', 4000);
+          await waitEvent(el, 'timeupdate', 4000, gen);
+          if (gen !== V.gen) return;
           V.duration = el.duration;
           el.currentTime = 0;
-        } catch (e) { /* ignore */ }
+        } catch (e) { if (isStale(e) || gen !== V.gen) return; /* ignore */ }
       }
+      if (gen !== V.gen) return;
       if (!isFinite(V.duration) || V.duration <= 0.2) {
-        stopVideo();
-        showVideoError('영상 길이를 읽지 못했습니다(손상되었거나 지원하지 않는 형식).');
-        renderVideoMeta();
+        fail('영상 길이를 읽지 못했습니다(손상되었거나 지원하지 않는 형식).');
         return;
       }
       V.w = el.videoWidth; V.h = el.videoHeight;
       renderVideoMeta('프레임을 준비하는 중…');
       /* iOS 는 loadedmetadata 시점에 videoWidth 가 0 일 수 있다 — 첫 프레임이 디코딩될 때까지 짧게 기다린다 */
-      await waitReady(el, 2, 8000);
+      await waitReady(el, 2, 8000, gen);
+      if (gen !== V.gen) return;
       if (!V.w || !V.h) { V.w = el.videoWidth; V.h = el.videoHeight; }
       renderVideoMeta('프레임을 준비하는 중…');
       if (!V.count || V.count < CFG.minFrames) V.count = CFG.defaultFrames;
@@ -651,6 +893,7 @@
       var sel = $('vCount'); if (sel) sel.value = String(n);
       await extractFrames(n);
     }).catch(function (err) {
+      if (isStale(err) || gen !== V.gen) return;
       var code = el.error && el.error.code;
       var msg = '영상을 열지 못했습니다';
       if (code === 4 || String(err && err.message).indexOf('video_error') >= 0) {
@@ -883,12 +1126,16 @@
     var sel = $('vCount');
     if (sel) sel.addEventListener('change', function () {
       V.count = Number(sel.value) || CFG.defaultFrames;
+      /* 추출 중이면 세대가 바뀌어 이전 루프는 즉시 중단된다 */
       if (V.el && V.duration) extractFrames(V.count);
+      else if (V.file) onVideoPicked(V.file);       /* 실패로 정리된 상태면 같은 파일로 다시 준비 */
     });
     var re = $('vReextract');
     if (re) re.addEventListener('click', function () {
-      if (!V.el || !V.duration) { toast('먼저 작업 영상을 올려 주세요.', 'warn'); return; }
-      extractFrames(V.count);
+      if (V.analyzing) { toast('AI 분석 중입니다. 분석이 끝난 뒤 다시 추출해 주세요.', 'warn'); return; }
+      if (V.el && V.duration) { extractFrames(V.count); return; }
+      if (V.file) { onVideoPicked(V.file); return; }
+      toast('먼저 작업 영상을 올려 주세요.', 'warn');
     });
     document.querySelectorAll('#vModeSelect [data-vmode]').forEach(function (b) {
       b.addEventListener('click', function () {
