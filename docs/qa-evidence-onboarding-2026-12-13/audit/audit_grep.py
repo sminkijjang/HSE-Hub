@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""rev.5 전수 grep 감사 — 검사 범위와 제외 범위를 명시하고 자리표시자를 함께 센다.
+"""rev.7.1 전수 grep 감사 — 검사 범위와 제외 범위를 명시하고 자리표시자를 함께 센다.
 
 검사 대상
   1) data/edu/common.json → courses.hire8.modules[0] 15장 (제목·board·나레이션)
@@ -21,6 +21,11 @@ rev.6는 안전 문구 교정으로 안전보건규칙 제95조(장갑) 인용�
 rev.7은 4·7·12장을 사실적 사진(AI 생성 WebP 3장)으로 바꾸면서, ① SVG 원본 3장 검사 대신
   사진 자산 3장의 존재·크기·SHA-256 검사, ② 캡션 '(교육용 이미지 · AI 생성)' 3/3 검사,
   ③ 회전체 주변 '맨손' 표현 0건 검사로 바꿨다(문서는 자기참조라 집계 제외).
+rev.7.1은 검사 대상을 바꾸지 않고, scope 문자열의 문서 수(4종)를 실제 검사 대상과 맞추고
+  메타의 이미지·버전 문구(권리·검토자 표기)만 갱신했다.
+
+한계: 이 감사는 금지·필수 문자열과 인용 조문 번호의 존재만 센다. 문장의 의미, 조문 내용의
+  정확성, 이미지의 내용·품질, 레이아웃은 검사하지 않는다(각각 수동 대조·layout_probe·육안).
 """
 import hashlib, json, os, re, zipfile
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../..'))
@@ -204,9 +209,9 @@ def main():
     total_bad = sum(len(g['unexpected_citations']) for g in groups)
     total_ph = sum(len(v) for v in ph.values())
     res = {
-        'generated_at': '2026-12-13', 'rev': 'rev.7',
+        'generated_at': '2026-12-13', 'rev': 'rev.7.1',
         'scope': ['data/edu/common.json hire8.modules[0] 15장', 'js/edu-svg.js onb-* 3종',
-                  'assets/edu/onboarding/onb-*.webp 3장(파일·해시)', 'PPTX 17장 본문+노트', '문서 3종(조문·표현만)'],
+                  'assets/edu/onboarding/onb-*.webp 3장(파일·해시)', 'PPTX 17장 본문+노트', '문서 4종(조문·표현만)'],
         'excluded_scope': EXCLUDED_SCOPE,
         'groups': groups, 'checks': checks,
         'placeholders': ph, 'placeholder_total': total_ph,
@@ -219,7 +224,7 @@ def main():
     }
     json.dump(res, open(os.path.join(OUT, 'grep-audit.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
 
-    L = ['# rev.7 전수 grep 감사', '',
+    L = ['# rev.7.1 전수 grep 감사', '',
          f"- 옛 순서 표현 잔존: **{total_old}건** (JSON·SVG·PPTX)", f"- 허용 목록 밖 조문 인용: **{total_bad}건**",
          f"- 자리표시자(TBD·TODO·N/A·placeholder·미정·추후 기재·...): **{total_ph}건**",
          f"- 이미지 캡션 '(교육용 이미지 · AI 생성)' 표기: **{len(ai_left)}/{len(imgs)}**, '자체 제작 도해' 표기: **{len(own)}건**",

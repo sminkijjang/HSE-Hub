@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""rev.5 PPTX 검증 — 사이트의 PPT 버튼이 만드는 실제 파일을 받아 구조·이미지·텍스트를 검사한다.
+"""rev.7.1 PPTX 검증 — 사이트의 PPT 버튼이 만드는 실제 파일을 받아 구조·이미지·텍스트를 검사한다.
 
 - 브라우저(PptxGenJS)에서 EDU._pptB64('hire8', 1)로 17장(표지1 + 교시구분1 + 15장)을 생성
 - 저장: docs/qa-evidence-onboarding-2026-12-13/pptx/HSE-Hub_채용시교육_제1교시.pptx
 - 검사: 슬라이드·노트 수, 말줄임표, 슬라이드 경계 이탈, 텍스트 상자 필요 높이(추정) 초과,
         삽입 이미지의 픽셀 크기·종횡비(PNG 변환 시 잘림·뭉침 확인)
+- text_boxes_tight는 글자 수·폰트 크기로 필요 높이를 추정한 휴리스틱이다(실제 PowerPoint 렌더 아님).
 - 결과: 같은 폴더 pptx/pptx_probe.json
 """
 import base64, io, json, os, sys, threading, time
