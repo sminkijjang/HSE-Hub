@@ -160,7 +160,7 @@
 | `photo-candidates` | 4 | 후보 목록 JSON 1 + 미리보기 3 |
 | `pptx` | 2 | PPTX 1 + `pptx_probe.json` |
 | `pptx_render` | 17 | p01~p17 |
-| `regression` | 92 | 웹 회귀 캡처 67 + PPTX 회귀 렌더 20 + `overflow_raw.json` + `pptx-probe-rev5.json` + summary 3 + 기타 1 |
+| `regression` | 92 | 웹 회귀 캡처 67 + PPTX 회귀 렌더 20 + 측정 JSON 2 + summary 3 |
 | `web` | 33 | 15장×2뷰포트 30 + 퀴즈 합격 2 + `summary.json` |
 | **합계** | **183** | **30,642,953 bytes (29.2MB)** |
 
@@ -172,7 +172,8 @@
 |---|---|---|
 | rev.4 마지막 커밋 | `ca0c3b0` | 보고서 정정 |
 | **rev.5 코드·데이터** | **`dd22a06`** | SVG 3장, 4·7·12장 경로·캡션·나레이션, 메타, `edu.js`(SVG→PNG·비율·표지 키), 빌드 스크립트, 감사 스크립트, AI webp 3장 삭제 |
-| **rev.5 증거·문서 (최종 헤드)** | 이 커밋 | 이 보고서, 미디어·후보 문서, 증거 183개, `MANIFEST.json` |
+| rev.5 증거·문서 | `9c11a4a` | 이 보고서, 미디어·후보 문서, 증거 183개, `MANIFEST.json` |
+| rev.5 보고서 정정 (**최종 헤드**) | 이 커밋 | 증거 폴더 수치 표기 수정(파일 수·구성은 그대로 183개) |
 
 - `semantic_diff.py`는 코드 커밋 `dd22a06`의 파일을 `git show HEAD:`로 읽어 생성했고, 최종 헤드에서는 `data/edu/common.json`이 바뀌지 않습니다(문서·증거만 추가).
 
