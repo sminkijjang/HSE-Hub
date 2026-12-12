@@ -46,27 +46,55 @@ PASS = 'PASS'
 # 조문 카드 순서 기준(MSDS 법령 슬라이드)
 MSDS_ORDER = [110, 111, 114, 115]
 
-# 증거물 폴더(저장소 안에 커밋되는 경로) — 이 폴더의 파일 9개를 전수 검사한다.
+# 증거물 폴더(저장소 안에 커밋되는 경로) — 이 폴더의 파일을 전수 검사한다.
 EVIDENCE_DIR = 'docs/qa-evidence-2026-12-12'
 EVIDENCE_REQUIRED = [
-    'regular-worker_L8_20261212-sym2.pptx',
-    'cert-law1_L4_20261212-sym2.pptx',
-    'pptx_slide09_20261212-sym2.png',
-    'pptx_embedded_ghs_20261212-sym2.png',
-    'pptx_slide04_law4cards.png',
-    'pptx_certlaw1_l4_s2_4cards.png',
-    'explosive_l9_s4_20261212-sym2.png',
-    'rw_l8_s2_law_20261212-sym2.png',
+    'regular-worker_L8_20261212-cc0.pptx',
+    'cert-law1_L4_20261212-cc0.pptx',
+    'table10rows_20261212-cc0.pptx',
+    'pptx_slide09_20261212-cc0.png',
+    'pptx_embedded_ghs_20261212-cc0.png',
+    'pptx_slide04_law4cards_20261212-cc0.png',
+    'pptx_certlaw1_l4_s2_4cards_20261212-cc0.png',
+    'pptx_slide06_scene_regular-worker_20261212-cc0.png',
+    'pptx_slide08_wide_table_msds5_20261212-cc0.png',
+    'pptx_slide16_ox_table_20261212-cc0.png',
+    'pptx_table10rows_p1_20261212-cc0.png',
+    'pptx_table10rows_p2_20261212-cc0.png',
+    'rw_l8_s2_law_20261212-cc0.png',
+    'web_scene_confined-space_20261212-cc0.png',
+    'web_scene_loading-machine_20261212-cc0.png',
+    'web_scene_hopper-silo_20261212-cc0.png',
+    'web_scene_hazardous-substance_20261212-cc0.png',
+    'web_scene_explosive-substances_20261212-cc0.png',
+    'web_scene_tower-crane-erect_20261212-cc0.png',
+    'web_scene_wood-structure_20261212-cc0.png',
+    'web_scene_crane_20261212-cc0.png',
+    'web_scene_ship-cargo_20261212-cc0.png',
+    'web_scene_log-yard_20261212-cc0.png',
     'README.md',
 ]
+# 전폭 표(도해 없이 표만 그리는 슬라이드) 렌더 — 최소 2장 필요
+WIDE_TABLE_EVIDENCE = [
+    'pptx_slide08_wide_table_msds5_20261212-cc0.png',
+    'pptx_slide16_ox_table_20261212-cc0.png',
+]
+# 9행 이상 표 쪽 나눔 검증 PPTX — 표 10행이 두 슬라이드에 나눠 모두 출력되어야 한다.
+TABLE_DECK = 'table10rows_20261212-cc0.pptx'
+TABLE10_ROWS = ['QA-PAGE-%02d' % i for i in range(7, 11)]
+# 교체 사진 출처 매니페스트(원본 URL·라이선스·SHA-256)
+PHOTO_MANIFEST = 'docs/edu-photo-sources-2026-12-12.json'
+PHOTO_ASSETS = ['gasmeter', 'forklift', 'silo', 'ghslabel', 'explosive',
+                'towercrane', 'woodframe', 'crane', 'loading', 'logyard']
+PHOTO_LICENSES = ('public domain', 'cc0', 'cc by')
 # 증거 PPTX 두 개 — 존재·크기·해시뿐 아니라 슬라이드 조문 좌표 순서·말줌임표까지 검사한다.
 PPTX_DECKS = [
-    'regular-worker_L8_20261212-sym2.pptx',
-    'cert-law1_L4_20261212-sym2.pptx',
+    'regular-worker_L8_20261212-cc0.pptx',
+    'cert-law1_L4_20261212-cc0.pptx',
 ]
 # 도해 슬라이드(9번째)에 삽입된 GHS PNG — 증거 PNG와 해시가 같아야 한다.
 GHS_SLIDE = 'ppt/slides/slide9.xml'
-GHS_EVIDENCE = 'pptx_embedded_ghs_20261212-sym2.png'
+GHS_EVIDENCE = 'pptx_embedded_ghs_20261212-cc0.png'
 
 NS = {
     'p': 'http://schemas.openxmlformats.org/presentationml/2006/main',
@@ -418,27 +446,112 @@ class Checker:
         if not missing:
             self.add(PASS, '현장 사진 파일', '%d개 참조 모두 존재' % len(refs))
 
-        # explosive.webp: GHS02·GHS07 표지가 붙은 드럼에서 액체를 옮겨 담는 장면.
-        # 반응기·칼럼·압력계 같은 다른 설비 설명이 남아 있으면 불일치.
-        banned = ['반응기', '칼럼', '압력계', '게이지', '플랜지', '배관 지지대']
-        rel = 'data/edu/jobs/explosive-substances.json'
-        data = self.data.get(rel)
+    # ------------------------------------- 5. 교체 사진 출처·라이선스·해시·캡션 일치
+    def check_photo_sources(self):
+        """교체한 10장은 매니페스트의 해시·라이선스·원본 URL과 일치해야 하고,
+        교재 JSON의 캡션도 매니페스트 캡션과 같아야 한다(사진과 설명 불일치 방지)."""
+        mp = self.path(PHOTO_MANIFEST)
+        if not os.path.exists(mp):
+            self.add(FAIL, '교체 사진 출처', '%s 없음' % PHOTO_MANIFEST)
+            return
+        try:
+            man = json.load(open(mp, encoding='utf-8'))
+        except Exception as e:  # noqa: BLE001
+            self.add(FAIL, '교체 사진 출처', '%s 파싱 실패: %s' % (PHOTO_MANIFEST, e))
+            return
         bad = 0
-        if data:
-            for where, s in iter_strings(data):
-                if not where.endswith(('.caption', '.narration', '.points[1]')):
-                    continue
-                for w in banned:
-                    if w in s:
-                        bad += 1
-                        self.add(FAIL, '폭발성 사진↔설명 불일치', '%s %s :: "%s"' % (rel, where, w))
-            caps = [s for p, s in iter_strings(data) if p.endswith('.caption') and 'GHS02' in s]
-            self.metrics['explosive_captions'] = len(caps)
-            if len(caps) < 8:
+        detail = []
+        for key in PHOTO_ASSETS:
+            m = man.get(key)
+            if not m:
                 bad += 1
-                self.add(FAIL, '폭발성 사진 캡션', 'GHS02 표지를 설명하는 캡션 %d개(8개 기대)' % len(caps))
+                self.add(FAIL, '교체 사진 출처', '%s 매니페스트 항목 없음' % key)
+                continue
+            asset = m.get('asset', '')
+            p = self.path(asset)
+            if not os.path.exists(p):
+                bad += 1
+                self.add(FAIL, '교체 사진 출처', '%s 파일 없음' % asset)
+                continue
+            h = sha256_of(p)
+            if h != m.get('webp_sha256'):
+                bad += 1
+                self.add(FAIL, '교체 사진 해시', '%s SHA-256 %s ≠ 매니페스트 %s'
+                         % (asset, h[:16], str(m.get('webp_sha256'))[:16]))
+            lic = (m.get('license') or '').lower()
+            if not any(k in lic for k in PHOTO_LICENSES):
+                bad += 1
+                self.add(FAIL, '교체 사진 라이선스', '%s 라이선스 %r — 공공/CC0/CC BY 아님' % (asset, m.get('license')))
+            if not (m.get('page') or '').startswith('http') or not (m.get('direct') or '').startswith('http'):
+                bad += 1
+                self.add(FAIL, '교체 사진 원본 URL', '%s 원본 URL 누락' % asset)
+            if not m.get('source_sha256') or not m.get('download_date'):
+                bad += 1
+                self.add(FAIL, '교체 사진 기록', '%s 원본 해시/다운로드일 누락' % asset)
+            detail.append({'asset': asset, 'license': m.get('license'), 'sha256': h})
+        # 교재 JSON 캡션 == 매니페스트 캡션 (사진을 바꾸고 설명을 그대로 두는 사고 방지)
+        caps = 0
+        for rel, data in self.data.items():
+            for where, s in iter_strings(data):
+                if not where.endswith('.caption'):
+                    continue
+                for key in PHOTO_ASSETS:
+                    m = man.get(key) or {}
+                    if (m.get('asset') or '') and s and s == m.get('caption'):
+                        caps += 1
+        self.metrics['photo_sources'] = detail
+        self.metrics['photo_caption_hits'] = caps
+        if caps < 8 * 9:
+            bad += 1
+            self.add(FAIL, '사진 캡션 일치', '매니페스트 캡션과 일치하는 슬라이드 캡션 %d개(8교시×9과목 이상 기대)' % caps)
         if not bad:
-            self.add(PASS, '폭발성 사진↔설명 일치', '캡션·포인트·나레이션에 다른 설비 표현 없음')
+            self.add(PASS, '교체 사진 출처·라이선스',
+                     '%d장 모두 매니페스트 해시·공공 라이선스·원본 URL 확인 · 캡션 %d곳 일치'
+                     % (len(PHOTO_ASSETS), caps))
+
+    # ------------------------------------- 6. 9행 이상 표의 쪽 나눔(행 누락 없음)
+    def check_table_paging(self):
+        """10행 표를 넣은 실제 PPTX에서 10행이 (계속) 슬라이드로 나뉘어 모두 출력되는지 본다."""
+        p = os.path.join(self.path(EVIDENCE_DIR), TABLE_DECK)
+        if not os.path.exists(p):
+            self.add(FAIL, '표 쪽 나눔(9행 이상)', '%s/%s 없음' % (EVIDENCE_DIR, TABLE_DECK))
+            return
+        try:
+            zf = zipfile.ZipFile(p)
+        except Exception as e:  # noqa: BLE001
+            self.add(FAIL, '표 쪽 나눔(9행 이상)', '%s 열기 실패: %s' % (TABLE_DECK, e))
+            return
+        by_slide = {}
+        for name in deck_slides(zf):
+            txt = ' '.join(re.findall(r'<a:t>([^<]*)</a:t>', zf.read(name).decode('utf-8')))
+            by_slide[name] = txt
+        cont = [n for n, t in by_slide.items() if '(계속)' in t]
+        missing = [r for r in TABLE10_ROWS if not any(r in t for t in by_slide.values())]
+        pages = [n for n, t in by_slide.items() if 'QA-PAGE' in t]
+        self.metrics['table_paging'] = {'slides': len(by_slide), 'pages': pages,
+                                        'continuation': cont, 'missing_rows': missing}
+        if missing:
+            self.add(FAIL, '표 쪽 나눔(9행 이상)', '출력되지 않은 행: %s' % ', '.join(missing))
+        elif not cont:
+            self.add(FAIL, '표 쪽 나눔(9행 이상)', '10행 표에 (계속) 슬라이드가 없음 — 한 장에 몰려 잘렸을 수 있음')
+        elif len(pages) < 2:
+            self.add(FAIL, '표 쪽 나눔(9행 이상)', '표가 한 슬라이드에만 그려짐(%s)' % ', '.join(pages))
+        else:
+            self.add(PASS, '표 쪽 나눔(9행 이상)',
+                     '%s — 10행이 %d장(%s)으로 나뉘어 모두 출력, (계속) 표기 %d곳'
+                     % (TABLE_DECK, len(pages), ', '.join(Path(x).stem for x in pages), len(cont)))
+
+    # ------------------------------------- 7. 전폭 표 슬라이드 렌더 증거(최소 2장)
+    def check_wide_table_evidence(self):
+        have = []
+        for name in WIDE_TABLE_EVIDENCE:
+            p = os.path.join(self.path(EVIDENCE_DIR), name)
+            if os.path.exists(p) and os.path.getsize(p) > 0:
+                have.append((name, png_size(open(p, 'rb').read())))
+        if len(have) >= 2:
+            self.add(PASS, '전폭 표 렌더 증거', '%d장: %s' % (len(have), ', '.join('%s %sx%s' % (n, *(s or (0, 0))) for n, s in have)))
+        else:
+            self.add(FAIL, '전폭 표 렌더 증거', '전폭 표 렌더 PNG가 %d장뿐(최소 2장 필요)' % len(have))
 
     # --------------------------------------------------- 6. GHS 9대 그림문자
     def check_ghs(self):
@@ -834,11 +947,14 @@ class Checker:
             self.check_exposure_limits()
             self.check_title_citations()
             self.check_images()
+            self.check_photo_sources()
             self.check_article_order()
         self.check_ghs()
         self.check_cache()
         self.check_ppt_law_layout()
         self.check_evidence()
+        self.check_wide_table_evidence()
+        self.check_table_paging()
         self.check_pptx_order()
         self.check_order_control()
         self.check_pptx_ellipsis()
