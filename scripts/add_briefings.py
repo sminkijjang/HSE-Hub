@@ -50,13 +50,36 @@ id 는 YYYYMMDD-N 형식으로 자동 부여한다.
 
 ■ 신규 필드 기본값 파생 규칙 (v3)
   - 신규 필드는 모두 **선택**이다. 없으면 아래처럼 파생하고 경고를 남긴다(그날 반영이 막히지 않게).
-      section   : status 가 사고·판례·조사·수사·판결 → accident / 시행·고시 → law / 그 외 → news
+      section   : status 가 사고·판례·조사·수사·판결·감독 → accident / 시행·고시 → law / 그 외 → news
       docType   : section=law → (status=고시 ? 고시개정 : 법령개정)
                   section=accident → (status 가 수사·조사·판결·감독이면 사고후속, 아니면 사고발생)
-                  section=news → category=global 이면 해외규제, status=입법예고/행정예고 면 해당 값, 아니면 일반뉴스
+                  section=news → category=global 이면 해외규제, status=입법예고/행정예고 면 그 값,
+                                 status=국회·발의·심사 면 국회계류, status=추진 이면 규제개선추진, 아니면 일반뉴스
       stage     : status 가 입법예고·행정예고·마감·점검·감독·수사·조사·판결이면 그 값,
                   section=law 이면 시행, 아니면 해당없음
-      needsReview: 위 파생이 하나라도 쓰였으면 true(확실하지 않으니 관리자 검토 목록으로), 아니면 입력값
+
+■ needsReview 는 파생·불일치가 있으면 **끌 수 없다** (v3 보완)
+  - 아래 중 하나라도 해당하면 입력 JSON 에 `needsReview: false` 가 명시돼 있어도 **true 로 강제**하고
+    경고에 "true 로 강제했다"고 남긴다(자동 분류를 사람이 검토하지 않은 채 확정으로 내보내지 않기 위함).
+      ① section·docType·stage 중 하나라도 status/구조에서 자동 파생됨
+      ② effectiveBasis 없이 effectiveFrom 만 있음(→ proposed fail-safe)
+      ③ effectiveCertainty 를 effectiveBasis 에서 파생함
+      ④ effectiveCertainty 가 effectiveBasis 파생값과 다름(근거 확인 필요)
+      ⑤ effectiveKind(날짜 종류)를 effectiveCertainty 에서 파생함
+  - 파생·불일치가 없고 `needsReview` 도 없으면 false 다.
+
+■ section ↔ docType ↔ stage 정합성 (v3 보완)
+  - 세 필드는 서로 모순될 수 없다. 아래 표를 벗어나면 **오류로 반영을 막는다**(exit 1).
+      section=law      → docType 법령개정·고시개정
+      section=accident → docType 사고발생·사고후속
+      section=news     → docType 입법예고·행정예고·국회계류·규제개선추진·해외규제·일반뉴스·사고후속
+      docType 법령개정·고시개정 → stage 시행·시행예정
+      docType 입법예고·행정예고 → stage 입법예고·행정예고·심사
+      docType 국회계류 → stage 발의·심사·국회 / 규제개선추진 → stage 추진·심사
+      docType 해외규제 → stage 시행·시행예정·해당없음
+      docType 일반뉴스 → stage 해당없음·점검·감독·마감·추진
+      docType 사고발생 → stage 해당없음·조사 / 사고후속 → stage 수사·조사·판결·감독·해당없음
+    (section=news 의 사고후속은 사고 조사·감독 결과를 보도한 뉴스 항목이다)
   - `effectiveFrom` 은 **절대 파생하지 않는다**(없으면 null). 원문에 날짜가 없으면 비운다.
   - `effectiveBasis` 없이 `effectiveFrom` 만 오면 basis=null, certainty="proposed", kind="개정안 목표일",
     needsReview=true 로 두고 경고한다(확정으로 보여 주는 쪽의 위험이 더 크므로 '(안)' 표시 + 검토 필요 쪽으로 fail-safe).
@@ -113,6 +136,28 @@ ACCIDENT_STAGE = {"수사", "조사", "판결", "감독"}
 STAGE_FROM_STATUS = {"입법예고", "행정예고", "마감", "점검", "감독", "수사", "조사", "판결"}
 ACCIDENT_ID_RE = re.compile(r"^ra-\d{8}-\d+$")
 
+# ── section ↔ docType ↔ stage 정합성 표 (교차 검증) ──────────────────
+# section 이 가질 수 있는 docType
+SECTION_DOC_TYPES = {
+    "law": {"법령개정", "고시개정"},
+    "accident": {"사고발생", "사고후속"},
+    # news 의 사고후속 = 사고 조사·감독 결과를 보도한 뉴스 항목
+    "news": {"입법예고", "행정예고", "국회계류", "규제개선추진", "해외규제", "일반뉴스", "사고후속"},
+}
+# docType 이 가질 수 있는 stage
+DOC_TYPE_STAGES = {
+    "법령개정": {"시행", "시행예정"},
+    "고시개정": {"시행", "시행예정"},
+    "입법예고": {"입법예고", "심사"},
+    "행정예고": {"행정예고", "심사"},
+    "국회계류": {"발의", "심사", "국회"},
+    "규제개선추진": {"추진", "심사"},
+    "해외규제": {"시행", "시행예정", "해당없음"},
+    "일반뉴스": {"해당없음", "점검", "감독", "마감", "추진"},
+    "사고발생": {"해당없음", "조사"},
+    "사고후속": {"수사", "조사", "판결", "감독", "해당없음"},
+}
+
 
 def norm(text: str) -> str:
     return re.sub(r"[\s\-–—·,.\"'“”‘’()\[\]]+", "", str(text)).lower()
@@ -139,6 +184,18 @@ def _is_date(value) -> bool:
         return True
     except ValueError:
         return False
+
+
+def cross_consistency_errors(section, doc, stage, where: str) -> list[str]:
+    """section ↔ docType ↔ stage 교차 정합성 위반 목록(빈 목록이면 정상)."""
+    errors = []
+    if section and doc and section in SECTION_DOC_TYPES and doc not in SECTION_DOC_TYPES[section]:
+        errors.append(f"{where} section='{section}' 에 docType='{doc}' 은 허용되지 않습니다 "
+                      f"(허용: {', '.join(sorted(SECTION_DOC_TYPES[section]))})")
+    if doc and stage and doc in DOC_TYPE_STAGES and stage not in DOC_TYPE_STAGES[doc]:
+        errors.append(f"{where} docType='{doc}' 에 stage='{stage}' 는 허용되지 않습니다 "
+                      f"(허용: {', '.join(sorted(DOC_TYPE_STAGES[doc]))})")
+    return errors
 
 
 def validate(item: dict, idx: int, accident_ids: set[str], briefing_ids: set[str]) -> list[str]:
@@ -172,6 +229,7 @@ def validate(item: dict, idx: int, accident_ids: set[str], briefing_ids: set[str
         errors.append(f"[{idx}] docType 이 허용값이 아닙니다: {item.get('docType')!r}")
     if "stage" in item and item["stage"] not in STAGES:
         errors.append(f"[{idx}] stage 가 허용값이 아닙니다: {item.get('stage')!r}")
+    errors += cross_consistency_errors(item.get("section"), item.get("docType"), item.get("stage"), f"[{idx}]")
     if "effectiveKind" in item and item["effectiveKind"] is not None and item["effectiveKind"] not in EFFECTIVE_DATE_KINDS:
         errors.append(f"[{idx}] effectiveKind(날짜 종류) 는 {sorted(EFFECTIVE_DATE_KINDS)} 중 하나여야 합니다: "
                       f"{item.get('effectiveKind')!r}")
@@ -224,17 +282,24 @@ def validate(item: dict, idx: int, accident_ids: set[str], briefing_ids: set[str
     return errors
 
 
-def derive_fields(item: dict, warnings: list[str], tag: str) -> dict:
-    """신규 13필드 기본값 파생. 반환값은 저장에 쓸 dict(고정 순서)."""
+def derive_fields(item: dict, warnings: list[str], tag: str):
+    """신규 13필드 기본값 파생 + 교차 정합성 검사.
+
+    반환: (저장용 dict(고정 순서), 오류 목록)
+      - 오류가 있으면 main() 이 반영을 중단한다(exit 1).
+      - 파생·basis 불일치가 하나라도 있으면 needsReview 는 입력값과 무관하게 **true 로 강제**한다.
+    """
     status = item["status"].strip()
     category = CATEGORY_ALIASES.get(item["category"], item["category"])
     effective_from = item.get("effectiveFrom") or None
-    derived = False
+    errors: list[str] = []
+    review_reasons: list[str] = []
+    derived: list[str] = []
 
     section = item.get("section")
     if not section:
         section = SECTION_FROM_STATUS.get(status, "news")
-        derived = True
+        derived.append("section")
         warnings.append(f"{tag} section 미지정 → status({status})에서 '{section}' 파생")
 
     doc = item.get("docType")
@@ -243,14 +308,17 @@ def derive_fields(item: dict, warnings: list[str], tag: str) -> dict:
             doc = "고시개정" if status == "고시" else "법령개정"
         elif section == "accident":
             doc = "사고후속" if status in ACCIDENT_STAGE else "사고발생"
+        elif category == "global":
+            doc = "해외규제"
+        elif status in ("입법예고", "행정예고"):
+            doc = status
+        elif status in ("국회", "발의", "심사"):
+            doc = "국회계류"
+        elif status == "추진":
+            doc = "규제개선추진"
         else:
-            if category == "global":
-                doc = "해외규제"
-            elif status in ("입법예고", "행정예고"):
-                doc = status
-            else:
-                doc = "일반뉴스"
-        derived = True
+            doc = "일반뉴스"
+        derived.append("docType")
         warnings.append(f"{tag} docType 미지정 → '{doc}' 파생")
 
     stage = item.get("stage")
@@ -261,8 +329,12 @@ def derive_fields(item: dict, warnings: list[str], tag: str) -> dict:
             stage = "시행"
         else:
             stage = "해당없음"
-        derived = True
+        derived.append("stage")
         warnings.append(f"{tag} stage 미지정 → '{stage}' 파생")
+
+    if derived:
+        review_reasons.append("자동 파생(" + "·".join(derived) + ")")
+    errors += cross_consistency_errors(section, doc, stage, tag)
 
     basis = item.get("effectiveBasis") or None
     certainty = item.get("effectiveCertainty") or None
@@ -275,27 +347,36 @@ def derive_fields(item: dict, warnings: list[str], tag: str) -> dict:
             certainty = "proposed"
             if not kind:
                 kind = "개정안 목표일"
-            needs_review = True
+            review_reasons.append("effectiveBasis 없음")
             warnings.append(f"{tag} effectiveFrom 은 있는데 effectiveBasis 가 없어 certainty='proposed'·"
                             f"kind='{kind}'·needsReview=true 로 두었습니다")
         else:
             if not certainty:
                 certainty = BASIS_TO_CERTAINTY[basis]
-            if certainty != BASIS_TO_CERTAINTY[basis]:
+                review_reasons.append("effectiveCertainty 파생")
+            elif certainty != BASIS_TO_CERTAINTY[basis]:
+                review_reasons.append("basis·certainty 불일치")
                 warnings.append(f"{tag} effectiveCertainty({certainty})가 basis({basis}) 파생값"
                                 f"({BASIS_TO_CERTAINTY[basis]})과 다릅니다 — 원문 근거 확인")
         if not kind:
             kind = CERTAINTY_TO_DATE_KIND.get(certainty, "시행일")
-            needs_review = True
+            review_reasons.append("effectiveKind 파생")
             warnings.append(f"{tag} effectiveKind(날짜 종류) 미지정 → '{kind}' 로 두었습니다 — 원문 대조 후 확정하세요")
+        if kind == "개정안 목표일" and certainty != "proposed":
+            errors.append(f"{tag} effectiveKind='개정안 목표일' 은 certainty='proposed' 여야 합니다 "
+                          f"(현재 '{certainty}'). 확정된 날짜라면 시행일·적용일을 쓰세요")
         precision = precision or "day"
-        # certainty 가 명시됐는데 basis 파생과 다르면 근거 확인 대상이므로 검토 표시(입력값이 false 여도)
-        if basis and certainty != BASIS_TO_CERTAINTY[basis] and needs_review is None:
-            needs_review = True
     else:
         basis = certainty = kind = precision = None
-    if needs_review is None:
-        needs_review = bool(derived)
+
+    # needsReview 는 파생·불일치가 있으면 끌 수 없다 (입력값 false 도 true 로 강제)
+    if review_reasons:
+        if needs_review is False:
+            warnings.append(f"{tag} needsReview=false 를 지정했지만 "
+                            f"{' · '.join(review_reasons)} 때문에 true 로 강제했습니다")
+        needs_review = True
+    elif needs_review is None:
+        needs_review = False
 
     return {
         "section": section,
@@ -311,7 +392,7 @@ def derive_fields(item: dict, warnings: list[str], tag: str) -> dict:
         "accidentId": item.get("accidentId") or None,
         "accidentGroupId": item.get("accidentGroupId") or None,
         "relatedBriefingIds": item.get("relatedBriefingIds") or [],
-    }
+    }, errors
 
 
 def next_id(briefings: list[dict], date: str) -> str:
@@ -366,6 +447,7 @@ def main() -> int:
     existing_urls = {((b.get("source") or {}).get("url") or "").strip() for b in briefings}
 
     warnings: list[str] = []
+    derive_errors: list[str] = []
     added, skipped = [], []
     for item in incoming:
         url = ((item.get("source") or {}).get("url") or "").strip()
@@ -373,8 +455,13 @@ def main() -> int:
         if key in existing_titles or (url and url in existing_urls):
             skipped.append(item["title"])
             continue
+        entry_id = next_id(briefings, item["date"])
+        v3, d_errs = derive_fields(item, warnings, tag=f"[{entry_id}]")
+        if d_errs:
+            derive_errors += d_errs
+            continue
         entry = {
-            "id": next_id(briefings, item["date"]),
+            "id": entry_id,
             "date": item["date"],
             "category": CATEGORY_ALIASES.get(item["category"], item["category"]),
             "status": item["status"].strip(),
@@ -393,7 +480,6 @@ def main() -> int:
         if isinstance(item.get("top"), int):
             entry["top"] = item["top"]
         # v3 신규 13필드 — 원본 필드 뒤에 고정 순서로 덧붙인다
-        v3 = derive_fields(item, warnings, tag=f"[{entry['id']}]")
         for field in NEW_FIELD_ORDER:
             entry[field] = v3[field]
         briefings.append(entry)
@@ -402,6 +488,10 @@ def main() -> int:
         if url:
             existing_urls.add(url)
         added.append(entry)
+
+    if derive_errors:
+        print("검증 실패(파생·정합성):\n- " + "\n- ".join(derive_errors), file=sys.stderr)
+        return 1
 
     briefings.sort(key=sort_key, reverse=True)
 
