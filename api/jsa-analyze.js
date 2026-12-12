@@ -11,6 +11,7 @@
    ========================================================================== */
 
 const BYOK = require('./_byok');
+const RL = require('./_ratelimit');
 
 const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models';
 /* 무료 티어에서 실제 응답하는 모델부터. 429/503 이면 같은 모델 1회 재시도 → 다음 모델. */
@@ -398,9 +399,9 @@ async function backupAnalyze(ctx) {
 
 /* -------------------- 0순위: 사용자가 연결한 본인 AI 키(BYOK) --------------------
    · 키가 있으면 서버 무료 체인보다 먼저 이 키로 분석한다. 성공하면 provider 'user:<공급자>'.
-   · 실패하면 키 문제(auth)·한도(quota)로 나눠 안내 문구를 만들고, fallbackToServer 면 서버 체인으로
-     넘어가며 userKeyWarning 을 응답에 붙인다. fallbackToServer=false 면 서버 체인을 타지 않고
-     명확한 한국어 안내를 돌려준다. 어느 경우에도 키 문자열은 응답·로그에 남기지 않는다. */
+   · 실패하면 키 문제(auth)·한도(quota)로 나눠 안내 문구를 만들고, fallbackToServer=true 인 경우에만
+     서버 체인으로 넘어가며 userKeyWarning 을 응답에 붙인다. 기본값은 false 이며, 그때는
+     서버 체인을 타지 않고 명확한 한국어 안내를 돌려준다. 어느 경우에도 키 문자열은 응답·로그에 남기지 않는다. */
 async function analyzeWithUserKey(ctx) {
   const started = ctx.started || Date.now();
   const models = BYOK.modelsFor(ctx.userKey.provider, 'vision');
@@ -441,14 +442,13 @@ async function analyzeWithUserKey(ctx) {
 }
 
 async function readBody(req) {
-  if (req.body && typeof req.body === 'object') return req.body;
-  if (typeof req.body === 'string') {
-    try { return JSON.parse(req.body); } catch (e) { return {}; }
+  const rb = await RL.readBody(req, 'jsa-analyze');
+  if (!rb.ok) {
+    const e = new Error('payload_too_large');
+    e.tooLarge = true;
+    throw e;
   }
-  const chunks = [];
-  for await (const c of req) chunks.push(c);
-  const raw = Buffer.concat(chunks).toString('utf8');
-  try { return JSON.parse(raw); } catch (e) { return {}; }
+  return rb.body;
 }
 
 module.exports = async function handler(req, res) {
@@ -460,6 +460,11 @@ module.exports = async function handler(req, res) {
     res.status(405).json({ ok: false, error: 'method_not_allowed', message: 'POST 로 호출하세요.' });
     return;
   }
+
+  /* IP 기준 레이트리밋 + 전역 일일 상한(공통 가드) + 본문 크기 */
+  const gate = RL.guard(req, res, 'jsa-analyze');
+  if (!gate.ok) return;
+  if (!RL.guardBody(req, res, 'jsa-analyze')) return;
 
   const started = Date.now();
   try {
@@ -654,6 +659,10 @@ module.exports = async function handler(req, res) {
       fallback: blankSkeleton()
     });
   } catch (e) {
+    if (e && e.tooLarge) {
+      res.status(413).json({ ok: false, error: 'payload_too_large', message: '요청 본문이 너무 큽니다. 사진 수나 크기를 줄여 다시 시도해 주세요.' });
+      return;
+    }
     res.status(500).json({ ok: false, error: 'jsa_failed', message: String((e && e.message) || e) });
   }
 };
