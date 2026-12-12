@@ -89,6 +89,6 @@
   </g>
 
   <!-- 하단 원칙 -->
-  <rect x="40" y="716" width="1520" height="54" rx="10" fill="#FFF7ED" stroke="#FDBA74"/>
-  <text x="800" y="752" font-size="25" font-weight="700" fill="#9A3412" text-anchor="middle">회전체엔 밀착 장갑만 — 면장갑 금지, 손이 닿으면 설비 정지 후</text>
+  <rect x="40" y="180" width="1520" height="48" rx="10" fill="#FFF7ED" stroke="#FDBA74"/>
+  <text x="800" y="214" font-size="25" font-weight="700" fill="#9A3412" text-anchor="middle">회전체엔 밀착 장갑만 — 면장갑 금지, 손이 닿으면 설비 정지 후</text>
 </svg>

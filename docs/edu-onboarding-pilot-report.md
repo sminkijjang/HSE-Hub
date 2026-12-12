@@ -5,7 +5,7 @@
 - 코드·데이터 커밋: `dd22a06` (최신 `main` `19a4234` 위로 rebase)
 - rev.5: **AI 사진 3장 → 직접 제작 SVG 도해 3장 교체** + 증거 문서 정정 6건.
 - rev.6: **① 증거 폴더에서 옛 AI 사진 캡처 6장·미채택 제3자 후보 미리보기 3장 제거, ② 7·10·11·12장 비상정지·장갑 안전 문구 교정**(§8). **`main` 병합·Production 배포·제2~8교시 확대·유료 이미지 구매는 하지 않았습니다.** (Draft 유지, PR #8 작업 폴더 `tmp/hse-hub-pr8-rebase` 미접촉)
-- 검증 증거: `docs/qa-evidence-onboarding-2026-12-13/` — **파일 174개 / 28,461,240 bytes(27.1MB)**, 목록·해시는 `MANIFEST.json`(`MANIFEST.json` 자신 제외)
+- 검증 증거: `docs/qa-evidence-onboarding-2026-12-13/` — **파일 174개 / 28,462,542 bytes(27.1MB)**, 목록·해시는 `MANIFEST.json`(`MANIFEST.json` 자신 제외)
 
 ## 요약
 
@@ -166,7 +166,7 @@
 | `pptx_render` | 17 | p01~p17 |
 | `regression` | 92 | 웹 회귀 캡처 67 + PPTX 회귀 렌더 20 + 측정 JSON 2 + summary 3 |
 | `web` | 33 | 15장×2뷰포트 30 + 퀴즈 합격 2 + `summary.json` |
-| **합계** | **174** | **28,461,240 bytes (27.1MB)** |
+| **합계** | **174** | **28,462,542 bytes (27.1MB)** |
 
 - 위 수치는 `MANIFEST.json`의 `file_count`·`total_bytes`·`counts_by_dir`와 같습니다(`MANIFEST.json` 자신은 목록 제외).
 
@@ -280,13 +280,13 @@
 | `layout_probe.py` | 180행 — 가로 0 · 세로 0 · 글자 잘림 0 · 상자 넘침 0 · 겹침 0 · JS 오류 0 |
 | `svg_text_check.py` | 이탈 0 · 텍스트 겹침 0 · 깨진 글자 0 (15·13·13개) |
 | `web_shots.py` | JS 오류 0 · 캡션 잘림 0 · 메타 4/4 · 가로 넘침 0 |
-| `pptx_probe.py` | 17장 · 노트 17/17 · 말줄임 0 · 경계 이탈 0 · 삽입 이미지 9장 비율 유지 · 2,225,029 bytes |
+| `pptx_probe.py` | 17장 · 노트 17/17 · 말줄임 0 · 경계 이탈 0 · 삽입 이미지 9장 비율 유지 · 2,224,232 bytes |
 
 ### 8.5 증거 폴더 정리
 
 - 삭제: `caption/before_ai_{pc|mobile}_s{04|07|12}.png` 6장(AI 생성 사진 화면), `photo-candidates/{ebs_construction_tbm_1280,ebs_shipyard_1280,hanmi_factory_1280}.jpg` 3장(미채택 제3자 후보 미리보기).
 - 남긴 것: `photo-candidates/photo_candidates.json` — 후보를 **쓰지 않은 이유**의 기계 판독 기록. 삭제한 미리보기 파일명은 각 후보의 `preview_removed`에 남겼습니다.
-- 수치: 증거 **183 → 174개**, 30,642,953 → **28,461,240 bytes(27.1MB)**. `MANIFEST.json`·README·이 보고서 §5를 같은 값으로 맞췄습니다.
+- 수치: 증거 **183 → 174개**, 30,642,953 → **28,462,542 bytes(27.1MB)**. `MANIFEST.json`·README·이 보고서 §5를 같은 값으로 맞췄습니다.
 
 ---
 
