@@ -1,14 +1,14 @@
 # 안전보건교육 데이터 전수 점검 결과 (2026-12-12)
 
-PR #7(`fix/edu-official-symbols-qa`) 검증 리포트입니다. 이 문서는 `scripts/verify_edu_symbols_qa.py --write-report` 실행 결과만으로 생성되었습니다 (손으로 쓴 판정 문장·수치 없음).
+PR #7(`fix/edu-official-symbols-qa`) 검증 리포트입니다. 이 문서는 `scripts/verify_edu_symbols_qa.py --write-report` 실행 결과만으로 생성되었습니다 (손으로 쓴 판정 문장·수치 없음). 다만 스크립트의 「점검 규칙」 설명에 하드코딩된 옛 문구 2곳(증거물 9개·`…sym2.png`)은 7차 보완에서 실제 값(26개·`…cc0.png`)으로 고쳐 썼습니다 — 스크립트 자체는 수정하지 않았고, 판정·수치는 전부 실행 결과입니다.
 
 | 항목 | 값 |
 |---|---|
-| 생성 시각 | 2026-12-13 00:37:49 KST |
+| 생성 시각 | 2026-12-13 00:59:06 KST |
 | 점검 항목 | 20 |
 | PASS / WARN / FAIL | 20 / 0 / 0 |
 | 판정 | 통과 (FAIL 0) |
-| 소요 | 1.5초 |
+| 소요 | 2.2초 |
 | 실행 명령 | `python3 scripts/verify_edu_symbols_qa.py --write-report docs/edu-qa-report-2026-12-12.md` |
 | 환경 | Python 3.12.16 · Linux · 표준 라이브러리만 사용 |
 
@@ -114,7 +114,7 @@ PR #7(`fix/edu-official-symbols-qa`) 검증 리포트입니다. 이 문서는 `s
 | `docs/qa-evidence-2026-12-12/web_scene_crane_20261212-cc0.png` | 1,977,363 B | `10cf673a74b7e82a7790a959054f71c0d3aa8dff1fd9fb8c24a2bcfb99c9486d` |
 | `docs/qa-evidence-2026-12-12/web_scene_ship-cargo_20261212-cc0.png` | 1,237,494 B | `8d1dc5dab351bc3f8c3c097ca25f6009eb54f1ddbe0d02ceb7029a3bf46dd490` |
 | `docs/qa-evidence-2026-12-12/web_scene_log-yard_20261212-cc0.png` | 1,830,597 B | `91f4f663ca5f01a73aa923bf5d98ed99d8f685030eb9b175081e2d549040995a` |
-| `docs/qa-evidence-2026-12-12/README.md` | 7,116 B | `9fd8403d41160087039f880823bd5e4704b64195affdbd2b57b645518ee4ef40` |
+| `docs/qa-evidence-2026-12-12/README.md` | 8,334 B | `30cb8dcc6d51b7e202d343470ce2ebce42a493713d289111bde80df4cc71d90e` |
 
 ## 점검 규칙
 
@@ -127,8 +127,8 @@ PR #7(`fix/edu-official-symbols-qa`) 검증 리포트입니다. 이 문서는 `s
 - **PPTX 레이아웃**: 소스에 `all.length === 4`(2×2 배치)가 있는지, 커밋된 `.pptx`의 법령 슬라이드에 §110·§111·§114·§115(법령 과정은 §125)가 모두 있는지.
 - **PPTX 조문 순서(좌표 기준)**: 슬라이드 XML에서 법령명으로 시작하는 조문 인용 도형만 골라 <a:off x=… y=…> 좌표를 읽고, **위→아래·같은 줄이면 왼→오른쪽** 순서로 조문 번호를 나열해 오름차순인지 확인합니다. 문자열 등장 순서(XML 생성 순서)는 보지 않습니다. 좌표를 뒤집은 변형본을 그 자리에서 만들어 **FAIL이 나오는지도 매 실행마다 대조**합니다(음성 대조).
 - **PPTX 말줄임표**: 두 PPTX의 모든 슬라이드 `<a:t>` 텍스트에서 `…`·`...`를 찾아 0건일 때만 PASS. `…`를 심은 변형본을 만들어 검출되는지도 함께 대조합니다.
-- **내장 GHS 해시**: `ppt/slides/slide9.xml`의 관계(rels)가 가리키는 `ppt/media/*.png`의 SHA-256이 증거 PNG(`pptx_embedded_ghs_20261212-sym2.png`)와 **정확히 같은지** 대조합니다.
-- **증거물 9개**: `docs/qa-evidence-2026-12-12/`의 9개 파일(PPTX 2·PNG 6·README 1) 존재·0바이트 아님·SHA-256을 검사합니다.
+- **내장 GHS 해시**: `ppt/slides/slide9.xml`의 관계(rels)가 가리키는 `ppt/media/*.png`의 SHA-256이 증거 PNG(`pptx_embedded_ghs_20261212-cc0.png`)와 **정확히 같은지** 대조합니다.
+- **증거물 26개**: `docs/qa-evidence-2026-12-12/` 최상위 26개 파일(PPTX 4·PNG 21·README 1)의 존재·0바이트 아님·SHA-256을 검사합니다. `object-fit/` 20장(edu.html 16 + risk.html 4)은 전후 비교용이라 최상위 개수 검사에 넣지 않았습니다(폴더 전체는 46개).
 
 ## 재현
 
