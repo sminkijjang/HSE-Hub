@@ -1,0 +1,113 @@
+{
+ "mode": "nocdn",
+ "started": "2026-12-13 04:06:48",
+ "checks": {
+  "board": {
+   "auth_error_text": true,
+   "list_first_text": "인증 라이브러리를 불러오지 못했습니다. 새로고침해 주세요.",
+   "list_rendered": false,
+   "supabase_type": "undefined",
+   "loader": null
+  },
+  "pptx": {
+   "pptx_global": "undefined",
+   "loader_status": null,
+   "button_found": true,
+   "entered_course": true,
+   "download_name": "",
+   "download_timeout": true,
+   "toast_text": "",
+   "ptt_error_text": true
+  },
+  "overflow_index": {
+   "320x568": 0,
+   "360x640": 0,
+   "390x844": 0,
+   "768x1024": 0,
+   "1024x768": 0,
+   "1440x900": 0
+  },
+  "touch": {
+   "measured": 15,
+   "under44": [
+    {
+     "sel": ".hnav a, .hnav button, nav a, nav button, #boardList button, .tab, [data-tab]",
+     "text": "법규·뉴스 브리핑",
+     "w": 170,
+     "h": 34
+    },
+    {
+     "sel": ".hnav a, .hnav button, nav a, nav button, #boardList button, .tab, [data-tab]",
+     "text": "최근 사고 (1년)",
+     "w": 170,
+     "h": 34
+    },
+    {
+     "sel": ".hnav a, .hnav button, nav a, nav button, #boardList button, .tab, [data-tab]",
+     "text": "사고사례·Lessons",
+     "w": 170,
+     "h": 34
+    },
+    {
+     "sel": ".hnav a, .hnav button, nav a, nav button, #boardList button, .tab, [data-tab]",
+     "text": "지정수량 계산기",
+     "w": 170,
+     "h": 34
+    },
+    {
+     "sel": ".hnav a, .hnav button, nav a, nav button, #boardList button, .tab, [data-tab]",
+     "text": "법규·조문 검색",
+     "w": 170,
+     "h": 34
+    },
+    {
+     "sel": ".hnav a, .hnav button, nav a, nav button, #boardList button, .tab, [data-tab]",
+     "text": "화학물질·MSDS",
+     "w": 170,
+     "h": 34
+    },
+    {
+     "sel": ".hnav a, .hnav button, nav a, nav button, #boardList button, .tab, [data-tab]",
+     "text": "소통·게시판",
+     "w": 170,
+     "h": 34
+    },
+    {
+     "sel": ".hnav a, .hnav button, nav a, nav button, #boardList button, .tab, [data-tab]",
+     "text": "브리핑",
+     "w": 33,
+     "h": 25
+    },
+    {
+     "sel": ".hnav a, .hnav button, nav a, nav button, #boardList button, .tab, [data-tab]",
+     "text": "법령",
+     "w": 22,
+     "h": 25
+    },
+    {
+     "sel": ".hnav a, .hnav button, nav a, nav button, #boardList button, .tab, [data-tab]",
+     "text": "사고",
+     "w": 22,
+     "h": 25
+    }
+   ],
+   "under44_count": 15
+  },
+  "console_errors": [
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: the server responded with a status of 404 (File not found)"
+  ],
+  "request_failed": [
+   "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js",
+   "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js",
+   "https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js",
+   "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"
+  ],
+  "lib_requests": [
+   "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js",
+   "https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js"
+  ]
+ }
+}
