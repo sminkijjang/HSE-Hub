@@ -809,9 +809,10 @@
     var j = state.legal;
     if (!j) { $('legalList').innerHTML = '<div class="card p-5 text-[13px] text-slate-500">법령 근거를 불러오는 중입니다…</div>'; return; }
     var ent = j.entries || [];
+    var rfN = Array.isArray(j.required_fields) ? j.required_fields.length : (j.required_fields || 11);
     $('legalMeta').innerHTML = '<span class="chip bg-white/10 text-amber-200 border border-white/20">기준일 ' + esc(j.legal_basis_date) + '</span>' +
       '<span class="chip bg-white/10 text-slate-200 border border-white/20">항목 ' + ent.length + '</span>' +
-      '<span class="chip bg-white/10 text-slate-200 border border-white/20">필수 필드 ' + (j.required_fields || 11) + '개</span>' +
+      '<span class="chip bg-white/10 text-slate-200 border border-white/20">필수 필드 ' + rfN + '개</span>' +
       '<span class="chip bg-white/10 text-slate-200 border border-white/20">검토 ' + esc(j.checked_at || '') + '</span>';
     var levels = [{ id: 'all', label: '전체' }].concat(['법률', '시행령', '시행규칙', '고시'].map(function (x) { return { id: x, label: x }; }));
     $('legalLevels').innerHTML = levels.map(function (l) {
