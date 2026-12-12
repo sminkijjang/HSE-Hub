@@ -22,6 +22,7 @@
 
 const { AsyncLocalStorage } = require('node:async_hooks');
 const BYOK = require('./_byok');
+const RL = require('./_ratelimit');
 
 const HSE = require('../data/hseData.json');
 const LAWS = require('../data/lawsData.json');
@@ -2939,12 +2940,17 @@ module.exports = async function handler(req, res) {
 
   if (req.method === 'OPTIONS') { res.status(204).end(); return; }
 
+  /* IP 기준 레이트리밋 + 전역 일일 상한(공통 가드) */
+  const gate = RL.guard(req, res, 'hse-agent');
+  if (!gate.ok) return;
+
   try {
     let question = '';
     let body = null;
     if (req.method === 'GET') {
       question = String((req.query && (req.query.q || req.query.question)) || '');
     } else if (req.method === 'POST') {
+      if (!RL.guardBody(req, res, 'hse-agent')) return;
       body = req.body;
       if (typeof body === 'string') { try { body = JSON.parse(body); } catch (e) { body = {}; } }
       question = String((body && (body.question || body.q)) || '');

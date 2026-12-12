@@ -15,6 +15,7 @@
 'use strict';
 
 const { searchKosha } = require('./_kosha');
+const RL = require('./_ratelimit');
 const PST = require('../data/processSafetyTerms.json');
 
 const LAW_OC = process.env.LAW_OC || 'abcd';
@@ -1586,6 +1587,10 @@ module.exports = async function handler(req, res) {
 
   if (req.method === 'OPTIONS') { res.status(204).end(); return; }
   if (req.method !== 'GET') { res.status(405).json({ error: 'method_not_allowed' }); return; }
+
+  /* IP 기준 레이트리밋 + 전역 일일 상한 — 외부 공공 API(law.go.kr·eCFR·KOSHA) 남용 방지 */
+  const gate = RL.guard(req, res, 'law-search');
+  if (!gate.ok) return;
 
   const query = String((req.query && req.query.q) || '').trim();
   const scopeRaw = String((req.query && req.query.scope) || 'all');
