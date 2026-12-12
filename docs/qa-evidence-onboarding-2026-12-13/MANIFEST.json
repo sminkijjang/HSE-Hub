@@ -4,7 +4,7 @@
  "root": "docs/qa-evidence-onboarding-2026-12-13",
  "note": "MANIFEST.json 자신은 목록에서 제외 — file_count는 그 밖의 증거 파일 수",
  "file_count": 174,
- "total_bytes": 28461240,
+ "total_bytes": 28462542,
  "counts_by_dir": {
   "(root)": 1,
   "audit": 12,
@@ -75,7 +75,7 @@
   {
    "path": "audit/svg_text_report.json",
    "bytes": 8659,
-   "sha256": "f42a0b46ad450e756df850d991e7451559b98d6b6cb900fe1112bab4a0a6f1ba"
+   "sha256": "348f536ae21354e7fdc083687d564b812b8a58836b17fd31b598e5fe49b53461"
   },
   {
    "path": "audit/web_shots.py",
@@ -104,8 +104,8 @@
   },
   {
    "path": "caption/diagram_label_mobile_s12.png",
-   "bytes": 20687,
-   "sha256": "f63aa7f820276627ab9121189c6331d531efb642593cee8a2dbe53a2bdf342ab"
+   "bytes": 20671,
+   "sha256": "09891a03088e2c3a168996e55398561123f30c50376ce26d28dc06f9fdd0b1a0"
   },
   {
    "path": "caption/diagram_label_pc_s04.png",
@@ -119,8 +119,8 @@
   },
   {
    "path": "caption/diagram_label_pc_s12.png",
-   "bytes": 34720,
-   "sha256": "e59e9023f5007d430588d1813099ed56cf2ed9a3f9ed62e2a834c868100be287"
+   "bytes": 34743,
+   "sha256": "a680bde599c03f5f9259f32335426984cf5e678e7bc716800c8ec3818b5c9f7d"
   },
   {
    "path": "caption/mobile_long_after.png",
@@ -144,8 +144,8 @@
   },
   {
    "path": "meta/mobile_01_meta.png",
-   "bytes": 109128,
-   "sha256": "365756d438e3e6522f3fee10a418c2d8b2cc5dd58315d4349744cec3920544f3"
+   "bytes": 109107,
+   "sha256": "982d9056e26a5c349c5d248d198696c81fe802dee4bf93450ff70789b5b2fbeb"
   },
   {
    "path": "meta/mobile_15_meta.png",
@@ -154,13 +154,13 @@
   },
   {
    "path": "meta/pc_01_meta.png",
-   "bytes": 179386,
-   "sha256": "49ef258ea6b094fcca4c08e7de0db81fd32313fdf808a1cfd7b1ed97c4f91dc3"
+   "bytes": 179403,
+   "sha256": "cf2e5a29702f3bf3dde159d011aefc084fb4ee5d6d61cc177e59aee7b8660dc2"
   },
   {
    "path": "meta/pc_15_meta.png",
-   "bytes": 152892,
-   "sha256": "1d81ee2fa948b99ab6720a40c99646ee49bbbe9d2f906d5135fb775ae443b26a"
+   "bytes": 152909,
+   "sha256": "dfacdf556b40225361c39c0400ce0f7a8ec95e096034cdd7f7d8832e43773fb4"
   },
   {
    "path": "photo-candidates/photo_candidates.json",
@@ -169,13 +169,13 @@
   },
   {
    "path": "pptx/HSE-Hub_채용시교육_제1교시.pptx",
-   "bytes": 2225029,
-   "sha256": "ff127b30555f418d4ae03d63fa63128de7f7682f48772d07263886ba8cad737a"
+   "bytes": 2224232,
+   "sha256": "ac3e46be243af928c06d0f668fa6edbf0abaa008904153a04f32e5b592c67ba1"
   },
   {
    "path": "pptx/pptx_probe.json",
    "bytes": 1400,
-   "sha256": "2c988b24c76cc5788eb6a98ee51d14206a64e607f9372a1c06880a019c7e217c"
+   "sha256": "c1a89ec93c3496cc7c45b0925e04a5385af23aef48d8fe269670d6b4618bf18c"
   },
   {
    "path": "pptx_render/p01.png",
@@ -244,8 +244,8 @@
   },
   {
    "path": "pptx_render/p14.png",
-   "bytes": 135347,
-   "sha256": "289fad20251577807edb59fd3af2963a6fa70fd16965e31ed01524d3b165567a"
+   "bytes": 137379,
+   "sha256": "3434a941273d2a0f2085e65d3a7397f131a784a94e4afd06b9b39ce2c19bb844"
   },
   {
    "path": "pptx_render/p15.png",
@@ -724,33 +724,33 @@
   },
   {
    "path": "web/mobile_01_orient.png",
-   "bytes": 106508,
-   "sha256": "c5489bdf4fad4e2e02776520844eb7dde9c79afc952d0b4e4dbbaac0038ccf06"
+   "bytes": 106495,
+   "sha256": "66f1f676b82b92b4015c7a7840f07c0b4e659e32ae3482bd95f249431610543e"
   },
   {
    "path": "web/mobile_02_law.png",
-   "bytes": 136424,
-   "sha256": "2a1181dfab59a263ae2f760bf8ce8137cb3de86d1d764273c427361cfee5a1d5"
+   "bytes": 136387,
+   "sha256": "97dd8fb70ef7a0e3fa6116169f9b27771f9feba15329291294005f043a7c6203"
   },
   {
    "path": "web/mobile_03_tech.png",
-   "bytes": 122311,
-   "sha256": "85ab75b437e073dcd78e290789f7ff4e59e0b8dcddd031a6c4f88de3ad8454f8"
+   "bytes": 122286,
+   "sha256": "f97fbb497d3634d638d154936b4747749907e1e9848121fd289f8d9cc5cca435"
   },
   {
    "path": "web/mobile_04_scene.png",
-   "bytes": 123886,
-   "sha256": "13f172add231fdad3ad37942c94abe61e5922ee982ff0f5c092cd555f45e8fd5"
+   "bytes": 123898,
+   "sha256": "95097de1a0208aa0870b45d89ccf58496ffe816915944f32649e8864f742259b"
   },
   {
    "path": "web/mobile_05_mech2.png",
-   "bytes": 125233,
-   "sha256": "e41edf8a8e9738baeb6005210e852bcfccac0df79a0beabfd6042aff28a5f581"
+   "bytes": 125280,
+   "sha256": "009c325e414b76cc60744ddb9ee119f231ba0da7030187a8a1480d1383b233d5"
   },
   {
    "path": "web/mobile_06_diagram.png",
-   "bytes": 118770,
-   "sha256": "4f7bec9280eedef6dcc4fbf2477fbca8becb512a652f9192a1fe5c7ba4ef4d90"
+   "bytes": 118771,
+   "sha256": "378095a5674a9a273f0388b132bb3c10f7739c752ab51deba31102ec7b8fba90"
   },
   {
    "path": "web/mobile_07_pre.png",
@@ -759,18 +759,18 @@
   },
   {
    "path": "web/mobile_08_during.png",
-   "bytes": 105474,
-   "sha256": "e32950f584cdaf68736f58538bec95ad0e9b0685cba69e0e4147d3e6a477da8c"
+   "bytes": 105432,
+   "sha256": "ab399d6eb4ba4c073c93e2dbdea9c93294754a8fac174d0b38afe87e0b886db3"
   },
   {
    "path": "web/mobile_09_after.png",
    "bytes": 101871,
-   "sha256": "910d14d3caa979e171f86796427e17fa5ae681dd60db9e3a3e0b0580adf6f425"
+   "sha256": "60a1b43ddb63b9a144afcefcb35bcb43078cb4eaf6d826800aaaaf82d0d69c47"
   },
   {
    "path": "web/mobile_10_practice.png",
-   "bytes": 109841,
-   "sha256": "4b21b62f63ff8f603ce5a2a064758a18d0947ffc8beab3b82517388ba44dde1a"
+   "bytes": 109853,
+   "sha256": "c3f8c79b5db5205b549dc8ae55627cebb6a8ddaee76d888a00bc9b6ce8d9c837"
   },
   {
    "path": "web/mobile_11_diagram.png",
@@ -779,28 +779,28 @@
   },
   {
    "path": "web/mobile_12_ppe.png",
-   "bytes": 105795,
-   "sha256": "e91de524989b306efc81b9407fcdae9bd6f1a86df28c946c04266d62f1f1a249"
+   "bytes": 105733,
+   "sha256": "51486b37dd5874f5ef00e2e3c1f5331916dc060292aa4307d4f096fd5eede389"
   },
   {
    "path": "web/mobile_13_case1.png",
-   "bytes": 108822,
-   "sha256": "b30551522774a5e39269128679ffb27ea4fd87d3fc9f58062fddb43fc01d740f"
+   "bytes": 108868,
+   "sha256": "88388d5c309dd643ba1b6097657ec25d1d5e0fecdeea182599bc8edab0c53a68"
   },
   {
    "path": "web/mobile_14_case2.png",
-   "bytes": 114844,
-   "sha256": "cf9a5dd78ee80a36fd150c228e1f0cbe2fee1ac97571296f311da7c4f3638c59"
+   "bytes": 114878,
+   "sha256": "5eb1669bdae1036f61f9b1e7de6c7894b4207fc97d7c2934f01df141eb0599ff"
   },
   {
    "path": "web/mobile_15_quiz.png",
-   "bytes": 95507,
-   "sha256": "cb1d8fd8bfaa383f9cf2fa39ef17b3d23530b5c1be3c8654c0d346b748af68a6"
+   "bytes": 95490,
+   "sha256": "6700fea221f4473fec60a86d6a0e1993369e3a23c6b11c1540f316d50f68cfe8"
   },
   {
    "path": "web/mobile_15_quiz_passed.png",
-   "bytes": 103515,
-   "sha256": "febebf9d23a5d070814e11407d2d44f5bd5242a2ad74a1b6b64d10bc56badf6b"
+   "bytes": 103542,
+   "sha256": "257c4e88b2ea29628e2e694194cfae8a7c23336a3024e2db74b9c78dd1d59c87"
   },
   {
    "path": "web/pc_01_orient.png",
@@ -814,8 +814,8 @@
   },
   {
    "path": "web/pc_03_tech.png",
-   "bytes": 230598,
-   "sha256": "8100f063b22e3f0513134c2b7f1edb762dc4ffc8a61798a4897e3f6cad39df4d"
+   "bytes": 230612,
+   "sha256": "6300a4dd8bb67ae0c07e96c25e3f2d3bd3241120e1ecb79cc045cc1b3f668f05"
   },
   {
    "path": "web/pc_04_scene.png",
@@ -829,18 +829,18 @@
   },
   {
    "path": "web/pc_06_diagram.png",
-   "bytes": 177670,
-   "sha256": "13cadf266aed1edf4df98f41311a24bf5af060be2acca871a5c1b981b8b0ab42"
+   "bytes": 177681,
+   "sha256": "0c8aa897fb41eabd3f92c043693aabeaa49659d1c5b14ec36b1b2bffcec6f573"
   },
   {
    "path": "web/pc_07_pre.png",
-   "bytes": 150294,
-   "sha256": "10ad04be1c9665668359811a5395b0c6ee26769c06b3f8e04720cae89a7b8664"
+   "bytes": 150305,
+   "sha256": "1b384d2e459cfa15f2c55b49f4909471c5a9773efbd2627b0eda53fca77adcae"
   },
   {
    "path": "web/pc_08_during.png",
-   "bytes": 161124,
-   "sha256": "481df993425aa0921d37525abd0fc441a8112f2ab4cbe8e2666fd1cd861e543b"
+   "bytes": 161180,
+   "sha256": "6469e10ab27be3b2eb1726cc41e084a360531b7ea85737888a2c2c43ad534a9a"
   },
   {
    "path": "web/pc_09_after.png",
@@ -849,23 +849,23 @@
   },
   {
    "path": "web/pc_10_practice.png",
-   "bytes": 161310,
-   "sha256": "91332ead9d8af133784a29d902f70ac67d61f162d09c47206b6a7098d6b00e0b"
+   "bytes": 161293,
+   "sha256": "e560a7cafff396a86f70bf561693f4ec616def6ec735af0709e50f1dd0bd418a"
   },
   {
    "path": "web/pc_11_diagram.png",
-   "bytes": 193750,
-   "sha256": "f166d73cad376578b0c715a810462624bea10dd7fd9ab42a2e83787d6cf419f9"
+   "bytes": 193756,
+   "sha256": "5eb2c5b9508a55c4ee5eb10543f5aadde8980be71fa14a29e2572555f1c4a06a"
   },
   {
    "path": "web/pc_12_ppe.png",
-   "bytes": 132887,
-   "sha256": "2792a6bee9a268a3a77e8593d31bf1e6904a64bf8040336a8335e7e8b59dc8f8"
+   "bytes": 132848,
+   "sha256": "282b0f7a6997b65ce687299ca6b8dbb7b9852fffe58d26b0e6e157dbad061496"
   },
   {
    "path": "web/pc_13_case1.png",
-   "bytes": 169202,
-   "sha256": "5e67b619724948658596a5e6e8b334bf009ee6c8bea5fcf6a17a3e6cfc1ab9c1"
+   "bytes": 169212,
+   "sha256": "689fdbefbbdaeeb9f2d402762a4f0e25dcb565ea1a2fcad2c0fbb23e3013e395"
   },
   {
    "path": "web/pc_14_case2.png",
@@ -874,8 +874,8 @@
   },
   {
    "path": "web/pc_15_quiz.png",
-   "bytes": 138599,
-   "sha256": "83ca286adcff7c9aab635a683a0c6a2c6057ee4c37e4f523017961a5623c02f6"
+   "bytes": 138611,
+   "sha256": "64efeb4b9373f49f76edb953b95bdd9b07ab9942cdeb920eee340e1471f86e90"
   },
   {
    "path": "web/pc_15_quiz_passed.png",
