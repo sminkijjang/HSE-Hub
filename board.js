@@ -30,7 +30,7 @@ const HB = (function () {
   const ROLE_TEXT = { super_admin: '최고관리자', admin: '운영관리자', member: '정회원', pending: '승인대기', suspended: '이용정지' };
 
   let sb = null;
-  const state = { posts: [], filter: 'all', q: '', session: null, isAdmin: false, isSuper: false, role: null, current: null, comments: [], busy: false, page: 1, size: null, editing: null, images: [] };
+  const state = { posts: [], filter: 'all', q: '', session: null, sessionReady: false, isAdmin: false, isSuper: false, role: null, current: null, comments: [], busy: false, page: 1, size: null, editing: null, images: [] };
 
   /* ---------------- utils ---------------- */
   const $ = (id) => document.getElementById(id);
@@ -71,19 +71,30 @@ const HB = (function () {
     setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity .3s'; }, 3200);
     setTimeout(() => el.remove(), 3600);
   }
+  /* 닉네임 저장 키
+     - v2: 게스트가 "새로 직접 입력한" 값만 저장한다. 로그인 사용자의 이름·프로필명은 어떤 경우에도 저장하지 않는다.
+     - 예전 키(hsehub.nick)는 로그인 실명이 섞여 들어갔던 오염 가능성이 있어 쓰지 않고, 발견 즉시 지운다. */
+  const NICK_KEY = 'hsehub.guestNick.v2';
+  const NICK_LEGACY = 'hsehub.nick';
   function nick() {
-    try { return localStorage.getItem('hsehub.nick') || ''; } catch (e) { return ''; }
+    try { return localStorage.getItem(NICK_KEY) || ''; } catch (e) { return ''; }
   }
-  function setNick(v) { try { localStorage.setItem('hsehub.nick', v); } catch (e) {} }
+  function setNick(v) { try { localStorage.setItem(NICK_KEY, v); } catch (e) {} }
+  function clearNick() {
+    try { localStorage.removeItem(NICK_KEY); } catch (e) {}
+  }
+  /* 앱 초기화·로그인 확인·글쓰기 진입마다 예전 키를 지운다(새 버전은 이 키를 읽지도 쓰지도 않는다). */
+  function purgeLegacyNick() {
+    try { localStorage.removeItem(NICK_LEGACY); } catch (e) {}
+  }
   /* 예전 버전은 로그인 사용자의 실명을 localStorage에 남겼다. 그 값이 지금 로그인한 계정의 표시명과 같으면
      실명이므로 기기에서 지운다(게스트가 같은 이름을 직접 입력한 경우에만 남는다). */
   function purgePollutedNick() {
+    purgeLegacyNick();
     if (!state.session || !state.session.user) return;
     const saved = nick();
     if (!saved) return;
-    if (saved === userName(state.session.user)) {
-      try { localStorage.removeItem('hsehub.nick'); } catch (e) {}
-    }
+    if (saved === userName(state.session.user)) clearNick();
   }
   /* 로그인 계정의 표시명. 이메일 주소는 어떤 경우에도 닉네임 기본값으로 쓰지 않는다(공개 게시판에 이메일이 노출되므로).
      이름이 없으면 빈 값을 돌려주고, 화면에 보여 줄 때만 displayName()이 일반 별칭을 붙인다. */
@@ -110,6 +121,8 @@ const HB = (function () {
      - 로그인 사용자의 프로필 이름(실명)을 기본값으로 쓰지 않는다.
      - 로그인 상태에서는 localStorage에 저장된 값도 불러오지 않는다(예전에 실명이 저장된 기기 오염 차단). */
   function defaultNick() {
+    // 세션 확인이 끝나기 전에는 아무 값도 채우지 않는다(그 사이 로그인 사용자의 옛 실명이 보이지 않도록).
+    if (!state.sessionReady) return '';
     if (state.session) return '';
     const saved = nick();
     if (!saved || saved.indexOf('@') !== -1) return '';
@@ -125,6 +138,7 @@ const HB = (function () {
 
   /* ---------------- boot ---------------- */
   function boot() {
+    purgeLegacyNick();   // 새 버전은 예전 키를 읽지 않는다 — 남아 있으면 즉시 제거
     if (typeof window.supabase === 'undefined' || !window.supabase.createClient) {
       renderListError('인증 라이브러리를 불러오지 못했습니다. 새로고침해 주세요.');
       return;
@@ -185,6 +199,16 @@ const HB = (function () {
       const { data } = await sb.auth.getSession();
       state.session = (data && data.session) || null;
     } catch (e) { state.session = null; }
+    state.sessionReady = true;
+    // 세션이 늦게 확인된 경우: 이미 열려 있는 폼의 닉네임을 지금 상태에 맞춰 다시 채운다
+    //   (로그인 → 빈 값 / 게스트 → 직접 입력해 둔 값)
+    const wm = $('writeModal');
+    if (wm && !wm.classList.contains('hidden') && !state.editing) {
+      const nameEl = $('wName');
+      if (nameEl) nameEl.value = defaultNick();
+      refreshWriteHints();
+    }
+    if (state.current) paintCommentForm(state.current);
     state.isAdmin = false;
     state.isSuper = false;
     state.role = null;
@@ -492,9 +516,12 @@ const HB = (function () {
     if (state.session) {
       box.innerHTML = `
         <div class="rounded-xl border border-slate-200 bg-slate-50 p-3">
-          <div class="flex items-center justify-between mb-2">
+          <div class="flex items-start justify-between gap-2 mb-2">
             <p class="text-[11px] font-semibold text-slate-600">댓글 남기기${state.isAdmin ? ' · 관리자' : ''}</p>
-            <input id="bcName" value="${esc(defaultNick())}" placeholder="닉네임 (실명 대신 별명)" title="게시판에 공개됩니다 · 실명 대신 별명을 권장합니다" class="w-28 text-[11px] px-2 py-1 rounded-md border border-slate-300 bg-white" />
+            <div class="shrink-0 text-right">
+              <input id="bcName" value="${esc(defaultNick())}" placeholder="닉네임 (실명 대신 별명)" class="w-28 text-[11px] px-2 py-1 rounded-md border border-slate-300 bg-white" />
+              <p id="bcNameNote" class="mt-0.5 text-[9.5px] leading-tight text-slate-500">게시판에 공개됩니다 · 실명 대신 별명을 권장합니다</p>
+            </div>
           </div>
           <textarea id="bcContent" rows="2" placeholder="현장 경험이나 답변을 남겨 주세요." class="w-full text-sm px-3 py-2 rounded-lg border border-slate-300 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"></textarea>
           <div class="mt-2 flex justify-end">
@@ -506,9 +533,10 @@ const HB = (function () {
         <div class="rounded-xl border border-slate-200 bg-slate-50 p-3">
           <p class="text-[11px] font-semibold text-slate-600 mb-2">게스트 댓글 (닉네임 + 비밀번호)</p>
           <div class="grid grid-cols-2 gap-2 mb-2">
-            <input id="bcName" value="${esc(defaultNick())}" placeholder="닉네임 (실명 대신 별명)" title="게시판에 공개됩니다 · 실명 대신 별명을 권장합니다" class="text-xs px-2.5 py-2 rounded-lg border border-slate-300 bg-white" />
+            <input id="bcName" value="${esc(defaultNick())}" placeholder="닉네임 (실명 대신 별명)" class="text-xs px-2.5 py-2 rounded-lg border border-slate-300 bg-white" />
             <input id="bcPass" type="password" inputmode="numeric" placeholder="비밀번호 4자리 이상" class="text-xs px-2.5 py-2 rounded-lg border border-slate-300 bg-white" />
           </div>
+          <p id="bcNameNote" class="mb-2 text-[10px] leading-tight text-slate-500">게시판에 공개됩니다 · 실명 대신 별명을 권장합니다</p>
           <textarea id="bcContent" rows="2" placeholder="댓글 내용" class="w-full text-sm px-3 py-2 rounded-lg border border-slate-300 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"></textarea>
           <div class="mt-2 flex justify-end">
             <button onclick="HB.submitComment()" class="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition">댓글 등록</button>
@@ -568,7 +596,6 @@ const HB = (function () {
     const content = ($('bcContent') && $('bcContent').value || '').trim();
     if (!name) return toast('닉네임을 입력해 주세요.', 'warn');
     if (!content) return toast('댓글 내용을 입력해 주세요.', 'warn');
-    if (!state.session) setNick(name);   // 로그인 상태로 등록한 이름은 기기에 저장하지 않는다
 
     if (state.session) {
       const { error } = await sb.from('hse_comments').insert({
@@ -584,6 +611,8 @@ const HB = (function () {
       });
       if (error) return toast(errMsg(error, '댓글 등록에 실패했습니다.'), 'error');
     }
+    // INSERT가 실제로 성공한 뒤에만 게스트 닉네임을 저장한다(실패 시 저장 안 함)
+    if (!state.session) setNick(name);
     toast('댓글을 등록했습니다.', 'ok');
     const c = await sb.from('hse_comments_public')
       .select('id,post_id,author_name,is_admin,content,created_at,is_guest,is_mine')
@@ -797,6 +826,7 @@ const HB = (function () {
   function openWrite(cat, post) {
     const m = $('writeModal');
     if (!m) return;
+    purgeLegacyNick();
     state.editing = post || null;
     state.images = (post && Array.isArray(post.image_urls)) ? post.image_urls.map((u) => ({ url: u })) : [];
     m.classList.remove('hidden');
@@ -809,7 +839,19 @@ const HB = (function () {
     if (submitEl) submitEl.textContent = post ? '수정 저장' : '등록';
     $('wTitle').value = post ? (post.title || '') : '';
     $('wContent').value = post ? (post.content || '') : '';
-    $('wName').value = post ? (post.author_name || defaultNick()) : defaultNick();
+    /* 수정 모달: update_hse_post RPC는 author_name을 바꾸지 않는다.
+       입력칸을 읽기 전용으로 두어 "바뀐 이름이 글에는 반영되지 않고 기기에만 저장되는" 일을 막는다. */
+    const nameEl = $('wName');
+    if (nameEl) {
+      nameEl.value = post ? (post.author_name || '') : defaultNick();
+      nameEl.readOnly = !!post;
+      nameEl.setAttribute('aria-readonly', post ? 'true' : 'false');
+      nameEl.classList.toggle('bg-slate-100', !!post);
+      nameEl.classList.toggle('text-slate-500', !!post);
+      nameEl.title = post ? '작성자 닉네임은 수정할 수 없습니다.' : '';
+    }
+    const lockEl = $('wNameLock');
+    if (lockEl) lockEl.classList.toggle('hidden', !post);
     $('wRole').value = post ? (post.author_role || '') : '';
     $('wPass').value = '';
     $('wAdmin').value = '';
@@ -913,6 +955,30 @@ const HB = (function () {
     }
     const p = $('wPassHelp');
     if (p) p.classList.toggle('hidden', !(cat === 'free' && !logged));
+
+    // 사진 첨부: board-images insert 정책은 로그인(authenticated) 사용자만 허용한다.
+    // 비회원에게는 입력을 잠그고, 로그인 후 첨부할 수 있다는 안내를 먼저 보여 준다.
+    const canPhoto = logged;
+    const imgInput = $('wImages');
+    if (imgInput) imgInput.disabled = !canPhoto;
+    const pickBtn = $('wPickBtn');
+    if (pickBtn) {
+      pickBtn.disabled = !canPhoto;
+      pickBtn.className = canPhoto
+        ? 'mt-1.5 inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white border border-slate-300 hover:border-amber-400 hover:text-amber-700 text-[11.5px] font-semibold text-slate-600 transition'
+        : 'mt-1.5 inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-100 border border-slate-200 text-[11.5px] font-semibold text-slate-400 cursor-not-allowed';
+    }
+    const photoHint = $('wImageHint');
+    if (photoHint) {
+      photoHint.classList.toggle('hidden', canPhoto);
+      if (!canPhoto) {
+        photoHint.innerHTML = '📷 사진 첨부는 <b>로그인 후</b> 사용할 수 있습니다. 글은 로그인 없이도 쓸 수 있습니다. '
+          + '<button type="button" onclick="HB.closeWrite(); HB.openAuth(\'login\')" class="underline font-semibold text-amber-800">이메일 로그인</button> · '
+          + '<button type="button" onclick="HB.closeWrite(); HB.kakaoLogin()" class="underline font-semibold text-amber-800">카카오 로그인</button>';
+      } else {
+        photoHint.innerHTML = '';
+      }
+    }
   }
 
   /* ---------------- 사진 첨부 (Supabase Storage: board-images) ---------------- */
@@ -920,8 +986,9 @@ const HB = (function () {
   const IMG_BYTES = 5 * 1024 * 1024;
 
   function pickImages() {
+    if (!state.session) return toast('사진 첨부는 로그인 후 사용할 수 있습니다.', 'warn');
     const el = $('wImages');
-    if (el) el.click();
+    if (el && !el.disabled) el.click();
   }
 
   async function uploadImage(file) {
@@ -937,6 +1004,11 @@ const HB = (function () {
   }
 
   async function onImagesPicked(e) {
+    if (!state.session) {                 // 비회원은 저장소 업로드 권한이 없다
+      const guard = e && e.target;
+      if (guard) guard.value = '';
+      return toast('사진 첨부는 로그인 후 사용할 수 있습니다.', 'warn');
+    }
     const input = e && e.target;
     const files = Array.from((input && input.files) || []);
     if (input) input.value = '';
@@ -992,7 +1064,6 @@ const HB = (function () {
     if (title.length < 2) return toast('제목을 2자 이상 입력해 주세요.', 'warn');
     if (!content) return toast('내용을 입력해 주세요.', 'warn');
     if (!name) return toast('닉네임을 입력해 주세요.', 'warn');
-    if (!state.session) setNick(name);   // 로그인 상태로 등록한 이름은 기기에 저장하지 않는다
 
     const btn = $('wSubmit');
     const old = btn.textContent;
@@ -1052,6 +1123,8 @@ const HB = (function () {
         });
         if (error) return toast(errMsg(error, '글 등록에 실패했습니다.'), 'error');
       }
+      // 등록(INSERT/RPC)이 성공한 뒤에만 게스트 닉네임을 저장한다(실패 시 저장 안 함)
+      if (!state.session) setNick(name);
       toast('글을 등록했습니다.', 'ok');
       closeWrite();
       state.filter = 'all';
@@ -1104,6 +1177,7 @@ const HB = (function () {
       try { return await sb.rpc(name, args || {}); } catch (e) { return { data: null, error: e }; }
     },
     session: () => state.session,
+    sessionReady: () => state.sessionReady,
     accessToken: () => (state.session && state.session.access_token) || null
   };
 })();
