@@ -11,12 +11,19 @@
    구성
    1) 레이아웃 — 회사 표준 12열(A~L) 양식을 js/jsa.js 와 같은 열 비율로 그린다.
    2) 쪽 나눔 — 분석표 머리행을 쪽마다 반복하고, 행은 쪽 경계에서 잘리지 않는다.
-   3) PDF 쓰기 — JPEG 로 그린 쪽 이미지를 PDF 이미지 객체로 넣어 최소 PDF 를 직접 만든다.
+      한 쪽에 들어가지 않는 초장문 행은 글꼴을 조금 줄여 본 뒤, 그래도 넘치면
+      열별 줄을 쪽 높이에 맞춰 나누어 다음 쪽으로 이어 그린다(내용 손실 없음).
+   3) 쪽 번호 — 머리행 Page 칸과 꼬리말에 「Page n / N」을 실제 쪽 수로 적는다.
+   4) PDF 쓰기 — JPEG 로 그린 쪽 이미지를 PDF 이미지 객체로 넣어 최소 PDF 를 직접 만든다.
+   5) 진행 양보 — buildAsync() 는 쪽을 그릴 때마다 UI 스레드에 양보하고,
+      시간 제한(기본 45초) 안에 끝나지 않으면 중단한다.
+   6) 메모리 — 쪽 이미지를 만든 뒤 캔버스를 즉시 비우고(width/height=0) 참조를 놓는다.
 
    공개 API
-   · JSAPdf.build(model, opts)  → { blob, pages, name?, bytes, scale }
-   · JSAPdf.canvases(model, opts) → [canvas…]   (테스트·미리보기용)
-   · JSAPdf.isSupported()        → 캔버스·Blob 사용 가능 여부
+   · JSAPdf.build(model, opts)        → { blob, pages, name?, bytes, scale }  (동기)
+   · JSAPdf.buildAsync(model, opts)   → Promise<같은 결과>  (UI 양보·시간 제한)
+   · JSAPdf.canvases(model, opts)     → [canvas…]   (테스트·미리보기용)
+   · JSAPdf.isSupported()             → 캔버스·Blob 사용 가능 여부
    ========================================================================== */
 (function () {
   'use strict';
@@ -37,11 +44,18 @@
 
   /* 글자 크기(pt) — 인쇄 CSS 와 같은 값 */
   var FS = { title: 15, task: 10, item: 8.6, th: 9, td: 8.4, ev: 7, stamp: 8.5, foot: 7 };
+  /* 초장문 행에서 줄일 수 있는 가장 작은 본문 크기 */
+  var FS_MIN = 6.6;
+  /* 한 문서의 최대 쪽 수 — 넘으면 잘못된 모델로 보고 중단한다(무한 루프 방지) */
+  var MAX_PAGES = 200;
+  /* 분석표 머리행 높이(pt) */
+  var HEAD_H = 15;
 
   /* ---------------------------------------------------------------- 기본 도구 */
   function isNum(n) { return typeof n === 'number' && isFinite(n); }
   function str(s) { return String(s == null ? '' : s); }
   function trim(s) { return str(s).replace(/^\s+|\s+$/g, ''); }
+  function trimEnd(s) { return s.replace(/\s+$/g, ''); }
 
   P.isSupported = function () {
     try {
@@ -72,6 +86,15 @@
     ctx.strokeStyle = '#000000';
     ctx.textBaseline = 'alphabetic';
     return { canvas: c, ctx: ctx };
+  }
+
+  /* 다 쓴 캔버스를 즉시 비운다 — 큰 쪽(2~3배 해상도)을 여러 장 들고 있지 않게 한다 */
+  function releaseCanvas(c) {
+    if (!c) return;
+    try {
+      c.width = 0;
+      c.height = 0;
+    } catch (e) { /* ignore */ }
   }
 
   /* 글꼴 지정 — 굵기·크기를 pt 로 받는다 */
@@ -138,7 +161,6 @@
     }
     return out.length ? out : [''];
   }
-  function trimEnd(s) { return s.replace(/\s+$/g, ''); }
 
   /* ------------------------------------------------------------------ 칸 그리기 */
   var LW_THIN = 0.55, LW_MED = 1.1;
@@ -210,11 +232,16 @@
     this.xs = boundaries(this.widths);
     this.pages = [];
     this.cur = null;
+    this.pageCellRect = null;   /* 머리행 Page 칸 — 쪽 수를 나중에 채운다 */
     this._start();
   }
 
   Layout.prototype._bodyTop = function () { return MARGIN.top; };
   Layout.prototype._bodyBottom = function () { return PH - MARGIN.bottom; };
+  /* 머리행(분석표 제목)까지 그리고 남는 높이 — 「새 쪽에 이 행이 들어가는가」 판단용 */
+  Layout.prototype._freshCapacity = function () {
+    return this._bodyBottom() - this._bodyTop() - HEAD_H;
+  };
 
   Layout.prototype._start = function () {
     var made = newCanvas(PW, PH, this.scale);
@@ -225,6 +252,9 @@
   Layout.prototype._space = function () { return this._bodyBottom() - this.cur.y; };
 
   Layout.prototype._newPage = function (repeatHead) {
+    if (this.pages.length >= MAX_PAGES) {
+      throw new Error('PDF 쪽 수가 너무 많습니다(최대 ' + MAX_PAGES + '쪽)');
+    }
     this._start();
     if (repeatHead) this._analysisHead();
   };
@@ -284,7 +314,8 @@
     cellBox(ctx, kx, y + r3, kw, r4, LW_THIN);
     drawLines(ctx, ['Page'], kx, y + r3, kw, r4, { size: FS.td, align: 'center', valign: 'middle' });
     cellBox(ctx, lx, y + r3, lw, r4, LW_THIN);
-    drawLines(ctx, ['1'], lx, y + r3, lw, r4, { size: FS.td, valign: 'middle' });
+    /* 값은 쪽 수를 다 센 뒤 _decorate() 에서 「1 / N」으로 채운다 */
+    this.pageCellRect = { x: lx, y: y + r3, w: lw, h: r4 };
 
     /* 5행: 여백 (테두리 없음) */
     y += r3 + r4 + 5;
@@ -317,7 +348,7 @@
   /* --- 분석표 머리행 (쪽마다 반복) --- */
   Layout.prototype._analysisHead = function () {
     var ctx = this.cur.ctx, xs = this.xs, y = this.cur.y;
-    var h = 15;
+    var h = HEAD_H;
     var groups = [
       { a: 0, b: 0, text: '' },                     /* A: 여백 열 */
       { a: 1, b: 2, text: '구분' },
@@ -334,76 +365,153 @@
     this.cur.y = y + h;
   };
 
-  /* --- 분석표 한 행 --- */
-  Layout.prototype._row = function (row, phaseText, cols, size) {
+  /* ---------------------------------------------------------- 행: 줄 묶음 계산 */
+  /* 행 하나를 열별 「줄 배열」로 만든다(그리기와 쪽 나눔 판단이 같은 값을 쓴다) */
+  Layout.prototype._rowLines = function (row, phaseText, size) {
+    var xs = this.xs, s = size || FS.td;
+    row = row || {};
+    return {
+      task: wrapText(row.task, xs[6] - xs[3] - 6, s),
+      ev: trim(row.evidence) ? wrapText('근거: ' + row.evidence, xs[6] - xs[3] - 6, FS.ev) : [],
+      haz: wrapText(row.hazard, xs[10] - xs[6] - 6, s),
+      mea: wrapText(row.measure, xs[12] - xs[10] - 6, s),
+      phase: phaseText ? wrapText(phaseText, xs[3] - xs[1] - 6, s, 700) : []
+    };
+  };
+
+  /* 줄 묶음의 높이 */
+  Layout.prototype._linesHeight = function (g, size) {
+    var s = size || FS.td, lh = s * LINE, padY = 2.2;
+    var taskH = g.task.length * lh + g.ev.length * FS.ev * LINE + padY * 2 + (g.ev.length ? 1.5 : 0);
+    var hazH = Math.max(1, g.haz.length) * lh + padY * 2;
+    var meaH = Math.max(1, g.mea.length) * lh + padY * 2;
+    var phH = Math.max(1, g.phase.length) * lh + padY * 2;
+    return Math.max(HEAD_H, taskH, hazH, meaH, phH);
+  };
+
+  /* 높이 cap 안에 들어가는 만큼만 잘라 head/tail 로 나눈다.
+     들어갈 줄이 하나도 없으면 head 는 null — 호출부가 새 쪽으로 넘긴다. */
+  Layout.prototype._fitLines = function (g, cap, size) {
+    var s = size || FS.td, lh = s * LINE, padY = 2.2;
+    var room = cap - padY * 2;
+    if (room < lh * 0.9) return { head: null, tail: g };
+
+    var nTask = Math.min(g.task.length, Math.max(0, Math.floor(room / lh)));
+    var evRoom = room - nTask * lh - ((nTask >= g.task.length && g.ev.length) ? 1.5 : 0);
+    var nEv = (nTask >= g.task.length)
+      ? Math.min(g.ev.length, Math.max(0, Math.floor(evRoom / (FS.ev * LINE))))
+      : 0;
+
+    var capLines = Math.max(0, Math.floor(room / lh));
+    var nHaz = Math.min(g.haz.length, capLines);
+    var nMea = Math.min(g.mea.length, capLines);
+    var nPh = Math.min(g.phase.length, capLines);
+
+    var head = {
+      task: g.task.slice(0, nTask),
+      ev: g.ev.slice(0, nEv),
+      haz: g.haz.slice(0, nHaz),
+      mea: g.mea.slice(0, nMea),
+      phase: g.phase.slice(0, nPh)
+    };
+    var tail = {
+      task: g.task.slice(nTask),
+      ev: g.ev.slice(nEv),
+      haz: g.haz.slice(nHaz),
+      mea: g.mea.slice(nMea),
+      phase: g.phase.slice(nPh)
+    };
+    var anyHead = nTask || nEv || nHaz || nMea || nPh;
+    var anyTail = tail.task.length || tail.ev.length || tail.haz.length || tail.mea.length || tail.phase.length;
+    if (!anyHead) return { head: null, tail: g };
+    return { head: head, tail: anyTail ? tail : null };
+  };
+
+  /* --- 분석표 한 행(또는 행의 이어지는 부분) 그리기 --- */
+  /* cont: 앞 쪽에서 이어지는 부분 — 구분 칸에 「↳ 계속」을 적는다 */
+  Layout.prototype._drawRow = function (g, size, cont) {
     var ctx = this.cur.ctx, xs = this.xs;
     var s = size || FS.td;
-    var padY = 2.2;
-    var taskLines = wrapText(row.task, xs[6] - xs[3] - 6, s);
-    var evLines = row.evidence ? wrapText('근거: ' + row.evidence, xs[6] - xs[3] - 6, FS.ev) : [];
-    var hazLines = wrapText(row.hazard, xs[10] - xs[6] - 6, s);
-    var meaLines = wrapText(row.measure, xs[12] - xs[10] - 6, s);
-    var phaseLines = phaseText ? wrapText(phaseText, xs[3] - xs[1] - 6, s, 700) : [''];
-
-    var lh = s * LINE;
-    var taskH = taskLines.length * lh + evLines.length * FS.ev * LINE + padY * 2 + (evLines.length ? 1.5 : 0);
-    var hazH = hazLines.length * lh + padY * 2;
-    var meaH = meaLines.length * lh + padY * 2;
-    var phH = phaseLines.length * lh + padY * 2;
-    var h = Math.max(15, taskH, hazH, meaH, phH);
-
+    var padY = 2.2, lh = s * LINE;
+    var h = this._linesHeight(g, s);
     var y = this.cur.y;
+    var hasHead = !cont && !!g.phase.length;
 
     /* A: 여백 열 — 행마다 가로선을 긋지 않는다(사다리 방지) */
     cellBox(ctx, xs[0], y, xs[1] - xs[0], h, LW_THIN, { t: 0, b: 0, l: 1, r: 1 });
 
     /* B:C 구분 — 이어지는 행은 윗선을 지운다 */
-    cellBox(ctx, xs[1], y, xs[3] - xs[1], h, LW_THIN, { t: phaseText ? 1 : 0, b: 1, l: 0, r: 0 });
-    if (phaseLines[0] && phaseText) {
-      drawLines(ctx, phaseLines, xs[1], y, xs[3] - xs[1], h, { size: s, weight: 700, padX: 3 });
+    cellBox(ctx, xs[1], y, xs[3] - xs[1], h, LW_THIN, { t: hasHead ? 1 : 0, b: 1, l: 0, r: 0 });
+    if (cont) {
+      drawLines(ctx, wrapText('↳ 계속', xs[3] - xs[1] - 6, FS.ev, 700), xs[1], y, xs[3] - xs[1], h,
+        { size: FS.ev, weight: 700, color: '#4B5563', padX: 3, valign: 'top' });
+    } else if (g.phase.length) {
+      drawLines(ctx, g.phase, xs[1], y, xs[3] - xs[1], h, { size: s, weight: 700, padX: 3 });
     }
 
     /* D:F 작업 내용 (+ 근거) */
     cellBox(ctx, xs[3], y, xs[6] - xs[3], h, LW_THIN);
     var taskTop = y + padY;
-    drawLines(ctx, taskLines, xs[3], y, xs[6] - xs[3], h, { size: s, top: taskTop });
-    if (evLines.length) {
-      drawLines(ctx, evLines, xs[3], y, xs[6] - xs[3], h,
-        { size: FS.ev, color: '#4B5563', padX: 3, top: taskTop + taskLines.length * lh + 1.5 });
+    drawLines(ctx, g.task, xs[3], y, xs[6] - xs[3], h, { size: s, top: taskTop });
+    if (g.ev.length) {
+      drawLines(ctx, g.ev, xs[3], y, xs[6] - xs[3], h,
+        { size: FS.ev, color: '#4B5563', padX: 3, top: taskTop + g.task.length * lh + 1.5 });
     }
 
     /* G:J 위험 요소 */
     cellBox(ctx, xs[6], y, xs[10] - xs[6], h, LW_THIN);
-    drawLines(ctx, hazLines, xs[6], y, xs[10] - xs[6], h, { size: s, padY: padY });
+    drawLines(ctx, g.haz.length ? g.haz : [''], xs[6], y, xs[10] - xs[6], h, { size: s, padY: padY });
 
     /* K:L 안전 대책 */
     cellBox(ctx, xs[10], y, xs[12] - xs[10], h, LW_THIN);
-    drawLines(ctx, meaLines, xs[10], y, xs[12] - xs[10], h, { size: s, padY: padY });
+    drawLines(ctx, g.mea.length ? g.mea : [''], xs[10], y, xs[12] - xs[10], h, { size: s, padY: padY });
 
     this.cur.y = y + h;
     return h;
   };
 
-  /* 행 높이만 미리 계산(쪽 넘김 판단용) */
+  /* 행 높이만(쪽 넘김 판단용) */
   Layout.prototype._rowHeight = function (row, phaseText, size) {
-    var xs = this.xs, s = size || FS.td, lh = s * LINE;
-    var taskLines = wrapText(row.task, xs[6] - xs[3] - 6, s);
-    var evLines = row.evidence ? wrapText('근거: ' + row.evidence, xs[6] - xs[3] - 6, FS.ev) : [];
-    var hazLines = wrapText(row.hazard, xs[10] - xs[6] - 6, s);
-    var meaLines = wrapText(row.measure, xs[12] - xs[10] - 6, s);
-    var phaseLines = phaseText ? wrapText(phaseText, xs[3] - xs[1] - 6, s, 700) : [''];
-    return Math.max(15,
-      taskLines.length * lh + evLines.length * FS.ev * LINE + 4.4 + (evLines.length ? 1.5 : 0),
-      hazLines.length * lh + 4.4,
-      meaLines.length * lh + 4.4,
-      phaseLines.length * lh + 4.4);
+    return this._linesHeight(this._rowLines(row, phaseText, size), size);
   };
 
-  /* --- 전체 조립 --- */
-  Layout.prototype.run = function () {
-    this._header();
+  /* ------------------------------------------------------- 쪽 번호·꼬리말 채우기 */
+  Layout.prototype._decorate = function () {
+    var total = this.pages.length;
 
-    var bodyH = this._bodyBottom() - this._bodyTop();
+    /* 1쪽 머리행의 Page 칸 — 실제 쪽 수로 다시 적는다(Page 1 고정 방지) */
+    if (this.pageCellRect && this.pages[0]) {
+      var r = this.pageCellRect;
+      var hctx = this.pages[0].ctx;
+      hctx.save();
+      hctx.fillStyle = '#FFFFFF';
+      hctx.fillRect(r.x + 0.8, r.y + 0.8, r.w - 1.6, r.h - 1.6);
+      hctx.restore();
+      drawLines(hctx, ['1 / ' + total], r.x, r.y, r.w, r.h, { size: FS.td, valign: 'middle' });
+    }
+
+    /* 꼬리말 — 쪽마다 「Page n / N」 */
+    for (var p = 0; p < total; p++) {
+      var pg = this.pages[p];
+      var ctx = pg.ctx;
+      setFont(ctx, FS.foot, 400);
+      ctx.fillStyle = '#6B7280';
+      ctx.textAlign = 'left';
+      var left = 'HSE-JSA' + (this.m.meta && this.m.meta.docNo ? ' · ' + str(this.m.meta.docNo) : '') +
+        (this.m.meta && this.m.meta.rev ? ' · Rev ' + str(this.m.meta.rev) : '');
+      ctx.fillText(left, MARGIN.left, PH - 14);
+      ctx.textAlign = 'right';
+      ctx.fillText('Page ' + (p + 1) + ' / ' + total, PW - MARGIN.right, PH - 14);
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#000000';
+    }
+  };
+
+  /* --- 전체 조립 (제너레이터) ---
+     쪽을 그리는 도중 yield 로 UI 스레드에 양보할 수 있게 제너레이터로 만든다.
+     run() 은 끝까지 한 번에, runAsync() 는 몇 행마다 한 프레임씩 쉬어 간다. */
+  Layout.prototype.rowGen = function* () {
+    this._header();
     this._analysisHead();
 
     var rows = [];
@@ -428,40 +536,101 @@
     }
     if (!rows.length) rows.push({ row: { task: '', hazard: '', measure: '', evidence: '' }, phase: '' });
 
+    var freshCap = this._freshCapacity();
+
     for (var i = 0; i < rows.length; i++) {
       var r = rows[i];
       var size = FS.td;
-      var h = this._rowHeight(r.row, r.phase, size);
-      /* 한 쪽에 들어가지 않는 아주 긴 행은 글자를 줄여 쪽 안에 넣는다(내용 손실 없음) */
-      var guard = 0;
-      while (h > bodyH - 20 && size > 6 && guard++ < 6) {
-        size -= 0.6;
-        h = this._rowHeight(r.row, r.phase, size);
+      var g = this._rowLines(r.row, r.phase, size);
+      var hFull = this._linesHeight(g, size);
+
+      /* 새 쪽에도 다 들어가지 않는 초장문 행은 글꼴을 조금 줄여 본다(최소 6.6pt).
+         다만 너무 긴 행은 줄여도 한 쪽에 못 들어가므로 나눠 그린다 — 그때는 본문 크기를
+         그대로 두어 읽기 쉬운 글자로 두 쪽에 걸쳐 적는다. */
+      var shrinkable = hFull <= freshCap * 1.5;
+      var shrink = 0;
+      while (shrinkable && hFull > freshCap && size > FS_MIN && shrink++ < 6) {
+        size = Math.round((size - 0.6) * 10) / 10;
+        if (size < FS_MIN) size = FS_MIN;
+        g = this._rowLines(r.row, r.phase, size);
+        hFull = this._linesHeight(g, size);
       }
-      if (this.cur.y + h > this._bodyBottom() - 1) {
-        this._newPage(true);
+
+      /* ① 쪽에 그대로 들어가면 한 행으로 그린다(기존과 같은 모양) */
+      if (hFull <= freshCap) {
+        if (this.cur.y + hFull > this._bodyBottom() - 1) this._newPage(true);
+        this._drawRow(g, size, false);
+        yield i;
+        continue;
       }
-      this._row(r.row, r.phase, null, size);
+
+      /* ② 새 쪽에도 안 들어가는 초장문 행 — 쪽 높이에 맞춰 나눠 그린다 */
+      var first = true, pass = 0;
+      while (true) {
+        if (++pass > MAX_PAGES) throw new Error('행 나눔이 끝나지 않습니다(내용 확인 필요)');
+        /* 쪽 아래쪽에 몇 줄짜리 공간만 남았다면 새 쪽에서 시작한다 */
+        if (first && this._bodyBottom() - this.cur.y < Math.min(freshCap, 60)) this._newPage(true);
+        var cap = this._bodyBottom() - this.cur.y;
+        if (cap < HEAD_H) {
+          this._newPage(true);
+          cap = this._bodyBottom() - this.cur.y;
+        }
+        var fit = this._fitLines(g, cap, size);
+        if (!fit.head) {
+          /* 이 쪽에는 한 줄도 못 넣는다 → 새 쪽에서 다시 */
+          var before = this.pages.length;
+          this._newPage(true);
+          if (this.pages.length === before) throw new Error('쪽 나눔 실패');
+          continue;
+        }
+        this._drawRow(fit.head, size, !first);
+        first = false;
+        if (!fit.tail) break;
+        g = fit.tail;
+        this._newPage(true);   /* 이어지는 부분은 다음 쪽 첫 행으로 */
+      }
+      yield i;
     }
 
-    /* 쪽번호·꼬리말 */
-    var total = this.pages.length;
-    for (var p = 0; p < total; p++) {
-      var pg = this.pages[p];
-      var ctx = pg.ctx;
-      setFont(ctx, FS.foot, 400);
-      ctx.fillStyle = '#6B7280';
-      ctx.textAlign = 'left';
-      var left = 'HSE-JSA' + (this.m.meta && this.m.meta.docNo ? ' · ' + str(this.m.meta.docNo) : '') +
-        (this.m.meta && this.m.meta.rev ? ' · Rev ' + str(this.m.meta.rev) : '');
-      ctx.fillText(left, MARGIN.left, PH - 14);
-      ctx.textAlign = 'right';
-      ctx.fillText('Page ' + (p + 1) + ' / ' + total, PW - MARGIN.right, PH - 14);
-      ctx.textAlign = 'left';
-      ctx.fillStyle = '#000000';
-    }
+    this._decorate();
+  };
+
+  /* 동기 실행 */
+  Layout.prototype.run = function () {
+    var gen = this.rowGen();
+    while (!gen.next().done) { /* 끝까지 */ }
     return this.pages;
   };
+
+  /* ----------------------------------------------------------- UI 양보·시간 제한 */
+  function yieldUI() {
+    return new Promise(function (resolve) {
+      var done = false;
+      function fin() { if (done) return; done = true; resolve(); }
+      try {
+        if (typeof requestAnimationFrame === 'function') requestAnimationFrame(fin);
+      } catch (e) { /* ignore */ }
+      setTimeout(fin, 16);   /* 백그라운드 탭에서 rAF 가 멈춰도 진행되게 */
+    });
+  }
+
+  /* 제너레이터를 every 번마다 한 프레임 쉬면서 끝까지 진행한다(무한 대기는 없음) */
+  function drainAsync(gen, every) {
+    return new Promise(function (resolve, reject) {
+      var n = 0;
+      function pump() {
+        try {
+          while (true) {
+            var step = gen.next();
+            if (step.done) { resolve(); return; }
+            if (++n >= every) { n = 0; break; }
+          }
+        } catch (e) { reject(e); return; }
+        yieldUI().then(pump, reject);
+      }
+      pump();
+    });
+  }
 
   P.canvases = function (model, opts) {
     var layout = new Layout(model, opts);
@@ -495,7 +664,6 @@
     var total = 0;
     var offsets = [];          /* 1-based object number → byte offset */
     var objNo = 0;
-
 
     function push(data) {
       var b = (typeof data === 'string') ? strBytes(data) : data;
@@ -570,45 +738,110 @@
     return out;
   }
 
-  /* ====================================================================
-     공개: PDF 만들기
-     opts = { scale: 1|2|3, quality: 0..1, jpeg: true, fileName }
-     ==================================================================== */
-  P.build = function (model, opts) {
-    opts = opts || {};
-    if (!P.isSupported()) throw new Error('이 브라우저에서는 PDF를 만들 수 없습니다');
-    var scale = Math.max(1, Math.min(3, opts.scale || 2));
-    var quality = isNum(opts.quality) ? opts.quality : 0.88;
+  /* 쪽 하나를 JPEG 로 — 만든 뒤 캔버스를 즉시 비운다(메모리) */
+  function encodePage(page, quality, keep) {
+    var c = page.canvas;
+    var url = c.toDataURL('image/jpeg', quality);
+    var packed = { jpeg: b64Bytes(toBase64(url)), w: c.width, h: c.height };
+    if (!keep) releaseCanvas(c);
+    return packed;
+  }
 
-    var layout = new Layout(model, { scale: scale });
-    var pages = layout.run();
-
-    var packed = pages.map(function (p) {
-      var url = p.canvas.toDataURL('image/jpeg', quality);
-      var bytes = b64Bytes(toBase64(url));
-      return { jpeg: bytes, w: p.canvas.width, h: p.canvas.height };
-    });
-
+  /* 결과 묶음 — PDF 바이트·Blob·쪽 수. 캔버스는 keepCanvases 일 때만 넘긴다 */
+  function finalize(pages, packed, opts, scale) {
     var bytes = buildPdf(packed);
     var blob = new Blob([bytes], { type: 'application/pdf' });
+    if (!blob || !blob.size) throw new Error('PDF 파일이 비어 있습니다');
     return {
       blob: blob,
       bytes: bytes,
       pages: pages.length,
-      canvases: pages.map(function (p) { return p.canvas; }),
+      canvases: opts.keepCanvases ? pages.map(function (p) { return p.canvas; }) : [],
       width: PW,
       height: PH,
       scale: scale,
       name: opts.fileName || 'HSE-JSA.pdf'
     };
+  }
+
+  function optScale(opts) { return Math.max(1, Math.min(3, (opts && opts.scale) || 2)); }
+  function optQuality(opts) { return isNum(opts && opts.quality) ? opts.quality : 0.88; }
+
+  /* ====================================================================
+     공개: PDF 만들기 (동기)
+     opts = { scale: 1|2|3, quality: 0..1, fileName, keepCanvases }
+     ==================================================================== */
+  P.build = function (model, opts) {
+    opts = opts || {};
+    if (!P.isSupported()) throw new Error('이 브라우저에서는 PDF를 만들 수 없습니다');
+    var scale = optScale(opts), quality = optQuality(opts);
+
+    var layout = new Layout(model, { scale: scale });
+    var pages = layout.run();
+    if (!pages.length) throw new Error('PDF 쪽을 만들지 못했습니다');
+
+    var packed = [];
+    for (var i = 0; i < pages.length; i++) packed.push(encodePage(pages[i], quality, !!opts.keepCanvases));
+    return finalize(pages, packed, opts, scale);
   };
 
-  /* 테스트용: PDF 를 base64 로 (UI 노출 없음) */
-  P.debugBase64 = function (model, opts) {
-    var out = P.build(model, opts);
-    var bin = '';
-    var b = out.bytes;
-    for (var i = 0; i < b.length; i++) bin += String.fromCharCode(b[i]);
-    return { base64: btoa(bin), pages: out.pages, size: b.length };
+  /* ====================================================================
+     공개: PDF 만들기 (비동기 — 쪽마다 UI 양보, 시간 제한)
+     opts = { scale, quality, fileName, keepCanvases, timeoutMs }
+     ==================================================================== */
+  P.buildAsync = function (model, opts) {
+    opts = opts || {};
+    if (!P.isSupported()) return Promise.reject(new Error('이 브라우저에서는 PDF를 만들 수 없습니다'));
+    var scale = optScale(opts), quality = optQuality(opts);
+    var timeoutMs = isNum(opts.timeoutMs) ? opts.timeoutMs : 45000;
+
+    return new Promise(function (resolve, reject) {
+      var settled = false, timer = 0;
+      var layout = null;
+
+      function cleanup() {
+        if (layout) {
+          for (var i = 0; i < layout.pages.length; i++) releaseCanvas(layout.pages[i].canvas);
+        }
+        layout = null;
+      }
+      function finish(err, val) {
+        if (settled) return;
+        settled = true;
+        if (timer) clearTimeout(timer);
+        if (err) { cleanup(); reject(err); }
+        else resolve(val);
+      }
+
+      /* 무한 대기 가드 — 이 시간이 지나면 중단하고 알린다 */
+      timer = setTimeout(function () {
+        finish(new Error('PDF 생성이 ' + Math.round(timeoutMs / 1000) + '초 안에 끝나지 않았습니다'));
+      }, timeoutMs);
+
+      try {
+        layout = new Layout(model, { scale: scale });
+      } catch (e) { finish(e); return; }
+
+      var pages = layout.pages;
+
+      drainAsync(layout.rowGen(), 6).then(function () {
+        if (settled) return;
+        var packed = [], i = 0;
+        function encodeNext() {
+          if (settled) return;
+          try {
+            if (i >= pages.length) {
+              if (!pages.length) throw new Error('PDF 쪽을 만들지 못했습니다');
+              var res = finalize(pages, packed, opts, scale);
+              finish(null, res);
+              return;
+            }
+            packed.push(encodePage(pages[i++], quality, !!opts.keepCanvases));
+          } catch (e) { finish(e); return; }
+          yieldUI().then(encodeNext, function (e) { finish(e); });
+        }
+        encodeNext();
+      }).catch(function (e) { finish(e); });
+    });
   };
 })();
