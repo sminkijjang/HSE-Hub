@@ -341,9 +341,32 @@
     if (V.el) {
       try { V.el.pause(); } catch (e) { /* ignore */ }
       try { V.el.removeAttribute('src'); V.el.load(); } catch (e) { /* ignore */ }
+      try { if (V.el.parentNode) V.el.parentNode.removeChild(V.el); } catch (e) { /* ignore */ }
     }
     if (V.url) { try { URL.revokeObjectURL(V.url); } catch (e) { /* ignore */ } }
     V.el = null; V.url = null;
+  }
+
+  /* iOS Safari(WebKit)는 DOM 에 붙지 않은 <video> 로는 디코딩·구간 이동을 거의 하지 않는다.
+     화면에는 보이지 않게(2px·투명) body 에 붙여 디코더가 실제로 움직이게 한다.
+     display:none 은 디코딩을 멈추므로 쓰지 않는다. */
+  function mountVideo(el) {
+    try {
+      el.style.cssText = 'position:fixed;left:-9999px;top:0;width:2px;height:2px;opacity:0.01;pointer-events:none;z-index:-1;';
+      el.setAttribute('aria-hidden', 'true');
+      el.setAttribute('tabindex', '-1');
+      document.body.appendChild(el);
+    } catch (e) { /* ignore */ }
+  }
+
+  function errCode(e) {
+    var m = String((e && e.message) || e || '');
+    if (/seek_timeout/.test(m)) return 'seek_timeout';
+    if (/seek_error/.test(m)) return 'seek_error';
+    if (/video_error/.test(m)) return 'video_error';
+    if (/no_video/.test(m)) return 'no_video';
+    if (/timeout/.test(m)) return 'timeout';
+    return m ? m.slice(0, 40) : '';
   }
 
   function waitEvent(el, name, ms) {
@@ -362,23 +385,105 @@
     });
   }
 
-  function seekTo(video, t) {
+  /* readyState 가 minState 이상이 될 때까지 짧게 기다린다(이벤트 + 폴링). */
+  function waitReady(video, minState, ms) {
+    return new Promise(function (resolve) {
+      var done = false;
+      function fin(ok) { if (done) return; done = true; cleanup(); resolve(!!ok); }
+      function tick() { if (video.readyState >= minState) fin(true); }
+      var evs = ['loadeddata', 'canplay', 'canplaythrough', 'progress', 'timeupdate', 'error'];
+      function cleanup() {
+        clearTimeout(timer); clearInterval(iv);
+        evs.forEach(function (n) { video.removeEventListener(n, tick); });
+      }
+      var iv = setInterval(tick, 120);
+      var timer = setTimeout(function () { fin(video.readyState >= minState); }, ms || 6000);
+      evs.forEach(function (n) { video.addEventListener(n, tick); });
+      tick();
+    });
+  }
+
+  /* iOS 하드웨어 디코더를 한 번 깨운다 — 이걸 하지 않으면 seek 는 끝나도 빈 프레임이 나온다. */
+  function wakeDecoder(video) {
+    return new Promise(function (resolve) {
+      var done = false;
+      function fin() { if (done) return; done = true; resolve(); }
+      try {
+        var p = video.play();
+        if (p && typeof p.then === 'function') {
+          p.then(function () { try { video.pause(); } catch (e) { /* ignore */ } fin(); }, fin);
+        } else {
+          try { video.pause(); } catch (e) { /* ignore */ }
+          fin();
+        }
+      } catch (e) { fin(); }
+      setTimeout(fin, 1500);
+    });
+  }
+
+  /* 새 프레임이 실제로 올라온 시점(Safari 15.4+). 없으면 짧게만 기다린다. */
+  function nextVideoFrame(video, ms) {
+    return new Promise(function (resolve) {
+      if (!video || typeof video.requestVideoFrameCallback !== 'function') return resolve();
+      var done = false;
+      function fin() { if (done) return; done = true; clearTimeout(timer); resolve(); }
+      var timer = setTimeout(fin, ms || 500);
+      try { video.requestVideoFrameCallback(fin); } catch (e) { fin(); }
+    });
+  }
+
+  /* 한 번의 구간 이동. seeked 가 오지 않는 기기(iOS)를 위해 위치·readyState 폴링도 함께 본다. */
+  function seekOnce(video, target, ms) {
     return new Promise(function (resolve, reject) {
       var done = false;
-      function onOk() { if (done) return; done = true; cleanup(); resolve(); }
-      function cleanup() {
-        clearTimeout(timer);
-        video.removeEventListener('seeked', onOk);
-        video.removeEventListener('error', onErr);
+      var iv = 0, timer = 0;
+      function finish(err) {
+        if (done) return;
+        done = true;
+        clearInterval(iv); clearTimeout(timer);
+        video.removeEventListener('seeked', onSeeked);
+        video.removeEventListener('error', onVideoErr);
+        if (err) reject(err); else resolve();
       }
-      function onErr() { if (done) return; done = true; cleanup(); reject(new Error('video_error')); }
-      var timer = setTimeout(function () { if (done) return; done = true; cleanup(); reject(new Error('seek_timeout')); }, 9000);
-      video.addEventListener('seeked', onOk);
-      video.addEventListener('error', onErr);
-      try {
-        video.currentTime = Math.max(0, Math.min(t, Math.max(0, (video.duration || V.duration) - 0.06)));
-      } catch (e) { onErr(); }
+      function onSeeked() { finish(null); }
+      function onVideoErr() { finish(new Error('video_error')); }
+      function poll() {
+        if (done) return;
+        if (!video.seeking && video.readyState >= 2 && Math.abs((video.currentTime || 0) - target) < 0.08) finish(null);
+      }
+      iv = setInterval(poll, 150);
+      timer = setTimeout(function () { finish(new Error('seek_timeout')); }, ms || 9000);
+      video.addEventListener('seeked', onSeeked);
+      video.addEventListener('error', onVideoErr);
+      try { video.currentTime = target; } catch (e) { finish(new Error('seek_error')); }
     });
+  }
+
+  async function seekTo(video, t) {
+    if (!video) throw new Error('no_video');
+    var dur = video.duration || V.duration || 0;
+    var target = Math.max(0, Math.min(t, Math.max(0, dur - 0.06)));
+    if (video.readyState < 1) await waitReady(video, 1, 4000);
+    /* 이미 그 자리에 있으면 이벤트를 기다리지 않고 바로 (다음 프레임만 기다려) 끝낸다 */
+    if (video.readyState >= 2 && Math.abs((video.currentTime || 0) - target) < 0.01) {
+      await nextVideoFrame(video, 300);
+      return;
+    }
+    try {
+      await seekOnce(video, target);
+    } catch (e1) {
+      if (e1.message !== 'seek_timeout') throw e1;
+      /* 1회 재시도: 디코더를 깨우고 같은 위치로 다시 */
+      await wakeDecoder(video);
+      try {
+        await seekOnce(video, target, 4500);
+      } catch (e2) {
+        if (e2.message === 'video_error') throw e2;
+        if (video.readyState >= 2) return;   /* 그래도 프레임이 있으면 현재 화면이라도 쓴다 */
+        throw new Error('seek_timeout');
+      }
+    }
+    await nextVideoFrame(video, 400);
   }
 
   function drawFrame(video, t) {
@@ -389,8 +494,11 @@
     var cv = document.createElement('canvas');
     cv.width = cw; cv.height = ch;
     var ctx = cv.getContext('2d');
-    ctx.drawImage(video, 0, 0, cw, ch);
-    var data = cv.toDataURL('image/jpeg', CFG.frameQuality);
+    var data;
+    try {
+      ctx.drawImage(video, 0, 0, cw, ch);
+      data = cv.toDataURL('image/jpeg', CFG.frameQuality);   /* iOS: 캔버스 메모리 상한 초과 시 예외 */
+    } catch (e) { return null; }
 
     var ts = Math.min(1, CFG.thumbPx / Math.max(sw, sh));
     var tw = Math.max(1, Math.round(sw * ts)), th = Math.max(1, Math.round(sh * ts));
@@ -414,31 +522,37 @@
     V.busy = true;
     var grid = $('vFrameGrid');
     if (grid) grid.innerHTML = '<p class="col-span-full text-[11.5px] text-slate-500">프레임을 추출하는 중… (0/' + n + ')</p>';
-    var out = [];
+    var out = [], lastErr = null;
     try {
+      await waitReady(V.el, 2, 6000);   /* loadeddata(첫 프레임 디코딩)까지 */
+      await wakeDecoder(V.el);          /* iOS 디코더 깨우기 */
       for (var i = 0; i < n; i++) {
         var t = V.duration * ((i + 0.5) / n);
-        await seekTo(V.el, t);
+        try {
+          await seekTo(V.el, t);
+        } catch (e) {
+          lastErr = e;
+          if (!out.length) break;       /* 첫 장부터 실패하면 원인을 그대로 알린다 */
+          continue;                     /* 중간 실패는 남은 시간대로 계속 */
+        }
         var f = drawFrame(V.el, t);
         if (f) out.push(f);
         if (grid) grid.innerHTML = '<p class="col-span-full text-[11.5px] text-slate-500">프레임을 추출하는 중… (' + (i + 1) + '/' + n + ')</p>';
       }
     } catch (e) {
-      if (!out.length) {
-        showVideoError('이 브라우저에서 영상 구간을 읽지 못했습니다(코덱·형식 문제일 수 있습니다).');
-        V.busy = false;
-        return;
-      }
+      lastErr = lastErr || e;
     }
     V.busy = false;
     if (!out.length) {
-      showVideoError('프레임을 한 장도 만들지 못했습니다.');
+      var why = errCode(lastErr);
+      showVideoError('이 브라우저에서 영상 구간을 읽지 못했습니다(코덱·형식 문제일 수 있습니다).' + (why ? ' (' + why + ')' : ''));
       return;
     }
     V.frames = out;
     clearVideoError();
     renderFrames();
-    renderVideoMeta('프레임 <b>' + out.length + '장</b>을 뽑았습니다. 필요 없는 장면은 ✕ 로 빼고 「영상 AI 분석 실행」을 누르세요.');
+    renderVideoMeta('프레임 <b>' + out.length + '장</b>을 뽑았습니다. 필요 없는 장면은 ✕ 로 빼고 「영상 AI 분석 실행」을 누르세요.' +
+      (out.length < n ? ' <span class="text-amber-700">(' + (n - out.length) + '장은 이 기기에서 읽지 못했습니다)</span>' : ''));
   }
 
   function renderFrames() {
@@ -487,18 +601,22 @@
     var el = document.createElement('video');
     el.preload = 'auto';
     el.muted = true;
+    el.defaultMuted = true;
     el.playsInline = true;
     el.setAttribute('playsinline', '');
+    el.setAttribute('webkit-playsinline', '');
     el.setAttribute('muted', '');
     V.el = el;
     V.url = URL.createObjectURL(file);
+    mountVideo(el);                 /* iOS: DOM 에 붙여야 디코딩·seek 가 된다 */
     el.src = V.url;
+    try { el.load(); } catch (e) { /* ignore */ }
 
     var settled = false;
     function fail(msg) {
       if (settled) return;
       settled = true;
-      V.el = null;
+      stopVideo();            /* 실패해도 임시 <video>·blob 을 남기지 않는다 */
       showVideoError(msg);
       renderVideoMeta();
     }
@@ -517,11 +635,16 @@
         } catch (e) { /* ignore */ }
       }
       if (!isFinite(V.duration) || V.duration <= 0.2) {
+        stopVideo();
         showVideoError('영상 길이를 읽지 못했습니다(손상되었거나 지원하지 않는 형식).');
         renderVideoMeta();
         return;
       }
       V.w = el.videoWidth; V.h = el.videoHeight;
+      renderVideoMeta('프레임을 준비하는 중…');
+      /* iOS 는 loadedmetadata 시점에 videoWidth 가 0 일 수 있다 — 첫 프레임이 디코딩될 때까지 짧게 기다린다 */
+      await waitReady(el, 2, 8000);
+      if (!V.w || !V.h) { V.w = el.videoWidth; V.h = el.videoHeight; }
       renderVideoMeta('프레임을 준비하는 중…');
       if (!V.count || V.count < CFG.minFrames) V.count = CFG.defaultFrames;
       var n = Math.max(CFG.minFrames, Math.min(CFG.maxFrames, V.count));
