@@ -37,8 +37,7 @@
     el.search = q('[data-hb-search]');
     el.searchInput = q('#searchInput');
 
-    addSkipLink();
-    anchorMain();
+    ensureMain();
     bindMenu();
     bindNav();
     bindSearch();
@@ -46,23 +45,29 @@
     bindHeaderMetrics();
     bindRole();
     syncNavFromLocation();
+    bindActiveWatch();
     paintRole(initialRole());
+    syncRoleFromSession();
   }
 
-  /* ---------------- 본문 바로가기 / 앵커 ---------------- */
-  function addSkipLink() {
-    if (q('.hb-skip')) return;
+  /* ---------------- 본문 바로가기 / 앵커 ----------------
+     본문 바로가기는 각 페이지에 정적 마크업으로 들어 있다(<a class="hb-skip" href="#mainWrap">).
+     여기서는 그 href 가 실제 <main> 의 id 와 100% 일치하는지 확인·보정하고,
+     키보드 Tab→Enter 로 실제 포커스가 옮겨가도록 <main> 에 tabindex="-1" 을 준다.
+     (마크업이 없는 페이지를 위해 링크가 없으면 같은 모양으로 만들어 준다) */
+  function ensureMain() {
     var main = q('main');
     if (!main) return;
-    var a = document.createElement('a');
-    a.className = 'hb-skip';
-    a.href = '#' + main.id;
-    a.textContent = '본문으로 바로가기';
-    document.body.insertBefore(a, document.body.firstChild);
-  }
-  function anchorMain() {
-    var main = q('main');
-    if (main && !main.id) main.id = 'hbMain';
+    if (!main.id) main.id = 'mainWrap';
+    if (main.getAttribute('tabindex') === null) main.setAttribute('tabindex', '-1');
+    var a = q('.hb-skip');
+    if (!a) {
+      a = document.createElement('a');
+      a.className = 'hb-skip';
+      a.textContent = '본문으로 바로가기';
+      document.body.insertBefore(a, document.body.firstChild);
+    }
+    if (a.getAttribute('href') !== '#' + main.id) a.setAttribute('href', '#' + main.id);
   }
 
   /* ---------------- 접히는 메뉴 ---------------- */
@@ -145,13 +150,39 @@
     });
   }
 
-  /* 활성 메뉴 표시 — 페이지가 직접 호출할 수도 있다(HU.go 등) */
+  /* 활성 메뉴 표시 — 페이지가 직접 호출할 수도 있다(HU.go 등)
+     aria-current="page" 는 문서 전체에서 한 곳에만 붙인다.
+     PC 주 메뉴(.hb-nav)와 접히는 메뉴(.hb-menu)에 같은 항목이 함께 있어
+     양쪽에 붙으면 스크린리더가 "현재 페이지"를 두 번 읽는다.
+     지금 화면에 실제로 보이는 쪽(넓은 화면=주 메뉴, 좁은 화면=접히는 메뉴)에만 준다. */
+  function navVisible() {
+    var nav = q('.hb-nav');
+    if (!nav) return false;
+    var cs = window.getComputedStyle(nav);
+    return cs.display !== 'none' && cs.visibility !== 'hidden' && nav.getBoundingClientRect().width > 0;
+  }
+
   function setActive(key) {
-    qa('[data-hb-key]').forEach(function (a) {
-      a.classList.toggle('is-active', !!key && a.getAttribute('data-hb-key') === key);
-      if (a.classList.contains('is-active')) a.setAttribute('aria-current', 'page');
-      else a.removeAttribute('aria-current');
+    var links = qa('[data-hb-key]'), active = [];
+    links.forEach(function (a) {
+      var on = !!key && a.getAttribute('data-hb-key') === key;
+      a.classList.toggle('is-active', on);
+      if (on) active.push(a);
     });
+
+    var pick = null;
+    if (active.length) {
+      var inNav = active.filter(function (a) { return !!a.closest('.hb-nav'); });
+      var inMenu = active.filter(function (a) { return !!a.closest('.hb-menu'); });
+      if (inNav.length && navVisible()) pick = inNav[0];
+      else if (inMenu.length) pick = inMenu[0];
+      else if (inNav.length) pick = inNav[0];
+      else pick = active[0];
+    }
+    qa('[aria-current="page"]').forEach(function (a) {
+      if (a !== pick) a.removeAttribute('aria-current');
+    });
+    if (pick) pick.setAttribute('aria-current', 'page');
   }
 
   function syncNavFromLocation() {
@@ -160,6 +191,20 @@
     var hash = (location.hash || '').replace('#', '');
     if (hash) setActive(hash);
     else setActive('briefing');
+  }
+
+  /* 화면 폭이 바뀌면 aria-current 가 붙는 자리(주 메뉴 ↔ 접히는 메뉴)를 다시 고른다 */
+  function bindActiveWatch() {
+    var timer = null;
+    function reapply() {
+      clearTimeout(timer);
+      timer = setTimeout(syncNavFromLocation, 120);
+    }
+    window.addEventListener('resize', reapply);
+    if (!window.matchMedia) return;
+    var mq = window.matchMedia('(min-width: 1180px)');
+    if (mq.addEventListener) mq.addEventListener('change', reapply);
+    else if (mq.addListener) mq.addListener(reapply);
   }
 
   /* ---------------- 검색 ---------------- */
@@ -253,7 +298,6 @@
         try { HB.openAuth('login'); } catch (err) {}
       }
     });
-
     document.addEventListener('hse:role', function (e) {
       var d = (e && e.detail) || {};
       if (d.ready !== true) return;
@@ -267,6 +311,76 @@
       } catch (err) {}
       paintRole({ role: d.role, name: name, ready: true, session: !!(window.HB && HB.session && HB.session()) });
     });
+  }
+
+  /* ---------------- 하위 페이지의 로그인 상태 ----------------
+     첫 화면(index.html)은 board.js(HB)가 세션과 회원 등급을 알고 hse:role 로 알려 준다.
+     edu·risk·jsa 에는 board.js 가 없어 예전에는 배지가 "로그인"으로 고정됐다.
+     같은 Supabase 프로젝트의 공개 키로 세션을 읽고 등급(hse_my_role)을 조회해
+     로그인 상태·회원 등급을 그린다(비로그인 → "로그인").
+     · 이 클라이언트는 토큰을 새로 고치지 않는다(autoRefreshToken:false).
+       각 페이지 모듈(edu.js/risk.js/jsa.js)이 이미 세션을 유지하므로
+       여러 인스턴스가 동시에 갱신을 시도하지 않게 한다.
+     · 조회가 늦거나 실패하면 4초 뒤 "회원"으로 표시한다(로그인 자체는 숨기지 않는다). */
+  var SB = {
+    url: 'https://brvimcswnwizbmipukpe.supabase.co',
+    key: 'sb_publishable_dt_CFcIjLcnSr5mnChZeRQ_lXGqrBHe'   /* 공개(publishable) 키 — board.js·settings.js 와 같은 값 */
+  };
+
+  function sessionName(user) {
+    if (!user) return '';
+    var m = user.user_metadata || {};
+    return m.name || m.full_name || m.nickname || user.email || '';
+  }
+
+  function syncRoleFromSession() {
+    if (!el.role || window.HB) return;      // 첫 화면은 board.js 가 맡는다
+
+    /* 페이지에 따라 supabase-js 를 나중에 불러오는 곳(jsa)이 있다.
+       4초까지 기다렸다가 붙으면 그린다. */
+    var tries = 0;
+    (function wait() {
+      if (window.supabase && window.supabase.createClient) { connect(); return; }
+      if (++tries > 40) return;
+      setTimeout(wait, 100);
+    })();
+
+    function connect() {
+      var client;
+      try {
+        client = window.supabase.createClient(SB.url, SB.key, {
+          auth: { persistSession: true, autoRefreshToken: false, detectSessionInUrl: false }
+        });
+      } catch (err) { return; }
+
+      function apply(session) {
+        var user = session && session.user;
+        if (!user) { paintRole({ role: null, name: '', ready: true, session: false }); return; }
+        var name = sessionName(user), done = false;
+        var timer = setTimeout(function () {
+          if (done) return;
+          done = true;
+          paintRole({ role: 'member', name: name, ready: true, session: true });
+        }, 4000);
+        var settle = function (role) {
+          if (done) return;
+          done = true; clearTimeout(timer);
+          paintRole({ role: role || 'member', name: name, ready: true, session: true });
+        };
+        try {
+          client.rpc('hse_my_role').then(function (res) {
+            settle((res && typeof res.data === 'string') ? res.data : '');
+          }, function () { settle(''); });
+        } catch (err) { settle(''); }
+      }
+
+      try {
+        client.auth.getSession().then(function (res) {
+          apply(res && res.data && res.data.session);
+        }, function () { paintRole(null); });
+        client.auth.onAuthStateChange(function (evt, session) { apply(session); });
+      } catch (err) {}
+    }
   }
 
   /* ---------------- 공개 API ---------------- */

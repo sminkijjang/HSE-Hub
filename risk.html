@@ -182,10 +182,12 @@ tailwind.config = { theme: { extend: {
   }
 </style>
 <link rel="stylesheet" href="css/tokens.css?v=20261212-s1">
-<link rel="stylesheet" href="css/base.css?v=20261212-s1">
+<link rel="stylesheet" href="css/base.css?v=20261212-s2">
 <link rel="stylesheet" href="css/components.css?v=20261212-s1">
 </head>
 <body class="font-sans" data-hb-page="risk">
+
+<a class="hb-skip" href="#mainWrap">본문으로 바로가기</a>
 
 <!-- ===================== 공통 셸 헤더 (디자인 1단계 공통 기반) ===================== -->
 <header class="hb-header print-hide" data-hb-header>
@@ -276,7 +278,7 @@ tailwind.config = { theme: { extend: {
   </div>
 </header>
 
-<main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5">
+<main id="mainWrap" tabindex="-1" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5">
 
   <!-- ================= 대시보드 ================= -->
   <section id="viewHome">
@@ -488,6 +490,6 @@ window.addEventListener('unhandledrejection', function (e) {
 <script src="js/risk-svg.js?v=20261212-r3"></script>
 <script src="js/edu-reveal.js?v=20261212-r3"></script>
 <script src="js/risk.js?v=20261212-r7"></script>
-<script src="js/shell.js?v=20261212-s1"></script>
+<script src="js/shell.js?v=20261212-s3"></script>
 </body>
 </html>

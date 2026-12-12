@@ -200,11 +200,13 @@ tailwind.config = {
 }
 </script>
 <link rel="stylesheet" href="css/tokens.css?v=20261212-s1">
-<link rel="stylesheet" href="css/base.css?v=20261212-s1">
+<link rel="stylesheet" href="css/base.css?v=20261212-s2">
 <link rel="stylesheet" href="css/components.css?v=20261212-s1">
 </head>
 
-<body class="font-sans antialiased">
+<body class="bg-slate-50 text-slate-800 font-sans antialiased selection:bg-amber-500 selection:text-white">
+
+<a class="hb-skip" href="#mainWrap">본문으로 바로가기</a>
 
 <!-- ===================== 공통 셸 헤더 (디자인 1단계 공통 기반) ===================== -->
 <header class="hb-header print-hide" data-hb-header>
@@ -311,7 +313,7 @@ tailwind.config = {
   </div>
 </header>
 
-<main id="mainWrap" class="page-wrap max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+<main id="mainWrap" tabindex="-1" class="page-wrap max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
 
   <!-- KPI -->
   <section id="kpiSection" aria-label="요약 지표" class="print-hide grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-6">
@@ -2095,7 +2097,7 @@ if (document.readyState !== 'loading') HU.boot();
 <script src="admin.js?v=20261211-1"></script>
 <script src="js/byok.js?v=20261211-byok-b"></script>
 <script src="agent.js?v=20261211-byok-b"></script>
-<script src="js/shell.js?v=20261212-s1"></script>
+<script src="js/shell.js?v=20261212-s3"></script>
 <script>
   function bootBoard() { if (window.HB) { try { HB.boot(); } catch (e) { console.error(e); } } }
   document.addEventListener('DOMContentLoaded', bootBoard);
