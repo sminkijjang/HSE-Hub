@@ -88,32 +88,38 @@
  },
  "ghslabel": {
   "asset": "assets/edu/ghslabel.webp",
-  "scene": "유해물질 — 드럼 경고표지 부착",
-  "caption": "파란 화학물질 드럼에 경고표지(라벨)를 붙이는 작업자 — 드럼마다 흰 라벨과 마름모 표지 (사진: PEO ACWA, CC BY 2.0)",
-  "caption_spoken": "파란 화학물질 드럼에 경고표지(라벨)를 붙이는 작업자 — 드럼마다 흰 라벨과 마름모 표지",
-  "title": "Blue Grass Chemical Agent-Destruction Pilot Plant Waste Transfer Station (52249994669).jpg",
-  "page": "https://commons.wikimedia.org/wiki/File:Blue_Grass_Chemical_Agent-Destruction_Pilot_Plant_Waste_Transfer_Station_(52249994669).jpg",
-  "direct": "https://upload.wikimedia.org/wikipedia/commons/d/d3/Blue_Grass_Chemical_Agent-Destruction_Pilot_Plant_Waste_Transfer_Station_%2852249994669%29.jpg",
-  "author": "PEO ACWA",
-  "credit": "Blue Grass Chemical Agent-Destruction Pilot Plant Waste Transfer Station",
-  "description": "A waste operator labels a drum containing secondary waste in the Waste Transfer Station at the Blue Grass Chemical Agent-Destruction Pilot Plant. Visit our website for more information. &lt;a href=\"http://www.peoacwa.army.mil\" rel=\"noreferrer nofollow\"&gt;www.peoacwa.army.mil&lt;/a&gt;",
-  "license": "CC BY 2.0",
-  "license_url": "https://creativecommons.org/licenses/by/2.0",
-  "usage": "Creative Commons Attribution 2.0",
-  "attribution_required": "true",
+  "scene": "유해물질 — 드럼 위험폐기물·인화성 경고표지 부착",
+  "caption": "안전모와 장갑을 착용한 작업자가 파란 드럼에 위험폐기물 표지와 인화성 경고표지를 붙이는 모습",
+  "caption_spoken": "안전모와 장갑을 착용한 작업자가 파란 드럼에 위험폐기물 표지와 인화성 경고표지를 붙이는 모습",
+  "title": "Hazmat, Civilians and government contractors supporting the mission 131015-F-EI671-010.jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:Hazmat,_Civilians_and_government_contractors_supporting_the_mission_131015-F-EI671-010.jpg",
+  "direct": "https://upload.wikimedia.org/wikipedia/commons/c/c9/Hazmat%2C_Civilians_and_government_contractors_supporting_the_mission_131015-F-EI671-010.jpg",
+  "author": "Tech. Sgt. Joselito Aribuabo (U.S. Air Force)",
+  "credit": "https://www.dvidshub.net/image/1039341/hazmat-civilians-and-government-contractors-supporting-mission",
+  "description": "Chip Harris assists local government contractor Marino Menor label waste fuel drums at the 379th Air Expeditionary Wing in Southwest Asia, Oct. 15, 2013. All waste fuel drums is labeled and weighted by the barrier.",
+  "license": "Public domain",
+  "license_url": "",
+  "usage": "Public domain",
+  "attribution_required": "false",
   "download_date": "2026-12-12",
-  "source_sha256": "2e475bd622367e93b857c564dbaefcdfccb994f420f09a0811cd38ca31f04fc8",
-  "webp_sha256": "54f1ebc325458f1333840300fb4c875c20e126d03eb1e152e2463f114e4073a6",
+  "source_sha256": "dbeaa4c6af9e05f8c966d488ddaa11325cd91f72ca791a21ab04e9d1a0817f6d",
+  "webp_sha256": "a4da32d34e1f2fce2b81af59adb486ef4c909091ae04db9e1b5309a1fbb75a50",
   "source_size": [
-   1600,
-   1039
+   7360,
+   4912
   ],
   "webp_size": [
    720,
    405
   ],
-  "source_bytes": 1159638,
-  "webp_bytes": 37110
+  "source_bytes": 3224679,
+  "webp_bytes": 26664,
+  "crop_box": [
+   1400,
+   500,
+   5400,
+   2750
+  ]
  },
  "explosive": {
   "asset": "assets/edu/explosive.webp",
@@ -204,32 +210,38 @@
  },
  "crane": {
   "asset": "assets/edu/crane.webp",
-  "scene": "크레인 — 트럭 크레인 자재 인양",
-  "caption": "건물 옆에서 트럭 크레인으로 벽돌 팔레트를 인양하는 현장 — 하중 옆 작업자와 크레인 지지 상태",
-  "caption_spoken": "건물 옆에서 트럭 크레인으로 벽돌 팔레트를 인양하는 현장 — 하중 옆 작업자와 크레인 지지 상태",
-  "title": "Truck crane lifts materials onto the roof.jpg",
-  "page": "https://commons.wikimedia.org/wiki/File:Truck_crane_lifts_materials_onto_the_roof.jpg",
-  "direct": "https://upload.wikimedia.org/wikipedia/commons/6/6a/Truck_crane_lifts_materials_onto_the_roof.jpg",
-  "author": "Georg Pik",
-  "credit": "Own work",
-  "description": "Автомобильный кран используется в работах по устройству кровли в строительстве",
-  "license": "CC0",
-  "license_url": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
-  "usage": "Creative Commons Zero, Public Domain Dedication",
+  "scene": "크레인 — 철제 거더 인양·유도 로프 작업",
+  "caption": "크레인으로 철제 거더를 교량 위로 내리며 작업자들이 유도 로프로 위치를 잡는 현장",
+  "caption_spoken": "크레인으로 철제 거더를 교량 위로 내리며 작업자들이 유도 로프로 위치를 잡는 현장",
+  "title": "180822-FS-Fishlake-SR-001 (45356833282).jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:180822-FS-Fishlake-SR-001_(45356833282).jpg",
+  "direct": "https://upload.wikimedia.org/wikipedia/commons/a/a4/180822-FS-Fishlake-SR-001_%2845356833282%29.jpg",
+  "author": "Steve Rodriguez (Intermountain Forest Service, USDA Region 4 Photography)",
+  "credit": "180822-FS-Fishlake-SR-001",
+  "description": "Second half of bridge on UM Creek being lowered in place, August 22, 2018. Forest Service photo by Steve Rodriguez.",
+  "license": "Public domain",
+  "license_url": "",
+  "usage": "Public domain",
   "attribution_required": "false",
   "download_date": "2026-12-12",
-  "source_sha256": "72b06989c50b24a20757ab481cb2faa029f64b29b0b046e7b7fe61c2d8407b31",
-  "webp_sha256": "b5885f24afd457c93da6f2e4676bce86215a2797a8feda7aee68f33284abde54",
+  "source_sha256": "b26353227fc5a40bcdd8ac6688c1ba86ca3d7ad07cdce28fa6713872fda11527",
+  "webp_sha256": "6ecbc3d6232e98ccaac36a8055b39d358183f7c24dbb566d2c6b464147fe01cd",
   "source_size": [
-   1920,
-   1440
+   1600,
+   900
   ],
   "webp_size": [
    720,
    405
   ],
-  "source_bytes": 666171,
-  "webp_bytes": 93938
+  "source_bytes": 652636,
+  "webp_bytes": 118332,
+  "crop_box": [
+   150,
+   60,
+   1350,
+   735
+  ]
  },
  "loading": {
   "asset": "assets/edu/loading.webp",
