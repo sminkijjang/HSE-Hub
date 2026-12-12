@@ -4,8 +4,8 @@
  "base_file_sha256": "51fc4cfc43c6010e39f0eb1897c07f88fda9d2b1e79991d2e4b4d72cce9e0a15",
  "head_file_sha256": "c591fb715cd53f6d37f62e65f7f79843e338d7c8843ae86665eeb6073a583085",
  "base_main_commit": "19a42343049c3b9b1b866e73ff3cf31ba608db31",
- "head_commit_before_rev4": "8a7f96476ba5753bbcaa7411732b7b096b2428c9",
- "head_input": "작업 트리의 data/edu/common.json (rev.4 편집 반영, 커밋 전)",
+ "head_commit_at_generation": "eb4cc4d910965285165e88bae0596cb051205993",
+ "head_input": "작업 트리의 data/edu/common.json (rev.4 내용)",
  "head_worktree_dirty_at_generation": true,
  "method": "두 파일을 json.loads로 파싱 → 경로별 재귀 비교 + 최상위/과정/모듈/슬라이드 단위 canonical JSON SHA-256",
  "top_level_keys": [

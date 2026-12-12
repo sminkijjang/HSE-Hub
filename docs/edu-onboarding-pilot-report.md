@@ -4,7 +4,7 @@
 - 대상: `data/edu/common.json` → `courses.hire8.modules[0]` (제1교시 · 안전보건 법령과 근로자의 권리·의무)
 - 기준: 최신 `main` = `19a4234` (PR #7 병합본) 위로 rebase된 브랜치
 - 이번 개정: rev.4 보완 7개 지시 반영. **`main` 병합·Production 배포·제2~8교시 확대는 하지 않았습니다.** (Draft 유지, PR #8 작업 폴더 `tmp/hse-hub-pr8-rebase` 미접촉)
-- 검증 증거: `docs/qa-evidence-onboarding-2026-12-13/` — **파일 166개 / 31.5MB**, 목록·해시는 `MANIFEST.json`
+- 검증 증거: `docs/qa-evidence-onboarding-2026-12-13/` — **파일 168개 / 31.5MB**, 목록·해시는 `MANIFEST.json`
 
 ## 요약
 
@@ -93,7 +93,7 @@
 
 ## 3. `common.json` 의미 단위 diff 증명
 
-- 스크립트: `tmp/rev4-qa/semantic_diff.py` (JSON 파싱 후 경로별 재귀 비교 + 모듈·슬라이드 단위 canonical SHA-256)
+- 스크립트: `docs/qa-evidence-onboarding-2026-12-13/audit/semantic_diff.py` (JSON 파싱 후 경로별 재귀 비교 + 모듈·슬라이드 단위 canonical SHA-256) — 저장소 안에서 그대로 재실행 가능
 - 결과 파일: `docs/qa-evidence-onboarding-2026-12-13/audit/common_json_semantic_diff.json`
 - 비교 기준: `origin/main` = `19a4234` (`data/edu/common.json` SHA-256 `51fc4cfc…`) ↔ 브랜치 (`c591fb71…`)
 
@@ -124,7 +124,7 @@
 | **합계** | **67장** | **20장** | 3개 |
 
 - `regression/`의 PNG는 **총 87장 = 웹 67 + PPTX 20** (이전 보고서의 "71장"은 오기, 바로잡았습니다).
-- 웹 캡처가 15장이 아닌 이유: 각 교시의 실제 슬라이드 종류가 15개이나, 캡처 대상 종류(`KINDS`)에 들지 않는 슬라이드가 있어 13~14장입니다. **파일 수와 표의 수치를 일치**시켰습니다.
+- 웹 캡처가 15장이 아닌 이유: 회귀 스크립트의 캡처 대상 `KINDS`에 `mech1`·`mech2`가 없어, 그 종류의 슬라이드가 있는 교시는 13~14장입니다. **파일 수와 표의 수치를 일치**시켰습니다.
 - 측정값: JS 오류 0, 넘침 0, PPTX 17장·노트 17/17, 말줄임표 0, 경계 이탈 0 (summary-a/b/c).
 
 ### 4.2 가로 넘침 측정 원자료 (`overflow_raw.json`)
@@ -152,6 +152,8 @@
 | 실행마다 문서 수치가 달라짐 | 보고서가 자기 감사표에 쓴 `'멈춤'` 단어를 다시 세는 **자기참조** | 문서 그룹의 '멈춤' 집계에서 감사 메타 문장 제외, 코스 산출물(JSON·SVG·PPTX)만 집계 |
 
 ### 5.2 결과 (`audit/grep-audit.json`·`.md`)
+
+- 재실행 스크립트: `docs/qa-evidence-onboarding-2026-12-13/audit/audit_grep.py` — 저장소 안에서 그대로 재실행 가능
 
 | 대상 | 텍스트 | 옛 순서 표현 | '멈춤' 단어 | 허용 밖 조문 |
 |---|---|---|---|---|
