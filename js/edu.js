@@ -2576,7 +2576,7 @@
     pptTxt(s, ctx.lessonTitle || '', { fitSize: 1, x: 0.62, y: 1.76, w: 6.2, h: 1.05, size: 21, bold: true, color: 'FFFFFF', lsm: 1.1 });
     pptBox(s, { x: 0.62, y: 2.95, w: 0.60, h: 0.045, fill: P.orange });
     var goals = (((L.module || {}).slides || [])[0] || {}).board || {};
-    var gl = (goals.goals || []).slice(0, 3);
+    var gl = (goals.goals || []).slice(0, 4);
     if (gl.length) {
       var gx = 0.62, gy = 3.02, gw = 5.10, gh = 0.52 + gl.length * 0.33;
       pptBox(s, { x: gx, y: gy, w: gw, h: gh, fill: 'FFFFFF', tr: 92, line: '475569', round: true, radius: 0.08 });
@@ -2961,7 +2961,7 @@
       if (hasFit) {
         pptCard(s, { x: fx, y: y2, w: fw, h: Math.min(bottomAvail, 1.16), fill: P.greenSoft, line: P.greenLine, accent: P.green });
         pptTxt(s, '착용·점검 원칙', { x: fx + 0.16, y: y2 + 0.07, w: fw - 0.28, h: 0.18, size: 8, color: P.greenText, bold: true });
-        pptBulletBlock(s, b.fit, { x: fx + 0.16, y: y2 + 0.27, w: fw - 0.28, h: 0.78, size: 7.0, lines: 1, max: 3, gap: 2 });
+        pptBulletBlock(s, b.fit, { x: fx + 0.16, y: y2 + 0.27, w: fw - 0.28, h: Math.min(0.96, bottomAvail - 0.30), size: 7.0, lines: 1, max: 4, gap: 2 });
       }
       if (inst.length) {
         var iy = y2 + Math.min(bottomAvail, 1.16) + 0.10, ih2 = Math.max(0.26, Y1 - iy);
