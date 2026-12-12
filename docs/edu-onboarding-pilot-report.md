@@ -66,7 +66,7 @@
 ### 4.3 변경 범위
 
 - `origin/main`과 구조 비교: hire8 제1교시 slides 외 **모든 키 동일**(`rest identical: True`), 제2~8교시·special2 **동일**.
-- 캐시 버전(`edu.html` 쿼리)은 올리지 않았습니다(새 파일 경로 `assets/edu/onboarding/`라 기존 캐시와 충돌 없음, `js/edu-svg.js`는 수정되었으므로 배포 시 캐시 버전 갱신 필요).
+- `js/edu-svg.js`를 수정했으므로 `edu.html`의 스크립트 쿼리를 `v=20261212-c4` → **`v=20261213-onb`**로 갱신했습니다(커밋 `1bf4005`). 새 사진 경로(`assets/edu/onboarding/`)는 기존 캐시와 겹치지 않습니다.
 
 ## 5. 알려진 한계·확인 필요
 
