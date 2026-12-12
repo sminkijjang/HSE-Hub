@@ -1,6 +1,6 @@
 {
  "mode": "offline",
- "started": "2026-12-13 03:59:00",
+ "started": "2026-12-13 04:43:35",
  "checks": {
   "board": {
    "auth_error_text": false,
@@ -15,6 +15,9 @@
    "button_found": true,
    "entered_course": true,
    "download_name": "HSE-Hub_1차 기업진단·지도_전체교안.pptx",
+   "download_timeout": false,
+   "toast_text": "",
+   "ptt_error_text": false,
    "path": "/tmp/HSE-Hub_1차 기업진단·지도_전체교안.pptx",
    "bytes": 3180794,
    "zip_signature": true,
@@ -119,9 +122,9 @@
    "https://cdn.tailwindcss.com/3.4.17"
   ],
   "lib_requests": [
-   "http://localhost:8931/js/lib-loader.js?v=20261213-lib1",
-   "http://localhost:8931/vendor/pptxgenjs/pptxgen.bundle-3.12.0.js?v=20261213-lib1",
-   "http://localhost:8931/vendor/supabase-js/supabase-2.120.0.min.js?v=20261213-lib1"
+   "http://localhost:8931/js/lib-loader.js?v=20261213-lib2",
+   "http://localhost:8931/vendor/pptxgenjs/pptxgen.bundle-3.12.0.js?v=20261213-lib2",
+   "http://localhost:8931/vendor/supabase-js/supabase-2.120.0.min.js?v=20261213-lib2"
   ]
  }
 }

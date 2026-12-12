@@ -1,6 +1,6 @@
 {
  "mode": "nolocal",
- "started": "2026-12-13 03:55:27",
+ "started": "2026-12-13 04:43:10",
  "checks": {
   "board": {
    "auth_error_text": false,
@@ -10,18 +10,18 @@
    "loader": {
     "ok": true,
     "source": "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.min.js",
-    "ms": 305,
+    "ms": 352,
     "attempts": [
      {
-      "url": "vendor/supabase-js/supabase-2.120.0.min.js?v=20261213-lib1",
+      "url": "vendor/supabase-js/supabase-2.120.0.min.js?v=20261213-lib2",
       "ok": false,
-      "ms": 98,
+      "ms": 115,
       "err": "error"
      },
      {
       "url": "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.min.js",
       "ok": true,
-      "ms": 207
+      "ms": 237
      }
     ]
    }
@@ -32,36 +32,36 @@
     "supabase": {
      "ok": true,
      "source": "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.min.js",
-     "ms": 104,
+     "ms": 133,
      "attempts": [
       {
-       "url": "vendor/supabase-js/supabase-2.120.0.min.js?v=20261213-lib1",
+       "url": "vendor/supabase-js/supabase-2.120.0.min.js?v=20261213-lib2",
        "ok": false,
-       "ms": 30,
+       "ms": 25,
        "err": "error"
       },
       {
        "url": "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.min.js",
        "ok": true,
-       "ms": 74
+       "ms": 108
       }
      ]
     },
     "pptx": {
      "ok": true,
      "source": "https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js",
-     "ms": 153,
+     "ms": 187,
      "attempts": [
       {
-       "url": "vendor/pptxgenjs/pptxgen.bundle-3.12.0.js?v=20261213-lib1",
+       "url": "vendor/pptxgenjs/pptxgen.bundle-3.12.0.js?v=20261213-lib2",
        "ok": false,
-       "ms": 33,
+       "ms": 21,
        "err": "error"
       },
       {
        "url": "https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js",
        "ok": true,
-       "ms": 120
+       "ms": 166
       }
      ]
     }
@@ -69,6 +69,9 @@
    "button_found": true,
    "entered_course": true,
    "download_name": "HSE-Hub_1차 기업진단·지도_전체교안.pptx",
+   "download_timeout": false,
+   "toast_text": "",
+   "ptt_error_text": false,
    "path": "/tmp/HSE-Hub_1차 기업진단·지도_전체교안.pptx",
    "bytes": 3180794,
    "zip_signature": true,
@@ -158,19 +161,19 @@
    "Failed to load resource: the server responded with a status of 404 (File not found)"
   ],
   "request_failed": [
-   "http://localhost:8931/vendor/supabase-js/supabase-2.120.0.min.js?v=20261213-lib1",
-   "http://localhost:8931/vendor/supabase-js/supabase-2.120.0.min.js?v=20261213-lib1",
-   "http://localhost:8931/vendor/supabase-js/supabase-2.120.0.min.js?v=20261213-lib1",
-   "http://localhost:8931/vendor/pptxgenjs/pptxgen.bundle-3.12.0.js?v=20261213-lib1",
-   "http://localhost:8931/vendor/supabase-js/supabase-2.120.0.min.js?v=20261213-lib1",
-   "http://localhost:8931/vendor/pptxgenjs/pptxgen.bundle-3.12.0.js?v=20261213-lib1",
-   "http://localhost:8931/vendor/supabase-js/supabase-2.120.0.min.js?v=20261213-lib1",
-   "http://localhost:8931/vendor/supabase-js/supabase-2.120.0.min.js?v=20261213-lib1"
+   "http://localhost:8931/vendor/supabase-js/supabase-2.120.0.min.js?v=20261213-lib2",
+   "http://localhost:8931/vendor/supabase-js/supabase-2.120.0.min.js?v=20261213-lib2",
+   "http://localhost:8931/vendor/supabase-js/supabase-2.120.0.min.js?v=20261213-lib2",
+   "http://localhost:8931/vendor/pptxgenjs/pptxgen.bundle-3.12.0.js?v=20261213-lib2",
+   "http://localhost:8931/vendor/supabase-js/supabase-2.120.0.min.js?v=20261213-lib2",
+   "http://localhost:8931/vendor/pptxgenjs/pptxgen.bundle-3.12.0.js?v=20261213-lib2",
+   "http://localhost:8931/vendor/supabase-js/supabase-2.120.0.min.js?v=20261213-lib2",
+   "http://localhost:8931/vendor/supabase-js/supabase-2.120.0.min.js?v=20261213-lib2"
   ],
   "lib_requests": [
-   "http://localhost:8931/js/lib-loader.js?v=20261213-lib1",
-   "http://localhost:8931/vendor/pptxgenjs/pptxgen.bundle-3.12.0.js?v=20261213-lib1",
-   "http://localhost:8931/vendor/supabase-js/supabase-2.120.0.min.js?v=20261213-lib1",
+   "http://localhost:8931/js/lib-loader.js?v=20261213-lib2",
+   "http://localhost:8931/vendor/pptxgenjs/pptxgen.bundle-3.12.0.js?v=20261213-lib2",
+   "http://localhost:8931/vendor/supabase-js/supabase-2.120.0.min.js?v=20261213-lib2",
    "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.min.js",
    "https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js"
   ]

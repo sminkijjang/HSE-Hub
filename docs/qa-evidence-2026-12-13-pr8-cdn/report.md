@@ -1,23 +1,24 @@
-# PR #8 — iPhone Preview 게시판·교안 PPT 외부 CDN 로딩 실패: 원인 분석과 수정
+# PR #8 — iPhone CDN 대응 · 셸 배지 대기 · 스타일 CDN 실패 실측 (4차 보완)
 
-작성 2026-12-13 04:0x KST · 브랜치 `feat/design-stage1-shell` · 직전 HEAD `242b5c5`
+작성 2026-12-13 KST · 브랜치 `feat/design-stage1-shell` · 3차 HEAD `7c2f25e` → 4차 보완 커밋(아래 §10)
 
-요약: 두 증상은 **같은 원인**이었다. 게시판 인증 라이브러리(Supabase JS)와 교안 PPT 생성
-도구(PptxGenJS)를 **`cdn.jsdelivr.net` 한 곳에서만** 받아 왔고, 그 요청이 실패하면 화면 코드가
-"불러오지 못했습니다"로 멈췄다. 원인을 5가지 관점으로 갈라 확인해 **CDN 도달 실패**로 확정했고,
-로컬 벤더 사본 + 다중 CDN 폴백 + 재시도 로더로 고쳤다. 외부 CDN을 전부 끊어도 두 기능이 동작한다.
+요약
+- **게시판·교안 PPT**: 원인은 `cdn.jsdelivr.net` 단일 의존이었다. `vendor/` 로컬 사본 + 다중 CDN 폴백 로더로 고쳤고, CDN을 전부 끊어도 게시판 목록과 49장 `.pptx`(3,180,794 B)가 그대로 나온다(§3·§8).
+- **셸 로그인 배지**: 100ms×40회(약 4초) 폴링 후 포기하던 로직을 없애고 `HSELibs.ensureSupabase()`(로더 완료 Promise)를 기다리게 바꿨다. 폴백이 6초 걸린 상황에서 **수정 전에는 배지가 갱신되지 않았고, 수정 후에는 도착 직후 갱신**됨을 실측했다(§6).
+- **Tailwind·폰트 CDN 실패**: 폰트 실패는 글꼴만 바뀌고 레이아웃은 유지된다(치명 아님). **Tailwind 실패는 화면이 사실상 붕괴한다** — 문서 높이가 최대 12.7배로 늘고, 탭이 맨 글자로 풀리고, SVG 아이콘이 화면 폭만큼 커진다. 이는 `main`에도 똑같이 존재하는 기존 위험이며 PR #8이 새로 만든 것이 아니다(§5·§7). 남은 단일 CDN 의존 목록에 그대로 적었다.
+- 재검증: CDN 차단 상태 게시판 오류 문구 0·목록 렌더, 전체 교안 PPT 49장 다운로드 성공, 320~1440px 넘침 0, 콘솔 오류 0(브라우저가 자동 요청하는 `/favicon.ico` 404 1건 제외)(§8).
 
 ---
 
-## 1. 원인 분석 (5관점 구분)
+## 1. 원인 분석 (CDN 차단 — 5관점 구분)
 
 | 관점 | 확인한 것 | 증거 | 판정 |
 | --- | --- | --- | --- |
-| **CDN 차단** | 실패한 두 요청의 호스트가 **둘 다 `cdn.jsdelivr.net`** 이다. 저장소에서 외부 라이브러리를 받는 곳은 이 한 호스트뿐이고(아래 표), iOS Safari·인앱 브라우저·통신망 어디에서든 이 호스트가 닿지 않으면 `window.supabase`·`window.PptxGenJS`가 `undefined`가 된다. 재현: 로컬 서버 + iPhone 뷰포트에서 `cdn.jsdelivr.net`만 `route.abort()` → **두 증상이 문자 그대로 재현** | `docs/qa-evidence-2026-12-13-pr8-cdn/tools/repro_before.md`, `verify-*` 의 `console_errors`/`request_failed` | **원인 (확정)** |
-| **CSP** | `vercel.json` 없음(저장소에 파일 자체가 없음) · HTML `<meta http-equiv="Content-Security-Policy">` 0건 · Production 실응답 헤더에 CSP 계열 헤더 0건 | Production `GET https://hse-hub-mu.vercel.app/` 응답 헤더: `content-security-policy` 없음(server: Vercel, cache-control: public, max-age=0, must-revalidate) | 원인 아님 |
-| **스크립트 로딩 순서** | `index.html`: supabase(동기) → `board.js`(동기) 순서라 정상 상태에서는 문제 없음. `edu.html`: pptxgen 에 `defer` 가 붙어 `js/edu.js`(동기)보다 **늦게 실행**되는 잠재 결함이 있었으나 클릭 시점 검사라 이번 증상의 직접 원인은 아님 → 로더 대기 방식으로 함께 정리 | `index.html:2093~`, `edu.html:699~` | 잠재 결함(수정함), 직접 원인 아님 |
-| **캐시** | 서비스워커 등록 0건, HTML `cache-control: public, max-age=0, must-revalidate`, 스크립트는 `?v=` 쿼리로 버전 관리. 브라우저는 실패한 스크립트를 캐시하지 않으므로 "캐시된 옛 파일"로는 설명되지 않음 | HTML 응답 헤더, `grep serviceWorker` 0건 | 원인 아님 |
-| **Preview 환경 차이** | `origin/main` ↔ `feat/design-stage1-shell` 의 HTML 스크립트 구성을 비교: index 는 `js/shell.js` 한 줄만 추가, edu 는 `js/shell.js` 한 줄만 추가 — **CDN 참조는 main과 완전히 동일**(PR #8이 새로 만든 의존 없음). 즉 Production 도 같은 기기·같은 망에서는 동일하게 실패한다. Preview 고유 차이는 Vercel Authentication(302 SSO, `x-frame-options: DENY`, `x-robots-tag: noindex`)뿐이고 이는 하위 리소스 CDN 요청과 무관 | `git diff origin/main...HEAD -- index.html edu.html`, Preview `GET /index.html` → **302** `location: https://vercel.com/sso-api?…` | 환경 차이는 원인 아님(단, Preview는 로그인 필요) |
+| **CDN 차단** | 실패한 두 요청의 호스트가 **둘 다 `cdn.jsdelivr.net`** 이다. 저장소에서 외부 라이브러리를 받는 곳은 이 한 호스트뿐이고, 이 호스트가 닿지 않으면 `window.supabase`·`window.PptxGenJS`가 `undefined`가 된다. 재현: 로컬 서버 + iPhone 뷰포트에서 `cdn.jsdelivr.net`만 `route.abort()` → **두 증상이 문자 그대로 재현** | `tools/repro_before.md`, `verify-nocdn-before.json` | **원인 (확정)** |
+| **CSP** | `vercel.json` 없음 · HTML CSP `<meta>` 0건 · Production 실응답 헤더에 CSP 계열 0건 | Production `GET https://hse-hub-mu.vercel.app/` 응답 헤더 | 원인 아님 |
+| **스크립트 로딩 순서** | `index.html`: supabase(동기) → `board.js`(동기). `edu.html`: pptxgen `defer` 가 `js/edu.js`(동기)보다 늦게 실행되는 잠재 결함 → 로더 대기 방식으로 함께 정리 | `index.html:2093~`, `edu.html:699~` | 잠재 결함(수정함) |
+| **캐시** | 서비스워커 0건, HTML `cache-control: public, max-age=0, must-revalidate`, 스크립트 `?v=` 버전 관리. 실패한 스크립트는 캐시되지 않음 | HTML 응답 헤더 | 원인 아님 |
+| **Preview 환경 차이** | `origin/main` ↔ 브랜치의 HTML 스크립트 구성: index·edu 모두 `js/shell.js` 한 줄 차이 — **CDN 참조는 main과 동일**. Preview 고유 차이는 Vercel Authentication(302 SSO)뿐 | `git diff origin/main...HEAD -- index.html edu.html`, Preview `GET /index.html` → 302 | 환경 차이는 원인 아님 |
 
 ### 외부 의존 현황 (수정 전)
 
@@ -26,16 +27,12 @@
 | `@supabase/supabase-js` | index·edu·risk·jsa (+ `js/jsa.js`, `js/jsa-p45.js` 동적 주입) | `cdn.jsdelivr.net` **1곳** |
 | `pptxgenjs@3.12.0` | edu (전체 교안 PPT·현재 교시 PPT) | `cdn.jsdelivr.net` **1곳** |
 
-### 재현 (수정 전)
-
-iPhone 390×844 뷰포트 + `cdn.jsdelivr.net` 차단에서:
+### 재현 (수정 전, iPhone 390×844 뷰포트)
 
 ```
 board : "인증 라이브러리를 불러오지 못했습니다. 새로고침해 주세요." / typeof window.supabase == undefined
 edu   : "PPT 생성 도구를 불러오지 못했습니다…" / typeof window.PptxGenJS == undefined
 ```
-
-차단을 풀면 두 화면 모두 정상 → **코드 결함이 아니라 라이브러리 도달 실패**임을 확정.
 
 ---
 
@@ -48,13 +45,13 @@ edu   : "PPT 생성 도구를 불러오지 못했습니다…" / typeof window.P
 | `vendor/supabase-js/supabase-2.120.0.min.js` | 2.120.0 (UMD) | MIT | 223,103 B | `7e292638…721bc8d` |
 | `vendor/pptxgenjs/pptxgen.bundle-3.12.0.js` | 3.12.0 (bundle) | MIT | 477,529 B | `cd078ca9…7266ff` |
 
-라이선스 원문(`vendor/*/LICENSE`), 해시·버전·갱신 절차는 `vendor/README.md` 와 `docs/vendor-libs.md` 에 있다.
-떠 있는 버전(`@2`) 대신 **2.120.0으로 고정**해 지금 CDN이 주던 것과 같은 바이너리를 쓴다.
+라이선스 원문(`vendor/*/LICENSE`), 해시·버전·갱신 절차는 `vendor/README.md`, `docs/vendor-libs.md`.
 
 ### 2-2. 로더 (`js/lib-loader.js`, 신규)
 
 - 순서: **① `vendor/` 로컬 → ② `cdn.jsdelivr.net` → ③ `fastly.jsdelivr.net`/`unpkg.com`/`gcore.jsdelivr.net`**, 한 바퀴 실패하면 300ms 뒤 **한 번 더**.
 - 후보당 타임아웃(supabase 8s·pptx 12s), 동시 호출 1회로 합치기, 내려받았는데 전역이 없으면 다음 후보로.
+- **완료 Promise**: `HSELibs.load(name)` / `HSELibs.ensure(name)` / `HSELibs.ensureSupabase()` — 같은 Promise를 돌려주므로 여러 모듈이 기다려도 요청은 한 번만 나간다.
 - `HSELibs.status()` 로 `ok / source / ms / attempts[]` 를 남겨 검증에 쓴다.
 
 ### 2-3. 화면 연결
@@ -66,42 +63,163 @@ edu   : "PPT 생성 도구를 불러오지 못했습니다…" / typeof window.P
 | `js/edu.js` | `pptEnsurePptx()` 추가 — PPT 버튼·`pptBuildDeck` 이 로더를 기다렸다가 진행. `initSupabase()` 도 늦게 도착한 라이브러리로 재시도 |
 | `js/risk.js` | `initSupabase()` 동일 보강 |
 | `js/jsa.js`·`js/jsa-p45.js` | 동적 주입 URL(`cdn.jsdelivr.net` 단일) → 로더 경유 |
-| `js/shell.js` | 역할 배지가 라이브러리를 기다리는 루프에서 로더를 한 번 깨워 둠(최대 4초 유지) |
-| 4개 HTML | `window.tailwind` 가드 추가 — tailwind CDN이 죽어도 `tailwind.config` 인라인 스크립트가 예외로 멈추지 않음 |
+| `js/shell.js` | **4차 보완**: 역할 배지가 로더 완료 Promise를 끝까지 기다린다(폴링·포기 시간 없음) — §6 |
+| 4개 HTML | `window.tailwind` 가드 — tailwind CDN이 죽어도 `tailwind.config` 인라인 스크립트가 예외로 멈추지 않음 |
 
-쿼리 버전은 바뀐 파일 모두 `?v=20261213-lib1` 로 올려 캐시된 옛 스크립트가 물리지 않게 했다.
+쿼리 버전은 바뀐 파일 모두 `?v=20261213-lib2` 로 올렸다(3차의 `lib1` 포함, `vendor/` 동기 태그와 로더의 로컬 URL을 같은 버전으로 맞춤).
 
 ---
 
 ## 3. 검증 (iPhone 390×844 · CDN 차단 상태)
 
-측정 도구: `docs/qa-evidence-2026-12-13-pr8-cdn/tools/cdn_block_qa.py` (재현 가능)
-※ 이 환경에는 WebKit 런타임 라이브러리(gstreamer/WPE)가 없어 **Chromium + iPhone UA·390×844·touch** 로 측정했다(WebKit 실행 불가 사유는 보고에 명시).
+측정 도구: `tools/cdn_block_qa.py` (재현 가능)
+※ 이 환경에는 WebKit 런타임(gstreamer/WPE)이 없어 **Chromium + iPhone UA·390×844·touch** 로 측정했다.
 
 | 시나리오 | 게시판 | 교안 PPT | 라이브러리 요청 |
 | --- | --- | --- | --- |
 | `normal` (차단 없음) | 목록 정상 | 49장 .pptx 3,180,794 B | 로컬 사본만 |
-| `nocdn` (jsdelivr·unpkg·cdnjs·fastly·gcore 차단) | 오류 문구 **0**, 목록 렌더(첫 글 "HSE 아카이브 포털 소통·Q&A 게시판 오픈 안내") | 버튼 클릭 → **49장 .pptx 3,180,794 B** 다운로드, `PK\x03\x04` 시그니처 확인 | `vendor/…supabase…`, `vendor/…pptxgen…` **2건, CDN 요청 0건** |
-| `offline` (localhost 외 전부 차단) | 인증 오류 0(백엔드 API도 막혀 목록 자체는 못 받음) | **49장 .pptx 다운로드 성공** | 로컬 사본만 |
-| `nolocal` (로컬 사본만 차단) | 로더가 `cdn.jsdelivr.net` 에서 받아 정상 동작(`source: https://cdn.jsdelivr.net/…`, 305ms) | pptx 도 같은 경로로 성공(`source: cdn.jsdelivr.net`, 153ms) | 폴백 체인 실증 |
-
-### 회귀 (기준: PR #8 직전 HEAD `242b5c5`)
-
-`docs/qa-evidence-2026-12-13-pr8-cdn/tools/regress_compare.py` 를 두 폴더에 동일 실행:
-
-- 가로 넘침: 4개 화면 × 320·360·390·768·1024·1440px = **24조합 전부 0px** (기준과 동일)
-- 터치 영역 44×44 미만 요소 집합: **기준과 완전히 동일**(index 23=23, edu 9=9, risk 11=11, jsa 9=9, 신규 0·소실 0)
-- 콘솔 오류: 4개 화면 **0건** (normal 조건, 기준과 동일)
+| `nocdn` (jsdelivr·unpkg·cdnjs·fastly·gcore 차단) | 오류 문구 **0**, 목록 렌더 | 버튼 클릭 → **49장 .pptx 3,180,794 B**, `PK\x03\x04` 확인 | `vendor/…supabase…`, `vendor/…pptxgen…` **2건, CDN 요청 0건** |
+| `offline` (localhost 외 전부 차단) | 인증 오류 0(백엔드도 막혀 목록 자체는 못 받음) | **49장 .pptx 다운로드 성공** | 로컬 사본만 |
+| `nolocal` (로컬 사본만 차단) | 로더가 `cdn.jsdelivr.net` 에서 받아 정상(`source: cdn.jsdelivr.net`, 352ms) | pptx 동일 경로 성공(187ms) | 폴백 체인 실증 |
 
 ---
 
 ## 4. 커밋·검증 파일
 
-- 로더·벤더 사본·화면 연결: 이 PR의 새 커밋(아래 PR 코멘트의 SHA)
-- 증거: `docs/qa-evidence-2026-12-13-pr8-cdn/` (`verify-*.json`, `shots/`, `tools/`)
-- 정책 문서: `docs/vendor-libs.md`, `vendor/README.md`
+- 로더·벤더 사본·화면 연결: `fa99499`
+- 3차 증거: `7c2f25e`
+- 4차 보완(셸 배지·스타일 CDN 실측·롤백 문서): 아래 §10 커밋
+- 증거 폴더: `docs/qa-evidence-2026-12-13-pr8-cdn/` (`verify-*.json`, `shots/`, `shots-cdn/`, `shots-badge/`, `tools/`)
+- 정책 문서: `docs/vendor-libs.md`, `vendor/README.md`, 롤백: `docs/rollback-pr8.md`
 
-## 5. 남은 단일 CDN 의존 (이번 범위 밖, 보고용)
+---
 
-- `cdn.tailwindcss.com` (전 페이지 스타일) — CSS 프레임워크 런타임이라 로컬 사본은 tailwind CLI 빌드 산출물이 필요하다. 지금은 가드만 넣어 예외는 막았다.
-- `exceljs`(jsdelivr·unpkg 2곳), `heic2any`(jsdelivr 1곳), `pdfjs-dist`·`fflate`·`xlsx`(jsdelivr 1곳) — 이번 두 증상과 무관.
+## 5. 남아 있는 단일 CDN 의존 (보고 — 이번 PR에서 고치지 않음)
+
+| 의존 | 쓰는 곳 | 실패 시 실제 화면 | 심각도 |
+| --- | --- | --- | --- |
+| **`cdn.tailwindcss.com`** | 4개 화면 전부 (Tailwind Play CDN, 마크업 유틸리티 클래스) | **사실상 붕괴** — §7 참조. 문서 높이 index 4,060→51,584px(12.7배), edu 7,621→48,544px, jsa 1,623→14,932px. 탭·카드가 맨 글자로 풀리고, SVG 아이콘·스피너가 화면 폭만큼 커지며, 본문 글꼴이 `Times New Roman` 으로 떨어진다 | **치명 (단일 장애점)** |
+| **`fonts.googleapis.com` / `fonts.gstatic.com`** | 4개 화면 전부 (Noto Sans KR) | 레이아웃 유지, 글꼴만 시스템 산세리프로 대체(문서 높이 변화 ≤2.5%, 픽셀 차이 0.017~0.10) | 낮음 (미관) |
+| `exceljs`(jsdelivr·unpkg), `heic2any`(jsdelivr), `pdfjs-dist`·`fflate`·`xlsx`(jsdelivr) | JSA·자료 변환 등 | 해당 기능만 실패 | 중간 |
+
+`cdn.tailwindcss.com` 은 CSS 프레임워크 **런타임**이라 파일 하나를 `vendor/`에 넣는 방식으로는 대체되지 않는다(빌드 산출물 필요). 지금 넣은 `window.tailwind` 가드는 "설정 스크립트가 예외로 멈추는 것"만 막았고, 레이아웃 붕괴는 막지 못한다. **해결은 별도 작업(Tailwind CLI 빌드 → `css/tailwind.css` 정적 파일, 또는 유틸리티 제거)이며 사용자 승인이 필요하다.** 이번 PR 범위에서는 실측·보고만 했다.
+
+---
+
+## 6. 4차 보완 ① — 셸 로그인 배지: 폴링 제거, 로더 완료 대기
+
+### 무엇이 문제였나
+
+`js/shell.js` 의 `syncRoleFromSession()` 이 100ms 간격 **최대 40회(약 4.1초)** 동안 `window.supabase` 를 폴링하다 포기했다. 로컬 벤더 사본이 없어 CDN 폴백으로 넘어가면 첫 후보 타임아웃(8초)만으로도 4.1초를 넘기므로, **느린 폴백에서는 하위 페이지(edu·risk·jsa)의 배지가 영영 갱신되지 않았다.**
+
+### 바꾼 것
+
+```js
+function whenSupabase() {
+  if (window.supabase && window.supabase.createClient) return Promise.resolve(true);
+  if (window.HSELibs) {
+    if (typeof window.HSELibs.ensureSupabase === 'function') return window.HSELibs.ensureSupabase();
+    if (typeof window.HSELibs.load === 'function') return window.HSELibs.load('supabase');
+  }
+  return Promise.resolve(false);
+}
+// 로더 완료까지 기다렸다가 붙으면 connect() → 배지 갱신, 전부 실패하면 조용히 종료
+whenSupabase().then(function (ok) { if (ok) connect(); }, function () {});
+```
+
+- 폴링·포기 시간 없음. 로컬 → 다중 CDN 폴백이 몇 초 걸려도 도착하는 순간 배지를 그린다.
+- 후보 전부 실패 → Promise 가 `false` 로 끝나고 배지는 `로그인`(초기값) 그대로. 예외·콘솔 오류 없음.
+- `js/lib-loader.js` 에 `ensure(name)`·`ensureSupabase()` 추가(같은 로딩 Promise 반환).
+
+### 실측 (`tools/shell_badge_qa.py`, iPhone 390×844)
+
+시나리오 `slow_cdn` = `vendor/` 차단 + supabase CDN 응답 **6초 지연**(= 로컬 실패 후 느린 폴백).
+
+| 측정 | 수정 전 (`7c2f25e`) | 수정 후 (4차) |
+| --- | --- | --- |
+| edu 배지 그리기 횟수 | **1회**(초기 168ms) | **3회**, 마지막 **6,218ms** |
+| risk | **1회**(154ms) | **3회**, 마지막 **6,213ms** |
+| jsa | **1회**(253ms) | **3회**, 마지막 **6,275ms** |
+| 라이브러리 실제 도착 | 6.06~6.16s (`source: cdn.jsdelivr.net`) | 6.07~6.12s (`source: cdn.jsdelivr.net`) |
+| 라이브러리 도착 뒤 배지 갱신 | **없음**(4.1초에 이미 포기) | **있음** (`paint − 도착 = +11~+60ms`) |
+
+- `normal`(로컬 사본 즉시): 수정 후 3회, 마지막 134~189ms — 평소 동작 그대로.
+- `allfail`(로컬+모든 CDN 차단): 그리기 1회(초기)로 끝, 배지 `로그인` 유지, JS 예외 0 — 조용히 종료 확인.
+- `index.html` 은 board.js가 배지를 맡으므로 이 경로를 타지 않는다(수정 전에도 6.8초에 갱신됨 — board.js 는 이미 로더 대기 방식).
+- 한계: 로그인 세션이 없는 상태에서 측정했으므로 배지 **문구**는 `로그인` 그대로다. 확인한 것은 "라이브러리 도착 후 배지 갱신 코드가 실제로 다시 실행됐다"는 점(MutationObserver 타임라인)이다. 실제 계정 문구(최고관리자·정회원 등)는 실제 로그인이 필요해 이 환경에서는 재현하지 않았다.
+
+---
+
+## 7. 4차 보완 ② — Tailwind·폰트 CDN 실패 시 화면 (PC 1440 · 모바일 390)
+
+측정 도구: `tools/cdn_style_qa.py` (`route.abort()` 로 호스트 차단)
+시나리오: `normal` / `notailwind`(`cdn.tailwindcss.com`만) / `nofonts`(Google Fonts만) / `nostylecdn`(둘 다)
+스크린샷: `shots-cdn/{페이지}_{pc|mobile}_{시나리오}.png` · main 기준선은 `shots-cdn-main/`(nostylecdn 8장)
+
+### 결과 요약
+
+| 화면 | 문서 높이 normal → Tailwind 차단 (PC) | 픽셀 차이 `nostylecdn` (PC / 모바일) | 실제로 보이는 것 |
+| --- | --- | --- | --- |
+| index | 4,060 → **51,584px** (12.7배) | 0.204 / 0.182 | 탭 바·카드·배지가 맨 글자로 풀리고, 안내 SVG가 화면 폭만큼 확대 |
+| edu | 7,621 → **48,544px** (6.4배) | 0.331 / 0.452 | 과정 카드 그리드 소실, 스피너가 화면 절반을 덮음, 버튼이 문단 글자와 겹침(모바일 겹침 4쌍) |
+| risk | 1,562 → **5,309px** (3.4배) | 0.263 / 0.469 | 단계 카드가 세로로만 쌓이고 아이콘 비대 |
+| jsa | 1,623 → **14,932px** (9.2배) | 0.054 / 0.100 | 라벨·입력이 붙어 버리고 상단 5개 카드가 한 줄에 눌림 |
+
+- **가로 넘침은 0px** (4화면 × 320~1440px). 무너지는 방식이 "가로로 삐져나옴"이 아니라 **"세로로 전부 풀어짐"** 이라 넘침 지표만 보면 정상으로 보인다 — 그래서 문서 높이·겹침·스크린샷을 함께 남겼다.
+- **폰트만 차단(`nofonts`)**: 레이아웃 유지(문서 높이 변화 ≤2.5%), 글꼴만 시스템 산세리프로 대체. 픽셀 차이 0.017~0.10 → **치명 아님**.
+- 차단 상태 콘솔: `net::ERR_FAILED`(차단된 리소스)만. PR #8의 `window.tailwind` 가드 덕분에 `pageerror: tailwind is not defined` 는 **사라졌다**(main에서는 4개 화면 모두 발생).
+
+### 기준선 비교 (`main` = `19a4234`)
+
+| | PR #8(4차) | main |
+| --- | --- | --- |
+| index 문서 높이 (Tailwind 차단, PC) | 51,584px | 52,121px |
+| edu | 48,544px | 52,449px (**가로 넘침 15px**) |
+| risk | 5,309px | 6,710px |
+| jsa | 14,932px | 19,082px (**가로 넘침 13px**) |
+| `pageerror: tailwind is not defined` | **0건**(가드) | 4화면 전부 발생 |
+
+→ **Tailwind 단일 의존은 PR #8 이전부터 있던 위험**이고, PR #8은 이를 악화시키지 않았다(넘침·예외는 오히려 줄었다). 남은 단일 CDN 의존 목록은 §5에 정리했다.
+
+---
+
+## 8. 4차 보완 ③ — 재검증 (CDN 차단 · 게시판 · PPT · 넘침 · 콘솔)
+
+`tools/cdn_block_qa.py` 재실행 결과 (`verify-normal.json`, `verify-nocdn.json`, `verify-offline.json`, `verify-nolocal.json`)
+
+| 항목 | 결과 |
+| --- | --- |
+| 게시판(CDN 전면 차단) | 인증 오류 문구 **0**, 목록 렌더(첫 글 "📢 관리자 공지·칼럼 … HSE 아카이브 포털 소통·Q&A 게시판 오픈 안내"), `typeof window.supabase == object` |
+| 전체 교안 PPT | **49장 `.pptx` 3,180,794 B** 다운로드, `PK\x03\x04` 시그니처 확인 (normal·nocdn·offline·nolocal 모두 동일) |
+| 라이브러리 요청 | nocdn: `vendor/…supabase…`, `vendor/…pptxgen…` 만 — **CDN 요청 0건** / nolocal: 로더가 `cdn.jsdelivr.net` 에서 352ms·187ms 로 대체 |
+| 가로 넘침 | 4화면 × 320·360·390·768·1024·1440px = **24조합 전부 0px** (`verify-regress-head.json`) |
+| 콘솔 오류 | 4화면 **0건** (`verify-regress-head.json`). `cdn_block_qa` 로그의 `404 /favicon.ico` 1건은 저장소에 파비콘이 없어 브라우저가 자동 요청한 것으로, 스크립트 오류가 아니다 |
+
+`tools/regress_compare.py` 로 `main`(19a4234)과 같은 측정기 비교: 넘침 0 = 0, 콘솔 0 = 0. 터치 영역 44px 미만 집합은 헤더가 새 디자인으로 바뀌어 구성이 달라졌다(신규: `검색` 52×36, `로그인` 61×34, `메뉴` 44×38, 로고 링크 176×30 / 사라짐: 옛 내비 링크 42×34). PR #8 자체의 이전 기준(3차 `242b5c5`)과는 동일하며, 이번 4차에서 새로 생긴 것은 없다.
+
+---
+
+## 9. 재현 방법
+
+```bash
+cd docs/qa-evidence-2026-12-13-pr8-cdn
+# 게시판·PPT (normal|nocdn|offline|nolocal)
+python3 tools/cdn_block_qa.py nocdn --shots
+# 가로 넘침·터치·콘솔 회귀
+python3 tools/regress_compare.py /workspace/tmp/hse-hub-pr8-rebase > verify-regress-head.json
+# 셸 배지(로더 지연)
+python3 tools/shell_badge_qa.py /workspace/tmp/hse-hub-pr8-rebase verify-badge-head.json --shots shots-badge
+# Tailwind·폰트 CDN 차단 화면
+python3 tools/cdn_style_qa.py /workspace/tmp/hse-hub-pr8-rebase verify-style-head.json --shots shots-cdn
+```
+(이 환경에서는 `LD_LIBRARY_PATH=/workspace/tmp/pwlibs/root/usr/lib/x86_64-linux-gnu` 필요)
+
+---
+
+## 10. 커밋과 산출물
+
+- 4차 커밋: 이 커밋(PR #8 코멘트의 SHA) — `js/shell.js`·`js/lib-loader.js`·4개 HTML 버전 태그, 문서·증거
+- 도구: `tools/shell_badge_qa.py`, `tools/cdn_style_qa.py` (신규), `tools/cdn_block_qa.py`, `tools/regress_compare.py`
+- 증거: `verify-style-head-normal.json`, `verify-style-head-blocked.json`, `verify-style-main.json`, `verify-badge-head.json`, `verify-badge-before.json`, `verify-{normal,nocdn,offline,nolocal}.json`, `verify-regress-{head,main}.json`
+- 스크린샷: `shots-cdn/` (4화면 × PC/모바일 × 4시나리오), `shots-cdn-main/` (main 기준선 nostylecdn 8장), `shots-badge/` (배지 영역 12장), `shots/` (게시판·edu 390)
+- 롤백 문서 정정: `docs/rollback-pr8.md` (영향 범위에 `vendor/`·`board.js`·`js/lib-loader.js`·`js/shell.js` 포함, 실행 불가능했던 `git checkout 19a4234 -- css/components.css` 예시를 실제 동작하는 명령으로 교체)
