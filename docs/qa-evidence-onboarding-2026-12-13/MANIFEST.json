@@ -1,11 +1,11 @@
 {
  "generated_at": "2026-12-13",
  "root": "tmp/hse-hub-onboarding-pilot/docs/qa-evidence-onboarding-2026-12-13",
- "file_count": 166,
- "total_bytes": 31514076,
+ "file_count": 168,
+ "total_bytes": 31528472,
  "counts_by_dir": {
   "(root)": 1,
-  "audit": 3,
+  "audit": 5,
   "caption": 12,
   "meta": 4,
   "photo-candidates": 4,
@@ -17,13 +17,18 @@
  "files": [
   {
    "path": "README.md",
-   "bytes": 3107,
-   "sha256": "e8ea92935be1d08e78ab5944031471e249d65737a4108b4f9415b81231ffcb78"
+   "bytes": 3279,
+   "sha256": "e906850efbf99315112d3d74daae7fb80b8d24631622981281a9bf490496c65e"
+  },
+  {
+   "path": "audit/audit_grep.py",
+   "bytes": 8010,
+   "sha256": "6edfce09a8205f9f6ee282fc13362e24916ee298d5569b5e8cc548ae8c1e9648"
   },
   {
    "path": "audit/common_json_semantic_diff.json",
-   "bytes": 3500,
-   "sha256": "d4e6460c89d33251cf647300865bcd2841dd9c1295fa773b22bb001af0e8ce0a"
+   "bytes": 3483,
+   "sha256": "740c292eacbd744d379323c56536729376b7d4299052ca0f43ede48f80bc0eae"
   },
   {
    "path": "audit/grep-audit.json",
@@ -34,6 +39,11 @@
    "path": "audit/grep-audit.md",
    "bytes": 1692,
    "sha256": "5be610aafa5def61f9a9958db26281597d750507653e821e1ea7e52dafce589c"
+  },
+  {
+   "path": "audit/semantic_diff.py",
+   "bytes": 6231,
+   "sha256": "ce2083fd5db62ad183fd503581874a21c1f74686109df6ab99218cc5108eeb70"
   },
   {
    "path": "caption/ai_caption_measure.json",
