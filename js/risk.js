@@ -210,6 +210,15 @@
     return fetchJson(found.m.file).then(function (j) { state.mod = j; state.modId = String(id).toUpperCase(); return j; });
   }
   function levelLabel(l) { return ({ Basic: '기초', Practitioner: '실무', Advanced: '전문' })[l] || l; }
+  /* 과정 레벨 표시 — 모듈 레벨을 모아 3단계를 모두 포함하면 '전체 레벨'(예: D 종합실무) */
+  function courseLevel(c) {
+    var seen = {};
+    (c.modules || []).forEach(function (m) { (m.level || []).forEach(function (l) { seen[l] = 1; }); });
+    var keys = Object.keys(seen);
+    if (keys.length >= 3) return { label: '전체 레벨', tone: 'bg-slate-100 text-slate-700 border-slate-300' };
+    if (c.level && seen[c.level]) return { label: levelLabel(c.level), tone: levelTone(c.level) };
+    return { label: keys.map(levelLabel).join('·') || levelLabel(c.level), tone: levelTone(c.level) };
+  }
   function levelTone(l) {
     return ({ Basic: 'bg-emerald-50 text-emerald-700 border-emerald-200', Practitioner: 'bg-sky-50 text-sky-700 border-sky-200', Advanced: 'bg-violet-50 text-violet-700 border-violet-200' })[l] || 'bg-slate-100 text-slate-600 border-slate-200';
   }
@@ -287,6 +296,7 @@
 
     $('courseGrid').innerHTML = cs.map(function (c) {
       var p = courseProgress(c);
+      var lv = courseLevel(c);
       var tones = { A: '#0EA5E9', B: '#10B981', C: '#8B5CF6', D: '#F59E0B' };
       return '<article class="card course-card p-4 sm:p-5">' +
         '<span class="bar" style="background:' + (tones[c.code] || '#0F172A') + '"></span>' +
@@ -296,7 +306,7 @@
         '<h3 class="text-[15px] font-black text-navy-900 leading-snug mt-0.5">' + esc(c.title) + '</h3>' +
         '<p class="text-[11.5px] text-slate-500 mt-0.5">' + esc(c.subtitle || '') + '</p>' +
         '</div>' +
-        '<span class="chip border ' + levelTone(c.level) + '">' + esc(levelLabel(c.level)) + '</span>' +
+        '<span class="chip border ' + lv.tone + '">' + esc(lv.label) + '</span>' +
         '</div>' +
         '<p class="mt-2 text-[12px] leading-relaxed text-slate-600">' + esc(c.summary || '') + '</p>' +
         (c.review_note ? '<p class="mt-2 text-[11px] font-bold text-violet-700 bg-violet-50 border border-violet-200 rounded-lg px-2.5 py-1.5">' + esc(c.review_note) + '</p>' : '') +
@@ -339,10 +349,11 @@
     var c = findCourse(cid);
     if (!c) { $('courseHead').innerHTML = '<div class="card p-5 text-[13px] text-rose-600">과정을 찾을 수 없습니다.</div>'; $('courseModules').innerHTML = ''; return; }
     var p = courseProgress(c);
+    var lvc = courseLevel(c);
     $('courseHead').innerHTML = '<div class="card p-4 sm:p-6">' +
       '<div class="flex flex-wrap items-center gap-2">' +
       '<span class="chip bg-navy-900 text-amber-300 border border-navy-900">COURSE ' + esc(c.code) + '</span>' +
-      '<span class="chip border ' + levelTone(c.level) + '">' + esc(levelLabel(c.level)) + ' · ' + esc(c.level) + '</span>' +
+      '<span class="chip border ' + lvc.tone + '">' + esc(lvc.label) + (lvc.label === '전체 레벨' ? '' : ' · ' + esc(c.level || '')) + '</span>' +
       '<span class="chip bg-slate-100 text-slate-600 border border-slate-200">' + esc(c.hours_label || hhmm(c.minutes)) + '</span>' +
       '<span class="chip bg-slate-100 text-slate-600 border border-slate-200">' + (c.modules || []).length + '개 모듈</span>' +
       '</div>' +
