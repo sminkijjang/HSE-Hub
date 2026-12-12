@@ -1,37 +1,45 @@
 #!/usr/bin/env python3
-"""브리핑 v3 검증 스크립트 — 읽기 전용. 두 가지 모드가 있다.
+"""브리핑 v3(신규 13필드) 검증 스크립트 — 읽기 전용. 두 가지 모드가 있다.
 
   --mode dryrun (기본) : 마이그레이션 직전/직후 전수 검증. 건수·분포까지 고정값으로 assert.
   --mode daily         : 매일 자동 반영 뒤 실행. 새 항목 추가를 허용하고,
                          '기존 항목의 기존 필드가 그대로인가' + '새 항목의 스키마·참조가 옳은가'를 본다.
 
+두 축
+  effectiveKind      = 날짜의 종류   (시행일 | 적용일 | 신고·제출 마감일 | 개정안 목표일 | null)
+  effectiveCertainty = 확정 여부      (confirmed | planned | proposed | null)
+
 [1] 구조 (두 모드 공통)
   1-2  meta.schemaVersion == 3, meta 의 나머지 키는 원본과 동일
-  1-3  각 항목의 키 = 기존 필드(원래 순서) + 신규 12필드(정해진 순서), 그 외 키 없음
-  1-4  기존 항목의 기존 필드 값이 원본과 **전수 동일**(canonical JSON 비교)
+  1-3  각 항목의 키 = 기존 필드(원래 순서) + 신규 13필드(정해진 순서), 그 외 키 없음
+  1-4  기존 항목의 기존 12필드 값이 원본과 **전수 동일**(canonical JSON 비교)
   1-5  briefings 이외 섹션(lessons·ddays·checklists·hazardMaterials·recentAccidents) 원본과 동일
 
 [2] 분류 (dryrun 모드)
   2-1  전체 114 = 법령·고시 17 + 주요 사고 11 + HSE 뉴스 86 (section 누락 0)
   2-3  effectiveFrom 19건, basis 10/1/8, precision day 17 / year 2
-  2-4  effectiveKind 분포 confirmed 14 / planned 1 / proposed 4, basis 파생 예외 4건 일치
+  2-4  effectiveKind 분포 시행일 5 / 적용일 8 / 신고·제출 마감일 3 / 개정안 목표일 3
+       effectiveCertainty 분포 confirmed 14 / planned 1 / proposed 4, 확정 예외 4건 일치
+       19건 교차 분포(표) 일치 · kind=개정안 목표일 은 certainty=proposed
+  2-5  effectiveStages 8건, 20260327-1 첫 단계 note='고시 시행'(정정 반영)
   2-6  needsReview 정확히 5건(지정 id)
   2-7  accidentId 8건 / accidentGroupId 3건
   2-10 주요 사고 카드 23장 = isMajor 18 + 승격 2 + 그룹 3
   2-11 오늘의 브리핑 7일 35(4/7/24) · 30일 44(7/8/29), D-7 2 · D-30 11 (기준일 2026-12-12)
 
 [3] 스키마 (두 모드 공통 — 새로 들어온 항목도 여기서 걸린다)
-  3-1  section·docType·stage·effectiveKind·effectiveBasis 값이 enum 안
-  3-2  effectiveKind 는 effectiveFrom 과 1:1, 날짜 형식, precision day|year
+  3-1  section·docType·stage·effectiveKind·effectiveCertainty·effectiveBasis 값이 enum 안
+  3-2  effectiveFrom ⇔ effectiveKind ⇔ effectiveCertainty 1:1, 날짜 형식, precision day|year
+  3-2b kind='개정안 목표일' 이면 certainty='proposed'
   3-3  effectiveStages 날짜 오름차순, accidentId 는 형식 + recentAccidents 존재,
        accidentGroupId 는 ag-<slug>, relatedBriefingIds 는 존재하는 id
   3-4  needsReview boolean, id 중복 없음
 
 사용 예
-    python3 validate_briefing_v3.py --mode dryrun \
+    python3 scripts/validate_briefing_v3.py --mode dryrun \
         --backup deliverables/2026-12-12-briefing-v3-dryrun/backup/hseData.ea73177.v2.json \
-        --candidate deliverables/2026-12-12-briefing-v3-dryrun/dry-run/hseData.v3.dryrun.json
-    python3 validate_briefing_v3.py --mode daily --backup /tmp/hseData.prev.json --candidate data/hseData.json
+        --candidate data/hseData.json
+    python3 scripts/validate_briefing_v3.py --mode daily --backup /tmp/hseData.prev.json --candidate data/hseData.json
 """
 from __future__ import annotations
 
@@ -39,25 +47,39 @@ import argparse
 import copy
 import datetime as dt
 import json
+import re
 import sys
 from pathlib import Path
 
 NEW_FIELD_ORDER = [
-    "section", "docType", "stage", "effectiveFrom", "effectiveKind", "effectiveBasis",
-    "effectivePrecision", "effectiveStages", "needsReview", "accidentId",
-    "accidentGroupId", "relatedBriefingIds",
+    "section", "docType", "stage", "effectiveFrom", "effectiveKind", "effectiveCertainty",
+    "effectiveBasis", "effectivePrecision", "effectiveStages", "needsReview",
+    "accidentId", "accidentGroupId", "relatedBriefingIds",
 ]
+ORIGINAL_FIELDS = ["id", "date", "category", "status", "title", "summary", "core",
+                   "target", "action", "tags", "source", "top"]
 SECTIONS = {"law", "accident", "news"}
 DOC_TYPES = {"법령개정", "고시개정", "입법예고", "행정예고", "국회계류", "규제개선추진",
              "사고발생", "사고후속", "해외규제", "일반뉴스"}
 STAGES = {"시행", "시행예정", "입법예고", "행정예고", "국회", "발의", "심사", "추진",
           "점검", "감독", "마감", "수사", "조사", "판결", "해당없음"}
-KINDS = {"confirmed", "planned", "proposed"}
+DATE_KINDS = {"시행일", "적용일", "신고·제출 마감일", "개정안 목표일"}
+CERTAINTIES = {"confirmed", "planned", "proposed"}
 BASES = {"법령·고시", "계획·가이드", "개정안·잠정합의"}
-BASIS_TO_KIND = {"법령·고시": "confirmed", "계획·가이드": "planned", "개정안·잠정합의": "proposed"}
+BASIS_TO_CERTAINTY = {"법령·고시": "confirmed", "계획·가이드": "planned", "개정안·잠정합의": "proposed"}
 REVIEW_IDS = {"20260820-2", "20261001-1", "20261210-7", "20261211-4", "20261211-5"}
-OVERRIDE_IDS = {"20261209-2", "20261210-1", "20261210-3", "20261209-5"}
+CERTAINTY_OVERRIDE_IDS = {"20261209-2", "20261210-1", "20261210-3", "20261209-5"}
 GROUP_SLUGS = {"ag-banyan-tree-fire", "ag-seah-bestel-gunsan", "ag-spc-samlip-sihwa"}
+EXPECTED_KIND_DIST = {"시행일": 5, "적용일": 8, "신고·제출 마감일": 3, "개정안 목표일": 3}
+EXPECTED_CERTAINTY_DIST = {"confirmed": 14, "planned": 1, "proposed": 4}
+EXPECTED_CROSS = {
+    ("시행일", "confirmed"): 5,
+    ("적용일", "confirmed"): 6,
+    ("적용일", "planned"): 1,
+    ("적용일", "proposed"): 1,
+    ("신고·제출 마감일", "confirmed"): 3,
+    ("개정안 목표일", "proposed"): 3,
+}
 AS_OF = dt.date(2026, 12, 12)
 
 FAILS: list[str] = []
@@ -128,23 +150,23 @@ def main() -> int:
 
     if dryrun:
         check(list(new_b) == list(old_b), "1-3 브리핑 id·순서 원본과 동일")
+        check(list(new.keys()) == list(old.keys()), "1-3 최상위 키·순서 원본과 동일",
+              f"{list(new.keys())} != {list(old.keys())}")
     else:
         old_order = [i for i in new_b if i in old_b]
         check(old_order == list(old_b), "1-3 기존 브리핑 id·상대 순서 유지")
 
     key_order_ok = True
     bad_keys = []
-    legacy = [k for k in ("id", "date", "category", "status", "title", "summary", "core",
-                          "target", "action", "tags", "source", "top")]
     for bid, entry in new_b.items():
         if bid in old_b:
             base = [k for k in old_b[bid].keys() if k not in NEW_FIELD_ORDER]
         else:
-            base = [k for k in legacy if k in entry]
+            base = [k for k in ORIGINAL_FIELDS if k in entry]
         if list(entry.keys()) != base + NEW_FIELD_ORDER:
             key_order_ok = False
             bad_keys.append(bid)
-    check(key_order_ok, "1-3 키 구성 = 기존 필드(원 순서) + 신규 12필드(고정 순서), 그 외 키 없음",
+    check(key_order_ok, "1-3 키 구성 = 기존 필드(원 순서) + 신규 13필드(고정 순서), 그 외 키 없음",
           ",".join(bad_keys[:5]))
 
     diffs = []
@@ -156,7 +178,7 @@ def main() -> int:
         for k in ob:
             if canon(ob[k]) != canon(nb.get(k)):
                 diffs.append(f"{bid}.{k}")
-    check(not diffs, "1-4 기존 항목의 기존 필드 값 전수 동일(변경 0건)", ",".join(diffs[:8]))
+    check(not diffs, "1-4 기존 항목의 기존 12필드 값 전수 동일(변경 0건)", ",".join(diffs[:8]))
 
     same_sections = True
     for key in ("lessons", "ddays", "checklists", "hazardMaterials"):
@@ -189,15 +211,35 @@ def main() -> int:
         past = [f"{b['id']}:{b['effectiveFrom']}" for b in eff
                 if _safe_date(b["effectiveFrom"]) and _safe_date(b["effectiveFrom"]) < AS_OF]
         check(not past, "2-3 시행 예정 19건 모두 기준일(2026-12-12) 이후", ",".join(past[:5]))
-        kind_dist = {k: sum(1 for b in eff if b["effectiveKind"] == k) for k in sorted(KINDS)}
-        check(kind_dist == {"confirmed": 14, "planned": 1, "proposed": 4},
-              "2-4 effectiveKind 분포 confirmed 14 / planned 1 / proposed 4",
+
+        kind_dist = {k: sum(1 for b in eff if b["effectiveKind"] == k) for k in DATE_KINDS}
+        check(kind_dist == EXPECTED_KIND_DIST,
+              "2-4 effectiveKind 분포 시행일 5 / 적용일 8 / 신고·제출 마감일 3 / 개정안 목표일 3",
               json.dumps(kind_dist, ensure_ascii=False))
-        derived_diff = {b["id"] for b in eff if BASIS_TO_KIND[b["effectiveBasis"]] != b["effectiveKind"]}
-        check(derived_diff == OVERRIDE_IDS, "2-4 basis 파생과 다른 예외 4건이 문서화 목록과 일치",
-              ",".join(sorted(derived_diff)))
+        cert_dist = {k: sum(1 for b in eff if b["effectiveCertainty"] == k) for k in CERTAINTIES}
+        check(cert_dist == EXPECTED_CERTAINTY_DIST,
+              "2-4 effectiveCertainty 분포 confirmed 14 / planned 1 / proposed 4",
+              json.dumps(cert_dist, ensure_ascii=False))
+        overridden = {b["id"] for b in eff
+                      if BASIS_TO_CERTAINTY[b["effectiveBasis"]] != b["effectiveCertainty"]}
+        check(overridden == CERTAINTY_OVERRIDE_IDS,
+              "2-4 basis 파생과 다른 확정 예외 4건이 문서화 목록과 일치", ",".join(sorted(overridden)))
+        cross = {}
+        for b in eff:
+            key = (b["effectiveKind"], b["effectiveCertainty"])
+            cross[key] = cross.get(key, 0) + 1
+        check(cross == EXPECTED_CROSS, "2-4 19건 교차 분포(effectiveKind × effectiveCertainty) 일치",
+              json.dumps({f"{k[0]}×{k[1]}": v for k, v in cross.items()}, ensure_ascii=False))
+        bad_target = [b["id"] for b in eff
+                      if b["effectiveKind"] == "개정안 목표일" and b["effectiveCertainty"] != "proposed"]
+        check(not bad_target, "2-4 kind=개정안 목표일 은 certainty=proposed", ",".join(bad_target[:5]))
+
         staged = [b for b in new["briefings"] if b.get("effectiveStages")]
         check(len(staged) == 8, "2-5 effectiveStages 8건", str(len(staged)))
+        fix = new_b.get("20260327-1", {}).get("effectiveStages") or []
+        check(bool(fix) and fix[0].get("date") == "2026-07-01" and fix[0].get("note") == "고시 시행",
+              "2-5 20260327-1 첫 단계 note='고시 시행'(정정 반영)",
+              json.dumps(fix[:1], ensure_ascii=False))
         review = {b["id"] for b in new["briefings"] if b.get("needsReview")}
         check(review == REVIEW_IDS, "2-6 needsReview 5건(지정 id)", ",".join(sorted(review ^ REVIEW_IDS)))
         linked = [b for b in new["briefings"] if b.get("accidentId")]
@@ -244,20 +286,26 @@ def main() -> int:
                 if b.get(f) not in allowed]
     check(not bad_enum, "3-1 section·docType·stage enum", ",".join(bad_enum[:5]))
     bad_eb = [f"{b['id']}.{f}={b.get(f)!r}" for b in new["briefings"]
-              for f, allowed in (("effectiveKind", KINDS), ("effectiveBasis", BASES))
+              for f, allowed in (("effectiveKind", DATE_KINDS), ("effectiveCertainty", CERTAINTIES),
+                                 ("effectiveBasis", BASES))
               if b.get(f) is not None and b.get(f) not in allowed]
-    check(not bad_eb, "3-1 effectiveKind·effectiveBasis enum", ",".join(bad_eb[:5]))
+    check(not bad_eb, "3-1 effectiveKind·effectiveCertainty·effectiveBasis enum", ",".join(bad_eb[:5]))
     bad_pair = [b["id"] for b in new["briefings"]
-                if bool(b.get("effectiveFrom")) != bool(b.get("effectiveKind"))]
-    check(not bad_pair, "3-2 effectiveKind 는 effectiveFrom 과 1:1", ",".join(bad_pair[:5]))
+                if not (bool(b.get("effectiveFrom")) == bool(b.get("effectiveKind"))
+                        == bool(b.get("effectiveCertainty")))]
+    check(not bad_pair, "3-2 effectiveFrom ⇔ effectiveKind ⇔ effectiveCertainty 1:1", ",".join(bad_pair[:5]))
     bad_date = [b["id"] for b in new["briefings"] if b.get("effectiveFrom") and not _safe_date(b["effectiveFrom"])]
     check(not bad_date, "3-2 effectiveFrom 날짜 형식·실재", ",".join(bad_date[:5]))
     bad_prec = [b["id"] for b in new["briefings"] if b.get("effectivePrecision") not in (None, "day", "year")]
     check(not bad_prec, "3-2 effectivePrecision day|year", ",".join(bad_prec[:5]))
     bad_nullish = [b["id"] for b in new["briefings"]
                    if not b.get("effectiveFrom") and any(
-                       b.get(k) is not None for k in ("effectiveBasis", "effectivePrecision", "effectiveKind"))]
-    check(not bad_nullish, "3-2 날짜 없으면 basis·precision·kind 모두 null", ",".join(bad_nullish[:5]))
+                       b.get(k) is not None for k in ("effectiveBasis", "effectivePrecision",
+                                                      "effectiveKind", "effectiveCertainty"))]
+    check(not bad_nullish, "3-2 날짜 없으면 kind·certainty·basis·precision 모두 null", ",".join(bad_nullish[:5]))
+    bad_target = [b["id"] for b in new["briefings"]
+                  if b.get("effectiveKind") == "개정안 목표일" and b.get("effectiveCertainty") != "proposed"]
+    check(not bad_target, "3-2b kind=개정안 목표일 이면 certainty=proposed", ",".join(bad_target[:5]))
     bad_stage = []
     for b in new["briefings"]:
         stages = b.get("effectiveStages")
@@ -269,11 +317,11 @@ def main() -> int:
     check(not bad_stage, "3-3 effectiveStages 날짜 오름차순·형식", ",".join(bad_stage))
     acc = [(b["id"], b["accidentId"]) for b in new["briefings"] if b.get("accidentId")]
     bad_acc = [f"{i}:{a}" for i, a in acc
-               if not (isinstance(a, str) and __import__("re").fullmatch(r"ra-\d{8}-\d+", a) and a in ra_new)]
+               if not (isinstance(a, str) and re.fullmatch(r"ra-\d{8}-\d+", a) and a in ra_new)]
     check(not bad_acc, "3-3 accidentId 형식 + recentAccidents 참조 무결성", ",".join(bad_acc[:5]))
     bad_grp = [f"{b['id']}:{b['accidentGroupId']}" for b in new["briefings"] if b.get("accidentGroupId")
                and not (isinstance(b["accidentGroupId"], str)
-                        and __import__("re").fullmatch(r"ag-[a-z0-9\-]+", b["accidentGroupId"]))]
+                        and re.fullmatch(r"ag-[a-z0-9\-]+", b["accidentGroupId"]))]
     check(not bad_grp, "3-3 accidentGroupId ag-<slug>", ",".join(bad_grp[:5]))
     rel_all = [(b["id"], r) for b in new["briefings"] for r in (b.get("relatedBriefingIds") or [])]
     bad_rel = [f"{i}->{r}" for i, r in rel_all if r not in new_b]
@@ -287,7 +335,8 @@ def main() -> int:
     for f in FAILS:
         print("  FAIL " + f)
     result = {"mode": MODE, "checks": CHECKS, "failed": len(FAILS), "failures": FAILS,
-              "asOf": AS_OF.isoformat(), "candidate": args.candidate, "backup": args.backup}
+              "fields": len(NEW_FIELD_ORDER), "asOf": AS_OF.isoformat(),
+              "candidate": args.candidate, "backup": args.backup}
     if args.json_out:
         Path(args.json_out).write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return 0 if not FAILS else 1

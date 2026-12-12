@@ -21,14 +21,19 @@ new-items.json 형식 (배열, 항목 1개 이상):
     "source": {"label": "고용노동부 (2026-12-10)", "url": "https://..."},  // 선택
     "top": 1,                           // 선택, 1~5 이면 '핵심' 표시
 
-    // ── 스키마 v3 신규 12필드 (선택, 없으면 아래 '기본값 파생' 규칙으로 채운다) ──
+    // ── 스키마 v3 신규 13필드 (선택, 없으면 아래 '기본값 파생' 규칙으로 채운다) ──
     "section": "law",                   // law | accident | news
     "docType": "고시개정",               // 법령개정·고시개정·입법예고·행정예고·국회계류·규제개선추진·
                                         // 사고발생·사고후속·해외규제·일반뉴스
     "stage": "시행예정",                 // 시행·시행예정·입법예고·행정예고·국회·발의·심사·추진·점검·
                                         // 감독·마감·수사·조사·판결·해당없음
     "effectiveFrom": "2026-12-19",      // 원문에 날짜가 명시된 경우에만. **추측해서 넣지 말 것**
-    "effectiveKind": "confirmed",       // confirmed | planned | proposed
+    "effectiveKind": "시행일",           // 날짜의 종류: 시행일 | 적용일 | 신고·제출 마감일 | 개정안 목표일
+                                        // 시행일=규범 자체의 효력 발생일, 적용일=이미 시행 중인 규범의
+                                        // 특정 조항·대상에 의무가 적용되는 날, 신고·제출 마감일=신고·공시 기한,
+                                        // 개정안 목표일=확정 전 개정안·예고안이 밝힌 목표일
+                                        // (없으면 effectiveCertainty 에서 파생하되, 원문 대조 후 고칠 것)
+    "effectiveCertainty": "confirmed",  // 확정 여부: confirmed | planned | proposed
                                         // (없으면 effectiveBasis 에서 파생)
     "effectiveBasis": "법령·고시",       // 법령·고시 | 계획·가이드 | 개정안·잠정합의
     "effectivePrecision": "day",        // day | year ("2027년"처럼 연 단위만 명시된 경우 year)
@@ -53,10 +58,15 @@ id 는 YYYYMMDD-N 형식으로 자동 부여한다.
                   section=law 이면 시행, 아니면 해당없음
       needsReview: 위 파생이 하나라도 쓰였으면 true(확실하지 않으니 관리자 검토 목록으로), 아니면 입력값
   - `effectiveFrom` 은 **절대 파생하지 않는다**(없으면 null). 원문에 날짜가 없으면 비운다.
-  - `effectiveBasis` 없이 `effectiveFrom` 만 오면 basis=null, kind="proposed", needsReview=true 로 두고 경고한다
-    (확정으로 보여 주는 쪽의 위험이 더 크므로 '(안)' 표시 + 검토 필요 쪽으로 fail-safe).
-  - `effectiveKind` 없이 basis 가 오면 basis→kind 로 파생한다
+  - `effectiveBasis` 없이 `effectiveFrom` 만 오면 basis=null, certainty="proposed", kind="개정안 목표일",
+    needsReview=true 로 두고 경고한다(확정으로 보여 주는 쪽의 위험이 더 크므로 '(안)' 표시 + 검토 필요 쪽으로 fail-safe).
+  - `effectiveCertainty` 없이 basis 가 오면 basis→certainty 로 파생한다
     (법령·고시→confirmed, 계획·가이드→planned, 개정안·잠정합의→proposed).
+  - `effectiveKind`(날짜 종류) 없이 날짜가 오면 certainty 에서 임시 파생한다
+    (proposed→개정안 목표일, 그 밖에 계획·가이드→생략) 후 **needsReview=true** + 경고를 남긴다.
+    날짜 종류는 문장마다 달라 기계적으로 확정할 수 없으므로, 다음 실행 전에 원문을 보고 채운다.
+    (파생값: proposed→개정안 목표일, planned→적용일, confirmed→시행일)
+  - `kind="개정안 목표일"` 인데 certainty 가 proposed 가 아니면 오류로 막는다(확정된 목표일은 모순).
   - `effectivePrecision` 없으면 day. `needsReview` 없으면 false. `relatedBriefingIds` 없으면 [].
   - `accidentId` 는 형식(^ra-\\d{8}-\\d+$)과 recentAccidents 존재를 확인하고, 없으면 오류로 반영을 막는다
     (참조 무결성). `relatedBriefingIds` 도 존재하는 id 인지 확인한다.
@@ -81,8 +91,8 @@ REQUIRED = ["date", "category", "status", "title", "summary", "core", "action"]
 
 # ── 스키마 v3 ─────────────────────────────────────────────────────────
 NEW_FIELD_ORDER = [
-    "section", "docType", "stage", "effectiveFrom", "effectiveKind", "effectiveBasis",
-    "effectivePrecision", "effectiveStages", "needsReview", "accidentId",
+    "section", "docType", "stage", "effectiveFrom", "effectiveKind", "effectiveCertainty",
+    "effectiveBasis", "effectivePrecision", "effectiveStages", "needsReview", "accidentId",
     "accidentGroupId", "relatedBriefingIds",
 ]
 SECTIONS = {"law", "accident", "news"}
@@ -90,9 +100,12 @@ DOC_TYPES = {"법령개정", "고시개정", "입법예고", "행정예고", "�
              "사고발생", "사고후속", "해외규제", "일반뉴스"}
 STAGES = {"시행", "시행예정", "입법예고", "행정예고", "국회", "발의", "심사", "추진",
           "점검", "감독", "마감", "수사", "조사", "판결", "해당없음"}
-EFFECTIVE_KINDS = {"confirmed", "planned", "proposed"}
+EFFECTIVE_DATE_KINDS = {"시행일", "적용일", "신고·제출 마감일", "개정안 목표일"}
+EFFECTIVE_CERTAINTIES = {"confirmed", "planned", "proposed"}
 EFFECTIVE_BASES = {"법령·고시", "계획·가이드", "개정안·잠정합의"}
-BASIS_TO_KIND = {"법령·고시": "confirmed", "계획·가이드": "planned", "개정안·잠정합의": "proposed"}
+BASIS_TO_CERTAINTY = {"법령·고시": "confirmed", "계획·가이드": "planned", "개정안·잠정합의": "proposed"}
+# 날짜 종류 기본 파생(원문 미대조 상태의 임시값) — 파생하면 needsReview 를 켠다
+CERTAINTY_TO_DATE_KIND = {"proposed": "개정안 목표일", "planned": "적용일", "confirmed": "시행일"}
 SECTION_FROM_STATUS = {"사고": "accident", "판례": "accident", "조사": "accident",
                        "수사": "accident", "판결": "accident", "감독": "accident",
                        "시행": "law", "고시": "law"}
@@ -159,9 +172,16 @@ def validate(item: dict, idx: int, accident_ids: set[str], briefing_ids: set[str
         errors.append(f"[{idx}] docType 이 허용값이 아닙니다: {item.get('docType')!r}")
     if "stage" in item and item["stage"] not in STAGES:
         errors.append(f"[{idx}] stage 가 허용값이 아닙니다: {item.get('stage')!r}")
-    if "effectiveKind" in item and item["effectiveKind"] is not None and item["effectiveKind"] not in EFFECTIVE_KINDS:
-        errors.append(f"[{idx}] effectiveKind 는 {sorted(EFFECTIVE_KINDS)} 중 하나여야 합니다: "
+    if "effectiveKind" in item and item["effectiveKind"] is not None and item["effectiveKind"] not in EFFECTIVE_DATE_KINDS:
+        errors.append(f"[{idx}] effectiveKind(날짜 종류) 는 {sorted(EFFECTIVE_DATE_KINDS)} 중 하나여야 합니다: "
                       f"{item.get('effectiveKind')!r}")
+    if "effectiveCertainty" in item and item["effectiveCertainty"] is not None \
+            and item["effectiveCertainty"] not in EFFECTIVE_CERTAINTIES:
+        errors.append(f"[{idx}] effectiveCertainty 는 {sorted(EFFECTIVE_CERTAINTIES)} 중 하나여야 합니다: "
+                      f"{item.get('effectiveCertainty')!r}")
+    if item.get("effectiveKind") == "개정안 목표일" and item.get("effectiveCertainty") not in (None, "proposed"):
+        errors.append(f"[{idx}] effectiveKind='개정안 목표일' 은 확정 전 날짜이므로 effectiveCertainty='proposed' 여야 합니다: "
+                      f"{item.get('effectiveCertainty')!r}")
     if "effectiveBasis" in item and item["effectiveBasis"] is not None and item["effectiveBasis"] not in EFFECTIVE_BASES:
         errors.append(f"[{idx}] effectiveBasis 가 허용값이 아닙니다: {item.get('effectiveBasis')!r}")
     if "effectivePrecision" in item and item["effectivePrecision"] not in (None, "day", "year"):
@@ -169,8 +189,8 @@ def validate(item: dict, idx: int, accident_ids: set[str], briefing_ids: set[str
     if item.get("effectiveFrom") is not None and not _is_date(item["effectiveFrom"]):
         errors.append(f"[{idx}] effectiveFrom 은 YYYY-MM-DD 또는 null 이어야 합니다: {item.get('effectiveFrom')!r}")
     if item.get("effectiveFrom") is None and any(
-            item.get(k) is not None for k in ("effectiveBasis", "effectiveKind")):
-        errors.append(f"[{idx}] effectiveFrom 이 없으면 effectiveBasis·effectiveKind 도 비워야 합니다.")
+            item.get(k) is not None for k in ("effectiveBasis", "effectiveKind", "effectiveCertainty")):
+        errors.append(f"[{idx}] effectiveFrom 이 없으면 effectiveKind·effectiveCertainty·effectiveBasis 도 비워야 합니다.")
     if "effectiveStages" in item:
         stages = item["effectiveStages"]
         if stages is not None:
@@ -205,7 +225,7 @@ def validate(item: dict, idx: int, accident_ids: set[str], briefing_ids: set[str
 
 
 def derive_fields(item: dict, warnings: list[str], tag: str) -> dict:
-    """신규 12필드 기본값 파생. 반환값은 저장에 쓸 dict(고정 순서)."""
+    """신규 13필드 기본값 파생. 반환값은 저장에 쓸 dict(고정 순서)."""
     status = item["status"].strip()
     category = CATEGORY_ALIASES.get(item["category"], item["category"])
     effective_from = item.get("effectiveFrom") or None
@@ -245,26 +265,35 @@ def derive_fields(item: dict, warnings: list[str], tag: str) -> dict:
         warnings.append(f"{tag} stage 미지정 → '{stage}' 파생")
 
     basis = item.get("effectiveBasis") or None
+    certainty = item.get("effectiveCertainty") or None
     kind = item.get("effectiveKind") or None
     precision = item.get("effectivePrecision") or None
     needs_review = item.get("needsReview")
     if effective_from:
         if not basis:
             basis = None
-            kind = "proposed"
-            needs_review = True
-            warnings.append(f"{tag} effectiveFrom 은 있는데 effectiveBasis 가 없어 kind='proposed'·needsReview=true 로 두었습니다")
-        else:
+            certainty = "proposed"
             if not kind:
-                kind = BASIS_TO_KIND[basis]
-            if kind != BASIS_TO_KIND[basis]:
-                warnings.append(f"{tag} effectiveKind({kind})가 basis({basis}) 파생값({BASIS_TO_KIND[basis]})과 다릅니다 — 원문 근거 확인")
+                kind = "개정안 목표일"
+            needs_review = True
+            warnings.append(f"{tag} effectiveFrom 은 있는데 effectiveBasis 가 없어 certainty='proposed'·"
+                            f"kind='{kind}'·needsReview=true 로 두었습니다")
+        else:
+            if not certainty:
+                certainty = BASIS_TO_CERTAINTY[basis]
+            if certainty != BASIS_TO_CERTAINTY[basis]:
+                warnings.append(f"{tag} effectiveCertainty({certainty})가 basis({basis}) 파생값"
+                                f"({BASIS_TO_CERTAINTY[basis]})과 다릅니다 — 원문 근거 확인")
+        if not kind:
+            kind = CERTAINTY_TO_DATE_KIND.get(certainty, "시행일")
+            needs_review = True
+            warnings.append(f"{tag} effectiveKind(날짜 종류) 미지정 → '{kind}' 로 두었습니다 — 원문 대조 후 확정하세요")
         precision = precision or "day"
-        # kind 가 명시됐는데 basis 파생과 다르면 근거 확인 대상이므로 검토 표시(입력값이 false 여도)
-        if basis and kind != BASIS_TO_KIND[basis] and needs_review is None:
+        # certainty 가 명시됐는데 basis 파생과 다르면 근거 확인 대상이므로 검토 표시(입력값이 false 여도)
+        if basis and certainty != BASIS_TO_CERTAINTY[basis] and needs_review is None:
             needs_review = True
     else:
-        basis = kind = precision = None
+        basis = certainty = kind = precision = None
     if needs_review is None:
         needs_review = bool(derived)
 
@@ -274,6 +303,7 @@ def derive_fields(item: dict, warnings: list[str], tag: str) -> dict:
         "stage": stage,
         "effectiveFrom": effective_from,
         "effectiveKind": kind,
+        "effectiveCertainty": certainty,
         "effectiveBasis": basis,
         "effectivePrecision": precision,
         "effectiveStages": item.get("effectiveStages") or None,
@@ -362,7 +392,7 @@ def main() -> int:
             }
         if isinstance(item.get("top"), int):
             entry["top"] = item["top"]
-        # v3 신규 12필드 — 원본 필드 뒤에 고정 순서로 덧붙인다
+        # v3 신규 13필드 — 원본 필드 뒤에 고정 순서로 덧붙인다
         v3 = derive_fields(item, warnings, tag=f"[{entry['id']}]")
         for field in NEW_FIELD_ORDER:
             entry[field] = v3[field]
@@ -394,7 +424,7 @@ def main() -> int:
     for e in added:
         eff = ""
         if e.get("effectiveFrom"):
-            eff = f"  시행 {e['effectiveFrom']}({e['effectiveKind']})"
+            eff = f"  시행 {e['effectiveFrom']}({e['effectiveKind']}·{e['effectiveCertainty']})"
         print(f"  + {e['id']}  {e['date']}  [{e['category']}·{e['section']}/{e['docType']}/{e['stage']}]  "
               f"{e['title']}{eff}" + ("  ⚠검토" if e.get("needsReview") else ""))
     for t in skipped:
