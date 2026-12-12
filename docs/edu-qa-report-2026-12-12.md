@@ -4,11 +4,11 @@ PR #7(`fix/edu-official-symbols-qa`) 검증 리포트입니다. 이 문서는 `s
 
 | 항목 | 값 |
 |---|---|
-| 생성 시각 | 2026-12-12 23:58:07 KST |
+| 생성 시각 | 2026-12-13 00:37:49 KST |
 | 점검 항목 | 20 |
 | PASS / WARN / FAIL | 20 / 0 / 0 |
 | 판정 | 통과 (FAIL 0) |
-| 소요 | 1.6초 |
+| 소요 | 1.5초 |
 | 실행 명령 | `python3 scripts/verify_edu_symbols_qa.py --write-report docs/edu-qa-report-2026-12-12.md` |
 | 환경 | Python 3.12.16 · Linux · 표준 라이브러리만 사용 |
 
@@ -25,10 +25,10 @@ PR #7(`fix/edu-official-symbols-qa`) 검증 리포트입니다. 이 문서는 `s
 | PASS | 조문 카드 순서(제110→111→114→115) | 조문 카드 5곳 모두 오름차순: data/edu/common.json 110→111→114→115 / data/edu/pro/cert-law1.json 110→111→114→125 / data/edu/pro/pro-chem.json 110→111→114→115 / data/edu/pro/regular-supervisor.json 110→111→114→115 / data/edu/pro/regular-worker.json 110→111→114→115 |
 | PASS | GHS 9대 그림문자 | GHS01~GHS09 표기 확인 |
 | PASS | GHS 도해 각주 조문 구분 | 각주에 제공 §111 / 게시·비치·교육 §114 명시 |
-| PASS | 캐시 버스팅(스크립트) | edu.html 3개 스크립트 모두 v=20261212-cc0-v2 |
+| PASS | 캐시 버스팅(스크립트) | edu.html 3개 스크립트 모두 v=20261212-cc0-v3 |
 | PASS | 캐시 버스팅(사진) | ASSET_V=20261212-cc0-v2 · assetUrl() 적용 6곳 |
 | PASS | PPTX 법령 슬라이드 | 조문 4개는 2×2 배치(all.length === 4), 3개일 때만 slice(0, 3) 적용 |
-| PASS | 증거물 파일 | docs/qa-evidence-2026-12-12 26개 모두 존재·비어 있지 않음 (20.7MB) |
+| PASS | 증거물 파일 | docs/qa-evidence-2026-12-12 26개 모두 존재·비어 있지 않음 (21.6MB) |
 | PASS | 전폭 표 렌더 증거 | 2장: pptx_slide08_wide_table_msds5_20261212-cc0.png 1600x901, pptx_slide16_ox_table_20261212-cc0.png 1600x901 |
 | PASS | 표 쪽 나눔(9행 이상) | table10rows_20261212-cc0.pptx — 10행이 2장(slide9, slide10)으로 나뉘어 모두 출력, (계속) 표기 1곳 |
 | PASS | PPTX 조문 순서(좌표 기준) | 조문 카드 슬라이드 2곳의 좌표 순서가 모두 오름차순: regular-worker slide4: 110→111→114→115 / cert-law1 slide4: 110→111→114→125 |
@@ -52,7 +52,7 @@ PR #7(`fix/edu-official-symbols-qa`) 검증 리포트입니다. 이 문서는 `s
 | 제목에 §번호가 있는 슬라이드 | 22개 |
 | 현장 사진 참조 | 58개 |
 | 폭발성 사진 GHS02 캡션 | -개 |
-| 스크립트 버전 | 20261212-cc0-v2, 20261212-cc0-v2, 20261212-cc0-v2 |
+| 스크립트 버전 | 20261212-cc0-v3, 20261212-cc0-v3, 20261212-cc0-v3 |
 | ASSET_V / assetUrl() | 20261212-cc0-v2 / 6곳 |
 | PPTX 슬라이드 | regular-worker 17장, cert-law1 17장 |
 | PPTX 슬라이드 텍스트 | 964개 |
@@ -92,7 +92,7 @@ PR #7(`fix/edu-official-symbols-qa`) 검증 리포트입니다. 이 문서는 `s
 | `docs/qa-evidence-2026-12-12/regular-worker_L8_20261212-cc0.pptx` | 1,758,551 B | `e784a66844a21f88d95e8c69064d6ba3d322b79cfb053f50fc3a89597b36811c` |
 | `docs/qa-evidence-2026-12-12/cert-law1_L4_20261212-cc0.pptx` | 1,135,362 B | `fe129b009c75c25d128574cc75f438c8d8df57184f232fb949ffb492f6f4d43d` |
 | `docs/qa-evidence-2026-12-12/table10rows_20261212-cc0.pptx` | 2,046,400 B | `00dcaa0f287f36498229e9a1bf100fc3be30190cf1538676e1e6c8ac45bfe877` |
-| `docs/qa-evidence-2026-12-12/crane_L9_20261212-cc0.pptx` | 2,056,130 B | `9dd9a5d3a82568bb5568ba110b0dfab5f6ea1807519467f00d5a57b8798c8223` |
+| `docs/qa-evidence-2026-12-12/crane_L9_20261212-cc0.pptx` | 2,056,451 B | `57c2042936b3b15649b83d3c603dc0a7e6be9c3ee82d16f0bc0a648921a1b45f` |
 | `docs/qa-evidence-2026-12-12/pptx_slide09_20261212-cc0.png` | 168,548 B | `d9497ee712cb73ad2e9ae70911d0f40069820010b0576efedd969fd4d926db15` |
 | `docs/qa-evidence-2026-12-12/pptx_embedded_ghs_20261212-cc0.png` | 130,699 B | `013d0d5ea095572c973a825fcaafbad3456a240593cf75ab16b5d806bed29b25` |
 | `docs/qa-evidence-2026-12-12/pptx_slide04_law4cards_20261212-cc0.png` | 183,150 B | `a885f8d0be853eb29dc309580f21eefe4ed60b74d6e71777d34bc0de9e968fd2` |
@@ -100,21 +100,21 @@ PR #7(`fix/edu-official-symbols-qa`) 검증 리포트입니다. 이 문서는 `s
 | `docs/qa-evidence-2026-12-12/pptx_slide06_scene_regular-worker_20261212-cc0.png` | 605,976 B | `c3a7b80f43115d6469c426c7f6cdf694a59d9465314fe64eb4532f7df41cce8e` |
 | `docs/qa-evidence-2026-12-12/pptx_slide08_wide_table_msds5_20261212-cc0.png` | 92,732 B | `da88771778acb862acff6f6e531a4ad896ae4b6b39fcaca2d9dd0c81d7d7153a` |
 | `docs/qa-evidence-2026-12-12/pptx_slide16_ox_table_20261212-cc0.png` | 135,079 B | `0ab105e5ab994b3410dddf8026f0a5392b50aedc750e5d7db0dbca7bddf7fc95` |
-| `docs/qa-evidence-2026-12-12/pptx_scene_crane_L9_20261212-cc0.png` | 921,865 B | `ca66351db2d97d6cedc2e7ad28e49200fb5c74735c08af9a4ed484e085e2a779` |
+| `docs/qa-evidence-2026-12-12/pptx_scene_crane_L9_20261212-cc0.png` | 930,364 B | `500bed80b5aaf28348ae33248a6def866e822e3e3a007effc0fc88a8a5258ba5` |
 | `docs/qa-evidence-2026-12-12/pptx_table10rows_p1_20261212-cc0.png` | 90,273 B | `06c8c47eaeed119bc93b22adcae64330854bb42d79c8533f8285e8749d60b8ef` |
 | `docs/qa-evidence-2026-12-12/pptx_table10rows_p2_20261212-cc0.png` | 77,576 B | `0522e0828a39d30edae4d761114bb81401071ccc749c95758b402fc975e8dea4` |
 | `docs/qa-evidence-2026-12-12/rw_l8_s2_law_20261212-cc0.png` | 454,978 B | `e737d1540a87f8082d0cfdf68946618880ae667ec7385d79bfd8f0c8bee6ce10` |
-| `docs/qa-evidence-2026-12-12/web_scene_confined-space_20261212-cc0.png` | 1,344,750 B | `5c2ac4c92e9001480d4f2d210e6e0e0c3d3644a2a92063593ffd723300318d34` |
-| `docs/qa-evidence-2026-12-12/web_scene_loading-machine_20261212-cc0.png` | 1,053,753 B | `969203b12a65215f65b8471b5c60f900a301881a154d46eb130bb39ff7835642` |
-| `docs/qa-evidence-2026-12-12/web_scene_hopper-silo_20261212-cc0.png` | 1,182,237 B | `76fa3c385cc37211e40c2d0c49f30af6722213e66e06adc956539edd068d21da` |
-| `docs/qa-evidence-2026-12-12/web_scene_hazardous-substance_20261212-cc0.png` | 957,840 B | `342d70acfbae9dccb97caf5b26cacf9829d22156c7d392b8e2d7e3d84560ae87` |
-| `docs/qa-evidence-2026-12-12/web_scene_explosive-substances_20261212-cc0.png` | 680,083 B | `47c1d8b7f035642d18168802ae21032477ce8ad7d84992efb013574a23ad8463` |
-| `docs/qa-evidence-2026-12-12/web_scene_tower-crane-erect_20261212-cc0.png` | 802,167 B | `06debbe3b73e142da431d81b9fc1b7fabb0ed9b4199e0446ae4fe5da239afa79` |
-| `docs/qa-evidence-2026-12-12/web_scene_wood-structure_20261212-cc0.png` | 1,188,210 B | `449a4865394f758754559b2aafdf446d8b7206467da12b32cee18dc69b686b8d` |
-| `docs/qa-evidence-2026-12-12/web_scene_crane_20261212-cc0.png` | 1,712,155 B | `6d20e648745363f6ccdda1db3da420dd276b4b033accd337c5d5ce012c0464fd` |
-| `docs/qa-evidence-2026-12-12/web_scene_ship-cargo_20261212-cc0.png` | 1,053,753 B | `969203b12a65215f65b8471b5c60f900a301881a154d46eb130bb39ff7835642` |
-| `docs/qa-evidence-2026-12-12/web_scene_log-yard_20261212-cc0.png` | 1,689,065 B | `d4aba8ca6069f375f52dd257fbcfa1ffd0515da5f594bf9faee890c8f7d7d2c2` |
-| `docs/qa-evidence-2026-12-12/README.md` | 5,753 B | `9c266c482abb24586351c856b1ba910278ee9eabcb171310875d525b58d62973` |
+| `docs/qa-evidence-2026-12-12/web_scene_confined-space_20261212-cc0.png` | 1,362,310 B | `15229419cad01128d425e0d9590dbd6dafd491bc5ce8af37a9c40ae61deaed40` |
+| `docs/qa-evidence-2026-12-12/web_scene_loading-machine_20261212-cc0.png` | 1,237,104 B | `38a6aef477b4dbae22da319e188674aa1ab1d5f875808858adcfdd2160485726` |
+| `docs/qa-evidence-2026-12-12/web_scene_hopper-silo_20261212-cc0.png` | 1,256,662 B | `10fa6753a605d2aeab7e305e54b627f224db79a44cc345e0ace8f11409c317f5` |
+| `docs/qa-evidence-2026-12-12/web_scene_hazardous-substance_20261212-cc0.png` | 950,143 B | `18fe24452fcc5a018003a361ab9d275866a99c0074016a311de600c33b0ac1c6` |
+| `docs/qa-evidence-2026-12-12/web_scene_explosive-substances_20261212-cc0.png` | 754,967 B | `cc48e74bc0e9379b7a4193b0700b5919483246d495f022b7b52395f1f4d60b1a` |
+| `docs/qa-evidence-2026-12-12/web_scene_tower-crane-erect_20261212-cc0.png` | 810,893 B | `b6b4acca5330ee885a2ab1c76310334d711399d77b9bcc1e60a3ad73b0081d44` |
+| `docs/qa-evidence-2026-12-12/web_scene_wood-structure_20261212-cc0.png` | 1,208,339 B | `f46a7ceaefbbd63b31dae7bc4d800c713fa1a455690727a206937348e80a45a6` |
+| `docs/qa-evidence-2026-12-12/web_scene_crane_20261212-cc0.png` | 1,977,363 B | `10cf673a74b7e82a7790a959054f71c0d3aa8dff1fd9fb8c24a2bcfb99c9486d` |
+| `docs/qa-evidence-2026-12-12/web_scene_ship-cargo_20261212-cc0.png` | 1,237,494 B | `8d1dc5dab351bc3f8c3c097ca25f6009eb54f1ddbe0d02ceb7029a3bf46dd490` |
+| `docs/qa-evidence-2026-12-12/web_scene_log-yard_20261212-cc0.png` | 1,830,597 B | `91f4f663ca5f01a73aa923bf5d98ed99d8f685030eb9b175081e2d549040995a` |
+| `docs/qa-evidence-2026-12-12/README.md` | 7,116 B | `9fd8403d41160087039f880823bd5e4704b64195affdbd2b57b645518ee4ef40` |
 
 ## 점검 규칙
 
