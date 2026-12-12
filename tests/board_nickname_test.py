@@ -42,6 +42,11 @@ Playwright route 로 가로채 응답을 흉내 낸다(운영 DB·라이브 사�
      E3 확인 중에 입력하던 제목·본문·닉네임·소속이 보존된다
      E4 역할 확정 후 실제 글 등록 요청이 나간다
   F. 승인 대기(pending) 회원은 그대로 '가입 승인 대기' 안내
+  G. 사진 첨부 권한은 canWrite() 기준
+     G1 승인 대기(pending)  : 사진 선택·버튼 비활성 + 승인 안내 / 파일이 들어와도 업로드 0건
+     G2 정지(suspended)     : 사진 선택·버튼 비활성 + 정지 안내 / 파일이 들어와도 업로드 0건
+     G3 권한 확인 중(!roleReady): 사진 선택·버튼 비활성 + '권한 확인' 안내 → 확정 후 활성화
+     G4 승인된 회원(member) : 사진 선택·버튼 활성 + 실제 업로드 1건·미리보기 1장
 """
 import json
 import os
@@ -74,6 +79,7 @@ POST = {
 
 flags = {"fail_free_post": False, "fail_comment": False, "hold_role": False, "role": "super_admin"}
 captured = []          # 가로챈 쓰기 요청(insert·rpc) 기록
+storage_calls = []     # 가로챈 Storage 업로드(board-images) 기록
 pending_refresh = []   # 세션 갱신 요청을 일부러 붙잡아 두는 곳(세션 로딩 지연 시험)
 pending_role = []      # 회원 등급 RPC 응답을 붙잡아 두는 곳(역할 로딩 지연 시험)
 results = []
@@ -114,6 +120,12 @@ def handle(route):
                                "app_metadata": {"provider": "kakao"}})
         else:
             json_route(route, {})
+        return
+
+    if "/storage/v1/object/" in url:
+        # board-images 업로드 가로채기(실제 저장소에는 아무것도 올리지 않는다)
+        storage_calls.append({"method": method, "url": url})
+        json_route(route, {"Key": "board-images/test.png", "Id": "test-object"})
         return
 
     if "/rest/v1/rpc/" in url:
@@ -229,6 +241,32 @@ def boot_guest(page):
     page.goto(f"http://127.0.0.1:{PORT}/index.html#board", wait_until="domcontentloaded")
     page.wait_for_function("() => window.HB && HB.sessionReady()", timeout=20000)
     page.wait_for_timeout(600)
+
+
+def photo_state(page):
+    return page.evaluate("""() => ({
+        input: document.getElementById('wImages').disabled,
+        btn: document.getElementById('wPickBtn').disabled,
+        hintHidden: document.getElementById('wImageHint').classList.contains('hidden'),
+        hint: document.getElementById('wImageHint').textContent,
+        previews: document.querySelectorAll('#wImagePreview > div').length
+    })""")
+
+
+def pick_file(page, name="photo.png"):
+    """비활성 입력이라도 파일이 들어온 상황을 만들어 onImagesPicked 를 직접 깨운다."""
+    page.evaluate("""(name) => {
+        const inp = document.getElementById('wImages');
+        const dt = new DataTransfer();
+        dt.items.add(new File([new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])], name, {type: 'image/png'}));
+        inp.files = dt.files;
+        inp.dispatchEvent(new Event('change', {bubbles: true}));
+    }""", name)
+
+
+def toast_text(page):
+    el = page.query_selector("#toastContainer")
+    return el.inner_text() if el else ""
 
 
 def main():
@@ -620,6 +658,132 @@ def main():
         check("F2 승인 대기 회원은 제출 버튼 비활성화", f2["submit"] is True, f2["submit"])
         check("F2 승인 대기 안내가 그대로 표시", "가입 승인 대기" in f2["hint"], f2["hint"])
         ctxf.close()
+
+        # ================= G. 사진 첨부 권한은 canWrite() 기준 =================
+        print("\n■ G. 사진 첨부는 승인된 회원(canWrite()===true)만")
+        flags["hold_role"] = False
+
+        # ---- G1 승인 대기(pending) ----
+        flags["role"] = "pending"
+        ctxg = browser.new_context()
+        ctxg.route("**/*", handle)
+        ctxg.add_init_script(session_js())
+        pg = ctxg.new_page()
+        pg.goto(f"http://127.0.0.1:{PORT}/index.html#board", wait_until="domcontentloaded")
+        pg.wait_for_function("() => window.HB && HB.sessionReady() && HB.roleReady()", timeout=20000)
+        pg.wait_for_timeout(500)
+        pg.evaluate("() => HB.openWrite('qna')")
+        pg.wait_for_timeout(400)
+        g1 = photo_state(pg)
+        check("G1 승인 대기 회원 canWrite()는 false", pg.evaluate("() => HB.canWrite()") is False,
+              pg.evaluate("() => HB.role()"))
+        check("G1 승인 대기 회원 사진 입력 비활성화", g1["input"] is True, g1)
+        check("G1 승인 대기 회원 사진 선택 버튼 비활성화", g1["btn"] is True, g1)
+        check("G1 승인 대기 사유 안내 표시", (not g1["hintHidden"]) and "가입 승인 대기" in g1["hint"], g1["hint"])
+
+        storage_calls.clear()
+        pg.evaluate("() => HB.pickImages()")
+        pg.wait_for_timeout(300)
+        tg1 = toast_text(pg)
+        check("G1 승인 대기 회원이 사진 선택을 눌러도 안내만", "승인" in tg1, tg1)
+        pick_file(pg, "pending.png")
+        pg.wait_for_timeout(900)
+        check("G1 승인 대기 회원 파일이 들어와도 업로드 요청 0건", len(storage_calls) == 0, storage_calls)
+        check("G1 승인 대기 회원 미리보기 0장", photo_state(pg)["previews"] == 0, photo_state(pg))
+        ctxg.close()
+
+        # ---- G2 정지(suspended) ----
+        flags["role"] = "suspended"
+        ctxs = browser.new_context()
+        ctxs.route("**/*", handle)
+        ctxs.add_init_script(session_js())
+        ps = ctxs.new_page()
+        ps.goto(f"http://127.0.0.1:{PORT}/index.html#board", wait_until="domcontentloaded")
+        ps.wait_for_function("() => window.HB && HB.sessionReady() && HB.roleReady()", timeout=20000)
+        ps.wait_for_timeout(500)
+        ps.evaluate("() => HB.openWrite('qna')")
+        ps.wait_for_timeout(400)
+        g2 = photo_state(ps)
+        check("G2 정지 회원 canWrite()는 false", ps.evaluate("() => HB.canWrite()") is False,
+              ps.evaluate("() => HB.role()"))
+        check("G2 정지 회원 사진 입력 비활성화", g2["input"] is True, g2)
+        check("G2 정지 회원 사진 선택 버튼 비활성화", g2["btn"] is True, g2)
+        check("G2 정지 사유 안내 표시", (not g2["hintHidden"]) and "정지" in g2["hint"], g2["hint"])
+
+        storage_calls.clear()
+        ps.evaluate("() => HB.pickImages()")
+        ps.wait_for_timeout(300)
+        tg2 = toast_text(ps)
+        check("G2 정지 회원이 사진 선택을 눌러도 안내만", "정지" in tg2, tg2)
+        pick_file(ps, "suspended.png")
+        ps.wait_for_timeout(900)
+        check("G2 정지 회원 파일이 들어와도 업로드 요청 0건", len(storage_calls) == 0, storage_calls)
+        check("G2 정지 회원 미리보기 0장", photo_state(ps)["previews"] == 0, photo_state(ps))
+        ctxs.close()
+
+        # ---- G3 권한 확인 중(!roleReady) ----
+        flags["role"] = "member"
+        flags["hold_role"] = True
+        pending_role.clear()
+        ctxr = browser.new_context()
+        ctxr.route("**/*", handle)
+        ctxr.add_init_script(session_js())
+        pr = ctxr.new_page()
+        pr.goto(f"http://127.0.0.1:{PORT}/index.html#board", wait_until="domcontentloaded")
+        pr.wait_for_function("() => window.HB && HB.sessionReady() === true", timeout=20000)
+        pr.wait_for_function("() => HB.roleReady() === false", timeout=6000)
+        pr.evaluate("() => HB.openWrite('qna')")
+        pr.wait_for_timeout(400)
+        g3 = photo_state(pr)
+        check("G3 권한 확인 중 roleReady=false", pr.evaluate("() => HB.roleReady()") is False, g3)
+        check("G3 권한 확인 중 사진 입력 비활성화", g3["input"] is True, g3)
+        check("G3 권한 확인 중 사진 선택 버튼 비활성화", g3["btn"] is True, g3)
+        check("G3 권한 확인 중 사유 안내 표시",
+              (not g3["hintHidden"]) and "권한 확인" in g3["hint"] and "가입 승인 대기" not in g3["hint"],
+              g3["hint"])
+
+        storage_calls.clear()
+        pick_file(pr, "loading.png")
+        pr.wait_for_timeout(900)
+        check("G3 권한 확인 중 파일이 들어와도 업로드 요청 0건", len(storage_calls) == 0, storage_calls)
+
+        release_role("member")
+        check("G3 역할 확정 도달", wait_role_ready(pr, "member"), pr.evaluate("() => HB.role()"))
+        pr.wait_for_timeout(400)
+        g3b = photo_state(pr)
+        check("G3 역할 확정 후 사진 입력 활성화", g3b["input"] is False, g3b)
+        check("G3 역할 확정 후 사진 선택 버튼 활성화", g3b["btn"] is False, g3b)
+        check("G3 역할 확정 후 안내 사라짐", g3b["hintHidden"] is True, g3b)
+        ctxr.close()
+
+        # ---- G4 승인된 회원(member) — 실제 업로드까지 ----
+        flags["hold_role"] = False
+        flags["role"] = "member"
+        ctxm = browser.new_context()
+        ctxm.route("**/*", handle)
+        ctxm.add_init_script(session_js())
+        pm = ctxm.new_page()
+        pm.goto(f"http://127.0.0.1:{PORT}/index.html#board", wait_until="domcontentloaded")
+        pm.wait_for_function("() => window.HB && HB.sessionReady() && HB.roleReady()", timeout=20000)
+        pm.wait_for_timeout(500)
+        pm.evaluate("() => HB.openWrite('qna')")
+        pm.wait_for_timeout(400)
+        g4 = photo_state(pm)
+        check("G4 승인된 회원 canWrite()는 true", pm.evaluate("() => HB.canWrite()") is True,
+              pm.evaluate("() => HB.role()"))
+        check("G4 승인된 회원 사진 입력 활성화", g4["input"] is False, g4)
+        check("G4 승인된 회원 사진 선택 버튼 활성화", g4["btn"] is False, g4)
+        check("G4 승인된 회원은 안내 숨김", g4["hintHidden"] is True, g4)
+
+        storage_calls.clear()
+        pick_file(pm, "member.png")
+        pm.wait_for_timeout(1200)
+        uploads = [c for c in storage_calls if c["method"] == "POST"]
+        check("G4 승인된 회원 파일 선택 시 업로드 요청 1건", len(uploads) == 1, storage_calls)
+        check("G4 업로드는 board-images 버킷으로",
+              bool(uploads) and "board-images" in uploads[0]["url"], storage_calls)
+        check("G4 업로드 후 미리보기 1장", photo_state(pm)["previews"] == 1, photo_state(pm))
+        ctxm.close()
 
         browser.close()
 
