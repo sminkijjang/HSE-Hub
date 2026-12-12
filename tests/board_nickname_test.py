@@ -29,6 +29,19 @@ Playwright route 로 가로채 응답을 흉내 낸다(운영 DB·라이브 사�
      C4 등록(INSERT/RPC) 실패 시 닉네임을 저장하지 않는다
      C5 등록 성공 뒤에만 새 키에 저장한다
      C6 비회원은 사진 첨부 입력이 비활성화되고 로그인 안내가 먼저 보인다
+  D. 역할(회원 등급) 조회가 끝나기 전 — 글 상세·댓글 폼
+     D0 역할 응답을 붙잡아 둔 동안 roleReady=false
+     D1 댓글 폼이 '회원 권한 확인 중'으로 표시되고 '가입 승인 대기'가 아니다 / 등록 버튼 비활성화
+     D2 역할 확정(정회원) 후 등록 버튼 활성화·확인 안내 사라짐
+     D3 확인 중에 입력하던 닉네임·댓글 초안이 보존된다
+     D4 같은 계정 재확인 중에도 초안이 유지되고 버튼은 잠기지 않는다
+     D5 역할 확정 후 실제 댓글 등록 요청이 나간다
+  E. 역할 조회가 끝나기 전 — 글쓰기 모달
+     E1 '회원 권한 확인 중' 안내 + 제출 버튼 비활성화('가입 승인 대기' 아님)
+     E2 역할 확정 후 제출·사진 첨부 활성화, 권한 안내 사라짐
+     E3 확인 중에 입력하던 제목·본문·닉네임·소속이 보존된다
+     E4 역할 확정 후 실제 글 등록 요청이 나간다
+  F. 승인 대기(pending) 회원은 그대로 '가입 승인 대기' 안내
 """
 import json
 import os
@@ -59,9 +72,10 @@ POST = {
     "comment_count": 0, "image_urls": [],
 }
 
-flags = {"fail_free_post": False, "fail_comment": False}
+flags = {"fail_free_post": False, "fail_comment": False, "hold_role": False, "role": "super_admin"}
 captured = []          # 가로챈 쓰기 요청(insert·rpc) 기록
 pending_refresh = []   # 세션 갱신 요청을 일부러 붙잡아 두는 곳(세션 로딩 지연 시험)
+pending_role = []      # 회원 등급 RPC 응답을 붙잡아 두는 곳(역할 로딩 지연 시험)
 results = []
 
 
@@ -110,9 +124,13 @@ def handle(route):
         elif name == "create_hse_free_comment" and flags["fail_comment"]:
             json_route(route, {"code": "P0001", "message": "테스트: 등록 실패"}, status=400)
         elif name == "sync_my_member_profile":
-            json_route(route, {"role": "super_admin"})
+            if flags["hold_role"]:
+                # 역할 조회가 끝나기 전 화면을 보기 위해 응답을 붙잡아 둔다
+                pending_role.append(route)
+                return
+            json_route(route, {"role": flags["role"]})
         elif name == "hse_my_role":
-            json_route(route, "super_admin")
+            json_route(route, flags["role"])
         elif name == "hse_is_admin":
             json_route(route, True)
         elif name == "increment_hse_post_views":
@@ -185,6 +203,26 @@ def boot_logged_in(page):
     page.goto(f"http://127.0.0.1:{PORT}/index.html#board", wait_until="domcontentloaded")
     page.wait_for_function("() => window.HB && HB.sessionReady()", timeout=20000)
     page.wait_for_timeout(1000)
+
+
+def release_role(role="member"):
+    """붙잡아 둔 회원 등급 요청을 모두 응답한다."""
+    for r in pending_role:
+        json_route(r, {"role": role})
+    pending_role.clear()
+
+
+def wait_role_ready(page, role="member", timeout_ms=12000):
+    """등급이 확정될 때까지 기다린다. 늦게 도착한 등급 요청이 있으면 함께 풀어 준다."""
+    import time
+    end = time.time() + timeout_ms / 1000.0
+    while time.time() < end:
+        if page.evaluate("() => !!(window.HB && HB.roleReady())"):
+            return True
+        if pending_role:
+            release_role(role)
+        page.wait_for_timeout(100)
+    return page.evaluate("() => !!(window.HB && HB.roleReady())")
 
 
 def boot_guest(page):
@@ -428,6 +466,160 @@ def main():
         cok = page2.evaluate("() => localStorage.getItem('%s')" % NICK_KEY)
         check("C5 댓글 등록 성공 뒤에 저장", cok == "댓글닉", f"got={cok!r}")
         ctx2.close()
+
+        # ================= D. 역할 조회 중 — 글 상세·댓글 폼 =================
+        print("\n■ D. 세션은 확인됐지만 역할 조회가 끝나기 전 (댓글 폼)")
+        flags["role"] = "member"
+        flags["hold_role"] = True
+        pending_role.clear()
+        ctxd = browser.new_context()
+        ctxd.route("**/*", handle)
+        ctxd.add_init_script(session_js())
+        pd = ctxd.new_page()
+        pd.goto(f"http://127.0.0.1:{PORT}/index.html#board", wait_until="domcontentloaded")
+        pd.wait_for_function("() => window.HB && HB.sessionReady() === true", timeout=20000)
+        pd.wait_for_function("() => HB.roleReady() === false", timeout=6000)
+        d0 = pd.evaluate("() => ({ready: HB.roleReady(), loading: HB.roleLoading(), role: HB.role()})")
+        check("D0 역할 응답을 붙잡아 둔 동안 roleReady=false", d0["ready"] is False and d0["role"] is None, d0)
+
+        pd.evaluate("(id) => HB.openPost(id)", POST_ID)
+        pd.wait_for_timeout(500)
+        dform = pd.inner_text("#bdCommentForm")
+        dnotice = pd.text_content("#boardRoleNotice") or ""
+        dsub = pd.evaluate("() => { const b = document.getElementById('bcSubmit'); return b ? b.disabled : null; }")
+        check("D1 역할 확인 중 댓글 폼이 '회원 권한 확인 중'으로 표시", "회원 권한 확인 중" in dform, dform)
+        check("D1 역할 확인 중에는 '가입 승인 대기'를 표시하지 않음", "가입 승인 대기" not in dform, dform)
+        check("D1 역할 확인 중 댓글 등록 버튼 비활성화", dsub is True, dsub)
+        check("D1 상단 안내도 '회원 권한 확인 중'", "회원 권한 확인 중" in dnotice, dnotice)
+
+        pd.fill("#bcName", "대기중별명")
+        pd.fill("#bcContent", "권한 확인 중에 쓴 댓글")
+        release_role("member")
+        check("D2 역할 확정 도달", wait_role_ready(pd, "member"), pd.evaluate("() => HB.role()"))
+        pd.wait_for_timeout(300)
+        d2 = pd.evaluate("""() => ({
+            name: document.getElementById('bcName') ? document.getElementById('bcName').value : null,
+            content: document.getElementById('bcContent') ? document.getElementById('bcContent').value : null,
+            disabled: document.getElementById('bcSubmit') ? document.getElementById('bcSubmit').disabled : null,
+            form: document.getElementById('bdCommentForm').innerText,
+            status: !!document.getElementById('bcRoleStatus')
+        })""")
+        check("D2 역할 확정(정회원) 후 댓글 등록 버튼 활성화", d2["disabled"] is False, d2["disabled"])
+        check("D2 역할 확정 후에는 '가입 승인 대기'가 아님", "가입 승인 대기" not in d2["form"], d2["form"])
+        check("D2 권한 확인 안내가 사라짐", d2["status"] is False, d2["status"])
+        check("D3 입력 중이던 닉네임 보존", d2["name"] == "대기중별명", d2["name"])
+        check("D3 입력 중이던 댓글 초안 보존", d2["content"] == "권한 확인 중에 쓴 댓글", d2["content"])
+
+        # D4 같은 계정 재확인(토큰 갱신 등) 중에도 초안이 유지되는가
+        flags["hold_role"] = True
+        pending_role.clear()
+        pd.evaluate("() => { void HB.refreshRole(); }")
+        pd.wait_for_timeout(500)
+        d4 = pd.evaluate("""() => ({
+            content: document.getElementById('bcContent') ? document.getElementById('bcContent').value : null,
+            disabled: document.getElementById('bcSubmit') ? document.getElementById('bcSubmit').disabled : null
+        })""")
+        check("D4 재확인 중에도 입력 중인 댓글 초안 유지", d4["content"] == "권한 확인 중에 쓴 댓글", d4["content"])
+        check("D4 같은 계정 재확인 중에는 등록 버튼이 잠기지 않음", d4["disabled"] is False, d4["disabled"])
+        release_role("member")
+        wait_role_ready(pd, "member", 6000)
+
+        # D5 역할 확정 후 실제로 댓글을 쓸 수 있는가
+        captured.clear()
+        pd.fill("#bcName", "정회원별명")
+        pd.fill("#bcContent", "역할 확정 후 등록한 댓글")
+        pd.click("#bcSubmit")
+        pd.wait_for_timeout(1000)
+        dins = [c for c in captured if c["type"] == "POST" and c.get("table") == "hse_comments"]
+        dbody = json.loads(dins[0]["body"]) if dins else {}
+        check("D5 역할 확정 후 실제 댓글 등록 요청", dbody.get("content") == "역할 확정 후 등록한 댓글", dbody)
+        ctxd.close()
+
+        # ================= E. 역할 조회 중 — 글쓰기 모달 =================
+        print("\n■ E. 역할 조회가 끝나기 전에 글쓰기 모달을 연 경우")
+        flags["role"] = "member"
+        flags["hold_role"] = True
+        pending_role.clear()
+        ctxe = browser.new_context()
+        ctxe.route("**/*", handle)
+        ctxe.add_init_script(session_js())
+        pe = ctxe.new_page()
+        pe.goto(f"http://127.0.0.1:{PORT}/index.html#board", wait_until="domcontentloaded")
+        pe.wait_for_function("() => window.HB && HB.sessionReady() === true", timeout=20000)
+        pe.wait_for_function("() => HB.roleReady() === false", timeout=6000)
+        pe.evaluate("() => HB.openWrite('qna')")
+        pe.wait_for_timeout(400)
+        e1 = pe.evaluate("""() => ({
+            hint: document.getElementById('wHint').textContent,
+            hintHidden: document.getElementById('wHint').classList.contains('hidden'),
+            submit: document.getElementById('wSubmit').disabled,
+            photoInput: document.getElementById('wImages').disabled
+        })""")
+        check("E1 역할 확인 중 글쓰기 모달에 '회원 권한 확인 중' 안내",
+              (not e1["hintHidden"]) and ("회원 권한 확인 중" in e1["hint"]), e1["hint"])
+        check("E1 역할 확인 중에는 '가입 승인 대기' 안내가 아님", "가입 승인 대기" not in e1["hint"], e1["hint"])
+        check("E1 역할 확인 중 제출 버튼 비활성화", e1["submit"] is True, e1["submit"])
+
+        pe.fill("#wTitle", "확인 중에 쓴 제목")
+        pe.fill("#wContent", "확인 중에 쓴 본문")
+        pe.fill("#wName", "확인중필명")
+        pe.fill("#wRole", "안전보건팀")
+        release_role("member")
+        check("E2 역할 확정 도달", wait_role_ready(pe, "member"), pe.evaluate("() => HB.role()"))
+        pe.wait_for_timeout(300)
+        e2 = pe.evaluate("""() => ({
+            title: document.getElementById('wTitle').value,
+            content: document.getElementById('wContent').value,
+            name: document.getElementById('wName').value,
+            role: document.getElementById('wRole').value,
+            submit: document.getElementById('wSubmit').disabled,
+            photoInput: document.getElementById('wImages').disabled,
+            photoBtn: document.getElementById('wPickBtn').disabled,
+            hintHidden: document.getElementById('wHint').classList.contains('hidden'),
+            hint: document.getElementById('wHint').textContent
+        })""")
+        check("E2 역할 확정 후 제출 버튼 활성화", e2["submit"] is False, e2["submit"])
+        check("E2 역할 확정 후 사진 첨부 활성화", (e2["photoInput"] is False) and (e2["photoBtn"] is False), e2)
+        check("E2 역할 확정 후 권한 안내 사라짐",
+              e2["hintHidden"] is True or ("가입 승인 대기" not in e2["hint"]), e2["hint"])
+        check("E3 입력 중이던 제목 보존", e2["title"] == "확인 중에 쓴 제목", e2["title"])
+        check("E3 입력 중이던 본문 보존", e2["content"] == "확인 중에 쓴 본문", e2["content"])
+        check("E3 입력 중이던 닉네임 보존", e2["name"] == "확인중필명", e2["name"])
+        check("E3 입력 중이던 소속 보존", e2["role"] == "안전보건팀", e2["role"])
+
+        captured.clear()
+        pe.click("#wSubmit")
+        pe.wait_for_timeout(1100)
+        eins = [c for c in captured if c["type"] == "POST" and c.get("table") == "hse_posts"]
+        ebody = json.loads(eins[0]["body"]) if eins else {}
+        check("E4 역할 확정 후 실제 글 등록 요청", ebody.get("title") == "확인 중에 쓴 제목", ebody)
+        ctxe.close()
+
+        # ================= F. 승인 대기(pending) 회원 =================
+        print("\n■ F. 승인 대기(pending) 회원은 그대로 대기 안내")
+        flags["hold_role"] = False
+        flags["role"] = "pending"
+        ctxf = browser.new_context()
+        ctxf.route("**/*", handle)
+        ctxf.add_init_script(session_js())
+        pf = ctxf.new_page()
+        pf.goto(f"http://127.0.0.1:{PORT}/index.html#board", wait_until="domcontentloaded")
+        pf.wait_for_function("() => window.HB && HB.sessionReady() && HB.roleReady()", timeout=20000)
+        pf.wait_for_timeout(500)
+        pf.evaluate("(id) => HB.openPost(id)", POST_ID)
+        pf.wait_for_timeout(600)
+        fform = pf.inner_text("#bdCommentForm")
+        check("F1 승인 대기 회원은 '가입 승인 대기' 댓글 안내", "가입 승인 대기" in fform, fform)
+        check("F1 승인 대기 회원에게는 댓글 입력칸이 없음", pf.query_selector("#bcContent") is None, "bcContent 있음")
+        pf.evaluate("() => HB.openWrite('qna')")
+        pf.wait_for_timeout(400)
+        f2 = pf.evaluate("""() => ({
+            submit: document.getElementById('wSubmit').disabled,
+            hint: document.getElementById('wHint').textContent
+        })""")
+        check("F2 승인 대기 회원은 제출 버튼 비활성화", f2["submit"] is True, f2["submit"])
+        check("F2 승인 대기 안내가 그대로 표시", "가입 승인 대기" in f2["hint"], f2["hint"])
+        ctxf.close()
 
         browser.close()
 
