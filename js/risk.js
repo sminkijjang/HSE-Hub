@@ -33,6 +33,7 @@
     practice: {},       // { 'A-02': { 1:'위반', ... } }
     quiz: {},           // { 'A-02': { answers:{}, submitted:false } }
     player: { open: false, slides: [], slide: 0, watched: {} },
+    secSpy: null,
     tts: { on: false, auto: false, autoNext: true, rate: 1, voice: 'hyunsu', engine: 'audio', playId: 0, audio: null, queue: [], idx: 0, blobs: {}, unlocked: false, unlocking: false, silentAt: 0, started: false },
     reveal: null,
     sb: null,
@@ -321,7 +322,6 @@
         '</div>' +
         '<div class="mt-3 flex flex-wrap gap-1.5">' +
         '<a href="#/course/' + esc(c.id) + '" class="btn btn-dark">' + (p.done ? '이어서 학습' : '과정 보기') + '</a>' +
-        '<a href="edu.html#/learn/pro-risk/1" class="btn btn-line" title="안전보건교육 LMS의 기존 전문화교육 pro-risk 4교시">기존 pro-risk 연결 ↗</a>' +
         '</div>' +
         '</article>';
     }).join('');
@@ -370,7 +370,7 @@
 
     $('courseModules').innerHTML = '<div class="card p-4 sm:p-5">' +
       '<div class="flex items-center justify-between gap-2 flex-wrap"><h2 class="text-[15px] font-black text-navy-900">모듈 (' + (c.modules || []).length + ')</h2>' +
-      '<span class="text-[11px] text-slate-500">A-02만 전체 학습 공개 · 나머지는 4~6단계에서 순차 제작</span></div>' +
+      '<span class="text-[11px] text-slate-500">지금은 A-02 모듈을 학습할 수 있고, 나머지 모듈은 순차 공개됩니다</span></div>' +
       '<div class="mt-3 space-y-2">' + (c.modules || []).map(function (m) {
         var ready = !!(m.file && String(m.file).indexOf('a-02') >= 0);
         var done = modDone(m.id);
@@ -410,7 +410,7 @@
     $('secNavWrap').innerHTML = '';
     $('moduleBody').innerHTML = '<div class="planned">' +
       '<p class="text-[14px] font-black text-navy-900">이 모듈은 아직 제작 전입니다</p>' +
-      '<p class="mt-1.5 text-[12.5px] leading-relaxed text-slate-600">A-02 시범 모듈을 기준으로 <b>4~6단계에서 순차 제작</b>합니다. 지금은 <a href="#/module/A-02" class="font-bold text-amber-700 underline">A-02 산업안전보건법 및 위험성평가 법적 의무</a>를 먼저 학습하실 수 있습니다.</p>' +
+      '<p class="mt-1.5 text-[12.5px] leading-relaxed text-slate-600">이 모듈은 아직 공개 전입니다. 지금은 <a href="#/module/A-02" class="font-bold text-amber-700 underline">A-02 산업안전보건법 및 위험성평가 법적 의무</a>를 먼저 학습하실 수 있습니다.</p>' +
       '<div class="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11.5px] text-slate-600">' +
       '<p><b class="text-slate-800">선수 모듈</b> · ' + esc((f.m.prerequisites || []).join(', ') || '없음') + '</p>' +
       '<p><b class="text-slate-800">산출물</b> · ' + esc(f.m.deliverable || '') + '</p>' +
@@ -450,13 +450,16 @@
     $('modBackLabel').parentNode.setAttribute('href', '#/course/' + f.course.id);
     var ms = modStore(mod.id);
     var practiceDone = practiceScore(mod), quizDone = quizPassed(mod);
+    var qn = quizTotal(mod), qneed = quizNeed(mod), pn = pracTotal(mod), pneed = pracNeed(mod);
+    SEC[7].t = '실습 ' + pn + '상황'; SEC[7].s = '위반/적법 판정';
+    SEC[8].t = '퀴즈 ' + qn + '문항'; SEC[8].s = '해설 포함';
     $('moduleHead').innerHTML = '<div class="card p-4 sm:p-6">' +
       '<div class="flex flex-wrap items-center gap-1.5">' +
       '<span class="chip bg-navy-900 text-amber-300 border border-navy-900">' + esc(mod.id) + '</span>' +
       '<span class="chip border ' + levelTone((mod.level || ['Basic'])[0]) + '">' + esc((mod.level || []).map(levelLabel).join(' · ')) + ' · ' + esc((mod.level || []).join('/')) + '</span>' +
       '<span class="chip bg-slate-100 text-slate-600 border border-slate-200">' + mod.minutes + '분 · 슬라이드 ' + mod.slides.length + '장</span>' +
       '<span class="chip bg-amber-50 text-amber-800 border border-amber-200">시범 모듈 전체 공개</span>' +
-      '<span class="chip bg-slate-100 text-slate-500 border border-slate-200">' + esc(mod.version) + ' · 검수 ' + esc(mod.review_status || 'draft') + '</span>' +
+      '<span class="chip bg-slate-100 text-slate-500 border border-slate-200">' + esc(mod.version) + '</span>' +
       '</div>' +
       '<h1 class="mt-2 text-lg sm:text-xl font-black text-navy-900">' + esc(mod.title) + '</h1>' +
       '<p class="mt-1 text-[12.5px] text-slate-600 leading-relaxed">' + esc(mod.subtitle || '') + '</p>' +
@@ -464,22 +467,22 @@
       '<p><b class="text-slate-700">대상</b> · ' + esc(mod.audience || '') + '</p>' +
       '<p><b class="text-slate-700">법령 기준일</b> · ' + esc(mod.legal_basis_date || '') + ' (법 ' + esc((mod.law_effective || {}).osh || '') + ' · 고시 ' + esc((mod.law_effective || {}).notice || '') + ')</p>' +
       '<p><b class="text-slate-700">선수 모듈</b> · ' + esc((mod.prerequisite_modules || []).join(', ') || '없음') + '</p>' +
-      '<p><b class="text-slate-700">이수 기준</b> · 퀴즈 12문항 중 9문항 이상 · 실습 12상황 중 9상황 이상</p>' +
+      '<p id="hdrPassRule"><b class="text-slate-700">이수 기준</b> · 퀴즈 ' + qn + '문항 중 ' + qneed + '문항 이상 · 실습 ' + pn + '상황 중 ' + pneed + '상황 이상</p>' +
       '</div>' +
       '<div class="mt-3 flex flex-wrap items-center gap-2">' +
       '<a href="#/learn/' + esc(mod.id) + '/' + (ms.last || 1) + '" class="btn btn-amber">▶ ' + (ms.last > 1 ? '슬라이드 ' + ms.last + '부터 이어보기' : '슬라이드 강의 시작') + '</a>' +
       '<button type="button" class="btn btn-line" data-goto="sec-law">법령 근거 ' + (mod.legal_refs || []).length + '</button>' +
-      '<button type="button" class="btn btn-line" data-goto="sec-practice">실습 12</button>' +
-      '<button type="button" class="btn btn-line" data-goto="sec-quiz">퀴즈 12</button>' +
+      '<button type="button" class="btn btn-line" data-goto="sec-practice">실습 ' + pn + '</button>' +
+      '<button type="button" class="btn btn-line" data-goto="sec-quiz">퀴즈 ' + qn + '</button>' +
       '<span class="ml-auto flex flex-wrap items-center gap-1.5 text-[11px]">' +
-      '<span class="pill ' + (practiceDone.passed ? 'bg-emerald-100 text-emerald-700 border border-emerald-200' : 'bg-slate-100 text-slate-600 border border-slate-200') + '">실습 ' + practiceDone.ok + '/' + practiceDone.total + '</span>' +
-      '<span class="pill ' + (quizDone ? 'bg-emerald-100 text-emerald-700 border border-emerald-200' : 'bg-slate-100 text-slate-600 border border-slate-200') + '">퀴즈 ' + (ms.quizScore == null ? '미응시' : ms.quizScore + '/12') + '</span>' +
-      (ms.done ? '<span class="pill bg-emerald-600 text-white border border-emerald-600">이수 완료</span>' : '') +
+      '<span id="hdrPracPill" class="pill ' + (practiceDone.passed ? 'bg-emerald-100 text-emerald-700 border border-emerald-200' : 'bg-slate-100 text-slate-600 border border-slate-200') + '">실습 ' + practiceDone.ok + '/' + practiceDone.total + '</span>' +
+      '<span id="hdrQuizPill" class="pill ' + (quizDone ? 'bg-emerald-100 text-emerald-700 border border-emerald-200' : 'bg-slate-100 text-slate-600 border border-slate-200') + '">퀴즈 ' + (ms.quizScore == null ? '미응시' : ms.quizScore + '/' + qn) + '</span>' +
+      '<span id="hdrDonePill" class="pill bg-emerald-600 text-white border border-emerald-600"' + (ms.done ? '' : ' style="display:none"') + '>이수 완료</span>' +
       '</span></div>' +
       '</div>';
 
     $('secNavWrap').innerHTML = '<div class="inner">' + SEC.map(function (s) {
-      return '<button type="button" class="an-btn" data-goto="' + s.id + '">' + s.no + '. ' + esc(s.t) + '</button>';
+      return '<button type="button" class="an-btn" data-goto="' + s.id + '" aria-label="' + esc(s.no + '. ' + s.t) + '로 이동">' + s.no + '. ' + esc(s.t) + '</button>';
     }).join('') + '</div>';
     Array.prototype.forEach.call(document.querySelectorAll('[data-goto]'), function (b) {
       b.onclick = function () {
@@ -487,6 +490,7 @@
         if (el) el.scrollIntoView({ block: 'start', behavior: 'smooth' });
       };
     });
+    syncSecOffset();
 
     $('moduleBody').innerHTML =
       secObjectives(mod) + secPrereq(mod) + secLegal(mod) + secTheory(mod) +
@@ -623,23 +627,49 @@
           '</figcaption></figure>';
       }).join('') + '</div></section>';
   }
+  /* 고정 섹션 내비 높이에 맞춰 점프 여백을 실측값으로 맞춘다(본문 첫 줄이 가려지지 않게). */
+  function syncSecOffset() {
+    var nav = $('secNavWrap');
+    var h = nav ? nav.getBoundingClientRect().height : 0;
+    var off = Math.round(h + 12);
+    if (off < 56) off = 56;
+    document.documentElement.style.setProperty('--sec-offset', off + 'px');
+  }
+  function updateHeaderBadges(mod) {
+    if (!mod) return;
+    var ms = modStore(mod.id);
+    var sc = practiceScore(mod), qn = quizTotal(mod), qneed = quizNeed(mod);
+    var p = $('hdrPracPill');
+    if (p) {
+      p.className = 'pill ' + (sc.passed ? 'bg-emerald-100 text-emerald-700 border border-emerald-200' : 'bg-slate-100 text-slate-600 border border-slate-200');
+      p.textContent = '실습 ' + sc.ok + '/' + sc.total;
+    }
+    var q = $('hdrQuizPill');
+    if (q) {
+      var qp = ms.quizScore != null && ms.quizScore >= qneed;
+      q.className = 'pill ' + (qp ? 'bg-emerald-100 text-emerald-700 border border-emerald-200' : 'bg-slate-100 text-slate-600 border border-slate-200');
+      q.textContent = '퀴즈 ' + (ms.quizScore == null ? '미응시' : ms.quizScore + '/' + qn);
+    }
+    var d = $('hdrDonePill');
+    if (d) d.style.display = ms.done ? '' : 'none';
+  }
   function practiceScore(mod) {
     var ms = modStore(mod.id);
     var items = (mod.practice && mod.practice.items) || [];
     var ok = 0;
     items.forEach(function (it) { if (ms.practice[it.no] === it.answer) ok++; });
-    return { ok: ok, total: items.length, passed: ok >= 9, answered: Object.keys(ms.practice).length };
+    return { ok: ok, total: items.length, passed: ok >= pracNeed(mod), answered: Object.keys(ms.practice).length };
   }
   function secPractice(mod) {
     var p = mod.practice || {}, items = p.items || [];
     var sc = practiceScore(mod);
-    return '<section id="sec-practice" class="sec card p-4 sm:p-5">' + secHead(SEC[7], items.length + '상황 · 9개 이상 정답이면 통과') +
+    return '<section id="sec-practice" class="sec card p-4 sm:p-5">' + secHead(SEC[7], items.length + '상황 · ' + pracNeed(mod) + '개 이상 정답이면 통과') +
       '<p class="text-[12.5px] leading-relaxed text-slate-600">' + esc(p.prompt || '') + '</p>' +
       '<p class="mt-1.5 text-[11.5px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">' + esc(p.scenario || '') + '</p>' +
       '<div id="pracScore" class="mt-2.5 flex flex-wrap items-center gap-2">' +
       '<div class="prog flex-1 min-w-[140px]"><span style="width:' + Math.round(sc.ok / Math.max(1, sc.total) * 100) + '%"></span></div>' +
       '<span class="text-[11.5px] font-bold text-slate-600 mono">' + sc.ok + ' / ' + sc.total + ' 정답</span>' +
-      (sc.passed ? '<span class="pill bg-emerald-100 text-emerald-700 border border-emerald-200">통과</span>' : '<span class="pill bg-slate-100 text-slate-500 border border-slate-200">9개 이상 필요</span>') +
+      (sc.passed ? '<span class="pill bg-emerald-100 text-emerald-700 border border-emerald-200">통과</span>' : '<span class="pill bg-slate-100 text-slate-500 border border-slate-200">' + pracNeed(mod) + '개 이상 필요</span>') +
       '</div>' +
       '<div class="mt-3 space-y-2">' + items.map(function (it) {
         var picked = modStore(mod.id).practice[it.no];
@@ -670,22 +700,37 @@
   }
   function quizStore(id) {
     id = String(id).toUpperCase();
-    if (!state.quiz[id]) state.quiz[id] = { answers: {}, submitted: false };
+    if (!state.quiz[id]) state.quiz[id] = { answers: {}, submitted: false, lastSig: null };
     return state.quiz[id];
   }
+  /* 합격 기준은 모듈 데이터에서 계산한다(문항 수의 75%, 현재 12문항 → 9문항).
+     모듈에 pass_rule 이 있으면 그 값을 우선 사용한다. */
+  function passNeed(total, rule) {
+    if (rule && typeof rule === 'object') {
+      if (rule.min != null) return Number(rule.min);
+      if (rule.ratio != null) return Math.max(1, Math.ceil(Number(total) * Number(rule.ratio)));
+    }
+    if (typeof rule === 'number' && rule > 0) return rule;
+    return Math.max(1, Math.ceil(Number(total || 0) * 0.75));
+  }
+  function quizTotal(mod) { return ((mod && mod.quiz) || []).length; }
+  function quizNeed(mod) { return passNeed(quizTotal(mod), mod && (mod.pass_rule || mod.quiz_pass)); }
+  function pracTotal(mod) { return ((mod && mod.practice && mod.practice.items) || []).length; }
+  function pracNeed(mod) { return passNeed(pracTotal(mod), mod && (mod.practice && (mod.practice.pass_rule || mod.practice.pass))); }
   function quizPassed(mod) {
     var ms = modStore(mod.id);
-    return ms.quizScore != null && ms.quizScore >= 9;
+    return ms.quizScore != null && ms.quizScore >= quizNeed(mod);
   }
   function secQuiz(mod) {
     var qs = mod.quiz || [], q = quizStore(mod.id), ms = modStore(mod.id);
     var answered = Object.keys(q.answers).length;
+    var qneed = quizNeed(mod);
     var ok = 0; qs.forEach(function (item, i) { if (q.answers[i] === item.a) ok++; });
-    return '<section id="sec-quiz" class="sec card p-4 sm:p-5">' + secHead(SEC[8], qs.length + '문항 · 9문항 이상 통과') +
+    return '<section id="sec-quiz" class="sec card p-4 sm:p-5">' + secHead(SEC[8], qs.length + '문항 · ' + qneed + '문항 이상 통과') +
       '<div class="flex flex-wrap items-center gap-2 mb-2.5">' +
       '<span class="chip bg-slate-100 text-slate-600 border border-slate-200">응답 ' + answered + '/' + qs.length + '</span>' +
       '<span class="chip bg-slate-100 text-slate-600 border border-slate-200">정답 ' + ok + '</span>' +
-      (ms.quizScore != null ? '<span class="pill ' + (ms.quizScore >= 9 ? 'bg-emerald-100 text-emerald-700 border border-emerald-200' : 'bg-rose-100 text-rose-700 border border-rose-200') + '">최근 점수 ' + ms.quizScore + '/12</span>' : '') +
+      (ms.quizScore != null ? '<span class="pill ' + (ms.quizScore >= qneed ? 'bg-emerald-100 text-emerald-700 border border-emerald-200' : 'bg-rose-100 text-rose-700 border border-rose-200') + '">최근 점수 ' + ms.quizScore + '/' + qs.length + '</span>' : '') +
       '<button type="button" id="btnQuizSubmit" class="btn btn-dark ml-auto" ' + (answered < qs.length ? 'disabled' : '') + '>채점하기(최종)</button>' +
       '<button type="button" id="btnQuizReset" class="btn btn-line">다시 풀기</button>' +
       '</div>' +
@@ -743,6 +788,7 @@
           card.appendChild(fb);
         }
         refreshPracticeScore(mod);
+        updateHeaderBadges(mod);
       };
     });
     Array.prototype.forEach.call(document.querySelectorAll('[data-quiz-ans]'), function (b) {
@@ -759,20 +805,28 @@
       var q = quizStore(mod.id), qs = mod.quiz || [];
       var ok = 0, ans = {};
       qs.forEach(function (item, i) { ans[i] = q.answers[i] === item.a; if (ans[i]) ok++; });
+      /* 같은 답안을 다시 제출해도 risk_attempts 에 중복 기록하지 않는다. */
+      var sig = qs.map(function (_, i) { return q.answers[i]; }).join(',');
+      if (q.lastSig === sig && modStore(mod.id).quizScore != null) {
+        toast('이미 채점한 답안입니다. 다시 평가하려면 ‘다시 풀기’를 누르세요.', 'warn');
+        return;
+      }
       q.submitted = true;
-      var passed = ok >= 9;
+      q.lastSig = sig;
+      var qneed = quizNeed(mod), qn = qs.length;
+      var passed = ok >= qneed;
       var ms = modStore(mod.id);
       ms.quizScore = ok;
       if (passed) ms.done = true;
       saveStore();
       pushProgress(mod.id, ok);
-      pushAttempt(mod.id, ok, qs.length, passed, ans);
-      toast(passed ? ('퀴즈 통과 ' + ok + '/12 — 모듈을 이수했습니다.') : ('퀴즈 ' + ok + '/12 — 9문항 이상이면 통과입니다.'), passed ? 'ok' : 'warn');
+      pushAttempt(mod.id, ok, qn, passed, ans);
+      toast(passed ? ('퀴즈 통과 ' + ok + '/' + qn + ' — 모듈을 이수했습니다.') : ('퀴즈 ' + ok + '/' + qn + ' — ' + qneed + '문항 이상이면 통과입니다.'), passed ? 'ok' : 'warn');
       rerenderSectionQuiz(mod);
-
+      updateHeaderBadges(mod);
     };
     var rst = $('btnQuizReset');
-    if (rst) rst.onclick = function () { state.quiz[mod.id] = { answers: {}, submitted: false }; rerenderSectionQuiz(mod); };
+    if (rst) rst.onclick = function () { state.quiz[mod.id] = { answers: {}, submitted: false, lastSig: null }; rerenderSectionQuiz(mod); };
     Array.prototype.forEach.call(document.querySelectorAll('[data-chk-box]'), function (b) {
       b.onchange = function () {
         var i = Number(b.getAttribute('data-chk-box'));
@@ -788,9 +842,10 @@
   }
   function refreshPracticeScore(mod) {
     var sc = practiceScore(mod), box = $('pracScore'); if (!box) return;
+    var need = pracNeed(mod);
     box.innerHTML = '<div class="prog flex-1 min-w-[140px]"><span style="width:' + Math.round(sc.ok / Math.max(1, sc.total) * 100) + '%"></span></div>' +
       '<span class="text-[11.5px] font-bold text-slate-600 mono">' + sc.ok + ' / ' + sc.total + ' 정답</span>' +
-      (sc.passed ? '<span class="pill bg-emerald-100 text-emerald-700 border border-emerald-200">통과</span>' : '<span class="pill bg-slate-100 text-slate-500 border border-slate-200">9개 이상 필요</span>');
+      (sc.passed ? '<span class="pill bg-emerald-100 text-emerald-700 border border-emerald-200">통과</span>' : '<span class="pill bg-slate-100 text-slate-500 border border-slate-200">' + need + '개 이상 필요</span>');
   }
   function rerenderSectionQuiz(mod) {
     var old = $('sec-quiz'); if (!old) return;
@@ -805,14 +860,31 @@
   }
   function bindSectionSpy() {
     var btns = document.querySelectorAll('.an-btn');
-    if (!btns.length || !window.IntersectionObserver) return;
-    var io = new IntersectionObserver(function (entries) {
-      entries.forEach(function (e) {
-        if (!e.isIntersecting) return;
-        Array.prototype.forEach.call(btns, function (b) { b.classList.toggle('on', b.getAttribute('data-sec') === e.target.id); });
-      });
-    }, { rootMargin: '-90px 0px -70% 0px', threshold: 0 });
-    SEC.forEach(function (s) { var el = $(s.id); if (el) io.observe(el); });
+    if (!btns.length) return;
+    var secs = SEC.map(function (s) { return { id: s.id, el: $(s.id) }; }).filter(function (x) { return !!x.el; });
+    if (!secs.length) return;
+    function upd() {
+      var off = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sec-offset')) || 72;
+      var y = window.scrollY + off + 8;
+      var cur = secs[0].id;
+      secs.forEach(function (s) { if (s.el.getBoundingClientRect().top + window.scrollY <= y) cur = s.id; });
+      if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4) cur = secs[secs.length - 1].id;
+      Array.prototype.forEach.call(btns, function (b) { b.classList.toggle('on', b.getAttribute('data-goto') === cur); });
+    }
+    var ticking = false;
+    function onScroll() {
+      if (ticking) return;
+      ticking = true;
+      window.requestAnimationFrame(function () { ticking = false; upd(); });
+    }
+    if (state.secSpy) {
+      window.removeEventListener('scroll', state.secSpy.scroll);
+      window.removeEventListener('resize', state.secSpy.upd);
+    }
+    state.secSpy = { scroll: onScroll, upd: upd };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', upd);
+    upd();
   }
 
   /* ---------------- 법령 근거 화면 ---------------- */
@@ -944,7 +1016,7 @@
     var mod = state.mod;
     var ms = modStore(mod.id);
     if (!ms.done) {
-      toast('마지막 슬라이드입니다. 아래 퀴즈(9/12)와 실습(9/12)을 마치면 이수로 기록됩니다.', 'warn');
+      toast('마지막 슬라이드입니다. 본문 8번(실습 ' + pracTotal(mod) + '상황)과 9번(퀴즈 ' + quizTotal(mod) + '문항) 섹션을 마치면 이수로 기록됩니다.', 'warn');
       closePlayer();
       setTimeout(function () { var el = $('sec-quiz'); if (el) el.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, 80);
       return;
@@ -1154,7 +1226,7 @@
     });
     html += '</div>';
     var ansCount = Object.keys(st.answers).length;
-    html += '<p class="mt-2 text-[11.5px] text-slate-500">' + ansCount + ' / ' + qs.length + ' 응답' + (st.passed ? ' · <b class="text-emerald-700">통과</b>' : '') + ' — 응답은 아래 퀴즈 12문항과 별도입니다.</p>';
+    html += '<p class="mt-2 text-[11.5px] text-slate-500">' + ansCount + ' / ' + qs.length + ' 응답' + (st.passed ? ' · <b class="text-emerald-700">통과</b>' : '') + ' — 이 슬라이드 퀴즈는 연습용이며, 이수 판정은 본문 8번(실습)·9번(퀴즈) 섹션에서 합니다.</p>';
     return html;
   }
   function bindPlayerQuiz() {
@@ -1686,6 +1758,8 @@
     loadStore();
     initSupabase();
     window.addEventListener('hashchange', route);
+    window.addEventListener('resize', syncSecOffset);
+    if (window.ResizeObserver) { try { new ResizeObserver(syncSecOffset).observe(document.body); } catch (e) { } }
     Promise.all([loadCatalog(), loadLegal().catch(function () { })])
       .then(function () { route(); })
       .catch(function () {

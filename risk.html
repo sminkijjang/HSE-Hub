@@ -58,7 +58,7 @@ tailwind.config = { theme: { extend: {
   .goal b { display:flex; width:22px; height:22px; flex:none; align-items:center; justify-content:center; border-radius:50%; background:#0F172A; color:#fff; font-size:11px; }
   .pt { display:flex; gap:.5rem; font-size:12.5px; line-height:1.65; color:#334155; }
   /* ====== 아카데미 공통 ====== */
-  .sec { scroll-margin-top:96px; }
+  .sec { scroll-margin-top:var(--sec-offset, 72px); }
   .sec-h { display:flex; align-items:center; gap:.6rem; flex-wrap:wrap; }
   .sec-no { display:inline-flex; width:28px; height:28px; align-items:center; justify-content:center; border-radius:9px; background:#0F172A; color:#FCD34D; font-size:12.5px; font-weight:900; flex:none; }
   .sec-title { font-size:16px; font-weight:900; letter-spacing:-.01em; }
@@ -185,24 +185,24 @@ tailwind.config = { theme: { extend: {
 
 <header class="bg-navy-900 text-white border-b border-slate-800 shadow-md">
   <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-    <div class="flex items-center justify-between gap-3 py-3">
-      <a href="risk.html" class="flex items-center gap-3 min-w-0">
+    <div class="flex flex-wrap items-center justify-between gap-2 py-3">
+      <a href="risk.html" class="flex items-center gap-3 min-w-0 w-full sm:w-auto">
         <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-500 to-orange-600 flex items-center justify-center shadow-lg shadow-orange-600/20 shrink-0">
           <svg viewBox="0 0 24 24" fill="none" class="w-5 h-5 text-white" aria-hidden="true"><path d="M12 3l7 2.6v6.2c0 4.3-2.9 7.4-7 8.7-4.1-1.3-7-4.4-7-8.7V5.6L12 3z" fill="currentColor" opacity=".95"/><path d="M8.4 12.1l2.5 2.5 4.7-4.7" stroke="#0F172A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </div>
         <div class="min-w-0">
-          <div class="flex items-center gap-2">
-            <span class="text-lg font-bold tracking-tight truncate">위험성평가 아카데미</span>
+          <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+            <span class="text-[17px] sm:text-lg font-bold tracking-tight leading-tight break-keep">위험성평가 아카데미</span>
             <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/30">HSE Insight Hub</span>
           </div>
-          <p class="text-[11px] text-slate-400 truncate">4개 과정 · 20개 모듈 · 조문·사례·실습 중심</p>
+          <p class="text-[11px] text-slate-400 leading-snug break-keep">4개 과정 · 20개 모듈 · 조문·사례·실습 중심</p>
         </div>
       </a>
-      <div class="flex items-center gap-2">
-        <a href="#/" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl bg-navy-800/80 hover:bg-navy-700 border border-slate-700 text-slate-200 font-semibold text-xs transition whitespace-nowrap">대시보드</a>
-        <a href="#/legal" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl bg-navy-800/80 hover:bg-navy-700 border border-emerald-500/40 text-emerald-300 font-semibold text-xs transition whitespace-nowrap">법령 근거</a>
-        <a href="edu.html" title="안전보건교육 LMS — 법정 교육과정" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl bg-navy-800/80 hover:bg-navy-700 border border-sky-500/40 text-sky-300 font-semibold text-xs transition whitespace-nowrap"><span class="hidden sm:inline">안전보건교육</span> LMS</a>
-        <a href="index.html" title="HSE Insight Hub 홈" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl bg-navy-800/80 hover:bg-navy-700 border border-slate-700 text-slate-200 font-semibold text-xs transition whitespace-nowrap">홈</a>
+      <div class="flex items-center gap-1.5 sm:gap-2 w-full sm:w-auto flex-wrap sm:flex-nowrap">
+        <a href="#/" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl bg-navy-800/80 hover:bg-navy-700 border border-slate-700 text-slate-200 font-semibold text-[11.5px] sm:text-xs transition whitespace-nowrap">대시보드</a>
+        <a href="#/legal" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl bg-navy-800/80 hover:bg-navy-700 border border-emerald-500/40 text-emerald-300 font-semibold text-[11.5px] sm:text-xs transition whitespace-nowrap">법령 근거</a>
+        <a href="edu.html" title="안전보건교육 LMS — 법정 교육과정" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl bg-navy-800/80 hover:bg-navy-700 border border-sky-500/40 text-sky-300 font-semibold text-[11.5px] sm:text-xs transition whitespace-nowrap"><span class="hidden sm:inline">안전보건교육</span> LMS</a>
+        <a href="index.html" title="HSE Insight Hub 홈" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl bg-navy-800/80 hover:bg-navy-700 border border-slate-700 text-slate-200 font-semibold text-[11.5px] sm:text-xs transition whitespace-nowrap">홈</a>
       </div>
     </div>
   </div>
@@ -222,7 +222,7 @@ tailwind.config = { theme: { extend: {
         </div>
         <h1 class="text-xl sm:text-2xl font-bold tracking-tight">위험성평가 종합 교육</h1>
         <p class="mt-2 text-[13px] sm:text-sm text-slate-300 leading-relaxed max-w-3xl">
-          조문을 처음 읽는 사람도 현장에서 판단할 수 있도록 <b class="text-amber-300">법령 → 의무 구분 → 도급 → 사례 → 실습</b> 순서로 설계했습니다.
+          조문을 처음 읽는 사람도 현장에서 판단할 수 있도록 <b class="text-amber-300">법적 근거 → 이론 → 전문용어 → 현장 사례 → 실습 판정 → 퀴즈</b> 순서로 설계했습니다.
           모든 모듈은 <b class="text-amber-300">11필드 법령 근거 카드</b>와 <b class="text-amber-300">실습·퀴즈 해설</b>을 갖추고, A-02 모듈은 지금 바로 전체 학습할 수 있습니다.
         </p>
         <div id="homeStats" class="mt-4 grid grid-cols-2 sm:grid-cols-4 gap-2"></div>
@@ -231,7 +231,7 @@ tailwind.config = { theme: { extend: {
             <span id="storageDot" class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
             <span id="storageText">진도는 이 브라우저에 저장됩니다</span>
           </span>
-          <a href="edu.html#/learn/pro-risk/1" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-navy-800 hover:bg-navy-700 border border-sky-500/40 text-sky-300 font-semibold transition">안전보건교육 LMS · pro-risk 4교시 이어보기 ↗</a>
+          <a href="edu.html#/learn/pro-risk/1" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-navy-800 hover:bg-navy-700 border border-sky-500/40 text-sky-300 font-semibold transition">안전보건교육 LMS의 기존 위험성평가 실무 과정 보기 ↗</a>
           <a href="#/legal" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-navy-800 hover:bg-navy-700 border border-emerald-500/40 text-emerald-300 font-semibold transition">법령 근거 23항목</a>
         </div>
       </div>
@@ -412,6 +412,6 @@ window.addEventListener('unhandledrejection', function (e) {
 <script src="js/edu-svg-pro.js?v=20261212-r3"></script>
 <script src="js/risk-svg.js?v=20261212-r3"></script>
 <script src="js/edu-reveal.js?v=20261212-r3"></script>
-<script src="js/risk.js?v=20261212-r6"></script>
+<script src="js/risk.js?v=20261212-r7"></script>
 </body>
 </html>
