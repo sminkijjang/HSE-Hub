@@ -800,6 +800,7 @@ tailwind.config = {
           <label for="wName" class="block text-[11px] font-semibold text-slate-600 mb-1">닉네임</label>
           <input id="wName" type="text" maxlength="40" placeholder="현장에서 부르는 이름" class="w-full text-sm px-3 py-2.5 rounded-lg border border-slate-300 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500">
           <p class="mt-1 text-[10px] leading-tight text-slate-500">게시판에 공개됩니다 · 실명 대신 별명을 권장합니다</p>
+          <p id="wNameLock" class="mt-1 hidden text-[10px] leading-tight font-semibold text-amber-700">🔒 수정에서는 닉네임(작성자명)을 바꿀 수 없습니다. 기존 작성자명으로 유지됩니다.</p>
         </div>
         <div>
           <label for="wRole" class="block text-[11px] font-semibold text-slate-600 mb-1">소속·직무 <span class="text-slate-400 font-normal">(선택)</span></label>
@@ -816,9 +817,10 @@ tailwind.config = {
           <span id="wImageStatus" class="text-[10.5px] text-slate-400"></span>
         </div>
         <input id="wImages" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple class="hidden" onchange="HB.onImagesPicked(event)">
-        <button type="button" onclick="HB.pickImages()" class="mt-1.5 inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white border border-slate-300 hover:border-amber-400 hover:text-amber-700 text-[11.5px] font-semibold text-slate-600 transition">
+        <button id="wPickBtn" type="button" onclick="HB.pickImages()" class="mt-1.5 inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white border border-slate-300 hover:border-amber-400 hover:text-amber-700 text-[11.5px] font-semibold text-slate-600 transition">
           📷 사진 선택
         </button>
+        <p id="wImageHint" class="mt-1.5 hidden text-[10.5px] leading-relaxed text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-2"></p>
         <div id="wImagePreview" class="mt-2 grid grid-cols-3 gap-2"></div>
       </div>
 
@@ -2091,7 +2093,7 @@ if (document.readyState !== 'loading') HU.boot();
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
 <script src="laws.js?v=20261211-5"></script>
-<script src="board.js?v=20261212-nick"></script>
+<script src="board.js?v=20261212-nick2"></script>
 <script src="chem.js?v=20261211-2"></script>
 <script src="admin.js?v=20261211-1"></script>
 <script src="js/byok.js?v=20261211-byok-b"></script>
