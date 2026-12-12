@@ -1,14 +1,14 @@
-# PR #8 검증 증거 — 2차 보완(터치 영역·다중 해상도·픽셀 보고 정정) · 2026-12-13
+# PR #8 검증 증거 — 3차 보완(모달 닫기 44×44·긴 모달 헤더 도달·병합 방식/롤백 정합) · 2026-12-13
 
-**이 문서가 가리키는 트리: `feat/design-stage1-shell` @ `02578cc` (코드) → 아래 표의 문서 커밋.**
+**이 문서가 가리키는 트리: `feat/design-stage1-shell` @ `6cc8e90` (3차 코드) — 아래 표의 문서 커밋.**
 **Draft 유지 · `main` 병합·Production 배포 없음.** 이 PR은 정적 파일(html/css/js/data/docs)만 바꾸며 `api/`·`supabase/`(스키마·권한) 변경이 없습니다.
 
 | 트리 | 커밋 | 설명 |
 |---|---|---|
 | `main` | `19a4234` | PR #7 병합 지점 = **병합 직전 기준선(백업 지점)** |
 | `prerebase` | `54ca39d` | rebase 전 PR #8 HEAD |
-| `prev_head` | `1993fd3` | 이번 보완 **전** PR #8 HEAD |
-| `head` | **`02578cc`** | 이번 보완 **후** (터치 영역·헤더 쌓임) |
+| `prev_head` | `3487482` | 3차 보완 **전** PR #8 HEAD |
+| `head` | **`6cc8e90`** | 3차 보완 **후** (모달 닫기 44×44·긴 모달 헤더 도달) |
 
 측정 환경(모든 수치 공통): Linux 6.12.118-guest-1.2 x86_64(Debian 계열, glibc 2.41) · Python 3.12.16 · Playwright 1.65.3 · **Chromium headless 159.0.8154.6**(`chrome-headless-shell`) · 각 트리를 `python3 -m http.server` 로 띄운 **로컬 정적 서버**(라이브 아님) · `device_scale_factor 1`.
 재현 스크립트: [`tools/`](tools/) — 아래 7절.
@@ -121,7 +121,61 @@
 
 증거: [`rules_modal_320.png`](rules_modal_320.png) · [`rules_modal_390.png`](rules_modal_390.png) · [`player_rules_modal_360.png`](player_rules_modal_360.png) · [`rules_modal_844x390.png`](rules_modal_844x390.png)(가로 화면)
 
-> 남은 관찰(이번 지시 범위 밖): 모달 닫기 ✕ 는 **32×32** 로 44×44 보다 작습니다. 눌리지 않는 것은 아니지만 같은 기준을 적용할 수 있습니다. 필요하면 별도 보완으로 처리하겠습니다.
+> **→ 3차 보완에서 해결했습니다(아래 2-4).** 모달 닫기 ✕ 9개를 모두 **44×44** 로 넓히고, 그 과정에서 **320×568 상세 모달의 닫기 버튼이 화면 위로 잘려 스크롤로도 닿지 않던 결함**을 찾아 함께 고쳤습니다.
+
+### 2-4. 모달·플레이어 닫기(✕) 44×44 — 3차 보완 (지시 5)
+
+`tools/modal_close_tap.py`. 요구 뷰포트 **320 · 360 · 390 · 768 · 900 · 가로 844×390 · 가로 667×375** × 닫기 버튼 **9개**(모달 7 + 플레이어 2) = **63케이스**를 실측했습니다. 901·1440(마우스 PC)은 참고값입니다.
+
+**무엇을 바꿨나**
+
+- 닫기 버튼 9개에 `.hb-tap`(투명 44×44 터치 판)을 붙였습니다 — 보이는 ✕ 박스는 그대로 두고 누를 수 있는 범위만 넓힙니다.
+  - `index.html`: `#detailModal`·`#authModal`·`#writeModal`·`#boardDetailModal` 닫기
+  - `edu.html`: `#settingsModal`(수강 규칙)·`#videoModal`(공단 영상)·플레이어 헤더 닫기
+  - `risk.html`: 플레이어 헤더 `#btnClosePlayer` · `jsa.html`: `#jsaModalClose`
+- **`shrink-0` 추가** — 긴 제목에서 플렉스가 닫기 버튼을 32→17px 로 줄여 터치 판이 제목과 **1.5px 겹치던** 문제(jsa 미리보기 실측)를 없앴습니다.
+- **`div.hb-modal { align-items: safe center }`** — `items-center` 로 가운데 정렬한 모달은 카드가 화면보다 길면 **위쪽이 잘려 닫기 버튼이 화면 밖으로 나가고 스크롤로도 닿지 않습니다**. `safe center` 는 들어갈 때는 지금처럼 가운데, 넘칠 때는 위에서부터 배치합니다(Tailwind `items-center` 보다 특이도 우선).
+- `components.css?v=20261213-s5` (4페이지 캐시 갱신).
+
+**실측 결과 — 63/63 통과**
+
+| 항목 | 결과 |
+|---|---|
+| 모달 열림 | **63/63** |
+| 닫기 버튼 실제 hitArea **≥44×44** | **63/63** (아이콘 ✕ 32×32 → **hit 44×44**, 글자 「닫기」 58×32 → **hit 58×44**) |
+| 겹침(모달 제목·다른 버튼) | **0/63** (겹친 사례 0) |
+| 가로 넘침(모달 열린 상태) | **0px** (63/63) |
+| JS 예외 | **0** |
+| 터치 판 가장자리(보이는 박스 바깥 4px) 클릭 → 닫힘 | **63/63** |
+| 케이스 오류 | **0** |
+
+| 닫기 버튼 | 보이는 박스 | 실제 hitArea(7뷰포트 동일) |
+|---|---|---|
+| `#settingsModal` 수강 규칙 ✕ | 32×32 | **44×44** |
+| `#videoModal` 공단 영상 ✕ | 32×32 | **44×44** |
+| `edu` 플레이어 헤더 ✕ | 32×32 | **44×44** |
+| `risk` 플레이어 `#btnClosePlayer` | 32×32 | **44×44** |
+| `#detailModal` 상세 ✕ | 32×32 | **44×44** |
+| `#authModal`·`#writeModal`·`#boardDetailModal` 「✕ 닫기」 | 58×32 | **58×44** |
+| `#jsaModalClose` JSA 미리보기 × | 32×32 | **44×44** |
+| 901·1440 (마우스 PC, 참고) | 32×32 / 58×32 | 32×32 / 58×32 — **설계상 그대로**(≤900·거친 포인터에만 판 적용) |
+
+증거(점선 = 실제 44×44 터치 판, 헤더 크롭): [`modal/`](modal/) — 예: [수강 규칙 320](modal/mclose_edu_rules_320x568.png) · [상세 모달 320](modal/mclose_index_detail_320x568.png) · [JSA 320](modal/mclose_jsa_modal_320x568.png) · [가로 844×390](modal/mclose_edu_rules_land844x390.png) · 카드 전체: [수강 규칙 320](modal/card_edu_rules_320.png) · [상세 모달 320](modal/card_index_detail_320.png)
+
+**⚠ 이 과정에서 찾은 결함 1건(수정 포함) — 320×568 상세 모달의 닫기 버튼이 화면 밖**
+
+- 증상: `index.html` 상세 모달(`#detailModal`)이 320×568·360×640에서 카드 높이 667·718px > 화면이라, `items-center` 가운데 정렬 때문에 카드 위쪽이 화면 밖으로 나갔고 **스크롤을 올려도 닿지 않았습니다**(`scrollTop=0`, 닫기 버튼 `top=-32.5px`, `elementFromPoint` 로도 잡히지 않음). 테슬라·아이폰 세로에서 ✕ 를 누를 수 없는 상태입니다.
+- 수정: `div.hb-modal { align-items: safe center }` — 카드가 넘칠 때만 위에서부터 배치.
+- 확인: 320에서 카드 top **-49.5 → 48px**, 닫기 버튼 top **-32.5 → 65px**, hitArea **44×44**, 판 가장자리 클릭으로 닫힘 **true**. 1440에서는 종전대로 가운데(카드 top 119.8px).
+
+**인접 버튼 겹침 0 (앞서 붙인 `#btnEduRules`·`#btnEduRulesPlayer` 포함)**
+
+| 뷰포트 | `#btnEduRules` hitArea | 인접 버튼 겹침 | 최소 간격 | `#btnEduRulesPlayer` hitArea | 인접 버튼 겹침 | 최소 간격 |
+|---|---|---|---|---|---|---|
+| 320·360·390 | 90×44 | **0** | 7.5px (`내 수료증`) | 44×44 | **0** | 2px (플레이어 닫기 판) |
+| 768·900·가로 844×390·667×375 | 90×44 | **0** | 7.5px | 80×44 | **0** | 7.5px |
+
+원본: [`verify-summary.json`](verify-summary.json) 의 `buttons.neighbors`·`modal_close`
 
 ---
 
@@ -190,10 +244,13 @@ PR #7 기능(사진 `object-fit: contain`·16:9) 공존은 이번 커밋에서 �
 
 | 항목 | 값 |
 |---|---|
-| 병합 직전 기준선(백업 지점) | `main` **`19a4234`** (PR #7 병합) — `git branch backup/pre-pr8-19a4234 19a4234` 또는 `git switch -c backup/pre-pr8 19a4234` |
+| 병합 직전 기준선(백업 지점) | `main` **`19a4234`** (PR #7 병합) |
+| 백업 브랜치 | **`backup/pre-pr8-19a4234` → `19a4234`** — 로컬 생성 + **원격 푸시 완료**(`git ls-remote --heads origin backup/pre-pr8-19a4234` 로 `19a42343049c3b9b1b866e73ff3cf31ba608db31 refs/heads/backup/pre-pr8-19a4234` 확인) |
+| 병합 방식(고정) | **`gh pr merge 8 --merge`** — 일반 **merge commit** 생성. `--squash`·`--rebase` **금지** |
 | 현재 Production 배포 ID | **`AhFa1HB2mbU9LA2BH1HYqRKaPoJU`** — <https://vercel.com/hse-hub1/hse-hub/AhFa1HB2mbU9LA2BH1HYqRKaPoJU> |
 | 롤백 방법(Vercel) | 그 배포 화면에서 **Instant Rollback**(또는 Promote to Production) → 확인. 도메인이 즉시 그 배포로 되돌아가고 코드는 그대로 |
 | 롤백 방법(git) | `git revert -m 1 <merge_commit>` → PR → `main` 병합 → 자동 재배포 |
+| 병합-롤백 정합 | `--merge` 로 만든 **병합 커밋의 첫 번째 부모가 `main`** 이므로 `-m 1` 이 정확히 그 병합을 되돌린다. squash·rebase 는 병합 커밋이 없어 `-m 1` 이 성립하지 않는다 |
 | DB 롤백 | **불필요** — 이 PR 은 `api/`·`supabase/` 변경이 없고 정적 파일·`data/*.json` 만 바꿈 |
 
 자세한 절차·확인 항목·주의사항은 [`docs/rollback-pr8.md`](../../docs/rollback-pr8.md) 에 있습니다.
@@ -204,6 +261,8 @@ PR #7 기능(사진 `object-fit: contain`·16:9) 공존은 이번 커밋에서 �
 
 - Vercel Preview(`hse-hub-git-feat-design-stage1-shell-hse-hub1.vercel.app`)는 **Deployment Protection(SSO)** 이 걸려 있어 외부에서 직접 열 수 없습니다. 이 문서의 실측은 **커밋 `02578cc` 와 같은 트리를 로컬에서** 잰 것이며, 라이브 응답·서버리스 함수(`/api/*`)·Supabase 인증이 얽힌 동작은 여기서 검증하지 않았습니다(그 404 1건이 그 흔적입니다).
 - iOS Safari 실기기 터치 감도, 테슬라 브라우저 렌더링은 이 환경에서 확인할 수 없습니다. Chromium 기준입니다.
+- `#boardDetailModal`(글 상세)·`#jsaModal`(JSA 미리보기)은 Supabase 글/JSA 문서 데이터가 있어야 열리므로, 모달을 **직접 표시(synthetic)** 해서 닫기 버튼 기하만 쟀습니다. 제목에는 **장문(줄바꿈·truncate 최악 조건)** 을 넣어 겹침을 확인했습니다. 나머지 7개는 실제 열림 흐름으로 측정했습니다(2-4 표).
+- `.hb-tap` 은 **≤900px 또는 거친 포인터**에서만 커지므로, 마우스 PC(901·1440)의 닫기 버튼은 종전 32×32 그대로입니다(WCAG 2.5.8 AA 24×24 는 충족). 실기기 태블릿 가로(1024+)는 거친 포인터라 판이 적용됩니다.
 - 320px 에서 카탈로그의 수강 규칙 버튼은 첫 화면 아래(y≈566)에 있어 스크롤이 필요합니다(가로 넘침과는 무관).
 
 ## 7. 재현
@@ -224,6 +283,11 @@ python3 tools/pixel_compare.py          # 경로는 스크립트 상단 상수
 
 # 접근성(본문 바로가기·aria-current)
 python3 tools/a11y_check.py $TREE ./a11y.json
+
+# 모달/플레이어 닫기 44×44·겹침·닫힘 (뷰포트 2개씩 나눠 실행해 합칩니다)
+python3 tools/modal_close_tap.py $TREE ./out-mc 320x568,360x640
+python3 tools/modal_close_tap.py $TREE ./out-mc 390x844,768x1024
+#   → out-mc/modal-close-tap-*.json (요약) · out-mc/mc_*.png (헤더 크롭 전 원본)
 ```
 
 Chromium 은 `playwright install chromium` 후, 폰트·공유 라이브러리가 없는 리눅스에서는 각각 `FONTCONFIG_FILE`·`LD_LIBRARY_PATH` 로 보완했습니다(이 환경: `LD_LIBRARY_PATH=/workspace/tmp/sys-root/usr/lib/x86_64-linux-gnu:/workspace/tmp/pwlibs/root/usr/lib/x86_64-linux-gnu`, `FONTCONFIG_FILE=/workspace/tmp/fonts.conf`).
