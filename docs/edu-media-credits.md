@@ -58,7 +58,7 @@
 
 | 구분 | 내용 |
 |---|---|
-| 생성 도구 | 워크스페이스 이미지 생성 명령 `images`(Pickle 미디어 생성 파이프라인). 프롬프트 1건당 1장 생성, `--out`으로 작업 폴더에 저장 |
+| 생성 도구 | HSE-Hub 작업 환경의 이미지 생성 도구 `images` 명령(AI 이미지 생성). 프롬프트 1건당 1장 생성, `--out`으로 작업 폴더에 저장 |
 | 생성 모델 | 도구가 모델명을 노출하지 않아 **모델명은 기록하지 못함**(도구 안내상 "AI 이미지 생성"). 생성 파이프라인·프롬프트·후처리 명령은 아래와 같이 남김 |
 | 생성 일시 | 2026-12-12 16:46~17:12 (KST) — 파일별 시각은 아래 표 |
 | 프롬프트 | 장면별 영문 프롬프트(예: `explosive` — "Chemical storage area with blue steel drums … two upright GHS pictograms … a worker in the background wears a chemical protective suit, glove and respirator while handling a small container."). 원문은 PR #7 커밋 `ff7525e` 작업 기록에 남아 있음 |
