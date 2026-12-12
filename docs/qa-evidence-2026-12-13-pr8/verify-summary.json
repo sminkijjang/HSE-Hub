@@ -1,0 +1,452 @@
+{
+ "audit": {
+  "rebased:index.html@pmac": {
+   "status": 200,
+   "vw": 1440,
+   "scrollW": 1440,
+   "overflowCount": 0,
+   "overflowTop": [],
+   "skipHref": "#mainWrap",
+   "mainId": "mainWrap",
+   "mainTabindex": "-1",
+   "ariaCurrentVisible": 1,
+   "roleBadge": {
+    "text": "로그인",
+    "state": "guest"
+   },
+   "hasShellCss": true,
+   "hasShellJs": true,
+   "headerOk": true,
+   "errorsTotal": 1,
+   "errorsJs": [],
+   "errorsNet": [
+    "console.error: Failed to load resource: the server responded with a status of 404 (File not found)"
+   ]
+  },
+  "rebased:index.html@mob": {
+   "status": 200,
+   "vw": 390,
+   "scrollW": 390,
+   "overflowCount": 0,
+   "overflowTop": [],
+   "skipHref": "#mainWrap",
+   "mainId": "mainWrap",
+   "mainTabindex": "-1",
+   "ariaCurrentVisible": 0,
+   "roleBadge": {
+    "text": "로그인",
+    "state": "guest"
+   },
+   "hasShellCss": true,
+   "hasShellJs": true,
+   "headerOk": true,
+   "errorsTotal": 1,
+   "errorsJs": [],
+   "errorsNet": [
+    "console.error: Failed to load resource: the server responded with a status of 404 (File not found)"
+   ]
+  },
+  "rebased:edu.html@pmac": {
+   "status": 200,
+   "vw": 1440,
+   "scrollW": 1440,
+   "overflowCount": 0,
+   "overflowTop": [],
+   "skipHref": "#mainWrap",
+   "mainId": "mainWrap",
+   "mainTabindex": "-1",
+   "ariaCurrentVisible": 1,
+   "roleBadge": {
+    "text": "로그인",
+    "state": "guest"
+   },
+   "hasShellCss": true,
+   "hasShellJs": true,
+   "headerOk": true,
+   "errorsTotal": 0,
+   "errorsJs": [],
+   "errorsNet": []
+  },
+  "rebased:edu.html@mob": {
+   "status": 200,
+   "vw": 390,
+   "scrollW": 390,
+   "overflowCount": 0,
+   "overflowTop": [],
+   "skipHref": "#mainWrap",
+   "mainId": "mainWrap",
+   "mainTabindex": "-1",
+   "ariaCurrentVisible": 0,
+   "roleBadge": {
+    "text": "로그인",
+    "state": "guest"
+   },
+   "hasShellCss": true,
+   "hasShellJs": true,
+   "headerOk": true,
+   "errorsTotal": 0,
+   "errorsJs": [],
+   "errorsNet": []
+  },
+  "rebased:risk.html@pmac": {
+   "status": 200,
+   "vw": 1440,
+   "scrollW": 1440,
+   "overflowCount": 0,
+   "overflowTop": [],
+   "skipHref": "#mainWrap",
+   "mainId": "mainWrap",
+   "mainTabindex": "-1",
+   "ariaCurrentVisible": 1,
+   "roleBadge": {
+    "text": "로그인",
+    "state": "guest"
+   },
+   "hasShellCss": true,
+   "hasShellJs": true,
+   "headerOk": true,
+   "errorsTotal": 0,
+   "errorsJs": [],
+   "errorsNet": []
+  },
+  "rebased:risk.html@mob": {
+   "status": 200,
+   "vw": 390,
+   "scrollW": 390,
+   "overflowCount": 0,
+   "overflowTop": [],
+   "skipHref": "#mainWrap",
+   "mainId": "mainWrap",
+   "mainTabindex": "-1",
+   "ariaCurrentVisible": 0,
+   "roleBadge": {
+    "text": "로그인",
+    "state": "guest"
+   },
+   "hasShellCss": true,
+   "hasShellJs": true,
+   "headerOk": true,
+   "errorsTotal": 0,
+   "errorsJs": [],
+   "errorsNet": []
+  },
+  "rebased:jsa.html@pmac": {
+   "status": 200,
+   "vw": 1440,
+   "scrollW": 1440,
+   "overflowCount": 0,
+   "overflowTop": [],
+   "skipHref": "#mainWrap",
+   "mainId": "mainWrap",
+   "mainTabindex": "-1",
+   "ariaCurrentVisible": 1,
+   "roleBadge": {
+    "text": "로그인",
+    "state": "guest"
+   },
+   "hasShellCss": true,
+   "hasShellJs": true,
+   "headerOk": true,
+   "errorsTotal": 0,
+   "errorsJs": [],
+   "errorsNet": []
+  },
+  "rebased:jsa.html@mob": {
+   "status": 200,
+   "vw": 390,
+   "scrollW": 390,
+   "overflowCount": 0,
+   "overflowTop": [],
+   "skipHref": "#mainWrap",
+   "mainId": "mainWrap",
+   "mainTabindex": "-1",
+   "ariaCurrentVisible": 0,
+   "roleBadge": {
+    "text": "로그인",
+    "state": "guest"
+   },
+   "hasShellCss": true,
+   "hasShellJs": true,
+   "headerOk": true,
+   "errorsTotal": 0,
+   "errorsJs": [],
+   "errorsNet": []
+  },
+  "main:index.html@pmac": {
+   "status": 200,
+   "vw": 1440,
+   "scrollW": 1440,
+   "overflowCount": 0,
+   "overflowTop": [],
+   "skipHref": null,
+   "mainId": "mainWrap",
+   "mainTabindex": null,
+   "ariaCurrentVisible": 0,
+   "roleBadge": null,
+   "hasShellCss": false,
+   "hasShellJs": false,
+   "headerOk": false,
+   "errorsTotal": 1,
+   "errorsJs": [],
+   "errorsNet": [
+    "console.error: Failed to load resource: the server responded with a status of 404 (File not found)"
+   ]
+  },
+  "main:edu.html@pmac": {
+   "status": 200,
+   "vw": 1440,
+   "scrollW": 1440,
+   "overflowCount": 0,
+   "overflowTop": [],
+   "skipHref": null,
+   "mainId": "",
+   "mainTabindex": null,
+   "ariaCurrentVisible": 0,
+   "roleBadge": null,
+   "hasShellCss": false,
+   "hasShellJs": false,
+   "headerOk": false,
+   "errorsTotal": 0,
+   "errorsJs": [],
+   "errorsNet": []
+  },
+  "main:risk.html@pmac": {
+   "status": 200,
+   "vw": 1440,
+   "scrollW": 1440,
+   "overflowCount": 0,
+   "overflowTop": [],
+   "skipHref": null,
+   "mainId": "",
+   "mainTabindex": null,
+   "ariaCurrentVisible": 0,
+   "roleBadge": null,
+   "hasShellCss": false,
+   "hasShellJs": false,
+   "headerOk": false,
+   "errorsTotal": 0,
+   "errorsJs": [],
+   "errorsNet": []
+  },
+  "main:jsa.html@pmac": {
+   "status": 200,
+   "vw": 1440,
+   "scrollW": 1440,
+   "overflowCount": 0,
+   "overflowTop": [],
+   "skipHref": null,
+   "mainId": "",
+   "mainTabindex": null,
+   "ariaCurrentVisible": 0,
+   "roleBadge": null,
+   "hasShellCss": false,
+   "hasShellJs": false,
+   "headerOk": false,
+   "errorsTotal": 0,
+   "errorsJs": [],
+   "errorsNet": []
+  }
+ },
+ "rules": {
+  "pmac": {
+   "present": true,
+   "visible": true,
+   "box": [
+    89,
+    31
+   ],
+   "right": 631,
+   "vw": 1440,
+   "ariaLabel": null,
+   "text": "수강 규칙",
+   "role": null,
+   "title": "수강 규칙 설정 — 엄격/미리보기, 강사 목소리, 슬라이드 통과 기준",
+   "inViewport": true,
+   "color": "rgb(253, 230, 138)",
+   "bg": "rgb(20, 30, 49)",
+   "modal": {
+    "open": true,
+    "title": "수강 규칙 설정",
+    "radios": [
+     "mode=preview",
+     "ttsvoice=hyunsu"
+    ]
+   },
+   "playerBtn": {
+    "present": true,
+    "visible": true,
+    "box": [
+     79,
+     23
+    ],
+    "ariaLabel": "수강 규칙 설정",
+    "text": "수강 규칙",
+    "inViewport": true
+   },
+   "errors": []
+  },
+  "mob": {
+   "present": true,
+   "visible": true,
+   "box": [
+    89,
+    31
+   ],
+   "right": 203,
+   "vw": 390,
+   "ariaLabel": null,
+   "text": "수강 규칙",
+   "role": null,
+   "title": "수강 규칙 설정 — 엄격/미리보기, 강사 목소리, 슬라이드 통과 기준",
+   "inViewport": true,
+   "color": "rgb(253, 230, 138)",
+   "bg": "rgb(20, 30, 49)",
+   "modal": {
+    "open": true,
+    "title": "수강 규칙 설정",
+    "radios": [
+     "mode=preview",
+     "ttsvoice=hyunsu"
+    ]
+   },
+   "playerBtn": {
+    "present": true,
+    "visible": true,
+    "box": [
+     32,
+     21
+    ],
+    "ariaLabel": "수강 규칙 설정",
+    "text": "수강 규칙",
+    "inViewport": true
+   },
+   "errors": []
+  }
+ },
+ "photos": {
+  "edu_crane_L9@pmac": {
+   "images": [
+    {
+     "src": "crane.webp",
+     "fit": "contain",
+     "anim": "none",
+     "box": [
+      649,
+      365
+     ],
+     "ratio": 1.778,
+     "natural": [
+      720,
+      405
+     ],
+     "wrapClip": false,
+     "ok": true
+    }
+   ],
+   "errors": []
+  },
+  "edu_crane_L9@mob": {
+   "images": [
+    {
+     "src": "crane.webp",
+     "fit": "contain",
+     "anim": "none",
+     "box": [
+      371.3,
+      208.8
+     ],
+     "ratio": 1.778,
+     "natural": [
+      720,
+      405
+     ],
+     "wrapClip": false,
+     "ok": true
+    }
+   ],
+   "errors": []
+  },
+  "risk_a02@pmac": {
+   "images": [
+    {
+     "src": "law.webp",
+     "fit": "contain",
+     "box": [
+      559,
+      314.4
+     ],
+     "ratio": 1.778,
+     "natural": [
+      720,
+      405
+     ],
+     "wrapClip": false,
+     "ok": true
+    },
+    {
+     "src": "plant.webp",
+     "fit": "contain",
+     "box": [
+      559,
+      314.4
+     ],
+     "ratio": 1.778,
+     "natural": [
+      720,
+      405
+     ],
+     "wrapClip": false,
+     "ok": true
+    }
+   ],
+   "errors": []
+  },
+  "risk_a02@mob": {
+   "images": [
+    {
+     "src": "law.webp",
+     "fit": "contain",
+     "box": [
+      302,
+      169.9
+     ],
+     "ratio": 1.778,
+     "natural": [
+      720,
+      405
+     ],
+     "wrapClip": false,
+     "ok": true
+    },
+    {
+     "src": "plant.webp",
+     "fit": "contain",
+     "box": [
+      302,
+      169.9
+     ],
+     "ratio": 1.778,
+     "natural": [
+      720,
+      405
+     ],
+     "wrapClip": false,
+     "ok": true
+    }
+   ],
+   "errors": []
+  }
+ },
+ "playerState": {
+  "edu@pmac": {
+   "open": true,
+   "seq": "9 / 16교시",
+   "slide": "4 / 15"
+  },
+  "edu@mob": {
+   "open": true,
+   "seq": "9 / 16교시",
+   "slide": "4 / 15"
+  }
+ }
+}

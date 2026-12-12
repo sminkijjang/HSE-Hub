@@ -1,0 +1,125 @@
+{
+ "threshold": 14,
+ "rows": [
+  {
+   "page": "index@pmac",
+   "vs_prerebase_%": 0.56,
+   "vs_prerebase_body_%": 0.033,
+   "vs_main_%": 10.962,
+   "vs_main_body_%": 8.607,
+   "size": [
+    1440,
+    4060
+   ],
+   "heights": [
+    4060,
+    4060
+   ]
+  },
+  {
+   "page": "edu@pmac",
+   "vs_prerebase_%": 7.594,
+   "vs_prerebase_body_%": 7.716,
+   "vs_main_%": 48.141,
+   "vs_main_body_%": 47.587,
+   "size": [
+    1440,
+    7621
+   ],
+   "heights": [
+    7621,
+    7621
+   ]
+  },
+  {
+   "page": "risk@pmac",
+   "vs_prerebase_%": 0.0,
+   "vs_prerebase_body_%": 0.0,
+   "vs_main_%": 20.283,
+   "vs_main_body_%": 14.709,
+   "size": [
+    1440,
+    1562
+   ],
+   "heights": [
+    1562,
+    1562
+   ]
+  },
+  {
+   "page": "jsa@pmac",
+   "vs_prerebase_%": 0.0,
+   "vs_prerebase_body_%": 0.0,
+   "vs_main_%": 18.714,
+   "vs_main_body_%": 14.872,
+   "size": [
+    1440,
+    1623
+   ],
+   "heights": [
+    1623,
+    1623
+   ]
+  },
+  {
+   "page": "index@mob",
+   "vs_prerebase_%": 0.826,
+   "vs_prerebase_body_%": 0.84,
+   "vs_main_%": 23.779,
+   "vs_main_body_%": 24.178,
+   "size": [
+    390,
+    7346
+   ],
+   "heights": [
+    7346,
+    7346
+   ]
+  },
+  {
+   "page": "edu@mob",
+   "vs_prerebase_%": 11.89,
+   "vs_prerebase_body_%": 11.965,
+   "vs_main_%": 9.756,
+   "vs_main_body_%": 9.297,
+   "size": [
+    390,
+    19231
+   ],
+   "heights": [
+    19231,
+    19231
+   ]
+  },
+  {
+   "page": "risk@mob",
+   "vs_prerebase_%": 0.043,
+   "vs_prerebase_body_%": 0.043,
+   "vs_main_%": 17.771,
+   "vs_main_body_%": 14.695,
+   "size": [
+    390,
+    2666
+   ],
+   "heights": [
+    2666,
+    2666
+   ]
+  },
+  {
+   "page": "jsa@mob",
+   "vs_prerebase_%": 0.0,
+   "vs_prerebase_body_%": 0.0,
+   "vs_main_%": 9.322,
+   "vs_main_body_%": 5.309,
+   "size": [
+    390,
+    2498
+   ],
+   "heights": [
+    2498,
+    2498
+   ]
+  }
+ ]
+}
