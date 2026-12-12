@@ -255,7 +255,14 @@ tailwind.config = { theme: { extend: {
       filter .55s ease, visibility 0s linear 0s;
     animation:eduFadeSlide .55s cubic-bezier(.22,1,.36,1) both; }
   @keyframes eduFadeSlide { from { opacity:0; transform:translateY(18px); } to { opacity:1; transform:none; } }
-  tr.rv { transform:none; filter:none; }
+  /* 표 행은 칸 배경·테두리·글자를 투명하게 해서 숨긴다.
+     (tr 의 opacity/visibility 는 Chrome 이 칸 배경·테두리에 제대로 적용하지 않는다) */
+  #slideInner tr.rv { transform:none; filter:none; }
+  #slideInner tr.rv:not(.in) > td { background:transparent !important; border-color:transparent !important; color:transparent !important; }
+  /* 표 행은 opacity 로만 서서히 나타나고, 지금 말하는 행은 칸 배경으로 강조한다 */
+  #slideInner tbody td { transition:background-color .4s ease, box-shadow .4s ease; }
+  #slideInner tr.rv.cur > td, #slideInner tr.edu-sync-active > td { background-color:#FFF7E6; }
+  #slideInner tr.rv.cur > td:first-child, #slideInner tr.edu-sync-active > td:first-child { box-shadow:inset 3px 0 0 #F59E0B; }
   .rv.cur { box-shadow:0 0 0 3px rgba(245,158,11,.45); border-radius:.75rem; }
 
   /* 현장 사진 Ken Burns — 은은한 줌·이동 */
@@ -610,6 +617,7 @@ tailwind.config = { theme: { extend: {
 <script src="js/edu-svg.js?v=20261212-c3"></script>
 <script src="js/edu-svg-pro.js?v=20261211-1"></script>
 <script src="https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js" defer></script>
-<script src="js/edu.js?v=20261212-c2"></script>
+<script src="js/edu-reveal.js?v=20261212-c3"></script>
+<script src="js/edu.js?v=20261212-c4"></script>
 </body>
 </html>

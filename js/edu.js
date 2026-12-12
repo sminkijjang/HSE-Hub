@@ -891,9 +891,20 @@
     return map;
   }
   function syncSetup(sl) {
-    var targets = collectSyncTargets();
     var chunks = narrationChunks((sl && sl.narration) || '');
-    state.sync = { targets: targets, chunks: chunks, map: buildSyncMap(targets, chunks), active: -1, userLock: false };
+    var reveal = state.reveal && state.reveal.units.length ? state.reveal : null;
+    /* 순차 등장 계획이 있으면 같은 항목을 포커스 대상으로 쓴다(등장과 강조가 어긋나지 않게) */
+    var targets = reveal ? reveal.units.map(function (u) { return u.el; }) : collectSyncTargets();
+    var map = reveal ? [] : buildSyncMap(targets, chunks);
+    if (reveal) {
+      var starts = state.reveal.starts || [];
+      for (var i = 0; i < chunks.length; i++) {
+        var pos = starts[i] || 0, t = 0;
+        for (var k = 0; k < reveal.units.length; k++) if (reveal.units[k].off <= pos + 1) t = k;
+        map.push(t);
+      }
+    }
+    state.sync = { targets: targets, chunks: chunks, map: map, active: -1, userLock: false };
     bindScrollIntent();
     paintCaption(-1);
   }
@@ -974,6 +985,13 @@
         else if (k < i) { spans[k].classList.remove('on'); spans[k].classList.add('done'); }
         else { spans[k].classList.remove('on'); spans[k].classList.remove('done'); }
       }
+    }
+    if (state.reveal && state.reveal.units.length) {
+      /* 순차 등장 모드: 청크 시작 시점의 항목으로 맞춰 둔다(문장 진행에 따른
+         세밀한 강조는 revealToOffset 이 이어서 처리한다) */
+      var pos0 = (state.reveal.starts && state.reveal.starts[i]) || 0;
+      revealToOffset(pos0);
+      return;
     }
     var t = sy.map[i];
     if (t == null || t === sy.active) return;
@@ -1115,7 +1133,7 @@
       body += leadP(b, qtxt);
       body += tbl(['항목', '기준·수치', '근거'], (b.criteria || []).map(function (c) { return [c.k, c.v, c.b]; }));
       if (b.guides && b.guides.length) {
-        body += '<div class="mt-3"><p class="board-h mb-1.5">KOSHA GUIDE</p><div class="flex flex-wrap gap-1.5">' +
+        body += '<div class="mt-3" data-reveal><p class="board-h mb-1.5">KOSHA GUIDE</p><div class="flex flex-wrap gap-1.5">' +
           b.guides.map(function (g) { return '<span class="chip bg-sky-50 text-sky-800 border border-sky-200">' + esc(g.code) + '</span>'; }).join('') + '</div>' +
           '<p class="text-[10.5px] text-slate-400 mt-1">기술지침은 조문의 요구를 구현하는 방법을 제시합니다. 원문은 KOSHA 홈페이지에서 확인하세요.</p></div>';
       }
@@ -1431,7 +1449,7 @@
     }).catch(function () { });
   }
   /* ---------------- PPT식 순차 공개 + 현재 항목 하이라이트 ---------------- */
-  var REVEAL_SEL = '.goal,.card,.pt,.law-box,.case-box,.em-box,.img-wrap,.svg-wrap,.check-table tbody tr,.p-inner li,.opt';
+  var REVEAL_SEL = '.goal,.card,.pt,.law-box,.case-box,.em-box,.img-wrap,.svg-wrap,.check-table tbody tr,.p-inner li,.opt,[data-reveal]';
   function fitSlide() {
     var body = $('pBody'), inner = $('slideInner');
     if (!body || !inner) return;
@@ -1443,22 +1461,43 @@
     }
   }
   /* 각 항목이 ‘실제로 설명되는 문장’을 찾아, 그 문장이 시작되는 순간 등장시킨다.
-     문장 단위로 단어 겹임을 세고, 앞뒤 항목의 순서를 지키며, 못 찾은 항목은 사이에 고르게 끼운다. */
-  function sentUnits(narration) {
-    var s = String(narration || '').replace(/\s+/g, ' ').trim();
-    var raw = [], pos = 0;
-    sentParts(s).forEach(function (p) {
-      var i = s.indexOf(p, pos); if (i < 0) i = pos;
-      raw.push({ text: p, off: i });
-      pos = i + p.length;
+     문장↔항목 짝짓기 규칙은 js/edu-reveal.js 에 있다(조문·수치·이름 우선, 목록 문장 제외,
+     항목 순서 유지, 같은 문장에 걸린 항목은 그 키워드가 나오는 글자 위치에서 등장). */
+  function matches(el, sel) {
+    var f = el.matches || el.msMatchesSelector || el.webkitMatchesSelector;
+    try { return f ? f.call(el, sel) : false; } catch (e) { return false; }
+  }
+  /* 순차 등장 단위 — 표는 행(tbody tr) 하나하나, 카드는 카드 하나하나.
+     표를 감싼 카드는 행에 자리를 내준다(예전에는 표 전체가 한 덩어리로 떠 버렸다). */
+  function collectRevealUnits(root) {
+    var all = [].slice.call(root.querySelectorAll(REVEAL_SEL)), out = [];
+    all.forEach(function (el) {
+      if (el.closest && el.closest('.narr')) return;
+      if (el.classList.contains('lecture-quote')) return;      // 상단 인용 배너는 늘 보이게
+      if (matches(el, '.card') && el.querySelector('.check-table tbody tr')) return;
+      out.push(el);
     });
-    var out = [];
-    raw.forEach(function (u) {
-      var last = out[out.length - 1];
-      if (last && (last.text.length < 16 || u.text.length < 12) && (last.text.length + u.text.length) <= 64) last.text += ' ' + u.text;
-      else out.push({ text: u.text, off: u.off });
+    return out.filter(function (el) {
+      for (var i = 0; i < out.length; i++) {
+        if (out[i] !== el && el.contains(out[i])) return false;  // 안쪽 항목이 있으면 부모는 뺀다
+      }
+      return true;
     });
-    return out;
+  }
+  /* 항목 텍스트 — 칸(td)·문단 사이를 띄어 읽는다. textContent 만 쓰면
+     "목적재해 예방·쾌적한 작업환경법 제1조" 처럼 붙어 버려 단어가 어긋난다. */
+  var UNIT_BLOCK = { td: 1, th: 1, tr: 1, p: 1, div: 1, li: 1, h1: 1, h2: 1, h3: 1, h4: 1, dd: 1, dt: 1, span: 1, b: 1, br: 1 };
+  function unitText(el) {
+    var t = '';
+    (function walk(n, top) {
+      if (n.nodeType === 3) { t += n.nodeValue; return; }
+      if (n.nodeType !== 1) return;
+      var tag = (n.tagName || '').toLowerCase(), block = !!UNIT_BLOCK[tag];
+      if (block && !top) t += ' ';
+      for (var c = n.firstChild; c; c = c.nextSibling) walk(c, false);
+      if (block && !top) t += ' ';
+    })(el, true);
+    return t.replace(/\s+/g, ' ').trim();
   }
   function setupReveal(sl) {
     state.reveal = null;
@@ -1469,62 +1508,20 @@
     if (!(state.tts.on || state.tts.auto)) return;
     var narration = String(sl.narration || '').replace(/\s+/g, ' ').trim();
     if (narration.length < 60) return;
-    var sents = sentUnits(narration);
-    if (sents.length < 2) return;
-    var all = [].slice.call(root.querySelectorAll(REVEAL_SEL));
-    var units = [];
-    all.forEach(function (el) {
-      if (el.closest('.narr')) return;
-      if (units.some(function (u) { return u.el.contains(el) || el.contains(u.el); })) return;
-      units.push({ el: el });
+    if (!window.EDU_REVEAL) return;
+    var els = collectRevealUnits(root);
+    if (els.length < 2) return;
+    var texts = els.map(function (el) {
+      return unitText(el) + ' ' + ((el.getAttribute && el.getAttribute('aria-label')) || '');
     });
-    if (units.length < 2) return;
-    var st = sents.map(function (x) { return syncTokens(x.text); });
-    var last = 0;
-    units.forEach(function (u) {
-      var toks = syncTokens(u.el.textContent || '');
-      var best = -1, bs = 0.99;
-      for (var i = last; i < sents.length; i++) {
-        var sc = syncOverlap(toks, st[i]);
-        if (sc > bs) { bs = sc; best = i; }
-      }
-      u.si = best;
-      if (best >= 0) last = best;
-    });
-    /* 짝을 못 찾은 항목은 앞뒤에서 찾은 문장 사이에 순서대로 끼워 넣는다 */
-    var n = units.length, idx = 0, LIM = sents.length - 1;
-    while (idx < n) {
-      if (units[idx].si >= 0) { idx++; continue; }
-      var j = idx;
-      while (j < n && units[j].si < 0) j++;
-      var a = idx > 0 ? units[idx - 1].si : -1;
-      var b = j < n ? units[j].si : -1;
-      var cnt = j - idx;
-      for (var g = 0; g < cnt; g++) {
-        var t;
-        if (a >= 0 && b >= 0) t = a + Math.round((b - a) * (g + 1) / (cnt + 1));
-        else if (a >= 0) t = a + 1 + g;
-        else if (b >= 0) t = b - cnt + g;
-        else t = Math.round((idx + g + 1) * sents.length / (n + 1)) - 1;
-        units[idx + g].si = Math.max(0, Math.min(LIM, t));
-      }
-      idx = j;
-    }
-    var off = -1;
-    var pv = -1;
-    units.forEach(function (u) {
-      var si = Math.max(0, Math.min(LIM, u.si));
-      if (si <= pv) si = Math.min(LIM, pv + 1);      /* 한 문장에 몰리면 다음 문장으로 하나씩 흘린다 */
-      u.si = si; pv = si;
-      var o = sents[si].off;
-      if (o < off) o = off;
-      u.off = o; off = o;
-      u.el.classList.add('rv');
-    });
-    /* 첫 항목은 강의가 시작되면 바로 보이게 한다(첫 문장이 인사말인 경우가 많다) */
-    if (units.length) units[0].off = 0;
+    var plan = window.EDU_REVEAL.plan(texts, narration);
+    if (!plan || !plan.off || !plan.off.length) return;
+    var units = els.map(function (el, i) { return { el: el, off: plan.off[i], si: plan.si[i] }; });
+    var sents = plan.sents.map(function (s) { return { off: s.off, len: s.text.length }; });
+    units.forEach(function (u) { u.el.classList.add('rv'); u.el.classList.remove('in', 'cur'); });
     var chunks = narrationChunks(narration);
-    state.reveal = { units: units, sents: sents, chunks: chunks, starts: chunkStarts(narration, chunks), pos: -1 };
+    state.reveal = { units: units, sents: sents, focus: plan.focus || [], chunks: chunks, starts: chunkStarts(narration, chunks), pos: -1 };
+    if (state.sync) syncSetup(sl);      /* 포커스 대상도 같은 항목으로 다시 잡는다 */
   }
   function revealToOffset(pos) {
     var r = state.reveal; if (!r) return;
@@ -1540,7 +1537,30 @@
         u.el.classList.remove('in');        /* 뒤로 되감으면 아직 차례가 아닌 항목은 다시 숨긴다 */
       }
     }
-    for (var j = 0; j < r.units.length; j++) r.units[j].el.classList.toggle('cur', j === last);
+    /* 지금 말하는 항목 하나만 부드럽게 강조하고, 화면 밖이면 따라간다.
+       강조 대상은 '방금 등장한 항목'이 아니라 '이 문장에서 설명 중인 항목'이다. */
+    var cur = last;
+    var sents = r.sents || [];
+    var curSent = -1;
+    for (var sj = 0; sj < sents.length; sj++) {
+      if (sents[sj].off > pos + 1) break;
+      curSent = sj;
+      var f = r.focus ? r.focus[sj] : -1;
+      if (f >= 0 && r.units[f] && r.units[f].off <= pos + 1) cur = f;
+    }
+    /* 이 문장에서 막 등장한 항목이 있고 그 문장에 따로 주인공이 없으면 그 항목을 강조 */
+    if (cur !== last && r.units[last] && r.units[last].si === curSent) cur = last;
+    for (var j = 0; j < r.units.length; j++) {
+      var on = j === cur;
+      r.units[j].el.classList.toggle('cur', on);
+      r.units[j].el.classList.toggle('edu-sync-active', on);
+    }
+    var sy = state.sync;
+    if (sy && cur >= 0) {
+      sy.active = cur;
+      for (var j2 = 0; j2 < sy.targets.length; j2++) if (sy.targets[j2] !== r.units[cur].el) sy.targets[j2].classList.remove('edu-sync-active');
+      if (!sy.userLock) scrollSyncIntoView(r.units[cur].el);
+    }
   }
   function revealToChunk(i) {
     var r = state.reveal; if (!r) return;
@@ -1555,7 +1575,7 @@
   }
   function revealAll() {
     var r = state.reveal; if (!r) return;
-    r.units.forEach(function (u) { u.el.classList.add('in'); u.el.classList.remove('cur'); });
+    r.units.forEach(function (u) { u.el.classList.add('in'); u.el.classList.remove('cur', 'edu-sync-active'); });
     r.pos = -1;
   }
 
