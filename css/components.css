@@ -123,6 +123,7 @@ body[data-hb-page] .hb-header { position: relative; }
 .hb-role {
   display: inline-flex; align-items: center; gap: 6px;
   min-height: 34px; padding: 0 10px; max-width: 132px;
+  flex: none;
   border: 1px solid var(--hb-line); border-radius: var(--hb-r-pill);
   background: var(--hb-surface-2); color: var(--hb-ink-2);
   font-size: var(--hb-fs-caption); font-weight: 700; text-decoration: none;
@@ -131,7 +132,7 @@ body[data-hb-page] .hb-header { position: relative; }
 }
 .hb-role:hover { border-color: var(--hb-accent); color: var(--hb-accent); }
 .hb-role-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--hb-muted); flex: none; }
-.hb-role-text { overflow: hidden; text-overflow: ellipsis; }
+.hb-role-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hb-role[data-state="member"] { background: var(--hb-success-soft); color: var(--hb-success); border-color: #BFE3CB; }
 .hb-role[data-state="member"] .hb-role-dot { background: var(--hb-success); }
 .hb-role[data-state="admin"] { background: var(--hb-law-soft); color: var(--hb-law); border-color: #C7D9FA; }
@@ -404,17 +405,22 @@ div.hb-modal { align-items: safe center; }   /* Tailwind items-center 보다 특
   .hb-actions { order: 4; margin-left: 0; }
 }
 @media (max-width: 767px) {
-  /* 좁은 화면: 브랜드 줄 + 검색 줄 (2줄) */
+  /* 좁은 화면: 브랜드+등급 배지+메뉴 줄 + 검색 줄 (2줄)
+     · 배지는 폭을 줄이지 않는다(등급 글자가 …로 잘리거나 두 줄로 꺾이던 원인).
+     · 자리가 모자라면 브랜드가 먼저 줄어들고(이름은 … 처리), 배지·메뉴는
+       자기 자리를 지킨다 — 배지가 다음 줄로 밀려나 헤더가 3줄이 되지 않는다. */
   .hb-header-in { gap: 6px var(--hb-sp-2); padding-block: 7px 8px; }
+  .hb-brand { flex: 1 1 0; min-width: 0; }
   .hb-brand-name { font-size: 16px; }
   .hb-brand-sub { display: none; }
   .hb-search { margin-left: 0; }
-  .hb-role { max-width: 92px; padding: 0 8px; }
+  .hb-role { max-width: none; padding: 0 8px; }
+  .hb-actions { flex: none; }
 }
 @media (max-width: 479px) {
   .hb-brand-name { font-size: 15px; }
   .hb-brand-mark { width: 30px; height: 30px; }
-  .hb-role { max-width: 82px; font-size: 11px; }
+  .hb-role { font-size: 11px; }
 }
 
 /* 1180px 이상(테슬라 가로·PC): 주 메뉴를 헤더 한 줄에 */
@@ -444,6 +450,50 @@ div.hb-modal { align-items: safe center; }   /* Tailwind items-center 보다 특
   .hb-menu-list { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .hb-footer-in { grid-template-columns: 1.6fr 1.2fr 1fr; }
   .hb-footer-in .hb-footer-note { grid-column: auto; text-align: right; }
+}
+
+/* ============================================================
+   6. 관리자 설정 모달(index) — 좁은 화면·짧은 높이에서도 저장 버튼이 화면 안에
+   ------------------------------------------------------------
+   · 카드는 화면 높이를 넘지 않는다(100dvh — iOS Safari 의 주소·툴바 높이까지 반영).
+   · 카드 안은 세로 flex: 머리(제목)·탭·발(저장)는 고정, 본문(#adminBody)만 스크롤.
+     → 목록이 아무리 길어도 저장 버튼은 항상 화면 아래에 붙어 있다.
+   · 위아래 여백 + env(safe-area-inset-bottom) 으로 홈 인디케이터·툴바에 가리지 않는다.
+   · `:not(.hidden)` — 잠금 화면일 때(hidden)는 flex 로 되살리지 않는다.
+   ============================================================ */
+#adminModal { align-items: flex-start; }
+#adminModal > div {
+  display: flex; flex-direction: column;
+  max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - 32px);
+  margin-block: 4px;
+}
+#adminModal #adminEditor:not(.hidden) {
+  display: flex; flex-direction: column;
+  min-height: 0; flex: 0 1 auto;
+}
+#adminModal #adminEditor > *:not(#adminBody) { flex: none; }
+#adminModal #adminBody {
+  flex: 0 1 auto; min-height: 0; max-height: none;
+  overflow-y: auto; overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+#adminModal .admin-foot { padding-bottom: calc(.75rem + env(safe-area-inset-bottom)); }
+@media (min-width: 640px) {
+  #adminModal { align-items: center; }
+  #adminModal > div {
+    max-height: calc(100vh - 80px);
+    max-height: calc(100dvh - 80px);
+    margin-block: 24px;
+  }
+  #adminModal .admin-foot { padding-bottom: .75rem; }
+}
+/* PC(≥1024px)는 종전과 똑같이 둔다 — 본문 62vh 내부 스크롤(마크업 max-h-[62vh]) */
+@media (min-width: 1024px) {
+  #adminModal > div { display: block; max-height: none; margin-block: 24px; }
+  #adminModal #adminEditor:not(.hidden) { display: block; }
+  #adminModal #adminBody { max-height: 62vh; overflow-y: auto; }
+  #adminModal .admin-foot { padding-bottom: .75rem; }
 }
 
 /* 인쇄: 셸은 출력하지 않는다 */

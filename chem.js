@@ -67,7 +67,7 @@ const HC = (function () {
 
   /* ---------------- styles (print 포함) ---------------- */
   const STYLE = `
-  #panel-chem .chem-chip{border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);color:#E2E8F0}
+  #panel-chem .chem-chip{border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);color:#E2E8F0;white-space:nowrap}
   #panel-chem .chem-chip:hover{background:rgba(245,158,11,.2);border-color:rgba(245,158,11,.6);color:#FDE68A}
   .chem-table-wrap{overflow-x:auto;border:1px solid #E2E8F0;border-radius:.75rem}
   .chem-table{border-collapse:separate;border-spacing:0;width:100%;min-width:1380px;font-size:11.5px}
@@ -190,8 +190,9 @@ const HC = (function () {
         <div class="mt-3">
           <label for="chemInput" class="sr-only">화학물질명 또는 CAS 번호</label>
           <textarea id="chemInput" rows="2" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="none" data-lpignore="true" data-1p-ignore="true" data-form-type="other"
-            placeholder="예: 벤젠, 71-43-2, 톨루엔 60% 에틸벤젠 40%  (쉼표·세미콜론·줄바꿈으로 구분 · 성분별 함량(%)까지 입력 가능 · Enter로 바로 조회)"
+            placeholder="예: 벤젠, 71-43-2, 톨루엔 60%"
             class="w-full bg-white text-sm text-navy-900 placeholder-slate-400 px-3.5 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500 transition resize-y"></textarea>
+          <p class="mt-1.5 text-[10.5px] leading-relaxed text-slate-400 break-keep">예시: 벤젠 · 71-43-2 · 톨루엔 60% 에틸벤젠 40% — 여러 물질은 <b class="font-semibold text-slate-300"><span class="whitespace-nowrap">쉼표·세미콜론·줄바꿈</span></b>으로 구분하고, <b class="font-semibold text-slate-300">성분별 함량(%)</b>까지 입력하면 법적 함량기준과 비교합니다. <b class="font-semibold text-slate-300">Enter</b>로 바로 조회.</p>
           <div id="chemChips" class="mt-2 flex flex-wrap items-center gap-1.5"></div>
           <div class="mt-2.5 flex flex-wrap items-center gap-2">
             <button type="button" id="chemSearchBtn" class="inline-flex items-center gap-1.5 px-3 sm:px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-white font-semibold text-xs sm:text-sm shadow-lg shadow-orange-600/20 transition active:scale-95">
@@ -214,7 +215,7 @@ const HC = (function () {
       </div>
 
       <div id="chemToolbar" class="print-hide px-4 sm:px-5 py-2.5 border-b border-slate-100 bg-slate-50 flex flex-wrap items-center justify-between gap-2">
-        <div id="chemAuthBar" class="flex items-center gap-2 text-[11.5px] text-slate-600"></div>
+        <div id="chemAuthBar" class="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11.5px] text-slate-600"></div>
         <div id="chemActions" class="flex flex-wrap items-center gap-1.5"></div>
       </div>
 
@@ -1933,8 +1934,8 @@ const HC = (function () {
         <span class="text-slate-400">·</span><span class="text-slate-500">${blocked ? (role === 'suspended' ? '이용이 정지되어 이력 저장이 제한됩니다' : '가입 승인 대기 중 — 승인 후 이력 저장 가능') : '조회·MSDS 이력이 계정에 저장됩니다'}</span>`;
     } else {
       bar.innerHTML = `<span class="text-slate-600">로그인하면 조회·MSDS 분석 이력이 개인 계정에 저장됩니다.</span>
-        <button type="button" onclick="HC.kakaoLogin()" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold text-[#3C1E1E] hover:brightness-95 transition" style="background:#FEE500">💬 카카오로 로그인</button>
-        <button type="button" onclick="HC.login()" class="px-2.5 py-1.5 rounded-lg bg-navy-900 hover:bg-navy-800 text-white text-[11px] font-semibold transition">이메일 로그인</button>`;
+        <button type="button" onclick="HC.kakaoLogin()" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold text-[#3C1E1E] hover:brightness-95 transition whitespace-nowrap" style="background:#FEE500">💬 카카오로 로그인</button>
+        <button type="button" onclick="HC.login()" class="px-2.5 py-1.5 rounded-lg bg-navy-900 hover:bg-navy-800 text-white text-[11px] font-semibold transition whitespace-nowrap">이메일 로그인</button>`;
     }
   }
 
