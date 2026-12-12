@@ -17,6 +17,7 @@
   notailwind  : cdn.tailwindcss.com 만 차단
   nofonts     : fonts.googleapis.com · fonts.gstatic.com 만 차단
   nostylecdn  : 위 셋 모두 차단
+  allcdn      : 스타일 CDN + 라이브러리 CDN(jsdelivr·unpkg·cdnjs·fastly·gcore 등) 전부 차단
 
 사용:
   LD_LIBRARY_PATH=/workspace/tmp/pwlibs/root/usr/lib/x86_64-linux-gnu \
@@ -42,6 +43,10 @@ BLOCK = {
     "notailwind": ["cdn.tailwindcss.com"],
     "nofonts": ["fonts.googleapis.com", "fonts.gstatic.com"],
     "nostylecdn": ["cdn.tailwindcss.com", "fonts.googleapis.com", "fonts.gstatic.com"],
+    # 5차: 정적 CSS 내장 뒤 '외부 CDN 전면 차단' — 스타일·폰트 + 라이브러리 CDN 전부
+    "allcdn": ["cdn.tailwindcss.com", "fonts.googleapis.com", "fonts.gstatic.com",
+               "cdn.jsdelivr.net", "fastly.jsdelivr.net", "gcore.jsdelivr.net",
+               "unpkg.com", "cdnjs.cloudflare.com", "esm.sh", "cdn.skypack.dev"],
 }
 
 PROBE = r"""() => {

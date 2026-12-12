@@ -1,12 +1,13 @@
-# PR #8 — iPhone CDN 대응 · 셸 배지 대기 · 스타일 CDN 실패 실측 (4차 보완)
+# PR #8 — iPhone CDN 대응 · 셸 배지 대기 · 스타일 CDN 실패 실측 (4차 보완) · Tailwind 정적 CSS 내장 (5차)
 
-작성 2026-12-13 KST · 브랜치 `feat/design-stage1-shell` · 3차 HEAD `7c2f25e` → 4차 보완 커밋(아래 §10)
+작성 2026-12-13 KST · 브랜치 `feat/design-stage1-shell` · 3차 HEAD `7c2f25e` → 4차 보완 커밋(§10) → **5차: Tailwind 정적 CSS 내장(§11)**
 
 요약
 - **게시판·교안 PPT**: 원인은 `cdn.jsdelivr.net` 단일 의존이었다. `vendor/` 로컬 사본 + 다중 CDN 폴백 로더로 고쳤고, CDN을 전부 끊어도 게시판 목록과 49장 `.pptx`(3,180,794 B)가 그대로 나온다(§3·§8).
 - **셸 로그인 배지**: 100ms×40회(약 4초) 폴링 후 포기하던 로직을 없애고 `HSELibs.ensureSupabase()`(로더 완료 Promise)를 기다리게 바꿨다. 폴백이 6초 걸린 상황에서 **수정 전에는 배지가 갱신되지 않았고, 수정 후에는 도착 직후 갱신**됨을 실측했다(§6).
 - **Tailwind·폰트 CDN 실패**: 폰트 실패는 글꼴만 바뀌고 레이아웃은 유지된다(치명 아님). **Tailwind 실패는 화면이 사실상 붕괴한다** — 문서 높이가 최대 12.7배로 늘고, 탭이 맨 글자로 풀리고, SVG 아이콘이 화면 폭만큼 커진다. 이는 `main`에도 똑같이 존재하는 기존 위험이며 PR #8이 새로 만든 것이 아니다(§5·§7). 남은 단일 CDN 의존 목록에 그대로 적었다.
 - 재검증: CDN 차단 상태 게시판 오류 문구 0·목록 렌더, 전체 교안 PPT 49장 다운로드 성공, 320~1440px 넘침 0, 콘솔 오류 0(브라우저가 자동 요청하는 `/favicon.ico` 404 1건 제외)(§8).
+- **5차(§11): `cdn.tailwindcss.com` 단일 의존을 없앴다.** 같은 버전(3.4.17)의 Tailwind CLI 로 만든 정적 CSS(`css/tailwind-built.css`, 69,053 B · gzip 11,832 B)를 4개 HTML 에 내장하고 CDN 스크립트·인라인 config 를 제거했다. 이전 커밋(a1060c4) normal 대비 **4화면 × PC·모바일 8조합 full-page 픽셀 8/8 바이트 단위 동일(diff 0.000%)**, 외부 CDN 전면 차단에서도 문서 높이·레이아웃이 폰트만 차단한 상태와 **완전히 동일**해졌다(차단 시 51,584px → 4,166px). 남은 외부 의존은 폰트와 JSA/자료 변환 도구뿐이다.
 
 ---
 
@@ -98,11 +99,11 @@ edu   : "PPT 생성 도구를 불러오지 못했습니다…" / typeof window.P
 
 | 의존 | 쓰는 곳 | 실패 시 실제 화면 | 심각도 |
 | --- | --- | --- | --- |
-| **`cdn.tailwindcss.com`** | 4개 화면 전부 (Tailwind Play CDN, 마크업 유틸리티 클래스) | **사실상 붕괴** — §7 참조. 문서 높이 index 4,060→51,584px(12.7배), edu 7,621→48,544px, jsa 1,623→14,932px. 탭·카드가 맨 글자로 풀리고, SVG 아이콘·스피너가 화면 폭만큼 커지며, 본문 글꼴이 `Times New Roman` 으로 떨어진다 | **치명 (단일 장애점)** |
+| **`cdn.tailwindcss.com`** | 4개 화면 전부 (Tailwind Play CDN, 마크업 유틸리티 클래스) | **5차에서 해결(§11)** — 정적 CSS `css/tailwind-built.css` 로 대체. 해결 전에는 차단 시 **사실상 붕괴**(문서 높이 index 4,060→51,584px, edu 7,621→48,544px, jsa 1,623→14,932px, 탭·카드가 맨 글자로 풀림)였고 그 상태를 §7·§11-4 에 before 로 남겼다 | **해결됨 (의존 0)** |
 | **`fonts.googleapis.com` / `fonts.gstatic.com`** | 4개 화면 전부 (Noto Sans KR) | 레이아웃 유지, 글꼴만 시스템 산세리프로 대체(문서 높이 변화 ≤2.5%, 픽셀 차이 0.017~0.10) | 낮음 (미관) |
 | `exceljs`(jsdelivr·unpkg), `heic2any`(jsdelivr), `pdfjs-dist`·`fflate`·`xlsx`(jsdelivr) | JSA·자료 변환 등 | 해당 기능만 실패 | 중간 |
 
-`cdn.tailwindcss.com` 은 CSS 프레임워크 **런타임**이라 파일 하나를 `vendor/`에 넣는 방식으로는 대체되지 않는다(빌드 산출물 필요). 지금 넣은 `window.tailwind` 가드는 "설정 스크립트가 예외로 멈추는 것"만 막았고, 레이아웃 붕괴는 막지 못한다. **해결은 별도 작업(Tailwind CLI 빌드 → `css/tailwind.css` 정적 파일, 또는 유틸리티 제거)이며 사용자 승인이 필요하다.** 이번 PR 범위에서는 실측·보고만 했다.
+`cdn.tailwindcss.com` 은 CSS 프레임워크 **런타임**이라 파일 하나를 `vendor/`에 넣는 방식으로는 대체되지 않는다(빌드 산출물 필요). 4차까지는 `window.tailwind` 가드로 "설정 스크립트가 예외로 멈추는 것"만 막았고 레이아웃 붕괴는 그대로였다. **5차에서 사용자 지시로 Tailwind CLI 빌드 산출물(`css/tailwind-built.css`)을 내장해 이 의존을 없앴다 — §11.**
 
 ---
 
@@ -223,3 +224,122 @@ python3 tools/cdn_style_qa.py /workspace/tmp/hse-hub-pr8-rebase verify-style-hea
 - 증거: `verify-style-head-normal.json`, `verify-style-head-blocked.json`, `verify-style-main.json`, `verify-badge-head.json`, `verify-badge-before.json`, `verify-{normal,nocdn,offline,nolocal}.json`, `verify-regress-{head,main}.json`
 - 스크린샷: `shots-cdn/` (4화면 × PC/모바일 × 4시나리오), `shots-cdn-main/` (main 기준선 nostylecdn 8장), `shots-badge/` (배지 영역 12장), `shots/` (게시판·edu 390)
 - 롤백 문서 정정: `docs/rollback-pr8.md` (영향 범위에 `vendor/`·`board.js`·`js/lib-loader.js`·`js/shell.js` 포함, 실행 불가능했던 `git checkout 19a4234 -- css/components.css` 예시를 실제 동작하는 명령으로 교체)
+
+---
+
+## 11. 5차 보완 — Tailwind 정적 CSS 빌드·내장 (`cdn.tailwindcss.com` 의존 0)
+
+사용자 지시(2026-12-13): "CDN이 죽으면 화면이 붕괴한다 — Tailwind를 정적 파일로 넣어라." 4차까지 §5에 '치명 단일 장애점'으로 남겨 둔 항목을 이번에 없앴다.
+
+### 11-1. 무엇을 했나
+
+| 항목 | 내용 |
+| --- | --- |
+| 빌드 도구 | `tailwindcss@3.4.17` CLI — **CDN 과 같은 버전**(`cdn.tailwindcss.com/3.4.17`) |
+| 설정 | `tailwind.config.js` — 4개 HTML 인라인 `tailwind.config` 를 그대로 옮김. `fontFamily.sans: ['"Noto Sans KR"','system-ui','sans-serif']`, `colors.navy{700,800,900,950}`, `colors.safety{500,600}`, `colors.env{500,600}` (edu·risk 는 env 없음 → index·jsa 기준 합집합) |
+| 입력 | `css/tailwind.src.css` (`@tailwind base; @tailwind components; @tailwind utilities;`) |
+| 스캔 대상 | `index.html` `edu.html` `risk.html` `jsa.html` · `board.js` `admin.js` `laws.js` `settings.js` `agent.js` `chem.js` · `js/*.js` (12개) |
+| 산출물 | **`css/tailwind-built.css` — 69,053 B (gzip 11,832 B)**, 규칙 804개, SHA-256 `db6271c2…088922` |
+| 재빌드 | `npx tailwindcss@3.4.17 -c tailwind.config.js -i css/tailwind.src.css -o css/tailwind-built.css` (저장소 루트에서) |
+| HTML 변경 | 4개 HTML 에서 `<script src="https://cdn.tailwindcss.com/3.4.17"></script>` + 인라인 `tailwind.config` 스크립트 + `window.tailwind` 가드 **삭제**, `<link rel="stylesheet" href="css/tailwind-built.css?v=20261213-tw1">` 추가 |
+
+**`<link>` 위치를 `</head>` 직전(맨 끝)에 넣은 이유**: Play CDN 은 런타임에 만든 `<style>` 을 `document.head` **끝에 append** 한다(실측: index head 자식 34번째, 페이지 인라인 `<style>`·`css/*.css` 보다 뒤). 같은 자리에 넣어야 페이지 자체 CSS 와의 **cascade 순서가 그대로** 유지된다. `<script>` 가 있던 자리(맨 위)에 넣으면 유틸리티가 페이지 CSS 보다 먼저 와서 `!important` 가 아닌 규칙의 승자가 뒤바뀐다.
+
+### 11-2. 규칙 커버리지 — Play CDN 런타임 CSS 대비 누락 0
+
+Play CDN 이 각 페이지에서 **실제로 생성한 CSS**를 덤프해(로드 직후 + 상호작용 후) 빌드 파일과 규칙 단위로 비교했다(`tools/dump_play_css.py` → `tools/tailwind_css_coverage.py`, 증거 `verify-tailwind-static.json`).
+
+| 페이지 | Play 규칙(로드) | Play 규칙(상호작용 후) | 빌드 규칙 | 누락(실질) |
+| --- | --- | --- | --- | --- |
+| index | 501 | 502 (탭 5개 전환) | 804 (4페이지 합집합) | **0** |
+| edu | 227 | 236 (과정 진입) | 804 | **0** |
+| risk | 191 | 191 | 804 | **0** |
+| jsa | 272 | 502 (저장·검색 모달) | 804 | **0** |
+
+- 남는 차이는 4건뿐이고 **모두 선택자 따옴표 표기**다(`input:where([type='button'])` ↔ `[type=button]`, `[hidden]:where(:not([hidden="until-found"]))`). 같은 규칙이다.
+- 선언 차이는 autoprefixer 세대 차이(`-webkit-text-decoration-line`, `transition-property` 목록의 `-webkit-` 항목)와 값 표기(`-.25em` ↔ `-0.25em`)뿐 → 계산 스타일·픽셀 영향 없음(아래 8/8 동일로 실증).
+- 동적 클래스 누락 없음: 소스에 `'bg-' + color` 같은 **부분 문자열 조합이 0건**임을 확인했고, 상호작용으로 DOM 이 늘어난 상태에서도 누락 0.
+
+### 11-3. 픽셀 비교 — 이전(a1060c4 `normal`) 대비 8/8 완전 동일
+
+측정: `pixel_capture.py`(웹폰트 강제 로드 → lazy 이미지 eager → 끝까지 스크롤 → 이미지 로드 대기 → 애니메이션·transition 무력화 → full_page 캡처)로 **두 트리를 같은 브라우저 세션에서** 캡처. 기준: 이전 커밋 `a1060c4`(Play CDN) / 신규: 정적 CSS.
+
+| 화면 | PC 1440×900 | 모바일 390×844 |
+| --- | --- | --- |
+| index | 4,060px · diff **0.000%** · 바이트 동일 | 7,346px · diff **0.000%** · 바이트 동일 |
+| edu | 7,621px · diff **0.000%** · 바이트 동일 | 19,231px · diff **0.000%** · 바이트 동일 |
+| risk | 1,562px · diff **0.000%** · 바이트 동일 | 2,666px · diff **0.000%** · 바이트 동일 |
+| jsa | 1,623px · diff **0.000%** · 바이트 동일 | 2,498px · diff **0.000%** · 바이트 동일 |
+
+- 8조합 전부 **PNG 바이트 단위 동일**(diffPixels 0).
+- 상호작용 상태(탭 5개 전환·게시판 글 열기·과정 진입·JSA 저장/검색 모달) 4장도 3장 바이트 동일, jsa 1장은 **20픽셀·최대 채널차 1**(헤더 우측 시계/배지 안티에일리어싱) — 육안·수치 모두 동일.
+- 증거 원본: `/workspace/work/pr8-tw/pix/{base,new}_*.png`(이 환경 경로), 요약 `verify-tailwind-static.json` 의 `pixel`·`pixel_interact`.
+
+### 11-4. CDN 전면 차단 재검증 (`cdn_style_qa.py`, 신규 `allcdn` 시나리오)
+
+`allcdn` = `cdn.tailwindcss.com` + `fonts.googleapis.com` + `fonts.gstatic.com` + `cdn.jsdelivr.net` + `fastly.jsdelivr.net` + `gcore.jsdelivr.net` + `unpkg.com` + `cdnjs.cloudflare.com` + `esm.sh` + `cdn.skypack.dev` 전부 `route.abort()`.
+
+문서 높이(px) — **before = a1060c4**, after = 정적 CSS:
+
+| 화면 | normal(before) | allcdn(before) | normal(after) | notailwind(after) | nofonts(after) | **allcdn(after)** |
+| --- | --- | --- | --- | --- | --- | --- |
+| index PC | 4,060 | **51,584** (12.7배) | 4,060 | 4,060 | 4,166 | **4,166** |
+| edu PC | 7,621 | **48,544** (6.4배) | 7,621 | 7,621 | 7,621 | **7,621** |
+| risk PC | 1,562 | **5,309** (3.4배) | 1,562 | 1,562 | 1,582 | **1,582** |
+| jsa PC | 1,623 | **14,932** (9.2배) | 1,623 | 1,623 | 1,626 | **1,626** |
+| index 390 | 7,346 | **31,311** | 7,346 | 7,346 | 7,701 | **7,701** |
+| edu 390 | 19,231 | **22,037** | 19,231 | 19,231 | 19,321 | **19,321** |
+| risk 390 | 2,666 | **3,728** | 2,666 | 2,666 | 2,746 | **2,746** |
+| jsa 390 | 2,498 | **11,772** | 2,498 | 2,498 | 2,519 | **2,519** |
+
+- **notailwind(=`cdn.tailwindcss.com`만 차단) 결과가 normal 과 완전히 같다**(문서 높이 8/8 동일, 픽셀 diff 0.0000~0.0002 — 티커 애니메이션 프레임 차). 즉 이 호스트는 이제 **화면에 아무 영향이 없다**.
+- **allcdn 결과가 nofonts(폰트만 차단)와 8/8 완전히 같다** → 남은 차이는 100% 폰트(Noto Sans KR) 때문이고, 최대 +2.7%(index 390)에 그친다. Tailwind 차단 몫은 0.
+- 가로 넘침 0px(4화면 × PC·모바일), 겹침(overlap) 카운트가 normal 과 동일(index 390 1쌍, edu 390 1쌍, risk 390 2쌍 — 차단 전과 같은 값).
+- 콘솔: 차단된 리소스의 `net::ERR_FAILED` 와 `/favicon.ico` 404 뿐. **JS 예외 0**(`window.tailwind` 는 이제 `undefined` — 가드 스크립트도 제거됨), `tailwind is not defined` 0.
+- 스크린샷: `shots-cdn/{페이지}_{pc|mobile}_{normal|notailwind|nofonts|nostylecdn|allcdn}.png` (40장, 이번에 새로 저장), before 붕괴 화면은 `shots-cdn-before-5th/`(16장).
+
+### 11-5. 게시판·교안 PPT·회귀 (CDN 전면 차단 상태)
+
+`tools/cdn_block_qa.py allcdn` (스타일 CDN + 라이브러리 CDN 전부 차단, 백엔드 Supabase 허용) — `verify-allcdn-static.json`:
+
+| 항목 | 결과 |
+| --- | --- |
+| 게시판 | 인증 오류 문구 **0**, 목록 렌더(첫 글 "📢 관리자 공지·칼럼 … 게시판 오픈 안내"), `typeof window.supabase == object` |
+| 전체 교안 PPT | **49장 3,180,794 B**, `PK\x03\x04` — 정상 다운로드 |
+| 라이브러리 요청 | `vendor/` 로컬 3건(`lib-loader.js`·`supabase`·`pptxgen`)뿐, **CDN 요청 0건** |
+| 가로 넘침 | 320·360·390·768·1024·1440 **전부 0px** |
+| `offline`(외부 전면 차단) | PPT 49장 성공, 넘침 0, 게시판은 백엔드까지 막혀 목록 미표시(4차와 동일) — `verify-offline-static.json` |
+| `regress_compare.py` | 4화면 × 6뷰포트 **24조합 넘침 0 · 콘솔 0**, 터치 44px 미만 집합이 이전 HEAD(`verify-regress-head.json`)와 **완전히 동일**(26/9/11/9건) |
+
+### 11-6. 이제 남은 외부 의존 (전부)
+
+| 의존 | 쓰는 곳 | 실패 시 |
+| --- | --- | --- |
+| `fonts.googleapis.com` / `fonts.gstatic.com` | 4개 화면 (Noto Sans KR) | 레이아웃 유지, 글꼴만 시스템 산세리프(+2.7% 이내) |
+| `exceljs`(jsdelivr·unpkg), `heic2any`(jsdelivr) | JSA Excel 내보내기·사진 변환 | 해당 기능만 실패 |
+| `pdfjs-dist`·`fflate`·`xlsx`(jsdelivr) | JSA·자료 변환 | 해당 기능만 실패 |
+
+**CSS·레이아웃·라이브러리(supabase·pptxgen) 는 이제 외부 CDN 없이 100% 동작한다.**
+
+### 11-7. 재현
+
+```bash
+# 1) 빌드 (저장소 루트)
+npx tailwindcss@3.4.17 -c tailwind.config.js -i css/tailwind.src.css -o css/tailwind-built.css
+
+# 2) CDN 전면 차단 화면 (allcdn 시나리오)
+cd docs/qa-evidence-2026-12-13-pr8-cdn
+python3 tools/cdn_style_qa.py <repo> verify-style-head-static.json --shots shots-cdn \
+        --scenarios normal,notailwind,nofonts,nostylecdn,allcdn
+
+# 3) 게시판·PPT (allcdn / offline)
+QA_SUFFIX=-static python3 tools/cdn_block_qa.py allcdn --shots
+QA_SUFFIX=-static python3 tools/cdn_block_qa.py offline --shots
+
+# 4) 24조합 넘침·콘솔
+python3 tools/regress_compare.py <repo> > verify-regress-head-static.json
+
+# 5) 규칙 커버리지 (이전 커밋 a1060c4 = Play CDN 트리 필요)
+python3 tools/dump_play_css.py <이전 트리> /tmp/playcss
+python3 tools/tailwind_css_coverage.py css/tailwind-built.css /tmp/playcss/*.css
+```

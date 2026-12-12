@@ -37,11 +37,13 @@ git diff --name-only origin/main...feat/design-stage1-shell -- api supabase   # 
 | 구분 | 파일 |
 |---|---|
 | 수정 | `index.html` `edu.html` `risk.html` `jsa.html` `board.js` `js/edu.js` `js/risk.js` `js/jsa.js` `js/jsa-p45.js` |
-| 신규 | `css/tokens.css` `css/components.css` `css/base.css` `js/shell.js` `js/lib-loader.js` |
+| 신규 | `css/tokens.css` `css/components.css` `css/base.css` `css/tailwind-built.css` `css/tailwind.src.css` `js/shell.js` `js/lib-loader.js` `tailwind.config.js` |
 | 신규(외부 라이브러리 사본) | `vendor/README.md` `vendor/supabase-js/{LICENSE,supabase-2.120.0.min.js}` `vendor/pptxgenjs/{LICENSE,pptxgen.bundle-3.12.0.js}` |
 | 문서·증거 | `docs/` (qa-evidence, rollback, vendor-libs 등) |
 
 DB 는 건드리지 않으므로 **데이터 롤백은 필요 없습니다.** 되돌릴 것은 "지금 Production 에 떠 있는 정적 파일"뿐입니다.
+
+> **5차(2026-12-13) 추가 — Tailwind 정적 CSS**: `css/tailwind-built.css`(69 KB)를 4개 HTML 이 `<link>` 로 직접 읽는다. 이 파일이 배포에서 빠지면(404) **4개 화면의 Tailwind 서식이 전부 사라진다**(글자만 남는 화면). 서식을 바꾸려면 HTML/JS 의 클래스를 고친 뒤 `npx tailwindcss@3.4.17 -c tailwind.config.js -i css/tailwind.src.css -o css/tailwind-built.css` 로 **다시 빌드해 함께 커밋**한다.
 (2026-12-13 정정: 이전 판에 적혀 있던 `data/edu/*.json` 은 이 PR의 변경 목록에 **없다**.)
 
 ## 1) 즉시 되돌리기 — Vercel Instant Rollback (권장, 수십 초)
@@ -101,6 +103,8 @@ git commit -m "revert(index): index.html 만 병합 전 판으로"
 | 항목 | 기대값 | 방법 |
 |---|---|---|
 | 4페이지 응답 | `index.html`·`edu.html`·`risk.html`·`jsa.html` 모두 **200** | `curl -o /dev/null -s -w '%{http_code}\n' https://hse-hub-mu.vercel.app/{index,edu,risk,jsa}.html` |
+| 정적 CSS | `css/tailwind-built.css` **200**, `Content-Length` 69,053 | `curl -sI https://hse-hub-mu.vercel.app/css/tailwind-built.css?v=20261213-tw1` |
+| 외부 스타일 CDN | 페이지가 `cdn.tailwindcss.com` 을 **요청하지 않음** | DevTools Network 에서 `tailwind` 검색 → 0건 |
 | 가로 넘침 | 320·390·1440 에서 **0px** | `node`/Playwright 또는 화면 확인 |
 | 콘솔 | JS 예외 **0** (`/api/live-news` 등 서버리스는 라이브에서 정상 응답) | DevTools Console |
 | 게시판 | 공개 읽기 정상, 첨부 업로드 차단(핫픽스 유지) | 게시판 탭 |
@@ -115,4 +119,4 @@ git commit -m "revert(index): index.html 만 병합 전 판으로"
 - 게시판이 "인증 라이브러리를 불러오지 못했습니다" 또는 교안 PPT 버튼이 "PPT 생성 도구를 불러오지 못했습니다" 로 멈추면 → `vendor/` 사본과 `js/lib-loader.js` 가 실제로 배포됐는지 먼저 확인(`/vendor/supabase-js/supabase-2.120.0.min.js` 200). 배포 누락이면 롤백보다 재배포가 빠르다.
 - 터치·여백 같은 **시각 품질 문제**는 전체 롤백 대상이 아니다 → 해당 커밋만 3)으로 되돌리거나 후속 PR 로 고친다.
 - 데이터·권한 문제가 보이면 이 PR 이 원인이 아니다(`api/`·`supabase/` 무변경) → 별도 점검.
-- 참고: `cdn.tailwindcss.com` 차단 시 화면이 붕괴하는 문제는 **PR #8 이전부터 있던 위험**이다(이 PR의 롤백으로 해결되지 않는다). 별도 작업으로 다룬다 — `docs/qa-evidence-2026-12-13-pr8-cdn/report.md` §5·§7.
+- 참고: `cdn.tailwindcss.com` 차단 시 화면이 붕괴하던 문제는 **PR #8 이전부터 있던 위험**이었고, **5차 보완에서 정적 CSS 로 해결**했다(`docs/qa-evidence-2026-12-13-pr8-cdn/report.md` §11). 이 해결만 되돌리면 4개 HTML 이 다시 CDN 스크립트를 쓰게 되고 차단 환경에서 화면이 무너진다 — 되돌릴 때는 4개 HTML·`css/tailwind-built.css`·`tailwind.config.js` 를 **함께** 본다.
