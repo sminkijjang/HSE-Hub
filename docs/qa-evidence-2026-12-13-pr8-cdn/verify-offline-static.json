@@ -1,0 +1,128 @@
+{
+ "mode": "offline",
+ "started": "2026-12-13 05:34:55",
+ "checks": {
+  "board": {
+   "auth_error_text": false,
+   "list_first_text": "",
+   "list_rendered": false,
+   "supabase_type": "object",
+   "loader": null
+  },
+  "pptx": {
+   "pptx_global": "function",
+   "loader_status": {},
+   "button_found": true,
+   "entered_course": true,
+   "download_name": "HSE-Hub_1차 기업진단·지도_전체교안.pptx",
+   "download_timeout": false,
+   "toast_text": "",
+   "ptt_error_text": false,
+   "path": "/tmp/HSE-Hub_1차 기업진단·지도_전체교안.pptx",
+   "bytes": 3180794,
+   "zip_signature": true,
+   "slides": 49
+  },
+  "overflow_index": {
+   "320x568": 0,
+   "360x640": 0,
+   "390x844": 0,
+   "768x1024": 0,
+   "1024x768": 0,
+   "1440x900": 0
+  },
+  "touch": {
+   "measured": 16,
+   "under44": [
+    {
+     "sel": ".hnav a, .hnav button, nav a, nav button, #boardList button, .tab, [data-tab]",
+     "text": "법규·뉴스 브리핑",
+     "w": 170,
+     "h": 34
+    },
+    {
+     "sel": ".hnav a, .hnav button, nav a, nav button, #boardList button, .tab, [data-tab]",
+     "text": "최근 사고 (1년)",
+     "w": 170,
+     "h": 34
+    },
+    {
+     "sel": ".hnav a, .hnav button, nav a, nav button, #boardList button, .tab, [data-tab]",
+     "text": "사고사례·Lessons",
+     "w": 170,
+     "h": 34
+    },
+    {
+     "sel": ".hnav a, .hnav button, nav a, nav button, #boardList button, .tab, [data-tab]",
+     "text": "지정수량 계산기",
+     "w": 170,
+     "h": 34
+    },
+    {
+     "sel": ".hnav a, .hnav button, nav a, nav button, #boardList button, .tab, [data-tab]",
+     "text": "PSM·화관법 점검",
+     "w": 170,
+     "h": 34
+    },
+    {
+     "sel": ".hnav a, .hnav button, nav a, nav button, #boardList button, .tab, [data-tab]",
+     "text": "법규·조문 검색",
+     "w": 170,
+     "h": 34
+    },
+    {
+     "sel": ".hnav a, .hnav button, nav a, nav button, #boardList button, .tab, [data-tab]",
+     "text": "화학물질·MSDS",
+     "w": 170,
+     "h": 34
+    },
+    {
+     "sel": ".hnav a, .hnav button, nav a, nav button, #boardList button, .tab, [data-tab]",
+     "text": "소통·게시판",
+     "w": 170,
+     "h": 34
+    },
+    {
+     "sel": ".hnav a, .hnav button, nav a, nav button, #boardList button, .tab, [data-tab]",
+     "text": "브리핑",
+     "w": 36,
+     "h": 25
+    },
+    {
+     "sel": ".hnav a, .hnav button, nav a, nav button, #boardList button, .tab, [data-tab]",
+     "text": "법령",
+     "w": 24,
+     "h": 25
+    }
+   ],
+   "under44_count": 16
+  },
+  "console_errors": [
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: the server responded with a status of 404 (File not found)",
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: net::ERR_FAILED",
+   "Failed to load resource: net::ERR_FAILED"
+  ],
+  "request_failed": [
+   "https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap",
+   "https://brvimcswnwizbmipukpe.supabase.co/rest/v1/site_settings?select=settings,updated_at&id=eq.1",
+   "https://brvimcswnwizbmipukpe.supabase.co/rest/v1/hse_posts_public?select=id%2Ccategory%2Cis_notice%2",
+   "https://brvimcswnwizbmipukpe.supabase.co/rest/v1/hse_posts_public?select=id%2Ccategory%2Cis_notice%2",
+   "https://brvimcswnwizbmipukpe.supabase.co/rest/v1/hse_posts_public?select=id%2Ccategory%2Cis_notice%2",
+   "https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap",
+   "https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap",
+   "https://brvimcswnwizbmipukpe.supabase.co/rest/v1/site_settings?select=settings,updated_at&id=eq.1",
+   "https://brvimcswnwizbmipukpe.supabase.co/rest/v1/hse_posts_public?select=id%2Ccategory%2Cis_notice%2",
+   "https://brvimcswnwizbmipukpe.supabase.co/rest/v1/hse_posts_public?select=id%2Ccategory%2Cis_notice%2"
+  ],
+  "lib_requests": [
+   "http://localhost:8931/js/lib-loader.js?v=20261213-lib2",
+   "http://localhost:8931/vendor/pptxgenjs/pptxgen.bundle-3.12.0.js?v=20261213-lib2",
+   "http://localhost:8931/vendor/supabase-js/supabase-2.120.0.min.js?v=20261213-lib2"
+  ]
+ }
+}

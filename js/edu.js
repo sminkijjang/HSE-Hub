@@ -184,7 +184,16 @@
 
   /* ---------------- Supabase ---------------- */
   function initSupabase() {
-    if (!window.supabase || !window.supabase.createClient) { setStorageBadge('local'); return; }
+    if (!window.supabase || !window.supabase.createClient) {
+      setStorageBadge('local');
+      /* 로컬 사본 대신 CDN 폴백으로 늦게 도착하는 경우 한 번 더 시도한다(2026-12-13) */
+      if (window.HSELibs && window.HSELibs.load) {
+        window.HSELibs.load('supabase').then(function (ok) {
+          if (ok && window.supabase && window.supabase.createClient && !state.sb) initSupabase();
+        });
+      }
+      return;
+    }
     try {
       state.sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
         auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' }
@@ -3161,7 +3170,12 @@
   };
 
   function pptBuildDeck(info, c, lessonFilter, asBlob) {
-    if (!window.PptxGenJS) return Promise.reject(new Error('no-pptx'));
+    if (!window.PptxGenJS) {
+      return pptEnsurePptx().then(function (ok) {
+        if (!ok) throw new Error('no-pptx');
+        return pptBuildDeck(info, c, lessonFilter, asBlob);
+      });
+    }
     var pptx = new window.PptxGenJS();
     pptx.layout = 'LAYOUT_16x9';
     pptx.author = 'HSE Insight Hub';
@@ -3262,9 +3276,31 @@
     });
   }
 
+  /* PPT 생성 도구(PptxGenJS)를 준비한다.
+     · 이미 준비돼 있으면 즉시 true
+     · 아니면 로더(HSELibs)로 로컬 벤더 사본 → CDN 폴백 순서로 시도한다.
+     (2026-12-13: iPhone에서 cdn.jsdelivr.net 이 막혀 'PPT 생성 도구를 불러오지 못했습니다'가 뜨던 문제) */
+  function pptEnsurePptx() {
+    if (window.PptxGenJS) return Promise.resolve(true);
+    if (window.HSELibs && window.HSELibs.load) {
+      return window.HSELibs.load('pptx').then(function (ok) { return !!ok && !!window.PptxGenJS; },
+        function () { return false; });
+    }
+    return Promise.resolve(false);
+  }
+
   function pptRun(info, c, lessonFilter) {
     if (pptBusy) { toast('교안 PPT를 만드는 중입니다. 잠시만 기다려 주세요.', 'warn'); return; }
-    if (!window.PptxGenJS) { toast('PPT 생성 도구를 불러오지 못했습니다. 새로고침 후 다시 시도해 주세요.', 'err'); return; }
+    if (!window.PptxGenJS) {
+      pptBusy = true;
+      toast('PPT 생성 도구를 준비하는 중입니다…', 'ok');
+      pptEnsurePptx().then(function (ok) {
+        pptBusy = false;
+        if (!ok) { toast('PPT 생성 도구를 불러오지 못했습니다. 새로고침 후 다시 시도해 주세요.', 'err'); return; }
+        pptRun(info, c, lessonFilter);
+      });
+      return;
+    }
     pptBusy = true;
     toast(lessonFilter ? '현재 교시 교안 PPT를 만드는 중입니다…' : '전체 교안 PPT를 만드는 중입니다… (슬라이드가 많아 잠시 걸립니다)', 'ok');
     pptBuildDeck(info, c, lessonFilter).then(function (name) {

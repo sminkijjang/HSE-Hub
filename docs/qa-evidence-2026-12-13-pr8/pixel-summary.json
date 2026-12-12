@@ -1,0 +1,125 @@
+{
+ "method": {
+  "capture": "Playwright 1.65.3 · Chromium headless(159.0.8154.6) · viewport 1440x900 / 390x844 · device_scale_factor 1 · 로컬 python3 -m http.server 로 띄운 각 트리 · full_page 스크린샷(PNG)",
+  "settle": "모든 @font-face 강제 로드(document.fonts[*].load) + document.fonts.ready → lazy 이미지 eager 전환 → 페이지 끝까지 스크롤 후 맨 위 복귀 → 모든 <img> complete 대기(최대 20초) → transition/animation 무력화 → 800ms 대기",
+  "compare": "두 PNG 의 겹치는 영역에서 채널(RGB)별 최대 차이 > 14/255 인 픽셀의 비율(%). 페이지 높이가 다르면 짧은 쪽까지 비교",
+  "noise": "폰트 로딩을 고정하지 않으면 같은 트리를 반복 캡처해도 index 가 0.382~1.839%(390) 흔들렸다. 위 절차로 고정한 뒤 같은 트리 3회 캡처는 0.000%(0 pixels)로 재현됐다.",
+  "scripts": [
+   "tools/pixel_capture.py",
+   "tools/pixel_compare.py"
+  ]
+ },
+ "threshold": 14,
+ "trees": {
+  "head": "02578cc (이번 보완 커밋)",
+  "prev_head": "1993fd3 (보완 전 PR #8 HEAD)",
+  "prerebase": "54ca39d (rebase 전 PR #8 HEAD)",
+  "main": "19a4234 (PR #7 병합 = 병합 직전 main)"
+ },
+ "rows": [
+  {
+   "page": "index@1440x900",
+   "vs_prev_head": 0.0,
+   "vs_prev_head_body": 0.0,
+   "height": 4060,
+   "height_ref_prev8": 4060,
+   "vs_prerebase": 0.0,
+   "vs_prerebase_body": 0.0,
+   "height_ref_pre": 4060,
+   "vs_main": 10.908,
+   "vs_main_body": 8.57,
+   "height_ref_main": 4031
+  },
+  {
+   "page": "edu@1440x900",
+   "vs_prev_head": 0.0,
+   "vs_prev_head_body": 0.0,
+   "height": 7621,
+   "height_ref_prev8": 7621,
+   "vs_prerebase": 7.594,
+   "vs_prerebase_body": 7.716,
+   "height_ref_pre": 7621,
+   "vs_main": 48.139,
+   "vs_main_body": 47.587,
+   "height_ref_main": 7569
+  },
+  {
+   "page": "risk@1440x900",
+   "vs_prev_head": 0.0,
+   "vs_prev_head_body": 0.0,
+   "height": 1562,
+   "height_ref_prev8": 1562,
+   "vs_prerebase": 0.0,
+   "vs_prerebase_body": 0.0,
+   "height_ref_pre": 1562,
+   "vs_main": 20.283,
+   "vs_main_body": 14.709,
+   "height_ref_main": 1514
+  },
+  {
+   "page": "jsa@1440x900",
+   "vs_prev_head": 0.0,
+   "vs_prev_head_body": 0.0,
+   "height": 1623,
+   "height_ref_prev8": 1623,
+   "vs_prerebase": 0.0,
+   "vs_prerebase_body": 0.0,
+   "height_ref_pre": 1623,
+   "vs_main": 18.714,
+   "vs_main_body": 14.872,
+   "height_ref_main": 1535
+  },
+  {
+   "page": "index@390x844",
+   "vs_prev_head": 0.0,
+   "vs_prev_head_body": 0.0,
+   "height": 7346,
+   "height_ref_prev8": 7346,
+   "vs_prerebase": 0.0,
+   "vs_prerebase_body": 0.0,
+   "height_ref_pre": 7346,
+   "vs_main": 23.756,
+   "vs_main_body": 22.659,
+   "height_ref_main": 7270
+  },
+  {
+   "page": "edu@390x844",
+   "vs_prev_head": 0.0,
+   "vs_prev_head_body": 0.0,
+   "height": 19231,
+   "height_ref_prev8": 19231,
+   "vs_prerebase": 9.102,
+   "vs_prerebase_body": 9.159,
+   "height_ref_pre": 19231,
+   "vs_main": 8.92,
+   "vs_main_body": 8.444,
+   "height_ref_main": 19145
+  },
+  {
+   "page": "risk@390x844",
+   "vs_prev_head": 0.0,
+   "vs_prev_head_body": 0.0,
+   "height": 2666,
+   "height_ref_prev8": 2666,
+   "vs_prerebase": 0.0,
+   "vs_prerebase_body": 0.0,
+   "height_ref_pre": 2666,
+   "vs_main": 17.776,
+   "vs_main_body": 14.701,
+   "height_ref_main": 2593
+  },
+  {
+   "page": "jsa@390x844",
+   "vs_prev_head": 0.0,
+   "vs_prev_head_body": 0.0,
+   "height": 2498,
+   "height_ref_prev8": 2498,
+   "vs_prerebase": 0.0,
+   "vs_prerebase_body": 0.0,
+   "height_ref_pre": 2498,
+   "vs_main": 9.322,
+   "vs_main_body": 5.309,
+   "height_ref_main": 2362
+  }
+ ]
+}

@@ -1,0 +1,959 @@
+{
+ "tree": "new",
+ "root": "/workspace/tmp/hse-hub-pr8-rebase",
+ "engine": "chromium",
+ "fonts": "default",
+ "viewports": {
+  "320x568": {
+   "jsErrors": [],
+   "layout": {
+    "overflowRight": 0,
+    "outsideCount": 0,
+    "clippedInCount": 0,
+    "scrollableInCount": 0,
+    "offenders": [],
+    "tabStripOver": 0,
+    "tabCutCount": 0,
+    "memberRows": 0,
+    "card": {
+     "x": 12,
+     "y": 16,
+     "w": 296,
+     "h": 536,
+     "right": 308,
+     "bottom": 552
+    },
+    "cardInViewportX": true,
+    "cardLeftGap": 12,
+    "cardRightGap": 12,
+    "bodyScrollX": {
+     "scrollW": 294,
+     "clientW": 294
+    },
+    "docOverflow": 0,
+    "save": {
+     "save": {
+      "x": 121,
+      "y": 503.6,
+      "w": 56,
+      "h": 34.8,
+      "right": 177,
+      "overCardRight": -131
+     },
+     "inViewport": true,
+     "hitTest": true
+    }
+   },
+   "members": {
+    "overflowRight": 0,
+    "outsideCount": 0,
+    "clippedInCount": 0,
+    "scrollableInCount": 0,
+    "offenders": [],
+    "tabStripOver": 0,
+    "tabCutCount": 0,
+    "memberRows": 8,
+    "card": {
+     "x": 12,
+     "y": 16,
+     "w": 296,
+     "h": 536,
+     "right": 308,
+     "bottom": 552
+    },
+    "cardInViewportX": true,
+    "cardLeftGap": 12,
+    "cardRightGap": 12,
+    "bodyScrollX": {
+     "scrollW": 294,
+     "clientW": 294
+    },
+    "docOverflow": 0,
+    "save": {
+     "save": {
+      "x": 121,
+      "y": 503.6,
+      "w": 56,
+      "h": 34.8,
+      "right": 177,
+      "overCardRight": -131
+     },
+     "inViewport": true,
+     "hitTest": true
+    }
+   }
+  },
+  "360x640": {
+   "jsErrors": [],
+   "layout": {
+    "overflowRight": 0,
+    "outsideCount": 0,
+    "clippedInCount": 0,
+    "scrollableInCount": 0,
+    "offenders": [],
+    "tabStripOver": 0,
+    "tabCutCount": 0,
+    "memberRows": 0,
+    "card": {
+     "x": 12,
+     "y": 16,
+     "w": 336,
+     "h": 608,
+     "right": 348,
+     "bottom": 624
+    },
+    "cardInViewportX": true,
+    "cardLeftGap": 12,
+    "cardRightGap": 12,
+    "bodyScrollX": {
+     "scrollW": 334,
+     "clientW": 334
+    },
+    "docOverflow": 0,
+    "save": {
+     "save": {
+      "x": 121,
+      "y": 575.6,
+      "w": 56,
+      "h": 34.8,
+      "right": 177,
+      "overCardRight": -171
+     },
+     "inViewport": true,
+     "hitTest": true
+    }
+   },
+   "members": {
+    "overflowRight": 0,
+    "outsideCount": 0,
+    "clippedInCount": 0,
+    "scrollableInCount": 0,
+    "offenders": [],
+    "tabStripOver": 0,
+    "tabCutCount": 0,
+    "memberRows": 8,
+    "card": {
+     "x": 12,
+     "y": 16,
+     "w": 336,
+     "h": 608,
+     "right": 348,
+     "bottom": 624
+    },
+    "cardInViewportX": true,
+    "cardLeftGap": 12,
+    "cardRightGap": 12,
+    "bodyScrollX": {
+     "scrollW": 334,
+     "clientW": 334
+    },
+    "docOverflow": 0,
+    "save": {
+     "save": {
+      "x": 121,
+      "y": 575.6,
+      "w": 56,
+      "h": 34.8,
+      "right": 177,
+      "overCardRight": -171
+     },
+     "inViewport": true,
+     "hitTest": true
+    }
+   }
+  },
+  "375x667": {
+   "jsErrors": [],
+   "layout": {
+    "overflowRight": 0,
+    "outsideCount": 0,
+    "clippedInCount": 0,
+    "scrollableInCount": 0,
+    "offenders": [],
+    "tabStripOver": 0,
+    "tabCutCount": 0,
+    "memberRows": 0,
+    "card": {
+     "x": 12,
+     "y": 16,
+     "w": 351,
+     "h": 635,
+     "right": 363,
+     "bottom": 651
+    },
+    "cardInViewportX": true,
+    "cardLeftGap": 12,
+    "cardRightGap": 12,
+    "bodyScrollX": {
+     "scrollW": 349,
+     "clientW": 349
+    },
+    "docOverflow": 0,
+    "save": {
+     "save": {
+      "x": 121,
+      "y": 602.6,
+      "w": 56,
+      "h": 34.8,
+      "right": 177,
+      "overCardRight": -186
+     },
+     "inViewport": true,
+     "hitTest": true
+    }
+   },
+   "members": {
+    "overflowRight": 0,
+    "outsideCount": 0,
+    "clippedInCount": 0,
+    "scrollableInCount": 0,
+    "offenders": [],
+    "tabStripOver": 0,
+    "tabCutCount": 0,
+    "memberRows": 8,
+    "card": {
+     "x": 12,
+     "y": 16,
+     "w": 351,
+     "h": 635,
+     "right": 363,
+     "bottom": 651
+    },
+    "cardInViewportX": true,
+    "cardLeftGap": 12,
+    "cardRightGap": 12,
+    "bodyScrollX": {
+     "scrollW": 349,
+     "clientW": 349
+    },
+    "docOverflow": 0,
+    "save": {
+     "save": {
+      "x": 121,
+      "y": 602.6,
+      "w": 56,
+      "h": 34.8,
+      "right": 177,
+      "overCardRight": -186
+     },
+     "inViewport": true,
+     "hitTest": true
+    }
+   }
+  },
+  "390x844": {
+   "jsErrors": [],
+   "layout": {
+    "overflowRight": 0,
+    "outsideCount": 0,
+    "clippedInCount": 0,
+    "scrollableInCount": 0,
+    "offenders": [],
+    "tabStripOver": 0,
+    "tabCutCount": 0,
+    "memberRows": 0,
+    "card": {
+     "x": 12,
+     "y": 16,
+     "w": 366,
+     "h": 812,
+     "right": 378,
+     "bottom": 828
+    },
+    "cardInViewportX": true,
+    "cardLeftGap": 12,
+    "cardRightGap": 12,
+    "bodyScrollX": {
+     "scrollW": 364,
+     "clientW": 364
+    },
+    "docOverflow": 0,
+    "save": {
+     "save": {
+      "x": 121,
+      "y": 779.6,
+      "w": 56,
+      "h": 34.8,
+      "right": 177,
+      "overCardRight": -201
+     },
+     "inViewport": true,
+     "hitTest": true
+    }
+   },
+   "members": {
+    "overflowRight": 0,
+    "outsideCount": 0,
+    "clippedInCount": 0,
+    "scrollableInCount": 0,
+    "offenders": [],
+    "tabStripOver": 0,
+    "tabCutCount": 0,
+    "memberRows": 8,
+    "card": {
+     "x": 12,
+     "y": 16,
+     "w": 366,
+     "h": 812,
+     "right": 378,
+     "bottom": 828
+    },
+    "cardInViewportX": true,
+    "cardLeftGap": 12,
+    "cardRightGap": 12,
+    "bodyScrollX": {
+     "scrollW": 364,
+     "clientW": 364
+    },
+    "docOverflow": 0,
+    "save": {
+     "save": {
+      "x": 121,
+      "y": 779.6,
+      "w": 56,
+      "h": 34.8,
+      "right": 177,
+      "overCardRight": -201
+     },
+     "inViewport": true,
+     "hitTest": true
+    }
+   }
+  },
+  "480x800": {
+   "jsErrors": [],
+   "layout": {
+    "overflowRight": 0,
+    "outsideCount": 0,
+    "clippedInCount": 0,
+    "scrollableInCount": 0,
+    "offenders": [],
+    "tabStripOver": 0,
+    "tabCutCount": 0,
+    "memberRows": 0,
+    "card": {
+     "x": 12,
+     "y": 16,
+     "w": 456,
+     "h": 768,
+     "right": 468,
+     "bottom": 784
+    },
+    "cardInViewportX": true,
+    "cardLeftGap": 12,
+    "cardRightGap": 12,
+    "bodyScrollX": {
+     "scrollW": 454,
+     "clientW": 454
+    },
+    "docOverflow": 0,
+    "save": {
+     "save": {
+      "x": 395,
+      "y": 735.6,
+      "w": 56,
+      "h": 34.8,
+      "right": 451,
+      "overCardRight": -17
+     },
+     "inViewport": true,
+     "hitTest": true
+    }
+   },
+   "members": {
+    "overflowRight": 0,
+    "outsideCount": 0,
+    "clippedInCount": 0,
+    "scrollableInCount": 0,
+    "offenders": [],
+    "tabStripOver": 0,
+    "tabCutCount": 0,
+    "memberRows": 8,
+    "card": {
+     "x": 12,
+     "y": 16,
+     "w": 456,
+     "h": 768,
+     "right": 468,
+     "bottom": 784
+    },
+    "cardInViewportX": true,
+    "cardLeftGap": 12,
+    "cardRightGap": 12,
+    "bodyScrollX": {
+     "scrollW": 454,
+     "clientW": 454
+    },
+    "docOverflow": 0,
+    "save": {
+     "save": {
+      "x": 395,
+      "y": 735.6,
+      "w": 56,
+      "h": 34.8,
+      "right": 451,
+      "overCardRight": -17
+     },
+     "inViewport": true,
+     "hitTest": true
+    }
+   }
+  },
+  "639x800": {
+   "jsErrors": [],
+   "layout": {
+    "overflowRight": 0,
+    "outsideCount": 0,
+    "clippedInCount": 0,
+    "scrollableInCount": 0,
+    "offenders": [],
+    "tabStripOver": 0,
+    "tabCutCount": 0,
+    "memberRows": 0,
+    "card": {
+     "x": 12,
+     "y": 16,
+     "w": 615,
+     "h": 768,
+     "right": 627,
+     "bottom": 784
+    },
+    "cardInViewportX": true,
+    "cardLeftGap": 12,
+    "cardRightGap": 12,
+    "bodyScrollX": {
+     "scrollW": 613,
+     "clientW": 613
+    },
+    "docOverflow": 0,
+    "save": {
+     "save": {
+      "x": 554,
+      "y": 735.6,
+      "w": 56,
+      "h": 34.8,
+      "right": 610,
+      "overCardRight": -17
+     },
+     "inViewport": true,
+     "hitTest": true
+    }
+   },
+   "members": {
+    "overflowRight": 0,
+    "outsideCount": 0,
+    "clippedInCount": 0,
+    "scrollableInCount": 0,
+    "offenders": [],
+    "tabStripOver": 0,
+    "tabCutCount": 0,
+    "memberRows": 8,
+    "card": {
+     "x": 12,
+     "y": 16,
+     "w": 615,
+     "h": 768,
+     "right": 627,
+     "bottom": 784
+    },
+    "cardInViewportX": true,
+    "cardLeftGap": 12,
+    "cardRightGap": 12,
+    "bodyScrollX": {
+     "scrollW": 613,
+     "clientW": 613
+    },
+    "docOverflow": 0,
+    "save": {
+     "save": {
+      "x": 554,
+      "y": 735.6,
+      "w": 56,
+      "h": 34.8,
+      "right": 610,
+      "overCardRight": -17
+     },
+     "inViewport": true,
+     "hitTest": true
+    }
+   }
+  },
+  "640x800": {
+   "jsErrors": [],
+   "layout": {
+    "overflowRight": 0,
+    "outsideCount": 0,
+    "clippedInCount": 0,
+    "scrollableInCount": 0,
+    "offenders": [],
+    "tabStripOver": 0,
+    "tabCutCount": 0,
+    "memberRows": 0,
+    "card": {
+     "x": 16,
+     "y": 40,
+     "w": 608,
+     "h": 720,
+     "right": 624,
+     "bottom": 760
+    },
+    "cardInViewportX": true,
+    "cardLeftGap": 16,
+    "cardRightGap": 16,
+    "bodyScrollX": {
+     "scrollW": 606,
+     "clientW": 606
+    },
+    "docOverflow": 0,
+    "save": {
+     "save": {
+      "x": 547,
+      "y": 711.6,
+      "w": 56,
+      "h": 34.8,
+      "right": 603,
+      "overCardRight": -21
+     },
+     "inViewport": true,
+     "hitTest": true
+    }
+   },
+   "members": {
+    "overflowRight": 0,
+    "outsideCount": 0,
+    "clippedInCount": 0,
+    "scrollableInCount": 0,
+    "offenders": [],
+    "tabStripOver": 0,
+    "tabCutCount": 0,
+    "memberRows": 8,
+    "card": {
+     "x": 16,
+     "y": 40,
+     "w": 608,
+     "h": 720,
+     "right": 624,
+     "bottom": 760
+    },
+    "cardInViewportX": true,
+    "cardLeftGap": 16,
+    "cardRightGap": 16,
+    "bodyScrollX": {
+     "scrollW": 606,
+     "clientW": 606
+    },
+    "docOverflow": 0,
+    "save": {
+     "save": {
+      "x": 547,
+      "y": 711.6,
+      "w": 56,
+      "h": 34.8,
+      "right": 603,
+      "overCardRight": -21
+     },
+     "inViewport": true,
+     "hitTest": true
+    }
+   }
+  },
+  "768x1024": {
+   "jsErrors": [],
+   "layout": {
+    "overflowRight": 0,
+    "outsideCount": 0,
+    "clippedInCount": 0,
+    "scrollableInCount": 0,
+    "offenders": [],
+    "tabStripOver": 0,
+    "tabCutCount": 0,
+    "memberRows": 0,
+    "card": {
+     "x": 16,
+     "y": 40,
+     "w": 736,
+     "h": 944,
+     "right": 752,
+     "bottom": 984
+    },
+    "cardInViewportX": true,
+    "cardLeftGap": 16,
+    "cardRightGap": 16,
+    "bodyScrollX": {
+     "scrollW": 734,
+     "clientW": 734
+    },
+    "docOverflow": 0,
+    "save": {
+     "save": {
+      "x": 675,
+      "y": 935.6,
+      "w": 56,
+      "h": 34.8,
+      "right": 731,
+      "overCardRight": -21
+     },
+     "inViewport": true,
+     "hitTest": true
+    }
+   },
+   "members": {
+    "overflowRight": 0,
+    "outsideCount": 0,
+    "clippedInCount": 0,
+    "scrollableInCount": 0,
+    "offenders": [],
+    "tabStripOver": 0,
+    "tabCutCount": 0,
+    "memberRows": 8,
+    "card": {
+     "x": 16,
+     "y": 59.8,
+     "w": 736,
+     "h": 904.3,
+     "right": 752,
+     "bottom": 964.2
+    },
+    "cardInViewportX": true,
+    "cardLeftGap": 16,
+    "cardRightGap": 16,
+    "bodyScrollX": {
+     "scrollW": 734,
+     "clientW": 734
+    },
+    "docOverflow": 0,
+    "save": {
+     "save": {
+      "x": 675,
+      "y": 915.8,
+      "w": 56,
+      "h": 34.8,
+      "right": 731,
+      "overCardRight": -21
+     },
+     "inViewport": true,
+     "hitTest": true
+    }
+   }
+  },
+  "1024x768": {
+   "jsErrors": [],
+   "layout": {
+    "overflowRight": 0,
+    "outsideCount": 0,
+    "clippedInCount": 0,
+    "scrollableInCount": 0,
+    "offenders": [],
+    "tabStripOver": 0,
+    "tabCutCount": 0,
+    "memberRows": 0,
+    "card": {
+     "x": 128,
+     "y": 50.8,
+     "w": 768,
+     "h": 666.4,
+     "right": 896,
+     "bottom": 717.2
+    },
+    "cardInViewportX": true,
+    "cardLeftGap": 128,
+    "cardRightGap": 128,
+    "bodyScrollX": {
+     "scrollW": 766,
+     "clientW": 766
+    },
+    "docOverflow": 0,
+    "save": {
+     "save": {
+      "x": 819,
+      "y": 668.8,
+      "w": 56,
+      "h": 34.8,
+      "right": 875,
+      "overCardRight": -21
+     },
+     "inViewport": true,
+     "hitTest": true
+    }
+   },
+   "members": {
+    "overflowRight": 0,
+    "outsideCount": 0,
+    "clippedInCount": 0,
+    "scrollableInCount": 0,
+    "offenders": [],
+    "tabStripOver": 0,
+    "tabCutCount": 0,
+    "memberRows": 8,
+    "card": {
+     "x": 128,
+     "y": 50.8,
+     "w": 768,
+     "h": 666.4,
+     "right": 896,
+     "bottom": 717.2
+    },
+    "cardInViewportX": true,
+    "cardLeftGap": 128,
+    "cardRightGap": 128,
+    "bodyScrollX": {
+     "scrollW": 766,
+     "clientW": 766
+    },
+    "docOverflow": 0,
+    "save": {
+     "save": {
+      "x": 819,
+      "y": 668.8,
+      "w": 56,
+      "h": 34.8,
+      "right": 875,
+      "overCardRight": -21
+     },
+     "inViewport": true,
+     "hitTest": true
+    }
+   }
+  },
+  "1440x900": {
+   "jsErrors": [],
+   "layout": {
+    "overflowRight": 0,
+    "outsideCount": 0,
+    "clippedInCount": 0,
+    "scrollableInCount": 0,
+    "offenders": [],
+    "tabStripOver": 0,
+    "tabCutCount": 0,
+    "memberRows": 0,
+    "card": {
+     "x": 336,
+     "y": 75.9,
+     "w": 768,
+     "h": 748.3,
+     "right": 1104,
+     "bottom": 824.1
+    },
+    "cardInViewportX": true,
+    "cardLeftGap": 336,
+    "cardRightGap": 336,
+    "bodyScrollX": {
+     "scrollW": 766,
+     "clientW": 766
+    },
+    "docOverflow": 0,
+    "save": {
+     "save": {
+      "x": 1027,
+      "y": 775.8,
+      "w": 56,
+      "h": 34.8,
+      "right": 1083,
+      "overCardRight": -21
+     },
+     "inViewport": true,
+     "hitTest": true
+    }
+   },
+   "members": {
+    "overflowRight": 0,
+    "outsideCount": 0,
+    "clippedInCount": 0,
+    "scrollableInCount": 0,
+    "offenders": [],
+    "tabStripOver": 0,
+    "tabCutCount": 0,
+    "memberRows": 8,
+    "card": {
+     "x": 336,
+     "y": 75.9,
+     "w": 768,
+     "h": 748.3,
+     "right": 1104,
+     "bottom": 824.1
+    },
+    "cardInViewportX": true,
+    "cardLeftGap": 336,
+    "cardRightGap": 336,
+    "bodyScrollX": {
+     "scrollW": 766,
+     "clientW": 766
+    },
+    "docOverflow": 0,
+    "save": {
+     "save": {
+      "x": 1027,
+      "y": 775.8,
+      "w": 56,
+      "h": 34.8,
+      "right": 1083,
+      "overCardRight": -21
+     },
+     "inViewport": true,
+     "hitTest": true
+    }
+   }
+  },
+  "land844x390": {
+   "jsErrors": [],
+   "layout": {
+    "overflowRight": 0,
+    "outsideCount": 0,
+    "clippedInCount": 0,
+    "scrollableInCount": 0,
+    "offenders": [],
+    "tabStripOver": 0,
+    "tabCutCount": 0,
+    "memberRows": 0,
+    "card": {
+     "x": 38,
+     "y": 40,
+     "w": 768,
+     "h": 310,
+     "right": 806,
+     "bottom": 350
+    },
+    "cardInViewportX": true,
+    "cardLeftGap": 38,
+    "cardRightGap": 38,
+    "bodyScrollX": {
+     "scrollW": 766,
+     "clientW": 766
+    },
+    "docOverflow": 0,
+    "save": {
+     "save": {
+      "x": 729,
+      "y": 301.6,
+      "w": 56,
+      "h": 34.8,
+      "right": 785,
+      "overCardRight": -21
+     },
+     "inViewport": true,
+     "hitTest": true
+    }
+   },
+   "members": {
+    "overflowRight": 0,
+    "outsideCount": 0,
+    "clippedInCount": 0,
+    "scrollableInCount": 0,
+    "offenders": [],
+    "tabStripOver": 0,
+    "tabCutCount": 0,
+    "memberRows": 8,
+    "card": {
+     "x": 38,
+     "y": 40,
+     "w": 768,
+     "h": 310,
+     "right": 806,
+     "bottom": 350
+    },
+    "cardInViewportX": true,
+    "cardLeftGap": 38,
+    "cardRightGap": 38,
+    "bodyScrollX": {
+     "scrollW": 766,
+     "clientW": 766
+    },
+    "docOverflow": 0,
+    "save": {
+     "save": {
+      "x": 729,
+      "y": 301.6,
+      "w": 56,
+      "h": 34.8,
+      "right": 785,
+      "overCardRight": -21
+     },
+     "inViewport": true,
+     "hitTest": true
+    }
+   }
+  },
+  "land667x375": {
+   "jsErrors": [],
+   "layout": {
+    "overflowRight": 0,
+    "outsideCount": 0,
+    "clippedInCount": 0,
+    "scrollableInCount": 0,
+    "offenders": [],
+    "tabStripOver": 0,
+    "tabCutCount": 0,
+    "memberRows": 0,
+    "card": {
+     "x": 16,
+     "y": 40,
+     "w": 635,
+     "h": 295,
+     "right": 651,
+     "bottom": 335
+    },
+    "cardInViewportX": true,
+    "cardLeftGap": 16,
+    "cardRightGap": 16,
+    "bodyScrollX": {
+     "scrollW": 633,
+     "clientW": 633
+    },
+    "docOverflow": 0,
+    "save": {
+     "save": {
+      "x": 574,
+      "y": 286.6,
+      "w": 56,
+      "h": 34.8,
+      "right": 630,
+      "overCardRight": -21
+     },
+     "inViewport": true,
+     "hitTest": true
+    }
+   },
+   "members": {
+    "overflowRight": 0,
+    "outsideCount": 0,
+    "clippedInCount": 0,
+    "scrollableInCount": 0,
+    "offenders": [],
+    "tabStripOver": 0,
+    "tabCutCount": 0,
+    "memberRows": 8,
+    "card": {
+     "x": 16,
+     "y": 40,
+     "w": 635,
+     "h": 295,
+     "right": 651,
+     "bottom": 335
+    },
+    "cardInViewportX": true,
+    "cardLeftGap": 16,
+    "cardRightGap": 16,
+    "bodyScrollX": {
+     "scrollW": 633,
+     "clientW": 633
+    },
+    "docOverflow": 0,
+    "save": {
+     "save": {
+      "x": 574,
+      "y": 286.6,
+      "w": 56,
+      "h": 34.8,
+      "right": 630,
+      "overCardRight": -21
+     },
+     "inViewport": true,
+     "hitTest": true
+    }
+   }
+  }
+ },
+ "summary": {
+  "worstOverflowRight": 0
+ }
+}

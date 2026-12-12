@@ -1,0 +1,497 @@
+{
+ "root": "/workspace/tmp/wt-pr8-main",
+ "started": "2026-12-13 04:23:58",
+ "scenarios": {
+  "normal": {
+   "pc": {
+    "index": {
+     "overflow": 0,
+     "docH": 4031,
+     "tailwind": "object",
+     "bodyFont": "\"Noto Sans KR\", system-ui, sans-serif",
+     "loadedFonts": [
+      "Noto Sans KR"
+     ],
+     "header": {
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 107
+     },
+     "nav": null,
+     "main": {
+      "x": 80,
+      "y": 107,
+      "w": 1280,
+      "h": 3800
+     },
+     "overlaps": [],
+     "overlapCount": 0,
+     "console_errors": [
+      "Failed to load resource: the server responded with a status of 404 (File not found)"
+     ]
+    },
+    "edu": {
+     "overflow": 0,
+     "docH": 7569,
+     "tailwind": "object",
+     "bodyFont": "\"Noto Sans KR\", system-ui, sans-serif",
+     "loadedFonts": [
+      "Noto Sans KR"
+     ],
+     "header": {
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 68
+     },
+     "nav": null,
+     "main": {
+      "x": 80,
+      "y": 68,
+      "w": 1280,
+      "h": 7376
+     },
+     "overlaps": [],
+     "overlapCount": 0,
+     "console_errors": []
+    },
+    "risk": {
+     "overflow": 0,
+     "docH": 1514,
+     "tailwind": "object",
+     "bodyFont": "\"Noto Sans KR\", system-ui, sans-serif",
+     "loadedFonts": [
+      "Noto Sans KR"
+     ],
+     "header": {
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 68
+     },
+     "nav": null,
+     "main": {
+      "x": 80,
+      "y": 68,
+      "w": 1280,
+      "h": 1321
+     },
+     "overlaps": [],
+     "overlapCount": 0,
+     "console_errors": []
+    },
+    "jsa": {
+     "overflow": 0,
+     "docH": 1535,
+     "tailwind": "object",
+     "bodyFont": "\"Noto Sans KR\", system-ui, sans-serif",
+     "loadedFonts": [
+      "Noto Sans KR"
+     ],
+     "header": {
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 68
+     },
+     "nav": null,
+     "main": {
+      "x": 80,
+      "y": 68,
+      "w": 1280,
+      "h": 1467
+     },
+     "overlaps": [],
+     "overlapCount": 0,
+     "console_errors": []
+    }
+   },
+   "mobile": {
+    "index": {
+     "overflow": 0,
+     "docH": 7270,
+     "tailwind": "object",
+     "bodyFont": "\"Noto Sans KR\", system-ui, sans-serif",
+     "loadedFonts": [
+      "Noto Sans KR"
+     ],
+     "header": {
+      "x": 0,
+      "y": 0,
+      "w": 390,
+      "h": 157
+     },
+     "nav": null,
+     "main": {
+      "x": 0,
+      "y": 157,
+      "w": 390,
+      "h": 6942
+     },
+     "overlaps": [
+      {
+       "a": "지정수량 계산기",
+       "b": "안전보건교육 LMS",
+       "ratio": 1
+      },
+      {
+       "a": "위험성평가 아카데미",
+       "b": "서울 학교 건설현장 1,848회 점검·10개",
+       "ratio": 0.7
+      },
+      {
+       "a": "관리자 모드",
+       "b": "최근 사고 (1년)",
+       "ratio": 1
+      },
+      {
+       "a": "기후에너지환경부가 12월 9일 제5차 국가기",
+       "b": "HSE AI",
+       "ratio": 0.56
+      }
+     ],
+     "overlapCount": 4,
+     "console_errors": [
+      "Failed to load resource: the server responded with a status of 404 (File not found)"
+     ]
+    },
+    "edu": {
+     "overflow": 0,
+     "docH": 19145,
+     "tailwind": "object",
+     "bodyFont": "\"Noto Sans KR\", system-ui, sans-serif",
+     "loadedFonts": [
+      "Noto Sans KR"
+     ],
+     "header": {
+      "x": 0,
+      "y": 0,
+      "w": 390,
+      "h": 103
+     },
+     "nav": null,
+     "main": {
+      "x": 0,
+      "y": 103,
+      "w": 390,
+      "h": 18871
+     },
+     "overlaps": [
+      {
+       "a": "공통 8교시 + 작업별 전문 8교시 = 16",
+       "b": "15슬라이드",
+       "ratio": 1
+      }
+     ],
+     "overlapCount": 1,
+     "console_errors": []
+    },
+    "risk": {
+     "overflow": 0,
+     "docH": 2593,
+     "tailwind": "object",
+     "bodyFont": "\"Noto Sans KR\", system-ui, sans-serif",
+     "loadedFonts": [
+      "Noto Sans KR"
+     ],
+     "header": {
+      "x": 0,
+      "y": 0,
+      "w": 390,
+      "h": 101
+     },
+     "nav": null,
+     "main": {
+      "x": 0,
+      "y": 101,
+      "w": 390,
+      "h": 2306
+     },
+     "overlaps": [
+      {
+       "a": "법적 근거 → 이론 → 전문용어 → 현장 사",
+       "b": "11필드 법령 근거 카드",
+       "ratio": 0.47
+      },
+      {
+       "a": "11필드 법령 근거 카드",
+       "b": "실습·퀴즈 해설",
+       "ratio": 1
+      }
+     ],
+     "overlapCount": 2,
+     "console_errors": []
+    },
+    "jsa": {
+     "overflow": 0,
+     "docH": 2362,
+     "tailwind": "object",
+     "bodyFont": "\"Noto Sans KR\", system-ui, sans-serif",
+     "loadedFonts": [
+      "Noto Sans KR"
+     ],
+     "header": {
+      "x": 0,
+      "y": 0,
+      "w": 390,
+      "h": 103
+     },
+     "nav": null,
+     "main": {
+      "x": 0,
+      "y": 103,
+      "w": 390,
+      "h": 2259
+     },
+     "overlaps": [],
+     "overlapCount": 0,
+     "console_errors": []
+    }
+   }
+  },
+  "nostylecdn": {
+   "pc": {
+    "index": {
+     "overflow": 0,
+     "docH": 52121,
+     "tailwind": "undefined",
+     "bodyFont": "\"Times New Roman\"",
+     "loadedFonts": [],
+     "header": {
+      "x": 8,
+      "y": 8,
+      "w": 1424,
+      "h": 637
+     },
+     "nav": null,
+     "main": {
+      "x": 8,
+      "y": 661,
+      "w": 1280,
+      "h": 49511
+     },
+     "overlaps": [],
+     "overlapCount": 0,
+     "console_errors": [
+      "Failed to load resource: net::ERR_FAILED",
+      "Failed to load resource: the server responded with a status of 404 (File not found)",
+      "pageerror:tailwind is not defined"
+     ],
+     "diff_ratio": 0.1871,
+     "diff_pixels_pct": 30.3
+    },
+    "edu": {
+     "overflow": 15,
+     "docH": 52449,
+     "tailwind": "undefined",
+     "bodyFont": "\"Times New Roman\"",
+     "loadedFonts": [],
+     "header": {
+      "x": 8,
+      "y": 8,
+      "w": 1424,
+      "h": 4472
+     },
+     "nav": null,
+     "main": {
+      "x": 8,
+      "y": 4480,
+      "w": 1424,
+      "h": 46318
+     },
+     "overlaps": [],
+     "overlapCount": 0,
+     "console_errors": [
+      "Failed to load resource: net::ERR_FAILED",
+      "pageerror:tailwind is not defined"
+     ],
+     "diff_ratio": 0.4438,
+     "diff_pixels_pct": 74.9
+    },
+    "risk": {
+     "overflow": 0,
+     "docH": 6710,
+     "tailwind": "undefined",
+     "bodyFont": "\"Times New Roman\"",
+     "loadedFonts": [],
+     "header": {
+      "x": 8,
+      "y": 8,
+      "w": 1424,
+      "h": 1514
+     },
+     "nav": null,
+     "main": {
+      "x": 8,
+      "y": 1522,
+      "w": 1424,
+      "h": 5036
+     },
+     "overlaps": [],
+     "overlapCount": 0,
+     "console_errors": [
+      "Failed to load resource: net::ERR_FAILED",
+      "pageerror:tailwind is not defined"
+     ],
+     "diff_ratio": 0.4803,
+     "diff_pixels_pct": 81.01
+    },
+    "jsa": {
+     "overflow": 13,
+     "docH": 19082,
+     "tailwind": "undefined",
+     "bodyFont": "\"Times New Roman\"",
+     "loadedFonts": [],
+     "header": {
+      "x": 8,
+      "y": 8,
+      "w": 1424,
+      "h": 4388
+     },
+     "nav": null,
+     "main": {
+      "x": 8,
+      "y": 4396,
+      "w": 1424,
+      "h": 14581
+     },
+     "overlaps": [],
+     "overlapCount": 0,
+     "console_errors": [
+      "Failed to load resource: net::ERR_FAILED",
+      "pageerror:tailwind is not defined"
+     ],
+     "diff_ratio": 0.3496,
+     "diff_pixels_pct": 76.72
+    }
+   },
+   "mobile": {
+    "index": {
+     "overflow": 0,
+     "docH": 31416,
+     "tailwind": "undefined",
+     "bodyFont": "\"Times New Roman\"",
+     "loadedFonts": [],
+     "header": {
+      "x": 8,
+      "y": 8,
+      "w": 374,
+      "h": 467
+     },
+     "nav": null,
+     "main": {
+      "x": 8,
+      "y": 491,
+      "w": 374,
+      "h": 28634
+     },
+     "overlaps": [],
+     "overlapCount": 0,
+     "console_errors": [
+      "Failed to load resource: net::ERR_FAILED",
+      "Failed to load resource: the server responded with a status of 404 (File not found)",
+      "pageerror:tailwind is not defined"
+     ],
+     "diff_ratio": 0.3054,
+     "diff_pixels_pct": 47.14
+    },
+    "edu": {
+     "overflow": 15,
+     "docH": 22842,
+     "tailwind": "undefined",
+     "bodyFont": "\"Times New Roman\"",
+     "loadedFonts": [],
+     "header": {
+      "x": 8,
+      "y": 8,
+      "w": 374,
+      "h": 1340
+     },
+     "nav": null,
+     "main": {
+      "x": 8,
+      "y": 1348,
+      "w": 374,
+      "h": 20200
+     },
+     "overlaps": [],
+     "overlapCount": 0,
+     "console_errors": [
+      "Failed to load resource: net::ERR_FAILED",
+      "pageerror:tailwind is not defined"
+     ],
+     "diff_ratio": 0.5071,
+     "diff_pixels_pct": 84.18
+    },
+    "risk": {
+     "overflow": 0,
+     "docH": 4049,
+     "tailwind": "undefined",
+     "bodyFont": "\"Times New Roman\"",
+     "loadedFonts": [],
+     "header": {
+      "x": 8,
+      "y": 8,
+      "w": 374,
+      "h": 464
+     },
+     "nav": null,
+     "main": {
+      "x": 8,
+      "y": 472,
+      "w": 374,
+      "h": 3389
+     },
+     "overlaps": [
+      {
+       "a": "법적 근거 → 이론 → 전문용어 → 현장 사",
+       "b": "11필드 법령 근거 카드",
+       "ratio": 0.47
+      },
+      {
+       "a": "11필드 법령 근거 카드",
+       "b": "실습·퀴즈 해설",
+       "ratio": 1
+      }
+     ],
+     "overlapCount": 2,
+     "console_errors": [
+      "Failed to load resource: net::ERR_FAILED",
+      "pageerror:tailwind is not defined"
+     ],
+     "diff_ratio": 0.4927,
+     "diff_pixels_pct": 85.92
+    },
+    "jsa": {
+     "overflow": 14,
+     "docH": 12799,
+     "tailwind": "undefined",
+     "bodyFont": "\"Times New Roman\"",
+     "loadedFonts": [],
+     "header": {
+      "x": 8,
+      "y": 8,
+      "w": 374,
+      "h": 1238
+     },
+     "nav": null,
+     "main": {
+      "x": 8,
+      "y": 1246,
+      "w": 374,
+      "h": 11430
+     },
+     "overlaps": [],
+     "overlapCount": 0,
+     "console_errors": [
+      "Failed to load resource: net::ERR_FAILED",
+      "pageerror:tailwind is not defined"
+     ],
+     "diff_ratio": 0.2876,
+     "diff_pixels_pct": 77.76
+    }
+   }
+  }
+ }
+}
