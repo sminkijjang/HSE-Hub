@@ -77,8 +77,8 @@
    "unexpected_citations": []
   },
   {
-   "source": "docs(보고서·미디어·후보문서) — 단어 집계 제외",
-   "texts": 3,
+   "source": "docs(보고서·미디어·후보·시각자료 문서) — 단어 집계 제외",
+   "texts": 4,
    "counted": false,
    "old_expr_hits": [],
    "bare_meomchum": 0,

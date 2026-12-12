@@ -5,7 +5,7 @@
   1) data/edu/common.json → courses.hire8.modules[0] 15장 (제목·board·나레이션)
   2) js/edu-svg.js → 이 교시가 쓰는 onb-* 도해 3종
   3) PPTX 17장 본문 + 발표자 노트
-  4) 문서 3종(보고서·미디어 기록·사진 후보) — 조문·표현 검사만, 단어 집계는 제외(자기참조 방지)
+  4) 문서 4종(보고서·미디어 기록·사진 후보·시각자료 후보) — 조문·표현 검사만, 단어 집계는 제외(자기참조 방지)
 
 제외 범위(명시)
   - git 이력·커밋 메시지·PR 본문 (저장소 파일이 아님)
@@ -88,7 +88,8 @@ def texts_pptx():
 def texts_docs():
     out = []
     for f in ('docs/edu-onboarding-pilot-report.md', 'docs/edu-onboarding-pilot-media-credits.md',
-              'docs/edu-onboarding-pilot-photo-candidates-2026-12-13.md'):
+              'docs/edu-onboarding-pilot-photo-candidates-2026-12-13.md',
+              'docs/edu-onboarding-pilot-visual-candidates-2026-12-13.md'):
         p = os.path.join(ROOT, f)
         if os.path.exists(p):
             out.append((f'doc:{os.path.basename(f)}', open(p, encoding='utf-8').read()))
@@ -153,7 +154,7 @@ def main():
     groups = [audit('json(제1교시 15장)', json_texts),
               audit('svg(onb 도해 3종 + SVG 원본 3장)', svg_texts),
               audit('pptx(슬라이드17+노트17)', pptx_texts),
-              audit('docs(보고서·미디어·후보문서) — 단어 집계 제외', doc_texts,
+              audit('docs(보고서·미디어·후보·시각자료 문서) — 단어 집계 제외', doc_texts,
                     count_bare=False, skip_meta=True, count_cites=False)]
 
     caps = {f'slide{i + 1}': (s.get('board', {}).get('caption') or '') for i, s in enumerate(m['slides'])}
