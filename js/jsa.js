@@ -13,6 +13,12 @@
 
   var JSA = window.JSA = {};
 
+  /* 테스트 연결점 — 주소에 ?test=1 이 있을 때만 붙인다.
+     일반 방문자 화면(프로덕션)에는 디버그용 함수가 노출되지 않는다. */
+  var TEST_HOOKS = (function () {
+    try { return /[?&]test=1(&|$)/.test(window.location.search || ''); } catch (e) { return false; }
+  })();
+
   /* ------------------------------------------------------------------ 설정 */
   var CFG = JSA.config = {
     templateUrl: null,          /* 예: 'assets/jsa-template.xlsx' — 켜면 서식 유지 모드 */
@@ -197,11 +203,21 @@
     return /heic|heif/i.test(file.type) || /\.(heic|heif)$/i.test(file.name || '');
   }
 
+  /* CDN 스크립트는 버전을 고정하고 SRI(sha384)를 함께 건다 —
+     받은 파일이 조금이라도 다르면 브라우저가 실행하지 않는다(공급망 변조 차단). */
+  var CDN_HEIC = {
+    url: 'https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js',
+    /* curl 로 받은 파일과 npm 원본 tarball 의 해시가 같은 것을 확인함 */
+    integrity: 'sha384-OTofQ0MEeiSgh62havBcemCIK0gqj809wX6UA0uPISNMRnR6NZyCdGzX3SbLrgwL'
+  };
+
   function loadHeicLib() {
     return new Promise(function (resolve, reject) {
       if (window.heic2any) return resolve(window.heic2any);
       var s = document.createElement('script');
-      s.src = 'https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js';
+      s.src = CDN_HEIC.url;
+      s.integrity = CDN_HEIC.integrity;
+      s.crossOrigin = 'anonymous';
       s.onload = function () { resolve(window.heic2any); };
       s.onerror = function () { reject(new Error('HEIC 변환 모듈을 불러오지 못했습니다.')); };
       document.head.appendChild(s);
@@ -850,7 +866,10 @@
   }
 
   /* ==================================================== 5) Excel(.xlsx) */
-  function loadScriptOnce(src, timeoutMs) {
+  /* 외부 스크립트 로더 — opt.integrity 가 있으면 SRI 를 강제한다.
+     SRI(crossOrigin='anonymous') 는 CDN 이 CORS 헤더를 주어야 동작한다. */
+  function loadScriptOnce(src, timeoutMs, opt) {
+    opt = opt || {};
     return new Promise(function (resolve, reject) {
       var s = document.createElement('script');
       var done = false, timer = 0;
@@ -863,23 +882,39 @@
       }
       s.src = src;
       s.async = true;
+      if (opt.integrity) {
+        s.integrity = opt.integrity;
+        s.crossOrigin = 'anonymous';   /* SRI 검사에 필요 */
+      }
       s.onload = function () { fin(null); };
-      s.onerror = function () { fin(new Error('스크립트를 불러오지 못했습니다: ' + src)); };
+      s.onerror = function () {
+        fin(new Error((opt.integrity ? '무결성 검사(SRI) 또는 ' : '') + '스크립트를 불러오지 못했습니다: ' + src));
+      };
       timer = setTimeout(function () { fin(new Error('스크립트 응답 없음(시간 초과): ' + src)); }, timeoutMs || 15000);
       document.head.appendChild(s);
     });
   }
+
+  /* ExcelJS CDN — 버전 고정 + sha384 SRI.
+     두 CDN 이 같은 바이트를 준다는 것을 curl 과 npm tarball 해시로 확인했다. */
+  var EXCELJS_CDN = [
+    {
+      url: 'https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js',
+      integrity: 'sha384-Pqp51FUN2/qzfxZxBCtF0stpc9ONI6MYZpVqmo8m20SoaQCzf+arZvACkLkirlPz'
+    },
+    {
+      url: 'https://unpkg.com/exceljs@4.4.0/dist/exceljs.min.js',
+      integrity: 'sha384-Pqp51FUN2/qzfxZxBCtF0stpc9ONI6MYZpVqmo8m20SoaQCzf+arZvACkLkirlPz'
+    }
+  ];
+
   /* ExcelJS 는 CDN 에서 받는다 — 한 곳이 막히면 다른 CDN 으로 한 번 더 시도한다 */
   function ensureExcelJS() {
     if (window.ExcelJS) return Promise.resolve(window.ExcelJS);
-    var urls = [
-      'https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js',
-      'https://unpkg.com/exceljs@4.4.0/dist/exceljs.min.js'
-    ];
     var chain = Promise.reject(new Error('start'));
-    urls.forEach(function (u) {
+    EXCELJS_CDN.forEach(function (cdn) {
       chain = chain.catch(function () {
-        return loadScriptOnce(u, 15000).then(function () {
+        return loadScriptOnce(cdn.url, 15000, { integrity: cdn.integrity }).then(function () {
           if (!window.ExcelJS) throw new Error('ExcelJS 초기화 실패');
           return window.ExcelJS;
         });
@@ -1236,15 +1271,17 @@
   /* 저장 목록에서 바로 Excel 출력 (편집 화면을 거치지 않는다) */
   function exportRecXlsx(rec) { return makeXlsx(docFromRec(rec), false); }
 
-  /* 테스트용: AI 응답을 받은 상태를 그대로 재현(UI 노출 없음) */
-  JSA.debugApplyResult = function (result, info, level) {
-    applyResult(result, info || { model: 'test' }, level || state.detailLevel);
-  };
+  /* 테스트용 연결점(?test=1 일 때만) — AI 응답을 받은 상태를 그대로 재현 */
+  if (TEST_HOOKS) {
+    JSA.debugApplyResult = function (result, info, level) {
+      applyResult(result, info || { model: 'test' }, level || state.detailLevel);
+    };
 
-  /* 테스트용: 기존 JSA 업그레이드 결과를 ③ 편집기에 반영하고 진단 리포트를 그린다 */
-  JSA.debugApplyUpgrade = function (result, info) {
-    applyUpgrade(result, info || { model: 'test', detailLevel: state.detailLevel });
-  };
+    /* 기존 JSA 업그레이드 결과를 ③ 편집기에 반영하고 진단 리포트를 그린다 */
+    JSA.debugApplyUpgrade = function (result, info) {
+      applyUpgrade(result, info || { model: 'test', detailLevel: state.detailLevel });
+    };
+  }
 
   /* Phase 4·5 모듈(js/jsa-p45.js)이 쓰는 최소 연결점 — 화면·데이터 흐름은 그대로 둔다.
      · applyMeta : 폼(기본정보) 채우기  · applyExternal : AI 결과를 3·4번 섹션에 반영
@@ -1268,15 +1305,17 @@
     }
   };
 
-  /* 테스트용: 워크북을 base64 로 돌려준다(UI 노출 없음) */
-  JSA.debugXlsxBase64 = async function (opts) {
-    var wb = await buildWorkbook(opts || {});
-    var buf = await wb.xlsx.writeBuffer();
-    var bytes = new Uint8Array(buf);
-    var bin = '';
-    for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-    return btoa(bin);
-  };
+  /* 테스트용 연결점(?test=1 일 때만): 워크북을 base64 로 돌려준다 */
+  if (TEST_HOOKS) {
+    JSA.debugXlsxBase64 = async function (opts) {
+      var wb = await buildWorkbook(opts || {});
+      var buf = await wb.xlsx.writeBuffer();
+      var bytes = new Uint8Array(buf);
+      var bin = '';
+      for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+      return btoa(bin);
+    };
+  }
 
   /* ==================================================== 6) PDF / 인쇄 / 출력 전달
      아이폰에서 「PDF / 인쇄」가 무반응이던 원인과 해결
@@ -1284,7 +1323,9 @@
        않고, Safari 에서도 인쇄 시트가 뜨지 않으면 사용자에게 아무 안내가 없었다.
      · 해결: 브라우저 안에서 A4 양식을 직접 그려(js/jsa-pdf.js) 진짜 PDF 파일을 만든 뒤
        iPhone 공유 시트(navigator.share — 「파일에 저장」·「프린트」) → 다운로드 → 새 탭 순서로
-       전달한다. 인쇄 창은 보조 수단으로 남긴다. 버튼을 누르면 즉시 상태 안내가 뜬다. */
+       전달한다. 인쇄 창은 보조 수단으로 남긴다. 버튼을 누르면 즉시 상태 안내가 뜬다.
+     · 사용자가 공유 시트를 스스로 취소(AbortError)한 경우에는 자동 다운로드를 하지 않는다.
+       원하면 결과 패널의 「⬇ 다운로드」를 누르면 된다. 미지원·차단(NotAllowedError 등)일 때만 대체한다. */
 
   var out = { kind: '', blob: null, name: '', url: '', pages: 0 };
   var outBusy = false;
@@ -1325,6 +1366,17 @@
     out.url = ''; out.blob = null; out.kind = ''; out.pages = 0;
   }
 
+  /* 페이지를 닫거나 다른 곳으로 갈 때 남은 blob: URL 을 해제한다(누적 누수 방지) */
+  function releaseOutUrls() {
+    if (out.url) { try { URL.revokeObjectURL(out.url); } catch (e) { /* ignore */ } }
+    out.url = '';
+    out.blob = null;
+  }
+  try {
+    window.addEventListener('pagehide', releaseOutUrls);
+    window.addEventListener('beforeunload', releaseOutUrls);
+  } catch (e) { /* ignore */ }
+
   function canShareFile(blob, name) {
     try {
       if (!navigator.share || !navigator.canShare || typeof File === 'undefined') return false;
@@ -1333,21 +1385,54 @@
     } catch (e) { return false; }
   }
 
+  /* 공유 시트로 넘긴다. 결과를 문자열로 알려 준다.
+       'shared'      공유(파일에 저장) 완료
+       'canceled'    사용자가 스스로 취소(AbortError) — 자동 다운로드 금지
+       'unsupported' 공유 API 없음
+       'blocked'     활성화 만료·차단(NotAllowedError 등)
+       'failed'      그 밖의 오류 */
   function shareOut() {
-    if (!out.blob) return Promise.resolve(false);
+    if (!out.blob) return Promise.resolve('failed');
     var f;
-    try { f = new File([out.blob], out.name, { type: out.blob.type }); } catch (e) { return Promise.resolve(false); }
-    if (!navigator.share) {
-      toast('이 브라우저는 공유를 지원하지 않습니다. 「다운로드」를 눌러 주세요.', 'err');
-      return Promise.resolve(false);
-    }
+    try { f = new File([out.blob], out.name, { type: out.blob.type }); } catch (e) { return Promise.resolve('failed'); }
+    if (!navigator.share) return Promise.resolve('unsupported');
     return navigator.share({ files: [f], title: out.name, text: 'HSE JSA — ' + out.name })
-      .then(function () { setOutStatus('공유했습니다 — 「파일에 저장」으로 보관할 수 있습니다.', 'ok'); return true; })
+      .then(function () {
+        setOutStatus('공유했습니다 — 「파일에 저장」으로 보관할 수 있습니다.', 'ok');
+        return 'shared';
+      })
       .catch(function (e) {
-        if (e && (e.name === 'AbortError' || e.name === 'NotAllowedError')) return false;  /* 취소·활성화 만료 */
-        toast('공유를 열지 못했습니다. 「다운로드」를 눌러 주세요.', 'err');
-        return false;
+        var n = e && e.name;
+        /* 사용자가 공유 시트를 닫아 취소한 경우 — 원치 않는 저장을 대신 하지 않는다 */
+        if (n === 'AbortError') return 'canceled';
+        if (n === 'NotAllowedError' || n === 'SecurityError' || n === 'InvalidStateError') return 'blocked';
+        return 'failed';
       });
+  }
+
+  /* 공유 결과에 따른 안내·대체 경로 */
+  function handleShareResult(st) {
+    if (st === 'shared') {
+      toast('공유 시트에서 「파일에 저장」을 고르면 PDF로 보관됩니다.', 'ok');
+      return;
+    }
+    if (st === 'canceled') {
+      setOutStatus('공유를 취소했습니다. 저장하려면 「⬇ 다운로드」를 눌러 주세요.', '');
+      return;
+    }
+    if (st === 'unsupported') {
+      downloadOut();
+      toast('이 브라우저는 공유를 지원하지 않아 PDF를 내려받았습니다.', 'ok');
+      return;
+    }
+    if (st === 'blocked') {
+      /* 공유 시트를 열 수 없는 환경(활성화 만료·인앱 브라우저) — 다운로드로 대신한다 */
+      downloadOut();
+      toast('공유 시트를 열 수 없어 PDF를 내려받았습니다. 열리지 않으면 「⬇ 다운로드」를 눌러 주세요.', 'ok');
+      return;
+    }
+    downloadOut();
+    toast('공유를 열지 못해 PDF를 내려받았습니다.', 'ok');
   }
 
   function downloadOut() {
@@ -1362,7 +1447,7 @@
     a.click();
     a.remove();
     /* 패널 URL 은 계속 쓰므로, 임시로 만든 URL 만 잠시 뒤 해제한다 */
-    if (url !== out.url) setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+    if (url !== out.url) setTimeout(function () { try { URL.revokeObjectURL(url); } catch (e) { /* ignore */ } }, 4000);
   }
 
   function openOut() {
@@ -1462,37 +1547,64 @@
     toast('인쇄 / PDF 저장 준비 중…');
     busyButton('btnPdf', true);
 
-    /* 화면에 안내가 먼저 그려지도록 한 프레임 양보한 뒤 만든다 */
-    requestAnimationFrame(function () {
-      setTimeout(function () {
-        try {
-          if (!window.JSAPdf || typeof JSAPdf.build !== 'function') throw new Error('PDF 생성기(js/jsa-pdf.js)를 불러오지 못했습니다');
-          if (!JSAPdf.isSupported()) throw new Error('이 브라우저는 PDF 생성(캔버스)을 지원하지 않습니다');
-          var res = JSAPdf.build(buildPrintModel(doc, state.showEvidence), { scale: 2, fileName: name });
-          if (!res || !res.blob || !res.blob.size) throw new Error('PDF 파일이 비어 있습니다');
-          showOutPanel('pdf', res.blob, name, res.pages);
-          setOutStatus('✅ PDF 준비 완료 — ' + res.pages + '쪽 · ' + fmtBytes(res.blob.size) +
-            (isInApp() ? ' · 인앱 브라우저에서는 「공유 · 파일에 저장」을 눌러 주세요.' : ''), 'ok');
-          toast('PDF 준비 완료 — 「공유 · 파일에 저장」 또는 「다운로드」로 저장하세요.', 'ok');
-          /* ② 아이폰: 공유 시트(파일에 저장·프린트) → 안 되면 다운로드 */
-          var shared = canShareFile(res.blob, name) ? shareOut() : Promise.resolve(false);
-          shared.then(function (ok) {
-            if (ok) { toast('공유 시트에서 「파일에 저장」을 고르면 PDF로 보관됩니다.', 'ok'); return; }
-            downloadOut();
-            toast('PDF 파일을 내려받았습니다. 열리지 않으면 위 버튼을 눌러 주세요.', 'ok');
+    function finishBusy() { outBusy = false; busyButton('btnPdf', false); }
+
+    var task;
+    try {
+      if (!window.JSAPdf || (typeof JSAPdf.build !== 'function' && typeof JSAPdf.buildAsync !== 'function')) {
+        throw new Error('PDF 생성기(js/jsa-pdf.js)를 불러오지 못했습니다');
+      }
+      if (!JSAPdf.isSupported()) throw new Error('이 브라우저는 PDF 생성(캔버스)을 지원하지 않습니다');
+      var model = buildPrintModel(doc, state.showEvidence);
+      if (typeof JSAPdf.buildAsync === 'function') {
+        /* 쪽을 그릴 때마다 UI 에 양보하고, 45초 안에 끝나지 않으면 중단한다 */
+        task = JSAPdf.buildAsync(model, { scale: 2, fileName: name, timeoutMs: 45000 });
+      } else {
+        /* 예전 생성기만 있는 경우 — 한 프레임 양보 뒤 동기 생성 */
+        task = new Promise(function (resolve, reject) {
+          requestAnimationFrame(function () {
+            setTimeout(function () {
+              try { resolve(JSAPdf.build(model, { scale: 2, fileName: name })); } catch (e) { reject(e); }
+            }, 0);
           });
-        } catch (e) {
-          console.error(e);
-          var msg = (e && e.message) ? e.message : String(e);
-          setOutStatus('⛔ PDF를 만들지 못했습니다: ' + msg +
-            ' — 아래 「인쇄 창 열기」를 눌러 브라우저 인쇄로 PDF 저장을 시도하거나, Safari에서 다시 열어 주세요.', 'err');
-          toast('PDF 생성 실패: ' + msg, 'err');
-        } finally {
-          outBusy = false;
-          busyButton('btnPdf', false);
-        }
-      }, 0);
-    });
+        });
+      }
+    } catch (e) {
+      var m0 = (e && e.message) ? e.message : String(e);
+      setOutStatus('⛔ PDF를 만들지 못했습니다: ' + m0 +
+        ' — 아래 「인쇄 창 열기」를 눌러 브라우저 인쇄로 PDF 저장을 시도하거나, Safari에서 다시 열어 주세요.', 'err');
+      toast('PDF 생성 실패: ' + m0, 'err');
+      finishBusy();
+      return;
+    }
+
+    task.then(function (res) {
+      if (!res || !res.blob || !res.blob.size) throw new Error('PDF 파일이 비어 있습니다');
+      showOutPanel('pdf', res.blob, name, res.pages);
+      setOutStatus('✅ PDF 준비 완료 — ' + res.pages + '쪽 · ' + fmtBytes(res.blob.size) +
+        (isInApp() ? ' · 인앱 브라우저에서는 「공유 · 파일에 저장」을 눌러 주세요.' : ''), 'ok');
+      toast('PDF 준비 완료 — 「공유 · 파일에 저장」 또는 「다운로드」로 저장하세요.', 'ok');
+      /* 파일이 나온 시점에 버튼 상태를 풀어 준다(공유 시트를 오래 열어 둬도 진행 표시가 남지 않게) */
+      finishBusy();
+
+      /* ② 아이폰: 공유 시트(파일에 저장·프린트) → 공유를 못 쓰거나 막혔을 때만 다운로드.
+         사용자가 스스로 취소(AbortError)하면 다운로드하지 않고 패널의 「⬇ 다운로드」를 남긴다. */
+      if (!canShareFile(res.blob, name)) {
+        downloadOut();
+        toast('PDF 파일을 내려받았습니다. 열리지 않으면 위 버튼을 눌러 주세요.', 'ok');
+        return;
+      }
+      return shareOut().then(handleShareResult, function (e) {
+        console.error(e);
+        handleShareResult('failed');
+      });
+    }).catch(function (e) {
+      console.error(e);
+      var msg = (e && e.message) ? e.message : String(e);
+      setOutStatus('⛔ PDF를 만들지 못했습니다: ' + msg +
+        ' — 아래 「인쇄 창 열기」를 눌러 브라우저 인쇄로 PDF 저장을 시도하거나, Safari에서 다시 열어 주세요.', 'err');
+      toast('PDF 생성 실패: ' + msg, 'err');
+    }).then(finishBusy, finishBusy);
   }
 
   function printCurrent(docArg) {
