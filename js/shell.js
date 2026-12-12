@@ -342,6 +342,8 @@
     (function wait() {
       if (window.supabase && window.supabase.createClient) { connect(); return; }
       if (++tries > 40) return;
+      /* 늦게 오는 경우: 공용 로더(로컬 벤더 사본 → CDN 폴백)를 한 번 깨워 둔다 */
+      if (tries === 1 && window.HSELibs && window.HSELibs.load) window.HSELibs.load('supabase');
       setTimeout(wait, 100);
     })();
 

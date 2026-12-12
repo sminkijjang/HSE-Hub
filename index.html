@@ -37,6 +37,8 @@
 
 <script src="https://cdn.tailwindcss.com/3.4.17"></script>
 <script>
+/* tailwind CDN이 닿지 않아도 이 스크립트가 멈추지 않게 한다(2026-12-13) */
+window.tailwind = window.tailwind || {};
 tailwind.config = {
   theme: {
     extend: {
@@ -2090,14 +2092,16 @@ document.addEventListener('DOMContentLoaded', HU.boot);
 if (document.readyState !== 'loading') HU.boot();
 </script>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<script src="js/lib-loader.js?v=20261213-lib1"></script>
+<script src="vendor/supabase-js/supabase-2.120.0.min.js?v=20261213-lib1"
+        onerror="window.HSELibs&&HSELibs.load('supabase')"></script>
 <script src="laws.js?v=20261211-5"></script>
-<script src="board.js?v=20261212-photo1"></script>
+<script src="board.js?v=20261213-lib1"></script>
 <script src="chem.js?v=20261211-2"></script>
 <script src="admin.js?v=20261211-1"></script>
 <script src="js/byok.js?v=20261211-byok-b"></script>
 <script src="agent.js?v=20261211-byok-b"></script>
-<script src="js/shell.js?v=20261212-s3"></script>
+<script src="js/shell.js?v=20261213-lib1"></script>
 <script>
   function bootBoard() { if (window.HB) { try { HB.boot(); } catch (e) { console.error(e); } } }
   document.addEventListener('DOMContentLoaded', bootBoard);
