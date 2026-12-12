@@ -1,0 +1,2280 @@
+{
+ "tree": "before",
+ "root": "/workspace/tmp/pr8-ios3/base",
+ "viewports": {
+  "320x568": {
+   "index.html": {
+    "overflowPx": 0,
+    "overflowElCount": 0,
+    "unclippedCount": 0,
+    "overflowEls": [],
+    "jsErrors": [],
+    "consoleErrors": [
+     "Failed to load resource: the server responded with a status of 404 (File not found)"
+    ],
+    "requestFailed": [],
+    "menuOpenOverflowPx": 0
+   },
+   "edu.html": {
+    "overflowPx": 0,
+    "overflowElCount": 0,
+    "unclippedCount": 0,
+    "overflowEls": [],
+    "jsErrors": [],
+    "consoleErrors": [],
+    "requestFailed": [],
+    "menuOpenOverflowPx": 0
+   },
+   "risk.html": {
+    "overflowPx": 0,
+    "overflowElCount": 0,
+    "unclippedCount": 0,
+    "overflowEls": [],
+    "jsErrors": [],
+    "consoleErrors": [],
+    "requestFailed": [],
+    "menuOpenOverflowPx": 0
+   },
+   "jsa.html": {
+    "overflowPx": 0,
+    "overflowElCount": 0,
+    "unclippedCount": 0,
+    "overflowEls": [],
+    "jsErrors": [],
+    "consoleErrors": [],
+    "requestFailed": [],
+    "menuOpenOverflowPx": 0
+   }
+  },
+  "360x640": {
+   "index.html": {
+    "overflowPx": 0,
+    "overflowElCount": 0,
+    "unclippedCount": 0,
+    "overflowEls": [],
+    "jsErrors": [],
+    "consoleErrors": [
+     "Failed to load resource: the server responded with a status of 404 (File not found)"
+    ],
+    "requestFailed": [],
+    "menuOpenOverflowPx": 0
+   },
+   "edu.html": {
+    "overflowPx": 0,
+    "overflowElCount": 0,
+    "unclippedCount": 0,
+    "overflowEls": [],
+    "jsErrors": [],
+    "consoleErrors": [],
+    "requestFailed": [],
+    "menuOpenOverflowPx": 0
+   },
+   "risk.html": {
+    "overflowPx": 0,
+    "overflowElCount": 0,
+    "unclippedCount": 0,
+    "overflowEls": [],
+    "jsErrors": [],
+    "consoleErrors": [],
+    "requestFailed": [],
+    "menuOpenOverflowPx": 0
+   },
+   "jsa.html": {
+    "overflowPx": 0,
+    "overflowElCount": 0,
+    "unclippedCount": 0,
+    "overflowEls": [],
+    "jsErrors": [],
+    "consoleErrors": [],
+    "requestFailed": [],
+    "menuOpenOverflowPx": 0
+   }
+  },
+  "375x667": {
+   "index.html": {
+    "overflowPx": 0,
+    "overflowElCount": 0,
+    "unclippedCount": 0,
+    "overflowEls": [],
+    "jsErrors": [],
+    "consoleErrors": [
+     "Failed to load resource: the server responded with a status of 404 (File not found)"
+    ],
+    "requestFailed": [],
+    "menuOpenOverflowPx": 0
+   },
+   "edu.html": {
+    "overflowPx": 0,
+    "overflowElCount": 0,
+    "unclippedCount": 0,
+    "overflowEls": [],
+    "jsErrors": [],
+    "consoleErrors": [],
+    "requestFailed": [],
+    "menuOpenOverflowPx": 0
+   },
+   "risk.html": {
+    "overflowPx": 0,
+    "overflowElCount": 0,
+    "unclippedCount": 0,
+    "overflowEls": [],
+    "jsErrors": [],
+    "consoleErrors": [],
+    "requestFailed": [],
+    "menuOpenOverflowPx": 0
+   },
+   "jsa.html": {
+    "overflowPx": 0,
+    "overflowElCount": 0,
+    "unclippedCount": 0,
+    "overflowEls": [],
+    "jsErrors": [],
+    "consoleErrors": [],
+    "requestFailed": [],
+    "menuOpenOverflowPx": 0
+   }
+  },
+  "390x844": {
+   "index.html": {
+    "overflowPx": 0,
+    "overflowElCount": 0,
+    "unclippedCount": 0,
+    "overflowEls": [],
+    "jsErrors": [],
+    "consoleErrors": [
+     "Failed to load resource: the server responded with a status of 404 (File not found)"
+    ],
+    "requestFailed": [],
+    "menuOpenOverflowPx": 0
+   },
+   "edu.html": {
+    "overflowPx": 0,
+    "overflowElCount": 0,
+    "unclippedCount": 0,
+    "overflowEls": [],
+    "jsErrors": [],
+    "consoleErrors": [],
+    "requestFailed": [],
+    "menuOpenOverflowPx": 0
+   },
+   "risk.html": {
+    "overflowPx": 0,
+    "overflowElCount": 0,
+    "unclippedCount": 0,
+    "overflowEls": [],
+    "jsErrors": [],
+    "consoleErrors": [],
+    "requestFailed": [],
+    "menuOpenOverflowPx": 0
+   },
+   "jsa.html": {
+    "overflowPx": 0,
+    "overflowElCount": 0,
+    "unclippedCount": 0,
+    "overflowEls": [],
+    "jsErrors": [],
+    "consoleErrors": [],
+    "requestFailed": [],
+    "menuOpenOverflowPx": 0
+   }
+  },
+  "768x1024": {
+   "index.html": {
+    "overflowPx": 0,
+    "overflowElCount": 0,
+    "unclippedCount": 0,
+    "overflowEls": [],
+    "jsErrors": [],
+    "consoleErrors": [
+     "Failed to load resource: the server responded with a status of 404 (File not found)"
+    ],
+    "requestFailed": [],
+    "menuOpenOverflowPx": 0
+   },
+   "edu.html": {
+    "overflowPx": 0,
+    "overflowElCount": 0,
+    "unclippedCount": 0,
+    "overflowEls": [],
+    "jsErrors": [],
+    "consoleErrors": [],
+    "requestFailed": [],
+    "menuOpenOverflowPx": 0
+   },
+   "risk.html": {
+    "overflowPx": 0,
+    "overflowElCount": 0,
+    "unclippedCount": 0,
+    "overflowEls": [],
+    "jsErrors": [],
+    "consoleErrors": [],
+    "requestFailed": [],
+    "menuOpenOverflowPx": 0
+   },
+   "jsa.html": {
+    "overflowPx": 0,
+    "overflowElCount": 0,
+    "unclippedCount": 0,
+    "overflowEls": [],
+    "jsErrors": [],
+    "consoleErrors": [],
+    "requestFailed": [],
+    "menuOpenOverflowPx": 0
+   }
+  },
+  "1024x768": {
+   "index.html": {
+    "overflowPx": 0,
+    "overflowElCount": 0,
+    "unclippedCount": 0,
+    "overflowEls": [],
+    "jsErrors": [],
+    "consoleErrors": [
+     "Failed to load resource: the server responded with a status of 404 (File not found)"
+    ],
+    "requestFailed": [],
+    "menuOpenOverflowPx": 0
+   },
+   "edu.html": {
+    "overflowPx": 0,
+    "overflowElCount": 0,
+    "unclippedCount": 0,
+    "overflowEls": [],
+    "jsErrors": [],
+    "consoleErrors": [],
+    "requestFailed": [],
+    "menuOpenOverflowPx": 0
+   },
+   "risk.html": {
+    "overflowPx": 0,
+    "overflowElCount": 0,
+    "unclippedCount": 0,
+    "overflowEls": [],
+    "jsErrors": [],
+    "consoleErrors": [],
+    "requestFailed": [],
+    "menuOpenOverflowPx": 0
+   },
+   "jsa.html": {
+    "overflowPx": 0,
+    "overflowElCount": 0,
+    "unclippedCount": 0,
+    "overflowEls": [],
+    "jsErrors": [],
+    "consoleErrors": [],
+    "requestFailed": [],
+    "menuOpenOverflowPx": 0
+   }
+  },
+  "1440x900": {
+   "index.html": {
+    "overflowPx": 0,
+    "overflowElCount": 0,
+    "unclippedCount": 0,
+    "overflowEls": [],
+    "jsErrors": [],
+    "consoleErrors": [
+     "Failed to load resource: the server responded with a status of 404 (File not found)"
+    ],
+    "requestFailed": []
+   },
+   "edu.html": {
+    "overflowPx": 0,
+    "overflowElCount": 0,
+    "unclippedCount": 0,
+    "overflowEls": [],
+    "jsErrors": [],
+    "consoleErrors": [],
+    "requestFailed": []
+   },
+   "risk.html": {
+    "overflowPx": 0,
+    "overflowElCount": 0,
+    "unclippedCount": 0,
+    "overflowEls": [],
+    "jsErrors": [],
+    "consoleErrors": [],
+    "requestFailed": []
+   },
+   "jsa.html": {
+    "overflowPx": 0,
+    "overflowElCount": 0,
+    "unclippedCount": 0,
+    "overflowEls": [],
+    "jsErrors": [],
+    "consoleErrors": [],
+    "requestFailed": []
+   }
+  },
+  "land844x390": {
+   "index.html": {
+    "overflowPx": 0,
+    "overflowElCount": 0,
+    "unclippedCount": 0,
+    "overflowEls": [],
+    "jsErrors": [],
+    "consoleErrors": [
+     "Failed to load resource: the server responded with a status of 404 (File not found)"
+    ],
+    "requestFailed": [],
+    "menuOpenOverflowPx": 0
+   },
+   "edu.html": {
+    "overflowPx": 0,
+    "overflowElCount": 0,
+    "unclippedCount": 0,
+    "overflowEls": [],
+    "jsErrors": [],
+    "consoleErrors": [],
+    "requestFailed": [],
+    "menuOpenOverflowPx": 0
+   },
+   "risk.html": {
+    "overflowPx": 0,
+    "overflowElCount": 0,
+    "unclippedCount": 0,
+    "overflowEls": [],
+    "jsErrors": [],
+    "consoleErrors": [],
+    "requestFailed": [],
+    "menuOpenOverflowPx": 0
+   },
+   "jsa.html": {
+    "overflowPx": 0,
+    "overflowElCount": 0,
+    "unclippedCount": 0,
+    "overflowEls": [],
+    "jsErrors": [],
+    "consoleErrors": [],
+    "requestFailed": [],
+    "menuOpenOverflowPx": 0
+   }
+  },
+  "land667x375": {
+   "index.html": {
+    "overflowPx": 0,
+    "overflowElCount": 0,
+    "unclippedCount": 0,
+    "overflowEls": [],
+    "jsErrors": [],
+    "consoleErrors": [
+     "Failed to load resource: the server responded with a status of 404 (File not found)"
+    ],
+    "requestFailed": [],
+    "menuOpenOverflowPx": 0
+   },
+   "edu.html": {
+    "overflowPx": 0,
+    "overflowElCount": 0,
+    "unclippedCount": 0,
+    "overflowEls": [],
+    "jsErrors": [],
+    "consoleErrors": [],
+    "requestFailed": [],
+    "menuOpenOverflowPx": 0
+   },
+   "risk.html": {
+    "overflowPx": 0,
+    "overflowElCount": 0,
+    "unclippedCount": 0,
+    "overflowEls": [],
+    "jsErrors": [],
+    "consoleErrors": [],
+    "requestFailed": [],
+    "menuOpenOverflowPx": 0
+   },
+   "jsa.html": {
+    "overflowPx": 0,
+    "overflowElCount": 0,
+    "unclippedCount": 0,
+    "overflowEls": [],
+    "jsErrors": [],
+    "consoleErrors": [],
+    "requestFailed": [],
+    "menuOpenOverflowPx": 0
+   }
+  }
+ },
+ "header_roles": {
+  "320x568": {
+   "super_admin": {
+    "role": "super_admin",
+    "text": "최고관리자",
+    "badge": {
+     "x": 171,
+     "y": 45,
+     "w": 81,
+     "h": 34,
+     "right": 252,
+     "bottom": 79
+    },
+    "badgeTextClientW": 50,
+    "badgeTextScrollW": 50,
+    "badgeEllipsis": false,
+    "badgeTextLines": 1,
+    "badgeNowrap": "nowrap",
+    "brand": {
+     "x": 16,
+     "y": 7,
+     "w": 176.9,
+     "h": 30,
+     "right": 192.9,
+     "bottom": 37
+    },
+    "brandNameTruncated": false,
+    "menu": {
+     "x": 260,
+     "y": 43,
+     "w": 44,
+     "h": 38,
+     "right": 304,
+     "bottom": 81
+    },
+    "gapBadgeMenu": 8,
+    "overlapBadgeMenu": false,
+    "headerLineTops": [
+     7,
+     43,
+     87
+    ],
+    "headerLines": 3,
+    "actionsTouch": {
+     "w": 44,
+     "h": 38
+    },
+    "docOverflow": 0
+   },
+   "admin": {
+    "role": "admin",
+    "text": "운영관리자",
+    "badge": {
+     "x": 171,
+     "y": 45,
+     "w": 81,
+     "h": 34,
+     "right": 252,
+     "bottom": 79
+    },
+    "badgeTextClientW": 50,
+    "badgeTextScrollW": 50,
+    "badgeEllipsis": false,
+    "badgeTextLines": 1,
+    "badgeNowrap": "nowrap",
+    "brand": {
+     "x": 16,
+     "y": 7,
+     "w": 176.9,
+     "h": 30,
+     "right": 192.9,
+     "bottom": 37
+    },
+    "brandNameTruncated": false,
+    "menu": {
+     "x": 260,
+     "y": 43,
+     "w": 44,
+     "h": 38,
+     "right": 304,
+     "bottom": 81
+    },
+    "gapBadgeMenu": 8,
+    "overlapBadgeMenu": false,
+    "headerLineTops": [
+     7,
+     43,
+     87
+    ],
+    "headerLines": 3,
+    "actionsTouch": {
+     "w": 44,
+     "h": 38
+    },
+    "docOverflow": 0
+   },
+   "member": {
+    "role": "member",
+    "text": "정회원",
+    "badge": {
+     "x": 191,
+     "y": 45,
+     "w": 61,
+     "h": 34,
+     "right": 252,
+     "bottom": 79
+    },
+    "badgeTextClientW": 30,
+    "badgeTextScrollW": 30,
+    "badgeEllipsis": false,
+    "badgeTextLines": 1,
+    "badgeNowrap": "nowrap",
+    "brand": {
+     "x": 16,
+     "y": 7,
+     "w": 176.9,
+     "h": 30,
+     "right": 192.9,
+     "bottom": 37
+    },
+    "brandNameTruncated": false,
+    "menu": {
+     "x": 260,
+     "y": 43,
+     "w": 44,
+     "h": 38,
+     "right": 304,
+     "bottom": 81
+    },
+    "gapBadgeMenu": 8,
+    "overlapBadgeMenu": false,
+    "headerLineTops": [
+     7,
+     43,
+     87
+    ],
+    "headerLines": 3,
+    "actionsTouch": {
+     "w": 44,
+     "h": 38
+    },
+    "docOverflow": 0
+   },
+   "pending": {
+    "role": "pending",
+    "text": "승인대기",
+    "badge": {
+     "x": 181,
+     "y": 45,
+     "w": 71,
+     "h": 34,
+     "right": 252,
+     "bottom": 79
+    },
+    "badgeTextClientW": 40,
+    "badgeTextScrollW": 40,
+    "badgeEllipsis": false,
+    "badgeTextLines": 1,
+    "badgeNowrap": "nowrap",
+    "brand": {
+     "x": 16,
+     "y": 7,
+     "w": 176.9,
+     "h": 30,
+     "right": 192.9,
+     "bottom": 37
+    },
+    "brandNameTruncated": false,
+    "menu": {
+     "x": 260,
+     "y": 43,
+     "w": 44,
+     "h": 38,
+     "right": 304,
+     "bottom": 81
+    },
+    "gapBadgeMenu": 8,
+    "overlapBadgeMenu": false,
+    "headerLineTops": [
+     7,
+     43,
+     87
+    ],
+    "headerLines": 3,
+    "actionsTouch": {
+     "w": 44,
+     "h": 38
+    },
+    "docOverflow": 0
+   },
+   "suspended": {
+    "role": "suspended",
+    "text": "이용정지",
+    "badge": {
+     "x": 181,
+     "y": 45,
+     "w": 71,
+     "h": 34,
+     "right": 252,
+     "bottom": 79
+    },
+    "badgeTextClientW": 40,
+    "badgeTextScrollW": 40,
+    "badgeEllipsis": false,
+    "badgeTextLines": 1,
+    "badgeNowrap": "nowrap",
+    "brand": {
+     "x": 16,
+     "y": 7,
+     "w": 176.9,
+     "h": 30,
+     "right": 192.9,
+     "bottom": 37
+    },
+    "brandNameTruncated": false,
+    "menu": {
+     "x": 260,
+     "y": 43,
+     "w": 44,
+     "h": 38,
+     "right": 304,
+     "bottom": 81
+    },
+    "gapBadgeMenu": 8,
+    "overlapBadgeMenu": false,
+    "headerLineTops": [
+     7,
+     43,
+     87
+    ],
+    "headerLines": 3,
+    "actionsTouch": {
+     "w": 44,
+     "h": 38
+    },
+    "docOverflow": 0
+   }
+  },
+  "360x640": {
+   "super_admin": {
+    "role": "super_admin",
+    "text": "최고관리자",
+    "badge": {
+     "x": 211,
+     "y": 9,
+     "w": 81,
+     "h": 34,
+     "right": 292,
+     "bottom": 43
+    },
+    "badgeTextClientW": 50,
+    "badgeTextScrollW": 50,
+    "badgeEllipsis": false,
+    "badgeTextLines": 1,
+    "badgeNowrap": "nowrap",
+    "brand": {
+     "x": 16,
+     "y": 11,
+     "w": 176.9,
+     "h": 30,
+     "right": 192.9,
+     "bottom": 41
+    },
+    "brandNameTruncated": false,
+    "menu": {
+     "x": 300,
+     "y": 7,
+     "w": 44,
+     "h": 38,
+     "right": 344,
+     "bottom": 45
+    },
+    "gapBadgeMenu": 8,
+    "overlapBadgeMenu": false,
+    "headerLineTops": [
+     7,
+     51
+    ],
+    "headerLines": 2,
+    "actionsTouch": {
+     "w": 44,
+     "h": 38
+    },
+    "docOverflow": 0
+   },
+   "admin": {
+    "role": "admin",
+    "text": "운영관리자",
+    "badge": {
+     "x": 211,
+     "y": 9,
+     "w": 81,
+     "h": 34,
+     "right": 292,
+     "bottom": 43
+    },
+    "badgeTextClientW": 50,
+    "badgeTextScrollW": 50,
+    "badgeEllipsis": false,
+    "badgeTextLines": 1,
+    "badgeNowrap": "nowrap",
+    "brand": {
+     "x": 16,
+     "y": 11,
+     "w": 176.9,
+     "h": 30,
+     "right": 192.9,
+     "bottom": 41
+    },
+    "brandNameTruncated": false,
+    "menu": {
+     "x": 300,
+     "y": 7,
+     "w": 44,
+     "h": 38,
+     "right": 344,
+     "bottom": 45
+    },
+    "gapBadgeMenu": 8,
+    "overlapBadgeMenu": false,
+    "headerLineTops": [
+     7,
+     51
+    ],
+    "headerLines": 2,
+    "actionsTouch": {
+     "w": 44,
+     "h": 38
+    },
+    "docOverflow": 0
+   },
+   "member": {
+    "role": "member",
+    "text": "정회원",
+    "badge": {
+     "x": 231,
+     "y": 9,
+     "w": 61,
+     "h": 34,
+     "right": 292,
+     "bottom": 43
+    },
+    "badgeTextClientW": 30,
+    "badgeTextScrollW": 30,
+    "badgeEllipsis": false,
+    "badgeTextLines": 1,
+    "badgeNowrap": "nowrap",
+    "brand": {
+     "x": 16,
+     "y": 11,
+     "w": 176.9,
+     "h": 30,
+     "right": 192.9,
+     "bottom": 41
+    },
+    "brandNameTruncated": false,
+    "menu": {
+     "x": 300,
+     "y": 7,
+     "w": 44,
+     "h": 38,
+     "right": 344,
+     "bottom": 45
+    },
+    "gapBadgeMenu": 8,
+    "overlapBadgeMenu": false,
+    "headerLineTops": [
+     7,
+     51
+    ],
+    "headerLines": 2,
+    "actionsTouch": {
+     "w": 44,
+     "h": 38
+    },
+    "docOverflow": 0
+   },
+   "pending": {
+    "role": "pending",
+    "text": "승인대기",
+    "badge": {
+     "x": 221,
+     "y": 9,
+     "w": 71,
+     "h": 34,
+     "right": 292,
+     "bottom": 43
+    },
+    "badgeTextClientW": 40,
+    "badgeTextScrollW": 40,
+    "badgeEllipsis": false,
+    "badgeTextLines": 1,
+    "badgeNowrap": "nowrap",
+    "brand": {
+     "x": 16,
+     "y": 11,
+     "w": 176.9,
+     "h": 30,
+     "right": 192.9,
+     "bottom": 41
+    },
+    "brandNameTruncated": false,
+    "menu": {
+     "x": 300,
+     "y": 7,
+     "w": 44,
+     "h": 38,
+     "right": 344,
+     "bottom": 45
+    },
+    "gapBadgeMenu": 8,
+    "overlapBadgeMenu": false,
+    "headerLineTops": [
+     7,
+     51
+    ],
+    "headerLines": 2,
+    "actionsTouch": {
+     "w": 44,
+     "h": 38
+    },
+    "docOverflow": 0
+   },
+   "suspended": {
+    "role": "suspended",
+    "text": "이용정지",
+    "badge": {
+     "x": 221,
+     "y": 9,
+     "w": 71,
+     "h": 34,
+     "right": 292,
+     "bottom": 43
+    },
+    "badgeTextClientW": 40,
+    "badgeTextScrollW": 40,
+    "badgeEllipsis": false,
+    "badgeTextLines": 1,
+    "badgeNowrap": "nowrap",
+    "brand": {
+     "x": 16,
+     "y": 11,
+     "w": 176.9,
+     "h": 30,
+     "right": 192.9,
+     "bottom": 41
+    },
+    "brandNameTruncated": false,
+    "menu": {
+     "x": 300,
+     "y": 7,
+     "w": 44,
+     "h": 38,
+     "right": 344,
+     "bottom": 45
+    },
+    "gapBadgeMenu": 8,
+    "overlapBadgeMenu": false,
+    "headerLineTops": [
+     7,
+     51
+    ],
+    "headerLines": 2,
+    "actionsTouch": {
+     "w": 44,
+     "h": 38
+    },
+    "docOverflow": 0
+   }
+  },
+  "390x844": {
+   "super_admin": {
+    "role": "super_admin",
+    "text": "최고관리자",
+    "badge": {
+     "x": 241,
+     "y": 9,
+     "w": 81,
+     "h": 34,
+     "right": 322,
+     "bottom": 43
+    },
+    "badgeTextClientW": 50,
+    "badgeTextScrollW": 50,
+    "badgeEllipsis": false,
+    "badgeTextLines": 1,
+    "badgeNowrap": "nowrap",
+    "brand": {
+     "x": 16,
+     "y": 11,
+     "w": 176.9,
+     "h": 30,
+     "right": 192.9,
+     "bottom": 41
+    },
+    "brandNameTruncated": false,
+    "menu": {
+     "x": 330,
+     "y": 7,
+     "w": 44,
+     "h": 38,
+     "right": 374,
+     "bottom": 45
+    },
+    "gapBadgeMenu": 8,
+    "overlapBadgeMenu": false,
+    "headerLineTops": [
+     7,
+     51
+    ],
+    "headerLines": 2,
+    "actionsTouch": {
+     "w": 44,
+     "h": 38
+    },
+    "docOverflow": 0
+   },
+   "admin": {
+    "role": "admin",
+    "text": "운영관리자",
+    "badge": {
+     "x": 241,
+     "y": 9,
+     "w": 81,
+     "h": 34,
+     "right": 322,
+     "bottom": 43
+    },
+    "badgeTextClientW": 50,
+    "badgeTextScrollW": 50,
+    "badgeEllipsis": false,
+    "badgeTextLines": 1,
+    "badgeNowrap": "nowrap",
+    "brand": {
+     "x": 16,
+     "y": 11,
+     "w": 176.9,
+     "h": 30,
+     "right": 192.9,
+     "bottom": 41
+    },
+    "brandNameTruncated": false,
+    "menu": {
+     "x": 330,
+     "y": 7,
+     "w": 44,
+     "h": 38,
+     "right": 374,
+     "bottom": 45
+    },
+    "gapBadgeMenu": 8,
+    "overlapBadgeMenu": false,
+    "headerLineTops": [
+     7,
+     51
+    ],
+    "headerLines": 2,
+    "actionsTouch": {
+     "w": 44,
+     "h": 38
+    },
+    "docOverflow": 0
+   },
+   "member": {
+    "role": "member",
+    "text": "정회원",
+    "badge": {
+     "x": 261,
+     "y": 9,
+     "w": 61,
+     "h": 34,
+     "right": 322,
+     "bottom": 43
+    },
+    "badgeTextClientW": 30,
+    "badgeTextScrollW": 30,
+    "badgeEllipsis": false,
+    "badgeTextLines": 1,
+    "badgeNowrap": "nowrap",
+    "brand": {
+     "x": 16,
+     "y": 11,
+     "w": 176.9,
+     "h": 30,
+     "right": 192.9,
+     "bottom": 41
+    },
+    "brandNameTruncated": false,
+    "menu": {
+     "x": 330,
+     "y": 7,
+     "w": 44,
+     "h": 38,
+     "right": 374,
+     "bottom": 45
+    },
+    "gapBadgeMenu": 8,
+    "overlapBadgeMenu": false,
+    "headerLineTops": [
+     7,
+     51
+    ],
+    "headerLines": 2,
+    "actionsTouch": {
+     "w": 44,
+     "h": 38
+    },
+    "docOverflow": 0
+   },
+   "pending": {
+    "role": "pending",
+    "text": "승인대기",
+    "badge": {
+     "x": 251,
+     "y": 9,
+     "w": 71,
+     "h": 34,
+     "right": 322,
+     "bottom": 43
+    },
+    "badgeTextClientW": 40,
+    "badgeTextScrollW": 40,
+    "badgeEllipsis": false,
+    "badgeTextLines": 1,
+    "badgeNowrap": "nowrap",
+    "brand": {
+     "x": 16,
+     "y": 11,
+     "w": 176.9,
+     "h": 30,
+     "right": 192.9,
+     "bottom": 41
+    },
+    "brandNameTruncated": false,
+    "menu": {
+     "x": 330,
+     "y": 7,
+     "w": 44,
+     "h": 38,
+     "right": 374,
+     "bottom": 45
+    },
+    "gapBadgeMenu": 8,
+    "overlapBadgeMenu": false,
+    "headerLineTops": [
+     7,
+     51
+    ],
+    "headerLines": 2,
+    "actionsTouch": {
+     "w": 44,
+     "h": 38
+    },
+    "docOverflow": 0
+   },
+   "suspended": {
+    "role": "suspended",
+    "text": "이용정지",
+    "badge": {
+     "x": 251,
+     "y": 9,
+     "w": 71,
+     "h": 34,
+     "right": 322,
+     "bottom": 43
+    },
+    "badgeTextClientW": 40,
+    "badgeTextScrollW": 40,
+    "badgeEllipsis": false,
+    "badgeTextLines": 1,
+    "badgeNowrap": "nowrap",
+    "brand": {
+     "x": 16,
+     "y": 11,
+     "w": 176.9,
+     "h": 30,
+     "right": 192.9,
+     "bottom": 41
+    },
+    "brandNameTruncated": false,
+    "menu": {
+     "x": 330,
+     "y": 7,
+     "w": 44,
+     "h": 38,
+     "right": 374,
+     "bottom": 45
+    },
+    "gapBadgeMenu": 8,
+    "overlapBadgeMenu": false,
+    "headerLineTops": [
+     7,
+     51
+    ],
+    "headerLines": 2,
+    "actionsTouch": {
+     "w": 44,
+     "h": 38
+    },
+    "docOverflow": 0
+   }
+  },
+  "1440x900": {
+   "super_admin": {
+    "role": "super_admin",
+    "text": "최고관리자",
+    "badge": {
+     "x": 1119,
+     "y": 15,
+     "w": 90,
+     "h": 34,
+     "right": 1209,
+     "bottom": 49
+    },
+    "badgeTextClientW": 55,
+    "badgeTextScrollW": 55,
+    "badgeEllipsis": false,
+    "badgeTextLines": 1,
+    "badgeNowrap": "nowrap",
+    "brand": {
+     "x": 112,
+     "y": 14,
+     "w": 231,
+     "h": 36.1,
+     "right": 343,
+     "bottom": 50
+    },
+    "brandNameTruncated": false,
+    "menu": {
+     "x": 1284,
+     "y": 13,
+     "w": 44,
+     "h": 38,
+     "right": 1328,
+     "bottom": 51
+    },
+    "gapBadgeMenu": 75,
+    "overlapBadgeMenu": false,
+    "headerLineTops": [
+     10
+    ],
+    "headerLines": 1,
+    "actionsTouch": {
+     "w": 44,
+     "h": 38
+    },
+    "docOverflow": 0
+   },
+   "admin": {
+    "role": "admin",
+    "text": "운영관리자",
+    "badge": {
+     "x": 1119,
+     "y": 15,
+     "w": 90,
+     "h": 34,
+     "right": 1209,
+     "bottom": 49
+    },
+    "badgeTextClientW": 55,
+    "badgeTextScrollW": 55,
+    "badgeEllipsis": false,
+    "badgeTextLines": 1,
+    "badgeNowrap": "nowrap",
+    "brand": {
+     "x": 112,
+     "y": 14,
+     "w": 231,
+     "h": 36.1,
+     "right": 343,
+     "bottom": 50
+    },
+    "brandNameTruncated": false,
+    "menu": {
+     "x": 1284,
+     "y": 13,
+     "w": 44,
+     "h": 38,
+     "right": 1328,
+     "bottom": 51
+    },
+    "gapBadgeMenu": 75,
+    "overlapBadgeMenu": false,
+    "headerLineTops": [
+     10
+    ],
+    "headerLines": 1,
+    "actionsTouch": {
+     "w": 44,
+     "h": 38
+    },
+    "docOverflow": 0
+   },
+   "member": {
+    "role": "member",
+    "text": "정회원",
+    "badge": {
+     "x": 1141,
+     "y": 15,
+     "w": 68,
+     "h": 34,
+     "right": 1209,
+     "bottom": 49
+    },
+    "badgeTextClientW": 33,
+    "badgeTextScrollW": 33,
+    "badgeEllipsis": false,
+    "badgeTextLines": 1,
+    "badgeNowrap": "nowrap",
+    "brand": {
+     "x": 112,
+     "y": 14,
+     "w": 231,
+     "h": 36.1,
+     "right": 343,
+     "bottom": 50
+    },
+    "brandNameTruncated": false,
+    "menu": {
+     "x": 1284,
+     "y": 13,
+     "w": 44,
+     "h": 38,
+     "right": 1328,
+     "bottom": 51
+    },
+    "gapBadgeMenu": 75,
+    "overlapBadgeMenu": false,
+    "headerLineTops": [
+     10
+    ],
+    "headerLines": 1,
+    "actionsTouch": {
+     "w": 44,
+     "h": 38
+    },
+    "docOverflow": 0
+   },
+   "pending": {
+    "role": "pending",
+    "text": "승인대기",
+    "badge": {
+     "x": 1130,
+     "y": 15,
+     "w": 79,
+     "h": 34,
+     "right": 1209,
+     "bottom": 49
+    },
+    "badgeTextClientW": 44,
+    "badgeTextScrollW": 44,
+    "badgeEllipsis": false,
+    "badgeTextLines": 1,
+    "badgeNowrap": "nowrap",
+    "brand": {
+     "x": 112,
+     "y": 14,
+     "w": 231,
+     "h": 36.1,
+     "right": 343,
+     "bottom": 50
+    },
+    "brandNameTruncated": false,
+    "menu": {
+     "x": 1284,
+     "y": 13,
+     "w": 44,
+     "h": 38,
+     "right": 1328,
+     "bottom": 51
+    },
+    "gapBadgeMenu": 75,
+    "overlapBadgeMenu": false,
+    "headerLineTops": [
+     10
+    ],
+    "headerLines": 1,
+    "actionsTouch": {
+     "w": 44,
+     "h": 38
+    },
+    "docOverflow": 0
+   },
+   "suspended": {
+    "role": "suspended",
+    "text": "이용정지",
+    "badge": {
+     "x": 1130,
+     "y": 15,
+     "w": 79,
+     "h": 34,
+     "right": 1209,
+     "bottom": 49
+    },
+    "badgeTextClientW": 44,
+    "badgeTextScrollW": 44,
+    "badgeEllipsis": false,
+    "badgeTextLines": 1,
+    "badgeNowrap": "nowrap",
+    "brand": {
+     "x": 112,
+     "y": 14,
+     "w": 231,
+     "h": 36.1,
+     "right": 343,
+     "bottom": 50
+    },
+    "brandNameTruncated": false,
+    "menu": {
+     "x": 1284,
+     "y": 13,
+     "w": 44,
+     "h": 38,
+     "right": 1328,
+     "bottom": 51
+    },
+    "gapBadgeMenu": 75,
+    "overlapBadgeMenu": false,
+    "headerLineTops": [
+     10
+    ],
+    "headerLines": 1,
+    "actionsTouch": {
+     "w": 44,
+     "h": 38
+    },
+    "docOverflow": 0
+   }
+  }
+ },
+ "chem": {
+  "320x568": {
+   "placeholder": "예: 벤젠, 71-43-2, 톨루엔 60% 에틸벤젠 40%  (쉼표·세미콜론·줄바꿈으로 구분 · 성분별 함량(%)까지 입력 가능 · Enter로 바로 조회)",
+   "placeholderHeight": 80,
+   "visibleTextHeight": 40,
+   "placeholderClipped": true,
+   "placeholderLines": 4,
+   "visibleLines": 2,
+   "textarea": {
+    "x": 33,
+    "y": 653.2,
+    "w": 254,
+    "h": 62
+   },
+   "chipCount": 6,
+   "chipRows": 3,
+   "chipClippedCount": 0,
+   "chipTextWrappedCount": 0,
+   "hint": {
+    "tag": "div",
+    "text": "벤젠황산·염산·질산톨루엔·자일렌·MEK암모니아·염소복합물질(함량%)CAS 혼합",
+    "box": {
+     "x": 33,
+     "y": 728.2,
+     "w": 254,
+     "h": 91.5
+    }
+   },
+   "docOverflow": 0
+  },
+  "360x640": {
+   "placeholder": "예: 벤젠, 71-43-2, 톨루엔 60% 에틸벤젠 40%  (쉼표·세미콜론·줄바꿈으로 구분 · 성분별 함량(%)까지 입력 가능 · Enter로 바로 조회)",
+   "placeholderHeight": 80,
+   "visibleTextHeight": 40,
+   "placeholderClipped": true,
+   "placeholderLines": 4,
+   "visibleLines": 2,
+   "textarea": {
+    "x": 33,
+    "y": 598.5,
+    "w": 294,
+    "h": 62
+   },
+   "chipCount": 6,
+   "chipRows": 2,
+   "chipClippedCount": 0,
+   "chipTextWrappedCount": 0,
+   "hint": {
+    "tag": "div",
+    "text": "벤젠황산·염산·질산톨루엔·자일렌·MEK암모니아·염소복합물질(함량%)CAS 혼합",
+    "box": {
+     "x": 33,
+     "y": 673.5,
+     "w": 294,
+     "h": 59
+    }
+   },
+   "docOverflow": 0
+  },
+  "390x844": {
+   "placeholder": "예: 벤젠, 71-43-2, 톨루엔 60% 에틸벤젠 40%  (쉼표·세미콜론·줄바꿈으로 구분 · 성분별 함량(%)까지 입력 가능 · Enter로 바로 조회)",
+   "placeholderHeight": 60,
+   "visibleTextHeight": 40,
+   "placeholderClipped": true,
+   "placeholderLines": 3,
+   "visibleLines": 2,
+   "textarea": {
+    "x": 33,
+    "y": 579.8,
+    "w": 324,
+    "h": 62
+   },
+   "chipCount": 6,
+   "chipRows": 2,
+   "chipClippedCount": 0,
+   "chipTextWrappedCount": 0,
+   "hint": {
+    "tag": "div",
+    "text": "벤젠황산·염산·질산톨루엔·자일렌·MEK암모니아·염소복합물질(함량%)CAS 혼합",
+    "box": {
+     "x": 33,
+     "y": 654.8,
+     "w": 324,
+     "h": 59
+    }
+   },
+   "docOverflow": 0
+  },
+  "1440x900": {
+   "placeholder": "예: 벤젠, 71-43-2, 톨루엔 60% 에틸벤젠 40%  (쉼표·세미콜론·줄바꿈으로 구분 · 성분별 함량(%)까지 입력 가능 · Enter로 바로 조회)",
+   "placeholderHeight": 20,
+   "visibleTextHeight": 40,
+   "placeholderClipped": false,
+   "placeholderLines": 1,
+   "visibleLines": 2,
+   "textarea": {
+    "x": 133,
+    "y": 365,
+    "w": 1174,
+    "h": 62
+   },
+   "chipCount": 6,
+   "chipRows": 1,
+   "chipClippedCount": 0,
+   "chipTextWrappedCount": 0,
+   "hint": {
+    "tag": "div",
+    "text": "벤젠황산·염산·질산톨루엔·자일렌·MEK암모니아·염소복합물질(함량%)CAS 혼합",
+    "box": {
+     "x": 133,
+     "y": 440,
+     "w": 1174,
+     "h": 26.5
+    }
+   },
+   "docOverflow": 0
+  }
+ },
+ "admin": {
+  "320x568": {
+   "layout": {
+    "card": {
+     "x": 12,
+     "y": -6.1,
+     "w": 296,
+     "h": 580.2,
+     "right": 308,
+     "bottom": 574.1
+    },
+    "save": {
+     "x": 121,
+     "y": 525.7,
+     "w": 56,
+     "h": 34.8,
+     "right": 177,
+     "bottom": 560.5
+    },
+    "cardInViewport": false,
+    "cardTopClipped": 6.1,
+    "saveInViewport": true,
+    "saveBottomGap": 7.5,
+    "saveHitTest": true,
+    "footer": {
+     "x": 13,
+     "y": 487.6,
+     "w": 294,
+     "h": 85.5,
+     "right": 307,
+     "bottom": 573.1
+    },
+    "body": {
+     "x": 13,
+     "y": 135.4,
+     "w": 294,
+     "h": 352.2,
+     "right": 307,
+     "bottom": 487.6
+    },
+    "bodyScroll": {
+     "h": 1269,
+     "ch": 352,
+     "st": 917
+    },
+    "saveAfterBodyScrollBottom": {
+     "x": 121,
+     "y": 525.7,
+     "h": 34.8,
+     "bottom": 560.5
+    },
+    "saveInViewportAfterScroll": true,
+    "modalScroll": {
+     "h": 610,
+     "ch": 568,
+     "st": 0
+    },
+    "docOverflow": 0,
+    "tabStripOverflowPx": 170
+   },
+   "members": {
+    "card": {
+     "x": 12,
+     "y": -6.1,
+     "w": 296,
+     "h": 580.2,
+     "right": 308,
+     "bottom": 574.1
+    },
+    "save": {
+     "x": 121,
+     "y": 525.7,
+     "w": 56,
+     "h": 34.8,
+     "right": 177,
+     "bottom": 560.5
+    },
+    "cardInViewport": false,
+    "cardTopClipped": 6.1,
+    "saveInViewport": true,
+    "saveBottomGap": 7.5,
+    "saveHitTest": true,
+    "footer": {
+     "x": 13,
+     "y": 487.6,
+     "w": 294,
+     "h": 85.5,
+     "right": 307,
+     "bottom": 573.1
+    },
+    "body": {
+     "x": 13,
+     "y": 135.4,
+     "w": 294,
+     "h": 352.2,
+     "right": 307,
+     "bottom": 487.6
+    },
+    "bodyScroll": {
+     "h": 468,
+     "ch": 352,
+     "st": 116
+    },
+    "saveAfterBodyScrollBottom": {
+     "x": 121,
+     "y": 525.7,
+     "h": 34.8,
+     "bottom": 560.5
+    },
+    "saveInViewportAfterScroll": true,
+    "modalScroll": {
+     "h": 610,
+     "ch": 568,
+     "st": 0
+    },
+    "docOverflow": 0,
+    "tabStripOverflowPx": 170
+   }
+  },
+  "360x640": {
+   "layout": {
+    "card": {
+     "x": 12,
+     "y": 7.6,
+     "w": 336,
+     "h": 624.8,
+     "right": 348,
+     "bottom": 632.4
+    },
+    "save": {
+     "x": 121,
+     "y": 584,
+     "w": 56,
+     "h": 34.8,
+     "right": 177,
+     "bottom": 618.8
+    },
+    "cardInViewport": true,
+    "cardTopClipped": false,
+    "saveInViewport": true,
+    "saveBottomGap": 21.2,
+    "saveHitTest": true,
+    "footer": {
+     "x": 13,
+     "y": 545.9,
+     "w": 334,
+     "h": 85.5,
+     "right": 347,
+     "bottom": 631.4
+    },
+    "body": {
+     "x": 13,
+     "y": 149.1,
+     "w": 334,
+     "h": 396.8,
+     "right": 347,
+     "bottom": 545.9
+    },
+    "bodyScroll": {
+     "h": 1233,
+     "ch": 397,
+     "st": 836
+    },
+    "saveAfterBodyScrollBottom": {
+     "x": 121,
+     "y": 584,
+     "h": 34.8,
+     "bottom": 618.8
+    },
+    "saveInViewportAfterScroll": true,
+    "modalScroll": {
+     "h": 668,
+     "ch": 640,
+     "st": 0
+    },
+    "docOverflow": 0,
+    "tabStripOverflowPx": 130
+   },
+   "members": {
+    "card": {
+     "x": 12,
+     "y": 7.6,
+     "w": 336,
+     "h": 624.8,
+     "right": 348,
+     "bottom": 632.4
+    },
+    "save": {
+     "x": 121,
+     "y": 584,
+     "w": 56,
+     "h": 34.8,
+     "right": 177,
+     "bottom": 618.8
+    },
+    "cardInViewport": true,
+    "cardTopClipped": false,
+    "saveInViewport": true,
+    "saveBottomGap": 21.2,
+    "saveHitTest": true,
+    "footer": {
+     "x": 13,
+     "y": 545.9,
+     "w": 334,
+     "h": 85.5,
+     "right": 347,
+     "bottom": 631.4
+    },
+    "body": {
+     "x": 13,
+     "y": 149.1,
+     "w": 334,
+     "h": 396.8,
+     "right": 347,
+     "bottom": 545.9
+    },
+    "bodyScroll": {
+     "h": 432,
+     "ch": 397,
+     "st": 35
+    },
+    "saveAfterBodyScrollBottom": {
+     "x": 121,
+     "y": 584,
+     "h": 34.8,
+     "bottom": 618.8
+    },
+    "saveInViewportAfterScroll": true,
+    "modalScroll": {
+     "h": 668,
+     "ch": 640,
+     "st": 0
+    },
+    "docOverflow": 0,
+    "tabStripOverflowPx": 130
+   }
+  },
+  "375x667": {
+   "layout": {
+    "card": {
+     "x": 12,
+     "y": 12.7,
+     "w": 351,
+     "h": 641.5,
+     "right": 363,
+     "bottom": 654.3
+    },
+    "save": {
+     "x": 121,
+     "y": 605.9,
+     "w": 56,
+     "h": 34.8,
+     "right": 177,
+     "bottom": 640.6
+    },
+    "cardInViewport": true,
+    "cardTopClipped": false,
+    "saveInViewport": true,
+    "saveBottomGap": 26.4,
+    "saveHitTest": true,
+    "footer": {
+     "x": 13,
+     "y": 567.8,
+     "w": 349,
+     "h": 85.5,
+     "right": 362,
+     "bottom": 653.3
+    },
+    "body": {
+     "x": 13,
+     "y": 154.2,
+     "w": 349,
+     "h": 413.5,
+     "right": 362,
+     "bottom": 567.8
+    },
+    "bodyScroll": {
+     "h": 1216,
+     "ch": 414,
+     "st": 802
+    },
+    "saveAfterBodyScrollBottom": {
+     "x": 121,
+     "y": 605.9,
+     "h": 34.8,
+     "bottom": 640.6
+    },
+    "saveInViewportAfterScroll": true,
+    "modalScroll": {
+     "h": 690,
+     "ch": 667,
+     "st": 0
+    },
+    "docOverflow": 0,
+    "tabStripOverflowPx": 115
+   },
+   "members": {
+    "card": {
+     "x": 12,
+     "y": 12.7,
+     "w": 351,
+     "h": 641.5,
+     "right": 363,
+     "bottom": 654.3
+    },
+    "save": {
+     "x": 121,
+     "y": 605.9,
+     "w": 56,
+     "h": 34.8,
+     "right": 177,
+     "bottom": 640.6
+    },
+    "cardInViewport": true,
+    "cardTopClipped": false,
+    "saveInViewport": true,
+    "saveBottomGap": 26.4,
+    "saveHitTest": true,
+    "footer": {
+     "x": 13,
+     "y": 567.8,
+     "w": 349,
+     "h": 85.5,
+     "right": 362,
+     "bottom": 653.3
+    },
+    "body": {
+     "x": 13,
+     "y": 154.2,
+     "w": 349,
+     "h": 413.5,
+     "right": 362,
+     "bottom": 567.8
+    },
+    "bodyScroll": {
+     "h": 432,
+     "ch": 414,
+     "st": 18
+    },
+    "saveAfterBodyScrollBottom": {
+     "x": 121,
+     "y": 605.9,
+     "h": 34.8,
+     "bottom": 640.6
+    },
+    "saveInViewportAfterScroll": true,
+    "modalScroll": {
+     "h": 690,
+     "ch": 667,
+     "st": 0
+    },
+    "docOverflow": 0,
+    "tabStripOverflowPx": 115
+   }
+  },
+  "390x844": {
+   "layout": {
+    "card": {
+     "x": 12,
+     "y": 46.4,
+     "w": 366,
+     "h": 751.3,
+     "right": 378,
+     "bottom": 797.6
+    },
+    "save": {
+     "x": 121,
+     "y": 749.3,
+     "w": 56,
+     "h": 34.8,
+     "right": 177,
+     "bottom": 784
+    },
+    "cardInViewport": true,
+    "cardTopClipped": false,
+    "saveInViewport": true,
+    "saveBottomGap": 60,
+    "saveHitTest": true,
+    "footer": {
+     "x": 13,
+     "y": 711.1,
+     "w": 364,
+     "h": 85.5,
+     "right": 377,
+     "bottom": 796.6
+    },
+    "body": {
+     "x": 13,
+     "y": 187.9,
+     "w": 364,
+     "h": 523.3,
+     "right": 377,
+     "bottom": 711.1
+    },
+    "bodyScroll": {
+     "h": 1216,
+     "ch": 523,
+     "st": 693
+    },
+    "saveAfterBodyScrollBottom": {
+     "x": 121,
+     "y": 749.3,
+     "h": 34.8,
+     "bottom": 784
+    },
+    "saveInViewportAfterScroll": true,
+    "modalScroll": {
+     "h": 844,
+     "ch": 844,
+     "st": 0
+    },
+    "docOverflow": 0,
+    "tabStripOverflowPx": 100
+   },
+   "members": {
+    "card": {
+     "x": 12,
+     "y": 110.1,
+     "w": 366,
+     "h": 623.9,
+     "right": 378,
+     "bottom": 733.9
+    },
+    "save": {
+     "x": 121,
+     "y": 685.6,
+     "w": 56,
+     "h": 34.8,
+     "right": 177,
+     "bottom": 720.3
+    },
+    "cardInViewport": true,
+    "cardTopClipped": false,
+    "saveInViewport": true,
+    "saveBottomGap": 123.7,
+    "saveHitTest": true,
+    "footer": {
+     "x": 13,
+     "y": 647.4,
+     "w": 364,
+     "h": 85.5,
+     "right": 377,
+     "bottom": 732.9
+    },
+    "body": {
+     "x": 13,
+     "y": 251.6,
+     "w": 364,
+     "h": 395.9,
+     "right": 377,
+     "bottom": 647.4
+    },
+    "bodyScroll": {
+     "h": 396,
+     "ch": 396,
+     "st": 0
+    },
+    "saveAfterBodyScrollBottom": {
+     "x": 121,
+     "y": 685.6,
+     "h": 34.8,
+     "bottom": 720.3
+    },
+    "saveInViewportAfterScroll": true,
+    "modalScroll": {
+     "h": 844,
+     "ch": 844,
+     "st": 0
+    },
+    "docOverflow": 0,
+    "tabStripOverflowPx": 100
+   }
+  },
+  "768x1024": {
+   "layout": {
+    "card": {
+     "x": 16,
+     "y": 99.4,
+     "w": 736,
+     "h": 825.1,
+     "right": 752,
+     "bottom": 924.6
+    },
+    "save": {
+     "x": 675,
+     "y": 876.2,
+     "w": 56,
+     "h": 34.8,
+     "right": 731,
+     "bottom": 910.9
+    },
+    "cardInViewport": true,
+    "cardTopClipped": false,
+    "saveInViewport": true,
+    "saveBottomGap": 113.1,
+    "saveHitTest": true,
+    "footer": {
+     "x": 17,
+     "y": 862.6,
+     "w": 734,
+     "h": 61,
+     "right": 751,
+     "bottom": 923.6
+    },
+    "body": {
+     "x": 17,
+     "y": 227.7,
+     "w": 734,
+     "h": 634.9,
+     "right": 751,
+     "bottom": 862.6
+    },
+    "bodyScroll": {
+     "h": 911,
+     "ch": 635,
+     "st": 276
+    },
+    "saveAfterBodyScrollBottom": {
+     "x": 675,
+     "y": 876.2,
+     "h": 34.8,
+     "bottom": 910.9
+    },
+    "saveInViewportAfterScroll": true,
+    "modalScroll": {
+     "h": 1024,
+     "ch": 1024,
+     "st": 0
+    },
+    "docOverflow": 0,
+    "tabStripOverflowPx": 0
+   },
+   "members": {
+    "card": {
+     "x": 16,
+     "y": 243,
+     "w": 736,
+     "h": 538.1,
+     "right": 752,
+     "bottom": 781
+    },
+    "save": {
+     "x": 675,
+     "y": 732.7,
+     "w": 56,
+     "h": 34.8,
+     "right": 731,
+     "bottom": 767.4
+    },
+    "cardInViewport": true,
+    "cardTopClipped": false,
+    "saveInViewport": true,
+    "saveBottomGap": 256.6,
+    "saveHitTest": true,
+    "footer": {
+     "x": 17,
+     "y": 719,
+     "w": 734,
+     "h": 61,
+     "right": 751,
+     "bottom": 780
+    },
+    "body": {
+     "x": 17,
+     "y": 371.2,
+     "w": 734,
+     "h": 347.8,
+     "right": 751,
+     "bottom": 719
+    },
+    "bodyScroll": {
+     "h": 348,
+     "ch": 348,
+     "st": 0
+    },
+    "saveAfterBodyScrollBottom": {
+     "x": 675,
+     "y": 732.7,
+     "h": 34.8,
+     "bottom": 767.4
+    },
+    "saveInViewportAfterScroll": true,
+    "modalScroll": {
+     "h": 1024,
+     "ch": 1024,
+     "st": 0
+    },
+    "docOverflow": 0,
+    "tabStripOverflowPx": 0
+   }
+  },
+  "1440x900": {
+   "layout": {
+    "card": {
+     "x": 336,
+     "y": 75.9,
+     "w": 768,
+     "h": 748.3,
+     "right": 1104,
+     "bottom": 824.1
+    },
+    "save": {
+     "x": 1027,
+     "y": 775.8,
+     "w": 56,
+     "h": 34.8,
+     "right": 1083,
+     "bottom": 810.5
+    },
+    "cardInViewport": true,
+    "cardTopClipped": false,
+    "saveInViewport": true,
+    "saveBottomGap": 89.5,
+    "saveHitTest": true,
+    "footer": {
+     "x": 337,
+     "y": 762.1,
+     "w": 766,
+     "h": 61,
+     "right": 1103,
+     "bottom": 823.1
+    },
+    "body": {
+     "x": 337,
+     "y": 204.1,
+     "w": 766,
+     "h": 558,
+     "right": 1103,
+     "bottom": 762.1
+    },
+    "bodyScroll": {
+     "h": 893,
+     "ch": 558,
+     "st": 335
+    },
+    "saveAfterBodyScrollBottom": {
+     "x": 1027,
+     "y": 775.8,
+     "h": 34.8,
+     "bottom": 810.5
+    },
+    "saveInViewportAfterScroll": true,
+    "modalScroll": {
+     "h": 900,
+     "ch": 900,
+     "st": 0
+    },
+    "docOverflow": 0,
+    "tabStripOverflowPx": 0
+   },
+   "members": {
+    "card": {
+     "x": 336,
+     "y": 181,
+     "w": 768,
+     "h": 538.1,
+     "right": 1104,
+     "bottom": 719
+    },
+    "save": {
+     "x": 1027,
+     "y": 670.7,
+     "w": 56,
+     "h": 34.8,
+     "right": 1083,
+     "bottom": 705.4
+    },
+    "cardInViewport": true,
+    "cardTopClipped": false,
+    "saveInViewport": true,
+    "saveBottomGap": 194.6,
+    "saveHitTest": true,
+    "footer": {
+     "x": 337,
+     "y": 657,
+     "w": 766,
+     "h": 61,
+     "right": 1103,
+     "bottom": 718
+    },
+    "body": {
+     "x": 337,
+     "y": 309.2,
+     "w": 766,
+     "h": 347.8,
+     "right": 1103,
+     "bottom": 657
+    },
+    "bodyScroll": {
+     "h": 348,
+     "ch": 348,
+     "st": 0
+    },
+    "saveAfterBodyScrollBottom": {
+     "x": 1027,
+     "y": 670.7,
+     "h": 34.8,
+     "bottom": 705.4
+    },
+    "saveInViewportAfterScroll": true,
+    "modalScroll": {
+     "h": 900,
+     "ch": 900,
+     "st": 0
+    },
+    "docOverflow": 0,
+    "tabStripOverflowPx": 0
+   }
+  },
+  "land844x390": {
+   "layout": {
+    "card": {
+     "x": 38,
+     "y": -21,
+     "w": 768,
+     "h": 432,
+     "right": 806,
+     "bottom": 411
+    },
+    "save": {
+     "x": 729,
+     "y": 362.7,
+     "w": 56,
+     "h": 34.8,
+     "right": 785,
+     "bottom": 397.4
+    },
+    "cardInViewport": false,
+    "cardTopClipped": 21,
+    "saveInViewport": false,
+    "saveBottomGap": -7.4,
+    "saveHitTest": true,
+    "footer": {
+     "x": 39,
+     "y": 349,
+     "w": 766,
+     "h": 61,
+     "right": 805,
+     "bottom": 410
+    },
+    "body": {
+     "x": 39,
+     "y": 107.2,
+     "w": 766,
+     "h": 241.8,
+     "right": 805,
+     "bottom": 349
+    },
+    "bodyScroll": {
+     "h": 893,
+     "ch": 242,
+     "st": 651
+    },
+    "saveAfterBodyScrollBottom": {
+     "x": 729,
+     "y": 362.7,
+     "h": 34.8,
+     "bottom": 397.4
+    },
+    "saveInViewportAfterScroll": false,
+    "modalScroll": {
+     "h": 451,
+     "ch": 390,
+     "st": 0
+    },
+    "docOverflow": 0,
+    "tabStripOverflowPx": 0
+   },
+   "members": {
+    "card": {
+     "x": 38,
+     "y": -21,
+     "w": 768,
+     "h": 432,
+     "right": 806,
+     "bottom": 411
+    },
+    "save": {
+     "x": 729,
+     "y": 362.7,
+     "w": 56,
+     "h": 34.8,
+     "right": 785,
+     "bottom": 397.4
+    },
+    "cardInViewport": false,
+    "cardTopClipped": 21,
+    "saveInViewport": false,
+    "saveBottomGap": -7.4,
+    "saveHitTest": true,
+    "footer": {
+     "x": 39,
+     "y": 349,
+     "w": 766,
+     "h": 61,
+     "right": 805,
+     "bottom": 410
+    },
+    "body": {
+     "x": 39,
+     "y": 107.2,
+     "w": 766,
+     "h": 241.8,
+     "right": 805,
+     "bottom": 349
+    },
+    "bodyScroll": {
+     "h": 348,
+     "ch": 242,
+     "st": 106
+    },
+    "saveAfterBodyScrollBottom": {
+     "x": 729,
+     "y": 362.7,
+     "h": 34.8,
+     "bottom": 397.4
+    },
+    "saveInViewportAfterScroll": false,
+    "modalScroll": {
+     "h": 451,
+     "ch": 390,
+     "st": 0
+    },
+    "docOverflow": 0,
+    "tabStripOverflowPx": 0
+   }
+  }
+ },
+ "console": {},
+ "summary": {
+  "worstOverflowPx": 0,
+  "jsErrors": 0,
+  "consoleErrors": 9
+ }
+}

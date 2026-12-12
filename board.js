@@ -374,7 +374,8 @@ const HB = (function () {
   function roleInfo(role) { return ROLES[role] || null; }
   function roleBadgeHtml(role) {
     const r = roleInfo(role);
-    return r ? `<span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold border ${r.cls}">${r.label}</span>` : '';
+    /* whitespace-nowrap — 좁은 화면에서 이름과 나란히 놓일 때 배지 글자가 두 줄로 꺾이지 않게 */
+    return r ? `<span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold border whitespace-nowrap ${r.cls}">${r.label}</span>` : '';
   }
   function roleText(role) { return ROLE_TEXT[role] || ''; }
   function canWrite() { return ['member', 'admin', 'super_admin'].indexOf(state.role) > -1; }

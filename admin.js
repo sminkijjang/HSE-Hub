@@ -83,7 +83,7 @@ const HA = (function () {
         <button data-atab="members" onclick="HA.setTab('members')" class="admin-tab shrink-0 px-3 py-2 rounded-t-lg text-[12px] font-semibold transition">👥 회원·등급 관리</button>
       </div>
       <div id="adminBody" class="p-4 sm:p-5 max-h-[62vh] overflow-y-auto"></div>
-      <div class="px-4 sm:px-5 py-3 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2">
+      <div class="admin-foot px-4 sm:px-5 pt-3 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2">
         <div id="adminMsg2" class="text-[11px] text-slate-500">저장하면 새로고침·다른 기기에서도 동일하게 적용됩니다.</div>
         <div class="flex items-center gap-2">
           <button onclick="HA.resetAll()" class="px-3 py-2 rounded-xl text-[12px] font-semibold text-slate-600 border border-slate-300 hover:border-rose-400 hover:text-rose-600 transition">기본값 복원</button>

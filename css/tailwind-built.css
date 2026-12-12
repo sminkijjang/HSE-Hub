@@ -1252,6 +1252,10 @@ video {
   max-width: 94%;
 }
 
+.max-w-full {
+  max-width: 100%;
+}
+
 .max-w-lg {
   max-width: 32rem;
 }
@@ -1474,6 +1478,11 @@ video {
 
 .gap-\[3px\] {
   gap: 3px;
+}
+
+.gap-x-2 {
+  -moz-column-gap: 0.5rem;
+       column-gap: 0.5rem;
 }
 
 .gap-x-3 {

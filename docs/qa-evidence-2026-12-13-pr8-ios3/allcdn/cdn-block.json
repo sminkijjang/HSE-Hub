@@ -1,0 +1,66 @@
+{
+ "blocked": [
+  "cdn.tailwindcss.com",
+  "fonts.googleapis.com",
+  "fonts.gstatic.com",
+  "cdn.jsdelivr.net",
+  "unpkg.com",
+  "cdnjs.cloudflare.com",
+  "esm.sh",
+  "skypack.dev"
+ ],
+ "cases": {
+  "index@390x844": {
+   "jsErrors": [],
+   "overflowPx": 0,
+   "badge": {
+    "text": "최고관리자",
+    "w": 86,
+    "ellipsis": false,
+    "menuOverlap": false
+   },
+   "admin": {
+    "inViewport": true,
+    "bottomGap": 29.6,
+    "hit": true
+   },
+   "tailwindLoaded": true,
+   "supabaseType": "object"
+  },
+  "index@1440x900": {
+   "jsErrors": [],
+   "overflowPx": 0,
+   "badge": {
+    "text": "최고관리자",
+    "w": 95,
+    "ellipsis": false,
+    "menuOverlap": false
+   },
+   "admin": {
+    "inViewport": true,
+    "bottomGap": 89.5,
+    "hit": true
+   },
+   "tailwindLoaded": true,
+   "supabaseType": "object"
+  },
+  "edu@390x844": {
+   "jsErrors": [],
+   "overflowPx": 0,
+   "tailwindLoaded": true,
+   "supabaseType": "object"
+  },
+  "risk@390x844": {
+   "jsErrors": [],
+   "overflowPx": 0,
+   "tailwindLoaded": true,
+   "supabaseType": "object"
+  },
+  "jsa@390x844": {
+   "jsErrors": [],
+   "overflowPx": 0,
+   "tailwindLoaded": true,
+   "supabaseType": "object"
+  }
+ }
+}
