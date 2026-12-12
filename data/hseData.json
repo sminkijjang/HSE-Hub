@@ -1,12 +1,13 @@
 {
   "meta": {
-    "schemaVersion": 2,
+    "schemaVersion": 3,
     "title": "HSE Insight Hub",
     "description": "HSE(보건·안전·환경) 법규 브리핑, 공정안전(PSM) 실무, 사고사례와 위험물 지정수량 계산기·점검 체크리스트를 한곳에 모은 실무 포털",
     "dataAsOf": "2026-12-11",
     "updatedAt": "2026-12-11T08:48:34+09:00",
     "disclaimer": "각 항목은 공개 출처를 요약한 것으로, 원문의 조건·예외·적용일은 링크에서 확인해야 합니다. 사고 원인은 조사·판결로 확정되기 전까지 추정일 수 있으며, 법령 해석·적용은 관할 기관과 원문을 기준으로 판단하세요.",
-    "recentAccidentsNote": "「최근 사고」는 2025-12-01~2026-12-11 사이 고용노동부 중대재해 사이렌 공개자료와 언론 보도로 확인된 국내 산업·화학·건설·제조 사고를 월별로 정리한 것입니다. 사고유형은 화재·폭발 / 누출·화학 / 질식·중독 / 추락·붕괴 / 끼임·충돌 / 감전·기타 6개로 통일했고 세부 재해유형은 detailType에 보존했습니다. 인명피해·원인은 사고 발생 직후 공개자료 기준이며 조사 결과에 따라 달라질 수 있습니다. 각 항목의 원문 링크에서 최신 내용을 확인하세요."
+    "recentAccidentsNote": "「최근 사고」는 2025-12-01~2026-12-11 사이 고용노동부 중대재해 사이렌 공개자료와 언론 보도로 확인된 국내 산업·화학·건설·제조 사고를 월별로 정리한 것입니다. 사고유형은 화재·폭발 / 누출·화학 / 질식·중독 / 추락·붕괴 / 끼임·충돌 / 감전·기타 6개로 통일했고 세부 재해유형은 detailType에 보존했습니다. 인명피해·원인은 사고 발생 직후 공개자료 기준이며 조사 결과에 따라 달라질 수 있습니다. 각 항목의 원문 링크에서 최신 내용을 확인하세요.",
+    "taxonomyVersion": "2026-12-12.5"
   },
   "briefings": [
     {
@@ -29,7 +30,19 @@
         "label": "기후에너지환경부 정책뉴스 (2026-12-09)",
         "url": "https://www.korea.kr/news/policyNewsView.do?newsId=148977599"
       },
-      "top": 2
+      "top": 2,
+      "section": "news",
+      "docType": "일반뉴스",
+      "stage": "해당없음",
+      "effectiveFrom": "2027-01-01",
+      "effectiveKind": "planned",
+      "effectiveBasis": "계획·가이드",
+      "effectivePrecision": "year",
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20261211-2",
@@ -51,7 +64,19 @@
         "label": "고용노동부 보도자료 (2026-12-10)",
         "url": "https://www.moel.go.kr/news/enews/report/enewsView.do?news_seq=20386"
       },
-      "top": 3
+      "top": 3,
+      "section": "news",
+      "docType": "일반뉴스",
+      "stage": "해당없음",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20261211-3",
@@ -74,7 +99,19 @@
         "label": "연합뉴스 (2026-12-10)",
         "url": "https://www.yna.co.kr/view/AKR20261210119300064"
       },
-      "top": 4
+      "top": 4,
+      "section": "accident",
+      "docType": "사고발생",
+      "stage": "해당없음",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": "ra-20261210-1",
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20261211-4",
@@ -96,7 +133,19 @@
         "label": "한미일보 (2026-12-10)",
         "url": "https://www.hanmiilbo.kr/article/1065604449807546"
       },
-      "top": 5
+      "top": 5,
+      "section": "news",
+      "docType": "국회계류",
+      "stage": "국회",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": true,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20261211-5",
@@ -117,7 +166,19 @@
       "source": {
         "label": "LAWtrack 정부입법 (2026-12-09 단계 갱신)",
         "url": "https://lawtrack.kr/government"
-      }
+      },
+      "section": "news",
+      "docType": "입법예고",
+      "stage": "심사",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": true,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20261211-6",
@@ -138,7 +199,32 @@
       "source": {
         "label": "국가법령정보센터 개정이유 (2026-12-10)",
         "url": "https://www.law.go.kr/LSW/lsRvsRsnListP.do?chrClsCd=010102&lsId=007038"
-      }
+      },
+      "section": "law",
+      "docType": "법령개정",
+      "stage": "시행",
+      "effectiveFrom": "2026-12-22",
+      "effectiveKind": "confirmed",
+      "effectiveBasis": "법령·고시",
+      "effectivePrecision": "day",
+      "effectiveStages": [
+        {
+          "date": "2026-12-10",
+          "note": "시행규칙 공포·시행"
+        },
+        {
+          "date": "2026-12-22",
+          "note": "일부 조항 적용"
+        },
+        {
+          "date": "2027-01-08",
+          "note": "나머지 조항 적용"
+        }
+      ],
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20261211-7",
@@ -159,7 +245,19 @@
       "source": {
         "label": "에너지데일리 (2026-12-10)",
         "url": "https://www.energydaily.co.kr/news/articleView.html?idxno=206012"
-      }
+      },
+      "section": "news",
+      "docType": "일반뉴스",
+      "stage": "해당없음",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20261211-8",
@@ -181,7 +279,19 @@
       "source": {
         "label": "경기지방고용노동청 보도자료 (2026-12-10)",
         "url": "https://moel.go.kr/local/gyeonggi/news/reportexplan/view.do?bbs_seq=20261200521"
-      }
+      },
+      "section": "news",
+      "docType": "일반뉴스",
+      "stage": "점검",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20261211-9",
@@ -203,7 +313,19 @@
       "source": {
         "label": "뉴시스 (2026-12-10)",
         "url": "https://www.newsis.com/view/NISX20261210_0003903895"
-      }
+      },
+      "section": "accident",
+      "docType": "사고후속",
+      "stage": "수사",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": "ra-20261009-1",
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20261211-10",
@@ -225,7 +347,19 @@
       "source": {
         "label": "미국 법무부 보도자료 (2026-12-10)",
         "url": "https://www.justice.gov/opa/pr/settlement-carnival-corporation-addresses-nationwide-violations-clean-water-act-cruise-ships"
-      }
+      },
+      "section": "news",
+      "docType": "해외규제",
+      "stage": "해당없음",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20261210-2",
@@ -247,7 +381,19 @@
         "label": "고용노동부 보도참고 (2026-12-09)",
         "url": "https://www.moel.go.kr/news/enews/report/enewsView.do?news_seq=20379"
       },
-      "top": 1
+      "top": 1,
+      "section": "news",
+      "docType": "일반뉴스",
+      "stage": "점검",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20261210-3",
@@ -269,7 +415,21 @@
         "label": "파이낸셜뉴스 (2026-12-09)",
         "url": "https://www.fnnews.com/news/202612090944171219"
       },
-      "top": 2
+      "top": 2,
+      "section": "news",
+      "docType": "일반뉴스",
+      "stage": "해당없음",
+      "effectiveFrom": "2027-04-30",
+      "effectiveKind": "confirmed",
+      "effectiveBasis": "개정안·잠정합의",
+      "effectivePrecision": "day",
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": [
+        "20261210-1"
+      ]
     },
     {
       "id": "20261210-4",
@@ -291,7 +451,19 @@
         "label": "국민참여입법센터 의안정보 (2026-12-08)",
         "url": "https://opinion.lawmaking.go.kr/gcom/nsmLmSts/out/2223766/detailRP"
       },
-      "top": 2
+      "top": 2,
+      "section": "news",
+      "docType": "국회계류",
+      "stage": "국회",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20261210-1",
@@ -312,7 +484,21 @@
         "label": "고용노동부 행정예고 (2026-11-20)",
         "url": "https://www.moel.go.kr/info/lawinfo/lawmaking/view.do?bbs_seq=20261100730"
       },
-      "top": 3
+      "top": 3,
+      "section": "news",
+      "docType": "일반뉴스",
+      "stage": "마감",
+      "effectiveFrom": "2027-04-30",
+      "effectiveKind": "confirmed",
+      "effectiveBasis": "개정안·잠정합의",
+      "effectivePrecision": "day",
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": [
+        "20261210-3"
+      ]
     },
     {
       "id": "20261210-5",
@@ -334,7 +520,19 @@
         "label": "국민참여입법센터 의안정보 (2026-12-08)",
         "url": "https://opinion.lawmaking.go.kr/gcom/nsmLmSts/out/2223764/detailRP"
       },
-      "top": 3
+      "top": 3,
+      "section": "news",
+      "docType": "국회계류",
+      "stage": "국회",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20261210-6",
@@ -356,7 +554,28 @@
         "label": "행정안전부 보도자료 (2026-12-01)",
         "url": "https://www.mois.go.kr/frt/bbs/type010/commonSelectBoardArticle.do?bbsId=BBSMSTR_000000000008&nttId=131362"
       },
-      "top": 3
+      "top": 3,
+      "section": "law",
+      "docType": "법령개정",
+      "stage": "시행",
+      "effectiveFrom": "2027-06-03",
+      "effectiveKind": "confirmed",
+      "effectiveBasis": "법령·고시",
+      "effectivePrecision": "day",
+      "effectiveStages": [
+        {
+          "date": "2026-12-03",
+          "note": "시행령 시행"
+        },
+        {
+          "date": "2027-06-03",
+          "note": "생명안전종합계획 등 일부 조문"
+        }
+      ],
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20261210-7",
@@ -379,7 +598,19 @@
         "label": "시그워치 (2026-12-09)",
         "url": "https://datasignal.kr/news/news-20261209-b39a8c70"
       },
-      "top": 4
+      "top": 4,
+      "section": "news",
+      "docType": "일반뉴스",
+      "stage": "감독",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": true,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20261210-8",
@@ -402,7 +633,19 @@
         "label": "연합뉴스 (2026-12-09)",
         "url": "https://www.yna.co.kr/view/AKR20261209092500530"
       },
-      "top": 4
+      "top": 4,
+      "section": "accident",
+      "docType": "사고후속",
+      "stage": "조사",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": "ra-20261016-2",
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20261210-9",
@@ -423,7 +666,19 @@
         "label": "국민참여입법센터 행정예고 (2026-12-07)",
         "url": "https://opinion.lawmaking.go.kr/gcom/admpp/47922"
       },
-      "top": 5
+      "top": 5,
+      "section": "news",
+      "docType": "행정예고",
+      "stage": "행정예고",
+      "effectiveFrom": "2027-01-01",
+      "effectiveKind": "proposed",
+      "effectiveBasis": "개정안·잠정합의",
+      "effectivePrecision": "year",
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20261210-10",
@@ -445,7 +700,19 @@
         "label": "국민참여입법센터 행정예고 (2026-12-09)",
         "url": "https://opinion.lawmaking.go.kr/gcom/admpp/47898"
       },
-      "top": 5
+      "top": 5,
+      "section": "news",
+      "docType": "행정예고",
+      "stage": "행정예고",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20261210-11",
@@ -467,7 +734,19 @@
         "label": "Federal Register (2026-12-09)",
         "url": "https://www.federalregister.gov/documents/2026/12/09/2026-24939/phasedown-of-hydrofluorocarbons-excluding-road-and-intermodal-container-transport-refrigeration"
       },
-      "top": 5
+      "top": 5,
+      "section": "news",
+      "docType": "해외규제",
+      "stage": "시행예정",
+      "effectiveFrom": "2027-01-08",
+      "effectiveKind": "confirmed",
+      "effectiveBasis": "법령·고시",
+      "effectivePrecision": "day",
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20261209-1",
@@ -489,7 +768,21 @@
         "label": "국가법령정보센터 고시 제2026-20호·제2026-16호 (시행 2026-12-19)",
         "url": "https://www.law.go.kr/admRulLsInfoP.do?admRulSeq=2100000286916"
       },
-      "top": 1
+      "top": 1,
+      "section": "law",
+      "docType": "고시개정",
+      "stage": "시행예정",
+      "effectiveFrom": "2026-12-19",
+      "effectiveKind": "confirmed",
+      "effectiveBasis": "법령·고시",
+      "effectivePrecision": "day",
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": [
+        "20261014-1"
+      ]
     },
     {
       "id": "20261209-5",
@@ -511,7 +804,28 @@
         "label": "EU Council·Parliament 잠정합의 (2026-12-01) / 산업통상부 설명회 (2026-12-07)",
         "url": "https://www.korea.kr/briefing/pressReleaseView.do?newsId=156792571"
       },
-      "top": 2
+      "top": 2,
+      "section": "news",
+      "docType": "해외규제",
+      "stage": "시행예정",
+      "effectiveFrom": "2027-09-30",
+      "effectiveKind": "confirmed",
+      "effectiveBasis": "개정안·잠정합의",
+      "effectivePrecision": "day",
+      "effectiveStages": [
+        {
+          "date": "2027-09-30",
+          "note": "첫 연간 신고"
+        },
+        {
+          "date": "2028-01-01",
+          "note": "품목 확대 적용"
+        }
+      ],
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20261209-4",
@@ -533,7 +847,19 @@
         "label": "OSHA News Release 26-1570-CHI (2026-12-02)",
         "url": "https://www.osha.gov/news/newsreleases/chicago/20261202"
       },
-      "top": 3
+      "top": 3,
+      "section": "news",
+      "docType": "해외규제",
+      "stage": "해당없음",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20261209-2",
@@ -554,7 +880,28 @@
       "source": {
         "label": "법제처 입법예고 (2026-11-12~12-22)",
         "url": "https://www.moleg.go.kr/lawinfo/makingInfo.mo?lawSeq=89454&lawType=TYPE5&mid=a10104010000"
-      }
+      },
+      "section": "news",
+      "docType": "입법예고",
+      "stage": "입법예고",
+      "effectiveFrom": "2027-01-28",
+      "effectiveKind": "confirmed",
+      "effectiveBasis": "개정안·잠정합의",
+      "effectivePrecision": "day",
+      "effectiveStages": [
+        {
+          "date": "2027-01-28",
+          "note": "안전한일터위원회·포상금"
+        },
+        {
+          "date": "2027-04-28",
+          "note": "작업중지 확대·과징금"
+        }
+      ],
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20261209-3",
@@ -574,7 +921,19 @@
       "source": {
         "label": "기후에너지환경부 (2026-11-24 의결·12-01 시행)",
         "url": "https://www.korea.kr/briefing/policyBriefingView.do?newsId=156790702"
-      }
+      },
+      "section": "news",
+      "docType": "일반뉴스",
+      "stage": "해당없음",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20261209-6",
@@ -594,7 +953,19 @@
       "source": {
         "label": "고용노동부 (2026-12-04·12-08 보도자료)",
         "url": "https://www.moel.go.kr/news/enews/report/enewsView.do?news_seq=20374"
-      }
+      },
+      "section": "news",
+      "docType": "일반뉴스",
+      "stage": "해당없음",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20261208-1",
@@ -615,7 +986,19 @@
         "label": "고용노동부 보도자료 (2026-12-07)",
         "url": "https://www.moel.go.kr/news/enews/report/enewsView.do?news_seq=20368"
       },
-      "top": 2
+      "top": 2,
+      "section": "law",
+      "docType": "법령개정",
+      "stage": "시행",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20261208-2",
@@ -635,7 +1018,19 @@
       "source": {
         "label": "연합뉴스 (2026-12-02) / 뉴시스 (2026-12-07)",
         "url": "https://www.yna.co.kr/view/AKR20261202017551064"
-      }
+      },
+      "section": "accident",
+      "docType": "사고발생",
+      "stage": "해당없음",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": "ra-20261202-1",
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20261208-3",
@@ -655,7 +1050,19 @@
       "source": {
         "label": "동아일보 (2026-12-08)",
         "url": "https://www.donga.com/news/Society/article/all/20261208/135161336/1"
-      }
+      },
+      "section": "accident",
+      "docType": "사고후속",
+      "stage": "판결",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": "ag-banyan-tree-fire",
+      "relatedBriefingIds": []
     },
     {
       "id": "20261208-4",
@@ -675,7 +1082,19 @@
       "source": {
         "label": "티와이홀딩스 정정공시 (2026-12-08)",
         "url": "https://www.fntoday.co.kr/news/articleView.html?idxno=404774"
-      }
+      },
+      "section": "accident",
+      "docType": "사고발생",
+      "stage": "해당없음",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": "ra-20261207-1",
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20261208-5",
@@ -695,7 +1114,19 @@
       "source": {
         "label": "연합뉴스 (2026-12-08)",
         "url": "https://www.yna.co.kr/view/AKR20261208074400064"
-      }
+      },
+      "section": "accident",
+      "docType": "사고발생",
+      "stage": "해당없음",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": "ra-20261208-3",
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20261207-1",
@@ -716,7 +1147,19 @@
         "label": "고용노동부 (2026-11-22)",
         "url": "https://www.moel.go.kr/news/enews/report/enewsView.do?news_seq=20287"
       },
-      "top": 4
+      "top": 4,
+      "section": "news",
+      "docType": "일반뉴스",
+      "stage": "점검",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20261207-2",
@@ -736,7 +1179,21 @@
       "source": {
         "label": "국민참여입법센터 공고 2026-120 (2026-12-07)",
         "url": "https://opinion.lawmaking.go.kr/gcom/admpp/47920?announceType=TYPE6&cptOfiOrgCd=6300000&mappingAdmRulSeq=2000000333568"
-      }
+      },
+      "section": "news",
+      "docType": "행정예고",
+      "stage": "행정예고",
+      "effectiveFrom": "2028-01-01",
+      "effectiveKind": "proposed",
+      "effectiveBasis": "개정안·잠정합의",
+      "effectivePrecision": "day",
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": [
+        "20251202-1"
+      ]
     },
     {
       "id": "20261207-3",
@@ -756,7 +1213,19 @@
       "source": {
         "label": "InsideEPA (2026-12-03, 12-07) / Federal Register 2026-24726",
         "url": "https://www.federalregister.gov/documents/2026/12/07/2026-24726/certain-existing-chemicals-request-to-submit-unpublished-health-and-safety-data-under-the-toxic"
-      }
+      },
+      "section": "news",
+      "docType": "해외규제",
+      "stage": "해당없음",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20261205-1",
@@ -776,7 +1245,19 @@
       "source": {
         "label": "reginfo.gov RIN 1218-AD39",
         "url": "https://www.reginfo.gov/public/do/eAgendaViewRule?RIN=1218-AD39&pubId=202510"
-      }
+      },
+      "section": "news",
+      "docType": "해외규제",
+      "stage": "해당없음",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20261204-1",
@@ -797,7 +1278,19 @@
         "label": "기후에너지환경부 보도자료 (2026-12-04)",
         "url": "https://www.korea.kr/briefing/pressReleaseView.do?newsId=156792288"
       },
-      "top": 5
+      "top": 5,
+      "section": "news",
+      "docType": "일반뉴스",
+      "stage": "해당없음",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20261204-2",
@@ -818,7 +1311,28 @@
       "source": {
         "label": "국가법령정보센터 — 소방시설법 시행규칙 개정문 (행정안전부령 제656호, 2026-12-04)",
         "url": "https://www.law.go.kr/LSW/lsRvsDocListP.do?chrClsCd=010202&lsId=009730&lsRvsGubun=all"
-      }
+      },
+      "section": "law",
+      "docType": "법령개정",
+      "stage": "시행",
+      "effectiveFrom": "2027-03-05",
+      "effectiveKind": "confirmed",
+      "effectiveBasis": "법령·고시",
+      "effectivePrecision": "day",
+      "effectiveStages": [
+        {
+          "date": "2026-12-04",
+          "note": "시행규칙 공포·시행"
+        },
+        {
+          "date": "2027-03-05",
+          "note": "계약서 첨부 의무 적용"
+        }
+      ],
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20261203-1",
@@ -838,7 +1352,19 @@
       "source": {
         "label": "고용노동부 제·개정 법령 / 국가법령정보센터",
         "url": "https://law.go.kr/LSW/lsRvsRsnListP.do?chrClsCd=010202&lsId=007364&lsRvsGubun=all"
-      }
+      },
+      "section": "law",
+      "docType": "법령개정",
+      "stage": "시행",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20261203-2",
@@ -858,7 +1384,28 @@
       "source": {
         "label": "OSHA / Occupational Health & Safety (2026-12-03)",
         "url": "https://www.osha.gov/hazcom/rulemaking/extension"
-      }
+      },
+      "section": "news",
+      "docType": "해외규제",
+      "stage": "시행예정",
+      "effectiveFrom": "2027-11-19",
+      "effectiveKind": "confirmed",
+      "effectiveBasis": "법령·고시",
+      "effectivePrecision": "day",
+      "effectiveStages": [
+        {
+          "date": "2027-11-19",
+          "note": "혼합물 제조·수입·유통사"
+        },
+        {
+          "date": "2028-05-19",
+          "note": "혼합물 취급 고용주"
+        }
+      ],
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20261201-1",
@@ -879,7 +1426,19 @@
         "label": "세이프타임즈 (2026-12-01)",
         "url": "https://www.safetimes.co.kr/news/articleView.html?idxno=248093"
       },
-      "top": 1
+      "top": 1,
+      "section": "law",
+      "docType": "법령개정",
+      "stage": "시행",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20261125-1",
@@ -899,7 +1458,19 @@
       "source": {
         "label": "시그워치 (2026-12-06) / 매일노동뉴스 (2026-11-26)",
         "url": "https://www.labortoday.co.kr/news/articleView.html?idxno=237928"
-      }
+      },
+      "section": "accident",
+      "docType": "사고후속",
+      "stage": "판결",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": "ag-seah-bestel-gunsan",
+      "relatedBriefingIds": []
     },
     {
       "id": "20261120-1",
@@ -919,7 +1490,19 @@
       "source": {
         "label": "고용노동부 보도참고 (2026-11-20)",
         "url": "https://www.moel.go.kr/news/enews/report/enewsView.do?news_seq=20281"
-      }
+      },
+      "section": "news",
+      "docType": "일반뉴스",
+      "stage": "해당없음",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20261116-1",
@@ -940,7 +1523,19 @@
       "source": {
         "label": "OSHA News Release (2026-11-16)",
         "url": "https://www.osha.gov/news/newsreleases/osha-national-news-release/20261116"
-      }
+      },
+      "section": "news",
+      "docType": "해외규제",
+      "stage": "해당없음",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20261112-1",
@@ -960,7 +1555,19 @@
       "source": {
         "label": "고용노동부 보도참고 (2026-11-12)",
         "url": "https://www.moel.go.kr/news/enews/report/enewsView.do?news_seq=20244"
-      }
+      },
+      "section": "news",
+      "docType": "일반뉴스",
+      "stage": "점검",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20261112-2",
@@ -982,7 +1589,19 @@
       "source": {
         "label": "뉴스티앤티 (2026-11-12)",
         "url": "https://www.newstnt.com/news/articleView.html?idxno=728152"
-      }
+      },
+      "section": "news",
+      "docType": "국회계류",
+      "stage": "발의",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20261104-1",
@@ -1002,7 +1621,28 @@
       "source": {
         "label": "고용노동부 보도자료 (2026-11-04)",
         "url": "https://www.moel.go.kr/news/enews/report/enewsView.do?news_seq=20194"
-      }
+      },
+      "section": "law",
+      "docType": "고시개정",
+      "stage": "시행",
+      "effectiveFrom": "2027-01-01",
+      "effectiveKind": "confirmed",
+      "effectiveBasis": "법령·고시",
+      "effectivePrecision": "day",
+      "effectiveStages": [
+        {
+          "date": "2027-01-01",
+          "note": "과태료 50인 이상"
+        },
+        {
+          "date": "2028-01-01",
+          "note": "과태료 50인 미만"
+        }
+      ],
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20261104-2",
@@ -1022,7 +1662,19 @@
       "source": {
         "label": "법무법인 세종 2026년 11월 기후환경 법규 업데이트 리포트",
         "url": "https://www.shinkim.com/kor/media/newsletter/3650"
-      }
+      },
+      "section": "law",
+      "docType": "법령개정",
+      "stage": "시행",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20261022-1",
@@ -1042,7 +1694,19 @@
       "source": {
         "label": "고용노동부 보도자료 (2026-10-22)",
         "url": "https://www.moel.go.kr/news/enews/report/enewsView.do?news_seq=20130"
-      }
+      },
+      "section": "news",
+      "docType": "일반뉴스",
+      "stage": "감독",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20261018-1",
@@ -1062,7 +1726,19 @@
       "source": {
         "label": "고용노동부 보도자료 (2026-10-18)",
         "url": "https://www.moel.go.kr/news/enews/report/enewsView.do?news_seq=20110"
-      }
+      },
+      "section": "news",
+      "docType": "일반뉴스",
+      "stage": "점검",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20261017-1",
@@ -1085,7 +1761,19 @@
       "source": {
         "label": "연합뉴스 (2026-10-17)",
         "url": "https://www.yna.co.kr/view/AKR20261017008851061"
-      }
+      },
+      "section": "accident",
+      "docType": "사고발생",
+      "stage": "해당없음",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": "ra-20261016-2",
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20261016-1",
@@ -1105,7 +1793,19 @@
       "source": {
         "label": "고용노동부 보도참고 (2026-10-16)",
         "url": "https://www.moel.go.kr/news/enews/report/enewsView.do?news_seq=20109"
-      }
+      },
+      "section": "news",
+      "docType": "일반뉴스",
+      "stage": "점검",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20261015-1",
@@ -1125,7 +1825,19 @@
       "source": {
         "label": "고용노동부 보도자료 (2026-10-15)",
         "url": "https://www.moel.go.kr/news/enews/report/enewsView.do?news_seq=20091"
-      }
+      },
+      "section": "news",
+      "docType": "일반뉴스",
+      "stage": "해당없음",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20261014-1",
@@ -1145,7 +1857,21 @@
       "source": {
         "label": "법무법인 세종 2026년 10월 기후환경 법규 업데이트 리포트",
         "url": "https://www.shinkim.com/kor/media/newsletter/3578"
-      }
+      },
+      "section": "law",
+      "docType": "고시개정",
+      "stage": "시행예정",
+      "effectiveFrom": "2026-12-19",
+      "effectiveKind": "confirmed",
+      "effectiveBasis": "법령·고시",
+      "effectivePrecision": "day",
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": [
+        "20261209-1"
+      ]
     },
     {
       "id": "20261012-1",
@@ -1167,7 +1893,19 @@
       "source": {
         "label": "법제처 입법예고 — 소방청공고 제2026-199호 (2026-10-12)",
         "url": "https://www.moleg.go.kr/lawinfo/makingInfo.mo?cptOfiOrgCd=&currentPage=1&edYdFmt=&keyField=&keyWord=&lawCd=0&lawSeq=88966&lawType=TYPE5&lsClsCd=&mid=a10104010000"
-      }
+      },
+      "section": "news",
+      "docType": "입법예고",
+      "stage": "입법예고",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20261001-1",
@@ -1188,7 +1926,19 @@
       "source": {
         "label": "고용노동부 보도자료 (2026-10-01)",
         "url": "https://www.moel.go.kr/news/enews/report/enewsView.do?news_seq=20032"
-      }
+      },
+      "section": "news",
+      "docType": "사고후속",
+      "stage": "감독",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": true,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20260928-1",
@@ -1208,7 +1958,19 @@
       "source": {
         "label": "고용노동부 보도자료 (2026-09-28)",
         "url": "https://www.moel.go.kr/news/enews/report/enewsView.do?news_seq=20003"
-      }
+      },
+      "section": "news",
+      "docType": "일반뉴스",
+      "stage": "점검",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20260923-1",
@@ -1228,7 +1990,19 @@
       "source": {
         "label": "OSHA News Release (2026-09-23)",
         "url": "https://www.osha.gov/news/newsreleases/new-york-city/20260923"
-      }
+      },
+      "section": "news",
+      "docType": "해외규제",
+      "stage": "해당없음",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20260918-1",
@@ -1250,7 +2024,19 @@
       "source": {
         "label": "국가법령정보센터 — 위험물안전관리에 관한 세부기준 (소방청고시 제2026-30호, 2026-09-18 시행)",
         "url": "https://www.law.go.kr/LSW/admRulInfoP.do?admRulSeq=2100000285200"
-      }
+      },
+      "section": "law",
+      "docType": "고시개정",
+      "stage": "시행",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20260911-1",
@@ -1272,7 +2058,19 @@
       "source": {
         "label": "법제처 입법예고 — 소방청공고 제2026-177호 (2026-09-11)",
         "url": "https://www.moleg.go.kr/lawinfo/makingInfo.mo?cptOfiOrgCd=&currentPage=2&edYdFmt=&keyField=&keyWord=&lawCd=0&lawSeq=88416&lawType=TYPE5&lsClsCd=&mid=a10104010000"
-      }
+      },
+      "section": "news",
+      "docType": "입법예고",
+      "stage": "입법예고",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20260903-1",
@@ -1293,7 +2091,19 @@
       "source": {
         "label": "연합뉴스 (2026-09-03)",
         "url": "https://www.yna.co.kr/view/AKR20260903030200530"
-      }
+      },
+      "section": "news",
+      "docType": "일반뉴스",
+      "stage": "점검",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20260901-1",
@@ -1313,7 +2123,19 @@
       "source": {
         "label": "고용노동부 보도자료 (2026-09-01)",
         "url": "https://www.moel.go.kr/news/enews/report/enewsView.do?news_seq=19865"
-      }
+      },
+      "section": "news",
+      "docType": "일반뉴스",
+      "stage": "해당없음",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20260830-1",
@@ -1334,7 +2156,19 @@
       "source": {
         "label": "고용노동부 보도자료 (2026-08-30)",
         "url": "https://www.moel.go.kr/news/enews/report/enewsView.do?news_seq=19846"
-      }
+      },
+      "section": "news",
+      "docType": "일반뉴스",
+      "stage": "점검",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20260828-1",
@@ -1354,7 +2188,19 @@
       "source": {
         "label": "고용노동부 보도참고 (2026-08-28)",
         "url": "https://www.moel.go.kr/news/enews/report/enewsView.do?news_seq=19841"
-      }
+      },
+      "section": "accident",
+      "docType": "사고발생",
+      "stage": "해당없음",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": "ra-20260828-1",
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20260820-1",
@@ -1375,7 +2221,19 @@
       "source": {
         "label": "OSHA News Release (2026-08-20)",
         "url": "https://www.osha.gov/news/newsreleases/chicago/20260820"
-      }
+      },
+      "section": "news",
+      "docType": "해외규제",
+      "stage": "해당없음",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20260820-2",
@@ -1397,7 +2255,19 @@
       "source": {
         "label": "연합뉴스 (2026-08-20)",
         "url": "https://www.yna.co.kr/view/AKR20260820024600530"
-      }
+      },
+      "section": "news",
+      "docType": "규제개선추진",
+      "stage": "추진",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": true,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20260818-1",
@@ -1417,7 +2287,19 @@
       "source": {
         "label": "고용노동부 보도참고 (2026-08-18)",
         "url": "https://www.moel.go.kr/news/enews/report/enewsView.do?news_seq=19792"
-      }
+      },
+      "section": "news",
+      "docType": "일반뉴스",
+      "stage": "감독",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20260807-1",
@@ -1439,7 +2321,19 @@
       "source": {
         "label": "세이프투데이 — 소방청 발표 (2026-08-07)",
         "url": "http://www.safetoday.kr/news/articleView.html?idxno=108719"
-      }
+      },
+      "section": "news",
+      "docType": "일반뉴스",
+      "stage": "점검",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20260802-1",
@@ -1459,7 +2353,19 @@
       "source": {
         "label": "국가법령정보센터 — 유해화학물질별 구체적인 취급기준에 관한 규정 (시행 2026-08-02)",
         "url": "https://law.go.kr/LSW/joStmdInfoP.do?joBrNo=00&joNo=0008&lsiSeq=185056"
-      }
+      },
+      "section": "law",
+      "docType": "고시개정",
+      "stage": "시행",
+      "effectiveFrom": "2027-01-01",
+      "effectiveKind": "confirmed",
+      "effectiveBasis": "법령·고시",
+      "effectivePrecision": "day",
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20260730-1",
@@ -1480,7 +2386,19 @@
       "source": {
         "label": "OSHA News Release (2026-07-30)",
         "url": "https://www.osha.gov/news/newsreleases/boston/20260730"
-      }
+      },
+      "section": "news",
+      "docType": "해외규제",
+      "stage": "해당없음",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20260715-1",
@@ -1500,7 +2418,19 @@
       "source": {
         "label": "법무법인 세종 — 화관법·화평법 개정 취급기준 적용 확대 (2026-10-26)",
         "url": "https://jinlee.co.kr/release/newsletter/1798/"
-      }
+      },
+      "section": "news",
+      "docType": "입법예고",
+      "stage": "입법예고",
+      "effectiveFrom": "2027-01-01",
+      "effectiveKind": "proposed",
+      "effectiveBasis": "개정안·잠정합의",
+      "effectivePrecision": "day",
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20260714-1",
@@ -1520,7 +2450,19 @@
       "source": {
         "label": "고용노동부 공고 2026-362 (2026-07-14)",
         "url": "https://www.moel.go.kr/info/lawinfo/lawmaking/view.do"
-      }
+      },
+      "section": "news",
+      "docType": "입법예고",
+      "stage": "입법예고",
+      "effectiveFrom": "2027-01-01",
+      "effectiveKind": "proposed",
+      "effectiveBasis": "개정안·잠정합의",
+      "effectivePrecision": "day",
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20260707-1",
@@ -1540,7 +2482,19 @@
       "source": {
         "label": "법무법인 세종 2026년 7월 기후환경 법규 업데이트 리포트",
         "url": "https://www.shinkim.com/kor/media/newsletter/3422"
-      }
+      },
+      "section": "law",
+      "docType": "법령개정",
+      "stage": "시행",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20260630-1",
@@ -1560,7 +2514,19 @@
       "source": {
         "label": "고용노동부 보도자료 (2026-06-30)",
         "url": "https://www.moel.go.kr/news/enews/report/enewsView.do?news_seq=19592"
-      }
+      },
+      "section": "news",
+      "docType": "일반뉴스",
+      "stage": "점검",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20260626-1",
@@ -1580,7 +2546,19 @@
       "source": {
         "label": "고용노동부 보도참고 (2026-06-26)",
         "url": "https://www.moel.go.kr/news/enews/report/enewsView.do?news_seq=19573"
-      }
+      },
+      "section": "news",
+      "docType": "일반뉴스",
+      "stage": "점검",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20260626-2",
@@ -1601,7 +2579,19 @@
       "source": {
         "label": "OSHA News Release (2026-06-26)",
         "url": "https://www.osha.gov/news/newsreleases/osha-national-news-release/20260626"
-      }
+      },
+      "section": "news",
+      "docType": "해외규제",
+      "stage": "해당없음",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20260618-1",
@@ -1621,7 +2611,19 @@
       "source": {
         "label": "기후에너지환경부공고 제2026-585호 (2026-06-18)",
         "url": "https://sheschem.com/support/news_view.html?cate=2&no=2046"
-      }
+      },
+      "section": "news",
+      "docType": "입법예고",
+      "stage": "입법예고",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20260611-1",
@@ -1641,7 +2643,19 @@
       "source": {
         "label": "고용노동부 보도참고 (2026-06-11)",
         "url": "https://www.moel.go.kr/news/enews/report/enewsView.do?news_seq=19516"
-      }
+      },
+      "section": "news",
+      "docType": "일반뉴스",
+      "stage": "감독",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20260611-2",
@@ -1663,7 +2677,19 @@
       "source": {
         "label": "FPN Daily — 소방청 발표 (2026-06-11)",
         "url": "https://www.fpn119.co.kr/252365"
-      }
+      },
+      "section": "news",
+      "docType": "일반뉴스",
+      "stage": "점검",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20260529-1",
@@ -1683,7 +2709,19 @@
       "source": {
         "label": "고용노동부 보도자료 (2026-05-29)",
         "url": "https://www.moel.go.kr/news/enews/report/enewsView.do?news_seq=19460"
-      }
+      },
+      "section": "news",
+      "docType": "일반뉴스",
+      "stage": "해당없음",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20260521-1",
@@ -1704,7 +2742,19 @@
       "source": {
         "label": "에너지데일리 (2026-05-21)",
         "url": "https://www.energydaily.co.kr/news/articleView.html?idxno=167472"
-      }
+      },
+      "section": "news",
+      "docType": "일반뉴스",
+      "stage": "해당없음",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20260513-1",
@@ -1724,7 +2774,19 @@
       "source": {
         "label": "고용노동부 보도자료 (2026-05-13)",
         "url": "https://www.moel.go.kr/news/enews/report/enewsView.do?news_seq=19380"
-      }
+      },
+      "section": "news",
+      "docType": "일반뉴스",
+      "stage": "해당없음",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20260429-1",
@@ -1745,7 +2807,19 @@
       "source": {
         "label": "소방청 보도자료(대한민국 정책브리핑) (2026-04-29)",
         "url": "https://www.korea.kr/briefing/pressReleaseView.do?call_from=nate_news&newsId=156759088"
-      }
+      },
+      "section": "news",
+      "docType": "일반뉴스",
+      "stage": "해당없음",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20260427-1",
@@ -1765,7 +2839,19 @@
       "source": {
         "label": "고용노동부 보도자료 (2026-04-27)",
         "url": "https://www.moel.go.kr/news/enews/report/enewsView.do?news_seq=19299"
-      }
+      },
+      "section": "news",
+      "docType": "일반뉴스",
+      "stage": "점검",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20260422-1",
@@ -1785,7 +2871,19 @@
       "source": {
         "label": "화학물질안전원고시 제2026-7호 (2026-04-22 시행)",
         "url": "https://www.cmtbusan.kr/notices/e35cf7e6-af90-4a5d-9311-8861b51f0976"
-      }
+      },
+      "section": "law",
+      "docType": "고시개정",
+      "stage": "시행",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20260413-1",
@@ -1805,7 +2903,19 @@
       "source": {
         "label": "고용노동부 보도자료 (2026-04-13)",
         "url": "https://www.moel.go.kr/news/enews/report/enewsView.do?news_seq=19236"
-      }
+      },
+      "section": "news",
+      "docType": "일반뉴스",
+      "stage": "해당없음",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20260410-1",
@@ -1825,7 +2935,19 @@
       "source": {
         "label": "고용노동부 보도참고 (2026-04-10)",
         "url": "https://www.moel.go.kr/news/enews/report/enewsView.do?news_seq=19224"
-      }
+      },
+      "section": "accident",
+      "docType": "사고발생",
+      "stage": "해당없음",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": "ag-spc-samlip-sihwa",
+      "relatedBriefingIds": []
     },
     {
       "id": "20260403-1",
@@ -1845,7 +2967,19 @@
       "source": {
         "label": "문화일보 (2026-04-03)",
         "url": "https://www.munhwa.com/article/11579632"
-      }
+      },
+      "section": "news",
+      "docType": "일반뉴스",
+      "stage": "해당없음",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20260401-1",
@@ -1866,7 +3000,19 @@
       "source": {
         "label": "OSHA News Release (2026-04-01)",
         "url": "https://www.osha.gov/news/newsreleases/osha-national-news-release/20260401"
-      }
+      },
+      "section": "news",
+      "docType": "해외규제",
+      "stage": "해당없음",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20260331-1",
@@ -1886,7 +3032,19 @@
       "source": {
         "label": "고용노동부 보도자료 (2026-03-31)",
         "url": "https://www.moel.go.kr/news/enews/report/enewsView.do?news_seq=19159"
-      }
+      },
+      "section": "news",
+      "docType": "일반뉴스",
+      "stage": "해당없음",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20260331-2",
@@ -1906,7 +3064,19 @@
       "source": {
         "label": "고용노동부 보도자료 (2026-03-31)",
         "url": "https://www.moel.go.kr/news/enews/report/enewsView.do?news_seq=19155"
-      }
+      },
+      "section": "news",
+      "docType": "일반뉴스",
+      "stage": "해당없음",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20260327-1",
@@ -1926,7 +3096,40 @@
       "source": {
         "label": "화학물질안전원고시 제2026-5호 (2026-03-27)",
         "url": "https://www.chemnavi.or.kr/chemnavi/spkreach/archivesdetail.do?category=2&idx=81727"
-      }
+      },
+      "section": "law",
+      "docType": "고시개정",
+      "stage": "시행",
+      "effectiveFrom": "2027-01-01",
+      "effectiveKind": "confirmed",
+      "effectiveBasis": "법령·고시",
+      "effectivePrecision": "day",
+      "effectiveStages": [
+        {
+          "date": "2026-07-01",
+          "note": "확인·표시·수입신고"
+        },
+        {
+          "date": "2027-01-01",
+          "note": "확인·표시"
+        },
+        {
+          "date": "2027-07-01",
+          "note": "취급기준"
+        },
+        {
+          "date": "2028-07-01",
+          "note": "계획서·허가"
+        },
+        {
+          "date": "2030-07-01",
+          "note": "시설기준"
+        }
+      ],
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20260325-1",
@@ -1946,7 +3149,19 @@
       "source": {
         "label": "고용노동부 보도자료 (2026-03-25)",
         "url": "https://www.moel.go.kr/news/enews/report/enewsView.do?news_seq=19131"
-      }
+      },
+      "section": "news",
+      "docType": "일반뉴스",
+      "stage": "점검",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20260323-1",
@@ -1967,7 +3182,19 @@
       "source": {
         "label": "연합뉴스 (2026-03-23)",
         "url": "https://www.yna.co.kr/view/AKR20260323072900530"
-      }
+      },
+      "section": "news",
+      "docType": "일반뉴스",
+      "stage": "점검",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20260311-1",
@@ -1989,7 +3216,19 @@
       "source": {
         "label": "소방청 보도자료(대한민국 정책브리핑) (2026-03-11)",
         "url": "https://www.korea.kr/multi/visualNewsView.do?newsId=148960651"
-      }
+      },
+      "section": "news",
+      "docType": "일반뉴스",
+      "stage": "점검",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20260303-1",
@@ -2009,7 +3248,19 @@
       "source": {
         "label": "OSHA News Release (2026-03-03)",
         "url": "https://www.osha.gov/news/newsreleases/atlanta/20260303"
-      }
+      },
+      "section": "news",
+      "docType": "해외규제",
+      "stage": "해당없음",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20260224-1",
@@ -2030,7 +3281,19 @@
       "source": {
         "label": "Federal Register (2026-02-24)",
         "url": "https://www.federalregister.gov/documents/2026/02/24/2026-03633/accidental-release-prevention-requirements-risk-management-programs-under-the-clean-air-act-common"
-      }
+      },
+      "section": "news",
+      "docType": "해외규제",
+      "stage": "해당없음",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20260224-2",
@@ -2051,7 +3314,19 @@
       "source": {
         "label": "OSHA News Release (2026-02-24)",
         "url": "https://www.osha.gov/news/newsreleases/denver/20260224"
-      }
+      },
+      "section": "news",
+      "docType": "해외규제",
+      "stage": "해당없음",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20260223-1",
@@ -2071,7 +3346,19 @@
       "source": {
         "label": "고용노동부 보도자료 (2026-02-23)",
         "url": "https://www.moel.go.kr/news/enews/report/enewsView.do?news_seq=18982"
-      }
+      },
+      "section": "news",
+      "docType": "일반뉴스",
+      "stage": "감독",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20260211-1",
@@ -2091,7 +3378,19 @@
       "source": {
         "label": "에너지데일리 (2026-02-11)",
         "url": "https://www.energydaily.co.kr/news/articleView.html?idxno=164572"
-      }
+      },
+      "section": "news",
+      "docType": "입법예고",
+      "stage": "입법예고",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20260211-2",
@@ -2111,7 +3410,19 @@
       "source": {
         "label": "고용노동부 보도자료 (2026-02-11)",
         "url": "https://www.moel.go.kr/news/enews/report/enewsView.do?news_seq=18959"
-      }
+      },
+      "section": "news",
+      "docType": "일반뉴스",
+      "stage": "해당없음",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20260211-3",
@@ -2131,7 +3442,19 @@
       "source": {
         "label": "인천일보 (2026-02-11)",
         "url": "https://www.incheonilbo.com/news/articleView.html?idxno=1317012"
-      }
+      },
+      "section": "news",
+      "docType": "일반뉴스",
+      "stage": "해당없음",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20260204-1",
@@ -2151,7 +3474,19 @@
       "source": {
         "label": "에너지데일리 (2026-02-04)",
         "url": "https://www.energydaily.co.kr/news/articleView.html?idxno=164363"
-      }
+      },
+      "section": "news",
+      "docType": "행정예고",
+      "stage": "행정예고",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20260129-1",
@@ -2171,7 +3506,19 @@
       "source": {
         "label": "고용노동부 보도자료 (2026-01-29)",
         "url": "https://www.moel.go.kr/news/enews/report/enewsView.do?news_seq=18907"
-      }
+      },
+      "section": "news",
+      "docType": "일반뉴스",
+      "stage": "해당없음",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20260122-1",
@@ -2191,7 +3538,19 @@
       "source": {
         "label": "고용노동부 보도자료 (2026-01-22)",
         "url": "https://www.moel.go.kr/news/enews/report/enewsView.do?news_seq=18880"
-      }
+      },
+      "section": "news",
+      "docType": "일반뉴스",
+      "stage": "해당없음",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20260120-1",
@@ -2211,7 +3570,19 @@
       "source": {
         "label": "고용노동부 보도자료 (2026-01-20)",
         "url": "https://www.moel.go.kr/news/enews/report/enewsView.do?news_seq=18869"
-      }
+      },
+      "section": "news",
+      "docType": "일반뉴스",
+      "stage": "감독",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20260120-2",
@@ -2232,7 +3603,19 @@
       "source": {
         "label": "FPN Daily — 소방청 2025년 소방활동 실적 분석 (2026-01-20)",
         "url": "https://www.fpn119.co.kr/245487"
-      }
+      },
+      "section": "news",
+      "docType": "일반뉴스",
+      "stage": "해당없음",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20251230-1",
@@ -2252,7 +3635,19 @@
       "source": {
         "label": "화학물질안전원 보도자료 (2025-12-30)",
         "url": "https://www.safetysite.co.kr/kwa-319648-847"
-      }
+      },
+      "section": "news",
+      "docType": "일반뉴스",
+      "stage": "해당없음",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20251208-1",
@@ -2272,7 +3667,19 @@
       "source": {
         "label": "OSHA News Release (2025-12-08)",
         "url": "https://www.osha.gov/news/newsreleases/san-francisco/20251208"
-      }
+      },
+      "section": "news",
+      "docType": "해외규제",
+      "stage": "해당없음",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20251205-1",
@@ -2292,7 +3699,19 @@
       "source": {
         "label": "SHES Chemical Consulting — 화학물질안전원고시 제2025-28호 (2025-12-05)",
         "url": "https://sheschem.com/support/news_view.html?cate=2&no=1884"
-      }
+      },
+      "section": "law",
+      "docType": "고시개정",
+      "stage": "시행",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20251203-1",
@@ -2312,7 +3731,19 @@
       "source": {
         "label": "고용노동부 보도자료 (2025-12-03)",
         "url": "https://www.moel.go.kr/news/enews/report/enewsView.do?news_seq=18687"
-      }
+      },
+      "section": "news",
+      "docType": "일반뉴스",
+      "stage": "해당없음",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20251202-1",
@@ -2332,7 +3763,21 @@
       "source": {
         "label": "SHES Chemical Consulting — 화학물질안전원공고 제2025-127호 (2025-12-02)",
         "url": "https://sheschem.com/support/news_view.html?cate=1&no=1880"
-      }
+      },
+      "section": "news",
+      "docType": "행정예고",
+      "stage": "행정예고",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": [
+        "20261207-2"
+      ]
     },
     {
       "id": "20251201-1",
@@ -2353,7 +3798,19 @@
       "source": {
         "label": "고용노동부 보도참고 (2025-12-01)",
         "url": "https://www.moel.go.kr/news/enews/report/enewsView.do?news_seq=18670"
-      }
+      },
+      "section": "news",
+      "docType": "일반뉴스",
+      "stage": "점검",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     },
     {
       "id": "20251201-2",
@@ -2376,7 +3833,19 @@
       "source": {
         "label": "국가법령정보센터 — 소방시설법 시행령 개정문 (2025-11-25 공포, 2025-12-01 시행)",
         "url": "https://law.go.kr/LSW/lsRvsDocListP.do?chrClsCd=010202&lsId=009694&lsRvsGubun=all"
-      }
+      },
+      "section": "law",
+      "docType": "법령개정",
+      "stage": "시행",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
     }
   ],
   "lessons": [
