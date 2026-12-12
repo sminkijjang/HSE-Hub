@@ -544,7 +544,7 @@
   }
   function secTheory(mod) {
     var th = mod.theory || [];
-    return '<section id="sec-theory" class="sec card p-4 sm:p-5">' + secHead(SEC[3], th.length + '개 이론 섹션 · 슬라이드 ' + mod.slides.length + '장') +
+    return '<section id="sec-theory" class="sec card p-4 sm:p-5">' + secHead(SEC[3], '슬라이드 ' + mod.slides.length + '장 · ' + mod.minutes + '분') +
       '<div class="rounded-xl bg-navy-900 text-white p-3.5 sm:p-4 flex flex-wrap items-center gap-2">' +
       '<div class="min-w-0"><p class="text-[13px] font-black text-amber-300">🎙️ 강사 해설이 있는 슬라이드 강의</p>' +
       '<p class="text-[11.5px] text-slate-300 mt-0.5">' + mod.slides.length + '장 · ' + mod.minutes + '분 · 나레이션 자동 자막 · 순차 등장</p></div>' +
