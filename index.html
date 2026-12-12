@@ -91,7 +91,8 @@ tailwind.config = {
   }
 
   /* ---- 페이지네이션: 페이지 이동 시 섹션 상단으로 부드럽게 ---- */
-  #panel-briefing, #panel-recent, #panel-lessons, #panel-board, #panel-laws, #panel-chem { scroll-margin-top: 96px; }
+  /* 공통 셸 헤더(고정) 높이는 shell.js 가 실측해 넘겨준다 */
+  #panel-briefing, #panel-recent, #panel-lessons, #panel-board, #panel-laws, #panel-chem { scroll-margin-top: calc(var(--hb-header-h-real, 96px) + 12px); }
 
   /* ================= 관리자 레이아웃 편집 (👑 최고관리자) =================
      html[data-width] 컨테이너 폭 · html[data-side] 사이드바 위치
@@ -171,32 +172,6 @@ tailwind.config = {
   html[data-accent="on"] .hover\:border-amber-400:hover, html[data-accent="on"] .hover\:border-orange-400:hover { border-color: var(--acc-1); }
   html[data-accent="on"] .ring-amber-400 { --tw-ring-color: var(--acc-1); }
   html[data-accent="on"] .decoration-amber-400 { text-decoration-color: var(--acc-1); }
-  /* ===== 헤더 배치 (모바일 2줄 · 데스크톱 1줄) =====
-     · ~639px: 로고 + [계산기] + [더보기] 1줄, 검색창 2줄(전체 폭)
-     · 640~1023px: 로고 + 아이콘 보조버튼 1줄, 검색창 2줄(전체 폭)
-     · 1024px~: 로고 + 검색창 + 보조버튼 한 줄 */
-  .hdr { display:flex; flex-wrap:wrap; align-items:center; gap:8px 10px; padding:10px 0 12px; }
-  .hdr-logo { display:flex; align-items:center; gap:12px; min-width:0; flex:1 1 auto; }
-  .hdr-search { flex:1 1 120px; order:3; min-width:0; }
-  .hdr-actions { display:flex; align-items:center; gap:6px; flex:none; order:4; }
-  .hdr-more { position:relative; order:2; flex:none; }
-  .hdr-more > summary { list-style:none; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; gap:.25rem; padding:.65rem .6rem; border-radius:.75rem; background:#141E31; border:1px solid #334155; color:#CBD5E1; font-size:12px; font-weight:700; }
-  .hdr-more > summary::-webkit-details-marker { display:none; }
-  .hdr-more[open] > summary { border-color:#F59E0B; color:#fff; }
-  .hdr-menu { position:absolute; right:0; top:calc(100% + 8px); min-width:196px; background:#fff; border:1px solid #E2E8F0; border-radius:.85rem; box-shadow:0 12px 30px rgba(15,23,42,.22); padding:6px; z-index:60; }
-  .hdr-menu a { display:flex; align-items:center; gap:.5rem; padding:.6rem .7rem; border-radius:.55rem; font-size:13px; font-weight:700; color:#334155; }
-  .hdr-menu a:hover { background:#F1F5F9; color:#0F172A; }
-  @media (max-width:639px) { .hdr-secondary { display:none !important; } }
-  @media (min-width:640px) {
-    .hdr-more { display:none; }
-    .hdr-search { flex:1 1 100%; order:3; }
-    .hdr-actions { order:2; margin-left:auto; gap:8px; }
-  }
-  @media (min-width:1024px) {
-    .hdr-logo { flex:0 1 auto; }
-    .hdr-search { flex:1 1 280px; order:2; }
-    .hdr-actions { order:3; margin-left:0; }
-  }
 </style>
 
 <script type="application/ld+json">
@@ -224,107 +199,121 @@ tailwind.config = {
   ]
 }
 </script>
+<link rel="stylesheet" href="css/tokens.css?v=20261212-s1">
+<link rel="stylesheet" href="css/base.css?v=20261212-s2">
+<link rel="stylesheet" href="css/components.css?v=20261213-s5">
 </head>
 
 <body class="bg-slate-50 text-slate-800 font-sans antialiased selection:bg-amber-500 selection:text-white">
 
-<!-- ===================== HEADER ===================== -->
-<header class="print-hide bg-navy-900 text-white sticky top-0 z-40 border-b border-slate-800 shadow-md">
-  <div class="page-wrap max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-    <div class="hdr">
+<a class="hb-skip" href="#mainWrap">본문으로 바로가기</a>
 
-      <a href="#briefing" class="hdr-logo" onclick="HU.go('briefing')">
-        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-500 to-orange-600 flex items-center justify-center shadow-lg shadow-orange-600/20 shrink-0">
-            <svg viewBox="0 0 24 24" fill="none" class="w-6 h-6 text-white" aria-hidden="true"><path d="M12 3l7 2.6v6.2c0 4.3-2.9 7.4-7 8.7-4.1-1.3-7-4.4-7-8.7V5.6L12 3z" fill="currentColor" opacity=".95"/><path d="M8.4 12.1l2.5 2.5 4.7-4.7" stroke="#0F172A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          </div>
-          <div>
-            <div class="flex items-center gap-2">
-              <span id="siteTitle" class="text-lg sm:text-xl font-bold tracking-tight">HSE Insight Hub</span>
-              <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
-                실제 데이터
-              </span>
-            </div>
-            <p id="siteSubtitle" class="text-xs text-slate-400 leading-snug break-keep">보건·안전·환경 법규 브리핑 &amp; 실무 도구</p>
-          </div>
+<!-- ===================== 공통 셸 헤더 (디자인 1단계 공통 기반) ===================== -->
+<header class="hb-header print-hide" data-hb-header>
+  <div class="hb-header-bar">
+    <div class="hb-wrap hb-header-in">
+
+      <a class="hb-brand" href="index.html" aria-label="HSE Insight Hub 홈">
+        <span class="hb-brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.6-3 8.4-7 10-4-1.6-7-5.4-7-10V6l7-3z"/><path d="M9 12l2 2 4-4.5"/></svg>
+        </span>
+        <span class="hb-brand-text">
+          <span id="siteTitle" class="hb-brand-name">HSE Insight Hub</span>
+          <span id="siteSubtitle" class="hb-brand-sub">보건·안전·환경 법규 브리핑 &amp; 실무 도구</span>
+        </span>
       </a>
 
-      <div class="hdr-search">
-        <div class="relative flex-1 min-w-0">
-          <svg viewBox="0 0 24 24" fill="none" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" aria-hidden="true"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2"/><path d="M20 20l-3.2-3.2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-          <label for="searchInput" class="sr-only">브리핑·사고사례 통합 검색</label>
-          <input type="text" id="searchInput" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-form-type="other" aria-autocomplete="none"
-                 oninput="HU.onSearch(this.value)"
-                 onkeydown="if(event.key==='Enter'&&!event.isComposing){event.preventDefault();HU.onSearch(this.value);}"
-                 placeholder="법령·물질·사고명 검색 (예: 화관법, 암모니아, PSM)"
-                 class="w-full bg-navy-800/90 text-sm text-white placeholder-slate-400 pl-10 pr-9 py-2.5 rounded-xl border border-slate-700 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500 transition">
-          <button id="clearSearchBtn" onclick="HU.clearSearch()" class="hidden absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white" aria-label="검색어 지우기">
-            <svg viewBox="0 0 24 24" fill="none" class="w-4 h-4" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-          </button>
-        </div>
-      </div>
+      <nav class="hb-nav" aria-label="주요 메뉴">
+        <a class="hb-nav-link" href="index.html#briefing" data-hb-key="briefing" data-hb-tab="briefing">브리핑</a>
+        <a class="hb-nav-link" href="index.html#laws" data-hb-key="laws" data-hb-tab="laws">법령</a>
+        <a class="hb-nav-link" href="index.html#recent" data-hb-key="recent" data-hb-tab="recent">사고</a>
+        <a class="hb-nav-link" href="index.html#chem" data-hb-key="chem" data-hb-tab="chem">화학물질</a>
+        <a class="hb-nav-link" href="risk.html" data-hb-key="risk">위험성평가</a>
+        <a class="hb-nav-link" href="jsa.html" data-hb-key="jsa">AI JSA</a>
+        <a class="hb-nav-link" href="edu.html" data-hb-key="edu">안전교육</a>
+      </nav>
 
-      <div class="hdr-actions">
-        <a href="edu.html" title="안전보건교육 LMS — 법정 교육과정 학습·확인문제·수료증" class="hdr-secondary inline-flex items-center gap-1.5 px-2.5 py-2.5 rounded-xl bg-navy-800/80 hover:bg-navy-700 border border-sky-500/40 text-sky-300 hover:text-sky-200 font-semibold text-xs transition active:scale-95 whitespace-nowrap">
-          <svg viewBox="0 0 24 24" fill="none" class="w-4 h-4" aria-hidden="true"><path d="M12 4L3 8l9 4 9-4-9-4z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M7 10v5.2c0 1.2 2.2 2.3 5 2.3s5-1.1 5-2.3V10" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
-          <span class="hidden xl:inline">안전교육</span>
-        </a>
-        <a href="risk.html" title="위험성평가 아카데미 — 산업안전보건법 제36조·시행규칙 제37조~제37조의4·고시 제2026-73호" class="hdr-secondary inline-flex items-center gap-1.5 px-2.5 py-2.5 rounded-xl bg-navy-800/80 hover:bg-navy-700 border border-emerald-500/40 text-emerald-300 hover:text-emerald-200 font-semibold text-xs transition active:scale-95 whitespace-nowrap">
-          <svg viewBox="0 0 24 24" fill="none" class="w-4 h-4" aria-hidden="true"><path d="M12 3l7 2.6v6.2c0 4.3-2.9 7.4-7 8.7-4.1-1.3-7-4.4-7-8.7V5.6L12 3z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M8.6 11.6l2.4 2.4 4.4-4.4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          <span class="hidden xl:inline">위험성평가</span>
-        </a>
-        <a href="jsa.html" title="AI JSA — 현장 사진과 작업정보로 JSA 작성·표준양식 출력" class="hdr-secondary inline-flex items-center gap-1.5 px-2.5 py-2.5 rounded-xl bg-navy-800/80 hover:bg-navy-700 border border-amber-500/40 text-amber-300 hover:text-amber-200 font-semibold text-xs transition active:scale-95 whitespace-nowrap">
-          <svg viewBox="0 0 24 24" fill="none" class="w-4 h-4" aria-hidden="true"><path d="M8 4h8l3.5 3.5V20H5V4h3z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M8.5 11h7M8.5 14.5h7M8.5 7.5h3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M15.5 17.2l1.5 1.5 2.7-2.7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          <span class="hidden xl:inline">AI JSA</span>
-        </a>
-        <button id="adminModeBtn" onclick="HA.open()" title="관리자 모드 — 레이아웃·메뉴·티커·AI 에이전트 설정" class="hdr-secondary inline-flex items-center gap-1.5 px-2.5 py-2.5 rounded-xl bg-navy-800/80 hover:bg-navy-700 border border-slate-700 text-slate-300 hover:text-white font-semibold text-xs transition active:scale-95 whitespace-nowrap">
-          <svg viewBox="0 0 24 24" fill="none" class="w-4 h-4" aria-hidden="true"><path d="M12 15.2a3.2 3.2 0 100-6.4 3.2 3.2 0 000 6.4z" stroke="currentColor" stroke-width="1.8"/><path d="M19.4 15a1.7 1.7 0 00.34 1.87l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.7 1.7 0 00-1.87-.34 1.7 1.7 0 00-1 1.55V21a2 2 0 11-4 0v-.09a1.7 1.7 0 00-1.11-1.55 1.7 1.7 0 00-1.87.34l-.06.06a2 2 0 11-2.83-2.83l.06-.06A1.7 1.7 0 004.6 15a1.7 1.7 0 00-1.55-1H3a2 2 0 110-4h.09A1.7 1.7 0 004.6 9a1.7 1.7 0 00-.34-1.87l-.06-.06a2 2 0 112.83-2.83l.06.06A1.7 1.7 0 009 4.6a1.7 1.7 0 001-1.55V3a2 2 0 114 0v.09a1.7 1.7 0 001 1.55 1.7 1.7 0 001.87-.34l.06-.06a2 2 0 112.83 2.83l-.06.06A1.7 1.7 0 0019.4 9c.14.6.64 1 1.55 1H21a2 2 0 110 4h-.09a1.7 1.7 0 00-1.51 1z" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          <span class="hidden xl:inline">관리자 모드</span>
+      <form class="hb-search" role="search" action="index.html" method="get" data-hb-search="local">
+        <svg class="hb-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.8-3.8"/></svg>
+        <label class="hb-sr" for="searchInput">브리핑·사고사례 통합 검색</label>
+        <input id="searchInput" name="q" type="text" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-form-type="other" aria-autocomplete="none"
+               oninput="HU.onSearch(this.value)"
+               onkeydown="if(event.key==='Enter'&&!event.isComposing){event.preventDefault();HU.onSearch(this.value);}"
+               placeholder="법령·물질·사고명 검색" title="예: 화관법, 암모니아, PSM">
+        <button class="hb-search-btn" type="submit">검색</button>
+        <button class="hb-search-clear hidden" id="clearSearchBtn" type="button" onclick="HU.clearSearch()" aria-label="검색어 지우기">
+          <svg viewBox="0 0 24 24" fill="none" width="15" height="15" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
         </button>
-        <button onclick="HU.go('calc')" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-white font-semibold text-xs sm:text-sm shadow-lg shadow-orange-600/20 transition active:scale-95 whitespace-nowrap">
-          <svg viewBox="0 0 24 24" fill="none" class="w-4 h-4" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2.5" stroke="currentColor" stroke-width="1.8"/><path d="M8 7h8M8 11h2m4 0h2M8 15h2m4 0h2M8 18h2m4 0h2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-          <span>지정수량 계산기</span>
+      </form>
+
+      <div class="hb-actions">
+        <a class="hb-role" data-hb-role-badge data-state="guest" href="index.html#board" title="로그인 · 회원 등급" aria-label="로그인">
+          <span class="hb-role-dot" aria-hidden="true"></span>
+          <span class="hb-role-text" data-hb-role-text>로그인</span>
+        </a>
+        <a class="hb-btn hb-btn-primary hb-btn-sm hb-header-calc" href="index.html#calc" data-hb-key="calc" data-hb-tab="calc" title="위험물 지정수량 계산기">계산기</a>
+        <button class="hb-menu-btn" type="button" data-hb-menu-btn aria-expanded="false" aria-controls="hbMenu" aria-label="전체 메뉴">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+          <span class="hb-menu-btn-label">메뉴</span>
         </button>
       </div>
+    </div>
 
-      <details class="hdr-more">
-        <summary aria-label="더보기 메뉴">
-          <svg viewBox="0 0 24 24" fill="none" class="w-4 h-4" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-          <span>더보기</span>
-        </summary>
-        <div class="hdr-menu">
-          <a href="edu.html">안전보건교육 LMS</a>
-          <a href="risk.html">위험성평가 아카데미</a>
-          <a href="jsa.html">AI JSA 작성</a>
-          <a href="#" onclick="HA.open();return false;">관리자 모드</a>
+    <!-- 접히는 메뉴: 좁은 화면과 넓은 화면 모두에서 같은 항목을 제공한다 -->
+    <div class="hb-menu" id="hbMenu" data-hb-menu hidden>
+      <div class="hb-wrap hb-menu-in">
+        <div>
+          <p class="hb-menu-title">둘러보기</p>
+          <div class="hb-menu-list">
+            <a href="index.html#briefing" data-hb-key="briefing" data-hb-tab="briefing">브리핑</a>
+            <a href="index.html#laws" data-hb-key="laws" data-hb-tab="laws">법령·조문</a>
+            <a href="index.html#recent" data-hb-key="recent" data-hb-tab="recent">최근 사고</a>
+            <a href="index.html#chem" data-hb-key="chem" data-hb-tab="chem">화학물질</a>
+            <a href="index.html#board" data-hb-key="board" data-hb-tab="board">소통·게시판</a>
+          </div>
         </div>
-      </details>
+        <div>
+          <p class="hb-menu-title">업무 도구</p>
+          <div class="hb-menu-list">
+            <a href="risk.html" data-hb-key="risk">위험성평가</a>
+            <a href="jsa.html" data-hb-key="jsa">AI JSA</a>
+            <a href="edu.html" data-hb-key="edu">안전교육</a>
+            <a href="index.html#calc" data-hb-key="calc" data-hb-tab="calc">계산기</a>
+            <button type="button" data-hb-admin hidden>관리자 모드</button>
+          </div>
+        </div>
+        <div>
+          <p class="hb-menu-title">내 계정</p>
+          <div class="hb-menu-list">
+            <a href="index.html#board" data-hb-key="account">로그인 · 회원 등급</a>
+          </div>
+          <p class="hb-menu-note">로그인하면 글쓰기·화학물질 이력 저장·교육 수료 기록을 쓸 수 있습니다.</p>
+        </div>
+      </div>
     </div>
   </div>
 
-  <!-- 티커 -->
-  <div id="tickerBar" class="bg-navy-950 border-t border-slate-800/80">
-    <div class="page-wrap max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2 flex items-center justify-between gap-4 text-xs">
-      <div class="flex items-center gap-2.5 overflow-hidden flex-1">
-        <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-orange-500/20 text-orange-400 font-semibold border border-orange-500/30 shrink-0">
-          <span class="w-1.5 h-1.5 rounded-full bg-orange-400 animate-pulse"></span>
-          오늘의 핵심
-        </span>
-        <div id="tickerContent" class="truncate text-slate-300 font-medium ticker-fade cursor-pointer hover:text-white hover:underline decoration-amber-400 decoration-2 underline-offset-4" onclick="HU.openTicker()" title="클릭하면 브리핑 상세가 열립니다">브리핑 데이터를 불러오는 중…</div>
+  <!-- 데이터 기준일 띠(티커) -->
+  <div id="tickerBar" class="hb-ticker">
+    <div class="hb-wrap hb-ticker-in">
+      <div class="hb-ticker-main">
+        <span class="hb-ticker-tag"><span class="hb-dot"></span>오늘의 핵심</span>
+        <div id="tickerContent" class="hb-ticker-text" onclick="HU.openTicker()" title="클릭하면 브리핑 상세가 열립니다">브리핑 데이터를 불러오는 중…</div>
       </div>
-      <div class="hidden sm:flex items-center gap-1.5 shrink-0 text-slate-400">
-        <button onclick="HU.prevTicker()" class="p-1 hover:text-white rounded hover:bg-slate-800 transition" aria-label="이전 브리핑">
-          <svg viewBox="0 0 24 24" fill="none" class="w-3.5 h-3.5" aria-hidden="true"><path d="M15 5l-7 7 7 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <div class="hb-ticker-nav">
+        <button onclick="HU.prevTicker()" aria-label="이전 브리핑">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
         </button>
-        <span id="tickerIndex" class="text-[11px] mono">0/0</span>
-        <button onclick="HU.nextTicker()" class="p-1 hover:text-white rounded hover:bg-slate-800 transition" aria-label="다음 브리핑">
-          <svg viewBox="0 0 24 24" fill="none" class="w-3.5 h-3.5" aria-hidden="true"><path d="M9 5l7 7-7 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span id="tickerIndex" class="hb-ticker-index">0/0</span>
+        <button onclick="HU.nextTicker()" aria-label="다음 브리핑">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
         </button>
       </div>
     </div>
   </div>
 </header>
 
-<main id="mainWrap" class="page-wrap max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+<main id="mainWrap" tabindex="-1" class="page-wrap max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
 
   <!-- KPI -->
   <section id="kpiSection" aria-label="요약 지표" class="print-hide grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-6">
@@ -688,7 +677,7 @@ tailwind.config = {
 </main>
 
 <!-- ===================== 상세 모달 ===================== -->
-<div id="detailModal" class="fixed inset-0 z-50 hidden bg-navy-950/75 backdrop-blur-sm items-center justify-center p-4 overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="detailTitle" onclick="if(event.target===this)HU.closeDetail()">
+<div id="detailModal" class="hb-modal fixed inset-0 z-50 hidden bg-navy-950/75 backdrop-blur-sm items-center justify-center p-4 overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="detailTitle" onclick="if(event.target===this)HU.closeDetail()">
   <div class="bg-white rounded-2xl max-w-3xl w-full shadow-2xl border border-slate-200 overflow-hidden my-8">
     <div class="bg-navy-900 px-5 sm:px-6 py-4 text-white flex items-start justify-between gap-3">
       <div class="min-w-0">
@@ -699,7 +688,7 @@ tailwind.config = {
         </div>
         <h2 id="detailTitle" class="text-lg sm:text-xl font-bold leading-snug"></h2>
       </div>
-      <button onclick="HU.closeDetail()" class="text-slate-400 hover:text-white p-1.5 rounded-lg hover:bg-slate-800 transition shrink-0" aria-label="닫기">
+      <button onclick="HU.closeDetail()" class="hb-tap text-slate-400 hover:text-white p-1.5 rounded-lg hover:bg-slate-800 transition shrink-0" aria-label="닫기">
         <svg viewBox="0 0 24 24" fill="none" class="w-5 h-5" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
       </button>
     </div>
@@ -738,14 +727,14 @@ tailwind.config = {
 <div id="toastContainer" class="fixed bottom-5 right-5 z-[60] flex flex-col gap-2 pointer-events-none"></div>
 
 <!-- ===================== 소통·게시판: 이메일 로그인 모달 ===================== -->
-<div id="authModal" class="fixed inset-0 z-[56] hidden bg-navy-950/75 backdrop-blur-sm items-center justify-center p-4 overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="authTitle" onclick="if(event.target===this)HB.closeAuth()">
+<div id="authModal" class="hb-modal fixed inset-0 z-[56] hidden bg-navy-950/75 backdrop-blur-sm items-center justify-center p-4 overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="authTitle" onclick="if(event.target===this)HB.closeAuth()">
   <div class="bg-white w-full max-w-sm rounded-2xl shadow-2xl overflow-hidden my-8">
     <div class="px-5 py-4 bg-navy-900 text-white flex items-start justify-between gap-3">
       <div>
         <h2 id="authTitle" class="text-sm font-bold">로그인</h2>
         <p class="text-[11px] text-slate-400 mt-0.5">카카오 계정으로 바로 로그인하거나, 이메일 링크(매직링크)로도 로그인됩니다.</p>
       </div>
-      <button onclick="HB.closeAuth()" aria-label="닫기" class="shrink-0 inline-flex items-center gap-1 h-8 px-2.5 rounded-lg text-[11.5px] font-bold transition" style="background:rgba(255,255,255,0.18);color:#ffffff;border:1px solid rgba(255,255,255,0.55);"><span style="color:#fff;font-size:13px;line-height:1">✕</span><span style="color:#fff">닫기</span></button>
+      <button onclick="HB.closeAuth()" aria-label="닫기" class="hb-tap shrink-0 inline-flex items-center gap-1 h-8 px-2.5 rounded-lg text-[11.5px] font-bold transition" style="background:rgba(255,255,255,0.18);color:#ffffff;border:1px solid rgba(255,255,255,0.55);"><span style="color:#fff;font-size:13px;line-height:1">✕</span><span style="color:#fff">닫기</span></button>
     </div>
     <div class="p-4 sm:p-5">
       <button type="button" onclick="HB.kakaoLogin()" class="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-sm font-bold text-[#3C1E1E] shadow-sm hover:brightness-95 active:scale-[.99] transition" style="background:#FEE500">
@@ -776,11 +765,11 @@ tailwind.config = {
 </div>
 
 <!-- ===================== 소통·게시판: 글쓰기 모달 ===================== -->
-<div id="writeModal" class="fixed inset-0 z-[56] hidden bg-navy-950/75 backdrop-blur-sm items-center justify-center p-4 overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="writeTitle" onclick="if(event.target===this)HB.closeWrite()">
+<div id="writeModal" class="hb-modal fixed inset-0 z-[56] hidden bg-navy-950/75 backdrop-blur-sm items-center justify-center p-4 overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="writeTitle" onclick="if(event.target===this)HB.closeWrite()">
   <div class="bg-white w-full max-w-lg rounded-2xl shadow-2xl overflow-hidden my-8">
     <div class="px-5 py-4 bg-navy-900 text-white flex items-center justify-between gap-3">
       <h2 id="writeTitle" class="text-sm font-bold">새 글 쓰기</h2>
-      <button onclick="HB.closeWrite()" aria-label="닫기" class="shrink-0 inline-flex items-center gap-1 h-8 px-2.5 rounded-lg text-[11.5px] font-bold transition" style="background:rgba(255,255,255,0.18);color:#ffffff;border:1px solid rgba(255,255,255,0.55);"><span style="color:#fff;font-size:13px;line-height:1">✕</span><span style="color:#fff">닫기</span></button>
+      <button onclick="HB.closeWrite()" aria-label="닫기" class="hb-tap shrink-0 inline-flex items-center gap-1 h-8 px-2.5 rounded-lg text-[11.5px] font-bold transition" style="background:rgba(255,255,255,0.18);color:#ffffff;border:1px solid rgba(255,255,255,0.55);"><span style="color:#fff;font-size:13px;line-height:1">✕</span><span style="color:#fff">닫기</span></button>
     </div>
     <div class="p-4 sm:p-5 max-h-[70vh] overflow-y-auto">
       <div class="grid grid-cols-2 gap-1.5" role="radiogroup" aria-label="게시판 선택">
@@ -845,7 +834,7 @@ tailwind.config = {
 </div>
 
 <!-- ===================== 소통·게시판: 글 상세 모달 ===================== -->
-<div id="boardDetailModal" class="fixed inset-0 z-50 hidden bg-navy-950/75 backdrop-blur-sm items-center justify-center p-4 overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="bdTitle" onclick="if(event.target===this)HB.closeDetail()">
+<div id="boardDetailModal" class="hb-modal fixed inset-0 z-50 hidden bg-navy-950/75 backdrop-blur-sm items-center justify-center p-4 overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="bdTitle" onclick="if(event.target===this)HB.closeDetail()">
   <div class="bg-white w-full max-w-2xl rounded-2xl shadow-2xl overflow-hidden my-8">
     <div class="px-5 py-4 bg-navy-900 text-white">
       <div class="flex items-start justify-between gap-3">
@@ -853,7 +842,7 @@ tailwind.config = {
           <span id="bdCat" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold border">—</span>
           <span id="bdViews" class="text-[11px] text-slate-400 mono">조회 0</span>
         </div>
-        <button onclick="HB.closeDetail()" aria-label="닫기" class="shrink-0 inline-flex items-center gap-1 h-8 px-2.5 rounded-lg text-[11.5px] font-bold transition" style="background:rgba(255,255,255,0.18);color:#ffffff;border:1px solid rgba(255,255,255,0.55);"><span style="color:#fff;font-size:13px;line-height:1">✕</span><span style="color:#fff">닫기</span></button>
+        <button onclick="HB.closeDetail()" aria-label="닫기" class="hb-tap shrink-0 inline-flex items-center gap-1 h-8 px-2.5 rounded-lg text-[11.5px] font-bold transition" style="background:rgba(255,255,255,0.18);color:#ffffff;border:1px solid rgba(255,255,255,0.55);"><span style="color:#fff;font-size:13px;line-height:1">✕</span><span style="color:#fff">닫기</span></button>
       </div>
       <h2 id="bdTitle" class="mt-2 text-lg font-bold leading-snug"></h2>
       <p id="bdMeta" class="mt-1 text-[11px] text-slate-400"></p>
@@ -884,16 +873,24 @@ tailwind.config = {
   </div>
 </noscript>
 
-<footer class="print-hide border-t border-slate-200 bg-white mt-10">
-  <div class="page-wrap max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs text-slate-500">
-    <div>
-      <p class="font-semibold text-slate-700">HSE Insight Hub</p>
-      <p class="mt-0.5">보건·안전·환경 법규 브리핑 · 공정안전 실무 · 사고사례 아카이브</p>
+<footer class="hb-footer print-hide">
+  <div class="hb-wrap hb-footer-in">
+    <div class="hb-footer-brand">
+      <p class="hb-footer-name">HSE Insight Hub</p>
+      <p class="hb-footer-desc">보건·안전·환경 법규 브리핑 · 공정안전 실무 · 사고사례 아카이브</p>
+      <p class="hb-footer-data" id="footerUpdated">데이터 기준일 —</p>
     </div>
-    <div class="text-[11px] leading-relaxed">
-      <p id="footerUpdated">데이터 기준일 —</p>
-      <p>각 항목은 공개 출처 요약이며 법적 판단을 대신하지 않습니다.</p>
-    </div>
+    <nav class="hb-footer-nav" aria-label="바닥글 메뉴">
+      <a href="index.html#briefing">브리핑</a>
+      <a href="index.html#laws">법령</a>
+      <a href="index.html#recent">사고</a>
+      <a href="index.html#chem">화학물질</a>
+      <a href="risk.html">위험성평가</a>
+      <a href="jsa.html">AI JSA</a>
+      <a href="edu.html">안전교육</a>
+      <a href="index.html#board">게시판</a>
+    </nav>
+    <p class="hb-footer-note">각 항목은 공개 출처 요약이며 법적 판단을 대신하지 않습니다.</p>
   </div>
 </footer>
 
@@ -1997,6 +1994,8 @@ const HU = (function () {
       b.setAttribute('aria-selected', on ? 'true' : 'false');
       b.classList.toggle('hidden', hiddenTabs.indexOf(b.dataset.tab) > -1);
     });
+    /* 공통 셸(헤더)의 현재 메뉴 표시도 함께 맞춘다 */
+    if (window.HBShell && typeof HBShell.setActive === 'function') { try { HBShell.setActive(tab); } catch (e) {} }
     if (!silent && location.hash !== '#' + tab) history.replaceState(null, '', '#' + tab);
     if (!silent) window.scrollTo({ top: 0, behavior: 'smooth' });
     if (tab === 'recent') renderRecent();
@@ -2098,6 +2097,7 @@ if (document.readyState !== 'loading') HU.boot();
 <script src="admin.js?v=20261211-1"></script>
 <script src="js/byok.js?v=20261211-byok-b"></script>
 <script src="agent.js?v=20261211-byok-b"></script>
+<script src="js/shell.js?v=20261212-s3"></script>
 <script>
   function bootBoard() { if (window.HB) { try { HB.boot(); } catch (e) { console.error(e); } } }
   document.addEventListener('DOMContentLoaded', bootBoard);

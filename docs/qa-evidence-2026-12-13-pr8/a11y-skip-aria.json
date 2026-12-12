@@ -1,0 +1,202 @@
+{
+ "index.html@390": {
+  "skip": {
+   "tag": "A",
+   "text": "본문으로 바로가기",
+   "isSkip": true,
+   "href": "#mainWrap",
+   "visible": true
+  },
+  "afterEnter": {
+   "isMain": true,
+   "tag": "MAIN",
+   "id": "mainWrap"
+  },
+  "ariaCurrent": {
+   "dom": 1,
+   "visible": 0,
+   "where": [
+    "menu"
+   ]
+  },
+  "afterMenuOpen": {
+   "visible": 1,
+   "expanded": "true"
+  }
+ },
+ "index.html@1440": {
+  "skip": {
+   "tag": "A",
+   "text": "본문으로 바로가기",
+   "isSkip": true,
+   "href": "#mainWrap",
+   "visible": true
+  },
+  "afterEnter": {
+   "isMain": true,
+   "tag": "MAIN",
+   "id": "mainWrap"
+  },
+  "ariaCurrent": {
+   "dom": 1,
+   "visible": 1,
+   "where": [
+    "nav"
+   ]
+  },
+  "afterMenuOpen": {
+   "visible": 1,
+   "expanded": "true"
+  }
+ },
+ "edu.html@390": {
+  "skip": {
+   "tag": "A",
+   "text": "본문으로 바로가기",
+   "isSkip": true,
+   "href": "#mainWrap",
+   "visible": true
+  },
+  "afterEnter": {
+   "isMain": true,
+   "tag": "MAIN",
+   "id": "mainWrap"
+  },
+  "ariaCurrent": {
+   "dom": 1,
+   "visible": 0,
+   "where": [
+    "menu"
+   ]
+  },
+  "afterMenuOpen": {
+   "visible": 1,
+   "expanded": "true"
+  }
+ },
+ "edu.html@1440": {
+  "skip": {
+   "tag": "A",
+   "text": "본문으로 바로가기",
+   "isSkip": true,
+   "href": "#mainWrap",
+   "visible": true
+  },
+  "afterEnter": {
+   "isMain": true,
+   "tag": "MAIN",
+   "id": "mainWrap"
+  },
+  "ariaCurrent": {
+   "dom": 1,
+   "visible": 1,
+   "where": [
+    "nav"
+   ]
+  },
+  "afterMenuOpen": {
+   "visible": 1,
+   "expanded": "true"
+  }
+ },
+ "risk.html@390": {
+  "skip": {
+   "tag": "A",
+   "text": "본문으로 바로가기",
+   "isSkip": true,
+   "href": "#mainWrap",
+   "visible": true
+  },
+  "afterEnter": {
+   "isMain": true,
+   "tag": "MAIN",
+   "id": "mainWrap"
+  },
+  "ariaCurrent": {
+   "dom": 1,
+   "visible": 0,
+   "where": [
+    "menu"
+   ]
+  },
+  "afterMenuOpen": {
+   "visible": 1,
+   "expanded": "true"
+  }
+ },
+ "risk.html@1440": {
+  "skip": {
+   "tag": "A",
+   "text": "본문으로 바로가기",
+   "isSkip": true,
+   "href": "#mainWrap",
+   "visible": true
+  },
+  "afterEnter": {
+   "isMain": true,
+   "tag": "MAIN",
+   "id": "mainWrap"
+  },
+  "ariaCurrent": {
+   "dom": 1,
+   "visible": 1,
+   "where": [
+    "nav"
+   ]
+  },
+  "afterMenuOpen": {
+   "visible": 1,
+   "expanded": "true"
+  }
+ },
+ "jsa.html@390": {
+  "skip": {
+   "tag": "A",
+   "text": "본문으로 바로가기",
+   "isSkip": true,
+   "href": "#mainWrap",
+   "visible": true
+  },
+  "afterEnter": {
+   "isMain": true,
+   "tag": "MAIN",
+   "id": "mainWrap"
+  },
+  "ariaCurrent": {
+   "dom": 1,
+   "visible": 0,
+   "where": [
+    "menu"
+   ]
+  },
+  "afterMenuOpen": {
+   "visible": 1,
+   "expanded": "true"
+  }
+ },
+ "jsa.html@1440": {
+  "skip": {
+   "tag": "A",
+   "text": "본문으로 바로가기",
+   "isSkip": true,
+   "href": "#mainWrap",
+   "visible": true
+  },
+  "afterEnter": {
+   "isMain": true,
+   "tag": "MAIN",
+   "id": "mainWrap"
+  },
+  "ariaCurrent": {
+   "dom": 1,
+   "visible": 1,
+   "where": [
+    "nav"
+   ]
+  },
+  "afterMenuOpen": {
+   "visible": 1,
+   "expanded": "true"
+  }
+ }
+}

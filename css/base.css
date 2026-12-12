@@ -1,0 +1,109 @@
+/* ============================================================
+   HSE Insight Hub — 베이스 (1단계 공통 기반)
+   ------------------------------------------------------------
+   ★ 이 파일은 페이지의 <head> 마지막에 들어간다. 즉 "나중에" 적용되므로
+     선택자 특이성이 같으면 페이지 고유 규칙을 덮어쓴다.
+     그래서 여기서는 ① 공통 셸(.hb-*) ② 새 화면이 스스로 고른 opt-in(body.hb-body)
+     안에서만 값을 정한다. 기존 화면의 버튼·표·입력·카드 규칙은 건드리지 않는다.
+   · 전역으로 두는 것은 모든 페이지에서 결과가 같은 것만: box-sizing, 글자 확대 방지,
+     포커스 표시(키보드 접근성), 그리고 이미지가 컨테이너를 넘지 않게 하는 상한.
+   · 색·글자·여백 값은 tokens.css 의 변수만 쓴다.
+   ============================================================ */
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html {
+  -webkit-text-size-adjust: 100%;   /* iOS 가로 회전 시 글자 확대 방지 */
+  text-size-adjust: 100%;
+}
+
+/* body 의 여백만 정리한다. 배경·글자색·줄높이·줄바꿈은 페이지가 정한 값을 그대로 둔다
+   (예: edu/risk/jsa 는 body 배경 #F1F5F9, index 는 #F8FAFC 를 쓴다). */
+body { margin: 0; }
+
+/* 새 화면(2단계 이후)이 공통 본문 기본값을 쓰고 싶을 때 body 에 붙이는 클래스 */
+body.hb-body {
+  background: var(--hb-bg);
+  color: var(--hb-ink);
+  font-family: var(--hb-font);
+  line-height: var(--hb-lh-body);
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+
+/* ---------- 공통 셸 안에서만 적용하는 글자 규칙 ----------
+   셸은 페이지와 무관하게 같은 모양이어야 하므로 여기서만 값을 고정한다. */
+.hb-header, .hb-footer, .hb-menu, .hb-skip, .hb-ticker {
+  font-family: var(--hb-font);
+  color: var(--hb-ink);
+  line-height: var(--hb-lh-body);
+}
+.hb-header :where(a, p, span, li, h1, h2, h3),
+.hb-footer :where(a, p, span, li),
+.hb-menu :where(a, p, span, button),
+.hb-skip, .hb-ticker :where(p, span, div) {
+  word-break: keep-all;
+  overflow-wrap: anywhere;   /* 셸 안의 긴 URL·영문 라벨이 줄을 밀지 않게 */
+}
+
+/* ---------- 이미지·도해·동영상은 컨테이너를 넘지 않는다 ----------
+   어떤 페이지에서도 결과가 같아야 하는 상한이라 전역으로 둔다.
+   (기존에 width:100% 로 그리던 요소는 이 상한의 영향을 받지 않는다) */
+img, svg, video, canvas, iframe { max-width: 100%; }
+img { height: auto; }
+
+/* ---------- 포커스 표시 ----------
+   예시 페이지 결함: 키보드 포커스가 보이지 않는 요소가 많았다.
+   모든 상호작용 요소에 같은 규칙으로 표시한다(색은 토큰 한 곳).
+   요소의 모양(border-radius 등)은 바꾸지 않는다 — outline 은 이미 그려진
+   모서리를 따라가므로, 기존 버튼·입력의 둥글기를 덮어쓸 필요가 없다. */
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 3px solid var(--hb-focus);
+  outline-offset: 2px;
+}
+/* 마우스 클릭에는 테두리를 남기지 않되, 이미 있는 ring 스타일은 건드리지 않는다 */
+:where(a, button, summary):focus:not(:focus-visible) { outline: none; }
+/* 본문 바로가기로 <main> 에 포커스가 갈 때 화면 전체에 테두리가 그려지지 않게
+   (포커스 이동 자체는 tabindex="-1" 이 담당한다) */
+main:focus, main:focus-visible { outline: none; }
+
+/* ---------- 선택 ---------- */
+::selection { background: var(--hb-focus); color: #fff; }
+
+/* ---------- 스크롤바(데스크톱) ---------- */
+@media (min-width: 768px) {
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 6px; }
+  ::-webkit-scrollbar-thumb:hover { background: #94A3B8; }
+}
+
+/* ---------- 공통 유틸 ---------- */
+.hb-sr {
+  position: absolute; width: 1px; height: 1px;
+  padding: 0; margin: -1px; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+
+/* 본문 바로가기 — 키보드 사용자가 헤더를 건너뛸 수 있게 */
+.hb-skip {
+  position: absolute; left: 8px; top: -60px; z-index: 999;
+  background: var(--hb-navy); color: #fff;
+  padding: 10px 16px; border-radius: var(--hb-r-sm);
+  font-size: var(--hb-fs-sm); font-weight: 700; text-decoration: none;
+  transition: top .15s ease;
+}
+.hb-skip:focus { top: 8px; }
+
+/* 본문 컨테이너 — 공통 셸의 머리·바닥·메뉴가 같은 최대 폭·좌우 여백을 쓴다 */
+.hb-wrap {
+  width: 100%;
+  max-width: var(--hb-content-max);
+  margin-inline: auto;
+  padding-inline: var(--hb-gutter);
+}
+
+/* 모션 감소 설정 — 셸의 전환만 끈다.
+   (교육 슬라이드·JSA 분석 표시는 animationend 에 기대고 있어 건드리지 않는다) */
+@media (prefers-reduced-motion: reduce) {
+  .hb-skip { transition: none; }
+}
