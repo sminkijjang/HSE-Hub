@@ -30,19 +30,24 @@
 ├── assets/
 │   └── og-image.png         # OpenGraph 대표 이미지 (1200×630)
 ├── scripts/
-│   ├── add_briefings.py     # 새 브리핑을 JSON에 추가하는 헬퍼 (검증·중복 제거·id 부여)
+│   ├── add_briefings.py     # 새 브리핑을 JSON에 추가하는 헬퍼 (v3 13필드 파생·검증·중복 제거·id 부여)
+│   ├── validate_briefing_v3.py # 브리핑 v3 검증기 (dryrun 전수 검증 / daily 일일 반영 검증)
+│   ├── migrate_briefing_v3.py  # v2 → v3 마이그레이션 (1회성·원문 근거 표 기반)
 │   └── add_accidents.py     # 새 사고/심화 Lessons를 JSON에 추가하는 헬퍼 (1년 경과 정리 옵션)
 ├── robots.txt
 ├── sitemap.xml
 └── README.md
 ```
 
-## data/hseData.json 스키마 (schemaVersion 2)
+## data/hseData.json 스키마 (schemaVersion 3)
+
+브리핑은 schema v3부터 **기존 12필드 + 신규 13필드**를 가집니다. 신규 13필드는 모두 **추가형(additive)** 이라 기존 화면(`index.html`)은 그대로 동작하고, 화면에서 v3 분류(라벨·`(안)` 표시·확정만 보기)를 쓰려면 별도 화면 작업과 `site_settings.briefing.taxonomyV3` 플래그가 필요합니다(현재 미활성).
 
 ```jsonc
 {
   "meta": {
-    "schemaVersion": 2,
+    "schemaVersion": 3,
+    "taxonomyVersion": "2026-12-12.6",       // 분류 기준 버전
     "title": "HSE Insight Hub",
     "description": "…",
     "dataAsOf": "2026-12-09",              // 데이터 기준일 (YYYY-MM-DD)
@@ -63,7 +68,24 @@
       "action": "실무 조치",
       "tags": ["공시", "행정예고"],
       "source": { "label": "고용노동부 행정예고 (2026-11-20)", "url": "https://…" },
-      "top": 1                             // 선택. 1~5면 '핵심' 배지 + 상단 티커
+      "top": 1,                            // 선택. 1~5면 '핵심' 배지 + 상단 티커
+
+      // ── 스키마 v3 신규 13필드 (고정 순서, 값이 없으면 null·false) ──
+      "section": "law",                   // law | accident | news — 한 항목은 한 곳에만
+      "docType": "고시개정",               // 법령개정·고시개정·입법예고·행정예고·국회계류·규제개선추진·
+                                          // 사고발생·사고후속·해외규제·일반뉴스
+      "stage": "시행",                     // 시행·시행예정·입법예고·행정예고·국회·발의·심사·추진·점검·
+                                          // 감독·마감·수사·조사·판결·해당없음
+      "effectiveFrom": "2027-03-01",      // 원문에 날짜로 명시된 오늘 이후 첫 시행·적용일. 없으면 null (추측 금지)
+      "effectiveKind": "시행일",           // 날짜의 종류: 시행일 | 적용일 | 신고·제출 마감일 | 개정안 목표일 | null
+      "effectiveCertainty": "confirmed",  // 확정 여부: confirmed | planned | proposed | null
+      "effectiveBasis": "법령·고시",       // 그 날짜를 적은 문서: 법령·고시 | 계획·가이드 | 개정안·잠정합의 | null
+      "effectivePrecision": "day",        // day | year ("2027년"처럼 연 단위면 year)
+      "effectiveStages": [{ "date": "2027-09-01", "note": "취급기준 적용" }],  // 여러 단계면 오름차순, 없으면 null
+      "needsReview": false,               // 파생·불일치가 있으면 스크립트가 true 로 강제
+      "accidentId": "ra-20261210-1",      // recentAccidents 의 id (사고 보도·후속), 없으면 null
+      "accidentGroupId": null,            // recentAccidents 에 없는 사고의 그룹 키 ag-<slug>
+      "relatedBriefingIds": []            // 같은 사안의 다른 브리핑 id
     }
   ],
   "lessons": [
@@ -126,13 +148,70 @@
    - 같은 날짜·제목(공백/기호 무시) 또는 같은 `source.url`이 이미 있으면 건너뜁니다.
    - `id`는 `YYYYMMDD-N`으로 자동 부여하고, 최신 날짜·`top` 순으로 정렬합니다.
    - `meta.dataAsOf`(오늘, KST)와 `meta.updatedAt`을 갱신합니다.
-3. 커밋·푸시하면 Vercel이 자동 배포합니다.
+   - v3 13필드를 함께 적으면 그대로 저장하고, 비우면 `status`·`effectiveBasis`에서 파생한 뒤 **`needsReview=true`로 표시**합니다(아래 「v3 분류 규칙」).
+3. 반영 뒤 검증(실패 시 커밋 금지):
+
+   ```bash
+   git show HEAD:data/hseData.json > /tmp/hseData.prev.json
+   python3 scripts/validate_briefing_v3.py --mode daily \
+     --backup /tmp/hseData.prev.json --candidate data/hseData.json
+   ```
+4. 커밋·푸시하면 Vercel이 자동 배포합니다.
 
    ```bash
    git add data/hseData.json
    git commit -m "data: add EHS briefing YYYY-MM-DD"
    git push origin main
    ```
+
+### v3 분류 규칙 (13필드)
+
+- **두 축**: `effectiveKind`는 그 날짜가 **무엇인가**(시행일·적용일·신고·제출 마감일·개정안 목표일), `effectiveCertainty`는 그 날짜가 **확정됐는가**(confirmed·planned·proposed)입니다. `effectiveBasis`는 그 날짜를 적은 문서의 종류로, certainty의 기본값을 정합니다(법령·고시→confirmed, 계획·가이드→planned, 개정안·잠정합의→proposed).
+- `effectiveFrom`은 **원문에 날짜로 명시된, 오늘 이후 첫 시행·적용일만** 적고 추측해서 넣지 않습니다(스크립트도 파생하지 않습니다). 날짜가 없으면 `effectiveKind`·`effectiveCertainty`·`effectiveBasis`·`effectivePrecision`도 모두 `null` 입니다.
+- `effectiveKind='개정안 목표일'` 은 `effectiveCertainty='proposed'` 만 허용합니다(확정된 목표일은 모순이라 스크립트가 반영을 막습니다).
+- **`needsReview`는 파생·불일치가 있으면 끌 수 없습니다.** 아래 중 하나라도 해당하면 입력 JSON에 `needsReview: false`가 있어도 `add_briefings.py`가 **true로 강제**하고 경고를 남깁니다.
+  1. `section`·`docType`·`stage` 중 하나라도 `status`/구조에서 자동 파생됨
+  2. `effectiveBasis` 없이 `effectiveFrom`만 있음(→ `proposed` fail-safe)
+  3. `effectiveCertainty`를 `effectiveBasis`에서 파생함
+  4. `effectiveCertainty`가 `effectiveBasis` 파생값과 다름(근거 확인 필요)
+  5. `effectiveKind`를 `effectiveCertainty`에서 파생함
+- **`section` ↔ `docType` ↔ `stage` 정합성**: 서로 모순되는 조합은 반영을 막습니다(exit 1). `validate_briefing_v3.py`도 같은 표로 검사합니다.
+
+| `section` | 허용 `docType` |
+|---|---|
+| `law` | 법령개정 · 고시개정 |
+| `accident` | 사고발생 · 사고후속 |
+| `news` | 입법예고 · 행정예고 · 국회계류 · 규제개선추진 · 해외규제 · 일반뉴스 · 사고후속 |
+
+| `docType` | 허용 `stage` |
+|---|---|
+| 법령개정 · 고시개정 | 시행 · 시행예정 |
+| 입법예고 · 행정예고 | 입법예고 · 행정예고 · 심사 |
+| 국회계류 | 발의 · 심사 · 국회 |
+| 규제개선추진 | 추진 · 심사 |
+| 해외규제 | 시행 · 시행예정 · 해당없음 |
+| 일반뉴스 | 해당없음 · 점검 · 감독 · 마감 · 추진 |
+| 사고발생 | 해당없음 · 조사 |
+| 사고후속 | 수사 · 조사 · 판결 · 감독 · 해당없음 |
+
+- (`news`의 `사고후속`은 사고 조사·감독 결과를 보도한 뉴스 항목입니다. 기존 114건 전수가 이 표를 통과합니다.)
+
+### `validate_briefing_v3.py` 두 모드
+
+```bash
+# 1) 마이그레이션 전수 검증(건수·분포·기존 값 무변경까지 고정 assert) — 57개 검사
+python3 scripts/validate_briefing_v3.py --mode dryrun \
+  --backup <v2 원본.json> --candidate data/hseData.json
+
+# 2) 일일 반영 뒤 검증 — 기존 항목 무변경 + 새 항목 스키마·참조·정합성 — 22개 검사
+python3 scripts/validate_briefing_v3.py --mode daily \
+  --backup /tmp/hseData.prev.json --candidate data/hseData.json
+```
+
+- 두 모드 모두 **`section ↔ docType ↔ stage` 정합성**과 **파생·불일치 항목의 `needsReview=true`** 를 검사합니다.
+- `section`·`docType`·`stage`가 `status`에서 자동 파생됐는지는 저장된 데이터만으로는 알 수 없어, 그 강제는 `add_briefings.py` 입력 단계에서 합니다.
+- `--json-out <path>`로 결과 요약을 JSON으로 남길 수 있습니다.
+- `migrate_briefing_v3.py`는 v2 → v3 1회성 마이그레이션 도구입니다. 19건 날짜 종류를 원문 근거와 함께 고정 표(`DATE_KIND_BY_ID`)에 두고, 표에 없는 항목은 추측하지 않고 중단합니다.
 
 ## 새 사고 추가 (일일 브리핑 자동화용)
 
