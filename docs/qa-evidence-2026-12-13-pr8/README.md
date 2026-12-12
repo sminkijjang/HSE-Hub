@@ -160,6 +160,8 @@
 | `#jsaModalClose` JSA 미리보기 × | 32×32 | **44×44** |
 | 901·1440 (마우스 PC, 참고) | 32×32 / 58×32 | 32×32 / 58×32 — **설계상 그대로**(≤900·거친 포인터에만 판 적용) |
 
+- **화면 회귀 0**: 3차 보완 전(`3487482`) 대비 full_page 픽셀 비교 8조합(index·edu·risk·jsa × 1440·390) **전부 0.000%(차이 0픽셀)**, 문서 높이도 동일. 터치 판은 투명하고 `hb-modal` 은 모달이 열릴 때만 작용합니다. 원본 `verify-summary.json` 의 `pixel_3rd`.
+
 증거(점선 = 실제 44×44 터치 판, 헤더 크롭): [`modal/`](modal/) — 예: [수강 규칙 320](modal/mclose_edu_rules_320x568.png) · [상세 모달 320](modal/mclose_index_detail_320x568.png) · [JSA 320](modal/mclose_jsa_modal_320x568.png) · [가로 844×390](modal/mclose_edu_rules_land844x390.png) · 카드 전체: [수강 규칙 320](modal/card_edu_rules_320.png) · [상세 모달 320](modal/card_index_detail_320.png)
 
 **⚠ 이 과정에서 찾은 결함 1건(수정 포함) — 320×568 상세 모달의 닫기 버튼이 화면 밖**
