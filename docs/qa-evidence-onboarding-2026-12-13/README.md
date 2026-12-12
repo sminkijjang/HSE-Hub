@@ -1,0 +1,24 @@
+# 검증 증거 — 채용 시 교육 제1교시 시범 교안 (rev.2, 2026-12-13)
+
+모든 파일은 2026-12-13 rev.2 시점의 실제 렌더·측정 결과입니다.
+
+## web/
+Playwright(1440×900 `pc_*`, 390×844 `mobile_*`)로 15슬라이드 전부를 렌더한 화면.
+`*_15_quiz_passed.png`는 정답 [1,1,1,3,2] 제출 후 합격 화면.
+
+## meta/
+- `pc_01_meta.png`, `mobile_01_meta.png` — 1장 하단 메타정보(작성자·검토자·버전·개정일·법령 시행일·출처)
+- `pc_15_meta.png`, `mobile_15_meta.png` — 15장 하단 메타정보
+
+## pptx/
+`HSE-Hub_채용시교육_제1교시.pptx` — 사이트의 PPT 버튼이 만든 실제 파일(17장, 발표자 노트 17).
+
+## pptx_render/
+LibreOffice 26.2 + Noto Sans CJK KR 매핑으로 PDF 변환 후 140dpi로 뽑은 `p01`~`p17`.
+17장 전부 육안 검수에 사용한 원본 이미지.
+
+## caption/
+- `se320_before_clamp.png` — 320px 폭에서 이전 2줄 클램프 규칙을 재현한 화면(문장 끝이 잘림)
+- `se320_after.png` — 같은 문장, 수정 후(3줄 전체 표시, 컨트롤과 겹치지 않음)
+- `mobile_long_before_clamp.png` / `mobile_long_after.png` — 4줄 길이 문장을 넣은 강제 시험(수정 전 39px/79px 잘림, 수정 후 79px 전체 표시)
+- `caption_measure.json` — 390px·1440px에서 슬라이드별 자막 높이·잘림 여부를 120회 측정한 원자료
