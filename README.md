@@ -352,6 +352,15 @@ python3 -m http.server 8080
 # http://localhost:8080
 ```
 
+## 테스트 (AI JSA PDF·인쇄)
+`jsa.html` 의 PDF·인쇄·Excel 출력 경로는 브라우저 회귀 테스트로 확인합니다(정적 서버를 스스로 띄웁니다).
+
+```bash
+node tests/jsa-pdf.test.mjs      # 결과: N/N passed, 실패 시 exit 1
+```
+
+준비물(Node.js 18+, `playwright-core` + Chromium 경로)과 케이스 목록은 **[`tests/README.md`](tests/README.md)** 에 있습니다.
+
 ## SEO 설정
 
 - `robots.txt`: 전체 허용 + sitemap 위치

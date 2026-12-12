@@ -718,9 +718,22 @@
   }
 
   /* ------------------------------------------------ 문서 수집(단일 소스) */
+  /* 저장 레코드 → 승인 띠용 스냅샷. doc.record 에 실어 두면 PDF·인쇄가
+     지금 편집 중인 상태가 아니라 그 문서의 상태를 쓴다. */
+  function recStamp(rec) {
+    if (!rec || !rec.id) return null;
+    var wf = (rec.workflow && typeof rec.workflow === 'object' && !Array.isArray(rec.workflow)) ? rec.workflow : {};
+    return {
+      id: rec.id,
+      status: rec.status || 'draft',
+      workflow: JSON.parse(JSON.stringify(wf))
+    };
+  }
+
   function currentDoc() {
     var doc = state.doc || blankDoc();
     doc.meta = readForm();
+    doc.record = recStamp(state.current);
     return doc;
   }
   JSA.currentDoc = function () { return JSON.parse(JSON.stringify(currentDoc())); };
@@ -852,10 +865,26 @@
   }
 
   function formHtml(doc, opts) {
-    var withEvidence = opts && opts.withEvidence !== undefined ? opts.withEvidence : state.showEvidence;
-    return '<div class="jsa-doc">' + headerTableHtml(doc) + bodyTableHtml(doc, withEvidence) + '</div>';
+    opts = opts || {};
+    var withEvidence = opts.withEvidence !== undefined ? opts.withEvidence : state.showEvidence;
+    /* 인쇄본의 승인 띠 — 이 문서(doc)의 상태에서 만든 값을 그대로 넣는다.
+       (opts.stamp 를 주지 않는 미리보기는 jsa-p45.js 가 자기 띠를 붙인다) */
+    var stamp = opts.stamp || null;
+    return '<div class="jsa-doc">' + (stamp ? stampBandHtml(stamp) : '') +
+      headerTableHtml(doc) + bodyTableHtml(doc, withEvidence) + '</div>';
   }
   JSA.formHtml = function (doc, opts) { return formHtml(doc || currentDoc(), opts); };
+
+  /* 승인 띠 HTML — PDF(jsa-pdf.js)와 같은 순서·같은 글자로 적는다:
+     「승인 상태  <상태>   <승인자> · <일시>」 */
+  function stampBandHtml(s) {
+    var byAt = [trim(s && s.by), trim(s && s.at)].filter(function (x) { return x; }).join(' · ');
+    return '<div class="p45-stamp jsa-stamp" data-p45stamp="1" data-stamp-label="' + esc((s && s.label) || '') + '">' +
+      '<span class="jsa-stamp-key">승인 상태</span>' +
+      '<span class="p45-stamp-badge jsa-stamp-badge">' + esc((s && s.label) || '') + '</span>' +
+      (byAt ? '<span class="p45-stamp-sub">' + esc(byAt) + '</span>' : '') +
+      '</div>';
+  }
 
   var schedulePreview = debounce(function () { renderPreview(); }, 260);
   function renderPreview() {
@@ -1505,13 +1534,41 @@
   }
 
   /* ------------------------------------ 문서 → PDF 모델 (화면·인쇄와 같은 값) */
-  function pdfStamp() {
-    try {
-      var p45 = window.JSAP45;
-      if (p45 && typeof p45.stampInfo === 'function') return p45.stampInfo();
-    } catch (e) { /* ignore */ }
-    return null;
+  /* --------------------------------- 승인 띠 — 출력할 문서(doc)의 상태에서 읽는다
+     예전에는 화면의 현재 편집 상태(JSA.state.current)를 썼기 때문에, 저장 목록에서
+     만든 PDF 나 결과 패널을 만든 뒤 편집기를 바꿔 버리면 승인 띠가 문서와 어긋났다.
+     이제 doc.record = { id, status, workflow }(만든 저장 레코드의 스냅샷)에서 계산해
+     PDF·인쇄본·패널이 항상 같은 문서 상태를 가리킨다. */
+  var STAMP_LABEL = { draft: '임시저장', reviewed: '검토완료', approved: '승인완료', rejected: '반려' };
+
+  /* jsa-p45.js 의 fmtDate 와 같은 표기(YYYY-MM-DD HH:mm) */
+  function fmtStampDate(iso) {
+    if (!iso) return '';
+    var d = new Date(iso);
+    if (isNaN(d)) return '';
+    function p2(n) { return (n < 10 ? '0' : '') + n; }
+    return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()) +
+      ' ' + p2(d.getHours()) + ':' + p2(d.getMinutes());
   }
+
+  /* 저장 레코드 → 승인 띠 { label, by, at } — jsa-p45.js 의 화면 표시와 같은 규칙 */
+  function stampOfRec(rec) {
+    var st = (rec && STAMP_LABEL[rec.status]) ? rec.status : 'draft';
+    var wf = (rec && rec.workflow && typeof rec.workflow === 'object' && !Array.isArray(rec.workflow)) ? rec.workflow : {};
+    var when = (st === 'approved' && wf.approved) ? wf.approved
+      : (st === 'rejected' && wf.rejected) ? wf.rejected
+        : (wf.reviewed || null);
+    var saved = !!(rec && rec.id);
+    var label = saved ? STAMP_LABEL[st] : (st === 'draft' ? '미승인 초안' : STAMP_LABEL[st]);
+    return {
+      label: label,
+      by: (when && when.by) ? String(when.by) : '',
+      at: (when && when.at) ? fmtStampDate(when.at) : ''
+    };
+  }
+
+  /* 출력 문서(doc) → 승인 띠. doc.record 가 없으면 아직 저장하지 않은 초안이다. */
+  function stampOfDoc(doc) { return stampOfRec(doc && doc.record); }
 
   function buildPrintModel(doc, withEvidence) {
     var v = itemValues(doc);
@@ -1543,7 +1600,7 @@
           })
         };
       }),
-      stamp: pdfStamp()
+      stamp: stampOfDoc(doc)
     };
   }
 
@@ -1555,6 +1612,24 @@
   }
 
   /* ------------------------------------------------ PDF 만들기 (주 출력 경로) */
+  /* PDF 생성 실패 안내 — 지금 화면에서 실제로 쓸 수 있는 복구 방법만 알린다.
+     결과 패널·「인쇄 창 열기」 버튼은 생성이 실패하면 숨겨져 있으므로 그 버튼을
+     가리키지 않는다(숨은 UI를 누르라고 하면 사용자는 무반응을 다시 겪는다). */
+  function pdfFailMessage(e) {
+    var msg = (e && e.message) ? e.message : String(e);
+    var code = e && e.code;
+    var parts = ['⛔ PDF를 만들지 못했습니다: ' + msg];
+    if (code === 'HEADER_TOO_LONG' || code === 'TOO_MANY_PAGES') {
+      parts.push('작업명·기본정보·문서번호·승인 띠 길이를 줄인 뒤 「PDF / 인쇄」를 다시 눌러 주세요.');
+    } else {
+      parts.push('잠시 뒤 「PDF / 인쇄」 버튼을 다시 눌러 재시도할 수 있습니다.');
+      parts.push(isInApp()
+        ? '인앱 브라우저에서는 브라우저 인쇄가 열리지 않으니 Safari 에서 열어 다시 시도해 주세요.'
+        : '브라우저 메뉴의 「인쇄」로 PDF 저장을 시도할 수도 있습니다.');
+    }
+    return parts.join(' ');
+  }
+
   function exportPdf(docArg) {
     if (!docArg && !gateReview()) return;
     if (outBusy) { toast('PDF를 만드는 중입니다…'); return; }
@@ -1592,8 +1667,7 @@
       }
     } catch (e) {
       var m0 = (e && e.message) ? e.message : String(e);
-      setOutStatus('⛔ PDF를 만들지 못했습니다: ' + m0 +
-        ' — 아래 「인쇄 창 열기」를 눌러 브라우저 인쇄로 PDF 저장을 시도하거나, Safari에서 다시 열어 주세요.', 'err');
+      setOutStatus(pdfFailMessage(e), 'err');
       toast('PDF 생성 실패: ' + m0, 'err');
       finishBusy();
       return;
@@ -1622,8 +1696,7 @@
     }).catch(function (e) {
       console.error(e);
       var msg = (e && e.message) ? e.message : String(e);
-      setOutStatus('⛔ PDF를 만들지 못했습니다: ' + msg +
-        ' — 아래 「인쇄 창 열기」를 눌러 브라우저 인쇄로 PDF 저장을 시도하거나, Safari에서 다시 열어 주세요.', 'err');
+      setOutStatus(pdfFailMessage(e), 'err');
       toast('PDF 생성 실패: ' + msg, 'err');
     }).then(finishBusy, finishBusy);
   }
@@ -1636,7 +1709,12 @@
       return;
     }
     printDocFor(out.doc, out.withEvidence);
-    setOutStatus('인쇄 창을 열었습니다. 열리지 않으면 위 「공유 · 파일에 저장」 또는 「다운로드」를 눌러 주세요.', '');
+    var sh = $('outShare');
+    var shareVisible = !!(sh && !sh.classList.contains('hidden'));
+    setOutStatus('인쇄 창을 열었습니다.' +
+      (shareVisible
+        ? ' 열리지 않으면 위 「공유 · 파일에 저장」 또는 「⬇ 다운로드」를 눌러 저장하세요.'
+        : ' 열리지 않으면 위 「⬇ 다운로드」를 눌러 저장하세요.'), '');
   }
 
   /* 문서 하나를 A4 양식으로 인쇄(브라우저 인쇄 → PDF 저장) — 보조 경로.
@@ -1645,7 +1723,8 @@
   function printDocFor(doc, withEvidence) {
     var root = $('printRoot');
     if (!root) return;
-    root.innerHTML = formHtml(doc, { withEvidence: withEvidence });
+    /* 인쇄본의 승인 띠도 이 문서(doc)의 저장 상태에서 만든다 — PDF 와 같은 내용 */
+    root.innerHTML = formHtml(doc, { withEvidence: withEvidence, stamp: stampOfDoc(doc) });
     document.body.classList.add('print-jsa');
     void root.offsetHeight;   /* 인쇄용 스타일 적용을 동기로 끝낸다 */
 
@@ -1942,7 +2021,9 @@
         ppe: m.ppe || '', tools: m.tools || '', notes: m.notes || ''
       },
       flow: (rec.flow || []).slice(),
-      phases: phasesFromItems(rec.items)
+      phases: phasesFromItems(rec.items),
+      /* 승인 띠·출력 게이트가 이 문서의 저장 상태를 쓰도록 스냅샷을 함께 들고 간다 */
+      record: recStamp(rec)
     };
   }
 

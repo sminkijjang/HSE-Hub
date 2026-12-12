@@ -17,9 +17,12 @@
    4) PDF 쓰기 — JPEG 로 그린 쪽 이미지를 PDF 이미지 객체로 넣어 최소 PDF 를 직접 만든다.
    5) 진행 양보 — buildAsync() 는 쪽을 그릴 때마다 UI 스레드에 양보하고,
       시간 제한(기본 45초) 안에 끝나지 않으면 중단한다.
-   6) 메모리 — A4 쪽 배율은 기본 1.5배(893×1263px). 쪽 이미지를 만든 뒤 캔버스를 즉시
-      비우고(width/height=0) 참조를 놓는다. 2배(1190×1684)보다 픽셀 수가 56%라
-      모바일 WebKit 피크 메모리가 크게 낮다.
+   6) 메모리 — A4 쪽 배율은 기본 1.5배(893×1263px). 쪽 수는 먼저 「그리지 않는 계산
+      패스」(dry)로 세고(캔버스 0장), 본 패스에서는 A4 캔버스를 쪽마다 하나만 만들어
+      그 쪽을 다 그린 뒤 곧바로 JPEG 로 인코딩하고 width/height=0 으로 비워 참조를
+      놓는다. 다음 쪽 캔버스는 그 뒤에 만든다 → 어느 시점에도 동시에 살아 있는 A4 쪽
+      캔버스는 1장 이하다. 2배(1190×1684)보다 픽셀 수가 56%라 모바일 WebKit 피크
+      메모리가 크게 낮다.
 
    공개 API
    · JSAPdf.build(model, opts)        → { blob, pages, name?, bytes, scale }  (동기)
@@ -229,13 +232,41 @@
   }
 
   /* -------------------------------------------------------------- 페이지 그리기 */
+  /* 쪽 수를 세는 「계산 패스」에서 쓰는 빈 컨텍스트 — 실제로 그리지 않는다.
+     쪽 나눔 계산은 글자 폭 측정(measure())만 쓰므로 픽셀을 만들 필요가 없다. */
+  function noopCtx() {
+    var ctx = {
+      canvas: null, font: '', fillStyle: '', strokeStyle: '',
+      textAlign: 'left', textBaseline: 'alphabetic', lineWidth: 1
+    };
+    ['save', 'restore', 'beginPath', 'closePath', 'moveTo', 'lineTo', 'stroke', 'fill',
+      'fillRect', 'strokeRect', 'clearRect', 'rect', 'clip', 'translate', 'scale',
+      'rotate', 'setTransform', 'fillText', 'strokeText'].forEach(function (k) {
+      ctx[k] = function () { /* 계산 패스 — 그리지 않는다 */ };
+    });
+    ctx.measureText = function () { return { width: 0 }; };
+    return ctx;
+  }
+
+  /* 사용자에게 그대로 보여 줄 수 있는 오류 — code 로 호출부가 안내 문구를 고른다 */
+  function layoutError(code, msg) {
+    var e = new Error(msg);
+    e.code = code;
+    return e;
+  }
+
   function Layout(model, opts) {
     this.m = normalize(model);
     this.opts = opts || {};
     this.scale = Math.max(1, Math.min(3, this.opts.scale || DEFAULT_SCALE));
+    this.quality = isNum(this.opts.quality) ? this.opts.quality : 0.88;
+    this.dry = !!this.opts.dry;         /* 쪽 수만 센다 — A4 캔버스를 만들지 않는다 */
+    this.keep = !!this.opts.keep;       /* 캔버스를 그대로 넘긴다(canvases() — 테스트·미리보기) */
+    this.total = this.opts.total || 0;  /* 미리 센 쪽 수 — 머리행·꼬리말의 「n / N」용 */
     this.widths = colWidths();
     this.xs = boundaries(this.widths);
     this.pages = [];
+    this.packed = [];   /* 인코딩해 둔 쪽(JPEG) — 캔버스는 이미 비웠다 */
     this.cur = null;
     this.pageCellRect = null;   /* 머리행 Page 칸 — 쪽 수를 나중에 채운다 */
     this._start();
@@ -249,17 +280,51 @@
   };
 
   Layout.prototype._start = function () {
-    var made = newCanvas(PW, PH, this.scale);
-    this.cur = { canvas: made.canvas, ctx: made.ctx, y: MARGIN.top, index: this.pages.length };
+    if (this.dry) {
+      this.cur = {
+        canvas: null, ctx: noopCtx(), y: MARGIN.top, index: this.pages.length,
+        jpeg: null, w: 0, h: 0, done: false
+      };
+    } else {
+      var made = newCanvas(PW, PH, this.scale);
+      this.cur = {
+        canvas: made.canvas, ctx: made.ctx, y: MARGIN.top, index: this.pages.length,
+        jpeg: null, w: 0, h: 0, done: false
+      };
+    }
     this.pages.push(this.cur);
   };
 
   Layout.prototype._space = function () { return this._bodyBottom() - this.cur.y; };
 
+  /* 쪽 하나를 마무리한다 — 「Page n / N」을 적고 JPEG 로 인코딩한 뒤 캔버스를 즉시 비운다.
+     다음 쪽 캔버스는 이 함수가 끝난 뒤(_newPage)에 만들므로, 동시에 살아 있는
+     A4 쪽 캔버스는 언제나 1장 이하다. */
+  Layout.prototype._finishPage = function () {
+    var pg = this.cur;
+    if (!pg || pg.done) return;
+    pg.done = true;
+    if (this.dry) return;                       /* 계산 패스 — 그린 것이 없다 */
+    this._decoratePage(pg, this.total || this.pages.length);
+    var c = pg.canvas;
+    if (!c) return;
+    if (this.keep) return;                      /* canvases() — 캔버스를 그대로 넘긴다 */
+    var url = c.toDataURL('image/jpeg', this.quality);
+    pg.jpeg = b64Bytes(toBase64(url));
+    pg.w = c.width;
+    pg.h = c.height;
+    this.packed.push(pg);
+    releaseCanvas(c);
+    pg.canvas = null;
+    pg.ctx = null;
+  };
+
   Layout.prototype._newPage = function (repeatHead) {
     if (this.pages.length >= MAX_PAGES) {
-      throw new Error('PDF 쪽 수가 너무 많습니다(최대 ' + MAX_PAGES + '쪽)');
+      throw layoutError('TOO_MANY_PAGES',
+        'PDF 쪽 수가 너무 많습니다(최대 ' + MAX_PAGES + '쪽) — 문서가 너무 깁니다');
     }
+    this._finishPage();      /* 이 쪽을 인코딩·해제한 뒤에 다음 쪽 캔버스를 만든다 */
     this._start();
     if (repeatHead) this._analysisHead();
   };
@@ -268,15 +333,22 @@
      칸 높이를 고정값으로 두지 않고, 먼저 글줄(줄바꿈 결과)을 계산한 뒤 그 줄 수에서
      칸 높이를 정한다. 값이 길어 줄이 늘면 칸도 함께 늘어나므로
      ① 제목·Date·Doc. No.·Revision·Page, ② 작업명, ③ 기본정보 라벨/값,
-     ④ 승인 상태 띠의 글자가 칸 밖으로 잘리지 않는다. */
+     ④ 승인 상태 띠의 글자가 칸 밖으로 잘리지 않는다.
+     계산(①~④)과 그리기를 나누어, 한 쪽 높이를 넘는 극단적인 길이는 조용히 자르지 않고
+     code='HEADER_TOO_LONG' 오류로 알린다(호출부가 사용자 안내로 바꾼다). */
   Layout.prototype._header = function () {
     var ctx = this.cur.ctx, xs = this.xs;
     var w = xs[12] - xs[0];
     var kx = xs[10], kw = xs[11] - xs[10];
     var lx = xs[11], lw = xs[12] - xs[11];
+    var titleW = xs[10] - xs[0];
+    var taskLabelW = xs[3] - xs[0];
+    var taskValW = xs[10] - xs[3];
     var m = this.m.meta || {};
     var PADV = 2.8;                       /* 칸 위·아래 여백(pt) */
     var MIN_ROW = 13;                     /* 메타 칸 최소 높이 */
+    var GAP = 5;                          /* 메타 블록 아래 여백 */
+    var FOOT_GAP = 6;                     /* 기본정보 아래 여백 */
 
     /* 글줄 수 → 칸 높이 */
     function cellH(nLines, size, minH) {
@@ -289,49 +361,25 @@
       return { lab: lab, val: val, h: cellH(Math.max(lab.length, val.length), valSize || FS.td) };
     }
 
-    /* 승인 상태 띠 (있을 때만) — 길면 줄을 바꾸고 띠 높이를 늘린다 */
-    var y = this.cur.y;
+    /* ---------- ① 승인 상태 띠 (있을 때만) — 길면 줄을 바꾸고 띠 높이를 늘린다 */
+    var stampLines = [];
     if (this.m.stamp) {
       var s = this.m.stamp;
-      var txt = '승인 상태  ' + str(s.label || '') + (s.by ? '   ' + str(s.by) : '') + (s.at ? ' · ' + str(s.at) : '');
-      var sLines = wrapText(txt, w - 12, FS.stamp, 700);
-      var sh = Math.max(14, sLines.length * FS.stamp * LINE + PADV * 2 + 1);
-      cellBox(ctx, xs[0], y, w, sh, LW_MED);
-      drawLines(ctx, sLines, xs[0], y, w, sh, { size: FS.stamp, weight: 700, valign: 'middle', padX: 6 });
-      y += sh + 3;
+      var stxt = '승인 상태  ' + str(s.label || '') + (s.by ? '   ' + str(s.by) : '') + (s.at ? ' · ' + str(s.at) : '');
+      stampLines = wrapText(stxt, w - 12, FS.stamp, 700);
     }
+    var stampH = stampLines.length ? Math.max(14, stampLines.length * FS.stamp * LINE + PADV * 2 + 1) : 0;
 
-    /* ① 왼쪽 제목 + 오른쪽 Date / Doc. No. — 오른쪽 두 칸 높이의 합에 제목 칸을 맞춘다 */
-    var top = y;
+    /* ---------- ② 제목 + Date / Doc. No. — 오른쪽 두 칸 높이의 합에 제목 칸을 맞춘다 */
     var rDate = metaRow('Date', str(m.date));
     var rDoc = metaRow('Doc. No.', str(m.docNo));
-    var titleW = xs[10] - xs[0];
     var titleLines = wrapText('Job Safety Analysis', titleW - 12, FS.title, 900);
     var titleNeed = titleLines.length * FS.title * LINE + PADV * 2 + 2;
     var pairH = Math.max(titleNeed, rDate.h + rDoc.h);
     var extra1 = pairH - (rDate.h + rDoc.h);      /* 제목이 더 크면 두 칸에 나눠 늘린다 */
     if (extra1 > 0) { rDate.h += extra1 / 2; rDoc.h += extra1 / 2; }
 
-    cellBox(ctx, xs[0], top, titleW, pairH, LW_MED);
-    drawLines(ctx, titleLines, xs[0], top, titleW, pairH,
-      { size: FS.title, weight: 900, align: 'center', valign: 'middle' });
-
-    var yy = top;
-    cellBox(ctx, kx, yy, kw, rDate.h, LW_THIN);
-    drawLines(ctx, rDate.lab, kx, yy, kw, rDate.h, { size: FS.td, align: 'center', valign: 'middle' });
-    cellBox(ctx, lx, yy, lw, rDate.h, LW_THIN);
-    if (rDate.val.length) drawLines(ctx, rDate.val, lx, yy, lw, rDate.h, { size: FS.td, valign: 'middle' });
-
-    yy += rDate.h;
-    cellBox(ctx, kx, yy, kw, rDoc.h, LW_THIN);
-    drawLines(ctx, rDoc.lab, kx, yy, kw, rDoc.h, { size: FS.td, align: 'center', valign: 'middle' });
-    cellBox(ctx, lx, yy, lw, rDoc.h, LW_THIN);
-    if (rDoc.val.length) drawLines(ctx, rDoc.val, lx, yy, lw, rDoc.h, { size: FS.td, valign: 'middle' });
-
-    /* ② 작업명 + Revision No. / Page — 작업명이 길면 왼쪽 칸이 늘고 오른쪽도 같이 늘어난다 */
-    y = top + pairH;
-    var taskLabelW = xs[3] - xs[0];
-    var taskValW = xs[10] - xs[3];
+    /* ---------- ③ 작업명 + Revision No. / Page — 작업명이 길면 왼쪽 칸이 늘고 오른쪽도 같이 늘어난다 */
     var rRev = metaRow('Revision No.', str(m.rev || '0'));
     var rPage = metaRow('Page', '');
     var taskLabelLines = wrapText('작 업 명', taskLabelW - 10, FS.task, 700);
@@ -341,31 +389,12 @@
     var extra2 = pair2H - (rRev.h + rPage.h);
     if (extra2 > 0) { rRev.h += extra2 / 2; rPage.h += extra2 / 2; }
 
-    cellBox(ctx, xs[0], y, taskLabelW, pair2H, LW_THIN);
-    drawLines(ctx, taskLabelLines, xs[0], y, taskLabelW, pair2H,
-      { size: FS.task, weight: 700, align: 'center', valign: 'middle' });
-    cellBox(ctx, xs[3], y, taskValW, pair2H, LW_THIN);
-    if (taskLines.length) drawLines(ctx, taskLines, xs[3], y, taskValW, pair2H,
-      { size: FS.task, weight: 700, valign: 'middle' });
-
-    cellBox(ctx, kx, y, kw, rRev.h, LW_THIN);
-    drawLines(ctx, rRev.lab, kx, y, kw, rRev.h, { size: FS.td, align: 'center', valign: 'middle' });
-    cellBox(ctx, lx, y, lw, rRev.h, LW_THIN);
-    if (rRev.val.length) drawLines(ctx, rRev.val, lx, y, lw, rRev.h, { size: FS.td, valign: 'middle' });
-
-    cellBox(ctx, kx, y + rRev.h, kw, rPage.h, LW_THIN);
-    drawLines(ctx, rPage.lab, kx, y + rRev.h, kw, rPage.h, { size: FS.td, align: 'center', valign: 'middle' });
-    cellBox(ctx, lx, y + rRev.h, lw, rPage.h, LW_THIN);
-    /* 값은 쪽 수를 다 센 뒤 _decorate() 에서 「1 / N」으로 채운다 */
-    this.pageCellRect = { x: lx, y: y + rRev.h, w: lw, h: rPage.h };
-
-    /* ③ 여백 (테두리 없음) */
-    y += pair2H + 5;
-
-    /* ④ 기본정보 6항목 — 라벨·값 모두 줄바꿈하고 칸 높이를 줄 수에 맞춘다.
-       아주 긴 문서(작업개요 등)로 머리글이 한 쪽을 넘으면 항목 글자를 단계적으로 줄여 맞춘다. */
+    /* ---------- ④ 기본정보 6항목 — 라벨·값 모두 줄바꿈하고 칸 높이를 줄 수에 맞춘다.
+       아주 긴 문서(작업개요 등)로 머리글이 넘칠 것 같으면 항목 글자를 단계적으로 줄여 본다. */
     var items = Array.isArray(this.m.items) ? this.m.items : [];
     var bodyLimit = this._bodyBottom() - HEAD_H - 42;   /* 분석표 머리행 + 최소 1행은 남긴다 */
+    /* 기본정보 앞까지의 높이(제목·메타·작업명·승인 띠) */
+    var headH = MARGIN.top + (stampH ? stampH + 3 : 0) + pairH + pair2H + GAP + FOOT_GAP;
     var itemSize = FS.item, layout = [], itemsH = 0, pass = 0;
 
     for (pass = 0; pass < 9; pass++) {
@@ -387,11 +416,69 @@
         layout.push({ x1: x1, wl: wl, x2: x2, wv: wv, h: h, labelLines: labelLines, valLines: valLines });
         itemsH += h;
       }
-      if (y + itemsH + 6 <= bodyLimit) break;
+      if (headH + itemsH <= bodyLimit) break;
       if (itemSize <= FS_MIN) break;
       itemSize = Math.max(FS_MIN, Math.round((itemSize - 0.5) * 10) / 10);
     }
 
+    /* ---------- 검증 — 한 쪽에 담을 수 없으면 무음 잘림·겹침 대신 명시적 오류 */
+    if (headH + itemsH > bodyLimit) {
+      throw layoutError('HEADER_TOO_LONG',
+        '머리글·작업명·문서번호·승인 띠가 너무 길어 A4 한 쪽에 담을 수 없습니다(필요 ' +
+        Math.round(headH - MARGIN.top + itemsH) + 'pt > 여유 ' + Math.round(bodyLimit - MARGIN.top) + 'pt). ' +
+        '작업명·기본정보·문서번호 길이를 줄여 주세요.');
+    }
+
+    /* ---------- 그리기 — 위에서 계산한 값 그대로(넘치는 줄이 없다) */
+    var y = this.cur.y;
+    if (stampLines.length) {
+      cellBox(ctx, xs[0], y, w, stampH, LW_MED);
+      drawLines(ctx, stampLines, xs[0], y, w, stampH, { size: FS.stamp, weight: 700, valign: 'middle', padX: 6 });
+      y += stampH + 3;
+    }
+
+    /* ① 왼쪽 제목 + 오른쪽 Date / Doc. No. */
+    var top = y;
+    cellBox(ctx, xs[0], top, titleW, pairH, LW_MED);
+    drawLines(ctx, titleLines, xs[0], top, titleW, pairH,
+      { size: FS.title, weight: 900, align: 'center', valign: 'middle' });
+
+    var yy = top;
+    cellBox(ctx, kx, yy, kw, rDate.h, LW_THIN);
+    drawLines(ctx, rDate.lab, kx, yy, kw, rDate.h, { size: FS.td, align: 'center', valign: 'middle' });
+    cellBox(ctx, lx, yy, lw, rDate.h, LW_THIN);
+    if (rDate.val.length) drawLines(ctx, rDate.val, lx, yy, lw, rDate.h, { size: FS.td, valign: 'middle' });
+
+    yy += rDate.h;
+    cellBox(ctx, kx, yy, kw, rDoc.h, LW_THIN);
+    drawLines(ctx, rDoc.lab, kx, yy, kw, rDoc.h, { size: FS.td, align: 'center', valign: 'middle' });
+    cellBox(ctx, lx, yy, lw, rDoc.h, LW_THIN);
+    if (rDoc.val.length) drawLines(ctx, rDoc.val, lx, yy, lw, rDoc.h, { size: FS.td, valign: 'middle' });
+
+    /* ② 작업명 + Revision No. / Page */
+    y = top + pairH;
+    cellBox(ctx, xs[0], y, taskLabelW, pair2H, LW_THIN);
+    drawLines(ctx, taskLabelLines, xs[0], y, taskLabelW, pair2H,
+      { size: FS.task, weight: 700, align: 'center', valign: 'middle' });
+    cellBox(ctx, xs[3], y, taskValW, pair2H, LW_THIN);
+    if (taskLines.length) drawLines(ctx, taskLines, xs[3], y, taskValW, pair2H,
+      { size: FS.task, weight: 700, valign: 'middle' });
+
+    cellBox(ctx, kx, y, kw, rRev.h, LW_THIN);
+    drawLines(ctx, rRev.lab, kx, y, kw, rRev.h, { size: FS.td, align: 'center', valign: 'middle' });
+    cellBox(ctx, lx, y, lw, rRev.h, LW_THIN);
+    if (rRev.val.length) drawLines(ctx, rRev.val, lx, y, lw, rRev.h, { size: FS.td, valign: 'middle' });
+
+    cellBox(ctx, kx, y + rRev.h, kw, rPage.h, LW_THIN);
+    drawLines(ctx, rPage.lab, kx, y + rRev.h, kw, rPage.h, { size: FS.td, align: 'center', valign: 'middle' });
+    cellBox(ctx, lx, y + rRev.h, lw, rPage.h, LW_THIN);
+    /* 값은 쪽 수를 다 센 뒤 _decoratePage() 에서 「1 / N」으로 채운다 */
+    this.pageCellRect = { x: lx, y: y + rRev.h, w: lw, h: rPage.h };
+
+    /* ③ 여백 (테두리 없음) */
+    y += pair2H + GAP;
+
+    /* ④ 기본정보 6항목 */
     for (var k = 0; k < layout.length; k++) {
       var L = layout[k];
       cellBox(ctx, L.x1, y, L.wl, L.h, LW_THIN);
@@ -401,7 +488,7 @@
       y += L.h;
     }
 
-    this.cur.y = y + 6;
+    this.cur.y = y + FOOT_GAP;
   };
 
   /* --- 분석표 머리행 (쪽마다 반복) --- */
@@ -535,35 +622,38 @@
   };
 
   /* ------------------------------------------------------- 쪽 번호·꼬리말 채우기 */
-  Layout.prototype._decorate = function () {
-    var total = this.pages.length;
+  /* 쪽 하나에만 쪽 번호·꼬리말을 적는다 — 쪽을 마무리(인코딩)하기 직전에 호출된다.
+     극단적으로 긴 문서번호도 꼬리말에서 겹치지 않도록, 남은 폭을 넘으면
+     픽셀을 넘기지 않고 fillText 의 maxWidth 로 가로만 압축해 전부 보이게 한다. */
+  Layout.prototype._decoratePage = function (pg, total) {
+    var ctx = pg.ctx;
+    if (!ctx) return;
 
     /* 1쪽 머리행의 Page 칸 — 실제 쪽 수로 다시 적는다(Page 1 고정 방지) */
-    if (this.pageCellRect && this.pages[0]) {
+    if (pg.index === 0 && this.pageCellRect) {
       var r = this.pageCellRect;
-      var hctx = this.pages[0].ctx;
-      hctx.save();
-      hctx.fillStyle = '#FFFFFF';
-      hctx.fillRect(r.x + 0.8, r.y + 0.8, r.w - 1.6, r.h - 1.6);
-      hctx.restore();
-      drawLines(hctx, ['1 / ' + total], r.x, r.y, r.w, r.h, { size: FS.td, valign: 'middle' });
+      ctx.save();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(r.x + 0.8, r.y + 0.8, r.w - 1.6, r.h - 1.6);
+      ctx.restore();
+      drawLines(ctx, ['1 / ' + total], r.x, r.y, r.w, r.h, { size: FS.td, valign: 'middle' });
     }
 
     /* 꼬리말 — 쪽마다 「Page n / N」 */
-    for (var p = 0; p < total; p++) {
-      var pg = this.pages[p];
-      var ctx = pg.ctx;
-      setFont(ctx, FS.foot, 400);
-      ctx.fillStyle = '#6B7280';
-      ctx.textAlign = 'left';
-      var left = 'HSE-JSA' + (this.m.meta && this.m.meta.docNo ? ' · ' + str(this.m.meta.docNo) : '') +
-        (this.m.meta && this.m.meta.rev ? ' · Rev ' + str(this.m.meta.rev) : '');
-      ctx.fillText(left, MARGIN.left, PH - 14);
-      ctx.textAlign = 'right';
-      ctx.fillText('Page ' + (p + 1) + ' / ' + total, PW - MARGIN.right, PH - 14);
-      ctx.textAlign = 'left';
-      ctx.fillStyle = '#000000';
-    }
+    var pageLabel = 'Page ' + (pg.index + 1) + ' / ' + total;
+    setFont(ctx, FS.foot, 400);
+    var pageW = ctx.measureText ? ctx.measureText(pageLabel).width : 0;
+    var lineW = PW - MARGIN.left - MARGIN.right;
+    var leftMax = Math.max(20, lineW - pageW - 10);
+    ctx.fillStyle = '#6B7280';
+    ctx.textAlign = 'left';
+    var left = 'HSE-JSA' + (this.m.meta && this.m.meta.docNo ? ' · ' + str(this.m.meta.docNo) : '') +
+      (this.m.meta && this.m.meta.rev ? ' · Rev ' + str(this.m.meta.rev) : '');
+    ctx.fillText(left, MARGIN.left, PH - 14, leftMax);   /* 넘치면 가로만 압축 — 글자 손실 없음 */
+    ctx.textAlign = 'right';
+    ctx.fillText(pageLabel, PW - MARGIN.right, PH - 14);
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#000000';
   };
 
   /* --- 전체 조립 (제너레이터) ---
@@ -651,7 +741,7 @@
       yield i;
     }
 
-    this._decorate();
+    this._finishPage();   /* 마지막 쪽 — 쪽 번호를 적고 인코딩한 뒤 캔버스를 비운다 */
   };
 
   /* 동기 실행 */
@@ -691,10 +781,24 @@
     });
   }
 
+  /* 쪽 수 먼저 세기 — 그리지 않는 계산 패스(캔버스 0장). 쪽 나눔은 글자 폭 측정만
+     쓰므로 본 패스와 똑같은 쪽 수가 나온다. 이 값으로 「n / N」을 그린다. */
+  function countPages(model) {
+    var dry = new Layout(model, { dry: true });
+    dry.run();
+    return dry.pages.length;
+  }
+
+  /* 캔버스를 그대로 돌려준다(테스트·미리보기용). 쪽마다 A4 캔버스가 살아 있으므로
+     PDF 생성 경로(build/buildAsync)와 달리 메모리를 많이 쓴다. */
   P.canvases = function (model, opts) {
-    var layout = new Layout(model, opts);
-    var pages = layout.run();
-    return pages.map(function (p) { return p.canvas; });
+    opts = opts || {};
+    var layout = new Layout(model, {
+      scale: optScale(opts), quality: optQuality(opts),
+      total: countPages(model), keep: true
+    });
+    layout.run();
+    return layout.pages.map(function (p) { return p.canvas; });
   };
 
   /* ====================================================================
@@ -797,18 +901,10 @@
     return out;
   }
 
-  /* 쪽 하나를 JPEG 로 — 만든 뒤 캔버스를 즉시 비운다(메모리) */
-  function encodePage(page, quality, keep) {
-    var c = page.canvas;
-    var url = c.toDataURL('image/jpeg', quality);
-    var packed = { jpeg: b64Bytes(toBase64(url)), w: c.width, h: c.height };
-    if (!keep) releaseCanvas(c);
-    return packed;
-  }
-
   /* 결과 묶음 — PDF 바이트·Blob·쪽 수. 캔버스는 keepCanvases 일 때만 넘긴다 */
-  function finalize(pages, packed, opts, scale) {
-    var bytes = buildPdf(packed);
+  function finalize(layout, opts, scale) {
+    var pages = layout.pages;
+    var bytes = buildPdf(layout.packed);
     var blob = new Blob([bytes], { type: 'application/pdf' });
     if (!blob || !blob.size) throw new Error('PDF 파일이 비어 있습니다');
     return {
@@ -829,19 +925,23 @@
   /* ====================================================================
      공개: PDF 만들기 (동기)
      opts = { scale: 1|2|3, quality: 0..1, fileName, keepCanvases }
+     · ① countPages() — 그리지 않고 쪽 수만 센다(캔버스 0장)
+     · ② 본 패스 — 쪽마다 A4 캔버스 1장을 만들어 그리고, 그 쪽이 끝나면 그 자리에서
+       JPEG 로 인코딩하고 width/height=0 으로 비운 뒤 다음 쪽을 만든다.
      ==================================================================== */
   P.build = function (model, opts) {
     opts = opts || {};
     if (!P.isSupported()) throw new Error('이 브라우저에서는 PDF를 만들 수 없습니다');
     var scale = optScale(opts), quality = optQuality(opts);
 
-    var layout = new Layout(model, { scale: scale });
-    var pages = layout.run();
-    if (!pages.length) throw new Error('PDF 쪽을 만들지 못했습니다');
+    var total = countPages(model);
+    if (!total) throw new Error('PDF 쪽을 만들지 못했습니다');
 
-    var packed = [];
-    for (var i = 0; i < pages.length; i++) packed.push(encodePage(pages[i], quality, !!opts.keepCanvases));
-    return finalize(pages, packed, opts, scale);
+    var layout = new Layout(model, {
+      scale: scale, quality: quality, total: total, keep: !!opts.keepCanvases
+    });
+    layout.run();
+    return finalize(layout, opts, scale);
   };
 
   /* ====================================================================
@@ -878,28 +978,20 @@
       }, timeoutMs);
 
       try {
-        layout = new Layout(model, { scale: scale });
+        /* ① 쪽 수만 먼저 센다(캔버스 0장) — 「n / N」을 그리려면 총 쪽 수가 필요하다 */
+        var total = countPages(model);
+        if (!total) throw new Error('PDF 쪽을 만들지 못했습니다');
+        layout = new Layout(model, {
+          scale: scale, quality: quality, total: total, keep: !!opts.keepCanvases
+        });
       } catch (e) { finish(e); return; }
 
-      var pages = layout.pages;
-
+      /* ② 쪽을 그리는 즉시 그 쪽을 인코딩하고 캔버스를 비운다 — 살아 있는 쪽 캔버스 1장 이하 */
       drainAsync(layout.rowGen(), 6).then(function () {
         if (settled) return;
-        var packed = [], i = 0;
-        function encodeNext() {
-          if (settled) return;
-          try {
-            if (i >= pages.length) {
-              if (!pages.length) throw new Error('PDF 쪽을 만들지 못했습니다');
-              var res = finalize(pages, packed, opts, scale);
-              finish(null, res);
-              return;
-            }
-            packed.push(encodePage(pages[i++], quality, !!opts.keepCanvases));
-          } catch (e) { finish(e); return; }
-          yieldUI().then(encodeNext, function (e) { finish(e); });
-        }
-        encodeNext();
+        try {
+          finish(null, finalize(layout, opts, scale));
+        } catch (e) { finish(e); }
       }).catch(function (e) { finish(e); });
     });
   };

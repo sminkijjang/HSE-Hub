@@ -72,6 +72,14 @@ tailwind.config = {
   .jsa-sheet .ev { font-size:8.5px; color:#4B5563; margin-top:2px; }
   .jsa-sheet tr.net td { border-top:2px solid #000; }
 
+  /* ---------- 승인 상태 띠 (인쇄본·PDF 공통) ----------
+     PDF(jsa-pdf.js)와 인쇄본이 같은 글자를 같은 순서로 적는다. 스타일만 화면/인쇄가 다르다. */
+  .jsa-stamp { display:flex; flex-wrap:wrap; align-items:center; gap:6px; font-size:10px; font-weight:700;
+    color:#334155; padding:3px 6px; margin-bottom:5px; border:1px solid #CBD5E1; border-radius:6px; background:#F8FAFC; }
+  .jsa-stamp-key { font-weight:700; }
+  .jsa-stamp-badge { border:1px solid #0284C7; border-radius:999px; padding:1px 7px; font-size:10px; font-weight:900; letter-spacing:.02em; }
+  .jsa-stamp .p45-stamp-sub { font-weight:500; color:#64748B; }
+
   /* ---------- 하단 분석표 : 페이지가 나뉘어도 테두리가 깨지지 않는 구성 ----------
      · border-collapse: separate + 각 칸이 자기 윗선·오른선만 그린다(경계에서 2px 로 겹치지 않음)
      · rowspan 대신 단계 첫 행에만 이름을 적고 이어지는 행의 구분 칸은 윗선을 지운다
@@ -121,6 +129,11 @@ tailwind.config = {
     body:is(.print-jsa, :has(#printRoot .jsa-sheet)) #printRoot td[style] { height:auto !important; }
     body:is(.print-jsa, :has(#printRoot .jsa-sheet)) #printRoot tr.filler { height:2.2mm; }
     body:is(.print-jsa, :has(#printRoot .jsa-sheet)) #printRoot .jsa-foot { display:block !important; }
+    body:is(.print-jsa, :has(#printRoot .jsa-sheet)) #printRoot .jsa-stamp {
+      border:0; background:none; padding:0 0 2mm 0; margin:0 0 2mm 0; font-size:8.5pt; color:#000; gap:5pt; }
+    body:is(.print-jsa, :has(#printRoot .jsa-sheet)) #printRoot .jsa-stamp-badge {
+      border:1px solid #000; border-radius:999px; padding:0 6pt; font-size:8.5pt; color:#000; }
+    body:is(.print-jsa, :has(#printRoot .jsa-sheet)) #printRoot .jsa-stamp .p45-stamp-sub { color:#000; }
   }
   #printRoot { display:none; }
 </style>
@@ -714,8 +727,8 @@ tailwind.config = {
 
 <script src="js/byok.js?v=20261211-byok-b"></script>
 <script src="js/doc-extract.js?v=20261212-sri-a"></script>
-<script src="js/jsa-pdf.js?v=20261212-pdfprint-c"></script>
-<script src="js/jsa.js?v=20261212-pdfprint-c"></script>
+<script src="js/jsa-pdf.js?v=20261212-pdfprint-d"></script>
+<script src="js/jsa.js?v=20261212-pdfprint-d"></script>
 <script src="js/jsa-p45.js?v=20261212-p45h"></script>
 </body>
 </html>
