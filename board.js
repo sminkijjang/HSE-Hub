@@ -75,6 +75,16 @@ const HB = (function () {
     try { return localStorage.getItem('hsehub.nick') || ''; } catch (e) { return ''; }
   }
   function setNick(v) { try { localStorage.setItem('hsehub.nick', v); } catch (e) {} }
+  /* 예전 버전은 로그인 사용자의 실명을 localStorage에 남겼다. 그 값이 지금 로그인한 계정의 표시명과 같으면
+     실명이므로 기기에서 지운다(게스트가 같은 이름을 직접 입력한 경우에만 남는다). */
+  function purgePollutedNick() {
+    if (!state.session || !state.session.user) return;
+    const saved = nick();
+    if (!saved) return;
+    if (saved === userName(state.session.user)) {
+      try { localStorage.removeItem('hsehub.nick'); } catch (e) {}
+    }
+  }
   /* 로그인 계정의 표시명. 이메일 주소는 어떤 경우에도 닉네임 기본값으로 쓰지 않는다(공개 게시판에 이메일이 노출되므로).
      이름이 없으면 빈 값을 돌려주고, 화면에 보여 줄 때만 displayName()이 일반 별칭을 붙인다. */
   function userName(u) {
@@ -96,11 +106,14 @@ const HB = (function () {
   function displayName(u) {
     return userName(u) || (isKakaoUser(u) ? '카카오 사용자' : '회원');
   }
+  /* 닉네임 기본값: 게스트가 마지막에 직접 입력한 값만 재사용한다.
+     - 로그인 사용자의 프로필 이름(실명)을 기본값으로 쓰지 않는다.
+     - 로그인 상태에서는 localStorage에 저장된 값도 불러오지 않는다(예전에 실명이 저장된 기기 오염 차단). */
   function defaultNick() {
+    if (state.session) return '';
     const saved = nick();
-    if (saved && saved.indexOf('@') === -1) return saved;
-    if (state.session && state.session.user) return displayName(state.session.user);
-    return '';
+    if (!saved || saved.indexOf('@') !== -1) return '';
+    return saved;
   }
   function errMsg(e, fallback) {
     if (!e) return fallback || '알 수 없는 오류가 발생했습니다.';
@@ -178,6 +191,7 @@ const HB = (function () {
 
     if (state.session) {
       const u = state.session.user || {};
+      purgePollutedNick();
       // 로그인할 때마다 회원 프로필을 동기화하고 등급을 받아온다 (신규 가입자는 승인 방식에 따라 member/pending)
       try {
         // 이름이 없는 계정은 빈 값을 보내 DB에 저장된 표시명을 그대로 둔다(이메일을 표시명으로 저장하지 않도록)
@@ -480,7 +494,7 @@ const HB = (function () {
         <div class="rounded-xl border border-slate-200 bg-slate-50 p-3">
           <div class="flex items-center justify-between mb-2">
             <p class="text-[11px] font-semibold text-slate-600">댓글 남기기${state.isAdmin ? ' · 관리자' : ''}</p>
-            <input id="bcName" value="${esc(defaultNick())}" placeholder="닉네임" class="w-28 text-[11px] px-2 py-1 rounded-md border border-slate-300 bg-white" />
+            <input id="bcName" value="${esc(defaultNick())}" placeholder="닉네임 (실명 대신 별명)" title="게시판에 공개됩니다 · 실명 대신 별명을 권장합니다" class="w-28 text-[11px] px-2 py-1 rounded-md border border-slate-300 bg-white" />
           </div>
           <textarea id="bcContent" rows="2" placeholder="현장 경험이나 답변을 남겨 주세요." class="w-full text-sm px-3 py-2 rounded-lg border border-slate-300 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"></textarea>
           <div class="mt-2 flex justify-end">
@@ -492,7 +506,7 @@ const HB = (function () {
         <div class="rounded-xl border border-slate-200 bg-slate-50 p-3">
           <p class="text-[11px] font-semibold text-slate-600 mb-2">게스트 댓글 (닉네임 + 비밀번호)</p>
           <div class="grid grid-cols-2 gap-2 mb-2">
-            <input id="bcName" value="${esc(defaultNick())}" placeholder="닉네임" class="text-xs px-2.5 py-2 rounded-lg border border-slate-300 bg-white" />
+            <input id="bcName" value="${esc(defaultNick())}" placeholder="닉네임 (실명 대신 별명)" title="게시판에 공개됩니다 · 실명 대신 별명을 권장합니다" class="text-xs px-2.5 py-2 rounded-lg border border-slate-300 bg-white" />
             <input id="bcPass" type="password" inputmode="numeric" placeholder="비밀번호 4자리 이상" class="text-xs px-2.5 py-2 rounded-lg border border-slate-300 bg-white" />
           </div>
           <textarea id="bcContent" rows="2" placeholder="댓글 내용" class="w-full text-sm px-3 py-2 rounded-lg border border-slate-300 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"></textarea>
@@ -554,7 +568,7 @@ const HB = (function () {
     const content = ($('bcContent') && $('bcContent').value || '').trim();
     if (!name) return toast('닉네임을 입력해 주세요.', 'warn');
     if (!content) return toast('댓글 내용을 입력해 주세요.', 'warn');
-    setNick(name);
+    if (!state.session) setNick(name);   // 로그인 상태로 등록한 이름은 기기에 저장하지 않는다
 
     if (state.session) {
       const { error } = await sb.from('hse_comments').insert({
@@ -978,7 +992,7 @@ const HB = (function () {
     if (title.length < 2) return toast('제목을 2자 이상 입력해 주세요.', 'warn');
     if (!content) return toast('내용을 입력해 주세요.', 'warn');
     if (!name) return toast('닉네임을 입력해 주세요.', 'warn');
-    setNick(name);
+    if (!state.session) setNick(name);   // 로그인 상태로 등록한 이름은 기기에 저장하지 않는다
 
     const btn = $('wSubmit');
     const old = btn.textContent;
