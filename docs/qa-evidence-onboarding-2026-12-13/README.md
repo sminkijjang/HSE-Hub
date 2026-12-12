@@ -1,10 +1,11 @@
-# 검증 증거 — 채용 시 교육 제1교시 시범 교안 (rev.2, 2026-12-13)
+# 검증 증거 — 채용 시 교육 제1교시 시범 교안 (rev.3, 2026-12-13)
 
-모든 파일은 2026-12-13 rev.2 시점의 실제 렌더·측정 결과입니다.
+모든 파일은 2026-12-13 rev.3 시점의 실제 렌더·측정 결과입니다.
+기준 커밋: 최신 `main`(`19a4234`, PR #7) 위로 rebase한 `feat/edu-onboarding-pilot`.
 
 ## web/
 Playwright(1440×900 `pc_*`, 390×844 `mobile_*`)로 15슬라이드 전부를 렌더한 화면.
-`*_15_quiz_passed.png`는 정답 [1,1,1,3,2] 제출 후 합격 화면.
+`*_15_quiz_passed.png`는 정답 [1,1,1,3,2] 제출 후 합격 화면. `summary.json`은 슬라이드별 JS 오류·넘침·자막 잘림 측정값.
 
 ## meta/
 - `pc_01_meta.png`, `mobile_01_meta.png` — 1장 하단 메타정보(작성자·검토자·버전·개정일·법령 시행일·출처)
@@ -16,6 +17,17 @@ Playwright(1440×900 `pc_*`, 390×844 `mobile_*`)로 15슬라이드 전부를 �
 ## pptx_render/
 LibreOffice 26.2 + Noto Sans CJK KR 매핑으로 PDF 변환 후 140dpi로 뽑은 `p01`~`p17`.
 17장 전부 육안 검수에 사용한 원본 이미지.
+
+## regression/  (rev.3 신규)
+공용 렌더러 변경이 다른 과정에 회귀를 만들지 않는지 확인한 결과.
+- `{regular-worker_p8|cert-law1_p4|crane_p1|crane9_p9|pro-risk_p1}_s{장}_{종류}.png` — 웹 슬라이드 캡처
+- `pptx_{과정}_p02/p14/p17.png` — 교시 구분(학습목표 4개)·사례·퀴즈 PPTX 렌더
+- `summary-a.json`(regular-worker 8·cert-law1 4), `summary-b.json`(crane 1·pro-risk 1), `summary-c.json`(crane 9)
+- 결과: JS 오류 0 · 가로 넘침 0 · PPTX 17장 · 말줄임표 0 · 경계 이탈 0 · 노트 누락 0
+
+## audit/  (rev.3 신규)
+`grep-audit.json` · `grep-audit.md` — 제1교시 JSON·SVG·PPTX·보고서 전수 grep.
+옛 순서 표현 0건, 허용 밖 조문 인용 0건, 시행일·사고사례 출처 표기 수치.
 
 ## caption/
 - `se320_before_clamp.png` — 320px 폭에서 이전 2줄 클램프 규칙을 재현한 화면(문장 끝이 잘림)

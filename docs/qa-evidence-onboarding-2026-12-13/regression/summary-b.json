@@ -1,0 +1,79 @@
+{
+ "web": [
+  {
+   "course": "crane",
+   "lesson": 1,
+   "slides": 15,
+   "shot": 14,
+   "kinds": [
+    "orient",
+    "law",
+    "tech",
+    "scene",
+    "mech2",
+    "diagram",
+    "pre",
+    "during",
+    "after",
+    "practice",
+    "diagram",
+    "ppe",
+    "case1",
+    "case2",
+    "quiz"
+   ],
+   "js_errors": []
+  },
+  {
+   "course": "pro-risk",
+   "lesson": 1,
+   "slides": 15,
+   "shot": 13,
+   "kinds": [
+    "orient",
+    "law",
+    "tech",
+    "scene",
+    "mech1",
+    "mech2",
+    "diagram",
+    "pre",
+    "during",
+    "after",
+    "ppe",
+    "case1",
+    "case2",
+    "practice",
+    "quiz"
+   ],
+   "js_errors": []
+  }
+ ],
+ "pptx": [
+  {
+   "course": "crane",
+   "lesson": 1,
+   "slides": 17,
+   "size_in": [
+    10.0,
+    5.62
+   ],
+   "ellipsis": [],
+   "out_of_bounds": [],
+   "slides_without_notes": []
+  },
+  {
+   "course": "pro-risk",
+   "lesson": 1,
+   "slides": 17,
+   "size_in": [
+    10.0,
+    5.62
+   ],
+   "ellipsis": [],
+   "out_of_bounds": [],
+   "slides_without_notes": []
+  }
+ ],
+ "errors": []
+}
