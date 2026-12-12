@@ -3,7 +3,7 @@
 PR #7(`fix/edu-official-symbols-qa`)의 PPTX·렌더링 증거입니다. 저장소 안에 함께 커밋되어
 PR 본문에서 바로 내려받거나 GitHub에서 열어 볼 수 있습니다.
 파일별 크기·SHA-256은 `docs/edu-qa-report-2026-12-12.md`에 스크립트가 계산해 싣습니다
-(`scripts/verify_edu_symbols_qa.py --write-report`가 이 폴더의 24개 파일을 전수 검사).
+(`scripts/verify_edu_symbols_qa.py --write-report`가 이 폴더의 26개 파일을 전수 검사).
 
 ## 5차 보완에서 바뀐 점
 
@@ -28,6 +28,8 @@ PR 본문에서 바로 내려받거나 GitHub에서 열어 볼 수 있습니다.
 | `pptx_slide09_20261212-cc0.png` | 정기교육 9번째 슬라이드(07/15) — GHS 9개 도해 + 각주 §111/§114 |
 | `pptx_embedded_ghs_20261212-cc0.png` | PPTX `ppt/media/`에 실제 삽입된 PNG(1600×640) — 위 렌더의 원본 |
 | `pptx_certlaw1_l4_s2_4cards_20261212-cc0.png` | 법령 과정 02/15 렌더 — 110 → 111 → 114 → 125 |
+| `crane_L9_20261212-cc0.pptx` | 크레인 양중 제9교시 — 교체 사진(`crane.webp`)이 PPTX에 실제로 들어가는지 확인하는 교안 |
+| `pptx_scene_crane_L9_20261212-cc0.png` | 위 PPTX 6번째 슬라이드(04/15 현장 사진) 렌더 — 새 사진·캡션·구성요소 표 |
 | `pptx_slide08_wide_table_msds5_20261212-cc0.png` | **전폭 표 렌더 ①** — MSDS 5대 의무(도해 없이 표를 전폭으로) |
 | `pptx_slide16_ox_table_20261212-cc0.png` | **전폭 표 렌더 ②** — 기출형 OX 8문항 표 |
 | `pptx_table10rows_p1_20261212-cc0.png` | 10행 표 1페이지(8행) 렌더 |

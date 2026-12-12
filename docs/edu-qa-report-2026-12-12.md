@@ -4,7 +4,7 @@ PR #7(`fix/edu-official-symbols-qa`) 검증 리포트입니다. 이 문서는 `s
 
 | 항목 | 값 |
 |---|---|
-| 생성 시각 | 2026-12-12 23:18:30 KST |
+| 생성 시각 | 2026-12-12 23:21:10 KST |
 | 점검 항목 | 20 |
 | PASS / WARN / FAIL | 20 / 0 / 0 |
 | 판정 | 통과 (FAIL 0) |
@@ -28,7 +28,7 @@ PR #7(`fix/edu-official-symbols-qa`) 검증 리포트입니다. 이 문서는 `s
 | PASS | 캐시 버스팅(스크립트) | edu.html 3개 스크립트 모두 v=20261212-cc0 |
 | PASS | 캐시 버스팅(사진) | ASSET_V=20261212-cc0 · assetUrl() 적용 6곳 |
 | PASS | PPTX 법령 슬라이드 | 조문 4개는 2×2 배치(all.length === 4), 3개일 때만 slice(0, 3) 적용 |
-| PASS | 증거물 파일 | docs/qa-evidence-2026-12-12 24개 모두 존재·비어 있지 않음 (17.7MB) |
+| PASS | 증거물 파일 | docs/qa-evidence-2026-12-12 26개 모두 존재·비어 있지 않음 (20.4MB) |
 | PASS | 전폭 표 렌더 증거 | 2장: pptx_slide08_wide_table_msds5_20261212-cc0.png 1600x901, pptx_slide16_ox_table_20261212-cc0.png 1600x901 |
 | PASS | 표 쪽 나눔(9행 이상) | table10rows_20261212-cc0.pptx — 10행이 2장(slide8, slide9)으로 나뉘어 모두 출력, (계속) 표기 1곳 |
 | PASS | PPTX 조문 순서(좌표 기준) | 조문 카드 슬라이드 2곳의 좌표 순서가 모두 오름차순: regular-worker slide4: 110→111→114→115 / cert-law1 slide4: 110→111→114→125 |
@@ -92,6 +92,7 @@ PR #7(`fix/edu-official-symbols-qa`) 검증 리포트입니다. 이 문서는 `s
 | `docs/qa-evidence-2026-12-12/regular-worker_L8_20261212-cc0.pptx` | 1,812,146 B | `f360b022e2fc33b737ee69b625dc6065332e4eed2190501522bfab5602f3182e` |
 | `docs/qa-evidence-2026-12-12/cert-law1_L4_20261212-cc0.pptx` | 1,135,362 B | `4325e90bd8e417aa1e2358113dbeb8a74540ae187d4548c2692519cdfaa14b6d` |
 | `docs/qa-evidence-2026-12-12/table10rows_20261212-cc0.pptx` | 1,184,076 B | `14f69a3dc46a3b5d7c04100315cc4a6743ce5b09294578828165858c76f8ec58` |
+| `docs/qa-evidence-2026-12-12/crane_L9_20261212-cc0.pptx` | 1,974,400 B | `1727eeb7017b56526a782afefb768b0406eb66de4fa04743e6f18cceff8b87e7` |
 | `docs/qa-evidence-2026-12-12/pptx_slide09_20261212-cc0.png` | 168,548 B | `d9497ee712cb73ad2e9ae70911d0f40069820010b0576efedd969fd4d926db15` |
 | `docs/qa-evidence-2026-12-12/pptx_embedded_ghs_20261212-cc0.png` | 130,699 B | `013d0d5ea095572c973a825fcaafbad3456a240593cf75ab16b5d806bed29b25` |
 | `docs/qa-evidence-2026-12-12/pptx_slide04_law4cards_20261212-cc0.png` | 183,150 B | `a885f8d0be853eb29dc309580f21eefe4ed60b74d6e71777d34bc0de9e968fd2` |
@@ -99,6 +100,7 @@ PR #7(`fix/edu-official-symbols-qa`) 검증 리포트입니다. 이 문서는 `s
 | `docs/qa-evidence-2026-12-12/pptx_slide06_scene_regular-worker_20261212-cc0.png` | 783,090 B | `a65654424f33d311d1ee33ffcb65de56fc70db4d0a78cb3fae0331e09b05ef85` |
 | `docs/qa-evidence-2026-12-12/pptx_slide08_wide_table_msds5_20261212-cc0.png` | 92,732 B | `da88771778acb862acff6f6e531a4ad896ae4b6b39fcaca2d9dd0c81d7d7153a` |
 | `docs/qa-evidence-2026-12-12/pptx_slide16_ox_table_20261212-cc0.png` | 135,079 B | `0ab105e5ab994b3410dddf8026f0a5392b50aedc750e5d7db0dbca7bddf7fc95` |
+| `docs/qa-evidence-2026-12-12/pptx_scene_crane_L9_20261212-cc0.png` | 816,282 B | `7c692b666ad38857f1f6f9c1a83e3652405f87b80b6a6b00ff14e35d95ae348b` |
 | `docs/qa-evidence-2026-12-12/pptx_table10rows_p1_20261212-cc0.png` | 96,054 B | `e361265bbda1d659c82ae56c1a2d174ff934ab20582705becfd85ea099350d15` |
 | `docs/qa-evidence-2026-12-12/pptx_table10rows_p2_20261212-cc0.png` | 59,206 B | `c336c6839656d76c6338d48eda925a6ba919aa9a3123e9a7e4431e34ce498799` |
 | `docs/qa-evidence-2026-12-12/rw_l8_s2_law_20261212-cc0.png` | 454,978 B | `e737d1540a87f8082d0cfdf68946618880ae667ec7385d79bfd8f0c8bee6ce10` |
@@ -112,7 +114,7 @@ PR #7(`fix/edu-official-symbols-qa`) 검증 리포트입니다. 이 문서는 `s
 | `docs/qa-evidence-2026-12-12/web_scene_crane_20261212-cc0.png` | 1,475,979 B | `f29abe1f1cca64214934366e42cc16d91c547d517e6cb9f5e1bf1cf83c9244fe` |
 | `docs/qa-evidence-2026-12-12/web_scene_ship-cargo_20261212-cc0.png` | 1,066,516 B | `e4993b95b3bc9e144134ec08d714379495a565b1796ad736d68c2db004649780` |
 | `docs/qa-evidence-2026-12-12/web_scene_log-yard_20261212-cc0.png` | 1,702,959 B | `e67aceef7f10fb996235e314a9969df6cc546b971007ee18bc4f0e025a4ffe90` |
-| `docs/qa-evidence-2026-12-12/README.md` | 4,871 B | `cdb585c5e141051f6771aabfc139f54070d424bb093a9cb2d242749f11993198` |
+| `docs/qa-evidence-2026-12-12/README.md` | 5,167 B | `dc495ec43f0c3e6c19f5b5349df14c880711084f8049482c3b5da7065a584446` |
 
 ## 점검 규칙
 
