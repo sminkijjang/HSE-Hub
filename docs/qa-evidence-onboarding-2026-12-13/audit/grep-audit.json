@@ -5,6 +5,7 @@
   {
    "source": "json(제1교시 15장)",
    "texts": 45,
+   "counted": true,
    "old_expr_hits": [],
    "bare_meomchum": 0,
    "citations": {
@@ -22,6 +23,7 @@
   {
    "source": "svg(onb 도해 3종)",
    "texts": 3,
+   "counted": true,
    "old_expr_hits": [],
    "bare_meomchum": 1,
    "citations": {
@@ -38,6 +40,7 @@
   {
    "source": "pptx(슬라이드17+노트17)",
    "texts": 34,
+   "counted": true,
    "old_expr_hits": [],
    "bare_meomchum": 0,
    "citations": {
@@ -54,15 +57,12 @@
    "unexpected_citations": []
   },
   {
-   "source": "docs(보고서·미디어·후보문서)",
-   "texts": 2,
+   "source": "docs(보고서·미디어·후보문서) — 집계 제외",
+   "texts": 3,
+   "counted": false,
    "old_expr_hits": [],
-   "bare_meomchum": 1,
-   "citations": {
-    "법 제114조": 5,
-    "안전보건규칙 제92조": 4,
-    "법 제52조": 3
-   },
+   "bare_meomchum": 0,
+   "citations": {},
    "unexpected_citations": []
   }
  ],

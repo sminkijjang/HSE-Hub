@@ -2,7 +2,7 @@
  "generated_at": "2026-12-13",
  "root": "tmp/hse-hub-onboarding-pilot/docs/qa-evidence-onboarding-2026-12-13",
  "file_count": 166,
- "total_bytes": 31514086,
+ "total_bytes": 31514076,
  "counts_by_dir": {
   "(root)": 1,
   "audit": 3,
@@ -27,13 +27,13 @@
   },
   {
    "path": "audit/grep-audit.json",
-   "bytes": 2311,
-   "sha256": "5011cae2121966caa5464b7e218b969946a7acd64ce99d7d979c34b294391877"
+   "bytes": 2322,
+   "sha256": "6043728a9f48f7e5bec306606bad0f09c110dd3ec6bb6a16582b2614ad06ca7d"
   },
   {
    "path": "audit/grep-audit.md",
-   "bytes": 1713,
-   "sha256": "d751972d6768a36ed1530d6a408becd25b678f84f05f5e04dc23c6dfd396b9f9"
+   "bytes": 1692,
+   "sha256": "5be610aafa5def61f9a9958db26281597d750507653e821e1ea7e52dafce589c"
   },
   {
    "path": "caption/ai_caption_measure.json",
