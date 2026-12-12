@@ -1,0 +1,5 @@
+__pycache__/
+*.pyc
+tests/audit_*.json
+tests/reveal_fixtures.json
+browser/
