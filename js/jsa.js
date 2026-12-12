@@ -850,22 +850,44 @@
   }
 
   /* ==================================================== 5) Excel(.xlsx) */
-  function loadScriptOnce(src) {
+  function loadScriptOnce(src, timeoutMs) {
     return new Promise(function (resolve, reject) {
       var s = document.createElement('script');
+      var done = false, timer = 0;
+      function fin(err) {
+        if (done) return;
+        done = true;
+        if (timer) clearTimeout(timer);
+        if (err) { try { if (s.parentNode) s.parentNode.removeChild(s); } catch (e) { /* ignore */ } reject(err); }
+        else resolve();
+      }
       s.src = src;
-      s.onload = function () { resolve(); };
-      s.onerror = function () { reject(new Error('스크립트를 불러오지 못했습니다: ' + src)); };
+      s.async = true;
+      s.onload = function () { fin(null); };
+      s.onerror = function () { fin(new Error('스크립트를 불러오지 못했습니다: ' + src)); };
+      timer = setTimeout(function () { fin(new Error('스크립트 응답 없음(시간 초과): ' + src)); }, timeoutMs || 15000);
       document.head.appendChild(s);
     });
   }
+  /* ExcelJS 는 CDN 에서 받는다 — 한 곳이 막히면 다른 CDN 으로 한 번 더 시도한다 */
   function ensureExcelJS() {
     if (window.ExcelJS) return Promise.resolve(window.ExcelJS);
-    return loadScriptOnce('https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js')
-      .then(function () {
-        if (!window.ExcelJS) throw new Error('ExcelJS 초기화 실패');
-        return window.ExcelJS;
+    var urls = [
+      'https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js',
+      'https://unpkg.com/exceljs@4.4.0/dist/exceljs.min.js'
+    ];
+    var chain = Promise.reject(new Error('start'));
+    urls.forEach(function (u) {
+      chain = chain.catch(function () {
+        return loadScriptOnce(u, 15000).then(function () {
+          if (!window.ExcelJS) throw new Error('ExcelJS 초기화 실패');
+          return window.ExcelJS;
+        });
       });
+    });
+    return chain.catch(function () {
+      throw new Error('Excel 라이브러리를 불러오지 못했습니다 (네트워크·차단 확인 후 다시 시도)');
+    });
   }
 
   var THIN = { style: 'thin', color: { argb: 'FF000000' } };
@@ -1171,44 +1193,48 @@
     return (base + (task ? '_' + task : '') + '.' + ext);
   }
 
-  async function exportXlsx(blank) {
+  var XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
+  /* Excel 한 건 만들기 — 즉시 안내 → 파일 생성 → 공유/다운로드/새 탭 패널 */
+  async function makeXlsx(docOrNull, blank) {
+    if (outBusy) { toast('파일을 만드는 중입니다…'); return; }
+    outBusy = true;
+    var name = blank ? 'HSE-JSA-표준양식(빈양식).xlsx' : fileName(docOrNull || currentDoc(), 'xlsx');
+    setOutStatus('Excel 파일을 만드는 중…', 'busy');
+    toast('Excel 파일을 만드는 중입니다…');
+    busyButton('btnXlsx', true);
     try {
-      toast('Excel 파일을 만드는 중입니다…');
-      var wb = await buildWorkbook({ blank: !!blank });
-      var name = blank ? 'HSE-JSA-표준양식(빈양식).xlsx' : fileName(currentDoc(), 'xlsx');
-      downloadWorkbook(wb, name);
-      toast('Excel 파일을 내려받았습니다.', 'ok');
+      var wb = await buildWorkbook({ blank: !!blank, doc: docOrNull || undefined });
+      var buf = await wb.xlsx.writeBuffer();
+      var blob = new Blob([buf], { type: XLSX_MIME });
+      if (!blob.size) throw new Error('빈 파일이 만들어졌습니다');
+      showOutPanel('xlsx', blob, name, 0);
+      setOutStatus('✅ Excel 준비 완료 — ' + fmtBytes(blob.size), 'ok');
+      toast('Excel 준비 완료 — 「공유 · 파일에 저장」 또는 「다운로드」로 저장하세요.', 'ok');
+      var shared = canShareFile(blob, name) ? shareOut() : Promise.resolve(false);
+      shared.then(function (ok) {
+        if (ok) { toast('공유 시트에서 Excel 앱이나 「파일에 저장」을 고르세요.', 'ok'); return; }
+        downloadOut();
+        toast('Excel 파일을 내려받았습니다. 열리지 않으면 위 버튼을 눌러 주세요.', 'ok');
+      });
+      return blob;
     } catch (e) {
       console.error(e);
-      toast('Excel 생성 실패: ' + (e && e.message ? e.message : e), 'err');
+      var msg = (e && e.message) ? e.message : String(e);
+      setOutStatus('⛔ Excel을 만들지 못했습니다: ' + msg +
+        ' — 잠시 뒤 다시 시도하거나 「빈 양식」을 내려받아 직접 작성해 주세요.', 'err');
+      toast('Excel 생성 실패: ' + msg, 'err');
+      return null;
+    } finally {
+      outBusy = false;
+      busyButton('btnXlsx', false);
     }
   }
 
-  function downloadWorkbook(wb, name) {
-    return wb.xlsx.writeBuffer().then(function (buf) {
-      var blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-      var url = URL.createObjectURL(blob);
-      var a = document.createElement('a');
-      a.href = url;
-      a.download = name;
-      document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
-    });
-  }
+  function exportXlsx(blank) { return makeXlsx(null, !!blank); }
 
   /* 저장 목록에서 바로 Excel 출력 (편집 화면을 거치지 않는다) */
-  async function exportRecXlsx(rec) {
-    try {
-      toast('Excel 파일을 만드는 중입니다…');
-      var doc = docFromRec(rec);
-      var wb = await buildWorkbook({ doc: doc });
-      await downloadWorkbook(wb, fileName(doc, 'xlsx'));
-      toast('Excel 파일을 내려받았습니다.', 'ok');
-    } catch (e) {
-      console.error(e);
-      toast('Excel 생성 실패: ' + (e && e.message ? e.message : e), 'err');
-    }
-  }
+  function exportRecXlsx(rec) { return makeXlsx(docFromRec(rec), false); }
 
   /* 테스트용: AI 응답을 받은 상태를 그대로 재현(UI 노출 없음) */
   JSA.debugApplyResult = function (result, info, level) {
@@ -1252,11 +1278,233 @@
     return btoa(bin);
   };
 
-  /* ==================================================== 6) PDF / 인쇄 */
-  /* 문서 하나를 A4 양식으로 인쇄(브라우저 인쇄 → PDF 저장)
+  /* ==================================================== 6) PDF / 인쇄 / 출력 전달
+     아이폰에서 「PDF / 인쇄」가 무반응이던 원인과 해결
+     · 원인: window.print() 는 인앱 브라우저(카카오톡·피클 등 WKWebView)에서 아무 일도 하지
+       않고, Safari 에서도 인쇄 시트가 뜨지 않으면 사용자에게 아무 안내가 없었다.
+     · 해결: 브라우저 안에서 A4 양식을 직접 그려(js/jsa-pdf.js) 진짜 PDF 파일을 만든 뒤
+       iPhone 공유 시트(navigator.share — 「파일에 저장」·「프린트」) → 다운로드 → 새 탭 순서로
+       전달한다. 인쇄 창은 보조 수단으로 남긴다. 버튼을 누르면 즉시 상태 안내가 뜬다. */
+
+  var out = { kind: '', blob: null, name: '', url: '', pages: 0 };
+  var outBusy = false;
+
+  function fmtBytes(n) {
+    if (!n) return '0 KB';
+    if (n < 1024) return n + ' B';
+    if (n < 1024 * 1024) return Math.round(n / 1024) + ' KB';
+    return (n / 1024 / 1024).toFixed(1) + ' MB';
+  }
+  function isIOS() {
+    return /iP(hone|ad|od)/.test(navigator.userAgent) ||
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  }
+  /* 카카오톡·피클·SNS 등 인앱 브라우저 — 인쇄 창이 열리지 않는 환경 */
+  function isInApp() {
+    var ua = navigator.userAgent || '';
+    if (/KAKAOTALK|NAVER\(inapp|Instagram|FBAN|FBAV|Line\/|DaumApps|everytimeApp|WhatsApp|Snapchat|Pickle/i.test(ua)) return true;
+    return isIOS() && !/Safari\//.test(ua);
+  }
+
+  function setOutStatus(msg, kind) {
+    var el = $('outStatus');
+    if (!el) return;
+    if (!msg) { el.className = 'hidden'; el.textContent = ''; return; }
+    el.textContent = msg;
+    el.className = 'mt-2 rounded-xl border px-3 py-2 text-[11.5px] leading-relaxed ' + (
+      kind === 'err' ? 'bg-rose-50 border-rose-200 text-rose-800' :
+      kind === 'ok' ? 'bg-emerald-50 border-emerald-200 text-emerald-800' :
+      kind === 'busy' ? 'bg-amber-50 border-amber-200 text-amber-900' :
+      'bg-slate-50 border-slate-200 text-slate-700');
+  }
+
+  function closeOutPanel() {
+    var p = $('outPanel');
+    if (p) p.classList.add('hidden');
+    if (out.url) { try { URL.revokeObjectURL(out.url); } catch (e) { /* ignore */ } }
+    out.url = ''; out.blob = null; out.kind = ''; out.pages = 0;
+  }
+
+  function canShareFile(blob, name) {
+    try {
+      if (!navigator.share || !navigator.canShare || typeof File === 'undefined') return false;
+      var f = new File([blob], name, { type: blob.type });
+      return !!navigator.canShare({ files: [f] });
+    } catch (e) { return false; }
+  }
+
+  function shareOut() {
+    if (!out.blob) return Promise.resolve(false);
+    var f;
+    try { f = new File([out.blob], out.name, { type: out.blob.type }); } catch (e) { return Promise.resolve(false); }
+    if (!navigator.share) {
+      toast('이 브라우저는 공유를 지원하지 않습니다. 「다운로드」를 눌러 주세요.', 'err');
+      return Promise.resolve(false);
+    }
+    return navigator.share({ files: [f], title: out.name, text: 'HSE JSA — ' + out.name })
+      .then(function () { setOutStatus('공유했습니다 — 「파일에 저장」으로 보관할 수 있습니다.', 'ok'); return true; })
+      .catch(function (e) {
+        if (e && (e.name === 'AbortError' || e.name === 'NotAllowedError')) return false;  /* 취소·활성화 만료 */
+        toast('공유를 열지 못했습니다. 「다운로드」를 눌러 주세요.', 'err');
+        return false;
+      });
+  }
+
+  function downloadOut() {
+    if (!out.blob) return;
+    var url = out.url || URL.createObjectURL(out.blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = out.name;
+    a.rel = 'noopener';
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    /* 패널 URL 은 계속 쓰므로, 임시로 만든 URL 만 잠시 뒤 해제한다 */
+    if (url !== out.url) setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+  }
+
+  function openOut() {
+    if (!out.url) return;
+    var w = window.open(out.url, '_blank');
+    if (!w) toast('새 탭이 차단되었습니다. 「다운로드」를 눌러 주세요.', 'err');
+  }
+
+  /* 출력 결과 패널 — 만든 파일을 공유·다운로드·새 탭·인쇄로 전달한다 */
+  function showOutPanel(kind, blob, name, pages) {
+    if (out.url) { try { URL.revokeObjectURL(out.url); } catch (e) { /* ignore */ } }
+    out.kind = kind; out.blob = blob; out.name = name; out.pages = pages || 0;
+    out.url = URL.createObjectURL(blob);
+
+    var p = $('outPanel');
+    if (!p) return;
+    p.classList.remove('hidden');
+    var t = $('outTitle'), meta = $('outMeta'), hint = $('outHint'), pr = $('outPrint'), sh = $('outShare');
+    if (t) t.textContent = kind === 'pdf' ? '📄 PDF 준비 완료' : '📊 Excel 준비 완료';
+    if (meta) {
+      meta.textContent = name + ' · ' + fmtBytes(blob.size) +
+        (kind === 'pdf' && out.pages ? ' · ' + out.pages + '쪽' : '') +
+        (kind === 'pdf' ? ' · A4 세로' : '');
+    }
+    if (pr) pr.classList.toggle('hidden', kind !== 'pdf');
+    if (sh) sh.classList.toggle('hidden', !canShareFile(blob, name));
+    if (hint) {
+      hint.textContent = kind === 'pdf'
+        ? (isInApp()
+          ? '지금 인앱 브라우저라 인쇄 창이 열리지 않습니다. 「공유 · 파일에 저장」으로 PDF를 저장하거나 「다운로드」를 눌러 주세요.'
+          : '인쇄 창이 열리지 않으면 「공유 · 파일에 저장」 또는 「다운로드」로 PDF를 저장하세요. (아이폰은 공유 → 「파일에 저장」)')
+        : '파일이 자동으로 열리지 않으면 「공유 · 파일에 저장」으로 Excel 앱에 보내거나 「다운로드」를 눌러 주세요.';
+    }
+    try { p.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (e) { /* ignore */ }
+  }
+
+  /* ------------------------------------ 문서 → PDF 모델 (화면·인쇄와 같은 값) */
+  function pdfStamp() {
+    try {
+      var p45 = window.JSAP45;
+      if (p45 && typeof p45.stampInfo === 'function') return p45.stampInfo();
+    } catch (e) { /* ignore */ }
+    return null;
+  }
+
+  function buildPrintModel(doc, withEvidence) {
+    var v = itemValues(doc);
+    var m = doc.meta || {};
+    return {
+      meta: { date: m.date || '', docNo: m.docNo || '', rev: m.rev || '0' },
+      taskName: v.taskName || '',
+      items: ITEMS.map(function (it) {
+        var lc = it.labelCols.split(':'), vc = it.valCols.split(':');
+        return {
+          no: it.no,
+          label: it.label,
+          value: v[it.key] || '',
+          labelCols: [colIndex(lc[0]), colIndex(lc[1])],
+          valCols: [colIndex(vc[0]), colIndex(vc[1])],
+          span: it.rows[1] - it.rows[0] + 1
+        };
+      }),
+      phases: (doc.phases || []).map(function (ph) {
+        var rows = (ph.rows || []).filter(function (r) {
+          return trim(r.task) || trim(r.hazard) || trim(r.measure);
+        });
+        if (!rows.length) rows = [{ task: '', hazard: '', measure: '', evidence: '' }];
+        return {
+          phase: ph.phase,
+          rows: rows.map(function (r) {
+            var t = rowText(r, withEvidence);
+            return { task: t.task, hazard: t.hazard, measure: t.measure, evidence: withEvidence ? t.evidence : '' };
+          })
+        };
+      }),
+      stamp: pdfStamp()
+    };
+  }
+
+  function busyButton(id, on) {
+    var b = $(id);
+    if (!b) return;
+    if (on) b.setAttribute('aria-busy', 'true');
+    else b.removeAttribute('aria-busy');
+  }
+
+  /* ------------------------------------------------ PDF 만들기 (주 출력 경로) */
+  function exportPdf(docArg) {
+    if (!docArg && !gateReview()) return;
+    if (outBusy) { toast('PDF를 만드는 중입니다…'); return; }
+    outBusy = true;
+    var doc = docArg || currentDoc();
+    var name = fileName(doc, 'pdf');
+
+    /* ① 누르자마자 안내 — 무반응으로 끝나지 않는다 */
+    setOutStatus('PDF 저장 준비 중… (A4 양식으로 만드는 중)', 'busy');
+    toast('인쇄 / PDF 저장 준비 중…');
+    busyButton('btnPdf', true);
+
+    /* 화면에 안내가 먼저 그려지도록 한 프레임 양보한 뒤 만든다 */
+    requestAnimationFrame(function () {
+      setTimeout(function () {
+        try {
+          if (!window.JSAPdf || typeof JSAPdf.build !== 'function') throw new Error('PDF 생성기(js/jsa-pdf.js)를 불러오지 못했습니다');
+          if (!JSAPdf.isSupported()) throw new Error('이 브라우저는 PDF 생성(캔버스)을 지원하지 않습니다');
+          var res = JSAPdf.build(buildPrintModel(doc, state.showEvidence), { scale: 2, fileName: name });
+          if (!res || !res.blob || !res.blob.size) throw new Error('PDF 파일이 비어 있습니다');
+          showOutPanel('pdf', res.blob, name, res.pages);
+          setOutStatus('✅ PDF 준비 완료 — ' + res.pages + '쪽 · ' + fmtBytes(res.blob.size) +
+            (isInApp() ? ' · 인앱 브라우저에서는 「공유 · 파일에 저장」을 눌러 주세요.' : ''), 'ok');
+          toast('PDF 준비 완료 — 「공유 · 파일에 저장」 또는 「다운로드」로 저장하세요.', 'ok');
+          /* ② 아이폰: 공유 시트(파일에 저장·프린트) → 안 되면 다운로드 */
+          var shared = canShareFile(res.blob, name) ? shareOut() : Promise.resolve(false);
+          shared.then(function (ok) {
+            if (ok) { toast('공유 시트에서 「파일에 저장」을 고르면 PDF로 보관됩니다.', 'ok'); return; }
+            downloadOut();
+            toast('PDF 파일을 내려받았습니다. 열리지 않으면 위 버튼을 눌러 주세요.', 'ok');
+          });
+        } catch (e) {
+          console.error(e);
+          var msg = (e && e.message) ? e.message : String(e);
+          setOutStatus('⛔ PDF를 만들지 못했습니다: ' + msg +
+            ' — 아래 「인쇄 창 열기」를 눌러 브라우저 인쇄로 PDF 저장을 시도하거나, Safari에서 다시 열어 주세요.', 'err');
+          toast('PDF 생성 실패: ' + msg, 'err');
+        } finally {
+          outBusy = false;
+          busyButton('btnPdf', false);
+        }
+      }, 0);
+    });
+  }
+
+  function printCurrent(docArg) {
+    var doc = docArg || currentDoc();
+    if (!docArg && !gateReview()) return;
+    printDocFor(doc, state.showEvidence);
+    setOutStatus('인쇄 창을 열었습니다. 열리지 않으면 위 「공유 · 파일에 저장」 또는 「다운로드」를 눌러 주세요.', '');
+  }
+
+  /* 문서 하나를 A4 양식으로 인쇄(브라우저 인쇄 → PDF 저장) — 보조 경로.
      iOS Safari 는 클릭 제스처(User Activation) 안에서 window.print() 를 호출해야
-     인쇄 시트를 연다. setTimeout 으로 미루면 활성화가 만료되어 조용히 무시되므로
-     양식 렌더 → 동기 리플로우 → window.print() 를 모두 클릭 핸들러 안에서 끝낸다. */
+     인쇄 시트를 연다. 양식 렌더 → 동기 리플로우 → window.print() 를 한 호출에서 끝낸다. */
   function printDocFor(doc, withEvidence) {
     var root = $('printRoot');
     if (!root) return;
@@ -1289,25 +1537,14 @@
       setTimeout(function () { if (!mq || !mq.matches) finish(); }, 300);
     };
     window.addEventListener('focus', focusHandler);
-    /* 안전장치: 시트를 아주 오래 열어 둔 경우. (인쇄 도중 클래스가 사라지지 않도록 길게) */
     timer = setTimeout(finish, 20000);
 
     try {
       window.print();
     } catch (err) {
       finish();
-      toast('인쇄 창을 열지 못했습니다. 브라우저 메뉴의 「인쇄」를 이용해 주세요.', 'err');
+      toast('인쇄 창을 열지 못했습니다. 「공유 · 파일에 저장」이나 「다운로드」를 이용해 주세요.', 'err');
     }
-  }
-
-  function printDoc() {
-    if (!gateReview()) return;
-    printDocFor(currentDoc(), state.showEvidence);
-  }
-
-  /* 저장 목록에서 바로 PDF 출력 */
-  function printRec(rec) {
-    printDocFor(docFromRec(rec), state.showEvidence);
   }
 
   /* ------------------------------------------------------------- 출력 게이트 */
@@ -2233,7 +2470,7 @@
       var act = btn.getAttribute('data-act');
       if (act === 'open') openRecord(rec);
       else if (act === 'xlsx') exportRecXlsx(rec);
-      else if (act === 'pdf') printRec(rec);
+      else if (act === 'pdf') exportPdf(docFromRec(rec));
       else if (act === 'dup') loadAsNew(rec);
       else if (act === 'preview') openPreview(rec);
       else if (act === 'del') {
@@ -3090,8 +3327,22 @@
       });
     }
     $('btnXlsx').addEventListener('click', function () { if (gateReview()) exportXlsx(false); });
-    $('btnPdf').addEventListener('click', printDoc);
+    /* 「PDF / 인쇄」는 실제 PDF 파일을 만들어 공유·저장한다(인쇄 창은 보조) */
+    $('btnPdf').addEventListener('click', function () { exportPdf(null); });
     $('btnTemplate').addEventListener('click', function () { exportXlsx(true); });
+
+    /* 출력 결과 패널 — 공유 / 다운로드 / 새 탭 / 인쇄 */
+    ['outShare', 'outSave', 'outOpen', 'outPrint', 'outClose'].forEach(function (id) {
+      var b = $(id);
+      if (!b) return;
+      b.addEventListener('click', function () {
+        if (id === 'outShare') { if (!canShareFile(out.blob, out.name)) { downloadOut(); return; } shareOut(); }
+        else if (id === 'outSave') downloadOut();
+        else if (id === 'outOpen') openOut();
+        else if (id === 'outPrint') printCurrent(null);
+        else closeOutPanel();
+      });
+    });
 
     /* 폼 입력 → 미리보기 갱신 */
     Object.keys(META_INPUTS).forEach(function (k) {
