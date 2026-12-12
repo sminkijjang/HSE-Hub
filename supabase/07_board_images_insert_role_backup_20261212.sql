@@ -1,9 +1,15 @@
 -- ============================================================
 -- board-images Storage INSERT 정책 — 역할(RLS) 보강 **적용 전 백업**
 --   2026-12-12 16:0x KST, 운영 Supabase(brvimcswnwizbmipukpe) SQL Editor 실측
---   · 이 파일은 "되돌릴 때 그대로 다시 실행"할 수 있는 재구성 SQL이다.
---   · 실행해도 지금 상태 그대로이므로 안전하지만, 평상시에는 실행하지 않는다.
---     (07_board_images_insert_role_rollback.sql 이 이 파일과 같은 일을 한다)
+--   · 이 파일은 역할(RLS) 보강 **이전** 상태를 기록한 재구성 SQL이다.
+--
+--   *** ⚠️ 경고: 지금 실행하면 역할 제한(hse_can_write_board_storage())이 해제됩니다.
+--       되돌릴 때만 실행하고, 평소에는 절대 실행하지 마세요. ***
+--
+--   · 역할 제한을 적용한 뒤에는 이 파일을 실행하지 않는다. 그 상태에서는
+--     07_board_images_insert_role_rollback.sql 로 되돌린다(정책 복원 + 함수 삭제).
+--   · 이 파일만 실행하면 정책에서 역할 조건이 빠질 뿐 함수는 남으므로,
+--     결과적으로 승인 대기·정지 회원도 Storage 에 업로드할 수 있게 된다.
 -- ============================================================
 -- 실측에 사용한 조회
 --   select policyname, permissive, cmd, roles::text, qual, with_check
@@ -18,7 +24,8 @@
 --   allowed_mime_types = {image/png,image/jpeg,image/webp,image/gif}
 --
 -- 역할 확인 함수: public.hse_can_write_board_storage() 는 **없음**
---   (적용 전 pg_proc 조회 결과 — can_write/storage 이름의 public 함수 0건,
+--   (이 백업을 만든 시점, 즉 역할 제한 적용 전 pg_proc 조회 결과 —
+--    can_write/storage 이름의 public 함수 0건,
 --    기존 hse_can_post() 는 member_profiles 행이 없으면 'member'로 간주해 재사용 불가)
 -- ============================================================
 begin;
