@@ -1,6 +1,6 @@
 # 교육자료 이미지·도안 출처 및 라이선스 (Edu Media Credits)
 
-최종 갱신: 2026-12-12 · PR #7(`fix/edu-official-symbols-qa`) 후속 보완(출처·원본 URL·생성 도구 보강)
+최종 갱신: 2026-12-12 · PR #7(`fix/edu-official-symbols-qa`) 후속 보완(출처·원본 URL·생성 도구·프롬프트 원문·이용 조건 보강)
 
 이 문서는 HSE-Hub 안전보건교육(edu.html) 도해·사진에 쓰인 외부 자료의 출처와 라이선스를 기록합니다.
 새 자료를 넣을 때는 이 표에 한 줄을 추가합니다.
@@ -54,39 +54,168 @@
 
 2026-12-12 교체분. 이전 이미지에 있던 잘못된 작업 장면(예: 사일로 내부 진입, 인양물 아래 작업자, 끈에 매단 확산형 측정기)을 바로잡기 위해 새로 만든 이미지입니다.
 
-### 2-1. 생성 도구·일시
+### 2-1. 생성 도구·모델·이용 조건
 
-| 구분 | 내용 |
-|---|---|
-| 생성 도구 | HSE-Hub 작업 환경의 이미지 생성 도구 `images` 명령(AI 이미지 생성). 프롬프트 1건당 1장 생성, `--out`으로 작업 폴더에 저장 |
-| 생성 모델 | 도구가 모델명을 노출하지 않아 **모델명은 기록하지 못함**(도구 안내상 "AI 이미지 생성"). 생성 파이프라인·프롬프트·후처리 명령은 아래와 같이 남김 |
-| 생성 일시 | 2026-12-12 16:46~17:12 (KST) — 파일별 시각은 아래 표 |
-| 프롬프트 | 장면별 영문 프롬프트(예: `explosive` — "Chemical storage area with blue steel drums … two upright GHS pictograms … a worker in the background wears a chemical protective suit, glove and respirator while handling a small container."). 원문은 PR #7 커밋 `ff7525e` 작업 기록에 남아 있음 |
-| 후처리 | 생성 원본 PNG를 PIL로 16:9 크롭·리사이즈해 **720×405 WebP(quality 84, method 6)** 로 저장. EXIF 등 메타데이터 없음 |
+| 항목 | 기록 | 확인 방법·미확인 사유 |
+|---|---|---|
+| 생성 도구 | 실행 환경의 `images` 명령(AI 이미지 생성 CLI) | 프롬프트 1건당 1장 생성, `--out`으로 작업 폴더에 저장 |
+| 생성 모델명 | **미확인** | `images` 명령의 응답은 성공 시 저장 경로만, 입력 오류 시 오류 코드와 메시지만 돌려주고 모델·제공자 식별자를 노출하지 않습니다. 모델명을 추정해 적지 않습니다 |
+| 프롬프트 | **확인** — 파일별 원문은 2-2 | 2026-12-12 생성 당시 실행 기록에서 그대로 옮겼습니다(요약·의역 없음) |
+| 이용 조건(Terms of Use) URL | **미확인** | 모델·제공자를 특정할 수 없어 약관 원문 URL을 기록할 수 없습니다. 생성 CLI는 결과와 함께 약관 링크를 제공하지 않습니다 |
+| 생성 일시 | 2026-12-12 16:47~17:12 (KST) | 파일별 시각은 2-2 |
+| 후처리 | 생성 원본 PNG를 PIL로 16:9 크롭·리사이즈해 **720×405 WebP(quality 84, method 6)** 로 저장 | EXIF 등 메타데이터 없음 |
 
-### 2-2. 파일 목록·해시
+### 2-2. 파일별 생성 기록 (프롬프트 원문)
 
-| 파일 | 쓰이는 곳(장면) | 생성 시각(KST) | SHA-256 |
-|---|---|---|---|
-| `assets/edu/gasmeter.webp` | 밀폐공간·보일러 — 맨홀 밖에서 흡입형(펌프식) 측정기로 측정 | 16:54 | `2c5a7caed855aad00d5396b778c619c264ea2860d65df5a53cc376843b703450` |
-| `assets/edu/forklift.webp` | 지게차 — 마스트 낮춤·좌석벨트·보행자 통제선 | 17:07 | `4c9033be2afdfcf8822bf7163d996c22602616b6865f1598c874152f1532fa32` |
-| `assets/edu/silo.webp` | 사일로 — 외부에서 전용 장비로 처리(내부 진입 없음) | 17:06 | `7ea97f46e5490124ef81b67fbc3aa2f67a5b02b7e7600a8f6e705e33fc1ff71e` |
-| `assets/edu/ghslabel.webp` | GHS 경고표지가 붙은 용기 | 17:08 | `479e7cc018f6a82b15f4186b01e811d313fe70228f2d1b3b804b71c440dbc1af` |
-| `assets/edu/explosive.webp` | 폭발성·인화성 물질 — GHS02·GHS07 표지가 붙은 드럼에 흰 용기로 액체를 옮겨 담는 작업자 | 17:11 | `9ff886a20312addf37dc213ed72b3a15b9e32d1e15a7553010ad40d1d73e84c0` |
-| `assets/edu/towercrane.webp` | 타워크레인 — 인양물과 분리된 작업·통제선 | 17:08 | `68c95289355f92eafc9dd363b462d43ec357d1e1d7a47e21e22c714f3f730480` |
-| `assets/edu/woodframe.webp` | 목재 골조 고소작업 — 수평 생명줄 체결 | 17:09 | `ce39e2fe849e028123aa1378cd8027848d1743021e3cbbd1fc47c62f6e3e6f60` |
-| `assets/edu/crane.webp` | 크레인 — 하중 아래 비움·신호수 | 17:11 | `93462f0718213d2e74fa7c6f9f75c6ffbdd9ca6bcc495433a5dc1cfda6f05be7` |
-| `assets/edu/loading.webp` | 상하차 — 적재물 아래 접근 금지 | 17:12 | `f6c24defb23f4ac334d5e93a3e0b895b36ebcdf5ccbeca18bf9b5980b77c0001` |
-| `assets/edu/logyard.webp` | 원목 야적 — 통제선 밖 신호 | 17:12 | `cdd2ac14eb65ac07a22bbe8073ae5ae5d74598e0133b9826fbcfac0776bb0726` |
+| 파일 | 쓰이는 곳(장면) | 생성 | WebP 변환 | SHA-256 |
+|---|---|---|---|---|
+| `assets/edu/gasmeter.webp` | 밀폐공간·보일러 — 맨홀 밖에서 흡입형(펌프식) 측정기로 측정 | 16:47 | 16:54 | `2c5a7caed855aad00d5396b778c619c264ea2860d65df5a53cc376843b703450` |
+| `assets/edu/forklift.webp` | 지게차 — 마스트 낮춤·좌석벨트·보행자 통제선 | 17:07 | 17:12 | `4c9033be2afdfcf8822bf7163d996c22602616b6865f1598c874152f1532fa32` |
+| `assets/edu/silo.webp` | 사일로 — 외부에서 전용 장비로 처리(내부 진입 없음) | 17:07 | 17:12 | `7ea97f46e5490124ef81b67fbc3aa2f67a5b02b7e7600a8f6e705e33fc1ff71e` |
+| `assets/edu/ghslabel.webp` | GHS 경고표지가 붙은 용기 | 17:08 | 17:12 | `479e7cc018f6a82b15f4186b01e811d313fe70228f2d1b3b804b71c440dbc1af` |
+| `assets/edu/explosive.webp` | 폭발성·인화성 물질 — GHS02·GHS07 표지가 붙은 드럼에 흰 용기로 액체를 옮겨 담는 작업자 | 17:11 | 17:12 | `9ff886a20312addf37dc213ed72b3a15b9e32d1e15a7553010ad40d1d73e84c0` |
+| `assets/edu/towercrane.webp` | 타워크레인 — 인양물과 분리된 작업·통제선 | 17:08 | 17:12 | `68c95289355f92eafc9dd363b462d43ec357d1e1d7a47e21e22c714f3f730480` |
+| `assets/edu/woodframe.webp` | 목재 골조 고소작업 — 수평 생명줄 체결 | 17:09 | 17:12 | `ce39e2fe849e028123aa1378cd8027848d1743021e3cbbd1fc47c62f6e3e6f60` |
+| `assets/edu/crane.webp` | 크레인 — 하중 아래 비움·신호수 | 17:11 | 17:12 | `93462f0718213d2e74fa7c6f9f75c6ffbdd9ca6bcc495433a5dc1cfda6f05be7` |
+| `assets/edu/loading.webp` | 상하차 — 적재물 아래 접근 금지 | 17:12 | 17:12 | `f6c24defb23f4ac334d5e93a3e0b895b36ebcdf5ccbeca18bf9b5980b77c0001` |
+| `assets/edu/logyard.webp` | 원목 야적 — 통제선 밖 신호 | 17:12 | 17:12 | `cdd2ac14eb65ac07a22bbe8073ae5ae5d74598e0133b9826fbcfac0776bb0726` |
+
+#### `assets/edu/gasmeter.webp`
+
+- 장면: 밀폐공간·보일러 — 맨홀 밖에서 흡입형(펌프식) 측정기로 측정
+- 생성: 2026-12-12 16:47 (KST) · WebP 변환 16:54 · 원본 `gas_v3.png`
+- 모델명: 미확인(2-1)
+
+프롬프트 원문:
+
+```
+Photorealistic industrial safety photo, wide 16:9 medium shot, all people fully inside the frame. A worker in a white hard hat, safety glasses, navy flame-resistant coveralls with reflective bands, gloves and a full body harness kneels at the edge of an open round steel manhole on a plant deck. In his gloved hand he holds a black handheld pump-type multi-gas detector, holding it outside the manhole at waist height; a clear flexible sampling hose with a probe runs from the detector into the manhole opening. Behind him at a distance of a few meters stands a second worker, fully visible head to boots, white hard hat, holding a clipboard and reading, acting as the attendant. Nothing is lowered into the manhole except the sampling hose. Overcast daylight, realistic documentary style, sharp detail on the detector and hose, no text.
+```
+
+#### `assets/edu/forklift.webp`
+
+- 장면: 지게차 — 마스트 낮춤·좌석벨트·보행자 통제선
+- 생성: 2026-12-12 17:07 (KST) · WebP 변환 17:12 · 원본 `forklift_v1.png`
+- 모델명: 미확인(2-1)
+
+프롬프트 원문:
+
+```
+Photorealistic industrial safety photo, 16:9, warehouse. A forklift driver wearing a white hard hat, safety vest, gloves and a fastened seat belt sits in the cab of a counterbalance forklift, driving forward with the forks LOW, about 20 cm above the floor, carrying one neatly wrapped pallet. Mast tilted back slightly. A pedestrian worker in hard hat and hi-vis vest stands well to the side, outside the aisle, behind a painted yellow safety line, giving a hand signal. No text, no labels, no signs. Realistic, bright warehouse lighting, sharp focus.
+```
+
+#### `assets/edu/silo.webp`
+
+- 장면: 사일로 — 외부에서 전용 장비로 처리(내부 진입 없음)
+- 생성: 2026-12-12 17:07 (KST) · WebP 변환 17:12 · 원본 `silo_v2.png`
+- 모델명: 미확인(2-1)
+
+프롬프트 원문:
+
+```
+Photorealistic industrial safety photo, 16:9. Outside a tall plain steel powder silo. No signs, no labels, no text, no pictograms anywhere in the image. Two workers in white hard hats, dark navy coveralls, safety glasses, half-face dust respirators, gloves and full-body safety harnesses stand OUTSIDE on the steel grating platform beside an open round silo hatch. One worker uses a long metal rod to reach into the hatch from outside; his feet stay on the platform and no one goes inside the silo. The other worker stands behind him holding the rope lifeline clipped to the first worker harness. Plain grey silo wall, industrial piping and handrails, clear sky. Realistic documentary photography.
+```
+
+#### `assets/edu/ghslabel.webp`
+
+- 장면: GHS 경고표지가 붙은 용기
+- 생성: 2026-12-12 17:08 (KST) · WebP 변환 17:12 · 원본 `ghslabel_v1.png`
+- 모델명: 미확인(2-1)
+
+프롬프트 원문:
+
+```
+Photorealistic industrial safety photo, 16:9, chemical warehouse. A worker in safety glasses, gloves and dark coveralls reads a large white label on a blue steel drum. The label shows two GHS hazard pictograms: white diamonds with a thick red border, one containing a simple black FLAME symbol, the other containing a simple black SKULL AND CROSSBONES symbol. The diamonds are clean, upright, evenly sized, on a white rectangular label with no text. Behind him are more drums. Bright even lighting, realistic photography, sharp focus on the label and pictograms.
+```
+
+#### `assets/edu/explosive.webp`
+
+- 장면: 폭발성·인화성 물질 — GHS02·GHS07 표지가 붙은 드럼에 흰 용기로 액체를 옮겨 담는 작업자
+- 생성: 2026-12-12 17:11 (KST) · WebP 변환 17:12 · 원본 `explosive_v1.png`
+- 모델명: 미확인(2-1)
+
+프롬프트 원문:
+
+```
+Photorealistic industrial safety photo, 16:9. Chemical storage area with blue steel drums. Close view of a drum label showing two upright GHS pictograms: white diamonds with thick red borders, one containing a simple black FLAME, one containing a simple black EXCLAMATION MARK. Clean white label, no text. A worker in the background wears a chemical protective suit, glove and respirator while handling a small container. Realistic photography, sharp focus on the label, no other labels in focus.
+```
+
+#### `assets/edu/towercrane.webp`
+
+- 장면: 타워크레인 — 인양물과 분리된 작업·통제선
+- 생성: 2026-12-12 17:08 (KST) · WebP 변환 17:12 · 원본 `towercrane_v1.png`
+- 모델명: 미확인(2-1)
+
+프롬프트 원문:
+
+```
+Photorealistic construction safety photo, 16:9. Tower crane erection work at a construction site. Two workers in white hard hats, full-body harnesses with lanyards clipped to a vertical safety lifeline, gloves and hi-vis vests stand on the climbing frame of a tower crane mast, working on a mast section that is being lifted by a mobile crane. The lifted steel section hangs on its own slings, clearly separated from the workers, nobody rides on the load. A signalman on the ground with radio and hard hat keeps people out of the exclusion zone marked by red-white barrier tape. Clear sky, realistic documentary photography, no text.
+```
+
+#### `assets/edu/woodframe.webp`
+
+- 장면: 목재 골조 고소작업 — 수평 생명줄 체결
+- 생성: 2026-12-12 17:09 (KST) · WebP 변환 17:12 · 원본 `woodframe_v1.png`
+- 모델명: 미확인(2-1)
+
+프롬프트 원문:
+
+```
+Photorealistic construction safety photo, 16:9. Carpenters assembling a wooden roof structure at about 5 m height. Both workers wear white hard hats, full-body harnesses with lanyards clipped to a horizontal safety lifeline cable running between posts, gloves and tool belts. They stand on secured scaffold planks with guardrails, not on the top plate of the wall frame. Clear daylight, wooden house frame in the background, realistic documentary photography, no text.
+```
+
+#### `assets/edu/crane.webp`
+
+- 장면: 크레인 — 하중 아래 비움·신호수
+- 생성: 2026-12-12 17:11 (KST) · WebP 변환 17:12 · 원본 `crane_v1.png`
+- 모델명: 미확인(2-1)
+
+프롬프트 원문:
+
+```
+Photorealistic construction safety photo, 16:9. A mobile crane lifting a steel beam on slings. All workers wear white hard hats, hi-vis vests and gloves. One worker holds the tag line but stands several metres to the side, clear of the area under the load, outside the marked exclusion zone. A banksman with a radio stands further back. The suspended beam is in the air, in the open, with nobody underneath it. Clear sky, realistic documentary photography, no text.
+```
+
+#### `assets/edu/loading.webp`
+
+- 장면: 상하차 — 적재물 아래 접근 금지
+- 생성: 2026-12-12 17:12 (KST) · WebP 변환 17:12 · 원본 `loading_v1.png`
+- 모델명: 미확인(2-1)
+
+프롬프트 원문:
+
+```
+Photorealistic port safety photo, 16:9. Ship cargo handling at a quay. A container is being lifted by a ship crane on spreaders, high in the air over the open hold, with no workers underneath. On the quay, two workers in white hard hats, hi-vis vests and gloves stand outside the marked exclusion zone, one holding a radio and giving hand signals at a safe distance from the suspended container. Clear daylight, realistic documentary photography, no text.
+```
+
+#### `assets/edu/logyard.webp`
+
+- 장면: 원목 야적 — 통제선 밖 신호
+- 생성: 2026-12-12 17:12 (KST) · WebP 변환 17:12 · 원본 `logyard_v1.png`
+- 모델명: 미확인(2-1)
+
+프롬프트 원문:
+
+```
+Photorealistic log yard safety photo, 16:9. A log loader with grapple is moving a bundle of timber inside a fenced log yard. The machine works over a stack on the ground, and no worker is under or near the grapple. A signaler in a white hard hat, orange hi-vis vest and gloves stands well back, at least 5 metres away, outside the swing radius, with a radio. Daylight, mud and timber stacks, realistic documentary photography, no text.
+```
 
 ### 2-3. 저작권·라이선스 근거
 
 - **내부 자산**: HSE-Hub가 자체 교육용으로 AI 생성한 이미지입니다. 특정 사업장·인물·제품을 촬영한 사진이 아니며, 프롬프트로 구성한 연출 장면입니다.
-- **제3자 권리**: 스톡 이미지 ID·촬영자·EXIF 등 제3자 메타데이터가 없고, 실존 인물의 초상이나 상표를 재현하도록 요청하지 않았습니다. 생성 도구의 이용 조건에 따라 결과물 사용 권한을 확보했으며, HSE-Hub의 상업적·교육용 사용과 2차 가공(크롭·리사이즈·WebP 변환)에 별도 로열티가 없습니다.
+- **제3자 권리**: 스톡 이미지 ID·촬영자·EXIF 등 제3자 메타데이터가 없고, 실존 인물의 초상이나 상표를 재현하도록 요청하지 않았습니다. 다만 생성 모델의 학습 데이터에 따른 유사성 여부는 확인할 수 없습니다(2-4).
 - **표기 원칙**: AI 생성 이미지는 실제 현장 증빙이 아니므로, 슬라이드 캡션은 "사진 속 작업"을 설명하는 연출 자료로 표기합니다(실제 사업장 사진으로 오인되지 않도록).
 - **한계**: AI 생성 특성상 손·도구·표지의 세부가 실제와 다를 수 있어, 교육 시 "실제 현장과 다를 수 있음"을 함께 안내합니다.
 
----
+### 2-4. 상업·공공 교육 배포 시 확인해야 할 사용 위험
+
+모델명과 이용 조건이 확인되지 않은 상태이므로, 이 이미지를 **외부 배포물(유료 과정, 공공기관 납품, 홍보물)** 에 쓰기 전에 다음을 확인해야 합니다.
+
+1. **상업적 이용·재배포 허용 여부**: 생성 서비스 약관이 결과물의 상업적 이용, 2차 가공, 재배포를 허용하는지 확인되지 않았습니다. 배포 전 해당 서비스 약관 원문을 확인하고, 필요하면 생성 이력(프롬프트·일시)과 함께 사용 근거를 남기세요.
+2. **권리 귀속**: 결과물에 대한 권리가 사용자에게 이전되는지, 서비스가 이용 권한만 주는지 불명확합니다. 계약·약관 검토 없이 "당사 저작물"로 표기하지 않는 것이 안전합니다.
+3. **실존 인물·상표·저작물 유사성**: 프롬프트에 인물 실명·브랜드를 넣지 않았지만, 생성 결과가 특정 인물·제품과 유사할 수 있습니다. 현재 10장은 비식별 작업자와 무표기 설비만 담고 있어 위험은 낮지만, 배포 전 육안 검수를 권합니다.
+4. **AI 생성물 표시 의무**: 국내외 규정(인공지능 발전과 신뢰 기반 조성 등에 관한 기본법, EU AI Act 제50조 투명성 의무)은 AI 생성물임을 알리도록 요구하는 방향입니다. 교육자료·홍보물에는 "AI 생성 이미지" 표기를 유지하세요.
+5. **공공기관 배포**: 공공저작물 라이선스(공공누리)와 별개로 생성물 사용 조건이 적용됩니다. 납품처가 출처·라이선스 증빙을 요구하면 2-1의 "모델·약관 미확인"을 그대로 밝히고, 필요 시 실사 촬영본으로 교체하는 편이 안전합니다.
 
 ## 3. 법령·고시 텍스트
 
@@ -111,6 +240,6 @@
 ## 5. 확인·검증 기록
 
 - **GHS 원본**: 2026-12-12 Wikimedia Commons API로 9개 파일의 `LicenseShortName`(Public domain)·`UsageTerms`(Public domain)·`AttributionRequired`(false)·`Credit`(UNECE EPS 원출처)·분류(`PD ineligible`)를 직접 조회해 확인
-- **사진 10장**: 2026-12-12 16:46~17:12 생성, PIL 후처리(720×405 WebP), 파일 메타데이터에 제3자 저작자·스톡 ID 없음. SHA-256은 2-2 표와 같음
+- **사진 10장**: 2026-12-12 16:47~17:12 생성, PIL 후처리(720×405 WebP), 파일 메타데이터에 제3자 저작자·스톡 ID 없음. SHA-256은 2-2 표와 같음. 프롬프트 원문은 생성 당시 실행 기록에서 옮겨 2-2에 수록(모델명·이용 조건 URL은 생성 CLI가 노출하지 않아 미확인으로 남김)
 - **법령 텍스트**: law.go.kr 현행 조문(2026-12-08 시행본)과 대조해 인용 조문·주체·제목 확인 — 산업안전보건법 제111조(제공: 양도·제공하는 자), 제114조(게시 및 교육: 취급하는 사업주) 원문 대조 완료
-- **PPTX**: 수정된 `js/edu-svg.js`로 정기교육(근로자) 제8교시를 다시 생성해 9번째 슬라이드(7/15)에 1600×640 PNG로 삽입된 것을 확인(`deliverables/edu-symbols-2026-12-12/pptx_slide09_20261212-sym2.png`, `pptx_embedded_ghs_20261212-sym2.png`)
+- **PPTX**: 수정된 `js/edu-svg.js`로 정기교육(근로자) 제8교시를 다시 생성해 9번째 슬라이드(7/15)에 1600×640 PNG로 삽입된 것을 확인 — 증거물은 저장소 `docs/qa-evidence-2026-12-12/`에 함께 커밋(`pptx_slide09_20261212-sym2.png`, `pptx_embedded_ghs_20261212-sym2.png`)
