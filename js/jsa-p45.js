@@ -1789,6 +1789,14 @@
     return { status: st, by: by, at: at, saved: !!(cur && cur.id) };
   }
 
+  /* 인쇄·PDF(js/jsa-pdf.js)가 승인 상태 띠를 넣을 수 있도록 공개한다 */
+  P45.stampInfo = function () {
+    var info = currentStatusInfo();
+    var s = STATUS[info.status] || STATUS.draft;
+    var label = info.saved ? s.label : (info.status === 'draft' ? '미승인 초안' : s.label);
+    return { label: label, by: info.by || '', at: info.at || '' };
+  };
+
   function stampHtml() {
     var info = currentStatusInfo();
     var s = STATUS[info.status] || STATUS.draft;

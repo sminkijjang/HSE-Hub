@@ -85,6 +85,9 @@ tailwind.config = {
 
   /* ---------- 출력 잠금(검토 완료 전) : 클릭은 살려 두고 안내를 띄운다 ---------- */
   #btnXlsx.is-locked, #btnPdf.is-locked { opacity:.5; cursor:not-allowed; }
+  #btnXlsx[aria-busy="true"], #btnPdf[aria-busy="true"] { opacity:.65; cursor:progress; }
+  #btnXlsx[aria-busy="true"] svg, #btnPdf[aria-busy="true"] svg { animation: outSpin 1s linear infinite; }
+  @keyframes outSpin { to { transform: rotate(360deg); } }
   .review-gate { border-color:#FCD34D; background:#FFFBEB; transition:box-shadow .2s, border-color .2s, background .2s; }
   .review-gate.is-on { border-color:#6EE7B7; background:#ECFDF5; }
   .review-gate.review-flash { animation: reviewFlash 1.8s ease; }
@@ -451,6 +454,33 @@ tailwind.config = {
             </button>
           </div>
         </div>
+        <!-- 출력 진행 안내 · 결과 전달 패널 (PDF/Excel) -->
+        <div id="outStatus" role="status" aria-live="polite" class="hidden"></div>
+        <div id="outPanel" class="hidden mt-2.5 rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0">
+              <p id="outTitle" class="text-[12.5px] font-bold text-navy-900">PDF 준비 완료</p>
+              <p id="outMeta" class="text-[11px] text-slate-500 break-all"></p>
+            </div>
+            <button id="outClose" type="button" class="shrink-0 text-[11.5px] font-bold text-slate-500 hover:text-slate-700">닫기</button>
+          </div>
+          <div class="mt-2 flex flex-wrap gap-1.5">
+            <button id="outShare" type="button" class="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-[12px] shadow-sm transition active:scale-95">
+              📤 공유 · 파일에 저장
+            </button>
+            <button id="outSave" type="button" class="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 font-bold text-[12px] transition active:scale-95">
+              ⬇ 다운로드
+            </button>
+            <button id="outOpen" type="button" class="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 font-bold text-[12px] transition active:scale-95">
+              👁 새 탭에서 보기
+            </button>
+            <button id="outPrint" type="button" class="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 font-bold text-[12px] transition active:scale-95">
+              🖨 인쇄 창 열기
+            </button>
+          </div>
+          <p id="outHint" class="mt-2 text-[10.5px] leading-relaxed text-slate-500"></p>
+        </div>
+
         <!-- 검토 완료 게이트 — 3번 섹션까지 올라가지 않고 여기서 바로 체크 -->
         <label id="reviewBox4" for="chkReviewed2" class="review-gate flex items-start gap-2.5 rounded-xl border p-2.5 mb-2.5 cursor-pointer">
           <input id="chkReviewed2" type="checkbox" class="mt-0.5 w-4 h-4 accent-amber-600">
@@ -461,7 +491,7 @@ tailwind.config = {
           </span>
         </label>
         <p class="text-[11px] text-slate-500 mb-1">A4 세로 · 12열(A~L) 회사 표준 양식 · 분석표 4열 고정(점수 열 없음) · 페이지마다 제목 반복</p>
-        <p class="text-[11px] text-slate-500 mb-2.5">📱 아이폰·안드로이드는 인쇄 화면이 열리면 <b>공유 → 파일에 저장</b>(또는 「PDF로 저장」)을 골라 PDF로 보관하세요.</p>
+        <p class="text-[11px] text-slate-500 mb-2.5">📱 「PDF / 인쇄」를 누르면 <b>PDF 파일을 직접 만들어</b> 공유(파일에 저장)·다운로드로 넘겨 줍니다. 인쇄 창이 필요하면 결과 패널의 「인쇄 창 열기」를 누르세요.</p>
         <label class="inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-slate-600 mb-2.5 cursor-pointer">
           <input id="chkEvidence" type="checkbox" checked class="w-3.5 h-3.5 accent-amber-600">
           근거(사진 파일명) 표시 — 끄면 작업 내용에 근거 줄이 빠집니다
@@ -681,7 +711,8 @@ tailwind.config = {
 
 <script src="js/byok.js?v=20261211-byok-b"></script>
 <script src="js/doc-extract.js?v=20261211-photodoc-a"></script>
-<script src="js/jsa.js?v=20261211-photodoc-a"></script>
+<script src="js/jsa-pdf.js?v=20261212-pdfprint-a"></script>
+<script src="js/jsa.js?v=20261212-pdfprint-a"></script>
 <script src="js/jsa-p45.js?v=20261212-p45h"></script>
 </body>
 </html>
