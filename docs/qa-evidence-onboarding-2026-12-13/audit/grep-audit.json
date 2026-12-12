@@ -1,6 +1,22 @@
 {
  "generated_at": "2026-12-13",
- "scope": "data/edu/common.json hire8.modules[0] · js/edu-svg.js onb-* · PPTX 17장+노트 · 문서 3종",
+ "rev": "rev.5",
+ "scope": [
+  "data/edu/common.json hire8.modules[0] 15장",
+  "js/edu-svg.js onb-* 3종",
+  "assets/edu/svg/onb-*.svg 3장",
+  "PPTX 17장 본문+노트",
+  "문서 3종(조문·표현만)"
+ ],
+ "excluded_scope": [
+  "git 이력·커밋 메시지·PR 본문 (저장소 파일 아님)",
+  "docs/qa-evidence-onboarding-2026-12-13/ 아래 증거 원자료·감사 스크립트",
+  "data/edu/common.json 의 hire8.modules[0] 밖 과정·모듈 (변경 없음은 semantic_diff.py로 증명)",
+  "js/edu-svg.js 의 onb-* 외 공용 도해 (참고 집계만)",
+  "node_modules·downloads·tmp·attachments·browser (빌드·임시 산출물)",
+  "문서 그룹의 '멈춤' 단어 집계 (감사 결과를 인용하는 자기참조 방지)",
+  "마크다운 강조(**·`) 제거 후 검사, 코드블록 안의 명령·경로는 조문 검사에서 제외"
+ ],
  "groups": [
   {
    "source": "json(제1교시 15장)",
@@ -21,8 +37,8 @@
    "unexpected_citations": []
   },
   {
-   "source": "svg(onb 도해 3종)",
-   "texts": 3,
+   "source": "svg(onb 도해 3종 + SVG 원본 3장)",
+   "texts": 6,
    "counted": true,
    "old_expr_hits": [],
    "bare_meomchum": 1,
@@ -57,7 +73,7 @@
    "unexpected_citations": []
   },
   {
-   "source": "docs(보고서·미디어·후보문서) — 집계 제외",
+   "source": "docs(보고서·미디어·후보문서) — 단어 집계 제외",
    "texts": 3,
    "counted": false,
    "old_expr_hits": [],
@@ -67,26 +83,43 @@
   }
  ],
  "checks": {
-  "ai_label_json_image_captions": {
-   "total": 3,
-   "with_ai_label": 3,
+  "caption_total_image_slides": 3,
+  "caption_with_own_diagram_label": {
+   "count": 3,
    "slides": {
-    "slide4": "입사 첫날 안전보건교육 — 교육 내용을 현장 위험·표지와 연결해 설명 (교육용 이미지 · AI 생성)",
-    "slide7": "비상정지 확인 — 맨손 (교육용 이미지 · AI 생성)",
-    "slide12": "안전모·보안경·안전장갑·안전화 — 이 교시에서 다루는 보호구 4종 (교육용 이미지 · AI 생성)"
+    "slide4": "입사 첫날 안전보건교육 — 교육 내용을 현장 위험·표지와 연결해 설명 (자체 제작 도해)",
+    "slide7": "비상정지 확인 — 방호장치 밖에서 맨손 (자체 제작 도해)",
+    "slide12": "안전모·안전화·보안경·안전장갑 — 이 교시에서 다루는 보호구 4종 (자체 제작 도해)"
    }
   },
-  "ai_label_pptx_occurrences": 4,
+  "caption_with_ai_label": {
+   "count": 0,
+   "slides": []
+  },
+  "pptx_own_diagram_mentions": 4,
+  "pptx_ai_label_mentions": 0,
+  "reviewer_pc_meta": "미지정 — 시범 교안 검토 후 확정",
+  "reviewer_last_meta": "미지정 — 시범 교안 검토 후 확정",
+  "reviewer_ok": true,
   "law_effective_2026_12_08": 2,
   "rule_amended_2026_12_02": 3,
   "case1_source_cbs": 3,
   "case2_source_kh": 6,
   "laws_go_kr": 2
  },
+ "placeholders": {
+  "json": [],
+  "svg": [],
+  "pptx": [],
+  "docs": []
+ },
+ "placeholder_total": 0,
  "old_expr_total": 0,
+ "unexpected_citation_total": 0,
  "outside_lesson_svg": {
   "sequences": {},
-  "bare": 4
+  "bare_meomchum": 4,
+  "note": "이 교시 밖 공용 도해(다른 교시용) 참고 집계 — 판정에 쓰지 않음"
  },
- "unexpected_citation_total": 0
+ "pass": true
 }

@@ -9,9 +9,9 @@
    "slide": 1,
    "kind": "orient",
    "docOverflow": 0,
-   "slideOverflow": false,
-   "captionVisible": false,
-   "captionClipPx": 0,
+   "slideOverflow": 0,
+   "slideVerticalOverflow": 0,
+   "caps": [],
    "metaBoxes": 1
   },
   {
@@ -19,9 +19,9 @@
    "slide": 2,
    "kind": "law",
    "docOverflow": 0,
-   "slideOverflow": false,
-   "captionVisible": false,
-   "captionClipPx": 0,
+   "slideOverflow": 0,
+   "slideVerticalOverflow": 0,
+   "caps": [],
    "metaBoxes": 0
   },
   {
@@ -29,9 +29,9 @@
    "slide": 3,
    "kind": "tech",
    "docOverflow": 0,
-   "slideOverflow": false,
-   "captionVisible": false,
-   "captionClipPx": 0,
+   "slideOverflow": 0,
+   "slideVerticalOverflow": 0,
+   "caps": [],
    "metaBoxes": 0
   },
   {
@@ -39,9 +39,17 @@
    "slide": 4,
    "kind": "scene",
    "docOverflow": 0,
-   "slideOverflow": false,
-   "captionVisible": false,
-   "captionClipPx": 0,
+   "slideOverflow": 0,
+   "slideVerticalOverflow": 0,
+   "caps": [
+    {
+     "text": "입사 첫날 안전보건교육 — 교육 내용을 현장 위험·표지와 연결해 설명 (자체 제작 도해)",
+     "ch": 34,
+     "sh": 34,
+     "bottomInside": 0,
+     "clipped": false
+    }
+   ],
    "metaBoxes": 0
   },
   {
@@ -49,9 +57,9 @@
    "slide": 5,
    "kind": "mech2",
    "docOverflow": 0,
-   "slideOverflow": false,
-   "captionVisible": false,
-   "captionClipPx": 0,
+   "slideOverflow": 0,
+   "slideVerticalOverflow": 0,
+   "caps": [],
    "metaBoxes": 0
   },
   {
@@ -59,9 +67,9 @@
    "slide": 6,
    "kind": "diagram",
    "docOverflow": 0,
-   "slideOverflow": false,
-   "captionVisible": false,
-   "captionClipPx": 0,
+   "slideOverflow": 0,
+   "slideVerticalOverflow": 0,
+   "caps": [],
    "metaBoxes": 0
   },
   {
@@ -69,9 +77,17 @@
    "slide": 7,
    "kind": "pre",
    "docOverflow": 0,
-   "slideOverflow": false,
-   "captionVisible": false,
-   "captionClipPx": 0,
+   "slideOverflow": 0,
+   "slideVerticalOverflow": 0,
+   "caps": [
+    {
+     "text": "비상정지 확인 — 방호장치 밖에서 맨손 (자체 제작 도해)",
+     "ch": 34,
+     "sh": 34,
+     "bottomInside": 0,
+     "clipped": false
+    }
+   ],
    "metaBoxes": 0
   },
   {
@@ -79,9 +95,9 @@
    "slide": 8,
    "kind": "during",
    "docOverflow": 0,
-   "slideOverflow": false,
-   "captionVisible": false,
-   "captionClipPx": 0,
+   "slideOverflow": 0,
+   "slideVerticalOverflow": 0,
+   "caps": [],
    "metaBoxes": 0
   },
   {
@@ -89,9 +105,9 @@
    "slide": 9,
    "kind": "after",
    "docOverflow": 0,
-   "slideOverflow": false,
-   "captionVisible": false,
-   "captionClipPx": 0,
+   "slideOverflow": 0,
+   "slideVerticalOverflow": 0,
+   "caps": [],
    "metaBoxes": 0
   },
   {
@@ -99,9 +115,9 @@
    "slide": 10,
    "kind": "practice",
    "docOverflow": 0,
-   "slideOverflow": false,
-   "captionVisible": false,
-   "captionClipPx": 0,
+   "slideOverflow": 0,
+   "slideVerticalOverflow": 0,
+   "caps": [],
    "metaBoxes": 0
   },
   {
@@ -109,9 +125,9 @@
    "slide": 11,
    "kind": "diagram",
    "docOverflow": 0,
-   "slideOverflow": false,
-   "captionVisible": false,
-   "captionClipPx": 0,
+   "slideOverflow": 0,
+   "slideVerticalOverflow": 0,
+   "caps": [],
    "metaBoxes": 0
   },
   {
@@ -119,9 +135,17 @@
    "slide": 12,
    "kind": "ppe",
    "docOverflow": 0,
-   "slideOverflow": false,
-   "captionVisible": false,
-   "captionClipPx": 0,
+   "slideOverflow": 0,
+   "slideVerticalOverflow": 0,
+   "caps": [
+    {
+     "text": "안전모·안전화·보안경·안전장갑 — 이 교시에서 다루는 보호구 4종 (자체 제작 도해)",
+     "ch": 34,
+     "sh": 34,
+     "bottomInside": 0,
+     "clipped": false
+    }
+   ],
    "metaBoxes": 0
   },
   {
@@ -129,9 +153,9 @@
    "slide": 13,
    "kind": "case1",
    "docOverflow": 0,
-   "slideOverflow": false,
-   "captionVisible": false,
-   "captionClipPx": 0,
+   "slideOverflow": 0,
+   "slideVerticalOverflow": 0,
+   "caps": [],
    "metaBoxes": 0
   },
   {
@@ -139,9 +163,9 @@
    "slide": 14,
    "kind": "case2",
    "docOverflow": 0,
-   "slideOverflow": false,
-   "captionVisible": false,
-   "captionClipPx": 0,
+   "slideOverflow": 0,
+   "slideVerticalOverflow": 0,
+   "caps": [],
    "metaBoxes": 0
   },
   {
@@ -149,9 +173,9 @@
    "slide": 15,
    "kind": "quiz",
    "docOverflow": 0,
-   "slideOverflow": false,
-   "captionVisible": false,
-   "captionClipPx": 0,
+   "slideOverflow": 0,
+   "slideVerticalOverflow": 0,
+   "caps": [],
    "metaBoxes": 1
   },
   {
@@ -163,9 +187,9 @@
    "slide": 1,
    "kind": "orient",
    "docOverflow": 0,
-   "slideOverflow": false,
-   "captionVisible": false,
-   "captionClipPx": 0,
+   "slideOverflow": 0,
+   "slideVerticalOverflow": 0,
+   "caps": [],
    "metaBoxes": 1
   },
   {
@@ -173,9 +197,9 @@
    "slide": 2,
    "kind": "law",
    "docOverflow": 0,
-   "slideOverflow": false,
-   "captionVisible": false,
-   "captionClipPx": 0,
+   "slideOverflow": 0,
+   "slideVerticalOverflow": 0,
+   "caps": [],
    "metaBoxes": 0
   },
   {
@@ -183,9 +207,9 @@
    "slide": 3,
    "kind": "tech",
    "docOverflow": 0,
-   "slideOverflow": false,
-   "captionVisible": false,
-   "captionClipPx": 0,
+   "slideOverflow": 0,
+   "slideVerticalOverflow": 0,
+   "caps": [],
    "metaBoxes": 0
   },
   {
@@ -193,9 +217,17 @@
    "slide": 4,
    "kind": "scene",
    "docOverflow": 0,
-   "slideOverflow": false,
-   "captionVisible": false,
-   "captionClipPx": 0,
+   "slideOverflow": 0,
+   "slideVerticalOverflow": 0,
+   "caps": [
+    {
+     "text": "입사 첫날 안전보건교육 — 교육 내용을 현장 위험·표지와 연결해 설명 (자체 제작 도해)",
+     "ch": 34,
+     "sh": 34,
+     "bottomInside": 0,
+     "clipped": false
+    }
+   ],
    "metaBoxes": 0
   },
   {
@@ -203,9 +235,9 @@
    "slide": 5,
    "kind": "mech2",
    "docOverflow": 0,
-   "slideOverflow": false,
-   "captionVisible": false,
-   "captionClipPx": 0,
+   "slideOverflow": 0,
+   "slideVerticalOverflow": 0,
+   "caps": [],
    "metaBoxes": 0
   },
   {
@@ -213,9 +245,9 @@
    "slide": 6,
    "kind": "diagram",
    "docOverflow": 0,
-   "slideOverflow": false,
-   "captionVisible": false,
-   "captionClipPx": 0,
+   "slideOverflow": 0,
+   "slideVerticalOverflow": 0,
+   "caps": [],
    "metaBoxes": 0
   },
   {
@@ -223,9 +255,17 @@
    "slide": 7,
    "kind": "pre",
    "docOverflow": 0,
-   "slideOverflow": false,
-   "captionVisible": false,
-   "captionClipPx": 0,
+   "slideOverflow": 0,
+   "slideVerticalOverflow": 0,
+   "caps": [
+    {
+     "text": "비상정지 확인 — 방호장치 밖에서 맨손 (자체 제작 도해)",
+     "ch": 34,
+     "sh": 34,
+     "bottomInside": 0,
+     "clipped": false
+    }
+   ],
    "metaBoxes": 0
   },
   {
@@ -233,9 +273,9 @@
    "slide": 8,
    "kind": "during",
    "docOverflow": 0,
-   "slideOverflow": false,
-   "captionVisible": false,
-   "captionClipPx": 0,
+   "slideOverflow": 0,
+   "slideVerticalOverflow": 0,
+   "caps": [],
    "metaBoxes": 0
   },
   {
@@ -243,9 +283,9 @@
    "slide": 9,
    "kind": "after",
    "docOverflow": 0,
-   "slideOverflow": false,
-   "captionVisible": false,
-   "captionClipPx": 0,
+   "slideOverflow": 0,
+   "slideVerticalOverflow": 0,
+   "caps": [],
    "metaBoxes": 0
   },
   {
@@ -253,9 +293,9 @@
    "slide": 10,
    "kind": "practice",
    "docOverflow": 0,
-   "slideOverflow": false,
-   "captionVisible": false,
-   "captionClipPx": 0,
+   "slideOverflow": 0,
+   "slideVerticalOverflow": 0,
+   "caps": [],
    "metaBoxes": 0
   },
   {
@@ -263,9 +303,9 @@
    "slide": 11,
    "kind": "diagram",
    "docOverflow": 0,
-   "slideOverflow": false,
-   "captionVisible": false,
-   "captionClipPx": 0,
+   "slideOverflow": 0,
+   "slideVerticalOverflow": 0,
+   "caps": [],
    "metaBoxes": 0
   },
   {
@@ -273,9 +313,17 @@
    "slide": 12,
    "kind": "ppe",
    "docOverflow": 0,
-   "slideOverflow": false,
-   "captionVisible": false,
-   "captionClipPx": 0,
+   "slideOverflow": 0,
+   "slideVerticalOverflow": 0,
+   "caps": [
+    {
+     "text": "안전모·안전화·보안경·안전장갑 — 이 교시에서 다루는 보호구 4종 (자체 제작 도해)",
+     "ch": 34,
+     "sh": 34,
+     "bottomInside": 0,
+     "clipped": false
+    }
+   ],
    "metaBoxes": 0
   },
   {
@@ -283,9 +331,9 @@
    "slide": 13,
    "kind": "case1",
    "docOverflow": 0,
-   "slideOverflow": false,
-   "captionVisible": false,
-   "captionClipPx": 0,
+   "slideOverflow": 0,
+   "slideVerticalOverflow": 0,
+   "caps": [],
    "metaBoxes": 0
   },
   {
@@ -293,9 +341,9 @@
    "slide": 14,
    "kind": "case2",
    "docOverflow": 0,
-   "slideOverflow": false,
-   "captionVisible": false,
-   "captionClipPx": 0,
+   "slideOverflow": 0,
+   "slideVerticalOverflow": 0,
+   "caps": [],
    "metaBoxes": 0
   },
   {
@@ -303,9 +351,9 @@
    "slide": 15,
    "kind": "quiz",
    "docOverflow": 0,
-   "slideOverflow": false,
-   "captionVisible": false,
-   "captionClipPx": 0,
+   "slideOverflow": 0,
+   "slideVerticalOverflow": 0,
+   "caps": [],
    "metaBoxes": 1
   },
   {

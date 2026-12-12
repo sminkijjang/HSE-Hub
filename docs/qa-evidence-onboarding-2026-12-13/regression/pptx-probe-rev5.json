@@ -1,0 +1,482 @@
+{
+ "generated_at": "2026-12-13",
+ "rev": "rev.5",
+ "lessons": [
+  {
+   "course": "regular-worker",
+   "lesson": 8,
+   "tag": "regular-worker_8",
+   "slides": 17,
+   "ellipsis": [],
+   "out_of_bounds": [],
+   "slides_without_notes": [],
+   "text_boxes_tight": [],
+   "images": [
+    {
+     "slide": 1,
+     "px": [
+      1400,
+      954
+     ],
+     "img_ar": 1.4675,
+     "ext_ar": 1.7778,
+     "ratio_diff_pct": 21.14
+    },
+    {
+     "slide": 6,
+     "px": [
+      1400,
+      788
+     ],
+     "img_ar": 1.7766,
+     "ext_ar": 1.7778,
+     "ratio_diff_pct": 0.06
+    },
+    {
+     "slide": 9,
+     "px": [
+      1600,
+      640
+     ],
+     "img_ar": 2.5,
+     "ext_ar": 2.5,
+     "ratio_diff_pct": 0.0
+    },
+    {
+     "slide": 10,
+     "px": [
+      1600,
+      640
+     ],
+     "img_ar": 2.5,
+     "ext_ar": 2.5,
+     "ratio_diff_pct": 0.0
+    },
+    {
+     "slide": 11,
+     "px": [
+      1600,
+      640
+     ],
+     "img_ar": 2.5,
+     "ext_ar": 2.5,
+     "ratio_diff_pct": 0.0
+    },
+    {
+     "slide": 12,
+     "px": [
+      1600,
+      640
+     ],
+     "img_ar": 2.5,
+     "ext_ar": 2.5,
+     "ratio_diff_pct": 0.0
+    },
+    {
+     "slide": 13,
+     "px": [
+      1200,
+      675
+     ],
+     "img_ar": 1.7778,
+     "ext_ar": 1.7778,
+     "ratio_diff_pct": 0.0
+    },
+    {
+     "slide": 14,
+     "px": [
+      1600,
+      640
+     ],
+     "img_ar": 2.5,
+     "ext_ar": 2.5,
+     "ratio_diff_pct": 0.0
+    },
+    {
+     "slide": 15,
+     "px": [
+      1600,
+      640
+     ],
+     "img_ar": 2.5,
+     "ext_ar": 2.5,
+     "ratio_diff_pct": 0.0
+    },
+    {
+     "slide": 16,
+     "px": [
+      1600,
+      640
+     ],
+     "img_ar": 2.5,
+     "ext_ar": 2.5,
+     "ratio_diff_pct": 0.0
+    }
+   ],
+   "max_ratio_diff_pct": 21.14
+  },
+  {
+   "course": "cert-law1",
+   "lesson": 4,
+   "tag": "cert-law1_4",
+   "slides": 17,
+   "ellipsis": [],
+   "out_of_bounds": [],
+   "slides_without_notes": [],
+   "text_boxes_tight": [],
+   "images": [
+    {
+     "slide": 1,
+     "px": [
+      1400,
+      954
+     ],
+     "img_ar": 1.4675,
+     "ext_ar": 1.7778,
+     "ratio_diff_pct": 21.14
+    },
+    {
+     "slide": 6,
+     "px": [
+      1400,
+      788
+     ],
+     "img_ar": 1.7766,
+     "ext_ar": 1.7778,
+     "ratio_diff_pct": 0.06
+    }
+   ],
+   "max_ratio_diff_pct": 21.14
+  },
+  {
+   "course": "crane",
+   "lesson": 9,
+   "tag": "crane9",
+   "slides": 17,
+   "ellipsis": [],
+   "out_of_bounds": [],
+   "slides_without_notes": [],
+   "text_boxes_tight": [],
+   "images": [
+    {
+     "slide": 1,
+     "px": [
+      1400,
+      788
+     ],
+     "img_ar": 1.7766,
+     "ext_ar": 1.7778,
+     "ratio_diff_pct": 0.06
+    },
+    {
+     "slide": 6,
+     "px": [
+      1400,
+      788
+     ],
+     "img_ar": 1.7766,
+     "ext_ar": 1.7778,
+     "ratio_diff_pct": 0.06
+    },
+    {
+     "slide": 9,
+     "px": [
+      1600,
+      640
+     ],
+     "img_ar": 2.5,
+     "ext_ar": 2.5,
+     "ratio_diff_pct": 0.0
+    },
+    {
+     "slide": 10,
+     "px": [
+      1600,
+      640
+     ],
+     "img_ar": 2.5,
+     "ext_ar": 2.5,
+     "ratio_diff_pct": 0.0
+    },
+    {
+     "slide": 11,
+     "px": [
+      1600,
+      640
+     ],
+     "img_ar": 2.5,
+     "ext_ar": 2.5,
+     "ratio_diff_pct": 0.0
+    },
+    {
+     "slide": 12,
+     "px": [
+      1600,
+      640
+     ],
+     "img_ar": 2.5,
+     "ext_ar": 2.5,
+     "ratio_diff_pct": 0.0
+    },
+    {
+     "slide": 13,
+     "px": [
+      1200,
+      675
+     ],
+     "img_ar": 1.7778,
+     "ext_ar": 1.7778,
+     "ratio_diff_pct": 0.0
+    },
+    {
+     "slide": 14,
+     "px": [
+      1600,
+      640
+     ],
+     "img_ar": 2.5,
+     "ext_ar": 2.5,
+     "ratio_diff_pct": 0.0
+    },
+    {
+     "slide": 15,
+     "px": [
+      1600,
+      640
+     ],
+     "img_ar": 2.5,
+     "ext_ar": 2.5,
+     "ratio_diff_pct": 0.0
+    },
+    {
+     "slide": 16,
+     "px": [
+      1200,
+      675
+     ],
+     "img_ar": 1.7778,
+     "ext_ar": 1.7778,
+     "ratio_diff_pct": 0.0
+    }
+   ],
+   "max_ratio_diff_pct": 0.06
+  },
+  {
+   "course": "crane",
+   "lesson": 1,
+   "tag": "crane_1",
+   "slides": 17,
+   "ellipsis": [],
+   "out_of_bounds": [],
+   "slides_without_notes": [],
+   "text_boxes_tight": [],
+   "images": [
+    {
+     "slide": 1,
+     "px": [
+      2800,
+      1576
+     ],
+     "img_ar": 1.7766,
+     "ext_ar": 1.7778,
+     "ratio_diff_pct": 0.06
+    },
+    {
+     "slide": 6,
+     "px": [
+      2800,
+      1576
+     ],
+     "img_ar": 1.7766,
+     "ext_ar": 1.7778,
+     "ratio_diff_pct": 0.06
+    },
+    {
+     "slide": 8,
+     "px": [
+      1600,
+      540
+     ],
+     "img_ar": 2.963,
+     "ext_ar": 2.963,
+     "ratio_diff_pct": 0.0
+    },
+    {
+     "slide": 9,
+     "px": [
+      2400,
+      1350
+     ],
+     "img_ar": 1.7778,
+     "ext_ar": 1.7778,
+     "ratio_diff_pct": 0.0
+    },
+    {
+     "slide": 10,
+     "px": [
+      1600,
+      640
+     ],
+     "img_ar": 2.5,
+     "ext_ar": 2.5,
+     "ratio_diff_pct": 0.0
+    },
+    {
+     "slide": 11,
+     "px": [
+      1600,
+      640
+     ],
+     "img_ar": 2.5,
+     "ext_ar": 2.5,
+     "ratio_diff_pct": 0.0
+    },
+    {
+     "slide": 12,
+     "px": [
+      1600,
+      660
+     ],
+     "img_ar": 2.4242,
+     "ext_ar": 2.4242,
+     "ratio_diff_pct": 0.0
+    },
+    {
+     "slide": 13,
+     "px": [
+      1600,
+      720
+     ],
+     "img_ar": 2.2222,
+     "ext_ar": 2.2222,
+     "ratio_diff_pct": 0.0
+    },
+    {
+     "slide": 14,
+     "px": [
+      2400,
+      1350
+     ],
+     "img_ar": 1.7778,
+     "ext_ar": 1.7778,
+     "ratio_diff_pct": 0.0
+    }
+   ],
+   "max_ratio_diff_pct": 0.06
+  },
+  {
+   "course": "pro-risk",
+   "lesson": 1,
+   "tag": "pro-risk_1",
+   "slides": 17,
+   "ellipsis": [],
+   "out_of_bounds": [],
+   "slides_without_notes": [],
+   "text_boxes_tight": [],
+   "images": [
+    {
+     "slide": 1,
+     "px": [
+      1400,
+      954
+     ],
+     "img_ar": 1.4675,
+     "ext_ar": 1.7778,
+     "ratio_diff_pct": 21.14
+    },
+    {
+     "slide": 6,
+     "px": [
+      1400,
+      788
+     ],
+     "img_ar": 1.7766,
+     "ext_ar": 1.7778,
+     "ratio_diff_pct": 0.06
+    },
+    {
+     "slide": 9,
+     "px": [
+      1600,
+      680
+     ],
+     "img_ar": 2.3529,
+     "ext_ar": 2.3529,
+     "ratio_diff_pct": 0.0
+    },
+    {
+     "slide": 10,
+     "px": [
+      1600,
+      680
+     ],
+     "img_ar": 2.3529,
+     "ext_ar": 2.3529,
+     "ratio_diff_pct": 0.0
+    },
+    {
+     "slide": 11,
+     "px": [
+      1600,
+      640
+     ],
+     "img_ar": 2.5,
+     "ext_ar": 2.5,
+     "ratio_diff_pct": 0.0
+    },
+    {
+     "slide": 12,
+     "px": [
+      1600,
+      640
+     ],
+     "img_ar": 2.5,
+     "ext_ar": 2.5,
+     "ratio_diff_pct": 0.0
+    },
+    {
+     "slide": 13,
+     "px": [
+      1200,
+      675
+     ],
+     "img_ar": 1.7778,
+     "ext_ar": 1.7778,
+     "ratio_diff_pct": 0.0
+    },
+    {
+     "slide": 14,
+     "px": [
+      1600,
+      640
+     ],
+     "img_ar": 2.5,
+     "ext_ar": 2.5,
+     "ratio_diff_pct": 0.0
+    },
+    {
+     "slide": 15,
+     "px": [
+      1600,
+      640
+     ],
+     "img_ar": 2.5,
+     "ext_ar": 2.5,
+     "ratio_diff_pct": 0.0
+    },
+    {
+     "slide": 16,
+     "px": [
+      1200,
+      675
+     ],
+     "img_ar": 1.7778,
+     "ext_ar": 1.7778,
+     "ratio_diff_pct": 0.0
+    }
+   ],
+   "max_ratio_diff_pct": 21.14
+  }
+ ],
+ "errors": []
+}
