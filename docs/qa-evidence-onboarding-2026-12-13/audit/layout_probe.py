@@ -121,7 +121,7 @@ def main():
     cont = [r for r in rows if r['containerClip']]
     ovl = [r for r in rows if r['overlaps']]
     summary = {
-        'measured_at': '2026-12-13', 'rev': 'rev.6',
+        'measured_at': '2026-12-13', 'rev': 'rev.7',
         'method': 'Playwright chromium, /edu.html#/learn/{course}/{lesson}, EDU.jumpSlide, CSS 애니메이션 정지 후 측정',
         'definition': {
             'horizontalOverflowPx': 'max(documentElement.scrollWidth-clientWidth, #slideInner.scrollWidth-clientWidth)',
