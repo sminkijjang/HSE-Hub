@@ -1,0 +1,143 @@
+{
+  "version": "1.0.0",
+  "updated": "2026-12-12",
+  "title": "위험성평가 아카데미 — 과정·모듈 카탈로그",
+  "legal_basis_date": "2026-12-12",
+  "law_effective": {
+    "osh": "2026-06-01",
+    "rule": "2026-06-01",
+    "notice": "2026-11-04",
+    "decree": "2026-12-07"
+  },
+  "hours_policy": {
+    "label_all": "22시간 30분",
+    "label_basic_track": "15시간 20분",
+    "label_advanced_track": "7시간 10분",
+    "note": "명세서 표의 모듈별 시간 합계(1,350분)를 진실로 삼는다. 기본 트랙 = A+B+D(920분), 전문 트랙 = C(430분). '권장 기본 20시간'이라는 명세서 문구는 표 합계와 맞지 않아 사용하지 않는다."
+  },
+  "notice": "본 과정은 HSE-Hub 자체 교육과정 이수 확인용입니다. 법정 교육기관 위탁 과정이나 정부 공인 자격이 아니며, 회사 공식 이수 증빙은 사내 절차로 발급해야 합니다.",
+  "levels": [
+    {
+      "id": "Basic",
+      "label": "기초",
+      "audience": "전 직원·현장 근로자",
+      "completion": "모듈 퀴즈 통과 + 실습 1건, 100점 환산 70점 이상"
+    },
+    {
+      "id": "Practitioner",
+      "label": "실무",
+      "audience": "관리감독자·반장·생산·정비 담당자",
+      "completion": "모듈 퀴즈 + B 종합 60점 이상, 100점 환산 80점 이상 + 위험요인 발굴·개선대책 최소기준"
+    },
+    {
+      "id": "Advanced",
+      "label": "전문",
+      "audience": "HSE·공정기술·설비기술·전문 평가자",
+      "completion": "모듈 퀴즈 + C 종합 70점 이상, 100점 환산 80점 이상 + 전문 워크시트 2건 + 평가서"
+    }
+  ],
+  "courses": [
+    {
+      "id": "risk-a",
+      "code": "A",
+      "title": "A. 위험성평가 기초 및 법적 제도",
+      "subtitle": "법령과 위험성평가 기본",
+      "level": "Basic",
+      "minutes": 300,
+      "hours_label": "5시간 00분",
+      "audience": "전 직원·현장 근로자·관리감독자",
+      "legal_short": "산안법 제36조 · 시행규칙 제37조~제37조의4 · 고시 제2026-73호",
+      "summary": "위험성평가의 개념과 법적 의무, 실시 시기, 조직과 역할, 요인 분류, 전체 절차를 조문과 사례 중심으로 익힙니다.",
+      "modules": [
+        { "id": "A-01", "no": 1, "title": "위험성평가의 개념과 산업재해 예방 원리", "minutes": 40, "level": ["Basic"], "prerequisites": [], "deliverable": "위험원·위험한 상황·사건·결과 분류 문제 10", "file": "data/risk/modules/a-01.json", "status": "planned" },
+        { "id": "A-02", "no": 2, "title": "산업안전보건법 및 위험성평가 법적 의무", "minutes": 60, "level": ["Basic"], "prerequisites": ["A-01"], "deliverable": "가상 사업장 법규 위반 찾기 12 + 조문 카드", "file": "data/risk/modules/a-02.json", "status": "pilot" },
+        { "id": "A-03", "no": 3, "title": "최초·정기·수시·상시평가", "minutes": 50, "level": ["Basic"], "prerequisites": ["A-02"], "deliverable": "평가 시기 판단 표 12", "file": "data/risk/modules/a-03.json", "status": "planned" },
+        { "id": "A-04", "no": 4, "title": "위험성평가 조직 및 책임과 역할", "minutes": 40, "level": ["Basic"], "prerequisites": ["A-02"], "deliverable": "RACI 표(7업무 × 4역할)", "file": "data/risk/modules/a-04.json", "status": "planned" },
+        { "id": "A-05", "no": 5, "title": "유해·위험요인 분류 및 발굴", "minutes": 60, "level": ["Basic"], "prerequisites": ["A-01"], "deliverable": "12분류 × 요인 발굴(사진 3장, 30개)", "file": "data/risk/modules/a-05.json", "status": "planned" },
+        { "id": "A-06", "no": 6, "title": "위험성평가 전체 절차와 문서관리", "minutes": 50, "level": ["Basic"], "prerequisites": ["A-03", "A-05"], "deliverable": "절차 플로우 + 기록 체크리스트(3년 보존 포함)", "file": "data/risk/modules/a-06.json", "status": "planned" }
+      ]
+    },
+    {
+      "id": "risk-b",
+      "code": "B",
+      "title": "B. 위험성평가 실무기법",
+      "subtitle": "위험성평가 수행기법",
+      "level": "Practitioner",
+      "minutes": 410,
+      "hours_label": "6시간 50분",
+      "audience": "관리감독자·작업반장·생산·정비 담당자",
+      "legal_short": "고시 제2026-73호 제9조~제12조 · 산안법 제36조",
+      "summary": "KRAS와 체크리스트, 빈도·강도법, 3단계 판단법, One Point Sheet, JSA, 평가서 작성과 개선관리를 실제 계산과 워크시트로 익힙니다.",
+      "modules": [
+        { "id": "B-01", "no": 1, "title": "KRAS 및 체크리스트법", "minutes": 60, "level": ["Practitioner"], "prerequisites": ["A-05"], "deliverable": "체크리스트 20항 작성(적합/부적합/해당없음 + 근거)", "file": "data/risk/modules/b-01.json", "status": "planned" },
+        { "id": "B-02", "no": 2, "title": "빈도·강도법 및 위험성 3단계 판단법", "minutes": 70, "level": ["Practitioner"], "prerequisites": ["B-01"], "deliverable": "위험도 계산 10건 + 자체 기준표 설계", "file": "data/risk/modules/b-02.json", "status": "planned" },
+        { "id": "B-03", "no": 3, "title": "핵심요인 기술법과 평가방법 선택", "minutes": 50, "level": ["Practitioner"], "prerequisites": ["B-02"], "deliverable": "기법 선택 8상황(선택 이유 필수)", "file": "data/risk/modules/b-03.json", "status": "planned" },
+        { "id": "B-04", "no": 4, "title": "위험성 감소대책 및 잔여위험", "minutes": 70, "level": ["Practitioner"], "prerequisites": ["B-02"], "deliverable": "대책 위계 판정 12건 + 잔여위험 재평가", "file": "data/risk/modules/b-04.json", "status": "planned" },
+        { "id": "B-05", "no": 5, "title": "JSA 및 작업단계별 위험성평가", "minutes": 90, "level": ["Practitioner"], "prerequisites": ["B-04"], "deliverable": "JSA 1건 작성(jsa.html 연계 제출 가능)", "file": "data/risk/modules/b-05.json", "status": "planned" },
+        { "id": "B-06", "no": 6, "title": "평가서 작성·검토·개선관리", "minutes": 70, "level": ["Practitioner"], "prerequisites": ["B-05"], "deliverable": "평가서 오류 찾기 10유형 + 개선조치 추적표", "file": "data/risk/modules/b-06.json", "status": "planned" }
+      ]
+    },
+    {
+      "id": "risk-c",
+      "code": "C",
+      "title": "C. 전문 분야별 위험성평가",
+      "subtitle": "공정·설비·보건·도급",
+      "level": "Advanced",
+      "minutes": 430,
+      "hours_label": "7시간 10분",
+      "audience": "HSE·공정기술·설비기술·전문 평가자",
+      "legal_short": "산안법 제63조~제66조 · 고시 제2026-73호 제12조",
+      "summary": "PHA·HAZOP, FMEA·What-if, 화학물질 노출, 도급·동시작업, MOC·Bow-tie까지 전문 분석기법을 워크시트로 익힙니다. 전문 검토 권장.",
+      "review_note": "전문 검토 권장 — 공정·설비 데이터와 P&ID를 실제로 확인하지 않은 상태에서 단정하지 않습니다.",
+      "modules": [
+        { "id": "C-01", "no": 1, "title": "공정 위험성평가(PHA, HAZOP)", "minutes": 90, "level": ["Advanced"], "prerequisites": ["B-04"], "deliverable": "HAZOP 워크시트(노드 1, Guide Word 8)", "file": "data/risk/modules/c-01.json", "status": "planned" },
+        { "id": "C-02", "no": 2, "title": "설비 위험성평가(FMEA, What-if)", "minutes": 80, "level": ["Advanced"], "prerequisites": ["B-04"], "deliverable": "FMEA 시트(8설비 중 3)", "file": "data/risk/modules/c-02.json", "status": "planned" },
+        { "id": "C-03", "no": 3, "title": "화학물질 및 산업보건 위험성평가", "minutes": 90, "level": ["Advanced"], "prerequisites": ["A-05"], "deliverable": "노출 시나리오 1건", "file": "data/risk/modules/c-03.json", "status": "planned" },
+        { "id": "C-04", "no": 4, "title": "도급·동시작업·작업허가 위험성평가", "minutes": 80, "level": ["Advanced"], "prerequisites": ["A-02", "B-04"], "deliverable": "동시작업 시나리오 판단 + 작업허가 체크", "file": "data/risk/modules/c-04.json", "status": "planned" },
+        { "id": "C-05", "no": 5, "title": "변경관리·비상상황·중대위험 분석", "minutes": 90, "level": ["Advanced"], "prerequisites": ["C-01", "C-04"], "deliverable": "MOC 검토서 1건 + Bow-tie 1장", "file": "data/risk/modules/c-05.json", "status": "planned" }
+      ]
+    },
+    {
+      "id": "risk-d",
+      "code": "D",
+      "title": "D. 종합 실무 및 역량 검증",
+      "subtitle": "현장 평가 및 실무 검증",
+      "level": "Basic",
+      "minutes": 210,
+      "hours_label": "3시간 30분",
+      "audience": "전 과정 수강자",
+      "legal_short": "산안법 제36조 · 고시 제2026-73호 · 명세서 9장 배점",
+      "summary": "사진·동영상 위험요인 분석, 실제 위험성평가서 작성, 100점 종합시험으로 실무역량을 검증합니다.",
+      "modules": [
+        { "id": "D-01", "no": 1, "title": "현장 사진·동영상 위험요인 분석", "minutes": 60, "level": ["Basic", "Practitioner", "Advanced"], "prerequisites": ["A-05", "B-02"], "deliverable": "사진 3장 분석(요인 5개 이상) + 영상 구간 분석", "file": "data/risk/modules/d-01.json", "status": "planned" },
+        { "id": "D-02", "no": 2, "title": "실제 위험성평가서 작성", "minutes": 90, "level": ["Basic", "Practitioner", "Advanced"], "prerequisites": ["B-06"], "deliverable": "평가서 1부 완성(담당자·기한·잔여위험·검증방법)", "file": "data/risk/modules/d-02.json", "status": "planned" },
+        { "id": "D-03", "no": 3, "title": "종합시험 및 평가서 검증", "minutes": 60, "level": ["Basic", "Practitioner", "Advanced"], "prerequisites": ["전 과정"], "deliverable": "100점 역량평가 + 재교육 판정", "file": "data/risk/modules/d-03.json", "status": "planned" }
+      ]
+    }
+  ],
+  "totals": {
+    "modules": 20,
+    "minutes": 1350,
+    "hours_label": "22시간 30분",
+    "by_course_minutes": { "risk-a": 300, "risk-b": 410, "risk-c": 430, "risk-d": 210 },
+    "basic_track_minutes": 920,
+    "basic_track_label": "15시간 20분",
+    "advanced_track_minutes": 430,
+    "advanced_track_label": "7시간 10분"
+  },
+  "assessment": {
+    "total_points": 100,
+    "weights": [
+      { "item": "법령 및 제도 이해", "points": 15 },
+      { "item": "위험요인 발굴", "points": 20 },
+      { "item": "평가기법 선택", "points": 10 },
+      { "item": "위험성 결정", "points": 15 },
+      { "item": "개선대책 수립", "points": 20 },
+      { "item": "잔여위험 검증", "points": 10 },
+      { "item": "기록·공유 및 근로자 참여", "points": 10 }
+    ],
+    "pass_score": 80,
+    "core_minimum": "위험요인 발굴·개선대책 수립은 별도 최소기준",
+    "retraining": "80점 미만 또는 핵심항목 미달 또는 중대위험 미조치 시 재실습"
+  }
+}

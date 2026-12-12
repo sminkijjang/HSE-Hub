@@ -1,0 +1,283 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://hse-hub.local/schema/risk-module-1.0.json",
+  "title": "HSE-Hub 위험성평가 아카데미 — 표준 모듈 JSON 스키마 v1.0",
+  "description": "모듈 1개 = 파일 1개. 명세서 4장의 10개 항목(교육목표·사전지식·법적 근거·상세 이론·전문용어·현장 사례·시각 자료·실습·시험문제·요약)을 모두 담고, Basic/Practitioner/Advanced 레벨 태그와 법령 기준일·버전을 함께 저장한다. slides[]는 기존 LMS(js/edu.js)의 kind/board/narration 규약을 그대로 따르므로 플레이어·TTS·자막·순차 등장 로직을 수정 없이 재사용한다.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "id",
+    "course",
+    "no",
+    "level",
+    "title",
+    "minutes",
+    "version",
+    "legal_basis_date",
+    "law_effective",
+    "review_status",
+    "objectives",
+    "prerequisites",
+    "legal_refs",
+    "theory",
+    "glossary",
+    "cases",
+    "media",
+    "practice",
+    "quiz",
+    "summary",
+    "slides"
+  ],
+  "additionalProperties": true,
+  "properties": {
+    "schema_version": { "type": "string", "pattern": "^1\\.0$" },
+    "id": { "type": "string", "pattern": "^[A-D]-[0-9]{2}$" },
+    "course": { "type": "string", "enum": ["A", "B", "C", "D"] },
+    "no": { "type": "integer", "minimum": 1 },
+    "level": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "string", "enum": ["Basic", "Practitioner", "Advanced"] }
+    },
+    "title": { "type": "string", "minLength": 4 },
+    "subtitle": { "type": "string" },
+    "minutes": { "type": "integer", "minimum": 20, "maximum": 120 },
+    "hours_claimed": { "type": "number", "minimum": 0 },
+    "version": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$" },
+    "legal_basis_date": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+    "law_effective": {
+      "type": "object",
+      "required": ["osh", "rule", "notice"],
+      "properties": {
+        "osh": { "type": "string" },
+        "rule": { "type": "string" },
+        "notice": { "type": "string" },
+        "decree": { "type": "string" }
+      }
+    },
+    "review_status": { "type": "string", "enum": ["draft", "reviewed", "approved", "retired"] },
+    "reviewed_by": { "type": "string" },
+    "reviewed_at": { "type": "string" },
+    "audience": { "type": "string" },
+    "prerequisite_modules": { "type": "array", "items": { "type": "string" } },
+
+    "objectives": {
+      "type": "array",
+      "minItems": 3,
+      "items": { "type": "string", "minLength": 10 }
+    },
+    "prerequisites": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "string" }
+    },
+
+    "legal_refs": {
+      "type": "array",
+      "minItems": 3,
+      "items": {
+        "type": "object",
+        "required": [
+          "id", "law", "article", "title", "text_full", "plain", "target",
+          "employer_duty", "worker_role", "example", "effective_date", "history", "source_url"
+        ],
+        "properties": {
+          "id": { "type": "string" },
+          "law": { "type": "string", "minLength": 2 },
+          "article": { "type": "string", "minLength": 2 },
+          "item": { "type": "string" },
+          "title": { "type": "string", "minLength": 2 },
+          "law_level": { "type": "string", "enum": ["법률", "시행령", "시행규칙", "고시", "지침", "기타"] },
+          "text_full": { "type": "string", "minLength": 20 },
+          "plain": { "type": "string", "minLength": 20 },
+          "target": { "type": "string", "minLength": 5 },
+          "employer_duty": { "type": "string", "minLength": 10 },
+          "worker_role": { "type": "string", "minLength": 10 },
+          "example": { "type": "string", "minLength": 20 },
+          "effective_date": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+          "content_since": { "type": ["string", "null"] },
+          "history": { "type": "string", "minLength": 10 },
+          "source_url": { "type": "string", "pattern": "^https?://" },
+          "excerpt": { "type": "boolean" }
+        }
+      }
+    },
+
+    "theory": {
+      "type": "array",
+      "minItems": 3,
+      "items": {
+        "type": "object",
+        "required": ["h2", "paras"],
+        "properties": {
+          "h2": { "type": "string", "minLength": 4 },
+          "paras": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 20 } },
+          "table": {
+            "type": "object",
+            "required": ["head", "rows"],
+            "properties": {
+              "head": { "type": "array", "minItems": 2, "items": { "type": "string" } },
+              "rows": { "type": "array", "items": { "type": "array", "items": { "type": "string" } } }
+            }
+          },
+          "callout": {
+            "type": "object",
+            "required": ["type", "text"],
+            "properties": {
+              "type": { "type": "string", "enum": ["law", "tip", "warn"] },
+              "text": { "type": "string", "minLength": 10 }
+            }
+          }
+        }
+      }
+    },
+
+    "glossary": {
+      "type": "array",
+      "minItems": 8,
+      "items": {
+        "type": "object",
+        "required": ["term", "def"],
+        "properties": {
+          "term": { "type": "string" },
+          "en": { "type": "string" },
+          "def": { "type": "string", "minLength": 10 },
+          "example": { "type": "string" }
+        }
+      }
+    },
+
+    "cases": {
+      "type": "array",
+      "minItems": 2,
+      "items": {
+        "type": "object",
+        "required": [
+          "case_type",
+          "situation",
+          "hazard",
+          "hazardous_situation",
+          "consequence",
+          "existing_controls",
+          "risk_decision",
+          "countermeasures",
+          "residual_risk",
+          "refs"
+        ],
+        "properties": {
+          "case_type": { "type": "string", "enum": ["가상(교육용)", "실제 사례", "공개 자료 인용"] },
+          "title": { "type": "string" },
+          "situation": { "type": "string", "minLength": 20 },
+          "hazard": { "type": "string", "minLength": 5 },
+          "hazardous_situation": { "type": "string", "minLength": 10 },
+          "consequence": { "type": "string", "minLength": 10 },
+          "existing_controls": { "type": "string", "minLength": 5 },
+          "risk_decision": { "type": "string", "minLength": 10 },
+          "countermeasures": { "type": "string", "minLength": 20 },
+          "residual_risk": { "type": "string", "minLength": 10 },
+          "refs": { "type": "string", "minLength": 4 }
+        }
+      }
+    },
+
+    "media": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["type", "alt", "caption", "verify_note"],
+        "properties": {
+          "type": { "type": "string", "enum": ["photo", "diagram", "video"] },
+          "src": { "type": "string" },
+          "diagram_key": { "type": "string" },
+          "alt": { "type": "string", "minLength": 5 },
+          "caption": { "type": "string", "minLength": 5 },
+          "timestamp": { "type": ["string", "null"] },
+          "verify_note": { "type": "string", "minLength": 2 },
+          "status": { "type": "string", "enum": ["ready", "planned"] }
+        }
+      }
+    },
+
+    "practice": {
+      "type": "object",
+      "required": ["type", "title", "prompt", "rubric"],
+      "properties": {
+        "type": { "type": "string", "enum": ["select", "short", "table", "worksheet", "photo", "video"] },
+        "title": { "type": "string" },
+        "prompt": { "type": "string", "minLength": 20 },
+        "scenario": { "type": "string" },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["no", "situation", "answer", "refs", "explain"],
+            "properties": {
+              "no": { "type": "integer" },
+              "situation": { "type": "string", "minLength": 10 },
+              "ask": { "type": "string" },
+              "answer": { "type": "string", "enum": ["위반", "적법", "해당 없음"] },
+              "refs": { "type": "array", "items": { "type": "string" } },
+              "explain": { "type": "string", "minLength": 10 }
+            }
+          }
+        },
+        "fields": { "type": "array" },
+        "rubric": { "type": "array", "minItems": 3, "items": { "type": "string" } },
+        "ai_review_focus": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+
+    "quiz": {
+      "type": "array",
+      "minItems": 12,
+      "items": {
+        "type": "object",
+        "required": ["q", "o", "a", "x", "level"],
+        "properties": {
+          "q": { "type": "string", "minLength": 10 },
+          "o": { "type": "array", "minItems": 4, "maxItems": 4, "items": { "type": "string" } },
+          "a": { "type": "integer", "minimum": 0, "maximum": 3 },
+          "x": { "type": "string", "minLength": 20 },
+          "level": { "type": "string", "enum": ["basic", "practitioner", "advanced"] },
+          "refs": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+
+    "summary": {
+      "type": "object",
+      "required": ["key_points", "field_checklist"],
+      "properties": {
+        "key_points": { "type": "array", "minItems": 4, "items": { "type": "string", "minLength": 10 } },
+        "field_checklist": { "type": "array", "minItems": 10, "items": { "type": "string", "minLength": 8 } },
+        "next_modules": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+
+    "slides": {
+      "type": "array",
+      "minItems": 14,
+      "maxItems": 32,
+      "items": {
+        "type": "object",
+        "required": ["no", "kind", "title", "minutes", "board", "narration"],
+        "properties": {
+          "no": { "type": "integer", "minimum": 1 },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "orient", "objectives", "law", "tech", "scene", "mech1", "mech2", "diagram",
+              "pre", "during", "after", "ppe", "case1", "case2", "practice", "checklist", "quiz",
+              "theory", "table", "worksheet", "photo", "video", "summary", "lawcard"
+            ]
+          },
+          "title": { "type": "string", "minLength": 3 },
+          "minutes": { "type": "number", "minimum": 1 },
+          "board": { "type": "object" },
+          "narration": { "type": "string", "minLength": 150 }
+        }
+      }
+    }
+  }
+}
