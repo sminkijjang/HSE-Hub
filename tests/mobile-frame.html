@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>모바일 폭 렌더링 점검 — 위험성평가 아카데미</title>
+<style>
+  body { margin:0; font-family:"Noto Sans KR",system-ui,sans-serif; background:#0F172A; color:#E2E8F0; }
+  header { padding:10px 14px; background:#080D18; border-bottom:1px solid #1E293B; }
+  h1 { font-size:14px; margin:0 0 6px; color:#FCD34D; }
+  .row { display:flex; gap:14px; flex-wrap:wrap; font-size:12px; }
+  .k { color:#94A3B8; }
+  .v { font-weight:800; color:#fff; }
+  .ok { color:#6EE7B7; } .bad { color:#FDA4AF; }
+  table { border-collapse:collapse; font-size:11px; margin-top:6px; }
+  td, th { border:1px solid #1E293B; padding:3px 6px; text-align:left; }
+  #wrap { padding:14px; background:#F1F5F9; min-height:100vh; }
+  iframe { border:6px solid #0F172A; border-radius:18px; background:#fff; display:block; }
+  #log { white-space:pre-wrap; font-size:11px; color:#CBD5E1; margin-top:8px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>모바일 폭 렌더링 점검 — iframe 고정폭 렌더</h1>
+  <div class="row">
+    <span><span class="k">target</span> <span class="v" id="tPath">/risk.html</span></span>
+    <span><span class="k">frame</span> <span class="v" id="tSize">390×844</span></span>
+    <span><span class="k">scrollWidth</span> <span class="v" id="tScroll">-</span></span>
+    <span><span class="k">clientWidth</span> <span class="v" id="tClient">-</span></span>
+    <span><span class="k">가로 넘침</span> <span class="v" id="tOver">-</span></span>
+    <span><span class="k">넘치는 요소</span> <span class="v" id="tWide">-</span></span>
+  </div>
+  <table id="wideTable"><thead><tr><th>요소</th><th>폭</th></tr></thead><tbody></tbody></table>
+  <div id="log"></div>
+</header>
+<div id="wrap"></div>
+<script>
+(function () {
+  var q = new URLSearchParams(location.search);
+  var w = parseInt(q.get('w') || '390', 10);
+  var h = parseInt(q.get('h') || '844', 10);
+  var path = q.get('path') || '/risk.html';
+  document.getElementById('tPath').textContent = path;
+  document.getElementById('tSize').textContent = w + '×' + h;
+  var f = document.createElement('iframe');
+  f.width = w; f.height = h; f.src = path;
+  f.setAttribute('title', 'mobile frame');
+  document.getElementById('wrap').appendChild(f);
+  f.addEventListener('load', function () {
+    try {
+      var d = f.contentDocument, win = f.contentWindow;
+      setTimeout(function () {
+        var de = d.documentElement;
+        var sw = de.scrollWidth, cw = de.clientWidth;
+        document.getElementById('tScroll').textContent = sw;
+        document.getElementById('tClient').textContent = cw;
+        var over = sw - cw;
+        var o = document.getElementById('tOver');
+        o.textContent = over + 'px';
+        o.className = 'v ' + (over <= 1 ? 'ok' : 'bad');
+        var wide = [];
+        Array.prototype.forEach.call(d.querySelectorAll('body *'), function (el) {
+          var r = el.getBoundingClientRect();
+          if (r.width > cw + 1 && r.height > 0) {
+            var style = win.getComputedStyle(el);
+            if (style.overflowX === 'auto' || style.overflowX === 'scroll') return;
+            wide.push({ tag: el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + (el.className && typeof el.className === 'string' ? '.' + el.className.split(' ').slice(0, 2).join('.') : ''), w: Math.round(r.width) });
+          }
+        });
+        wide = wide.slice(0, 8);
+        document.getElementById('tWide').textContent = wide.length;
+        var tb = document.querySelector('#wideTable tbody');
+        tb.innerHTML = wide.map(function (x) { return '<tr><td>' + x.tag.slice(0, 70) + '</td><td>' + x.w + '</td></tr>'; }).join('') || '<tr><td colspan="2">없음</td></tr>';
+        document.getElementById('log').textContent = 'title: ' + (d.title || '') + '\ncards: ' + d.querySelectorAll('#courseGrid article').length + ' / sections: ' + d.querySelectorAll('#moduleBody section.sec').length + '\n' + new Date().toISOString();
+      }, 1200);
+    } catch (e) {
+      document.getElementById('log').textContent = '측정 실패: ' + e.message;
+    }
+  });
+})();
+</script>
+</body>
+</html>
