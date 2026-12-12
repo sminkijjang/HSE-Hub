@@ -1,0 +1,261 @@
+{
+ "generated_at": "2026-12-13",
+ "purpose": "채용 시 교육 제1교시 4·7·12장 AI 이미지의 대체 후보(권리·해상도·장면) 조사",
+ "channels": [
+  {
+   "name": "공유마당 (한국저작권위원회)",
+   "url": "https://gongu.copyright.or.kr",
+   "queries": [
+    "안전모",
+    "안전교육",
+    "안전보건교육",
+    "보호구",
+    "보호장구",
+    "안전화",
+    "TBM",
+    "산업시설",
+    "작업장 교육",
+    "EBS 안전",
+    "안전체험",
+    "공사현장"
+   ],
+   "result": "EBS 저작물 CC BY 4.0 다수(1920×1080). 교육·보호구 4종 장면 없음"
+  },
+  {
+   "name": "공공누리",
+   "url": "https://www.kogl.or.kr",
+   "result": "공유마당과 동일 DB. 제1유형=출처표시"
+  },
+  {
+   "name": "고용노동부",
+   "url": "https://www.moel.go.kr/site/copyright/copyrightList.do",
+   "result": "공공누리 표시 자료만 자유이용, 미표시는 협의 필요"
+  },
+  {
+   "name": "대한민국 정책브리핑",
+   "url": "https://www.korea.kr",
+   "result": "기사 사진은 '텍스트에 한하여' 공공누리 1유형 → 사진 사용 불가"
+  },
+  {
+   "name": "한국산업안전보건공단(KOSHA)",
+   "url": "https://www.data.go.kr/data/15100616/fileData.do",
+   "result": "기초안전보건교육 표준교재 공공누리 제4유형(상업금지·변경금지)"
+  },
+  {
+   "name": "Wikimedia Commons",
+   "url": "https://commons.wikimedia.org",
+   "result": "한국 산업 사진은 정물·외관·무인 현장뿐. 인물·교육·보호구 4종 없음"
+  }
+ ],
+ "candidates": [
+  {
+   "id": "C1",
+   "target": "① 안전교육/작업 전 TBM",
+   "title": "EBS_건설_건축가_직업_0002",
+   "author": "한국교육방송공사 (EBS)",
+   "year": "2015",
+   "license": "CC BY 4.0",
+   "license_url": "https://creativecommons.org/licenses/by/4.0/deed.ko",
+   "license_note": "공공누리 제1유형(출처표시)과 동일 조건",
+   "resolution": "1920x1080",
+   "page_url": "https://gongu.copyright.or.kr/gongu/wrt/wrt/view.do?wrtSn=13002502&menuNo=200018",
+   "original_file": "EBS_건설_건축가_직업_0002.png",
+   "original_bytes": 2569974,
+   "original_sha256": "01c1b3c738d822c370be5980a02f50ff95dfd5d72bc763f8e45633da2b9e0bdb",
+   "preview": "ebs_construction_tbm_1280.jpg",
+   "scene": "한국인 작업자 3명이 안전모를 쓰고 야외 건설현장에서 도면·서류를 함께 확인",
+   "verdict": "교체 가능(1순위)",
+   "limits": [
+    "촬영지가 해외 건설현장(사막)",
+    "작업복에 시공사(KCC E&C) 패치",
+    "교실 교육 장면 아님"
+   ]
+  },
+  {
+   "id": "C2",
+   "target": "① 안전교육/작업 전 TBM",
+   "title": "EBS_건설_건축가_직업_0003",
+   "author": "한국교육방송공사 (EBS)",
+   "year": "2015",
+   "license": "CC BY 4.0",
+   "license_url": "https://creativecommons.org/licenses/by/4.0/deed.ko",
+   "resolution": "1920x1080",
+   "page_url": "https://gongu.copyright.or.kr/gongu/wrt/wrt/view.do?wrtSn=13002503&menuNo=200018",
+   "scene": "같은 현장, 안전모를 쓴 작업자 4명이 서서 대화",
+   "verdict": "차순위",
+   "limits": [
+    "서류·지시 장면 없음"
+   ]
+  },
+  {
+   "id": "C3",
+   "target": "② 산업현장/제조·기계 방호",
+   "title": "EBS_공업_생산_산업_0010",
+   "author": "한국교육방송공사 (EBS)",
+   "license": "CC BY 4.0",
+   "license_url": "https://creativecommons.org/licenses/by/4.0/deed.ko",
+   "resolution": "1920x1080",
+   "page_url": "https://gongu.copyright.or.kr/gongu/wrt/wrt/view.do?wrtSn=13005856&menuNo=200018",
+   "original_file": "EBS_공업_생산_산업_0010.png",
+   "original_bytes": 2836528,
+   "original_sha256": "476350010c665c17f70637f9afc8ae389832792f0f84dff24e2be766f7894cf8",
+   "preview": "ebs_shipyard_1280.jpg",
+   "scene": "조선소 선체 아래에서 작업자가 용접·취부",
+   "verdict": "부적합",
+   "limits": [
+    "기계 방호·비상정지 장면 아님",
+    "협소·어두운 공간, 케이블 방치"
+   ]
+  },
+  {
+   "id": "C4",
+   "target": "② 산업현장/제조·기계 방호",
+   "title": "EBS_건설_건축가_직업_0001",
+   "author": "한국교육방송공사 (EBS)",
+   "license": "CC BY 4.0",
+   "license_url": "https://creativecommons.org/licenses/by/4.0/deed.ko",
+   "resolution": "1920x1080",
+   "page_url": "https://gongu.copyright.or.kr/gongu/wrt/wrt/view.do?wrtSn=13002501&menuNo=200018",
+   "scene": "작업자가 배관 밸브를 조작",
+   "verdict": "부적합",
+   "limits": [
+    "해외기업(ADA OIL) 로고 노출",
+    "방호장치 없음"
+   ]
+  },
+  {
+   "id": "C5",
+   "target": "② 산업현장",
+   "title": "산업시설_석유_화학공장37",
+   "author": "한국교육방송공사 (EBS)",
+   "license": "기증저작물(교육 목적 한정)",
+   "license_url": null,
+   "resolution": "1920x1080",
+   "page_url": "https://gongu.copyright.or.kr/gongu/wrt/wrt/view.do?wrtSn=13072896&menuNo=200018",
+   "scene": "배관 앞 작업자 2명",
+   "verdict": "불가",
+   "limits": [
+    "CC0/PD/공공누리 1유형 아님",
+    "이용허락 신청 필요"
+   ]
+  },
+  {
+   "id": "C6",
+   "target": "③ 안전보호구 4종",
+   "title": "안전화",
+   "author": "국립민속박물관(외부 연계)",
+   "license": "표기 없음",
+   "license_url": null,
+   "resolution": "외부 원문",
+   "page_url": "https://gongu.copyright.or.kr/gongu/wrt/wrt/view.do?wrtSn=12012573&menuNo=200018",
+   "scene": "안전화 단품",
+   "verdict": "불가",
+   "limits": [
+    "라이선스 확인 불가",
+    "4종 세트 아님"
+   ]
+  },
+  {
+   "id": "C7",
+   "target": "② 산업현장",
+   "title": "HANMI Semiconductor Factory 1.png",
+   "author": "Superb1557348",
+   "license": "CC0",
+   "license_url": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+   "resolution": "1920x1035",
+   "page_url": "https://commons.wikimedia.org/wiki/File:HANMI_Semiconductor_Factory_1.png",
+   "original_sha256": "32e512da8e9f0f62e7fdf3c57169c38c254287e842a044d37486580e2ba52dc7",
+   "preview": "hanmi_factory_1280.jpg",
+   "scene": "반도체 공장 외관(로고·글자)",
+   "verdict": "부적합",
+   "limits": [
+    "외관·로고",
+    "작업자·설비 없음"
+   ]
+  },
+  {
+   "id": "C8",
+   "target": "② 산업현장",
+   "title": "강화도 직조공장.jpg",
+   "author": "한국정책방송원",
+   "license": "KOGL Type 1",
+   "license_url": "https://www.kogl.or.kr/info/license.do",
+   "resolution": "602x473",
+   "page_url": "https://commons.wikimedia.org/wiki/File:%EA%B0%95%ED%99%94%EB%8F%84_%EC%A7%81%EC%A1%B0%EA%B3%B5%EC%9E%A5.jpg",
+   "scene": "1960년대 직조공장 내부",
+   "verdict": "부적합",
+   "limits": [
+    "720px 미만",
+    "흑백 사료"
+   ]
+  },
+  {
+   "id": "C9",
+   "target": "③ 안전보호구 4종",
+   "title": "HardHat.jpg",
+   "author": "Commons",
+   "license": "CC0",
+   "license_url": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+   "resolution": "1895x1981",
+   "page_url": "https://commons.wikimedia.org/wiki/File:HardHat.jpg",
+   "scene": "안전모 단품",
+   "verdict": "부적합",
+   "limits": [
+    "1종만"
+   ]
+  },
+  {
+   "id": "C10",
+   "target": "③ 안전보호구 4종",
+   "title": "White Hard hat and grey gloves.jpg",
+   "author": "Commons",
+   "license": "CC BY-SA 4.0",
+   "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+   "resolution": "5184x2920",
+   "page_url": "https://commons.wikimedia.org/wiki/File:White_Hard_hat_and_grey_gloves.jpg",
+   "scene": "안전모+장갑 2종",
+   "verdict": "불가",
+   "limits": [
+    "SA 조건",
+    "2종만"
+   ]
+  },
+  {
+   "id": "C11",
+   "target": "② 산업현장",
+   "title": "Jeebeen CC0 건설현장 3건",
+   "author": "Jeebeen",
+   "license": "CC0",
+   "license_url": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+   "resolution": "3024x4032",
+   "page_url": "https://commons.wikimedia.org/wiki/Category:Construction_sites_in_South_Korea",
+   "scene": "국내 건설현장·롤러·유로폼 자재",
+   "verdict": "부적합",
+   "limits": [
+    "사람·교육·방호장치 없음"
+   ]
+  },
+  {
+   "id": "C12",
+   "target": "①③",
+   "title": "건설현장 '안전교육' 직접 받아봤다",
+   "author": "대한민국 정책브리핑",
+   "license": "텍스트에 한하여 공공누리 1유형",
+   "license_url": "https://www.korea.kr/news/policyNewsView.do?newsId=148793489",
+   "resolution": "—",
+   "page_url": "https://www.korea.kr/news/policyNewsView.do?newsId=148793489",
+   "scene": "기초안전보건교육 교실·보호구 설명",
+   "verdict": "불가",
+   "limits": [
+    "사진은 별도 허락 필요"
+   ]
+  }
+ ],
+ "conclusion": {
+  "target1": "부분 충족 — C1로 TBM 교체 가능(해외 촬영 한계)",
+  "target2": "미충족 — 기계 방호·비상정지 장면 없음",
+  "target3": "미충족 — 보호구 4종 세트 없음",
+  "applied_in_this_revision": false,
+  "reason": "완벽히 맞는 공공 사진이 없어 지시 1항의 '후보·라이선스 먼저 보고' 경로를 선택. AI 3장은 유지하고 캡션에 AI 생성 표기를 정확히 했다."
+ }
+}

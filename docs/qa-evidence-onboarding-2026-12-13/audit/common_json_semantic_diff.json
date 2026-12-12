@@ -1,0 +1,202 @@
+{
+ "generated_at": "2026-12-13",
+ "base_ref": "origin/main",
+ "base_file_sha256": "51fc4cfc43c6010e39f0eb1897c07f88fda9d2b1e79991d2e4b4d72cce9e0a15",
+ "head_file_sha256": "c591fb715cd53f6d37f62e65f7f79843e338d7c8843ae86665eeb6073a583085",
+ "base_main_commit": "19a42343049c3b9b1b866e73ff3cf31ba608db31",
+ "head_commit_before_rev4": "8a7f96476ba5753bbcaa7411732b7b096b2428c9",
+ "head_input": "작업 트리의 data/edu/common.json (rev.4 편집 반영, 커밋 전)",
+ "head_worktree_dirty_at_generation": true,
+ "method": "두 파일을 json.loads로 파싱 → 경로별 재귀 비교 + 최상위/과정/모듈/슬라이드 단위 canonical JSON SHA-256",
+ "top_level_keys": [
+  "courses",
+  "version"
+ ],
+ "top_level_changes": [
+  {
+   "key": "courses",
+   "state": "changed",
+   "base_sha": "7369b96fc0266203a3744823413efca00c199dd5f952b98d3e1a7b6eb53fb38b",
+   "head_sha": "e9e89bcf168063428431a7bea964374008d306b7280cb74b5d7cb29e4a8e0f74"
+  }
+ ],
+ "courses": [
+  {
+   "course": "hire8",
+   "base_modules": 8,
+   "head_modules": 8,
+   "same_module_list": true,
+   "changed_modules": [
+    "courses.hire8.modules[0]"
+   ]
+  },
+  {
+   "course": "special2",
+   "base_modules": 2,
+   "head_modules": 2,
+   "same_module_list": true,
+   "changed_modules": []
+  }
+ ],
+ "changed_modules": [
+  {
+   "path": "courses.hire8.modules[0]",
+   "base_sha": "f567327979136254d5ff3a7f363d710c4f86e4f53ef511bd6809e00d61dea9eb",
+   "head_sha": "57ce12719a1c8a229702610d77edcd434e60e2353a9bf8a95c89391d8ac322c2"
+  }
+ ],
+ "changed_modules_outside_target": [],
+ "diff_paths_outside_target_count": 0,
+ "diff_paths_outside_target_sample": [],
+ "target_module_slides": [
+  {
+   "slide": 1,
+   "kind": "orient",
+   "same": false,
+   "changed_fields": [
+    ""
+   ]
+  },
+  {
+   "slide": 2,
+   "kind": "law",
+   "same": false,
+   "changed_fields": [
+    ""
+   ]
+  },
+  {
+   "slide": 3,
+   "kind": "tech",
+   "same": false,
+   "changed_fields": [
+    ""
+   ]
+  },
+  {
+   "slide": 4,
+   "kind": "scene",
+   "same": false,
+   "changed_fields": [
+    ""
+   ]
+  },
+  {
+   "slide": 5,
+   "kind": "mech2",
+   "same": false,
+   "changed_fields": [
+    ""
+   ]
+  },
+  {
+   "slide": 6,
+   "kind": "diagram",
+   "same": false,
+   "changed_fields": [
+    ""
+   ]
+  },
+  {
+   "slide": 7,
+   "kind": "pre",
+   "same": false,
+   "changed_fields": [
+    ""
+   ]
+  },
+  {
+   "slide": 8,
+   "kind": "during",
+   "same": false,
+   "changed_fields": [
+    ""
+   ]
+  },
+  {
+   "slide": 9,
+   "kind": "after",
+   "same": false,
+   "changed_fields": [
+    ""
+   ]
+  },
+  {
+   "slide": 10,
+   "kind": "practice",
+   "same": false,
+   "changed_fields": [
+    ""
+   ]
+  },
+  {
+   "slide": 11,
+   "kind": "diagram",
+   "same": false,
+   "changed_fields": [
+    ""
+   ]
+  },
+  {
+   "slide": 12,
+   "kind": "ppe",
+   "same": false,
+   "changed_fields": [
+    ""
+   ]
+  },
+  {
+   "slide": 13,
+   "kind": "case1",
+   "same": false,
+   "changed_fields": [
+    ""
+   ]
+  },
+  {
+   "slide": 14,
+   "kind": "case2",
+   "same": false,
+   "changed_fields": [
+    ""
+   ]
+  },
+  {
+   "slide": 15,
+   "kind": "quiz",
+   "same": false,
+   "changed_fields": [
+    "",
+    "0",
+    "1",
+    "2",
+    "3"
+   ]
+  }
+ ],
+ "target_module_changed_slides": [
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  10,
+  11,
+  12,
+  13,
+  14,
+  15
+ ],
+ "module_count_total": 10,
+ "unchanged_module_count": 9,
+ "conclusion": {
+  "only_target_module_changed": true,
+  "other_courses_identical": true,
+  "other_hire8_modules_identical": true,
+  "top_level_keys_added_or_removed": []
+ }
+}

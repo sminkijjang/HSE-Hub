@@ -1,6 +1,6 @@
-# 검증 증거 — 채용 시 교육 제1교시 시범 교안 (rev.3, 2026-12-13)
+# 검증 증거 — 채용 시 교육 제1교시 시범 교안 (rev.4, 2026-12-13)
 
-모든 파일은 2026-12-13 rev.3 시점의 실제 렌더·측정 결과입니다.
+모든 파일은 2026-12-13 rev.4 시점의 실제 렌더·측정 결과입니다. 파일 목록·해시는 `MANIFEST.json`(166개).
 기준 커밋: 최신 `main`(`19a4234`, PR #7) 위로 rebase한 `feat/edu-onboarding-pilot`.
 
 ## web/
@@ -34,3 +34,11 @@ LibreOffice 26.2 + Noto Sans CJK KR 매핑으로 PDF 변환 후 140dpi로 뽑은
 - `se320_after.png` — 같은 문장, 수정 후(3줄 전체 표시, 컨트롤과 겹치지 않음)
 - `mobile_long_before_clamp.png` / `mobile_long_after.png` — 4줄 길이 문장을 넣은 강제 시험(수정 전 39px/79px 잘림, 수정 후 79px 전체 표시)
 - `caption_measure.json` — 390px·1440px에서 슬라이드별 자막 높이·잘림 여부를 120회 측정한 원자료
+
+## rev.4 추가분
+
+- `audit/common_json_semantic_diff.json` — `origin/main` 대비 의미 단위 diff. 모듈 10개 중 9개 동일, 변경은 `courses.hire8.modules[0]` 1개.
+- `regression/overflow_raw.json` — 6과정×15장×2뷰포트 = 180행의 `scrollWidth`/`clientWidth`/`innerWidth`/`overflowPx`. 넘침 0px.
+- `caption/ai_label_{1440,390}_s{04,07,12}.png`, `caption/ai_caption_measure.json` — 실제 화면 캡션의 `(교육용 이미지 · AI 생성)` 표기·잘림 측정.
+- `photo-candidates/` — 국내 공공사진 후보 12건 목록(`photo_candidates.json`)과 미리보기 3장. 원본 SHA-256은 JSON에 기록.
+- `MANIFEST.json` — 위 폴더 전체 166개 파일의 크기·SHA-256.
