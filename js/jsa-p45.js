@@ -108,7 +108,7 @@
     return '<button type="button" data-tab="' + key + '" class="tab-btn text-left card p-3 sm:p-3.5">' +
       '<div class="flex items-center gap-2 mb-1">' +
       '<span class="w-6 h-6 rounded-lg bg-navy-900 text-white text-[11px] font-black flex items-center justify-center">' + n + '</span>' +
-      '<span class="text-[12.5px] font-bold">' + title + '</span></div>' +
+      '<span class="text-[12.5px] font-bold t-title">' + title + '</span></div>' +
       '<p class="hidden sm:block text-[11px] text-slate-500 leading-snug">' + desc + '</p>' +
       '<span class="chip mt-1.5 ' + chipTone + '">NEW</span></button>';
   }
@@ -130,7 +130,7 @@
     } else {
       bar.insertAdjacentHTML('beforeend', html);
     }
-    bar.className = 'grid grid-cols-3 lg:grid-cols-6 gap-2';
+    bar.className = 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2';
   }
 
   function viewHtmlVideo() {
