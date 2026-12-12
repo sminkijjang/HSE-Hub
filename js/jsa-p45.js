@@ -1171,6 +1171,14 @@
         resolve(sbClient);
       }
       if (window.supabase && window.supabase.createClient) return make();
+      /* 로컬 벤더 사본 → 다중 CDN 순서로 시도하는 공용 로더 (2026-12-13) */
+      if (window.HSELibs && window.HSELibs.load) {
+        window.HSELibs.load('supabase').then(function (ok) {
+          if (ok && window.supabase && window.supabase.createClient) return make();
+          sbClient = null; resolve(null);
+        }, function () { sbClient = null; resolve(null); });
+        return;
+      }
       var s = document.createElement('script');
       s.src = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js';
       s.onload = make;

@@ -93,7 +93,16 @@
 
   /* ---------------- Supabase (기존 LMS와 같은 테이블 재사용) ---------------- */
   function initSupabase() {
-    if (!window.supabase || !window.supabase.createClient) { setStorageBadge('local'); return; }
+    if (!window.supabase || !window.supabase.createClient) {
+      setStorageBadge('local');
+      /* 로컬 사본 대신 CDN 폴백으로 늦게 도착하는 경우 한 번 더 시도한다(2026-12-13) */
+      if (window.HSELibs && window.HSELibs.load) {
+        window.HSELibs.load('supabase').then(function (ok) {
+          if (ok && window.supabase && window.supabase.createClient && !state.sb) initSupabase();
+        });
+      }
+      return;
+    }
     try {
       state.sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
         auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' }
