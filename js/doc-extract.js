@@ -25,6 +25,11 @@
   var PDFJS_WORKER = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
   var FFLATE_SRC = 'https://cdn.jsdelivr.net/npm/fflate@0.8.2/umd/index.js';
   var XLSX_SRC = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
+  /* 버전 고정 CDN + sha384 SRI — curl 로 받은 파일과 npm 원본 tarball 의 해시가 같다.
+     받은 파일이 다르면 브라우저가 실행하지 않는다(공급망 변조 차단). */
+  var SRI = {};
+  SRI[FFLATE_SRC] = 'sha384-DT0Ls0mO7JmjTnT+oBuMhEJzYJO1zUqzuuMXNdnOmOQRIpN2BgSjvBV/j50NngIT';
+  SRI[XLSX_SRC] = 'sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw';
 
   var ACCEPT = '.pdf,.docx,.doc,.hwpx,.hwp,.xlsx,.xls,.txt,.csv,.jpg,.jpeg,.png,.webp,.heic,.heif';
   var EXT_RE = /\.(pdf|docx|doc|hwpx|hwp|xlsx|xls|txt|csv)$/i;
@@ -57,6 +62,10 @@
     scriptLoads[src] = new Promise(function (resolve, reject) {
       var s = document.createElement('script');
       s.src = src;
+      if (SRI[src]) {
+        s.integrity = SRI[src];
+        s.crossOrigin = 'anonymous';   /* SRI 검사에 필요 */
+      }
       s.onload = function () { try { ready(); } catch (e) { /* noop */ } resolve(true); };
       s.onerror = function () { delete scriptLoads[src]; reject(new Error(errMsg)); };
       document.head.appendChild(s);
