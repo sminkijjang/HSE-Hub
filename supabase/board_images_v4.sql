@@ -2,7 +2,7 @@
 -- HSE-Hub 게시판 v4 — 게시글 수정 + 사진(이미지) 첨부
 --  * hse_posts.image_urls jsonb  (공개 URL 배열)
 --  * 글 수정 RPC update_hse_post  (작성자·관리자·게스트 비밀번호)
---  * Storage 버킷 board-images (공개 읽기, anon/authenticated 업로드)
+--  * Storage 버킷 board-images (공개 읽기, 로그인 + member/admin/super_admin 만 업로드)
 -- =====================================================================
 
 -- 1) 컬럼
@@ -189,6 +189,26 @@ create policy "board_images_read" on storage.objects
     and owner = auth.uid()
   );
 
+-- 역할 확인 함수: member/admin/super_admin 만 업로드 허용 (2026-12-12 보강, 07_board_images_insert_role_policy.sql)
+--   SECURITY DEFINER + search_path 고정, PUBLIC·anon 실행 금지, authenticated 만 실행 가능
+create or replace function public.hse_can_write_board_storage()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public, auth
+as $$
+  select exists (
+    select 1
+      from public.member_profiles mp
+     where mp.user_id = auth.uid()
+       and mp.role in ('member', 'admin', 'super_admin')
+  );
+$$;
+revoke all on function public.hse_can_write_board_storage() from public;
+revoke all on function public.hse_can_write_board_storage() from anon;
+grant execute on function public.hse_can_write_board_storage() to authenticated;
+
 drop policy if exists "board_images_insert" on storage.objects;
 create policy "board_images_insert" on storage.objects
   for insert to authenticated
@@ -197,6 +217,7 @@ create policy "board_images_insert" on storage.objects
     and (storage.foldername(name))[1] = 'posts'
     and array_length(string_to_array(name, '/'), 1) >= 2
     and owner = auth.uid()
+    and public.hse_can_write_board_storage()
   );
 
 drop policy if exists "board_images_delete" on storage.objects;
@@ -206,6 +227,8 @@ create policy "board_images_delete" on storage.objects
 
 -- 위 세 정책은 2026-12-12 운영 DB 실측값(pg_policies)과 동일하게 맞춘 것이다.
 --   · read  : 비회원(anon) 목록 조회 차단, 로그인 사용자는 자기 파일만 (06_board_images_read_restrict.sql)
---   · insert: 로그인 사용자 · posts/ 아래 2단계 이상 경로 · 본인 소유
+--   · insert: 로그인 사용자 · posts/ 아래 2단계 이상 경로 · 본인 소유 · **member/admin/super_admin 역할만**
+--             (2026-12-12 역할 보강. pending·suspended·프로필 없음은 서버에서 거부)
 --   · delete: 로그인 사용자 · 본인 소유
 --   · 버킷이 public=true 이므로 공개 URL 이미지 표시는 정책과 무관하게 동작한다.
+--   · UPDATE 정책은 없다(운영 DB 실측과 동일).
