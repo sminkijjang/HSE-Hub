@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900" role="img" aria-labelledby="t2 d2" font-family="'Noto Sans KR','Malgun Gothic','Apple SD Gothic Neo',sans-serif">
-  <title id="t2">비상정지 확인 장면 — 펜스 밖에서 맨손으로 비상정지 버튼을 누르는 작업자</title>
-  <desc id="d2">작업자가 고정 방호덮개 밖 노란 바닥선 앞에서 맨손으로 노란 기둥의 빨간 비상정지 버튼을 누른다. 회전부는 덮개 안쪽에 있고 설비는 정지 상태다.</desc>
+  <title id="t2">비상정지 확인 장면 — 방호덮개 밖 안전거리에서 맨손으로 비상정지 버튼을 누르는 작업자</title>
+  <desc id="d2">작업자가 고정 방호덮개 밖 노란 바닥선 앞에서 회전체와 안전거리를 둔 채 맨손으로 노란 기둥의 빨간 비상정지 버튼을 누른다. 회전부는 덮개 안쪽에 있고 설비는 정지 상태다.</desc>
   <defs>
     <pattern id="hatch" width="16" height="16" patternTransform="rotate(45)" patternUnits="userSpaceOnUse">
       <line x1="0" y1="0" x2="0" y2="16" stroke="#CBD5E1" stroke-width="5"/>
@@ -18,7 +18,7 @@
 
   <!-- 장면 제목 -->
   <text x="40" y="142" font-size="34" font-weight="700" fill="#0F172A">방호장치 밖에서 비상정지 확인</text>
-  <text x="40" y="180" font-size="23" fill="#64748B">맨손 · 펜스 밖 · 설비 정지 상태에서만 직접 누른다</text>
+  <text x="40" y="180" font-size="23" fill="#64748B">맨손 · 덮개 밖 안전거리 · 설비 정지 상태에서만 누른다</text>
 
   <!-- 설비 -->
   <g>

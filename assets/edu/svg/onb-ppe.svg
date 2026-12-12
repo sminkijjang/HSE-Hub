@@ -84,11 +84,11 @@
       <rect x="1378" y="598" width="108" height="24" rx="8" fill="#64748B" stroke="#475569" stroke-width="3"/>
       <text x="1370" y="686" font-size="34" font-weight="700" fill="#0F172A" text-anchor="middle">안전장갑</text>
       <text x="1370" y="716" font-size="21" fill="#475569" text-anchor="middle">재질·파손,</text>
-      <text x="1370" y="740" font-size="21" fill="#991B1B" text-anchor="middle">회전체 옆 장갑 금지</text>
+      <text x="1370" y="740" font-size="21" fill="#991B1B" text-anchor="middle">회전체엔 밀착 장갑만</text>
     </g>
   </g>
 
   <!-- 하단 원칙 -->
   <rect x="40" y="716" width="1520" height="54" rx="10" fill="#FFF7ED" stroke="#FDBA74"/>
-  <text x="800" y="752" font-size="25" font-weight="700" fill="#9A3412" text-anchor="middle">회전체 옆 장갑 금지 — 맨손 또는 설비 정지</text>
+  <text x="800" y="752" font-size="25" font-weight="700" fill="#9A3412" text-anchor="middle">회전체엔 밀착 장갑만 — 면장갑 금지, 손이 닿으면 설비 정지 후</text>
 </svg>
