@@ -17,6 +17,7 @@
 
 수정 이력: rev.4는 제외 범위를 적지 않았고, 'AI 생성' 표기를 세는 검사였다.
 rev.5는 교체 후 표기(자체 제작 도해 3/3, AI 생성 0)와 자리표시자 0을 검사한다.
+rev.6는 안전 문구 교정으로 안전보건규칙 제95조(장갑) 인용을 허용 목록에 추가했다.
 """
 import json, os, re, zipfile
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../..'))
@@ -24,7 +25,7 @@ OUT = os.path.join(ROOT, 'docs/qa-evidence-onboarding-2026-12-13/audit')
 OLD_PATTERNS = ['멈춤 → 알림', '멈춤→알림', '알림 → 대피', '알림→대피', '멈춤·알림·대피',
                 '중지 → 알림', '중지→알림', '알림 후 대피', '보고 후 대피', '먼저 알리고 대피']
 ALLOWED = {'산업안전보건법': {6, 29, 31, 33, 36, 52, 110, 111, 114, 115}, '시행규칙': {26},
-           '안전보건규칙': {92}, '규칙': {92}}
+           '안전보건규칙': {92, 95}, '규칙': {92, 95}}
 ART_RE = re.compile(r'(산업안전보건법|안전보건규칙|시행규칙|규칙)?[\s*`]*제\s*(\d+)\s*조')
 AUDIT_META = ('옛 순서', '멈춤→', '멈춤·알림', "'멈춤'")
 PLACEHOLDER_RE = re.compile(r'\b(TBD|TODO|FIXME|XXX|N/?A)\b|placeholder|자리\s*표시|미정|추후\s*기재|\.\.\.')
