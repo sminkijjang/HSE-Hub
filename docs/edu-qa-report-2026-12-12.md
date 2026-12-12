@@ -4,11 +4,11 @@ PR #7(`fix/edu-official-symbols-qa`) 검증 리포트입니다. 이 문서는 `s
 
 | 항목 | 값 |
 |---|---|
-| 생성 시각 | 2026-12-12 21:33:01 KST |
+| 생성 시각 | 2026-12-12 21:35:21 KST |
 | 점검 항목 | 18 |
 | PASS / WARN / FAIL | 18 / 0 / 0 |
 | 판정 | 통과 (FAIL 0) |
-| 소요 | 1.4초 |
+| 소요 | 1.5초 |
 | 실행 명령 | `python3 scripts/verify_edu_symbols_qa.py --write-report docs/edu-qa-report-2026-12-12.md` |
 | 환경 | Python 3.12.16 · Linux · 표준 라이브러리만 사용 |
 
@@ -25,7 +25,7 @@ PR #7(`fix/edu-official-symbols-qa`) 검증 리포트입니다. 이 문서는 `s
 | PASS | 조문 카드 순서(제110→111→114→115) | 조문 카드 5곳 모두 오름차순: data/edu/common.json 110→111→114→115 / data/edu/pro/cert-law1.json 110→111→114→125 / data/edu/pro/pro-chem.json 110→111→114→115 / data/edu/pro/regular-supervisor.json 110→111→114→115 / data/edu/pro/regular-worker.json 110→111→114→115 |
 | PASS | GHS 9대 그림문자 | GHS01~GHS09 표기 확인 |
 | PASS | GHS 도해 각주 조문 구분 | 각주에 제공 §111 / 게시·비치·교육 §114 명시 |
-| PASS | 캐시 버스팅(스크립트) | edu.html 3개 스크립트 모두 v=20261212-sym2 |
+| PASS | 캐시 버스팅(스크립트) | edu.html 3개 스크립트 모두 v=20261212-pptfix |
 | PASS | 캐시 버스팅(사진) | ASSET_V=20261212-sym2 · assetUrl() 적용 6곳 |
 | PASS | PPTX 법령 슬라이드 | 조문 4개는 2×2 배치(all.length === 4), 3개일 때만 slice(0, 3) 적용 |
 | PASS | 증거물 파일 | docs/qa-evidence-2026-12-12 9개 모두 존재·비어 있지 않음 (4.3MB) |
@@ -50,7 +50,7 @@ PR #7(`fix/edu-official-symbols-qa`) 검증 리포트입니다. 이 문서는 `s
 | 제목에 §번호가 있는 슬라이드 | 22개 |
 | 현장 사진 참조 | 57개 |
 | 폭발성 사진 GHS02 캡션 | 8개 |
-| 스크립트 버전 | 20261212-sym2, 20261212-sym2, 20261212-sym2 |
+| 스크립트 버전 | 20261212-pptfix, 20261212-pptfix, 20261212-pptfix |
 | ASSET_V / assetUrl() | 20261212-sym2 / 6곳 |
 | PPTX 슬라이드 | regular-worker 17장, cert-law1 17장 |
 | PPTX 슬라이드 텍스트 | 964개 |
