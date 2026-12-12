@@ -188,7 +188,7 @@
 | PR | #9 (Draft 유지) — https://github.com/sminkijjang/HSE-Hub/pull/9 |
 | Preview | Vercel 상태 검사 결과와 URL은 PR 본문 참조 |
 
-- 변경 파일: `data/edu/common.json`(캡션 2·버전), `docs/edu-onboarding-pilot-photo-candidates-2026-12-13.md`(신규), `docs/edu-onboarding-pilot-media-credits.md`, 증거(`audit/common_json_semantic_diff.json`, `caption/ai_*`, `regression/overflow_raw.json`, `pptx/*`, `pptx_render/p06·p09·p14`, `MANIFEST.json`, `photo-candidates/*`)
+- 변경 파일: `data/edu/common.json`(캡션 2·버전), `docs/edu-onboarding-pilot-photo-candidates-2026-12-13.md`(신규), `docs/edu-onboarding-pilot-media-credits.md`, 증거(`audit/common_json_semantic_diff.json`, `caption/ai_*`, `regression/overflow_raw.json`, `pptx/*`, `pptx_render/p01·p09·p14·p17`, `MANIFEST.json`, `photo-candidates/*`)
 - PPTX: 17장 · 1,765,421 bytes · SHA-256 `f28bfc48d64f6237c476824caf7f904dff6b34fe0d17f74cf3b407bc534617fc`
 
 ## 남은 한계·확인 필요
