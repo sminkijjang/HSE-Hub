@@ -265,6 +265,8 @@
     this.total = this.opts.total || 0;  /* 미리 센 쪽 수 — 머리행·꼬리말의 「n / N」용 */
     this.widths = colWidths();
     this.xs = boundaries(this.widths);
+    this.pdf = this.opts.pdf !== false; /* false 면 PDF 용 JPEG 인코딩을 하지 않는다(canvases()) */
+    this.cancelled = false;  /* 취소·시간 초과로 중단 — finally 에서 캔버스를 즉시 해제한다 */
     this.pages = [];
     this.packed = [];   /* 인코딩해 둔 쪽(JPEG) — 캔버스는 이미 비웠다 */
     this.cur = null;
@@ -305,18 +307,26 @@
     if (!pg || pg.done) return;
     pg.done = true;
     if (this.dry) return;                       /* 계산 패스 — 그린 것이 없다 */
-    this._decoratePage(pg, this.total || this.pages.length);
     var c = pg.canvas;
     if (!c) return;
-    if (this.keep) return;                      /* canvases() — 캔버스를 그대로 넘긴다 */
-    var url = c.toDataURL('image/jpeg', this.quality);
-    pg.jpeg = b64Bytes(toBase64(url));
+    this._decoratePage(pg, this.total || this.pages.length);
     pg.w = c.width;
     pg.h = c.height;
-    this.packed.push(pg);
-    releaseCanvas(c);
-    pg.canvas = null;
-    pg.ctx = null;
+    /* 인코딩이 실패해도 이 쪽 캔버스는 여기서 반드시 비운다(누수 없음).
+       keepCanvases 면 호출부가 캔버스를 넘겨받으므로 살려 둔다. */
+    try {
+      if (this.pdf) {
+        var url = c.toDataURL('image/jpeg', this.quality);
+        pg.jpeg = b64Bytes(toBase64(url));
+        this.packed.push(pg);
+      }
+    } finally {
+      if (!this.keep) {
+        releaseCanvas(c);
+        pg.canvas = null;
+        pg.ctx = null;
+      }
+    }
   };
 
   Layout.prototype._newPage = function (repeatHead) {
@@ -660,6 +670,17 @@
      쪽을 그리는 도중 yield 로 UI 스레드에 양보할 수 있게 제너레이터로 만든다.
      run() 은 끝까지 한 번에, runAsync() 는 몇 행마다 한 프레임씩 쉬어 간다. */
   Layout.prototype.rowGen = function* () {
+    /* 취소(gen.return)로 중단되면 그 자리에서 그리던 쪽 캔버스를 즉시 해제한다 —
+       시간 초과·새 요청 직후에도 이전 생성 루프의 캔버스가 남지 않는다. */
+    try {
+      yield* this._rows();
+    } finally {
+      if (this.cancelled) releaseLayout(this);
+    }
+  };
+
+  /* 쪽을 그리는 본체(제너레이터) — 취소·해제는 rowGen 의 try/finally 가 맡는다 */
+  Layout.prototype._rows = function* () {
     this._header();
     this._analysisHead();
 
@@ -763,11 +784,17 @@
     });
   }
 
-  /* 제너레이터를 every 번마다 한 프레임 쉬면서 끝까지 진행한다(무한 대기는 없음) */
-  function drainAsync(gen, every) {
+  /* 제너레이터를 every 번마다 한 프레임 쉬면서 끝까지 진행한다(무한 대기는 없음).
+     isDone 이 true 면(취소·시간 초과) 더 그리지 않고 제너레이터를 끝낸다. */
+  function drainAsync(gen, every, isDone) {
     return new Promise(function (resolve, reject) {
       var n = 0;
       function pump() {
+        if (isDone && isDone()) {
+          try { gen.return(undefined); } catch (e) { /* 이미 끝남 */ }
+          resolve();
+          return;
+        }
         try {
           while (true) {
             var step = gen.next();
@@ -795,9 +822,14 @@
     opts = opts || {};
     var layout = new Layout(model, {
       scale: optScale(opts), quality: optQuality(opts),
-      total: countPages(model), keep: true
+      total: countPages(model), keep: true, pdf: false
     });
-    layout.run();
+    try {
+      layout.run();
+    } catch (e) {
+      releaseLayout(layout);   /* 오류 경로 — 그리던 캔버스를 남기지 않는다 */
+      throw e;
+    }
     return layout.pages.map(function (p) { return p.canvas; });
   };
 
@@ -901,9 +933,11 @@
     return out;
   }
 
-  /* 결과 묶음 — PDF 바이트·Blob·쪽 수. 캔버스는 keepCanvases 일 때만 넘긴다 */
+  /* 결과 묶음 — PDF 바이트·Blob·쪽 수. 쪽 캔버스는 keepCanvases 일 때만 함께 넘긴다.
+     keepCanvases 라도 PDF 는 정상적으로 만든다(예전에는 빈 0쪽 PDF 가 나왔다). */
   function finalize(layout, opts, scale) {
     var pages = layout.pages;
+    if (!pages.length || !layout.packed.length) throw new Error('PDF 쪽을 만들지 못했습니다');
     var bytes = buildPdf(layout.packed);
     var blob = new Blob([bytes], { type: 'application/pdf' });
     if (!blob || !blob.size) throw new Error('PDF 파일이 비어 있습니다');
@@ -940,12 +974,78 @@
     var layout = new Layout(model, {
       scale: scale, quality: quality, total: total, keep: !!opts.keepCanvases
     });
-    layout.run();
-    return finalize(layout, opts, scale);
+    var done = false;
+    try {
+      layout.run();
+      var res = finalize(layout, opts, scale);
+      done = true;
+      return res;
+    } finally {
+      /* 렌더·인코딩·PDF 조립 어느 단계에서 예외가 나도 생성 중이던 캔버스를 확실히 비운다 */
+      if (!done) releaseLayout(layout);
+    }
   };
 
   /* ====================================================================
-     공개: PDF 만들기 (비동기 — 쪽마다 UI 양보, 시간 제한)
+     진행 중 작업 취소 — 시간 초과·새 요청·P.cancel() 이면 생성 루프를 실제로 끝낸다.
+      ① 제너레이터 return → rowGen 의 finally 가 그 자리에서 현재 쪽 캔버스를 해제
+      ② 남아 있던 쪽 캔버스·인코딩 버퍼 해제
+      ③ 기다리던 Promise 는 reject (조용히 멈추지 않는다)
+     두 생성 루프가 겹치면 옛 루프가 새 루프와 같은 캔버스를 건드리므로, 새 요청은
+     반드시 이전 작업을 먼저 취소한 뒤 시작한다(살아 있는 작업은 언제나 1개) —
+     jobSeq 가 세대 ID 이고 activeJob 이 활성 작업이다.
+     ==================================================================== */
+  var activeJob = null, jobSeq = 0;
+
+  /* 레이아웃이 들고 있던 캔버스·인코딩 결과를 모두 놓는다(여러 번 불러도 안전) */
+  function releaseLayout(layout) {
+    if (!layout) return;
+    layout.cancelled = true;
+    var pages = layout.pages || [];
+    for (var i = 0; i < pages.length; i++) {
+      if (!pages[i]) continue;
+      releaseCanvas(pages[i].canvas);
+      pages[i].canvas = null;
+      pages[i].ctx = null;
+      pages[i].jpeg = null;
+    }
+    pages.length = 0;
+    if (layout.packed) layout.packed.length = 0;
+    layout.cur = null;
+  }
+
+  function abortJob(job) {
+    if (!job) return;
+    if (job.layout) job.layout.cancelled = true;
+    /* 진행 중인 제너레이터를 실제로 끝낸다 — finally 가 현재 캔버스를 해제한다 */
+    if (job.gen) {
+      try { job.gen.return(undefined); } catch (e) { /* 이미 끝난 제너레이터 */ }
+      job.gen = null;
+    }
+    releaseLayout(job.layout);
+    job.layout = null;
+  }
+
+  /* 밖에서 취소(새 PDF 생성 전·사용자 취소) */
+  P.cancel = function (reason) {
+    var job = activeJob;
+    if (!job || job.done) return false;
+    var err = new Error(reason || 'PDF 생성을 취소했습니다');
+    if (job.fail) { job.fail(err); return true; }   /* end() 가 마감·해제·reject 를 한다 */
+    job.done = true;
+    activeJob = null;
+    if (job.timer) { clearTimeout(job.timer); job.timer = 0; }
+    abortJob(job);
+    return true;
+  };
+
+  /* 지금 도는 작업(세대 ID) — 테스트·진단용 */
+  P.jobState = function () {
+    return { active: !!(activeJob && !activeJob.done), id: activeJob ? activeJob.id : 0, seq: jobSeq };
+  };
+
+  /* ====================================================================
+     공개: PDF 만들기 (비동기 — 쪽마다 UI 양보, 시간 제한, 취소 가능)
      opts = { scale, quality, fileName, keepCanvases, timeoutMs }
      ==================================================================== */
   P.buildAsync = function (model, opts) {
@@ -954,45 +1054,49 @@
     var scale = optScale(opts), quality = optQuality(opts);
     var timeoutMs = isNum(opts.timeoutMs) ? opts.timeoutMs : 45000;
 
-    return new Promise(function (resolve, reject) {
-      var settled = false, timer = 0;
-      var layout = null;
+    /* 새 요청은 이전 작업을 먼저 끝낸다 — 두 생성 루프가 절대 겹치지 않는다 */
+    P.cancel('새 PDF 요청으로 이전 생성을 취소했습니다');
 
-      function cleanup() {
-        if (layout) {
-          for (var i = 0; i < layout.pages.length; i++) releaseCanvas(layout.pages[i].canvas);
-        }
-        layout = null;
-      }
-      function finish(err, val) {
-        if (settled) return;
-        settled = true;
-        if (timer) clearTimeout(timer);
-        if (err) { cleanup(); reject(err); }
+    var job = { id: ++jobSeq, done: false, timer: 0, gen: null, layout: null, fail: null };
+    activeJob = job;
+
+    return new Promise(function (resolve, reject) {
+      function end(err, val) {
+        if (job.done) return;
+        job.done = true;
+        if (job.timer) { clearTimeout(job.timer); job.timer = 0; }
+        if (activeJob === job) activeJob = null;
+        if (err) { abortJob(job); reject(err); }
         else resolve(val);
       }
+      /* P.cancel() 의 실패 통지 — 취소도 조용히 끝나지 않고 알려 준다 */
+      job.fail = function (err) { end(err); };
 
-      /* 무한 대기 가드 — 이 시간이 지나면 중단하고 알린다 */
-      timer = setTimeout(function () {
-        finish(new Error('PDF 생성이 ' + Math.round(timeoutMs / 1000) + '초 안에 끝나지 않았습니다'));
+      /* 무한 대기 가드 — 이 시간이 지나면 생성 루프를 실제로 취소하고 알린다 */
+      job.timer = setTimeout(function () {
+        end(new Error('PDF 생성이 ' + Math.round(timeoutMs / 1000) + '초 안에 끝나지 않았습니다'));
       }, timeoutMs);
 
       try {
         /* ① 쪽 수만 먼저 센다(캔버스 0장) — 「n / N」을 그리려면 총 쪽 수가 필요하다 */
         var total = countPages(model);
         if (!total) throw new Error('PDF 쪽을 만들지 못했습니다');
-        layout = new Layout(model, {
+        job.layout = new Layout(model, {
           scale: scale, quality: quality, total: total, keep: !!opts.keepCanvases
         });
-      } catch (e) { finish(e); return; }
+        job.gen = job.layout.rowGen();
+      } catch (e) { end(e); return; }
 
       /* ② 쪽을 그리는 즉시 그 쪽을 인코딩하고 캔버스를 비운다 — 살아 있는 쪽 캔버스 1장 이하 */
-      drainAsync(layout.rowGen(), 6).then(function () {
-        if (settled) return;
+      drainAsync(job.gen, 6, function () { return job.done; }).then(function () {
+        if (job.done) return;                 /* 취소·시간 초과로 이미 끝났다 */
         try {
-          finish(null, finalize(layout, opts, scale));
-        } catch (e) { finish(e); }
-      }).catch(function (e) { finish(e); });
+          var res = finalize(job.layout, opts, scale);
+          job.gen = null;
+          job.layout = null;                 /* 성공 — 쪽 캔버스는 이미 비워졌다 */
+          end(null, res);
+        } catch (e) { end(e); }
+      }, function (e) { end(e); });
     });
   };
 })();
