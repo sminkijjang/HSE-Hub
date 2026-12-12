@@ -1,93 +1,229 @@
-# PR #8 rebase 검증 증거 (2026-12-13)
+# PR #8 검증 증거 — 2차 보완(터치 영역·다중 해상도·픽셀 보고 정정) · 2026-12-13
 
-PR #7(`19a4234`, `main` 병합) 이후 `feat/design-stage1-shell`을 최신 `main` 기준으로 rebase한 결과의 검증 기록입니다.
-**Draft 유지 · `main` 병합·Production 배포 없음.**
-
-## 1. 비교 대상 트리
+**이 문서가 가리키는 트리: `feat/design-stage1-shell` @ `02578cc` (코드) → 아래 표의 문서 커밋.**
+**Draft 유지 · `main` 병합·Production 배포 없음.** 이 PR은 정적 파일(html/css/js/data/docs)만 바꾸며 `api/`·`supabase/`(스키마·권한) 변경이 없습니다.
 
 | 트리 | 커밋 | 설명 |
 |---|---|---|
-| `main` | `19a4234` (PR #7 병합) | Production 현재 |
+| `main` | `19a4234` | PR #7 병합 지점 = **병합 직전 기준선(백업 지점)** |
 | `prerebase` | `54ca39d` | rebase 전 PR #8 HEAD |
-| `rebased` | `90bc33c` | rebase 후 PR #8 HEAD (충돌 해결: `edu.html`·`jsa.html` 스크립트 캐시 버전 2곳) |
+| `prev_head` | `1993fd3` | 이번 보완 **전** PR #8 HEAD |
+| `head` | **`02578cc`** | 이번 보완 **후** (터치 영역·헤더 쌓임) |
 
-세 트리를 같은 조건의 로컬 정적 서버(`python3 -m http.server`)로 띄워 측정했습니다.
-(로컬에는 `/api/*`·Supabase가 없어 네트워크 요청 실패가 동일하게 발생합니다. 아래 콘솔 오류는 **JS 예외·console.error만** 집계하고 네트워크 실패는 따로 분리했습니다.)
+측정 환경(모든 수치 공통): Linux 6.12.118-guest-1.2 x86_64(Debian 계열, glibc 2.41) · Python 3.12.16 · Playwright 1.65.3 · **Chromium headless 159.0.8154.6**(`chrome-headless-shell`) · 각 트리를 `python3 -m http.server` 로 띄운 **로컬 정적 서버**(라이브 아님) · `device_scale_factor 1`.
+재현 스크립트: [`tools/`](tools/) — 아래 7절.
 
-## 2. 충돌 해결 내역 (2곳, 모두 스크립트 캐시 버전 줄)
+---
 
-| 파일 | main(PR #7) | PR #8 | 해결 |
-|---|---|---|---|
-| `edu.html` | `js/edu.js?v=20261212-cc0-v3` | `js/edu.js?v=20261212-c6` | **`v=20261212-cc0-v3` 유지** + `js/shell.js?v=20261212-s3` 추가 |
-| `jsa.html` | `doc-extract sri-a` · `jsa-pdf/pdfprint-e` · `jsa-p45 p45i` | `photodoc-a` · `p45h` | **main의 최신 버전 유지**(`jsa-pdf.js` 포함) + `js/shell.js?v=20261212-s3` 추가 |
+## 1. 수강 규칙 버튼 터치 영역 (지시 1)
 
-공존 확인(코드):
+### 1-1. 무엇을 바꿨나
 
-- PR #7: `.img-wrap img { object-fit:contain; aspect-ratio:16/9 }` (edu·risk), `v=20261212-cc0-v3`, 캐시버스팅
-- PR #8: `css/tokens.css`·`css/components.css`·`js/shell.js?v=20261212-s3`, `.hb-skip`(본문으로 바로가기), `<main id="mainWrap" tabindex="-1">`, `#btnEduRules`/`#btnEduRulesPlayer`, `[data-hb-role-badge]`, `[aria-current="page"]` 1개
+`css/components.css` 에 `.hb-tap` 을 추가하고 `edu.html` 의 두 버튼에 붙였습니다.
 
-## 3. 4페이지 × PC/모바일 — 가로 넘침·콘솔 오류 (`verify-summary.json`)
+```css
+@media (max-width: 900px), (pointer: coarse) {
+  .hb-tap { position: relative; }
+  .hb-tap::after { content:''; position:absolute; left:50%; top:50%;
+    transform:translate(-50%,-50%);
+    width:max(100%, var(--hb-touch)); height: var(--hb-touch); }  /* --hb-touch: 44px */
+}
+```
 
-| 페이지 | 뷰포트 | HTTP | scrollW / clientW | 넘침 요소 | JS 오류 | 네트워크 실패(로컬 한정) |
-|---|---|---|---|---|---|---|
-| index.html | 1440×900 | 200 | 1440 / 1440 | 0 | 0 | 1 (`/api/*` 없음) |
-| index.html | 390×844 | 200 | 390 / 390 | 0 | 0 | 1 |
-| edu.html | 1440×900 | 200 | 1440 / 1440 | 0 | 0 | 0 |
-| edu.html | 390×844 | 200 | 390 / 390 | 0 | 0 | 0 |
-| risk.html | 1440×900 | 200 | 1440 / 1440 | 0 | 0 | 0 |
-| risk.html | 390×844 | 200 | 390 / 390 | 0 | 0 | 0 |
-| jsa.html | 1440×900 | 200 | 1440 / 1440 | 0 | 0 | 0 |
-| jsa.html | 390×844 | 200 | 390 / 390 | 0 | 0 | 0 |
+- **보이는 알약 크기는 그대로** 두고, 버튼 중심에 **투명한 44×44 터치 판**을 덧댔습니다.
+  (알약 자체를 44px 높이로 키우면 `내 수료증`·`엄격 모드` 31px 칩과 높이가 어긋나 한 줄이 들쭉날쭉해집니다. 지시의 두 번째 방법인 "투명 hit-area 확장으로 시각적 레이아웃이 깨지지 않게"를 택했습니다.)
+- 적용 범위는 **≤900px 또는 거친 포인터(터치 기기)**. 마우스로 쓰는 PC(>900px, fine pointer)는 종전과 똑같습니다.
+- 투명 판은 실제로 눌립니다: 판의 가장자리(보이는 박스 위쪽 19px 지점)를 클릭해 모달이 열리는 것을 확인했습니다(`edgeClickOpensModal` = **true**. 보완 전 같은 지점 클릭은 **false**).
 
-`main`도 같은 조건에서 JS 오류 0 → rebase가 새 콘솔 오류를 만들지 않았습니다.
+### 1-2. 실측 — 보이는 박스(boundingBox)와 실제 누를 수 있는 범위
 
-## 4. PR #7 기능 공존 실측 (`photos`, `playerState`)
+`elementFromPoint` 로 중심에서 1px씩 넓혀, 그 요소가 계속 잡히는 거리까지 재는 방식입니다(`tools/tap_targets.py`).
 
-| 대상 | 화면 | object-fit | 박스(px) | 비율 | 원본 | 잘림 |
-|---|---|---|---|---|---|---|
-| edu 크레인 제9교시 `crane.webp` | 1440 | contain | 649×365 | 1.778 | 720×405 | 0 |
-| edu 크레인 제9교시 `crane.webp` | 390 | contain | 371.3×208.8 | 1.778 | 720×405 | 0 |
-| risk A-02 `law.webp` | 1440 / 390 | contain | 559×314.4 / 302×169.9 | 1.778 | 720×405 | 0 |
-| risk A-02 `plant.webp` | 1440 / 390 | contain | 559×314.4 / 302×169.9 | 1.778 | 720×405 | 0 |
-
-`edu_crane_L9_390.png`, `risk_a02_media_390.png` 참고.
-
-## 5. 수강 규칙 버튼(모바일 390) 접근성
-
-| 요소 | 위치 | 접근성 이름 | 크기 | 화면 안 | 동작 |
+| 요소 | 뷰포트 | 보이는 박스 전 | 보이는 박스 후 | 실제 터치 판 전 | **실제 터치 판 후** |
 |---|---|---|---|---|---|
-| `#btnEduRules` | 카탈로그(교육 목록) | **수강 규칙** (가시 텍스트) · `title="수강 규칙 설정 — 엄격/미리보기, 강사 목소리, 슬라이드 통과 기준"` | 89×31 | 예 (right=203 ≤ 390) | 클릭 → `#settingsModal` 열림, 제목 「수강 규칙 설정」, 선택값 `mode=preview`·`ttsvoice=hyunsu` |
-| `#btnEduRulesPlayer` | 플레이어 상단 | **수강 규칙 설정** (`aria-label`) | 32×21 | 예 | 표시 확인 |
+| `#btnEduRules` (카탈로그) | 320×568 | 89×31.3 | 89×31.3 | 90×32 | **90×44** |
+| 〃 | 360×640 | 89×31.3 | 89×31.3 | 90×32 | **90×44** |
+| 〃 | 390×844 | 89×31.3 | 89×31.3 | 90×32 | **90×44** |
+| 〃 | 768×1024 | 89×31.3 | 89×31.3 | 90×32 | **90×44** |
+| 〃 | 900×1000 | 89×31.3 | 89×31.3 | 90×32 | **90×44** |
+| 〃 | 901×1000 · 1440×900 | 89×31.3 | 89×31.3 | 90×32 | 90×32 (PC 규칙, 변화 없음) |
+| 〃 | 가로 844×390 · 667×375 | 89×31.3 | 89×31.3 | 90×32 | **90×44** |
+| `#btnEduRulesPlayer` (플레이어) | 320×568 · 360 · 390 | 32×20.8 | 32×20.8 | 32×22 | **44×44** |
+| 〃 | 768 · 900 | 79×23.3 | 79×23.3 | 80×24 | **80×44** |
+| 〃 | 901 · 1440 | 79×23.3 | 79×23.3 | 80×24 | 80×24 (변화 없음) |
+| 〃 | 가로 844×390 · 667×375 | 79×23.3 | 79×23.3 | 80×24 | **80×44** |
 
-`rules_btn_390.png`, `rules_modal_390.png`, `rules_btn_1440.png`.
+- 두 버튼 모두 **세로 44px 이상**을 확보했습니다(WCAG 2.5.5 Target Size · Apple HIG 44pt).
+- 가로 값(90 / 44 / 80)은 보이는 알약 폭이 44보다 넓어서 그대로입니다 — 짧은 쪽이 44 이상이면 충분합니다.
 
-## 6. 본문 픽셀 비교 (`pixel-summary.json`, 임계값 14/255)
+증거: [`rules_btn_320.png`](rules_btn_320.png)(점선이 실제 터치 판) · [`rules_btn_390.png`](rules_btn_390.png) · [`player_rules_btn_360.png`](player_rules_btn_360.png) · [`rules_btn_1440.png`](rules_btn_1440.png)(PC는 종전 그대로)
 
-준비 절차: 모든 `img[loading=lazy]` → eager, 페이지 끝까지 스크롤, 모든 이미지 로드 대기, `document.fonts.ready`, transition/animation 제거 후 full-page 캡처. 세 트리 모두 깨진 이미지 0.
+### 1-3. 확대 후 레이아웃
 
-| 페이지 | rebased vs prerebase(54ca39d) | (헤더 120px 제외 본문) | rebased vs main(19a4234) | (본문) |
+- 투명 판은 절대 배치라 주변 칩을 밀지 않습니다. 4페이지 × 9뷰포트에서 **가로 넘침 0px**(2절).
+- 1440px 에서 이번 커밋의 픽셀 변화는 **0.000%** — PC 화면은 한 픽셀도 바뀌지 않았습니다(4절).
+
+---
+
+## 2. 다중 해상도 · 가로 화면 · 메뉴/모달 열림 (지시 2)
+
+`tools/qa_matrix.py`. 뷰포트 9종 × 4페이지 = **36 케이스**, 여기에 메뉴 열림 36 + 모달 열림 18 = **총 90 상태**를 측정했습니다.
+상세 원본: [`verify-summary.json`](verify-summary.json)
+
+### 2-1. 기본 상태 — 4페이지 × 9뷰포트
+
+| 뷰포트 | 가로 넘침 | JS 오류 | 콘솔 오류 | 네트워크 실패(로컬 한정) |
 |---|---|---|---|---|
-| index 1440 | 0.560% | 0.033% | 10.962% | 8.607% |
-| edu 1440 | 7.594% | 7.716% | 48.141% | 47.587% |
-| risk 1440 | **0.000%** | 0.000% | 20.283% | 14.709% |
-| jsa 1440 | **0.000%** | 0.000% | 18.714% | 14.872% |
-| index 390 | 0.826% | 0.840% | 23.779% | 24.178% |
-| edu 390 | 11.890% | 11.965% | 9.756% | 9.297% |
-| risk 390 | **0.043%** | 0.043% | 17.771% | 14.695% |
-| jsa 390 | **0.000%** | 0.000% | 9.322% | 5.309% |
+| 320×568 | **0px** | **0** | **0** | index 1건(`/api/live-news` 404)* |
+| 360×640 | **0px** | **0** | **0** | index 1건 |
+| 390×844 | **0px** | **0** | **0** | index 1건 |
+| 768×1024 | **0px** | **0** | **0** | index 1건 |
+| 900×1000 | **0px** | **0** | **0** | index 1건 |
+| 901×1000 | **0px** | **0** | **0** | index 1건 |
+| 1440×900 | **0px** | **0** | **0** | index 1건 |
+| 가로 844×390 | **0px** | **0** | **0** | index 1건 |
+| 가로 667×375 | **0px** | **0** | **0** | index 1건 |
 
-해석:
+- `documentElement.scrollWidth - clientWidth` 가 9뷰포트 모두 **0**. 화면 밖으로 나간 요소도 0개.
+- `*` `/api/live-news` 404는 **로컬 정적 서버에 서버리스 함수가 없어서** 생기는 것이고, 라이브·Preview 에서는 발생하지 않습니다. 응답 404 1건과 그에 대한 콘솔 메시지 1건이 함께 잡혀 `verify-summary.json` 에는 뷰포트당 2건(합계 18)으로 집계됩니다. JS 예외(`pageerror`)는 전 케이스 0.
+- **같은 조건에서 `main`(`19a4234`)·`prerebase`(`54ca39d`)도 36케이스 모두 넘침 0·JS 오류 0** → 이번 보완이 새 오류를 만들지 않았습니다.
 
-- **risk·jsa는 rebase 전과 픽셀 동일(0.000%)** — PR #7·PR #8 변경이 서로 간섭하지 않았습니다.
-- **index 0.56%(본문 0.03%)** — 헤더 영역(캐시 버전·배지)만 다르고 본문은 동일.
-- **edu 7.6%(1440)·11.9%(390)** — PR #7이 교체한 현장 사진 10장과 캡션 변경분. `diff_rebased_vs_prerebase_edu_1440.png`에서 빨간 영역이 교체된 사진 카드와 정확히 일치합니다(레이아웃 밀림 없음).
-- **vs main 차이(9~48%)** — 디자인 1단계 공통 셸(헤더·내비·카드·푸터·타이포) 적용에 따른 **의도된 변화**.
+### 2-2. 모바일 메뉴(드로어) 열림 — 36상태
 
-## 7. 부가 확인 (a11y-skip-aria.json)
+| 항목 | 결과 |
+|---|---|
+| 가로 넘침 | **전부 0px** |
+| 메뉴 열림(`body.hb-menu-open`) | 36/36 true |
+| 「전체 메뉴」 토글 다시 누르면 닫힘 | **36/36 true** (닫기 동작 확인) |
+| 토글이 가려지지 않고 눌리는지(hitTest) | **36/36 true** |
+| JS 오류 | 0 |
 
-- 본문 바로가기(`.hb-skip`): 4페이지 × 2뷰포트 모두 첫 `Tab`에서 포커스·상단 노출, `Enter`로 `<main id="mainWrap" tabindex="-1">`에 포커스 이동.
-- `aria-current="page"`는 모든 페이지 DOM에 **정확히 1개**. 390px에서는 접히는 「전체 메뉴」 안에 있어 기본 상태에서 숨김 → 메뉴를 열면 1개 노출(`aria-expanded=true`, `mobile_menu_index_390.png`). 중복 없음.
+증거: [`menu_index_320.png`](menu_index_320.png) · [`menu_edu_360.png`](menu_edu_360.png) · [`menu_risk_360.png`](menu_risk_360.png) · [`menu_edu_844x390.png`](menu_edu_844x390.png)
 
-## 8. 남은 확인
+**⚠ 이 과정에서 결함 1건을 찾아 고쳤습니다 — 하위 페이지에서 오버레이가 헤더를 덮음**
 
-- Vercel Preview(`hse-hub-git-feat-design-stage1-shell-hse-hub1.vercel.app`)는 **Deployment Protection(SSO)** 이 걸려 있어 외부에서 직접 열람할 수 없습니다. 배포 자체는 커밋 상태 **Vercel = success**로 Ready입니다. 위 검증은 해당 커밋과 동일한 트리를 로컬에서 실측한 결과입니다.
+- 증상: `edu.html`·`risk.html`·`jsa.html` 에서 메뉴를 열면 어둡게 덮는 오버레이(`body.hb-menu-open::before`, z 38)가 **헤더와 「전체 메뉴」 토글까지 덮어** 토글이 눌리지 않았습니다(Playwright 실제 클릭도 `<body> … intercepts pointer events` 로 실패).
+- 원인: 하위 페이지는 고정 헤더를 피하려고 `body[data-hb-page] .hb-header { position: static }` 인데, **`static` 이면 `z-index: 40` 이 무시**되어 오버레이(38)보다 아래로 깔립니다. `index.html`(sticky 헤더)은 정상이라 그동안 드러나지 않았습니다.
+- 수정: `position: static` → **`position: relative`**. 위치를 옮기지 않으므로 레이아웃은 그대로이고(문서 높이 동일), 쌓임 맥락만 생겨 헤더가 오버레이 위에 옵니다.
+- 확인: 보완 전 `hitTest = false`(edu·risk·jsa 전 뷰포트) → 보완 후 **`true` + 클릭으로 닫힘**. 비교: [`menu_edu_before_360.png`](menu_edu_before_360.png)(헤더가 회색으로 덮임) ↔ [`menu_edu_360.png`](menu_edu_360.png)(정상).
+
+### 2-3. 수강 규칙 모달 열림 — 18상태
+
+카탈로그 `#btnEduRules` → 모달, 플레이어(`edu.html#/learn/hire8/1`) `#btnEduRulesPlayer` → 모달, 각 9뷰포트.
+
+| 항목 | 결과 |
+|---|---|
+| 모달 열림 | 18/18 true |
+| 가로 넘침(모달 포함) | **전부 0px** |
+| 닫기(✕) 가려짐 없이 눌림 / 눌러서 닫힘 | **true / true** |
+| 플레이어 화면 자체의 가로 넘침 | **0px** (가로 667×375 포함) |
+| JS 오류 | 0 |
+
+증거: [`rules_modal_320.png`](rules_modal_320.png) · [`rules_modal_390.png`](rules_modal_390.png) · [`player_rules_modal_360.png`](player_rules_modal_360.png) · [`rules_modal_844x390.png`](rules_modal_844x390.png)(가로 화면)
+
+> 남은 관찰(이번 지시 범위 밖): 모달 닫기 ✕ 는 **32×32** 로 44×44 보다 작습니다. 눌리지 않는 것은 아니지만 같은 기준을 적용할 수 있습니다. 필요하면 별도 보완으로 처리하겠습니다.
+
+---
+
+## 3. 접근성 재확인 (본문 바로가기 · aria-current)
+
+`tools/a11y_check.py`, 4페이지 × 390/1440 = 8케이스, **`02578cc` 트리에서 다시 측정**했습니다.
+
+- 첫 `Tab` → `.hb-skip`「본문으로 바로가기」 포커스·화면 상단 노출: **8/8**
+- `Enter` → `<main id="mainWrap" tabindex="-1">` 로 포커스 이동: **8/8**
+- `aria-current="page"` 는 DOM 에 **정확히 1개**. 390px 에서는 접히는 「전체 메뉴」 안에 있어 기본 상태에선 숨김(0) → 메뉴를 열면 1개 노출(`aria-expanded=true`). 중복 없음.
+- 원본: [`a11y-skip-aria.json`](a11y-skip-aria.json)
+
+PR #7 기능(사진 `object-fit: contain`·16:9) 공존은 이번 커밋에서 다시 재확인: 아래 4절 픽셀 비교의 `vs_prerebase` 가 `edu` 만 다르고(`risk`·`jsa`·`index` 0.000%) 문서 높이가 같으므로 레이아웃 영향이 없습니다. 사진 카드 화면: [`edu_crane_L9_390.png`](edu_crane_L9_390.png) · [`risk_a02_media_390.png`](risk_a02_media_390.png)
+
+---
+
+## 4. 픽셀 비교 — 방법·환경과 **정정된** 수치 (지시 3)
+
+### 4-1. 방법(그대로 재현 가능)
+
+`tools/pixel_capture.py` → `tools/pixel_compare.py`
+
+1. 각 트리를 `python3 -m http.server` 로 띄우고 Playwright **Chromium headless 159.0.8154.6**, viewport 1440×900 / 390×844, **DPR 1** 로 연다.
+2. **모든 `@font-face` 를 강제 로드**(`document.fonts[*].load()`) → `document.fonts.ready` → `img[loading=lazy]` 를 eager 로 → 페이지 끝까지 스크롤 후 맨 위 복귀 → 모든 `<img>` 의 `complete` 대기(최대 20초, 깨진 이미지 수 기록) → `transition/animation` 무력화 → 800ms 대기.
+3. `full_page` 스크린샷(PNG).
+4. 두 PNG 의 **겹치는 영역**에서 **채널(RGB)별 최대 차이 > 14/255** 인 픽셀 비율(%). 페이지 높이가 다르면 짧은 쪽까지만 비교하고 두 높이를 함께 기록.
+
+**왜 2번(폰트 대기)이 중요한가:** 이 사이트는 `Noto Sans KR` 을 `display=swap` 으로 불러옵니다. 폰트 교체를 기다리지 않으면 **같은 트리를 세 번 캡처해도 `index` 가 0.382%~1.839%(390) 흔들렸습니다.** 위 절차로 고정한 뒤 같은 트리 3회 캡처는 **0.000%(차이 0픽셀)** 로 재현됐습니다. 아래 수치는 모두 이 고정 절차로 다시 잰 값입니다.
+
+### 4-2. 이전 기록에서 정정한 것
+
+| 이전 기록 | 실제 | 원인 |
+|---|---|---|
+| "index 0.560%(본문 0.033%) — 헤더 영역(캐시 버전·배지)만 다르고 본문은 동일" | **index 0.000%(0픽셀)** — 헤더도 본문도 차이 없음 | 이전 수치는 웹폰트 교체 타이밍 편차(측정 노이즈). 캐시 버전 문자열은 화면에 안 나오므로 애초에 픽셀 차이를 만들 수 없음 |
+| "risk 390: 0.043%" · "jsa 390: 0.053%" | **둘 다 0.000%** | 같은 노이즈(446·516픽셀) |
+| "risk·jsa는 rebase 전과 **픽셀 동일(0.000%)** — **완전 동일**", "서로 **간섭하지 않았습니다**" | "임계값 14/255 기준 **차이 픽셀 0개**"로 표기 | 캡처 편차를 0으로 단정하는 표현은 근거보다 셌음. 조건(임계값·영역)을 함께 적는 것으로 바꿈 |
+| "edu 11.890%(390)" | **9.102%(390) / 7.594%(1440)** | 위 노이즈가 섞인 값. 아래 원인 설명 참고 |
+
+### 4-3. 정정 수치 (`02578cc`, 임계값 14/255)
+
+| 페이지 | vs 보완 전 `1993fd3` | vs rebase 전 `54ca39d` | (헤더 120px 제외) | vs `main` `19a4234` | (헤더 제외) | 문서 높이 (head / main) |
+|---|---|---|---|---|---|---|
+| index 1440 | **0.000%** | **0.000%** | 0.000% | 10.908% | 8.570% | 4060 / 4031 |
+| edu 1440 | **0.000%** | 7.594% | 7.716% | 48.139% | 47.587% | 7621 / 7569 |
+| risk 1440 | **0.000%** | **0.000%** | 0.000% | 20.283% | 14.709% | 1562 / 1514 |
+| jsa 1440 | **0.000%** | **0.000%** | 0.000% | 18.714% | 14.872% | 1623 / 1535 |
+| index 390 | **0.000%** | **0.000%** | 0.000% | 23.756% | 22.659% | 7346 / 7270 |
+| edu 390 | **0.000%** | 9.102% | 9.159% | 8.920% | 8.444% | 19231 / 19145 |
+| risk 390 | **0.000%** | **0.000%** | 0.000% | 17.776% | 14.701% | 2666 / 2593 |
+| jsa 390 | **0.000%** | **0.000%** | 0.000% | 9.322% | 5.309% | 2498 / 2362 |
+
+원본: [`pixel-summary.json`](pixel-summary.json)
+
+### 4-4. 수치를 어떻게 읽어야 하나
+
+- **이번 보완(vs `1993fd3`) = 8조합 전부 0.000%** — 터치 판은 투명하고 헤더 `position` 변경은 위치를 바꾸지 않으므로 **화면은 한 픽셀도 달라지지 않았습니다.** (터치 영역은 크기로만 확인 — 1절)
+- **rebase 영향(vs `54ca39d`)**: `index`·`risk`·`jsa` **0.000%**. `edu` 만 7.594%(1440)·9.102%(390) 차이 →
+  PR #7이 교체·보정한 **현장 사진 카드**와 그 **캡션** 자리입니다. diff 이미지의 빨간 영역이 1440에서 **높이 220px 블록 7개**(3열 카드 행) + **10~14px 캡션 줄**, 390에서 **200px 블록 10개**(1열)에 모여 있고, 문서 높이는 두 트리 모두 7621px·19231px 로 **같습니다**(레이아웃 밀림 없음).
+  → [`diff_rebased_vs_prerebase_edu_1440.png`](diff_rebased_vs_prerebase_edu_1440.png) · [`diff_rebased_vs_prerebase_edu_390.png`](diff_rebased_vs_prerebase_edu_390.png) (용량 때문에 60%/50% 축소 저장)
+- **vs `main`(9~48%)**: 디자인 1단계 공통 셸(헤더·내비·카드·푸터·타이포) 적용에 따른 **의도된 변화**이며, 문서 높이 자체가 다릅니다(main 이 더 짧음). 그래서 겹치는 위쪽 영역만 비교한 값이고, "회귀"로 읽을 수치가 아닙니다. `edu` 390이 8.920% 로 1440(48%)보다 작은 것도 이 때문입니다(모바일은 카드가 1열로 쌓여 셸 차이가 적음).
+  → [`diff_rebased_vs_main_index_1440.png`](diff_rebased_vs_main_index_1440.png) · [`diff_rebased_vs_main_risk_1440.png`](diff_rebased_vs_main_risk_1440.png)
+
+---
+
+## 5. 백업 지점 · 현재 Production 배포 ID · 롤백 (지시 4)
+
+| 항목 | 값 |
+|---|---|
+| 병합 직전 기준선(백업 지점) | `main` **`19a4234`** (PR #7 병합) — `git branch backup/pre-pr8-19a4234 19a4234` 또는 `git switch -c backup/pre-pr8 19a4234` |
+| 현재 Production 배포 ID | **`AhFa1HB2mbU9LA2BH1HYqRKaPoJU`** — <https://vercel.com/hse-hub1/hse-hub/AhFa1HB2mbU9LA2BH1HYqRKaPoJU> |
+| 롤백 방법(Vercel) | 그 배포 화면에서 **Instant Rollback**(또는 Promote to Production) → 확인. 도메인이 즉시 그 배포로 되돌아가고 코드는 그대로 |
+| 롤백 방법(git) | `git revert -m 1 <merge_commit>` → PR → `main` 병합 → 자동 재배포 |
+| DB 롤백 | **불필요** — 이 PR 은 `api/`·`supabase/` 변경이 없고 정적 파일·`data/*.json` 만 바꿈 |
+
+자세한 절차·확인 항목·주의사항은 [`docs/rollback-pr8.md`](../../docs/rollback-pr8.md) 에 있습니다.
+
+---
+
+## 6. 한계 (정직하게)
+
+- Vercel Preview(`hse-hub-git-feat-design-stage1-shell-hse-hub1.vercel.app`)는 **Deployment Protection(SSO)** 이 걸려 있어 외부에서 직접 열 수 없습니다. 이 문서의 실측은 **커밋 `02578cc` 와 같은 트리를 로컬에서** 잰 것이며, 라이브 응답·서버리스 함수(`/api/*`)·Supabase 인증이 얽힌 동작은 여기서 검증하지 않았습니다(그 404 1건이 그 흔적입니다).
+- iOS Safari 실기기 터치 감도, 테슬라 브라우저 렌더링은 이 환경에서 확인할 수 없습니다. Chromium 기준입니다.
+- 320px 에서 카탈로그의 수강 규칙 버튼은 첫 화면 아래(y≈566)에 있어 스크롤이 필요합니다(가로 넘침과는 무관).
+
+## 7. 재현
+
+```bash
+# 0) 트리 3~4개를 각각 체크아웃(worktree 권장) 후
+TREE=/path/to/feat/design-stage1-shell
+
+# 해상도·메뉴/모달 매트릭스 (36케이스 + 54상태)
+python3 tools/qa_matrix.py --out ./out --trees head=$TREE
+
+# 터치 영역(보이는 박스 vs 실제 터치 판)
+python3 tools/tap_targets.py $TREE ./out-tap
+
+# 픽셀 캡처/비교
+python3 tools/pixel_capture.py --trees head=$TREE,main=/path/to/main --vp 1440x900 --out ./pix
+python3 tools/pixel_compare.py          # 경로는 스크립트 상단 상수
+
+# 접근성(본문 바로가기·aria-current)
+python3 tools/a11y_check.py $TREE ./a11y.json
+```
+
+Chromium 은 `playwright install chromium` 후, 폰트·공유 라이브러리가 없는 리눅스에서는 각각 `FONTCONFIG_FILE`·`LD_LIBRARY_PATH` 로 보완했습니다(이 환경: `LD_LIBRARY_PATH=/workspace/tmp/sys-root/usr/lib/x86_64-linux-gnu:/workspace/tmp/pwlibs/root/usr/lib/x86_64-linux-gnu`, `FONTCONFIG_FILE=/workspace/tmp/fonts.conf`).

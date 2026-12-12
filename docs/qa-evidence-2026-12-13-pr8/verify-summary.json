@@ -1,452 +1,2065 @@
 {
- "audit": {
-  "rebased:index.html@pmac": {
-   "status": 200,
-   "vw": 1440,
-   "scrollW": 1440,
-   "overflowCount": 0,
-   "overflowTop": [],
-   "skipHref": "#mainWrap",
-   "mainId": "mainWrap",
-   "mainTabindex": "-1",
-   "ariaCurrentVisible": 1,
-   "roleBadge": {
-    "text": "로그인",
-    "state": "guest"
-   },
-   "hasShellCss": true,
-   "hasShellJs": true,
-   "headerOk": true,
-   "errorsTotal": 1,
-   "errorsJs": [],
-   "errorsNet": [
-    "console.error: Failed to load resource: the server responded with a status of 404 (File not found)"
-   ]
-  },
-  "rebased:index.html@mob": {
-   "status": 200,
-   "vw": 390,
-   "scrollW": 390,
-   "overflowCount": 0,
-   "overflowTop": [],
-   "skipHref": "#mainWrap",
-   "mainId": "mainWrap",
-   "mainTabindex": "-1",
-   "ariaCurrentVisible": 0,
-   "roleBadge": {
-    "text": "로그인",
-    "state": "guest"
-   },
-   "hasShellCss": true,
-   "hasShellJs": true,
-   "headerOk": true,
-   "errorsTotal": 1,
-   "errorsJs": [],
-   "errorsNet": [
-    "console.error: Failed to load resource: the server responded with a status of 404 (File not found)"
-   ]
-  },
-  "rebased:edu.html@pmac": {
-   "status": 200,
-   "vw": 1440,
-   "scrollW": 1440,
-   "overflowCount": 0,
-   "overflowTop": [],
-   "skipHref": "#mainWrap",
-   "mainId": "mainWrap",
-   "mainTabindex": "-1",
-   "ariaCurrentVisible": 1,
-   "roleBadge": {
-    "text": "로그인",
-    "state": "guest"
-   },
-   "hasShellCss": true,
-   "hasShellJs": true,
-   "headerOk": true,
-   "errorsTotal": 0,
-   "errorsJs": [],
-   "errorsNet": []
-  },
-  "rebased:edu.html@mob": {
-   "status": 200,
-   "vw": 390,
-   "scrollW": 390,
-   "overflowCount": 0,
-   "overflowTop": [],
-   "skipHref": "#mainWrap",
-   "mainId": "mainWrap",
-   "mainTabindex": "-1",
-   "ariaCurrentVisible": 0,
-   "roleBadge": {
-    "text": "로그인",
-    "state": "guest"
-   },
-   "hasShellCss": true,
-   "hasShellJs": true,
-   "headerOk": true,
-   "errorsTotal": 0,
-   "errorsJs": [],
-   "errorsNet": []
-  },
-  "rebased:risk.html@pmac": {
-   "status": 200,
-   "vw": 1440,
-   "scrollW": 1440,
-   "overflowCount": 0,
-   "overflowTop": [],
-   "skipHref": "#mainWrap",
-   "mainId": "mainWrap",
-   "mainTabindex": "-1",
-   "ariaCurrentVisible": 1,
-   "roleBadge": {
-    "text": "로그인",
-    "state": "guest"
-   },
-   "hasShellCss": true,
-   "hasShellJs": true,
-   "headerOk": true,
-   "errorsTotal": 0,
-   "errorsJs": [],
-   "errorsNet": []
-  },
-  "rebased:risk.html@mob": {
-   "status": 200,
-   "vw": 390,
-   "scrollW": 390,
-   "overflowCount": 0,
-   "overflowTop": [],
-   "skipHref": "#mainWrap",
-   "mainId": "mainWrap",
-   "mainTabindex": "-1",
-   "ariaCurrentVisible": 0,
-   "roleBadge": {
-    "text": "로그인",
-    "state": "guest"
-   },
-   "hasShellCss": true,
-   "hasShellJs": true,
-   "headerOk": true,
-   "errorsTotal": 0,
-   "errorsJs": [],
-   "errorsNet": []
-  },
-  "rebased:jsa.html@pmac": {
-   "status": 200,
-   "vw": 1440,
-   "scrollW": 1440,
-   "overflowCount": 0,
-   "overflowTop": [],
-   "skipHref": "#mainWrap",
-   "mainId": "mainWrap",
-   "mainTabindex": "-1",
-   "ariaCurrentVisible": 1,
-   "roleBadge": {
-    "text": "로그인",
-    "state": "guest"
-   },
-   "hasShellCss": true,
-   "hasShellJs": true,
-   "headerOk": true,
-   "errorsTotal": 0,
-   "errorsJs": [],
-   "errorsNet": []
-  },
-  "rebased:jsa.html@mob": {
-   "status": 200,
-   "vw": 390,
-   "scrollW": 390,
-   "overflowCount": 0,
-   "overflowTop": [],
-   "skipHref": "#mainWrap",
-   "mainId": "mainWrap",
-   "mainTabindex": "-1",
-   "ariaCurrentVisible": 0,
-   "roleBadge": {
-    "text": "로그인",
-    "state": "guest"
-   },
-   "hasShellCss": true,
-   "hasShellJs": true,
-   "headerOk": true,
-   "errorsTotal": 0,
-   "errorsJs": [],
-   "errorsNet": []
-  },
-  "main:index.html@pmac": {
-   "status": 200,
-   "vw": 1440,
-   "scrollW": 1440,
-   "overflowCount": 0,
-   "overflowTop": [],
-   "skipHref": null,
-   "mainId": "mainWrap",
-   "mainTabindex": null,
-   "ariaCurrentVisible": 0,
-   "roleBadge": null,
-   "hasShellCss": false,
-   "hasShellJs": false,
-   "headerOk": false,
-   "errorsTotal": 1,
-   "errorsJs": [],
-   "errorsNet": [
-    "console.error: Failed to load resource: the server responded with a status of 404 (File not found)"
-   ]
-  },
-  "main:edu.html@pmac": {
-   "status": 200,
-   "vw": 1440,
-   "scrollW": 1440,
-   "overflowCount": 0,
-   "overflowTop": [],
-   "skipHref": null,
-   "mainId": "",
-   "mainTabindex": null,
-   "ariaCurrentVisible": 0,
-   "roleBadge": null,
-   "hasShellCss": false,
-   "hasShellJs": false,
-   "headerOk": false,
-   "errorsTotal": 0,
-   "errorsJs": [],
-   "errorsNet": []
-  },
-  "main:risk.html@pmac": {
-   "status": 200,
-   "vw": 1440,
-   "scrollW": 1440,
-   "overflowCount": 0,
-   "overflowTop": [],
-   "skipHref": null,
-   "mainId": "",
-   "mainTabindex": null,
-   "ariaCurrentVisible": 0,
-   "roleBadge": null,
-   "hasShellCss": false,
-   "hasShellJs": false,
-   "headerOk": false,
-   "errorsTotal": 0,
-   "errorsJs": [],
-   "errorsNet": []
-  },
-  "main:jsa.html@pmac": {
-   "status": 200,
-   "vw": 1440,
-   "scrollW": 1440,
-   "overflowCount": 0,
-   "overflowTop": [],
-   "skipHref": null,
-   "mainId": "",
-   "mainTabindex": null,
-   "ariaCurrentVisible": 0,
-   "roleBadge": null,
-   "hasShellCss": false,
-   "hasShellJs": false,
-   "headerOk": false,
-   "errorsTotal": 0,
-   "errorsJs": [],
-   "errorsNet": []
-  }
+ "generated_at": "2026-12-13T03:07:06+09:00",
+ "verified_commit": "02578cced27124e4d38c8cd4e436d2202fe5b928",
+ "env": {
+  "os": "Linux 6.12.118-guest-1.2 x86_64 (Debian 계열, glibc 2.41)",
+  "python": "3.12.16",
+  "playwright": "1.65.3",
+  "chromium": "159.0.8154.6",
+  "server": "python3 -m http.server (로컬 정적 서버, 각 트리 루트)",
+  "device_scale_factor": 1,
+  "live": false
  },
- "rules": {
-  "pmac": {
-   "present": true,
-   "visible": true,
-   "box": [
-    89,
-    31
-   ],
-   "right": 631,
-   "vw": 1440,
-   "ariaLabel": null,
-   "text": "수강 규칙",
-   "role": null,
-   "title": "수강 규칙 설정 — 엄격/미리보기, 강사 목소리, 슬라이드 통과 기준",
-   "inViewport": true,
-   "color": "rgb(253, 230, 138)",
-   "bg": "rgb(20, 30, 49)",
-   "modal": {
-    "open": true,
-    "title": "수강 규칙 설정",
-    "radios": [
-     "mode=preview",
-     "ttsvoice=hyunsu"
+ "trees": {
+  "main_19a4234": "병합 직전 main(PR #7 병합 지점) — 기준선",
+  "prerebase_54ca39d": "rebase 전 PR #8 HEAD",
+  "prev_head_1993fd3": "이번 보완 전 PR #8 HEAD(문서 커밋)",
+  "head": "02578cced27124e4d38c8cd4e436d2202fe5b928"
+ },
+ "matrix": {
+  "viewport_order": [
+   "320x568",
+   "360x640",
+   "390x844",
+   "768x1024",
+   "900x1000",
+   "901x1000",
+   "1440x900",
+   "land844x390",
+   "land667x375"
+  ],
+  "rows": [
+   {
+    "page": "index.html",
+    "viewport": "320x568",
+    "http": 200,
+    "clientWidth": 320,
+    "scrollWidth": 320,
+    "overflowPx": 0,
+    "overlapEls": 0,
+    "jsErrors": 0,
+    "jsErrorTexts": [],
+    "netFailures": 2,
+    "netFailureTexts": [
+     "404 :8800/api/live-news",
+     "console: Failed to load resource: the server responded with a status of 404 (File not found)"
     ]
    },
-   "playerBtn": {
-    "present": true,
-    "visible": true,
-    "box": [
-     79,
-     23
-    ],
-    "ariaLabel": "수강 규칙 설정",
-    "text": "수강 규칙",
-    "inViewport": true
+   {
+    "page": "edu.html",
+    "viewport": "320x568",
+    "http": 200,
+    "clientWidth": 320,
+    "scrollWidth": 320,
+    "overflowPx": 0,
+    "overlapEls": 0,
+    "jsErrors": 0,
+    "jsErrorTexts": [],
+    "netFailures": 0,
+    "netFailureTexts": []
    },
-   "errors": []
-  },
-  "mob": {
-   "present": true,
-   "visible": true,
-   "box": [
-    89,
-    31
-   ],
-   "right": 203,
-   "vw": 390,
-   "ariaLabel": null,
-   "text": "수강 규칙",
-   "role": null,
-   "title": "수강 규칙 설정 — 엄격/미리보기, 강사 목소리, 슬라이드 통과 기준",
-   "inViewport": true,
-   "color": "rgb(253, 230, 138)",
-   "bg": "rgb(20, 30, 49)",
-   "modal": {
-    "open": true,
-    "title": "수강 규칙 설정",
-    "radios": [
-     "mode=preview",
-     "ttsvoice=hyunsu"
+   {
+    "page": "risk.html",
+    "viewport": "320x568",
+    "http": 200,
+    "clientWidth": 320,
+    "scrollWidth": 320,
+    "overflowPx": 0,
+    "overlapEls": 0,
+    "jsErrors": 0,
+    "jsErrorTexts": [],
+    "netFailures": 0,
+    "netFailureTexts": []
+   },
+   {
+    "page": "jsa.html",
+    "viewport": "320x568",
+    "http": 200,
+    "clientWidth": 320,
+    "scrollWidth": 320,
+    "overflowPx": 0,
+    "overlapEls": 0,
+    "jsErrors": 0,
+    "jsErrorTexts": [],
+    "netFailures": 0,
+    "netFailureTexts": []
+   },
+   {
+    "page": "index.html",
+    "viewport": "360x640",
+    "http": 200,
+    "clientWidth": 360,
+    "scrollWidth": 360,
+    "overflowPx": 0,
+    "overlapEls": 0,
+    "jsErrors": 0,
+    "jsErrorTexts": [],
+    "netFailures": 2,
+    "netFailureTexts": [
+     "404 :8800/api/live-news",
+     "console: Failed to load resource: the server responded with a status of 404 (File not found)"
     ]
    },
-   "playerBtn": {
-    "present": true,
-    "visible": true,
-    "box": [
-     32,
-     21
-    ],
-    "ariaLabel": "수강 규칙 설정",
-    "text": "수강 규칙",
-    "inViewport": true
+   {
+    "page": "edu.html",
+    "viewport": "360x640",
+    "http": 200,
+    "clientWidth": 360,
+    "scrollWidth": 360,
+    "overflowPx": 0,
+    "overlapEls": 0,
+    "jsErrors": 0,
+    "jsErrorTexts": [],
+    "netFailures": 0,
+    "netFailureTexts": []
    },
-   "errors": []
+   {
+    "page": "risk.html",
+    "viewport": "360x640",
+    "http": 200,
+    "clientWidth": 360,
+    "scrollWidth": 360,
+    "overflowPx": 0,
+    "overlapEls": 0,
+    "jsErrors": 0,
+    "jsErrorTexts": [],
+    "netFailures": 0,
+    "netFailureTexts": []
+   },
+   {
+    "page": "jsa.html",
+    "viewport": "360x640",
+    "http": 200,
+    "clientWidth": 360,
+    "scrollWidth": 360,
+    "overflowPx": 0,
+    "overlapEls": 0,
+    "jsErrors": 0,
+    "jsErrorTexts": [],
+    "netFailures": 0,
+    "netFailureTexts": []
+   },
+   {
+    "page": "index.html",
+    "viewport": "390x844",
+    "http": 200,
+    "clientWidth": 390,
+    "scrollWidth": 390,
+    "overflowPx": 0,
+    "overlapEls": 0,
+    "jsErrors": 0,
+    "jsErrorTexts": [],
+    "netFailures": 2,
+    "netFailureTexts": [
+     "404 :8800/api/live-news",
+     "console: Failed to load resource: the server responded with a status of 404 (File not found)"
+    ]
+   },
+   {
+    "page": "edu.html",
+    "viewport": "390x844",
+    "http": 200,
+    "clientWidth": 390,
+    "scrollWidth": 390,
+    "overflowPx": 0,
+    "overlapEls": 0,
+    "jsErrors": 0,
+    "jsErrorTexts": [],
+    "netFailures": 0,
+    "netFailureTexts": []
+   },
+   {
+    "page": "risk.html",
+    "viewport": "390x844",
+    "http": 200,
+    "clientWidth": 390,
+    "scrollWidth": 390,
+    "overflowPx": 0,
+    "overlapEls": 0,
+    "jsErrors": 0,
+    "jsErrorTexts": [],
+    "netFailures": 0,
+    "netFailureTexts": []
+   },
+   {
+    "page": "jsa.html",
+    "viewport": "390x844",
+    "http": 200,
+    "clientWidth": 390,
+    "scrollWidth": 390,
+    "overflowPx": 0,
+    "overlapEls": 0,
+    "jsErrors": 0,
+    "jsErrorTexts": [],
+    "netFailures": 0,
+    "netFailureTexts": []
+   },
+   {
+    "page": "index.html",
+    "viewport": "768x1024",
+    "http": 200,
+    "clientWidth": 768,
+    "scrollWidth": 768,
+    "overflowPx": 0,
+    "overlapEls": 0,
+    "jsErrors": 0,
+    "jsErrorTexts": [],
+    "netFailures": 2,
+    "netFailureTexts": [
+     "404 :8800/api/live-news",
+     "console: Failed to load resource: the server responded with a status of 404 (File not found)"
+    ]
+   },
+   {
+    "page": "edu.html",
+    "viewport": "768x1024",
+    "http": 200,
+    "clientWidth": 768,
+    "scrollWidth": 768,
+    "overflowPx": 0,
+    "overlapEls": 0,
+    "jsErrors": 0,
+    "jsErrorTexts": [],
+    "netFailures": 0,
+    "netFailureTexts": []
+   },
+   {
+    "page": "risk.html",
+    "viewport": "768x1024",
+    "http": 200,
+    "clientWidth": 768,
+    "scrollWidth": 768,
+    "overflowPx": 0,
+    "overlapEls": 0,
+    "jsErrors": 0,
+    "jsErrorTexts": [],
+    "netFailures": 0,
+    "netFailureTexts": []
+   },
+   {
+    "page": "jsa.html",
+    "viewport": "768x1024",
+    "http": 200,
+    "clientWidth": 768,
+    "scrollWidth": 768,
+    "overflowPx": 0,
+    "overlapEls": 0,
+    "jsErrors": 0,
+    "jsErrorTexts": [],
+    "netFailures": 0,
+    "netFailureTexts": []
+   },
+   {
+    "page": "index.html",
+    "viewport": "900x1000",
+    "http": 200,
+    "clientWidth": 900,
+    "scrollWidth": 900,
+    "overflowPx": 0,
+    "overlapEls": 0,
+    "jsErrors": 0,
+    "jsErrorTexts": [],
+    "netFailures": 2,
+    "netFailureTexts": [
+     "404 :8800/api/live-news",
+     "console: Failed to load resource: the server responded with a status of 404 (File not found)"
+    ]
+   },
+   {
+    "page": "edu.html",
+    "viewport": "900x1000",
+    "http": 200,
+    "clientWidth": 900,
+    "scrollWidth": 900,
+    "overflowPx": 0,
+    "overlapEls": 0,
+    "jsErrors": 0,
+    "jsErrorTexts": [],
+    "netFailures": 0,
+    "netFailureTexts": []
+   },
+   {
+    "page": "risk.html",
+    "viewport": "900x1000",
+    "http": 200,
+    "clientWidth": 900,
+    "scrollWidth": 900,
+    "overflowPx": 0,
+    "overlapEls": 0,
+    "jsErrors": 0,
+    "jsErrorTexts": [],
+    "netFailures": 0,
+    "netFailureTexts": []
+   },
+   {
+    "page": "jsa.html",
+    "viewport": "900x1000",
+    "http": 200,
+    "clientWidth": 900,
+    "scrollWidth": 900,
+    "overflowPx": 0,
+    "overlapEls": 0,
+    "jsErrors": 0,
+    "jsErrorTexts": [],
+    "netFailures": 0,
+    "netFailureTexts": []
+   },
+   {
+    "page": "index.html",
+    "viewport": "901x1000",
+    "http": 200,
+    "clientWidth": 901,
+    "scrollWidth": 901,
+    "overflowPx": 0,
+    "overlapEls": 0,
+    "jsErrors": 0,
+    "jsErrorTexts": [],
+    "netFailures": 2,
+    "netFailureTexts": [
+     "404 :8800/api/live-news",
+     "console: Failed to load resource: the server responded with a status of 404 (File not found)"
+    ]
+   },
+   {
+    "page": "edu.html",
+    "viewport": "901x1000",
+    "http": 200,
+    "clientWidth": 901,
+    "scrollWidth": 901,
+    "overflowPx": 0,
+    "overlapEls": 0,
+    "jsErrors": 0,
+    "jsErrorTexts": [],
+    "netFailures": 0,
+    "netFailureTexts": []
+   },
+   {
+    "page": "risk.html",
+    "viewport": "901x1000",
+    "http": 200,
+    "clientWidth": 901,
+    "scrollWidth": 901,
+    "overflowPx": 0,
+    "overlapEls": 0,
+    "jsErrors": 0,
+    "jsErrorTexts": [],
+    "netFailures": 0,
+    "netFailureTexts": []
+   },
+   {
+    "page": "jsa.html",
+    "viewport": "901x1000",
+    "http": 200,
+    "clientWidth": 901,
+    "scrollWidth": 901,
+    "overflowPx": 0,
+    "overlapEls": 0,
+    "jsErrors": 0,
+    "jsErrorTexts": [],
+    "netFailures": 0,
+    "netFailureTexts": []
+   },
+   {
+    "page": "index.html",
+    "viewport": "1440x900",
+    "http": 200,
+    "clientWidth": 1440,
+    "scrollWidth": 1440,
+    "overflowPx": 0,
+    "overlapEls": 0,
+    "jsErrors": 0,
+    "jsErrorTexts": [],
+    "netFailures": 2,
+    "netFailureTexts": [
+     "404 :8800/api/live-news",
+     "console: Failed to load resource: the server responded with a status of 404 (File not found)"
+    ]
+   },
+   {
+    "page": "edu.html",
+    "viewport": "1440x900",
+    "http": 200,
+    "clientWidth": 1440,
+    "scrollWidth": 1440,
+    "overflowPx": 0,
+    "overlapEls": 0,
+    "jsErrors": 0,
+    "jsErrorTexts": [],
+    "netFailures": 0,
+    "netFailureTexts": []
+   },
+   {
+    "page": "risk.html",
+    "viewport": "1440x900",
+    "http": 200,
+    "clientWidth": 1440,
+    "scrollWidth": 1440,
+    "overflowPx": 0,
+    "overlapEls": 0,
+    "jsErrors": 0,
+    "jsErrorTexts": [],
+    "netFailures": 0,
+    "netFailureTexts": []
+   },
+   {
+    "page": "jsa.html",
+    "viewport": "1440x900",
+    "http": 200,
+    "clientWidth": 1440,
+    "scrollWidth": 1440,
+    "overflowPx": 0,
+    "overlapEls": 0,
+    "jsErrors": 0,
+    "jsErrorTexts": [],
+    "netFailures": 0,
+    "netFailureTexts": []
+   },
+   {
+    "page": "index.html",
+    "viewport": "land844x390",
+    "http": 200,
+    "clientWidth": 844,
+    "scrollWidth": 844,
+    "overflowPx": 0,
+    "overlapEls": 0,
+    "jsErrors": 0,
+    "jsErrorTexts": [],
+    "netFailures": 2,
+    "netFailureTexts": [
+     "404 :8800/api/live-news",
+     "console: Failed to load resource: the server responded with a status of 404 (File not found)"
+    ]
+   },
+   {
+    "page": "edu.html",
+    "viewport": "land844x390",
+    "http": 200,
+    "clientWidth": 844,
+    "scrollWidth": 844,
+    "overflowPx": 0,
+    "overlapEls": 0,
+    "jsErrors": 0,
+    "jsErrorTexts": [],
+    "netFailures": 0,
+    "netFailureTexts": []
+   },
+   {
+    "page": "risk.html",
+    "viewport": "land844x390",
+    "http": 200,
+    "clientWidth": 844,
+    "scrollWidth": 844,
+    "overflowPx": 0,
+    "overlapEls": 0,
+    "jsErrors": 0,
+    "jsErrorTexts": [],
+    "netFailures": 0,
+    "netFailureTexts": []
+   },
+   {
+    "page": "jsa.html",
+    "viewport": "land844x390",
+    "http": 200,
+    "clientWidth": 844,
+    "scrollWidth": 844,
+    "overflowPx": 0,
+    "overlapEls": 0,
+    "jsErrors": 0,
+    "jsErrorTexts": [],
+    "netFailures": 0,
+    "netFailureTexts": []
+   },
+   {
+    "page": "index.html",
+    "viewport": "land667x375",
+    "http": 200,
+    "clientWidth": 667,
+    "scrollWidth": 667,
+    "overflowPx": 0,
+    "overlapEls": 0,
+    "jsErrors": 0,
+    "jsErrorTexts": [],
+    "netFailures": 2,
+    "netFailureTexts": [
+     "404 :8800/api/live-news",
+     "console: Failed to load resource: the server responded with a status of 404 (File not found)"
+    ]
+   },
+   {
+    "page": "edu.html",
+    "viewport": "land667x375",
+    "http": 200,
+    "clientWidth": 667,
+    "scrollWidth": 667,
+    "overflowPx": 0,
+    "overlapEls": 0,
+    "jsErrors": 0,
+    "jsErrorTexts": [],
+    "netFailures": 0,
+    "netFailureTexts": []
+   },
+   {
+    "page": "risk.html",
+    "viewport": "land667x375",
+    "http": 200,
+    "clientWidth": 667,
+    "scrollWidth": 667,
+    "overflowPx": 0,
+    "overlapEls": 0,
+    "jsErrors": 0,
+    "jsErrorTexts": [],
+    "netFailures": 0,
+    "netFailureTexts": []
+   },
+   {
+    "page": "jsa.html",
+    "viewport": "land667x375",
+    "http": 200,
+    "clientWidth": 667,
+    "scrollWidth": 667,
+    "overflowPx": 0,
+    "overlapEls": 0,
+    "jsErrors": 0,
+    "jsErrorTexts": [],
+    "netFailures": 0,
+    "netFailureTexts": []
+   }
+  ],
+  "totals": {
+   "cases": 36,
+   "overflow_gt_0": 0,
+   "js_errors": 0,
+   "net_failures": 18
+  },
+  "baseline_prerebase": {
+   "cases": 36,
+   "overflow_gt_0": 0,
+   "js_errors": 0
+  },
+  "baseline_main": {
+   "cases": 36,
+   "overflow_gt_0": 0,
+   "js_errors": 0
   }
  },
- "photos": {
-  "edu_crane_L9@pmac": {
-   "images": [
-    {
-     "src": "crane.webp",
-     "fit": "contain",
-     "anim": "none",
-     "box": [
-      649,
-      365
-     ],
-     "ratio": 1.778,
-     "natural": [
-      720,
-      405
-     ],
-     "wrapClip": false,
-     "ok": true
-    }
-   ],
-   "errors": []
-  },
-  "edu_crane_L9@mob": {
-   "images": [
-    {
-     "src": "crane.webp",
-     "fit": "contain",
-     "anim": "none",
-     "box": [
-      371.3,
-      208.8
-     ],
-     "ratio": 1.778,
-     "natural": [
-      720,
-      405
-     ],
-     "wrapClip": false,
-     "ok": true
-    }
-   ],
-   "errors": []
-  },
-  "risk_a02@pmac": {
-   "images": [
-    {
-     "src": "law.webp",
-     "fit": "contain",
-     "box": [
-      559,
-      314.4
-     ],
-     "ratio": 1.778,
-     "natural": [
-      720,
-      405
-     ],
-     "wrapClip": false,
-     "ok": true
-    },
-    {
-     "src": "plant.webp",
-     "fit": "contain",
-     "box": [
-      559,
-      314.4
-     ],
-     "ratio": 1.778,
-     "natural": [
-      720,
-      405
-     ],
-     "wrapClip": false,
-     "ok": true
-    }
-   ],
-   "errors": []
-  },
-  "risk_a02@mob": {
-   "images": [
-    {
-     "src": "law.webp",
-     "fit": "contain",
-     "box": [
-      302,
-      169.9
-     ],
-     "ratio": 1.778,
-     "natural": [
-      720,
-      405
-     ],
-     "wrapClip": false,
-     "ok": true
-    },
-    {
-     "src": "plant.webp",
-     "fit": "contain",
-     "box": [
-      302,
-      169.9
-     ],
-     "ratio": 1.778,
-     "natural": [
-      720,
-      405
-     ],
-     "wrapClip": false,
-     "ok": true
-    }
-   ],
-   "errors": []
-  }
+ "states": {
+  "cases": 54,
+  "menu_open_with_overflow": 0,
+  "menu_open_close_unreachable": 0,
+  "modal_open_with_overflow": 0,
+  "modal_close_unreachable": 0,
+  "rows": [
+   {
+    "state": "menu-open",
+    "page": "index.html",
+    "viewport": "320x568",
+    "menuOpen": true,
+    "modalOpen": null,
+    "playerVisible": null,
+    "overflowPx": 0,
+    "overflowPxWithModal": null,
+    "closeButton": 44,
+    "closeButtonH": 38,
+    "closeReachable": true,
+    "closeInViewport": true,
+    "closesOnClick": true,
+    "jsErrors": 0,
+    "error": null
+   },
+   {
+    "state": "menu-open",
+    "page": "edu.html",
+    "viewport": "320x568",
+    "menuOpen": true,
+    "modalOpen": null,
+    "playerVisible": null,
+    "overflowPx": 0,
+    "overflowPxWithModal": null,
+    "closeButton": 44,
+    "closeButtonH": 38,
+    "closeReachable": true,
+    "closeInViewport": true,
+    "closesOnClick": true,
+    "jsErrors": 0,
+    "error": null
+   },
+   {
+    "state": "rules-modal",
+    "page": "edu.html",
+    "viewport": "320x568",
+    "menuOpen": null,
+    "modalOpen": true,
+    "playerVisible": null,
+    "overflowPx": 0,
+    "overflowPxWithModal": null,
+    "closeButton": 32,
+    "closeButtonH": 32,
+    "closeReachable": true,
+    "closeInViewport": true,
+    "closesOnClick": true,
+    "jsErrors": 0,
+    "error": null
+   },
+   {
+    "state": "player+modal",
+    "page": "edu.html",
+    "viewport": "320x568",
+    "menuOpen": null,
+    "modalOpen": true,
+    "playerVisible": true,
+    "overflowPx": 0,
+    "overflowPxWithModal": 0,
+    "closeButton": 32,
+    "closeButtonH": 32,
+    "closeReachable": true,
+    "closeInViewport": true,
+    "closesOnClick": null,
+    "jsErrors": 0,
+    "error": null
+   },
+   {
+    "state": "menu-open",
+    "page": "risk.html",
+    "viewport": "320x568",
+    "menuOpen": true,
+    "modalOpen": null,
+    "playerVisible": null,
+    "overflowPx": 0,
+    "overflowPxWithModal": null,
+    "closeButton": 44,
+    "closeButtonH": 38,
+    "closeReachable": true,
+    "closeInViewport": true,
+    "closesOnClick": true,
+    "jsErrors": 0,
+    "error": null
+   },
+   {
+    "state": "menu-open",
+    "page": "jsa.html",
+    "viewport": "320x568",
+    "menuOpen": true,
+    "modalOpen": null,
+    "playerVisible": null,
+    "overflowPx": 0,
+    "overflowPxWithModal": null,
+    "closeButton": 44,
+    "closeButtonH": 38,
+    "closeReachable": true,
+    "closeInViewport": true,
+    "closesOnClick": true,
+    "jsErrors": 0,
+    "error": null
+   },
+   {
+    "state": "menu-open",
+    "page": "index.html",
+    "viewport": "360x640",
+    "menuOpen": true,
+    "modalOpen": null,
+    "playerVisible": null,
+    "overflowPx": 0,
+    "overflowPxWithModal": null,
+    "closeButton": 44,
+    "closeButtonH": 38,
+    "closeReachable": true,
+    "closeInViewport": true,
+    "closesOnClick": true,
+    "jsErrors": 0,
+    "error": null
+   },
+   {
+    "state": "menu-open",
+    "page": "edu.html",
+    "viewport": "360x640",
+    "menuOpen": true,
+    "modalOpen": null,
+    "playerVisible": null,
+    "overflowPx": 0,
+    "overflowPxWithModal": null,
+    "closeButton": 44,
+    "closeButtonH": 38,
+    "closeReachable": true,
+    "closeInViewport": true,
+    "closesOnClick": true,
+    "jsErrors": 0,
+    "error": null
+   },
+   {
+    "state": "rules-modal",
+    "page": "edu.html",
+    "viewport": "360x640",
+    "menuOpen": null,
+    "modalOpen": true,
+    "playerVisible": null,
+    "overflowPx": 0,
+    "overflowPxWithModal": null,
+    "closeButton": 32,
+    "closeButtonH": 32,
+    "closeReachable": true,
+    "closeInViewport": true,
+    "closesOnClick": true,
+    "jsErrors": 0,
+    "error": null
+   },
+   {
+    "state": "player+modal",
+    "page": "edu.html",
+    "viewport": "360x640",
+    "menuOpen": null,
+    "modalOpen": true,
+    "playerVisible": true,
+    "overflowPx": 0,
+    "overflowPxWithModal": 0,
+    "closeButton": 32,
+    "closeButtonH": 32,
+    "closeReachable": true,
+    "closeInViewport": true,
+    "closesOnClick": null,
+    "jsErrors": 0,
+    "error": null
+   },
+   {
+    "state": "menu-open",
+    "page": "risk.html",
+    "viewport": "360x640",
+    "menuOpen": true,
+    "modalOpen": null,
+    "playerVisible": null,
+    "overflowPx": 0,
+    "overflowPxWithModal": null,
+    "closeButton": 44,
+    "closeButtonH": 38,
+    "closeReachable": true,
+    "closeInViewport": true,
+    "closesOnClick": true,
+    "jsErrors": 0,
+    "error": null
+   },
+   {
+    "state": "menu-open",
+    "page": "jsa.html",
+    "viewport": "360x640",
+    "menuOpen": true,
+    "modalOpen": null,
+    "playerVisible": null,
+    "overflowPx": 0,
+    "overflowPxWithModal": null,
+    "closeButton": 44,
+    "closeButtonH": 38,
+    "closeReachable": true,
+    "closeInViewport": true,
+    "closesOnClick": true,
+    "jsErrors": 0,
+    "error": null
+   },
+   {
+    "state": "menu-open",
+    "page": "index.html",
+    "viewport": "390x844",
+    "menuOpen": true,
+    "modalOpen": null,
+    "playerVisible": null,
+    "overflowPx": 0,
+    "overflowPxWithModal": null,
+    "closeButton": 44,
+    "closeButtonH": 38,
+    "closeReachable": true,
+    "closeInViewport": true,
+    "closesOnClick": true,
+    "jsErrors": 0,
+    "error": null
+   },
+   {
+    "state": "menu-open",
+    "page": "edu.html",
+    "viewport": "390x844",
+    "menuOpen": true,
+    "modalOpen": null,
+    "playerVisible": null,
+    "overflowPx": 0,
+    "overflowPxWithModal": null,
+    "closeButton": 44,
+    "closeButtonH": 38,
+    "closeReachable": true,
+    "closeInViewport": true,
+    "closesOnClick": true,
+    "jsErrors": 0,
+    "error": null
+   },
+   {
+    "state": "rules-modal",
+    "page": "edu.html",
+    "viewport": "390x844",
+    "menuOpen": null,
+    "modalOpen": true,
+    "playerVisible": null,
+    "overflowPx": 0,
+    "overflowPxWithModal": null,
+    "closeButton": 32,
+    "closeButtonH": 32,
+    "closeReachable": true,
+    "closeInViewport": true,
+    "closesOnClick": true,
+    "jsErrors": 0,
+    "error": null
+   },
+   {
+    "state": "player+modal",
+    "page": "edu.html",
+    "viewport": "390x844",
+    "menuOpen": null,
+    "modalOpen": true,
+    "playerVisible": true,
+    "overflowPx": 0,
+    "overflowPxWithModal": 0,
+    "closeButton": 32,
+    "closeButtonH": 32,
+    "closeReachable": true,
+    "closeInViewport": true,
+    "closesOnClick": null,
+    "jsErrors": 0,
+    "error": null
+   },
+   {
+    "state": "menu-open",
+    "page": "risk.html",
+    "viewport": "390x844",
+    "menuOpen": true,
+    "modalOpen": null,
+    "playerVisible": null,
+    "overflowPx": 0,
+    "overflowPxWithModal": null,
+    "closeButton": 44,
+    "closeButtonH": 38,
+    "closeReachable": true,
+    "closeInViewport": true,
+    "closesOnClick": true,
+    "jsErrors": 0,
+    "error": null
+   },
+   {
+    "state": "menu-open",
+    "page": "jsa.html",
+    "viewport": "390x844",
+    "menuOpen": true,
+    "modalOpen": null,
+    "playerVisible": null,
+    "overflowPx": 0,
+    "overflowPxWithModal": null,
+    "closeButton": 44,
+    "closeButtonH": 38,
+    "closeReachable": true,
+    "closeInViewport": true,
+    "closesOnClick": true,
+    "jsErrors": 0,
+    "error": null
+   },
+   {
+    "state": "menu-open",
+    "page": "index.html",
+    "viewport": "768x1024",
+    "menuOpen": true,
+    "modalOpen": null,
+    "playerVisible": null,
+    "overflowPx": 0,
+    "overflowPxWithModal": null,
+    "closeButton": 70,
+    "closeButtonH": 38,
+    "closeReachable": true,
+    "closeInViewport": true,
+    "closesOnClick": true,
+    "jsErrors": 0,
+    "error": null
+   },
+   {
+    "state": "menu-open",
+    "page": "edu.html",
+    "viewport": "768x1024",
+    "menuOpen": true,
+    "modalOpen": null,
+    "playerVisible": null,
+    "overflowPx": 0,
+    "overflowPxWithModal": null,
+    "closeButton": 70,
+    "closeButtonH": 38,
+    "closeReachable": true,
+    "closeInViewport": true,
+    "closesOnClick": true,
+    "jsErrors": 0,
+    "error": null
+   },
+   {
+    "state": "rules-modal",
+    "page": "edu.html",
+    "viewport": "768x1024",
+    "menuOpen": null,
+    "modalOpen": true,
+    "playerVisible": null,
+    "overflowPx": 0,
+    "overflowPxWithModal": null,
+    "closeButton": 32,
+    "closeButtonH": 32,
+    "closeReachable": true,
+    "closeInViewport": true,
+    "closesOnClick": true,
+    "jsErrors": 0,
+    "error": null
+   },
+   {
+    "state": "player+modal",
+    "page": "edu.html",
+    "viewport": "768x1024",
+    "menuOpen": null,
+    "modalOpen": true,
+    "playerVisible": true,
+    "overflowPx": 0,
+    "overflowPxWithModal": 0,
+    "closeButton": 32,
+    "closeButtonH": 32,
+    "closeReachable": true,
+    "closeInViewport": true,
+    "closesOnClick": null,
+    "jsErrors": 0,
+    "error": null
+   },
+   {
+    "state": "menu-open",
+    "page": "risk.html",
+    "viewport": "768x1024",
+    "menuOpen": true,
+    "modalOpen": null,
+    "playerVisible": null,
+    "overflowPx": 0,
+    "overflowPxWithModal": null,
+    "closeButton": 70,
+    "closeButtonH": 38,
+    "closeReachable": true,
+    "closeInViewport": true,
+    "closesOnClick": true,
+    "jsErrors": 0,
+    "error": null
+   },
+   {
+    "state": "menu-open",
+    "page": "jsa.html",
+    "viewport": "768x1024",
+    "menuOpen": true,
+    "modalOpen": null,
+    "playerVisible": null,
+    "overflowPx": 0,
+    "overflowPxWithModal": null,
+    "closeButton": 70,
+    "closeButtonH": 38,
+    "closeReachable": true,
+    "closeInViewport": true,
+    "closesOnClick": true,
+    "jsErrors": 0,
+    "error": null
+   },
+   {
+    "state": "menu-open",
+    "page": "index.html",
+    "viewport": "900x1000",
+    "menuOpen": true,
+    "modalOpen": null,
+    "playerVisible": null,
+    "overflowPx": 0,
+    "overflowPxWithModal": null,
+    "closeButton": 70,
+    "closeButtonH": 38,
+    "closeReachable": true,
+    "closeInViewport": true,
+    "closesOnClick": true,
+    "jsErrors": 0,
+    "error": null
+   },
+   {
+    "state": "menu-open",
+    "page": "edu.html",
+    "viewport": "900x1000",
+    "menuOpen": true,
+    "modalOpen": null,
+    "playerVisible": null,
+    "overflowPx": 0,
+    "overflowPxWithModal": null,
+    "closeButton": 70,
+    "closeButtonH": 38,
+    "closeReachable": true,
+    "closeInViewport": true,
+    "closesOnClick": true,
+    "jsErrors": 0,
+    "error": null
+   },
+   {
+    "state": "rules-modal",
+    "page": "edu.html",
+    "viewport": "900x1000",
+    "menuOpen": null,
+    "modalOpen": true,
+    "playerVisible": null,
+    "overflowPx": 0,
+    "overflowPxWithModal": null,
+    "closeButton": 32,
+    "closeButtonH": 32,
+    "closeReachable": true,
+    "closeInViewport": true,
+    "closesOnClick": true,
+    "jsErrors": 0,
+    "error": null
+   },
+   {
+    "state": "player+modal",
+    "page": "edu.html",
+    "viewport": "900x1000",
+    "menuOpen": null,
+    "modalOpen": true,
+    "playerVisible": true,
+    "overflowPx": 0,
+    "overflowPxWithModal": 0,
+    "closeButton": 32,
+    "closeButtonH": 32,
+    "closeReachable": true,
+    "closeInViewport": true,
+    "closesOnClick": null,
+    "jsErrors": 0,
+    "error": null
+   },
+   {
+    "state": "menu-open",
+    "page": "risk.html",
+    "viewport": "900x1000",
+    "menuOpen": true,
+    "modalOpen": null,
+    "playerVisible": null,
+    "overflowPx": 0,
+    "overflowPxWithModal": null,
+    "closeButton": 70,
+    "closeButtonH": 38,
+    "closeReachable": true,
+    "closeInViewport": true,
+    "closesOnClick": true,
+    "jsErrors": 0,
+    "error": null
+   },
+   {
+    "state": "menu-open",
+    "page": "jsa.html",
+    "viewport": "900x1000",
+    "menuOpen": true,
+    "modalOpen": null,
+    "playerVisible": null,
+    "overflowPx": 0,
+    "overflowPxWithModal": null,
+    "closeButton": 70,
+    "closeButtonH": 38,
+    "closeReachable": true,
+    "closeInViewport": true,
+    "closesOnClick": true,
+    "jsErrors": 0,
+    "error": null
+   },
+   {
+    "state": "menu-open",
+    "page": "index.html",
+    "viewport": "901x1000",
+    "menuOpen": true,
+    "modalOpen": null,
+    "playerVisible": null,
+    "overflowPx": 0,
+    "overflowPxWithModal": null,
+    "closeButton": 70,
+    "closeButtonH": 38,
+    "closeReachable": true,
+    "closeInViewport": true,
+    "closesOnClick": true,
+    "jsErrors": 0,
+    "error": null
+   },
+   {
+    "state": "menu-open",
+    "page": "edu.html",
+    "viewport": "901x1000",
+    "menuOpen": true,
+    "modalOpen": null,
+    "playerVisible": null,
+    "overflowPx": 0,
+    "overflowPxWithModal": null,
+    "closeButton": 70,
+    "closeButtonH": 38,
+    "closeReachable": true,
+    "closeInViewport": true,
+    "closesOnClick": true,
+    "jsErrors": 0,
+    "error": null
+   },
+   {
+    "state": "rules-modal",
+    "page": "edu.html",
+    "viewport": "901x1000",
+    "menuOpen": null,
+    "modalOpen": true,
+    "playerVisible": null,
+    "overflowPx": 0,
+    "overflowPxWithModal": null,
+    "closeButton": 32,
+    "closeButtonH": 32,
+    "closeReachable": true,
+    "closeInViewport": true,
+    "closesOnClick": true,
+    "jsErrors": 0,
+    "error": null
+   },
+   {
+    "state": "player+modal",
+    "page": "edu.html",
+    "viewport": "901x1000",
+    "menuOpen": null,
+    "modalOpen": true,
+    "playerVisible": true,
+    "overflowPx": 0,
+    "overflowPxWithModal": 0,
+    "closeButton": 32,
+    "closeButtonH": 32,
+    "closeReachable": true,
+    "closeInViewport": true,
+    "closesOnClick": null,
+    "jsErrors": 0,
+    "error": null
+   },
+   {
+    "state": "menu-open",
+    "page": "risk.html",
+    "viewport": "901x1000",
+    "menuOpen": true,
+    "modalOpen": null,
+    "playerVisible": null,
+    "overflowPx": 0,
+    "overflowPxWithModal": null,
+    "closeButton": 70,
+    "closeButtonH": 38,
+    "closeReachable": true,
+    "closeInViewport": true,
+    "closesOnClick": true,
+    "jsErrors": 0,
+    "error": null
+   },
+   {
+    "state": "menu-open",
+    "page": "jsa.html",
+    "viewport": "901x1000",
+    "menuOpen": true,
+    "modalOpen": null,
+    "playerVisible": null,
+    "overflowPx": 0,
+    "overflowPxWithModal": null,
+    "closeButton": 70,
+    "closeButtonH": 38,
+    "closeReachable": true,
+    "closeInViewport": true,
+    "closesOnClick": true,
+    "jsErrors": 0,
+    "error": null
+   },
+   {
+    "state": "menu-open",
+    "page": "index.html",
+    "viewport": "1440x900",
+    "menuOpen": true,
+    "modalOpen": null,
+    "playerVisible": null,
+    "overflowPx": 0,
+    "overflowPxWithModal": null,
+    "closeButton": 44,
+    "closeButtonH": 38,
+    "closeReachable": true,
+    "closeInViewport": true,
+    "closesOnClick": true,
+    "jsErrors": 0,
+    "error": null
+   },
+   {
+    "state": "menu-open",
+    "page": "edu.html",
+    "viewport": "1440x900",
+    "menuOpen": true,
+    "modalOpen": null,
+    "playerVisible": null,
+    "overflowPx": 0,
+    "overflowPxWithModal": null,
+    "closeButton": 44,
+    "closeButtonH": 38,
+    "closeReachable": true,
+    "closeInViewport": true,
+    "closesOnClick": true,
+    "jsErrors": 0,
+    "error": null
+   },
+   {
+    "state": "rules-modal",
+    "page": "edu.html",
+    "viewport": "1440x900",
+    "menuOpen": null,
+    "modalOpen": true,
+    "playerVisible": null,
+    "overflowPx": 0,
+    "overflowPxWithModal": null,
+    "closeButton": 32,
+    "closeButtonH": 32,
+    "closeReachable": true,
+    "closeInViewport": true,
+    "closesOnClick": true,
+    "jsErrors": 0,
+    "error": null
+   },
+   {
+    "state": "player+modal",
+    "page": "edu.html",
+    "viewport": "1440x900",
+    "menuOpen": null,
+    "modalOpen": true,
+    "playerVisible": true,
+    "overflowPx": 0,
+    "overflowPxWithModal": 0,
+    "closeButton": 32,
+    "closeButtonH": 32,
+    "closeReachable": true,
+    "closeInViewport": true,
+    "closesOnClick": null,
+    "jsErrors": 0,
+    "error": null
+   },
+   {
+    "state": "menu-open",
+    "page": "risk.html",
+    "viewport": "1440x900",
+    "menuOpen": true,
+    "modalOpen": null,
+    "playerVisible": null,
+    "overflowPx": 0,
+    "overflowPxWithModal": null,
+    "closeButton": 44,
+    "closeButtonH": 38,
+    "closeReachable": true,
+    "closeInViewport": true,
+    "closesOnClick": true,
+    "jsErrors": 0,
+    "error": null
+   },
+   {
+    "state": "menu-open",
+    "page": "jsa.html",
+    "viewport": "1440x900",
+    "menuOpen": true,
+    "modalOpen": null,
+    "playerVisible": null,
+    "overflowPx": 0,
+    "overflowPxWithModal": null,
+    "closeButton": 44,
+    "closeButtonH": 38,
+    "closeReachable": true,
+    "closeInViewport": true,
+    "closesOnClick": true,
+    "jsErrors": 0,
+    "error": null
+   },
+   {
+    "state": "menu-open",
+    "page": "index.html",
+    "viewport": "land844x390",
+    "menuOpen": true,
+    "modalOpen": null,
+    "playerVisible": null,
+    "overflowPx": 0,
+    "overflowPxWithModal": null,
+    "closeButton": 70,
+    "closeButtonH": 38,
+    "closeReachable": true,
+    "closeInViewport": true,
+    "closesOnClick": true,
+    "jsErrors": 0,
+    "error": null
+   },
+   {
+    "state": "menu-open",
+    "page": "edu.html",
+    "viewport": "land844x390",
+    "menuOpen": true,
+    "modalOpen": null,
+    "playerVisible": null,
+    "overflowPx": 0,
+    "overflowPxWithModal": null,
+    "closeButton": 70,
+    "closeButtonH": 38,
+    "closeReachable": true,
+    "closeInViewport": true,
+    "closesOnClick": true,
+    "jsErrors": 0,
+    "error": null
+   },
+   {
+    "state": "rules-modal",
+    "page": "edu.html",
+    "viewport": "land844x390",
+    "menuOpen": null,
+    "modalOpen": true,
+    "playerVisible": null,
+    "overflowPx": 0,
+    "overflowPxWithModal": null,
+    "closeButton": 32,
+    "closeButtonH": 32,
+    "closeReachable": true,
+    "closeInViewport": true,
+    "closesOnClick": true,
+    "jsErrors": 0,
+    "error": null
+   },
+   {
+    "state": "player+modal",
+    "page": "edu.html",
+    "viewport": "land844x390",
+    "menuOpen": null,
+    "modalOpen": true,
+    "playerVisible": true,
+    "overflowPx": 0,
+    "overflowPxWithModal": 0,
+    "closeButton": 32,
+    "closeButtonH": 32,
+    "closeReachable": true,
+    "closeInViewport": true,
+    "closesOnClick": null,
+    "jsErrors": 0,
+    "error": null
+   },
+   {
+    "state": "menu-open",
+    "page": "risk.html",
+    "viewport": "land844x390",
+    "menuOpen": true,
+    "modalOpen": null,
+    "playerVisible": null,
+    "overflowPx": 0,
+    "overflowPxWithModal": null,
+    "closeButton": 70,
+    "closeButtonH": 38,
+    "closeReachable": true,
+    "closeInViewport": true,
+    "closesOnClick": true,
+    "jsErrors": 0,
+    "error": null
+   },
+   {
+    "state": "menu-open",
+    "page": "jsa.html",
+    "viewport": "land844x390",
+    "menuOpen": true,
+    "modalOpen": null,
+    "playerVisible": null,
+    "overflowPx": 0,
+    "overflowPxWithModal": null,
+    "closeButton": 70,
+    "closeButtonH": 38,
+    "closeReachable": true,
+    "closeInViewport": true,
+    "closesOnClick": true,
+    "jsErrors": 0,
+    "error": null
+   },
+   {
+    "state": "menu-open",
+    "page": "index.html",
+    "viewport": "land667x375",
+    "menuOpen": true,
+    "modalOpen": null,
+    "playerVisible": null,
+    "overflowPx": 0,
+    "overflowPxWithModal": null,
+    "closeButton": 70,
+    "closeButtonH": 38,
+    "closeReachable": true,
+    "closeInViewport": true,
+    "closesOnClick": true,
+    "jsErrors": 0,
+    "error": null
+   },
+   {
+    "state": "menu-open",
+    "page": "edu.html",
+    "viewport": "land667x375",
+    "menuOpen": true,
+    "modalOpen": null,
+    "playerVisible": null,
+    "overflowPx": 0,
+    "overflowPxWithModal": null,
+    "closeButton": 70,
+    "closeButtonH": 38,
+    "closeReachable": true,
+    "closeInViewport": true,
+    "closesOnClick": true,
+    "jsErrors": 0,
+    "error": null
+   },
+   {
+    "state": "rules-modal",
+    "page": "edu.html",
+    "viewport": "land667x375",
+    "menuOpen": null,
+    "modalOpen": true,
+    "playerVisible": null,
+    "overflowPx": 0,
+    "overflowPxWithModal": null,
+    "closeButton": 32,
+    "closeButtonH": 32,
+    "closeReachable": true,
+    "closeInViewport": true,
+    "closesOnClick": true,
+    "jsErrors": 0,
+    "error": null
+   },
+   {
+    "state": "player+modal",
+    "page": "edu.html",
+    "viewport": "land667x375",
+    "menuOpen": null,
+    "modalOpen": true,
+    "playerVisible": true,
+    "overflowPx": 0,
+    "overflowPxWithModal": 0,
+    "closeButton": 32,
+    "closeButtonH": 32,
+    "closeReachable": true,
+    "closeInViewport": true,
+    "closesOnClick": null,
+    "jsErrors": 0,
+    "error": null
+   },
+   {
+    "state": "menu-open",
+    "page": "risk.html",
+    "viewport": "land667x375",
+    "menuOpen": true,
+    "modalOpen": null,
+    "playerVisible": null,
+    "overflowPx": 0,
+    "overflowPxWithModal": null,
+    "closeButton": 70,
+    "closeButtonH": 38,
+    "closeReachable": true,
+    "closeInViewport": true,
+    "closesOnClick": true,
+    "jsErrors": 0,
+    "error": null
+   },
+   {
+    "state": "menu-open",
+    "page": "jsa.html",
+    "viewport": "land667x375",
+    "menuOpen": true,
+    "modalOpen": null,
+    "playerVisible": null,
+    "overflowPx": 0,
+    "overflowPxWithModal": null,
+    "closeButton": 70,
+    "closeButtonH": 38,
+    "closeReachable": true,
+    "closeInViewport": true,
+    "closesOnClick": true,
+    "jsErrors": 0,
+    "error": null
+   }
+  ]
  },
- "playerState": {
-  "edu@pmac": {
-   "open": true,
-   "seq": "9 / 16교시",
-   "slide": "4 / 15"
+ "buttons": {
+  "note": "boundingBox = 보이는 알약 크기(CSS px), hitArea = elementFromPoint 로 1px 씩 넓혀 확인한 실제 누를 수 있는 범위",
+  "measured": {
+   "catalog": {
+    "320x568": {
+     "box": [
+      89,
+      31.3
+     ],
+     "hitArea": [
+      90,
+      44
+     ],
+     "pad": {
+      "up": 22,
+      "down": 21,
+      "left": 45,
+      "right": 44
+     }
+    },
+    "360x640": {
+     "box": [
+      89,
+      31.3
+     ],
+     "hitArea": [
+      90,
+      44
+     ],
+     "pad": {
+      "up": 22,
+      "down": 21,
+      "left": 45,
+      "right": 44
+     }
+    },
+    "390x844": {
+     "box": [
+      89,
+      31.3
+     ],
+     "hitArea": [
+      90,
+      44
+     ],
+     "pad": {
+      "up": 22,
+      "down": 21,
+      "left": 45,
+      "right": 44
+     }
+    },
+    "768x1024": {
+     "box": [
+      89,
+      31.3
+     ],
+     "hitArea": [
+      90,
+      44
+     ],
+     "pad": {
+      "up": 22,
+      "down": 21,
+      "left": 45,
+      "right": 44
+     }
+    },
+    "900x1000": {
+     "box": [
+      89,
+      31.3
+     ],
+     "hitArea": [
+      90,
+      44
+     ],
+     "pad": {
+      "up": 22,
+      "down": 21,
+      "left": 45,
+      "right": 44
+     }
+    },
+    "901x1000": {
+     "box": [
+      89,
+      31.3
+     ],
+     "hitArea": [
+      90,
+      32
+     ],
+     "pad": {
+      "up": 16,
+      "down": 15,
+      "left": 45,
+      "right": 44
+     }
+    },
+    "1440x900": {
+     "box": [
+      89,
+      31.3
+     ],
+     "hitArea": [
+      90,
+      32
+     ],
+     "pad": {
+      "up": 16,
+      "down": 15,
+      "left": 45,
+      "right": 44
+     }
+    },
+    "844x390": {
+     "box": [
+      89,
+      31.3
+     ],
+     "hitArea": [
+      90,
+      44
+     ],
+     "pad": {
+      "up": 22,
+      "down": 21,
+      "left": 45,
+      "right": 44
+     }
+    },
+    "667x375": {
+     "box": [
+      89,
+      31.3
+     ],
+     "hitArea": [
+      90,
+      44
+     ],
+     "pad": {
+      "up": 22,
+      "down": 21,
+      "left": 45,
+      "right": 44
+     }
+    }
+   },
+   "player": {
+    "320x568": {
+     "box": [
+      32,
+      20.8
+     ],
+     "hitArea": [
+      44,
+      44
+     ],
+     "pad": {
+      "up": 22,
+      "down": 21,
+      "left": 22,
+      "right": 21
+     }
+    },
+    "360x640": {
+     "box": [
+      32,
+      20.8
+     ],
+     "hitArea": [
+      44,
+      44
+     ],
+     "pad": {
+      "up": 22,
+      "down": 21,
+      "left": 22,
+      "right": 21
+     }
+    },
+    "390x844": {
+     "box": [
+      32,
+      20.8
+     ],
+     "hitArea": [
+      44,
+      44
+     ],
+     "pad": {
+      "up": 22,
+      "down": 21,
+      "left": 22,
+      "right": 21
+     }
+    },
+    "768x1024": {
+     "box": [
+      79,
+      23.3
+     ],
+     "hitArea": [
+      80,
+      44
+     ],
+     "pad": {
+      "up": 22,
+      "down": 21,
+      "left": 40,
+      "right": 39
+     }
+    },
+    "900x1000": {
+     "box": [
+      79,
+      23.3
+     ],
+     "hitArea": [
+      80,
+      44
+     ],
+     "pad": {
+      "up": 22,
+      "down": 21,
+      "left": 40,
+      "right": 39
+     }
+    },
+    "901x1000": {
+     "box": [
+      79,
+      23.3
+     ],
+     "hitArea": [
+      80,
+      24
+     ],
+     "pad": {
+      "up": 12,
+      "down": 11,
+      "left": 40,
+      "right": 39
+     }
+    },
+    "1440x900": {
+     "box": [
+      79,
+      23.3
+     ],
+     "hitArea": [
+      80,
+      24
+     ],
+     "pad": {
+      "up": 12,
+      "down": 11,
+      "left": 40,
+      "right": 39
+     }
+    },
+    "844x390": {
+     "box": [
+      79,
+      23.3
+     ],
+     "hitArea": [
+      80,
+      44
+     ],
+     "pad": {
+      "up": 22,
+      "down": 21,
+      "left": 40,
+      "right": 39
+     }
+    },
+    "667x375": {
+     "box": [
+      79,
+      23.3
+     ],
+     "hitArea": [
+      80,
+      44
+     ],
+     "pad": {
+      "up": 22,
+      "down": 21,
+      "left": 40,
+      "right": 39
+     }
+    }
+   },
+   "edgeClickOpensModal": true
   },
-  "edu@mob": {
-   "open": true,
-   "seq": "9 / 16교시",
-   "slide": "4 / 15"
+  "before_1993fd3": {
+   "catalog": {
+    "320x568": {
+     "box": [
+      89,
+      31.3
+     ],
+     "hitArea": [
+      90,
+      32
+     ],
+     "pad": {
+      "up": 16,
+      "down": 15,
+      "left": 45,
+      "right": 44
+     }
+    },
+    "360x640": {
+     "box": [
+      89,
+      31.3
+     ],
+     "hitArea": [
+      90,
+      32
+     ],
+     "pad": {
+      "up": 16,
+      "down": 15,
+      "left": 45,
+      "right": 44
+     }
+    },
+    "390x844": {
+     "box": [
+      89,
+      31.3
+     ],
+     "hitArea": [
+      90,
+      32
+     ],
+     "pad": {
+      "up": 16,
+      "down": 15,
+      "left": 45,
+      "right": 44
+     }
+    },
+    "768x1024": {
+     "box": [
+      89,
+      31.3
+     ],
+     "hitArea": [
+      90,
+      32
+     ],
+     "pad": {
+      "up": 16,
+      "down": 15,
+      "left": 45,
+      "right": 44
+     }
+    },
+    "900x1000": {
+     "box": [
+      89,
+      31.3
+     ],
+     "hitArea": [
+      90,
+      32
+     ],
+     "pad": {
+      "up": 16,
+      "down": 15,
+      "left": 45,
+      "right": 44
+     }
+    },
+    "901x1000": {
+     "box": [
+      89,
+      31.3
+     ],
+     "hitArea": [
+      90,
+      32
+     ],
+     "pad": {
+      "up": 16,
+      "down": 15,
+      "left": 45,
+      "right": 44
+     }
+    },
+    "1440x900": {
+     "box": [
+      89,
+      31.3
+     ],
+     "hitArea": [
+      90,
+      32
+     ],
+     "pad": {
+      "up": 16,
+      "down": 15,
+      "left": 45,
+      "right": 44
+     }
+    },
+    "844x390": {
+     "box": [
+      89,
+      31.3
+     ],
+     "hitArea": [
+      90,
+      32
+     ],
+     "pad": {
+      "up": 16,
+      "down": 15,
+      "left": 45,
+      "right": 44
+     }
+    },
+    "667x375": {
+     "box": [
+      89,
+      31.3
+     ],
+     "hitArea": [
+      90,
+      32
+     ],
+     "pad": {
+      "up": 16,
+      "down": 15,
+      "left": 45,
+      "right": 44
+     }
+    }
+   },
+   "player": {
+    "320x568": {
+     "box": [
+      32,
+      20.8
+     ],
+     "hitArea": [
+      32,
+      22
+     ],
+     "pad": {
+      "up": 11,
+      "down": 10,
+      "left": 16,
+      "right": 15
+     }
+    },
+    "360x640": {
+     "box": [
+      32,
+      20.8
+     ],
+     "hitArea": [
+      32,
+      22
+     ],
+     "pad": {
+      "up": 11,
+      "down": 10,
+      "left": 16,
+      "right": 15
+     }
+    },
+    "390x844": {
+     "box": [
+      32,
+      20.8
+     ],
+     "hitArea": [
+      32,
+      22
+     ],
+     "pad": {
+      "up": 11,
+      "down": 10,
+      "left": 16,
+      "right": 15
+     }
+    },
+    "768x1024": {
+     "box": [
+      79,
+      23.3
+     ],
+     "hitArea": [
+      80,
+      24
+     ],
+     "pad": {
+      "up": 12,
+      "down": 11,
+      "left": 40,
+      "right": 39
+     }
+    },
+    "900x1000": {
+     "box": [
+      79,
+      23.3
+     ],
+     "hitArea": [
+      80,
+      24
+     ],
+     "pad": {
+      "up": 12,
+      "down": 11,
+      "left": 40,
+      "right": 39
+     }
+    },
+    "901x1000": {
+     "box": [
+      79,
+      23.3
+     ],
+     "hitArea": [
+      80,
+      24
+     ],
+     "pad": {
+      "up": 12,
+      "down": 11,
+      "left": 40,
+      "right": 39
+     }
+    },
+    "1440x900": {
+     "box": [
+      79,
+      23.3
+     ],
+     "hitArea": [
+      80,
+      24
+     ],
+     "pad": {
+      "up": 12,
+      "down": 11,
+      "left": 40,
+      "right": 39
+     }
+    },
+    "844x390": {
+     "box": [
+      79,
+      23.3
+     ],
+     "hitArea": [
+      80,
+      24
+     ],
+     "pad": {
+      "up": 12,
+      "down": 11,
+      "left": 40,
+      "right": 39
+     }
+    },
+    "667x375": {
+     "box": [
+      79,
+      23.3
+     ],
+     "hitArea": [
+      80,
+      24
+     ],
+     "pad": {
+      "up": 12,
+      "down": 11,
+      "left": 40,
+      "right": 39
+     }
+    }
+   },
+   "edgeClickOpensModal": false
   }
  }
 }
