@@ -1131,10 +1131,10 @@ const HB = (function () {
     const p = $('wPassHelp');
     if (p) p.classList.toggle('hidden', !(cat === 'free' && !logged));
 
-    // 사진 첨부: board-images insert 정책은 로그인(authenticated) 사용자만 허용한다.
-    // 비회원에게는 입력을 잠그고, 로그인 후 첨부할 수 있다는 안내를 먼저 보여 준다.
-    // 권한 확인 중에는 등록 버튼과 함께 잠갔다가, 확인이 끝나면 바로 풀어 준다.
-    const canPhoto = logged && !loading;
+    // 사진 첨부: board-images insert 정책은 글쓰기 권한(canWrite())이 있는 회원만 허용한다.
+    // 비회원·승인 대기·정지·권한 확인 중·권한 확인 실패는 사진 선택과 업로드를 모두 잠그고,
+    // 지금 상태에 맞는 사유를 먼저 보여 준다. 승인된 회원(member·admin·super_admin)만 열린다.
+    const canPhoto = canWrite();
     const imgInput = $('wImages');
     if (imgInput) imgInput.disabled = !canPhoto;
     const pickBtn = $('wPickBtn');
@@ -1148,11 +1148,22 @@ const HB = (function () {
     if (photoHint) {
       photoHint.classList.toggle('hidden', canPhoto);
       if (!canPhoto) {
-        photoHint.innerHTML = loading
-          ? '📷 사진 첨부는 <b>회원 권한 확인</b>이 끝나면 사용할 수 있습니다.'
-          : '📷 사진 첨부는 <b>로그인 후</b> 사용할 수 있습니다. 글은 로그인 없이도 쓸 수 있습니다. '
+        if (loading) {
+          photoHint.innerHTML = '📷 사진 첨부는 <b>회원 권한 확인</b>이 끝나면 사용할 수 있습니다.';
+        } else if (unknown) {
+          photoHint.innerHTML = '📷 회원 권한을 확인하지 못해 사진을 첨부할 수 없습니다. '
+            + '<button type="button" onclick="HB.refreshRole()" class="underline font-semibold text-amber-800">권한 다시 확인</button> 후 첨부해 주세요.';
+        } else if (state.role === 'pending') {
+          photoHint.innerHTML = '📷 사진 첨부는 <b>가입 승인 대기</b> 중에는 사용할 수 없습니다. 최고 관리자가 승인하면 이 화면에서 바로 첨부할 수 있습니다.';
+        } else if (state.role === 'suspended') {
+          photoHint.innerHTML = '📷 <b>이용이 정지된 계정</b>은 사진을 첨부할 수 없습니다. 문의는 사이트 운영자에게 남겨 주세요.';
+        } else if (logged) {
+          photoHint.innerHTML = '📷 사진 첨부는 <b>글쓰기 권한이 있는 회원</b>만 사용할 수 있습니다.';
+        } else {
+          photoHint.innerHTML = '📷 사진 첨부는 <b>로그인 후</b> 사용할 수 있습니다. 글은 로그인 없이도 쓸 수 있습니다. '
             + '<button type="button" onclick="HB.closeWrite(); HB.openAuth(\'login\')" class="underline font-semibold text-amber-800">이메일 로그인</button> · '
             + '<button type="button" onclick="HB.closeWrite(); HB.kakaoLogin()" class="underline font-semibold text-amber-800">카카오 로그인</button>';
+        }
       } else {
         photoHint.innerHTML = '';
       }
@@ -1163,13 +1174,27 @@ const HB = (function () {
   const IMG_MAX = 5;
   const IMG_BYTES = 5 * 1024 * 1024;
 
+  /* 사진 첨부가 막힌 사유 — 지금 상태에 맞는 안내 문구(허용이면 null) */
+  function photoBlockMsg() {
+    if (!state.session) return '사진 첨부는 로그인 후 사용할 수 있습니다.';
+    if (roleLoading()) return '회원 권한을 확인 중입니다. 잠시 후 다시 시도해 주세요.';
+    if (roleUnknown()) return '회원 권한을 확인하지 못해 사진을 첨부할 수 없습니다. 권한을 다시 확인해 주세요.';
+    if (state.role === 'pending') return '가입 승인 대기 중에는 사진을 첨부할 수 없습니다.';
+    if (state.role === 'suspended') return '이용이 정지된 계정은 사진을 첨부할 수 없습니다.';
+    if (!canWrite()) return '사진 첨부는 글쓰기 권한이 있는 회원만 사용할 수 있습니다.';
+    return null;
+  }
+
   function pickImages() {
-    if (!state.session) return toast('사진 첨부는 로그인 후 사용할 수 있습니다.', 'warn');
+    const blocked = photoBlockMsg();
+    if (blocked) return toast(blocked, 'warn');
     const el = $('wImages');
     if (el && !el.disabled) el.click();
   }
 
   async function uploadImage(file) {
+    const blocked = photoBlockMsg();
+    if (blocked) throw new Error(blocked);
     const ext = (String(file.name || '').split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
     const uid = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : (Date.now() + '-' + Math.random().toString(36).slice(2));
     const path = `posts/${new Date().toISOString().slice(0, 10)}/${uid}.${ext}`;
@@ -1182,10 +1207,12 @@ const HB = (function () {
   }
 
   async function onImagesPicked(e) {
-    if (!state.session) {                 // 비회원은 저장소 업로드 권한이 없다
+    // 비회원·승인 대기·정지·권한 확인 중·확인 실패는 저장소 업로드 권한이 없다
+    const blocked = photoBlockMsg();
+    if (blocked) {
       const guard = e && e.target;
       if (guard) guard.value = '';
-      return toast('사진 첨부는 로그인 후 사용할 수 있습니다.', 'warn');
+      return toast(blocked, 'warn');
     }
     const input = e && e.target;
     const files = Array.from((input && input.files) || []);
