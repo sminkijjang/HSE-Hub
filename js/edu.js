@@ -12,6 +12,13 @@
   var LS_KEY = 'hsehub.edu.v2';
   var LS_OLD = 'hsehub.edu.v1';
   var BASE = 'data/edu/';
+  /* 현장 사진이 교체될 때 브라우저 캐시가 옛 사진을 보여 주지 않도록 버전 쿼리를 붙인다. */
+  var ASSET_V = '20261212-sym2';
+  function assetUrl(u) {
+    u = String(u == null ? '' : u);
+    if (!u || !/^assets\//.test(u)) return u;
+    return u + (u.indexOf('?') >= 0 ? '&' : '?') + 'v=' + ASSET_V;
+  }
 
   var state = {
     store: null,
@@ -383,7 +390,7 @@
     var pct = coursePercent(c), done = courseDoneCount(c), total = courseTotal(c), complete = isCourseComplete(c);
     var started = done > 0;
     var label = complete ? '복습하기' : (started ? '이어서 학습' : '교육 시작');
-    var img = c.image || 'assets/edu/ppe.webp';
+    var img = assetUrl(c.image || 'assets/edu/ppe.webp');
     var badge = _isSpecial(c) ? ('별표 5 제' + c.no + '호')
       : isPro(c) ? ('전문 ' + (c.lessons || (c.modules || []).length) + '교시')
         : (c.tracks && c.tracks.length ? '매반기 6·12시간' : (c.hours + '시간'));
@@ -1106,7 +1113,7 @@
   function slideVisual(b) {
     if (!b) return '';
     if (b.image) {
-      return '<div class="img-wrap my-3"><img src="' + esc(b.image) + '" alt="' + esc(b.caption || '') + '" loading="eager" decoding="async" width="800" height="450">' +
+      return '<div class="img-wrap my-3"><img src="' + esc(assetUrl(b.image)) + '" alt="' + esc(b.caption || '') + '" loading="eager" decoding="async" width="800" height="450">' +
         (b.caption ? '<span class="img-cap">' + esc(b.caption) + '</span>' : '') + '</div>';
     }
     if (b.svg) return svgBlock(b.svg);
@@ -1177,7 +1184,7 @@
       }
       if (b.note) body += '<p class="mt-2 text-[10.5px] text-slate-400 leading-relaxed">' + esc(b.note) + '</p>';
     } else if (sl.kind === 'scene') {
-      body += '<div class="img-wrap"><img src="' + esc(b.image || '') + '" alt="' + esc(b.caption || '') + '" loading="eager" decoding="async" width="800" height="450"><span class="img-cap">' + esc(b.caption || '') + '</span></div>';
+      body += '<div class="img-wrap"><img src="' + esc(assetUrl(b.image || '')) + '" alt="' + esc(b.caption || '') + '" loading="eager" decoding="async" width="800" height="450"><span class="img-cap">' + esc(b.caption || '') + '</span></div>';
       body += '<div class="mt-3 space-y-1.5">' + (b.points || []).map(function (p) {
         return '<div class="pt"><span class="text-amber-500 font-black shrink-0">▪</span><span>' + esc(p) + '</span></div>';
       }).join('') + '</div>';
@@ -2229,6 +2236,7 @@
 
   /* 현장 사진·도해를 pptx 안에 넣을 수 있는 dataURL로 만든다(서버 저장 없음). */
   function pptLoadImage(url, w, h, type) {
+    url = assetUrl(url);
     var key = url + '|' + w + 'x' + h + '|' + (type || 'jpeg');
     if (PPT_IMG[key]) return Promise.resolve(PPT_IMG[key]);
     if (!url) return Promise.resolve(null);
@@ -3062,7 +3070,7 @@
           var vis = null;
           if (sl.kind !== 'scene' && sl.kind !== 'diagram') {
             if (b.image) {
-              vis = { type: 'img', data: PPT_IMG[b.image + '|1200x675|jpeg'] || null, label: b.caption || '' };
+              vis = { type: 'img', data: PPT_IMG[assetUrl(b.image) + '|1200x675|jpeg'] || null, label: b.caption || '' };
             } else if (b.svg) {
               var info = window.EDU_SVG_INFO ? window.EDU_SVG_INFO(b.svg) : null;
               vis = { type: 'svg', data: PPT_SVG[b.svg] || null, label: info ? info.label : '', hints: info ? info.hints : [] };
@@ -3070,7 +3078,7 @@
           }
           var ctx = {
             lesson: L,
-            image: sl.kind === 'scene' ? PPT_IMG[(pptSceneImage(b, c) || '') + '|1400x788|jpeg'] : null,
+            image: sl.kind === 'scene' ? PPT_IMG[assetUrl(pptSceneImage(b, c) || '') + '|1400x788|jpeg'] : null,
             diagram: b.diagram ? PPT_SVG[b.diagram] : null,
             course: c,
             vis: vis
