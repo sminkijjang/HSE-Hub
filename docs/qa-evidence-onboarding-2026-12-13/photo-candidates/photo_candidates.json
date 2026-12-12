@@ -61,7 +61,6 @@
    "original_file": "EBS_건설_건축가_직업_0002.png",
    "original_bytes": 2569974,
    "original_sha256": "01c1b3c738d822c370be5980a02f50ff95dfd5d72bc763f8e45633da2b9e0bdb",
-   "preview": "ebs_construction_tbm_1280.jpg",
    "scene": "안전모를 쓴 작업자 4명(앞 3명·뒤 1명)이 모래 지반의 해외 건설현장에서 도면·서류를 함께 확인. 국적은 확인 불가(촬영지 현지인으로 보임)",
    "verdict": "부적합(사용 안 함)",
    "limits": [
@@ -75,7 +74,9 @@
    "resolution_source": "원본 PNG 실측(PIL)",
    "measured_bytes": 2569974,
    "measured_sha256": "01c1b3c738d822c370be5980a02f50ff95dfd5d72bc763f8e45633da2b9e0bdb",
-   "preview_px": "1280x720"
+   "preview_px": "1280x720",
+   "preview_removed": "ebs_construction_tbm_1280.jpg",
+   "preview_note": "rev.6 — 미채택 후보 미리보기는 저장소 병합 대상에서 제거(원본 파일은 로컬에만 보관)"
   },
   {
    "id": "C2",
@@ -107,7 +108,6 @@
    "original_file": "EBS_공업_생산_산업_0010.png",
    "original_bytes": 2836528,
    "original_sha256": "476350010c665c17f70637f9afc8ae389832792f0f84dff24e2be766f7894cf8",
-   "preview": "ebs_shipyard_1280.jpg",
    "scene": "조선소 선체 아래에서 작업자가 용접·취부",
    "verdict": "부적합",
    "limits": [
@@ -119,7 +119,9 @@
    "resolution_source": "원본 PNG 실측(PIL)",
    "measured_bytes": 2836528,
    "measured_sha256": "476350010c665c17f70637f9afc8ae389832792f0f84dff24e2be766f7894cf8",
-   "preview_px": "1280x720"
+   "preview_px": "1280x720",
+   "preview_removed": "ebs_shipyard_1280.jpg",
+   "preview_note": "rev.6 — 미채택 후보 미리보기는 저장소 병합 대상에서 제거(원본 파일은 로컬에만 보관)"
   },
   {
    "id": "C4",
@@ -187,7 +189,6 @@
    "license_url": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
    "page_url": "https://commons.wikimedia.org/wiki/File:HANMI_Semiconductor_Factory_1.png",
    "original_sha256": "32e512da8e9f0f62e7fdf3c57169c38c254287e842a044d37486580e2ba52dc7",
-   "preview": "hanmi_factory_1280.jpg",
    "scene": "반도체 공장 외관(로고·글자)",
    "verdict": "부적합",
    "limits": [
@@ -197,7 +198,9 @@
    "resolution_measured": "1920x1035",
    "resolution_source": "Wikimedia Commons API imageinfo",
    "preview_px": "1280x690",
-   "resolution_listed": null
+   "resolution_listed": null,
+   "preview_removed": "hanmi_factory_1280.jpg",
+   "preview_note": "rev.6 — 미채택 후보 미리보기는 저장소 병합 대상에서 제거(원본 파일은 로컬에만 보관)"
   },
   {
    "id": "C8",
@@ -310,5 +313,6 @@
   ],
   "reason": "①은 대한민국 현장이 아니고, ②·③은 권리·해상도·장면을 함께 만족하는 사진이 없음"
  },
- "doc_rev": "rev.5"
+ "doc_rev": "rev.6",
+ "rev6_note": "rev.6 — 증거 폴더에서 옛 AI 사진 캡처 6장과 미채택 후보 미리보기 3장을 제거했다. 이 JSON은 후보를 쓰지 않은 이유의 기록으로만 남긴다."
 }

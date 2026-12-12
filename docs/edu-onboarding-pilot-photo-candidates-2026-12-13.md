@@ -1,10 +1,10 @@
-# 채용 시 교육 제1교시 — 국내 공공사진 후보·라이선스 조사 기록 (rev.5)
+# 채용 시 교육 제1교시 — 국내 공공사진 후보·라이선스 조사 기록 (rev.6)
 
 - 조사일: 2026-12-13 (Asia/Seoul) · 브랜치 `feat/edu-onboarding-pilot` · Draft PR #9
 - 목적: AI 사진 3장(4·7·12장)을 권리·해상도·장면이 확인된 대한민국 공공 사진으로 바꿀 수 있는지 확인한 기록
 - 결론(rev.5): **공공사진은 쓰지 않았습니다.** 4·7·12장은 직접 제작한 SVG 도해 3장으로 교체했습니다(`docs/edu-onboarding-pilot-media-credits.md`). 이 문서는 "왜 공공사진을 쓰지 않았는지"를 실측값과 함께 남기는 기록입니다.
 - 기계 판독용 목록: `docs/qa-evidence-onboarding-2026-12-13/photo-candidates/photo_candidates.json`
-- 미리보기: 같은 폴더의 `*_1280.jpg` (원본을 1280폭으로 줄인 파일)
+- 미리보기: rev.6에서 **제거**했습니다(미채택 제3자 사진을 저장소 병합 대상에 남기지 않기 위함). 옛 파일명은 `photo_candidates.json`의 `preview_removed`에 남겼습니다.
 
 ## 1. rev.5에서 고친 것 (rev.4 표기의 오류)
 
@@ -50,7 +50,7 @@
 | 11 | Meiwa 롤러 (3024×4032) | 2,996,206 | Commons API `imageinfo` |
 | 11 | Euroform (3024×4032) | 2,487,190 | Commons API `imageinfo` |
 
-- 미리보기 3장(`ebs_construction_tbm_1280.jpg`, `ebs_shipyard_1280.jpg`, `hanmi_factory_1280.jpg`)은 원본을 1280폭으로 줄인 파일이며, 각 1280×720·1280×720·1280×690입니다. 표의 해상도는 **미리보기가 아니라 원본** 기준입니다.
+- 미리보기 3장(`ebs_construction_tbm_1280.jpg`, `ebs_shipyard_1280.jpg`, `hanmi_factory_1280.jpg`)은 원본을 1280폭으로 줄인 파일이었으며(1280×720·1280×720·1280×690), rev.6에서 증거 폴더에서 제거했습니다. 표의 해상도는 **미리보기가 아니라 원본** 기준입니다.
 
 ## 3. 라이선스 원문 근거
 

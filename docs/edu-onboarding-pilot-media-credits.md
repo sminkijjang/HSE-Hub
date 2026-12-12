@@ -98,7 +98,7 @@
 
 - `assets/edu/onboarding/onb-briefing.webp`, `onb-site.webp`, `onb-ppe.webp`를 **저장소에서 삭제**했습니다(커밋 `dd22a06`).
 - 복구가 필요하면 같은 브랜치의 이전 커밋에서 꺼낼 수 있습니다: `git show ca0c3b0:assets/edu/onboarding/onb-briefing.webp > onb-briefing.webp`.
-- 교체 전 화면은 비교용으로 `docs/qa-evidence-onboarding-2026-12-13/caption/before_ai_{pc|mobile}_s{04|07|12}.png`에 남겼습니다(이전 빌드 캡처).
+- 교체 전(AI 사진) 화면 캡처는 rev.6에서 증거 폴더에서도 **제거**했습니다 — AI 이미지가 저장소 병합 대상에 남지 않게 하기 위함입니다. 이제 이 브랜치의 증거 폴더에는 AI 사진 화면이 한 장도 없습니다.
 - 현재 이 교시의 화면·PPTX·표지 어디에도 AI 사진은 쓰이지 않습니다. `data/edu/common.json`의 이미지 경로 3개가 모두 `assets/edu/svg/*.svg`입니다.
 - 교안 메타 '출처 상세'에서도 `이미지 AI 3장` 문구를 `이미지 자체 제작 SVG 3장`으로 바꿨습니다.
 

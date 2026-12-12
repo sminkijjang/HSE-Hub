@@ -49,7 +49,7 @@ if __name__ == '__main__':
     time.sleep(0.4)
     from playwright.sync_api import sync_playwright
     names = ['onb-briefing', 'onb-site', 'onb-ppe']
-    res = {'checked_at': '2026-12-13', 'rev': 'rev.5',
+    res = {'checked_at': '2026-12-13', 'rev': 'rev.6',
            'rule': 'viewBox 4px 여백 안, 텍스트 사각형 교차 면적 4px² 초과 0, U+FFFD/U+25A1 0', 'svgs': {}}
     with sync_playwright() as p:
         b = p.chromium.launch(executable_path=CHROME, args=['--no-sandbox'])
