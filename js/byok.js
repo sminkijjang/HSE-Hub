@@ -53,13 +53,13 @@
       if (!providerOf(id) || providerOf(id).id !== id) return null;
       var key = String(s.apiKey || '');
       if (key.length < 8) return null;
-      return { provider: id, apiKey: key, fallbackToServer: s.fallbackToServer !== false };
+      return { provider: id, apiKey: key, fallbackToServer: s.fallbackToServer === true };
     } catch (e) { return null; }
   }
   function write(s) {
     try {
       window.localStorage.setItem(STORE_KEY, JSON.stringify({
-        provider: s.provider, apiKey: s.apiKey, fallbackToServer: s.fallbackToServer !== false
+        provider: s.provider, apiKey: s.apiKey, fallbackToServer: s.fallbackToServer === true
       }));
       return true;
     } catch (e) { return false; }
@@ -72,7 +72,7 @@
     var s = read();
     return s
       ? { hasKey: true, provider: s.provider, fallbackToServer: s.fallbackToServer }
-      : { hasKey: false, provider: '', fallbackToServer: true };
+      : { hasKey: false, provider: '', fallbackToServer: false };
   }
 
   function payload() {
@@ -256,8 +256,8 @@
           '</div>' +
           '<div class="byok-subline" id="byokSubline"></div>' +
           '<div class="byok-hint" id="byokKeyHint"></div>' +
-          '<label class="byok-chk"><input type="checkbox" id="byokFallback" checked>' +
-            '<span>내 키 실패/한도 초과 시 <b>사이트 기본 AI로 자동 전환</b><br><span style="color:#64748B;font-size:10.5px">끄면 내 키가 실패할 때 분석을 멈추고 키 오류를 그대로 알려 줍니다.</span></span>' +
+          '<label class="byok-chk"><input type="checkbox" id="byokFallback">' +
+            '<span>내 키 실패/한도 초과 시 <b>사이트 기본 AI로 자동 전환</b> <span style="color:#B45309">(기본: 꺼짐)</span><br><span style="color:#64748B;font-size:10.5px">끄면 내 키가 실패할 때 사이트 무료 키로 넘어가지 않고, 키 오류를 그대로 알려 줍니다.</span></span>' +
           '</label>' +
           '<div class="byok-foot">' +
             '<button type="button" class="byok-btn save" id="byokSave">저장</button>' +
@@ -370,7 +370,7 @@
     ensureModal();
     var s = read();
     selected = s ? s.provider : 'gemini';
-    document.getElementById('byokFallback').checked = s ? s.fallbackToServer : true;
+    document.getElementById('byokFallback').checked = s ? s.fallbackToServer === true : false;
     var input = document.getElementById('byokKeyInput');
     if (input) { input.value = ''; input.type = 'password'; }
     var eye = document.getElementById('byokEye');
