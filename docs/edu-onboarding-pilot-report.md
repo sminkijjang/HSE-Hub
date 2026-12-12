@@ -1,201 +1,225 @@
-# 채용 시 안전보건교육 제1교시 시범 교안 — 제작·검증 보고 (rev.4)
+# 채용 시 안전보건교육 제1교시 시범 교안 — 제작·검증 보고 (rev.5)
 
-- 작성일: 2026-12-13 (rev.4) · 브랜치 `feat/edu-onboarding-pilot` · Draft PR #9
+- 작성일: 2026-12-13 (rev.5) · 브랜치 `feat/edu-onboarding-pilot` · Draft PR #9
 - 대상: `data/edu/common.json` → `courses.hire8.modules[0]` (제1교시 · 안전보건 법령과 근로자의 권리·의무)
-- 기준: 최신 `main` = `19a4234` (PR #7 병합본) 위로 rebase된 브랜치
-- 이번 개정: rev.4 보완 7개 지시 반영. **`main` 병합·Production 배포·제2~8교시 확대는 하지 않았습니다.** (Draft 유지, PR #8 작업 폴더 `tmp/hse-hub-pr8-rebase` 미접촉)
-- 검증 증거: `docs/qa-evidence-onboarding-2026-12-13/` — **파일 168개 / 31.5MB**, 목록·해시는 `MANIFEST.json`
+- 코드·데이터 커밋: `dd22a06` (최신 `main` `19a4234` 위로 rebase)
+- 이번 개정: **AI 사진 3장 → 직접 제작 SVG 도해 3장 교체** + 증거 문서 정정 6건. **`main` 병합·Production 배포·제2~8교시 확대는 하지 않았습니다.** (Draft 유지, PR #8 작업 폴더 `tmp/hse-hub-pr8-rebase` 미접촉)
+- 검증 증거: `docs/qa-evidence-onboarding-2026-12-13/` — **파일 183개 / 30,642,953 bytes(29.2MB)**, 목록·해시는 `MANIFEST.json`(`MANIFEST.json` 자신 제외)
 
 ## 요약
 
-| # | rev.4 지시 | 결과 |
+| # | 지시 | 결과 |
 |---|---|---|
-| 1 | AI 사진 3장 → 권리 확인 대한민국 현장 사진 교체(또는 후보·라이선스 먼저 보고) | ⚠️ **후보 보고 경로** — 6개 채널 재탐색, 후보 12건 문서화. ① TBM 후보(EBS, CC BY 4.0, 1920×1080) 1건은 장면·권리 충족, ② 기계 방호·③ 보호구 4종은 조건 충족 사진 없음 → **교체 미적용**, 후보·라이선스 보고(1항) |
-| 2 | 실제 화면 캡션에 AI 생성 여부 정확 표시 | ✅ 7·12장에 빠져 있던 `· AI 생성` 추가 → **JSON 3/3장**, 웹 1440·390px 6장면·PPTX p06·p09·p14에서 **잘림 없이 전체 표시**(2항) |
-| 3 | `common.json` JSON 구조(의미) 단위 diff 증명 | ✅ `origin/main` 대비 **모듈 10개 중 9개 동일**, 변경은 `courses.hire8.modules[0]` 1개뿐. 그 밖 경로 차이 **0건**, 최상위 키 추가·삭제 **0건** (3항) |
-| 4 | 회귀 테스트 범위↔증거 일치 + 가로 넘침 원자료 | ✅ 증거 파일 수와 보고서 수치 **일치**(웹 67장·PPTX 20장 = 87장, 5교시). `overflow_raw.json` **180행**(6과정×15장×2뷰포트), 넘침 **0px**, JS 오류 **0** (4항) |
-| 5 | 깨진 grep 감사 재실행 + 보고서·PR 본문 최신화 | ✅ 자기참조·마크다운 오탐 **2개 결함 수정** 후 재실행: 옛 표현 **0**, 허용 밖 조문 **0**, AI 표기 3/3. 보고서·PR 본문 전면 재작성(5항) |
-| 6 | 검토자 `미지정` 유지 | ✅ 웹 1·15장, PPTX p01·p17, 보고서 모두 `미지정 — 시범 교안 검토 후 확정` |
-| 7 | 커밋·푸시·Preview | ✅ 새 커밋 푸시, `gh pr edit 9`(Draft 유지), Vercel Preview 확인(7항) |
+| 1 | AI 사진 3장 → 직접 제작 SVG 도해 3종, 캡션·나레이션·표 100% 일치, 기존 AI 자산 정리 | ✅ `assets/edu/svg/onb-briefing.svg`·`onb-site.svg`·`onb-ppe.svg` 신규, 4·7·12장 경로·캡션·나레이션 교체, 표지도 첫 장면 도해 사용, AI webp 3장 삭제 |
+| 2 | `changed_fields` 수정 + 깨끗한 최종 커밋 기준 재생성 | ✅ 슬라이드 내부 경로 절단(`path[4:]`) 오류 수정, `git show HEAD:` 입력으로 변경, 슬라이드별 실제 필드 27·14·17·21·9·11·12·26·21·11·13·13·17·12·30개 기록 |
+| 3 | grep 감사 제외 범위 명시 + 자리표시자 전수 제거 | ✅ 제외 범위 7개 항목을 JSON·MD에 명시, 자리표시자 **0건**(JSON·SVG·PPTX·문서) |
+| 4 | 가로 넘침 + 세로 넘침·글자 잘림·겹침 검사 | ✅ 180행(6과정×15장×2뷰포트): 가로 **0**, 세로 **0**, 글자 잘림 **0**, 요소 겹침 **0**, JS 오류 **0** |
+| 5 | 증거 파일 수·보고서 커밋 표를 최종 헤드 기준으로 | ✅ 증거 183개·29.2MB, `MANIFEST.json`과 이 표(§5)를 최종 헤드 기준으로 일치 |
+| 6 | 공공사진 후보 해상도·부적합 사유 정정 | ✅ 실측/표기/미측정 구분, 후보 1 장면 "한국인 3명"→"작업자 4명(국적 확인 불가)", 후보 5·6·12 사유 정정 |
+| 7 | 검토자 `미지정` 유지 | ✅ 웹 1·15장, PPTX p01·p17, 보고서 메타 모두 `미지정 — 시범 교안 검토 후 확정` |
 
 ---
 
-## 1. 국내 공공사진 재탐색 — 후보·라이선스 보고
+## 1. AI 사진 3장 → 자체 제작 SVG 도해 3장
 
-### 1.1 결론
+### 1.1 바뀐 것
 
-- **교체 가능한 후보 1건**을 찾았습니다: 공유마당의 `EBS_건설_건축가_직업_0002` (한국교육방송공사, **CC BY 4.0**, 1920×1080). 안전모를 쓴 한국인 작업자 3명이 야외 현장에서 도면·서류를 함께 확인하는 **작업 전 TBM 장면**입니다.
-- 다만 **촬영지가 해외 건설현장**이고 작업복에 시공사 패치가 있어, 지시가 요구한 "대한민국 현장"과 완전히 일치하지 않습니다.
-- **② 산업현장/제조·기계 방호**, **③ 안전보호구 4종**은 권리·해상도·장면을 모두 만족하는 공공 사진을 찾지 못했습니다.
-- 따라서 지시 1항이 허용한 **"후보 사진·라이선스 먼저 보고"** 경로를 택했습니다. **이번 개정에서 교체를 적용하지 않았고**, AI 3장은 유지하되 캡션 표기를 정확히 했습니다(2항).
-- 상세: `docs/edu-onboarding-pilot-photo-candidates-2026-12-13.md` · 기계 판독: `docs/qa-evidence-onboarding-2026-12-13/photo-candidates/photo_candidates.json`
-
-### 1.2 조사 채널
-
-| 채널 | 방법 | 결과 |
+| 장 | 이전 | rev.5 |
 |---|---|---|
-| 공유마당 | 통합검색 12개 검색어 + 상세페이지 이용조건·해상도 확인 + 실제 다운로드 | EBS 저작물 **CC BY 4.0**(1920×1080) 다수. 현장 인물 사진 위주, 교육·보호구 정물 없음 |
-| 공공누리 | 유형·검색 구조 확인 | 공유마당과 동일 DB, 제1유형=출처표시 |
-| 고용노동부 | 저작권정책 원문 | **공공누리 표시 자료만** 자유이용 |
-| 대한민국 정책브리핑 | 기사·보도자료 라이선스 문구 | 사진은 "**텍스트에 한하여**" 공공누리 1유형 → 사용 불가 |
-| KOSHA | 공공데이터포털·홈페이지 | 표준교재는 **공공누리 제4유형**(상업금지·변경금지) → 자르기·리사이즈 불가 |
-| Wikimedia Commons | API 검색 20여 회 + 분류 10개 + 라이선스 메타데이터 | CC0/PD/KOGL1 한국 산업 사진은 정물·외관·무인 현장뿐 |
+| 4 (우리 현장 첫 장면) | `assets/edu/onboarding/onb-briefing.webp` (AI 생성 사진) | `assets/edu/svg/onb-briefing.svg` |
+| 7 (작업 전 5단계) | `assets/edu/onboarding/onb-site.webp` (AI 생성 사진) | `assets/edu/svg/onb-site.svg` |
+| 12 (보호구) | `assets/edu/onboarding/onb-ppe.webp` (AI 생성 사진) | `assets/edu/svg/onb-ppe.svg` |
+| 표지 | 과정 공통 사진 | 첫 장면 도해(캐시 키 오류 수정) |
 
-### 1.3 후보 12건 요약
+- 캡션: `(교육용 이미지 · AI 생성)` → `(자체 제작 도해)` (3/3장).
+- 나레이션: "화면의 사진은" → "화면의 도해는", "실제 촬영 사진이 아니라 교육용 이미지입니다" → "실제 사진이 아니라 교육용 도해입니다".
+- 표 순서와 캡션 순서를 맞췄습니다: **안전모 → 안전화 → 보안경 → 안전장갑**(rev.4 캡션은 표와 순서가 달랐습니다).
+- 보호구 표의 점검 문구와 도해 문구를 같게 맞췄습니다: `재질·파손, 회전체 옆 장갑 금지`.
+- 메타: 버전 `v0.9 시범 rev.5`, 출처 상세 `이미지 자체 제작 SVG 3장`, 이미지 `자체 제작 SVG 도해 3장 — 실사 사진·AI 이미지 아님, 글자·로고 없음`.
 
-| # | 후보 | 라이선스 | 해상도 | 장면 | 판정 |
-|---|---|---|---|---|---|
-| 1 | [EBS_건설_건축가_직업_0002](https://gongu.copyright.or.kr/gongu/wrt/wrt/view.do?wrtSn=13002502&menuNo=200018) | CC BY 4.0 | 1920×1080 | 안전모 쓴 한국인 3명, 현장에서 도면 확인 | **교체 가능(① TBM)** — 해외 촬영 한계 |
-| 2 | [EBS_건설_건축가_직업_0003](https://gongu.copyright.or.kr/gongu/wrt/wrt/view.do?wrtSn=13002503&menuNo=200018) | CC BY 4.0 | 1920×1080 | 작업자 4명 대화 | 차순위 — 지시·서류 장면 없음 |
-| 3 | [EBS_공업_생산_산업_0010](https://gongu.copyright.or.kr/gongu/wrt/wrt/view.do?wrtSn=13005856&menuNo=200018) | CC BY 4.0 | 1920×1080 | 조선소 선체 아래 용접 | 부적합 — 방호·비상정지 아님 |
-| 4 | [EBS_건설_건축가_직업_0001](https://gongu.copyright.or.kr/gongu/wrt/wrt/view.do?wrtSn=13002501&menuNo=200018) | CC BY 4.0 | 1920×1080 | 밸브 조작 | 부적합 — 해외기업 로고 |
-| 5 | [산업시설_석유_화학공장37](https://gongu.copyright.or.kr/gongu/wrt/wrt/view.do?wrtSn=13072896&menuNo=200018) | 기증저작물(교육 목적 한정) | 1920×1080 | 배관 앞 작업자 2명 | 불가 — 자유이용 아님 |
-| 6 | [안전화](https://gongu.copyright.or.kr/gongu/wrt/wrt/view.do?wrtSn=12012573&menuNo=200018) | 표기 없음 | 외부 원문 | 안전화 단품 | 불가 — 라이선스 불명 |
-| 7 | [HANMI Semiconductor Factory 1.png](https://commons.wikimedia.org/wiki/File:HANMI_Semiconductor_Factory_1.png) | CC0 | 1920×1035 | 공장 **외관**·로고 | 부적합 |
-| 8 | [강화도 직조공장.jpg](https://commons.wikimedia.org/wiki/File:%EA%B0%95%ED%99%94%EB%8F%84_%EC%A7%81%EC%A1%B0%EA%B3%B5%EC%9E%A5.jpg) | KOGL 1유형 | 602×473 | 직조공장 내부(1960s) | 부적합 — 해상도 |
-| 9 | [HardHat.jpg](https://commons.wikimedia.org/wiki/File:HardHat.jpg) | CC0 | 1895×1981 | 안전모 단품 | 부적합 — 1종 |
-| 10 | [White Hard hat and grey gloves.jpg](https://commons.wikimedia.org/wiki/File:White_Hard_hat_and_grey_gloves.jpg) | CC BY-SA 4.0 | 5184×2920 | 안전모+장갑 | 불가 — SA, 2종 |
-| 11 | Jeebeen CC0 건설현장 3건 | CC0 | 3024×4032 | 장비·자재 | 부적합 — 사람 없음 |
-| 12 | [건설현장 '안전교육' 직접 받아봤다](https://www.korea.kr/news/policyNewsView.do?newsId=148793489) | 텍스트 한정 1유형 | — | 교육 교실·보호구 설명 | 불가 — 사진 별도 허락 |
+### 1.2 도해 내용과 기준
 
-- 후보 1 원본 SHA-256: `01c1b3c738d822c370be5980a02f50ff95dfd5d72bc763f8e45633da2b9e0bdb` (2.45MB)
-- 미리보기: `docs/qa-evidence-onboarding-2026-12-13/photo-candidates/ebs_construction_tbm_1280.jpg`
-- **승인 시 적용 계획**: 4장 사진 교체 + 캡션 `(사진: 한국교육방송공사, CC BY 4.0)` + 나레이션·포인트 문구를 TBM 장면에 맞춰 수정 + PPTX·화면 캡처 재생성. 이번 커밋에는 적용하지 않았습니다.
-
----
-
-## 2. AI 생성 표기 — 실제 화면 확인
-
-### 2.1 고친 것
-
-| 장 | 이전 캡션 | rev.4 캡션 |
+| 장 | 그린 것 | 지킨 기준 |
 |---|---|---|
-| 7 (작업 전 5단계) | `비상정지 확인 — 맨손 (교육용 이미지)` | `비상정지 확인 — 맨손 (교육용 이미지 · AI 생성)` |
-| 12 (보호구) | `안전모·보안경·안전장갑·안전화 — 이 교시에서 다루는 보호구 4종 (교육용 이미지)` | 같은 문구 + ` · AI 생성` |
-| 4 (첫 장면) | 이미 `(교육용 이미지 · AI 생성)` | 유지 |
+| 4 | 흰 안전모(턱끈)·주황 조끼 강사, 노란 안전모 신규입사자 4명(한 명 손 듦), 화이트보드의 위험→안전표지→보호구 3단 흐름, 벽면 표지 3종(**안전모 착용**·**출입금지**·**비상구**, 한국어), 바닥의 안전화 | 대한민국 작업장, 한국어 안전표지 취지, 자체 도안(공식 도안·기관 로고 복제 없음) |
+| 7 | 흰 안전모·보안경 작업자가 **맨손**으로 노란 기둥의 빨간 비상정지 버튼을 누름, 고정 방호덮개(빗금·볼트), 덮개 안쪽 회전부, "설비 정지 표시", 노란 바닥선 | 방호장치 밖 직접 조작, 회전체 옆 장갑 없음, 정지 상태 확인 |
+| 12 | 안전모·안전화·보안경·안전장갑 4종과 점검 문구, 하단 "회전체 옆 장갑 금지 — 맨손 또는 설비 정지" | 사람·회전 설비 없음, 표와 1:1 |
 
-→ 교안 JSON 이미지 캡션 **3/3장**에 `AI 생성` 표기. PPTX 텍스트에도 `AI 생성` **4회**(표지 메타 1 + 4·7·12장 캡션 3).
+- 금지 항목: 기업·기관 로고 **0**, 실제 사고사진처럼 보이는 표현 **없음**(도식), 깨진 글자 **0**, 회전체 옆 장갑 착용 **0**.
+- 원본 SVG 3장의 SHA-256·바이트·텍스트 수와 제작 기록은 `docs/edu-onboarding-pilot-media-credits.md`에 있습니다.
 
-### 2.2 화면 검증 (원자료)
+### 1.3 PPTX·웹에서 잘리거나 겹치지 않게
 
-| 화면 | 슬라이드 | 표시 | 잘림 |
-|---|---|---|---|
-| 웹 1440×900 | 4·7·12 | 전체 문구 표시 | `capScrollW = capClientW`, `capBottomInside = true`, clamp `none` |
-| 웹 390×844 | 4·7·12 | 전체 문구 표시 | 동일 (넘침 0) |
-| PPTX p06 (4장) | `입사 첫날 … (교육용 이미지 · AI 생성)` | 한 줄 전체 | 없음 |
-| PPTX p09 (7장) | `비상정지 확인 — 맨손 (교육용 이미지 · AI 생성)` | 한 줄 전체 | 없음 |
-| PPTX p14 (12장) | `안전모·보안경·안전장갑·안전화 — … (교육용 이미지 · AI 생성)` | 한 줄 전체 | 없음 |
+- `js/edu.js`의 `pptLoadImage`가 `.svg`를 만나면 **자르지 않고 2배 해상도 PNG**(p06·표지 2800×1576, p09·p14 2400×1350)로 바꿔 넣습니다. 사진용 cover 크롭·JPEG 압축을 쓰지 않습니다.
+- 그림 상자를 원본 픽셀 비율에 맞춰 줄여 넣도록 `pptVisual`·`pptDiagram`을 고쳤습니다. 이전에는 상자 비율(2.5)로 늘어나 다른 교시 도해까지 왜곡됐습니다. 시범 교안 이미지 4장의 프레임-이미지 비율 차이는 **0.06% 이하**, 다른 교시 도해도 **0.06%**(crane9·crane1은 0.06%)입니다.
+- 표지가 과정 공통 사진 대신 첫 장면 도해를 쓰도록 캐시 키(`assetUrl` 누락)를 고쳤습니다.
 
-- 증거: `caption/ai_label_1440_s04·s07·s12.png`, `caption/ai_label_390_s04·s07·s12.png`, `caption/ai_caption_measure.json`(6행), `pptx_render/p06·p09·p14.png`
-- PPTX 텍스트 검사: 말줄임표 0 · 경계 이탈 도형 0 · 노트 17/17
+### 1.4 전후 비교 (증거 경로)
 
----
-
-## 3. `common.json` 의미 단위 diff 증명
-
-- 스크립트: `docs/qa-evidence-onboarding-2026-12-13/audit/semantic_diff.py` (JSON 파싱 후 경로별 재귀 비교 + 모듈·슬라이드 단위 canonical SHA-256) — 저장소 안에서 그대로 재실행 가능
-- 결과 파일: `docs/qa-evidence-onboarding-2026-12-13/audit/common_json_semantic_diff.json`
-- 비교 기준: `origin/main` = `19a4234` (`data/edu/common.json` SHA-256 `51fc4cfc…`) ↔ 브랜치 (`c591fb71…`)
-
-| 항목 | 결과 |
-|---|---|
-| 최상위 키 | `courses`, `version` — 추가·삭제 **0** |
-| 과정 | `hire8`(8모듈), `special2`(2모듈) — 모듈 수·순서 동일 |
-| 전체 모듈 | **10개 중 9개 해시 동일** |
-| 변경된 모듈 | **`courses.hire8.modules[0]` 1개뿐** |
-| 그 밖 경로 차이 | **0건** (`diff_paths_outside_target_count = 0`) |
-| 결론 | `only_target_module_changed = true` |
-
-> `main`에는 이 시범 교안 자체가 없으므로 `modules[0]`의 15장은 전부 다릅니다. 증명의 핵심은 **그 밖의 과정·모듈·최상위 키가 1개도 바뀌지 않았다**는 점입니다.
+| 장 | 이전(AI 사진) | 이후(SVG 도해) |
+|---|---|---|
+| 4 | `caption/before_ai_pc_s04.png`, `caption/before_ai_mobile_s04.png` | `caption/diagram_label_pc_s04.png`, `caption/diagram_label_mobile_s04.png` |
+| 7 | `caption/before_ai_pc_s07.png`, `caption/before_ai_mobile_s07.png` | `caption/diagram_label_pc_s07.png`, `caption/diagram_label_mobile_s07.png` |
+| 12 | `caption/before_ai_pc_s12.png`, `caption/before_ai_mobile_s12.png` | `caption/diagram_label_pc_s12.png`, `caption/diagram_label_mobile_s12.png` |
+| 전체 화면 | (이전 캡처는 `web/pc_04_scene.png` 등이 rev.5로 갱신됨) | `web/pc_04_scene.png`·`web/mobile_04_scene.png` 외 15장×2뷰포트 |
+| PPTX | - | `pptx_render/p06.png`(4장), `p09.png`(7장), `p14.png`(12장), `p01.png`(표지) |
 
 ---
 
-## 4. 회귀 테스트 — 보고서 수치와 증거 파일 100% 일치
+## 2. `changed_fields` 수정과 최종 커밋 기준 재생성
 
-### 4.1 대상·파일 수
-
-| 대상 | 웹 캡처 | PPTX 렌더 | 원자료 |
-|---|---|---|---|
-| `regular-worker` 8교시 | 13장 | 4장(p01·p02·p14·p17) | `summary-a.json` |
-| `cert-law1` 4교시 | 14장 | 4장 | `summary-a.json` |
-| `crane` 9교시 | 13장 | 4장 | `summary-c.json` |
-| `crane` 1교시 | 14장 | 4장 | `summary-b.json` |
-| `pro-risk` 1교시 | 13장 | 4장 | `summary-b.json` |
-| **합계** | **67장** | **20장** | 3개 |
-
-- `regression/`의 PNG는 **총 87장 = 웹 67 + PPTX 20** (이전 보고서의 "71장"은 오기, 바로잡았습니다).
-- 웹 캡처가 15장이 아닌 이유: 회귀 스크립트의 캡처 대상 `KINDS`에 `mech1`·`mech2`가 없어, 그 종류의 슬라이드가 있는 교시는 13~14장입니다. **파일 수와 표의 수치를 일치**시켰습니다.
-- 측정값: JS 오류 0, 넘침 0, PPTX 17장·노트 17/17, 말줄임표 0, 경계 이탈 0 (summary-a/b/c).
-
-### 4.2 가로 넘침 측정 원자료 (`overflow_raw.json`)
-
-- 대상: **6과정**(`hire8` 1교시 + 회귀 5교시) × 15장 × 2뷰포트(1440×900, 390×844) = **180행**
-- 측정: `scrollWidth`, `clientWidth`, `window.innerWidth`, `#slideInner` scrollWidth/clientWidth, `overflowPx = max(doc, slide)`
-- 결과: **넘침 0px**, 넘침 행 **0개**, JS 오류 **0**
-- 파일: `docs/qa-evidence-onboarding-2026-12-13/regression/overflow_raw.json`
-
-### 4.3 교안 자체 화면
-
-- 웹 32장(PC 15 + 모바일 15 + 합격 2) · `web/summary.json` — JS 오류 0, 넘침 0, 자막 잘림 0, 메타 박스 1·15장
-- 퀴즈 5문항 정답 [1,1,1,3,2] PC·모바일 합격
-- 저장소 QA: `python3 scripts/verify_edu_symbols_qa.py` → **PASS 20 · WARN 0 · FAIL 0**
-
----
-
-## 5. grep 감사 — 결함 수정 후 재실행
-
-### 5.1 고친 결함 2개
+- 파일: `docs/qa-evidence-onboarding-2026-12-13/audit/semantic_diff.py`, 결과 `audit/common_json_semantic_diff.json`
+- 고친 결함 2개
 
 | 결함 | 원인 | 수정 |
 |---|---|---|
-| 허용 밖 조문 1건 오탐 | 보고서의 `안전보건규칙 **제92조**`처럼 마크다운 강조가 끼면 정규식이 접두어를 놓쳐 `제92조`로 집계 | 강조·백틱을 제거한 뒤 조문 정규식 적용 |
-| 실행마다 문서 수치가 달라짐 | 보고서가 자기 감사표에 쓴 `'멈춤'` 단어를 다시 세는 **자기참조** | 문서 그룹의 '멈춤' 집계에서 감사 메타 문장 제외, 코스 산출물(JSON·SVG·PPTX)만 집계 |
+| 슬라이드별 `changed_fields`가 늘 빈 배열 | 슬라이드 기준 상대 경로에 `d['path'][4:]`를 적용해 경로를 잘라냄 | 상대 경로를 그대로 기록(리스트는 인덱스 포함, 예: `board.rows.0.1`) |
+| "최종 커밋"이 아니라 수정 중 작업 트리를 입력으로 사용 | 작업 트리 파일을 읽고 `head_worktree_dirty_at_generation: true`로 남김 | `git show HEAD:data/edu/common.json`으로 읽고, 작업 트리 파일이 HEAD와 다르면 실행 중단. `data_file_matches_head: true` 기록 |
 
-### 5.2 결과 (`audit/grep-audit.json`·`.md`)
+- 결과(기준 `origin/main` `19a4234` → `HEAD` `dd22a06`)
 
-- 재실행 스크립트: `docs/qa-evidence-onboarding-2026-12-13/audit/audit_grep.py` — 저장소 안에서 그대로 재실행 가능
+| 항목 | 결과 |
+|---|---|
+| 최상위 키 추가·삭제 | **0** |
+| 과정·모듈 수 | `hire8` 8, `special2` 2 — 동일 |
+| 전체 모듈 10개 중 변경 | **1개**(`courses.hire8.modules[0]`) |
+| 그 밖 경로 차이 | **0건** |
+| 슬라이드별 `changed_fields` | 15장 모두 실제 변경 필드 기록(27·14·17·21·9·11·12·26·21·11·13·13·17·12·30개) |
+| 결론 | `only_target_module_changed: true`, `other_courses_identical: true`, `other_hire8_modules_identical: true`, `every_changed_slide_has_fields: true` |
 
-| 대상 | 텍스트 | 옛 순서 표현 | '멈춤' 단어 | 허용 밖 조문 |
-|---|---|---|---|---|
-| JSON 제1교시 15장 | 45 | **0** | 0 | **0** |
-| SVG `onb-*` 3종 | 3 | **0** | 1 (`멈춤의 비용`) | **0** |
-| PPTX 17장+노트 | 34 | **0** | 0 | **0** |
-| 문서 3종 | 3 | **0** | — (집계 제외) | **0** |
-
-- 인용 조문(JSON): 법 §52 21 · §114 5 · §29 5 · §36 4 · §31 3 · 안전보건규칙 §92 3 · 법 §33 2 · 법 §6 1 — 모두 원문 대조 완료
-- 시행일 표기(JSON): `2026.12.8` **2곳**, `2026.12.2` **3곳**
-- 사고사례 출처(JSON): CBS **3곳**, 경향·한겨레 **6곳**, `law.go.kr` **2곳**
-- AI 생성 표기: 이미지 캡션 **3/3**, PPTX **4회**
-- 이 교시 밖 공용 `stop-work` 도해에 `멈춤` 4회(다른 과정용) — 다음 정비 대상으로 기록
+> `main`에는 이 시범 교안 자체가 없으므로 `modules[0]`의 15장은 전부 다릅니다. 증명의 핵심은 그 밖의 과정·모듈·최상위 키가 하나도 바뀌지 않았다는 점입니다.
 
 ---
 
-## 6. 검토자 미지정 유지
+## 3. grep 감사 — 제외 범위 명시와 자리표시자 0
+
+- 파일: `audit/audit_grep.py`, 결과 `audit/grep-audit.json`·`grep-audit.md`
+- **검사 범위**: ① 제1교시 15장 JSON(제목·board·나레이션) ② `js/edu-svg.js`의 `onb-*` 3종 ③ `assets/edu/svg/onb-*.svg` 3장 ④ PPTX 17장 본문+노트 ⑤ 문서 3종(조문·표현만)
+- **제외 범위(보고서·JSON에 명시)**
+  1. git 이력·커밋 메시지·PR 본문 (저장소 파일 아님)
+  2. `docs/qa-evidence-onboarding-2026-12-13/` 아래 증거 원자료·감사 스크립트
+  3. 같은 `common.json`의 `hire8.modules[0]` 밖 과정·모듈 (변경 없음은 §2로 증명)
+  4. `js/edu-svg.js`의 `onb-*` 외 공용 도해 (참고 집계만)
+  5. `node_modules`·`downloads`·`tmp`·`attachments`·`browser` (빌드·임시 산출물)
+  6. 문서 그룹의 '멈춤' 단어 집계 (감사 결과를 인용하는 자기참조 방지)
+  7. 마크다운 강조 제거 후 검사, 코드블록 안 명령·경로는 조문 검사에서 제외
+
+| 대상 | 텍스트 | 옛 순서 표현 | 허용 밖 조문 | 자리표시자 |
+|---|---|---|---|---|
+| JSON 제1교시 15장 | 45 | **0** | **0** | **0** |
+| SVG `onb-*` 3종 + SVG 원본 3장 | 6 | **0** | **0** | **0** |
+| PPTX 17장+노트 | 34 | **0** | **0** | **0** |
+| 문서 3종 | 3 | **0** | **0**(집계 제외) | **0** |
+
+- 자리표시자 검사 토큰: `TBD`·`TODO`·`FIXME`·`XXX`·`N/A`·`placeholder`·`자리 표시`·`미정`·`추후 기재`·`...`
+- 이미지 캡션 `자체 제작 도해` **3/3**, `AI 생성` **0건**. PPTX `자체 제작 도해` **4회**, `AI 생성` **0회**.
+- 인용 조문(JSON): 법 §52 21 · §114 5 · §29 5 · §36 4 · §31 3 · 안전보건규칙 §92 3 · 법 §33 2 · 법 §6 1 — 모두 허용 목록 안.
+- 시행일 표기: `2026.12.8` 2곳, `2026.12.2` 3곳. 사고사례 출처: CBS 3곳, 경향·한겨레 6곳, `law.go.kr` 2곳.
+- 이 교시 밖 공용 `stop-work` 도해에 `멈춤` 4회(다른 교시용) — 참고 집계로만 남기고 판정에 쓰지 않습니다.
+- 판정: **PASS**.
+
+---
+
+## 4. 가로 넘침 + 세로·글자 잘림·겹침 전수 검사
+
+- 파일: `audit/layout_probe.py`, 결과 `regression/overflow_raw.json`
+- 대상: **6과정**(`hire8` 1교시 + 회귀 5교시) × 15장 × 2뷰포트(1440×900, 390×844) = **180행**
+- 측정 정의
+
+| 항목 | 정의 |
+|---|---|
+| 가로 넘침 | `max(documentElement.scrollWidth-clientWidth, #slideInner.scrollWidth-clientWidth)` |
+| 세로 넘침 | `max(#slideInner.scrollHeight-clientHeight, body.scrollHeight-clientHeight)` |
+| 글자 잘림 | 텍스트 노드를 가진 HTML 요소 중 `overflow`가 `visible`이 아니면서 `scrollWidth>clientWidth` 또는 `scrollHeight>clientHeight` (SVG 글자는 별도 검사) |
+| 상자 넘침 | `.card`·`.law-box`·`.case-box`·`.em-box`·`.img-wrap`·`.svg-wrap`·`.p-inner`·`.meta-box`·`.check-table`의 가로·세로 넘침 |
+| 요소 겹침 | 레이아웃 블록 사각형 교차 면적비 > 2%(부모-자식 제외) |
+
+| 결과 | 값 |
+|---|---|
+| 가로 넘침 행 | **0** (최대 0px) |
+| 세로 넘침 행 | **0** (최대 0px) |
+| 글자 잘림 행 | **0** |
+| 상자 넘침 행 | **0** |
+| 요소 겹침 행 | **0** |
+| JS 오류 | **0** |
+
+- SVG 내부 글자: `audit/svg_text_check.py` → `audit/svg_text_report.json`. 텍스트 **15·13·13개**, viewBox 이탈 **0**, 텍스트끼리 겹침 **0**, 깨진 글자 **0**. 도해에 들어간 전체 문구 목록도 이 파일에 있습니다.
+
+---
+
+## 5. 증거 파일 수와 커밋 표 (최종 헤드 기준)
+
+### 5.1 증거 폴더
+
+| 폴더 | 파일 수 | 내용 |
+|---|---|---|
+| `(root)` | 1 | `README.md` |
+| `audit` | 12 | 감사 스크립트 8 + 결과 4(`common_json_semantic_diff.json`, `grep-audit.json`·`.md`, `svg_text_report.json`) |
+| `caption` | 18 | 도해 캡션 6 + 이전 AI 비교 6 + 자막 시험 5 + 측정 JSON 2 |
+| `meta` | 4 | 1·15장 메타 캡처(pc/mobile) |
+| `photo-candidates` | 4 | 후보 목록 JSON 1 + 미리보기 3 |
+| `pptx` | 2 | PPTX 1 + `pptx_probe.json` |
+| `pptx_render` | 17 | p01~p17 |
+| `regression` | 92 | 웹 회귀 캡처 67 + PPTX 회귀 렌더 20 + `overflow_raw.json` + `pptx-probe-rev5.json` + summary 3 + 기타 1 |
+| `web` | 33 | 15장×2뷰포트 30 + 퀴즈 합격 2 + `summary.json` |
+| **합계** | **183** | **30,642,953 bytes (29.2MB)** |
+
+- 위 수치는 `MANIFEST.json`의 `file_count`·`total_bytes`·`counts_by_dir`와 같습니다(`MANIFEST.json` 자신은 목록 제외).
+
+### 5.2 커밋
+
+| 구분 | 커밋 | 내용 |
+|---|---|---|
+| rev.4 마지막 커밋 | `ca0c3b0` | 보고서 정정 |
+| **rev.5 코드·데이터** | **`dd22a06`** | SVG 3장, 4·7·12장 경로·캡션·나레이션, 메타, `edu.js`(SVG→PNG·비율·표지 키), 빌드 스크립트, 감사 스크립트, AI webp 3장 삭제 |
+| **rev.5 증거·문서 (최종 헤드)** | 이 커밋 | 이 보고서, 미디어·후보 문서, 증거 183개, `MANIFEST.json` |
+
+- `semantic_diff.py`는 코드 커밋 `dd22a06`의 파일을 `git show HEAD:`로 읽어 생성했고, 최종 헤드에서는 `data/edu/common.json`이 바뀌지 않습니다(문서·증거만 추가).
+
+### 5.3 PR·Preview
+
+| 항목 | 값 |
+|---|---|
+| PR | #9 (Draft 유지) — https://github.com/sminkijjang/HSE-Hub/pull/9 |
+| Preview | PR #9의 Vercel 상태 검사(Ready/success)와 URL은 PR 본문에 기재 |
+
+- 변경 파일: `assets/edu/svg/onb-*.svg`(신규 3), `assets/edu/onboarding/onb-*.webp`(삭제 3), `data/edu/common.json`, `js/edu.js`, `scripts/build_onboarding_pilot_20261213.py`, 감사 스크립트·증거·문서
+- PPTX: 17장 · 2,217,453 bytes · 삽입 PNG 2800×1576(표지·p06)·2400×1350(p09·p14) · 말줄임표 0 · 경계 이탈 0 · 노트 17/17
+
+---
+
+## 6. 공공사진 후보 기록 정정
+
+- 문서: `docs/edu-onboarding-pilot-photo-candidates-2026-12-13.md`, `photo-candidates/photo_candidates.json`
+- 결론: 공공사진은 쓰지 않았습니다. 4·7·12장은 자체 제작 SVG 도해로 확정했습니다. 이 문서는 후보를 쓴 기록이 아니라 **쓰지 않은 이유**의 기록입니다.
+
+| 정정 | 이전 | rev.5 |
+|---|---|---|
+| 후보 1 장면 | "한국인 작업자 3명" | "작업자 **4명**(앞 3·뒤 1). 국적 확인 불가(촬영지 현지인으로 보임)" |
+| 후보 1 해상도 | 1920×1080 | **실측** 1920×1080(2,569,974 bytes, SHA-256 `01c1b3c7`) — 미리보기 1280×720 |
+| 후보 2·4·5 해상도 | 1920×1080 | **표기값** 1920×1080(원본 미다운로드, 실측 아님) |
+| 후보 5 라이선스 | "기증저작물(교육 목적 한정)" | "이용조건 표기 없음 → 자유이용 근거 없음"(근거 확인 불가로 정정) |
+| 후보 6 해상도 | "외부 원문" | "공유마당에 원본·해상도 없음, **미측정** — 라이선스 불명으로 제외" |
+| 후보 12 해상도 | "—" | "**미측정** — 사진은 텍스트 라이선스 제외, 내려받지 않음" |
+| 후보 7~11 해상도 | 표기 | Commons API `imageinfo` **실측값**으로 확인(1920×1035, 602×473, 1895×1981, 5184×2920, 3024×4032) |
+| 후보 1 사유 | "해외 사막" | "모래 지반의 해외 건설현장, 시공사 상표(KCC E&C) 패치, 흰 안전모 헤드램프" |
+
+- 실측 7건(C1·C3·C7·C8·C9·C10·C11), 표기만 3건(C2·C4·C5), 미측정 2건(C6·C12)으로 구분해 기록했습니다.
+
+---
+
+## 7. 검토자 `미지정` 유지
 
 - 메타 값: `검토자 | 미지정 — 시범 교안 검토 후 확정`
-- 노출: 웹 1장·15장(`meta/pc_01_meta.png`, `pc_15_meta.png`, 모바일 동일), PPTX p01·p17
-- 지정 시 메타 값만 바꾸면 됩니다.
+- 노출: 웹 1장·15장(`meta/pc_01_meta.png`, `pc_15_meta.png`, 모바일 동일), PPTX p01·p17, 이 보고서 상단
+- 감사에서 웹·PPTX 메타 값이 모두 `미지정`으로 시작하는 것을 확인했습니다(`reviewer_ok: true`).
 
 ---
-
-## 7. 커밋·PR·Preview
-
-| 구분 | 내용 |
-|---|---|
-| rev.3 마지막 커밋 | `8a7f964` |
-| rev.4 코드·증거 커밋 | `98cc971` |
-| rev.4 보고서·감사 재실행 커밋 | 푸시 후 PR 본문 기재 |
-| PR | #9 (Draft 유지) — https://github.com/sminkijjang/HSE-Hub/pull/9 |
-| Preview | Vercel 상태 검사 결과와 URL은 PR 본문 참조 |
-
-- 변경 파일: `data/edu/common.json`(캡션 2·버전), `docs/edu-onboarding-pilot-photo-candidates-2026-12-13.md`(신규), `docs/edu-onboarding-pilot-media-credits.md`, 증거(`audit/common_json_semantic_diff.json`, `caption/ai_*`, `regression/overflow_raw.json`, `pptx/*`, `pptx_render/p01·p09·p14·p17`, `MANIFEST.json`, `photo-candidates/*`)
-- PPTX: 17장 · 1,765,421 bytes · SHA-256 `f28bfc48d64f6237c476824caf7f904dff6b34fe0d17f74cf3b407bc534617fc`
 
 ## 남은 한계·확인 필요
 
-1. **사진 교체 미적용** — 후보 1건(① TBM)에 대한 사용자 승인 필요. ②·③은 대체 사진 없음(1항).
-2. **AI 이미지 이용약관 미확인** — 생성 도구가 모델·약관을 반환하지 않음. 외부 배포 전 별도 확인 필요(media-credits 4항).
-3. **실제 PowerPoint 미확인** — 이 환경에 Microsoft PowerPoint 미설치. LibreOffice 26.2 렌더 17장 전수 검수로 대체.
-4. **작은 SVG 도해의 PPTX 가독성** — 기존 특성, 후속 레이아웃 작업 권장.
-5. **TTS 실기기** — 무음 스텁으로 타이밍만 검증, 음성 품질은 Preview에서 확인 필요.
-6. **법령 기준일** — 2026-12-08 시행본, 시행규칙 별표 4·5는 2026-12-02 개정본 기준.
+1. **다른 과정 표지의 4:3 사진** — 이번에 고친 이미지 비율은 시범 교안과 도해에 적용됩니다. 다른 과정 표지는 과정 공통 사진(4:3)을 16:9 틀에 넣어 21.1% 늘어나는 기존 동작이 남아 있습니다(`regression/pptx-probe-rev5.json`의 cover 항목). 이번 지시 범위(제1교시)를 넘지 않으려고 손대지 않았습니다.
+2. **작은 도해의 PPTX 가독성** — p09·p14는 그림 상자가 3.1~4.0in로 작아 도해 안의 보조 문구가 작습니다. 표·캡션·나레이션이 같은 내용을 담고 있어 정보 손실은 없습니다.
+3. **실제 PowerPoint 미확인** — 이 환경에 Microsoft PowerPoint가 없어 LibreOffice 26.2 렌더 17장으로 대체했습니다. 삽입 PNG의 픽셀·비율은 파일에서 직접 검사했습니다.
+4. **TTS 실기기** — 무음 스텁으로 타이밍만 검증했습니다. 음성 품질은 Preview에서 확인해야 합니다.
+5. **법령 기준일** — 2026-12-08 시행본, 시행규칙 별표 4·5는 2026-12-02 개정본 기준입니다.

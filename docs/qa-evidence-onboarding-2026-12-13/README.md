@@ -1,45 +1,49 @@
-# 검증 증거 — 채용 시 교육 제1교시 시범 교안 (rev.4, 2026-12-13)
+# 검증 증거 — 채용 시 교육 제1교시 시범 교안 (rev.5, 2026-12-13)
 
-모든 파일은 2026-12-13 rev.4 시점의 실제 렌더·측정 결과입니다. 파일 목록·해시는 `MANIFEST.json`(168개).
-기준 커밋: 최신 `main`(`19a4234`, PR #7) 위로 rebase한 `feat/edu-onboarding-pilot`.
+이 폴더의 파일은 모두 2026-12-13 rev.5 시점의 실제 렌더·측정 결과입니다. 파일 수·크기·SHA-256은 `MANIFEST.json`에 있습니다(`MANIFEST.json` 자신은 목록에서 제외).
+기준 커밋: `dd22a06` (최신 `main` `19a4234` 위로 rebase한 `feat/edu-onboarding-pilot`).
 
 ## web/
 Playwright(1440×900 `pc_*`, 390×844 `mobile_*`)로 15슬라이드 전부를 렌더한 화면.
-`*_15_quiz_passed.png`는 정답 [1,1,1,3,2] 제출 후 합격 화면. `summary.json`은 슬라이드별 JS 오류·넘침·자막 잘림 측정값.
+`*_15_quiz_passed.png`는 정답 [1,1,1,3,2] 제출 후 합격 화면. `summary.json`은 슬라이드별 JS 오류·가로/세로 넘침·캡션 잘림·메타 박스 측정값.
 
 ## meta/
-- `pc_01_meta.png`, `mobile_01_meta.png` — 1장 하단 메타정보(작성자·검토자·버전·개정일·법령 시행일·출처)
+- `pc_01_meta.png`, `mobile_01_meta.png` — 1장 하단 메타정보(작성자·검토자·버전·개정일·법령 시행일·출처·이미지)
 - `pc_15_meta.png`, `mobile_15_meta.png` — 15장 하단 메타정보
 
 ## pptx/
 `HSE-Hub_채용시교육_제1교시.pptx` — 사이트의 PPT 버튼이 만든 실제 파일(17장, 발표자 노트 17).
+`pptx_probe.json` — 슬라이드·노트 수, 말줄임표, 경계 이탈, 텍스트 상자 필요 높이, 삽입 이미지의 픽셀 크기·종횡비.
 
 ## pptx_render/
-LibreOffice 26.2 + Noto Sans CJK KR 매핑으로 PDF 변환 후 140dpi로 뽑은 `p01`~`p17`.
-17장 전부 육안 검수에 사용한 원본 이미지.
+LibreOffice 26.2 + Noto Sans CJK KR 매핑으로 PDF 변환 후 140dpi로 뽑은 `p01`~`p17`. 17장 전부 육안 검수에 사용한 원본 이미지.
 
-## regression/  (rev.3 신규)
+## regression/
 공용 렌더러 변경이 다른 과정에 회귀를 만들지 않는지 확인한 결과.
-- `{regular-worker_p8|cert-law1_p4|crane_p1|crane9_p9|pro-risk_p1}_s{장}_{종류}.png` — 웹 슬라이드 캡처
-- `pptx_{과정}_p02/p14/p17.png` — 교시 구분(학습목표 4개)·사례·퀴즈 PPTX 렌더
-- `summary-a.json`(regular-worker 8·cert-law1 4), `summary-b.json`(crane 1·pro-risk 1), `summary-c.json`(crane 9)
-- 결과: JS 오류 0 · 가로 넘침 0 · PPTX 17장 · 말줄임표 0 · 경계 이탈 0 · 노트 누락 0
+- `{course}_p{lesson}_s{장}_{종류}.png` — 웹 슬라이드 캡처(rev.3 캡처 유지, 웹 CSS는 rev.5에서 바뀌지 않음)
+- `pptx_*_p01/p02/p14/p17.png`(crane9은 p13 포함) — rev.5에서 다시 만든 PPTX의 해당 페이지 렌더
+- `pptx-probe-rev5.json` — 5개 교시 PPTX 구조·이미지 비율 검사(rev.5 신규)
+- `overflow_raw.json` — 6과정×15장×2뷰포트 180행. 가로 넘침·세로 넘침·글자 잘림·요소 겹침 원자료
+- `summary-a.json`(regular-worker 8·cert-law1 4), `summary-b.json`(crane 1·pro-risk 1), `summary-c.json`(crane 9) — rev.3 측정 기록
 
-## audit/  (rev.3 신규)
-`grep-audit.json` · `grep-audit.md` — 제1교시 JSON·SVG·PPTX·보고서 전수 grep.
-옛 순서 표현 0건, 허용 밖 조문 인용 0건, 시행일·사고사례 출처 표기 수치.
+## audit/
+감사 스크립트와 결과. 모두 저장소 루트에서 그대로 재실행할 수 있습니다.
+- `semantic_diff.py` → `common_json_semantic_diff.json` — `origin/main` 대비 `HEAD`의 의미 단위 diff. 변경 모듈 1개, 슬라이드별 `changed_fields`.
+- `audit_grep.py` → `grep-audit.json`·`.md` — 검사 범위·제외 범위 명시, 옛 표현·허용 밖 조문·자리표시자·캡션 표기.
+- `layout_probe.py` → `regression/overflow_raw.json` — 가로/세로/글자 잘림/겹침 실측.
+- `svg_text_check.py` → `svg_text_report.json` — SVG 3장의 텍스트 bbox 이탈·겹침·깨진 글자.
+- `web_shots.py` → `web/`·`meta/`·`caption/diagram_*` — 웹 캡처와 캡션 측정.
+- `pptx_probe.py` → `pptx/` — 시범 교안 PPTX 생성·검사.
+- `regression_pptx_probe.py` → `regression/pptx-probe-rev5.json` — 5개 교시 PPTX 재생성·검사·렌더.
+- `make_manifest.py` → `MANIFEST.json`.
 
 ## caption/
-- `se320_before_clamp.png` — 320px 폭에서 이전 2줄 클램프 규칙을 재현한 화면(문장 끝이 잘림)
-- `se320_after.png` — 같은 문장, 수정 후(3줄 전체 표시, 컨트롤과 겹치지 않음)
-- `mobile_long_before_clamp.png` / `mobile_long_after.png` — 4줄 길이 문장을 넣은 강제 시험(수정 전 39px/79px 잘림, 수정 후 79px 전체 표시)
-- `caption_measure.json` — 390px·1440px에서 슬라이드별 자막 높이·잘림 여부를 120회 측정한 원자료
+- `diagram_label_{pc|mobile}_s{04|07|12}.png` — 새 SVG 도해가 들어간 장의 이미지 영역 캡처(rev.5)
+- `diagram_caption_measure.json` — 그 장들의 캡션 문구·높이·잘림 측정값(rev.5)
+- `before_ai_{pc|mobile}_s{04|07|12}.png` — 교체 전(AI 사진) 화면 캡처(비교용)
+- `se320_before_clamp.png` / `se320_after.png` — 320px 폭 자막 2줄 클램프 결함과 수정 후 화면
+- `mobile_long_before_clamp.png` / `mobile_long_after.png` — 4줄 문장 강제 시험(수정 전 39px/79px 잘림, 수정 후 전체 표시)
+- `caption_measure.json` — 390px·1440px 슬라이드별 자막 높이·잘림 120회 측정 원자료
 
-## rev.4 추가분
-
-- `audit/common_json_semantic_diff.json` — `origin/main` 대비 의미 단위 diff. 모듈 10개 중 9개 동일, 변경은 `courses.hire8.modules[0]` 1개.
-- `regression/overflow_raw.json` — 6과정×15장×2뷰포트 = 180행의 `scrollWidth`/`clientWidth`/`innerWidth`/`overflowPx`. 넘침 0px.
-- `caption/ai_label_{1440,390}_s{04,07,12}.png`, `caption/ai_caption_measure.json` — 실제 화면 캡션의 `(교육용 이미지 · AI 생성)` 표기·잘림 측정.
-- `photo-candidates/` — 국내 공공사진 후보 12건 목록(`photo_candidates.json`)과 미리보기 3장. 원본 SHA-256은 JSON에 기록.
-- `MANIFEST.json` — 위 폴더 전체 168개 파일의 크기·SHA-256.
-- `audit/audit_grep.py`, `audit/semantic_diff.py` — 감사 스크립트. 저장소 루트 기준 상대경로로 동작하므로 그대로 재실행할 수 있습니다.
+## photo-candidates/
+국내 공공사진 후보 12건의 기계 판독 목록(`photo_candidates.json`)과 미리보기 3장. rev.5에서 해상도(실측/표기/미측정)와 장면·부적합 사유를 실측 기준으로 정정했습니다. 후보는 사용하지 않았습니다.

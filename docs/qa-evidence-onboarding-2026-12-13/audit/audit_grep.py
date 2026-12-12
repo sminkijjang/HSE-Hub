@@ -129,11 +129,17 @@ def audit(label, texts, count_bare=True, skip_meta=False, count_cites=True):
             'unexpected_citations': bad}
 
 
-def placeholders(texts):
+def placeholders(texts, strip_code=False):
     hits = []
     for where, t in texts:
-        for m in PLACEHOLDER_RE.finditer(strip_md(t)):
-            hits.append({'where': where, 'token': m.group(0), 'near': t[max(0, m.start() - 20):m.start() + 24]})
+        tt = re.sub(r'`[^`]*`', ' ', t) if strip_code else t  # 문서의 백틱 인용 구간 제외(자기참조 방지)
+        tt = strip_md(tt)
+        for m in PLACEHOLDER_RE.finditer(tt):
+            token = m.group(0)
+            # 문서는 감사 결과('자리표시자 0건')를 인용하므로 그 낱말 자체는 문서에서 세지 않는다
+            if where.startswith('doc:') and token.replace(' ', '').startswith('자리표시'):
+                continue
+            hits.append({'where': where, 'token': token, 'near': tt[max(0, m.start() - 20):m.start() + 24]})
     return hits
 
 
@@ -172,7 +178,7 @@ def main():
         'laws_go_kr': sum(t.count('law.go.kr') for _, t in json_texts),
     }
     ph = {'json': placeholders(json_texts), 'svg': placeholders(svg_texts),
-          'pptx': placeholders(pptx_texts), 'docs': placeholders(doc_texts)}
+          'pptx': placeholders(pptx_texts), 'docs': placeholders(doc_texts, strip_code=True)}
     svg_all = open(os.path.join(ROOT, 'js/edu-svg.js'), encoding='utf-8').read().replace('\\"', '"')
     outside_svg = {p: svg_all.count(p) for p in OLD_PATTERNS if svg_all.count(p)}
     total_old = sum(len(g['old_expr_hits']) for g in groups)
