@@ -10,8 +10,8 @@ python3 scripts/verify_edu_symbols_qa.py --report docs/edu-qa-report-2026-12-12.
 
 | 항목 | 결과 |
 |---|---|
-| 점검 항목 | 10 |
-| PASS | 10 |
+| 점검 항목 | 11 |
+| PASS | 11 |
 | WARN | 0 |
 | FAIL | 0 |
 
@@ -57,6 +57,7 @@ python3 scripts/verify_edu_symbols_qa.py --report docs/edu-qa-report-2026-12-12.
 - **PASS** GHS 도해 각주 조문 구분 — 각주에 제공 §111 / 게시·비치·교육 §114 명시
 - **PASS** 캐시 버스팅(스크립트) — edu.html 3개 스크립트 모두 v=20261212-sym2
 - **PASS** 캐시 버스팅(사진) — ASSET_V=20261212-sym2 · assetUrl() 적용 6곳
+- **PASS** PPTX 법령 슬라이드 — 조문 4개는 2×2 배치로 모두 표시(4번째 조문 누락 없음)
 
 ## 점검 규칙
 
@@ -80,4 +81,5 @@ python3 scripts/verify_edu_symbols_qa.py --report docs/edu-qa-report-2026-12-12.
 | 산출물 | `regular-worker_L8_20261212-sym2.pptx` (17슬라이드, 2.0MB) |
 | 슬라이드 9 | `07 / 15 공학적 도해와 핵심 수치·한계 기준표` — 삽입 이미지 **1600×640 PNG**(`msds-ghs` 도해), 9개 마름모·각주 §111/§114 구분 확인 |
 | 증거 파일 | `pptx_slide09_20261212-sym2.png`(슬라이드 렌더), `pptx_embedded_ghs_20261212-sym2.png`(삽입 PNG 원본) |
+| 법령 슬라이드(4/17, 02/15) | 조문 카드가 3개까지만 그려져 **§111(제공)이 PPTX에서 빠지던 문제** 수정 — 조문 4개일 때 2×2 배치로 §110·§111·§114·§115 모두 표시(`pptx_slide04_law4cards.png`, `pptx_certlaw1_l4_s2_4cards.png`) |
 
