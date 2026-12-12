@@ -2503,22 +2503,41 @@
   /* 2. 법령 */
   function pptLaw(s, b, ctx) {
     if (b.lead) pptTxt(s, pptFit(b.lead, CW, 8.6, 2), { x: CX, y: Y0, w: CW, h: 0.42, size: 8.6, color: P.muted, lsm: 1.15 });
-    var arts = (b.articles || []).slice(0, 3);
+    var all = (b.articles || []);
     var top = Y0 + (b.lead ? 0.48 : 0);
     var hasSan = !!b.sanction, hasNote = !!b.note;
     var bottom = Y1 - (hasSan ? 0.58 : 0) - (hasNote ? 0.20 : 0);
-    var gap = 0.10, hh = (bottom - top - gap * (arts.length - 1)) / Math.max(1, arts.length);
-    arts.forEach(function (a, i) {
-      var y = top + i * (hh + gap);
-      pptCard(s, { x: CX, y: y, w: CW, h: hh, fill: 'FFFFFF', line: P.line, accent: P.navy });
-      pptTxt(s, pptClip(a.cite, 34), { x: CX + 0.18, y: y + 0.08, w: CW - 0.36, h: 0.22, size: 10, bold: true, color: P.navy });
-      pptTxt(s, pptFit(a.text || '', CW - 0.36, 8.2, Math.max(1, Math.floor((hh - 0.74) / 0.16))), { x: CX + 0.18, y: y + 0.30, w: CW - 0.36, h: Math.max(0.18, hh - 0.72), size: 8.2, color: P.slate, lsm: 1.12 });
-      if (a.point) {
-        var py = y + hh - 0.34;
-        pptBox(s, { x: CX + 0.18, y: py, w: CW - 0.36, h: 0.28, fill: P.amberSoft, round: true, radius: 0.04 });
-        pptTxt(s, pptFit('현장 적용 · ' + a.point, CW - 0.50, 7.6, 1), { x: CX + 0.28, y: py + 0.04, w: CW - 0.50, h: 0.22, size: 7.6, color: P.amberText, bold: true });
-      }
-    });
+
+    /* 조문이 4개면 2×2 배치 — 세로 4단은 카드 높이가 0.74in까지 줄어 본문이 잘린다.
+       4번째 조문(§111 제공 등)이 통째로 빠지지 않도록 네 개를 모두 담는다. */
+    if (all.length === 4) {
+      var gw = (CW - 0.16) / 2, gh = (bottom - top - 0.10) / 2;
+      all.forEach(function (a, i) {
+        var x = CX + (i % 2) * (gw + 0.16), y = top + Math.floor(i / 2) * (gh + 0.10);
+        pptCard(s, { x: x, y: y, w: gw, h: gh, fill: 'FFFFFF', line: P.line, accent: P.navy });
+        pptTxt(s, pptClip(a.cite, 30), { x: x + 0.16, y: y + 0.07, w: gw - 0.32, h: 0.22, size: 9.6, bold: true, color: P.navy });
+        pptTxt(s, pptFit(a.text || '', gw - 0.32, 7.9, Math.max(2, Math.floor((gh - 0.86) / 0.155))), { x: x + 0.16, y: y + 0.28, w: gw - 0.32, h: Math.max(0.30, gh - 0.84), size: 7.9, color: P.slate, lsm: 1.12 });
+        if (a.point) {
+          var py = y + gh - 0.46;
+          pptBox(s, { x: x + 0.16, y: py, w: gw - 0.32, h: 0.40, fill: P.amberSoft, round: true, radius: 0.04 });
+          pptTxt(s, pptFit('현장 적용 · ' + a.point, gw - 0.44, 7.1, 2), { x: x + 0.24, y: py + 0.045, w: gw - 0.44, h: 0.34, size: 7.1, color: P.amberText, bold: true, lsm: 1.1 });
+        }
+      });
+    } else {
+      var arts = all.slice(0, 3);
+      var gap = 0.10, hh = (bottom - top - gap * (arts.length - 1)) / Math.max(1, arts.length);
+      arts.forEach(function (a, i) {
+        var y = top + i * (hh + gap);
+        pptCard(s, { x: CX, y: y, w: CW, h: hh, fill: 'FFFFFF', line: P.line, accent: P.navy });
+        pptTxt(s, pptClip(a.cite, 34), { x: CX + 0.18, y: y + 0.08, w: CW - 0.36, h: 0.22, size: 10, bold: true, color: P.navy });
+        pptTxt(s, pptFit(a.text || '', CW - 0.36, 8.2, Math.max(1, Math.floor((hh - 0.74) / 0.16))), { x: CX + 0.18, y: y + 0.30, w: CW - 0.36, h: Math.max(0.18, hh - 0.72), size: 8.2, color: P.slate, lsm: 1.12 });
+        if (a.point) {
+          var py = y + hh - 0.34;
+          pptBox(s, { x: CX + 0.18, y: py, w: CW - 0.36, h: 0.28, fill: P.amberSoft, round: true, radius: 0.04 });
+          pptTxt(s, pptFit('현장 적용 · ' + a.point, CW - 0.50, 7.6, 1), { x: CX + 0.28, y: py + 0.04, w: CW - 0.50, h: 0.22, size: 7.6, color: P.amberText, bold: true });
+        }
+      });
+    }
     var sy = bottom + 0.10;
     if (hasSan) {
       pptCard(s, { x: CX, y: sy, w: CW, h: 0.46, fill: P.redSoft, line: P.redLine, accent: P.red });

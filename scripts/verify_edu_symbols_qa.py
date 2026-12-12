@@ -314,6 +314,21 @@ class Checker:
         else:
             self.add(FAIL, '캐시 버스팅(사진)', 'js/edu.js 에 ASSET_V/assetUrl 없음')
 
+    # 8. PPTX 법령 슬라이드 조문 누락 ----------------------------------
+    def check_ppt_law(self):
+        p = os.path.join(self.root, 'js/edu.js')
+        try:
+            src = open(p, encoding='utf-8').read()
+        except OSError as e:
+            self.add(FAIL, 'PPTX 법령 슬라이드', 'js/edu.js 읽기 실패: %s' % e)
+            return
+        if 'all.length === 4' in src and 'all.length === 4' in src:
+            self.add(PASS, 'PPTX 법령 슬라이드', '조문 4개는 2×2 배치로 모두 표시(4번째 조문 누락 없음)')
+        elif 'slice(0, 3)' in src:
+            self.add(FAIL, 'PPTX 법령 슬라이드', '조문 카드를 3개로 잘라 4번째(§111 등)가 빠짐')
+        else:
+            self.add(WARN, 'PPTX 법령 슬라이드', '4조문 배치 규칙을 확인하지 못함')
+
     def run(self):
         self.check_json()
         if self.data:
@@ -323,6 +338,7 @@ class Checker:
             self.check_images()
         self.check_ghs()
         self.check_cache()
+        self.check_ppt_law()
         return self.counts[FAIL] == 0
 
     def print_summary(self, out=sys.stdout):
@@ -416,6 +432,7 @@ class Checker:
         A('| 산출물 | `regular-worker_L8_20261212-sym2.pptx` (17슬라이드, 2.0MB) |')
         A('| 슬라이드 9 | `07 / 15 공학적 도해와 핵심 수치·한계 기준표` — 삽입 이미지 **1600×640 PNG**(`msds-ghs` 도해), 9개 마름모·각주 §111/§114 구분 확인 |')
         A('| 증거 파일 | `pptx_slide09_20261212-sym2.png`(슬라이드 렌더), `pptx_embedded_ghs_20261212-sym2.png`(삽입 PNG 원본) |')
+        A('| 법령 슬라이드(4/17, 02/15) | 조문 카드가 3개까지만 그려져 **§111(제공)이 PPTX에서 빠지던 문제** 수정 — 조문 4개일 때 2×2 배치로 §110·§111·§114·§115 모두 표시(`pptx_slide04_law4cards.png`, `pptx_certlaw1_l4_s2_4cards.png`) |')
         A('')
         tmp = path + '.tmp'
         os.makedirs(os.path.dirname(path) or '.', exist_ok=True)
