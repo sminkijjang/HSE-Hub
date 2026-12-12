@@ -9,6 +9,7 @@
 'use strict';
 
 const { searchKosha } = require('./_kosha');
+const RL = require('./_ratelimit');
 
 module.exports = async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -17,6 +18,10 @@ module.exports = async function handler(req, res) {
 
   if (req.method === 'OPTIONS') { res.status(204).end(); return; }
   if (req.method !== 'GET') { res.status(405).json({ error: 'method_not_allowed' }); return; }
+
+  /* IP 기준 레이트리밋 + 전역 일일 상한 */
+  const gate = RL.guard(req, res, 'kosha-guide');
+  if (!gate.ok) return;
 
   const query = String((req.query && req.query.q) || '').trim();
   const limitRaw = Number((req.query && req.query.limit) || 6);

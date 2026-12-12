@@ -33,6 +33,7 @@
 const crypto = require('crypto');
 const tls = require('tls');
 const https = require('https');
+const RL = require('./_ratelimit');
 
 const MAX_CHARS = 500;
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36 Edg/143.0.0.0';
@@ -399,6 +400,12 @@ async function handler(req, res) {
     res.status(405).json({ error: 'method_not_allowed' });
     return;
   }
+
+  /* IP 기준 레이트리밋 — 강의 1교시(문장 15~25개)·여러 교시 연속 청취·되감기가
+     막히지 않을 만큼 넉넉하다(분당 120 · 일 3,000). 스크립트 남용은 이 선에서 막힌다. */
+  const gate = RL.guard(req, res, 'edu-tts');
+  if (!gate.ok) return;
+  if (req.method === 'POST' && !RL.guardBody(req, res, 'edu-tts')) return;
 
   let raw = '';
   let voiceKey = DEFAULT_VOICE;

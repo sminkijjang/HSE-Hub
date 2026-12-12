@@ -15,6 +15,7 @@
    ========================================================================== */
 
 const BYOK = require('./_byok');
+const RL = require('./_ratelimit');
 
 const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models';
 const MODELS = process.env.JSA_MODEL
@@ -466,13 +467,13 @@ async function upgradeWithUserKey(ctx) {
 }
 
 async function readBody(req) {
-  if (req.body && typeof req.body === 'object') return req.body;
-  if (typeof req.body === 'string') {
-    try { return JSON.parse(req.body); } catch (e) { return {}; }
+  const rb = await RL.readBody(req, 'jsa-upgrade');
+  if (!rb.ok) {
+    const e = new Error('payload_too_large');
+    e.tooLarge = true;
+    throw e;
   }
-  const chunks = [];
-  for await (const c of req) chunks.push(c);
-  try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch (e) { return {}; }
+  return rb.body;
 }
 
 function safeName(n, i) {
@@ -489,6 +490,11 @@ module.exports = async function handler(req, res) {
     res.status(405).json({ ok: false, error: 'method_not_allowed', message: 'POST 로 호출하세요.' });
     return;
   }
+
+  /* IP 기준 레이트리밋 + 전역 일일 상한(공통 가드) + 본문 크기 */
+  const gate = RL.guard(req, res, 'jsa-upgrade');
+  if (!gate.ok) return;
+  if (!RL.guardBody(req, res, 'jsa-upgrade')) return;
 
   const started = Date.now();
   try {
@@ -681,6 +687,10 @@ module.exports = async function handler(req, res) {
       detail: lastErr.slice(0, 200)
     });
   } catch (e) {
+    if (e && e.tooLarge) {
+      res.status(413).json({ ok: false, error: 'payload_too_large', message: '요청 본문이 너무 큽니다. 문서·사진 수나 크기를 줄여 다시 시도해 주세요.' });
+      return;
+    }
     res.status(500).json({ ok: false, error: 'jsa_upgrade_failed', message: String((e && e.message) || e) });
   }
 };

@@ -17,6 +17,7 @@
 'use strict';
 
 const HSE = require('../data/hseData.json');
+const RL = require('./_ratelimit');
 
 const UA = 'Mozilla/5.0 (compatible; HSE-Hub/2.0; +https://hse-hub-mu.vercel.app)';
 const FEED_TIMEOUT_MS = 4000;
@@ -415,9 +416,26 @@ module.exports = async function handler(req, res) {
   if (req.method === 'OPTIONS') { res.status(204).end(); return; }
   if (req.method !== 'GET') { res.status(405).json({ ok: false, error: 'method_not_allowed' }); return; }
 
+  /* IP 기준 레이트리밋 + 전역 일일 상한 — RSS 여러 피드를 매번 가져오므로 남용을 막는다 */
+  const gate = RL.guard(req, res, 'live-news');
+  if (!gate.ok) return;
+
   resetDedupe();
-  const force = String((req.query && req.query.refresh) || '') === '1';
-  const debug = String((req.query && req.query.debug) || '') === '1';
+  /* debug=1 은 제공 피드 표본·오류를 노출하므로 관리자 키(헤더) 전용으로 제한한다. */
+  const wantsDebug = String((req.query && req.query.debug) || '') === '1';
+  if (wantsDebug && !RL.adminAuthorized(req)) {
+    res.status(403).json({ ok: false, error: 'admin_only', message: 'debug 는 관리자 전용입니다.' });
+    return;
+  }
+  const debug = wantsDebug;
+  /* refresh=1 은 캐시를 건너뛰고 원본 피드를 다시 받는다. 화면의 새로고침 버튼이 쓰므로
+     공개는 유지하되 같은 IP에서 10분에 3회까지만 허용하고, 넘으면 일반(캐시) 응답으로 돌린다. */
+  let force = String((req.query && req.query.refresh) || '') === '1';
+  let refreshThrottled = false;
+  if (force) {
+    const burst = RL.allowBurst(req, 'live-news-refresh', 3, 10 * 60 * 1000);
+    if (!burst.ok) { force = false; refreshThrottled = true; res.setHeader('X-Refresh-Throttled', '1'); }
+  }
   const now = Date.now();
 
   const settled = await Promise.allSettled(FEEDS.map(async (f) => ({ feed: f, xml: await fetchText(f.url, FEED_TIMEOUT_MS) })));
@@ -464,6 +482,7 @@ module.exports = async function handler(req, res) {
     accidents: accidents.slice(0, MAX_ACCIDENTS),
     sources: sources
   };
+  if (refreshThrottled) payload.refreshThrottled = true;
 
   if (force) {
     res.setHeader('Cache-Control', 'no-store, max-age=0');

@@ -13,6 +13,7 @@
  */
 
 const CHEM = require('../data/chemData.json');
+const RL = require('./_ratelimit');
 
 const PUBCHEM = 'https://pubchem.ncbi.nlm.nih.gov/rest/pug';
 const PUBCHEM_VIEW = 'https://pubchem.ncbi.nlm.nih.gov/rest/pug_view';
@@ -512,6 +513,11 @@ module.exports = async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
   if (req.method === 'OPTIONS') return res.status(204).end();
+
+  /* IP 기준 레이트리밋 + 전역 일일 상한 */
+  const gate = RL.guard(req, res, 'chem-search');
+  if (!gate.ok) return;
+  if (req.method === 'POST' && !RL.guardBody(req, res, 'chem-search')) return;
 
   try {
     let items = [];
