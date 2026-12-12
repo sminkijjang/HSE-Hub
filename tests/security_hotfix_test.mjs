@@ -226,11 +226,11 @@ section('3. BYOK — 자동 전환 기본 OFF');
 
 setEnv({ GEMINI_API_KEY: undefined, GROQ_API_KEY: undefined, OPENROUTER_API_KEY: undefined });
 {
-  const u1 = BYOK.readUserKey({ userKey: { provider: 'gemini', apiKey: 'AIzaTESTONLY1234567' } });
+  const u1 = BYOK.readUserKey({ userKey: { provider: 'gemini', apiKey: 'dummy-user-key-0001' } });
   check('fallbackToServer 미지정 → false (기본 OFF)', u1 && u1.fallbackToServer === false);
-  const u2 = BYOK.readUserKey({ userKey: { provider: 'gemini', apiKey: 'AIzaTESTONLY1234567' }, fallbackToServer: true });
+  const u2 = BYOK.readUserKey({ userKey: { provider: 'gemini', apiKey: 'dummy-user-key-0001' }, fallbackToServer: true });
   check('명시적 fallbackToServer:true → true', u2 && u2.fallbackToServer === true);
-  const u3 = BYOK.readUserKey({ userKey: { provider: 'groq', apiKey: 'gsk_TESTONLY1234567', fallbackToServer: false } });
+  const u3 = BYOK.readUserKey({ userKey: { provider: 'groq', apiKey: 'dummy-user-key-0002', fallbackToServer: false } });
   check('userKey 내부 fallbackToServer:false 유지', u3 && u3.fallbackToServer === false);
 }
 
@@ -258,12 +258,12 @@ setEnv({ GEMINI_API_KEY: undefined, GROQ_API_KEY: undefined, OPENROUTER_API_KEY:
   check('js/byok.js 로드 → window.HSEBYOK 노출', !!(ctx.HSEBYOK && ctx.HSEBYOK.payload));
 
   /* 예전 저장값(fallbackToServer 없음) → 자동 전환 OFF 로 해석 */
-  store.set('hse.userApiKey', JSON.stringify({ provider: 'gemini', apiKey: 'AIzaTESTONLY1234567' }));
+  store.set('hse.userApiKey', JSON.stringify({ provider: 'gemini', apiKey: 'dummy-user-key-0001' }));
   const p = ctx.HSEBYOK.payload();
   check('저장값에 플래그가 없으면 payload.fallbackToServer === false', p.fallbackToServer === false);
   check('state() 기본값도 false', ctx.HSEBYOK.state().fallbackToServer === false);
 
-  store.set('hse.userApiKey', JSON.stringify({ provider: 'gemini', apiKey: 'AIzaTESTONLY1234567', fallbackToServer: true }));
+  store.set('hse.userApiKey', JSON.stringify({ provider: 'gemini', apiKey: 'dummy-user-key-0001', fallbackToServer: true }));
   check('사용자가 켠 경우만 true', ctx.HSEBYOK.payload().fallbackToServer === true);
 
   const html = fs.readFileSync(path.join(ROOT, 'js/byok.js'), 'utf8');
@@ -281,7 +281,7 @@ async function runAnalyze(extra) {
     meta: { taskName: '배관 용접 작업' },
     detailLevel: 'simple',
     photos: [],
-    userKey: { provider: 'gemini', apiKey: 'AIzaTESTONLY1234567' }
+    userKey: { provider: 'gemini', apiKey: 'dummy-user-key-0001' }
   }, extra);
   await jsaAnalyze(mkReq({ method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-for': '198.51.100.50' }, body }), res);
   return { res, calls: fetchCalls.slice() };
@@ -294,7 +294,7 @@ async function runAnalyze(extra) {
   check('안내 문구에 "입력하신 … 키를 확인" 포함', /입력하신 .*키를 확인해 주세요/.test(res.body.message || ''));
   check('자동 전환 꺼짐을 명시', /자동 전환은 꺼져/.test(res.body.message || ''));
   check('빈 양식(fallback) 반환', !!(res.body.fallback && res.body.fallback.phases));
-  check('응답 어디에도 사용자 키 값이 없다', !JSON.stringify(res.body).includes('AIzaTESTONLY1234567'));
+  check('응답 어디에도 사용자 키 값이 없다', !JSON.stringify(res.body).includes('dummy-user-key-0001'));
 }
 {
   setEnv({ GEMINI_API_KEY: 'server-key-test', GROQ_API_KEY: undefined, OPENROUTER_API_KEY: undefined });
@@ -316,7 +316,7 @@ section('3-2. 내 키 실패 시 서버 키 미전환 (jsa-upgrade)');
     detailLevel: 'simple',
     photos: [],
     docImages: [],
-    userKey: { provider: 'gemini', apiKey: 'AIzaTESTONLY1234567' }
+    userKey: { provider: 'gemini', apiKey: 'dummy-user-key-0001' }
   };
   await jsaUpgrade(mkReq({ method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-for': '198.51.100.51' }, body }), res);
   check('jsa-upgrade: user_key_failed', res.body && res.body.error === 'user_key_failed', 'error=' + (res.body && res.body.error));
@@ -337,12 +337,12 @@ section('3-3. 내 키 실패 시 서버 키 미전환 (hse-agent)');
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-forwarded-for': '198.51.100.52' },
     query: {},
-    body: { question: '안전모 착용 의무 알려줘', userKey: { provider: 'gemini', apiKey: 'AIzaTESTONLY1234567' } }
+    body: { question: '안전모 착용 의무 알려줘', userKey: { provider: 'gemini', apiKey: 'dummy-user-key-0001' } }
   }), res);
   if (prevBase === undefined) delete process.env.HSE_AGENT_BASE; else process.env.HSE_AGENT_BASE = prevBase;
   check('hse-agent: user_key_failed 응답', res.body && res.body.error === 'user_key_failed', 'error=' + (res.body && res.body.error));
   check('hse-agent: 응답 제공자 user:gemini (서버 체인 아님)', res.body && res.body.provider === 'user:gemini');
-  check('hse-agent: 사용자 키 값 미노출', !JSON.stringify(res.body).includes('AIzaTESTONLY1234567'));
+  check('hse-agent: 사용자 키 값 미노출', !JSON.stringify(res.body).includes('dummy-user-key-0001'));
 }
 
 /* ================================================================ 4. 가드 적용 확인 */
