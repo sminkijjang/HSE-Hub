@@ -105,17 +105,25 @@ function globalCap() {
   return envInt('AI_GLOBAL_DAILY_CAP', 3000, 1, 1000000);
 }
 
-function bumpGlobal(now) {
+/* 한국 시간 자정까지 남은 ms */
+function msToKstMidnight(now) {
+  const shifted = new Date(now + 9 * 60 * MIN);
+  shifted.setUTCHours(24, 0, 0, 0);
+  return Math.max(1000, shifted.getTime() - (now + 9 * 60 * MIN));
+}
+
+/* 전역 카운터는 '허용된' 요청만 센다 — 거부된 남용 요청으로 전체가 잠기지 않게. */
+function globalAllowed(now) {
   const day = kstDay(now);
   if (day !== globalDay) { globalDay = day; globalCount = 0; }
-  const cap = globalCap();
-  if (globalCount >= cap) {
-    const next = new Date(now + 9 * 60 * MIN);
-    next.setUTCHours(24, 0, 0, 0);
-    return { ok: false, resetIn: Math.max(1000, next.getTime() - 9 * 60 * MIN - now) };
-  }
+  return globalCount < globalCap();
+}
+
+function globalUse(now) {
+  const day = kstDay(now);
+  if (day !== globalDay) { globalDay = day; globalCount = 0; }
   globalCount++;
-  return { ok: true, remaining: cap - globalCount };
+  return Math.max(0, globalCap() - globalCount);
 }
 
 function secs(ms) { return String(Math.max(1, Math.ceil(ms / 1000))); }
@@ -136,9 +144,9 @@ function guard(req, res, name) {
   const ip = clientIp(req);
   const sid = sessionId(req);
 
-  const g = bumpGlobal(now);
-  if (!g.ok) {
-    return deny(res, 503, g.resetIn, 'daily_cap_reached',
+  const g = globalAllowed(now);
+  if (!g) {
+    return deny(res, 503, msToKstMidnight(now), 'daily_cap_reached',
       '오늘 사이트 전체 AI·조회 호출이 안전 상한에 도달했습니다. 내일(한국 시간 자정) 이후 다시 이용해 주세요.');
   }
 
@@ -168,6 +176,7 @@ function guard(req, res, name) {
     res.setHeader('X-RateLimit-Limit', String(rule.perMin));
     res.setHeader('X-RateLimit-Remaining', String(m.remaining));
   } catch (e) { /* ignore */ }
+  globalUse(now);
   return { ok: true, remaining: m.remaining, session: !!sid };
 }
 
