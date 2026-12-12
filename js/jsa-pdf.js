@@ -17,7 +17,9 @@
    4) PDF 쓰기 — JPEG 로 그린 쪽 이미지를 PDF 이미지 객체로 넣어 최소 PDF 를 직접 만든다.
    5) 진행 양보 — buildAsync() 는 쪽을 그릴 때마다 UI 스레드에 양보하고,
       시간 제한(기본 45초) 안에 끝나지 않으면 중단한다.
-   6) 메모리 — 쪽 이미지를 만든 뒤 캔버스를 즉시 비우고(width/height=0) 참조를 놓는다.
+   6) 메모리 — A4 쪽 배율은 기본 1.5배(893×1263px). 쪽 이미지를 만든 뒤 캔버스를 즉시
+      비우고(width/height=0) 참조를 놓는다. 2배(1190×1684)보다 픽셀 수가 56%라
+      모바일 WebKit 피크 메모리가 크게 낮다.
 
    공개 API
    · JSAPdf.build(model, opts)        → { blob, pages, name?, bytes, scale }  (동기)
@@ -50,6 +52,9 @@
   var MAX_PAGES = 200;
   /* 분석표 머리행 높이(pt) */
   var HEAD_H = 15;
+  /* A4 쪽 렌더 배율 — 1.5 면 893×1263px. 2배(1190×1684)에 비해 캔버스 픽셀 수가 56%로 줄어
+     모바일 WebKit 에서 피크 메모리가 크게 낮아지고, 인쇄·화면 가독성은 그대로다(JPEG 0.88). */
+  var DEFAULT_SCALE = 1.5;
 
   /* ---------------------------------------------------------------- 기본 도구 */
   function isNum(n) { return typeof n === 'number' && isFinite(n); }
@@ -227,7 +232,7 @@
   function Layout(model, opts) {
     this.m = normalize(model);
     this.opts = opts || {};
-    this.scale = Math.max(1, Math.min(3, this.opts.scale || 2));
+    this.scale = Math.max(1, Math.min(3, this.opts.scale || DEFAULT_SCALE));
     this.widths = colWidths();
     this.xs = boundaries(this.widths);
     this.pages = [];
@@ -259,87 +264,141 @@
     if (repeatHead) this._analysisHead();
   };
 
-  /* --- 상단 블록: 제목·메타·작업명·기본정보 6항목 (1쪽에만) --- */
+  /* --- 상단 블록: 제목·메타·작업명·기본정보 6항목 (1쪽에만) ---
+     칸 높이를 고정값으로 두지 않고, 먼저 글줄(줄바꿈 결과)을 계산한 뒤 그 줄 수에서
+     칸 높이를 정한다. 값이 길어 줄이 늘면 칸도 함께 늘어나므로
+     ① 제목·Date·Doc. No.·Revision·Page, ② 작업명, ③ 기본정보 라벨/값,
+     ④ 승인 상태 띠의 글자가 칸 밖으로 잘리지 않는다. */
   Layout.prototype._header = function () {
     var ctx = this.cur.ctx, xs = this.xs;
-    var y = this.cur.y;
     var w = xs[12] - xs[0];
-    var r1 = 14, r2 = 13, r3 = 15, r4 = 15;
     var kx = xs[10], kw = xs[11] - xs[10];
     var lx = xs[11], lw = xs[12] - xs[11];
     var m = this.m.meta || {};
+    var PADV = 2.8;                       /* 칸 위·아래 여백(pt) */
+    var MIN_ROW = 13;                     /* 메타 칸 최소 높이 */
 
-    /* 승인 상태 띠 (있을 때만) */
+    /* 글줄 수 → 칸 높이 */
+    function cellH(nLines, size, minH) {
+      return Math.max(minH || MIN_ROW, Math.max(1, nLines) * size * LINE + PADV * 2);
+    }
+    /* 라벨 + 값(둘 중 긴 쪽)으로 메타 한 줄 높이 */
+    function metaRow(label, value, valSize) {
+      var lab = wrapText(label, kw - 8, FS.td);
+      var val = value ? wrapText(value, lw - 10, valSize || FS.td) : [];
+      return { lab: lab, val: val, h: cellH(Math.max(lab.length, val.length), valSize || FS.td) };
+    }
+
+    /* 승인 상태 띠 (있을 때만) — 길면 줄을 바꾸고 띠 높이를 늘린다 */
+    var y = this.cur.y;
     if (this.m.stamp) {
-      var sh = 14;
-      cellBox(ctx, xs[0], y, w, sh, LW_MED);
       var s = this.m.stamp;
       var txt = '승인 상태  ' + str(s.label || '') + (s.by ? '   ' + str(s.by) : '') + (s.at ? ' · ' + str(s.at) : '');
-      drawLines(ctx, [txt], xs[0], y, w, sh, { size: FS.stamp, weight: 700, valign: 'middle', padX: 6 });
+      var sLines = wrapText(txt, w - 12, FS.stamp, 700);
+      var sh = Math.max(14, sLines.length * FS.stamp * LINE + PADV * 2 + 1);
+      cellBox(ctx, xs[0], y, w, sh, LW_MED);
+      drawLines(ctx, sLines, xs[0], y, w, sh, { size: FS.stamp, weight: 700, valign: 'middle', padX: 6 });
       y += sh + 3;
     }
 
-    /* 1~2행: 제목 + Date / Doc. No. */
+    /* ① 왼쪽 제목 + 오른쪽 Date / Doc. No. — 오른쪽 두 칸 높이의 합에 제목 칸을 맞춘다 */
+    var top = y;
+    var rDate = metaRow('Date', str(m.date));
+    var rDoc = metaRow('Doc. No.', str(m.docNo));
     var titleW = xs[10] - xs[0];
-    cellBox(ctx, xs[0], y, titleW, r1 + r2, LW_MED);
-    drawLines(ctx, ['Job Safety Analysis'], xs[0], y, titleW, r1 + r2,
+    var titleLines = wrapText('Job Safety Analysis', titleW - 12, FS.title, 900);
+    var titleNeed = titleLines.length * FS.title * LINE + PADV * 2 + 2;
+    var pairH = Math.max(titleNeed, rDate.h + rDoc.h);
+    var extra1 = pairH - (rDate.h + rDoc.h);      /* 제목이 더 크면 두 칸에 나눠 늘린다 */
+    if (extra1 > 0) { rDate.h += extra1 / 2; rDoc.h += extra1 / 2; }
+
+    cellBox(ctx, xs[0], top, titleW, pairH, LW_MED);
+    drawLines(ctx, titleLines, xs[0], top, titleW, pairH,
       { size: FS.title, weight: 900, align: 'center', valign: 'middle' });
 
-    cellBox(ctx, kx, y, kw, r1, LW_THIN);
-    drawLines(ctx, ['Date'], kx, y, kw, r1, { size: FS.td, align: 'center', valign: 'middle' });
-    cellBox(ctx, lx, y, lw, r1, LW_THIN);
-    drawLines(ctx, wrapText(str(m.date), lw - 6, FS.td), lx, y, lw, r1, { size: FS.td, valign: 'middle' });
+    var yy = top;
+    cellBox(ctx, kx, yy, kw, rDate.h, LW_THIN);
+    drawLines(ctx, rDate.lab, kx, yy, kw, rDate.h, { size: FS.td, align: 'center', valign: 'middle' });
+    cellBox(ctx, lx, yy, lw, rDate.h, LW_THIN);
+    if (rDate.val.length) drawLines(ctx, rDate.val, lx, yy, lw, rDate.h, { size: FS.td, valign: 'middle' });
 
-    cellBox(ctx, kx, y + r1, kw, r2, LW_THIN);
-    drawLines(ctx, ['Doc. No.'], kx, y + r1, kw, r2, { size: FS.td, align: 'center', valign: 'middle' });
-    cellBox(ctx, lx, y + r1, lw, r2, LW_THIN);
-    drawLines(ctx, wrapText(str(m.docNo), lw - 6, FS.td), lx, y + r1, lw, r2, { size: FS.td, valign: 'middle' });
+    yy += rDate.h;
+    cellBox(ctx, kx, yy, kw, rDoc.h, LW_THIN);
+    drawLines(ctx, rDoc.lab, kx, yy, kw, rDoc.h, { size: FS.td, align: 'center', valign: 'middle' });
+    cellBox(ctx, lx, yy, lw, rDoc.h, LW_THIN);
+    if (rDoc.val.length) drawLines(ctx, rDoc.val, lx, yy, lw, rDoc.h, { size: FS.td, valign: 'middle' });
 
-    /* 3~4행: 작업명 + Revision / Page */
-    y += r1 + r2;
+    /* ② 작업명 + Revision No. / Page — 작업명이 길면 왼쪽 칸이 늘고 오른쪽도 같이 늘어난다 */
+    y = top + pairH;
     var taskLabelW = xs[3] - xs[0];
     var taskValW = xs[10] - xs[3];
-    cellBox(ctx, xs[0], y, taskLabelW, r3 + r4, LW_THIN);
-    drawLines(ctx, ['작 업 명'], xs[0], y, taskLabelW, r3 + r4,
+    var rRev = metaRow('Revision No.', str(m.rev || '0'));
+    var rPage = metaRow('Page', '');
+    var taskLabelLines = wrapText('작 업 명', taskLabelW - 10, FS.task, 700);
+    var taskLines = wrapText(this.m.taskName, taskValW - 12, FS.task, 700);
+    var taskNeed = Math.max(taskLines.length, taskLabelLines.length) * FS.task * LINE + PADV * 2 + 2;
+    var pair2H = Math.max(taskNeed, rRev.h + rPage.h);
+    var extra2 = pair2H - (rRev.h + rPage.h);
+    if (extra2 > 0) { rRev.h += extra2 / 2; rPage.h += extra2 / 2; }
+
+    cellBox(ctx, xs[0], y, taskLabelW, pair2H, LW_THIN);
+    drawLines(ctx, taskLabelLines, xs[0], y, taskLabelW, pair2H,
       { size: FS.task, weight: 700, align: 'center', valign: 'middle' });
-    cellBox(ctx, xs[3], y, taskValW, r3 + r4, LW_THIN);
-    drawLines(ctx, wrapText(this.m.taskName, taskValW - 8, FS.task, 700), xs[3], y, taskValW, r3 + r4,
+    cellBox(ctx, xs[3], y, taskValW, pair2H, LW_THIN);
+    if (taskLines.length) drawLines(ctx, taskLines, xs[3], y, taskValW, pair2H,
       { size: FS.task, weight: 700, valign: 'middle' });
 
-    cellBox(ctx, kx, y, kw, r3, LW_THIN);
-    drawLines(ctx, ['Revision No.'], kx, y, kw, r3, { size: FS.td, align: 'center', valign: 'middle' });
-    cellBox(ctx, lx, y, lw, r3, LW_THIN);
-    drawLines(ctx, wrapText(str(m.rev || '0'), lw - 6, FS.td), lx, y, lw, r3, { size: FS.td, valign: 'middle' });
+    cellBox(ctx, kx, y, kw, rRev.h, LW_THIN);
+    drawLines(ctx, rRev.lab, kx, y, kw, rRev.h, { size: FS.td, align: 'center', valign: 'middle' });
+    cellBox(ctx, lx, y, lw, rRev.h, LW_THIN);
+    if (rRev.val.length) drawLines(ctx, rRev.val, lx, y, lw, rRev.h, { size: FS.td, valign: 'middle' });
 
-    cellBox(ctx, kx, y + r3, kw, r4, LW_THIN);
-    drawLines(ctx, ['Page'], kx, y + r3, kw, r4, { size: FS.td, align: 'center', valign: 'middle' });
-    cellBox(ctx, lx, y + r3, lw, r4, LW_THIN);
+    cellBox(ctx, kx, y + rRev.h, kw, rPage.h, LW_THIN);
+    drawLines(ctx, rPage.lab, kx, y + rRev.h, kw, rPage.h, { size: FS.td, align: 'center', valign: 'middle' });
+    cellBox(ctx, lx, y + rRev.h, lw, rPage.h, LW_THIN);
     /* 값은 쪽 수를 다 센 뒤 _decorate() 에서 「1 / N」으로 채운다 */
-    this.pageCellRect = { x: lx, y: y + r3, w: lw, h: r4 };
+    this.pageCellRect = { x: lx, y: y + rRev.h, w: lw, h: rPage.h };
 
-    /* 5행: 여백 (테두리 없음) */
-    y += r3 + r4 + 5;
+    /* ③ 여백 (테두리 없음) */
+    y += pair2H + 5;
 
-    /* 6~21행: 기본정보 6항목 */
-    var items = this.m.items;
-    for (var i = 0; i < items.length; i++) {
-      var it = items[i];
-      var labelCols = it.labelCols || [0, 2];   /* 0-based 열 인덱스 */
-      var valCols = it.valCols || [3, 11];
-      var x1 = xs[labelCols[0]], wl = xs[labelCols[1] + 1] - x1;
-      var x2 = xs[valCols[0]], wv = xs[valCols[1] + 1] - x2;
-      var label = trim(str(it.no) + ' ' + str(it.label));
-      var labelLines = wrapText(label, wl - 8, FS.item, 700);
-      var val = trim(it.value);
-      var valLines = val ? wrapText(': ' + val, wv - 8, FS.item) : [];
-      var spanRows = it.span || 2;
-      var h = Math.max(spanRows * 11, Math.max(labelLines.length * FS.item * LINE, valLines.length * FS.item * LINE) + 5);
+    /* ④ 기본정보 6항목 — 라벨·값 모두 줄바꿈하고 칸 높이를 줄 수에 맞춘다.
+       아주 긴 문서(작업개요 등)로 머리글이 한 쪽을 넘으면 항목 글자를 단계적으로 줄여 맞춘다. */
+    var items = Array.isArray(this.m.items) ? this.m.items : [];
+    var bodyLimit = this._bodyBottom() - HEAD_H - 42;   /* 분석표 머리행 + 최소 1행은 남긴다 */
+    var itemSize = FS.item, layout = [], itemsH = 0, pass = 0;
 
-      cellBox(ctx, x1, y, wl, h, LW_THIN);
-      drawLines(ctx, labelLines, x1, y, wl, h, { size: FS.item, weight: 700, valign: 'middle', padX: 5 });
-      cellBox(ctx, x2, y, wv, h, LW_THIN);
-      if (valLines.length) drawLines(ctx, valLines, x2, y, wv, h, { size: FS.item, valign: 'middle' });
-      y += h;
+    for (pass = 0; pass < 9; pass++) {
+      layout = [];
+      itemsH = 0;
+      for (var i = 0; i < items.length; i++) {
+        var it = items[i] || {};
+        var labelCols = it.labelCols || [0, 2];   /* 0-based 열 인덱스 */
+        var valCols = it.valCols || [3, 11];
+        var x1 = xs[labelCols[0]], wl = xs[labelCols[1] + 1] - x1;
+        var x2 = xs[valCols[0]], wv = xs[valCols[1] + 1] - x2;
+        var label = trim(str(it.no) + ' ' + str(it.label));
+        var labelLines = wrapText(label, wl - 12, itemSize, 700);
+        var val = trim(it.value);
+        var valLines = val ? wrapText(': ' + val, wv - 12, itemSize) : [];
+        var spanRows = it.span || 2;
+        var h = Math.max(spanRows * 11,
+          Math.max(labelLines.length, valLines.length) * itemSize * LINE + PADV * 2 + 1);
+        layout.push({ x1: x1, wl: wl, x2: x2, wv: wv, h: h, labelLines: labelLines, valLines: valLines });
+        itemsH += h;
+      }
+      if (y + itemsH + 6 <= bodyLimit) break;
+      if (itemSize <= FS_MIN) break;
+      itemSize = Math.max(FS_MIN, Math.round((itemSize - 0.5) * 10) / 10);
+    }
+
+    for (var k = 0; k < layout.length; k++) {
+      var L = layout[k];
+      cellBox(ctx, L.x1, y, L.wl, L.h, LW_THIN);
+      drawLines(ctx, L.labelLines, L.x1, y, L.wl, L.h, { size: itemSize, weight: 700, valign: 'middle', padX: 5 });
+      cellBox(ctx, L.x2, y, L.wv, L.h, LW_THIN);
+      if (L.valLines.length) drawLines(ctx, L.valLines, L.x2, y, L.wv, L.h, { size: itemSize, valign: 'middle', padX: 5 });
+      y += L.h;
     }
 
     this.cur.y = y + 6;
@@ -764,7 +823,7 @@
     };
   }
 
-  function optScale(opts) { return Math.max(1, Math.min(3, (opts && opts.scale) || 2)); }
+  function optScale(opts) { return Math.max(1, Math.min(3, (opts && opts.scale) || DEFAULT_SCALE)); }
   function optQuality(opts) { return isNum(opts && opts.quality) ? opts.quality : 0.88; }
 
   /* ====================================================================

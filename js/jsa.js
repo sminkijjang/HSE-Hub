@@ -1243,16 +1243,24 @@
       var buf = await wb.xlsx.writeBuffer();
       var blob = new Blob([buf], { type: XLSX_MIME });
       if (!blob.size) throw new Error('빈 파일이 만들어졌습니다');
-      showOutPanel('xlsx', blob, name, 0);
+      showOutPanel('xlsx', blob, name, 0, null, false);
       setOutStatus('✅ Excel 준비 완료 — ' + fmtBytes(blob.size), 'ok');
       toast('Excel 준비 완료 — 「공유 · 파일에 저장」 또는 「다운로드」로 저장하세요.', 'ok');
-      var shared = canShareFile(blob, name) ? shareOut() : Promise.resolve(false);
-      shared.then(function (ok) {
-        if (ok) { toast('공유 시트에서 Excel 앱이나 「파일에 저장」을 고르세요.', 'ok'); return; }
+      /* PDF 와 같은 규칙 — 공유 결과(shared/canceled/unsupported/blocked/failed)를 그대로 해석한다.
+         사용자가 공유 시트를 취소(AbortError)하면 자동 다운로드하지 않는다. */
+      if (!canShareFile(blob, name)) {
         downloadOut();
         toast('Excel 파일을 내려받았습니다. 열리지 않으면 위 버튼을 눌러 주세요.', 'ok');
+        return blob;
+      }
+      return shareOut().then(function (st) {
+        handleShareResult(st, 'xlsx');
+        return blob;
+      }, function (e) {
+        console.error(e);
+        handleShareResult('failed', 'xlsx');
+        return blob;
       });
-      return blob;
     } catch (e) {
       console.error(e);
       var msg = (e && e.message) ? e.message : String(e);
@@ -1327,8 +1335,12 @@
      · 사용자가 공유 시트를 스스로 취소(AbortError)한 경우에는 자동 다운로드를 하지 않는다.
        원하면 결과 패널의 「⬇ 다운로드」를 누르면 된다. 미지원·차단(NotAllowedError 등)일 때만 대체한다. */
 
-  var out = { kind: '', blob: null, name: '', url: '', pages: 0 };
+  /* out.doc — 이 결과 패널을 만든 바로 그 문서(스냅샷). 「인쇄 창 열기」는 편집 중인
+     상태가 아니라 이 문서를 인쇄한다(패널 내용과 인쇄물이 어긋나지 않게). */
+  var out = { kind: '', blob: null, name: '', url: '', pages: 0, doc: null, withEvidence: false };
   var outBusy = false;
+  /* 이 페이지에서 만드는 PDF 의 A4 배율 — 모바일 WebKit 피크 메모리를 낮춘다(893×1263px) */
+  var PDF_SCALE = 1.5;
 
   function fmtBytes(n) {
     if (!n) return '0 KB';
@@ -1363,7 +1375,7 @@
     var p = $('outPanel');
     if (p) p.classList.add('hidden');
     if (out.url) { try { URL.revokeObjectURL(out.url); } catch (e) { /* ignore */ } }
-    out.url = ''; out.blob = null; out.kind = ''; out.pages = 0;
+    out.url = ''; out.blob = null; out.kind = ''; out.pages = 0; out.doc = null; out.withEvidence = false;
   }
 
   /* 페이지를 닫거나 다른 곳으로 갈 때 남은 blob: URL 을 해제한다(누적 누수 방지) */
@@ -1371,6 +1383,7 @@
     if (out.url) { try { URL.revokeObjectURL(out.url); } catch (e) { /* ignore */ } }
     out.url = '';
     out.blob = null;
+    out.doc = null;
   }
   try {
     window.addEventListener('pagehide', releaseOutUrls);
@@ -1410,10 +1423,15 @@
       });
   }
 
-  /* 공유 결과에 따른 안내·대체 경로 */
-  function handleShareResult(st) {
+  /* 공유 결과에 따른 안내·대체 경로 — PDF 와 Excel 이 같은 규칙을 쓴다.
+     'canceled'(사용자 취소)는 자동 다운로드 금지, 나머지 실패만 다운로드로 대체한다. */
+  function handleShareResult(st, kind) {
+    var isX = kind === 'xlsx';
+    var label = isX ? 'Excel' : 'PDF';
     if (st === 'shared') {
-      toast('공유 시트에서 「파일에 저장」을 고르면 PDF로 보관됩니다.', 'ok');
+      toast(isX
+        ? '공유 시트에서 Excel 앱이나 「파일에 저장」을 고르세요.'
+        : '공유 시트에서 「파일에 저장」을 고르면 PDF로 보관됩니다.', 'ok');
       return;
     }
     if (st === 'canceled') {
@@ -1422,17 +1440,17 @@
     }
     if (st === 'unsupported') {
       downloadOut();
-      toast('이 브라우저는 공유를 지원하지 않아 PDF를 내려받았습니다.', 'ok');
+      toast('이 브라우저는 공유를 지원하지 않아 ' + label + ' 파일을 내려받았습니다.', 'ok');
       return;
     }
     if (st === 'blocked') {
       /* 공유 시트를 열 수 없는 환경(활성화 만료·인앱 브라우저) — 다운로드로 대신한다 */
       downloadOut();
-      toast('공유 시트를 열 수 없어 PDF를 내려받았습니다. 열리지 않으면 「⬇ 다운로드」를 눌러 주세요.', 'ok');
+      toast('공유 시트를 열 수 없어 ' + label + ' 파일을 내려받았습니다. 열리지 않으면 「⬇ 다운로드」를 눌러 주세요.', 'ok');
       return;
     }
     downloadOut();
-    toast('공유를 열지 못해 PDF를 내려받았습니다.', 'ok');
+    toast('공유를 열지 못해 ' + label + ' 파일을 내려받았습니다.', 'ok');
   }
 
   function downloadOut() {
@@ -1457,9 +1475,11 @@
   }
 
   /* 출력 결과 패널 — 만든 파일을 공유·다운로드·새 탭·인쇄로 전달한다 */
-  function showOutPanel(kind, blob, name, pages) {
+  function showOutPanel(kind, blob, name, pages, doc, withEvidence) {
     if (out.url) { try { URL.revokeObjectURL(out.url); } catch (e) { /* ignore */ } }
     out.kind = kind; out.blob = blob; out.name = name; out.pages = pages || 0;
+    out.doc = kind === 'pdf' && doc ? JSON.parse(JSON.stringify(doc)) : null;
+    out.withEvidence = !!withEvidence;
     out.url = URL.createObjectURL(blob);
 
     var p = $('outPanel');
@@ -1539,7 +1559,8 @@
     if (!docArg && !gateReview()) return;
     if (outBusy) { toast('PDF를 만드는 중입니다…'); return; }
     outBusy = true;
-    var doc = docArg || currentDoc();
+    /* 이 시점의 문서를 그대로 복사해 둔다 — 만든 PDF 와 「인쇄 창 열기」가 같은 문서가 된다 */
+    var doc = JSON.parse(JSON.stringify(docArg || currentDoc()));
     var name = fileName(doc, 'pdf');
 
     /* ① 누르자마자 안내 — 무반응으로 끝나지 않는다 */
@@ -1558,13 +1579,13 @@
       var model = buildPrintModel(doc, state.showEvidence);
       if (typeof JSAPdf.buildAsync === 'function') {
         /* 쪽을 그릴 때마다 UI 에 양보하고, 45초 안에 끝나지 않으면 중단한다 */
-        task = JSAPdf.buildAsync(model, { scale: 2, fileName: name, timeoutMs: 45000 });
+        task = JSAPdf.buildAsync(model, { scale: PDF_SCALE, fileName: name, timeoutMs: 45000 });
       } else {
         /* 예전 생성기만 있는 경우 — 한 프레임 양보 뒤 동기 생성 */
         task = new Promise(function (resolve, reject) {
           requestAnimationFrame(function () {
             setTimeout(function () {
-              try { resolve(JSAPdf.build(model, { scale: 2, fileName: name })); } catch (e) { reject(e); }
+              try { resolve(JSAPdf.build(model, { scale: PDF_SCALE, fileName: name })); } catch (e) { reject(e); }
             }, 0);
           });
         });
@@ -1580,7 +1601,7 @@
 
     task.then(function (res) {
       if (!res || !res.blob || !res.blob.size) throw new Error('PDF 파일이 비어 있습니다');
-      showOutPanel('pdf', res.blob, name, res.pages);
+      showOutPanel('pdf', res.blob, name, res.pages, doc, state.showEvidence);
       setOutStatus('✅ PDF 준비 완료 — ' + res.pages + '쪽 · ' + fmtBytes(res.blob.size) +
         (isInApp() ? ' · 인앱 브라우저에서는 「공유 · 파일에 저장」을 눌러 주세요.' : ''), 'ok');
       toast('PDF 준비 완료 — 「공유 · 파일에 저장」 또는 「다운로드」로 저장하세요.', 'ok');
@@ -1594,9 +1615,9 @@
         toast('PDF 파일을 내려받았습니다. 열리지 않으면 위 버튼을 눌러 주세요.', 'ok');
         return;
       }
-      return shareOut().then(handleShareResult, function (e) {
+      return shareOut().then(function (st) { handleShareResult(st, 'pdf'); }, function (e) {
         console.error(e);
-        handleShareResult('failed');
+        handleShareResult('failed', 'pdf');
       });
     }).catch(function (e) {
       console.error(e);
@@ -1607,10 +1628,14 @@
     }).then(finishBusy, finishBusy);
   }
 
-  function printCurrent(docArg) {
-    var doc = docArg || currentDoc();
-    if (!docArg && !gateReview()) return;
-    printDocFor(doc, state.showEvidence);
+  /* 결과 패널의 「🖨 인쇄 창 열기」 — 패널을 만든 그 문서(out.doc)를 그대로 인쇄한다.
+     편집기에서 그 뒤에 값을 바꿨거나 저장 목록에서 만든 PDF 라도 인쇄물이 패널과 같다. */
+  function printPanel() {
+    if (out.kind !== 'pdf' || !out.doc) {
+      toast('인쇄할 문서가 없습니다. 먼저 PDF를 만들어 주세요.', 'err');
+      return;
+    }
+    printDocFor(out.doc, out.withEvidence);
     setOutStatus('인쇄 창을 열었습니다. 열리지 않으면 위 「공유 · 파일에 저장」 또는 「다운로드」를 눌러 주세요.', '');
   }
 
@@ -1685,6 +1710,35 @@
     toast('「검토 완료」에 체크한 뒤 출력할 수 있습니다.', 'err');
     flashReviewBox();
     return false;
+  }
+
+  /* 저장 목록 카드의 출력 게이트 — 편집기의 「검토 완료」와 같은 뜻을 저장된 상태에서 판단한다.
+     검토완료(reviewed)·승인완료(approved)만 출력할 수 있고, 임시저장(draft)은 검토 전,
+     반려(rejected)는 보완 전이므로 둘 다 막고 이유를 알린다. */
+  function recOutputBlock(rec) {
+    var st = rec && rec.status;
+    if (st === 'reviewed' || st === 'approved') return '';
+    if (st === 'rejected') {
+      return '반려된 문서입니다 — 내용을 수정하고 검토를 다시 받은 뒤 출력할 수 있습니다.';
+    }
+    return '아직 검토 전(임시저장) 문서입니다 — 문서를 열어 「검토 완료」에 체크한 뒤 출력할 수 있습니다.';
+  }
+
+  /* 막힌 카드의 PDF·Excel 을 누르면 안내만 하고 파일은 만들지 않는다(카드로 스크롤 + 잠깐 강조) */
+  function blockRecOutput(rec, btn) {
+    var why = recOutputBlock(rec);
+    if (!why) return false;
+    toast(why, 'err');
+    setOutStatus('🔒 ' + why, 'err');
+    var card = (btn && btn.closest) ? btn.closest('.rounded-xl') : null;
+    if (card) {
+      try { card.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) { /* ignore */ }
+      card.classList.remove('card-flash');
+      void card.offsetWidth;
+      card.classList.add('card-flash');
+      setTimeout(function () { card.classList.remove('card-flash'); }, 1900);
+    }
+    return true;
   }
 
   /* 버튼을 disabled 로 죽이지 않고 aria-disabled + 잠금 스타일로 둔다.
@@ -2385,6 +2439,10 @@
     return t;
   }
   function historyCard(rec) {
+    /* 검토 전 문서는 목록에서도 출력 버튼이 잠긴 모습(🔒)으로 보이고, 눌러도 안내만 뜬다 */
+    var locked = !!recOutputBlock(rec);
+    var lockCls = locked ? ' is-locked' : '';
+    var lockAttr = locked ? ' aria-disabled="true" title="검토완료 후 출력할 수 있습니다"' : '';
     return '<div class="rounded-xl border border-slate-200 bg-white p-3 flex flex-col sm:flex-row sm:items-start gap-2.5">' +
       '<div class="min-w-0 flex-1">' +
         '<div class="flex flex-wrap items-center gap-1.5 mb-1">' + badgeList(rec) + '</div>' +
@@ -2393,8 +2451,8 @@
       '</div>' +
       '<div class="flex flex-wrap gap-1.5 shrink-0">' +
         '<button type="button" data-act="open" data-id="' + esc(rec.id) + '" class="px-2.5 py-1.5 rounded-lg bg-navy-900 hover:bg-navy-800 text-white text-[11.5px] font-bold">열기</button>' +
-        '<button type="button" data-act="xlsx" data-id="' + esc(rec.id) + '" class="px-2.5 py-1.5 rounded-lg bg-white border border-emerald-600 text-emerald-700 hover:bg-emerald-50 text-[11.5px] font-bold">Excel</button>' +
-        '<button type="button" data-act="pdf" data-id="' + esc(rec.id) + '" class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 text-[11.5px] font-bold">PDF</button>' +
+        '<button type="button" data-act="xlsx" data-id="' + esc(rec.id) + '" class="px-2.5 py-1.5 rounded-lg bg-white border border-emerald-600 text-emerald-700 hover:bg-emerald-50 text-[11.5px] font-bold' + lockCls + '"' + lockAttr + '>' + (locked ? '🔒 ' : '') + 'Excel</button>' +
+        '<button type="button" data-act="pdf" data-id="' + esc(rec.id) + '" class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 text-[11.5px] font-bold' + lockCls + '"' + lockAttr + '>' + (locked ? '🔒 ' : '') + 'PDF</button>' +
         '<button type="button" data-act="dup" data-id="' + esc(rec.id) + '" class="px-2.5 py-1.5 rounded-lg bg-amber-50 border border-amber-300 text-amber-800 hover:bg-amber-100 text-[11.5px] font-bold">복제</button>' +
         '<button type="button" data-act="del" data-id="' + esc(rec.id) + '" class="px-2.5 py-1.5 rounded-lg bg-white border border-rose-200 text-rose-600 hover:bg-rose-50 text-[11.5px] font-bold">삭제</button>' +
       '</div></div>';
@@ -2581,8 +2639,8 @@
       if (!rec) return;
       var act = btn.getAttribute('data-act');
       if (act === 'open') openRecord(rec);
-      else if (act === 'xlsx') exportRecXlsx(rec);
-      else if (act === 'pdf') exportPdf(docFromRec(rec));
+      else if (act === 'xlsx') { if (!blockRecOutput(rec, btn)) exportRecXlsx(rec); }
+      else if (act === 'pdf') { if (!blockRecOutput(rec, btn)) exportPdf(docFromRec(rec)); }
       else if (act === 'dup') loadAsNew(rec);
       else if (act === 'preview') openPreview(rec);
       else if (act === 'del') {
@@ -3448,10 +3506,15 @@
       var b = $(id);
       if (!b) return;
       b.addEventListener('click', function () {
-        if (id === 'outShare') { if (!canShareFile(out.blob, out.name)) { downloadOut(); return; } shareOut(); }
+        if (id === 'outShare') {
+          if (!canShareFile(out.blob, out.name)) { downloadOut(); return; }
+          shareOut().then(function (st) { handleShareResult(st, out.kind); }, function (e) {
+            console.error(e); handleShareResult('failed', out.kind);
+          });
+        }
         else if (id === 'outSave') downloadOut();
         else if (id === 'outOpen') openOut();
-        else if (id === 'outPrint') printCurrent(null);
+        else if (id === 'outPrint') printPanel();
         else closeOutPanel();
       });
     });
