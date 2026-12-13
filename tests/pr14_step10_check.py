@@ -698,6 +698,42 @@ with sync_playwright() as p:
     else:
         ok('small 320px: AI 패널 열림')
     pg.close()
+
+    # 하위 페이지(edu·risk·jsa) — 같은 agent.js 를 쓰므로 패널·플로팅 숨김을 함께 본다
+    print('\n== 하위 페이지(edu·risk·jsa) ==')
+    for page in ('edu.html', 'risk.html', 'jsa.html'):
+        pg = b.new_page(viewport={'width': 390, 'height': 844})
+        errs = []
+        pg.on('pageerror', lambda e: errs.append(str(e)))
+        pg.goto(f'{BASE}/{page}', wait_until='domcontentloaded', timeout=60000)
+        pg.wait_for_timeout(2000)
+        pg.evaluate('() => HAI.open()')
+        pg.wait_for_timeout(400)
+        s = pg.evaluate("""() => { const f = document.getElementById('hseAgentFab'); const t = document.querySelector('.hb-totop');
+          const fc = f ? getComputedStyle(f) : null; const tc = t ? getComputedStyle(t) : null;
+          const p = document.getElementById('hseAgentPanel');
+          return { open: !!p && !p.classList.contains('hidden'),
+                   fabHidden: fc ? (fc.display === 'none' || fc.visibility === 'hidden') : null,
+                   topHidden: tc ? (tc.display === 'none' || tc.visibility === 'hidden') : null }; }""")
+        if not s['open']:
+            bad(f'{page}: AI 패널이 안 열림')
+        elif not s['fabHidden'] or not s['topHidden']:
+            bad(f'{page}: 패널 열림 상태에서 플로팅 버튼이 남음 {s}')
+        else:
+            ok(f'{page}: 패널 열림 · HSE AI/맨 위로 숨김')
+        pg.evaluate('() => HAI.close()')
+        pg.wait_for_timeout(300)
+        s = pg.evaluate("""() => { const f = document.getElementById('hseAgentFab');
+          return f ? getComputedStyle(f).display : null; }""")
+        if s == 'none':
+            bad(f'{page}: 패널을 닫아도 HSE AI 버튼이 복원되지 않음')
+        else:
+            ok(f'{page}: 패널 닫힘 · 버튼 복원')
+        jerr = [e for e in errs if '404' not in e]
+        if jerr:
+            bad(f'{page}: JS 오류 {jerr[:2]}')
+        overflow(pg, page)
+        pg.close()
     b.close()
 
 print('\n=== 결과 ===')
