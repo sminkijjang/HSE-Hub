@@ -21,6 +21,10 @@
 | `backup/design-s2-step5-mobile-ux` | `1fd2520` | Step 5 백업 |
 | `feat/design-stage2` (Step 6 커밋) | Step 6 | muse 「HSE-Hub 예시 페이지」 반영 — 헤더 1줄(검색창 제거)·히어로+오늘의 브리핑 통합 배너·브리핑 카드 3열(출처/기준일/영향/조치)·핵심 기능·업무관련 툴·이어서 하기·작업공간 화면·딥틸 HSE AI 버튼 |
 | `backup/design-s2-step6-muse-ui` | Step 6 커밋 | Step 6 백업 |
+| `feat/design-stage2` `236c9a6` | Step 7 | 모바일 상단 3아이콘 바(법률검토·안전환경교육▾·업무관련 툴▾)·헤더 정리 |
+| `backup/design-s2-step7-muse-mobile` | `236c9a6` | Step 7 백업 |
+| `feat/design-stage2` (Step 8 커밋) | Step 8 | 중복 줄·메뉴 정리(브리핑 머리 건수 줄·모바일 업무관련 툴 ▾ 중복 제거·홈 툴 한 줄) + `← 뒤로` 버튼·`pushState`/`popstate` 뒤로가기 |
+| `backup/design-s2-step8-dedup-back` | Step 8 커밋 | Step 8 백업 |
 
 ## 2. 되돌리기 — 어느 한 단계만
 
@@ -91,3 +95,30 @@ git push origin --delete feat/design-stage2
 - 주요 사고: 사건 카드 23건(브리핑 후속 11건 포함).
 - HSE AI 패널: 4페이지 모두 뷰포트 안(모바일 좌우 8px·아래 8px, PC 우 20px·아래 88px), Esc 닫기, 닫기 62×44, Tab 25회 연속 포커스가 패널 안에 머묾.
 - 기존 테스트: `security_hotfix_test.mjs` 63/63, `jsa-ai-budget.test.mjs` 20/20, `jsa-upgrade-budget.test.mjs` 10/10 통과.
+
+## 7. Step 8 — 중복 줄·메뉴 정리 + 뒤로가기 (2026-12-14)
+
+사용자가 아이폰 화면(IMG_9748·IMG_9749)으로 짚은 중복 2건과 뒤로가기 요청을 그대로 반영했습니다.
+
+| 바꾼 것 | 파일 | 되돌릴 때 |
+|---|---|---|
+| 브리핑 머리의 `총 N건 · 출처·기준일…` 줄, `법령 개정 154건 · 전체 154건 / 검색 결과 17건` 오표시 줄 제거 → 제목 + 필터 칩 + 시행 예정/주제 필터 + 페이지네이션만 | `index.html`(`#briefingTotal`·`#briefingScope`·`#visibleCount`·`.mx-filter-meta` 삭제) | 마크업을 되살리면 `renderCategories()` 의 `briefingScope` 블록도 함께 되살려야 합니다(지금은 삭제). |
+| 실시간 동기화 띠 — 모바일에서 두 줄로 부풀던 것을 한 줄로, 새로고침은 아이콘만 | `index.html`, `css/portal.css` | `#liveBar .live-btn-label` 규칙과 `flex-wrap` 클래스만 되돌리면 됩니다. |
+| 모바일 `업무관련 툴 ▾` — 중복이던 `브리핑`·`최근 사고` 제거, 업무 도구 5종 + `소통·게시판` + `내 계정` 으로 정리 | `index.html`(`#mxSubToolsBar`) | `#mxSubToolsBar` 마크업만 되돌리면 됩니다(데스크톱 `#mxSubTools` 는 그대로). |
+| 홈 아래 `업무관련 툴` 3장 카드 → 한 줄 칩(`.mx-toolrow`/`.mx-toolchip`) | `index.html`, `css/portal.css` | 카드 마크업과 `.mx-tools` 규칙이 남아 있어 되돌리기 쉽습니다. |
+| `← 뒤로` 버튼 + `pushState`/`popstate` — 탭 이동은 히스토리에 쌓고, 뒤로는 AI 패널 → 상세 모달 → 이전 화면 → 홈 순서 | `index.html`(`HU.back`·`pushNav`·`onPopState`·`paintBackBar`), `js/shell.js`(`initBackBar` — edu·jsa·risk), `css/portal.css`, `css/components.css` | `js/shell.js` 의 `initBackBar` 호출만 빼면 하위 페이지 뒤로 버튼이 사라집니다. 첫 화면은 `HU.back` 이 없으면 `#hbBackBar` 의 `onclick` 이 오류를 냅니다 — 마크업과 함께 되돌리세요. |
+
+- **데이터·DB·Supabase 변경 없음** — 화면(CSS/HTML/JS)만 바꿨습니다.
+- CSS·JS 캐시 버전: `css/components.css?v=20261214-s18`, `css/portal.css?v=20261214-s8`, `js/shell.js?v=20261214-s8` (4페이지 공통).
+
+### Step 8 실측 (`tests/pr14_step8_check.py`)
+
+| 뷰포트 | 가로 넘침 | JS 오류 | 중복 줄 제거 | 업무관련 툴 ▾ 중복 | `← 뒤로` 노출 | `page.go_back()` |
+|---|---|---|---|---|---|---|
+| 390×844 | **0px** | 0 (`/api/live-news` 404 제외) | 확인 | 브리핑·최근 사고 없음 | 법령·사고·사례·계산기·게시판·작업공간·모바일 목록 | 홈 복귀(히어로·뒤로 버튼 숨김) |
+| 1440×900 | **0px** | 0 | 확인 | — | 같은 7곳 | 홈 복귀 |
+
+- 상세 모달은 열 때 히스토리 항목을 하나 쌓아 브라우저 뒤로가기로 닫힙니다. AI 패널은 뒤로가기·`← 뒤로` 어느 쪽으로도 닫힙니다.
+- 하위 페이지(edu·jsa·risk)는 본문 맨 위 `← 뒤로` 1개. 같은 사이트에서 들어왔으면 문서 히스토리로, 새 탭·직접 링크면 `index.html` 로 갑니다.
+- 연속 뒤로: 계산기 → 사례 → 최근 사고 → 법령 → 홈(모바일은 히어로까지) 순서로 한 단계씩 돌아가고, 더 갈 곳이 없으면 홈으로 떨어집니다(무한 루프 없음).
+- 스크린샷: `deliverables/pr14-step8/` (`briefing-390-top`, `menu-tools-390`, `back-390-laws`, `back-390-edu`, `briefing-1440`, `tools-1440`, `back-1440-laws`, `accident-390` 등).
