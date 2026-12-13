@@ -286,15 +286,17 @@ rev.4에서 rev.7까지 여러 번 바뀌면서 이 보고서에 **이전 리비
 | rev.8 보고서 정정 | `815036f` | grep 감사 문서 5종 표기 정정 |
 | rev.8 후속 정정 | `8dea714` | rebase 증거의 옛 작성자 표기 제거 — 화면 8장 재캡처·PPTX 재생성 |
 | rev.8 후속 정정 | `b841140` | 작성자 감사 스크립트 패턴 비평문화(base64 상수) |
+| **rev.9 코드·데이터** | **`d9277c4`** | 4장 표지 그림(101 화살표·305 안전모) 별표 6 도안 교체, 4장 문구·나레이션, 그림 모양 감사 2종, `ASSET_V` r9 |
+| rev.9 증거·문서 | `68bfe10` | 표지 대조 문서·보고서 §13.5, 별표 6 도안 원본·`sign_crops.py`, 웹·PPTX·회귀·MANIFEST 재생성(196개/34,427,599 bytes) |
 
-- rev.1~rev.7.1 커밋 해시는 이력입니다. 현재 산출물의 코드·데이터는 `8b13d16`(rev.8)이며, rebase 전 계보의 해시는 백업 브랜치 `backup/pr9-pre-rebase-e5ce2c8`에 있습니다.
+- rev.1~rev.8 커밋 해시는 이력입니다. 현재 산출물의 코드·데이터는 `d9277c4`(rev.9)이며, rebase 전 계보의 해시는 백업 브랜치 `backup/pr9-pre-rebase-e5ce2c8`에 있습니다.
 
 ### 9.3 PR·Preview
 
 | 항목 | 값 |
 |---|---|
 | PR | #9 (Draft 유지) — https://github.com/sminkijjang/HSE-Hub/pull/9 |
-| Preview | PR #9의 Vercel 상태 검사(Ready/success)와 URL은 PR 본문에 기재 |
+| Preview | `hse-hub-git-feat-edu-onboarding-pilot-hse-hub1.vercel.app` — rev.9 커밋 `68bfe10` 기준 Vercel 상태 검사 **success / "Deployment has completed"**(2026-12-13). 미리보기는 Vercel Deployment Protection(SSO)이 걸려 있어 익명 요청으로는 페이지를 열 수 없습니다 |
 | 배포 방식 | 정적 사이트 — 빌드 스텝 없이 브랜치 파일이 그대로 배포됩니다. 화면 검증은 같은 코드를 로컬 정적 서버에 올려 실측했습니다(§4~§6) |
 
 ## 10. 안전 문구 교정 (rev.6, 현재 문장의 근거)
