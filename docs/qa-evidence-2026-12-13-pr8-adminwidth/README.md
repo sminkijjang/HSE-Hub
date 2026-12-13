@@ -3,7 +3,7 @@
 **대상: `feat/design-stage1-shell` (Draft PR #8) · 수정 전 HEAD `9aa36a4` → 이번 커밋**
 비교 기준선: 같은 브랜치 `9aa36a4` (`git archive` 로 뽑은 정적 트리).
 측정: Linux · Python 3.12 · Playwright · Chromium headless 159 · 각 트리를 `python3 -m http.server` 로 띄운 **로컬 정적 서버**(Vercel Preview 는 Vercel Authentication 으로 보호되어 로컬로 측정) · `device_scale_factor 2`.
-로그인은 실제 로그인 대신 공개 API `HBShell.setRole('super_admin','홍길동')` 로 그리고, 모달은 잠금 화면을 건너뛰어 편집 화면을 직접 연다(배치만 보는 검사). 회원 목록은 Supabase 응답 대신 **합성 표본 8명**(`admin_width.py` 의 `FAKE_MEMBERS`, 실제 회원 정보 아님 · 가장 긴 이메일 40자)을 `HB.rpc` 로 주입해 실제 렌더 코드(`membersHtml`)로 그렸다.
+로그인은 실제 로그인 대신 공개 API `HBShell.setRole('super_admin','테스트')` 로 그리고, 모달은 잠금 화면을 건너뛰어 편집 화면을 직접 연다(배치만 보는 검사). 회원 목록은 Supabase 응답 대신 **합성 표본 8명**(`admin_width.py` 의 `FAKE_MEMBERS`, 이름·이메일 모두 가상 값 · 모든 도메인 `example.com` · 가장 긴 이메일 40자)을 `HB.rpc` 로 주입해 실제 렌더 코드(`membersHtml`)로 그렸다.
 
 재현:
 
@@ -16,6 +16,8 @@ python3 tools/compose.py before.png after.png compare.png
 ```
 
 수치 원본: [`verify-before-chromium.json`](verify-before-chromium.json) · [`verify-new-chromium.json`](verify-new-chromium.json) · [`verify-new-chromium-nofonts.json`](verify-new-chromium-nofonts.json) · [`pixel-summary.json`](pixel-summary.json)
+
+> **개인정보 정리(2026-12-13)**: 회원 탭 스크린샷(`before/after/modal_members_*`, `after/members_scroll_*`, `compare_admin_members_*`)은 회원 이름·이메일을 모두 `example.com` 더미 값으로 바꿔 다시 촬영했습니다. 수치(`verify-*.json`·`pixel-summary.json`)와 픽셀 배치는 종전과 같습니다.
 
 ---
 
