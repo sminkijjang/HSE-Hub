@@ -186,7 +186,7 @@
 </script>
 <link rel="stylesheet" href="css/tokens.css?v=20261212-s1">
 <link rel="stylesheet" href="css/base.css?v=20261212-s2">
-<link rel="stylesheet" href="css/components.css?v=20261213-s15">
+<link rel="stylesheet" href="css/components.css?v=20261213-s16">
 <link rel="stylesheet" href="css/tailwind-built.css?v=20261213-tw3">
 </head>
 
@@ -299,6 +299,30 @@
   </div>
 </header>
 
+<!-- ===================== 모바일 빠른 탭 바 (디자인 2단계 Step 5) =====================
+     768px 미만에서만 보인다. 홈과 브리핑·법령·사고·화학·게시판(그리고 교육·위험성평가·JSA)을
+     ≡ 메뉴를 열거나 맨 위로 스크롤하지 않고 한 손으로 전환한다.
+     탭 항목은 data-hb-tab 이라 공통 셸(shell.js)이 HU.go() 로 넘겨 주고,
+     활성 표시는 HU 가 state.tab·화면 상태에 맞춰 다시 칠한다. -->
+<nav id="hbMtab" class="hb-mtab print-hide" aria-label="빠른 화면 전환">
+  <div class="hb-wrap hb-mtab-in">
+    <button type="button" class="hb-mtab-btn" data-mtab="home" onclick="HU.home()">홈</button>
+    <a class="hb-mtab-btn" href="index.html#briefing" data-hb-tab="briefing" data-mtab="briefing">브리핑</a>
+    <a class="hb-mtab-btn" href="index.html#laws" data-hb-tab="laws" data-mtab="laws">법령</a>
+    <a class="hb-mtab-btn" href="index.html#recent" data-hb-tab="recent" data-mtab="recent">사고</a>
+    <a class="hb-mtab-btn" href="index.html#chem" data-hb-tab="chem" data-mtab="chem">화학</a>
+    <a class="hb-mtab-btn" href="index.html#board" data-hb-tab="board" data-mtab="board">게시판</a>
+    <span class="hb-mtab-sep" aria-hidden="true"></span>
+    <a class="hb-mtab-btn" href="index.html#lessons" data-hb-tab="lessons" data-mtab="lessons">사고사례</a>
+    <a class="hb-mtab-btn" href="index.html#calc" data-hb-tab="calc" data-mtab="calc">계산기</a>
+    <a class="hb-mtab-btn" href="index.html#checklist" data-hb-tab="checklist" data-mtab="checklist">PSM점검</a>
+    <span class="hb-mtab-sep" aria-hidden="true"></span>
+    <a class="hb-mtab-btn" href="edu.html" data-mtab="edu">교육</a>
+    <a class="hb-mtab-btn" href="risk.html" data-mtab="risk">위험성평가</a>
+    <a class="hb-mtab-btn" href="jsa.html" data-mtab="jsa">JSA</a>
+  </div>
+</nav>
+
 <main id="mainWrap" tabindex="-1" class="page-wrap max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
 
   <!-- 히어로 · 오늘의 브리핑 · 빠른 진입 (디자인 2단계 Step 1) -->
@@ -394,8 +418,8 @@
     </div>
   </section>
 
-  <!-- 탭 -->
-  <nav class="print-hide bg-white rounded-xl p-1.5 border border-slate-200 shadow-sm grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-8 gap-1 mb-6" role="tablist" aria-label="주요 섹션">
+  <!-- 탭 (넓은 화면 전용 — 좁은 화면은 헤더 아래 빠른 탭 바가 맡는다) -->
+  <nav id="tabNav" class="print-hide bg-white rounded-xl p-1.5 border border-slate-200 shadow-sm grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-8 gap-1 mb-6" role="tablist" aria-label="주요 섹션">
     <button role="tab" data-tab="briefing" onclick="HU.go('briefing')" class="tab-btn px-2 sm:px-2.5 py-2.5 rounded-lg text-[11.5px] sm:text-[12.5px] font-semibold transition leading-tight break-keep bg-navy-900 text-white shadow-sm">법규·뉴스 브리핑</button>
     <button role="tab" data-tab="recent" onclick="HU.go('recent')" class="tab-btn px-2 sm:px-2.5 py-2.5 rounded-lg text-[11.5px] sm:text-[12.5px] font-medium text-slate-600 hover:text-navy-900 hover:bg-slate-100 transition leading-tight break-keep">최근 사고 (1년)</button>
     <button role="tab" data-tab="lessons" onclick="HU.go('lessons')" class="tab-btn px-2 sm:px-2.5 py-2.5 rounded-lg text-[11.5px] sm:text-[12.5px] font-medium text-slate-600 hover:text-navy-900 hover:bg-slate-100 transition leading-tight break-keep">사고사례·Lessons</button>
@@ -1182,6 +1206,10 @@ const HU = (function () {
     renderChecklist();
     renderCalc();
     go(location.hash ? location.hash.slice(1) : defaultTab(), true);
+    /* 검색어(?q=)를 달고 들어왔거나 #탭으로 들어왔으면 그 결과/목록부터 보여 준다 */
+    const hasQ = !!new URLSearchParams(location.search).get('q');
+    if (!location.hash && !hasQ && narrow()) home(true);
+    paintMtab();
     applySettings(state.settings || (window.HS ? HS.settings() : null));
   }
 
@@ -1207,6 +1235,10 @@ const HU = (function () {
       const tab = location.hash ? location.hash.slice(1) : 'briefing';
       if (['briefing', 'recent', 'lessons', 'calc', 'checklist', 'laws', 'chem', 'board'].includes(tab)) go(tab, true);
     });
+    /* 화면 폭이 바뀌면 모드 속성을 정리한다(넓은 화면은 속성 자체를 쓰지 않는다) */
+    if (MQ_NARROW && MQ_NARROW.addEventListener) {
+      MQ_NARROW.addEventListener('change', () => { setMode(MQ_NARROW.matches ? 'section' : ''); });
+    }
   }
 
   /* ---------- meta / kpi ---------- */
@@ -1296,8 +1328,10 @@ const HU = (function () {
     state.tab = 'briefing';
     go('briefing');
     if (typeof setSection === 'function') setSection(sec);
+    /* 좁은 화면은 go() 가 이미 맨 위로 올렸다. 목록을 다시 끌어올리면
+       필터 줄이 빠른 탭 바 밑으로 숨어 버린다. */
     const panel = $('panel-briefing');
-    if (panel) setTimeout(() => panel.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+    if (panel && !narrow()) setTimeout(() => panel.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
   }
 
   /* ---------- 브리핑 분류(taxonomyV3) ---------- */
@@ -2289,6 +2323,37 @@ const HU = (function () {
     document.body.style.overflow = '';
   }
 
+  /* ---------- 좁은 화면의 홈 ↔ 목록 분리 (디자인 2단계 Step 5) ----------
+     · html[data-hb-mode="home"]: 슬림 히어로 + 오늘의 브리핑 요약만(목록 감춤)
+     · html[data-hb-mode="section"]: 위쪽 홈을 감추고 고른 목록이 바로 시작
+     · 768px 이상(PC·테슬라)은 mode 속성을 쓰지 않아 기존 화면 그대로다. */
+  const MQ_NARROW = window.matchMedia ? window.matchMedia('(max-width: 767px)') : null;
+  function narrow() { return !!(MQ_NARROW && MQ_NARROW.matches); }
+  function hbMode() { return document.documentElement.getAttribute('data-hb-mode') || ''; }
+  function paintMtab() {
+    const bar = $('hbMtab');
+    if (!bar) return;
+    const m = hbMode();
+    bar.querySelectorAll('[data-mtab]').forEach((b) => {
+      const on = m === 'home' ? b.dataset.mtab === 'home' : (m === 'section' && b.dataset.mtab === state.tab);
+      b.classList.toggle('is-active', on);
+      if (on) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
+    });
+  }
+  function setMode(m) {
+    if (narrow()) document.documentElement.setAttribute('data-hb-mode', m === 'home' ? 'home' : 'section');
+    else document.documentElement.removeAttribute('data-hb-mode');
+    paintMtab();
+  }
+  function home(silent) {
+    if (!narrow()) return;
+    setMode('home');
+    if (window.HBShell && typeof HBShell.setActive === 'function') { try { HBShell.setActive('home'); } catch (e) {} }
+    if (silent) return;
+    if (location.hash) { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
   /* ---------- tabs ---------- */
   function go(tab, silent) {
     if (!['briefing', 'recent', 'lessons', 'calc', 'checklist', 'laws', 'chem', 'board'].includes(tab)) tab = 'briefing';
@@ -2327,6 +2392,8 @@ const HU = (function () {
     if (tab === 'recent') renderRecent();
     if (tab === 'lessons') renderLessons();
     syncLiveBar();
+    /* 좁은 화면: 목록을 골랐으므로 위쪽 홈(히어로·오늘의 브리핑)을 감춘다 */
+    setMode('section');
   }
 
   /* ---------- KPI 카드 · 티커 클릭 이동 ---------- */
@@ -2355,6 +2422,8 @@ const HU = (function () {
   function onSearch(v) {
     state.q = v.trim().toLowerCase();
     $('clearSearchBtn').classList.toggle('hidden', !v.trim());
+    /* 좁은 화면 홈에서 검색어를 넣으면 감춰진 목록 대신 브리핑 목록으로 넘긴다 */
+    if (state.q && narrow() && hbMode() === 'home') go('briefing');
     if (state.tab === 'laws') { if (window.HL) { try { HL.chip(v.trim()); } catch (e) {} } return; }
     if (state.tab === 'calc' || state.tab === 'checklist') go('briefing');
     state.page.briefing = 1; state.page.recent = 1; state.page.lessons = 1;
@@ -2386,6 +2455,8 @@ const HU = (function () {
   function setDday(v) {
     state.dday = ['off', '7', '30', 'all'].includes(v) ? v : 'off';
     state.page.briefing = 1;
+    /* 좁은 화면 홈에서는 필터만 바꾸면 감춰진 목록이 바뀌어 아무 반응이 없다 → 목록으로 */
+    if (narrow() && hbMode() === 'home') go('briefing');
     renderFeed();
   }
   function toggleTopicFilter() {
@@ -2419,7 +2490,7 @@ const HU = (function () {
   }
 
   return {
-    boot, go, jump, jumpDday, setCat, onSearch, clearSearch, resetFilters,
+    boot, go, home, jump, jumpDday, setCat, onSearch, clearSearch, resetFilters,
     heroSearch, openSection, setWindow,
     setSection, setTopic, setDday, toggleTopicFilter,
     setRecentType, setRecentMonth, resetRecentFilters, onRecentSearch, clearRecentSearch,
