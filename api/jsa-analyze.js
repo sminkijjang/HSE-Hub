@@ -27,9 +27,16 @@ const GEMINI_PHASE_MS = Math.max(12000, Math.min(BUDGET_MS - 40000, Number(proce
 const GEMINI_CALL_MS = Math.max(8000, Number(process.env.JSA_GEMINI_CALL_MS || 26000));
 /* ---- 헤지드 요청: Gemini 가 이 시간 안에 답하지 않으면 끊지 않고 Groq 을 동시에 띄운다 ------
    · 먼저 쓸 만한 JSA 를 낸 쪽을 채택하고 나머지는 즉시 중단한다(둘 다 실패하면 OpenRouter).
-   · 체감 대기 48초 → 16~30초. JSA_HEDGE_MS=0 이면 예전처럼 Gemini 를 다 기다린 뒤 Groq.
+   · 기본 9초(16초→9초) — 영상 프레임도 5~6장으로 줄여 Gemini 응답이 그보다 빨리 오는 일이 많다.
+     JSA_HEDGE_MS=0 이면 예전처럼 Gemini 를 다 기다린 뒤 Groq.
+   · 상세 모드(detailed)는 출력이 8192 토큰까지 길어 Gemini 가 9초를 넘기는 일이 잦다. 그때 Groq
+     (프레임 3장)이 먼저 채택되면 정밀도가 떨어지므로 상세 모드만 1.8배(약 16초)를 기다린다.
    · Groq 무료 한도(요청당 이미지 3장·RPD)를 더 쓰는 대신 속도를 얻는 맞바꿈이다. */
-const HEDGE_MS = Number(process.env.JSA_HEDGE_MS == null ? 16000 : process.env.JSA_HEDGE_MS);
+const HEDGE_MS = Number(process.env.JSA_HEDGE_MS == null ? 9000 : process.env.JSA_HEDGE_MS);
+const HEDGE_DETAILED_FACTOR = 1.8;   /* 상세 모드 헤지 대기 배율(9초 → 약 16초) */
+const hedgeMsFor = (detailLevel) => (HEDGE_MS > 0
+  ? (detailLevel === 'detailed' ? Math.round(HEDGE_MS * HEDGE_DETAILED_FACTOR) : HEDGE_MS)
+  : 0);
 const GROQ_UNTIL_MS = 78000;      /* Groq 몫이 끝나는 시각(전체 시작 기준) */
 const GROQ_CALL_MS = 24000;       /* Groq 호출 1회 상한 */
 /* -------------------- 무료 AI 3단 백업 체인: Gemini → Groq → OpenRouter --------------------
@@ -419,7 +426,7 @@ function usableResult(r, detailLevel) {
 }
 
 /* ---- 1순위 Gemini ∥ 2순위 Groq 헤지드 분석 ------------------------------------
-   · Gemini 첫 호출을 띄우고 HEDGE_MS 안에 답이 없으면 Groq(프레임 3장)을 동시에 띄운다.
+   · Gemini 첫 호출을 띄우고 HEDGE_MS(상세 모드는 1.8배) 안에 답이 없으면 Groq(프레임 3장)을 동시에 띄운다.
    · 둘 중 먼저 '쓸 만한' 결과를 낸 쪽을 채택하고, 다른 쪽 요청은 AbortController 로 끊는다.
    · Gemini 가 먼저 실패(429·503·키 오류)하면 기다리지 않고 곧바로 Groq 을 띄운다.
    · 둘 다 실패하면 { reason } 으로 끝나 호출한 쪽이 OpenRouter 로 이어 간다.
@@ -521,8 +528,9 @@ async function hedgedPrimary(ctx) {
     exhausted();
   })();
 
-  if (HEDGE_MS > 0 && process.env.GROQ_API_KEY) {
-    hedgeTimer = setTimeout(function () { hedgeTimer = null; if (!state.settled) { state.hedged = true; startGroq(); } }, HEDGE_MS);
+  const hedgeWait = hedgeMsFor(ctx.detailLevel);
+  if (hedgeWait > 0 && process.env.GROQ_API_KEY) {
+    hedgeTimer = setTimeout(function () { hedgeTimer = null; if (!state.settled) { state.hedged = true; startGroq(); } }, hedgeWait);
   }
 
   return outcome;

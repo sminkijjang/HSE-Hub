@@ -6,7 +6,7 @@
  *   API_DIR=work/.../api node tests/jsa-upgrade-budget.test.mjs
  *
  * jsa-analyze 와 같은 병(전체 예산 하나 + 폴백 최소 잔여 20초)과, Gemini 가 늦을 때
- * Groq 이 16초에 동시 출발하는지(헤지드)를 검사한다.
+ * Groq 이 9초(상세 모드 1.8배≈16초)에 동시 출발하는지(헤지드)를 검사한다.
  */
 import assert from 'node:assert';
 import path from 'node:path';
@@ -88,11 +88,12 @@ async function run(scn) {
 
   for (const k of Object.keys(require.cache)) if (k.startsWith(API_DIR)) delete require.cache[k];
   process.env.GEMINI_API_KEY = 'x'; process.env.GROQ_API_KEY = 'x'; process.env.OPENROUTER_API_KEY = 'x';
-  process.env.JSA_HEDGE_MS = scn.hedgeMs == null ? '16000' : String(scn.hedgeMs);
+  if (scn.hedgeMs == null) delete process.env.JSA_HEDGE_MS;   /* 미지정 → 코드 기본값(9초) */
+  else process.env.JSA_HEDGE_MS = String(scn.hedgeMs);
   const handler = require(HANDLER);
   let out = null;
   const res = { statusCode: 200, headers: {}, setHeader() { }, status(c) { this.statusCode = c; return this; }, json(o) { out = o; return this; }, end() { } };
-  const req = { method: 'POST', headers: { 'content-type': 'application/json' }, body: BODY, socket: { remoteAddress: '10.9.9.9' } };
+  const req = { method: 'POST', headers: { 'content-type': 'application/json' }, body: scn.body || BODY, socket: { remoteAddress: '10.9.9.9' } };
   let done = false;
   const p = Promise.resolve(handler(req, res)).then(() => { done = true; }, () => { done = true; });
   const guard = realNow() + 15000;
@@ -110,9 +111,9 @@ console.log('\n■ AI JSA 업그레이드 시간 예산·헤지드 (' + HANDLER 
 
 const A = await run({ gemini: { mode: 'hang' }, groq: { mode: 'ok' } });
 t('Gemini 무응답 → Groq 결과로 200 성공', () => { assert.equal(A.out.ok, true); assert.equal(A.out.provider, 'groq'); });
-t('헤지드: 16초에 Groq 을 띄워 바로 끝난다', () => {
+t('헤지드: 기본값 9초에 Groq 을 띄워 바로 끝난다', () => {
   assert.equal(A.out.hedged, true);
-  assert.ok(A.elapsed >= 15 && A.elapsed <= 17, A.elapsed + '초');
+  assert.ok(A.elapsed >= 8.5 && A.elapsed <= 9.5, A.elapsed + '초');
 });
 t('헤지드: 진 쪽(Gemini) 요청은 중단된다', () => {
   const g = A.calls.filter((c) => c.kind === 'gemini');
@@ -145,6 +146,14 @@ t('헤지드 끄기(JSA_HEDGE_MS=0) → Gemini 단계 뒤에 Groq', () => {
   assert.equal(F.out.provider, 'groq');
   assert.equal(F.out.hedged, undefined);
   assert.ok(F.elapsed >= 25, F.elapsed + '초');
+});
+
+/* 상세 모드는 출력이 길어 Gemini 정밀 결과를 1.8배(≈16.2초)까지 기다린다 */
+const G = await run({ body: Object.assign({}, BODY, { detailLevel: 'detailed' }), gemini: { mode: 'hang' }, groq: { mode: 'ok' } });
+t('헤지드: 상세 모드는 1.8배(약 16초) 기다린 뒤 Groq', () => {
+  assert.equal(G.out.provider, 'groq');
+  assert.equal(G.out.hedged, true);
+  assert.ok(G.elapsed >= 15.5 && G.elapsed <= 17, G.elapsed + '초');
 });
 
 console.log('\n' + (failed ? '✘ 실패 ' + failed + ' / 통과 ' + passed : '✔ 전체 통과 ' + passed));

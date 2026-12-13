@@ -47,12 +47,14 @@ const GOOD = {
 };
 
 const frame = (i) => 'Rk' + i + 'A'.repeat(120000);
-const BODY = {
-  detailLevel: 'simple', sourceType: 'video',
-  frameTimestamps: [0, 2.5, 5, 7.5, 10, 12.5, 15, 17.5],
+/* 영상 n장 프레임 본문(20초 영상 가정) — 프레임 수 변경(8→6) 뒤에도 백업 균등 추출을 확인한다 */
+const videoBody = (n, detailLevel) => ({
+  detailLevel: detailLevel || 'simple', sourceType: 'video',
+  frameTimestamps: Array.from({ length: n }, (_, i) => +(i * (20 / n)).toFixed(1)),
   meta: { taskName: '컨베이어 롤러 교체' },
-  photos: Array.from({ length: 8 }, (_, i) => ({ name: '영상 00분' + String(i * 2.5 | 0).padStart(2, '0') + '초', mimeType: 'image/jpeg', data: frame(i) }))
-};
+  photos: Array.from({ length: n }, (_, i) => ({ name: '영상 00분' + String(Math.floor(i * (20 / n))).padStart(2, '0') + '초', mimeType: 'image/jpeg', data: frame(i) }))
+});
+const BODY = videoBody(8);
 
 async function run(scn) {
   now = START; timers.clear();
@@ -90,11 +92,12 @@ async function run(scn) {
 
   for (const k of Object.keys(require.cache)) if (k.startsWith(API_DIR)) delete require.cache[k];
   process.env.GEMINI_API_KEY = 'x'; process.env.GROQ_API_KEY = 'x'; process.env.OPENROUTER_API_KEY = 'x';
-  process.env.JSA_HEDGE_MS = scn.hedgeMs == null ? '16000' : String(scn.hedgeMs);
+  if (scn.hedgeMs == null) delete process.env.JSA_HEDGE_MS;   /* 미지정 → 코드 기본값(9초) */
+  else process.env.JSA_HEDGE_MS = String(scn.hedgeMs);
   const handler = require(HANDLER);
   let out = null;
   const res = { statusCode: 200, headers: {}, setHeader() { }, status(c) { this.statusCode = c; return this; }, json(o) { out = o; return this; }, end() { } };
-  const req = { method: 'POST', headers: { 'content-type': 'application/json' }, body: BODY, socket: { remoteAddress: '10.9.9.9' } };
+  const req = { method: 'POST', headers: { 'content-type': 'application/json' }, body: scn.body || BODY, socket: { remoteAddress: '10.9.9.9' } };
   let done = false;
   const p = Promise.resolve(handler(req, res)).then(() => { done = true; }, () => { done = true; });
   const guard = realNow() + 15000;
@@ -145,10 +148,10 @@ t('백업은 앞 3장이 아니라 균등 3장(처음·중간·끝)을 보낸다
 
 /* ---------------- 헤지드 요청(속도) ---------------- */
 const F = await run({ gemini: { mode: 'hang' }, groq: { mode: 'ok' } });
-t('헤지드: Gemini 무응답 → 16초에 Groq 을 띄워 바로 끝난다', () => {
+t('헤지드: 기본값 9초에 Groq 을 띄워 바로 끝난다', () => {
   assert.equal(F.out.provider, 'groq');
   assert.equal(F.out.hedged, true);
-  assert.ok(F.elapsed >= 15 && F.elapsed <= 17, F.elapsed + '초 걸림');
+  assert.ok(F.elapsed >= 8.5 && F.elapsed <= 9.5, F.elapsed + '초 걸림');
 });
 t('헤지드: 진 쪽(Gemini) 요청은 즉시 중단된다', () => {
   const g = F.calls.filter((c) => c.kind === 'gemini');
@@ -180,12 +183,54 @@ t('헤지드 끄기(JSA_HEDGE_MS=0) → 예전처럼 Gemini 단계가 끝난 뒤
   assert.equal(I.out.hedged, undefined);
 });
 
-t('프론트 프레임 경량화(768px·품질 0.65)가 적용돼 있다', () => {
+/* 상세 모드는 Gemini 정밀 결과를 더 기다린다(9초 × 1.8 ≈ 16.2초) */
+const J = await run({ body: videoBody(6, 'detailed'), gemini: { mode: 'hang' }, groq: { mode: 'ok' } });
+t('헤지드: 상세 모드는 1.8배(약 16초) 기다린 뒤 Groq', () => {
+  assert.equal(J.out.provider, 'groq');
+  assert.equal(J.out.hedged, true);
+  assert.ok(J.elapsed >= 15.5 && J.elapsed <= 17, J.elapsed + '초 걸림');
+});
+
+/* 프레임 5~6장으로 줄어도 백업은 처음·중간·끝 3장을 균등하게 고른다 */
+const K = await run({ body: videoBody(6), gemini: { mode: 'hang' }, groq: { mode: 'ok' } });
+t('6장 본문 → 백업 Groq 은 처음·중간·끝 3장을 균등하게 보낸다', () => {
+  const gq = K.calls.find((c) => c.kind === 'groq');
+  assert.ok(gq, 'groq 호출 없음');
+  const n = (gq.bodyText.match(/data:image\/jpeg;base64,/g) || []).length;
+  assert.equal(n, 3, '이미지 ' + n + '장');
+  const labels = (gq.bodyText.match(/\[사진 파일명: 영상 00분\d+초\]/g) || []).map((s) => s.slice(s.indexOf('영상'), -1));
+  assert.equal(labels.join(','), '영상 00분00초,영상 00분10초,영상 00분16초', '프레임 이름: ' + labels.join(','));
+});
+
+const L = await run({ body: videoBody(5), gemini: { mode: 'hang' }, groq: { mode: 'ok' } });
+t('5장 본문 → 백업 Groq 은 처음·중간·끝 3장을 균등하게 보낸다', () => {
+  const gq = L.calls.find((c) => c.kind === 'groq');
+  assert.ok(gq, 'groq 호출 없음');
+  const n = (gq.bodyText.match(/data:image\/jpeg;base64,/g) || []).length;
+  assert.equal(n, 3, '이미지 ' + n + '장');
+  const labels = (gq.bodyText.match(/\[사진 파일명: 영상 00분\d+초\]/g) || []).map((s) => s.slice(s.indexOf('영상'), -1));
+  assert.equal(labels.join(','), '영상 00분00초,영상 00분08초,영상 00분16초', '프레임 이름: ' + labels.join(','));
+});
+
+t('API 기본 헤지 대기값이 9초로 단축돼 있다', () => {
+  const a = fs.readFileSync(HANDLER, 'utf8');
+  assert.match(a, /JSA_HEDGE_MS == null \? 9000 :/);
+  assert.match(a, /HEDGE_DETAILED_FACTOR\s*=\s*1\.8/);
+  const u = fs.readFileSync(path.join(API_DIR, 'jsa-upgrade.js'), 'utf8');
+  assert.match(u, /JSA_HEDGE_MS == null \? 9000 :/);
+});
+
+t('프론트 프레임 경량화(768px·품질 0.65·6장)가 적용돼 있다', () => {
   const src = fs.readFileSync(path.join(HERE, '..', 'js', 'jsa-p45.js'), 'utf8');
   assert.match(src, /frameMaxSide:\s*768\b/);
   assert.match(src, /frameQuality:\s*0\.65\b/);
+  assert.match(src, /defaultFrames:\s*6\b/);
+  assert.match(src, /minFrames:\s*5\b/);
+  assert.match(src, /maxFrames:\s*6\b/);
   const gen = fs.readFileSync(path.join(HERE, '..', 'js', 'jsa.js'), 'utf8');
   assert.match(gen, /maxSidePx:\s*1280\b/, '일반 사진 경로(1280px)는 그대로여야 한다');
+  const html = fs.readFileSync(path.join(HERE, '..', 'jsa.html'), 'utf8');
+  assert.match(html, /jsa-p45\.js\?v=20261213-hedge2/, '스크립트 캐시 버스트');
 });
 
 console.log('\n' + (failed ? '✘ 실패 ' + failed + ' / 통과 ' + passed : '✔ 전체 통과 ' + passed));
