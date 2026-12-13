@@ -52,7 +52,7 @@ LibreOffice 26.2 + Noto Sans CJK KR 매핑으로 PDF 변환 후 110dpi로 뽑은
 - `audit_grep.py` → `grep-audit.json`·`.md` — 검사 범위·제외 범위 명시, 옛 표현·허용 밖 조문·자리표시자·캡션 표기·`맨손`·사진 자산·검토자. **문자열 존재만 세며 문장 의미·조문 내용·이미지 내용은 검사하지 않습니다.**
 - `layout_probe.py` → `regression/overflow_raw.json` — 가로·세로·글자 잘림·상자 넘침·겹침 실측. **인라인 SVG 도해 내부 글자는 제외**됩니다(SVG에는 overflow 값이 없음).
 - `web_shots.py` → `web/`·`meta/`·`caption/diagram_*` — 웹 캡처, 사진 캡션 측정, 메타 박스 요소 캡처.
-- `caption_probe.py` → `caption/caption_measure_rev8.json` — 15장 나레이션을 문장 단위로 넣어 3개 폭에서 자막 바 높이·잘림·컨트롤 겹침 측정(1,026표본).
+- `caption_probe.py` → `caption/caption_measure_rev8.json` — 15장 나레이션을 문장 단위로 넣어 3개 폭에서 자막 바 높이·잘림·컨트롤 겹침 측정(rev.9 재측정 1,029표본).
 - `pptx_probe.py` → `pptx/` — 시범 교안 PPTX 생성·검사.
 - `regression_pptx_probe.py` → `regression/pptx-probe-rev5.json` — 5개 교시 PPTX 재생성·검사·렌더(rev.5).
 - `make_manifest.py` → `MANIFEST.json`.
@@ -60,7 +60,7 @@ LibreOffice 26.2 + Noto Sans CJK KR 매핑으로 PDF 변환 후 110dpi로 뽑은
 ## caption/
 - `diagram_label_{pc|mobile}_s{04|07|12}.png` 6장 — 사진이 들어간 4·7·12장의 이미지 영역 캡처(rev.8 갱신)
 - `diagram_caption_measure.json` — 그 장들의 캡션 문구·높이·잘림 측정값(rev.8 갱신, 캡션 높이 34px 두 줄, 잘림 0)
-- `caption_measure_rev8.json` — 자막 바 문장 단위 1,026표본(1440·390·320). 잘림 0, 컨트롤 겹침 0, 줄 수 제한 없음, 가장 긴 문장 110자에서 자막 높이 111px·320px 본문 최소 279px
+- `caption_measure_rev8.json` — 자막 바 문장 단위 1,029표본(1440·390·320, rev.9 재측정 — 파일 이름은 rev.8 그대로). 잘림 0, 컨트롤 겹침 0, 줄 수 제한 없음, 가장 긴 문장 110자에서 자막 높이 111px·320px 본문 최소 279px
 - `{pc|mobile|se320}_longest_caption.png` 3장 — 가장 긴 문장을 띄운 화면(자막 바 포함)
 - `caption_measure.json` — rev.2의 자막 120표본(2뷰포트×15장×4시점). **현재 대본 기준이 아니므로 이력으로만** 둡니다.
 - `se320_before_clamp.png` / `se320_after.png`, `mobile_long_before_clamp.png` / `mobile_long_after.png` — rev.2에 자막 2줄 클램프를 없앤 전후 기록. 현재 CSS는 `-webkit-line-clamp: none`입니다.
