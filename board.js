@@ -200,9 +200,12 @@ const HB = (function () {
       renderListError('인증 라이브러리를 불러오지 못했습니다. 새로고침해 주세요.');
       return;
     }
-    sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
-      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' }
-    });
+    /* 3단계: 인증 클라이언트는 js/auth.js(HSEAuth)가 페이지당 하나만 만든다.
+       게시판도 같은 클라이언트를 써서 토큰 갱신이 서로 엇갈리지 않게 한다. */
+    sb = (window.HSEAuth && typeof HSEAuth.client === 'function' && HSEAuth.client())
+      || window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
+        auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' }
+      });
 
     paintCats();
     bindUi();
@@ -247,6 +250,11 @@ const HB = (function () {
 
   function cleanAuthHash() {
     hasAuthHash = false;
+    /* 3단계: 카카오·매직링크로 돌아왔으면 '떠나기 전 화면'으로 되돌린다.
+       (예전에는 무조건 #board 로 보냈다) 공통 모듈이 처리했으면 여기서 끝낸다. */
+    if (window.HSEAuth && typeof HSEAuth.resumeReturn === 'function') {
+      try { if (HSEAuth.resumeReturn()) { renderAuthBar(); refreshWriteHints(); return; } } catch (e) {}
+    }
     let back = '#board';
     try {
       const saved = sessionStorage.getItem('hsehub.afterLogin');
@@ -856,149 +864,27 @@ const HB = (function () {
     }
   }
 
-  /* ---------------- auth modal ---------------- */
-  function openAuth(mode) {
-    const m = $('authModal');
-    if (!m) return;
-    m.classList.remove('hidden');
-    m.classList.add('flex');
-    document.body.style.overflow = 'hidden';
-    const msg = $('authMsg');
-    if (msg) { msg.textContent = ''; msg.className = 'hidden'; }
-    const p = $('authPass');
-    if (p) p.value = '';
-    const e = $('authEmail');
-    if (e && !e.value && state.session && state.session.user) e.value = state.session.user.email || '';
-    setAuthTab(mode || 'login');
-  }
-  function closeAuth() {
-    const m = $('authModal');
-    if (!m) return;
-    m.classList.add('hidden');
-    m.classList.remove('flex');
-    if (!$('boardDetailModal') || $('boardDetailModal').classList.contains('hidden')) document.body.style.overflow = '';
-  }
-  function setAuthTab(t) {
-    const login = t !== 'signup';
-    $('authTabLogin').className = login
-      ? 'flex-1 px-3 py-2 rounded-lg text-xs font-bold bg-navy-900 text-white transition'
-      : 'flex-1 px-3 py-2 rounded-lg text-xs font-semibold text-slate-500 hover:bg-slate-100 transition';
-    $('authTabSignup').className = !login
-      ? 'flex-1 px-3 py-2 rounded-lg text-xs font-bold bg-navy-900 text-white transition'
-      : 'flex-1 px-3 py-2 rounded-lg text-xs font-semibold text-slate-500 hover:bg-slate-100 transition';
-    $('authMode').value = login ? 'login' : 'signup';
-    /* 로그인은 기존 비밀번호, 회원가입은 새 비밀번호로 브라우저에 알려 준다. */
-    const pw = $('authPass');
-    if (pw) pw.setAttribute('autocomplete', login ? 'current-password' : 'new-password');
-    const btn = $('authSubmit');
-    if (btn) btn.textContent = login ? '로그인' : '회원가입';
-  }
-  function authMsg(text, type) {
-    const el = $('authMsg');
-    if (!el) return;
-    el.textContent = text;
-    el.className = 'mt-3 text-[11px] leading-relaxed rounded-lg px-3 py-2 ' +
-      (type === 'error' ? 'bg-rose-50 text-rose-700 border border-rose-200'
-        : type === 'ok' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-          : 'bg-amber-50 text-amber-800 border border-amber-200');
-  }
-
-  async function submitAuth() {
-    const email = ($('authEmail').value || '').trim();
-    const pass = ($('authPass').value || '');
-    const mode = $('authMode').value;
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return authMsg('올바른 이메일 주소를 입력해 주세요.', 'error');
-    if (pass.length < 6) return authMsg('비밀번호는 6자 이상이어야 합니다.', 'error');
-    setBusy(true);
-    try {
-      if (mode === 'signup') {
-        const { data, error } = await sb.auth.signUp({ email, password: pass, options: { emailRedirectTo: location.origin + '/' } });
-        if (error) return authMsg(errMsg(error, '회원가입에 실패했습니다.'), 'error');
-        if (data && data.session) {
-          authMsg('가입과 로그인이 완료되었습니다.', 'ok');
-          setTimeout(closeAuth, 700);
-        } else {
-          authMsg('가입 확인 메일을 보냈습니다. 메일의 링크를 눌러 인증한 뒤 로그인해 주세요.', 'ok');
-        }
-      } else {
-        const { error } = await sb.auth.signInWithPassword({ email, password: pass });
-        if (error) {
-          const m = /Email not confirmed/i.test(error.message || '')
-            ? '이메일 인증이 아직 완료되지 않았습니다. 가입 확인 메일의 링크를 눌러 주세요.'
-            : /Invalid login credentials/i.test(error.message || '')
-              ? '이메일 또는 비밀번호가 올바르지 않습니다. 계정이 없다면 회원가입해 주세요.'
-              : errMsg(error, '로그인에 실패했습니다.');
-          return authMsg(m, 'error');
-        }
-        authMsg('로그인되었습니다.', 'ok');
-        setTimeout(() => { closeAuth(); refreshWriteHints(); }, 500);
-      }
-    } finally { setBusy(false); }
-  }
-
-  async function sendMagicLink() {
-    const email = ($('authEmail').value || '').trim();
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return authMsg('올바른 이메일 주소를 입력해 주세요.', 'error');
-    setBusy(true);
-    try {
-      const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin + '/', shouldCreateUser: true } });
-      if (error) {
-        const m = /rate|too many|429/i.test(error.message || '')
-          ? '메일 발송 한도를 초과했습니다. 잠시 후 다시 시도하거나 이메일+비밀번호로 로그인해 주세요.'
-          : errMsg(error, '매직링크 발송에 실패했습니다.');
-        return authMsg(m, 'error');
-      }
-      authMsg('로그인 링크를 메일로 보냈습니다. 메일의 링크를 누르면 바로 로그인됩니다. (스팸함도 확인해 주세요)', 'ok');
-    } finally { setBusy(false); }
-  }
-
-  /* Supabase 내장 Kakao 프로바이더는 인가 요청에 account_email을 항상 붙여 KOE205가 난다.
-     카카오 앱에 이메일 동의항목 권한이 없어(비즈앱 전환 필요) Supabase Custom OIDC 프로바이더(custom:kakao)로
-     openid·profile_nickname·profile_image만 요청한다. */
-  const KAKAO_PROVIDER = 'custom:kakao';
-
-  async function kakaoLogin() {
-    if (!sb) { toast('인증 라이브러리를 불러오지 못했습니다. 새로고침해 주세요.', 'error'); return; }
-    // 돌아올 화면을 기억한다. Supabase는 redirectTo 뒤에 #access_token=…을 붙이므로
-    // 해시 라우팅(#board)을 redirectTo에 넣으면 토큰 파싱이 깨진다. 루트로 돌아온 뒤 복원한다.
-    try { sessionStorage.setItem('hsehub.afterLogin', location.hash || '#board'); } catch (e) {}
-    setBusy(true);
-    try {
-      const { error } = await sb.auth.signInWithOAuth({
-        provider: KAKAO_PROVIDER,
-        options: { redirectTo: window.location.origin + '/' }
-      });
-      if (error) {
-        const m = errMsg(error, '카카오 로그인을 시작하지 못했습니다.');
-        authMsg(m, 'error');
-        toast('카카오 로그인 실패: ' + m, 'error');
-        setBusy(false);
-      }
-    } catch (e) {
-      setBusy(false);
-      toast('카카오 로그인 중 오류가 발생했습니다: ' + ((e && e.message) || e), 'error');
-    }
-  }
-
+  /* ---------------- auth (3단계: 공통 모듈 위임) ----------------
+     예전에는 이 안에 로그인 모달·카카오·매직링크가 모두 있었다. 그래서 로그인하면
+     무조건 게시판으로 튕겼다. 지금은 js/auth.js(HSEAuth)가 전 페이지 공통으로 맡고,
+     게시판의 기존 호출(HB.openAuth 등)은 그대로 동작하도록 얇게 연결만 한다. */
+  function Auth() { return window.HSEAuth || null; }
+  function openAuth(mode) { const a = Auth(); if (a) return a.open(mode || 'login'); }
+  function closeAuth() { const a = Auth(); if (a) return a.close(); }
+  function setAuthTab(t) { const a = Auth(); if (a) return a.setTab(t); }
+  function submitAuth() { const a = Auth(); if (a) return a.submit(); }
+  function sendMagicLink() { const a = Auth(); if (a) return a.magic(); }
+  async function kakaoLogin() { const a = Auth(); if (a) return a.kakao(); }
   async function logout() {
-    await sb.auth.signOut();
-    state.session = null;
-    state.role = null;
-    state.roleUser = null;
-    state.roleReady = true;
-    state.roleLoading = false;
-    state.isAdmin = false;
-    state.isSuper = false;
-    rerenderAuthUi();
-    dispatchRole();
-    toast('로그아웃했습니다.');
+    const a = Auth();
+    if (a) return a.logout();
+    if (sb) await sb.auth.signOut();
+    state.session = null; state.role = null; state.roleUser = null; state.roleReady = true;
+    state.isAdmin = false; state.isSuper = false;
+    rerenderAuthUi(); dispatchRole();
   }
-
-  function setBusy(b) {
-    state.busy = b;
-    const btn = $('authSubmit');
-    if (btn) btn.disabled = b;
-  }
+  function authMsg() { /* 공통 모듈이 메시지를 그린다 */ }
+  function setBusy() { /* 공통 모듈이 버튼 상태를 맡는다 */ }
 
   /* ---------------- write modal ---------------- */
   function openWrite(cat, post) {
@@ -1411,6 +1297,7 @@ const HB = (function () {
     },
     session: () => state.session,
     sessionReady: () => state.sessionReady,
+    client: () => sb,
     accessToken: () => (state.session && state.session.access_token) || null
   };
 })();
