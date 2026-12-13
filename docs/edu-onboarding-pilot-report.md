@@ -279,6 +279,8 @@ rev.4에서 rev.7까지 여러 번 바뀌면서 이 보고서에 **이전 리비
 | **rev.8 코드·데이터** | **`8b13d16`** | 작성자 `HSE-Hub 교육팀`, 4장 표지 문구(별표 6·7), `ASSET_V` r8·`common.json` 버전 쿼리, 표지·작성자 감사 스크립트 |
 | rev.8 증거·문서 | `73b7d13` | 웹·PPTX 렌더 재생성, `signs/` 신규, `author-grep.json`·`sign-audit.json`, 증거 192개, `MANIFEST.json` |
 | rev.8 보고서 정정 | `815036f` | grep 감사 문서 5종 표기 정정 |
+| rev.8 후속 정정 | `8dea714` | rebase 증거의 옛 작성자 표기 제거 — 화면 8장 재캡처·PPTX 재생성 |
+| rev.8 후속 정정 | `b841140` | 작성자 감사 스크립트 패턴 비평문화(base64 상수) |
 
 - rev.1~rev.7.1 커밋 해시는 이력입니다. 현재 산출물의 코드·데이터는 `8b13d16`(rev.8)이며, rebase 전 계보의 해시는 백업 브랜치 `backup/pr9-pre-rebase-e5ce2c8`에 있습니다.
 
