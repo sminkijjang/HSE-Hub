@@ -5,7 +5,7 @@
 - **현재 산출물**: 제1교시 15장(+표지·교시구분 = PPTX 17장). 4·7·12장에 **사실적 AI 생성 사진 3장**(16:9 WebP) 적용, 캡션 `(교육용 이미지 · AI 생성)` 3/3. **작성자 표기는 `HSE-Hub 교육팀`**.
 - 커밋: rev.8 코드·데이터(작성자 익명화·4장 표지 문구)와 이 문서·증거의 해시는 §9.2에 있습니다.
 - 기준: **`origin/main` `cce2279`**(PR #8 디자인 1단계 병합본) 위 rebase 상태(2026-12-13 rebase)
-- 검증 증거: `docs/qa-evidence-onboarding-2026-12-13/` — **파일 192개 / 33,268,738 bytes(31.7MB)**, 목록·해시는 `MANIFEST.json`(`MANIFEST.json` 자신 제외)
+- 검증 증거: `docs/qa-evidence-onboarding-2026-12-13/` — **파일 192개 / 33,268,687 bytes(31.7MB)**, 목록·해시는 `MANIFEST.json`(`MANIFEST.json` 자신 제외)
 
 > **rev.8(2026-12-13) 변경 두 가지**
 > 1. **작성자 개인정보 제거** — 교안 웹·PPTX·생성 스크립트·문서에서 실명·회사명·직함을 지우고 작성자를 `HSE-Hub 교육팀`으로 바꿨습니다. 잔여 0건 검사는 §3과 `audit/author-grep.json`에 있습니다.
@@ -253,7 +253,7 @@ rev.4에서 rev.7까지 여러 번 바뀌면서 이 보고서에 **이전 리비
 | `regression` | 92 | 웹 회귀 캡처 67 + PPTX 회귀 렌더 20 + JSON 2 + summary 3 |
 | `signs` | 13 | 표지 확대 캡처 4 + 표지 수정 전후(4장·메타) 8 + `sign_crops.json` — rev.8 신규 |
 | `web` | 33 | 15장×2뷰포트 30 + 퀴즈 합격 2 + `summary.json` |
-| **합계** | **192** | **33,268,738 bytes (31.7MB)** |
+| **합계** | **192** | **33,268,687 bytes (31.7MB)** |
 
 - 위 수치는 `MANIFEST.json`의 `file_count`·`total_bytes`·`counts_by_dir`와 같습니다(`MANIFEST.json` 자신은 목록 제외).
 - `MANIFEST.json`의 192개 항목을 다시 읽어 바이트·SHA-256을 재계산한 결과 **불일치 0 · 누락 0 · 목록 밖 0**이었습니다.

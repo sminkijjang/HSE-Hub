@@ -4,7 +4,7 @@
  "root": "docs/qa-evidence-onboarding-2026-12-13",
  "note": "MANIFEST.json 자신은 목록에서 제외 — file_count는 그 밖의 증거 파일 수",
  "file_count": 192,
- "total_bytes": 33268738,
+ "total_bytes": 33268687,
  "counts_by_dir": {
   "(root)": 1,
   "audit": 13,
@@ -30,8 +30,8 @@
   },
   {
    "path": "audit/author-grep.json",
-   "bytes": 1433,
-   "sha256": "24e0696d75102896ee99a178bf97620c2f274703c6a196aa654e892145a1830d"
+   "bytes": 1382,
+   "sha256": "fea7e8d83ea40e12e90188a338a0a66c724c9d3f89410b5d2d072a7b0ceecd85"
   },
   {
    "path": "audit/caption_probe.py",
