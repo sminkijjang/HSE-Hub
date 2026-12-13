@@ -262,12 +262,13 @@ with sync_playwright() as p:
     pg.wait_for_timeout(1200)
     pg.goto(f'{BASE}/edu.html', wait_until='domcontentloaded', timeout=60000)
     pg.wait_for_timeout(1500)
-    if pg.locator('.hb-back-btn').count() != 1:
+    # Step 9 부터는 정적 .hb-back-btn 대신 플로팅 #hbBackBar/#hbBackBtn 을 쓴다
+    if pg.locator('#hbBackBar').count() != 1:
         bad('edu.html: 뒤로 버튼이 없거나 여러 개')
     else:
         ok('edu.html: 하위 페이지 ← 뒤로 1개')
     # 하위 페이지에서도 넘침 확인 (index 는 이미 했지만 상단 여백 확인)
-    pg.click('.hb-back-btn')
+    pg.click('#hbBackBtn')
     pg.wait_for_timeout(1200)
     if 'index.html' not in pg.url:
         bad(f'edu.html: 뒤로 클릭 후 주소 {pg.url}')
