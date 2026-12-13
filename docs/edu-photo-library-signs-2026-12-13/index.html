@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>사진 라이브러리 7장 법정 도안 수정 — 검토용 미리보기 (미적용)</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:#0b1018; color:#e8eef7; font-family:"Noto Sans KR",system-ui,-apple-system,"Malgun Gothic",sans-serif; line-height:1.6; }
+  header { padding:28px 20px 18px; border-bottom:1px solid #1e2a3a; background:linear-gradient(180deg,#101a26,#0b1018); }
+  .wrap { max-width:1180px; margin:0 auto; padding:0 20px 60px; }
+  h1 { font-size:22px; margin:0 0 6px; }
+  .sub { color:#93a4bb; font-size:14px; }
+  .warn { margin:18px 0 6px; padding:12px 14px; border-radius:10px; background:#3a1f14; border:1px solid #a3482a; color:#ffd9c8; font-size:14px; }
+  .warn b { color:#ffb08a; }
+  table { width:100%; border-collapse:collapse; margin:18px 0 8px; font-size:13.5px; }
+  th, td { border-bottom:1px solid #1e2a3a; padding:9px 8px; vertical-align:top; text-align:left; }
+  th { color:#9fb3cc; font-weight:600; background:#0f1723; }
+  td.n { color:#7dd3fc; font-variant-numeric:tabular-nums; width:44px; }
+  .card { margin:26px 0; padding:18px; border:1px solid #1e2a3a; border-radius:14px; background:#0e1622; }
+  .card h3 { margin:0 0 4px; font-size:17px; }
+  .card h3 .num { display:inline-block; min-width:34px; color:#7dd3fc; }
+  .basis { color:#9fb3cc; font-size:13px; margin:2px 0 12px; }
+  .pair { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  @media (max-width:820px) { .pair { grid-template-columns:1fr; } }
+  figure { margin:0; }
+  figure img { width:100%; border-radius:8px; display:block; border:1px solid #24344a; }
+  figcaption { font-size:12.5px; color:#a9bad0; margin-top:6px; }
+  .legalrow { display:flex; gap:10px; flex-wrap:wrap; margin:12px 0 4px; }
+  figure.legal { width:74px; text-align:center; }
+  figure.legal img { background:#fff; padding:2px; }
+  figure.legal figcaption { font-size:11px; color:#7dd3fc; }
+  .note { font-size:13.5px; color:#c7d4e5; background:#0a1220; border-left:3px solid #2b4a6b; padding:10px 12px; border-radius:0 8px 8px 0; }
+  .dl { font-size:13px; }
+  .dl a, a { color:#7dd3fc; text-decoration:none; }
+  .dl a:hover { text-decoration:underline; }
+  h2 { font-size:18px; margin:34px 0 8px; padding-bottom:6px; border-bottom:1px solid #1e2a3a; }
+  .labelview { display:grid; grid-template-columns:1fr 1fr; gap:14px; align-items:start; }
+  @media (max-width:820px) { .labelview { grid-template-columns:1fr; } }
+  code { background:#152233; padding:1px 5px; border-radius:4px; font-size:12.5px; }
+  ul { padding-left:18px; }
+  .small { font-size:12.5px; color:#8fa2ba; }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap" style="padding-bottom:0">
+    <h1>🖼️ 사진 라이브러리 7장 — 법정 도안 수정 (검토용 미리보기)</h1>
+    <div class="sub">2026-12-13 · 브랜치 <code>feat/edu-photo-library-signs-preview</code> · 대상 <code>deliverables/2026-12-13-edu-photo-library/</code> 사본</div>
+    <div class="warn">
+      <b>미적용 상태입니다.</b> <code>main</code>의 <code>assets/edu/</code>와 <code>data/edu/*.json</code>은 이 브랜치에서 <b>한 파일도 바꾸지 않았습니다</b>
+      (이 브랜치는 <code>docs/</code> 아래 검토용 자료만 추가). 실제 적용·병합·배포는 승인 후에 진행합니다.
+    </div>
+  </div>
+</header>
+<div class="wrap">
+
+<h2>1. 무엇을 바꿨나</h2>
+<table>
+  <thead><tr><th>No</th><th>상황</th><th>수정 전 (법정 도안 아님 / 미비)</th><th>수정 후 (별표 6 도안 + §38② 문자)</th></tr></thead>
+  <tbody>
+<tr><td class='n'>02</td><td>보호구 4종 점검</td><td>남색 사각 문자판 ‘보호구’ (별표 6에 없는 자율 문자판)</td><td>별표 6 지시표지 <b>301 보안경 · 305 안전모 · 307 안전화 · 308 안전장갑</b> 4종</td></tr>
+<tr><td class='n'>03</td><td>비상정지·LOTO</td><td>황색 ‘기동금지’ 문자판 + 흑황 사선 테두리 (법정 도안 아님)</td><td>별표 6 <b>104 사용금지</b>(흰 바탕·빨간 원·빨간 사선·검은 손) + 보조문자 ‘기동금지·잠금·표지 후 작업’</td></tr>
+<tr><td class='n'>04</td><td>지게차·보행자 분리</td><td>흰 바탕 + <b>청색</b> 이중 테두리 ‘보행자 통로’</td><td><b>녹색</b> 통행표지(별표 8 용도색) + 보행자 픽토그램 + 보조문자 ‘보행자 통로’</td></tr>
+<tr><td class='n'>05</td><td>화학물질·GHS</td><td>‘위험’ + GHS 마름모 4종 — 경고표시 6요소 중 2요소만</td><td><b>6요소를 모두 갖춘 경고표지</b>: 제품명 · 그림문자(GHS02·GHS07) · 신호어 ‘위험’ · 유해·위험문구 3 · 예방조치문구 3 · 공급자 정보</td></tr>
+<tr><td class='n'>06</td><td>전기·화재</td><td>황색 사각판 + <b>적색 글자</b> ‘고압위험’</td><td>별표 6 <b>207 고압전기 경고</b>(노란 삼각형·검은 번개) + 보조문자 ‘고압전기·감전주의’</td></tr>
+<tr><td class='n'>07</td><td>밀폐공간</td><td>황색 사각판 + 검은 글자 ‘밀폐공간’ (법정 도안 아님)</td><td>별표 6 <b>215 위험장소 경고</b>(노란 삼각형·검은 느낌표) + 보조문자 ‘밀폐공간·출입 전 가스측정’</td></tr>
+<tr><td class='n'>09</td><td>대피·응급조치</td><td>세안기 인물 그림 · ‘비상샤워’ 자율 표지 · ‘집결지’ 흰 글자 · 구급함 적십자</td><td><b>404 세안장치</b>(눈·물방울·십자) · <b>402 응급구호</b>(녹색 바탕·흰 십자) · 비상구·집결지 글자는 §38② 문자판(흰 바탕·검은 고딕)</td></tr>
+  </tbody>
+</table>
+<p class="small">기준: 「산업안전보건법 시행규칙」 [별표 6] 안전보건표지의 종류와 형태(제38조제1항 관련), [별표 7] 용도·설치장소·형태 및 색채, [별표 8] 색도기준, §38②(보조문자는 흰 바탕·검은색 한글고딕), §40③(그림 크기 30% 이상).
+도안 이미지는 국가법령정보센터의 [별표 6] PDF에서 추출한 원문 도안을 색·형태만 정리해 합성했습니다.</p>
+
+<h2>2. 장별 전/후</h2>
+
+  <section class="card" id="p02">
+    <h3><span class="num">02</span> 보호구 4종 점검</h3>
+    <p class="basis">근거: 별표 7 지시표지: 파랑 바탕·흰 그림 / 별표 6 301·305·307·308</p>
+    <div class="pair">
+      <figure><img src="before/02-ppe-check.jpg" alt="수정 전"><figcaption>수정 전 — 남색 사각 문자판 ‘보호구’ (별표 6에 없는 자율 문자판)</figcaption></figure>
+      <figure><img src="after/02-ppe-check.png" alt="수정 후"><figcaption>수정 후 — 별표 6 지시표지 <b>301 보안경 · 305 안전모 · 307 안전화 · 308 안전장갑</b> 4종</figcaption></figure>
+    </div>
+    <div class="legalrow"><figure class='legal'><img src='legal/301.png' alt='별표 6 301'><figcaption>301</figcaption></figure> <figure class='legal'><img src='legal/305.png' alt='별표 6 305'><figcaption>305</figcaption></figure> <figure class='legal'><img src='legal/307.png' alt='별표 6 307'><figcaption>307</figcaption></figure> <figure class='legal'><img src='legal/308.png' alt='별표 6 308'><figcaption>308</figcaption></figure></div>
+    <p class="note">브리프에는 ‘304 보안경’으로 적혀 있었으나 별표 6의 304는 <b>보안면(얼굴가리개)</b>이고 보안경은 <b>301</b>입니다. 사진 속 보호구(안경·안전모·안전화·장갑)에 맞춰 301·305·307·308로 적용했습니다.</p>
+    <p class="dl"><a href="compare/02-ppe-check-compare.jpg">전/후 비교 시트(원본 크기) 열기</a> · <a href="after/02-ppe-check.png">수정본 PNG 열기</a></p>
+  </section>
+  <section class="card" id="p03">
+    <h3><span class="num">03</span> 비상정지·LOTO</h3>
+    <p class="basis">근거: 별표 6 104 / §38② 보조문자(흰 바탕·검은색 한글고딕)</p>
+    <div class="pair">
+      <figure><img src="before/03-loto-estop.jpg" alt="수정 전"><figcaption>수정 전 — 황색 ‘기동금지’ 문자판 + 흑황 사선 테두리 (법정 도안 아님)</figcaption></figure>
+      <figure><img src="after/03-loto-estop.png" alt="수정 후"><figcaption>수정 후 — 별표 6 <b>104 사용금지</b>(흰 바탕·빨간 원·빨간 사선·검은 손) + 보조문자 ‘기동금지·잠금·표지 후 작업’</figcaption></figure>
+    </div>
+    <div class="legalrow"><figure class='legal'><img src='legal/104.png' alt='별표 6 104'><figcaption>104</figcaption></figure></div>
+    <p class="note">비상정지 버튼(빨간 조작부 + 황색 베이스, ISO 13850 관행)과 ‘점검중’ 꼬리표는 그대로 두었습니다.</p>
+    <p class="dl"><a href="compare/03-loto-estop-compare.jpg">전/후 비교 시트(원본 크기) 열기</a> · <a href="after/03-loto-estop.png">수정본 PNG 열기</a></p>
+  </section>
+  <section class="card" id="p04">
+    <h3><span class="num">04</span> 지게차·보행자 분리</h3>
+    <p class="basis">근거: 별표 8 색도기준: 사람·차량 통행표지 용도색 = 녹색(2.5G 4/10) / §38②</p>
+    <div class="pair">
+      <figure><img src="before/04-forklift-aisle.jpg" alt="수정 전"><figcaption>수정 전 — 흰 바탕 + <b>청색</b> 이중 테두리 ‘보행자 통로’</figcaption></figure>
+      <figure><img src="after/04-forklift-aisle.png" alt="수정 후"><figcaption>수정 후 — <b>녹색</b> 통행표지(별표 8 용도색) + 보행자 픽토그램 + 보조문자 ‘보행자 통로’</figcaption></figure>
+    </div>
+    <div class="legalrow"></div>
+    <p class="note">별표 6에는 ‘보행자 통로’ 표지 도형이 없어 <b>자율 표지</b>로 두되, 색을 용도색(녹색)으로 바꾸고 글자를 §38②(흰 바탕·검은 고딕)로 맞췄습니다. 보행자 그림은 ISO 7010 계열 관행 도형입니다.</p>
+    <p class="dl"><a href="compare/04-forklift-aisle-compare.jpg">전/후 비교 시트(원본 크기) 열기</a> · <a href="after/04-forklift-aisle.png">수정본 PNG 열기</a></p>
+  </section>
+  <section class="card" id="p05">
+    <h3><span class="num">05</span> 화학물질·GHS</h3>
+    <p class="basis">근거: 화학물질의 분류·표시 및 MSDS에 관한 고시(경고표지 기재사항) / GHS 그림문자</p>
+    <div class="pair">
+      <figure><img src="before/05-chemical-ghs.jpg" alt="수정 전"><figcaption>수정 전 — ‘위험’ + GHS 마름모 4종 — 경고표시 6요소 중 2요소만</figcaption></figure>
+      <figure><img src="after/05-chemical-ghs.png" alt="수정 후"><figcaption>수정 후 — <b>6요소를 모두 갖춘 경고표지</b>: 제품명 · 그림문자(GHS02·GHS07) · 신호어 ‘위험’ · 유해·위험문구 3 · 예방조치문구 3 · 공급자 정보</figcaption></figure>
+    </div>
+    <div class="legalrow"></div>
+    <p class="note">물질을 <b>이소프로필 알코올(IPA)</b>로 특정해 그림문자를 분류에 맞는 <b>2종(GHS02 인화성·GHS07 자극성)</b>으로 정리했습니다(기존 4종은 물질과 무관한 조합). 공급자 정보는 실명 대신 <b>㈜○○케미칼·○○시 ○○로 12·000-0000-0000</b> 자리표시자를 썼습니다. 라벨 문자는 확대 도안(<code>05-ghs-label-design.png</code>)으로 따로 확인할 수 있습니다.</p>
+    <p class="dl"><a href="compare/05-chemical-ghs-compare.jpg">전/후 비교 시트(원본 크기) 열기</a> · <a href="after/05-chemical-ghs.png">수정본 PNG 열기</a></p>
+  </section>
+  <section class="card" id="p06">
+    <h3><span class="num">06</span> 전기·화재</h3>
+    <p class="basis">근거: 별표 6 207 / 별표 7 경고표지: 노랑 바탕·검정 그림 / §38②</p>
+    <div class="pair">
+      <figure><img src="before/06-electric-fire.jpg" alt="수정 전"><figcaption>수정 전 — 황색 사각판 + <b>적색 글자</b> ‘고압위험’</figcaption></figure>
+      <figure><img src="after/06-electric-fire.png" alt="수정 후"><figcaption>수정 후 — 별표 6 <b>207 고압전기 경고</b>(노란 삼각형·검은 번개) + 보조문자 ‘고압전기·감전주의’</figcaption></figure>
+    </div>
+    <div class="legalrow"><figure class='legal'><img src='legal/207.png' alt='별표 6 207'><figcaption>207</figcaption></figure></div>
+    <p class="note">적색 글자/황색 바탕은 별표 8의 ‘빨강·노랑에 대한 보조색은 검정’과 어긋나므로, 글자는 흰 바탕·검은 고딕 보조문자로 옮겼습니다.</p>
+    <p class="dl"><a href="compare/06-electric-fire-compare.jpg">전/후 비교 시트(원본 크기) 열기</a> · <a href="after/06-electric-fire.png">수정본 PNG 열기</a></p>
+  </section>
+  <section class="card" id="p07">
+    <h3><span class="num">07</span> 밀폐공간</h3>
+    <p class="basis">근거: 별표 6 215 / §38②</p>
+    <div class="pair">
+      <figure><img src="before/07-confined-space.jpg" alt="수정 전"><figcaption>수정 전 — 황색 사각판 + 검은 글자 ‘밀폐공간’ (법정 도안 아님)</figcaption></figure>
+      <figure><img src="after/07-confined-space.png" alt="수정 후"><figcaption>수정 후 — 별표 6 <b>215 위험장소 경고</b>(노란 삼각형·검은 느낌표) + 보조문자 ‘밀폐공간·출입 전 가스측정’</figcaption></figure>
+    </div>
+    <div class="legalrow"><figure class='legal'><img src='legal/215.png' alt='별표 6 215'><figcaption>215</figcaption></figure></div>
+    <p class="note">설치 위치(맨홀 입구)는 그대로 두고 표지 형식만 법정 도안으로 바꿨습니다.</p>
+    <p class="dl"><a href="compare/07-confined-space-compare.jpg">전/후 비교 시트(원본 크기) 열기</a> · <a href="after/07-confined-space.png">수정본 PNG 열기</a></p>
+  </section>
+  <section class="card" id="p09">
+    <h3><span class="num">09</span> 대피·응급조치</h3>
+    <p class="basis">근거: 별표 6 404·402, 비고(406·407·408은 ISO 7010 E001/E002 대체 허용) / §38②</p>
+    <div class="pair">
+      <figure><img src="before/09-evacuation-firstaid.jpg" alt="수정 전"><figcaption>수정 전 — 세안기 인물 그림 · ‘비상샤워’ 자율 표지 · ‘집결지’ 흰 글자 · 구급함 적십자</figcaption></figure>
+      <figure><img src="after/09-evacuation-firstaid.png" alt="수정 후"><figcaption>수정 후 — <b>404 세안장치</b>(눈·물방울·십자) · <b>402 응급구호</b>(녹색 바탕·흰 십자) · 비상구·집결지 글자는 §38② 문자판(흰 바탕·검은 고딕)</figcaption></figure>
+    </div>
+    <div class="legalrow"><figure class='legal'><img src='legal/404.png' alt='별표 6 404'><figcaption>404</figcaption></figure> <figure class='legal'><img src='legal/402.png' alt='별표 6 402'><figcaption>402</figcaption></figure></div>
+    <p class="note">비상구 유도등의 픽토그램(문+화살표)은 별표 6 비고가 허용하는 ISO 7010 E002 계열이라 그대로 두고 <b>글자만</b> §38② 형식으로 바꿨습니다. 집결지 안내판은 별표 6에 도형이 없는 <b>자율 안내판</b>이므로 그림문자는 그대로, 글자만 §38②로 맞췄습니다.</p>
+    <p class="dl"><a href="compare/09-evacuation-firstaid-compare.jpg">전/후 비교 시트(원본 크기) 열기</a> · <a href="after/09-evacuation-firstaid.png">수정본 PNG 열기</a></p>
+  </section>
+
+<h2>3. GHS 경고표지 6요소 도안 (확대)</h2>
+<div class="labelview">
+  <figure><img src="05-ghs-label-design.png" alt="GHS 경고표지 도안"><figcaption>경고표지 도안(확대). 사진 속 드럼에는 이 라벨을 원근에 맞춰 합성했습니다.</figcaption></figure>
+  <div>
+    <ul>
+      <li><b>제품명</b> 이소프로필 알코올 (IPA, 99.5% 공업용 세정제)</li>
+      <li><b>그림문자</b> GHS02(인화성) · GHS07(자극성) — 물질 분류에 맞는 2종</li>
+      <li><b>신호어</b> 위험</li>
+      <li><b>유해·위험문구</b> H225 고인화성 액체 및 증기 / H319 눈에 심한 자극을 일으킴 / H336 졸음 또는 현기증을 일으킬 수 있음</li>
+      <li><b>예방조치문구</b> P210 열·스파크·화염·고온 표면으로부터 멀리하시오 / P261 증기를 흡입하지 마시오 / P280 보호장갑·보호의·보안경을 착용하시오</li>
+      <li><b>공급자 정보</b> ㈜○○케미칼 · ○○시 ○○로 12 · ☎ 000-0000-0000 (자리표시자)</li>
+    </ul>
+    <p class="small">물질을 특정했기 때문에 H·P 코드와 그림문자가 서로 맞습니다. 실제 교육에서는 해당 물질 MSDS의 분류를 그대로 옮겨야 합니다.</p>
+  </div>
+</div>
+
+<h2>4. 만든 방식</h2>
+<ul>
+  <li>표지 영역을 지우고(주변 톤으로 채움) → 별표 6 도안을 원근에 맞춰 합성 → 장면 조명·흐림·그림자 보정.</li>
+  <li>글자가 필요한 곳은 §38②대로 <b>흰 바탕 + 검은색 한글고딕</b> 보조문자판으로 붙였습니다(도안 위에 글자를 얹지 않음).</li>
+  <li>AI 재생성은 한글 도안을 정확히 그리지 못해 쓰지 않았습니다(감사 보고서 5.2절 권장 방식).</li>
+  <li>손·팔에 가려진 드럼 라벨은 가림 영역을 마스크로 남겨, 손이 라벨 위에 있는 상태를 유지했습니다.</li>
+</ul>
+
+<h2>5. 승인 후 적용 절차 (아직 하지 않음)</h2>
+<ol>
+  <li><code>after/*.png</code> 7장을 <code>assets/edu/</code>에 복사(파일명 유지).</li>
+  <li><code>data/edu/*.json</code>의 해당 교시 <code>slides[3].board</code>에서 <code>image</code>·<code>caption</code>·<code>points</code>·<code>components</code>를 교체(관리표 4장 값).</li>
+  <li>390·768·1440px 화면과 PPTX를 다시 렌더해 사진 잘림·캡션 넘침 확인.</li>
+  <li>이전 사진은 삭제하지 않고 롤백 경로로 남김.</li>
+</ol>
+
+<h2>6. 파일</h2>
+<ul class="small">
+  <li><code>after/</code> 수정본 7장(1536×864 PNG) · <code>before/</code> 수정 전(참고용 JPEG)</li>
+  <li><code>compare/</code> 장별 전/후 비교 시트 · <code>legal/</code> 사용한 별표 6 도안 원문</li>
+  <li><code>05-ghs-label-design.png</code> GHS 경고표지 확대 도안</li>
+  <li>작업 원본·스크립트: 워크스페이스 <code>work/edu-photo-signs/</code> (합성 스크립트 <code>build_0*.py</code>, <code>signlib.py</code>)</li>
+</ul>
+
+</div>
+</body>
+</html>
