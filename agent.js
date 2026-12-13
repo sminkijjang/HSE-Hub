@@ -69,8 +69,8 @@ const HAI = (function () {
     bindEsc();
     document.body.insertAdjacentHTML('beforeend', `
 <div id="hseAgentRoot" class="print-hide">
-  <button id="hseAgentFab" type="button" onclick="HAI.toggle()" aria-label="HSE AI 어시스턴트 열기" aria-expanded="false" aria-controls="hseAgentPanel" class="hb-ai-fab">
-    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="4" y="7" width="16" height="12" rx="3.2" stroke="currentColor" stroke-width="1.8"/><path d="M12 7V4M9 12h.01M15 12h.01M9.5 15.5h5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><circle cx="12" cy="3" r="1.2" fill="currentColor"/></svg>
+  <button id="hseAgentFab" type="button" onclick="HAI.toggle()" aria-label="HSE AI 열기 — AI에게 묻기, 통합 검색, 법령 찾기" aria-expanded="false" aria-controls="hseAgentPanel" class="hb-ai-fab">
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3l1.7 4.6L18.3 9.3l-4.6 1.7L12 15.6l-1.7-4.6L5.7 9.3l4.6-1.7L12 3z" fill="currentColor"/><path d="M18.4 14.4l.9 2.4 2.4.9-2.4.9-.9 2.4-.9-2.4-2.4-.9 2.4-.9.9-2.4z" fill="currentColor" opacity=".85"/></svg>
     <span class="hb-ai-fab-txt">HSE AI</span>
   </button>
 
