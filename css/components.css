@@ -1012,3 +1012,109 @@ body.hb-ai-open #scrollTopBtn { opacity: 0 !important; pointer-events: none !imp
 @media (min-width: 1280px) {
   .hb-ai-panel { width: 440px; }
 }
+
+/* ============================================================
+   10. 2단계 — 하위 페이지(edu·risk·jsa) 컴포넌트 통일
+   ------------------------------------------------------------
+   · 각 페이지의 고유 클래스 이름과 동작은 그대로 두고
+     색·모서리·높이·그림자·포커스만 공통 토큰으로 맞춘다(기능 100% 보존).
+   · body[data-hb-page] 로 범위를 좁혀 첫 화면(index) 스타일은 건드리지 않는다.
+   ============================================================ */
+body[data-hb-page] main :where(.card) {
+  background: var(--hb-surface);
+  border: 1px solid var(--hb-line);
+  border-radius: var(--hb-r-lg);
+  box-shadow: var(--hb-shadow-sm);
+}
+body[data-hb-page] main :where(.chip) {
+  border-radius: var(--hb-r-pill);
+  font-weight: 800;
+  letter-spacing: 0;
+}
+body[data-hb-page] main :where(.fld) {
+  min-height: 40px;
+  border: 1px solid var(--hb-line);
+  border-radius: var(--hb-r-sm);
+  color: var(--hb-ink);
+  background: var(--hb-surface);
+}
+body[data-hb-page] main :where(.fld):focus {
+  border-color: var(--hb-accent);
+  box-shadow: var(--hb-focus-ring);
+  outline: none;
+}
+body[data-hb-page] main :where(.btn, .btn-line, .btn-dark, .btn-amber, .btn-ghost) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding-inline: 14px;
+  border-radius: var(--hb-r-md);
+  font-weight: 800;
+  line-height: 1.2;
+  transition: filter .15s ease, background .15s ease, border-color .15s ease, transform .1s ease;
+}
+body[data-hb-page] main :where(.btn, .btn-line, .btn-dark, .btn-amber, .btn-ghost):active { transform: scale(.985); }
+body[data-hb-page] main :where(.btn, .btn-line, .btn-dark, .btn-amber):disabled { opacity: .55; cursor: not-allowed; }
+body[data-hb-page] main :where(.opt) {
+  border-radius: var(--hb-r-md);
+  border-color: var(--hb-line);
+}
+body[data-hb-page] main :where(.tab-btn) {
+  border-radius: var(--hb-r-sm);
+  font-weight: 800;
+  min-height: 34px;
+}
+body[data-hb-page] main :where(.prog) { border-radius: var(--hb-r-pill); background: var(--hb-line-2); }
+
+/* 표 — 머리글·경계·글자 크기를 공통으로 (넘칠 때는 감싸는 쪽에서 스크롤) */
+body[data-hb-page] main :where(table) { border-collapse: collapse; font-size: var(--hb-fs-sm); }
+body[data-hb-page] main :where(th) {
+  background: var(--hb-surface-2);
+  color: var(--hb-ink-2);
+  font-weight: 800;
+  font-size: var(--hb-fs-caption);
+  text-align: left;
+}
+body[data-hb-page] main :where(th, td) { border-bottom: 1px solid var(--hb-line-2); padding: 8px 10px; vertical-align: top; }
+
+/* 빈 결과·오류 안내 박스(점선/경고)를 같은 모양으로 */
+body[data-hb-page] main :where(.border-dashed.border-slate-300) {
+  border-radius: var(--hb-r-lg);
+  border-color: var(--hb-line);
+  background: var(--hb-surface);
+  color: var(--hb-muted);
+}
+body[data-hb-page] main :where(.bg-rose-50.border-rose-200) {
+  border-radius: var(--hb-r-md);
+  background: var(--hb-danger-soft);
+  border-color: #F5C2C2;
+  color: #991B1B;
+}
+
+/* 손가락 터치 대상 — 하위 페이지 버튼·탭도 44px 확보(좁은 화면·거친 포인터) */
+@media (max-width: 900px), (pointer: coarse) {
+  body[data-hb-page] main :where(.btn, .btn-line, .btn-dark, .btn-amber, .tab-btn) { min-height: 44px; }
+  body[data-hb-page] main :where(.fld) { min-height: 44px; }
+}
+/* 표가 화면보다 넓으면 페이지가 아니라 표 영역만 가로 스크롤 */
+@media (max-width: 767px) {
+  body[data-hb-page] main :where(table) { display: block; width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  body[data-hb-page] main :where(table) :where(thead, tbody) { display: table; width: 100%; min-width: 520px; }
+}
+
+/* 하위 페이지·2단계 UI 의 작은 칩·버튼도 손가락으로 누를 수 있게 44px 확보 */
+@media (max-width: 900px), (pointer: coarse) {
+  .hb-hero-chips button,
+  .hb-link-btn,
+  .hb-bcard-act .hb-link-btn,
+  .hb-today .hb-link-btn { min-height: 44px; }
+  body[data-hb-page] main :where(button.chip, .lvl-btn, .pill, .seg-btn) { min-height: 44px; }
+}
+@media (max-width: 900px), (pointer: coarse) {
+  .tab-btn, #liveRefreshBtn { min-height: 44px; }
+  .hb-bcard-link { display: inline-block; min-height: 44px; padding-block: 4px; }
+}
+/* 모달 닫기(X) — 손가락으로 누를 수 있게 최소 44×44 */
+.hb-modal :where([aria-label="닫기"], [aria-label^="닫기"]) { min-width: 44px; min-height: 44px; }
