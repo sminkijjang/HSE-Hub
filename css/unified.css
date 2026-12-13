@@ -1,0 +1,607 @@
+/* ============================================================
+   HSE Insight Hub — 통합 디자인 시스템 (3단계)
+   ------------------------------------------------------------
+   모든 페이지(index·edu·risk·jsa)가 같은 헤더·히어로·카드·폼·표·
+   배지·버튼·여백·색을 쓰도록 하는 "한 벌"의 스타일.
+     · 색: 딥틸 #0B7A68 / 슬레이트 #0F172A (tokens.css 의 값을 그대로 이어받는다)
+     · 접두사 uh- (unified header/ui) — 기존 hb-·mx- 규칙과 섞이지 않는다.
+     · 4대 축 내비: PC 는 가로 메뉴 + 드롭다운, 모바일(<1024)은 4칸 축 바 + 시트.
+     · 하단 안전 여백: 아이폰 사파리·안드로이드 크롬 하단 툴바와
+       플로팅 [HSE AI]·[← 뒤로] 가 본문 버튼을 가리지 않도록 --uh-safe-b 사용.
+   ============================================================ */
+
+:root {
+  --uh-teal: #0B7A68;
+  --uh-teal-dark: #09614F;
+  --uh-teal-soft: #E6F4F1;
+  --uh-slate: #0F172A;
+  --uh-slate-2: #1E293B;
+  --uh-ink: #142033;
+  --uh-ink-2: #4B5A70;
+  --uh-muted: #6B7A90;
+  --uh-line: #DCE5EF;
+  --uh-line-2: #EDF2F8;
+  --uh-bg: #F6F8FB;
+  --uh-surface: #FFFFFF;
+  --uh-surface-2: #F3F6FB;
+  --uh-amber: #B45309;
+  --uh-amber-soft: #FEF3E2;
+  --uh-danger: #B91C1C;
+  --uh-danger-soft: #FDECEC;
+  --uh-success: #15803D;
+  --uh-success-soft: #E8F6EC;
+  --uh-radius: 14px;
+  --uh-radius-lg: 18px;
+  --uh-shadow-sm: 0 1px 2px rgba(15, 23, 42, .06);
+  --uh-shadow: 0 1px 2px rgba(15, 23, 42, .05), 0 10px 26px -14px rgba(15, 23, 42, .28);
+  --uh-shadow-lg: 0 20px 48px -22px rgba(15, 23, 42, .45);
+  --uh-h-desktop: 66px;
+  --uh-h-mobile: 56px;
+  --uh-axis-h: 56px;
+  --uh-wrap: 1280px;
+  --uh-gutter: 16px;
+  --uh-safe-b: env(safe-area-inset-bottom, 0px);
+  --uh-fab-space: calc(78px + var(--uh-safe-b));
+  --uh-focus: 0 0 0 3px rgba(11, 122, 104, .28);
+}
+@media (min-width: 640px) { :root { --uh-gutter: 24px; } }
+@media (min-width: 1024px) { :root { --uh-gutter: 32px; } }
+
+/* ---------------- 공통 유틸 ---------------- */
+.uh-wrap { width: 100%; max-width: var(--uh-wrap); margin: 0 auto; padding-inline: var(--uh-gutter); }
+.uh-sr { position: absolute !important; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.uh-skip { position: absolute; left: 8px; top: -60px; z-index: 200; padding: 10px 14px; border-radius: 10px; background: var(--uh-slate); color: #fff; font-weight: 700; font-size: 13px; text-decoration: none; transition: top .15s; }
+.uh-skip:focus { top: 8px; }
+
+/* ============================================================
+   1. 헤더
+   ============================================================ */
+.uh-header {
+  position: sticky; top: 0; z-index: 60;
+  background: rgba(255, 255, 255, .94);
+  -webkit-backdrop-filter: saturate(1.4) blur(12px);
+  backdrop-filter: saturate(1.4) blur(12px);
+  border-bottom: 1px solid var(--uh-line);
+  transition: box-shadow .18s ease;
+}
+.uh-header.is-scrolled { box-shadow: 0 10px 28px -22px rgba(15, 23, 42, .55); }
+
+.uh-bar { display: flex; align-items: center; gap: 12px; height: var(--uh-h-desktop); }
+
+/* 브랜드 */
+.uh-brand { display: inline-flex; align-items: center; gap: 10px; min-width: 0; text-decoration: none; color: inherit; flex: 1 1 auto; }
+.uh-brand-mark {
+  width: 34px; height: 34px; border-radius: 11px; flex: none;
+  display: grid; place-items: center; color: #fff;
+  background: linear-gradient(135deg, var(--uh-teal), var(--uh-slate));
+  box-shadow: 0 4px 12px -4px rgba(11, 122, 104, .55);
+}
+.uh-brand-mark svg { width: 19px; height: 19px; }
+.uh-brand-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.15; }
+.uh-brand-name { font-size: 17px; font-weight: 900; letter-spacing: -.02em; color: var(--uh-slate); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.uh-brand-sub { font-size: 10.5px; font-weight: 600; color: var(--uh-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* PC 주 메뉴 — 4대 축 */
+.uh-nav { display: none; align-items: center; gap: 2px; min-width: 0; flex: 1 1 auto; }
+.uh-item { position: relative; }
+.uh-link {
+  display: inline-flex; align-items: center; gap: 5px; height: 38px; padding: 0 13px;
+  border: 0; background: transparent; border-radius: 10px; cursor: pointer;
+  font: inherit; font-size: 13.5px; font-weight: 800; letter-spacing: -.01em; color: #33425A;
+  white-space: nowrap; transition: background .15s, color .15s;
+}
+.uh-link:hover { background: var(--uh-surface-2); color: var(--uh-slate); }
+.uh-link[aria-expanded="true"], .uh-link.is-active { background: var(--uh-teal-soft); color: var(--uh-teal-dark); }
+.uh-link .chev { width: 12px; height: 12px; transition: transform .16s; opacity: .7; }
+.uh-link[aria-expanded="true"] .chev { transform: rotate(180deg); }
+
+.uh-panel {
+  position: absolute; top: calc(100% + 10px); left: 0; z-index: 61;
+  width: min(520px, calc(100vw - 32px));
+  padding: 10px; border-radius: 16px; background: var(--uh-surface);
+  border: 1px solid var(--uh-line); box-shadow: var(--uh-shadow-lg);
+  display: grid; grid-template-columns: 1fr 1fr; gap: 4px;
+}
+.uh-panel[hidden] { display: none; }
+.uh-panel-t { grid-column: 1 / -1; padding: 4px 10px 6px; font-size: 10.5px; font-weight: 900; letter-spacing: .08em; color: var(--uh-muted); }
+.uh-panel a, .uh-panel button.uh-pitem {
+  display: flex; align-items: flex-start; gap: 9px; padding: 9px 10px; border-radius: 11px;
+  text-decoration: none; color: var(--uh-ink); background: transparent; border: 0; text-align: left;
+  font: inherit; cursor: pointer; min-width: 0; transition: background .13s;
+}
+.uh-panel a:hover, .uh-panel button.uh-pitem:hover, .uh-panel a:focus-visible, .uh-panel button.uh-pitem:focus-visible { background: var(--uh-surface-2); }
+.uh-panel a.is-active { background: var(--uh-teal-soft); }
+.uh-panel b { display: block; font-size: 12.5px; font-weight: 800; color: var(--uh-slate); letter-spacing: -.01em; }
+.uh-panel small { display: block; margin-top: 1px; font-size: 10.5px; color: var(--uh-muted); line-height: 1.4; }
+.uh-panel .uh-ic { width: 28px; height: 28px; border-radius: 9px; flex: none; display: grid; place-items: center; background: var(--uh-teal-soft); color: var(--uh-teal-dark); }
+.uh-panel .uh-ic svg { width: 15px; height: 15px; }
+.uh-panel .uh-ic.amber { background: var(--uh-amber-soft); color: var(--uh-amber); }
+.uh-panel .uh-ic.navy { background: #E8EDF6; color: var(--uh-slate-2); }
+.uh-panel .uh-ic.violet { background: #EFEAFE; color: #6D28D9; }
+.uh-panel .uh-ic.red { background: var(--uh-danger-soft); color: var(--uh-danger); }
+
+/* 오른쪽 동작 */
+.uh-actions { display: flex; align-items: center; gap: 6px; margin-left: auto; flex: 0 0 auto; }
+.uh-icon-btn {
+  display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px;
+  border-radius: 11px; border: 1px solid transparent; background: transparent; color: #33425A;
+  cursor: pointer; transition: background .15s, color .15s, border-color .15s;
+}
+.uh-icon-btn:hover { background: var(--uh-surface-2); border-color: var(--uh-line); color: var(--uh-slate); }
+.uh-icon-btn svg { width: 18px; height: 18px; }
+.uh-icon-btn[aria-expanded="true"] { background: var(--uh-teal-soft); color: var(--uh-teal-dark); }
+
+.uh-view { display: none; align-items: center; gap: 2px; padding: 3px; border-radius: 11px; background: var(--uh-surface-2); border: 1px solid var(--uh-line-2); }
+.uh-view button {
+  height: 30px; padding: 0 11px; border: 0; border-radius: 8px; background: transparent;
+  font: inherit; font-size: 12px; font-weight: 800; color: var(--uh-ink-2); cursor: pointer; white-space: nowrap;
+  transition: background .15s, color .15s, box-shadow .15s;
+}
+.uh-view button[aria-pressed="true"] { background: var(--uh-slate); color: #fff; box-shadow: 0 2px 6px -3px rgba(15, 23, 42, .6); }
+.uh-view button:hover:not([aria-pressed="true"]) { color: var(--uh-slate); }
+
+/* 계정(로그인 배지 + 드롭다운) */
+.uh-account { position: relative; flex: none; }
+.uh-role {
+  display: inline-flex; align-items: center; gap: 6px; height: 38px; padding: 0 12px;
+  border-radius: 11px; border: 1px solid var(--uh-line); background: var(--uh-surface);
+  font: inherit; font-size: 12.5px; font-weight: 800; color: var(--uh-ink-2);
+  text-decoration: none; cursor: pointer; max-width: 190px;
+  transition: border-color .15s, color .15s, background .15s;
+}
+.uh-role:hover { border-color: var(--uh-teal); color: var(--uh-teal-dark); }
+.uh-role-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--uh-muted); flex: none; }
+.uh-role-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.uh-role .uh-role-name { font-weight: 900; color: var(--uh-slate); max-width: 92px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.uh-role[data-state="member"] { background: var(--uh-success-soft); border-color: #BFE3CB; color: var(--uh-success); }
+.uh-role[data-state="member"] .uh-role-dot { background: var(--uh-success); }
+.uh-role[data-state="admin"] { background: #E8EDF6; border-color: #C9D6EA; color: var(--uh-slate-2); }
+.uh-role[data-state="admin"] .uh-role-dot { background: var(--uh-slate-2); }
+.uh-role[data-state="super"] { background: var(--uh-amber-soft); border-color: #F3D4A8; color: var(--uh-amber); }
+.uh-role[data-state="super"] .uh-role-dot { background: var(--uh-amber); }
+.uh-role[data-state="pending"] { background: var(--uh-surface-2); border-color: var(--uh-line); color: var(--uh-ink-2); }
+.uh-role[data-state="pending"] .uh-role-dot { background: var(--uh-amber); }
+.uh-role[data-state="blocked"] { background: var(--uh-danger-soft); border-color: #F5C2C2; color: var(--uh-danger); }
+.uh-role[data-state="blocked"] .uh-role-dot { background: var(--uh-danger); }
+.uh-role .uh-caret { width: 11px; height: 11px; opacity: .6; }
+
+.uh-account-menu {
+  position: absolute; right: 0; top: calc(100% + 8px); z-index: 62; width: 250px;
+  padding: 8px; border-radius: 14px; background: var(--uh-surface);
+  border: 1px solid var(--uh-line); box-shadow: var(--uh-shadow-lg);
+}
+.uh-account-menu[hidden] { display: none; }
+.uh-am-head { padding: 8px 10px 10px; border-bottom: 1px solid var(--uh-line-2); margin-bottom: 6px; }
+.uh-am-head b { display: block; font-size: 13px; font-weight: 900; color: var(--uh-slate); }
+.uh-am-head small { display: block; margin-top: 2px; font-size: 11px; color: var(--uh-muted); }
+.uh-account-menu a, .uh-account-menu button {
+  display: flex; align-items: center; gap: 9px; width: 100%; min-height: 40px; padding: 8px 10px;
+  border: 0; border-radius: 10px; background: transparent; text-align: left;
+  font: inherit; font-size: 12.5px; font-weight: 700; color: var(--uh-ink); text-decoration: none; cursor: pointer;
+}
+.uh-account-menu a:hover, .uh-account-menu button:hover { background: var(--uh-surface-2); }
+.uh-account-menu svg { width: 15px; height: 15px; color: var(--uh-teal-dark); flex: none; }
+.uh-account-menu .uh-am-sep { height: 1px; margin: 6px 4px; background: var(--uh-line-2); }
+.uh-account-menu .uh-am-out { color: var(--uh-danger); }
+.uh-account-menu .uh-am-out svg { color: var(--uh-danger); }
+
+/* 햄버거(모바일) */
+.uh-menu-btn {
+  display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px;
+  border-radius: 11px; border: 1px solid var(--uh-line); background: var(--uh-surface); color: var(--uh-slate); cursor: pointer;
+}
+.uh-menu-btn svg { width: 19px; height: 19px; }
+.uh-menu-btn[aria-expanded="true"] { background: var(--uh-slate); border-color: var(--uh-slate); color: #fff; }
+
+/* 검색 펼침 줄 */
+.uh-searchrow { border-top: 1px solid var(--uh-line-2); background: var(--uh-surface); }
+.uh-searchrow[hidden] { display: none; }
+.uh-searchrow form { display: flex; gap: 8px; align-items: center; padding: 10px 0; }
+.uh-searchrow .uh-search-ic { width: 18px; height: 18px; color: var(--uh-muted); flex: none; }
+.uh-searchrow input {
+  flex: 1 1 auto; min-width: 0; height: 42px; padding: 0 12px; border-radius: 11px;
+  border: 1px solid var(--uh-line); background: var(--uh-surface-2); color: var(--uh-ink);
+  font: inherit; font-size: 16px;
+}
+.uh-searchrow input:focus { outline: none; border-color: var(--uh-teal); box-shadow: var(--uh-focus); background: #fff; }
+.uh-searchrow .uh-search-go { height: 42px; padding: 0 16px; border: 0; border-radius: 11px; background: var(--uh-teal); color: #fff; font: inherit; font-size: 13px; font-weight: 800; cursor: pointer; flex: none; }
+
+/* ============================================================
+   2. 모바일 4대 축 바 + 시트
+   ============================================================ */
+.uh-axisbar { display: block; border-top: 1px solid var(--uh-line-2); background: var(--uh-surface); }
+.uh-axisbar-in { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; padding: 4px 0; }
+.uh-axis {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  min-height: 48px; padding: 5px 2px; border: 0; border-radius: 10px; background: transparent;
+  font: inherit; cursor: pointer; color: var(--uh-ink-2); transition: background .13s, color .13s;
+}
+.uh-axis svg { width: 17px; height: 17px; }
+.uh-axis span { font-size: 11px; font-weight: 800; letter-spacing: -.01em; white-space: nowrap; }
+.uh-axis[aria-expanded="true"], .uh-axis.is-active { background: var(--uh-teal-soft); color: var(--uh-teal-dark); }
+.uh-axis-sheet {
+  position: absolute; left: 0; right: 0; top: 100%; z-index: 59;
+  background: var(--uh-surface); border-bottom: 1px solid var(--uh-line);
+  box-shadow: 0 26px 40px -30px rgba(15, 23, 42, .6);
+  padding: 8px var(--uh-gutter) 14px;
+}
+.uh-axis-sheet[hidden] { display: none; }
+.uh-axis-sheet .uh-panel-t { padding: 6px 2px 8px; }
+.uh-axis-sheet .uh-sheet-grid { display: grid; grid-template-columns: 1fr; gap: 2px; }
+.uh-axis-sheet a, .uh-axis-sheet button.uh-pitem {
+  display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 8px 10px; border-radius: 11px;
+  text-decoration: none; color: var(--uh-ink); border: 0; background: transparent; text-align: left; font: inherit; cursor: pointer;
+}
+.uh-axis-sheet a:hover, .uh-axis-sheet button.uh-pitem:hover { background: var(--uh-surface-2); }
+.uh-axis-sheet b { font-size: 13px; font-weight: 800; color: var(--uh-slate); }
+.uh-axis-sheet small { font-size: 11px; color: var(--uh-muted); }
+.uh-axis-sheet .uh-ic { width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; background: var(--uh-teal-soft); color: var(--uh-teal-dark); flex: none; }
+.uh-axis-sheet .uh-ic svg { width: 16px; height: 16px; }
+.uh-axis-sheet .uh-ic.amber { background: var(--uh-amber-soft); color: var(--uh-amber); }
+.uh-axis-sheet .uh-ic.navy { background: #E8EDF6; color: var(--uh-slate-2); }
+.uh-axis-sheet .uh-ic.violet { background: #EFEAFE; color: #6D28D9; }
+.uh-axis-sheet .uh-ic.red { background: var(--uh-danger-soft); color: var(--uh-danger); }
+
+/* 전체 메뉴(햄버거) 시트 — 4대 축 그대로 */
+.uh-drawer {
+  position: absolute; left: 0; right: 0; top: 100%; z-index: 58;
+  max-height: calc(100vh - var(--uh-h-desktop) - 12px); overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  background: var(--uh-surface); border-bottom: 1px solid var(--uh-line);
+  box-shadow: 0 30px 50px -32px rgba(15, 23, 42, .65);
+}
+.uh-drawer[hidden] { display: none; }
+.uh-drawer-in { padding: 12px var(--uh-gutter) 18px; display: grid; gap: 12px; }
+.uh-dgroup-t { display: flex; align-items: center; gap: 7px; margin: 0 0 6px; font-size: 11px; font-weight: 900; letter-spacing: .06em; color: var(--uh-teal-dark); }
+.uh-dgroup-t svg { width: 14px; height: 14px; }
+.uh-dlist { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.uh-dlist a, .uh-dlist button {
+  display: flex; align-items: center; min-height: 44px; padding: 8px 10px; border-radius: 10px;
+  font: inherit; font-size: 12.5px; font-weight: 700; color: var(--uh-ink); text-decoration: none;
+  background: var(--uh-surface-2); border: 1px solid transparent; text-align: left; cursor: pointer;
+}
+.uh-dlist a:hover, .uh-dlist button:hover { border-color: var(--uh-teal); color: var(--uh-teal-dark); }
+.uh-dlist a.is-active { background: var(--uh-teal-soft); color: var(--uh-teal-dark); border-color: #B9E2D9; }
+.uh-drawer-note { font-size: 11px; color: var(--uh-muted); line-height: 1.5; }
+
+@media (min-width: 1024px) {
+  .uh-nav { display: flex; }
+  .uh-view { display: inline-flex; }
+  .uh-menu-btn { display: none; }
+  .uh-axisbar { display: none; }
+  .uh-drawer { display: none !important; }
+}
+@media (max-width: 1023px) {
+  .uh-bar { height: var(--uh-h-mobile); gap: 8px; }
+  .uh-brand-mark { width: 30px; height: 30px; border-radius: 10px; }
+  .uh-brand-mark svg { width: 17px; height: 17px; }
+  .uh-brand-name { font-size: 15.5px; }
+  .uh-brand-sub { display: none; }
+  .uh-role { height: 36px; padding: 0 10px; font-size: 12px; max-width: 132px; }
+  .uh-icon-btn, .uh-menu-btn { width: 36px; height: 36px; }
+}
+
+/* ============================================================
+   3. 페이지 히어로 — 포털과 하위 페이지가 같은 모양
+   ============================================================ */
+.uh-hero {
+  position: relative; overflow: hidden;
+  margin: 18px 0 18px; padding: 26px 22px;
+  border-radius: var(--uh-radius-lg);
+  background:
+    radial-gradient(1100px 320px at 84% -20%, rgba(11, 122, 104, .48), transparent 62%),
+    linear-gradient(160deg, #0F172A 0%, #12304A 58%, #0B3B3A 100%);
+  color: #fff; box-shadow: var(--uh-shadow);
+}
+.uh-hero::after {
+  content: ''; position: absolute; right: -50px; bottom: -80px; width: 260px; height: 260px;
+  border-radius: 50%; background: rgba(245, 158, 11, .12); pointer-events: none;
+}
+.uh-hero-in { position: relative; z-index: 1; max-width: 900px; }
+.uh-hero-eyebrow {
+  display: inline-flex; align-items: center; gap: 6px; margin: 0 0 10px; padding: 4px 10px;
+  border-radius: 999px; background: rgba(245, 158, 11, .16); border: 1px solid rgba(245, 158, 11, .34);
+  color: #FDE68A; font-size: 11px; font-weight: 800; letter-spacing: .02em;
+}
+.uh-hero h1 { margin: 0; font-size: clamp(22px, 4.6vw, 32px); line-height: 1.26; font-weight: 900; letter-spacing: -.025em; }
+.uh-hero h1 .hl { color: #6EE7D3; }
+.uh-hero-lead { margin: 10px 0 0; font-size: 13px; line-height: 1.7; color: #CBD5E1; max-width: 760px; }
+.uh-hero-lead b { color: #FDE68A; font-weight: 800; }
+.uh-hero-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.uh-hero-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.uh-hero-chips .lbl { font-size: 11px; font-weight: 800; color: #94A3B8; align-self: center; margin-right: 2px; }
+.uh-hero-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 16px; }
+.uh-hero-stat { padding: 10px 12px; border-radius: 12px; background: rgba(255, 255, 255, .08); border: 1px solid rgba(255, 255, 255, .14); }
+.uh-hero-stat b { display: block; font-size: 18px; font-weight: 900; letter-spacing: -.02em; }
+.uh-hero-stat span { font-size: 10.5px; color: #B6C4D6; font-weight: 700; }
+@media (min-width: 768px) {
+  .uh-hero { padding: 34px 32px; margin: 22px 0; }
+  .uh-hero-lead { font-size: 14px; }
+  .uh-hero-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); max-width: 560px; }
+}
+
+/* ============================================================
+   4. 공통 컴포넌트 — 카드·제목·버튼·배지·표·폼
+   ============================================================ */
+.uh-page { padding-bottom: calc(44px + var(--uh-safe-b)); }
+.uh-page.has-fab { padding-bottom: calc(var(--uh-fab-space) + 28px); }
+
+.uh-card { background: var(--uh-surface); border: 1px solid var(--uh-line); border-radius: var(--uh-radius); box-shadow: var(--uh-shadow-sm); }
+.uh-card-pad { padding: 16px; }
+@media (min-width: 640px) { .uh-card-pad { padding: 20px; } }
+
+.uh-section { margin-top: 22px; }
+.uh-h2 { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; font-size: 16px; font-weight: 900; letter-spacing: -.02em; color: var(--uh-slate); }
+.uh-h2 .bar { width: 3px; height: 15px; border-radius: 2px; background: var(--uh-teal); flex: none; }
+.uh-sub { margin: 0 0 12px; font-size: 12px; color: var(--uh-muted); line-height: 1.55; }
+
+.uh-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 40px; padding: 0 14px; border-radius: 11px; border: 1px solid var(--uh-line);
+  background: var(--uh-surface); color: var(--uh-slate); font: inherit; font-size: 13px; font-weight: 800;
+  text-decoration: none; cursor: pointer; transition: background .14s, border-color .14s, transform .1s;
+}
+.uh-btn:hover { border-color: var(--uh-teal); color: var(--uh-teal-dark); }
+.uh-btn:active { transform: scale(.99); }
+.uh-btn svg { width: 15px; height: 15px; }
+.uh-btn-primary { background: var(--uh-teal); border-color: var(--uh-teal); color: #fff; }
+.uh-btn-primary:hover { background: var(--uh-teal-dark); border-color: var(--uh-teal-dark); color: #fff; }
+.uh-btn-dark { background: var(--uh-slate); border-color: var(--uh-slate); color: #fff; }
+.uh-btn-dark:hover { background: var(--uh-slate-2); border-color: var(--uh-slate-2); color: #fff; }
+.uh-btn-ghost { background: transparent; }
+.uh-btn-sm { min-height: 34px; padding: 0 11px; font-size: 12px; border-radius: 9px; }
+
+.uh-badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 7px; font-size: 10.5px; font-weight: 800; border: 1px solid var(--uh-line); background: var(--uh-surface-2); color: var(--uh-ink-2); white-space: nowrap; }
+.uh-badge.teal { background: var(--uh-teal-soft); border-color: #BFE2DA; color: var(--uh-teal-dark); }
+.uh-badge.amber { background: var(--uh-amber-soft); border-color: #F3D4A8; color: var(--uh-amber); }
+.uh-badge.red { background: var(--uh-danger-soft); border-color: #F5C2C2; color: var(--uh-danger); }
+.uh-badge.green { background: var(--uh-success-soft); border-color: #BFE3CB; color: var(--uh-success); }
+
+.uh-table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--uh-line); border-radius: var(--uh-radius); background: var(--uh-surface); }
+table.uh-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+table.uh-table thead th { position: sticky; top: 0; background: var(--uh-surface-2); color: var(--uh-ink-2); font-size: 11px; font-weight: 900; text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--uh-line); white-space: nowrap; }
+table.uh-table tbody td { padding: 10px 12px; border-bottom: 1px solid var(--uh-line-2); color: var(--uh-ink); vertical-align: top; }
+table.uh-table tbody tr:last-child td { border-bottom: 0; }
+table.uh-table tbody tr:hover td { background: #FAFCFE; }
+
+/* 입력 — iOS 자동 확대 방지를 위해 모바일은 16px 이상 */
+.uh-field { display: block; font-size: 12px; font-weight: 800; color: var(--uh-ink-2); margin: 0 0 6px; }
+.uh-input, .uh-select, .uh-textarea {
+  width: 100%; min-height: 44px; padding: 10px 12px; border-radius: 11px;
+  border: 1px solid var(--uh-line); background: var(--uh-surface); color: var(--uh-ink);
+  font: inherit; font-size: 14px; line-height: 1.5;
+}
+.uh-input:focus, .uh-select:focus, .uh-textarea:focus { outline: none; border-color: var(--uh-teal); box-shadow: var(--uh-focus); }
+@media (max-width: 1023px) {
+  .uh-input, .uh-select, .uh-textarea, .uh-searchrow input { font-size: 16px; }
+}
+/* 하위 페이지의 기존 입력도 iOS 확대가 나지 않게(모바일 전용) */
+@media (max-width: 767px) {
+  input[type="text"], input[type="search"], input[type="email"], input[type="password"],
+  input[type="number"], input[type="url"], input[type="tel"], select, textarea {
+    font-size: 16px;
+  }
+}
+
+/* 탭/칩 */
+.uh-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.uh-chip { display: inline-flex; align-items: center; gap: 5px; min-height: 32px; padding: 0 11px; border-radius: 999px; border: 1px solid var(--uh-line); background: var(--uh-surface); color: var(--uh-ink-2); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+.uh-chip:hover { border-color: var(--uh-teal); color: var(--uh-teal-dark); }
+.uh-chip[aria-pressed="true"] { background: var(--uh-slate); border-color: var(--uh-slate); color: #fff; }
+
+/* ============================================================
+   5. 하단 여백·플로팅 버튼 안전 영역
+   ============================================================ */
+/* 아이폰 사파리·안드로이드 크롬의 하단 툴바와 플로팅 버튼이 마지막 버튼을 가리지 않게 */
+.uh-safe-bottom { padding-bottom: calc(56px + var(--uh-safe-b)); }
+.hb-floatback { bottom: calc(14px + var(--uh-safe-b)) !important; }
+.hb-totop { bottom: calc(76px + var(--uh-safe-b)) !important; }
+/* 플로팅 HSE AI 버튼(agent.js) — 하단 안전 여백 */
+#hseAgentFab, .hse-agent-fab, #hseAgentBtn { bottom: calc(14px + var(--uh-safe-b)); }
+
+/* ============================================================
+   6. 작업공간 — 모든 카드·행이 실제로 눌리는 요소
+   ============================================================ */
+.mx-ws { padding-bottom: calc(var(--uh-fab-space) + 24px); }
+.mx-ws-grid { gap: 14px; }
+.mx-stat { border: 1px solid var(--uh-line); background: var(--uh-surface); border-radius: var(--uh-radius); }
+.mx-stat-btn {
+  display: block; width: 100%; text-align: left; cursor: pointer;
+  font: inherit; padding: 14px 16px; transition: border-color .14s, box-shadow .14s, transform .1s;
+}
+.mx-stat-btn:hover { border-color: var(--uh-teal); box-shadow: var(--uh-shadow); }
+.mx-stat-btn:active { transform: scale(.995); }
+.mx-stat-btn b { display: block; font-size: 20px; font-weight: 900; letter-spacing: -.03em; color: var(--uh-slate); }
+.mx-stat-btn span { font-size: 11.5px; font-weight: 700; color: var(--uh-muted); }
+.mx-ws-card { border: 1px solid var(--uh-line); background: var(--uh-surface); border-radius: var(--uh-radius); }
+.mx-ws-list { list-style: none; margin: 0; padding: 0; }
+.mx-ws-row {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px;
+  padding: 12px 14px; margin: 0; border: 0; border-radius: 10px; background: transparent;
+  font: inherit; text-align: left; color: var(--uh-ink); cursor: pointer;
+}
+.mx-ws-row:hover { background: var(--uh-surface-2); }
+.mx-ws-row:focus-visible { outline: none; box-shadow: var(--uh-focus); }
+.mx-ws-row b { font-size: 12px; font-weight: 900; color: var(--uh-teal-dark); flex: none; font-variant-numeric: tabular-nums; }
+.mx-ws-row .t { flex: 1 1 auto; min-width: 0; font-size: 12.5px; font-weight: 700; color: var(--uh-ink); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.4; }
+.mx-ws-row .dd { flex: none; font-size: 11px; font-weight: 900; color: var(--uh-amber); }
+.mx-ws-row .go { flex: none; width: 14px; height: 14px; color: var(--uh-muted); }
+.mx-ws-list li + li { border-top: 1px solid var(--uh-line-2); }
+.mx-ws-head h2 { font-size: 20px; font-weight: 900; letter-spacing: -.03em; color: var(--uh-slate); }
+.mx-ws-head p { font-size: 12.5px; color: var(--uh-muted); }
+
+/* D-Day 상세 모달 */
+#wsDdayModal { position: fixed; inset: 0; z-index: 70; display: none; background: rgba(15, 23, 42, .62); padding: 16px; overflow-y: auto; }
+#wsDdayModal.on { display: flex; align-items: center; justify-content: center; }
+#wsDdayModal .uh-dday-card { width: 100%; max-width: 460px; background: #fff; border-radius: 16px; overflow: hidden; box-shadow: var(--uh-shadow-lg); }
+#wsDdayModal .uh-dday-head { padding: 16px 18px; background: var(--uh-slate); color: #fff; }
+#wsDdayModal .uh-dday-head b { font-size: 11px; font-weight: 800; color: #FDE68A; }
+#wsDdayModal h3 { margin: 4px 0 0; font-size: 16px; font-weight: 900; line-height: 1.35; }
+#wsDdayModal .uh-dday-body { padding: 16px 18px; display: grid; gap: 10px; }
+#wsDdayModal dl { margin: 0; display: grid; grid-template-columns: 76px 1fr; gap: 6px 10px; font-size: 12.5px; }
+#wsDdayModal dt { color: var(--uh-muted); font-weight: 800; }
+#wsDdayModal dd { margin: 0; color: var(--uh-ink); }
+#wsDdayModal .uh-dday-foot { display: flex; gap: 8px; justify-content: flex-end; padding: 0 18px 16px; flex-wrap: wrap; }
+
+/* ============================================================
+   7. 로그인 모달(전 페이지 공통)
+   ============================================================ */
+#hauthModal { position: fixed; inset: 0; z-index: 90; display: none; background: rgba(15, 23, 42, .66); padding: 16px; overflow-y: auto; }
+#hauthModal.on { display: flex; align-items: center; justify-content: center; }
+#hauthModal .ha-card { width: 100%; max-width: 400px; background: #fff; border-radius: 18px; overflow: hidden; box-shadow: var(--uh-shadow-lg); margin: auto; }
+#hauthModal .ha-head { display: flex; align-items: flex-start; gap: 10px; padding: 16px 18px; background: var(--uh-slate); color: #fff; }
+#hauthModal .ha-head h2 { margin: 0; font-size: 15px; font-weight: 900; }
+#hauthModal .ha-head p { margin: 3px 0 0; font-size: 11px; color: #94A3B8; line-height: 1.45; }
+#hauthModal .ha-x { margin-left: auto; flex: none; width: 32px; height: 32px; border-radius: 9px; border: 1px solid rgba(255, 255, 255, .45); background: rgba(255, 255, 255, .16); color: #fff; font-size: 14px; line-height: 1; cursor: pointer; }
+#hauthModal .ha-body { padding: 16px 18px 18px; }
+#hauthModal .ha-kakao { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 46px; border: 0; border-radius: 12px; background: #FEE500; color: #3C1E1E; font: inherit; font-size: 14px; font-weight: 900; cursor: pointer; }
+#hauthModal .ha-or { display: flex; align-items: center; gap: 8px; margin: 14px 0; color: #94A3B8; font-size: 10.5px; font-weight: 800; }
+#hauthModal .ha-or:before, #hauthModal .ha-or:after { content: ''; flex: 1; height: 1px; background: var(--uh-line); }
+#hauthModal .ha-tabs { display: flex; gap: 4px; padding: 4px; border-radius: 11px; background: var(--uh-surface-2); margin-bottom: 12px; }
+#hauthModal .ha-tabs button { flex: 1; min-height: 34px; border: 0; border-radius: 8px; background: transparent; font: inherit; font-size: 12.5px; font-weight: 800; color: var(--uh-ink-2); cursor: pointer; }
+#hauthModal .ha-tabs button[aria-selected="true"] { background: var(--uh-slate); color: #fff; }
+#hauthModal label { display: block; margin: 10px 0 5px; font-size: 11.5px; font-weight: 800; color: var(--uh-ink-2); }
+#hauthModal input { width: 100%; min-height: 46px; padding: 10px 12px; border-radius: 11px; border: 1px solid var(--uh-line); font: inherit; font-size: 16px; }
+#hauthModal input:focus { outline: none; border-color: var(--uh-teal); box-shadow: var(--uh-focus); }
+#hauthModal .ha-msg { margin-top: 10px; padding: 8px 10px; border-radius: 9px; font-size: 11.5px; line-height: 1.5; display: none; }
+#hauthModal .ha-msg.err { display: block; background: var(--uh-danger-soft); color: var(--uh-danger); border: 1px solid #F5C2C2; }
+#hauthModal .ha-msg.ok { display: block; background: var(--uh-success-soft); color: var(--uh-success); border: 1px solid #BFE3CB; }
+#hauthModal .ha-msg.info { display: block; background: var(--uh-amber-soft); color: #92400E; border: 1px solid #F3D4A8; }
+#hauthModal .ha-submit { width: 100%; min-height: 46px; margin-top: 14px; border: 0; border-radius: 12px; background: var(--uh-teal); color: #fff; font: inherit; font-size: 14px; font-weight: 900; cursor: pointer; }
+#hauthModal .ha-submit:disabled { opacity: .6; }
+#hauthModal .ha-link { display: block; width: 100%; margin-top: 10px; border: 0; background: none; color: var(--uh-teal-dark); font: inherit; font-size: 11.5px; font-weight: 800; text-decoration: underline; cursor: pointer; }
+#hauthModal .ha-note { margin-top: 12px; font-size: 10.5px; color: var(--uh-muted); line-height: 1.55; }
+
+body.uh-locked { overflow: hidden; }
+
+/* ============================================================
+   8. 포털 히어로 — 집계 기준 라벨 (3단계)
+   ------------------------------------------------------------
+   위 4칸 숫자는 '최근 7일' 기준인데 아래 브리핑 탭은 '전체' 기준이라
+   두 숫자가 모순처럼 보였다(사용자 제보 "먼가 숫자가 안맞아").
+   숫자 바로 위에 기준과 전체 건수를 함께 적고, 전환은 7일/30일/전체. */
+.mx-today .mx-win { gap: 2px; }
+.mx-today .mx-win button { min-width: 34px; padding: 4px 7px; font-size: 10.5px; }
+.mx-nums-scope {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 4px;
+  margin: 8px 0 4px; font-size: 10.5px; line-height: 1.45; color: #94A3B8;
+}
+.mx-nums-scope b { font-size: 11px; font-weight: 900; color: #FDE68A; letter-spacing: -.01em; }
+.mx-nums-scope span { color: #A8B6C9; }
+@media (max-width: 420px) {
+  .mx-today .mx-win button { min-width: 30px; padding: 4px 5px; font-size: 10px; }
+  .mx-nums-scope { font-size: 10px; }
+}
+
+/* 작업공간 행의 '이동' 화살표 */
+.mx-recent-row .go, .mx-ws-row .go { flex: none; width: 13px; height: 13px; color: #94A3B8; opacity: .8; }
+.mx-recent-row:hover .go, .mx-ws-row:hover .go { color: var(--uh-teal-dark); opacity: 1; }
+
+/* 작업공간 화면은 플로팅 버튼이 없으므로 하단 여백을 조금만 둔다 */
+body.uh-workspace .mx-ws { padding-bottom: calc(28px + var(--uh-safe-b)); }
+
+/* 히어로 4칸 — 칸 안의 '전체 N건' (아래 탭의 전체 기준 숫자와 구분) */
+.mx-nums .mx-num-all {
+  display: block; margin-top: 2px; font-style: normal; font-size: 9.5px;
+  font-weight: 700; letter-spacing: 0; color: rgba(226, 232, 240, .62);
+}
+@media (max-width: 420px) { .mx-nums .mx-num-all { font-size: 9px; } }
+
+
+/* 아주 좁은 폰(320~379px) — 브랜드는 줄이고, 계정 배지는 등급만 보여 준다 */
+@media (max-width: 379px) {
+  .uh-bar { gap: 6px; }
+  .uh-brand { gap: 8px; }
+  .uh-brand-text { min-width: 0; }
+  .uh-brand-name { font-size: 14px; }
+  .uh-brand-sub { display: none; }
+  .uh-role .uh-role-name, .uh-role .uh-role-sep { display: none; }
+  .uh-role { max-width: 96px; padding: 0 8px; gap: 4px; font-size: 11.5px; }
+  .uh-icon-btn, .uh-menu-btn { width: 34px; height: 34px; }
+  .uh-actions { gap: 4px; }
+  .uh-axis span { font-size: 10px; }
+  .uh-axis { min-height: 46px; }
+}
+@media (max-width: 420px) {
+  .uh-role .uh-role-name { max-width: 58px; }
+  .uh-role .uh-role-sep { opacity: .5; margin: 0 1px; }
+}
+
+/* 모바일(≤480px): 계정 배지는 등급만 — 이름은 계정 메뉴에서 보여 주고,
+   브랜드 이름이 잘리지 않게 자리를 비운다. */
+@media (max-width: 480px) {
+  .uh-role { max-width: 128px; padding: 0 9px; gap: 5px; }
+  .uh-role .uh-role-name, .uh-role .uh-role-sep { display: none; }
+  .uh-role .uh-role-text { max-width: none; overflow: visible; }
+  .uh-brand-name { font-size: 15px; }
+}
+
+/* 320px대(초소형 폰): 통합검색 아이콘은 '오늘의 HSE' 시트·전체 메뉴에 그대로 있으므로
+   헤더에서는 숨겨 브랜드 이름이 잘리지 않게 한다. */
+@media (max-width: 359px) {
+  .uh-icon-btn[data-uh-search] { display: none; }
+  .uh-role { max-width: 108px; padding: 0 8px; font-size: 11.5px; }
+  .uh-role .uh-caret { display: none; }
+  .uh-brand-mark { width: 28px; height: 28px; border-radius: 9px; }
+  .uh-brand-mark svg { width: 16px; height: 16px; }
+  .uh-brand-name { font-size: 14px; letter-spacing: -.03em; }
+}
+
+/* 360px대도 브랜드 이름이 잘리지 않게 — 검색은 '오늘의 HSE' 시트·전체 메뉴에서 연다 */
+@media (max-width: 379px) {
+  .uh-icon-btn[data-uh-search] { display: none; }
+}
+
+/* ============================================================
+   9. 2단계 마무리 — 좁은 화면 세부 정리
+   ============================================================ */
+
+/* 모바일 축 시트: 제목과 부제 사이를 6px 띄워 붙어 보이지 않게 */
+.uh-axis-sheet .uh-sheet-grid b { display: block; line-height: 1.3; }
+.uh-axis-sheet .uh-sheet-grid small { display: block; margin-top: 6px; line-height: 1.45; }
+.uh-panel b { line-height: 1.3; }
+.uh-panel small { margin-top: 5px; line-height: 1.45; }
+
+/* 작업공간 '바로가기' 카드 — 좁은 화면에서 긴 이름이 카드 밖으로 나가던 문제 */
+.mx-ws-card .mx-ws-list a { overflow-wrap: anywhere; word-break: keep-all; }
+@media (max-width: 359px) {
+  .mx-ws-side { grid-template-columns: 1fr; }
+  .mx-ws-list li { gap: 6px; }
+  .mx-ws-row b { font-size: 11px; }
+  .mx-ws-row .t { font-size: 12px; }
+}
+
+/* 공통 카드·버튼·배지 두께를 한 값으로 (페이지별 미세 차이 정리) */
+.hb-btn, .hb-chip, .hb-input, .hb-select, .hb-card, .card {
+  border-radius: var(--uh-radius);
+}
+.hb-btn { min-height: 40px; font-weight: 800; }
+.hb-chip { min-height: 32px; }
+@media (max-width: 767px) {
+  .hb-btn { min-height: 42px; }
+  .hb-chip { min-height: 34px; }
+}
+
+/* 하위 페이지 본문 첫 카드가 헤더·히어로와 붙지 않게 */
+.uh-page > section:first-of-type, .uh-page > .uh-hero:first-child { margin-top: 4px; }
+.uh-hero + section, .uh-hero + div { margin-top: 4px; }
+
+/* 작업공간 사이드 카드: 430px 이하에서는 한 줄로(내 계정·바로가기 이름이 잘리지 않게) */
+@media (max-width: 430px) {
+  .mx-ws-side { grid-template-columns: minmax(0, 1fr); }
+  .mx-ws-grid { gap: 12px; }
+}
+
+/* 열린 축(시트)과 '지금 화면' 축을 서로 다르게 보이게 */
+.uh-axis[aria-expanded="true"] { background: #F1FAF8; color: var(--uh-teal-dark); box-shadow: inset 0 0 0 1px #B9E2D9; }
+.uh-axis.is-active { background: var(--uh-teal-soft); color: var(--uh-teal-dark); box-shadow: none; }
+.uh-link[aria-expanded="true"] { background: #F1FAF8; color: var(--uh-teal-dark); box-shadow: inset 0 0 0 1px #C7E7E0; }
+.uh-link.is-active { background: var(--uh-teal-soft); color: var(--uh-teal-dark); }
+
+/* 집계 기준 라벨은 숫자만큼 중요하다 — 대비·크기 상향(모바일에서도 한눈에) */
+.mx-nums-scope { font-size: 11.5px !important; color: #C7D2E1 !important; gap: 3px 5px !important; }
+.mx-nums-scope b { font-size: 11.5px !important; color: #FDE68A !important; }
+.mx-nums-scope span { color: #B7C4D6 !important; }
+@media (max-width: 420px) {
+  .mx-nums-scope, .mx-nums-scope b { font-size: 11px !important; }
+}

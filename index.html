@@ -187,9 +187,10 @@
 <link rel="stylesheet" href="css/tokens.css?v=20261212-s1">
 <link rel="stylesheet" href="css/base.css?v=20261212-s2">
 <link rel="stylesheet" href="css/components.css?v=20261214-s21">
+<link rel="stylesheet" href="css/unified.css?v=20261214-u3">
 <link rel="stylesheet" href="css/tailwind-built.css?v=20261213-tw3">
 <!-- 디자인 2단계 Step 7 — 첫 화면 전용(muse 예시 페이지의 모바일 화면 반영). 하위 페이지는 붙지 않는다. -->
-<link rel="stylesheet" href="css/portal.css?v=20261214-s12">
+<link rel="stylesheet" href="css/portal.css?v=20261214-s13">
 </head>
 
 <body class="mx-body bg-slate-50 text-slate-800 font-sans antialiased selection:bg-amber-500 selection:text-white">
@@ -197,245 +198,72 @@
 <a class="hb-skip" href="#mainWrap">본문으로 바로가기</a>
 
 <!-- ===================== 공통 셸 헤더 (디자인 1단계 공통 기반) ===================== -->
-<!-- ===================== 헤더 (디자인 2단계 Step 6 — muse 예시 페이지: 한 줄) =====================
-     좌측 브랜드 · 주 메뉴(브리핑·법령·사고·안전환경교육▾·업무관련 툴▾) · 우측 데이터 기준일 +
-     [포털 | 작업공간 | 관리자] 전환 + 로그인·등급 배지.
-     헤더 안의 검색창은 없앴다 — 통합 검색은 히어로 안에 하나만 둔다(중복 제거).
-     동작 훅(data-hb-header / data-hb-menu-btn / data-hb-role-badge / data-hb-tab / data-hb-admin)은
-     공통 셸(js/shell.js)이 그대로 찾는다. -->
-<header class="hb-header mx-header print-hide" data-hb-header>
-  <div class="mx-wrap mx-top">
+<!-- ===================== 통합 헤더 (3단계) — 4대 축 =====================
+     PC : 브랜드 · [오늘의 HSE | 법령·물질 | 현장 실무 | 커뮤니티·관리] · 검색 · [포털|작업공간] · 계정
+     모바일(<1024px) : 브랜드 · 검색 · 계정 · 메뉴 + 4칸 축 바(누르면 시트)
+     동작 : js/nav.js(축·검색) · js/auth.js(로그인·계정) · js/shell.js(메뉴·활성·뒤로) -->
+<header class="uh-header print-hide" data-hb-header>
+  <div class="uh-wrap uh-bar">
 
-    <a class="hb-brand mx-brand" href="index.html" aria-label="HSE-Hub 홈">
-      <span class="hb-brand-mark" aria-hidden="true">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.6-3 8.4-7 10-4-1.6-7-5.4-7-10V6l7-3z"/><path d="M9 12l2 2 4-4.5"/></svg>
-      </span>
-      <span class="hb-brand-text">
-        <span id="siteTitle" class="hb-brand-name">HSE-Hub</span>
-        <span id="siteSubtitle" class="hb-brand-sub">안전보건 통합 플랫폼</span>
+    <a class="uh-brand" href="index.html" aria-label="HSE-Hub 홈">
+      <span class="uh-brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.6-3 8.4-7 10-4-1.6-7-5.4-7-10V6l7-3z"/><path d="M9 12l2 2 4-4.5"/></svg></span>
+      <span class="uh-brand-text">
+        <span class="uh-brand-name" id="siteTitle">HSE-Hub</span>
+        <span class="uh-brand-sub" id="siteSubtitle">안전보건 통합 플랫폼</span>
       </span>
     </a>
 
-    <nav class="hb-nav mx-nav" aria-label="주요 메뉴">
-      <a class="mx-nav-link" href="index.html#briefing" data-hb-key="briefing" data-hb-tab="briefing">브리핑</a>
-      <a class="mx-nav-link" href="index.html#laws" data-hb-key="laws" data-hb-tab="laws">법령</a>
-      <a class="mx-nav-link" href="index.html#recent" data-hb-key="recent" data-hb-tab="recent">사고</a>
-
-      <div class="mx-nav-item">
-        <button type="button" class="mx-nav-link" data-mx-sub="edu" aria-expanded="false" aria-haspopup="true" aria-controls="mxSubEdu">
-          안전환경교육
-          <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
-        </button>
-        <div class="mx-sub" id="mxSubEdu" data-mx-sub-panel="edu" hidden>
-          <a href="edu.html">
-            <span class="ic ic-teal" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6.5A2.5 2.5 0 016.5 4H20v14H6.5A2.5 2.5 0 004 20.5z"/><path d="M8 8h8M8 12h6"/></svg></span>
-            <span><b>법정 안전보건교육</b><small>채용 8h · 특별 16h · 단기 · 정기</small></span>
-          </a>
-          <a href="edu.html#pro">
-            <span class="ic ic-blue" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4-8 4-8-4 8-4z"/><path d="M4 11l8 4 8-4M4 15l8 4 8-4"/></svg></span>
-            <span><b>전문화교육</b><small>실무 심화 · 산업안전지도사 20교시</small></span>
-          </a>
-          <a href="risk.html">
-            <span class="ic ic-amber" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4v6c0 4.4-3.4 7.6-8 8-4.6-.4-8-3.6-8-8V7l8-4z"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/></svg></span>
-            <span><b>위험성평가 학습</b><small>4과정 20모듈 실습</small></span>
-          </a>
-        </div>
-      </div>
-
-      <div class="mx-nav-item">
-        <button type="button" class="mx-nav-link" data-mx-sub="tools" aria-expanded="false" aria-haspopup="true" aria-controls="mxSubTools">
-          업무관련 툴
-          <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
-        </button>
-        <div class="mx-sub" id="mxSubTools" data-mx-sub-panel="tools" hidden>
-          <a href="jsa.html" data-mx-recent="AI JSA">
-            <span class="ic ic-blue" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h7l4 4v14H7z"/><path d="M10 11h6M10 15h4"/></svg></span>
-            <span><b>AI JSA</b><small>사진·문서로 작업안전분석</small></span>
-          </a>
-          <a href="index.html#chem" data-hb-key="chem" data-hb-tab="chem" data-mx-recent="화학물질규제">
-            <span class="ic ic-violet" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6M10 3v6l-5.2 9A2 2 0 006.5 21h11a2 2 0 001.7-3L14 9V3"/><path d="M7.5 15h9"/></svg></span>
-            <span><b>화학물질규제</b><small>규제 구분 · MSDS · 지정수량</small></span>
-          </a>
-          <a href="index.html#calc" data-hb-key="calc" data-hb-tab="calc" data-mx-recent="지정수량 계산기">
-            <span class="ic ic-amber" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="14" height="18" rx="2.5"/><path d="M8.5 7h7M8.5 11h.01M12 11h.01M15.5 11h.01M8.5 14.5h.01M12 14.5h.01M15.5 14.5h.01"/></svg></span>
-            <span><b>계산기</b><small>지정수량 등 현장 수치 계산</small></span>
-          </a>
-          <a href="index.html#checklist" data-hb-key="checklist" data-hb-tab="checklist">
-            <span class="ic ic-teal" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h9a2 2 0 012 2v14H7V6a2 2 0 012-2z"/><path d="M9 4V3h4v1M10 11l2 2 4-4"/></svg></span>
-            <span><b>PSM·화관법 점검</b><small>점검 체크리스트 40항목</small></span>
-          </a>
-          <a href="index.html#lessons" data-hb-key="lessons" data-hb-tab="lessons">
-            <span class="ic ic-violet" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M5 12v5l7 4 7-4v-5"/></svg></span>
-            <span><b>사고사례·Lessons</b><small>원인·SIF·재발방지대책</small></span>
-          </a>
-        </div>
-      </div>
+    <nav class="uh-nav" aria-label="4대 메뉴">
+      <div class="uh-item"><button type="button" class="uh-link" data-uh-axis="today" aria-expanded="false" aria-haspopup="true" aria-controls="uhPanelToday">오늘의 HSE<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button><div class="uh-panel" id="uhPanelToday" data-uh-panel="today" hidden><p class="uh-panel-t">오늘의 HSE</p><a href="index.html"><span class="uh-ic " aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10.5L12 4l8 6.5V20H4z"/><path d="M9.5 20v-5h5v5"/></svg></span><span><b>포털 홈</b><small>오늘의 브리핑·지표 한눈에</small></span></a><a href="index.html#briefing" data-hb-key="briefing" data-hb-tab="briefing"><span class="uh-ic " aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h13v14H6a2 2 0 01-2-2z"/><path d="M17 8h3v9a2 2 0 01-2 2h-1"/><path d="M7 9h7M7 12.5h7M7 16h4"/></svg></span><span><b>오늘의 브리핑</b><small>법규·뉴스 실데이터</small></span></a><a href="index.html#briefing" data-hb-tab="briefing" data-uh-go="briefing" data-uh-dday="30"><span class="uh-ic " aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v16M7.5 20h9M5 8h14"/><path d="M8 8l-3 4.5h6zM16 8l-3 4.5h6z"/></svg></span><span><b>법령 개정</b><small>시행·의견 마감 30일</small></span></a><a href="index.html#recent" data-hb-key="recent" data-hb-tab="recent"><span class="uh-ic " aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l9 16H3z"/><path d="M12 9v4.5M12 16.5h.01"/></svg></span><span><b>주요 사고</b><small>최근 1년 사고 사례</small></span></a><button type="button" class="uh-pitem" data-uh-search><span class="uh-ic " aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="11" cy="11" r="6.6"/><path d="M20 20l-4-4"/></svg></span><span><b>통합검색</b><small>법령·물질·사고·교육</small></span></button></div></div><div class="uh-item"><button type="button" class="uh-link" data-uh-axis="law" aria-expanded="false" aria-haspopup="true" aria-controls="uhPanelLaw">법령·물질<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button><div class="uh-panel" id="uhPanelLaw" data-uh-panel="law" hidden><p class="uh-panel-t">법령·물질</p><a href="index.html#laws" data-hb-key="laws" data-hb-tab="laws"><span class="uh-ic " aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v16M7.5 20h9M5 8h14"/><path d="M8 8l-3 4.5h6zM16 8l-3 4.5h6z"/></svg></span><span><b>법령·KOSHA GUIDE</b><small>국내 28법령·GUIDE 1,039</small></span></a><a href="index.html#chem" data-hb-key="chem" data-hb-tab="chem"><span class="uh-ic " aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6M10 3v6l-5.2 9A2 2 0 006.5 21h11a2 2 0 001.7-3L14 9V3"/><path d="M7.5 15h9"/></svg></span><span><b>화학물질 규제·MSDS</b><small>규제 구분·MSDS 65종</small></span></a><a href="index.html#calc" data-hb-key="calc" data-hb-tab="calc"><span class="uh-ic " aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="14" height="18" rx="2.5"/><path d="M8.5 7h7M8.5 11h.01M12 11h.01M15.5 11h.01M8.5 14.5h.01M12 14.5h.01M15.5 14.5h.01M8.5 18h7"/></svg></span><span><b>안전계산기</b><small>지정수량 등 현장 계산</small></span></a><a href="index.html#checklist" data-hb-key="checklist" data-hb-tab="checklist"><span class="uh-ic " aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h9a2 2 0 012 2v14H7V6a2 2 0 012-2z"/><path d="M9 4V3h4v1M10 11.5l2 2 4-4"/></svg></span><span><b>PSM·화관법 점검</b><small>점검 체크리스트 40항목</small></span></a></div></div><div class="uh-item"><button type="button" class="uh-link" data-uh-axis="field" aria-expanded="false" aria-haspopup="true" aria-controls="uhPanelField">현장 실무<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button><div class="uh-panel" id="uhPanelField" data-uh-panel="field" hidden><p class="uh-panel-t">현장 실무</p><a href="jsa.html" data-hb-key="jsa"><span class="uh-ic " aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h7l4 4v14H7z"/><path d="M10 11h6M10 15h4"/></svg></span><span><b>AI JSA</b><small>사진·문서로 작업안전분석</small></span></a><a href="risk.html" data-hb-key="risk"><span class="uh-ic " aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4v6c0 4.4-3.4 7.6-8 8-4.6-.4-8-3.6-8-8V7l8-4z"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/></svg></span><span><b>위험성평가</b><small>4과정 20모듈 실습</small></span></a><a href="edu.html" data-hb-key="edu"><span class="uh-ic " aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M6 10.5V15c0 1.7 2.7 3 6 3s6-1.3 6-3v-4.5"/><path d="M21 8v5"/></svg></span><span><b>안전보건교육</b><small>법정·전문 52과정</small></span></a><a href="index.html#workspace" data-hb-key="workspace" data-hb-tab="workspace" data-uh-go="workspace"><span class="uh-ic " aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M3.5 9.5h17M9 9.5v10"/></svg></span><span><b>내 작업공간</b><small>오늘 할 일·이어서 하기</small></span></a></div></div><div class="uh-item"><button type="button" class="uh-link" data-uh-axis="community" aria-expanded="false" aria-haspopup="true" aria-controls="uhPanelCommunity">커뮤니티·관리<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button><div class="uh-panel" id="uhPanelCommunity" data-uh-panel="community" hidden><p class="uh-panel-t">커뮤니티·관리</p><a href="index.html#board" data-hb-key="board" data-hb-tab="board"><span class="uh-ic " aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12.5h5"/></svg></span><span><b>정보공유 게시판</b><small>Q&A·사례·자유</small></span></a><button type="button" class="uh-pitem" data-hb-admin data-ha-admin-static hidden><span class="uh-ic red" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 3v2.2M12 18.8V21M3 12h2.2M18.8 12H21M5.6 5.6l1.6 1.6M16.8 16.8l1.6 1.6M18.4 5.6l-1.6 1.6M7.2 16.8l-1.6 1.6"/></svg></span><span><b>관리자</b><small>회원·설정·통계(권한자)</small></span></button></div></div>
     </nav>
 
-    <div class="hb-actions mx-actions">
-      <span class="mx-asof" id="mxAsOf" title="데이터 기준일">기준일 —</span>
+    <div class="uh-actions">
+      <button class="uh-icon-btn" type="button" data-uh-search aria-expanded="false" aria-controls="uhSearchRow" aria-label="통합 검색" title="통합 검색"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.8-3.8"/></svg></button>
 
-      <div class="mx-viewtoggle" role="group" aria-label="화면 보기">
-        <button type="button" data-mx-view="portal" aria-pressed="true">포털</button>
-        <button type="button" data-mx-view="workspace" aria-pressed="false"><span class="lbl-full">작업공간</span><span class="lbl-short">작업</span></button>
-        <button type="button" data-mx-view="admin" aria-pressed="false">관리자</button>
+      <div class="uh-view" role="group" aria-label="화면 보기">
+        <button type="button" data-mx-view="portal" data-uh-view="portal" aria-pressed="true">포털</button>
+        <button type="button" data-mx-view="workspace" data-uh-view="workspace" aria-pressed="false">작업공간</button>
       </div>
 
-      <a class="hb-role mx-role" data-hb-role-badge data-state="guest" href="index.html#board" title="로그인 · 회원 등급" aria-label="로그인">
-        <span class="hb-role-dot" aria-hidden="true"></span>
-        <span class="hb-role-text" data-hb-role-text>로그인</span>
-      </a>
+      <div class="uh-account">
+        <a class="uh-role" data-hb-role-badge data-state="guest" href="#login" title="로그인 · 회원 등급" aria-label="로그인" aria-haspopup="menu" aria-expanded="false">
+          <span class="uh-role-dot" aria-hidden="true"></span>
+          <span class="uh-role-text" data-hb-role-text>로그인</span>
+          <svg class="uh-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+        </a>
+      </div>
 
-      <button class="mx-menu-btn" type="button" data-hb-menu-btn aria-expanded="false" aria-controls="hbMenu" aria-label="전체 메뉴">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
-        <span class="mx-menu-btn-label">메뉴</span>
-      </button>
+      <button class="uh-menu-btn" type="button" data-hb-menu-btn aria-expanded="false" aria-controls="uhDrawer" aria-label="전체 메뉴" title="전체 메뉴"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
     </div>
   </div>
 
-  <!-- 접히는 메뉴: 좁은 화면과 넓은 화면 모두에서 같은 항목을 제공한다 -->
-  <div class="hb-menu" id="hbMenu" data-hb-menu hidden>
-    <div class="hb-wrap hb-menu-in">
-      <div>
-        <p class="hb-menu-title">둘러보기</p>
-        <div class="hb-menu-list">
-          <a href="index.html#briefing" data-hb-key="briefing" data-hb-tab="briefing">브리핑</a>
-          <a href="index.html#laws" data-hb-key="laws" data-hb-tab="laws">법령·조문</a>
-          <a href="index.html#recent" data-hb-key="recent" data-hb-tab="recent">최근 사고</a>
-          <a href="index.html#lessons" data-hb-key="lessons" data-hb-tab="lessons">사고사례</a>
-          <a href="index.html#chem" data-hb-key="chem" data-hb-tab="chem">화학물질</a>
-          <a href="index.html#board" data-hb-key="board" data-hb-tab="board">소통·게시판</a>
-        </div>
-      </div>
-      <div>
-        <p class="hb-menu-title">업무 도구</p>
-        <div class="hb-menu-list">
-          <a href="risk.html" data-hb-key="risk">위험성평가</a>
-          <a href="jsa.html" data-hb-key="jsa">AI JSA</a>
-          <a href="edu.html" data-hb-key="edu">안전교육</a>
-          <a href="index.html#calc" data-hb-key="calc" data-hb-tab="calc">계산기</a>
-          <a href="index.html#checklist" data-hb-key="checklist" data-hb-tab="checklist">PSM·화관법 점검</a>
-          <button type="button" data-hb-admin hidden>관리자 모드</button>
-        </div>
-      </div>
-      <div>
-        <p class="hb-menu-title">내 계정</p>
-        <div class="hb-menu-list">
-          <a href="index.html#board" data-hb-key="account">로그인 · 회원 등급</a>
-        </div>
-        <p class="hb-menu-note">로그인하면 글쓰기·화학물질 이력 저장·교육 수료 기록을 쓸 수 있습니다.</p>
-      </div>
+  <!-- 통합검색 펼침 줄 -->
+  <div class="uh-searchrow" id="uhSearchRow" hidden>
+    <div class="uh-wrap">
+      <form id="uhSearchForm" role="search" action="index.html" method="get">
+        <svg class="uh-search-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.8-3.8"/></svg>
+        <label class="uh-sr" for="uhSearchInput">통합 검색 — 법령·물질·사고·교육 과정</label>
+        <input id="uhSearchInput" name="q" type="search" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-form-type="other" placeholder="법령, 물질명, 사고 사례, 교육 과정을 검색하세요">
+        <button class="uh-search-go" type="submit">검색</button>
+      </form>
     </div>
   </div>
 
-  <!-- 데이터 기준일 띠(티커) -->
-  <div id="tickerBar" class="hb-ticker">
-    <div class="hb-wrap hb-ticker-in">
-      <div class="hb-ticker-main">
-        <span class="hb-ticker-tag"><span class="hb-dot"></span>오늘의 핵심</span>
-        <div id="tickerContent" class="hb-ticker-text" onclick="HU.openTicker()" title="클릭하면 브리핑 상세가 열립니다">브리핑 데이터를 불러오는 중…</div>
-      </div>
-      <div class="hb-ticker-nav">
-        <button onclick="HU.prevTicker()" aria-label="이전 브리핑">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
-        </button>
-        <span id="tickerIndex" class="hb-ticker-index">0/0</span>
-        <button onclick="HU.nextTicker()" aria-label="다음 브리핑">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
-        </button>
-      </div>
+  <!-- 모바일 4대 축 바 -->
+  <div class="uh-axisbar" aria-label="4대 메뉴 바로가기">
+    <div class="uh-wrap uh-axisbar-in"><button type="button" class="uh-axis" data-uh-axis="today" aria-expanded="false" aria-controls="uhSheetToday"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><span>오늘</span></button><button type="button" class="uh-axis" data-uh-axis="law" aria-expanded="false" aria-controls="uhSheetLaw"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v16M7.5 20h9M5 8h14"/><path d="M8 8l-3 4.5h6zM16 8l-3 4.5h6z"/></svg><span>법령·물질</span></button><button type="button" class="uh-axis" data-uh-axis="field" aria-expanded="false" aria-controls="uhSheetField"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20V10l5 3V10l5 3V7l8 4v9z"/><path d="M7 20v-3M12 20v-3M17 20v-3"/></svg><span>현장</span></button><button type="button" class="uh-axis" data-uh-axis="community" aria-expanded="false" aria-controls="uhSheetCommunity"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8.5" r="3.2"/><path d="M3.5 20c.7-3.2 2.9-4.8 5.5-4.8s4.8 1.6 5.5 4.8"/><path d="M16.5 6.2a3 3 0 010 5.6M17.5 15.4c1.7.5 2.8 1.9 3.2 4.1"/></svg><span>커뮤니티</span></button></div>
+    <div class="uh-axis-sheet" id="uhSheetToday" data-uh-sheet="today" hidden><p class="uh-panel-t">오늘의 HSE</p><div class="uh-sheet-grid"><a href="index.html"><span class="uh-ic " aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10.5L12 4l8 6.5V20H4z"/><path d="M9.5 20v-5h5v5"/></svg></span><span><b>포털 홈</b><small>오늘의 브리핑·지표 한눈에</small></span></a><a href="index.html#briefing" data-hb-key="briefing" data-hb-tab="briefing"><span class="uh-ic " aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h13v14H6a2 2 0 01-2-2z"/><path d="M17 8h3v9a2 2 0 01-2 2h-1"/><path d="M7 9h7M7 12.5h7M7 16h4"/></svg></span><span><b>오늘의 브리핑</b><small>법규·뉴스 실데이터</small></span></a><a href="index.html#briefing" data-hb-tab="briefing" data-uh-go="briefing" data-uh-dday="30"><span class="uh-ic " aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v16M7.5 20h9M5 8h14"/><path d="M8 8l-3 4.5h6zM16 8l-3 4.5h6z"/></svg></span><span><b>법령 개정</b><small>시행·의견 마감 30일</small></span></a><a href="index.html#recent" data-hb-key="recent" data-hb-tab="recent"><span class="uh-ic " aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l9 16H3z"/><path d="M12 9v4.5M12 16.5h.01"/></svg></span><span><b>주요 사고</b><small>최근 1년 사고 사례</small></span></a><button type="button" class="uh-pitem" data-uh-search><span class="uh-ic " aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="11" cy="11" r="6.6"/><path d="M20 20l-4-4"/></svg></span><span><b>통합검색</b><small>법령·물질·사고·교육</small></span></button></div></div><div class="uh-axis-sheet" id="uhSheetLaw" data-uh-sheet="law" hidden><p class="uh-panel-t">법령·물질</p><div class="uh-sheet-grid"><a href="index.html#laws" data-hb-key="laws" data-hb-tab="laws"><span class="uh-ic " aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v16M7.5 20h9M5 8h14"/><path d="M8 8l-3 4.5h6zM16 8l-3 4.5h6z"/></svg></span><span><b>법령·KOSHA GUIDE</b><small>국내 28법령·GUIDE 1,039</small></span></a><a href="index.html#chem" data-hb-key="chem" data-hb-tab="chem"><span class="uh-ic " aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6M10 3v6l-5.2 9A2 2 0 006.5 21h11a2 2 0 001.7-3L14 9V3"/><path d="M7.5 15h9"/></svg></span><span><b>화학물질 규제·MSDS</b><small>규제 구분·MSDS 65종</small></span></a><a href="index.html#calc" data-hb-key="calc" data-hb-tab="calc"><span class="uh-ic " aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="14" height="18" rx="2.5"/><path d="M8.5 7h7M8.5 11h.01M12 11h.01M15.5 11h.01M8.5 14.5h.01M12 14.5h.01M15.5 14.5h.01M8.5 18h7"/></svg></span><span><b>안전계산기</b><small>지정수량 등 현장 계산</small></span></a><a href="index.html#checklist" data-hb-key="checklist" data-hb-tab="checklist"><span class="uh-ic " aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h9a2 2 0 012 2v14H7V6a2 2 0 012-2z"/><path d="M9 4V3h4v1M10 11.5l2 2 4-4"/></svg></span><span><b>PSM·화관법 점검</b><small>점검 체크리스트 40항목</small></span></a></div></div><div class="uh-axis-sheet" id="uhSheetField" data-uh-sheet="field" hidden><p class="uh-panel-t">현장 실무</p><div class="uh-sheet-grid"><a href="jsa.html" data-hb-key="jsa"><span class="uh-ic " aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h7l4 4v14H7z"/><path d="M10 11h6M10 15h4"/></svg></span><span><b>AI JSA</b><small>사진·문서로 작업안전분석</small></span></a><a href="risk.html" data-hb-key="risk"><span class="uh-ic " aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4v6c0 4.4-3.4 7.6-8 8-4.6-.4-8-3.6-8-8V7l8-4z"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/></svg></span><span><b>위험성평가</b><small>4과정 20모듈 실습</small></span></a><a href="edu.html" data-hb-key="edu"><span class="uh-ic " aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M6 10.5V15c0 1.7 2.7 3 6 3s6-1.3 6-3v-4.5"/><path d="M21 8v5"/></svg></span><span><b>안전보건교육</b><small>법정·전문 52과정</small></span></a><a href="index.html#workspace" data-hb-key="workspace" data-hb-tab="workspace" data-uh-go="workspace"><span class="uh-ic " aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M3.5 9.5h17M9 9.5v10"/></svg></span><span><b>내 작업공간</b><small>오늘 할 일·이어서 하기</small></span></a></div></div><div class="uh-axis-sheet" id="uhSheetCommunity" data-uh-sheet="community" hidden><p class="uh-panel-t">커뮤니티·관리</p><div class="uh-sheet-grid"><a href="index.html#board" data-hb-key="board" data-hb-tab="board"><span class="uh-ic " aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12.5h5"/></svg></span><span><b>정보공유 게시판</b><small>Q&A·사례·자유</small></span></a><button type="button" class="uh-pitem" data-hb-admin data-ha-admin-static hidden><span class="uh-ic red" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 3v2.2M12 18.8V21M3 12h2.2M18.8 12H21M5.6 5.6l1.6 1.6M16.8 16.8l1.6 1.6M18.4 5.6l-1.6 1.6M7.2 16.8l-1.6 1.6"/></svg></span><span><b>관리자</b><small>회원·설정·통계(권한자)</small></span></button></div></div>
+  </div>
+
+  <!-- 전체 메뉴(햄버거) — 4대 축 그대로 -->
+  <div class="uh-drawer" id="uhDrawer" data-hb-menu hidden>
+    <div class="uh-drawer-in">
+      <div><p class="uh-dgroup-t"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>오늘의 HSE</p><div class="uh-dlist"><a href="index.html">포털 홈</a><a href="index.html#briefing" data-hb-key="briefing">오늘의 브리핑</a><a href="index.html#briefing">법령 개정</a><a href="index.html#recent" data-hb-key="recent">주요 사고</a><button type="button" data-uh-search>통합검색</button></div></div><div><p class="uh-dgroup-t"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v16M7.5 20h9M5 8h14"/><path d="M8 8l-3 4.5h6zM16 8l-3 4.5h6z"/></svg>법령·물질</p><div class="uh-dlist"><a href="index.html#laws" data-hb-key="laws">법령·KOSHA GUIDE</a><a href="index.html#chem" data-hb-key="chem">화학물질 규제·MSDS</a><a href="index.html#calc" data-hb-key="calc">안전계산기</a><a href="index.html#checklist" data-hb-key="checklist">PSM·화관법 점검</a></div></div><div><p class="uh-dgroup-t"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20V10l5 3V10l5 3V7l8 4v9z"/><path d="M7 20v-3M12 20v-3M17 20v-3"/></svg>현장 실무</p><div class="uh-dlist"><a href="jsa.html" data-hb-key="jsa">AI JSA</a><a href="risk.html" data-hb-key="risk">위험성평가</a><a href="edu.html" data-hb-key="edu">안전보건교육</a><a href="index.html#workspace" data-hb-key="workspace">내 작업공간</a></div></div><div><p class="uh-dgroup-t"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8.5" r="3.2"/><path d="M3.5 20c.7-3.2 2.9-4.8 5.5-4.8s4.8 1.6 5.5 4.8"/><path d="M16.5 6.2a3 3 0 010 5.6M17.5 15.4c1.7.5 2.8 1.9 3.2 4.1"/></svg>커뮤니티·관리</p><div class="uh-dlist"><a href="index.html#board" data-hb-key="board">정보공유 게시판</a><button type="button" data-hb-admin data-ha-admin-static hidden>관리자</button></div></div>
+      <p class="uh-drawer-note">로그인하면 글쓰기·교육 수료 기록·화학물질 이력이 계정에 저장됩니다. 로그인은 지금 보는 화면에서 그대로 이뤄집니다.</p>
     </div>
   </div>
 </header>
 
-<!-- ===================== 3열 아이콘 메뉴 바 (디자인 2단계 Step 7 — muse 모바일 화면) =====================
-     1024px 미만(넓은 화면의 주 메뉴가 숨는 폭)에서만 보인다. muse 예시 모바일 화면(IMG_9747)과 같이
-       [⚖ 법률검토]  [🎓 안전환경교육 ▾]  [▦ 업무관련 툴 ▾]
-     세 칸만 두고, 예전의 11개 가로 스크롤 칩(#hbMtab)은 없앴다.
-     모든 탭·도구 접근 경로는 두 드롭다운 안에 모아 둔다(브리핑·최근 사고·게시판·로그인 포함).
-     드롭다운은 첫 화면 아래쪽 공통 스크립트(data-mx-sub)가 열고 닫고,
-     탭 이동은 data-hb-tab 이라 공통 셸(shell.js)이 HU.go() 로 넘겨 준다.
-     활성 표시는 첫 화면 스크립트의 paintIconBar() 가 화면 상태에 맞춰 다시 칠한다. -->
-<nav id="mxIconBar" class="mx-iconbar print-hide" aria-label="주요 메뉴">
-  <div class="mx-wrap mx-iconbar-in">
-
-    <a class="mx-ic" href="index.html#laws" data-hb-tab="laws" data-hb-key="laws" data-mxi="laws">
-      <span class="mx-ic-ico navy" aria-hidden="true">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v16M7 20h10M5 8h14"/><path d="M8 8l-3 5h6zM16 8l-3 5h6z"/></svg>
-      </span>
-      <span class="mx-ic-lbl">법률검토</span>
-    </a>
-
-    <div class="mx-ic-item">
-      <button type="button" class="mx-ic" data-mx-sub="eduBar" aria-expanded="false" aria-haspopup="true" aria-controls="mxSubEduBar">
-        <span class="mx-ic-ico mint" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M6 10.2V15c0 1.7 2.7 3 6 3s6-1.3 6-3v-4.8"/><path d="M21 8v5"/></svg>
-        </span>
-        <span class="mx-ic-lbl">안전환경교육
-          <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
-        </span>
-      </button>
-      <div class="mx-sub mx-ic-sub" id="mxSubEduBar" data-mx-sub-panel="eduBar" hidden>
-        <a href="edu.html" data-hb-key="edu" data-mx-recent="안전보건교육">
-          <span class="ic ic-teal" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6.5A2.5 2.5 0 016.5 4H20v14H6.5A2.5 2.5 0 004 20.5z"/><path d="M8 8h8M8 12h6"/></svg></span>
-          <span><b>법정 안전보건교육</b><small>채용 8h · 특별 16h · 단기 · 정기</small></span>
-        </a>
-        <a href="edu.html#pro" data-hb-key="edu">
-          <span class="ic ic-blue" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4-8 4-8-4 8-4z"/><path d="M4 11l8 4 8-4M4 15l8 4 8-4"/></svg></span>
-          <span><b>전문화교육</b><small>실무 심화 · 산업안전지도사 20교시</small></span>
-        </a>
-        <a href="risk.html" data-hb-key="risk" data-mx-recent="위험성평가 학습">
-          <span class="ic ic-amber" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4v6c0 4.4-3.4 7.6-8 8-4.6-.4-8-3.6-8-8V7l8-4z"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/></svg></span>
-          <span><b>위험성평가 학습</b><small>4과정 20모듈 실습</small></span>
-        </a>
-      </div>
-    </div>
-
-    <div class="mx-ic-item">
-      <button type="button" class="mx-ic" data-mx-sub="toolsBar" aria-expanded="false" aria-haspopup="true" aria-controls="mxSubToolsBar">
-        <span class="mx-ic-ico blue" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></svg>
-        </span>
-        <span class="mx-ic-lbl">업무관련 툴
-          <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
-        </span>
-      </button>
-      <div class="mx-sub mx-ic-sub" id="mxSubToolsBar" data-mx-sub-panel="toolsBar" hidden>
-        <p class="mx-ic-sub-t">업무 도구</p>
-        <a href="jsa.html" data-hb-key="jsa" data-mx-recent="AI JSA">
-          <span class="ic ic-blue" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h7l4 4v14H7z"/><path d="M10 11h6M10 15h4"/></svg></span>
-          <span><b>AI JSA</b><small>사진·문서로 작업안전분석</small></span>
-        </a>
-        <a href="index.html#chem" data-hb-key="chem" data-hb-tab="chem" data-mx-recent="화학물질규제">
-          <span class="ic ic-violet" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6M10 3v6l-5.2 9A2 2 0 006.5 21h11a2 2 0 001.7-3L14 9V3"/><path d="M7.5 15h9"/></svg></span>
-          <span><b>화학물질규제</b><small>규제 구분 · MSDS · 지정수량</small></span>
-        </a>
-        <a href="index.html#calc" data-hb-key="calc" data-hb-tab="calc" data-mx-recent="지정수량 계산기">
-          <span class="ic ic-amber" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="14" height="18" rx="2.5"/><path d="M8.5 7h7M8.5 11h.01M12 11h.01M15.5 11h.01M8.5 14.5h.01M12 14.5h.01M15.5 14.5h.01"/></svg></span>
-          <span><b>계산기</b><small>지정수량 등 현장 수치 계산</small></span>
-        </a>
-        <a href="index.html#checklist" data-hb-key="checklist" data-hb-tab="checklist">
-          <span class="ic ic-teal" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h9a2 2 0 012 2v14H7V6a2 2 0 012-2z"/><path d="M9 4V3h4v1M10 11l2 2 4-4"/></svg></span>
-          <span><b>PSM·화관법 점검</b><small>점검 체크리스트 40항목</small></span>
-        </a>
-        <a href="index.html#lessons" data-hb-key="lessons" data-hb-tab="lessons">
-          <span class="ic ic-amber" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M5 12v5l7 4 7-4v-5"/></svg></span>
-          <span><b>사고사례·Lessons</b><small>원인·SIF·재발방지대책</small></span>
-        </a>
-        <a href="index.html#board" data-hb-tab="board" data-hb-key="board">
-          <span class="ic ic-violet" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12.5h5"/></svg></span>
-          <span><b>소통·게시판</b><small>Q&amp;A · 사례 · 자유게시판</small></span>
-        </a>
-        <p class="mx-ic-sub-t">내 계정</p>
-        <a href="index.html#board" data-hb-key="account">
-          <span class="ic ic-blue" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 20c.9-3.4 3.6-5 7-5s6.1 1.6 7 5"/></svg></span>
-          <span><b>로그인 · 회원 등급</b><small>카카오·이메일 · 수료 기록</small></span>
-        </a>
-      </div>
-    </div>
-
-  </div>
-</nav>
 
 <main id="mainWrap" tabindex="-1" class="page-wrap max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
 
@@ -484,21 +312,25 @@
             <span class="mx-win" role="group" aria-label="집계 기간">
               <button type="button" data-win="7" class="is-on" aria-pressed="true" onclick="HU.setWindow(7)">7일</button>
               <button type="button" data-win="30" aria-pressed="false" onclick="HU.setWindow(30)">30일</button>
+              <button type="button" data-win="all" aria-pressed="false" onclick="HU.setWindow('all')">전체</button>
             </span>
           </div>
           <p class="mx-today-date" id="hbTodayRange">기준일 —</p>
+          <!-- 3단계: 위 숫자가 '최근 7일' 기준임을 숫자 바로 위에서 알린다.
+               아래 브리핑 탭의 전체 건수(예: 154건)와 다른 숫자라서, 기준과 전체 건수를 함께 적는다. -->
+          <p class="mx-nums-scope" id="kpiScope">최근 7일 기준</p>
           <div class="mx-nums">
             <button type="button" data-tone="law" onclick="HU.openSection('law')">
-              <b id="kpiBrief">—</b><span>법령 개정</span>
+              <b id="kpiBrief">—</b><span>법령 개정</span><em id="kpiBriefAll" class="mx-num-all">전체 —</em>
             </button>
             <button type="button" data-tone="accident" onclick="HU.openSection('accident')">
-              <b id="kpiLessons">—</b><span>주요 사고</span>
+              <b id="kpiLessons">—</b><span>주요 사고</span><em id="kpiLessonsAll" class="mx-num-all">전체 —</em>
             </button>
             <button type="button" data-tone="news" onclick="HU.openSection('news')">
-              <b id="kpiChecks">—</b><span>HSE 뉴스</span>
+              <b id="kpiChecks">—</b><span>HSE 뉴스</span><em id="kpiChecksAll" class="mx-num-all">전체 —</em>
             </button>
             <button type="button" data-tone="due" onclick="HU.setDday('all')">
-              <b id="kpiNext">—</b><span>조치 필요</span>
+              <b id="kpiNext">—</b><span>조치 필요</span><em id="kpiNextAll" class="mx-num-all">전체 —</em>
             </button>
           </div>
           <div class="mx-first">
@@ -936,20 +768,21 @@
     </div>
     <div class="mx-ws-grid">
       <div class="mx-ws-main">
+        <!-- 3단계: 숫자 카드도 실제로 눌러 해당 화면으로 간다(예전에는 눌러도 아무 일이 없었다) -->
         <div class="mx-stats">
-          <div class="mx-stat"><b id="wsBriefTotal">—</b><span>브리핑 전체</span></div>
-          <div class="mx-stat"><b id="wsDue7">—</b><span>D-7 시행</span></div>
-          <div class="mx-stat"><b id="wsRecentTotal">—</b><span>최근 사고 1년</span></div>
-          <div class="mx-stat"><b id="wsWorkCount">—</b><span>최근 작업</span></div>
+          <button type="button" class="mx-stat mx-stat-btn" data-ws-go="briefing"><b id="wsBriefTotal">—</b><span>브리핑 전체 →</span></button>
+          <button type="button" class="mx-stat mx-stat-btn" data-ws-go="dday"><b id="wsDue7">—</b><span>D-7 시행 →</span></button>
+          <button type="button" class="mx-stat mx-stat-btn" data-ws-go="recent"><b id="wsRecentTotal">—</b><span>최근 사고 1년 →</span></button>
+          <button type="button" class="mx-stat mx-stat-btn" data-ws-go="works"><b id="wsWorkCount">—</b><span>최근 작업 →</span></button>
         </div>
         <div class="mx-ws-card">
           <h3>이어서 하기</h3>
-          <p class="sub">AI JSA · 안전보건교육 · 위험성평가 — 최근 3건</p>
+          <p class="sub">AI JSA · 안전보건교육 · 위험성평가 — 최근 3건 · 누르면 그 화면으로 이동합니다</p>
           <div id="wsRecentList"></div>
         </div>
         <div class="mx-ws-card">
           <h3>시행 예정 법령·의무</h3>
-          <p class="sub">오늘 기준 가까운 순 · 클릭하면 브리핑 상세가 열립니다</p>
+          <p class="sub">오늘 기준 가까운 순 · 누르면 일정 상세가 열립니다</p>
           <ul class="mx-ws-list" id="wsDdayList"></ul>
         </div>
       </div>
@@ -957,7 +790,7 @@
         <div class="mx-ws-card">
           <h3>내 계정</h3>
           <p class="sub" id="wsRoleNote">로그인하면 글쓰기·교육 수료 기록·화학물질 이력이 저장됩니다.</p>
-          <a class="mx-btn ghost" href="index.html#board">로그인 · 내 글 보기</a>
+          <button type="button" class="mx-btn ghost" data-ws-go="board">내 글·게시판 보기</button>
         </div>
         <div class="mx-ws-card">
           <h3>바로가기</h3>
@@ -992,6 +825,28 @@
       <p class="mx-gate-note">가입은 자동 정회원입니다. 승인 대기(준회원)라면 최고관리자 승인 후 바로 열립니다.</p>
     </div>
   </section>
+
+  <!-- 작업공간 '시행 예정 법령·의무' 행을 눌렀을 때 여는 일정 상세 — 눌러도 아무 일이 없던 문제 수정 -->
+  <div id="wsDdayModal" role="dialog" aria-modal="true" aria-labelledby="wsDdayTitle" onclick="if(event.target===this)HU.closeDday()">
+    <div class="uh-dday-card">
+      <div class="uh-dday-head">
+        <b id="wsDdayBadge">시행 예정</b>
+        <h3 id="wsDdayTitle">—</h3>
+      </div>
+      <div class="uh-dday-body">
+        <dl>
+          <dt>일자</dt><dd id="wsDdayDate">—</dd>
+          <dt>남은 기간</dt><dd id="wsDdayLeft">—</dd>
+          <dt>근거·공고</dt><dd id="wsDdayNote">—</dd>
+        </dl>
+        <p class="uh-sub" style="margin:0">관련 브리핑을 찾아 법령 개정 내용과 사업장 조치를 확인하세요.</p>
+      </div>
+      <div class="uh-dday-foot">
+        <button type="button" class="uh-btn uh-btn-sm" onclick="HU.closeDday()">닫기</button>
+        <button type="button" class="uh-btn uh-btn-sm uh-btn-primary" onclick="HU.searchDday()">관련 브리핑 검색</button>
+      </div>
+    </div>
+  </div>
 </main>
 
 <!-- ===================== 상세 모달 ===================== -->
@@ -1046,43 +901,8 @@
 </button>
 <div id="toastContainer" class="fixed bottom-5 right-5 z-[60] flex flex-col gap-2 pointer-events-none"></div>
 
-<!-- ===================== 소통·게시판: 이메일 로그인 모달 ===================== -->
-<div id="authModal" class="hb-modal fixed inset-0 z-[56] hidden bg-navy-950/75 backdrop-blur-sm items-center justify-center p-4 overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="authTitle" onclick="if(event.target===this)HB.closeAuth()">
-  <div class="bg-white w-full max-w-sm rounded-2xl shadow-2xl overflow-hidden my-8">
-    <div class="px-5 py-4 bg-navy-900 text-white flex items-start justify-between gap-3">
-      <div>
-        <h2 id="authTitle" class="text-sm font-bold">로그인</h2>
-        <p class="text-[11px] text-slate-400 mt-0.5">카카오 계정으로 바로 로그인하거나, 이메일 링크(매직링크)로도 로그인됩니다.</p>
-      </div>
-      <button onclick="HB.closeAuth()" aria-label="닫기" class="hb-tap shrink-0 inline-flex items-center gap-1 h-8 px-2.5 rounded-lg text-[11.5px] font-bold transition" style="background:rgba(255,255,255,0.18);color:#ffffff;border:1px solid rgba(255,255,255,0.55);"><span style="color:#fff;font-size:13px;line-height:1">✕</span><span style="color:#fff">닫기</span></button>
-    </div>
-    <div class="p-4 sm:p-5">
-      <button type="button" onclick="HB.kakaoLogin()" class="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-sm font-bold text-[#3C1E1E] shadow-sm hover:brightness-95 active:scale-[.99] transition" style="background:#FEE500">
-        💬 카카오로 로그인
-      </button>
-      <div class="flex items-center gap-2 my-3.5">
-        <span class="h-px flex-1 bg-slate-200"></span>
-        <span class="text-[10.5px] font-semibold text-slate-400">또는 이메일로</span>
-        <span class="h-px flex-1 bg-slate-200"></span>
-      </div>
-      <div class="flex gap-1 bg-slate-100 p-1 rounded-lg mb-3">
-        <button id="authTabLogin" onclick="HB.setAuthTab('login')" class="flex-1 px-3 py-2 rounded-lg text-xs font-semibold transition">로그인</button>
-        <button id="authTabSignup" onclick="HB.setAuthTab('signup')" class="flex-1 px-3 py-2 rounded-lg text-xs font-semibold transition">회원가입</button>
-      </div>
-      <input type="hidden" id="authMode" value="login">
-      <form id="authForm" autocomplete="on" onsubmit="event.preventDefault();HB.submitAuth();" novalidate>
-      <label for="authEmail" class="block text-[11px] font-semibold text-slate-600 mb-1">이메일</label>
-      <input id="authEmail" name="email" type="email" autocomplete="username" inputmode="email" autocapitalize="none" spellcheck="false" placeholder="you@example.com" class="w-full text-sm px-3 py-2.5 rounded-lg border border-slate-300 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500">
-      <label for="authPass" class="block text-[11px] font-semibold text-slate-600 mb-1 mt-3">비밀번호 <span class="text-slate-400 font-normal">(매직링크 사용 시 불필요)</span></label>
-      <input id="authPass" name="password" type="password" autocomplete="current-password" placeholder="6자 이상" class="w-full text-sm px-3 py-2.5 rounded-lg border border-slate-300 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500">
-      <div id="authMsg" class="hidden"></div>
-      <button id="authSubmit" type="submit" class="mt-3 w-full px-4 py-2.5 rounded-xl bg-navy-900 hover:bg-navy-800 text-white text-sm font-semibold transition">로그인</button>
-      <button type="button" onclick="HB.sendMagicLink()" class="mt-2 w-full px-4 py-2.5 rounded-xl bg-white border border-emerald-500 text-emerald-700 hover:bg-emerald-50 text-sm font-semibold transition">✉️ 매직링크 보내기 (비밀번호 없이)</button>
-      </form>
-      <p class="mt-3 text-[10.5px] text-slate-400 leading-relaxed">가입 시 확인 메일이 발송되며, 메일의 링크를 누르면 인증이 완료됩니다. 메일이 보이지 않으면 스팸함도 확인해 주세요.</p>
-    </div>
-  </div>
-</div>
+<!-- 3단계: 로그인 모달은 전 페이지 공통 js/auth.js 가 만든다(#hauthModal). 예전 board 전용 모달은 제거. -->
+
 
 <!-- ===================== 소통·게시판: 글쓰기 모달 ===================== -->
 <div id="writeModal" class="hb-modal fixed inset-0 z-[56] hidden bg-navy-950/75 backdrop-blur-sm items-center justify-center p-4 overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="writeTitle" onclick="if(event.target===this)HB.closeWrite()">
@@ -1441,7 +1261,7 @@ const HU = (function () {
   function initUi() {
     state.set = DATA.checklists[0] ? DATA.checklists[0].id : null;
     state.calc = load(LS_CALC, null) || seedCalc();
-    state.windowDays = Number(load(LS_WIN, 7)) === 30 ? 30 : 7;
+    state.windowDays = [0, 7, 30].indexOf(Number(load(LS_WIN, 7))) > -1 ? Number(load(LS_WIN, 7)) : 7;
     const defSec = (cfg().briefing || {}).defaultSection;
     state.section = ['all', 'law', 'accident', 'news'].includes(defSec) ? defSec : 'all';
     renderMeta();
@@ -1481,7 +1301,7 @@ const HU = (function () {
   }
 
   function bindStatic() {
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeDetail(); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeDetail(); closeDday(); } });
     window.addEventListener('scroll', updateScrollTop, { passive: true });
     /* Step 6: 카드의 「HSE AI에게 묻기」 버튼과 「이어서 하기」 행 (내용은 renderFeed/renderWorks 가 갈아 끼운다) */
     document.addEventListener('click', (e) => {
@@ -1489,6 +1309,11 @@ const HU = (function () {
       if (ask) { e.preventDefault(); askBrief(ask.getAttribute('data-ask')); return; }
       const work = e.target.closest('[data-work]');
       if (work) { e.preventDefault(); openWork(work.getAttribute('data-work')); return; }
+      /* 작업공간: 숫자 카드·내 글 버튼·시행 예정 행 — 전부 실제 동작 */
+      const wsgo = e.target.closest('[data-ws-go]');
+      if (wsgo) { e.preventDefault(); wsGo(wsgo.getAttribute('data-ws-go')); return; }
+      const ddayBtn = e.target.closest('[data-dday-id]');
+      if (ddayBtn) { e.preventDefault(); openDday(ddayBtn.getAttribute('data-dday-id')); return; }
       /* Step 12: 통합 검색 0건 → PubChem 조회 · HSE AI에게 묻기 */
       const act = e.target.closest('[data-uni-act]');
       if (act) { e.preventDefault(); uniAct(act.getAttribute('data-uni-act'), act.getAttribute('data-uni-q') || ''); return; }
@@ -1573,20 +1398,28 @@ const HU = (function () {
     const d = new Date(ymdNum(ymd) + days * 86400000);
     return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0') + '-' + String(d.getUTCDate()).padStart(2, '0');
   }
+  /* 집계 기간: 7일 · 30일 · 전체(0). 예전에는 '전체'가 없어서 4칸 숫자와
+     브리핑 탭의 전체 건수가 서로 맞지 않아 보였다. */
   function setWindow(days) {
-    state.windowDays = Number(days) === 30 ? 30 : 7;
+    state.windowDays = days === 'all' || Number(days) === 0 ? 0 : (Number(days) === 30 ? 30 : 7);
     store(LS_WIN, state.windowDays);
     renderKpi();
   }
   function renderKpi() {
     if (!DATA) return;
-    const days = state.windowDays === 30 ? 30 : 7;
+    const allMode = Number(state.windowDays) === 0;
+    const days = allMode ? 3650 : (state.windowDays === 30 ? 30 : 7);
     const arr = visibleBriefings().filter((b) => !b.isLive);
-    const win = arr.filter((b) => { const d = daysFromToday(b.date); return d !== null && d >= 0 && d <= days - 1; });
+    const win = allMode ? arr : arr.filter((b) => { const d = daysFromToday(b.date); return d !== null && d >= 0 && d <= days - 1; });
     const secCount = (s) => win.filter((b) => b.section === s).length;
     $('kpiBrief').textContent = secCount('law') + '건';
     $('kpiLessons').textContent = secCount('accident') + '건';
     $('kpiChecks').textContent = secCount('news') + '건';
+    /* 같은 이름의 아래 탭 숫자(전체 기준)와 헷갈리지 않게 '전체 N건'을 칸 안에 함께 적는다 */
+    const secAll = (s) => arr.filter((b) => b.section === s).length;
+    if ($('kpiBriefAll')) $('kpiBriefAll').textContent = '전체 ' + secAll('law') + '건';
+    if ($('kpiLessonsAll')) $('kpiLessonsAll').textContent = '전체 ' + secAll('accident') + '건';
+    if ($('kpiChecksAll')) $('kpiChecksAll').textContent = '전체 ' + secAll('news') + '건';
     if ($('kpiRecent')) $('kpiRecent').textContent = '최근 1년 ' + (DATA.recentAccidents || []).length + '건';
     /* 시행 임박 — effectiveFrom 이 오늘부터 7일/30일 안에 있는 브리핑 */
     const dueCount = (limit) => arr.filter((b) => {
@@ -1595,13 +1428,19 @@ const HU = (function () {
       return d !== null && d >= 0 && d <= limit;
     }).length;
     $('kpiNext').textContent = dueCount(days) + '건';
-    if ($('kpiNextSub')) $('kpiNextSub').textContent = 'D-' + days + ' 기준';
+    if ($('kpiNextAll')) $('kpiNextAll').textContent = '전체 ' + dueCount(3650) + '건';
     $('hbDueAll').textContent = dueCount(3650);
-    $('hbTodayNew').innerHTML = days + '일 새 소식 <b>' + win.length + '</b>건';
+    $('hbTodayNew').innerHTML = allMode ? '전체 <b>' + win.length + '</b>건' : days + '일 새 소식 <b>' + win.length + '</b>건';
     const today = kstYmd();
-    $('hbTodayRange').textContent = today.replace(/-/g, '.') + ' 기준 · 최근 ' + days + '일(' + mdLabel(ymdShift(today, -(days - 1))) + '~' + mdLabel(today) + ')' + (DATA.meta && DATA.meta.dataAsOf ? ' · 데이터 기준일 ' + DATA.meta.dataAsOf : '');
+    const scope = allMode ? '전체 기간 기준'
+      : '최근 ' + days + '일 기준(' + mdLabel(ymdShift(today, -(days - 1))) + '~' + mdLabel(today) + ')';
+    /* 위 4칸이 어떤 기준인지 + 전체 건수(브리핑 탭의 전체와 같은 값)를 함께 보여 준다 */
+    if ($('kpiScope')) $('kpiScope').innerHTML = '<b>' + esc(scope) + '</b><span> · 전체 ' + arr.length + '건 중 ' + win.length + '건</span>';
+    if ($('kpiNextSub')) $('kpiNextSub').textContent = allMode ? '전체 기간' : 'D-' + days + ' 기준';
+    $('hbTodayRange').textContent = today.replace(/-/g, '.') + ' 기준 · ' + (allMode ? '전체 기간' : '최근 ' + days + '일') + (DATA.meta && DATA.meta.dataAsOf ? ' · 데이터 기준일 ' + DATA.meta.dataAsOf : '');
     document.querySelectorAll('#kpiSection [data-win]').forEach((b) => {
-      const on = Number(b.dataset.win) === days;
+      const v = b.getAttribute('data-win');
+      const on = allMode ? v === 'all' : String(days) === v;
       b.classList.toggle('is-on', on);
       b.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
@@ -2809,8 +2648,10 @@ const HU = (function () {
   function paintBackBar() {
     /* Step 9: 정적 바 대신 플로팅 알약(공통 셸)에 보임/숨김만 알려 준다.
        플로팅 버튼은 AI 패널이 열려 있으면 셸이 알아서 패널 위로 올린다. */
-    const ws = document.body.getAttribute('data-portal-view') === 'workspace';
-    const on = ws || state.tab !== 'briefing' || (narrow() && hbMode() === 'section');
+    /* 3단계: 작업공간은 헤더의 [포털]로 돌아가므로 플로팅 '뒤로'를 띄우지 않는다.
+       (띄우면 좌측 하단 카드·행을 덮어 눌리지 않는 것처럼 보였다) */
+    const inWs = document.body.getAttribute('data-portal-view') === 'workspace';
+    const on = !inWs && (state.tab !== 'briefing' || (narrow() && hbMode() === 'section'));
     if (window.HBShell && HBShell.floatBack && typeof HBShell.floatBack.setShown === 'function') {
       try { HBShell.floatBack.setShown(on); return; } catch (e) {}
     }
@@ -3359,7 +3200,8 @@ const HU = (function () {
     const sub = (w.title && w.title !== w.kind) ? w.title : (WORK_DESC[w.kind] || '이어서 열기');
     return `<button type="button" class="mx-recent-row" data-work="${esc(w.href || '')}">`
       + `<span class="tag">${esc(w.kind)}</span><span class="t">${esc(sub)}</span>`
-      + `<span class="when">${esc(workWhen(w.ts))}</span></button>`;
+      + `<span class="when">${esc(workWhen(w.ts))}</span>`
+      + `<svg class="go" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>`;
   }
   function renderWorks() {
     const list = readWorks();
@@ -3371,6 +3213,58 @@ const HU = (function () {
     }
     if ($('wsWorkCount')) $('wsWorkCount').textContent = list.length + '건';
   }
+  /* ---------- 작업공간: 시행 예정 일정 상세 (눌러도 무반응이던 행) ---------- */
+  let ddayOpenId = null;
+  function openDday(id) {
+    const list = (DATA && DATA.ddays) || [];
+    const d = list.find((x) => String(x.id || x.date) === String(id));
+    const box = $('wsDdayModal');
+    if (!d || !box) { toast('일정 정보를 찾지 못했습니다. 새로고침 후 다시 시도해 주세요.', 'warn'); return; }
+    ddayOpenId = d.id || d.date;
+    const dd = ddayLabel(d.date);
+    if ($('wsDdayTitle')) $('wsDdayTitle').textContent = d.title || '시행 예정';
+    if ($('wsDdayBadge')) $('wsDdayBadge').textContent = dd.label + ' · 시행 예정';
+    if ($('wsDdayDate')) $('wsDdayDate').textContent = fmtDate(String(d.date).slice(0, 10)) + (d.exam ? ' · 시험 일정' : '');
+    if ($('wsDdayLeft')) $('wsDdayLeft').textContent = dd.label;
+    if ($('wsDdayNote')) $('wsDdayNote').textContent = d.note || '—';
+    box.classList.add('on');
+    box.style.display = 'flex';
+    document.body.classList.add('uh-locked');
+  }
+  function closeDday() {
+    const box = $('wsDdayModal');
+    if (box) { box.classList.remove('on'); box.style.display = 'none'; }
+    document.body.classList.remove('uh-locked');
+  }
+  function searchDday() {
+    const list = (DATA && DATA.ddays) || [];
+    const d = list.find((x) => String(x.id || x.date) === String(ddayOpenId));
+    closeDday();
+    if (!d) return;
+    setPortalView('portal', true);
+    go('briefing', true);
+    onSearch(d.title || '');
+    if (location.hash !== '#briefing') { try { history.replaceState({ hb: 'briefing' }, '', '#briefing'); } catch (e) {} }
+  }
+  /* 숫자 카드·내 글 버튼 — 작업공간 안에서 바로 해당 화면으로 */
+  function wsGo(kind) {
+    if (kind === 'works') {
+      const box = $('wsRecentList');
+      if (box) box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      if (!readWorks().length) toast('아직 기록이 없습니다. AI JSA·교육·위험성평가를 시작하면 여기에 쌓입니다.');
+      return;
+    }
+    setPortalView('portal', true);
+    if (kind === 'briefing') { go('briefing', true); }
+    else if (kind === 'recent') { go('recent', true); }
+    else if (kind === 'board') { go('board', true); }
+    else if (kind === 'dday') { go('briefing', true); setDday('30'); }
+    if (location.hash !== '#' + (kind === 'dday' ? 'briefing' : kind)) {
+      try { history.replaceState({ hb: 'briefing' }, '', '#' + (kind === 'dday' ? 'briefing' : kind)); } catch (e) {}
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
   function openWork(href) {
     const h = String(href || '');
     if (!h) return;
@@ -3409,6 +3303,9 @@ const HU = (function () {
       const on = b.getAttribute('data-mx-view') === view;
       b.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
+    document.body.classList.toggle('uh-workspace', view === 'workspace');
+    /* 4대 축 강조(작업공간=현장 실무)를 화면 전환 때 다시 칠한다 */
+    if (window.HSENav && typeof HSENav.paint === 'function') { try { HSENav.paint(); } catch (e) {} }
     if (view === 'workspace') {
       paintWorkspaceAccess();                 /* 정회원 → 대시보드, 그 밖 → 안내 카드 */
       /* 작업공간은 포털 탭과 다른 화면 — 헤더 주 메뉴의 탭 강조를 잠시 비운다(돌아오면 복원) */
@@ -3510,7 +3407,12 @@ const HU = (function () {
       const list = upcoming().slice(0, 6);
       ul.innerHTML = list.length ? list.map((d) => {
         const dd = ddayLabel(d.date);
-        return `<li><b>${esc(String(d.date).slice(5, 10))}</b><span class="t">${esc(d.title)}</span><span class="dd">${esc(dd.label)}</span></li>`;
+        return `<li><button type="button" class="mx-ws-row" data-dday-id="${esc(String(d.id || d.date))}">`
+          + `<b>${esc(String(d.date).slice(5, 10).replace('-', '.'))}</b>`
+          + `<span class="t">${esc(d.title)}</span>`
+          + `<span class="dd">${esc(dd.label)}</span>`
+          + `<svg class="go" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>`
+          + `</button></li>`;
       }).join('') : '<li class="mx-ws-empty">시행 예정 항목이 없습니다.</li>';
     }
     renderWorks();
@@ -3525,7 +3427,7 @@ const HU = (function () {
     refreshLive: () => fetchLive(true), scrollTop, updateScrollTop,
     goPage, setPageSize, pagerHtml, applySettings,
     nextTicker, prevTicker, openTicker,
-    openDetail, closeDetail,
+    openDetail, closeDetail, openDday, closeDday, searchDday, wsGo,
     setCheckSet, toggleCheck, resetChecklist,
     addCalcRow, removeCalcRow, clearCalcRows,
     onCalcSelect, onCalcQty, onCalcBase, onCalcUnit
@@ -3561,16 +3463,8 @@ window.HU = HU;
   document.querySelectorAll('.mx-sub a, .mx-sub button').forEach(function (a) {
     a.addEventListener('click', function () { closeSubs(); });
   });
-  document.querySelectorAll('[data-mx-view]').forEach(function (b) {
-    b.addEventListener('click', function () {
-      var v = b.getAttribute('data-mx-view');
-      if (v === 'admin') {
-        if (window.HA && typeof HA.open === 'function') { try { HA.open(); } catch (e) {} }
-        return;
-      }
-      if (window.HU && typeof HU.setPortalView === 'function') HU.setPortalView(v);
-    });
-  });
+  /* [포털|작업공간] 전환은 js/auth.js 가 data-uh-view 로 처리한다(한 곳에서만).
+     여기서 또 연결하면 setPortalView 가 두 번 불려 히스토리가 두 칸씩 쌓인다. */
 })();
 
 document.addEventListener('DOMContentLoaded', HU.boot);
@@ -3580,13 +3474,15 @@ if (document.readyState !== 'loading') HU.boot();
 <script src="js/lib-loader.js?v=20261213-lib2"></script>
 <script src="vendor/supabase-js/supabase-2.120.0.min.js?v=20261213-lib2"
         onerror="window.HSELibs&&HSELibs.load('supabase')"></script>
+<script src="js/auth.js?v=20261214-u3"></script>
 <script src="laws.js?v=20261211-5"></script>
-<script src="board.js?v=20261213-s7"></script>
+<script src="board.js?v=20261214-s8"></script>
 <script src="chem.js?v=20261213-s7"></script>
 <script src="admin.js?v=20261213-s7"></script>
 <script src="js/byok.js?v=20261214-byok-g"></script>
 <script src="agent.js?v=20261214-s11"></script>
-<script src="js/shell.js?v=20261214-s9"></script>
+<script src="js/nav.js?v=20261214-u3"></script>
+<script src="js/shell.js?v=20261214-s10"></script>
 <script>
   function bootBoard() { if (window.HB) { try { HB.boot(); } catch (e) { console.error(e); } } }
   document.addEventListener('DOMContentLoaded', bootBoard);

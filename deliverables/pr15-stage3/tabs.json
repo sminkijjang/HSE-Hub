@@ -1,0 +1,434 @@
+[
+ {
+  "page": "index",
+  "tab": "briefing",
+  "w": 320,
+  "over": 0,
+  "clipped": [],
+  "cut": [],
+  "errs": []
+ },
+ {
+  "page": "index",
+  "tab": "recent",
+  "w": 320,
+  "over": 0,
+  "clipped": [],
+  "cut": [],
+  "errs": []
+ },
+ {
+  "page": "index",
+  "tab": "lessons",
+  "w": 320,
+  "over": 0,
+  "clipped": [],
+  "cut": [],
+  "errs": []
+ },
+ {
+  "page": "index",
+  "tab": "laws",
+  "w": 320,
+  "over": 0,
+  "clipped": [],
+  "cut": [],
+  "errs": []
+ },
+ {
+  "page": "index",
+  "tab": "chem",
+  "w": 320,
+  "over": 0,
+  "clipped": [],
+  "cut": [],
+  "errs": []
+ },
+ {
+  "page": "index",
+  "tab": "calc",
+  "w": 320,
+  "over": 0,
+  "clipped": [],
+  "cut": [],
+  "errs": []
+ },
+ {
+  "page": "index",
+  "tab": "checklist",
+  "w": 320,
+  "over": 0,
+  "clipped": [],
+  "cut": [],
+  "errs": []
+ },
+ {
+  "page": "index",
+  "tab": "board",
+  "w": 320,
+  "over": 0,
+  "clipped": [],
+  "cut": [],
+  "errs": []
+ },
+ {
+  "page": "index",
+  "tab": "workspace",
+  "w": 320,
+  "over": 0,
+  "clipped": [],
+  "cut": [],
+  "errs": []
+ },
+ {
+  "page": "edu.html",
+  "tab": "top",
+  "w": 320,
+  "over": 0,
+  "clipped": [],
+  "cut": [],
+  "errs": []
+ },
+ {
+  "page": "risk.html",
+  "tab": "top",
+  "w": 320,
+  "over": 0,
+  "clipped": [],
+  "cut": [],
+  "errs": []
+ },
+ {
+  "page": "jsa.html",
+  "tab": "top",
+  "w": 320,
+  "over": 0,
+  "clipped": [],
+  "cut": [],
+  "errs": []
+ },
+ {
+  "page": "index",
+  "tab": "briefing",
+  "w": 390,
+  "over": 0,
+  "clipped": [],
+  "cut": [],
+  "errs": []
+ },
+ {
+  "page": "index",
+  "tab": "recent",
+  "w": 390,
+  "over": 0,
+  "clipped": [],
+  "cut": [],
+  "errs": []
+ },
+ {
+  "page": "index",
+  "tab": "lessons",
+  "w": 390,
+  "over": 0,
+  "clipped": [],
+  "cut": [],
+  "errs": []
+ },
+ {
+  "page": "index",
+  "tab": "laws",
+  "w": 390,
+  "over": 0,
+  "clipped": [],
+  "cut": [],
+  "errs": []
+ },
+ {
+  "page": "index",
+  "tab": "chem",
+  "w": 390,
+  "over": 0,
+  "clipped": [],
+  "cut": [],
+  "errs": []
+ },
+ {
+  "page": "index",
+  "tab": "calc",
+  "w": 390,
+  "over": 0,
+  "clipped": [],
+  "cut": [],
+  "errs": []
+ },
+ {
+  "page": "index",
+  "tab": "checklist",
+  "w": 390,
+  "over": 0,
+  "clipped": [],
+  "cut": [],
+  "errs": []
+ },
+ {
+  "page": "index",
+  "tab": "board",
+  "w": 390,
+  "over": 0,
+  "clipped": [],
+  "cut": [],
+  "errs": []
+ },
+ {
+  "page": "index",
+  "tab": "workspace",
+  "w": 390,
+  "over": 0,
+  "clipped": [],
+  "cut": [],
+  "errs": []
+ },
+ {
+  "page": "edu.html",
+  "tab": "top",
+  "w": 390,
+  "over": 0,
+  "clipped": [],
+  "cut": [],
+  "errs": []
+ },
+ {
+  "page": "risk.html",
+  "tab": "top",
+  "w": 390,
+  "over": 0,
+  "clipped": [],
+  "cut": [],
+  "errs": []
+ },
+ {
+  "page": "jsa.html",
+  "tab": "top",
+  "w": 390,
+  "over": 0,
+  "clipped": [],
+  "cut": [],
+  "errs": []
+ },
+ {
+  "page": "index",
+  "tab": "briefing",
+  "w": 768,
+  "over": 0,
+  "clipped": [],
+  "cut": [],
+  "errs": []
+ },
+ {
+  "page": "index",
+  "tab": "recent",
+  "w": 768,
+  "over": 0,
+  "clipped": [],
+  "cut": [],
+  "errs": []
+ },
+ {
+  "page": "index",
+  "tab": "lessons",
+  "w": 768,
+  "over": 0,
+  "clipped": [],
+  "cut": [],
+  "errs": []
+ },
+ {
+  "page": "index",
+  "tab": "laws",
+  "w": 768,
+  "over": 0,
+  "clipped": [],
+  "cut": [],
+  "errs": []
+ },
+ {
+  "page": "index",
+  "tab": "chem",
+  "w": 768,
+  "over": 0,
+  "clipped": [],
+  "cut": [],
+  "errs": []
+ },
+ {
+  "page": "index",
+  "tab": "calc",
+  "w": 768,
+  "over": 0,
+  "clipped": [],
+  "cut": [],
+  "errs": []
+ },
+ {
+  "page": "index",
+  "tab": "checklist",
+  "w": 768,
+  "over": 0,
+  "clipped": [],
+  "cut": [],
+  "errs": []
+ },
+ {
+  "page": "index",
+  "tab": "board",
+  "w": 768,
+  "over": 0,
+  "clipped": [],
+  "cut": [],
+  "errs": []
+ },
+ {
+  "page": "index",
+  "tab": "workspace",
+  "w": 768,
+  "over": 0,
+  "clipped": [],
+  "cut": [],
+  "errs": []
+ },
+ {
+  "page": "edu.html",
+  "tab": "top",
+  "w": 768,
+  "over": 0,
+  "clipped": [],
+  "cut": [],
+  "errs": []
+ },
+ {
+  "page": "risk.html",
+  "tab": "top",
+  "w": 768,
+  "over": 0,
+  "clipped": [],
+  "cut": [],
+  "errs": []
+ },
+ {
+  "page": "jsa.html",
+  "tab": "top",
+  "w": 768,
+  "over": 0,
+  "clipped": [],
+  "cut": [],
+  "errs": []
+ },
+ {
+  "page": "index",
+  "tab": "briefing",
+  "w": 1440,
+  "over": 0,
+  "clipped": [],
+  "cut": [],
+  "errs": []
+ },
+ {
+  "page": "index",
+  "tab": "recent",
+  "w": 1440,
+  "over": 0,
+  "clipped": [],
+  "cut": [],
+  "errs": []
+ },
+ {
+  "page": "index",
+  "tab": "lessons",
+  "w": 1440,
+  "over": 0,
+  "clipped": [],
+  "cut": [],
+  "errs": []
+ },
+ {
+  "page": "index",
+  "tab": "laws",
+  "w": 1440,
+  "over": 0,
+  "clipped": [],
+  "cut": [],
+  "errs": []
+ },
+ {
+  "page": "index",
+  "tab": "chem",
+  "w": 1440,
+  "over": 0,
+  "clipped": [],
+  "cut": [],
+  "errs": []
+ },
+ {
+  "page": "index",
+  "tab": "calc",
+  "w": 1440,
+  "over": 0,
+  "clipped": [],
+  "cut": [],
+  "errs": []
+ },
+ {
+  "page": "index",
+  "tab": "checklist",
+  "w": 1440,
+  "over": 0,
+  "clipped": [],
+  "cut": [],
+  "errs": []
+ },
+ {
+  "page": "index",
+  "tab": "board",
+  "w": 1440,
+  "over": 0,
+  "clipped": [],
+  "cut": [],
+  "errs": []
+ },
+ {
+  "page": "index",
+  "tab": "workspace",
+  "w": 1440,
+  "over": 0,
+  "clipped": [],
+  "cut": [],
+  "errs": []
+ },
+ {
+  "page": "edu.html",
+  "tab": "top",
+  "w": 1440,
+  "over": 0,
+  "clipped": [],
+  "cut": [],
+  "errs": []
+ },
+ {
+  "page": "risk.html",
+  "tab": "top",
+  "w": 1440,
+  "over": 0,
+  "clipped": [],
+  "cut": [],
+  "errs": []
+ },
+ {
+  "page": "jsa.html",
+  "tab": "top",
+  "w": 1440,
+  "over": 0,
+  "clipped": [],
+  "cut": [],
+  "errs": []
+ }
+]
