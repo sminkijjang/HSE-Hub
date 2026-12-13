@@ -9,15 +9,48 @@ const HAI = (function () {
   const ENDPOINT = '/api/hse-agent';
   const RETRY_DELAY_MS = 600;           /* 일시적 네트워크 끊김 시 자동 재시도 대기 */
   const RETRYABLE_STATUS = [502, 503, 504]; /* 게이트웨이·일시 장애만 자동 재시도 */
-  const CHIPS = [
-    { label: 'PSV 안전검사 주기', q: 'PSV 안전검사 주기랑 관련 KOSHA GUIDE 알려줘' },
-    { label: 'BLEVE', q: 'BLEVE(비등액체팽창증기폭발)가 뭐고 방지대책은?' },
-    { label: 'HAZOP 공정위험성평가', q: 'HAZOP 위험과 운전분석이 뭐고 관련 KOSHA GUIDE 알려줘' },
-    { label: '분진폭발', q: '분진폭발 원인과 방지대책 알려줘' },
-    { label: '벤젠 화관법·산안법', q: '벤젠 취급 시 화관법·산안법 기준 정리해줘' },
-    { label: '최근 화재·폭발 사고', q: '최근 1년 화재·폭발 사고 주요 사례 알려줘' },
-    { label: '지게차 법적 점검', q: '지게차 법적 점검 사항 알려줘' }
-  ];
+  const CHIPS_BY_PAGE = {
+    index: [
+      { label: 'PSV 안전검사 주기', q: 'PSV 안전검사 주기랑 관련 KOSHA GUIDE 알려줘' },
+      { label: 'BLEVE', q: 'BLEVE(비등액체팽창증기폭발)가 뭐고 방지대책은?' },
+      { label: 'HAZOP', q: 'HAZOP 위험과 운전분석이 뭐고 관련 KOSHA GUIDE 알려줘' },
+      { label: '분진폭발', q: '분진폭발 원인과 방지대책 알려줘' },
+      { label: '벤젠 화관법·산안법', q: '벤젠 취급 시 화관법·산안법 기준 정리해줘' },
+      { label: '최근 화재·폭발 사고', q: '최근 1년 화재·폭발 사고 주요 사례 알려줘' },
+      { label: '지게차 법적 점검', q: '지게차 법적 점검 사항 알려줘' }
+    ],
+    edu: [
+      { label: '수료 기준', q: '안전보건교육 수료 기준과 법정 교육시간 알려줘' },
+      { label: '특별교육 16시간', q: '산업안전보건법 시행규칙 별표5 특별교육 16시간 대상 작업 알려줘' },
+      { label: '채용 시 교육', q: '채용 시 안전보건교육 8시간 내용과 기록 의무 알려줘' },
+      { label: '관리감독자 교육', q: '관리감독자 정기 안전보건교육 연간 시간 알려줘' }
+    ],
+    risk: [
+      { label: '위험성평가 4단계', q: '위험성평가 4단계 절차와 근거 법령 알려줘' },
+      { label: '감소대책 위계', q: '위험성 감소대책 우선순위(위계)와 예시 알려줘' },
+      { label: '위험성 판단 기준', q: '위험성 추정·판단 기준과 허용가능 위험성 알려줘' },
+      { label: '정기 위험성평가', q: '정기 위험성평가 주기와 실시 시기 알려줘' }
+    ],
+    jsa: [
+      { label: 'JSA 작성 순서', q: 'JSA(작업안전분석) 작성 순서와 방법 알려줘' },
+      { label: '사진 분석 유의사항', q: 'JSA 사진·문서 분석 결과를 검토할 때 유의사항 알려줘' },
+      { label: '위험요인 도출', q: '작업 단계별 위험요인 도출 방법과 예시 알려줘' },
+      { label: '관련 법령', q: 'JSA와 위험성평가 관련 산업안전보건법 조문 알려줘' }
+    ]
+  };
+  const PLACEHOLDER = {
+    ask: '예: PSV 안전검사 주기랑 KOSHA GUIDE 알려줘',
+    search: '검색어 (브리핑·법령·사고·화학물질)',
+    law: '법령명 또는 조문 (예: 산업안전보건법 제36조)'
+  };
+  const PAGE_LABEL = {
+    index: '포털 홈', edu: '안전보건교육 LMS', risk: '위험성평가 아카데미', jsa: 'AI JSA'
+  };
+  let pageKey = (document.body && document.body.dataset.hbPage) || 'index';
+  if (!PAGE_LABEL[pageKey]) pageKey = 'index';
+  let mode = 'ask';
+  let ctxText = '';
+  let lastFocus = null;
 
   let name = 'HSE AI 어시스턴트';
   let greeting = '법규·KOSHA GUIDE·화학물질·사고사례를 실제 데이터로 찾아 드립니다. 무엇이 궁금하신가요?';
@@ -29,53 +62,56 @@ const HAI = (function () {
     return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
 
+  function chipsFor() { return CHIPS_BY_PAGE[pageKey] || CHIPS_BY_PAGE.index; }
+
   function ensure() {
     if ($('hseAgentRoot')) return;
     bindEsc();
     document.body.insertAdjacentHTML('beforeend', `
 <div id="hseAgentRoot" class="print-hide">
-  <button id="hseAgentFab" onclick="HAI.toggle()" aria-label="HSE AI 어시스턴트 열기" aria-expanded="false"
-    class="fixed right-4 bottom-4 sm:right-5 sm:bottom-5 z-[55] inline-flex items-center gap-2 pl-3 pr-3.5 py-3 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-white shadow-xl shadow-orange-600/30 active:scale-95 transition">
-    <svg viewBox="0 0 24 24" fill="none" class="w-5 h-5" aria-hidden="true"><rect x="4" y="7" width="16" height="12" rx="3.2" stroke="currentColor" stroke-width="1.8"/><path d="M12 7V4M9 12h.01M15 12h.01M9.5 15.5h5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><circle cx="12" cy="3" r="1.2" fill="currentColor"/></svg>
-    <span class="text-[12.5px] font-bold whitespace-nowrap">HSE AI</span>
+  <button id="hseAgentFab" type="button" onclick="HAI.toggle()" aria-label="HSE AI 어시스턴트 열기" aria-expanded="false" aria-controls="hseAgentPanel" class="hb-ai-fab">
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="4" y="7" width="16" height="12" rx="3.2" stroke="currentColor" stroke-width="1.8"/><path d="M12 7V4M9 12h.01M15 12h.01M9.5 15.5h5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><circle cx="12" cy="3" r="1.2" fill="currentColor"/></svg>
+    <span class="hb-ai-fab-txt">HSE AI</span>
   </button>
 
-  <section id="hseAgentPanel" class="hidden fixed inset-x-2 bottom-2 sm:inset-auto sm:right-5 sm:bottom-24 sm:w-[400px] lg:w-[430px] z-[56] bg-white rounded-2xl border border-slate-200 shadow-2xl overflow-hidden flex flex-col" style="max-height:min(80vh,660px);" aria-label="HSE AI 어시스턴트 대화창">
-    <div class="px-3.5 py-3 bg-navy-900 text-white shrink-0">
-      <div class="flex items-start justify-between gap-2">
-        <div class="min-w-0">
-          <p class="text-[13.5px] font-bold flex items-center gap-1.5 flex-wrap">
-            <span class="inline-flex w-6 h-6 rounded-lg bg-amber-500/20 text-amber-300 items-center justify-center text-[12px]">🤖</span>
-            <span id="hseAgentName">HSE AI 어시스턴트</span>
-            <span id="hseByokBadge"></span>
-          </p>
-        </div>
-        <div class="flex items-center gap-1.5 shrink-0">
-          <div id="hseByokChip"></div>
-          <button type="button" onclick="HAI.close()" aria-label="닫기 (Esc)" title="닫기 (Esc)"
-            class="shrink-0 inline-flex items-center gap-1 h-8 px-2.5 rounded-lg font-bold text-[11.5px] transition"
-            style="background:rgba(255,255,255,0.18);color:#ffffff;border:1px solid rgba(255,255,255,0.55);box-shadow:0 0 0 1px rgba(0,0,0,0.25) inset;">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round"/></svg>
-            <span style="color:#ffffff;">닫기</span>
-          </button>
-        </div>
+  <section id="hseAgentPanel" class="hb-ai-panel hidden" role="dialog" aria-modal="false" aria-labelledby="hseAgentName" aria-describedby="hseAgentSub">
+    <div class="hb-ai-head">
+      <div class="hb-ai-head-txt">
+        <p class="hb-ai-title"><span class="hb-ai-ico" aria-hidden="true">🤖</span><span id="hseAgentName">HSE AI 어시스턴트</span><span id="hseByokBadge"></span></p>
+        <p id="hseAgentSub" class="hb-ai-sub">법규·KOSHA GUIDE·화학물질·사고사례 실제 데이터 기반</p>
       </div>
-      <p class="text-[10.5px] text-slate-400 mt-0.5">법규·KOSHA GUIDE·화학물질·사고사례 실제 데이터 기반</p>
+      <div class="hb-ai-head-act">
+        <div id="hseByokChip"></div>
+        <button id="hseAgentClose" type="button" onclick="HAI.close()" aria-label="닫기 (Esc)" title="닫기 (Esc)" class="hb-ai-close">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>
+          <span>닫기</span>
+        </button>
+      </div>
     </div>
 
-    <div id="hseAgentThread" class="flex-1 overflow-y-auto p-3 space-y-3 bg-slate-50" style="min-height:220px;"></div>
+    <div class="hb-ai-ctx"><span class="hb-ai-ctx-k">현재 화면</span><span id="hseAgentCtx">—</span></div>
 
-    <div id="hseAgentChips" class="px-2.5 pt-2 pb-1 flex gap-1.5 overflow-x-auto shrink-0 bg-white tab-scroll border-t border-slate-100"></div>
+    <div class="hb-ai-modes" role="group" aria-label="HSE AI 모드">
+      <button type="button" data-mode="ask" class="hb-ai-mode is-on" aria-pressed="true" onclick="HAI.setMode('ask')">AI에게 묻기</button>
+      <button type="button" data-mode="search" class="hb-ai-mode" aria-pressed="false" onclick="HAI.setMode('search')">통합 검색</button>
+      <button type="button" data-mode="law" class="hb-ai-mode" aria-pressed="false" onclick="HAI.setMode('law')">법령 찾기</button>
+    </div>
 
-    <form onsubmit="HAI.sendFromInput(event)" class="p-2.5 pt-1.5 bg-white flex items-end gap-1.5 shrink-0">
-      <input id="hseAgentInput" type="text" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-form-type="other" aria-autocomplete="none" maxlength="300" placeholder="예: PSV 안전검사 주기랑 KOSHA GUIDE 알려줘"
-        class="flex-1 text-[12.5px] px-3 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500">
-      <button id="hseAgentSend" type="submit" class="shrink-0 px-3 py-2.5 rounded-xl bg-navy-900 hover:bg-navy-800 text-white text-[12px] font-bold transition disabled:opacity-50">전송</button>
+    <div id="hseAgentThread" class="hb-ai-thread"></div>
+    <div id="hseAgentChips" class="hb-ai-chips"></div>
+
+    <form onsubmit="HAI.sendFromInput(event)" class="hb-ai-form">
+      <label class="hb-sr" for="hseAgentInput">질문 입력</label>
+      <input id="hseAgentInput" type="text" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-form-type="other" aria-autocomplete="none" maxlength="300" placeholder="${PLACEHOLDER.ask}" class="hb-ai-input">
+      <button id="hseAgentSend" type="submit" class="hb-ai-send">전송</button>
     </form>
-    <p class="text-[10px] text-slate-400 px-3 pb-2 bg-white shrink-0">근거 조문·원문 링크를 함께 보여 드립니다. 법령 해석은 원문 기준으로 최종 확인하세요.</p>
+    <p class="hb-ai-note">근거 조문·원문 링크를 함께 보여 드립니다. 법령 해석은 원문 기준으로 최종 확인하세요.</p>
   </section>
 </div>`);
+    document.body.classList.add('hb-has-ai');
+    bindTrap();
     renderChips();
+    renderContext();
     /* 🔑 내 AI 키 — 어시스턴트에서도 같은 키를 쓴다(js/byok.js) */
     if (window.HSEBYOK) {
       try {
@@ -88,7 +124,43 @@ const HAI = (function () {
   function renderChips() {
     const box = $('hseAgentChips');
     if (!box) return;
-    box.innerHTML = CHIPS.map((c) => `<button type="button" onclick="HAI.ask(${JSON.stringify(c.q).replace(/"/g, '&quot;')})" class="shrink-0 px-2.5 py-1.5 rounded-full text-[10.5px] font-semibold bg-slate-100 hover:bg-amber-100 text-slate-600 hover:text-amber-800 border border-slate-200 transition">${esc(c.label)}</button>`).join('');
+    const list = mode === 'ask' ? chipsFor() : [];
+    if (!list.length) { box.innerHTML = ''; box.classList.add('hidden'); return; }
+    box.classList.remove('hidden');
+    box.innerHTML = list.map((c) => `<button type="button" onclick="HAI.ask(${JSON.stringify(c.q).replace(/"/g, '&quot;')})" class="hb-ai-chip">${esc(c.label)}</button>`).join('');
+  }
+
+  function renderContext() {
+    const el = $('hseAgentCtx');
+    if (!el) return;
+    if (!ctxText) {
+      let tab = '';
+      const active = document.querySelector('.tab-btn.active');
+      if (pageKey === 'index' && active) tab = ' · ' + String(active.textContent || '').trim();
+      ctxText = PAGE_LABEL[pageKey] + tab;
+    }
+    el.textContent = ctxText;
+  }
+
+  function setContext(text) {
+    ctxText = String(text || '').trim();
+    renderContext();
+  }
+
+  function setMode(next) {
+    mode = ['ask', 'search', 'law'].indexOf(next) > -1 ? next : 'ask';
+    document.querySelectorAll('#hseAgentPanel .hb-ai-mode').forEach((b) => {
+      const on = b.dataset.mode === mode;
+      b.classList.toggle('is-on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    const i = $('hseAgentInput');
+    if (i) {
+      i.placeholder = PLACEHOLDER[mode];
+      i.value = '';
+      i.focus();
+    }
+    renderChips();
   }
 
   function toggle() { const p = $('hseAgentPanel'); if (!p) return; if (p.classList.contains('hidden')) open(); else close(); }
@@ -105,27 +177,51 @@ const HAI = (function () {
     });
   }
 
+  /* 키보드 포커스 트랩 — Tab 이 패널 밖으로 나가지 않는다 */
+  let trapBound = false;
+  function bindTrap() {
+    if (trapBound) return;
+    const p = $('hseAgentPanel');
+    if (!p) return;
+    trapBound = true;
+    p.addEventListener('keydown', (e) => {
+      if (e.key !== 'Tab' || p.classList.contains('hidden')) return;
+      const f = Array.prototype.slice.call(p.querySelectorAll('button:not([disabled]),a[href],input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])'))
+        .filter((el) => el.offsetParent !== null || el === document.activeElement);
+      if (!f.length) return;
+      const first = f[0], last = f[f.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    });
+  }
+
   function open() {
     ensure();
+    lastFocus = document.activeElement;
     const p = $('hseAgentPanel');
     p.classList.remove('hidden');
-    p.classList.add('flex');
+    document.body.classList.add('hb-ai-open');
     const fab = $('hseAgentFab');
     if (fab) fab.setAttribute('aria-expanded', 'true');
     if (!greeted) {
       greeted = true;
       pushAssistantHtml(greetingHtml());
     }
-    setTimeout(() => { const i = $('hseAgentInput'); if (i && window.innerWidth > 640) i.focus(); }, 150);
+    setTimeout(() => {
+      const firstFocus = window.innerWidth > 640 ? $('hseAgentInput') : $('hseAgentClose');
+      if (firstFocus) firstFocus.focus();
+    }, 120);
   }
 
   function close() {
     const p = $('hseAgentPanel');
     if (!p) return;
     p.classList.add('hidden');
-    p.classList.remove('flex');
+    document.body.classList.remove('hb-ai-open');
     const fab = $('hseAgentFab');
     if (fab) fab.setAttribute('aria-expanded', 'false');
+    const back = (lastFocus && document.body.contains(lastFocus)) ? lastFocus : fab;
+    if (back && back.focus) { try { back.focus(); } catch (e) {} }
   }
 
   function greetingHtml() {
@@ -498,18 +594,55 @@ const HAI = (function () {
     if (l && l.parentNode && l.parentNode.parentNode) l.parentNode.parentNode.removeChild(l.parentNode);
   }
 
+  /* 모드별 전송 — 묻기: AI 답변 / 통합 검색·법령 찾기: 해당 화면의 검색으로 넘긴다 */
   function sendFromInput(ev) {
     if (ev) ev.preventDefault();
     const i = $('hseAgentInput');
     if (!i) return;
     const v = i.value;
     i.value = '';
-    ask(v);
+    submit(v);
+  }
+
+  function goSearch(q) {
+    if (window.HU && HU.heroSearch) { HU.heroSearch(q); return; }
+    location.href = 'index.html?q=' + encodeURIComponent(q);
+  }
+
+  function goLaw(q) {
+    if (window.HU && HU.go) {
+      HU.go('laws');
+      let tries = 0;
+      const timer = setInterval(function () {
+        tries += 1;
+        if (window.HL && HL.chip && document.getElementById('lawSearchInput')) {
+          clearInterval(timer);
+          try { HL.chip(q); } catch (e) {}
+          return;
+        }
+        if (tries >= 20) { clearInterval(timer); goSearch(q); }
+      }, 200);
+      return;
+    }
+    goSearch(q);
+  }
+
+  function submit(v) {
+    const q = String(v || '').trim();
+    if (!q) { const i = $('hseAgentInput'); if (i) i.focus(); return; }
+    if (mode === 'search') { close(); goSearch(q); return; }
+    if (mode === 'law') { close(); goLaw(q); return; }
+    ask(q);
   }
 
   function jump(tab, q) {
     close();
-    if (window.HU && HU.go) HU.go(tab);
+    if (window.HU && HU.go) { HU.go(tab); }
+    else {
+      const suffix = (q ? '?q=' + encodeURIComponent(q) : '') + '#' + tab;
+      location.href = 'index.html' + suffix;
+      return;
+    }
     if (!q) return;
     let tries = 0;
     const timer = setInterval(function () {
@@ -519,8 +652,8 @@ const HAI = (function () {
       } else if (tab === 'chem') {
         if (window.HC && HC.search && document.getElementById('chemIdle')) { clearInterval(timer); try { HC.search([q]); } catch (e) {} return; }
       } else if (tab === 'briefing' || tab === 'recent' || tab === 'lessons') {
-        const s = document.getElementById('searchInput');
-        if (s && window.HU && HU.onSearch) { clearInterval(timer); s.value = q; HU.onSearch(q); return; }
+        const s2 = document.getElementById('searchInput');
+        if (s2 && window.HU && HU.onSearch) { clearInterval(timer); s2.value = q; HU.onSearch(q); return; }
       }
       if (tries >= 20) clearInterval(timer);
     }, 200);
@@ -542,9 +675,20 @@ const HAI = (function () {
     }
   }
 
+  /* 화면 이동(탭·해시·다른 페이지) 시 맥락 칩을 다시 계산한다 */
+  function refreshContext() {
+    ctxText = '';
+    renderContext();
+  }
+  window.addEventListener('hashchange', refreshContext);
+  document.addEventListener('click', function (e) {
+    const t = e.target && e.target.closest ? e.target.closest('[data-hb-tab],.tab-btn') : null;
+    if (t) setTimeout(refreshContext, 300);
+  }, true);
+
   document.addEventListener('DOMContentLoaded', function () { ensure(); });
   if (document.readyState !== 'loading') ensure();
 
-  return { toggle, open, close, ask, sendFromInput, jump, applySettings };
+  return { toggle, open, close, ask, submit, sendFromInput, jump, setMode, setContext, applySettings };
 })();
 window.HAI = HAI;

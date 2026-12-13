@@ -397,6 +397,42 @@
     }
   }
 
+
+  /* ---------------- 맨 위로 (하위 페이지 공통, 2단계) ----------------
+     첫 화면(index)은 자체 버튼(#scrollTopBtn)을 쓰고, 그 밖의 페이지에만 만든다.
+     HSE AI 버튼 위에 12px 간격으로 쌓이고, AI 패널이 열리면 숨는다. */
+  function initTopButton() {
+    if (document.getElementById('scrollTopBtn') || document.querySelector('.hb-totop')) return;
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'hb-totop print-hide';
+    btn.setAttribute('aria-label', '맨 위로 이동');
+    btn.setAttribute('title', '맨 위로 이동');
+    btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 19V6M6 11l6-6 6 6" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    btn.addEventListener('click', function () {
+      var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      window.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' });
+    });
+    document.body.appendChild(btn);
+    function panelOpen() {
+      var p = document.getElementById('hseAgentPanel');
+      return !!(p && !p.classList.contains('hidden'));
+    }
+    function paint() {
+      var on = window.scrollY > 480 && !panelOpen();
+      btn.classList.toggle('is-on', on);
+      btn.setAttribute('aria-hidden', on ? 'false' : 'true');
+      btn.tabIndex = on ? 0 : -1;
+    }
+    window.addEventListener('scroll', paint, { passive: true });
+    window.addEventListener('resize', paint);
+    var panel = document.getElementById('hseAgentPanel');
+    if (panel && window.MutationObserver) {
+      new MutationObserver(paint).observe(panel, { attributes: true, attributeFilter: ['class'] });
+    }
+    paint();
+  }
+
   /* ---------------- 공개 API ---------------- */
   window.HBShell = {
     setActive: setActive,
@@ -406,6 +442,7 @@
     refresh: function () { syncNavFromLocation(); }
   };
 
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
-  else init();
+  function bootShell() { init(); initTopButton(); }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bootShell);
+  else bootShell();
 })();
