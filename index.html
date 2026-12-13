@@ -186,7 +186,7 @@
 </script>
 <link rel="stylesheet" href="css/tokens.css?v=20261212-s1">
 <link rel="stylesheet" href="css/base.css?v=20261212-s2">
-<link rel="stylesheet" href="css/components.css?v=20261213-s7">
+<link rel="stylesheet" href="css/components.css?v=20261213-s8">
 <link rel="stylesheet" href="css/tailwind-built.css?v=20261213-tw3">
 </head>
 
@@ -301,44 +301,96 @@
 
 <main id="mainWrap" tabindex="-1" class="page-wrap max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
 
-  <!-- KPI -->
-  <section id="kpiSection" aria-label="요약 지표" class="print-hide grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-6">
-    <div class="bg-white rounded-xl p-4 border border-slate-200/80 shadow-sm flex items-center justify-between cursor-pointer transition hover:shadow-md hover:border-amber-300 hover:-translate-y-0.5 focus:outline-none focus:ring-2 focus:ring-amber-400" role="button" tabindex="0" onclick="HU.jump('briefing','panel-briefing')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();HU.jump('briefing','panel-briefing')}">
+  <!-- 히어로 · 오늘의 브리핑 · 빠른 진입 (디자인 2단계 Step 1) -->
+  <section class="hb-hero print-hide" aria-labelledby="hbHeroTitle">
+    <div class="hb-hero-in">
+      <p class="hb-hero-eyebrow"><span class="hb-dot" aria-hidden="true"></span>법령 개정 · 주요 사고 · HSE 뉴스</p>
+      <h1 id="hbHeroTitle" class="hb-hero-title">오늘 바뀐 HSE 법규와 사고를<br>한 화면에서 확인하세요</h1>
+      <p class="hb-hero-sub">법령·고시 개정, 시행 예정, 주요 사고, HSE 뉴스를 출처·기준일과 함께 보고 위험성평가·JSA·교육으로 바로 이어가세요.</p>
+      <form class="hb-hero-search" role="search" onsubmit="event.preventDefault();HU.heroSearch()">
+        <svg class="hb-hero-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.8-3.8"/></svg>
+        <label class="hb-sr" for="heroSearch">통합 검색</label>
+        <input id="heroSearch" type="search" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-form-type="other" placeholder="법령·물질·사고·교육 검색">
+        <button class="hb-hero-search-btn" type="submit">검색</button>
+      </form>
+      <div class="hb-hero-chips" role="group" aria-label="검색 예시">
+        <span class="hb-hero-chips-label">예시</span>
+        <button type="button" onclick="HU.heroSearch('지게차')">지게차</button>
+        <button type="button" onclick="HU.heroSearch('벤젠')">벤젠</button>
+        <button type="button" onclick="HU.heroSearch('화관법')">화관법</button>
+        <button type="button" onclick="HU.heroSearch('중대재해')">중대재해</button>
+        <button type="button" onclick="HU.heroSearch('MSDS')">MSDS</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 오늘의 브리핑 요약 (7일 / 30일) -->
+  <section id="kpiSection" class="hb-today print-hide" aria-label="오늘의 브리핑 요약">
+    <div class="hb-today-head">
       <div>
-        <p class="text-xs font-medium text-slate-500">법규·뉴스 브리핑</p>
-        <p id="kpiBrief" class="text-xl sm:text-2xl font-bold text-navy-900 mt-0.5 mono">—</p>
+        <h2 class="hb-today-title">오늘의 브리핑</h2>
+        <p id="hbTodayRange" class="hb-today-range">기준일 —</p>
       </div>
-      <div class="w-10 h-10 rounded-lg bg-slate-100 text-navy-800 flex items-center justify-center">
-        <svg viewBox="0 0 24 24" fill="none" class="w-5 h-5" aria-hidden="true"><path d="M5 4h11l3 3v13H5V4z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M8 9h8M8 13h8M8 17h5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
-      </div>
-    </div>
-    <div class="bg-white rounded-xl p-4 border border-slate-200/80 shadow-sm flex items-center justify-between cursor-pointer transition hover:shadow-md hover:border-amber-300 hover:-translate-y-0.5 focus:outline-none focus:ring-2 focus:ring-amber-400" role="button" tabindex="0" onclick="HU.jump('lessons','panel-lessons')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();HU.jump('lessons','panel-lessons')}">
-      <div class="min-w-0">
-        <p class="text-xs font-medium text-slate-500">사고사례 DB</p>
-        <p id="kpiLessons" class="text-xl sm:text-2xl font-bold text-orange-600 mt-0.5 mono">—</p>
-        <p id="kpiRecent" onclick="event.stopPropagation();HU.jump('recent','panel-recent')" class="text-[11px] text-slate-400 hover:text-orange-600 hover:underline underline-offset-2 cursor-pointer mt-0.5 truncate">최근 1년 —</p>
-      </div>
-      <div class="w-10 h-10 rounded-lg bg-orange-50 text-orange-600 flex items-center justify-center">
-        <svg viewBox="0 0 24 24" fill="none" class="w-5 h-5" aria-hidden="true"><path d="M12 4l8.5 15h-17L12 4z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M12 10v4M12 16.5v.5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
+      <div class="hb-seg" role="group" aria-label="집계 기간">
+        <button type="button" data-win="7" class="hb-seg-btn is-on" aria-pressed="true" onclick="HU.setWindow(7)">7일</button>
+        <button type="button" data-win="30" class="hb-seg-btn" aria-pressed="false" onclick="HU.setWindow(30)">30일</button>
       </div>
     </div>
-    <div class="bg-white rounded-xl p-4 border border-slate-200/80 shadow-sm flex items-center justify-between cursor-pointer transition hover:shadow-md hover:border-amber-300 hover:-translate-y-0.5 focus:outline-none focus:ring-2 focus:ring-amber-400" role="button" tabindex="0" onclick="HU.jump('checklist','panel-checklist')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();HU.jump('checklist','panel-checklist')}">
-      <div>
-        <p class="text-xs font-medium text-slate-500">점검 체크리스트</p>
-        <p id="kpiChecks" class="text-xl sm:text-2xl font-bold text-emerald-600 mt-0.5 mono">—</p>
-      </div>
-      <div class="w-10 h-10 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
-        <svg viewBox="0 0 24 24" fill="none" class="w-5 h-5" aria-hidden="true"><path d="M4 6h10M4 12h10M4 18h7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M16.5 17.5l2 2 3.5-4" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      </div>
+    <div class="hb-today-grid">
+      <button type="button" class="hb-metric" data-tone="law" onclick="HU.openSection('law')">
+        <span class="hb-metric-k">법령·고시 개정</span>
+        <span id="kpiBrief" class="hb-metric-v">—</span>
+        <span class="hb-metric-sub">17건 전체 보기</span>
+      </button>
+      <button type="button" class="hb-metric" data-tone="accident" onclick="HU.openSection('accident')">
+        <span class="hb-metric-k">주요 사고</span>
+        <span id="kpiLessons" class="hb-metric-v">—</span>
+        <span id="kpiRecent" class="hb-metric-sub">최근 1년 —</span>
+      </button>
+      <button type="button" class="hb-metric" data-tone="news" onclick="HU.openSection('news')">
+        <span class="hb-metric-k">HSE 뉴스</span>
+        <span id="kpiChecks" class="hb-metric-v">—</span>
+        <span class="hb-metric-sub">86건 전체 보기</span>
+      </button>
+      <button type="button" class="hb-metric" data-tone="due" onclick="HU.setDday('all')">
+        <span class="hb-metric-k">시행 임박</span>
+        <span id="kpiNext" class="hb-metric-v">—</span>
+        <span class="hb-metric-sub" id="kpiNextSub">D-7 기준</span>
+      </button>
     </div>
-    <div class="bg-white rounded-xl p-4 border border-slate-200/80 shadow-sm flex items-center justify-between cursor-pointer transition hover:shadow-md hover:border-amber-300 hover:-translate-y-0.5 focus:outline-none focus:ring-2 focus:ring-amber-400" role="button" tabindex="0" onclick="HU.jumpDday()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();HU.jumpDday()}">
-      <div class="min-w-0">
-        <p class="text-xs font-medium text-slate-500">다가오는 일정</p>
-        <p id="kpiNext" class="text-sm sm:text-base font-bold text-navy-900 mt-1 truncate">—</p>
-      </div>
-      <div class="w-10 h-10 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
-        <svg viewBox="0 0 24 24" fill="none" class="w-5 h-5" aria-hidden="true"><rect x="4" y="5" width="16" height="16" rx="2.5" stroke="currentColor" stroke-width="1.7"/><path d="M8 3v3M16 3v3M4 10h16" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
-      </div>
+    <p class="hb-today-foot">
+      <span id="hbTodayNew">—</span>
+      <button type="button" class="hb-link-btn" onclick="HU.setDday('all')">시행 예정 전체 <span id="hbDueAll">—</span>건 보기 →</button>
+    </p>
+  </section>
+
+  <!-- 빠른 진입 -->
+  <section class="hb-quick print-hide" aria-label="빠른 진입">
+    <div class="hb-quick-head">
+      <h2 class="hb-quick-title">업무 도구</h2>
+      <span class="hb-quick-note">브리핑에서 확인한 내용을 바로 이어서 처리하세요</span>
+    </div>
+    <div class="hb-quick-grid">
+      <a class="hb-quick-card" href="index.html#chem" data-hb-key="chem" onclick="event.preventDefault();HU.go('chem')">
+        <span class="hb-quick-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6M10 3v6l-5.2 9A2 2 0 006.5 21h11a2 2 0 001.7-3L14 9V3"/><path d="M7.5 15h9"/></svg></span>
+        <span class="hb-quick-txt"><span class="hb-quick-name">화학물질·MSDS</span><span class="hb-quick-desc">규제·지정수량 확인</span></span>
+      </a>
+      <a class="hb-quick-card" href="risk.html">
+        <span class="hb-quick-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4v6c0 4.4-3.4 7.6-8 8-4.6-.4-8-3.6-8-8V7l8-4z"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/></svg></span>
+        <span class="hb-quick-txt"><span class="hb-quick-name">위험성평가</span><span class="hb-quick-desc">작성 단계·감소대책</span></span>
+      </a>
+      <a class="hb-quick-card" href="jsa.html">
+        <span class="hb-quick-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h7l4 4v14H7z"/><path d="M10 11h6M10 15h4"/><path d="M4 7v13a2 2 0 002 2h1"/></svg></span>
+        <span class="hb-quick-txt"><span class="hb-quick-name">AI JSA</span><span class="hb-quick-desc">사진·문서로 작업 분석</span></span>
+      </a>
+      <a class="hb-quick-card" href="edu.html">
+        <span class="hb-quick-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6.5A2.5 2.5 0 016.5 4H20v14H6.5A2.5 2.5 0 004 20.5z"/><path d="M8 8h8M8 12h6"/></svg></span>
+        <span class="hb-quick-txt"><span class="hb-quick-name">안전보건교육</span><span class="hb-quick-desc">과정·교시·퀴즈·수료</span></span>
+      </a>
+      <a class="hb-quick-card" href="index.html#calc" data-hb-key="calc" onclick="event.preventDefault();HU.go('calc')">
+        <span class="hb-quick-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="14" height="18" rx="2.5"/><path d="M8.5 7h7M8.5 11h.01M12 11h.01M15.5 11h.01M8.5 14.5h.01M12 14.5h.01M15.5 14.5h.01M8.5 18h.01M12 18h3.5"/></svg></span>
+        <span class="hb-quick-txt"><span class="hb-quick-name">지정수량 계산기</span><span class="hb-quick-desc">위험물 배수 계산</span></span>
+      </a>
     </div>
   </section>
 
@@ -902,7 +954,7 @@ const HU = (function () {
   let DATA = null;
   /* 실시간(api/live-news)으로 받아 온 새 항목 — 아카이브 DATA와 별도로 보관하고 화면에서만 합친다 */
   const LIVE = { briefings: [], accidents: [], fetchedAt: null, loading: false, error: null };
-  const state = { tab: 'briefing', cat: 'all', q: '', rq: '', set: null, calc: [], rMonth: 'all', rType: 'all',
+  const state = { tab: 'briefing', cat: 'all', q: '', rq: '', set: null, calc: [], rMonth: 'all', rType: 'all', windowDays: 7,
     page: { briefing: 1, recent: 1, lessons: 1 }, size: { briefing: null, recent: null, lessons: null }, settings: null };
   /* 최근 사고 사고유형 표준 분류 — 아카이브·실시간(live-news) 공통 체계 */
   const RECENT_TYPES = [
@@ -1107,6 +1159,7 @@ const HU = (function () {
   function initUi() {
     state.set = DATA.checklists[0] ? DATA.checklists[0].id : null;
     state.calc = load(LS_CALC, null) || seedCalc();
+    state.windowDays = Number(load(LS_WIN, 7)) === 30 ? 30 : 7;
     renderMeta();
     renderKpi();
     renderCategories();
@@ -1163,20 +1216,78 @@ const HU = (function () {
       .sort((a, b) => new Date(a.date) - new Date(b.date));
   }
 
+  /* ---------- 오늘의 브리핑 요약 (7일 / 30일, 디자인 2단계 Step 1) ---------- */
+  const LS_WIN = 'hsehub.briefingWindow.v1';
+  function kstYmd(d) {
+    const p = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(d || new Date());
+    const g = (t) => (p.find((x) => x.type === t) || {}).value;
+    return g('year') + '-' + g('month') + '-' + g('day');
+  }
+  function ymdNum(ymd) {
+    const p = String(ymd || '').split('-');
+    return p.length === 3 ? Date.UTC(+p[0], +p[1] - 1, +p[2]) : NaN;
+  }
+  function daysFromToday(ymd) {
+    const d = ymdNum(ymd);
+    if (!isFinite(d)) return null;
+    return Math.round((ymdNum(kstYmd()) - d) / 86400000);
+  }
+  function mdLabel(ymd) { const p = String(ymd).split('-'); return p.length === 3 ? (+p[1]) + '.' + p[2] : ymd; }
+  function ymdShift(ymd, days) {
+    const d = new Date(ymdNum(ymd) + days * 86400000);
+    return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0') + '-' + String(d.getUTCDate()).padStart(2, '0');
+  }
+  function setWindow(days) {
+    state.windowDays = Number(days) === 30 ? 30 : 7;
+    store(LS_WIN, state.windowDays);
+    renderKpi();
+  }
   function renderKpi() {
-    $('kpiBrief').textContent = DATA.briefings.length + '건';
-    $('kpiLessons').textContent = DATA.lessons.length + '건';
-    $('kpiRecent').textContent = '최근 사고 ' + (DATA.recentAccidents || []).length + '건';
-    const items = DATA.checklists.reduce((a, c) => a + c.items.length, 0);
-    $('kpiChecks').textContent = items + '항목';
-    const up = upcoming();
-    if (up.length) {
-      const dd = ddayLabel(up[0].date);
-      $('kpiNext').innerHTML = `<span class="text-orange-600 mono">${esc(dd.label)}</span> · ${esc(up[0].title)}`;
-      $('kpiNext').title = up[0].title;
-    } else {
-      $('kpiNext').textContent = '예정된 일정 없음';
-    }
+    if (!DATA) return;
+    const days = state.windowDays === 30 ? 30 : 7;
+    const arr = visibleBriefings().filter((b) => !b.isLive);
+    const win = arr.filter((b) => { const d = daysFromToday(b.date); return d !== null && d >= 0 && d <= days - 1; });
+    const secCount = (s) => win.filter((b) => b.section === s).length;
+    $('kpiBrief').textContent = secCount('law') + '건';
+    $('kpiLessons').textContent = secCount('accident') + '건';
+    $('kpiChecks').textContent = secCount('news') + '건';
+    $('kpiRecent').textContent = '최근 1년 ' + (DATA.recentAccidents || []).length + '건';
+    /* 시행 임박 — effectiveFrom 이 오늘부터 7일/30일 안에 있는 브리핑 */
+    const dueCount = (limit) => arr.filter((b) => {
+      if (!b.effectiveFrom) return false;
+      const d = -daysFromToday(b.effectiveFrom);   /* 시행일은 미래 → 남은 일수 */
+      return d !== null && d >= 0 && d <= limit;
+    }).length;
+    $('kpiNext').textContent = dueCount(days) + '건';
+    $('kpiNextSub').textContent = 'D-' + days + ' 기준';
+    $('hbDueAll').textContent = dueCount(3650);
+    $('hbTodayNew').innerHTML = days + '일 새 소식 <b>' + win.length + '</b>건';
+    const today = kstYmd();
+    $('hbTodayRange').textContent = today.replace(/-/g, '.') + ' 기준 · 최근 ' + days + '일(' + mdLabel(ymdShift(today, -(days - 1))) + '~' + mdLabel(today) + ')' + (DATA.meta && DATA.meta.dataAsOf ? ' · 데이터 기준일 ' + DATA.meta.dataAsOf : '');
+    document.querySelectorAll('#kpiSection [data-win]').forEach((b) => {
+      const on = Number(b.dataset.win) === days;
+      b.classList.toggle('is-on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  }
+  function heroSearch(q) {
+    const el = $('heroSearch');
+    const val = String(typeof q === 'string' && q ? q : (el ? el.value : '') || '').trim();
+    if (!val) { if (el) el.focus(); return; }
+    const main = $('searchInput');
+    if (main) main.value = val;
+    state.tab = 'briefing';
+    go('briefing');
+    onSearch(val);
+    const panel = $('panel-briefing');
+    if (panel) setTimeout(() => panel.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+  }
+  function openSection(sec) {
+    state.tab = 'briefing';
+    go('briefing');
+    if (typeof setSection === 'function') setSection(sec);
+    const panel = $('panel-briefing');
+    if (panel) setTimeout(() => panel.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
   }
 
   /* ---------- categories ---------- */
@@ -1250,7 +1361,7 @@ const HU = (function () {
   const DEFAULT_CFG = {
     site: { title: 'HSE Insight Hub', subtitle: '보건·안전·환경 법규 브리핑 & 실무 도구' },
     layout: {
-      showKpi: true, showSidebar: true, pageSize: 10, theme: 'navy',
+      showKpi: true, showToday: true, showSidebar: true, pageSize: 10, theme: 'navy',
       width: 'default', sidebar: '', defaultTab: '', density: 'normal', cols: 'auto', showTicker: true
     },
     tabs: { order: [], labels: {}, hidden: [] },
@@ -1409,7 +1520,7 @@ const HU = (function () {
     if ($('siteSubtitle')) $('siteSubtitle').textContent = c.site.subtitle || '';
     document.title = (c.site.title || 'HSE Insight Hub') + ' — EHS 법규 브리핑·PSM·사고사례·위험물 지정수량 계산기';
 
-    if ($('kpiSection')) $('kpiSection').classList.toggle('hidden', c.layout.showKpi === false);
+    if ($('kpiSection')) $('kpiSection').classList.toggle('hidden', c.layout.showToday === false);
     applyTabs(c);
 
     const wide = state.tab === 'laws' || state.tab === 'chem';
@@ -2060,6 +2171,7 @@ const HU = (function () {
 
   return {
     boot, go, jump, jumpDday, setCat, onSearch, clearSearch, resetFilters,
+    heroSearch, openSection, setWindow,
     setRecentType, setRecentMonth, resetRecentFilters, onRecentSearch, clearRecentSearch,
     refreshLive: () => fetchLive(true), scrollTop, updateScrollTop,
     goPage, setPageSize, pagerHtml, applySettings,
