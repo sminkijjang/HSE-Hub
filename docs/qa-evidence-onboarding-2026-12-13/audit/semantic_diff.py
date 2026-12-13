@@ -118,7 +118,7 @@ outside_modules = [m for m in module_changes if m['path'] != 'courses.hire8.modu
 
 result = {
     'generated_at': '2026-12-13',
-    'rev': 'rev.7.1',
+    'rev': 'rev.8',
     'base_ref': 'origin/main',
     'base_main_commit': git('rev-parse', 'origin/main'),
     'head_ref': 'HEAD',

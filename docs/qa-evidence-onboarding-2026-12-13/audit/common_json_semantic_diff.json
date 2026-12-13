@@ -1,14 +1,14 @@
 {
  "generated_at": "2026-12-13",
- "rev": "rev.7.1",
+ "rev": "rev.8",
  "base_ref": "origin/main",
- "base_main_commit": "19a42343049c3b9b1b866e73ff3cf31ba608db31",
+ "base_main_commit": "cce227909a5690d0588819d98de8a6d5a3f8b4cc",
  "head_ref": "HEAD",
- "head_commit": "575c246e7dfc8bcae0cb7339c645ac66dcaf582c",
+ "head_commit": "8b13d165c88daa8fb78cb5bdbf89c3f14ac0821d",
  "head_input": "git show HEAD:data/edu/common.json (작업 트리 아님)",
  "data_file_matches_head": true,
  "base_file_sha256": "51fc4cfc43c6010e39f0eb1897c07f88fda9d2b1e79991d2e4b4d72cce9e0a15",
- "head_file_sha256": "5cc167d9c276d7e8c9e9c0c93a5c1546d5e8264b2ca45334cb39e911331ca904",
+ "head_file_sha256": "3ab4aafa21f0a0702ed162952e859f58b605dede2161efd3f1a69cd6e4f07443",
  "method": "json.loads 파싱 → 경로별 재귀 비교 + 최상위/과정/모듈/슬라이드 단위 canonical JSON SHA-256",
  "changed_fields_rule": "슬라이드 객체 기준 상대 경로(예: board.image, narration, board.caption). 리스트는 인덱스 포함(예: board.rows.0.1)",
  "top_level_keys": [
@@ -20,7 +20,7 @@
    "key": "courses",
    "state": "changed",
    "base_sha": "7369b96fc0266203a3744823413efca00c199dd5f952b98d3e1a7b6eb53fb38b",
-   "head_sha": "732f9b70748fec6939dbdc08c7e9bf007becb95107b8f72225a4d23296287e0f"
+   "head_sha": "19f535ab2017a20bf9607e820711aa21604122ee38a59d0aa0058e36ac0b2dd4"
   }
  ],
  "courses": [
@@ -45,7 +45,7 @@
   {
    "path": "courses.hire8.modules[0]",
    "base_sha": "f567327979136254d5ff3a7f363d710c4f86e4f53ef511bd6809e00d61dea9eb",
-   "head_sha": "6b26fe843359ba8fe168f2740ad299b5b682d61bfcf4bd8d4dd0a3cb2868771a"
+   "head_sha": "ee7381d4aa5057ac790744bab1576ef07604d5edcbcbae7a53e696a3f2c9b1b6"
   }
  ],
  "changed_modules_outside_target": [],

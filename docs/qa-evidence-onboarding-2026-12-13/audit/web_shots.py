@@ -125,7 +125,7 @@ def main():
                'meta_missing': meta_missing, 'meta_clip': meta_clip, 'rows': rows}
     json.dump(summary, open(os.path.join(EVID, 'web/summary.json'), 'w', encoding='utf-8'),
               ensure_ascii=False, indent=1)
-    json.dump({'measured_at': '2026-12-13', 'rev': 'rev.7.1', 'items': capmeas},
+    json.dump({'measured_at': '2026-12-13', 'rev': 'rev.8', 'items': capmeas},
               open(os.path.join(EVID, 'caption/diagram_caption_measure.json'), 'w', encoding='utf-8'),
               ensure_ascii=False, indent=1)
     print('errors', len(errors))

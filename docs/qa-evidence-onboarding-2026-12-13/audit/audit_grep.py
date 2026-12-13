@@ -104,7 +104,8 @@ def texts_docs():
     out = []
     for f in ('docs/edu-onboarding-pilot-report.md', 'docs/edu-onboarding-pilot-media-credits.md',
               'docs/edu-onboarding-pilot-photo-candidates-2026-12-13.md',
-              'docs/edu-onboarding-pilot-visual-candidates-2026-12-13.md'):
+              'docs/edu-onboarding-pilot-visual-candidates-2026-12-13.md',
+              'docs/edu-onboarding-pilot-sign-audit-2026-12-13.md'):
         p = os.path.join(ROOT, f)
         if os.path.exists(p):
             out.append((f'doc:{os.path.basename(f)}', open(p, encoding='utf-8').read()))
@@ -209,9 +210,9 @@ def main():
     total_bad = sum(len(g['unexpected_citations']) for g in groups)
     total_ph = sum(len(v) for v in ph.values())
     res = {
-        'generated_at': '2026-12-13', 'rev': 'rev.7.1',
+        'generated_at': '2026-12-13', 'rev': 'rev.8',
         'scope': ['data/edu/common.json hire8.modules[0] 15장', 'js/edu-svg.js onb-* 3종',
-                  'assets/edu/onboarding/onb-*.webp 3장(파일·해시)', 'PPTX 17장 본문+노트', '문서 4종(조문·표현만)'],
+                  'assets/edu/onboarding/onb-*.webp 3장(파일·해시)', 'PPTX 17장 본문+노트', '문서 5종(조문·표현만)'],
         'excluded_scope': EXCLUDED_SCOPE,
         'groups': groups, 'checks': checks,
         'placeholders': ph, 'placeholder_total': total_ph,
@@ -224,7 +225,7 @@ def main():
     }
     json.dump(res, open(os.path.join(OUT, 'grep-audit.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
 
-    L = ['# rev.7.1 전수 grep 감사', '',
+    L = ['# rev.8 전수 grep 감사', '',
          f"- 옛 순서 표현 잔존: **{total_old}건** (JSON·SVG·PPTX)", f"- 허용 목록 밖 조문 인용: **{total_bad}건**",
          f"- 자리표시자(TBD·TODO·N/A·placeholder·미정·추후 기재·...): **{total_ph}건**",
          f"- 이미지 캡션 '(교육용 이미지 · AI 생성)' 표기: **{len(ai_left)}/{len(imgs)}**, '자체 제작 도해' 표기: **{len(own)}건**",
