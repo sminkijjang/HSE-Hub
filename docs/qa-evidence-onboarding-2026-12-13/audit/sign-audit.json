@@ -1,0 +1,79 @@
+{
+ "counts": {
+  "PASS": 6,
+  "WARN": 0,
+  "FAIL": 0
+ },
+ "ok": true,
+ "metrics": {
+  "sign_mentions": {
+   "출입금지": 6,
+   "안전모 착용": 4,
+   "비상구": 2
+  },
+  "photos": [
+   {
+    "asset": "assets/edu/onboarding/onb-briefing.webp",
+    "bytes": 114812,
+    "sha256": "fdbc595039a49182bbe04e45edd4c1fdfd6dc43310e3c912f3b4e183860710a9"
+   },
+   {
+    "asset": "assets/edu/onboarding/onb-estop.webp",
+    "bytes": 116766,
+    "sha256": "84f6d809b0851a4b8640ac45e1f9ed7ddad1db26f2ee6b71c3870bd83323a816"
+   },
+   {
+    "asset": "assets/edu/onboarding/onb-ppe.webp",
+    "bytes": 154010,
+    "sha256": "70dc249622ff22aa4e51f5039913010fd0baa67e77a1b2ef52b21f6a41c855ec"
+   }
+  ],
+  "sign_pixels": {
+   "instruct_sign_left": {
+    "red": 0,
+    "blue": 1233
+   },
+   "prohibit_sign_right": {
+    "red": 871,
+    "blue": 0
+   }
+  },
+  "pptx": {
+   "texts": 482,
+   "missing": [],
+   "wrong_color": []
+  }
+ },
+ "results": [
+  {
+   "status": "PASS",
+   "item": "표지 이름(별표 6)",
+   "detail": "언급 {\"출입금지\": 6, \"안전모 착용\": 4, \"비상구\": 2}"
+  },
+  {
+   "status": "PASS",
+   "item": "표지 색채(별표 7)",
+   "detail": "분류별 색상 서술 불일치 0건"
+  },
+  {
+   "status": "PASS",
+   "item": "표지 근거 별표",
+   "detail": "표지 문장의 별표 인용은 6·7·8·9 안"
+  },
+  {
+   "status": "PASS",
+   "item": "지시표지 색상 계열(파랑)",
+   "detail": "onb-briefing 왼쪽 표지 파랑 픽셀 1233"
+  },
+  {
+   "status": "PASS",
+   "item": "금지표지 색상 계열(빨강)",
+   "detail": "onb-briefing 오른쪽 표지 빨강 픽셀 871"
+  },
+  {
+   "status": "PASS",
+   "item": "PPTX 표지 문구",
+   "detail": "17장 텍스트 482개에서 표지 문장·색채 서술 일치"
+  }
+ ]
+}

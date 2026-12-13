@@ -1,0 +1,42 @@
+{
+ "generated_at": "2026-12-13",
+ "rev": "rev.8",
+ "patterns": [
+  "실명(홍길동)",
+  "이름(민기)",
+  "회사명(테스트회사)",
+  "회사명(TestCompany)",
+  "회사 메일",
+  "직함(HSE Team 이사)",
+  "전화번호",
+  "계정 핸들"
+ ],
+ "files_checked": [
+  "js/edu.js",
+  "edu.html",
+  "scripts/build_onboarding_pilot_20261213.py",
+  "scripts/audit_edu_signs.py",
+  "docs/edu-onboarding-pilot-report.md",
+  "docs/edu-onboarding-pilot-media-credits.md",
+  "docs/edu-onboarding-pilot-photo-candidates-2026-12-13.md",
+  "docs/edu-onboarding-pilot-visual-candidates-2026-12-13.md",
+  "docs/edu-onboarding-pilot-sign-audit-2026-12-13.md",
+  "docs/pr9-rebase-cce2279-report.md",
+  "docs/qa-evidence-onboarding-2026-12-13/README.md",
+  "data/edu/common.json#hire8.modules[0]",
+  "docs/qa-evidence-onboarding-2026-12-13/pptx/HSE-Hub_채용시교육_제1교시.pptx"
+ ],
+ "excluded_scope": [
+  "docs/qa-evidence-2026-12-13-pr8-*/ (PR #8 병합 증거 — 이 PR 범위 아님, 보고서 §13.4에 잔여 기록)",
+  "data/edu/common.json 의 hire8.modules[0] 밖 과정(대표이사 등 법령 용어)",
+  "git 이력·커밋 메시지·PR 본문"
+ ],
+ "hits": [],
+ "hit_count": 0,
+ "author_value_json": [
+  "HSE-Hub 교육팀"
+ ],
+ "author_value_last_slide": [
+  "HSE-Hub 교육팀"
+ ]
+}

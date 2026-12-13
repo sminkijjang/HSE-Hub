@@ -123,11 +123,11 @@ def main():
         b.close()
 
     clipped = [x for x in items if x['clipped'] or x['overlapCtrlPx'] > 0]
-    out = {'measured_at': '2026-12-13', 'rev': 'rev.7.1',
+    out = {'measured_at': '2026-12-13', 'rev': 'rev.8',
            'method': 'Playwright Chromium 에뮬레이션, 제1교시 15장 실제 나레이션을 #pCapText에 넣고 정적 측정',
            'viewports': ['1440x900', '390x844', '320x568'], 'samples': len(items),
            'clipped_or_overlap': clipped, 'errors': errors, 'items': items}
-    json.dump(out, open(os.path.join(EVID, 'caption/caption_measure_rev71.json'), 'w', encoding='utf-8'),
+    json.dump(out, open(os.path.join(EVID, 'caption/caption_measure_rev8.json'), 'w', encoding='utf-8'),
               ensure_ascii=False, indent=1)
     by = {}
     for x in items:

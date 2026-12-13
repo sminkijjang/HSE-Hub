@@ -1,0 +1,66 @@
+{
+ "source": "assets/edu/onboarding/onb-briefing.webp, assets/edu/onboarding/onb-estop.webp",
+ "note": "법령 도안과의 육안 대조용 확대 캡처. 좌표는 원본 픽셀, scale은 확대 배율.",
+ "crops": {
+  "photo_signs_pair": {
+   "box_in_source": [
+    970,
+    15,
+    1390,
+    290
+   ],
+   "scale": 2,
+   "size": [
+    840,
+    550
+   ],
+   "bytes": 326201,
+   "sha256": "53061849edcb034611719d4a2bd1c834c1f8c8d8b2bcb8ca267275051ddabfcb"
+  },
+  "photo_sign_instruct": {
+   "box_in_source": [
+    985,
+    25,
+    1162,
+    262
+   ],
+   "scale": 3,
+   "size": [
+    531,
+    711
+   ],
+   "bytes": 211283,
+   "sha256": "306fbe26d952afa96225f9a9fae492cbcbcc00011302e10b93f3cf93f5e2017d"
+  },
+  "photo_sign_prohibit": {
+   "box_in_source": [
+    1166,
+    22,
+    1372,
+    262
+   ],
+   "scale": 3,
+   "size": [
+    618,
+    720
+   ],
+   "bytes": 274884,
+   "sha256": "ef6ef069504a6db9f115f49c9645c53064fce2780cc3d438e961b50a57bb1a2e"
+  },
+  "photo_sign_estop_plate": {
+   "box_in_source": [
+    921,
+    311,
+    1090,
+    457
+   ],
+   "scale": 3,
+   "size": [
+    507,
+    438
+   ],
+   "bytes": 165633,
+   "sha256": "f444e1e7df070e68fbee6bc3542d6f0360e98a026d4bd96fff2c3afe3d94c4ba"
+  }
+ }
+}
