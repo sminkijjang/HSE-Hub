@@ -1118,3 +1118,101 @@ body[data-hb-page] main :where(.bg-rose-50.border-rose-200) {
 }
 /* 모달 닫기(X) — 손가락으로 누를 수 있게 최소 44×44 */
 .hb-modal :where([aria-label="닫기"], [aria-label^="닫기"]) { min-width: 44px; min-height: 44px; }
+
+/* ============================================================
+   10. 2단계 Step 5 — 모바일 화면 분리 (768px 미만)
+   ------------------------------------------------------------
+   민기님 피드백: "계속 스크롤해서 올려야 해 · 나눠서 보기 쉽게 · 중복이 안 되도록"
+   · 홈(히어로·오늘의 브리핑)과 목록(브리핑·법령·사고·화학·게시판)을 나눈다.
+     → html[data-hb-mode="home"|"section"] 로 한쪽만 보인다(좁은 화면 한정).
+   · 헤더 아래 빠른 탭 바(#hbMtab)가 1줄로 붙어 있어, ≡ 메뉴나 맨 위로
+     스크롤 없이 전환한다. 탭 바만 화면 위에 남도록 좁은 화면에서 헤더는
+     고정하지 않는다(헤더 142px + 탭 바가 함께 붙으면 본문이 1/4로 줄었다).
+   · 넓은 화면(≥768px)은 기존 레이아웃 그대로다.
+   ============================================================ */
+
+/* 빠른 탭 바 — 기본은 숨김(넓은 화면은 헤더 메뉴·탭 그리드를 쓴다) */
+.hb-mtab { display: none; }
+
+@media (max-width: 767px) {
+  /* ---- 빠른 탭 바 ---- */
+  .hb-mtab {
+    display: block;
+    position: sticky; top: 0;
+    z-index: calc(var(--hb-z-header) - 3);   /* 메뉴를 열면 어둡게 덮이는 층(38) 아래 */
+    background: var(--hb-surface);
+    border-bottom: 1px solid var(--hb-line);
+    box-shadow: 0 6px 14px -12px rgba(15, 23, 42, .5);
+  }
+  .hb-mtab-in {
+    display: flex; align-items: center; gap: 6px;
+    overflow-x: auto; overflow-y: hidden;
+    -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    padding: 6px var(--hb-gutter) 7px;
+  }
+  .hb-mtab-in::-webkit-scrollbar { display: none; }
+  .hb-mtab-btn {
+    flex: none; display: inline-flex; align-items: center; justify-content: center;
+    min-height: var(--hb-touch); padding: 0 13px;      /* 44px 터치 높이 */
+    border: 1px solid var(--hb-line); border-radius: var(--hb-r-pill);
+    background: var(--hb-surface); color: var(--hb-ink-2);
+    font-family: inherit; font-size: var(--hb-fs-sm); font-weight: 700;
+    white-space: nowrap; text-decoration: none; cursor: pointer;
+    transition: background .15s ease, color .15s ease, border-color .15s ease;
+  }
+  .hb-mtab-btn:active { transform: scale(.98); }
+  .hb-mtab-btn.is-active {
+    background: var(--hb-navy); border-color: var(--hb-navy); color: #fff;
+    box-shadow: var(--hb-shadow-sm);
+  }
+  .hb-mtab-sep { flex: none; width: 1px; align-self: stretch; margin: 8px 2px; background: var(--hb-line); }
+
+  /* 좁은 화면에서는 헤더를 고정하지 않는다 — 탭 바만 위에 남긴다 */
+  body:not([data-hb-page]) .hb-header { position: relative; }
+
+  /* ---- 히어로: 슬림 배너(중복 검색창·긴 설명·예시 칩은 숨김) ---- */
+  .hb-hero { padding: 12px var(--hb-sp-4) 13px; border-radius: var(--hb-r-md); margin-bottom: var(--hb-sp-3); }
+  .hb-hero-eyebrow { margin: 0 0 3px; font-size: 10.5px; }
+  .hb-hero-title { font-size: 16px; line-height: 1.36; letter-spacing: -.01em; }
+  .hb-hero-title br { display: none; }
+  .hb-hero-sub, .hb-hero-search, .hb-hero-chips { display: none !important; }
+
+  /* ---- 오늘의 브리핑: 컴팩트 2×2 ---- */
+  .hb-today { padding: 12px; margin-bottom: var(--hb-sp-4); }
+  .hb-today-head { margin-bottom: 10px; }
+  .hb-today-title { font-size: 16px; }
+  .hb-today-range { font-size: 11px; }
+  .hb-today-grid { gap: 6px; }
+  .hb-metric { padding: 8px 10px; }
+  .hb-metric-v { font-size: 19px; }
+  .hb-today-foot { margin-top: 10px; padding-top: 10px; font-size: 11.5px; }
+
+  /* ---- 중복 제거: 거대한 빠른 진입 5카드·8버튼 탭 그리드는 좁은 화면에서 숨김 ----
+     같은 항목이 빠른 탭 바(교육·위험성평가·JSA 포함)와 헤더에 이미 있다. */
+  .hb-quick { display: none; }
+  #tabNav { display: none; }
+
+  /* ---- 홈 ↔ 목록 분리 ---- */
+  html[data-hb-mode="section"] .hb-hero,
+  html[data-hb-mode="section"] #kpiSection { display: none !important; }
+  /* 목록 화면에서는 「오늘의 핵심」 띠도 목록 첫 카드와 겹치므로 숨긴다 */
+  html[data-hb-mode="section"] .hb-ticker { display: none; }
+  html[data-hb-mode="home"] #layoutGrid,
+  html[data-hb-mode="home"] #liveBar { display: none !important; }
+
+  /* ---- 플로팅 HSE AI · 맨 위로: 카드 본문을 가리지 않게 컴팩트 ---- */
+  .hb-ai-fab {
+    right: 12px; bottom: calc(12px + var(--hb-safe-bottom));
+    width: 48px; height: 48px; min-width: 48px; padding: 0;
+    justify-content: center; border-radius: 50%;
+  }
+  .hb-ai-fab-txt { display: none; }
+  .hb-ai-fab svg { width: 22px; height: 22px; }
+  #scrollTopBtn, .hb-totop {
+    right: 12px; width: 44px; height: 44px;
+    bottom: calc(70px + var(--hb-safe-bottom));      /* AI 버튼(48+12) 위 10px */
+  }
+  body.hb-has-ai main,
+  body.hb-has-ai #mainWrap { padding-bottom: calc(104px + var(--hb-safe-bottom)); }
+}
