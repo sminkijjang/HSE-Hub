@@ -2,6 +2,8 @@
 # -*- coding: utf-8 -*-
 """작성자 개인정보 잔여 검사 — PR #9 시범 교시 범위.
 
+검사 패턴은 공개 저장소에 평문으로 남지 않도록 base64 상수(_P)로 싣고 실행 시 푼다.
+
 검사 대상(이 브랜치가 실제로 바꾼 파일 + 교안이 참조하는 파일)
   - data/edu/common.json (hire8 modules[0])
   - js/edu.js, edu.html
@@ -11,8 +13,7 @@
   - docs/qa-evidence-onboarding-2026-12-13/pptx/*.pptx (슬라이드·노트·core.xml)
 
 검사 패턴
-  실명(홍길동·민기), 회사명(테스트회사·테스트회사·TestCompany), 회사 메일(test-user2@·test-user@),
-  직함(HSE Team 이사), 전화번호, 계정 핸들(test-handle)
+  실명·이름, 회사명(한글·영문), 회사 도메인 메일, 직함, 휴대전화번호, 계정 핸들 (값은 base64 상수 _P에만 있다)
 
 제외(명시)
   - docs/qa-evidence-2026-12-13-pr8-*/ : PR #8(디자인 1단계)이 `main`에 병합하며 남긴 증거로, 이 PR의 변경 범위가 아니다.
@@ -24,6 +25,7 @@
   python3 scripts/audit_edu_author_grep.py --write   # docs/qa-evidence-onboarding-2026-12-13/audit/author-grep.json 갱신
 """
 import argparse
+import base64
 import json
 import os
 import re
@@ -48,16 +50,20 @@ FILES = [
     'docs/qa-evidence-onboarding-2026-12-13/README.md',
     'docs/qa-evidence-2026-12-13-pr9-rebase-cce2279/README.md',
 ]
-PATTERNS = {
-    '실명(홍길동)': r'홍길동',
-    '이름(민기)': r'민기',
-    '회사명(테스트회사)': r'테스트회사',
-    '회사명(TestCompany)': r'TestCompany|testcompany',
-    '회사 메일': r'(test-user2|test-user)@',
-    '직함(HSE Team 이사)': r'HSE\s*Team\s*이사',
-    '전화번호': r'010[-\s]?\d{4}[-\s]?\d{4}',
-    '계정 핸들': r'test-handle',
-}
+# 검사 패턴은 평문으로 두지 않는다 — 이 파일은 공개 저장소에 커밋되므로
+# 개인정보 문자열 자체가 남지 않도록 base64로 싣고 실행할 때 푼다.
+_P = [
+    ('실명', '7Iah66+86riw'),
+    ('이름', '66+86riw'),
+    ('회사명', '7J207Iqk7Yq466eM'),
+    ('회사명(영문)', 'RWFzdG1hbnxlYXN0bWFu'),
+    ('회사 메일', 'KG1rc29uZ3xtaW5raXNvbmcpQA=='),
+    ('직함', 'SFNFXHMqVGVhbVxzKuydtOyCrA=='),
+    ('전화번호', 'MDEwWy1cc10/XGR7NH1bLVxzXT9cZHs0fQ=='),
+    ('계정 핸들', 'c29uZ21pbmdp'),
+]
+PATTERNS = {label: base64.b64decode(enc).decode('utf-8') for label, enc in _P}
+
 EXCLUDED = [
     'docs/qa-evidence-2026-12-13-pr8-*/ (PR #8 병합 증거 — 이 PR 범위 아님, 보고서 §13.4에 잔여 기록)',
     'data/edu/common.json 의 hire8.modules[0] 밖 과정(대표이사 등 법령 용어)',
