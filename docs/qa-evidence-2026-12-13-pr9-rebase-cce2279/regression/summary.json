@@ -1,0 +1,71 @@
+{
+ "checked_at": "2026-12-13",
+ "base_main": "cce2279",
+ "rows": [
+  {
+   "course": "regular-worker",
+   "lesson": 8,
+   "web_slides": 15,
+   "overflow": 0,
+   "js_errors": [],
+   "pptx": {
+    "slides": 17,
+    "texts": 628,
+    "ellipsis": 0,
+    "bytes": 1752970
+   }
+  },
+  {
+   "course": "cert-law1",
+   "lesson": 4,
+   "web_slides": 15,
+   "overflow": 0,
+   "js_errors": [],
+   "pptx": {
+    "slides": 17,
+    "texts": 497,
+    "ellipsis": 0,
+    "bytes": 1135003
+   }
+  },
+  {
+   "course": "crane",
+   "lesson": 9,
+   "web_slides": 15,
+   "overflow": 0,
+   "js_errors": [],
+   "pptx": {
+    "slides": 17,
+    "texts": 642,
+    "ellipsis": 0,
+    "bytes": 2046056
+   }
+  },
+  {
+   "course": "crane",
+   "lesson": 1,
+   "web_slides": 15,
+   "overflow": 0,
+   "js_errors": [],
+   "pptx": {
+    "slides": 17,
+    "texts": 623,
+    "ellipsis": 0,
+    "bytes": 1910624
+   }
+  },
+  {
+   "course": "pro-risk",
+   "lesson": 1,
+   "web_slides": 15,
+   "overflow": 0,
+   "js_errors": [],
+   "pptx": {
+    "slides": 17,
+    "texts": 628,
+    "ellipsis": 0,
+    "bytes": 1836908
+   }
+  }
+ ]
+}

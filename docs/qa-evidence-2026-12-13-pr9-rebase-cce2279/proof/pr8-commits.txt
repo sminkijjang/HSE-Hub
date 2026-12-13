@@ -1,0 +1,17 @@
+cce2279 Merge pull request #8 from sminkijjang/feat/design-stage1-shell
+f28207a fix(admin): 관리자 설정 모달 오른쪽 잘림 2건 — 탭 줄 줄바꿈·회원 표 → 모바일 카드
+9aa36a4 fix(ios): iPhone 지적 3건 — 헤더 배지 줄바꿈·화학물질 예시 잘림·관리자 저장 버튼 가림
+5ce22f1 docs(qa): PR #8 5차 보완 문서 정리 — 영향 파일 22개·5차 커밋 기재 (코드 변경 없음)
+4cce47a feat(style): Tailwind 정적 CSS(3.4.17 CLI) 내장 — cdn.tailwindcss.com 단일 의존 제거
+a1060c4 docs(qa): PR #8 4차 보완 — 배지 지연 로딩 전/후 실측, Tailwind·폰트 CDN 차단 화면 실측, 롤백 문서 정정
+ddd499d fix(shell): 로그인·역할 배지가 라이브러리 로더 완료를 끝까지 기다리도록 (4초 폴링 제거)
+7c2f25e docs(qa): PR #8 iPhone CDN 차단 원인 분석표·수정 전/후 실측·회귀 비교 증거 추가
+fa99499 fix(load): 게시판 인증·교안 PPT 라이브러리를 로컬 사본 1순위 + 다중 CDN 폴백으로 (iPhone CDN 차단 대응)
+242b5c5 docs(design): 3차 보완 픽셀 회귀 0 실측 추가 — 3487482 vs 6cc8e90 8조합 전부 0.000%
+ca0a527 docs(design): PR #8 3차 보완 증거 — 모달 닫기 44×44 63케이스·인접 겹침 0·병합 방식(--merge)과 revert 정합·백업 브랜치 원격 생성 확인
+6cc8e90 fix(design): 모달 닫기(✕) 터치 영역 44×44·화면보다 긴 모달 헤더 잘림(닫기 도달 불가) 수정
+3487482 docs(design): PR #8 2차 보완 증거 — 다중 해상도·가로·메뉴/모달 90상태, 터치 영역 실측, 픽셀 비교 방법/수치 정정, 롤백 문서
+02578cc fix(design): 모바일 수강 규칙 버튼 터치 영역 44×44 확보·하위 페이지 메뉴 오버레이가 헤더를 덮던 쌓임 수정
+1993fd3 docs(design): PR #8 rebase 증거 — 4페이지 넘침·콘솔 오류 0, 픽셀 비교(vs 54ca39d·main), 모바일 수강 규칙 버튼·skip link
+90bc33c fix(design): PR #8 보완 3건 — 수강 규칙 버튼 복원·skip link 포커스·하위 페이지 로그인 배지·aria-current 단일화·전역 CSS 스코프 한정
+e6c8672 feat(design): 1단계 공통 기반 — 디자인 토큰·컴포넌트 CSS + 공통 셸(헤더·내비·접히는 메뉴·역할 배지·푸터)

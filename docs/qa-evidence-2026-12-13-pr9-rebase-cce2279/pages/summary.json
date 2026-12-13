@@ -1,0 +1,872 @@
+{
+ "checked_at": "2026-12-13",
+ "base_main": "cce2279",
+ "rows": [
+  {
+   "mode": "normal",
+   "page": "index.html",
+   "viewport": "320x568",
+   "w": 320,
+   "h": 568,
+   "js_errors": [],
+   "js_error_count": 0,
+   "resource_failures": [],
+   "docOverflow": 0,
+   "hasHeader": true,
+   "headerBg": "rgb(255, 255, 255)",
+   "roleText": "로그인",
+   "roleRadius": "999px",
+   "tailwindBuilt": true,
+   "componentsCss": true,
+   "hasLibLoader": true,
+   "hasVendorSupabase": true,
+   "hasVendorPptx": false,
+   "hasShellJs": true,
+   "HSELibs": true,
+   "supabaseLoaded": true,
+   "pptxLoaded": false,
+   "menuBtnVisible": true,
+   "menuVisible": false,
+   "menuBtnRect": {
+    "w": 44,
+    "h": 38
+   },
+   "rulesRect": null,
+   "rulesPlate": null,
+   "rulesPlayerPlate": null,
+   "menu": {
+    "opened": true,
+    "closed": true,
+    "focusOnBtn": true,
+    "expanded": "false"
+   }
+  },
+  {
+   "mode": "normal",
+   "page": "index.html",
+   "viewport": "390x844",
+   "w": 390,
+   "h": 844,
+   "js_errors": [],
+   "js_error_count": 0,
+   "resource_failures": [],
+   "docOverflow": 0,
+   "hasHeader": true,
+   "headerBg": "rgb(255, 255, 255)",
+   "roleText": "로그인",
+   "roleRadius": "999px",
+   "tailwindBuilt": true,
+   "componentsCss": true,
+   "hasLibLoader": true,
+   "hasVendorSupabase": true,
+   "hasVendorPptx": false,
+   "hasShellJs": true,
+   "HSELibs": true,
+   "supabaseLoaded": true,
+   "pptxLoaded": false,
+   "menuBtnVisible": true,
+   "menuVisible": false,
+   "menuBtnRect": {
+    "w": 44,
+    "h": 38
+   },
+   "rulesRect": null,
+   "rulesPlate": null,
+   "rulesPlayerPlate": null,
+   "menu": {
+    "opened": true,
+    "closed": true,
+    "focusOnBtn": true,
+    "expanded": "false"
+   }
+  },
+  {
+   "mode": "normal",
+   "page": "index.html",
+   "viewport": "1440x900",
+   "w": 1440,
+   "h": 900,
+   "js_errors": [],
+   "js_error_count": 0,
+   "resource_failures": [],
+   "docOverflow": 0,
+   "hasHeader": true,
+   "headerBg": "rgb(255, 255, 255)",
+   "roleText": "로그인",
+   "roleRadius": "999px",
+   "tailwindBuilt": true,
+   "componentsCss": true,
+   "hasLibLoader": true,
+   "hasVendorSupabase": true,
+   "hasVendorPptx": false,
+   "hasShellJs": true,
+   "HSELibs": true,
+   "supabaseLoaded": true,
+   "pptxLoaded": false,
+   "menuBtnVisible": true,
+   "menuVisible": false,
+   "menuBtnRect": {
+    "w": 44,
+    "h": 38
+   },
+   "rulesRect": null,
+   "rulesPlate": null,
+   "rulesPlayerPlate": null,
+   "menu": {
+    "opened": true,
+    "closed": true,
+    "focusOnBtn": true,
+    "expanded": "false"
+   }
+  },
+  {
+   "mode": "normal",
+   "page": "jsa.html",
+   "viewport": "320x568",
+   "w": 320,
+   "h": 568,
+   "js_errors": [],
+   "js_error_count": 0,
+   "resource_failures": [],
+   "docOverflow": 0,
+   "hasHeader": true,
+   "headerBg": "rgb(255, 255, 255)",
+   "roleText": "로그인",
+   "roleRadius": "999px",
+   "tailwindBuilt": true,
+   "componentsCss": true,
+   "hasLibLoader": true,
+   "hasVendorSupabase": true,
+   "hasVendorPptx": false,
+   "hasShellJs": true,
+   "HSELibs": true,
+   "supabaseLoaded": true,
+   "pptxLoaded": false,
+   "menuBtnVisible": true,
+   "menuVisible": false,
+   "menuBtnRect": {
+    "w": 44,
+    "h": 38
+   },
+   "rulesRect": null,
+   "rulesPlate": null,
+   "rulesPlayerPlate": null,
+   "menu": {
+    "opened": true,
+    "closed": true,
+    "focusOnBtn": true,
+    "expanded": "false"
+   }
+  },
+  {
+   "mode": "normal",
+   "page": "jsa.html",
+   "viewport": "390x844",
+   "w": 390,
+   "h": 844,
+   "js_errors": [],
+   "js_error_count": 0,
+   "resource_failures": [],
+   "docOverflow": 0,
+   "hasHeader": true,
+   "headerBg": "rgb(255, 255, 255)",
+   "roleText": "로그인",
+   "roleRadius": "999px",
+   "tailwindBuilt": true,
+   "componentsCss": true,
+   "hasLibLoader": true,
+   "hasVendorSupabase": true,
+   "hasVendorPptx": false,
+   "hasShellJs": true,
+   "HSELibs": true,
+   "supabaseLoaded": true,
+   "pptxLoaded": false,
+   "menuBtnVisible": true,
+   "menuVisible": false,
+   "menuBtnRect": {
+    "w": 44,
+    "h": 38
+   },
+   "rulesRect": null,
+   "rulesPlate": null,
+   "rulesPlayerPlate": null,
+   "menu": {
+    "opened": true,
+    "closed": true,
+    "focusOnBtn": true,
+    "expanded": "false"
+   }
+  },
+  {
+   "mode": "normal",
+   "page": "jsa.html",
+   "viewport": "1440x900",
+   "w": 1440,
+   "h": 900,
+   "js_errors": [],
+   "js_error_count": 0,
+   "resource_failures": [],
+   "docOverflow": 0,
+   "hasHeader": true,
+   "headerBg": "rgb(255, 255, 255)",
+   "roleText": "로그인",
+   "roleRadius": "999px",
+   "tailwindBuilt": true,
+   "componentsCss": true,
+   "hasLibLoader": true,
+   "hasVendorSupabase": true,
+   "hasVendorPptx": false,
+   "hasShellJs": true,
+   "HSELibs": true,
+   "supabaseLoaded": true,
+   "pptxLoaded": false,
+   "menuBtnVisible": true,
+   "menuVisible": false,
+   "menuBtnRect": {
+    "w": 44,
+    "h": 38
+   },
+   "rulesRect": null,
+   "rulesPlate": null,
+   "rulesPlayerPlate": null,
+   "menu": {
+    "opened": true,
+    "closed": true,
+    "focusOnBtn": true,
+    "expanded": "false"
+   }
+  },
+  {
+   "mode": "normal",
+   "page": "risk.html",
+   "viewport": "320x568",
+   "w": 320,
+   "h": 568,
+   "js_errors": [],
+   "js_error_count": 0,
+   "resource_failures": [],
+   "docOverflow": 0,
+   "hasHeader": true,
+   "headerBg": "rgb(255, 255, 255)",
+   "roleText": "로그인",
+   "roleRadius": "999px",
+   "tailwindBuilt": true,
+   "componentsCss": true,
+   "hasLibLoader": true,
+   "hasVendorSupabase": true,
+   "hasVendorPptx": false,
+   "hasShellJs": true,
+   "HSELibs": true,
+   "supabaseLoaded": true,
+   "pptxLoaded": false,
+   "menuBtnVisible": true,
+   "menuVisible": false,
+   "menuBtnRect": {
+    "w": 44,
+    "h": 38
+   },
+   "rulesRect": null,
+   "rulesPlate": null,
+   "rulesPlayerPlate": null,
+   "menu": {
+    "opened": true,
+    "closed": true,
+    "focusOnBtn": true,
+    "expanded": "false"
+   }
+  },
+  {
+   "mode": "normal",
+   "page": "risk.html",
+   "viewport": "390x844",
+   "w": 390,
+   "h": 844,
+   "js_errors": [],
+   "js_error_count": 0,
+   "resource_failures": [],
+   "docOverflow": 0,
+   "hasHeader": true,
+   "headerBg": "rgb(255, 255, 255)",
+   "roleText": "로그인",
+   "roleRadius": "999px",
+   "tailwindBuilt": true,
+   "componentsCss": true,
+   "hasLibLoader": true,
+   "hasVendorSupabase": true,
+   "hasVendorPptx": false,
+   "hasShellJs": true,
+   "HSELibs": true,
+   "supabaseLoaded": true,
+   "pptxLoaded": false,
+   "menuBtnVisible": true,
+   "menuVisible": false,
+   "menuBtnRect": {
+    "w": 44,
+    "h": 38
+   },
+   "rulesRect": null,
+   "rulesPlate": null,
+   "rulesPlayerPlate": null,
+   "menu": {
+    "opened": true,
+    "closed": true,
+    "focusOnBtn": true,
+    "expanded": "false"
+   }
+  },
+  {
+   "mode": "normal",
+   "page": "risk.html",
+   "viewport": "1440x900",
+   "w": 1440,
+   "h": 900,
+   "js_errors": [],
+   "js_error_count": 0,
+   "resource_failures": [],
+   "docOverflow": 0,
+   "hasHeader": true,
+   "headerBg": "rgb(255, 255, 255)",
+   "roleText": "로그인",
+   "roleRadius": "999px",
+   "tailwindBuilt": true,
+   "componentsCss": true,
+   "hasLibLoader": true,
+   "hasVendorSupabase": true,
+   "hasVendorPptx": false,
+   "hasShellJs": true,
+   "HSELibs": true,
+   "supabaseLoaded": true,
+   "pptxLoaded": false,
+   "menuBtnVisible": true,
+   "menuVisible": false,
+   "menuBtnRect": {
+    "w": 44,
+    "h": 38
+   },
+   "rulesRect": null,
+   "rulesPlate": null,
+   "rulesPlayerPlate": null,
+   "menu": {
+    "opened": true,
+    "closed": true,
+    "focusOnBtn": true,
+    "expanded": "false"
+   }
+  },
+  {
+   "mode": "normal",
+   "page": "edu.html",
+   "viewport": "320x568",
+   "w": 320,
+   "h": 568,
+   "js_errors": [],
+   "js_error_count": 0,
+   "resource_failures": [],
+   "docOverflow": 0,
+   "hasHeader": true,
+   "headerBg": "rgb(255, 255, 255)",
+   "roleText": "로그인",
+   "roleRadius": "999px",
+   "tailwindBuilt": true,
+   "componentsCss": true,
+   "hasLibLoader": true,
+   "hasVendorSupabase": true,
+   "hasVendorPptx": true,
+   "hasShellJs": true,
+   "HSELibs": true,
+   "supabaseLoaded": true,
+   "pptxLoaded": true,
+   "menuBtnVisible": true,
+   "menuVisible": false,
+   "menuBtnRect": {
+    "w": 44,
+    "h": 38
+   },
+   "rulesRect": {
+    "w": 89,
+    "h": 31.3
+   },
+   "rulesPlate": {
+    "content": "\"\"",
+    "w": "87px",
+    "h": "44px",
+    "pos": "absolute"
+   },
+   "rulesPlayerPlate": {
+    "content": "\"\"",
+    "w": "max(100%, 44px)",
+    "h": "44px",
+    "pos": "absolute"
+   },
+   "menu": {
+    "opened": true,
+    "closed": true,
+    "focusOnBtn": true,
+    "expanded": "false"
+   },
+   "rules": {
+    "modal": {
+     "open": true,
+     "w": 320,
+     "h": 568,
+     "rightOverflow": 0
+    },
+    "closed_after": true
+   }
+  },
+  {
+   "mode": "normal",
+   "page": "edu.html",
+   "viewport": "390x844",
+   "w": 390,
+   "h": 844,
+   "js_errors": [],
+   "js_error_count": 0,
+   "resource_failures": [],
+   "docOverflow": 0,
+   "hasHeader": true,
+   "headerBg": "rgb(255, 255, 255)",
+   "roleText": "로그인",
+   "roleRadius": "999px",
+   "tailwindBuilt": true,
+   "componentsCss": true,
+   "hasLibLoader": true,
+   "hasVendorSupabase": true,
+   "hasVendorPptx": true,
+   "hasShellJs": true,
+   "HSELibs": true,
+   "supabaseLoaded": true,
+   "pptxLoaded": true,
+   "menuBtnVisible": true,
+   "menuVisible": false,
+   "menuBtnRect": {
+    "w": 44,
+    "h": 38
+   },
+   "rulesRect": {
+    "w": 89,
+    "h": 31.3
+   },
+   "rulesPlate": {
+    "content": "\"\"",
+    "w": "87px",
+    "h": "44px",
+    "pos": "absolute"
+   },
+   "rulesPlayerPlate": {
+    "content": "\"\"",
+    "w": "max(100%, 44px)",
+    "h": "44px",
+    "pos": "absolute"
+   },
+   "menu": {
+    "opened": true,
+    "closed": true,
+    "focusOnBtn": true,
+    "expanded": "false"
+   },
+   "rules": {
+    "modal": {
+     "open": true,
+     "w": 390,
+     "h": 844,
+     "rightOverflow": 0
+    },
+    "closed_after": true
+   }
+  },
+  {
+   "mode": "normal",
+   "page": "edu.html",
+   "viewport": "1440x900",
+   "w": 1440,
+   "h": 900,
+   "js_errors": [],
+   "js_error_count": 0,
+   "resource_failures": [],
+   "docOverflow": 0,
+   "hasHeader": true,
+   "headerBg": "rgb(255, 255, 255)",
+   "roleText": "로그인",
+   "roleRadius": "999px",
+   "tailwindBuilt": true,
+   "componentsCss": true,
+   "hasLibLoader": true,
+   "hasVendorSupabase": true,
+   "hasVendorPptx": true,
+   "hasShellJs": true,
+   "HSELibs": true,
+   "supabaseLoaded": true,
+   "pptxLoaded": true,
+   "menuBtnVisible": true,
+   "menuVisible": false,
+   "menuBtnRect": {
+    "w": 44,
+    "h": 38
+   },
+   "rulesRect": {
+    "w": 89,
+    "h": 31.3
+   },
+   "rulesPlate": {
+    "content": "none",
+    "w": "auto",
+    "h": "auto",
+    "pos": "static"
+   },
+   "rulesPlayerPlate": {
+    "content": "none",
+    "w": "auto",
+    "h": "auto",
+    "pos": "static"
+   },
+   "menu": {
+    "opened": true,
+    "closed": true,
+    "focusOnBtn": true,
+    "expanded": "false"
+   },
+   "rules": {
+    "modal": {
+     "open": true,
+     "w": 1440,
+     "h": 900,
+     "rightOverflow": 0
+    },
+    "closed_after": true
+   }
+  },
+  {
+   "mode": "allcdn",
+   "page": "index.html",
+   "viewport": "320x568",
+   "w": 320,
+   "h": 568,
+   "js_errors": [],
+   "js_error_count": 0,
+   "resource_failures": [
+    "FAIL https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap",
+    "FAIL https://brvimcswnwizbmipukpe.supabase.co/rest/v1/site_settings?select=settings,updated_at&id=eq.1",
+    "FAIL https://brvimcswnwizbmipukpe.supabase.co/rest/v1/hse_posts_public?select=id%2Ccategory%2Cis_notice%2Ctitle%2Ccontent%2Cauthor_name%2Cauthor_role%2Cviews%2Ccreated_at%2Cis_guest%2Chas_guest_password%2Cis_mine%2Ccomment_count%2Cimage_urls&order=is_notice.desc%2Ccreated_at.desc&limit=200",
+    "FAIL https://brvimcswnwizbmipukpe.supabase.co/rest/v1/hse_posts_public?select=id%2Ccategory%2Cis_notice%2Ctitle%2Ccontent%2Cauthor_name%2Cauthor_role%2Cviews%2Ccreated_at%2Cis_guest%2Chas_guest_password%2Cis_mine%2Ccomment_count%2Cimage_urls&order=is_notice.desc%2Ccreated_at.desc&limit=200",
+    "FAIL https://brvimcswnwizbmipukpe.supabase.co/rest/v1/hse_posts_public?select=id%2Ccategory%2Cis_notice%2Ctitle%2Ccontent%2Cauthor_name%2Cauthor_role%2Cviews%2Ccreated_at%2Cis_guest%2Chas_guest_password%2Cis_mine%2Ccomment_count%2Cimage_urls&order=is_notice.desc%2Ccreated_at.desc&limit=200"
+   ],
+   "docOverflow": 0,
+   "hasHeader": true,
+   "headerBg": "rgb(255, 255, 255)",
+   "roleText": "로그인",
+   "roleRadius": "999px",
+   "tailwindBuilt": true,
+   "componentsCss": true,
+   "hasLibLoader": true,
+   "hasVendorSupabase": true,
+   "hasVendorPptx": false,
+   "hasShellJs": true,
+   "HSELibs": true,
+   "supabaseLoaded": true,
+   "pptxLoaded": false,
+   "menuBtnVisible": true,
+   "menuVisible": false,
+   "menuBtnRect": {
+    "w": 44,
+    "h": 38
+   },
+   "rulesRect": null,
+   "rulesPlate": null,
+   "rulesPlayerPlate": null,
+   "menu": {
+    "opened": true,
+    "closed": true,
+    "focusOnBtn": true,
+    "expanded": "false"
+   }
+  },
+  {
+   "mode": "allcdn",
+   "page": "index.html",
+   "viewport": "390x844",
+   "w": 390,
+   "h": 844,
+   "js_errors": [],
+   "js_error_count": 0,
+   "resource_failures": [
+    "FAIL https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap",
+    "FAIL https://brvimcswnwizbmipukpe.supabase.co/rest/v1/site_settings?select=settings,updated_at&id=eq.1",
+    "FAIL https://brvimcswnwizbmipukpe.supabase.co/rest/v1/hse_posts_public?select=id%2Ccategory%2Cis_notice%2Ctitle%2Ccontent%2Cauthor_name%2Cauthor_role%2Cviews%2Ccreated_at%2Cis_guest%2Chas_guest_password%2Cis_mine%2Ccomment_count%2Cimage_urls&order=is_notice.desc%2Ccreated_at.desc&limit=200",
+    "FAIL https://brvimcswnwizbmipukpe.supabase.co/rest/v1/hse_posts_public?select=id%2Ccategory%2Cis_notice%2Ctitle%2Ccontent%2Cauthor_name%2Cauthor_role%2Cviews%2Ccreated_at%2Cis_guest%2Chas_guest_password%2Cis_mine%2Ccomment_count%2Cimage_urls&order=is_notice.desc%2Ccreated_at.desc&limit=200",
+    "FAIL https://brvimcswnwizbmipukpe.supabase.co/rest/v1/hse_posts_public?select=id%2Ccategory%2Cis_notice%2Ctitle%2Ccontent%2Cauthor_name%2Cauthor_role%2Cviews%2Ccreated_at%2Cis_guest%2Chas_guest_password%2Cis_mine%2Ccomment_count%2Cimage_urls&order=is_notice.desc%2Ccreated_at.desc&limit=200"
+   ],
+   "docOverflow": 0,
+   "hasHeader": true,
+   "headerBg": "rgb(255, 255, 255)",
+   "roleText": "로그인",
+   "roleRadius": "999px",
+   "tailwindBuilt": true,
+   "componentsCss": true,
+   "hasLibLoader": true,
+   "hasVendorSupabase": true,
+   "hasVendorPptx": false,
+   "hasShellJs": true,
+   "HSELibs": true,
+   "supabaseLoaded": true,
+   "pptxLoaded": false,
+   "menuBtnVisible": true,
+   "menuVisible": false,
+   "menuBtnRect": {
+    "w": 44,
+    "h": 38
+   },
+   "rulesRect": null,
+   "rulesPlate": null,
+   "rulesPlayerPlate": null,
+   "menu": {
+    "opened": true,
+    "closed": true,
+    "focusOnBtn": true,
+    "expanded": "false"
+   }
+  },
+  {
+   "mode": "allcdn",
+   "page": "index.html",
+   "viewport": "1440x900",
+   "w": 1440,
+   "h": 900,
+   "js_errors": [],
+   "js_error_count": 0,
+   "resource_failures": [
+    "FAIL https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap",
+    "FAIL https://brvimcswnwizbmipukpe.supabase.co/rest/v1/site_settings?select=settings,updated_at&id=eq.1",
+    "FAIL https://brvimcswnwizbmipukpe.supabase.co/rest/v1/hse_posts_public?select=id%2Ccategory%2Cis_notice%2Ctitle%2Ccontent%2Cauthor_name%2Cauthor_role%2Cviews%2Ccreated_at%2Cis_guest%2Chas_guest_password%2Cis_mine%2Ccomment_count%2Cimage_urls&order=is_notice.desc%2Ccreated_at.desc&limit=200",
+    "FAIL https://brvimcswnwizbmipukpe.supabase.co/rest/v1/hse_posts_public?select=id%2Ccategory%2Cis_notice%2Ctitle%2Ccontent%2Cauthor_name%2Cauthor_role%2Cviews%2Ccreated_at%2Cis_guest%2Chas_guest_password%2Cis_mine%2Ccomment_count%2Cimage_urls&order=is_notice.desc%2Ccreated_at.desc&limit=200",
+    "FAIL https://brvimcswnwizbmipukpe.supabase.co/rest/v1/hse_posts_public?select=id%2Ccategory%2Cis_notice%2Ctitle%2Ccontent%2Cauthor_name%2Cauthor_role%2Cviews%2Ccreated_at%2Cis_guest%2Chas_guest_password%2Cis_mine%2Ccomment_count%2Cimage_urls&order=is_notice.desc%2Ccreated_at.desc&limit=200"
+   ],
+   "docOverflow": 0,
+   "hasHeader": true,
+   "headerBg": "rgb(255, 255, 255)",
+   "roleText": "로그인",
+   "roleRadius": "999px",
+   "tailwindBuilt": true,
+   "componentsCss": true,
+   "hasLibLoader": true,
+   "hasVendorSupabase": true,
+   "hasVendorPptx": false,
+   "hasShellJs": true,
+   "HSELibs": true,
+   "supabaseLoaded": true,
+   "pptxLoaded": false,
+   "menuBtnVisible": true,
+   "menuVisible": false,
+   "menuBtnRect": {
+    "w": 44,
+    "h": 38
+   },
+   "rulesRect": null,
+   "rulesPlate": null,
+   "rulesPlayerPlate": null,
+   "menu": {
+    "opened": true,
+    "closed": true,
+    "focusOnBtn": true,
+    "expanded": "false"
+   }
+  },
+  {
+   "mode": "allcdn",
+   "page": "edu.html",
+   "viewport": "320x568",
+   "w": 320,
+   "h": 568,
+   "js_errors": [],
+   "js_error_count": 0,
+   "resource_failures": [
+    "FAIL https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap"
+   ],
+   "docOverflow": 0,
+   "hasHeader": true,
+   "headerBg": "rgb(255, 255, 255)",
+   "roleText": "로그인",
+   "roleRadius": "999px",
+   "tailwindBuilt": true,
+   "componentsCss": true,
+   "hasLibLoader": true,
+   "hasVendorSupabase": true,
+   "hasVendorPptx": true,
+   "hasShellJs": true,
+   "HSELibs": true,
+   "supabaseLoaded": true,
+   "pptxLoaded": true,
+   "menuBtnVisible": true,
+   "menuVisible": false,
+   "menuBtnRect": {
+    "w": 44,
+    "h": 38
+   },
+   "rulesRect": {
+    "w": 93,
+    "h": 31.3
+   },
+   "rulesPlate": {
+    "content": "\"\"",
+    "w": "91px",
+    "h": "44px",
+    "pos": "absolute"
+   },
+   "rulesPlayerPlate": {
+    "content": "\"\"",
+    "w": "max(100%, 44px)",
+    "h": "44px",
+    "pos": "absolute"
+   },
+   "menu": {
+    "opened": true,
+    "closed": true,
+    "focusOnBtn": true,
+    "expanded": "false"
+   },
+   "rules": {
+    "modal": {
+     "open": true,
+     "w": 320,
+     "h": 568,
+     "rightOverflow": 0
+    },
+    "closed_after": true
+   }
+  },
+  {
+   "mode": "allcdn",
+   "page": "edu.html",
+   "viewport": "390x844",
+   "w": 390,
+   "h": 844,
+   "js_errors": [],
+   "js_error_count": 0,
+   "resource_failures": [
+    "FAIL https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap"
+   ],
+   "docOverflow": 0,
+   "hasHeader": true,
+   "headerBg": "rgb(255, 255, 255)",
+   "roleText": "로그인",
+   "roleRadius": "999px",
+   "tailwindBuilt": true,
+   "componentsCss": true,
+   "hasLibLoader": true,
+   "hasVendorSupabase": true,
+   "hasVendorPptx": true,
+   "hasShellJs": true,
+   "HSELibs": true,
+   "supabaseLoaded": true,
+   "pptxLoaded": true,
+   "menuBtnVisible": true,
+   "menuVisible": false,
+   "menuBtnRect": {
+    "w": 44,
+    "h": 38
+   },
+   "rulesRect": {
+    "w": 93,
+    "h": 31.3
+   },
+   "rulesPlate": {
+    "content": "\"\"",
+    "w": "91px",
+    "h": "44px",
+    "pos": "absolute"
+   },
+   "rulesPlayerPlate": {
+    "content": "\"\"",
+    "w": "max(100%, 44px)",
+    "h": "44px",
+    "pos": "absolute"
+   },
+   "menu": {
+    "opened": true,
+    "closed": true,
+    "focusOnBtn": true,
+    "expanded": "false"
+   },
+   "rules": {
+    "modal": {
+     "open": true,
+     "w": 390,
+     "h": 844,
+     "rightOverflow": 0
+    },
+    "closed_after": true
+   }
+  },
+  {
+   "mode": "allcdn",
+   "page": "edu.html",
+   "viewport": "1440x900",
+   "w": 1440,
+   "h": 900,
+   "js_errors": [],
+   "js_error_count": 0,
+   "resource_failures": [
+    "FAIL https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap"
+   ],
+   "docOverflow": 0,
+   "hasHeader": true,
+   "headerBg": "rgb(255, 255, 255)",
+   "roleText": "로그인",
+   "roleRadius": "999px",
+   "tailwindBuilt": true,
+   "componentsCss": true,
+   "hasLibLoader": true,
+   "hasVendorSupabase": true,
+   "hasVendorPptx": true,
+   "hasShellJs": true,
+   "HSELibs": true,
+   "supabaseLoaded": true,
+   "pptxLoaded": true,
+   "menuBtnVisible": true,
+   "menuVisible": false,
+   "menuBtnRect": {
+    "w": 44,
+    "h": 38
+   },
+   "rulesRect": {
+    "w": 93,
+    "h": 31.3
+   },
+   "rulesPlate": {
+    "content": "none",
+    "w": "auto",
+    "h": "auto",
+    "pos": "static"
+   },
+   "rulesPlayerPlate": {
+    "content": "none",
+    "w": "auto",
+    "h": "auto",
+    "pos": "static"
+   },
+   "menu": {
+    "opened": true,
+    "closed": true,
+    "focusOnBtn": true,
+    "expanded": "false"
+   },
+   "rules": {
+    "modal": {
+     "open": true,
+     "w": 1440,
+     "h": 900,
+     "rightOverflow": 0
+    },
+    "closed_after": true
+   }
+  }
+ ],
+ "totals": {
+  "cells": 18,
+  "overflow_gt1": 0,
+  "js_error_cells": 0,
+  "js_error_total": 0,
+  "resource_failure_total": 18
+ },
+ "expected_in_allcdn": "allcdn 셀의 FAIL 은 의도적으로 차단한 외부 도메인(fonts.googleapis.com, supabase.co, jsdelivr)뿐"
+}

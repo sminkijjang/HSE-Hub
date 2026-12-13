@@ -1,0 +1,22 @@
+✅ JSON 파싱                              data/edu/**/*.json 52개 모두 정상
+✅ §111/§114 구분                         제111조 26회 · 제114조 40회 인용, 혼용 0건
+✅ 노출기준(§106·고시) / 허용기준(§107·별표19)      혼용 0건
+✅ 제목↔본문 조문 일치                          제목에 §번호가 있는 슬라이드 22개 확인
+✅ 현장 사진 파일                             58개 참조 모두 존재
+✅ 교체 사진 출처·라이선스                        10장 모두 매니페스트 해시·공공 라이선스·원본 URL 확인 · 캡션 90곳 일치
+✅ 조문 카드 순서(제110→111→114→115)           조문 카드 5곳 모두 오름차순: data/edu/common.json 110→111→114→115 / data/edu/pro/cert-law1.json 110→111→114→125 / data/edu/pro/pro-chem.json 110→111→114→115 / data/edu/pro/regular-supervisor.json 110→111→114→115 / data/edu/pro/regular-worker.json 110→111→114→115
+✅ GHS 9대 그림문자                          GHS01~GHS09 표기 확인
+✅ GHS 도해 각주 조문 구분                      각주에 제공 §111 / 게시·비치·교육 §114 명시
+✅ 캐시 버스팅(스크립트)                         edu.html 3개 스크립트 모두 v=20261213-r7
+✅ 캐시 버스팅(사진)                           ASSET_V=20261213-r7 · assetUrl() 적용 7곳
+✅ PPTX 법령 슬라이드                         조문 4개는 2×2 배치(all.length === 4), 3개일 때만 slice(0, 3) 적용
+✅ 증거물 파일                               docs/qa-evidence-2026-12-12 26개 모두 존재·비어 있지 않음 (21.6MB)
+✅ 전폭 표 렌더 증거                           2장: pptx_slide08_wide_table_msds5_20261212-cc0.png 1600x901, pptx_slide16_ox_table_20261212-cc0.png 1600x901
+✅ 표 쪽 나눔(9행 이상)                        table10rows_20261212-cc0.pptx — 10행이 2장(slide9, slide10)으로 나뉘어 모두 출력, (계속) 표기 1곳
+✅ PPTX 조문 순서(좌표 기준)                    조문 카드 슬라이드 2곳의 좌표 순서가 모두 오름차순: regular-worker slide4: 110→111→114→115 / cert-law1 slide4: 110→111→114→125
+✅ 역순 대조(좌표 순서 검사)                      slide4 좌표를 뒤집은 변형본에서 FAIL 검출: 111→114→115→110 ≠ 110→111→114→115
+✅ PPTX 말줌임표(잘림)                        두 PPTX 슬라이드 텍스트 964개에서 `…`·`...` 0건
+✅ 말줌임표 검사 대조                           slide4에 `…`를 심은 변형본에서 1건 검출
+✅ 내장 GHS 해시 대조                         ppt/media/image-9-1.png = pptx_embedded_ghs_20261212-cc0.png (013d0d5ea095572c…, 1600x640) — PPTX 내장 PNG와 증거 PNG의 SHA-256 일치
+
+합계: PASS 20 · WARN 0 · FAIL 0

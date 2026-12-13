@@ -4,8 +4,10 @@
 - 대상: `data/edu/common.json` → `courses.hire8.modules[0]` (제1교시 · 안전보건 법령과 근로자의 권리·의무)
 - **현재 산출물**: 제1교시 15장(+표지·교시구분 = PPTX 17장). 4·7·12장에 **사실적 AI 생성 사진 3장**(16:9 WebP) 적용, 캡션 `(교육용 이미지 · AI 생성)` 3/3.
 - 커밋: rev.7 코드·데이터 `d3d03a1` · rev.7.1 메타 정정 `575c246` · 이 문서와 증거는 같은 커밋(§9.2)
-- 기준: `origin/main` `19a4234` 위 rebase 상태
+- 기준: **`origin/main` `cce2279`**(PR #8 디자인 1단계 병합본) 위 rebase 상태 — 2026-12-13 rebase, 헤드 `5d62798`
 - 검증 증거: `docs/qa-evidence-onboarding-2026-12-13/` — **파일 177개 / 30,799,304 bytes(29.4MB)**, 목록·해시는 `MANIFEST.json`(`MANIFEST.json` 자신 제외)
+
+> **rebase 안내(2026-12-13)**: PR #8이 `main`(`cce2279`)에 병합되면서 이 브랜치를 `cce2279` 위로 다시 rebase했습니다. 그 결과 **커밋 해시가 모두 바뀌었습니다**. 이 문서 안의 옛 해시(`d3d03a1`·`575c246`·`bcba483` 등)는 rebase 전 계보(백업 `backup/pr9-pre-rebase-e5ce2c8`)의 값이며, 새 해시는 `01a9416`(rev.7 코드) · `3a9cc23`·`24c8879`·`5d62798`(rev.7.1)입니다. rebase 검증은 [pr9-rebase-cce2279-report.md](pr9-rebase-cce2279-report.md)와 `docs/qa-evidence-2026-12-13-pr9-rebase-cce2279/`에 있습니다.
 
 > **보류 상태**: `main` 병합·Production 배포·제2~8교시 확대는 하지 않았습니다(Draft #9 유지). 검토자는 **`미지정`**이며, 검토자 지정과 사용자 최종 승인이 있기 전까지 병합·배포·확대를 하지 않습니다. PR #8 작업 폴더 `tmp/hse-hub-pr8-rebase`는 건드리지 않았습니다.
 
@@ -80,7 +82,7 @@ rev.4에서 rev.7까지 여러 번 바뀌면서 이 보고서에 **이전 리비
 
 | 항목 | 결과 |
 |---|---|
-| 기준 → 헤드 | `origin/main` `19a4234` → `HEAD` `575c246` |
+| 기준 → 헤드 | `origin/main` `19a4234` → `HEAD` `575c246` (rebase 전 계보. rebase 후에는 `cce2279` → `01a9416`; `common.json` 내용은 동일) |
 | 최상위 키 추가·삭제 | **0** |
 | 과정·모듈 | `hire8` 8 + `special2` 2 = **10개** |
 | 변경 모듈 | **1개**(`courses.hire8.modules[0]`) · 나머지 9개 동일 |
