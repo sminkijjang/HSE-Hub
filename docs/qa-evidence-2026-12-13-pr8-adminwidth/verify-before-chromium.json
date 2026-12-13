@@ -249,7 +249,7 @@
       "overflowX": "visible",
       "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto",
       "clipsOwnChildren": false,
-      "text": "홍길동\n            👑 최고관리자\n          \n          test-user2@testcompany"
+      "text": "테스트\n            👑 최고관리자\n          \n          admin@example."
      },
      {
       "kind": "outside",
@@ -274,7 +274,7 @@
       "overflowX": "visible",
       "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto",
       "clipsOwnChildren": false,
-      "text": "홍길동\n            👑 최고관리자\n          \n          test-user2@testcompany"
+      "text": "테스트\n            👑 최고관리자\n          \n          admin@example."
      },
      {
       "kind": "outside",
@@ -324,7 +324,7 @@
       "overflowX": "visible",
       "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto",
       "clipsOwnChildren": false,
-      "text": "김하늘\n            🛡️ 운영관리자\n          \n          haneul.kim@ea"
+      "text": "김하늘\n            🛡️ 운영관리자\n          \n          haneul.kim@ex"
      },
      {
       "kind": "outside",
@@ -680,7 +680,7 @@
       "overflowX": "visible",
       "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto",
       "clipsOwnChildren": false,
-      "text": "홍길동\n            👑 최고관리자\n          \n          test-user2@testcompany"
+      "text": "테스트\n            👑 최고관리자\n          \n          admin@example."
      },
      {
       "kind": "outside",
@@ -705,7 +705,7 @@
       "overflowX": "visible",
       "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto",
       "clipsOwnChildren": false,
-      "text": "홍길동\n            👑 최고관리자\n          \n          test-user2@testcompany"
+      "text": "테스트\n            👑 최고관리자\n          \n          admin@example."
      },
      {
       "kind": "outside",
@@ -755,7 +755,7 @@
       "overflowX": "visible",
       "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto",
       "clipsOwnChildren": false,
-      "text": "김하늘\n            🛡️ 운영관리자\n          \n          haneul.kim@ea"
+      "text": "김하늘\n            🛡️ 운영관리자\n          \n          haneul.kim@ex"
      },
      {
       "kind": "outside",
@@ -1111,7 +1111,7 @@
       "overflowX": "visible",
       "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto",
       "clipsOwnChildren": false,
-      "text": "홍길동\n            👑 최고관리자\n          \n          test-user2@testcompany"
+      "text": "테스트\n            👑 최고관리자\n          \n          admin@example."
      },
      {
       "kind": "outside",
@@ -1136,7 +1136,7 @@
       "overflowX": "visible",
       "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto",
       "clipsOwnChildren": false,
-      "text": "홍길동\n            👑 최고관리자\n          \n          test-user2@testcompany"
+      "text": "테스트\n            👑 최고관리자\n          \n          admin@example."
      },
      {
       "kind": "outside",
@@ -1186,7 +1186,7 @@
       "overflowX": "visible",
       "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto",
       "clipsOwnChildren": false,
-      "text": "김하늘\n            🛡️ 운영관리자\n          \n          haneul.kim@ea"
+      "text": "김하늘\n            🛡️ 운영관리자\n          \n          haneul.kim@ex"
      },
      {
       "kind": "outside",
@@ -1542,7 +1542,7 @@
       "overflowX": "visible",
       "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto",
       "clipsOwnChildren": false,
-      "text": "홍길동\n            👑 최고관리자\n          \n          test-user2@testcompany"
+      "text": "테스트\n            👑 최고관리자\n          \n          admin@example."
      },
      {
       "kind": "outside",
@@ -1567,7 +1567,7 @@
       "overflowX": "visible",
       "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto",
       "clipsOwnChildren": false,
-      "text": "홍길동\n            👑 최고관리자\n          \n          test-user2@testcompany"
+      "text": "테스트\n            👑 최고관리자\n          \n          admin@example."
      },
      {
       "kind": "outside",
@@ -1617,7 +1617,7 @@
       "overflowX": "visible",
       "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto",
       "clipsOwnChildren": false,
-      "text": "김하늘\n            🛡️ 운영관리자\n          \n          haneul.kim@ea"
+      "text": "김하늘\n            🛡️ 운영관리자\n          \n          haneul.kim@ex"
      },
      {
       "kind": "outside",
@@ -1948,7 +1948,7 @@
       "overflowX": "visible",
       "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto",
       "clipsOwnChildren": false,
-      "text": "홍길동\n            👑 최고관리자\n          \n          test-user2@testcompany"
+      "text": "테스트\n            👑 최고관리자\n          \n          admin@example."
      },
      {
       "kind": "outside",
@@ -1973,7 +1973,7 @@
       "overflowX": "visible",
       "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto",
       "clipsOwnChildren": false,
-      "text": "홍길동\n            👑 최고관리자\n          \n          test-user2@testcompany"
+      "text": "테스트\n            👑 최고관리자\n          \n          admin@example."
      },
      {
       "kind": "outside",
@@ -2023,7 +2023,7 @@
       "overflowX": "visible",
       "clipAncestor": "div.bg-white.rounded-2xl.w-full.max-w-3xl > div#adminEditor > div#adminBody.p-4.sm:p-5.max-h-[62vh].overflow-y-auto > div.space-y-4 > div > div.rounded-lg.border.border-slate-200.overflow-x-auto",
       "clipsOwnChildren": false,
-      "text": "김하늘\n            🛡️ 운영관리자\n          \n          haneul.kim@ea"
+      "text": "김하늘\n            🛡️ 운영관리자\n          \n          haneul.kim@ex"
      },
      {
       "kind": "outside",

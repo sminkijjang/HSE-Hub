@@ -45,7 +45,7 @@ def main():
                 res = {"jsErrors": errs[:5]}
                 res["overflowPx"] = pg.evaluate("() => document.documentElement.scrollWidth - document.documentElement.clientWidth")
                 if page == "index.html":
-                    pg.evaluate("() => { try { HBShell.setRole('super_admin','홍길동'); } catch(e){} }")
+                    pg.evaluate("() => { try { HBShell.setRole('super_admin','테스트'); } catch(e){} }")
                     pg.wait_for_timeout(300)
                     res["badge"] = pg.evaluate("""() => { const b=document.querySelector('.hb-role');
                         const t=document.querySelector('.hb-role-text');

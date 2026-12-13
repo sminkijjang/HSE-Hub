@@ -4,7 +4,7 @@
 비교 기준선: 같은 브랜치의 **수정 전 HEAD `5ce22f1`**(`git archive` 로 뽑은 정적 트리).
 
 측정 환경: Linux 6.12 · Python 3.12 · Playwright · **Chromium headless 159**(`chrome-headless-shell`) · 각 트리를 `python3 -m http.server` 로 띄운 **로컬 정적 서버**(Vercel Preview 는 SSO 보호라 로컬로 측정) · `device_scale_factor 2`(모바일) / 1(픽셀 비교).
-로그인 상태는 실제 로그인 대신 공개 API `HBShell.setRole('super_admin','홍길동')` 로 그렸고(배치만 보는 검사), 관리자 모달은 잠금 화면을 건너뛰고 편집 화면을 직접 열어 쟀습니다.
+로그인 상태는 실제 로그인 대신 공개 API `HBShell.setRole('super_admin','테스트')` 로 그렸고(배치만 보는 검사), 관리자 모달은 잠금 화면을 건너뛰고 편집 화면을 직접 열어 쟀습니다.
 
 재현: [`tools/qa_ios3.py`](tools/qa_ios3.py)(`shots`·`verify`), [`tools/cdn_block.py`](tools/cdn_block.py). 원본 수치 [`verify-before.json`](verify-before.json) · [`verify-new.json`](verify-new.json) · [`allcdn/cdn-block.json`](allcdn/cdn-block.json).
 
