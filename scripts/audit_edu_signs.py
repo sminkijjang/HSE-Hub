@@ -11,15 +11,20 @@
   3) 표지 근거로 인용한 별표 번호가 6·7·8·9인지 (4·5는 교육시간·교육내용이라 오인용)
   4) 이미지 3장 존재·SHA-256, onb-briefing 픽셀에서 왼쪽=파랑 / 오른쪽=빨강 색상 계열 확인
   5) 증거 PPTX에 같은 표지 문장이 들어 있고 금지된 색 조합이 없는지 (파일이 있을 때만)
+  6) **표지 속 그림이 별표 6 도안과 같은지** — 101은 '위로 향하는 검은 화살표'(세로로 긴 모양),
+     305는 별표 6 PDF 도안을 같은 크기로 정규화한 흰 그림과의 IoU
+     (`signs/statutory_101.png`·`statutory_305.png`가 있을 때). 2026-12-13 이전 교안은
+     101 자리에 102 보행금지 도안(걷는 사람)이 들어 있어 이 검사에서 걸린다.
 
 하지 않는 것
-  - 별표 6의 표지 도안 이미지(.gif) 자체와 픽셀 단위 대조 (본문 표의 이름·형태·색채 서술로만 대조)
   - 별표 8 색도(먼셀) 정밀 측정 — 촬영 사진이라 색상 계열만 본다
   - 설치 장소의 현장 적합성 (사진 한 장으로 판정 불가)
+  - 별표 9 기본모형 비율(d1·d2·d3) 정밀 측정 — 촬영 원근 탓에 픽셀 비율을 신뢰할 수 없다
 
 사용법
   python3 scripts/audit_edu_signs.py            # 콘솔 요약, FAIL이면 종료 코드 1
   python3 scripts/audit_edu_signs.py --json     # 기계 판독용
+  python3 scripts/audit_edu_signs.py --write    # docs/qa-evidence-onboarding-2026-12-13/audit/sign-audit.json 갱신
 """
 import argparse
 import hashlib
@@ -28,6 +33,8 @@ import os
 import re
 import sys
 import zipfile
+
+import numpy as np
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(ROOT, 'data', 'edu', 'common.json')
@@ -70,6 +77,13 @@ SKIP_PHRASES = {'교시', '잠금', '잠금과', '안전', '안전보건', '현�
 PHOTOS = ['assets/edu/onboarding/onb-briefing.webp',
           'assets/edu/onboarding/onb-estop.webp',
           'assets/edu/onboarding/onb-ppe.webp']
+# 별표 6 PDF 도안(법령정보센터에서 288dpi로 렌더) — 증거 폴더에 함께 둔다
+STATUTORY = {'101': os.path.join(ROOT, 'docs', 'qa-evidence-onboarding-2026-12-13', 'signs',
+                                 'statutory_101.png'),
+             '305': os.path.join(ROOT, 'docs', 'qa-evidence-onboarding-2026-12-13', 'signs',
+                                 'statutory_305.png')}
+# 별표 6 101 도안 화살표 비율(표지 바깥 지름 기준, 288dpi 렌더 픽셀 측정)
+ARROW_REF = {'width': 0.213, 'height': 0.559, 'head_w': 0.190, 'shaft_w': 0.118}
 CSS = {'PASS': 'PASS', 'WARN': 'WARN', 'FAIL': 'FAIL'}
 
 
@@ -201,6 +215,80 @@ class Checker:
             self.add(CSS['FAIL'], '금지표지 색상 계열(빨강)',
                      'onb-briefing 오른쪽 표지 빨강 픽셀 %d (blue %d)' % (right[0], right[1]))
 
+    # ---- 6 내부 그림 도안 대조 --------------------------------------------
+    @staticmethod
+    def _fig_norm(path, kind, size=200):
+        """표지 원 bbox로 잘라 정규화한 '그림(figure) 마스크'를 돌려준다."""
+        import cv2
+        from PIL import Image
+        im = np.asarray(Image.open(path).convert('RGB')).astype(int)
+        h, w = im.shape[:2]
+        r, g, b = im[:, :, 0], im[:, :, 1], im[:, :, 2]
+        if kind == '101':
+            m = ((r > 105) & (r - g > 40) & (r - b > 40)).astype(np.uint8)
+            if w > 800:
+                m[:, :1180] = 0; m[:, 1360:] = 0; m[:20, :] = 0; m[230:, :] = 0
+        else:
+            m = ((b > 70) & (b - r > 40) & (b - g > 20)).astype(np.uint8)
+            if w > 800:
+                m[:, :1000] = 0; m[:, 1170:] = 0; m[215:, :] = 0
+        ys, xs = np.nonzero(m)
+        x0, x1, y0, y1 = xs.min(), xs.max(), ys.min(), ys.max()
+        sub = cv2.resize(im[y0:y1 + 1, x0:x1 + 1].astype(np.uint8), (size, size),
+                         interpolation=cv2.INTER_AREA).astype(int)
+        R, G, B = sub[:, :, 0], sub[:, :, 1], sub[:, :, 2]
+        Y, X = np.mgrid[0:size, 0:size]
+        rr = np.sqrt(((X - size / 2) / (size / 2)) ** 2 + ((Y - size / 2) / (size / 2)) ** 2)
+        if kind == '101':
+            fig = (R < 110) & (G < 110) & (B < 110) & (rr < 0.72)
+        else:
+            fig = (R > 150) & (G > 150) & (B > 150) & (rr < 0.95)
+        return fig.astype(np.uint8), (int(x1 - x0 + 1), int(y1 - y0 + 1))
+
+    def check_figures(self):
+        """101=위로 향는 검은 화살표인지, 305=별표 6 도안과 같은 모양인지."""
+        import cv2
+        p = os.path.join(ROOT, PHOTOS[0])
+        if not os.path.exists(p):
+            return
+        fig101, box101 = self._fig_norm(p, '101')
+        ys, xs = np.nonzero(fig101)
+        w = xs.max() - xs.min() + 1
+        hgt = ys.max() - ys.min() + 1
+        aspect = hgt / float(w)
+        width_frac = w / float(box101[0])          # 표지 원 지름 대비 그림 폭
+        self.metrics['fig_101'] = {'w': int(w), 'h': int(hgt), 'aspect': round(aspect, 2),
+                                   'width_over_diameter': round(width_frac, 3),
+                                   'ref_arrow': ARROW_REF}
+        if aspect >= 2.4 and width_frac <= 0.35:
+            self.add(CSS['PASS'], '101 내부 그림(화살표)',
+                     '세로로 긴 검은 화살표 — 가로/세로 %d×%dpx, 세로/가로 %.2f, 지름 대비 폭 %.3f'
+                     % (w, hgt, aspect, width_frac))
+        else:
+            self.add(CSS['FAIL'], '101 내부 그림(화살표)',
+                     '101 도안은 위로 향는 화살표여야 함 — 세로/가로 %.2f(기준 2.4 이상), '
+                     '지름 대비 폭 %.3f(기준 0.35 이하) → 걷는 사람(102 보행금지) 그림 의심'
+                     % (aspect, width_frac))
+
+        fig305, _ = self._fig_norm(p, '305')
+        ref = STATUTORY['305']
+        self.metrics['fig_305'] = {'area': int(fig305.sum())}
+        if not os.path.exists(ref):
+            self.add(CSS['WARN'], '305 내부 그림(별표 6 도안)', '도안 파일 없음 — %s' % os.path.relpath(ref, ROOT))
+            return
+        ref_fig, _ = self._fig_norm(ref, '305')
+        inter = int((fig305 & ref_fig).sum())
+        union = int((fig305 | ref_fig).sum())
+        iou = inter / float(max(1, union))
+        self.metrics['fig_305']['iou_vs_statutory'] = round(iou, 3)
+        if iou >= 0.68:
+            self.add(CSS['PASS'], '305 내부 그림(별표 6 도안)', '별표 6 305 도안과 IoU %.3f' % iou)
+        elif iou >= 0.60:
+            self.add(CSS['WARN'], '305 내부 그림(별표 6 도안)',
+                     '별표 6 305 도안과 IoU %.3f — 모양 차이 확인 필요(턱끈·머리 윤곽)' % iou)
+        else:
+            self.add(CSS['FAIL'], '305 내부 그림(별표 6 도안)', '별표 6 305 도안과 IoU %.3f' % iou)
+
     # ---- 5 PPTX -----------------------------------------------------------
     def check_pptx(self):
         if not os.path.exists(PPTX):
@@ -211,7 +299,7 @@ class Checker:
         for name in sorted(n for n in z.namelist() if re.match(r'ppt/slides/slide\d+\.xml$', n)):
             texts.extend(re.findall(r'<a:t>([^<]*)</a:t>', z.read(name).decode('utf-8')))
         joined = ' '.join(texts)
-        need = ['출입금지 표지는 흰 바탕', '안전모 착용 표지는 파란 원', '시행규칙 별표 6']
+        need = ['출입금지(101) 표지는 흰 바탕', '위로 향하는 검은 화살표', '안전모 착용(305) 표지는 파란 원']
         missing = [n for n in need if n not in joined]
         bad = []
         for name, seg in segments(joined):
@@ -248,6 +336,7 @@ class Checker:
         else:
             self.add(CSS['PASS'], '표지 근거 별표', '표지 문장의 별표 인용은 6·7·8·9 안')
         self.check_images()
+        self.check_figures()
         self.check_pptx()
         return self.counts[CSS['FAIL']] == 0
 
