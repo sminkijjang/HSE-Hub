@@ -888,15 +888,17 @@ div.hb-modal { align-items: safe center; }   /* Tailwind items-center 보다 특
    · 열림(PC): 오른쪽 아래 420px 패널 / 모바일: 아래에서 올라오는 전체 폭 시트
    · 모바일은 dvh 로 주소창·툴바를 반영하고 safe-area 만큼 아래를 띄운다.
    ============================================================ */
+/* 2단계 Step 6: 예시 페이지와 같은 딥틸 알약 + 반짝이 아이콘.
+   (예전 주황색 그라데이션은 브리핑 카드·강조색과 부딪혀 눈이 분산됐다) */
 .hb-ai-fab {
   position: fixed; right: 16px; bottom: calc(16px + var(--hb-safe-bottom));
   z-index: var(--hb-z-fab);
   display: inline-flex; align-items: center; gap: 7px;
-  min-height: 44px; min-width: 44px; padding: 0 14px 0 12px;
+  min-height: 46px; min-width: 44px; padding: 0 17px 0 14px;
   border: 0; border-radius: var(--hb-r-pill);
-  background: linear-gradient(135deg, #F59E0B, #EA580C);
+  background: linear-gradient(135deg, #0B7A68, #096857);
   color: #fff; font-family: inherit; font-size: var(--hb-fs-caption); font-weight: 800;
-  box-shadow: 0 10px 24px -8px rgba(234,88,12,.65);
+  box-shadow: 0 14px 32px rgba(11, 122, 104, .45);
   cursor: pointer; transition: transform .12s ease, filter .15s ease;
 }
 .hb-ai-fab:hover { filter: brightness(1.05); }
