@@ -9,6 +9,8 @@ const HAI = (function () {
   const ENDPOINT = '/api/hse-agent';
   const RETRY_DELAY_MS = 600;           /* 일시적 네트워크 끊김 시 자동 재시도 대기 */
   const RETRYABLE_STATUS = [502, 503, 504]; /* 게이트웨이·일시 장애만 자동 재시도 */
+  /* 한 질문이 이 시간을 넘기면 스스로 끊는다 — 서버가 응답하지 않아도 '먹통'으로 잠기지 않게 */
+  const REQUEST_TIMEOUT_MS = 90000;
   const CHIPS_BY_PAGE = {
     index: [
       { label: 'PSV 안전검사 주기', q: 'PSV 안전검사 주기랑 관련 KOSHA GUIDE 알려줘' },
@@ -56,6 +58,11 @@ const HAI = (function () {
   let greeting = '법규·KOSHA GUIDE·화학물질·사고사례를 실제 데이터로 찾아 드립니다. 무엇이 궁금하신가요?';
   let busy = false;
   let greeted = false;
+  /* 요청 세션 — 새 질문이 들어오면 이전 요청을 접고(abort) 마지막 요청만 화면에 반영한다.
+     예전에는 진행 중(busy)일 때 ask() 가 아무 것도 하지 않고 돌아가서, 패널을 닫았다가
+     같은 카드를 다시 눌러도 팝업이 뜨지 않는 '먹통'이 있었다. */
+  let reqSeq = 0;            /* 지금까지 시작한 질문 번호 */
+  let inflightCtrl = null;   /* 진행 중인 요청의 AbortController */
 
   const $ = (id) => document.getElementById(id);
   function esc(s) {
@@ -195,12 +202,42 @@ const HAI = (function () {
     });
   }
 
+  /* 우측 하단 플로팅 버튼(HSE AI · 맨 위로) — 패널이 열려 있는 동안 감춘다.
+     CSS(body.hb-ai-open)만으로도 숨기지만, 캐시된 예전 CSS 로도 겹치지 않도록
+     요소 자체를 display:none 으로 내렸다가 닫을 때 원래대로 되돌린다. */
+  function floatingButtons() {
+    const out = [];
+    [$('hseAgentFab'), $('scrollTopBtn')].forEach((el) => { if (el) out.push(el); });
+    const more = document.querySelectorAll('.hb-totop, .hb-ai-fab, #hbScrollTop');
+    for (let i = 0; i < more.length; i++) if (out.indexOf(more[i]) < 0) out.push(more[i]);
+    return out;
+  }
+  function setFloatingHidden(hide) {
+    floatingButtons().forEach((el) => {
+      if (hide) {
+        if (!el.hasAttribute('data-hai-hidden')) {
+          el.setAttribute('data-hai-hidden', '1');
+          el.style.display = 'none';
+        }
+      } else if (el.hasAttribute('data-hai-hidden')) {
+        el.removeAttribute('data-hai-hidden');
+        el.style.display = '';
+      }
+    });
+  }
+
   function open() {
     ensure();
     lastFocus = document.activeElement;
     const p = $('hseAgentPanel');
+    if (!p) return;
+    /* 다른 코드가 hidden 속성·인라인 display 를 건드렸어도 반드시 보이게 되돌린다 */
+    p.hidden = false;
+    p.style.display = '';
     p.classList.remove('hidden');
+    p.removeAttribute('aria-hidden');
     document.body.classList.add('hb-ai-open');
+    setFloatingHidden(true);
     const fab = $('hseAgentFab');
     if (fab) fab.setAttribute('aria-expanded', 'true');
     if (!greeted) {
@@ -218,6 +255,7 @@ const HAI = (function () {
     if (!p) return;
     p.classList.add('hidden');
     document.body.classList.remove('hb-ai-open');
+    setFloatingHidden(false);
     const fab = $('hseAgentFab');
     if (fab) fab.setAttribute('aria-expanded', 'false');
     const back = (lastFocus && document.body.contains(lastFocus)) ? lastFocus : fab;
@@ -258,9 +296,10 @@ const HAI = (function () {
       </p>
     </div>`;
   }
-  /* 로딩 문구를 부드럽게 바꿔 끼움 (재시도 안내 등) */
+  /* 로딩 문구를 부드럽게 바꿔 끼움 (재시도 안내 등) — 여러 개가 남았으면 마지막 것을 고친다 */
   function setLoadingText(msg) {
-    const t = $('hseAgentLoadingText');
+    const list = document.querySelectorAll('#hseAgentLoadingText');
+    const t = list.length ? list[list.length - 1] : null;
     if (t) t.textContent = msg;
   }
 
@@ -490,7 +529,7 @@ const HAI = (function () {
   }
 
   /* 요청 1회 — 실패하면 e.retryable 로 재시도 가능 여부를 표시 */
-  async function postOnce(question) {
+  async function postOnce(question, signal) {
     let res;
     /* 저장된 내 AI 키가 있을 때만 함께 보낸다(없으면 서버 기본 AI) */
     let keyBody = {};
@@ -498,9 +537,17 @@ const HAI = (function () {
     try {
       res = await fetch(ENDPOINT, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(Object.assign({ question }, keyBody))
+        body: JSON.stringify(Object.assign({ question }, keyBody)),
+        signal: signal
       });
     } catch (e) {
+      /* 새 질문이 들어와서 접은 요청 / 시간 초과로 끊은 요청 — 오류 박스를 만들지 않는다 */
+      if (e && (e.name === 'AbortError' || String(e.name) === 'TimeoutError')) {
+        const stop = new Error('요청을 멈췄습니다');
+        stop.aborted = true;
+        stop.retryable = false;
+        throw stop;
+      }
       const detail = (e && e.message) ? ' (' + e.message + ')' : '';
       const err = new Error('네트워크 연결이 끊겼습니다' + detail);
       err.network = true;
@@ -517,12 +564,25 @@ const HAI = (function () {
     return data;
   }
 
+  /* 진행 중인 요청을 접는다 — 새 질문이 들어오거나 패널을 다시 열었을 때 */
+  function cancelInflight() {
+    const ctrl = inflightCtrl;
+    inflightCtrl = null;
+    if (ctrl) { try { ctrl.abort(); } catch (e) {} }
+    removeLoading();
+  }
+
   async function ask(q, opts) {
     ensure();
     const question = String(q || '').trim();
-    if (!question || busy) return;
+    if (!question) return;
     const replay = !!(opts && opts.replay);
+    /* 핵심: 이전 요청이 아직 돌고 있어도 패널은 반드시 연다.
+       (예전에는 busy 검사가 먼저라 닫았다 다시 누르면 아무 것도 뜨지 않았다.) */
     if ($('hseAgentPanel').classList.contains('hidden')) open();
+    /* 이전 질문은 접고 마지막 질문 하나만 답한다 */
+    if (busy) cancelInflight();
+    const mySeq = ++reqSeq;
     if (!replay) pushUser(question);
     const input = $('hseAgentInput');
     if (input) input.value = '';
@@ -538,38 +598,61 @@ const HAI = (function () {
       [18000, '답변 정리 중…'],
       [30000, '답변이 길어지고 있습니다. 조문을 확인하는 중이니 잠시만 기다려 주세요…']
     ];
-    const stepTimers = steps.map(([ms, msg]) => setTimeout(() => setLoadingText(msg), ms));
+    const stepTimers = steps.map(([ms, msg]) => setTimeout(() => { if (mySeq === reqSeq) setLoadingText(msg); }, ms));
     const stopSteps = () => { stepTimers.forEach((t) => clearTimeout(t)); };
+
+    let ctrl = null;
+    if (typeof AbortController === 'function') { ctrl = new AbortController(); inflightCtrl = ctrl; }
+    let timedOut = false;
+    /* 서버가 응답하지 않아도 영영 잠기지 않게 스스로 끊는다 */
+    const hardStop = setTimeout(() => {
+      if (mySeq !== reqSeq) return;
+      timedOut = true;
+      if (ctrl) { try { ctrl.abort(); } catch (e) {} }
+    }, REQUEST_TIMEOUT_MS);
+    const done = () => { stopSteps(); clearTimeout(hardStop); };
 
     try {
       let lastErr = null;
       for (let attempt = 1; attempt <= 2; attempt++) {
         try {
-          const data = await postOnce(question);
-          stopSteps();
+          const data = await postOnce(question, ctrl ? ctrl.signal : undefined);
+          if (mySeq !== reqSeq) return;          /* 더 새 질문이 들어왔다 — 이 답은 버린다 */
+          done();
           removeLoading();
           pushAssistantHtml(answerHtml(data));
           return;
         } catch (e) {
+          if (mySeq !== reqSeq) return;          /* 새 질문이 이 요청을 접었다 */
           lastErr = e;
+          if (e && e.aborted) break;             /* 시간 초과·사용자 전환 — 재시도하지 않는다 */
           /* 일시적 끊김·502/503/504 → 짧게 기다렸다가 자동 1회 재시도 */
           if (attempt === 1 && e && e.retryable) {
             stopSteps();
             setLoadingText('서버 연결을 다시 시도하고 있어요…');
             await sleep(RETRY_DELAY_MS);
+            if (mySeq !== reqSeq) return;
             continue;
           }
           break;
         }
       }
-      stopSteps();
+      done();
       removeLoading();
-      pushError(question, lastErr);
+      if (mySeq !== reqSeq) return;
+      if (timedOut) {
+        pushError(question, new Error('응답이 ' + Math.round(REQUEST_TIMEOUT_MS / 1000) + '초 안에 오지 않아 요청을 멈췄습니다. 잠시 후 다시 시도해 주세요.'));
+      } else {
+        pushError(question, lastErr);
+      }
     } finally {
-      stopSteps();
-      busy = false;
-      if (send) send.disabled = false;
-      setTimeout(() => { if ($('hseAgentInput') && window.innerWidth > 640) $('hseAgentInput').focus(); }, 50);
+      done();
+      if (mySeq === reqSeq) {          /* 마지막 질문만 잠금을 풀고 입력창을 되살린다 */
+        busy = false;
+        inflightCtrl = null;
+        if (send) send.disabled = false;
+        setTimeout(() => { if ($('hseAgentInput') && window.innerWidth > 640) $('hseAgentInput').focus(); }, 50);
+      }
     }
   }
 
@@ -590,8 +673,12 @@ const HAI = (function () {
   }
 
   function removeLoading() {
-    const l = $('hseAgentLoading');
-    if (l && l.parentNode && l.parentNode.parentNode) l.parentNode.parentNode.removeChild(l.parentNode);
+    /* 같은 id 를 쓰는 로딩 상자가 여러 개 남아도(이전 요청이 겹친 경우) 모두 치운다 */
+    const list = document.querySelectorAll('#hseAgentLoading');
+    for (let i = 0; i < list.length; i++) {
+      const box = list[i].parentNode && list[i].parentNode.parentNode;
+      if (box && box.parentNode) box.parentNode.removeChild(box);
+    }
   }
 
   /* 모드별 전송 — 묻기: AI 답변 / 통합 검색·법령 찾기: 해당 화면의 검색으로 넘긴다 */
