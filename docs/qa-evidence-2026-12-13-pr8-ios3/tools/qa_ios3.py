@@ -60,7 +60,7 @@ HEADER_JS = r"""
   const bx = el => { if (!el) return null; const r = el.getBoundingClientRect();
     return { x: +r.left.toFixed(1), y: +r.top.toFixed(1), w: +r.width.toFixed(1), h: +r.height.toFixed(1),
              right: +r.right.toFixed(1), bottom: +r.bottom.toFixed(1) }; };
-  window.HBShell.setRole(role, '송민기');
+  window.HBShell.setRole(role, '테스트');
   const badge = q('.hb-role'), txt = q('.hb-role-text'), menu = q('.hb-menu-btn'), brand = q('.hb-brand');
   const cs = getComputedStyle(txt);
   const rows = [...document.querySelectorAll('.hb-header-in > *')]
@@ -213,7 +213,7 @@ def do_shots(root, out):
                 pg = ctx.new_page()
                 pg.goto(f"{base}/index.html", wait_until="load", timeout=60000)
                 pg.wait_for_timeout(1500)
-                pg.evaluate("() => { try { HBShell.setRole('super_admin','송민기'); } catch(e){} }")
+                pg.evaluate("() => { try { HBShell.setRole('super_admin','테스트'); } catch(e){} }")
                 pg.wait_for_timeout(200)
                 # 헤더(상단 120px)
                 pg.screenshot(path=f"{out}/header_{name}.png", clip={"x": 0, "y": 0, "width": W, "height": min(H, 120)})

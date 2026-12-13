@@ -143,14 +143,14 @@ STUB_MEMBERS_JS = r"""
 # 회원 목록 실데이터 대신 쓰는 합성 표본(실제 회원 정보 아님) —
 # 이름·이메일 길이를 실제와 비슷하게(가장 긴 이메일 40자) 두어 표 폭을 잰다.
 FAKE_MEMBERS = [
-    {"user_id": "00000000-0000-4000-8000-000000000001", "display_name": "송민기", "email": "mksong@eastman.com", "role": "super_admin", "provider": "email", "created_at": "2026-12-09T10:00:00Z"},
-    {"user_id": "00000000-0000-4000-8000-000000000002", "display_name": "김하늘", "email": "haneul.kim@eastman.com", "role": "admin", "provider": "email", "created_at": "2026-12-10T02:11:00Z"},
-    {"user_id": "00000000-0000-4000-8000-000000000003", "display_name": "이서준", "email": "seojun.lee.hse.korea@eastman.com", "role": "member", "provider": "kakao", "created_at": "2026-12-10T05:40:00Z"},
-    {"user_id": "00000000-0000-4000-8000-000000000004", "display_name": "박지훈", "email": "jihoon.park.safety.2026@naver.com", "role": "member", "provider": "google", "created_at": "2026-12-11T00:02:00Z"},
-    {"user_id": "00000000-0000-4000-8000-000000000005", "display_name": "최민서", "email": "minseo.choi@hanwha.com", "role": "pending", "provider": "email", "created_at": "2026-12-11T08:30:00Z"},
-    {"user_id": "00000000-0000-4000-8000-000000000006", "display_name": "정수아", "email": "sua.jung.contractor.team@eastman.com", "role": "member", "provider": "email", "created_at": "2026-12-12T01:15:00Z"},
-    {"user_id": "00000000-0000-4000-8000-000000000007", "display_name": "강도윤", "email": "doyun.kang@example.co.kr", "role": "suspended", "provider": "kakao", "created_at": "2026-12-12T09:00:00Z"},
-    {"user_id": "00000000-0000-4000-8000-000000000008", "display_name": "윤지호", "email": "jiho.yoon.partner.consulting@eastman.com", "role": "member", "provider": "google", "created_at": "2026-12-12T23:59:00Z"},
+    {"user_id": "00000000-0000-4000-8000-000000000001", "display_name": "테스트", "email": "admin@example.com", "role": "super_admin", "provider": "email", "created_at": "2026-12-09T10:00:00Z"},
+    {"user_id": "00000000-0000-4000-8000-000000000002", "display_name": "김하늘", "email": "haneul.kim@example.com", "role": "admin", "provider": "email", "created_at": "2026-12-10T02:11:00Z"},
+    {"user_id": "00000000-0000-4000-8000-000000000003", "display_name": "이서준", "email": "seojun.lee.hse.korea@example.com", "role": "member", "provider": "kakao", "created_at": "2026-12-10T05:40:00Z"},
+    {"user_id": "00000000-0000-4000-8000-000000000004", "display_name": "박지훈", "email": "jihoon.park.safety.2026@example.com", "role": "member", "provider": "google", "created_at": "2026-12-11T00:02:00Z"},
+    {"user_id": "00000000-0000-4000-8000-000000000005", "display_name": "최민서", "email": "minseo.choi@example.com", "role": "pending", "provider": "email", "created_at": "2026-12-11T08:30:00Z"},
+    {"user_id": "00000000-0000-4000-8000-000000000006", "display_name": "정수아", "email": "sua.jung.contractor.team@example.com", "role": "member", "provider": "email", "created_at": "2026-12-12T01:15:00Z"},
+    {"user_id": "00000000-0000-4000-8000-000000000007", "display_name": "강도윤", "email": "doyun.kang@example.com", "role": "suspended", "provider": "kakao", "created_at": "2026-12-12T09:00:00Z"},
+    {"user_id": "00000000-0000-4000-8000-000000000008", "display_name": "윤지호", "email": "jiho.yoon.partner.consulting@example.com", "role": "member", "provider": "google", "created_at": "2026-12-12T23:59:00Z"},
 ]
 
 SAVE_JS = r"""
@@ -197,7 +197,7 @@ def serve(root):
 
 
 def open_modal(pg, tab, stub=True):
-    pg.evaluate("() => { try { HBShell.setRole('super_admin','송민기'); } catch(e){} }")
+    pg.evaluate("() => { try { HBShell.setRole('super_admin','테스트'); } catch(e){} }")
     pg.wait_for_timeout(200)
     if stub:
         pg.evaluate(STUB_MEMBERS_JS, FAKE_MEMBERS)
