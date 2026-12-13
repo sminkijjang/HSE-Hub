@@ -14,8 +14,8 @@
     840,
     550
    ],
-   "bytes": 326201,
-   "sha256": "53061849edcb034611719d4a2bd1c834c1f8c8d8b2bcb8ca267275051ddabfcb"
+   "bytes": 353489,
+   "sha256": "6632b475f807f894b6e15bd592e5fe68f0764b917d94ba9d2f40de33d84c1967"
   },
   "photo_sign_instruct": {
    "box_in_source": [
@@ -29,8 +29,8 @@
     531,
     711
    ],
-   "bytes": 211283,
-   "sha256": "306fbe26d952afa96225f9a9fae492cbcbcc00011302e10b93f3cf93f5e2017d"
+   "bytes": 215192,
+   "sha256": "fa9a833f4f2805102472b537a148a7dc8462a214fb41667d3d168ea1f475557c"
   },
   "photo_sign_prohibit": {
    "box_in_source": [
@@ -44,8 +44,8 @@
     618,
     720
    ],
-   "bytes": 274884,
-   "sha256": "ef6ef069504a6db9f115f49c9645c53064fce2780cc3d438e961b50a57bb1a2e"
+   "bytes": 272588,
+   "sha256": "96772b5adbb8951afdc97954871c10ace0b6b3534a887f689571d6fb01c06a8d"
   },
   "photo_sign_estop_plate": {
    "box_in_source": [
@@ -61,6 +61,25 @@
    ],
    "bytes": 165633,
    "sha256": "f444e1e7df070e68fbee6bc3542d6f0360e98a026d4bd96fff2c3afe3d94c4ba"
+  }
+ },
+ "statutory": {
+  "source": "국가법령정보센터 별표·서식 — 산업안전보건법 시행규칙 별표 6 (시행 2026.12.8, 고용노동부령 제490호)",
+  "download": "https://www.law.go.kr/LSW/flDownload.do?flSeq=172344541&bylClsCd=110201",
+  "render": "PyMuPDF 288dpi crop (101·305 칸), 150dpi 전체 페이지",
+  "files": {
+   "statutory_page1": {
+    "bytes": 975587,
+    "sha256": "c626ffefedc7bfd940f7353e1efbd92fcf161833f089a33f947b4cafb0d03d45"
+   },
+   "statutory_101": {
+    "bytes": 54442,
+    "sha256": "b178aa8f1ffc7a9762c2bd4f2a1bcac7f30d0f0a06d898f49c02707caa730322"
+   },
+   "statutory_305": {
+    "bytes": 61802,
+    "sha256": "9b112f3fbca720faff067c72f4325e816a0f91655220c0a3c103023cc63b706b"
+   }
   }
  }
 }

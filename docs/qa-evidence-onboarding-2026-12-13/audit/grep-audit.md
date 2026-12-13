@@ -5,7 +5,7 @@
 - 자리표시자(TBD·TODO·N/A·placeholder·미정·추후 기재·...): **0건**
 - 이미지 캡션 '(교육용 이미지 · AI 생성)' 표기: **3/3**, '자체 제작 도해' 표기: **0건**
 - 회전체 주변 '맨손' 표현(JSON·SVG·PPTX): **0건**
-- 적용 사진 3장: onb-briefing 114812B, onb-estop 116766B, onb-ppe 154010B
+- 적용 사진 3장: onb-briefing 171870B, onb-estop 116766B, onb-ppe 154010B
 - 검토자 값: 웹/PPTX 메타 `미지정 — 시범 교안 검토 후 확정`
 
 ## 검사 범위

@@ -1,8 +1,10 @@
-# 검증 증거 — 채용 시 교육 제1교시 시범 교안 (rev.8, 2026-12-13)
+# 검증 증거 — 채용 시 교육 제1교시 시범 교안 (rev.9, 2026-12-13)
 
-이 폴더의 파일은 2026-12-13 rev.8 시점의 렌더·측정 결과입니다. rev.8은 두 가지를 바꿨습니다.
-1. **작성자 개인정보 제거** — 교안 메타·PPTX·생성 스크립트·문서에서 실명·회사명·직함을 지우고 `HSE-Hub 교육팀`으로 통일했습니다(`audit/author-grep.json`, 적중 0건).
-2. **안전보건표지 법령 대조** — 17장에 나오는 표지(출입금지·안전모 착용)와 비상정지 명판을 시행규칙 별표 6·7·8·9 원문과 대조하고, 이미지는 규격 일치로 판정해 유지했습니다. 4장 문구에 표지 분류·색채를 명시했습니다(`audit/sign-audit.json`, `signs/`).
+이 폴더의 파일은 2026-12-13 rev.9 시점의 렌더·측정 결과입니다. rev.9는 **4장 TBM 사진 속 안전보건표지 그림을 시행규칙 별표 6 도안으로 교정**했습니다(사용자 지적: `출입금지` 표지가 법정 도안과 다름).
+- **101 출입금지**: 안쪽 그림이 걷는 사람(102 보행금지 도안)이었음 → 별표 6 101 도안의 **위로 향하는 검은 화살표**로 교체
+- **305 안전모 착용**: 도안에 없는 **턱끈 밴드**가 있었음 → 별표 6 305 도안(파란 원·흰 안전모·턱끈 없는 머리 윤곽)으로 교체
+- 4장 문구·나레이션을 그 내용으로 고치고, 표지 감사에 **그림 모양 검사 2종**(101 화살표 비율, 305 도안 IoU)을 신설했습니다(`audit/sign-audit.json`, `signs/statutory_*.png`).
+- 이전 rev.8 항목(작성자 개인정보 제거 — `audit/author-grep.json`, 적중 0건)은 그대로 유효합니다.
 파일 수·크기·SHA-256은 `MANIFEST.json`에 있습니다(`MANIFEST.json` 자신은 목록에서 제외).
 
 **측정 수단의 한계(먼저 읽으세요)**
@@ -11,26 +13,27 @@
 - 감사 스크립트에는 이 작업 환경의 절대 경로(정적 서버, Chromium, LibreOffice)가 들어 있어 **저장소만 받아서는 그대로 재실행되지 않습니다**(보고서 §12, 미디어 기록 §7).
 
 ## web/
-Playwright Chromium(1440×900 `pc_*`, 390×844 `mobile_*`)로 15슬라이드를 모두 렌더한 화면(rev.8 재캡처).
+Playwright Chromium(1440×900 `pc_*`, 390×844 `mobile_*`)로 15슬라이드를 모두 렌더한 화면(rev.9 재캡처).
 `*_15_quiz_passed.png`는 정답 [1,1,1,3,2] 제출 후 합격 화면. `summary.json`은 슬라이드별 JS·콘솔 오류, 가로·세로 넘침, 사진 캡션 잘림, 메타 박스 존재와 `meta_clip`(요소 크기·내부 스크롤) 측정값입니다.
 
 ## meta/
 1장·15장 하단 메타정보를 **요소 영역만 잘라** 담은 캡처입니다(여백 6px 포함, 8행 전체). `pc_01_meta.png`·`mobile_01_meta.png`·`pc_15_meta.png`·`mobile_15_meta.png`.
 작성자 `HSE-Hub 교육팀`, 검토자 `미지정`, 버전 `v0.9 시범 rev.8`, 이미지 `AI 생성 3장 — 피클 약관 §6 사용 가능 · 상업 재배포는 별도 확인`이 보입니다. `web/summary.json`의 `meta_clip`에 요소·내부 스크롤 크기가 같습니다(내부 넘침 0).
 
-## signs/  (rev.8 신규)
-표지 대조용 확대 캡처와 수정 전후 화면입니다. 좌표·배율·해시는 `sign_crops.json`에 있습니다.
-- `photo_signs_pair.png`·`photo_sign_instruct.png`·`photo_sign_prohibit.png` — `onb-briefing.webp`의 두 표지(파란 원 지시표지 / 흰 바탕·빨간 원 금지표지) 확대
+## signs/  (rev.8 신규 · rev.9 갱신)
+표지 대조용 확대 캡처, 별표 6 도안, 수정 전후 화면입니다. 좌표·배율·해시는 `sign_crops.json`에 있고, 같은 폴더의 `audit/sign_crops.py`로 다시 만들 수 있습니다.
+- **`statutory_page1.png`·`statutory_101.png`·`statutory_305.png`** (rev.9 신규) — 국가법령정보센터 「별표·서식」에서 받은 시행규칙 **별표 6 첨부 PDF**(시행 2026.12.8, 고용노동부령 제490호, `flSeq=172344541`)를 150dpi(전체)·288dpi(칸)로 렌더한 도안. 101=위 화살표, 305=안전모 쓴 머리, 턱끈 없음.
+- `photo_signs_pair.png`·`photo_sign_instruct.png`·`photo_sign_prohibit.png` — `onb-briefing.webp`의 두 표지(파란 원 지시표지 / 흰 바탕·빨간 원 금지표지) 확대(rev.9 재생성)
 - `photo_sign_estop_plate.png` — `onb-estop.webp`의 `비상정지` 명판(설비 표시, 별표 6 표지 아님)
-- `before_pc_04_scene.png`·`after_pc_04_scene.png`·`before_mobile_04_scene.png`·`after_mobile_04_scene.png` — 4장 표지 문구 수정 전(HEAD 이전 커밋 렌더)과 후
-- `before_pc_01_meta.png`·`after_pc_01_meta.png`·`before_pc_15_meta.png`·`after_pc_15_meta.png` — 작성자 표기 수정 전과 후(`HSE-Hub 교육팀`), 버전 rev.7.1→rev.8. **수정 전 캡처의 작성자 값은 개인정보라 회색으로 가렸습니다.**
+- `before_pc_04_scene.png`·`after_pc_04_scene.png`·`before_mobile_04_scene.png`·`after_mobile_04_scene.png` — 4장 수정 전(rev.8 렌더)과 후(rev.9 렌더, 표지 그림 교체·문구 수정)
+- `before_pc_01_meta.png`·`after_pc_01_meta.png`·`before_pc_15_meta.png`·`after_pc_15_meta.png` — 작성자 표기·버전 수정 전(rev.7.1)과 후(`HSE-Hub 교육팀`, rev.9). **수정 전 캡처의 작성자 값은 개인정보라 회색으로 가렸습니다.**
 
 ## pptx/
-`HSE-Hub_채용시교육_제1교시.pptx` — 사이트의 PPT 버튼이 만든 실제 파일(17장, 발표자 노트 17, 1,910,977 bytes, rev.8 재생성).
+`HSE-Hub_채용시교육_제1교시.pptx` — 사이트의 PPT 버튼이 만든 실제 파일(17장, 발표자 노트 17, 1,912,894 bytes, rev.9 재생성).
 `pptx_probe.json` — 슬라이드·노트 수, 말줄임표, 경계 이탈, 삽입 이미지의 픽셀 크기·종횡비, `text_boxes_tight`(글자 수·폰트 크기로 필요 높이를 추정한 **휴리스틱**, 실제 렌더 아님).
 
 ## pptx_render/
-LibreOffice 26.2 + Noto Sans CJK KR 매핑으로 PDF 변환 후 110dpi로 뽑은 `p01`~`p17`(1100×619). rev.8에서 17장을 다시 렌더했고, 메타가 보이는 p01·p17과 사진이 들어간 p06·p09·p14를 육안 확인했습니다.
+LibreOffice 26.2 + Noto Sans CJK KR 매핑으로 PDF 변환 후 110dpi로 뽑은 `p01`~`p17`(1100×619). rev.9에서 17장을 다시 렌더했고, 메타가 보이는 p01·p17과 사진이 들어간 p06·p09·p14를 육안 확인했습니다.
 
 ## regression/
 공용 렌더러 변경이 다른 과정에 회귀를 만들지 않는지 확인한 결과.
@@ -43,7 +46,8 @@ LibreOffice 26.2 + Noto Sans CJK KR 매핑으로 PDF 변환 후 110dpi로 뽑은
 ## audit/
 감사 스크립트와 결과.
 - `author-grep.json` — 저장소 `scripts/audit_edu_author_grep.py` 결과. 작성자 개인정보 8개 패턴, 13개 대상, **적중 0건**. 제외 범위(PR #8 증거 폴더 등)를 `excluded_scope`에 적었습니다.
-- `sign-audit.json` — 저장소 `scripts/audit_edu_signs.py` 결과. 표지 이름(별표 6)·색채(별표 7)·별표 인용·이미지 픽셀 색상 계열·PPTX 문구 6개 검사 **PASS 6 · FAIL 0**.
+- `sign-audit.json` — 저장소 `scripts/audit_edu_signs.py` 결과. 표지 이름(별표 6)·색채(별표 7)·별표 인용·이미지 픽셀 색상 계열·**101 내부 그림이 화살표인지**·**305 그림의 별표 6 도안 IoU**·PPTX 문구 8개 검사 **PASS 8 · FAIL 0** (rev.9).
+- `sign_crops.py` → `signs/`·`sign_crops.json` — 표지 확대 크롭과 별표 6 도안 렌더, 좌표·배율·SHA-256 기록(rev.9 신규).
 - `semantic_diff.py` → `common_json_semantic_diff.json` — `origin/main` 대비 `HEAD`의 의미 단위 diff. `git show HEAD:`를 읽으므로 커밋된 상태에서만 동작합니다.
 - `audit_grep.py` → `grep-audit.json`·`.md` — 검사 범위·제외 범위 명시, 옛 표현·허용 밖 조문·자리표시자·캡션 표기·`맨손`·사진 자산·검토자. **문자열 존재만 세며 문장 의미·조문 내용·이미지 내용은 검사하지 않습니다.**
 - `layout_probe.py` → `regression/overflow_raw.json` — 가로·세로·글자 잘림·상자 넘침·겹침 실측. **인라인 SVG 도해 내부 글자는 제외**됩니다(SVG에는 overflow 값이 없음).

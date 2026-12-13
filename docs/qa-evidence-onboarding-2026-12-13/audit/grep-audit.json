@@ -115,8 +115,8 @@
     "name": "onb-briefing",
     "path": "assets/edu/onboarding/onb-briefing.webp",
     "exists": true,
-    "bytes": 114812,
-    "sha256": "fdbc595039a49182bbe04e45edd4c1fdfd6dc43310e3c912f3b4e183860710a9"
+    "bytes": 171870,
+    "sha256": "b15b93edc8dfdd9bbfe765a37a0a696b85bb6c3285a1fa92a19d316fd943eabe"
    },
    {
     "name": "onb-estop",
