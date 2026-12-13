@@ -53,12 +53,13 @@ const HS = (function () {
   const DEFAULTS = {
     site: { title: 'HSE Insight Hub', subtitle: '보건·안전·환경 법규 브리핑 & 실무 도구' },
     layout: {
-      showKpi: true, showSidebar: true, pageSize: 10, theme: 'navy',
+      showKpi: true, showToday: true, showSidebar: true, pageSize: 10, theme: 'navy',
       width: 'default', sidebar: '', defaultTab: '', density: 'normal', cols: 'auto', showTicker: true
     },
     tabs: { order: TABS.map((t) => t.key), labels: {}, hidden: [] },
     ticker: { items: [] },
     content: { hiddenBriefings: [], pinnedBriefings: [], hiddenLessons: [], pinnedLessons: [] },
+    briefing: { taxonomyV3: true, windowDays: 7, defaultSection: 'all' },
     agent: { name: 'HSE AI 어시스턴트', greeting: '법규·KOSHA GUIDE·화학물질·사고사례를 실제 데이터로 찾아 드립니다. 무엇이 궁금하신가요?' }
   };
 
@@ -85,7 +86,7 @@ const HS = (function () {
     TABS.forEach((t) => { if (x.tabs.order.indexOf(t.key) < 0) x.tabs.order.push(t.key); });
     if (!Array.isArray(x.tabs.hidden)) x.tabs.hidden = [];
     x.tabs.hidden = x.tabs.hidden.filter((k) => TABS.some((t) => t.key === k));
-    if (![10, 20, 30].includes(Number(x.layout.pageSize))) x.layout.pageSize = 10;
+    if (![5, 10, 20].includes(Number(x.layout.pageSize))) x.layout.pageSize = 10;
     x.layout.pageSize = Number(x.layout.pageSize);
     if (!THEMES.some((t) => t.key === x.layout.theme)) x.layout.theme = 'navy';
     /* 컨테이너 폭·사이드바 위치·밀도·열 수·첫 화면 탭 */
@@ -108,6 +109,9 @@ const HS = (function () {
     });
     x.site.title = String(x.site.title || DEFAULTS.site.title).slice(0, 60);
     x.site.subtitle = String(x.site.subtitle || DEFAULTS.site.subtitle).slice(0, 100);
+    x.briefing.windowDays = Number(x.briefing.windowDays) === 30 ? 30 : 7;
+    x.briefing.taxonomyV3 = x.briefing.taxonomyV3 !== false;
+    if (['all', 'law', 'accident', 'news'].indexOf(x.briefing.defaultSection) < 0) x.briefing.defaultSection = 'all';
     x.agent.name = String(x.agent.name || DEFAULTS.agent.name).slice(0, 40);
     x.agent.greeting = String(x.agent.greeting || DEFAULTS.agent.greeting).slice(0, 300);
     return x;

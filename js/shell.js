@@ -397,15 +397,170 @@
     }
   }
 
+
+  /* ---------------- 맨 위로 (하위 페이지 공통, 2단계) ----------------
+     첫 화면(index)은 자체 버튼(#scrollTopBtn)을 쓰고, 그 밖의 페이지에만 만든다.
+     HSE AI 버튼 위에 12px 간격으로 쌓이고, AI 패널이 열리면 숨는다. */
+  function initTopButton() {
+    if (document.getElementById('scrollTopBtn') || document.querySelector('.hb-totop')) return;
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'hb-totop print-hide';
+    btn.setAttribute('aria-label', '맨 위로 이동');
+    btn.setAttribute('title', '맨 위로 이동');
+    btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 19V6M6 11l6-6 6 6" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    btn.addEventListener('click', function () {
+      var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      window.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' });
+    });
+    document.body.appendChild(btn);
+    function panelOpen() {
+      var p = document.getElementById('hseAgentPanel');
+      return !!(p && !p.classList.contains('hidden'));
+    }
+    function paint() {
+      var on = window.scrollY > 480 && !panelOpen();
+      btn.classList.toggle('is-on', on);
+      btn.setAttribute('aria-hidden', on ? 'false' : 'true');
+      btn.tabIndex = on ? 0 : -1;
+    }
+    window.addEventListener('scroll', paint, { passive: true });
+    window.addEventListener('resize', paint);
+    var panel = document.getElementById('hseAgentPanel');
+    if (panel && window.MutationObserver) {
+      new MutationObserver(paint).observe(panel, { attributes: true, attributeFilter: ['class'] });
+    }
+    paint();
+  }
+
+  /* ---------------- 플로팅 뒤로 (2단계 Step 9) ----------------
+     Step 8 에서는 목록 맨 위에 정적인 `← 뒤로` 를 두었다. 목록이 길면 스크롤을 올려야
+     누를 수 있어서, 스크롤해도 화면에 따라오는 플로팅 알약(#hbBackBar)으로 바꿨다.
+       · 첫 화면(index)은 탭마다 화면이 바뀌므로 index 스크립트(HU)가
+         HBShell.floatBack.setShown() 으로 보임/숨김을 정한다.
+       · edu·jsa·risk 같은 하위 페이지(data-hb-page)는 여기서 스스로 만든다(항상 보임 — 홈이 아님).
+       · 위치는 좌측 하단(한 손으로 닿는 자리). HSE AI 는 우측 하단이라 겹치지 않는다.
+       · AI 패널이 열리면 패널 "위"로 올려 입력창·대화를 가리지 않고, 누르면 패널을 닫는다.
+       · 화면을 가득 덮는 모달은 가운데 흰 카드가 좌측 여백까지 차지하면(좁은 화면)
+         카드 내용을 가리지 않도록 버튼을 숨긴다(모달 자체에 ✕ 닫기가 있다).
+         넓은 화면처럼 카드 왼쪽에 여백이 있으면 그 자리에 그대로 보인다. */
+  var FB = { el: null, btn: null, on: false, watched: false };
+
+  function anyOpenModal() {
+    var list = qa('.hb-modal'), i, m, cs;
+    for (i = 0; i < list.length; i++) {
+      m = list[i];
+      if (m.classList.contains('hidden')) continue;
+      cs = window.getComputedStyle(m);
+      if (cs.display === 'none' || cs.visibility === 'hidden') continue;
+      return m;
+    }
+    return null;
+  }
+
+  function ensureFloatBack() {
+    if (FB.el) return;
+    var wrap = document.createElement('div');
+    wrap.id = 'hbBackBar';
+    wrap.className = 'hb-floatback print-hide';
+    wrap.hidden = true;
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.id = 'hbBackBtn';
+    btn.className = 'hb-floatback-btn';
+    btn.setAttribute('aria-label', '이전 화면으로 돌아가기');
+    btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M15 5l-7 7 7 7" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>뒤로</span>';
+    btn.addEventListener('click', function () { goBack(); });
+    wrap.appendChild(btn);
+    document.body.appendChild(wrap);
+    FB.el = wrap;
+    FB.btn = btn;
+  }
+
+  /* 첫 화면(index)은 HU.back 이 AI 패널·상세 모달 → 이전 화면 순서로 닫는다.
+     하위 페이지는 같은 사이트에서 들어왔으면 히스토리로(아이폰 스와이프와 같은 길),
+     새 탭·직접 링크로 열었으면 첫 화면(index.html)으로 보낸다. */
+  function goBack() {
+    if (window.HU && typeof window.HU.back === 'function') {
+      try { window.HU.back(); return; } catch (e) {}
+    }
+    var sameSite = false;
+    try { sameSite = !!document.referrer && new URL(document.referrer).origin === location.origin; } catch (e) {}
+    if (sameSite && window.history.length > 1) { window.history.back(); return; }
+    location.href = 'index.html';
+  }
+
+  function panelEl() {
+    var p = document.getElementById('hseAgentPanel');
+    return p && !p.classList.contains('hidden') ? p : null;
+  }
+
+  /* 가운데 흰 카드가 버튼 자리(좌측 하단)까지 내려오면 카드 내용을 가리게 된다 */
+  function modalCoversButton() {
+    var m = anyOpenModal();
+    if (!m) return false;
+    var card = m.firstElementChild || m;
+    var box = card.getBoundingClientRect();
+    var w = FB.el ? FB.el.getBoundingClientRect().width : 96;
+    var left = window.innerWidth <= 767 ? 12 : 16;
+    return box.left < left + w + 8;
+  }
+
+  function syncFloatBack() {
+    if (!FB.el) return;
+    ensureFloatBack();
+    var panel = panelEl();
+    var show = FB.on || !!panel;
+    if (show && modalCoversButton()) show = false;
+    FB.el.hidden = !show;
+    FB.el.style.top = '';
+    FB.el.style.bottom = '';
+    if (!show) return;
+    if (panel) {
+      /* 패널 위 10px — 화면 위로 넘치지 않게 60px 은 남긴다 */
+      var gap = Math.round(window.innerHeight - panel.getBoundingClientRect().top) + 10;
+      FB.el.style.bottom = Math.min(gap, Math.max(0, Math.round(window.innerHeight - 60))) + 'px';
+    }
+  }
+
+  function initFloatBack() {
+    ensureFloatBack();
+    /* 하위 페이지는 홈이 없으므로 늘 보인다 */
+    if (document.body.getAttribute('data-hb-page')) FB.on = true;
+    syncFloatBack();
+    window.addEventListener('resize', syncFloatBack);
+    window.addEventListener('scroll', syncFloatBack, { passive: true });
+    var panel = document.getElementById('hseAgentPanel');
+    if (panel && window.MutationObserver) {
+      new MutationObserver(syncFloatBack).observe(panel, { attributes: true, attributeFilter: ['class'] });
+    }
+    if (panel && window.ResizeObserver) {
+      try { new ResizeObserver(syncFloatBack).observe(panel); } catch (e) {}
+    }
+    if (window.MutationObserver) {
+      new MutationObserver(syncFloatBack).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+      /* 모달(상세·글쓰기·로그인·게시판)이 열리거나 닫히면 좌측 여백을 다시 본다 */
+      qa('.hb-modal').forEach(function (m) {
+        new MutationObserver(syncFloatBack).observe(m, { attributes: true, attributeFilter: ['class'] });
+      });
+    }
+  }
+
   /* ---------------- 공개 API ---------------- */
   window.HBShell = {
     setActive: setActive,
+    floatBack: {
+      setShown: function (on) { FB.on = !!on; ensureFloatBack(); syncFloatBack(); },
+      sync: syncFloatBack,
+      el: function () { return FB.el; }
+    },
     setRole: function (role, name) { paintRole({ role: role, name: name || '', ready: true, session: !!role }); },
     closeMenu: closeMenu,
     openMenu: openMenu,
     refresh: function () { syncNavFromLocation(); }
   };
 
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
-  else init();
+  function bootShell() { init(); initTopButton(); initFloatBack(); }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bootShell);
+  else bootShell();
 })();

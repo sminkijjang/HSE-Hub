@@ -18,21 +18,49 @@
     {
       id: 'gemini', name: 'Google Gemini', short: 'Gemini', sub: '무료 키 발급 · 사진 분석',
       url: 'https://aistudio.google.com/apikey', ph: 'AIza…',
+      free: '무료 — 카드 등록 없이 Google 계정만으로 발급',
+      use: '사진·도면·법령 근거 분석 주력 (가장 추천)',
+      steps: [
+        'aistudio.google.com 접속 → Google 계정으로 로그인',
+        '왼쪽 위 「Get API key」 → 「Create API key」 클릭',
+        '「AIza…」로 시작하는 키를 복사( Ctrl/Cmd+C )'
+      ],
       hint: 'gemini-3.5-flash 로 글·사진을 분석합니다. Google AI Studio에서 무료 키를 발급받을 수 있습니다.'
     },
     {
       id: 'openai', name: 'OpenAI', short: 'OpenAI', sub: 'GPT-4o · 4o-mini',
       url: 'https://platform.openai.com/api-keys', ph: 'sk-…',
+      free: '유료 — 사용한 만큼 과금(크레딧 충전 필요, 무료 아님)',
+      use: 'GPT-4o 사진 분석 — 결제 가능할 때만',
+      steps: [
+        'platform.openai.com/api-keys 접속 → 로그인',
+        '「Create new secret key」 클릭 → 이름 입력',
+        '「sk-…」 키를 복사 (한 번만 보이므로 바로 복사)'
+      ],
       hint: 'gpt-4o-mini → gpt-4o 순서로 시도합니다. 사진 분석을 지원하며 사용량만큼 과금됩니다.'
     },
     {
       id: 'groq', name: 'Groq', short: 'Groq', sub: '빠른 무료 티어',
       url: 'https://console.groq.com/keys', ph: 'gsk_…',
+      free: '무료 티어 — 한도가 넉넉하고 응답이 매우 빠름',
+      use: '글 답변을 빠르게 받는 백업(초고속)',
+      steps: [
+        'console.groq.com 접속 → Google·GitHub 계정으로 로그인',
+        '왼쪽 메뉴 「API Keys」 → 「Create API Key」 클릭',
+        '「gsk_…」로 시작하는 키를 복사'
+      ],
       hint: 'gpt-oss-120b(글)·qwen3.8-27b(사진)를 씁니다. 무료 티어 한도가 넉넉하고 응답이 빠릅니다.'
     },
     {
       id: 'openrouter', name: 'OpenRouter', short: 'OpenRouter', sub: '무료 모델 선택',
       url: 'https://openrouter.ai/settings/keys', ph: 'sk-or-…',
+      free: '무료 :free 모델 사용(모델별 한도 있음)',
+      use: '한도 초과 시 예비 백업(무료 모델)',
+      steps: [
+        'openrouter.ai/keys 접속 → 로그인',
+        '「Create Key」 클릭 → 이름 입력 후 Create',
+        '「sk-or-…」로 시작하는 키를 복사'
+      ],
       hint: 'gemma-4-31b 등 :free 모델을 씁니다. 여러 공급자를 한 키로 쓰고 싶을 때 편합니다.'
     }
   ];
@@ -112,8 +140,8 @@
       var st = s
         ? 'background:rgba(245,158,11,0.22);color:#FCD34D;border:1px solid rgba(245,158,11,0.5);'
         : 'background:rgba(255,255,255,0.14);color:#CBD5E1;border:1px solid rgba(255,255,255,0.22);';
-      el.innerHTML = '<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[9.5px] font-bold whitespace-nowrap" style="' + st + '">' +
-        (s ? '🔑 ' + esc(providerOf(s.provider).short) + ' 키' : '기본 AI') + '</span>';
+      el.innerHTML = '<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[9.5px] font-bold whitespace-nowrap" title="' + (s ? esc(providerOf(s.provider).name) + ' 키를 이 브라우저에서 사용 중' : '사이트 기본 무료 AI 사용 중') + '" style="' + st + '">' +
+        (s ? '🔑 내 API 사용 중' : '기본 AI') + '</span>';
       return;
     }
     /* bar */
@@ -221,7 +249,42 @@
     '.byok-msg{margin-top:9px;font-size:11.5px;line-height:1.5;border-radius:9px;padding:7px 9px;display:none}',
     '.byok-msg.err{display:block;background:#FFF1F2;border:1px solid #FECDD3;color:#BE123C}',
     '.byok-msg.ok{display:block;background:#ECFDF5;border:1px solid #A7F3D0;color:#065F46}',
-    '.byok-foot-note{margin-top:10px;font-size:10.5px;color:#94A3B8;line-height:1.5}'
+    '.byok-foot-note{margin-top:10px;font-size:10.5px;color:#94A3B8;line-height:1.5}',
+    /* ── 발급·등록 설명서 (Step 11) ── */
+    '.byok-guide{border:1px solid #BFDBFE;background:#F5F9FF;border-radius:12px;overflow:hidden}',
+    '.byok-guide > summary{list-style:none;cursor:pointer;display:flex;flex-wrap:wrap;align-items:center;gap:5px;padding:10px 12px;font-size:12px;font-weight:800;color:#1E3A8A;background:#E8F1FF}',
+    '.byok-guide > summary::-webkit-details-marker{display:none}',
+    '.byok-guide > summary > b{color:#B45309}',
+    '.byok-guide[open] > summary{border-bottom:1px solid #D3E4FB}',
+    '.byok-guide-in{padding:11px 12px 12px}',
+    '.byok-why{margin:0 0 10px;font-size:11.5px;line-height:1.6;color:#1E293B;background:#fff;border:1px solid #DBEAFE;border-radius:10px;padding:8px 10px}',
+    '.byok-why b{color:#1D4ED8}',
+    '.byok-steps{margin:0 0 12px;padding:0 0 0 2px;list-style:none;display:grid;gap:7px}',
+    '.byok-steps li{position:relative;padding:7px 9px 7px 30px;background:#fff;border:1px solid #E2E8F0;border-radius:10px;font-size:11.5px;line-height:1.5;color:#0F172A}',
+    '.byok-steps li > b{display:block;font-size:11.5px;font-weight:800;color:#B45309;margin-bottom:1px}',
+    '.byok-steps li span b{display:inline;color:#1D4ED8;font-weight:800}',
+    '.byok-steps li::before{content:counter(step);counter-increment:step;position:absolute;left:7px;top:8px;width:17px;height:17px;border-radius:50%;background:#2563EB;color:#fff;font-size:10.5px;font-weight:800;display:grid;place-items:center}',
+    '.byok-steps{counter-reset:step}',
+    '.byok-steps code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10.5px;background:#F1F5F9;border:1px solid #E2E8F0;border-radius:4px;padding:0 3px}',
+    '.byok-guide-t{margin:0 0 7px;font-size:11px;font-weight:800;color:#334155;letter-spacing:-.01em}',
+    '.byok-issues{display:grid;gap:6px;margin-bottom:9px}',
+    '.byok-issue{border:1px solid #DBEAFE;border-radius:10px;background:#fff;overflow:hidden}',
+    '.byok-issue.rec{border-color:#FCD34D;background:#FFFDF5}',
+    '.byok-issue > summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:6px;padding:8px 10px;font-size:11.5px}',
+    '.byok-issue > summary::-webkit-details-marker{display:none}',
+    '.byok-issue .n{flex:none;width:16px;height:16px;border-radius:50%;background:#E2E8F0;color:#0F172A;font-size:10px;font-weight:800;display:grid;place-items:center}',
+    '.byok-issue summary b{font-size:12px;font-weight:800;color:#0F172A}',
+    '.byok-issue .tag{font-style:normal;font-size:9.5px;font-weight:800;color:#92400E;background:#FEF3C7;border:1px solid #FCD34D;border-radius:999px;padding:1px 6px}',
+    '.byok-issue .s{margin-left:auto;font-size:10px;color:#64748B}',
+    '.byok-issue .in{padding:0 10px 10px;font-size:11px;color:#334155;line-height:1.55}',
+    '.byok-issue .in p{margin:6px 0 0}',
+    '.byok-issue .in p b{color:#0F172A}',
+    '.byok-issue .in ol{margin:6px 0 0;padding-left:16px;display:grid;gap:2px}',
+    '.byok-issue .in ol li{font-size:11px;color:#0F172A}',
+    '.byok-issue .acts{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:7px}',
+    '.byok-pick{border:1px solid #CBD5E1;background:#F8FAFC;border-radius:8px;padding:4px 9px;font-size:10.5px;font-weight:800;color:#334155;cursor:pointer}',
+    '.byok-pick:hover{border-color:#F59E0B;background:#FFFBEB;color:#92400E}',
+    '.byok-guide-note{margin:0;font-size:10px;color:#64748B;line-height:1.5}'
   ].join('');
 
   var selected = 'gemini';
@@ -246,6 +309,20 @@
           '<button type="button" class="byok-x" data-byok-close aria-label="닫기">×</button>' +
         '</div>' +
         '<div class="byok-body">' +
+          '<details class="byok-guide" id="byokGuide" open>' +
+            '<summary><span aria-hidden="true">📖</span> 처음이세요? 개인 무료 API 키 발급·등록 설명서 <b>(3단계)</b></summary>' +
+            '<div class="byok-guide-in">' +
+              '<p class="byok-why"><b>왜 등록하나요?</b> 사이트 기본 AI는 공용 무료 한도를 여러 사람이 함께 쓰기 때문에, 사람이 몰리면 느려지거나 잠시 제한될 수 있습니다. 내 무료 키를 넣으면 <b>내 한도·내 속도</b>로 답하고, 키는 <b>이 브라우저에만</b> 저장됩니다(서버 DB 저장 없음).</p>' +
+              '<ol class="byok-steps">' +
+                '<li><b>1단계 · 무료 키 발급</b><span>아래 「발급처별 안내」에서 하나를 고르고 순서대로 클릭합니다. Google 계정이 있다면 <b>Google Gemini</b>가 가장 쉽습니다.</span></li>' +
+                '<li><b>2단계 · 키 복사</b><span><code>AIza…</code> <code>gsk_…</code> <code>sk-or-…</code> 처럼 생긴 문자열 <b>전체</b>를 복사합니다(빈칸·줄바꿈 없이).</span></li>' +
+                '<li><b>3단계 · 붙여넣고 저장</b><span>아래 「공급자 선택」에서 같은 서비스를 고르고 「API 키」칸에 붙여넣은 뒤 <b>저장</b>. 저장되면 상단 배지가 <b>내 API 사용 중</b>으로 바뀍니다.</span></li>' +
+              '</ol>' +
+              '<p class="byok-guide-t">발급처별 안내 — 등록 가능한 4종</p>' +
+              '<div class="byok-issues" id="byokIssues"></div>' +
+              '<p class="byok-guide-note">발급처 페이지·무료 한도는 각 서비스 정책에 따라 바뀔 수 있습니다. 이미 다른 곳에서 쓰는 키가 있다면 발급받지 않고 그 키를 그대로 넣어도 됩니다.</p>' +
+            '</div>' +
+          '</details>' +
           '<div class="byok-note">API 키는 서버 DB에 저장되지 않고, 현재 사용 중인 브라우저(localStorage)에만 보관됩니다. 요청 시 HTTPS로 일회성 전달되며 서버 로그에 남기지 않습니다.</div>' +
           '<label class="byok-lbl">공급자 선택</label>' +
           '<div class="byok-grid" id="byokProvGrid"></div>' +
@@ -269,6 +346,26 @@
       '</div>';
     document.body.appendChild(wrap);
     bindModal();
+    paintIssues();
+  }
+
+  function paintIssues() {
+    var box = document.getElementById('byokIssues');
+    if (!box) return;
+    box.innerHTML = PROVIDERS.map(function (p, i) {
+      var rec = p.id === 'gemini';
+      return '<details class="byok-issue' + (rec ? ' rec' : '') + '">' +
+        '<summary><span class="n">' + (i + 1) + '</span><b>' + esc(p.name) + '</b>' +
+        (rec ? '<i class="tag">가장 추천</i>' : '') +
+        '<span class="s">' + esc(p.sub) + '</span></summary>' +
+        '<div class="in">' +
+          '<p><b>무료 여부</b> ' + esc(p.free) + '</p>' +
+          '<p><b>추천 용도</b> ' + esc(p.use) + '</p>' +
+          '<ol>' + p.steps.map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('') + '</ol>' +
+          '<div class="acts"><a class="byok-link" href="' + p.url + '" target="_blank" rel="noopener noreferrer">' + esc(p.name) + ' 키 발급 페이지 열기 ↗</a>' +
+          '<button type="button" class="byok-pick" data-byok-prov="' + p.id + '">이 서비스 선택</button></div>' +
+        '</div></details>';
+    }).join('');
   }
 
   function paintProvider() {
@@ -379,6 +476,9 @@
     if (del) del.disabled = !s;
     msg('');
     paintProvider();
+    /* 처음 쓰는 사람에게는 설명서를 펼쳐 둔다(이미 키가 있으면 접어 둔다) */
+    var gd = document.getElementById('byokGuide');
+    if (gd) gd.open = !s;
     var wrap = document.getElementById('byokOverlay');
     wrap.classList.add('on');
     wrap.setAttribute('aria-hidden', 'false');
@@ -386,11 +486,28 @@
     setTimeout(function () { if (input && window.innerWidth > 640) input.focus(); }, 120);
   }
 
+  /* AI 패널의 「무료 API 키 등록 · 방법 보기」 → 설명서를 펼친 상태로 열기 */
+  function openGuide() {
+    ensureModal();
+    open();
+    var gd = document.getElementById('byokGuide');
+    if (gd) {
+      gd.open = true;
+      /* 넓은 화면은 설명서 위치로, 폰은 머리말(제목·닫기)이 보이게 맨 위로 */
+      setTimeout(function () {
+        try {
+          if (window.innerWidth > 640) gd.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          else document.getElementById('byokOverlay').scrollTop = 0;
+        } catch (e) {}
+      }, 160);
+    }
+  }
+
   function close() {
     var wrap = document.getElementById('byokOverlay');
     if (!wrap) return;
     var input = document.getElementById('byokKeyInput');
-    if (input) { input.value = ''; input.type = 'password'; }   /* 닫을 때 키를 화면에 남기지 않는다 */
+    if (input) { input.value = ''; input.type = 'password'; if (input.blur) { try { input.blur(); } catch (e) {} } }   /* 닫을 때 키를 화면에 남기지 않는다 */
     wrap.classList.remove('on');
     wrap.setAttribute('aria-hidden', 'true');
     document.body.style.overflow = '';
@@ -414,6 +531,7 @@
   window.HSEBYOK = {
     mount: mount,
     open: open,
+    openGuide: openGuide,
     close: close,
     payload: payload,
     state: state,

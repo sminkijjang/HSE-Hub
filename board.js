@@ -509,8 +509,8 @@ const HB = (function () {
   function boardPageSize() {
     const own = state.size;
     const def = (window.HS ? ((HS.settings().layout || {}).pageSize) : 10) || 10;
-    if ([10, 20, 30].includes(own)) return own;
-    return [10, 20, 30].includes(def) ? def : 10;
+    if ([5, 10, 20].includes(own)) return own;
+    return [5, 10, 20].includes(def) ? def : 10;
   }
   function paintPager(total, size, page) {
     const html = (window.HU && HU.pagerHtml) ? HU.pagerHtml('board', total, size, page) : '';
@@ -527,7 +527,7 @@ const HB = (function () {
   }
   function setPageSize(n) {
     const v = Number(n);
-    if (![10, 20, 30].includes(v)) return;
+    if (![5, 10, 20].includes(v)) return;
     state.size = v;
     state.page = 1;
     renderList();
