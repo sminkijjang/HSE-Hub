@@ -1,0 +1,151 @@
+/**
+ * AI JSA 업그레이드(기존 문서 보강) — 시간 예산·헤지드 요청 회귀 테스트
+ *   외부 네트워크·키 사용 없음 (가상 시계 + fetch 스텁)
+ *
+ *   node tests/jsa-upgrade-budget.test.mjs
+ *   API_DIR=work/.../api node tests/jsa-upgrade-budget.test.mjs
+ *
+ * jsa-analyze 와 같은 병(전체 예산 하나 + 폴백 최소 잔여 20초)과, Gemini 가 늦을 때
+ * Groq 이 16초에 동시 출발하는지(헤지드)를 검사한다.
+ */
+import assert from 'node:assert';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+
+const require = createRequire(import.meta.url);
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const API_DIR = process.env.API_DIR ? path.resolve(process.env.API_DIR) : path.resolve(HERE, '..', 'api');
+const HANDLER = path.join(API_DIR, 'jsa-upgrade.js');
+
+let passed = 0, failed = 0;
+const t = (name, fn) => { try { fn(); passed++; console.log('  ✔ ' + name); } catch (e) { failed++; console.log('  ✘ ' + name + ' — ' + e.message); } };
+
+const START = Date.UTC(2026, 11, 13, 2, 0, 0);
+let now = START;
+const realNow = Date.now;
+Date.now = () => now;
+const timers = new Map();
+let tid = 0;
+globalThis.setTimeout = (fn, ms) => { const id = ++tid; timers.set(id, { fn, due: now + Math.max(0, ms | 0) }); return id; };
+globalThis.clearTimeout = (id) => timers.delete(id);
+const nextDue = () => { let b = null; for (const [id, x] of timers) if (!b || x.due < b.due || (x.due === b.due && id < b.id)) b = { id, ...x }; return b; };
+
+const GOOD = {
+  diagnosis: {
+    summary: '기존 JSA 는 LOTO 확인 절차와 재가동 전 점검이 빠져 있다.',
+    missingSteps: ['위험에너지 차단 후 무에너지 확인'],
+    weakHazards: ['협착 위험의 발생 조건이 없다'],
+    weakControls: ['방호덮개 복구 확인이 없다'],
+    improvements: [{ before: '전원 차단', after: 'LOTO 걸고 무에너지 확인 후 작업' }]
+  },
+  upgraded: {
+    meta: { docTitle: '컨베이어 롤러 교체 JSA', processName: '컨베이어', equipment: '롤러', ppe: ['안전화', '장갑'], tools: ['렌치'], jobSummary: '롤러 교체 작업' },
+    flowSteps: ['1. 작업허가', '2. LOTO', '3. 덮개 해체', '4. 롤러 교체', '5. 복구·재가동'],
+    items: [
+      { phase: '1. 작업전', work: 'LOTO 후 무에너지 확인', hazard: '재가동 끼임', control: '잠금·표지 부착', evidence: '기존 문서' },
+      { phase: '2. 작업시', work: '롤러 교체', hazard: '협착', control: '공구 사용·손 보호', evidence: '기존 문서' }
+    ]
+  }
+};
+
+const BODY = {
+  detailLevel: 'simple',
+  text: '컨베이어 롤러 교체 작업. 전원을 차단하고 덮개를 열어 롤러를 교체한 뒤 덮개를 닫고 재가동한다. 작업자는 안전화와 장갑을 착용한다.',
+  meta: { taskName: '컨베이어 롤러 교체' },
+  photos: Array.from({ length: 3 }, (_, i) => ({ name: '현장' + (i + 1) + '.jpg', mimeType: 'image/jpeg', data: 'Rk' + i + 'A'.repeat(4000) }))
+};
+
+async function run(scn) {
+  now = START; timers.clear();
+  const calls = [];
+  const okPayload = (kind) => (kind === 'gemini'
+    ? { ok: true, status: 200, text: async () => JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(GOOD) }] }, finishReason: 'STOP' }] }) }
+    : { ok: true, status: 200, text: async () => JSON.stringify({ choices: [{ message: { content: JSON.stringify(GOOD) }, finish_reason: 'stop' }] }) });
+  globalThis.fetch = async (url, opts) => {
+    const kind = /generativelanguage/.test(url) ? 'gemini' : /api\.groq\.com/.test(url) ? 'groq' : /openrouter\.ai/.test(url) ? 'openrouter' : 'other';
+    const bodyText = String(opts.body || '');
+    const call = { kind, at: now - START, bodyText, aborted: false };
+    calls.push(call);
+    if (opts.signal) opts.signal.addEventListener('abort', () => { call.aborted = true; }, { once: true });
+    const b = scn[kind] || { mode: 'hang' };
+    if (b.mode === 'hang') {
+      return new Promise((_, rej) => {
+        const fire = () => rej(new Error('aborted'));
+        if (opts.signal && opts.signal.aborted) return fire();
+        if (opts.signal) opts.signal.addEventListener('abort', fire, { once: true });
+      });
+    }
+    if (b.mode === 'status') return { ok: false, status: b.status, text: async () => JSON.stringify({ error: { message: 'err ' + b.status } }) };
+    if (b.mode === 'later_ok') {
+      return new Promise((resolve, reject) => {
+        const id = setTimeout(function () { resolve(okPayload(kind)); }, b.ms);
+        if (opts.signal) opts.signal.addEventListener('abort', function () { clearTimeout(id); reject(new Error('aborted')); }, { once: true });
+      });
+    }
+    return okPayload(kind);
+  };
+
+  for (const k of Object.keys(require.cache)) if (k.startsWith(API_DIR)) delete require.cache[k];
+  process.env.GEMINI_API_KEY = 'x'; process.env.GROQ_API_KEY = 'x'; process.env.OPENROUTER_API_KEY = 'x';
+  process.env.JSA_HEDGE_MS = scn.hedgeMs == null ? '16000' : String(scn.hedgeMs);
+  const handler = require(HANDLER);
+  let out = null;
+  const res = { statusCode: 200, headers: {}, setHeader() { }, status(c) { this.statusCode = c; return this; }, json(o) { out = o; return this; }, end() { } };
+  const req = { method: 'POST', headers: { 'content-type': 'application/json' }, body: BODY, socket: { remoteAddress: '10.9.9.9' } };
+  let done = false;
+  const p = Promise.resolve(handler(req, res)).then(() => { done = true; }, () => { done = true; });
+  const guard = realNow() + 15000;
+  while (!done && realNow() < guard) {
+    await new Promise((r) => setImmediate(r));
+    if (done) break;
+    const d = nextDue();
+    if (d) { timers.delete(d.id); now = Math.max(now, d.due); d.fn(); }
+  }
+  await p;
+  return { out, calls, elapsed: (now - START) / 1000, count: calls.reduce((a, c) => (a[c.kind] = (a[c.kind] || 0) + 1, a), {}) };
+}
+
+console.log('\n■ AI JSA 업그레이드 시간 예산·헤지드 (' + HANDLER + ')');
+
+const A = await run({ gemini: { mode: 'hang' }, groq: { mode: 'ok' } });
+t('Gemini 무응답 → Groq 결과로 200 성공', () => { assert.equal(A.out.ok, true); assert.equal(A.out.provider, 'groq'); });
+t('헤지드: 16초에 Groq 을 띄워 바로 끝난다', () => {
+  assert.equal(A.out.hedged, true);
+  assert.ok(A.elapsed >= 15 && A.elapsed <= 17, A.elapsed + '초');
+});
+t('헤지드: 진 쪽(Gemini) 요청은 중단된다', () => {
+  const g = A.calls.filter((c) => c.kind === 'gemini');
+  assert.equal(g.length, 1, 'gemini 호출 ' + g.length + '회');
+  assert.ok(g[0].aborted, 'Gemini 요청이 끊기지 않았다');
+});
+t('Groq 백업은 3장까지만 보낸다(Groq 비전 한도)', () => {
+  const gq = A.calls.find((c) => c.kind === 'groq');
+  const n = (gq.bodyText.match(/data:image\/jpeg;base64,/g) || []).length;
+  assert.equal(n, 3, '이미지 ' + n + '장');
+});
+
+const B = await run({ gemini: { mode: 'status', status: 429 }, groq: { mode: 'ok' } });
+t('Gemini 429 즉시 실패 → Groq 성공', () => { assert.equal(B.out.ok, true); assert.equal(B.out.provider, 'groq'); });
+
+const C = await run({ gemini: { mode: 'later_ok', ms: 24000 }, groq: { mode: 'hang' } });
+t('Gemini 24초 응답 → Groq 을 띄웠어도 Gemini 결과 채택', () => {
+  assert.equal(C.out.provider, 'gemini');
+  assert.equal(C.count.groq || 0, 1, 'Groq 시도 ' + (C.count.groq || 0) + '회');
+});
+
+const D = await run({ gemini: { mode: 'hang' }, groq: { mode: 'status', status: 429 }, openrouter: { mode: 'ok' } });
+t('Gemini·Groq 실패 → OpenRouter 도달 성공', () => { assert.equal(D.out.ok, true); assert.equal(D.out.provider, 'openrouter'); });
+
+const E = await run({ gemini: { mode: 'hang' }, groq: { mode: 'status', status: 429 }, openrouter: { mode: 'status', status: 429 } });
+t('전부 실패해도 200 + ai_failed(화면 안 깨짐)', () => { assert.equal(E.out.ok, false); assert.equal(E.out.error, 'ai_failed'); });
+
+const F = await run({ gemini: { mode: 'hang' }, groq: { mode: 'ok' }, hedgeMs: 0 });
+t('헤지드 끄기(JSA_HEDGE_MS=0) → Gemini 단계 뒤에 Groq', () => {
+  assert.equal(F.out.provider, 'groq');
+  assert.equal(F.out.hedged, undefined);
+  assert.ok(F.elapsed >= 25, F.elapsed + '초');
+});
+
+console.log('\n' + (failed ? '✘ 실패 ' + failed + ' / 통과 ' + passed : '✔ 전체 통과 ' + passed));
+process.exit(failed ? 1 : 0);
