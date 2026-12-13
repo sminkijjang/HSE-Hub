@@ -993,24 +993,38 @@ div.hb-modal { align-items: safe center; }   /* Tailwind items-center 보다 특
 .hb-totop.is-on { opacity: 1; transform: none; pointer-events: auto; }
 .hb-totop svg { width: 20px; height: 20px; }
 
-/* ================= 하위 페이지 뒤로 (2단계 Step 8) ================= */
-.hb-backbar { display: flex; align-items: center; margin: 0 0 12px; }
-.hb-back-btn {
+/* ================= 플로팅 뒤로 (2단계 Step 9) =================
+   목록 맨 위의 정적 `← 뒤로` 대신, 스크롤해도 항상 따라오는 반투명 다크 알약.
+   우측 하단은 HSE AI·맨 위로 버튼 자리라, 한 손으로 닿는 좌측 하단에 둔다(겹침 없음).
+   보임/숨김·AI 패널 위로 올리기는 js/shell.js(HBShell.floatBack)가 맡는다. */
+.hb-floatback {
+  position: fixed; left: 16px; bottom: calc(16px + var(--hb-safe-bottom));
+  z-index: calc(var(--hb-z-fab) + 2);
+  display: flex; align-items: center;
+}
+.hb-floatback[hidden] { display: none !important; }
+.hb-floatback-btn {
   display: inline-flex; align-items: center; gap: 4px;
-  min-height: 40px; padding: 7px 15px 7px 10px;
-  border-radius: 999px; border: 1px solid var(--hb-line, #dde6f0); background: #fff;
-  color: var(--hb-navy, #0e2138); font-family: inherit; font-size: 13.5px; font-weight: 700; letter-spacing: -.01em;
-  cursor: pointer; box-shadow: 0 1px 2px rgba(15, 30, 55, .06);
-  transition: background .16s, border-color .16s, transform .16s;
+  min-height: 44px; padding: 8px 16px 8px 10px;
+  border: 1px solid rgba(255, 255, 255, .18); border-radius: 999px;
+  background: rgba(14, 33, 56, .82);
+  color: #fff; font-family: inherit; font-size: 13.5px; font-weight: 800; letter-spacing: -.01em;
+  cursor: pointer;
+  box-shadow: 0 10px 22px -10px rgba(6, 20, 40, .6);
+  transition: background .16s, transform .16s;
 }
-.hb-back-btn:hover { background: #f2f5fa; border-color: #c8d6e6; }
-.hb-back-btn:active { transform: translateY(1px); }
-.hb-back-btn svg { width: 18px; height: 18px; flex: none; }
-.hb-back-btn:focus-visible { outline: 2px solid var(--hb-teal, #0f766e); outline-offset: 2px; }
-@media (max-width: 640px) {
-  .hb-backbar { margin: 0 0 10px; }
-  .hb-back-btn { min-height: 38px; font-size: 13px; padding: 5px 13px 5px 8px; }
+.hb-floatback-btn:hover { background: rgba(14, 33, 56, .95); }
+.hb-floatback-btn:active { transform: translateY(1px); }
+.hb-floatback-btn svg { width: 18px; height: 18px; flex: none; }
+.hb-floatback-btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+@media (max-width: 767px) {
+  .hb-floatback { left: 12px; bottom: calc(12px + var(--hb-safe-bottom)); }
+  .hb-floatback-btn { min-height: 44px; font-size: 13px; padding: 7px 15px 7px 9px; }
 }
+@media print {
+  .hb-floatback, .hb-backbar { display: none !important; }
+}
+/* AI 패널이 열리면 AI·맨 위로 버튼은 숨기고, 뒤로는 패널 위로 올라간다(js 가 bottom 을 준다) */
 /* AI 패널이 열리면 AI·맨 위로 버튼을 숨긴다(패널과 겹치지 않게) */
 body.hb-ai-open .hb-ai-fab,
 body.hb-ai-open .hb-totop,
