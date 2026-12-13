@@ -597,3 +597,11 @@ body.uh-workspace .mx-ws { padding-bottom: calc(28px + var(--uh-safe-b)); }
 .uh-axis.is-active { background: var(--uh-teal-soft); color: var(--uh-teal-dark); box-shadow: none; }
 .uh-link[aria-expanded="true"] { background: #F1FAF8; color: var(--uh-teal-dark); box-shadow: inset 0 0 0 1px #C7E7E0; }
 .uh-link.is-active { background: var(--uh-teal-soft); color: var(--uh-teal-dark); }
+
+/* 집계 기준 라벨은 숫자만큼 중요하다 — 대비·크기 상향(모바일에서도 한눈에) */
+.mx-nums-scope { font-size: 11.5px !important; color: #C7D2E1 !important; gap: 3px 5px !important; }
+.mx-nums-scope b { font-size: 11.5px !important; color: #FDE68A !important; }
+.mx-nums-scope span { color: #B7C4D6 !important; }
+@media (max-width: 420px) {
+  .mx-nums-scope, .mx-nums-scope b { font-size: 11px !important; }
+}
