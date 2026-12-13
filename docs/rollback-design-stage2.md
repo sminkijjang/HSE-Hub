@@ -17,6 +17,8 @@
 | `backup/design-s2-step3-ai` | `43b27ff` | Step 3 백업 |
 | `feat/design-stage2` `ea5e058` | Step 4 | 하위 페이지(edu·risk·jsa) 카드·표·버튼·폼·배지·상태 통일 |
 | `backup/design-s2-step4-subpages` | `ea5e058` | Step 4 백업 |
+| `feat/design-stage2` `1fd2520` | Step 5 | 모바일 화면 분리 — 홈/목록 전환(`data-hb-mode`)·빠른 탭 바(`#hbMtab`)·중복 제거 |
+| `backup/design-s2-step5-mobile-ux` | `1fd2520` | Step 5 백업 |
 
 ## 2. 되돌리기 — 어느 한 단계만
 
@@ -51,8 +53,9 @@ git push origin --delete feat/design-stage2
 | 2 | `index.html`, `css/components.css`, `settings.js`, `board.js` | `briefing.taxonomyV3` 값은 화면 코드가 읽습니다(기본 true). 데이터의 `section`·`effectiveFrom` 필드는 그대로 두어도 구 화면이 무시합니다. |
 | 3 | `agent.js`, `js/shell.js`, `edu.html`, `risk.html`, `jsa.html`, `css/components.css` | `agent.js` 로드 줄을 빼면 AI 패널만 사라지고 나머지 화면은 그대로입니다. |
 | 4 | `css/components.css`(+4페이지 CSS 버전) | CSS 한 파일만 되돌리면 됩니다. HTML 구조 변경 없음. |
+| 5 | `index.html`, `css/components.css`, `edu·risk·jsa.html`(버전 문자열만) | `html[data-hb-mode]` 속성과 `#hbMtab` 마크업·`HU.home()` 이 함께 빠져야 합니다. CSS 만 되돌리면 탭 바가 화면에 남습니다. |
 
-- CSS 캐시 버전(`components.css?v=20261213-s14`)은 파일을 되돌릴 때 함께 내리세요. 올리기만 하면 브라우저 캐시가 갱신됩니다.
+- CSS 캐시 버전(`components.css?v=20261213-s16`)은 파일을 되돌릴 때 함께 내리세요. 올리기만 하면 브라우저 캐시가 갱신됩니다.
 - Tailwind 재빌드는 **필요 없습니다**: 새 UI 는 전부 `hb-*` 클래스로 만들었고 `css/tailwind-built.css` 는 바꾸지 않았습니다. CDN 차단(`allcdn`) 상태에서도 4페이지 모두 가로 넘침 0·JS 오류 0 으로 확인했습니다.
 
 ## 5. 검증 기록 (2026-12-13, 로컬 정적 서버 + Chromium)
