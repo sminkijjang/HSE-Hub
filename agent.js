@@ -105,6 +105,15 @@ const HAI = (function () {
     </div>
 
     <div id="hseAgentThread" class="hb-ai-thread"></div>
+    <!-- Step 11: 개인 무료 API 키(BYOK) 등록 권유 — 키를 이미 넣은 사람에게는 숨긴다(js/byok.js 상태 연동) -->
+    <div class="hb-ai-tip" id="hseAgentByokTip" hidden>
+      <div class="hb-ai-tip-txt">
+        <b>더 빠르게 쓰려면 내 무료 API 키를 등록하세요</b>
+        <span>사이트 기본 AI는 공용 한도라 사람이 몰리면 느리거나 잠시 제한될 수 있습니다. 개인 무료 키(Gemini·Groq·OpenRouter)를 넣으면 내 한도·내 속도로 답하고, 키는 이 브라우저에만 저장됩니다.</span>
+      </div>
+      <button type="button" class="hb-ai-tip-btn" onclick="if(window.HSEBYOK&&HSEBYOK.openGuide){HSEBYOK.openGuide()}else if(window.HSEBYOK){HSEBYOK.open()}">무료 API 키 등록 · 방법 보기</button>
+      <button type="button" class="hb-ai-tip-x" id="hseAgentByokTipX" aria-label="이 안내 닫기" title="이 안내 닫기">✕</button>
+    </div>
     <div id="hseAgentChips" class="hb-ai-chips"></div>
 
     <form onsubmit="HAI.sendFromInput(event)" class="hb-ai-form">
@@ -125,6 +134,26 @@ const HAI = (function () {
         HSEBYOK.mount($('hseByokBadge'), { variant: 'badge' });
         HSEBYOK.mount($('hseByokChip'), { variant: 'chip' });
       } catch (e) { /* 키 모듈 문제로 대화창이 막히지 않게 */ }
+      /* 키가 없는 사람에게만 등록 권유 배너를 보이고, 저장·삭제하면 바로 반영한다 */
+      const TIP_OFF = 'hse.byokTipDismissed';
+      const paintTip = () => {
+        const tip = $('hseAgentByokTip');
+        if (!tip) return;
+        let has = false;
+        try { has = !!(HSEBYOK.state && HSEBYOK.state().hasKey); } catch (e) { has = false; }
+        let off = false;
+        try { off = localStorage.getItem(TIP_OFF) === '1'; } catch (e) { off = false; }
+        tip.hidden = has || off;
+      };
+      try { if (typeof HSEBYOK.onChange === 'function') HSEBYOK.onChange(paintTip); } catch (e) {}
+      const tipX = $('hseAgentByokTipX');
+      if (tipX) {
+        tipX.addEventListener('click', () => {
+          try { localStorage.setItem(TIP_OFF, '1'); } catch (e) { /* 저장 안 돼도 이번만 숨긴다 */ }
+          paintTip();
+        });
+      }
+      paintTip();
     }
   }
 
@@ -253,6 +282,9 @@ const HAI = (function () {
   function close() {
     const p = $('hseAgentPanel');
     if (!p) return;
+    /* iOS: 입력창에 초점이 남은 채 닫으면 자동 확대 배율이 남을 수 있어 먼저 초점을 뺀다 */
+    const act = document.activeElement;
+    if (act && p.contains(act) && act.blur) { try { act.blur(); } catch (e) {} }
     p.classList.add('hidden');
     document.body.classList.remove('hb-ai-open');
     setFloatingHidden(false);

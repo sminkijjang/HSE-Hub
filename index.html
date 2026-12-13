@@ -186,10 +186,10 @@
 </script>
 <link rel="stylesheet" href="css/tokens.css?v=20261212-s1">
 <link rel="stylesheet" href="css/base.css?v=20261212-s2">
-<link rel="stylesheet" href="css/components.css?v=20261214-s20">
+<link rel="stylesheet" href="css/components.css?v=20261214-s21">
 <link rel="stylesheet" href="css/tailwind-built.css?v=20261213-tw3">
 <!-- 디자인 2단계 Step 7 — 첫 화면 전용(muse 예시 페이지의 모바일 화면 반영). 하위 페이지는 붙지 않는다. -->
-<link rel="stylesheet" href="css/portal.css?v=20261214-s9">
+<link rel="stylesheet" href="css/portal.css?v=20261214-s11">
 </head>
 
 <body class="mx-body bg-slate-50 text-slate-800 font-sans antialiased selection:bg-amber-500 selection:text-white">
@@ -474,7 +474,7 @@
             <button type="button" onclick="HU.heroSearch('도급')">도급</button>
             <button type="button" onclick="HU.heroSearch('안전보건교육')">안전환경교육</button>
           </div>
-          <p class="mx-scope">검색 범위 · <b>법령 · 사고 사례 · HSE 뉴스 · 화학물질 · 교육 과정</b>을 한 번에 찾습니다</p>
+          <p class="mx-scope">검색 범위 · <b>브리핑 · 법령·조문(KOSHA GUIDE 포함) · 화학물질 · 사고·사고사례 · 안전환경교육 과정</b>을 한 번에 찾습니다</p>
           <p class="mx-search-msg" id="mxSearchMsg" role="status"></p>
         </div>
 
@@ -514,6 +514,18 @@
     </section>
   </div>
 
+  <!-- ===================== 통합 검색 결과 (Step 11) =====================
+       히어로 통합 검색창의 결과를 영역별로 한곳에 모은다:
+         ① 브리핑(아카이브 + 실시간) ② 법령·조문(국내·해외·KOSHA GUIDE)
+         ③ 화학물질(물질명·영문명·CAS·규제) ④ 사고·사고사례 ⑤ 안전환경교육 과정
+       브리핑 패널의 목록 필터는 그대로 두고, 이 상자는 검색어가 있을 때만 보인다(검색어를 지우면 사라진다). -->
+  <section id="mxUnified" class="mx-uni print-hide" hidden aria-labelledby="mxUniTitle" aria-live="polite">
+    <div class="mx-uni-head">
+      <h2 id="mxUniTitle">통합 검색 결과</h2>
+      <p id="mxUniSub" class="mx-uni-sub"></p>
+    </div>
+    <div id="mxUniBody" class="mx-uni-body"></div>
+  </section>
 
   <!-- ===================== 뒤로 (Step 8 → Step 9) =====================
        정적인 목록 위 버튼 대신, 스크롤해도 따라오는 플로팅 `← 뒤로` 알약을 쓴다.
@@ -851,15 +863,8 @@
       </div>
     </section>
 
-    <section class="mx-sec" aria-labelledby="mxRecentTitle">
-      <div class="mx-sec-head">
-        <h2 id="mxRecentTitle">이어서 하기</h2>
-        <p id="mxRecentNote">이 브라우저에서 마지막으로 쓰던 화면입니다</p>
-      </div>
-      <div class="mx-recent" id="mxRecentList">
-        <div class="mx-recent-empty">아직 기록이 없습니다. 브리핑 상세를 열거나 <b>AI JSA·교육·위험성평가</b>를 시작하면 여기에 이어서 하기가 쌓입니다.</div>
-      </div>
-    </section>
+    <!-- Step 11: 「이어서 하기」는 포털 첫 화면에서 뺐다(사용자 지시 "이어서하기는 포탈에 필요없어").
+         로그인한 정회원의 작업공간(#workspaceView) 안에서만 보인다. -->
   </div>
 
   <!-- 오늘 기준 정보 줄 — 예전 오른쪽 사이드바(전체 폭으로 옮겨 브리핑 카드를 3열로 넓혔다) -->
@@ -927,7 +932,7 @@
   <section class="mx-ws print-hide" id="workspaceView" hidden aria-labelledby="mxWsTitle">
     <div class="mx-ws-head">
       <h2 id="mxWsTitle">작업공간</h2>
-      <p>오늘 확인할 것과 마지막으로 쓰던 화면을 한곳에 모았습니다.</p>
+      <p>오늘 확인할 것과 최근에 진행한 작업을 한곳에 모았습니다.</p>
     </div>
     <div class="mx-ws-grid">
       <div class="mx-ws-main">
@@ -939,7 +944,7 @@
         </div>
         <div class="mx-ws-card">
           <h3>이어서 하기</h3>
-          <p class="sub">이 브라우저에서 마지막으로 쓰던 화면</p>
+          <p class="sub">AI JSA · 안전보건교육 · 위험성평가 — 최근 3건</p>
           <div id="wsRecentList"></div>
         </div>
         <div class="mx-ws-card">
@@ -1452,6 +1457,7 @@ const HU = (function () {
     renderChecklist();
     renderCalc();
     go(location.hash ? location.hash.slice(1) : defaultTab(), true);
+    if (state.q) paintUnified();   /* ?q= 로 들어온 경우 통합 검색 결과도 바로 그린다 */
     /* #workspace 로 들어왔으면 작업공간(정회원 전용) 화면으로 바로 */
     if (location.hash === '#workspace') setPortalView('workspace', true);
     /* 검색어(?q=)를 달고 들어왔거나 #탭으로 들어왔으면 그 결과/목록부터 보여 준다 */
@@ -1483,6 +1489,9 @@ const HU = (function () {
       if (ask) { e.preventDefault(); askBrief(ask.getAttribute('data-ask')); return; }
       const work = e.target.closest('[data-work]');
       if (work) { e.preventDefault(); openWork(work.getAttribute('data-work')); return; }
+      /* Step 11: 통합 검색 결과 카드 — 화학물질·법령·KOSHA·브리핑·사고·교육으로 이동 */
+      const uni = e.target.closest('[data-uni]');
+      if (uni) { e.preventDefault(); openUni(uni.getAttribute('data-uni'), uni.getAttribute('data-uni-id') || ''); return; }
       /* 3열 아이콘 바에는 홈 칸을 두지 않는다 — 좁은 화면에서는 브랜드(로고)를 누르면 홈으로 돌아간다 */
       if (e.target.closest('.mx-brand') && narrow()) { e.preventDefault(); home(); return; }
       const a = e.target.closest('a[href]');
@@ -1661,8 +1670,9 @@ const HU = (function () {
     const keepHome = narrow() && hbMode() === 'home';
     if (!keepHome) go('briefing');
     onSearch(val);
-    const panel = $('panel-briefing');
-    if (panel) setTimeout(() => panel.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+    const panel = $('mxUnified');
+    const target = (panel && !panel.hidden) ? panel : $('panel-briefing');
+    if (target) setTimeout(() => target.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
   }
   function openSection(sec) {
     state.tab = 'briefing';
@@ -2664,7 +2674,6 @@ const HU = (function () {
       toast('이 항목을 찾지 못했습니다. 실시간 새로고침을 누른 뒤 다시 시도해 주세요.', 'warn');
       return;
     }
-    markWork('브리핑', (b.title || '브리핑 상세'), 'index.html#briefing');
     if (window.HAI && HAI.setContext) { try { HAI.setContext('브리핑 · ' + String(b.title || '').slice(0, 40)); } catch (e) {} }
     const c = CAT[b.category] || { name: b.category };
     $('detailCategory').textContent = c.name;
@@ -2898,6 +2907,7 @@ const HU = (function () {
     if (tab === 'recent') renderRecent();
     if (tab === 'lessons') renderLessons();
     syncLiveBar();
+    paintUnified();   /* 검색어가 있으면 통합 결과 상자를 탭에 맞춰 보이거나 숨긴다 */
     /* 좁은 화면: 목록을 골랐으므로 위쪽 홈(히어로·오늘의 브리핑)을 감춘다 */
     setMode('section');
     paintBackBar();
@@ -2939,11 +2949,250 @@ const HU = (function () {
     if (state.tab === 'recent') renderRecent();
     if (state.tab === 'lessons') renderLessons();
     const msg = $('mxSearchMsg');
-    if (msg) msg.textContent = v.trim() ? '‘' + v.trim() + '’ 검색 결과를 아래 목록에 보여 줍니다.' : '';
+    if (msg) msg.textContent = v.trim() ? '‘' + v.trim() + '’ — 브리핑·법령·화학물질·사고·교육 통합 결과를 아래에 모았습니다.' : '';
+    paintUnified();
   }
   function clearSearch() {
     $('searchInput').value = '';
     onSearch('');
+  }
+
+  /* ---------- Step 11: 통합 검색 ----------
+     검색창 하나로 ①브리핑(아카이브+실시간) ②법령·조문(국내·해외·KOSHA GUIDE)
+     ③화학물질(물질명·영문명·CAS·규제) ④사고 ⑤사고사례 ⑥안전환경교육 과정을 한 번에 찾는다.
+     데이터 파일은 첫 검색 때 한 번만 받아 메모리에 둔다(KOSHA GUIDE는 첫 결과를 그린 뒤 이어서). */
+  const UNI = { chem: null, laws: null, kosha: null, edu: null, started: false };
+  const UNI_TABS = ['briefing', 'recent', 'lessons'];
+
+  function uniNorm(s) {
+    return String(s == null ? '' : s).toLowerCase()
+      .replace(/\s+/g, '')
+      .replace(/[()[\]{}·ㆍ・]/g, '')
+      .replace(/[－–—]/g, '-');
+  }
+  function uniTokens(q) {
+    return String(q || '').trim().toLowerCase().split(/\s+/).map(uniNorm).filter(Boolean);
+  }
+  function uniHay(parts) { return uniNorm((parts || []).filter(Boolean).join(' ')); }
+  function uniHit(tokens, parts) {
+    if (!tokens.length) return false;
+    const hay = uniHay(parts);
+    return tokens.every((t) => hay.indexOf(t) > -1);
+  }
+  function uniScore(tokens, name, parts) {
+    const n = uniNorm(name);
+    const hay = uniHay(parts);
+    let s = 0;
+    tokens.forEach((t) => {
+      if (n === t) s += 120;
+      else if (n.indexOf(t) === 0) s += 40;
+      else if (n.indexOf(t) > -1) s += 14;
+      else if (hay.indexOf(t) > -1) s += 4;
+    });
+    return s;
+  }
+  function uniLoad(key, url, pick) {
+    fetch(url, { cache: 'no-cache' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { UNI[key] = d ? (pick ? pick(d) : d) : []; paintUnified(); })
+      .catch(() => { UNI[key] = []; paintUnified(); });
+  }
+  function uniStart() {
+    if (UNI.started) return;
+    UNI.started = true;
+    uniLoad('chem', 'data/chemData.json', (d) => d.substances || []);
+    uniLoad('laws', 'data/lawsData.json', (d) => d || {});
+    uniLoad('edu', 'data/edu/catalog.json', (d) => d || {});
+    /* KOSHA GUIDE 1,722건(압축 187KB)은 첫 결과를 그린 뒤 이어서 받는다 */
+    setTimeout(() => uniLoad('kosha', 'data/koshaGuides.json', (d) => d.guides || []), 500);
+  }
+
+  function uniChemHits(tokens) {
+    const list = Array.isArray(UNI.chem) ? UNI.chem : [];
+    const out = [];
+    list.forEach((s) => {
+      const parts = [s.ko, s.en, s.cas, s.formula, s.group].concat(s.aliases || []);
+      if (uniHit(tokens, parts)) out.push({ s, score: uniScore(tokens, (s.ko || '') + ' ' + (s.en || ''), parts) });
+    });
+    return out.sort((a, b) => b.score - a.score).map((x) => x.s);
+  }
+  function uniLawHits(tokens) {
+    const d = UNI.laws || {};
+    const pick = (arr) => {
+      const out = [];
+      (arr || []).forEach((l) => {
+        const parts = [l.name, l.short, l.title, l.kind, l.authority, l.agency, l.summary].concat(l.keywords || []);
+        if (uniHit(tokens, parts)) out.push({ l, score: uniScore(tokens, [l.name, l.short, l.title].join(' '), parts) });
+      });
+      return out.sort((a, b) => b.score - a.score).map((x) => x.l);
+    };
+    const topics = [];
+    (d.topics || []).forEach((t) => {
+      if (uniHit(tokens, [t.label].concat(t.keywords || []))) topics.push(t);
+    });
+    return { kr: pick(d.laws), intl: pick(d.intl), topics };
+  }
+  function uniKoshaHits(tokens) {
+    const list = Array.isArray(UNI.kosha) ? UNI.kosha : [];
+    const out = [];
+    list.forEach((g) => {
+      const parts = [g.name, g.code, g.cat, g.catCd, g.summary];
+      if (uniHit(tokens, parts)) out.push({ g, score: uniScore(tokens, g.name, parts) });
+    });
+    return out.sort((a, b) => b.score - a.score).map((x) => x.g);
+  }
+  function uniBriefHits(tokens) {
+    const out = [];
+    visibleBriefings().forEach((b) => {
+      const parts = [b.title, b.summary, b.target, b.action, b.core, (CAT[b.category] || {}).name].concat(b.tags || []);
+      if (uniHit(tokens, parts)) out.push({ b, score: uniScore(tokens, b.title, parts) });
+    });
+    return out.sort((a, b) => b.score - a.score || String(b.b.date || '').localeCompare(String(a.b.date || ''))).map((x) => x.b);
+  }
+  function uniAccidentHits(tokens) {
+    const all = ((DATA && DATA.recentAccidents) || []).concat((LIVE && LIVE.accidents) || []);
+    const out = [];
+    all.forEach((a) => {
+      const parts = [a.title, a.summary, a.cause, a.location, a.industry, a.type, a.casualties].concat(a.tags || []);
+      if (uniHit(tokens, parts)) out.push({ a, score: uniScore(tokens, a.title, parts) });
+    });
+    return out.sort((x, y) => y.score - x.score).map((x) => x.a);
+  }
+  function uniLessonHits(tokens) {
+    const out = [];;
+    ((DATA && DATA.lessons) || []).forEach((l) => {
+      const parts = [l.title, l.accidentSummary, l.directCause, l.rootCause, l.sifPerspective, l.prevention, l.year].concat(l.tags || []);
+      if (uniHit(tokens, parts)) out.push({ l, score: uniScore(tokens, l.title, parts) });
+    });
+    return out.sort((a, b) => b.score - a.score).map((x) => x.l);
+  }
+  function uniEduHits(tokens) {
+    const d = UNI.edu || {};
+    const catName = {};
+    (d.categories || []).forEach((c) => { catName[c.id] = c.label; });
+    const out = [];
+    (d.courses || []).forEach((c) => {
+      const parts = [c.title, c.short, c.cat, catName[c.cat], c.desc];
+      if (uniHit(tokens, parts)) out.push({ c, cat: catName[c.cat] || '', score: uniScore(tokens, [c.title, c.short].join(' '), parts) });
+    });
+    return out.sort((a, b) => b.score - a.score).map((x) => ({ c: x.c, cat: x.cat }));
+  }
+
+  function uniChemCardHtml(s) {
+    const b = [];
+    const acc = s.hwaryung && s.hwaryung.accident;
+    if (acc && acc.designated) b.push('<i class="t-rose">사고대비물질</i>');
+    if (s.sanan && s.sanan.special === 'y') b.push('<i class="t-amber">특별관리물질</i>');
+    if (s.hwaryung && s.hwaryung.toxic === 'y') b.push('<i class="t-violet">유해화학물질</i>');
+    if (s.dangerous && s.dangerous.class) b.push('<i class="t-blue">' + esc(String(s.dangerous.class).replace(/^제/, '')) + '</i>');
+    const expo = [s.twa ? 'TWA ' + s.twa : '', s.stel ? 'STEL ' + s.stel : ''].filter(Boolean).join(' · ');
+    return '<button type="button" class="mx-uni-chem" data-uni="chem" data-uni-id="' + esc(s.ko || '') + '">'
+      + '<span class="n">' + esc(s.ko || '') + '</span>'
+      + '<span class="e">' + esc([s.en, s.cas ? 'CAS ' + s.cas : ''].filter(Boolean).join(' · ')) + '</span>'
+      + (b.length ? '<span class="b">' + b.slice(0, 3).join('') + '</span>' : '')
+      + (expo ? '<span class="x">노출기준 ' + esc(expo) + '</span>' : '')
+      + '<span class="go">화학물질 상세·계산 보기 →</span></button>';
+  }
+  function uniRowHtml(kind, id, title, meta) {
+    return '<button type="button" class="mx-uni-row" data-uni="' + kind + '"'
+      + (id ? ' data-uni-id="' + esc(id) + '"' : '') + '>'
+      + '<span class="t">' + esc(title) + '</span>'
+      + (meta ? '<span class="m">' + esc(meta) + '</span>' : '')
+      + '</button>';
+  }
+  function uniGroupHtml(label, count, inner, note) {
+    if (!count) return '';
+    return '<div class="mx-uni-group"><p class="mx-uni-gt"><span>' + esc(label) + '</span><b>' + count + '</b>'
+      + (note ? '<em>' + esc(note) + '</em>' : '') + '</p>' + inner + '</div>';
+  }
+
+  function paintUnified() {
+    const box = $('mxUnified'), body = $('mxUniBody'), sub = $('mxUniSub');
+    if (!box || !body) return;
+    const q = String(state.q || '').trim();
+    const view = document.body.getAttribute('data-portal-view');
+    const show = !!q && UNI_TABS.indexOf(state.tab) > -1 && view !== 'workspace';
+    if (!show) {
+      box.hidden = true;
+      body.innerHTML = '';
+      if (sub) sub.textContent = '';
+      return;
+    }
+    if (!UNI.started) uniStart();
+    const tokens = uniTokens(q);
+    /* 화면에는 입력한 그대로(대문자·한글) 보여 준다 */
+    const typed = (($('searchInput') && $('searchInput').value) || q).trim();
+    const chem = uniChemHits(tokens);
+    const laws = uniLawHits(tokens);
+    const kosha = uniKoshaHits(tokens);
+    const brf = uniBriefHits(tokens);
+    const acc = uniAccidentHits(tokens);
+    const les = uniLessonHits(tokens);
+    const edu = uniEduHits(tokens);
+    const krN = laws.kr.length + laws.intl.length + kosha.length + laws.topics.length;
+    const total = chem.length + krN + brf.length + acc.length + les.length + edu.length;
+    box.hidden = false;
+    if (sub) {
+      sub.textContent = '‘' + typed + '’ — ' + (total
+        ? ['화학물질 ' + chem.length, '브리핑 ' + brf.length, '법령·KOSHA ' + krN, '사고 ' + acc.length, '사고사례 ' + les.length, '교육 ' + edu.length]
+          .filter((x) => !/\s0$/.test(x)).join(' · ')
+        : '일치하는 항목이 없습니다');
+    }
+    if (!total) {
+      body.innerHTML = '<p class="mx-uni-none">‘' + esc(typed) + '’로 찾은 항목이 없습니다. 물질명(예: 벤젠·아세톤), 법령명(예: 화관법·PSM), 사고 키워드(예: 추락·누출)로 다시 검색해 보세요.</p>';
+      return;
+    }
+    let html = '';
+    /* ③ 화학물질 — 물질명·영문명·CAS·규제 정보. 카드를 누르면 화학물질 화면에서 그 물질을 바로 조회한다. */
+    html += uniGroupHtml('화학물질', chem.length,
+      '<div class="mx-uni-chems' + (chem.length === 1 ? ' one' : '') + '">' + chem.slice(0, 6).map(uniChemCardHtml).join('') + '</div>'
+      + (chem.length > 6 ? '<p class="mx-uni-more">' + esc(typed) + ' 화학물질 ' + (chem.length - 6) + '건 더 — 화학물질규제 탭에서 정밀 조회</p>' : ''),
+      '물질명·CAS·규제 정보');
+    /* ① 브리핑 — 카드를 누르면 브리핑 상세 모달 */
+    html += uniGroupHtml('브리핑', brf.length,
+      '<div class="mx-uni-rows">' + brf.slice(0, 3).map((b) => uniRowHtml('brief', b.id,
+        b.title, [b.isLive ? '실시간' : '', fmtDate(b.date), String((b.source || {}).label || b.sourceName || '').split(' (')[0]].filter(Boolean).join(' · '))).join('') + '</div>',
+      '눌러서 상세 보기');
+    /* ② 법령·조문(국내·해외·KOSHA GUIDE) */
+    const lawRows = laws.kr.slice(0, 4).map((l) => uniRowHtml('law', l.name || l.short, l.name + (l.short && l.short !== l.name ? ' (' + l.short + ')' : ''), [l.kind, l.authority].filter(Boolean).join(' · ')))
+      .concat(laws.intl.slice(0, 2).map((l) => uniRowHtml('law', l.name || l.title, (l.flag ? l.flag + ' ' : '') + (l.name || l.title), [l.kind, l.agency].filter(Boolean).join(' · '))))
+      .concat(laws.topics.slice(0, 2).map((t) => uniRowHtml('law', t.label, (t.emoji ? t.emoji + ' ' : '') + t.label, '주제별 법령 해설')))
+      .concat(kosha.slice(0, 3).map((g) => uniRowHtml('kosha', g.name, g.name, ['KOSHA GUIDE', g.code, g.cat].filter(Boolean).join(' · '))));
+    html += uniGroupHtml('법령·조문', krN, '<div class="mx-uni-rows">' + lawRows.join('') + '</div>', '국내법·해외법·KOSHA GUIDE');
+    /* ④ 사고 — 누르면 걸러진 사고 목록 */
+    html += uniGroupHtml('사고', acc.length,
+      '<div class="mx-uni-rows">' + acc.slice(0, 3).map((a) => uniRowHtml('accident', '', a.title, [fmtDate(a.date), a.location, a.type].filter(Boolean).join(' · '))).join('') + '</div>',
+      '눌러서 사고 목록 보기');
+    /* ⑤ 사고사례(Lessons) */
+    html += uniGroupHtml('사고사례', les.length,
+      '<div class="mx-uni-rows">' + les.slice(0, 3).map((l) => uniRowHtml('lesson', '', l.title, l.year ? l.year + '년 사례' : '')).join('') + '</div>',
+      '눌러서 사고사례 보기');
+    /* ⑥ 안전환경교육 과정 — 누르면 교육 페이지의 그 과정으로 */
+    html += uniGroupHtml('안전환경교육', edu.length,
+      '<div class="mx-uni-rows">' + edu.slice(0, 3).map((e) => uniRowHtml('edu', e.c.id, e.c.title, [e.cat, '제' + e.c.no + '과정'].filter(Boolean).join(' · '))).join('') + '</div>',
+      '눌러서 교육 과정 열기');
+    body.innerHTML = html;
+  }
+  function openUni(kind, id) {
+    const k = String(kind || ''), v = String(id || '');
+    if (k === 'chem') {
+      go('chem');
+      setTimeout(() => {
+        const el = $('chemInput');
+        if (el) el.value = v;
+        if (window.HC && typeof HC.search === 'function') { try { HC.search([{ name: v }]); } catch (e) {} }
+      }, 200);
+      return;
+    }
+    if (k === 'law' || k === 'kosha') {
+      go('laws');
+      setTimeout(() => { if (window.HL && typeof HL.chip === 'function') { try { HL.chip(v); } catch (e) {} } }, 200);
+      return;
+    }
+    if (k === 'edu') { location.href = 'edu.html#course/' + encodeURIComponent(v); return; }
+    if (k === 'brief') { openDetail(v); return; }
+    if (k === 'accident') { go('recent'); return; }
+    if (k === 'lesson') { go('lessons'); return; }
   }
   function resetFilters() {
     clearSearch();
@@ -3002,9 +3251,17 @@ const HU = (function () {
   /* ---------- Step 6: 이어서 하기(최근 작업) · HSE AI에게 묻기 · 작업공간 ----------
      최근 작업은 이 브라우저(localStorage)에만 쌓인다. 서버로 보내지 않는다. */
   const LS_WORK = 'hsehub.recentWorks.v1';
+  /* Step 11: 실제로 진행한 작업만 남긴다(사용자 지시 "빨간 동그라미는 필요없을듯").
+     브리핑 상세 열람·단순 탭 이동(화학물질규제·계산기 등)은 쌓지 않고, 작업공간에서 최대 3건만 보인다. */
+  const WORK_KINDS = ['AI JSA', '안전보건교육', '위험성평가 학습'];
+  const WORK_DESC = { 'AI JSA': 'JSA 작성 · 현장 사진 분석', '안전보건교육': '교육 과정 · 이수 기록', '위험성평가 학습': '위험성평가 아카데미' };
+  const WORK_MAX = 3;
+  function isRealWork(kind) { return WORK_KINDS.indexOf(String(kind || '')) > -1; }
   function readWorks() {
     const v = load(LS_WORK, null);
-    return Array.isArray(v) ? v.filter((x) => x && x.kind && x.title) : [];
+    /* 예전 버전이 쌓아 둔 '브리핑' 행은 읽을 때 걸러 낸다(저장소를 지우지 않아도 바로 사라짐) */
+    const list = Array.isArray(v) ? v.filter((x) => x && isRealWork(x.kind) && x.title) : [];
+    return list.slice(0, WORK_MAX);
   }
   function workWhen(ts) {
     const d = Math.floor((Date.now() - Number(ts || 0)) / 86400000);
@@ -3014,26 +3271,28 @@ const HU = (function () {
     return Math.floor(d / 7) + '주 전';
   }
   function markWork(kind, title, href) {
+    if (!isRealWork(kind)) return;   /* 브리핑 열람·단순 탭 이동은 기록하지 않는다 */
     const key = kind + '|' + title;
     const list = readWorks().filter((x) => x.kind + '|' + x.title !== key);
     list.unshift({ kind: String(kind || ''), title: String(title || '').slice(0, 90), href: href || '', ts: Date.now() });
-    store(LS_WORK, list.slice(0, 8));
+    store(LS_WORK, list.slice(0, WORK_MAX));
     renderWorks();
   }
   function worksRowHtml(w) {
+    /* 기록이 화면 이름과 같을 때(제목=종류) 같은 말을 두 번 쓰지 않고 무엇을 이어 하는지 보여 준다 */
+    const sub = (w.title && w.title !== w.kind) ? w.title : (WORK_DESC[w.kind] || '이어서 열기');
     return `<button type="button" class="mx-recent-row" data-work="${esc(w.href || '')}">`
-      + `<span class="tag">${esc(w.kind)}</span><span class="t">${esc(w.title)}</span>`
+      + `<span class="tag">${esc(w.kind)}</span><span class="t">${esc(sub)}</span>`
       + `<span class="when">${esc(workWhen(w.ts))}</span></button>`;
   }
   function renderWorks() {
     const list = readWorks();
-    ['mxRecentList', 'wsRecentList'].forEach((id) => {
-      const box = $(id);
-      if (!box) return;
+    const box = $('wsRecentList');   /* 포털 첫 화면에서는 뺐다 — 작업공간에서만 보인다 */
+    if (box) {
       box.innerHTML = list.length
         ? list.map(worksRowHtml).join('')
-        : '<div class="mx-recent-empty">아직 기록이 없습니다. 브리핑 상세를 열거나 <b>AI JSA·교육·위험성평가</b>를 시작하면 여기에 이어서 하기가 쌓입니다.</div>';
-    });
+        : '<div class="mx-recent-empty">아직 기록이 없습니다. <b>AI JSA·교육·위험성평가</b>를 시작하면 여기에 최근 3건까지 쌓입니다.</div>';
+    }
     if ($('wsWorkCount')) $('wsWorkCount').textContent = list.length + '건';
   }
   function openWork(href) {
@@ -3051,7 +3310,6 @@ const HU = (function () {
       toast('카드 정보를 찾지 못했습니다. 실시간 새로고침을 누른 뒤 다시 시도해 주세요.', 'warn');
       return;
     }
-    markWork('브리핑', b.title || '브리핑', 'index.html#briefing');
     const q = '「' + (b.title || '') + '」 관련해 우리 사업장에 어떤 영향이 있고, 무엇부터 확인해야 하나요?'
       + (b.action ? ' (브리핑의 다음 조치: ' + b.action + ')' : '');
     if (window.HAI && typeof HAI.ask === 'function') {
@@ -3096,6 +3354,7 @@ const HU = (function () {
       }
     }
     paintBackBar();
+    paintUnified();   /* 작업공간에서는 통합 검색 결과를 감춘다 */
   }
 
   /* ---------- 작업공간 권한 (Step 9) ----------
@@ -3249,8 +3508,8 @@ if (document.readyState !== 'loading') HU.boot();
 <script src="board.js?v=20261213-s7"></script>
 <script src="chem.js?v=20261213-s7"></script>
 <script src="admin.js?v=20261213-s7"></script>
-<script src="js/byok.js?v=20261211-byok-b"></script>
-<script src="agent.js?v=20261214-s10"></script>
+<script src="js/byok.js?v=20261214-byok-g"></script>
+<script src="agent.js?v=20261214-s11"></script>
 <script src="js/shell.js?v=20261214-s9"></script>
 <script>
   function bootBoard() { if (window.HB) { try { HB.boot(); } catch (e) { console.error(e); } } }

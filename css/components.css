@@ -1252,3 +1252,46 @@ body[data-hb-page] main :where(.bg-rose-50.border-rose-200) {
   body.hb-has-ai main,
   body.hb-has-ai #mainWrap { padding-bottom: calc(104px + var(--hb-safe-bottom)); }
 }
+
+/* ================= Step 11: iOS Safari·인앱 웹뷰 자동 확대 방지 =================
+   iOS는 입력창의 font-size 가 16px 미만이면 포커스 순간 화면을 확대하고, 그 배율이 남기도 한다.
+   모바일 폭(폰·태블릿)에서는 입력 계열을 모두 16px 이상으로 고정한다.
+   (Tailwind 임의값 text-[13px] 처럼 나중에 붙는 규칙보다 우선하도록 !important) */
+@media (max-width: 1024px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="image"]),
+  textarea,
+  select,
+  .hb-ai-input,
+  .hb-search input,
+  .mx-search input {
+    font-size: 16px !important;
+  }
+}
+
+/* ================= Step 11: AI 패널 — 개인 무료 API 키(BYOK) 등록 권유 ================= */
+.hb-ai-tip {
+  flex: none; position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  padding: 9px 11px; background: #f0f7ff;
+  border-top: 1px solid #d6e6fb; border-bottom: 1px solid #d6e6fb;
+}
+.hb-ai-tip[hidden] { display: none !important; }
+.hb-ai-tip-txt { flex: 1 1 190px; min-width: 0; display: grid; gap: 2px; padding-right: 20px; }
+.hb-ai-tip-x {
+  position: absolute; top: 4px; right: 4px; width: 24px; height: 24px; padding: 0;
+  border: 0; border-radius: 50%; background: transparent; color: #7b8aa0;
+  font-family: inherit; font-size: 11px; font-weight: 800; line-height: 1; cursor: pointer;
+}
+.hb-ai-tip-x:hover { background: #e2eefa; color: #12376b; }
+.hb-ai-tip-txt b { font-size: 11.5px; font-weight: 800; color: #12376b; letter-spacing: -.01em; }
+.hb-ai-tip-txt span { font-size: 10.5px; line-height: 1.45; color: #4a5c73; }
+.hb-ai-tip-btn {
+  flex: none; min-height: 34px; padding: 0 11px;
+  border: 1px solid #1d6fd0; border-radius: 999px; background: #1d6fd0; color: #fff;
+  font-family: inherit; font-size: 11px; font-weight: 800; cursor: pointer; white-space: nowrap;
+}
+.hb-ai-tip-btn:hover { background: #1a5fb4; }
+.hb-ai-tip-btn:focus-visible { outline: 2px solid #12376b; outline-offset: 2px; }
+@media (max-width: 640px) {
+  .hb-ai-tip { padding: 8px 10px; }
+  .hb-ai-tip-btn { min-height: 40px; font-size: 11.5px; width: 100%; }
+}

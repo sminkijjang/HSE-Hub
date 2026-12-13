@@ -816,3 +816,69 @@ body.mx-body .hb-footer { background: transparent; border-top: 1px solid var(--m
   .mx-nums b { font-size: 18px; }
   .mx-nums span { font-size: 10px; }
 }
+
+/* ================= Step 11: 통합 검색 결과 =================
+   히어로 검색창 하나로 화학물질·브리핑·법령(KOSHA)·사고·사고사례·교육을 영역별로 모아 보여 준다.
+   검색어가 없으면 hidden — 원래 화면 그대로. */
+.mx-uni {
+  margin: 0 0 20px; padding: 15px 16px 16px; background: #fff;
+  border: 1px solid #dbe3ee; border-radius: 18px;
+  box-shadow: 0 10px 26px -20px rgba(11, 32, 58, .45);
+}
+.mx-uni[hidden] { display: none !important; }
+.mx-uni-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 4px; }
+.mx-uni-head h2 { margin: 0; font-size: 15px; font-weight: 800; letter-spacing: -.02em; color: #0e2138; }
+.mx-uni-sub { margin: 0; font-size: 11.5px; font-weight: 600; color: #5b6b82; line-height: 1.5; }
+.mx-uni-none { margin: 10px 0 2px; font-size: 12.5px; line-height: 1.6; color: #5b6b82; }
+.mx-uni-group { margin-top: 13px; padding-top: 12px; border-top: 1px dashed #e3eaf4; }
+.mx-uni-group:first-child { margin-top: 8px; padding-top: 0; border-top: 0; }
+.mx-uni-gt { display: flex; align-items: center; gap: 6px; margin: 0 0 8px; font-size: 11.5px; font-weight: 800; color: #3c5677; }
+.mx-uni-gt > span { color: #0e2138; font-size: 12px; }
+.mx-uni-gt > b { font-size: 11px; font-weight: 800; color: #fff; background: #2f5f9e; border-radius: 999px; padding: 1px 7px; }
+.mx-uni-gt > em { margin-left: auto; font-style: normal; font-size: 10.5px; font-weight: 600; color: #8496ae; }
+
+/* 화학물질 카드 */
+.mx-uni-chems { display: grid; grid-template-columns: repeat(auto-fill, minmax(228px, 1fr)); gap: 8px; }
+.mx-uni-chems.one { grid-template-columns: 1fr; }
+.mx-uni-chem {
+  display: grid; gap: 2px; width: 100%; text-align: left; cursor: pointer;
+  padding: 10px 11px; border-radius: 13px; border: 1px solid #d9e3f0; background: #f8fafd;
+  font-family: inherit; transition: border-color .12s, background .12s, transform .12s;
+}
+.mx-uni-chem:hover { border-color: #2fbf9f; background: #f1fbf8; }
+.mx-uni-chem:active { transform: scale(.995); }
+.mx-uni-chem .n { font-size: 13.5px; font-weight: 800; color: #0e2138; letter-spacing: -.01em; }
+.mx-uni-chem .e { font-size: 10.5px; color: #6b7c94; font-weight: 600; }
+.mx-uni-chem .b { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 3px; }
+.mx-uni-chem .b i { font-style: normal; font-size: 9.5px; font-weight: 800; border-radius: 999px; padding: 1px 6px; border: 1px solid; }
+.mx-uni-chem .b .t-rose { color: #b91c1c; background: #fef2f2; border-color: #fecaca; }
+.mx-uni-chem .b .t-amber { color: #92400e; background: #fffbeb; border-color: #fde68a; }
+.mx-uni-chem .b .t-violet { color: #5b21b6; background: #f5f3ff; border-color: #ddd6fe; }
+.mx-uni-chem .b .t-blue { color: #1d4ed8; background: #eff6ff; border-color: #bfdbfe; }
+.mx-uni-chem .x { font-size: 10.5px; color: #475569; font-weight: 600; }
+.mx-uni-chem .go { margin-top: 3px; font-size: 10.5px; font-weight: 800; color: #0f766e; }
+
+/* 목록형 결과(브리핑·법령·사고·교육) */
+.mx-uni-rows { display: grid; gap: 5px; }
+.mx-uni-row {
+  display: flex; align-items: baseline; gap: 8px; width: 100%; text-align: left; cursor: pointer;
+  padding: 8px 10px; border-radius: 10px; border: 1px solid #e4ebf5; background: #fff;
+  font-family: inherit; transition: border-color .12s, background .12s;
+}
+.mx-uni-row:hover { border-color: #b9cde6; background: #f7fbff; }
+.mx-uni-row .t { flex: 1 1 auto; min-width: 0; font-size: 12px; font-weight: 700; color: #16283f; line-height: 1.45; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mx-uni-row .m { flex: none; max-width: 46%; font-size: 10.5px; font-weight: 600; color: #7b8aa0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mx-uni-more { margin: 7px 0 0; font-size: 10.5px; font-weight: 600; color: #7b8aa0; }
+
+@media (max-width: 640px) {
+  .mx-uni { padding: 13px 12px 14px; border-radius: 16px; }
+  .mx-uni-chems { grid-template-columns: 1fr; gap: 6px; }
+  .mx-uni-chems.one { grid-template-columns: 1fr; }
+  .mx-uni-chem { padding: 9px 10px; }
+  .mx-uni-chem .go { margin-top: 1px; }
+  .mx-uni-chem .n { font-size: 13px; }
+  .mx-uni-row { flex-wrap: wrap; }
+  .mx-uni-row .t { white-space: normal; }
+  .mx-uni-row .m { max-width: 100%; }
+  .mx-uni-gt > em { display: none; }
+}
