@@ -1024,11 +1024,12 @@ div.hb-modal { align-items: safe center; }   /* Tailwind items-center 보다 특
 @media print {
   .hb-floatback, .hb-backbar { display: none !important; }
 }
-/* AI 패널이 열리면 AI·맨 위로 버튼은 숨기고, 뒤로는 패널 위로 올라간다(js 가 bottom 을 준다) */
-/* AI 패널이 열리면 AI·맨 위로 버튼을 숨긴다(패널과 겹치지 않게) */
+/* AI 패널이 열리면 AI·맨 위로 버튼을 숨긴다(패널 하단 안내·전송 버튼과 겹치지 않게).
+   js(agent.js)도 요소를 display:none 으로 내렸다가 닫을 때 되돌린다 — 캐시된 예전 CSS 로도 겹치지 않게. */
 body.hb-ai-open .hb-ai-fab,
+body.hb-ai-open #hseAgentFab,
 body.hb-ai-open .hb-totop,
-body.hb-ai-open #scrollTopBtn { opacity: 0 !important; pointer-events: none !important; }
+body.hb-ai-open #scrollTopBtn { opacity: 0 !important; visibility: hidden !important; pointer-events: none !important; }
 /* 모바일: 패널·버튼이 마지막 카드·페이지네이션을 가리지 않도록 본문 아래 여백 */
 @media (max-width: 640px) {
   body.hb-has-ai main,
