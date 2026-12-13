@@ -22,8 +22,8 @@
     supabaseUrl: 'https://brvimcswnwizbmipukpe.supabase.co',
     supabaseKey: 'sb_publishable_dt_CFcIjLcnSr5mnChZeRQ_lXGqrBHe',
     videoMaxMB: 300,          /* 원본 파일 상한(브라우저 안에서만 읽는다) */
-    frameMaxSide: 1024,       /* AI 로 보내는 프레임 긴 변 */
-    frameQuality: 0.72,
+    frameMaxSide: 768,        /* AI 로 보내는 프레임 긴 변 — 1024→768: 8장 본문 약 1.2MB→0.7MB(실측 0.57배), 업로드·토큰 처리 단축 */
+    frameQuality: 0.65,       /* 0.72→0.65: 현장 판독에 필요한 경계·표지는 유지, 전송량은 줄인다 */
     thumbPx: 320,             /* 저장하는 경량 썸네일 긴 변 */
     thumbQuality: 0.55,
     defaultFrames: 8,
