@@ -35,8 +35,14 @@
 - PPTX **17장·말줄임표 0·1,910,439 bytes**, CDN 차단에서도 동일.
 - 타 과정 5종 회귀: 웹 15장·넘침 0, PPTX 17장·말줄임표 0. 기존 `verify_edu_symbols_qa.py` **PASS 20 / FAIL 0**.
 
-## 5. 남긴 것
+## 6. 배포·Preview
+
+- PR #9는 **Draft 유지**, `main` 병합·Production 배포 없음.
+- Vercel Preview: 커밋 `f4de510`에 대해 **`Vercel | failure | Deployment rate limited — retry in 24 hours`** 상태가 달렸습니다. 무료 플랜의 하루 배포 한도 때문이며, 코드·빌드 오류가 아닙니다. 이 커밋의 Preview URL/Deployment ID는 아직 없고, 한도가 풀린 뒤(24시간 후) 재생성해야 합니다. 그 전까지는 이 문서와 `docs/qa-evidence-2026-12-13-pr9-rebase-cce2279/`의 로컬 실측 증거로 검토합니다.
+
+## 7. 남긴 것
 
 - PR #9는 **Draft 유지**, `main` 병합·Production 배포·전체 교육자료 확대 없음.
 - 실측 환경은 Playwright Chromium 헤드리스 에뮬레이션입니다. 실제 아이폰 Safari 렌더는 사용자 확인이 필요합니다.
 - 증거: [`docs/qa-evidence-2026-12-13-pr9-rebase-cce2279/`](qa-evidence-2026-12-13-pr9-rebase-cce2279/README.md)
+- 로컬 환경의 GitHub 프록시가 큰 업로드를 413으로 막아, rebase 커밋을 임시 브랜치로 나눠 올린 뒤 본 브랜치 ref만 이동했습니다(임시 브랜치는 삭제). 결과 트리는 `f4de510` 하나로 동일합니다.
