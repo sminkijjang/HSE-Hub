@@ -23,8 +23,10 @@
   "docs/edu-onboarding-pilot-sign-audit-2026-12-13.md",
   "docs/pr9-rebase-cce2279-report.md",
   "docs/qa-evidence-onboarding-2026-12-13/README.md",
+  "docs/qa-evidence-2026-12-13-pr9-rebase-cce2279/README.md",
   "data/edu/common.json#hire8.modules[0]",
-  "docs/qa-evidence-onboarding-2026-12-13/pptx/HSE-Hub_채용시교육_제1교시.pptx"
+  "docs/qa-evidence-onboarding-2026-12-13/pptx/HSE-Hub_채용시교육_제1교시.pptx",
+  "docs/qa-evidence-2026-12-13-pr9-rebase-cce2279/pptx/hire8_1_390x844.pptx"
  ],
  "excluded_scope": [
   "docs/qa-evidence-2026-12-13-pr8-*/ (PR #8 병합 증거 — 이 PR 범위 아님, 보고서 §13.4에 잔여 기록)",

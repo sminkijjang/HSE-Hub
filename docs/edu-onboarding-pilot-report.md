@@ -5,7 +5,7 @@
 - **현재 산출물**: 제1교시 15장(+표지·교시구분 = PPTX 17장). 4·7·12장에 **사실적 AI 생성 사진 3장**(16:9 WebP) 적용, 캡션 `(교육용 이미지 · AI 생성)` 3/3. **작성자 표기는 `HSE-Hub 교육팀`**.
 - 커밋: rev.8 코드·데이터(작성자 익명화·4장 표지 문구)와 이 문서·증거의 해시는 §9.2에 있습니다.
 - 기준: **`origin/main` `cce2279`**(PR #8 디자인 1단계 병합본) 위 rebase 상태(2026-12-13 rebase)
-- 검증 증거: `docs/qa-evidence-onboarding-2026-12-13/` — **파일 192개 / 33,268,598 bytes(31.7MB)**, 목록·해시는 `MANIFEST.json`(`MANIFEST.json` 자신 제외)
+- 검증 증거: `docs/qa-evidence-onboarding-2026-12-13/` — **파일 192개 / 33,268,738 bytes(31.7MB)**, 목록·해시는 `MANIFEST.json`(`MANIFEST.json` 자신 제외)
 
 > **rev.8(2026-12-13) 변경 두 가지**
 > 1. **작성자 개인정보 제거** — 교안 웹·PPTX·생성 스크립트·문서에서 실명·회사명·직함을 지우고 작성자를 `HSE-Hub 교육팀`으로 바꿨습니다. 잔여 0건 검사는 §3과 `audit/author-grep.json`에 있습니다.
@@ -253,7 +253,7 @@ rev.4에서 rev.7까지 여러 번 바뀌면서 이 보고서에 **이전 리비
 | `regression` | 92 | 웹 회귀 캡처 67 + PPTX 회귀 렌더 20 + JSON 2 + summary 3 |
 | `signs` | 13 | 표지 확대 캡처 4 + 표지 수정 전후(4장·메타) 8 + `sign_crops.json` — rev.8 신규 |
 | `web` | 33 | 15장×2뷰포트 30 + 퀴즈 합격 2 + `summary.json` |
-| **합계** | **192** | **33,268,598 bytes (31.7MB)** |
+| **합계** | **192** | **33,268,738 bytes (31.7MB)** |
 
 - 위 수치는 `MANIFEST.json`의 `file_count`·`total_bytes`·`counts_by_dir`와 같습니다(`MANIFEST.json` 자신은 목록 제외).
 - `MANIFEST.json`의 192개 항목을 다시 읽어 바이트·SHA-256을 재계산한 결과 **불일치 0 · 누락 0 · 목록 밖 0**이었습니다.
@@ -358,7 +358,8 @@ rev.6에서 7·10·11·12장 본문·도해·나레이션·퀴즈 해설을 고�
 | `docs/edu-onboarding-pilot-media-credits.md` | `사용자(실명) 지시` | `사용자 지시` |
 | PPTX p01·p17 메타 | 같음 | 재생성으로 `HSE-Hub 교육팀` |
 
-- 검사: `scripts/audit_edu_author_grep.py` → `audit/author-grep.json`. 교안·렌더러·생성 스크립트·문서 5종·PPTX 슬라이드/노트/core.xml **13개 대상**, 패턴 8종(실명·이름·회사명 2종·회사 메일·직함·전화번호·계정 핸들) **적중 0건**.
+- 검사: `scripts/audit_edu_author_grep.py` → `audit/author-grep.json`. 교안·렌더러·생성 스크립트·문서 6종·PPTX 2개(시범 교안·rebase 증거)의 슬라이드/노트/core.xml **15개 대상**, 패턴 8종(실명·이름·회사명 2종·회사 메일·직함·전화번호·계정 핸들) **적중 0건**.
+- **rebase 증거 폴더 정리**: `docs/qa-evidence-2026-12-13-pr9-rebase-cce2279/`의 `player/*_01_orient.png`·`*_15_quiz.png` 8장과 `pptx/hire8_1_390x844.pptx`에 옛 작성자 표기가 남아 있어, 같은 코드로 다시 캡처·생성했습니다(작성자 `HSE-Hub 교육팀`). 폴더 README·rebase 보고서에 재캡처 사실과 새 크기(1,910,977 bytes)를 적었습니다.
 - 이미지 메타데이터도 확인했습니다 — WebP 3장에 EXIF·XMP가 없고(`PIL` exif 항목 0), 파일 안에 남은 것은 코덱 문자열뿐입니다.
 - 검토자 값은 계속 `미지정 — 시범 교안 검토 후 확정`입니다(`reviewer_ok: true`).
 - 검색 범위와 제외는 스크립트 docstring과 `author-grep.json`의 `excluded_scope`에 적었습니다.

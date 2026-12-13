@@ -32,7 +32,8 @@ import zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, 'docs', 'qa-evidence-onboarding-2026-12-13', 'audit', 'author-grep.json')
-PPTX = 'docs/qa-evidence-onboarding-2026-12-13/pptx/HSE-Hub_채용시교육_제1교시.pptx'
+PPTX_LIST = ['docs/qa-evidence-onboarding-2026-12-13/pptx/HSE-Hub_채용시교육_제1교시.pptx',
+             'docs/qa-evidence-2026-12-13-pr9-rebase-cce2279/pptx/hire8_1_390x844.pptx']
 FILES = [
     'js/edu.js',
     'edu.html',
@@ -45,6 +46,7 @@ FILES = [
     'docs/edu-onboarding-pilot-sign-audit-2026-12-13.md',
     'docs/pr9-rebase-cce2279-report.md',
     'docs/qa-evidence-onboarding-2026-12-13/README.md',
+    'docs/qa-evidence-2026-12-13-pr9-rebase-cce2279/README.md',
 ]
 PATTERNS = {
     '실명(홍길동)': r'홍길동',
@@ -90,15 +92,17 @@ def main():
     checked.append('data/edu/common.json#hire8.modules[0]')
     hits += scan_text(module_text, 'data/edu/common.json#hire8.modules[0]')
     # PPTX 슬라이드·노트·core.xml
-    pp = os.path.join(ROOT, PPTX)
-    if os.path.exists(pp):
-        checked.append(PPTX)
+    for rel in PPTX_LIST:
+        pp = os.path.join(ROOT, rel)
+        if not os.path.exists(pp):
+            continue
+        checked.append(rel)
         z = zipfile.ZipFile(pp)
         for n in z.namelist():
             if re.match(r'ppt/(slides|notesSlides)/[^/]+\.xml$', n) or n == 'docProps/core.xml':
                 txt = ' '.join(re.findall(r'<a:t>([^<]*)</a:t>', z.read(n).decode('utf-8'))) \
                     if n.startswith('ppt/') else z.read(n).decode('utf-8')
-                hits += scan_text(txt, '%s::%s' % (PPTX, n))
+                hits += scan_text(txt, '%s::%s' % (rel, n))
     res = {'generated_at': '2026-12-13', 'rev': 'rev.8',
            'patterns': list(PATTERNS), 'files_checked': checked,
            'excluded_scope': EXCLUDED, 'hits': hits, 'hit_count': len(hits),
