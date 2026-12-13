@@ -691,9 +691,9 @@ div.hb-modal { align-items: safe center; }   /* Tailwind items-center 보다 특
   background: var(--hb-accent-soft); color: var(--hb-accent);
 }
 .hb-quick-ico svg { width: 18px; height: 18px; }
-.hb-quick-txt { min-width: 0; }
-.hb-quick-name { margin: 0; font-size: var(--hb-fs-sm); font-weight: 800; color: var(--hb-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.hb-quick-desc { margin: 1px 0 0; font-size: var(--hb-fs-micro); color: var(--hb-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hb-quick-txt { display: flex; flex-direction: column; min-width: 0; }
+.hb-quick-name { display: block; margin: 0; font-size: var(--hb-fs-sm); font-weight: 800; color: var(--hb-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hb-quick-desc { display: block; margin: 1px 0 0; font-size: var(--hb-fs-micro); color: var(--hb-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 @media (min-width: 640px) {
   .hb-hero { padding: var(--hb-sp-8) var(--hb-sp-6); }
