@@ -1,6 +1,6 @@
 /* ============================================================================
    HSE-Hub AI JSA — Phase 4 · 5 (독립 모듈)
-     Phase 4 : AI 영상 분석 — 브라우저에서 프레임 6~8장 추출(원본 영상 전송 없음)
+     Phase 4 : AI 영상 분석 — 브라우저에서 프레임 5~6장 추출(원본 영상 전송 없음)
      Phase 5 : 승인 워크플로(임시저장 → 검토완료 → 승인완료 / 반려) · 이력·통계 대시보드
 
    · js/jsa.js(Phase 1·2·3)를 고치지 않고 그 위에 얹는다.
@@ -22,13 +22,13 @@
     supabaseUrl: 'https://brvimcswnwizbmipukpe.supabase.co',
     supabaseKey: 'sb_publishable_dt_CFcIjLcnSr5mnChZeRQ_lXGqrBHe',
     videoMaxMB: 300,          /* 원본 파일 상한(브라우저 안에서만 읽는다) */
-    frameMaxSide: 1024,       /* AI 로 보내는 프레임 긴 변 */
-    frameQuality: 0.72,
+    frameMaxSide: 768,        /* AI 로 보내는 프레임 긴 변 — 1024→768: 8장 본문 약 1.2MB→0.7MB(실측 0.57배), 업로드·토큰 처리 단축 */
+    frameQuality: 0.65,       /* 0.72→0.65: 현장 판독에 필요한 경계·표지는 유지, 전송량은 줄인다 */
     thumbPx: 320,             /* 저장하는 경량 썸네일 긴 변 */
     thumbQuality: 0.55,
-    defaultFrames: 8,
-    minFrames: 6,
-    maxFrames: 8,
+    defaultFrames: 6,         /* 8→6: 3단계(작업전·작업시·종료 후)마다 2장씩 남기며 전송량·분석 시간을 줄인다 */
+    minFrames: 5,             /* 5장까지 고를 수 있다 — 빠른 확인용 */
+    maxFrames: 6,
     frameAttempts: 3,         /* 프레임 1장당 시도 횟수(재시도 포함) */
     seekTolMin: 1.5,          /* 목표 시각 허용 오차의 최소값(초) */
     seekTolRatio: 0.6,        /* 허용 오차 = 프레임 간격 × 이 비율 (최소값보다 작으면 최소값) */
@@ -128,7 +128,7 @@
       var t = c.textContent || '';
       if (/Phase\s*4/.test(t) || /AI\s*Video/.test(t)) placeholder = c;
     });
-    var html = tabCard(5, 'video', 'AI Video 분석', '작업 영상 → 프레임 6~8장 → Flow·3단계 초안', 'bg-sky-100 text-sky-700') +
+    var html = tabCard(5, 'video', 'AI Video 분석', '작업 영상 → 프레임 5~6장 → Flow·3단계 초안', 'bg-sky-100 text-sky-700') +
       tabCard(6, 'dashboard', '승인·이력 대시보드', '승인 워크플로 · 상태별 통계 · 위험요인 TOP 5', 'bg-violet-100 text-violet-700');
     if (placeholder) {
       placeholder.insertAdjacentHTML('beforebegin', html);
@@ -148,7 +148,7 @@
       '<h2 class="text-base font-bold flex items-center gap-2">' +
       '<span class="w-6 h-6 rounded-lg bg-navy-900 text-white text-[11px] font-black flex items-center justify-center">5</span>' +
       'AI 영상 분석 — 작업 영상에서 프레임 추출</h2>' +
-      '<p class="text-[11.5px] text-slate-500 mt-0.5">작업 영상을 올리면 <b>브라우저가 핵심 장면 6~8장을 뽑아</b> AI 에 보냅니다. ' +
+      '<p class="text-[11.5px] text-slate-500 mt-0.5">작업 영상을 올리면 <b>브라우저가 핵심 장면 5~6장을 뽑아</b> AI 에 보냅니다. ' +
       '<b>원본 영상은 서버로 전송·저장하지 않아</b> 저장 비용이 들지 않습니다.</p></div>' +
       '<span class="chip bg-sky-50 text-sky-700 border border-sky-200 shrink-0">MP4 · MOV · WEBM</span></div>' +
       '<div id="vDropZone" role="button" tabindex="0" class="mt-3 rounded-xl border-2 border-dashed border-slate-300 hover:border-amber-400 bg-slate-50 hover:bg-amber-50/40 transition p-5 text-center cursor-pointer">' +
@@ -166,7 +166,7 @@
       '<div class="flex flex-wrap items-center gap-1.5">' +
       '<label class="text-[11px] text-slate-500" for="vCount">프레임 수</label>' +
       '<select id="vCount" class="fld mono" style="width:auto;padding:.25rem .4rem;font-size:11.5px">' +
-      '<option value="6">6장</option><option value="7">7장</option><option value="8" selected>8장</option></select>' +
+      '<option value="5">5장</option><option value="6" selected>6장</option></select>' +
       '<button id="vReextract" type="button" class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 font-bold text-[11.5px]">🔄 다시 추출</button>' +
       '</div></div>' +
       '<div id="vFrameGrid" class="mt-2.5 grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2"></div>' +
@@ -1018,7 +1018,7 @@
     if (btn) btn.disabled = true;
     if (label) label.textContent = '영상 분석 중…';
     setVStatus('<b>' + (V.level === 'detailed' ? '📋 상세' : '⚡ 간단') + ' 초안을 만들고 있습니다.</b> 프레임 ' +
-      V.frames.length + '장을 시간 순서로 분석합니다. 보통 8~30초 걸립니다. 화면을 닫지 마세요.');
+      V.frames.length + '장을 시간 순서로 분석합니다. 보통 10~25초 걸립니다. 화면을 닫지 마세요.');
 
     var metaForApi = Object.assign({}, meta);
     var body = Object.assign({

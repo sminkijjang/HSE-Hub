@@ -18,7 +18,27 @@ const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models';
 const MODELS = process.env.JSA_MODEL
   ? [process.env.JSA_MODEL]
   : ['gemini-3.5-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite'];
-const BUDGET_MS = Math.max(12000, Number(process.env.JSA_BUDGET_MS || 100000));
+/* ---- 시간 예산: 한 덩어리(전체)가 아니라 공급자별 단계 예산으로 나눈다 ----------------
+   기존에는 전체 100초를 Gemini 가 다 쓰면 백업이 남은 시간 20초 미만이라는 이유로
+   'budget' 만 남기고 호출조차 되지 않았다(제보: Gemini timeout → Groq budget → OpenRouter budget).
+   이제 Gemini 가 오래 걸려도 Groq·OpenRouter 몫을 미리 떼어 둔다. */
+const BUDGET_MS = Math.max(30000, Number(process.env.JSA_BUDGET_MS || 110000));
+const GEMINI_PHASE_MS = Math.max(12000, Math.min(BUDGET_MS - 40000, Number(process.env.JSA_GEMINI_PHASE_MS || 48000)));
+const GEMINI_CALL_MS = Math.max(8000, Number(process.env.JSA_GEMINI_CALL_MS || 26000));
+/* ---- 헤지드 요청: Gemini 가 이 시간 안에 답하지 않으면 끊지 않고 Groq 을 동시에 띄운다 ------
+   · 먼저 쓸 만한 JSA 를 낸 쪽을 채택하고 나머지는 즉시 중단한다(둘 다 실패하면 OpenRouter).
+   · 기본 9초(16초→9초) — 영상 프레임도 5~6장으로 줄여 Gemini 응답이 그보다 빨리 오는 일이 많다.
+     JSA_HEDGE_MS=0 이면 예전처럼 Gemini 를 다 기다린 뒤 Groq.
+   · 상세 모드(detailed)는 출력이 8192 토큰까지 길어 Gemini 가 9초를 넘기는 일이 잦다. 그때 Groq
+     (프레임 3장)이 먼저 채택되면 정밀도가 떨어지므로 상세 모드만 1.8배(약 16초)를 기다린다.
+   · Groq 무료 한도(요청당 이미지 3장·RPD)를 더 쓰는 대신 속도를 얻는 맞바꿈이다. */
+const HEDGE_MS = Number(process.env.JSA_HEDGE_MS == null ? 9000 : process.env.JSA_HEDGE_MS);
+const HEDGE_DETAILED_FACTOR = 1.8;   /* 상세 모드 헤지 대기 배율(9초 → 약 16초) */
+const hedgeMsFor = (detailLevel) => (HEDGE_MS > 0
+  ? (detailLevel === 'detailed' ? Math.round(HEDGE_MS * HEDGE_DETAILED_FACTOR) : HEDGE_MS)
+  : 0);
+const GROQ_UNTIL_MS = 78000;      /* Groq 몫이 끝나는 시각(전체 시작 기준) */
+const GROQ_CALL_MS = 24000;       /* Groq 호출 1회 상한 */
 /* -------------------- 무료 AI 3단 백업 체인: Gemini → Groq → OpenRouter --------------------
    · 1순위 Gemini(무료 Flash)가 429·503·타임아웃·키 오류로 실패할 때만 2순위 Groq(무료 티어 비전),
      Groq도 실패할 때만 3순위 OpenRouter 무료 비전 모델(:free)을 호출한다.
@@ -251,10 +271,39 @@ function countRows(result) {
 
 function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 
+/* 시간 상한이 붙은 AbortController — 다른 쪽이 먼저 성공하면 stop() 으로 그 요청을 즉시 끊는다. */
+function makeAbort(timeoutMs) {
+  const ctl = new AbortController();
+  const a = { ctl: ctl, done: false, timedOut: false };
+  a.timer = setTimeout(function () { if (!a.done) { a.timedOut = true; ctl.abort(); } }, Math.max(1, timeoutMs | 0));
+  /* 정상 종료: 타이머만 해제(요청은 이미 끝났다) */
+  a.finish = function () { if (!a.done) { a.done = true; clearTimeout(a.timer); } };
+  /* 중단: 다른 쪽이 이겼으니 이 요청은 버린다 */
+  a.stop = function () {
+    if (a.done) return;
+    a.done = true;
+    a.timedOut = true;
+    clearTimeout(a.timer);
+    try { ctl.abort(); } catch (e) { /* ignore */ }
+  };
+  return a;
+}
+
+/* 배열에서 n장을 균등 간격으로 고른다(첫·중간·끝). */
+function pickEven(arr, n) {
+  const a = Array.isArray(arr) ? arr : [];
+  if (a.length <= n) return a.slice();
+  const out = [];
+  for (let i = 0; i < n; i++) out.push(a[Math.round(i * (a.length - 1) / (n - 1))]);
+  return out;
+}
+
 async function callModel(model, parts, timeoutMs, useSchema, opts) {
   const key = process.env.GEMINI_API_KEY;
-  const ctl = new AbortController();
-  const timer = setTimeout(function () { ctl.abort(); }, timeoutMs);
+  /* 헤지드에서 넘겨받은 abort 가 있으면 그것을 쓴다(다른 쪽 승리 시 즉시 중단). */
+  const own = !(opts && opts.abort);
+  const ab = own ? makeAbort(timeoutMs) : opts.abort;
+  const ctl = ab.ctl;
   const baseGen = { temperature: 0.2, topP: 0.9, maxOutputTokens: (opts && opts.maxTokens) || 4096 };
   const gen = Object.assign({}, baseGen);
   if (useSchema) {
@@ -302,14 +351,15 @@ async function callModel(model, parts, timeoutMs, useSchema, opts) {
   } catch (e) {
     return { ok: false, status: 0, reason: ctl.signal.aborted ? 'timeout' : String((e && e.message) || e).slice(0, 120) };
   } finally {
-    clearTimeout(timer);
+    if (own) ab.finish();
   }
 }
 
 /* OpenAI 호환 비전 chat/completions — Groq·OpenRouter 공용 (사진은 data URL 로 보낸다) */
 async function visionChat(opts) {
-  const ctl = new AbortController();
-  const timer = setTimeout(function () { ctl.abort(); }, opts.timeoutMs);
+  const own = !(opts && opts.abort);
+  const ab = own ? makeAbort(opts.timeoutMs) : opts.abort;
+  const ctl = ab.ctl;
   const content = [{ type: 'text', text: String(opts.promptText || '') }];
   (opts.images || []).forEach(function (im) {
     content.push({ type: 'text', text: '[사진 파일명: ' + im.name + ']' });
@@ -349,7 +399,7 @@ async function visionChat(opts) {
   } catch (e) {
     return { ok: false, status: 0, reason: ctl.signal.aborted ? 'timeout' : String((e && e.message) || e).slice(0, 120) };
   } finally {
-    clearTimeout(timer);
+    if (own) ab.finish();
   }
 }
 
@@ -364,37 +414,162 @@ const BACKUP_JSON_NOTE = [
   'summary·observed·needCheck 는 비우지 말고 채운다. 각 row 의 measure 도 비우지 않는다.'
 ].join('\n');
 
-/* Gemini 실패 시 2순위 Groq → 3순위 OpenRouter 로 같은 JSA 초안을 만든다. */
+/* 응답 문자열 → 채택 가능한 JSA 인지 확인한다(파싱·정규화·행 수). */
+function usableResult(r, detailLevel) {
+  if (!r || !r.ok) return null;
+  const parsed = parseJsonLoose(r.text);
+  if (!parsed) return null;
+  const result = normalize(parsed, detailLevel);
+  const rows = countRows(result);
+  if (!rows && !result.flow.length) return null;
+  return { result: result, rows: rows };
+}
+
+/* ---- 1순위 Gemini ∥ 2순위 Groq 헤지드 분석 ------------------------------------
+   · Gemini 첫 호출을 띄우고 HEDGE_MS(상세 모드는 1.8배) 안에 답이 없으면 Groq(프레임 3장)을 동시에 띄운다.
+   · 둘 중 먼저 '쓸 만한' 결과를 낸 쪽을 채택하고, 다른 쪽 요청은 AbortController 로 끊는다.
+   · Gemini 가 먼저 실패(429·503·키 오류)하면 기다리지 않고 곧바로 Groq 을 띄운다.
+   · 둘 다 실패하면 { reason } 으로 끝나 호출한 쪽이 OpenRouter 로 이어 간다.
+   반환: { provider, model, result, rows, truncated, hedged } 또는 { reason, tries } */
+async function hedgedPrimary(ctx) {
+  const started = ctx.started || Date.now();
+  const phaseEnd = started + GEMINI_PHASE_MS;
+  const tries = [];
+  const images = pickEven(ctx.images || [], BACKUP_PHOTO_MAX);
+  const state = { settled: false, winner: '', geminiDone: false, groqStarted: false, groqDone: false, hedged: false };
+  let geminiAb = null, groqAb = null, hedgeTimer = null, wake = null;
+  const outcome = new Promise(function (r) { wake = r; });
+
+  function stopLosers(keep) {
+    if (hedgeTimer) { clearTimeout(hedgeTimer); hedgeTimer = null; }
+    if (keep !== 'gemini' && geminiAb) geminiAb.stop();
+    if (keep !== 'groq' && groqAb) groqAb.stop();
+  }
+  function settle(win, payload) {
+    if (state.settled) return;
+    state.settled = true;
+    state.winner = win;
+    stopLosers(win);
+    wake(payload);
+  }
+  function exhausted() {
+    if (state.settled || !state.geminiDone) return;
+    if (!state.groqStarted) { startGroq(); return; }
+    if (state.groqDone) settle('none', { reason: tries.join(' | ').slice(0, 300), tries: tries });
+  }
+
+  /* 2순위 Groq — 헤지 타이머 또는 Gemini 실패 시 한 번만 띄운다 */
+  function startGroq() {
+    if (state.groqStarted || state.settled) return;
+    state.groqStarted = true;
+    const key = process.env.GROQ_API_KEY;
+    if (!key) { tries.push('groq skipped:no_key'); state.groqDone = true; exhausted(); return; }
+    const until = Math.min(started + GROQ_UNTIL_MS, started + BUDGET_MS);
+    const left = Math.min(GROQ_CALL_MS, until - Date.now());
+    if (left < 6000) { tries.push('groq skipped:budget'); state.groqDone = true; exhausted(); return; }
+    groqAb = makeAbort(left);
+    const model = GROQ_VISION_MODELS[0];
+    visionChat({
+      endpoint: GROQ_ENDPOINT, key: key, model: model,
+      systemText: ctx.systemText + BACKUP_JSON_NOTE, promptText: ctx.promptText, images: images,
+      headers: {}, timeoutMs: left, maxTokens: Math.min(ctx.maxTokens || 4096, 8192), abort: groqAb
+    }).then(function (r) {
+      if (state.settled) return;
+      const u = usableResult(r, ctx.detailLevel);
+      if (u) {
+        settle('groq', { provider: 'groq', model: model, result: u.result, rows: u.rows, truncated: !!r.truncated, hedged: state.hedged });
+        return;
+      }
+      tries.push('groq ' + model + ' ' + (r.status || '') + ' ' + (r.reason || '') + (r.ok ? ' unusable' : ''));
+      state.groqDone = true;
+      exhausted();
+    }, function (e) {
+      tries.push('groq error ' + String((e && e.message) || e).slice(0, 80));
+      state.groqDone = true;
+      exhausted();
+    });
+  }
+
+  /* 1순위 Gemini — 모델 순서대로, 429·503 만 짧게 재시도(타임아웃은 재시도하지 않는다) */
+  (async function () {
+    const models = ctx.models || [];
+    for (let mi = 0; mi < models.length; mi++) {
+      if (state.settled) break;
+      const model = models[mi];
+      let left = Math.min(GEMINI_CALL_MS, phaseEnd - Date.now());
+      if (left < 8000) { tries.push('gemini skipped:budget'); break; }
+      geminiAb = makeAbort(left);
+      let r = await callModel(model, ctx.parts, left, true, Object.assign({}, ctx.callOpts, { abort: geminiAb }));
+      if (state.settled) break;
+      if (!r.ok && (r.status === 429 || r.status === 503) && (phaseEnd - Date.now()) > 10000) {
+        await sleep(700);
+        if (state.settled) break;
+        left = Math.min(GEMINI_CALL_MS, phaseEnd - Date.now());
+        if (left > 6000) {
+          geminiAb = makeAbort(left);
+          r = await callModel(model, ctx.parts, left, true, Object.assign({}, ctx.callOpts, { abort: geminiAb }));
+          if (state.settled) break;
+        }
+      }
+      if (r.ok) {
+        const u = usableResult(r, ctx.detailLevel);
+        if (u) {
+          settle('gemini', { provider: 'gemini', model: model, result: u.result, rows: u.rows, truncated: r.finish === 'MAX_TOKENS', hedged: state.hedged });
+          return;
+        }
+        tries.push(model + ' unusable');
+        continue;
+      }
+      tries.push(model + ' ' + (r.status || '') + ' ' + (r.reason || ''));
+      /* Gemini 가 먼저 실패했으면 Groq 을 기다릴 이유가 없다 — 바로 띄운다 */
+      if (!state.groqStarted) startGroq();
+    }
+    state.geminiDone = true;
+    exhausted();
+  })();
+
+  const hedgeWait = hedgeMsFor(ctx.detailLevel);
+  if (hedgeWait > 0 && process.env.GROQ_API_KEY) {
+    hedgeTimer = setTimeout(function () { hedgeTimer = null; if (!state.settled) { state.hedged = true; startGroq(); } }, hedgeWait);
+  }
+
+  return outcome;
+}
+
+/* Gemini·Groq 실패 시 3순위 OpenRouter 로 같은 JSA 초안을 만든다. */
 async function backupAnalyze(ctx) {
   const started = ctx.started || Date.now();
   const tries = [];
-  const images = (ctx.images || []).slice(0, BACKUP_PHOTO_MAX);
+  /* 영상은 8장을 받지만 백업은 3장만 보낸다 — 앞 3장만 자르면 전부 '작업전' 구간이 되어
+     시간 순서가 사라지므로, 처음·중간·끝을 균등 간격으로 고른다. */
+  const images = pickEven(ctx.images || [], BACKUP_PHOTO_MAX);
   const chains = [
-    { provider: 'groq', endpoint: GROQ_ENDPOINT, key: process.env.GROQ_API_KEY, models: GROQ_VISION_MODELS, headers: {}, maxTokens: Math.min(ctx.maxTokens || 4096, 8192), timeoutMs: 45000 },
-    { provider: 'openrouter', endpoint: OPENROUTER_ENDPOINT, key: process.env.OPENROUTER_API_KEY, models: OPENROUTER_VISION_MODELS, headers: { 'HTTP-Referer': OPENROUTER_REFERER, 'X-Title': 'HSE-Hub' }, maxTokens: 8000, timeoutMs: 65000 }
+    { provider: 'groq', endpoint: GROQ_ENDPOINT, key: process.env.GROQ_API_KEY, models: GROQ_VISION_MODELS, headers: {}, maxTokens: Math.min(ctx.maxTokens || 4096, 8192), untilMs: 78000, callMs: 24000 },
+    { provider: 'openrouter', endpoint: OPENROUTER_ENDPOINT, key: process.env.OPENROUTER_API_KEY, models: OPENROUTER_VISION_MODELS, headers: { 'HTTP-Referer': OPENROUTER_REFERER, 'X-Title': 'HSE-Hub' }, maxTokens: 4096, untilMs: 108000, callMs: 28000 }
   ];
+  const only = Array.isArray(ctx.only) ? ctx.only : null;
   for (const chain of chains) {
-    if (!chain.key) { tries.push(chain.provider + ' no_key'); continue; }
+    if (only && only.indexOf(chain.provider) < 0) continue;
+    if (!chain.key) { tries.push(chain.provider + ' skipped:no_key'); continue; }
+    /* 공급자마다 자기 마감 시각이 있다 — Gemini 가 늦어도 여기 몫은 남아 있다. */
+    const chainDeadline = Math.min(started + chain.untilMs, started + BUDGET_MS);
     for (const model of chain.models) {
-      const left = BUDGET_MS - (Date.now() - started);
-      if (left < 20000) { tries.push(chain.provider + ' budget'); break; }
+      const left = chainDeadline - Date.now();
+      if (left < 6000) { tries.push(chain.provider + ' skipped:budget'); break; }
       const r = await visionChat({
         endpoint: chain.endpoint, key: chain.key, model: model,
         systemText: ctx.systemText + BACKUP_JSON_NOTE, promptText: ctx.promptText, images: images,
         headers: chain.headers,
-        timeoutMs: Math.min(chain.timeoutMs, left - 5000),
+        timeoutMs: Math.min(chain.callMs, left - 1500),
         maxTokens: chain.maxTokens
       });
       if (!r.ok) { tries.push(chain.provider + ' ' + model + ' ' + (r.status || '') + ' ' + (r.reason || '')); continue; }
-      const parsed = parseJsonLoose(r.text);
-      if (!parsed) { tries.push(chain.provider + ' ' + model + ' unparsable'); continue; }
-      const result = normalize(parsed, ctx.detailLevel);
-      const rows = countRows(result);
-      if (!rows && !result.flow.length) { tries.push(chain.provider + ' ' + model + ' empty_result'); continue; }
-      return { provider: chain.provider, model: model, result: result, rows: rows, truncated: !!r.truncated };
+      const u = usableResult(r, ctx.detailLevel);
+      if (!u) { tries.push(chain.provider + ' ' + model + ' unusable'); continue; }
+      return { provider: chain.provider, model: model, result: u.result, rows: u.rows, truncated: !!r.truncated };
     }
   }
-  return { reason: tries.join(' | ').slice(0, 300) };
+  return { reason: tries.join(' | ').slice(0, 300), tries: tries };
 }
 
 /* -------------------- 0순위: 사용자가 연결한 본인 AI 키(BYOK) --------------------
@@ -513,7 +688,8 @@ module.exports = async function handler(req, res) {
     if (userKey) {
       const u = await analyzeWithUserKey({
         started: started,
-        deadline: started + BUDGET_MS,
+        /* 본인 키도 혼자 전체 예산을 쓰지 않게 상한을 둔다 — 실패하면 서버 체인이 남도록 */
+        deadline: started + Math.min(BUDGET_MS, 60000),
         userKey: userKey,
         systemText: systemText,
         promptText: promptText,
@@ -567,70 +743,73 @@ module.exports = async function handler(req, res) {
 
     let lastErr = '';
     let upgraded = false;
-    for (let mi = 0; mi < MODELS.length; mi++) {
-      const model = MODELS[mi];
-      const left = BUDGET_MS - (Date.now() - started);
-      if (left < 6000) { lastErr = lastErr || 'budget'; break; }
-      const callOpts = { maxTokens: maxTokens, system: systemText };
-      let r = await callModel(model, parts, Math.min(40000, left), true, callOpts);
-      if (!r.ok && (r.status === 429 || r.status === 503 || r.status === 0) && (BUDGET_MS - (Date.now() - started)) > 12000) {
-        await sleep(700);
-        const left2 = BUDGET_MS - (Date.now() - started);
-        if (left2 > 8000) r = await callModel(model, parts, Math.min(40000, left2), true, callOpts);
-      }
-      if (r.ok) {
-        const parsed = parseJsonLoose(r.text);
-        if (parsed) {
-          let result = normalize(parsed, detailLevel);
-          let rowCount = countRows(result);
-          if (!rowCount && !result.flow.length) {
-            lastErr = model + ' empty_result';
-            continue;
-          }
-          /* 상세 버전인데 행이 너무 적으면 같은 모델에 한 번만 보강 요구 */
-          if (detailed && !upgraded && rowCount < 8 && (BUDGET_MS - (Date.now() - started)) > 45000) {
-            upgraded = true;
-            const moreParts = parts.concat([{ text: '행 수가 상세 버전 기준에 모자란다. 각 단계 4~6행 이상, 합계 12~18행 이상, flow 8~12단계로 근거가 서는 범위에서 다시 작성하라. 같은 내용을 반복하지 말고 동작·원인·대책 절차를 더 나누어라.' }]);
-            const left3 = BUDGET_MS - (Date.now() - started);
-            const r2 = await callModel(model, moreParts, Math.min(40000, left3), true, callOpts);
-            if (r2.ok) {
-              const p2 = parseJsonLoose(r2.text);
-              if (p2) {
-                const n2 = normalize(p2, detailLevel);
-                if (countRows(n2) > rowCount) { result = n2; rowCount = countRows(n2); }
-              }
-            }
-          }
-          res.setHeader('Cache-Control', 'no-store');
-          res.status(200).json({
-            ok: true,
-            provider: 'gemini',
-            model: model,
-            detailLevel: detailLevel,
-            ms: Date.now() - started,
-            truncated: r.finish === 'MAX_TOKENS',
-            sourceType: isVideo ? 'video' : 'photo',
-            result: result,
-            userKeyWarning: userKeyWarning || undefined,
-            usage: { photos: usable.length, rows: rowCount, flowSteps: result.flow.length }
-          });
-          return;
-        }
-        lastErr = model + ' unparsable';
-        continue;
-      }
-      lastErr = model + ' ' + (r.status || '') + ' ' + (r.reason || '');
-    }
+    const geminiDeadline = started + GEMINI_PHASE_MS;
+    const backupImages = usable.map(function (p, i) { return { name: safeName(p.name, i), mimeType: String(p.mimeType || 'image/jpeg'), data: String(p.data || '') }; })
+      .filter(function (im) { return im.data && im.data.length <= MAX_IMAGE_B64; });
 
-    /* -------- 2순위 Groq → 3순위 OpenRouter 비전 백업 -------- */
+    /* -------- 1순위 Gemini ∥ 2순위 Groq (헤지드) --------
+       Gemini 가 HEDGE_MS 안에 답하지 않으면 Groq 을 동시에 띄워 먼저 성공한 쪽을 쓴다. */
+    const primary = await hedgedPrimary({
+      started: started,
+      models: MODELS,
+      parts: parts,
+      callOpts: { maxTokens: maxTokens, system: systemText },
+      systemText: systemText,
+      promptText: parts[0].text,
+      images: backupImages,
+      detailLevel: detailLevel,
+      maxTokens: maxTokens
+    });
+
+    if (primary && primary.result) {
+      let result = primary.result;
+      let rowCount = primary.rows;
+      /* 상세 버전인데 행이 너무 적으면 같은 Gemini 모델에 한 번만 보강 요구(시간이 남을 때만) */
+      if (primary.provider === 'gemini' && detailed && !upgraded && rowCount < 8 && (geminiDeadline - Date.now()) > 20000) {
+        upgraded = true;
+        const moreParts = parts.concat([{ text: '행 수가 상세 버전 기준에 모자란다. 각 단계 4~6행 이상, 합계 12~18행 이상, flow 8~12단계로 근거가 서는 범위에서 다시 작성하라. 같은 내용을 반복하지 말고 동작·원인·대책 절차를 더 나누어라.' }]);
+        const left3 = Math.min(GEMINI_CALL_MS, geminiDeadline - Date.now());
+        const r2 = await callModel(primary.model, moreParts, left3, true, { maxTokens: maxTokens, system: systemText });
+        if (r2.ok) {
+          const p2 = parseJsonLoose(r2.text);
+          if (p2) {
+            const n2 = normalize(p2, detailLevel);
+            if (countRows(n2) > rowCount) { result = n2; rowCount = countRows(n2); }
+          }
+        }
+      }
+      res.setHeader('Cache-Control', 'no-store');
+      res.status(200).json({
+        ok: true,
+        provider: primary.provider,
+        model: primary.model,
+        detailLevel: detailLevel,
+        ms: Date.now() - started,
+        truncated: !!primary.truncated,
+        hedged: primary.hedged || undefined,
+        sourceType: isVideo ? 'video' : 'photo',
+        result: result,
+        userKeyWarning: userKeyWarning || undefined,
+        usage: {
+          photos: primary.provider === 'gemini' ? usable.length : Math.min(usable.length, BACKUP_PHOTO_MAX),
+          rows: rowCount,
+          flowSteps: result.flow.length,
+          backup: primary.provider === 'gemini' ? undefined : true
+        }
+      });
+      return;
+    }
+    if (primary && primary.reason) lastErr = primary.reason;
+
+    /* -------- 3순위 OpenRouter (Groq 은 위 헤지드에서 이미 시도됨) -------- */
     const backup = await backupAnalyze({
       started: started,
       systemText: systemText,
       promptText: parts[0].text,
-      images: usable.map(function (p, i) { return { name: safeName(p.name, i), mimeType: String(p.mimeType || 'image/jpeg'), data: String(p.data || '') }; })
-        .filter(function (im) { return im.data && im.data.length <= MAX_IMAGE_B64; }),
+      images: backupImages,
       detailLevel: detailLevel,
-      maxTokens: maxTokens
+      maxTokens: maxTokens,
+      only: ['openrouter']
     });
     if (backup && backup.result) {
       res.setHeader('Cache-Control', 'no-store');
@@ -648,6 +827,7 @@ module.exports = async function handler(req, res) {
       return;
     }
     if (backup && backup.reason) lastErr = (lastErr ? lastErr + ' | ' : '') + backup.reason;
+    if (backup && backup.tries) lastErr = lastErr + ' || ' + backup.tries.join(' | ');
 
     res.status(200).json({
       ok: false,
@@ -686,4 +866,4 @@ function blankSkeleton() {
   };
 }
 
-module.exports.config = { maxDuration: 120 };
+module.exports.config = { maxDuration: 120 };   /* BUDGET_MS(110초) + 응답·오버헤드 여유 */
