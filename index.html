@@ -186,10 +186,10 @@
 </script>
 <link rel="stylesheet" href="css/tokens.css?v=20261212-s1">
 <link rel="stylesheet" href="css/base.css?v=20261212-s2">
-<link rel="stylesheet" href="css/components.css?v=20261214-s17">
+<link rel="stylesheet" href="css/components.css?v=20261214-s18">
 <link rel="stylesheet" href="css/tailwind-built.css?v=20261213-tw3">
 <!-- 디자인 2단계 Step 7 — 첫 화면 전용(muse 예시 페이지의 모바일 화면 반영). 하위 페이지는 붙지 않는다. -->
-<link rel="stylesheet" href="css/portal.css?v=20261214-muse2">
+<link rel="stylesheet" href="css/portal.css?v=20261214-s8">
 </head>
 
 <body class="mx-body bg-slate-50 text-slate-800 font-sans antialiased selection:bg-amber-500 selection:text-white">
@@ -401,19 +401,6 @@
         </span>
       </button>
       <div class="mx-sub mx-ic-sub" id="mxSubToolsBar" data-mx-sub-panel="toolsBar" hidden>
-        <p class="mx-ic-sub-t">둘러보기</p>
-        <a href="index.html#briefing" data-hb-tab="briefing" data-hb-key="briefing">
-          <span class="ic ic-teal" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4z"/><path d="M7.5 9h9M7.5 13h6"/></svg></span>
-          <span><b>브리핑</b><small>법령 개정 · 주요 사고 · HSE 뉴스</small></span>
-        </a>
-        <a href="index.html#recent" data-hb-tab="recent" data-hb-key="recent">
-          <span class="ic ic-amber" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l9 16H3z"/><path d="M12 9v5M12 16.5h.01"/></svg></span>
-          <span><b>최근 사고</b><small>1년치 사고 6분류 · 월별 검색</small></span>
-        </a>
-        <a href="index.html#board" data-hb-tab="board" data-hb-key="board">
-          <span class="ic ic-violet" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12.5h5"/></svg></span>
-          <span><b>소통·게시판</b><small>Q&amp;A · 사례 · 자유게시판</small></span>
-        </a>
         <p class="mx-ic-sub-t">업무 도구</p>
         <a href="jsa.html" data-hb-key="jsa" data-mx-recent="AI JSA">
           <span class="ic ic-blue" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h7l4 4v14H7z"/><path d="M10 11h6M10 15h4"/></svg></span>
@@ -434,6 +421,10 @@
         <a href="index.html#lessons" data-hb-key="lessons" data-hb-tab="lessons">
           <span class="ic ic-amber" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M5 12v5l7 4 7-4v-5"/></svg></span>
           <span><b>사고사례·Lessons</b><small>원인·SIF·재발방지대책</small></span>
+        </a>
+        <a href="index.html#board" data-hb-tab="board" data-hb-key="board">
+          <span class="ic ic-violet" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12.5h5"/></svg></span>
+          <span><b>소통·게시판</b><small>Q&amp;A · 사례 · 자유게시판</small></span>
         </a>
         <p class="mx-ic-sub-t">내 계정</p>
         <a href="index.html#board" data-hb-key="account">
@@ -524,20 +515,30 @@
   </div>
 
 
-  <!-- 실시간 뉴스·사고 동기화 상태 -->
-  <div id="liveBar" class="print-hide hidden items-center justify-between gap-2 flex-wrap bg-white border border-slate-200 rounded-xl px-3 py-2 mb-4">
+  <!-- ===================== 뒤로 (Step 8) =====================
+       홈이 아닌 화면(법령·화학물질·계산기·게시판·사고사례·작업공간·모바일 목록)에서만 보인다.
+       목록 맨 위에 두고, 누르면 AI 패널·상세 모달을 먼저 닫고, 그다음 이전 화면(또는 홈)으로 돌아간다. -->
+  <div id="hbBackBar" class="mx-backbar print-hide" hidden>
+    <button type="button" class="mx-back" id="hbBackBtn" onclick="HU.back()" aria-label="이전 화면으로 돌아가기">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+      <span>뒤로</span>
+    </button>
+  </div>
+
+  <!-- 실시간 뉴스·사고 동기화 상태 — 목록 위 한 줄 (모바일도 한 줄) -->
+  <div id="liveBar" class="print-hide hidden items-center justify-between gap-2 flex-nowrap bg-white border border-slate-200 rounded-xl px-3 py-2 mb-4">
     <div class="flex items-center gap-2 text-[11.5px] text-slate-600 min-w-0">
       <span class="relative flex h-2 w-2 shrink-0">
         <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
         <span class="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
       </span>
-      <span class="font-semibold text-slate-700">실시간 동기화</span>
+      <span class="font-semibold text-slate-700 shrink-0">실시간 동기화</span>
       <span id="liveTime" class="mono text-navy-900">—</span>
       <span id="liveCount" class="text-slate-400 truncate">· 확인 중…</span>
     </div>
-    <button id="liveRefreshBtn" type="button" onclick="HU.refreshLive()" class="inline-flex items-center gap-1.5 text-[11.5px] font-bold text-navy-900 bg-amber-50 hover:bg-amber-100 border border-amber-300 rounded-lg px-2.5 py-1.5 transition disabled:opacity-60 disabled:cursor-wait">
+    <button id="liveRefreshBtn" type="button" onclick="HU.refreshLive()" aria-label="실시간 새로고침" title="실시간 새로고침" class="inline-flex items-center gap-1.5 text-[11.5px] font-bold text-navy-900 bg-amber-50 hover:bg-amber-100 border border-amber-300 rounded-lg px-2.5 py-1.5 transition disabled:opacity-60 disabled:cursor-wait">
       <svg viewBox="0 0 24 24" fill="none" class="w-3.5 h-3.5" aria-hidden="true"><path d="M20 11a8 8 0 10-2.3 5.7M20 5v6h-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      <span>실시간 새로고침</span>
+      <span class="live-btn-label">실시간 새로고침</span>
     </button>
   </div>
 
@@ -549,7 +550,6 @@
       <section id="panel-briefing" role="tabpanel" aria-label="법규·뉴스 브리핑" class="mx-sec">
         <div class="mx-sec-head print-hide">
           <h2>브리핑</h2>
-          <p><span id="briefingTotal">총 —</span> · 출처·기준일·사업장 영향·다음 조치 순으로 정리</p>
           <div id="sectionPills" class="mx-filters" role="group" aria-label="브리핑 분류"></div>
         </div>
         <div class="mx-filter-row print-hide">
@@ -557,10 +557,6 @@
           <button type="button" id="topicToggle" class="hb-chip hb-chip-btn hb-topic-toggle" aria-expanded="false" aria-controls="categoryPills" onclick="HU.toggleTopicFilter()">주제 필터</button>
         </div>
         <div id="categoryPills" class="hb-chip-row hb-topic-row print-hide" role="group" aria-label="주제 필터"></div>
-        <div class="mx-filter-meta print-hide">
-          <span id="briefingScope">—</span>
-          <span>검색 결과 <b id="visibleCount">0</b>건</span>
-        </div>
         <p id="accidentHeader" class="hb-acc-head hidden"></p>
         <div id="pager-briefing-top" class="mb-3"></div>
         <div id="feedContainer"></div>
@@ -828,26 +824,32 @@
     <section class="mx-sec mx-tools-sec" aria-labelledby="mxToolsTitle">
       <div class="mx-sec-head">
         <h2 id="mxToolsTitle">업무관련 툴</h2>
-        <p>메뉴에서 누르면 하위 메뉴로 열리는 보조 도구</p>
+        <p>자주 쓰는 보조 도구로 바로 이동합니다 — 헤더의 업무관련 툴 ▾ 과 같은 곳으로 갑니다</p>
       </div>
-      <div class="mx-tools">
-        <a class="mx-tool" href="jsa.html" data-mx-recent="AI JSA">
-          <span class="ic ic-blue" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h7l4 4v14H7z"/><path d="M10 11h6M10 15h4"/><path d="M4 7v13a2 2 0 002 2h1"/></svg></span>
-          <h3>AI JSA</h3>
-          <p>현장 사진과 작업정보로 작업안전분석을 작성·출력합니다.</p>
-          <span class="st">JSA 작성 →</span>
+      <div class="mx-toolrow">
+        <a class="mx-toolchip" href="jsa.html" data-mx-recent="AI JSA">
+          <span class="ic ic-blue" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h7l4 4v14H7z"/><path d="M10 11h6M10 15h4"/></svg></span>
+          <span>AI JSA</span>
         </a>
-        <a class="mx-tool" href="index.html#chem" data-hb-key="chem" data-hb-tab="chem" data-mx-recent="화학물질규제">
-          <span class="ic ic-violet" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6M10 3v6l-5.2 9A2 2 0 006.5 21h11a2 2 0 001.7-3L14 9V3"/><path d="M7.5 15h9"/></svg></span>
-          <h3>화학물질규제</h3>
-          <p>물질명으로 규제 구분, MSDS, 지정수량을 조회합니다.</p>
-          <span class="st">조회하기 →</span>
+        <a class="mx-toolchip" href="index.html#chem" data-hb-key="chem" data-hb-tab="chem" data-mx-recent="화학물질규제">
+          <span class="ic ic-violet" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6M10 3v6l-5.2 9A2 2 0 006.5 21h11a2 2 0 001.7-3L14 9V3"/><path d="M7.5 15h9"/></svg></span>
+          <span>화학물질규제</span>
         </a>
-        <a class="mx-tool" href="index.html#calc" data-hb-key="calc" data-hb-tab="calc" data-mx-recent="지정수량 계산기">
-          <span class="ic ic-amber" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="14" height="18" rx="2.5"/><path d="M8.5 7h7M8.5 11h.01M12 11h.01M15.5 11h.01M8.5 14.5h.01M12 14.5h.01M15.5 14.5h.01M8.5 18h.01M12 18h3.5"/></svg></span>
-          <h3>계산기</h3>
-          <p>지정수량 등 현장에서 필요한 수치를 빠르게 계산합니다.</p>
-          <span class="st">계산하기 →</span>
+        <a class="mx-toolchip" href="index.html#calc" data-hb-key="calc" data-hb-tab="calc" data-mx-recent="지정수량 계산기">
+          <span class="ic ic-amber" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="14" height="18" rx="2.5"/><path d="M8.5 7h7M8.5 11h.01M12 11h.01M15.5 11h.01M8.5 14.5h.01M12 14.5h.01M15.5 14.5h.01M8.5 18h.01M12 18h3.5"/></svg></span>
+          <span>계산기</span>
+        </a>
+        <a class="mx-toolchip" href="index.html#checklist" data-hb-key="checklist" data-hb-tab="checklist">
+          <span class="ic ic-teal" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h9a2 2 0 012 2v14H7V6a2 2 0 012-2z"/><path d="M9 4V3h4v1M10 11l2 2 4-4"/></svg></span>
+          <span>PSM·화관법 점검</span>
+        </a>
+        <a class="mx-toolchip" href="index.html#lessons" data-hb-key="lessons" data-hb-tab="lessons">
+          <span class="ic ic-violet" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M5 12v5l7 4 7-4v-5"/></svg></span>
+          <span>사고사례·Lessons</span>
+        </a>
+        <a class="mx-toolchip" href="index.html#board" data-hb-key="board" data-hb-tab="board">
+          <span class="ic ic-blue" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12.5h5"/></svg></span>
+          <span>소통·게시판</span>
         </a>
       </div>
     </section>
@@ -1329,7 +1331,7 @@ const HU = (function () {
       const na = (LIVE.accidents || []).length;
       cEl.textContent = LIVE.loading ? '· 확인 중…'
         : LIVE.error ? '· 조회 실패 — 새로고침을 눌러 주세요'
-        : (nb + na) ? '· 새 소식 브리핑 ' + nb + '건 · 사고 ' + na + '건'
+        : (nb + na) ? '· 새 소식 ' + nb + '건 · 사고 ' + na + '건'
         : '· 새 소식 없음';
     }
     const btn = $('liveRefreshBtn');
@@ -1474,9 +1476,12 @@ const HU = (function () {
     window.addEventListener('resize', updateScrollTop);
     setTimeout(updateScrollTop, 600);
     window.addEventListener('hashchange', () => {
-      const tab = location.hash ? location.hash.slice(1) : 'briefing';
-      if (['briefing', 'recent', 'lessons', 'calc', 'checklist', 'laws', 'chem', 'board'].includes(tab)) go(tab, true);
+      /* 해시 링크(같은 문서)로 이동한 경우 — popstate 와 같은 규칙으로 맞춘다(모드를 덮어쓰지 않게) */
+      syncFromLocation();
+      paintBackBar();
     });
+    /* 브라우저·아이폰 뒤로가기 — pushState 로 쌓은 항목을 popstate 로 받아 화면을 맞춘다 */
+    window.addEventListener('popstate', onPopState);
     /* 화면 폭이 바뀌면 모드 속성을 정리한다(넓은 화면은 속성 자체를 쓰지 않는다) */
     if (MQ_NARROW && MQ_NARROW.addEventListener) {
       MQ_NARROW.addEventListener('change', () => { setMode(MQ_NARROW.matches ? 'section' : ''); });
@@ -1737,13 +1742,6 @@ const HU = (function () {
         tgl.setAttribute('aria-expanded', state.topicOpen ? 'true' : 'false');
         tgl.textContent = topicOn ? '주제: ' + (CAT[state.topic] ? CAT[state.topic].name : state.topic) : '주제 필터';
       }
-    }
-    const scope = $('briefingScope');
-    if (scope) {
-      const sec = SECTIONS.find((x) => x.key === state.section) || SECTIONS[0];
-      scope.innerHTML = state.section === 'all'
-        ? `전체 <b>${cnt.all}</b>건`
-        : `${sec.label} <b>${cnt.all}</b>건 · 전체 ${visibleBriefings().length}건`;
     }
   }
 
@@ -2154,15 +2152,13 @@ const HU = (function () {
           .concat(g.briefs.map((b) => b.title)).filter(Boolean).join(' ').toLowerCase().indexOf(q) > -1;
         return hit;   /* 사고 카드에는 시행일이 없어 시행 예정 필터를 적용하지 않는다 */
       });
-      const followCount = groups.reduce((n, g) => n + g.briefs.length, 0);
       const sizeA = pageSizeFor('briefing');
       const infoA = paginate(groups.length, sizeA, state.page.briefing);
       state.page.briefing = infoA.page;
-      $('visibleCount').textContent = groups.length;
       paintPager('briefing', groups.length, sizeA, infoA.page);
       if (accHead) {
         accHead.classList.remove('hidden');
-        accHead.textContent = `사고 ${groups.length}건 · 브리핑 후속 ${followCount}건 포함 — 사고 발생은 사고 DB, 수사·판결·조사 결과는 브리핑 후속으로 표시합니다.`;
+        accHead.textContent = '사고 발생은 사고 DB, 수사·판결·조사 결과는 브리핑 후속으로 함께 보여 줍니다.';
       }
       $('feedContainer').innerHTML = groups.length
         ? groups.slice(infoA.start, infoA.end).map(accidentCardHtml).join('')
@@ -2171,8 +2167,6 @@ const HU = (function () {
     }
     if (accHead) accHead.classList.add('hidden');
 
-    if ($('briefingTotal')) $('briefingTotal').textContent = '총 ' + all.length + '건';
-    $('visibleCount').textContent = base.length;
     const size = pageSizeFor('briefing');
     const info = paginate(base.length, size, state.page.briefing);
     state.page.briefing = info.page;
@@ -2642,13 +2636,23 @@ const HU = (function () {
     m.classList.remove('hidden');
     m.classList.add('flex');
     document.body.style.overflow = 'hidden';
+    /* 뒤로가기(하드웨어·스와이프)로도 모달이 닫히도록 히스토리 항목을 하나 쌓는다 */
+    if (!DETAIL_PUSHED) { DETAIL_PUSHED = true; pushNav(location.href, { hb: 'detail' }); }
   }
 
-  function closeDetail() {
+  /* keepHistory=true 면 히스토리를 건드리지 않고 닫기만 한다(popstate 안에서 부를 때) */
+  function closeDetail(keepHistory) {
     const m = $('detailModal');
-    m.classList.add('hidden');
-    m.classList.remove('flex');
-    document.body.style.overflow = '';
+    if (!m) return;
+    if (!m.classList.contains('hidden')) {
+      m.classList.add('hidden');
+      m.classList.remove('flex');
+      document.body.style.overflow = '';
+    }
+    if (DETAIL_PUSHED) {
+      DETAIL_PUSHED = false;
+      if (!keepHistory) { try { history.back(); } catch (e) {} }
+    }
   }
 
   /* ---------- 좁은 화면의 홈 ↔ 목록 분리 (디자인 2단계 Step 5) ----------
@@ -2676,6 +2680,7 @@ const HU = (function () {
     if (narrow()) document.documentElement.setAttribute('data-hb-mode', m === 'home' ? 'home' : 'section');
     else document.documentElement.removeAttribute('data-hb-mode');
     paintIconBar();
+    paintBackBar();
   }
   function home(silent) {
     if (!narrow()) return;
@@ -2685,9 +2690,70 @@ const HU = (function () {
     if (document.body.getAttribute('data-portal-view') === 'workspace') setPortalView('portal');
     setMode('home');
     if (window.HBShell && typeof HBShell.setActive === 'function') { try { HBShell.setActive('home'); } catch (e) {} }
+    paintBackBar();
     if (silent) return;
-    if (location.hash) { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} }
+    if (location.hash) pushNav(location.pathname + location.search, { hb: 'home' });
     window.scrollTo({ top: 0, behavior: 'smooth' });
+    paintBackBar();
+  }
+
+  /* ---------- 뒤로 가기 + 브라우저 히스토리 (디자인 2단계 Step 8) ----------
+     · 탭 이동은 history.pushState 로 쌓는다 → 아이폰 스와이프·브라우저 뒤로가기와
+       목록 위 `← 뒤로` 버튼이 같은 길로 돌아간다.
+     · 뒤로 버튼 순서: AI 패널 닫기 → 상세 모달 닫기 → 이전 화면 → 홈.
+     · popstate(하드웨어 뒤로가기)는 주소(#탭)를 기준으로 화면을 맞추고,
+       열려 있던 패널·모달은 함께 닫는다. pushState 로 만든 항목을 다시 밀지 않으므로 무한 루프가 없다. */
+  let NAV_DEPTH = 0;          /* 이 페이지가 직접 쌓은 항목 수 — 0이면 돌아갈 이전 화면이 없다 */
+  let DETAIL_PUSHED = false;  /* 상세 모달이 히스토리 항목을 하나 쌓았는지 */
+
+  function pushNav(url, obj) {
+    try { history.pushState(obj || null, '', url); NAV_DEPTH += 1; } catch (e) {}
+  }
+  function agentOpen() {
+    const p = $('hseAgentPanel');
+    return !!(p && !p.classList.contains('hidden'));
+  }
+  function detailOpen() {
+    const m = $('detailModal');
+    return !!(m && !m.classList.contains('hidden'));
+  }
+  function paintBackBar() {
+    const bar = $('hbBackBar');
+    if (!bar) return;
+    const ws = document.body.getAttribute('data-portal-view') === 'workspace';
+    const on = ws || state.tab !== 'briefing' || (narrow() && hbMode() === 'section');
+    bar.hidden = !on;
+  }
+  /* 홈으로 (포털 브리핑 · 좁은 화면은 히어로 홈) */
+  function goHomeView() {
+    if (document.body.getAttribute('data-portal-view') === 'workspace') setPortalView('portal');
+    if (narrow()) home(); else go('briefing');
+  }
+  function back() {
+    if (agentOpen()) { try { HAI.close(); } catch (e) {} return; }
+    if (detailOpen()) { closeDetail(); return; }   /* closeDetail 이 자기 히스토리 항목을 되돌린다 */
+    if (NAV_DEPTH > 0) { try { history.back(); return; } catch (e) {} }
+    goHomeView();
+  }
+  /* popstate — 주소(#탭)에 맞춰 화면만 맞춘다(다시 push 하지 않는다) */
+  function syncFromLocation() {
+    const KNOWN = ['briefing', 'recent', 'lessons', 'calc', 'checklist', 'laws', 'chem', 'board'];
+    const tab = location.hash ? location.hash.slice(1) : '';
+    if (!tab || KNOWN.indexOf(tab) < 0) {
+      if (narrow()) { if (hbMode() !== 'home') home(true); }
+      else if (state.tab !== 'briefing') go('briefing', true);
+      return;
+    }
+    if (state.tab !== tab) go(tab, true);
+  }
+  function onPopState() {
+    if (NAV_DEPTH > 0) NAV_DEPTH -= 1;
+    if (DETAIL_PUSHED) DETAIL_PUSHED = false;
+    if (detailOpen()) closeDetail(true);
+    if (agentOpen()) { try { HAI.close(); } catch (e) {} }   /* AI 패널이 열려 있으면 함께 닫는다 */
+    if (document.body.getAttribute('data-portal-view') === 'workspace') setPortalView('portal');
+    syncFromLocation();
+    paintBackBar();
   }
 
   /* ---------- tabs ---------- */
@@ -2725,13 +2791,18 @@ const HU = (function () {
     });
     /* 공통 셸(헤더)의 현재 메뉴 표시도 함께 맞춘다 */
     if (window.HBShell && typeof HBShell.setActive === 'function') { try { HBShell.setActive(tab); } catch (e) {} }
-    if (!silent && location.hash !== '#' + tab) history.replaceState(null, '', '#' + tab);
-    if (!silent) window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (!silent) {
+      const url = '#' + tab;
+      if (location.hash !== url) pushNav(url, { hb: 'tab', tab: tab });
+      else { try { history.replaceState({ hb: 'tab', tab: tab }, '', url); } catch (e) {} }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
     if (tab === 'recent') renderRecent();
     if (tab === 'lessons') renderLessons();
     syncLiveBar();
     /* 좁은 화면: 목록을 골랐으므로 위쪽 홈(히어로·오늘의 브리핑)을 감춘다 */
     setMode('section');
+    paintBackBar();
   }
 
   /* ---------- KPI 카드 · 티커 클릭 이동 ---------- */
@@ -2901,6 +2972,7 @@ const HU = (function () {
     const ws = $('workspaceView');
     if (ws) ws.hidden = view !== 'workspace';
     if (view === 'workspace') { renderWorkspace(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+    paintBackBar();
   }
   function renderWorkspace() {
     if (!DATA) return;
@@ -2926,7 +2998,7 @@ const HU = (function () {
 
   return {
     boot, go, home, jump, jumpDday, setCat, onSearch, clearSearch, resetFilters,
-    heroSearch, openSection, setWindow,
+    heroSearch, openSection, setWindow, back,
     askBrief, startLawReview, setPortalView, renderWorks, renderWorkspace,
     setSection, setTopic, setDday, toggleTopicFilter,
     setRecentType, setRecentMonth, resetRecentFilters, onRecentSearch, clearRecentSearch,
@@ -2994,7 +3066,7 @@ if (document.readyState !== 'loading') HU.boot();
 <script src="admin.js?v=20261213-s7"></script>
 <script src="js/byok.js?v=20261211-byok-b"></script>
 <script src="agent.js?v=20261214-s3"></script>
-<script src="js/shell.js?v=20261213-s2"></script>
+<script src="js/shell.js?v=20261214-s8"></script>
 <script>
   function bootBoard() { if (window.HB) { try { HB.boot(); } catch (e) { console.error(e); } } }
   document.addEventListener('DOMContentLoaded', bootBoard);

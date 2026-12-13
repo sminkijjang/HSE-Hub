@@ -992,6 +992,25 @@ div.hb-modal { align-items: safe center; }   /* Tailwind items-center 보다 특
 }
 .hb-totop.is-on { opacity: 1; transform: none; pointer-events: auto; }
 .hb-totop svg { width: 20px; height: 20px; }
+
+/* ================= 하위 페이지 뒤로 (2단계 Step 8) ================= */
+.hb-backbar { display: flex; align-items: center; margin: 0 0 12px; }
+.hb-back-btn {
+  display: inline-flex; align-items: center; gap: 4px;
+  min-height: 40px; padding: 7px 15px 7px 10px;
+  border-radius: 999px; border: 1px solid var(--hb-line, #dde6f0); background: #fff;
+  color: var(--hb-navy, #0e2138); font-family: inherit; font-size: 13.5px; font-weight: 700; letter-spacing: -.01em;
+  cursor: pointer; box-shadow: 0 1px 2px rgba(15, 30, 55, .06);
+  transition: background .16s, border-color .16s, transform .16s;
+}
+.hb-back-btn:hover { background: #f2f5fa; border-color: #c8d6e6; }
+.hb-back-btn:active { transform: translateY(1px); }
+.hb-back-btn svg { width: 18px; height: 18px; flex: none; }
+.hb-back-btn:focus-visible { outline: 2px solid var(--hb-teal, #0f766e); outline-offset: 2px; }
+@media (max-width: 640px) {
+  .hb-backbar { margin: 0 0 10px; }
+  .hb-back-btn { min-height: 38px; font-size: 13px; padding: 5px 13px 5px 8px; }
+}
 /* AI 패널이 열리면 AI·맨 위로 버튼을 숨긴다(패널과 겹치지 않게) */
 body.hb-ai-open .hb-ai-fab,
 body.hb-ai-open .hb-totop,

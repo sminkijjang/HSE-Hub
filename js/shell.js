@@ -433,6 +433,33 @@
     paint();
   }
 
+  /* ---------------- 뒤로 버튼 (하위 페이지, 2단계 Step 8) ----------------
+     edu·jsa·risk 처럼 첫 화면이 아닌 페이지(data-hb-page)의 본문 맨 위에
+     `← 뒤로` 를 둔다. 첫 화면(index)은 탭마다 바뀌므로 index 스크립트(HU.back)가 맡는다.
+     · 같은 사이트에서 들어왔으면 문서 히스토리로 돌아가고(아이폰 스와이프와 같은 길),
+       새 탭·직접 링크로 열었으면 첫 화면(index.html)으로 보낸다. */
+  function initBackBar() {
+    if (!document.body.getAttribute('data-hb-page')) return;
+    if (document.querySelector('.hb-backbar')) return;
+    var main = q('main');
+    if (!main) return;
+    var bar = document.createElement('div');
+    bar.className = 'hb-backbar print-hide';
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'hb-back-btn';
+    btn.setAttribute('aria-label', '이전 화면으로 돌아가기');
+    btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M15 5l-7 7 7 7" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>뒤로</span>';
+    btn.addEventListener('click', function () {
+      var sameSite = false;
+      try { sameSite = !!document.referrer && new URL(document.referrer).origin === location.origin; } catch (e) {}
+      if (sameSite && window.history.length > 1) { window.history.back(); return; }
+      location.href = 'index.html';
+    });
+    bar.appendChild(btn);
+    main.insertBefore(bar, main.firstChild);
+  }
+
   /* ---------------- 공개 API ---------------- */
   window.HBShell = {
     setActive: setActive,
@@ -442,7 +469,7 @@
     refresh: function () { syncNavFromLocation(); }
   };
 
-  function bootShell() { init(); initTopButton(); }
+  function bootShell() { init(); initTopButton(); initBackBar(); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bootShell);
   else bootShell();
 })();
