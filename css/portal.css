@@ -1,5 +1,5 @@
 /* ============================================================
-   HSE-Hub — 포털 첫 화면 (디자인 2단계 Step 6 · muse 예시 페이지 반영)
+   HSE-Hub — 포털 첫 화면 (디자인 2단계 Step 7 · muse 모바일 화면 반영)
    ------------------------------------------------------------
    · 첫 화면(index.html)에만 붙는다. 하위 페이지(edu·risk·jsa)와
      공통 셸 부품은 components.css 그대로 둔다.
@@ -7,9 +7,10 @@
      짙은 네이비→딥틸 히어로 안에 통합 검색과 「오늘의 브리핑」 2×2,
      그 아래 브리핑 카드 3열(태블릿 2열·모바일 1열), 핵심 기능·업무관련 툴·이어서 하기.
    · 색·모서리·여백은 아래 --mx-* 토큰만 쓴다(이 파일 안에서만 유효).
-   · 좁은 화면(<768px) 원칙은 5단계 그대로:
-     헤더 아래 한 줄 빠른 탭 바(#hbMtab)로 전환, 탭을 고르면 히어로를 감춰
-     목록부터 보이게(html[data-hb-mode="section"]), 가로 넘침 0.
+   · 좁은 화면 원칙(5단계 → 7단계에서 상단 정리):
+     헤더는 「브랜드 + 포털|작업공간|관리자」만(≡·「오늘의 핵심」 띠 없음),
+     그 아래 3열 아이콘 바(#mxIconBar: 법률검토·안전환경교육▾·업무관련 툴▾)로 전환하고,
+     탭을 고르면 히어로를 감춰 목록부터 보이게 한다(html[data-hb-mode="section"]), 가로 넘침 0.
    ============================================================ */
 
 body.mx-body {
@@ -133,12 +134,78 @@ body.mx-body .mx-role { white-space: nowrap; }
 .mx-menu-btn-label { display: none; }
 .mx-menu-btn { min-width: 38px; padding: 0 8px; }
 
-/* 데이터 기준일 띠 — 예시 페이지에는 없지만 실제 「오늘의 핵심」 회전 기능이라 남긴다 */
+/* 데이터 기준일 띠 — 예시 페이지에는 없지만 실제 「오늘의 핵심」 회전 기능이라 남긴다(좁은 화면에서는 숨긴다) */
 body.mx-body .mx-header .hb-ticker { background: var(--mx-surface); border-top: 1px solid var(--mx-line); }
 body.mx-body .mx-header .hb-ticker-tag { background: var(--mx-teal-soft); color: var(--mx-teal); }
 body.mx-body .mx-header .hb-ticker-text { color: var(--mx-ink-2); }
 body.mx-body .mx-header .hb-ticker-nav button { color: var(--mx-ink-2); }
 body.mx-body .mx-header .hb-ticker-index { color: var(--mx-muted); }
+
+/* ================= 3열 아이콘 메뉴 바 (Step 7 — muse 모바일 화면) =================
+   넓은 화면의 주 메뉴(.mx-nav)가 숨는 1024px 미만에서 보인다.
+   muse 예시 모바일 화면(IMG_9747)과 같이 세 칸만: [법률검토] [안전환경교육 ▾] [업무관련 툴 ▾]
+   드롭다운 패널은 바의 안쪽 폭 전체를 쓴다(320px에서도 가로로 넘치지 않게). */
+.mx-iconbar { display: none; }
+@media (max-width: 1023px) {
+  .mx-iconbar {
+    display: block; position: sticky; top: 0;
+    z-index: calc(var(--hb-z-header) - 3);
+    background: var(--mx-surface);
+    border-bottom: 1px solid var(--mx-line);
+    box-shadow: 0 6px 14px -12px rgba(13, 33, 66, .5);
+  }
+  .mx-iconbar-in {
+    position: relative;
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: start; gap: 2px;
+    padding: 8px 20px 9px;
+  }
+  .mx-ic-item { display: contents; }
+  .mx-ic {
+    display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 7px;
+    min-width: 0; min-height: 64px; padding: 4px 2px 2px;
+    border: 0; border-radius: 14px; background: none;
+    font-family: inherit; font-size: 12.5px; font-weight: 700; letter-spacing: -.02em;
+    color: var(--mx-ink); text-align: center; text-decoration: none; cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .mx-ic:active { transform: scale(.985); }
+  .mx-ic-ico {
+    width: 42px; height: 42px; border-radius: 13px; flex: none;
+    display: grid; place-items: center;
+    transition: box-shadow .15s, background .15s;
+  }
+  .mx-ic-ico svg { width: 21px; height: 21px; }
+  .mx-ic-ico.navy { background: var(--mx-navy); color: #fff; }
+  .mx-ic-ico.mint { background: var(--mx-teal-soft); color: var(--mx-teal); }
+  .mx-ic-ico.blue { background: var(--mx-blue-soft); color: var(--mx-blue); }
+  .mx-ic-lbl { display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; }
+  .mx-ic-lbl .chev { width: 12px; height: 12px; flex: none; color: var(--mx-muted); transition: transform .18s; }
+  .mx-ic:hover .mx-ic-ico { box-shadow: 0 0 0 2px var(--mx-teal-soft); }
+  .mx-ic.is-active { color: var(--mx-teal); }
+  .mx-ic.is-active .mx-ic-ico { box-shadow: 0 0 0 2px var(--mx-teal); }
+
+  /* 드롭다운 — 바 안쪽 폭 전체, 화면 밖으로 나가지 않는다 */
+  .mx-iconbar .mx-sub {
+    left: 12px; right: 12px; top: calc(100% + 4px); width: auto;
+    max-height: min(78vh, 620px); max-height: min(78dvh, 620px);
+    overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+    padding: 10px; border-radius: 16px;
+  }
+  .mx-iconbar .mx-sub a { min-height: 48px; }
+  .mx-iconbar .mx-sub a.is-active { background: var(--mx-teal-soft); }
+  .mx-iconbar .mx-sub a.is-active b { color: var(--mx-teal); }
+  /* 관리자 설정에서 숨긴 탭(applySettings)은 메뉴에서도 감춘다 */
+  .mx-iconbar [data-hb-tab].is-off { display: none !important; }
+  .mx-ic-sub-t {
+    margin: 6px 10px 2px; font-size: 11px; font-weight: 800; letter-spacing: .06em;
+    color: var(--mx-muted);
+  }
+  .mx-ic-sub-t:first-child { margin-top: 2px; }
+
+  /* ≡ 메뉴 단추는 이 바가 대신한다(같은 항목을 두 곳에 두지 않는다) */
+  .mx-menu-btn { display: none; }
+}
 
 /* ================= 히어로 + 오늘의 브리핑 (한 덩어리) ================= */
 .mx-hero-wrap { padding-top: 22px; }
@@ -525,7 +592,7 @@ body[data-portal-view="workspace"] #contentCol,
 body[data-portal-view="workspace"] #portalTail,
 body[data-portal-view="workspace"] #mxInfoRow,
 body[data-portal-view="workspace"] #liveBar,
-body[data-portal-view="workspace"] #hbMtab { display: none !important; }
+body[data-portal-view="workspace"] #mxIconBar { display: none !important; }
 
 /* ================= 푸터 ================= */
 body.mx-body .hb-footer { background: transparent; border-top: 1px solid var(--mx-line); }
@@ -552,20 +619,40 @@ body.mx-body .hb-footer { background: transparent; border-top: 1px solid var(--m
 @media (max-width: 767px) {
   body.mx-body .mx-wrap { padding: 0 16px; }
   .mx-top { flex-wrap: nowrap; gap: 6px; padding: 8px 0; }
-  .mx-brand { gap: 8px; }
+  .mx-brand { flex: 1 1 auto; gap: 8px; }
   .mx-brand .hb-brand-mark { width: 30px; height: 30px; border-radius: 9px; }
-  .mx-brand .hb-brand-name { font-size: 15.5px; letter-spacing: -.03em; }
+  .mx-brand .hb-brand-name {
+    font-size: 15.5px; letter-spacing: -.03em;
+    display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
   .mx-brand .hb-brand-sub { display: none; }
   .mx-nav { display: none; }
-  .mx-actions { gap: 7px; flex-wrap: nowrap; }
+  .mx-actions { gap: 7px; flex-wrap: nowrap; flex: 0 0 auto; }
   .mx-asof { display: none; }
-  .mx-actions .mx-role { display: none; }   /* 로그인·등급은 ≡ 메뉴에 있다 */
-  .mx-viewtoggle button { padding: 6px 7px; min-height: 34px; font-size: 12px; }
+  .mx-actions .mx-role { display: none; }   /* 로그인·등급은 업무관련 툴 ▾ 안에 있다 */
   .mx-viewtoggle { padding: 2px; }
-  .mx-viewtoggle .lbl-full { display: none; }
-  .mx-viewtoggle .lbl-short { display: inline; }
+  .mx-viewtoggle button { padding: 6px 8px; min-height: 34px; font-size: 12px; }
+  /* IMG_9747처럼 「포털 | 작업공간 | 관리자」를 줄이지 않고 그대로 보여 준다 */
+  .mx-viewtoggle .lbl-short { display: none; }
+  /* ≡ 메뉴 단추와 「오늘의 핵심」 띠는 좁은 화면 상단에서 뺀다
+     (메뉴는 3열 아이콘 바로, 새 소식은 브리핑 머리에서 확인한다) */
+  .mx-menu-btn, #tickerBar { display: none; }
   .mx-brand { min-width: 0; }
   .mx-brand .hb-brand-text { min-width: 0; }
+
+  /* 플로팅 HSE AI — IMG_9747처럼 「● ✦ HSE AI」 딥틸 알약 버튼(동그라미만 두지 않는다) */
+  body.mx-body #hseAgentFab {
+    right: 14px; bottom: calc(14px + var(--hb-safe-bottom));
+    width: auto; height: auto; min-width: 0; min-height: 46px;
+    padding: 0 18px 0 13px; border-radius: 999px; gap: 8px;
+  }
+  body.mx-body #hseAgentFab .hb-ai-fab-txt { display: inline; font-size: 13.5px; letter-spacing: -.01em; }
+  body.mx-body #hseAgentFab::before {
+    content: ""; width: 11px; height: 11px; border-radius: 50%;
+    background: rgba(255, 255, 255, .55); flex: none;
+  }
+  body.mx-body #hseAgentFab svg { width: 17px; height: 17px; }
+  #scrollTopBtn, body.mx-body .hb-totop { bottom: calc(70px + var(--hb-safe-bottom)); }
   .mx-menu-btn { min-width: 38px; min-height: 38px; padding: 0 8px; }
 
   /* 히어로: 제목 + 통합 검색 + 숫자만 (예시 페이지와 같은 압축형) */
@@ -626,6 +713,9 @@ body.mx-body .hb-footer { background: transparent; border-top: 1px solid var(--m
   .mx-core-sec, .mx-tools-sec { display: none; }
   .mx-recent-row { padding: 13px 14px; gap: 10px; font-size: 14px; }
   .mx-ws { padding-top: 16px; }
+  /* 작업공간: 좁은 화면에서는 한 줄로 — 오른쪽 칸(내 계정·바로가기)이 100px로 눌려 글자가 잘리던 문제 */
+  .mx-ws-grid { grid-template-columns: minmax(0, 1fr); }
+  .mx-ws-side { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .mx-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .mx-stat { padding: 12px; }
   .mx-stat b { font-size: 20px; }
