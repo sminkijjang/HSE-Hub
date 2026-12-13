@@ -186,7 +186,7 @@
 </script>
 <link rel="stylesheet" href="css/tokens.css?v=20261212-s1">
 <link rel="stylesheet" href="css/base.css?v=20261212-s2">
-<link rel="stylesheet" href="css/components.css?v=20261213-s8">
+<link rel="stylesheet" href="css/components.css?v=20261213-s9">
 <link rel="stylesheet" href="css/tailwind-built.css?v=20261213-tw3">
 </head>
 
@@ -430,12 +430,19 @@
 
       <!-- 패널: 브리핑 -->
       <section id="panel-briefing" role="tabpanel" aria-label="법규·뉴스 브리핑">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3">
-          <div class="flex flex-wrap items-center gap-1.5" id="categoryPills"></div>
-          <div class="text-xs text-slate-500 font-medium shrink-0">
-            검색 결과 <span id="visibleCount" class="font-bold text-navy-900 mono">0</span>건
+        <div class="hb-filters print-hide">
+          <div id="sectionPills" class="hb-seg hb-seg-wrap" role="group" aria-label="브리핑 분류"></div>
+          <div class="hb-filter-row">
+            <div id="ddayChips" class="hb-chip-row" role="group" aria-label="시행 예정 필터"></div>
+            <button type="button" id="topicToggle" class="hb-chip hb-chip-btn hb-topic-toggle" aria-expanded="false" aria-controls="categoryPills" onclick="HU.toggleTopicFilter()">주제 필터</button>
+          </div>
+          <div id="categoryPills" class="hb-chip-row hb-topic-row" role="group" aria-label="주제 필터"></div>
+          <div class="hb-filter-meta">
+            <span id="briefingScope">—</span>
+            <span>검색 결과 <b id="visibleCount">0</b>건</span>
           </div>
         </div>
+        <p id="accidentHeader" class="hb-acc-head hidden"></p>
         <div id="pager-briefing-top" class="mb-3"></div>
         <div id="feedContainer" class="space-y-4"></div>
         <div id="pager-briefing-bottom" class="mt-4"></div>
@@ -731,6 +738,7 @@
       </button>
     </div>
     <div class="p-5 sm:p-6 space-y-4 max-h-[70vh] overflow-y-auto">
+      <div id="detailMetaRow" class="hidden flex flex-wrap gap-1.5 mb-3"></div>
       <div class="space-y-2 bg-slate-50 rounded-xl p-4 border border-slate-200/70 text-[13px]">
         <div id="detailSummaryRow" class="flex items-start gap-2">
           <span class="shrink-0 font-bold text-navy-900 bg-slate-200/80 px-2 py-0.5 rounded text-[11px] mt-0.5">핵심 요약</span>
@@ -954,7 +962,7 @@ const HU = (function () {
   let DATA = null;
   /* 실시간(api/live-news)으로 받아 온 새 항목 — 아카이브 DATA와 별도로 보관하고 화면에서만 합친다 */
   const LIVE = { briefings: [], accidents: [], fetchedAt: null, loading: false, error: null };
-  const state = { tab: 'briefing', cat: 'all', q: '', rq: '', set: null, calc: [], rMonth: 'all', rType: 'all', windowDays: 7,
+  const state = { tab: 'briefing', cat: 'all', section: 'all', topic: 'all', dday: 'off', q: '', rq: '', set: null, calc: [], rMonth: 'all', rType: 'all', windowDays: 7,
     page: { briefing: 1, recent: 1, lessons: 1 }, size: { briefing: null, recent: null, lessons: null }, settings: null };
   /* 최근 사고 사고유형 표준 분류 — 아카이브·실시간(live-news) 공통 체계 */
   const RECENT_TYPES = [
@@ -1160,6 +1168,8 @@ const HU = (function () {
     state.set = DATA.checklists[0] ? DATA.checklists[0].id : null;
     state.calc = load(LS_CALC, null) || seedCalc();
     state.windowDays = Number(load(LS_WIN, 7)) === 30 ? 30 : 7;
+    const defSec = (cfg().briefing || {}).defaultSection;
+    state.section = ['all', 'law', 'accident', 'news'].includes(defSec) ? defSec : 'all';
     renderMeta();
     renderKpi();
     renderCategories();
@@ -1290,27 +1300,109 @@ const HU = (function () {
     if (panel) setTimeout(() => panel.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
   }
 
-  /* ---------- categories ---------- */
-  function renderCategories() {
-    const counts = {};
-    const all = visibleBriefings();
-    all.forEach((b) => { counts[b.category] = (counts[b.category] || 0) + 1; });
-    const parts = [`<button onclick="HU.setCat('all')" data-cat="all" class="cat-btn px-3 py-1.5 rounded-full text-xs font-semibold bg-navy-800 text-white shadow-sm transition">전체 ${all.length}</button>`];
-    Object.keys(CAT).forEach((k) => {
-      if (!counts[k]) return;
-      parts.push(`<button onclick="HU.setCat('${k}')" data-cat="${k}" class="cat-btn px-3 py-1.5 rounded-full text-xs font-medium bg-white text-slate-600 border border-slate-200 ${CAT[k].pill} transition">${CAT[k].name} ${counts[k]}</button>`);
+  /* ---------- 브리핑 분류(taxonomyV3) ---------- */
+  const SECTIONS = [
+    { key: 'all', label: '전체' },
+    { key: 'law', label: '법령·고시<span class="hb-seg-x"> 개정</span>' },
+    { key: 'accident', label: '주요 사고' },
+    { key: 'news', label: 'HSE 뉴스' }
+  ];
+  const DOC_LABEL = {
+    법령개정: '법령개정', 고시개정: '고시개정', 입법예고: '입법예고', 행정예고: '행정예고',
+    국회계류: '국회계류', 규제개선추진: '규제개선', 사고발생: '사고발생', 사고후속: '사고후속',
+    해외규제: '해외규제', 일반뉴스: '일반뉴스'
+  };
+  /* 옛 데이터·실시간 API 처럼 section 이 없을 때 status 로 임시 파생(설계 §8-1) */
+  function sectionOf(b) {
+    if (b.section) return b.section;
+    const st = String(b.status || '');
+    if (/사고|판결|판례|조사|수사/.test(st)) return 'accident';
+    if (/시행|공포|고시|입법|개정|예고/.test(st)) return 'law';
+    return 'news';
+  }
+  function docTypeOf(b) {
+    if (b.docType) return b.docType;
+    const sec = sectionOf(b);
+    return sec === 'accident' ? '사고발생' : sec === 'law' ? '법령개정' : '일반뉴스';
+  }
+  function stageOf(b) { return b.stage || '해당없음'; }
+  function ddayOf(b) {
+    if (!b.effectiveFrom) return null;
+    const left = -daysFromToday(b.effectiveFrom);
+    if (left === null || !isFinite(left)) return null;
+    return { left, label: left >= 0 ? 'D-' + left : 'D+' + (-left), tone: left < 0 ? 'past' : (left <= 7 ? 'near' : 'far') };
+  }
+  function countBriefings(arr) {
+    const out = { all: arr.length, bySection: { all: arr.length, law: 0, accident: 0, news: 0 }, byTopic: {}, dday: { all: 0, d7: 0, d30: 0 } };
+    arr.forEach((b) => {
+      const sec = sectionOf(b);
+      out.bySection[sec] = (out.bySection[sec] || 0) + 1;
+      out.byTopic[b.category] = (out.byTopic[b.category] || 0) + 1;
+      const dd = ddayOf(b);
+      if (dd && dd.left >= 0) {
+        out.dday.all += 1;
+        if (dd.left <= 7) out.dday.d7 += 1;
+        if (dd.left <= 30) out.dday.d30 += 1;
+      }
     });
-    $('categoryPills').innerHTML = parts.join('');
-    paintCats();
+    return out;
+  }
+  function matchDday(b) {
+    if (state.dday === 'off') return true;
+    const dd = ddayOf(b);
+    if (!dd || dd.left < 0) return false;
+    if (state.dday === '7') return dd.left <= 7;
+    if (state.dday === '30') return dd.left <= 30;
+    return true;
   }
 
-  function paintCats() {
-    document.querySelectorAll('#categoryPills .cat-btn').forEach((b) => {
-      const on = b.dataset.cat === state.cat;
-      b.className = on
-        ? 'cat-btn px-3 py-1.5 rounded-full text-xs font-semibold bg-navy-800 text-white shadow-sm transition'
-        : `cat-btn px-3 py-1.5 rounded-full text-xs font-medium bg-white text-slate-600 border border-slate-200 ${CAT[b.dataset.cat] ? CAT[b.dataset.cat].pill : 'hover:border-amber-500 hover:text-amber-700'} transition`;
-    });
+  /* ---------- categories ---------- */
+  function renderCategories() {
+    if (!DATA) return;
+    const base = visibleBriefings().filter((b) => matches(b, state.q));
+    const cnt = countBriefings(base);
+    if ($('sectionPills')) {
+      $('sectionPills').innerHTML = SECTIONS.map((sec) => {
+        const n = sec.key === 'all' ? cnt.all : (cnt.bySection[sec.key] || 0);
+        const on = state.section === sec.key;
+        return `<button type="button" data-sec="${sec.key}" class="hb-seg-btn${on ? ' is-on' : ''}" aria-pressed="${on}" onclick="HU.setSection('${sec.key}')">${sec.label} <span class="hb-seg-n">${n}</span></button>`;
+      }).join('');
+    }
+    /* 시행 예정 — 분류 탭과 겹치는 교차 필터 */
+    const dueOn = state.dday !== 'off';
+    const sub = dueOn ? [
+      ['7', 'D-7 <b>' + cnt.dday.d7 + '</b>'],
+      ['30', 'D-30 <b>' + cnt.dday.d30 + '</b>'],
+      ['all', '전체 <b>' + cnt.dday.all + '</b>']
+    ].map(([k, label]) => `<button type="button" class="hb-chip hb-chip-btn${state.dday === k ? ' is-on' : ''}" aria-pressed="${state.dday === k}" onclick="HU.setDday('${k}')">${label}</button>`).join('') : '';
+    if ($('ddayChips')) {
+      $('ddayChips').innerHTML = `<button type="button" class="hb-chip hb-chip-btn hb-chip-dday${dueOn ? ' is-on' : ''}" aria-pressed="${dueOn}" aria-label="시행 예정 ${cnt.dday.all}건 필터" onclick="HU.setDday('${dueOn ? 'off' : '30'}')">시행 예정 <b>${cnt.dday.all}</b></button>` + sub;
+    }
+    /* 주제(기존 5분류) — 두 번째 줄 칩, 좁은 화면에서는 접힌다 */
+    if ($('categoryPills')) {
+      const topicOn = state.topic !== 'all';
+      const chips = Object.keys(CAT).map((k) => {
+        const n = cnt.byTopic[k] || 0;
+        if (!n && state.topic !== k) return '';
+        const on = state.topic === k;
+        return `<button type="button" class="hb-chip hb-chip-btn hb-topic-${k}${on ? ' is-on' : ''}" aria-pressed="${on}" onclick="HU.setTopic('${k}')">${CAT[k].name} <b>${n}</b></button>`;
+      }).join('');
+      $('categoryPills').innerHTML = `<button type="button" class="hb-chip hb-chip-btn${!topicOn ? ' is-on' : ''}" aria-pressed="${!topicOn}" onclick="HU.setTopic('all')">주제 전체</button>` + chips;
+      $('categoryPills').classList.toggle('is-open', !!state.topicOpen);
+      const tgl = $('topicToggle');
+      if (tgl) {
+        tgl.classList.toggle('is-on', topicOn);
+        tgl.setAttribute('aria-expanded', state.topicOpen ? 'true' : 'false');
+        tgl.textContent = topicOn ? '주제: ' + (CAT[state.topic] ? CAT[state.topic].name : state.topic) : '주제 필터';
+      }
+    }
+    const scope = $('briefingScope');
+    if (scope) {
+      const sec = SECTIONS.find((x) => x.key === state.section) || SECTIONS[0];
+      scope.innerHTML = state.section === 'all'
+        ? `전체 <b>${cnt.all}</b>건`
+        : `${sec.label} <b>${cnt.all}</b>건 · 전체 ${visibleBriefings().length}건`;
+    }
   }
 
   /* ---------- ticker ---------- */
@@ -1367,6 +1459,7 @@ const HU = (function () {
     tabs: { order: [], labels: {}, hidden: [] },
     ticker: { items: [] },
     content: { hiddenBriefings: [], pinnedBriefings: [], hiddenLessons: [], pinnedLessons: [] },
+    briefing: { taxonomyV3: true, windowDays: 7, defaultSection: 'all' },
     agent: {}
   };
   function cfg() {
@@ -1377,39 +1470,50 @@ const HU = (function () {
       tabs: Object.assign({}, DEFAULT_CFG.tabs, s.tabs || {}),
       ticker: Object.assign({}, DEFAULT_CFG.ticker, s.ticker || {}),
       content: Object.assign({}, DEFAULT_CFG.content, s.content || {}),
+      briefing: Object.assign({}, DEFAULT_CFG.briefing, s.briefing || {}),
       agent: Object.assign({}, DEFAULT_CFG.agent, s.agent || {})
     };
   }
+  const PAGE_SIZES = [5, 10, 20];
   function pageSizeFor(tab) {
     const own = state.size[tab];
     const def = Number(cfg().layout.pageSize) || 10;
-    if ([10, 20, 30].includes(own)) return own;
-    return [10, 20, 30].includes(def) ? def : 10;
+    if (PAGE_SIZES.includes(own)) return own;
+    return PAGE_SIZES.includes(def) ? def : 10;
   }
   function paginate(total, size, page) {
     const pages = Math.max(1, Math.ceil(total / size) || 1);
     const p = Math.min(Math.max(1, Number(page) || 1), pages);
     return { pages, page: p, start: (p - 1) * size, end: p * size };
   }
+  /* 공통 페이지네이션(5/10/20, 처음·이전·번호·다음·마지막) — 320px 에서도 넘치지 않게 2줄 허용 */
   function pagerHtml(tab, total, size, page) {
     const info = paginate(total, size, page);
     const nums = [];
     for (let i = 1; i <= info.pages; i++) {
-      if (i === 1 || i === info.pages || Math.abs(i - info.page) <= 2) nums.push(i);
+      if (i === 1 || i === info.pages || Math.abs(i - info.page) <= 1) nums.push(i);
       else if (nums[nums.length - 1] !== '…') nums.push('…');
     }
-    const base = 'min-w-[30px] h-8 px-2 rounded-lg text-[11.5px] font-semibold border transition';
-    const navBtn = (label, p, disabled, active) => `<button ${disabled ? 'disabled' : ''} onclick="HU.goPage('${tab}',${p})" class="${base} ${active ? 'bg-navy-800 text-white border-navy-800' : disabled ? 'bg-slate-50 text-slate-300 border-slate-200 cursor-not-allowed' : 'bg-white text-slate-600 border-slate-200 hover:border-amber-400 hover:text-amber-700'}">${label}</button>`;
-    const opts = [10, 20, 30].map((n) => `<option value="${n}" ${n === size ? 'selected' : ''}>${n}개씩</option>`).join('');
-    return `<div class="flex flex-wrap items-center justify-between gap-2 bg-white border border-slate-200 rounded-xl px-3 py-2">
-      <p class="text-[11px] text-slate-500">전체 <b class="text-navy-900 mono">${total}</b>건 · <b class="text-navy-900 mono">${info.page}</b>/${info.pages}페이지</p>
-      <div class="flex flex-wrap items-center gap-2">
-        <select aria-label="페이지당 항목 수" onchange="HU.setPageSize('${tab}',this.value)" class="text-[11px] font-semibold bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-slate-600 focus:outline-none focus:border-amber-400">${opts}</select>
-        <div class="flex items-center gap-1">
-          ${navBtn('이전', info.page - 1, info.page <= 1, false)}
-          ${nums.map((n) => n === '…' ? '<span class="px-1 text-slate-400 text-[11px]">…</span>' : navBtn(String(n), n, false, n === info.page)).join('')}
-          ${navBtn('다음', info.page + 1, info.page >= info.pages, false)}
-        </div>
+    const from = total ? info.start + 1 : 0;
+    const to = Math.min(info.end, total);
+    const navBtn = (label, p, opts) => {
+      const o = opts || {};
+      const cls = 'hb-page-btn' + (o.active ? ' is-on' : '') + (o.disabled ? ' is-off' : '');
+      return `<button type="button" class="${cls}" ${o.disabled ? 'disabled' : ''} ${o.active ? 'aria-current="page"' : ''} ${o.label ? `aria-label="${o.label}"` : ''} onclick="HU.goPage('${tab}',${p})">${label}</button>`;
+    };
+    const opts = PAGE_SIZES.map((n) => `<option value="${n}" ${n === size ? 'selected' : ''}>${n}개씩</option>`).join('');
+    return `<div class="hb-pager">
+      <p class="hb-pager-info">전체 <b>${total}</b>건 · <b>${from}–${to}</b> / ${info.pages}페이지</p>
+      <div class="hb-pager-right">
+        <label class="hb-sr" for="pgsz-${tab}">페이지당 항목 수</label>
+        <select id="pgsz-${tab}" class="hb-page-size" onchange="HU.setPageSize('${tab}',this.value)">${opts}</select>
+        <nav class="hb-pager-nav" aria-label="페이지 이동">
+          ${navBtn('«', 1, { disabled: info.page <= 1, label: '처음 페이지' })}
+          ${navBtn('‹', info.page - 1, { disabled: info.page <= 1, label: '이전 페이지' })}
+          ${nums.map((n) => n === '…' ? '<span class="hb-page-ellipsis" aria-hidden="true">…</span>' : navBtn(String(n), n, { active: n === info.page, label: n + '페이지' })).join('')}
+          ${navBtn('›', info.page + 1, { disabled: info.page >= info.pages, label: '다음 페이지' })}
+          ${navBtn('»', info.pages, { disabled: info.page >= info.pages, label: '마지막 페이지' })}
+        </nav>
       </div>
     </div>`;
   }
@@ -1433,7 +1537,7 @@ const HU = (function () {
   }
   function setPageSize(tab, n) {
     const v = Number(n);
-    if (![10, 20, 30].includes(v)) return;
+    if (!PAGE_SIZES.includes(v)) return;
     if (tab === 'board' && window.HB && HB.setPageSize) { HB.setPageSize(v); scrollToPanel(tab); return; }
     state.size[tab] = v;
     if (tab === 'briefing') { state.page.briefing = 1; renderFeed(); }
@@ -1543,78 +1647,192 @@ const HU = (function () {
   /* ---------- feed ---------- */
   function matches(b, q) {
     if (!q) return true;
-    const hay = [b.title, b.summary, b.core, b.target, b.action, (b.tags || []).join(' '), b.status, (b.source || {}).label]
+    const hay = [b.title, b.summary, b.core, b.target, b.action, (b.tags || []).join(' '), b.status,
+      b.docType, b.stage, b.section, (b.source || {}).label]
       .join(' ').toLowerCase();
     return hay.indexOf(q) > -1;
   }
 
+  /* ---------- 브리핑 카드 ---------- */
+  function briefBadges(b) {
+    const sec = sectionOf(b);
+    const tone = sec === 'law' ? 'hb-badge-law' : sec === 'accident' ? 'hb-badge-accident' : 'hb-badge-news';
+    const out = [`<span class="hb-badge ${tone}">${esc((CAT[b.category] || {}).name || b.category || '')}</span>`];
+    const dt = docTypeOf(b);
+    if (dt) out.push(`<span class="hb-badge hb-badge-doc">${esc(DOC_LABEL[dt] || dt)}</span>`);
+    const stg = stageOf(b);
+    if (stg && stg !== '해당없음') out.push(`<span class="hb-badge hb-badge-stage">${esc(stg)}</span>`);
+    const dd = ddayOf(b);
+    if (dd) out.push(`<span class="hb-dday hb-dday-${dd.tone}" title="시행·적용일 ${esc(b.effectiveFrom)}${b.effectivePrecision === 'year' ? ' (연 단위)' : ''}">${dd.label}</span>`);
+    if (b.effectiveBasis === '개정안·잠정합의') out.push('<span class="hb-badge hb-badge-doc" title="확정 전 개정안·잠정합의">(안)</span>');
+    if (b.needsReview) out.push('<span class="hb-badge hb-badge-review">검토 필요</span>');
+    if (b.isLive) out.push('<span class="hb-badge hb-badge-live">🔴 실시간</span>');
+    if (typeof b.top === 'number' && b.top <= 5) out.push('<span class="hb-badge hb-badge-core">핵심</span>');
+    return out.join('');
+  }
+
+  function briefCardHtml(b, isNew) {
+    const srcUrl = b.url || (b.source && b.source.url) || '';
+    const rows = [];
+    if (b.summary) rows.push(['핵심 요약', b.summary, 'summary']);
+    if (b.target) rows.push(['적용 대상', b.target, 'target']);
+    if (b.action) rows.push(['실무 조치', b.action, 'action']);
+    const tags = (b.tags || []).map((t) => `<span class="hb-tag">#${esc(t)}</span>`).join('');
+    const dd = ddayOf(b);
+    const dueLine = b.effectiveFrom
+      ? `<span class="hb-bcard-due">시행·적용 ${esc(b.effectivePrecision === 'year' ? b.effectiveFrom.slice(0, 4) + '년' : fmtDate(b.effectiveFrom))}</span>`
+      : '';
+    const rel = b.accidentId || b.accidentGroupId;
+    const relBtn = rel
+      ? `<button type="button" class="hb-link-btn" onclick="HU.openSection('accident')">관련 사고 보기 →</button>`
+      : '';
+    const title = b.isLive && srcUrl
+      ? `<a class="hb-bcard-link" href="${esc(srcUrl)}" target="_blank" rel="noopener noreferrer">${esc(b.title)}</a>`
+      : `<a class="hb-bcard-link" href="#" onclick="event.preventDefault();HU.openDetail('${esc(b.id)}')">${esc(b.title)}</a>`;
+    const action = b.isLive && srcUrl
+      ? `<a class="hb-link-btn" href="${esc(srcUrl)}" target="_blank" rel="noopener noreferrer">원문 기사 · ${esc((b.source || {}).label || '')} ↗</a>`
+      : `<button type="button" class="hb-link-btn" onclick="HU.openDetail('${esc(b.id)}')">상세 보기 →</button>`;
+    return `<article class="hb-bcard${b.isLive ? ' is-live' : ''}">
+      <div class="hb-bcard-head">
+        <div class="hb-bcard-badges">${briefBadges(b)}${isNew ? '<span class="hb-badge hb-badge-new">NEW</span>' : ''}</div>
+        <span class="hb-bcard-date">${esc(fmtDate(b.date))}</span>
+      </div>
+      <h3 class="hb-bcard-title">${title}</h3>
+      ${rows.length ? `<div class="hb-rows">${rows.map((r) => `<div class="hb-row hb-row-${r[2]}"><span class="hb-row-k">${r[0]}</span><p class="hb-row-v">${esc(r[1])}</p></div>`).join('')}</div>` : ''}
+      <div class="hb-bcard-foot">
+        <div class="hb-bcard-tags">${tags}</div>
+        <div class="hb-bcard-act">
+          ${dueLine}
+          ${relBtn}
+          ${action}
+        </div>
+      </div>
+    </article>`;
+  }
+
+  /* ---------- 주요 사고 카드(사건 23장, 설계 §5) ---------- */
+  function accidentGroups() {
+    const ras = (DATA.recentAccidents || []).slice();
+    const groups = new Map();
+    ras.forEach((r) => {
+      const key = 'ra:' + (r.accidentGroupId || r.id);
+      if (!groups.has(key)) groups.set(key, { key, ra: r, briefs: [] });
+    });
+    const briefs = visibleBriefings().filter((b) => sectionOf(b) === 'accident' || docTypeOf(b) === '사고후속');
+    briefs.forEach((b) => {
+      let key = b.accidentId ? 'ra:' + b.accidentId : '';
+      if (key && groups.has(key)) { groups.get(key).briefs.push(b); return; }
+      if (b.accidentGroupId) {
+        key = 'ra:' + b.accidentGroupId;
+        if (!groups.has(key)) groups.set(key, { key, ra: null, groupId: b.accidentGroupId, briefs: [] });
+        groups.get(key).briefs.push(b);
+      }
+    });
+    const cards = [];
+    groups.forEach((g) => {
+      if (g.ra) {
+        if (g.ra.isMajor || g.briefs.length) cards.push(g);
+      } else if (g.briefs.length) {
+        cards.push(g);   /* 사고 원천이 없고 후속 브리핑만 있는 사건(그룹 카드) */
+      }
+    });
+    const dateOf = (g) => String((g.ra && g.ra.date) || (g.briefs[0] || {}).date || '');
+    cards.sort((a, b) => dateOf(b).localeCompare(dateOf(a)));
+    return cards;
+  }
+
+  function accidentCardHtml(g) {
+    const r = g.ra;
+    const latest = g.briefs.slice().sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    const reported = latest.filter((b) => docTypeOf(b) === '사고발생');
+    const follow = latest.filter((b) => docTypeOf(b) !== '사고발생');
+    const title = r ? r.title : (latest[0] || {}).title || '사고';
+    const date = (r && r.date) || (latest[0] || {}).date || '';
+    const promoted = !!r && !r.isMajor && g.briefs.length > 0;
+    const badges = [
+      `<span class="hb-badge hb-badge-accident">${esc((r && r.industry) || '사고')}</span>`,
+      `<span class="hb-badge hb-badge-doc">${esc((r && r.type) || '사고')}</span>`
+    ];
+    if (r && r.isMajor) badges.push('<span class="hb-badge hb-badge-danger">주요 이슈</span>');
+    if (promoted) badges.push('<span class="hb-badge hb-badge-warn">후속 있음</span>');
+    const listHtml = (arr, kind) => arr.length ? `<div class="hb-acard-list">
+        <p class="hb-acard-list-k">${kind} <b>${arr.length}</b></p>
+        ${arr.slice(0, 3).map((b) => `<button type="button" class="hb-acard-item" onclick="HU.openDetail('${esc(b.id)}')">
+          <span class="hb-acard-item-date">${esc(fmtDate(b.date))}</span>
+          <span class="hb-acard-item-title">${esc(b.title)}</span>
+        </button>`).join('')}
+        ${arr.length > 3 ? `<p class="hb-acard-more">외 ${arr.length - 3}건</p>` : ''}
+      </div>` : '';
+    return `<article class="hb-bcard hb-acard">
+      <div class="hb-bcard-head">
+        <div class="hb-bcard-badges">${badges.join('')}</div>
+        <span class="hb-bcard-date">${esc(fmtDate(date))}</span>
+      </div>
+      <h3 class="hb-bcard-title">${esc(title)}</h3>
+      <p class="hb-acard-meta">${[r && r.location, r && r.casualties].filter(Boolean).map((x) => esc(x)).join(' · ') || '발생 장소·인명피해 확인 필요'}</p>
+      ${r && r.summary ? `<p class="hb-acard-sum">${esc(r.summary)}</p>` : ''}
+      ${r && r.cause ? `<div class="hb-row hb-row-summary"><span class="hb-row-k">원인 요약</span><p class="hb-row-v">${esc(r.cause)}</p></div>` : ''}
+      ${r && r.prevention ? `<div class="hb-row hb-row-action"><span class="hb-row-k">예방 포인트</span><p class="hb-row-v">${esc(r.prevention)}</p></div>` : ''}
+      ${listHtml(reported, '보도')}
+      ${listHtml(follow, '후속')}
+      ${r && r.sourceUrl ? `<div class="hb-bcard-foot"><div class="hb-bcard-tags"></div><div class="hb-bcard-act"><a class="hb-link-btn" href="${esc(r.sourceUrl)}" target="_blank" rel="noopener noreferrer">원문 출처 · ${esc(r.sourceName || '출처')} ↗</a></div></div>` : ''}
+    </article>`;
+  }
+
   function renderFeed() {
     if (!DATA) return;
+    renderCategories();
     const all = visibleBriefings();
-    const list = all.filter((b) => (state.cat === 'all' || b.category === state.cat) && matches(b, state.q));
-    $('visibleCount').textContent = list.length;
+    const base = all.filter((b) => (state.section === 'all' || sectionOf(b) === state.section)
+      && (state.topic === 'all' || b.category === state.topic)
+      && matchDday(b) && matches(b, state.q));
+    const asOf = new Date(DATA.meta.dataAsOf || Date.now());
+    const isNew = (b) => !b.isLive && !isNaN(asOf) && (asOf - new Date(b.date)) / 86400000 <= 2;
 
-    const size = pageSizeFor('briefing');
-    const info = paginate(list.length, size, state.page.briefing);
-    state.page.briefing = info.page;
-    paintPager('briefing', list.length, size, info.page);
-
-    if (!list.length) {
-      $('feedContainer').innerHTML = `<div class="bg-white border border-slate-200 rounded-xl p-8 text-center text-sm text-slate-500">
-        조건에 맞는 브리핑이 없습니다. <button onclick="HU.resetFilters()" class="text-navy-900 font-semibold underline underline-offset-2">필터 초기화</button></div>`;
+    /* 주요 사고: 브리핑 행이 아니라 사건 카드로 보여 준다 */
+    const accHead = $('accidentHeader');
+    if (state.section === 'accident') {
+      const groups = accidentGroups().filter((g) => {
+        const q = state.q;
+        const hit = !q || [g.ra && g.ra.title, g.ra && g.ra.location, g.ra && g.ra.type, g.ra && g.ra.casualties]
+          .concat(g.briefs.map((b) => b.title)).filter(Boolean).join(' ').toLowerCase().indexOf(q) > -1;
+        return hit;   /* 사고 카드에는 시행일이 없어 시행 예정 필터를 적용하지 않는다 */
+      });
+      const followCount = groups.reduce((n, g) => n + g.briefs.length, 0);
+      const sizeA = pageSizeFor('briefing');
+      const infoA = paginate(groups.length, sizeA, state.page.briefing);
+      state.page.briefing = infoA.page;
+      $('visibleCount').textContent = groups.length;
+      paintPager('briefing', groups.length, sizeA, infoA.page);
+      if (accHead) {
+        accHead.classList.remove('hidden');
+        accHead.textContent = `사고 ${groups.length}건 · 브리핑 후속 ${followCount}건 포함 — 사고 발생은 사고 DB, 수사·판결·조사 결과는 브리핑 후속으로 표시합니다.`;
+      }
+      $('feedContainer').innerHTML = groups.length
+        ? groups.slice(infoA.start, infoA.end).map(accidentCardHtml).join('')
+        : `<div class="hb-state"><p class="hb-state-title">조건에 맞는 사고가 없습니다</p><button type="button" class="hb-link-btn" onclick="HU.resetFilters()">필터 초기화</button></div>`;
       return;
     }
+    if (accHead) accHead.classList.add('hidden');
 
-    const asOf = new Date(DATA.meta.dataAsOf || Date.now());
-    $('feedContainer').innerHTML = list.slice(info.start, info.end).map((b) => {
-      const c = CAT[b.category] || { name: b.category, badge: 'bg-slate-100 text-slate-700 border-slate-200' };
-      const isNew = !b.isLive && !isNaN(asOf) && (asOf - new Date(b.date)) / 86400000 <= 2;
-      const srcUrl = b.url || (b.source && b.source.url) || '';
-      const liveBadge = b.isLive ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-600 text-white">🔴 실시간</span>' : '';
-      const rows = [];
-      if (b.summary) rows.push(['핵심 요약', b.summary, 'text-navy-900 bg-slate-200/80', 'text-slate-700']);
-      if (b.target) rows.push(['적용 대상', b.target, 'text-emerald-800 bg-emerald-100/80', 'text-slate-700']);
-      if (b.action) rows.push(['실무 조치', b.action, 'text-orange-800 bg-orange-100/80', 'text-slate-800 font-medium']);
-      const infoBox = rows.length ? `<div class="mt-3 space-y-2 bg-slate-50/90 rounded-xl p-3.5 border border-slate-200/70 text-[12px] sm:text-[13px]">
-          ${rows.map((r) => `<div class="flex items-start gap-2">
-            <span class="shrink-0 font-bold ${r[2]} px-2 py-0.5 rounded text-[11px] mt-0.5">${r[0]}</span>
-            <p class="${r[3]} leading-relaxed">${esc(r[1])}</p>
-          </div>`).join('')}
-        </div>` : '';
-      return `<article class="bg-white rounded-2xl border ${b.isLive ? 'border-rose-200' : 'border-slate-200'} shadow-sm hover:shadow-md hover:border-slate-300 transition p-4 sm:p-5">
-        <div class="flex items-start justify-between gap-3 flex-wrap">
-          <div class="flex items-center gap-1.5 flex-wrap">
-            <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${c.badge}">${esc(c.name)}</span>
-            <span class="px-2 py-0.5 rounded-full text-[11px] font-medium bg-slate-100 text-slate-600">${esc(b.status || '')}</span>
-            ${liveBadge}
-            ${isNew ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-orange-500 text-white">NEW</span>' : ''}
-            ${typeof b.top === 'number' && b.top <= 5 ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-navy-900 text-amber-300">핵심</span>' : ''}
-          </div>
-          <span class="text-[11px] text-slate-400 mono">${esc(fmtDate(b.date))}</span>
+    $('visibleCount').textContent = base.length;
+    const size = pageSizeFor('briefing');
+    const info = paginate(base.length, size, state.page.briefing);
+    state.page.briefing = info.page;
+    paintPager('briefing', base.length, size, info.page);
+
+    if (!base.length) {
+      $('feedContainer').innerHTML = `<div class="hb-state">
+        <p class="hb-state-title">이 조건에 맞는 브리핑이 없습니다</p>
+        <p>${state.dday !== 'off' ? '시행일이 잡힌 항목만 보고 있습니다. 기간을 넓히거나 필터를 초기화해 보세요.' : '검색어나 필터를 바꿔 보세요.'}</p>
+        <div class="hb-state-actions">
+          ${state.dday === '7' ? '<button type="button" class="hb-btn hb-btn-ghost hb-btn-sm" data-d30 onclick="HU.setDday(&#39;30&#39;)">D-30으로 넓히기</button>' : ''}
+          <button type="button" class="hb-btn hb-btn-ghost hb-btn-sm" onclick="HU.resetFilters()">필터 초기화</button>
         </div>
-
-        ${b.isLive && srcUrl
-          ? `<a href="${esc(srcUrl)}" target="_blank" rel="noopener noreferrer" class="block mt-2.5 text-base sm:text-lg font-bold text-navy-900 hover:text-orange-600 transition leading-snug">${esc(b.title)}</a>`
-          : `<h3 onclick="HU.openDetail('${esc(b.id)}')" class="mt-2.5 text-base sm:text-lg font-bold text-navy-900 hover:text-orange-600 transition cursor-pointer leading-snug">${esc(b.title)}</h3>`}
-
-        ${infoBox}
-
-        <div class="flex flex-wrap items-center justify-between gap-3 mt-3.5 pt-3 border-t border-slate-100">
-          <div class="flex flex-wrap gap-1.5">
-            ${(b.tags || []).map((t) => `<span class="text-[11px] text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md">#${esc(t)}</span>`).join('')}
-          </div>
-          ${b.isLive
-            ? `<a href="${esc(srcUrl)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 text-xs font-bold text-rose-600 hover:text-rose-700 transition shrink-0">
-            원문 기사 · ${esc((b.source || {}).label || '')}
-            <svg viewBox="0 0 24 24" fill="none" class="w-3.5 h-3.5" aria-hidden="true"><path d="M14 5h5v5M19 5l-8 8M11 5H6a1 1 0 00-1 1v12a1 1 0 001 1h12a1 1 0 001-1v-5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          </a>`
-            : `<button onclick="HU.openDetail('${esc(b.id)}')" class="inline-flex items-center gap-1 text-xs font-bold text-navy-900 hover:text-orange-600 transition shrink-0">
-            상세 보기
-            <svg viewBox="0 0 24 24" fill="none" class="w-3.5 h-3.5" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          </button>`}
-        </div>
-      </article>`;
-    }).join('');
+      </div>`;
+      return;
+    }
+    $('feedContainer').innerHTML = base.slice(info.start, info.end).map((b) => briefCardHtml(b, isNew(b))).join('');
   }
 
   /* ---------- recent accidents ---------- */
@@ -2043,7 +2261,18 @@ const HU = (function () {
     rowToggle('detailActionRow', b.action);
     const bodyWrap = $('detailBodyWrap');
     if (bodyWrap) bodyWrap.classList.toggle('hidden', !b.core);
-    $('detailTags').innerHTML = (b.tags || []).map((t) => `<span class="text-xs font-medium text-slate-600 bg-slate-100 px-2.5 py-1 rounded-lg">#${esc(t)}</span>`).join('');
+    const meta = $('detailMetaRow');
+    if (meta) {
+      const chips = [];
+      const dd = ddayOf(b);
+      if (b.effectiveFrom) chips.push(`<span class="hb-badge hb-badge-stage">시행·적용 ${esc(b.effectivePrecision === 'year' ? b.effectiveFrom.slice(0, 4) + '년' : fmtDate(b.effectiveFrom))}${dd ? ' ' + dd.label : ''}</span>`);
+      if (stageOf(b) !== '해당없음') chips.push(`<span class="hb-badge hb-badge-doc">단계 ${esc(stageOf(b))}</span>`);
+      if (b.needsReview) chips.push('<span class="hb-badge hb-badge-review">검토 필요 — 분류 확인 중</span>');
+      if (b.accidentId || b.accidentGroupId) chips.push('<span class="hb-badge hb-badge-accident">관련 사고 연결</span>');
+      meta.innerHTML = chips.join('');
+      meta.classList.toggle('hidden', !chips.length);
+    }
+    $('detailTags').innerHTML = (b.tags || []).map((t) => `<span class="text-xs font-medium text-slate-600 bg-slate-100 px-2.5 py-1 rounded-lg">#${t}</span>`).join('');
     $('detailSourceLink').innerHTML = b.source && b.source.url
       ? `<a href="${esc(b.source.url)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 text-xs font-semibold text-navy-900 hover:text-orange-600 underline underline-offset-2 break-all">원문 출처: ${esc(b.source.label)}</a>`
       : '';
@@ -2139,12 +2368,32 @@ const HU = (function () {
   }
   function resetFilters() {
     clearSearch();
-    state.cat = 'all';
+    state.cat = 'all'; state.section = 'all'; state.topic = 'all'; state.dday = 'off'; state.topicOpen = false;
     state.page.briefing = 1;
-    paintCats();
     renderFeed();
   }
-  function setCat(cat) { state.cat = cat; state.page.briefing = 1; paintCats(); renderFeed(); }
+  function setSection(sec) {
+    state.section = ['all', 'law', 'accident', 'news'].includes(sec) ? sec : 'all';
+    state.page.briefing = 1;
+    renderFeed();
+  }
+  function setTopic(t) {
+    state.topic = t === 'all' ? 'all' : (CAT[t] ? t : 'all');
+    if (state.topic !== 'all') state.topicOpen = true;
+    state.page.briefing = 1;
+    renderFeed();
+  }
+  function setDday(v) {
+    state.dday = ['off', '7', '30', 'all'].includes(v) ? v : 'off';
+    state.page.briefing = 1;
+    renderFeed();
+  }
+  function toggleTopicFilter() {
+    state.topicOpen = !state.topicOpen;
+    renderCategories();
+  }
+  /* 옛 호출부 호환 — 5분류 주제 필터 */
+  function setCat(cat) { setTopic(cat); }
   function setRecentType(t) { state.rType = t; state.page.recent = 1; renderRecent(); }
   function setRecentMonth(m) { state.rMonth = m; state.page.recent = 1; renderRecent(); }
   function onRecentSearch(v) {
@@ -2172,6 +2421,7 @@ const HU = (function () {
   return {
     boot, go, jump, jumpDday, setCat, onSearch, clearSearch, resetFilters,
     heroSearch, openSection, setWindow,
+    setSection, setTopic, setDday, toggleTopicFilter,
     setRecentType, setRecentMonth, resetRecentFilters, onRecentSearch, clearRecentSearch,
     refreshLive: () => fetchLive(true), scrollTop, updateScrollTop,
     goPage, setPageSize, pagerHtml, applySettings,
