@@ -3408,7 +3408,7 @@ const HU = (function () {
       ul.innerHTML = list.length ? list.map((d) => {
         const dd = ddayLabel(d.date);
         return `<li><button type="button" class="mx-ws-row" data-dday-id="${esc(String(d.id || d.date))}">`
-          + `<b>${esc(fmtDate(String(d.date).slice(0, 10)))}</b>`
+          + `<b>${esc(String(d.date).slice(5, 10).replace('-', '.'))}</b>`
           + `<span class="t">${esc(d.title)}</span>`
           + `<span class="dd">${esc(dd.label)}</span>`
           + `<svg class="go" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>`

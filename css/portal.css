@@ -917,3 +917,28 @@ body.mx-body .hb-footer { background: transparent; border-top: 1px solid var(--m
   .mx-uni-act { min-height: 48px; padding: 9px 10px; }
   .mx-uni-act .tx b { font-size: 12px; }
 }
+
+/* ============================================================
+   3단계 — 작업공간(워크스페이스) 좁은 화면 정리
+   portal.css 는 unified.css 뒤에 실리므로 작업공간 규칙은 여기서 마무리한다.
+   ============================================================ */
+.mx-ws { padding-bottom: calc(var(--uh-fab-space, 78px) + 24px); }
+.mx-ws-grid { gap: 14px; }
+.mx-ws-card { border: 1px solid var(--uh-line, #DCE5EF); border-radius: var(--uh-radius, 14px); }
+.mx-ws-head h2 { letter-spacing: -.03em; }
+.mx-stat { border: 1px solid var(--uh-line, #DCE5EF); border-radius: var(--uh-radius, 14px); }
+.mx-stat-btn { padding: 14px 16px; }
+/* 사이드 카드: 430px 이하 한 줄 — '안전보건교육 LMS' 같은 이름이 잘리지 않게 */
+@media (max-width: 430px) {
+  .mx-ws-side { grid-template-columns: minmax(0, 1fr); }
+  .mx-ws-grid { gap: 12px; }
+}
+@media (max-width: 359px) {
+  .mx-ws-row b { font-size: 11px; }
+  .mx-ws-row .t { font-size: 12px; }
+  .mx-ws-card { padding: 16px; }
+}
+/* 작업공간 행·카드가 눌리는 요소임을 보이게 */
+.mx-ws-list li { padding: 0; background: transparent; }
+.mx-ws-list li + li { border-top: 1px solid var(--uh-line-2, #EDF2F8); }
+.mx-ws-row { border-radius: 11px; }
