@@ -13,7 +13,7 @@
   var LS_OLD = 'hsehub.edu.v1';
   var BASE = 'data/edu/';
   /* 현장 사진이 교체될 때 브라우저 캐시가 옛 사진을 보여 주지 않도록 버전 쿼리를 붙인다. */
-  var ASSET_V = '20261213-r7';
+  var ASSET_V = '20261213-r8';
   function assetUrl(u) {
     u = String(u == null ? '' : u);
     if (!u || !/^assets\//.test(u)) return u;
@@ -269,7 +269,7 @@
   }
   function loadCommon() {
     if (state.common) return Promise.resolve(state.common);
-    return fetchJson(BASE + 'common.json').then(function (j) { state.common = j.courses; return state.common; });
+    return fetchJson(BASE + 'common.json?v=' + ASSET_V).then(function (j) { state.common = j.courses; return state.common; });
   }
   function loadCourseBody(c) {
     return fetchJson(c.file).then(function (j) {
