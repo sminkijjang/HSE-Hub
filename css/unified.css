@@ -551,3 +551,49 @@ body.uh-workspace .mx-ws { padding-bottom: calc(28px + var(--uh-safe-b)); }
 @media (max-width: 379px) {
   .uh-icon-btn[data-uh-search] { display: none; }
 }
+
+/* ============================================================
+   9. 2단계 마무리 — 좁은 화면 세부 정리
+   ============================================================ */
+
+/* 모바일 축 시트: 제목과 부제 사이를 6px 띄워 붙어 보이지 않게 */
+.uh-axis-sheet .uh-sheet-grid b { display: block; line-height: 1.3; }
+.uh-axis-sheet .uh-sheet-grid small { display: block; margin-top: 6px; line-height: 1.45; }
+.uh-panel b { line-height: 1.3; }
+.uh-panel small { margin-top: 5px; line-height: 1.45; }
+
+/* 작업공간 '바로가기' 카드 — 좁은 화면에서 긴 이름이 카드 밖으로 나가던 문제 */
+.mx-ws-card .mx-ws-list a { overflow-wrap: anywhere; word-break: keep-all; }
+@media (max-width: 359px) {
+  .mx-ws-side { grid-template-columns: 1fr; }
+  .mx-ws-list li { gap: 6px; }
+  .mx-ws-row b { font-size: 11px; }
+  .mx-ws-row .t { font-size: 12px; }
+}
+
+/* 공통 카드·버튼·배지 두께를 한 값으로 (페이지별 미세 차이 정리) */
+.hb-btn, .hb-chip, .hb-input, .hb-select, .hb-card, .card {
+  border-radius: var(--uh-radius);
+}
+.hb-btn { min-height: 40px; font-weight: 800; }
+.hb-chip { min-height: 32px; }
+@media (max-width: 767px) {
+  .hb-btn { min-height: 42px; }
+  .hb-chip { min-height: 34px; }
+}
+
+/* 하위 페이지 본문 첫 카드가 헤더·히어로와 붙지 않게 */
+.uh-page > section:first-of-type, .uh-page > .uh-hero:first-child { margin-top: 4px; }
+.uh-hero + section, .uh-hero + div { margin-top: 4px; }
+
+/* 작업공간 사이드 카드: 430px 이하에서는 한 줄로(내 계정·바로가기 이름이 잘리지 않게) */
+@media (max-width: 430px) {
+  .mx-ws-side { grid-template-columns: minmax(0, 1fr); }
+  .mx-ws-grid { gap: 12px; }
+}
+
+/* 열린 축(시트)과 '지금 화면' 축을 서로 다르게 보이게 */
+.uh-axis[aria-expanded="true"] { background: #F1FAF8; color: var(--uh-teal-dark); box-shadow: inset 0 0 0 1px #B9E2D9; }
+.uh-axis.is-active { background: var(--uh-teal-soft); color: var(--uh-teal-dark); box-shadow: none; }
+.uh-link[aria-expanded="true"] { background: #F1FAF8; color: var(--uh-teal-dark); box-shadow: inset 0 0 0 1px #C7E7E0; }
+.uh-link.is-active { background: var(--uh-teal-soft); color: var(--uh-teal-dark); }

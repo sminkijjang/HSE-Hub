@@ -522,7 +522,11 @@
     if (!FB.el) return;
     ensureFloatBack();
     var panel = panelEl();
-    var show = FB.on || !!panel;
+    /* 하위 페이지: 화면 맨 위(히어로)에서는 '뒤로'를 띄우지 않는다.
+       스크롤을 내려 헤더가 사라진 뒤에만 보여 첫 화면의 큰 카드·버튼을 가리지 않게. */
+    var sub = !!document.body.getAttribute('data-hb-page');
+    var topZone = sub && window.scrollY < 160;
+    var show = (FB.on && !topZone) || !!panel;
     if (show && modalCoversButton()) show = false;
     FB.el.hidden = !show;
     FB.el.style.top = '';

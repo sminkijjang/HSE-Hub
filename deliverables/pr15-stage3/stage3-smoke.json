@@ -1,0 +1,204 @@
+{
+ "errors": [
+  {
+   "w": 1440,
+   "e": "error: Failed to load resource: the server responded with a status of 404 (File not found)"
+  },
+  {
+   "w": 390,
+   "e": "error: Failed to load resource: the server responded with a status of 404 (File not found)"
+  }
+ ],
+ "checks": [
+  {
+   "name": "1440px 4대 축 메뉴 노출",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "1440px 축 이름",
+   "ok": true,
+   "detail": [
+    "오늘의 HSE",
+    "법령·물질",
+    "현장 실무",
+    "커뮤니티·관리"
+   ]
+  },
+  {
+   "name": "PC 법령·물질 드롭다운 열림",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "1440px 가로 넘침 0",
+   "ok": true,
+   "detail": 0
+  },
+  {
+   "name": "390px 4대 축 메뉴 노출",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "390px 축 이름",
+   "ok": true,
+   "detail": [
+    "오늘의 HSE",
+    "법령·물질",
+    "현장 실무",
+    "커뮤니티·관리"
+   ]
+  },
+  {
+   "name": "모바일 법령·물질 시트 열림",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "390px 가로 넘침 0",
+   "ok": true,
+   "detail": 0
+  },
+  {
+   "name": "index.html 배지 클릭 → 로그인 모달",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "index.html 로그인 모달에서 페이지 이동 없음",
+   "ok": true,
+   "detail": "http://127.0.0.1:8855/index.html"
+  },
+  {
+   "name": "index.html 모달 닫기",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "edu.html 배지 클릭 → 로그인 모달",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "edu.html 로그인 모달에서 페이지 이동 없음",
+   "ok": true,
+   "detail": "http://127.0.0.1:8855/edu.html"
+  },
+  {
+   "name": "edu.html 모달 닫기",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "risk.html 배지 클릭 → 로그인 모달",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "risk.html 로그인 모달에서 페이지 이동 없음",
+   "ok": true,
+   "detail": "http://127.0.0.1:8855/risk.html"
+  },
+  {
+   "name": "risk.html 모달 닫기",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "jsa.html 배지 클릭 → 로그인 모달",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "jsa.html 로그인 모달에서 페이지 이동 없음",
+   "ok": true,
+   "detail": "http://127.0.0.1:8855/jsa.html"
+  },
+  {
+   "name": "jsa.html 모달 닫기",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "작업공간 안내 카드 노출",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "안내 카드 [로그인] → 모달",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "모달 열린 뒤에도 작업공간 유지",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "로그인 스텁 → 대시보드",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "시행 예정 행이 버튼",
+   "ok": true,
+   "detail": 6
+  },
+  {
+   "name": "시행 예정 행 → 일정 상세 열림",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "일정 상세 제목 있음",
+   "ok": true,
+   "detail": "인체등유해성물질 지정고시(64종) 의견 마감"
+  },
+  {
+   "name": "일정 상세 [관련 브리핑 검색] → 브리핑 탭",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "숫자 카드(브리핑) → 브리핑 탭",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "내 글·게시판 버튼 → 게시판 탭",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "최근 작업 3건 렌더",
+   "ok": true,
+   "detail": 3
+  },
+  {
+   "name": "최근 작업 행 → JSA로 이동",
+   "ok": true,
+   "detail": "http://127.0.0.1:8855/jsa.html"
+  },
+  {
+   "name": "로그인 상태 배지 → 계정 메뉴",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "계정 메뉴 항목(작업공간·API키·로그아웃)",
+   "ok": true,
+   "detail": [
+    "workspace",
+    "byok",
+    "board",
+    "logout"
+   ]
+  },
+  {
+   "name": "배지에 이름·등급",
+   "ok": true,
+   "detail": "\n          \n          스텁회원·정회원\n          \n        "
+  }
+ ]
+}

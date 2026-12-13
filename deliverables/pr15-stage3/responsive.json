@@ -1,0 +1,456 @@
+[
+ {
+  "page": "index.html",
+  "w": 320,
+  "over": 0,
+  "over_badge": 0,
+  "bad": [],
+  "small_inputs": [],
+  "errs": []
+ },
+ {
+  "page": "index.html",
+  "w": 360,
+  "over": 0,
+  "over_badge": 0,
+  "bad": [],
+  "small_inputs": [],
+  "errs": []
+ },
+ {
+  "page": "index.html",
+  "w": 375,
+  "over": 0,
+  "over_badge": 0,
+  "bad": [],
+  "small_inputs": [],
+  "errs": []
+ },
+ {
+  "page": "index.html",
+  "w": 390,
+  "over": 0,
+  "over_badge": 0,
+  "bad": [],
+  "small_inputs": [],
+  "errs": []
+ },
+ {
+  "page": "index.html",
+  "w": 412,
+  "over": 0,
+  "over_badge": 0,
+  "bad": [],
+  "small_inputs": [],
+  "errs": []
+ },
+ {
+  "page": "index.html",
+  "w": 430,
+  "over": 0,
+  "over_badge": 0,
+  "bad": [],
+  "small_inputs": [],
+  "errs": []
+ },
+ {
+  "page": "index.html",
+  "w": 768,
+  "over": 0,
+  "over_badge": 0,
+  "bad": [],
+  "small_inputs": [],
+  "errs": []
+ },
+ {
+  "page": "index.html",
+  "w": 1024,
+  "over": 0,
+  "over_badge": 0,
+  "bad": [],
+  "small_inputs": [],
+  "errs": []
+ },
+ {
+  "page": "index.html",
+  "w": 1280,
+  "over": 0,
+  "over_badge": 0,
+  "bad": [],
+  "small_inputs": [
+   {
+    "id": "pgsz-briefing",
+    "fs": "11px"
+   },
+   {
+    "id": "pgsz-briefing",
+    "fs": "11px"
+   }
+  ],
+  "errs": []
+ },
+ {
+  "page": "index.html",
+  "w": 1440,
+  "over": 0,
+  "over_badge": 0,
+  "bad": [],
+  "small_inputs": [
+   {
+    "id": "pgsz-briefing",
+    "fs": "11px"
+   },
+   {
+    "id": "pgsz-briefing",
+    "fs": "11px"
+   }
+  ],
+  "errs": []
+ },
+ {
+  "page": "edu.html",
+  "w": 320,
+  "over": 0,
+  "over_badge": 0,
+  "bad": [],
+  "small_inputs": [],
+  "errs": []
+ },
+ {
+  "page": "edu.html",
+  "w": 360,
+  "over": 0,
+  "over_badge": 0,
+  "bad": [],
+  "small_inputs": [],
+  "errs": []
+ },
+ {
+  "page": "edu.html",
+  "w": 375,
+  "over": 0,
+  "over_badge": 0,
+  "bad": [],
+  "small_inputs": [],
+  "errs": []
+ },
+ {
+  "page": "edu.html",
+  "w": 390,
+  "over": 0,
+  "over_badge": 0,
+  "bad": [],
+  "small_inputs": [],
+  "errs": []
+ },
+ {
+  "page": "edu.html",
+  "w": 412,
+  "over": 0,
+  "over_badge": 0,
+  "bad": [],
+  "small_inputs": [],
+  "errs": []
+ },
+ {
+  "page": "edu.html",
+  "w": 430,
+  "over": 0,
+  "over_badge": 0,
+  "bad": [],
+  "small_inputs": [],
+  "errs": []
+ },
+ {
+  "page": "edu.html",
+  "w": 768,
+  "over": 0,
+  "over_badge": 0,
+  "bad": [],
+  "small_inputs": [],
+  "errs": []
+ },
+ {
+  "page": "edu.html",
+  "w": 1024,
+  "over": 0,
+  "over_badge": 0,
+  "bad": [],
+  "small_inputs": [],
+  "errs": []
+ },
+ {
+  "page": "edu.html",
+  "w": 1280,
+  "over": 0,
+  "over_badge": 0,
+  "bad": [],
+  "small_inputs": [
+   {
+    "id": "searchBox",
+    "fs": "14px"
+   }
+  ],
+  "errs": []
+ },
+ {
+  "page": "edu.html",
+  "w": 1440,
+  "over": 0,
+  "over_badge": 0,
+  "bad": [],
+  "small_inputs": [
+   {
+    "id": "searchBox",
+    "fs": "14px"
+   }
+  ],
+  "errs": []
+ },
+ {
+  "page": "risk.html",
+  "w": 320,
+  "over": 0,
+  "over_badge": 0,
+  "bad": [],
+  "small_inputs": [],
+  "errs": []
+ },
+ {
+  "page": "risk.html",
+  "w": 360,
+  "over": 0,
+  "over_badge": 0,
+  "bad": [],
+  "small_inputs": [],
+  "errs": []
+ },
+ {
+  "page": "risk.html",
+  "w": 375,
+  "over": 0,
+  "over_badge": 0,
+  "bad": [],
+  "small_inputs": [],
+  "errs": []
+ },
+ {
+  "page": "risk.html",
+  "w": 390,
+  "over": 0,
+  "over_badge": 0,
+  "bad": [],
+  "small_inputs": [],
+  "errs": []
+ },
+ {
+  "page": "risk.html",
+  "w": 412,
+  "over": 0,
+  "over_badge": 0,
+  "bad": [],
+  "small_inputs": [],
+  "errs": []
+ },
+ {
+  "page": "risk.html",
+  "w": 430,
+  "over": 0,
+  "over_badge": 0,
+  "bad": [],
+  "small_inputs": [],
+  "errs": []
+ },
+ {
+  "page": "risk.html",
+  "w": 768,
+  "over": 0,
+  "over_badge": 0,
+  "bad": [],
+  "small_inputs": [],
+  "errs": []
+ },
+ {
+  "page": "risk.html",
+  "w": 1024,
+  "over": 0,
+  "over_badge": 0,
+  "bad": [],
+  "small_inputs": [],
+  "errs": []
+ },
+ {
+  "page": "risk.html",
+  "w": 1280,
+  "over": 0,
+  "over_badge": 0,
+  "bad": [],
+  "small_inputs": [],
+  "errs": []
+ },
+ {
+  "page": "risk.html",
+  "w": 1440,
+  "over": 0,
+  "over_badge": 0,
+  "bad": [],
+  "small_inputs": [],
+  "errs": []
+ },
+ {
+  "page": "jsa.html",
+  "w": 320,
+  "over": 0,
+  "over_badge": 0,
+  "bad": [],
+  "small_inputs": [],
+  "errs": []
+ },
+ {
+  "page": "jsa.html",
+  "w": 360,
+  "over": 0,
+  "over_badge": 0,
+  "bad": [],
+  "small_inputs": [],
+  "errs": []
+ },
+ {
+  "page": "jsa.html",
+  "w": 375,
+  "over": 0,
+  "over_badge": 0,
+  "bad": [],
+  "small_inputs": [],
+  "errs": []
+ },
+ {
+  "page": "jsa.html",
+  "w": 390,
+  "over": 0,
+  "over_badge": 0,
+  "bad": [],
+  "small_inputs": [],
+  "errs": []
+ },
+ {
+  "page": "jsa.html",
+  "w": 412,
+  "over": 0,
+  "over_badge": 0,
+  "bad": [],
+  "small_inputs": [],
+  "errs": []
+ },
+ {
+  "page": "jsa.html",
+  "w": 430,
+  "over": 0,
+  "over_badge": 0,
+  "bad": [],
+  "small_inputs": [],
+  "errs": []
+ },
+ {
+  "page": "jsa.html",
+  "w": 768,
+  "over": 0,
+  "over_badge": 0,
+  "bad": [],
+  "small_inputs": [],
+  "errs": []
+ },
+ {
+  "page": "jsa.html",
+  "w": 1024,
+  "over": 0,
+  "over_badge": 0,
+  "bad": [],
+  "small_inputs": [],
+  "errs": []
+ },
+ {
+  "page": "jsa.html",
+  "w": 1280,
+  "over": 0,
+  "over_badge": 0,
+  "bad": [],
+  "small_inputs": [
+   {
+    "id": "fDate",
+    "fs": "13px"
+   },
+   {
+    "id": "fDocNo",
+    "fs": "13px"
+   },
+   {
+    "id": "fRev",
+    "fs": "13px"
+   },
+   {
+    "id": "fSite",
+    "fs": "13px"
+   },
+   {
+    "id": "fProcess",
+    "fs": "13px"
+   },
+   {
+    "id": "fTaskName",
+    "fs": "13px"
+   },
+   {
+    "id": "fDept",
+    "fs": "13px"
+   },
+   {
+    "id": "fSummary",
+    "fs": "13px"
+   }
+  ],
+  "errs": []
+ },
+ {
+  "page": "jsa.html",
+  "w": 1440,
+  "over": 0,
+  "over_badge": 0,
+  "bad": [],
+  "small_inputs": [
+   {
+    "id": "fDate",
+    "fs": "13px"
+   },
+   {
+    "id": "fDocNo",
+    "fs": "13px"
+   },
+   {
+    "id": "fRev",
+    "fs": "13px"
+   },
+   {
+    "id": "fSite",
+    "fs": "13px"
+   },
+   {
+    "id": "fProcess",
+    "fs": "13px"
+   },
+   {
+    "id": "fTaskName",
+    "fs": "13px"
+   },
+   {
+    "id": "fDept",
+    "fs": "13px"
+   },
+   {
+    "id": "fSummary",
+    "fs": "13px"
+   }
+  ],
+  "errs": []
+ }
+]
