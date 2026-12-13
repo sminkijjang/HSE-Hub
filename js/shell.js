@@ -291,7 +291,17 @@
 
   function bindRole() {
     if (!el.role) return;
+    /* 3단계: 배지 클릭과 배지 그리기(이름·등급)는 공통 인증 모듈(js/auth.js)이 맡는다.
+       여기서도 연결하면 클릭 한 번에 두 번 토글되어 메뉴가 열리자마자 닫힌다. */
+    if (window.HSEAuth) return;
     el.role.addEventListener('click', function (e) {
+      /* 3단계: 로그인·계정 메뉴는 공통 인증 모듈(js/auth.js)이 맡는다.
+         비로그인 → 그 자리에서 로그인 모달, 로그인 → 계정 메뉴. */
+      if (window.HSEAuth && typeof HSEAuth.onBadgeClick === 'function') {
+        e.preventDefault();
+        try { HSEAuth.onBadgeClick(); } catch (err) {}
+        return;
+      }
       /* 로그인 전이면 로그인 창을 바로 연다(첫 화면에 인증 모듈이 있을 때) */
       if (el.role.getAttribute('data-state') === 'guest' && window.HB && typeof HB.openAuth === 'function') {
         e.preventDefault();
@@ -350,6 +360,8 @@
   }
 
   function syncRoleFromSession() {
+    /* 3단계: 모든 페이지의 배지·등급은 공통 인증 모듈이 그린다(아래 코드는 예비). */
+    if (window.HSEAuth) return;
     if (!el.role || window.HB) return;      // 첫 화면은 board.js 가 맡는다
 
     /* 페이지에 따라 supabase-js 를 나중에 불러오는 곳(jsa)이 있다.
