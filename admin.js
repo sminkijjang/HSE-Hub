@@ -280,6 +280,8 @@ const HA = (function () {
 
   function setKpi(on) {
     setPath('layout.showKpi', !!on);
+    /* 2단계: 상단 KPI 카드가 「오늘의 브리핑」 요약으로 바뀌었다 — 같은 스위치로 켜고 끈다 */
+    setPath('layout.showToday', !!on);
     const n = $('kpiStateNote');
     if (n) n.textContent = on ? '(현재 표시)' : '(현재 숨김)';
   }
@@ -392,7 +394,7 @@ const HA = (function () {
       <div class="rounded-xl border border-slate-200 p-3 space-y-2.5">
         <p class="text-[12px] font-bold text-navy-900">상단 영역 표시</p>
         <label class="flex items-center gap-2 text-[12.5px] text-slate-700"><input type="checkbox" ${l.showTicker !== false ? 'checked' : ''} onchange="HA.setPath('layout.showTicker',this.checked)" class="w-4 h-4 accent-emerald-600">상단 「오늘의 핵심」 티커 표시</label>
-        <label class="flex items-center gap-2 text-[12.5px] text-slate-700"><input type="checkbox" ${l.showKpi !== false ? 'checked' : ''} onchange="HA.setKpi(this.checked)" class="w-4 h-4 accent-emerald-600">상단 KPI 4개 카드 표시 <span id="kpiStateNote" class="text-[10px] text-slate-400">(현재 ${l.showKpi === false ? '숨김' : '표시'})</span></label>
+        <label class="flex items-center gap-2 text-[12.5px] text-slate-700"><input type="checkbox" ${l.showKpi !== false ? 'checked' : ''} onchange="HA.setKpi(this.checked)" class="w-4 h-4 accent-emerald-600">「오늘의 브리핑」 요약 표시 <span id="kpiStateNote" class="text-[10px] text-slate-400">(현재 ${l.showKpi === false ? '숨김' : '표시'})</span></label>
         <label class="flex items-center gap-2 text-[12.5px] text-slate-700"><input id="sideShowChk" type="checkbox" ${side !== 'hidden' ? 'checked' : ''} onchange="HA.pick('sidebar', this.checked ? 'right' : 'hidden')" class="w-4 h-4 accent-emerald-600">우측 사이드바(D-Day·아카이브 정보) 표시</label>
       </div>
 

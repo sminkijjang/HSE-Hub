@@ -53,7 +53,7 @@ const HS = (function () {
   const DEFAULTS = {
     site: { title: 'HSE Insight Hub', subtitle: '보건·안전·환경 법규 브리핑 & 실무 도구' },
     layout: {
-      showKpi: true, showSidebar: true, pageSize: 10, theme: 'navy',
+      showKpi: true, showToday: true, showSidebar: true, pageSize: 10, theme: 'navy',
       width: 'default', sidebar: '', defaultTab: '', density: 'normal', cols: 'auto', showTicker: true
     },
     tabs: { order: TABS.map((t) => t.key), labels: {}, hidden: [] },
