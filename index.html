@@ -189,7 +189,7 @@
 <link rel="stylesheet" href="css/components.css?v=20261214-s21">
 <link rel="stylesheet" href="css/tailwind-built.css?v=20261213-tw3">
 <!-- 디자인 2단계 Step 7 — 첫 화면 전용(muse 예시 페이지의 모바일 화면 반영). 하위 페이지는 붙지 않는다. -->
-<link rel="stylesheet" href="css/portal.css?v=20261214-s11">
+<link rel="stylesheet" href="css/portal.css?v=20261214-s12">
 </head>
 
 <body class="mx-body bg-slate-50 text-slate-800 font-sans antialiased selection:bg-amber-500 selection:text-white">
@@ -1489,6 +1489,9 @@ const HU = (function () {
       if (ask) { e.preventDefault(); askBrief(ask.getAttribute('data-ask')); return; }
       const work = e.target.closest('[data-work]');
       if (work) { e.preventDefault(); openWork(work.getAttribute('data-work')); return; }
+      /* Step 12: 통합 검색 0건 → PubChem 조회 · HSE AI에게 묻기 */
+      const act = e.target.closest('[data-uni-act]');
+      if (act) { e.preventDefault(); uniAct(act.getAttribute('data-uni-act'), act.getAttribute('data-uni-q') || ''); return; }
       /* Step 11: 통합 검색 결과 카드 — 화학물질·법령·KOSHA·브리핑·사고·교육으로 이동 */
       const uni = e.target.closest('[data-uni]');
       if (uni) { e.preventDefault(); openUni(uni.getAttribute('data-uni'), uni.getAttribute('data-uni-id') || ''); return; }
@@ -3106,6 +3109,71 @@ const HU = (function () {
       + (note ? '<em>' + esc(note) + '</em>' : '') + '</p>' + inner + '</div>';
   }
 
+  /* ---------- Step 12: 결과가 없을 때 이어서 찾는 두 갈래 ----------
+     ① 「{검색어} PubChem 화학물질 조회」 — 화학물질 탭으로 가서 #chemInput 에 검색어를 넣고 바로 조회
+     ② 「HSE AI에게 {검색어} 물어보기」 — HSE AI 패널을 열고 그 검색어 맥락으로 바로 질문
+     검색어가 5개 영역 전체 0건이면 큰 버튼으로, 화학물질만 0건이면 결과 아래에 작게 깐다. */
+  function uniLooksChemical(q) {
+    const t = String(q || '').trim();
+    if (!t) return false;
+    if (/\d{2,7}-\d{2}-\d/.test(t)) return true;                    /* CAS 번호 형태 */
+    return /^[A-Za-z0-9][A-Za-z0-9\s\-.,+()\/'\u00b7]*$/.test(t);       /* 영문 물질명·약어 */
+  }
+  function uniActHtml(q, primary) {
+    const t = String(q || '').trim();
+    if (!t) return '';
+    const a = esc(t);
+    if (!primary) {
+      return '<div class="mx-uni-acts more">'
+        + '<span class="mx-uni-acts-t">찾는 물질이 없나요?</span>'
+        + '<button type="button" class="mx-uni-act-link" data-uni-act="pubchem" data-uni-q="' + a + '">PubChem 조회 →</button>'
+        + '<span class="mx-uni-acts-dot" aria-hidden="true">·</span>'
+        + '<button type="button" class="mx-uni-act-link" data-uni-act="ai" data-uni-q="' + a + '">HSE AI에게 묻기 →</button>'
+        + '</div>';
+    }
+    return '<div class="mx-uni-acts">'
+      + '<p class="mx-uni-acts-t">이 검색어로 바로 이어서 찾아보세요</p>'
+      + '<div class="mx-uni-actgrid">'
+      + '<button type="button" class="mx-uni-act act-chem" data-uni-act="pubchem" data-uni-q="' + a + '">'
+      + '<span class="ic" aria-hidden="true">⚗️</span>'
+      + '<span class="tx"><b>‘' + a + '’ PubChem 화학물질 조회</b>'
+      + '<em>내부 DB에 없어도 PubChem 식별정보(CAS·분자식)를 바로 띄웁니다</em></span>'
+      + '<span class="arw" aria-hidden="true">→</span></button>'
+      + '<button type="button" class="mx-uni-act act-ai" data-uni-act="ai" data-uni-q="' + a + '">'
+      + '<span class="ic" aria-hidden="true">✦</span>'
+      + '<span class="tx"><b>HSE AI에게 ‘' + a + '’ 물어보기</b>'
+      + '<em>어떤 물질·법령인지, 현장에서 확인할 사항을 AI가 답합니다</em></span>'
+      + '<span class="arw" aria-hidden="true">→</span></button>'
+      + '</div></div>';
+  }
+  /* 「PubChem 화학물질 조회」 — 화학물질 탭으로 이동해 입력창을 채우고 바로 조회한다 */
+  function uniPubChem(q) {
+    const v = String(q || '').trim();
+    if (!v) return;
+    openUni('chem', v);
+  }
+  /* 「HSE AI에게 묻기」 — 검색어 맥락 질문으로 패널을 연다 */
+  function uniAsk(q) {
+    const v = String(q || '').trim();
+    if (!v) return;
+    const ask = uniLooksChemical(v)
+      ? '「' + v + '」이(가) 어떤 화학물질인지(정식 명칭·영문명·CAS 번호)와 국내 규제(화관법·산안법·위험물) 대상 여부, 현장에서 확인할 사항을 알려 주세요. 통합 검색에서는 결과를 찾지 못했습니다.'
+      : '통합 검색에서 「' + v + '」 결과를 찾지 못했습니다. 이 검색어와 관련된 법령·KOSHA GUIDE·사고사례가 있는지, 이름이 비슷한 항목이 있는지 알려 주세요.';
+    if (window.HAI && typeof HAI.ask === 'function') {
+      try {
+        if (typeof HAI.setMode === 'function') HAI.setMode('ask');
+        if (typeof HAI.setContext === 'function') HAI.setContext('통합 검색 · ' + v.slice(0, 30));
+        HAI.ask(ask);
+        return;
+      } catch (e) { /* 아래 대체 동작 */ }
+    }
+    onSearch(v);
+  }
+  function uniAct(kind, q) {
+    if (String(kind) === 'pubchem') uniPubChem(q);
+    else if (String(kind) === 'ai') uniAsk(q);
+  }
+
   function paintUnified() {
     const box = $('mxUnified'), body = $('mxUniBody'), sub = $('mxUniSub');
     if (!box || !body) return;
@@ -3132,6 +3200,11 @@ const HU = (function () {
     const krN = laws.kr.length + laws.intl.length + kosha.length + laws.topics.length;
     const total = chem.length + krN + brf.length + acc.length + les.length + edu.length;
     box.hidden = false;
+    /* 히어로 한 줄도 결과에 맞춘다 — 0건인데 「아래에 모았습니다」라고 하면 앞뒤가 맞지 않는다 */
+    const msg = $('mxSearchMsg');
+    if (msg) msg.textContent = total
+      ? '‘' + typed + '’ — 브리핑·법령·화학물질·사고·교육 통합 결과를 아래에 모았습니다.'
+      : '‘' + typed + '’ — 일치하는 항목이 없습니다. 아래 「PubChem 조회」·「HSE AI에게 묻기」로 이어서 찾아보세요.';
     if (sub) {
       sub.textContent = '‘' + typed + '’ — ' + (total
         ? ['화학물질 ' + chem.length, '브리핑 ' + brf.length, '법령·KOSHA ' + krN, '사고 ' + acc.length, '사고사례 ' + les.length, '교육 ' + edu.length]
@@ -3139,7 +3212,8 @@ const HU = (function () {
         : '일치하는 항목이 없습니다');
     }
     if (!total) {
-      body.innerHTML = '<p class="mx-uni-none">‘' + esc(typed) + '’로 찾은 항목이 없습니다. 물질명(예: 벤젠·아세톤), 법령명(예: 화관법·PSM), 사고 키워드(예: 추락·누출)로 다시 검색해 보세요.</p>';
+      body.innerHTML = '<p class="mx-uni-none">‘' + esc(typed) + '’로 5개 영역(화학물질·브리핑·법령·사고·교육) 어디에서도 찾지 못했습니다.</p>'
+        + uniActHtml(typed, true);
       return;
     }
     let html = '';
@@ -3171,6 +3245,8 @@ const HU = (function () {
     html += uniGroupHtml('안전환경교육', edu.length,
       '<div class="mx-uni-rows">' + edu.slice(0, 3).map((e) => uniRowHtml('edu', e.c.id, e.c.title, [e.cat, '제' + e.c.no + '과정'].filter(Boolean).join(' · '))).join('') + '</div>',
       '눌러서 교육 과정 열기');
+    /* 화학물질만 0건이고 검색어가 물질명·CAS·영문 약어 형태면 결과 아래에 작게 두 갈래를 깐다 */
+    if (!chem.length && uniLooksChemical(typed)) html += uniActHtml(typed, false);
     body.innerHTML = html;
   }
   function openUni(kind, id) {
