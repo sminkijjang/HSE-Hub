@@ -15,6 +15,11 @@
   · 사진에서 두 표지 원의 타원을 픽셀에서 재고, 별표 6 도안을 같은 타원에 맞춰 넣는다.
     바탕 흰색·파란색은 사진의 국소 조명을 인페인팅해 채워 이물감을 줄인다.
 
+주의
+  이 스크립트는 **현재 자산**을 원본으로 삼아 다시 칠한다. 이미 교정된 자산에 또 돌리면
+  원본 사진이 아니라 교정본을 기준으로 삼게 되므로, 다시 만들 때는 먼저
+  `git checkout -- assets/edu/onboarding/onb-briefing.webp`로 원본을 되돌린 뒤 실행한다.
+
 사용법
   python3 scripts/patch_onb_signs_20261213.py --check                 # 측정값만
   python3 scripts/patch_onb_signs_20261213.py --pdf <별표6.pdf>       # 자산 교체
