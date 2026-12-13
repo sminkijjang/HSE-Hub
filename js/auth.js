@@ -1,0 +1,612 @@
+/* ============================================================
+   HSE Insight Hub — 공통 인증 (3단계 1단계)
+   ------------------------------------------------------------
+   왜 이 파일이 생겼나
+     · 예전에는 로그인 UI(모달)와 흐름이 board.js(게시판) 안에만 있었다.
+       그래서 edu·risk·jsa 에서 [로그인]을 누르면 게시판(index.html#board)으로
+       보내 버렸고, 로그인을 마쳐도 보던 화면으로 돌아오지 못했다.
+     · 이제 로그인 모달·세션·회원 등급·계정 메뉴를 이 모듈이 한 번만 만들고,
+       모든 페이지(index · edu · risk · jsa)가 같은 것을 쓴다.
+
+   지키는 것
+     · 로그인·회원가입·카카오·매직링크·로그아웃은 여기서만 한다.
+     · 로그인 후에는 board 로 튕기지 않는다 — 지금 보던 페이지·탭 그대로.
+       (카카오/매직링크처럼 페이지를 떠났다 돌아오는 경우에는
+        떠나기 전 주소를 저장했다가 그 주소로 되돌린다.)
+     · board.js 는 게시판 기능(글·댓글·권한)만 남고, 인증은 이 모듈에 위임한다.
+     · Supabase 클라이언트는 페이지당 하나만 만든다(여러 개가 토큰을 동시에
+       갱신하면 세션이 꼬인다). board.js 도 이 클라이언트를 함께 쓴다.
+
+   공개 API (window.HSEAuth)
+     open(mode) close() toggle() setTab(t) submit() magic() kakao() logout()
+     onBadgeClick() session() role() roleReady() sessionReady() roleText(r)
+     client() takeReturnUrl() resumeReturn() refresh() isOpen()
+   ============================================================ */
+(function () {
+  'use strict';
+
+  var SUPABASE_URL = 'https://brvimcswnwizbmipukpe.supabase.co';
+  var SUPABASE_KEY = 'sb_publishable_dt_CFcIjLcnSr5mnChZeRQ_lXGqrBHe';
+  var KAKAO_PROVIDER = 'custom:kakao';
+  var RETURN_KEY = 'hsehub.returnUrl.v1';
+
+  var ROLE = {
+    super_admin: { label: '최고관리자', short: '관리자', state: 'super', order: 5 },
+    admin: { label: '운영관리자', short: '관리자', state: 'admin', order: 4 },
+    member: { label: '정회원', short: '정회원', state: 'member', order: 3 },
+    pending: { label: '승인대기', short: '승인대기', state: 'pending', order: 2 },
+    suspended: { label: '이용정지', short: '이용정지', state: 'blocked', order: 1 }
+  };
+
+  var state = {
+    sb: null, session: null, sessionReady: false,
+    role: null, roleReady: true, roleUser: null, roleSeq: 0,
+    busy: false, open: false, mode: 'login', resumed: false
+  };
+
+  function $(id) { return document.getElementById(id); }
+  function qa(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+  function dispatch(name, detail) {
+    try { document.dispatchEvent(new CustomEvent(name, { detail: detail || {} })); } catch (e) {}
+  }
+  function toast(msg, type) {
+    var box = $('toastContainer');
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'toastContainer';
+      box.style.cssText = 'position:fixed;left:16px;right:16px;bottom:calc(18px + env(safe-area-inset-bottom,0px));z-index:120;display:flex;flex-direction:column;gap:8px;pointer-events:none';
+      document.body.appendChild(box);
+    }
+    var el = document.createElement('div');
+    var tone = type === 'warn' ? '#B45309' : type === 'error' ? '#B91C1C' : type === 'ok' ? '#15803D' : '#0F172A';
+    el.style.cssText = 'background:' + tone + ';color:#fff;font-size:12.5px;font-weight:600;padding:10px 14px;border-radius:12px;box-shadow:0 10px 24px -12px rgba(15,23,42,.6);max-width:420px;margin:0 auto;line-height:1.5;white-space:pre-line';
+    el.textContent = msg;
+    box.appendChild(el);
+    setTimeout(function () { el.style.transition = 'opacity .3s'; el.style.opacity = '0'; }, 3400);
+    setTimeout(function () { el.remove(); }, 3800);
+  }
+
+  /* ---------------- Supabase 클라이언트 (페이지당 하나) ---------------- */
+  function makeClient() {
+    if (!window.supabase || !window.supabase.createClient) return null;
+    try {
+      return window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
+        auth: {
+          persistSession: true,
+          autoRefreshToken: true,
+          detectSessionInUrl: true,
+          flowType: 'implicit'
+        }
+      });
+    } catch (e) { return null; }
+  }
+  function client() {
+    if (state.sb) return state.sb;
+    state.sb = makeClient();
+    return state.sb;
+  }
+  function whenLib() {
+    if (state.sb || (window.supabase && window.supabase.createClient)) return Promise.resolve(true);
+    if (window.HSELibs && typeof window.HSELibs.load === 'function') return window.HSELibs.load('supabase');
+    return Promise.resolve(false);
+  }
+
+  /* ---------------- 세션·등급 ---------------- */
+  function userName(u) {
+    if (!u) return '';
+    var m = u.user_metadata || {};
+    var raw = m.name || m.full_name || m.nickname || m.preferred_username || m.user_name || m.username || '';
+    var name = String(raw).trim();
+    if (!name || name.indexOf('@') !== -1) return '';
+    return name;
+  }
+  function isKakao(u) {
+    try { return /kakao/i.test((u && u.app_metadata && u.app_metadata.provider) || ''); } catch (e) { return false; }
+  }
+  function displayName(u) { return userName(u) || (isKakao(u) ? '카카오 사용자' : '회원'); }
+  function roleText(r) { return (ROLE[r] && ROLE[r].label) || (r ? '회원' : ''); }
+  function roleState(r) { return (ROLE[r] && ROLE[r].state) || 'member'; }
+
+  function applySession(session) {
+    state.session = session || null;
+    state.sessionReady = true;
+    var u = session && session.user;
+    var uid = (u && u.id) || null;
+    if (!uid) {
+      state.role = null; state.roleReady = true; state.roleUser = null;
+      paintBadge();
+      dispatch('hse:role', { role: null, ready: true });
+      return Promise.resolve(null);
+    }
+    if (state.roleUser !== uid) { state.role = null; state.roleReady = false; }
+    state.roleUser = uid;
+    paintBadge();
+    return loadRole(uid);
+  }
+
+  function loadRole(uid) {
+    var c = client();
+    if (!c) { state.roleReady = true; paintBadge(); return Promise.resolve(null); }
+    var seq = ++state.roleSeq;
+    var u = state.session && state.session.user;
+    var data = { p_display_name: userName(u) };
+    return c.rpc('sync_my_member_profile', data).then(function (res) {
+      if (seq !== state.roleSeq) return null;
+      var r = res && res.data && res.data.role;
+      if (r) return r;
+      return c.rpc('hse_my_role').then(function (r2) {
+        if (seq !== state.roleSeq) return null;
+        if (r2 && typeof r2.data === 'string' && r2.data) return r2.data;
+        return c.rpc('hse_is_admin').then(function (r3) {
+          return (r3 && r3.data === true) ? 'admin' : 'member';
+        }, function () { return 'member'; });
+      }, function () {
+        return c.rpc('hse_is_admin').then(function (r3) {
+          return (r3 && r3.data === true) ? 'admin' : 'member';
+        }, function () { return 'member'; });
+      });
+    }, function () {
+      return c.rpc('hse_my_role').then(function (r2) {
+        return (r2 && typeof r2.data === 'string' && r2.data) || 'member';
+      }, function () { return 'member'; });
+    }).then(function (role) {
+      if (seq !== state.roleSeq) return null;
+      state.role = role || 'member';
+      state.roleReady = true;
+      paintBadge();
+      paintAccountMenu();
+      paintAdmin();
+      dispatch('hse:role', { role: state.role, ready: true });
+      return state.role;
+    });
+  }
+
+  function isAdmin() { return state.role === 'admin' || state.role === 'super_admin'; }
+  function isMemberLike() { return ['member', 'admin', 'super_admin'].indexOf(state.role) > -1; }
+
+  /* ---------------- 헤더 배지 + 계정 드롭다운 ---------------- */
+  function badgeEls() { return qa('[data-hb-role-badge]'); }
+
+  function paintBadge() {
+    badgeEls().forEach(function (el) {
+      var u = state.session && state.session.user;
+      var textEl = el.querySelector('[data-hb-role-text]');
+      if (!u) {
+        el.setAttribute('data-state', 'guest');
+        el.setAttribute('aria-expanded', 'false');
+        if (textEl) textEl.textContent = '로그인';
+        el.setAttribute('title', '로그인 · 회원 등급');
+        el.setAttribute('aria-label', '로그인');
+        return;
+      }
+      var st = state.roleReady ? roleState(state.role) : 'member';
+      el.setAttribute('data-state', st);
+      if (textEl) {
+        var nm = displayName(u);
+        /* 배지는 짧은 등급명을 쓴다(정회원·관리자·승인대기). 전체 이름은 계정 메뉴·title 에 있다. */
+        var rt = state.roleReady ? ((ROLE[state.role] && ROLE[state.role].short) || '회원') : '확인 중';
+        textEl.innerHTML = '<span class="uh-role-name">' + esc(nm) + '</span><span class="uh-role-sep" aria-hidden="true">·</span><span>' + esc(rt) + '</span>';
+      }
+      el.setAttribute('title', displayName(u) + ' · ' + (state.roleReady ? roleText(state.role) : '등급 확인 중'));
+      el.setAttribute('aria-label', '내 계정 — ' + displayName(u) + ' ' + (state.roleReady ? roleText(state.role) : '등급 확인 중'));
+      el.setAttribute('aria-expanded', state.open ? 'true' : 'false');
+    });
+    paintAccountMenu();
+  }
+
+  function accountMenu() {
+    var m = $('uhAccountMenu');
+    if (m) return m;
+    m = document.createElement('div');
+    m.id = 'uhAccountMenu';
+    m.className = 'uh-account-menu';
+    m.setAttribute('role', 'menu');
+    m.hidden = true;
+    var host = document.querySelector('.uh-account') || badgeEls()[0];
+    if (!host) return null;
+    if (host !== document.body) host.appendChild(m); else document.body.appendChild(m);
+    return m;
+  }
+
+  function paintAccountMenu() {
+    var m = accountMenu();
+    if (!m) return;
+    var u = state.session && state.session.user;
+    if (!u) { m.hidden = true; return; }
+    var nm = displayName(u);
+    var rt = state.roleReady ? (roleText(state.role) || '회원') : '등급 확인 중';
+    m.innerHTML =
+      '<div class="uh-am-head"><b>' + esc(nm) + '</b><small>' + esc(rt) + '으로 로그인했습니다</small></div>' +
+      '<button type="button" role="menuitem" data-ha="workspace">' +
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M3.5 9.5h17M9 9.5v10"/></svg>내 작업공간</button>' +
+      '<button type="button" role="menuitem" data-ha="byok">' +
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="12" r="4"/><path d="M12 12h9M17.5 12v3M20 12v2.5"/></svg>API 키 설정</button>' +
+      '<button type="button" role="menuitem" data-ha="board">' +
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12.5h5"/></svg>내 글·게시판</button>' +
+      (isAdmin() ? '<button type="button" role="menuitem" data-ha="admin">' +
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v6c0 4.4-3 7.6-7 8-4-.4-7-3.6-7-8V6l7-3z"/><path d="M9.5 12l1.8 1.8L15 10"/></svg>관리자 모드</button>' : '') +
+      '<div class="uh-am-sep"></div>' +
+      '<button type="button" role="menuitem" class="uh-am-out" data-ha="logout">' +
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 4h3a1 1 0 011 1v14a1 1 0 01-1 1h-3"/><path d="M10 8l-4 4 4 4M6 12h9"/></svg>로그아웃</button>';
+  }
+
+  function paintAdmin() {
+    qa('[data-hb-admin]').forEach(function (b) {
+      if (b.hasAttribute('data-ha-admin-static')) return;
+      b.hidden = !isAdmin();
+    });
+  }
+
+  function toggleAccountMenu(force) {
+    if (!state.session) { open('login'); return; }
+    var m = accountMenu();
+    if (!m) return;
+    var on = typeof force === 'boolean' ? force : m.hidden;
+    m.hidden = !on;
+    badgeEls().forEach(function (el) { el.setAttribute('aria-expanded', on ? 'true' : 'false'); });
+    if (on) paintAccountMenu();
+  }
+
+  function bindAccount() {
+    document.addEventListener('click', function (e) {
+      var badge = e.target.closest('[data-hb-role-badge]');
+      if (badge) {
+        e.preventDefault();
+        if (!state.session) open('login'); else toggleAccountMenu();
+        return;
+      }
+      var mi = e.target.closest('[data-ha]');
+      if (mi) {
+        e.preventDefault();
+        var act = mi.getAttribute('data-ha');
+        toggleAccountMenu(false);
+        if (act === 'workspace') goWorkspace();
+        else if (act === 'byok') { if (window.HSEBYOK && HSEBYOK.open) HSEBYOK.open(); else toast('API 키 설정은 첫 화면·교육·JSA·위험성평가 화면에서 사용할 수 있습니다.', 'warn'); }
+        else if (act === 'board') goBoard();
+        else if (act === 'admin') { if (window.HA && HA.open) HA.open(); else goBoard(); }
+        else if (act === 'logout') logout();
+        return;
+      }
+      var m = $('uhAccountMenu');
+      if (m && !m.hidden && !e.target.closest('#uhAccountMenu')) toggleAccountMenu(false);
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') {
+        toggleAccountMenu(false);
+        if (state.open) close();
+      }
+    });
+  }
+
+  function goWorkspace() {
+    if (window.HU && typeof HU.setPortalView === 'function' && document.getElementById('workspaceView')) {
+      try { HU.setPortalView('workspace'); return; } catch (e) {}
+    }
+    location.href = 'index.html#workspace';
+  }
+  function goBoard() {
+    if (window.HU && typeof HU.go === 'function' && document.getElementById('panel-board')) {
+      try { HU.setPortalView('portal', true); HU.go('board'); return; } catch (e) {}
+    }
+    location.href = 'index.html#board';
+  }
+
+  /* ---------------- 로그인 모달 ---------------- */
+  function modal() {
+    var m = $('hauthModal');
+    if (m) return m;
+    m = document.createElement('div');
+    m.id = 'hauthModal';
+    m.setAttribute('role', 'dialog');
+    m.setAttribute('aria-modal', 'true');
+    m.setAttribute('aria-labelledby', 'hauthTitle');
+    m.innerHTML =
+      '<div class="ha-card">' +
+        '<div class="ha-head">' +
+          '<div><h2 id="hauthTitle">로그인</h2>' +
+          '<p>지금 보시는 화면에서 바로 로그인됩니다. 게시판으로 이동하지 않습니다.</p></div>' +
+          '<button type="button" class="ha-x" aria-label="닫기" data-ha-x>✕</button>' +
+        '</div>' +
+        '<div class="ha-body">' +
+          '<button type="button" class="ha-kakao" data-ha-kakao>💬 카카오로 로그인</button>' +
+          '<div class="ha-or">또는 이메일로</div>' +
+          '<div class="ha-tabs" role="tablist">' +
+            '<button type="button" role="tab" id="hauthTabLogin" aria-selected="true" data-ha-tab="login">로그인</button>' +
+            '<button type="button" role="tab" id="hauthTabSignup" aria-selected="false" data-ha-tab="signup">회원가입</button>' +
+          '</div>' +
+          '<form id="hauthForm" novalidate>' +
+            '<input type="hidden" id="hauthMode" value="login">' +
+            '<label for="hauthEmail">이메일</label>' +
+            '<input id="hauthEmail" name="email" type="email" autocomplete="username" inputmode="email" autocapitalize="none" spellcheck="false" placeholder="you@example.com">' +
+            '<label for="hauthPass">비밀번호 <span style="font-weight:500;color:#94A3B8">(매직링크는 비밀번호 없이 가능)</span></label>' +
+            '<input id="hauthPass" name="password" type="password" autocomplete="current-password" placeholder="6자 이상">' +
+            '<div id="hauthMsg" class="ha-msg" role="status" aria-live="polite"></div>' +
+            '<button type="submit" class="ha-submit" id="hauthSubmit">로그인</button>' +
+          '</form>' +
+          '<button type="button" class="ha-link" data-ha-magic>비밀번호 없이 이메일 링크(매직링크)로 로그인</button>' +
+          '<p class="ha-note">가입하면 자동으로 정회원이 됩니다. 글쓰기·교육 수료 기록·화학물질 이력이 계정에 저장됩니다.</p>' +
+        '</div>' +
+      '</div>';
+    document.body.appendChild(m);
+
+    m.addEventListener('click', function (e) {
+      if (e.target === m) close();
+      if (e.target.closest('[data-ha-x]')) close();
+      var tab = e.target.closest('[data-ha-tab]');
+      if (tab) setTab(tab.getAttribute('data-ha-tab'));
+      if (e.target.closest('[data-ha-kakao]')) kakao();
+      if (e.target.closest('[data-ha-magic]')) magic();
+    });
+    var form = $('hauthForm');
+    if (form) form.addEventListener('submit', function (e) { e.preventDefault(); submit(); });
+    return m;
+  }
+
+  function msg(text, type) {
+    var el = $('hauthMsg');
+    if (!el) return;
+    el.textContent = text || '';
+    el.className = 'ha-msg' + (text ? ' ' + (type === 'error' ? 'err' : type === 'ok' ? 'ok' : 'info') : '');
+  }
+
+  function open(mode) {
+    var m = modal();
+    state.open = true;
+    m.classList.add('on');
+    document.body.classList.add('uh-locked');
+    msg('');
+    var p = $('hauthPass'); if (p) p.value = '';
+    var e = $('hauthEmail');
+    if (e && !e.value && state.session && state.session.user) e.value = state.session.user.email || '';
+    setTab(mode === 'signup' ? 'signup' : 'login');
+    setTimeout(function () { var f = $('hauthEmail'); if (f) { try { f.focus(); } catch (err) {} } }, 60);
+  }
+  function close() {
+    var m = $('hauthModal');
+    state.open = false;
+    if (m) m.classList.remove('on');
+    document.body.classList.remove('uh-locked');
+  }
+  function isOpen() { return state.open; }
+  function toggle(mode) { state.open ? close() : open(mode); }
+
+  function setTab(t) {
+    var login = t !== 'signup';
+    state.mode = login ? 'login' : 'signup';
+    var a = $('hauthTabLogin'), b = $('hauthTabSignup');
+    if (a) a.setAttribute('aria-selected', login ? 'true' : 'false');
+    if (b) b.setAttribute('aria-selected', login ? 'false' : 'true');
+    var mode = $('hauthMode'); if (mode) mode.value = state.mode;
+    var pw = $('hauthPass'); if (pw) pw.setAttribute('autocomplete', login ? 'current-password' : 'new-password');
+    var btn = $('hauthSubmit'); if (btn) btn.textContent = login ? '로그인' : '회원가입';
+    msg('');
+  }
+
+  function busy(b) {
+    state.busy = b;
+    var btn = $('hauthSubmit');
+    if (btn) { btn.disabled = b; btn.textContent = b ? '처리 중…' : (state.mode === 'signup' ? '회원가입' : '로그인'); }
+  }
+
+  function errText(err, fallback) {
+    var m = (err && (err.message || err.error_description || err.msg)) || '';
+    if (/Email not confirmed/i.test(m)) return '이메일 인증이 아직 끝나지 않았습니다. 가입 확인 메일의 링크를 눌러 주세요.';
+    if (/Invalid login credentials/i.test(m)) return '이메일 또는 비밀번호가 올바르지 않습니다. 계정이 없다면 회원가입해 주세요.';
+    if (/User already registered/i.test(m)) return '이미 가입된 이메일입니다. 로그인해 주세요.';
+    if (/rate|too many|429/i.test(m)) return '잠시 후 다시 시도해 주세요(요청이 너무 많습니다).';
+    if (/Password should be at least/i.test(m)) return '비밀번호는 6자 이상이어야 합니다.';
+    return m || fallback || '문제가 발생했습니다. 잠시 후 다시 시도해 주세요.';
+  }
+
+  function rememberReturn() {
+    try {
+      var here = location.pathname + location.search + (location.hash || '');
+      sessionStorage.setItem(RETURN_KEY, here);
+      localStorage.setItem(RETURN_KEY, here);
+    } catch (e) {}
+  }
+
+  function submit() {
+    var c = client();
+    if (!c) { msg('인증 서버를 불러오지 못했습니다. 새로고침 후 다시 시도해 주세요.', 'error'); return; }
+    var email = ($('hauthEmail') && $('hauthEmail').value || '').trim();
+    var pass = ($('hauthPass') && $('hauthPass').value) || '';
+    var mode = state.mode;
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { msg('올바른 이메일 주소를 입력해 주세요.', 'error'); return; }
+    if (pass.length < 6) { msg('비밀번호는 6자 이상이어야 합니다.', 'error'); return; }
+    busy(true);
+    var done = function (text, type) { busy(false); if (text) msg(text, type); };
+    if (mode === 'signup') {
+      c.auth.signUp({ email: email, password: pass, options: { emailRedirectTo: location.origin + '/' } })
+        .then(function (res) {
+          if (res.error) return done(errText(res.error, '회원가입에 실패했습니다.'), 'error');
+          if (res.data && res.data.session) { done('가입과 로그인이 완료되었습니다.', 'ok'); setTimeout(close, 600); }
+          else done('가입 확인 메일을 보냈습니다. 메일의 링크를 눌러 인증한 뒤 로그인해 주세요.', 'ok');
+        }, function (err) { done(errText(err, '회원가입에 실패했습니다.'), 'error'); });
+      return;
+    }
+    c.auth.signInWithPassword({ email: email, password: pass }).then(function (res) {
+      if (res.error) return done(errText(res.error, '로그인에 실패했습니다.'), 'error');
+      done('로그인되었습니다.', 'ok');
+      setTimeout(function () { close(); afterLogin(); }, 380);
+    }, function (err) { done(errText(err, '로그인에 실패했습니다.'), 'error'); });
+  }
+
+  function magic() {
+    var c = client();
+    if (!c) { msg('인증 서버를 불러오지 못했습니다. 새로고침 후 다시 시도해 주세요.', 'error'); return; }
+    var email = ($('hauthEmail') && $('hauthEmail').value || '').trim();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { msg('올바른 이메일 주소를 입력해 주세요.', 'error'); return; }
+    rememberReturn();
+    busy(true);
+    c.auth.signInWithOtp({ email: email, options: { emailRedirectTo: location.origin + '/', shouldCreateUser: true } })
+      .then(function (res) {
+        busy(false);
+        if (res.error) return msg(errText(res.error, '매직링크 발송에 실패했습니다.'), 'error');
+        msg('로그인 링크를 메일로 보냈습니다. 링크를 누르면 보던 화면으로 돌아와 로그인됩니다. (스팸함도 확인해 주세요)', 'ok');
+      }, function (err) { busy(false); msg(errText(err, '매직링크 발송에 실패했습니다.'), 'error'); });
+  }
+
+  function kakao() {
+    var c = client();
+    if (!c) { msg('인증 서버를 불러오지 못했습니다. 새로고침 후 다시 시도해 주세요.', 'error'); return; }
+    rememberReturn();
+    busy(true);
+    c.auth.signInWithOAuth({ provider: KAKAO_PROVIDER, options: { redirectTo: location.origin + '/' } })
+      .then(function (res) {
+        if (res && res.error) { busy(false); msg(errText(res.error, '카카오 로그인을 시작하지 못했습니다.'), 'error'); }
+      }, function (err) { busy(false); msg(errText(err, '카카오 로그인을 시작하지 못했습니다.'), 'error'); });
+  }
+
+  function logout() {
+    var c = client();
+    var finish = function () {
+      state.session = null; state.role = null; state.roleUser = null; state.roleReady = true;
+      paintBadge(); paintAdmin();
+      dispatch('hse:role', { role: null, ready: true });
+      toast('로그아웃했습니다.');
+    };
+    if (!c) { finish(); return; }
+    c.auth.signOut().then(finish, finish);
+  }
+
+  /* ---------------- 로그인 후: 보던 화면 유지 ---------------- */
+  function afterLogin() {
+    paintBadge(); paintAdmin();
+    dispatch('hse:auth', { session: state.session });
+    /* 페이지 모듈이 세션을 다시 읽도록(교육·위험성평가 진도 저장 등) */
+    try { document.dispatchEvent(new Event('visibilitychange')); } catch (e) {}
+    if (window.EDU && typeof EDU.refreshSession === 'function') { try { EDU.refreshSession(); } catch (e) {} }
+    if (window.RISK && typeof RISK.refreshSession === 'function') { try { RISK.refreshSession(); } catch (e) {} }
+  }
+
+  function takeReturnUrl() {
+    var v = '';
+    try { v = sessionStorage.getItem(RETURN_KEY) || localStorage.getItem(RETURN_KEY) || ''; } catch (e) {}
+    try { sessionStorage.removeItem(RETURN_KEY); localStorage.removeItem(RETURN_KEY); } catch (e) {}
+    if (!v || v === '/' ) return '';
+    return v;
+  }
+
+  /* 카카오·매직링크에서 돌아왔을 때: 저장해 둔 주소로 되돌린다.
+     돌려보낼 주소가 없으면 false → board.js 가 예전처럼 처리한다. */
+  function resumeReturn() {
+    if (state.resumed) return false;
+    var back = takeReturnUrl();
+    if (!back) return false;
+    state.resumed = true;
+    var herePath = location.pathname + location.search;
+    try { history.replaceState(null, '', herePath); } catch (e) {}
+    var target = back;
+    if (target.charAt(0) !== '/') target = '/' + target.replace(/^\.?\//, '');
+    var samePath = target.split('#')[0] === herePath;
+    if (samePath) {
+      var hash = target.indexOf('#') > -1 ? target.slice(target.indexOf('#')) : '';
+      if (hash) {
+        try { history.replaceState(null, '', herePath + hash); } catch (e) {}
+        if (window.HU && HU.go) { try { HU.go(hash.slice(1), true); } catch (e) {} }
+      }
+      toast('로그인되었습니다.', 'ok');
+      return true;
+    }
+    location.replace(target);
+    return true;
+  }
+
+  /* ---------------- boot ---------------- */
+  function bindHeaderButtons() {
+    /* 새 헤더의 [포털 | 작업공간] 전환 — index 는 HU, 하위 페이지는 이동 */
+    qa('[data-uh-view]').forEach(function (b) {
+      if (b.getAttribute('data-uh-bound') === '1') return;
+      b.setAttribute('data-uh-bound', '1');
+      b.addEventListener('click', function (e) {
+        e.preventDefault();
+        var v = b.getAttribute('data-uh-view');
+        if (window.HU && typeof HU.setPortalView === 'function' && document.getElementById('workspaceView')) {
+          try { HU.setPortalView(v); return; } catch (err) {}
+        }
+        location.href = v === 'workspace' ? 'index.html#workspace' : 'index.html';
+      });
+    });
+  }
+
+  function boot() {
+    modal();
+    accountMenu();
+    bindAccount();
+    bindHeaderButtons();
+    paintBadge();
+
+    var isIndex = !!document.getElementById('workspaceView');
+    var hash = location.hash || '';
+    var hasToken = /access_token=/.test(hash) || /error=/.test(hash);
+
+    whenLib().then(function (ok) {
+      if (!ok) { state.sessionReady = true; paintBadge(); return; }
+      var c = client();
+      if (!c) { state.sessionReady = true; paintBadge(); return; }
+      c.auth.getSession().then(function (res) {
+        var s = res && res.data && res.data.session;
+        applySession(s);
+        if (s && hasToken) {
+          /* 카카오·매직링크 복귀 — 보던 화면으로 */
+          setTimeout(function () { resumeReturn(); }, 120);
+        }
+      }, function () { applySession(null); });
+      c.auth.onAuthStateChange(function (evt, s) {
+        setTimeout(function () {
+          applySession(s);
+          if (evt === 'SIGNED_IN' && !state.open) afterLogin();
+          if (evt === 'SIGNED_OUT') { paintBadge(); paintAdmin(); }
+        }, 0);
+      });
+    });
+
+    paintAdmin();
+    /* 다른 모듈이 등급을 알려 오면(예전 board.js) 배지 문구만 맞춘다 */
+    document.addEventListener('hse:role', function (e) {
+      var d = e && e.detail;
+      if (!d || d.ready !== true) return;
+      if (!state.session) return;
+      if (state.role !== d.role) { state.role = d.role; paintBadge(); paintAdmin(); paintAccountMenu(); }
+    });
+  }
+
+  window.HSEAuth = {
+    open: open, close: close, toggle: toggle, isOpen: isOpen,
+    setTab: setTab, submit: submit, magic: magic, kakao: kakao, logout: logout,
+    onBadgeClick: function () { if (!state.session) open('login'); else toggleAccountMenu(); },
+    session: function () { return state.session; },
+    sessionReady: function () { return state.sessionReady; },
+    role: function () { return state.role; },
+    roleReady: function () { return state.roleReady; },
+    roleText: roleText,
+    isAdmin: isAdmin,
+    isMember: isMemberLike,
+    client: client,
+    refresh: function () { var c = client(); if (c) c.auth.getSession().then(function (r) { applySession(r && r.data && r.data.session); }); },
+    takeReturnUrl: takeReturnUrl,
+    resumeReturn: resumeReturn,
+    paint: paintBadge,
+    /* 로컬 검증 전용 — 실제 로그인 없이 '로그인한 화면'을 확인한다.
+       localhost/127.0.0.1 에서만 동작하고, 운영 도메인에서는 아무 일도 하지 않는다. */
+    testSession: function (session, role) {
+      if (!/^(127\.0\.0\.1|localhost)$/.test(location.hostname)) return false;
+      state.session = session || null;
+      state.sessionReady = true;
+      state.role = session ? (role || 'member') : null;
+      state.roleReady = true;
+      state.roleUser = session && session.user ? session.user.id : null;
+      paintBadge(); paintAccountMenu(); paintAdmin();
+      dispatch('hse:role', { role: state.role, ready: true });
+      return true;
+    }
+  };
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
+})();
