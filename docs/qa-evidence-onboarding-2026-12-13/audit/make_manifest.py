@@ -24,7 +24,7 @@ def main():
                 counts[top] = counts.get(top, 0) + 1
             else:
                 counts['(root)'] = counts.get('(root)', 0) + 1
-    out = {'generated_at': '2026-12-13', 'rev': 'rev.8', 'root': 'docs/qa-evidence-onboarding-2026-12-13',
+    out = {'generated_at': '2026-12-13', 'rev': 'rev.9', 'root': 'docs/qa-evidence-onboarding-2026-12-13',
            'note': 'MANIFEST.json 자신은 목록에서 제외 — file_count는 그 밖의 증거 파일 수',
            'file_count': len(files), 'total_bytes': total,
            'counts_by_dir': dict(sorted(counts.items())), 'files': files}
