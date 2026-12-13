@@ -1,0 +1,96 @@
+{
+ "checked_at": "2026-12-13",
+ "method": "EDU.seekToChunk(k) 로 자막 위치를 옮기며 .rv.in 개수 측정",
+ "rows": [
+  {
+   "slide": 2,
+   "seq": [
+    {
+     "chunk": 0,
+     "total": 4,
+     "in": 1
+    },
+    {
+     "chunk": 2,
+     "total": 4,
+     "in": 1
+    },
+    {
+     "chunk": 4,
+     "total": 4,
+     "in": 1
+    },
+    {
+     "chunk": 6,
+     "total": 4,
+     "in": 1
+    },
+    {
+     "chunk": 8,
+     "total": 4,
+     "in": 2
+    }
+   ]
+  },
+  {
+   "slide": 8,
+   "seq": [
+    {
+     "chunk": 0,
+     "total": 11,
+     "in": 1
+    },
+    {
+     "chunk": 2,
+     "total": 11,
+     "in": 2
+    },
+    {
+     "chunk": 4,
+     "total": 11,
+     "in": 4
+    },
+    {
+     "chunk": 6,
+     "total": 11,
+     "in": 6
+    },
+    {
+     "chunk": 8,
+     "total": 11,
+     "in": 9
+    }
+   ]
+  },
+  {
+   "slide": 11,
+   "seq": [
+    {
+     "chunk": 0,
+     "total": 8,
+     "in": 1
+    },
+    {
+     "chunk": 2,
+     "total": 8,
+     "in": 4
+    },
+    {
+     "chunk": 4,
+     "total": 8,
+     "in": 4
+    },
+    {
+     "chunk": 6,
+     "total": 8,
+     "in": 6
+    },
+    {
+     "chunk": 8,
+     "total": 8,
+     "in": 6
+    }
+   ]
+  }
+ ]
+}
