@@ -277,7 +277,8 @@ rev.4에서 rev.7까지 여러 번 바뀌면서 이 보고서에 **이전 리비
 | **rev.7.1 메타 정정** | **`575c246`** | 메타 버전·이미지 권리·출처 상세, 감사 스크립트 범위·한계 주석, 메타 요소 캡처·자막 실측 코드 |
 | rev.7.1 문서·증거 | `5d62798` | 보고서 전면 정정, 미디어 기록 권리 절, README, 증거 177개, `MANIFEST.json` |
 | **rev.8 코드·데이터** | **`8b13d16`** | 작성자 `HSE-Hub 교육팀`, 4장 표지 문구(별표 6·7), `ASSET_V` r8·`common.json` 버전 쿼리, 표지·작성자 감사 스크립트 |
-| rev.8 증거·문서 | 이 문서와 같은 커밋 | 웹·PPTX 렌더 재생성, `signs/` 신규, `author-grep.json`·`sign-audit.json`, 증거 192개, `MANIFEST.json` |
+| rev.8 증거·문서 | `73b7d13` | 웹·PPTX 렌더 재생성, `signs/` 신규, `author-grep.json`·`sign-audit.json`, 증거 192개, `MANIFEST.json` |
+| rev.8 보고서 정정 | `815036f` | grep 감사 문서 5종 표기 정정 |
 
 - rev.1~rev.7.1 커밋 해시는 이력입니다. 현재 산출물의 코드·데이터는 `8b13d16`(rev.8)이며, rebase 전 계보의 해시는 백업 브랜치 `backup/pr9-pre-rebase-e5ce2c8`에 있습니다.
 
