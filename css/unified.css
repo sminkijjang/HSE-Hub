@@ -952,3 +952,10 @@ div.hb-modal,
   .hb-ai-size .hb-ai-size-t { display: none; }
   .hb-ai-panel.is-roomy .hb-ai-size .hb-ai-size-t { display: inline; }
 }
+
+/* 아주 작게 줄인 PC 패널 — 부제·BYOK 안내가 대화/입력창을 밀어내지 않게 (2026-12-14) */
+@media (min-width: 768px) {
+  .hb-ai-panel.is-short:not(.is-roomy) #hseAgentSub { display: none; }
+  .hb-ai-panel.is-short .hb-ai-tip { max-height: 110px; overflow-y: auto; }
+  .hb-ai-panel.is-short .hb-ai-ctx { padding-block: 4px; }
+}

@@ -388,7 +388,12 @@ const HAI = (function () {
     const p = $('hseAgentPanel');
     if (!b) return;
     /* 넓은 패널에서만 글자('넓게/기본')를 붙인다 — 기본 440px 폭에서는 헤더가 복잡해진다 */
-    if (p) p.classList.toggle('is-roomy', p.getBoundingClientRect().width >= 560);
+    if (p) {
+      const r = p.getBoundingClientRect();
+      p.classList.toggle('is-roomy', r.width >= 560);
+      /* 아주 낮은 패널(최소 높이 근처)에서는 부제·BYOK 안내가 입력창 자리를 밀어내지 않게 */
+      p.classList.toggle('is-short', r.height > 0 && r.height < 540);
+    }
     const wide = isWideNow();
     const label = b.querySelector('.hb-ai-size-t');
     if (label) label.textContent = wide ? '기본' : '넓게';

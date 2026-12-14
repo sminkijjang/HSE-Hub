@@ -204,6 +204,8 @@ with sync_playwright() as p:
     drag(pg, '#hseAgentPanel .hb-ai-rs-nw', 900, 900)
     s4 = pg.evaluate(SIZE_JS)
     check('B10 최소 크기 한도(340×420)', s4['w'] >= 340 and s4['h'] >= 420, f"{s4['w']}×{s4['h']}")
+    check('B10b 최소 크기에서도 내부 레이아웃이 잘리지 않음(넘침 0)',
+          not s4['overflow'] and s4['threadMinH'] in ('0px', '0'), f"overflow={s4['overflow']}, threadMinH={s4['threadMinH']}")
     # 다시 키워 저장 (이후 유지 검사 기준)
     drag(pg, '#hseAgentPanel .hb-ai-rs-nw', -180, -140)
     s5 = pg.evaluate(SIZE_JS)
