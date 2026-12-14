@@ -54,7 +54,7 @@ const HA = (function () {
     <div id="adminLocked" class="p-5 sm:p-6">
       <p class="text-[13px] text-slate-700 leading-relaxed">관리자만 설정을 바꿀 수 있습니다. <b>관리자 코드</b>를 입력하거나, <b>관리자 이메일 계정</b>으로 로그인한 뒤 잠금을 해제하세요.</p>
       <div class="mt-4 flex flex-col sm:flex-row gap-2">
-        <input id="adminCode" type="password" autocomplete="off" placeholder="관리자 코드" aria-label="관리자 코드"
+        <input id="adminCode" type="text" autocomplete="off" name="hse-admin-code" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other" style="-webkit-text-security:disc" class="hse-secret-mask flex-1 text-sm px-3 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500" placeholder="관리자 코드" aria-label="관리자 코드"
                onkeydown="if(event.key==='Enter')HA.tryUnlock()"
                class="flex-1 text-sm px-3 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500">
         <button onclick="HA.tryUnlock()" class="px-4 py-2.5 rounded-xl bg-navy-900 hover:bg-navy-800 text-white text-sm font-semibold transition">잠금 해제</button>
@@ -206,10 +206,13 @@ const HA = (function () {
   function emailLogin() {
     if (window.HB && HB.openAuth) {
       close();
+      /* 지금 화면에서 로그인 모달을 연다 — 게시판으로 보내지 않는다 */
       HB.openAuth('login');
-      if (window.HU && HU.go) HU.go('board');
+    } else if (window.HSEAuth && HSEAuth.open) {
+      close();
+      HSEAuth.open('login');
     } else {
-      msg('게시판 로그인 모듈을 불러오지 못했습니다. 페이지를 새로고침해 주세요.', 'error');
+      msg('로그인 모듈을 불러오지 못했습니다. 페이지를 새로고침해 주세요.', 'error');
     }
   }
 

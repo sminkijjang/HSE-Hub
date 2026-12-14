@@ -1,0 +1,872 @@
+{
+ "mobile390": {
+  "allowed": true,
+  "home": {
+   "overflowX": 0,
+   "wsbarDisplay": "contents",
+   "portal": {
+    "nav": "hidden",
+    "axisbar": "hidden",
+    "searchBtn": "hidden",
+    "viewToggle": "hidden",
+    "menuBtn": "hidden",
+    "brand": "hidden",
+    "hero": "hidden"
+   },
+   "tabs": [
+    {
+     "t": "내 작업실",
+     "sel": "true",
+     "w": 67
+    },
+    {
+     "t": "내 JSA",
+     "sel": "false",
+     "w": 57
+    },
+    {
+     "t": "교육·수료증",
+     "sel": "false",
+     "w": 82
+    },
+    {
+     "t": "저장함",
+     "sel": "false",
+     "w": 53
+    },
+    {
+     "t": "내 글",
+     "sel": "false",
+     "w": 45
+    }
+   ],
+   "tabScroll": {
+    "scroll": 358,
+    "client": 358
+   },
+   "panel": {
+    "home": "visible",
+    "jsa": "hidden",
+    "edu": "hidden",
+    "saved": "hidden",
+    "posts": "hidden"
+   },
+   "wsbarRect": {
+    "x": 0,
+    "y": 0,
+    "w": 0,
+    "h": 0
+   },
+   "rows": {
+    "continue": 3,
+    "jsa": 2,
+    "edu": 3,
+    "saved": 2,
+    "chem": 1,
+    "posts": 0
+   },
+   "text": {
+    "continue": "AI JSA\n화학설비 배관 교체\nHSE-JSA-2026-001 · Rev 0 · 3시간 전\n수정\n안전보건교육\n고압실 내 작업(잠함·압기공법)\n5/16교시 · 31%\n이어 듣기\n위험성평가\n최초·정기·수시·상시평가\n이수 모듈 1개 · 최근 A-03\n계속",
+    "jsa": "JSA화학설비 배관 교체HSE-JSA-2026-001 · Rev 0 · 검토완료 · 이 브라우저3시간 전열어 수정PDF 재출력JSA고소작업 발판 설치HSE-JSA-2026-002 · Rev 1 · 임시저장 · 이 브라우저어제열어 수정PDF 재출력",
+    "edu": "수강 중고압실 내 작업(잠함·압기공법)5/16교시 · 31% · 16시간이어 듣기수강 중채용 시 안전보건교육2/8교시 · 25% · 8시간이어 듣기발급한 수료증수료증송민기 · HSE-EDU-20261201-REG8-ABC1232026.12.01 · 8교시 · 8시간다시 인쇄"
+   }
+  },
+  "jsa": {
+   "overflowX": 0,
+   "wsbarDisplay": "contents",
+   "portal": {
+    "nav": "hidden",
+    "axisbar": "hidden",
+    "searchBtn": "hidden",
+    "viewToggle": "hidden",
+    "menuBtn": "hidden",
+    "brand": "hidden",
+    "hero": "hidden"
+   },
+   "tabs": [
+    {
+     "t": "내 작업실",
+     "sel": "false",
+     "w": 67
+    },
+    {
+     "t": "내 JSA",
+     "sel": "true",
+     "w": 57
+    },
+    {
+     "t": "교육·수료증",
+     "sel": "false",
+     "w": 82
+    },
+    {
+     "t": "저장함",
+     "sel": "false",
+     "w": 53
+    },
+    {
+     "t": "내 글",
+     "sel": "false",
+     "w": 45
+    }
+   ],
+   "tabScroll": {
+    "scroll": 358,
+    "client": 358
+   },
+   "panel": {
+    "home": "hidden",
+    "jsa": "visible",
+    "edu": "hidden",
+    "saved": "hidden",
+    "posts": "hidden"
+   },
+   "wsbarRect": {
+    "x": 0,
+    "y": 0,
+    "w": 0,
+    "h": 0
+   },
+   "rows": {
+    "continue": 2,
+    "jsa": 2,
+    "edu": 0,
+    "saved": 0,
+    "chem": 0,
+    "posts": 0
+   },
+   "text": {
+    "continue": "AI JSA화학설비 배관 교체HSE-JSA-2026-001 · Rev 0 · 3시간 전수정위험성평가최초·정기·수시·상시평가이수 모듈 1개 · 최근 A-03계속",
+    "jsa": "JSA\n화학설비 배관 교체\nHSE-JSA-2026-001 · Rev 0 · 검토완료 · 이 브라우저\n3시간 전\n열어 수정\nPDF 재출력\nJSA\n고소작업 발판 설치\nHSE-JSA-2026-002 · Rev 1 · 임시저장 · 이 브라우저\n어제\n열어 수정\nPDF 재출력",
+    "edu": ""
+   }
+  },
+  "edu": {
+   "overflowX": 0,
+   "wsbarDisplay": "contents",
+   "portal": {
+    "nav": "hidden",
+    "axisbar": "hidden",
+    "searchBtn": "hidden",
+    "viewToggle": "hidden",
+    "menuBtn": "hidden",
+    "brand": "hidden",
+    "hero": "hidden"
+   },
+   "tabs": [
+    {
+     "t": "내 작업실",
+     "sel": "false",
+     "w": 67
+    },
+    {
+     "t": "내 JSA",
+     "sel": "false",
+     "w": 57
+    },
+    {
+     "t": "교육·수료증",
+     "sel": "true",
+     "w": 82
+    },
+    {
+     "t": "저장함",
+     "sel": "false",
+     "w": 53
+    },
+    {
+     "t": "내 글",
+     "sel": "false",
+     "w": 45
+    }
+   ],
+   "tabScroll": {
+    "scroll": 358,
+    "client": 358
+   },
+   "panel": {
+    "home": "hidden",
+    "jsa": "hidden",
+    "edu": "visible",
+    "saved": "hidden",
+    "posts": "hidden"
+   },
+   "wsbarRect": {
+    "x": 0,
+    "y": 0,
+    "w": 0,
+    "h": 0
+   },
+   "rows": {
+    "continue": 2,
+    "jsa": 2,
+    "edu": 3,
+    "saved": 0,
+    "chem": 0,
+    "posts": 0
+   },
+   "text": {
+    "continue": "AI JSA화학설비 배관 교체HSE-JSA-2026-001 · Rev 0 · 3시간 전수정위험성평가최초·정기·수시·상시평가이수 모듈 1개 · 최근 A-03계속",
+    "jsa": "JSA화학설비 배관 교체HSE-JSA-2026-001 · Rev 0 · 검토완료 · 이 브라우저3시간 전열어 수정PDF 재출력JSA고소작업 발판 설치HSE-JSA-2026-002 · Rev 1 · 임시저장 · 이 브라우저어제열어 수정PDF 재출력",
+    "edu": "수강 중\n고압실 내 작업(잠함·압기공법)\n5/16교시 · 31% · 16시간\n이어 듣기\n수강 중\n채용 시 안전보건교육\n2/8교시 · 25% · 8시간\n이어 듣기\n\n발급한 수료증\n\n수료증\n송민기 · HSE-EDU-20261201-REG8-ABC123\n2026.12.01 · 8교시 · 8시간\n다시 인쇄"
+   }
+  },
+  "saved": {
+   "overflowX": 0,
+   "wsbarDisplay": "contents",
+   "portal": {
+    "nav": "hidden",
+    "axisbar": "hidden",
+    "searchBtn": "hidden",
+    "viewToggle": "hidden",
+    "menuBtn": "hidden",
+    "brand": "hidden",
+    "hero": "hidden"
+   },
+   "tabs": [
+    {
+     "t": "내 작업실",
+     "sel": "false",
+     "w": 67
+    },
+    {
+     "t": "내 JSA",
+     "sel": "false",
+     "w": 57
+    },
+    {
+     "t": "교육·수료증",
+     "sel": "false",
+     "w": 82
+    },
+    {
+     "t": "저장함",
+     "sel": "true",
+     "w": 53
+    },
+    {
+     "t": "내 글",
+     "sel": "false",
+     "w": 45
+    }
+   ],
+   "tabScroll": {
+    "scroll": 358,
+    "client": 358
+   },
+   "panel": {
+    "home": "hidden",
+    "jsa": "hidden",
+    "edu": "hidden",
+    "saved": "visible",
+    "posts": "hidden"
+   },
+   "wsbarRect": {
+    "x": 0,
+    "y": 0,
+    "w": 0,
+    "h": 0
+   },
+   "rows": {
+    "continue": 2,
+    "jsa": 2,
+    "edu": 3,
+    "saved": 2,
+    "chem": 1,
+    "posts": 0
+   },
+   "text": {
+    "continue": "AI JSA화학설비 배관 교체HSE-JSA-2026-001 · Rev 0 · 3시간 전수정위험성평가최초·정기·수시·상시평가이수 모듈 1개 · 최근 A-03계속",
+    "jsa": "JSA화학설비 배관 교체HSE-JSA-2026-001 · Rev 0 · 검토완료 · 이 브라우저3시간 전열어 수정PDF 재출력JSA고소작업 발판 설치HSE-JSA-2026-002 · Rev 1 · 임시저장 · 이 브라우저어제열어 수정PDF 재출력",
+    "edu": "수강 중고압실 내 작업(잠함·압기공법)5/16교시 · 31% · 16시간이어 듣기수강 중채용 시 안전보건교육2/8교시 · 25% · 8시간이어 듣기발급한 수료증수료증송민기 · HSE-EDU-20261201-REG8-ABC1232026.12.01 · 8교시 · 8시간다시 인쇄"
+   }
+  },
+  "posts": {
+   "overflowX": 0,
+   "wsbarDisplay": "contents",
+   "portal": {
+    "nav": "hidden",
+    "axisbar": "hidden",
+    "searchBtn": "hidden",
+    "viewToggle": "hidden",
+    "menuBtn": "hidden",
+    "brand": "hidden",
+    "hero": "hidden"
+   },
+   "tabs": [
+    {
+     "t": "내 작업실",
+     "sel": "false",
+     "w": 67
+    },
+    {
+     "t": "내 JSA",
+     "sel": "false",
+     "w": 57
+    },
+    {
+     "t": "교육·수료증",
+     "sel": "false",
+     "w": 82
+    },
+    {
+     "t": "저장함",
+     "sel": "false",
+     "w": 53
+    },
+    {
+     "t": "내 글",
+     "sel": "true",
+     "w": 45
+    }
+   ],
+   "tabScroll": {
+    "scroll": 358,
+    "client": 358
+   },
+   "panel": {
+    "home": "hidden",
+    "jsa": "hidden",
+    "edu": "hidden",
+    "saved": "hidden",
+    "posts": "visible"
+   },
+   "wsbarRect": {
+    "x": 0,
+    "y": 0,
+    "w": 0,
+    "h": 0
+   },
+   "rows": {
+    "continue": 3,
+    "jsa": 2,
+    "edu": 3,
+    "saved": 2,
+    "chem": 1,
+    "posts": 0
+   },
+   "text": {
+    "continue": "AI JSA화학설비 배관 교체HSE-JSA-2026-001 · Rev 0 · 3시간 전수정안전보건교육고압실 내 작업(잠함·압기공법)5/16교시 · 31%이어 듣기위험성평가최초·정기·수시·상시평가이수 모듈 1개 · 최근 A-03계속",
+    "jsa": "JSA화학설비 배관 교체HSE-JSA-2026-001 · Rev 0 · 검토완료 · 이 브라우저3시간 전열어 수정PDF 재출력JSA고소작업 발판 설치HSE-JSA-2026-002 · Rev 1 · 임시저장 · 이 브라우저어제열어 수정PDF 재출력",
+    "edu": "수강 중고압실 내 작업(잠함·압기공법)5/16교시 · 31% · 16시간이어 듣기수강 중채용 시 안전보건교육2/8교시 · 25% · 8시간이어 듣기발급한 수료증수료증송민기 · HSE-EDU-20261201-REG8-ABC1232026.12.01 · 8교시 · 8시간다시 인쇄"
+   }
+  },
+  "backToPortal": {
+   "overflowX": 0,
+   "wsbarDisplay": "none",
+   "portal": {
+    "nav": "hidden",
+    "axisbar": "visible",
+    "searchBtn": "visible",
+    "viewToggle": "hidden",
+    "menuBtn": "visible",
+    "brand": "visible",
+    "hero": "visible"
+   },
+   "tabs": [
+    {
+     "t": "내 작업실",
+     "sel": "true",
+     "w": 0
+    },
+    {
+     "t": "내 JSA",
+     "sel": "false",
+     "w": 0
+    },
+    {
+     "t": "교육·수료증",
+     "sel": "false",
+     "w": 0
+    },
+    {
+     "t": "저장함",
+     "sel": "false",
+     "w": 0
+    },
+    {
+     "t": "내 글",
+     "sel": "false",
+     "w": 0
+    }
+   ],
+   "tabScroll": {
+    "scroll": 0,
+    "client": 0
+   },
+   "panel": {
+    "home": "hidden",
+    "jsa": "hidden",
+    "edu": "hidden",
+    "saved": "hidden",
+    "posts": "hidden"
+   },
+   "wsbarRect": {
+    "x": 0,
+    "y": 0,
+    "w": 0,
+    "h": 0
+   },
+   "rows": {
+    "continue": 3,
+    "jsa": 2,
+    "edu": 3,
+    "saved": 2,
+    "chem": 1,
+    "posts": 0
+   },
+   "text": {
+    "continue": "AI JSA화학설비 배관 교체HSE-JSA-2026-001 · Rev 0 · 3시간 전수정안전보건교육고압실 내 작업(잠함·압기공법)5/16교시 · 31%이어 듣기위험성평가최초·정기·수시·상시평가이수 모듈 1개 · 최근 A-03계속",
+    "jsa": "JSA화학설비 배관 교체HSE-JSA-2026-001 · Rev 0 · 검토완료 · 이 브라우저3시간 전열어 수정PDF 재출력JSA고소작업 발판 설치HSE-JSA-2026-002 · Rev 1 · 임시저장 · 이 브라우저어제열어 수정PDF 재출력",
+    "edu": "수강 중고압실 내 작업(잠함·압기공법)5/16교시 · 31% · 16시간이어 듣기수강 중채용 시 안전보건교육2/8교시 · 25% · 8시간이어 듣기발급한 수료증수료증송민기 · HSE-EDU-20261201-REG8-ABC1232026.12.01 · 8교시 · 8시간다시 인쇄"
+   },
+   "hash": "",
+   "view": "portal"
+  },
+  "consoleErrors": [
+   {
+    "type": "error",
+    "text": "Failed to load resource: the server responded with a status of 404 (File not found)"
+   },
+   {
+    "type": "error",
+    "text": "Failed to load resource: the server responded with a status of 401 ()"
+   }
+  ]
+ },
+ "desktop1440": {
+  "allowed": true,
+  "home": {
+   "overflowX": 0,
+   "wsbarDisplay": "flex",
+   "portal": {
+    "nav": "hidden",
+    "axisbar": "hidden",
+    "searchBtn": "hidden",
+    "viewToggle": "hidden",
+    "menuBtn": "hidden",
+    "brand": "hidden",
+    "hero": "hidden"
+   },
+   "tabs": [
+    {
+     "t": "내 작업실",
+     "sel": "true",
+     "w": 76
+    },
+    {
+     "t": "내 JSA",
+     "sel": "false",
+     "w": 63
+    },
+    {
+     "t": "교육·수료증",
+     "sel": "false",
+     "w": 92
+    },
+    {
+     "t": "저장함",
+     "sel": "false",
+     "w": 60
+    },
+    {
+     "t": "내 글",
+     "sel": "false",
+     "w": 52
+    }
+   ],
+   "tabScroll": {
+    "scroll": 351,
+    "client": 351
+   },
+   "panel": {
+    "home": "visible",
+    "jsa": "hidden",
+    "edu": "hidden",
+    "saved": "hidden",
+    "posts": "hidden"
+   },
+   "wsbarRect": {
+    "x": 112,
+    "y": 15,
+    "w": 1068,
+    "h": 36
+   },
+   "rows": {
+    "continue": 3,
+    "jsa": 2,
+    "edu": 3,
+    "saved": 2,
+    "chem": 1,
+    "posts": 0
+   },
+   "text": {
+    "continue": "AI JSA\n화학설비 배관 교체\nHSE-JSA-2026-001 · Rev 0 · 3시간 전\n수정\n안전보건교육\n고압실 내 작업(잠함·압기공법)\n5/16교시 · 31%\n이어 듣기\n위험성평가\n최초·정기·수시·상시평가\n이수 모듈 1개 · 최근 A-03\n계속",
+    "jsa": "JSA화학설비 배관 교체HSE-JSA-2026-001 · Rev 0 · 검토완료 · 이 브라우저3시간 전열어 수정PDF 재출력JSA고소작업 발판 설치HSE-JSA-2026-002 · Rev 1 · 임시저장 · 이 브라우저어제열어 수정PDF 재출력",
+    "edu": "수강 중고압실 내 작업(잠함·압기공법)5/16교시 · 31% · 16시간이어 듣기수강 중채용 시 안전보건교육2/8교시 · 25% · 8시간이어 듣기발급한 수료증수료증송민기 · HSE-EDU-20261201-REG8-ABC1232026.12.01 · 8교시 · 8시간다시 인쇄"
+   }
+  },
+  "jsa": {
+   "overflowX": 0,
+   "wsbarDisplay": "flex",
+   "portal": {
+    "nav": "hidden",
+    "axisbar": "hidden",
+    "searchBtn": "hidden",
+    "viewToggle": "hidden",
+    "menuBtn": "hidden",
+    "brand": "hidden",
+    "hero": "hidden"
+   },
+   "tabs": [
+    {
+     "t": "내 작업실",
+     "sel": "false",
+     "w": 76
+    },
+    {
+     "t": "내 JSA",
+     "sel": "true",
+     "w": 63
+    },
+    {
+     "t": "교육·수료증",
+     "sel": "false",
+     "w": 92
+    },
+    {
+     "t": "저장함",
+     "sel": "false",
+     "w": 60
+    },
+    {
+     "t": "내 글",
+     "sel": "false",
+     "w": 52
+    }
+   ],
+   "tabScroll": {
+    "scroll": 351,
+    "client": 351
+   },
+   "panel": {
+    "home": "hidden",
+    "jsa": "visible",
+    "edu": "hidden",
+    "saved": "hidden",
+    "posts": "hidden"
+   },
+   "wsbarRect": {
+    "x": 112,
+    "y": 15,
+    "w": 1068,
+    "h": 36
+   },
+   "rows": {
+    "continue": 2,
+    "jsa": 2,
+    "edu": 0,
+    "saved": 0,
+    "chem": 0,
+    "posts": 0
+   },
+   "text": {
+    "continue": "AI JSA화학설비 배관 교체HSE-JSA-2026-001 · Rev 0 · 3시간 전수정위험성평가최초·정기·수시·상시평가이수 모듈 1개 · 최근 A-03계속",
+    "jsa": "JSA\n화학설비 배관 교체\nHSE-JSA-2026-001 · Rev 0 · 검토완료 · 이 브라우저\n3시간 전\n열어 수정\nPDF 재출력\nJSA\n고소작업 발판 설치\nHSE-JSA-2026-002 · Rev 1 · 임시저장 · 이 브라우저\n어제\n열어 수정\nPDF 재출력",
+    "edu": ""
+   }
+  },
+  "edu": {
+   "overflowX": 0,
+   "wsbarDisplay": "flex",
+   "portal": {
+    "nav": "hidden",
+    "axisbar": "hidden",
+    "searchBtn": "hidden",
+    "viewToggle": "hidden",
+    "menuBtn": "hidden",
+    "brand": "hidden",
+    "hero": "hidden"
+   },
+   "tabs": [
+    {
+     "t": "내 작업실",
+     "sel": "false",
+     "w": 76
+    },
+    {
+     "t": "내 JSA",
+     "sel": "false",
+     "w": 63
+    },
+    {
+     "t": "교육·수료증",
+     "sel": "true",
+     "w": 92
+    },
+    {
+     "t": "저장함",
+     "sel": "false",
+     "w": 60
+    },
+    {
+     "t": "내 글",
+     "sel": "false",
+     "w": 52
+    }
+   ],
+   "tabScroll": {
+    "scroll": 351,
+    "client": 351
+   },
+   "panel": {
+    "home": "hidden",
+    "jsa": "hidden",
+    "edu": "visible",
+    "saved": "hidden",
+    "posts": "hidden"
+   },
+   "wsbarRect": {
+    "x": 112,
+    "y": 15,
+    "w": 1068,
+    "h": 36
+   },
+   "rows": {
+    "continue": 2,
+    "jsa": 2,
+    "edu": 3,
+    "saved": 0,
+    "chem": 0,
+    "posts": 0
+   },
+   "text": {
+    "continue": "AI JSA화학설비 배관 교체HSE-JSA-2026-001 · Rev 0 · 3시간 전수정위험성평가최초·정기·수시·상시평가이수 모듈 1개 · 최근 A-03계속",
+    "jsa": "JSA화학설비 배관 교체HSE-JSA-2026-001 · Rev 0 · 검토완료 · 이 브라우저3시간 전열어 수정PDF 재출력JSA고소작업 발판 설치HSE-JSA-2026-002 · Rev 1 · 임시저장 · 이 브라우저어제열어 수정PDF 재출력",
+    "edu": "수강 중\n고압실 내 작업(잠함·압기공법)\n5/16교시 · 31% · 16시간\n이어 듣기\n수강 중\n채용 시 안전보건교육\n2/8교시 · 25% · 8시간\n이어 듣기\n\n발급한 수료증\n\n수료증\n송민기 · HSE-EDU-20261201-REG8-ABC123\n2026.12.01 · 8교시 · 8시간\n다시 인쇄"
+   }
+  },
+  "saved": {
+   "overflowX": 0,
+   "wsbarDisplay": "flex",
+   "portal": {
+    "nav": "hidden",
+    "axisbar": "hidden",
+    "searchBtn": "hidden",
+    "viewToggle": "hidden",
+    "menuBtn": "hidden",
+    "brand": "hidden",
+    "hero": "hidden"
+   },
+   "tabs": [
+    {
+     "t": "내 작업실",
+     "sel": "false",
+     "w": 76
+    },
+    {
+     "t": "내 JSA",
+     "sel": "false",
+     "w": 63
+    },
+    {
+     "t": "교육·수료증",
+     "sel": "false",
+     "w": 92
+    },
+    {
+     "t": "저장함",
+     "sel": "true",
+     "w": 60
+    },
+    {
+     "t": "내 글",
+     "sel": "false",
+     "w": 52
+    }
+   ],
+   "tabScroll": {
+    "scroll": 351,
+    "client": 351
+   },
+   "panel": {
+    "home": "hidden",
+    "jsa": "hidden",
+    "edu": "hidden",
+    "saved": "visible",
+    "posts": "hidden"
+   },
+   "wsbarRect": {
+    "x": 112,
+    "y": 15,
+    "w": 1068,
+    "h": 36
+   },
+   "rows": {
+    "continue": 2,
+    "jsa": 2,
+    "edu": 3,
+    "saved": 2,
+    "chem": 1,
+    "posts": 0
+   },
+   "text": {
+    "continue": "AI JSA화학설비 배관 교체HSE-JSA-2026-001 · Rev 0 · 3시간 전수정위험성평가최초·정기·수시·상시평가이수 모듈 1개 · 최근 A-03계속",
+    "jsa": "JSA화학설비 배관 교체HSE-JSA-2026-001 · Rev 0 · 검토완료 · 이 브라우저3시간 전열어 수정PDF 재출력JSA고소작업 발판 설치HSE-JSA-2026-002 · Rev 1 · 임시저장 · 이 브라우저어제열어 수정PDF 재출력",
+    "edu": "수강 중고압실 내 작업(잠함·압기공법)5/16교시 · 31% · 16시간이어 듣기수강 중채용 시 안전보건교육2/8교시 · 25% · 8시간이어 듣기발급한 수료증수료증송민기 · HSE-EDU-20261201-REG8-ABC1232026.12.01 · 8교시 · 8시간다시 인쇄"
+   }
+  },
+  "posts": {
+   "overflowX": 0,
+   "wsbarDisplay": "flex",
+   "portal": {
+    "nav": "hidden",
+    "axisbar": "hidden",
+    "searchBtn": "hidden",
+    "viewToggle": "hidden",
+    "menuBtn": "hidden",
+    "brand": "hidden",
+    "hero": "hidden"
+   },
+   "tabs": [
+    {
+     "t": "내 작업실",
+     "sel": "false",
+     "w": 76
+    },
+    {
+     "t": "내 JSA",
+     "sel": "false",
+     "w": 63
+    },
+    {
+     "t": "교육·수료증",
+     "sel": "false",
+     "w": 92
+    },
+    {
+     "t": "저장함",
+     "sel": "false",
+     "w": 60
+    },
+    {
+     "t": "내 글",
+     "sel": "true",
+     "w": 52
+    }
+   ],
+   "tabScroll": {
+    "scroll": 351,
+    "client": 351
+   },
+   "panel": {
+    "home": "hidden",
+    "jsa": "hidden",
+    "edu": "hidden",
+    "saved": "hidden",
+    "posts": "visible"
+   },
+   "wsbarRect": {
+    "x": 112,
+    "y": 15,
+    "w": 1068,
+    "h": 36
+   },
+   "rows": {
+    "continue": 3,
+    "jsa": 2,
+    "edu": 3,
+    "saved": 2,
+    "chem": 1,
+    "posts": 0
+   },
+   "text": {
+    "continue": "AI JSA화학설비 배관 교체HSE-JSA-2026-001 · Rev 0 · 3시간 전수정안전보건교육고압실 내 작업(잠함·압기공법)5/16교시 · 31%이어 듣기위험성평가최초·정기·수시·상시평가이수 모듈 1개 · 최근 A-03계속",
+    "jsa": "JSA화학설비 배관 교체HSE-JSA-2026-001 · Rev 0 · 검토완료 · 이 브라우저3시간 전열어 수정PDF 재출력JSA고소작업 발판 설치HSE-JSA-2026-002 · Rev 1 · 임시저장 · 이 브라우저어제열어 수정PDF 재출력",
+    "edu": "수강 중고압실 내 작업(잠함·압기공법)5/16교시 · 31% · 16시간이어 듣기수강 중채용 시 안전보건교육2/8교시 · 25% · 8시간이어 듣기발급한 수료증수료증송민기 · HSE-EDU-20261201-REG8-ABC1232026.12.01 · 8교시 · 8시간다시 인쇄"
+   }
+  },
+  "backToPortal": {
+   "overflowX": 0,
+   "wsbarDisplay": "none",
+   "portal": {
+    "nav": "visible",
+    "axisbar": "hidden",
+    "searchBtn": "visible",
+    "viewToggle": "visible",
+    "menuBtn": "hidden",
+    "brand": "visible",
+    "hero": "visible"
+   },
+   "tabs": [
+    {
+     "t": "내 작업실",
+     "sel": "true",
+     "w": 0
+    },
+    {
+     "t": "내 JSA",
+     "sel": "false",
+     "w": 0
+    },
+    {
+     "t": "교육·수료증",
+     "sel": "false",
+     "w": 0
+    },
+    {
+     "t": "저장함",
+     "sel": "false",
+     "w": 0
+    },
+    {
+     "t": "내 글",
+     "sel": "false",
+     "w": 0
+    }
+   ],
+   "tabScroll": {
+    "scroll": 0,
+    "client": 0
+   },
+   "panel": {
+    "home": "hidden",
+    "jsa": "hidden",
+    "edu": "hidden",
+    "saved": "hidden",
+    "posts": "hidden"
+   },
+   "wsbarRect": {
+    "x": 0,
+    "y": 0,
+    "w": 0,
+    "h": 0
+   },
+   "rows": {
+    "continue": 3,
+    "jsa": 2,
+    "edu": 3,
+    "saved": 2,
+    "chem": 1,
+    "posts": 0
+   },
+   "text": {
+    "continue": "AI JSA화학설비 배관 교체HSE-JSA-2026-001 · Rev 0 · 3시간 전수정안전보건교육고압실 내 작업(잠함·압기공법)5/16교시 · 31%이어 듣기위험성평가최초·정기·수시·상시평가이수 모듈 1개 · 최근 A-03계속",
+    "jsa": "JSA화학설비 배관 교체HSE-JSA-2026-001 · Rev 0 · 검토완료 · 이 브라우저3시간 전열어 수정PDF 재출력JSA고소작업 발판 설치HSE-JSA-2026-002 · Rev 1 · 임시저장 · 이 브라우저어제열어 수정PDF 재출력",
+    "edu": "수강 중고압실 내 작업(잠함·압기공법)5/16교시 · 31% · 16시간이어 듣기수강 중채용 시 안전보건교육2/8교시 · 25% · 8시간이어 듣기발급한 수료증수료증송민기 · HSE-EDU-20261201-REG8-ABC1232026.12.01 · 8교시 · 8시간다시 인쇄"
+   },
+   "hash": "",
+   "view": "portal"
+  },
+  "consoleErrors": [
+   {
+    "type": "error",
+    "text": "Failed to load resource: the server responded with a status of 404 (File not found)"
+   },
+   {
+    "type": "error",
+    "text": "Failed to load resource: the server responded with a status of 401 ()"
+   }
+  ]
+ }
+}

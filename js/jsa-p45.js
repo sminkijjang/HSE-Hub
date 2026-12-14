@@ -1285,7 +1285,7 @@
     if (rec.origin === 'remote') {
       var sb = await getClient();
       var sess = await getSession(true);
-      if (!sb || !sess) throw new Error('로그인이 필요합니다. 게시판에서 로그인한 뒤 다시 시도해 주세요.');
+      if (!sb || !sess) throw new Error('로그인이 필요합니다. 로그인한 뒤 다시 시도해 주세요.');
       var r = await sb.from('jsa_documents').update({ status: next, workflow: wf }).eq('id', rec.id).select('id,status,workflow').single();
       if (r.error) throw new Error(r.error.message || 'DB 저장 실패');
     } else {
@@ -1544,7 +1544,7 @@
       } else {
         auth.className = 'mt-2.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11.5px] text-amber-900';
         auth.innerHTML = '⚠️ <b>게스트 모드</b> — 이 브라우저에 저장된 JSA ' + docs.length + '건만 보입니다. ' +
-          '승인 상태를 서버에 기록하려면 <a class="font-bold underline" href="index.html#board">게시판에서 로그인 →</a>' +
+          '승인 상태를 서버에 기록하려면 <a class="font-bold underline" href="#login" data-hse-login>로그인 →</a>' +
           ' 후 다시 열어 주세요. (게스트 문서도 이 브라우저 안에서는 결재 상태를 바꿀 수 있습니다)';
       }
       if (dash.err) auth.innerHTML += '<br><span class="text-rose-700">DB 조회 오류: ' + esc(dash.err) + '</span>';

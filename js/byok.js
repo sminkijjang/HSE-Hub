@@ -284,10 +284,44 @@
     '.byok-issue .acts{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:7px}',
     '.byok-pick{border:1px solid #CBD5E1;background:#F8FAFC;border-radius:8px;padding:4px 9px;font-size:10.5px;font-weight:800;color:#334155;cursor:pointer}',
     '.byok-pick:hover{border-color:#F59E0B;background:#FFFBEB;color:#92400E}',
-    '.byok-guide-note{margin:0;font-size:10px;color:#64748B;line-height:1.5}'
+    '.byok-guide-note{margin:0;font-size:10px;color:#64748B;line-height:1.5}',
+    /* API 키 입력칸 — 브라우저 비밀번호 관리자(Chrome·Edge) 대응
+       type="password" 를 쓰면 브라우저가 AI 질문 입력칸을 아이디로 오인해
+       "비밀번호를 저장할까요?" 팝업을 띄운다. 그래서 type=text + -webkit-text-security 로 가린다. */
+    '.byok-key-mask{-webkit-text-security:disc;text-security:disc}',
+    '.byok-key-mask.is-shown{-webkit-text-security:none;text-security:none}'
   ].join('');
 
   var selected = 'gemini';
+
+  /* API 키 칸을 가린다 — type=password 를 쓰지 않기 위한 처리(브라우저 비밀번호 저장 팝업 방지).
+     -webkit-text-security 를 쓸 수 없는 브라우저에서만 type 으로 대신 가린다. */
+  var MASK_CSS = (function () {
+    try {
+      var probe = document.createElement('input');
+      probe.setAttribute('style', '-webkit-text-security:disc');
+      probe.style.position = 'absolute';
+      probe.style.left = '-9999px';
+      (document.body || document.documentElement).appendChild(probe);
+      var cs = window.getComputedStyle(probe);
+      var v = (cs.webkitTextSecurity || cs.getPropertyValue('-webkit-text-security') || '').trim();
+      probe.remove();
+      return v === 'disc';
+    } catch (e) { return false; }
+  })();
+  function setKeyMask(input, show) {
+    if (!input) return;
+    if (MASK_CSS) {
+      input.classList.toggle('is-shown', !!show);
+      if (input.type !== 'text') input.type = 'text';
+    } else {
+      input.type = show ? 'text' : 'password';
+    }
+  }
+  function isKeyShown(input) {
+    if (!input) return false;
+    return MASK_CSS ? input.classList.contains('is-shown') : input.type === 'text';
+  }
 
   function ensureModal() {
     if (document.getElementById('byokOverlay')) return;
@@ -328,7 +362,7 @@
           '<div class="byok-grid" id="byokProvGrid"></div>' +
           '<label class="byok-lbl" for="byokKeyInput">API 키</label>' +
           '<div class="byok-keyrow">' +
-            '<input id="byokKeyInput" type="password" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" data-lpignore="true" data-1p-ignore="true" placeholder="" aria-describedby="byokKeyHint">' +
+            '<input id="byokKeyInput" type="text" name="hse-byok-api-key" class="byok-key-mask" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" inputmode="text" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-protonpass-ignore="true" data-form-type="other" aria-autocomplete="none" placeholder="" aria-describedby="byokKeyHint">' +
             '<button type="button" class="byok-eye" id="byokEye" aria-label="키 보기 전환">보기</button>' +
           '</div>' +
           '<div class="byok-subline" id="byokSubline"></div>' +
@@ -425,8 +459,8 @@
     document.getElementById('byokEye').addEventListener('click', function () {
       var i = document.getElementById('byokKeyInput');
       if (!i) return;
-      var show = i.type === 'password';
-      i.type = show ? 'text' : 'password';
+      var show = !isKeyShown(i);
+      setKeyMask(i, show);
       this.textContent = show ? '가리기' : '보기';
       this.setAttribute('aria-label', show ? '키 가리기' : '키 보기');
     });
@@ -469,7 +503,7 @@
     selected = s ? s.provider : 'gemini';
     document.getElementById('byokFallback').checked = s ? s.fallbackToServer === true : false;
     var input = document.getElementById('byokKeyInput');
-    if (input) { input.value = ''; input.type = 'password'; }
+    if (input) { input.value = ''; setKeyMask(input, false); }
     var eye = document.getElementById('byokEye');
     if (eye) { eye.textContent = '보기'; eye.setAttribute('aria-label', '키 보기 전환'); }
     var del = document.getElementById('byokDelete');
@@ -507,7 +541,7 @@
     var wrap = document.getElementById('byokOverlay');
     if (!wrap) return;
     var input = document.getElementById('byokKeyInput');
-    if (input) { input.value = ''; input.type = 'password'; if (input.blur) { try { input.blur(); } catch (e) {} } }   /* 닫을 때 키를 화면에 남기지 않는다 */
+    if (input) { input.value = ''; setKeyMask(input, false); if (input.blur) { try { input.blur(); } catch (e) {} } }   /* 닫을 때 키를 화면에 남기지 않는다 */
     wrap.classList.remove('on');
     wrap.setAttribute('aria-hidden', 'true');
     document.body.style.overflow = '';

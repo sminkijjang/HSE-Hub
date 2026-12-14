@@ -442,6 +442,11 @@ table.uh-table tbody tr:hover td { background: #FAFCFE; }
 #wsDdayModal dt { color: var(--uh-muted); font-weight: 800; }
 #wsDdayModal dd { margin: 0; color: var(--uh-ink); }
 #wsDdayModal .uh-dday-foot { display: flex; gap: 8px; justify-content: flex-end; padding: 0 18px 16px; flex-wrap: wrap; }
+/* 연결되는 브리핑이 없을 때의 안내(HSE AI·전체 목록으로 잇기) */
+#wsDdayModal .uh-dday-hint { display: grid; gap: 8px; padding: 11px 12px; border: 1px solid #FDE68A; background: #FFFBEB; border-radius: 11px; }
+#wsDdayModal .uh-dday-hint[hidden] { display: none; }
+#wsDdayModal .uh-dday-hint p { margin: 0; font-size: 12px; line-height: 1.55; font-weight: 600; color: #78350F; }
+#wsDdayModal .uh-dday-hint-acts { display: flex; gap: 6px; flex-wrap: wrap; }
 
 /* ============================================================
    7. 로그인 모달(전 페이지 공통)
@@ -604,4 +609,353 @@ body.uh-workspace .mx-ws { padding-bottom: calc(28px + var(--uh-safe-b)); }
 .mx-nums-scope span { color: #B7C4D6 !important; }
 @media (max-width: 420px) {
   .mx-nums-scope, .mx-nums-scope b { font-size: 11px !important; }
+}
+
+/* ============================================================
+   10. 개인 모드 · 내 작업실 (2026-12-14)
+   ------------------------------------------------------------
+   포털 화면과 완전히 분리된 개인 모드.
+     · body.uh-workspace 일 때 포털의 브랜드·4대 축 메뉴·모바일 축 바·통합검색·
+       화면 전환 토글·전체 메뉴(≡)를 모두 숨기고 개인 모드 전용 상단 바(.uh-wsbar)만 남긴다.
+     · 계정 배지(.uh-account)는 포털·개인 모드 공통이라 그대로 둔다(맨 오른쪽).
+     · 모바일(<1024px)에서는 탭 5개가 한 줄 스크롤 바로 아래 줄로 내려간다.
+   ============================================================ */
+body.uh-workspace .uh-brand,
+body.uh-workspace .uh-nav,
+body.uh-workspace .uh-actions > .uh-icon-btn[data-uh-search],
+body.uh-workspace .uh-actions > .uh-view,
+body.uh-workspace .uh-actions > .uh-menu-btn,
+body.uh-workspace .uh-axisbar,
+body.uh-workspace .uh-drawer,
+body.uh-workspace #uhSearchRow { display: none !important; }
+
+.uh-wsbar { display: none; align-items: center; gap: 10px; min-width: 0; flex: 1 1 auto; }
+body.uh-workspace .uh-wsbar { display: flex; }
+.uh-wsbar[hidden] { display: none !important; }
+
+.uh-ws-portal {
+  display: inline-flex; align-items: center; gap: 4px; height: 36px; padding: 0 10px 0 8px;
+  border: 1px solid var(--uh-line); border-radius: 10px; background: var(--uh-surface);
+  font: inherit; font-size: 12.5px; font-weight: 800; color: var(--uh-ink-2);
+  cursor: pointer; flex: none; white-space: nowrap;
+  transition: border-color .14s, color .14s, background .14s;
+}
+.uh-ws-portal:hover { border-color: var(--uh-teal); color: var(--uh-teal-dark); background: #F7FCFB; }
+.uh-ws-portal svg { width: 15px; height: 15px; }
+
+/* 왼쪽 제목 — 탭과 같은 모양이 되지 않게 글자만(구분선 포함) */
+.uh-ws-badge {
+  display: inline-flex; align-items: center; gap: 5px; height: 32px; padding: 0 12px 0 2px;
+  margin-right: 2px; border-right: 1px solid var(--uh-line);
+  color: var(--uh-slate); font-size: 13px; font-weight: 900; letter-spacing: -.02em;
+  flex: none; white-space: nowrap;
+}
+.uh-ws-badge svg { width: 15px; height: 15px; color: var(--uh-teal-dark); }
+
+.uh-ws-tabs { display: flex; align-items: center; gap: 2px; min-width: 0; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+.uh-ws-tabs::-webkit-scrollbar { display: none; }
+.uh-ws-tabs button {
+  height: 34px; padding: 0 12px; border: 0; border-radius: 9px; background: transparent;
+  font: inherit; font-size: 12.5px; font-weight: 800; color: var(--uh-ink-2);
+  cursor: pointer; white-space: nowrap; flex: none;
+  transition: background .14s, color .14s, box-shadow .14s;
+}
+.uh-ws-tabs button:hover { background: var(--uh-surface-2); color: var(--uh-slate); }
+.uh-ws-tabs button[aria-selected="true"] { background: var(--uh-slate); color: #fff; box-shadow: 0 2px 8px -4px rgba(15, 23, 42, .7); }
+.uh-ws-tabs button:focus-visible { outline: none; box-shadow: var(--uh-focus); }
+
+/* 좁은 화면 — 탭은 아래 줄 한 줄 스크롤 */
+@media (max-width: 1023px) {
+  /* 한 줄: [← 포털로] … [계정] / 다음 줄: 탭 5개 한 줄 스크롤 */
+  body.uh-workspace .uh-bar { flex-wrap: wrap; height: auto; padding-block: 7px 0; row-gap: 2px; align-items: center; }
+  body.uh-workspace .uh-wsbar { display: contents; }
+  .uh-ws-badge { display: none; }               /* 모바일은 [← 포털로] + 탭으로 충분 */
+  .uh-ws-portal { order: 1; height: 34px; }
+  body.uh-workspace .uh-actions { order: 2; margin-left: auto; }
+  .uh-ws-tabs { order: 3; flex: 1 0 100%; padding: 4px 0 6px; gap: 4px; }
+  .uh-ws-tabs button { height: 32px; padding: 0 10px; font-size: 12px; }
+}
+@media (max-width: 379px) {
+  .uh-ws-tabs button { padding: 0 9px; font-size: 11.5px; }
+}
+
+/* ---------- 작업실 본문 ---------- */
+.mx-ws.ws-mode { padding-top: 18px; }
+.ws-head { margin-bottom: 14px; }
+.ws-head h2 { margin: 0 0 4px; font-size: 22px; font-weight: 900; letter-spacing: -.03em; color: var(--uh-slate); }
+.ws-head p { margin: 0; font-size: 12.5px; color: var(--uh-muted); line-height: 1.55; }
+.ws-panel { display: grid; gap: 14px; }
+.ws-panel[hidden] { display: none !important; }
+
+.ws-card { background: var(--uh-surface); border: 1px solid var(--uh-line); border-radius: var(--uh-radius); padding: 16px; box-shadow: var(--uh-shadow-sm); min-width: 0; }
+@media (min-width: 640px) { .ws-card { padding: 18px 20px; } }
+.ws-card-h { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
+.ws-card-h h3 { margin: 0; font-size: 15px; font-weight: 900; letter-spacing: -.02em; color: var(--uh-slate); }
+.ws-hint { font-size: 10.5px; font-weight: 800; color: var(--uh-muted); background: var(--uh-surface-2); border: 1px solid var(--uh-line-2); padding: 2px 7px; border-radius: 7px; }
+.ws-tools { display: inline-flex; gap: 6px; margin-left: auto; flex-wrap: wrap; }
+.ws-sub { margin: 0 0 10px; font-size: 12px; color: var(--uh-muted); line-height: 1.6; }
+.ws-sub-strong { margin: 16px 0 8px; font-weight: 800; color: var(--uh-ink-2); }
+.ws-grid2 { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+@media (min-width: 900px) { .ws-grid2 { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); } }
+
+/* 이어서 하기 */
+.ws-continue-list { display: grid; gap: 8px; }
+.ws-cont-card {
+  display: flex; align-items: center; gap: 11px; padding: 12px 13px; min-height: 64px;
+  border: 1px solid var(--uh-line); border-radius: 12px; background: var(--uh-surface-2);
+  text-decoration: none; color: inherit; transition: border-color .14s, background .14s, transform .1s;
+}
+.ws-cont-card:hover { border-color: var(--uh-teal); background: #F7FCFB; }
+.ws-cont-card:active { transform: scale(.995); }
+.ws-cont-ic { width: 38px; height: 38px; border-radius: 11px; flex: none; display: grid; place-items: center; background: var(--uh-teal-soft); color: var(--uh-teal-dark); }
+.ws-cont-ic svg { width: 19px; height: 19px; }
+.ws-cont-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 auto; }
+.ws-cont-kind { font-size: 10.5px; font-weight: 900; letter-spacing: .04em; color: var(--uh-teal-dark); }
+.ws-cont-title { font-size: 13.5px; font-weight: 800; color: var(--uh-slate); overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.4; }
+.ws-cont-sub { font-size: 11.5px; color: var(--uh-muted); }
+.ws-cont-go { display: inline-flex; align-items: center; gap: 2px; flex: none; font-size: 11.5px; font-weight: 900; color: var(--uh-teal-dark); white-space: nowrap; }
+.ws-cont-go svg { width: 13px; height: 13px; }
+
+/* 바로가기 */
+.ws-quick { display: grid; gap: 8px; }
+.ws-quick-a { display: flex; align-items: center; gap: 10px; padding: 11px 12px; border-radius: 11px; border: 1px solid var(--uh-line); background: var(--uh-surface); text-decoration: none; color: inherit; transition: border-color .14s, background .14s; }
+.ws-quick-a:hover { border-color: var(--uh-teal); background: #F7FCFB; }
+.ws-quick-ic { width: 34px; height: 34px; border-radius: 10px; flex: none; display: grid; place-items: center; background: var(--uh-surface-2); color: var(--uh-teal-dark); }
+.ws-quick-ic svg { width: 17px; height: 17px; }
+.ws-quick-a b { display: block; font-size: 13px; font-weight: 800; color: var(--uh-slate); }
+.ws-quick-a small { display: block; margin-top: 1px; font-size: 11px; color: var(--uh-muted); }
+.ws-acct { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--uh-line-2); }
+.ws-acct .ws-sub { margin: 0; }
+
+/* 목록 행 (JSA·교육·저장함·내 글) */
+.ws-rows { display: grid; gap: 2px; }
+.ws-row { display: flex; align-items: center; gap: 10px; padding: 11px 10px; border-radius: 10px; text-decoration: none; color: inherit; border-bottom: 1px solid var(--uh-line-2); }
+.ws-row:last-child { border-bottom: 0; }
+a.ws-row:hover, .ws-row:hover { background: #FAFCFE; }
+.ws-row-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 auto; }
+.ws-row-tag { align-self: flex-start; font-size: 10px; font-weight: 900; letter-spacing: .03em; color: var(--uh-teal-dark); background: var(--uh-teal-soft); border: 1px solid #BFE2DA; padding: 1px 6px; border-radius: 6px; }
+.ws-row-tag.amber { color: var(--uh-amber); background: var(--uh-amber-soft); border-color: #F3D4A8; }
+.ws-row-t { font-size: 13px; font-weight: 800; color: var(--uh-slate); overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.4; }
+a.ws-row-t { text-decoration: none; }
+a.ws-row-t:hover { color: var(--uh-teal-dark); text-decoration: underline; }
+.ws-row-tlink { border: 0; background: none; padding: 0; margin: 0; text-align: left; font: inherit; font-size: 13px; font-weight: 800; color: var(--uh-slate); cursor: pointer; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.4; }
+.ws-row-tlink:hover { color: var(--uh-teal-dark); text-decoration: underline; }
+.ws-row-sub { font-size: 11.5px; color: var(--uh-muted); }
+.ws-row-when { flex: none; font-size: 11px; font-weight: 800; color: var(--uh-muted); white-space: nowrap; }
+.ws-row-acts { display: inline-flex; gap: 5px; flex: none; flex-wrap: wrap; justify-content: flex-end; }
+.ws-row-act { display: inline-flex; align-items: center; min-height: 30px; padding: 0 9px; border-radius: 8px; border: 1px solid var(--uh-line); background: var(--uh-surface); font: inherit; font-size: 11.5px; font-weight: 800; color: var(--uh-ink-2); text-decoration: none; cursor: pointer; white-space: nowrap; }
+.ws-row-act:hover { border-color: var(--uh-teal); color: var(--uh-teal-dark); }
+.ws-row-act.primary { background: var(--uh-teal); border-color: var(--uh-teal); color: #fff; }
+.ws-row-act.primary:hover { background: var(--uh-teal-dark); color: #fff; }
+.ws-row-act.is-on { border-color: #F3D4A8; background: var(--uh-amber-soft); color: var(--uh-amber); }
+.ws-row-bar { display: block; height: 5px; margin-top: 5px; border-radius: 999px; background: var(--uh-line-2); overflow: hidden; width: 100%; max-width: 260px; }
+.ws-row-bar i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--uh-teal), #34D3B4); }
+
+.ws-empty { padding: 18px 14px; text-align: center; border: 1px dashed var(--uh-line); border-radius: 12px; background: var(--uh-surface-2); }
+.ws-empty p { margin: 0 0 4px; font-size: 12.5px; color: var(--uh-muted); line-height: 1.6; }
+.ws-empty p b { font-size: 13px; color: var(--uh-slate); }
+.ws-empty .uh-btn { margin-top: 8px; }
+
+@media (max-width: 767px) {
+  .ws-row { flex-wrap: wrap; }
+  .ws-row-acts { width: 100%; justify-content: flex-start; }
+  .ws-row-when { margin-left: auto; }
+}
+
+/* 브리핑·사고 상세의 ★ */
+.ws-star {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 36px; padding: 0 12px; flex: none;
+  border-radius: 10px; border: 1px solid var(--uh-line); background: #fff;
+  font: inherit; font-size: 12.5px; font-weight: 800; color: var(--uh-ink-2); cursor: pointer;
+  transition: background .14s, color .14s, border-color .14s;
+}
+.ws-star svg { width: 16px; height: 16px; }
+.ws-star:hover { border-color: var(--uh-teal); color: var(--uh-teal-dark); }
+.ws-star.is-on { background: var(--uh-amber-soft); border-color: #F3D4A8; color: var(--uh-amber); }
+.ws-star.is-on svg { fill: currentColor; }
+
+/* 법령 검색 ★ */
+.ws-law-star {
+  flex: none; display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px;
+  border-radius: 11px; border: 1px solid rgba(255, 255, 255, .28); background: rgba(255, 255, 255, .12);
+  color: #E2E8F0; cursor: pointer;
+}
+.ws-law-star svg { width: 18px; height: 18px; }
+.ws-law-star:hover { background: rgba(255, 255, 255, .22); color: #fff; }
+.ws-law-star.is-on { background: #FDE68A; border-color: #FDE68A; color: #7C4A03; }
+.ws-law-star.is-on svg { fill: currentColor; }
+
+/* 게이트의 샘플 미리보기 */
+.ws-sample-wrap { margin-top: 14px; padding-top: 14px; border-top: 1px dashed var(--uh-line); }
+.ws-sample-btn {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 0 13px;
+  border-radius: 10px; border: 1px dashed var(--uh-line); background: var(--uh-surface-2);
+  font: inherit; font-size: 12.5px; font-weight: 800; color: var(--uh-ink-2); cursor: pointer;
+}
+.ws-sample-btn:hover { border-color: var(--uh-teal); color: var(--uh-teal-dark); }
+.ws-sample-btn svg { width: 16px; height: 16px; }
+.ws-sample { margin-top: 10px; padding: 14px; border-radius: 12px; border: 1px solid var(--uh-line); background: var(--uh-surface-2); text-align: left; }
+.ws-sample[hidden] { display: none; }
+.ws-sample-note { margin: 0 0 10px; font-size: 11.5px; color: var(--uh-muted); line-height: 1.6; }
+.ws-sample-note b { color: var(--uh-amber); }
+.ws-sample-tabs { display: flex; gap: 4px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 8px; }
+.ws-sample-tabs span { flex: none; font-size: 11.5px; font-weight: 800; padding: 5px 9px; border-radius: 8px; background: #fff; border: 1px solid var(--uh-line); color: var(--uh-ink-2); }
+.ws-sample-tabs span.on { background: var(--uh-slate); border-color: var(--uh-slate); color: #fff; }
+.ws-sample-rows { display: grid; gap: 6px; }
+.ws-sample-row { display: flex; align-items: center; gap: 8px; padding: 9px 10px; border-radius: 9px; background: #fff; border: 1px solid var(--uh-line); }
+.ws-sample-tag { flex: none; font-size: 10px; font-weight: 900; color: var(--uh-teal-dark); background: var(--uh-teal-soft); border-radius: 6px; padding: 1px 6px; }
+.ws-sample-t { flex: 1 1 auto; min-width: 0; font-size: 12px; font-weight: 700; color: var(--uh-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ws-sample-w { flex: none; font-size: 10.5px; color: var(--uh-muted); }
+
+/* 하위 페이지 '← 내 작업실' 복귀 줄 (jsa·edu·risk?from=workspace) */
+.uh-ws-entry { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 10px; }
+.uh-ws-entry a {
+  display: inline-flex; align-items: center; gap: 4px; min-height: 34px; padding: 0 11px 0 8px;
+  border-radius: 999px; border: 1px solid var(--uh-line); background: var(--uh-surface);
+  font-size: 12px; font-weight: 800; color: var(--uh-ink-2); text-decoration: none;
+}
+.uh-ws-entry a:hover { border-color: var(--uh-teal); color: var(--uh-teal-dark); }
+.uh-ws-entry a svg { width: 14px; height: 14px; }
+.uh-ws-entry-t { font-size: 11px; color: var(--uh-muted); }
+@media (max-width: 767px) { .uh-ws-entry-t { display: none; } }
+
+/* ============================================================
+   11. 겹침 순서(z-index) 계층 (2026-12-14)
+   ------------------------------------------------------------
+   제보: 390×844 에서 브리핑·사고 상세(#detailModal)를 열면 모달 위쪽
+   (제목·✕ 닫기)이 sticky 헤더(z-index: 60) 뒤로 들어가 눌리지 않았다.
+   원인은 페이지마다 흩어진 Tailwind z-50(50)·z-[56] 이 헤더(60)보다
+   낮았던 것. 값을 한 계층으로 모아 두어 모달은 늘 헤더 위에 오고,
+   AI 패널(71)·토스트(100)와도 서로 가리지 않게 한다.
+
+     헤더 60 · 내비 팝업 61~62 · 플로팅 버튼 70~72 · AI 패널 71
+     · 모달 80~84 · 로그인 96 · 토스트 100 · 건너뛰기 링크 200
+   ============================================================ */
+:root {
+  --uh-z-header: 60;
+  --uh-z-navpop: 62;
+  --uh-z-fab: 70;
+  --uh-z-ai: 71;
+  --uh-z-modal: 80;      /* 상세·게시판 상세·설정·JSA */
+  --uh-z-modal-2: 82;    /* 모달 위에 겹쳐 열리는 글쓰기 */
+  --uh-z-modal-3: 84;    /* 그 위 영상 보기 */
+  --uh-z-auth: 96;       /* 로그인 — 어느 화면에서도 맨 위 */
+  --uh-z-toast: 100;
+}
+
+/* 모달·오버레이 — 헤더(60)보다 위 */
+div.hb-modal,
+#detailModal,
+#boardDetailModal,
+#settingsModal,
+#jsaModal,
+#wsDdayModal { z-index: var(--uh-z-modal); }
+#writeModal { z-index: var(--uh-z-modal-2); }
+#videoModal { z-index: var(--uh-z-modal-3); }
+#hauthModal { z-index: var(--uh-z-auth); }
+#toastContainer, #toast { z-index: var(--uh-z-toast); }
+
+/* ============================================================
+   12. HSE AI 패널 — PC 크기 조절 (2026-12-14)
+   ------------------------------------------------------------
+   요청: "pc화면에서 ai창 사용자가 조절가능하도록 해주니"
+   · 패널이 오른쪽 아래에 붙어 있어, 왼쪽 가장자리(w)·위 가장자리(n)·
+     왼쪽 위 모서리(nw)를 끌어 너비·높이를 바꾼다.
+   · 왼쪽 위 모서리에 은은한 리사이즈 손잡이(ㄱ 자)를 두어 조절 가능함을 알린다.
+   · 크기 기억·저장·창 크기 보정은 agent.js 가 맡고, 여기서는 모양만 정한다.
+   · 모바일(<768px)은 지금의 '아래에서 올라오는 전체 폭 시트' 그대로 — 손잡이도 숨긴다.
+   ============================================================ */
+.hb-ai-rs { display: none; }
+.hb-ai-size { display: none; }
+
+@media (min-width: 768px) {
+  /* 드래그로 줄일 수 있는 하한 — 이보다 작으면 헤더·입력창이 찌그러진다 */
+  .hb-ai-panel { min-width: 340px; min-height: 420px; }
+
+  .hb-ai-rs { display: block; position: absolute; z-index: 3; touch-action: none; }
+  .hb-ai-rs-w { left: 0; top: 16px; bottom: 16px; width: 10px; cursor: w-resize; }
+  .hb-ai-rs-n { top: 0; left: 16px; right: 16px; height: 10px; cursor: n-resize; }
+  .hb-ai-rs-nw { left: 0; top: 0; width: 28px; height: 28px; cursor: nw-resize; }
+  /* 왼쪽 위 모서리의 은은한 'ㄱ' 손잡이 — 평소 옅게, 마우스를 올리면(끄는 동안은 늘) 또렷하게 */
+  .hb-ai-rs-nw::before {
+    content: ''; position: absolute; left: 5px; top: 5px; width: 10px; height: 10px;
+    border-left: 2px solid #CBD5E1; border-top: 2px solid #CBD5E1;
+    border-top-left-radius: 5px; opacity: .45;
+    transition: opacity .14s ease, border-color .14s ease;
+  }
+  .hb-ai-rs-nw:hover::before,
+  .hb-ai-panel.is-resizing .hb-ai-rs-nw::before { opacity: 1; border-color: #FCD34D; }
+  /* 손잡이 자리를 비워 제목(🤖)과 겹치지 않게 */
+  .hb-ai-head { padding-left: 18px; }
+
+  /* 끄는 동안: 내용 선택·클릭 막고, 대화 영역은 다시 그리지 않는다 */
+  .hb-ai-panel.is-resizing { user-select: none; }
+  .hb-ai-panel.is-resizing .hb-ai-thread { pointer-events: none; }
+
+  /* 사용자가 정한 크기일 때 — 대화 영역이 헤더·입력창을 밀어내지 않고 남는 만큼만 차지 */
+  .hb-ai-panel.is-sized .hb-ai-thread { min-height: 0; }
+  .hb-ai-panel.is-sized { min-height: 0; }
+
+  /* 넓게/기본 버튼 — 헤더 오른쪽, 닫기 옆의 작은 알약 */
+  .hb-ai-size {
+    display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+    min-height: 34px; padding: 0 9px; flex: none;
+    border-radius: 9px; border: 1px solid rgba(255, 255, 255, .38);
+    background: rgba(255, 255, 255, .12); color: #E2E8F0;
+    font-family: inherit; font-size: 11px; font-weight: 800; white-space: nowrap; cursor: pointer;
+  }
+  .hb-ai-size:hover { background: rgba(255, 255, 255, .24); color: #fff; }
+  .hb-ai-size svg { width: 13px; height: 13px; flex: none; }
+  .hb-ai-size:focus-visible { outline: 2px solid #FCD34D; outline-offset: 2px; }
+}
+
+/* 포털 홈 「주요 법령·의무이행 D-Day」 — 항목이 눌리는 버튼임을 보이게 (2026-12-14 제보)
+   예전에는 <li><p> 글자라 I-beam 커서가 뜨고 눌러도 반응이 없었다. */
+#ddayList .dday-row {
+  cursor: pointer; font: inherit; color: inherit;
+  transition: transform .1s ease, box-shadow .14s ease, border-color .14s ease, background .14s ease;
+}
+#ddayList .dday-row:hover { border-color: #F59E0B; box-shadow: 0 8px 20px -14px rgba(15, 23, 42, .5); }
+#ddayList .dday-row:active { transform: scale(.995); }
+#ddayList .dday-row:focus-visible { outline: none; border-color: var(--uh-teal); box-shadow: var(--uh-focus); }
+#ddayList .dday-go { color: #94A3B8; }
+#ddayList .dday-row:hover .dday-go { color: var(--uh-amber); }
+#ddayList .dday-row-more {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  font-size: 11px; font-weight: 700; color: #64748B;
+}
+#ddayList .dday-row-more:hover { color: var(--uh-amber); border-color: #F3D4A8; background: #FFFBEB; }
+
+/* 헤더 메뉴 소그룹 제목 (2026-12-14 승인)
+   「현장 실무」는 상단 4개(AI JSA·위험성평가·안전보건교육·내 작업공간)와
+   하단 [실무 도구](안전계산기·PSM·화관법 점검)로 나눠 한눈에 구분되게 한다. */
+.uh-panel-sub {
+  grid-column: 1 / -1; margin: 2px 0 0; padding: 7px 10px 1px;
+  border-top: 1px dashed var(--uh-line);
+  font-size: 10px; font-weight: 900; letter-spacing: .08em; color: var(--uh-muted);
+}
+.uh-sheet-sub {
+  margin: 4px 0 0; padding: 8px 2px 2px;
+  border-top: 1px dashed var(--uh-line);
+  font-size: 10px; font-weight: 900; letter-spacing: .08em; color: var(--uh-muted);
+}
+.uh-dlist-sub { margin: 8px 0 2px; padding-left: 2px; font-size: 10px; font-weight: 900; letter-spacing: .08em; color: var(--uh-muted); }
+
+/* PC AI 패널 헤더 — 폭이 좁을 때(기본 440px) 제목이 두 줄로 접히거나 버튼과 겹치지 않게 (2026-12-14) */
+@media (min-width: 768px) {
+  .hb-ai-head-txt { flex: 1 1 auto; }
+  .hb-ai-title { flex-wrap: nowrap; }
+  #hseAgentName { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* '기본 AI' 배지는 바로 옆 [내 AI 키] 버튼과 같은 내용 — 좁은 패널에서는 숨겨 자리를 비운다 */
+  .hb-ai-panel:not(.is-roomy) #hseByokBadge { display: none; }
+  /* 크기 버튼은 좁은 패널에서 아이콘만, 넓히면 '넓게/기본' 글자까지 */
+  .hb-ai-size .hb-ai-size-t { display: none; }
+  .hb-ai-panel.is-roomy .hb-ai-size .hb-ai-size-t { display: inline; }
+}
+
+/* 아주 작게 줄인 PC 패널 — 부제·BYOK 안내가 대화/입력창을 밀어내지 않게 (2026-12-14) */
+@media (min-width: 768px) {
+  .hb-ai-panel.is-short:not(.is-roomy) #hseAgentSub { display: none; }
+  .hb-ai-panel.is-short .hb-ai-tip { max-height: 110px; overflow-y: auto; }
+  .hb-ai-panel.is-short .hb-ai-ctx { padding-block: 4px; }
 }

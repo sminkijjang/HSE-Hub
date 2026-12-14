@@ -29,6 +29,28 @@
   function q(sel, root) { return (root || document).querySelector(sel); }
   function qa(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
 
+  /* ---------------- 비밀번호 관리자 오인 방지 --------------
+     로그인용이 아닌 비밀 값(관리자 코드·게시글 삭제 비밀번호·댓글 비밀번호·개인 API 키)은
+     type="password" 를 쓰지 않고 -webkit-text-security 로 가린다.
+     type="password" 가 페이지에 있으면 Chrome·Edge 가 AI 질문 입력란을 아이디로 오인해
+     「비밀번호를 저장할까요?」 팝업을 띄우기 때문이다.
+     이 함수는 그 CSS 를 지원하지 않는 브라우저(Firefox 등)에서만 type 으로 대신 가린다. */
+  function fixSecretMasks() {
+    var ok = false;
+    try {
+      var probe = document.createElement('input');
+      probe.setAttribute('style', '-webkit-text-security:disc;position:absolute;left:-9999px');
+      document.body.appendChild(probe);
+      var cs = window.getComputedStyle(probe);
+      ok = ((cs.webkitTextSecurity || cs.getPropertyValue('-webkit-text-security') || '').trim() === 'disc');
+      probe.remove();
+    } catch (e) { ok = false; }
+    if (ok) return;
+    qa('.hse-secret-mask').forEach(function (i) {
+      if (i.getAttribute('type') === 'text') i.setAttribute('type', 'password');
+    });
+  }
+
   function init() {
     el.header = q('[data-hb-header]');
     el.menu = q('[data-hb-menu]');
@@ -44,6 +66,7 @@
     bindScroll();
     bindHeaderMetrics();
     bindRole();
+    fixSecretMasks();
     syncNavFromLocation();
     bindActiveWatch();
     paintRole(initialRole());
@@ -268,7 +291,7 @@
       el.role.setAttribute('data-state', 'guest');
       if (textEl) textEl.textContent = GUEST.text;
       el.role.setAttribute('title', '로그인 · 회원 등급');
-      el.role.setAttribute('href', 'index.html#board');
+      el.role.setAttribute('href', '#login');
       return;
     }
 
@@ -277,15 +300,16 @@
     if (meta.state === 'guest') {
       el.role.setAttribute('title', '로그인');
       el.role.setAttribute('aria-label', '로그인');
-      el.role.setAttribute('href', 'index.html#board');
+      el.role.setAttribute('href', '#login');
     } else {
       var name = info.name ? ' · ' + info.name : '';
       var tail = meta.state === 'pending' ? ' — 최고관리자 승인을 기다리는 중입니다.'
         : meta.state === 'blocked' ? ' — 이용이 제한된 계정입니다.'
-        : ' — 게시판에서 내 글·로그아웃을 확인할 수 있습니다.';
+        : ' — 계정 메뉴에서 내 글·로그아웃을 확인할 수 있습니다.';
       el.role.setAttribute('title', meta.text + name + tail);
       el.role.setAttribute('aria-label', meta.text + name);
-      el.role.setAttribute('href', 'index.html#board');
+      /* 로그인·계정 메뉴는 지금 화면에서 열린다(게시판으로 보내지 않는다) */
+      el.role.setAttribute('href', '#login');
     }
   }
 
@@ -526,7 +550,13 @@
        스크롤을 내려 헤더가 사라진 뒤에만 보여 첫 화면의 큰 카드·버튼을 가리지 않게. */
     var sub = !!document.body.getAttribute('data-hb-page');
     var topZone = sub && window.scrollY < 160;
-    var show = (FB.on && !topZone) || !!panel;
+    /* 전체 메뉴(≡) 드로어가 열려 있으면 좌측 하단 플로팅 버튼은 숨긴다.
+       2026-12-14 사용자 제보(IMG_9765): 드로어 하단 안내 문구 위에 '← 뒤로'가 겹쳐 글자를 가렸다.
+       드로어(client 로 '닫기' 가능)가 열린 동안에는 버튼이 필요 없다. */
+    var menuOpenNow = document.body.classList.contains('hb-menu-open');
+    /* 개인 모드(내 작업실)에서는 화면 전환을 헤더의 '← 포털로'가 맡으므로 띄우지 않는다. */
+    var wsMode = document.body.getAttribute('data-portal-view') === 'workspace';
+    var show = (FB.on && !topZone && !menuOpenNow && !wsMode) || (!!panel && !menuOpenNow);
     if (show && modalCoversButton()) show = false;
     FB.el.hidden = !show;
     FB.el.style.top = '';
@@ -576,7 +606,25 @@
     refresh: function () { syncNavFromLocation(); }
   };
 
-  function bootShell() { init(); initTopButton(); initFloatBack(); }
+  /* ---------------- 개인 모드에서 넘어온 하위 페이지 (2026-12-14) ----------------
+     작업실에서 jsa.html?from=workspace · edu.html?from=workspace · risk.html?from=workspace 로
+     들어오면 화면 맨 위에 '← 내 작업실' 복귀 동선을 둔다. 본문을 밀지 않고 첫 카드 위에 한 줄로 놓는다. */
+  function initWorkspaceEntry() {
+    var from = '';
+    try { from = new URLSearchParams(location.search).get('from') || ''; } catch (e) { from = ''; }
+    if (from !== 'workspace') return;
+    var main = q('main');
+    if (!main || document.getElementById('uhWsEntry')) return;
+    document.body.classList.add('from-workspace');
+    var row = document.createElement('div');
+    row.id = 'uhWsEntry';
+    row.className = 'uh-ws-entry print-hide';
+    row.innerHTML = '<a href="index.html#workspace"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span>내 작업실</span></a>'
+      + '<span class="uh-ws-entry-t">작업실 흐름으로 돌아갑니다 — 포털로 나가지 않습니다</span>';
+    main.insertBefore(row, main.firstChild);
+  }
+
+  function bootShell() { init(); initTopButton(); initFloatBack(); initWorkspaceEntry(); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bootShell);
   else bootShell();
 })();
