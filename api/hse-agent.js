@@ -2937,7 +2937,35 @@ async function answer(question) {
     주제: topics.map((t) => ({ id: t.id, label: t.label, headline: t.headline, summary: (t.summary || []).slice(0, 2) })),
     법령조문: out.legal.slice(0, 6).map((l) => ({ law: l.law, 조문: l.article, 제목: l.title, 요지: l.point, 수치: l.figures, 주기: l.period })),
     kosha_guide: out.kosha.slice(0, 4).map((k) => ({ 코드: k.code, 명칭: k.name, 상태: k.status, 발췌: String(k.excerpt || '').slice(0, 260) })),
-    화학물질: out.chem.slice(0, 2).map((c) => ({ 명칭: c.name, cas: c.cas, 노출기준: exposureText(c), 화관법: c.hwaryung, 산안법: c.sanan, 위험물: c.dangerous })),
+    화학물질: out.chem.slice(0, 2).map((c) => {
+      const h = c.hwaryung || {};
+      const sa = c.sanan || {};
+      /* 내부 필드명(limitNote·limitKinds 등)을 그대로 건네면 답변에 "limitNote"처럼 새어 나온다 — 한국어 키로 바꿔 건넨다 */
+      return {
+        명칭: c.name, cas: c.cas, 노출기준: exposureText(c),
+        화관법: {
+          인체등유해성물질: !!h.toxic,
+          고유번호: h.regNo || '',
+          지정_함량기준: h.limit || '',
+          함량기준_종류: h.limitKinds || [],
+          시행일_유예기간: h.limitNote || '',
+          사고대비물질: !!h.accident,
+          사고대비물질_기준: h.accidentLimit || h.accidentPct || '',
+          사고대비물질_규정수량: h.accidentQty || h.accidentQtyNote || '',
+          제한: h.restricted || [],
+          비고: h.note || ''
+        },
+        산안법: {
+          관리대상_유해물질: !!sa.managed,
+          특별관리물질: !!sa.special,
+          혼합물_기준: sa.limit || '',
+          시행일_유예기간: sa.limitNote || '',
+          작업환경측정: sa.measure || '',
+          특수건강진단: sa.exam || ''
+        },
+        위험물: c.dangerous
+      };
+    }),
     /* 고시·개정 브리핑 — 시행일·유예기간의 1차 출처. LLM이 날짜를 지어내지 않도록 실제 값만 건넨다 */
     브리핑: out.briefings.slice(0, 3).map((b) => ({ 일자: b.date, 제목: b.title, 상태: b.status, 요지: b.summary, 출처: b.sourceLabel, 원문: b.url })),
     사고사례: out.accidents.slice(0, 3).map((a) => ({ 일자: a.date, 제목: a.title, 유형: a.type, 사상자: a.casualties })),
@@ -2957,7 +2985,7 @@ async function answer(question) {
     ? 'PSM 제출 대상 질문입니다. 업종 목록은 <근거>의 PSM_확정목록.대상업종 8개를 이름·순서 그대로 빠짐없이 나열하고, 항목을 더하거나 빼지 마세요. 별표 13 규정량도 <근거>에 있는 값만 쓰세요.'
     : (env ? '자격·선임 기준 질문입니다. 사업장 규모(1~5종)별 자격기준은 <근거> 별표원문의 행을 그대로 옮겨 표로 정리하고, <근거>에 없는 세부 요건은 네가 아는 현행 법령 기준으로 보충하되 "(일반 법령 기준 · 적용 전 원문 확인 권장)"을 붙이세요.'
       : (chems.length && briefings.length && !wantAccident
-        ? '화학물질 시행일 질문입니다. 시행일·유예기간은 <근거> 화학물질.화관법.limitNote·note와 브리핑에 적힌 값만 그대로 쓰고, 유예기간을 계산해 만들지 마세요. 고유번호(예: 2026-1-1354)는 물질 지정 고유번호이며 고시 번호가 아닙니다 — 고시 번호·법령 이름은 근거의 출처에 적힌 것만 쓰세요. 브리핑 출처에 고시 번호가 있으면 근거 줄에 그 고시를 함께 적으세요.'
+        ? '화학물질 시행일 질문입니다. 시행일·유예기간은 <근거> 화학물질.화관법.시행일_유예기간·비고와 브리핑에 적힌 값만 그대로 쓰고, 유예기간을 계산해 만들지 마세요. 고유번호(예: 2026-1-1354)는 물질 지정 고유번호이며 고시 번호가 아닙니다 — 고시 번호·법령 이름은 근거의 출처에 적힌 것만 쓰세요. 브리핑 출처에 고시 번호가 있으면 근거 줄에 그 고시를 함께 적고, 영문 필드명은 쓰지 마세요.'
         : '')));
 
   if (g && g.markdown) {

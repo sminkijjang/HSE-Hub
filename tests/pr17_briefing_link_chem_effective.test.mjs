@@ -137,7 +137,9 @@ check('Gemini 호출 1회 이상', fetchCalls.some((u) => u.includes('generative
 check('프롬프트에 시행일 2028년 1월 1일', fetchBody.includes('2028년 1월 1일'));
 check('프롬프트에 고유번호 2026-1-1354', fetchBody.includes('2026-1-1354'));
 check('프롬프트에 고시 출처(제2026-5호)', fetchBody.includes('제2026-5호'));
-check("프롬프트에 브리핑 근거 키", fetchBody.includes('브리핑'));
+check('프롬프트에 브리핑 근거 키', fetchBody.includes('브리핑'));
+check('프롬프트에 내부 필드명(limitNote) 노출 없음', !fetchBody.includes('limitNote'));
+check('프롬프트 화학물질 근거가 한국어 키(시행일_유예기간)', fetchBody.includes('시행일_유예기간'));
 check('LLM 응답이 answer.markdown 으로 반영', String(a4.answer.markdown || '').includes('테스트 응답'));
 
 restoreEnv();
