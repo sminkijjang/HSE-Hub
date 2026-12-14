@@ -259,6 +259,14 @@
         if (!state.session) open('login'); else toggleAccountMenu();
         return;
       }
+      /* 하위 페이지(교육·위험성평가·JSA)의 「로그인 →」 안내 링크 — 게시판으로 보내지 않고
+         지금 화면에서 로그인 모달을 연다. */
+      var lg = e.target.closest('[data-hse-login]');
+      if (lg) {
+        e.preventDefault();
+        if (!state.session) open('login');
+        return;
+      }
       var mi = e.target.closest('[data-ha]');
       if (mi) {
         e.preventDefault();
@@ -484,36 +492,52 @@
     if (window.RISK && typeof RISK.refreshSession === 'function') { try { RISK.refreshSession(); } catch (e) {} }
   }
 
+  /* 로그인을 시작할 때 저장해 둔 주소를 꺼낸다(꺼낸 뒤 지운다).
+     첫 화면('/'·'/index.html')에서 로그인한 경우에도 '/'는 엄연한 '돌아갈 곳'이다.
+     (예전에는 '/'를 빈 값으로 만들어 버려서, 돌아갈 곳이 없다고 판단해
+      board.js 가 게시판(#board)으로 튕겼다.) */
   function takeReturnUrl() {
     var v = '';
     try { v = sessionStorage.getItem(RETURN_KEY) || localStorage.getItem(RETURN_KEY) || ''; } catch (e) {}
     try { sessionStorage.removeItem(RETURN_KEY); localStorage.removeItem(RETURN_KEY); } catch (e) {}
-    if (!v || v === '/' ) return '';
     return v;
   }
 
+  function isHomePath(p) { return p === '/' || p === '/index.html' || p === ''; }
+
   /* 카카오·매직링크에서 돌아왔을 때: 저장해 둔 주소로 되돌린다.
-     돌려보낼 주소가 없으면 false → board.js 가 예전처럼 처리한다. */
+     · 첫 화면에서 로그인했으면 포털 홈 그대로 머문다(게시판으로 보내지 않는다).
+     · #workspace 에서 로그인했으면 작업공간(개인 모드)으로 돌아간다.
+     · 돌려보낼 주소가 아예 없을 때만 false — 그때도 부르는 쪽은 화면을 그대로 둔다. */
   function resumeReturn() {
     if (state.resumed) return false;
     var back = takeReturnUrl();
     if (!back) return false;
     state.resumed = true;
     var herePath = location.pathname + location.search;
+    /* 주소에 남아 있는 access_token·error 해시를 먼저 지운다 */
     try { history.replaceState(null, '', herePath); } catch (e) {}
-    var target = back;
+    var target = String(back);
     if (target.charAt(0) !== '/') target = '/' + target.replace(/^\.?\//, '');
-    var samePath = target.split('#')[0] === herePath;
-    if (samePath) {
-      var hash = target.indexOf('#') > -1 ? target.slice(target.indexOf('#')) : '';
-      if (hash) {
-        try { history.replaceState(null, '', herePath + hash); } catch (e) {}
-        if (window.HU && HU.go) { try { HU.go(hash.slice(1), true); } catch (e) {} }
+    var cut = target.indexOf('#');
+    var targetPath = cut > -1 ? target.slice(0, cut) : target;
+    var hash = cut > -1 ? target.slice(cut) : '';
+    if (hash === '#') hash = '';
+    var samePath = (targetPath === herePath) || (isHomePath(targetPath) && isHomePath(herePath));
+    if (!samePath) { location.replace(target); return true; }
+    var tab = hash ? hash.slice(1) : '';
+    if (tab === 'workspace') {
+      /* 작업공간은 탭이 아니라 별개 화면 — HU.go('workspace') 는 알 수 없는 탭이라 브리핑으로 떨어진다 */
+      try { history.replaceState(null, '', herePath + '#workspace'); } catch (e) {}
+      if (window.HU && typeof HU.setPortalView === 'function') {
+        try { HU.setPortalView('workspace', true); } catch (e) {}
       }
-      toast('로그인되었습니다.', 'ok');
-      return true;
+    } else if (tab) {
+      try { history.replaceState(null, '', herePath + hash); } catch (e) {}
+      if (window.HU && HU.go) { try { HU.go(tab, true); } catch (e) {} }
     }
-    location.replace(target);
+    /* 첫 화면·해시 없음: 포털 홈에 그대로 머문다 */
+    toast('로그인되었습니다.', 'ok');
     return true;
   }
 

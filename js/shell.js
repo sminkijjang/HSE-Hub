@@ -29,6 +29,28 @@
   function q(sel, root) { return (root || document).querySelector(sel); }
   function qa(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
 
+  /* ---------------- 비밀번호 관리자 오인 방지 --------------
+     로그인용이 아닌 비밀 값(관리자 코드·게시글 삭제 비밀번호·댓글 비밀번호·개인 API 키)은
+     type="password" 를 쓰지 않고 -webkit-text-security 로 가린다.
+     type="password" 가 페이지에 있으면 Chrome·Edge 가 AI 질문 입력란을 아이디로 오인해
+     「비밀번호를 저장할까요?」 팝업을 띄우기 때문이다.
+     이 함수는 그 CSS 를 지원하지 않는 브라우저(Firefox 등)에서만 type 으로 대신 가린다. */
+  function fixSecretMasks() {
+    var ok = false;
+    try {
+      var probe = document.createElement('input');
+      probe.setAttribute('style', '-webkit-text-security:disc;position:absolute;left:-9999px');
+      document.body.appendChild(probe);
+      var cs = window.getComputedStyle(probe);
+      ok = ((cs.webkitTextSecurity || cs.getPropertyValue('-webkit-text-security') || '').trim() === 'disc');
+      probe.remove();
+    } catch (e) { ok = false; }
+    if (ok) return;
+    qa('.hse-secret-mask').forEach(function (i) {
+      if (i.getAttribute('type') === 'text') i.setAttribute('type', 'password');
+    });
+  }
+
   function init() {
     el.header = q('[data-hb-header]');
     el.menu = q('[data-hb-menu]');
@@ -44,6 +66,7 @@
     bindScroll();
     bindHeaderMetrics();
     bindRole();
+    fixSecretMasks();
     syncNavFromLocation();
     bindActiveWatch();
     paintRole(initialRole());
@@ -268,7 +291,7 @@
       el.role.setAttribute('data-state', 'guest');
       if (textEl) textEl.textContent = GUEST.text;
       el.role.setAttribute('title', '로그인 · 회원 등급');
-      el.role.setAttribute('href', 'index.html#board');
+      el.role.setAttribute('href', '#login');
       return;
     }
 
@@ -277,15 +300,16 @@
     if (meta.state === 'guest') {
       el.role.setAttribute('title', '로그인');
       el.role.setAttribute('aria-label', '로그인');
-      el.role.setAttribute('href', 'index.html#board');
+      el.role.setAttribute('href', '#login');
     } else {
       var name = info.name ? ' · ' + info.name : '';
       var tail = meta.state === 'pending' ? ' — 최고관리자 승인을 기다리는 중입니다.'
         : meta.state === 'blocked' ? ' — 이용이 제한된 계정입니다.'
-        : ' — 게시판에서 내 글·로그아웃을 확인할 수 있습니다.';
+        : ' — 계정 메뉴에서 내 글·로그아웃을 확인할 수 있습니다.';
       el.role.setAttribute('title', meta.text + name + tail);
       el.role.setAttribute('aria-label', meta.text + name);
-      el.role.setAttribute('href', 'index.html#board');
+      /* 로그인·계정 메뉴는 지금 화면에서 열린다(게시판으로 보내지 않는다) */
+      el.role.setAttribute('href', '#login');
     }
   }
 

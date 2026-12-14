@@ -116,9 +116,9 @@ const HAI = (function () {
     </div>
     <div id="hseAgentChips" class="hb-ai-chips"></div>
 
-    <form onsubmit="HAI.sendFromInput(event)" class="hb-ai-form">
+    <form onsubmit="HAI.sendFromInput(event)" class="hb-ai-form" autocomplete="off" data-form-type="other">
       <label class="hb-sr" for="hseAgentInput">질문 입력</label>
-      <input id="hseAgentInput" type="text" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-form-type="other" aria-autocomplete="none" maxlength="300" placeholder="${PLACEHOLDER.ask}" class="hb-ai-input">
+      <input id="hseAgentInput" name="hse-agent-q" type="text" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other" aria-autocomplete="none" maxlength="300" placeholder="${PLACEHOLDER.ask}" class="hb-ai-input">
       <button id="hseAgentSend" type="submit" class="hb-ai-send">전송</button>
     </form>
     <p class="hb-ai-note">근거 조문·원문 링크를 함께 보여 드립니다. 법령 해석은 원문 기준으로 최종 확인하세요.</p>

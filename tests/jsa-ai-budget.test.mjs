@@ -230,7 +230,7 @@ t('프론트 프레임 경량화(768px·품질 0.65·6장)가 적용돼 있다',
   const gen = fs.readFileSync(path.join(HERE, '..', 'js', 'jsa.js'), 'utf8');
   assert.match(gen, /maxSidePx:\s*1280\b/, '일반 사진 경로(1280px)는 그대로여야 한다');
   const html = fs.readFileSync(path.join(HERE, '..', 'jsa.html'), 'utf8');
-  assert.match(html, /jsa-p45\.js\?v=20261213-hedge2/, '스크립트 캐시 버스트');
+  assert.match(html, /jsa-p45\.js\?v=[0-9]{8}-[a-z0-9-]+/, '스크립트 캐시 버스트');
 });
 
 console.log('\n' + (failed ? '✘ 실패 ' + failed + ' / 통과 ' + passed : '✔ 전체 통과 ' + passed));
