@@ -12,10 +12,10 @@
    "summary_slide": true,
    "legal_check": true,
    "keys": 17,
-   "narration_chars": 1948,
-   "numbers": 23,
+   "narration_chars": 1957,
+   "numbers": 24,
    "action_lines": 44,
-   "references": 5,
+   "references": 7,
    "narration_min": 5.9
   },
   "2": {
@@ -133,7 +133,7 @@
  },
  "duplicates": {
   "sentences": 0,
-  "fixed_table_sentences": 14,
+  "fixed_table_sentences": 15,
   "sentence_samples": [],
   "ngrams_30": 0,
   "ngram_samples": [],
