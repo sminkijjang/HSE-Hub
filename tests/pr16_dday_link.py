@@ -77,11 +77,16 @@ with sync_playwright() as p:
     check('d2(인체등유해성물질 64종) → 20261207-2', d2 and d2['top'] == '20261207-2', json.dumps(d2, ensure_ascii=False))
 
     # ---- 2) 실제 클릭 흐름: d2 -------------------------------------------
+    #  PR #17 부터 '내 작업실'에서 누르면 포털로 나가지 않고 작업실 위에 모달만 연다
+    #  (그 동작은 tests/pr17_workspace_stay_save.py 가 검증). 여기서는 PR #16 이 고친
+    #  '포털 홈에서 눌렀을 때' 의 브리핑 탭 강조·검색어·상세 동작을 그대로 확인한다.
     pg.evaluate("HU.setPortalView('workspace')")
     pg.wait_for_timeout(400)
     row = pg.query_selector('#wsDdayList [data-dday-id="d2"]')
     check('작업공간에 d2 행이 보임', row is not None)
-    row.click()
+    pg.evaluate("HU.setPortalView('portal', true)")
+    pg.wait_for_timeout(250)
+    pg.evaluate("HU.openDday('d2')")
     pg.wait_for_selector('#wsDdayModal.on', timeout=3000)
     check('D-Day 모달 열림', pg.is_visible('#wsDdayTitle'))
     pg.click('#wsDdayModal .uh-dday-foot .uh-btn-primary')
@@ -110,7 +115,7 @@ with sync_playwright() as p:
     for x in links:
         if not x['top']:
             continue
-        pg.evaluate(f"HU.setPortalView('workspace'); HU.openDday('{x['id']}')")
+        pg.evaluate(f"HU.setPortalView('portal', true); HU.openDday('{x['id']}')")
         pg.wait_for_selector('#wsDdayModal.on', timeout=3000)
         pg.click('#wsDdayModal .uh-dday-foot .uh-btn-primary')
         pg.wait_for_timeout(450)
@@ -165,7 +170,7 @@ with sync_playwright() as p:
 
     # ---- 5) 필터가 남아 있어도 대상이 보이는지 ---------------------------
     pg.evaluate("HU.setDday('7'); HU.setSection('law'); HU.setTopic('all')")
-    pg.evaluate("HU.setPortalView('workspace'); HU.openDday('d2')")
+    pg.evaluate("HU.setPortalView('portal', true); HU.openDday('d2')")
     pg.wait_for_selector('#wsDdayModal.on', timeout=3000)
     pg.click('#wsDdayModal .uh-dday-foot .uh-btn-primary')
     pg.wait_for_timeout(600)
@@ -193,7 +198,7 @@ with sync_playwright() as p:
     base = {x['id']: x['top'] for x in links}
     same = all(base.get(i) == j for i, j in links2 if i in base)
     check('briefingId 없이도 기존 11건의 1순위 동일', same, str(links2))
-    pg2.evaluate("HU.setPortalView('workspace'); HU.openDday('d3')")
+    pg2.evaluate("HU.setPortalView('portal', true); HU.openDday('d3')")
     pg2.wait_for_selector('#wsDdayModal.on', timeout=3000)
     pg2.click('#wsDdayModal .uh-dday-foot .uh-btn-primary')
     pg2.wait_for_timeout(600)
