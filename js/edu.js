@@ -524,7 +524,7 @@
           '<div class="mt-3 flex flex-wrap items-center gap-2">' +
             '<button onclick="EDU.pptxAll()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white/10 hover:bg-white/20 border border-white/20 text-white font-bold text-[11.5px]">📊 전체 교안 PPT (.pptx)</button>' +
             (c.video_count ? '<button onclick="EDU.openVideos(\'' + esc(c.id) + '\')" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-200 font-bold text-[11.5px]">🎬 공단 공식 영상 ' + (c.video_count || 0) + '편</button>' : '') +
-            '<span class="text-[10.5px] text-slate-400">교시당 15슬라이드 · 발표자 노트에 강사 해설 포함</span>' +
+            '<span class="text-[10.5px] text-slate-400">교시당 15~17슬라이드 · 발표자 노트에 강사 해설 포함</span>' +
           '</div>' +
         '</div></div>';
 
@@ -1130,7 +1130,8 @@
   }
 
   function lectureQuoteText(sl, b) {
-    var q = '';
+    var q = (b && b.key) ? b.key : '';
+    if (q) { q = String(q).replace(/\s+/g, ' ').trim(); if (q.length > 110) q = q.slice(0, 108).trim() + '…'; return q; }
     if (sl.kind === 'orient') q = b.focus ? ('오늘의 초점 — ' + b.focus) : ((b.goals || [])[0] || '');
     else if (sl.kind === 'scene') q = b.caption || (b.points || [])[1] || '';
     else if (sl.kind === 'case1' || sl.kind === 'case2') q = (b.case && b.case.l) || '';
@@ -1165,7 +1166,7 @@
     if (sl.kind === 'orient') {
       body += '<div class="flex flex-wrap items-center gap-1.5 mb-2">' +
         '<span class="chip bg-amber-100 text-amber-800 border border-amber-200">' + esc(b.focus || '') + '</span>' +
-        '<span class="chip bg-slate-100 text-slate-600 border border-slate-200">15슬라이드 · 약 50분 강의</span></div>';
+        '<span class="chip bg-slate-100 text-slate-600 border border-slate-200">' + total + '슬라이드 · 약 50분 강의</span></div>';
       body += '<div class="space-y-2">' + (b.goals || []).map(function (g, i) {
         return '<div class="goal" data-sync><b>' + (i + 1) + '</b><span class="text-[12.5px] leading-relaxed text-slate-700">' + esc(g) + '</span></div>';
       }).join('') + '</div>';
@@ -1187,7 +1188,7 @@
       body += leadP(b, qtxt);
       body += tbl(['항목', '기준·수치', '근거'], (b.criteria || []).map(function (c) { return [c.k, c.v, c.b]; }));
       if (b.guides && b.guides.length) {
-        body += '<div class="mt-3" data-reveal><p class="board-h mb-1.5">KOSHA GUIDE</p><div class="flex flex-wrap gap-1.5">' +
+        body += '<div class="mt-3" data-reveal><p class="board-h mb-1.5">근거 자료</p><div class="flex flex-wrap gap-1.5">' +
           b.guides.map(function (g) { return '<span class="chip bg-sky-50 text-sky-800 border border-sky-200">' + esc(g.code) + '</span>'; }).join('') + '</div>' +
           '<p class="text-[10.5px] text-slate-400 mt-1">기술지침은 조문의 요구를 구현하는 방법을 제시합니다. 원문은 KOSHA 홈페이지에서 확인하세요.</p></div>';
       }
@@ -2167,7 +2168,7 @@
         '<p style="text-align:center;font-size:11.5px;color:#64748B;margin-top:5px">' + esc(sub) + '</p>' +
         '<table class="cert-meta" style="margin:14px auto 0;border-collapse:collapse">' +
           '<tr><td class="k">법정 교육시간</td><td>' + esc(String(rec.legalHours)) + '시간 이상</td><td class="k" style="padding-left:34px">이수 시간</td><td>' + esc(String(rec.doneHours)) + '</td></tr>' +
-          '<tr><td class="k">교육 내용</td><td colspan="3">' + esc(_isSpecial(c) ? '공통 8교시 + 작업별 전문 8교시' : isPro(c) ? (courseTotal(c) + '교시 · 교시당 15슬라이드') : isRegular(c) ? (courseTotal(c) + '교시 정기안전보건교육') : (c.id === 'special2' ? '단기간·간헐적 작업 특별교육 2교시' : '채용 시 안전보건교육 8교시')) + '</td></tr>' +
+          '<tr><td class="k">교육 내용</td><td colspan="3">' + esc(_isSpecial(c) ? '공통 8교시 + 작업별 전문 8교시' : isPro(c) ? (courseTotal(c) + '교시 · 교시당 15~17슬라이드') : isRegular(c) ? (courseTotal(c) + '교시 정기안전보건교육') : (c.id === 'special2' ? '단기간·간헐적 작업 특별교육 2교시' : '채용 시 안전보건교육 8교시')) + '</td></tr>' +
           (rec.includesHire ? '<tr><td class="k">포함 사항</td><td colspan="3" style="color:#065F46;font-weight:700">채용 시 안전보건교육 포함 (산안법 제29조③)</td></tr>' : '') +
         '</table></div>' +
       '<div style="display:flex;justify-content:space-between;align-items:flex-end;gap:28px;margin-top:auto;padding-top:14px">' +
@@ -2513,7 +2514,7 @@
     var badges = [
       '법정 ' + (c.hours || 8) + '시간',
       ctx.lessonCount + '교시',
-      '교시당 15슬라이드'
+      '교시당 15~17슬라이드'
     ];
     var bx = 0.42;
     badges.forEach(function (t) {
