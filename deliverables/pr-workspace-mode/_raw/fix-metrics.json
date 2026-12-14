@@ -1,0 +1,106 @@
+{
+ "axis1440": {
+  "pcLaw": [
+   "법령·KOSHA GUIDE",
+   "화학물질 규제·MSDS"
+  ],
+  "pcField": [
+   "AI JSA",
+   "위험성평가",
+   "안전보건교육",
+   "안전계산기",
+   "PSM·화관법 점검",
+   "내 작업공간"
+  ],
+  "sheetLaw": [
+   "법령·KOSHA GUIDE",
+   "화학물질 규제·MSDS"
+  ],
+  "sheetField": [
+   "AI JSA",
+   "위험성평가",
+   "안전보건교육",
+   "안전계산기",
+   "PSM·화관법 점검",
+   "내 작업공간"
+  ],
+  "drawer": [
+   {
+    "group": "오늘의 HSE",
+    "items": [
+     "포털 홈",
+     "오늘의 브리핑",
+     "법령 개정",
+     "주요 사고"
+    ]
+   },
+   {
+    "group": "법령·물질",
+    "items": [
+     "법령·KOSHA GUIDE",
+     "화학물질 규제·MSDS"
+    ]
+   },
+   {
+    "group": "현장 실무",
+    "items": [
+     "AI JSA",
+     "위험성평가",
+     "안전보건교육",
+     "안전계산기",
+     "PSM·화관법 점검",
+     "내 작업공간"
+    ]
+   },
+   {
+    "group": "커뮤니티·관리",
+    "items": [
+     "정보공유 게시판"
+    ]
+   }
+  ]
+ },
+ "brandIndex": "K-HSE Insight Hub",
+ "errs1440": [],
+ "drawer": {
+  "open": true,
+  "bodyMenuOpen": true,
+  "floatBackHiddenWhileOpen": true,
+  "floatBackAfterClose": true
+ },
+ "gate": {
+  "gateHidden": false,
+  "dashHidden": true,
+  "gateText": "작업공간\n\n오늘 확인할 것과 마지막으로 쓰던 화면을 한곳에 모은 공간입니다.\n\n로그인 필요\n작업공간은 로그인한 정회원만 이용할 수 있습니다\n\n로그인한 정회원만 오늘 확인할 것·이어서 하기·시행 예정 법령을 볼 수 있"
+ },
+ "sample": {
+  "shown": true,
+  "rows": 3,
+  "overflow": 0
+ },
+ "brand_jsa": "K-HSE Insight Hub",
+ "entry_jsa": {
+  "text": "내 작업실",
+  "href": "index.html#workspace",
+  "overflow": 0
+ },
+ "brand_edu": "K-HSE Insight Hub",
+ "entry_edu": {
+  "text": "내 작업실",
+  "href": "index.html#workspace",
+  "overflow": 0
+ },
+ "brand_risk": "K-HSE Insight Hub",
+ "entry_risk": {
+  "text": "내 작업실",
+  "href": "index.html#workspace",
+  "overflow": 0
+ },
+ "w320": {
+  "overflow": 0,
+  "tabsScroll": {
+   "s": 309,
+   "c": 288
+  }
+ }
+}

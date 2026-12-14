@@ -3,8 +3,9 @@
    ------------------------------------------------------------
    4대 축
      1) 오늘의 HSE   — 포털 홈 · 브리핑 · 법령 개정 · 주요 사고 · 통합검색
-     2) 법령·물질     — 법령·KOSHA GUIDE · 화학물질 규제/MSDS · 안전계산기 · PSM·화관법 점검
-     3) 현장 실무     — AI JSA · 위험성평가 · 안전보건교육 · 내 작업공간
+     2) 법령·물질     — 법령·KOSHA GUIDE · 화학물질 규제/MSDS
+     3) 현장 실무     — AI JSA · 위험성평가 · 안전보건교육 · 안전계산기 · PSM·화관법 점검 · 내 작업공간
+     (2026-12-14 사용자 제보: 안전계산기·PSM 점검은 '법령·물질'이 아니라 '현장 실무'가 맞다)
      4) 커뮤니티·관리 — 정보공유 게시판 · 관리자
    이 파일이 맡는 동작
      · PC 드롭다운(클릭·Esc·바깥 클릭·키보드), 모바일 4칸 축 바의 시트
@@ -161,8 +162,8 @@
     return h || 'home';
   }
   var KEY_AXIS = {
-    home: 'today', briefing: 'today', recent: 'today', laws: 'law', chem: 'law', calc: 'law',
-    checklist: 'law', jsa: 'field', risk: 'field', edu: 'field', workspace: 'field',
+    home: 'today', briefing: 'today', recent: 'today', laws: 'law', chem: 'law',
+    calc: 'field', checklist: 'field', jsa: 'field', risk: 'field', edu: 'field', workspace: 'field',
     board: 'community', lessons: 'today', admin: 'community'
   };
   function paintAxis() {

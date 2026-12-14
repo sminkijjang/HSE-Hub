@@ -526,7 +526,13 @@
        스크롤을 내려 헤더가 사라진 뒤에만 보여 첫 화면의 큰 카드·버튼을 가리지 않게. */
     var sub = !!document.body.getAttribute('data-hb-page');
     var topZone = sub && window.scrollY < 160;
-    var show = (FB.on && !topZone) || !!panel;
+    /* 전체 메뉴(≡) 드로어가 열려 있으면 좌측 하단 플로팅 버튼은 숨긴다.
+       2026-12-14 사용자 제보(IMG_9765): 드로어 하단 안내 문구 위에 '← 뒤로'가 겹쳐 글자를 가렸다.
+       드로어(client 로 '닫기' 가능)가 열린 동안에는 버튼이 필요 없다. */
+    var menuOpenNow = document.body.classList.contains('hb-menu-open');
+    /* 개인 모드(내 작업실)에서는 화면 전환을 헤더의 '← 포털로'가 맡으므로 띄우지 않는다. */
+    var wsMode = document.body.getAttribute('data-portal-view') === 'workspace';
+    var show = (FB.on && !topZone && !menuOpenNow && !wsMode) || (!!panel && !menuOpenNow);
     if (show && modalCoversButton()) show = false;
     FB.el.hidden = !show;
     FB.el.style.top = '';
@@ -576,7 +582,25 @@
     refresh: function () { syncNavFromLocation(); }
   };
 
-  function bootShell() { init(); initTopButton(); initFloatBack(); }
+  /* ---------------- 개인 모드에서 넘어온 하위 페이지 (2026-12-14) ----------------
+     작업실에서 jsa.html?from=workspace · edu.html?from=workspace · risk.html?from=workspace 로
+     들어오면 화면 맨 위에 '← 내 작업실' 복귀 동선을 둔다. 본문을 밀지 않고 첫 카드 위에 한 줄로 놓는다. */
+  function initWorkspaceEntry() {
+    var from = '';
+    try { from = new URLSearchParams(location.search).get('from') || ''; } catch (e) { from = ''; }
+    if (from !== 'workspace') return;
+    var main = q('main');
+    if (!main || document.getElementById('uhWsEntry')) return;
+    document.body.classList.add('from-workspace');
+    var row = document.createElement('div');
+    row.id = 'uhWsEntry';
+    row.className = 'uh-ws-entry print-hide';
+    row.innerHTML = '<a href="index.html#workspace"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span>내 작업실</span></a>'
+      + '<span class="uh-ws-entry-t">작업실 흐름으로 돌아갑니다 — 포털로 나가지 않습니다</span>';
+    main.insertBefore(row, main.firstChild);
+  }
+
+  function bootShell() { init(); initTopButton(); initFloatBack(); initWorkspaceEntry(); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bootShell);
   else bootShell();
 })();
