@@ -1,0 +1,149 @@
+{
+ "generated": "2026-12-14",
+ "course": "hire8",
+ "lessons": {
+  "1": {
+   "title": "제1교시 · 법이 요구하는 최소선 — 안전보건 법령과 근로자의 권리·의무",
+   "goal": "내 작업에 걸린 조문을 찾아 “무엇을 해야 하는지” 한 문장으로 말할 수 있다.",
+   "difficulty": "근로자(법정 기본)",
+   "slides": 17,
+   "quiz": 4,
+   "cases": 2,
+   "summary_slide": true,
+   "legal_check": true,
+   "keys": 17,
+   "narration_chars": 1948,
+   "numbers": 23,
+   "action_lines": 44,
+   "references": 5
+  },
+  "2": {
+   "title": "제2교시 · 재해는 왜 반복되는가 — 발생 원리와 재해 유형",
+   "goal": "사고 장면을 보고 “어떤 유형이고, 어느 단계에서 막았어야 했는지” 말할 수 있다.",
+   "difficulty": "근로자(법정 기본)",
+   "slides": 17,
+   "quiz": 4,
+   "cases": 2,
+   "summary_slide": true,
+   "legal_check": true,
+   "keys": 17,
+   "narration_chars": 1730,
+   "numbers": 19,
+   "action_lines": 42,
+   "references": 6
+  },
+  "3": {
+   "title": "제3교시 · 몸에 쌓이는 위험 — 산업보건·건강장해와 직무스트레스",
+   "goal": "소음·폭염·화학물질·직무스트레스 신호를 내 작업에서 찾아 오늘 할 조치를 말할 수 있다.",
+   "difficulty": "근로자(법정 기본)",
+   "slides": 17,
+   "quiz": 4,
+   "cases": 2,
+   "summary_slide": true,
+   "legal_check": true,
+   "keys": 17,
+   "narration_chars": 1732,
+   "numbers": 24,
+   "action_lines": 45,
+   "references": 6
+  },
+  "4": {
+   "title": "제4교시 · 위험성평가 — 서류가 아니라 판단",
+   "goal": "내 작업 하나를 골라 위험요인 → 추정 → 결정 → 감소대책까지 말로 설명할 수 있다.",
+   "difficulty": "근로자(법정 기본)",
+   "slides": 17,
+   "quiz": 4,
+   "cases": 2,
+   "summary_slide": true,
+   "legal_check": true,
+   "keys": 17,
+   "narration_chars": 1667,
+   "numbers": 12,
+   "action_lines": 49,
+   "references": 5
+  },
+  "5": {
+   "title": "제5교시 · 기계는 기다려 주지 않는다 — 기계·기구의 위험과 방호",
+   "goal": "내 설비의 말림점·협착점을 찾고, 방호장치와 운전정지·잠금을 확인할 수 있다.",
+   "difficulty": "근로자(법정 기본)",
+   "slides": 17,
+   "quiz": 4,
+   "cases": 2,
+   "summary_slide": true,
+   "legal_check": true,
+   "keys": 17,
+   "narration_chars": 1609,
+   "numbers": 6,
+   "action_lines": 49,
+   "references": 4
+  },
+  "6": {
+   "title": "제6교시 · 5분이 하루를 바꾼다 — 작업 개시 전 점검과 정리정돈",
+   "goal": "작업 전 5분 점검 항목을 순서대로 확인하고, 통로·적재 위험을 그 자리에서 조치할 수 있다.",
+   "difficulty": "근로자(법정 기본)",
+   "slides": 17,
+   "quiz": 4,
+   "cases": 2,
+   "summary_slide": true,
+   "legal_check": true,
+   "keys": 17,
+   "narration_chars": 1564,
+   "numbers": 7,
+   "action_lines": 40,
+   "references": 5
+  },
+  "7": {
+   "title": "제7교시 · 골든타임 — 사고 발생 시 긴급조치와 응급처치",
+   "goal": "사고를 목격했을 때 ①멈추고 ②알리고 ③구조하고 ④기록하는 순서를 실행할 수 있다.",
+   "difficulty": "근로자(법정 기본)",
+   "slides": 17,
+   "quiz": 4,
+   "cases": 2,
+   "summary_slide": true,
+   "legal_check": true,
+   "keys": 17,
+   "narration_chars": 1607,
+   "numbers": 23,
+   "action_lines": 65,
+   "references": 5
+  },
+  "8": {
+   "title": "제8교시 · 라벨을 읽는 사람이 안전하다 — MSDS와 화학물질",
+   "goal": "내가 쓰는 화학물질의 MSDS에서 유해성·보호구·응급조치를 찾아 읽을 수 있다.",
+   "difficulty": "근로자(법정 기본)",
+   "slides": 17,
+   "quiz": 4,
+   "cases": 2,
+   "summary_slide": true,
+   "legal_check": true,
+   "keys": 17,
+   "narration_chars": 1630,
+   "numbers": 12,
+   "action_lines": 58,
+   "references": 5
+  }
+ },
+ "duplicates": {
+  "sentences": 0,
+  "fixed_table_sentences": 14,
+  "sentence_samples": [],
+  "ngrams_30": 0,
+  "ngram_samples": [],
+  "images_reused_across_lessons": {},
+  "diagrams_reused_across_lessons": {
+   "emergency-flow": [
+    1,
+    7
+   ]
+  }
+ },
+ "template_leftovers": [],
+ "totals": {
+  "slides": 136,
+  "quiz": 32,
+  "cases": 16,
+  "summary_missing": 0,
+  "legal_check_missing": 0,
+  "key_missing": 0
+ }
+}
