@@ -114,6 +114,8 @@
         HU.go(tab, true);
         if (dday && HU.setDday) HU.setDday(dday);
         if (cat && HU.setCat) HU.setCat(cat);
+        /* 주제 필터도 PC 에서 결과가 눈에 보이게 목록으로 (2026-12-14) */
+        if (cat && !dday && HU.focusBriefing) HU.focusBriefing();
       } catch (err) {}
     });
   }

@@ -82,6 +82,10 @@ const HAI = (function () {
   </button>
 
   <section id="hseAgentPanel" class="hb-ai-panel hidden" role="dialog" aria-modal="false" aria-labelledby="hseAgentName" aria-describedby="hseAgentSub">
+    <!-- PC 창 크기 조절 손잡이(왼쪽·위·왼쪽위) — 모바일에서는 CSS가 숨긴다 -->
+    <div class="hb-ai-rs hb-ai-rs-nw" data-rs="nw" aria-hidden="true" title="끌어서 창 크기 조절"></div>
+    <div class="hb-ai-rs hb-ai-rs-w" data-rs="w" aria-hidden="true"></div>
+    <div class="hb-ai-rs hb-ai-rs-n" data-rs="n" aria-hidden="true"></div>
     <div class="hb-ai-head">
       <div class="hb-ai-head-txt">
         <p class="hb-ai-title"><span class="hb-ai-ico" aria-hidden="true">🤖</span><span id="hseAgentName">HSE AI 어시스턴트</span><span id="hseByokBadge"></span></p>
@@ -89,6 +93,7 @@ const HAI = (function () {
       </div>
       <div class="hb-ai-head-act">
         <div id="hseByokChip"></div>
+        <button id="hseAgentSize" type="button" onclick="HAI.toggleSize()" aria-label="AI 창을 넓게" title="넓게 보기" class="hb-ai-size"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="hb-ai-size-t">넓게</span></button>
         <button id="hseAgentClose" type="button" onclick="HAI.close()" aria-label="닫기 (Esc)" title="닫기 (Esc)" class="hb-ai-close">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>
           <span>닫기</span>
@@ -126,6 +131,7 @@ const HAI = (function () {
 </div>`);
     document.body.classList.add('hb-has-ai');
     bindTrap();
+    bindResize();
     renderChips();
     renderContext();
     /* 🔑 내 AI 키 — 어시스턴트에서도 같은 키를 쓴다(js/byok.js) */
@@ -267,6 +273,8 @@ const HAI = (function () {
     p.removeAttribute('aria-hidden');
     document.body.classList.add('hb-ai-open');
     setFloatingHidden(true);
+    /* 저장해 둔 PC 창 크기(없으면 기본 크기) — 모바일에서는 인라인 크기를 만들지 않는다 */
+    syncSize();
     const fab = $('hseAgentFab');
     if (fab) fab.setAttribute('aria-expanded', 'true');
     if (!greeted) {
@@ -292,6 +300,204 @@ const HAI = (function () {
     if (fab) fab.setAttribute('aria-expanded', 'false');
     const back = (lastFocus && document.body.contains(lastFocus)) ? lastFocus : fab;
     if (back && back.focus) { try { back.focus(); } catch (e) {} }
+  }
+
+  /* ---------- PC 창 크기 조절 (2026-12-14 사용자 요청 "pc화면에서 ai창 사용자가 조절가능하도록") ----------
+     · 패널이 오른쪽 아래에 붙어 있어 왼쪽 가장자리(w)·위 가장자리(n)·왼쪽 위 모서리(nw)를
+       끌면 너비·높이가 바뀐다. 좁은 화면(<768px)은 지금의 전체 폭 시트 그대로.
+     · 정한 크기는 localStorage 한 곳에 저장해 4개 화면(index·edu·risk·jsa)과 새로고침 뒤에도 유지한다.
+     · 창 크기가 바뀌어도 화면 밖으로 나가지 않게 다시 맞추고, 모바일 폭으로 좁아지면
+       인라인 width/height 를 지워 가로 넘침을 만들지 않는다. */
+  const SIZE_KEY = 'hse.aiPanel.size';
+  const SIZE_MIN = { w: 340, h: 420 };          /* 이보다 작으면 헤더·입력창이 찌그러진다 */
+  const SIZE_EDGE = { right: 20, bottom: 88, top: 20 };  /* CSS: right 20px · bottom 88px(플로팅 버튼 자리) */
+  let rsBound = false;
+
+  function desktop() { return window.innerWidth >= 768; }
+
+  function sizeLimits() {
+    return {
+      maxW: Math.max(SIZE_MIN.w, window.innerWidth - SIZE_EDGE.right - SIZE_EDGE.top),
+      maxH: Math.max(SIZE_MIN.h, window.innerHeight - SIZE_EDGE.bottom - SIZE_EDGE.top)
+    };
+  }
+
+  function clampSize(w, h) {
+    const lim = sizeLimits();
+    const ww = isFinite(w) ? w : SIZE_MIN.w;
+    const hh = isFinite(h) ? h : SIZE_MIN.h;
+    return {
+      w: Math.round(Math.min(Math.max(ww, Math.min(SIZE_MIN.w, lim.maxW)), lim.maxW)),
+      h: Math.round(Math.min(Math.max(hh, Math.min(SIZE_MIN.h, lim.maxH)), lim.maxH))
+    };
+  }
+
+  function readSavedSize() {
+    try {
+      const raw = localStorage.getItem(SIZE_KEY);
+      if (!raw) return null;
+      const o = JSON.parse(raw);
+      const w = Number(o && o.w);
+      const h = Number(o && o.h);
+      if (!isFinite(w) || !isFinite(h) || w <= 0 || h <= 0) return null;
+      return { w: w, h: h };
+    } catch (e) { return null; }
+  }
+
+  function writeSavedSize(size) {
+    try {
+      if (!size) localStorage.removeItem(SIZE_KEY);
+      else localStorage.setItem(SIZE_KEY, JSON.stringify({ w: Math.round(size.w), h: Math.round(size.h) }));
+    } catch (e) { /* 저장이 막혀도 이번 화면에서는 그대로 쓴다 */ }
+  }
+
+  /* px = {w,h} → 인라인 크기 적용 / null → 기본 크기(CSS)로 */
+  function paintSize(px) {
+    const p = $('hseAgentPanel');
+    if (!p) return;
+    if (!px) {
+      p.style.width = '';
+      p.style.height = '';
+      p.style.maxHeight = '';
+      p.classList.remove('is-sized');
+      return;
+    }
+    const c = clampSize(px.w, px.h);
+    p.style.width = c.w + 'px';
+    p.style.height = c.h + 'px';
+    p.style.maxHeight = 'none';
+    p.classList.add('is-sized');
+  }
+
+  /* 「넓게」가 목표로 하는 크기 — 가로 720px(좁은 PC 화면이면 화면 끝까지), 세로는 화면 끝까지 */
+  function wideSize() {
+    const lim = sizeLimits();
+    return { w: Math.min(720, lim.maxW), h: lim.maxH };
+  }
+
+  function isWideNow() {
+    const p = $('hseAgentPanel');
+    if (!p || !p.classList.contains('is-sized')) return false;
+    const wd = wideSize();
+    const r = p.getBoundingClientRect();
+    return r.width >= wd.w - 4 && r.height >= wd.h - 6;
+  }
+
+  function paintSizeBtn() {
+    const b = $('hseAgentSize');
+    const p = $('hseAgentPanel');
+    if (!b) return;
+    /* 넓은 패널에서만 글자('넓게/기본')를 붙인다 — 기본 440px 폭에서는 헤더가 복잡해진다 */
+    if (p) p.classList.toggle('is-roomy', p.getBoundingClientRect().width >= 560);
+    const wide = isWideNow();
+    const label = b.querySelector('.hb-ai-size-t');
+    if (label) label.textContent = wide ? '기본' : '넓게';
+    b.setAttribute('aria-label', wide ? 'AI 창을 기본 크기로' : 'AI 창을 넓게');
+    b.setAttribute('aria-pressed', wide ? 'true' : 'false');
+    b.title = wide ? '기본 크기로' : '넓게 보기 (헤더를 더블클릭해도 기본 크기)';
+  }
+
+  /* 열 때·창 크기가 바뀔 때: 저장한 크기를 화면 안에 맞춰 다시 적용 */
+  function syncSize() {
+    const p = $('hseAgentPanel');
+    if (!p) return;
+    if (!desktop()) { paintSize(null); return; }   /* 모바일: 인라인 크기를 남기지 않는다 */
+    paintSize(readSavedSize());
+    paintSizeBtn();
+  }
+
+  /* 헤더의 「넓게 / 기본」 버튼 — 한 번에 크게, 한 번 더 누르면 기본 크기 */
+  function toggleSize() {
+    if (!desktop()) return;
+    const p = $('hseAgentPanel');
+    if (!p) return;
+    if (isWideNow()) {
+      paintSize(null);            /* 기본 크기(CSS)로 — 저장값도 지운다 */
+      writeSavedSize(null);
+    } else {
+      const wd = wideSize();
+      paintSize(wd);
+      const r = p.getBoundingClientRect();
+      writeSavedSize({ w: r.width, h: r.height });
+    }
+    paintSizeBtn();
+    syncFloatBack();
+  }
+
+  function syncFloatBack() {
+    if (window.HBShell && HBShell.floatBack && typeof HBShell.floatBack.sync === 'function') {
+      try { HBShell.floatBack.sync(); } catch (e) {}
+    }
+  }
+
+  /* 드래그 리사이즈 — 포인터 이벤트(마우스·펜·터치) 한 가지 길로 처리 */
+  function bindResize() {
+    if (rsBound) return;
+    const p = $('hseAgentPanel');
+    if (!p) return;
+    rsBound = true;
+
+    ['w', 'n', 'nw'].forEach(function (dir) {
+      const grip = p.querySelector('.hb-ai-rs-' + dir);
+      if (!grip) return;
+      grip.addEventListener('pointerdown', function (e) {
+        if (!desktop()) return;
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const box = p.getBoundingClientRect();
+        const start = { x: e.clientX, y: e.clientY, w: box.width, h: box.height };
+        const cur = { w: box.width, h: box.height };
+        p.classList.add('is-resizing');
+        document.documentElement.style.cursor = dir === 'w' ? 'w-resize' : (dir === 'n' ? 'n-resize' : 'nw-resize');
+        try { grip.setPointerCapture(e.pointerId); } catch (err) {}
+
+        function onMove(ev) {
+          const dx = ev.clientX - start.x;
+          const dy = ev.clientY - start.y;
+          /* 왼쪽·위로 끌면 커진다(패널이 오른쪽 아래에 붙어 있으므로) */
+          cur.w = dir.indexOf('w') > -1 ? start.w - dx : start.w;
+          cur.h = dir.indexOf('n') > -1 ? start.h - dy : start.h;
+          paintSize(cur);   /* 끄는 동안은 저장하지 않는다 */
+        }
+        function onUp() {
+          grip.removeEventListener('pointermove', onMove);
+          grip.removeEventListener('pointerup', onUp);
+          grip.removeEventListener('pointercancel', onUp);
+          p.classList.remove('is-resizing');
+          document.documentElement.style.cursor = '';
+          const r = p.getBoundingClientRect();
+          writeSavedSize({ w: r.width, h: r.height });
+          paintSizeBtn();
+          syncFloatBack();
+        }
+        grip.addEventListener('pointermove', onMove);
+        grip.addEventListener('pointerup', onUp);
+        grip.addEventListener('pointercancel', onUp);
+      });
+    });
+
+    /* 헤더를 더블클릭하면 기본 크기로 (버튼을 찾기 쉽지 않을 때의 지름길) */
+    const head = p.querySelector('.hb-ai-head');
+    if (head) {
+      head.addEventListener('dblclick', function (e) {
+        if (!desktop()) return;
+        if (e.target && e.target.closest && e.target.closest('button')) return;
+        paintSize(null);
+        writeSavedSize(null);
+        paintSizeBtn();
+        syncFloatBack();
+      });
+    }
+
+    /* 창 크기 변경·회전: 화면 밖으로 넘치지 않게 보정하고, 모바일 폭이면 인라인 크기 제거 */
+    let t = 0;
+    function reflow(delay) {
+      clearTimeout(t);
+      t = setTimeout(syncSize, delay);
+    }
+    window.addEventListener('resize', function () { reflow(120); });
+    window.addEventListener('orientationchange', function () { reflow(220); });
   }
 
   function greetingHtml() {
@@ -808,6 +1014,6 @@ const HAI = (function () {
   document.addEventListener('DOMContentLoaded', function () { ensure(); });
   if (document.readyState !== 'loading') ensure();
 
-  return { toggle, open, close, ask, submit, sendFromInput, jump, setMode, setContext, applySettings };
+  return { toggle, open, close, ask, submit, sendFromInput, jump, setMode, setContext, applySettings, toggleSize };
 })();
 window.HAI = HAI;
