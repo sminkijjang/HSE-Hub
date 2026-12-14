@@ -284,6 +284,336 @@
   .gtab.on .gtab-s { color:#CBD5E1; }
   .card.lift { transition:transform .22s ease, box-shadow .22s ease; }
   .card.lift:hover { transform:translateY(-3px); box-shadow:0 18px 34px -24px rgba(15,23,42,.6); }
+  /* ==================================================================
+     플레이어 리디자인 시안 (2026-12-14) — 포털 톤: 딥네이비 · 에메랄드 · 슬레이트
+     ① 슬라이드를 하나의 흰 교안 시트로 묶고, 상단 핵심 포인트를 시트 안 콜아웃으로 통합
+     ② 표는 네이비 헤더 + 가로 괘선, 사례는 사진을 본문 위(모바일)·옆(PC)으로 올림
+     ③ 하단 바는 터치 영역을 키운 2단, 안내 문구는 본문을 덮지 않는 인라인 스트립
+     ================================================================== */
+  :root {
+    --p-navy: #0F172A; --p-navy-2: #13293D; --p-ink: #1E293B; --p-text: #334155;
+    --p-mute: #64748B; --p-line: #E2E8F0; --p-line-2: #EDF2F7; --p-soft: #F8FAFC;
+    --p-teal: #0D9488; --p-em: #10B981; --p-em-soft: #ECFDF5; --p-em-line: #99F6E4;
+  }
+  #viewPlayer {
+    background:
+      radial-gradient(1100px 520px at 50% -14%, #E8EFF7 0%, rgba(232, 239, 247, 0) 62%),
+      linear-gradient(180deg, #F1F5F9 0%, #ECF0F5 100%);
+  }
+
+  /* ---------- 상단 헤더 ---------- */
+  .p-top {
+    background: linear-gradient(135deg, #13293D 0%, #0F172A 62%, #0B1220 100%);
+    border-bottom: 1px solid rgba(16, 185, 129, .3);
+    box-shadow: 0 8px 24px -20px rgba(15, 23, 42, .95);
+  }
+  .p-top-in { max-width: var(--p-sheet-w, 1040px); margin: 0 auto; display: flex; align-items: center; gap: 10px; padding: 10px clamp(10px, 1.6vw, 18px) 6px; }
+  .p-x {
+    width: 34px; height: 34px; flex: none; display: flex; align-items: center; justify-content: center;
+    border-radius: 11px; background: rgba(255, 255, 255, .07); border: 1px solid rgba(255, 255, 255, .15);
+    color: #E2E8F0; transition: background .15s, border-color .15s;
+  }
+  .p-x:hover { background: rgba(255, 255, 255, .14); border-color: rgba(255, 255, 255, .3); }
+  .p-head-txt { min-width: 0; flex: 1; }
+  .p-course { font-size: 11.5px; font-weight: 700; color: #94A3B8; letter-spacing: .01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .p-module { font-size: 14.5px; font-weight: 800; color: #fff; letter-spacing: -.01em; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .p-acts { display: flex; align-items: center; gap: 6px; flex: none; }
+  .p-act {
+    display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 9px; border-radius: 9px;
+    background: rgba(255, 255, 255, .07); border: 1px solid rgba(255, 255, 255, .15); color: #E2E8F0;
+    font-size: 11.5px; font-weight: 800; white-space: nowrap; transition: background .15s, border-color .15s, color .15s;
+  }
+  .p-act:hover { background: rgba(16, 185, 129, .18); border-color: rgba(16, 185, 129, .5); color: #D1FAE5; }
+  .p-act-ic { font-size: 12px; line-height: 1; color: #6EE7B7; }
+  .p-review {
+    display: inline-flex; align-items: center; height: 26px; padding: 0 9px; border-radius: 999px;
+    background: rgba(16, 185, 129, .16); border: 1px solid rgba(16, 185, 129, .45);
+    color: #6EE7B7; font-size: 11px; font-weight: 800; white-space: nowrap;
+  }
+  .p-review.hidden { display: none; }
+  .p-top-prog { max-width: var(--p-sheet-w, 1040px); margin: 0 auto; display: flex; align-items: center; gap: 9px; padding: 0 clamp(10px, 1.6vw, 18px) 9px; }
+  .p-seq { font-size: 11px; font-weight: 800; color: #CBD5E1; letter-spacing: .03em; white-space: nowrap; }
+  #viewPlayer .p-top-prog .prog { flex: 1; height: 6px; background: rgba(255, 255, 255, .13); }
+  #viewPlayer .p-top-prog .prog > span { background: linear-gradient(90deg, #0D9488, #34D399); }
+  #viewPlayer .p-pct { font-size: 10.5px; font-weight: 800; color: #94A3B8; }
+
+  /* ---------- 교안 시트 ---------- */
+  #viewPlayer .p-body { padding: clamp(8px, 1vw, 14px) clamp(8px, 1.4vw, 16px) clamp(12px, 1.4vw, 18px); }
+  #viewPlayer .p-inner {
+    max-width: 1040px; margin: 0 auto;
+    padding: clamp(16px, 1.7vw, 26px) clamp(14px, 1.9vw, 30px) clamp(18px, 1.9vw, 26px);
+    background: #fff; border: 1px solid #E4EBF3; border-radius: 20px;
+    box-shadow: 0 22px 52px -36px rgba(15, 23, 42, .55), 0 1px 2px rgba(15, 23, 42, .04);
+  }
+
+  /* ---------- 슬라이드 머리 ---------- */
+  .slide-head { padding-bottom: 12px; margin-bottom: 14px; border-bottom: 1px solid #EEF2F7; }
+  .slide-meta { display: flex; align-items: center; gap: 8px; margin-bottom: 7px; }
+  .slide-badge {
+    display: inline-flex; align-items: center; height: 21px; padding: 0 8px; border-radius: 7px;
+    background: var(--p-navy); color: #fff; font-size: 10.5px; font-weight: 800; letter-spacing: .02em;
+  }
+  .slide-idx { font-size: 11px; font-weight: 700; color: #94A3B8; letter-spacing: .01em; }
+  #viewPlayer .slide-title { color: var(--p-navy); letter-spacing: -.022em; }
+
+  /* 핵심 포인트 콜아웃 — 시트 안에 자연스럽게 놓인다(떠 있는 검은 띠 아님) */
+  #viewPlayer .lecture-quote.slide-key {
+    display: flex; gap: 10px; align-items: flex-start;
+    background: linear-gradient(100deg, #F0FDFA 0%, #ECFDF5 68%, #F0FDFA 100%);
+    border: 1px solid #CCFBF1; border-left: 4px solid var(--p-teal);
+    border-radius: 14px; padding: 12px 15px; margin: 0 0 16px;
+    box-shadow: none; color: var(--p-navy);
+  }
+  #viewPlayer .slide-key .lq-mark { font-size: 15px; line-height: 1.25; color: var(--p-teal); font-weight: 900; }
+  #viewPlayer .slide-key .lq-in { min-width: 0; }
+  #viewPlayer .slide-key .lq-lab { font-size: 10px; font-weight: 900; letter-spacing: .14em; color: #0F766E; text-transform: uppercase; }
+  #viewPlayer .slide-key .lq-txt { font-size: clamp(15px, 1.2vw, 17.5px); line-height: 1.55; font-weight: 700; color: var(--p-navy); margin-top: 3px; }
+
+  /* ---------- 본문 블록 ---------- */
+  #viewPlayer .board-h {
+    display: flex; align-items: center; gap: .5rem; color: var(--p-navy);
+    font-size: clamp(15.5px, 1.3vw, 18px); font-weight: 900; letter-spacing: -.01em; margin: 0 0 .55rem;
+  }
+  #viewPlayer .board-h::before {
+    content: ''; width: 4px; height: 1em; border-radius: 2px; flex: none;
+    background: linear-gradient(180deg, #34D399, #0D9488);
+  }
+  #viewPlayer .pt { color: var(--p-text); align-items: flex-start; gap: .55rem; }
+  #viewPlayer .pt > span:last-child { min-width: 0; }
+  #viewPlayer .goal {
+    background: #fff; border: 1px solid #E6EDF5; border-radius: 14px; padding: 12px 14px;
+    box-shadow: 0 10px 24px -26px rgba(15, 23, 42, .55);
+  }
+  #viewPlayer .goal b {
+    width: 24px; height: 24px; font-size: 12px; background: linear-gradient(135deg, #0D9488, #10B981);
+    box-shadow: 0 4px 10px -5px rgba(13, 148, 136, .9);
+  }
+  #viewPlayer .law-box {
+    border: 1px solid #F2E4CD; border-left: 3px solid #F59E0B; border-radius: 12px;
+    background: #FFFCF5; padding: 12px 14px;
+  }
+  #viewPlayer .law-box .cite { color: #B45309; font-size: clamp(12px, 1vw, 13.5px); font-weight: 800; letter-spacing: .01em; }
+  #viewPlayer .law-box p { color: #44403C; }
+  #viewPlayer .em-box {
+    background: #FFF9F2; border: 1px solid #FBD9A8; border-left: 3px solid #F59E0B;
+    border-radius: 12px; padding: 12px 14px;
+  }
+  #slideInner .card { background: #F8FAFC; border: 1px solid #E8EEF5; box-shadow: none; border-radius: 14px; }
+  #slideInner .card.tbl-wrap { background: #fff; border-color: #E3EAF2; overflow: hidden; padding: 0; }
+  #slideInner #quizWrap > .card {
+    background: #fff; border: 1px solid #E6EDF5; border-radius: 16px;
+    box-shadow: 0 12px 28px -26px rgba(15, 23, 42, .6);
+  }
+
+  /* 현장 사진 */
+  #slideInner .img-wrap { border-radius: 14px; border: 1px solid rgba(15, 23, 42, .08);
+    box-shadow: 0 16px 34px -30px rgba(15, 23, 42, .85); }
+  #slideInner .img-cap { font-size: 12px; font-weight: 600; letter-spacing: .01em; }
+
+  /* ---------- 표 ---------- */
+  #viewPlayer .check-table { width: 100%; border-collapse: separate; border-spacing: 0; }
+  #viewPlayer .check-table thead th {
+    background: linear-gradient(180deg, #1B3247 0%, #0F172A 100%); color: #E6EDF5;
+    font-size: clamp(12px, 1vw, 13.5px); font-weight: 800; letter-spacing: .02em;
+    padding: 11px 13px; border: 0; text-align: left; white-space: nowrap;
+  }
+  #viewPlayer .check-table tbody td {
+    border: 0; border-top: 1px solid #EDF2F7; padding: 12px 13px;
+    font-size: clamp(14px, 1.1vw, 16px); line-height: 1.6; color: var(--p-text); vertical-align: top;
+  }
+  #viewPlayer .check-table tbody tr:nth-child(even) td { background: #FAFCFE; }
+  #viewPlayer .check-table tbody td:first-child {
+    color: var(--p-navy); font-weight: 800; background: #F4F7FA; width: auto; min-width: 78px; white-space: normal;
+  }
+  #viewPlayer .check-table tbody tr:last-child td { border-bottom: 0; }
+  #viewPlayer .check-table.quad tbody td:nth-child(3) { font-variant-numeric: tabular-nums; }
+  /* 지금 말하는 행 강조 — 에메랄드 톤 */
+  #slideInner tr.rv.cur > td, #slideInner tr.edu-sync-active > td { background-color: #ECFDF5; }
+  #slideInner tr.rv.cur > td:first-child, #slideInner tr.edu-sync-active > td:first-child { box-shadow: inset 3px 0 0 #10B981; background-color: #DCFCE7; }
+
+  /* ---------- 사례 슬라이드 ---------- */
+  .case-grid { display: grid; grid-template-columns: 1fr; gap: 14px; margin-bottom: 4px; }
+  .case-media .img-wrap, .case-media .svg-block { margin: 0 !important; }
+  .case-main { min-width: 0; }
+  @media (min-width: 1000px) {
+    .case-grid { grid-template-columns: minmax(0, 1fr) 400px; align-items: start; }
+    .case-grid .case-media { order: 2; position: sticky; top: 0; }
+  }
+  @media (max-width: 999px) { .case-grid .case-media { order: -1; } }
+  #viewPlayer .case-box {
+    background: linear-gradient(180deg, #FFF9FA 0%, #FFF3F5 100%);
+    border: 1px solid #FAD4DB; border-radius: 16px; padding: 14px 16px 15px;
+  }
+  .case-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+  .case-chip {
+    display: inline-flex; align-items: center; height: 21px; padding: 0 8px; border-radius: 7px;
+    background: #9F1239; color: #fff; font-size: 10px; font-weight: 900; letter-spacing: .06em;
+  }
+  #viewPlayer .case-box h4 { font-size: clamp(15px, 1.25vw, 17.5px); font-weight: 900; color: #881337; letter-spacing: -.01em; margin: 0; }
+  .case-dl { margin: 0; }
+  .case-row { display: grid; grid-template-columns: 74px 1fr; gap: 10px; padding: 7px 0; border-top: 1px solid rgba(159, 18, 57, .1); }
+  .case-row:first-child { border-top: 0; padding-top: 0; }
+  .case-row dt { font-size: 11px; font-weight: 900; letter-spacing: .02em; color: #9F1239; padding-top: 2px; }
+  .case-row dd { margin: 0; font-size: clamp(14px, 1.1vw, 16px); line-height: 1.62; color: #4C0519; }
+  .case-row dd ol { margin: 0; padding-left: 1.15rem; }
+  .case-row.case-lesson { margin-top: 8px; padding: 10px 12px; border: 1px solid #FAD4DB; border-radius: 12px; background: #fff; grid-template-columns: 1fr; gap: 3px; }
+  .case-row.case-lesson dt { color: #0F766E; }
+  .case-row.case-lesson dd { font-weight: 800; color: #0F172A; }
+
+  /* ---------- 강사 해설(대본) 상자 ---------- */
+  #viewPlayer .narr {
+    background: #F8FAFC; border: 1px solid #E6EDF5; border-left: 3px solid #0D9488;
+    border-radius: 16px; padding: 13px 15px;
+  }
+  #viewPlayer .narr .who { color: #0F766E; font-weight: 900; letter-spacing: .03em; }
+  #viewPlayer .narr p, #viewPlayer .narr p.narr-body { color: var(--p-text); }
+  #viewPlayer .narr .chip.bg-white\/10 { background: #fff !important; border-color: #DCE4EE !important; color: #334155 !important; }
+  #viewPlayer .narr.playing { box-shadow: 0 0 0 2px rgba(16, 185, 129, .35); }
+
+  /* ---------- 퀴즈 ---------- */
+  #viewPlayer .opt {
+    border: 1px solid #E2E8F0; border-radius: 12px; background: #FBFDFF; padding: 11px 13px;
+    font-size: clamp(14.5px, 1.1vw, 16px); line-height: 1.55; transition: border-color .12s, background .12s;
+  }
+  #viewPlayer .opt:hover:not(:disabled) { border-color: #5EEAD4; background: #F0FDFA; }
+  #viewPlayer .opt.ok { border-color: #10B981; background: #ECFDF5; color: #065F46; }
+  #viewPlayer .opt.ng { border-color: #F43F5E; background: #FFF1F2; color: #9F1239; }
+  #viewPlayer .opt > span:first-child { color: #0F766E; }
+  #viewPlayer .opt.ok > span:first-child { color: #047857; }
+  #viewPlayer .opt.ng > span:first-child { color: #BE123C; }
+
+  /* ---------- 하단 컨트롤 바 ---------- */
+  .p-bar {
+    background: rgba(255, 255, 255, .98); border-top: 1px solid #E4EBF3;
+    box-shadow: 0 -12px 32px -28px rgba(15, 23, 42, .8); padding-bottom: env(safe-area-inset-bottom);
+  }
+  .p-bar-in { max-width: var(--p-sheet-w, 1040px); margin: 0 auto; padding: 6px clamp(8px, 1.2vw, 14px) 8px; }
+  .p-seekrow { display: flex; align-items: center; gap: 8px; padding: 0 2px; }
+  .p-seekrow.p-seekrow-off { display: none; }
+  .p-ctrl { display: flex; align-items: center; gap: 8px; margin-top: 2px; }
+  .p-arrow {
+    height: 38px; min-width: 38px; padding: 0 11px; flex: none; display: inline-flex; align-items: center; justify-content: center;
+    gap: 5px; border-radius: 12px; border: 1px solid #D8E1EC; background: #fff; color: #334155;
+    font-size: 12.5px; font-weight: 800; transition: background .15s, border-color .15s;
+  }
+  .p-arrow:hover:not(:disabled) { border-color: #94A3B8; background: #F8FAFC; }
+  .p-arrow:disabled { opacity: .4; }
+  .p-mid { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+  .p-dots { display: flex; gap: 3px; align-items: center; flex: 1 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; -ms-overflow-style: none; }
+  .p-dots::-webkit-scrollbar { display: none; }
+  .p-seg { flex: 1 1 0; min-width: 4px; height: 6px; border-radius: 999px; background: #E4EAF2; border: 0; padding: 0; transition: background .18s; }
+  .p-seg.done { background: #A7F3D0; }
+  .p-seg.on { background: linear-gradient(90deg, #0D9488, #10B981); box-shadow: 0 0 0 2px rgba(16, 185, 129, .16); }
+  .p-pos { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .p-slideno { font-size: 11px; font-weight: 800; color: #475569; flex: none; }
+  .p-slideprog { flex: 1 1 auto; min-width: 24px; height: 4px; background: #E8EEF5; }
+  #viewPlayer .p-slideprog > span { background: linear-gradient(90deg, #0D9488, #34D399); }
+  #viewPlayer #pTimer { flex: none; font-size: 10.5px; font-weight: 800; padding: 2px 8px; border-radius: 999px; }
+  .p-timer { flex: none; display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; background: #F1F5F9; color: #475569; font-size: 10.5px; font-weight: 800; white-space: nowrap; }
+  .p-jump {
+    flex: none; max-width: 168px; font-size: 11px; font-weight: 700; color: #475569;
+    border: 1px solid #DCE4EE; border-radius: 8px; padding: 3px 6px; background: #fff;
+  }
+  .p-media { display: inline-flex; align-items: center; gap: 5px; flex: none; }
+  .p-play {
+    height: 38px; padding: 0 13px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    background: linear-gradient(135deg, #0D9488, #10B981); color: #fff; font-size: 12.5px; font-weight: 900;
+    box-shadow: 0 10px 22px -16px rgba(13, 148, 136, 1); transition: filter .15s, background .15s;
+  }
+  .p-play:hover { filter: brightness(1.05); }
+  .p-play.on { background: linear-gradient(135deg, #0F766E, #0D9488); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .25); }
+  .p-rate {
+    height: 32px; padding: 0 9px; border-radius: 10px; background: #fff; border: 1px solid #DCE4EE;
+    color: #475569; font-size: 11px; font-weight: 800; white-space: nowrap; transition: background .15s, border-color .15s, color .15s;
+  }
+  .p-rate:hover { border-color: #94A3B8; color: #0F172A; }
+  .p-rate.on { background: #ECFDF5; border-color: #6EE7B7; color: #0F766E; }
+  #viewPlayer #btnNextSlide {
+    height: 38px; min-width: 96px; padding: 0 16px; border-radius: 12px; flex: none;
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    background: linear-gradient(135deg, #0D9488, #10B981); color: #fff; font-size: 13.5px; font-weight: 900;
+    letter-spacing: -.01em; box-shadow: 0 12px 24px -16px rgba(13, 148, 136, 1);
+  }
+  #viewPlayer #btnNextSlide:hover:not(:disabled) { filter: brightness(1.05); }
+  #viewPlayer #btnNextSlide.btn-line { background: #F1F5F9; color: #64748B; border: 1px solid #E2E8F0; box-shadow: none; }
+  #viewPlayer #btnNextSlide:disabled { box-shadow: none; }
+  @media (min-width: 641px) { #viewPlayer #btnPrevSlide { height: 38px; } }
+
+  /* 안내 문구 — 컨트롤 바 위에서 자리만 차지하고 본문을 덮지 않는다 */
+  .p-note {
+    flex: none; max-height: 0; opacity: 0; overflow: hidden; padding: 0 16px;
+    font-size: 12.5px; font-weight: 800; line-height: 1.45; color: #fff; text-align: center;
+    transition: max-height .22s ease, opacity .22s ease, padding .22s ease;
+  }
+  .p-note.show { max-height: 96px; opacity: 1; padding: 9px 16px; }
+  .p-note.ok { background: linear-gradient(90deg, #0F766E, #10B981); }
+  .p-note.warn { background: linear-gradient(90deg, #B45309, #F59E0B); }
+  .p-note.err { background: linear-gradient(90deg, #B91C1C, #EF4444); }
+
+  /* 자막 */
+  .p-cap { background: linear-gradient(180deg, #0B1220, #0F172A); border-top: 1px solid rgba(16, 185, 129, .22); }
+  .p-cap-in { max-width: var(--p-sheet-w, 1040px); margin: 0 auto; padding: 7px clamp(12px, 1.6vw, 18px) 8px; }
+
+  /* 플레이어가 열려 있는 동안 HSE AI 플로팅 버튼은 헤더 안 버튼으로 옮긴다(다음 버튼 가림 방지) */
+  body.edu-player-open #hseAgentFab,
+  body.edu-player-open .hb-ai-fab,
+  body.edu-player-open #scrollTopBtn,
+  body.edu-player-open .hb-totop { display: none !important; }
+
+  /* ---------- 모바일 ---------- */
+  @media (max-width: 640px) {
+    .p-top-in { padding: 8px 10px 4px; gap: 8px; }
+    .p-act { height: 28px; padding: 0 7px; }
+    .p-act-t { display: none; }
+    .p-review { display: none; }
+    .p-module { font-size: 13.5px; }
+    .p-top-prog { padding: 0 10px 8px; }
+    #viewPlayer .p-body { padding: 8px 8px 10px; }
+    #viewPlayer .p-inner { padding: 15px 14px 18px; border-radius: 16px; }
+    .slide-head { padding-bottom: 10px; margin-bottom: 12px; }
+    .slide-meta { margin-bottom: 6px; }
+    #viewPlayer .lecture-quote.slide-key { padding: 11px 13px; margin-bottom: 14px; border-radius: 12px; }
+    #viewPlayer .slide-key .lq-txt { font-size: 14.5px; }
+    .case-grid { gap: 10px; }
+    .case-row { grid-template-columns: 62px 1fr; gap: 8px; }
+    #viewPlayer .check-table thead th { padding: 9px 8px; font-size: 12px; }
+    #viewPlayer .check-table tbody td { padding: 10px 8px; font-size: 13.5px; }
+    #viewPlayer .check-table tbody td:first-child { min-width: 62px; }
+
+    /* 4열 점검표는 휴대폰에서 칸이 너무 좁아 글자가 한두 자씩 끊긴다 — 행을 카드로 펼친다 */
+    #slideInner .quad-wrap { padding: 4px 10px 8px; background: #fff; }
+    #slideInner .check-table.quad thead { display: none; }
+    #slideInner .check-table.quad,
+    #slideInner .check-table.quad tbody { display: block; }
+    #slideInner .check-table.quad tr {
+      display: block; border: 1px solid #E8EEF5; border-radius: 12px; background: #fff;
+      margin: 8px 0; padding: 9px 11px;
+    }
+    #slideInner .check-table.quad td {
+      display: grid; grid-template-columns: 66px minmax(0, 1fr); gap: 8px; align-items: start;
+      border: 0; padding: 3px 0; background: transparent !important; font-size: 13.5px; line-height: 1.55;
+    }
+    #slideInner .check-table.quad td::before {
+      content: attr(data-h); font-size: 10.5px; font-weight: 800; color: #0F766E; letter-spacing: .01em; padding-top: 2px;
+    }
+    #slideInner .check-table.quad td:first-child { min-width: 0; font-weight: 900; color: #0F172A; }
+    #slideInner .check-table.quad td:first-child::before { color: #94A3B8; }
+
+    .p-bar-in { padding: 5px 8px 7px; }
+    .p-ctrl { flex-wrap: wrap; gap: 6px; }
+    .p-mid { order: 1; flex: 1 1 100%; gap: 4px; }
+    .p-arrow { order: 3; height: 42px; min-width: 42px; padding: 0; }
+    .p-arrow .p-btn-t { display: none; }
+    .p-media { order: 4; gap: 4px; }
+    .p-play { height: 42px; width: 42px; padding: 0; }
+    .p-play .p-btn-t { display: none; }
+    .p-rate { height: 34px; padding: 0 7px; font-size: 10.5px; }
+    #viewPlayer #btnNextSlide { order: 5; flex: 1 1 auto; height: 42px; min-width: 90px; padding: 0 12px; }
+    .p-pos { gap: 6px; }
+    .p-jump { display: none; }
+    .p-note { font-size: 12px; }
+  }
+
 </style>
 <link rel="stylesheet" href="css/tokens.css?v=20261212-s1">
 <link rel="stylesheet" href="css/base.css?v=20261212-s2">
@@ -511,26 +841,32 @@
 <!-- ============ 이러닝 플레이어 ============ -->
 <section id="viewPlayer" class="hidden" aria-live="polite">
   <div class="p-top">
-    <div class="max-w-5xl mx-auto px-3 sm:px-4 pt-2.5 pb-2">
-      <div class="flex items-center gap-2">
-        <button onclick="EDU.closePlayer()" class="hb-tap w-8 h-8 rounded-lg bg-navy-800 hover:bg-navy-700 border border-slate-700 text-slate-200 flex items-center justify-center shrink-0" aria-label="닫기">
-          <svg viewBox="0 0 24 24" fill="none" class="w-4 h-4"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-        </button>
-        <div class="min-w-0 flex-1">
-          <p id="pCourse" class="text-[11px] text-slate-400 truncate">과정</p>
-          <p id="pModule" class="text-[13px] font-bold text-white truncate">제1교시</p>
-        </div>
-        <button onclick="EDU.pptxCurrent()" class="chip bg-white/10 text-amber-200 border border-white/20 shrink-0" title="현재 교시 교안 PPT 내려받기">📊 PPT</button>
-        <button type="button" id="btnEduRulesPlayer" onclick="EDU.openSettings()" class="hb-tap chip bg-white/10 text-slate-200 border border-white/20 shrink-0" title="수강 규칙 설정" aria-label="수강 규칙 설정">
-          <svg viewBox="0 0 24 24" fill="none" class="w-3.5 h-3.5" aria-hidden="true"><circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="1.8"/><path d="M12 4v2M12 18v2M4 12h2M18 12h2M6.3 6.3l1.4 1.4M16.3 16.3l1.4 1.4M17.7 6.3l-1.4 1.4M7.7 16.3l-1.4 1.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-          <span class="hidden sm:inline">수강 규칙</span>
-        </button>
-        <span id="pSeq" class="chip bg-amber-500/20 text-amber-300 border border-amber-500/30 shrink-0">1 / 16교시</span>
+    <div class="p-top-in">
+      <button type="button" onclick="EDU.closePlayer()" class="p-x" aria-label="학습 화면 닫기">
+        <svg viewBox="0 0 24 24" fill="none" class="w-4 h-4" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+      </button>
+      <div class="p-head-txt">
+        <p id="pCourse" class="p-course">과정</p>
+        <p id="pModule" class="p-module">제1교시</p>
       </div>
-      <div class="mt-2 flex items-center gap-2">
-        <div class="prog flex-1" style="background:#1E293B"><span id="pCourseBar" style="width:0%"></span></div>
-        <span id="pCoursePct" class="text-[10.5px] font-bold text-slate-400 mono">0%</span>
+      <div class="p-acts">
+        <span id="pReview" class="p-review hidden">복습 모드</span>
+        <button type="button" class="p-act" onclick="EDU.openAi()" title="HSE AI에게 묻기" aria-label="HSE AI 열기">
+          <svg viewBox="0 0 24 24" fill="none" class="w-4 h-4 p-act-ic" aria-hidden="true"><path d="M12 3.2l1.9 4.9 4.9 1.9-4.9 1.9L12 16.8l-1.9-4.9L5.2 10l4.9-1.9L12 3.2z" fill="currentColor"/><path d="M18.6 15.4l.8 2.1 2.1.8-2.1.8-.8 2.1-.8-2.1-2.1-.8 2.1-.8.8-2.1z" fill="currentColor" opacity=".85"/></svg><span class="p-act-t">HSE AI</span>
+        </button>
+        <button type="button" class="p-act" onclick="EDU.pptxCurrent()" title="현재 교시 교안 PPT 내려받기" aria-label="현재 교시 교안 PPT 내려받기">
+          <span class="p-act-ic" aria-hidden="true">📊</span><span class="p-act-t">PPT</span>
+        </button>
+        <button type="button" id="btnEduRulesPlayer" onclick="EDU.openSettings()" class="p-act" title="수강 규칙 설정" aria-label="수강 규칙 설정">
+          <svg viewBox="0 0 24 24" fill="none" class="w-4 h-4" aria-hidden="true"><circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="1.8"/><path d="M12 4v2M12 18v2M4 12h2M18 12h2M6.3 6.3l1.4 1.4M16.3 16.3l1.4 1.4M17.7 6.3l-1.4 1.4M7.7 16.3l-1.4 1.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          <span class="p-act-t">수강 규칙</span>
+        </button>
       </div>
+    </div>
+    <div class="p-top-prog">
+      <span id="pSeq" class="p-seq">1 / 16교시</span>
+      <div class="prog"><span id="pCourseBar" style="width:0%"></span></div>
+      <span id="pCoursePct" class="p-pct mono">0%</span>
     </div>
   </div>
 
@@ -547,48 +883,48 @@
     </div>
   </div>
 
+  <!-- 안내 문구 — 본문을 덮지 않고 컨트롤 바 위에서 자리만 차지한다 -->
+  <div id="pNotice" class="p-note" role="status" aria-live="polite"></div>
+
   <div class="p-bar">
-    <div class="max-w-5xl mx-auto px-3 sm:px-4 py-2">
-      <div class="flex items-center gap-2" id="pSeekRow">
+    <div class="p-bar-in">
+      <div class="p-seekrow" id="pSeekRow">
         <span class="p-seek-lab mono" id="pSeekLab">해설</span>
         <div class="p-seek" id="pSeek" role="slider" tabindex="0" aria-label="강사 해설 위치 이동 (문장 단위)" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
           <div class="p-seek-track"><span class="p-seek-fill" id="pSeekFill"></span></div>
           <span class="p-seek-knob" id="pSeekKnob"></span>
         </div>
       </div>
-      <div class="flex items-center gap-2 mt-1.5">
-        <button id="btnPrevSlide" onclick="EDU.prevSlide()" class="btn btn-line shrink-0 px-2.5">
-          <svg viewBox="0 0 24 24" fill="none" class="w-4 h-4"><path d="M14 6l-6 6 6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          <span class="hidden sm:inline">이전</span>
+      <div class="p-ctrl">
+        <button type="button" id="btnPrevSlide" onclick="EDU.prevSlide()" class="p-arrow" aria-label="이전 슬라이드">
+          <svg viewBox="0 0 24 24" fill="none" class="w-4 h-4" aria-hidden="true"><path d="M14 6l-6 6 6 6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span class="p-btn-t">이전</span>
         </button>
-        <div class="flex-1 min-w-0">
-          <div class="flex items-center gap-2">
-            <div class="p-dots" id="pDots"></div>
-            <span id="pTimer" class="chip bg-slate-100 text-slate-600 border border-slate-200 mono ml-auto shrink-0">대기</span>
-          </div>
-          <div class="flex items-center gap-1.5 mt-1">
-            <span id="pSlideNo" class="text-[11px] font-bold text-slate-500 mono shrink-0">1 / 15</span>
-            <div class="prog flex-1"><span id="pSlideBar" style="width:7%"></span></div>
-            <select id="pJump" onchange="EDU.jumpSlide(this.value)" class="hidden sm:block max-w-[150px] text-[10.5px] font-bold text-slate-600 border border-slate-300 rounded-md px-1.5 py-1 bg-white shrink-0" aria-label="슬라이드 선택"></select>
-            <div class="p-media shrink-0" role="group" aria-label="강사 해설 음성 컨트롤">
-              <button id="btnTts" onclick="EDU.toggleTts()" class="p-play" title="강사 해설 음성 재생 / 일시정지" aria-pressed="false">
-                <svg viewBox="0 0 24 24" class="w-3.5 h-3.5" fill="currentColor"><path d="M8 5.5v13a1 1 0 0 0 1.5.87l10-6.5a1 1 0 0 0 0-1.74l-10-6.5A1 1 0 0 0 8 5.5Z"/></svg><span>음성 재생</span>
-              </button>
-              <button id="btnRate" onclick="EDU.cycleRate()" class="p-rate mono" title="배속 (1.0x → 1.25x → 1.5x → 1.75x)">1.0x</button>
-              <button id="btnVoice" onclick="EDU.cycleVoice()" class="p-rate" title="강사 목소리 (여성 선희 → 남성 인준 → 남성 현수)" aria-label="강사 목소리 바꾸기">🎙 선희</button>
-              <button id="btnAuto" onclick="EDU.toggleAutoNext()" class="p-rate on" title="해설이 끝나면 다음 슬라이드로 자동 이동" aria-pressed="true">⏭ 자동넘김</button>
-            </div>
+        <div class="p-mid">
+          <div class="p-dots" id="pDots"></div>
+          <div class="p-pos">
+            <span id="pSlideNo" class="p-slideno mono">1 / 15</span>
+            <div class="prog p-slideprog"><span id="pSlideBar" style="width:7%"></span></div>
+            <span id="pTimer" class="p-timer mono">대기</span>
+            <select id="pJump" onchange="EDU.jumpSlide(this.value)" class="p-jump" aria-label="슬라이드 선택"></select>
           </div>
         </div>
-        <button id="btnNextSlide" onclick="EDU.nextSlide()" class="btn btn-amber shrink-0 px-2.5">
-          <span id="btnNextLabel" class="hidden sm:inline">다음</span>
-          <svg viewBox="0 0 24 24" fill="none" class="w-4 h-4"><path d="M10 6l6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <div class="p-media" role="group" aria-label="강사 해설 음성 컨트롤">
+          <button type="button" id="btnTts" onclick="EDU.toggleTts()" class="p-play" title="강사 해설 음성 재생 / 일시정지" aria-pressed="false">
+            <svg viewBox="0 0 24 24" class="w-4 h-4" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.87l10-6.5a1 1 0 0 0 0-1.74l-10-6.5A1 1 0 0 0 8 5.5Z"/></svg><span class="p-btn-t">음성 재생</span>
+          </button>
+          <button type="button" id="btnRate" onclick="EDU.cycleRate()" class="p-rate mono" title="배속 (1.0x → 1.25x → 1.5x → 1.75x)" aria-label="재생 배속">1.0x</button>
+          <button type="button" id="btnVoice" onclick="EDU.cycleVoice()" class="p-rate" title="강사 목소리 (여성 선희 → 남성 인준 → 남성 현수)" aria-label="강사 목소리 바꾸기">🎙 선희</button>
+          <button type="button" id="btnAuto" onclick="EDU.toggleAutoNext()" class="p-rate on" title="해설이 끝나면 다음 슬라이드로 자동 이동" aria-pressed="true" aria-label="자동 넘김">⏭ 자동넘김</button>
+        </div>
+        <button type="button" id="btnNextSlide" onclick="EDU.nextSlide()" class="btn btn-amber">
+          <span id="btnNextLabel">다음</span>
+          <svg viewBox="0 0 24 24" fill="none" class="w-4 h-4" aria-hidden="true"><path d="M10 6l6 6-6 6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </button>
       </div>
     </div>
   </div>
 </section>
-
 <!-- ============ 설정 모달 ============ -->
 <div id="settingsModal" class="hidden fixed inset-0 z-[70] bg-navy-950/60 backdrop-blur-sm p-4 overflow-y-auto">
   <div class="max-w-lg mx-auto mt-10 card p-5">

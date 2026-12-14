@@ -318,6 +318,15 @@
     ['viewCatalog', 'viewCourse', 'viewCert'].forEach(function (v) { var el = $(v); if (el) el.classList.add('hidden'); });
     $('viewPlayer').classList.remove('hidden');
     document.body.classList.add('no-scroll');
+    document.body.classList.add('edu-player-open');
+    updateReviewBadge();
+  }
+  /* 복습으로 연 교시는 안내 토스트 대신 헤더 배지로 계속 보이게 한다 */
+  function updateReviewBadge() {
+    var b = $('pReview'); if (!b) return;
+    var on = !!(state.gate && state.gate.review);
+    b.classList.toggle('hidden', !on);
+    if (on) b.textContent = '복습 모드';
   }
   function setHash(h) { if (location.hash !== h) { try { history.replaceState(null, '', h); } catch (e) { location.hash = h; } } }
   function render() {
@@ -672,6 +681,7 @@
       quizPassed: false, timer: null
     };
     state.quiz = { answers: {}, results: {}, submitted: false };
+    updateReviewBadge();
   }
   function renderSlide() {
     var m = seqModule(); if (!m) { toast('교시 정보를 찾을 수 없습니다.', 'err'); closePlayer(); return; }
@@ -856,6 +866,8 @@
     if (state.gate && state.gate.timer) clearInterval(state.gate.timer);
     $('viewPlayer').classList.add('hidden');
     document.body.classList.remove('no-scroll');
+    document.body.classList.remove('edu-player-open');
+    var note0 = $('pNotice'); if (note0) note0.className = 'p-note';
     if (state.course) { setHash('#/course/' + state.course.id); renderCourse(state.course.id); }
     else goCatalog();
   }
@@ -1076,10 +1088,11 @@
 
   /* ---------------- 슬라이드 HTML ---------------- */
   function tbl(head, rows, cls) {
-    return '<div class="card overflow-hidden"><table class="check-table ' + (cls || '') + '"><thead><tr>' +
+    /* data-h: 휴대폰에서 4열 표를 카드형으로 풀어 놓을 때 각 칸의 머리글 이름 */
+    return '<div class="card tbl-wrap' + (cls === 'quad' ? ' quad-wrap' : '') + '"><table class="check-table ' + (cls || '') + '"><thead><tr>' +
       head.map(function (h) { return '<th>' + esc(h) + '</th>'; }).join('') + '</tr></thead><tbody>' +
       rows.map(function (r) {
-        return '<tr>' + r.map(function (c) { return '<td>' + esc(c) + '</td>'; }).join('') + '</tr>';
+        return '<tr>' + r.map(function (c, i) { return '<td data-h="' + esc(head[i] || '') + '">' + esc(c) + '</td>'; }).join('') + '</tr>';
       }).join('') + '</tbody></table></div>';
   }
   function lawBox(a) {
@@ -1088,14 +1101,15 @@
       (a.point ? '<p class="mt-1 text-[11px] text-amber-800"><b>현장 적용</b> · ' + esc(a.point) + '</p>' : '') + '</div>';
   }
   function caseBlock(c, withWhy) {
-    var h = '<div class="case-box"><h4>' + esc(c.t || c.title) + '</h4><dl>' +
-      '<dt>상황</dt><dd>' + esc(c.o || c.overview || '') + '</dd>' +
-      '<dt>직접 원인</dt><dd>' + esc(c.c || c.cause || '') + '</dd>';
+    var h = '<div class="case-box"><div class="case-head"><span class="case-chip">사고사례</span>' +
+      '<h4>' + esc(c.t || c.title) + '</h4></div><dl class="case-dl">' +
+      '<div class="case-row"><dt>상황</dt><dd>' + esc(c.o || c.overview || '') + '</dd></div>' +
+      '<div class="case-row"><dt>직접 원인</dt><dd>' + esc(c.c || c.cause || '') + '</dd></div>';
     if (withWhy && c.why && c.why.length) {
-      h += '<dt>5-Why 추적</dt><dd><ol class="list-decimal pl-4 space-y-0.5">' +
-        c.why.map(function (w) { return '<li>' + esc(w) + '</li>'; }).join('') + '</ol></dd>';
+      h += '<div class="case-row"><dt>5-Why 추적</dt><dd><ol class="list-decimal pl-4 space-y-0.5">' +
+        c.why.map(function (w) { return '<li>' + esc(w) + '</li>'; }).join('') + '</ol></dd></div>';
     }
-    h += '<dt>교훈</dt><dd class="font-bold">' + esc(c.l || c.lesson || '') + '</dd></dl></div>';
+    h += '<div class="case-row case-lesson"><dt>교훈</dt><dd>' + esc(c.l || c.lesson || '') + '</dd></div></dl></div>';
     return h;
   }
   /* 슬라이드 보조 시각자료 — 현장 사진 또는 인라인 SVG 도해 */
@@ -1141,10 +1155,15 @@
     if (q.length > 110) q = q.slice(0, 108).trim() + '…';
     return q;
   }
+  /* 상단 핵심 포인트 — 슬라이드 시트 안에 놓이는 콜아웃.
+     board.key(교시별 '남길 한 줄', PR #21 데이터)가 있으면 그것을 먼저 쓴다. */
   function lectureQuote(sl, b) {
-    var q = lectureQuoteText(sl, b);
+    var keyRaw = b && b.key != null ? String(b.key).trim() : '';
+    var q = String(keyRaw || lectureQuoteText(sl, b) || '').replace(/\s+/g, ' ').trim();
     if (!q) return '';
-    return '<div class="lecture-quote" role="note"><span class="lq-mark" aria-hidden="true">“</span><p>' + esc(q) + '</p></div>';
+    var lab = keyRaw ? '남길 한 줄' : '핵심 포인트';
+    return '<div class="lecture-quote slide-key" role="note"><span class="lq-mark" aria-hidden="true">✦</span>' +
+      '<div class="lq-in"><p class="lq-lab">' + lab + '</p><p class="lq-txt">' + esc(q) + '</p></div></div>';
   }
   /* 본문 첫 줄(b.lead)이 위 인용 배너와 같은 문장이면 두 번 쓰지 않는다 */
   function leadP(b, q) {
@@ -1157,9 +1176,11 @@
     var b = sl.board || {};
     var total = m.slides.length;
     var qtxt = lectureQuoteText(sl, b);
-    var head = lectureQuote(sl, b) +
-      '<div class="mb-3"><p class="slide-kicker">' + esc((m.title.split(' · ')[0] || '') + ' · 슬라이드 ' + (state.slide + 1) + '/' + total) + '</p>' +
-      '<h2 class="slide-title">' + esc(sl.title) + '</h2></div>';
+    var head = '<div class="slide-head"><div class="slide-meta">' +
+      '<span class="slide-badge">' + esc(m.title.split(' · ')[0] || '') + '</span>' +
+      '<span class="slide-idx mono">슬라이드 ' + (state.slide + 1) + ' / ' + total + '</span></div>' +
+      '<h2 class="slide-title">' + esc(sl.title) + '</h2></div>' +
+      lectureQuote(sl, b);
     var body = '';
 
     if (sl.kind === 'orient') {
@@ -1253,17 +1274,20 @@
       if (b.inst) body += '<div class="mt-3">' + tbl(['계측기', '용도', '점검'], b.inst.map(function (p) { return [p.n, p.u, p.c]; })) + '</div>';
       if (b.fit) body += '<div class="mt-3 em-box"><p class="board-h mb-1">착용·점검 원칙</p><ul class="space-y-0.5 text-[11.5px] text-orange-900">' + b.fit.map(function (p) { return '<li>· ' + esc(p) + '</li>'; }).join('') + '</ul></div>';
     } else if (sl.kind === 'case1') {
-      body += caseBlock(b.case, true);
+      /* 사진을 본문 아래에 두면 모바일에서 스크롤해야 보인다 — 사진을 위(모바일)·옆(PC)으로 올린다 */
+      var vis1 = slideVisual(b);
+      body += '<div class="case-grid">' + (vis1 ? '<div class="case-media">' + vis1 + '</div>' : '') +
+        '<div class="case-main">' + caseBlock(b.case, true) + '</div></div>';
       if (b.controls) body += '<p class="board-h mt-3 mb-1.5">계층적 통제</p><div class="space-y-1">' + b.controls.map(function (c) {
         return '<div class="flex gap-2 items-start"><span class="chip shrink-0 bg-slate-100 text-slate-700 border border-slate-200">' + esc(c.lv) + '</span><span class="text-[11.5px] text-slate-700 leading-relaxed">' + esc(c.b) + '</span></div>';
       }).join('') + '</div>';
       if (b.note) body += '<p class="mt-2 text-[10.5px] text-slate-400 leading-relaxed">' + esc(b.note) + '</p>';
-      body += slideVisual(b);
     } else if (sl.kind === 'case2') {
-      body += caseBlock(b.case, true);
+      var vis2 = slideVisual(b);
+      body += '<div class="case-grid">' + (vis2 ? '<div class="case-media">' + vis2 + '</div>' : '') +
+        '<div class="case-main">' + caseBlock(b.case, true) + '</div></div>';
       if (b.near) body += '<div class="mt-3 card p-3 border-sky-200"><p class="text-[12px] font-black text-sky-900">아차사고 · ' + esc(b.near.t) + '</p><p class="text-[11.5px] text-slate-600 leading-relaxed mt-1">' + esc(b.near.o) + '</p><p class="text-[11.5px] font-bold text-sky-800 mt-1">' + esc(b.near.l) + '</p></div>';
       if (b.stop) body += '<div class="mt-2 em-box"><p class="text-[12px] font-black text-orange-900">작업중지권 · ' + esc(b.stop.t) + '</p><p class="text-[11.5px] text-orange-900 leading-relaxed mt-1">' + esc(b.stop.o) + '</p><p class="text-[11.5px] font-bold mt-1">' + esc(b.stop.l) + '</p></div>';
-      body += slideVisual(b);
     } else if (sl.kind === 'practice') {
       body += leadP(b, qtxt);
       body += slideVisual(b);
@@ -1510,9 +1534,14 @@
     inner.style.zoom = '';
     var avail = body.clientHeight, need = inner.scrollHeight;
     if (avail > 120 && need > avail + 4) {
-      var z = Math.max(0.78, Math.min(1, (avail - 6) / need));
+      /* 글자를 줄여 화면에 우겨 넣기보다, 조금만 줄이고 나머지는 스크롤로 읽는다.
+         (0.78 배까지 줄이면 15px 본문이 11.7px 로 작아져 가독성이 떨어졌다) */
+      var z = Math.max(0.9, Math.min(1, (avail - 6) / need));
       if (z < 0.995) inner.style.zoom = z.toFixed(3);
     }
+    /* 헤더·컨트롤 바 폭을 실제 교안 시트 폭에 맞춰 좌우 정렬을 유지한다 */
+    var w = Math.round(inner.getBoundingClientRect().width);
+    if (w > 0) document.documentElement.style.setProperty('--p-sheet-w', w + 'px');
   }
   /* 각 항목이 ‘실제로 설명되는 문장’을 찾아, 그 문장이 시작되는 순간 등장시킨다.
      문장↔항목 짝짓기 규칙은 js/edu-reveal.js 에 있다(조문·수치·이름 우선, 목록 문장 제외,
@@ -2055,6 +2084,9 @@
     if (el) {
       var ok = seekAllowed();
       el.classList.toggle('locked', !ok);
+      /* 해설을 듣는 동안(또는 복습·통과한 교시에서)만 시크 바를 보여 준다 — 그 외에는 쓰지 않는 줄 */
+      var row = $('pSeekRow');
+      if (row) row.classList.toggle('p-seekrow-off', !(state.tts.on || ok));
       el.setAttribute('aria-valuenow', String(Math.round(f * 100)));
       el.title = ok ? '해설 위치로 이동 (문장 단위)' : '이미 들은 교시(복습)나 통과한 슬라이드에서만 위치를 옮길 수 있습니다';
     }
@@ -3356,6 +3388,19 @@
   /* ---------------- 토스트 ---------------- */
   var toastTimer = null;
   function toast(msg, kind) {
+    var pl = $('viewPlayer');
+    var inPlayer = pl && !pl.classList.contains('hidden');
+    /* 플레이어 안에서는 본문을 덮지 않는다 — 컨트롤 바 위 인라인 스트립으로 보여 준다 */
+    if (inPlayer) {
+      var note = $('pNotice');
+      if (note) {
+        note.textContent = msg;
+        note.className = 'p-note show ' + (kind === 'ok' ? 'ok' : kind === 'warn' ? 'warn' : 'err');
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(function () { note.className = 'p-note ' + (kind === 'ok' ? 'ok' : kind === 'warn' ? 'warn' : 'err'); }, 4600);
+        return;
+      }
+    }
     var el = $('eduToast');
     if (!el) { el = document.createElement('div'); el.id = 'eduToast'; el.className = 'fixed left-1/2 -translate-x-1/2 bottom-28 z-[80] max-w-[92vw] px-4 py-2.5 rounded-xl shadow-xl text-[12.5px] font-semibold text-white transition-opacity duration-200'; document.body.appendChild(el); }
     el.style.background = kind === 'ok' ? '#059669' : (kind === 'warn' ? '#D97706' : '#DC2626');
@@ -3422,6 +3467,7 @@
     toggleAutoNext: toggleAutoNext, setGate: setGate,
     _narrEnd: function () { onNarrationEnd(); },
     openVideos: openVideos, closeVideos: closeVideos, playVideo: playVideo,
+    openAi: function () { try { if (window.HAI && window.HAI.open) window.HAI.open(); } catch (e) { } },
     pptxAll: pptxAll, pptxCurrent: pptxCurrent, zoomSvg: zoomSvg,
     _pptB64: function (cid, lessonNo) {
       var c = findCourse(cid); if (!c) return Promise.reject(new Error('no-course'));
