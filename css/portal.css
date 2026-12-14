@@ -426,6 +426,8 @@ body.mx-body .mx-card, body.mx-body #feedContainer .hb-bcard, body.mx-body #feed
 }
 body.mx-body #feedContainer .hb-bcard:hover,
 body.mx-body #feedContainer .hb-acard:hover { transform: translateY(-2px); border-color: #c8d6e6; }
+/* 시행 예정 일정에서 '관련 브리핑 검색'으로 찾은 1순위 카드 — 눈에 띄게 표시 */
+body.mx-body #feedContainer .mx-card.is-dday-hit { border-color: #14b8a6; box-shadow: 0 0 0 3px rgba(20, 184, 166, .18), var(--mx-shadow-sm); }
 .mx-card-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .mx-badge {
   font-size: 12px; font-weight: 800; padding: 4px 10px; border-radius: 8px;

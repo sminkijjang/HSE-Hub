@@ -946,6 +946,14 @@
           <dt>근거·공고</dt><dd id="wsDdayNote">—</dd>
         </dl>
         <p class="uh-sub" style="margin:0">관련 브리핑을 찾아 법령 개정 내용과 사업장 조치를 확인하세요.</p>
+        <!-- 연결되는 브리핑이 없을 때(자격시험 일정 등) 빈 0건 화면 대신 여기서 안내하고 HSE AI로 잇는다 -->
+        <div id="wsDdayHint" class="uh-dday-hint" hidden>
+          <p id="wsDdayHintMsg">—</p>
+          <div class="uh-dday-hint-acts">
+            <button type="button" class="uh-btn uh-btn-sm uh-btn-primary" onclick="HU.askDday()">HSE AI에게 묻기</button>
+            <button type="button" class="uh-btn uh-btn-sm" onclick="HU.browseDday()">브리핑 목록에서 찾기</button>
+          </div>
+        </div>
       </div>
       <div class="uh-dday-foot">
         <button type="button" class="uh-btn uh-btn-sm" onclick="HU.closeDday()">닫기</button>
@@ -2031,7 +2039,7 @@ const HU = (function () {
     links.push(`<button type="button" onclick="HU.openDetail('${esc(b.id)}')">상세 보기</button>`);
     if (srcUrl) links.push(`<a href="${esc(srcUrl)}" target="_blank" rel="noopener noreferrer">원문 ↗</a>`);
     if (rel) links.push(`<button type="button" onclick="HU.openSection('accident')">관련 사고</button>`);
-    return `<article class="mx-card${b.isLive ? ' is-live' : ''}">
+    return `<article class="mx-card${b.isLive ? ' is-live' : ''}" data-brief-id="${esc(b.id)}">
       <div class="mx-card-top">
         <span class="mx-badge ${tone}">${esc(SEC_LABEL[sec] || '브리핑')}</span>
         ${isNew ? '<span class="mx-new">NEW</span>' : ''}
@@ -3338,6 +3346,9 @@ const HU = (function () {
     if ($('wsDdayDate')) $('wsDdayDate').textContent = fmtDate(String(d.date).slice(0, 10)) + (d.exam ? ' · 시험 일정' : '');
     if ($('wsDdayLeft')) $('wsDdayLeft').textContent = dd.label;
     if ($('wsDdayNote')) $('wsDdayNote').textContent = d.note || '—';
+    /* 지난번 '연결된 브리핑 없음' 안내가 다음 일정에 남지 않게 초기화 */
+    const hint = $('wsDdayHint');
+    if (hint) { hint.hidden = true; hint.style.display = ''; }
     box.classList.add('on');
     box.style.display = 'flex';
     document.body.classList.add('uh-locked');
@@ -3347,15 +3358,217 @@ const HU = (function () {
     if (box) { box.classList.remove('on'); box.style.display = 'none'; }
     document.body.classList.remove('uh-locked');
   }
-  function searchDday() {
+
+  /* ---------- 시행 예정 일정 ↔ 관련 브리핑 연결 (PR #16) ----------
+     예전에는 일정 제목 **전체**("인체등유해성물질 지정고시(64종) 의견 마감")를 검색어로 넣었고
+     목록 필터는 그 문자열을 통째로 찾는 방식이라 늘 0건(일치하는 항목이 없습니다)이 떴다.
+       ① d.briefingId 가 있으면 그 브리핑을 바로 연다.
+       ② 없으면 근거·공고의 공고번호(2026-120)·FR 번호나 제목의 핵심 토큰으로 브리핑 전체와 점수를 낸다.
+       ③ 1순위가 분명하면 포털 브리핑으로 넘어가 그 항목을 검색·강조하고 상세를 바로 연다.
+       ④ 정말 맞는 브리핑이 없으면(자격시험 일정 등) 모달 안에서 안내하고 HSE AI로 잇는다. */
+  const DDAY_STOP = ['의견', '마감', '시행', '개정', '종료', '확대', '기준', '관련', '안내', '공고', '고시안',
+    '제출', '실적', '시험', '접수', '까지', '등', '및', '년', '월', '일', '제', '회', '차', '안', '건', '내용'];
+  const DDAY_DF_MAX = 30;          /* 브리핑 126건 중 30건 넘게 나오는 흔한 말(안전보건·사망 등)은 근거로 안 쓴다 */
+  const DDAY_MIN_SCORE = 6;        /* 이보다 낮으면 우연히 걸린 것으로 본다 */
+  function ddayNorm(s) {
+    return String(s == null ? '' : s).toLowerCase()
+      .replace(/[\s()\[\]{}「」『』〈〉<>·ㆍ・,.'"“”‘’]/g, '')
+      .replace(/[—–−]/g, '-');
+  }
+  function ddayText(b) {
+    return [b.title, b.summary, b.core, b.target, b.action, b.docType, b.stage, b.status,
+      (b.tags || []).join(' '), (b.source || {}).label, b.sourceName].filter(Boolean).join(' ');
+  }
+  /* 제목 → 비교용 토큰 (괄호·조사·불용어 제외). "64종"처럼 숫자+글자는 살린다. */
+  function ddayTokens(d) {
+    const src = String((d && d.title) || '').replace(/[()\[\]{}「」『』〈〉<>·ㆍ・,]/g, ' ');
+    const out = [];
+    src.split(/\s+/).forEach((raw) => {
+      const t = String(raw || '').replace(/^[^0-9A-Za-z가-힣]+|[^0-9A-Za-z가-힣]+$/g, '').replace(/[↑↓%*]+/g, '');
+      if (!t || t.length < 2) return;
+      if (/^\d+(\.\d+)?$/.test(t)) return;
+      /* '1차'·'2차'·'2027년'·'1명' 같은 순서·날짜 말은 어느 브리핑에나 걸려 근거가 못 된다('64종'은 살린다) */
+      if (/^\d+(?:차|회|년|월|일|분기|호|명|건)$/.test(t)) return;
+      if (DDAY_STOP.indexOf(t) > -1) return;
+      if (out.indexOf(t) < 0) out.push(t);
+    });
+    return out;
+  }
+  /* 근거·공고에서 공고번호(2026-120)·관보번호(91 FR 1695)를 뽑는다 */
+  function ddayNoticeNos(d) {
+    const src = [d && d.note, d && d.title].filter(Boolean).join(' ');
+    const out = [];
+    (src.match(/\d{4}\s*-\s*\d{1,4}/g) || []).forEach((m) => {
+      const v = m.replace(/\s+/g, '');
+      if (out.indexOf(v) < 0) out.push(v);
+    });
+    (src.match(/\d{1,3}\s*FR\s*\d{3,5}/gi) || []).forEach((m) => {
+      const v = m.replace(/\s+/g, ' ').toUpperCase();
+      if (out.indexOf(v) < 0) out.push(v);
+    });
+    return out;
+  }
+  /* 번호 뒤에 숫자가 더 붙은 오탐(2026-1200 ← 2026-120)을 막는다 */
+  function ddayHasNo(hay, no) {
+    const n = ddayNorm(no);
+    if (!n) return false;
+    let i = hay.indexOf(n);
+    while (i > -1) {
+      if (!/\d/.test(hay.charAt(i + n.length))) return true;
+      i = hay.indexOf(n, i + 1);
+    }
+    return false;
+  }
+  /* 일정 하나에 대한 브리핑 후보 — 점수 높은 순 */
+  function ddayBriefingHits(d) {
+    const hays = visibleBriefings().map((b) => ({
+      b: b, title: ddayNorm(b.title), all: ddayNorm(ddayText(b))
+    }));
+    const toks = ddayTokens(d);
+    const nos = ddayNoticeNos(d);
+    const dfCache = {};
+    const df = (t) => {
+      if (dfCache[t] == null) {
+        const nt = ddayNorm(t);
+        dfCache[t] = hays.filter((h) => h.all.indexOf(nt) > -1).length;
+      }
+      return dfCache[t];
+    };
+    const out = [];
+    hays.forEach((h) => {
+      let score = 0;
+      const why = [];
+      nos.forEach((no) => {
+        if (ddayHasNo(h.all, no)) { score += 1000; why.push({ t: no, w: 1000, title: false, no: true }); }
+      });
+      toks.forEach((t) => {
+        const n = df(t);
+        if (!n || n > DDAY_DF_MAX) return;               /* 흔한 말은 근거로 쓰지 않는다 */
+        const w = n <= 3 ? 9 : n <= 8 ? 6 : n <= 15 ? 4 : 2;   /* 드문 말일수록 무겁게 */
+        const nt = ddayNorm(t);
+        if (h.title.indexOf(nt) > -1) { score += w * 3; why.push({ t: t, w: w, title: true, no: false, df: n }); }
+        else if (h.all.indexOf(nt) > -1) { score += w * 2; why.push({ t: t, w: w, title: false, no: false, df: n }); }
+      });
+      if (score > 0) out.push({ b: h.b, score: score, why: why, hay: h.all });
+    });
+    /* 점수가 낮은 후보(흔한 말 1개만 걸린 정도)는 '관련 있음'으로 보지 않는다 */
+    const out2 = out.filter((x) => x.score >= DDAY_MIN_SCORE);
+    out2.sort((x, y) => (y.score - x.score) || String(y.b.date || '').localeCompare(String(x.b.date || '')));
+    return out2;
+  }
+  /* 검색창에 넣을 짧은 검색어 — 브리핑 본문에 있는 공고번호 우선, 없으면 핵심어.
+     한 화면(기본 10건)에 담기도록 결과가 너무 많은 검색어는 건너뛴다(대상 카드가 2쪽으로 밀리지 않게). */
+  function ddayQueryFor(d, hit) {
+    const opts = [];
+    if (hit) {
+      ddayNoticeNos(d).filter((no) => ddayHasNo(hit.hay, no)).forEach((no) => opts.push(no));
+      (hit.why || []).filter((x) => !x.no)
+        .sort((x, y) => (y.w - x.w) || ((x.df || 99) - (y.df || 99)) || (y.title - x.title) || (x.t.length - y.t.length))
+        .forEach((x) => { if (opts.indexOf(x.t) < 0) opts.push(x.t); });
+    }
+    const arr = visibleBriefings();
+    const cap = Math.max(4, pageSizeFor('briefing') - 1);
+    for (let i = 0; i < opts.length; i++) {
+      const q = String(opts[i] || '').trim();
+      if (!q) continue;
+      const n = arr.filter((b) => matches(b, q.toLowerCase())).length;
+      if (n >= 1 && n <= cap) return q;
+    }
+    return opts.length ? opts[0] : String((d && d.title) || '').slice(0, 24);
+  }
+  function ddayCurrent() {
     const list = (DATA && DATA.ddays) || [];
-    const d = list.find((x) => String(x.id || x.date) === String(ddayOpenId));
-    closeDday();
-    if (!d) return;
+    return list.find((x) => String(x.id || x.date) === String(ddayOpenId)) || null;
+  }
+  /* 결과 목록에서 고른 브리핑 카드를 표시해 둔다(모달을 닫으면 이 카드가 보인다) */
+  function ddayHighlight(id) {
+    const key = String(id || '');
+    document.querySelectorAll('#feedContainer [data-brief-id]').forEach((c) => {
+      c.classList.toggle('is-dday-hit', c.getAttribute('data-brief-id') === key);
+    });
+  }
+  /* 브리핑으로 넘어가기 전 공통 준비 — 분류·시행 필터가 남아 결과를 가리지 않게 푼다 */
+  function ddayOpenBriefing(q) {
     setPortalView('portal', true);
+    state.section = 'all'; state.topic = 'all'; state.dday = 'off'; state.page.briefing = 1;
     go('briefing', true);
-    onSearch(d.title || '');
+    const el = $('searchInput');
+    if (el) el.value = q || '';
+    onSearch(q || '');
     if (location.hash !== '#briefing') { try { history.replaceState({ hb: 'briefing' }, '', '#briefing'); } catch (e) {} }
+  }
+  function searchDday() {
+    const d = ddayCurrent();
+    if (!d) { closeDday(); return null; }
+    const hits = ddayBriefingHits(d);
+    const direct = d.briefingId
+      ? ((DATA.briefings || []).concat(LIVE.briefings || []).find((b) => b.id === d.briefingId) || null)
+      : null;
+    const topHit = direct ? (hits.find((h) => h.b.id === direct.id) || null) : (hits[0] || null);
+    const top = direct || (topHit && topHit.b) || null;
+    /* ④ 연결되는 브리핑이 정말 없다 — 빈 0건 화면으로 보내지 않고 모달 안에서 안내 */
+    if (!top) {
+      const box = $('wsDdayHint'), msg = $('wsDdayHintMsg');
+      if (box) { box.hidden = false; box.style.display = ''; }
+      if (msg) {
+        msg.textContent = '「' + (d.title || '') + '」에 바로 연결되는 브리핑이 아직 없습니다.'
+          + (d.exam ? ' 자격시험 일정은 브리핑 대신 시험 준비·접수 일정으로 확인하세요.' : '')
+          + ' HSE AI에게 사업장 준비 사항을 물어보거나 브리핑 목록에서 직접 찾아보세요.';
+      }
+      toast('연결된 브리핑이 없습니다. 아래 안내에서 이어서 확인하세요.', 'warn');
+      return { ok: false, id: d.id || d.date, items: 0, candidates: 0, query: '', sure: false };
+    }
+    const rank = hits.find((h) => h.b.id === top.id) || null;
+    const second = hits.filter((h) => h.b.id !== top.id)[0] || null;
+    /* 공고번호 일치(briefingId 등)이거나 2순위와 차이가 큰 1순위만 '분명한 1건'으로 본다 */
+    const sure = !!direct || (!!rank && rank.score >= 12 && (!second || rank.score >= second.score * 1.5));
+    const q = ddayQueryFor(d, rank);
+    closeDday();
+    ddayOpenBriefing(q);
+    ddayHighlight(top.id);
+    const shown = document.querySelectorAll('#feedContainer .mx-card').length;
+    const name = '「' + (d.title || '') + '」 관련 브리핑';
+    if (sure) {
+      try { openDetail(top.id); } catch (e) {}
+      toast(shown > 1 ? name + ' ' + shown + '건 중 1순위를 열었습니다.' : name + '을 열었습니다.');
+    } else {
+      const card = document.querySelector('#feedContainer .mx-card.is-dday-hit');
+      if (card && narrow()) { try { card.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {} }
+      toast(shown ? name + ' ' + shown + '건을 찾았습니다. 표시한 카드를 확인하세요.' : name + '을 찾지 못했습니다.');
+    }
+    return { ok: true, id: d.id || d.date, briefingId: top.id, items: shown, candidates: hits.length, query: q, sure: sure };
+  }
+  /* ④-1 브리핑이 없을 때 — 일정 맥락을 담아 HSE AI에게 묻는다 */
+  function askDday() {
+    const d = ddayCurrent();
+    if (!d) return;
+    const when = String(d.date || '').slice(0, 10);
+    const q = '「' + (d.title || '') + '」(' + when + ' 예정' + (d.note ? ' · ' + d.note : '') + ')에 바로 연결되는 브리핑이 없습니다. '
+      + '우리 사업장이 이 일정 전에 무엇을 준비해야 하고 어떤 법령·기준을 확인해야 하나요?';
+    closeDday();
+    if (window.HAI && typeof HAI.ask === 'function') {
+      try { HAI.setContext('시행 예정 · ' + String(d.title || '').slice(0, 40)); HAI.ask(q); return; } catch (e) {}
+    }
+    toast('HSE AI를 열지 못했습니다. 브리핑 목록에서 직접 찾아 주세요.', 'warn');
+    ddayOpenBriefing('');
+  }
+  /* ④-2 브리핑이 없을 때 — 필터를 푼 전체 목록에서 직접 찾기 */
+  function browseDday() {
+    closeDday();
+    ddayOpenBriefing('');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+  /* 검증용 — 모든 시행 예정 일정의 연결 결과를 한 번에 돌려준다(읽기 전용) */
+  function ddayLinks() {
+    return ((DATA && DATA.ddays) || []).map((d) => {
+      const hits = ddayBriefingHits(d);
+      return {
+        id: d.id || d.date, title: d.title, exam: !!d.exam,
+        briefingId: d.briefingId || '', candidates: hits.length,
+        top: hits.length ? hits[0].b.id : '', topTitle: hits.length ? hits[0].b.title : '',
+        score: hits.length ? hits[0].score : 0, query: hits.length ? ddayQueryFor(d, hits[0]) : ''
+      };
+    });
   }
   /* 숫자 카드·내 글 버튼 — 작업공간 안에서 바로 해당 화면으로 */
   function wsGo(kind) {
@@ -3542,7 +3755,7 @@ const HU = (function () {
     refreshLive: () => fetchLive(true), scrollTop, updateScrollTop,
     goPage, setPageSize, pagerHtml, applySettings,
     nextTicker, prevTicker, openTicker,
-    openDetail, closeDetail, openDday, closeDday, searchDday, wsGo,
+    openDetail, closeDetail, openDday, closeDday, searchDday, askDday, browseDday, ddayLinks, wsGo,
     setCheckSet, toggleCheck, resetChecklist,
     addCalcRow, removeCalcRow, clearCalcRows,
     onCalcSelect, onCalcQty, onCalcBase, onCalcUnit
