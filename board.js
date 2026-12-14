@@ -240,8 +240,8 @@ const HB = (function () {
     } else if (/error=/.test(location.hash || '')) {
       setTimeout(() => {
         toast('로그인 링크가 만료되었거나 올바르지 않습니다. 다시 시도해 주세요.', 'error');
-        history.replaceState(null, '', location.pathname + '#board');
-        if (window.HU && HU.go) HU.go('board');
+        /* 실패해도 보던 화면에 그대로 둔다(주소의 error 해시만 정리). 예전에는 게시판으로 튕겼다. */
+        try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
       }, 600);
     }
   }
@@ -251,18 +251,13 @@ const HB = (function () {
   function cleanAuthHash() {
     hasAuthHash = false;
     /* 3단계: 카카오·매직링크로 돌아왔으면 '떠나기 전 화면'으로 되돌린다.
-       (예전에는 무조건 #board 로 보냈다) 공통 모듈이 처리했으면 여기서 끝낸다. */
+       공통 모듈(js/auth.js)이 처리했으면 여기서 끝낸다. */
     if (window.HSEAuth && typeof HSEAuth.resumeReturn === 'function') {
       try { if (HSEAuth.resumeReturn()) { renderAuthBar(); refreshWriteHints(); return; } } catch (e) {}
     }
-    let back = '#board';
-    try {
-      const saved = sessionStorage.getItem('hsehub.afterLogin');
-      if (saved) { back = saved; sessionStorage.removeItem('hsehub.afterLogin'); }
-    } catch (e) {}
-    if (!/^#[a-z]+$/i.test(back)) back = '#board';
-    history.replaceState(null, '', location.pathname + back);
-    if (window.HU && HU.go) { try { HU.go(back.slice(1), true); } catch (e) {} }
+    /* 공통 모듈이 처리하지 못했을 때도 게시판으로 보내지 않는다 — 지금 화면에 그대로 머물고
+       주소의 토큰 해시만 정리한다(예전에는 무조건 #board 로 이동했다). */
+    try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
     renderAuthBar();
     refreshWriteHints();
     toast('로그인되었습니다.', 'ok');
@@ -708,7 +703,7 @@ const HB = (function () {
           <p class="text-[11px] font-semibold text-slate-600 mb-2">게스트 댓글 (닉네임 + 비밀번호)</p>
           <div class="grid grid-cols-2 gap-2 mb-2">
             <input id="bcName" value="${esc(defaultNick())}" placeholder="닉네임 (실명 대신 별명)" class="text-xs px-2.5 py-2 rounded-lg border border-slate-300 bg-white" />
-            <input id="bcPass" type="password" inputmode="numeric" placeholder="비밀번호 4자리 이상" class="text-xs px-2.5 py-2 rounded-lg border border-slate-300 bg-white" />
+            <input id="bcPass" type="text" style="-webkit-text-security:disc" class="hse-secret-mask text-xs px-2.5 py-2 rounded-lg border border-slate-300 bg-white" inputmode="numeric" autocomplete="off" name="hse-comment-pin" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other" placeholder="비밀번호 4자리 이상" />
           </div>
           <p id="bcNameNote" class="mb-2 text-[10px] leading-tight text-slate-500">게시판에 공개됩니다 · 실명 대신 별명을 권장합니다</p>
           <textarea id="bcContent" rows="2" placeholder="댓글 내용" class="w-full text-sm px-3 py-2 rounded-lg border border-slate-300 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"></textarea>

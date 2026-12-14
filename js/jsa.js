@@ -1981,7 +1981,7 @@
     return sbLoading;
   }
 
-  /* 게시판에서 로그인한 세션을 그대로 읽는다(같은 도메인·같은 저장 키) */
+  /* 로그인 세션을 그대로 읽는다(첫 화면·교육·위험성평가와 같은 도메인·같은 저장 키) */
   async function refreshSession() {
     await loadSupabase();
     session = null;
@@ -2022,10 +2022,10 @@
         ha.innerHTML = '✅ <b>서버 저장</b> — ' + esc(sessionLabel()) + ' 계정의 JSA를 DB에서 불러옵니다.';
       } else {
         ha.className = 'mt-2.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11.5px] text-amber-900';
-        ha.innerHTML = '⚠️ <b>게스트 모드</b> — 이 브라우저에 저장된 JSA만 보입니다. 로그인하면 서버에 저장되어 다른 기기에서도 이어 쓸 수 있습니다. <a class="font-bold underline" href="index.html#board">게시판에서 로그인 →</a>';
+        ha.innerHTML = '⚠️ <b>게스트 모드</b> — 이 브라우저에 저장된 JSA만 보입니다. 로그인하면 서버에 저장되어 다른 기기에서도 이어 쓸 수 있습니다. <a class="font-bold underline" href="#login" data-hse-login>로그인 →</a>';
       }
       if (dbError && session) {
-        ha.innerHTML += '<br><span class="text-rose-700">DB 조회 오류: ' + esc(dbError) + ' — 게시판에서 다시 로그인한 뒤 새로고침해 주세요.</span>';
+        ha.innerHTML += '<br><span class="text-rose-700">DB 조회 오류: ' + esc(dbError) + ' — 로그아웃 후 다시 로그인한 뒤 새로고침해 주세요.</span>';
       }
     }
   }
@@ -2932,7 +2932,7 @@
         paintReco();
         renderSimilar();
 
-        /* 게시판에서 로그인/로그아웃하면 이 화면도 따라간다 */
+        /* 로그인/로그아웃하면 이 화면도 따라간다 */
         if (sb && sb.auth && sb.auth.onAuthStateChange) {
           try {
             sb.auth.onAuthStateChange(function () {
@@ -3744,4 +3744,46 @@
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
+
+  /* ================================================= 개인 모드(내 작업실) 연동 (2026-12-14)
+     작업실의 '내 JSA' 에서 jsa.html?from=workspace&doc=<id> 로 들어오면 그 문서를 바로 연다.
+     &pdf=1 이면 편집 화면 대신 그 문서의 PDF를 다시 만든다(작업실의 'PDF 재출력').
+     포털로 튕기지 않고 작업실 흐름(← 내 작업실)이 이어진다(shell.js 가 복귀 줄을 그린다). */
+  function wsParams() {
+    var p = { doc: '', pdf: false };
+    try {
+      var q = new URLSearchParams(location.search);
+      p.doc = q.get('doc') || '';
+      p.pdf = q.get('pdf') === '1';
+    } catch (e) { }
+    return p;
+  }
+  function openFromWorkspace() {
+    var p = wsParams();
+    if (!p.doc) return;
+    ensureDocsLoaded(true).then(function () {
+      var rec = findRec(p.doc);
+      if (!rec) {
+        toast('이 브라우저·계정에서 해당 JSA를 찾지 못했습니다. 이력에서 골라 주세요.', 'err');
+        setView('history');
+        return;
+      }
+      if (p.pdf) { exportRecPdf(rec); return; }
+      openRecord(rec);
+    });
+  }
+  window.JSAW = {
+    open: function (id) { return ensureDocsLoaded(true).then(function () { var r = findRec(id); if (r) openRecord(r); return !!r; }); },
+    pdf: function (id) { return ensureDocsLoaded(true).then(function () { var r = findRec(id); if (r) return exportRecPdf(r); return false; }); },
+    list: function () {
+      return (state.docs || []).map(function (d) {
+        var m = d.meta || {};
+        return { id: d.id, docNo: m.docNo, rev: m.rev, title: m.taskName, status: d.status, updatedAt: d.updatedAt };
+      });
+    }
+  };
+  if (wsParams().doc) {
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(openFromWorkspace, 450); });
+    else setTimeout(openFromWorkspace, 450);
+  }
 })();
