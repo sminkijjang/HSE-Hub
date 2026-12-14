@@ -1314,11 +1314,15 @@ function searchLessons(terms, limit) {
     url: x.l.sourceUrl, sourceName: x.l.sourceName
   }));
 }
-function searchBriefings(terms, limit) {
+function searchBriefings(terms, limit, requireAny, accept) {
   const tokens = terms.map(norm).filter((t) => t.length >= 2);
+  const mustHit = (requireAny || []).map(norm).filter((t) => t.length >= 2);
   const rows = [];
   (HSE.briefings || []).forEach((b) => {
+    if (accept && !accept(b)) return;
     const hay = norm([b.title, b.summary, b.core, b.action, b.status, (b.tags || []).join(' '), (b.source || {}).label].join(' '));
+    /* requireAny — 본문에 반드시 있어야 하는 말(예: 물질명·고유번호). 없으면 그 브리핑은 그 물질의 근거가 아니다 */
+    if (mustHit.length && !mustHit.some((t) => hay.indexOf(t) > -1)) return;
     let s = 0;
     tokens.forEach((t) => { if (hay.indexOf(t) > -1) s += WEAK.has(t) ? 1 : (t.length >= 4 ? 5 : 3); });
     if (s > 0) rows.push({ b, s });
@@ -1346,6 +1350,9 @@ function chemEntry(s) {
       accidentQty: acc.lower ? (acc.lower + '/' + acc.upper + '톤') : '',
       accidentQtyNote: acc.lower ? '' : clip(acc.qtyNote || '', 120),
       limit: clip(h.limit || '', 160), regNo: h.regNo || '',
+      /* 함량기준 종류·시행일(유예기간)·물질 비고 — 고시 시행일은 여기에만 있는 경우가 많다 */
+      limitKinds: (h.limitKinds || []).slice(0, 4), limitNote: clip(h.limitNote || '', 120),
+      note: clip(s.note || '', 200),
       restricted: (h.restricted || []).map((r) => r.kind + ' ' + r.no),
       kreachUrl: kre.url || ('https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=' + encodeURIComponent(s.cas || ''))
     },
@@ -1417,7 +1424,11 @@ function chemPoints(c) {
     const bits = [];
     if (c.hwaryung.regNo) bits.push(`고유번호 ${c.hwaryung.regNo}`);
     if (c.hwaryung.limit) bits.push(`함량기준 ${c.hwaryung.limit}`);
+    /* 시행일·유예기간 — 지정만 알리고 시행일을 빠뜨리면 '언제부터 의무인지'를 답하지 못한다 */
+    if (c.hwaryung.limitNote) bits.push(`시행일/유예: ${String(c.hwaryung.limitNote).replace(/^시행일\s*:\s*/, '')}`);
     out.push(`화관법: 인체등유해성물질(구 유독물질) 지정${bits.length ? ' — ' + bits.join(' · ') : ''}`);
+    /* 물질 비고는 지정·시행 정보를 더해 줄 때만 한 줄로 붙인다(사고·함량 안내 중복으로 다른 근거를 밀어내지 않게) */
+    if (c.hwaryung.note && /시행|유예|경과조치|고시/.test(String(c.hwaryung.note))) out.push(c.hwaryung.note);
   } else if (c.hwaryung.toxic === false && c.hwaryung.toxicConf === 'h') {
     out.push('화관법: 인체등유해성물질(구 유독물질) 비대상 — KReACH 고시정보에 지정 없음');
   }
@@ -2476,6 +2487,35 @@ async function answer(question) {
   let accidents = wantAccident ? searchAccidents(terms, 5) : [];
   let lessons = wantAccident ? searchLessons(terms, 3) : [];
   let briefings = wantAccident ? searchBriefings(terms, 3) : [];
+  /* 화학물질 질문 — 물질명·영문명·CAS·고유번호로 고시·개정 브리핑까지 찾는다.
+     고시 시행일·유예기간은 브리핑 본문에만 적힌 경우가 많아, 물질 정보만 근거로 넘기면 시행일이 답에서 빠진다.
+     브리핑을 '그 물질의 근거'로 인용하므로, 본문에 물질명·CAS·고유번호가 실제로 있는 브리핑만 받는다
+     (물질명·고유번호가 다른 브리핑은 '인체등유해성물질' 같은 일반 지정 구분만 겹쳐도 끌어오지 않는다). */
+  if (chemHits.length) {
+    const chemTerms = [];
+    const pushTerm = (v) => {
+      const t = String(v == null ? '' : v).trim();
+      if (t.length >= 2 && chemTerms.indexOf(t) === -1) chemTerms.push(t);
+    };
+    chemHits.forEach((h) => {
+      const s = (h && h.s) || {};
+      pushTerm(s.ko); pushTerm(s.en); pushTerm(s.cas);
+      pushTerm((s.hwaryung || {}).regNo);
+    });
+    const ids = chemTerms.map(norm).filter((t) => t.length >= 2);
+    if (chemTerms.length) {
+      /* 사고보도·해외뉴스는 그 물질의 '규제 근거'가 아니다 — 고시·예고·자료 브리핑만 인용한다 */
+      const ruleBrief = (b) => !/사고|일반뉴스|해외/.test(String(b.docType || ''));
+      const chemBriefs = searchBriefings(chemTerms, 3, ids, ruleBrief);
+      if (chemBriefs.length) briefings = uniqBy(briefings.concat(chemBriefs), (b) => b.id || b.title);
+    }
+  } else if (wantChem) {
+    /* 물질명 없이 규제·제도만 물은 경우 — 화학 규제를 다루는 브리핑만 보탠다. */
+    const chemBriefs = searchBriefings(terms.filter((t) => norm(t).length >= 3 && !WEAK.has(norm(t))).slice(0, 4), 6)
+      .filter((b) => /화학|화관법|화평법|유해물질|물질안전보건자료|MSDS|안전원/.test(String(b.title || '') + ' ' + String(b.summary || '')))
+      .slice(0, 3);
+    if (chemBriefs.length) briefings = uniqBy(briefings.concat(chemBriefs), (b) => b.id || b.title);
+  }
   let chems = chemHits.map((h) => chemEntry(h.s));
 
   /* 전문용어 사전 근거를 앞에 둔다 — 사전의 조문·지침이 이 답변의 1차 근거다 */
@@ -2770,6 +2810,11 @@ async function answer(question) {
     const line = `${c.name}${c.cas ? '(' + c.cas + ')' : ''}${josa(c.name, '은', '는')}${parts.length ? ' ' + parts.join(' · ') + ' 규제 대상입니다.' : ' 국내 화학물질 규제 정보를 확인했습니다.'}`;
     headline = headline ? headline + ' ' + line : line;
     chemPoints(c).slice(0, 6).forEach((p) => bullets.push(p));
+    /* 고시·개정 브리핑이 있으면 시행일의 출처(고시 번호·원문)를 한 줄로 남긴다 */
+    if (briefings.length) {
+      const b0 = briefings[0];
+      bullets.push(`관련 브리핑: ${String(b0.date).replace(/-/g, '.')} 「${clip(b0.title, 80)}」${b0.sourceLabel ? ' (' + b0.sourceLabel + ')' : ''} — ${clip(b0.summary, 200)}`);
+    }
   } else if (!focus && topics.length && !accidentFirst && !pst) {
     const t = topics[0];
     (t.summary || []).slice(0, t.summaryLimit ? Math.min(4, t.summaryLimit) : 2).forEach((s) => bullets.push(clip(s, 320)));
@@ -2892,7 +2937,37 @@ async function answer(question) {
     주제: topics.map((t) => ({ id: t.id, label: t.label, headline: t.headline, summary: (t.summary || []).slice(0, 2) })),
     법령조문: out.legal.slice(0, 6).map((l) => ({ law: l.law, 조문: l.article, 제목: l.title, 요지: l.point, 수치: l.figures, 주기: l.period })),
     kosha_guide: out.kosha.slice(0, 4).map((k) => ({ 코드: k.code, 명칭: k.name, 상태: k.status, 발췌: String(k.excerpt || '').slice(0, 260) })),
-    화학물질: out.chem.slice(0, 2).map((c) => ({ 명칭: c.name, cas: c.cas, 노출기준: exposureText(c), 화관법: c.hwaryung, 산안법: c.sanan, 위험물: c.dangerous })),
+    화학물질: out.chem.slice(0, 2).map((c) => {
+      const h = c.hwaryung || {};
+      const sa = c.sanan || {};
+      /* 내부 필드명(limitNote·limitKinds 등)을 그대로 건네면 답변에 "limitNote"처럼 새어 나온다 — 한국어 키로 바꿔 건넨다 */
+      return {
+        명칭: c.name, cas: c.cas, 노출기준: exposureText(c),
+        화관법: {
+          인체등유해성물질: !!h.toxic,
+          고유번호: h.regNo || '',
+          지정_함량기준: h.limit || '',
+          함량기준_종류: h.limitKinds || [],
+          시행일_유예기간: h.limitNote || '',
+          사고대비물질: !!h.accident,
+          사고대비물질_기준: h.accidentLimit || h.accidentPct || '',
+          사고대비물질_규정수량: h.accidentQty || h.accidentQtyNote || '',
+          제한: h.restricted || [],
+          비고: h.note || ''
+        },
+        산안법: {
+          관리대상_유해물질: !!sa.managed,
+          특별관리물질: !!sa.special,
+          혼합물_기준: sa.limit || '',
+          시행일_유예기간: sa.limitNote || '',
+          작업환경측정: sa.measure || '',
+          특수건강진단: sa.exam || ''
+        },
+        위험물: c.dangerous
+      };
+    }),
+    /* 고시·개정 브리핑 — 시행일·유예기간의 1차 출처. LLM이 날짜를 지어내지 않도록 실제 값만 건넨다 */
+    브리핑: out.briefings.slice(0, 3).map((b) => ({ 일자: b.date, 제목: b.title, 상태: b.status, 요지: b.summary, 출처: b.sourceLabel, 원문: b.url })),
     사고사례: out.accidents.slice(0, 3).map((a) => ({ 일자: a.date, 제목: a.title, 유형: a.type, 사상자: a.casualties })),
     실시간법령조회: !!out.liveLaw,
     위험물_별표수치: hazmatFacts(q),
@@ -2908,7 +2983,10 @@ async function answer(question) {
     내장엔진근거: { headline: out.answer.headline, bullets: (out.answer.bullets || []).slice(0, 6) }
   }, out.answer, psmArt
     ? 'PSM 제출 대상 질문입니다. 업종 목록은 <근거>의 PSM_확정목록.대상업종 8개를 이름·순서 그대로 빠짐없이 나열하고, 항목을 더하거나 빼지 마세요. 별표 13 규정량도 <근거>에 있는 값만 쓰세요.'
-    : (env ? '자격·선임 기준 질문입니다. 사업장 규모(1~5종)별 자격기준은 <근거> 별표원문의 행을 그대로 옮겨 표로 정리하고, <근거>에 없는 세부 요건은 네가 아는 현행 법령 기준으로 보충하되 "(일반 법령 기준 · 적용 전 원문 확인 권장)"을 붙이세요.' : ''));
+    : (env ? '자격·선임 기준 질문입니다. 사업장 규모(1~5종)별 자격기준은 <근거> 별표원문의 행을 그대로 옮겨 표로 정리하고, <근거>에 없는 세부 요건은 네가 아는 현행 법령 기준으로 보충하되 "(일반 법령 기준 · 적용 전 원문 확인 권장)"을 붙이세요.'
+      : (chems.length && briefings.length && !wantAccident
+        ? '화학물질 시행일 질문입니다. 시행일·유예기간은 <근거> 화학물질.화관법.시행일_유예기간·비고와 브리핑에 적힌 값만 그대로 쓰고, 유예기간을 계산해 만들지 마세요. 고유번호(예: 2026-1-1354)는 물질 지정 고유번호이며 고시 번호가 아닙니다 — 고시 번호·법령 이름은 근거의 출처에 적힌 것만 쓰세요. 브리핑 출처에 고시 번호가 있으면 근거 줄에 그 고시를 함께 적고, 영문 필드명은 쓰지 마세요.'
+        : '')));
 
   if (g && g.markdown) {
     out.answer.markdown = g.markdown;

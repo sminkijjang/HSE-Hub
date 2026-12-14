@@ -641,8 +641,22 @@
     if (!b) return;
     var on = !!S.detail.id && isSaved('portal', S.detail.id);
     b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    /* 보이는 말풍선(title)과 화면읭지기 이름(aria-label)을 같이 바꾼다 — 한쪽만 바뀌면
+       ★ 저장됨인데 화면읭지기에는 '담기'로 읽힌다. */
+    b.setAttribute('aria-label', on ? '저장함에서 빼기' : '저장함에 담기');
     b.classList.toggle('is-on', on);
     b.title = on ? '저장함에서 빼기' : '저장함에 담기';
+  }
+  /* 상세 창이 열리면 지금 항목을 기억한다 — index.html 의 openDetail() 이 보내는 이벤트.
+     히어로·브리핑 카드·D-Day·저장함은 HU.openDetail 래퍼를 거치지 않고 클로저 안의
+     openDetail() 을 직접 부르므로, 이 이벤트가 없으면 S.detail 이 비어 ★ 저장이 막혔다. */
+  function onDetailOpen(e) {
+    var d = (e && e.detail) || {};
+    var m = $('detailModal');
+    var id = String(d.id || (m && m.dataset && m.dataset.itemId) || '');
+    var t = $('detailTitle');
+    S.detail = { id: id, title: ((t && t.textContent) || '').trim() };
+    paintDetailStar();
   }
   function bindDetailStar() {
     var b = $('detailStar');
@@ -650,7 +664,17 @@
     b.setAttribute('data-ws-bound', '1');
     b.addEventListener('click', function (e) {
       e.preventDefault();
-      if (!S.detail.title) { toast('저장할 항목을 먼저 열어 주세요.', 'warn'); return; }
+      /* 이벤트를 놓쳤거나 래퍼를 거치지 않은 경로를 위해 모달에 기록된 값으로 폴백한다 */
+      var id = S.detail.id;
+      var title = S.detail.title;
+      if (!id || !title) {
+        var m = $('detailModal');
+        var t = $('detailTitle');
+        if (!id) id = (m && m.dataset && m.dataset.itemId) || '';
+        if (!title) title = ((t && t.textContent) || '').trim();
+      }
+      if (!title) { toast('저장할 항목을 먼저 열어 주세요.', 'warn'); return; }
+      S.detail = { id: String(id || ''), title: String(title) };
       var on = toggleSave({ type: 'portal', id: S.detail.id, title: S.detail.title, sub: '브리핑·사고 상세' });
       paintDetailStar();
       toast(on ? '저장함에 담았습니다.' : '저장함에서 뺐습니다.', 'ok');
@@ -674,7 +698,8 @@
       toast('화학물질 탭에서 "' + x.title + '"을(를) 확인하세요.', 'ok');
       return;
     }
-    if (window.HU) { try { HU.setPortalView('portal', true); HU.go('briefing'); } catch (e) {} }
+    /* 브리핑·사고 — 내 작업실 저장함 위에 그대로 모달을 연다(포털로 나가지 않는다).
+       닫으면 보던 저장함 탭에 그대로 남는다. */
     if (window.HU && typeof HU.openDetail === 'function') { try { HU.openDetail(x.id); } catch (e) {} }
   }
 
@@ -809,9 +834,19 @@
       if (!b) return;
       e.preventDefault();
       var id = b.getAttribute('data-ws-post');
-      if (window.HU) { try { HU.setPortalView('portal', true); HU.go('board'); } catch (err) {} }
+      /* 내 작업실 「내 글」은 게시판 탭으로 나가지 않고 글 상세 모달만 연다.
+         HB.openPost 는 state.posts 에서 글을 찾으므로 먼저 목록을 받아 둔다. */
       if (window.HB && typeof HB.loadPosts === 'function') {
-        HB.loadPosts().then(function () { try { HB.openPost(id); } catch (err) {} });
+        HB.loadPosts().then(function () {
+          try { HB.openPost(id); } catch (err) {}
+          /* 목록을 못 받아 모달이 열리지 않은 경우엔 조용한 '먹통'으로 두지 않는다 */
+          setTimeout(function () {
+            var m = $('boardDetailModal');
+            if (m && m.classList.contains('hidden')) toast('글을 열지 못했습니다. 잠시 후 다시 시도해 주세요.', 'warn');
+          }, 700);
+        });
+      } else if (window.HB && typeof HB.openPost === 'function') {
+        try { HB.openPost(id); } catch (err) {}
       }
     });
   }
@@ -844,6 +879,7 @@
     bindSavedActions();
     bindPostActions();
     bindDetailStar();
+    window.addEventListener('hse:detail-open', onDetailOpen);
     wrapDetail();
     /* 포털 화학물질 탭이 늦게 그려져도 관찰을 붙일 수 있게 */
     var tries = 0;
