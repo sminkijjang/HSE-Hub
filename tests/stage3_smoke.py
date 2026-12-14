@@ -121,7 +121,7 @@ with sync_playwright() as p:
     check('시행 예정 행 → 일정 상세 열림', pg.is_visible('#wsDdayModal'))
     modal_title = pg.eval_on_selector('#wsDdayTitle', 'e=>e.textContent')
     check('일정 상세 제목 있음', bool(modal_title.strip()) and modal_title.strip() != '—', modal_title)
-    pg.click('#wsDdayModal .uh-btn-primary')
+    pg.click('#wsDdayModal .uh-dday-foot .uh-btn-primary')   # 안내 상자(숨김)의 버튼과 헷갈리지 않게 발 상자로 좁힌다
     pg.wait_for_timeout(600)
     check('일정 상세 [관련 브리핑 검색] → 브리핑 탭', pg.evaluate("() => document.body.getAttribute('data-portal-view')") == 'portal' and pg.is_visible('#panel-briefing'))
     pg.evaluate("() => HU.setPortalView('workspace', true)")

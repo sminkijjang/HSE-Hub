@@ -442,6 +442,11 @@ table.uh-table tbody tr:hover td { background: #FAFCFE; }
 #wsDdayModal dt { color: var(--uh-muted); font-weight: 800; }
 #wsDdayModal dd { margin: 0; color: var(--uh-ink); }
 #wsDdayModal .uh-dday-foot { display: flex; gap: 8px; justify-content: flex-end; padding: 0 18px 16px; flex-wrap: wrap; }
+/* 연결되는 브리핑이 없을 때의 안내(HSE AI·전체 목록으로 잇기) */
+#wsDdayModal .uh-dday-hint { display: grid; gap: 8px; padding: 11px 12px; border: 1px solid #FDE68A; background: #FFFBEB; border-radius: 11px; }
+#wsDdayModal .uh-dday-hint[hidden] { display: none; }
+#wsDdayModal .uh-dday-hint p { margin: 0; font-size: 12px; line-height: 1.55; font-weight: 600; color: #78350F; }
+#wsDdayModal .uh-dday-hint-acts { display: flex; gap: 6px; flex-wrap: wrap; }
 
 /* ============================================================
    7. 로그인 모달(전 페이지 공통)
