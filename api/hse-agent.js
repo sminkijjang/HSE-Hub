@@ -519,6 +519,166 @@ function legalCardRelevant(r, ctx) {
   });
 }
 
+/* ------------------ 물질 중심 질의의 근거 카드 구분 (PR #19) ------------------
+   2026-12-14 제보: "아세톤은 대기오염물질이 아닌데 왜 …" 질의에 화관법 유해화학물질 의무 조문 6건이,
+   "톨루엔은 대기오염물질이야?" 질의에 물환경보전법 개선명령이 '근거 법령(의무)' 카드로 열렸다.
+   원인은 모든 legal 조문을 basis '의무'로 내려보내고, 물질이 비대상인 법령과 질문 영역 밖 매체
+   (대기 질의의 물환경) 조문을 거르지 않은 것이다.
+   → ① 물질이 비대상인 법령의 의무 조문은 근거에서 빼고(그 법령을 직접 지목했을 때만 '참고'로 내림),
+     ② 배출허용기준·자가측정 같은 시설 일반 규정과 정의·목록 조항은 '참고'로 내리며,
+     ③ 물질이 실제로 해당하는 규제(위험물·MSDS·작업환경측정·특수건강진단)를 의무 근거로 세운다.
+   일반 법령·제도 질문(방유제·PSM 등)은 물질이 잡히지 않아 이 함수를 거치지 않는다(회귀 없음). */
+const LAW_KIND_RULES = [
+  ['cca', /^화학물질관리법/],
+  ['air', /^대기환경보전법/],
+  ['water', /^물환경보전법/],
+  ['waste', /^폐기물관리법/],
+  ['hazmat', /^위험물안전관리법/],
+  ['osh', /^산업안전보건법|^산업안전보건기준에관한규칙/],
+  ['kreach', /^화학물질의등록및평가/]
+];
+function lawKindOf(name) {
+  const n = String(name || '').replace(/\s+/g, '');
+  for (const [k, re] of LAW_KIND_RULES) if (re.test(n)) return k;
+  return '';
+}
+/* 대기오염물질·VOC 지정 질의에 근거가 될 수 있는 법령군 — 나머지는 그 질문의 근거가 아니다 */
+const AIR_Q_LAW_KINDS = new Set(['air', 'cca', 'osh', 'hazmat', 'kreach']);
+/* 질문이 다루는 매체 — 대기 질의에 물환경·폐기물 조문이 섞이지 않게 한다 */
+function mediaScopeOf(q, named) {
+  const hay = norm(q) + ' ' + (named || []).map((x) => norm(x.name)).join(' ');
+  const air = /대기|vocs?|휘발성유기|미세먼지|배출가스/.test(hay);
+  const water = /수질|폐수|물환경|방류수/.test(hay);
+  const waste = /폐기물/.test(hay);
+  return { air, water, waste, airOnly: air && !water && !waste, waterOnly: water && !air && !waste };
+}
+
+/* 근거 조문을 물질의 실제 규제 범위에 맞춰 다시 나눈다 — 반환값의 legal 을 그대로 응답에 쓴다 */
+function scopeSubstanceLegal(legal, ctx) {
+  const chems = (ctx && ctx.chems) || [];
+  const c = chems[0];
+  if (!c) return { legal, removed: 0, demoted: 0, added: 0, refCount: 0 };
+  const q = String((ctx && ctx.q) || '');
+  const named = (ctx && ctx.named) || [];
+  const namedKinds = new Set(named.map((n) => lawKindOf(n.name)).filter(Boolean));
+
+  const h = c.hwaryung || {};
+  const san = c.sanan || {};
+  /* KReACH·PubChem 실시간 조회는 '확인되지 않음'이지 '비대상'이 아니다 — 그때는 아무것도 빼지 않는다 */
+  const known = c.source !== 'pubchem' && h.unknown !== true && san.unknown !== true;
+  const ccaPay = known && (h.toxic === true || h.accident === true);
+  const oshPay = known && san.managed === true;
+  /* 위험물법 적용 여부 — 고압가스(위험물법 대상 아님)·지정수량 미기재 항목은 위험물 조문으로 연결하지 않는다 */
+  const hazmatPay = !!(c.dangerous && c.dangerous.qty
+    && !/^[-–—]$/.test(String(c.dangerous.qty).trim())
+    && !/고압가스/.test(String(c.dangerous.cls || '')));
+  const airQ = !!airVocFacts(q);
+  const verdict = airVocVerdict(c) || {};
+  const airPay = verdict.대기오염물질_별표1 === '포함' || verdict.특정대기유해물질_별표2 === '포함';
+  const media = mediaScopeOf(q, named);
+  /* 물질의 규제 내용을 묻는 질문인가 — 누출 대응 절차 같은 현장 대응 질문에는 해당 규제 조문을 더하지 않는다 */
+  const regQ = airQ || /규제|지정|대상|노출|msds|물질안전|취급|기준|유해|독성|분류|금지|허가|등록|함량|고시|시행일|법령|조문|의무/.test(norm(q));
+
+  let removed = 0;
+  let demoted = 0;
+  let rows = [];
+  legal.forEach((r) => {
+    const kind = lawKindOf(r.law);
+    /* ① 물질이 비대상인 법령의 의무 조문은 근거가 아니다 */
+    if (kind === 'cca' && known && !ccaPay) {
+      if (namedKinds.has('cca')) { demoted++; rows.push(Object.assign({}, r, { basis: '참고' })); }
+      else removed++;
+      return;
+    }
+    /* ② 질문 영역 밖 매체 조문 — '배출허용기준' 같은 공통 키워드로만 끌려온 것 */
+    const offMedia = (media.airOnly && (kind === 'water' || kind === 'waste'))
+      || (media.waterOnly && (kind === 'air' || kind === 'waste'));
+    if (offMedia) {
+      if (namedKinds.has(kind)) { demoted++; rows.push(Object.assign({}, r, { basis: '참고' })); }
+      else removed++;
+      return;
+    }
+    /* ③ 대기오염물질·VOC 지정 질의에서 그 물질이 대기오염물질이 아니면 배출시설 일반 규정은 참고 */
+    if (airQ && kind === 'air' && !airPay) {
+      demoted++;
+      rows.push(Object.assign({}, r, { basis: '참고' }));
+      return;
+    }
+    /* ④ 대기오염물질·VOC 지정 질의에 시설 허가류(통합환경법·소방·전기 등)가 섞이지 않게 —
+       그 조문은 어떤 물질이 지정되었는지와 무관하다 */
+    if (airQ && !AIR_Q_LAW_KINDS.has(kind)) { removed++; return; }
+    rows.push(Object.assign({}, r, { basis: r.basis || '의무' }));
+  });
+
+  const have = new Set(rows.map((r) => norm(r.law) + '|' + norm(r.article)));
+  const push = (row) => {
+    const key = norm(row.law) + '|' + norm(row.article);
+    if (have.has(key)) return false;
+    have.add(key);
+    rows.push(row);
+    return true;
+  };
+  /* 조문 본문은 lawsData에 있는 것만 쓴다 — 제목·요지를 새로 만들지 않는다 */
+  const addArticle = (lawName, no) => {
+    const law = lawOf(lawName);
+    const art = articleOf(law, no);
+    if (!law || !art) return false;
+    return push({
+      law: law.name, lawShort: law.short || law.name, article: art.no, title: art.title,
+      point: art.point, target: art.target || '', period: art.period || '', note: '', figures: [],
+      url: art.url || lawArticlePath(law.name, art.no) || law.url || LAW_HOME, basis: '의무', source: 'curation'
+    });
+  };
+
+  /* ③-보완: 물질이 실제로 해당하는 규제를 의무 근거로 세운다 — 비대상 조문을 뺀 자리에 정확한 근거가 남게.
+     대기 지정 질의는 대기법 조문이 그 역할을 하므로 화관법 취급기준을 겹쳐 넣지 않는다. */
+  let added = 0;
+  if (!regQ) return { legal: rows, removed, demoted, added: 0, refCount: rows.filter((r) => r.basis === '참고').length };
+  if (!airQ && ccaPay && addArticle('화학물질관리법', '제13조')) added++;
+  if (hazmatPay && addArticle('위험물안전관리법', '제5조')) added++;
+  if (oshPay) ['제110조', '제125조', '제130조'].forEach((no) => { if (addArticle('산업안전보건법', no)) added++; });
+
+  /* 대기오염물질·VOC 지정 질의에는 판정 근거(별표 1·2 목록)를 '참고'로 세운다 */
+  if (airQ) {
+    const a = AIR_VOC_FACTS;
+    const mark = (v) => (v === '포함' ? '포함' : v === '없음' ? '없음' : '확인되지 않음');
+    const addRef = (lawName, no, title, point) => push({
+      law: lawName, lawShort: lawName, article: no, title, point, target: '', period: '', note: '', figures: [],
+      url: lawArticlePath(lawName, no) || LAW_HOME, basis: '참고', source: 'law.go.kr'
+    });
+    addRef('대기환경보전법 시행규칙', '제2조', '대기오염물질(별표 1)',
+      `시행규칙 제2조가 별표 1로 대기오염물질을 정합니다(현행 ${a.대기오염물질.별표1_항목수}항목). ${c.name} — ${mark(verdict.대기오염물질_별표1)}`);
+    addRef('대기환경보전법 시행규칙', '제4조', '특정대기유해물질(별표 2)',
+      `시행규칙 제4조가 별표 2로 특정대기유해물질을 정합니다(현행 ${a.특정대기유해물질.별표2_항목수}항목). ${c.name} — ${mark(verdict.특정대기유해물질_별표2)}`);
+  }
+
+  /* 카드 순서: ① 질문 영역의 법령(대기·화관법) → ② 위험물법 → ③ 산안법 → ④ 그 밖의 의무 →
+     ⑤ 목록·정의 조항 → ⑥ 시설 일반 규정. 대기 지정 질의는 의무 6건·참고 2건으로 제한해
+     근거 대조(별표 목록)가 카드에서 밀려나지 않게 한다. (정렬은 안정 정렬) */
+  const rank = (r) => {
+    if (r.basis !== '참고') {
+      const k = lawKindOf(r.law);
+      /* 질문이 법령을 직접 지목했으면 그 법령 조문이 가장 앞이다 */
+      if (k && namedKinds.has(k)) return -1;
+      if (k === 'air' || k === 'cca') return 0;
+      if (k === 'hazmat') return 1;
+      if (k === 'osh') return 2;
+      return 3;
+    }
+    return r.source === 'law.go.kr' ? 4 : 5;
+  };
+  rows.sort((x, y) => rank(x) - rank(y));
+  /* 카드 수: 대기 지정 질의는 의무 6・참고 2, 비대상 법령을 '참고'로 내린 경우에는 의무 4・참고 4 */
+  if (airQ) {
+    rows = rows.filter((r) => r.basis !== '참고').slice(0, 6)
+      .concat(rows.filter((r) => r.basis === '참고').slice(0, 2));
+  } else if (demoted > 0) {
+    rows = rows.filter((r) => r.basis !== '참고').slice(0, 4)
+      .concat(rows.filter((r) => r.basis === '참고').slice(0, 4));
+  }
+  return { legal: rows, removed, demoted, added, refCount: rows.filter((r) => r.basis === '참고').length };
+}
+
 /* 질문에서 빼야 하는 조사·어미·요청 표현 — 검색어로 쓰면 엉뚱한 조문에 걸린다. */
 const STOP = new Set([
   '알려', '알려줘', '알려주세요', '알려주십시오', '설명', '설명해', '설명해줘', '설명해주세요', '정리', '정리해', '정리해줘', '정리해주세요',
@@ -3066,7 +3226,21 @@ async function answer(question) {
     if (kept.length) legal = kept;
   }
 
-  legal = legal.slice(0, (focus || edu || clearance) ? 8 : 6);
+  /* 물질 중심 질의의 근거 카드 구분 — 비대상 법령 의무 조문 제외, 정의·목록·시설 일반 조항은 '참고'로 (PR #19) */
+  if (chems.length && !focus && !pst && !env && !duty && !gisa && !edu && !health && !clearance) {
+    const scoped = scopeSubstanceLegal(legal, { chems, q, named });
+    legal = scoped.legal;
+    if (scoped.removed || scoped.refCount) {
+      const bits = [];
+      if (scoped.removed) bits.push(`${chems[0].name}${josa(chems[0].name, '이', '가')} 대상이 아닌 법령·질문 밖 매체의 의무 조문 ${scoped.removed}건은 근거에서 제외`);
+      if (scoped.refCount) bits.push(`정의·목록·시설 일반 조항 ${scoped.refCount}건은 '참고 법령'으로 구분`);
+      notes.push(bits.join(', ') + '했습니다.');
+    }
+  }
+
+  /* 물질 질의에서 의무·참고가 섞여 있으면 두 섹션이 다 보이게 8건까지 보여 준다 */
+  const mixedBasis = chems.length > 0 && legal.some((l) => l.basis === '참고');
+  legal = legal.slice(0, (focus || edu || clearance || mixedBasis) ? 8 : 6);
   kosha = kosha.slice(0, (pst || focus) ? 5 : 4);
   /* 건강진단·건강상담·선임·자격 답변에는 폐지 지침을 섞지 않는다 */
   if (focus) kosha = kosha.filter((g) => !/폐지/.test(String(g.status || '')));
@@ -3211,7 +3385,9 @@ async function answer(question) {
   }
 
   if (!bullets.length && legal.length) {
-    legal.slice(0, duty ? Math.min(4, duty.keys.length) : (health ? 5 : 3)).forEach((l) => {
+    /* 의무 조문이 있으면 불릿도 그 조문으로 — 목록·정의(참고) 조항은 뒤 섹션에만 둔다 */
+    const dutyRows = legal.some((l) => l.basis !== '참고') ? legal.filter((l) => l.basis !== '참고') : legal;
+    dutyRows.slice(0, duty ? Math.min(4, duty.keys.length) : (health ? 5 : 3)).forEach((l) => {
       const fig = (l.figures || []).length ? ' [기준: ' + l.figures.slice(0, 3).join(', ') + ']' : '';
       bullets.push(`${l.law} ${l.article} ${l.title} — ${clip(l.point || l.note, 200)}${fig}`);
     });
@@ -3288,7 +3464,9 @@ async function answer(question) {
     },
     legal: legal.map((l) => ({
       law: l.law, article: l.article, title: l.title, point: clip(l.point || l.note, 320),
-      period: l.period || '', figures: l.figures || [], url: lawArticlePath(l.law, l.article) || l.url, basis: '의무', source: l.source || 'curation'
+      period: l.period || '', figures: l.figures || [], url: lawArticlePath(l.law, l.article) || l.url,
+      /* '의무' = 그 물질·상황에 바로 적용되는 조문, '참고' = 정의·목록·시설 일반 규정 */
+      basis: l.basis === '참고' ? '참고' : '의무', source: l.source || 'curation'
     })),
     kosha: kosha.map((g) => ({ code: g.code, name: g.name, cat: g.cat || '', status: g.status || '', excerpt: g.excerpt || '', url: g.url || KOSHA_PORTAL, basis: '권고' })),
     chem: chems,
@@ -3318,7 +3496,7 @@ async function answer(question) {
     대기오염물질_VOC_확인값: airVocFacts(q)
       ? Object.assign({}, AIR_VOC_FACTS, { 물질별_판정: out.chem.slice(0, 4).map(airVocVerdict) })
       : undefined,
-    법령조문: out.legal.slice(0, 6).map((l) => ({ law: l.law, 조문: l.article, 제목: l.title, 요지: l.point, 수치: l.figures, 주기: l.period })),
+    법령조문: out.legal.slice(0, 6).map((l) => ({ law: l.law, 조문: l.article, 제목: l.title, 요지: l.point, 수치: l.figures, 주기: l.period, 구분: l.basis })),
     kosha_guide: out.kosha.slice(0, 4).map((k) => ({ 코드: k.code, 명칭: k.name, 상태: k.status, 발췌: String(k.excerpt || '').slice(0, 260) })),
     화학물질: out.chem.slice(0, 4).map(chemEvidence),
     /* 고시·개정 브리핑 — 시행일·유예기간의 1차 출처. LLM이 날짜를 지어내지 않도록 실제 값만 건넨다 */
@@ -3441,3 +3619,6 @@ module.exports.sanitizeGroundedAnswer = sanitizeGroundedAnswer;
 module.exports.AIR_VOC_FACTS = AIR_VOC_FACTS;
 module.exports.GEMINI_SYSTEM = GEMINI_SYSTEM;
 module.exports.chemEvidence = chemEvidence;
+/* 테스트에서 근거 카드 구분 규칙을 직접 검사할 수 있게 노출한다(응답 형식에는 영향 없음) */
+module.exports.scopeSubstanceLegal = scopeSubstanceLegal;
+module.exports.lawKindOf = lawKindOf;
