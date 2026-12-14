@@ -3744,4 +3744,46 @@
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
+
+  /* ================================================= 개인 모드(내 작업실) 연동 (2026-12-14)
+     작업실의 '내 JSA' 에서 jsa.html?from=workspace&doc=<id> 로 들어오면 그 문서를 바로 연다.
+     &pdf=1 이면 편집 화면 대신 그 문서의 PDF를 다시 만든다(작업실의 'PDF 재출력').
+     포털로 튕기지 않고 작업실 흐름(← 내 작업실)이 이어진다(shell.js 가 복귀 줄을 그린다). */
+  function wsParams() {
+    var p = { doc: '', pdf: false };
+    try {
+      var q = new URLSearchParams(location.search);
+      p.doc = q.get('doc') || '';
+      p.pdf = q.get('pdf') === '1';
+    } catch (e) { }
+    return p;
+  }
+  function openFromWorkspace() {
+    var p = wsParams();
+    if (!p.doc) return;
+    ensureDocsLoaded(true).then(function () {
+      var rec = findRec(p.doc);
+      if (!rec) {
+        toast('이 브라우저·계정에서 해당 JSA를 찾지 못했습니다. 이력에서 골라 주세요.', 'err');
+        setView('history');
+        return;
+      }
+      if (p.pdf) { exportRecPdf(rec); return; }
+      openRecord(rec);
+    });
+  }
+  window.JSAW = {
+    open: function (id) { return ensureDocsLoaded(true).then(function () { var r = findRec(id); if (r) openRecord(r); return !!r; }); },
+    pdf: function (id) { return ensureDocsLoaded(true).then(function () { var r = findRec(id); if (r) return exportRecPdf(r); return false; }); },
+    list: function () {
+      return (state.docs || []).map(function (d) {
+        var m = d.meta || {};
+        return { id: d.id, docNo: m.docNo, rev: m.rev, title: m.taskName, status: d.status, updatedAt: d.updatedAt };
+      });
+    }
+  };
+  if (wsParams().doc) {
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(openFromWorkspace, 450); });
+    else setTimeout(openFromWorkspace, 450);
+  }
 })();

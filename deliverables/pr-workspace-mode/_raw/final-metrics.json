@@ -1,0 +1,30 @@
+{
+ "allowed": true,
+ "mobile_home": {
+  "overflow": 0,
+  "title": "내 작업실",
+  "cont": 3,
+  "h": 88
+ },
+ "mobile_saved": {
+  "overflow": 0,
+  "title": "저장함",
+  "savedRows": 2,
+  "chemRows": 1,
+  "panelVisible": true
+ },
+ "star": {
+  "ok": true,
+  "id": "20261214-1",
+  "title": "「2027 제도 개편 반영 위험성평가 안내서」 배포 — 노동자대표 참여·실시 시기 개편, 과태료 의무별 체크포인트",
+  "savedAfterClick": 3,
+  "starPressed": "true"
+ },
+ "errs_mobile": [],
+ "desktop": {
+  "overflow": 0,
+  "title": "내 작업실",
+  "headerH": 67,
+  "portalNav": "none"
+ }
+}
