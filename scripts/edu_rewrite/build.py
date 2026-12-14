@@ -174,7 +174,15 @@ def build():
                 sl['board']['pass_rule'] = PASS_RULE[no]
                 sl['board']['key'] = QUIZ_KEY[no]
 
+        nchars = sum(len(sl.get('narration', '')) for sl in slides)
+        time_plan = {
+            'narrationChars': nchars,
+            'narrationMin': round(nchars / 330.0, 1),
+            'quizMin': 10,
+            'note': '나레이션은 1.0배속 기준 분량입니다. 법정 1교시(50분)는 나레이션 + 강사 진행(슬라이드 질문·현장 적용·퀴즈 해설)으로 채웁니다.',
+        }
         mods.append({
+            'time_plan': time_plan,
             'no': no,
             'title': lesson['title'],
             'minutes': 60,
