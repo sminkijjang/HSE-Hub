@@ -15,7 +15,8 @@
    "narration_chars": 1948,
    "numbers": 23,
    "action_lines": 44,
-   "references": 5
+   "references": 5,
+   "narration_min": 5.9
   },
   "2": {
    "title": "제2교시 · 재해는 왜 반복되는가 — 발생 원리와 재해 유형",
@@ -30,7 +31,8 @@
    "narration_chars": 1730,
    "numbers": 19,
    "action_lines": 42,
-   "references": 6
+   "references": 6,
+   "narration_min": 5.2
   },
   "3": {
    "title": "제3교시 · 몸에 쌓이는 위험 — 산업보건·건강장해와 직무스트레스",
@@ -45,7 +47,8 @@
    "narration_chars": 1732,
    "numbers": 24,
    "action_lines": 45,
-   "references": 6
+   "references": 6,
+   "narration_min": 5.2
   },
   "4": {
    "title": "제4교시 · 위험성평가 — 서류가 아니라 판단",
@@ -60,7 +63,8 @@
    "narration_chars": 1667,
    "numbers": 12,
    "action_lines": 49,
-   "references": 5
+   "references": 5,
+   "narration_min": 5.1
   },
   "5": {
    "title": "제5교시 · 기계는 기다려 주지 않는다 — 기계·기구의 위험과 방호",
@@ -75,7 +79,8 @@
    "narration_chars": 1609,
    "numbers": 6,
    "action_lines": 49,
-   "references": 4
+   "references": 4,
+   "narration_min": 4.9
   },
   "6": {
    "title": "제6교시 · 5분이 하루를 바꾼다 — 작업 개시 전 점검과 정리정돈",
@@ -90,7 +95,8 @@
    "narration_chars": 1564,
    "numbers": 7,
    "action_lines": 40,
-   "references": 5
+   "references": 5,
+   "narration_min": 4.7
   },
   "7": {
    "title": "제7교시 · 골든타임 — 사고 발생 시 긴급조치와 응급처치",
@@ -105,7 +111,8 @@
    "narration_chars": 1607,
    "numbers": 23,
    "action_lines": 65,
-   "references": 5
+   "references": 5,
+   "narration_min": 4.9
   },
   "8": {
    "title": "제8교시 · 라벨을 읽는 사람이 안전하다 — MSDS와 화학물질",
@@ -120,7 +127,8 @@
    "narration_chars": 1630,
    "numbers": 12,
    "action_lines": 58,
-   "references": 5
+   "references": 5,
+   "narration_min": 4.9
   }
  },
  "duplicates": {

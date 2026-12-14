@@ -104,6 +104,7 @@ def main():
             'numbers': len(nums),
             'action_lines': actions,
             'references': len(m.get('reference', [])),
+            'narration_min': round(v_narr / 330.0, 1) if False else round(sum(len(s.get('narration', '')) for s in m['slides']) / 330.0, 1),
         }
 
     dup_sent = {k: sorted(v) for k, v in all_sent.items() if len(v) > 1}
