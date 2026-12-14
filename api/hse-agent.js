@@ -64,6 +64,166 @@ function hazmatFacts(q) {
   };
 }
 
+/* 대기오염물질·휘발성유기화합물(VOC) 지정 기준 — ★2026-12-14 국가법령정보센터 현행 본문(법령·시행령·시행규칙·고시 별표)에서
+   직접 확인한 값만 적는다. "아세톤이 대기오염물질이냐 VOC냐" 같은 지정 여부 질문에서 AI가 없는 개정 연혁·
+   조문·별표 번호를 지어내던 문제(사용자 제보: '2010년 개정으로 제외', '시행령 제2조 별표 1')를 막기 위해,
+   확인된 목록과 근거만 LLM에 건넨다. 여기에 없는 연도·이력은 어떤 경우에도 답에 쓰지 않는다. */
+const AIR_VOC_FACTS = {
+  확인일: '2026-12-14 (국가법령정보센터 현행본)',
+  출처: [
+    '대기환경보전법(시행 2026-12-10) 제2조제1호·제9호·제10호, 제44조',
+    '대기환경보전법 시행규칙(시행 2026-12-10) 제2조·별표 1(대기오염물질), 제4조·별표 2(특정대기유해물질)',
+    '대기환경보전법 시행령(시행 2026-12-10) 제45조제1항',
+    '휘발성유기화합물 지정 고시(환경부고시 제2015-181호, 2015-09-11 시행) 별표 원문'
+  ],
+  대기오염물질: {
+    정의: '법 제2조제1호 — 대기 중에 존재하는 물질 중 제7조에 따른 심사·평가 결과 대기오염의 원인으로 인정된 가스·입자상물질로서 기후에너지환경부령으로 정하는 것',
+    목록근거: '시행규칙 제2조(대기오염물질)가 별표 1로 정한다',
+    별표1_항목수: 64,
+    목록: [
+      '입자상물질', '브롬 및 그 화합물', '알루미늄 및 그 화합물', '바나듐 및 그 화합물', '망간화합물',
+      '철 및 그 화합물', '아연 및 그 화합물', '셀렌 및 그 화합물', '안티몬 및 그 화합물', '주석 및 그 화합물',
+      '텔루륨 및 그 화합물', '바륨 및 그 화합물', '일산화탄소', '암모니아', '질소산화물', '황산화물',
+      '황화수소', '황화메틸', '이황화메틸', '메르캅탄류', '아민류', '사염화탄소', '이황화탄소', '탄화수소',
+      '인 및 그 화합물', '붕소화합물', '아닐린', '벤젠', '스틸렌', '아크롤레인', '카드뮴 및 그 화합물',
+      '시안화물', '납 및 그 화합물', '크롬 및 그 화합물', '비소 및 그 화합물', '수은 및 그 화합물',
+      '구리 및 그 화합물', '염소 및 그 화합물', '불소화물', '석면', '니켈 및 그 화합물', '염화비닐',
+      '다이옥신', '페놀 및 그 화합물', '베릴륨 및 그 화합물', '프로필렌옥사이드', '폴리염화비페닐',
+      '클로로포름', '포름알데히드', '아세트알데히드', '벤지딘', '1,3-부타디엔', '다환 방향족 탄화수소류',
+      '에틸렌옥사이드', '디클로로메탄', '테트라클로로에틸렌', '1,2-디클로로에탄', '에틸벤젠',
+      '트리클로로에틸렌', '아크릴로니트릴', '히드라진', '아세트산비닐', '비스(2-에틸헥실)프탈레이트', '디메틸포름아미드'
+    ]
+  },
+  특정대기유해물질: {
+    정의: '법 제2조제9호 — 유해성대기감시물질 중 저농도 장기노출로 사람의 건강·동식물 생육에 위해를 끼칠 수 있어 대기 배출 관리가 필요하다고 인정되어 기후에너지환경부령으로 정하는 것',
+    목록근거: '시행규칙 제4조가 별표 2로 정한다',
+    별표2_항목수: 35,
+    목록: [
+      '카드뮴 및 그 화합물', '시안화수소', '납 및 그 화합물', '폴리염화비페닐', '크롬 및 그 화합물',
+      '비소 및 그 화합물', '수은 및 그 화합물', '프로필렌 옥사이드', '염소 및 염화수소', '불소화물',
+      '석면', '니켈 및 그 화합물', '염화비닐', '다이옥신', '페놀 및 그 화합물', '베릴륨 및 그 화합물',
+      '벤젠', '사염화탄소', '이황화메틸', '아닐린', '클로로포름', '포름알데히드', '아세트알데히드',
+      '벤지딘', '1,3-부타디엔', '다환 방향족 탄화수소류', '에틸렌옥사이드', '디클로로메탄', '스틸렌',
+      '테트라클로로에틸렌', '1,2-디클로로에탄', '에틸벤젠', '트리클로로에틸렌', '아크릴로니트릴', '히드라진'
+    ]
+  },
+  휘발성유기화합물: {
+    정의: '법 제2조제10호 — 탄화수소류 중 석유화학제품, 유기용제, 그 밖의 물질로서 기후에너지환경부장관이 관계 중앙행정기관의 장과 협의하여 고시하는 것',
+    고시: '휘발성유기화합물 지정 고시(환경부고시 제2015-181호) — 관련근거: 법 제2조제10호 및 제44조',
+    가목_배출시설_관리대상_수: 37,
+    가목_37종: [
+      { 명: '아세트알데히드', cas: '75-07-0' }, { 명: '아세틸렌', cas: '74-86-2' },
+      { 명: '아세틸렌 디클로라이드', cas: '540-59-0' }, { 명: '아크롤레인', cas: '107-02-8' },
+      { 명: '아크릴로니트릴', cas: '107-13-1' }, { 명: '벤젠', cas: '71-43-2' },
+      { 명: '1,3-부타디엔', cas: '106-99-0' }, { 명: '부탄', cas: '106-97-8' },
+      { 명: '1-부텐·2-부텐', cas: '106-98-9/107-01-7' }, { 명: '사염화탄소', cas: '56-23-5' },
+      { 명: '클로로포름', cas: '67-66-3' }, { 명: '사이클로헥산', cas: '110-82-7' },
+      { 명: '1,2-디클로로에탄', cas: '107-06-2' }, { 명: '디에틸아민', cas: '109-89-7' },
+      { 명: '디메틸아민', cas: '124-40-3' }, { 명: '에틸렌', cas: '74-85-1' },
+      { 명: '포름알데히드', cas: '50-00-0' }, { 명: 'n-헥산', cas: '110-54-3' },
+      { 명: '이소프로필 알코올', cas: '67-63-0' }, { 명: '메탄올', cas: '67-56-1' },
+      { 명: '메틸에틸케톤', cas: '78-93-3' }, { 명: '메틸렌클로라이드', cas: '75-09-2' },
+      { 명: 'MTBE', cas: '1634-04-4' }, { 명: '프로필렌', cas: '115-07-1' },
+      { 명: '프로필렌옥사이드', cas: '75-56-9' }, { 명: '1,1,1-트리클로로에탄', cas: '71-55-6' },
+      { 명: '트리클로로에틸렌', cas: '79-01-6' }, { 명: '휘발유', cas: '86290-81-5' },
+      { 명: '납사', cas: '8030-30-6' }, { 명: '원유', cas: '8002-05-9' },
+      { 명: '아세트산(초산)', cas: '64-19-7' }, { 명: '에틸벤젠', cas: '100-41-4' },
+      { 명: '니트로벤젠', cas: '98-95-3' }, { 명: '톨루엔', cas: '108-88-3' },
+      { 명: '테트라클로로에틸렌', cas: '127-18-4' }, { 명: '자일렌', cas: '1330-20-7' },
+      { 명: '스틸렌', cas: '100-42-5' }
+    ],
+    나목_배출시설외_관리대상: '1기압 250℃ 이하에서 최소 비등점을 가지는 유기화합물(탄산 및 그 염류 등 국립환경과학원장이 정하여 공고하는 물질은 제외)',
+    배출시설_범위: '시행령 제45조제1항 — 석유정제·석유화학제품 제조의 제조·저장·출하시설, 저유소 저장·출하시설, 주유소 저장·주유시설, 세탁시설, 그 밖에 기후에너지환경부장관이 고시하는 시설(시설 유형 기준이며 물질 목록과 별개)'
+  },
+  답변지침: [
+    '물질이 별표 1·2 목록에 있는지는 목록 대조 결과(물질별_판정)만 말한다 — 목록에 없으면 "대기오염물질 목록에 없음"이며, 목록에 있는 물질을 없다고 하지 않는다',
+    '가목 37종에 없는 물질이라도 나목(1기압 250℃ 이하 비등점 유기화합물)에 해당하면 VOC 관리대상이다 — "VOC 아니다"로 단정하지 않는다',
+    '배출시설 설치·배출허용기준·자가측정 조문은 배출시설을 운영하는 사업장에 대한 일반 규정이며, 어떤 물질이 대기오염물질로 지정되었는지의 근거가 아니다',
+    '"과거에는 대상이었는데 ○○년 개정으로 제외되었다" 같은 개정 연혁·사유는 이 근거에 없다 — 쓰지 않는다'
+  ]
+};
+
+/* 물질명·CAS·별칭으로 목록 대조 — 목록은 현행 별표 원문을 그대로 옮긴 것이라 "없음"도 확인된 사실이다 */
+const KQ = (x) => String(x == null ? '' : x).replace(/\s+/g, '').replace(/\(.*?\)/g, '');
+function inRuleList(list, c) {
+  if (!c) return '확인되지 않음';
+  const keys = [c.name, c.en, ...(c.aliases || [])].filter(Boolean).map(KQ).filter((k) => k.length >= 2);
+  const hasKorean = keys.some((k) => /[가-힣]/.test(k));
+  for (const item of list) {
+    const it = KQ(item);
+    for (const k of keys) {
+      if (it === k) return '포함';
+      /* "크롬 및 그 화합물"·"메르캅탄류"처럼 물질군으로 열거한 항목 */
+      const base = it.replace(/및그화합물$|그화합물$|화합물$|류$/, '');
+      if (base.length >= 2 && base === k) return '포함';
+    }
+  }
+  return hasKorean ? '없음' : '확인되지 않음';
+}
+function inVoc37(c) {
+  if (!c) return '확인되지 않음';
+  const cas = String(c.cas || '').replace(/\s+/g, '');
+  const list = AIR_VOC_FACTS.휘발성유기화합물.가목_37종;
+  if (cas && list.some((x) => x.cas.split('/').indexOf(cas) > -1)) return '포함';
+  return inRuleList(list.map((x) => x.명), c);
+}
+/* 물질별 대기·VOC 판정 — 목록 대조 결과와 DB의 환경 표시를 함께 돌려준다 */
+const BOIL_LE_250 = { '67-64-1': 56 };   /* 확인된 비등점(℃, 1기압)만 적는다 — 모르면 판단하지 않는다 */
+function airVocVerdict(c) {
+  if (!c) return null;
+  const bp = BOIL_LE_250[String(c.cas || '')];
+  const a37 = inVoc37(c);
+  return {
+    명칭: c.name, cas: c.cas || '',
+    대기오염물질_별표1: inRuleList(AIR_VOC_FACTS.대기오염물질.목록, c),
+    특정대기유해물질_별표2: inRuleList(AIR_VOC_FACTS.특정대기유해물질.목록, c),
+    VOC_가목37종: a37,
+    VOC_나목: bp != null ? `해당(비등점 약 ${bp}℃)` : (a37 === '포함' ? '판단 불필요(가목 포함)' : '비등점이 250℃ 이하이면 해당 — 이번 조회에서 비등점 확인되지 않음'),
+    DB_대기표시: c.envFlags ? (c.envFlags.air === 'y' ? '해당' : c.envFlags.air === 'n' ? '비대상' : '확인 필요') : '확인되지 않음'
+  };
+}
+
+function airVocFacts(q) {
+  const nq = String(q || '');
+  if (!/대기오염물질|휘발성유기화합물|휘발성\s*유기|\bVOCs?\b|대기환경보전법|대기\s*규제/i.test(nq)) return null;
+  return AIR_VOC_FACTS;
+}
+
+/* 답변 끝에 고정으로 붙이는 근거 대조표 — 모델 답변이 흔들려도 확인된 목록 결과는 남긴다 */
+function airVocVerifiedBlock(c) {
+  const a = AIR_VOC_FACTS;
+  const v = airVocVerdict(c);
+  const name = (c && c.name) || '질문한 물질';
+  if (!v) {
+    return ['', '### 확인된 사실(근거 대조)',
+      `- 대기오염물질: 시행규칙 제2조·별표 1(${a.대기오염물질.별표1_항목수}항목) 대조 — 물질 특정 안 됨`,
+      '- 지정 연혁(개정 연도·개정 사유): 이번 DB·법령 조회에서 확인되지 않음'].join('\n');
+  }
+  return [
+    '',
+    '### 확인된 사실(근거 대조)',
+    `- 대기오염물질: 시행규칙 제2조·별표 1(${a.대기오염물질.별표1_항목수}항목) — ${name} ${v.대기오염물질_별표1}`,
+    `- 특정대기유해물질: 시행규칙 제4조·별표 2(${a.특정대기유해물질.별표2_항목수}항목) — ${v.특정대기유해물질_별표2}`,
+    `- VOC: 휘발성유기화합물 지정 고시(제2015-181호) 가목 배출시설 관리대상 37종 — ${v.VOC_가목37종} · 나목(1기압 250℃ 이하 비등점 유기화합물) — ${v.VOC_나목}`,
+    '- 지정 연혁(개정 연도·개정 사유): 이번 DB·법령 조회에서 확인되지 않음'
+  ].join('\n');
+}
+
+/* DB가 "대기 비대상"으로 확인한 물질인데 답변이 "대기오염물질 : 해당·지정대상"처럼 반대로 쓰는 줄을 걸러 낸다.
+   (사용자 제보의 바로 그 오류: 아세톤을 대기오염물질로 답한 경우) */
+function dropContradictingAirClaims(md, c) {
+  if (!c || !c.envFlags || c.envFlags.air !== 'n') return { text: String(md || ''), dropped: 0 };
+  let dropped = 0;
+  const kept = String(md || '').split('\n').filter((line) => {
+    const t = line.replace(/\s+/g, ' ');
+    const claimsTarget = /대기오염물질[^.\n]{0,14}?(해당|지정\s*대상|규제\s*대상|지정\s*물질)/.test(t);
+    const negated = /비대상|아니다|아님|없음|없다|미포함|미해당|제외/.test(t);
+    if (claimsTarget && !negated) { dropped += 1; return false; }
+    return true;
+  });
+  return { text: kept.join('\n'), dropped };
+}
+
 /* ---------------------------------- utils ---------------------------------- */
 function clip(s, n) {
   const t = String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
@@ -1335,6 +1495,28 @@ function searchBriefings(terms, limit, requireAny, accept) {
 }
 
 /* ------------------------------ 화학물질 답변 ------------------------------ */
+/* 환경 규제 해당/비대상 표기 — 예전에는 'y'인 항목만 골라 "대기·수질·폐기물"을 만들었기 때문에
+   비대상(n) 사실이 문자열에서 사라졌다. 그 결과 LLM이 '아세톤은 대기오염물질'처럼 없는 지정을 지어냈다.
+   비대상·확인 필요도 그대로 적는다. */
+const ENV_FLAG_LABEL = { y: '해당', n: '비대상', '?': '확인 필요' };
+function envFlagLabel(v) {
+  return ENV_FLAG_LABEL[v] || '확인되지 않음';
+}
+function envText(env) {
+  if (!env) return '';
+  const bits = ['대기', '수질', '폐기물'].map((label, i) => label + ' ' + envFlagLabel(env[['air', 'water', 'waste'][i]]));
+  const note = String(env.note || '').trim();
+  return clip(bits.join(' · ') + (note ? '(' + note + ')' : ''), 160);
+}
+function envFlagsOf(env) {
+  if (!env) return null;
+  return {
+    air: env.air === 'y' || env.air === 'n' || env.air === '?' ? env.air : '',
+    water: env.water === 'y' || env.water === 'n' || env.water === '?' ? env.water : '',
+    waste: env.waste === 'y' || env.waste === 'n' || env.waste === '?' ? env.waste : ''
+  };
+}
+
 function chemEntry(s) {
   const h = s.hwaryung || {};
   const san = s.sanan || {};
@@ -1342,6 +1524,8 @@ function chemEntry(s) {
   const kre = s.kreach || {};
   return {
     name: s.ko, en: s.en, cas: s.cas, formula: s.formula || '', group: s.group || '',
+    /* 목록(별표·고시) 대조에 쓰는 별칭 — '사이클로헥산/시클로헥산'처럼 표기 차이를 메운다 */
+    aliases: (s.aliases || []).slice(0, 8),
     twa: s.twa || '', stel: s.stel || '',
     ghs: s.ghs ? { signal: s.ghs.signal || '', h: (s.ghs.h || []).slice(0, 6), note: clip(s.ghs.note || '', 180) } : null,
     hwaryung: {
@@ -1361,8 +1545,18 @@ function chemEntry(s) {
       limit: san.limit || '', limitNote: san.limitNote || '',
       measure: san.measure || '', exam: san.exam || ''
     },
-    dangerous: s.dangerous ? { cls: s.dangerous.class || '', qty: s.dangerous.qty || '' } : null,
-    env: s.env ? clip([s.env.air === 'y' ? '대기' : '', s.env.water === 'y' ? '수질' : '', s.env.waste === 'y' ? '폐기물' : ''].filter(Boolean).join('·') + ' ' + (s.env.note || ''), 160) : '',
+    dangerous: s.dangerous ? { cls: s.dangerous.class || '', qty: s.dangerous.qty || '', name: s.dangerous.name || '' } : null,
+    /* 화평법(등록·평가 등에 관한 법률) 등록대상 여부도 답의 근거가 된다 — 예전에는 LLM 근거에서 통째로 빠졌다 */
+    hwapyeong: s.hwapyeong ? {
+      status: s.hwapyeong.status || '', register: s.hwapyeong.register || '',
+      jungjeom: s.hwapyeong.jungjeom || ''
+    } : null,
+    /* 물질별 주요 의무(MSDS·작업환경측정·특수건강진단·정전기 등) — 답에 필요한 정보라 함께 넘긴다 */
+    duties: (s.duties || []).slice(0, 8),
+    gas: s.gas ? { toxic: !!s.gas.toxic, flammable: !!s.gas.flammable } : null,
+    env: envText(s.env),
+    envFlags: envFlagsOf(s.env),
+    note: clip(s.note || '', 200),
     source: 'db',
     url: 'https://hse-hub-mu.vercel.app/#chem'
   };
@@ -1468,6 +1662,62 @@ function pubchemHasCas(pc, cas) {
   if (!pc) return false;
   if (String(pc.cas || '') === cas) return true;
   return (pc.casList || []).indexOf(cas) > -1;
+}
+
+/* 화학물질 근거를 LLM에 건네는 형태로 바꾼다.
+   · 내부 필드명(limitNote·limitKinds 등)을 그대로 건네면 답변에 "limitNote"처럼 새어 나온다 — 한국어 키로 바꾼다.
+   · 해당/비대상/확인되지 않음을 모두 값으로 남긴다. false를 그냥 빼면 "정보 없음"과 "비대상"이 구분되지 않아
+     LLM이 비대상을 대상으로, 대상을 비대상으로 뒤집거나 없는 지정을 지어낸다. */
+function yesNo(v) { return v === 'y' ? '해당' : v === 'n' ? '비대상' : '확인되지 않음'; }
+function chemEvidence(c) {
+  const h = c.hwaryung || {};
+  const sa = c.sanan || {};
+  const flags = c.envFlags || null;
+  /* 화관법 지정 여부 — KReACH 고시정보(toxicConf 'h')로 확인된 경우만 비대상을 확정한다 */
+  const hwKnown = !h.unknown && (h.toxicConf === 'h' || h.toxic === true || h.accident === true);
+  const toxicText = h.toxic === true ? '해당' : (hwKnown ? '비대상' : '확인되지 않음');
+  const accidentText = h.accident === true ? '해당' : (hwKnown ? '비대상' : '확인되지 않음');
+  const sanKnown = !sa.unknown;
+  const dangerousText = c.dangerous
+    ? ((c.dangerous.cls || '') + (c.dangerous.qty ? ' · 지정수량 ' + c.dangerous.qty : '') + (c.dangerous.name ? ' (' + c.dangerous.name + ')' : '')).trim()
+    : (c.source === 'db' ? '해당 없음' : '확인되지 않음');
+  return {
+    명칭: c.name, cas: c.cas, 화학식: c.formula || '', 노출기준: exposureText(c),
+    화관법: {
+      인체등유해성물질: toxicText,
+      지정여부_확인출처: h.toxicConf === 'h' ? 'KReACH 고시정보' : (hwKnown ? 'DB' : '확인되지 않음'),
+      고유번호: h.regNo || '',
+      지정_함량기준: h.limit || '',
+      함량기준_종류: h.limitKinds || [],
+      시행일_유예기간: h.limitNote || '',
+      사고대비물질: accidentText,
+      사고대비물질_기준: h.accidentLimit || h.accidentPct || '',
+      사고대비물질_규정수량: h.accidentQty || h.accidentQtyNote || '',
+      제한: h.restricted || [],
+      비고: h.note || ''
+    },
+    산안법: {
+      관리대상_유해물질: sanKnown ? yesNo(sa.managed ? 'y' : 'n') : '확인되지 않음',
+      특별관리물질: sanKnown ? yesNo(sa.special ? 'y' : 'n') : '확인되지 않음',
+      혼합물_기준: sa.limit || '',
+      시행일_유예기간: sa.limitNote || '',
+      작업환경측정: sa.measure || '',
+      특수건강진단: sa.exam || ''
+    },
+    위험물: dangerousText,
+    화평법: c.hwapyeong
+      ? { 구분: c.hwapyeong.status || '', 등록: c.hwapyeong.register || '', 비고: c.hwapyeong.jungjeom || '' }
+      : null,
+    가스: c.gas ? { 독성: c.gas.toxic ? '해당' : '비대상', 가연성: c.gas.flammable ? '해당' : '비대상' } : null,
+    환경규제: {
+      대기오염물질: flags ? (flags.air === 'y' ? '해당' : flags.air === 'n' ? '비대상' : '확인되지 않음') : '확인되지 않음',
+      수질오염물질: flags ? (flags.water === 'y' ? '해당' : flags.water === 'n' ? '비대상' : '확인되지 않음') : '확인되지 않음',
+      폐기물: flags ? (flags.waste === 'y' ? '해당' : flags.waste === 'n' ? '비대상' : '확인되지 않음') : '확인되지 않음',
+      비고: (String(c.env || '').match(/\(([^()]*)\)\s*$/) || ['', ''])[1]
+    },
+    주요의무: c.duties || [],
+    비고: c.note || ''
+  };
 }
 
 /* CAS 번호 질문 전용 답변 — CAS 정확 일치 외에는 절대 다른 물질로 매칭하지 않는다. */
@@ -1623,9 +1873,9 @@ const GEMINI_SYSTEM = [
   '너는 한국 HSE(보건·안전·환경) 실무자를 돕는 법규·기술기준 정리 도우미다.',
   '<근거>는 HSE-Hub가 방금 국가법령정보센터·KOSHA·내부 DB·실시간 API에서 실제로 조회한 자료다.',
   '',
-  '[절대 규칙]',
-  '1. 법령명·조문 번호·별표 번호·수치·주기는 <근거>에 있는 것을 우선한다. <근거>에 없더라도 네가 확실히 아는 대한민국 현행 법령 기준이면 쓰되, 그 부분에 "(일반 법령 기준 · 적용 전 원문 확인 권장)"을 붙인다. 확인되지 않는 조문 번호·수치는 만들지 않는다.',
-  '2. DB 근거에 세부 기준이나 별표(예: 물환경보전법 시행령 별표 17 환경기술인 자격기준, 근로기준법 조문 등)가 빠졌더라도 "DB에 없다"고만 끊지 말고, 네가 알고 있는 대한민국 현행 법령·실무 지식을 바탕으로 표·핵심 기준을 충실히 설명한다. 단, DB 직접 조회 근거가 아닌 일반 지식으로 답한 부분에는 "(일반 법령 기준 · 적용 전 원문 확인 권장)"을 분명히 표시한다.',
+  '[최우선 원칙 — 확인된 것만 말한다. 없는 이야기를 지어내지 않는다]',
+  '1. <근거>에 없는 사실은 답에 쓰지 않는다. 특히 다음은 <근거>에 적힌 값만 그대로 쓴다: 과거 개정·제정 연도와 개정 이력, 개정·제외·예외의 사유, 조문 번호, 별표 번호, 수치·기한·주기, 고시 번호·시행일. <근거>에 없으면 그 자리에 "제공된 법령·DB 근거에서 확인되지 않음"이라고 적고 넘어간다.',
+  '2. 어떤 물질·시설·업종이 "비대상"일 때 "과거에는 대상이었으나 ○○년 개정으로 제외되었다" 같은 배경·연혁·사유를 추측해 붙이지 않는다. 근거에 그런 이력이 없으면 비대상(또는 해당)이라는 사실만 적는다.',
   '3. 근거끼리 충돌하면 더 구체적인 조문·수치를 우선하고, 판단이 서지 않으면 "확인 필요"라고 적는다.',
   '4. 인사말·서론·되묻기 없이 결론부터 쓴다. 한국어로 쓴다.',
   '5. 표의 행·열은 근거에 적힌 구간만 그대로 옮긴다. 근거에 없는 구간·수치를 추정해 채우지 않는다.',
@@ -1636,6 +1886,8 @@ const GEMINI_SYSTEM = [
   /* 수식은 화면(agent.js mdToHtml)이 LaTeX을 렌더하지 않아 `$\frac{Q_1}{D_1}$`가 그대로 보였다 — 일반 문자로 쓰게 한다 */
   '10. 수식은 LaTeX로 쓰지 않는다. `$`, `$$`, `\\(`, `\\frac`, `\\Sigma`, `\\times`, `_{}` 같은 문법을 쓰지 말고 "배수 합계 = Q1/D1 + Q2/D2 + …", "Σ(Q/D)"처럼 일반 문자·유니코드로 적는다. 계산 예는 "250 L ÷ 200 L = 1.25배"처럼 한 줄로 쓴다.',
   '11. 업종·대상·물질처럼 법령이 열거한 목록은 <근거>에 적힌 것만 그대로 인용하고 항목을 더하거나 빼거나 이름을 바꾸지 않는다. <근거>에 확정 목록(예: PSM_확정목록)이 있으면 그 목록을 순서까지 그대로 쓰고, 목록이 없으면 "근거에 목록 없음"이라고 적는다. "7대 업종"처럼 개수를 먼저 정해 놓고 항목을 맞추지 않는다.',
+  '12. 조문·별표 번호가 확실하지 않으면 번호를 아예 쓰지 말고 기준 내용만 설명한 뒤 원문(국가법령정보센터 law.go.kr) 확인을 안내한다. <근거>에 있는 번호를 비슷해 보이는 다른 번호로 바꿔 쓰지 않는다.',
+  '13. 어떤 물질이 어떤 규제의 "대상·비대상"인지 묻는 질문은 <근거>의 화학물질 근거(화관법·산안법·위험물·환경규제의 해당/비대상 값)와 확인된 목록만 보고 판정한다. 근거의 값이 "확인되지 않음"이면 비대상이라고 단정하지 말고 "확인되지 않음"이라고 적는다.',
   '',
   '[출력 형식] 마크다운',
   '- 첫 1~3문장: 핵심 결론(무엇이 기준이고 어느 법령·조문인지).',
@@ -1643,8 +1895,7 @@ const GEMINI_SYSTEM = [
   '- 여러 구간(배수·용량·주기·거리)으로 나뉘는 수치를 다루는 질문에서만 마크다운 표로 정리한다. 표는 2~4열, 셀은 12자 안팎의 짧은 말로 쓴다. 개념·관계·적용 대상 비교 질문에는 표를 만들지 않는다.',
   '- 표 셀 안에서 여러 값을 나열할 때는 <br> 태그를 쓰지 말고 "·"로 이어 쓴다(셀 안 줄바꿈 금지).',
   '- 목록은 "- " 불릿, 한 문장은 60자 안팎으로 짧게.',
-  '- 마지막 줄은 "근거: 법령명 조문, KOSHA 코드"처럼 실제 인용한 근거만 나열한다.',
-  '- <근거>에 없는 항목도 일반 법령 지식으로 설명하되, 그 부분에 "(일반 법령 기준 · 적용 전 원문 확인 권장)"을 붙인다. 확인되지 않는 수치·조문 번호는 적지 않는다.',
+  '- 마지막 줄은 "근거: 법령명 조문, KOSHA 코드"처럼 실제 인용한 근거만 나열한다. 확인하지 못한 항목은 그 위에 "근거에서 확인되지 않음: …"으로 적는다.',
   '- 전체 900자 안팎, 길어도 1,400자를 넘기지 않는다.'
 ].join('\n');
 
@@ -1653,7 +1904,7 @@ function geminiPrompt(question, evidence, builtin, typeHint) {
     '<질문>', String(question || '').slice(0, 300), '</질문>',
     ...(typeHint ? ['', '<질문유형>', String(typeHint).slice(0, 300), '</질문유형>'] : []),
     '',
-    '<근거>', JSON.stringify(evidence).slice(0, 14000), '</근거>',
+    '<근거>', JSON.stringify(evidence).slice(0, 18000), '</근거>',
     '',
     '<내장엔진 요약 — 문장을 그대로 옮기지 말고 사실 확인용으로만 참고>',
     String((builtin && builtin.headline) || '').slice(0, 700),
@@ -1739,6 +1990,96 @@ function stripLatex(src) {
   s = s.replace(/[{}]/g, '');
   s = s.replace(/[ \t]{2,}/g, ' ').replace(/[ \t]+\n/g, '\n');
   return s;
+}
+
+/* ---- 근거 밖 사실 차단(후처리) ----
+   시스템 프롬프트로 금지해도 모델이 "2010년 개정으로 제외" 같은 문장을 넣는 경우가 있어 서버에서 한 번 더 검사한다.
+   · <근거>에 없는 개정·제정 연도를 말하는 문장은 지운다.
+   · <근거>에 없는 조문(제N조)·별표(별표 N)·고시 번호는 번호 없이 바꾼다.
+   무엇을 바꿨는지는 호출부가 notes로 사용자에게 알린다. */
+function sanitizeGroundedAnswer(md, evidenceText) {
+  const src = String(md || '');
+  const ev = norm(evidenceText || '');
+  const changed = { 연혁: 0, 조문: 0, 별표: 0, 고시: 0 };
+  if (!src) return { text: src, changed };
+
+  const REVISION_CLAIM = /(19|20)\d{2}\s*년[^.\n]{0,40}?(개정|제정|신설|폐지|제외|추가\s*지정|지정\s*해제|변경)/;
+  const sentences = (line) => line.split(/(?<=[.!?])\s+(?=[^\s])/);
+
+  /* 어떤 법령명 안에서 이 번호가 근거에 적혀 있는지 — 법령명이 근거에 없으면 근거 밖 인용이다 */
+  const citeSupported = (lawRaw, token) => {
+    const nTok = norm(token);
+    const raw = String(lawRaw || '').replace(/[「」『』]/g, '').trim();
+    if (!raw) return ev.indexOf(nTok) > -1;
+    /* "대기환경보전법 시행령"처럼 긴 이름부터 찾아 가장 구체적인 법령명으로 판정한다(조각 "시행령"으로 느슨해지지 않게) */
+    const words = raw.split(/\s+/).filter(Boolean);
+    const cands = [];
+    for (let i = 0; i < words.length; i++) cands.push(norm(words.slice(i).join(' ')));
+    const known = cands.filter((x) => x.length >= 2 && /[법령규칙고시]/.test(x) && ev.indexOf(x) > -1);
+    if (!known.length) return false;
+    const nLaw = known[0];
+    let i = ev.indexOf(nLaw);
+    while (i > -1) {
+      const win = ev.slice(i, i + nLaw.length + 60);
+      if (win.indexOf(nTok) > -1) return true;
+      i = ev.indexOf(nLaw, i + 1);
+    }
+    return false;
+  };
+
+  const lines = src.split('\n').map((line) => {
+    /* 표 행·제목·불릿 머리는 문장 단위로 쪼개도 그대로 이어진다 */
+    const prefixMatch = line.match(/^(\s*(?:[-*]|\d+\.|#+|>|\|)[^가-힣\w]*\s*)/);
+    const prefix = prefixMatch ? prefixMatch[1] : '';
+    const body = prefix ? line.slice(prefix.length) : line;
+    const kept = [];
+    sentences(body).forEach((s) => {
+      const m = s.match(REVISION_CLAIM);
+      if (m) {
+        const year = m[0].match(/(19|20)\d{2}/)[0];
+        /* 근거에 그 연도가 실제로 적혀 있을 때만 개정 연도 서술을 남긴다 */
+        if (ev.indexOf(norm(year + '년')) < 0) { changed.연혁 += 1; return; }
+      }
+      kept.push(s);
+    });
+    let outLine = prefix + kept.join(' ').trim();
+    if (!outLine.trim() && prefix.trim()) return '';
+
+    outLine = outLine.replace(/([「『]?[가-힣ㆍ·]{2,30}(?:\s+시행령|\s+시행규칙)?[」』]?\s*)?(제\s*\d+\s*조(?:의\d+)?)/g, (m, lawRaw, art) => {
+      if (citeSupported(lawRaw, art)) return m;
+      changed.조문 += 1;
+      return lawRaw ? lawRaw + '해당 조문' : '해당 조문';
+    });
+    outLine = outLine.replace(/별표\s*\d+(?:의\d+)?/g, (m) => {
+      if (ev.indexOf(norm(m)) > -1) return m;
+      changed.별표 += 1;
+      return '해당 별표';
+    });
+    outLine = outLine.replace(/제\s*(?:19|20)\d{2}\s*-\s*\d+\s*호/g, (m) => {
+      if (ev.indexOf(norm(m)) > -1) return m;
+      changed.고시 += 1;
+      return '해당 고시';
+    });
+    return outLine.replace(/[ \t]{2,}/g, ' ').replace(/\s+$/, '');
+  }).filter((l, i, arr) => !(l === '' && arr.slice(0, i).join('').trim() === ''));
+
+  let text = lines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  const total = changed.연혁 + changed.조문 + changed.별표 + changed.고시;
+  if (total) {
+    text += '\n\n※ 근거에서 확인되지 않은 개정 연도·조문·별표 표기는 지우거나 "해당 조문·별표"로 바꿨습니다. 원문(국가법령정보센터 law.go.kr)에서 확인하세요.';
+  }
+  return { text, changed };
+}
+
+function groundingNote(changed) {
+  if (!changed) return '';
+  const bits = [];
+  if (changed.연혁) bits.push('근거에 없는 개정 연도·이력 문장 ' + changed.연혁 + '곳 삭제');
+  if (changed.조문) bits.push('확인되지 않은 조문 번호 ' + changed.조문 + '곳');
+  if (changed.별표) bits.push('확인되지 않은 별표 번호 ' + changed.별표 + '곳');
+  if (changed.고시) bits.push('확인되지 않은 고시 번호 ' + changed.고시 + '곳');
+  if (!bits.length) return '';
+  return '답변에서 근거로 확인되지 않은 표기를 정리했습니다(' + bits.join(', ') + '). 원문(law.go.kr)에서 확인하세요.';
 }
 
 /* 1순위 — Gemini 단독 시도 */
@@ -1906,6 +2247,14 @@ async function userKeyPhase(prompt, userKey, started) {
 async function llmAnswer(question, evidence, builtin, typeHint) {
   const started = Date.now();
   const prompt = geminiPrompt(question, evidence, builtin, typeHint);
+  /* 후처리 검사가 대조할 근거 — 프롬프트에 넣은 근거 + 내장엔진 요약(이미 확인된 값) */
+  const evidenceText = JSON.stringify(evidence || {}) + '\n' + String((builtin && builtin.headline) || '')
+    + '\n' + ((builtin && (builtin.bullets || []).join('\n')) || '');
+  const guarded = (res) => {
+    if (!res || !res.markdown) return res;
+    const s = sanitizeGroundedAnswer(res.markdown, evidenceText);
+    return Object.assign({}, res, { markdown: s.text, grounding: s.changed });
+  };
   const tries = [];
 
   /* 0순위: 내 AI 키 — 성공하면 그대로 쓰고, 실패하면 fallbackToServer 설정에 따라 처리한다. */
@@ -1915,7 +2264,8 @@ async function llmAnswer(question, evidence, builtin, typeHint) {
     const u = await userKeyPhase(prompt, userKey, started);
     if (u && u.markdown) {
       ctx.usedUserKey = true;
-      return { markdown: u.markdown, provider: 'user:' + userKey.provider, model: u.model, ms: Date.now() - started, truncated: !!u.truncated };
+      const g0 = guarded(u);
+      return { markdown: g0.markdown, provider: 'user:' + userKey.provider, model: g0.model, ms: Date.now() - started, truncated: !!g0.truncated, grounding: g0.grounding };
     }
     const why = BYOK.messageFor(u && u.kind, userKey.provider);
     if (!userKey.fallbackToServer) {
@@ -1931,15 +2281,15 @@ async function llmAnswer(question, evidence, builtin, typeHint) {
   }
 
   const g = await geminiPhase(prompt);
-  if (g && g.markdown) return { markdown: g.markdown, provider: 'gemini', model: g.model, ms: Date.now() - started, truncated: !!g.truncated };
+  if (g && g.markdown) { const g0 = guarded(g); return { markdown: g0.markdown, provider: 'gemini', model: g0.model, ms: Date.now() - started, truncated: !!g0.truncated, grounding: g0.grounding }; }
   tries.push('gemini ' + ((g && g.reason) || ''));
 
   const q = await groqPhase(prompt, started);
-  if (q && q.markdown) return { markdown: q.markdown, provider: 'groq', model: q.model, ms: Date.now() - started, truncated: !!q.truncated };
+  if (q && q.markdown) { const q0 = guarded(q); return { markdown: q0.markdown, provider: 'groq', model: q0.model, ms: Date.now() - started, truncated: !!q0.truncated, grounding: q0.grounding }; }
   tries.push((q && q.reason) || 'groq failed');
 
   const o = await openRouterPhase(prompt, started);
-  if (o && o.markdown) return { markdown: o.markdown, provider: 'openrouter', model: o.model, ms: Date.now() - started, truncated: !!o.truncated };
+  if (o && o.markdown) { const o0 = guarded(o); return { markdown: o0.markdown, provider: 'openrouter', model: o0.model, ms: Date.now() - started, truncated: !!o0.truncated, grounding: o0.grounding }; }
   tries.push((o && o.reason) || 'openrouter failed');
 
   return { failed: true, reason: tries.join(' | ').slice(0, 300) };
@@ -2073,6 +2423,8 @@ async function answerRelation(q, named) {
 
   if (g && g.markdown) {
     out.answer.markdown = g.markdown;
+    const gn2 = groundingNote(g.grounding);
+    if (gn2) notes.push(gn2);
     out.engine = g.provider || 'gemini';
     out.llm = { provider: g.provider || 'gemini', model: g.model, ms: g.ms, truncated: !!g.truncated };
   } else {
@@ -2382,6 +2734,8 @@ async function answerLegalDefinition(q, topic) {
   const g = await llmAnswer(q, evidence, 요약, hint);
   if (g && g.markdown) {
     out.answer.markdown = g.markdown;
+    const gn3 = groundingNote(g.grounding);
+    if (gn3) notes.push(gn3);
     out.engine = g.provider || 'gemini';
     out.llm = { provider: g.provider || 'gemini', model: g.model, ms: g.ms, truncated: !!g.truncated };
   } else {
@@ -2801,6 +3155,29 @@ async function answer(question) {
   if (chems.length) {
     const c = chems[0];
     const parts = [];
+    /* 대기오염물질·VOC 지정 여부 질문 — 확인된 별표·고시 목록으로만 답한다.
+       질문한 물질이 목록에 없다는 사실과, "VOC 전면 비대상은 아니다"는 구분을 함께 보여 준다. */
+    const airVoc = airVocFacts(q) ? AIR_VOC_FACTS : null;
+    const airV = airVoc ? airVocVerdict(c) : null;
+    if (airVoc && airV) {
+      /* 별표 1·2·고시 목록을 물질명으로 대조한 결과만 적는다 — 목록에 있는 물질을 없다고 하지 않는다 */
+      const airLead = airV.대기오염물질_별표1 === '포함'
+        ? '「대기환경보전법 시행규칙」 별표 1 대기오염물질 목록에 포함되어 있습니다'
+        : (airV.대기오염물질_별표1 === '없음'
+          ? `「대기환경보전법 시행규칙」 별표 1 대기오염물질 ${airVoc.대기오염물질.별표1_항목수}개 항목에 없어 대기오염물질 지정 목록에는 포함되지 않습니다`
+          : '「대기환경보전법 시행규칙」 별표 1 대기오염물질 목록과의 대조 결과가 확인되지 않았습니다');
+      const vocLead = airV.VOC_가목37종 === '포함'
+        ? '「휘발성유기화합물 지정 고시」 가목 배출시설 관리대상 37종에 포함되어 VOC 관리대상입니다'
+        : (airV.VOC_나목.indexOf('해당') === 0
+          ? `「휘발성유기화합물 지정 고시」 가목 37종에는 없으나 나목 기준(1기압 250℃ 이하 최소 비등점 유기화합물)에 해당해 VOC 관리대상에서 빼놓을 수 없습니다${/비등점 약 \d+℃/.test(airV.VOC_나목) ? ' — 비등점 약 ' + airV.VOC_나목.match(/비등점 약 (\d+)℃/)[1] + '℃' : ''}`
+          : 'VOC 고시 가목 37종에는 없고, 나목(비등점) 판단은 이번 조회에서 확인되지 않았습니다');
+      headline = `${c.name}${c.cas ? '(' + c.cas + ')' : ''}${josa(c.name, '은', '는')} ${airLead}. ${vocLead}.`;
+      bullets.push(`대기오염물질: 시행규칙 제2조·별표 1(${airVoc.대기오염물질.별표1_항목수}항목) — ${c.name} ${airV.대기오염물질_별표1}`);
+      bullets.push(`특정대기유해물질: 시행규칙 제4조·별표 2(${airVoc.특정대기유해물질.별표2_항목수}항목) — ${airV.특정대기유해물질_별표2}`);
+      bullets.push(`VOC: 휘발성유기화합물 지정 고시(제2015-181호) 가목 배출시설 관리대상 37종 — ${airV.VOC_가목37종} · 나목(1기압 250℃ 이하 비등점 유기화합물) — ${airV.VOC_나목}${airV.DB_대기표시 !== '확인되지 않음' ? ' · 내부 DB 대기 표시 ' + airV.DB_대기표시 : ''}`);
+      bullets.push('배출시설 신고 대상은 시행령 제45조제1항의 시설 유형(석유정제·저유소·주유소·세탁시설 등) 기준이며 물질 목록과 별개입니다');
+      bullets.push('개정 연도·개정 사유 등 지정 연혁은 이번 DB·법령 조회에서 확인되지 않았습니다 — 확인된 것만 적었습니다');
+    }
     if (c.twa || c.stel) parts.push(`노출기준 ${exposureText(c)}`);
     if (c.hwaryung && c.hwaryung.accident) parts.push('화관법 사고대비물질');
     else if (c.hwaryung && c.hwaryung.toxic) parts.push('화관법 인체등유해성물질(구 유독물질)');
@@ -2808,7 +3185,9 @@ async function answer(question) {
     if (c.sanan && c.sanan.special) parts.push('산안법 특별관리물질');
     if (c.dangerous && c.dangerous.qty) parts.push(`위험물 ${c.dangerous.cls}`);
     const line = `${c.name}${c.cas ? '(' + c.cas + ')' : ''}${josa(c.name, '은', '는')}${parts.length ? ' ' + parts.join(' · ') + ' 규제 대상입니다.' : ' 국내 화학물질 규제 정보를 확인했습니다.'}`;
-    headline = headline ? headline + ' ' + line : line;
+    /* 대기오염물질·VOC 질문에서는 첫 문장을 목록 대조 결과로 이미 잡었으므로 같은 주어를 반복해 붙이지 않고 불릿으로 내린다 */
+    if (airVoc) bullets.push(line);
+    else headline = headline ? headline + ' ' + line : line;
     chemPoints(c).slice(0, 6).forEach((p) => bullets.push(p));
     /* 고시·개정 브리핑이 있으면 시행일의 출처(고시 번호·원문)를 한 줄로 남긴다 */
     if (briefings.length) {
@@ -2935,37 +3314,13 @@ async function answer(question) {
   const g = await llmAnswer(q, {
     질문의도: intent,
     주제: topics.map((t) => ({ id: t.id, label: t.label, headline: t.headline, summary: (t.summary || []).slice(0, 2) })),
+    /* 대기오염물질·VOC 지정 기준 — 확인된 목록과 물질별 목록 대조 결과. 잘려 나가지 않도록 앞쪽에 둔다 */
+    대기오염물질_VOC_확인값: airVocFacts(q)
+      ? Object.assign({}, AIR_VOC_FACTS, { 물질별_판정: out.chem.slice(0, 4).map(airVocVerdict) })
+      : undefined,
     법령조문: out.legal.slice(0, 6).map((l) => ({ law: l.law, 조문: l.article, 제목: l.title, 요지: l.point, 수치: l.figures, 주기: l.period })),
     kosha_guide: out.kosha.slice(0, 4).map((k) => ({ 코드: k.code, 명칭: k.name, 상태: k.status, 발췌: String(k.excerpt || '').slice(0, 260) })),
-    화학물질: out.chem.slice(0, 2).map((c) => {
-      const h = c.hwaryung || {};
-      const sa = c.sanan || {};
-      /* 내부 필드명(limitNote·limitKinds 등)을 그대로 건네면 답변에 "limitNote"처럼 새어 나온다 — 한국어 키로 바꿔 건넨다 */
-      return {
-        명칭: c.name, cas: c.cas, 노출기준: exposureText(c),
-        화관법: {
-          인체등유해성물질: !!h.toxic,
-          고유번호: h.regNo || '',
-          지정_함량기준: h.limit || '',
-          함량기준_종류: h.limitKinds || [],
-          시행일_유예기간: h.limitNote || '',
-          사고대비물질: !!h.accident,
-          사고대비물질_기준: h.accidentLimit || h.accidentPct || '',
-          사고대비물질_규정수량: h.accidentQty || h.accidentQtyNote || '',
-          제한: h.restricted || [],
-          비고: h.note || ''
-        },
-        산안법: {
-          관리대상_유해물질: !!sa.managed,
-          특별관리물질: !!sa.special,
-          혼합물_기준: sa.limit || '',
-          시행일_유예기간: sa.limitNote || '',
-          작업환경측정: sa.measure || '',
-          특수건강진단: sa.exam || ''
-        },
-        위험물: c.dangerous
-      };
-    }),
+    화학물질: out.chem.slice(0, 4).map(chemEvidence),
     /* 고시·개정 브리핑 — 시행일·유예기간의 1차 출처. LLM이 날짜를 지어내지 않도록 실제 값만 건넨다 */
     브리핑: out.briefings.slice(0, 3).map((b) => ({ 일자: b.date, 제목: b.title, 상태: b.status, 요지: b.summary, 출처: b.sourceLabel, 원문: b.url })),
     사고사례: out.accidents.slice(0, 3).map((a) => ({ 일자: a.date, 제목: a.title, 유형: a.type, 사상자: a.casualties })),
@@ -2983,13 +3338,23 @@ async function answer(question) {
     내장엔진근거: { headline: out.answer.headline, bullets: (out.answer.bullets || []).slice(0, 6) }
   }, out.answer, psmArt
     ? 'PSM 제출 대상 질문입니다. 업종 목록은 <근거>의 PSM_확정목록.대상업종 8개를 이름·순서 그대로 빠짐없이 나열하고, 항목을 더하거나 빼지 마세요. 별표 13 규정량도 <근거>에 있는 값만 쓰세요.'
-    : (env ? '자격·선임 기준 질문입니다. 사업장 규모(1~5종)별 자격기준은 <근거> 별표원문의 행을 그대로 옮겨 표로 정리하고, <근거>에 없는 세부 요건은 네가 아는 현행 법령 기준으로 보충하되 "(일반 법령 기준 · 적용 전 원문 확인 권장)"을 붙이세요.'
-      : (chems.length && briefings.length && !wantAccident
-        ? '화학물질 시행일 질문입니다. 시행일·유예기간은 <근거> 화학물질.화관법.시행일_유예기간·비고와 브리핑에 적힌 값만 그대로 쓰고, 유예기간을 계산해 만들지 마세요. 고유번호(예: 2026-1-1354)는 물질 지정 고유번호이며 고시 번호가 아닙니다 — 고시 번호·법령 이름은 근거의 출처에 적힌 것만 쓰세요. 브리핑 출처에 고시 번호가 있으면 근거 줄에 그 고시를 함께 적고, 영문 필드명은 쓰지 마세요.'
-        : '')));
+    : (env ? '자격·선임 기준 질문입니다. 사업장 규모(1~5종)별 자격기준은 <근거> 별표원문의 행을 그대로 옮겨 표로 정리하고, <근거>에 없는 세부 요건은 "제공된 법령·DB 근거에서 확인되지 않음"이라고 적고 원문(law.go.kr) 확인을 안내하세요. 별표·조문 번호를 새로 만들지 마세요.'
+      : (chems.length && airVocFacts(q)
+        ? '물질의 대기오염물질·VOC 지정 여부 질문입니다. 판정은 <근거> 대기오염물질_VOC_확인값의 목록 대조 결과와 화학물질.환경규제 값만으로 하세요. 별표 1·별표 2 목록에 없는 물질은 "대기오염물질 목록에 없음"이라고 적고, 고시 나목 기준(1기압 250℃ 이하 비등점 유기화합물)에 해당하면 VOC 관리대상에 해당한다고 적으세요. 개정 연도·개정 사유·“과거엔 대상이었다” 같은 연혁은 근거에 없으므로 쓰지 마세요. 배출시설 설치·배출허용기준·자가측정 조문은 배출시설 운영 사업장에 대한 일반 규정이며 물질 지정 여부의 근거가 아니라고 밝히세요.'
+        : (chems.length && briefings.length && !wantAccident
+          ? '화학물질 시행일 질문입니다. 시행일·유예기간은 <근거> 화학물질.화관법.시행일_유예기간·비고와 브리핑에 적힌 값만 그대로 쓰고, 유예기간을 계산해 만들지 마세요. 고유번호(예: 2026-1-1354)는 물질 지정 고유번호이며 고시 번호가 아닙니다 — 고시 번호·법령 이름은 근거의 출처에 적힌 것만 쓰세요. 브리핑 출처에 고시 번호가 있으면 근거 줄에 그 고시를 함께 적고, 영문 필드명은 쓰지 마세요.'
+          : ''))));
 
   if (g && g.markdown) {
     out.answer.markdown = g.markdown;
+    const gn = groundingNote(g.grounding);
+    if (gn) out.notes.push(gn);
+    /* 대기오염물질·VOC 질문은 목록 대조 결과를 고정으로 붙인다 — 모델이 흔들려도 확인된 사실이 남게 */
+    if (chems.length && airVocFacts(q)) {
+      const dc = dropContradictingAirClaims(out.answer.markdown, chems[0]);
+      if (dc.dropped) out.notes.push('근거(대기 비대상)와 반대로 적힌 대기오염물질 표기 ' + dc.dropped + '줄을 지웠습니다.');
+      out.answer.markdown = dc.text.replace(/\s+$/, '') + '\n' + airVocVerifiedBlock(chems[0]);
+    }
     /* PSM 대상 목록은 LLM 출력과 무관하게 확정 목록을 항상 뒤에 붙인다(호출마다 다른 목록 방지) */
     if (psmArt) {
       let md = out.answer.markdown.replace(/\s+$/, '');
@@ -3071,3 +3436,8 @@ module.exports = async function handler(req, res) {
 };
 
 module.exports.config = { maxDuration: 45 };
+/* 테스트에서 후처리 규칙을 직접 검사할 수 있게 노출한다(응답 형식에는 영향 없음) */
+module.exports.sanitizeGroundedAnswer = sanitizeGroundedAnswer;
+module.exports.AIR_VOC_FACTS = AIR_VOC_FACTS;
+module.exports.GEMINI_SYSTEM = GEMINI_SYSTEM;
+module.exports.chemEvidence = chemEvidence;
