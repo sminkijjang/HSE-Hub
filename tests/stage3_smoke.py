@@ -123,7 +123,10 @@ with sync_playwright() as p:
     check('일정 상세 제목 있음', bool(modal_title.strip()) and modal_title.strip() != '—', modal_title)
     pg.click('#wsDdayModal .uh-dday-foot .uh-btn-primary')   # 안내 상자(숨김)의 버튼과 헷갈리지 않게 발 상자로 좁힌다
     pg.wait_for_timeout(600)
-    check('일정 상세 [관련 브리핑 검색] → 브리핑 탭', pg.evaluate("() => document.body.getAttribute('data-portal-view')") == 'portal' and pg.is_visible('#panel-briefing'))
+    check('일정 상세 [관련 브리핑 검색] → 작업실 위 브리핑 상세(포털로 나가지 않음)',
+          pg.evaluate("() => document.body.getAttribute('data-portal-view')") == 'workspace'
+          and pg.evaluate("() => !document.getElementById('detailModal').classList.contains('hidden')"))
+    pg.evaluate("() => HU.closeDetail(true)")
     pg.evaluate("() => HU.setPortalView('workspace', true)")
     pg.evaluate("""() => {
       const s = { user: { id: 'stub', email: 'stub@example.com', user_metadata: { name: '스텁회원' } } };

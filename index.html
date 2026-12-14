@@ -2710,6 +2710,14 @@ const HU = (function () {
     m.classList.remove('hidden');
     m.classList.add('flex');
     document.body.style.overflow = 'hidden';
+    /* 지금 열린 항목을 모달에 기록하고 알린다 — 히어로·브리핑 카드·D-Day·저장함처럼
+       클로저 안에서 openDetail() 을 직접 부르는 경로도 js/workspace.js 의
+       ★ 저장함이 같은 항목을 알 수 있게 한다(예전에는 HU.openDetail 래퍼만 거쳐
+       S.detail 이 비어 "저장할 항목을 먼저 열어 주세요." 가 떴다). */
+    m.dataset.itemId = String(id || '');
+    try {
+      window.dispatchEvent(new CustomEvent('hse:detail-open', { detail: { id: String(id || '') } }));
+    } catch (e) { /* CustomEvent 를 못 쓰는 환경은 조용히 넘어간다 */ }
     /* 뒤로가기(하드웨어·스와이프)로도 모달이 닫히도록 히스토리 항목을 하나 쌓는다 */
     if (!DETAIL_PUSHED) { DETAIL_PUSHED = true; pushNav(location.href, { hb: 'detail' }); }
   }
@@ -2774,6 +2782,12 @@ const HU = (function () {
     if (location.hash) pushNav(location.pathname + location.search, { hb: 'home' });
     window.scrollTo({ top: 0, behavior: 'smooth' });
     paintBackBar();
+  }
+
+  /* 내 작업실(개인 모드)인지 — 포털 탭과 다른 화면이라 data-portal-view 로 판별한다 */
+  function inWorkspaceView() {
+    return document.body.getAttribute('data-portal-view') === 'workspace'
+      || document.body.classList.contains('uh-workspace');
   }
 
   /* ---------- 뒤로 가기 + 브라우저 히스토리 (디자인 2단계 Step 8) ----------
@@ -3562,7 +3576,15 @@ const HU = (function () {
     /* 공고번호 일치(briefingId 등)이거나 2순위와 차이가 큰 1순위만 '분명한 1건'으로 본다 */
     const sure = !!direct || (!!rank && rank.score >= 12 && (!second || rank.score >= second.score * 1.5));
     const q = ddayQueryFor(d, rank);
+    /* 내 작업실에서 누른 경우 — 1순위가 분명하면 포털 브리핑 탭으로 나가지 않고
+       작업실 화면 위에 상세 모달만 연다(닫으면 그대로 내 작업실에 남는다). */
+    const stay = sure && inWorkspaceView();
     closeDday();
+    if (stay) {
+      try { openDetail(top.id); } catch (e) {}
+      toast('「' + (d.title || '') + '」 관련 브리핑을 열었습니다.');
+      return { ok: true, id: d.id || d.date, briefingId: top.id, items: 1, candidates: hits.length, query: q, sure: sure, view: 'workspace' };
+    }
     ddayOpenBriefing(q);
     ddayHighlight(top.id);
     const shown = document.querySelectorAll('#feedContainer .mx-card').length;
@@ -3850,7 +3872,7 @@ if (document.readyState !== 'loading') HU.boot();
 <script src="agent.js?v=20261214-s13"></script>
 <script src="js/nav.js?v=20261214-u5"></script>
 <script src="js/shell.js?v=20261214-s14"></script>
-<script src="js/workspace.js?v=20261214-ws1"></script>
+<script src="js/workspace.js?v=20261214-ws3"></script>
 <script>
   function bootBoard() { if (window.HB) { try { HB.boot(); } catch (e) { console.error(e); } } }
   document.addEventListener('DOMContentLoaded', bootBoard);
