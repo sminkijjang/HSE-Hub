@@ -676,14 +676,24 @@ const HAI = (function () {
     }
 
     if (legal.length) {
-      html += section('⚖️ 근거 법령 (의무)', legal.length + '건', legal.map((l) => `
+      /* '참고'(정의·목록·시설 일반 규정)는 '근거 법령(의무)'와 섞지 않고 별도 접힌 섹션으로 내린다 */
+      const legalRow = (l) => `
         <div class="py-1.5 border-b border-slate-200/70 last:border-0">
           <a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer" class="font-bold text-navy-800 hover:text-orange-600 underline underline-offset-2 break-all">${esc(l.law)} ${esc(l.article)}</a>
           <span class="text-slate-700"> ${esc(l.title || '')}</span>
           ${l.point ? `<p class="mt-0.5 text-[11.5px] text-slate-600 break-keep">${esc(l.point)}</p>` : ''}
           ${(l.figures || []).length ? `<div class="mt-1 flex flex-wrap gap-1">${l.figures.slice(0, 4).map((f) => `<span class="px-1.5 py-0.5 rounded bg-orange-50 border border-orange-100 text-orange-800 text-[10px] font-semibold">${esc(f)}</span>`).join('')}</div>` : ''}
           ${l.period ? `<p class="mt-0.5 text-[10.5px] text-slate-400">주기: ${esc(l.period)}</p>` : ''}
-        </div>`).join(''), true);
+        </div>`;
+      const dutyLegal = legal.filter((l) => l.basis !== '참고');
+      const refLegal = legal.filter((l) => l.basis === '참고');
+      /* 의무 조문이 있는 경우에만 '근거 법령(의무)' 섹션을 띄운다 */
+      if (dutyLegal.length) {
+        html += section('⚖️ 근거 법령 (의무)', dutyLegal.length + '건', dutyLegal.map(legalRow).join(''), true);
+      }
+      if (refLegal.length) {
+        html += section('📖 참고 법령 (일반·정의 조항)', refLegal.length + '건', refLegal.map(legalRow).join(''), false);
+      }
     }
 
     if (kosha.length) {

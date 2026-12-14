@@ -341,7 +341,7 @@ python3 scripts/validate_briefing_v3.py --mode daily \
 ### 4) 🤖 HSE AI 어시스턴트 (`agent.js` + `api/hse-agent.js`)
 - 우측 하단 플로팅 버튼으로 어디서든 열고 닫는 대화형 창. 빠른 질문 칩 7개(법규·전문용어(BLEVE·HAZOP·분진폭발)·화학물질·사고사례) 제공.
 - `POST /api/hse-agent` `{ "question": "…" }` → 의도를 분류하고 `data/hseData.json`(브리핑·최근사고·Lessons), `data/lawsData.json` + `/api/law-search` 실시간 법령, `data/koshaGuides.json`, `data/chemData.json` + `/api/chem-search`를 조회·결합합니다. `data/processSafetyTerms.json`에 있는 용어를 물으면 **정의·발생 메커니즘·방지대책**을 먼저 제시하고, 사전에 연결된 국내 조문·해외 기준·현행 KOSHA GUIDE를 근거로 붙입니다.
-- 응답은 **① 핵심 답변 → ② 근거 법령(의무) / KOSHA GUIDE(권고) → ③ 원문 링크·해당 탭 바로가기** 구조입니다. 유료 API 키 없이 내장 엔진으로 동작하며, Vercel 환경변수에 `GEMINI_API_KEY` 또는 `OPENAI_API_KEY`가 있으면 핵심 답변 문장만 자연어로 다듬습니다.
+- 응답은 **① 핵심 답변 → ② 근거 법령(의무) / KOSHA GUIDE(권고) → ③ 원문 링크·해당 탭 바로가기** 구조입니다. 유료 API 키 없이 내장 엔진으로 동작하며, Vercel 환경변수에 `GEMINI_API_KEY` 또는 `OPENAI_API_KEY`가 있으면 핵심 답변 문장만 자연어로 다듬습니다. 근거 조문은 `basis`(`의무`/`참고`)로 구분해 내려가며, 화면에서는 `⚖️ 근거 법령 (의무)`와 `📖 참고 법령 (일반·정의 조항)` 두 섹션으로 나뉩니다. 특정 화학물질 질문에서는 그 물질이 **비대상인 법령**의 의무 조문을 근거에서 빼고, 배출허용기준·자가측정 같은 시설 일반 규정과 대기오염물질·VOC 목록 조항은 `참고`로 내리며, 물질이 실제로 해당하는 규제(위험물·MSDS·작업환경측정·특수건강진단)를 의무 근거로 세웁니다.
 
 ### 5) 📡 실시간 법규·뉴스·사고 (`api/live-news.js`)
 - `GET /api/live-news` → 오늘 기준 최근 14일 기사 중 아카이브에 없는 것만 `{ ok, fetchedAt, briefings[], accidents[], sources[] }`로 반환합니다.
