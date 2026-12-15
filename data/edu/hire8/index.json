@@ -28,9 +28,9 @@
    "goal": "내 작업에 걸린 조문을 하나 찾아, 오늘 무엇을 해야 하는지 한 문장으로 말할 수 있다.",
    "minutes": 50,
    "slides": 24,
-   "chars": 9383,
+   "chars": 9414,
    "narrationMin": 23.8,
-   "audioMin": 24.3,
+   "audioMin": 24.4,
    "audioMinM": 26.5
   },
   {
@@ -112,10 +112,10 @@
    "goal": "사고를 목격했을 때 멈추고·알리고·구조하고·기록하는 순서를 실행할 수 있다.",
    "minutes": 50,
    "slides": 17,
-   "chars": 4906,
+   "chars": 4934,
    "narrationMin": 0,
    "audioMin": 13.6,
-   "audioMinM": 15.2
+   "audioMinM": 15.3
   }
  ],
  "audio": {
