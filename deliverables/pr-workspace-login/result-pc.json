@@ -1,0 +1,96 @@
+{
+  "viewport": "pc",
+  "checks": [
+    {
+      "name": "[pc] ① 게스트 #workspace → 게이트",
+      "ok": true,
+      "detail": "{\"url\": \"http://127.0.0.1:41077/#workspace\", \"path\": \"/\", \"hash\": \"#workspace\", \"search\": \"\", \"view\": \"workspace\", \"wsHidden\": true, \"gateHidden\": false, \"boardVisible\": false, \"role\": null, \"badge\": \"로그인\", \"badgeTitle\": \"로그인 · 회원 등급\"}"
+    },
+    {
+      "name": "[pc] ① 이메일 로그인 → 작업공간 유지",
+      "ok": true,
+      "detail": "{\"url\": \"http://127.0.0.1:41077/#workspace\", \"path\": \"/\", \"hash\": \"#workspace\", \"search\": \"\", \"view\": \"workspace\", \"wsHidden\": false, \"gateHidden\": true, \"boardVisible\": false, \"role\": \"member\", \"badge\": \"스텁회원·정회원\", \"badgeTitle\": \"스텁회원 · 정회원\"}"
+    },
+    {
+      "name": "[pc] ① 헤더가 계정(스텁회원·정회원)으로 표시",
+      "ok": true,
+      "detail": "스텁회원·정회원"
+    },
+    {
+      "name": "[pc] ② 카카오 redirectTo 에 ?rtn=workspace 실림",
+      "ok": true,
+      "detail": "http://127.0.0.1:41077/?rtn=workspace"
+    },
+    {
+      "name": "[pc] ② 카카오 복귀 → 작업공간",
+      "ok": true,
+      "detail": "{\"url\": \"http://127.0.0.1:41077/index.html#workspace\", \"path\": \"/index.html\", \"hash\": \"#workspace\", \"search\": \"\", \"view\": \"workspace\", \"wsHidden\": false, \"gateHidden\": true, \"boardVisible\": false, \"role\": \"member\", \"badge\": \"스텁회원·정회원\", \"badgeTitle\": \"스텁회원 · 정회원\"}"
+    },
+    {
+      "name": "[pc] ④ 복귀 후 새로고침 → 작업공간 + 계정 표시",
+      "ok": true,
+      "detail": "{\"url\": \"http://127.0.0.1:41077/index.html#workspace\", \"path\": \"/index.html\", \"hash\": \"#workspace\", \"search\": \"\", \"view\": \"workspace\", \"wsHidden\": false, \"gateHidden\": true, \"boardVisible\": false, \"role\": \"member\", \"badge\": \"스텁회원·정회원\", \"badgeTitle\": \"스텁회원 · 정회원\"}"
+    },
+    {
+      "name": "[pc] ③ ?code=(PKCE) 복귀 → 작업공간",
+      "ok": true,
+      "detail": "{\"url\": \"http://127.0.0.1:41077/#workspace\", \"path\": \"/\", \"hash\": \"#workspace\", \"search\": \"\", \"view\": \"workspace\", \"wsHidden\": false, \"gateHidden\": true, \"boardVisible\": false, \"role\": \"member\", \"badge\": \"스텁회원·정회원\", \"badgeTitle\": \"스텁회원 · 정회원\"}"
+    },
+    {
+      "name": "[pc] ⑤ 매직링크 redirectTo 에 ?rtn=workspace 실림",
+      "ok": true,
+      "detail": "http://127.0.0.1:41077/?rtn=workspace"
+    },
+    {
+      "name": "[pc] ⑤ 저장소 없는 매직링크 복귀 → 작업공간(수정 전엔 포털 홈)",
+      "ok": true,
+      "detail": "{\"url\": \"http://127.0.0.1:41077/#workspace\", \"path\": \"/\", \"hash\": \"#workspace\", \"search\": \"\", \"view\": \"workspace\", \"wsHidden\": false, \"gateHidden\": true, \"boardVisible\": false, \"role\": \"member\", \"badge\": \"스텁회원·정회원\", \"badgeTitle\": \"스텁회원 · 정회원\"}"
+    },
+    {
+      "name": "[pc] ⑤-b ?rtn= 주소로 카카오 복귀 → 작업공간",
+      "ok": true,
+      "detail": "{\"url\": \"http://127.0.0.1:41077/#workspace\", \"path\": \"/\", \"hash\": \"#workspace\", \"search\": \"\", \"view\": \"workspace\", \"wsHidden\": false, \"gateHidden\": true, \"boardVisible\": false, \"role\": \"member\", \"badge\": \"스텁회원·정회원\", \"badgeTitle\": \"스텁회원 · 정회원\"}"
+    },
+    {
+      "name": "[pc] ⑥ 링크 만료 복귀 → 작업공간 안내 카드로 복귀",
+      "ok": true,
+      "detail": "{\"url\": \"http://127.0.0.1:41077/index.html#workspace\", \"path\": \"/index.html\", \"hash\": \"#workspace\", \"search\": \"\", \"view\": \"workspace\", \"wsHidden\": true, \"gateHidden\": false, \"boardVisible\": false, \"role\": null, \"badge\": \"로그인\", \"badgeTitle\": \"로그인 · 회원 등급\"}"
+    },
+    {
+      "name": "[pc] ⑦ 포털에서 로그인 → 포털 유지·게시판 튕김 없음",
+      "ok": true,
+      "detail": "{\"url\": \"http://127.0.0.1:41077/\", \"path\": \"/\", \"hash\": \"\", \"search\": \"\", \"view\": \"\", \"wsHidden\": true, \"gateHidden\": true, \"boardVisible\": false, \"role\": \"member\", \"badge\": \"스텁회원·정회원\", \"badgeTitle\": \"스텁회원 · 정회원\"}"
+    },
+    {
+      "name": "[pc] ⑦ 포털 홈의 redirectTo 는 기존과 동일(/?rtn 없음)",
+      "ok": true,
+      "detail": "http://127.0.0.1:41077/"
+    },
+    {
+      "name": "[pc] ⑨ 게스트 상태에서 작업공간 안내 카드",
+      "ok": true,
+      "detail": "{\"url\": \"http://127.0.0.1:41077/#workspace\", \"path\": \"/\", \"hash\": \"#workspace\", \"search\": \"\", \"view\": \"workspace\", \"wsHidden\": true, \"gateHidden\": false, \"boardVisible\": false, \"role\": null, \"badge\": \"로그인\", \"badgeTitle\": \"로그인 · 회원 등급\"}"
+    },
+    {
+      "name": "[pc] ⑨ 등급이 늦게 와도 작업공간이 열림(포털 이동 없음)",
+      "ok": true,
+      "detail": "{\"url\": \"http://127.0.0.1:41077/#workspace\", \"path\": \"/\", \"hash\": \"#workspace\", \"search\": \"\", \"view\": \"workspace\", \"wsHidden\": false, \"gateHidden\": true, \"boardVisible\": false, \"role\": \"member\", \"badge\": \"스텁회원·정회원\", \"badgeTitle\": \"스텁회원 · 정회원\"}"
+    },
+    {
+      "name": "[pc] ⑧ JS 오류 0건",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "[pc] ⑧ HTTP 4xx/5xx 0건",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "passed": 17,
+  "total": 17,
+  "redirect_to": {
+    "oauth": "http://127.0.0.1:41077/?rtn=workspace",
+    "magic": "http://127.0.0.1:41077/?rtn=workspace"
+  }
+}
