@@ -507,7 +507,7 @@ body.edu-land #viewPlayerA .edu-opt-chip{display:none!important}
 body.edu-land #viewPlayerA .edu-next{flex:none;width:38px;min-width:0;height:32px;padding:0;font-size:20px;line-height:1;border-radius:999px}
 body.edu-land #viewPlayerA #btnNextLabel,body.edu-land #viewPlayerA #nextReason{display:none!important}
 body.edu-land #viewPlayerA .rotate-hint{display:none!important}
-body.edu-land #viewPlayerA .edu-sheet{max-height:92%}
+body.edu-land #viewPlayerA .edu-sheet{max-height:92%;padding-left:var(--land-pad-l);padding-right:var(--land-pad-r)}
 body.edu-land-rotated #viewPlayerA .edu-player{transform:translate(var(--land-tx,100dvw),var(--land-ty,0px)) rotate(90deg) scale(var(--land-scale,1))}
 body.edu-land-rotated #viewPlayerA .edu-stage[data-w] .edu-p-top{padding-right:var(--land-pad-r);padding-left:var(--land-pad-l)}
 body.edu-land-rotated #viewPlayerA .edu-stage[data-w] .edu-dock{padding-right:var(--land-pad-r);padding-left:var(--land-pad-l)}
