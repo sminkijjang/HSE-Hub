@@ -11,21 +11,26 @@ const HB = (function () {
   const SUPABASE_URL = 'https://brvimcswnwizbmipukpe.supabase.co';
   const SUPABASE_KEY = 'sb_publishable_dt_CFcIjLcnSr5mnChZeRQ_lXGqrBHe';
 
+  /* 게시판 분류 — 표시 이름만 바꾼다. key(notice/qna/case/free)와 DB 값은 그대로다. */
   const CATS = {
-    notice: { key: 'notice', label: '📢 관리자 공지·칼럼', short: '공지', cls: 'bg-amber-100 text-amber-800 border-amber-200', dot: 'bg-amber-500' },
-    qna:    { key: 'qna',    label: '❓ 실무 Q&A',        short: 'Q&A',  cls: 'bg-emerald-100 text-emerald-800 border-emerald-200', dot: 'bg-emerald-500' },
-    case:   { key: 'case',   label: '📌 현장 사례',        short: '사례', cls: 'bg-sky-100 text-sky-800 border-sky-200', dot: 'bg-sky-500' },
-    free:   { key: 'free',   label: '💬 자유게시판',       short: '자유', cls: 'bg-slate-100 text-slate-700 border-slate-200', dot: 'bg-slate-400' }
+    notice: { key: 'notice', label: '공지·칼럼', short: '공지', cls: '' },
+    qna:    { key: 'qna',    label: '실무 Q&A',  short: 'Q&A',  cls: '' },
+    case:   { key: 'case',   label: '현장 사례',  short: '사례', cls: '' },
+    free:   { key: 'free',   label: '자유게시판', short: '자유', cls: '' }
   };
   const ORDER = ['notice', 'qna', 'case', 'free'];
 
-  /* 회원 등급 (Supabase public.member_profiles.role) */
+  /* 단색 SVG 아이콘 — 화면 장식용(문구에는 이모지를 쓰지 않는다) */
+  const ICON_EYE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.6"/></svg>';
+  const ICON_COMMENT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg>';
+
+  /* 회원 등급 (Supabase public.member_profiles.role) — 색은 무채색 한 가지 */
   const ROLES = {
-    super_admin: { label: '👑 최고관리자', cls: 'bg-amber-100 text-amber-900 border-amber-300' },
-    admin:       { label: '🛡️ 운영관리자', cls: 'bg-sky-100 text-sky-800 border-sky-200' },
-    member:      { label: '⭐ 정회원',     cls: 'bg-emerald-100 text-emerald-800 border-emerald-200' },
-    pending:     { label: '⏳ 승인대기',   cls: 'bg-slate-100 text-slate-600 border-slate-300' },
-    suspended:   { label: '🚫 이용정지',   cls: 'bg-rose-100 text-rose-700 border-rose-200' }
+    super_admin: { label: '최고관리자', cls: 'bg-slate-100 text-slate-700 border-slate-300' },
+    admin:       { label: '운영관리자', cls: 'bg-slate-100 text-slate-700 border-slate-300' },
+    member:      { label: '정회원',     cls: 'bg-slate-100 text-slate-700 border-slate-300' },
+    pending:     { label: '승인대기',   cls: 'bg-white text-slate-500 border-slate-300' },
+    suspended:   { label: '이용정지',   cls: 'bg-white text-slate-500 border-slate-300' }
   };
   const ROLE_TEXT = { super_admin: '최고관리자', admin: '운영관리자', member: '정회원', pending: '승인대기', suspended: '이용정지' };
 
@@ -64,8 +69,10 @@ const HB = (function () {
     const box = $('toastContainer');
     if (!box) return;
     const el = document.createElement('div');
-    const tone = type === 'warn' ? 'bg-amber-600' : type === 'error' ? 'bg-rose-600' : type === 'ok' ? 'bg-emerald-600' : 'bg-navy-900';
-    el.className = `${tone} text-white text-xs font-medium px-3.5 py-2.5 rounded-xl shadow-lg pointer-events-auto max-w-xs whitespace-pre-line`;
+    /* 틸 계열 한 가지 색만 — 성공은 틸, 나머지는 짙은 무채색 */
+    const bg = type === 'ok' ? '#0F766E' : type === 'error' ? '#1B3A34' : type === 'warn' ? '#2F4A44' : '#12211E';
+    el.className = 'text-white text-xs font-medium px-3.5 py-2.5 rounded-xl shadow-lg pointer-events-auto max-w-xs whitespace-pre-line';
+    el.style.background = bg;
     el.textContent = msg;
     box.appendChild(el);
     setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity .3s'; }, 3200);
@@ -188,7 +195,7 @@ const HB = (function () {
         const box = $('boardList');
         if (box && !state.bootWaiting) {
           state.bootWaiting = true;
-          box.innerHTML = '<div class="p-5 text-sm text-slate-500">게시판을 준비하는 중입니다…</div>';
+          box.innerHTML = '<div class="bd-error">게시판을 준비하는 중입니다…</div>';
         }
         window.HSELibs.load('supabase').then(function (ok) {
           state.bootWaiting = false;
@@ -397,22 +404,22 @@ const HB = (function () {
     if (!el) return;
     if (!state.session) { el.className = 'hidden'; el.innerHTML = ''; return; }
     if (roleLoading()) {
-      el.className = 'px-4 sm:px-5 py-2.5 border-b border-sky-200 bg-sky-50 text-[11.5px] text-sky-900 leading-relaxed';
-      el.innerHTML = '<span class="inline-flex items-center gap-1.5"><span class="inline-block w-3 h-3 rounded-full border-2 border-sky-200 border-t-sky-600 animate-spin"></span><b>회원 권한 확인 중…</b></span> 회원 등급을 확인하고 있습니다. 확인이 끝나면 글·댓글 작성 권한이 바로 적용됩니다.';
+      el.className = 'bd-notice bd-notice-info';
+      el.innerHTML = '<span class="bd-spin"></span><b>회원 권한 확인 중입니다.</b> 확인이 끝나면 글·댓글 작성 권한이 바로 적용됩니다.';
       return;
     }
     if (roleUnknown()) {
-      el.className = 'px-4 sm:px-5 py-2.5 border-b border-amber-200 bg-amber-50 text-[11.5px] text-amber-900 leading-relaxed';
-      el.innerHTML = '⚠️ <b>회원 권한을 확인하지 못했습니다.</b> 잠시 후 다시 시도해 주세요. '
-        + '<button type="button" onclick="HB.refreshRole()" class="underline font-semibold">권한 다시 확인</button>';
+      el.className = 'bd-notice bd-notice-warn';
+      el.innerHTML = '<b>회원 권한을 확인하지 못했습니다.</b> 잠시 후 다시 시도해 주세요. '
+        + '<button type="button" onclick="HB.refreshRole()">권한 다시 확인</button>';
       return;
     }
     if (state.role === 'pending') {
-      el.className = 'px-4 sm:px-5 py-2.5 border-b border-amber-200 bg-amber-50 text-[11.5px] text-amber-900 leading-relaxed';
-      el.innerHTML = '⏳ <b>가입 승인 대기 중입니다.</b> 최고 관리자가 승인하면 실무 Q&amp;A·현장 사례 글쓰기와 화학물질 이력 저장을 쓸 수 있습니다. 읽기는 지금도 가능합니다.';
+      el.className = 'bd-notice bd-notice-warn';
+      el.innerHTML = '<b>가입 승인 대기 중입니다.</b> 최고 관리자가 승인하면 실무 Q&amp;A·현장 사례 글쓰기와 화학물질 이력 저장을 쓸 수 있습니다. 읽기는 지금도 가능합니다.';
     } else if (state.role === 'suspended') {
-      el.className = 'px-4 sm:px-5 py-2.5 border-b border-rose-200 bg-rose-50 text-[11.5px] text-rose-800 leading-relaxed';
-      el.innerHTML = '🚫 <b>이용이 정지된 계정입니다.</b> 글·댓글 작성과 이력 저장이 제한됩니다.';
+      el.className = 'bd-notice bd-notice-warn';
+      el.innerHTML = '<b>이용이 정지된 계정입니다.</b> 글·댓글 작성과 이력 저장이 제한됩니다.';
     } else {
       el.className = 'hidden';
       el.innerHTML = '';
@@ -428,47 +435,50 @@ const HB = (function () {
       const name = displayName(u);
       const pic = userPic(u);
       el.innerHTML = `
-        <span class="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 max-w-[120px] sm:max-w-[190px] truncate" title="${esc(name)}">
+        <span class="bd-who" title="${esc(name)}">
           ${pic
-            ? `<img src="${esc(pic)}" alt="" class="w-4 h-4 rounded-full object-cover border border-slate-200" referrerpolicy="no-referrer">`
-            : '<span class="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0"></span>'}
-          ${esc(name)}
+            ? `<img class="bd-avatar" src="${esc(pic)}" alt="" referrerpolicy="no-referrer">`
+            : '<span class="bd-dot-live"></span>'}
+          <span>${esc(name)}</span>
         </span>
-        ${isKakaoUser(u) ? '<span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold text-[#3C1E1E] border border-[#e6d200]" style="background:#FEE500">카카오</span>' : ''}
+        ${isKakaoUser(u) ? '<span class="bd-chip bd-chip-line">카카오</span>' : ''}
         ${state.roleReady
           ? roleBadgeHtml(state.role)
-          : '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border bg-slate-100 text-slate-500 border-slate-200"><span class="inline-block w-2 h-2 rounded-full border border-slate-300 border-t-slate-500 animate-spin"></span>권한 확인 중</span>'}
-        <button onclick="HB.logout()" class="text-[11px] font-semibold text-slate-500 border border-slate-300 rounded-lg px-2.5 py-1.5 hover:border-rose-400 hover:text-rose-600 transition">로그아웃</button>`;
+          : '<span class="bd-chip bd-chip-line"><span class="bd-spin"></span>권한 확인 중</span>'}
+        <button type="button" onclick="HB.logout()" class="bd-btn bd-btn-quiet">로그아웃</button>`;
     } else {
       el.innerHTML = `
-        <span class="text-[11px] text-slate-400 hidden sm:inline mr-1">게스트로 읽는 중</span>
-        <button onclick="HB.kakaoLogin()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-[11.5px] font-bold text-[#3C1E1E] shadow-sm hover:brightness-95 active:scale-[.98] transition" style="background:#FEE500" title="카카오 계정으로 로그인">
-          💬 카카오로 로그인
-        </button>
-        <button onclick="HB.openAuth('login')" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-navy-900 hover:bg-navy-800 text-white text-xs font-semibold transition">
-          <svg viewBox="0 0 24 24" fill="none" class="w-3.5 h-3.5" aria-hidden="true"><path d="M12 12a4 4 0 100-8 4 4 0 000 8z" stroke="currentColor" stroke-width="1.9"/><path d="M4.5 20a7.5 7.5 0 0115 0" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
-          이메일 로그인
-        </button>`;
+        <span class="bd-guest">게스트로 읽는 중</span>
+        <button type="button" onclick="HB.kakaoLogin()" class="bd-btn" title="카카오 계정으로 로그인">카카오로 로그인</button>
+        <button type="button" onclick="HB.openAuth('login')" class="bd-btn bd-btn-line">이메일 로그인</button>`;
     }
   }
 
-  /* ---------------- category pills ---------------- */
-  function paintCats() {
+  /* ---------------- 분류 탭 (전체·공지·칼럼·Q&A·현장 사례·자유게시판) ---------------- */
+  function catCounts() {
+    const counts = { all: state.posts.length };
+    ORDER.forEach((k) => { counts[k] = 0; });
+    state.posts.forEach((p) => { if (counts[p.category] != null) counts[p.category] += 1; });
+    return counts;
+  }
+  let catSig = '';
+  function paintCats(force) {
     const box = $('boardCats');
     if (!box) return;
+    const counts = catCounts();
+    const sig = state.filter + '|' + ORDER.map((k) => counts[k]).join(',') + '|' + counts.all;
+    if (!force && sig === catSig) return;
+    catSig = sig;
     const items = [{ key: 'all', label: '전체' }].concat(ORDER.map((k) => ({ key: k, label: CATS[k].label })));
     box.innerHTML = items.map((it) => {
       const on = state.filter === it.key;
-      const cls = on
-        ? 'bg-navy-800 text-white shadow-sm'
-        : 'bg-white text-slate-600 border border-slate-200 hover:border-amber-400 hover:text-amber-700';
-      return `<button onclick="HB.setFilter('${it.key}')" class="px-3 py-1.5 rounded-full text-[11px] sm:text-xs font-semibold transition whitespace-nowrap ${cls}">${it.label}</button>`;
+      return `<button type="button" role="tab" aria-selected="${on ? 'true' : 'false'}" data-bd-tab="${it.key}" onclick="HB.setFilter('${it.key}')" class="bd-tab">${esc(it.label)}<span class="bd-tab-n">${counts[it.key] || 0}</span></button>`;
     }).join('');
   }
   function setFilter(k) {
     state.filter = k;
     state.page = 1;
-    paintCats();
+    paintCats(true);
     renderList();
   }
   function onSearch(v) {
@@ -492,16 +502,27 @@ const HB = (function () {
   }
 
   function skeleton() {
-    return `<div class="p-5 space-y-3">
-      <div class="h-3 bg-slate-100 rounded w-2/3 animate-pulse"></div>
-      <div class="h-3 bg-slate-100 rounded w-1/2 animate-pulse"></div>
-      <div class="h-3 bg-slate-100 rounded w-3/4 animate-pulse"></div>
-    </div>`;
+    return `<div class="bd-skel"><i style="width:62%"></i><i style="width:41%"></i><i style="width:76%"></i></div>`;
   }
   function renderListError(msg) {
     const box = $('boardList');
     if (!box) return;
-    box.innerHTML = `<div class="p-5 text-sm text-rose-700">${esc(msg)}</div>`;
+    box.innerHTML = `<div class="bd-error">${esc(msg)}</div>`;
+  }
+
+  /* 목록 미리보기 — 본문을 한 줄로 줄인다(특정 정보를 빼지 않고 공개 범위도 바꾸지 않는다) */
+  function excerpt(s, n) {
+    const t = String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
+    if (!t) return '';
+    const max = n || 140;
+    return t.length > max ? t.slice(0, max - 1) + '…' : t;
+  }
+  /* 실무 Q&A 답변 상태 — 목록 응답에 답변 여부 필드가 없어 댓글 수로만 표시한다(DB·조회 구조 변경 없음) */
+  function answerBadge(p) {
+    if (p.category !== 'qna') return '';
+    return p.comment_count > 0
+      ? '<span class="bd-badge bd-badge-done">답변 완료</span>'
+      : '<span class="bd-badge bd-badge-wait">답변 대기</span>';
   }
 
   function matches(p) {
@@ -518,7 +539,9 @@ const HB = (function () {
     return [5, 10, 20].includes(def) ? def : 10;
   }
   function paintPager(total, size, page) {
-    const html = (window.HU && HU.pagerHtml) ? HU.pagerHtml('board', total, size, page) : '';
+    const pages = Math.max(1, Math.ceil(total / size) || 1);
+    /* 한 페이지뿐이면 페이지 도구를 숨긴다(기능은 그대로 — 2페이지 이상일 때 나타난다) */
+    const html = pages > 1 && (window.HU && HU.pagerHtml) ? HU.pagerHtml('board', total, size, page) : '';
     const top = $('pager-board-top');
     const bottom = $('pager-board-bottom');
     if (top) top.innerHTML = html;
@@ -544,7 +567,11 @@ const HB = (function () {
     const list = state.posts.filter(matches);
     const total = list.length;
     const cnt = $('boardCount');
-    if (cnt) cnt.textContent = total + '건';
+    if (cnt) {
+      const label = state.filter === 'all' ? '전체' : ((CATS[state.filter] || {}).label || '전체');
+      cnt.textContent = label + ' ' + total + '건';
+    }
+    paintCats();
 
     const size = boardPageSize();
     const pages = Math.max(1, Math.ceil(total / size) || 1);
@@ -553,29 +580,30 @@ const HB = (function () {
     paintPager(total, size, page);
 
     if (!total) {
-      box.innerHTML = `<div class="px-5 py-12 text-center">
-        <p class="text-sm text-slate-500">${state.q ? '검색 결과가 없습니다.' : '아직 등록된 글이 없습니다.'}</p>
-        <button onclick="HB.openWrite()" class="mt-3 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-navy-900 hover:bg-navy-800 text-white text-xs font-semibold transition">첫 글 쓰기</button>
+      box.innerHTML = `<div class="bd-empty">
+        <p>${state.q ? '검색 결과가 없습니다.' : '아직 등록된 글이 없습니다.'}</p>
+        ${state.q ? '' : '<button type="button" onclick="HB.openWrite()" class="bd-btn">첫 글 쓰기</button>'}
       </div>`;
       return;
     }
 
     box.innerHTML = list.slice((page - 1) * size, page * size).map((p) => {
-      const c = CATS[p.category] || { label: p.category, cls: 'bg-slate-100 text-slate-600 border-slate-200' };
-      const pin = p.is_notice ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-orange-500/10 text-orange-600 border border-orange-500/30">고정</span>` : '';
-      return `<button onclick="HB.openPost('${p.id}')" class="w-full text-left px-4 sm:px-5 py-3.5 hover:bg-slate-50 transition ${p.is_notice ? 'bg-amber-50/40' : ''}">
-        <div class="flex items-start gap-2">
-          <span class="mt-0.5 shrink-0 px-2 py-0.5 rounded-md text-[10px] font-bold border ${c.cls}">${esc(c.label)}</span>
-          ${pin}
-          <div class="min-w-0 flex-1">
-            <p class="text-sm font-semibold text-navy-900 leading-snug truncate">${esc(p.title)}</p>
-            <p class="mt-1 text-[11px] text-slate-500 truncate">${esc(p.author_name)}${p.author_role ? ' · ' + esc(p.author_role) : ''} · ${ago(p.created_at)}</p>
-          </div>
-          <div class="shrink-0 text-right text-[11px] text-slate-400 leading-relaxed mono">
-            <p>조회 ${p.views}</p>
-            <p class="${p.comment_count > 0 ? 'text-emerald-600 font-semibold' : ''}">댓글 ${p.comment_count}</p>
-          </div>
-        </div>
+      const c = CATS[p.category] || { label: p.category };
+      const pin = p.is_notice ? '<span class="bd-badge bd-badge-pin">고정</span>' : '';
+      const ex = excerpt(p.content);
+      return `<button type="button" onclick="HB.openPost('${p.id}')" class="bd-row${p.is_notice ? ' is-pin' : ''}">
+        <span class="bd-row-head">
+          <span class="bd-cat">${esc(c.label)}</span>
+          ${pin}${answerBadge(p)}
+        </span>
+        <span class="bd-row-title">${esc(p.title)}</span>
+        ${ex ? `<span class="bd-row-ex">${esc(ex)}</span>` : ''}
+        <span class="bd-row-meta">
+          <span class="bd-row-author">${esc(p.author_name)}${p.author_role ? ' · ' + esc(p.author_role) : ''}</span>
+          <span>${esc(fmt(p.created_at).slice(0, 10))}</span>
+          <span class="bd-meta-item">${ICON_EYE}${p.views}</span>
+          <span class="bd-meta-item">${ICON_COMMENT}댓글 ${p.comment_count}</span>
+        </span>
       </button>`;
     }).join('');
   }
@@ -619,13 +647,26 @@ const HB = (function () {
   }
 
   function paintDetail(p) {
-    const c = CATS[p.category] || { label: p.category, cls: '' };
-    $('bdCat').textContent = c.label;
-    $('bdCat').className = 'px-2.5 py-0.5 rounded-full text-[11px] font-bold border ' + c.cls;
+    const c = CATS[p.category] || { label: p.category };
+    const catEl = $('bdCat');
+    if (catEl) { catEl.textContent = c.label; catEl.className = 'bd-cat'; }
+    const pinEl = $('bdPin');
+    if (pinEl) pinEl.classList.toggle('hidden', !p.is_notice);
+    const ansEl = $('bdAnswer');
+    if (ansEl) {
+      if (p.category === 'qna') {
+        const done = p.comment_count > 0;
+        ansEl.textContent = done ? '답변 완료' : '답변 대기';
+        ansEl.className = 'bd-badge ' + (done ? 'bd-badge-done' : 'bd-badge-wait');
+      } else {
+        ansEl.textContent = '';
+        ansEl.className = 'bd-badge hidden';
+      }
+    }
     $('bdTitle').textContent = p.title;
-    $('bdMeta').innerHTML = `<span class="font-semibold text-slate-600">${esc(p.author_name)}</span>`
-      + (p.author_role ? ` <span class="text-slate-400">· ${esc(p.author_role)}</span>` : '')
-      + ` <span class="text-slate-400">· ${esc(fmt(p.created_at))}</span>`;
+    $('bdMeta').innerHTML = `<b>${esc(p.author_name)}</b>`
+      + (p.author_role ? ` · ${esc(p.author_role)}` : '')
+      + ` · ${esc(fmt(p.created_at))}`;
     $('bdViews').textContent = '조회 ' + p.views;
     $('bdContent').innerHTML = nl2br(p.content);
 
@@ -633,8 +674,8 @@ const HB = (function () {
     const imgs = Array.isArray(p.image_urls) ? p.image_urls.filter(Boolean) : [];
     const imgBox = $('bdImages');
     if (imgBox) {
-      imgBox.innerHTML = imgs.map((u, i) => `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer" class="block rounded-lg overflow-hidden border border-slate-200 bg-slate-50">
-          <img src="${esc(u)}" alt="첨부 사진 ${i + 1}" loading="lazy" class="w-full h-32 object-cover hover:opacity-90 transition">
+      imgBox.innerHTML = imgs.map((u, i) => `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">
+          <img src="${esc(u)}" alt="첨부 사진 ${i + 1}" loading="lazy">
         </a>`).join('');
       imgBox.classList.toggle('hidden', !imgs.length);
     }
@@ -644,7 +685,7 @@ const HB = (function () {
     const edit = $('bdEdit');
     if (edit) {
       edit.classList.toggle('hidden', !canEdit);
-      edit.textContent = (p.is_mine || state.isAdmin) ? '✏️ 수정' : '✏️ 비밀번호로 수정';
+      edit.textContent = (p.is_mine || state.isAdmin) ? '수정' : '비밀번호로 수정';
     }
     const canDelete = p.is_mine || state.isAdmin || p.has_guest_password;
     const del = $('bdDelete');
@@ -662,16 +703,16 @@ const HB = (function () {
     const loading = roleLoading();
     if (state.session && !loading) {
       if (roleUnknown()) {
-        box.innerHTML = `<div class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-[11.5px] text-amber-900 leading-relaxed">
-          ⚠️ <b>회원 권한을 확인하지 못했습니다.</b> 잠시 후 다시 시도해 주세요.
-          <button type="button" onclick="HB.refreshRole()" class="ml-1 underline font-semibold">권한 다시 확인</button></div>`;
+        box.innerHTML = `<div class="bd-hintbox" data-tone="info">
+          <b>회원 권한을 확인하지 못했습니다.</b> 잠시 후 다시 시도해 주세요.
+          <button type="button" onclick="HB.refreshRole()">권한 다시 확인</button></div>`;
         return;
       }
       if (!canWrite()) {
-        box.innerHTML = `<div class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-[11.5px] text-amber-900 leading-relaxed">
+        box.innerHTML = `<div class="bd-hintbox" data-tone="info">
           ${state.role === 'suspended'
-            ? '🚫 이용이 정지된 계정이라 댓글을 쓸 수 없습니다.'
-            : '⏳ 가입 승인 대기 중이라 댓글을 쓸 수 없습니다. 승인 후 바로 작성할 수 있습니다.'}</div>`;
+            ? '<b>이용이 정지된 계정입니다.</b> 댓글을 쓸 수 없습니다.'
+            : '<b>가입 승인 대기 중입니다.</b> 승인 후 바로 댓글을 쓸 수 있습니다.'}</div>`;
         return;
       }
     }
@@ -679,47 +720,44 @@ const HB = (function () {
       /* 역할 확인 중에도 입력은 미리 해 둘 수 있게 두고, 등록 버튼만 잠근다.
          확인이 끝나면 다시 그려지면서 입력한 값은 그대로 살아난다. */
       const status = loading
-        ? `<p id="bcRoleStatus" class="mt-2 flex items-center gap-1.5 text-[11px] font-semibold text-slate-500"><span class="inline-block w-3 h-3 rounded-full border-2 border-slate-300 border-t-emerald-600 animate-spin"></span>회원 권한 확인 중… 확인이 끝나면 바로 등록할 수 있습니다.</p>`
+        ? `<p id="bcRoleStatus" class="bd-help" style="margin-top:8px"><span class="bd-spin"></span>회원 권한 확인 중입니다. 확인이 끝나면 바로 등록할 수 있습니다.</p>`
         : '';
-      const btnCls = loading
-        ? 'px-3.5 py-2 rounded-lg bg-slate-300 text-slate-500 text-xs font-semibold cursor-not-allowed'
-        : 'px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition';
       box.innerHTML = `
-        <div class="rounded-xl border border-slate-200 bg-slate-50 p-3">
-          <div class="flex items-start justify-between gap-2 mb-2">
-            <p class="text-[11px] font-semibold text-slate-600">댓글 남기기${state.isAdmin ? ' · 관리자' : ''}</p>
-            <div class="shrink-0 text-right">
-              <input id="bcName" value="${esc(defaultNick())}" placeholder="닉네임 (실명 대신 별명)" class="w-28 text-[11px] px-2 py-1 rounded-md border border-slate-300 bg-white" />
-              <p id="bcNameNote" class="mt-0.5 text-[9.5px] leading-tight text-slate-500">게시판에 공개됩니다 · 실명 대신 별명을 권장합니다</p>
+        <div class="bd-form">
+          <div class="bd-form-head">
+            <p class="bd-form-t">댓글 남기기${state.isAdmin ? ' · 관리자' : ''}</p>
+            <div class="bd-form-side">
+              <input id="bcName" value="${esc(defaultNick())}" placeholder="닉네임 (실명 대신 별명)" class="bd-input bd-input-name" />
+              <p id="bcNameNote" class="bd-help">게시판에 공개됩니다 · 실명 대신 별명을 권장합니다</p>
             </div>
           </div>
-          <textarea id="bcContent" rows="2" placeholder="현장 경험이나 답변을 남겨 주세요." class="w-full text-sm px-3 py-2 rounded-lg border border-slate-300 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"></textarea>
+          <textarea id="bcContent" rows="2" placeholder="현장 경험이나 답변을 남겨 주세요." class="bd-input"></textarea>
           ${status}
-          <div class="mt-2 flex justify-end">
-            <button id="bcSubmit" onclick="HB.submitComment()"${loading ? ' disabled aria-disabled="true"' : ''} class="${btnCls}">댓글 등록</button>
+          <div class="bd-form-foot">
+            <button type="button" id="bcSubmit" onclick="HB.submitComment()"${loading ? ' disabled aria-disabled="true"' : ''} class="bd-btn-submit">댓글 등록</button>
           </div>
         </div>`;
     } else if (freeGuest) {
       box.innerHTML = `
-        <div class="rounded-xl border border-slate-200 bg-slate-50 p-3">
-          <p class="text-[11px] font-semibold text-slate-600 mb-2">게스트 댓글 (닉네임 + 비밀번호)</p>
-          <div class="grid grid-cols-2 gap-2 mb-2">
-            <input id="bcName" value="${esc(defaultNick())}" placeholder="닉네임 (실명 대신 별명)" class="text-xs px-2.5 py-2 rounded-lg border border-slate-300 bg-white" />
-            <input id="bcPass" type="text" style="-webkit-text-security:disc" class="hse-secret-mask text-xs px-2.5 py-2 rounded-lg border border-slate-300 bg-white" inputmode="numeric" autocomplete="off" name="hse-comment-pin" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other" placeholder="비밀번호 4자리 이상" />
+        <div class="bd-form">
+          <p class="bd-form-t">게스트 댓글 (닉네임 + 비밀번호)</p>
+          <div class="bd-grid2">
+            <input id="bcName" value="${esc(defaultNick())}" placeholder="닉네임 (실명 대신 별명)" class="bd-input" />
+            <input id="bcPass" type="text" style="-webkit-text-security:disc" class="hse-secret-mask bd-input" inputmode="numeric" autocomplete="off" name="hse-comment-pin" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other" placeholder="비밀번호 4자리 이상" />
           </div>
-          <p id="bcNameNote" class="mb-2 text-[10px] leading-tight text-slate-500">게시판에 공개됩니다 · 실명 대신 별명을 권장합니다</p>
-          <textarea id="bcContent" rows="2" placeholder="댓글 내용" class="w-full text-sm px-3 py-2 rounded-lg border border-slate-300 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"></textarea>
-          <div class="mt-2 flex justify-end">
-            <button id="bcSubmit" onclick="HB.submitComment()" class="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition">댓글 등록</button>
+          <p id="bcNameNote" class="bd-help">게시판에 공개됩니다 · 실명 대신 별명을 권장합니다</p>
+          <textarea id="bcContent" rows="2" placeholder="댓글 내용" class="bd-input" style="margin-top:8px"></textarea>
+          <div class="bd-form-foot">
+            <button type="button" id="bcSubmit" onclick="HB.submitComment()" class="bd-btn-submit">댓글 등록</button>
           </div>
         </div>`;
     } else {
       box.innerHTML = `
-        <div class="rounded-xl border border-slate-200 bg-slate-50 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <p class="text-[11px] text-slate-500">이 글의 댓글은 로그인 후 작성할 수 있습니다.</p>
-          <div class="flex shrink-0 gap-1.5">
-            <button onclick="HB.kakaoLogin()" class="px-3 py-1.5 rounded-lg text-[11px] font-bold text-[#3C1E1E] hover:brightness-95 transition" style="background:#FEE500">💬 카카오로 로그인</button>
-            <button onclick="HB.openAuth('login')" class="px-3 py-1.5 rounded-lg bg-navy-900 hover:bg-navy-800 text-white text-[11px] font-semibold transition">이메일 로그인</button>
+        <div class="bd-form bd-loginrow">
+          <p class="bd-form-t">이 글의 댓글은 로그인 후 작성할 수 있습니다.</p>
+          <div class="bd-form-actions">
+            <button type="button" onclick="HB.kakaoLogin()" class="bd-btn bd-btn-sm">카카오로 로그인</button>
+            <button type="button" onclick="HB.openAuth('login')" class="bd-btn bd-btn-line bd-btn-sm">이메일 로그인</button>
           </div>
         </div>`;
     }
@@ -730,22 +768,18 @@ const HB = (function () {
     if (!box) return;
     const n = $('bdCommentCount');
     if (n) n.textContent = state.comments.length;
-    if (loading) { box.innerHTML = `<p class="text-[11px] text-slate-400 py-2">댓글을 불러오는 중…</p>`; return; }
-    if (!state.comments.length) { box.innerHTML = `<p class="text-[11px] text-slate-400 py-2">첫 댓글을 남겨 주세요.</p>`; return; }
+    if (loading) { box.innerHTML = `<p class="bd-c-empty">댓글을 불러오는 중…</p>`; return; }
+    if (!state.comments.length) { box.innerHTML = `<p class="bd-c-empty">첫 댓글을 남겨 주세요.</p>`; return; }
     box.innerHTML = state.comments.map((c) => {
       const canDel = c.is_mine || state.isAdmin || (state.current && state.current.category === 'free' && !state.session);
-      return `<div class="py-2.5 border-b border-slate-100 last:border-0">
-        <div class="flex items-start justify-between gap-2">
-          <div class="min-w-0">
-            <p class="text-[11px] text-slate-500">
-              <span class="font-semibold text-slate-700">${esc(c.author_name)}</span>
-              ${c.is_admin ? '<span class="ml-1 px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-100 text-amber-800 border border-amber-200">관리자</span>' : ''}
-              <span class="text-slate-400">· ${esc(ago(c.created_at))}</span>
-            </p>
-            <p class="mt-1 text-[13px] text-slate-700 leading-relaxed whitespace-pre-line">${esc(c.content)}</p>
-          </div>
-          ${canDel ? `<button onclick="HB.deleteComment('${c.id}')" class="shrink-0 text-[10px] text-slate-400 hover:text-rose-600 transition">${c.is_mine || state.isAdmin ? '삭제' : '비번삭제'}</button>` : ''}
+      return `<div class="bd-c">
+        <div class="bd-c-head">
+          <span class="bd-c-name">${esc(c.author_name)}</span>
+          ${c.is_admin ? '<span class="bd-badge bd-badge-done">관리자</span>' : ''}
+          <span class="bd-c-time">${esc(ago(c.created_at))}</span>
+          ${canDel ? `<button type="button" onclick="HB.deleteComment('${c.id}')" class="bd-c-del">${c.is_mine || state.isAdmin ? '삭제' : '비번삭제'}</button>` : ''}
         </div>
+        <p class="bd-c-body">${esc(c.content)}</p>
       </div>`;
     }).join('');
   }
@@ -908,8 +942,7 @@ const HB = (function () {
       nameEl.value = post ? (post.author_name || '') : defaultNick();
       nameEl.readOnly = !!post;
       nameEl.setAttribute('aria-readonly', post ? 'true' : 'false');
-      nameEl.classList.toggle('bg-slate-100', !!post);
-      nameEl.classList.toggle('text-slate-500', !!post);
+      nameEl.classList.toggle('is-locked', !!post);
       nameEl.title = post ? '작성자 닉네임은 수정할 수 없습니다.' : '';
     }
     const lockEl = $('wNameLock');
@@ -983,25 +1016,24 @@ const HB = (function () {
     const hint = $('wHint');
     const needLogin = (cat === 'qna' || cat === 'case') && !logged;
     const showHint = needLogin || blocked || loading || unknown;
-    hint.className = 'mt-3 rounded-lg px-3 py-2.5 text-[11px] leading-relaxed '
-      + (loading ? 'bg-sky-50 border border-sky-200 text-sky-900' : 'bg-amber-50 border border-amber-200 text-amber-900')
-      + (showHint ? '' : ' hidden');
+    hint.className = 'bd-hintbox' + (showHint ? '' : ' hidden');
+    hint.setAttribute('data-tone', loading || needLogin ? 'info' : 'plain');
     if (loading) {
-      hint.innerHTML = '<p class="font-semibold mb-1 flex items-center gap-1.5"><span class="inline-block w-3 h-3 rounded-full border-2 border-sky-200 border-t-sky-600 animate-spin"></span>회원 권한 확인 중…</p>'
-        + '<p class="text-[11px]">회원 등급을 확인하고 있습니다. 확인이 끝나면 이 화면에서 바로 등록할 수 있습니다. 입력한 내용은 그대로 남습니다.</p>';
+      hint.innerHTML = '<p><b>회원 권한 확인 중입니다.</b></p>'
+        + '<p>회원 등급을 확인하고 있습니다. 확인이 끝나면 이 화면에서 바로 등록할 수 있습니다. 입력한 내용은 그대로 남습니다.</p>';
     } else if (unknown) {
-      hint.innerHTML = '<p class="font-semibold mb-1">⚠️ 회원 권한을 확인하지 못했습니다.</p>'
-        + '<p class="text-[11px]">잠시 후 다시 시도해 주세요. <button type="button" onclick="HB.refreshRole()" class="underline font-semibold">권한 다시 확인</button></p>';
+      hint.innerHTML = '<p><b>회원 권한을 확인하지 못했습니다.</b></p>'
+        + '<p>잠시 후 다시 시도해 주세요. <button type="button" onclick="HB.refreshRole()">권한 다시 확인</button></p>';
     } else if (blocked) {
       hint.innerHTML = state.role === 'suspended'
-        ? '<p class="font-semibold mb-1">🚫 이용이 정지된 계정입니다.</p><p class="text-[11px]">글·댓글 작성이 제한됩니다. 문의는 사이트 운영자에게 남겨 주세요.</p>'
-        : '<p class="font-semibold mb-1">⏳ 가입 승인 대기 중입니다.</p><p class="text-[11px]">최고 관리자가 승인하면 글을 쓸 수 있습니다. 승인되면 이 화면에서 바로 작성할 수 있습니다.</p>';
+        ? '<p><b>이용이 정지된 계정입니다.</b></p><p>글·댓글 작성이 제한됩니다. 문의는 사이트 운영자에게 남겨 주세요.</p>'
+        : '<p><b>가입 승인 대기 중입니다.</b></p><p>최고 관리자가 승인하면 글을 쓸 수 있습니다. 승인되면 이 화면에서 바로 작성할 수 있습니다.</p>';
     } else if (needLogin) {
-      hint.innerHTML = `<p class="font-semibold mb-1">이 카테고리는 로그인이 필요합니다.</p>
-        <p class="text-[11px]">Q&amp;A·현장 사례는 실명에 가까운 소통을 위해 로그인 후 작성합니다. 카카오 계정으로 1초면 됩니다.</p>
-        <div class="mt-2 flex flex-wrap gap-1.5">
-          <button type="button" onclick="HB.closeWrite(); HB.kakaoLogin()" class="px-3 py-1.5 rounded-lg text-[11px] font-bold text-[#3C1E1E] hover:brightness-95 transition" style="background:#FEE500">💬 카카오로 로그인</button>
-          <button type="button" onclick="HB.closeWrite(); HB.openAuth('login')" class="px-3 py-1.5 rounded-lg bg-navy-900 hover:bg-navy-800 text-white text-[11px] font-semibold">이메일 로그인 / 회원가입</button>
+      hint.innerHTML = `<p><b>이 카테고리는 로그인이 필요합니다.</b></p>
+        <p>실무 Q&amp;A·현장 사례는 로그인 후 작성합니다. 카카오 계정으로 바로 로그인할 수 있습니다.</p>
+        <div class="bd-hint-actions">
+          <button type="button" onclick="HB.closeWrite(); HB.kakaoLogin()" class="bd-btn bd-btn-sm">카카오로 로그인</button>
+          <button type="button" onclick="HB.closeWrite(); HB.openAuth('login')" class="bd-btn bd-btn-line bd-btn-sm">이메일 로그인 / 회원가입</button>
         </div>`;
     } else {
       hint.innerHTML = '';
@@ -1009,16 +1041,14 @@ const HB = (function () {
 
     const submit = $('wSubmit');
     submit.disabled = needLogin || blocked || loading || unknown;
-    submit.className = submit.disabled
-      ? 'px-4 py-2 rounded-xl bg-slate-300 text-slate-500 text-sm font-semibold cursor-not-allowed'
-      : 'px-4 py-2 rounded-xl bg-navy-900 hover:bg-navy-800 text-white text-sm font-semibold transition';
+    submit.className = 'bd-btn-primary';
 
     // 안내 문구
     const note = $('wNote');
     if (cat === 'notice') {
       note.textContent = state.isAdmin
         ? '관리자 계정으로 로그인되어 있습니다. 공지·칼럼이 목록 상단에 고정됩니다.'
-        : '관리자 공지·칼럼은 관리자 코드가 필요합니다.';
+        : '공지·칼럼은 운영진만 작성합니다. 관리자 코드가 필요합니다.';
     } else if (cat === 'free') {
       note.textContent = logged
         ? '로그인 상태로 작성합니다. 본인 계정으로 삭제할 수 있습니다.'
@@ -1040,29 +1070,27 @@ const HB = (function () {
     const pickBtn = $('wPickBtn');
     if (pickBtn) {
       pickBtn.disabled = !canPhoto;
-      pickBtn.className = canPhoto
-        ? 'mt-1.5 inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white border border-slate-300 hover:border-amber-400 hover:text-amber-700 text-[11.5px] font-semibold text-slate-600 transition'
-        : 'mt-1.5 inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-100 border border-slate-200 text-[11.5px] font-semibold text-slate-400 cursor-not-allowed';
+      pickBtn.className = 'bd-pick';
     }
     const photoHint = $('wImageHint');
     if (photoHint) {
       photoHint.classList.toggle('hidden', canPhoto);
       if (!canPhoto) {
         if (loading) {
-          photoHint.innerHTML = '📷 사진 첨부는 <b>회원 권한 확인</b>이 끝나면 사용할 수 있습니다.';
+          photoHint.innerHTML = '사진 첨부는 <b>회원 권한 확인</b>이 끝나면 사용할 수 있습니다.';
         } else if (unknown) {
-          photoHint.innerHTML = '📷 회원 권한을 확인하지 못해 사진을 첨부할 수 없습니다. '
-            + '<button type="button" onclick="HB.refreshRole()" class="underline font-semibold text-amber-800">권한 다시 확인</button> 후 첨부해 주세요.';
+          photoHint.innerHTML = '회원 권한을 확인하지 못해 사진을 첨부할 수 없습니다. '
+            + '<button type="button" onclick="HB.refreshRole()">권한 다시 확인</button> 후 첨부해 주세요.';
         } else if (state.role === 'pending') {
-          photoHint.innerHTML = '📷 사진 첨부는 <b>가입 승인 대기</b> 중에는 사용할 수 없습니다. 최고 관리자가 승인하면 이 화면에서 바로 첨부할 수 있습니다.';
+          photoHint.innerHTML = '사진 첨부는 <b>가입 승인 대기</b> 중에는 사용할 수 없습니다. 최고 관리자가 승인하면 이 화면에서 바로 첨부할 수 있습니다.';
         } else if (state.role === 'suspended') {
-          photoHint.innerHTML = '📷 <b>이용이 정지된 계정</b>은 사진을 첨부할 수 없습니다. 문의는 사이트 운영자에게 남겨 주세요.';
+          photoHint.innerHTML = '<b>이용이 정지된 계정</b>은 사진을 첨부할 수 없습니다. 문의는 사이트 운영자에게 남겨 주세요.';
         } else if (logged) {
-          photoHint.innerHTML = '📷 사진 첨부는 <b>글쓰기 권한이 있는 회원</b>만 사용할 수 있습니다.';
+          photoHint.innerHTML = '사진 첨부는 <b>글쓰기 권한이 있는 회원</b>만 사용할 수 있습니다.';
         } else {
-          photoHint.innerHTML = '📷 사진 첨부는 <b>로그인 후</b> 사용할 수 있습니다. 글은 로그인 없이도 쓸 수 있습니다. '
-            + '<button type="button" onclick="HB.closeWrite(); HB.openAuth(\'login\')" class="underline font-semibold text-amber-800">이메일 로그인</button> · '
-            + '<button type="button" onclick="HB.closeWrite(); HB.kakaoLogin()" class="underline font-semibold text-amber-800">카카오 로그인</button>';
+          photoHint.innerHTML = '사진 첨부는 <b>로그인 후</b> 사용할 수 있습니다. '
+            + '<button type="button" onclick="HB.closeWrite(); HB.openAuth(\'login\')">이메일 로그인</button> · '
+            + '<button type="button" onclick="HB.closeWrite(); HB.kakaoLogin()">카카오 로그인</button>';
         }
       } else {
         photoHint.innerHTML = '';
@@ -1147,9 +1175,9 @@ const HB = (function () {
   function renderImagePreview() {
     const box = $('wImagePreview');
     if (!box) return;
-    box.innerHTML = state.images.map((im, i) => `<div class="relative rounded-lg overflow-hidden border border-slate-200 bg-slate-50">
-        <img src="${esc(im.url)}" alt="첨부 사진 ${i + 1}" class="w-full h-24 object-cover">
-        <button type="button" onclick="HB.removeImage(${i})" class="absolute top-1 right-1 w-6 h-6 rounded-full bg-black/60 hover:bg-rose-600 text-white text-xs font-bold leading-none" aria-label="사진 삭제">×</button>
+    box.innerHTML = state.images.map((im, i) => `<div>
+        <img src="${esc(im.url)}" alt="첨부 사진 ${i + 1}">
+        <button type="button" onclick="HB.removeImage(${i})" aria-label="사진 삭제">×</button>
       </div>`).join('');
     const status = $('wImageStatus');
     if (status && !/업로드 중/.test(status.textContent || '')) {
