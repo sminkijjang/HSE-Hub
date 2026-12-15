@@ -169,7 +169,9 @@
     t.checked = on;
     t.setAttribute('aria-checked', on ? 'true' : 'false');
     var note = $('cqPrefState');
-    if (note) note.textContent = on ? '켜짐 — 상단에 「자격시험」 탭이 있습니다' : '꺼짐 — 탭과 시험장이 숨겨져 있습니다';
+    if (note) note.textContent = (window.HSECS && window.HSECS.certBlocked)
+      ? '준비 중 — 개편이 끝나면 켤 수 있습니다'
+      : (on ? '켜짐 — 상단에 「자격시험」 탭이 있습니다' : '꺼짐 — 탭과 시험장이 숨겨져 있습니다');
   }
   function setEnabled(on) {
     var v = prefAll();

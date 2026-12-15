@@ -13,7 +13,9 @@
        1) edu.html · risk.html : 페이지 콘텐츠 대신 「준비 중」 안내
           (공통 헤더·푸터는 그대로 두고 포털 홈·AI JSA·법령 검색으로 돌아가는 길을 둔다)
        2) 모든 페이지의 교육·위험성평가 링크 : 「준비 중」 배지 + 눌리지 않게
-       3) index.html 내 작업실의 「내 강의실」·「교육·수료증」 탭 : 개편 안내
+       3) index.html 내 작업실의 「내 강의실」·「교육·학습 기록」 탭 : 개편 안내
+       4) 자격시험(산업안전지도사) 탭·바로가기·맞춤 기능 스위치 : 「준비 중」 배지와
+          안내 카드(탭은 눌러서 안내를 볼 수 있게 두고, 스위치는 새로 켜지 못하게 잠근다)
 
    ■ 페이지 모듈은 스스로 멈춘다
        js/edu.js · js/risk.js 의 boot() 첫 줄이 window.HSECS.blocked 를 보고 return 한다.
@@ -41,7 +43,8 @@
     official: official,
     host: host,
     kind: kind,
-    blocked: official && !!kind
+    blocked: official && !!kind,
+    certBlocked: official          /* 자격시험 탭·시험장도 공식 도메인에서는 준비 중 */
   };
 
   if (!official) return;   /* Vercel·로컬·그 밖의 호스트: 아무것도 하지 않는다 */
@@ -59,6 +62,8 @@
     '  font-size:9.5px;font-weight:800;line-height:1.65;letter-spacing:-.01em;white-space:nowrap;flex:none;',
     '  color:#92400E;background:#FEF3C7;border:1px solid #FCD34D}',
     '.uh-dlist .cs-pill,.hb-footer-nav .cs-pill,.uh-panel .cs-pill{font-size:9px;margin-left:5px;padding:0 5px}',
+    /* 작업실 탭·바로가기 안의 배지는 조금 작게 */
+    '.uh-ws-tabs .cs-pill,.ws-quick-a .cs-pill{font-size:9px;margin-left:5px;padding:0 5px}',
     /* CTA 줄(첫 화면 교육 패널 등)은 원래 오른쪽 화살표가 있던 자리에 배지를 둔다 */
     '.mx-path-row .cs-pill{margin-left:auto}',
     '.cs-hid{display:none !important}',
@@ -334,7 +339,7 @@
   }
 
   /* ============================================================
-     3) 내 작업실 — 「내 강의실」·「교육·수료증」 탭 안내
+     3) 내 작업실 — 「내 강의실」·「교육·학습 기록」 탭 안내
      ============================================================ */
   function noteBlock(title, body) {
     return '<div class="cs-note">'
@@ -361,8 +366,8 @@
   function gateWorkspace() {
     gatePanel('wsPanelClass', '안전보건교육 개편 준비 중',
       '지금 듣던 강의 기록은 이 브라우저에 그대로 남아 있습니다. 개편된 과정이 열리면 「내 강의실」에서 이어 들을 수 있습니다.');
-    gatePanel('wsPanelEdu', '교육·수료증 개편 준비 중',
-      '이수 기록과 발급한 수료증은 지워지지 않습니다. 새 교육 과정이 열리면 이 탭에서 진도·수료증을 다시 확인할 수 있습니다.');
+    gatePanel('wsPanelEdu', '교육·학습 기록 개편 준비 중',
+      '기존 학습 진도와 이수 기록은 지워지지 않습니다. 새 교육 과정이 열리면 이 탭에서 다시 확인할 수 있습니다.');
 
     /* 첫 화면 「현재 강의실」 요약 — 목록 대신 한 줄 안내 */
     var home = $('wsHomeClass');
@@ -378,12 +383,60 @@
   }
 
   /* ============================================================
+     4) 자격시험 — 「준비 중」 (탭 · 첫 화면 바로가기 · 맞춤 기능 스위치)
+     ------------------------------------------------------------
+     공식 도메인에서만 막는다.
+       · 탭·바로가기는 링크를 죽이지 않고 배지만 달아, 누르면 안내 카드를 보게 한다
+       · 맞춤 기능 스위치는 새로 켜지 못하게 잠근다(이미 켠 사람의 기록은 그대로)
+       · 시험장 모듈(js/cert-quiz.js)은 window.HSECS.certBlocked 를 보고 그리지 않는다
+     *.vercel.app·Preview·로컬에서는 이 함수가 흔들리지 않는다(official 이면 여기까지 온다).
+     ============================================================ */
+  function addPill(node) {
+    if (!node || node.querySelector('.cs-pill')) return;
+    node.appendChild(el('span', 'cs-pill', '준비 중'));
+  }
+
+  function gateCert() {
+    gatePanel('wsPanelCert', '자격시험 준비 중',
+      '산업안전지도사(화공안전) 모의고사를 새 기준으로 다시 만들고 있습니다. 개편이 끝나면 이 탭에서 그대로 열리고, '
+      + '지금까지 폴 기록과 오답 노트는 지워지지 않습니다.');
+
+    /* 탭과 첫 화면 바로가기 — 누르면 위 안내 카드가 열린다 */
+    qa('[data-ws-tab="cert"]').forEach(function (b) {
+      addPill(b);
+      if (!b.getAttribute('title')) b.setAttribute('title', '준비 중 — 개편이 끝나면 열립니다');
+    });
+
+    /* 맞춤 기능 스위치 — 새로 켜지 못하게 잠근다 */
+    var sw = qa('#wsFeatureCard .cq-switch')[0];
+    if (sw) {
+      sw.classList.add('cs-off');
+      sw.setAttribute('aria-disabled', 'true');
+      sw.setAttribute('title', '준비 중 — 개편이 끝나면 켤 수 있습니다');
+    }
+    var label = $('cqPrefLabel');
+    if (label) {
+      addPill(label.querySelector('b'));
+      var small = label.querySelector('small');
+      if (small) {
+        small.textContent = '산업안전지도사(화공안전) 모의고사를 새 기준으로 다시 만들고 있습니다. '
+          + '개편이 끝나면 이 스위치로 탭을 켜서 그대로 풀 수 있고, 지금까지 폴 기록과 오답 노트는 지워지지 않습니다.';
+      }
+    }
+    var t = $('cqPrefToggle');
+    if (t) { t.disabled = true; t.setAttribute('aria-disabled', 'true'); }
+    var state = $('cqPrefState');
+    if (state) state.textContent = '준비 중 — 개편이 끝나면 켤 수 있습니다';
+  }
+
+  /* ============================================================
      실행
      ============================================================ */
   function run() {
     if (window.HSECS.blocked) renderNotice(window.HSECS.kind);
     decorateLinks();
     gateWorkspace();
+    gateCert();
     /* 목록을 그리는 모듈(js/workspace.js 등)이 뒤늦게 넣는 링크도 한 번 더 잡는다 */
     setTimeout(decorateLinks, 300);
     setTimeout(decorateLinks, 1200);
