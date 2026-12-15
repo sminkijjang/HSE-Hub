@@ -374,7 +374,7 @@ function gateReason(){
 function updateGate(){
   var chip=$("pa-pTimer"), ok=gateOk();
   if(chip){
-    chip.textContent = !state.strict ? "미리보기 모드" : ok ? "✓ 통과 가능" : "⏱ "+gateReason();
+    chip.textContent = !state.strict ? "해설 들으면 완료" : ok ? "✓ 통과 가능" : "⏱ "+gateReason();
     chip.className="gate"+(ok&&state.strict?" ok":"");
   }
   var next=$("pa-btnNextSlide");
@@ -958,7 +958,7 @@ $("pa-btnClose").onclick=function(){ API.close(); };
   });
 })();
 /* ---------- 시트 ---------- */
-function openSheet(html){ $("pa-sheetContent").innerHTML=html; $("pa-sheetWrap").classList.add("open"); }
+function openSheet(html){ hideRotateHint(); $("pa-sheetContent").innerHTML=html; $("pa-sheetWrap").classList.add("open"); }
 function closeSheet(){ $("pa-sheetWrap").classList.remove("open"); $("pa-pCapScript").setAttribute("aria-pressed","false"); }
 $("pa-sheetDim").onclick=closeSheet;
 function optChipText(){
@@ -969,7 +969,9 @@ function openOptions(){
   openSheet('<h3>재생 옵션</h3><p class="sub">자주 바꾸지 않는 설정은 여기에 접어 두고, 현재 상태만 아래 칩에 요약합니다.</p>'
   +'<div class="edu-opt-row"><div class="tx"><b>배속</b><span>해설 재생 속도</span></div><button class="edu-cycle" id="pa-optRate">'+state.rate+"x</button></div>"
   +'<div class="edu-opt-row" style="display:block"><div class="tx"><b>목소리</b><span>재생 중 바꿔도 현재 문장과 자막 위치가 유지됩니다.</span></div><div class="voice-grid" role="radiogroup" aria-label="강사 목소리 선택">'
-  +state.voices.map(function(v,i){return '<button class="voice-choice" role="radio" aria-checked="'+(i===state.voiceIdx)+'" data-voice-choice="'+i+'"><b>'+v+'</b><span>'+(i===0?"차분하고 부드러운 여성 강사 톤":"차분하고 부드러운 남성 강사 톤")+'</span></button>'}).join("")
+  +(function(){var vs=(PLAN&&PLAN.audio&&PLAN.audio.voices)||[];
+      return vs.map(function(v,i){return '<button class="voice-choice" role="radio" aria-checked="'+(i===state.voiceIdx)+'" data-voice-choice="'+i+'"><b>'+esc(v.label+' '+v.name)+'</b><span>'+esc(v.tone)+'</span></button>'}).join("");
+    })()
   +'</div><p class="voice-status" id="pa-voiceStatus" aria-live="polite">현재 목소리 · '+state.voices[state.voiceIdx]+'</p>'
   +'<p class="voice-limit"><b>음성 파일 탑재됨:</b> 제1교시 17장 전체가 여성·남성 부드러운 중간톤 실제 음성 파일로 재생됩니다. 브라우저 한국어 음성이 없는 기기에서도 소리가 납니다.</p></div>'
   +'<div class="edu-opt-row"><div class="tx"><b>자동넘김</b><span>교육 시작 시 자동 재생, 해설이 끝나면 다음 슬라이드로 넘어가 이어서 재생 · OX·퀴즈에서는 멈춤</span></div><button class="edu-switch" id="pa-optAuto" role="switch" aria-checked="'+state.auto+'" aria-label="자동넘김"></button></div>'
