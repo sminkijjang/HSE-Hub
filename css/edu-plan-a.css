@@ -305,12 +305,12 @@
 @media (max-width:600px){#viewPlayerA .edu-player,#viewPlayerA .edu-stage[data-w="390"] .edu-player,#viewPlayerA .edu-stage[data-w="320"] .edu-player{height:calc(100dvh - 53px - 128px)}}
 #viewPlayerA .edu-sidebar{display:none}
 #viewPlayerA .edu-stage[data-w="1440"]{padding:14px 16px 30px}
-#viewPlayerA .edu-stage[data-w="1440"] .edu-player{display:grid;grid-template-columns:292px minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr) auto;grid-template-areas:"side top" "side prog" "side body" "side dock";height:min(900px,calc(100dvh - 216px));min-height:600px}
+#viewPlayerA .edu-stage[data-w="1440"] .edu-player{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr) auto;grid-template-areas:"top" "prog" "body" "dock";height:min(900px,calc(100dvh - 216px));min-height:600px}
 #viewPlayerA .edu-stage[data-w="1440"] .edu-p-top{grid-area:top;height:60px;padding:0 18px}
 #viewPlayerA .edu-stage[data-w="1440"] .edu-course-prog{grid-area:prog}
 #viewPlayerA .edu-stage[data-w="1440"] .edu-p-body{grid-area:body;padding:26px 28px 30px}
-#viewPlayerA .edu-stage[data-w="1440"] .edu-slide{max-width:880px;margin:0 auto;padding:42px 50px 54px;background:#fff;border:1px solid var(--hb-line);border-radius:24px;box-shadow:0 14px 38px rgba(20,32,51,.09)}
-#viewPlayerA .edu-stage[data-w="1440"] .edu-dock{grid-area:dock;justify-self:center;width:min(880px,calc(100% - 56px));margin:0 0 16px}
+#viewPlayerA .edu-stage[data-w="1440"] .edu-slide{max-width:940px;margin:0 auto;padding:42px 50px 54px;background:#fff;border:1px solid var(--hb-line);border-radius:24px;box-shadow:0 14px 38px rgba(20,32,51,.09)}
+#viewPlayerA .edu-stage[data-w="1440"] .edu-dock{grid-area:dock;justify-self:stretch;width:auto;margin:0}
 #viewPlayerA .edu-stage[data-w="1440"] .edu-sidebar{--side-bg:#0C1B2E;--side-ink:#F2F7FC;--side-dim:#93A9BF;--side-line:rgba(255,255,255,.12);
   --side-card:rgba(255,255,255,.055);--side-active:#0B6E8C;--side-accent:#7FD1E8;
   grid-area:side;display:flex;flex-direction:column;min-height:0;background:var(--side-bg);color:var(--side-ink);border-right:1px solid var(--side-line)}
@@ -376,8 +376,8 @@ body.edu-fs{overflow:hidden}
 body.edu-fs #viewPlayerA .edu-stage{padding:0!important}
 body.edu-fs #viewPlayerA .edu-player{position:fixed;inset:0;z-index:200;width:100%!important;max-width:none!important;height:100dvh!important;min-height:0!important;border:0!important;border-radius:0!important;box-shadow:none!important}
 #viewPlayerA .edu-player:fullscreen,#viewPlayerA .edu-player:-webkit-full-screen,#viewPlayerA .edu-player:-moz-full-screen,#viewPlayerA .edu-player:-ms-fullscreen{width:100%!important;height:100%!important;max-width:none!important;min-height:0!important;border:0!important;border-radius:0!important}
-@media (min-width:1021px){body.edu-fs #viewPlayerA .edu-player{display:grid;grid-template-columns:292px minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr) auto;grid-template-areas:"side top" "side prog" "side body" "side dock"}body.edu-fs #viewPlayerA .edu-p-top{grid-area:top;height:60px;padding:0 18px}body.edu-fs #viewPlayerA .edu-course-prog{grid-area:prog}body.edu-fs #viewPlayerA .edu-p-body{grid-area:body;padding:26px 28px 30px}body.edu-fs #viewPlayerA .edu-slide{max-width:880px;margin:0 auto;padding:42px 50px 54px;background:#fff;border:1px solid var(--hb-line);border-radius:24px;box-shadow:0 14px 38px rgba(20,32,51,.09)}body.edu-fs #viewPlayerA .edu-dock{grid-area:dock;justify-self:center;width:min(880px,calc(100% - 56px));margin:0 0 16px}body.edu-fs #viewPlayerA .edu-sidebar{--side-bg:#0C1B2E;--side-ink:#F2F7FC;--side-dim:#93A9BF;--side-line:rgba(255,255,255,.12);--side-card:rgba(255,255,255,.055);--side-active:#0B6E8C;--side-accent:#7FD1E8;grid-area:side;display:flex;flex-direction:column;min-height:0;background:var(--side-bg);color:var(--side-ink);border-right:1px solid var(--side-line)}body.edu-fs #viewPlayerA .edu-side-btn,#viewPlayerA .edu-stage[data-w="1440"] .edu-side-btn{display:grid}body.edu-fs #viewPlayerA .edu-player.side-off{grid-template-columns:0 minmax(0,1fr)}body.edu-fs #viewPlayerA .edu-player.side-off .edu-sidebar{display:none}#viewPlayerA .edu-stage[data-w="1440"] .edu-player.side-off{grid-template-columns:0 minmax(0,1fr)}#viewPlayerA .edu-stage[data-w="1440"] .edu-player.side-off .edu-sidebar{display:none}}
-@media (max-width:1020px){body.edu-fs #viewPlayerA .edu-player{display:flex;flex-direction:column}body.edu-fs #viewPlayerA .edu-sidebar{display:none!important}body.edu-fs #viewPlayerA .edu-p-body{padding:0}body.edu-fs #viewPlayerA .edu-slide{border:0;border-radius:0;box-shadow:none}body.edu-fs #viewPlayerA .edu-dock{width:auto;margin:0 10px calc(10px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}}
+@media (min-width:1021px){body.edu-fs #viewPlayerA .edu-player{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr) auto;grid-template-areas:"top" "prog" "body" "dock"}body.edu-fs #viewPlayerA .edu-p-top{grid-area:top;height:60px;padding:0 18px}body.edu-fs #viewPlayerA .edu-course-prog{grid-area:prog}body.edu-fs #viewPlayerA .edu-p-body{grid-area:body;padding:26px 28px 30px}body.edu-fs #viewPlayerA .edu-slide{max-width:940px;margin:0 auto;padding:42px 50px 54px;background:#fff;border:1px solid var(--hb-line);border-radius:24px;box-shadow:0 14px 38px rgba(20,32,51,.09)}body.edu-fs #viewPlayerA .edu-dock{grid-area:dock;justify-self:stretch;width:auto;margin:0}body.edu-fs #viewPlayerA .edu-sidebar{--side-bg:#0C1B2E;--side-ink:#F2F7FC;--side-dim:#93A9BF;--side-line:rgba(255,255,255,.12);--side-card:rgba(255,255,255,.055);--side-active:#0B6E8C;--side-accent:#7FD1E8;grid-area:side;display:flex;flex-direction:column;min-height:0;background:var(--side-bg);color:var(--side-ink);border-right:1px solid var(--side-line)}body.edu-fs #viewPlayerA .edu-side-btn,#viewPlayerA .edu-stage[data-w="1440"] .edu-side-btn{display:inline-flex}
+}</n@media (max-width:1020px){body.edu-fs #viewPlayerA .edu-player{display:flex;flex-direction:column}body.edu-fs #viewPlayerA .edu-sidebar{display:none!important}body.edu-fs #viewPlayerA .edu-p-body{padding:0}body.edu-fs #viewPlayerA .edu-slide{border:0;border-radius:0;box-shadow:none}body.edu-fs #viewPlayerA .edu-dock{width:auto;margin:0 10px calc(10px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}}
 @media (max-width:600px){#viewPlayerA .edu-fs-btn{padding:0 11px}#viewPlayerA .edu-ai-btn{display:none}}
 #viewPlayerA .tts-sample-btns{display:flex;gap:9px;flex-wrap:wrap;margin-top:14px}
 #viewPlayerA .tts-sample-btns button{min-height:48px;padding:0 19px;border-radius:var(--hb-r-pill);background:#fff;color:var(--hb-navy);font-size:15px;font-weight:900}
@@ -586,4 +586,61 @@ body.edu-land .edu-ctl{height:auto!important;min-height:0!important}
   #viewPlayerA .edu-next{min-width:66px;flex:none}
   #viewPlayerA #pa-btnNextLabel{white-space:nowrap}
   #viewPlayerA .rotate-hint b{display:none}
+}
+
+/* ============================================================
+   PC(≥1021px) — ① 목차는 눌러서 여는 드로어(기본 접힘)
+                  ② 하단 자막·컨트롤 바를 플레이어 폭에 꽉 붙는 슬림 바로
+   본문(슬라이드)은 사이드바 유무와 상관없이 같은 폭을 유지한다
+   → 목차를 열고 닫아도 읽던 위치·줄이 흔들리지 않는다.
+   ============================================================ */
+#viewPlayerA .side-btn-tx{display:none}
+#viewPlayerA .side-close{display:none}
+#viewPlayerA .edu-toc-scrim{display:none}
+@media (min-width:1021px){
+  /* ── ① 목차 드로어 ───────────────────────────────────── */
+  #viewPlayerA .edu-sidebar{position:absolute;top:63px;left:0;bottom:0;width:300px;max-width:86%;
+    z-index:14;display:flex!important;flex-direction:column;min-height:0;
+    background:var(--side-bg);color:var(--side-ink);
+    transform:translateX(-104%);visibility:hidden;
+    transition:transform .26s cubic-bezier(.22,.7,.2,1),visibility .26s;
+    box-shadow:26px 0 60px rgba(12,27,46,.34);border-right:0}
+  #viewPlayerA .edu-player.toc-open .edu-sidebar{transform:none;visibility:visible}
+  #viewPlayerA .edu-toc-scrim{position:absolute;top:63px;left:0;right:0;bottom:0;z-index:13;background:rgba(10,22,38,.3)}
+  #viewPlayerA .edu-player.toc-open .edu-toc-scrim{display:block}
+  #viewPlayerA .side-course{position:relative;padding:24px 24px 18px}
+  #viewPlayerA .side-close{display:grid;place-items:center;position:absolute;top:14px;right:14px;
+    width:34px;height:34px;border-radius:11px;background:rgba(255,255,255,.1);color:#E7F1FA}
+  #viewPlayerA .side-close:hover{background:rgba(255,255,255,.2)}
+  #viewPlayerA .side-close svg{width:16px;height:16px}
+  /* 목차 버튼: 아이콘만 → 라벨 있는 알약(눌러서 여닫는 것이 보이게) */
+  #viewPlayerA .edu-side-btn{width:auto;height:40px;padding:0 14px;gap:7px;border-radius:999px;
+    background:#fff;border:1.5px solid var(--hb-line);color:var(--hb-navy);
+    font-size:13.5px;font-weight:900}
+  #viewPlayerA .edu-side-btn:hover{background:var(--hb-accent-soft);border-color:var(--hb-accent);color:var(--hb-accent-hover)}
+  #viewPlayerA .edu-side-btn svg{width:17px;height:17px}
+  #viewPlayerA .edu-side-btn[aria-expanded="true"]{background:var(--hb-navy);border-color:var(--hb-navy);color:#fff}
+  #viewPlayerA .side-btn-tx{display:inline}
+
+  /* ── ② 하단 바 슬림화 ─────────────────────────────────── */
+  #viewPlayerA .edu-player{--hb-edu-cap-h:50px;--hb-edu-ctl-h:46px}
+  #viewPlayerA .edu-dock{margin:0!important;border-radius:0;padding:0;box-shadow:0 -8px 24px rgba(12,27,46,.16)}
+  #viewPlayerA .edu-cap,#viewPlayerA .edu-ctl{width:100%;max-width:940px;margin:0 auto}
+  #viewPlayerA .edu-cap{padding:4px 20px 2px;gap:10px}
+  #viewPlayerA .edu-cap-who{width:auto;flex-direction:row;gap:7px}
+  #viewPlayerA .edu-cap-who .face{width:24px;height:24px;font-size:12px;border-radius:8px}
+  #viewPlayerA .edu-cap-who .nm{font-size:11px;white-space:nowrap}
+  #viewPlayerA .edu-cap-txt{font-size:15px;line-height:1.4;-webkit-line-clamp:2}
+  #viewPlayerA .edu-cap-count{font-size:10.5px}
+  #viewPlayerA .edu-script-btn{min-height:28px;padding:2px 9px;font-size:12.5px}
+  #viewPlayerA .edu-ctl{padding:0 20px;gap:8px}
+  #viewPlayerA .edu-prev{width:38px;height:38px;border-radius:11px}
+  #viewPlayerA .edu-prev svg{width:18px;height:18px}
+  #viewPlayerA .edu-play{width:40px;height:40px}
+  #viewPlayerA .edu-play svg{width:18px;height:18px}
+  #viewPlayerA .edu-opt-chip,#viewPlayerA .edu-toc-btn{height:36px;padding:0 13px;border-radius:11px;font-size:13.5px}
+  #viewPlayerA .edu-next{height:38px;border-radius:12px;font-size:15.5px}
+  #viewPlayerA .edu-next small{font-size:11px}
+  #viewPlayerA .edu-segs{max-width:940px;margin:0 auto;padding:0 20px}
+  #viewPlayerA .edu-segs button{height:10px}
 }
