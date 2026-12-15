@@ -524,7 +524,7 @@
           '<div class="mt-3 flex flex-wrap items-center gap-2">' +
             '<button onclick="EDU.pptxAll()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white/10 hover:bg-white/20 border border-white/20 text-white font-bold text-[11.5px]">📊 전체 교안 PPT (.pptx)</button>' +
             (c.video_count ? '<button onclick="EDU.openVideos(\'' + esc(c.id) + '\')" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-200 font-bold text-[11.5px]">🎬 공단 공식 영상 ' + (c.video_count || 0) + '편</button>' : '') +
-            '<span class="text-[10.5px] text-slate-400">교시당 15슬라이드 · 발표자 노트에 강사 해설 포함</span>' +
+            '<span class="text-[10.5px] text-slate-400">' + (c.id === 'hire8' ? '교시당 16~24슬라이드 · 여성·남성 강사 음성 탑재' : '교시당 15슬라이드 · 발표자 노트에 강사 해설 포함') + '</span>' +
           '</div>' +
         '</div></div>';
 
