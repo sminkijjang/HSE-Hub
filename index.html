@@ -194,6 +194,8 @@
 <!-- 공식 도메인(khsehub.com)에서만 동작하는 「준비 중」 게이트 — js/coming-soon.js 머리말 참고.
      Vercel·로컬에서는 즉시 return 하므로 이 파일이 있어도 화면은 지금과 같다. -->
 <script src="js/coming-soon.js?v=20261216-cs1"></script>
+<!-- 커뮤니티 게시판 전용 디자인(틸 한 색) — 다른 패널·하위 페이지에는 적용되지 않는다. -->
+<link rel="stylesheet" href="css/board-muse.css?v=20261216-b1">
 </head>
 
 <body class="mx-body bg-slate-50 text-slate-800 font-sans antialiased selection:bg-amber-500 selection:text-white">
@@ -606,41 +608,43 @@
         <div id="chemRoot"></div>
       </section>
 
-      <!-- 패널: 소통·게시판 -->
-      <section id="panel-board" role="tabpanel" aria-label="소통·게시판" class="hidden">
-        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-          <div class="px-4 sm:px-5 py-4 border-b border-slate-100 flex items-start justify-between gap-3 flex-wrap">
-            <div class="min-w-0">
-              <h2 class="text-base font-bold text-navy-900">소통·게시판</h2>
-              <p class="text-[12px] text-slate-500 mt-1 leading-relaxed">읽기는 누구나 · ❓ Q&amp;A·📌 사례 글쓰기는 카카오(또는 이메일) 로그인 · 💬 자유게시판은 게스트(닉네임+비밀번호)</p>
-            </div>
-            <div id="boardAuthBar" class="flex flex-wrap items-center gap-2 min-w-0 max-w-full shrink-0"></div>
+      <!-- 패널: 커뮤니티 게시판 (디자인: muse 「K-HSE 게시판 시안」 — 로그인·권한·첨부 구조는 board.js 그대로) -->
+      <section id="panel-board" role="tabpanel" aria-label="커뮤니티 게시판" class="bd-page hidden">
+        <div class="bd-head">
+          <div class="bd-head-text">
+            <h1 class="bd-h1">커뮤니티</h1>
+            <p class="bd-lead">현장에서 부딪히는 질문과 사례를 주고받는 공간입니다. 법규 해석부터 아차사고 공유까지, 혼자 판단하기 어려운 일을 함께 나눠 보세요.</p>
+            <p class="bd-perm">읽기는 누구나 · <b>실무 Q&amp;A·현장 사례</b>는 카카오(또는 이메일) 로그인 후 작성 · <b>공지·칼럼</b>은 운영진 · <b>자유게시판</b>은 게스트(닉네임+비밀번호)도 작성</p>
           </div>
-
-          <div id="boardRoleNotice" class="hidden"></div>
-
-          <div class="px-4 sm:px-5 py-3 border-b border-slate-100 bg-slate-50 space-y-2">
-            <div id="boardCats" class="flex flex-wrap items-center gap-1.5"></div>
-            <div class="flex items-center gap-2">
-              <span id="boardCount" class="text-[11px] font-semibold text-slate-400 shrink-0 w-8"></span>
-              <div class="relative flex-1 min-w-0">
-                <input id="boardSearch" type="text" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-form-type="other" aria-autocomplete="none" placeholder="제목·내용 검색" aria-label="게시글 검색" class="w-full text-xs px-3 py-2 rounded-lg border border-slate-300 bg-white focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500">
-              </div>
-              <button onclick="HB.openWrite()" class="shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-white text-xs font-semibold shadow-sm transition active:scale-95">
-                <svg viewBox="0 0 24 24" fill="none" class="w-3.5 h-3.5" aria-hidden="true"><path d="M4 20h4l10-10a2.5 2.5 0 10-3.5-3.5L4.5 16.5 4 20z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
-                글쓰기
-              </button>
-            </div>
-          </div>
-
-          <div id="pager-board-top" class="px-4 sm:px-5 py-2.5 border-b border-slate-100 bg-white"></div>
-          <div id="boardList" class="divide-y divide-slate-100"></div>
-          <div id="pager-board-bottom" class="px-4 sm:px-5 py-2.5 border-t border-slate-100 bg-white"></div>
-
-          <div class="px-4 sm:px-5 py-3 bg-slate-50 border-t border-slate-100 text-[11px] text-slate-500 leading-relaxed">
-            게시글은 Supabase에 저장됩니다. 개인정보·회사 기밀은 올리지 말아 주세요. 본인이 쓴 글과 댓글은 직접 삭제할 수 있고, 관리자는 운영상 필요 시 정리합니다.
-          </div>
+          <div id="boardAuthBar" class="bd-auth"></div>
         </div>
+
+        <div id="boardRoleNotice" class="hidden"></div>
+
+        <div class="bd-toolbar">
+          <div id="boardCats" class="bd-tabs" role="tablist" aria-label="게시판 분류"></div>
+        </div>
+
+        <div class="bd-searchrow">
+          <div class="bd-search">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.8"/><path d="M20 20l-4.2-4.2"/></svg>
+            <input id="boardSearch" type="text" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-form-type="other" aria-autocomplete="none" placeholder="제목·내용 검색" aria-label="게시글 검색">
+          </div>
+          <button type="button" onclick="HB.openWrite()" class="bd-write">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4l10-10a2.5 2.5 0 10-3.5-3.5L4.5 16.5 4 20z"/></svg>
+            글쓰기
+          </button>
+        </div>
+
+        <p id="boardCount" class="bd-count">전체 0건</p>
+
+        <div class="bd-card">
+          <div id="pager-board-top" class="bd-pager"></div>
+          <div id="boardList" class="bd-list"></div>
+          <div id="pager-board-bottom" class="bd-pager"></div>
+        </div>
+
+        <p class="bd-note">게시글은 Supabase에 저장됩니다. 개인정보와 회사 기밀은 올리지 말아 주세요. 사고 사례는 회사명을 밝히지 않고 업종과 작업 종류만으로 적어 주시면 됩니다. 본인이 쓴 글과 댓글은 직접 삭제할 수 있고, 운영상 필요한 경우 운영팀이 정리합니다.</p>
       </section>
 
     </div>
@@ -1095,104 +1099,115 @@
 
 
 <!-- ===================== 소통·게시판: 글쓰기 모달 ===================== -->
-<div id="writeModal" class="hb-modal fixed inset-0 z-[56] hidden bg-navy-950/75 backdrop-blur-sm items-center justify-center p-4 overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="writeTitle" onclick="if(event.target===this)HB.closeWrite()">
-  <div class="bg-white w-full max-w-lg rounded-2xl shadow-2xl overflow-hidden my-8">
-    <div class="px-5 py-4 bg-navy-900 text-white flex items-center justify-between gap-3">
-      <h2 id="writeTitle" class="text-sm font-bold">새 글 쓰기</h2>
-      <button onclick="HB.closeWrite()" aria-label="닫기" class="hb-tap shrink-0 inline-flex items-center gap-1 h-8 px-2.5 rounded-lg text-[11.5px] font-bold transition" style="background:rgba(255,255,255,0.18);color:#ffffff;border:1px solid rgba(255,255,255,0.55);"><span style="color:#fff;font-size:13px;line-height:1">✕</span><span style="color:#fff">닫기</span></button>
+<div id="writeModal" class="hb-modal bd-modal fixed inset-0 z-[56] hidden items-center justify-center p-4 overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="writeTitle" onclick="if(event.target===this)HB.closeWrite()">
+  <div class="bd-dlg bd-wlg">
+    <div class="bd-w-head">
+      <h2 id="writeTitle" class="bd-w-title">새 글 쓰기</h2>
+      <button type="button" onclick="HB.closeWrite()" aria-label="닫기" class="bd-close">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
     </div>
-    <div class="p-4 sm:p-5 max-h-[70vh] overflow-y-auto">
-      <div class="grid grid-cols-2 gap-1.5" role="radiogroup" aria-label="게시판 선택">
-        <label class="cursor-pointer"><input type="radio" name="wcat" value="notice" class="peer sr-only"><span class="block px-2 py-2 rounded-lg border border-slate-200 text-[11px] font-semibold text-slate-600 text-center peer-checked:bg-navy-900 peer-checked:text-white peer-checked:border-navy-900 transition">📢 관리자 공지·칼럼</span></label>
-        <label class="cursor-pointer"><input type="radio" name="wcat" value="qna" class="peer sr-only"><span class="block px-2 py-2 rounded-lg border border-slate-200 text-[11px] font-semibold text-slate-600 text-center peer-checked:bg-navy-900 peer-checked:text-white peer-checked:border-navy-900 transition">❓ 실무 Q&amp;A</span></label>
-        <label class="cursor-pointer"><input type="radio" name="wcat" value="case" class="peer sr-only"><span class="block px-2 py-2 rounded-lg border border-slate-200 text-[11px] font-semibold text-slate-600 text-center peer-checked:bg-navy-900 peer-checked:text-white peer-checked:border-navy-900 transition">📌 현장 사례</span></label>
-        <label class="cursor-pointer"><input type="radio" name="wcat" value="free" class="peer sr-only"><span class="block px-2 py-2 rounded-lg border border-slate-200 text-[11px] font-semibold text-slate-600 text-center peer-checked:bg-navy-900 peer-checked:text-white peer-checked:border-navy-900 transition">💬 자유게시판</span></label>
+    <div class="bd-w-body">
+      <div class="bd-catpick" role="radiogroup" aria-label="게시판 선택">
+        <label><input type="radio" name="wcat" value="notice" class="bd-sr"><span>공지·칼럼</span></label>
+        <label><input type="radio" name="wcat" value="qna" class="bd-sr"><span>실무 Q&amp;A</span></label>
+        <label><input type="radio" name="wcat" value="case" class="bd-sr"><span>현장 사례</span></label>
+        <label><input type="radio" name="wcat" value="free" class="bd-sr"><span>자유게시판</span></label>
       </div>
 
-      <div id="wHint" class="hidden mt-3 rounded-lg bg-amber-50 border border-amber-200 px-3 py-2.5 text-[11px] text-amber-900 leading-relaxed"></div>
+      <div id="wHint" class="hidden"></div>
 
-      <label for="wTitle" class="block text-[11px] font-semibold text-slate-600 mb-1 mt-3">제목</label>
-      <input id="wTitle" type="text" maxlength="200" placeholder="한 줄로 정리해 주세요" class="w-full text-sm px-3 py-2.5 rounded-lg border border-slate-300 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500">
+      <label for="wTitle" class="bd-label">제목</label>
+      <input id="wTitle" type="text" maxlength="200" placeholder="한 줄로 정리해 주세요" class="bd-input">
 
-      <div class="grid grid-cols-2 gap-2 mt-3">
+      <div class="bd-grid2">
         <div>
-          <label for="wName" class="block text-[11px] font-semibold text-slate-600 mb-1">닉네임</label>
-          <input id="wName" type="text" maxlength="40" placeholder="현장에서 부르는 이름" class="w-full text-sm px-3 py-2.5 rounded-lg border border-slate-300 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500">
-          <p class="mt-1 text-[10px] leading-tight text-slate-500">게시판에 공개됩니다 · 실명 대신 별명을 권장합니다</p>
-          <p id="wNameLock" class="mt-1 hidden text-[10px] leading-tight font-semibold text-amber-700">🔒 수정에서는 닉네임(작성자명)을 바꿀 수 없습니다. 기존 작성자명으로 유지됩니다.</p>
+          <label for="wName" class="bd-label">닉네임</label>
+          <input id="wName" type="text" maxlength="40" placeholder="현장에서 부르는 이름" class="bd-input">
+          <p class="bd-help">게시판에 공개됩니다 · 실명 대신 별명을 권장합니다</p>
+          <p id="wNameLock" class="bd-help bd-help-warn hidden">수정에서는 닉네임(작성자명)을 바꿀 수 없습니다. 기존 작성자명으로 유지됩니다.</p>
         </div>
         <div>
-          <label for="wRole" class="block text-[11px] font-semibold text-slate-600 mb-1">소속·직무 <span class="text-slate-400 font-normal">(선택)</span></label>
-          <input id="wRole" type="text" maxlength="60" placeholder="예: 안전보건팀" class="w-full text-sm px-3 py-2.5 rounded-lg border border-slate-300 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500">
+          <label for="wRole" class="bd-label">소속·직무 <span class="bd-opt">(선택)</span></label>
+          <input id="wRole" type="text" maxlength="60" placeholder="예: 안전보건팀" class="bd-input">
         </div>
       </div>
 
-      <label for="wContent" class="block text-[11px] font-semibold text-slate-600 mb-1 mt-3">내용</label>
-      <textarea id="wContent" rows="6" placeholder="상황·질문·사례를 구체적으로 적어 주시면 답변이 빨라집니다." class="w-full text-sm px-3 py-2.5 rounded-lg border border-slate-300 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500"></textarea>
+      <label for="wContent" class="bd-label">내용</label>
+      <textarea id="wContent" rows="6" placeholder="상황·질문·사례를 구체적으로 적어 주시면 답변이 빨라집니다." class="bd-input"></textarea>
 
-      <div class="mt-3">
-        <div class="flex items-center justify-between gap-2">
-          <label class="block text-[11px] font-semibold text-slate-600">사진 첨부 <span class="text-slate-400 font-normal">(선택 · 최대 5장, 5MB 이하)</span></label>
-          <span id="wImageStatus" class="text-[10.5px] text-slate-400"></span>
+      <div class="bd-field">
+        <div class="bd-field-head">
+          <label class="bd-label bd-label-inline">사진 첨부 <span class="bd-opt">(선택 · 최대 5장, 5MB 이하)</span></label>
+          <span id="wImageStatus" class="bd-help bd-help-inline"></span>
         </div>
         <input id="wImages" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple class="hidden" onchange="HB.onImagesPicked(event)">
-        <button id="wPickBtn" type="button" onclick="HB.pickImages()" class="mt-1.5 inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white border border-slate-300 hover:border-amber-400 hover:text-amber-700 text-[11.5px] font-semibold text-slate-600 transition">
-          📷 사진 선택
+        <button id="wPickBtn" type="button" onclick="HB.pickImages()" class="bd-pick">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><circle cx="8.5" cy="10" r="1.6"/><path d="M20 16l-4.5-4.5L9 18"/></svg>
+          사진 선택
         </button>
-        <p id="wImageHint" class="mt-1.5 hidden text-[10.5px] leading-relaxed text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-2"></p>
-        <div id="wImagePreview" class="mt-2 grid grid-cols-3 gap-2"></div>
+        <p id="wImageHint" class="bd-hintbox hidden"></p>
+        <div id="wImagePreview" class="bd-imgprev"></div>
       </div>
 
-      <div id="wPassRow" class="mt-3 hidden">
-        <label for="wPass" class="block text-[11px] font-semibold text-slate-600 mb-1">삭제 비밀번호 <span class="text-rose-500">*</span></label>
-        <input id="wPass" type="text" class="hse-secret-mask" style="-webkit-text-security:disc" inputmode="numeric" maxlength="20" autocomplete="off" name="hse-del-pin" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other" placeholder="4자 이상 (삭제할 때 필요)" class="hse-secret-mask w-full text-sm px-3 py-2.5 rounded-lg border border-slate-300 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500">
-        <p id="wPassHelp" class="mt-1 text-[10.5px] text-slate-400">로그인 없이 게스트로 작성합니다. 비밀번호를 잊으면 삭제할 수 없으니 꼭 기억해 주세요.</p>
+      <div id="wPassRow" class="bd-field hidden">
+        <label for="wPass" class="bd-label">삭제 비밀번호 <span class="bd-req">*</span></label>
+        <input id="wPass" type="text" class="hse-secret-mask bd-input" style="-webkit-text-security:disc" inputmode="numeric" maxlength="20" autocomplete="off" name="hse-del-pin" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other" placeholder="4자 이상 (삭제할 때 필요)">
+        <p id="wPassHelp" class="bd-help">로그인 없이 게스트로 작성합니다. 비밀번호를 잊으면 삭제할 수 없으니 꼭 기억해 주세요.</p>
       </div>
 
-      <div id="wAdminRow" class="mt-3 hidden">
-        <label for="wAdmin" class="block text-[11px] font-semibold text-slate-600 mb-1">관리자 코드</label>
-        <input id="wAdmin" type="text" style="-webkit-text-security:disc" autocomplete="off" name="hse-admin-code" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other" placeholder="공지·칼럼 작성용 코드" class="hse-secret-mask w-full text-sm px-3 py-2.5 rounded-lg border border-slate-300 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500">
+      <div id="wAdminRow" class="bd-field hidden">
+        <label for="wAdmin" class="bd-label">관리자 코드</label>
+        <input id="wAdmin" type="text" style="-webkit-text-security:disc" autocomplete="off" name="hse-admin-code" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other" placeholder="공지·칼럼 작성용 코드" class="hse-secret-mask bd-input">
       </div>
 
-      <p id="wNote" class="mt-3 text-[10.5px] text-slate-500 leading-relaxed"></p>
+      <p id="wNote" class="bd-help bd-note-line"></p>
     </div>
-    <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
-      <button onclick="HB.closeWrite()" class="px-4 py-2 rounded-xl text-sm font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-100 transition">취소</button>
-      <button id="wSubmit" onclick="HB.submitPost()" class="px-4 py-2 rounded-xl bg-navy-900 hover:bg-navy-800 text-white text-sm font-semibold transition">등록</button>
+    <div class="bd-w-foot">
+      <button type="button" onclick="HB.closeWrite()" class="bd-btn-ghost">취소</button>
+      <button id="wSubmit" type="button" onclick="HB.submitPost()" class="bd-btn-primary">등록</button>
     </div>
   </div>
 </div>
 
-<!-- ===================== 소통·게시판: 글 상세 모달 ===================== -->
-<div id="boardDetailModal" class="hb-modal fixed inset-0 z-50 hidden bg-navy-950/75 backdrop-blur-sm items-center justify-center p-4 overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="bdTitle" onclick="if(event.target===this)HB.closeDetail()">
-  <div class="bg-white w-full max-w-2xl rounded-2xl shadow-2xl overflow-hidden my-8">
-    <div class="px-5 py-4 bg-navy-900 text-white">
-      <div class="flex items-start justify-between gap-3">
-        <div class="flex items-center gap-2 flex-wrap">
-          <span id="bdCat" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold border">—</span>
-          <span id="bdViews" class="text-[11px] text-slate-400 mono">조회 0</span>
-        </div>
-        <button onclick="HB.closeDetail()" aria-label="닫기" class="hb-tap shrink-0 inline-flex items-center gap-1 h-8 px-2.5 rounded-lg text-[11.5px] font-bold transition" style="background:rgba(255,255,255,0.18);color:#ffffff;border:1px solid rgba(255,255,255,0.55);"><span style="color:#fff;font-size:13px;line-height:1">✕</span><span style="color:#fff">닫기</span></button>
+<!-- ===================== 커뮤니티: 글 상세 모달 ===================== -->
+<div id="boardDetailModal" class="hb-modal bd-modal fixed inset-0 z-50 hidden items-center justify-center p-4 overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="bdTitle" onclick="if(event.target===this)HB.closeDetail()">
+  <div class="bd-dlg">
+    <div class="bd-d-head">
+      <button type="button" class="bd-back" onclick="HB.closeDetail()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+        목록으로
+      </button>
+      <button type="button" class="bd-close" onclick="HB.closeDetail()" aria-label="닫기">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+      <div class="bd-d-badges">
+        <span id="bdCat" class="bd-cat">—</span>
+        <span id="bdPin" class="bd-badge bd-badge-pin hidden">고정</span>
+        <span id="bdAnswer" class="bd-badge hidden"></span>
       </div>
-      <h2 id="bdTitle" class="mt-2 text-lg font-bold leading-snug"></h2>
-      <p id="bdMeta" class="mt-1 text-[11px] text-slate-400"></p>
+      <h2 id="bdTitle" class="bd-d-title"></h2>
+      <p id="bdMeta" class="bd-d-meta"></p>
+      <div class="bd-d-stat">
+        <span class="bd-meta-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.6"/></svg><span id="bdViews">조회 0</span></span>
+        <span class="bd-meta-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg>댓글 <span id="bdCommentCount">0</span></span>
+      </div>
     </div>
-    <div class="p-4 sm:p-5 max-h-[58vh] overflow-y-auto">
-      <div id="bdContent" class="text-[13px] text-slate-700 leading-relaxed"></div>
-      <div id="bdImages" class="hidden mt-3 grid grid-cols-2 sm:grid-cols-3 gap-2"></div>
-      <div class="mt-5 pt-4 border-t border-slate-200">
-        <p class="text-xs font-bold text-navy-900 mb-2">댓글 <span id="bdCommentCount" class="text-emerald-600 mono">0</span></p>
-        <div id="bdComments" class="mb-3"></div>
+    <div class="bd-d-body">
+      <div id="bdContent" class="bd-d-content"></div>
+      <div id="bdImages" class="hidden bd-d-images"></div>
+      <div class="bd-d-comments">
+        <p class="bd-d-comments-t">댓글</p>
+        <div id="bdComments" class="bd-d-comment-list"></div>
         <div id="bdCommentForm"></div>
       </div>
     </div>
-    <div class="px-5 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-2">
-      <div class="flex items-center gap-2">
-        <button id="bdEdit" onclick="HB.openEdit()" class="hidden px-3 py-2 rounded-xl text-xs font-semibold text-navy-800 bg-white border border-slate-300 hover:bg-slate-100 transition">✏️ 수정</button>
-        <button id="bdDelete" onclick="HB.deletePost()" class="hidden px-3 py-2 rounded-xl text-xs font-semibold text-rose-600 bg-white border border-rose-200 hover:bg-rose-50 transition">삭제</button>
+    <div class="bd-d-foot">
+      <div class="bd-d-foot-l">
+        <button id="bdEdit" type="button" onclick="HB.openEdit()" class="hidden bd-btn-ghost">수정</button>
+        <button id="bdDelete" type="button" onclick="HB.deletePost()" class="hidden bd-btn-ghost">삭제</button>
       </div>
-      <span class="flex-1"></span>
-      <button onclick="HB.closeDetail()" class="px-4 py-2 rounded-xl text-sm font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-100 transition">닫기</button>
+      <button type="button" onclick="HB.closeDetail()" class="bd-btn-ghost bd-btn-ghost-strong">닫기</button>
     </div>
   </div>
 </div>
@@ -3953,7 +3968,7 @@ if (document.readyState !== 'loading') HU.boot();
         onerror="window.HSELibs&&HSELibs.load('supabase')"></script>
 <script src="js/auth.js?v=20261215-u5"></script>
 <script src="laws.js?v=20261211-5"></script>
-<script src="board.js?v=20261215-s11"></script>
+<script src="board.js?v=20261216-b2"></script>
 <script src="chem.js?v=20261213-s7"></script>
 <script src="admin.js?v=20261214-s9"></script>
 <script src="js/byok.js?v=20261214-byok-i"></script>

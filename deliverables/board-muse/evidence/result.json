@@ -1,0 +1,152 @@
+{
+  "tag": "after",
+  "shots": "/workspace/hse-hub-board-wt/deliverables/board-muse/shots-after",
+  "checks": [
+    {
+      "name": "pc: 가로 넘침 없음",
+      "ok": true,
+      "detail": "scrollWidth=1440 clientWidth=1440 []"
+    },
+    {
+      "name": "pc: 콘솔 오류 0건",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "pc: 탭 5개",
+      "ok": true,
+      "detail": 5
+    },
+    {
+      "name": "pc: 실무 Q&A 탭 필터",
+      "ok": true,
+      "detail": "7 -> 2"
+    },
+    {
+      "name": "pc: 검색 동작",
+      "ok": true,
+      "detail": 1
+    },
+    {
+      "name": "pc: 글 상세 열림",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "pc: 상세 로그인 안내(게스트)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "pc: 자유게시판 게스트 비밀번호 칸",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "pc: 검색 결과 없음 안내",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "pc: 글쓰기 모달 열림",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "pc: Q&A 로그인 필요 안내",
+      "ok": true,
+      "detail": "이 카테고리는 로그인이 필요합니다.  실무 Q&A·현장 사례는 로그인 후 작성합니다. 카카오 계정으로 바로 "
+    },
+    {
+      "name": "pc: 사진 첨부 잠김(게스트)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "mobile: 가로 넘침 없음",
+      "ok": true,
+      "detail": "scrollWidth=390 clientWidth=390 []"
+    },
+    {
+      "name": "mobile: 콘솔 오류 0건",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "mobile: 탭 5개",
+      "ok": true,
+      "detail": 5
+    },
+    {
+      "name": "mobile: 실무 Q&A 탭 필터",
+      "ok": true,
+      "detail": "7 -> 2"
+    },
+    {
+      "name": "mobile: 검색 동작",
+      "ok": true,
+      "detail": 1
+    },
+    {
+      "name": "mobile: 글 상세 열림",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "mobile: 상세 로그인 안내(게스트)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "mobile: 자유게시판 게스트 비밀번호 칸",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "mobile: 검색 결과 없음 안내",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "mobile: 글쓰기 모달 열림",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "mobile: Q&A 로그인 필요 안내",
+      "ok": true,
+      "detail": "이 카테고리는 로그인이 필요합니다.  실무 Q&A·현장 사례는 로그인 후 작성합니다. 카카오 계정으로 바로 "
+    },
+    {
+      "name": "mobile: 사진 첨부 잠김(게스트)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "로그인: 사진 첨부 활성",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "로그인: 등록 버튼 활성",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "로그인: 계정·등급 표시",
+      "ok": true,
+      "detail": "검증계정 정회원 로그아웃"
+    },
+    {
+      "name": "로그인: 자유게시판 글쓰기에 비밀번호 칸 없음",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "로그인: 콘솔 오류 0건",
+      "ok": true,
+      "detail": []
+    }
+  ],
+  "ok": true
+}
