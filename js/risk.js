@@ -1764,6 +1764,9 @@
     else if (state.view === 'legal') renderLegal();
   }
   function boot() {
+    /* 공식 도메인(khsehub.com)에서는 위험성평가를 「준비 중」으로 가린다.
+       그 화면은 js/coming-soon.js 가 그리고, 여기서는 그리지 않는다(없는 요소를 건드리지 않게). */
+    if (window.HSECS && window.HSECS.blocked) return;
     loadStore();
     initSupabase();
     window.addEventListener('hashchange', route);
