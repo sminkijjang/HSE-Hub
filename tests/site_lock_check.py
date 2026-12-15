@@ -2,15 +2,17 @@
 """공식 도메인(khsehub.com) 전체 「오픈 준비 중」 가림 실측 — js/coming-soon.js (SITE_LOCK)
 
   · 판별은 location.hostname 만 본다(쿼리·헤더·테스트 플래그 없음).
-    - 공식 도메인 검증: Chromium `--host-resolver-rules` 로 khsehub.com / www.khsehub.com 을
+    - 가림 호스트 검증: Chromium `--host-resolver-rules` 로
+      khsehub.com / www.khsehub.com / hse-hub-3zv.pages.dev(+브랜치 별칭) / hse-hub.pages.dev 을
       로컬 정적 서버(127.0.0.1)로 매핑해 실제 호스트명 그대로 확인한다.
-    - Vercel·Preview·로컬 검증: 127.0.0.1 (localhost) 그대로 — 포털이 100% 동작해야 한다.
+    - 개발용(Vercel)·Preview·로컬 검증: 127.0.0.1 (localhost) 그대로 — 포털이 100% 동작해야 한다.
 
   검사 항목
     A) 127.0.0.1 : 포털 4화면·#board·#workspace 가 지금과 똑같이 열리고, 가림 화면이 없다
-    A-2) hse-hub-mu.vercel.app·Preview(*.vercel.app) : 같은 파일을 실제 hostname 으로 열어
+    A-2) hse-hub-mu.vercel.app(개발용)·Preview(*.vercel.app) : 같은 파일을 실제 hostname 으로 열어
          가림 화면이 뜨지 않고 포털이 그대로 동작하는지 확인(Preview 는 SSO 보호라 로컬 응답으로 대신)
-    B) khsehub.com · www.khsehub.com : 모든 주소에서 「오픈 준비 중」 화면 하나만 보이고
+    B) khsehub.com · www.khsehub.com · 백업 hse-hub-3zv.pages.dev(+브랜치 별칭) · hse-hub.pages.dev :
+       모든 주소에서 「오픈 준비 중」 화면 하나만 보이고
        포털 헤더·로그인·게시판·AI·작업실·교육은 화면에 닿지 않는다(보이는 포털 요소 0개,
        터치/클릭 히트테스트도 전부 가림 화면), 개인정보성 POST 0건, 가로 넘침 0px, 콘솔 오류 0건
 
@@ -45,7 +47,12 @@ from playwright.sync_api import sync_playwright  # noqa: E402
 LOCAL = 'http://127.0.0.1:%d' % PORT
 OFFICIAL = 'http://khsehub.com:%d' % PORT
 WWW = 'http://www.khsehub.com:%d' % PORT
-HOSTMAP = '--host-resolver-rules=MAP khsehub.com 127.0.0.1,MAP www.khsehub.com 127.0.0.1'
+HOSTMAP = ('--host-resolver-rules=MAP khsehub.com 127.0.0.1,MAP www.khsehub.com 127.0.0.1,'
+           'MAP hse-hub-3zv.pages.dev 127.0.0.1,MAP *.hse-hub-3zv.pages.dev 127.0.0.1,'
+           'MAP hse-hub.pages.dev 127.0.0.1')
+PAGES = 'http://hse-hub-3zv.pages.dev:%d' % PORT
+PAGES_BRANCH = 'http://feat-site-coming-soon-lock.hse-hub-3zv.pages.dev:%d' % PORT
+PAGES_LEGACY = 'http://hse-hub.pages.dev:%d' % PORT
 
 LOCK_TITLE = 'K-HSE Insight Hub · 정식 오픈 준비 중'
 CHIP = 'COMING SOON · 정식 오픈 준비 중'
@@ -53,7 +60,8 @@ HEADLINE = '현장의 모든 안전·환경 실무,'
 HEADLINE2 = '곧 한 화면에서 만납니다.'
 LEAD = '현장에서 매번 따로 찾고 만들던 실무 기준을 한곳에 모으고 있습니다.'
 LEAD2 = '최종 점검과 약관·개인정보 보호 체계를 정비하고 있습니다.'
-CARDS = ['오늘의 HSE 브리핑', 'AI JSA · 현장 분석', '화학물질 · 지정수량', '실무자 커뮤니티 · 교육']
+CARDS = ['오늘의 HSE 브리핑', 'AI JSA · 현장 분석', '실무자 커뮤니티 · 교육']
+GONE_CARD = '화학물질 · 지정수량'   # 민기님 요청으로 뺀 카드 — 다시 들어오면 실패
 FOOT = 'K-HSE Insight Hub · 정식 오픈 준비 중'
 NO_NAME = ['홍길동', '테스트회사', 'TestCompany', '테스트고등학교', 'hse-hub-mu', 'test-user', 'test-user2']
 EMOJI = re.compile('[\U0001F300-\U0001FAFF\u2600-\u27BF\uFE0F\u2B00-\u2BFF]')
@@ -139,6 +147,20 @@ PROBE_LOCK = """() => {
     text: txt,
     cards: lock ? lock.querySelectorAll('.csl-card').length : 0,
     cardTitles: lock ? Array.from(lock.querySelectorAll('.csl-card h2')).map((h) => h.textContent) : [],
+    grid: lock ? (() => {
+      const g = lock.querySelector('.csl-cards');
+      if (!g) return null;
+      const c = getComputedStyle(g);
+      const rs = Array.from(g.querySelectorAll('.csl-card')).map((e) => e.getBoundingClientRect());
+      return {
+        tracks: c.gridTemplateColumns.split(/\\s+/).filter((v) => v !== '').length,
+        widths: rs.map((r) => Math.round(r.width)),
+        heights: rs.map((r) => Math.round(r.height)),
+        tops: rs.map((r) => Math.round(r.top)),
+        gap: parseFloat(c.columnGap) || 0,
+        width: Math.round(g.getBoundingClientRect().width)
+      };
+    })() : null,
     chip: lock && lock.querySelector('.csl-chip') ? lock.querySelector('.csl-chip').innerText : '',
     h1: lock && lock.querySelector('h1') ? lock.querySelector('h1').innerText : '',
     lead2: lock ? lock.innerText : ''
@@ -243,7 +265,7 @@ with sync_playwright() as p:
             pg.close()
     b_local.close()
 
-    # ---------------- B) 공식 도메인 — 「오픈 준비 중」 하나만 ----------------
+    # ---------------- B) 가림 호스트 — 「오픈 준비 중」 하나만 ----------------
     b_off = p.chromium.launch(executable_path=CHROME, args=['--no-sandbox', HOSTMAP])
 
     OFFICIAL_CASES = [
@@ -257,24 +279,29 @@ with sync_playwright() as p:
         ('/?utm_source=naver', OFFICIAL, 'official-query'),
         ('/', WWW, 'official-www'),
         ('/jsa.html', WWW, 'official-www-jsa'),
+        # 백업(Cloudflare Pages) — 프로젝트 도메인·브랜치 별칭·짧은 이름 모두 같은 가림 화면
+        ('/', PAGES, 'pages-index'),
+        ('/edu.html', PAGES, 'pages-edu'),
+        ('/', PAGES_BRANCH, 'pages-branch'),
+        ('/', PAGES_LEGACY, 'pages-legacy'),
     ]
 
     for path, base, tag in OFFICIAL_CASES:
         pg, errs, bad, posts = new_page(b_off, 1440, 900)
         open_page(pg, base + path)
         st = pg.evaluate(PROBE_LOCK)
-        name = tag.replace('official-', '')
-        check('공식 %s: 가림 화면 표시' % name, st['hasLock'] and st['lockVisible'])
-        check('공식 %s: 제목' % name, st['title'] == LOCK_TITLE, st['title'])
-        check('공식 %s: SITE_LOCK 켜짐' % name, st['siteLocked'] is True)
-        check('공식 %s: 화면에 보이는 포털 요소 0개' % name, len(st['portalVisible']) == 0, st['portalVisible'][:4])
-        check('공식 %s: 포털 헤더·본문·로그인 안 보임' % name,
+        name = tag.replace('official-', '').replace('pages-', 'pages.dev ')
+        check('가림 %s: 가림 화면 표시' % name, st['hasLock'] and st['lockVisible'])
+        check('가림 %s: 제목' % name, st['title'] == LOCK_TITLE, st['title'])
+        check('가림 %s: SITE_LOCK 켜짐' % name, st['siteLocked'] is True)
+        check('가림 %s: 화면에 보이는 포털 요소 0개' % name, len(st['portalVisible']) == 0, st['portalVisible'][:4])
+        check('가림 %s: 포털 헤더·본문·로그인 안 보임' % name,
               not st['headerVisible'] and not st['mainWrapVisible'] and st['loginButtons'] == 0,
               (st['headerVisible'], st['mainWrapVisible'], st['loginButtons']))
-        check('공식 %s: 클릭·터치가 닿는 곳 전부 가림 화면' % name, st['outsidePoints'] == 0, st['outsidePoints'])
-        check('공식 %s: 가로 넘침 0px' % name, st['scrollW'] <= st['clientW'] + 1, st['scrollW'])
-        check('공식 %s: 콘솔 오류 0' % name, not errs and not hard_4xx(bad), errs[:2] + hard_4xx(bad)[:2])
-        check('공식 %s: 쓰기(POST/PUT/PATCH/DELETE) 0건' % name, not posts, posts[:3])
+        check('가림 %s: 클릭·터치가 닿는 곳 전부 가림 화면' % name, st['outsidePoints'] == 0, st['outsidePoints'])
+        check('가림 %s: 가로 넘침 0px' % name, st['scrollW'] <= st['clientW'] + 1, st['scrollW'])
+        check('가림 %s: 콘솔 오류 0' % name, not errs and not hard_4xx(bad), errs[:2] + hard_4xx(bad)[:2])
+        check('가림 %s: 쓰기(POST/PUT/PATCH/DELETE) 0건' % name, not posts, posts[:3])
         pg.close()
 
     # 문구·디자인 상세 (대표 1회)
@@ -286,8 +313,9 @@ with sync_playwright() as p:
     check('문구: 헤드라인', HEADLINE in st['h1'] and HEADLINE2 in st['h1'], st['h1'])
     check('문구: 의도·배경', LEAD in txt, txt[:80])
     check('문구: 점검·약관 안내', LEAD2 in txt)
-    check('문구: 티저 카드 4장', st['cards'] == 4, st['cards'])
-    check('문구: 카드 제목', st['cardTitles'] == CARDS, st['cardTitles'])
+    check('문구: 티저 카드 3장', st['cards'] == 3, st['cards'])
+    check('문구: 카드 제목(01→03)', st['cardTitles'] == CARDS, st['cardTitles'])
+    check('문구: 뺀 카드(화학물질·지정수량) 없음', GONE_CARD not in txt, GONE_CARD)
     check('문구: 하단 문구', FOOT in txt)
     check('문구: 이모지 0개', not EMOJI.search(txt), EMOJI.findall(txt)[:5])
     check('문구: 실명·회사명·내부주소 없음',
@@ -297,6 +325,16 @@ with sync_playwright() as p:
           'radial-gradient' in pg.eval_on_selector('.csl-hero', 'e => getComputedStyle(e).backgroundImage'))
     check('디자인: 틸 포인트(hl)', pg.eval_on_selector('.csl-hero h1 .hl', 'e => getComputedStyle(e).color')
           == 'rgb(94, 224, 195)')
+
+    # 카드 3장 — 3열이 가로를 꽉 채우고, 같은 줄·같은 폭·같은 높이(빈 칸·어중간한 카드 없음)
+    g = st['grid']
+    check('레이아웃 1440: 카드 3열 그리드', bool(g) and g['tracks'] == 3, g and g['tracks'])
+    check('레이아웃 1440: 3장이 한 줄·같은 폭·같은 높이',
+          bool(g) and len(set(g['tops'])) == 1 and len(set(g['widths'])) == 1 and len(set(g['heights'])) == 1,
+          g and (g['tops'], g['widths'], g['heights']))
+    check('레이아웃 1440: 3열이 가로를 꽉 채움(남는 폭 2px 이내)',
+          bool(g) and abs(sum(g['widths']) + g['gap'] * (g['tracks'] - 1) - g['width']) <= 2,
+          g and (sum(g['widths']), g['gap'], g['width']))
     shot(pg, 'official-index-1440x900')
     pg.close()
 
@@ -312,17 +350,25 @@ with sync_playwright() as p:
         check('공식 390px %s: 가로 넘침 0px' % name, st['scrollW'] <= st['clientW'] + 1,
               (st['scrollW'], st['clientW']))
         check('공식 390px %s: 콘솔 오류 0' % name, not errs and not hard_4xx(bad), errs[:2])
-        check('공식 390px %s: 카드 4장' % name, st['cards'] == 4, st['cards'])
+        check('가림 390px %s: 카드 3장·1열' % name, st['cards'] == 3 and st['grid']['tracks'] == 1,
+              (st['cards'], st['grid']['tracks']))
         shot(pg, tag + '-390x844')
         pg.close()
 
-    # 768 태블릿 / 1024 중간 폭 — 카드 2열·가로 넘침 없음
+    # 768 태블릿 / 1024 중간 폭 — 모든 폭에서 3열·가로 넘침 없음
     for w, h in [(768, 1024), (1024, 768)]:
         pg, errs, bad, posts = new_page(b_off, w, h)
         open_page(pg, OFFICIAL + '/')
         st = pg.evaluate(PROBE_LOCK)
-        check('공식 %dx%d: 가로 넘침 0px' % (w, h), st['scrollW'] <= st['clientW'] + 1, st['scrollW'])
-        check('공식 %dx%d: 포털 요소 0개' % (w, h), len(st['portalVisible']) == 0, st['portalVisible'][:3])
+        g = st['grid']
+        check('가림 %dx%d: 가로 넘침 0px' % (w, h), st['scrollW'] <= st['clientW'] + 1, st['scrollW'])
+        check('가림 %dx%d: 포털 요소 0개' % (w, h), len(st['portalVisible']) == 0, st['portalVisible'][:3])
+        check('가림 %dx%d: 카드 3열·한 줄·같은 폭' % (w, h),
+              bool(g) and g['tracks'] == 3 and len(set(g['tops'])) == 1 and len(set(g['widths'])) == 1,
+              g and (g['tracks'], g['tops'], g['widths']))
+        check('가림 %dx%d: 3열이 가로를 꽉 채움' % (w, h),
+              bool(g) and abs(sum(g['widths']) + g['gap'] * 2 - g['width']) <= 2,
+              g and (sum(g['widths']), g['width']))
         shot(pg, 'official-index-%dx%d' % (w, h))
         pg.close()
 
