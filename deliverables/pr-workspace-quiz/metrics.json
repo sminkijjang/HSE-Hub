@@ -5,334 +5,729 @@
    "overflowX": 0,
    "view": "workspace",
    "tab": "home",
-   "quizTab": "hidden",
-   "quizPanel": "hidden",
+   "classTab": "visible",
+   "certTab": "hidden",
+   "classPanel": "hidden",
+   "certPanel": "hidden",
    "wsView": "hidden",
    "gate": "visible",
    "featureCard": "hidden",
-   "quickEntry": "hidden",
+   "quickCert": "hidden",
    "toggleChecked": false,
    "toggleAria": "false",
-   "prefState": "꺼짐 — 탭과 시험장이 숨겨져 있습니다",
-   "cards": 0,
+   "homeClassRows": 0,
+   "homeFirstHref": "",
+   "classRows": 0,
+   "classFirstHref": "",
+   "classFirstTitle": "",
+   "classNext": "",
+   "classPct": "",
+   "classEmpty": "",
+   "pickLink": "교육 페이지에서 강의 고르기",
+   "recoRows": 0,
+   "exams": [],
+   "examOn": "",
+   "examSoon": 0,
    "chips": 0,
    "roundLine": "",
-   "enabled": false,
+   "cards": 0,
+   "mcCards": 0,
+   "essayCard": 0,
+   "textarea": false,
+   "result": "missing",
+   "score": "",
+   "resRows": [],
+   "submitText": "",
+   "gradeBtn": false,
+   "answerBoxes": 0,
+   "modelBox": "",
+   "myAnswer": "",
+   "selfChecks": 0,
+   "wrongRows": 0,
+   "verdicts": 0,
+   "disabledOpts": 0,
+   "notice": "",
    "info": {
+    "exam": "isi-chem",
     "loaded": false,
     "rounds": [],
     "round": "",
-    "done": 0,
+    "graded": false,
+    "answered": 0,
     "correct": 0,
     "total": 0,
+    "picks": 0,
     "essay": false,
-    "revealed": false
+    "essayPts": 0,
+    "essayMax": 0
    },
-   "modelOpen": null,
-   "store": null,
-   "pref": null
+   "rec": null,
+   "pref": null,
+   "tabGeo": {
+    "scroll": 388,
+    "client": 358,
+    "inView": false,
+    "w": 0,
+    "h": 0
+   }
   },
   "memberOff": {
    "overflowX": 0,
    "view": "workspace",
    "tab": "home",
-   "quizTab": "hidden",
-   "quizPanel": "hidden",
+   "classTab": "visible",
+   "certTab": "hidden",
+   "classPanel": "hidden",
+   "certPanel": "hidden",
    "wsView": "visible",
    "gate": "hidden",
    "featureCard": "visible",
-   "quickEntry": "hidden",
+   "quickCert": "hidden",
    "toggleChecked": false,
    "toggleAria": "false",
-   "prefState": "꺼짐 — 탭과 시험장이 숨겨져 있습니다",
-   "cards": 0,
+   "homeClassRows": 2,
+   "homeFirstHref": "edu.html?from=workspace#/learn/hire8/4",
+   "classRows": 0,
+   "classFirstHref": "",
+   "classFirstTitle": "",
+   "classNext": "",
+   "classPct": "",
+   "classEmpty": "",
+   "pickLink": "교육 페이지에서 강의 고르기",
+   "recoRows": 0,
+   "exams": [],
+   "examOn": "",
+   "examSoon": 0,
    "chips": 0,
    "roundLine": "",
-   "enabled": false,
+   "cards": 0,
+   "mcCards": 0,
+   "essayCard": 0,
+   "textarea": false,
+   "result": "missing",
+   "score": "",
+   "resRows": [],
+   "submitText": "",
+   "gradeBtn": false,
+   "answerBoxes": 0,
+   "modelBox": "",
+   "myAnswer": "",
+   "selfChecks": 0,
+   "wrongRows": 0,
+   "verdicts": 0,
+   "disabledOpts": 0,
+   "notice": "",
    "info": {
+    "exam": "isi-chem",
     "loaded": false,
     "rounds": [],
     "round": "",
-    "done": 0,
+    "graded": false,
+    "answered": 0,
     "correct": 0,
     "total": 0,
+    "picks": 0,
     "essay": false,
-    "revealed": false
+    "essayPts": 0,
+    "essayMax": 0
    },
-   "modelOpen": null,
-   "store": null,
-   "pref": null
+   "rec": null,
+   "pref": null,
+   "tabGeo": {
+    "scroll": 388,
+    "client": 358,
+    "inView": false,
+    "w": 0,
+    "h": 0
+   }
+  },
+  "classroom": {
+   "overflowX": 0,
+   "view": "workspace",
+   "tab": "class",
+   "classTab": "visible",
+   "certTab": "hidden",
+   "classPanel": "visible",
+   "certPanel": "hidden",
+   "wsView": "visible",
+   "gate": "hidden",
+   "featureCard": "hidden",
+   "quickCert": "hidden",
+   "toggleChecked": false,
+   "toggleAria": "false",
+   "homeClassRows": 2,
+   "homeFirstHref": "edu.html?from=workspace#/learn/hire8/4",
+   "classRows": 2,
+   "classFirstHref": "edu.html?from=workspace#/learn/hire8/4",
+   "classFirstTitle": "채용 시 안전보건교육",
+   "classNext": "다음 교시 · 제4교시 · 위험성평가와 작업 전 안전점검",
+   "classPct": "3/8교시 · 38% · 총 8시간",
+   "classEmpty": "",
+   "pickLink": "교육 페이지에서 강의 고르기",
+   "recoRows": 4,
+   "exams": [],
+   "examOn": "",
+   "examSoon": 0,
+   "chips": 0,
+   "roundLine": "",
+   "cards": 0,
+   "mcCards": 0,
+   "essayCard": 0,
+   "textarea": false,
+   "result": "missing",
+   "score": "",
+   "resRows": [],
+   "submitText": "",
+   "gradeBtn": false,
+   "answerBoxes": 0,
+   "modelBox": "",
+   "myAnswer": "",
+   "selfChecks": 0,
+   "wrongRows": 0,
+   "verdicts": 0,
+   "disabledOpts": 0,
+   "notice": "",
+   "info": {
+    "exam": "isi-chem",
+    "loaded": false,
+    "rounds": [],
+    "round": "",
+    "graded": false,
+    "answered": 0,
+    "correct": 0,
+    "total": 0,
+    "picks": 0,
+    "essay": false,
+    "essayPts": 0,
+    "essayMax": 0
+   },
+   "rec": null,
+   "pref": null,
+   "tabGeo": {
+    "scroll": 388,
+    "client": 358,
+    "inView": false,
+    "w": 0,
+    "h": 0
+   }
+  },
+  "eduPlayer": {
+   "hash": "#/learn/hire8/4",
+   "player": true,
+   "kicker": "제4교시 · 슬라이드 1/15",
+   "course": "채용 시 안전보건교육"
+  },
+  "classroomEmpty": {
+   "overflowX": 0,
+   "view": "workspace",
+   "tab": "class",
+   "classTab": "visible",
+   "certTab": "hidden",
+   "classPanel": "visible",
+   "certPanel": "hidden",
+   "wsView": "visible",
+   "gate": "hidden",
+   "featureCard": "hidden",
+   "quickCert": "hidden",
+   "toggleChecked": false,
+   "toggleAria": "false",
+   "homeClassRows": 0,
+   "homeFirstHref": "",
+   "classRows": 0,
+   "classFirstHref": "",
+   "classFirstTitle": "",
+   "classNext": "",
+   "classPct": "",
+   "classEmpty": "아직 듣고 있는 강의가 없습니다 산업안전지도사 1차 「산업안전보건법령」처럼 지금 준비하는 과목부터 시작해 보세요. 교시를 마치면 다음 교시가 열리고, 이 화면에 이어 듣기가 쌓입니다. 지도사 1차 법령부터 시작교육 페이지에서 강의 고르기",
+   "pickLink": "교육 페이지에서 강의 고르기",
+   "recoRows": 4,
+   "exams": [],
+   "examOn": "",
+   "examSoon": 0,
+   "chips": 0,
+   "roundLine": "",
+   "cards": 0,
+   "mcCards": 0,
+   "essayCard": 0,
+   "textarea": false,
+   "result": "missing",
+   "score": "",
+   "resRows": [],
+   "submitText": "",
+   "gradeBtn": false,
+   "answerBoxes": 0,
+   "modelBox": "",
+   "myAnswer": "",
+   "selfChecks": 0,
+   "wrongRows": 0,
+   "verdicts": 0,
+   "disabledOpts": 0,
+   "notice": "",
+   "info": {
+    "exam": "isi-chem",
+    "loaded": false,
+    "rounds": [],
+    "round": "",
+    "graded": false,
+    "answered": 0,
+    "correct": 0,
+    "total": 0,
+    "picks": 0,
+    "essay": false,
+    "essayPts": 0,
+    "essayMax": 0
+   },
+   "rec": null,
+   "pref": null,
+   "tabGeo": {
+    "scroll": 388,
+    "client": 358,
+    "inView": false,
+    "w": 0,
+    "h": 0
+   }
   },
   "turnedOn": {
    "overflowX": 0,
    "view": "workspace",
-   "tab": "quiz",
-   "quizTab": "visible",
-   "quizPanel": "visible",
+   "tab": "cert",
+   "classTab": "visible",
+   "certTab": "visible",
+   "classPanel": "hidden",
+   "certPanel": "visible",
    "wsView": "visible",
    "gate": "hidden",
    "featureCard": "hidden",
-   "quickEntry": "visible",
+   "quickCert": "visible",
    "toggleChecked": true,
    "toggleAria": "true",
-   "prefState": "켜짐 — 상단에 「지도사 퀴즈」 탭이 있습니다",
-   "cards": 4,
+   "homeClassRows": 2,
+   "homeFirstHref": "edu.html?from=workspace#/learn/hire8/4",
+   "classRows": 2,
+   "classFirstHref": "edu.html?from=workspace#/learn/hire8/4",
+   "classFirstTitle": "채용 시 안전보건교육",
+   "classNext": "다음 교시 · 제4교시 · 위험성평가와 작업 전 안전점검",
+   "classPct": "3/8교시 · 38% · 총 8시간",
+   "classEmpty": "",
+   "pickLink": "교육 페이지에서 강의 고르기",
+   "recoRows": 4,
+   "exams": [
+    "산업안전지도사화공안전 · 1차 객관식 + 2차 서술형",
+    "다른 자격시험준비 중 · 같은 틀에 추가"
+   ],
+   "examOn": "산업안전지도사화공안전 · 1차 객관식 + 2차 서술형",
+   "examSoon": 1,
    "chips": 2,
-   "roundLine": "D-95 · 2026.12.15(화)안전보건 현황 공시 · 버드 신도미노 · 안전리더십 · 안전밸브 배출용량",
-   "enabled": true,
+   "roundLine": "D-95 · 2026.12.15(화) 안전보건 현황 공시 · 버드 신도미노 · 안전리더십 · 안전밸브 배출용량",
+   "cards": 4,
+   "mcCards": 3,
+   "essayCard": 1,
+   "textarea": true,
+   "result": "missing",
+   "score": "",
+   "resRows": [],
+   "submitText": "응답 0/3 · 2차 답안 0자 채점하기 1차 보기를 고르고 2차 답안을 쓴 뒤 누르면 점수·정오답·해설·모범답안 비교가 한 번에 열립니다.",
+   "gradeBtn": true,
+   "answerBoxes": 0,
+   "modelBox": "",
+   "myAnswer": "",
+   "selfChecks": 0,
+   "wrongRows": 0,
+   "verdicts": 0,
+   "disabledOpts": 0,
+   "notice": "",
    "info": {
+    "exam": "isi-chem",
     "loaded": true,
     "rounds": [
      "d95-2026-12-15",
      "d96-2026-12-14"
     ],
     "round": "d95-2026-12-15",
-    "done": 0,
+    "graded": false,
+    "answered": 0,
     "correct": 0,
     "total": 3,
+    "picks": 0,
     "essay": false,
-    "revealed": false
+    "essayPts": 0,
+    "essayMax": 20
    },
-   "modelOpen": false,
-   "store": null,
+   "rec": null,
    "pref": {
-    "v": 1,
-    "byUser": {
-     "test-user": {
-      "on": true,
-      "at": 1797295303795
-     }
-    }
+    "on": true,
+    "at": 1797297270392
+   },
+   "tabGeo": {
+    "scroll": 456,
+    "client": 358,
+    "inView": true,
+    "w": 64,
+    "h": 32
    }
   },
-  "essayOpen": {
+  "graded": {
    "overflowX": 0,
    "view": "workspace",
-   "tab": "quiz",
-   "quizTab": "visible",
-   "quizPanel": "visible",
+   "tab": "cert",
+   "classTab": "visible",
+   "certTab": "visible",
+   "classPanel": "hidden",
+   "certPanel": "visible",
    "wsView": "visible",
    "gate": "hidden",
    "featureCard": "hidden",
-   "quickEntry": "visible",
+   "quickCert": "visible",
    "toggleChecked": true,
    "toggleAria": "true",
-   "prefState": "켜짐 — 상단에 「지도사 퀴즈」 탭이 있습니다",
-   "cards": 4,
+   "homeClassRows": 2,
+   "homeFirstHref": "edu.html?from=workspace#/learn/hire8/4",
+   "classRows": 2,
+   "classFirstHref": "edu.html?from=workspace#/learn/hire8/4",
+   "classFirstTitle": "채용 시 안전보건교육",
+   "classNext": "다음 교시 · 제4교시 · 위험성평가와 작업 전 안전점검",
+   "classPct": "3/8교시 · 38% · 총 8시간",
+   "classEmpty": "",
+   "pickLink": "교육 페이지에서 강의 고르기",
+   "recoRows": 4,
+   "exams": [
+    "산업안전지도사화공안전 · 1차 객관식 + 2차 서술형",
+    "다른 자격시험준비 중 · 같은 틀에 추가"
+   ],
+   "examOn": "산업안전지도사화공안전 · 1차 객관식 + 2차 서술형",
+   "examSoon": 1,
    "chips": 2,
-   "roundLine": "D-95 · 2026.12.15(화)안전보건 현황 공시 · 버드 신도미노 · 안전리더십 · 안전밸브 배출용량",
-   "enabled": true,
+   "roundLine": "D-95 · 2026.12.15(화) 안전보건 현황 공시 · 버드 신도미노 · 안전리더십 · 안전밸브 배출용량",
+   "cards": 4,
+   "mcCards": 3,
+   "essayCard": 1,
+   "textarea": false,
+   "result": "visible",
+   "score": "2 / 3 1차 정답 67% 1차 정답률 0 / 20 2차 자가 채점",
+   "resRows": [
+    "1 산업안전보건법령 내 답 ⑤ 정답",
+    "2 산업안전일반 내 답 ① 오답",
+    "3 기업진단·지도 내 답 ④ 정답"
+   ],
+   "submitText": "✓ 채점했습니다 — 1차 2/3 정답 · 2차 답안 228자 결과 보기 오답 노트 답안을 고치려면 「기록 지우고 다시 풀기」로 이 회차를 비운 뒤 새로 푸세요.",
+   "gradeBtn": false,
+   "answerBoxes": 2,
+   "modelBox": "모범답안 (1) 정의와 산정 절차 (10점) ○ 소요분출량(required capacity): 발생 가능한 모든 과압 원인 각각에 대하여 산정한 분출유량. 원인별로 값이 다릅니다. ○ 배출용량(relieving capacity): 각 원인별 소요분출량 중 가장 큰 값. 안전밸브의 정격용량은 이 배출용량 이상이어야 합니다. ○ 과압 발생 원인의 예: ① 출구(토출) 차단 ② 냉각수·환류 중단 ",
+   "myAnswer": "○ 소요분출량은 과압 원인별로 각각 산정한 분출유량이고, 배출용량은 그중 가장 큰 값입니다. ○ 과압 원인: 출구 차단, 냉각수 중단, 비응축성 가스 축적, 외부 화재, 열팽창 등. ○ 외부 화재 시 W = Q / λ, 소화·배유설비가 없으면 Q = 61,000 × A^0.82, 노출면",
+   "selfChecks": 3,
+   "wrongRows": 1,
+   "verdicts": 3,
+   "disabledOpts": 15,
+   "notice": "",
    "info": {
+    "exam": "isi-chem",
     "loaded": true,
     "rounds": [
      "d95-2026-12-15",
      "d96-2026-12-14"
     ],
     "round": "d95-2026-12-15",
-    "done": 3,
+    "graded": true,
+    "answered": 3,
     "correct": 2,
     "total": 3,
+    "picks": 3,
     "essay": true,
-    "revealed": true
+    "essayPts": 0,
+    "essayMax": 20
    },
-   "modelOpen": true,
-   "store": {
-    "v": 1,
-    "byUser": {
-     "test-user": {
-      "rounds": {
-       "d95-2026-12-15": {
-        "mc": {
-         "1": {
-          "pick": 5,
-          "ok": true,
-          "at": 1797295304959
-         },
-         "2": {
-          "pick": 1,
-          "ok": false,
-          "at": 1797295305952
-         },
-         "3": {
-          "pick": 4,
-          "ok": true,
-          "at": 1797295306902
-         }
-        },
-        "essay": {
-         "text": "○ 소요분출량은 과압 원인별로 각각 산정한 분출유량이고, 배출용량은 그중 가장 큰 값입니다.\n○ 과압 원인: 출구 차단, 냉각수 중단, 비응축성 가스 축적, 외부 화재, 열팽창 등.\n○ 외부 화재 시 W = Q / λ, 소화·배유설비가 없으면 Q = 61,000 × A^0.82, 노출면적은 지표면 7.5 m까지.\n○ 축적압력: 비화재 단일 110 %, 복수 116 %, 화재 121 %(설치 개수와 무관).",
-         "revealed": true,
-         "at": 1797295307769
-        },
-        "at": 1797295307769
+   "rec": {
+    "rounds": {
+     "d95-2026-12-15": {
+      "picks": {
+       "1": 5,
+       "2": 1,
+       "3": 4
+      },
+      "mc": {
+       "1": {
+        "pick": 5,
+        "ok": true,
+        "at": 1797297272858
+       },
+       "2": {
+        "pick": 1,
+        "ok": false,
+        "at": 1797297272858
+       },
+       "3": {
+        "pick": 4,
+        "ok": true,
+        "at": 1797297272858
        }
-      }
+      },
+      "essay": {
+       "text": "○ 소요분출량은 과압 원인별로 각각 산정한 분출유량이고, 배출용량은 그중 가장 큰 값입니다.\n○ 과압 원인: 출구 차단, 냉각수 중단, 비응축성 가스 축적, 외부 화재, 열팽창 등.\n○ 외부 화재 시 W = Q / λ, 소화·배유설비가 없으면 Q = 61,000 × A^0.82, 노출면적은 지표면 7.5 m까지.\n○ 축적압력: 비화재 단일 110 %, 복수 116 %, 화재 121 %(설치 개수와 무관).",
+       "checks": {}
+      },
+      "gradedAt": 1797297272858,
+      "at": 1797297272858
      }
     }
    },
    "pref": {
-    "v": 1,
-    "byUser": {
-     "test-user": {
-      "on": true,
-      "at": 1797295303795
+    "on": true,
+    "at": 1797297270392
+   },
+   "tabGeo": {
+    "scroll": 456,
+    "client": 358,
+    "inView": true,
+    "w": 64,
+    "h": 32
+   }
+  },
+  "selfChecked": {
+   "overflowX": 0,
+   "view": "workspace",
+   "tab": "cert",
+   "classTab": "visible",
+   "certTab": "visible",
+   "classPanel": "hidden",
+   "certPanel": "visible",
+   "wsView": "visible",
+   "gate": "hidden",
+   "featureCard": "hidden",
+   "quickCert": "visible",
+   "toggleChecked": true,
+   "toggleAria": "true",
+   "homeClassRows": 2,
+   "homeFirstHref": "edu.html?from=workspace#/learn/hire8/4",
+   "classRows": 2,
+   "classFirstHref": "edu.html?from=workspace#/learn/hire8/4",
+   "classFirstTitle": "채용 시 안전보건교육",
+   "classNext": "다음 교시 · 제4교시 · 위험성평가와 작업 전 안전점검",
+   "classPct": "3/8교시 · 38% · 총 8시간",
+   "classEmpty": "",
+   "pickLink": "교육 페이지에서 강의 고르기",
+   "recoRows": 4,
+   "exams": [
+    "산업안전지도사화공안전 · 1차 객관식 + 2차 서술형",
+    "다른 자격시험준비 중 · 같은 틀에 추가"
+   ],
+   "examOn": "산업안전지도사화공안전 · 1차 객관식 + 2차 서술형",
+   "examSoon": 1,
+   "chips": 2,
+   "roundLine": "D-95 · 2026.12.15(화) 안전보건 현황 공시 · 버드 신도미노 · 안전리더십 · 안전밸브 배출용량",
+   "cards": 4,
+   "mcCards": 3,
+   "essayCard": 1,
+   "textarea": false,
+   "result": "visible",
+   "score": "2 / 3 1차 정답 67% 1차 정답률 15 / 20 2차 자가 채점",
+   "resRows": [
+    "1 산업안전보건법령 내 답 ⑤ 정답",
+    "2 산업안전일반 내 답 ① 오답",
+    "3 기업진단·지도 내 답 ④ 정답"
+   ],
+   "submitText": "✓ 채점했습니다 — 1차 2/3 정답 · 2차 답안 228자 결과 보기 오답 노트 답안을 고치려면 「기록 지우고 다시 풀기」로 이 회차를 비운 뒤 새로 푸세요.",
+   "gradeBtn": false,
+   "answerBoxes": 2,
+   "modelBox": "모범답안 (1) 정의와 산정 절차 (10점) ○ 소요분출량(required capacity): 발생 가능한 모든 과압 원인 각각에 대하여 산정한 분출유량. 원인별로 값이 다릅니다. ○ 배출용량(relieving capacity): 각 원인별 소요분출량 중 가장 큰 값. 안전밸브의 정격용량은 이 배출용량 이상이어야 합니다. ○ 과압 발생 원인의 예: ① 출구(토출) 차단 ② 냉각수·환류 중단 ",
+   "myAnswer": "○ 소요분출량은 과압 원인별로 각각 산정한 분출유량이고, 배출용량은 그중 가장 큰 값입니다. ○ 과압 원인: 출구 차단, 냉각수 중단, 비응축성 가스 축적, 외부 화재, 열팽창 등. ○ 외부 화재 시 W = Q / λ, 소화·배유설비가 없으면 Q = 61,000 × A^0.82, 노출면",
+   "selfChecks": 3,
+   "wrongRows": 1,
+   "verdicts": 3,
+   "disabledOpts": 15,
+   "notice": "",
+   "info": {
+    "exam": "isi-chem",
+    "loaded": true,
+    "rounds": [
+     "d95-2026-12-15",
+     "d96-2026-12-14"
+    ],
+    "round": "d95-2026-12-15",
+    "graded": true,
+    "answered": 3,
+    "correct": 2,
+    "total": 3,
+    "picks": 3,
+    "essay": true,
+    "essayPts": 15,
+    "essayMax": 20
+   },
+   "rec": {
+    "rounds": {
+     "d95-2026-12-15": {
+      "picks": {
+       "1": 5,
+       "2": 1,
+       "3": 4
+      },
+      "mc": {
+       "1": {
+        "pick": 5,
+        "ok": true,
+        "at": 1797297272858
+       },
+       "2": {
+        "pick": 1,
+        "ok": false,
+        "at": 1797297272858
+       },
+       "3": {
+        "pick": 4,
+        "ok": true,
+        "at": 1797297272858
+       }
+      },
+      "essay": {
+       "text": "○ 소요분출량은 과압 원인별로 각각 산정한 분출유량이고, 배출용량은 그중 가장 큰 값입니다.\n○ 과압 원인: 출구 차단, 냉각수 중단, 비응축성 가스 축적, 외부 화재, 열팽창 등.\n○ 외부 화재 시 W = Q / λ, 소화·배유설비가 없으면 Q = 61,000 × A^0.82, 노출면적은 지표면 7.5 m까지.\n○ 축적압력: 비화재 단일 110 %, 복수 116 %, 화재 121 %(설치 개수와 무관).",
+       "checks": {
+        "0": true,
+        "1": true
+       }
+      },
+      "gradedAt": 1797297272858,
+      "at": 1797297274158
      }
     }
+   },
+   "pref": {
+    "on": true,
+    "at": 1797297270392
+   },
+   "tabGeo": {
+    "scroll": 456,
+    "client": 358,
+    "inView": true,
+    "w": 64,
+    "h": 32
    }
   },
   "turnedOff": {
    "overflowX": 0,
    "view": "workspace",
    "tab": "home",
-   "quizTab": "hidden",
-   "quizPanel": "hidden",
+   "classTab": "visible",
+   "certTab": "hidden",
+   "classPanel": "hidden",
+   "certPanel": "hidden",
    "wsView": "visible",
    "gate": "hidden",
    "featureCard": "visible",
-   "quickEntry": "hidden",
+   "quickCert": "hidden",
    "toggleChecked": false,
    "toggleAria": "false",
-   "prefState": "꺼짐 — 탭과 시험장이 숨겨져 있습니다",
-   "cards": 4,
+   "homeClassRows": 2,
+   "homeFirstHref": "edu.html?from=workspace#/learn/hire8/4",
+   "classRows": 2,
+   "classFirstHref": "edu.html?from=workspace#/learn/hire8/4",
+   "classFirstTitle": "채용 시 안전보건교육",
+   "classNext": "다음 교시 · 제4교시 · 위험성평가와 작업 전 안전점검",
+   "classPct": "3/8교시 · 38% · 총 8시간",
+   "classEmpty": "",
+   "pickLink": "교육 페이지에서 강의 고르기",
+   "recoRows": 4,
+   "exams": [
+    "산업안전지도사화공안전 · 1차 객관식 + 2차 서술형",
+    "다른 자격시험준비 중 · 같은 틀에 추가"
+   ],
+   "examOn": "산업안전지도사화공안전 · 1차 객관식 + 2차 서술형",
+   "examSoon": 1,
    "chips": 2,
    "roundLine": "D-95 · 2026.12.15(화)안전보건 현황 공시 · 버드 신도미노 · 안전리더십 · 안전밸브 배출용량",
-   "enabled": false,
+   "cards": 4,
+   "mcCards": 3,
+   "essayCard": 1,
+   "textarea": false,
+   "result": "hidden",
+   "score": "2 / 31차 정답67%1차 정답률15 / 202차 자가 채점",
+   "resRows": [
+    "1산업안전보건법령내 답 ⑤정답",
+    "2산업안전일반내 답 ①오답",
+    "3기업진단·지도내 답 ④정답"
+   ],
+   "submitText": "✓ 채점했습니다 — 1차 2/3 정답 · 2차 답안 228자결과 보기오답 노트답안을 고치려면 「기록 지우고 다시 풀기」로 이 회차를 비운 뒤 새로 푸세요.",
+   "gradeBtn": false,
+   "answerBoxes": 2,
+   "modelBox": "모범답안(1) 정의와 산정 절차 (10점)○ 소요분출량(required capacity): 발생 가능한 모든 과압 원인 각각에 대하여 산정한 분출유량. 원인별로 값이 다릅니다.○ 배출용량(relieving capacity): 각 원인별 소요분출량 중 가장 큰 값. 안전밸브의 정격용량은 이 배출용량 이상이어야 합니다.○ 과압 발생 원인의 예: ① 출구(토출) 차단 ② 냉각수·환류 중단 ③ 흡수",
+   "myAnswer": "○ 소요분출량은 과압 원인별로 각각 산정한 분출유량이고, 배출용량은 그중 가장 큰 값입니다.○ 과압 원인: 출구 차단, 냉각수 중단, 비응축성 가스 축적, 외부 화재, 열팽창 등.○ 외부 화재 시 W = Q / λ, 소화·배유설비가 없으면 Q = 61,000 × A^0.82, 노출면적은",
+   "selfChecks": 3,
+   "wrongRows": 1,
+   "verdicts": 3,
+   "disabledOpts": 15,
+   "notice": "",
    "info": {
+    "exam": "isi-chem",
     "loaded": true,
     "rounds": [
      "d95-2026-12-15",
      "d96-2026-12-14"
     ],
     "round": "d95-2026-12-15",
-    "done": 3,
+    "graded": true,
+    "answered": 3,
     "correct": 2,
     "total": 3,
+    "picks": 3,
     "essay": true,
-    "revealed": true
+    "essayPts": 15,
+    "essayMax": 20
    },
-   "modelOpen": true,
-   "store": {
-    "v": 1,
-    "byUser": {
-     "test-user": {
-      "rounds": {
-       "d95-2026-12-15": {
-        "mc": {
-         "1": {
-          "pick": 5,
-          "ok": true,
-          "at": 1797295304959
-         },
-         "2": {
-          "pick": 1,
-          "ok": false,
-          "at": 1797295305952
-         },
-         "3": {
-          "pick": 4,
-          "ok": true,
-          "at": 1797295306902
-         }
-        },
-        "essay": {
-         "text": "○ 소요분출량은 과압 원인별로 각각 산정한 분출유량이고, 배출용량은 그중 가장 큰 값입니다.\n○ 과압 원인: 출구 차단, 냉각수 중단, 비응축성 가스 축적, 외부 화재, 열팽창 등.\n○ 외부 화재 시 W = Q / λ, 소화·배유설비가 없으면 Q = 61,000 × A^0.82, 노출면적은 지표면 7.5 m까지.\n○ 축적압력: 비화재 단일 110 %, 복수 116 %, 화재 121 %(설치 개수와 무관).",
-         "revealed": true,
-         "at": 1797295307769
-        },
-        "at": 1797295307769
+   "rec": {
+    "rounds": {
+     "d95-2026-12-15": {
+      "picks": {
+       "1": 5,
+       "2": 1,
+       "3": 4
+      },
+      "mc": {
+       "1": {
+        "pick": 5,
+        "ok": true,
+        "at": 1797297272858
+       },
+       "2": {
+        "pick": 1,
+        "ok": false,
+        "at": 1797297272858
+       },
+       "3": {
+        "pick": 4,
+        "ok": true,
+        "at": 1797297272858
        }
-      }
+      },
+      "essay": {
+       "text": "○ 소요분출량은 과압 원인별로 각각 산정한 분출유량이고, 배출용량은 그중 가장 큰 값입니다.\n○ 과압 원인: 출구 차단, 냉각수 중단, 비응축성 가스 축적, 외부 화재, 열팽창 등.\n○ 외부 화재 시 W = Q / λ, 소화·배유설비가 없으면 Q = 61,000 × A^0.82, 노출면적은 지표면 7.5 m까지.\n○ 축적압력: 비화재 단일 110 %, 복수 116 %, 화재 121 %(설치 개수와 무관).",
+       "checks": {
+        "0": true,
+        "1": true
+       }
+      },
+      "gradedAt": 1797297272858,
+      "at": 1797297274158
      }
     }
    },
    "pref": {
-    "v": 1,
-    "byUser": {
-     "test-user": {
-      "on": false,
-      "at": 1797295308836
-     }
-    }
-   }
-  },
-  "afterReload": {
-   "overflowX": 0,
-   "view": "workspace",
-   "tab": "home",
-   "quizTab": "hidden",
-   "quizPanel": "hidden",
-   "wsView": "visible",
-   "gate": "hidden",
-   "featureCard": "visible",
-   "quickEntry": "hidden",
-   "toggleChecked": false,
-   "toggleAria": "false",
-   "prefState": "꺼짐 — 탭과 시험장이 숨겨져 있습니다",
-   "cards": 0,
-   "chips": 0,
-   "roundLine": "",
-   "enabled": false,
-   "info": {
-    "loaded": false,
-    "rounds": [],
-    "round": "",
-    "done": 0,
-    "correct": 0,
-    "total": 0,
-    "essay": false,
-    "revealed": false
+    "on": false,
+    "at": 1797297276092
    },
-   "modelOpen": null,
-   "store": {
-    "v": 1,
-    "byUser": {
-     "test-user": {
-      "rounds": {
-       "d95-2026-12-15": {
-        "mc": {
-         "1": {
-          "pick": 5,
-          "ok": true,
-          "at": 1797295304959
-         },
-         "2": {
-          "pick": 1,
-          "ok": false,
-          "at": 1797295305952
-         },
-         "3": {
-          "pick": 4,
-          "ok": true,
-          "at": 1797295306902
-         }
-        },
-        "essay": {
-         "text": "○ 소요분출량은 과압 원인별로 각각 산정한 분출유량이고, 배출용량은 그중 가장 큰 값입니다.\n○ 과압 원인: 출구 차단, 냉각수 중단, 비응축성 가스 축적, 외부 화재, 열팽창 등.\n○ 외부 화재 시 W = Q / λ, 소화·배유설비가 없으면 Q = 61,000 × A^0.82, 노출면적은 지표면 7.5 m까지.\n○ 축적압력: 비화재 단일 110 %, 복수 116 %, 화재 121 %(설치 개수와 무관).",
-         "revealed": true,
-         "at": 1797295307769
-        },
-        "at": 1797295307769
-       }
-      }
-     }
-    }
-   },
-   "pref": {
-    "v": 1,
-    "byUser": {
-     "test-user": {
-      "on": false,
-      "at": 1797295308836
-     }
-    }
+   "tabGeo": {
+    "scroll": 388,
+    "client": 358,
+    "inView": false,
+    "w": 0,
+    "h": 0
    }
   },
   "shots": [
-   "",
-   "",
-   "",
-   "",
-   ""
+   "/workspace/hse-hub-quiz-wt/deliverables/pr-workspace-quiz/mq-mobile-390-01-guest.png",
+   "/workspace/hse-hub-quiz-wt/deliverables/pr-workspace-quiz/mq-mobile-390-02-home-off.png",
+   "/workspace/hse-hub-quiz-wt/deliverables/pr-workspace-quiz/mq-mobile-390-03-classroom.png",
+   "/workspace/hse-hub-quiz-wt/deliverables/pr-workspace-quiz/mq-mobile-390-04-edu-resume.png",
+   "/workspace/hse-hub-quiz-wt/deliverables/pr-workspace-quiz/mq-mobile-390-05-quiz.png",
+   "/workspace/hse-hub-quiz-wt/deliverables/pr-workspace-quiz/mq-mobile-390-06-graded.png",
+   "/workspace/hse-hub-quiz-wt/deliverables/pr-workspace-quiz/mq-mobile-390-07-off-again.png"
   ],
   "consoleErrors": [],
   "httpErrors": []
@@ -343,334 +738,729 @@
    "overflowX": 0,
    "view": "workspace",
    "tab": "home",
-   "quizTab": "hidden",
-   "quizPanel": "hidden",
+   "classTab": "visible",
+   "certTab": "hidden",
+   "classPanel": "hidden",
+   "certPanel": "hidden",
    "wsView": "hidden",
    "gate": "visible",
    "featureCard": "hidden",
-   "quickEntry": "hidden",
+   "quickCert": "hidden",
    "toggleChecked": false,
    "toggleAria": "false",
-   "prefState": "꺼짐 — 탭과 시험장이 숨겨져 있습니다",
-   "cards": 0,
+   "homeClassRows": 0,
+   "homeFirstHref": "",
+   "classRows": 0,
+   "classFirstHref": "",
+   "classFirstTitle": "",
+   "classNext": "",
+   "classPct": "",
+   "classEmpty": "",
+   "pickLink": "교육 페이지에서 강의 고르기",
+   "recoRows": 0,
+   "exams": [],
+   "examOn": "",
+   "examSoon": 0,
    "chips": 0,
    "roundLine": "",
-   "enabled": false,
+   "cards": 0,
+   "mcCards": 0,
+   "essayCard": 0,
+   "textarea": false,
+   "result": "missing",
+   "score": "",
+   "resRows": [],
+   "submitText": "",
+   "gradeBtn": false,
+   "answerBoxes": 0,
+   "modelBox": "",
+   "myAnswer": "",
+   "selfChecks": 0,
+   "wrongRows": 0,
+   "verdicts": 0,
+   "disabledOpts": 0,
+   "notice": "",
    "info": {
+    "exam": "isi-chem",
     "loaded": false,
     "rounds": [],
     "round": "",
-    "done": 0,
+    "graded": false,
+    "answered": 0,
     "correct": 0,
     "total": 0,
+    "picks": 0,
     "essay": false,
-    "revealed": false
+    "essayPts": 0,
+    "essayMax": 0
    },
-   "modelOpen": null,
-   "store": null,
-   "pref": null
+   "rec": null,
+   "pref": null,
+   "tabGeo": {
+    "scroll": 425,
+    "client": 425,
+    "inView": false,
+    "w": 0,
+    "h": 0
+   }
   },
   "memberOff": {
    "overflowX": 0,
    "view": "workspace",
    "tab": "home",
-   "quizTab": "hidden",
-   "quizPanel": "hidden",
+   "classTab": "visible",
+   "certTab": "hidden",
+   "classPanel": "hidden",
+   "certPanel": "hidden",
    "wsView": "visible",
    "gate": "hidden",
    "featureCard": "visible",
-   "quickEntry": "hidden",
+   "quickCert": "hidden",
    "toggleChecked": false,
    "toggleAria": "false",
-   "prefState": "꺼짐 — 탭과 시험장이 숨겨져 있습니다",
-   "cards": 0,
+   "homeClassRows": 2,
+   "homeFirstHref": "edu.html?from=workspace#/learn/hire8/4",
+   "classRows": 0,
+   "classFirstHref": "",
+   "classFirstTitle": "",
+   "classNext": "",
+   "classPct": "",
+   "classEmpty": "",
+   "pickLink": "교육 페이지에서 강의 고르기",
+   "recoRows": 0,
+   "exams": [],
+   "examOn": "",
+   "examSoon": 0,
    "chips": 0,
    "roundLine": "",
-   "enabled": false,
+   "cards": 0,
+   "mcCards": 0,
+   "essayCard": 0,
+   "textarea": false,
+   "result": "missing",
+   "score": "",
+   "resRows": [],
+   "submitText": "",
+   "gradeBtn": false,
+   "answerBoxes": 0,
+   "modelBox": "",
+   "myAnswer": "",
+   "selfChecks": 0,
+   "wrongRows": 0,
+   "verdicts": 0,
+   "disabledOpts": 0,
+   "notice": "",
    "info": {
+    "exam": "isi-chem",
     "loaded": false,
     "rounds": [],
     "round": "",
-    "done": 0,
+    "graded": false,
+    "answered": 0,
     "correct": 0,
     "total": 0,
+    "picks": 0,
     "essay": false,
-    "revealed": false
+    "essayPts": 0,
+    "essayMax": 0
    },
-   "modelOpen": null,
-   "store": null,
-   "pref": null
+   "rec": null,
+   "pref": null,
+   "tabGeo": {
+    "scroll": 425,
+    "client": 425,
+    "inView": false,
+    "w": 0,
+    "h": 0
+   }
+  },
+  "classroom": {
+   "overflowX": 0,
+   "view": "workspace",
+   "tab": "class",
+   "classTab": "visible",
+   "certTab": "hidden",
+   "classPanel": "visible",
+   "certPanel": "hidden",
+   "wsView": "visible",
+   "gate": "hidden",
+   "featureCard": "hidden",
+   "quickCert": "hidden",
+   "toggleChecked": false,
+   "toggleAria": "false",
+   "homeClassRows": 2,
+   "homeFirstHref": "edu.html?from=workspace#/learn/hire8/4",
+   "classRows": 2,
+   "classFirstHref": "edu.html?from=workspace#/learn/hire8/4",
+   "classFirstTitle": "채용 시 안전보건교육",
+   "classNext": "다음 교시 · 제4교시 · 위험성평가와 작업 전 안전점검",
+   "classPct": "3/8교시 · 38% · 총 8시간",
+   "classEmpty": "",
+   "pickLink": "교육 페이지에서 강의 고르기",
+   "recoRows": 4,
+   "exams": [],
+   "examOn": "",
+   "examSoon": 0,
+   "chips": 0,
+   "roundLine": "",
+   "cards": 0,
+   "mcCards": 0,
+   "essayCard": 0,
+   "textarea": false,
+   "result": "missing",
+   "score": "",
+   "resRows": [],
+   "submitText": "",
+   "gradeBtn": false,
+   "answerBoxes": 0,
+   "modelBox": "",
+   "myAnswer": "",
+   "selfChecks": 0,
+   "wrongRows": 0,
+   "verdicts": 0,
+   "disabledOpts": 0,
+   "notice": "",
+   "info": {
+    "exam": "isi-chem",
+    "loaded": false,
+    "rounds": [],
+    "round": "",
+    "graded": false,
+    "answered": 0,
+    "correct": 0,
+    "total": 0,
+    "picks": 0,
+    "essay": false,
+    "essayPts": 0,
+    "essayMax": 0
+   },
+   "rec": null,
+   "pref": null,
+   "tabGeo": {
+    "scroll": 425,
+    "client": 425,
+    "inView": false,
+    "w": 0,
+    "h": 0
+   }
+  },
+  "eduPlayer": {
+   "hash": "#/learn/hire8/4",
+   "player": true,
+   "kicker": "제4교시 · 슬라이드 1/15",
+   "course": "채용 시 안전보건교육"
+  },
+  "classroomEmpty": {
+   "overflowX": 0,
+   "view": "workspace",
+   "tab": "class",
+   "classTab": "visible",
+   "certTab": "hidden",
+   "classPanel": "visible",
+   "certPanel": "hidden",
+   "wsView": "visible",
+   "gate": "hidden",
+   "featureCard": "hidden",
+   "quickCert": "hidden",
+   "toggleChecked": false,
+   "toggleAria": "false",
+   "homeClassRows": 0,
+   "homeFirstHref": "",
+   "classRows": 0,
+   "classFirstHref": "",
+   "classFirstTitle": "",
+   "classNext": "",
+   "classPct": "",
+   "classEmpty": "아직 듣고 있는 강의가 없습니다 산업안전지도사 1차 「산업안전보건법령」처럼 지금 준비하는 과목부터 시작해 보세요. 교시를 마치면 다음 교시가 열리고, 이 화면에 이어 듣기가 쌓입니다. 지도사 1차 법령부터 시작교육 페이지에서 강의 고르기",
+   "pickLink": "교육 페이지에서 강의 고르기",
+   "recoRows": 4,
+   "exams": [],
+   "examOn": "",
+   "examSoon": 0,
+   "chips": 0,
+   "roundLine": "",
+   "cards": 0,
+   "mcCards": 0,
+   "essayCard": 0,
+   "textarea": false,
+   "result": "missing",
+   "score": "",
+   "resRows": [],
+   "submitText": "",
+   "gradeBtn": false,
+   "answerBoxes": 0,
+   "modelBox": "",
+   "myAnswer": "",
+   "selfChecks": 0,
+   "wrongRows": 0,
+   "verdicts": 0,
+   "disabledOpts": 0,
+   "notice": "",
+   "info": {
+    "exam": "isi-chem",
+    "loaded": false,
+    "rounds": [],
+    "round": "",
+    "graded": false,
+    "answered": 0,
+    "correct": 0,
+    "total": 0,
+    "picks": 0,
+    "essay": false,
+    "essayPts": 0,
+    "essayMax": 0
+   },
+   "rec": null,
+   "pref": null,
+   "tabGeo": {
+    "scroll": 425,
+    "client": 425,
+    "inView": false,
+    "w": 0,
+    "h": 0
+   }
   },
   "turnedOn": {
    "overflowX": 0,
    "view": "workspace",
-   "tab": "quiz",
-   "quizTab": "visible",
-   "quizPanel": "visible",
+   "tab": "cert",
+   "classTab": "visible",
+   "certTab": "visible",
+   "classPanel": "hidden",
+   "certPanel": "visible",
    "wsView": "visible",
    "gate": "hidden",
    "featureCard": "hidden",
-   "quickEntry": "visible",
+   "quickCert": "visible",
    "toggleChecked": true,
    "toggleAria": "true",
-   "prefState": "켜짐 — 상단에 「지도사 퀴즈」 탭이 있습니다",
-   "cards": 4,
+   "homeClassRows": 2,
+   "homeFirstHref": "edu.html?from=workspace#/learn/hire8/4",
+   "classRows": 2,
+   "classFirstHref": "edu.html?from=workspace#/learn/hire8/4",
+   "classFirstTitle": "채용 시 안전보건교육",
+   "classNext": "다음 교시 · 제4교시 · 위험성평가와 작업 전 안전점검",
+   "classPct": "3/8교시 · 38% · 총 8시간",
+   "classEmpty": "",
+   "pickLink": "교육 페이지에서 강의 고르기",
+   "recoRows": 4,
+   "exams": [
+    "산업안전지도사화공안전 · 1차 객관식 + 2차 서술형",
+    "다른 자격시험준비 중 · 같은 틀에 추가"
+   ],
+   "examOn": "산업안전지도사화공안전 · 1차 객관식 + 2차 서술형",
+   "examSoon": 1,
    "chips": 2,
-   "roundLine": "D-95 · 2026.12.15(화)안전보건 현황 공시 · 버드 신도미노 · 안전리더십 · 안전밸브 배출용량",
-   "enabled": true,
+   "roundLine": "D-95 · 2026.12.15(화) 안전보건 현황 공시 · 버드 신도미노 · 안전리더십 · 안전밸브 배출용량",
+   "cards": 4,
+   "mcCards": 3,
+   "essayCard": 1,
+   "textarea": true,
+   "result": "missing",
+   "score": "",
+   "resRows": [],
+   "submitText": "응답 0/3 · 2차 답안 0자 채점하기 1차 보기를 고르고 2차 답안을 쓴 뒤 누르면 점수·정오답·해설·모범답안 비교가 한 번에 열립니다.",
+   "gradeBtn": true,
+   "answerBoxes": 0,
+   "modelBox": "",
+   "myAnswer": "",
+   "selfChecks": 0,
+   "wrongRows": 0,
+   "verdicts": 0,
+   "disabledOpts": 0,
+   "notice": "",
    "info": {
+    "exam": "isi-chem",
     "loaded": true,
     "rounds": [
      "d95-2026-12-15",
      "d96-2026-12-14"
     ],
     "round": "d95-2026-12-15",
-    "done": 0,
+    "graded": false,
+    "answered": 0,
     "correct": 0,
     "total": 3,
+    "picks": 0,
     "essay": false,
-    "revealed": false
+    "essayPts": 0,
+    "essayMax": 20
    },
-   "modelOpen": false,
-   "store": null,
+   "rec": null,
    "pref": {
-    "v": 1,
-    "byUser": {
-     "test-user": {
-      "on": true,
-      "at": 1797295314591
-     }
-    }
+    "on": true,
+    "at": 1797297292474
+   },
+   "tabGeo": {
+    "scroll": 499,
+    "client": 499,
+    "inView": true,
+    "w": 72,
+    "h": 34
    }
   },
-  "essayOpen": {
+  "graded": {
    "overflowX": 0,
    "view": "workspace",
-   "tab": "quiz",
-   "quizTab": "visible",
-   "quizPanel": "visible",
+   "tab": "cert",
+   "classTab": "visible",
+   "certTab": "visible",
+   "classPanel": "hidden",
+   "certPanel": "visible",
    "wsView": "visible",
    "gate": "hidden",
    "featureCard": "hidden",
-   "quickEntry": "visible",
+   "quickCert": "visible",
    "toggleChecked": true,
    "toggleAria": "true",
-   "prefState": "켜짐 — 상단에 「지도사 퀴즈」 탭이 있습니다",
-   "cards": 4,
+   "homeClassRows": 2,
+   "homeFirstHref": "edu.html?from=workspace#/learn/hire8/4",
+   "classRows": 2,
+   "classFirstHref": "edu.html?from=workspace#/learn/hire8/4",
+   "classFirstTitle": "채용 시 안전보건교육",
+   "classNext": "다음 교시 · 제4교시 · 위험성평가와 작업 전 안전점검",
+   "classPct": "3/8교시 · 38% · 총 8시간",
+   "classEmpty": "",
+   "pickLink": "교육 페이지에서 강의 고르기",
+   "recoRows": 4,
+   "exams": [
+    "산업안전지도사화공안전 · 1차 객관식 + 2차 서술형",
+    "다른 자격시험준비 중 · 같은 틀에 추가"
+   ],
+   "examOn": "산업안전지도사화공안전 · 1차 객관식 + 2차 서술형",
+   "examSoon": 1,
    "chips": 2,
-   "roundLine": "D-95 · 2026.12.15(화)안전보건 현황 공시 · 버드 신도미노 · 안전리더십 · 안전밸브 배출용량",
-   "enabled": true,
+   "roundLine": "D-95 · 2026.12.15(화) 안전보건 현황 공시 · 버드 신도미노 · 안전리더십 · 안전밸브 배출용량",
+   "cards": 4,
+   "mcCards": 3,
+   "essayCard": 1,
+   "textarea": false,
+   "result": "visible",
+   "score": "2 / 3 1차 정답 67% 1차 정답률 0 / 20 2차 자가 채점",
+   "resRows": [
+    "1 산업안전보건법령 내 답 ⑤ 정답",
+    "2 산업안전일반 내 답 ① 오답",
+    "3 기업진단·지도 내 답 ④ 정답"
+   ],
+   "submitText": "✓ 채점했습니다 — 1차 2/3 정답 · 2차 답안 228자 결과 보기 오답 노트 답안을 고치려면 「기록 지우고 다시 풀기」로 이 회차를 비운 뒤 새로 푸세요.",
+   "gradeBtn": false,
+   "answerBoxes": 2,
+   "modelBox": "모범답안 (1) 정의와 산정 절차 (10점) ○ 소요분출량(required capacity): 발생 가능한 모든 과압 원인 각각에 대하여 산정한 분출유량. 원인별로 값이 다릅니다. ○ 배출용량(relieving capacity): 각 원인별 소요분출량 중 가장 큰 값. 안전밸브의 정격용량은 이 배출용량 이상이어야 합니다. ○ 과압 발생 원인의 예: ① 출구(토출) 차단 ② 냉각수·환류 중단 ",
+   "myAnswer": "○ 소요분출량은 과압 원인별로 각각 산정한 분출유량이고, 배출용량은 그중 가장 큰 값입니다. ○ 과압 원인: 출구 차단, 냉각수 중단, 비응축성 가스 축적, 외부 화재, 열팽창 등. ○ 외부 화재 시 W = Q / λ, 소화·배유설비가 없으면 Q = 61,000 × A^0.82, 노출면",
+   "selfChecks": 3,
+   "wrongRows": 1,
+   "verdicts": 3,
+   "disabledOpts": 15,
+   "notice": "",
    "info": {
+    "exam": "isi-chem",
     "loaded": true,
     "rounds": [
      "d95-2026-12-15",
      "d96-2026-12-14"
     ],
     "round": "d95-2026-12-15",
-    "done": 3,
+    "graded": true,
+    "answered": 3,
     "correct": 2,
     "total": 3,
+    "picks": 3,
     "essay": true,
-    "revealed": true
+    "essayPts": 0,
+    "essayMax": 20
    },
-   "modelOpen": true,
-   "store": {
-    "v": 1,
-    "byUser": {
-     "test-user": {
-      "rounds": {
-       "d95-2026-12-15": {
-        "mc": {
-         "1": {
-          "pick": 5,
-          "ok": true,
-          "at": 1797295315751
-         },
-         "2": {
-          "pick": 1,
-          "ok": false,
-          "at": 1797295316201
-         },
-         "3": {
-          "pick": 4,
-          "ok": true,
-          "at": 1797295316651
-         }
-        },
-        "essay": {
-         "text": "○ 소요분출량은 과압 원인별로 각각 산정한 분출유량이고, 배출용량은 그중 가장 큰 값입니다.\n○ 과압 원인: 출구 차단, 냉각수 중단, 비응축성 가스 축적, 외부 화재, 열팽창 등.\n○ 외부 화재 시 W = Q / λ, 소화·배유설비가 없으면 Q = 61,000 × A^0.82, 노출면적은 지표면 7.5 m까지.\n○ 축적압력: 비화재 단일 110 %, 복수 116 %, 화재 121 %(설치 개수와 무관).",
-         "revealed": true,
-         "at": 1797295317500
-        },
-        "at": 1797295317500
+   "rec": {
+    "rounds": {
+     "d95-2026-12-15": {
+      "picks": {
+       "1": 5,
+       "2": 1,
+       "3": 4
+      },
+      "mc": {
+       "1": {
+        "pick": 5,
+        "ok": true,
+        "at": 1797297295007
+       },
+       "2": {
+        "pick": 1,
+        "ok": false,
+        "at": 1797297295007
+       },
+       "3": {
+        "pick": 4,
+        "ok": true,
+        "at": 1797297295007
        }
-      }
+      },
+      "essay": {
+       "text": "○ 소요분출량은 과압 원인별로 각각 산정한 분출유량이고, 배출용량은 그중 가장 큰 값입니다.\n○ 과압 원인: 출구 차단, 냉각수 중단, 비응축성 가스 축적, 외부 화재, 열팽창 등.\n○ 외부 화재 시 W = Q / λ, 소화·배유설비가 없으면 Q = 61,000 × A^0.82, 노출면적은 지표면 7.5 m까지.\n○ 축적압력: 비화재 단일 110 %, 복수 116 %, 화재 121 %(설치 개수와 무관).",
+       "checks": {}
+      },
+      "gradedAt": 1797297295007,
+      "at": 1797297295007
      }
     }
    },
    "pref": {
-    "v": 1,
-    "byUser": {
-     "test-user": {
-      "on": true,
-      "at": 1797295314591
+    "on": true,
+    "at": 1797297292474
+   },
+   "tabGeo": {
+    "scroll": 499,
+    "client": 499,
+    "inView": true,
+    "w": 72,
+    "h": 34
+   }
+  },
+  "selfChecked": {
+   "overflowX": 0,
+   "view": "workspace",
+   "tab": "cert",
+   "classTab": "visible",
+   "certTab": "visible",
+   "classPanel": "hidden",
+   "certPanel": "visible",
+   "wsView": "visible",
+   "gate": "hidden",
+   "featureCard": "hidden",
+   "quickCert": "visible",
+   "toggleChecked": true,
+   "toggleAria": "true",
+   "homeClassRows": 2,
+   "homeFirstHref": "edu.html?from=workspace#/learn/hire8/4",
+   "classRows": 2,
+   "classFirstHref": "edu.html?from=workspace#/learn/hire8/4",
+   "classFirstTitle": "채용 시 안전보건교육",
+   "classNext": "다음 교시 · 제4교시 · 위험성평가와 작업 전 안전점검",
+   "classPct": "3/8교시 · 38% · 총 8시간",
+   "classEmpty": "",
+   "pickLink": "교육 페이지에서 강의 고르기",
+   "recoRows": 4,
+   "exams": [
+    "산업안전지도사화공안전 · 1차 객관식 + 2차 서술형",
+    "다른 자격시험준비 중 · 같은 틀에 추가"
+   ],
+   "examOn": "산업안전지도사화공안전 · 1차 객관식 + 2차 서술형",
+   "examSoon": 1,
+   "chips": 2,
+   "roundLine": "D-95 · 2026.12.15(화) 안전보건 현황 공시 · 버드 신도미노 · 안전리더십 · 안전밸브 배출용량",
+   "cards": 4,
+   "mcCards": 3,
+   "essayCard": 1,
+   "textarea": false,
+   "result": "visible",
+   "score": "2 / 3 1차 정답 67% 1차 정답률 15 / 20 2차 자가 채점",
+   "resRows": [
+    "1 산업안전보건법령 내 답 ⑤ 정답",
+    "2 산업안전일반 내 답 ① 오답",
+    "3 기업진단·지도 내 답 ④ 정답"
+   ],
+   "submitText": "✓ 채점했습니다 — 1차 2/3 정답 · 2차 답안 228자 결과 보기 오답 노트 답안을 고치려면 「기록 지우고 다시 풀기」로 이 회차를 비운 뒤 새로 푸세요.",
+   "gradeBtn": false,
+   "answerBoxes": 2,
+   "modelBox": "모범답안 (1) 정의와 산정 절차 (10점) ○ 소요분출량(required capacity): 발생 가능한 모든 과압 원인 각각에 대하여 산정한 분출유량. 원인별로 값이 다릅니다. ○ 배출용량(relieving capacity): 각 원인별 소요분출량 중 가장 큰 값. 안전밸브의 정격용량은 이 배출용량 이상이어야 합니다. ○ 과압 발생 원인의 예: ① 출구(토출) 차단 ② 냉각수·환류 중단 ",
+   "myAnswer": "○ 소요분출량은 과압 원인별로 각각 산정한 분출유량이고, 배출용량은 그중 가장 큰 값입니다. ○ 과압 원인: 출구 차단, 냉각수 중단, 비응축성 가스 축적, 외부 화재, 열팽창 등. ○ 외부 화재 시 W = Q / λ, 소화·배유설비가 없으면 Q = 61,000 × A^0.82, 노출면",
+   "selfChecks": 3,
+   "wrongRows": 1,
+   "verdicts": 3,
+   "disabledOpts": 15,
+   "notice": "",
+   "info": {
+    "exam": "isi-chem",
+    "loaded": true,
+    "rounds": [
+     "d95-2026-12-15",
+     "d96-2026-12-14"
+    ],
+    "round": "d95-2026-12-15",
+    "graded": true,
+    "answered": 3,
+    "correct": 2,
+    "total": 3,
+    "picks": 3,
+    "essay": true,
+    "essayPts": 15,
+    "essayMax": 20
+   },
+   "rec": {
+    "rounds": {
+     "d95-2026-12-15": {
+      "picks": {
+       "1": 5,
+       "2": 1,
+       "3": 4
+      },
+      "mc": {
+       "1": {
+        "pick": 5,
+        "ok": true,
+        "at": 1797297295007
+       },
+       "2": {
+        "pick": 1,
+        "ok": false,
+        "at": 1797297295007
+       },
+       "3": {
+        "pick": 4,
+        "ok": true,
+        "at": 1797297295007
+       }
+      },
+      "essay": {
+       "text": "○ 소요분출량은 과압 원인별로 각각 산정한 분출유량이고, 배출용량은 그중 가장 큰 값입니다.\n○ 과압 원인: 출구 차단, 냉각수 중단, 비응축성 가스 축적, 외부 화재, 열팽창 등.\n○ 외부 화재 시 W = Q / λ, 소화·배유설비가 없으면 Q = 61,000 × A^0.82, 노출면적은 지표면 7.5 m까지.\n○ 축적압력: 비화재 단일 110 %, 복수 116 %, 화재 121 %(설치 개수와 무관).",
+       "checks": {
+        "0": true,
+        "1": true
+       }
+      },
+      "gradedAt": 1797297295007,
+      "at": 1797297296557
      }
     }
+   },
+   "pref": {
+    "on": true,
+    "at": 1797297292474
+   },
+   "tabGeo": {
+    "scroll": 499,
+    "client": 499,
+    "inView": true,
+    "w": 72,
+    "h": 34
    }
   },
   "turnedOff": {
    "overflowX": 0,
    "view": "workspace",
    "tab": "home",
-   "quizTab": "hidden",
-   "quizPanel": "hidden",
+   "classTab": "visible",
+   "certTab": "hidden",
+   "classPanel": "hidden",
+   "certPanel": "hidden",
    "wsView": "visible",
    "gate": "hidden",
    "featureCard": "visible",
-   "quickEntry": "hidden",
+   "quickCert": "hidden",
    "toggleChecked": false,
    "toggleAria": "false",
-   "prefState": "꺼짐 — 탭과 시험장이 숨겨져 있습니다",
-   "cards": 4,
+   "homeClassRows": 2,
+   "homeFirstHref": "edu.html?from=workspace#/learn/hire8/4",
+   "classRows": 2,
+   "classFirstHref": "edu.html?from=workspace#/learn/hire8/4",
+   "classFirstTitle": "채용 시 안전보건교육",
+   "classNext": "다음 교시 · 제4교시 · 위험성평가와 작업 전 안전점검",
+   "classPct": "3/8교시 · 38% · 총 8시간",
+   "classEmpty": "",
+   "pickLink": "교육 페이지에서 강의 고르기",
+   "recoRows": 4,
+   "exams": [
+    "산업안전지도사화공안전 · 1차 객관식 + 2차 서술형",
+    "다른 자격시험준비 중 · 같은 틀에 추가"
+   ],
+   "examOn": "산업안전지도사화공안전 · 1차 객관식 + 2차 서술형",
+   "examSoon": 1,
    "chips": 2,
    "roundLine": "D-95 · 2026.12.15(화)안전보건 현황 공시 · 버드 신도미노 · 안전리더십 · 안전밸브 배출용량",
-   "enabled": false,
+   "cards": 4,
+   "mcCards": 3,
+   "essayCard": 1,
+   "textarea": false,
+   "result": "hidden",
+   "score": "2 / 31차 정답67%1차 정답률15 / 202차 자가 채점",
+   "resRows": [
+    "1산업안전보건법령내 답 ⑤정답",
+    "2산업안전일반내 답 ①오답",
+    "3기업진단·지도내 답 ④정답"
+   ],
+   "submitText": "✓ 채점했습니다 — 1차 2/3 정답 · 2차 답안 228자결과 보기오답 노트답안을 고치려면 「기록 지우고 다시 풀기」로 이 회차를 비운 뒤 새로 푸세요.",
+   "gradeBtn": false,
+   "answerBoxes": 2,
+   "modelBox": "모범답안(1) 정의와 산정 절차 (10점)○ 소요분출량(required capacity): 발생 가능한 모든 과압 원인 각각에 대하여 산정한 분출유량. 원인별로 값이 다릅니다.○ 배출용량(relieving capacity): 각 원인별 소요분출량 중 가장 큰 값. 안전밸브의 정격용량은 이 배출용량 이상이어야 합니다.○ 과압 발생 원인의 예: ① 출구(토출) 차단 ② 냉각수·환류 중단 ③ 흡수",
+   "myAnswer": "○ 소요분출량은 과압 원인별로 각각 산정한 분출유량이고, 배출용량은 그중 가장 큰 값입니다.○ 과압 원인: 출구 차단, 냉각수 중단, 비응축성 가스 축적, 외부 화재, 열팽창 등.○ 외부 화재 시 W = Q / λ, 소화·배유설비가 없으면 Q = 61,000 × A^0.82, 노출면적은",
+   "selfChecks": 3,
+   "wrongRows": 1,
+   "verdicts": 3,
+   "disabledOpts": 15,
+   "notice": "",
    "info": {
+    "exam": "isi-chem",
     "loaded": true,
     "rounds": [
      "d95-2026-12-15",
      "d96-2026-12-14"
     ],
     "round": "d95-2026-12-15",
-    "done": 3,
+    "graded": true,
+    "answered": 3,
     "correct": 2,
     "total": 3,
+    "picks": 3,
     "essay": true,
-    "revealed": true
+    "essayPts": 15,
+    "essayMax": 20
    },
-   "modelOpen": true,
-   "store": {
-    "v": 1,
-    "byUser": {
-     "test-user": {
-      "rounds": {
-       "d95-2026-12-15": {
-        "mc": {
-         "1": {
-          "pick": 5,
-          "ok": true,
-          "at": 1797295315751
-         },
-         "2": {
-          "pick": 1,
-          "ok": false,
-          "at": 1797295316201
-         },
-         "3": {
-          "pick": 4,
-          "ok": true,
-          "at": 1797295316651
-         }
-        },
-        "essay": {
-         "text": "○ 소요분출량은 과압 원인별로 각각 산정한 분출유량이고, 배출용량은 그중 가장 큰 값입니다.\n○ 과압 원인: 출구 차단, 냉각수 중단, 비응축성 가스 축적, 외부 화재, 열팽창 등.\n○ 외부 화재 시 W = Q / λ, 소화·배유설비가 없으면 Q = 61,000 × A^0.82, 노출면적은 지표면 7.5 m까지.\n○ 축적압력: 비화재 단일 110 %, 복수 116 %, 화재 121 %(설치 개수와 무관).",
-         "revealed": true,
-         "at": 1797295317500
-        },
-        "at": 1797295317500
+   "rec": {
+    "rounds": {
+     "d95-2026-12-15": {
+      "picks": {
+       "1": 5,
+       "2": 1,
+       "3": 4
+      },
+      "mc": {
+       "1": {
+        "pick": 5,
+        "ok": true,
+        "at": 1797297295007
+       },
+       "2": {
+        "pick": 1,
+        "ok": false,
+        "at": 1797297295007
+       },
+       "3": {
+        "pick": 4,
+        "ok": true,
+        "at": 1797297295007
        }
-      }
+      },
+      "essay": {
+       "text": "○ 소요분출량은 과압 원인별로 각각 산정한 분출유량이고, 배출용량은 그중 가장 큰 값입니다.\n○ 과압 원인: 출구 차단, 냉각수 중단, 비응축성 가스 축적, 외부 화재, 열팽창 등.\n○ 외부 화재 시 W = Q / λ, 소화·배유설비가 없으면 Q = 61,000 × A^0.82, 노출면적은 지표면 7.5 m까지.\n○ 축적압력: 비화재 단일 110 %, 복수 116 %, 화재 121 %(설치 개수와 무관).",
+       "checks": {
+        "0": true,
+        "1": true
+       }
+      },
+      "gradedAt": 1797297295007,
+      "at": 1797297296557
      }
     }
    },
    "pref": {
-    "v": 1,
-    "byUser": {
-     "test-user": {
-      "on": false,
-      "at": 1797295318468
-     }
-    }
-   }
-  },
-  "afterReload": {
-   "overflowX": 0,
-   "view": "workspace",
-   "tab": "home",
-   "quizTab": "hidden",
-   "quizPanel": "hidden",
-   "wsView": "visible",
-   "gate": "hidden",
-   "featureCard": "visible",
-   "quickEntry": "hidden",
-   "toggleChecked": false,
-   "toggleAria": "false",
-   "prefState": "꺼짐 — 탭과 시험장이 숨겨져 있습니다",
-   "cards": 0,
-   "chips": 0,
-   "roundLine": "",
-   "enabled": false,
-   "info": {
-    "loaded": false,
-    "rounds": [],
-    "round": "",
-    "done": 0,
-    "correct": 0,
-    "total": 0,
-    "essay": false,
-    "revealed": false
+    "on": false,
+    "at": 1797297298508
    },
-   "modelOpen": null,
-   "store": {
-    "v": 1,
-    "byUser": {
-     "test-user": {
-      "rounds": {
-       "d95-2026-12-15": {
-        "mc": {
-         "1": {
-          "pick": 5,
-          "ok": true,
-          "at": 1797295315751
-         },
-         "2": {
-          "pick": 1,
-          "ok": false,
-          "at": 1797295316201
-         },
-         "3": {
-          "pick": 4,
-          "ok": true,
-          "at": 1797295316651
-         }
-        },
-        "essay": {
-         "text": "○ 소요분출량은 과압 원인별로 각각 산정한 분출유량이고, 배출용량은 그중 가장 큰 값입니다.\n○ 과압 원인: 출구 차단, 냉각수 중단, 비응축성 가스 축적, 외부 화재, 열팽창 등.\n○ 외부 화재 시 W = Q / λ, 소화·배유설비가 없으면 Q = 61,000 × A^0.82, 노출면적은 지표면 7.5 m까지.\n○ 축적압력: 비화재 단일 110 %, 복수 116 %, 화재 121 %(설치 개수와 무관).",
-         "revealed": true,
-         "at": 1797295317500
-        },
-        "at": 1797295317500
-       }
-      }
-     }
-    }
-   },
-   "pref": {
-    "v": 1,
-    "byUser": {
-     "test-user": {
-      "on": false,
-      "at": 1797295318468
-     }
-    }
+   "tabGeo": {
+    "scroll": 425,
+    "client": 425,
+    "inView": false,
+    "w": 0,
+    "h": 0
    }
   },
   "shots": [
-   "",
-   "",
-   "",
-   "",
-   ""
+   "/workspace/hse-hub-quiz-wt/deliverables/pr-workspace-quiz/mq-desktop-1440-01-guest.png",
+   "/workspace/hse-hub-quiz-wt/deliverables/pr-workspace-quiz/mq-desktop-1440-02-home-off.png",
+   "/workspace/hse-hub-quiz-wt/deliverables/pr-workspace-quiz/mq-desktop-1440-03-classroom.png",
+   "/workspace/hse-hub-quiz-wt/deliverables/pr-workspace-quiz/mq-desktop-1440-04-edu-resume.png",
+   "/workspace/hse-hub-quiz-wt/deliverables/pr-workspace-quiz/mq-desktop-1440-05-quiz.png",
+   "/workspace/hse-hub-quiz-wt/deliverables/pr-workspace-quiz/mq-desktop-1440-06-graded.png",
+   "/workspace/hse-hub-quiz-wt/deliverables/pr-workspace-quiz/mq-desktop-1440-07-off-again.png"
   ],
   "consoleErrors": [],
   "httpErrors": []
