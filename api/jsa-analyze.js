@@ -107,10 +107,15 @@ const SPEC = {
   detailed: [
     '[분량 — 상세 버전 · 세부 Flow · 정밀 대책]',
     '- flow: 8~12단계. 공정·동작을 잘게 나눠 실제 순서대로 쓴다. "1. …" 형태의 번호를 붙인다.',
-    '- phases 의 각 단계 rows: 4~6행 이상. 세 단계 합계 12~18행 이상으로 만든다.',
-    '- task: 동작 단위로 구체적으로 쓴다(예: "방호덮개 고정 볼트 4개를 풀어 지정 장소에 보관").',
-    '- hazard: 위험이 어떤 원인과 어떤 상황에서 발생하는지 구체적으로 쓴다. 발생 조건과 그 결과(끼임·절단·추락 등)를 함께 적는다.',
-    '- measure: 제거 → 대체 → 공학적 대책 → 관리적 대책 → 개인보호구 우선순위에 따라 점검 항목·수치·절차까지 단계적으로 쓴다. 가능한 범위에서 서로 다른 단계의 대책을 2개 이상 조합한다.',
+    '- phases 의 각 단계 rows: 4~8행. 한 행은 "작업 내용 하나"이고, 그 작업에 위험이 여럿이면',
+    '  그 행의 hazards 배열에 [위험 요소 + 안전 대책] 쌍을 2~4개까지 넣는다.',
+    '  같은 작업 내용을 여러 행으로 쪼개 반복하지 말고, 작업 하나에 위험을 쌍으로 나열한다.',
+    '- row 수·쌍 수를 정해진 줄 수나 A4 한 쪽에 맞추려 줄이지 않는다. 근거가 서는 만큼 적고,',
+    '  쪽이 2~3장으로 늘어나도 그대로 둔다(보통 세 단계 합계 12~26행 상당, 쌍 기준 20~40개).',
+    '- task: 동작 단위로 구체적으로 쓴다(예: "방호덮개 고정 볼트 4개를 풀어 지정 장소에 보관"). 60자 안팎.',
+    '- hazards[].hazard: 위험이 어떤 원인과 어떤 상황에서 발생하는지 구체적으로 쓴다. 발생 조건과 그 결과(끼임·절단·추락 등)를 함께 적는다. 90자 안팎.',
+    '- hazards[].measure: 제거 → 대체 → 공학적 대책 → 관리적 대책 → 개인보호구 우선순위에 따라 점검 항목·수치·절차까지 단계적으로 쓴다. 가능한 범위에서 서로 다른 단계의 대책을 2개 이상 조합한다. 120자 안팎.',
+    '- 위험 요소와 안전 대책은 같은 쌍 안에서 1:1로 대응해야 한다(다른 쌍의 대책을 섞지 않는다).',
     '- 사진·입력정보에 없는 사실을 만들지 않는 원칙은 그대로 지킨다. 근거가 서지 않으면 단정하지 말고 needCheck 에 적는다.',
     '- 행 수를 채우기 위해 같은 내용을 표현만 바꿔 반복하지 않는다.'
   ].join('\n')
@@ -133,15 +138,29 @@ const SCHEMA = {
           phase: { type: 'string', enum: PHASES },
           rows: {
             type: 'array',
+            description: '작업 내용 한 줄 = 한 행. 한 작업에 위험이 여럿이면 hazards 에 쌍으로 담는다',
             items: {
               type: 'object',
               properties: {
-                task: { type: 'string', description: '작업 내용' },
-                hazard: { type: 'string', description: '위험 요소' },
-                measure: { type: 'string', description: '안전 대책(우선순위 반영)' },
+                task: { type: 'string', description: '작업 내용(동작 단위)' },
+                hazards: {
+                  type: 'array',
+                  description: '이 작업 내용의 [위험 요소, 안전 대책] 쌍 — 간단 버전은 1개, 상세 버전은 1~4개',
+                  items: {
+                    type: 'object',
+                    properties: {
+                      hazard: { type: 'string', description: '위험 요소(발생 조건 + 결과)' },
+                      measure: { type: 'string', description: '안전 대책(우선순위 반영, 위험 요소와 1:1)' }
+                    },
+                    required: ['hazard', 'measure']
+                  }
+                },
+                /* 예전 모양(단일 쌍)만 내는 모델도 받는다 — normalize 가 첫 쌍으로 읽는다 */
+                hazard: { type: 'string', description: '위험 요소(단일 쌍일 때만)' },
+                measure: { type: 'string', description: '안전 대책(단일 쌍일 때만)' },
                 evidence: { type: 'string', description: '사진 파일명 또는 "입력정보 기반"' }
               },
-              required: ['task', 'hazard', 'measure', 'evidence']
+              required: ['task', 'hazards', 'evidence']
             }
           }
         },
@@ -250,23 +269,42 @@ function normalize(raw, detailLevel) {
     if (idx < 0) return;
     arr(ph && ph.rows).forEach(function (r) {
       const task = cleanText(r && r.task, detailed ? 400 : 300);
-      const hazard = cleanText(r && r.hazard, detailed ? 500 : 300);
-      const measure = cleanText(r && r.measure, detailed ? 600 : 400);
-      if (!task && !hazard && !measure) return;
+      /* 한 작업 내용의 [위험 요소, 안전 대책] 쌍 — 새 모양(hazards)과 예전 모양(hazard/measure) 모두 */
+      const pairs = [];
+      arr(r && r.hazards).forEach(function (h) {
+        const hz = cleanText(h && (h.hazard || h.risk), detailed ? 500 : 300);
+        const ms = cleanText(h && (h.measure || h.control), detailed ? 600 : 400);
+        if (!hz && !ms) return;
+        pairs.push({ hazard: hz, measure: ms });
+      });
+      if (!pairs.length) {
+        const hz = cleanText(r && r.hazard, detailed ? 500 : 300);
+        const ms = cleanText(r && r.measure, detailed ? 600 : 400);
+        if (hz || ms) pairs.push({ hazard: hz, measure: ms });
+      }
+      if (!task && !pairs.length) return;
       out.phases[idx].rows.push({
         task: task,
-        hazard: hazard,
-        measure: measure,
+        /* 예전 필드(첫 쌍) + 쌍 배열 — 화면·저장·PDF 가 둘 다 읽는다 */
+        hazard: pairs.length ? pairs[0].hazard : '',
+        measure: pairs.length ? pairs[0].measure : '',
+        hazards: pairs.length ? pairs.slice(0, detailed ? 4 : 1) : [{ hazard: '', measure: '' }],
         evidence: cleanText(r && r.evidence, 160) || '입력정보 기반'
       });
     });
   });
-  out.phases.forEach(function (p) { p.rows = p.rows.slice(0, detailed ? 10 : 4); });
+  /* 줄 수 상한은 「모델이 폭주하지 않게」 두는 안전판일 뿐 — 13줄·1쪽에 맞추는 값이 아니다 */
+  out.phases.forEach(function (p) { p.rows = p.rows.slice(0, detailed ? 16 : 4); });
   return out;
 }
 
+/* 행 수 = 표에서 실제로 그려지는 줄(작업 내용 × 위험요소 쌍) */
 function countRows(result) {
-  return (result.phases || []).reduce(function (n, p) { return n + ((p.rows || []).length); }, 0);
+  return (result.phases || []).reduce(function (n, p) {
+    return n + (p.rows || []).reduce(function (m, r) {
+      return m + Math.max(1, (r.hazards || []).length);
+    }, 0);
+  }, 0);
 }
 
 function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
@@ -408,10 +446,11 @@ const BACKUP_JSON_NOTE = [
   '',
   '[출력 형식 — 아래 키를 모두 가진 JSON 객체 하나만 출력하고, 코드블록·설명 문장을 붙이지 않는다]',
   '{"summary":"작업개요 2~4문장","flow":["1. ...","2. ..."],',
-  ' "phases":[{"phase":"1. 작업전","rows":[{"task":"","hazard":"","measure":"","evidence":""}]},',
+  ' "phases":[{"phase":"1. 작업전","rows":[{"task":"","hazards":[{"hazard":"","measure":""}],"evidence":""}]},',
   '           {"phase":"2. 작업시","rows":[...]},{"phase":"3. 작업종료 후","rows":[...]}],',
   ' "observed":["사진에서 확인된 사실"],"needCheck":["추가 확인 필요 사항"],"ppe":["보호구"],"tools":["공구"]}',
-  'summary·observed·needCheck 는 비우지 말고 채운다. 각 row 의 measure 도 비우지 않는다.'
+  'summary·observed·needCheck 는 비우지 말고 채운다. 각 hazards 항목의 measure 도 비우지 않는다.',
+  '한 작업 내용에 위험이 여럿이면 하나의 row 안 hazards 배열에 쌍을 여러 개 넣는다(작업 내용을 반복해 행을 늘리지 않는다).'
 ].join('\n');
 
 /* 응답 문자열 → 채택 가능한 JSA 인지 확인한다(파싱·정규화·행 수). */
@@ -767,7 +806,7 @@ module.exports = async function handler(req, res) {
       /* 상세 버전인데 행이 너무 적으면 같은 Gemini 모델에 한 번만 보강 요구(시간이 남을 때만) */
       if (primary.provider === 'gemini' && detailed && !upgraded && rowCount < 8 && (geminiDeadline - Date.now()) > 20000) {
         upgraded = true;
-        const moreParts = parts.concat([{ text: '행 수가 상세 버전 기준에 모자란다. 각 단계 4~6행 이상, 합계 12~18행 이상, flow 8~12단계로 근거가 서는 범위에서 다시 작성하라. 같은 내용을 반복하지 말고 동작·원인·대책 절차를 더 나누어라.' }]);
+        const moreParts = parts.concat([{ text: '분량이 상세 버전 기준에 모자란다. 각 단계 4~8행, 한 작업에 위험이 여럿이면 hazards 에 2~4쌍, 합계 12~26행 상당(쌍 기준 20~40개), flow 8~12단계로 근거가 서는 범위에서 다시 작성하라. 줄 수나 한 쪽에 맞추려 줄이지 말고, 같은 내용을 반복하지 말고 동작·원인·대책 절차를 더 나누어라.' }]);
         const left3 = Math.min(GEMINI_CALL_MS, geminiDeadline - Date.now());
         const r2 = await callModel(primary.model, moreParts, left3, true, { maxTokens: maxTokens, system: systemText });
         if (r2.ok) {
@@ -858,7 +897,7 @@ function blankSkeleton() {
   return {
     summary: '',
     flow: [],
-    phases: PHASES.map(function (p) { return { phase: p, rows: [{ task: '', hazard: '', measure: '', evidence: '' }] }; }),
+    phases: PHASES.map(function (p) { return { phase: p, rows: [{ task: '', hazard: '', measure: '', hazards: [{ hazard: '', measure: '' }], evidence: '' }] }; }),
     observed: [],
     needCheck: ['AI 분석을 받지 못했습니다. 사진과 작업정보를 보며 직접 확인해 주세요.'],
     ppe: [],

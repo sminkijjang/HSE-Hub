@@ -1797,6 +1797,265 @@ try {
     await ctx.close();
   }
 
+  /* ---------- 24) 복수 위험요소·대책 / 구분 칸 병합 / 4번 칸 정렬 / 여러 쪽 분할 ---------- */
+  if (G(24)) {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const page = await ctx.newPage();
+    const errs = [];
+    page.on('pageerror', (e) => errs.push('pageerror: ' + e.message));
+    page.on('console', (m) => { if (m.type() === 'error') errs.push('console: ' + m.text()); });
+    await page.goto(BASE + '?test=1', { waitUntil: 'load' });
+    await page.waitForTimeout(1500);
+
+    /* 한 작업 내용에 위험요소가 1~3쌍인 문서 */
+    const MULTI = {
+      summary: '복수 위험요소 시험 문서',
+      flow: ['1. 준비', '2. 작업', '3. 정리'],
+      phases: [
+        { phase: '1. 작업전', rows: [
+          { task: '작업장소 및 주변 지형 확인',
+            hazards: [
+              { hazard: '발판 주변 안전난간 미설치로 인한 추락 위험', measure: '개구부 및 개방된 측면에 안전난간 및 방망 설치' },
+              { hazard: '지반 침하·경사로 인한 비계 전도 위험', measure: '받침 철판·조절 잭으로 수평 유지' },
+              { hazard: '주변 통행 차량과의 접촉 위험', measure: '작업 구역 바리케이드 설치 및 유도자 배치' }
+            ], evidence: '입력정보 기반' },
+          { task: '개인 보호구 착용 상태 점검',
+            hazards: [{ hazard: '보호구 미착용으로 인한 부상 위험', measure: '안전모 및 안전대 체결 상태 사전 점검' }],
+            evidence: '입력정보 기반' }
+        ] },
+        { phase: '2. 작업시', rows: [
+          { task: '비계 파이프 인양 및 거치',
+            hazards: [
+              { hazard: '중량물 낙하로 인한 타격 위험', measure: '2인 1조 작업 수행 및 인양 로프 활용' },
+              { hazard: '인양 중 흔들림으로 인한 협착 위험', measure: '유도 로프로 흔들림 억제' }
+            ], evidence: '입력정보 기반' }
+        ] },
+        { phase: '3. 작업종료 후', rows: [
+          { task: '잔여 자재 회수 및 정리',
+            hazards: [{ hazard: '정리 중 전도 위험', measure: '지정된 보관함으로 이동' }],
+            evidence: '입력정보 기반' }
+        ] }
+      ],
+      observed: [], needCheck: [], ppe: ['안전모'], tools: ['클램프']
+    };
+
+    const out = await page.evaluate(async (doc) => {
+      const set = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+      set('fDate', '2026-12-15'); set('fDocNo', 'HSE-JSA-2026-777'); set('fRev', '0');
+      set('fSite', '본관 3층'); set('fProcess', '배관 보수'); set('fTaskName', '비계 파이프 설치 및 해체 작업');
+      set('fPpe', '안전모, 안전대, 안전화'); set('fTools', '비계 파이프, 클램프');
+      JSA.debugApplyResult(doc, { model: 'test' }, 'detailed');
+      await new Promise((r) => setTimeout(r, 400));
+
+      const res = { ok: true };
+      /* ① 기본정보 4번 칸 — 라벨 범위가 다른 항목과 같아야 구분선이 한 줄로 선다 */
+      const model = JSA.debugPrintModel(true);
+      const item4 = (model.items || []).find((it) => String(it.no) === '4.');
+      res.item4 = item4 ? { label: item4.labelCols, val: item4.valCols } : null;
+      res.itemLabelsAllSame = (model.items || []).every((it) =>
+        it.labelCols[0] === 0 && it.labelCols[1] === 2 && it.valCols[0] === 3 && it.valCols[1] === 11);
+
+      /* ② 화면 미리보기 — 라벨 칸 오른쪽 끝(세로 구분선)이 6항목 모두 같은 x */
+      const tables = Array.from(document.querySelectorAll('#previewInner table.jsa-sheet'));
+      const head = tables.find((t) => !t.classList.contains('jsa-analysis'));
+      const app = tables.find((t) => t.classList.contains('jsa-analysis'));
+      const hb = head.getBoundingClientRect();
+      res.labelRights = Array.from(head.querySelectorAll('td.item-label')).map((td) =>
+        Math.round((td.getBoundingClientRect().right - hb.left) * 10) / 10);
+
+      /* ③ 구분·작업 내용 칸의 rowspan 이 위험요소 쌍 수와 맞는지 */
+      const phases = Array.from(app.querySelectorAll('tbody td.phase'));
+      res.phaseSpan = phases.map((td) => ({ t: td.textContent.trim(), span: Number(td.getAttribute('rowspan')) }));
+      res.taskSpans = Array.from(app.querySelectorAll('tbody td[data-col="task"]')).map((td) => Number(td.getAttribute('rowspan')));
+      res.tbodyRows = app.querySelectorAll('tbody tr').length;
+      res.hazardCells = app.querySelectorAll('tbody td[data-col="hazard"]').length;
+      res.measureCells = app.querySelectorAll('tbody td[data-col="measure"]').length;
+
+      /* ④ 인쇄본(rowspan 없음) — 이어지는 칸은 phase-cont/task-cont 로 윗선만 지운다 */
+      const printHtml = JSA.formHtml(JSA.currentDoc(), { withEvidence: true, noRowspan: true });
+      /* 기본정보 머리글 표에는 원래 rowspan 이 있다 — 분석표 부분만 본다 */
+      const analysisOnly = printHtml.slice(printHtml.indexOf('jsa-analysis'));
+      res.printHasRowspan = /rowspan=/.test(analysisOnly);
+      res.printHasCont = /phase-cont/.test(analysisOnly) && /task-cont/.test(analysisOnly);
+      res.previewHasRowspan = /rowspan="/.test(app.outerHTML);
+
+      /* ⑤ PDF — 병합 칸 안쪽에 가로선이 없는지(칸 경계 수로 확인) */
+      const segs = [];
+      const P = CanvasRenderingContext2D.prototype;
+      const oBegin = P.beginPath, oMove = P.moveTo, oLine = P.lineTo, oStroke = P.stroke;
+      let pts = [];
+      P.beginPath = function () { pts = []; return oBegin.apply(this, arguments); };
+      P.moveTo = function (x, y) { pts.push(['m', x, y]); return oMove.apply(this, arguments); };
+      P.lineTo = function (x, y) { pts.push(['l', x, y]); return oLine.apply(this, arguments); };
+      P.stroke = function () {
+        for (let i = 1; i < pts.length; i++) {
+          const a = pts[i - 1], b = pts[i];
+          if (a[0] === 'm' && b[0] === 'l') segs.push([a[1], a[2], b[1], b[2]]);
+        }
+        return oStroke.apply(this, arguments);
+      };
+      const texts = [];
+      const oFill = P.fillText;
+      P.fillText = function (t) { texts.push(String(t)); return oFill.apply(this, arguments); };
+      let built = null, buildErr = null;
+      try { built = JSAPdf.build(model, {}); } catch (e) { buildErr = String((e && e.message) || e); }
+      P.beginPath = oBegin; P.moveTo = oMove; P.lineTo = oLine; P.stroke = oStroke; P.fillText = oFill;
+
+      res.buildErr = buildErr;
+      res.pages = built ? built.pages : 0;
+      /* A4 12열 경계(pt) — js/jsa-pdf.js COLS 와 같은 비율 */
+      const COL = [12, 77, 77, 83, 83, 84, 97, 97, 97, 44, 190, 173];
+      const TOT = COL.reduce((a, b) => a + b, 0);
+      const LEFT = 22.68, CW = 595.28 - 22.68 * 2;
+      const edge = [LEFT];
+      COL.forEach((w) => edge.push(edge[edge.length - 1] + w / TOT * CW));
+      const horizY = (x0, x1) => {
+        const ys = [];
+        segs.forEach((s) => {
+          if (Math.abs(s[1] - s[3]) > 0.05) return;          /* 세로선 제외 */
+          const a = Math.min(s[0], s[2]), b = Math.max(s[0], s[2]);
+          if (Math.abs(a - x0) < 1.2 && Math.abs(b - x1) < 1.2) ys.push(Math.round(s[1] * 10) / 10);
+        });
+        return Array.from(new Set(ys)).sort((x, y) => x - y);
+      };
+      /* 머리행(구분·작업 내용 …)의 윗선은 빼고 본문만 센다 */
+      const body = (arr) => arr.slice(1);
+      /* 구분 칸(B:C) 가로선 — 단계 경계에서만(3단계 → 위·사이·사이·아래 = 4곳) */
+      res.phaseH = body(horizY(edge[1], edge[3]));
+      /* 작업 내용 칸(D:F) 가로선 — 행(작업 내용) 경계에서만(4행 → 5곳) */
+      res.taskH = body(horizY(edge[3], edge[6]));
+      /* 위험 요소 칸(G:J) 가로선 — 쌍마다 그어진다(3+1+2+1 = 7쌍 → 8곳) */
+      res.hazardH = body(horizY(edge[6], edge[10]));
+      res.pageLabels = texts.filter((t) => /^Page \d+ \/ \d+$/.test(t));
+      res.pairTexts = {
+        h1: texts.join('').indexOf('지반 침하') >= 0,
+        h2: texts.join('').indexOf('주변 통행 차량') >= 0,
+        m2: texts.join('').indexOf('유도 로프로 흔들림') >= 0
+      };
+
+      /* ⑥ 여러 쪽으로 넘어가는 긴 문서 — 쪽 번호·머리행 반복·내용 손실 없음 */
+      const longDoc = JSON.parse(JSON.stringify(doc));
+      longDoc.phases = longDoc.phases.map((ph, pi) => ({
+        phase: ph.phase,
+        rows: Array.from({ length: 9 }, (_, i) => {
+          const pairs = Array.from({ length: (i % 3) + 1 }, (_, k) => ({
+            hazard: '긴 문서 ' + (pi + 1) + '-' + (i + 1) + '-' + (k + 1) + ' 위험 요소: 상부 자재 낙하와 설비 회전부 말림, 발판 자세 붕괴로 추락·협착·타박 위험',
+            measure: '긴 문서 ' + (pi + 1) + '-' + (i + 1) + '-' + (k + 1) + ' 안전 대책: LOTO 적용과 무회전 확인, 하부 접근 통제, 안전대 체결 후 이동'
+          }));
+          return { task: '긴 문서 작업 ' + (pi + 1) + '-' + (i + 1) + ' — 공구 준비와 작업 위치 확인, 상부 구조물 고정 상태 점검', hazard: pairs[0].hazard, measure: pairs[0].measure, hazards: pairs, evidence: '입력정보 기반' };
+        })
+      }));
+      const longModel = { meta: model.meta, taskName: model.taskName, items: model.items, phases: longDoc.phases.map((ph) => ({
+        phase: ph.phase,
+        rows: ph.rows.map((r) => ({ task: r.task, hazard: r.hazard, measure: r.measure, hazards: r.hazards, evidence: r.evidence }))
+      })), stamp: null };
+      const longTexts = [];
+      const oFill2 = P.fillText;
+      P.fillText = function (t) { longTexts.push(String(t)); return oFill2.apply(this, arguments); };
+      let longRes = null;
+      try { longRes = JSAPdf.build(longModel, {}); } catch (e) { longRes = { err: String((e && e.message) || e) }; }
+      P.fillText = oFill2;
+      res.long = {
+        pages: longRes && longRes.pages ? longRes.pages : 0,
+        err: longRes && longRes.err ? longRes.err : null,
+        labels: longTexts.filter((t) => /^Page \d+ \/ \d+$/.test(t)),
+        headerRepeats: longTexts.filter((t) => t === '안전 대책').length,
+        firstTask: longTexts.some((t) => t.indexOf('긴 문서 작업 1-1') >= 0),
+        lastTask: longTexts.some((t) => t.indexOf('긴 문서 작업 3-9') >= 0),
+        cont: longTexts.filter((t) => t === '↳ 계속').length
+      };
+      /* 가로 넘침 — 문서 자체가 화면을 밀지 않는지 */
+      res.scrollX = document.documentElement.scrollWidth - document.documentElement.clientWidth;
+      return res;
+    }, MULTI);
+
+    ok('(복수 1) 4번 개인보호구 라벨/값 범위가 다른 항목과 같음(A:C / D:L)',
+      !!out.item4 && out.item4.label[0] === 0 && out.item4.label[1] === 2 && out.item4.val[0] === 3 && out.item4.val[1] === 11,
+      JSON.stringify(out.item4));
+    ok('(복수 1) 기본정보 6항목 라벨/값 범위 모두 동일', out.itemLabelsAllSame === true, String(out.itemLabelsAllSame));
+    ok('(복수 1) 화면 미리보기 — 라벨 칸 세로 구분선 6개가 같은 x',
+      out.labelRights.length === 6 && out.labelRights.every((v) => Math.abs(v - out.labelRights[0]) < 0.6),
+      JSON.stringify(out.labelRights));
+    ok('(복수 2) 구분 칸 rowspan = 그 단계의 위험요소 쌍 합',
+      out.phaseSpan.map((p) => p.span).join(',') === '4,2,1', JSON.stringify(out.phaseSpan));
+    ok('(복수 2) 작업 내용 칸 rowspan = 그 작업의 위험요소 쌍 수',
+      out.taskSpans.join(',') === '3,1,2,1', JSON.stringify(out.taskSpans));
+    ok('(복수 2) 위험요소·안전대책 칸 수 = 표의 줄 수 = rowspan 합',
+      out.hazardCells === out.tbodyRows && out.measureCells === out.tbodyRows &&
+      out.taskSpans.reduce((a, b) => a + b, 0) === out.tbodyRows,
+      'hazard=' + out.hazardCells + ' rows=' + out.tbodyRows);
+    ok('(복수 2) 화면 미리보기는 분석표도 rowspan 병합', out.previewHasRowspan === true, String(out.previewHasRowspan));
+    ok('(복수 2) 인쇄본은 rowspan 없이 이어지는 칸의 윗선만 지운다',
+      out.printHasRowspan === false && out.printHasCont === true,
+      'rowspan=' + out.printHasRowspan + ' cont=' + out.printHasCont);
+    ok('(복수 3) PDF 생성 오류 없음', out.buildErr === null, String(out.buildErr));
+    ok('(복수 3) 구분 칸 안쪽에 가로선이 없음(단계 경계 4곳만)', out.phaseH.length === 4, JSON.stringify(out.phaseH));
+    ok('(복수 3) 작업 내용 칸 안쪽에 가로선이 없음(행 경계 5곳만)', out.taskH.length === 5, JSON.stringify(out.taskH));
+    ok('(복수 3) 위험 요소 칸은 쌍마다 줄이 그어짐(7쌍 → 8곳)', out.hazardH.length === 8, JSON.stringify(out.hazardH));
+    ok('(복수 3) 두 번째·세 번째 위험요소와 대책도 PDF 에 그려짐',
+      out.pairTexts.h1 && out.pairTexts.h2 && out.pairTexts.m2, JSON.stringify(out.pairTexts));
+    ok('(복수 4) 긴 문서가 여러 쪽으로 나뉨', out.long.pages >= 2, String(out.long.pages));
+    ok('(복수 4) 긴 문서 쪽 번호가 실제 쪽 수와 일치(1 / N … N / N)',
+      out.long.labels.length === out.long.pages &&
+      out.long.labels[0] === 'Page 1 / ' + out.long.pages &&
+      out.long.labels[out.long.labels.length - 1] === 'Page ' + out.long.pages + ' / ' + out.long.pages,
+      JSON.stringify(out.long.labels));
+    ok('(복수 4) 쪽마다 분석표 머리행이 반복됨', out.long.headerRepeats === out.long.pages,
+      'head=' + out.long.headerRepeats + ' pages=' + out.long.pages);
+    ok('(복수 4) 첫 행과 마지막 행 내용이 잘리지 않고 그려짐', out.long.firstTask && out.long.lastTask,
+      JSON.stringify({ a: out.long.firstTask, b: out.long.lastTask }));
+    ok('(복수 4) 이어지는 단계 칸에 「↳ 계속」 표시', out.long.cont >= 1, String(out.long.cont));
+    ok('(복수 4) 콘솔 오류 없음', errs.filter((e) => !/Excel|CDN|Failed to load|net::/.test(e)).length === 0, errs.slice(0, 2).join(' | '));
+    ok('(복수 5) 가로 넘침 0px', out.scrollX === 0, String(out.scrollX));
+
+    /* ⑦ Excel — 위험요소 쌍마다 한 줄, 작업 내용(D:F)·구분(B:C)은 병합 */
+    const xl = await page.evaluate(async () => {
+      try {
+        const b64 = await JSA.debugXlsxBase64();
+        const bin = atob(b64);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        const wb = new window.ExcelJS.Workbook();
+        await wb.xlsx.load(bytes.buffer);
+        const ws = wb.worksheets[0];
+        /* 분석표는 머리행(22행) 다음부터 — 위쪽 기본정보 표는 D:L 병합이라 G·K 가 같은 값을 돌려준다 */
+        const HEAD = 22;
+        const col = (letter) => {
+          const out = [];
+          ws.eachRow({ includeEmpty: false }, (row, n) => {
+            if (n <= HEAD) return;
+            const cell = row.getCell(letter);
+            const v = cell.value;
+            if (v != null && String(v).trim()) out.push({ r: n, v: String(v) });
+          });
+          return out;
+        };
+        const g = col('G');      /* 위험 요소 */
+        const k = col('K');      /* 안전 대책 */
+        const d = col('D');      /* 작업 내용 */
+        const allMerges = (ws.model && ws.model.merges) ? ws.model.merges : [];
+        const merges = allMerges.filter((m) => {
+          const n = Number(String(m).match(/(\d+)/)[1]);
+          return n > HEAD;
+        });
+        return {
+          ok: true, g: g.length, k: k.length, d: d.length,
+          merges: merges.length,
+          dfMerge: merges.filter((m) => /^D\d+:F\d+$/.test(m)).length,
+          bcMerge: merges.filter((m) => /^B\d+:C\d+$/.test(m)).length,
+          firstD: d.length ? d[0].v.slice(0, 12) : '',
+          hazards: g.slice(0, 4).map((x) => x.v.slice(0, 10))
+        };
+      } catch (e) { return { ok: false, err: String((e && e.message) || e) }; }
+    });
+    ok('(복수 5) Excel — 위험요소·대책이 쌍마다 한 줄(7쌍)', xl.ok && xl.g === 7 && xl.k === 7,
+      xl.ok ? 'G=' + xl.g + ' K=' + xl.k : String(xl.err));
+    /* 위험요소가 2쌍 이상인 작업 행만 D:F 를 병합한다 — 이 문서는 3쌍·2쌍 두 행 */
+    ok('(복수 5) Excel — 작업 내용은 행마다 한 칸(D:F 2곳·B:C 3곳)', xl.ok && xl.dfMerge === 2 && xl.bcMerge === 3,
+      xl.ok ? 'D:F=' + xl.dfMerge + ' B:C=' + xl.bcMerge : String(xl.err));
+    await ctx.close();
+  }
+
 } finally {
   await browser.close();
   server.close();

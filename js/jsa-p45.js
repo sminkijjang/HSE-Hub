@@ -1583,12 +1583,17 @@
     docs.forEach(function (d) {
       var set = {};
       (d.items || []).forEach(function (it) {
-        var h = String((it && it.hazard) || '');
-        h.replace(/[^0-9A-Za-z가-힣]+/g, ' ').split(' ').forEach(function (w) {
-          if (w.length < 2 || HAZ_STOP[w]) return;
-          if (set[w]) return;
-          set[w] = 1;
-          cnt[w] = (cnt[w] || 0) + 1;
+        /* 한 작업에 위험 요소가 여러 쌍이면(상세 버전) 그 위험을 모두 센다 */
+        var texts = (it && Array.isArray(it.hazards) && it.hazards.length)
+          ? it.hazards.map(function (h) { return String((h && h.hazard) || ''); })
+          : [String((it && it.hazard) || '')];
+        texts.forEach(function (h) {
+          h.replace(/[^0-9A-Za-z가-힣]+/g, ' ').split(' ').forEach(function (w) {
+            if (w.length < 2 || HAZ_STOP[w]) return;
+            if (set[w]) return;
+            set[w] = 1;
+            cnt[w] = (cnt[w] || 0) + 1;
+          });
         });
       });
     });
