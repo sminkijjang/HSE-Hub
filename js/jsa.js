@@ -3288,9 +3288,13 @@
     renderBatchResults();
 
     if (okCount) {
+      /* 1건이면 목록 탭을 만들지 않으므로 안내 위치도 아래 편집기로 바꾼다 */
+      var where = batchMade().length >= 2
+        ? ' 위 「생성된 JSA 목록」에서 건별로 골라 검토·수정하고'
+        : ' 아래 「AI 분석 결과 — 검토·편집」에서 검토·수정하고';
       batchSetStatus('<b>JSA ' + okCount + '건을 만들었습니다.</b>' +
         (failCount ? ' (' + failCount + '건 실패 — 카드의 안내를 보고 「↻ 다시」로 재시도하세요)' : '') +
-        ' 위 「생성된 JSA 목록」에서 건별로 골라 검토·수정하고, 개별 PDF·Excel 또는 일괄 인쇄를 쓰세요.', failCount ? 'warn' : 'ok');
+        where + ', 개별 PDF/Excel 또는 일괄 인쇄를 쓰세요.', failCount ? 'warn' : 'ok');
       toast('JSA ' + okCount + '건 완성 — 목록에서 골라 검토하세요.', 'ok');
       var firstDone = state.batch.items.findIndex(function (x) { return !!(x && x.doc); });
       if (firstDone >= 0) batchLoadItem(firstDone);
