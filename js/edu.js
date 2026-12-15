@@ -612,6 +612,13 @@
     if (!isSeqUnlocked(c, seq - 1)) { toast('이전 교시를 먼저 완료해야 합니다.', 'warn'); return; }
     /* A안(포털 라이트) 플레이어 — 채용 시 교육 제1교시만 이 플레이어로 연다.
        다른 교시·과정은 아래 기존 플레이어를 그대로 쓴다(사용자 승인 전 확대 금지). */
+    /* 채용 시 교육 1~8교시 — v2 플레이어(시네마 창·비율 스케일링·8교시 전체).
+       데이터가 아직 없으면 아래 기존 플레이어로 되돌린다. */
+    if (c.id === 'hire8' && seq >= 1 && seq <= 8 && window.EDU_HIRE8) {
+      window.EDU_HIRE8.open({ lesson: seq, autoplay: true });
+      setHash('#/learn/' + c.id + '/' + seq);
+      return;
+    }
     if (c.id === 'hire8' && seq === 1 && window.EDU_PLANA) {
       window.EDU_PLANA.open({ autoplay: true });
       setHash('#/learn/' + c.id + '/' + seq);

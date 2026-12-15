@@ -290,6 +290,7 @@
 <link rel="stylesheet" href="css/components.css?v=20261214-s21">
 <link rel="stylesheet" href="css/unified.css?v=20261214-u5">
 <link rel="stylesheet" href="css/edu-plan-a.css?v=20261215-plana3">
+<link rel="stylesheet" href="css/edu-hire8.css?v=20261216-h8v2">
 <link rel="stylesheet" href="css/tailwind-built.css?v=20261213-tw3">
 </head>
 <body class="font-sans" data-hb-page="edu">
@@ -689,6 +690,72 @@
   </div>
 </section>
 
+
+<!-- ============ 채용 시 교육 1~8교시 플레이어 v2 (시네마 창 · 비율 스케일링) ============ -->
+<section id="viewHire8" aria-label="채용 시 안전보건교육 플레이어">
+  <div class="h8-win" id="h8Win" data-mode="win" style="--win-w:1280px;--win-h:780px">
+    <header class="h8-top">
+      <button class="h8-ico" id="h8Close" aria-label="플레이어 닫기">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"></path></svg>
+      </button>
+      <button class="h8-ico h8-toc-btn" id="h8TocBtn" aria-expanded="false" aria-controls="h8Drawer" aria-label="교시·슬라이드 목차">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h10"></path></svg>
+        <span>목차</span>
+      </button>
+      <div class="h8-ttl"><b id="h8TopTitle">채용 시 안전보건교육</b><span id="h8TopSub">제1교시</span></div>
+      <span class="spacer"></span>
+      <div class="h8-sizes" role="group" aria-label="창 크기">
+        <button data-size="sm">작게</button><button data-size="md" aria-pressed="true">보통</button><button data-size="lg">크게</button>
+      </div>
+      <button class="h8-ico h8-fs" id="h8Fs" aria-label="전체화면으로 보기">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"></path></svg>
+        <span id="h8FsTx">전체화면</span>
+      </button>
+    </header>
+
+    <main class="h8-stage" id="h8Stage"><article class="h8-slide" id="h8Slide"></article></main>
+
+    <footer class="h8-dock">
+      <button class="h8-nav" id="h8Prev" aria-label="이전 슬라이드" disabled>
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"></path></svg>
+      </button>
+      <button class="h8-play" id="h8Play" aria-label="해설 재생">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"></path></svg>
+      </button>
+      <button class="h8-nav" id="h8Next" aria-label="다음 슬라이드" title="다음">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"></path></svg>
+      </button>
+      <div class="h8-cap" id="h8Cap" aria-live="polite">
+        <span class="who" id="h8CapWho">여성 강사</span>
+        <span class="tx" id="h8CapTx"></span>
+      </div>
+      <button class="h8-chip" id="h8Rate" aria-label="배속 바꾸기">1.0x</button>
+      <button class="h8-chip" id="h8Voice" aria-label="목소리 바꾸기">여성</button>
+      <button class="h8-chip" id="h8Script" aria-pressed="false" aria-label="전체 대본 보기">대본</button>
+      <div class="h8-seek" id="h8Seek" role="slider" aria-label="해설 위치" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="h8SeekFill"></i></div>
+    </footer>
+
+    <aside class="h8-drawer" id="h8Drawer" aria-label="교시 및 슬라이드 목차">
+      <div class="dh"><b id="h8DrawerTitle">제1교시</b><button id="h8TocClose" aria-label="목차 닫기">✕</button></div>
+      <div class="scroll">
+        <h5>교시 목차 · 8교시</h5>
+        <div id="h8DrawerLessons"></div>
+        <h5>이 교시 슬라이드 <span id="h8SlideCount"></span></h5>
+        <div class="slides" id="h8DrawerSlides"></div>
+      </div>
+    </aside>
+    <div class="h8-scrim" id="h8Scrim" aria-hidden="true"></div>
+
+    <div class="h8-sheet" id="h8Sheet" role="dialog" aria-modal="false" aria-label="강사 해설 대본">
+      <div class="sh"><b id="h8SheetTitle">강사 해설 대본</b><span id="h8SheetSub"></span><button id="h8SheetClose" aria-label="대본 닫기">✕</button></div>
+      <div class="sc" id="h8SheetText"></div>
+    </div>
+
+    <div class="h8-resize" id="h8Resize" role="separator" aria-label="창 크기 조절" title="모서리를 끌어 크기 조절"></div>
+    <audio id="h8Audio" preload="auto"></audio>
+  </div>
+</section>
+
 <!-- ============ 설정 모달 ============ -->
 <div id="settingsModal" class="hidden fixed inset-0 z-[70] bg-navy-950/60 backdrop-blur-sm p-4 overflow-y-auto">
   <div class="max-w-lg mx-auto mt-10 card p-5">
@@ -781,6 +848,7 @@
 <script src="js/edu-reveal.js?v=20261212-c5"></script>
 <script src="js/edu.js?v=20261214-hire8"></script>
 <script src="js/edu-plan-a.js?v=20261215-plana4"></script>
+<script src="js/edu-hire8.js?v=20261216-h8v2"></script>
 <script src="js/byok.js?v=20261214-byok-i"></script>
 <script src="agent.js?v=20261214-s14"></script>
 <script src="js/brand.js?v=20261214-ws1"></script>

@@ -3,3 +3,4 @@ __pycache__/
 tests/audit_*.json
 tests/reveal_fixtures.json
 browser/
+assets/audio/hire8/*/.cache/
