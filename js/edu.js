@@ -610,6 +610,13 @@
     closeVideos();
     var c = state.course; if (!c) return;
     if (!isSeqUnlocked(c, seq - 1)) { toast('이전 교시를 먼저 완료해야 합니다.', 'warn'); return; }
+    /* A안(포털 라이트) 플레이어 — 채용 시 교육 제1교시만 이 플레이어로 연다.
+       다른 교시·과정은 아래 기존 플레이어를 그대로 쓴다(사용자 승인 전 확대 금지). */
+    if (c.id === 'hire8' && seq === 1 && window.EDU_PLANA) {
+      window.EDU_PLANA.open({ autoplay: true });
+      setHash('#/learn/' + c.id + '/' + seq);
+      return;
+    }
     unlockIosAudio();              /* 클릭 제스처 안에서 iOS 오디오 잠금 해제 */
     state.tts.auto = true;         /* 교시 시작 → 1번 슬라이드 음성 자동 재생 */
     state.seq = seq; state.slide = 0;
@@ -3433,6 +3440,31 @@
       });
     },
     state: state,
+    /* ---- A안 플레이어 연동 ---- */
+    registerPlana: function (api) { state.plana = api; },
+    _planaSlideDone: function (cid, no, slideNo, total) {
+      var cs = courseStore(cid);
+      var m = cs.modules[no] || (cs.modules[no] = { done: false });
+      m.heard = Math.max(m.heard || 0, slideNo);
+      if (total) m.slides = total;
+      saveStore();
+    },
+    _planaQuiz: function (cid, no, score, pass) {
+      var cs = courseStore(cid);
+      var m = cs.modules[no] || (cs.modules[no] = { done: false });
+      m.score = Math.max(m.score || 0, score || 0);
+      m.quizPass = !!pass;
+      saveStore();
+    },
+    _planaComplete: function (cid, no, score) {
+      markDone(cid, no, score);
+      pushModule(cid, no, score);
+    },
+    _planaClosed: function (cid, no) {
+      var c = findCourse(cid);
+      if (c) { state.course = c; renderCourse(cid, true); show('viewCourse'); }
+      else goCatalog();
+    },
     _module: function(){ return seqModule(); },
     _complete: function(id){ var c=findCourse(id); return { id:id, found:!!c, modules:c?c.modules.length:0, job:jobDoneCount(c||{id:id,modules:[]}), credited:isCommonCredited(), complete:isCourseComplete(id), hireDone:isCourseComplete('hire8') }; },
     _debug: function () { return { seq: state.seq, slide: state.slide, gate: state.gate, quiz: state.quiz, store: state.store, settings: state.settings }; },
