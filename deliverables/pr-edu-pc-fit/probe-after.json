@@ -1,0 +1,514 @@
+{
+ "1440x900": {
+  "open": {
+   "sideDisplay": "flex",
+   "sideVisibleW": 300,
+   "body": {
+    "x": 0,
+    "y": 63,
+    "w": 1440,
+    "h": 741,
+    "right": 1440,
+    "bottom": 804
+   },
+   "slide": {
+    "x": 250,
+    "y": 89,
+    "w": 940,
+    "h": 1309,
+    "right": 1190,
+    "bottom": 1398
+   },
+   "dock": {
+    "x": 0,
+    "y": 804,
+    "w": 1440,
+    "h": 96,
+    "right": 1440,
+    "bottom": 900
+   },
+   "cap": {
+    "x": 250,
+    "y": 804,
+    "w": 940,
+    "h": 50,
+    "right": 1190,
+    "bottom": 854
+   },
+   "ctl": {
+    "x": 250,
+    "y": 854,
+    "w": 940,
+    "h": 46,
+    "right": 1190,
+    "bottom": 900
+   },
+   "bodyScroll": {
+    "sh": 1365,
+    "ch": 741,
+    "sw": 1440,
+    "cw": 1440
+   },
+   "btnSide": {
+    "x": 70,
+    "y": 10,
+    "w": 78,
+    "h": 40,
+    "right": 148,
+    "bottom": 50
+   },
+   "btnSideLabel": "교시 목차 열기",
+   "btnSideTitle": "교시·슬라이드 목차 열기",
+   "btnSideText": "목차",
+   "btnSideExpanded": "false",
+   "playerCls": "edu-player"
+  },
+  "toggled": {
+   "sideDisplay": "flex",
+   "sideVisibleW": 300,
+   "body": {
+    "x": 0,
+    "y": 63,
+    "w": 1440,
+    "h": 741,
+    "right": 1440,
+    "bottom": 804
+   },
+   "slide": {
+    "x": 250,
+    "y": 89,
+    "w": 940,
+    "h": 1309,
+    "right": 1190,
+    "bottom": 1398
+   },
+   "dock": {
+    "x": 0,
+    "y": 804,
+    "w": 1440,
+    "h": 96,
+    "right": 1440,
+    "bottom": 900
+   },
+   "cap": {
+    "x": 250,
+    "y": 804,
+    "w": 940,
+    "h": 50,
+    "right": 1190,
+    "bottom": 854
+   },
+   "ctl": {
+    "x": 250,
+    "y": 854,
+    "w": 940,
+    "h": 46,
+    "right": 1190,
+    "bottom": 900
+   },
+   "bodyScroll": {
+    "sh": 1365,
+    "ch": 741,
+    "sw": 1440,
+    "cw": 1440
+   },
+   "btnSide": {
+    "x": 70,
+    "y": 10,
+    "w": 78,
+    "h": 40,
+    "right": 148,
+    "bottom": 50
+   },
+   "btnSideLabel": "교시 목차 닫기",
+   "btnSideTitle": "교시 목차 닫기 (Esc)",
+   "btnSideText": "목차",
+   "btnSideExpanded": "true",
+   "playerCls": "edu-player toc-open"
+  },
+  "untoggled": {
+   "sideDisplay": "flex",
+   "sideVisibleW": 300,
+   "body": {
+    "x": 0,
+    "y": 63,
+    "w": 1440,
+    "h": 741,
+    "right": 1440,
+    "bottom": 804
+   },
+   "slide": {
+    "x": 250,
+    "y": 89,
+    "w": 940,
+    "h": 1309,
+    "right": 1190,
+    "bottom": 1398
+   },
+   "dock": {
+    "x": 0,
+    "y": 804,
+    "w": 1440,
+    "h": 96,
+    "right": 1440,
+    "bottom": 900
+   },
+   "cap": {
+    "x": 250,
+    "y": 804,
+    "w": 940,
+    "h": 50,
+    "right": 1190,
+    "bottom": 854
+   },
+   "ctl": {
+    "x": 250,
+    "y": 854,
+    "w": 940,
+    "h": 46,
+    "right": 1190,
+    "bottom": 900
+   },
+   "bodyScroll": {
+    "sh": 1365,
+    "ch": 741,
+    "sw": 1440,
+    "cw": 1440
+   },
+   "btnSide": {
+    "x": 70,
+    "y": 10,
+    "w": 78,
+    "h": 40,
+    "right": 148,
+    "bottom": 50
+   },
+   "btnSideLabel": "교시 목차 열기",
+   "btnSideTitle": "교시·슬라이드 목차 열기",
+   "btnSideText": "목차",
+   "btnSideExpanded": "false",
+   "playerCls": "edu-player"
+  }
+ },
+ "1280x800": {
+  "open": {
+   "sideDisplay": "flex",
+   "sideVisibleW": 300,
+   "body": {
+    "x": 0,
+    "y": 63,
+    "w": 1280,
+    "h": 641,
+    "right": 1280,
+    "bottom": 704
+   },
+   "slide": {
+    "x": 170,
+    "y": 89,
+    "w": 940,
+    "h": 1309,
+    "right": 1110,
+    "bottom": 1398
+   },
+   "dock": {
+    "x": 0,
+    "y": 704,
+    "w": 1280,
+    "h": 96,
+    "right": 1280,
+    "bottom": 800
+   },
+   "cap": {
+    "x": 170,
+    "y": 704,
+    "w": 940,
+    "h": 50,
+    "right": 1110,
+    "bottom": 754
+   },
+   "ctl": {
+    "x": 170,
+    "y": 754,
+    "w": 940,
+    "h": 46,
+    "right": 1110,
+    "bottom": 800
+   },
+   "bodyScroll": {
+    "sh": 1365,
+    "ch": 641,
+    "sw": 1280,
+    "cw": 1280
+   },
+   "btnSide": {
+    "x": 70,
+    "y": 10,
+    "w": 78,
+    "h": 40,
+    "right": 148,
+    "bottom": 50
+   },
+   "btnSideLabel": "교시 목차 열기",
+   "btnSideTitle": "교시·슬라이드 목차 열기",
+   "btnSideText": "목차",
+   "btnSideExpanded": "false",
+   "playerCls": "edu-player"
+  },
+  "toggled": {
+   "sideDisplay": "flex",
+   "sideVisibleW": 300,
+   "body": {
+    "x": 0,
+    "y": 63,
+    "w": 1280,
+    "h": 641,
+    "right": 1280,
+    "bottom": 704
+   },
+   "slide": {
+    "x": 170,
+    "y": 89,
+    "w": 940,
+    "h": 1309,
+    "right": 1110,
+    "bottom": 1398
+   },
+   "dock": {
+    "x": 0,
+    "y": 704,
+    "w": 1280,
+    "h": 96,
+    "right": 1280,
+    "bottom": 800
+   },
+   "cap": {
+    "x": 170,
+    "y": 704,
+    "w": 940,
+    "h": 50,
+    "right": 1110,
+    "bottom": 754
+   },
+   "ctl": {
+    "x": 170,
+    "y": 754,
+    "w": 940,
+    "h": 46,
+    "right": 1110,
+    "bottom": 800
+   },
+   "bodyScroll": {
+    "sh": 1365,
+    "ch": 641,
+    "sw": 1280,
+    "cw": 1280
+   },
+   "btnSide": {
+    "x": 70,
+    "y": 10,
+    "w": 78,
+    "h": 40,
+    "right": 148,
+    "bottom": 50
+   },
+   "btnSideLabel": "교시 목차 닫기",
+   "btnSideTitle": "교시 목차 닫기 (Esc)",
+   "btnSideText": "목차",
+   "btnSideExpanded": "true",
+   "playerCls": "edu-player toc-open"
+  },
+  "untoggled": {
+   "sideDisplay": "flex",
+   "sideVisibleW": 300,
+   "body": {
+    "x": 0,
+    "y": 63,
+    "w": 1280,
+    "h": 641,
+    "right": 1280,
+    "bottom": 704
+   },
+   "slide": {
+    "x": 170,
+    "y": 89,
+    "w": 940,
+    "h": 1309,
+    "right": 1110,
+    "bottom": 1398
+   },
+   "dock": {
+    "x": 0,
+    "y": 704,
+    "w": 1280,
+    "h": 96,
+    "right": 1280,
+    "bottom": 800
+   },
+   "cap": {
+    "x": 170,
+    "y": 704,
+    "w": 940,
+    "h": 50,
+    "right": 1110,
+    "bottom": 754
+   },
+   "ctl": {
+    "x": 170,
+    "y": 754,
+    "w": 940,
+    "h": 46,
+    "right": 1110,
+    "bottom": 800
+   },
+   "bodyScroll": {
+    "sh": 1365,
+    "ch": 641,
+    "sw": 1280,
+    "cw": 1280
+   },
+   "btnSide": {
+    "x": 70,
+    "y": 10,
+    "w": 78,
+    "h": 40,
+    "right": 148,
+    "bottom": 50
+   },
+   "btnSideLabel": "교시 목차 열기",
+   "btnSideTitle": "교시·슬라이드 목차 열기",
+   "btnSideText": "목차",
+   "btnSideExpanded": "false",
+   "playerCls": "edu-player"
+  }
+ },
+ "390x844": {
+  "open": {
+   "sideDisplay": "none",
+   "sideVisibleW": 0,
+   "body": {
+    "x": 0,
+    "y": 53,
+    "w": 390,
+    "h": 667,
+    "right": 390,
+    "bottom": 720
+   },
+   "slide": {
+    "x": 0,
+    "y": 53,
+    "w": 390,
+    "h": 1504,
+    "right": 390,
+    "bottom": 1557
+   },
+   "dock": {
+    "x": 0,
+    "y": 720,
+    "w": 390,
+    "h": 124,
+    "right": 390,
+    "bottom": 844
+   },
+   "cap": {
+    "x": 0,
+    "y": 720,
+    "w": 390,
+    "h": 62,
+    "right": 390,
+    "bottom": 782
+   },
+   "ctl": {
+    "x": 0,
+    "y": 782,
+    "w": 390,
+    "h": 62,
+    "right": 390,
+    "bottom": 844
+   },
+   "bodyScroll": {
+    "sh": 1608,
+    "ch": 667,
+    "sw": 390,
+    "cw": 390
+   },
+   "btnSide": {
+    "x": 0,
+    "y": 0,
+    "w": 0,
+    "h": 0,
+    "right": 0,
+    "bottom": 0
+   },
+   "btnSideLabel": "교시 목차 열기",
+   "btnSideTitle": "교시·슬라이드 목차 열기",
+   "btnSideText": "목차",
+   "btnSideExpanded": "false",
+   "playerCls": "edu-player"
+  }
+ },
+ "844x390": {
+  "open": {
+   "sideDisplay": "none",
+   "sideVisibleW": 0,
+   "body": {
+    "x": 0,
+    "y": 40,
+    "w": 844,
+    "h": 304,
+    "right": 844,
+    "bottom": 344
+   },
+   "slide": {
+    "x": 0,
+    "y": 40,
+    "w": 844,
+    "h": 852,
+    "right": 844,
+    "bottom": 892
+   },
+   "dock": {
+    "x": 0,
+    "y": 344,
+    "w": 844,
+    "h": 46,
+    "right": 844,
+    "bottom": 390
+   },
+   "cap": {
+    "x": 0,
+    "y": 0,
+    "w": 0,
+    "h": 0,
+    "right": 0,
+    "bottom": 0
+   },
+   "ctl": {
+    "x": 606,
+    "y": 349,
+    "w": 208,
+    "h": 38,
+    "right": 814,
+    "bottom": 387
+   },
+   "bodyScroll": {
+    "sh": 852,
+    "ch": 304,
+    "sw": 844,
+    "cw": 844
+   },
+   "btnSide": {
+    "x": 0,
+    "y": 0,
+    "w": 0,
+    "h": 0,
+    "right": 0,
+    "bottom": 0
+   },
+   "btnSideLabel": "교시 목차 열기",
+   "btnSideTitle": "교시·슬라이드 목차 열기",
+   "btnSideText": "목차",
+   "btnSideExpanded": "false",
+   "playerCls": "edu-player"
+  }
+ }
+}
