@@ -140,6 +140,24 @@ with sync_playwright() as p:
     check('로컬 내 강의실: 목록 그대로', pg.is_visible('#wsClassList'))
     check('로컬 작업실: 콘솔 오류 0', not errs and not hard_4xx(bad), errs[:3] + hard_4xx(bad)[:3])
     shot(pg, 'local-workspace-class-1440x900')
+
+    # 로컬(=Vercel·Preview와 동일) 자격시험은 지금처럼 열린다 — 막지 않는 것도 회귀 항목
+    pg.goto(LOCAL + '/index.html', wait_until='networkidle', timeout=90000)
+    pg.evaluate(WS_FAKE)
+    pg.wait_for_timeout(1200)
+    pg.evaluate("() => { try { HSCQ.setEnabled(true); } catch (e) {} }")
+    pg.wait_for_timeout(1500)
+    check('로컬 자격시험: 탭 노출', pg.is_visible('#wsTabCert'))
+    check('로컬 자격시험: 「준비 중」 배지 없음', pg.locator('#wsTabCert .cs-pill').count() == 0,
+          pg.locator('#wsTabCert .cs-pill').count())
+    check('로컬 자격시험: 맞춤 기능 스위치 살아 있음', not pg.is_disabled('#cqPrefToggle'))
+    pg.click('#wsTabCert')
+    pg.wait_for_timeout(1800)
+    check('로컬 자격시험: 안내로 가리지 않음', pg.locator('#wsPanelCert .cs-note').count() == 0)
+    check('로컬 자격시험: 시험장이 그려진다',
+          pg.evaluate("() => { var r = document.getElementById('cqRoot'); return !!r && r.innerHTML.trim().length > 200; }"))
+    check('로컬 자격시험: 콘솔 오류 0', not errs and not hard_4xx(bad), errs[:3] + hard_4xx(bad)[:3])
+    shot(pg, 'local-workspace-cert-1440x900')
     pg.close()
     b_local.close()
 
@@ -216,7 +234,7 @@ with sync_playwright() as p:
     shot(pg, 'official-index-390x844')
     pg.close()
 
-    # ---- 내 작업실: 「내 강의실」·「교육·수료증」 탭 안내 (공식 도메인) -------
+    # ---- 내 작업실: 「내 강의실」·「교육·학습 기록」 탭 안내 (공식 도메인) -------
     pg, errs, bad = new_page(b_off, 1440, 900)
     pg.goto(OFFICIAL + '/index.html', wait_until='networkidle', timeout=90000)
     pg.evaluate(WS_FAKE)
@@ -232,14 +250,28 @@ with sync_playwright() as p:
     shot(pg, 'official-workspace-class-1440x900')
     pg.click('#wsTabEdu')
     pg.wait_for_timeout(600)
-    check('공식 교육·수료증: 개편 안내 노출', pg.is_visible('#wsPanelEdu .cs-note'))
-    check('공식 교육·수료증: 기존 목록 감춤', not pg.is_visible('#wsEduList'))
+    check('공식 교육·학습 기록: 개편 안내 노출', pg.is_visible('#wsPanelEdu .cs-note'))
+    check('공식 교육·학습 기록: 기존 목록 감춤', not pg.is_visible('#wsEduList'))
     shot(pg, 'official-workspace-edu-1440x900')
     pg.click('#wsTabHome')
     pg.wait_for_timeout(500)
     check('공식 작업실 첫 화면: 현재 강의실 안내', pg.locator('#wsPanelHome .cs-note').count() > 0)
+    shot(pg, 'official-workspace-home-1440x900')
+    # ---- 자격시험: 공식 도메인에서는 「준비 중」 ----
+    check('공식 자격시험: 맞춤 기능 스위치 잠김', pg.is_disabled('#cqPrefToggle'))
+    check('공식 자격시험: 스위치 안내 문구', '준비 중' in pg.inner_text('#cqPrefState'))
+    check('공식 자격시험: 스위치 「준비 중」 배지', pg.locator('#cqPrefLabel .cs-pill').count() >= 1)
+    pg.evaluate("() => { try { HSCQ.setEnabled(true); } catch (e) {} }")
+    pg.wait_for_timeout(900)
+    check('공식 자격시험: 탭 등장', pg.is_visible('#wsTabCert'))
+    check('공식 자격시험: 탭 「준비 중」 배지', pg.locator('#wsTabCert .cs-pill').count() >= 1)
+    pg.click('#wsTabCert')
+    pg.wait_for_timeout(700)
+    check('공식 자격시험: 준비 중 안내 카드', pg.is_visible('#wsPanelCert .cs-note'))
+    check('공식 자격시험: 안내 문구', '준비 중' in pg.inner_text('#wsPanelCert .cs-note'))
+    check('공식 자격시험: 시험장 감춤', not pg.is_visible('#cqRoot'))
+    shot(pg, 'official-workspace-cert-1440x900')
     check('공식 작업실: 콘솔 오류 0', not errs and not hard_4xx(bad), errs[:3] + hard_4xx(bad)[:3])
-    screenshot_home = shot(pg, 'official-workspace-home-1440x900')
     pg.close()
 
     pg, errs, bad = new_page(b_off, 390, 844)

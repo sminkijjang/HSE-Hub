@@ -4,11 +4,11 @@
    2026-12-14 시안 겸 실동작:
      포털 헤더의 [작업공간] 또는 #workspace 로 들어오면 포털 화면에서 완전히
      분리된 개인 모드로 전환한다.
-       · 상단 바: [← 포털로 | 내 작업실 | 내 작업실·내 JSA·교육·수료증·저장함·내 글 | 계정]
+       · 상단 바: [← 포털로 | 내 작업실 | 내 작업실·내 JSA·교육·학습 기록·저장함·내 글 | 계정]
        · 포털 4대 축 메뉴·모바일 축 바·통합검색·히어로·포털 탭은 모두 숨긴다(css/unified.css).
        · 탭 5종의 내용은 이 브라우저와 내 계정에 이미 쌓인 실제 기록만 읽어 그린다.
            - 내 JSA      : localStorage(hse.jsa.docs.v1·hse.jsa.cache.v1) + 내 계정 jsa_documents
-           - 교육·수료증 : localStorage(hsehub.edu.v2) + data/edu/catalog.json + 발급 수료증
+           - 교육·학습 기록 : localStorage(hsehub.edu.v2) + data/edu/catalog.json + 발급한 이수 기록
            - 저장함      : 포털에서 ★ 로 담은 항목(hsehub.ws.saved.v1) + 최근 본 화학물질(hsehub.ws.chem.v1)
            - 내 글      : 게시판 뷰 hse_posts_public 의 is_mine=true (로그인한 본인 글만)
        · 정회원이 아니면 아무것도 그리지 않는다 — #workspaceGate 안내만 보인다(권한 우회 없음).
@@ -111,8 +111,10 @@
     home: ['내 작업실', '하던 작업을 그대로 이어서 — JSA·강의·저장한 자료·내 글을 이 한 화면에서 엽니다.'],
     class: ['내 강의실', '지금 듣고 있는 안전교육을 마지막 교시부터 그대로 이어 듣습니다. 교시를 마치면 다음 교시가 열립니다.'],
     jsa: ['내 JSA', '이 브라우저와 내 계정에 저장된 작업안전분석(JSA)입니다. 열어서 고치거나 PDF로 다시 출력하세요.'],
-    edu: ['교육·수료증', '수강 중인 과정의 진도와 수료증을 모아 봅니다. 모든 교시를 마치면 수료증을 발급할 수 있습니다.'],
-    cert: ['자격시험', '산업안전지도사(화공안전) 1차 객관식·2차 서술을 직접 풀고 채점합니다 — 점수·해설·오답 노트까지 한 화면.'],
+    edu: ['교육·학습 기록', '수강 중인 과정의 진도와 학습 기록을 모아 봅니다. 모든 교시를 마치면 이수 기록을 남길 수 있습니다.'],
+    cert: ['자격시험', (window.HSECS && window.HSECS.certBlocked)
+      ? '자격시험 모의고사를 개편 준비 중입니다. 그동안 오늘의 브리핑·법령 검색·AI JSA는 그대로 쓸 수 있습니다.'
+      : '산업안전지도사(화공안전) 1차 객관식·2차 서술을 직접 풀고 채점합니다 — 점수·해설·오답 노트까지 한 화면.'],
     saved: ['저장함', '포털에서 ★로 담은 자료와 최근에 열어 본 화학물질을 모았습니다.'],
     posts: ['내 글', '정보공유 게시판에 내가 쓴 글입니다. 누르면 그 글로 이동합니다.']
   };
@@ -340,7 +342,7 @@
        · courses[과정id].modules[교시no] = { done, score, at }
        · 특별교육(16시간 등)은 1~8교시가 공통(hire8) 교시라 저장 위치가 나뉜다
          → 앞 8교시는 hire8 기록, 9교시부터는 그 과정 기록
-     이 화면은 '듣는 중'만 보여 준다. 수료·수료증은 「교육·수료증」 탭이 맡는다.
+     이 화면은 '듣는 중'만 보여 준다. 수료·학습 기록은 「교육·학습 기록」 탭이 맡는다.
      ============================================================ */
   var SPECIAL_IDS = { hire8: 1, special2: 1 };
   function isProC(c) { return !!c && (c.group === 'pro' || c.cat === 'pro'); }
@@ -477,7 +479,7 @@
       box.innerHTML = '<div class="ws-empty">'
         + '<p><b>아직 듣고 있는 강의가 없습니다</b></p>'
         + '<p>' + (all.length
-          ? '듣던 강의를 모두 마쳤습니다. 수료증은 「교육·수료증」 탭에서 발급·인쇄할 수 있고, 새 강의는 교육 페이지에서 고릅니다.'
+          ? '듣던 강의를 모두 마쳤습니다. 학습 기록은 「교육·학습 기록」 탭에서 확인·인쇄할 수 있고, 새 강의는 교육 페이지에서 고릅니다.'
           : '산업안전지도사 1차 「산업안전보건법령」처럼 지금 준비하는 과목부터 시작해 보세요. 교시를 마치면 다음 교시가 열리고, 이 화면에 이어 듣기가 쌓입니다.') + '</p>'
         + '<a class="uh-btn uh-btn-sm uh-btn-primary" href="' + esc(courseHref('cert-law1')) + '">지도사 1차 법령부터 시작</a>'
         + '<a class="uh-btn uh-btn-sm" href="edu.html?from=workspace" data-ws-pick-lecture>교육 페이지에서 강의 고르기</a>'
@@ -627,7 +629,7 @@
   }
 
   /* ============================================================
-     5. ③ 교육·수료증
+     5. ③ 교육·학습 기록
      ============================================================ */
   function loadCatalog() {
     if (S.catalog) return Promise.resolve(S.catalog);
@@ -703,12 +705,12 @@
       var store = lsGet(LS.edu, null) || {};
       var certs = Array.isArray(store.certs) ? store.certs.slice(-6).reverse() : [];
       if (!list.length && !certs.length) {
-        box.innerHTML = emptyHtml('수강 기록이 없습니다', '법정안전보건교육·전문화교육 39과정을 이 화면에서 듣고 수료증까지 발급받습니다.', 'edu.html?from=workspace', '과정 둘러보기');
+        box.innerHTML = emptyHtml('수강 기록이 없습니다', '법정안전보건교육·전문화교육 39과정을 이 화면에서 듣고 이수 기록까지 남깁니다.', 'edu.html?from=workspace', '과정 둘러보기');
         renderHome();
         return;
       }
       var rows = list.slice(0, 10).map(function (c) {
-        /* 수료한 과정은 수료증, 듣는 중인 과정은 교시 목록으로 — 교시 바로 이어 듣기는
+        /* 마친 과정은 학습 기록, 듣는 중인 과정은 교시 목록으로 — 교시 바로 이어 듣기는
            「내 강의실」 탭이 맡는다(같은 동작을 두 탭에 두지 않는다). */
         var href = c.complete
           ? 'edu.html?from=workspace#/cert/' + encodeURIComponent(c.id)
@@ -720,12 +722,12 @@
           sub: c.done + '/' + c.total + '교시 · ' + c.pct + '%' + (c.hours ? ' · ' + c.hours + '시간' : ''),
           bar: c.pct,
           href: href,
-          actions: [{ label: c.complete ? '수료증' : '교시 목록', href: href, primary: true }]
+          actions: [{ label: c.complete ? '학습 기록' : '교시 목록', href: href, primary: true }]
         });
       }).join('');
       var certRows = certs.map(function (x) {
         return rowHtml({
-          tag: '수료증',
+          tag: '이수 기록',
           tone: 'teal',
           title: (x.name ? x.name + ' · ' : '') + (x.no || ''),
           sub: [x.issued, x.doneHours || (x.hours ? x.hours + '시간' : '')].filter(Boolean).join(' · '),
@@ -734,7 +736,7 @@
           actions: [{ label: '다시 인쇄', href: 'edu.html?from=workspace#/cert/' + encodeURIComponent(x.courseId || '') }]
         });
       }).join('');
-      box.innerHTML = rows + (certRows ? '<p class="ws-sub ws-sub-strong">발급한 수료증</p>' + certRows : '');
+      box.innerHTML = rows + (certRows ? '<p class="ws-sub ws-sub-strong">남긴 이수 기록</p>' + certRows : '');
     });
   }
 
@@ -1071,7 +1073,11 @@
     else if (t === 'class') renderClass();
     else if (t === 'jsa') renderJsa();
     else if (t === 'edu') renderEdu();
-    else if (t === 'cert') { if (window.HSCQ && typeof HSCQ.render === 'function') HSCQ.render(); }
+    else if (t === 'cert') {
+      /* 공식 도메인에서는 자격시험도 준비 중(js/coming-soon.js) — 시험장을 그리지 않는다 */
+      if (!(window.HSECS && window.HSECS.certBlocked)
+        && window.HSCQ && typeof HSCQ.render === 'function') HSCQ.render();
+    }
     else if (t === 'saved') { renderSaved(); bindChemWatch(); }
     else if (t === 'posts') renderPosts();
   }
