@@ -1,0 +1,398 @@
+/* ============================================================
+   HSE Insight Hub — 공식 도메인(khsehub.com) 교육·위험성평가 「준비 중」 게이트
+   ------------------------------------------------------------
+   2026-12-16 요청: 아직 개편 중인 교육 영역을 대표 도메인에서는 「준비 중」으로
+   막아 두고, Vercel 도메인(*.vercel.app)·Preview·로컬에서는 지금과 똑같이 연다.
+   (위험성평가도 안전보건교육 안의 전문화 교육 과정으로 통합할 예정이라 함께 막는다.)
+
+   ■ 판별은 오직 location.hostname 으로만 한다(쿼리·헤더·테스트 플래그 없음).
+       khsehub.com · www.khsehub.com          → 공식 도메인 = 준비 중 모드
+       *.vercel.app · localhost · 127.0.0.1 · 그 밖의 모든 호스트 → 평소와 동일
+
+   ■ 이 파일이 하는 일
+       1) edu.html · risk.html : 페이지 콘텐츠 대신 「준비 중」 안내
+          (공통 헤더·푸터는 그대로 두고 포털 홈·AI JSA·법령 검색으로 돌아가는 길을 둔다)
+       2) 모든 페이지의 교육·위험성평가 링크 : 「준비 중」 배지 + 눌리지 않게
+       3) index.html 내 작업실의 「내 강의실」·「교육·수료증」 탭 : 개편 안내
+
+   ■ 페이지 모듈은 스스로 멈춘다
+       js/edu.js · js/risk.js 의 boot() 첫 줄이 window.HSECS.blocked 를 보고 return 한다.
+       (숨긴 화면을 그리거나 없는 요소를 만지지 않게 — 콘솔 오류 0건 유지)
+
+   ■ 모듈을 새로 붙일 때
+       교육·위험성평가로 가는 <a href="edu.html"> / <a href="risk.html"> 는
+       손대지 않아도 이 파일이 자동으로 잡는다. 버튼(onclick 등)으로 이동시키는
+       코드를 새로 넣는다면 window.HSECS.blocked 를 먼저 확인한다.
+   ============================================================ */
+(function () {
+  'use strict';
+
+  var OFFICIAL_HOSTS = ['khsehub.com', 'www.khsehub.com'];
+
+  var host = String((window.location && window.location.hostname) || '')
+    .toLowerCase().replace(/\.$/, '');
+  var official = OFFICIAL_HOSTS.indexOf(host) !== -1;
+  var path = String((window.location && window.location.pathname) || '').toLowerCase();
+  var kind = /(^|\/)edu\.html\/?$/.test(path) ? 'edu'
+    : /(^|\/)risk\.html\/?$/.test(path) ? 'risk' : '';
+
+  /* 다른 모듈이 읽는 공개 값 — 호스트와 무관하게 항상 존재한다 */
+  window.HSECS = {
+    official: official,
+    host: host,
+    kind: kind,
+    blocked: official && !!kind
+  };
+
+  if (!official) return;   /* Vercel·로컬·그 밖의 호스트: 아무것도 하지 않는다 */
+
+  try { document.documentElement.classList.add('cs-on'); } catch (e) {}
+  /* 준비 중 페이지는 본문을 그리기 전에 먼저 가린다(헤더·푸터만 먼저 보이게) — 깜박임 방지 */
+  if (window.HSECS.blocked) { try { document.documentElement.classList.add('cs-blocked'); } catch (e) {} }
+
+  /* ---------------- 스타일 ---------------- */
+  var CSS = [
+    /* 눌리지 않는 링크 — 모양은 그대로 두고 색·커서만 죽인다 */
+    '.cs-off{opacity:.72;cursor:not-allowed}',
+    '.cs-off:hover,.cs-off:focus{color:inherit;border-color:inherit}',
+    '.cs-pill{display:inline-flex;align-items:center;margin-left:6px;padding:1px 6px;border-radius:999px;',
+    '  font-size:9.5px;font-weight:800;line-height:1.65;letter-spacing:-.01em;white-space:nowrap;flex:none;',
+    '  color:#92400E;background:#FEF3C7;border:1px solid #FCD34D}',
+    '.uh-dlist .cs-pill,.hb-footer-nav .cs-pill,.uh-panel .cs-pill{font-size:9px;margin-left:5px;padding:0 5px}',
+    /* CTA 줄(첫 화면 교육 패널 등)은 원래 오른쪽 화살표가 있던 자리에 배지를 둔다 */
+    '.mx-path-row .cs-pill{margin-left:auto}',
+    '.cs-hid{display:none !important}',
+    /* 준비 중 페이지 — 안내를 그리기 전에 본문·플레이어를 먼저 가린다 */
+    'html.cs-blocked #mainWrap>section{display:none !important}',
+    'html.cs-blocked #viewPlayer,html.cs-blocked #viewPlayerA{display:none !important}',
+
+    /* 준비 중 화면 */
+    '.cs-wrap{max-width:1080px;margin:0 auto}',
+    '.cs-wrap .uh-hero{margin-top:2px}',
+    '.cs-hero-tags{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}',
+    '.cs-chip{display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:999px;',
+    '  font-size:11px;font-weight:800;letter-spacing:.01em}',
+    '.cs-chip.now{background:rgba(245,158,11,.16);border:1px solid rgba(245,158,11,.38);color:#FDE68A}',
+    '.cs-chip.soft{background:rgba(110,231,211,.12);border:1px solid rgba(110,231,211,.30);color:#A7F3E6}',
+    '.cs-chip.line{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.18);color:#CBD5E1}',
+    '.cs-btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}',
+    '.cs-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:42px;padding:0 15px;',
+    '  border-radius:12px;font:inherit;font-size:13px;font-weight:800;text-decoration:none;cursor:pointer;',
+    '  border:1px solid rgba(255,255,255,.26);background:rgba(255,255,255,.10);color:#fff;transition:background .14s,border-color .14s}',
+    '.cs-btn:hover{background:rgba(255,255,255,.18);border-color:rgba(255,255,255,.42)}',
+    '.cs-btn.primary{background:#0B7A68;border-color:#0B7A68}',
+    '.cs-btn.primary:hover{background:#09614F;border-color:#09614F}',
+    '.cs-btn svg{width:15px;height:15px;flex:none}',
+    '.cs-btn:focus-visible{outline:3px solid rgba(245,158,11,.6);outline-offset:2px}',
+
+    '.cs-sec{margin-top:20px}',
+    '.cs-sec-h{display:flex;align-items:center;gap:8px;margin:0 0 4px;font-size:15px;font-weight:900;',
+    '  letter-spacing:-.02em;color:#142033}',
+    '.cs-sec-h i{display:block;width:3px;height:15px;border-radius:2px;background:#0B7A68;flex:none}',
+    '.cs-sec-sub{margin:0 0 12px;font-size:12px;line-height:1.6;color:#6B7A90}',
+    '.cs-cards{display:grid;gap:10px;grid-template-columns:1fr}',
+    '@media (min-width:768px){.cs-cards{grid-template-columns:repeat(3,minmax(0,1fr))}}',
+    '.cs-card{background:#fff;border:1px solid #DCE5EF;border-radius:14px;padding:16px;',
+    '  box-shadow:0 1px 2px rgba(15,23,42,.05)}',
+    '.cs-card-top{display:flex;align-items:center;gap:8px;margin-bottom:6px}',
+    '.cs-card-ic{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;flex:none;',
+    '  border-radius:9px;background:#E6F4F1;color:#0B7A68}',
+    '.cs-card-ic svg{width:16px;height:16px}',
+    '.cs-card h3{margin:0;font-size:13px;font-weight:900;color:#142033;letter-spacing:-.01em}',
+    '.cs-card p{margin:0;font-size:12px;line-height:1.65;color:#4B5A70}',
+    '.cs-card .cs-state{display:inline-flex;margin-top:9px;padding:2px 8px;border-radius:7px;',
+    '  font-size:10px;font-weight:800;color:#B45309;background:#FEF3E2;border:1px solid #F3D4A8}',
+
+    '.cs-live{margin-top:20px;background:#fff;border:1px solid #DCE5EF;border-radius:14px;padding:16px 18px;',
+    '  box-shadow:0 1px 2px rgba(15,23,42,.05)}',
+    '.cs-live h2{margin:0;font-size:14px;font-weight:900;color:#142033;letter-spacing:-.02em}',
+    '.cs-live p{margin:4px 0 0;font-size:12px;line-height:1.6;color:#6B7A90}',
+    '.cs-live ul{display:flex;flex-wrap:wrap;gap:7px;margin:12px 0 0;padding:0;list-style:none}',
+    '.cs-live a{display:inline-flex;align-items:center;gap:6px;padding:7px 11px;border-radius:10px;',
+    '  border:1px solid #DCE5EF;background:#F6F8FB;color:#142033;font-size:12px;font-weight:800;',
+    '  text-decoration:none;white-space:nowrap;flex:0 0 auto}',
+    '.cs-live a svg{width:14px;height:14px;flex:none}',
+    '.cs-live a:hover{border-color:#0B7A68;background:#E6F4F1;color:#09614F}',
+
+    /* 내 작업실 안내 */
+    '.cs-ws{margin-bottom:12px}',
+    '.cs-note{display:flex;gap:12px;align-items:flex-start;padding:15px 16px;border-radius:13px;',
+    '  background:#FFFBF0;border:1px solid #F3D4A8}',
+    '.cs-note-ic{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;flex:none;',
+    '  border-radius:10px;background:#FEF3E2;border:1px solid #F3D4A8;color:#B45309}',
+    '.cs-note-ic svg{width:17px;height:17px}',
+    '.cs-note b{display:block;font-size:13px;font-weight:900;color:#7C4A03;letter-spacing:-.01em}',
+    '.cs-note p{margin:3px 0 0;font-size:12px;line-height:1.65;color:#8A5A12}',
+    '.cs-note .cs-note-links{display:flex;flex-wrap:wrap;gap:7px;margin-top:9px}',
+    '.cs-note .cs-note-links a{display:inline-flex;align-items:center;gap:5px;padding:5px 10px;border-radius:9px;',
+    '  border:1px solid #E7C38A;background:#fff;color:#7C4A03;font-size:11.5px;font-weight:800;text-decoration:none}',
+    '.cs-note .cs-note-links a:hover{background:#FEF3E2}'
+  ].join('\n');
+
+  try {
+    var st = document.createElement('style');
+    st.id = 'csStyles';
+    st.textContent = CSS;
+    (document.head || document.documentElement).appendChild(st);
+  } catch (e) {}
+
+  /* ---------------- 공통 ---------------- */
+  function qa(sel, root) {
+    return Array.prototype.slice.call((root || document).querySelectorAll(sel));
+  }
+  function $(id) { return document.getElementById(id); }
+  function el(tag, cls, html) {
+    var d = document.createElement(tag);
+    if (cls) d.className = cls;
+    if (html != null) d.innerHTML = html;
+    return d;
+  }
+  function hide(node) { if (node) node.classList.add('cs-hid'); }
+
+  var SVG = {
+    home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10.5L12 4l8 6.5V20H4z"/><path d="M9.5 20v-5h5v5"/></svg>',
+    jsa: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h7l4 4v14H7z"/><path d="M10 11h6M10 15h4"/></svg>',
+    law: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v16M7.5 20h9M5 8h14"/><path d="M8 8l-3 4.5h6zM16 8l-3 4.5h6z"/></svg>',
+    book: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6.5A2.5 2.5 0 016.5 4H20v14H6.5A2.5 2.5 0 004 20.5z"/><path d="M8 8h8M8 12h6"/></svg>',
+    shield: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 4v6c0 4.4-3.4 7.6-8 8-4.6-.4-8-3.6-8-8V7l8-4z"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/></svg>',
+    cap: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M6 10.5V15c0 1.7 2.7 3 6 3s6-1.3 6-3v-4.5"/><path d="M21 8v5"/></svg>',
+    cone: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7.5 17h-15z"/><path d="M8.6 15h6.8M10.3 9.5h3.4"/></svg>'
+  };
+
+  /* ============================================================
+     1) edu.html · risk.html — 준비 중 안내 화면
+     ============================================================ */
+  var COPY = {
+    edu: {
+      docTitle: '안전보건교육 준비 중 — K-HSE Insight Hub',
+      chips: [
+        ['now', '안전보건교육 개편 중'],
+        ['soft', '법정안전보건교육 · 전문화교육'],
+        ['line', '공개 일정은 추후 안내']
+      ],
+      title: '안전보건교육 서비스 <span class="hl">준비 중</span>',
+      lead: '법정안전보건교육과 전문화교육을 <b>현장에서 바로 쓸 수 있는 과정</b>으로 다시 만들고 있습니다. '
+        + '교안·사진·퀴즈를 새 기준으로 점검하고 있으며, 개편이 끝나면 이 주소에서 그대로 열립니다.',
+      cards: [
+        ['book', '법정안전보건교육', '채용 시·단기간·정기·특별교육 과정을 실제 사고사례와 법정 요구사항에 맞춰 다시 쓰고 있습니다.'],
+        ['cap', '전문화교육', '실무 심화 과정과 산업안전지도사 1·2·3차 과정을 한 흐름으로 정리하고 있습니다.'],
+        ['shield', '위험성평가', '위험성평가 교육은 이 안의 전문화 교육 과정으로 옮겨 다시 설계합니다.']
+      ]
+    },
+    risk: {
+      docTitle: '위험성평가 교육 준비 중 — K-HSE Insight Hub',
+      chips: [
+        ['now', '전문화 교육으로 개편 중'],
+        ['soft', '안전보건교육 안으로 통합'],
+        ['line', '공개 일정은 추후 안내']
+      ],
+      title: '위험성평가 교육 <span class="hl">준비 중</span>',
+      lead: '위험성평가 교육은 <b>안전보건교육 안의 전문화 교육 과정</b>으로 옮겨 다시 설계하고 있습니다. '
+        + '법적 근거 → 이론 → 현장 사례 → 실습 판정 순서는 그대로 두고, 과정 구조와 교안을 새로 만들고 있습니다.',
+      cards: [
+        ['shield', '위험성평가 실무', '요인 파악부터 위험성 결정까지 실습 중심으로 다시 구성합니다.'],
+        ['book', '법령 근거', '산업안전보건법 제36조·시행규칙 제37조의2~4와 고시 기준을 교안에 다시 대조합니다.'],
+        ['cap', '전문화 교육 과정', '개편이 끝나면 안전보건교육의 전문화 교육 과정에서 이어서 들을 수 있습니다.']
+      ]
+    }
+  };
+
+  function liveLinks() {
+    return [
+      ['index.html', SVG.home, '포털 홈'],
+      ['index.html#briefing', SVG.law, '오늘의 브리핑'],
+      ['index.html#laws', SVG.law, '법령·KOSHA GUIDE'],
+      ['index.html#chem', SVG.cone, '화학물질 규제·MSDS'],
+      ['jsa.html', SVG.jsa, 'AI JSA'],
+      ['index.html#board', SVG.book, '정보공유 게시판']
+    ];
+  }
+
+  function buildNotice(k) {
+    var c = COPY[k] || COPY.edu;
+    var wrap = el('div', 'cs-wrap');
+    wrap.setAttribute('data-cs-notice', k);
+
+    var chips = c.chips.map(function (ch) {
+      return '<span class="cs-chip ' + ch[0] + '">' + ch[1] + '</span>';
+    }).join('');
+
+    var cards = c.cards.map(function (cd) {
+      return '<div class="cs-card">'
+        + '<div class="cs-card-top"><span class="cs-card-ic">' + (SVG[cd[0]] || SVG.book) + '</span>'
+        + '<h3>' + cd[1] + '</h3></div>'
+        + '<p>' + cd[2] + '</p>'
+        + '<span class="cs-state">개편 준비 중</span>'
+        + '</div>';
+    }).join('');
+
+    var live = liveLinks().map(function (l) {
+      return '<li><a href="' + l[0] + '">' + l[1] + l[2] + '</a></li>';
+    }).join('');
+
+    wrap.innerHTML =
+      '<div class="uh-hero">'
+      + '<div class="uh-hero-in">'
+      + '<div class="cs-hero-tags">' + chips + '</div>'
+      + '<h1>' + c.title + '</h1>'
+      + '<p class="uh-hero-lead">' + c.lead + '</p>'
+      + '<div class="cs-btns">'
+      + '<a class="cs-btn primary" href="index.html">' + SVG.home + '포털 홈으로</a>'
+      + '<a class="cs-btn" href="jsa.html">' + SVG.jsa + 'AI JSA 열기</a>'
+      + '<a class="cs-btn" href="index.html#laws">' + SVG.law + '법령 검색하기</a>'
+      + '</div>'
+      + '</div>'
+      + '</div>'
+
+      + '<section class="cs-sec" aria-labelledby="csCardsTitle">'
+      + '<h2 class="cs-sec-h" id="csCardsTitle"><i></i>' + (k === 'risk' ? '이렇게 바뀝니다' : '무엇을 준비하고 있나요') + '</h2>'
+      + '<p class="cs-sec-sub">확인된 내용만 적었습니다. 공개 시점과 과정 목록은 개편이 끝난 뒤 이 화면에서 안내합니다.</p>'
+      + '<div class="cs-cards">' + cards + '</div>'
+      + '</section>'
+
+      + '<section class="cs-live" aria-labelledby="csLiveTitle">'
+      + '<h2 id="csLiveTitle">그동안 이곳에서 쓸 수 있는 것</h2>'
+      + '<p>교육 영역만 준비 중입니다. 포털의 브리핑·법령·화학물질·사고사례와 AI JSA는 지금 그대로 동작합니다.</p>'
+      + '<ul>' + live + '</ul>'
+      + '</section>';
+
+    return wrap;
+  }
+
+  function renderNotice(k) {
+    var main = $('mainWrap') || document.querySelector('main');
+    if (!main) return;
+
+    /* 기존 콘텐츠는 지우지 않고 감춘다(되돌리기 쉽게 남겨 둔다) */
+    Array.prototype.forEach.call(main.children, function (ch) {
+      if (ch.getAttribute && ch.getAttribute('data-cs-notice')) return;
+      ch.classList.add('cs-hid');
+      try { ch.style.display = 'none'; } catch (e) {}
+    });
+    main.insertBefore(buildNotice(k), main.firstChild);
+
+    /* main 밖에 떠 있는 교육 전용 화면(플레이어·모달)도 감춘다 */
+    ['viewPlayer', 'viewPlayerA', 'settingsModal', 'videoModal'].forEach(function (id) {
+      var n = $(id);
+      if (n) { n.classList.add('cs-hid'); try { n.style.display = 'none'; } catch (e) {} }
+    });
+
+    try { document.title = (COPY[k] || COPY.edu).docTitle; } catch (e) {}
+
+    /* 준비 중인 화면은 검색에 남기지 않는다(공개 시 이 줄이 사라진다) */
+    try {
+      qa('meta[name="robots"]').forEach(function (m) { m.parentNode.removeChild(m); });
+      var r = document.createElement('meta');
+      r.setAttribute('name', 'robots');
+      r.setAttribute('content', 'noindex,follow');
+      document.head.appendChild(r);
+    } catch (e) {}
+  }
+
+  /* ============================================================
+     2) 교육·위험성평가 링크 — 「준비 중」 배지 + 눌리지 않게
+     ============================================================ */
+  function linkKind(a) {
+    var raw = a.getAttribute('href');
+    if (!raw) return '';
+    var h = String(raw).trim();
+    if (/^https?:/i.test(h)) {
+      try {
+        var u = new URL(h, window.location.href);
+        if (OFFICIAL_HOSTS.indexOf(u.hostname.toLowerCase().replace(/\.$/, '')) === -1) return '';
+        h = u.pathname;
+      } catch (e) { return ''; }
+    }
+    if (h.indexOf('//') === 0) return '';
+    h = h.split('#')[0].split('?')[0].replace(/^\.\//, '').replace(/^\/+/, '');
+    if (/^edu(\.html)?$/i.test(h)) return 'edu';
+    if (/^risk(\.html)?$/i.test(h)) return 'risk';
+    return '';
+  }
+
+  function disableLink(a, k) {
+    if (!a || a.getAttribute('data-cs-off')) return;
+    a.setAttribute('data-cs-off', k);
+    a.removeAttribute('href');
+    a.removeAttribute('target');
+    a.setAttribute('aria-disabled', 'true');
+    if (!a.getAttribute('title')) a.setAttribute('title', '준비 중 — 개편이 끝나면 열립니다');
+    var go = a.querySelector('.go-ic, .uh-go');
+    if (go) go.style.display = 'none';
+    if (!a.querySelector('.cs-pill')) {
+      var pill = el('span', 'cs-pill', '준비 중');
+      a.appendChild(pill);
+    }
+    a.classList.add('cs-off');
+  }
+
+  function decorateLinks() {
+    qa('a[href]').forEach(function (a) {
+      var k = linkKind(a);
+      if (k) disableLink(a, k);
+    });
+  }
+
+  /* ============================================================
+     3) 내 작업실 — 「내 강의실」·「교육·수료증」 탭 안내
+     ============================================================ */
+  function noteBlock(title, body) {
+    return '<div class="cs-note">'
+      + '<span class="cs-note-ic">' + SVG.cap + '</span>'
+      + '<div><b>' + title + '</b><p>' + body + '</p>'
+      + '<span class="cs-note-links">'
+      + '<a href="index.html#briefing">오늘의 브리핑</a>'
+      + '<a href="index.html#laws">법령 검색</a>'
+      + '<a href="jsa.html">AI JSA</a>'
+      + '</span></div>'
+      + '</div>';
+  }
+
+  function gatePanel(id, title, body) {
+    var panel = $(id);
+    if (!panel) return;
+    if (panel.querySelector('.cs-ws')) return;
+    Array.prototype.forEach.call(panel.children, function (ch) { hide(ch); });
+    var box = el('div', 'ws-card cs-ws');
+    box.innerHTML = noteBlock(title, body);
+    panel.insertBefore(box, panel.firstChild);
+  }
+
+  function gateWorkspace() {
+    gatePanel('wsPanelClass', '안전보건교육 개편 준비 중',
+      '지금 듣던 강의 기록은 이 브라우저에 그대로 남아 있습니다. 개편된 과정이 열리면 「내 강의실」에서 이어 들을 수 있습니다.');
+    gatePanel('wsPanelEdu', '교육·수료증 개편 준비 중',
+      '이수 기록과 발급한 수료증은 지워지지 않습니다. 새 교육 과정이 열리면 이 탭에서 진도·수료증을 다시 확인할 수 있습니다.');
+
+    /* 첫 화면 「현재 강의실」 요약 — 목록 대신 한 줄 안내 */
+    var home = $('wsHomeClass');
+    if (home && !home.getAttribute('data-cs-gated')) {
+      home.setAttribute('data-cs-gated', '1');
+      hide(home);
+      var note = el('div', 'cs-note');
+      note.innerHTML = '<span class="cs-note-ic">' + SVG.cap + '</span>'
+        + '<div><b>안전보건교육 개편 준비 중</b>'
+        + '<p>듣던 강의 기록은 그대로 남아 있습니다. 개편된 과정이 열리면 여기서 이어서 들을 수 있습니다.</p></div>';
+      if (home.parentNode) home.parentNode.insertBefore(note, home);
+    }
+  }
+
+  /* ============================================================
+     실행
+     ============================================================ */
+  function run() {
+    if (window.HSECS.blocked) renderNotice(window.HSECS.kind);
+    decorateLinks();
+    gateWorkspace();
+    /* 목록을 그리는 모듈(js/workspace.js 등)이 뒤늦게 넣는 링크도 한 번 더 잡는다 */
+    setTimeout(decorateLinks, 300);
+    setTimeout(decorateLinks, 1200);
+    setTimeout(decorateLinks, 2600);
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', run);
+  } else {
+    run();
+  }
+})();
