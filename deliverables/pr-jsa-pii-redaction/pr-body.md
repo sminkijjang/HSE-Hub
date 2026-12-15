@@ -1,7 +1,7 @@
 ## 🔒 JSA 전송 전 민감정보 가림 — 텍스트 자동 치환 · 사진/영상 사람 얼굴 모자이크 (온디바이스 YuNet)
 
 AI로 보내기 **직전에 브라우저 안에서만** 개인정보·회사정보를 가립니다.
-**AI 토큰 0 · CDN 0 · WASM 0** — 내려받는 것은 저장소 안의 얼굴 모델 파일(210KB) 하나뿐입니다.
+**AI 토큰 0 · CDN 0 · WASM 0** — 내려받는 것은 저장소 안의 얼굴 모델 파일(213KB) 하나뿐입니다.
 
 ### 0. 이번 업데이트 (rev: 실제 얼굴 모델)
 
@@ -28,7 +28,7 @@ AI로 보내기 **직전에 브라우저 안에서만** 개인정보·회사정�
 | 측정 | 값 |
 |---|---|
 | 텍스트 마스킹 | **0.04ms** / 508자 (100회 평균) |
-| 얼굴 모델 준비 | **24ms** (210KB 정적 자산, 두 번째부터 캐시 0ms) |
+| 얼굴 모델 준비 | **24ms** (213KB 정적 자산, 두 번째부터 캐시 0ms) |
 | 사진 1장 얼굴 감지 | **약 110~190ms** (Worker 스레드, 화면 비차단) |
 | 사진 1장 전 경로(디코드+감지+모자이크+JPEG 재인코딩) | **약 150ms** |
 | 사진 업로드 → 가림 배지 | **149ms** |
@@ -71,7 +71,7 @@ AI로 보내기 **직전에 브라우저 안에서만** 개인정보·회사정�
 ### 7. 파일
 
 - 신규: `js/jsa-redact.js` · `js/face-model.js`(YuNet 순수 JS 추론) · `js/face-worker.js`(Web Worker) ·
-  `assets/vendor/face/yunet-2026may.model`(210KB, MIT) · `assets/vendor/face/README.md` ·
+  `assets/vendor/face/yunet-2026may.model`(213KB, MIT) · `assets/vendor/face/README.md` ·
   `scripts/build-face-model.py`(모델 변환) · `tests/jsa-redaction.test.mjs` · `docs/jsa-redaction.md`
 - 수정: `jsa.html`(패널·스크립트) · `js/jsa.js` · `js/jsa-p45.js` · `tests/README.md` · `vendor/README.md`
 

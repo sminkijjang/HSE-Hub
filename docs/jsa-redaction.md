@@ -11,7 +11,7 @@
   「오디오(음성·사내 방송) 제외」는 화면에 **항상 켜짐(고정)** 으로 표시한다.
 
 > 이 기능은 **AI 토큰을 한 개도 쓰지 않는다.** 감지·모자이크·치환 모두 브라우저 로컬 코드이며,
-> 외부 AI API도, CDN·WASM 도 없다 — 내려받는 것은 저장소 안의 210KB 모델 파일 하나뿐이다(§4 속도 참고).
+> 외부 AI API도, CDN·WASM 도 없다 — 내려받는 것은 저장소 안의 213KB 모델 파일 하나뿐이다(§4 속도 참고).
 
 ---
 
@@ -57,7 +57,7 @@
 
 ### 3-1. 자동 감지 — 온디바이스 경량 얼굴 모델(YuNet)
 
-`js/face-model.js` (순수 JS 추론) + `js/face-worker.js` (Web Worker) + `assets/vendor/face/yunet-2026may.model` (약 210KB).
+`js/face-model.js` (순수 JS 추론) + `js/face-worker.js` (Web Worker) + `assets/vendor/face/yunet-2026may.model` (약 213KB).
 
 1. 업로드된 사진(긴 변 1280px)을 **긴 변 320px** 로 줄여 32의 배수 캔버스에 담는다(모자이크할 원본은 그대로).
 2. **YuNet**(MIT © 2020 Shiqi Yu, OpenCV Zoo)을 Web Worker 에서 순수 JS 로 추론한다.
@@ -97,12 +97,12 @@
 | 측정 | 값 | 조건 |
 |---|---|---|
 | 텍스트 마스킹 | **0.04ms** / 508자 | 100회 평균, 11종 규칙 + 금지어 2개 |
-| 얼굴 모델 준비 | **24ms**(캐시 후 0ms) | 210KB 정적 자산, Worker 초기화 포함 |
+| 얼굴 모델 준비 | **24ms**(캐시 후 0ms) | 213KB 정적 자산, Worker 초기화 포함 |
 | 사진 1장 얼굴 감지(1280×960) | **약 110~190ms** | 순수 JS 추론(320px 입력), Worker 스레드 |
 | 사진 1장 전 경로(디코드+감지+모자이크+JPEG 재인코딩) | **약 150ms** | 같은 사진 |
 | 사진 업로드 → 가림 배지 표시 | **149ms** | 파일 선택부터 썸네일 목록 갱신까지 |
 
-- 내려받는 것은 **210KB 모델 파일 하나**뿐(WASM·CDN 없음). 두 번째부터는 브라우저 캐시에서 즉시 열린다.
+- 내려받는 것은 **213KB 모델 파일 하나**뿐(WASM·CDN 없음). 두 번째부터는 브라우저 캐시에서 즉시 열린다.
 - 감지·가림은 업로드 순간 한 번만 하고, 이후 분석·재생성은 저장된 가려진 b64를 그대로 쓴다.
 - `tests/jsa-redaction.test.mjs`가 위 값을 매번 다시 재서 회귀를 잡는다(모델 로드 <1.5s, 감지 <600ms, 전 경로 <900ms).
 
@@ -148,7 +148,7 @@ node tests/jsa-multi-hazards.test.mjs # 14항목 (복수 위험요소 회귀)
 | `js/jsa-redact.js` (신규) | 텍스트 규칙·얼굴 감지 연동·모자이크·편집기 모달·가림 패널 |
 | `js/face-model.js` (신규) | YuNet 순수 JS 추론 엔진(전처리·순전파·디코드·NMS) |
 | `js/face-worker.js` (신규) | 얼굴 감지 Web Worker(화면 스레드 비차단) |
-| `assets/vendor/face/yunet-2026may.model` (신규) | YuNet 모델(210KB, MIT) · 빌드: `scripts/build-face-model.py` |
+| `assets/vendor/face/yunet-2026may.model` (신규) | YuNet 모델(213KB, MIT) · 빌드: `scripts/build-face-model.py` |
 | `js/jsa.js` | 5개 전송 지점에 `maskMeta`·`maskText`·`maskName` 적용, 썸네일 「가리기」 버튼, 업로드 시 자동 가림 |
 | `js/jsa-p45.js` | 프레임 추출 시 자동 가림, 프레임 「가리기」·전체 자동 가리기, 오디오 제외 고정, 영상 요청 가림 |
 | `jsa.html` | 「전송 전 민감정보 가림」 패널(전 탭 공통), 편집기 스크립트 로드 |
