@@ -851,13 +851,15 @@ function deviceLandscape(){
 function isPortraitPhone(){ return window.matchMedia("(max-width:1020px) and (orientation:portrait)").matches; }
 function applyLand(){
   var dev=deviceLandscape();
-  if(landMode==="on"&&dev) landMode="auto"; /* 실제 가로가 되면 자동 모드로 인계: 세로로 돌리면 세로로 복귀 */
-  else if(landMode==="off"&&!dev) landMode="auto";
+  /* 사용자가 「가로보기」를 켜면(landMode=on) 기기를 돌려도 켠 상태를 유지한다.
+     실제 가로에서는 회전 없이 가로 레이아웃, 세로로 돌리면 90° 회전 가로 레이아웃으로 이어진다.
+     자동(auto)은 기기 방향을 따르고, 사용자가 끈 경우(off)는 세로로 돌리면 auto로 자연히 돌아온다. */
+  if(landMode==="off"&&!dev) landMode="auto";
   var active=(landMode==="on")||(landMode==="auto"&&dev);
   var changed=(active!==landActive);
   landActive=active;
   var a=availRect();
-  landRotated=active&&landMode==="on"&&a.w<a.h;
+  landRotated=active&&a.w<a.h;
   document.body.classList.toggle("edu-land",active);
   document.body.classList.toggle("edu-land-forced",landMode==="on");
   document.body.classList.toggle("edu-land-rotated",landRotated);

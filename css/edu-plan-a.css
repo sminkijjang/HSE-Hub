@@ -396,35 +396,85 @@ body.edu-land #viewPlayerA .edu-rotate-btn{background:var(--hb-accent);border-co
 #viewPlayerA .rotate-hint .rclose{flex:none;width:40px;height:40px;border-radius:11px;background:rgba(255,255,255,.12);color:#fff;font-size:17px;font-weight:900}
 body.edu-fs #viewPlayerA .edu-player{height:var(--app-h,100dvh)!important;width:var(--app-w,100vw)!important}
 @media (max-width:600px){#viewPlayerA .edu-player{--hb-edu-cap-h:58px;--hb-edu-ctl-h:58px;--hb-edu-top-h:50px}#viewPlayerA .edu-p-top{height:50px;padding:0 8px;gap:6px}#viewPlayerA .edu-p-course{display:none}#viewPlayerA .edu-p-module{font-size:14.5px}#viewPlayerA .edu-rotate-btn{padding:0 10px;font-size:13px;gap:5px}#viewPlayerA .edu-fs-btn{padding:0 11px}#viewPlayerA #btnFsTx{display:none}#viewPlayerA .edu-p-body{background:#fff}#viewPlayerA .edu-slide,#viewPlayerA .edu-stage[data-w] .edu-slide{min-height:100%;max-width:none;padding:18px 16px 30px}body.edu-fs #viewPlayerA .edu-fs-btn{display:none}#viewPlayerA .edu-key{font-size:28.5px}#viewPlayerA .edu-dock{margin:0;border-radius:20px 20px 0 0;padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px))}body.edu-fs #viewPlayerA .edu-dock{margin:0!important}#viewPlayerA .edu-cap{padding:6px 12px 2px}#viewPlayerA .edu-ctl{padding:0 10px;gap:7px}#viewPlayerA .edu-play{width:48px;height:48px}#viewPlayerA .edu-next{height:48px}}
-body.edu-land{overflow:hidden;background:#0C1B2E}
+/* ============ 가로보기: 상·하단은 흐름 안 슬림 바(본문을 덮지 않음), 좌우는 안전영역 ============ */
+body.edu-land{overflow:hidden;background:#0C1B2E;
+  --land-top-h:40px;--land-dock-h:46px;
+  /* 아이폰 노치·다이나믹아일랜드·둥근 모서리·홈바를 피하는 캔버스 가장자리 여백 */
+  --land-pad-t:max(20px,calc(env(safe-area-inset-top,0px) + 12px));
+  --land-pad-r:max(30px,calc(env(safe-area-inset-right,0px) + 18px));
+  --land-pad-b:max(26px,calc(env(safe-area-inset-bottom,0px) + 16px));
+  --land-pad-l:max(30px,calc(env(safe-area-inset-left,0px) + 18px))}
+/* 90° 회전: 캔버스 위=기기 오른쪽, 왼쪽=기기 위, 아래=기기 왼쪽, 오른쪽=기기 아래 */
+body.edu-land-rotated{--land-pad-t:max(20px,calc(env(safe-area-inset-right,0px) + 12px));
+  --land-pad-r:max(30px,calc(env(safe-area-inset-bottom,0px) + 18px));
+  --land-pad-b:max(26px,calc(env(safe-area-inset-left,0px) + 16px));
+  --land-pad-l:max(30px,calc(env(safe-area-inset-top,0px) + 18px))}
 body.edu-land #viewPlayerA .edu-stage{container-type:normal;padding:0!important}
 body.edu-land #viewPlayerA .edu-player{position:fixed;left:0;top:0;z-index:200;transform-origin:0 0;
   transform:translate(var(--land-tx,0px),var(--land-ty,0px)) scale(var(--land-scale,1));
   display:grid!important;grid-template-columns:minmax(0,1fr)!important;
-  grid-template-rows:minmax(0,1fr)!important;
-  grid-template-areas:"body"!important;
+  grid-template-rows:var(--land-top-h) minmax(0,1fr) var(--land-dock-h)!important;
+  grid-template-areas:"top" "body" "dock"!important;
   margin:0!important;width:var(--land-w,100dvw)!important;max-width:none!important;height:var(--land-h,100dvh)!important;
   min-height:0!important;border:0!important;border-radius:0!important;box-shadow:none!important;overflow:hidden!important}
 body.edu-land #viewPlayerA .edu-sidebar{display:none!important}
-body.edu-land #viewPlayerA .edu-stage[data-w] .edu-p-top{grid-area:auto;position:absolute;top:0;left:0;right:0;z-index:8;height:auto;min-width:0;
-  padding:8px max(10px,env(safe-area-inset-right,0px)) 0 max(10px,env(safe-area-inset-left,0px));gap:6px;
-  background:transparent;backdrop-filter:none;border-bottom:0;pointer-events:none}
-body.edu-land #viewPlayerA .edu-p-top button{pointer-events:auto}
-body.edu-land #viewPlayerA .edu-icon-btn{width:30px;height:30px;border-radius:10px;background:rgba(255,255,255,.92);box-shadow:0 4px 14px rgba(20,32,51,.16)}
+/* 상단바: 투명 플로팅 대신 흐름 안의 슬림 헤더 — 본문 글자를 덮지 않는다 */
+body.edu-land #viewPlayerA .edu-stage[data-w] .edu-p-top{grid-area:top;position:relative;top:auto;left:auto;right:auto;z-index:8;
+  height:var(--land-top-h);min-width:0;padding:0 var(--land-pad-r) 0 var(--land-pad-l);gap:8px;
+  background:rgba(255,255,255,.97);backdrop-filter:blur(10px);border-bottom:1px solid var(--hb-line-2);pointer-events:auto}
+body.edu-land #viewPlayerA .edu-seq,body.edu-land #viewPlayerA .edu-ai-btn,body.edu-land #viewPlayerA .edu-fs-btn,body.edu-land #viewPlayerA .edu-side-btn{display:none!important}
+body.edu-land #viewPlayerA .edu-p-titles{display:block;flex:1;min-width:0;line-height:1.2}
+body.edu-land #viewPlayerA .edu-p-course{font-size:11px;font-weight:600;line-height:1.25}
+body.edu-land #viewPlayerA .edu-p-module{font-size:13px;font-weight:800;line-height:1.25}
+body.edu-land #viewPlayerA .edu-icon-btn{width:30px;height:30px;border-radius:10px;background:var(--hb-surface-2);box-shadow:none}
 body.edu-land #viewPlayerA .edu-icon-btn svg{width:16px;height:16px}
-body.edu-land #viewPlayerA .edu-p-titles,body.edu-land #viewPlayerA .edu-seq,body.edu-land #viewPlayerA .edu-ai-btn,body.edu-land #viewPlayerA .edu-fs-btn,body.edu-land #viewPlayerA .edu-side-btn{display:none!important}
-body.edu-land #viewPlayerA .edu-rotate-btn{height:30px;width:38px;padding:0;justify-content:center;margin-left:auto;box-shadow:0 4px 14px rgba(20,32,51,.2)}
+body.edu-land #viewPlayerA .edu-rotate-btn{height:30px;width:38px;padding:0;justify-content:center;margin-left:0;box-shadow:none}
 body.edu-land #viewPlayerA .edu-rotate-btn svg{width:16px;height:16px}
 body.edu-land #viewPlayerA #btnRotateTx{display:none}
 body.edu-land #viewPlayerA .edu-course-prog{grid-area:auto;position:absolute;top:0;left:0;right:0;z-index:9}
-body.edu-land #viewPlayerA .edu-stage[data-w] .edu-p-body{grid-area:body;min-height:0;min-width:0;overflow-y:auto;overflow-x:hidden;padding:0;background:var(--hb-bg-2)}
+body.edu-land #viewPlayerA .edu-stage[data-w] .edu-p-body{grid-area:body;min-height:0;min-width:0;overflow-y:auto;overflow-x:hidden;padding:0;background:#fff}
 body.edu-land #viewPlayerA .edu-slide,body.edu-land #viewPlayerA .edu-stage[data-w] .edu-slide{min-height:100%;max-width:none;margin:0;
-  background:#fff;border:0;border-radius:0;box-shadow:none;padding:46px 22px 58px}
-body.edu-land #viewPlayerA .edu-kicker{margin-bottom:9px}
-body.edu-land #viewPlayerA .edu-title{font-size:16px;margin-top:7px}
-body.edu-land #viewPlayerA .edu-lead{margin-top:11px;font-size:15.5px;line-height:1.65}
-body.edu-land #viewPlayerA .edu-sec-h{margin:20px 0 10px}
-body.edu-land #viewPlayerA .edu-visual{margin-top:16px}
+  background:#fff;border:0;border-radius:0;box-shadow:none;
+  padding:var(--land-pad-t) max(var(--land-pad-r),calc((100% - 1180px) / 2)) var(--land-pad-b) max(var(--land-pad-l),calc((100% - 1180px) / 2))}
+body.edu-land #viewPlayerA .edu-kicker{margin-bottom:8px}
+body.edu-land #viewPlayerA .edu-kind{font-size:11.5px;padding:3px 9px}
+body.edu-land #viewPlayerA .edu-kicker .no{font-size:12px}
+body.edu-land #viewPlayerA .edu-kicker .gate{font-size:11px;padding:3px 9px}
+body.edu-land #viewPlayerA .edu-key-lab{font-size:11.5px;margin-bottom:4px;letter-spacing:.12em}
+body.edu-land #viewPlayerA .edu-stage[data-w] .edu-key{font-size:23px;line-height:1.28;letter-spacing:-.015em}
+body.edu-land #viewPlayerA .edu-title{font-size:14.5px;margin-top:6px;line-height:1.4}
+body.edu-land #viewPlayerA .edu-lead{margin-top:9px;font-size:15px;line-height:1.6}
+body.edu-land #viewPlayerA .edu-sec-h{margin:16px 0 8px;font-size:15px}
+body.edu-land #viewPlayerA .edu-note{margin-top:12px;padding:11px 14px;font-size:14px;line-height:1.6}
+body.edu-land #viewPlayerA .edu-visual{margin-top:12px;max-width:min(100%,calc((var(--land-h,100dvh) - 148px) * 16 / 9));margin-left:auto;margin-right:auto;
+  display:flex;flex-direction:column;background:transparent;border:0;box-shadow:none;border-radius:0;overflow:visible}
+body.edu-land #viewPlayerA .edu-visual svg{width:100%;height:auto;border-radius:16px;border:1px solid var(--hb-line);box-shadow:0 8px 22px rgba(20,32,51,.09)}
+body.edu-land #viewPlayerA .edu-visual img{width:auto;max-width:100%;max-height:calc((var(--land-h,100dvh) - 148px) * 0.94);align-self:center;
+  border-radius:16px;border:1px solid var(--hb-line);box-shadow:0 8px 22px rgba(20,32,51,.09)}
+body.edu-land #viewPlayerA .edu-visual figcaption{margin-top:7px;padding:0 2px;font-size:12px;line-height:1.45;background:transparent;justify-content:center;text-align:center}
+body.edu-land #viewPlayerA .edu-goals{gap:8px;margin-top:12px}
+body.edu-land #viewPlayerA .edu-stage[data-w] .edu-goals{grid-template-columns:1fr 1fr}
+body.edu-land #viewPlayerA .edu-goal{padding:11px 13px;font-size:14.5px;line-height:1.5;border-radius:16px;gap:9px}
+body.edu-land #viewPlayerA .edu-goal .n{width:22px;height:22px;font-size:11.5px}
+body.edu-land #viewPlayerA .edu-detail{grid-template-columns:1fr 1fr;gap:8px}
+body.edu-land #viewPlayerA .edu-detail .card{padding:12px 14px;border-radius:14px}
+body.edu-land #viewPlayerA .edu-detail h4{font-size:14px;margin-bottom:4px}
+body.edu-land #viewPlayerA .edu-detail p{font-size:14.5px;line-height:1.55}
+body.edu-land #viewPlayerA .edu-why{margin-top:10px;gap:6px}
+body.edu-land #viewPlayerA .edu-why li{font-size:14.5px;line-height:1.55}
+body.edu-land #viewPlayerA .edu-points{gap:7px;margin-top:10px}
+body.edu-land #viewPlayerA .edu-points li{padding:10px 13px;font-size:14.5px;line-height:1.55}
+body.edu-land #viewPlayerA .edu-list{gap:6px;margin-top:9px}
+body.edu-land #viewPlayerA .edu-list li{font-size:14.5px;line-height:1.55}
+body.edu-land #viewPlayerA .edu-law-box{padding:13px 15px}
+body.edu-land #viewPlayerA .edu-law-box .txt{font-size:14.5px;line-height:1.6}
+body.edu-land #viewPlayerA .edu-law-box .pt{margin-top:8px;padding:9px 12px;font-size:14px;line-height:1.55}
+body.edu-land #viewPlayerA .edu-mech .card{padding:14px}
+body.edu-land #viewPlayerA .edu-mech h4{font-size:15px;margin-bottom:6px}
+body.edu-land #viewPlayerA .edu-mech p{font-size:14.5px;line-height:1.55}
+body.edu-land #viewPlayerA .edu-stage[data-w] .edu-two{grid-template-columns:1fr 1fr}
+body.edu-land #viewPlayerA .edu-table td{padding:9px 12px;line-height:1.5}
+body.edu-land #viewPlayerA .edu-table th{padding:9px 12px}
 body.edu-land #viewPlayerA .edu-mech{grid-template-columns:repeat(3,1fr)}
 body.edu-land #viewPlayerA .edu-road ol{grid-template-columns:1fr 1fr}
 body.edu-land #viewPlayerA .edu-road li:nth-child(odd){border-right:1px solid var(--hb-line-2)}
@@ -438,25 +488,29 @@ body.edu-land #viewPlayerA .edu-table td.k{width:19%;font-size:inherit}
 body.edu-land #viewPlayerA .edu-table td.v{font-size:inherit;margin-top:0}
 body.edu-land #viewPlayerA .edu-table td.b{width:27%;margin-top:0}
 body.edu-land #viewPlayerA .edu-opts,body.edu-land #viewPlayerA .edu-quiz-x{margin-left:39px}
-body.edu-land #viewPlayerA .edu-stage[data-w] .edu-dock{grid-area:auto;position:absolute;z-index:8;
-  right:max(10px,env(safe-area-inset-right,0px));bottom:calc(8px + env(safe-area-inset-bottom,0px));
-  width:auto!important;min-width:0;overflow:hidden;display:flex;align-items:center;
-  margin:0!important;border-radius:999px;padding:4px 6px;background:rgba(12,27,46,.9);backdrop-filter:blur(8px);
-  box-shadow:0 10px 26px rgba(12,27,46,.35)}
+/* 하단 컨트롤: 떠 있는 미니 바 대신 흐름 안의 슬림 바 — 카드·글자를 덮지 않는다 */
+body.edu-land #viewPlayerA .edu-stage[data-w] .edu-dock{grid-area:dock;position:relative;right:auto;bottom:auto;z-index:8;
+  width:auto!important;min-width:0;display:flex;align-items:center;gap:8px;overflow:visible;
+  margin:0!important;height:var(--land-dock-h);border-radius:0;
+  padding:0 var(--land-pad-r) 0 var(--land-pad-l);background:rgba(255,255,255,.97);backdrop-filter:blur(10px);
+  border-top:1px solid var(--hb-line-2);box-shadow:0 -4px 16px rgba(20,32,51,.07)}
 body.edu-land #viewPlayerA .edu-segs,body.edu-land #viewPlayerA .edu-cap{display:none!important}
-body.edu-land #viewPlayerA .edu-ctl{flex:none;height:auto;padding:0;gap:6px;flex-wrap:nowrap}
+body.edu-land #viewPlayerA .edu-toc-btn{display:inline-flex!important;align-items:center;gap:5px;height:30px;padding:0 12px;
+  border-radius:999px;background:var(--hb-surface-2);border:1px solid var(--hb-line-2);font-size:12.5px;font-weight:800;color:var(--hb-ink-2)}
+body.edu-land #viewPlayerA .edu-ctl{flex:none;margin-left:auto;height:auto;padding:3px 5px;gap:6px;flex-wrap:nowrap;
+  border-radius:999px;background:rgba(12,27,46,.92);box-shadow:0 4px 12px rgba(12,27,46,.18)}
 body.edu-land #viewPlayerA .edu-prev{width:30px;height:30px;border-radius:50%}
 body.edu-land #viewPlayerA .edu-prev svg{width:15px;height:15px}
 body.edu-land #viewPlayerA .edu-play{width:32px;height:32px}
 body.edu-land #viewPlayerA .edu-play svg{width:16px;height:16px}
-body.edu-land #viewPlayerA .edu-opt-chip,body.edu-land #viewPlayerA .edu-toc-btn{display:none!important}
+body.edu-land #viewPlayerA .edu-opt-chip{display:none!important}
 body.edu-land #viewPlayerA .edu-next{flex:none;width:38px;min-width:0;height:32px;padding:0;font-size:20px;line-height:1;border-radius:999px}
 body.edu-land #viewPlayerA #btnNextLabel,body.edu-land #viewPlayerA #nextReason{display:none!important}
 body.edu-land #viewPlayerA .rotate-hint{display:none!important}
-body.edu-land #viewPlayerA .edu-sheet{max-height:92%}
+body.edu-land #viewPlayerA .edu-sheet{max-height:92%;padding-left:var(--land-pad-l);padding-right:var(--land-pad-r)}
 body.edu-land-rotated #viewPlayerA .edu-player{transform:translate(var(--land-tx,100dvw),var(--land-ty,0px)) rotate(90deg) scale(var(--land-scale,1))}
-body.edu-land-rotated #viewPlayerA .edu-stage[data-w] .edu-p-top{padding-right:max(8px,env(safe-area-inset-bottom,0px))}
-body.edu-land-rotated #viewPlayerA .edu-stage[data-w] .edu-dock{right:max(10px,env(safe-area-inset-bottom,0px));bottom:calc(8px + env(safe-area-inset-left,0px))}
+body.edu-land-rotated #viewPlayerA .edu-stage[data-w] .edu-p-top{padding-right:var(--land-pad-r);padding-left:var(--land-pad-l)}
+body.edu-land-rotated #viewPlayerA .edu-stage[data-w] .edu-dock{padding-right:var(--land-pad-r);padding-left:var(--land-pad-l)}
 body.edu-land-rotated #viewPlayerA .edu-sheet{padding-bottom:calc(22px + env(safe-area-inset-left,0px))}
 /* ============ 사이트 통합(플레이어 단독 전체화면) ============ */
 #viewPlayerA{position:fixed;inset:0;z-index:60;display:none;background:var(--hb-edu-stage);overflow:hidden;
