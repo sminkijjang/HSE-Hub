@@ -64,13 +64,18 @@
 
 - Vercel Preview 주소는 프로젝트 SSO 보호가 걸려 외부에서 바로 열리지 않습니다. 그래서 `*.vercel.app` 검증은
   **브랜치의 파일을 그대로 응답하면서 주소만 실제 `*.vercel.app` 호스트로 두는 방식**(Playwright route)으로 했습니다.
-  Vercel 빌드 자체는 이 커밋에서 `Vercel` 체크 **SUCCESS** 입니다.
+  Vercel 빌드는 이 커밋에서 `Vercel` 체크 **SUCCESS** 입니다.
+- Cloudflare Pages 는 **브랜치 별칭 실서버에서 직접 확인**했습니다 — `https://feat-site-coming-soon-lock.hse-hub-3zv.pages.dev/`
+  가 제목 `K-HSE Insight Hub · 정식 오픈 준비 중` + 카드 3장으로 뜨고, 같은 배포의 `hse-hub-mu.vercel.app`(개발용)는
+  포털 첫 화면(브리핑 136건)이 그대로 열립니다.
+- **주의**: 백업의 운영 주소 `https://hse-hub-3zv.pages.dev/` 는 `main` 을 배포하므로, 이 PR을 **병합하기 전까지는 지금처럼 포털이 보입니다**(가림은 병합 뒤 반영).
 
 ### 스크린샷 (`deliverables/pr-site-lock/shots/`)
 
 - `official-index-1440x900.png` · `official-index-768x1024.png` · `official-index-1024x768.png` · `official-index-390x844.png`
 - `official-jsa-390x844.png` · `official-edu-390x844.png` · `official-risk-390x844.png` (네 주소 모두 같은 화면)
 - `local-index-390x844.png` (로컬 = 지금 그대로 열리는 포털)
+- `live-pages-branch-1920x945.png` — **실서버 캡처**: `https://feat-site-coming-soon-lock.hse-hub-3zv.pages.dev/` (Cloudflare Pages 브랜치 별칭, 이 커밋 배포분) — 3장 카드·`01`→`03` 확인
 
 ## 경계 (정확히 적습니다)
 
