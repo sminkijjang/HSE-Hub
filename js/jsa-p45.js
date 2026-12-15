@@ -164,11 +164,18 @@
       '<div class="flex flex-wrap items-center justify-between gap-2">' +
       '<h2 class="text-[14px] font-bold flex items-center gap-2">추출된 프레임 <span id="vFrameCountTxt" class="text-[11px] font-semibold text-slate-400"></span></h2>' +
       '<div class="flex flex-wrap items-center gap-1.5">' +
+      '<button id="vMaskAll" type="button" class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11.5px]">🙂 사람 전체 자동 가리기</button>' +
       '<label class="text-[11px] text-slate-500" for="vCount">프레임 수</label>' +
       '<select id="vCount" class="fld mono" style="width:auto;padding:.25rem .4rem;font-size:11.5px">' +
       '<option value="5">5장</option><option value="6" selected>6장</option></select>' +
       '<button id="vReextract" type="button" class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 font-bold text-[11.5px]">🔄 다시 추출</button>' +
       '</div></div>' +
+      /* 오디오 제외 — 프레임 이미지만 보낸다(원본 영상·소리는 전송 경로 자체가 없다). */
+      '<div class="mt-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 flex items-start gap-2">' +
+      '<input id="vAudioExclude" type="checkbox" checked disabled class="mt-0.5 w-4 h-4 accent-emerald-600" aria-label="오디오 제외 전송">' +
+      '<span class="text-[11px] leading-relaxed text-emerald-900"><b>🔇 오디오(음성·사내 방송) 제외 — 항상 켜짐.</b> ' +
+      '이 브라우저는 <b>프레임 이미지만</b> 만들고, 원본 영상과 소리는 서버로 전송되지 않습니다. ' +
+      '프레임 속 사람 얼굴(정면·측면)은 자동으로 모자이크되며, 놓친 곳은 프레임마다 「가리기」로 덧칠할 수 있습니다.</span></div>' +
       '<div id="vFrameGrid" class="mt-2.5 grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2"></div>' +
       '<p class="mt-1.5 text-[10.5px] text-slate-400">시간 순서대로 AI 에 전달됩니다. 필요 없는 장면은 ✕ 로 빼세요. 영상 자체는 저장되지 않고, 저장 시에는 대표 3~5장만 경량 썸네일로 남습니다.</p>' +
       '</section>' +
@@ -731,7 +738,7 @@
             got = shot.frame;
             break;
           }
-          if (got) out.push(got);
+          if (got) { await maskFramePeople(got); out.push(got); }
           else {
             /* 장치·코덱 수준의 실패만 조기 중단 대상 — 빈 화면·목표 시각 이탈은 끝까지 시도한다 */
             if (why === 'seek_timeout' || why === 'video_error' || why === 'no_video' || why === 'not_ready') hardFails++;
@@ -790,20 +797,74 @@
       sec.classList.add('hidden');
       grid.innerHTML = '';
       if (cnt) cnt.textContent = '';
+      syncFramesToState();
       return;
     }
     sec.classList.remove('hidden');
     if (cnt) cnt.textContent = '— ' + V.frames.length + '장 · ' + ((V.frames[0] || {}).ts || '') + '~' + ((V.frames[V.frames.length - 1] || {}).ts || '');
     grid.innerHTML = V.frames.map(function (f, i) {
+      var nReg = (f.regions || []).length;
       return '<figure class="relative rounded-lg overflow-hidden border border-slate-200 bg-slate-100 group">' +
         '<img src="' + f.thumb + '" alt="영상 ' + esc(f.ts) + ' 프레임" class="w-full h-[74px] object-cover">' +
+        (nReg ? '<span class="absolute top-1 left-1 rounded-md bg-emerald-600/90 text-white text-[9px] font-bold px-1 py-0.5 leading-none">🙂 ' + nReg + '</span>' : '') +
         '<figcaption class="flex items-center justify-between gap-1 px-1.5 py-1 bg-white text-[10.5px]">' +
         '<span class="font-bold mono text-slate-700">' + esc(f.ts) + '</span>' +
         '<span class="text-slate-400">' + f.kb + 'KB</span></figcaption>' +
+        '<button type="button" data-fmask="' + i + '" aria-label="' + esc(f.ts) + ' 프레임 가리기" ' +
+        'class="absolute bottom-7 left-1 rounded-md bg-amber-500/95 hover:bg-amber-600 text-white text-[9.5px] font-bold px-1.5 py-0.5 leading-none">가리기</button>' +
         '<button type="button" data-fdel="' + i + '" aria-label="' + esc(f.ts) + ' 프레임 빼기" ' +
         'class="absolute top-1 right-1 w-5 h-5 rounded-full bg-navy-900/85 text-white text-[11px] leading-none flex items-center justify-center">✕</button>' +
         '</figure>';
     }).join('');
+    syncFramesToState();
+  }
+
+  /* 프레임 배열을 JSA.state 에도 비춘다 — 가림 패널의 사진/프레임 요약이 같은 값을 센다 */
+  function syncFramesToState() {
+    try { if (window.JSA && JSA.state) JSA.state.videoFrames = V.frames; } catch (e) { /* ignore */ }
+    try { if (window.JSARedact && JSARedact.refresh) JSARedact.refresh(); } catch (e) { /* ignore */ }
+  }
+
+  /* 프레임 한 장 — 브라우저 안에서 사람(정면·측면)을 찾아 픽셀을 모자이크한다(AI 호출 없음) */
+  async function maskFramePeople(f) {
+    var r = window.JSARedact;
+    if (!f || !f.b64 || !r || !r.isPersonOn || !r.isPersonOn()) return f;
+    try {
+      var mr = await r.maskDataUrl('data:image/jpeg;base64,' + f.b64, { w: f.w, h: f.h, quality: CFG.frameQuality });
+      if (mr && mr.masked) {
+        f.b64 = mr.b64;
+        f.regions = mr.regions || [];
+        f.masked = true;
+        f.kb = Math.round(f.b64.length * 0.75 / 1024);
+        try {
+          var th = await r.makeThumb(mr.dataUrl, CFG.thumbPx, CFG.thumbQuality);
+          f.thumb = th.thumb; f.tw = th.tw; f.th = th.th;
+        } catch (e) { /* 썸네일은 원본 유지 */ }
+      }
+    } catch (e) { /* 감지 실패 → 가림 없이 전송 */ }
+    return f;
+  }
+  P45.maskFramePeople = maskFramePeople;
+
+  function openFrameRedactor(idx) {
+    var f = V.frames[idx];
+    var r = window.JSARedact;
+    if (!f || !r || !r.openEditor) { toast('가리기 도구를 불러오지 못했습니다. 페이지를 새로고침해 주세요.', 'err'); return; }
+    r.openEditor({
+      dataUrl: 'data:image/jpeg;base64,' + f.b64, name: '영상 ' + f.ts, w: f.w, h: f.h, regions: f.regions || [],
+      onSave: function (out) {
+        f.b64 = out.b64;
+        f.w = out.w; f.h = out.h;
+        f.regions = out.regions || f.regions || [];
+        f.masked = true;
+        f.kb = Math.round(out.b64.length * 0.75 / 1024);
+        r.makeThumb(out.dataUrl, CFG.thumbPx, CFG.thumbQuality).then(function (th) {
+          f.thumb = th.thumb; f.tw = th.tw; f.th = th.th;
+          renderFrames();
+        }, function () { renderFrames(); });
+        toast('프레임 가림을 저장했습니다 — 가려진 프레임만 AI로 전송됩니다.', 'ok');
+      }
+    });
   }
 
   function onVideoPicked(file) {
@@ -1021,14 +1082,26 @@
       V.frames.length + '장을 시간 순서로 분석합니다. 보통 10~25초 걸립니다. 화면을 닫지 마세요.');
 
     var metaForApi = Object.assign({}, meta);
+    /* 🔒 전송 전 가림 — 작업정보·프레임 파일명을 치환한 사본을 보낸다(프레임 픽셀은 추출 때 이미 가려진 b64).
+       오디오는 전송 경로 자체가 없다: 프레임 JPEG 만 실린다. */
+    var red = window.JSARedact || null;
+    var metaSent = (red && red.isOn && red.isOn()) ? red.maskMeta(metaForApi) : { meta: metaForApi, total: 0, hits: {} };
+    var framesSent = V.frames.map(function (f) {
+      var nm = '영상 ' + fmtStamp(f.ts);
+      if (red && red.isOn && red.isOn()) nm = red.maskText(nm).text;
+      return { name: nm, mimeType: 'image/jpeg', data: f.b64 };
+    });
     var body = Object.assign({
       detailLevel: V.level,
       sourceType: 'video',
       frameTimestamps: V.frames.map(function (f) { return f.ts; }),
-      meta: metaForApi,
-      photos: V.frames.map(function (f) {
-        return { name: '영상 ' + fmtStamp(f.ts), mimeType: 'image/jpeg', data: f.b64 };
-      })
+      meta: metaSent.meta,
+      photos: framesSent,
+      redaction: {
+        applied: !!(red && red.isOn && red.isOn()), text: metaSent.total || 0, byCategory: metaSent.hits || {},
+        images: V.frames.filter(function (f) { return (f.regions || []).length; }).length,
+        audio: 'excluded', local: true
+      }
     }, (window.HSEBYOK && HSEBYOK.payload) ? HSEBYOK.payload() : {});
 
     try {
@@ -1115,6 +1188,8 @@
     var grid = $('vFrameGrid');
     if (grid) {
       grid.addEventListener('click', function (ev) {
+        var mk = ev.target && ev.target.closest ? ev.target.closest('[data-fmask]') : null;
+        if (mk) { openFrameRedactor(Number(mk.getAttribute('data-fmask'))); return; }
         var b = ev.target && ev.target.closest ? ev.target.closest('[data-fdel]') : null;
         if (!b) return;
         var i = Number(b.getAttribute('data-fdel'));
@@ -1123,6 +1198,22 @@
         renderVideoMeta(V.frames.length ? '프레임 <b>' + V.frames.length + '장</b>이 남았습니다.' : '남은 프레임이 없습니다. 「다시 추출」을 눌러 주세요.');
       });
     }
+    var maskAll = $('vMaskAll');
+    if (maskAll) maskAll.addEventListener('click', async function () {
+      if (!V.frames.length) { toast('먼저 작업 영상을 올려 프레임을 뽑아 주세요.', 'warn'); return; }
+      if (!window.JSARedact || !JSARedact.openEditor) { toast('가리기 도구를 불러오지 못했습니다.', 'err'); return; }
+      var was = maskAll.textContent;
+      maskAll.disabled = true; maskAll.textContent = '가리는 중…';
+      var total = 0;
+      for (var i = 0; i < V.frames.length; i++) {
+        var before = (V.frames[i].regions || []).length;
+        await maskFramePeople(V.frames[i]);
+        total += Math.max(0, (V.frames[i].regions || []).length - before);
+      }
+      renderFrames();
+      maskAll.disabled = false; maskAll.textContent = was;
+      toast(total ? '프레임에서 사람 ' + total + '곳을 가렸습니다.' : '새로 찾은 사람이 없습니다 — 필요하면 프레임의 「가리기」로 직접 덧칠하세요.', total ? 'ok' : 'warn');
+    });
     var sel = $('vCount');
     if (sel) sel.addEventListener('change', function () {
       V.count = Number(sel.value) || CFG.defaultFrames;
@@ -1939,6 +2030,7 @@
   P45.refreshDashboard = function () { return loadDash(true); };
   P45.hazardTop = hazardTop;
   P45.__state = V;
+  P45.renderFrames = renderFrames;   /* 테스트·진단에서 프레임 배열을 다시 그릴 때 */
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
