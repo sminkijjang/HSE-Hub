@@ -2,10 +2,12 @@
    HSE Insight Hub — 공식 도메인(khsehub.com) 「오픈 준비 중」 게이트
    ------------------------------------------------------------
    ■ 지금 동작 (SITE_LOCK = true)
-       약관·개인정보처리방침·법률 검토가 끝날 때까지 공식 도메인 전체를
+       약관·개인정보처리방침·법률 검토가 끝날 때까지 가림 대상 호스트 전체를
        「오픈 준비 중」 화면 하나로 가린다.
          · khsehub.com · www.khsehub.com 의 모든 주소
            (/, /index.html, /jsa.html, /edu.html, /risk.html, /#board, /#workspace, 쿼리 붙은 주소)
+         · 백업 호스트 hse-hub-3zv.pages.dev · hse-hub.pages.dev 와 그 하위(브랜치 별칭
+           feat-xxx.hse-hub-3zv.pages.dev)까지 같은 화면
          · 본문 첫 페인트 전에 html.csl-on 을 걸고 body 의 다른 자식을 모두 감춘 뒤,
            자체 완결(외부 CSS·이미지 없음) 안내 화면 #csLock 하나만 그린다.
          · 포털 모듈이 body·title 을 건드려도 가림 상태를 되돌린다(0.06·0.4·1.5·3초 + title 감시).
@@ -29,8 +31,11 @@
        (js/edu.js · js/risk.js 의 boot() 첫 줄이 window.HSECS.blocked 를 보고 스스로 멈춘다)
 
    ■ 판별은 오직 location.hostname 으로만 한다(쿼리·헤더·테스트 플래그 없음).
-       khsehub.com · www.khsehub.com          → 공식 도메인 = 준비 중 모드
-       *.vercel.app · localhost · 127.0.0.1 · 그 밖의 모든 호스트 → 평소와 동일
+       khsehub.com · www.khsehub.com          → 가림
+       hse-hub-3zv.pages.dev · hse-hub.pages.dev (+ 하위 호스트)
+                                              → 가림 (백업 서버도 외부 노출을 막는다)
+       hse-hub-mu.vercel.app(개발용) · *.vercel.app(Preview) · localhost · 127.0.0.1
+       · 그 밖의 모든 호스트                 → 평소와 동일(포털 전체가 그대로 열린다)
 
    ■ 이 파일이 하는 일 전체 목록은 위 「SITE_LOCK = false 로 바꾸면」 네 줄이고,
       아래 코드는 그 1차 기능과 가림 화면을 함께 담고 있다.
@@ -47,7 +52,10 @@
 (function () {
   'use strict';
 
-  var OFFICIAL_HOSTS = ['khsehub.com', 'www.khsehub.com'];
+  var LOCK_HOSTS = ['khsehub.com', 'www.khsehub.com'];
+  /* 백업 호스트 — Cloudflare Pages(공식 도메인의 예비 서버). 이름 그대로 + 그 하위(브랜치 별칭)까지 가린다.
+     hse-hub.pages.dev 는 지금 Cloudflare Access 로도 잠겨 있지만, Access 를 끄더라도 포털이 드러나지 않게 함께 둔다. */
+  var LOCK_SUFFIXES = ['hse-hub-3zv.pages.dev', 'hse-hub.pages.dev'];
 
   /* ============================================================
      SITE_LOCK — 공식 도메인 전체 가림 스위치
@@ -60,7 +68,10 @@
 
   var host = String((window.location && window.location.hostname) || '')
     .toLowerCase().replace(/\.$/, '');
-  var official = OFFICIAL_HOSTS.indexOf(host) !== -1;
+  var official = LOCK_HOSTS.indexOf(host) !== -1
+    || LOCK_SUFFIXES.some(function (s) {
+      return host === s || host.slice(-(s.length + 1)) === '.' + s;
+    });
   var path = String((window.location && window.location.pathname) || '').toLowerCase();
   var kind = /(^|\/)edu\.html\/?$/.test(path) ? 'edu'
     : /(^|\/)risk\.html\/?$/.test(path) ? 'risk' : '';
@@ -75,7 +86,7 @@
     certBlocked: official          /* 자격시험 탭·시험장도 공식 도메인에서는 준비 중 */
   };
 
-  if (!official) return;   /* Vercel·로컬·그 밖의 호스트: 아무것도 하지 않는다 */
+  if (!official) return;   /* 개발용(Vercel)·Preview·로컬·그 밖의 호스트: 아무것도 하지 않는다 */
 
   /* 공식 도메인 전체를 「오픈 준비 중」 안내 화면 하나로 가린다 */
   if (SITE_LOCK) { renderSiteLock(); return; }
@@ -253,20 +264,20 @@
       '.csl-lead{margin:0;max-width:36em;font-size:clamp(14px,1.55vw,16px);line-height:1.7;color:#C7D6EC}',
       '.csl-lead2{margin:13px 0 0;padding-top:13px;max-width:38em;border-top:1px solid rgba(255,255,255,.13);',
       '  font-size:clamp(12.5px,1.35vw,13.5px);line-height:1.72;color:rgba(199,214,236,.8)}',
-      /* 티저 카드 */
-      '.csl-cards{display:grid;gap:12px;grid-template-columns:1fr}',
-      '@media (min-width:700px){.csl-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}',
-      '@media (min-width:1000px){.csl-cards{grid-template-columns:repeat(4,minmax(0,1fr))}}',
+      /* 티저 카드 — 3장(01 브리핑 · 02 AI JSA · 03 커뮤니티·교육)
+         모바일 1열 → 700px 부터 3열. 3장이라 어떤 폭에서도 빈 칸·외톨이 카드가 생기지 않는다 */
+      '.csl-cards{display:grid;gap:12px;grid-template-columns:1fr;align-items:stretch}',
+      '@media (min-width:700px){.csl-cards{grid-template-columns:repeat(3,minmax(0,1fr))}}',
       '.csl-card{position:relative;background:#fff;border:1px solid #DDE6F0;border-radius:16px;',
-      '  padding:16px 16px 18px;box-shadow:0 1px 3px rgba(13,33,66,.06),0 6px 18px rgba(13,33,66,.05)}',
-      '.csl-ic{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;',
-      '  margin-bottom:11px;border-radius:11px;background:#E0F2EE;color:#0B7A68}',
-      '.csl-ic svg{width:19px;height:19px}',
-      '.csl-no{position:absolute;top:16px;right:16px;font-size:11px;font-weight:900;',
+      '  padding:18px 18px 20px;box-shadow:0 1px 3px rgba(13,33,66,.06),0 6px 18px rgba(13,33,66,.05)}',
+      '.csl-ic{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;',
+      '  margin-bottom:12px;border-radius:11px;background:#E0F2EE;color:#0B7A68}',
+      '.csl-ic svg{width:20px;height:20px}',
+      '.csl-no{position:absolute;top:18px;right:18px;font-size:11px;font-weight:900;',
       '  letter-spacing:.08em;color:#B7C4D4;font-variant-numeric:tabular-nums}',
-      '.csl-card h2{margin:0 0 5px;font-size:14px;font-weight:900;line-height:1.35;',
+      '.csl-card h2{margin:0 0 6px;font-size:15px;font-weight:900;line-height:1.35;',
       '  letter-spacing:-.022em;color:#142033}',
-      '.csl-card p{margin:0;font-size:12.5px;line-height:1.62;color:#5B6B82}',
+      '.csl-card p{margin:0;font-size:13px;line-height:1.65;color:#5B6B82}',
       /* 바닥 */
       '.csl-foot{display:flex;align-items:center;justify-content:center;gap:8px;padding-top:4px;',
       '  font-size:11.5px;font-weight:700;letter-spacing:.02em;color:#8496AE}'
@@ -284,17 +295,13 @@
       + '<path d="M7 9h7M7 12.5h7M7 16h4"/></svg>';
     var SVG_JSA = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" '
       + 'stroke-linejoin="round" aria-hidden="true"><path d="M7 3h7l4 4v14H7z"/><path d="M10 11h6M10 15h4"/></svg>';
-    var SVG_CHEM = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" '
-      + 'stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6M10 3v6l-5.2 9A2 2 0 006.5 21h11a2 2 0 001.7-3L14 9V3"/>'
-      + '<path d="M7.5 15h9"/></svg>';
     var SVG_TALK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" '
       + 'stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12.5h5"/></svg>';
 
     var TEASERS = [
       ['01', SVG_BRIEF, '오늘의 HSE 브리핑', '출근 5분, 오늘 꼭 봐야 할 법령·사고 변화만.'],
       ['02', SVG_JSA, 'AI JSA · 현장 분석', '작업 사진 한 장이면 위험요인과 대책까지.'],
-      ['03', SVG_CHEM, '화학물질 · 지정수량', '물질명만 넣으면 규제와 지정수량 배수가 한 번에.'],
-      ['04', SVG_TALK, '실무자 커뮤니티 · 교육', '현장의 답을 나누고, 배움은 끊기지 않게.']
+      ['03', SVG_TALK, '실무자 커뮤니티 · 교육', '현장의 답을 나누고, 배움은 끊기지 않게.']
     ];
 
     var cards = TEASERS.map(function (t) {
@@ -530,7 +537,11 @@
     if (/^https?:/i.test(h)) {
       try {
         var u = new URL(h, window.location.href);
-        if (OFFICIAL_HOSTS.indexOf(u.hostname.toLowerCase().replace(/\.$/, '')) === -1) return '';
+        var hh = u.hostname.toLowerCase().replace(/\.$/, '');
+        var locked = LOCK_HOSTS.indexOf(hh) !== -1 || LOCK_SUFFIXES.some(function (s) {
+          return hh === s || hh.slice(-(s.length + 1)) === '.' + s;
+        });
+        if (!locked) return '';
         h = u.pathname;
       } catch (e) { return ''; }
     }
