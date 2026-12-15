@@ -410,12 +410,63 @@
     return m || fallback || '문제가 발생했습니다. 잠시 후 다시 시도해 주세요.';
   }
 
+  /* ---------------- 로그인 왕복(카카오·매직링크·가입 확인)의 '돌아갈 곳' ----------------
+     · sessionStorage/localStorage 는 같은 브라우저에서만 살아남는다.
+     · 메일 앱 인앱 브라우저처럼 저장소가 빈 브라우저에서 링크를 열거나,
+       iOS 가 저장소를 비운 뒤에는 기억해 둔 주소가 사라져 포털 홈에 떨어졌다.
+     · 그래서 Supabase 에 넘기는 redirectTo 주소에도 의도를 함께 실어 보낸다(?rtn=workspace). */
+  function inWorkspaceView() {
+    try { return !!(document.body && document.body.getAttribute('data-portal-view') === 'workspace'); } catch (e) { return false; }
+  }
+  /* 지금 화면 — 작업공간은 해시 없이 열린 경우(setPortalView 직접 호출)도 있어 함께 본다 */
+  function currentReturn() {
+    var hash = location.hash || '';
+    if (!hash && inWorkspaceView()) hash = '#workspace';
+    return location.pathname + location.search + hash;
+  }
+  /* redirectTo 에 실을 짧은 표시 — 첫 화면(포털 홈)이면 비운다(기존 주소 그대로 보낸다) */
+  function returnTag() {
+    var hash = (location.hash || '').replace(/^#/, '');
+    if (hash === 'workspace' || (!hash && inWorkspaceView())) return 'workspace';
+    if (hash && /^[a-z][a-z0-9-]{0,15}$/.test(hash)) return hash;
+    return '';
+  }
+  function redirectTo() {
+    var tag = returnTag();
+    return location.origin + '/' + (tag ? '?rtn=' + encodeURIComponent(tag) : '');
+  }
   function rememberReturn() {
     try {
-      var here = location.pathname + location.search + (location.hash || '');
+      var here = currentReturn();
       sessionStorage.setItem(RETURN_KEY, here);
       localStorage.setItem(RETURN_KEY, here);
     } catch (e) {}
+  }
+  /* 기억해 둔 '돌아갈 곳'이 있는지 */
+  function hasReturn() {
+    try { return !!(sessionStorage.getItem(RETURN_KEY) || localStorage.getItem(RETURN_KEY)); } catch (e) { return false; }
+  }
+  /* 복귀 주소에 실려 온 ?rtn= 을 '돌아갈 곳'으로 되살린다(저장소가 비어 있는 브라우저 대비) */
+  function adoptUrlReturn() {
+    var tag = '';
+    try { tag = new URLSearchParams(location.search).get('rtn') || ''; } catch (e) { tag = ''; }
+    if (!tag || !/^[a-z][a-z0-9-]{0,15}$/.test(tag)) return false;
+    var have = '';
+    try { have = sessionStorage.getItem(RETURN_KEY) || localStorage.getItem(RETURN_KEY) || ''; } catch (e) {}
+    if (have) return false;      /* 이미 기억해 둔 주소가 있으면 그쪽이 더 정확하다 */
+    var target = '/#' + tag;
+    try { sessionStorage.setItem(RETURN_KEY, target); localStorage.setItem(RETURN_KEY, target); } catch (e) {}
+    return true;
+  }
+  /* 주소에서 인증용 파라미터만 지운다(검색어 q 처럼 다른 값은 남긴다) */
+  function cleanAuthSearch() {
+    var qs;
+    try { qs = new URLSearchParams(location.search); } catch (e) { return location.pathname; }
+    ['rtn', 'code', 'error', 'error_code', 'error_description', 'sb'].forEach(function (k) {
+      try { qs.delete(k); } catch (e) {}
+    });
+    var s = qs.toString();
+    return location.pathname + (s ? '?' + s : '');
   }
 
   function submit() {
@@ -429,7 +480,10 @@
     busy(true);
     var done = function (text, type) { busy(false); if (text) msg(text, type); };
     if (mode === 'signup') {
-      c.auth.signUp({ email: email, password: pass, options: { emailRedirectTo: location.origin + '/' } })
+      /* 가입 확인 메일에서 돌아올 때도 보던 화면(작업공간)으로 — 예전에는 이 값을 저장하지 않아
+         확인 링크를 누르면 늘 포털 홈으로 떨어졌다. */
+      rememberReturn();
+      c.auth.signUp({ email: email, password: pass, options: { emailRedirectTo: redirectTo() } })
         .then(function (res) {
           if (res.error) return done(errText(res.error, '회원가입에 실패했습니다.'), 'error');
           if (res.data && res.data.session) { done('가입과 로그인이 완료되었습니다.', 'ok'); setTimeout(close, 600); }
@@ -451,7 +505,7 @@
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { msg('올바른 이메일 주소를 입력해 주세요.', 'error'); return; }
     rememberReturn();
     busy(true);
-    c.auth.signInWithOtp({ email: email, options: { emailRedirectTo: location.origin + '/', shouldCreateUser: true } })
+    c.auth.signInWithOtp({ email: email, options: { emailRedirectTo: redirectTo(), shouldCreateUser: true } })
       .then(function (res) {
         busy(false);
         if (res.error) return msg(errText(res.error, '매직링크 발송에 실패했습니다.'), 'error');
@@ -464,7 +518,7 @@
     if (!c) { msg('인증 서버를 불러오지 못했습니다. 새로고침 후 다시 시도해 주세요.', 'error'); return; }
     rememberReturn();
     busy(true);
-    c.auth.signInWithOAuth({ provider: KAKAO_PROVIDER, options: { redirectTo: location.origin + '/' } })
+    c.auth.signInWithOAuth({ provider: KAKAO_PROVIDER, options: { redirectTo: redirectTo() } })
       .then(function (res) {
         if (res && res.error) { busy(false); msg(errText(res.error, '카카오 로그인을 시작하지 못했습니다.'), 'error'); }
       }, function (err) { busy(false); msg(errText(err, '카카오 로그인을 시작하지 못했습니다.'), 'error'); });
@@ -509,13 +563,13 @@
      · 첫 화면에서 로그인했으면 포털 홈 그대로 머문다(게시판으로 보내지 않는다).
      · #workspace 에서 로그인했으면 작업공간(개인 모드)으로 돌아간다.
      · 돌려보낼 주소가 아예 없을 때만 false — 그때도 부르는 쪽은 화면을 그대로 둔다. */
-  function resumeReturn() {
+  function resumeReturn(quiet) {
     if (state.resumed) return false;
     var back = takeReturnUrl();
     if (!back) return false;
     state.resumed = true;
-    var herePath = location.pathname + location.search;
-    /* 주소에 남아 있는 access_token·error 해시를 먼저 지운다 */
+    /* 주소에 남아 있는 access_token·code·error 해시와 ?rtn= 을 먼저 지운다 */
+    var herePath = cleanAuthSearch();
     try { history.replaceState(null, '', herePath); } catch (e) {}
     var target = String(back);
     if (target.charAt(0) !== '/') target = '/' + target.replace(/^\.?\//, '');
@@ -523,7 +577,10 @@
     var targetPath = cut > -1 ? target.slice(0, cut) : target;
     var hash = cut > -1 ? target.slice(cut) : '';
     if (hash === '#') hash = '';
-    var samePath = (targetPath === herePath) || (isHomePath(targetPath) && isHomePath(herePath));
+    /* 돌아갈 곳을 비교할 때는 인증용 파라미터를 뗀 주소로 본다(?rtn=·?code=) */
+    var targetClean = targetPath.split('?')[0];
+    var samePath = (targetPath === herePath) || (targetClean === herePath.split('?')[0])
+      || (isHomePath(targetClean) && isHomePath(herePath.split('?')[0]));
     if (!samePath) { location.replace(target); return true; }
     var tab = hash ? hash.slice(1) : '';
     if (tab === 'workspace') {
@@ -537,7 +594,7 @@
       if (window.HU && HU.go) { try { HU.go(tab, true); } catch (e) {} }
     }
     /* 첫 화면·해시 없음: 포털 홈에 그대로 머문다 */
-    toast('로그인되었습니다.', 'ok');
+    if (!quiet) toast('로그인되었습니다.', 'ok');
     return true;
   }
 
@@ -565,26 +622,67 @@
     bindHeaderButtons();
     paintBadge();
 
-    var isIndex = !!document.getElementById('workspaceView');
     var hash = location.hash || '';
-    var hasToken = /access_token=/.test(hash) || /error=/.test(hash);
+    var search = location.search || '';
+    /* 로그인 왕복 복귀 표시
+       · 카카오·매직링크(implicit): #access_token=…
+       · 실패: #error=… / ?error=…
+       · 설정이 PKCE 로 바뀌면 ?code=… 로 돌아온다(예전에는 이 경우 복귀를 아예 타지 않았다) */
+    var errorBack = /error=/.test(hash) || /[?&]error=/.test(search);
+    var hasToken = /access_token=/.test(hash) || errorBack || /[?&]code=/.test(search);
+    /* 저장소가 빈 브라우저에서 돌아온 경우 — 주소에 실려 온 ?rtn= 으로 되살린다.
+       로그인 왕복(토큰·code·error)이 아닌 주소(북마크 등)에서는 삼키지 않는다. */
+    var adopted = hasToken ? adoptUrlReturn() : false;
+    var code = '';
+    try { code = new URLSearchParams(search).get('code') || ''; } catch (e) { code = ''; }
 
     whenLib().then(function (ok) {
       if (!ok) { state.sessionReady = true; paintBadge(); return; }
       var c = client();
       if (!c) { state.sessionReady = true; paintBadge(); return; }
+
+      /* 돌아왔으면 보던 화면으로 — getSession·SIGNED_IN 어느 쪽이 먼저 와도 한 번만 */
+      function tryResume(session) {
+        if (!session || state.resumed || !(hasToken || adopted)) return;
+        setTimeout(function () { resumeReturn(); }, 120);
+      }
+
+      /* PKCE(?code=)로 돌아온 경우의 보충 — 같은 브라우저에서 시작했다면 교환된다.
+         implicit 로 동작 중이라 보통은 없지만, 설정이 바뀌어도 로그인이 되게 둔다. */
+      var exchanged = null;
+      if (code && c.auth && typeof c.auth.exchangeCodeForSession === 'function') {
+        exchanged = c.auth.exchangeCodeForSession(code).then(function (r) {
+          return (r && r.data && r.data.session) || null;
+        }, function () { return null; });
+      }
+
       c.auth.getSession().then(function (res) {
         var s = res && res.data && res.data.session;
         applySession(s);
-        if (s && hasToken) {
-          /* 카카오·매직링크 복귀 — 보던 화면으로 */
-          setTimeout(function () { resumeReturn(); }, 120);
+        if (s) { tryResume(s); return; }
+        if (errorBack) {
+          /* 로그인 실패(링크 만료 등)로 돌아온 경우 — 돌아갈 곳이 있으면 그 화면으로 조용히 돌려보낸다
+             (작업공간에서 링크를 눌렀으면 작업공간 안내 카드에서 바로 다시 시도할 수 있게).
+             돌아갈 곳이 없으면 저장해 둔 값을 남기지 않는다 — 다음 로그인 때 엉뚱한 화면으로 끌려가지 않게 */
+          if (adopted || hasReturn()) setTimeout(function () { resumeReturn(true); }, 120);
+          else takeReturnUrl();
+          return;
         }
+        if (exchanged) exchanged.then(function (ex) {
+          if (!ex) return;
+          applySession(ex);
+          afterLogin();
+          tryResume(ex);
+        });
       }, function () { applySession(null); });
       c.auth.onAuthStateChange(function (evt, s) {
         setTimeout(function () {
           applySession(s);
-          if (evt === 'SIGNED_IN' && !state.open) afterLogin();
+          if (evt === 'SIGNED_IN') {
+            if (!state.open) afterLogin();
+            /* 해시가 이미 지워졌거나 토큰 처리가 늦게 끝나도 복귀는 놓치지 않는다 */
+            tryResume(s);
+          }
           if (evt === 'SIGNED_OUT') { paintBadge(); paintAdmin(); }
         }, 0);
       });
@@ -615,6 +713,9 @@
     refresh: function () { var c = client(); if (c) c.auth.getSession().then(function (r) { applySession(r && r.data && r.data.session); }); },
     takeReturnUrl: takeReturnUrl,
     resumeReturn: resumeReturn,
+    /* 로그인 왕복(카카오·매직링크·가입 확인) 때 Supabase 에 넘기는 복귀 주소 — 검증용으로도 공개 */
+    redirectTo: redirectTo,
+    returnTag: returnTag,
     paint: paintBadge,
     /* 로컬 검증 전용 — 실제 로그인 없이 '로그인한 화면'을 확인한다.
        localhost/127.0.0.1 에서만 동작하고, 운영 도메인에서는 아무 일도 하지 않는다. */
