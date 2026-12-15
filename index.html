@@ -187,7 +187,7 @@
 <link rel="stylesheet" href="css/tokens.css?v=20261212-s1">
 <link rel="stylesheet" href="css/base.css?v=20261212-s2">
 <link rel="stylesheet" href="css/components.css?v=20261214-s21">
-<link rel="stylesheet" href="css/unified.css?v=20261214-u5">
+<link rel="stylesheet" href="css/unified.css?v=20261215-cq2">
 <link rel="stylesheet" href="css/tailwind-built.css?v=20261213-tw3">
 <!-- 디자인 2단계 Step 7 — 첫 화면 전용(muse 예시 페이지의 모바일 화면 반영). 하위 페이지는 붙지 않는다. -->
 <link rel="stylesheet" href="css/portal.css?v=20261214-s13">
@@ -231,8 +231,12 @@
       </span>
       <nav class="uh-ws-tabs" role="tablist" aria-label="내 작업실 탭">
         <button type="button" role="tab" id="wsTabHome" data-ws-tab="home" aria-selected="true" aria-controls="wsPanelHome">내 작업실</button>
+        <button type="button" role="tab" id="wsTabClass" data-ws-tab="class" aria-selected="false" aria-controls="wsPanelClass" tabindex="-1">내 강의실</button>
         <button type="button" role="tab" id="wsTabJsa" data-ws-tab="jsa" aria-selected="false" aria-controls="wsPanelJsa" tabindex="-1">내 JSA</button>
         <button type="button" role="tab" id="wsTabEdu" data-ws-tab="edu" aria-selected="false" aria-controls="wsPanelEdu" tabindex="-1">교육·수료증</button>
+        <!-- 자격시험 — 기본 OFF. 내 작업실 「맞춤 기능」 스위치로 켠 사람에게만 보인다(js/cert-quiz.js).
+             탭 안에 「산업안전지도사」 시험장이 있고, 다른 자격시험은 같은 틀에 덧붙인다. -->
+        <button type="button" role="tab" id="wsTabCert" data-ws-tab="cert" aria-selected="false" aria-controls="wsPanelCert" tabindex="-1" hidden>자격시험</button>
         <button type="button" role="tab" id="wsTabSaved" data-ws-tab="saved" aria-selected="false" aria-controls="wsPanelSaved" tabindex="-1">저장함</button>
         <button type="button" role="tab" id="wsTabPosts" data-ws-tab="posts" aria-selected="false" aria-controls="wsPanelPosts" tabindex="-1">내 글</button>
       </nav>
@@ -783,8 +787,8 @@
   <!-- ===================== 개인 모드 · 내 작업실 (2026-12-14) =====================
        헤더의 [작업공간] 또는 #workspace 로 들어오면 포털 화면과 분리된 개인 모드가 열린다.
          · 상단 바 전환: 포털 4대 축 메뉴·모바일 축 바·통합검색·히어로를 모두 숨기고
-           [← 포털로 | 내 작업실 | 5개 전용 탭 | 계정] 만 남긴다(js/workspace.js + css/unified.css).
-         · 탭 ① 내 작업실 ② 내 JSA ③ 교육·수료증 ④ 저장함 ⑤ 내 글
+           [← 포털로 | 내 작업실 | 전용 탭 | 계정] 만 남긴다(js/workspace.js + css/unified.css).
+         · 탭 ① 내 작업실 ② 내 강의실 ③ 내 JSA ④ 교육·수료증 ⑤ 자격시험(기본 OFF) ⑥ 저장함 ⑦ 내 글
        데이터는 이 브라우저에 이미 쌓인 실제 기록(localStorage·Supabase)만 읽는다.
        정회원이 아니면 이 화면 대신 #workspaceGate 안내가 뜬다(권한 우회 없음). -->
   <section class="mx-ws ws-mode print-hide" id="workspaceView" hidden aria-labelledby="mxWsTitle">
@@ -803,6 +807,17 @@
         <div class="ws-continue-list" id="wsContinueList"></div>
       </div>
 
+      <!-- 현재 강의실 요약 — 지금 듣고 있는 강의를 첫 화면에서 바로 이어 듣는다(진도·다음 교시).
+           수료·수료증은 「교육·수료증」 탭, 전체 목록은 「내 강의실」 탭이 맡는다(중복 없이). -->
+      <div class="ws-card ws-class-mini">
+        <div class="ws-card-h">
+          <h3>현재 강의실</h3>
+          <span class="ws-hint" id="wsHomeClassHint">최근 학습 순</span>
+          <span class="ws-tools"><button type="button" class="uh-btn uh-btn-sm" data-ws-tab="class">내 강의실 전체</button></span>
+        </div>
+        <div class="ws-rows" id="wsHomeClass"></div>
+      </div>
+
       <div class="ws-grid2">
         <div class="ws-card">
           <div class="ws-card-h"><h3>오늘 할 일 · 관심 법령 일정</h3><span class="ws-hint">오늘 기준 자동 계산</span></div>
@@ -815,23 +830,71 @@
               <span class="ws-quick-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h7l4 4v14H7z"/><path d="M10 11h6M10 15h4"/></svg></span>
               <span><b>새 JSA 쓰기</b><small>사진·문서로 작업안전분석</small></span>
             </a>
-            <a class="ws-quick-a" href="edu.html?from=workspace">
+            <button type="button" class="ws-quick-a" data-ws-tab="class">
               <span class="ws-quick-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M6 10.5V15c0 1.7 2.7 3 6 3s6-1.3 6-3v-4.5"/><path d="M21 8v5"/></svg></span>
-              <span><b>교육 이어 듣기</b><small>진행 중인 과정부터</small></span>
-            </a>
+              <span><b>내 강의실</b><small>듣던 교시부터 바로 이어 듣기</small></span>
+            </button>
             <a class="ws-quick-a" href="risk.html?from=workspace">
               <span class="ws-quick-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4v6c0 4.4-3.4 7.6-8 8-4.6-.4-8-3.6-8-8V7l8-4z"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/></svg></span>
               <span><b>위험성평가</b><small>4과정 20모듈 실습</small></span>
             </a>
+            <!-- 자격시험 바로가기 — 맞춤 기능을 켠 사람에게만 보인다(data-cq-entry) -->
+            <button type="button" class="ws-quick-a" data-ws-tab="cert" data-cq-entry hidden>
+              <span class="ws-quick-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M7 10v5.5c0 1.4 2.2 2.5 5 2.5s5-1.1 5-2.5V10"/><path d="M21 8.2V14"/></svg></span>
+              <span><b>자격시험</b><small>산업안전지도사 · 채점·해설</small></span>
+            </button>
           </div>
           <div class="ws-acct">
             <p class="ws-sub" id="wsRoleNote">로그인하면 글쓰기·교육 수료 기록·화학물질 이력이 계정에 저장됩니다.</p>
           </div>
         </div>
       </div>
+
+      <!-- 맞춤 기능 — 자격시험(산업안전지도사) 켜기/끄기 (기본 OFF · 계정별 저장 · js/cert-quiz.js) -->
+      <div class="ws-card ws-feat" id="wsFeatureCard">
+        <div class="ws-card-h">
+          <h3>맞춤 기능</h3>
+          <span class="ws-hint">내 화면에만 적용</span>
+        </div>
+        <div class="cq-switch-row">
+          <span class="cq-switch-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M7 10v5.5c0 1.4 2.2 2.5 5 2.5s5-1.1 5-2.5V10"/><path d="M21 8.2V14"/></svg></span>
+          <span class="cq-switch-body" id="cqPrefLabel">
+            <b>자격시험 표시</b>
+            <small>켜면 상단에 「자격시험」 탭이 생깁니다. 그 안의 「산업안전지도사」(화공안전)에서 1차 객관식 3문제를 고르고 2차 서술 답안을 직접 쓴 뒤 채점하면, 점수·정오답·해설·모범답안 비교·오답 노트가 한 화면에 열립니다. 기본은 꺼짐입니다.</small>
+            <span class="cq-switch-state" id="cqPrefState">꺼짐 — 탭과 시험장이 숨겨져 있습니다</span>
+          </span>
+          <label class="cq-switch">
+            <input type="checkbox" id="cqPrefToggle" role="switch" aria-labelledby="cqPrefLabel" aria-checked="false">
+            <span class="cq-switch-track" aria-hidden="true"><i class="cq-switch-thumb"></i></span>
+          </label>
+        </div>
+        <p class="cq-note">이 설정은 내 계정에 저장됩니다. 끄면 자격시험 탭과 시험장이 숨겨지고, 풀던 기록은 그대로 남습니다.</p>
+      </div>
     </div>
 
-    <!-- ② 내 JSA -->
+    <!-- ② 내 강의실 — 지금 듣고 있는 강의를 교시·슬라이드까지 바로 이어 듣는다(js/workspace.js)
+         진도는 edu.html 이 남기는 이 브라우저 기록(hsehub.edu.v2)을 그대로 읽는다. -->
+    <div class="ws-panel" id="wsPanelClass" role="tabpanel" aria-labelledby="wsTabClass" hidden>
+      <div class="ws-card">
+        <div class="ws-card-h">
+          <h3>현재 듣고 있는 강의실</h3>
+          <span class="ws-hint" id="wsClassHint">최근 학습 순</span>
+          <span class="ws-tools"><a class="uh-btn uh-btn-sm" href="edu.html?from=workspace" id="wsClassPickLink">교육 페이지에서 강의 고르기</a></span>
+        </div>
+        <p class="ws-sub">마지막으로 듣던 교시부터 바로 이어집니다. 교시를 마치면 다음 교시가 열립니다.</p>
+        <div id="wsClassList" class="ws-rows"></div>
+      </div>
+      <div class="ws-card">
+        <div class="ws-card-h">
+          <h3>이어 들을 강의</h3>
+          <span class="ws-hint">지도사 준비 · 법정교육</span>
+        </div>
+        <div class="ws-quick" id="wsClassReco"></div>
+        <p class="cq-note">수료한 과정과 발급한 수료증은 「교육·수료증」 탭에서 확인합니다. 여기에는 지금 듣는 강의만 모읍니다.</p>
+      </div>
+    </div>
+
+    <!-- ③ 내 JSA -->
     <div class="ws-panel" id="wsPanelJsa" role="tabpanel" aria-labelledby="wsTabJsa" hidden>
       <div class="ws-card">
         <div class="ws-card-h">
@@ -846,7 +909,7 @@
       </div>
     </div>
 
-    <!-- ③ 교육·수료증 -->
+    <!-- ④ 교육·수료증 -->
     <div class="ws-panel" id="wsPanelEdu" role="tabpanel" aria-labelledby="wsTabEdu" hidden>
       <div class="ws-card">
         <div class="ws-card-h">
@@ -856,12 +919,18 @@
             <a class="uh-btn uh-btn-sm uh-btn-dark" href="edu.html?from=workspace#/certs">수료증 모아보기</a>
           </span>
         </div>
-        <p class="ws-sub">수강 중인 과정은 듣던 교시부터 이어집니다. 모든 교시를 마친 과정은 수료증을 발급할 수 있습니다.</p>
+        <p class="ws-sub">수강 중인 과정의 진도와 수료증을 모아 봅니다. 듣던 교시부터 바로 이어 들으려면 「내 강의실」 탭을 쓰세요.</p>
         <div id="wsEduList" class="ws-rows"></div>
       </div>
     </div>
 
-    <!-- ④ 저장함 -->
+    <!-- ⑤ 자격시험 (기본 OFF — 맞춤 기능 스위치를 켠 정회원만 · 내용은 js/cert-quiz.js 가 그린다)
+         탭 구조: 자격시험 > 산업안전지도사(화공안전). 다른 자격시험은 같은 틀의 시험 선택기에 덧붙인다. -->
+    <div class="ws-panel" id="wsPanelCert" role="tabpanel" aria-labelledby="wsTabCert" hidden>
+      <div id="cqRoot"></div>
+    </div>
+
+    <!-- ⑥ 저장함 -->
     <div class="ws-panel" id="wsPanelSaved" role="tabpanel" aria-labelledby="wsTabSaved" hidden>
       <div class="ws-card">
         <div class="ws-card-h">
@@ -876,7 +945,7 @@
       </div>
     </div>
 
-    <!-- ⑤ 내 글 -->
+    <!-- ⑦ 내 글 -->
     <div class="ws-panel" id="wsPanelPosts" role="tabpanel" aria-labelledby="wsTabPosts" hidden>
       <div class="ws-card">
         <div class="ws-card-h">
@@ -920,7 +989,7 @@
         <div class="ws-sample" id="wsSamplePreview" hidden>
           <p class="ws-sample-note"><b>샘플 화면</b> · 실제 기록이 아닙니다. 로그인하면 내 JSA·교육 진도·저장함·내 글이 이 자리에 채워집니다.</p>
           <div class="ws-sample-tabs" aria-hidden="true">
-            <span class="on">내 작업실</span><span>내 JSA</span><span>교육·수료증</span><span>저장함</span><span>내 글</span>
+            <span class="on">내 작업실</span><span>내 강의실</span><span>내 JSA</span><span>교육·수료증</span><span>자격시험</span><span>저장함</span><span>내 글</span>
           </div>
           <div class="ws-sample-rows">
             <div class="ws-sample-row"><span class="ws-sample-tag">이어서 하기</span><span class="ws-sample-t">(샘플) 화학설비 배관 교체 작업 JSA</span><span class="ws-sample-w">오늘</span></div>
@@ -3872,7 +3941,8 @@ if (document.readyState !== 'loading') HU.boot();
 <script src="agent.js?v=20261214-s14"></script>
 <script src="js/nav.js?v=20261214-u5"></script>
 <script src="js/shell.js?v=20261214-s14"></script>
-<script src="js/workspace.js?v=20261214-ws3"></script>
+<script src="js/workspace.js?v=20261215-cq2"></script>
+<script src="js/cert-quiz.js?v=20261215-cq2"></script>
 <script>
   function bootBoard() { if (window.HB) { try { HB.boot(); } catch (e) { console.error(e); } } }
   document.addEventListener('DOMContentLoaded', bootBoard);
