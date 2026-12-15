@@ -22,6 +22,8 @@
   쓰고 Web Worker(`js/face-worker.js`)에서 돈다. CDN·WASM·외부 API 호출이 없다.
 - **가림 편집기는 공용 도구 재사용**: JSA 화면과 같은 편집기(`#jredModal`)를 쓰되, 게시판에서 열면
   `bd-tone` 클래스로 **틸 한 색**으로 바뀌고 버튼의 장식 이모지를 걷어 낸다(게시판 디자인 규칙).
+- **설정과 무관하게 항상 가림**: JSA 화면의 「사람 자동 가리기」를 꺼 두었어도 게시판 사진은
+  `autoMaskCanvas(cv, {force:true})` 로 항상 사람을 찾는다(같은 localStorage 설정을 쓰므로 생길 수 있는 구멍을 막았다).
 - **실패 시 안전**: 가림 엔진 스크립트를 못 불러오면 사진을 올리지 않고 안내한다
   (원본이 그대로 올라가는 길을 만들지 않는다). 얼굴을 못 찾으면 「자동 감지 0곳」으로 표시하고
   브러시로 직접 가리게 한다 — 오탐 0 우선.
@@ -73,7 +75,7 @@
 ## 3. 확인 방법 (실측)
 
 ```bash
-python3 tests/board_blur_spam_test.py      # 40항목 — 가림 24 · 스팸 12 · 화면 4
+python3 tests/board_blur_spam_test.py      # 44항목 — 가림·스팸·화면·설정 무관 가림
 python3 tests/board_nickname_test.py       # 96항목 — 닉네임·권한·업로드 (새 확인 단계 반영)
 python3 tests/board_muse_shots.py          # 29항목 — 게시판 디자인·목록·검색·상세
 node tests/jsa-redaction.test.mjs          # 66항목 — 공용 가림 엔진 회귀(JSA)

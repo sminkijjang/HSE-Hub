@@ -291,8 +291,9 @@
   };
 
   /* 백그라운드 프리로드 — 화면이 한가할 때 모델을 미리 받아 둔다(첫 업로드 지연 0) */
-  R.preloadFace = function () {
-    if (!settings.person) return;
+  /* force=true — 화면 설정과 무관하게 모델을 미리 받는다(게시판 사진 첨부는 항상 자동 가림) */
+  R.preloadFace = function (force) {
+    if (!settings.person && !force) return;
     var go = function () { R.faceLoad().catch(function () { /* 없으면 수동 가림 안내 */ }); };
     if (typeof requestIdleCallback === 'function') requestIdleCallback(go, { timeout: 4000 });
     else setTimeout(go, 1200);
@@ -364,10 +365,12 @@
   /* 얼굴 감지 → 캔버스 좌표의 사람 영역 목록. 실패해도 예외를 던지지 않는다.
      한 번만 돈다(320px) — 두 번 돌리면 사진당 시간이 4배로 늘어 업로드가 무거워진다.
      아주 먼 곳의 작은 얼굴은 놓칠 수 있으니, 그때는 편집기의 「사람 자동 가리기」·브러시로 보정한다. */
-  R.detectFaces = async function (canvas) {
+  R.detectFaces = async function (canvas, opts) {
+    opts = opts || {};
     var out = { regions: [], engine: R.faceEngine(), ms: 0, faces: 0 };
     if (!canvas || !canvas.width || !canvas.height) return out;
-    if (!settings.person) { out.engine = 'off'; return out; }
+    /* force=true — 화면 설정(「사람 자동 가리기」)과 무관하게 항상 찾는다(게시판 첨부 경로) */
+    if (!settings.person && !opts.force) { out.engine = 'off'; return out; }
     var W = canvas.width, H = canvas.height;
     var t0 = nowMs();
     var res = null;
@@ -438,7 +441,7 @@
   /* 최종 — 캔버스에서 사람을 찾아 모자이크하고 가린 곳 수를 돌려준다 */
   R.autoMaskCanvas = async function (canvas, opts) {
     opts = opts || {};
-    var found = await R.detectFaces(canvas);
+    var found = await R.detectFaces(canvas, opts);
     if (!found.regions.length) {
       return { count: 0, regions: [], engine: found.engine, ms: found.ms, error: found.error || '' };
     }

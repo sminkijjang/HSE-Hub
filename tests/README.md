@@ -36,7 +36,7 @@ node tests/jsa-redaction.test.mjs     # 66항목
 ## 커뮤니티 게시판 — 사진 얼굴 자동 가림 + 광고·스팸 차단 테스트
 
 ```bash
-python3 tests/board_blur_spam_test.py     # 40항목
+python3 tests/board_blur_spam_test.py     # 44항목
 ```
 
 `index.html#board` 글쓰기에서 사진을 고르면 **업로드 전에** 브라우저 안에서 사람 얼굴을 찾아 모자이크하는지,

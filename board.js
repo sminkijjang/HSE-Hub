@@ -1012,7 +1012,7 @@ const HB = (function () {
     clearSpamNote();
     /* 얼굴 가림 모델(약 210KB)을 화면이 한가할 때 미리 받아 둔다 — 첫 사진이 기다리지 않게 */
     const rd = redactor();
-    if (rd && rd.preloadFace && canWrite()) { try { rd.preloadFace(); } catch (e) { /* 없으면 수동 가림 */ } }
+    if (rd && rd.preloadFace && canWrite()) { try { rd.preloadFace(true); } catch (e) { /* 없으면 수동 가림 */ } }
     m.classList.remove('hidden');
     m.classList.add('flex');
     document.body.style.overflow = 'hidden';
@@ -1249,7 +1249,8 @@ const HB = (function () {
     ctx.fillRect(0, 0, w, h);
     ctx.drawImage(img, 0, 0, w, h);
     let res = { count: 0, regions: [] };
-    try { res = (await R.autoMaskCanvas(cv)) || res; } catch (err) { res = { count: 0, regions: [], error: errMsg(err, '') }; }
+    /* force: JSA 화면에서 「사람 자동 가리기」를 꺼 두었어도 게시판 사진은 항상 사람을 찾아 가린다 */
+    try { res = (await R.autoMaskCanvas(cv, { force: true })) || res; } catch (err) { res = { count: 0, regions: [], error: errMsg(err, '') }; }
     return {
       name: file.name || 'photo.jpg',
       dataUrl: cv.toDataURL('image/jpeg', PHOTO_QUALITY),

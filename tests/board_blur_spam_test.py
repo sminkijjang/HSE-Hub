@@ -458,6 +458,28 @@ def main():
         chk('게스트: 가림 안내는 숨김', not gp.locator('#wBlurNote').is_visible())
         guest.close()
 
+
+        # ------------------------------- JSA 에서 「사람 자동 가리기」를 꺼 둔 브라우저
+        # 게시판 사진 첨부는 화면 설정과 무관하게 항상 사람을 찾아 가린다(설정 공유로 인한 구멍 방지).
+        ctx_off, page_off, errors_off = new_ctx(browser, 1440, 900, False)
+        page_off.add_init_script("localStorage.setItem('hse.jsa.redact.v1', JSON.stringify({person:false}))")
+        login(page_off)
+        open_write(page_off, 'qna')
+        chk('설정OFF: JSA 「사람 자동 가리기」가 꺼진 상태',
+            page_off.evaluate("() => !!window.JSARedact && JSARedact.isPersonOn() === false"))
+        pick(page_off, base64.b64decode(page_off.evaluate(DRAW_SCENE).split(',')[1]), 'scene-off.jpg')
+        wait_card(page_off, 1)
+        page_off.wait_for_timeout(600)
+        off_tag = page_off.locator('#wImagePreview .bd-ptag').first.inner_text()
+        chk('설정OFF: 그래도 얼굴을 자동으로 가린다', '자동 가림' in off_tag and '0곳' not in off_tag, off_tag)
+        up_before_off = len(UPLOADS)
+        page_off.click('.bd-attachbar .bd-btn')
+        page_off.wait_for_function("() => /1\\/5장 첨부됨/.test(document.getElementById('wImageStatus').textContent)",
+                                   timeout=20000)
+        chk('설정OFF: 가린 사진 첨부까지 동작', len(UPLOADS) == up_before_off + 1, len(UPLOADS))
+        chk('설정OFF: 콘솔 오류 0건', not errors_off, errors_off[:4])
+        ctx_off.close()
+
         chk('PC: 콘솔 오류 0건', not errors, errors[:4])
         overflow = page.evaluate("() => Math.max(0, document.documentElement.scrollWidth - window.innerWidth)")
         chk('PC: 가로 넘침 0px', overflow == 0, overflow)
