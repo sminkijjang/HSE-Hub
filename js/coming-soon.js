@@ -1,21 +1,39 @@
 /* ============================================================
-   HSE Insight Hub — 공식 도메인(khsehub.com) 교육·위험성평가 「준비 중」 게이트
+   HSE Insight Hub — 공식 도메인(khsehub.com) 「오픈 준비 중」 게이트
    ------------------------------------------------------------
-   2026-12-16 요청: 아직 개편 중인 교육 영역을 대표 도메인에서는 「준비 중」으로
-   막아 두고, Vercel 도메인(*.vercel.app)·Preview·로컬에서는 지금과 똑같이 연다.
-   (위험성평가도 안전보건교육 안의 전문화 교육 과정으로 통합할 예정이라 함께 막는다.)
+   ■ 지금 동작 (SITE_LOCK = true)
+       약관·개인정보처리방침·법률 검토가 끝날 때까지 공식 도메인 전체를
+       「오픈 준비 중」 화면 하나로 가린다.
+         · khsehub.com · www.khsehub.com 의 모든 주소
+           (/, /index.html, /jsa.html, /edu.html, /risk.html, /#board, /#workspace, 쿼리 붙은 주소)
+         · 본문 첫 페인트 전에 html.csl-on 을 걸고 body 의 다른 자식을 모두 감춘 뒤,
+           자체 완결(외부 CSS·이미지 없음) 안내 화면 #csLock 하나만 그린다.
+         · 포털 모듈이 body·title 을 건드려도 가림 상태를 되돌린다(0.06·0.4·1.5·3초 + title 감시).
+         · 제목·robots 메타를 「오픈 준비 중」으로 바꾼다.
+       실측(tests/site_lock_check.py): 화면에 보이는 포털 요소 0개, 클릭·터치가 닿는 곳도
+       전부 가림 화면, 쓰기(POST/PUT/PATCH/DELETE) 0건, 콘솔 오류 0건, 가로 넘침 0px.
+
+   ■ 이 방식의 경계 (정확히)
+       포털 HTML·모듈 파일 자체는 브라우저가 계속 받아 간다(화면에 그려지지 않고,
+       사용자 조작이 없으면 회원가입·글쓰기·AI 호출 같은 쓰기는 일어나지 않는다).
+       문서 파싱을 끊는 window.stop() 은 헤드리스 실측에서 프레임이 멈춰 화면 자체가
+       안 나오는 문제가 있어 쓰지 않는다.
+       HTML 단계에서 아예 내려 보내지 않으려면 호스트 기준 라우팅(vercel.json)이 필요하다
+       — 이 저장소에는 아직 없고, 운영 배포로만 검증할 수 있어 이번 범위에서 뺐다.
+
+   ■ SITE_LOCK = false 로 바꾸면 (1차 동작으로 복귀)
+       1) edu.html · risk.html : 페이지 콘텐츠 대신 「준비 중」 안내
+       2) 모든 페이지의 교육·위험성평가 링크 : 「준비 중」 배지 + 눌리지 않게
+       3) index.html 내 작업실의 「내 강의실」·「교육·학습 기록」 탭 : 개편 안내
+       4) 자격시험 탭·바로가기·맞춤 기능 스위치 : 「준비 중」 배지와 안내 카드
+       (js/edu.js · js/risk.js 의 boot() 첫 줄이 window.HSECS.blocked 를 보고 스스로 멈춘다)
 
    ■ 판별은 오직 location.hostname 으로만 한다(쿼리·헤더·테스트 플래그 없음).
        khsehub.com · www.khsehub.com          → 공식 도메인 = 준비 중 모드
        *.vercel.app · localhost · 127.0.0.1 · 그 밖의 모든 호스트 → 평소와 동일
 
-   ■ 이 파일이 하는 일
-       1) edu.html · risk.html : 페이지 콘텐츠 대신 「준비 중」 안내
-          (공통 헤더·푸터는 그대로 두고 포털 홈·AI JSA·법령 검색으로 돌아가는 길을 둔다)
-       2) 모든 페이지의 교육·위험성평가 링크 : 「준비 중」 배지 + 눌리지 않게
-       3) index.html 내 작업실의 「내 강의실」·「교육·학습 기록」 탭 : 개편 안내
-       4) 자격시험(산업안전지도사) 탭·바로가기·맞춤 기능 스위치 : 「준비 중」 배지와
-          안내 카드(탭은 눌러서 안내를 볼 수 있게 두고, 스위치는 새로 켜지 못하게 잠근다)
+   ■ 이 파일이 하는 일 전체 목록은 위 「SITE_LOCK = false 로 바꾸면」 네 줄이고,
+      아래 코드는 그 1차 기능과 가림 화면을 함께 담고 있다.
 
    ■ 페이지 모듈은 스스로 멈춘다
        js/edu.js · js/risk.js 의 boot() 첫 줄이 window.HSECS.blocked 를 보고 return 한다.
@@ -31,6 +49,15 @@
 
   var OFFICIAL_HOSTS = ['khsehub.com', 'www.khsehub.com'];
 
+  /* ============================================================
+     SITE_LOCK — 공식 도메인 전체 가림 스위치
+       true  : khsehub.com·www.khsehub.com 의 모든 주소가 「오픈 준비 중」 화면 하나
+       false : 아래 1차 동작(교육·위험성평가만 준비 중)으로 복귀
+     약관·개인정보처리방침·법률 검토가 끝나 사이트를 공개할 때 이 값을 false 로 바꾸고,
+     아래 「1) edu.html · risk.html — 준비 중 안내 화면」 블록부터 다시 살리면 된다.
+     ============================================================ */
+  var SITE_LOCK = true;
+
   var host = String((window.location && window.location.hostname) || '')
     .toLowerCase().replace(/\.$/, '');
   var official = OFFICIAL_HOSTS.indexOf(host) !== -1;
@@ -43,11 +70,15 @@
     official: official,
     host: host,
     kind: kind,
+    siteLocked: official && SITE_LOCK,   /* 전체 가림 중이면 true — 다른 모듈이 먼저 멈춘다 */
     blocked: official && !!kind,
     certBlocked: official          /* 자격시험 탭·시험장도 공식 도메인에서는 준비 중 */
   };
 
   if (!official) return;   /* Vercel·로컬·그 밖의 호스트: 아무것도 하지 않는다 */
+
+  /* 공식 도메인 전체를 「오픈 준비 중」 안내 화면 하나로 가린다 */
+  if (SITE_LOCK) { renderSiteLock(); return; }
 
   try { document.documentElement.classList.add('cs-on'); } catch (e) {}
   /* 준비 중 페이지는 본문을 그리기 전에 먼저 가린다(헤더·푸터만 먼저 보이게) — 깜박임 방지 */
@@ -163,6 +194,201 @@
     cap: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M6 10.5V15c0 1.7 2.7 3 6 3s6-1.3 6-3v-4.5"/><path d="M21 8v5"/></svg>',
     cone: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7.5 17h-15z"/><path d="M8.6 15h6.8M10.3 9.5h3.4"/></svg>'
   };
+
+  /* ============================================================
+     0) SITE_LOCK — 공식 도메인 전체 「오픈 준비 중」 화면
+     ------------------------------------------------------------
+     · <head> 의 이 스크립트가 본문을 하나도 그리기 전에 실행된다.
+       1. html.csl-on + body 의 다른 자식 전부 display:none (첫 페인트 전부터)
+       2. 안내 화면(#csLock)을 자체 완결(CSS·SVG 인라인, 외부 의존 없음)으로 그린다
+       3. 포털 모듈이 나중에 body·title 을 건드리면 되돌린다(guard)
+     · 문구는 실명·회사명·직함 없이, 현장 실무자가 「곧 무엇이 열릴지」 궁금해지는 티저로 짧게.
+     ============================================================ */
+  function renderSiteLock() {
+    var LOCK_CSS = [
+      'html.csl-on{background:#EEF2F8}',
+      'html.csl-on body{margin:0!important;overflow:hidden!important}',
+      /* 포털은 첫 페인트 전부터 감춘다 — 안내 화면(#csLock)만 보이게 */
+      'html.csl-on body>*:not(#csLock){display:none!important}',
+      '.csl{position:fixed;inset:0;z-index:2147483000;overflow-y:auto;overflow-x:hidden;',
+      '  -webkit-overflow-scrolling:touch;color:#142033;display:flex;flex-direction:column;',
+      '  background:radial-gradient(980px 540px at 50% -12%,#E6EDF7 0%,#EDF2F8 46%,#F6F8FB 100%);',
+      '  font-family:"Pretendard","Pretendard Variable","Noto Sans KR",-apple-system,BlinkMacSystemFont,',
+      '  "Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;',
+      '  -webkit-font-smoothing:antialiased;word-break:keep-all;letter-spacing:-.01em}',
+      '.csl *{box-sizing:border-box}',
+      /* 화면이 넉넉하면 가운데에 앉히고, 모자라면 위에서부터 스크롤된다(자동 여백) */
+      '.csl-in{width:100%;max-width:1000px;margin:auto;',
+      '  padding:clamp(18px,3.6vw,40px) clamp(16px,3.4vw,26px) 34px;',
+      '  display:flex;flex-direction:column;gap:clamp(16px,2.4vw,24px)}',
+      /* 브랜드 */
+      '.csl-brand{display:inline-flex;align-items:center;gap:10px;min-width:0}',
+      '.csl-mark{display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;flex:none;',
+      '  border-radius:12px;background:linear-gradient(142deg,#0B7A68,#0D5B5E);color:#8BF2DC;',
+      '  box-shadow:0 8px 18px -9px rgba(11,122,104,.75)}',
+      '.csl-mark svg{width:21px;height:21px}',
+      '.csl-brand b{display:block;font-size:16px;font-weight:900;line-height:1.25;letter-spacing:-.022em;color:#0F172A}',
+      '.csl-brand small{display:block;margin-top:2px;font-size:11.5px;font-weight:700;color:#6B7C94;letter-spacing:.01em}',
+      /* 히어로 — 포털 첫 화면(.mx-hero)과 같은 네이비→딥틸 배너 */
+      '.csl-hero{position:relative;overflow:hidden;border-radius:26px;padding:clamp(24px,4.2vw,44px);',
+      '  color:#EAF0FA;background:',
+      '    radial-gradient(620px 320px at 88% -12%,rgba(47,191,159,.38),transparent 62%),',
+      '    radial-gradient(520px 300px at -8% 115%,rgba(29,95,196,.35),transparent 60%),',
+      '    linear-gradient(135deg,#0C1F3E,#12305C 58%,#0A3D34);',
+      '  box-shadow:0 18px 44px -24px rgba(13,33,66,.6)}',
+      '.csl-chip{display:inline-flex;align-items:center;gap:7px;margin:0 0 16px;padding:5px 12px;',
+      '  border-radius:999px;background:rgba(240,168,69,.16);border:1px solid rgba(240,168,69,.42);',
+      '  color:#FFC978;font-size:12px;font-weight:800;letter-spacing:.01em;white-space:nowrap}',
+      '.csl-chip .dot{width:6px;height:6px;border-radius:50%;background:currentColor;flex:none}',
+      '.csl-hero h1{margin:0 0 14px;font-size:clamp(25px,4.4vw,42px);line-height:1.22;',
+      '  letter-spacing:-.035em;font-weight:900;color:#fff}',
+      '.csl-hero h1 .hl{color:#5EE0C3}',
+      '.csl-hero h1 .br{display:block}',
+      /* 브랜드 워터마크 — 오른쪽 빈 자리를 조용히 채운다(글자 없이) */
+      '.csl-wm{position:absolute;right:-56px;top:50%;transform:translateY(-50%);width:330px;height:330px;',
+      '  color:#5EE0C3;opacity:.075;pointer-events:none;display:none}',
+      '.csl-wm svg{width:100%;height:100%}',
+      '@media (min-width:820px){.csl-wm{display:block}}',
+      '.csl-hero>*:not(.csl-wm){position:relative;z-index:1}',
+      '.csl-lead{margin:0;max-width:36em;font-size:clamp(14px,1.55vw,16px);line-height:1.7;color:#C7D6EC}',
+      '.csl-lead2{margin:13px 0 0;padding-top:13px;max-width:38em;border-top:1px solid rgba(255,255,255,.13);',
+      '  font-size:clamp(12.5px,1.35vw,13.5px);line-height:1.72;color:rgba(199,214,236,.8)}',
+      /* 티저 카드 */
+      '.csl-cards{display:grid;gap:12px;grid-template-columns:1fr}',
+      '@media (min-width:700px){.csl-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}',
+      '@media (min-width:1000px){.csl-cards{grid-template-columns:repeat(4,minmax(0,1fr))}}',
+      '.csl-card{position:relative;background:#fff;border:1px solid #DDE6F0;border-radius:16px;',
+      '  padding:16px 16px 18px;box-shadow:0 1px 3px rgba(13,33,66,.06),0 6px 18px rgba(13,33,66,.05)}',
+      '.csl-ic{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;',
+      '  margin-bottom:11px;border-radius:11px;background:#E0F2EE;color:#0B7A68}',
+      '.csl-ic svg{width:19px;height:19px}',
+      '.csl-no{position:absolute;top:16px;right:16px;font-size:11px;font-weight:900;',
+      '  letter-spacing:.08em;color:#B7C4D4;font-variant-numeric:tabular-nums}',
+      '.csl-card h2{margin:0 0 5px;font-size:14px;font-weight:900;line-height:1.35;',
+      '  letter-spacing:-.022em;color:#142033}',
+      '.csl-card p{margin:0;font-size:12.5px;line-height:1.62;color:#5B6B82}',
+      /* 바닥 */
+      '.csl-foot{display:flex;align-items:center;justify-content:center;gap:8px;padding-top:4px;',
+      '  font-size:11.5px;font-weight:700;letter-spacing:.02em;color:#8496AE}'
+    ].join('\n');
+
+    var SVG_WM = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width=".6" '
+      + 'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v5c0 4.6-3 8.4-7 10-4-1.6-7-5.4-7-10V6l7-3z"/>'
+      + '<path d="M9.2 12l2 2 3.8-4.2"/></svg>';
+
+    var SVG_SHIELD = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" '
+      + 'stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v5c0 4.6-3 8.4-7 10-4-1.6-7-5.4-7-10V6l7-3z"/>'
+      + '<path d="M9 12l2 2 4-4.5"/></svg>';
+    var SVG_BRIEF = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" '
+      + 'stroke-linejoin="round" aria-hidden="true"><path d="M4 5h13v14H6a2 2 0 01-2-2z"/><path d="M17 8h3v9a2 2 0 01-2 2h-1"/>'
+      + '<path d="M7 9h7M7 12.5h7M7 16h4"/></svg>';
+    var SVG_JSA = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" '
+      + 'stroke-linejoin="round" aria-hidden="true"><path d="M7 3h7l4 4v14H7z"/><path d="M10 11h6M10 15h4"/></svg>';
+    var SVG_CHEM = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" '
+      + 'stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6M10 3v6l-5.2 9A2 2 0 006.5 21h11a2 2 0 001.7-3L14 9V3"/>'
+      + '<path d="M7.5 15h9"/></svg>';
+    var SVG_TALK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" '
+      + 'stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12.5h5"/></svg>';
+
+    var TEASERS = [
+      ['01', SVG_BRIEF, '오늘의 HSE 브리핑', '출근 5분, 오늘 꼭 봐야 할 법령·사고 변화만.'],
+      ['02', SVG_JSA, 'AI JSA · 현장 분석', '작업 사진 한 장이면 위험요인과 대책까지.'],
+      ['03', SVG_CHEM, '화학물질 · 지정수량', '물질명만 넣으면 규제와 지정수량 배수가 한 번에.'],
+      ['04', SVG_TALK, '실무자 커뮤니티 · 교육', '현장의 답을 나누고, 배움은 끊기지 않게.']
+    ];
+
+    var cards = TEASERS.map(function (t) {
+      return '<article class="csl-card">'
+        + '<span class="csl-no">' + t[0] + '</span>'
+        + '<span class="csl-ic">' + t[1] + '</span>'
+        + '<h2>' + t[2] + '</h2>'
+        + '<p>' + t[3] + '</p>'
+        + '</article>';
+    }).join('');
+
+    var HTML =
+      '<div class="csl" id="csLock" role="main" aria-labelledby="cslTitle">'
+      + '<div class="csl-in">'
+      + '<div class="csl-brand">'
+      + '<span class="csl-mark" aria-hidden="true">' + SVG_SHIELD + '</span>'
+      + '<span><b>K-HSE Insight Hub</b><small>안전보건·환경 실무 플랫폼</small></span>'
+      + '</div>'
+      + '<section class="csl-hero">'
+      + '<span class="csl-wm" aria-hidden="true">' + SVG_WM + '</span>'
+      + '<p class="csl-chip"><span class="dot" aria-hidden="true"></span>COMING SOON · 정식 오픈 준비 중</p>'
+      + '<h1 id="cslTitle">현장의 모든 안전·환경 실무,<span class="br"></span>곧 <span class="hl">한 화면</span>에서 만납니다.</h1>'
+      + '<p class="csl-lead">법령과 사고, 화학물질부터 AI 작업안전분석까지 — 현장에서 매번 따로 찾고 만들던 '
+      + '실무 기준을 한곳에 모으고 있습니다.</p>'
+      + '<p class="csl-lead2">더 안전하고 정확한 서비스로 인사드리기 위해 지금은 최종 점검과 '
+      + '약관·개인정보 보호 체계를 정비하고 있습니다.</p>'
+      + '</section>'
+      + '<section class="csl-cards" aria-label="준비 중인 기능">' + cards + '</section>'
+      + '<p class="csl-foot">K-HSE Insight Hub · 정식 오픈 준비 중</p>'
+      + '</div>'
+      + '</div>';
+
+    /* 1) 포털 모듈이 나중에 body 나 title 을 건드려도 되돌릴 수 있게 guard 를 둔다(아래 5번).
+          브라우저가 문서 읽기를 멈추게 하는 window.stop() 은 쓰지 않는다:
+          헤드리스 실측에서 프레임이 멈춰(스크린샷·페인트 불가) 화면 자체가 안 나오는 사례가 있었다. */
+
+    /* 2) 스타일 — body 의 다른 자식은 첫 페인트 전부터 display:none */
+    try {
+      var st = document.createElement('style');
+      st.id = 'cslStyles';
+      st.textContent = LOCK_CSS;
+      (document.head || document.documentElement).appendChild(st);
+    } catch (e) {}
+
+    /* 3) 안내 화면을 body 첫 자식으로 넣는다(본문이 아직 없으면 빈 body 를 만든다) */
+    var body = document.body;
+    if (!body) {
+      body = document.createElement('body');
+      document.documentElement.appendChild(body);
+    }
+    try {
+      var holder = document.createElement('div');
+      holder.innerHTML = HTML;
+      body.insertBefore(holder.firstChild, body.firstChild);
+    } catch (e) {}
+
+    try { document.documentElement.classList.add('csl-on'); } catch (e) {}
+
+    /* 4) 제목·검색 노출 정리(공개 전 화면은 색인하지 않는다 — HTTP 헤더가 아니라 메타라 보조 수단) */
+    try {
+      document.title = 'K-HSE Insight Hub · 정식 오픈 준비 중';
+      Array.prototype.forEach.call(document.querySelectorAll('meta[name="robots"]'), function (m) {
+        if (m.parentNode) m.parentNode.removeChild(m);
+      });
+      var r = document.createElement('meta');
+      r.setAttribute('name', 'robots');
+      r.setAttribute('content', 'noindex,follow');
+      document.head.appendChild(r);
+    } catch (e) {}
+
+    /* 5) 안전장치 — 포털 모듈이 body·제목을 건드려도 안내 화면이 최상위에, 제목이 가림 제목으로 남게 한다 */
+    var guard = function () {
+      try {
+        document.documentElement.classList.add('csl-on');
+        if (document.title !== 'K-HSE Insight Hub · 정식 오픈 준비 중') {
+          document.title = 'K-HSE Insight Hub · 정식 오픈 준비 중';
+        }
+        var lock = document.getElementById('csLock');
+        if (lock && lock.parentNode !== document.body) { document.body.appendChild(lock); }
+      } catch (e) {}
+    };
+    guard();
+    setTimeout(guard, 60);
+    setTimeout(guard, 400);
+    setTimeout(guard, 1500);
+    setTimeout(guard, 3000);
+    /* settings.js(사이트 설정) 등이 <title> 을 다시 쓰면 그대로 되돌린다 */
+    try {
+      var tEl = document.querySelector('title');
+      if (tEl && window.MutationObserver) {
+        new MutationObserver(guard).observe(tEl, { childList: true, characterData: true, subtree: true });
+      }
+    } catch (e) {}
+  }
 
   /* ============================================================
      1) edu.html · risk.html — 준비 중 안내 화면
