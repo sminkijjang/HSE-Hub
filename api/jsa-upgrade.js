@@ -83,9 +83,12 @@ const SPEC = {
   detailed: [
     '[분량 — 상세 버전 · 허가서 첨부·교육용]',
     '- flowSteps: 8~12단계. 동작 단위로 잘게 나눠 실제 순서대로 쓴다.',
-    '- items: 3단계 합계 12~18행 이상. 단계마다 4~6행.',
+    '- items: 3단계 합계 12~26행 상당. 단계마다 4~8행.',
+    '- 한 작업(작업 내용)에 위험이 여럿이면 그 items 의 hazards 배열에 [hazard + control] 쌍을 2~4개 넣는다. 같은 작업 내용을 여러 행으로 쪼개 반복하지 않는다.',
+    '- 원문에 있던 위험요인을 쌍으로 나눠 살리고, 빠진 위험은 보완하되 지어내지 않는다.',
+    '- 행·쌍 수를 정해진 줄 수나 A4 쪽 수에 맞추려 줄이지 않는다(쪽이 늘어나도 그대로 둔다).',
     '- hazard 는 발생 조건(어떤 상황에서)과 결과(끼임·절단·추락 등)를 함께 쓴다.',
-    '- control 은 점검 항목·절차·수치까지 단계적으로 쓴다(제거→대체→공학적→관리적→보호구).',
+    '- control 은 점검 항목·절차·수치까지 단계적으로 쓴다(제거→대체→공학적→관리적→보호구). 위험 요소와 1:1로 대응한다.',
     '- 진단 항목은 각 4~8개, improvements 는 4~8개. 기존 문서에서 실제로 빠진 단계·모호한 위험요인·근거 없는 대책을 짚는다.'
   ].join('\n')
 };
@@ -138,12 +141,25 @@ const SCHEMA = {
             properties: {
               phase: { type: 'string', enum: PHASES },
               work: { type: 'string', description: '작업 내용' },
-              hazard: { type: 'string', description: '위험 요소' },
-              control: { type: 'string', description: '안전 대책(우선순위 반영)' },
+              hazards: {
+                type: 'array',
+                description: '이 작업 내용의 [위험 요소, 안전 대책] 쌍 — 간단 버전은 1개, 상세 버전은 1~4개',
+                items: {
+                  type: 'object',
+                  properties: {
+                    hazard: { type: 'string', description: '위험 요소' },
+                    control: { type: 'string', description: '안전 대책(우선순위 반영)' }
+                  },
+                  required: ['hazard', 'control']
+                }
+              },
+              /* 예전 모양(단일 쌍)만 내는 모델도 받는다 */
+              hazard: { type: 'string', description: '위험 요소(단일 쌍일 때만)' },
+              control: { type: 'string', description: '안전 대책(단일 쌍일 때만)' },
               evidence: { type: 'string', description: '기존 문서 / 사진 파일명 / 기존 문서 + 보완' },
               needCheck: { type: 'boolean', description: '현장 확인이 필요한 항목' }
             },
-            required: ['phase', 'work', 'hazard', 'control', 'evidence', 'needCheck']
+            required: ['phase', 'work', 'hazards', 'evidence', 'needCheck']
           }
         }
       },
@@ -160,10 +176,11 @@ const BACKUP_JSON_NOTE = [
   '  "improvements":[{"before":"...","after":"..."}]},',
   ' "upgraded":{"meta":{"docTitle":"","processName":"","equipment":"","ppe":[""],"tools":[""],"jobSummary":""},',
   '  "flowSteps":["1. ...","2. ..."],',
-  '  "items":[{"phase":"1. 작업전","work":"","hazard":"","control":"","evidence":"기존 문서","needCheck":false},',
-  '           {"phase":"2. 작업시","work":"","hazard":"","control":"","evidence":"기존 문서","needCheck":false},',
-  '           {"phase":"3. 작업종료 후","work":"","hazard":"","control":"","evidence":"기존 문서","needCheck":false}]}}',
-  '진단 항목과 items 를 비우지 않는다. 세 단계(1작업전·2작업시·3작업종료 후)를 모두 채운다.'
+  '  "items":[{"phase":"1. 작업전","work":"","hazards":[{"hazard":"","control":""}],"evidence":"기존 문서","needCheck":false},',
+  '           {"phase":"2. 작업시","work":"","hazards":[...],"evidence":"기존 문서","needCheck":false},',
+  '           {"phase":"3. 작업종료 후","work":"","hazards":[...],"evidence":"기존 문서","needCheck":false}]}}',
+  '진단 항목과 items 를 비우지 않는다. 세 단계(1작업전·2작업시·3작업종료 후)를 모두 채운다.',
+  '한 작업에 위험이 여럿이면 하나의 items 안 hazards 배열에 쌍을 여러 개 넣는다(작업 내용을 반복해 행을 늘리지 않는다).'
 ].join('\n');
 
 function buildSystem(detailLevel) {
@@ -288,25 +305,43 @@ function normalize(raw, detailLevel) {
     let pi = phaseIndex(it.phase);
     if (pi < 0) pi = Math.min(2, Math.floor(idx / Math.max(1, Math.ceil(arr(up.items).length / 3))));
     const work = cleanText(it.work, detailed ? 400 : 300);
-    const hazard = cleanText(it.hazard, detailed ? 500 : 300);
-    const control = cleanText(it.control, detailed ? 600 : 400);
-    if (!work && !hazard && !control) return;
+    /* 한 작업의 [위험 요소, 안전 대책] 쌍 — 새 모양(hazards)과 예전 모양(hazard/control) 모두 */
+    const pairs = [];
+    arr(it.hazards).forEach(function (h) {
+      const hz = cleanText(h && (h.hazard || h.risk), detailed ? 500 : 300);
+      const ct = cleanText(h && (h.control || h.measure), detailed ? 600 : 400);
+      if (!hz && !ct) return;
+      pairs.push({ hazard: hz, control: ct });
+    });
+    if (!pairs.length) {
+      const hz = cleanText(it.hazard, detailed ? 500 : 300);
+      const ct = cleanText(it.control, detailed ? 600 : 400);
+      if (hz || ct) pairs.push({ hazard: hz, control: ct });
+    }
+    if (!work && !pairs.length) return;
     buckets[pi].push({
       work: work,
-      hazard: hazard,
-      control: control,
+      hazard: pairs.length ? pairs[0].hazard : '',
+      control: pairs.length ? pairs[0].control : '',
+      hazards: pairs.length ? pairs.slice(0, detailed ? 4 : 1) : [{ hazard: '', control: '' }],
       evidence: cleanText(it.evidence, 200) || '기존 문서',
       needCheck: !!it.needCheck
     });
   });
+  /* 줄 수 상한은 폭주 방지용 안전판 — 13줄·1쪽에 맞추는 값이 아니다 */
   out.upgraded.items = PHASES.map(function (p, i) {
-    return { phase: p, rows: buckets[i].slice(0, detailed ? 10 : 6) };
+    return { phase: p, rows: buckets[i].slice(0, detailed ? 16 : 6) };
   });
   return out;
 }
 
+/* 항목 수 = 표에서 실제로 그려지는 줄(작업 내용 × 위험요소 쌍) */
 function countItems(result) {
-  return (result.upgraded.items || []).reduce(function (n, p) { return n + ((p.rows || []).length); }, 0);
+  return (result.upgraded.items || []).reduce(function (n, p) {
+    return n + (p.rows || []).reduce(function (m, r) {
+      return m + Math.max(1, (r.hazards || []).length);
+    }, 0);
+  }, 0);
 }
 
 function isUseful(result) {
