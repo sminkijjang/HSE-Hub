@@ -216,7 +216,12 @@ with sync_playwright() as p:
     off_edu = pg.locator('a[data-cs-off="edu"]').count()
     off_risk = pg.locator('a[data-cs-off="risk"]').count()
     check('공식 index: 교육 링크 비활성', off_edu >= 4, off_edu)
-    check('공식 index: 위험성평가 링크 비활성', off_risk >= 3, off_risk)
+    # 2026-12-16: 위험성평가는 독립 메뉴에서 안전보건교육 > 전문화교육 안으로 옮겼다.
+    #              포털에는 위험성평가로 바로 가는 링크가 남아 있으면 안 된다.
+    check('공식 index: 위험성평가 바로가기 없음', off_risk == 0, off_risk)
+    check('공식 index: 헤더·푸터에 위험성평가 메뉴 없음',
+          pg.locator('.uh-panel a[href*="risk"], .uh-axis-sheet a[href*="risk"], '
+                     'a[data-hb-key="risk"], .hb-footer-nav a[href*="risk"]').count() == 0)
     check('공식 index: 교육 링크에 남은 href 없음', pg.locator('a[data-cs-off][href]').count() == 0,
           pg.locator('a[data-cs-off][href]').count())
     check('공식 index: 「준비 중」 배지', pg.locator('.cs-pill').count() >= 5, pg.locator('.cs-pill').count())
