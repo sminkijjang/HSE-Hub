@@ -343,10 +343,11 @@ async function callModel(model, parts, timeoutMs, useSchema, opts) {
   const ab = own ? makeAbort(timeoutMs) : opts.abort;
   const ctl = ab.ctl;
   const baseGen = { temperature: 0.2, topP: 0.9, maxOutputTokens: (opts && opts.maxTokens) || 4096 };
+  const schema = (opts && opts.schema) || SCHEMA;   /* mode:'split' 은 자기 스키마를 넘긴다 */
   const gen = Object.assign({}, baseGen);
   if (useSchema) {
     gen.responseMimeType = 'application/json';
-    gen.responseSchema = SCHEMA;
+    gen.responseSchema = schema;
   }
   if (!/-lite/.test(model)) gen.thinkingConfig = { thinkingLevel: 'low' };
   const send = async function (g) {
@@ -370,7 +371,7 @@ async function callModel(model, parts, timeoutMs, useSchema, opts) {
     /* thinkingConfig / responseSchema 를 거절하는 모델이면 설정을 빼고 한 번 더 */
     if (r.res.status === 400 && (gen.thinkingConfig || gen.responseSchema)) {
       const retry = Object.assign({}, baseGen);
-      if (useSchema) { retry.responseMimeType = 'application/json'; retry.responseSchema = SCHEMA; }
+      if (useSchema) { retry.responseMimeType = 'application/json'; retry.responseSchema = schema; }
       r = await send(retry);
       if (r.res.status === 400) r = await send(baseGen);
     }
@@ -665,6 +666,316 @@ async function readBody(req) {
   return rb.body;
 }
 
+/* ============================================================================
+   mode:'split' — 작업 목록 문서 → 공정·작업별 작업 카드 목록
+   · 입력은 브라우저가 이미 읽어 낸 「원문 텍스트」뿐이다(사진·파일 본문 없음).
+     → 토큰·시간이 JSA 분석보다 훨씬 작고, 무료 티어 한도에 부담을 주지 않는다.
+   · AI(Gemini → Groq → OpenRouter)가 모두 실패해도 규칙 기반 분리(ruleSplit)로
+     항상 목록을 돌려준다 — 화면이 빈 채로 멈추지 않는다.
+   · 만든 목록은 화면에서 사용자가 고치고 고른 뒤, 한 건씩 기존 /api/jsa-analyze 로
+     JSA 초안을 만든다(이 엔드포인트는 목록만 만든다).
+   ========================================================================== */
+const SPLIT_MAX_TASKS = 12;
+const SPLIT_MAX_TEXT = 60000;
+const SPLIT_SCHEMA = {
+  type: 'object',
+  properties: {
+    tasks: {
+      type: 'array',
+      description: '문서에 적힌 작업 하나당 항목 하나(최대 12개)',
+      items: {
+        type: 'object',
+        properties: {
+          taskName: { type: 'string', description: '작업명 — 동작 중심으로 40자 안팎' },
+          process: { type: 'string', description: '그 작업이 속한 공정·설비 구역 이름(문서에 없으면 빈 문자열)' },
+          summary: { type: 'string', description: '문서에 적힌 내용만으로 쓴 작업개요 1~2문장' },
+          permit: { type: 'string', description: '문서에 작업허가서 종류가 적혀 있으면 그 값' },
+          keyPoints: { type: 'array', items: { type: 'string' }, description: '문서에 적힌 핵심 설비·물질·조건 키워드(최대 5개)' }
+        },
+        required: ['taskName', 'process', 'summary']
+      }
+    },
+    note: { type: 'string', description: '분리하면서 애매했던 점(없으면 빈 문자열)' }
+  },
+  required: ['tasks']
+};
+const SPLIT_SYSTEM = [
+  '너는 한국 사업장의 안전보건 담당자를 돕는 문서 구조 분석 보조다.',
+  '사용자가 올린 「작업 목록 문서」의 원문 텍스트를 읽고, 그 안의 작업을 JSA(작업안전분석) 단위로 나눈다.',
+  '',
+  '[절대 규칙]',
+  '1. 문서에 실제로 적힌 작업만 만든다. 문서에 없는 작업을 지어내지 않는다.',
+  '2. 표·목록의 머리행(작업명·공정·No·구분 같은 제목), 페이지 번호, 회사명·서명·개정 이력·결재란은 작업이 아니다. 빼고 센다.',
+  '3. 공정(또는 설비 구역)이 문서에 나뉘어 있으면 그 이름을 process 에 그대로 적는다. 없으면 빈 문자열로 둔다.',
+  '4. taskName 은 동작이 드러나게 쓴다(예: "컨베이어 롤러 청소"). 40자 안팎. 문서의 표현을 우선한다.',
+  '5. summary 는 문서에 적힌 내용만으로 1~2문장. 문서에 없는 위험요인·대책을 여기에 쓰지 않는다.',
+  '6. 같은 작업이 여러 번 적혀 있으면(여러 쪽에 반복 등) 하나로 합친다.',
+  '7. 작업이 12개를 넘으면 문서 순서대로 앞의 12개만 남기고 note 에 "작업이 12개를 넘어 앞 12개만 담았다"고 적는다.',
+  '8. 문서 전체가 작업 하나를 설명하면 tasks 에 1개만 담는다(억지로 나누지 않는다).',
+  '9. 한국어로 쓴다. 출력은 지정된 JSON 스키마만 — 설명 문장·마크다운·코드블록을 붙이지 않는다.'
+].join('\n');
+
+function splitPrompt(text, meta) {
+  const m = meta || {};
+  const head = [];
+  ['site:사업장', 'process:공정', 'dept:작업부서', 'date:작업일자'].forEach(function (pair) {
+    const k = pair.split(':')[0];
+    const v = String(m[k] || '').trim();
+    if (v) head.push(pair.split(':')[1] + ': ' + v.slice(0, 120));
+  });
+  return [
+    head.length ? '<화면에서 입력한 정보>' : '',
+    head.join('\n'),
+    head.length ? '</화면에서 입력한 정보>' : '',
+    '<문서 원문>',
+    text,
+    '</문서 원문>',
+    '',
+    '위 문서의 작업을 JSA 단위로 나누어 JSON 으로만 답하라.',
+    '문서에 공정 구분이 있으면 공정별로, 없으면 작업별로 나눈다. 작업이 하나뿐이면 1개만 담는다.'
+  ].filter(function (s) { return s !== ''; }).join('\n');
+}
+
+/* 모델 응답 → 화면이 쓸 수 있는 작업 목록(형태 강제·중복 제거·상한) */
+function normalizeSplit(raw) {
+  const arr = Array.isArray(raw && raw.tasks) ? raw.tasks : Array.isArray(raw) ? raw : [];
+  const out = [];
+  const seen = Object.create(null);
+  arr.forEach(function (t) {
+    if (!t) return;
+    const name = cleanText(typeof t === 'string' ? t : (t.taskName || t.name || t.task), 120).replace(/\s+/g, ' ').trim();
+    if (!name) return;
+    const key = name.replace(/[\s·\-_.]/g, '').toLowerCase();
+    if (seen[key]) return;
+    seen[key] = 1;
+    const kp = Array.isArray(t.keyPoints) ? t.keyPoints : (Array.isArray(t.keywords) ? t.keywords : []);
+    out.push({
+      taskName: name.slice(0, 80),
+      process: cleanText(t.process || t.section || '', 80),
+      summary: cleanText(t.summary || t.detail || '', 600),
+      permit: cleanText(t.permit || '', 40),
+      keyPoints: kp.map(function (x) { return cleanText(x, 40); }).filter(Boolean).slice(0, 5)
+    });
+  });
+  const note = cleanText(raw && raw.note, 240);
+  return { tasks: out.slice(0, SPLIT_MAX_TASKS), note: note };
+}
+
+/* AI 를 못 쓸 때(키 없음·한도·장애) 문서 원문에서 규칙으로 작업을 뽑는다.
+   완벽하지 않지만 「빈 화면」보다 낫고, 화면에서 사용자가 이름을 고쳐 쓸 수 있다.
+   · 표를 글자로 뽑은 문서(Excel·CSV·Word 표)는 머리행의 열 이름(작업명·공정·개요)을
+     먼저 읽어 그 열을 그대로 쓴다 — 첫 칸이 번호·공정명이어도 작업명을 헷갈리지 않는다.
+   · 번호·기호가 붙은 줄은 작업, 「제1공정」 같은 줄은 공정 제목으로 본다. */
+function ruleSplit(text, meta) {
+  const rawLines = String(text || '').replace(/\r/g, '').split('\n');
+  const tasks = [];
+  const seen = Object.create(null);
+  let process = '';
+  let cols = null;                 /* 머리행에서 읽은 열 위치 { name, process, summary } */
+  const SYM = /^[\s\-–—•·*▪◦■□◆◇▶◀①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳【】\[\]<>]+/;
+  const HEADER_WORD = /^(no\.?|번호|순번|구분|단계|작업명|작업\s*내용|공정|설비|위험\s*요소|안전\s*대책|개요|비고|작성자|검토자|승인자|rev\.?|개정|page)$/i;
+  function tidy(s) {
+    return String(s == null ? '' : s)
+      .replace(SYM, '')
+      .replace(/[\s\-–—【】\[\]<>]+$/, '')
+      .replace(/^\(?\d+[.)]?\)?\s*/, '')
+      .replace(/\s+/g, ' ').trim();
+  }
+  function isProcessLike(s) {
+    const t = tidy(s);
+    if (!t || t.length > 30) return false;
+    if (/제?\s*\d+\s*공정/.test(t)) return true;
+    if (/^공정\s*[:：]/.test(t)) return true;
+    if (/(공정|구역|계통|설비군|라인)\s*(점검|작업|구역)?$/.test(t) && t.length <= 20) return true;
+    return false;
+  }
+  function cellsOf(line) {
+    if (!/[\t|;]/.test(line)) return null;
+    return line.split(/[\t|;]+/).map(function (c) { return c.trim(); }).filter(Boolean);
+  }
+  function isHeaderRow(cells) {
+    if (!cells || cells.length < 2) return false;
+    const named = cells.filter(function (c) { return HEADER_WORD.test(c.replace(/\s+/g, ' ').trim()); });
+    return named.length >= 2;
+  }
+  function headerMap(cells) {
+    const map = { name: -1, process: -1, summary: -1 };
+    cells.forEach(function (c, i) {
+      const t = c.replace(/\s+/g, ' ').trim();
+      if (map.name < 0 && /^(작업\s*명|작업\s*내용|작업|점검\s*항목|항목|공정\s*명|설비\s*명|내용)$/.test(t)) map.name = i;
+      if (map.process < 0 && /^(공정|구역|계통|설비|라인|설비\s*구역)$/.test(t)) map.process = i;
+      if (map.summary < 0 && /^(개요|비고|설명|작업\s*개요|상세)$/.test(t)) map.summary = i;
+    });
+    return map;
+  }
+  function push(name, proc, summary) {
+    const n = tidy(name);
+    if (!n || n.length < 2) return;
+    if (HEADER_WORD.test(n)) return;
+    if (/^[\d\s.,-]+$/.test(n)) return;
+    if (/(목록|현황|대장|일람표)$/.test(n) && n.length <= 20) return;      /* 문서 제목줄 */
+    const key = n.replace(/[\s·\-_.]/g, '').toLowerCase();
+    if (seen[key]) return;
+    seen[key] = 1;
+    tasks.push({
+      taskName: n.slice(0, 80),
+      process: cleanText(proc || '', 80),
+      summary: cleanText(summary || '', 600),
+      permit: '', keyPoints: []
+    });
+  }
+
+  rawLines.forEach(function (raw) {
+    const line = String(raw || '').replace(/\s+$/g, '');
+    if (!line.trim()) return;
+    const cells = cellsOf(line);
+
+    /* 머리행 → 열 위치를 기억하고 작업으로 세지 않는다 */
+    if (cells && isHeaderRow(cells)) { cols = headerMap(cells); return; }
+
+    /* 표 줄 — 머리행의 열 이름을 우선 쓰고, 없으면 공정명·번호를 피해 고른다 */
+    if (cells && cells.length >= 2) {
+      let name = '', proc = '', summary = '';
+      if (cols && cols.name >= 0 && cells[cols.name]) name = cells[cols.name];
+      if (cols && cols.process >= 0 && cells[cols.process]) proc = cells[cols.process];
+      if (cols && cols.summary >= 0 && cells[cols.summary]) summary = cells[cols.summary];
+      if (!name) {
+        const cand = cells.filter(function (c) {
+          return c.length >= 3 && !/^[\d.\s%()\-]+$/.test(c) && !isProcessLike(c) && !HEADER_WORD.test(c.trim());
+        });
+        /* 작업명은 보통 개요보다 짧다 — 후보 중 가장 짧은 것(3자 이상)을 고른다 */
+        cand.sort(function (a, b) { return a.length - b.length; });
+        name = cand[0] || '';
+        if (!summary) {
+          const rest = cells.filter(function (c) { return c !== name && c.length > 2 && !/^[\d.\s%()\-]+$/.test(c); });
+          summary = rest.slice(0, 2).join(' · ');
+        }
+        if (!proc) {
+          const pcell = cells.filter(isProcessLike)[0];
+          if (pcell) proc = pcell;
+        }
+      }
+      push(name, proc || process, summary);
+      return;
+    }
+
+    /* 공정 제목줄 */
+    if (isProcessLike(line)) { process = tidy(line); return; }
+
+    /* 번호·기호가 붙은 줄 — 작업 */
+    if (/^\s*([-–—•·*▪◦■□◆◇▶①-⑳]|\d+[.)]|\(\d+\))/.test(line)) { push(line, process, ''); return; }
+
+    /* 짧은 제목형 줄 — 작업 */
+    if (line.length <= 60 && !/[.。]$/.test(line) && !HEADER_WORD.test(line.trim())) push(line, process, '');
+  });
+
+  if (!tasks.length) {
+    const first = String((meta && meta.taskName) || '').trim() ||
+      (rawLines.map(function (l) { return l.trim(); }).filter(function (l) { return l.length >= 2; })[0] || '').slice(0, 60);
+    if (first) push(first, process, '');
+  }
+  return {
+    tasks: tasks.slice(0, SPLIT_MAX_TASKS),
+    note: tasks.length >= SPLIT_MAX_TASKS ? '작업이 12개를 넘어 앞 12개만 담았다. 화면에서 확인해 주세요.' : ''
+  };
+}
+
+/* mode:'split' 처리 — AI 3단 → 규칙 기반 순서. 언제나 200 + 목록을 돌려준다. */
+async function handleSplit(res, body, started) {
+  const rawText = String((body && (body.sourceText || body.text)) || '').replace(/\r/g, '').trim();
+  if (!rawText) {
+    res.status(400).json({ ok: false, error: 'missing_source', message: '작업 목록이 담긴 문서 내용이 비어 있습니다.' });
+    return;
+  }
+  const src = rawText.slice(0, SPLIT_MAX_TEXT);
+  const textTruncated = rawText.length > SPLIT_MAX_TEXT;
+  const meta = (body && body.meta) || {};
+  const promptText = splitPrompt(src, meta);
+  const tries = [];
+  const finish = function (payload) {
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(200).json(Object.assign({
+      ok: true, mode: 'split', ms: Date.now() - started,
+      chars: rawText.length, textTruncated: textTruncated || undefined
+    }, payload));
+  };
+
+  /* 0순위: 본인 AI 키(BYOK) — 텍스트만 보낸다 */
+  const userKey = BYOK.readUserKey(body);
+  if (userKey) {
+    const models = BYOK.modelsFor(userKey.provider, 'text');
+    for (const model of models) {
+      const left = Math.min(45000, 60000 - (Date.now() - started));
+      if (left < 8000) { tries.push('user ' + model + ' budget'); break; }
+      const r = await BYOK.callProvider({
+        provider: userKey.provider, apiKey: userKey.apiKey, model: model,
+        system: SPLIT_SYSTEM, prompt: promptText, images: [],
+        schema: userKey.provider === 'gemini' ? SPLIT_SCHEMA : null,
+        jsonMode: userKey.provider === 'openai',
+        maxTokens: 3000, timeoutMs: left
+      });
+      if (!r.ok) { tries.push('user ' + model + ' ' + (r.status || '') + ' ' + (r.reason || '')); if (r.kind === 'auth') break; continue; }
+      const parsed = parseJsonLoose(r.text);
+      const norm = normalizeSplit(parsed);
+      if (!norm.tasks.length) { tries.push('user ' + model + ' empty'); continue; }
+      finish({ tasks: norm.tasks, note: norm.note, provider: 'user:' + userKey.provider, usedUserKey: true, model: model, splitBy: 'ai' });
+      return;
+    }
+  }
+
+  /* 1순위 Gemini (텍스트 전용) */
+  if (process.env.GEMINI_API_KEY) {
+    for (const model of MODELS) {
+      const left = Math.min(GEMINI_CALL_MS, 45000 - (Date.now() - started));
+      if (left < 6000) { tries.push('gemini skipped:budget'); break; }
+      const r = await callModel(model, [{ text: promptText }], left, true, { system: SPLIT_SYSTEM, maxTokens: 3000, schema: SPLIT_SCHEMA });
+      if (!r.ok) { tries.push('gemini ' + model + ' ' + (r.status || '') + ' ' + (r.reason || '')); continue; }
+      const norm = normalizeSplit(parseJsonLoose(r.text));
+      if (!norm.tasks.length) { tries.push('gemini ' + model + ' empty'); continue; }
+      finish({ tasks: norm.tasks, note: norm.note, provider: 'gemini', model: model, splitBy: 'ai' });
+      return;
+    }
+  } else {
+    tries.push('gemini skipped:no_key');
+  }
+
+  /* 2·3순위 Groq → OpenRouter (텍스트 전용 — 사진 없음) */
+  const chatNote = [
+    '',
+    '[출력 형식 — 아래 키를 가진 JSON 객체 하나만 출력하고 코드블록·설명을 붙이지 않는다]',
+    '{"tasks":[{"taskName":"작업명","process":"공정","summary":"문서에 적힌 내용만으로 쓴 개요","permit":"","keyPoints":["키워드"]}],"note":""}'
+  ].join('\n');
+  const chains = [
+    { provider: 'groq', endpoint: GROQ_ENDPOINT, key: process.env.GROQ_API_KEY, model: (process.env.JSA_GROQ_TEXT_MODEL || 'llama-3.3-70b-versatile'), headers: {}, untilMs: 60000, callMs: 24000 },
+    { provider: 'openrouter', endpoint: OPENROUTER_ENDPOINT, key: process.env.OPENROUTER_API_KEY, model: 'meta-llama/llama-3.3-70b-instruct:free', headers: { 'HTTP-Referer': OPENROUTER_REFERER, 'X-Title': 'HSE-Hub' }, untilMs: 78000, callMs: 26000 }
+  ];
+  for (const chain of chains) {
+    if (!chain.key) { tries.push(chain.provider + ' skipped:no_key'); continue; }
+    const left = Math.min(chain.callMs, chain.untilMs - (Date.now() - started));
+    if (left < 6000) { tries.push(chain.provider + ' skipped:budget'); continue; }
+    const r = await visionChat({
+      endpoint: chain.endpoint, key: chain.key, model: chain.model,
+      systemText: SPLIT_SYSTEM + chatNote, promptText: promptText, images: [],
+      headers: chain.headers, timeoutMs: left, maxTokens: 3000
+    });
+    if (!r.ok) { tries.push(chain.provider + ' ' + (r.status || '') + ' ' + (r.reason || '')); continue; }
+    const norm = normalizeSplit(parseJsonLoose(r.text));
+    if (!norm.tasks.length) { tries.push(chain.provider + ' empty'); continue; }
+    finish({ tasks: norm.tasks, note: norm.note, provider: chain.provider, model: chain.model, splitBy: 'ai' });
+    return;
+  }
+
+  /* 마지막: 규칙 기반 분리 — AI 없이도 목록을 돌려준다 */
+  const rule = ruleSplit(src, meta);
+  finish({
+    tasks: rule.tasks, note: rule.note, splitBy: 'rule', provider: 'rule',
+    aiTried: tries.join(' | ').slice(0, 240),
+    message: rule.tasks.length
+      ? 'AI 없이 문서의 번호·표 줄을 기준으로 나눴습니다. 화면에서 작업명을 확인·수정해 주세요.'
+      : '문서에서 작업 목록을 찾지 못했습니다. 화면에서 직접 작업명을 적어 주세요.'
+  });
+}
+
 module.exports = async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
@@ -683,6 +994,12 @@ module.exports = async function handler(req, res) {
   const started = Date.now();
   try {
     const body = await readBody(req);
+    /* mode:'split' — 작업 목록 문서를 공정·작업별 카드로 나누기만 한다(사진·JSA 생성 없음).
+       기존 분석 경로(detailLevel·photos)는 그대로 둔다 — 이 분기만 먼저 빠져나간다. */
+    if (String((body && body.mode) || '').trim().toLowerCase() === 'split') {
+      await handleSplit(res, body, started);
+      return;
+    }
     const meta = (body && body.meta) || {};
     const askedLevel = String((body && body.detailLevel) || 'simple').trim().toLowerCase();
     const detailLevel = DETAIL_LEVELS.indexOf(askedLevel) >= 0 ? askedLevel : 'simple';
