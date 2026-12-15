@@ -309,6 +309,7 @@
     if (this.dry) return;                       /* 계산 패스 — 그린 것이 없다 */
     var c = pg.canvas;
     if (!c) return;
+    this._flushMerged();          /* 이 쪽의 구분·작업 내용 병합 칸을 먼저 그린다 */
     this._decoratePage(pg, this.total || this.pages.length);
     pg.w = c.width;
     pg.h = c.height;
@@ -417,13 +418,23 @@
         var x1 = xs[labelCols[0]], wl = xs[labelCols[1] + 1] - x1;
         var x2 = xs[valCols[0]], wv = xs[valCols[1] + 1] - x2;
         var label = trim(str(it.no) + ' ' + str(it.label));
-        var labelLines = wrapText(label, wl - 12, itemSize, 700);
+        var labelSize = itemSize;
+        var labelLines = wrapText(label, wl - 12, labelSize, 700);
+        /* 라벨이 두 줄로 넘어가면 조금만 줄여 한 줄에 넣는다(예: 「4. 개인보호구 및 안전장비」)
+           — 라벨 칸 너비가 다른 항목과 같아도 이름이 잘리거나 어색하게 접히지 않는다 */
+        if (labelLines.length > 1) {
+          var minLabel = Math.max(7.2, Math.round(itemSize * 0.8 * 10) / 10);
+          for (var ls = Math.round((itemSize - 0.2) * 10) / 10; ls >= minLabel; ls = Math.round((ls - 0.2) * 10) / 10) {
+            var tryLines = wrapText(label, wl - 12, ls, 700);
+            if (tryLines.length === 1) { labelLines = tryLines; labelSize = ls; break; }
+          }
+        }
         var val = trim(it.value);
         var valLines = val ? wrapText(': ' + val, wv - 12, itemSize) : [];
         var spanRows = it.span || 2;
         var h = Math.max(spanRows * 11,
           Math.max(labelLines.length, valLines.length) * itemSize * LINE + PADV * 2 + 1);
-        layout.push({ x1: x1, wl: wl, x2: x2, wv: wv, h: h, labelLines: labelLines, valLines: valLines });
+        layout.push({ x1: x1, wl: wl, x2: x2, wv: wv, h: h, labelLines: labelLines, labelSize: labelSize, valLines: valLines });
         itemsH += h;
       }
       if (headH + itemsH <= bodyLimit) break;
@@ -492,7 +503,7 @@
     for (var k = 0; k < layout.length; k++) {
       var L = layout[k];
       cellBox(ctx, L.x1, y, L.wl, L.h, LW_THIN);
-      drawLines(ctx, L.labelLines, L.x1, y, L.wl, L.h, { size: itemSize, weight: 700, valign: 'middle', padX: 5 });
+      drawLines(ctx, L.labelLines, L.x1, y, L.wl, L.h, { size: L.labelSize || itemSize, weight: 700, valign: 'middle', padX: 5 });
       cellBox(ctx, L.x2, y, L.wv, L.h, LW_THIN);
       if (L.valLines.length) drawLines(ctx, L.valLines, L.x2, y, L.wv, L.h, { size: itemSize, valign: 'middle', padX: 5 });
       y += L.h;
@@ -521,114 +532,162 @@
     this.cur.y = y + h;
   };
 
-  /* ---------------------------------------------------------- 행: 줄 묶음 계산 */
-  /* 행 하나를 열별 「줄 배열」로 만든다(그리기와 쪽 나눔 판단이 같은 값을 쓴다) */
-  Layout.prototype._rowLines = function (row, phaseText, size) {
-    var xs = this.xs, s = size || FS.td;
-    row = row || {};
-    return {
-      task: wrapText(row.task, xs[6] - xs[3] - 6, s),
-      ev: trim(row.evidence) ? wrapText('근거: ' + row.evidence, xs[6] - xs[3] - 6, FS.ev) : [],
-      haz: wrapText(row.hazard, xs[10] - xs[6] - 6, s),
-      mea: wrapText(row.measure, xs[12] - xs[10] - 6, s),
-      phase: phaseText ? wrapText(phaseText, xs[3] - xs[1] - 6, s, 700) : []
-    };
+  /* ---------------------------------------- 행: 위험요소 쌍 · 병합 칸 계산 */
+  /* 한 행(작업 내용)이 위험 요소·안전 대책을 여러 쌍 담는다. 예전 문서처럼
+     hazard/measure 한 쌍만 있는 행도 그대로 한 쌍으로 읽는다. */
+  function modelHazards(r) {
+    var out = [];
+    if (r && Array.isArray(r.hazards)) {
+      for (var i = 0; i < r.hazards.length; i++) {
+        var h = r.hazards[i];
+        if (!h) continue;
+        var hz = trim(h.hazard), ms = trim(h.measure);
+        if (!hz && !ms) continue;
+        out.push({ hazard: hz, measure: ms });
+      }
+    }
+    if (!out.length) out.push({ hazard: trim(r && r.hazard), measure: trim(r && r.measure) });
+    return out;
+  }
+
+  /* 문서 → 그리기 단위: [{ phase, blocks: [{ task, evidence, hazards:[{hazard,measure}] }] }] */
+  Layout.prototype._groups = function () {
+    var phases = this.m.phases || [], out = [];
+    for (var pi = 0; pi < phases.length; pi++) {
+      var ph = phases[pi] || {};
+      var rs = (Array.isArray(ph.rows) ? ph.rows : []).filter(function (r) {
+        if (!r) return false;
+        if (trim(r.task) || trim(r.evidence)) return true;
+        return modelHazards(r).some(function (h) { return h.hazard || h.measure; });
+      });
+      if (!rs.length) rs = [{ task: '', hazard: '', measure: '', evidence: '' }];
+      var blocks = rs.map(function (r) {
+        return { task: trim(r.task), evidence: trim(r.evidence), hazards: modelHazards(r) };
+      });
+      out.push({ phase: str(ph.phase), blocks: blocks });
+    }
+    return out;
   };
 
-  /* 줄 묶음의 높이 */
-  Layout.prototype._linesHeight = function (g, size) {
-    var s = size || FS.td, lh = s * LINE, padY = 2.2;
-    var taskH = g.task.length * lh + g.ev.length * FS.ev * LINE + padY * 2 + (g.ev.length ? 1.5 : 0);
-    var hazH = Math.max(1, g.haz.length) * lh + padY * 2;
-    var meaH = Math.max(1, g.mea.length) * lh + padY * 2;
-    var phH = Math.max(1, g.phase.length) * lh + padY * 2;
-    return Math.max(HEAD_H, taskH, hazH, meaH, phH);
+  /* 작업 행 하나의 줄 묶음 — 위험요소 쌍마다 한 줄 묶음.
+     작업 내용 칸은 쌍들을 합친 높이를 쓰고, 글자가 더 길면 마지막 쌍에 높이를 더한다. */
+  Layout.prototype._blockLines = function (b, size) {
+    var xs = this.xs, s = size || FS.td, lh = s * LINE, padY = 2.2;
+    var taskW = xs[6] - xs[3] - 6, hazW = xs[10] - xs[6] - 6, meaW = xs[12] - xs[10] - 6;
+    var task = wrapText(b.task, taskW, s);
+    var ev = trim(b.evidence) ? wrapText('근거: ' + b.evidence, taskW, FS.ev) : [];
+    var taskH = task.length * lh + ev.length * FS.ev * LINE + padY * 2 + (ev.length ? 1.5 : 0);
+    var pairs = (b.hazards && b.hazards.length ? b.hazards : [{ hazard: '', measure: '' }]).map(function (h) {
+      var hl = wrapText(h.hazard, hazW, s);
+      var ml = wrapText(h.measure, meaW, s);
+      var hh = Math.max(1, hl.length) * lh + padY * 2;
+      var mh = Math.max(1, ml.length) * lh + padY * 2;
+      return { haz: hl, mea: ml, h: Math.max(hh, mh) };
+    });
+    var sum = pairs.reduce(function (n, p) { return n + p.h; }, 0);
+    if (taskH > sum) pairs[pairs.length - 1].h += taskH - sum;
+    return { task: task, ev: ev, pairs: pairs, h: Math.max(taskH, sum) };
   };
 
-  /* 높이 cap 안에 들어가는 만큼만 잘라 head/tail 로 나눈다.
-     들어갈 줄이 하나도 없으면 head 는 null — 호출부가 새 쪽으로 넘긴다. */
-  Layout.prototype._fitLines = function (g, cap, size) {
-    var s = size || FS.td, lh = s * LINE, padY = 2.2;
-    var room = cap - padY * 2;
-    if (room < lh * 0.9) return { head: null, tail: g };
-
-    var nTask = Math.min(g.task.length, Math.max(0, Math.floor(room / lh)));
-    var evRoom = room - nTask * lh - ((nTask >= g.task.length && g.ev.length) ? 1.5 : 0);
-    var nEv = (nTask >= g.task.length)
-      ? Math.min(g.ev.length, Math.max(0, Math.floor(evRoom / (FS.ev * LINE))))
-      : 0;
-
-    var capLines = Math.max(0, Math.floor(room / lh));
-    var nHaz = Math.min(g.haz.length, capLines);
-    var nMea = Math.min(g.mea.length, capLines);
-    var nPh = Math.min(g.phase.length, capLines);
-
-    var head = {
-      task: g.task.slice(0, nTask),
-      ev: g.ev.slice(0, nEv),
-      haz: g.haz.slice(0, nHaz),
-      mea: g.mea.slice(0, nMea),
-      phase: g.phase.slice(0, nPh)
-    };
-    var tail = {
-      task: g.task.slice(nTask),
-      ev: g.ev.slice(nEv),
-      haz: g.haz.slice(nHaz),
-      mea: g.mea.slice(nMea),
-      phase: g.phase.slice(nPh)
-    };
-    var anyHead = nTask || nEv || nHaz || nMea || nPh;
-    var anyTail = tail.task.length || tail.ev.length || tail.haz.length || tail.mea.length || tail.phase.length;
-    if (!anyHead) return { head: null, tail: g };
-    return { head: head, tail: anyTail ? tail : null };
-  };
-
-  /* --- 분석표 한 행(또는 행의 이어지는 부분) 그리기 --- */
-  /* cont: 앞 쪽에서 이어지는 부분 — 구분 칸에 「↳ 계속」을 적는다 */
-  Layout.prototype._drawRow = function (g, size, cont) {
-    var ctx = this.cur.ctx, xs = this.xs;
-    var s = size || FS.td;
-    var padY = 2.2, lh = s * LINE;
-    var h = this._linesHeight(g, s);
-    var y = this.cur.y;
-    var hasHead = !cont && !!g.phase.length;
-
-    /* A: 여백 열 — 행마다 가로선을 긋지 않는다(사다리 방지) */
+  /* 위험 요소·안전 대책 한 쌍(=한 줄) 그리기 */
+  Layout.prototype._drawPair = function (haz, mea, y, h, size) {
+    var ctx = this.cur.ctx, xs = this.xs, s = size || FS.td, padY = 2.2;
+    /* A: 왼쪽 여백 열 — 가로선 없이 세로선만 이어 그린다(사다리 칸 방지) */
     cellBox(ctx, xs[0], y, xs[1] - xs[0], h, LW_THIN, { t: 0, b: 0, l: 1, r: 1 });
-
-    /* B:C 구분 — 이어지는 행은 윗선을 지운다 */
-    cellBox(ctx, xs[1], y, xs[3] - xs[1], h, LW_THIN, { t: hasHead ? 1 : 0, b: 1, l: 0, r: 0 });
-    if (cont) {
-      drawLines(ctx, wrapText('↳ 계속', xs[3] - xs[1] - 6, FS.ev, 700), xs[1], y, xs[3] - xs[1], h,
-        { size: FS.ev, weight: 700, color: '#4B5563', padX: 3, valign: 'top' });
-    } else if (g.phase.length) {
-      drawLines(ctx, g.phase, xs[1], y, xs[3] - xs[1], h, { size: s, weight: 700, padX: 3 });
-    }
-
-    /* D:F 작업 내용 (+ 근거) */
-    cellBox(ctx, xs[3], y, xs[6] - xs[3], h, LW_THIN);
-    var taskTop = y + padY;
-    drawLines(ctx, g.task, xs[3], y, xs[6] - xs[3], h, { size: s, top: taskTop });
-    if (g.ev.length) {
-      drawLines(ctx, g.ev, xs[3], y, xs[6] - xs[3], h,
-        { size: FS.ev, color: '#4B5563', padX: 3, top: taskTop + g.task.length * lh + 1.5 });
-    }
-
-    /* G:J 위험 요소 */
     cellBox(ctx, xs[6], y, xs[10] - xs[6], h, LW_THIN);
-    drawLines(ctx, g.haz.length ? g.haz : [''], xs[6], y, xs[10] - xs[6], h, { size: s, padY: padY });
-
-    /* K:L 안전 대책 */
+    drawLines(ctx, haz && haz.length ? haz : [''], xs[6], y, xs[10] - xs[6], h, { size: s, padY: padY });
     cellBox(ctx, xs[10], y, xs[12] - xs[10], h, LW_THIN);
-    drawLines(ctx, g.mea.length ? g.mea : [''], xs[10], y, xs[12] - xs[10], h, { size: s, padY: padY });
-
-    this.cur.y = y + h;
-    return h;
+    drawLines(ctx, mea && mea.length ? mea : [''], xs[10], y, xs[12] - xs[10], h, { size: s, padY: padY });
   };
 
-  /* 행 높이만(쪽 넘김 판단용) */
-  Layout.prototype._rowHeight = function (row, phaseText, size) {
-    return this._linesHeight(this._rowLines(row, phaseText, size), size);
+  /* 한 쌍의 남은 줄을 쪽에 남은 높이에 맞춰 자른다 — 내용 손실 없이 다음 쪽으로 넘긴다 */
+  function splitPair(haz, mea, cap, size) {
+    var s = size || FS.td, lh = s * LINE, padY = 2.2;
+    var n = Math.floor((cap - padY * 2) / lh);
+    if (n < 1) return null;
+    var nh = Math.min(haz.length, n);
+    var nm = Math.min(mea.length, n);
+    var hazRest = haz.slice(nh), meaRest = mea.slice(nm);
+    return {
+      haz: haz.slice(0, nh), mea: mea.slice(0, nm),
+      hazRest: hazRest, meaRest: meaRest,
+      h: Math.min(cap, Math.max(nh || 1, nm || 1) * lh + padY * 2),
+      /* 남은 줄의 높이 — 다음 조각의 높이 계산에 쓴다 */
+      restH: Math.max(1, hazRest.length || 0, meaRest.length || 0) * lh + padY * 2
+    };
+  }
+
+  /* --- 병합 칸(구분 · 작업 내용) ---
+     구분 칸은 단계 전체를, 작업 내용 칸은 그 행의 위험요소 쌍 전체를 한 칸으로 덮는다.
+     쪽이 나뉘면 쪽마다 조각을 그려, 안쪽 가로선이 생기지 않게 한다. */
+  Layout.prototype._pageMerged = function () {
+    if (!this.cur.merged) this.cur.merged = { phases: [], tasks: [] };
+    var m = this.cur.merged;
+    if (!Array.isArray(m.phases)) m.phases = m.phase ? [m.phase] : [];   /* 이전 모양과 호환 */
+    if (!Array.isArray(m.tasks)) m.tasks = [];
+    return m;
+  };
+
+  /* 지금 그리고 있는 단계 칸 — 쪽이 나뉘면 쪽마다 새로 연다 */
+  Layout.prototype._openPhase = function (text) {
+    this.openPhase = true;
+    var m = this._pageMerged();
+    this.curPhase = { y0: this.cur.y, y1: this.cur.y, text: text || '', needH: 0 };
+    if (text) {
+      /* 단계 이름이 길면 그만큼 첫 행을 키워 글자가 잘리지 않게 한다 */
+      var lines = wrapText(text, this.xs[3] - this.xs[1] - 6, FS.td, 700);
+      this.curPhase.needH = Math.max(1, lines.length) * FS.td * LINE + 6;
+    }
+    m.phases.push(this.curPhase);
+  };
+
+  Layout.prototype._closePhase = function () {
+    if (this.curPhase) this.curPhase.y1 = this.cur.y;
+    this.curPhase = null;
+    this.openPhase = false;
+  };
+
+  /* 이 쪽을 마무리하기 직전에 병합 칸을 그린다(칸 안쪽에 다른 가로선이 없다) */
+  Layout.prototype._flushMerged = function () {
+    var ctx = this.cur.ctx, xs = this.xs, m = this.cur.merged;
+    if (!ctx || !m) return;
+    var phases = m.phases || (m.phase ? [m.phase] : []);
+    /* 이 쪽에서 아직 열려 있는 단계 칸은 이 쪽 끝까지만 덮는다 */
+    if (this.openPhase && this.curPhase && this.curPhase.y1 < this.cur.y) this.curPhase.y1 = this.cur.y;
+    for (var p = 0; p < phases.length; p++) {
+      var pg = phases[p];
+      var h = pg.y1 - pg.y0;
+      if (h <= 0.4) continue;
+      cellBox(ctx, xs[1], pg.y0, xs[3] - xs[1], h, LW_THIN);
+      if (pg.text) {
+        drawLines(ctx, wrapText(pg.text, xs[3] - xs[1] - 6, FS.td, 700),
+          xs[1], pg.y0, xs[3] - xs[1], h, { size: FS.td, weight: 700, padX: 3, padY: 3 });
+      } else {
+        /* 앞 쪽에서 이어지는 단계 — 단계 이름은 첫 쪽에만 있고, 여기엔 작은 표시만 */
+        drawLines(ctx, ['↳ 계속'], xs[1], pg.y0, xs[3] - xs[1], h,
+          { size: FS.ev, weight: 700, color: '#6B7280', padX: 3, padY: 2.5 });
+      }
+    }
+    for (var i = 0; i < m.tasks.length; i++) {
+      var t = m.tasks[i];
+      var th = (t.y1 || t.y0) - t.y0;
+      if (th <= 0.4) continue;
+      cellBox(ctx, xs[3], t.y0, xs[6] - xs[3], th, LW_THIN);
+      if (t.lines && t.lines.length) {
+        drawLines(ctx, t.lines, xs[3], t.y0, xs[6] - xs[3], th, { size: t.size || FS.td, top: t.y0 + 2.2 });
+      }
+      if (t.ev && t.ev.length) {
+        drawLines(ctx, t.ev, xs[3], t.y0, xs[6] - xs[3], th,
+          { size: FS.ev, color: '#4B5563', padX: 3, top: t.y0 + 2.2 + (t.lines ? t.lines.length * (t.size || FS.td) * LINE : 0) + 1.5 });
+      }
+    }
+    this.cur.merged = { phases: [], tasks: [] };
+  };
+
+  /* 새 쪽을 열고, 단계 칸이 이어지고 있으면 이어지는 칸을 연다 */
+  Layout.prototype._newPagePhase = function () {
+    this._newPage(true);
+    if (this.openPhase) this._openPhase('');   /* 이어지는 쪽 — 단계 이름은 첫 쪽에만 */
   };
 
   /* ------------------------------------------------------- 쪽 번호·꼬리말 채우기 */
@@ -683,86 +742,137 @@
   Layout.prototype._rows = function* () {
     this._header();
     this._analysisHead();
+    this.cur.merged = { phases: [], tasks: [] };
+    this.curPhase = null;
+    this.openPhase = false;
 
-    var rows = [];
-    var phases = this.m.phases;
-    for (var pi = 0; pi < phases.length; pi++) {
-      var ph = phases[pi] || {};
-      var rs = (Array.isArray(ph.rows) ? ph.rows : []).filter(function (r) {
-        return trim(r && r.task) || trim(r && r.hazard) || trim(r && r.measure);
-      });
-      if (!rs.length) rs = [{ task: '', hazard: '', measure: '', evidence: '' }];
-      for (var ri = 0; ri < rs.length; ri++) {
-        rows.push({
-          row: {
-            task: trim(rs[ri].task),
-            hazard: trim(rs[ri].hazard),
-            measure: trim(rs[ri].measure),
-            evidence: trim(rs[ri].evidence)
-          },
-          phase: ri === 0 ? str(ph.phase) : ''
-        });
-      }
-    }
-    if (!rows.length) rows.push({ row: { task: '', hazard: '', measure: '', evidence: '' }, phase: '' });
-
+    var groups = this._groups();
     var freshCap = this._freshCapacity();
+    var step = 0;
 
-    for (var i = 0; i < rows.length; i++) {
-      var r = rows[i];
-      var size = FS.td;
-      var g = this._rowLines(r.row, r.phase, size);
-      var hFull = this._linesHeight(g, size);
+    for (var gi = 0; gi < groups.length; gi++) {
+      var grp = groups[gi];
+      /* 페이지 위쪽에 몇 줄짜리 공간만 남았으면 단계 제목부터 새 쪽에서 시작한다 */
+      if (this._bodyBottom() - this.cur.y < Math.min(freshCap, HEAD_H * 2)) this._newPagePhase();
+      this._openPhase(grp.phase);
 
-      /* 새 쪽에도 다 들어가지 않는 초장문 행은 글꼴을 조금 줄여 본다(최소 6.6pt).
-         다만 너무 긴 행은 줄여도 한 쪽에 못 들어가므로 나눠 그린다 — 그때는 본문 크기를
-         그대로 두어 읽기 쉬운 글자로 두 쪽에 걸쳐 적는다. */
-      var shrinkable = hFull <= freshCap * 1.5;
-      var shrink = 0;
-      while (shrinkable && hFull > freshCap && size > FS_MIN && shrink++ < 6) {
-        size = Math.round((size - 0.6) * 10) / 10;
-        if (size < FS_MIN) size = FS_MIN;
-        g = this._rowLines(r.row, r.phase, size);
-        hFull = this._linesHeight(g, size);
-      }
+      for (var bi = 0; bi < grp.blocks.length; bi++) {
+        var block = grp.blocks[bi];
+        var size = FS.td;
+        var L = this._blockLines(block, size);
 
-      /* ① 쪽에 그대로 들어가면 한 행으로 그린다(기존과 같은 모양) */
-      if (hFull <= freshCap) {
-        if (this.cur.y + hFull > this._bodyBottom() - 1) this._newPage(true);
-        this._drawRow(g, size, false);
-        yield i;
-        continue;
-      }
-
-      /* ② 새 쪽에도 안 들어가는 초장문 행 — 쪽 높이에 맞춰 나눠 그린다 */
-      var first = true, pass = 0;
-      while (true) {
-        if (++pass > MAX_PAGES) throw new Error('행 나눔이 끝나지 않습니다(내용 확인 필요)');
-        /* 쪽 아래쪽에 몇 줄짜리 공간만 남았다면 새 쪽에서 시작한다 */
-        if (first && this._bodyBottom() - this.cur.y < Math.min(freshCap, 60)) this._newPage(true);
-        var cap = this._bodyBottom() - this.cur.y;
-        if (cap < HEAD_H) {
-          this._newPage(true);
-          cap = this._bodyBottom() - this.cur.y;
+        /* 새 쪽에도 안 들어가는 행은 글꼴을 조금 줄여 본다(최소 6.6pt).
+           그래도 넘치면 아래에서 쪽 높이에 맞춰 나눠 그린다. */
+        var shrink = 0;
+        while (L.h > freshCap && L.h <= freshCap * 1.5 && size > FS_MIN && shrink++ < 6) {
+          size = Math.round((size - 0.6) * 10) / 10;
+          if (size < FS_MIN) size = FS_MIN;
+          L = this._blockLines(block, size);
         }
-        var fit = this._fitLines(g, cap, size);
-        if (!fit.head) {
-          /* 이 쪽에는 한 줄도 못 넣는다 → 새 쪽에서 다시 */
-          var before = this.pages.length;
-          this._newPage(true);
-          if (this.pages.length === before) throw new Error('쪽 나눔 실패');
-          continue;
+
+        var lh = size * LINE, padY = 2.2;
+        /* 단계 첫 행이면 단계 이름 높이를 확보한다(구분 칸에서 글자가 잘리지 않게) */
+        if (bi === 0 && this.curPhase && this.curPhase.needH > L.h && L.pairs.length) {
+          L.pairs[L.pairs.length - 1].h += this.curPhase.needH - L.h;
+          L.h = this.curPhase.needH;
         }
-        this._drawRow(fit.head, size, !first);
-        first = false;
-        if (!fit.tail) break;
-        g = fit.tail;
-        this._newPage(true);   /* 이어지는 부분은 다음 쪽 첫 행으로 */
+        var taskQ = L.task.slice(), evQ = L.ev.slice();
+        var pairs = L.pairs;
+        var pi = 0;
+        var hazRest = pairs[0].haz.slice(), meaRest = pairs[0].mea.slice();
+        var fullPair = true;   /* 지금 쌍이 아직 잘리지 않았는지 — 잘리면 남은 줄로 높이를 잰다 */
+
+        /* 이 행에서 아직 그리지 않은 높이 — 남은 쌍들의 높이 합과 남은 작업 내용 줄 중 큰 쪽 */
+        function remainingH() {
+          var h = 0;
+          if (pi < pairs.length) {
+            h = fullPair ? pairs[pi].h : Math.max(1, hazRest.length, meaRest.length) * lh + padY * 2;
+            for (var k = pi + 1; k < pairs.length; k++) h += pairs[k].h;
+          }
+          var taskNeed = (taskQ.length || evQ.length)
+            ? Math.max(1, taskQ.length) * lh + evQ.length * FS.ev * LINE + padY * 2 + (evQ.length ? 1.5 : 0)
+            : 0;
+          return Math.max(h, taskNeed);
+        }
+
+        /* 이 행이 끝날 때까지 — 쪽이 모자라면 나눠 그린다 */
+        while (pi < pairs.length || taskQ.length || evQ.length) {
+          if (++step > MAX_PAGES * 400) throw new Error('행 나눔이 끝나지 않습니다(내용 확인 필요)');
+
+          var avail = this._bodyBottom() - this.cur.y;
+          /* 쪽 아래에 한 줄도 못 넣으면 새 쪽에서 시작한다 */
+          if (avail < lh + padY * 2 + 0.5) {
+            this._newPagePhase();
+            avail = this._bodyBottom() - this.cur.y;
+            if (avail < lh + padY * 2 + 0.5) throw layoutError('TOO_MANY_PAGES', '한 쪽에 한 줄도 들어가지 않습니다');
+          }
+
+          var remH = remainingH();
+
+          var segY0 = this.cur.y;
+          var tunnel = Math.min(remH, avail);
+          var room = Math.max(0, tunnel - padY * 2);
+          var nTask = Math.min(taskQ.length, Math.floor(room / lh));
+          var nEv = Math.min(evQ.length, Math.floor((room - nTask * lh) / (FS.ev * LINE)));
+
+          /* 작업 내용 칸 — 이 조각에 들어가는 만큼만 줄을 그린다(남은 줄은 다음 쪽으로) */
+          this._pageMerged().tasks.push({
+            y0: segY0, y1: segY0 + tunnel, size: size,
+            lines: taskQ.splice(0, nTask), ev: evQ.splice(0, nEv)
+          });
+
+          /* 위험 요소·안전 대책 쌍 — 이 조각에 들어가는 만큼 */
+          var y = segY0, end = segY0 + tunnel;
+          while (pi < pairs.length && end - y > 0.2) {
+            var room2 = end - y;
+            var pairH = fullPair && pairs[pi]
+              ? pairs[pi].h
+              : Math.max(1, hazRest.length, meaRest.length) * lh + padY * 2;
+            if (pairH <= room2 + 0.05) {
+              this._drawPair(hazRest, meaRest, y, pairH, size);
+              y += pairH; pi++;
+              fullPair = true;
+              if (pi < pairs.length) { hazRest = pairs[pi].haz.slice(); meaRest = pairs[pi].mea.slice(); }
+              continue;
+            }
+            /* 이 쪽에 남은 만큼만 줄을 나눠 그리고 나머지는 다음 쪽으로 */
+            var fit = splitPair(hazRest, meaRest, room2, size);
+            if (!fit) break;
+            this._drawPair(fit.haz, fit.mea, y, fit.h, size);
+            y += fit.h;
+            if (!fit.hazRest.length && !fit.meaRest.length) {
+              pi++;
+              fullPair = true;
+              if (pi < pairs.length) { hazRest = pairs[pi].haz.slice(); meaRest = pairs[pi].mea.slice(); }
+            } else {
+              hazRest = fit.hazRest; meaRest = fit.meaRest; fullPair = false;
+            }
+            break;
+          }
+          this.cur.y = y;
+          yield step;
+
+          if (pi >= pairs.length && !taskQ.length && !evQ.length) break;
+          /* 아직 남았으면 이 쪽은 가득 찼다 — 다음 쪽에서 이어 그린다 */
+          this._newPagePhase();
+        }
       }
-      yield i;
+      this._closePhase();
     }
 
-    this._finishPage();   /* 마지막 쪽 — 쪽 번호를 적고 인코딩한 뒤 캔버스를 비운다 */
+    /* 마지막 쪽 — 표 아래 테두리(왼쪽 여백 열 포함)를 닫고 쪽 번호를 적는다 */
+    var ctx = this.cur.ctx, xs = this.xs;
+    if (ctx) {
+      ctx.save();
+      ctx.lineWidth = LW_THIN;
+      ctx.strokeStyle = '#000000';
+      ctx.beginPath();
+      ctx.moveTo(xs[0], this.cur.y);
+      ctx.lineTo(xs[1], this.cur.y);
+      ctx.stroke();
+      ctx.restore();
+    }
+    this._finishPage();
   };
 
   /* 동기 실행 */

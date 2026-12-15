@@ -77,7 +77,9 @@
     { no: '1.', label: '공정', key: 'process', rows: [6, 8], labelCols: 'A:C', valCols: 'D:L' },
     { no: '2.', label: '작업명', key: 'taskName', rows: [9, 11], labelCols: 'A:C', valCols: 'D:L' },
     { no: '3.', label: '작업개요', key: 'summary', rows: [12, 14], labelCols: 'A:C', valCols: 'D:L' },
-    { no: '4.', label: '개인보호구 및 안전장비', key: 'ppe', rows: [15, 17], labelCols: 'A:F', valCols: 'G:L' },
+    /* 4번도 다른 항목과 같은 라벨 범위(A:C)를 쓴다 — 라벨/값 세로 구분선이
+       1~3·5~6번과 한 줄로 맞는다(예전 A:F 는 이 줄만 구분선이 오른쪽으로 밀렸다) */
+    { no: '4.', label: '개인보호구 및 안전장비', key: 'ppe', rows: [15, 17], labelCols: 'A:C', valCols: 'D:L' },
     { no: '5.', label: '작업공구', key: 'tools', rows: [18, 19], labelCols: 'A:C', valCols: 'D:L' },
     { no: '6.', label: '작업 Flow', key: 'flow', rows: [20, 21], labelCols: 'A:C', valCols: 'D:L' }
   ];
@@ -154,11 +156,53 @@
   };
   JSA.state = state;
 
-  function blankRows(n) {
+  /* ---------------------------------------------- 위험요소·안전대책 (복수 지원)
+     한 행(작업 내용)은 위험 요소·안전 대책을 여러 쌍 담을 수 있다.
+       row.hazards = [{ hazard, measure }, …]
+     예전 저장 문서·AI 응답(단일 hazard/measure)은 그 한 쌍으로 읽는다 —
+     row.hazard / row.measure 는 언제나 첫 쌍을 그대로 비추어 두므로
+     검색·통계·Excel 등 예전 필드를 읽는 코드도 그대로 동작한다. */
+  function rowHazards(r) {
     var out = [];
-    for (var i = 0; i < (n || 1); i++) out.push({ task: '', hazard: '', measure: '', evidence: '' });
+    if (r && Array.isArray(r.hazards)) {
+      r.hazards.forEach(function (h) {
+        if (!h) return;
+        var hz = h.hazard == null ? '' : String(h.hazard);
+        var ms = h.measure == null ? '' : String(h.measure);
+        if (!trim(hz) && !trim(ms)) return;
+        out.push({ hazard: hz, measure: ms });
+      });
+    }
+    if (!out.length) out.push({ hazard: (r && r.hazard) || '', measure: (r && r.measure) || '' });
     return out;
   }
+  /* 편집 가능한 모양으로 만든다(빈 쌍도 보존) + 첫 쌍(값이 있는 첫 쌍)을 예전 필드에 비춘다 */
+  function ensureRow(r) {
+    if (!r) return r;
+    if (!Array.isArray(r.hazards)) r.hazards = rowHazards(r);
+    if (!r.hazards.length) r.hazards = [{ hazard: '', measure: '' }];
+    var first = r.hazards[0];
+    for (var i = 0; i < r.hazards.length; i++) {
+      if (trim(r.hazards[i].hazard) || trim(r.hazards[i].measure)) { first = r.hazards[i]; break; }
+    }
+    r.hazard = first.hazard || '';
+    r.measure = first.measure || '';
+    return r;
+  }
+  function rowHasText(r) {
+    if (!r) return false;
+    if (trim(r.task)) return true;
+    return rowHazards(r).some(function (h) { return trim(h.hazard) || trim(h.measure); });
+  }
+  /* 행이 표에서 차지하는 줄 수(위험요소 쌍 수) */
+  function rowSpanOf(r) { return Math.max(1, rowHazards(r).length); }
+
+  function blankRows(n) {
+    var out = [];
+    for (var i = 0; i < (n || 1); i++) out.push({ task: '', hazard: '', measure: '', evidence: '', hazards: [{ hazard: '', measure: '' }] });
+    return out;
+  }
+  function blankRow() { return blankRows(1)[0]; }
   function blankDoc() {
     return {
       meta: readForm(),
@@ -549,7 +593,9 @@
       flow: (result && result.flow && result.flow.length) ? result.flow.slice() : ['', '', ''],
       phases: PHASES.map(function (p, i) {
         var found = result && result.phases && result.phases.filter(function (x) { return x.phase === p; })[0];
-        return { phase: p, rows: (found && found.rows && found.rows.length) ? found.rows.slice() : blankRows(1) };
+        var rows = (found && found.rows && found.rows.length) ? found.rows.slice() : blankRows(1);
+        rows.forEach(ensureRow);   /* AI 응답의 hazards 배열(복수 위험요소)을 편집 모양으로 */
+        return { phase: p, rows: rows };
       })
     };
     /* AI 가 제안한 개요·보호구·공구는 빈 칸만 채운다(사용자가 쓴 값 우선) */
@@ -666,19 +712,39 @@
     if (!doc) { box.innerHTML = ''; return; }
     box.innerHTML = doc.phases.map(function (ph, pi) {
       var rows = ph.rows.map(function (r, ri) {
+        ensureRow(r);
+        /* 한 작업 내용 안의 위험 요소·안전 대책 쌍 — 상세 버전은 여러 쌍을 담는다 */
+        var pairs = r.hazards.map(function (hz, hi) {
+          var canDel = r.hazards.length > 1;
+          return '<div class="rounded-lg border border-slate-200 bg-white px-2 py-1.5">' +
+            '<div class="flex items-center justify-between mb-1">' +
+              '<span class="text-[10px] font-bold text-slate-500 mono">' +
+                (r.hazards.length > 1 ? '위험요소·대책 ' + (hi + 1) : '① 위험 요소 · 안전 대책') + '</span>' +
+              (canDel
+                ? '<button type="button" data-hz-del="' + pi + ':' + ri + ':' + hi + '" title="이 위험요소·대책 쌍 삭제" class="w-5 h-5 rounded border border-slate-200 text-rose-500 hover:bg-rose-50 text-[11px] leading-none">×</button>'
+                : '') +
+            '</div>' +
+            '<div class="grid md:grid-cols-2 gap-1.5">' +
+              '<div><label class="lbl">위험 요소</label><textarea rows="2" data-cell="' + pi + ':' + ri + ':hz:' + hi + ':hazard" class="fld" placeholder="이 작업에서 생길 수 있는 위험">' + esc(hz.hazard) + '</textarea></div>' +
+              '<div><label class="lbl">안전 대책</label><textarea rows="2" data-cell="' + pi + ':' + ri + ':hz:' + hi + ':measure" class="fld" placeholder="제거→대체→공학적→관리적→보호구 순">' + esc(hz.measure) + '</textarea></div>' +
+            '</div>' +
+          '</div>';
+        }).join('');
         return '<div class="rounded-xl border border-slate-200 p-2.5 bg-white">' +
           '<div class="flex items-center justify-between mb-1.5">' +
-            '<span class="text-[10.5px] font-bold text-slate-400 mono">행 ' + (ri + 1) + '</span>' +
+            '<span class="text-[10.5px] font-bold text-slate-400 mono">행 ' + (ri + 1) +
+              (r.hazards.length > 1 ? ' · 위험요소 ' + r.hazards.length + '개' : '') + '</span>' +
             '<div class="flex items-center gap-1">' +
               '<button type="button" data-row-up="' + pi + ':' + ri + '" class="w-6 h-6 rounded border border-slate-200 text-slate-500 hover:bg-slate-100 text-[11px]">↑</button>' +
               '<button type="button" data-row-down="' + pi + ':' + ri + '" class="w-6 h-6 rounded border border-slate-200 text-slate-500 hover:bg-slate-100 text-[11px]">↓</button>' +
-              '<button type="button" data-row-del="' + pi + ':' + ri + '" class="w-6 h-6 rounded border border-slate-200 text-rose-500 hover:bg-rose-50 text-[12px]">×</button>' +
+              '<button type="button" data-row-del="' + pi + ':' + ri + '" title="이 행 삭제" class="w-6 h-6 rounded border border-slate-200 text-rose-500 hover:bg-rose-50 text-[12px]">×</button>' +
             '</div>' +
           '</div>' +
-          '<div class="grid md:grid-cols-3 gap-2">' +
-            '<div><label class="lbl">작업 내용</label><textarea rows="2" data-cell="' + pi + ':' + ri + ':task" class="fld" placeholder="이 단계에서 실제로 하는 일">' + esc(r.task) + '</textarea></div>' +
-            '<div><label class="lbl">위험 요소</label><textarea rows="2" data-cell="' + pi + ':' + ri + ':hazard" class="fld" placeholder="이 작업에서 생길 수 있는 위험">' + esc(r.hazard) + '</textarea></div>' +
-            '<div><label class="lbl">안전 대책</label><textarea rows="2" data-cell="' + pi + ':' + ri + ':measure" class="fld" placeholder="제거→대체→공학적→관리적→보호구 순">' + esc(r.measure) + '</textarea></div>' +
+          '<div><label class="lbl">작업 내용</label><textarea rows="2" data-cell="' + pi + ':' + ri + ':task" class="fld" placeholder="이 단계에서 실제로 하는 일">' + esc(r.task) + '</textarea></div>' +
+          '<div class="mt-1.5 space-y-1.5">' + pairs + '</div>' +
+          '<div class="mt-1.5 flex items-center justify-between gap-2">' +
+            '<button type="button" data-hz-add="' + pi + ':' + ri + '" class="px-2 py-1 rounded-lg border border-amber-300 bg-amber-50 text-amber-800 text-[10.5px] font-bold hover:bg-amber-100">＋ 위험요소·안전대책 추가</button>' +
+            '<span class="text-[10px] text-slate-400">한 작업에 위험이 여럿이면 쌍으로 나눠 적습니다</span>' +
           '</div>' +
           '<div class="mt-1.5"><label class="lbl">근거 (사진 파일명 · 입력정보 기반)</label>' +
             '<input type="text" data-cell="' + pi + ':' + ri + ':evidence" value="' + esc(r.evidence) + '" class="fld" placeholder="예: IMG_1.jpg"></div>' +
@@ -697,14 +763,46 @@
     box.querySelectorAll('[data-cell]').forEach(function (el) {
       el.addEventListener('input', function () {
         var p = el.getAttribute('data-cell').split(':');
-        state.doc.phases[Number(p[0])].rows[Number(p[1])][p[2]] = el.value;
+        var row = state.doc.phases[Number(p[0])].rows[Number(p[1])];
+        ensureRow(row);
+        if (p[2] === 'hz') {
+          var pair = row.hazards[Number(p[3])];
+          if (pair) pair[p[4]] = el.value;
+          ensureRow(row);
+        } else {
+          row[p[2]] = el.value;
+        }
         markEdited();
         schedulePreview();
       });
     });
+    box.querySelectorAll('[data-hz-add]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var p = b.getAttribute('data-hz-add').split(':');
+        var row = state.doc.phases[Number(p[0])].rows[Number(p[1])];
+        ensureRow(row);
+        row.hazards.push({ hazard: '', measure: '' });
+        markEdited(); renderPhases(); schedulePreview();
+        /* 새로 생긴 쌍의 위험 요소 칸으로 바로 이동 */
+        var want = p[0] + ':' + p[1] + ':hz:' + (row.hazards.length - 1) + ':hazard';
+        var next = box.querySelector('[data-cell="' + want + '"]');
+        if (next && next.focus) { try { next.focus(); } catch (e) { /* ignore */ } }
+      });
+    });
+    box.querySelectorAll('[data-hz-del]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var p = b.getAttribute('data-hz-del').split(':');
+        var row = state.doc.phases[Number(p[0])].rows[Number(p[1])];
+        ensureRow(row);
+        if (row.hazards.length < 2) return;
+        row.hazards.splice(Number(p[2]), 1);
+        ensureRow(row);
+        markEdited(); renderPhases(); schedulePreview();
+      });
+    });
     box.querySelectorAll('[data-phase-add]').forEach(function (b) {
       b.addEventListener('click', function () {
-        state.doc.phases[Number(b.getAttribute('data-phase-add'))].rows.push({ task: '', hazard: '', measure: '', evidence: '' });
+        state.doc.phases[Number(b.getAttribute('data-phase-add'))].rows.push(blankRow());
         markEdited(); renderPhases(); schedulePreview();
       });
     });
@@ -713,7 +811,7 @@
         var p = b.getAttribute('data-row-del').split(':');
         var ph = state.doc.phases[Number(p[0])];
         ph.rows.splice(Number(p[1]), 1);
-        if (!ph.rows.length) ph.rows.push({ task: '', hazard: '', measure: '', evidence: '' });
+        if (!ph.rows.length) ph.rows.push(blankRow());
         markEdited(); renderPhases(); schedulePreview();
       });
     });
@@ -844,10 +942,29 @@
 
   /* 하단(22행~): 분석표 — 인쇄 시 페이지마다 머리행 반복
      · iOS Safari(WebKit)도 매 페이지에 머리행을 반복하도록 독립 <table> + 실제 <thead>·<th> 로 둔다.
-     · rowspan 은 페이지 경계에서 WebKit 이 테두리를 깨므로 쓰지 않는다.
-       단계명은 단계 첫 행에만 적고, 이어지는 행의 구분 칸은 윗선을 지워 한 칸처럼 보이게 한다. */
-  function bodyTableHtml(doc, withEvidence) {
+     · 구분 칸(단계)은 그 단계 전체를, 작업 내용 칸은 그 행의 위험요소 쌍 전체를
+       rowspan 으로 덮는다 → 칸 안쪽에 가로선이 그어지지 않는다.
+       (쪽이 나뉘는 인쇄에서도 브라우저가 필요한 만큼 칸을 이어 그린다) */
+  function bodyTableHtml(doc, withEvidence, opts) {
+    opts = opts || {};
+    var merge = !opts.noRowspan;   /* 인쇄본은 false — 아래 설명 참고 */
     var h = [];
+    var groups = (doc.phases || []).map(function (ph) {
+      var rows = (ph.rows || []).filter(rowHasText);
+      if (!rows.length) rows = [blankRow()];
+      var blocks = rows.map(function (r) {
+        return {
+          task: trim(r.task),
+          evidence: withEvidence ? trim(r.evidence || '') : '',
+          hazards: rowHazards(r)
+        };
+      });
+      var span = blocks.reduce(function (n, b) { return n + b.hazards.length; }, 0);
+      return { phase: ph.phase, blocks: blocks, span: span };
+    });
+    var totalRows = groups.reduce(function (n, g) { return n + g.span; }, 0);
+    var rowIdx = 0;
+
     h.push('<table class="jsa-sheet jsa-analysis">');
     h.push(colgroup());
     h.push('<thead><tr>' +
@@ -857,25 +974,35 @@
       '<th class="th" colspan="4">위험 요소</th>' +
       '<th class="th" colspan="2">안전 대책</th>' +
       '</tr></thead><tbody>');
-    doc.phases.forEach(function (ph) {
-      var rows = (ph.rows || []).filter(function (r) {
-        return trim(r.task) || trim(r.hazard) || trim(r.measure);
-      });
-      if (!rows.length) rows = [{ task: '', hazard: '', measure: '', evidence: '' }];
-      var last = rows.length - 1;
-      rows.forEach(function (r, i) {
-        var t = rowText(r, withEvidence);
-        var ev = (withEvidence && t.evidence) ? '<div class="ev">근거: ' + esc(t.evidence) + '</div>' : '';
-        var cls = (i === 0 ? 'row-first' : 'row-cont') + (i === last ? ' row-last' : '');
-        h.push('<tr class="' + cls + '">');
-        h.push('<td class="spacer"></td>');
-        h.push(i === 0
-          ? '<td class="phase" colspan="2">' + esc(ph.phase) + '</td>'
-          : '<td class="phase phase-cont" colspan="2"></td>');
-        h.push('<td colspan="3">' + nl2br(t.task) + ev + '</td>');
-        h.push('<td colspan="4">' + nl2br(t.hazard) + '</td>');
-        h.push('<td colspan="2">' + nl2br(t.measure) + '</td>');
-        h.push('</tr>');
+    groups.forEach(function (g) {
+      var firstOfPhase = true;
+      g.blocks.forEach(function (b) {
+        b.hazards.forEach(function (hz, hi) {
+          var lastOfPhase = (rowIdx + g.span - 1 === totalRows - 1);
+          h.push('<tr' + (firstOfPhase ? ' class="row-first"' : ' class="row-cont"') + '>');
+          h.push('<td class="spacer"></td>');
+          if (firstOfPhase) {
+            /* 구분 칸 — 단계 첫 줄: 이름 / 이어지는 줄: 빈 칸(윗선 없음) */
+            h.push('<td class="phase"' + (merge ? ' colspan="2" rowspan="' + g.span + '"' +
+              (lastOfPhase ? ' data-last="1"' : '') : ' colspan="2"') + '>' + esc(g.phase) + '</td>');
+            firstOfPhase = false;
+          } else if (!merge) {
+            h.push('<td class="phase phase-cont" colspan="2"></td>');
+          }
+          if (hi === 0) {
+            var ev = b.evidence ? '<div class="ev">근거: ' + esc(b.evidence) + '</div>' : '';
+            h.push('<td class="task-cell" data-col="task" colspan="3"' +
+              (merge ? ' rowspan="' + b.hazards.length + '"' +
+                (rowIdx + b.hazards.length - 1 === totalRows - 1 ? ' data-last="1"' : '') : '') + '>' +
+              nl2br(b.task) + ev + '</td>');
+          } else if (!merge) {
+            h.push('<td class="task-cell task-cont" colspan="3"></td>');
+          }
+          h.push('<td class="hazard" data-col="hazard" colspan="4">' + nl2br(hz.hazard) + '</td>');
+          h.push('<td class="measure" data-col="measure" colspan="2">' + nl2br(hz.measure) + '</td>');
+          h.push('</tr>');
+          rowIdx++;
+        });
       });
     });
     h.push('</tbody></table>');
@@ -885,11 +1012,15 @@
   function formHtml(doc, opts) {
     opts = opts || {};
     var withEvidence = opts.withEvidence !== undefined ? opts.withEvidence : state.showEvidence;
+    /* 인쇄본은 rowspan 대신 이어지는 칸의 윗선을 지우는 방식으로 그린다.
+       브라우저(특히 Chromium)는 rowspan 칸을 쪽 경계에서 자르지 못해
+       단계 하나가 통째로 다음 쪽으로 밀리고 앞 쪽 아래가 비어 버린다. */
+    var bodyOpts = { noRowspan: !!opts.noRowspan };
     /* 인쇄본의 승인 띠 — 이 문서(doc)의 상태에서 만든 값을 그대로 넣는다.
        (opts.stamp 를 주지 않는 미리보기는 jsa-p45.js 가 자기 띠를 붙인다) */
     var stamp = opts.stamp || null;
     return '<div class="jsa-doc">' + (stamp ? stampBandHtml(stamp) : '') +
-      headerTableHtml(doc) + bodyTableHtml(doc, withEvidence) + '</div>';
+      headerTableHtml(doc) + bodyTableHtml(doc, withEvidence, bodyOpts) + '</div>';
   }
   JSA.formHtml = function (doc, opts) { return formHtml(doc || currentDoc(), opts); };
 
@@ -1096,43 +1227,56 @@
     return wb;
   }
 
-  /* 분석표 채우기 — 새로 만들기/템플릿 공용. startRow 다음부터 단계 행을 쓴다. */
+  /* 분석표 채우기 — 새로 만들기/템플릿 공용. startRow 다음부터 단계 행을 쓴다.
+     한 작업 내용의 위험요소·대책 쌍(상세 버전)은 Excel 에서 쌍마다 한 줄로 적고
+     작업 내용(D:F)·구분(B:C)은 병합해 한 칸으로 보이게 한다 — PDF·화면과 같은 모양. */
   function writeAnalysisRows(ws, doc, blank, headerRow, fromTemplate) {
     var startRow = headerRow + 1;
-    /* 빈 양식은 회사 원본과 같은 행 구성(작업전 9 · 작업시 7 · 작업종료후 13) */
+    /* 빈 양식(내용 없이 인쇄)만 회사 원본과 같은 행 구성(작업전 9 · 작업시 7 · 작업종료후 13).
+       실제 문서는 행 수 상한이 없다 — 위험요소 쌍이 많으면 그만큼 줄이 늘어난다. */
     var BLANK_ROWS = { '1. 작업전': 9, '2. 작업시': 7, '3. 작업종료 후': 13 };
     var phaseRows = doc.phases.map(function (ph) {
-      var rows = (ph.rows || []).filter(function (r) { return trim(r.task) || trim(r.hazard) || trim(r.measure); });
+      var rows = (ph.rows || []).filter(rowHasText);
       if (blank) rows = blankRows(BLANK_ROWS[ph.phase] || 5);
-      if (!rows.length) rows = [{ task: '', hazard: '', measure: '', evidence: '' }];
+      if (!rows.length) rows = [blankRow()];
       return { phase: ph.phase, rows: rows };
     });
+    function mergeSafe(range) {
+      try { ws.mergeCells(range); } catch (e) { /* 템플릿에 이미 병합된 범위 — 그대로 둔다 */ }
+    }
     var r = startRow;
     phaseRows.forEach(function (ph) {
       var first = r;
       ph.rows.forEach(function (row) {
-        ws.getRow(r).height = blank ? 22 : Math.max(
-          24,
-          estHeight(row.task, 36, 24),
-          estHeight(row.hazard, 45, 24),
-          estHeight(row.measure, 60, 24)
-        );
         var t = rowText(row, state.showEvidence);
-        ws.getCell('A' + r).value = '';
-        ws.getCell('D' + r).value = t.task + ((state.showEvidence && t.evidence) ? '\n(근거: ' + t.evidence + ')' : '');
-        ws.getCell('G' + r).value = t.hazard;
-        ws.getCell('K' + r).value = t.measure;
-        ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L'].forEach(function (col) {
-          var cell = ws.getCell(col + r);
-          try {
-            cell.alignment = { vertical: 'top', horizontal: 'left', wrapText: true };
-            if (!fromTemplate) styleCell(cell, { align: { vertical: 'top', horizontal: 'left', wrapText: true } });
-          } catch (e) { /* 병합 셀 무시 */ }
+        var hs = blank ? [{ hazard: '', measure: '' }] : rowHazards(row);
+        var blockFirst = r;
+        hs.forEach(function (hz, hi) {
+          ws.getRow(r).height = blank ? 22 : Math.max(
+            24,
+            estHeight(hi === 0 ? t.task : '', 36, 24),
+            estHeight(hz.hazard, 45, 24),
+            estHeight(hz.measure, 60, 24)
+          );
+          ws.getCell('A' + r).value = '';
+          ws.getCell('D' + r).value = hi === 0
+            ? t.task + ((state.showEvidence && t.evidence) ? '\n(근거: ' + t.evidence + ')' : '')
+            : '';
+          ws.getCell('G' + r).value = trim(hz.hazard);
+          ws.getCell('K' + r).value = trim(hz.measure);
+          ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L'].forEach(function (col) {
+            var cell = ws.getCell(col + r);
+            try {
+              cell.alignment = { vertical: 'top', horizontal: 'left', wrapText: true };
+              if (!fromTemplate) styleCell(cell, { align: { vertical: 'top', horizontal: 'left', wrapText: true } });
+            } catch (e) { /* 병합 셀 무시 */ }
+          });
+          r++;
         });
-        r++;
+        if (hs.length > 1) mergeSafe('D' + blockFirst + ':F' + (r - 1));
       });
       var last = r - 1;
-      ws.mergeCells('B' + first + ':C' + last);
+      mergeSafe('B' + first + ':C' + last);
       ws.getCell('B' + first).value = ph.phase;
       styleCell(ws.getCell('B' + first), { bold: true, size: 10.5, align: { vertical: 'top', horizontal: 'left', wrapText: true } });
     });
@@ -1340,6 +1484,12 @@
     /* 기존 JSA 업그레이드 결과를 ③ 편집기에 반영하고 진단 리포트를 그린다 */
     JSA.debugApplyUpgrade = function (result, info) {
       applyUpgrade(result, info || { model: 'test', detailLevel: state.detailLevel });
+    };
+
+    /* 지금 화면의 문서를 PDF 생성기 입력(buildPrintModel) 그대로 돌려준다 —
+       「화면 미리보기 == PDF」를 테스트가 같은 모델로 비교할 수 있게 한다. */
+    JSA.debugPrintModel = function (withEvidence) {
+      return buildPrintModel(currentDoc(), withEvidence === undefined ? state.showEvidence : !!withEvidence);
     };
   }
 
@@ -1623,15 +1773,21 @@
         };
       }),
       phases: (doc.phases || []).map(function (ph) {
-        var rows = (ph.rows || []).filter(function (r) {
-          return trim(r.task) || trim(r.hazard) || trim(r.measure);
-        });
-        if (!rows.length) rows = [{ task: '', hazard: '', measure: '', evidence: '' }];
+        var rows = (ph.rows || []).filter(rowHasText);
+        if (!rows.length) rows = [blankRow()];
         return {
           phase: ph.phase,
           rows: rows.map(function (r) {
             var t = rowText(r, withEvidence);
-            return { task: t.task, hazard: t.hazard, measure: t.measure, evidence: withEvidence ? t.evidence : '' };
+            var hs = rowHazards(r);
+            return {
+              task: t.task,
+              /* 첫 쌍은 예전 필드에도 그대로 — hazard/measure 만 읽는 코드와 호환 */
+              hazard: hs[0].hazard,
+              measure: hs[0].measure,
+              hazards: hs.map(function (hz) { return { hazard: trim(hz.hazard), measure: trim(hz.measure) }; }),
+              evidence: withEvidence ? t.evidence : ''
+            };
           })
         };
       }),
@@ -1805,7 +1961,7 @@
     var root = $('printRoot');
     if (!root) return;
     /* 인쇄본의 승인 띠도 이 문서(doc)의 저장 상태에서 만든다 — PDF 와 같은 내용 */
-    root.innerHTML = formHtml(doc, { withEvidence: withEvidence, stamp: stampOfDoc(doc) });
+    root.innerHTML = formHtml(doc, { withEvidence: withEvidence, stamp: stampOfDoc(doc), noRowspan: true });
     document.body.classList.add('print-jsa');
     void root.offsetHeight;   /* 인쇄용 스타일 적용을 동기로 끝낸다 */
 
@@ -2091,12 +2247,18 @@
       if (!it) return;
       var key = it.phase && grouped[it.phase] !== undefined ? it.phase : PHASES[0];
       if (!grouped[key]) grouped[key] = [];
-      grouped[key].push({
+      var row = {
         task: it.task || '', hazard: it.hazard || '', measure: it.measure || '', evidence: it.evidence || ''
+      };
+      if (Array.isArray(it.hazards) && it.hazards.length) row.hazards = it.hazards.map(function (h) {
+        return { hazard: (h && h.hazard) || '', measure: (h && h.measure) || '' };
       });
+      grouped[key].push(row);
     });
     return PHASES.map(function (p) {
-      return { phase: p, rows: grouped[p] && grouped[p].length ? grouped[p] : blankRows(1) };
+      var rows = grouped[p] && grouped[p].length ? grouped[p] : blankRows(1);
+      rows.forEach(ensureRow);
+      return { phase: p, rows: rows };
     });
   }
   function docFromRec(rec) {
@@ -2228,10 +2390,15 @@
     var items = [];
     (doc.phases || []).forEach(function (ph) {
       (ph.rows || []).forEach(function (r) {
-        if (!trim(r.task) && !trim(r.hazard) && !trim(r.measure)) return;
+        if (!rowHasText(r)) return;
+        var hs = rowHazards(r).map(function (hz) {
+          return { hazard: trim(hz.hazard), measure: trim(hz.measure) };
+        });
         items.push({
           phase: ph.phase,
-          task: trim(r.task), hazard: trim(r.hazard), measure: trim(r.measure),
+          task: trim(r.task), hazard: hs[0].hazard, measure: hs[0].measure,
+          /* 한 작업 내용의 여러 위험요소·대책 쌍(상세 버전) — 예전 문서에는 없다 */
+          hazards: hs.length > 1 ? hs : undefined,
           evidence: trim(r.evidence)
         });
       });
@@ -3251,7 +3418,7 @@
       if (!x) return;
       if (Array.isArray(x.rows)) {
         x.rows.forEach(function (r) {
-          if (r) flat.push({ phase: x.phase, work: r.work, hazard: r.hazard, control: r.control, evidence: r.evidence, needCheck: r.needCheck });
+          if (r) flat.push({ phase: x.phase, work: r.work, hazard: r.hazard, control: r.control, hazards: r.hazards, evidence: r.evidence, needCheck: r.needCheck });
         });
       } else {
         flat.push(x);
@@ -3269,12 +3436,16 @@
     var phases = PHASES.map(function (p) {
       var rows = flat.filter(function (r) { return phaseOf(r.phase) === p; }).map(function (r) {
         if (r.needCheck) needRows.push('확인 필요 항목 — ' + (trim(r.work) || trim(r.hazard) || p) + (r.evidence ? ' (' + r.evidence + ')' : ''));
-        return {
+        var hs = (Array.isArray(r.hazards) && r.hazards.length)
+          ? r.hazards.map(function (h) { return { hazard: (h && h.hazard) || '', measure: (h && h.control) || (h && h.measure) || '' }; })
+          : [{ hazard: r.hazard || '', measure: r.control || '' }];
+        return ensureRow({
           task: r.work || '',
           hazard: r.hazard || '',
           measure: r.control || '',
+          hazards: hs,
           evidence: trim(r.evidence || '') + (r.needCheck ? ' · 확인 필요' : '')
-        };
+        });
       });
       return { phase: p, rows: rows.length ? rows : blankRows(1) };
     });
