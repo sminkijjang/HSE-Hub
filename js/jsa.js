@@ -3548,6 +3548,18 @@
 
   /* ---------------------------------------------------- 다건 UI 이벤트 연결 */
   function initBatch() {
+    /* 여러 건 일괄 생성은 접었다 펼 수 있다 — PC 는 펼쳐 두고, 모바일은 접어 스크롤을 줄인다 */
+    var det = $('batchDetails');
+    if (det) {
+      if (window.innerWidth >= 1024) det.open = true;
+      var paintHint = function () {
+        var h = $('batchDetailsHint');
+        if (h) h.textContent = det.open ? '접기 ▴' : '펼치기 ▾';
+      };
+      paintHint();
+      det.addEventListener('toggle', paintHint);
+    }
+
     var modes = $('batchPhotoModes');
     if (modes) {
       modes.querySelectorAll('[data-batch-mode]').forEach(function (b) {
