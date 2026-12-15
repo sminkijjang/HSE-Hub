@@ -48,13 +48,14 @@ Draft PR — 게시판 사진 올릴 때 **사람 얼굴 자동 가림(블러)**
 - 스팸 글·댓글 → 서버 요청 0건 + 안내 표시, 정상 글(law.go.kr·kosha.or.kr) → 등록 요청 발생
 - 스팸 규칙 표 15건(차단 10 · 통과 5) 기대 일치, 게스트 사진 선택 잠김 유지
 - PC 1440×900 · 모바일 390×844 가로 넘침 0px, 콘솔 오류 0건
+- JSA 에서 「사람 자동 가리기」를 꺼 둔 브라우저에서도 게시판 사진은 자동 가림 + 첨부 동작
 
 ### 대표 스크린샷 (`deliverables/board-blur/shots/`)
 - `pc-01-auto-blur-preview.png` — 사진 선택 직후: 자동 가림 2곳 + 「가림 편집」 + 「가린 사진 1장 첨부」
 - `pc-03-editor.png` — 수동 가림 편집기(틸 톤·이모지 없음), 두 얼굴 모자이크 상태에서 덧가리기
 - `pc-04-manual-edit-saved.png` — 손본 뒤 배지 「자동 가림 2곳 · 손봄」, 첨부된 썸네일
 - `pc-05-spam-blocked.png` — 스팸 글 차단 안내(내용 칸 아래) + 등록 요청 없음
-- `pc-06-comment.png` — 댓글 스팸 차단
+- `pc-06-comment-blocked.png` — 댓글 스팸 차단(댓글 폼 안내) · `pc-07-comment-ok.png` — 정상 댓글 통과
 - `mobile-01-auto-blur-preview.png`, `mobile-02-editor.png`, `mobile-03-attached.png`
 - 기계 판독 결과: `deliverables/board-blur/result.json`
 
