@@ -27,7 +27,7 @@
   var state = {
     open: false, lessonNo: 1, idx: 0, playing: false, paused: false, rate: 1, voice: 0,
     auto: true, chunks: [], chunk: 0, completed: {}, finished: false, quizSel: {}, quizDone: false,
-    quizPass: false, heard: false, raf: null, lastPct: -1, autoTimer: null, toastTimer: null,
+    quizPass: false, quizPassed: false, quizScore: 0, heard: false, raf: null, lastPct: -1, autoTimer: null, toastTimer: null,
     heardMax: 0, lessonDone: false
   };
   var RATES = [1, 1.25, 1.5, 1.75];
@@ -409,7 +409,7 @@
     if (autoplay || wasPlaying) speakFrom(0);
   }
   function completeLesson() {
-    if (!state.quizPass) { toast('확인 퀴즈 3문항 이상 정답이면 교시가 완료됩니다.'); return; }
+    if (!state.quizPassed) { toast('확인 퀴즈 3문항 이상 정답이면 교시가 완료됩니다.'); return; }
     if (state.lessonDone) { API.close(); return; }
     state.lessonDone = true;
     if (window.EDU && window.EDU._planaComplete) window.EDU._planaComplete('hire8', LESSON.lesson.no, state.quizScore || 0);
@@ -462,7 +462,7 @@
       });
       var qx = $('h8qx' + qi); if (qx) qx.classList.add('show');
     });
-    state.quizDone = true; state.quizPass = score >= 3; state.quizScore = score;
+    state.quizDone = true; state.quizPass = score >= 3; state.quizPassed = state.quizPass; state.quizScore = score;
     var r = $('h8QuizResult');
     r.textContent = score + ' / ' + quiz.length + ' 정답 — ' + (state.quizPass ? '합격, 교시 완료' : '3문항 이상이면 이수');
     r.className = 'h8-result ' + (state.quizPass ? 'pass' : 'fail');
@@ -604,6 +604,7 @@
     return loadLesson(no).then(function (data) {
       LESSON = data; SLIDES = data.slides || [];
       state.lessonNo = no; state.idx = 0; state.lessonDone = false; state.completed = {};
+      state.quizPassed = false; state.quizScore = 0;
       state.voice = state.voice || 0;
       state.rate = RATES.indexOf(state.rate) >= 0 ? state.rate : 1;
       renderSlide(); buildDrawer(); closeToc();
