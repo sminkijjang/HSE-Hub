@@ -167,6 +167,34 @@
     }
   };
   JSA.state = state;
+  JSA.readForm = function () { return readForm(); };
+  JSA.toast = function (msg, kind) { toast(msg, kind); };
+
+  /* ------------------------------------- 전송 전 민감정보 가림 (js/jsa-redact.js)
+     AI 로 보내는 사본에만 적용한다 — 화면·PDF·저장 문서의 값은 원본 그대로다. */
+  function redact() { return window.JSARedact || null; }
+  function redactOn() { var r = redact(); return !!(r && r.isOn && r.isOn()); }
+  function maskMetaForSend(meta) {
+    var r = redact();
+    if (!r || !r.isOn()) return { meta: meta, total: 0, hits: {} };
+    try { return r.maskMeta(meta); } catch (e) { console.error(e); return { meta: meta, total: 0, hits: {} }; }
+  }
+  function maskTextForSend(text) {
+    var r = redact();
+    if (!r || !r.isOn()) return { text: text, total: 0, hits: {} };
+    try { return r.maskText(text); } catch (e) { console.error(e); return { text: text, total: 0, hits: {} }; }
+  }
+  function maskNameForSend(name) {
+    var m = maskTextForSend(name);
+    return m.total ? m.text : name;
+  }
+  /* 요청에 함께 실어 보내는 가림 요약(서버는 이 값을 읽지 않는다 — 호환용 기록) */
+  function redactionNote(texts, images) {
+    var t = 0, hits = {};
+    (texts || []).forEach(function (m) { t += (m && m.total) || 0; for (var k in ((m && m.hits) || {})) hits[k] = (hits[k] || 0) + m.hits[k]; });
+    return { applied: redactOn(), text: t, byCategory: hits, images: images || 0, audio: 'excluded', local: true };
+  }
+  function refreshRedact() { var r = redact(); if (r && r.refresh) { try { r.refresh(); } catch (e) { /* ignore */ } } }
 
   /* ---------------------------------------------- 위험요소·안전대책 (복수 지원)
      한 행(작업 내용)은 위험 요소·안전 대책을 여러 쌍 담을 수 있다.
@@ -361,6 +389,15 @@
         var bmp = await fileToBitmap(f);
         var out = resizeAndEncode(bmp);
         if (bmp.close) { try { bmp.close(); } catch (e) { /* ignore */ } }
+        /* 사람 얼굴(정면·측면) 자동 가리기 — 브라우저 안에서 픽셀을 덮는다(AI 호출 없음) */
+        var regions = [];
+        var rr = redact();
+        if (rr && rr.isPersonOn && rr.isPersonOn()) {
+          try {
+            var mr = await rr.maskDataUrl(out.dataUrl, { w: out.w, h: out.h });
+            if (mr && mr.masked) { out = mr; regions = mr.regions || []; }
+          } catch (e) { console.error(e); }
+        }
         list.push({
           id: 'p' + Date.now() + '_' + i,
           name: f.name || ('photo-' + (list.length + 1) + '.jpg'),
@@ -368,7 +405,9 @@
           b64: out.b64,
           mimeType: 'image/jpeg',
           sizeKB: Math.round(out.b64.length * 0.75 / 1024),
-          w: out.w, h: out.h
+          w: out.w, h: out.h,
+          regions: regions,
+          masked: regions.length > 0
         });
       } catch (err) {
         console.error(err);
@@ -383,12 +422,15 @@
     if (!box) return;
     if (!state.photos.length) { box.innerHTML = ''; return; }
     box.innerHTML = state.photos.map(function (p, i) {
+      var nReg = (p.regions || []).length;
       return '' +
         '<div class="relative rounded-xl overflow-hidden border border-slate-200 bg-slate-50">' +
           '<img src="' + p.dataUrl + '" alt="' + esc(p.name) + '" class="w-full h-24 sm:h-28 object-cover">' +
+          (nReg ? '<span data-mask-badge="' + i + '" class="absolute top-1 left-1 rounded-md bg-emerald-600/90 text-white text-[9.5px] font-bold px-1.5 py-0.5 leading-none">🙂 가림 ' + nReg + '</span>' : '') +
           '<div class="px-2 py-1.5">' +
             '<p class="text-[10.5px] font-semibold text-slate-700 truncate" title="' + esc(p.name) + '">' + esc(p.name) + '</p>' +
             '<p class="text-[10px] text-slate-400 mono">' + p.w + '×' + p.h + ' · ' + p.sizeKB + 'KB</p>' +
+            '<button type="button" data-mask-photo="' + i + '" class="mt-1 w-full rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 font-bold text-[10.5px] py-1">🖌 가리기</button>' +
           '</div>' +
           '<button type="button" data-rm-photo="' + i + '" aria-label="' + esc(p.name) + ' 삭제" ' +
             'class="absolute top-1 right-1 w-6 h-6 rounded-full bg-navy-900/80 hover:bg-rose-600 text-white text-[13px] leading-none flex items-center justify-center">×</button>' +
@@ -399,9 +441,37 @@
         state.photos.splice(Number(b.getAttribute('data-rm-photo')), 1);
         renderPhotos();
         renderBatchPhotoMode();
+        refreshRedact();
+      });
+    });
+    box.querySelectorAll('[data-mask-photo]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        openPhotoRedactor(Number(b.getAttribute('data-mask-photo')));
       });
     });
     renderBatchPhotoMode();
+    refreshRedact();
+  }
+
+  /* 썸네일의 「가리기」 — 편집기에서 문지르기/네모/지우개/자동으로 픽셀을 덮고, 저장하면
+     전송용 b64 자체를 가려진 이미지로 바꾼다(원본 바이트는 요청에 실리지 않는다). */
+  function openPhotoRedactor(idx) {
+    var p = state.photos[idx];
+    var r = redact();
+    if (!p || !r || !r.openEditor) { toast('가리기 도구를 불러오지 못했습니다. 페이지를 새로고침해 주세요.', 'err'); return; }
+    r.openEditor({
+      dataUrl: p.dataUrl, name: p.name, w: p.w, h: p.h, regions: p.regions || [],
+      onSave: function (out) {
+        p.dataUrl = out.dataUrl;
+        p.b64 = out.b64;
+        p.w = out.w; p.h = out.h;
+        p.sizeKB = Math.round(out.b64.length * 0.75 / 1024);
+        p.regions = out.regions || p.regions || [];
+        p.masked = true;
+        renderPhotos();
+        toast('가림을 저장했습니다 — 이 사진은 가려진 픽셀만 AI로 전송됩니다.', 'ok');
+      }
+    });
   }
 
   /* ============================================================ 2) AI 분석 */
@@ -532,16 +602,22 @@
     setStatus('<b>' + MODES[level].icon + ' ' + MODES[level].name + ' 초안을 만들고 있습니다.</b> ' +
       (state.photos.length ? '사진 ' + state.photos.length + '장과 ' : '') + '작업정보를 분석합니다. 보통 5~25초 걸립니다. 화면을 닫지 마세요.');
 
+    /* ---- 전송 전 가림: 작업정보·사진 파일명을 브라우저에서 치환한 사본을 보낸다 ---- */
+    var metaSent = maskMetaForSend(meta);
+    var photosSent = state.photos.map(function (p) {
+      return { name: maskNameForSend(p.name), mimeType: p.mimeType, data: p.b64 };
+    });
+    var maskedImgs = state.photos.filter(function (p) { return (p.regions || []).length; }).length;
+
     try {
       var res = await fetch(CFG.api, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(Object.assign({
           detailLevel: level,
-          meta: meta,
-          photos: state.photos.map(function (p) {
-            return { name: p.name, mimeType: p.mimeType, data: p.b64 };
-          })
+          meta: metaSent.meta,
+          photos: photosSent,
+          redaction: redactionNote([metaSent], maskedImgs)
         }, keyPayload()))
       });
       var data = null;
@@ -2947,14 +3023,19 @@
     if (btn) btn.disabled = true;
     if (label) label.textContent = '목록 나누는 중…';
     batchSetStatus('<b>작업 목록을 나누고 있습니다.</b> 문서 ' + text.length.toLocaleString() + '자를 읽어 공정·작업별로 정리합니다. 보통 3~10초 걸립니다.');
+    var splitText = maskTextForSend(text);
+    var splitMeta = maskMetaForSend(readForm());
+    batchSetStatus('<b>작업 목록을 나누고 있습니다.</b> 문서 ' + text.length.toLocaleString() + '자를 읽어 공정·작업별로 정리합니다. 보통 3~10초 걸립니다.' +
+      (splitText.total ? '<div class="mt-1 text-[11px] text-emerald-800">🔒 전송 전 ' + splitText.total + '건을 가렸습니다(연락처·이름·회사명 등).</div>' : ''));
     try {
       var res = await fetch(CFG.api, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(Object.assign({
           mode: 'split',
-          sourceText: text,
-          meta: readForm()
+          sourceText: splitText.text,
+          meta: splitMeta.meta,
+          redaction: redactionNote([splitText, splitMeta], 0)
         }, keyPayload()))
       });
       var data = null;
@@ -3128,13 +3209,20 @@
   }
 
   function batchRequest(meta, photos, level) {
+    /* 순차 생성도 같은 가림을 거친다 — 문서(화면·저장)에는 원본 meta 를 그대로 쓴다 */
+    var metaSent = maskMetaForSend(meta);
+    var photosSent = (photos || []).map(function (p) {
+      return { name: maskNameForSend(p.name), mimeType: p.mimeType, data: p.data };
+    });
+    var maskedImgs = (photos || []).filter(function (p) { return (p.regions || []).length; }).length;
     return fetch(CFG.api, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(Object.assign({
         detailLevel: level,
-        meta: meta,
-        photos: (photos || []).map(function (p) { return { name: p.name, mimeType: p.mimeType, data: p.data }; })
+        meta: metaSent.meta,
+        photos: photosSent,
+        redaction: redactionNote([metaSent], maskedImgs)
       }, keyPayload()))
     }).then(function (res) {
       return res.json().catch(function () { return null; }).then(function (data) {
@@ -4581,15 +4669,22 @@
 
     try {
       var meta = readForm();
+      /* 기존 문서 원문·파일명도 전송 전에 가린다(문서 이미지 픽셀은 편집기에서 직접 가림) */
+      var upText = maskTextForSend(text);
+      var upMeta = maskMetaForSend({ docTitle: meta.taskName, process: meta.process, equipment: meta.equipment, site: meta.site });
+      var upPhotos = photos.map(function (p) { return { name: maskNameForSend(p.name), mimeType: p.mimeType, data: p.data }; });
+      var upDocs = docImages.map(function (p) { return { name: maskNameForSend(p.name), mimeType: p.mimeType, data: p.data, page: p.page || 0 }; });
+      var upMasked = photos.filter(function (p) { return (p.regions || []).length; }).length;
       var res = await fetch(CFG.upgradeApi, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(Object.assign({
           detailLevel: level,
-          text: text,
-          docImages: docImages,
-          photos: photos,
-          meta: { docTitle: meta.taskName, process: meta.process, equipment: meta.equipment, site: meta.site }
+          text: upText.text,
+          docImages: upDocs,
+          photos: upPhotos,
+          meta: upMeta.meta,
+          redaction: redactionNote([upText, upMeta], upMasked)
         }, keyPayload()))
       });
       var data = null;
@@ -4824,6 +4919,8 @@
     initPhase2();
     initUpgrade();
     initBatch();
+    /* 🔒 전송 전 가림 패널(텍스트 미리보기·금지어·사람 자동 가리기 설정) */
+    if (window.JSARedact && window.JSARedact.init) { try { window.JSARedact.init(); } catch (e) { console.error(e); } }
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
