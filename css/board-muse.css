@@ -316,7 +316,7 @@ a.bd-page .bd-spin,
 #boardDetailModal .bd-d-stat svg { width: 14px; height: 14px; margin-right: 4px; color: #A7B5B0; flex: 0 0 auto; }
 
 #boardDetailModal .bd-d-body {
-  max-height: 62vh; overflow-y: auto; padding: 22px 26px 24px;
+  max-height: 64vh; overflow-y: auto; padding: 22px 26px 26px;
 }
 #boardDetailModal .bd-d-content {
   font-size: 14px; line-height: 1.85; color: #253430; font-weight: 500;
