@@ -48,7 +48,7 @@
     {
       "name": "PC: 「가린 사진 첨부」로 Storage 업로드 1건",
       "ok": true,
-      "detail": "[\"https://brvimcswnwizbmipukpe.supabase.co/storage/v1/object/board-images/posts/2026-12-15/ffc6728a-acbb-4483-9266-5732ab01db7c.jpg\"]"
+      "detail": "[\"https://brvimcswnwizbmipukpe.supabase.co/storage/v1/object/board-images/posts/2026-12-15/35b91826-7471-4287-9fb0-5768dc15b7bc.jpg\"]"
     },
     {
       "name": "PC: 올라간 바이트 = 가림을 마친 캔버스 그대로(원본 아님)",
@@ -166,6 +166,26 @@
       "detail": ""
     },
     {
+      "name": "설정OFF: JSA 「사람 자동 가리기」가 꺼진 상태",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "설정OFF: 그래도 얼굴을 자동으로 가린다",
+      "ok": true,
+      "detail": "자동 가림 2곳"
+    },
+    {
+      "name": "설정OFF: 가린 사진 첨부까지 동작",
+      "ok": true,
+      "detail": 3
+    },
+    {
+      "name": "설정OFF: 콘솔 오류 0건",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
       "name": "PC: 콘솔 오류 0건",
       "ok": true,
       "detail": "[]"
@@ -193,7 +213,7 @@
     {
       "name": "모바일: 가린 사진 첨부 성공",
       "ok": true,
-      "detail": 3
+      "detail": 4
     },
     {
       "name": "모바일: 콘솔 오류 0건",
@@ -203,17 +223,22 @@
   ],
   "uploads": [
     {
-      "url": "https://brvimcswnwizbmipukpe.supabase.co/storage/v1/object/board-images/posts/2026-12-15/ffc6728a-acbb-4483-9266-5732ab01db7c.jpg",
+      "url": "https://brvimcswnwizbmipukpe.supabase.co/storage/v1/object/board-images/posts/2026-12-15/35b91826-7471-4287-9fb0-5768dc15b7bc.jpg",
       "bytes": 44007,
       "sha256": "cfa26728c61c11122753ce28d111fe2037f2a9b79144f9449e09d1787ccc82a0"
     },
     {
-      "url": "https://brvimcswnwizbmipukpe.supabase.co/storage/v1/object/board-images/posts/2026-12-15/a5edea22-2051-4582-bf3e-5be0c30b806b.jpg",
+      "url": "https://brvimcswnwizbmipukpe.supabase.co/storage/v1/object/board-images/posts/2026-12-15/e63ef334-3941-4ac8-be80-50c025000006.jpg",
       "bytes": 39726,
       "sha256": "10437869d52d5627ae8fe49e30647eb0f071b482cedabf9c113059f07c794587"
     },
     {
-      "url": "https://brvimcswnwizbmipukpe.supabase.co/storage/v1/object/board-images/posts/2026-12-15/36ba0bbb-363b-4a9f-ac71-46a11bdf8e18.jpg",
+      "url": "https://brvimcswnwizbmipukpe.supabase.co/storage/v1/object/board-images/posts/2026-12-15/4ed52e4e-1693-4fa5-8ec8-4f25825c13f5.jpg",
+      "bytes": 44007,
+      "sha256": "cfa26728c61c11122753ce28d111fe2037f2a9b79144f9449e09d1787ccc82a0"
+    },
+    {
+      "url": "https://brvimcswnwizbmipukpe.supabase.co/storage/v1/object/board-images/posts/2026-12-15/7399f02f-f0d2-40a5-a69b-761418a15b65.jpg",
       "bytes": 39709,
       "sha256": "eeae42c6bbbd459443e19034374ebdb8ea14e1f0f157ec5e81c43d1c6235375d"
     }
@@ -229,8 +254,8 @@
     }
   ],
   "summary": {
-    "total": 40,
-    "passed": 40,
+    "total": 44,
+    "passed": 44,
     "failed": []
   }
 }
