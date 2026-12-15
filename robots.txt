@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://hse-hub-mu.vercel.app/sitemap.xml
+Sitemap: https://khsehub.com/sitemap.xml
