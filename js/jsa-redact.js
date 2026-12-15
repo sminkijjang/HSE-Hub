@@ -6,9 +6,10 @@
      - 사진·영상 프레임 : 사람 얼굴(정면·측면)을 찾아 Canvas 픽셀에 **영구 모자이크**.
                 얼굴이 있는 사진은 자동, 놓친 곳은 모자이크 브러시·사각 영역·지우개로 보정.
    · AI 토큰 0 — 감지도 가림도 외부 API 를 부르지 않는다(외부 요청 자체가 없다).
-     사람 감지는 ① 브라우저 FaceDetector(있을 때) ② 피부색 성분 분석 + 머리카락(어두운 영역)
-     문맥을 쓰는 온디바이스 휴리스틱이다. CDN·모델 파일을 받지 않으므로 오프라인·CSP·
-     Playwright 환경에서도 그대로 동작한다.
+     사람 감지는 저장소 안의 초경량 얼굴 검출 모델(YuNet, MIT © 2020 Shiqi Yu,
+     assets/vendor/face/yunet-2026may.model 약 210KB)을 Web Worker 에서 순수 JS 로 돌린다.
+     정면·옆모습·안경 쓴 얼굴을 잡고, CDN·WASM·외부 다운로드가 없어 오프라인에서도 동작한다.
+     (예전의 피부색 휴리스틱은 벽·선반을 얼굴로 잘못 잡아 없앴다.)
    · 원본은 서버로 가지 않는다 — state.photos · 영상 프레임의 b64 자체를 가려진 픽셀로
      다시 인코딩하므로, 요청 본문에는 가려진 바이트만 실린다.
    · 화면·PDF·저장 문서의 값은 건드리지 않는다(치환은 전송용 사본에만 적용).
@@ -183,216 +184,220 @@
   };
   R.maskOne = function (s) { return R.maskText(s).text; };
 
-  /* ------------------------------------------- 2) 사람(정면·측면) 영역 감지 */
-  /* 240px 안팎으로 줄인 픽셀에서 피부색 성분을 찾고, 성분 모양·머리카락 문맥으로 얼굴을 고른다.
-     실패해도 예외를 던지지 않는다(가림이 없을 뿐, 분석은 그대로 간다). */
-  var FACE_MAX_SIDE = 256;
+  /* ------------------------------------ 2) 사람 얼굴 자동 감지 (온디바이스 YuNet)
+     · 저장소 안의 초경량 얼굴 검출 모델(assets/vendor/face/yunet-2026may.model, 약 210KB)로
+       **정면 · 옆모습 · 안경 쓴 얼굴**을 찾는다. AI 호출 0회, 외부 CDN 0회.
+     · 추론은 Web Worker(js/face-worker.js)에서 돌아 업로드·AI 생성 화면이 멈추지 않는다.
+       Worker 를 못 만드는 환경에서는 같은 엔진을 화면 스레드에서 그대로 쓴다.
+     · 모델을 못 받으면(오프라인 첫 방문 등) 자동 가림을 하지 않고 브러시로 안내한다.
+       예전의 피부색 휴리스틱은 벽·선반을 얼굴로 잘못 잡아(오탐 4곳) 없앴다 — 오탐 0 우선. */
+  var FACE_MODEL = 'assets/vendor/face/yunet-2026may.model';
+  var FACE_WORKER = 'js/face-worker.js?v=20261215-face1';
+  var FACE_SIDE = 320;        /* 감지 입력 긴 변(px) — 320이면 1280px 사진의 80px 얼굴까지 잡는다 */
+  var FACE_SCORE = 0.6;       /* 검출 문턱 — 실사진 정면 0.86·옆모습 0.84, 잔점은 0.55 아래 */
+  var FACE_MAX = 8;           /* 한 장에서 가릴 최대 사람 수 */
+  var FACE_WAIT_MS = 20000;   /* 모델 로드·추론이 이보다 오래 걸리면 이번 사진은 건너뛴다 */
 
-  function skinMask(data, W, H) {
-    var mask = new Uint8Array(W * H);
-    for (var i = 0, p = 0; i < W * H; i++, p += 4) {
-      var r = data[p], g = data[p + 1], b = data[p + 2], a = data[p + 3];
-      if (a < 40) continue;
-      var mx = r > g ? (r > b ? r : b) : (g > b ? g : b);
-      var mn = r < g ? (r < b ? r : b) : (g < b ? g : b);
-      var v = mx / 255;
-      var s = mx ? (mx - mn) / mx : 0;
-      var hh = 0;
-      if (mx === mn) hh = 0;
-      else if (mx === r) hh = 60 * (((g - b) / (mx - mn)) % 6);
-      else if (mx === g) hh = 60 * (((b - r) / (mx - mn)) + 2);
-      else hh = 60 * (((r - g) / (mx - mn)) + 4);
-      if (hh < 0) hh += 360;
-      var cb = 128 - 0.168736 * r - 0.331264 * g + 0.5 * b;
-      var cr = 128 + 0.5 * r - 0.418688 * g - 0.081312 * b;
-      var rgbOK = r > 88 && g > 38 && b > 18 && (mx - mn) > 12 && Math.abs(r - g) > 8 && r > g && r > b;
-      var yccOK = cb >= 74 && cb <= 137 && cr >= 128 && cr <= 181;
-      var hsvOK = (hh <= 52 || hh >= 333) && s >= 0.13 && s <= 0.78 && v >= 0.26;
-      var votes = (rgbOK ? 1 : 0) + (yccOK ? 1 : 0) + (hsvOK ? 1 : 0);
-      mask[i] = votes >= 2 ? 1 : 0;
-    }
-    return mask;
+  var FD = {
+    mode: 'idle',            /* idle | loading | worker | main | none */
+    err: '', worker: null, seq: 0, wait: {}, loading: null,
+    loadMs: 0, detectMs: 0, warned: false
+  };
+
+  function nowMs() {
+    return (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+  }
+  function modelUrl() {
+    try { return new URL(FACE_MODEL, document.baseURI).href; } catch (e) { return FACE_MODEL; }
   }
 
-  /* 3×3 열기(erode→dilate) — 점 노이즈를 지우고 성분을 이어 붙인다 */
-  function morph(mask, W, H, times) {
-    var cur = mask;
-    for (var t = 0; t < (times || 1); t++) {
-      var e = new Uint8Array(W * H);
-      for (var y = 1; y < H - 1; y++) {
-        for (var x = 1; x < W - 1; x++) {
-          var i = y * W + x, keep = 1;
-          for (var dy = -1; dy <= 1 && keep; dy++) {
-            for (var dx = -1; dx <= 1; dx++) {
-              if (!cur[i + dy * W + dx]) { keep = 0; break; }
-            }
-          }
-          e[i] = keep;
-        }
-      }
-      var d = new Uint8Array(W * H);
-      for (var y2 = 1; y2 < H - 1; y2++) {
-        for (var x2 = 1; x2 < W - 1; x2++) {
-          var j = y2 * W + x2, hit = 0;
-          for (var dy2 = -1; dy2 <= 1 && !hit; dy2++) {
-            for (var dx2 = -1; dx2 <= 1; dx2++) {
-              if (e[j + dy2 * W + dx2]) { hit = 1; break; }
-            }
-          }
-          d[j] = hit;
-        }
-      }
-      cur = d;
-    }
-    return cur;
+  /* 감지 입력 만들기 — 긴 변 side 로 줄인 ImageData (축소는 캔버스가 고품질로 처리) */
+  function prepForFace(canvas, side) {
+    var W = canvas.width, H = canvas.height;
+    var sc = Math.min(1, side / Math.max(W, H));
+    var w = Math.max(32, Math.round(W * sc)), h = Math.max(32, Math.round(H * sc));
+    var tmp = document.createElement('canvas');
+    tmp.width = w; tmp.height = h;
+    var ctx = tmp.getContext('2d');
+    try { ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; } catch (e) { /* ignore */ }
+    ctx.drawImage(canvas, 0, 0, w, h);
+    return { img: ctx.getImageData(0, 0, w, h), w: w, h: h };
   }
 
-  /* 연결 성분 — 8방향 BFS. 성분마다 bbox·면적·채움률·어두운 이웃(머리카락) 비율을 낸다. */
-  function components(mask, W, H, data) {
-    var seen = new Uint8Array(W * H);
-    var qx = new Int32Array(W * H), qy = new Int32Array(W * H);
-    var out = [];
-    for (var y = 0; y < H; y++) {
-      for (var x = 0; x < W; x++) {
-        var i = y * W + x;
-        if (!mask[i] || seen[i]) continue;
-        var head = 0, tail = 0;
-        qx[tail] = x; qy[tail] = y; tail++;
-        seen[i] = 1;
-        var minX = x, maxX = x, minY = y, maxY = y, area = 0, sumR = 0, sumG = 0, sumB = 0;
-        while (head < tail) {
-          var cx = qx[head], cy = qy[head]; head++;
-          var ci = cy * W + cx;
-          area++;
-          var p = ci * 4;
-          sumR += data[p]; sumG += data[p + 1]; sumB += data[p + 2];
-          if (cx < minX) minX = cx;
-          if (cx > maxX) maxX = cx;
-          if (cy < minY) minY = cy;
-          if (cy > maxY) maxY = cy;
-          for (var dy = -1; dy <= 1; dy++) {
-            for (var dx = -1; dx <= 1; dx++) {
-              if (!dx && !dy) continue;
-              var nx = cx + dx, ny = cy + dy;
-              if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
-              var ni = ny * W + nx;
-              if (mask[ni] && !seen[ni]) { seen[ni] = 1; qx[tail] = nx; qy[tail] = ny; tail++; }
-            }
-          }
+  /* Worker 응답 대기표 */
+  function faceSettle(d) {
+    var slot = FD.wait[d.id];
+    if (!slot) return;
+    delete FD.wait[d.id];
+    if (d.t === 'result') {
+      if (typeof d.ms === 'number') FD.detectMs = d.ms;
+      slot.resolve({ faces: d.faces || [], rw: d.rw, rh: d.rh, ms: d.ms || 0 });
+    } else {
+      slot.reject(new Error(d.error || '얼굴 감지 실패'));
+    }
+  }
+
+  /* 화면 스레드 대체 경로 — js/face-model.js 가 이미 <script> 로 실려 있다 */
+  function faceMainLoad(url) {
+    if (!window.HSEFace) return Promise.reject(new Error('얼굴 엔진을 불러오지 못했습니다.'));
+    return window.HSEFace.load(url).then(function () { FD.mode = 'main'; return 'main'; });
+  }
+
+  /* 모델 준비 — Worker 우선, 안 되면 화면 스레드. 여러 번 불러도 한 번만 실행한다. */
+  R.faceLoad = function () {
+    if (FD.mode === 'worker' || FD.mode === 'main') return Promise.resolve(FD.mode);
+    if (FD.loading) return FD.loading;
+    var t0 = nowMs();
+    var url = modelUrl();
+    FD.mode = 'loading';
+    FD.loading = new Promise(function (resolve, reject) {
+      var w = null;
+      try { w = new Worker(FACE_WORKER); } catch (e) { w = null; }
+      if (!w) { faceMainLoad(url).then(resolve, reject); return; }
+      FD.worker = w;
+      var settled = false;
+      var fallback = function (why) {
+        if (settled) return;
+        settled = true;
+        try { w.terminate(); } catch (e) { /* ignore */ }
+        FD.worker = null;
+        FD.err = why || '';
+        faceMainLoad(url).then(resolve, reject);
+      };
+      w.onmessage = function (ev) {
+        var d = ev.data || {};
+        if (d.t === 'ready') {
+          if (settled) return;
+          settled = true;
+          FD.mode = 'worker';
+          FD.loadMs = nowMs() - t0;
+          resolve('worker');
+          return;
         }
-        if (area < 12) continue;
-        var bw = maxX - minX + 1, bh = maxY - minY + 1;
-        /* 머리카락/안전모: 성분 위 테두리의 어두운 픽셀 비율 (측면 얼굴의 핵심 단서) */
-        var dark = 0, ring = 0;
-        var pad = Math.max(2, Math.round(Math.min(bw, bh) * 0.35));
-        for (var ry = Math.max(0, minY - pad); ry < minY; ry++) {
-          for (var rx = Math.max(0, minX - pad); rx <= Math.min(W - 1, maxX + pad); rx += 2) {
-            var rp = (ry * W + rx) * 4;
-            var lum = 0.2126 * data[rp] + 0.7152 * data[rp + 1] + 0.0722 * data[rp + 2];
-            ring++; if (lum < 80) dark++;
-          }
-        }
-        /* 눈·눈썹·안경: 얼굴 위·중간 띠(가로 15~85%, 세로 12~45%)의 어두운 픽셀 비율.
-           "피부색 사물"과 "얼굴"을 가르는 핵심 단서다(정면·측면 모두 눈이 보인다). */
-        var eyeDark = 0, eyeAll = 0;
-        var ex1 = minX + bw * 0.15, ex2 = minX + bw * 0.85;
-        var ey1 = minY + bh * 0.12, ey2 = minY + bh * 0.45;
-        for (var yy = Math.max(0, Math.round(ey1)); yy <= Math.min(H - 1, Math.round(ey2)); yy++) {
-          for (var xx = Math.max(0, Math.round(ex1)); xx <= Math.min(W - 1, Math.round(ex2)); xx++) {
-            var ep = (yy * W + xx) * 4;
-            var el = 0.2126 * data[ep] + 0.7152 * data[ep + 1] + 0.0722 * data[ep + 2];
-            eyeAll++; if (el < 78) eyeDark++;
-          }
-        }
-        out.push({
-          x: minX, y: minY, w: bw, h: bh, area: area,
-          fill: area / (bw * bh),
-          ratio: bh / bw,
-          darkRing: ring ? dark / ring : 0,
-          eyeRatio: eyeAll ? eyeDark / eyeAll : 0,
-          rgb: [sumR / area, sumG / area, sumB / area]
+        if (d.t === 'fail' && !d.id) { fallback(d.error || ''); return; }
+        if (d.t === 'result' || (d.t === 'fail' && d.id)) faceSettle(d);
+      };
+      w.onerror = function () { fallback('worker error'); };
+      try { w.postMessage({ t: 'init', model: url }); } catch (e) { fallback(String(e && e.message || e)); }
+    }).then(function (mode) {
+      FD.loadMs = FD.loadMs || (nowMs() - t0);
+      return mode;
+    }, function (e) {
+      FD.mode = 'none';
+      FD.err = String((e && e.message) || e);
+      throw e;
+    });
+    return FD.loading;
+  };
+
+  /* 백그라운드 프리로드 — 화면이 한가할 때 모델을 미리 받아 둔다(첫 업로드 지연 0) */
+  R.preloadFace = function () {
+    if (!settings.person) return;
+    var go = function () { R.faceLoad().catch(function () { /* 없으면 수동 가림 안내 */ }); };
+    if (typeof requestIdleCallback === 'function') requestIdleCallback(go, { timeout: 4000 });
+    else setTimeout(go, 1200);
+  };
+
+  R.faceEngine = function () {
+    if (!settings.person) return 'off';
+    if (FD.mode === 'worker') return 'yunet-worker';
+    if (FD.mode === 'main') return 'yunet-main';
+    if (FD.mode === 'loading') return 'yunet-loading';
+    return FD.mode === 'none' ? 'none' : 'idle';
+  };
+  R.faceStatus = function () {
+    return { mode: FD.mode, err: FD.err, loadMs: Math.round(FD.loadMs), detectMs: Math.round(FD.detectMs) };
+  };
+
+  /* 캔버스 한 장에서 얼굴 상자(px)를 받아 온다 */
+  function faceRequest(canvas, side) {
+    return R.faceLoad().then(function (mode) {
+      var prep = prepForFace(canvas, side);
+      if (mode === 'main') {
+        return new Promise(function (resolve, reject) {
+          try {
+            var r = window.HSEFace.detect(new Uint8ClampedArray(prep.img.data), prep.w, prep.h,
+              { maxSide: side, score: FACE_SCORE });
+            FD.detectMs = r.ms;
+            resolve({ faces: r.faces || [], rw: r.rw, rh: r.rh, ms: r.ms || 0 });
+          } catch (e) { reject(e); }
         });
       }
-    }
-    return out;
+      var id = ++FD.seq;
+      return new Promise(function (resolve, reject) {
+        FD.wait[id] = { resolve: resolve, reject: reject };
+        var timer = setTimeout(function () {
+          if (!FD.wait[id]) return;
+          delete FD.wait[id];
+          reject(new Error('얼굴 감지 시간 초과'));
+        }, FACE_WAIT_MS);
+        var done = FD.wait[id];
+        FD.wait[id] = {
+          resolve: function (v) { clearTimeout(timer); done.resolve(v); },
+          reject: function (e) { clearTimeout(timer); done.reject(e); }
+        };
+        try {
+          FD.worker.postMessage({
+            t: 'detect', id: id, buf: prep.img.data.buffer, w: prep.w, h: prep.h,
+            maxSide: side, score: FACE_SCORE
+          }, [prep.img.data.buffer]);
+        } catch (e) {
+          clearTimeout(timer);
+          delete FD.wait[id];
+          reject(e);
+        }
+      });
+    });
   }
 
-  function mergeBoxes(list) {
-    var out = list.slice();
-    var merged = true;
-    while (merged) {
-      merged = false;
-      for (var i = 0; i < out.length && !merged; i++) {
-        for (var j = i + 1; j < out.length; j++) {
-          var a = out[i], b = out[j];
-          var gapX = Math.max(0, Math.max(a.x, b.x) - Math.min(a.x + a.w, b.x + b.w));
-          var gapY = Math.max(0, Math.max(a.y, b.y) - Math.min(a.y + a.h, b.y + b.h));
-          var tol = 0.22 * Math.max(a.w, a.h, b.w, b.h);
-          /* 크기가 너무 다른 성분(얼굴 + 배경 면체)은 합치지 않는다 — 큰 가림을 만든다 */
-          var big = Math.max(a.w * a.h, b.w * b.h), small = Math.min(a.w * a.h, b.w * b.h);
-          if (small * 6 < big) continue;
-          if (gapX <= tol && gapY <= tol) {
-            var x1 = Math.min(a.x, b.x), y1 = Math.min(a.y, b.y);
-            var x2 = Math.max(a.x + a.w, b.x + b.w), y2 = Math.max(a.y + a.h, b.y + b.h);
-            out[i] = {
-              x: x1, y: y1, w: x2 - x1, h: y2 - y1,
-              eyeRatio: Math.max(a.eyeRatio || 0, b.eyeRatio || 0),
-              darkRing: Math.max(a.darkRing || 0, b.darkRing || 0)
-            };
-            out.splice(j, 1);
-            merged = true;
-            break;
-          }
-        }
+  /* 얼굴 상자를 사람 영역으로 넓힌다 — 머리카락(위)·턱·목(아래)·옆 여백.
+     YuNet 상자는 얼굴에 딱 맞게 나오므로 가슴 명찰까지 덮도록 아래를 더 넓힌다. */
+  function growFace(b, W, H) {
+    var px = b.w * 0.18, pt = b.h * 0.22, pb = b.h * 0.34;
+    var x = Math.max(0, Math.round(b.x - px));
+    var y = Math.max(0, Math.round(b.y - pt));
+    var x2 = Math.min(W, Math.round(b.x + b.w + px));
+    var y2 = Math.min(H, Math.round(b.y + b.h + pb));
+    return { x: x, y: y, w: Math.max(2, x2 - x), h: Math.max(2, y2 - y) };
+  }
+
+  /* 얼굴 감지 → 캔버스 좌표의 사람 영역 목록. 실패해도 예외를 던지지 않는다.
+     한 번만 돈다(320px) — 두 번 돌리면 사진당 시간이 4배로 늘어 업로드가 무거워진다.
+     아주 먼 곳의 작은 얼굴은 놓칠 수 있으니, 그때는 편집기의 「사람 자동 가리기」·브러시로 보정한다. */
+  R.detectFaces = async function (canvas) {
+    var out = { regions: [], engine: R.faceEngine(), ms: 0, faces: 0 };
+    if (!canvas || !canvas.width || !canvas.height) return out;
+    if (!settings.person) { out.engine = 'off'; return out; }
+    var W = canvas.width, H = canvas.height;
+    var t0 = nowMs();
+    var res = null;
+    try {
+      res = await faceRequest(canvas, FACE_SIDE);
+    } catch (e) {
+      res = null;                        /* 모델·워커 실패 → 자동 가림 없이 안내만(오탐 0) */
+    }
+    out.engine = R.faceEngine();
+    if (res) {
+      var sx = W / (res.rw || W), sy = H / (res.rh || H);
+      for (var k = 0; k < res.faces.length && out.regions.length < FACE_MAX; k++) {
+        var f = res.faces[k];
+        var box = { x: f.x * sx, y: f.y * sy, w: f.w * sx, h: f.h * sy, score: f.score };
+        if (box.w < 10 || box.h < 10) continue;          /* 너무 작은 얼굴은 잔점 오탐 위험 */
+        if (box.w * box.h > W * H * 0.55) continue;      /* 화면을 다 덮는 상자는 버린다 */
+        out.regions.push(growFace(box, W, H));
+        out.faces++;
+      }
+    }
+    out.ms = Math.round(nowMs() - t0);
+    if (!out.regions.length && out.engine === 'none') {
+      out.error = FD.err;
+      if (!FD.warned) {
+        FD.warned = true;
+        toastSafe('자동 얼굴 가리기를 쓸 수 없습니다(모델 로드 실패) — 썸네일의 「가리기」로 직접 가려 주세요.');
       }
     }
     return out;
-  }
-
-  /* 정면(세로/가로 0.7~2.0 · 채움 0.5↑)과 측면(좁고 머리카락이 위에 붙음)을 모두 받되,
-     눈·눈썹 흔적 또는 두터운 머리카락·안전모 중 하나는 반드시 있어야 "사람 얼굴"로 본다. */
-  function personRegions(data, W, H) {
-    var mask = morph(skinMask(data, W, H), W, H, 1);
-    var comps = components(mask, W, H, data);
-    var total = W * H;
-    var keep = [];
-    for (var i = 0; i < comps.length; i++) {
-      var c = comps[i];
-      if (c.area < total * 0.0012) continue;           /* 너무 작은 점 */
-      if (c.area > total * 0.22) continue;             /* 벽·바닥 같은 큰 면 */
-      if (c.w < 8 || c.h < 8) continue;
-      if (c.fill < 0.45) continue;                     /* 흘어진 잡음 */
-      if (c.ratio < 0.55 || c.ratio > 2.6) continue;
-      if (c.w > W * 0.55) continue;                    /* 가로로 너무 넓다 */
-      var eye = c.eyeRatio >= 0.006 && c.eyeRatio <= 0.30;
-      var hair = c.darkRing >= 0.42;
-      if (!eye && !hair) continue;
-      var frontal = c.ratio >= 0.7 && c.ratio <= 2.0 && c.fill >= 0.5;
-      var profile = c.ratio >= 1.0 && c.ratio <= 2.4 && c.fill >= 0.42;
-      if (!frontal && !profile) continue;
-      keep.push({ x: c.x, y: c.y, w: c.w, h: c.h, areas: c.area, eyeRatio: c.eyeRatio, darkRing: c.darkRing });
-    }
-    if (!keep.length) return [];
-    var boxes = mergeBoxes(keep);
-    var out = [];
-    for (var k = 0; k < boxes.length; k++) {
-      var b = boxes[k];
-      if (b.w > W * 0.6 || b.h > H * 0.9) continue;
-      if (b.w * b.h > total * 0.30) continue;
-      /* 사람 영역으로 넓힌다 — 머리카락·안전모(위), 턱·목(아래), 옆 여백 */
-      var px = b.w * 0.22, pt = b.h * 0.34, pb = b.h * 0.45;   /* 아래로 넓게 — 가슴 명찰까지 덮는다 */
-      var x = Math.max(0, Math.round(b.x - px));
-      var y = Math.max(0, Math.round(b.y - pt));
-      var x2 = Math.min(W, Math.round(b.x + b.w + px));
-      var y2 = Math.min(H, Math.round(b.y + b.h + pb));
-      out.push({ x: x, y: y, w: Math.max(2, x2 - x), h: Math.max(2, y2 - y) });
-      if (out.length >= 4) break;      /* 휴리스틱은 확신도가 낮다 — 최대 4곳만 */
-    }
-    return out;
-  }
-  R.personRegions = personRegions;
-  /* 진단용 — 감지 단계별 값을 그대로 볼 수 있게 열어 둔다(화면 기능에는 쓰지 않는다) */
-  R.__debug = { skinMask: skinMask, morph: morph, components: components, mergeBoxes: mergeBoxes, heuristicRegions: heuristicRegions };
+  };
 
   /* ------------------------------------------- 3) Canvas 모자이크(영구 덮기) */
   function blockSize(w, h) {
@@ -423,23 +428,6 @@
   }
   R.mosaicRect = mosaicRect;
 
-  /* 캔버스 안의 사람 영역을 모두 모자이크 — 가린 곳 수를 돌려준다 (휴리스틱 단독) */
-  /* 휴리스틱: 캔버스에서 사람 영역(픽셀 좌표)만 찾는다 */
-  function heuristicRegions(canvas) {
-    var W = canvas.width, H = canvas.height;
-    if (!W || !H) return [];
-    var sc = Math.min(1, FACE_MAX_SIDE / Math.max(W, H));
-    var sw = Math.max(1, Math.round(W * sc)), sh = Math.max(1, Math.round(H * sc));
-    var tmp = document.createElement('canvas');
-    tmp.width = sw; tmp.height = sh;
-    var tctx = tmp.getContext('2d');
-    tctx.drawImage(canvas, 0, 0, sw, sh);
-    var img = tctx.getImageData(0, 0, sw, sh);
-    return personRegions(img.data, sw, sh).map(function (r) {
-      return { x: Math.round(r.x / sc), y: Math.round(r.y / sc), w: Math.round(r.w / sc), h: Math.round(r.h / sc) };
-    });
-  }
-
   function mosaicAll(canvas, regions) {
     var ctx = canvas.getContext('2d');
     regions.forEach(function (b) {
@@ -447,87 +435,15 @@
     });
   }
 
-  /* ---------------------------------------- 3-1) 네이티브 얼굴 감지(있으면) — 비차단
-     · 기본 경로는 위의 순수 Canvas/JS 휴리스틱이다(1장당 수십 ms, 내려받는 것 없음).
-     · 브라우저에 FaceDetector(Shape Detection)가 **이미** 있으면 그 결과를 덧붙인다.
-       새 모델·WASM 을 내려받지 않으므로 사진 업로드·JSA 생성이 느려지지 않는다.
-     · 300ms 안에 응답하지 않으면 그냥 건너뛴다(화면·분석 지연 0). */
-  var NATIVE_WAIT_MS = 300;
-  R.faceEngine = function () { return (typeof window.FaceDetector === 'function') ? 'native+heuristic' : 'heuristic'; };
-
-  /* 네이티브 얼굴 상자 검증 — 상자 안 피부색 비율이 너무 낮으면 기계·배경 오탐으로 본다 */
-  function verifyFaceBox(data, W, H, box) {
-    var x = Math.max(0, Math.round(box.x)), y = Math.max(0, Math.round(box.y));
-    var w = Math.min(W - x, Math.round(box.w)), h = Math.min(H - y, Math.round(box.h));
-    if (w < 4 || h < 4) return false;
-    var skin = 0, all = 0;
-    for (var yy = y; yy < y + h; yy += 2) {
-      for (var xx = x; xx < x + w; xx += 2) {
-        var p = (yy * W + xx) * 4, r = data[p], g = data[p + 1], b = data[p + 2];
-        all++;
-        if (r > 80 && r > g && g >= b && (r - Math.min(g, b)) > 12) skin++;
-      }
-    }
-    return all > 0 && skin / all >= 0.06;
-  }
-
-  /* 네이티브 FaceDetector 결과(있을 때만) — 실패·미지원·지연이면 빈 배열 */
-  async function detectNative(canvas) {
-    if (typeof window.FaceDetector !== 'function') return [];
-    try {
-      var W = canvas.width, H = canvas.height;
-      var sc = Math.min(1, FACE_MAX_SIDE / Math.max(W, H));
-      var sw = Math.max(1, Math.round(W * sc)), sh = Math.max(1, Math.round(H * sc));
-      var tmp = document.createElement('canvas');
-      tmp.width = sw; tmp.height = sh;
-      var tctx = tmp.getContext('2d');
-      tctx.drawImage(canvas, 0, 0, sw, sh);
-      var img = tctx.getImageData(0, 0, sw, sh);
-      var det = new window.FaceDetector({ maxDetectedFaces: 8, fastMode: true });
-      var res = await Promise.race([
-        det.detect(tmp),
-        new Promise(function (resolve) { setTimeout(function () { resolve(null); }, NATIVE_WAIT_MS); })
-      ]);
-      if (!res || !res.length) return [];
-      var out = [];
-      for (var i = 0; i < res.length && out.length < 4; i++) {
-        var bb = res[i].boundingBox;
-        if (!bb) continue;
-        var box = { x: bb.x || 0, y: bb.y || 0, w: bb.width || 0, h: bb.height || 0 };
-        if (box.w < 6 || box.h < 6) continue;
-        if (box.w * box.h > W * H * 0.30) continue;
-        var ex = box.w * 0.18, ey = box.h * 0.20, eb = box.h * 0.16;
-        var bx = Math.max(0, box.x - ex), by = Math.max(0, box.y - ey);
-        var bw = Math.min(W - bx, box.w + ex * 2), bh = Math.min(H - by, box.h + ey + eb);
-        if (!verifyFaceBox(img.data, sw, sh, { x: bx * sc, y: by * sc, w: bw * sc, h: bh * sc })) continue;
-        out.push({ x: Math.round(bx), y: Math.round(by), w: Math.round(bw), h: Math.round(bh) });
-      }
-      return out;
-    } catch (e) { return []; }
-  }
-
-  /* 최종 — 휴리스틱(기본) + 네이티브 결과(있을 때) */
+  /* 최종 — 캔버스에서 사람을 찾아 모자이크하고 가린 곳 수를 돌려준다 */
   R.autoMaskCanvas = async function (canvas, opts) {
-    var regions = [];
-    var engine = 'heuristic';
-    try { regions = heuristicRegions(canvas); } catch (e) { regions = []; }
-    try {
-      var extra = await detectNative(canvas);
-      if (extra.length) {
-        extra.forEach(function (b) {
-          var dup = regions.some(function (r) {
-            var ix = Math.max(0, Math.min(r.x + r.w, b.x + b.w) - Math.max(r.x, b.x));
-            var iy = Math.max(0, Math.min(r.y + r.h, b.y + b.h) - Math.max(r.y, b.y));
-            return ix * iy > 0.4 * Math.min(r.w * r.h, b.w * b.h);
-          });
-          if (!dup) regions.push(b);
-        });
-        engine = 'native+heuristic';
-      }
-    } catch (e) { /* 네이티브 없음 → 휴리스틱 그대로 */ }
-    if (!regions.length) return { count: 0, regions: [], engine: engine };
-    mosaicAll(canvas, regions);
-    return { count: regions.length, regions: regions, engine: engine };
+    opts = opts || {};
+    var found = await R.detectFaces(canvas);
+    if (!found.regions.length) {
+      return { count: 0, regions: [], engine: found.engine, ms: found.ms, error: found.error || '' };
+    }
+    mosaicAll(canvas, found.regions);
+    return { count: found.regions.length, regions: found.regions, engine: found.engine, ms: found.ms };
   };
 
   /* ------------------------------------------ 4) 이미지 dataURL 한 장 가리기 */
@@ -1006,6 +922,8 @@
     });
     /* 설정 패널 연결 — 아래 입력이 바뀔 때마다 배지를 다시 센다 */
     R.refresh();
+    /* 얼굴 모델은 화면이 한가할 때 미리 받아 둔다 — 첫 사진 업로드가 기다리지 않게 */
+    R.preloadFace();
   }
 
   function debounce(fn, ms) {

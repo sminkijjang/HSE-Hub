@@ -10,11 +10,14 @@ HSE-Hub는 게시판 인증(Supabase JS)과 교안 PPT 생성(PptxGenJS)을 외�
 | --- | --- | --- | --- | --- | --- |
 | `supabase-js/supabase-2.120.0.min.js` | @supabase/supabase-js **2.120.0** (UMD, minified) | https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.min.js | MIT (`supabase-js/LICENSE`) | 223,103 B | `7e292638db9d08dad58ec85c3f00f7162bf6457f5c31ff3cbbedabf80721bc8d` |
 | `pptxgenjs/pptxgen.bundle-3.12.0.js` | pptxgenjs **3.12.0** (bundle: JSZip 포함) | https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js | MIT (`pptxgenjs/LICENSE`) | 477,529 B | `cd078ca9e91c6f9e061ee0a3c310d6ff157c3a71b1dea7f40fd53818017266ff` |
+| `../assets/vendor/face/yunet-2026may.model` | YuNet **2026may** (변환본, 52,804 파라미터) | https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet | MIT (`assets/vendor/face/LICENSE.yunet`) | 217,672 B | 원본 ONNX `ebafce4e3c118d6554634be5c27ab333b4c047a9a8c3faf1d7cf93101c22f0f0` |
 
 ## 라이선스 (MIT)
 
 - `@supabase/supabase-js`: MIT License, Copyright (c) 2020 Supabase — `vendor/supabase-js/LICENSE`
 - `pptxgenjs`: The MIT License (MIT), Copyright (c) 2015-2022 Brent Ely — `vendor/pptxgenjs/LICENSE`
+- YuNet 얼굴 검출 모델: MIT License, Copyright (c) 2020 Shiqi Yu — `assets/vendor/face/LICENSE.yunet`
+  (자세한 형식·재빌드 방법은 `assets/vendor/face/README.md`)
 
 MIT는 저작권 고지와 허가 문구를 사본에 포함할 것을 요구하므로, 각 라이선스 원문을 함께 두었다.
 
