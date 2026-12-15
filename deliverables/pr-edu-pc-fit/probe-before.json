@@ -1,0 +1,514 @@
+{
+ "1440x900": {
+  "open": {
+   "sideDisplay": "flex",
+   "sideVisibleW": 292,
+   "body": {
+    "x": 292,
+    "y": 63,
+    "w": 1148,
+    "h": 697,
+    "right": 1440,
+    "bottom": 760
+   },
+   "slide": {
+    "x": 426,
+    "y": 89,
+    "w": 880,
+    "h": 1275,
+    "right": 1306,
+    "bottom": 1364
+   },
+   "dock": {
+    "x": 426,
+    "y": 760,
+    "w": 880,
+    "h": 124,
+    "right": 1306,
+    "bottom": 884
+   },
+   "cap": {
+    "x": 426,
+    "y": 760,
+    "w": 880,
+    "h": 62,
+    "right": 1306,
+    "bottom": 822
+   },
+   "ctl": {
+    "x": 426,
+    "y": 822,
+    "w": 880,
+    "h": 62,
+    "right": 1306,
+    "bottom": 884
+   },
+   "bodyScroll": {
+    "sh": 1331,
+    "ch": 697,
+    "sw": 1148,
+    "cw": 1148
+   },
+   "btnSide": {
+    "x": 1212,
+    "y": 8,
+    "w": 44,
+    "h": 44,
+    "right": 1256,
+    "bottom": 52
+   },
+   "btnSideLabel": "목차 사이드바 접기",
+   "btnSideTitle": "",
+   "btnSideText": "",
+   "btnSideExpanded": "true",
+   "playerCls": "edu-player"
+  },
+  "toggled": {
+   "sideDisplay": "none",
+   "sideVisibleW": 0,
+   "body": {
+    "x": 0,
+    "y": 63,
+    "w": 1440,
+    "h": 697,
+    "right": 1440,
+    "bottom": 760
+   },
+   "slide": {
+    "x": 280,
+    "y": 89,
+    "w": 880,
+    "h": 1275,
+    "right": 1160,
+    "bottom": 1364
+   },
+   "dock": {
+    "x": 280,
+    "y": 760,
+    "w": 880,
+    "h": 124,
+    "right": 1160,
+    "bottom": 884
+   },
+   "cap": {
+    "x": 280,
+    "y": 760,
+    "w": 880,
+    "h": 62,
+    "right": 1160,
+    "bottom": 822
+   },
+   "ctl": {
+    "x": 280,
+    "y": 822,
+    "w": 880,
+    "h": 62,
+    "right": 1160,
+    "bottom": 884
+   },
+   "bodyScroll": {
+    "sh": 1331,
+    "ch": 697,
+    "sw": 1440,
+    "cw": 1440
+   },
+   "btnSide": {
+    "x": 1212,
+    "y": 8,
+    "w": 44,
+    "h": 44,
+    "right": 1256,
+    "bottom": 52
+   },
+   "btnSideLabel": "목차 사이드바 펼치기",
+   "btnSideTitle": "",
+   "btnSideText": "",
+   "btnSideExpanded": "false",
+   "playerCls": "edu-player side-off"
+  },
+  "untoggled": {
+   "sideDisplay": "flex",
+   "sideVisibleW": 292,
+   "body": {
+    "x": 292,
+    "y": 63,
+    "w": 1148,
+    "h": 697,
+    "right": 1440,
+    "bottom": 760
+   },
+   "slide": {
+    "x": 426,
+    "y": 89,
+    "w": 880,
+    "h": 1275,
+    "right": 1306,
+    "bottom": 1364
+   },
+   "dock": {
+    "x": 426,
+    "y": 760,
+    "w": 880,
+    "h": 124,
+    "right": 1306,
+    "bottom": 884
+   },
+   "cap": {
+    "x": 426,
+    "y": 760,
+    "w": 880,
+    "h": 62,
+    "right": 1306,
+    "bottom": 822
+   },
+   "ctl": {
+    "x": 426,
+    "y": 822,
+    "w": 880,
+    "h": 62,
+    "right": 1306,
+    "bottom": 884
+   },
+   "bodyScroll": {
+    "sh": 1331,
+    "ch": 697,
+    "sw": 1148,
+    "cw": 1148
+   },
+   "btnSide": {
+    "x": 1212,
+    "y": 8,
+    "w": 44,
+    "h": 44,
+    "right": 1256,
+    "bottom": 52
+   },
+   "btnSideLabel": "목차 사이드바 접기",
+   "btnSideTitle": "",
+   "btnSideText": "",
+   "btnSideExpanded": "true",
+   "playerCls": "edu-player"
+  }
+ },
+ "1280x800": {
+  "open": {
+   "sideDisplay": "flex",
+   "sideVisibleW": 292,
+   "body": {
+    "x": 292,
+    "y": 63,
+    "w": 988,
+    "h": 597,
+    "right": 1280,
+    "bottom": 660
+   },
+   "slide": {
+    "x": 346,
+    "y": 89,
+    "w": 880,
+    "h": 1275,
+    "right": 1226,
+    "bottom": 1364
+   },
+   "dock": {
+    "x": 346,
+    "y": 660,
+    "w": 880,
+    "h": 124,
+    "right": 1226,
+    "bottom": 784
+   },
+   "cap": {
+    "x": 346,
+    "y": 660,
+    "w": 880,
+    "h": 62,
+    "right": 1226,
+    "bottom": 722
+   },
+   "ctl": {
+    "x": 346,
+    "y": 722,
+    "w": 880,
+    "h": 62,
+    "right": 1226,
+    "bottom": 784
+   },
+   "bodyScroll": {
+    "sh": 1331,
+    "ch": 597,
+    "sw": 988,
+    "cw": 988
+   },
+   "btnSide": {
+    "x": 1052,
+    "y": 8,
+    "w": 44,
+    "h": 44,
+    "right": 1096,
+    "bottom": 52
+   },
+   "btnSideLabel": "목차 사이드바 접기",
+   "btnSideTitle": "",
+   "btnSideText": "",
+   "btnSideExpanded": "true",
+   "playerCls": "edu-player"
+  },
+  "toggled": {
+   "sideDisplay": "none",
+   "sideVisibleW": 0,
+   "body": {
+    "x": 0,
+    "y": 63,
+    "w": 1280,
+    "h": 597,
+    "right": 1280,
+    "bottom": 660
+   },
+   "slide": {
+    "x": 200,
+    "y": 89,
+    "w": 880,
+    "h": 1275,
+    "right": 1080,
+    "bottom": 1364
+   },
+   "dock": {
+    "x": 200,
+    "y": 660,
+    "w": 880,
+    "h": 124,
+    "right": 1080,
+    "bottom": 784
+   },
+   "cap": {
+    "x": 200,
+    "y": 660,
+    "w": 880,
+    "h": 62,
+    "right": 1080,
+    "bottom": 722
+   },
+   "ctl": {
+    "x": 200,
+    "y": 722,
+    "w": 880,
+    "h": 62,
+    "right": 1080,
+    "bottom": 784
+   },
+   "bodyScroll": {
+    "sh": 1331,
+    "ch": 597,
+    "sw": 1280,
+    "cw": 1280
+   },
+   "btnSide": {
+    "x": 1052,
+    "y": 8,
+    "w": 44,
+    "h": 44,
+    "right": 1096,
+    "bottom": 52
+   },
+   "btnSideLabel": "목차 사이드바 펼치기",
+   "btnSideTitle": "",
+   "btnSideText": "",
+   "btnSideExpanded": "false",
+   "playerCls": "edu-player side-off"
+  },
+  "untoggled": {
+   "sideDisplay": "flex",
+   "sideVisibleW": 292,
+   "body": {
+    "x": 292,
+    "y": 63,
+    "w": 988,
+    "h": 597,
+    "right": 1280,
+    "bottom": 660
+   },
+   "slide": {
+    "x": 346,
+    "y": 89,
+    "w": 880,
+    "h": 1275,
+    "right": 1226,
+    "bottom": 1364
+   },
+   "dock": {
+    "x": 346,
+    "y": 660,
+    "w": 880,
+    "h": 124,
+    "right": 1226,
+    "bottom": 784
+   },
+   "cap": {
+    "x": 346,
+    "y": 660,
+    "w": 880,
+    "h": 62,
+    "right": 1226,
+    "bottom": 722
+   },
+   "ctl": {
+    "x": 346,
+    "y": 722,
+    "w": 880,
+    "h": 62,
+    "right": 1226,
+    "bottom": 784
+   },
+   "bodyScroll": {
+    "sh": 1331,
+    "ch": 597,
+    "sw": 988,
+    "cw": 988
+   },
+   "btnSide": {
+    "x": 1052,
+    "y": 8,
+    "w": 44,
+    "h": 44,
+    "right": 1096,
+    "bottom": 52
+   },
+   "btnSideLabel": "목차 사이드바 접기",
+   "btnSideTitle": "",
+   "btnSideText": "",
+   "btnSideExpanded": "true",
+   "playerCls": "edu-player"
+  }
+ },
+ "390x844": {
+  "open": {
+   "sideDisplay": "none",
+   "sideVisibleW": 0,
+   "body": {
+    "x": 0,
+    "y": 53,
+    "w": 390,
+    "h": 667,
+    "right": 390,
+    "bottom": 720
+   },
+   "slide": {
+    "x": 0,
+    "y": 53,
+    "w": 390,
+    "h": 1504,
+    "right": 390,
+    "bottom": 1557
+   },
+   "dock": {
+    "x": 0,
+    "y": 720,
+    "w": 390,
+    "h": 124,
+    "right": 390,
+    "bottom": 844
+   },
+   "cap": {
+    "x": 0,
+    "y": 720,
+    "w": 390,
+    "h": 62,
+    "right": 390,
+    "bottom": 782
+   },
+   "ctl": {
+    "x": 0,
+    "y": 782,
+    "w": 390,
+    "h": 62,
+    "right": 390,
+    "bottom": 844
+   },
+   "bodyScroll": {
+    "sh": 1504,
+    "ch": 667,
+    "sw": 390,
+    "cw": 390
+   },
+   "btnSide": {
+    "x": 0,
+    "y": 0,
+    "w": 0,
+    "h": 0,
+    "right": 0,
+    "bottom": 0
+   },
+   "btnSideLabel": "목차 사이드바 접기",
+   "btnSideTitle": "",
+   "btnSideText": "",
+   "btnSideExpanded": "true",
+   "playerCls": "edu-player"
+  }
+ },
+ "844x390": {
+  "open": {
+   "sideDisplay": "none",
+   "sideVisibleW": 0,
+   "body": {
+    "x": 0,
+    "y": 40,
+    "w": 844,
+    "h": 304,
+    "right": 844,
+    "bottom": 344
+   },
+   "slide": {
+    "x": 0,
+    "y": 40,
+    "w": 844,
+    "h": 852,
+    "right": 844,
+    "bottom": 892
+   },
+   "dock": {
+    "x": 0,
+    "y": 344,
+    "w": 844,
+    "h": 46,
+    "right": 844,
+    "bottom": 390
+   },
+   "cap": {
+    "x": 0,
+    "y": 0,
+    "w": 0,
+    "h": 0,
+    "right": 0,
+    "bottom": 0
+   },
+   "ctl": {
+    "x": 606,
+    "y": 349,
+    "w": 208,
+    "h": 38,
+    "right": 814,
+    "bottom": 387
+   },
+   "bodyScroll": {
+    "sh": 852,
+    "ch": 304,
+    "sw": 844,
+    "cw": 844
+   },
+   "btnSide": {
+    "x": 0,
+    "y": 0,
+    "w": 0,
+    "h": 0,
+    "right": 0,
+    "bottom": 0
+   },
+   "btnSideLabel": "목차 사이드바 접기",
+   "btnSideTitle": "",
+   "btnSideText": "",
+   "btnSideExpanded": "true",
+   "playerCls": "edu-player"
+  }
+ }
+}

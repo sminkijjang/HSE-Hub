@@ -924,12 +924,27 @@ if(landMq.addEventListener) landMq.addEventListener("change",onViewportChange);
 else if(landMq.addListener) landMq.addListener(onViewportChange);
 updateAppHeight();
 applyLand();
-$("pa-btnSide").onclick=function(){
-  var off=$("pa-viewPlayer").classList.toggle("side-off");
-  this.setAttribute("aria-expanded",String(!off));
-  this.setAttribute("aria-label",off?"목차 사이드바 펼치기":"목차 사이드바 접기");
-  setTimeout(checkScrollEnd,90);
-};
+/* ---------- PC 목차 드로어(기본 접힘 · 눌러서 열기) ---------- */
+function tocIsOpen(){ var p=$("pa-viewPlayer"); return !!(p && p.classList.contains("toc-open")); }
+function setToc(open){
+  var pl=$("pa-viewPlayer"); if(!pl) return;
+  var on=!!open;
+  pl.classList.toggle("toc-open", on);
+  var b=$("pa-btnSide");
+  if(b){
+    b.setAttribute("aria-expanded", String(on));
+    b.setAttribute("aria-label", on?"교시 목차 닫기":"교시 목차 열기");
+    b.setAttribute("title", on?"교시 목차 닫기 (Esc)":"교시·슬라이드 목차 열기");
+  }
+  var sc=$("pa-tocScrim");
+  if(sc) sc.setAttribute("aria-hidden", String(!on));
+}
+$("pa-btnSide").onclick=function(){ setToc(!tocIsOpen()); };
+if($("pa-btnTocClose")) $("pa-btnTocClose").onclick=function(){ setToc(false); var b=$("pa-btnSide"); if(b) b.focus(); };
+if($("pa-tocScrim")) $("pa-tocScrim").onclick=function(){ setToc(false); };
+document.addEventListener("keydown", function(e){
+  if(e.key==="Escape" && tocIsOpen()){ setToc(false); var b=$("pa-btnSide"); if(b) b.focus(); }
+});
 $("pa-btnClose").onclick=function(){ API.close(); };
 (function buildDots(){
   var wrap=null;
@@ -954,9 +969,9 @@ $("pa-btnClose").onclick=function(){ API.close(); };
   slides.innerHTML=SLIDES.map(function(sl,i){
     return '<li><button data-side-slide="'+i+'"><span class="sn">'+(i+1)+'</span><span class="st">'+esc(sl.title)+'</span><span class="sk">'+esc(KIND_LABEL[sl.kind]||"")+'</span></button></li>';
   }).join("");
-  lessons.querySelector("[data-side-lesson]").onclick=function(){ goSlide(0); };
+  lessons.querySelector("[data-side-lesson]").onclick=function(){ goSlide(0); setToc(false); };
   slides.querySelectorAll("[data-side-slide]").forEach(function(b){
-    b.onclick=function(){ goSlide(+b.getAttribute("data-side-slide")); };
+    b.onclick=function(){ setToc(false); goSlide(+b.getAttribute("data-side-slide")); };
   });
 })();
 /* ---------- 시트 ---------- */
@@ -1015,7 +1030,11 @@ function openToc(){
   +'</div><button class="edu-sheet-close" data-pa-closesheet>닫기</button>');
   document.querySelectorAll("[data-toc]").forEach(function(b){ b.onclick=function(){ closeSheet(); goSlide(+b.getAttribute("data-toc")); } });
 }
-$("pa-btnToc").onclick=openToc;
+/* PC에서는 하단 목차 버튼도 같은 드로어를 연다(모바일은 기존 시트) */
+$("pa-btnToc").onclick=function(){
+  if(window.matchMedia("(min-width:1021px)").matches){ setToc(!tocIsOpen()); }
+  else openToc();
+};
 $("pa-pCapScript").onclick=function(){
   this.setAttribute("aria-pressed","true");
   openSheet('<h3>강사 해설 대본</h3><p class="sub">슬라이드 '+(state.idx+1)+" / "+SLIDES.length+" · "+esc(SLIDES[state.idx].title)+'</p><p class="edu-script-txt">'
@@ -1052,12 +1071,12 @@ function renderSidebar(){
     return '<li><button disabled aria-disabled="true"><span class="ln">'+l.no+'</span><span class="lt"><b>제'+l.no+'교시 · '+esc(l.title)+'</b><span>잠김 · 사용자 승인 뒤 열립니다</span></span></button></li>';
   }).join('');
   var first=lessons.querySelector('[data-side-lesson]');
-  if(first) first.onclick=function(){ goSlide(0); };
+  if(first) first.onclick=function(){ goSlide(0); setToc(false); };
   slides.innerHTML = SLIDES.map(function(sl,i){
     return '<li><button data-side-slide="'+i+'"><span class="sn">'+(i+1)+'</span><span class="st">'+esc(sl.title)+'</span><span class="sk">'+esc(KIND_LABEL[sl.kind]||'')+'</span></button></li>';
   }).join('');
   slides.querySelectorAll('[data-side-slide]').forEach(function(b){
-    b.onclick=function(){ goSlide(+b.getAttribute('data-side-slide')); };
+    b.onclick=function(){ setToc(false); goSlide(+b.getAttribute('data-side-slide')); };
   });
 }
 function bootPlayer(){
@@ -1119,6 +1138,7 @@ var API = {
     opts = opts || {};
     var run = function(){
       bootPlayer();
+      setToc(false);            /* PC 목차는 기본 접힘 */
       state.open = true;
       document.body.classList.add('edu-player-open','edu-fs');
       saveScroll();
@@ -1134,6 +1154,7 @@ var API = {
   },
   close: function(){
     stopTts(false);
+    setToc(false);
     state.open = false;
     document.body.classList.remove('edu-player-open','edu-fs','edu-land','edu-land-forced','edu-land-rotated');
     if(nativeFsElement()) exitNativeFs();

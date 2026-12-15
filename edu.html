@@ -289,7 +289,7 @@
 <link rel="stylesheet" href="css/base.css?v=20261212-s2">
 <link rel="stylesheet" href="css/components.css?v=20261214-s21">
 <link rel="stylesheet" href="css/unified.css?v=20261214-u5">
-<link rel="stylesheet" href="css/edu-plan-a.css?v=20261215-plana2">
+<link rel="stylesheet" href="css/edu-plan-a.css?v=20261215-plana3">
 <link rel="stylesheet" href="css/tailwind-built.css?v=20261213-tw3">
 </head>
 <body class="font-sans" data-hb-page="edu">
@@ -594,8 +594,11 @@
 <section id="viewPlayerA" aria-label="안전보건교육 플레이어">
   <div class="edu-stage" id="pa-stage" data-w="1440">
   <div class="edu-player" id="pa-viewPlayer">
-    <aside class="edu-sidebar" aria-label="과정 및 교시 목차">
+    <aside class="edu-sidebar" id="pa-tocDrawer" aria-label="과정 및 교시 목차">
       <div class="side-course">
+        <button class="side-close" id="pa-btnTocClose" aria-label="목차 닫기">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"></path></svg>
+        </button>
         <p class="side-lab">법정교육 · 산업안전보건법 제29조</p>
         <h2>채용 시<br>안전보건교육</h2>
         <div class="side-prog" aria-hidden="true"><i id="pa-sideProgBar" style="width:6%"></i></div>
@@ -614,15 +617,16 @@
       <button class="edu-icon-btn" id="pa-btnClose" aria-label="플레이어 닫기 (과정 안내로)">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 5l14 14M19 5L5 19"></path></svg>
       </button>
+      <button class="edu-icon-btn edu-side-btn" id="pa-btnSide" aria-label="교시 목차 열기" aria-expanded="false" aria-controls="pa-tocDrawer" title="교시·슬라이드 목차 열기">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"></rect><path d="M9.5 4v16"></path></svg>
+        <span class="side-btn-tx">목차</span>
+      </button>
       <div class="edu-p-titles">
         <div class="edu-p-course" id="pa-pCourse">채용 시 안전보건교육</div>
         <div class="edu-p-module" id="pa-pModule">제1교시</div>
       </div>
       <span class="edu-seq" id="pa-pSeq">1 / 8교시</span>
       <button class="edu-ai-btn" id="pa-btnAi" aria-label="HSE AI에게 묻기">✦ <span class="ai-tx">HSE AI</span></button>
-      <button class="edu-icon-btn edu-side-btn" id="pa-btnSide" aria-label="목차 사이드바 접기" aria-expanded="true">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="2"></rect><path d="M9.5 4v16"></path></svg>
-      </button>
       <button class="edu-rotate-btn" id="pa-btnRotate" aria-label="가로보기 켜기" aria-pressed="false">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="7" width="19" height="11" rx="2.5"></rect><path d="M7 3.5a8 8 0 0 1 7-1.6M17 20.5a8 8 0 0 1-7 1.6"></path></svg>
         <span id="pa-btnRotateTx">가로보기</span>
@@ -671,6 +675,8 @@
       <span class="rtx"><b>가로 화면으로 더 넓게 볼 수 있어요</b><span>위쪽 「가로보기」를 누르면 회전 잠금이 켜져 있어도 가로 화면으로 바뀝니다. 기기를 가로로 돌려도 자동으로 바뀝니다.</span></span>
       <button class="rclose" id="pa-btnRotateClose" aria-label="가로보기 안내 닫기">✕</button>
     </div>
+
+    <div class="edu-toc-scrim" id="pa-tocScrim" aria-hidden="true"></div>
 
     <div class="edu-sheet-wrap" id="pa-sheetWrap">
       <div class="edu-sheet-dim" id="pa-sheetDim"></div>
@@ -774,7 +780,7 @@
         onerror="window.HSELibs&&HSELibs.load('pptx')"></script>
 <script src="js/edu-reveal.js?v=20261212-c5"></script>
 <script src="js/edu.js?v=20261214-hire8"></script>
-<script src="js/edu-plan-a.js?v=20261215-plana2"></script>
+<script src="js/edu-plan-a.js?v=20261215-plana4"></script>
 <script src="js/byok.js?v=20261214-byok-i"></script>
 <script src="agent.js?v=20261214-s14"></script>
 <script src="js/brand.js?v=20261214-ws1"></script>
