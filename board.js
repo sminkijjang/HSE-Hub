@@ -240,8 +240,10 @@ const HB = (function () {
     } else if (/error=/.test(location.hash || '')) {
       setTimeout(() => {
         toast('로그인 링크가 만료되었거나 올바르지 않습니다. 다시 시도해 주세요.', 'error');
-        /* 실패해도 보던 화면에 그대로 둔다(주소의 error 해시만 정리). 예전에는 게시판으로 튕겼다. */
-        try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+        /* 실패해도 보던 화면에 그대로 둔다(주소의 error 해시만 정리). 예전에는 게시판으로 튕겼다.
+           복귀가 작업공간(#workspace)으로 돌아간 경우에는 그 주소를 지우지 않는다(새로고침해도 같은 화면). */
+        const keep = location.hash === '#workspace' ? '#workspace' : '';
+        try { history.replaceState(null, '', location.pathname + location.search + keep); } catch (e) {}
       }, 600);
     }
   }
