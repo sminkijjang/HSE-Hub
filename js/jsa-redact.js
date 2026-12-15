@@ -380,7 +380,7 @@
       if (b.w > W * 0.6 || b.h > H * 0.9) continue;
       if (b.w * b.h > total * 0.30) continue;
       /* 사람 영역으로 넓힌다 — 머리카락·안전모(위), 턱·목(아래), 옆 여백 */
-      var px = b.w * 0.22, pt = b.h * 0.34, pb = b.h * 0.30;
+      var px = b.w * 0.22, pt = b.h * 0.34, pb = b.h * 0.45;   /* 아래로 넓게 — 가슴 명찰까지 덮는다 */
       var x = Math.max(0, Math.round(b.x - px));
       var y = Math.max(0, Math.round(b.y - pt));
       var x2 = Math.min(W, Math.round(b.x + b.w + px));
