@@ -28,10 +28,10 @@
    "goal": "내 작업에 걸린 조문을 하나 찾아, 오늘 무엇을 해야 하는지 한 문장으로 말할 수 있다.",
    "minutes": 50,
    "slides": 24,
-   "chars": 9414,
+   "chars": 9436,
    "narrationMin": 23.8,
-   "audioMin": 24.4,
-   "audioMinM": 26.5
+   "audioMin": 24.5,
+   "audioMinM": 26.6
   },
   {
    "no": 2,
