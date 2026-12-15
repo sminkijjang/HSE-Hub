@@ -434,13 +434,14 @@ def main():
             chk('PC: 댓글도 스팸 차단 + 안내', cnote.count() > 0 and cnote.is_visible()
                 and '등록할 수 없습니다' in cnote.inner_text(), cnote.inner_text()[:80] if cnote.count() else '칸 없음')
             chk('PC: 차단된 댓글은 서버 요청 0건', len(WRITES) == w0, WRITES[w0:])
+            page.screenshot(path=os.path.join(SHOTS, 'pc-06-comment-blocked.png'))
             page.fill('#bcContent', '확인했습니다. 정기검사 점검표 공유 감사합니다.')
             page.click('#bcSubmit')
             page.wait_for_timeout(900)
             chk('PC: 정상 댓글은 통과', len(WRITES) > w0, WRITES[w0:])
         else:
             chk('PC: 댓글 입력칸 확인', False, 'bcContent 없음')
-        page.screenshot(path=os.path.join(SHOTS, 'pc-06-comment.png'))
+        page.screenshot(path=os.path.join(SHOTS, 'pc-07-comment-ok.png'))
         page.evaluate("() => HB.closeDetail()")
         page.wait_for_timeout(300)
 

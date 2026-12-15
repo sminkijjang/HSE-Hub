@@ -48,7 +48,7 @@
     {
       "name": "PC: 「가린 사진 첨부」로 Storage 업로드 1건",
       "ok": true,
-      "detail": "[\"https://brvimcswnwizbmipukpe.supabase.co/storage/v1/object/board-images/posts/2026-12-15/35b91826-7471-4287-9fb0-5768dc15b7bc.jpg\"]"
+      "detail": "[\"https://brvimcswnwizbmipukpe.supabase.co/storage/v1/object/board-images/posts/2026-12-15/7d294abe-d6a8-4a53-af48-a6f3c16f172d.jpg\"]"
     },
     {
       "name": "PC: 올라간 바이트 = 가림을 마친 캔버스 그대로(원본 아님)",
@@ -223,22 +223,22 @@
   ],
   "uploads": [
     {
-      "url": "https://brvimcswnwizbmipukpe.supabase.co/storage/v1/object/board-images/posts/2026-12-15/35b91826-7471-4287-9fb0-5768dc15b7bc.jpg",
+      "url": "https://brvimcswnwizbmipukpe.supabase.co/storage/v1/object/board-images/posts/2026-12-15/7d294abe-d6a8-4a53-af48-a6f3c16f172d.jpg",
       "bytes": 44007,
       "sha256": "cfa26728c61c11122753ce28d111fe2037f2a9b79144f9449e09d1787ccc82a0"
     },
     {
-      "url": "https://brvimcswnwizbmipukpe.supabase.co/storage/v1/object/board-images/posts/2026-12-15/e63ef334-3941-4ac8-be80-50c025000006.jpg",
+      "url": "https://brvimcswnwizbmipukpe.supabase.co/storage/v1/object/board-images/posts/2026-12-15/645ee5b1-9acc-460e-9bb0-bd46bc0af1c0.jpg",
       "bytes": 39726,
       "sha256": "10437869d52d5627ae8fe49e30647eb0f071b482cedabf9c113059f07c794587"
     },
     {
-      "url": "https://brvimcswnwizbmipukpe.supabase.co/storage/v1/object/board-images/posts/2026-12-15/4ed52e4e-1693-4fa5-8ec8-4f25825c13f5.jpg",
+      "url": "https://brvimcswnwizbmipukpe.supabase.co/storage/v1/object/board-images/posts/2026-12-15/5f2ac952-70bd-4d81-b340-012f0f41563b.jpg",
       "bytes": 44007,
       "sha256": "cfa26728c61c11122753ce28d111fe2037f2a9b79144f9449e09d1787ccc82a0"
     },
     {
-      "url": "https://brvimcswnwizbmipukpe.supabase.co/storage/v1/object/board-images/posts/2026-12-15/7399f02f-f0d2-40a5-a69b-761418a15b65.jpg",
+      "url": "https://brvimcswnwizbmipukpe.supabase.co/storage/v1/object/board-images/posts/2026-12-15/7048928b-ceea-443a-a0ce-b19801a8ae37.jpg",
       "bytes": 39709,
       "sha256": "eeae42c6bbbd459443e19034374ebdb8ea14e1f0f157ec5e81c43d1c6235375d"
     }
