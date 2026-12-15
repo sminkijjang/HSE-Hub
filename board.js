@@ -35,7 +35,7 @@ const HB = (function () {
   const ROLE_TEXT = { super_admin: '최고관리자', admin: '운영관리자', member: '정회원', pending: '승인대기', suspended: '이용정지' };
 
   let sb = null;
-  const state = { posts: [], filter: 'all', q: '', session: null, sessionReady: false, isAdmin: false, isSuper: false, role: null, roleReady: false, roleLoading: false, roleUser: null, current: null, comments: [], busy: false, page: 1, size: null, editing: null, images: [] };
+  const state = { posts: [], filter: 'all', q: '', session: null, sessionReady: false, isAdmin: false, isSuper: false, role: null, roleReady: false, roleLoading: false, roleUser: null, current: null, comments: [], busy: false, page: 1, size: null, editing: null, images: [], pending: [] };
 
   /* ---------------- utils ---------------- */
   const $ = (id) => document.getElementById(id);
@@ -732,6 +732,7 @@ const HB = (function () {
             </div>
           </div>
           <textarea id="bcContent" rows="2" placeholder="현장 경험이나 답변을 남겨 주세요." class="bd-input"></textarea>
+          <p id="bcSpamNote" class="bd-hintbox hidden" role="alert"></p>
           ${status}
           <div class="bd-form-foot">
             <button type="button" id="bcSubmit" onclick="HB.submitComment()"${loading ? ' disabled aria-disabled="true"' : ''} class="bd-btn-submit">댓글 등록</button>
@@ -747,6 +748,7 @@ const HB = (function () {
           </div>
           <p id="bcNameNote" class="bd-help">게시판에 공개됩니다 · 실명 대신 별명을 권장합니다</p>
           <textarea id="bcContent" rows="2" placeholder="댓글 내용" class="bd-input" style="margin-top:8px"></textarea>
+          <p id="bcSpamNote" class="bd-hintbox hidden" role="alert"></p>
           <div class="bd-form-foot">
             <button type="button" id="bcSubmit" onclick="HB.submitComment()" class="bd-btn-submit">댓글 등록</button>
           </div>
@@ -802,6 +804,11 @@ const HB = (function () {
     const content = ($('bcContent') && $('bcContent').value || '').trim();
     if (!name) return toast('닉네임을 입력해 주세요.', 'warn');
     if (!content) return toast('댓글 내용을 입력해 주세요.', 'warn');
+
+    /* 광고·스팸 1차 차단 — 글과 같은 기준(도배·홍보 링크) */
+    const spam = spamReason('', content);
+    if (spam) return spamBlock(spam, 'comment');
+    clearSpamNote();
 
     if (state.session) {
       if (roleLoading()) return toast('회원 권한을 확인 중입니다. 잠시 후 다시 등록해 주세요.', 'warn');
@@ -917,6 +924,82 @@ const HB = (function () {
   function authMsg() { /* 공통 모듈이 메시지를 그린다 */ }
   function setBusy() { /* 공통 모듈이 버튼 상태를 맡는다 */ }
 
+  /* ---------------- 광고·스팸 1차 차단 (규칙 기반 · 외부 호출 0 · 비용 0) --------------
+     글·댓글을 등록하기 **직전에** 제목과 내용을 살펴, 도배성 광고·홍보 글은 서버로 보내지 않고 돌려보낸다.
+       · 도박·카지노 · 성인 · 불법 대출 · 오픈채팅/텔레그램 유도 · 수익 보장 홍보
+       · 단축 URL · 외부 링크 도배(3개 이상, 허용 외 2개 이상) · 같은 링크 반복 · 같은 글자 반복
+     법령(law.go.kr)·공단(kosha.or.kr)·정부부처(go.kr)·대학(or.kr·ac.kr)·공공·학술 링크는 막지 않는다.
+     운영자가 쓴 공지·칼럼도 같은 기준을 적용한다(예외를 두지 않는다). */
+  const SPAM_NOTICE = '광고성·홍보성 문구나 링크가 포함된 글은 등록할 수 없습니다.';
+  const SPAM_RULES = [
+    { id: 'gambling', label: '도박·카지노 홍보',
+      re: /(카지노|바카라|파워볼|스포츠\s*토토|토토\s*사이트|먹튀|머니상|온라인\s*홀덤|슬롯\s*(게임|머신)|도박\s*(사이트|추천|가입|업체|장))/i },
+    { id: 'adult', label: '성인·불법 광고',
+      re: /(야동|성인\s*(사이트|영상|용품|채팅)|조건\s*만남|출장\s*안마|오피\s*(사이트|업소)|휴게텔|비아그라|정력제)/i },
+    { id: 'loan', label: '불법 대출 광고',
+      re: /(불법\s*대출|무직자\s*대출|무담보\s*대출|소액\s*대출|작업\s*대출|일수\s*(대출|광고)|당일\s*대출|고금리\s*대출)/i },
+    { id: 'channel', label: '오픈채팅·메신저 유도',
+      re: /(오픈\s*채팅|오픈톡|텔레그램\s*(문의|채널|방|주소)|카톡\s*문의|카카오톡\s*문의|톡\s*문의|1:1\s*(톡|채팅)\s*문의|t\.me\/|open\.kakao\.com)/i },
+    { id: 'promo', label: '수익·투자 보장 홍보',
+      re: /(리딩\s*방|주식\s*리딩|코인\s*리딩|투자\s*방|수익\s*보장|원금\s*보장|고수익\s*보장|재택\s*알바|부업\s*알바)/i },
+    { id: 'commercial', label: '상업 홍보',
+      re: /(최저가\s*판매|선착순\s*이벤트|무료\s*상담\s*신청|제휴\s*문의|쿠폰\s*코드\s*입력)/i }
+  ];
+  const URL_RE = /(?:https?:\/\/|www\.)[^\s<>"'`)\]}]+/gi;
+  const SHORT_HOSTS = ['bit.ly', 't.co', 'tinyurl.com', 'me2.do', 'han.gl', 'buly.kr', 'url.kr', 'vo.la',
+                       'cutt.ly', 'is.gd', 'linktr.ee', 'rb.gy', 'shorturl.at', 'abit.ly', 'kko.to', 'ow.ly'];
+  /* 법령·정부·공단·대학·학술 링크는 정상 글로 본다(접미사 매칭) */
+  const SAFE_SUFFIX = ['.go.kr', '.or.kr', '.ac.kr', '.re.kr', '.mil.kr'];
+  const SAFE_HOSTS = ['khsehub.com', 'hse-hub-mu.vercel.app', 'kosis.kr', 'pubchem.ncbi.nlm.nih.gov',
+                      'who.int', 'ilo.org', 'osha.gov', 'cdc.gov', 'echa.europa.eu', 'unece.org', 'iso.org',
+                      'news.naver.com', 'n.news.naver.com', 'kbs.co.kr', 'imbc.com', 'github.com', 'supabase.co'];
+
+  function urlHost(u) {
+    const s = String(u || '').replace(/^https?:\/\//i, '').replace(/^www\./i, '');
+    return s.split(/[/?#]/)[0].toLowerCase();
+  }
+  function safeHost(h) {
+    if (!h) return false;
+    if (SAFE_SUFFIX.some((s) => h.endsWith(s))) return true;
+    return SAFE_HOSTS.some((s) => h === s || h.endsWith('.' + s));
+  }
+
+  /* 막아야 하면 { id, label } 을, 정상이면 null 을 돌려준다 */
+  function spamReason(title, content) {
+    const text = [title, content].filter((x) => x && String(x).trim()).join('\n');
+    if (!text.trim()) return null;
+    for (let i = 0; i < SPAM_RULES.length; i++) {
+      if (SPAM_RULES[i].re.test(text)) return { id: SPAM_RULES[i].id, label: SPAM_RULES[i].label };
+    }
+    const urls = (text.match(URL_RE) || []).map((u) => u.replace(/[.,;:!?]+$/, ''));
+    if (urls.length) {
+      const hosts = urls.map(urlHost);
+      if (hosts.some((h) => SHORT_HOSTS.indexOf(h) >= 0)) return { id: 'short-url', label: '단축 URL' };
+      if (urls.length >= 3) return { id: 'many-links', label: '외부 링크 3개 이상' };
+      if (hosts.filter((h) => !safeHost(h)).length >= 2) return { id: 'many-links', label: '허용 밖 링크 2개 이상' };
+      const lower = urls.map((u) => u.toLowerCase());
+      if (lower.some((u, i) => lower.indexOf(u) !== i)) return { id: 'same-link', label: '같은 링크 반복' };
+    }
+    if (/([\p{L}\p{N}])\1{9,}/u.test(text)) return { id: 'flood', label: '같은 글자 반복' };
+    return null;
+  }
+
+  function spamBlock(reason, where) {
+    const msg = `${SPAM_NOTICE} (${reason.label})`;
+    const note = $(where === 'comment' ? 'bcSpamNote' : 'wSpamNote');
+    if (note) {
+      note.innerHTML = `<b>등록할 수 없습니다.</b> ${esc(reason.label)} 패턴이 감지되었습니다. ${esc(SPAM_NOTICE)}`
+        + ' 법령(law.go.kr)·공단(kosha.or.kr) 자료 링크는 그대로 쓰실 수 있습니다.';
+      note.classList.remove('hidden');
+      note.setAttribute('data-tone', 'info');
+    }
+    toast(msg, 'warn');
+    return true;
+  }
+  function clearSpamNote() {
+    ['wSpamNote', 'bcSpamNote'].forEach((id) => { const el = $(id); if (el) { el.classList.add('hidden'); el.textContent = ''; } });
+  }
+
   /* ---------------- write modal ---------------- */
   function openWrite(cat, post) {
     const m = $('writeModal');
@@ -925,6 +1008,11 @@ const HB = (function () {
     clearTyped(WRITE_FIELDS);   // 새로 열면 지난번 입력 표시는 지운다(기본값을 다시 계산하기 위해)
     state.editing = post || null;
     state.images = (post && Array.isArray(post.image_urls)) ? post.image_urls.map((u) => ({ url: u })) : [];
+    state.pending = [];
+    clearSpamNote();
+    /* 얼굴 가림 모델(약 210KB)을 화면이 한가할 때 미리 받아 둔다 — 첫 사진이 기다리지 않게 */
+    const rd = redactor();
+    if (rd && rd.preloadFace && canWrite()) { try { rd.preloadFace(); } catch (e) { /* 없으면 수동 가림 */ } }
     m.classList.remove('hidden');
     m.classList.add('flex');
     document.body.style.overflow = 'hidden';
@@ -972,6 +1060,7 @@ const HB = (function () {
     if (!m) return;
     state.editing = null;
     state.images = [];
+    state.pending = [];
     renderImagePreview();
     const t = $('writeTitle'); if (t) t.textContent = '새 글 쓰기';
     const sb2 = $('wSubmit'); if (sb2) sb2.textContent = '등록';
@@ -1073,6 +1162,8 @@ const HB = (function () {
       pickBtn.className = 'bd-pick';
     }
     const photoHint = $('wImageHint');
+    const blurNote = $('wBlurNote');
+    if (blurNote) blurNote.classList.toggle('hidden', !canPhoto);
     if (photoHint) {
       photoHint.classList.toggle('hidden', canPhoto);
       if (!canPhoto) {
@@ -1098,9 +1189,77 @@ const HB = (function () {
     }
   }
 
-  /* ---------------- 사진 첨부 (Supabase Storage: board-images) ---------------- */
+  /* ---------------- 사진 첨부 (Supabase Storage: board-images) ----------------
+     올리는 순서
+       ① 파일 선택 → ② 브라우저 안에서 사람 얼굴 자동 가리기(JSA 가 쓰는 YuNet 엔진 재사용,
+       외부 요청·AI 토큰 0) → ③ 미리보기에서 「가림 편집」으로 네모·브러시·지우개 보정
+       (회사 마크·명찰·번호판·개인정보 글자) → ④ 「가린 사진 첨부」로 업로드.
+     Storage 로 올라가는 것은 ④에서 만든 가려진 픽셀뿐이다 — 고치기 전 원본은 서버로 가지 않는다.
+     사진 선택·업로드 권한(photoBlockMsg: member 이상)과 5장·5MB 제한은 예전 그대로다. */
   const IMG_MAX = 5;
   const IMG_BYTES = 5 * 1024 * 1024;
+  const PHOTO_SIDE = 1600;        /* 가림·업로드용 긴 변(px) — 인쇄해도 되는 선에서 전송량을 줄인다 */
+  const PHOTO_QUALITY = 0.86;
+
+  /* 가림 엔진(js/jsa-redact.js) — 없으면 사진을 올리지 않고 안내한다(원본 유출 방지) */
+  function redactor() {
+    const r = window.JSARedact;
+    return (r && typeof r.autoMaskCanvas === 'function') ? r : null;
+  }
+  function readDataUrl(file) {
+    return new Promise((resolve, reject) => {
+      const fr = new FileReader();
+      fr.onload = () => resolve(String(fr.result || ''));
+      fr.onerror = () => reject(new Error('사진을 읽지 못했습니다.'));
+      fr.readAsDataURL(file);
+    });
+  }
+  function loadImg(src) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error('사진을 열지 못했습니다.'));
+      img.src = src;
+    });
+  }
+  function dataUrlToBlob(dataUrl) {
+    const parts = String(dataUrl || '').split(',');
+    const mime = (parts[0].match(/data:([^;]+)/) || [])[1] || 'image/jpeg';
+    const bin = atob(parts[1] || '');
+    const u8 = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    return new Blob([u8], { type: mime });
+  }
+
+  /* 사진 한 장 → 캔버스(긴 변 PHOTO_SIDE) → 얼굴 자동 모자이크 → 가려진 JPEG dataURL */
+  async function preparePhoto(file) {
+    const R = redactor();
+    if (!R) throw new Error('사진 가림 도구를 불러오지 못했습니다. 새로고침 후 다시 시도해 주세요.');
+    const src = await readDataUrl(file);
+    const img = await loadImg(src);
+    const W0 = img.naturalWidth || img.width || 1;
+    const H0 = img.naturalHeight || img.height || 1;
+    const sc = Math.min(1, PHOTO_SIDE / Math.max(W0, H0));
+    const w = Math.max(1, Math.round(W0 * sc));
+    const h = Math.max(1, Math.round(H0 * sc));
+    const cv = document.createElement('canvas');
+    cv.width = w; cv.height = h;
+    const ctx = cv.getContext('2d');
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, w, h);
+    ctx.drawImage(img, 0, 0, w, h);
+    let res = { count: 0, regions: [] };
+    try { res = (await R.autoMaskCanvas(cv)) || res; } catch (err) { res = { count: 0, regions: [], error: errMsg(err, '') }; }
+    return {
+      name: file.name || 'photo.jpg',
+      dataUrl: cv.toDataURL('image/jpeg', PHOTO_QUALITY),
+      w: w, h: h,
+      regions: Array.isArray(res.regions) ? res.regions : [],
+      autoCount: res.count || 0,
+      edited: false,
+      error: res.error || ''
+    };
+  }
 
   /* 사진 첨부가 막힌 사유 — 지금 상태에 맞는 안내 문구(허용이면 null) */
   function photoBlockMsg() {
@@ -1120,20 +1279,25 @@ const HB = (function () {
     if (el && !el.disabled) el.click();
   }
 
-  async function uploadImage(file) {
+  /* 가려진 사진(Blob)을 Storage 에 올린다 — 파일명은 원본 이름에서 확장자만 따른다 */
+  const MIME_EXT = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif' };
+  async function uploadImage(blob, name) {
     const blocked = photoBlockMsg();
     if (blocked) throw new Error(blocked);
-    const ext = (String(file.name || '').split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
+    /* 확장자는 실제로 올리는 바이트(가림을 마친 JPEG) 기준 — 원본 이름과 어긋나지 않게 */
+    const ext = MIME_EXT[String(blob.type || '').toLowerCase()]
+      || (String(name || 'photo.jpg').split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
     const uid = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : (Date.now() + '-' + Math.random().toString(36).slice(2));
     const path = `posts/${new Date().toISOString().slice(0, 10)}/${uid}.${ext}`;
-    const { error } = await sb.storage.from('board-images').upload(path, file, {
-      cacheControl: '31536000', contentType: file.type || 'image/jpeg', upsert: false
+    const { error } = await sb.storage.from('board-images').upload(path, blob, {
+      cacheControl: '31536000', contentType: blob.type || 'image/jpeg', upsert: false
     });
     if (error) throw error;
     const { data } = sb.storage.from('board-images').getPublicUrl(path);
     return data.publicUrl;
   }
 
+  /* 파일 선택 → 자동 가림 → 미리보기 목록(state.pending)에 쌓는다. 업로드는 사용자가 확인한 뒤. */
   async function onImagesPicked(e) {
     // 비회원·승인 대기·정지·권한 확인 중·확인 실패는 저장소 업로드 권한이 없다
     const blocked = photoBlockMsg();
@@ -1146,7 +1310,7 @@ const HB = (function () {
     const files = Array.from((input && input.files) || []);
     if (input) input.value = '';
     if (!files.length) return;
-    const room = IMG_MAX - state.images.length;
+    const room = IMG_MAX - state.images.length - state.pending.length;
     if (room <= 0) return toast('사진은 최대 ' + IMG_MAX + '장까지 첨부할 수 있습니다.', 'warn');
     const list = files.slice(0, room);
     if (files.length > room) toast('사진은 최대 ' + IMG_MAX + '장까지 첨부됩니다.', 'warn');
@@ -1155,16 +1319,91 @@ const HB = (function () {
       const f = list[i];
       if (!/^image\//.test(f.type || '')) { toast('이미지 파일만 첨부할 수 있습니다: ' + f.name, 'warn'); continue; }
       if (f.size > IMG_BYTES) { toast('5MB 이하 이미지만 첨부할 수 있습니다: ' + f.name, 'warn'); continue; }
-      if (status) status.textContent = `업로드 중… (${i + 1}/${list.length})`;
+      if (status) status.textContent = `얼굴 확인·가림 중… (${i + 1}/${list.length})`;
       try {
-        const url = await uploadImage(f);
-        state.images.push({ url, name: f.name });
+        const item = await preparePhoto(f);
+        state.pending.push(item);
         renderImagePreview();
       } catch (err) {
-        toast(errMsg(err, '사진 업로드에 실패했습니다.'), 'error');
+        toast(errMsg(err, '사진을 가리지 못했습니다.'), 'error');
       }
     }
-    if (status) status.textContent = state.images.length ? `${state.images.length}/${IMG_MAX}장 첨부됨` : '';
+    if (status) status.textContent = photoStatusText();
+    if (state.pending.length) {
+      /* 자동 가림 결과와 「가린 사진 첨부」 버튼이 한눈에 들어오게 스크롤한다 */
+      const bar = document.querySelector('#wAttachBar .bd-attachbar');
+      if (bar) {
+        try {
+          bar.scrollIntoView({ block: 'nearest' });
+          const scroller = bar.closest('.bd-w-body');
+          if (scroller) {
+            const sr = scroller.getBoundingClientRect(), br = bar.getBoundingClientRect();
+            if (br.bottom > sr.bottom - 6) scroller.scrollTop += (br.bottom - sr.bottom) + 10;
+          }
+        } catch (e) { /* ignore */ }
+      }
+      toast('사람 얼굴을 자동으로 가렸습니다. 회사 마크·명찰은 「가림 편집」으로 덧가리세요.', 'ok');
+    }
+  }
+
+  function photoStatusText() {
+    const n = state.images.length + state.pending.length;
+    if (!n) return '';
+    return state.pending.length
+      ? `${state.images.length}/${IMG_MAX}장 첨부 · ${state.pending.length}장 확인 대기`
+      : `${state.images.length}/${IMG_MAX}장 첨부됨`;
+  }
+
+  /* 미리보기에서 연 가림 편집기 — 게시판 톤(틸·이모지 없음)으로 다듬는다 */
+  function boardEditorTone() {
+    const m = $('jredModal');
+    if (!m) return;
+    m.classList.add('bd-tone');
+    const strip = (el) => {
+      if (!el || !el.firstChild || el.firstChild.nodeType !== 3) return;
+      el.firstChild.nodeValue = String(el.firstChild.nodeValue || '').replace(/^[^\p{L}\p{N}]+/u, '');
+    };
+    m.querySelectorAll('[data-jred-tool], [data-jred-act]').forEach(strip);
+    const head = m.querySelector('#jredPanel p');
+    if (head) strip(head);
+    m.querySelectorAll('#jredPanel p').forEach((p) => {
+      if (/전송 사진이 바뀝니다/.test(p.textContent || '')) {
+        p.textContent = '문지르거나 네모를 그려 회사 로고·명찰·얼굴·번호판을 픽셀째 덮습니다. 저장하면 첨부할 사진이 바뀝니다.';
+      }
+    });
+  }
+
+  /* 가림 편집 — 네모·브러시·지우개·초기화(자동 가림 상태로) */
+  async function editPhoto(i) {
+    const p = state.pending[i];
+    if (!p) return;
+    const R = redactor();
+    if (!R || !R.openEditor) return toast('가림 도구를 불러오지 못했습니다. 새로고침 후 다시 시도해 주세요.', 'warn');
+    try {
+      await R.openEditor({
+        dataUrl: p.dataUrl, w: p.w, h: p.h, name: p.name, regions: p.regions, auto: false,
+        onSave: (res) => {
+          if (!res || !res.dataUrl) return;
+          p.dataUrl = res.dataUrl;
+          p.w = res.w || p.w;
+          p.h = res.h || p.h;
+          if (res.regions && res.regions.length) p.regions = res.regions;
+          p.edited = true;
+          renderImagePreview();
+          toast('가림을 저장했습니다. 「가린 사진 첨부」를 눌러 글에 넣어 주세요.', 'ok');
+        }
+      });
+      boardEditorTone();
+    } catch (err) {
+      toast(errMsg(err, '가림 편집기를 열지 못했습니다.'), 'error');
+    }
+  }
+
+  function removePhoto(i) {
+    state.pending.splice(i, 1);
+    renderImagePreview();
+    const status = $('wImageStatus');
+    if (status) status.textContent = photoStatusText();
   }
 
   function removeImage(i) {
@@ -1172,17 +1411,62 @@ const HB = (function () {
     renderImagePreview();
   }
 
+  /* 가림을 마친 사진만 업로드한다 — 이 버튼을 누르기 전에는 Storage 로 아무것도 가지 않는다 */
+  async function attachPhotos() {
+    const blocked = photoBlockMsg();
+    if (blocked) return toast(blocked, 'warn');
+    if (!state.pending.length) return;
+    const status = $('wImageStatus');
+    const list = state.pending.slice();
+    let done = 0;
+    for (let i = 0; i < list.length; i++) {
+      const p = list[i];
+      if (status) status.textContent = `가린 사진 올리는 중… (${i + 1}/${list.length})`;
+      try {
+        const blob = dataUrlToBlob(p.dataUrl);
+        if (blob.size > IMG_BYTES) throw new Error('5MB 이하 이미지만 첨부할 수 있습니다: ' + p.name);
+        const url = await uploadImage(blob, p.name);
+        state.images.push({ url, name: p.name });
+        state.pending = state.pending.filter((x) => x !== p);
+        done++;
+        renderImagePreview();
+      } catch (err) {
+        toast(errMsg(err, '사진 업로드에 실패했습니다.'), 'error');
+      }
+    }
+    const st = $('wImageStatus');
+    if (st) st.textContent = photoStatusText();
+    if (done) toast(`가린 사진 ${done}장을 첨부했습니다.`, 'ok');
+  }
+
   function renderImagePreview() {
     const box = $('wImagePreview');
     if (!box) return;
-    box.innerHTML = state.images.map((im, i) => `<div>
+    const uploaded = state.images.map((im, i) => `<div>
         <img src="${esc(im.url)}" alt="첨부 사진 ${i + 1}">
         <button type="button" onclick="HB.removeImage(${i})" aria-label="사진 삭제">×</button>
-      </div>`).join('');
-    const status = $('wImageStatus');
-    if (status && !/업로드 중/.test(status.textContent || '')) {
-      status.textContent = state.images.length ? `${state.images.length}/${IMG_MAX}장 첨부됨` : '';
+      </div>`);
+    const pending = state.pending.map((p, i) => {
+      const tag = p.autoCount
+        ? `자동 가림 ${p.autoCount}곳${p.edited ? ' · 손봄' : ''}`
+        : (p.edited ? '손으로 가림' : '자동 감지 0곳');
+      return `<div class="bd-pcard">
+        <img src="${esc(p.dataUrl)}" alt="가림 확인 중인 사진 ${i + 1}">
+        <span class="bd-ptag${p.autoCount || p.edited ? '' : ' is-none'}">${esc(tag)}</span>
+        <button type="button" class="bd-pedit" onclick="HB.editPhoto(${i})">가림 편집</button>
+        <button type="button" class="bd-pdel" onclick="HB.removePhoto(${i})" aria-label="사진 삭제">×</button>
+      </div>`;
+    });
+    box.innerHTML = uploaded.concat(pending).join('');
+    const barBox = $('wAttachBar');
+    if (barBox) {
+      barBox.innerHTML = state.pending.length ? `<div class="bd-attachbar">
+        <span><b>가림 확인</b> 필요한 곳은 「가림 편집」으로 덧가리세요</span>
+        <button type="button" class="bd-btn bd-btn-sm" onclick="HB.attachPhotos()">가린 사진 ${state.pending.length}장 첨부</button>
+      </div>` : '';
     }
+    const status = $('wImageStatus');
+    if (status && !/중…/.test(status.textContent || '')) status.textContent = photoStatusText();
   }
 
   async function submitPost() {
@@ -1201,6 +1485,15 @@ const HB = (function () {
     if (title.length < 2) return toast('제목을 2자 이상 입력해 주세요.', 'warn');
     if (!content) return toast('내용을 입력해 주세요.', 'warn');
     if (!name) return toast('닉네임을 입력해 주세요.', 'warn');
+
+    /* 광고·스팸 1차 차단 — 서버로 보내기 전에 돌려보낸다 */
+    const spam = spamReason(title, content);
+    if (spam) return spamBlock(spam, 'post');
+    clearSpamNote();
+    /* 가림 확인을 마치지 않은 사진은 글에 넣을 수 없다(원본이 올라가거나 빠지지 않게) */
+    if (state.pending.length) {
+      return toast(`가림 확인 중인 사진 ${state.pending.length}장이 있습니다. 「가린 사진 첨부」를 누른 뒤 등록해 주세요.`, 'warn');
+    }
 
     const btn = $('wSubmit');
     const old = btn.textContent;
@@ -1291,6 +1584,15 @@ const HB = (function () {
     const track = (e) => { const t = e.target; if (t && t.id) markTyped(t.id); };
     document.addEventListener('input', track, true);
     document.addEventListener('change', track, true);
+    /* 스팸 안내는 사용자가 문장을 고치기 시작하면 지운다(다시 등록해 보게) */
+    document.addEventListener('input', (e) => {
+      const t = e.target;
+      if (!t || !t.id) return;
+      const id = t.id === 'bcContent' ? 'bcSpamNote' : (t.id === 'wContent' || t.id === 'wTitle') ? 'wSpamNote' : '';
+      if (!id) return;
+      const n = $(id);
+      if (n) { n.classList.add('hidden'); n.textContent = ''; }
+    }, true);
     document.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape') return;
       if ($('writeModal') && !$('writeModal').classList.contains('hidden')) closeWrite();
@@ -1303,7 +1605,8 @@ const HB = (function () {
     boot, openPost, closeDetail, setFilter, onSearch,
     openAuth, closeAuth, setAuthTab, submitAuth, sendMagicLink, logout, kakaoLogin,
     openWrite, closeWrite, setWriteCat, submitPost, openEdit,
-    pickImages, onImagesPicked, removeImage,
+    pickImages, onImagesPicked, removeImage, editPhoto, removePhoto, attachPhotos,
+    checkSpam: (title, content) => spamReason(title, content),
     submitComment, deleteComment, deletePost, loadPosts,
     goPage, setPageSize,
     isAdmin: () => state.isAdmin,
