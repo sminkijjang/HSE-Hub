@@ -17,7 +17,7 @@
 (function () {
   'use strict';
 
-  var TABS = ['home', 'jsa', 'edu', 'saved', 'posts'];
+  var TABS = ['home', 'jsa', 'edu', 'quiz', 'saved', 'posts'];
   var LS = {
     saved: 'hsehub.ws.saved.v1',
     chem: 'hsehub.ws.chem.v1',
@@ -108,13 +108,21 @@
     home: ['내 작업실', '하던 작업을 그대로 이어서 — JSA·교육·저장한 자료·내 글을 이 한 화면에서 엽니다.'],
     jsa: ['내 JSA', '이 브라우저와 내 계정에 저장된 작업안전분석(JSA)입니다. 열어서 고치거나 PDF로 다시 출력하세요.'],
     edu: ['교육·수료증', '수강 중인 과정은 듣던 교시부터 이어집니다. 모든 교시를 마치면 수료증을 발급할 수 있습니다.'],
+    quiz: ['지도사 퀴즈', '산업안전지도사(화공안전) 데일리 4문제 — 1차 3문제는 채점·해설, 2차 1문제는 답안 작성과 모범답안 대조.'],
     saved: ['저장함', '포털에서 ★로 담은 자료와 최근에 열어 본 화학물질을 모았습니다.'],
     posts: ['내 글', '정보공유 게시판에 내가 쓴 글입니다. 누르면 그 글로 이동합니다.']
   };
 
+  function quizOn() {
+    /* 「지도사 퀴즈」는 켠 사람만 — 기본 OFF (js/cert-quiz.js HSCQ.enabled) */
+    try { return !!(window.HSCQ && typeof HSCQ.enabled === 'function' && HSCQ.enabled()); } catch (e) { return false; }
+  }
+
   function setTab(t, silent) {
     if (TABS.indexOf(t) < 0) t = 'home';
+    if (t === 'quiz' && !quizOn()) t = 'home';
     S.tab = t;
+    var tabsEl = document.querySelector('.uh-ws-tabs');
     var h = HEAD[t] || HEAD.home;
     if ($('mxWsTitle')) $('mxWsTitle').textContent = h[0];
     if ($('wsHeadSub')) $('wsHeadSub').textContent = h[1];
@@ -127,6 +135,13 @@
         b.setAttribute('aria-selected', k === t ? 'true' : 'false');
         b.tabIndex = k === t ? 0 : -1;
         b.classList.toggle('is-on', k === t);
+        /* 모바일 탭 줄은 한 줄 스크롤이다 — 고른 탭이 가려지지 않게 좌우로 밀어 준다 */
+        if (k === t && tabsEl) {
+          var left = b.offsetLeft;
+          var right = left + b.offsetWidth;
+          if (left < tabsEl.scrollLeft) tabsEl.scrollLeft = Math.max(0, left - 8);
+          else if (right > tabsEl.scrollLeft + tabsEl.clientWidth) tabsEl.scrollLeft = right - tabsEl.clientWidth + 8;
+        }
       }
     });
     renderTab(t);
@@ -148,6 +163,7 @@
     var row = $('uhSearchRow');
     if (row) row.hidden = true;
     setTab(S.tab || readTab(), true);
+    if (window.HSCQ && typeof HSCQ.applyVisibility === 'function') { try { HSCQ.applyVisibility(); } catch (e) {} }
     bindChemWatch();
     bindLawStar();
   }
@@ -180,7 +196,12 @@
         if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
         e.preventDefault();
         var i = TABS.indexOf(S.tab);
-        i = e.key === 'ArrowRight' ? (i + 1) % TABS.length : (i - 1 + TABS.length) % TABS.length;
+        var step = e.key === 'ArrowRight' ? 1 : -1;
+        /* 숨김 탭(지도사 퀴즈 OFF)은 건너뛴다 */
+        for (var guard = 0; guard < TABS.length; guard++) {
+          i = (i + step + TABS.length) % TABS.length;
+          if (TABS[i] !== 'quiz' || quizOn()) break;
+        }
         setTab(TABS[i]);
         var b = document.querySelector('[data-ws-tab="' + TABS[i] + '"]');
         if (b) { try { b.focus(); } catch (err) {} }
@@ -865,6 +886,7 @@
     if (t === 'home') renderHome();
     else if (t === 'jsa') renderJsa();
     else if (t === 'edu') renderEdu();
+    else if (t === 'quiz') { if (window.HSCQ && typeof HSCQ.render === 'function') HSCQ.render(); }
     else if (t === 'saved') { renderSaved(); bindChemWatch(); }
     else if (t === 'posts') renderPosts();
   }

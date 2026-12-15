@@ -1,0 +1,678 @@
+{
+ "mobile390": {
+  "viewport": "390x844",
+  "guest": {
+   "overflowX": 0,
+   "view": "workspace",
+   "tab": "home",
+   "quizTab": "hidden",
+   "quizPanel": "hidden",
+   "wsView": "hidden",
+   "gate": "visible",
+   "featureCard": "hidden",
+   "quickEntry": "hidden",
+   "toggleChecked": false,
+   "toggleAria": "false",
+   "prefState": "꺼짐 — 탭과 시험장이 숨겨져 있습니다",
+   "cards": 0,
+   "chips": 0,
+   "roundLine": "",
+   "enabled": false,
+   "info": {
+    "loaded": false,
+    "rounds": [],
+    "round": "",
+    "done": 0,
+    "correct": 0,
+    "total": 0,
+    "essay": false,
+    "revealed": false
+   },
+   "modelOpen": null,
+   "store": null,
+   "pref": null
+  },
+  "memberOff": {
+   "overflowX": 0,
+   "view": "workspace",
+   "tab": "home",
+   "quizTab": "hidden",
+   "quizPanel": "hidden",
+   "wsView": "visible",
+   "gate": "hidden",
+   "featureCard": "visible",
+   "quickEntry": "hidden",
+   "toggleChecked": false,
+   "toggleAria": "false",
+   "prefState": "꺼짐 — 탭과 시험장이 숨겨져 있습니다",
+   "cards": 0,
+   "chips": 0,
+   "roundLine": "",
+   "enabled": false,
+   "info": {
+    "loaded": false,
+    "rounds": [],
+    "round": "",
+    "done": 0,
+    "correct": 0,
+    "total": 0,
+    "essay": false,
+    "revealed": false
+   },
+   "modelOpen": null,
+   "store": null,
+   "pref": null
+  },
+  "turnedOn": {
+   "overflowX": 0,
+   "view": "workspace",
+   "tab": "quiz",
+   "quizTab": "visible",
+   "quizPanel": "visible",
+   "wsView": "visible",
+   "gate": "hidden",
+   "featureCard": "hidden",
+   "quickEntry": "visible",
+   "toggleChecked": true,
+   "toggleAria": "true",
+   "prefState": "켜짐 — 상단에 「지도사 퀴즈」 탭이 있습니다",
+   "cards": 4,
+   "chips": 2,
+   "roundLine": "D-95 · 2026.12.15(화)안전보건 현황 공시 · 버드 신도미노 · 안전리더십 · 안전밸브 배출용량",
+   "enabled": true,
+   "info": {
+    "loaded": true,
+    "rounds": [
+     "d95-2026-12-15",
+     "d96-2026-12-14"
+    ],
+    "round": "d95-2026-12-15",
+    "done": 0,
+    "correct": 0,
+    "total": 3,
+    "essay": false,
+    "revealed": false
+   },
+   "modelOpen": false,
+   "store": null,
+   "pref": {
+    "v": 1,
+    "byUser": {
+     "test-user": {
+      "on": true,
+      "at": 1797295303795
+     }
+    }
+   }
+  },
+  "essayOpen": {
+   "overflowX": 0,
+   "view": "workspace",
+   "tab": "quiz",
+   "quizTab": "visible",
+   "quizPanel": "visible",
+   "wsView": "visible",
+   "gate": "hidden",
+   "featureCard": "hidden",
+   "quickEntry": "visible",
+   "toggleChecked": true,
+   "toggleAria": "true",
+   "prefState": "켜짐 — 상단에 「지도사 퀴즈」 탭이 있습니다",
+   "cards": 4,
+   "chips": 2,
+   "roundLine": "D-95 · 2026.12.15(화)안전보건 현황 공시 · 버드 신도미노 · 안전리더십 · 안전밸브 배출용량",
+   "enabled": true,
+   "info": {
+    "loaded": true,
+    "rounds": [
+     "d95-2026-12-15",
+     "d96-2026-12-14"
+    ],
+    "round": "d95-2026-12-15",
+    "done": 3,
+    "correct": 2,
+    "total": 3,
+    "essay": true,
+    "revealed": true
+   },
+   "modelOpen": true,
+   "store": {
+    "v": 1,
+    "byUser": {
+     "test-user": {
+      "rounds": {
+       "d95-2026-12-15": {
+        "mc": {
+         "1": {
+          "pick": 5,
+          "ok": true,
+          "at": 1797295304959
+         },
+         "2": {
+          "pick": 1,
+          "ok": false,
+          "at": 1797295305952
+         },
+         "3": {
+          "pick": 4,
+          "ok": true,
+          "at": 1797295306902
+         }
+        },
+        "essay": {
+         "text": "○ 소요분출량은 과압 원인별로 각각 산정한 분출유량이고, 배출용량은 그중 가장 큰 값입니다.\n○ 과압 원인: 출구 차단, 냉각수 중단, 비응축성 가스 축적, 외부 화재, 열팽창 등.\n○ 외부 화재 시 W = Q / λ, 소화·배유설비가 없으면 Q = 61,000 × A^0.82, 노출면적은 지표면 7.5 m까지.\n○ 축적압력: 비화재 단일 110 %, 복수 116 %, 화재 121 %(설치 개수와 무관).",
+         "revealed": true,
+         "at": 1797295307769
+        },
+        "at": 1797295307769
+       }
+      }
+     }
+    }
+   },
+   "pref": {
+    "v": 1,
+    "byUser": {
+     "test-user": {
+      "on": true,
+      "at": 1797295303795
+     }
+    }
+   }
+  },
+  "turnedOff": {
+   "overflowX": 0,
+   "view": "workspace",
+   "tab": "home",
+   "quizTab": "hidden",
+   "quizPanel": "hidden",
+   "wsView": "visible",
+   "gate": "hidden",
+   "featureCard": "visible",
+   "quickEntry": "hidden",
+   "toggleChecked": false,
+   "toggleAria": "false",
+   "prefState": "꺼짐 — 탭과 시험장이 숨겨져 있습니다",
+   "cards": 4,
+   "chips": 2,
+   "roundLine": "D-95 · 2026.12.15(화)안전보건 현황 공시 · 버드 신도미노 · 안전리더십 · 안전밸브 배출용량",
+   "enabled": false,
+   "info": {
+    "loaded": true,
+    "rounds": [
+     "d95-2026-12-15",
+     "d96-2026-12-14"
+    ],
+    "round": "d95-2026-12-15",
+    "done": 3,
+    "correct": 2,
+    "total": 3,
+    "essay": true,
+    "revealed": true
+   },
+   "modelOpen": true,
+   "store": {
+    "v": 1,
+    "byUser": {
+     "test-user": {
+      "rounds": {
+       "d95-2026-12-15": {
+        "mc": {
+         "1": {
+          "pick": 5,
+          "ok": true,
+          "at": 1797295304959
+         },
+         "2": {
+          "pick": 1,
+          "ok": false,
+          "at": 1797295305952
+         },
+         "3": {
+          "pick": 4,
+          "ok": true,
+          "at": 1797295306902
+         }
+        },
+        "essay": {
+         "text": "○ 소요분출량은 과압 원인별로 각각 산정한 분출유량이고, 배출용량은 그중 가장 큰 값입니다.\n○ 과압 원인: 출구 차단, 냉각수 중단, 비응축성 가스 축적, 외부 화재, 열팽창 등.\n○ 외부 화재 시 W = Q / λ, 소화·배유설비가 없으면 Q = 61,000 × A^0.82, 노출면적은 지표면 7.5 m까지.\n○ 축적압력: 비화재 단일 110 %, 복수 116 %, 화재 121 %(설치 개수와 무관).",
+         "revealed": true,
+         "at": 1797295307769
+        },
+        "at": 1797295307769
+       }
+      }
+     }
+    }
+   },
+   "pref": {
+    "v": 1,
+    "byUser": {
+     "test-user": {
+      "on": false,
+      "at": 1797295308836
+     }
+    }
+   }
+  },
+  "afterReload": {
+   "overflowX": 0,
+   "view": "workspace",
+   "tab": "home",
+   "quizTab": "hidden",
+   "quizPanel": "hidden",
+   "wsView": "visible",
+   "gate": "hidden",
+   "featureCard": "visible",
+   "quickEntry": "hidden",
+   "toggleChecked": false,
+   "toggleAria": "false",
+   "prefState": "꺼짐 — 탭과 시험장이 숨겨져 있습니다",
+   "cards": 0,
+   "chips": 0,
+   "roundLine": "",
+   "enabled": false,
+   "info": {
+    "loaded": false,
+    "rounds": [],
+    "round": "",
+    "done": 0,
+    "correct": 0,
+    "total": 0,
+    "essay": false,
+    "revealed": false
+   },
+   "modelOpen": null,
+   "store": {
+    "v": 1,
+    "byUser": {
+     "test-user": {
+      "rounds": {
+       "d95-2026-12-15": {
+        "mc": {
+         "1": {
+          "pick": 5,
+          "ok": true,
+          "at": 1797295304959
+         },
+         "2": {
+          "pick": 1,
+          "ok": false,
+          "at": 1797295305952
+         },
+         "3": {
+          "pick": 4,
+          "ok": true,
+          "at": 1797295306902
+         }
+        },
+        "essay": {
+         "text": "○ 소요분출량은 과압 원인별로 각각 산정한 분출유량이고, 배출용량은 그중 가장 큰 값입니다.\n○ 과압 원인: 출구 차단, 냉각수 중단, 비응축성 가스 축적, 외부 화재, 열팽창 등.\n○ 외부 화재 시 W = Q / λ, 소화·배유설비가 없으면 Q = 61,000 × A^0.82, 노출면적은 지표면 7.5 m까지.\n○ 축적압력: 비화재 단일 110 %, 복수 116 %, 화재 121 %(설치 개수와 무관).",
+         "revealed": true,
+         "at": 1797295307769
+        },
+        "at": 1797295307769
+       }
+      }
+     }
+    }
+   },
+   "pref": {
+    "v": 1,
+    "byUser": {
+     "test-user": {
+      "on": false,
+      "at": 1797295308836
+     }
+    }
+   }
+  },
+  "shots": [
+   "",
+   "",
+   "",
+   "",
+   ""
+  ],
+  "consoleErrors": [],
+  "httpErrors": []
+ },
+ "desktop1440": {
+  "viewport": "1440x900",
+  "guest": {
+   "overflowX": 0,
+   "view": "workspace",
+   "tab": "home",
+   "quizTab": "hidden",
+   "quizPanel": "hidden",
+   "wsView": "hidden",
+   "gate": "visible",
+   "featureCard": "hidden",
+   "quickEntry": "hidden",
+   "toggleChecked": false,
+   "toggleAria": "false",
+   "prefState": "꺼짐 — 탭과 시험장이 숨겨져 있습니다",
+   "cards": 0,
+   "chips": 0,
+   "roundLine": "",
+   "enabled": false,
+   "info": {
+    "loaded": false,
+    "rounds": [],
+    "round": "",
+    "done": 0,
+    "correct": 0,
+    "total": 0,
+    "essay": false,
+    "revealed": false
+   },
+   "modelOpen": null,
+   "store": null,
+   "pref": null
+  },
+  "memberOff": {
+   "overflowX": 0,
+   "view": "workspace",
+   "tab": "home",
+   "quizTab": "hidden",
+   "quizPanel": "hidden",
+   "wsView": "visible",
+   "gate": "hidden",
+   "featureCard": "visible",
+   "quickEntry": "hidden",
+   "toggleChecked": false,
+   "toggleAria": "false",
+   "prefState": "꺼짐 — 탭과 시험장이 숨겨져 있습니다",
+   "cards": 0,
+   "chips": 0,
+   "roundLine": "",
+   "enabled": false,
+   "info": {
+    "loaded": false,
+    "rounds": [],
+    "round": "",
+    "done": 0,
+    "correct": 0,
+    "total": 0,
+    "essay": false,
+    "revealed": false
+   },
+   "modelOpen": null,
+   "store": null,
+   "pref": null
+  },
+  "turnedOn": {
+   "overflowX": 0,
+   "view": "workspace",
+   "tab": "quiz",
+   "quizTab": "visible",
+   "quizPanel": "visible",
+   "wsView": "visible",
+   "gate": "hidden",
+   "featureCard": "hidden",
+   "quickEntry": "visible",
+   "toggleChecked": true,
+   "toggleAria": "true",
+   "prefState": "켜짐 — 상단에 「지도사 퀴즈」 탭이 있습니다",
+   "cards": 4,
+   "chips": 2,
+   "roundLine": "D-95 · 2026.12.15(화)안전보건 현황 공시 · 버드 신도미노 · 안전리더십 · 안전밸브 배출용량",
+   "enabled": true,
+   "info": {
+    "loaded": true,
+    "rounds": [
+     "d95-2026-12-15",
+     "d96-2026-12-14"
+    ],
+    "round": "d95-2026-12-15",
+    "done": 0,
+    "correct": 0,
+    "total": 3,
+    "essay": false,
+    "revealed": false
+   },
+   "modelOpen": false,
+   "store": null,
+   "pref": {
+    "v": 1,
+    "byUser": {
+     "test-user": {
+      "on": true,
+      "at": 1797295314591
+     }
+    }
+   }
+  },
+  "essayOpen": {
+   "overflowX": 0,
+   "view": "workspace",
+   "tab": "quiz",
+   "quizTab": "visible",
+   "quizPanel": "visible",
+   "wsView": "visible",
+   "gate": "hidden",
+   "featureCard": "hidden",
+   "quickEntry": "visible",
+   "toggleChecked": true,
+   "toggleAria": "true",
+   "prefState": "켜짐 — 상단에 「지도사 퀴즈」 탭이 있습니다",
+   "cards": 4,
+   "chips": 2,
+   "roundLine": "D-95 · 2026.12.15(화)안전보건 현황 공시 · 버드 신도미노 · 안전리더십 · 안전밸브 배출용량",
+   "enabled": true,
+   "info": {
+    "loaded": true,
+    "rounds": [
+     "d95-2026-12-15",
+     "d96-2026-12-14"
+    ],
+    "round": "d95-2026-12-15",
+    "done": 3,
+    "correct": 2,
+    "total": 3,
+    "essay": true,
+    "revealed": true
+   },
+   "modelOpen": true,
+   "store": {
+    "v": 1,
+    "byUser": {
+     "test-user": {
+      "rounds": {
+       "d95-2026-12-15": {
+        "mc": {
+         "1": {
+          "pick": 5,
+          "ok": true,
+          "at": 1797295315751
+         },
+         "2": {
+          "pick": 1,
+          "ok": false,
+          "at": 1797295316201
+         },
+         "3": {
+          "pick": 4,
+          "ok": true,
+          "at": 1797295316651
+         }
+        },
+        "essay": {
+         "text": "○ 소요분출량은 과압 원인별로 각각 산정한 분출유량이고, 배출용량은 그중 가장 큰 값입니다.\n○ 과압 원인: 출구 차단, 냉각수 중단, 비응축성 가스 축적, 외부 화재, 열팽창 등.\n○ 외부 화재 시 W = Q / λ, 소화·배유설비가 없으면 Q = 61,000 × A^0.82, 노출면적은 지표면 7.5 m까지.\n○ 축적압력: 비화재 단일 110 %, 복수 116 %, 화재 121 %(설치 개수와 무관).",
+         "revealed": true,
+         "at": 1797295317500
+        },
+        "at": 1797295317500
+       }
+      }
+     }
+    }
+   },
+   "pref": {
+    "v": 1,
+    "byUser": {
+     "test-user": {
+      "on": true,
+      "at": 1797295314591
+     }
+    }
+   }
+  },
+  "turnedOff": {
+   "overflowX": 0,
+   "view": "workspace",
+   "tab": "home",
+   "quizTab": "hidden",
+   "quizPanel": "hidden",
+   "wsView": "visible",
+   "gate": "hidden",
+   "featureCard": "visible",
+   "quickEntry": "hidden",
+   "toggleChecked": false,
+   "toggleAria": "false",
+   "prefState": "꺼짐 — 탭과 시험장이 숨겨져 있습니다",
+   "cards": 4,
+   "chips": 2,
+   "roundLine": "D-95 · 2026.12.15(화)안전보건 현황 공시 · 버드 신도미노 · 안전리더십 · 안전밸브 배출용량",
+   "enabled": false,
+   "info": {
+    "loaded": true,
+    "rounds": [
+     "d95-2026-12-15",
+     "d96-2026-12-14"
+    ],
+    "round": "d95-2026-12-15",
+    "done": 3,
+    "correct": 2,
+    "total": 3,
+    "essay": true,
+    "revealed": true
+   },
+   "modelOpen": true,
+   "store": {
+    "v": 1,
+    "byUser": {
+     "test-user": {
+      "rounds": {
+       "d95-2026-12-15": {
+        "mc": {
+         "1": {
+          "pick": 5,
+          "ok": true,
+          "at": 1797295315751
+         },
+         "2": {
+          "pick": 1,
+          "ok": false,
+          "at": 1797295316201
+         },
+         "3": {
+          "pick": 4,
+          "ok": true,
+          "at": 1797295316651
+         }
+        },
+        "essay": {
+         "text": "○ 소요분출량은 과압 원인별로 각각 산정한 분출유량이고, 배출용량은 그중 가장 큰 값입니다.\n○ 과압 원인: 출구 차단, 냉각수 중단, 비응축성 가스 축적, 외부 화재, 열팽창 등.\n○ 외부 화재 시 W = Q / λ, 소화·배유설비가 없으면 Q = 61,000 × A^0.82, 노출면적은 지표면 7.5 m까지.\n○ 축적압력: 비화재 단일 110 %, 복수 116 %, 화재 121 %(설치 개수와 무관).",
+         "revealed": true,
+         "at": 1797295317500
+        },
+        "at": 1797295317500
+       }
+      }
+     }
+    }
+   },
+   "pref": {
+    "v": 1,
+    "byUser": {
+     "test-user": {
+      "on": false,
+      "at": 1797295318468
+     }
+    }
+   }
+  },
+  "afterReload": {
+   "overflowX": 0,
+   "view": "workspace",
+   "tab": "home",
+   "quizTab": "hidden",
+   "quizPanel": "hidden",
+   "wsView": "visible",
+   "gate": "hidden",
+   "featureCard": "visible",
+   "quickEntry": "hidden",
+   "toggleChecked": false,
+   "toggleAria": "false",
+   "prefState": "꺼짐 — 탭과 시험장이 숨겨져 있습니다",
+   "cards": 0,
+   "chips": 0,
+   "roundLine": "",
+   "enabled": false,
+   "info": {
+    "loaded": false,
+    "rounds": [],
+    "round": "",
+    "done": 0,
+    "correct": 0,
+    "total": 0,
+    "essay": false,
+    "revealed": false
+   },
+   "modelOpen": null,
+   "store": {
+    "v": 1,
+    "byUser": {
+     "test-user": {
+      "rounds": {
+       "d95-2026-12-15": {
+        "mc": {
+         "1": {
+          "pick": 5,
+          "ok": true,
+          "at": 1797295315751
+         },
+         "2": {
+          "pick": 1,
+          "ok": false,
+          "at": 1797295316201
+         },
+         "3": {
+          "pick": 4,
+          "ok": true,
+          "at": 1797295316651
+         }
+        },
+        "essay": {
+         "text": "○ 소요분출량은 과압 원인별로 각각 산정한 분출유량이고, 배출용량은 그중 가장 큰 값입니다.\n○ 과압 원인: 출구 차단, 냉각수 중단, 비응축성 가스 축적, 외부 화재, 열팽창 등.\n○ 외부 화재 시 W = Q / λ, 소화·배유설비가 없으면 Q = 61,000 × A^0.82, 노출면적은 지표면 7.5 m까지.\n○ 축적압력: 비화재 단일 110 %, 복수 116 %, 화재 121 %(설치 개수와 무관).",
+         "revealed": true,
+         "at": 1797295317500
+        },
+        "at": 1797295317500
+       }
+      }
+     }
+    }
+   },
+   "pref": {
+    "v": 1,
+    "byUser": {
+     "test-user": {
+      "on": false,
+      "at": 1797295318468
+     }
+    }
+   }
+  },
+  "shots": [
+   "",
+   "",
+   "",
+   "",
+   ""
+  ],
+  "consoleErrors": [],
+  "httpErrors": []
+ }
+}

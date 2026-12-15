@@ -820,6 +820,172 @@ a.ws-row-t:hover { color: var(--uh-teal-dark); text-decoration: underline; }
 @media (max-width: 767px) { .uh-ws-entry-t { display: none; } }
 
 /* ============================================================
+   10-b. 내 작업실 · 지도사 데일리 퀴즈 시험장 (2026-12-15)
+   ------------------------------------------------------------
+   · 기본 OFF — 내 작업실 「맞춤 기능」 스위치를 켜야 상단 「지도사 퀴즈」 탭이 보인다.
+   · 색·모서리·그림자는 위 토큰(var(--uh-*))만 쓰고 새 색을 만들지 않는다.
+   · 390px 폭에서도 보기·버튼·표가 가로로 넘치지 않게 모든 칸을 1열로 쌓는다.
+   ============================================================ */
+/* 숨긴 탭은 어떤 버튼 규칙보다 우선해서 감춘다(지도사 퀴즈 OFF) */
+.uh-ws-tabs button[hidden],
+.ws-quick-a[hidden],
+[data-cq-entry][hidden] { display: none !important; }
+
+/* 바로가기 카드 안의 버튼형 항목(지도사 퀴즈) */
+button.ws-quick-a { width: 100%; text-align: left; font: inherit; cursor: pointer; }
+
+/* ---------- 맞춤 기능 스위치 ---------- */
+.ws-feat .cq-note { margin: 10px 0 0; }
+.cq-switch-row { display: flex; align-items: flex-start; gap: 11px; padding: 12px 0 2px; }
+.cq-switch-ic {
+  width: 36px; height: 36px; border-radius: 11px; flex: none; display: grid; place-items: center;
+  background: var(--uh-teal-soft); color: var(--uh-teal-dark);
+}
+.cq-switch-ic svg { width: 18px; height: 18px; }
+.cq-switch-body { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1 1 auto; }
+.cq-switch-body b { font-size: 13.5px; font-weight: 800; color: var(--uh-slate); }
+.cq-switch-body small { font-size: 11.5px; color: var(--uh-muted); line-height: 1.6; }
+.cq-switch-state { font-size: 11.5px; font-weight: 800; color: var(--uh-teal-dark); }
+.cq-switch { position: relative; flex: none; display: inline-flex; align-items: center; cursor: pointer; padding: 4px 0 4px 4px; }
+.cq-switch input { position: absolute; opacity: 0; width: 44px; height: 26px; margin: 0; cursor: pointer; }
+.cq-switch-track {
+  display: block; width: 44px; height: 26px; border-radius: 999px; background: #CBD5E1;
+  border: 1px solid #B6C2D2; transition: background .16s, border-color .16s;
+}
+.cq-switch-thumb {
+  display: block; width: 20px; height: 20px; margin: 2px; border-radius: 50%; background: #fff;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, .3); transition: transform .16s;
+}
+.cq-switch input:checked + .cq-switch-track { background: var(--uh-teal); border-color: var(--uh-teal-dark); }
+.cq-switch input:checked + .cq-switch-track .cq-switch-thumb { transform: translateX(18px); }
+.cq-switch input:focus-visible + .cq-switch-track { box-shadow: var(--uh-focus); }
+
+/* ---------- 시험장 공통 ---------- */
+#cqRoot { display: grid; gap: 14px; }
+.cq-note { margin: 8px 0 0; font-size: 11px; color: var(--uh-muted); line-height: 1.6; }
+.cq-sub { font-size: 11.5px; color: var(--uh-muted); }
+.cq-head .ws-card-h { margin-bottom: 10px; }
+.cq-chips { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+.cq-chips::-webkit-scrollbar { display: none; }
+.cq-chip {
+  flex: none; display: inline-flex; align-items: baseline; gap: 5px; min-height: 40px; padding: 7px 11px;
+  border: 1px solid var(--uh-line); border-radius: 11px; background: var(--uh-surface-2);
+  font: inherit; cursor: pointer; color: var(--uh-ink-2);
+}
+.cq-chip b { font-size: 13px; font-weight: 900; color: var(--uh-slate); }
+.cq-chip span { font-size: 11px; color: var(--uh-muted); }
+.cq-chip i { font-style: normal; font-size: 10.5px; font-weight: 900; color: var(--uh-teal-dark); }
+.cq-chip:hover { border-color: var(--uh-teal); }
+.cq-chip.is-on { background: var(--uh-slate); border-color: var(--uh-slate); }
+.cq-chip.is-on b, .cq-chip.is-on span, .cq-chip.is-on i { color: #fff; }
+.cq-roundline { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; margin: 10px 0 2px; font-size: 13px; color: var(--uh-slate); }
+.cq-status { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }
+.cq-pill {
+  display: inline-flex; align-items: center; min-height: 26px; padding: 0 9px; border-radius: 8px;
+  border: 1px solid var(--uh-line); background: var(--uh-surface-2);
+  font-size: 11.5px; font-weight: 800; color: var(--uh-ink-2);
+}
+.cq-pill.ok { background: var(--uh-success-soft); border-color: #BFE3CB; color: var(--uh-success); }
+.cq-link { border: 0; background: none; padding: 4px 2px; font: inherit; font-size: 11.5px; font-weight: 800; color: var(--uh-muted); text-decoration: underline; cursor: pointer; }
+.cq-link:hover { color: var(--uh-danger); }
+.cq-confirm { margin-top: 10px; padding: 11px 12px; border-radius: 11px; border: 1px solid #F1C9C9; background: var(--uh-danger-soft); }
+.cq-confirm p { margin: 0 0 8px; font-size: 12px; color: var(--uh-danger); line-height: 1.6; }
+.cq-confirm-btns { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* ---------- 문제 카드 ---------- */
+.cq-q { scroll-margin-top: 74px; }
+.cq-tag {
+  display: inline-flex; align-items: center; min-height: 24px; padding: 0 8px; border-radius: 7px;
+  font-size: 10.5px; font-weight: 900; color: var(--uh-teal-dark); background: var(--uh-teal-soft); border: 1px solid #BFE2DA;
+}
+.cq-mark {
+  margin-left: auto; flex: none; display: inline-flex; align-items: center; min-height: 24px; padding: 0 9px;
+  border-radius: 7px; font-size: 11px; font-weight: 900; border: 1px solid var(--uh-line); color: var(--uh-muted); background: var(--uh-surface-2);
+}
+.cq-mark.ok { color: var(--uh-success); background: var(--uh-success-soft); border-color: #BFE3CB; }
+.cq-mark.no { color: var(--uh-danger); background: var(--uh-danger-soft); border-color: #F1C9C9; }
+.cq-stem { margin: 6px 0 10px; font-size: 13.5px; font-weight: 700; color: var(--uh-slate); line-height: 1.75; word-break: keep-all; overflow-wrap: anywhere; }
+.cq-given { margin: 0 0 10px; padding: 10px 12px; list-style: none; border-radius: 10px; background: var(--uh-surface-2); border: 1px solid var(--uh-line-2); }
+.cq-given li { font-size: 12px; color: var(--uh-ink-2); line-height: 1.7; padding-left: 10px; position: relative; }
+.cq-given li::before { content: '·'; position: absolute; left: 2px; color: var(--uh-muted); }
+.cq-items { margin: 0 0 12px; padding: 0; list-style: none; display: grid; gap: 6px; }
+.cq-items li { font-size: 12.5px; color: var(--uh-ink-2); line-height: 1.7; padding: 9px 11px; border-radius: 10px; background: var(--uh-surface-2); border: 1px solid var(--uh-line-2); }
+.cq-items li b { color: var(--uh-slate); margin-right: 5px; }
+.cq-pt { font-size: 11px; font-weight: 900; color: var(--uh-amber); margin-right: 6px; }
+
+.cq-opts { display: grid; gap: 7px; }
+.cq-opt {
+  display: flex; align-items: flex-start; gap: 9px; padding: 11px 12px; min-height: 44px;
+  border: 1px solid var(--uh-line); border-radius: 11px; background: var(--uh-surface);
+  cursor: pointer; transition: border-color .14s, background .14s;
+}
+.cq-opt:hover { border-color: var(--uh-teal); background: #F7FCFB; }
+.cq-opt input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.cq-opt-no { flex: none; font-size: 13px; font-weight: 900; color: var(--uh-teal-dark); line-height: 1.6; }
+.cq-opt-t { font-size: 12.5px; color: var(--uh-ink); line-height: 1.7; word-break: keep-all; overflow-wrap: anywhere; }
+.cq-opt.is-pick { border-color: var(--uh-teal); background: var(--uh-teal-soft); }
+.cq-opt.is-answer { border-color: #7FC9A6; background: var(--uh-success-soft); }
+.cq-opt.is-answer .cq-opt-no { color: var(--uh-success); }
+.cq-opt.is-wrong { border-color: #E7A9A9; background: var(--uh-danger-soft); }
+.cq-opt.is-wrong .cq-opt-no { color: var(--uh-danger); }
+.cq-opt input:focus-visible + .cq-opt-no { outline: none; box-shadow: var(--uh-focus); border-radius: 4px; }
+
+.cq-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
+.cq-btn {
+  display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 0 14px;
+  border-radius: 10px; border: 1px solid var(--uh-line); background: var(--uh-surface);
+  font: inherit; font-size: 12.5px; font-weight: 800; color: var(--uh-ink-2); cursor: pointer;
+  transition: border-color .14s, background .14s, color .14s;
+}
+.cq-btn:hover { border-color: var(--uh-teal); color: var(--uh-teal-dark); }
+.cq-btn.primary { background: var(--uh-teal); border-color: var(--uh-teal); color: #fff; }
+.cq-btn.primary:hover { background: var(--uh-teal-dark); border-color: var(--uh-teal-dark); }
+.cq-btn[disabled] { opacity: .5; cursor: not-allowed; }
+.cq-btn.danger { background: var(--uh-danger); border-color: var(--uh-danger); color: #fff; }
+.cq-hint { font-size: 11.5px; color: var(--uh-muted); line-height: 1.6; }
+
+/* ---------- 채점 결과·해설 ---------- */
+.cq-answer { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--uh-line); }
+.cq-verdict { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin: 0 0 10px; font-size: 13px; font-weight: 900; }
+.cq-verdict.ok { color: var(--uh-success); }
+.cq-verdict.no { color: var(--uh-danger); }
+.cq-verdict-ref, .cq-verdict-pick { font-size: 11.5px; font-weight: 800; color: var(--uh-ink-2); background: var(--uh-surface-2); border: 1px solid var(--uh-line); padding: 2px 7px; border-radius: 7px; }
+.cq-sec { margin-top: 10px; }
+.cq-sec-t { display: block; margin-bottom: 5px; font-size: 11.5px; font-weight: 900; color: var(--uh-slate); }
+.cq-sec.tip { padding: 10px 12px; border-radius: 11px; background: var(--uh-amber-soft); border: 1px solid #F3D4A8; }
+.cq-sec.tip .cq-sec-t { color: var(--uh-amber); }
+.cq-sec.trap { padding: 10px 12px; border-radius: 11px; background: #FBF3F3; border: 1px solid #F1C9C9; }
+.cq-sec.trap .cq-sec-t { color: var(--uh-danger); }
+.cq-p { margin: 0 0 6px; font-size: 12.5px; color: var(--uh-ink); line-height: 1.75; word-break: keep-all; overflow-wrap: anywhere; }
+.cq-list { margin: 0; padding-left: 16px; }
+.cq-list li { font-size: 12.5px; color: var(--uh-ink); line-height: 1.75; margin-bottom: 3px; word-break: keep-all; overflow-wrap: anywhere; }
+.cq-list.basis li { color: var(--uh-ink-2); }
+.cq-model-h { margin: 8px 0 4px; font-size: 12px; font-weight: 900; color: var(--uh-teal-dark); }
+.cq-kws { display: flex; flex-wrap: wrap; gap: 5px; }
+.cq-kw { font-size: 11px; font-weight: 800; color: var(--uh-ink-2); background: var(--uh-surface-2); border: 1px solid var(--uh-line); padding: 2px 8px; border-radius: 7px; }
+
+/* ---------- 2차 서술 답안 ---------- */
+.cq-lbl { display: block; margin: 12px 0 6px; font-size: 11.5px; font-weight: 900; color: var(--uh-slate); }
+.cq-textarea {
+  width: 100%; min-height: 180px; padding: 12px 13px; border-radius: 11px; border: 1px solid var(--uh-line);
+  background: var(--uh-surface); color: var(--uh-ink); font: inherit; font-size: 13px; line-height: 1.75;
+  resize: vertical; box-sizing: border-box;
+}
+.cq-textarea:focus { outline: none; border-color: var(--uh-teal); box-shadow: var(--uh-focus); }
+.cq-count { margin: 5px 0 0; font-size: 11px; color: var(--uh-muted); text-align: right; }
+.cq-essay #cqModel[hidden] { display: none !important; }
+
+/* ---------- 오답 노트 ---------- */
+.cq-wrong-t { font-size: 13px; font-weight: 800; color: var(--uh-slate); }
+
+@media (max-width: 420px) {
+  .cq-switch-row { flex-wrap: wrap; }
+  .cq-switch { margin-left: auto; }
+  .cq-opt { padding: 10px 11px; }
+  .cq-opt-t { font-size: 12px; }
+}
+
+/* ============================================================
    11. 겹침 순서(z-index) 계층 (2026-12-14)
    ------------------------------------------------------------
    제보: 390×844 에서 브리핑·사고 상세(#detailModal)를 열면 모달 위쪽
