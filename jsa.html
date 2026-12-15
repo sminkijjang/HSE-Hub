@@ -53,6 +53,7 @@
   .jsa-sheet td.item-val { vertical-align:middle; font-size:10.5px; }
   .jsa-sheet td.th { text-align:center; vertical-align:middle; font-weight:700; font-size:11px; padding:4px 2px; letter-spacing:.05em; }
   .jsa-sheet td.phase { text-align:left; vertical-align:top; font-weight:700; font-size:10.5px; padding:4px; }
+  .jsa-sheet td.task-cell { vertical-align:top; }
   .jsa-sheet td.spacer { border-left:1px solid #000; border-right:1px solid #000; }
   .jsa-sheet .ev { font-size:8.5px; color:#4B5563; margin-top:2px; }
   .jsa-sheet tr.net td { border-top:2px solid #000; }
@@ -67,14 +68,21 @@
 
   /* ---------- 하단 분석표 : 페이지가 나뉘어도 테두리가 깨지지 않는 구성 ----------
      · border-collapse: separate + 각 칸이 자기 윗선·오른선만 그린다(경계에서 2px 로 겹치지 않음)
-     · rowspan 대신 단계 첫 행에만 이름을 적고 이어지는 행의 구분 칸은 윗선을 지운다
+     · 구분 칸(단계)과 작업 내용 칸은 rowspan 으로 실제 한 칸을 덮는다 →
+       단계 안쪽·작업 안쪽에 가로선이 그어지지 않는다(예전의 빈 칸 + 윗선 지우기 방식은
+       인쇄(PDF)에서 안쪽 선이 남아 사다리처럼 보였다)
      · 맨 왼쪽 여백 열(A)은 가로선을 그리지 않아 행마다 쪼개진 사다리 칸이 생기지 않는다 */
   .jsa-analysis { border-collapse:separate; border-spacing:0; }
   .jsa-analysis th, .jsa-analysis td { border:0; border-top:1px solid #000; border-right:1px solid #000; }
   .jsa-analysis thead th { border-top:0; }
   .jsa-analysis td.spacer, .jsa-analysis th.spacer-head { border-top:0; border-left:1px solid #000; }
   .jsa-analysis tbody tr:last-child td { border-bottom:1px solid #000; }
-  .jsa-analysis td.phase-cont { border-top:0; }
+  /* 표의 마지막 줄까지 덮는 rowspan 칸(구분·작업 내용)은 자기 줄에서 아래 테두리를 닫는다 */
+  .jsa-analysis td[data-last="1"] { border-bottom:1px solid #000; }
+  .jsa-analysis td.phase { vertical-align:top; }
+  .jsa-analysis td.task-cell { vertical-align:top; }
+  /* 인쇄본(rowspan 없는 판) — 이어지는 칸의 윗선을 지워 한 칸처럼 보이게 한다 */
+  .jsa-analysis td.phase-cont, .jsa-analysis td.task-cont { border-top:0; }
 
   /* ---------- 출력 잠금(검토 완료 전) : 클릭은 살려 두고 안내를 띄운다 ---------- */
   #btnXlsx.is-locked, #btnPdf.is-locked { opacity:.5; cursor:not-allowed; }
@@ -793,8 +801,8 @@
 <script src="js/auth.js?v=20261215-u5"></script>
 <script src="js/byok.js?v=20261214-byok-i"></script>
 <script src="js/doc-extract.js?v=20261212-sri-a"></script>
-<script src="js/jsa-pdf.js?v=20261212-pdfprint-e"></script>
-<script src="js/jsa.js?v=20261214-ws2"></script>
+<script src="js/jsa-pdf.js?v=20261215-multi"></script>
+<script src="js/jsa.js?v=20261215-multi"></script>
 <script src="js/jsa-p45.js?v=20261214-hedge3"></script>
 <script src="agent.js?v=20261214-s14"></script>
 <script src="js/brand.js?v=20261214-ws1"></script>

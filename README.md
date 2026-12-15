@@ -43,7 +43,8 @@
 │   ├── migrate_briefing_v3.py  # v2 → v3 마이그레이션 (1회성·원문 근거 표 기반)
 │   └── add_accidents.py     # 새 사고/심화 Lessons를 JSON에 추가하는 헬퍼 (1년 경과 정리 옵션)
 ├── tests/
-│   ├── jsa-pdf.test.mjs     # JSA PDF·인쇄·승인 표시 회귀 테스트 (23묶음 / 170항목)
+│   ├── jsa-pdf.test.mjs     # JSA PDF·인쇄·승인 표시 회귀 테스트 (24묶음 / 192항목)
+│   ├── jsa-multi-hazards.test.mjs  # 복수 위험요소·대책 정규화(분석·업그레이드 API) 테스트
 │   ├── README.md            # 테스트 준비물·케이스 목록·픽스처 출처
 │   └── fixtures/            # 직접 만든 중립 더미(doc-extract.xlsx·.docx) — 실제 문서 아님
 ├── robots.txt
@@ -368,19 +369,20 @@ python3 -m http.server 8080
 `jsa.html` 의 PDF·인쇄·Excel 출력과 승인 표시 경로는 브라우저 회귀 테스트로 확인합니다(정적 서버를 스스로 띄웁니다).
 
 ```bash
-node tests/jsa-pdf.test.mjs      # 결과: N/N passed (23묶음·170항목), 실패 시 exit 1
+node tests/jsa-pdf.test.mjs      # 결과: N/N passed (24묶음·192항목), 실패 시 exit 1
 JSA_PDF_TEST_ONLY=18,19 node tests/jsa-pdf.test.mjs   # 일부 묶음만 실행
+node tests/jsa-multi-hazards.test.mjs                 # API 정규화 14항목(외부 호출 없음)
 ```
 
 **준비물** — Node.js 18+, `playwright-core`(저장소에 넣지 않음), Chromium 실행 파일 경로(`PW_EXE`),
 그리고 Excel·문서 판독 케이스용 **인터넷 연결**(jsDelivr CDN). 자세한 예시·`LD_LIBRARY_PATH` 주의사항과
-케이스 23묶음 목록은 **[`tests/README.md`](tests/README.md)** 에 있습니다.
+케이스 24묶음 목록은 **[`tests/README.md`](tests/README.md)** 에 있습니다.
 
 **픽스처 출처** — `tests/fixtures/doc-extract.xlsx`·`.docx` 는 테스트용으로 **직접 만든 중립 더미 파일**입니다
 (손으로 작성한 최소 OOXML, 실제 회사·개인 정보 없음, 외부에서 받은 파일 아님). 표식 문자열은 각각
 `HSE-JSA-2026-001`(xlsx 판독)·`DOCX MARKER`(docx 판독)이며, 자세한 내용은 `tests/README.md` 표에 있습니다.
 
-**CI** — **아직 자동 실행되지 않습니다.** 원격 저장소에 GitHub Actions 워크플로우가 등록되어 있지 않아(`GET /repos/sminkijjang/HSE-Hub/actions/workflows` → 0건, 2026-12-12 확인) 푸시·PR 로 위 테스트가 돌지 않습니다. 위 명령으로 **로컬에서 직접 실행**해 확인하며(로컬 2회 연속 `170/170` 통과), 자동화를 켜는 방법은 [`tests/README.md`](tests/README.md) 의 「CI」 절에 적어 두었습니다.
+**CI** — **아직 자동 실행되지 않습니다.** 원격 저장소에 GitHub Actions 워크플로우가 등록되어 있지 않아(`GET /repos/sminkijjang/HSE-Hub/actions/workflows` → 0건, 2026-12-12 확인) 푸시·PR 로 위 테스트가 돌지 않습니다. 위 명령으로 **로컬에서 직접 실행**해 확인하며(로컬 `192/192`·API `14/14` 통과), 자동화를 켜는 방법은 [`tests/README.md`](tests/README.md) 의 「CI」 절에 적어 두었습니다.
 
 ## SEO 설정
 
