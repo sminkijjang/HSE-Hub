@@ -4,15 +4,24 @@
  * GET /api/live-news?refresh=1  → 캐시 무시하고 즉시 재조회(no-store)
  *
  * 동작
- *  - 공개 RSS(Google News 검색 RSS · 연합뉴스 · 뉴시스)를 Promise.allSettled로 병렬 조회
+ *  - 공개 RSS(Google News 검색 RSS · 연합뉴스 · 뉴시스 · 정부 보도자료)를 Promise.allSettled로 병렬 조회
  *  - 피드별 4초 타임아웃, 하나가 실패해도 나머지로 응답(200 OK)
  *  - data/hseData.json(아카이브)과 제목·URL이 겹치는 항목은 제외하고 최신순으로 반환
  *  - 가짜·하드코딩 기사는 만들지 않는다. 실패 시 해당 피드는 빈 결과.
+ *
+ * 매체 정리 (2026-12-16 추가)
+ *  - 공식 기관 보도자료(korea.kr·moel.go.kr·me.go.kr·kosha.or.kr·law.go.kr·nfa.go.kr·osha.gov·epa.gov)와
+ *    광고가 적고 신뢰도 높은 주요 언론사(연합뉴스·KBS·MBC·SBS·YTN·한겨레·경향·한국경제·매일경제·서울경제·
+ *    조선·중앙·동아 등)에 높은 점수를 주어 같은 날짜 안에서 위로 올린다.
+ *  - 블로그·카페·포털 재배포·동영상 링크처럼 기사 원문이 아닌 곳은 아예 제외한다.
+ *  - 같은 사건을 다룬 여러 매체 기사는 한 건으로 합치고, 대표 원문은 가장 높은 등급의 매체 링크를 쓴다.
+ *    다른 매체 보도는 alsoReportedBy 에 이름만 남긴다.
  *
  * 응답
  *  { ok, fetchedAt, windowDays, briefings: [...], accidents: [...], sources: [...] }
  *  · briefings : 법규·뉴스 브리핑 탭 항목 (data/hseData.json briefings 스키마 호환 + isLive:true)
  *  · accidents : 최근 사고 탭 항목 (recentAccidents 스키마 호환 + isLive:true)
+ *  · 추가 필드(기존 스키마 유지): sourceTier, sourceScore, alsoReportedBy
  */
 'use strict';
 
@@ -23,10 +32,12 @@ const UA = 'Mozilla/5.0 (compatible; HSE-Hub/2.0; +https://hse-hub-mu.vercel.app
 const FEED_TIMEOUT_MS = 4000;
 const MAX_BRIEFINGS = 40;
 const MAX_PER_FEED = 12;
+const MAX_DRAFTS_PER_FEED = 60;
 const MAX_ACCIDENTS = 24;
+const MAX_COLLECT_FACTOR = 3;
 const WINDOW_DAYS = 14;
 
-/* ---------- 피드 정의 (2026-12-10 실제 접근 확인) ---------- */
+/* ---------- 피드 정의 (2026-12-10 실제 접근 확인, 2026-12-16 공식 보도자료 피드 추가) ---------- */
 function gnews(q, lang) {
   const ko = lang !== 'en';
   return 'https://news.google.com/rss/search?q=' + encodeURIComponent(q) +
@@ -49,6 +60,14 @@ const FEEDS = [
     id: 'newsis-society', kind: 'accidents', lang: 'ko',
     label: '뉴시스 · 사회 RSS',
     url: 'https://www.newsis.com/RSS/society.xml'
+  },
+  {
+    id: 'kr-official', kind: 'briefings', category: 'safety', lang: 'ko',
+    label: '공식 보도자료 · 고용노동부·환경부·공단·소방청',
+    url: gnews('(site:moel.go.kr OR site:me.go.kr OR site:kosha.or.kr OR site:nfa.go.kr) when:14d', 'ko'),
+    /* 정부 누리집의 안내·기관 소개·채용 공고 페이지가 섞여 들어와, 제목에 HSE 주제어가 있는
+       보도자료만 이 피드의 기사로 인정한다 */
+    require: /산업안전|안전보건|산재|중대재해|위험성평가|산업재해|화학물질|화관법|화평법|유해화학|위험물|안전관리|안전보건공단|특별감독|근로감독|화학사고|안전문화|공정안전/
   },
   {
     id: 'kr-safety-law', kind: 'briefings', category: 'safety', lang: 'ko',
@@ -79,6 +98,80 @@ const FEEDS = [
     url: gnews('OSHA OR EPA chemical safety when:14d', 'en')
   }
 ];
+
+/* ---------- 매체 등급 — 광고 적은 공식·주요 매체를 위로 ----------
+   기사 원문을 직접 내는 매체만 등급표에 넣는다. score 가 높을수록 같은 날짜 안에서 위에 놓인다. */
+const SOURCE_TIERS = [
+  {
+    tier: 'official', score: 100, label: '공식 자료',
+    domains: {
+      'korea.kr': '정책브리핑',
+      'moel.go.kr': '고용노동부',
+      'me.go.kr': '환경부',
+      'kosha.or.kr': '한국산업안전보건공단',
+      'law.go.kr': '법제처',
+      'nfa.go.kr': '소방청',
+      'molit.go.kr': '국토교통부',
+      'motie.go.kr': '산업통상자원부',
+      'kdca.go.kr': '질병관리청',
+      'osha.gov': 'OSHA',
+      'epa.gov': 'EPA'
+    }
+  },
+  {
+    tier: 'major', score: 70, label: '주요 언론사',
+    domains: {
+      'yna.co.kr': '연합뉴스',
+      'kbs.co.kr': 'KBS',
+      'imbc.com': 'MBC',
+      'sbs.co.kr': 'SBS',
+      'ytn.co.kr': 'YTN',
+      'hani.co.kr': '한겨레',
+      'khan.co.kr': '경향신문',
+      'hankyung.com': '한국경제',
+      'mk.co.kr': '매일경제',
+      'sedaily.com': '서울경제',
+      'chosun.com': '조선일보',
+      'joongang.co.kr': '중앙일보',
+      'joins.com': '중앙일보',
+      'donga.com': '동아일보',
+      'hankookilbo.com': '한국일보',
+      'segye.com': '세계일보',
+      'kmib.co.kr': '국민일보',
+      'newsis.com': '뉴시스',
+      'news1.kr': '뉴스1',
+      'ohmynews.com': '오마이뉴스',
+      'pressian.com': '프레시안',
+      'kookje.co.kr': '국제신문',
+      'busan.com': '부산일보'
+    }
+  },
+  {
+    tier: 'specialist', score: 55, label: '전문지',
+    domains: {
+      'anjunj.com': '안전저널',
+      'labortoday.co.kr': '매일노동뉴스',
+      'greened.kr': '녹색경제신문'
+    }
+  }
+];
+
+/* 기사 원문이 아니거나 광고·팝업 위주의 재배포 경로 — 아예 제외한다 */
+const BLOCKED_DOMAINS = [
+  'blog.naver.com', 'blog.daum.net', 'tistory.com', 'brunch.co.kr', 'velog.io', 'medium.com',
+  'cafe.naver.com', 'cafe.daum.net',
+  'news.naver.com', 'news.daum.net', 'v.daum.net', 'news.nate.com', 'news.zum.com', 'msn.com',
+  'news.google.com', 'vietnam.vn', 'youtube.com', 'youtu.be'
+];
+/* 알 수 없는 매체 — 버리지는 않고 공식·주요 매체보다 아래에 둔다 */
+const OTHER_SCORE = 25;
+
+/* 제목에 붙는 광고성 문구 — 매체와 무관하게 제외 */
+const AD_TITLE = /무료\s*상담|상담\s*문의|광고\s*문의|제휴\s*문의|최저가|쿠폰\s*할인|대출\s*광고|카지노|토토\s*사이트|성인\s*용품|분양\s*문의|보험료\s*비교/;
+/* 정부 누리집의 메뉴·안내 페이지(보도자료 아님) */
+const SITE_PAGE_TITLE = /^(?:고용노동부\s*\S*?(?:지청|출장소|청)|환경부\s*\S*?(?:청|과)|Untitled|문서뷰어|신|메인_.*|K2B|교육일정|대표누리집|열린장관실|언론보도대응|최근\s*제[·ㆍ]개정\s*법령)$/;
+/* 포털형 제목 꼬리 — 정책브리핑의 '전체 | 카드/한컷 | 멀티미디어' 같은 분류 표기 */
+const PORTAL_TAIL = /[\s\-|]+(?:전체|카드\/한컷|멀티미디어|사진|영상|포토|정책뉴스)(?:[\s\-|]+(?:전체|카드\/한컷|멀티미디어|사진|영상|포토|정책뉴스))*\s*$/;
 
 /* ---------- 키워드 게이트 (무관 기사 차단) ---------- */
 const KR_BRIEFING_KEYS = ['산업안전', '산재', '중대재해', '안전보건', '화학물질', '화관법', '화평법', '유해화학',
@@ -166,8 +259,11 @@ function parseRss(xml) {
     const pub = pick(raw, 'pubDate') || pick(raw, 'dc:date') || pick(raw, 'updated');
     const desc = stripHtml(pick(raw, 'description') || pick(raw, 'summary') || '');
     const src = stripHtml(pick(raw, 'source'));
+    /* Google News 는 <source url="https://www.yna.co.kr">연합뉴스</source> 로 실제 발행처를 준다 */
+    const srcTag = raw.match(/<source[^>]*\surl="([^"]+)"[^>]*>/i);
+    const srcUrl = srcTag ? decodeEntities(srcTag[1]).trim() : '';
     if (!title || !link) return;
-    out.push({ title, link, pub, desc, src });
+    out.push({ title, link, pub, desc, src, srcUrl });
   });
   return out;
 }
@@ -182,6 +278,56 @@ function kstTime(d) {
   const p = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(d);
   const g = (t) => (p.find((x) => x.type === t) || {}).value;
   return g('hour') + ':' + g('minute');
+}
+
+/* ---------- 매체 판별 ---------- */
+function hostOf(u) {
+  try {
+    return new URL(String(u || '').trim()).hostname.replace(/^www\./, '').toLowerCase();
+  } catch (e) {
+    return '';
+  }
+}
+function domainMatches(host, domain) {
+  return host === domain || host.endsWith('.' + domain);
+}
+function tierOf(host) {
+  for (const t of SOURCE_TIERS) {
+    for (const d of Object.keys(t.domains)) {
+      if (domainMatches(host, d)) return { tier: t.tier, score: t.score, tierLabel: t.label, name: t.domains[d], domain: d };
+    }
+  }
+  return null;
+}
+function isBlockedHost(host) {
+  if (!host) return false;
+  return BLOCKED_DOMAINS.some((d) => domainMatches(host, d));
+}
+/* 기사 발행처 — Google News 는 <source url>, 직접 RSS 는 링크 도메인 */
+function publisherHost(item) {
+  const fromSource = hostOf(item.srcUrl);
+  if (fromSource && fromSource !== 'news.google.com') return fromSource;
+  const fromLink = hostOf(item.link);
+  if (fromLink && fromLink !== 'news.google.com') return fromLink;
+  return '';
+}
+function sourceMeta(item) {
+  const host = publisherHost(item);
+  if (isBlockedHost(host)) return { blocked: true, host: host, tier: 'blocked', score: 0, tierLabel: '제외 매체', name: '' };
+  const t = host ? tierOf(host) : null;
+  if (t) return { blocked: false, host: host, tier: t.tier, score: t.score, tierLabel: t.tierLabel, name: t.name };
+  return { blocked: false, host: host, tier: 'other', score: OTHER_SCORE, tierLabel: '기타 매체', name: '' };
+}
+function looksLikeUrl(s) {
+  return /^https?:\/\//i.test(String(s || '').trim());
+}
+/* 화면에 보일 매체 이름 — 등급표 이름 → 피드가 준 이름 → 도메인 */
+function sourceLabelOf(item, meta, feed) {
+  if (meta && meta.name) return meta.name;
+  const given = String(item.src || '').trim();
+  if (given && !looksLikeUrl(given) && given.length <= 20) return given;
+  if (meta && meta.host) return meta.host;
+  return feed.label;
 }
 
 /* ---------- 정규화 ---------- */
@@ -201,6 +347,7 @@ function cleanTitle(title, sourceLabel) {
   let t = String(title || '').trim();
   const lbl = String(sourceLabel || '').trim();
   if (lbl && t.endsWith(' - ' + lbl)) t = t.slice(0, -(lbl.length + 3)).trim();
+  t = t.replace(PORTAL_TAIL, '').trim();
   return t;
 }
 function detectCategory(title, fallback) {
@@ -258,15 +405,19 @@ function summarize(desc, key, max) {
   return d.length > max ? d.slice(0, max) + '…' : d;
 }
 
-/* 요청마다 초기화한다 — 웜 인스턴스에서 이전 요청의 중복 집합이 남아 전부 걸러지는 것을 막는다 */
+/* ---------- 중복 병합 ----------
+   요청마다 초기화한다 — 웜 인스턴스에서 이전 요청의 중복 집합이 남아 전부 걸러지는 것을 막는다 */
 let seenTitles = new Set();
 let seenUrls = new Set();
-let acceptedTokenSets = [];
+let accepted = [];
+/* 같은 제목(정확히 같은 기사)으로 이미 채택된 행 — 다른 매체 이름을 덧붙일 때 쓴다 */
+let titleRows = new Map();
 
 function resetDedupe() {
   seenTitles = new Set();
   seenUrls = new Set();
-  acceptedTokenSets = [];
+  accepted = [];
+  titleRows = new Map();
 }
 
 function tokenSet(title) {
@@ -284,115 +435,206 @@ function dice(a, b) {
   a.forEach((g) => { if (b.has(g)) inter++; });
   return (2 * inter) / (a.size + b.size);
 }
-/* 같은 사건을 다룬 다른 매체 기사(제목만 조금 다른 경우) 제거 */
-function similarAccepted(title) {
+/* 같은 사건을 다룬 다른 매체 기사(제목만 조금 다른 경우) 찾기 */
+function similarIndex(title) {
   const a = tokenSet(title);
   const g = bigrams(title);
-  for (let i = 0; i < acceptedTokenSets.length; i++) {
-    const prev = acceptedTokenSets[i];
+  for (let i = 0; i < accepted.length; i++) {
+    const prev = accepted[i];
     if (!prev) continue;
     const b = prev.tokens;
     if (a.size >= 3 && b.size >= 3) {
       let inter = 0;
       a.forEach((w) => { if (b.has(w)) inter++; });
       const union = a.size + b.size - inter;
-      if (union > 0 && inter / union >= 0.45) return true;
+      if (union > 0 && inter / union >= 0.45) return i;
     }
-    if (dice(g, prev.grams) >= 0.45) return true;
+    if (dice(g, prev.grams) >= 0.45) return i;
   }
-  return false;
+  return -1;
 }
 
-function addUnique(titleKeyStr, url) {
-  if (!titleKeyStr || seenTitles.has(titleKeyStr) || ARCHIVE_TITLES.has(titleKeyStr)) return false;
+/* 같은 사건을 이미 다룬 기사에 다른 매체 이름을 남긴다(최대 5곳) */
+function noteOther(row, other) {
+  if (!row || !other) return;
+  const name = other.sourceName;
+  if (!name || name === row.sourceName) return;
+  const list = row.alsoReportedBy || (row.alsoReportedBy = []);
+  if (list.length < 5 && list.indexOf(name) < 0) list.push(name);
+}
+
+/* 반환: 'new' | 'duplicate' | 'seen' | 'archive'
+   'duplicate' 면 같은 사건을 이미 다룬 기사가 있으므로 그 기사에 매체 이름만 덧붙인다. */
+function register(row, key, url) {
+  if (!key) return 'seen';
+  if (ARCHIVE_TITLES.has(key)) return 'archive';
   const nu = normUrl(url);
-  if (nu && (seenUrls.has(nu) || ARCHIVE_URLS.has(nu))) return false;
-  if (similarAccepted(titleKeyStr)) return false;
-  seenTitles.add(titleKeyStr);
-  acceptedTokenSets.push({ tokens: tokenSet(titleKeyStr), grams: bigrams(titleKeyStr) });
+  if (nu && ARCHIVE_URLS.has(nu)) return 'archive';
+  if (seenTitles.has(key)) {
+    noteOther(titleRows.get(key), row);
+    return 'seen';
+  }
+  if (nu && seenUrls.has(nu)) return 'seen';
+  const si = similarIndex(key);
+  if (si > -1) {
+    noteOther(accepted[si].row, row);
+    return 'duplicate';
+  }
+  seenTitles.add(key);
   if (nu) seenUrls.add(nu);
-  return true;
+  titleRows.set(key, row);
+  accepted.push({ tokens: tokenSet(key), grams: bigrams(key), row: row });
+  return 'new';
 }
 
-function toBriefing(item, feed, now) {
+/* ---------- 후보 만들기 (게이트만 — 채택·병합은 collect 에서) ---------- */
+function draftBriefing(item, feed, now) {
   const date = item.pub ? new Date(item.pub) : null;
   if (!date || isNaN(date)) return null;
-  if (now - date > WINDOW_DAYS * 86400000) return null;
-  const srcLabel = item.src || (item.link.indexOf('news.google.com') > -1 ? 'Google 뉴스' : feed.label);
-  const title = cleanTitle(item.title, item.src);
+  const ts = date.getTime();
+  if (now - ts > WINDOW_DAYS * 86400000) return null;
+  const meta = sourceMeta(item);
+  if (meta.blocked) return null;
+  const srcLabel = sourceLabelOf(item, meta, feed);
+  const title = cleanTitle(cleanTitle(item.title, item.src || ''), srcLabel);
   if (!title) return null;
+  if (AD_TITLE.test(title) || SITE_PAGE_TITLE.test(title)) return null;
   const gate = feed.lang === 'en' ? EN_BRIEFING_KEYS : KR_BRIEFING_KEYS;
   const hay = title.toLowerCase();
   if (!gate.some((k) => hay.includes(k.toLowerCase()))) return null;
   if (OFFTOPIC.test(title) || VERSUS.test(title)) return null;
-  /* 피드별 맥락 게이트 — PSM 피드는 공정안전 맥락어가 제목에 있어야 인정한다 */
+  /* 피드별 맥락 게이트 — PSM·공식 보도자료 피드는 주제어가 제목에 있어야 인정한다 */
   if (feed.require && !feed.require.test(title)) return null;
-  const key = titleKey(title, srcLabel);
-  if (!addUnique(key, item.link)) return null;
-  const summary = summarize(item.desc, key, 220);
-  const hours = (now - date) / 3600000;
-  return {
-    id: 'live-b-' + hash(key),
-    date: kstDate(date),
-    publishedAt: date.toISOString(),
-    category: detectCategory(title, feed.category),
-    status: hours <= 30 ? '속보' : '뉴스',
-    title: title,
-    summary: summary,
-    core: '',
-    target: '',
-    action: '',
-    tags: tagsFor(title, ['실시간']),
-    source: { label: srcLabel, url: item.link },
-    url: item.link,
-    sourceName: srcLabel,
-    sourceUrl: item.link,
-    feed: feed.id,
-    isLive: true
-  };
+  return { key: titleKey(title, srcLabel), title, date, ts, srcLabel, meta, summary: '', category: feed.category || 'safety' };
 }
 
-function toAccident(item, feed, now) {
+function draftAccident(item, feed, now) {
   const date = item.pub ? new Date(item.pub) : null;
   if (!date || isNaN(date)) return null;
-  if (now - date > WINDOW_DAYS * 86400000) return null;
-  const title = cleanTitle(item.title, item.src);
+  const ts = date.getTime();
+  if (now - ts > WINDOW_DAYS * 86400000) return null;
+  const meta = sourceMeta(item);
+  if (meta.blocked) return null;
+  const srcLabel = sourceLabelOf(item, meta, feed);
+  const title = cleanTitle(cleanTitle(item.title, item.src || ''), srcLabel);
   if (!title) return null;
+  if (AD_TITLE.test(title) || SITE_PAGE_TITLE.test(title)) return null;
   if (!EVENT_KEYS.some((k) => title.includes(k))) return null;
   if (ACCIDENT_EXCLUDE.test(title) || OFFTOPIC.test(title) || VERSUS.test(title)) return null;
   if (!WORK_KEYS.some((k) => title.includes(k))) return null;
   if (ACCIDENT_NOISE.test(title) && !/사망|숨져|부상|중상|발생/.test(title)) return null;
   if (NOT_AN_ACCIDENT.test(title)) return null;
-  const srcLabel = item.src || feed.label;
-  const key = titleKey(title, srcLabel);
-  if (!addUnique(key, item.link)) return null;
-  const type = detectType(title);
-  const detailType = detectDetailType(title);
-  const summary = summarize(item.desc, key, 260);
+  return { key: titleKey(title, srcLabel), title, date, ts, srcLabel, meta, summary: '' };
+}
+
+function finalizeBriefing(d) {
   return {
-    id: 'live-a-' + hash(key),
-    date: kstDate(date),
-    publishedAt: date.toISOString(),
-    title: title,
-    industry: detectIndustry(title),
-    type: type,
-    detailType: detailType,
-    location: '',
-    casualties: '',
-    summary: summary,
-    cause: '',
-    isMajor: false,
-    sourceName: srcLabel,
-    sourceUrl: item.link,
-    url: item.link,
-    tags: tagsFor(title, ['실시간', '속보']),
-    feed: feed.id,
-    isLive: true
+    id: 'live-b-' + hash(d.key),
+    date: kstDate(d.date),
+    publishedAt: d.date.toISOString(),
+    category: detectCategory(d.title, d.category || 'safety'),
+    status: '',
+    title: d.title,
+    summary: d.summary,
+    core: '',
+    target: '',
+    action: '',
+    tags: tagsFor(d.title, ['실시간']),
+    source: { label: d.srcLabel, url: '' },
+    url: '',
+    sourceName: d.srcLabel,
+    sourceUrl: '',
+    feed: d.feed,
+    isLive: true,
+    sourceTier: d.meta.tier,
+    sourceScore: d.meta.score,
+    sourceDomain: d.meta.host || ''
   };
 }
 
+function finalizeAccident(d) {
+  return {
+    id: 'live-a-' + hash(d.key),
+    date: kstDate(d.date),
+    publishedAt: d.date.toISOString(),
+    title: d.title,
+    industry: detectIndustry(d.title),
+    type: detectType(d.title),
+    detailType: detectDetailType(d.title),
+    location: '',
+    casualties: '',
+    summary: d.summary,
+    cause: '',
+    isMajor: false,
+    sourceName: d.srcLabel,
+    sourceUrl: '',
+    url: '',
+    tags: tagsFor(d.title, ['실시간', '속보']),
+    feed: d.feed,
+    isLive: true,
+    sourceTier: d.meta.tier,
+    sourceScore: d.meta.score,
+    sourceDomain: d.meta.host || ''
+  };
+}
+
+/* 같은 날짜 안에서는 공식·주요 매체가 먼저, 그다음 최신순 */
+function compareRows(a, b) {
+  const d = String(b.date || '').localeCompare(String(a.date || ''));
+  if (d) return d;
+  const sa = Number(a.sourceScore) || 0;
+  const sb = Number(b.sourceScore) || 0;
+  if (sb !== sa) return sb - sa;
+  return String(b.publishedAt || '').localeCompare(String(a.publishedAt || ''));
+}
+/* 대표 원문을 고를 때는 날짜보다 매체 등급을 먼저 본다 */
+function comparePick(a, b) {
+  const sb = Number(b.meta.score) || 0;
+  const sa = Number(a.meta.score) || 0;
+  if (sb !== sa) return sb - sa;
+  return b.ts - a.ts;
+}
+
+/* 후보를 등급 순으로 채택하고, 같은 사건은 대표 한 건으로 합친다.
+   한 피드가 목록을 독차지하지 않도록 '채택된 기사' 기준 피드당 상한을 둔다
+   (중복 병합으로 걸러진 후보는 상한에 세지 않는다). */
+function collect(drafts, kind, now, limit) {
+  drafts.sort(comparePick);
+  const rows = [];
+  const perFeed = {};
+  const cap = limit * MAX_COLLECT_FACTOR;
+  for (const d of drafts) {
+    if (rows.length >= cap) break;
+    if ((perFeed[d.feed] || 0) >= MAX_PER_FEED) continue;
+    const row = kind === 'accidents' ? finalizeAccident(d) : finalizeBriefing(d);
+    row.summary = summarize(d.desc, d.key, kind === 'accidents' ? 260 : 220);
+    const hours = (now - d.ts) / 3600000;
+    if (kind === 'accidents') {
+      row.sourceName = d.srcLabel;
+      row.sourceUrl = d.url;
+      row.url = d.url;
+    } else {
+      row.status = hours <= 30 ? '속보' : '뉴스';
+      row.source = { label: d.srcLabel, url: d.url };
+      row.sourceUrl = d.url;
+      row.url = d.url;
+    }
+    const verdict = register(row, d.key, d.url);
+    if (verdict === 'new') { rows.push(row); perFeed[d.feed] = (perFeed[d.feed] || 0) + 1; }
+  }
+  rows.sort(compareRows);
+  return rows.slice(0, limit).map((r) => {
+    const out = Object.assign({}, r);
+    if (r.alsoReportedBy && r.alsoReportedBy.length) out.alsoReportedBy = r.alsoReportedBy.slice(0, 5);
+    else delete out.alsoReportedBy;
+    return out;
+  });
+}
+
 /* ---------- 조회 ---------- */
-async function fetchText(url, ms) {
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function fetchOnce(url, ms) {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), ms);
   try {
@@ -405,6 +647,17 @@ async function fetchText(url, ms) {
     return await res.text();
   } finally {
     clearTimeout(timer);
+  }
+}
+
+/* 구글 뉴스는 같은 IP에서 한꺼번에 여러 번 부르면 429를 준다. 한 번은 0.5초 뒤 재시도한다. */
+async function fetchText(url, ms) {
+  try {
+    return await fetchOnce(url, ms);
+  } catch (e) {
+    if (!/HTTP 429/.test(String((e && e.message) || e))) throw e;
+    await sleep(500);
+    return fetchOnce(url, ms);
   }
 }
 
@@ -438,48 +691,76 @@ module.exports = async function handler(req, res) {
   }
   const now = Date.now();
 
-  const settled = await Promise.allSettled(FEEDS.map(async (f) => ({ feed: f, xml: await fetchText(f.url, FEED_TIMEOUT_MS) })));
+  const settled = await Promise.allSettled(FEEDS.map(async (f, i) => {
+    /* 구글 뉴스 피드가 한꺼번에 몰리지 않게 시작 시점을 조금씩 어긋나게 한다 */
+    if (f.url.indexOf('news.google.com') > -1 && i > 0) await sleep(i * 120);
+    return { feed: f, xml: await fetchText(f.url, FEED_TIMEOUT_MS) };
+  }));
 
-  const briefings = [];
-  const accidents = [];
+  /* 1) 피드별 파싱 — 성공·실패를 sources 에 그대로 남긴다 */
+  const parsedByFeed = new Map();
   const sources = FEEDS.map((f, i) => {
     const s = settled[i];
     const base = { id: f.id, label: f.label, url: f.url, kind: f.kind };
     if (s.status !== 'fulfilled') {
       return Object.assign(base, { ok: false, count: 0, error: String((s.reason && s.reason.message) || s.reason || 'failed').slice(0, 120) });
     }
-    let count = 0;
-    let parsed = 0;
     try {
       const items = parseRss(s.value.xml);
-      parsed = items.length;
+      parsedByFeed.set(f.id, items);
       if (debug) {
-        base.sample = items.slice(0, 3).map((it) => ({ title: String(it.title).slice(0, 50), pub: it.pub, ageDays: Math.round((now - new Date(it.pub)) / 86400000) }));
+        base.sample = items.slice(0, 3).map((it) => ({
+          title: String(it.title).slice(0, 50),
+          pub: it.pub,
+          ageDays: Math.round((now - new Date(it.pub)) / 86400000),
+          publisher: publisherHost(it)
+        }));
       }
-      items.forEach((it) => {
-        if (count >= MAX_PER_FEED) return;
-        const row = f.kind === 'accidents' ? toAccident(it, f, now) : toBriefing(it, f, now);
-        if (!row) return;
-        count++;
-        if (f.kind === 'accidents') accidents.push(row); else briefings.push(row);
-      });
+      return Object.assign(base, { ok: true, parsed: items.length, count: 0 });
     } catch (e) {
       return Object.assign(base, { ok: false, count: 0, error: String(e.message || e).slice(0, 120) });
     }
-    return Object.assign(base, { ok: true, parsed: parsed, count: count });
   });
+  const sourceById = {};
+  sources.forEach((s) => { sourceById[s.id] = s; });
 
-  const byDate = (a, b) => String(b.publishedAt || b.date).localeCompare(String(a.publishedAt || a.date));
-  briefings.sort(byDate);
-  accidents.sort(byDate);
+  /* 2) 후보 수집 — 피드당 최대 12건(한 피드가 목록을 독차지하지 않게) */
+  const draftsOf = (kind) => {
+    const out = [];
+    FEEDS.filter((f) => f.kind === kind).forEach((f) => {
+      const items = parsedByFeed.get(f.id);
+      if (!items) return;
+      let n = 0;
+      for (const it of items) {
+        if (n >= MAX_DRAFTS_PER_FEED) break;
+        const d = kind === 'accidents' ? draftAccident(it, f, now) : draftBriefing(it, f, now);
+        if (!d) continue;
+        d.feed = f.id;
+        d.url = it.link;
+        d.desc = it.desc;
+        n++;
+        out.push(d);
+      }
+    });
+    return out;
+  };
+
+  /* 사고를 먼저 채택해 같은 기사가 브리핑·사고 양쪽에 중복되지 않게 한다 */
+  const accidents = collect(draftsOf('accidents'), 'accidents', now, MAX_ACCIDENTS);
+  const briefings = collect(draftsOf('briefings'), 'briefings', now, MAX_BRIEFINGS);
+
+  /* 3) 피드별 채택 건수 */
+  const counts = {};
+  accidents.concat(briefings).forEach((r) => { counts[r.feed] = (counts[r.feed] || 0) + 1; });
+  sources.forEach((s) => { s.count = counts[s.id] || 0; });
 
   const payload = {
     ok: true,
     fetchedAt: new Date(now).toISOString(),
     fetchedAtKST: kstDate(new Date(now)) + ' ' + kstTime(new Date(now)),
     windowDays: WINDOW_DAYS,
-    briefings: briefings.slice(0, MAX_BRIEFINGS),
-    accidents: accidents.slice(0, MAX_ACCIDENTS),
+    briefings: briefings,
+    accidents: accidents,
     sources: sources
   };
   if (refreshThrottled) payload.refreshThrottled = true;
@@ -495,3 +776,19 @@ module.exports = async function handler(req, res) {
 };
 
 module.exports.config = { maxDuration: 20 };
+
+/* 단위 테스트용 내부 노출 — 응답 스키마와 무관하다(핸들러가 반환하는 값이 아님). */
+module.exports.__test = {
+  FEEDS: FEEDS,
+  SOURCE_TIERS: SOURCE_TIERS,
+  BLOCKED_DOMAINS: BLOCKED_DOMAINS,
+  parseRss: parseRss,
+  draftBriefing: draftBriefing,
+  draftAccident: draftAccident,
+  sourceMeta: sourceMeta,
+  sourceLabelOf: sourceLabelOf,
+  register: register,
+  resetDedupe: resetDedupe,
+  collect: collect,
+  compareRows: compareRows
+};
