@@ -356,7 +356,7 @@
    "rec": null,
    "pref": {
     "on": true,
-    "at": 1797297270392
+    "at": 1797297670309
    },
    "tabGeo": {
     "scroll": 456,
@@ -448,31 +448,31 @@
        "1": {
         "pick": 5,
         "ok": true,
-        "at": 1797297272858
+        "at": 1797297672626
        },
        "2": {
         "pick": 1,
         "ok": false,
-        "at": 1797297272858
+        "at": 1797297672626
        },
        "3": {
         "pick": 4,
         "ok": true,
-        "at": 1797297272858
+        "at": 1797297672626
        }
       },
       "essay": {
        "text": "○ 소요분출량은 과압 원인별로 각각 산정한 분출유량이고, 배출용량은 그중 가장 큰 값입니다.\n○ 과압 원인: 출구 차단, 냉각수 중단, 비응축성 가스 축적, 외부 화재, 열팽창 등.\n○ 외부 화재 시 W = Q / λ, 소화·배유설비가 없으면 Q = 61,000 × A^0.82, 노출면적은 지표면 7.5 m까지.\n○ 축적압력: 비화재 단일 110 %, 복수 116 %, 화재 121 %(설치 개수와 무관).",
        "checks": {}
       },
-      "gradedAt": 1797297272858,
-      "at": 1797297272858
+      "gradedAt": 1797297672626,
+      "at": 1797297672626
      }
     }
    },
    "pref": {
     "on": true,
-    "at": 1797297270392
+    "at": 1797297670309
    },
    "tabGeo": {
     "scroll": 456,
@@ -564,17 +564,17 @@
        "1": {
         "pick": 5,
         "ok": true,
-        "at": 1797297272858
+        "at": 1797297672626
        },
        "2": {
         "pick": 1,
         "ok": false,
-        "at": 1797297272858
+        "at": 1797297672626
        },
        "3": {
         "pick": 4,
         "ok": true,
-        "at": 1797297272858
+        "at": 1797297672626
        }
       },
       "essay": {
@@ -584,14 +584,14 @@
         "1": true
        }
       },
-      "gradedAt": 1797297272858,
-      "at": 1797297274158
+      "gradedAt": 1797297672626,
+      "at": 1797297674492
      }
     }
    },
    "pref": {
     "on": true,
-    "at": 1797297270392
+    "at": 1797297670309
    },
    "tabGeo": {
     "scroll": 456,
@@ -683,17 +683,17 @@
        "1": {
         "pick": 5,
         "ok": true,
-        "at": 1797297272858
+        "at": 1797297672626
        },
        "2": {
         "pick": 1,
         "ok": false,
-        "at": 1797297272858
+        "at": 1797297672626
        },
        "3": {
         "pick": 4,
         "ok": true,
-        "at": 1797297272858
+        "at": 1797297672626
        }
       },
       "essay": {
@@ -703,14 +703,14 @@
         "1": true
        }
       },
-      "gradedAt": 1797297272858,
-      "at": 1797297274158
+      "gradedAt": 1797297672626,
+      "at": 1797297674492
      }
     }
    },
    "pref": {
     "on": false,
-    "at": 1797297276092
+    "at": 1797297676459
    },
    "tabGeo": {
     "scroll": 388,
@@ -721,13 +721,13 @@
    }
   },
   "shots": [
-   "/workspace/hse-hub-quiz-wt/deliverables/pr-workspace-quiz/mq-mobile-390-01-guest.png",
-   "/workspace/hse-hub-quiz-wt/deliverables/pr-workspace-quiz/mq-mobile-390-02-home-off.png",
-   "/workspace/hse-hub-quiz-wt/deliverables/pr-workspace-quiz/mq-mobile-390-03-classroom.png",
-   "/workspace/hse-hub-quiz-wt/deliverables/pr-workspace-quiz/mq-mobile-390-04-edu-resume.png",
-   "/workspace/hse-hub-quiz-wt/deliverables/pr-workspace-quiz/mq-mobile-390-05-quiz.png",
-   "/workspace/hse-hub-quiz-wt/deliverables/pr-workspace-quiz/mq-mobile-390-06-graded.png",
-   "/workspace/hse-hub-quiz-wt/deliverables/pr-workspace-quiz/mq-mobile-390-07-off-again.png"
+   "",
+   "",
+   "",
+   "",
+   "",
+   "",
+   ""
   ],
   "consoleErrors": [],
   "httpErrors": []
@@ -1089,7 +1089,7 @@
    "rec": null,
    "pref": {
     "on": true,
-    "at": 1797297292474
+    "at": 1797297692009
    },
    "tabGeo": {
     "scroll": 499,
@@ -1181,31 +1181,31 @@
        "1": {
         "pick": 5,
         "ok": true,
-        "at": 1797297295007
+        "at": 1797297694308
        },
        "2": {
         "pick": 1,
         "ok": false,
-        "at": 1797297295007
+        "at": 1797297694308
        },
        "3": {
         "pick": 4,
         "ok": true,
-        "at": 1797297295007
+        "at": 1797297694308
        }
       },
       "essay": {
        "text": "○ 소요분출량은 과압 원인별로 각각 산정한 분출유량이고, 배출용량은 그중 가장 큰 값입니다.\n○ 과압 원인: 출구 차단, 냉각수 중단, 비응축성 가스 축적, 외부 화재, 열팽창 등.\n○ 외부 화재 시 W = Q / λ, 소화·배유설비가 없으면 Q = 61,000 × A^0.82, 노출면적은 지표면 7.5 m까지.\n○ 축적압력: 비화재 단일 110 %, 복수 116 %, 화재 121 %(설치 개수와 무관).",
        "checks": {}
       },
-      "gradedAt": 1797297295007,
-      "at": 1797297295007
+      "gradedAt": 1797297694308,
+      "at": 1797297694308
      }
     }
    },
    "pref": {
     "on": true,
-    "at": 1797297292474
+    "at": 1797297692009
    },
    "tabGeo": {
     "scroll": 499,
@@ -1297,17 +1297,17 @@
        "1": {
         "pick": 5,
         "ok": true,
-        "at": 1797297295007
+        "at": 1797297694308
        },
        "2": {
         "pick": 1,
         "ok": false,
-        "at": 1797297295007
+        "at": 1797297694308
        },
        "3": {
         "pick": 4,
         "ok": true,
-        "at": 1797297295007
+        "at": 1797297694308
        }
       },
       "essay": {
@@ -1317,14 +1317,14 @@
         "1": true
        }
       },
-      "gradedAt": 1797297295007,
-      "at": 1797297296557
+      "gradedAt": 1797297694308,
+      "at": 1797297695408
      }
     }
    },
    "pref": {
     "on": true,
-    "at": 1797297292474
+    "at": 1797297692009
    },
    "tabGeo": {
     "scroll": 499,
@@ -1416,17 +1416,17 @@
        "1": {
         "pick": 5,
         "ok": true,
-        "at": 1797297295007
+        "at": 1797297694308
        },
        "2": {
         "pick": 1,
         "ok": false,
-        "at": 1797297295007
+        "at": 1797297694308
        },
        "3": {
         "pick": 4,
         "ok": true,
-        "at": 1797297295007
+        "at": 1797297694308
        }
       },
       "essay": {
@@ -1436,14 +1436,14 @@
         "1": true
        }
       },
-      "gradedAt": 1797297295007,
-      "at": 1797297296557
+      "gradedAt": 1797297694308,
+      "at": 1797297695408
      }
     }
    },
    "pref": {
     "on": false,
-    "at": 1797297298508
+    "at": 1797297697359
    },
    "tabGeo": {
     "scroll": 425,
@@ -1454,13 +1454,13 @@
    }
   },
   "shots": [
-   "/workspace/hse-hub-quiz-wt/deliverables/pr-workspace-quiz/mq-desktop-1440-01-guest.png",
-   "/workspace/hse-hub-quiz-wt/deliverables/pr-workspace-quiz/mq-desktop-1440-02-home-off.png",
-   "/workspace/hse-hub-quiz-wt/deliverables/pr-workspace-quiz/mq-desktop-1440-03-classroom.png",
-   "/workspace/hse-hub-quiz-wt/deliverables/pr-workspace-quiz/mq-desktop-1440-04-edu-resume.png",
-   "/workspace/hse-hub-quiz-wt/deliverables/pr-workspace-quiz/mq-desktop-1440-05-quiz.png",
-   "/workspace/hse-hub-quiz-wt/deliverables/pr-workspace-quiz/mq-desktop-1440-06-graded.png",
-   "/workspace/hse-hub-quiz-wt/deliverables/pr-workspace-quiz/mq-desktop-1440-07-off-again.png"
+   "",
+   "",
+   "",
+   "",
+   "",
+   "",
+   ""
   ],
   "consoleErrors": [],
   "httpErrors": []

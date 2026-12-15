@@ -1032,7 +1032,8 @@ button.ws-quick-a { width: 100%; text-align: left; font: inherit; cursor: pointe
 .cq-exam.soon:hover { border-color: var(--uh-line); }
 
 /* ---------- 채점 결과 ---------- */
-.cq-result { border-color: #BFE3CB; background: linear-gradient(180deg, #F7FCF9 0%, var(--uh-surface) 46%); }
+.cq-result { border-color: #BFE3CB; background: linear-gradient(180deg, #F7FCF9 0%, var(--uh-surface) 46%); scroll-margin-top: 100px; }
+.cq-wrong { scroll-margin-top: 100px; }
 .cq-result:focus { outline: none; }
 .cq-result:focus-visible { box-shadow: var(--uh-focus); }
 .cq-score { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; margin: 4px 0 10px; }
