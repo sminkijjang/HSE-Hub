@@ -103,6 +103,31 @@
   --hb-touch: 44px;             /* 최소 터치 대상 */
   --hb-safe-bottom: env(safe-area-inset-bottom, 0px);
 
+  /* ---------- 안전보건교육 플레이어(A안 · 포털 라이트) ----------
+     본문 16.5px 기준. 표 14.5px, 캡션 13px, 자막 16.5px.
+     플레이어 안에서는 교안 배율 축소(fitSlide)를 쓰지 않는다 —
+     글자를 줄이지 않고, 긴 슬라이드는 스크롤로 읽는다. */
+  --hb-edu-stage: #E9EFF6;      /* 플레이어 바깥 스테이지 */
+  --hb-edu-sheet: #FFFFFF;      /* 교안 시트 */
+  --hb-edu-dock: #0C1B2E;       /* 하단 도크(자막·컨트롤) */
+  --hb-edu-dock-2: #12283F;
+  --hb-edu-dock-line: rgba(255,255,255,.14);
+  --hb-edu-cap-ink: #F2F7FC;    /* 자막 글자 */
+  --hb-edu-cap-dim: #93A9BF;    /* 자막 보조 */
+  --hb-edu-cap-hl: #7FD1E8;     /* 자막 강조(현재 문장) */
+  --hb-edu-key: 33px;           /* 남길 한 줄 */
+  --hb-edu-title: 18.5px;       /* 슬라이드 제목 */
+  --hb-edu-lead: 16.5px;
+  --hb-edu-body: 16.5px;        /* 본문 */
+  --hb-edu-sm: 14.5px;
+  --hb-edu-table: 14.5px;       /* 표 */
+  --hb-edu-cap: 16.5px;         /* 자막 */
+  --hb-edu-caption: 13px;       /* 사진·도해 캡션 */
+  --hb-edu-top-h: 52px;         /* 상단바 */
+  --hb-edu-cap-h: 62px;         /* 세로 화면 자막 고정 높이 */
+  --hb-edu-ctl-h: 62px;         /* 세로 화면 컨트롤 높이 */
+  --hb-edu-reveal: 160ms cubic-bezier(.2,.7,.3,1);
+
   /* ---------- 쌓임 순서 ---------- */
   --hb-z-header: 40;
   --hb-z-menu: 60;
