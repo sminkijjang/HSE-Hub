@@ -776,6 +776,9 @@
           L.pairs[L.pairs.length - 1].h += this.curPhase.needH - L.h;
           L.h = this.curPhase.needH;
         }
+        /* 새 쪽에 들어가는 행은 쪽 경계에서 자르지 않고 통째로 새 쪽에서 시작한다(행 끊김 방지).
+           새 쪽에도 안 들어가는 초장문 행만 아래에서 나눠 그린다. */
+        if (L.h <= freshCap && this.cur.y + L.h > this._bodyBottom() - 1) this._newPagePhase();
         var taskQ = L.task.slice(), evQ = L.ev.slice();
         var pairs = L.pairs;
         var pi = 0;
