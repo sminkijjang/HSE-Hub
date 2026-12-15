@@ -84,6 +84,14 @@
   /* 인쇄본(rowspan 없는 판) — 이어지는 칸의 윗선을 지워 한 칸처럼 보이게 한다 */
   .jsa-analysis td.phase-cont, .jsa-analysis td.task-cont { border-top:0; }
 
+  /* ---------- 여러 건 일괄 생성 : 접었다 펼 수 있는 블록(모바일 스크롤 절약) ---------- */
+  /* 접힌 상태에서는 본문을 확실히 감춘다(브라우저별 details 기본 처리 차이 방지) */
+  .jsa-batch-details:not([open]) > div { display: none; }
+  .jsa-batch-details > summary { list-style: none; }
+  .jsa-batch-details > summary::-webkit-details-marker { display: none; }
+  .jsa-batch-details > summary:focus-visible { outline: 2px solid #F59E0B; outline-offset: 4px; border-radius: .5rem; }
+  .jsa-batch-details[open] #batchDetailsHint { color:#64748B; }
+
   /* ---------- 출력 잠금(검토 완료 전) : 클릭은 살려 두고 안내를 띄운다 ---------- */
   #btnXlsx.is-locked, #btnPdf.is-locked { opacity:.5; cursor:not-allowed; }
   #btnXlsx[aria-busy="true"], #btnPdf[aria-busy="true"] { opacity:.65; cursor:progress; }
@@ -127,6 +135,10 @@
     body:is(.print-jsa, :has(#printRoot .jsa-sheet)) #printRoot .jsa-stamp-badge {
       border:1px solid #000; border-radius:999px; padding:0 6pt; font-size:8.5pt; color:#000; }
     body:is(.print-jsa, :has(#printRoot .jsa-sheet)) #printRoot .jsa-stamp .p45-stamp-sub { color:#000; }
+    /* 일괄 인쇄 — 건마다 새 쪽에서 시작하고, 마지막 건 뒤에 빈 쪽을 남기지 않는다 */
+    body:is(.print-jsa, :has(#printRoot .jsa-sheet)) #printRoot .jsa-doc-batch + .jsa-doc-batch {
+      break-before: page; page-break-before: always;
+    }
   }
   #printRoot { display:none; }
 </style>
@@ -388,6 +400,25 @@
 
       <div id="photoList" class="mt-2.5 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5"></div>
 
+      <!-- 사진이 2장 이상이면 생성 방식을 고르게 한다 — 1장이면 묻지 않고 기존처럼 1건 -->
+      <div id="batchPhotoMode" class="mt-3 hidden rounded-2xl border border-amber-200 bg-amber-50/70 p-3">
+        <div class="flex flex-wrap items-baseline justify-between gap-1 mb-1.5">
+          <p class="text-[12px] font-bold text-amber-900">생성 방식 선택 <span id="batchPhotoCount" class="chip bg-white text-amber-800 border border-amber-300 ml-1"></span></p>
+          <p class="text-[10.5px] text-amber-800">사진이 여러 장입니다 — 한 작업인지, 여러 작업인지 골라 주세요</p>
+        </div>
+        <div id="batchPhotoModes" class="grid grid-cols-1 sm:grid-cols-2 gap-2" role="radiogroup" aria-label="사진 생성 방식">
+          <button type="button" data-batch-mode="single" role="radio" aria-checked="true" class="mode-btn">
+            <span class="mode-name">① 한 작업으로 통합 (JSA 1건)</span>
+            <span class="mode-desc">여러 각도·장면을 한 작업으로 보고 JSA 1건을 만듭니다(기존 방식)</span>
+          </button>
+          <button type="button" data-batch-mode="perPhoto" role="radio" aria-checked="false" class="mode-btn">
+            <span class="mode-name">② 작업별 분리 (사진마다 JSA 여러 건)</span>
+            <span class="mode-desc">사진 한 장 = 작업 하나로 보고 JSA를 여러 건 만듭니다(순차 생성·진행률)</span>
+          </button>
+        </div>
+        <p id="batchPhotoHint" class="mt-1.5 text-[11px] leading-relaxed text-amber-900"></p>
+      </div>
+
       <!-- 저장된 문서를 열었을 때: DB에 보관된 경량 썸네일 -->
       <div id="photoRefs" class="mt-2.5 hidden">
         <p class="text-[11px] font-semibold text-slate-500 mb-1">이 JSA에 저장된 참고 사진(썸네일) — 원본은 보관하지 않습니다</p>
@@ -404,8 +435,89 @@
       <div id="analyzeStatus" class="hidden mt-2.5 rounded-xl border p-3 text-[12px]"></div>
     </section>
 
+    <!-- ================= 2-2. 여러 건 일괄 생성 (작업 목록 파일) ================= -->
+    <section id="secBatch" class="card p-4 sm:p-5 mb-5" aria-labelledby="batchTitle">
+      <details id="batchDetails" class="jsa-batch-details">
+        <summary class="flex items-start justify-between gap-2 cursor-pointer">
+          <span class="flex items-start gap-2 min-w-0">
+            <span class="w-6 h-6 shrink-0 rounded-lg bg-navy-900 text-white text-[11px] font-black flex items-center justify-center" aria-hidden="true">≡</span>
+            <span class="min-w-0">
+              <h2 id="batchTitle" class="text-base font-bold flex items-center gap-2">여러 건 일괄 생성 <span class="chip bg-amber-100 text-amber-800">NEW</span></h2>
+              <span class="block text-[11.5px] text-slate-500 mt-0.5">작업 목록이 담긴 파일(Excel · CSV · TXT · PDF · Word · HWPX)을 올리면 AI가 <b>공정·작업별로 나누어</b> 여러 건의 JSA를 만듭니다. 필요할 때 펼쳐 쓰세요.</span>
+            </span>
+          </span>
+          <span id="batchDetailsHint" class="shrink-0 text-[11.5px] font-bold text-amber-700 whitespace-nowrap">펼치기 ▾</span>
+        </summary>
+        <div class="mt-2.5">
+
+      <div class="mt-2.5 grid grid-cols-1 sm:grid-cols-3 gap-2">
+        <div class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2"><p class="text-[11px] font-bold text-slate-700">① 목록 파일 올리기</p><p class="text-[10.5px] text-slate-500 leading-snug">공정·작업이 여러 개 적힌 표·목록 문서</p></div>
+        <div class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2"><p class="text-[11px] font-bold text-slate-700">② AI 자동 분리</p><p class="text-[10.5px] text-slate-500 leading-snug">작업명·공정·개요 카드 → 고르고 이름 수정</p></div>
+        <div class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2"><p class="text-[11px] font-bold text-slate-700">③ 순차 생성·출력</p><p class="text-[10.5px] text-slate-500 leading-snug">1/N 진행률 · 개별 PDF/Excel · 일괄 인쇄</p></div>
+      </div>
+
+      <div id="batchDropZone" class="mt-2.5 rounded-xl border-2 border-dashed border-slate-300 hover:border-amber-400 bg-slate-50 hover:bg-amber-50/40 transition p-4 text-center cursor-pointer">
+        <svg viewBox="0 0 24 24" fill="none" class="w-6 h-6 mx-auto text-slate-400" aria-hidden="true"><path d="M12 16V5m0 0l-3.5 3.5M12 5l3.5 3.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M4.5 15.5v2A2.5 2.5 0 007 20h10a2.5 2.5 0 002.5-2.5v-2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        <p class="mt-1 text-[12.5px] font-semibold text-slate-700">작업 목록 파일을 끌어다 놓거나 눌러서 선택</p>
+        <p class="text-[11px] text-slate-500 mt-0.5">PDF · Excel(XLSX·XLS) · Word(DOCX·DOC) · 한글(HWPX) · TXT · CSV / 최대 3개 · 파일당 30MB 이하</p>
+        <p class="text-[11px] text-slate-500 mt-0.5">본문은 이 브라우저에서만 읽고, <b>추출된 글자만</b> AI로 보냅니다(사진은 보내지 않습니다)</p>
+        <input id="batchFileInput" type="file" accept=".pdf,.docx,.doc,.hwpx,.hwp,.xlsx,.xls,.txt,.csv" multiple class="hidden">
+      </div>
+      <div id="batchFileList" class="mt-2 space-y-1.5"></div>
+
+      <div class="mt-2.5">
+        <label class="lbl" for="batchPaste">② 또는 원문 붙여넣기 <span class="font-medium text-slate-400">(파일 글자를 못 읽을 때)</span></label>
+        <textarea id="batchPaste" rows="3" class="fld" placeholder="예)&#10;1 | 제1 원료이송 | 원료 탱크 하부 밸브 교체 | 생산 중단 후 교체&#10;2 | 제2 반응공정 | 교반기 오일 보충"></textarea>
+      </div>
+
+      <div class="mt-2.5 flex flex-col sm:flex-row sm:items-center gap-2">
+        <button id="btnBatchSplit" type="button" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-white font-bold text-[13px] shadow-lg shadow-orange-600/20 transition active:scale-95 disabled:opacity-60 disabled:cursor-not-allowed">
+          <svg viewBox="0 0 24 24" fill="none" class="w-4 h-4" aria-hidden="true"><path d="M4 7h10M4 12h16M4 17h7" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
+          <span id="btnBatchSplitText">AI로 작업 목록 나누기</span>
+        </button>
+        <p id="batchSplitHint" class="text-[11px] text-slate-500"></p>
+      </div>
+      <div id="batchStatus" class="hidden mt-2.5 rounded-xl border p-3 text-[12px]"></div>
+
+      <div id="batchTaskWrap" class="hidden mt-3 rounded-2xl border border-slate-200 bg-slate-50 p-2.5 sm:p-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <p class="text-[12px] font-bold text-slate-700">작업 목록 <span id="batchTaskCount" class="text-[10.5px] font-medium text-slate-400"></span></p>
+          <div class="flex flex-wrap gap-1.5">
+            <button id="btnBatchSelectAll" type="button" class="px-2 py-1 rounded-lg border border-slate-300 bg-white text-[11px] font-bold text-slate-600 hover:bg-slate-50">전체 선택</button>
+            <button id="btnBatchSelectNone" type="button" class="px-2 py-1 rounded-lg border border-slate-300 bg-white text-[11px] font-bold text-slate-600 hover:bg-slate-50">전체 해제</button>
+          </div>
+        </div>
+        <div id="batchTaskList" class="mt-2 space-y-1.5 sm:max-h-[24rem] overflow-y-auto pr-0.5"></div>
+        <div class="mt-2.5 flex flex-col sm:flex-row sm:items-center gap-2">
+          <button id="btnBatchGenerate" type="button" class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-navy-900 hover:bg-navy-800 text-white font-bold text-[12.5px] transition active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed">
+            <span id="btnBatchGenerateText">선택 0건 순차 생성</span>
+          </button>
+          <button id="btnBatchStop" type="button" class="hidden px-3 py-2 rounded-xl bg-white border border-rose-300 text-rose-700 font-bold text-[12px] hover:bg-rose-50">중지</button>
+          <div id="batchProgress" class="hidden flex-1 min-w-[12rem]" role="progressbar" aria-valuemin="0" aria-valuenow="0" aria-valuemax="0" aria-label="일괄 생성 진행률">
+            <div class="h-1.5 rounded-full bg-slate-200 overflow-hidden"><div id="batchProgressBar" class="h-full bg-amber-500 transition-all" style="width:3%"></div></div>
+            <p id="batchProgressText" class="mt-1 text-[11px] font-semibold text-slate-600"></p>
+          </div>
+        </div>
+      </div>
+        </div>
+      </details>
+    </section>
+
     <!-- ================= 3. 검토·편집 ================= -->
     <section id="secResult" class="hidden">
+      <!-- 다건 일괄 생성: 만들어진 JSA 목록(전환 · 검토 · 개별/일괄 출력) -->
+      <div id="batchResultsBar" class="card p-3 sm:p-4 mb-4 hidden" aria-label="생성된 JSA 목록">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <p class="text-[12.5px] font-bold flex items-center gap-2">📚 생성된 JSA 목록 <span id="batchResultsCount" class="chip bg-slate-100 text-slate-600"></span></p>
+          <div class="flex flex-wrap gap-1.5">
+            <button id="btnBatchReviewAll" type="button" class="px-2.5 py-1.5 rounded-lg bg-white border border-emerald-500 text-emerald-700 text-[11.5px] font-bold hover:bg-emerald-50">✔ 전체 검토 완료</button>
+            <button id="btnBatchPrintAll" type="button" class="px-2.5 py-1.5 rounded-lg bg-navy-900 hover:bg-navy-800 text-white text-[11.5px] font-bold">🖨 일괄 인쇄(PDF)</button>
+            <button id="btnBatchClear" type="button" class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-600 text-[11.5px] font-bold hover:bg-slate-50">목록 비우기</button>
+          </div>
+        </div>
+        <div id="batchTabs" role="tablist" aria-label="생성된 JSA 전환" class="mt-2 flex gap-1.5 overflow-x-auto pb-1"></div>
+        <p id="batchResultsHint" class="mt-1 text-[10.5px] leading-relaxed text-slate-500"></p>
+      </div>
       <div class="card p-4 sm:p-5 mb-5">
         <div class="flex flex-wrap items-start justify-between gap-2 mb-3">
           <div>
@@ -802,7 +914,7 @@
 <script src="js/byok.js?v=20261214-byok-i"></script>
 <script src="js/doc-extract.js?v=20261212-sri-a"></script>
 <script src="js/jsa-pdf.js?v=20261215-multi"></script>
-<script src="js/jsa.js?v=20261215-multi"></script>
+<script src="js/jsa.js?v=20261215-batch3"></script>
 <script src="js/jsa-p45.js?v=20261214-hedge3"></script>
 <script src="agent.js?v=20261214-s14"></script>
 <script src="js/brand.js?v=20261214-ws1"></script>
