@@ -5,7 +5,8 @@
   1) data/edu/plan-a/hire8-l1.json 의 slides[].narration 을 문장 단위로 나눈다.
   2) 각 슬라이드 나레이션을 여성(ko-KR-SunHiNeural)·남성(ko-KR-InJoonNeural) 음성으로 합성해
      assets/audio/hire8/l1/{f|m}-{nn}.mp3 로 저장한다. (Edge 낭독 뉴럴 음성 · 무료)
-  3) 합성할 때 돌아오는 단어 경계(WordBoundary) 오프셋으로 **실제 문장 시작 시각**을 잰다.
+  3) **실제 음성 파일의 쉼 구간**을 재서 문장 시작 시각을 정한다(ffmpeg silencedetect, 0.7초 이상 쉼).
+     쉼 구간 수가 문장 경계 수와 맞지 않으면 합성 단어 경계(WordBoundary) 오프셋으로 대신한다.
      글자 수 비례로 나누지 않는다(요구사항: 실제 음성의 시간·쉼 구간 기준).
   4) 그 값을 slides[].audio.{f|m} = [문장1 시작, …, 파일 끝] 에 기록한다.
      플레이어(js/edu-plan-a.js)는 이 배열로 자막·본문 하이라이트·시크를 맞춘다.
@@ -39,6 +40,18 @@ def duration(path):
 
 def norm(s):
     return re.sub(r'[^\w가-힣]', '', s).lower()
+
+
+def silence_gaps(path):
+    """0.7초 이상 쉼 구간(문장 경계) — 실제 오디오에서 잰다."""
+    out = subprocess.run(['ffmpeg', '-hide_banner', '-i', path, '-af',
+                          'silencedetect=noise=-32dB:d=0.70', '-f', 'null', '/dev/null'],
+                         capture_output=True, text=True).stderr
+    starts = [float(x) for x in re.findall(r'silence_start: ([0-9.]+)', out)]
+    ends = [float(x) for x in re.findall(r'silence_end: ([0-9.]+)', out)]
+    if len(ends) < len(starts):
+        ends.append(None)
+    return list(zip(starts, ends))
 
 
 def align(tokens, words):
@@ -107,11 +120,21 @@ async def main():
                 continue
             path = os.path.join(OUTDIR, '%s-%02d.mp3' % (vid, sl['no']))
             words = await synth(sl['narration'], vname, path)
-            mapping = align(tokens, words)
-            starts = [0.0] + [round(words[mapping[c]][0] / 1e7, 2) for c in cum[1:]]
             dur = duration(path)
-            sl['audio'][vid] = starts + [dur]
-            sl['audioMeta'][vid] = {'dur': dur, 'method': 'word-boundary', 'words': len(words),
+            method = 'silence-measured'
+            # 1순위: 실제 음성에서 잰 문장 사이 쉼 구간
+            ends = [e for (s0, e) in silence_gaps(path) if e is not None][:len(sents) - 1]
+            if len(ends) == len(sents) - 1 and all(ends[i] > ends[i - 1] for i in range(1, len(ends))):
+                arr = [0.0] + [round(e, 2) for e in ends] + [dur]
+                if not all(arr[i + 1] - arr[i] > 0.8 for i in range(len(arr) - 1)):
+                    ends = []
+            if not ends:
+                # 2순위: 합성 단어 경계(쉼 구간을 못 나눈 파일)
+                method = 'word-boundary'
+                mapping = align(tokens, words)
+                arr = [0.0] + [round(words[mapping[c]][0] / 1e7, 2) for c in cum[1:]] + [dur]
+            sl['audio'][vid] = arr
+            sl['audioMeta'][vid] = {'dur': dur, 'method': method, 'words': len(words),
                                     'cueCount': len(sents)}
             print('slide %02d %s  %s초  %s' % (sl['no'], vid, dur, sl['audio'][vid]))
             await asyncio.sleep(0.3)
