@@ -6,20 +6,23 @@
         요청 본문에서 전화번호·이메일·주민번호·회사명이 사라지고 [연락처]·[이메일]·
         [주민번호]·[회사명] 표식으로 바뀌어 실제로 전송되는지
      ② 화면·저장 문서의 값은 원본 그대로인지(가림은 전송 사본에만)
-     ③ 사진 : 사람 얼굴(정면·측면) 자동 모자이크 — 업로드 직후 b64 가 가려진 픽셀로 바뀌고
-        요청 본문의 이미지가 원본과 다른 픽셀인지(얼굴 영역이 실제로 바뀜)
+     ③ 사진 : 온디바이스 얼굴 모델(YuNet, Web Worker)로 사람 얼굴을 찾아
+        업로드 직후 b64 가 가려진 픽셀로 바뀌고 요청 본문의 이미지가 원본과 다른 픽셀인지
+        · 사람이 없는 배경(벽·선반·설비)은 **가리지 않는지**(오탐 0)
+        · 모델을 못 받는 환경(차단·오프라인)에서는 아무것도 잘못 가리지 않고 안내만 하는지
      ④ 손으로 가리기(브러시·네모) → 저장하면 전송 이미지가 다시 바뀌는지
      ⑤ 영상 : 오디오 제외가 기본 ON(고정)이고, 프레임 가림 후 가려진 프레임만 전송되는지
      ⑥ 자동 감지에 AI 호출이 0회인지(/api/* 요청 수 불변)
-     ⑦ 오프라인·CDN 차단에서도 오류 없이 동작하는지(휴리스틱 폴백)
+     ⑦ 속도 — 모델 로드·사진 1장 처리 시간을 재고 상한을 지키는지
      ⑧ PC 1440×900 · 모바일 390×844 가로 넘침 0px · 콘솔 오류 0건
 
    실행 방법
      node tests/jsa-redaction.test.mjs
      · 저장소 루트를 정적 서버로 띄우고 Playwright(Chromium)로 실제 화면을 조작한다.
      · /api/jsa-analyze · /api/jsa-upgrade 는 페이지 안에서 스텁으로 바꿔 끼운다(외부 AI 호출 없음).
-     · 온디바이스 얼굴 모델(CDN)은 이 테스트에서 **차단**한다 — 오프라인·차단 상황의
-       휴리스틱 폴백을 그대로 검증하기 위해서다(네트워크 없이도 돌아간다).
+     · 얼굴 검출 모델은 저장소 안의 정적 자산(assets/vendor/face/yunet-2026may.model)이라
+       CDN 없이 그대로 돈다. 테스트는 이 파일을 **차단한 경우**까지 따로 확인한다.
+     · 테스트 사진은 public domain 인물 사진(tests/fixtures/face-grace-600.jpg)으로 만든다.
    ========================================================================== */
 import http from 'node:http';
 import fs from 'node:fs';
@@ -117,39 +120,27 @@ const STUB = `
   };
 })();`;
 
-/* --------------------------------------------- 테스트용 그림(정면·측면 얼굴) */
+/* --------------------------------------------- 테스트용 그림(공개 인물 사진)
+   사람 얼굴이 실제로 잡히는지 보려면 진짜 얼굴 픽셀이 필요하다.
+   tests/fixtures/face-grace-600.jpg 는 미국 해군 공개(public domain) 사진으로,
+   matplotlib 표본(grace_hopper.jpg)에서 600px 로 줄여 담았다 — 권리 제약 없음. */
+const FACE_FIXTURE = 'data:image/jpeg;base64,' + fs.readFileSync(
+  path.join(ROOT, 'tests', 'fixtures', 'face-grace-600.jpg')).toString('base64');
+
+/* 실제 사진 2장을 붙인 900×600 현장 사진 — 업로드·프레임 가림 시험용 */
 const DRAW_SCENE = `
-(() => {
+(async (faceUrl) => {
+  const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = faceUrl; });
   const c = document.createElement('canvas');
   c.width = 900; c.height = 600;
   const g = c.getContext('2d');
   g.fillStyle = '#5b6470'; g.fillRect(0, 0, 900, 600);          /* 공장 배경 */
   g.fillStyle = '#3f4750'; g.fillRect(0, 380, 900, 220);        /* 바닥 */
-  g.fillStyle = '#9aa4ae'; g.fillRect(60, 120, 200, 260);       /* 설비 */
-  /* 정면 얼굴 + 노란 안전모 */
-  g.fillStyle = '#d8a07a';
-  g.beginPath(); g.ellipse(620, 250, 62, 80, 0, 0, Math.PI * 2); g.fill();
-  g.fillStyle = '#1b1b1b';
-  g.beginPath(); g.ellipse(598, 235, 7, 9, 0, 0, Math.PI * 2); g.fill();
-  g.beginPath(); g.ellipse(642, 235, 7, 9, 0, 0, Math.PI * 2); g.fill();
-  g.beginPath(); g.ellipse(620, 285, 18, 6, 0, 0, Math.PI * 2); g.fill();
-  g.fillStyle = '#f4c430';
-  g.beginPath(); g.ellipse(620, 178, 70, 42, 0, Math.PI, Math.PI * 2); g.fill();
-  g.fillRect(548, 175, 144, 10);
-  /* 측면 얼굴 — 뒤통수 머리카락 + 이마·코·턱 */
-  g.fillStyle = '#1b1b1b';
-  g.beginPath(); g.ellipse(280, 250, 78, 92, 0, 0, Math.PI * 2); g.fill();
-  g.fillStyle = '#d09a74';
-  g.beginPath();
-  g.moveTo(250, 180); g.quadraticCurveTo(320, 185, 322, 250);
-  g.quadraticCurveTo(330, 262, 320, 272);
-  g.quadraticCurveTo(322, 300, 300, 320);
-  g.quadraticCurveTo(260, 328, 245, 290);
-  g.closePath(); g.fill();
-  g.fillStyle = '#1b1b1b';
-  g.beginPath(); g.ellipse(300, 232, 6, 7, 0, 0, Math.PI * 2); g.fill();
-  return c.toDataURL('image/png');
-})()`;
+  g.fillStyle = '#9aa4ae'; g.fillRect(40, 60, 150, 200);        /* 설비 */
+  g.drawImage(img, 90, 150, 210, 246);                          /* 왼쪽 사람(작게) */
+  g.drawImage(img, 520, 90, 300, 351);                          /* 오른쪽 사람(크게) */
+  return c.toDataURL('image/jpeg', 0.85);
+})`;
 
 const DRAW_PLAIN = `
 (() => {
@@ -196,14 +187,17 @@ async (args) => {
 const consoleErrors = [];
 const pageErrors = [];
 
-async function newPage(browser, base, mobile) {
+async function newPage(browser, base, mobile, opts) {
+  opts = opts || {};
   const ctx = await browser.newContext(mobile
     ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, acceptDownloads: true }
     : { viewport: { width: 1440, height: 900 }, acceptDownloads: true });
   const page = await ctx.newPage();
-  /* 온디바이스 얼굴 모델(CDN)은 차단 — 오프라인·차단 상황의 폴백을 그대로 검증한다 */
+  /* 외부 CDN 은 늘 막는다 — 이 기능은 바깥에서 아무것도 받아 오지 않아야 한다 */
   await page.route('**/cdn.jsdelivr.net/**', (r) => r.abort());
   await page.route('**/storage.googleapis.com/**', (r) => r.abort());
+  /* opts.blockModel: 얼굴 모델 파일을 막아 '모델 없음' 상황을 재현한다 */
+  if (opts.blockModel) await page.route('**/yunet-*.model', (r) => r.abort());
   page.on('console', (m) => {
     if (m.type() !== 'error') return;
     const t = m.text();
@@ -217,6 +211,9 @@ async function newPage(browser, base, mobile) {
   await page.waitForFunction(() => !!(window.JSA && window.JSARedact && document.getElementById('secRedact')));
   return { ctx, page };
 }
+
+/* 페이지 안에서 현장 사진을 그린다(DRAW_SCENE 은 async 함수 문자열 — 인자를 붙여 호출) */
+const drawScene = (page) => page.evaluate('(' + DRAW_SCENE + ')(' + JSON.stringify(FACE_FIXTURE) + ')');
 
 const overflow = (page) => page.evaluate(() => Math.max(0, document.documentElement.scrollWidth - window.innerWidth));
 const calls = (page) => page.evaluate(() => window.__jsaCalls.map((c) => ({ mode: c.mode, url: c.url, body: c.body })));
@@ -322,7 +319,7 @@ try {
   /* ==================================================== ② 사진 자동 가리기 */
   const sceneUrl = await (async () => {
     const { ctx, page } = await newPage(browser, base, false);
-    const url = await page.evaluate(DRAW_SCENE);
+    const url = await drawScene(page);
     await ctx.close();
     return url;
   })();
@@ -341,10 +338,10 @@ try {
     const faceBoxes = photo.regions || [];
     const leftBox = faceBoxes.find((b) => b.x < (photo.w || 900) / 2);
     const rightBox = faceBoxes.find((b) => b.x >= (photo.w || 900) / 2);
-    ok('사진 업로드 즉시 사람 영역을 찾아 자동 모자이크', faceBoxes.length >= 2, JSON.stringify(faceBoxes));
-    ok('정면 얼굴(오른쪽) 영역이 잡힘', !!rightBox, JSON.stringify(rightBox));
-    ok('측면 얼굴(왼쪽) 영역도 잡힘', !!leftBox, JSON.stringify(leftBox));
-    ok('로컬 휴리스틱만으로 동작(모델 다운로드 없음)', photo.engine === 'heuristic', photo.engine);
+    ok('사진 업로드 즉시 사람 얼굴을 찾아 자동 모자이크', faceBoxes.length >= 2, JSON.stringify(faceBoxes));
+    ok('오른쪽 사람(큰 얼굴) 영역이 잡힘', !!rightBox, JSON.stringify(rightBox));
+    ok('왼쪽 사람(작은 얼굴) 영역도 잡힘', !!leftBox, JSON.stringify(leftBox));
+    ok('온디바이스 얼굴 모델(YuNet)로 동작 — 외부 CDN 없음', /^yunet/.test(photo.engine), photo.engine);
     ok('가림이 사진 상태에 기록됨(썸네일 배지)', photo.masked === true);
 
     /* 썸네일에 「가리기」 버튼과 배지가 보인다 */
@@ -404,6 +401,46 @@ try {
     await ctx.close();
   }
 
+  /* ============================ ②-1 사람이 없는 사진 — 벽·설비를 얼굴로 잡지 않는다(오탐 0) */
+  {
+    const { ctx, page } = await newPage(browser, base, false);
+    const plain = await page.evaluate(DRAW_PLAIN);
+    await uploadImage(page, plain, 'no-people.png');
+    const st = await page.evaluate(async (url) => {
+      const p = window.JSA.state.photos[0];
+      const direct = await window.JSARedact.maskDataUrl(url);      /* 같은 경로를 한 번 더(결정적) */
+      return {
+        regions: (p.regions || []).length, masked: !!p.masked,
+        directRegions: (direct.regions || []).length, directMasked: !!direct.masked,
+        engine: window.JSARedact.faceEngine()
+      };
+    }, plain);
+    ok('사람 없는 사진(벽·선반·설비)은 한 곳도 가리지 않음 — 오탐 0', st.regions === 0 && st.directRegions === 0, JSON.stringify(st));
+    ok('사람 없는 사진은 「가림」 표시도 붙지 않음', st.masked === false && st.directMasked === false, JSON.stringify(st));
+    ok('사람 없는 사진에서도 얼굴 모델은 정상 동작', /^yunet/.test(st.engine), st.engine);
+    await ctx.close();
+  }
+
+  /* ================== ②-2 모델을 못 받는 상황(차단·오프라인) — 잘못 가리지 않고 안내만 */
+  {
+    const { ctx, page } = await newPage(browser, base, false, { blockModel: true });
+    await page.waitForFunction(() => window.JSARedact.faceStatus().mode === 'none', null, { timeout: 15000 });
+    await uploadImage(page, sceneUrl, 'blocked-model.png');
+    const st = await page.evaluate(async (url) => {
+      const p = window.JSA.state.photos[0];
+      const direct = await window.JSARedact.maskDataUrl(url);
+      return {
+        regions: (p.regions || []).length, masked: !!p.masked,
+        directRegions: (direct.regions || []).length, directMasked: !!direct.masked,
+        engine: window.JSARedact.faceEngine(), toast: (document.getElementById('toast') || {}).textContent || ''
+      };
+    }, sceneUrl);
+    ok('모델이 없으면 아무것도 잘못 가리지 않음(오탐 0)', st.regions === 0 && st.directRegions === 0, JSON.stringify(st));
+    ok('모델이 없으면 엔진 상태가 none 으로 남음', st.engine === 'none', st.engine);
+    ok('모델이 없으면 수동 가리기(브러시)로 안내', /직접|브러시|가리기/.test(st.toast), st.toast.slice(0, 80));
+    await ctx.close();
+  }
+
   /* ============================================ ③ 영상 — 오디오 제외·프레임 가림 */
   {
     const { ctx, page } = await newPage(browser, base, false);
@@ -430,7 +467,7 @@ try {
       const f = window.JSAP45.__state.frames[0];
       return { regions: (f.regions || []).length, masked: !!f.masked, b64len: (f.b64 || '').length };
     });
-    ok('영상 프레임에서도 사람(정면·측면)을 찾아 모자이크', frameState.regions >= 2, JSON.stringify(frameState));
+    ok('영상 프레임에서도 사람 얼굴을 찾아 모자이크', frameState.regions >= 2, JSON.stringify(frameState));
     ok('프레임 바이트가 가려진 픽셀로 교체됨(원본과 다름)', frameState.b64len > 1000 && (await page.evaluate(() => window.JSAP45.__state.frames[0].b64)) !== frameRaw);
     const frameCmp = await pixelDiff(page, {
       orig: sceneUrl,
@@ -506,8 +543,9 @@ try {
 
   /* ==================================================== ⑥ 속도 실측(느려지지 않음)
      · 텍스트 가림 : 정규식만 — 500자 문장 100회 평균 < 5ms
-     · 사진 가림   : 순수 Canvas/JS — 1280×960 한 장 < 100ms(측정값 보고)
-     · 모델·WASM 내려받기 없음 → 사진 업로드·AI 생성 전에 네트워크 대기가 없다 */
+     · 얼굴 모델   : 210KB 정적 자산 1회(이후 캐시) — 프리로드로 첫 업로드 지연 0
+     · 사진 가림   : 순수 JS 추론을 Web Worker 에서 — 1280×960 한 장(측정값 보고)
+     · 외부 CDN·WASM 없음 → 네트워크 대기가 없다 */
   {
     const { ctx, page } = await newPage(browser, base, false);
     const textPerf = await page.evaluate(() => {
@@ -525,31 +563,26 @@ try {
     });
     ok('텍스트 가림이 5ms 미만(정규식)', textPerf.ms < 5, JSON.stringify(textPerf));
 
-    const imgPerf = await page.evaluate(async () => {
+    const imgPerf = await page.evaluate(async (faceUrl) => {
       const R = window.JSARedact;
-      /* 1280×960 현장 사진(정면+측면 얼굴) — 실제 업로드와 같은 해상도 */
+      /* 모델 준비(프리로드가 이미 받아 뒀으면 거의 0ms) */
+      const l0 = performance.now();
+      await R.faceLoad();
+      const loadMs = performance.now() - l0;
+      const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = faceUrl; });
+      /* 1280×960 현장 사진(사람 2명) — 실제 업로드와 같은 해상도 */
       const c = document.createElement('canvas');
       c.width = 1280; c.height = 960;
       const g = c.getContext('2d');
       g.fillStyle = '#5b6470'; g.fillRect(0, 0, 1280, 960);
       g.fillStyle = '#3f4750'; g.fillRect(0, 620, 1280, 340);
-      g.fillStyle = '#d8a07a';
-      g.beginPath(); g.ellipse(880, 400, 88, 112, 0, 0, Math.PI * 2); g.fill();
-      g.fillStyle = '#1b1b1b';
-      g.beginPath(); g.ellipse(850, 380, 9, 12, 0, 0, Math.PI * 2); g.fill();
-      g.beginPath(); g.ellipse(910, 380, 9, 12, 0, 0, Math.PI * 2); g.fill();
-      g.fillStyle = '#1b1b1b';
-      g.beginPath(); g.ellipse(400, 400, 110, 130, 0, 0, Math.PI * 2); g.fill();
-      g.fillStyle = '#d09a74';
-      g.beginPath();
-      g.moveTo(360, 300); g.quadraticCurveTo(460, 310, 462, 400);
-      g.quadraticCurveTo(472, 416, 458, 430); g.quadraticCurveTo(462, 470, 430, 496);
-      g.quadraticCurveTo(370, 505, 350, 452); g.closePath(); g.fill();
+      g.drawImage(img, 120, 240, 330, 386);
+      g.drawImage(img, 760, 170, 430, 503);
       const url = c.toDataURL('image/jpeg', 0.8);
 
-      /* 휴리스틱 단독(순수 Canvas/JS) */
+      /* 감지 단독(모델 추론 포함) */
       const m0 = performance.now();
-      R.__debug.heuristicRegions(c, { });
+      const found = await R.detectFaces(c);
       const detectMs = performance.now() - m0;
 
       /* 디코드 + 감지 + 모자이크 + JPEG 재인코딩 — 업로드 때 실제로 도는 전 경로 */
@@ -557,20 +590,24 @@ try {
       const t1 = performance.now();
       const res = await R.maskDataUrl(url);
       const totalMs = performance.now() - t1;
-      return { detectMs: +detectMs.toFixed(1), totalMs: +totalMs.toFixed(1), regions: res.regions.length };
-    });
-    ok('사진 사람 감지(휴리스틱)가 60ms 미만', imgPerf.detectMs < 60, JSON.stringify(imgPerf));
-    ok('사진 1장 가림(디코드+모자이크+재인코딩)이 150ms 미만', imgPerf.totalMs < 150, JSON.stringify(imgPerf));
-    ok('1280×960에서도 얼굴을 찾아냄', imgPerf.regions >= 1, JSON.stringify(imgPerf));
+      return {
+        loadMs: Math.round(loadMs), detectMs: Math.round(detectMs), totalMs: Math.round(totalMs),
+        regions: found.regions.length, masked: res.regions.length, engine: found.engine
+      };
+    }, FACE_FIXTURE);
+    ok('얼굴 모델 로드가 1.5초 미만(210KB 정적 자산 · 캐시되면 0ms)', imgPerf.loadMs < 1500, JSON.stringify(imgPerf));
+    ok('1280×960 사진 1장 감지가 600ms 미만', imgPerf.detectMs < 600, JSON.stringify(imgPerf));
+    ok('사진 1장 전 경로(디코드+감지+모자이크+재인코딩)가 900ms 미만', imgPerf.totalMs < 900, JSON.stringify(imgPerf));
+    ok('1280×960에서도 사람 얼굴 2명을 찾아냄', imgPerf.regions >= 2 && imgPerf.masked >= 2, JSON.stringify(imgPerf));
 
     /* 업로드 경로 전체 벽시계 — 파일 선택 → 썸네일 목록에 가림 배지까지 */
-    const scene = await page.evaluate(DRAW_SCENE);
+    const scene = await drawScene(page);
     const buf = Buffer.from(scene.split(',')[1], 'base64');
     const t0 = Date.now();
-    await page.setInputFiles('#fileInput', { name: 'perf.png', mimeType: 'image/png', buffer: buf });
+    await page.setInputFiles('#fileInput', { name: 'perf.jpg', mimeType: 'image/jpeg', buffer: buf });
     await page.waitForFunction(() => ((window.JSA.state.photos || [])[0] || {}).regions, null, { timeout: 20000 });
     const uploadMs = Date.now() - t0;
-    ok('사진 업로드→가림 배지까지 1초 미만(체감 지연 없음)', uploadMs < 1000, uploadMs + 'ms');
+    ok('사진 업로드→가림 배지까지 2.5초 미만(체감 지연 없음)', uploadMs < 2500, uploadMs + 'ms');
     await ctx.close();
   }
 
