@@ -269,6 +269,16 @@ def run(pw, width, height, tag):
     check(pref.get('test-user', {}).get('on') is True, '설정 저장 — 계정별 ON', json.dumps(pref.get('test-user'), ensure_ascii=False))
     check(page.locator('#cqRoot .cq-wrong .ws-row').count() == 1, '오답 노트에 1문항', str(page.locator('#cqRoot .cq-wrong .ws-row').count()))
 
+    # 회차 바꾸기 — D-96 은 별도 회차로 열리고, D-95 기록은 그대로
+    page.locator('.cq-chip').nth(1).click()
+    page.wait_for_timeout(500)
+    sw = page.evaluate(METRICS)
+    check('D-96' in sw['roundLine'], '회차 전환 — D-96 열림', sw['roundLine'][:40])
+    check(page.locator('#cqQ1 .cq-verdict').count() == 0, 'D-96 은 미응답 상태로 열림', str(page.locator('#cqQ1 .cq-verdict').count()))
+    page.locator('.cq-chip').nth(0).click()
+    page.wait_for_timeout(500)
+    check(page.locator('#cqQ1 .cq-verdict').count() == 1, 'D-95 로 돌아오면 채점 기록 유지')
+
     # ---------- ④ 스위치 OFF ----------
     page.click('[data-ws-tab="home"]')      # 스위치는 내 작업실 첫 화면에 있다
     page.wait_for_timeout(500)
@@ -298,6 +308,20 @@ def run(pw, width, height, tag):
     rl = page.evaluate(METRICS)
     res['afterReload'] = rl
     check(rl['quizTab'] == 'hidden' and rl['enabled'] is False, '새로고침해도 OFF 유지', json.dumps({'tab': rl['quizTab'], 'on': rl['enabled']}, ensure_ascii=False))
+
+    # 다시 풀기 — 확인 단계를 거쳐야 지우고, 지운 뒤에는 빈 상태로 돌아간다
+    page.locator('.cq-switch').click()
+    page.wait_for_timeout(900)
+    page.click('[data-cq-reset]')
+    page.wait_for_timeout(300)
+    check(page.locator('[data-cq-reset-yes]').count() == 1, '기록 지우기는 확인 단계를 거친다', str(page.locator('[data-cq-reset-yes]').count()))
+    page.click('[data-cq-reset-yes]')
+    page.wait_for_timeout(600)
+    wiped = page.evaluate(METRICS)
+    wipedMc = ((((wiped['store'] or {}).get('byUser') or {}).get('test-user') or {}).get('rounds') or {}).get('d95-2026-12-15') or {}
+    check(not wipedMc.get('mc'), '다시 풀기 — 이 회차 기록 지움', json.dumps(list((wipedMc.get('mc') or {}).keys()), ensure_ascii=False))
+    check(page.locator('#cqQ1 .cq-verdict').count() == 0, '다시 풀기 — 미응답 상태로 돌아감', str(page.locator('#cqQ1 .cq-verdict').count()))
+    check(wiped['overflowX'] == 0, '다시 풀기 후 가로 넘침 0px', str(wiped['overflowX']))
 
     res['shots'] = shots
     res['consoleErrors'] = errors
