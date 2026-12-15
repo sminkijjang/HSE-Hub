@@ -99,8 +99,8 @@ function slideVisual(sl){
     case "orient": return figSvg(
       '<text x="60" y="96" fill="#0F172A" font-size="34" font-weight="900">법이 요구하는 최소선</text>'
       +'<rect x="60" y="126" width="340" height="26" rx="13" fill="#D9E2EE"/><rect x="60" y="126" width="222" height="26" rx="13" fill="#0B6E8C"/>'
-      +'<text x="60" y="202" fill="#5B6B82" font-size="21" font-weight="700">법 조문을 통째로 외우는 시간이 아닙니다.</text>'
-      +'<text x="60" y="240" fill="#5B6B82" font-size="21" font-weight="700">내 작업에 걸린 조문을 찾아 한 문장으로 말합니다.</text>'
+      +'<text x="60" y="202" fill="#5B6B82" font-size="18" font-weight="700">법 조문을 외우는 시간이 아닙니다.</text>'
+      +'<text x="60" y="240" fill="#5B6B82" font-size="18" font-weight="700">내 작업의 조문을 찾아 한 문장으로.</text>'
       +'<text x="60" y="274" fill="#0B6E8C" font-size="19" font-weight="900">법령은 최소선 — 위험이 크면 더 강한 조치</text>'
       +vBox(60,290,340,96,"#0F172A","조문 3개 · 숫자 4개","오늘 남길 것")
       +'<rect x="446" y="60" width="294" height="330" rx="18" fill="#fff" stroke="#D9E2EE" stroke-width="2"/>'
