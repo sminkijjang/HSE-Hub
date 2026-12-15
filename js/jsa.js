@@ -152,7 +152,19 @@
     upDocScanned: false,     /* 스캔 이미지 PDF로 페이지를 그렸는지 */
     upPhotos: [],            /* 업그레이드용 현장 사진(최대 3장) */
     upgrade: null,           /* 마지막 진단 결과 {diagnosis, meta, model, ms, keyProvider, chars, files} */
-    busyUpgrade: false
+    busyUpgrade: false,
+    /* --- 다건 일괄 생성(2026-12-15) ---
+       사진 여러 장을 「한 작업」으로 볼지 「작업별」로 나눌지 고르고, 작업 목록 파일은
+       AI가 공정·작업별로 나눈 뒤 고른 항목을 1건씩 순차 생성한다. */
+    batch: {
+      mode: 'single',        /* single = 한 작업으로 통합, perPhoto = 사진마다 JSA 1건 */
+      origin: '',            /* photo | file — 이 목록이 어디서 왔는지 */
+      items: [],             /* {id, taskName, process, summary, status, checked, doc, meta, reviewed…} */
+      active: -1,            /* 지금 편집기에 열려 있는 건 */
+      running: false,
+      stop: false,
+      files: []              /* 목록 파일에서 뽑은 원문 [{name, chars, text}] */
+    }
   };
   JSA.state = state;
 
@@ -386,8 +398,10 @@
       b.addEventListener('click', function () {
         state.photos.splice(Number(b.getAttribute('data-rm-photo')), 1);
         renderPhotos();
+        renderBatchPhotoMode();
       });
     });
+    renderBatchPhotoMode();
   }
 
   /* ============================================================ 2) AI 분석 */
@@ -423,15 +437,14 @@
       b.classList.toggle('mode-on', on);
       b.setAttribute('aria-checked', on ? 'true' : 'false');
     });
-    var hint = $('modeHint');
-    if (hint) {
-      hint.innerHTML = lv === 'detailed'
-        ? '<b>상세 버전</b> — 작업 Flow 8~12단계, 단계별 4~6항목 이상. 위험 발생 원인과 대책 절차까지 담아 허가서 첨부·교육용으로 씁니다.'
-        : '<b>간단 버전</b> — 작업 Flow 4~6단계, 단계별 핵심 2~3항목. TBM·일반작업처럼 한 장으로 보는 현장용입니다.';
+      var hint = $('modeHint');
+      if (hint) {
+        hint.innerHTML = lv === 'detailed'
+          ? '<b>상세 버전</b> — 작업 Flow 8~12단계, 단계별 4~6항목 이상. 위험 발생 원인과 대책 절차까지 담아 허가서 첨부·교육용으로 씁니다.'
+          : '<b>간단 버전</b> — 작업 Flow 4~6단계, 단계별 핵심 2~3항목. TBM·일반작업처럼 한 장으로 보는 현장용입니다.';
+      }
+      paintBatchAnalyzeLabel();
     }
-    var label = $('btnAnalyzeText');
-    if (label && !state.busy) label.textContent = 'AI 분석 실행 (' + MODES[lv].icon + ' ' + MODES[lv].name + ')';
-  }
 
   function paintResultMode() {
     var lv = state.appliedLevel || state.detailLevel;
@@ -496,6 +509,10 @@
 
   async function analyze() {
     if (state.busy) return;
+    /* 사진 2장 이상 + 「작업별 분리」를 골랐으면 사진마다 JSA를 1건씩 만든다 */
+    if (state.batch.mode === 'perPhoto' && state.photos.length >= 2) {
+      return batchAnalyzePhotos();
+    }
     var level = state.detailLevel;
     var meta = readForm();
     if (!meta.taskName && !state.photos.length) {
@@ -575,6 +592,24 @@
     }
   }
 
+  /* AI 결과 → 화면·PDF·Excel 이 함께 쓰는 문서 객체.
+     다건 일괄 생성(배치)도 같은 함수로 문서를 만들기 때문에 결과 모양이 100% 같다. */
+  function docFromResult(meta, result) {
+    var doc = {
+      meta: meta || {},
+      record: null,
+      edited: false,
+      flow: (result && result.flow && result.flow.length) ? result.flow.slice() : ['', '', ''],
+      phases: PHASES.map(function (p) {
+        var found = result && result.phases && result.phases.filter(function (x) { return x.phase === p; })[0];
+        var rows = (found && found.rows && found.rows.length) ? found.rows.slice() : blankRows(1);
+        rows.forEach(ensureRow);   /* AI 응답의 hazards 배열(복수 위험요소)을 편집 모양으로 */
+        return { phase: p, rows: rows };
+      })
+    };
+    return doc;
+  }
+
   function applyResult(result, info, level) {
     var meta = readForm();
     /* 새 사진·영상 분석 결과는 「새 문서」다 — 이전에 열어 둔 저장 문서의 id·상태·
@@ -583,18 +618,7 @@
     state.reference = null;
     state.saveMode = 'insert';
     state.mediaRefs = [];
-    var doc = {
-      meta: meta,
-      record: null,
-      edited: false,
-      flow: (result && result.flow && result.flow.length) ? result.flow.slice() : ['', '', ''],
-      phases: PHASES.map(function (p, i) {
-        var found = result && result.phases && result.phases.filter(function (x) { return x.phase === p; })[0];
-        var rows = (found && found.rows && found.rows.length) ? found.rows.slice() : blankRows(1);
-        rows.forEach(ensureRow);   /* AI 응답의 hazards 배열(복수 위험요소)을 편집 모양으로 */
-        return { phase: p, rows: rows };
-      })
-    };
+    var doc = docFromResult(meta, result);
     /* AI 가 제안한 개요·보호구·공구는 빈 칸만 채운다(사용자가 쓴 값 우선) */
     if (result) {
       if (result.summary && !$('fSummary').value.trim()) { $('fSummary').value = result.summary; doc.meta.taskSummary = result.summary; }
@@ -626,6 +650,8 @@
     syncOutputButtons();
     /* 승인 바(jsa-p45)가 이전 문서의 상태를 들고 있지 않도록 즉시 다시 그린다 */
     try { window.dispatchEvent(new CustomEvent('jsa:doc-changed')); } catch (e) { /* ignore */ }
+    /* 다건 목록이 열려 있으면 이 결과도 목록의 한 건으로 받아 둔다(다른 건을 덮어쓰지 않게) */
+    batchAdoptCurrent();
     var sec = $('secResult');
     if (sec && typeof sec.scrollIntoView === 'function') sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
@@ -1955,10 +1981,17 @@
      iOS Safari 는 클릭 제스처(User Activation) 안에서 window.print() 를 호출해야
      인쇄 시트를 연다. 양식 렌더 → 동기 리플로우 → window.print() 를 한 호출에서 끝낸다. */
   function printDocFor(doc, withEvidence) {
+    /* 이 문서(doc)의 저장 상태로 승인 띠를 만든다 — PDF 와 같은 내용 */
+    printHtmlFor(formHtml(doc, { withEvidence: withEvidence, stamp: stampOfDoc(doc), noRowspan: true }));
+  }
+
+  /* 인쇄용 HTML 여러 쪽(또는 여러 건)을 한 번에 인쇄한다 — 일괄 인쇄가 쓴다.
+     iOS Safari 는 클릭 제스처(User Activation) 안에서 window.print() 를 호출해야
+     인쇄 시트를 연다. 양식 렌더 → 동기 리플로우 → window.print() 를 한 호출에서 끝낸다. */
+  function printHtmlFor(html) {
     var root = $('printRoot');
     if (!root) return;
-    /* 인쇄본의 승인 띠도 이 문서(doc)의 저장 상태에서 만든다 — PDF 와 같은 내용 */
-    root.innerHTML = formHtml(doc, { withEvidence: withEvidence, stamp: stampOfDoc(doc), noRowspan: true });
+    root.innerHTML = html || '';
     document.body.classList.add('print-jsa');
     void root.offsetHeight;   /* 인쇄용 스타일 적용을 동기로 끝낸다 */
 
@@ -2646,6 +2679,7 @@
       paintReco();
       renderSimilar();
       if (hint) hint.textContent = '';
+      batchAfterSave(saved);
       toast((saved.status === 'reviewed' ? '검토완료로 ' : '임시저장으로 ') +
         '저장했습니다 — ' + saved.meta.docNo + ' Rev ' + saved.meta.rev +
         (saved.origin === 'local' ? ' (이 브라우저)' : ' (서버)'), 'ok');
@@ -2663,6 +2697,7 @@
 
   /* --------------------------------------------------------- 문서 열기·복제 */
   function openRecord(rec) {
+    batchDetach();
     var doc = docFromRec(rec);
     fillForm(doc.meta);
     state.doc = doc;
@@ -2688,6 +2723,7 @@
   }
 
   function loadAsNew(rec) {
+    batchDetach();
     var doc = docFromRec(rec);
     doc.meta.docNo = nextDocNo(state.docs || []);
     doc.meta.rev = '0';
@@ -2709,6 +2745,885 @@
     var sec = $('secResult');
     if (sec && sec.scrollIntoView) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
     toast('참고본을 새 JSA로 불러왔습니다. 현장 조건에 맞게 고친 뒤 저장하세요.', 'ok');
+  }
+
+  /* ============================================ 8-1) 다건 일괄 생성 (2026-12-15)
+     사용자 요구
+       · "한번에 여러개 jsa를 생성가능한가? 사진 여러개, 혹은 파일에 여러가지 작업이나 jsa가 있는경우"
+       · "선택하는 버튼이나 다른 방법을 만들면 될것같은데 파일은 자동으로 공정별로 나누고"
+
+     이 블록이 하는 일
+       ① 사진이 2장 이상이면 「한 작업으로 통합(1건)」/「작업별 분리(사진마다 1건)」을 고르게 한다
+          (1장이면 묻지 않고 기존처럼 1건 — 번거롭게 하지 않는다)
+       ② 작업 목록 파일(Excel·CSV·TXT·PDF·Word·HWPX)은 원문을 읽어 mode:'split' 으로 보내고,
+          AI가 공정·작업별로 나눈 카드(작업명·공정·개요·체크박스)를 먼저 보여 준다.
+          사용자가 고른 항목만 1건씩 순차로 생성한다 → 무료 AI 한도·타임아웃을 피하고 1/N 진행률을 보여 준다.
+       ③ 만들어진 여러 건은 목록에서 오가며 편집·저장하고, 개별 PDF/Excel 과 일괄 인쇄(한 파일 PDF)를 쓴다.
+
+     지키는 것
+       · 생성 요청은 기존 /api/jsa-analyze 를 그대로 쓴다 → 무료 3단 백업·BYOK·월별/분당 한도 구조가 그대로다.
+         (새 엔드포인트를 만들지 않고 같은 엔드포인트에 mode:'split' 만 더했다)
+       · 문서는 applyResult 와 같은 docFromResult() 로 만든다 → 편집·미리보기·PDF·Excel·PR #29(복수
+         위험요소·구분 병합·4번 칸 정렬·다중 페이지) 경로가 단건과 100% 같다.
+       · 429(분당 한도)를 만나면 Retry-After 만큼 기다렸다가 다시 시도하고, 그래도 막히면
+         남은 항목을 「대기」로 남겨 「이어서 생성」으로 이어 갈 수 있게 한다.
+  ========================================================================= */
+  var BATCH_MAX_ITEMS = 12;
+  var BATCH_MAX_FILES = 3;
+
+  function batchSleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  function batchDeep(o) { return o ? JSON.parse(JSON.stringify(o)) : o; }
+  function batchUid() { return 'b' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+  function batchStripExt(name) {
+    return String(name || '').replace(/\.[a-z0-9]{1,5}$/i, '').slice(0, 60);
+  }
+  function batchItems() { return state.batch.items; }
+  function batchActiveItem() { return state.batch.items[state.batch.active] || null; }
+  function batchMade() { return state.batch.items.filter(function (it) { return it && it.doc; }); }
+
+  function batchSetStatus(html, kind) {
+    var el = $('batchStatus');
+    if (!el) return;
+    if (!html) { el.className = 'hidden mt-2.5 rounded-xl border p-3 text-[12px]'; el.innerHTML = ''; return; }
+    var tone = kind === 'err' ? 'bg-rose-50 border-rose-200 text-rose-800'
+      : kind === 'warn' ? 'bg-amber-50 border-amber-200 text-amber-900'
+        : kind === 'ok' ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+          : 'bg-slate-50 border-slate-200 text-slate-700';
+    el.className = 'mt-2.5 rounded-xl border p-3 text-[12px] leading-relaxed ' + tone;
+    el.innerHTML = html;
+  }
+
+  /* ---------------------------------------------------- ① 사진 여러 장 모드 선택 */
+  function setBatchPhotoMode(mode) {
+    state.batch.mode = mode === 'perPhoto' ? 'perPhoto' : 'single';
+    paintBatchPhotoMode();
+    paintBatchAnalyzeLabel();
+  }
+
+  function renderBatchPhotoMode() {
+    var box = $('batchPhotoMode');
+    if (!box) return;
+    var n = state.photos.length;
+    if (n < 2) {
+      box.classList.add('hidden');
+      if (state.batch.mode !== 'single') state.batch.mode = 'single';
+      /* 사진을 1장 이하로 줄이면 버튼 글자도 기존 「AI 분석 실행」으로 돌아간다 */
+      paintBatchPhotoMode();
+      paintBatchAnalyzeLabel();
+      return;
+    }
+    box.classList.remove('hidden');
+    paintBatchPhotoMode();
+  }
+
+  function paintBatchPhotoMode() {
+    var n = state.photos.length;
+    var on = state.batch.mode === 'perPhoto' ? 'perPhoto' : 'single';
+    document.querySelectorAll('#batchPhotoModes [data-batch-mode]').forEach(function (b) {
+      var sel = b.getAttribute('data-batch-mode') === on;
+      b.classList.toggle('mode-on', sel);
+      b.setAttribute('aria-checked', sel ? 'true' : 'false');
+    });
+    var cnt = $('batchPhotoCount');
+    if (cnt) cnt.textContent = n ? n + '장' : '';
+    var hint = $('batchPhotoHint');
+    if (hint) {
+      hint.innerHTML = on === 'perPhoto'
+        ? '올린 사진 <b>' + n + '장</b>을 각각 다른 작업으로 보고 <b>JSA ' + n + '건</b>을 만듭니다. 한 건씩 순차로 만들고(진행률 표시), 다 만들면 아래 「생성된 JSA 목록」에서 골라 편집·출력합니다.'
+        : '사진 <b>' + n + '장</b>을 <b>한 작업</b>의 여러 장면으로 보고 <b>JSA 1건</b>으로 만듭니다(기존 방식). 서로 다른 작업이 섞여 있으면 오른쪽을 고르세요.';
+    }
+  }
+
+  /* 분석 버튼 글자 — 사진별 분리를 골랐으면 몇 건이 만들어질지 그대로 보여 준다 */
+  function paintBatchAnalyzeLabel() {
+    var label = $('btnAnalyzeText');
+    if (!label || state.busy) return;
+    var lv = MODES[state.detailLevel] || MODES.simple;
+    var n = state.photos.length;
+    if (state.batch.mode === 'perPhoto' && n >= 2) {
+      label.textContent = '작업별 JSA ' + n + '건 만들기';
+      return;
+    }
+    label.textContent = 'AI 분석 실행 (' + lv.icon + ' ' + lv.name + ')';
+  }
+
+  /* ------------------------------------------------- ② 작업 목록 파일 올리기 */
+  function renderBatchFiles() {
+    var box = $('batchFileList');
+    if (!box) return;
+    var files = state.batch.files || [];
+    if (!files.length) { box.innerHTML = ''; return; }
+    box.innerHTML = files.map(function (f, i) {
+      return '<div class="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-2.5 py-2">' +
+        '<span class="text-[13px]" aria-hidden="true">📄</span>' +
+        '<span class="min-w-0 flex-1">' +
+          '<span class="block text-[11.5px] font-bold text-slate-700 truncate" title="' + esc(f.name) + '">' + esc(f.name) + '</span>' +
+          '<span class="block text-[10.5px] text-slate-400 mono">' + Number(f.chars || 0).toLocaleString() + '자 읽음</span>' +
+        '</span>' +
+        '<button type="button" data-batch-filedel="' + i + '" class="w-7 h-7 rounded-lg border border-slate-200 text-rose-500 hover:bg-rose-50 text-[13px] shrink-0" aria-label="' + esc(f.name) + ' 삭제">×</button>' +
+      '</div>';
+    }).join('');
+    box.querySelectorAll('[data-batch-filedel]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        state.batch.files.splice(Number(b.getAttribute('data-batch-filedel')), 1);
+        renderBatchFiles();
+      });
+    });
+  }
+
+  async function addBatchFiles(fileList) {
+    var files = Array.prototype.slice.call(fileList || []);
+    if (!files.length) return;
+    if (!window.HSEDocExtract) {
+      toast('문서 읽기 모듈을 불러오지 못했습니다. 페이지를 새로고침해 주세요.', 'err');
+      return;
+    }
+    for (var i = 0; i < files.length; i++) {
+      if (state.batch.files.length >= BATCH_MAX_FILES) {
+        toast('목록 파일은 최대 ' + BATCH_MAX_FILES + '개까지 올릴 수 있습니다.', 'err');
+        break;
+      }
+      var f = files[i];
+      if (isDocImage(f)) { toast('사진은 위 「현장 사진 업로드」에 올려 주세요: ' + f.name, 'warn'); continue; }
+      if (!window.HSEDocExtract.supports(f.name)) {
+        toast(f.name + ' — PDF·Excel·Word·HWPX·TXT·CSV 파일을 올려 주세요.', 'err');
+        continue;
+      }
+      if (f.size > 30 * 1024 * 1024) { toast(f.name + ' — 30MB 이하 파일만 올릴 수 있습니다.', 'err'); continue; }
+      batchSetStatus('<b>' + esc(f.name) + '</b> 에서 작업 목록 글자를 읽는 중입니다…');
+      try {
+        var r = await window.HSEDocExtract.extract(f);
+        var dup = state.batch.files.some(function (x) { return x.name === r.name && x.chars === r.chars; });
+        if (dup) { toast('이미 올린 문서입니다: ' + r.name, 'warn'); continue; }
+        if (!r.chars || r.chars < 20) {
+          batchSetStatus('<b>' + esc(r.name) + '</b> 에서 글자를 거의 찾지 못했습니다(스캔 이미지일 수 있습니다). ' +
+            '아래 「원문 붙여넣기」에 작업 목록을 붙여 넣어 주세요.', 'warn');
+          toast(r.name + ' — 글자를 찾지 못했습니다. 원문을 붙여 넣어 주세요.', 'warn');
+          continue;
+        }
+        state.batch.files.push({ name: r.name || f.name, chars: r.chars, text: r.text || '' });
+        batchSetStatus('');
+        toast(r.name + ' — ' + r.chars.toLocaleString() + '자를 읽었습니다.', 'ok');
+      } catch (e) {
+        var msg = (e && e.message) ? e.message : String(e);
+        batchSetStatus('<b>문서를 읽지 못했습니다.</b> ' + esc(msg) +
+          '<div class="mt-1.5 text-[11px]">한글(.hwp)은 HWPX·PDF로 저장해 올리거나, 아래 「원문 붙여넣기」를 써 주세요.</div>', 'err');
+        toast('문서를 읽지 못했습니다: ' + msg, 'err');
+      }
+    }
+    renderBatchFiles();
+    paintBatchSplitReady();
+  }
+
+  function batchSourceText() {
+    var parts = (state.batch.files || []).map(function (f) {
+      return (state.batch.files.length > 1 ? '### 파일: ' + f.name + '\n' : '') + f.text;
+    });
+    var paste = $('batchPaste') ? trim($('batchPaste').value) : '';
+    if (paste) parts.push(paste);
+    return parts.join('\n\n').trim();
+  }
+
+  function paintBatchSplitReady() {
+    var btn = $('btnBatchSplit');
+    var txt = $('batchSplitHint');
+    var text = batchSourceText();
+    if (btn) btn.disabled = state.batch.running || text.length < 4;
+    if (txt) {
+      txt.textContent = text.length >= 4
+        ? '문서 ' + text.length.toLocaleString() + '자를 AI가 공정·작업별로 나눕니다(사진은 보내지 않습니다).'
+        : '작업 목록이 담긴 파일을 올리거나 원문을 붙여 넣으면 AI가 공정·작업별로 나눠 줍니다.';
+    }
+  }
+
+  /* ------------------------------------ 작업 목록 → 카드(작업명·공정·개요·체크박스) */
+  async function splitBatchTasks() {
+    var text = batchSourceText();
+    if (text.length < 4) {
+      toast('작업 목록이 담긴 파일을 올리거나 원문을 붙여 넣어 주세요.', 'err');
+      return;
+    }
+    var btn = $('btnBatchSplit'), label = $('btnBatchSplitText');
+    if (btn) btn.disabled = true;
+    if (label) label.textContent = '목록 나누는 중…';
+    batchSetStatus('<b>작업 목록을 나누고 있습니다.</b> 문서 ' + text.length.toLocaleString() + '자를 읽어 공정·작업별로 정리합니다. 보통 3~10초 걸립니다.');
+    try {
+      var res = await fetch(CFG.api, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(Object.assign({
+          mode: 'split',
+          sourceText: text,
+          meta: readForm()
+        }, keyPayload()))
+      });
+      var data = null;
+      try { data = await res.json(); } catch (e) { data = null; }
+      if (!data) throw new Error('서버 응답을 해석하지 못했습니다. (HTTP ' + res.status + ')');
+      if (!data.ok) throw new Error(data.message || ('HTTP ' + res.status));
+      var tasks = (data.tasks || []).slice(0, BATCH_MAX_ITEMS);
+      if (!tasks.length) throw new Error(data.message || '문서에서 작업 목록을 찾지 못했습니다.');
+
+      state.batch.origin = 'file';
+      state.batch.items = tasks.map(function (t) {
+        return {
+          id: batchUid(), kind: 'file',
+          taskName: t.taskName || '', process: t.process || '', summary: t.summary || '',
+          permit: t.permit || '', keyPoints: t.keyPoints || [],
+          status: 'ready', checked: true, level: state.detailLevel,
+          doc: null, meta: null, current: null, reviewed: false, error: '', ai: null
+        };
+      });
+      state.batch.active = -1;
+      renderBatchTasks();
+      renderBatchResults();
+      paintBatchSelection();
+      var how = data.splitBy === 'rule' ? 'AI 없이 문서의 번호·표 줄을 기준으로' : 'AI가';
+      batchSetStatus('<b>' + how + ' 작업 ' + state.batch.items.length + '개로 나눴습니다.</b> ' +
+        '작업명·공정·개요를 확인하고 만들 항목을 고른 뒤 「생성」을 누르세요.' +
+        (data.note ? '<div class="mt-1.5 text-[11px] opacity-80">' + esc(data.note) + '</div>' : ''), 'ok');
+      toast('작업 ' + state.batch.items.length + '개로 나눴습니다 — 확인 후 생성하세요.', 'ok');
+
+      /* 작업이 1개뿐이면 묻지 않고 바로 1건으로 만든다(기존 방식과 같게) */
+      if (state.batch.items.length === 1) {
+        batchSetStatus('<b>작업 1개로 인식했습니다.</b> 바로 JSA 초안을 만듭니다…', '');
+        await batchGenerateAll([0]);
+      } else {
+        var wrap = $('batchTaskWrap');
+        if (wrap && wrap.scrollIntoView) {
+          try { wrap.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) { /* ignore */ }
+        }
+      }
+    } catch (e) {
+      var msg = (e && e.message) ? e.message : String(e);
+      batchSetStatus('<b>작업 목록을 나누지 못했습니다.</b> ' + esc(msg) +
+        '<div class="mt-1.5 text-[11px]">잠시 뒤 다시 시도하거나, 아래에서 작업명을 직접 적어 한 건씩 만들 수 있습니다.</div>', 'err');
+      toast('목록 나누기 실패: ' + msg, 'err');
+    } finally {
+      if (btn) btn.disabled = false;
+      if (label) label.textContent = 'AI로 작업 목록 나누기';
+      paintBatchSplitReady();
+    }
+  }
+
+  function batchStatusChip(it) {
+    var map = {
+      ready: ['대기', 'bg-slate-100 text-slate-600'],
+      running: ['만드는 중…', 'bg-amber-100 text-amber-800'],
+      done: ['완료', 'bg-emerald-100 text-emerald-700'],
+      error: ['실패', 'bg-rose-100 text-rose-700']
+    };
+    var m = map[it.status] || map.ready;
+    return '<span class="chip ' + m[1] + ' shrink-0">' + m[0] + '</span>';
+  }
+
+  function renderBatchTasks() {
+    var wrap = $('batchTaskWrap'), list = $('batchTaskList');
+    if (!wrap || !list) return;
+    var items = batchItems();
+    if (!items.length) { wrap.classList.add('hidden'); list.innerHTML = ''; return; }
+    wrap.classList.remove('hidden');
+    list.innerHTML = items.map(function (it, i) {
+      var on = it.status === 'running';
+      return '<div class="rounded-xl border ' + (it.checked ? 'border-amber-300 bg-amber-50/50' : 'border-slate-200 bg-white') + ' p-2" data-batch-card="' + i + '">' +
+        '<div class="flex items-start gap-2">' +
+          '<input type="checkbox" data-batch-check="' + i + '" ' + (it.checked ? 'checked' : '') + (on ? ' disabled' : '') +
+            ' class="mt-1 w-4 h-4 shrink-0 accent-amber-600" aria-label="' + esc(it.taskName || ('작업 ' + (i + 1))) + ' 선택">' +
+          '<div class="min-w-0 flex-1 grid grid-cols-1 sm:grid-cols-[1fr_7.5rem] gap-1.5">' +
+            '<input type="text" data-batch-name="' + i + '" value="' + esc(it.taskName || '') + '" ' + (on ? 'disabled' : '') +
+              ' class="fld text-[12px] font-bold" placeholder="작업명" aria-label="작업 ' + (i + 1) + ' 작업명">' +
+            '<input type="text" data-batch-proc="' + i + '" value="' + esc(it.process || '') + '" ' + (on ? 'disabled' : '') +
+              ' class="fld text-[11.5px]" placeholder="공정" aria-label="작업 ' + (i + 1) + ' 공정">' +
+            '<input type="text" data-batch-sum="' + i + '" value="' + esc(it.summary || '') + '" ' + (on ? 'disabled' : '') +
+              ' class="fld text-[11px] sm:col-span-2" placeholder="개요(선택) — 비워 두면 AI가 문서 내용으로 채웁니다" aria-label="작업 ' + (i + 1) + ' 개요">' +
+          '</div>' +
+          '<div class="flex flex-col items-end gap-1 shrink-0">' +
+            batchStatusChip(it) +
+            (it.doc ? '<button type="button" data-batch-reset="' + i + '" class="text-[10.5px] font-bold text-slate-500 hover:text-rose-600">↻ 다시</button>' : '') +
+          '</div>' +
+        '</div>' +
+        (it.error ? '<p class="mt-1 text-[10.5px] text-rose-700 leading-snug">' + esc(it.error) + '</p>' : '') +
+      '</div>';
+    }).join('');
+
+    list.querySelectorAll('[data-batch-check]').forEach(function (el) {
+      el.addEventListener('change', function () {
+        var it = items[Number(el.getAttribute('data-batch-check'))];
+        if (it) it.checked = el.checked;
+        renderBatchTasks();
+      });
+    });
+    list.querySelectorAll('[data-batch-name]').forEach(function (el) {
+      el.addEventListener('input', function () { var it = items[Number(el.getAttribute('data-batch-name'))]; if (it) it.taskName = el.value; });
+      el.addEventListener('change', function () { paintBatchSelection(); });
+    });
+    list.querySelectorAll('[data-batch-proc]').forEach(function (el) {
+      el.addEventListener('input', function () { var it = items[Number(el.getAttribute('data-batch-proc'))]; if (it) it.process = el.value; });
+    });
+    list.querySelectorAll('[data-batch-sum]').forEach(function (el) {
+      el.addEventListener('input', function () { var it = items[Number(el.getAttribute('data-batch-sum'))]; if (it) it.summary = el.value; });
+    });
+    list.querySelectorAll('[data-batch-reset]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var i = Number(b.getAttribute('data-batch-reset'));
+        var it = items[i];
+        if (!it) return;
+        it.status = 'ready'; it.doc = null; it.meta = null; it.reviewed = false; it.error = ''; it.checked = true;
+        if (state.batch.active === i) {
+          /* 지금 편집기에 열려 있는 건을 지우면 편집기도 비운다 */
+          state.batch.active = -1;
+          state.doc = null;
+          $('secResult').classList.add('hidden');
+          syncOutputButtons();
+        }
+        renderBatchTasks(); renderBatchResults(); paintBatchSelection();
+      });
+    });
+    paintBatchSelection();
+  }
+
+  function paintBatchSelection() {
+    var items = batchItems();
+    var cnt = $('batchTaskCount');
+    if (!items.length) { if (cnt) cnt.textContent = ''; return; }
+    var sel = items.filter(function (it) { return it.checked; }).length;
+    var pending = items.filter(function (it) { return it.checked && !it.doc; }).length;
+    if (cnt) cnt.textContent = items.length + '개 작업 · 선택 ' + sel + '개';
+    var btn = $('btnBatchGenerate'), txt = $('btnBatchGenerateText');
+    if (btn) btn.disabled = state.batch.running || !pending;
+    if (txt) {
+      txt.textContent = state.batch.running ? '만드는 중…'
+        : pending ? '선택 ' + pending + '건 순차 생성'
+          : (sel ? '이미 다 만들었습니다' : '생성할 항목을 고르세요');
+    }
+  }
+
+  /* ---------------------------------------------- ③ 순차(1건씩) JSA 생성 */
+  /* 문서번호 — 저장 전 초안도 서로 다른 번호를 갖게 미리 나눠 준다(인쇄·PDF 파일명·머리말) */
+  function batchDocNos(count) {
+    var y = new Date().getFullYear();
+    var re = new RegExp('^' + CFG.docPrefix + '-' + y + '-(\\d{1,4})$');
+    var max = 0;
+    (state.docs || []).forEach(function (d) {
+      var mm = re.exec(trim(((d && d.meta) || {}).docNo || ''));
+      if (mm) max = Math.max(max, Number(mm[1]));
+    });
+    var out = [];
+    for (var i = 1; i <= count; i++) {
+      var n = String(max + i);
+      while (n.length < 3) n = '0' + n;
+      out.push(CFG.docPrefix + '-' + y + '-' + n);
+    }
+    return out;
+  }
+
+  function batchItemMeta(base, it) {
+    var meta = {};
+    Object.keys(base || {}).forEach(function (k) { meta[k] = base[k]; });
+    meta.taskName = trim(it.taskName || base.taskName || '');
+    if (it.process) meta.process = it.process;
+    if (it.summary) meta.taskSummary = it.summary;
+    if (it.permit) meta.permit = it.permit;
+    return meta;
+  }
+
+  function batchRequest(meta, photos, level) {
+    return fetch(CFG.api, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(Object.assign({
+        detailLevel: level,
+        meta: meta,
+        photos: (photos || []).map(function (p) { return { name: p.name, mimeType: p.mimeType, data: p.data }; })
+      }, keyPayload()))
+    }).then(function (res) {
+      return res.json().catch(function () { return null; }).then(function (data) {
+        return { status: res.status, data: data, retryAfter: Number(res.headers && res.headers.get ? res.headers.get('Retry-After') : 0) || 0 };
+      });
+    }).catch(function (e) {
+      return { status: 0, data: null, error: e };
+    });
+  }
+
+  function paintBatchProgress(done, total, it, kind, waitSec) {
+    var box = $('batchProgress'), bar = $('batchProgressBar'), txt = $('batchProgressText');
+    if (!box) return;
+    if (!total) { box.classList.add('hidden'); return; }
+    box.classList.remove('hidden');
+    var pct = Math.round((done / total) * 100);
+    if (bar) bar.style.width = Math.max(3, pct) + '%';
+    var label;
+    if (kind === 'limit') {
+      label = '무료 AI 요청 한도에 닿아 ' + waitSec + '초 기다리는 중입니다 · ' + done + '/' + total + ' 완료';
+    } else if (kind === 'stopped') {
+      label = '중지했습니다 · ' + done + '/' + total + ' 완료';
+    } else if (kind === 'limit-end') {
+      label = '요청 한도로 멈췄습니다 · ' + done + '/' + total + ' 완료 — 잠시 뒤 「이어서 생성」을 눌러 주세요';
+    } else if (done >= total) {
+      label = total + '/' + total + ' 완료';
+    } else {
+      label = done + '/' + total + ' 완료' + (it ? ' · 지금: ' + (it.taskName || it.photoName || '이 작업') + ' 만드는 중…' : '');
+    }
+    if (txt) txt.textContent = label;
+    box.setAttribute('aria-valuenow', String(done));
+    box.setAttribute('aria-valuemax', String(total));
+  }
+
+  /* 사진 여러 장 → 사진마다 JSA 1건(작업별 분리) */
+  async function batchAnalyzePhotos() {
+    if (state.batch.running) return;
+    var base = readForm();
+    if (!base.taskName) {
+      toast('작업명을 입력해 주세요. 사진별로 나눌 때 각 건의 이름 기준이 됩니다.', 'err');
+      if ($('fTaskName')) $('fTaskName').focus();
+      return;
+    }
+    if (!base.docNo) { $('fDocNo').value = autoDocNo(); base = readForm(); }
+    state.batch.origin = 'photo';
+    state.batch.items = state.photos.map(function (p, i) {
+      var name = trim(base.taskName);
+      return {
+        id: batchUid(), kind: 'photo',
+        taskName: name ? (name + ' (' + (i + 1) + ')') : batchStripExt(p.name),
+        process: base.process || '', summary: '', permit: '',
+        photoName: p.name,
+        photo: { name: p.name, mimeType: p.mimeType, data: p.b64 },
+        status: 'ready', checked: true, level: state.detailLevel,
+        doc: null, meta: null, current: null, reviewed: false, error: '', ai: null
+      };
+    });
+    state.batch.active = -1;
+    renderBatchTasks();
+    await batchGenerateAll(state.batch.items.map(function (_, i) { return i; }));
+  }
+
+  async function batchGenerateAll(indices) {
+    if (state.batch.running) return;
+    var items = batchItems();
+    var queue = (indices || []).filter(function (i) { return !!items[i]; });
+    if (!queue.length) { toast('생성할 작업을 1개 이상 골라 주세요.', 'err'); return; }
+    state.batch.running = true;
+    state.batch.stop = false;
+    var btn = $('btnBatchGenerate'), stopBtn = $('btnBatchStop');
+    if (btn) btn.disabled = true;
+    if (stopBtn) stopBtn.classList.remove('hidden');
+    paintBatchSelection();
+
+    var base = readForm();
+    var level = state.detailLevel;
+    await ensureDocsLoaded();
+    var nos = batchDocNos(queue.length);
+    var done = 0, okCount = 0, failCount = 0, limitEnd = false, stopped = false;
+    batchSetStatus('<b>JSA 초안을 1건씩 만들고 있습니다.</b> 무료 AI 한도·시간 초과를 피하려고 순차로 요청합니다. 화면을 닫지 마세요.');
+
+    for (var k = 0; k < queue.length; k++) {
+      if (state.batch.stop) { stopped = true; break; }
+      var it = items[queue[k]];
+      if (!it) continue;
+      if (it.doc) { done++; paintBatchProgress(done, queue.length, it); continue; }
+
+      var meta = batchItemMeta(base, it);
+      if (!it.meta || !trim(it.meta.docNo || '')) meta.docNo = nos[k] || meta.docNo;
+      else meta.docNo = it.meta.docNo;
+      it.status = 'running'; it.error = '';
+      paintBatchProgress(done, queue.length, it);
+      renderBatchTasks();
+
+      var r = await batchRequest(meta, it.photo ? [it.photo] : [], it.level || level);
+      var tries = 0;
+      while (r.status === 429 && tries < 2 && !state.batch.stop) {
+        var wait = Number((r.data && r.data.retryAfterSec) || r.retryAfter || 20);
+        wait = Math.max(5, Math.min(90, wait));
+        paintBatchProgress(done, queue.length, it, 'limit', wait);
+        await batchSleep(wait * 1000);
+        r = await batchRequest(meta, it.photo ? [it.photo] : [], it.level || level);
+        tries++;
+      }
+      if (r.status === 429) {
+        it.status = 'ready';
+        limitEnd = true;
+        renderBatchTasks();
+        break;
+      }
+
+      if (r.data && r.data.ok && r.data.result) {
+        var result = r.data.result;
+        if (!trim(meta.taskSummary || '') && result.summary) meta.taskSummary = result.summary;
+        if (!trim(meta.ppe || '') && result.ppe && result.ppe.length) meta.ppe = result.ppe.join(', ');
+        if (!trim(meta.tools || '') && result.tools && result.tools.length) meta.tools = result.tools.join(', ');
+        it.doc = docFromResult(meta, result);
+        it.meta = batchDeep(meta);
+        it.level = (r.data.detailLevel === 'detailed' || r.data.detailLevel === 'simple') ? r.data.detailLevel : level;
+        it.status = 'done';
+        it.reviewed = false;
+        it.error = '';
+        it.model = r.data.model || '';
+        it.ai = {
+          model: r.data.model || '', ms: r.data.ms || 0,
+          keyProvider: r.data.usedUserKey ? keyLabel(r.data.provider) : '',
+          observed: result.observed || [], needCheck: result.needCheck || []
+        };
+        /* 작업 카드 제목이 비어 있으면 AI 개요의 첫 문장으로 채워 준다 */
+        if (!trim(it.taskName || '')) it.taskName = trim(meta.taskName || '') || batchStripExt(it.photoName || '');
+        okCount++;
+      } else {
+        it.status = 'error';
+        it.error = (r.data && (r.data.message || (r.data.error === 'user_key_failed' ? '내 AI 키로 요청하지 못했습니다.' : r.data.error))) ||
+          (r.status ? ('HTTP ' + r.status) : '네트워크 오류');
+        failCount++;
+      }
+      done++;
+      paintBatchProgress(done, queue.length, it);
+      renderBatchTasks();
+      renderBatchResults();
+      if (k < queue.length - 1) await batchSleep(600);   /* 서버·무료 한도에 숨 쉴 틈 */
+    }
+
+    state.batch.running = false;
+    if (btn) btn.disabled = false;
+    if (stopBtn) stopBtn.classList.add('hidden');
+    paintBatchSelection();
+    paintBatchProgress(done, queue.length, null, limitEnd ? 'limit-end' : stopped ? 'stopped' : 'done');
+    renderBatchTasks();
+    renderBatchResults();
+
+    if (okCount) {
+      /* 1건이면 목록 탭을 만들지 않으므로 안내 위치도 아래 편집기로 바꾼다 */
+      var where = batchMade().length >= 2
+        ? ' 위 「생성된 JSA 목록」에서 건별로 골라 검토·수정하고'
+        : ' 아래 「AI 분석 결과 — 검토·편집」에서 검토·수정하고';
+      batchSetStatus('<b>JSA ' + okCount + '건을 만들었습니다.</b>' +
+        (failCount ? ' (' + failCount + '건 실패 — 카드의 안내를 보고 「↻ 다시」로 재시도하세요)' : '') +
+        where + ', 개별 PDF/Excel 또는 일괄 인쇄를 쓰세요.', failCount ? 'warn' : 'ok');
+      toast('JSA ' + okCount + '건 완성 — 목록에서 골라 검토하세요.', 'ok');
+      var firstDone = state.batch.items.findIndex(function (x) { return !!(x && x.doc); });
+      if (firstDone >= 0) batchLoadItem(firstDone);
+    } else if (limitEnd) {
+      batchSetStatus('<b>무료 AI 요청 한도(분당)에 닿았습니다.</b> 만든 건은 그대로 남아 있습니다. 1~2분 뒤 「선택 N건 순차 생성」을 다시 누르면 남은 항목부터 이어서 만듭니다.', 'warn');
+      toast('요청 한도로 멈췄습니다 — 잠시 뒤 이어서 생성하세요.', 'warn');
+    } else if (stopped) {
+      batchSetStatus('<b>중지했습니다.</b> 만든 건은 남아 있고, 남은 항목은 「대기」입니다. 「선택 N건 순차 생성」으로 이어 갈 수 있습니다.', '');
+      toast('중지했습니다 — 남은 항목은 대기 상태입니다.', '');
+    } else if (failCount) {
+      batchSetStatus('<b>초안을 만들지 못했습니다.</b> 카드의 안내(한도·키·네트워크)를 확인하고 「↻ 다시」로 재시도해 주세요.', 'err');
+    }
+  }
+
+  function batchStopRun() {
+    if (!state.batch.running) return;
+    state.batch.stop = true;
+    toast('지금 요청이 끝나면 멈춥니다…', 'warn');
+  }
+
+  /* ------------------------------------------ ④ 생성된 JSA 목록(전환·출력) */
+  function renderBatchResults() {
+    var bar = $('batchResultsBar');
+    if (!bar) return;
+    var items = batchItems();
+    var madeIdx = [];
+    items.forEach(function (it, i) { if (it && it.doc) madeIdx.push(i); });
+    if (madeIdx.length < 2) {
+      if (madeIdx.length === 1 && state.batch.origin === 'file') {
+        /* 1건이면 탭 목록 대신 편집기만 쓰면 된다(기존 방식과 같게) */
+      }
+      bar.classList.add('hidden');
+      var emptyBox = $('batchTabs');
+      if (emptyBox) emptyBox.innerHTML = '';
+      return;
+    }
+    bar.classList.remove('hidden');
+    var cnt = $('batchResultsCount');
+    if (cnt) cnt.textContent = madeIdx.length + '건';
+    var tabs = $('batchTabs');
+    if (tabs) {
+      tabs.innerHTML = madeIdx.map(function (i, n) {
+        var it = items[i];
+        var on = state.batch.active === i;
+        return '<div class="shrink-0 rounded-xl border ' + (on ? 'border-amber-400 bg-amber-50' : 'border-slate-200 bg-white') + ' p-1">' +
+          '<button type="button" role="tab" data-batch-tab="' + i + '" aria-selected="' + (on ? 'true' : 'false') + '" ' +
+            'class="text-left px-1.5 py-1 max-w-[11rem] sm:max-w-[13rem]">' +
+            '<span class="block text-[10px] font-bold ' + (on ? 'text-amber-700' : 'text-slate-400') + ' mono">' + (n + 1) + '</span>' +
+            '<span class="block text-[11.5px] font-bold text-navy-900 truncate" title="' + esc(it.taskName || '') + '">' + esc(it.taskName || ('JSA ' + (n + 1))) + '</span>' +
+            '<span class="block text-[10px] ' + (it.reviewed ? 'text-emerald-700' : 'text-amber-700') + '">' + (it.reviewed ? '✔ 검토 완료' : '· 검토 필요') + '</span>' +
+          '</button>' +
+          '<div class="flex flex-wrap gap-1 mt-0.5">' +
+            '<button type="button" data-batch-review="' + i + '" class="px-1.5 py-0.5 rounded-md border border-slate-300 text-[10px] font-bold text-slate-600 hover:bg-slate-50">' + (it.reviewed ? '검토 해제' : '검토 완료') + '</button>' +
+            '<button type="button" data-batch-pdf="' + i + '" class="px-1.5 py-0.5 rounded-md bg-navy-900 text-white text-[10px] font-bold">PDF</button>' +
+            '<button type="button" data-batch-xlsx="' + i + '" class="px-1.5 py-0.5 rounded-md border border-emerald-600 text-emerald-700 text-[10px] font-bold">XLS</button>' +
+          '</div>' +
+        '</div>';
+      }).join('');
+
+      tabs.querySelectorAll('[data-batch-tab]').forEach(function (b) {
+        b.addEventListener('click', function () { batchLoadItem(Number(b.getAttribute('data-batch-tab'))); });
+      });
+      tabs.querySelectorAll('[data-batch-review]').forEach(function (b) {
+        b.addEventListener('click', function () { batchToggleReview(Number(b.getAttribute('data-batch-review'))); });
+      });
+      tabs.querySelectorAll('[data-batch-pdf]').forEach(function (b) {
+        b.addEventListener('click', function () { batchExportPdf(Number(b.getAttribute('data-batch-pdf'))); });
+      });
+      tabs.querySelectorAll('[data-batch-xlsx]').forEach(function (b) {
+        b.addEventListener('click', function () { batchExportXlsx(Number(b.getAttribute('data-batch-xlsx'))); });
+      });
+    }
+    var hint = $('batchResultsHint');
+    if (hint) {
+      var reviewed = madeIdx.filter(function (i) { return items[i].reviewed; }).length;
+      hint.textContent = '목록에서 건을 눌러 전환하며 편집·저장할 수 있습니다. 일괄 인쇄는 「검토 완료」한 건만 인쇄합니다(현재 ' + reviewed + '/' + madeIdx.length + '건).';
+    }
+    var printBtn = $('btnBatchPrintAll');
+    if (printBtn) printBtn.disabled = state.batch.running;
+  }
+
+  /* 지금 편집기 내용을 그 건에 되돌려 저장한다(건을 바꾸기 전에 반드시) */
+  function batchCaptureActive() {
+    var it = batchActiveItem();
+    if (!it || !state.doc) return;
+    it.doc = batchDeep(state.doc);
+    it.meta = readForm();
+    it.level = state.appliedLevel || state.detailLevel;
+    it.current = state.current || null;
+    it.edited = !!state.edited;
+    it.reviewed = !!($('chkReviewed') && $('chkReviewed').checked);
+    if (!trim(it.taskName || '')) it.taskName = trim(it.meta.taskName || '');
+    if (!trim(it.process || '')) it.process = trim(it.meta.process || '');
+  }
+
+  function batchLoadItem(i, opts) {
+    var items = batchItems();
+    var it = items[i];
+    if (!it || !it.doc) return false;
+    if (state.batch.active >= 0 && state.batch.active !== i) batchCaptureActive();
+    state.batch.active = i;
+    it.checked = true;
+    fillForm(it.meta || {});
+    state.doc = batchDeep(it.doc);
+    state.doc.meta = readForm();
+    state.appliedLevel = it.level || state.detailLevel;
+    state.detailLevel = it.level || state.detailLevel;
+    state.current = it.current || null;
+    state.edited = !!it.edited;
+    state.reference = null;
+    state.upgrade = null;
+    state.mediaRefs = [];
+    state.ai = it.ai || { model: '', ms: 0, observed: [], needCheck: [] };
+    $('secResult').classList.remove('hidden');
+    $('chkReviewed').checked = !!it.reviewed;
+    if ($('chkReviewed2')) $('chkReviewed2').checked = !!it.reviewed;
+    renderPhotoRefs([]);
+    renderNotes(); renderFlow(); renderPhases(); renderPreview();
+    paintMode(); paintSaveState(); paintRefBanner(); paintUpgradeBanner(); syncOutputButtons();
+    renderBatchResults(); renderBatchTasks();
+    try { window.dispatchEvent(new CustomEvent('jsa:doc-changed')); } catch (e) { /* ignore */ }
+    if (!opts || opts.scroll !== false) {
+      var sec = $('secResult');
+      if (sec && sec.scrollIntoView) { try { sec.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) { /* ignore */ } }
+    }
+    return true;
+  }
+
+  /* 편집기를 다건 목록에서 떼어 낸다(저장 문서 열기·새 분석 결과) — 목록의 건을 덮어쓰지 않게 */
+  function batchDetach() {
+    if (!state.batch.items.length) return;
+    if (state.batch.active >= 0) batchCaptureActive();
+    state.batch.active = -1;
+    renderBatchResults();
+  }
+
+  /* 새 AI 결과(단건 분석·업그레이드)를 다건 목록의 한 건으로 받아 둔다 */
+  function batchAdoptCurrent() {
+    if (!state.batch.items.length || !state.doc) return;
+    if (state.batch.active >= 0) batchCaptureActive();
+    var meta = readForm();
+    state.batch.items.push({
+      id: batchUid(), kind: 'single',
+      taskName: trim(meta.taskName || '') || 'JSA ' + (state.batch.items.length + 1),
+      process: trim(meta.process || ''), summary: '',
+      status: 'done', checked: true, level: state.appliedLevel || state.detailLevel,
+      doc: batchDeep(state.doc), meta: batchDeep(meta), current: null, reviewed: false, error: '',
+      ai: state.ai || null
+    });
+    state.batch.active = state.batch.items.length - 1;
+    renderBatchResults(); renderBatchTasks();
+  }
+
+  function batchAfterSave(saved) {
+    var it = batchActiveItem();
+    if (!it) return;
+    batchCaptureActive();
+    it.current = saved;
+    it.meta = batchDeep(readForm());
+    it.reviewed = saved.status === 'reviewed' || saved.status === 'approved';
+    if (it.meta && it.meta.taskName) it.taskName = it.meta.taskName;
+    renderBatchResults(); renderBatchTasks();
+  }
+
+  function batchItemDoc(it) {
+    var doc = it.doc ? batchDeep(it.doc) : blankDoc();
+    doc.meta = it.meta ? batchDeep(it.meta) : doc.meta;
+    doc.record = recStamp(it.current || null);
+    doc.edited = !!(it.edited && it.current && it.current.id);
+    return doc;
+  }
+
+  function batchToggleReview(i) {
+    var it = batchItems()[i];
+    if (!it) return;
+    it.reviewed = !it.reviewed;
+    if (state.batch.active === i) {
+      $('chkReviewed').checked = it.reviewed;
+      if ($('chkReviewed2')) $('chkReviewed2').checked = it.reviewed;
+      syncOutputButtons();
+    }
+    renderBatchResults();
+    toast(it.reviewed ? '「검토 완료」로 표시했습니다 — 일괄 인쇄에 포함됩니다.' : '검토 완료를 해제했습니다.', it.reviewed ? 'ok' : '');
+  }
+
+  function batchExportPdf(i) {
+    var it = batchItems()[i];
+    if (!it || !it.doc) { toast('먼저 이 건을 만들어 주세요.', 'err'); return; }
+    if (state.batch.active === i) batchCaptureActive();
+    exportPdf(batchItemDoc(it), { listRec: it.current || null });
+  }
+
+  function batchExportXlsx(i) {
+    var it = batchItems()[i];
+    if (!it || !it.doc) { toast('먼저 이 건을 만들어 주세요.', 'err'); return; }
+    if (state.batch.active === i) batchCaptureActive();
+    return makeXlsx(batchItemDoc(it), false, {});
+  }
+
+  /* 일괄 인쇄 — 검토 완료한 건을 한 번에 인쇄한다. 브라우저 인쇄에서 「PDF로 저장」하면 한 파일이 된다. */
+  function batchPrintAll() {
+    if (state.batch.running) { toast('아직 만드는 중입니다. 끝난 뒤 인쇄해 주세요.', 'warn'); return; }
+    if (state.batch.active >= 0) batchCaptureActive();
+    var items = batchItems().filter(function (it) { return !!(it && it.doc); });
+    if (!items.length) { toast('인쇄할 JSA가 없습니다.', 'err'); return; }
+    var ready = items.filter(function (it) { return it.reviewed; });
+    if (!ready.length) {
+      toast('먼저 「검토 완료」를 체크한 건이 있어야 인쇄할 수 있습니다. 목록의 「검토 완료」버튼으로 표시하세요.', 'err');
+      var box = $('batchResultsBar');
+      if (box && box.scrollIntoView) { try { box.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) { /* ignore */ } }
+      return;
+    }
+    var html = ready.map(function (it) {
+      var doc = batchItemDoc(it);
+      return '<div class="jsa-doc-batch">' +
+        formHtml(doc, { withEvidence: state.showEvidence, stamp: stampOfDoc(doc), noRowspan: true }) +
+        '</div>';
+    }).join('');
+    printHtmlFor(html);
+    var skipped = items.length - ready.length;
+    toast(ready.length + '건을 인쇄합니다' + (skipped ? ' (검토 전 ' + skipped + '건은 제외)' : '') +
+      '. 인쇄 창에서 「PDF로 저장」을 고르면 한 파일이 됩니다.', 'ok');
+  }
+
+  function batchReviewAll() {
+    var items = batchItems().filter(function (it) { return !!(it && it.doc); });
+    if (!items.length) { toast('만든 JSA가 없습니다.', 'err'); return; }
+    var go = window.confirm('만든 ' + items.length + '건을 모두 「검토 완료」로 표시할까요?\n' +
+      '검토 완료는 현장 확인을 마친 문서라는 표시입니다(양식·PDF에 승인 띠로 찍힙니다).');
+    if (!go) return;
+    items.forEach(function (it) { it.reviewed = true; });
+    if (state.batch.active >= 0) {
+      $('chkReviewed').checked = true;
+      if ($('chkReviewed2')) $('chkReviewed2').checked = true;
+      syncOutputButtons();
+    }
+    renderBatchResults();
+    toast(items.length + '건을 검토 완료로 표시했습니다.', 'ok');
+  }
+
+  function batchClear() {
+    if (state.batch.running) { toast('만드는 중에는 비울 수 없습니다. 「중지」를 먼저 누르세요.', 'warn'); return; }
+    if (state.batch.items.length && !window.confirm('생성된 JSA 목록을 비울까요?\n저장하지 않은 초안은 사라집니다(저장한 문서는 「과거 JSA 조회」에 남습니다).')) return;
+    state.batch.items = [];
+    state.batch.files = [];
+    state.batch.active = -1;
+    state.batch.origin = '';
+    if ($('batchPaste')) $('batchPaste').value = '';
+    renderBatchFiles(); renderBatchTasks(); renderBatchResults();
+    paintBatchProgress(0, 0);
+    paintBatchSplitReady();
+    batchSetStatus('');
+    toast('다건 목록을 비웠습니다.', 'ok');
+  }
+
+  /* ---------------------------------------------------- 다건 UI 이벤트 연결 */
+  function initBatch() {
+    /* 여러 건 일괄 생성은 접었다 펼 수 있다 — PC 는 펼쳐 두고, 모바일은 접어 스크롤을 줄인다 */
+    var det = $('batchDetails');
+    if (det) {
+      if (window.innerWidth >= 1024) det.open = true;
+      var paintHint = function () {
+        var h = $('batchDetailsHint');
+        if (h) h.textContent = det.open ? '접기 ▴' : '펼치기 ▾';
+      };
+      paintHint();
+      det.addEventListener('toggle', paintHint);
+    }
+
+    var modes = $('batchPhotoModes');
+    if (modes) {
+      modes.querySelectorAll('[data-batch-mode]').forEach(function (b) {
+        b.addEventListener('click', function () { setBatchPhotoMode(b.getAttribute('data-batch-mode')); });
+      });
+    }
+
+    var dz = $('batchDropZone'), fi = $('batchFileInput');
+    if (dz && fi) {
+      dz.addEventListener('click', function () { fi.click(); });
+      dz.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fi.click(); } });
+      dz.setAttribute('tabindex', '0');
+      dz.setAttribute('role', 'button');
+      fi.addEventListener('change', function () { addBatchFiles(fi.files); fi.value = ''; });
+      ['dragenter', 'dragover'].forEach(function (ev) {
+        dz.addEventListener(ev, function (e) { e.preventDefault(); dz.classList.add('border-amber-500', 'bg-amber-50'); });
+      });
+      ['dragleave', 'drop'].forEach(function (ev) {
+        dz.addEventListener(ev, function (e) { e.preventDefault(); dz.classList.remove('border-amber-500', 'bg-amber-50'); });
+      });
+      dz.addEventListener('drop', function (e) {
+        if (e.dataTransfer && e.dataTransfer.files) addBatchFiles(e.dataTransfer.files);
+      });
+    }
+
+    var split = $('btnBatchSplit');
+    if (split) split.addEventListener('click', splitBatchTasks);
+    var paste = $('batchPaste');
+    if (paste) paste.addEventListener('input', paintBatchSplitReady);
+    var gen = $('btnBatchGenerate');
+    if (gen) {
+      gen.addEventListener('click', function () {
+        var sel = [];
+        batchItems().forEach(function (it, i) { if (it.checked && !it.doc) sel.push(i); });
+        if (!sel.length) { toast('생성할 작업을 1개 이상 고른 뒤 눌러 주세요.', 'err'); return; }
+        batchGenerateAll(sel);
+      });
+    }
+    var stop = $('btnBatchStop');
+    if (stop) stop.addEventListener('click', batchStopRun);
+    var selAll = $('btnBatchSelectAll');
+    if (selAll) selAll.addEventListener('click', function () {
+      batchItems().forEach(function (it) { it.checked = true; });
+      renderBatchTasks();
+    });
+    var selNone = $('btnBatchSelectNone');
+    if (selNone) selNone.addEventListener('click', function () {
+      batchItems().forEach(function (it) { it.checked = false; });
+      renderBatchTasks();
+    });
+    var printAll = $('btnBatchPrintAll');
+    if (printAll) printAll.addEventListener('click', batchPrintAll);
+    var reviewAll = $('btnBatchReviewAll');
+    if (reviewAll) reviewAll.addEventListener('click', batchReviewAll);
+    var clear = $('btnBatchClear');
+    if (clear) clear.addEventListener('click', batchClear);
+
+    renderBatchPhotoMode();
+    paintBatchSplitReady();
+    paintBatchSelection();
   }
 
   /* ============================================ 8) 유사도 (키워드 기반)
@@ -3908,6 +4823,7 @@
     paintMode();
     initPhase2();
     initUpgrade();
+    initBatch();
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
