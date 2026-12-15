@@ -112,7 +112,21 @@ async function open(mobile) {
   return { ctx, page };
 }
 
+/* 화면을 가리는 고정 요소(헤더·축 바·플로팅 버튼·토스트)는 캡처에서 숨긴다 — 실제 화면 동작은 그대로 */
+async function hideOverlays(page) {
+  await page.evaluate(() => {
+    document.querySelectorAll('body *').forEach((el) => {
+      if (el.id === 'printRoot') return;
+      const cs = getComputedStyle(el);
+      if (cs.position === 'fixed' || cs.position === 'sticky') el.style.visibility = 'hidden';
+    });
+    const t = document.getElementById('toast');
+    if (t) t.style.display = 'none';
+  });
+}
+
 async function shot(page, name, selector) {
+  await hideOverlays(page);
   if (selector) {
     await page.locator(selector).scrollIntoViewIfNeeded();
     await page.waitForTimeout(250);
@@ -143,6 +157,7 @@ async function shot(page, name, selector) {
 {
   const { ctx, page } = await open(false);
   await page.fill('#fTaskName', '원료 이송 계통 정비');
+  await page.evaluate(() => { document.getElementById('batchDetails').open = true; });
   await page.setInputFiles('#batchFileInput', path.join(FIXTURES, 'jsa-batch-list.csv'));
   await page.waitForFunction(() => document.querySelectorAll('#batchFileList [data-batch-filedel]').length === 1);
   await page.click('#btnBatchSplit');
@@ -169,6 +184,13 @@ async function shot(page, name, selector) {
   await page.waitForFunction(() => /2\/2 완료/.test((document.getElementById('batchProgressText') || {}).textContent || ''));
   await page.waitForSelector('#batchResultsBar:not(.hidden)');
   await shot(page, 'mobile-02-results-tabs.png', '#batchResultsBar');
+  /* 모바일 기본 모습 — 「여러 건 일괄 생성」은 접혀 있어 스크롤을 늘리지 않는다 */
+  await page.evaluate(() => {
+    const el = document.getElementById('secBatch');
+    window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 140);
+  });
+  await page.waitForTimeout(300);
+  await shot(page, 'mobile-03-batch-collapsed.png');
   await ctx.close();
 }
 

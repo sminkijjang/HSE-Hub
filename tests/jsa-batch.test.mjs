@@ -268,6 +268,7 @@ try {
   /* ============================================ ② PC — 작업 목록 파일(CSV) */
   {
     const { ctx, page } = await newPage(browser, base, false);
+    ok('PC: 일괄 생성 구역이 펼쳐진 채 시작', await page.evaluate(() => document.getElementById('batchDetails').open === true));
     await page.fill('#fTaskName', '원료 이송 계통 정비');
     await page.setInputFiles('#batchFileInput', CSV);
     await page.waitForFunction(() => document.querySelectorAll('#batchFileList [data-batch-filedel]').length === 1);
@@ -370,6 +371,7 @@ try {
   {
     const { ctx, page } = await newPage(browser, base, false);
     await page.evaluate(() => { window.__jsaCalls.length = 0; });
+    if (!(await page.evaluate(() => document.getElementById('batchDetails').open))) await page.click('#batchDetails > summary');
     await page.fill('#batchPaste', '1. 컨베이어 롤러 청소\n작업 전 LOTO 후 분진을 청소한다.');
     await page.evaluate(() => { window.JSA.state.batch.items = []; });
 
@@ -440,12 +442,25 @@ try {
     ok('모바일: 진행률 2/2 완료', /2\/2 완료/.test(mob2.prog), mob2.prog);
     ok('모바일: 결과 목록 가로 넘침 0px(탭은 안에서 스크롤)', mob2.overflow === 0, String(mob2.overflow));
 
+    const collapsed = await page.evaluate(() => ({
+      open: document.getElementById('batchDetails').open,
+      hint: document.getElementById('batchDetailsHint').textContent,
+      bodyH: document.getElementById('batchDropZone').getBoundingClientRect().height
+    }));
+    ok('모바일: 일괄 생성 구역은 접힌 채 시작(스크롤 절약)', collapsed.open === false && /펼치기/.test(collapsed.hint) && collapsed.bodyH === 0, JSON.stringify(collapsed));
+    await page.click('#batchDetails > summary');
+    await page.waitForFunction(() => document.getElementById('batchDetails').open === true && /접기/.test(document.getElementById('batchDetailsHint').textContent));
     const secBatch = await page.evaluate(() => {
       const el = document.getElementById('secBatch');
       const r = el.getBoundingClientRect();
-      return { visible: r.width > 0, overflow: Math.max(0, el.scrollWidth - el.clientWidth) };
+      return {
+        visible: r.width > 0,
+        overflow: Math.max(0, el.scrollWidth - el.clientWidth),
+        hint: document.getElementById('batchDetailsHint').textContent
+      };
     });
-    ok('모바일: 일괄 생성 구역도 가로 넘침 0px', secBatch.visible && secBatch.overflow === 0, JSON.stringify(secBatch));
+    ok('모바일: 펼치면 안내가 「접기」로 바뀜', /접기/.test(secBatch.hint), secBatch.hint);
+    ok('모바일: 펼친 일괄 생성 구역도 가로 넘침 0px', secBatch.visible && secBatch.overflow === 0, JSON.stringify(secBatch));
     await ctx.close();
   }
 
