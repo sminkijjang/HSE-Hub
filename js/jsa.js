@@ -194,9 +194,6 @@
     if (trim(r.task)) return true;
     return rowHazards(r).some(function (h) { return trim(h.hazard) || trim(h.measure); });
   }
-  /* 행이 표에서 차지하는 줄 수(위험요소 쌍 수) */
-  function rowSpanOf(r) { return Math.max(1, rowHazards(r).length); }
-
   function blankRows(n) {
     var out = [];
     for (var i = 0; i < (n || 1); i++) out.push({ task: '', hazard: '', measure: '', evidence: '', hazards: [{ hazard: '', measure: '' }] });
