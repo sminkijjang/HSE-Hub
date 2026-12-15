@@ -1,7 +1,7 @@
 # 🚧 khsehub.com 전체 「오픈 준비 중」 가림 + 사이트 의도·배경 안내
 
 > **Draft** — 검토용입니다. `main` 병합·Production 배포는 하지 않습니다(민기님 최종 승인 뒤).
-> `*.vercel.app`(Preview 포함)·로컬에서는 지금과 **100% 똑같이** 열립니다(실측 158/158).
+> `*.vercel.app`(Preview 포함)·로컬에서는 지금과 **100% 똑같이** 열립니다(Playwright 실측 **174/174 PASS**).
 
 ## 왜
 
@@ -45,7 +45,7 @@
   - 제목·`robots` 메타(`noindex,follow`)를 「오픈 준비 중」으로 교체
 - `SITE_LOCK = false` 로 바꾸면 **1차 동작(교육·위험성평가만 준비 중)** 으로 되돌아갑니다(코드 유지).
 
-## 검증 — `tests/site_lock_check.py` (Playwright 실측) **158/158 PASS**
+## 검증 — `tests/site_lock_check.py` (Playwright 실측) **174/174 PASS**
 
 | 항목 | 결과 |
 |---|---|
@@ -56,8 +56,13 @@
 | 공식 도메인: 콘솔 오류 0건 · 4xx(Vercel 함수 제외) 0건 | PASS |
 | 가로 넘침 0px — 1440×900 · 1024×768 · 768×1024 · 390×844 | PASS |
 | 문구: 칩·헤드라인·의도·카드 4장·하단 문구 / 이모지 0 / 실명·회사명 0 / 로그인 유도 0 | PASS |
-| 로컬(=`*.vercel.app` 동일 조건) 포털 홈·AI JSA·교육·위험성평가·`#board`·`#workspace` 정상 | PASS |
+| 로컬 포털 홈·AI JSA·교육·위험성평가·`#board`·`#workspace` 정상 | PASS |
+| **`hse-hub-mu.vercel.app`·Preview(`*.vercel.app`) 실제 호스트명**으로 포털 홈·교육 정상 | PASS |
 | 로컬 콘솔 오류 0 · 가로 넘침 0 (1440·390) | PASS |
+
+- Vercel Preview 주소는 프로젝트 SSO 보호가 걸려 외부에서 바로 열리지 않습니다. 그래서 `*.vercel.app` 검증은
+  **브랜치의 파일을 그대로 응답하면서 주소만 실제 `*.vercel.app` 호스트로 두는 방식**(Playwright route)으로 했습니다.
+  Vercel 빌드 자체는 이 커밋에서 `Vercel` 체크 **SUCCESS** 입니다.
 
 ### 스크린샷 (`deliverables/pr-site-lock/shots/`)
 

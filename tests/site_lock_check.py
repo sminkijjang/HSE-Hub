@@ -8,6 +8,8 @@
 
   검사 항목
     A) 127.0.0.1 : 포털 4화면·#board·#workspace 가 지금과 똑같이 열리고, 가림 화면이 없다
+    A-2) hse-hub-mu.vercel.app·Preview(*.vercel.app) : 같은 파일을 실제 hostname 으로 열어
+         가림 화면이 뜨지 않고 포털이 그대로 동작하는지 확인(Preview 는 SSO 보호라 로컬 응답으로 대신)
     B) khsehub.com · www.khsehub.com : 모든 주소에서 「오픈 준비 중」 화면 하나만 보이고
        포털 헤더·로그인·게시판·AI·작업실·교육은 화면에 닿지 않는다(보이는 포털 요소 0개,
        터치/클릭 히트테스트도 전부 가림 화면), 개인정보성 POST 0건, 가로 넘침 0px, 콘솔 오류 0건
@@ -200,6 +202,45 @@ with sync_playwright() as p:
     st = pg.evaluate(PROBE_LOCAL)
     check('로컬 ?host=khsehub.com: 가림 화면 없음(정상 노출)', not st['hasLock'] and st['mainWrap'])
     pg.close()
+
+    # ---------------- A-2) *.vercel.app 호스트 — 같은 파일을 실제 hostname 으로 열어 본다 ----------------
+    #   Preview 는 Vercel SSO 보호가 걸려 있어 외부에서 열리지 않으므로,
+    #   브랜치의 파일을 그대로 응답하면서 주소만 실제 vercel.app 호스트로 두고 확인한다.
+    def install_local_fulfill(pg, base):
+        import mimetypes
+
+        def handler(route):
+            u = route.request.url
+            p = u[len(base):]
+            for cut in ('#', '?'):
+                p = p.split(cut)[0]
+            if p in ('', '/'):
+                p = '/index.html'
+            f = os.path.join(ROOT, p.lstrip('/'))
+            if not os.path.isfile(f):
+                route.fulfill(status=404, body=b'not found')
+                return
+            ctype = mimetypes.guess_type(f)[0] or 'application/octet-stream'
+            if ctype.startswith('text/') or ctype in ('application/javascript', 'application/json'):
+                ctype += '; charset=utf-8'
+            route.fulfill(status=200, body=open(f, 'rb').read(), headers={'content-type': ctype})
+
+        pg.route(base + '/**', handler)
+
+    for vbase, label in [('https://hse-hub-mu.vercel.app', 'hse-hub-mu.vercel.app'),
+                         ('https://hse-hub-git-feat-site-coming-soon-lock-hse-hub1.vercel.app',
+                          'Preview(*.vercel.app)')]:
+        for path, sel, plabel in [('/', '#mainWrap', '포털 홈'), ('/edu.html', '#viewCatalog', '교육')]:
+            pg, errs, bad, posts = new_page(b_local, 1440, 900)
+            install_local_fulfill(pg, vbase)
+            pg.goto(vbase + path, wait_until='domcontentloaded', timeout=60000)
+            pg.wait_for_timeout(2200)
+            st = pg.evaluate(PROBE_LOCAL)
+            check('%s %s: 가림 화면 없음(지금과 동일)' % (label, plabel), not st['hasLock'] and st['siteLocked'] is False)
+            check('%s %s: 포털 본문·%s 노출' % (label, plabel, sel), st['mainWrap'] and pg.locator(sel).count() > 0)
+            check('%s %s: 콘솔 오류 0' % (label, plabel), not errs and not hard_4xx(bad), errs[:2] + hard_4xx(bad)[:2])
+            check('%s %s: 가로 넘침 0px' % (label, plabel), st['scrollW'] <= st['clientW'] + 1, st['scrollW'])
+            pg.close()
     b_local.close()
 
     # ---------------- B) 공식 도메인 — 「오픈 준비 중」 하나만 ----------------
