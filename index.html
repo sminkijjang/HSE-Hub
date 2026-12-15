@@ -195,7 +195,7 @@
      Vercel·로컬에서는 즉시 return 하므로 이 파일이 있어도 화면은 지금과 같다. -->
 <script src="js/coming-soon.js?v=20261216-cs2"></script>
 <!-- 커뮤니티 게시판 전용 디자인(틸 한 색) — 다른 패널·하위 페이지에는 적용되지 않는다. -->
-<link rel="stylesheet" href="css/board-muse.css?v=20261216-b1">
+<link rel="stylesheet" href="css/board-muse.css?v=20261216-b2">
 </head>
 
 <body class="mx-body bg-slate-50 text-slate-800 font-sans antialiased selection:bg-amber-500 selection:text-white">
@@ -1135,6 +1135,7 @@
 
       <label for="wContent" class="bd-label">내용</label>
       <textarea id="wContent" rows="6" placeholder="상황·질문·사례를 구체적으로 적어 주시면 답변이 빨라집니다." class="bd-input"></textarea>
+      <p id="wSpamNote" class="bd-hintbox hidden" role="alert"></p>
 
       <div class="bd-field">
         <div class="bd-field-head">
@@ -1146,8 +1147,10 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><circle cx="8.5" cy="10" r="1.6"/><path d="M20 16l-4.5-4.5L9 18"/></svg>
           사진 선택
         </button>
+        <p id="wBlurNote" class="bd-help">올리기 전에 사람 얼굴을 자동으로 가립니다 · 회사 마크·명찰은 「가림 편집」으로 덧가리세요</p>
         <p id="wImageHint" class="bd-hintbox hidden"></p>
         <div id="wImagePreview" class="bd-imgprev"></div>
+        <div id="wAttachBar"></div>
       </div>
 
       <div id="wPassRow" class="bd-field hidden">
@@ -3968,7 +3971,9 @@ if (document.readyState !== 'loading') HU.boot();
         onerror="window.HSELibs&&HSELibs.load('supabase')"></script>
 <script src="js/auth.js?v=20261215-u5"></script>
 <script src="laws.js?v=20261211-5"></script>
-<script src="board.js?v=20261216-b2"></script>
+<script src="js/face-model.js?v=20261215-face1"></script>
+<script src="js/jsa-redact.js?v=20261215-face1"></script>
+<script src="board.js?v=20261216-b3"></script>
 <script src="chem.js?v=20261213-s7"></script>
 <script src="admin.js?v=20261214-s9"></script>
 <script src="js/byok.js?v=20261214-byok-i"></script>

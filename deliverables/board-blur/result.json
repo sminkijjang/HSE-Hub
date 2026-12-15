@@ -1,0 +1,236 @@
+{
+  "checks": [
+    {
+      "name": "PC: 회원 로그인 후 사진 선택 활성",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "PC: 사진 가림 안내 문구 표시",
+      "ok": true,
+      "detail": "올리기 전에 사람 얼굴을 자동으로 가립니다 · 회사 마크·명찰은 「가림 편집」으로 덧가리세요"
+    },
+    {
+      "name": "PC: 사진을 고르면 자동 얼굴 가림 카드가 뜬다",
+      "ok": true,
+      "detail": "자동 가림 2곳"
+    },
+    {
+      "name": "PC: 카드에 「가림 편집」 버튼",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "PC: 「가린 사진 N장 첨부」 확인 줄",
+      "ok": true,
+      "detail": "가림 확인 필요한 곳은 「가림 편집」으로 덧가리세요\n        가린 사진 1장 첨부"
+    },
+    {
+      "name": "PC: 자동 가림 단계에서 아직 업로드 0건",
+      "ok": true,
+      "detail": 0
+    },
+    {
+      "name": "PC: 두 사람 얼굴 모두 가려짐(픽셀 변화 + 모자이크 블록)",
+      "ok": true,
+      "detail": "{\"w\": 900, \"h\": 600, \"boxes\": [{\"changed\": 0.247, \"maxRun\": 55}, {\"changed\": 0.205, \"maxRun\": 56}], \"overall\": 0.064, \"control\": 0}"
+    },
+    {
+      "name": "PC: 배경은 그대로 — 과잉 가림 아님",
+      "ok": true,
+      "detail": 0
+    },
+    {
+      "name": "PC: 모자이크 블록 흔적(같은 색 6px 이상 이어짐)",
+      "ok": true,
+      "detail": "[55, 56]"
+    },
+    {
+      "name": "PC: 「가린 사진 첨부」로 Storage 업로드 1건",
+      "ok": true,
+      "detail": "[\"https://brvimcswnwizbmipukpe.supabase.co/storage/v1/object/board-images/posts/2026-12-15/ffc6728a-acbb-4483-9266-5732ab01db7c.jpg\"]"
+    },
+    {
+      "name": "PC: 올라간 바이트 = 가림을 마친 캔버스 그대로(원본 아님)",
+      "ok": true,
+      "detail": "upload 44007B / pending 44007B"
+    },
+    {
+      "name": "PC: 올라간 이미지가 원본 파일과 다른 바이트",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "PC: 카드가 첨부된 사진으로 바뀜",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "PC: 편집기에 브러시·네모·지우개·초기화가 모두 있다",
+      "ok": true,
+      "detail": "{\"tone\": true, \"brush\": \"문지르기\", \"rect\": \"네모 영역\", \"erase\": \"지우개\", \"reset\": \"초기화\", \"save\": \"이 가림으로 저장\"}"
+    },
+    {
+      "name": "PC: 편집기 버튼에 이모지 없음(게시판 규칙)",
+      "ok": true,
+      "detail": "{\"tone\": true, \"brush\": \"문지르기\", \"rect\": \"네모 영역\", \"erase\": \"지우개\", \"reset\": \"초기화\", \"save\": \"이 가림으로 저장\"}"
+    },
+    {
+      "name": "PC: 게시판 톤(bd-tone)으로 열림",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "PC: 네모로 가리면 저장 전 상태 표시",
+      "ok": true,
+      "detail": "자동으로 가린 곳 2곳 · 손으로 더 가리거나 지우개로 되돌릴 수 있습니다 · 저장 전"
+    },
+    {
+      "name": "PC: 저장하면 미리보기가 손본 가림으로 바뀐다",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "PC: 카드 배지에 「손봄」 표시",
+      "ok": true,
+      "detail": "자동 가림 2곳 · 손봄"
+    },
+    {
+      "name": "PC: 손본 가림도 2번째 업로드로 올라감",
+      "ok": true,
+      "detail": 2
+    },
+    {
+      "name": "PC: 2번째 업로드 = 손본 픽셀 그대로",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "PC: 스팸 글 등록 차단 — 안내 문구 표시",
+      "ok": true,
+      "detail": "등록할 수 없습니다. 도박·카지노 홍보 패턴이 감지되었습니다. 광고성·홍보성 문구나 링크가 포함된 글은 등록할 수 없습니다. 법령(law.go.kr)·공단(kosha.or.kr) 자료 링크는 그대로 쓰실 수 있습니다"
+    },
+    {
+      "name": "PC: 차단 시 서버로 등록 요청 0건",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "PC: 글쓰기 모달이 그대로 열려 있다(입력 보존)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "PC: 정상 HSE 글은 통과(안내 문구 닫힘)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "PC: 정상 글은 실제로 등록 요청됨",
+      "ok": true,
+      "detail": "[{\"url\": \"https://brvimcswnwizbmipukpe.supabase.co/rest/v1/hse_posts\", \"method\": \"POST\"}]"
+    },
+    {
+      "name": "PC: 스팸 규칙 표 15건 모두 기대대로",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "PC: 댓글도 스팸 차단 + 안내",
+      "ok": true,
+      "detail": "등록할 수 없습니다. 도박·카지노 홍보 패턴이 감지되었습니다. 광고성·홍보성 문구나 링크가 포함된 글은 등록할 수 없습니다. 법령(law.go."
+    },
+    {
+      "name": "PC: 차단된 댓글은 서버 요청 0건",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "PC: 정상 댓글은 통과",
+      "ok": true,
+      "detail": "[{\"url\": \"https://brvimcswnwizbmipukpe.supabase.co/rest/v1/hse_comments\", \"method\": \"POST\"}]"
+    },
+    {
+      "name": "게스트: 사진 선택 잠김(기존 보안 유지)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "게스트: 사진 잠금 사유 안내",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "게스트: 가림 안내는 숨김",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "PC: 콘솔 오류 0건",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "PC: 가로 넘침 0px",
+      "ok": true,
+      "detail": 0
+    },
+    {
+      "name": "모바일: 가로 넘침 0px(가림 카드 포함)",
+      "ok": true,
+      "detail": 0
+    },
+    {
+      "name": "모바일: 얼굴 자동 가림",
+      "ok": true,
+      "detail": "{\"w\": 900, \"h\": 600, \"boxes\": [{\"changed\": 0.247, \"maxRun\": 55}, {\"changed\": 0.205, \"maxRun\": 56}], \"overall\": 0.064, \"control\": 0}"
+    },
+    {
+      "name": "모바일: 편집기 캔버스가 화면 안에 맞음",
+      "ok": true,
+      "detail": "{\"cw\": 370, \"ch\": 246.65625, \"mw\": 390, \"mh\": 844}"
+    },
+    {
+      "name": "모바일: 가린 사진 첨부 성공",
+      "ok": true,
+      "detail": 3
+    },
+    {
+      "name": "모바일: 콘솔 오류 0건",
+      "ok": true,
+      "detail": "[]"
+    }
+  ],
+  "uploads": [
+    {
+      "url": "https://brvimcswnwizbmipukpe.supabase.co/storage/v1/object/board-images/posts/2026-12-15/ffc6728a-acbb-4483-9266-5732ab01db7c.jpg",
+      "bytes": 44007,
+      "sha256": "cfa26728c61c11122753ce28d111fe2037f2a9b79144f9449e09d1787ccc82a0"
+    },
+    {
+      "url": "https://brvimcswnwizbmipukpe.supabase.co/storage/v1/object/board-images/posts/2026-12-15/a5edea22-2051-4582-bf3e-5be0c30b806b.jpg",
+      "bytes": 39726,
+      "sha256": "10437869d52d5627ae8fe49e30647eb0f071b482cedabf9c113059f07c794587"
+    },
+    {
+      "url": "https://brvimcswnwizbmipukpe.supabase.co/storage/v1/object/board-images/posts/2026-12-15/36ba0bbb-363b-4a9f-ac71-46a11bdf8e18.jpg",
+      "bytes": 39709,
+      "sha256": "eeae42c6bbbd459443e19034374ebdb8ea14e1f0f157ec5e81c43d1c6235375d"
+    }
+  ],
+  "writes": [
+    {
+      "url": "https://brvimcswnwizbmipukpe.supabase.co/rest/v1/hse_posts",
+      "method": "POST"
+    },
+    {
+      "url": "https://brvimcswnwizbmipukpe.supabase.co/rest/v1/hse_comments",
+      "method": "POST"
+    }
+  ],
+  "summary": {
+    "total": 40,
+    "passed": 40,
+    "failed": []
+  }
+}

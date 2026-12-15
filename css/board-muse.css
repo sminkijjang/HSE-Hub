@@ -11,7 +11,8 @@
 
 #panel-board.bd-page,
 #boardDetailModal,
-#writeModal {
+#writeModal,
+#jredModal.bd-tone {
   --bd-teal: #0F766E;
   --bd-teal-deep: #0B5F58;
   --bd-teal-soft: #E8F3F1;
@@ -510,6 +511,40 @@ a.bd-page .bd-spin,
   border: 0; background: rgba(12, 26, 23, .62); color: #fff; font-size: 13px; line-height: 1;
   cursor: pointer;
 }
+/* 사진 가림 확인 카드 — 자동 가림 결과(배지)와 「가림 편집」 버튼
+   확인 대기 사진은 한 칸을 다 써서 크게 보여 준다(가림이 제대로 됐는지 눈으로 확인) */
+#writeModal .bd-imgprev > div.bd-pcard { grid-column: 1 / -1; background: #0F1720; }
+#writeModal .bd-imgprev > div.bd-pcard img { height: 190px; object-fit: contain; }
+#writeModal .bd-imgprev .bd-ptag {
+  position: absolute; left: 4px; top: 4px; padding: 2px 6px; border-radius: 999px;
+  background: rgba(12, 26, 23, .66); color: #fff; font-size: 10px; font-weight: 700; letter-spacing: -.01em;
+}
+#writeModal .bd-imgprev .bd-ptag.is-none { background: rgba(15, 118, 110, .92); }
+#writeModal .bd-imgprev .bd-pedit {
+  position: absolute; top: auto; right: 4px; bottom: 4px; left: auto; width: auto; height: 22px;
+  padding: 0 8px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, .55);
+  background: rgba(12, 26, 23, .74); color: #fff; font-size: 10.5px; font-weight: 700; cursor: pointer;
+}
+#writeModal .bd-imgprev .bd-pedit:hover { background: var(--bd-teal); border-color: var(--bd-teal); }
+#writeModal .bd-attachbar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  margin-top: 2px; padding: 9px 10px; border-radius: 10px;
+  border: 1px solid #CFE3DF; background: var(--bd-teal-tint);
+  font-size: 11.5px; line-height: 1.6; color: var(--bd-ink-2);
+}
+#writeModal .bd-attachbar b { font-weight: 700; color: #0C1A17; }
+#writeModal .bd-attachbar .bd-btn { margin-left: auto; }
+@media (max-width: 767px) {
+  #writeModal .bd-imgprev > div.bd-pcard img { height: 160px; }
+  #writeModal .bd-attachbar { padding: 10px; }
+  #writeModal .bd-attachbar .bd-btn { width: 100%; margin-left: 0; }
+}
+
+/* 가림 편집기(공용 도구) — 게시판에서는 틸 한 색으로 */
+#jredModal.bd-tone #jredSave { background: var(--bd-teal); }
+#jredModal.bd-tone #jredSave:hover { background: var(--bd-teal-deep); }
+#jredModal.bd-tone .jred-tool.is-on { background: var(--bd-teal); border-color: var(--bd-teal); }
+#jredModal.bd-tone #jredSize { accent-color: var(--bd-teal); }
 #writeModal .bd-w-foot {
   display: flex; align-items: center; justify-content: flex-end; gap: 8px;
   padding: 14px 24px; border-top: 1px solid var(--bd-line-soft); background: #FBFCFC;

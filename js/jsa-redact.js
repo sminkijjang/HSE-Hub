@@ -751,8 +751,9 @@
       try { ED.autoData = ctx.getImageData(0, 0, W, H); } catch (e) { ED.autoData = null; }
       edInfo();
     } else {
-      edInfo();
+      /* 이미 가려 둔 사진(게시판 첨부 등)을 열 때 — 넘겨받은 가림 기록을 먼저 채우고 표시한다 */
       if (opts.regions && opts.regions.length) ED.regions = opts.regions.slice();
+      edInfo();
     }
     modal.classList.add('on');
     modal.classList.remove('hidden');

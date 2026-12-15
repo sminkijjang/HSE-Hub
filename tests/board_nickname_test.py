@@ -48,6 +48,7 @@ Playwright route 로 가로채 응답을 흉내 낸다(운영 DB·라이브 사�
      G3 권한 확인 중(!roleReady): 사진 선택·버튼 비활성 + '권한 확인' 안내 → 확정 후 활성화
      G4 승인된 회원(member) : 사진 선택·버튼 활성 + 실제 업로드 1건·미리보기 1장
 """
+import base64
 import json
 import os
 import sys
@@ -253,15 +254,23 @@ def photo_state(page):
     })""")
 
 
+# 1×1 정상 PNG — 사진 가림(캔버스)·업로드 경로를 지나갈 수 있는 실제 이미지
+TINY_PNG = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")
+
+
 def pick_file(page, name="photo.png"):
-    """비활성 입력이라도 파일이 들어온 상황을 만들어 onImagesPicked 를 직접 깨운다."""
-    page.evaluate("""(name) => {
+    """파일이 들어온 상황을 만들어 onImagesPicked 를 직접 깨운다(권한 차단 검사용)."""
+    page.evaluate("""([name, b64]) => {
+        const bin = atob(b64);
+        const arr = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
         const inp = document.getElementById('wImages');
         const dt = new DataTransfer();
-        dt.items.add(new File([new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])], name, {type: 'image/png'}));
+        dt.items.add(new File([arr], name, {type: 'image/png'}));
         inp.files = dt.files;
         inp.dispatchEvent(new Event('change', {bubbles: true}));
-    }""", name)
+    }""", [name, base64.b64encode(TINY_PNG).decode()])
 
 
 def toast_text(page):
@@ -777,9 +786,16 @@ def main():
 
         storage_calls.clear()
         pick_file(pm, "member.png")
-        pm.wait_for_timeout(1200)
+        # 사진은 이제 「자동 얼굴 가림 → 확인 → 첨부」 순서다. 고르는 순간에는 아무것도 올라가지 않는다.
+        pm.wait_for_function("() => document.querySelectorAll('#wImagePreview .bd-pcard').length === 1", timeout=60000)
+        check("G4 승인된 회원 파일을 고르면 가림 확인 카드 1장", True)
+        check("G4 확인 전에는 업로드 요청 0건(원본 미전송)",
+              len([c for c in storage_calls if c["method"] == "POST"]) == 0, storage_calls)
+        pm.click(".bd-attachbar .bd-btn")
+        pm.wait_for_function("() => /\d+\/5장 첨부됨/.test(document.getElementById('wImageStatus').textContent)",
+                             timeout=20000)
         uploads = [c for c in storage_calls if c["method"] == "POST"]
-        check("G4 승인된 회원 파일 선택 시 업로드 요청 1건", len(uploads) == 1, storage_calls)
+        check("G4 「가린 사진 첨부」로 업로드 요청 1건", len(uploads) == 1, storage_calls)
         check("G4 업로드는 board-images 버킷으로",
               bool(uploads) and "board-images" in uploads[0]["url"], storage_calls)
         check("G4 업로드 후 미리보기 1장", photo_state(pm)["previews"] == 1, photo_state(pm))
