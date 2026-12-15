@@ -1463,10 +1463,12 @@ const HU = (function () {
     renderCheckTabs();
     renderChecklist();
     renderCalc();
+    const wsWanted = WS_REQUESTED;
     go(location.hash ? location.hash.slice(1) : defaultTab(), true);
     if (state.q) paintUnified();   /* ?q= 로 들어온 경우 통합 검색 결과도 바로 그린다 */
-    /* #workspace 로 들어왔으면 작업공간(정회원 전용) 화면으로 바로 */
-    if (location.hash === '#workspace') setPortalView('workspace', true);
+    /* #workspace 로 들어왔거나, 로그인 복귀가 데이터 로딩보다 먼저 작업공간을 요청했으면
+       (go() 가 data-portal-view 를 portal 로 되돌리므로) 여기서 다시 작업공간으로 맞춘다. */
+    if (location.hash === '#workspace' || wsWanted) setPortalView('workspace', true);
     /* 검색어(?q=)를 달고 들어왔거나 #탭으로 들어왔으면 그 결과/목록부터 보여 준다 */
     const hasQ = !!new URLSearchParams(location.search).get('q');
     if (!location.hash && !hasQ && narrow()) home(true);
@@ -2944,6 +2946,8 @@ const HU = (function () {
 
   /* ---------- tabs ---------- */
   function go(tab, silent) {
+    /* 작업공간은 탭이 아니라 별개 화면 — go('workspace') 로 들어와도 브리핑으로 떨어지지 않는다 */
+    if (tab === 'workspace') { setPortalView('workspace', silent); return; }
     if (!['briefing', 'recent', 'lessons', 'calc', 'checklist', 'laws', 'chem', 'board'].includes(tab)) tab = 'briefing';
     const hiddenTabs = cfg().tabs.hidden || [];
     if (hiddenTabs.indexOf(tab) > -1) {
@@ -3752,6 +3756,7 @@ const HU = (function () {
      Step 9: 작업공간은 로그인한 정회원(이상)만 — 아니면 대시보드 대신 안내 카드(#workspaceGate). */
   function setPortalView(v, silent) {
     const view = v === 'workspace' ? 'workspace' : 'portal';
+    WS_REQUESTED = view === 'workspace';
     document.body.setAttribute('data-portal-view', view);
     document.querySelectorAll('[data-mx-view]').forEach((b) => {
       const on = b.getAttribute('data-mx-view') === view;
@@ -3787,11 +3792,10 @@ const HU = (function () {
   }
 
   /* ---------- 작업공간 권한 (Step 9) ----------
-     회원 등급은 이미 있는 board.js 를 그대로 쓴다.
-       · HB.session()  : 로그인한 세션(없으면 비로그인)
-       · HB.roleReady() : 등급 조회가 끝났는지('확인 중'과 구분)
-       · HB.role()      : super_admin·admin·member·pending·suspended
-     정회원 이상(member·admin·super_admin)일 때만 대시보드를 연다. */
+     회원 등급은 공통 인증 모듈(js/auth.js · HSEAuth)이 들고 있다. 예전에는 board.js(HB)만 봤는데,
+     게시판 모듈이 늦게 뜨거나 다른 화면에 없으면 로그인한 정회원도 '로그인 필요'로 막혔다.
+     이제 HSEAuth 를 먼저 보고, 없을 때만 HB 로 되돌아간다. */
+  let WS_REQUESTED = false;   /* 로그인 복귀가 데이터 로딩 전에 작업공간을 요청했는지 */
   const WS_ROLE_OK = ['member', 'admin', 'super_admin'];
   const WS_GATE_MSG = {
     guest: '로그인한 정회원만 오늘 확인할 것·이어서 하기·시행 예정 법령을 볼 수 있습니다. 로그인 후 등급을 확인해 주세요.',
@@ -3806,13 +3810,25 @@ const HU = (function () {
   };
 
   function wsRoleState() {
-    const hb = window.HB;
-    if (!hb || typeof hb.session !== 'function') return 'guest';
+    const A = window.HSEAuth, hb = window.HB;
+    const info = (o) => {
+      if (!o || typeof o.session !== 'function') return null;
+      return {
+        sessionReady: (typeof o.sessionReady === 'function') ? !!o.sessionReady() : true,
+        session: o.session(),
+        role: (typeof o.role === 'function' && o.role()) || '',
+        roleReady: (typeof o.roleReady === 'function') ? !!o.roleReady() : true
+      };
+    };
+    const a = info(A), b = info(hb);
+    /* 로그인 세션을 아는 쪽을 먼저 본다(공통 인증 모듈 → 게시판). 둘 다 없으면 있는 쪽으로 판단 */
+    const src = (a && a.session) ? a : ((b && b.session) ? b : (a || b));
+    if (!src) return 'guest';
     /* 세션 확인 전에는 '로그인 필요'를 단정하지 않는다(로그인한 정회원이 잠깐 막히는 깜박임 방지) */
-    if (typeof hb.sessionReady === 'function' && !hb.sessionReady()) return 'checking';
-    if (!hb.session()) return 'guest';
-    if (typeof hb.roleReady === 'function' && !hb.roleReady()) return 'checking';
-    const r = (typeof hb.role === 'function' && hb.role()) || '';
+    if (!src.sessionReady) return 'checking';
+    if (!src.session) return 'guest';
+    if (!src.roleReady) return 'checking';
+    const r = src.role;
     if (WS_ROLE_OK.indexOf(r) > -1) return 'ok';
     if (r === 'pending') return 'pending';
     if (r === 'suspended') return 'suspended';
@@ -3932,9 +3948,9 @@ if (document.readyState !== 'loading') HU.boot();
 <script src="js/lib-loader.js?v=20261213-lib2"></script>
 <script src="vendor/supabase-js/supabase-2.120.0.min.js?v=20261213-lib2"
         onerror="window.HSELibs&&HSELibs.load('supabase')"></script>
-<script src="js/auth.js?v=20261214-u4"></script>
+<script src="js/auth.js?v=20261215-u5"></script>
 <script src="laws.js?v=20261211-5"></script>
-<script src="board.js?v=20261214-s10"></script>
+<script src="board.js?v=20261215-s11"></script>
 <script src="chem.js?v=20261213-s7"></script>
 <script src="admin.js?v=20261214-s9"></script>
 <script src="js/byok.js?v=20261214-byok-i"></script>
