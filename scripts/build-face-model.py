@@ -227,6 +227,11 @@ def main():
         'heads': heads
     }
     js = json.dumps(meta, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
+    # 헤더(9B) + json 뒤에 오는 가중치가 4바이트 경계에서 시작하도록 공백으로 채운다
+    # (Float32Array 는 byteOffset 이 4의 배수여야 열린다. JSON 은 뒤 공백을 무시한다.)
+    header_len = 9
+    pad = (4 - ((header_len + len(js)) % 4)) % 4
+    js = js + b' ' * pad
     blob = b''.join(weights)
     with open(dst, 'wb') as f:
         f.write(b'HSEF')

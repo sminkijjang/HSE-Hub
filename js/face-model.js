@@ -34,7 +34,8 @@
     }
     var meta = JSON.parse(text);
     var wStart = jsonStart + jsonLen;
-    /* 4바이트 정렬로 새 버퍼에 복사 — Float32Array 뷰가 항상 안전하게 열린다 */
+    if (wStart % 4 !== 0) throw new Error('모델 파일 정렬 오류 — build-face-model.py 로 다시 만드세요.');
+    /* 4바이트 정렬된 지점부터 새 버퍼로 복사 — Float32Array 뷰가 항상 안전하게 열린다 */
     var wsrc = new Float32Array(buf.slice(wStart));
     var w = new Float32Array(wsrc.length);
     w.set(wsrc);
