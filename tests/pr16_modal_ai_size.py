@@ -164,7 +164,11 @@ with sync_playwright() as p:
     pg.evaluate('HAI.open()')
     pg.wait_for_timeout(350)
     s0 = pg.evaluate(SIZE_JS)
-    check('B1 PC 기본 크기(>=1280px 이면 440px 폭)', s0['w'] == 440, f"{s0['w']}×{s0['h']}")
+    # 2026-12-16: 데스크톱 기본 크기 = 폭 clamp(440px, 34vw, 520px) · 높이 min(760px, 86dvh), 오른쪽·아래 24px 도킹
+    exp_w0 = round(max(440, min(1440 * 0.34, 520)))
+    exp_h0 = round(min(760, 900 * 0.86))
+    check('B1 PC 기본 크기(폭 440~520 · 높이 min(760, 86dvh))', s0['w'] == exp_w0 and s0['h'] == exp_h0,
+          f"{s0['w']}×{s0['h']} (기대 {exp_w0}×{exp_h0})")
     check('B2 손잡이 3개 표시(nw·w·n)', all(s0[k]['display'] != 'none' for k in ('gripNW', 'gripW', 'gripN')),
           f"nw {s0['gripNW']['w']}×{s0['gripNW']['h']}, w {s0['gripW']['w']}×{s0['gripW']['h']}, n {s0['gripN']['w']}×{s0['gripN']['h']}")
     check('B3 기본 상태: localStorage 비어 있음', s0['saved'] is None, str(s0['saved']))
@@ -190,7 +194,7 @@ with sync_playwright() as p:
     # 위 가장자리(n) — 높이만
     drag(pg, '#hseAgentPanel .hb-ai-rs-n', 0, -60)
     s3 = pg.evaluate(SIZE_JS)
-    expect_h = min(s2['h'] + 60, 900 - 88 - 20)   # 화면 위/아래 여백(20·88px) 안에서 멈춘다
+    expect_h = min(s2['h'] + 60, 900 - 24 - 20)   # 화면 위/아래 여백(20·24px) 안에서 멈춘다
     check('B7 상단 가장자리 드래그: 높이만 +60(화면 한도에서 멈춤)',
           abs(s3['h'] - expect_h) <= 2 and abs(s3['w'] - s2['w']) <= 1,
           f"{s2['w']}×{s2['h']} → {s3['w']}×{s3['h']} (기대 높이 {expect_h})")
@@ -245,14 +249,14 @@ with sync_playwright() as p:
     pg.click('#hseAgentSize')
     pg.wait_for_timeout(300)
     w1 = pg.evaluate(SIZE_JS)
-    check('B14 「넓게」: 폭 720·높이 화면 끝까지', w1['w'] == 720 and w1['h'] >= 900 - 88 - 20 - 2,
+    check('B14 「넓게」: 폭 720·높이 화면 끝까지', w1['w'] == 720 and w1['h'] >= 900 - 24 - 20 - 2,
           f"{w1['w']}×{w1['h']} (innerH {w1['innerH']})")
     check('B15 「넓게」 뒤 버튼 글자가 「기본」', w1['btnText'].strip() == '기본', w1['btnText'])
     wide_shot = shot(pg, 'pc-1440-ai-wide')
     pg.click('#hseAgentSize')
     pg.wait_for_timeout(300)
     w2 = pg.evaluate(SIZE_JS)
-    check('B16 「기본」: 기본 폭 복귀 + 저장값 삭제', w2['w'] == 440 and w2['saved'] is None,
+    check('B16 「기본」: 기본 크기 복귀 + 저장값 삭제', w2['w'] == exp_w0 and w2['h'] == exp_h0 and w2['saved'] is None,
           f"{w2['w']}×{w2['h']}, saved {w2['saved']}")
 
     # 창 크기 리사이즈 보정 — 아주 작은 PC 폭에서도 화면 안

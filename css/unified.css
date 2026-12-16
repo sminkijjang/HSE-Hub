@@ -1198,12 +1198,13 @@ div.hb-modal,
      왼쪽 위 모서리(nw)를 끌어 너비·높이를 바꾼다.
    · 왼쪽 위 모서리에 은은한 리사이즈 손잡이(ㄱ 자)를 두어 조절 가능함을 알린다.
    · 크기 기억·저장·창 크기 보정은 agent.js 가 맡고, 여기서는 모양만 정한다.
-   · 모바일(<768px)은 지금의 '아래에서 올라오는 전체 폭 시트' 그대로 — 손잡이도 숨긴다.
+   · 2026-12-16 부터 크기 조절·넓게 버튼은 데스크톱(≥1025px) 전용 —
+     휴대폰(≤640px)은 화면을 거의 다 채우는 풀시트, 태블릿(641~1024px)은 CSS 가 화면에 비례해 자동으로 잡는다.
    ============================================================ */
 .hb-ai-rs { display: none; }
 .hb-ai-size { display: none; }
 
-@media (min-width: 768px) {
+@media (min-width: 1025px) {
   /* 드래그로 줄일 수 있는 하한 — 이보다 작으면 헤더·입력창이 찌그러진다 */
   .hb-ai-panel { min-width: 340px; min-height: 420px; }
 
@@ -1277,7 +1278,7 @@ div.hb-modal,
 .uh-dlist-sub { margin: 8px 0 2px; padding-left: 2px; font-size: 10px; font-weight: 900; letter-spacing: .08em; color: var(--uh-muted); }
 
 /* PC AI 패널 헤더 — 폭이 좁을 때(기본 440px) 제목이 두 줄로 접히거나 버튼과 겹치지 않게 (2026-12-14) */
-@media (min-width: 768px) {
+@media (min-width: 1025px) {
   .hb-ai-head-txt { flex: 1 1 auto; }
   .hb-ai-title { flex-wrap: nowrap; }
   #hseAgentName { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1289,7 +1290,7 @@ div.hb-modal,
 }
 
 /* 아주 작게 줄인 PC 패널 — 부제·BYOK 안내가 대화/입력창을 밀어내지 않게 (2026-12-14) */
-@media (min-width: 768px) {
+@media (min-width: 1025px) {
   .hb-ai-panel.is-short:not(.is-roomy) #hseAgentSub { display: none; }
   .hb-ai-panel.is-short .hb-ai-tip { max-height: 110px; overflow-y: auto; }
   .hb-ai-panel.is-short .hb-ai-ctx { padding-block: 4px; }
