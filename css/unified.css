@@ -394,7 +394,10 @@ table.uh-table tbody tr:hover td { background: #FAFCFE; }
    ============================================================ */
 /* 아이폰 사파리·안드로이드 크롬의 하단 툴바와 플로팅 버튼이 마지막 버튼을 가리지 않게 */
 .uh-safe-bottom { padding-bottom: calc(56px + var(--uh-safe-b)); }
-.hb-floatback { bottom: calc(14px + var(--uh-safe-b)) !important; }
+/* !important 를 쓰면 js/shell.js 가 AI 패널 위로 올릴 때 넣는 인라인 bottom 을 CSS 가 이겨
+   버튼이 패널 하단 안내 문구 위에 그대로 남는다(2026-12-16 제보 IMG_9856).
+   이 파일이 components.css 뒤에 실리므로 !important 없이도 기본 위치가 유지된다. */
+.hb-floatback { bottom: calc(14px + var(--uh-safe-b)); }
 .hb-totop { bottom: calc(76px + var(--uh-safe-b)) !important; }
 /* 플로팅 HSE AI 버튼(agent.js) — 하단 안전 여백 */
 #hseAgentFab, .hse-agent-fab, #hseAgentBtn { bottom: calc(14px + var(--uh-safe-b)); }
