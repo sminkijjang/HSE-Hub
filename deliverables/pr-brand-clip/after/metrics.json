@@ -1,0 +1,899 @@
+{
+ "tag": "after",
+ "pages": {
+  "index.html:desktop": {
+   "metrics": {
+    "text": "K-HSE Insight Hub",
+    "fontSize": "17px",
+    "lineHeight": "22.95px",
+    "paddingBottom": "2px",
+    "overflow": "hidden",
+    "hidden": false,
+    "rect": {
+     "top": 12.94,
+     "bottom": 37.88,
+     "width": 185,
+     "height": 24.94
+    },
+    "boxBottom": 37.88,
+    "clientHeight": 25,
+    "scrollHeight": 25,
+    "inkBottomApprox": 35.94,
+    "clearanceApprox": 1.94,
+    "brandTextHeight": 40.11,
+    "barHeight": 66,
+    "headerHeight": 67,
+    "nameCenteredInBar": -7.59,
+    "fontLoaded": true
+   },
+   "ink": {
+    "diff_pixels": 0,
+    "diff_pixels_strong": 0,
+    "diff_bbox_px": null,
+    "clipped_below_box_px": null,
+    "clip_rect": {
+     "x": 152,
+     "y": 8.94,
+     "width": 195,
+     "height": 38.94
+    }
+   }
+  },
+  "index.html:laptop": {
+   "metrics": {
+    "text": "HSE Insight Hub",
+    "fontSize": "17px",
+    "lineHeight": "22.95px",
+    "paddingBottom": "2px",
+    "overflow": "hidden",
+    "hidden": false,
+    "rect": {
+     "top": 12.94,
+     "bottom": 37.88,
+     "width": 185,
+     "height": 24.94
+    },
+    "boxBottom": 37.88,
+    "clientHeight": 25,
+    "scrollHeight": 25,
+    "inkBottomApprox": 35.94,
+    "clearanceApprox": 1.94,
+    "brandTextHeight": 40.11,
+    "barHeight": 66,
+    "headerHeight": 67,
+    "nameCenteredInBar": -7.59,
+    "fontLoaded": true
+   },
+   "ink": {
+    "diff_pixels": 0,
+    "diff_pixels_strong": 0,
+    "diff_bbox_px": null,
+    "clipped_below_box_px": null,
+    "clip_rect": {
+     "x": 72,
+     "y": 8.94,
+     "width": 195,
+     "height": 38.94
+    }
+   }
+  },
+  "index.html:tablet": {
+   "metrics": {
+    "text": "K-HSE Insight Hub",
+    "fontSize": "15.5px",
+    "lineHeight": "20.925px",
+    "paddingBottom": "2px",
+    "overflow": "hidden",
+    "hidden": false,
+    "rect": {
+     "top": 16.53,
+     "bottom": 39.45,
+     "width": 138.73,
+     "height": 22.92
+    },
+    "boxBottom": 39.45,
+    "clientHeight": 23,
+    "scrollHeight": 23,
+    "inkBottomApprox": 37.53,
+    "clearanceApprox": 1.92,
+    "brandTextHeight": 22.92,
+    "barHeight": 56,
+    "headerHeight": 114,
+    "nameCenteredInBar": -0.01,
+    "fontLoaded": true
+   },
+   "ink": {
+    "diff_pixels": 0,
+    "diff_pixels_strong": 0,
+    "diff_bbox_px": null,
+    "clipped_below_box_px": null,
+    "clip_rect": {
+     "x": 60,
+     "y": 12.53,
+     "width": 148.73,
+     "height": 36.92
+    }
+   }
+  },
+  "index.html:mobile": {
+   "metrics": {
+    "text": "K-HSE Insight Hub",
+    "fontSize": "15px",
+    "lineHeight": "20.25px",
+    "paddingBottom": "2px",
+    "overflow": "hidden",
+    "hidden": false,
+    "rect": {
+     "top": 16.88,
+     "bottom": 39.13,
+     "width": 136.91,
+     "height": 22.25
+    },
+    "boxBottom": 39.13,
+    "clientHeight": 22,
+    "scrollHeight": 22,
+    "inkBottomApprox": 36.88,
+    "clearanceApprox": 2.25,
+    "brandTextHeight": 22.25,
+    "barHeight": 56,
+    "headerHeight": 114,
+    "nameCenteredInBar": 0,
+    "fontLoaded": true
+   },
+   "ink": {
+    "diff_pixels": 0,
+    "diff_pixels_strong": 0,
+    "diff_bbox_px": null,
+    "clipped_below_box_px": null,
+    "clip_rect": {
+     "x": 52,
+     "y": 12.88,
+     "width": 146.91,
+     "height": 36.25
+    }
+   }
+  },
+  "index.html:narrow": {
+   "metrics": {
+    "text": "K-HSE Insight Hub",
+    "fontSize": "14px",
+    "lineHeight": "18.9px",
+    "paddingBottom": "2px",
+    "overflow": "hidden",
+    "hidden": false,
+    "rect": {
+     "top": 17.55,
+     "bottom": 38.44,
+     "width": 123.88,
+     "height": 20.89
+    },
+    "boxBottom": 38.44,
+    "clientHeight": 21,
+    "scrollHeight": 21,
+    "inkBottomApprox": 36.55,
+    "clearanceApprox": 1.89,
+    "brandTextHeight": 20.89,
+    "barHeight": 56,
+    "headerHeight": 112,
+    "nameCenteredInBar": -0.01,
+    "fontLoaded": true
+   },
+   "ink": {
+    "diff_pixels": 0,
+    "diff_pixels_strong": 0,
+    "diff_bbox_px": null,
+    "clipped_below_box_px": null,
+    "clip_rect": {
+     "x": 48,
+     "y": 13.55,
+     "width": 133.88,
+     "height": 34.89
+    }
+   }
+  },
+  "jsa.html:desktop": {
+   "metrics": {
+    "text": "K-HSE Insight Hub",
+    "fontSize": "17px",
+    "lineHeight": "22.95px",
+    "paddingBottom": "2px",
+    "overflow": "hidden",
+    "hidden": false,
+    "rect": {
+     "top": 12.94,
+     "bottom": 37.88,
+     "width": 185,
+     "height": 24.94
+    },
+    "boxBottom": 37.88,
+    "clientHeight": 25,
+    "scrollHeight": 25,
+    "inkBottomApprox": 35.94,
+    "clearanceApprox": 1.94,
+    "brandTextHeight": 40.11,
+    "barHeight": 66,
+    "headerHeight": 67,
+    "nameCenteredInBar": -7.59,
+    "fontLoaded": true
+   },
+   "ink": {
+    "diff_pixels": 0,
+    "diff_pixels_strong": 0,
+    "diff_bbox_px": null,
+    "clipped_below_box_px": null,
+    "clip_rect": {
+     "x": 152,
+     "y": 8.94,
+     "width": 195,
+     "height": 38.94
+    }
+   }
+  },
+  "jsa.html:laptop": {
+   "metrics": {
+    "text": "K-HSE Insight Hub",
+    "fontSize": "17px",
+    "lineHeight": "22.95px",
+    "paddingBottom": "2px",
+    "overflow": "hidden",
+    "hidden": false,
+    "rect": {
+     "top": 12.94,
+     "bottom": 37.88,
+     "width": 153.23,
+     "height": 24.94
+    },
+    "boxBottom": 37.88,
+    "clientHeight": 25,
+    "scrollHeight": 25,
+    "inkBottomApprox": 35.94,
+    "clearanceApprox": 1.94,
+    "brandTextHeight": 40.11,
+    "barHeight": 66,
+    "headerHeight": 67,
+    "nameCenteredInBar": -7.59,
+    "fontLoaded": true
+   },
+   "ink": {
+    "diff_pixels": 0,
+    "diff_pixels_strong": 0,
+    "diff_bbox_px": null,
+    "clipped_below_box_px": null,
+    "clip_rect": {
+     "x": 72,
+     "y": 8.94,
+     "width": 163.23,
+     "height": 38.94
+    }
+   }
+  },
+  "jsa.html:tablet": {
+   "metrics": {
+    "text": "K-HSE Insight Hub",
+    "fontSize": "15.5px",
+    "lineHeight": "20.925px",
+    "paddingBottom": "2px",
+    "overflow": "hidden",
+    "hidden": false,
+    "rect": {
+     "top": 16.53,
+     "bottom": 39.45,
+     "width": 138.73,
+     "height": 22.92
+    },
+    "boxBottom": 39.45,
+    "clientHeight": 23,
+    "scrollHeight": 23,
+    "inkBottomApprox": 37.53,
+    "clearanceApprox": 1.92,
+    "brandTextHeight": 22.92,
+    "barHeight": 56,
+    "headerHeight": 114,
+    "nameCenteredInBar": -0.01,
+    "fontLoaded": true
+   },
+   "ink": {
+    "diff_pixels": 0,
+    "diff_pixels_strong": 0,
+    "diff_bbox_px": null,
+    "clipped_below_box_px": null,
+    "clip_rect": {
+     "x": 60,
+     "y": 12.53,
+     "width": 148.73,
+     "height": 36.92
+    }
+   }
+  },
+  "jsa.html:mobile": {
+   "metrics": {
+    "text": "K-HSE Insight Hub",
+    "fontSize": "15px",
+    "lineHeight": "20.25px",
+    "paddingBottom": "2px",
+    "overflow": "hidden",
+    "hidden": false,
+    "rect": {
+     "top": 16.88,
+     "bottom": 39.13,
+     "width": 136.91,
+     "height": 22.25
+    },
+    "boxBottom": 39.13,
+    "clientHeight": 22,
+    "scrollHeight": 22,
+    "inkBottomApprox": 36.88,
+    "clearanceApprox": 2.25,
+    "brandTextHeight": 22.25,
+    "barHeight": 56,
+    "headerHeight": 114,
+    "nameCenteredInBar": 0,
+    "fontLoaded": true
+   },
+   "ink": {
+    "diff_pixels": 0,
+    "diff_pixels_strong": 0,
+    "diff_bbox_px": null,
+    "clipped_below_box_px": null,
+    "clip_rect": {
+     "x": 52,
+     "y": 12.88,
+     "width": 146.91,
+     "height": 36.25
+    }
+   }
+  },
+  "jsa.html:narrow": {
+   "metrics": {
+    "text": "K-HSE Insight Hub",
+    "fontSize": "14px",
+    "lineHeight": "18.9px",
+    "paddingBottom": "2px",
+    "overflow": "hidden",
+    "hidden": false,
+    "rect": {
+     "top": 17.55,
+     "bottom": 38.44,
+     "width": 123.88,
+     "height": 20.89
+    },
+    "boxBottom": 38.44,
+    "clientHeight": 21,
+    "scrollHeight": 21,
+    "inkBottomApprox": 36.55,
+    "clearanceApprox": 1.89,
+    "brandTextHeight": 20.89,
+    "barHeight": 56,
+    "headerHeight": 112,
+    "nameCenteredInBar": -0.01,
+    "fontLoaded": true
+   },
+   "ink": {
+    "diff_pixels": 0,
+    "diff_pixels_strong": 0,
+    "diff_bbox_px": null,
+    "clipped_below_box_px": null,
+    "clip_rect": {
+     "x": 48,
+     "y": 13.55,
+     "width": 133.88,
+     "height": 34.89
+    }
+   }
+  },
+  "edu.html:desktop": {
+   "metrics": {
+    "text": "K-HSE Insight Hub",
+    "fontSize": "17px",
+    "lineHeight": "22.95px",
+    "paddingBottom": "2px",
+    "overflow": "hidden",
+    "hidden": false,
+    "rect": {
+     "top": 12.94,
+     "bottom": 37.88,
+     "width": 185,
+     "height": 24.94
+    },
+    "boxBottom": 37.88,
+    "clientHeight": 25,
+    "scrollHeight": 25,
+    "inkBottomApprox": 35.94,
+    "clearanceApprox": 1.94,
+    "brandTextHeight": 40.11,
+    "barHeight": 66,
+    "headerHeight": 67,
+    "nameCenteredInBar": -7.59,
+    "fontLoaded": true
+   },
+   "ink": {
+    "diff_pixels": 0,
+    "diff_pixels_strong": 0,
+    "diff_bbox_px": null,
+    "clipped_below_box_px": null,
+    "clip_rect": {
+     "x": 152,
+     "y": 8.94,
+     "width": 195,
+     "height": 38.94
+    }
+   }
+  },
+  "edu.html:laptop": {
+   "metrics": {
+    "text": "K-HSE Insight Hub",
+    "fontSize": "17px",
+    "lineHeight": "22.95px",
+    "paddingBottom": "2px",
+    "overflow": "hidden",
+    "hidden": false,
+    "rect": {
+     "top": 12.94,
+     "bottom": 37.88,
+     "width": 185,
+     "height": 24.94
+    },
+    "boxBottom": 37.88,
+    "clientHeight": 25,
+    "scrollHeight": 25,
+    "inkBottomApprox": 35.94,
+    "clearanceApprox": 1.94,
+    "brandTextHeight": 40.11,
+    "barHeight": 66,
+    "headerHeight": 67,
+    "nameCenteredInBar": -7.59,
+    "fontLoaded": true
+   },
+   "ink": {
+    "diff_pixels": 0,
+    "diff_pixels_strong": 0,
+    "diff_bbox_px": null,
+    "clipped_below_box_px": null,
+    "clip_rect": {
+     "x": 72,
+     "y": 8.94,
+     "width": 195,
+     "height": 38.94
+    }
+   }
+  },
+  "edu.html:tablet": {
+   "metrics": {
+    "text": "K-HSE Insight Hub",
+    "fontSize": "15.5px",
+    "lineHeight": "20.925px",
+    "paddingBottom": "2px",
+    "overflow": "hidden",
+    "hidden": false,
+    "rect": {
+     "top": 16.53,
+     "bottom": 39.45,
+     "width": 138.73,
+     "height": 22.92
+    },
+    "boxBottom": 39.45,
+    "clientHeight": 23,
+    "scrollHeight": 23,
+    "inkBottomApprox": 37.53,
+    "clearanceApprox": 1.92,
+    "brandTextHeight": 22.92,
+    "barHeight": 56,
+    "headerHeight": 114,
+    "nameCenteredInBar": -0.01,
+    "fontLoaded": true
+   },
+   "ink": {
+    "diff_pixels": 0,
+    "diff_pixels_strong": 0,
+    "diff_bbox_px": null,
+    "clipped_below_box_px": null,
+    "clip_rect": {
+     "x": 60,
+     "y": 12.53,
+     "width": 148.73,
+     "height": 36.92
+    }
+   }
+  },
+  "edu.html:mobile": {
+   "metrics": {
+    "text": "K-HSE Insight Hub",
+    "fontSize": "15px",
+    "lineHeight": "20.25px",
+    "paddingBottom": "2px",
+    "overflow": "hidden",
+    "hidden": false,
+    "rect": {
+     "top": 16.88,
+     "bottom": 39.13,
+     "width": 136.91,
+     "height": 22.25
+    },
+    "boxBottom": 39.13,
+    "clientHeight": 22,
+    "scrollHeight": 22,
+    "inkBottomApprox": 36.88,
+    "clearanceApprox": 2.25,
+    "brandTextHeight": 22.25,
+    "barHeight": 56,
+    "headerHeight": 114,
+    "nameCenteredInBar": 0,
+    "fontLoaded": true
+   },
+   "ink": {
+    "diff_pixels": 0,
+    "diff_pixels_strong": 0,
+    "diff_bbox_px": null,
+    "clipped_below_box_px": null,
+    "clip_rect": {
+     "x": 52,
+     "y": 12.88,
+     "width": 146.91,
+     "height": 36.25
+    }
+   }
+  },
+  "edu.html:narrow": {
+   "metrics": {
+    "text": "K-HSE Insight Hub",
+    "fontSize": "14px",
+    "lineHeight": "18.9px",
+    "paddingBottom": "2px",
+    "overflow": "hidden",
+    "hidden": false,
+    "rect": {
+     "top": 17.55,
+     "bottom": 38.44,
+     "width": 123.88,
+     "height": 20.89
+    },
+    "boxBottom": 38.44,
+    "clientHeight": 21,
+    "scrollHeight": 21,
+    "inkBottomApprox": 36.55,
+    "clearanceApprox": 1.89,
+    "brandTextHeight": 20.89,
+    "barHeight": 56,
+    "headerHeight": 112,
+    "nameCenteredInBar": -0.01,
+    "fontLoaded": true
+   },
+   "ink": {
+    "diff_pixels": 0,
+    "diff_pixels_strong": 0,
+    "diff_bbox_px": null,
+    "clipped_below_box_px": null,
+    "clip_rect": {
+     "x": 48,
+     "y": 13.55,
+     "width": 133.88,
+     "height": 34.89
+    }
+   }
+  },
+  "risk.html:desktop": {
+   "metrics": {
+    "text": "K-HSE Insight Hub",
+    "fontSize": "17px",
+    "lineHeight": "22.95px",
+    "paddingBottom": "2px",
+    "overflow": "hidden",
+    "hidden": false,
+    "rect": {
+     "top": 12.94,
+     "bottom": 37.88,
+     "width": 185,
+     "height": 24.94
+    },
+    "boxBottom": 37.88,
+    "clientHeight": 25,
+    "scrollHeight": 25,
+    "inkBottomApprox": 35.94,
+    "clearanceApprox": 1.94,
+    "brandTextHeight": 40.11,
+    "barHeight": 66,
+    "headerHeight": 67,
+    "nameCenteredInBar": -7.59,
+    "fontLoaded": true
+   },
+   "ink": {
+    "diff_pixels": 0,
+    "diff_pixels_strong": 0,
+    "diff_bbox_px": null,
+    "clipped_below_box_px": null,
+    "clip_rect": {
+     "x": 152,
+     "y": 8.94,
+     "width": 195,
+     "height": 38.94
+    }
+   }
+  },
+  "risk.html:laptop": {
+   "metrics": {
+    "text": "K-HSE Insight Hub",
+    "fontSize": "17px",
+    "lineHeight": "22.95px",
+    "paddingBottom": "2px",
+    "overflow": "hidden",
+    "hidden": false,
+    "rect": {
+     "top": 12.94,
+     "bottom": 37.88,
+     "width": 185,
+     "height": 24.94
+    },
+    "boxBottom": 37.88,
+    "clientHeight": 25,
+    "scrollHeight": 25,
+    "inkBottomApprox": 35.94,
+    "clearanceApprox": 1.94,
+    "brandTextHeight": 40.11,
+    "barHeight": 66,
+    "headerHeight": 67,
+    "nameCenteredInBar": -7.59,
+    "fontLoaded": true
+   },
+   "ink": {
+    "diff_pixels": 0,
+    "diff_pixels_strong": 0,
+    "diff_bbox_px": null,
+    "clipped_below_box_px": null,
+    "clip_rect": {
+     "x": 72,
+     "y": 8.94,
+     "width": 195,
+     "height": 38.94
+    }
+   }
+  },
+  "risk.html:tablet": {
+   "metrics": {
+    "text": "K-HSE Insight Hub",
+    "fontSize": "15.5px",
+    "lineHeight": "20.925px",
+    "paddingBottom": "2px",
+    "overflow": "hidden",
+    "hidden": false,
+    "rect": {
+     "top": 16.53,
+     "bottom": 39.45,
+     "width": 138.73,
+     "height": 22.92
+    },
+    "boxBottom": 39.45,
+    "clientHeight": 23,
+    "scrollHeight": 23,
+    "inkBottomApprox": 37.53,
+    "clearanceApprox": 1.92,
+    "brandTextHeight": 22.92,
+    "barHeight": 56,
+    "headerHeight": 114,
+    "nameCenteredInBar": -0.01,
+    "fontLoaded": true
+   },
+   "ink": {
+    "diff_pixels": 0,
+    "diff_pixels_strong": 0,
+    "diff_bbox_px": null,
+    "clipped_below_box_px": null,
+    "clip_rect": {
+     "x": 60,
+     "y": 12.53,
+     "width": 148.73,
+     "height": 36.92
+    }
+   }
+  },
+  "risk.html:mobile": {
+   "metrics": {
+    "text": "K-HSE Insight Hub",
+    "fontSize": "15px",
+    "lineHeight": "20.25px",
+    "paddingBottom": "2px",
+    "overflow": "hidden",
+    "hidden": false,
+    "rect": {
+     "top": 16.88,
+     "bottom": 39.13,
+     "width": 136.91,
+     "height": 22.25
+    },
+    "boxBottom": 39.13,
+    "clientHeight": 22,
+    "scrollHeight": 22,
+    "inkBottomApprox": 36.88,
+    "clearanceApprox": 2.25,
+    "brandTextHeight": 22.25,
+    "barHeight": 56,
+    "headerHeight": 114,
+    "nameCenteredInBar": 0,
+    "fontLoaded": true
+   },
+   "ink": {
+    "diff_pixels": 0,
+    "diff_pixels_strong": 0,
+    "diff_bbox_px": null,
+    "clipped_below_box_px": null,
+    "clip_rect": {
+     "x": 52,
+     "y": 12.88,
+     "width": 146.91,
+     "height": 36.25
+    }
+   }
+  },
+  "risk.html:narrow": {
+   "metrics": {
+    "text": "K-HSE Insight Hub",
+    "fontSize": "14px",
+    "lineHeight": "18.9px",
+    "paddingBottom": "2px",
+    "overflow": "hidden",
+    "hidden": false,
+    "rect": {
+     "top": 17.55,
+     "bottom": 38.44,
+     "width": 123.88,
+     "height": 20.89
+    },
+    "boxBottom": 38.44,
+    "clientHeight": 21,
+    "scrollHeight": 21,
+    "inkBottomApprox": 36.55,
+    "clearanceApprox": 1.89,
+    "brandTextHeight": 20.89,
+    "barHeight": 56,
+    "headerHeight": 112,
+    "nameCenteredInBar": -0.01,
+    "fontLoaded": true
+   },
+   "ink": {
+    "diff_pixels": 0,
+    "diff_pixels_strong": 0,
+    "diff_bbox_px": null,
+    "clipped_below_box_px": null,
+    "clip_rect": {
+     "x": 48,
+     "y": 13.55,
+     "width": 133.88,
+     "height": 34.89
+    }
+   }
+  }
+ },
+ "audit": {
+  "index.html:desktop": [
+   {
+    "cls": "uh-brand-name",
+    "text": "K-HSE Insight Hub",
+    "lineHeight": "22.95px",
+    "fontSize": "17px",
+    "clipped_px": 0
+   },
+   {
+    "cls": "uh-brand-sub",
+    "text": "보건·안전·환경 법규 브리핑 & 실무 도구",
+    "lineHeight": "14.175px",
+    "fontSize": "10.5px",
+    "clipped_px": 0
+   },
+   {
+    "cls": "uh-role-text",
+    "text": "로그인",
+    "lineHeight": "18.75px",
+    "fontSize": "12.5px",
+    "clipped_px": 0
+   }
+  ],
+  "index.html:mobile": [
+   {
+    "cls": "uh-brand-name",
+    "text": "K-HSE Insight Hub",
+    "lineHeight": "20.25px",
+    "fontSize": "15px",
+    "clipped_px": 0
+   }
+  ],
+  "jsa.html:desktop": [
+   {
+    "cls": "uh-brand-name",
+    "text": "K-HSE Insight Hub",
+    "lineHeight": "22.95px",
+    "fontSize": "17px",
+    "clipped_px": 0
+   },
+   {
+    "cls": "uh-brand-sub",
+    "text": "보건·안전·환경 법규 브리핑 & 실무 도구",
+    "lineHeight": "14.175px",
+    "fontSize": "10.5px",
+    "clipped_px": 0
+   },
+   {
+    "cls": "uh-role-text",
+    "text": "로그인",
+    "lineHeight": "18.75px",
+    "fontSize": "12.5px",
+    "clipped_px": 0
+   }
+  ],
+  "jsa.html:mobile": [
+   {
+    "cls": "uh-brand-name",
+    "text": "K-HSE Insight Hub",
+    "lineHeight": "20.25px",
+    "fontSize": "15px",
+    "clipped_px": 0
+   }
+  ],
+  "edu.html:desktop": [
+   {
+    "cls": "uh-brand-name",
+    "text": "K-HSE Insight Hub",
+    "lineHeight": "22.95px",
+    "fontSize": "17px",
+    "clipped_px": 0
+   },
+   {
+    "cls": "uh-brand-sub",
+    "text": "보건·안전·환경 법규 브리핑 & 실무 도구",
+    "lineHeight": "14.175px",
+    "fontSize": "10.5px",
+    "clipped_px": 0
+   },
+   {
+    "cls": "uh-role-text",
+    "text": "로그인",
+    "lineHeight": "18.75px",
+    "fontSize": "12.5px",
+    "clipped_px": 0
+   }
+  ],
+  "edu.html:mobile": [
+   {
+    "cls": "uh-brand-name",
+    "text": "K-HSE Insight Hub",
+    "lineHeight": "20.25px",
+    "fontSize": "15px",
+    "clipped_px": 0
+   }
+  ],
+  "risk.html:desktop": [
+   {
+    "cls": "uh-brand-name",
+    "text": "K-HSE Insight Hub",
+    "lineHeight": "22.95px",
+    "fontSize": "17px",
+    "clipped_px": 0
+   },
+   {
+    "cls": "uh-brand-sub",
+    "text": "보건·안전·환경 법규 브리핑 & 실무 도구",
+    "lineHeight": "14.175px",
+    "fontSize": "10.5px",
+    "clipped_px": 0
+   },
+   {
+    "cls": "uh-role-text",
+    "text": "로그인",
+    "lineHeight": "18.75px",
+    "fontSize": "12.5px",
+    "clipped_px": 0
+   }
+  ],
+  "risk.html:mobile": [
+   {
+    "cls": "uh-brand-name",
+    "text": "K-HSE Insight Hub",
+    "lineHeight": "20.25px",
+    "fontSize": "15px",
+    "clipped_px": 0
+   }
+  ]
+ },
+ "audit_summary": {
+  "boxes": 16,
+  "clipped": 0
+ }
+}
