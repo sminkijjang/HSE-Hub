@@ -1,8 +1,10 @@
 /* ============================================================
-   HSE Insight Hub — ⚙️ 관리자 모드
-   · 기존 관리자 인증 재사용: 관리자 이메일 로그인(hse_is_admin) 또는 관리자 코드
+   K-HSE Insight Hub — 관리자 모드
+   · 관리자 인증: 관리자 이메일 로그인(hse_is_admin) 또는 관리자 코드
    · 설정은 Supabase public.site_settings (모든 방문자 읽기 / 관리자만 쓰기)에 저장
    · 화면 반영은 settings.js(HS) → index.html HU.applySettings
+   · 2026-12-16 UI 개편: 딥네이비(#0d2142)·틸(#0b7a68) 포털 디자인 토큰(css/admin.css),
+     이모지 대신 단색 SVG 아이콘, 카드형 설정 화면. 권한·저장 로직은 그대로.
    ============================================================ */
 const HA = (function () {
   'use strict';
@@ -23,6 +25,25 @@ const HA = (function () {
   let membersLoading = false;
   let memberMsg = '';
 
+  /* 단색 SVG 아이콘 — 이모지 대신 */
+  const I = {
+    gear: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.2 5.2l1.7 1.7M17.1 17.1l1.7 1.7M18.8 5.2l-1.7 1.7M6.9 17.1l-1.7 1.7"/></svg>',
+    x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+    lock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 018 0v2.5M12 14.5v2.5"/></svg>',
+    shield: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v6c0 4.4-3 7.6-7 8-4-.4-7-3.6-7-8V6l7-3z"/><path d="M9.5 12l1.8 1.8L15 10"/></svg>',
+    info: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.8h.01"/></svg>',
+    layout: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4" width="17" height="16" rx="2.5"/><path d="M3.5 9h17M9.5 9v11"/></svg>',
+    menu: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>',
+    content: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10v4a1 1 0 001 1h2l5 3V6L7 9H5a1 1 0 00-1 1z"/><path d="M16 9a4 4 0 010 6"/></svg>',
+    agent: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M18.5 15.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></svg>',
+    members: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8.5" r="3.2"/><path d="M3.5 20c.7-3.2 2.9-4.8 5.5-4.8s4.8 1.6 5.5 4.8"/><path d="M16.5 6.2a3 3 0 010 5.6M17.5 15.4c1.7.5 2.8 1.9 3.2 4.1"/></svg>',
+    trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l.8 12a1.5 1.5 0 001.5 1.4h6.4a1.5 1.5 0 001.5-1.4L17.5 7"/><path d="M10 11v5M14 11v5"/></svg>',
+    plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
+    refresh: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 10-2.3 5.7"/><path d="M20 5v6h-6"/></svg>',
+    up: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>',
+    down: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>'
+  };
+
   const $ = (id) => document.getElementById(id);
   function esc(s) {
     return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -31,63 +52,63 @@ const HA = (function () {
     const el = $('adminMsg');
     if (!el) return;
     el.textContent = text || '';
-    el.className = 'text-[11.5px] leading-relaxed rounded-lg px-3 py-2 ' + (type === 'error'
-      ? 'bg-rose-50 text-rose-700 border border-rose-200'
-      : type === 'ok' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-        : 'bg-slate-50 text-slate-600 border border-slate-200');
+    el.className = 'adm-msg' + (type === 'error' ? ' is-error' : type === 'ok' ? ' is-ok' : type === 'warn' ? ' is-warn' : '');
   }
 
   /* ---------------- modal ---------------- */
   function modalHtml() {
-    return `<div id="adminModal" class="fixed inset-0 z-[60] hidden bg-navy-950/75 backdrop-blur-sm items-center justify-center p-3 sm:p-4 overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="adminTitle" onclick="if(event.target===this)HA.close()">
-  <div class="bg-white rounded-2xl w-full max-w-3xl my-6 shadow-2xl border border-slate-200 overflow-hidden">
-    <div class="px-4 sm:px-5 py-4 bg-navy-900 text-white flex items-start justify-between gap-3">
-      <div class="min-w-0">
-        <h2 id="adminTitle" class="text-base sm:text-lg font-bold flex items-center gap-2">⚙️ 관리자 모드</h2>
-        <p class="text-[11.5px] text-slate-400 mt-0.5">레이아웃·메뉴·티커·AI 에이전트 설정 — 저장하면 모든 방문자 화면에 반영됩니다.</p>
+    return `<div id="adminModal" class="hidden" role="dialog" aria-modal="true" aria-labelledby="adminTitle" onclick="if(event.target===this)HA.close()">
+  <div class="adm-card">
+    <div class="adm-head">
+      <span class="adm-head-mark" aria-hidden="true">${I.gear}</span>
+      <div class="adm-head-text">
+        <h2 id="adminTitle">관리자 모드</h2>
+        <p>레이아웃·메뉴·콘텐츠·회원 설정 — 저장하면 모든 방문자 화면에 반영됩니다.</p>
       </div>
-      <button onclick="HA.close()" class="text-slate-400 hover:text-white p-1.5 rounded-lg hover:bg-slate-800 transition shrink-0" aria-label="닫기">
-        <svg viewBox="0 0 24 24" fill="none" class="w-5 h-5" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-      </button>
+      <button type="button" onclick="HA.close()" class="adm-x" aria-label="닫기">${I.x}</button>
     </div>
 
-    <div id="adminLocked" class="p-5 sm:p-6">
-      <p class="text-[13px] text-slate-700 leading-relaxed">관리자만 설정을 바꿀 수 있습니다. <b>관리자 코드</b>를 입력하거나, <b>관리자 이메일 계정</b>으로 로그인한 뒤 잠금을 해제하세요.</p>
-      <div class="mt-4 flex flex-col sm:flex-row gap-2">
-        <input id="adminCode" type="text" autocomplete="off" name="hse-admin-code" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other" style="-webkit-text-security:disc" class="hse-secret-mask flex-1 text-sm px-3 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500" placeholder="관리자 코드" aria-label="관리자 코드"
-               onkeydown="if(event.key==='Enter')HA.tryUnlock()"
-               class="flex-1 text-sm px-3 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500">
-        <button onclick="HA.tryUnlock()" class="px-4 py-2.5 rounded-xl bg-navy-900 hover:bg-navy-800 text-white text-sm font-semibold transition">잠금 해제</button>
+    <div id="adminLocked" class="adm-locked">
+      <span class="adm-lock-ico" aria-hidden="true">${I.lock}</span>
+      <h3>관리자 인증</h3>
+      <p class="adm-lead">관리자만 설정을 바꿀 수 있습니다. <b>관리자 코드</b>를 입력하거나, <b>관리자 이메일 계정</b>으로 로그인한 뒤 잠금을 해제하세요.</p>
+      <div class="adm-lockrow">
+        <input id="adminCode" type="text" autocomplete="off" name="hse-admin-code" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other" style="-webkit-text-security:disc" class="hse-secret-mask adm-input" placeholder="관리자 코드" aria-label="관리자 코드"
+               onkeydown="if(event.key==='Enter')HA.tryUnlock()">
+        <button type="button" onclick="HA.tryUnlock()" class="adm-btn adm-btn--primary">잠금 해제</button>
       </div>
-      <div class="mt-3 flex flex-wrap items-center gap-2">
-        <button onclick="HA.emailLogin()" class="text-[11.5px] font-semibold text-navy-900 border border-slate-300 rounded-lg px-3 py-1.5 hover:border-amber-400 transition">관리자 이메일 로그인</button>
-        <button onclick="HA.checkSession()" class="text-[11.5px] font-semibold text-slate-600 border border-slate-300 rounded-lg px-3 py-1.5 hover:border-amber-400 transition">이미 로그인했다면 여기로</button>
+      <div class="adm-lock-alt">
+        <button type="button" onclick="HA.emailLogin()" class="adm-btn adm-btn--sm">관리자 이메일 로그인</button>
+        <button type="button" onclick="HA.checkSession()" class="adm-btn adm-btn--sm adm-btn--ghost">이미 로그인했다면 확인</button>
       </div>
-      <div id="adminMsg" class="mt-4 text-[11.5px] leading-relaxed rounded-lg px-3 py-2 bg-slate-50 text-slate-600 border border-slate-200">관리자 코드는 게시판 공지 작성에 쓰는 코드와 같습니다.</div>
+      <div id="adminMsg" class="adm-msg">관리자 코드는 게시판 공지 작성에 쓰는 코드와 같습니다.</div>
     </div>
 
-    <div id="adminRestricted" class="hidden p-5 sm:p-6">
-      <div class="rounded-xl border border-sky-200 bg-sky-50 p-4">
-        <p class="text-[13.5px] font-bold text-sky-900">🛡️ 운영 관리자 계정입니다</p>
-        <p class="text-[12px] text-sky-800 mt-2 leading-relaxed">운영 관리자는 <b>공지사항 작성</b>과 <b>게시글·댓글 관리(수정·삭제)</b>를 맡습니다.<br>사이트 레이아웃·테마·메뉴 설정과 <b>회원·관리자 등급 변경</b>은 <b>👑 최고 관리자</b> 전용입니다.</p>
-        <button onclick="HA.close(); if(window.HU)HU.go('board')" class="mt-3.5 px-3.5 py-2 rounded-xl bg-navy-900 hover:bg-navy-800 text-white text-[12px] font-semibold transition">게시판에서 공지·게시글 관리하기</button>
+    <div id="adminRestricted" class="adm-restricted hidden">
+      <div class="adm-callout">
+        <span class="adm-callout-ico" aria-hidden="true">${I.shield}</span>
+        <div>
+          <h3>운영 관리자 계정입니다</h3>
+          <p>운영 관리자는 <b>공지사항 작성</b>과 <b>게시글·댓글 관리(수정·삭제)</b>를 맡습니다.<br>사이트 레이아웃·테마·메뉴 설정과 <b>회원·관리자 등급 변경</b>은 <b>최고 관리자</b> 전용입니다.</p>
+          <button type="button" onclick="HA.close(); if(window.HU)HU.go('board')" class="adm-btn adm-btn--primary">게시판에서 공지·게시글 관리하기</button>
+        </div>
       </div>
     </div>
 
-    <div id="adminEditor" class="hidden">
-      <div class="px-3 sm:px-5 pt-3 border-b border-slate-200 flex items-center gap-1 overflow-x-auto tab-scroll bg-slate-50">
-        <button data-atab="layout" onclick="HA.setTab('layout')" class="admin-tab shrink-0 px-3 py-2 rounded-t-lg text-[12px] font-semibold transition">레이아웃</button>
-        <button data-atab="menu" onclick="HA.setTab('menu')" class="admin-tab shrink-0 px-3 py-2 rounded-t-lg text-[12px] font-semibold transition">메뉴(탭)</button>
-        <button data-atab="content" onclick="HA.setTab('content')" class="admin-tab shrink-0 px-3 py-2 rounded-t-lg text-[12px] font-semibold transition">콘텐츠·티커</button>
-        <button data-atab="agent" onclick="HA.setTab('agent')" class="admin-tab shrink-0 px-3 py-2 rounded-t-lg text-[12px] font-semibold transition">AI 에이전트</button>
-        <button data-atab="members" onclick="HA.setTab('members')" class="admin-tab shrink-0 px-3 py-2 rounded-t-lg text-[12px] font-semibold transition">👥 회원·등급 관리</button>
+    <div id="adminEditor" class="adm-editor hidden">
+      <div class="adm-tabs" role="tablist" aria-label="관리자 설정 탭">
+        <button type="button" role="tab" data-atab="layout" onclick="HA.setTab('layout')" class="adm-tab" aria-selected="true">${I.layout}<span>레이아웃</span></button>
+        <button type="button" role="tab" data-atab="menu" onclick="HA.setTab('menu')" class="adm-tab" aria-selected="false">${I.menu}<span>메뉴·탭</span></button>
+        <button type="button" role="tab" data-atab="content" onclick="HA.setTab('content')" class="adm-tab" aria-selected="false">${I.content}<span>콘텐츠·티커</span></button>
+        <button type="button" role="tab" data-atab="agent" onclick="HA.setTab('agent')" class="adm-tab" aria-selected="false">${I.agent}<span>AI 에이전트</span></button>
+        <button type="button" role="tab" data-atab="members" onclick="HA.setTab('members')" class="adm-tab" aria-selected="false">${I.members}<span>회원·등급 관리</span></button>
       </div>
-      <div id="adminBody" class="p-4 sm:p-5 max-h-[62vh] overflow-y-auto"></div>
-      <div class="admin-foot px-4 sm:px-5 pt-3 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2">
-        <div id="adminMsg2" class="text-[11px] text-slate-500">저장하면 새로고침·다른 기기에서도 동일하게 적용됩니다.</div>
-        <div class="flex items-center gap-2">
-          <button onclick="HA.resetAll()" class="px-3 py-2 rounded-xl text-[12px] font-semibold text-slate-600 border border-slate-300 hover:border-rose-400 hover:text-rose-600 transition">기본값 복원</button>
-          <button id="adminSaveBtn" onclick="HA.save()" class="px-4 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-white text-[12.5px] font-bold shadow-sm transition">저장</button>
+      <div id="adminBody" class="adm-body"></div>
+      <div class="adm-foot admin-foot">
+        <div id="adminMsg2" class="adm-foot-msg">저장하면 새로고침·다른 기기에서도 동일하게 적용됩니다.</div>
+        <div class="adm-foot-btns">
+          <button type="button" onclick="HA.resetAll()" class="adm-btn adm-btn--danger">기본값 복원</button>
+          <button type="button" id="adminSaveBtn" onclick="HA.save()" class="adm-btn adm-btn--primary">저장</button>
         </div>
       </div>
     </div>
@@ -106,7 +127,6 @@ const HA = (function () {
   function show() {
     const m = $('adminModal');
     m.classList.remove('hidden');
-    m.classList.add('flex');
     document.body.style.overflow = 'hidden';
   }
   function close() {
@@ -115,8 +135,12 @@ const HA = (function () {
     /* 저장하지 않은 미리보기 변경을 되돌린다 */
     try { if (window.HS && HS.pushToPage) HS.pushToPage(); } catch (e) { /* noop */ }
     m.classList.add('hidden');
-    m.classList.remove('flex');
     document.body.style.overflow = '';
+  }
+
+  function setView(view) {
+    const m = $('adminModal');
+    if (m) m.dataset.view = view;
   }
 
   function open() {
@@ -127,17 +151,20 @@ const HA = (function () {
         $('adminLocked').classList.add('hidden');
         $('adminEditor').classList.add('hidden');
         $('adminRestricted').classList.remove('hidden');
+        setView('restricted');
         return;
       }
       $('adminLocked').classList.add('hidden');
       $('adminRestricted').classList.add('hidden');
       $('adminEditor').classList.remove('hidden');
+      setView('editor');
       loadDraft();
       render();
     } else {
       $('adminLocked').classList.remove('hidden');
       $('adminEditor').classList.add('hidden');
       $('adminRestricted').classList.add('hidden');
+      setView('locked');
       msg('관리자 코드는 게시판 공지 작성에 쓰는 코드와 같습니다.');
       setTimeout(() => { const i = $('adminCode'); if (i) i.focus(); }, 120);
     }
@@ -149,6 +176,7 @@ const HA = (function () {
     const restricted = level === 'admin';
     $('adminEditor').classList.toggle('hidden', restricted);
     $('adminRestricted').classList.toggle('hidden', !restricted);
+    setView(restricted ? 'restricted' : 'editor');
     loadDraft();
     if (!restricted) render();
   }
@@ -255,10 +283,11 @@ const HA = (function () {
   }
 
   /* 한 줄 선택 버튼(컨테이너 폭·사이드바·밀도·열 수) */
-  const SEG_ON = 'bg-white text-navy-900 shadow-sm border border-slate-200';
-  const SEG_OFF = 'text-slate-500 hover:text-navy-900';
   function seg(pathKey, opts, cur) {
-    return `<div data-seg="${pathKey}" class="grid gap-1.5 rounded-xl bg-slate-100 p-1" style="grid-template-columns:repeat(${opts.length},minmax(0,1fr))">${opts.map((o) => `<button type="button" data-key="${o.key}" onclick="HA.pick('${pathKey}','${o.key}')" class="px-2 py-2 rounded-lg text-[11.5px] font-semibold transition ${String(cur) === String(o.key) ? SEG_ON : SEG_OFF}">${o.label}</button>`).join('')}</div>`;
+    return `<div data-seg="${pathKey}" class="adm-seg">${opts.map((o) => {
+      const on = String(cur) === String(o.key);
+      return `<button type="button" data-key="${esc(o.key)}" aria-pressed="${on ? 'true' : 'false'}" onclick="HA.pick('${pathKey}','${esc(o.key)}')" class="${on ? 'is-on' : ''}">${esc(o.label)}</button>`;
+    }).join('')}</div>`;
   }
 
   /* 선택 표시만 다시 칠한다(모달 본문을 통째로 다시 그리면 스크롤 위치가 맨 위로 튄다) */
@@ -266,7 +295,9 @@ const HA = (function () {
     const root = document.querySelector(`#adminBody [data-seg="${pathKey}"]`);
     if (!root) return;
     root.querySelectorAll('button[data-key]').forEach((b) => {
-      b.className = 'px-2 py-2 rounded-lg text-[11.5px] font-semibold transition ' + (b.dataset.key === String(value) ? SEG_ON : SEG_OFF);
+      const on = b.dataset.key === String(value);
+      b.className = on ? 'is-on' : '';
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
   }
 
@@ -327,11 +358,10 @@ const HA = (function () {
   }
 
   function paintTabs() {
-    document.querySelectorAll('#adminEditor .admin-tab').forEach((b) => {
+    document.querySelectorAll('#adminEditor .adm-tab').forEach((b) => {
       const on = b.dataset.atab === tab;
-      b.className = 'admin-tab shrink-0 px-3 py-2 rounded-t-lg text-[12px] font-semibold transition ' + (on
-        ? 'bg-white text-navy-900 border border-slate-200 border-b-white -mb-px'
-        : 'text-slate-500 hover:text-navy-900');
+      b.classList.toggle('is-on', on);
+      b.setAttribute('aria-selected', on ? 'true' : 'false');
     });
   }
 
@@ -359,67 +389,67 @@ const HA = (function () {
       .concat(defaults.filter((t) => hiddenTabs.indexOf(t.key) < 0)
         .map((t) => `<option value="${t.key}" ${l.defaultTab === t.key ? 'selected' : ''}>${esc((draft.tabs.labels || {})[t.key] || t.label)}</option>`)).join('');
 
-    return `<div class="space-y-4">
-      <div class="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-[11px] text-amber-900 leading-relaxed">
-        👑 <b>최고 관리자 전용</b> · 값을 바꾸면 <b>뒤 화면에 바로 반영</b>됩니다(미리보기). 마음에 들면 <b>저장</b>을 누르세요 — 저장하지 않고 닫으면 원래 화면으로 돌아갑니다.
-      </div>
+    return `<div class="adm-stack">
+      <div class="adm-notice">${I.info}<div><b>최고 관리자 전용</b> · 값을 바꾸면 <b>뒤 화면에 바로 반영</b>됩니다(미리보기). 마음에 들면 <b>저장</b>을 누르세요 — 저장하지 않고 닫으면 원래 화면으로 돌아갑니다.</div></div>
 
-      <div>
-        <p class="text-[12px] font-bold text-navy-900 mb-1.5">🖥️ 컨테이너 폭</p>
-        ${seg('width', LO.widths, l.width || 'default')}
-        <p class="text-[10.5px] text-slate-500 mt-1">헤더·본문이 쓸 수 있는 최대 폭입니다. 넓은 모니터에서는 「넓게」·「전체 폭」이 표를 더 많이 보여줍니다.</p>
-      </div>
-
-      <div>
-        <p class="text-[12px] font-bold text-navy-900 mb-1.5">🧭 사이드바 위치</p>
-        ${seg('sidebar', LO.sides, side)}
-        <p class="text-[10.5px] text-slate-500 mt-1">D-Day·아카이브 정보 상자의 위치입니다. 「숨김」은 상단 KPI 설정과 별개로 동작합니다.</p>
-      </div>
-
-      <div>
-        <p class="text-[12px] font-bold text-navy-900 mb-1.5">🚪 첫 화면 기본 탭</p>
-        <select onchange="HA.pick('defaultTab', this.value)" class="w-full text-sm px-3 py-2 rounded-lg border border-slate-300 focus:outline-none focus:border-amber-500">${tabOpts}</select>
-        <p class="text-[10.5px] text-slate-500 mt-1">주소에 <code class="mono">#탭</code>이 없을 때 처음 열리는 탭입니다. 숨긴 탭은 목록에 나오지 않습니다.</p>
-      </div>
-
-      <div class="grid sm:grid-cols-2 gap-3">
-        <div>
-          <p class="text-[12px] font-bold text-navy-900 mb-1.5">▦ 카드·목록 밀도</p>
-          ${seg('density', LO.densities, l.density || 'normal')}
-        </div>
-        <div>
-          <p class="text-[12px] font-bold text-navy-900 mb-1.5">▥ 목록 열 수</p>
-          ${seg('cols', LO.cols, String(l.cols || 'auto'))}
-        </div>
-      </div>
-      <p class="text-[10.5px] text-slate-500">밀도·열 수는 브리핑·최근 사고·사고사례 목록에 적용됩니다. 2열은 넓은 화면(lg 이상)에서만 나란히 배치됩니다.</p>
-
-      <div class="rounded-xl border border-slate-200 p-3 space-y-2.5">
-        <p class="text-[12px] font-bold text-navy-900">상단 영역 표시</p>
-        <label class="flex items-center gap-2 text-[12.5px] text-slate-700"><input type="checkbox" ${l.showTicker !== false ? 'checked' : ''} onchange="HA.setPath('layout.showTicker',this.checked)" class="w-4 h-4 accent-emerald-600">상단 「오늘의 핵심」 티커 표시</label>
-        <label class="flex items-center gap-2 text-[12.5px] text-slate-700"><input type="checkbox" ${l.showKpi !== false ? 'checked' : ''} onchange="HA.setKpi(this.checked)" class="w-4 h-4 accent-emerald-600">「오늘의 브리핑」 요약 표시 <span id="kpiStateNote" class="text-[10px] text-slate-400">(현재 ${l.showKpi === false ? '숨김' : '표시'})</span></label>
-        <label class="flex items-center gap-2 text-[12.5px] text-slate-700"><input id="sideShowChk" type="checkbox" ${side !== 'hidden' ? 'checked' : ''} onchange="HA.pick('sidebar', this.checked ? 'right' : 'hidden')" class="w-4 h-4 accent-emerald-600">우측 사이드바(D-Day·아카이브 정보) 표시</label>
-      </div>
-
-      <div>
-        <p class="text-[12px] font-bold text-navy-900 mb-2">사이트 제목·헤더 부제목</p>
-        <div class="grid sm:grid-cols-2 gap-2">
-          <label class="block"><span class="block text-[11px] font-semibold text-slate-500 mb-1">사이트 제목</span>
-            <input value="${esc(draft.site.title)}" oninput="HA.setPath('site.title',this.value)" class="w-full text-sm px-3 py-2 rounded-lg border border-slate-300 focus:outline-none focus:border-amber-500"></label>
-          <label class="block"><span class="block text-[11px] font-semibold text-slate-500 mb-1">헤더 부제목 문구</span>
-            <input value="${esc(draft.site.subtitle)}" oninput="HA.setPath('site.subtitle',this.value)" class="w-full text-sm px-3 py-2 rounded-lg border border-slate-300 focus:outline-none focus:border-amber-500"></label>
+      <div class="adm-card-sec">
+        <p class="adm-sec-t"><span class="bar"></span>화면 폭과 배치</p>
+        <div class="adm-fields">
+          <div>
+            <p class="adm-label">컨테이너 폭</p>
+            ${seg('width', LO.widths, l.width || 'default')}
+            <p class="adm-help">헤더·본문이 쓸 수 있는 최대 폭입니다. 넓은 모니터에서는 「넓게」·「전체 폭」이 표를 더 많이 보여줍니다.</p>
+          </div>
+          <div>
+            <p class="adm-label">사이드바 위치</p>
+            ${seg('sidebar', LO.sides, side)}
+            <p class="adm-help">D-Day·아카이브 정보 상자의 위치입니다. 「숨김」은 상단 KPI 설정과 별개로 동작합니다.</p>
+          </div>
+          <label class="adm-field">
+            <span class="adm-label">첫 화면 기본 탭</span>
+            <select onchange="HA.pick('defaultTab', this.value)" class="adm-select">${tabOpts}</select>
+            <span class="adm-help">주소에 <code class="adm-code">#탭</code>이 없을 때 처음 열리는 탭입니다. 숨긴 탭은 목록에 나오지 않습니다.</span>
+          </label>
         </div>
       </div>
 
-      <div class="grid sm:grid-cols-2 gap-2">
-        <label class="block"><span class="block text-[11px] font-semibold text-slate-500 mb-1">기본 페이지당 항목 수</span>
-          <select onchange="HA.setPath('layout.pageSize',Number(this.value))" class="w-full text-sm px-3 py-2 rounded-lg border border-slate-300 focus:outline-none focus:border-amber-500">${sizes}</select></label>
-        <label class="block"><span class="block text-[11px] font-semibold text-slate-500 mb-1">강조 컬러 테마</span>
-          <select onchange="HA.setPath('layout.theme',this.value)" class="w-full text-sm px-3 py-2 rounded-lg border border-slate-300 focus:outline-none focus:border-amber-500">${opts}</select></label>
+      <div class="adm-card-sec">
+        <p class="adm-sec-t"><span class="bar"></span>목록 표시</p>
+        <div class="adm-grid2">
+          <div>
+            <p class="adm-label">카드·목록 밀도</p>
+            ${seg('density', LO.densities, l.density || 'normal')}
+          </div>
+          <div>
+            <p class="adm-label">목록 열 수</p>
+            ${seg('cols', LO.cols, String(l.cols || 'auto'))}
+          </div>
+        </div>
+        <p class="adm-help">밀도·열 수는 브리핑·최근 사고·사고사례 목록에 적용됩니다. 2열은 넓은 화면(lg 이상)에서만 나란히 배치됩니다.</p>
       </div>
-      <div class="rounded-lg bg-slate-50 border border-slate-200 px-3 py-2 text-[11px] text-slate-500 leading-relaxed">
-        페이지당 항목 수는 방문자가 각 목록에서 직접 10/20/30개로 바꿀 수 있고, 처음 보이는 값이 여기서 정한 기본값입니다.
-        탭 이름·순서·숨김은 옆의 <b>메뉴(탭)</b> 탭에서 함께 바꿀 수 있습니다.
+
+      <div class="adm-card-sec">
+        <p class="adm-sec-t"><span class="bar"></span>상단 영역 표시</p>
+        <div class="adm-checks">
+          <label class="adm-check"><input type="checkbox" ${l.showTicker !== false ? 'checked' : ''} onchange="HA.setPath('layout.showTicker',this.checked)"><span>상단 「오늘의 핵심」 티커 표시</span></label>
+          <label class="adm-check"><input type="checkbox" ${l.showKpi !== false ? 'checked' : ''} onchange="HA.setKpi(this.checked)"><span>「오늘의 브리핑」 요약 표시 <span id="kpiStateNote" class="adm-opt-note">(현재 ${l.showKpi === false ? '숨김' : '표시'})</span></span></label>
+          <label class="adm-check"><input id="sideShowChk" type="checkbox" ${side !== 'hidden' ? 'checked' : ''} onchange="HA.pick('sidebar', this.checked ? 'right' : 'hidden')"><span>우측 사이드바(D-Day·아카이브 정보) 표시</span></label>
+        </div>
+      </div>
+
+      <div class="adm-card-sec">
+        <p class="adm-sec-t"><span class="bar"></span>사이트 이름과 기본값</p>
+        <div class="adm-grid2">
+          <label class="adm-field"><span class="adm-label">사이트 제목</span>
+            <input value="${esc(draft.site.title)}" oninput="HA.setPath('site.title',this.value)" class="adm-input"></label>
+          <label class="adm-field"><span class="adm-label">헤더 부제목 문구</span>
+            <input value="${esc(draft.site.subtitle)}" oninput="HA.setPath('site.subtitle',this.value)" class="adm-input"></label>
+          <label class="adm-field"><span class="adm-label">기본 페이지당 항목 수</span>
+            <select onchange="HA.setPath('layout.pageSize',Number(this.value))" class="adm-select">${sizes}</select></label>
+          <label class="adm-field"><span class="adm-label">강조 컬러 테마</span>
+            <select onchange="HA.setPath('layout.theme',this.value)" class="adm-select">${opts}</select></label>
+        </div>
+        <p class="adm-help">페이지당 항목 수는 방문자가 각 목록에서 직접 10/20/30개로 바꿀 수 있고, 처음 보이는 값이 여기서 정한 기본값입니다. 탭 이름·순서·숨김은 <b>메뉴·탭</b> 탭에서 함께 바꿀 수 있습니다.</p>
       </div>
     </div>`;
   }
@@ -430,33 +460,31 @@ const HA = (function () {
     const defaults = HS.tabDefaults();
     const rows = draft.tabs.order.map((k, i) => {
       const d = defaults.find((x) => x.key === k) || { label: k };
-      return `<tr class="border-b border-slate-100">
-        <td class="py-2 pr-1 align-middle">
-          <div class="flex flex-col">
-            <button onclick="HA.moveTab('${k}',-1)" ${i === 0 ? 'disabled' : ''} class="text-[10px] leading-none px-1 py-0.5 rounded ${i === 0 ? 'text-slate-300' : 'text-slate-500 hover:bg-slate-100'}" aria-label="위로">▲</button>
-            <button onclick="HA.moveTab('${k}',1)" ${i === draft.tabs.order.length - 1 ? 'disabled' : ''} class="text-[10px] leading-none px-1 py-0.5 rounded ${i === draft.tabs.order.length - 1 ? 'text-slate-300' : 'text-slate-500 hover:bg-slate-100'}" aria-label="아래로">▼</button>
-          </div>
-        </td>
-        <td class="py-2 pr-2 align-middle"><input value="${esc(labels[k] || '')}" placeholder="${esc(d.label)}" oninput="HA.setLabel('${k}',this.value)" class="w-full text-[12.5px] px-2.5 py-1.5 rounded-lg border border-slate-300 focus:outline-none focus:border-amber-500"></td>
-        <td class="py-2 pl-1 align-middle text-right">
-          <label class="inline-flex items-center gap-1.5 text-[11px] text-slate-600 cursor-pointer"><input type="checkbox" ${hidden.indexOf(k) < 0 ? 'checked' : ''} onchange="HA.toggleArr('tabs.hidden','${k}')" class="w-4 h-4 accent-emerald-600">표시</label>
-        </td>
-      </tr>`;
+      const last = draft.tabs.order.length - 1;
+      return `<div class="adm-menrow">
+        <div class="adm-move">
+          <button type="button" onclick="HA.moveTab('${k}',-1)" ${i === 0 ? 'disabled' : ''} aria-label="위로">${I.up}</button>
+          <button type="button" onclick="HA.moveTab('${k}',1)" ${i === last ? 'disabled' : ''} aria-label="아래로">${I.down}</button>
+        </div>
+        <input value="${esc(labels[k] || '')}" placeholder="${esc(d.label)}" oninput="HA.setLabel('${k}',this.value)" class="adm-input" aria-label="${esc(d.label)} 탭 이름">
+        <label class="adm-toggle"><input type="checkbox" ${hidden.indexOf(k) < 0 ? 'checked' : ''} onchange="HA.toggleArr('tabs.hidden','${k}')">표시</label>
+      </div>`;
     }).join('');
-    return `<div class="space-y-3">
-      <p class="text-[12px] text-slate-600 leading-relaxed">탭 이름을 비워 두면 기본 이름을 씁니다. ▲/▼로 순서를 바꾸고, 체크를 풀면 방문자 화면에서 그 탭이 숨겨집니다.</p>
-      <table class="w-full"><thead><tr class="text-[10.5px] text-slate-400 border-b border-slate-200">
-        <th class="text-left font-semibold pb-1.5 w-8">순서</th><th class="text-left font-semibold pb-1.5">탭 이름</th><th class="text-right font-semibold pb-1.5 w-16">노출</th>
-      </tr></thead><tbody>${rows}</tbody></table>
+    return `<div class="adm-stack">
+      <div class="adm-card-sec">
+        <p class="adm-sec-t"><span class="bar"></span>방문자 화면의 탭</p>
+        <p class="adm-sub">탭 이름을 비워 두면 기본 이름을 씁니다. 위·아래 버튼으로 순서를 바꾸고, 체크를 풀면 방문자 화면에서 그 탭이 숨겨집니다.</p>
+        <div class="adm-menlist">${rows}</div>
+      </div>
     </div>`;
   }
 
   function contentHtml() {
     const items = draft.ticker.items || [];
-    const tickerRows = items.length ? items.map((it, i) => `<div class="flex items-center gap-1.5">
-      <input value="${esc(it.text)}" placeholder="예: 내일부터 화관법 시행규칙 개정 시행" oninput="HA.setTicker(${i},'text',this.value)" class="flex-1 text-[12px] px-2.5 py-1.5 rounded-lg border border-slate-300 focus:outline-none focus:border-amber-500">
-      <button onclick="HA.delTicker(${i})" class="shrink-0 text-[11px] text-slate-400 hover:text-rose-600 px-2 py-1" aria-label="삭제">삭제</button>
-    </div>`).join('') : '<p class="text-[11.5px] text-slate-400 py-1">등록된 티커 문구가 없습니다. 비워 두면 「핵심」 브리핑이 자동으로 표시됩니다.</p>';
+    const tickerRows = items.length ? items.map((it, i) => `<div class="adm-tickrow">
+      <input value="${esc(it.text)}" placeholder="예: 내일부터 화관법 시행규칙 개정 시행" oninput="HA.setTicker(${i},'text',this.value)" class="adm-input" aria-label="티커 문구 ${i + 1}">
+      <button type="button" onclick="HA.delTicker(${i})" class="adm-iconbtn" aria-label="삭제">${I.trash}</button>
+    </div>`).join('') : '<p class="adm-empty">등록된 티커 문구가 없습니다. 비워 두면 「핵심」 브리핑이 자동으로 표시됩니다.</p>';
 
     const data = dataCache;
     const briefs = data && data.briefings ? data.briefings.slice(0, 40) : [];
@@ -466,41 +494,39 @@ const HA = (function () {
     const hiddenL = draft.content.hiddenLessons || [];
     const pinL = draft.content.pinnedLessons || [];
 
-    const bRows = briefs.map((b) => `<tr class="border-b border-slate-100">
-      <td class="py-1.5 pr-2 text-[11.5px] text-slate-700 leading-snug">${esc(b.title)}<span class="text-slate-400 ml-1">${esc(b.date || '')}</span></td>
-      <td class="py-1.5 text-center w-12"><input type="checkbox" ${hiddenB.indexOf(b.id) > -1 ? 'checked' : ''} onchange="HA.toggleArr('content.hiddenBriefings','${b.id}')" class="w-3.5 h-3.5 accent-rose-600" aria-label="숨김"></td>
-      <td class="py-1.5 text-center w-12"><input type="checkbox" ${pinB.indexOf(b.id) > -1 ? 'checked' : ''} onchange="HA.toggleArr('content.pinnedBriefings','${b.id}')" class="w-3.5 h-3.5 accent-emerald-600" aria-label="상단 고정"></td>
-    </tr>`).join('');
+    const bRows = briefs.map((b) => `<div class="adm-lrow">
+      <div class="adm-lrow-t">${esc(b.title)}<small>${esc(b.date || '')}</small></div>
+      <input type="checkbox" class="is-hide" ${hiddenB.indexOf(b.id) > -1 ? 'checked' : ''} onchange="HA.toggleArr('content.hiddenBriefings','${b.id}')" aria-label="숨김">
+      <input type="checkbox" ${pinB.indexOf(b.id) > -1 ? 'checked' : ''} onchange="HA.toggleArr('content.pinnedBriefings','${b.id}')" aria-label="상단 고정">
+    </div>`).join('');
 
-    const lRows = lessons.map((l) => `<tr class="border-b border-slate-100">
-      <td class="py-1.5 pr-2 text-[11.5px] text-slate-700 leading-snug">${esc(l.title)}<span class="text-slate-400 ml-1">${esc(l.year || '')}</span></td>
-      <td class="py-1.5 text-center w-12"><input type="checkbox" ${hiddenL.indexOf(l.id) > -1 ? 'checked' : ''} onchange="HA.toggleArr('content.hiddenLessons','${l.id}')" class="w-3.5 h-3.5 accent-rose-600" aria-label="숨김"></td>
-      <td class="py-1.5 text-center w-12"><input type="checkbox" ${pinL.indexOf(l.id) > -1 ? 'checked' : ''} onchange="HA.toggleArr('content.pinnedLessons','${l.id}')" class="w-3.5 h-3.5 accent-emerald-600" aria-label="상단 고정"></td>
-    </tr>`).join('');
+    const lRows = lessons.map((l) => `<div class="adm-lrow">
+      <div class="adm-lrow-t">${esc(l.title)}<small>${esc(l.year || '')}</small></div>
+      <input type="checkbox" class="is-hide" ${hiddenL.indexOf(l.id) > -1 ? 'checked' : ''} onchange="HA.toggleArr('content.hiddenLessons','${l.id}')" aria-label="숨김">
+      <input type="checkbox" ${pinL.indexOf(l.id) > -1 ? 'checked' : ''} onchange="HA.toggleArr('content.pinnedLessons','${l.id}')" aria-label="상단 고정">
+    </div>`).join('');
 
-    return `<div class="space-y-4">
-      <div>
-        <div class="flex items-center justify-between mb-1.5">
-          <p class="text-[12px] font-bold text-navy-900">📢 상단 「오늘의 핵심」 티커</p>
-          <button onclick="HA.addTicker()" class="text-[11px] font-semibold text-navy-900 border border-slate-300 rounded-lg px-2 py-1 hover:border-amber-400">+ 문구 추가</button>
+    return `<div class="adm-stack">
+      <div class="adm-card-sec">
+        <div class="adm-sechead">
+          <p class="adm-sec-t"><span class="bar"></span>상단 「오늘의 핵심」 티커</p>
+          <button type="button" onclick="HA.addTicker()" class="adm-btn adm-btn--sm">${I.plus}문구 추가</button>
         </div>
-        <div class="space-y-1.5">${tickerRows}</div>
+        <div class="adm-ticklist">${tickerRows}</div>
       </div>
-      <div class="grid md:grid-cols-2 gap-4">
-        <div>
-          <p class="text-[12px] font-bold text-navy-900 mb-1">브리핑 숨김·고정 <span class="text-slate-400 font-normal">(최근 40건)</span></p>
-          <div class="rounded-lg border border-slate-200 overflow-hidden max-h-64 overflow-y-auto">
-            <table class="w-full"><thead class="bg-slate-50 sticky top-0"><tr class="text-[10px] text-slate-400">
-              <th class="text-left font-semibold px-2 py-1">제목</th><th class="font-semibold px-1 py-1 w-10">숨김</th><th class="font-semibold px-1 py-1 w-10">고정</th>
-            </tr></thead><tbody class="px-2">${bRows || '<tr><td class="p-2 text-[11px] text-slate-400" colspan="3">브리핑 데이터를 불러오는 중…</td></tr>'}</tbody></table>
+      <div class="adm-twocol">
+        <div class="adm-card-sec">
+          <p class="adm-sec-t"><span class="bar"></span>브리핑 숨김·고정 <small>(최근 40건)</small></p>
+          <div class="adm-listbox">
+            <div class="adm-listhead"><span>제목</span><span>숨김</span><span>고정</span></div>
+            <div class="adm-listscroll">${bRows || '<p class="adm-empty">브리핑 데이터를 불러오는 중…</p>'}</div>
           </div>
         </div>
-        <div>
-          <p class="text-[12px] font-bold text-navy-900 mb-1">사고사례 숨김·고정</p>
-          <div class="rounded-lg border border-slate-200 overflow-hidden max-h-64 overflow-y-auto">
-            <table class="w-full"><thead class="bg-slate-50 sticky top-0"><tr class="text-[10px] text-slate-400">
-              <th class="text-left font-semibold px-2 py-1">제목</th><th class="font-semibold px-1 py-1 w-10">숨김</th><th class="font-semibold px-1 py-1 w-10">고정</th>
-            </tr></thead><tbody>${lRows || '<tr><td class="p-2 text-[11px] text-slate-400" colspan="3">사고사례 데이터를 불러오는 중…</td></tr>'}</tbody></table>
+        <div class="adm-card-sec">
+          <p class="adm-sec-t"><span class="bar"></span>사고사례 숨김·고정</p>
+          <div class="adm-listbox">
+            <div class="adm-listhead"><span>제목</span><span>숨김</span><span>고정</span></div>
+            <div class="adm-listscroll">${lRows || '<p class="adm-empty">사고사례 데이터를 불러오는 중…</p>'}</div>
           </div>
         </div>
       </div>
@@ -508,15 +534,18 @@ const HA = (function () {
   }
 
   function agentHtml() {
-    return `<div class="space-y-3">
-      <p class="text-[12px] text-slate-600 leading-relaxed">화면 우측 하단 🤖 버튼으로 열리는 HSE AI 어시스턴트의 이름과 첫 인사말입니다.</p>
-      <label class="block"><span class="block text-[11px] font-semibold text-slate-500 mb-1">에이전트 이름</span>
-        <input value="${esc(draft.agent.name)}" oninput="HA.setPath('agent.name',this.value)" class="w-full text-sm px-3 py-2 rounded-lg border border-slate-300 focus:outline-none focus:border-amber-500"></label>
-      <label class="block"><span class="block text-[11px] font-semibold text-slate-500 mb-1">인사말</span>
-        <textarea rows="3" oninput="HA.setPath('agent.greeting',this.value)" class="w-full text-sm px-3 py-2 rounded-lg border border-slate-300 focus:outline-none focus:border-amber-500">${esc(draft.agent.greeting)}</textarea></label>
-      <div class="rounded-lg bg-slate-50 border border-slate-200 px-3 py-2 text-[11px] text-slate-500 leading-relaxed">
-        답변은 서버의 <code class="mono">api/hse-agent</code>가 data/hseData·lawsData·koshaGuides·chemData와 실시간 법령·화학물질 API를 조회해 만듭니다.
+    return `<div class="adm-stack">
+      <div class="adm-card-sec">
+        <p class="adm-sec-t"><span class="bar"></span>HSE AI 어시스턴트</p>
+        <p class="adm-sub">화면 우측 하단 HSE AI 버튼으로 열리는 어시스턴트의 이름과 첫 인사말입니다.</p>
+        <div class="adm-fields">
+          <label class="adm-field"><span class="adm-label">에이전트 이름</span>
+            <input value="${esc(draft.agent.name)}" oninput="HA.setPath('agent.name',this.value)" class="adm-input"></label>
+          <label class="adm-field"><span class="adm-label">인사말</span>
+            <textarea rows="3" oninput="HA.setPath('agent.greeting',this.value)" class="adm-textarea">${esc(draft.agent.greeting)}</textarea></label>
+        </div>
       </div>
+      <div class="adm-notice">${I.info}<div>답변은 서버의 <code class="adm-code">api/hse-agent</code>가 data/hseData·lawsData·koshaGuides·chemData와 실시간 법령·화학물질 API를 조회해 만듭니다.</div></div>
     </div>`;
   }
 
@@ -526,20 +555,20 @@ const HA = (function () {
     else delete draft.tabs.labels[key];
   }
 
-  /* ---------------- 👥 회원 · 등급 관리 ---------------- */
+  /* ---------------- 회원 · 등급 관리 ---------------- */
   const ROLE_OPTIONS = [
-    { key: 'super_admin', label: '👑 최고관리자' },
-    { key: 'admin', label: '🛡️ 운영관리자' },
-    { key: 'member', label: '⭐ 정회원' },
-    { key: 'pending', label: '⏳ 승인대기' },
-    { key: 'suspended', label: '🚫 이용정지' }
+    { key: 'super_admin', label: '최고관리자' },
+    { key: 'admin', label: '운영관리자' },
+    { key: 'member', label: '정회원' },
+    { key: 'pending', label: '승인대기' },
+    { key: 'suspended', label: '이용정지' }
   ];
-  const ROLE_BADGE = {
-    super_admin: 'bg-amber-100 text-amber-900 border-amber-300',
-    admin: 'bg-sky-100 text-sky-800 border-sky-200',
-    member: 'bg-emerald-100 text-emerald-800 border-emerald-200',
-    pending: 'bg-slate-100 text-slate-600 border-slate-300',
-    suspended: 'bg-rose-100 text-rose-700 border-rose-200'
+  const ROLE_CHIP = {
+    super_admin: 'adm-pill--navy',
+    admin: 'adm-pill--blue',
+    member: 'adm-pill--teal',
+    pending: 'adm-pill--amber',
+    suspended: 'adm-pill--red'
   };
   const PROVIDER_LABEL = { kakao: '카카오', email: '이메일' };
 
@@ -569,8 +598,9 @@ const HA = (function () {
 
   function membersHtml() {
     if (level !== 'super') {
-      return `<div class="rounded-xl border border-sky-200 bg-sky-50 p-4 text-[12px] text-sky-800 leading-relaxed">
-        🛡️ 회원·등급 관리는 <b>최고 관리자(👑)</b> 전용입니다. 운영 관리자는 공지·게시글 관리를 맡습니다.</div>`;
+      return `<div class="adm-card-sec">
+        <p class="adm-sub" style="margin:0">회원·등급 관리는 <b>최고 관리자</b> 전용입니다. 운영 관리자는 공지·게시글 관리를 맡습니다.</p>
+      </div>`;
     }
     const mode = approvalMode || 'auto';
     const counts = members.reduce((a, m) => { a[m.role] = (a[m.role] || 0) + 1; return a; }, {});
@@ -580,65 +610,76 @@ const HA = (function () {
       const sub = m.email && m.email !== name ? m.email : (m.email ? '' : '—');
       /* 최고관리자 계정은 목록에서 등급을 바꿀 수 없다(서버 RPC가 소유자 계정 강등을 막는다). */
       const locked = m.role === 'super_admin';
+      const roleLabel = (ROLE_OPTIONS.find((o) => o.key === m.role) || {}).label || m.role;
       const opts = ROLE_OPTIONS.map((o) => `<option value="${o.key}" ${m.role === o.key ? 'selected' : ''}>${o.label}</option>`).join('');
-      return `<tr class="border-b border-slate-100">
-        <td class="py-2 pr-2 align-middle">
-          <div class="flex items-center gap-1.5 flex-wrap">
-            <span class="font-semibold text-slate-800">${esc(name)}</span>
-            <span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold border ${ROLE_BADGE[m.role] || 'bg-slate-100 text-slate-600 border-slate-200'}">${esc((ROLE_OPTIONS.find((o) => o.key === m.role) || {}).label || m.role)}</span>
+      return `<tr>
+        <td>
+          <div class="adm-mname">
+            <b>${esc(name)}</b>
+            <span class="adm-pill ${ROLE_CHIP[m.role] || 'adm-pill--muted'}">${esc(roleLabel)}</span>
           </div>
-          <p class="text-[10.5px] text-slate-400 truncate max-w-[220px]">${esc(sub)}</p>
+          ${sub ? `<p class="adm-mmail">${esc(sub)}</p>` : ''}
         </td>
-        <td class="py-2 pr-2 align-middle text-slate-600">${esc(PROVIDER_LABEL[m.provider] || m.provider || '-')}</td>
-        <td class="py-2 pr-2 align-middle text-slate-500 whitespace-nowrap">${esc(dateOnly(m.created_at))}</td>
-        <td class="py-2 pr-2 align-middle">
+        <td>${esc(PROVIDER_LABEL[m.provider] || m.provider || '-')}</td>
+        <td class="adm-mdate">${esc(dateOnly(m.created_at))}</td>
+        <td>
           ${locked
-            ? '<span class="text-[10.5px] text-slate-400">최고 관리자 고정</span>'
-            : `<select id="mrole-${m.user_id}" class="text-[11.5px] px-2 py-1.5 rounded-lg border border-slate-300 bg-white focus:outline-none focus:border-amber-500">${opts}</select>`}
+            ? '<span class="adm-pill adm-pill--muted">최고 관리자 고정</span>'
+            : `<select id="mrole-${esc(m.user_id)}" class="adm-select adm-mrole" aria-label="${esc(name)} 등급">${opts}</select>`}
         </td>
-        <td class="py-2 align-middle text-right">
-          ${locked ? '' : `<button onclick="HA.saveRole('${m.user_id}')" class="text-[11px] font-semibold text-navy-900 border border-slate-300 rounded-lg px-2.5 py-1 hover:border-amber-400 transition">저장</button>`}
+        <td>
+          ${locked ? '' : `<button type="button" onclick="HA.saveRole('${esc(m.user_id)}')" class="adm-btn adm-btn--sm">저장</button>`}
         </td>
       </tr>`;
-    }).join('') : '<tr><td colspan="5" class="p-3 text-[11.5px] text-slate-400">회원이 없습니다.</td></tr>';
+    }).join('') : '<tr><td colspan="5" class="adm-mempty">회원이 없습니다.</td></tr>';
 
-    return `<div class="space-y-4">
-      <div class="rounded-xl border border-slate-200 p-3">
-        <div class="flex items-center justify-between gap-2 mb-2">
-          <p class="text-[12px] font-bold text-navy-900">가입 승인 방식</p>
-          <span class="text-[10.5px] px-2 py-0.5 rounded-full border ${mode === 'auto' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-amber-50 text-amber-800 border-amber-200'}">현재: ${mode === 'auto' ? '가입 시 자동 정회원' : '관리자 승인 후 정회원'}</span>
+    const mmCls = /실패|못했습니다/.test(memberMsg) ? 'is-error' : /저장|바꿨|승인/.test(memberMsg) ? 'is-ok' : '';
+
+    return `<div class="adm-stack">
+      <div class="adm-card-sec">
+        <div class="adm-approval-head">
+          <p class="adm-sec-t"><span class="bar"></span>가입 승인 방식</p>
+          <span class="adm-pill ${mode === 'auto' ? 'adm-pill--teal' : 'adm-pill--amber'}">현재: ${mode === 'auto' ? '가입 시 자동 정회원' : '관리자 승인 후 정회원'}</span>
         </div>
-        <div class="space-y-2">
-          <label class="flex items-start gap-2 rounded-lg border ${mode === 'auto' ? 'border-emerald-300 bg-emerald-50/60' : 'border-slate-200'} px-3 py-2 cursor-pointer">
-            <input type="radio" name="approvalMode" value="auto" ${mode === 'auto' ? 'checked' : ''} onchange="HA.setApprovalMode('auto')" class="mt-0.5 w-3.5 h-3.5 accent-emerald-600">
-            <span class="text-[12px] text-slate-700 leading-relaxed"><b>가입 시 자동 정회원</b> — 가입하면 바로 ⭐ 정회원으로 글·댓글·이력 저장을 씁니다.</span>
+        <div>
+          <label class="adm-opt ${mode === 'auto' ? 'is-on' : ''}">
+            <input type="radio" name="approvalMode" value="auto" ${mode === 'auto' ? 'checked' : ''} onchange="HA.setApprovalMode('auto')">
+            <span><b>가입 시 자동 정회원</b> — 가입하면 바로 정회원으로 글·댓글·이력 저장을 씁니다.</span>
           </label>
-          <label class="flex items-start gap-2 rounded-lg border ${mode === 'manual' ? 'border-amber-300 bg-amber-50/60' : 'border-slate-200'} px-3 py-2 cursor-pointer">
-            <input type="radio" name="approvalMode" value="manual" ${mode === 'manual' ? 'checked' : ''} onchange="HA.setApprovalMode('manual')" class="mt-0.5 w-3.5 h-3.5 accent-amber-600">
-            <span class="text-[12px] text-slate-700 leading-relaxed"><b>관리자 승인 후 정회원</b> — 신규 가입자는 ⏳ 승인대기가 되고, 아래 목록에서 승인해야 정회원이 됩니다.</span>
+          <label class="adm-opt ${mode === 'manual' ? 'is-on' : ''}">
+            <input type="radio" name="approvalMode" value="manual" ${mode === 'manual' ? 'checked' : ''} onchange="HA.setApprovalMode('manual')">
+            <span><b>관리자 승인 후 정회원</b> — 신규 가입자는 승인대기가 되고, 아래 목록에서 승인해야 정회원이 됩니다.</span>
           </label>
         </div>
-        <p class="mt-2 text-[10.5px] text-slate-500 leading-relaxed">이 설정은 <b>앞으로 가입하는 회원</b>에게 적용됩니다. 이미 가입한 회원의 등급은 아래 목록에서 바꿀 수 있습니다.</p>
+        <p class="adm-help">이 설정은 <b>앞으로 가입하는 회원</b>에게 적용됩니다. 이미 가입한 회원의 등급은 아래 목록에서 바꿀 수 있습니다.</p>
       </div>
 
-      <div>
-        <div class="flex items-center justify-between gap-2 mb-1.5">
-          <p class="text-[12px] font-bold text-navy-900">전체 회원 <span class="text-slate-400 font-normal">(${members.length}명 · 👑 ${counts.super_admin || 0} / 🛡️ ${counts.admin || 0} / ⭐ ${counts.member || 0} / ⏳ ${counts.pending || 0} / 🚫 ${counts.suspended || 0})</span></p>
-          <button onclick="HA.reloadMembers()" class="text-[11px] font-semibold text-slate-600 border border-slate-300 rounded-lg px-2 py-1 hover:border-amber-400 transition">↻ 새로고침</button>
+      <div class="adm-card-sec">
+        <div class="adm-members-head">
+          <p class="adm-sec-t"><span class="bar"></span>전체 회원 <small>(${members.length}명)</small></p>
+          <button type="button" onclick="HA.reloadMembers()" class="adm-btn adm-btn--sm">${I.refresh}새로고침</button>
         </div>
-        <div class="admin-members rounded-lg border border-slate-200 overflow-x-auto">
-          <table class="w-full text-[11.5px]">
-            <thead class="bg-slate-50"><tr class="text-[10.5px] text-slate-400">
-              <th class="text-left font-semibold px-2.5 py-1.5">회원 · 이메일</th>
-              <th class="text-left font-semibold px-2 py-1.5">로그인</th>
-              <th class="text-left font-semibold px-2 py-1.5">가입일</th>
-              <th class="text-left font-semibold px-2 py-1.5">등급</th>
-              <th class="text-right font-semibold px-2.5 py-1.5"></th>
+        <div class="adm-stats">
+          <div class="adm-stat"><b>${members.length}</b><span>전체 회원</span></div>
+          <div class="adm-stat adm-stat--super"><b>${counts.super_admin || 0}</b><span>최고관리자</span></div>
+          <div class="adm-stat"><b>${counts.admin || 0}</b><span>운영관리자</span></div>
+          <div class="adm-stat"><b>${counts.member || 0}</b><span>정회원</span></div>
+          <div class="adm-stat adm-stat--pending"><b>${counts.pending || 0}</b><span>승인대기</span></div>
+          <div class="adm-stat adm-stat--suspended"><b>${counts.suspended || 0}</b><span>이용정지</span></div>
+        </div>
+        <div class="adm-members">
+          <table>
+            <thead><tr>
+              <th>회원 · 이메일</th>
+              <th>로그인</th>
+              <th>가입일</th>
+              <th>등급</th>
+              <th></th>
             </tr></thead>
             <tbody>${rows}</tbody>
           </table>
         </div>
-        <p id="memberMsg" class="mt-2 text-[11px] ${/실패|못했습니다/.test(memberMsg) ? 'text-rose-600 font-semibold' : /저장|바꿨|승인/.test(memberMsg) ? 'text-emerald-600 font-semibold' : 'text-slate-500'}">${esc(memberMsg || '')}</p>
+        <p id="memberMsg" class="adm-mmessage ${mmCls}">${esc(memberMsg || '')}</p>
       </div>
     </div>`;
   }
@@ -693,10 +734,10 @@ const HA = (function () {
     const box = $('adminMsg2');
     try {
       await HS.save(draft, adminCode);
-      if (box) { box.textContent = '저장되었습니다 · 모든 방문자에게 반영됩니다.'; box.className = 'text-[11px] font-semibold text-emerald-600'; }
+      if (box) { box.textContent = '저장되었습니다 · 모든 방문자에게 반영됩니다.'; box.className = 'adm-foot-msg is-ok'; }
       msg('설정을 저장했습니다.', 'ok');
     } catch (e) {
-      if (box) { box.textContent = '저장 실패: ' + String((e && e.message) || e); box.className = 'text-[11px] font-semibold text-rose-600'; }
+      if (box) { box.textContent = '저장 실패: ' + String((e && e.message) || e); box.className = 'adm-foot-msg is-err'; }
       msg('저장하지 못했습니다: ' + String((e && e.message) || e), 'error');
     } finally {
       busy = false;
@@ -714,7 +755,7 @@ const HA = (function () {
       render();
       msg('기본값으로 복원했습니다.', 'ok');
       const box = $('adminMsg2');
-      if (box) { box.textContent = '기본값으로 복원되었습니다.'; box.className = 'text-[11px] font-semibold text-emerald-600'; }
+      if (box) { box.textContent = '기본값으로 복원되었습니다.'; box.className = 'adm-foot-msg is-ok'; }
     } catch (e) {
       msg('복원하지 못했습니다: ' + String((e && e.message) || e), 'error');
     } finally { busy = false; }

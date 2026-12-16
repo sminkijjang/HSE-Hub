@@ -1,0 +1,944 @@
+{
+ "tag": "before",
+ "screens": {
+  "pc-locked": {
+   "vw": 1440,
+   "vh": 900,
+   "docOverflow": 0,
+   "modalOverflow": 0,
+   "cardOverflow": 0,
+   "bodyOverflow": 0,
+   "outside": [],
+   "smallInputs": [
+    {
+     "el": "#adminCode.hse-secret-mask.flex-1",
+     "fs": "14px"
+    }
+   ],
+   "overlaps": [
+    {
+     "sel": "#hseAgentFab",
+     "fz": 70,
+     "modalZ": 60
+    },
+    {
+     "sel": "#hseAgentFab",
+     "by": ".hb-ai-fab-txt"
+    }
+   ],
+   "tabs": [],
+   "card": {
+    "l": 336,
+    "r": 1104,
+    "t": 306,
+    "b": 594,
+    "w": 768,
+    "h": 288
+   }
+  },
+  "pc-layout": {
+   "vw": 1440,
+   "vh": 900,
+   "docOverflow": 0,
+   "modalOverflow": 0,
+   "cardOverflow": 0,
+   "bodyOverflow": 0,
+   "outside": [],
+   "smallInputs": [
+    {
+     "el": ".w-full.text-sm",
+     "fs": "14px"
+    },
+    {
+     "el": ".w-full.text-sm",
+     "fs": "14px"
+    },
+    {
+     "el": ".w-full.text-sm",
+     "fs": "14px"
+    },
+    {
+     "el": ".w-full.text-sm",
+     "fs": "14px"
+    },
+    {
+     "el": ".w-full.text-sm",
+     "fs": "14px"
+    }
+   ],
+   "overlaps": [
+    {
+     "sel": "#hseAgentFab",
+     "fz": 70,
+     "modalZ": 60
+    },
+    {
+     "sel": "#hseAgentFab",
+     "by": ".hb-ai-fab-txt"
+    }
+   ],
+   "tabs": [
+    {
+     "text": "레이아웃",
+     "l": 357,
+     "r": 427,
+     "cardR": 1104,
+     "inside": true
+    },
+    {
+     "text": "메뉴(탭)",
+     "l": 431,
+     "r": 498,
+     "cardR": 1104,
+     "inside": true
+    },
+    {
+     "text": "콘텐츠·티커",
+     "l": 502,
+     "r": 585,
+     "cardR": 1104,
+     "inside": true
+    },
+    {
+     "text": "AI 에이전트",
+     "l": 589,
+     "r": 672,
+     "cardR": 1104,
+     "inside": true
+    },
+    {
+     "text": "👥 회원·등급 관리",
+     "l": 676,
+     "r": 791,
+     "cardR": 1104,
+     "inside": true
+    }
+   ],
+   "foot": {
+    "top": 762,
+    "bottom": 823,
+    "vh": 900,
+    "inView": true
+   },
+   "card": {
+    "l": 336,
+    "r": 1104,
+    "t": 76,
+    "b": 824,
+    "w": 768,
+    "h": 748
+   }
+  },
+  "pc-menu": {
+   "vw": 1440,
+   "vh": 900,
+   "docOverflow": 0,
+   "modalOverflow": 0,
+   "cardOverflow": 0,
+   "bodyOverflow": 0,
+   "outside": [],
+   "smallInputs": [
+    {
+     "el": ".w-full.text-[12.5px]",
+     "fs": "12.5px"
+    },
+    {
+     "el": ".w-full.text-[12.5px]",
+     "fs": "12.5px"
+    },
+    {
+     "el": ".w-full.text-[12.5px]",
+     "fs": "12.5px"
+    },
+    {
+     "el": ".w-full.text-[12.5px]",
+     "fs": "12.5px"
+    },
+    {
+     "el": ".w-full.text-[12.5px]",
+     "fs": "12.5px"
+    },
+    {
+     "el": ".w-full.text-[12.5px]",
+     "fs": "12.5px"
+    },
+    {
+     "el": ".w-full.text-[12.5px]",
+     "fs": "12.5px"
+    },
+    {
+     "el": ".w-full.text-[12.5px]",
+     "fs": "12.5px"
+    }
+   ],
+   "overlaps": [
+    {
+     "sel": "#hseAgentFab",
+     "fz": 70,
+     "modalZ": 60
+    },
+    {
+     "sel": "#hseAgentFab",
+     "by": ".hb-ai-fab-txt"
+    }
+   ],
+   "tabs": [
+    {
+     "text": "레이아웃",
+     "l": 357,
+     "r": 425,
+     "cardR": 1104,
+     "inside": true
+    },
+    {
+     "text": "메뉴(탭)",
+     "l": 429,
+     "r": 498,
+     "cardR": 1104,
+     "inside": true
+    },
+    {
+     "text": "콘텐츠·티커",
+     "l": 502,
+     "r": 585,
+     "cardR": 1104,
+     "inside": true
+    },
+    {
+     "text": "AI 에이전트",
+     "l": 589,
+     "r": 672,
+     "cardR": 1104,
+     "inside": true
+    },
+    {
+     "text": "👥 회원·등급 관리",
+     "l": 676,
+     "r": 791,
+     "cardR": 1104,
+     "inside": true
+    }
+   ],
+   "foot": {
+    "top": 730,
+    "bottom": 791,
+    "vh": 900,
+    "inView": true
+   },
+   "card": {
+    "l": 336,
+    "r": 1104,
+    "t": 108,
+    "b": 792,
+    "w": 768,
+    "h": 684
+   }
+  },
+  "pc-content": {
+   "vw": 1440,
+   "vh": 900,
+   "docOverflow": 0,
+   "modalOverflow": 0,
+   "cardOverflow": 0,
+   "bodyOverflow": 0,
+   "outside": [],
+   "smallInputs": [],
+   "overlaps": [
+    {
+     "sel": "#hseAgentFab",
+     "fz": 70,
+     "modalZ": 60
+    },
+    {
+     "sel": "#hseAgentFab",
+     "by": ".hb-ai-fab-txt"
+    }
+   ],
+   "tabs": [
+    {
+     "text": "레이아웃",
+     "l": 357,
+     "r": 425,
+     "cardR": 1104,
+     "inside": true
+    },
+    {
+     "text": "메뉴(탭)",
+     "l": 429,
+     "r": 496,
+     "cardR": 1104,
+     "inside": true
+    },
+    {
+     "text": "콘텐츠·티커",
+     "l": 500,
+     "r": 585,
+     "cardR": 1104,
+     "inside": true
+    },
+    {
+     "text": "AI 에이전트",
+     "l": 589,
+     "r": 672,
+     "cardR": 1104,
+     "inside": true
+    },
+    {
+     "text": "👥 회원·등급 관리",
+     "l": 676,
+     "r": 791,
+     "cardR": 1104,
+     "inside": true
+    }
+   ],
+   "foot": {
+    "top": 679,
+    "bottom": 740,
+    "vh": 900,
+    "inView": true
+   },
+   "card": {
+    "l": 336,
+    "r": 1104,
+    "t": 159,
+    "b": 741,
+    "w": 768,
+    "h": 582
+   }
+  },
+  "pc-agent": {
+   "vw": 1440,
+   "vh": 900,
+   "docOverflow": 0,
+   "modalOverflow": 0,
+   "cardOverflow": 0,
+   "bodyOverflow": 0,
+   "outside": [],
+   "smallInputs": [
+    {
+     "el": ".w-full.text-sm",
+     "fs": "14px"
+    },
+    {
+     "el": ".w-full.text-sm",
+     "fs": "14px"
+    }
+   ],
+   "overlaps": [
+    {
+     "sel": "#hseAgentFab",
+     "fz": 70,
+     "modalZ": 60
+    },
+    {
+     "sel": "#hseAgentFab",
+     "by": ".hb-ai-fab-txt"
+    }
+   ],
+   "tabs": [
+    {
+     "text": "레이아웃",
+     "l": 357,
+     "r": 425,
+     "cardR": 1104,
+     "inside": true
+    },
+    {
+     "text": "메뉴(탭)",
+     "l": 429,
+     "r": 496,
+     "cardR": 1104,
+     "inside": true
+    },
+    {
+     "text": "콘텐츠·티커",
+     "l": 500,
+     "r": 583,
+     "cardR": 1104,
+     "inside": true
+    },
+    {
+     "text": "AI 에이전트",
+     "l": 587,
+     "r": 672,
+     "cardR": 1104,
+     "inside": true
+    },
+    {
+     "text": "👥 회원·등급 관리",
+     "l": 676,
+     "r": 791,
+     "cardR": 1104,
+     "inside": true
+    }
+   ],
+   "foot": {
+    "top": 631,
+    "bottom": 692,
+    "vh": 900,
+    "inView": true
+   },
+   "card": {
+    "l": 336,
+    "r": 1104,
+    "t": 207,
+    "b": 693,
+    "w": 768,
+    "h": 486
+   }
+  },
+  "pc-members": {
+   "vw": 1440,
+   "vh": 900,
+   "docOverflow": 0,
+   "modalOverflow": 0,
+   "cardOverflow": 0,
+   "bodyOverflow": 0,
+   "outside": [],
+   "smallInputs": [
+    {
+     "el": "#mrole-u-2.text-[11.5px].px-2",
+     "fs": "11.5px"
+    },
+    {
+     "el": "#mrole-u-3.text-[11.5px].px-2",
+     "fs": "11.5px"
+    },
+    {
+     "el": "#mrole-u-4.text-[11.5px].px-2",
+     "fs": "11.5px"
+    },
+    {
+     "el": "#mrole-u-5.text-[11.5px].px-2",
+     "fs": "11.5px"
+    },
+    {
+     "el": "#mrole-u-6.text-[11.5px].px-2",
+     "fs": "11.5px"
+    },
+    {
+     "el": "#mrole-u-7.text-[11.5px].px-2",
+     "fs": "11.5px"
+    },
+    {
+     "el": "#mrole-u-8.text-[11.5px].px-2",
+     "fs": "11.5px"
+    }
+   ],
+   "overlaps": [
+    {
+     "sel": "#hseAgentFab",
+     "fz": 70,
+     "modalZ": 60
+    },
+    {
+     "sel": "#hseAgentFab",
+     "by": ".hb-ai-fab-txt"
+    }
+   ],
+   "tabs": [
+    {
+     "text": "레이아웃",
+     "l": 357,
+     "r": 425,
+     "cardR": 1104,
+     "inside": true
+    },
+    {
+     "text": "메뉴(탭)",
+     "l": 429,
+     "r": 496,
+     "cardR": 1104,
+     "inside": true
+    },
+    {
+     "text": "콘텐츠·티커",
+     "l": 500,
+     "r": 583,
+     "cardR": 1104,
+     "inside": true
+    },
+    {
+     "text": "AI 에이전트",
+     "l": 587,
+     "r": 670,
+     "cardR": 1104,
+     "inside": true
+    },
+    {
+     "text": "👥 회원·등급 관리",
+     "l": 674,
+     "r": 791,
+     "cardR": 1104,
+     "inside": true
+    }
+   ],
+   "foot": {
+    "top": 762,
+    "bottom": 823,
+    "vh": 900,
+    "inView": true
+   },
+   "card": {
+    "l": 336,
+    "r": 1104,
+    "t": 76,
+    "b": 824,
+    "w": 768,
+    "h": 748
+   }
+  },
+  "pc-restricted": {
+   "vw": 1440,
+   "vh": 900,
+   "docOverflow": 0,
+   "modalOverflow": 0,
+   "cardOverflow": 0,
+   "bodyOverflow": 0,
+   "outside": [],
+   "smallInputs": [],
+   "overlaps": [
+    {
+     "sel": "#hseAgentFab",
+     "fz": 70,
+     "modalZ": 60
+    },
+    {
+     "sel": "#hseAgentFab",
+     "by": ".hb-ai-fab-txt"
+    }
+   ],
+   "tabs": [],
+   "card": {
+    "l": 336,
+    "r": 1104,
+    "t": 311,
+    "b": 589,
+    "w": 768,
+    "h": 279
+   }
+  },
+  "pc-errors": [],
+  "m-locked": {
+   "vw": 390,
+   "vh": 844,
+   "docOverflow": 0,
+   "modalOverflow": 0,
+   "cardOverflow": 0,
+   "bodyOverflow": 0,
+   "outside": [],
+   "smallInputs": [],
+   "overlaps": [
+    {
+     "sel": "#hseAgentFab",
+     "fz": 70,
+     "modalZ": 60
+    },
+    {
+     "sel": "#hseAgentFab",
+     "by": ".hb-ai-fab-txt"
+    }
+   ],
+   "tabs": [],
+   "card": {
+    "l": 12,
+    "r": 378,
+    "t": 16,
+    "b": 400,
+    "w": 366,
+    "h": 384
+   }
+  },
+  "m-layout": {
+   "vw": 390,
+   "vh": 844,
+   "docOverflow": 0,
+   "modalOverflow": 0,
+   "cardOverflow": 0,
+   "bodyOverflow": 0,
+   "outside": [],
+   "smallInputs": [],
+   "overlaps": [
+    {
+     "sel": "#hseAgentFab",
+     "fz": 70,
+     "modalZ": 60
+    },
+    {
+     "sel": "#hseAgentFab",
+     "by": ".hb-ai-fab-txt"
+    }
+   ],
+   "tabs": [
+    {
+     "text": "레이아웃",
+     "l": 25,
+     "r": 95,
+     "cardR": 378,
+     "inside": true
+    },
+    {
+     "text": "메뉴(탭)",
+     "l": 99,
+     "r": 166,
+     "cardR": 378,
+     "inside": true
+    },
+    {
+     "text": "콘텐츠·티커",
+     "l": 170,
+     "r": 253,
+     "cardR": 378,
+     "inside": true
+    },
+    {
+     "text": "AI 에이전트",
+     "l": 257,
+     "r": 340,
+     "cardR": 378,
+     "inside": true
+    },
+    {
+     "text": "👥 회원·등급 관리",
+     "l": 25,
+     "r": 140,
+     "cardR": 378,
+     "inside": true
+    }
+   ],
+   "foot": {
+    "top": 742,
+    "bottom": 827,
+    "vh": 844,
+    "inView": true
+   },
+   "card": {
+    "l": 12,
+    "r": 378,
+    "t": 16,
+    "b": 828,
+    "w": 366,
+    "h": 812
+   }
+  },
+  "m-menu": {
+   "vw": 390,
+   "vh": 844,
+   "docOverflow": 0,
+   "modalOverflow": 0,
+   "cardOverflow": 0,
+   "bodyOverflow": 0,
+   "outside": [],
+   "smallInputs": [],
+   "overlaps": [
+    {
+     "sel": "#hseAgentFab",
+     "fz": 70,
+     "modalZ": 60
+    },
+    {
+     "sel": "#hseAgentFab",
+     "by": ".hb-ai-fab-txt"
+    }
+   ],
+   "tabs": [
+    {
+     "text": "레이아웃",
+     "l": 25,
+     "r": 93,
+     "cardR": 378,
+     "inside": true
+    },
+    {
+     "text": "메뉴(탭)",
+     "l": 97,
+     "r": 166,
+     "cardR": 378,
+     "inside": true
+    },
+    {
+     "text": "콘텐츠·티커",
+     "l": 170,
+     "r": 253,
+     "cardR": 378,
+     "inside": true
+    },
+    {
+     "text": "AI 에이전트",
+     "l": 257,
+     "r": 340,
+     "cardR": 378,
+     "inside": true
+    },
+    {
+     "text": "👥 회원·등급 관리",
+     "l": 25,
+     "r": 140,
+     "cardR": 378,
+     "inside": true
+    }
+   ],
+   "foot": {
+    "top": 741,
+    "bottom": 827,
+    "vh": 844,
+    "inView": true
+   },
+   "card": {
+    "l": 12,
+    "r": 378,
+    "t": 16,
+    "b": 828,
+    "w": 366,
+    "h": 812
+   }
+  },
+  "m-content": {
+   "vw": 390,
+   "vh": 844,
+   "docOverflow": 0,
+   "modalOverflow": 0,
+   "cardOverflow": 0,
+   "bodyOverflow": 0,
+   "outside": [],
+   "smallInputs": [],
+   "overlaps": [
+    {
+     "sel": "#hseAgentFab",
+     "fz": 70,
+     "modalZ": 60
+    },
+    {
+     "sel": "#hseAgentFab",
+     "by": ".hb-ai-fab-txt"
+    }
+   ],
+   "tabs": [
+    {
+     "text": "레이아웃",
+     "l": 25,
+     "r": 93,
+     "cardR": 378,
+     "inside": true
+    },
+    {
+     "text": "메뉴(탭)",
+     "l": 97,
+     "r": 164,
+     "cardR": 378,
+     "inside": true
+    },
+    {
+     "text": "콘텐츠·티커",
+     "l": 168,
+     "r": 253,
+     "cardR": 378,
+     "inside": true
+    },
+    {
+     "text": "AI 에이전트",
+     "l": 257,
+     "r": 340,
+     "cardR": 378,
+     "inside": true
+    },
+    {
+     "text": "👥 회원·등급 관리",
+     "l": 25,
+     "r": 140,
+     "cardR": 378,
+     "inside": true
+    }
+   ],
+   "foot": {
+    "top": 742,
+    "bottom": 827,
+    "vh": 844,
+    "inView": true
+   },
+   "card": {
+    "l": 12,
+    "r": 378,
+    "t": 16,
+    "b": 828,
+    "w": 366,
+    "h": 812
+   }
+  },
+  "m-agent": {
+   "vw": 390,
+   "vh": 844,
+   "docOverflow": 0,
+   "modalOverflow": 0,
+   "cardOverflow": 0,
+   "bodyOverflow": 0,
+   "outside": [],
+   "smallInputs": [],
+   "overlaps": [
+    {
+     "sel": "#hseAgentFab",
+     "fz": 70,
+     "modalZ": 60
+    },
+    {
+     "sel": "#hseAgentFab",
+     "by": ".hb-ai-fab-txt"
+    }
+   ],
+   "tabs": [
+    {
+     "text": "레이아웃",
+     "l": 25,
+     "r": 93,
+     "cardR": 378,
+     "inside": true
+    },
+    {
+     "text": "메뉴(탭)",
+     "l": 97,
+     "r": 164,
+     "cardR": 378,
+     "inside": true
+    },
+    {
+     "text": "콘텐츠·티커",
+     "l": 168,
+     "r": 251,
+     "cardR": 378,
+     "inside": true
+    },
+    {
+     "text": "AI 에이전트",
+     "l": 255,
+     "r": 340,
+     "cardR": 378,
+     "inside": true
+    },
+    {
+     "text": "👥 회원·등급 관리",
+     "l": 25,
+     "r": 140,
+     "cardR": 378,
+     "inside": true
+    }
+   ],
+   "foot": {
+    "top": 537,
+    "bottom": 623,
+    "vh": 844,
+    "inView": true
+   },
+   "card": {
+    "l": 12,
+    "r": 378,
+    "t": 16,
+    "b": 624,
+    "w": 366,
+    "h": 608
+   }
+  },
+  "m-members": {
+   "vw": 390,
+   "vh": 844,
+   "docOverflow": 0,
+   "modalOverflow": 0,
+   "cardOverflow": 0,
+   "bodyOverflow": 0,
+   "outside": [],
+   "smallInputs": [],
+   "overlaps": [
+    {
+     "sel": "#hseAgentFab",
+     "fz": 70,
+     "modalZ": 60
+    },
+    {
+     "sel": "#hseAgentFab",
+     "by": ".hb-ai-fab-txt"
+    }
+   ],
+   "tabs": [
+    {
+     "text": "레이아웃",
+     "l": 25,
+     "r": 93,
+     "cardR": 378,
+     "inside": true
+    },
+    {
+     "text": "메뉴(탭)",
+     "l": 97,
+     "r": 164,
+     "cardR": 378,
+     "inside": true
+    },
+    {
+     "text": "콘텐츠·티커",
+     "l": 168,
+     "r": 251,
+     "cardR": 378,
+     "inside": true
+    },
+    {
+     "text": "AI 에이전트",
+     "l": 255,
+     "r": 338,
+     "cardR": 378,
+     "inside": true
+    },
+    {
+     "text": "👥 회원·등급 관리",
+     "l": 25,
+     "r": 142,
+     "cardR": 378,
+     "inside": true
+    }
+   ],
+   "foot": {
+    "top": 742,
+    "bottom": 827,
+    "vh": 844,
+    "inView": true
+   },
+   "card": {
+    "l": 12,
+    "r": 378,
+    "t": 16,
+    "b": 828,
+    "w": 366,
+    "h": 812
+   }
+  },
+  "m-restricted": {
+   "vw": 390,
+   "vh": 844,
+   "docOverflow": 0,
+   "modalOverflow": 0,
+   "cardOverflow": 0,
+   "bodyOverflow": 0,
+   "outside": [],
+   "smallInputs": [],
+   "overlaps": [
+    {
+     "sel": "#hseAgentFab",
+     "fz": 70,
+     "modalZ": 60
+    },
+    {
+     "sel": "#hseAgentFab",
+     "by": ".hb-ai-fab-txt"
+    }
+   ],
+   "tabs": [],
+   "card": {
+    "l": 12,
+    "r": 378,
+    "t": 16,
+    "b": 339,
+    "w": 366,
+    "h": 323
+   }
+  },
+  "m-errors": []
+ }
+}
