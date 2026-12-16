@@ -888,7 +888,9 @@ div.hb-modal { align-items: safe center; }   /* Tailwind items-center 보다 특
    · 닫힘: 오른쪽 아래 버튼(44×44 이상)
    · 열림(2026-12-16 사용자 요청 "싸이즈를 키워줘 화면 거의 꽉차게, 패드는 크기에 따라"):
        - 휴대폰 세로(≤640px): 위 safe-area·최소 여백만 남기고 화면을 거의 다 채우는 풀시트
-       - 태블릿(641~1024px): 화면 크기에 비례하는 가운데 모달(폭 86vw·높이 88dvh)
+       - 태블릿(641~1024px): 가운데 컴팩트 모달(폭 min(540px, 76vw)·높이 min(740px, 76dvh))
+         — 2026-12-16 민기님 재요청 "패드는 조금 작게해도 될듯 휴대폰 피씨는 오케":
+           처음엔 86vw·88dvh 로 화면을 거의 다 덮었으나, 패드에서는 배경이 여유 있게 남는 편이 낫다.
        - 데스크톱(≥1025px): 오른쪽 아래 도킹(폭 440~520px·높이 min(760px, 86dvh)), 크기 조절 가능
    · 휴대폰은 100dvh 에 더해 agent.js 가 visualViewport 높이(--hb-ai-vv-h)·위치(--hb-ai-vv-top)를 넘겨
      키보드가 올라오면 입력창이 가리지 않게 패널을 보이는 영역에 맞춰 줄인다.
@@ -1064,15 +1066,16 @@ body.hb-ai-open #hbBackBar { display: none !important; }
   .hb-ai-chip { min-height: 40px; }
   .hb-ai-input, .hb-ai-send { min-height: 44px; }
 }
-/* 태블릿(641px~1024px): 가운데 모달, 화면 크기에 비례해 커진다 */
+/* 태블릿(641px~1024px): 가운데 컴팩트 모달 — 배경이 넉넉히 남는 크기(2026-12-16 민기님 "패드는 조금 작게").
+   768×1024 → 540×740, 820×1180 → 540×740. 회전(1024×768)·작은 패드에서도 76vw·76dvh 로 줄어 화면 안에 들어온다. */
 @media (min-width: 641px) and (max-width: 1024px) {
   .hb-ai-panel {
     left: 50%; right: auto;
     top: 50%; bottom: auto;
     transform: translate(-50%, -50%);
-    width: min(720px, 86vw);
-    height: min(88vh, 1040px);
-    height: min(88dvh, 1040px);
+    width: min(540px, 76vw);
+    height: min(740px, 76vh);
+    height: min(740px, 76dvh);
     max-height: none;
     border-radius: 22px;
   }
