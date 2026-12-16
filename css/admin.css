@@ -1,0 +1,700 @@
+/* ============================================================
+   K-HSE Insight Hub — 관리자 모드 (admin.js)
+   ------------------------------------------------------------
+   · index.html 의 「관리자 모드」 모달(#adminModal) 전용 스타일.
+   · 현재 포털 디자인 토큰(unified.css · portal.css)의 딥네이비
+     (#0d2142 · --mx-navy / --uh-slate)와 틸(#0b7a68 · --mx-teal / --uh-teal),
+     흰 카드 · 둥근 모서리 · 절제된 그림자를 그대로 이어받는다.
+   · 이모지 대신 단색 SVG 아이콘만 쓴다(admin.js 마크업).
+   · 모바일(≤639px): 탭은 줄바꿈 알약, 회원 표는 카드, 입력 글자는 16px
+     (iOS 자동 확대 방지), 카드 안 본문만 스크롤되고 저장 바는 항상 보인다.
+   · z-index 90 — 플로팅 「← 뒤로」·HSE AI(≈70)·맨 위로 버튼보다 위에 덮어
+     모달 안 버튼을 가리지 않게 한다(로그인 모달 96 아래, 토스트 80 위).
+   ============================================================ */
+
+#adminModal {
+  --adm-navy: #0d2142;
+  --adm-navy-2: #16305c;
+  --adm-teal: #0b7a68;
+  --adm-teal-dark: #09614f;
+  --adm-teal-soft: #e6f4f1;
+  --adm-ink: #142033;
+  --adm-ink-2: #4b5a70;
+  --adm-muted: #6b7a90;
+  --adm-line: #dce5ef;
+  --adm-line-2: #edf2f8;
+  --adm-bg: #f3f6fb;
+  --adm-surface: #ffffff;
+  --adm-surface-2: #f3f6fb;
+  --adm-danger: #b91c1c;
+  --adm-danger-soft: #fdecec;
+  --adm-success: #15803d;
+  --adm-success-soft: #e8f6ec;
+  --adm-amber: #b45309;
+  --adm-amber-soft: #fef3e2;
+  --adm-focus: 0 0 0 3px rgba(11, 122, 104, .24);
+
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(8, 20, 38, .62);
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+  overflow: hidden;
+  color: var(--adm-ink);
+  box-sizing: border-box;
+}
+#adminModal.hidden { display: none !important; }
+#adminModal *,
+#adminModal *::before,
+#adminModal *::after { box-sizing: border-box; }
+
+/* ---------------- 카드 틀 ---------------- */
+#adminModal[data-view="locked"] .adm-card,
+#adminModal[data-view="restricted"] .adm-card { width: min(100%, 520px); }
+#adminModal .adm-card {
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 880px);
+  max-width: 100%;
+  max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  background: var(--adm-surface);
+  border-radius: 20px;
+  border: 1px solid rgba(255, 255, 255, .08);
+  box-shadow: 0 28px 64px -28px rgba(4, 16, 34, .62), 0 2px 8px rgba(4, 16, 34, .12);
+  overflow: hidden;
+}
+
+/* ---------------- 머리 ---------------- */
+#adminModal .adm-head {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 18px 20px;
+  color: #fff;
+  background:
+    radial-gradient(460px 150px at 88% -30%, rgba(11, 122, 104, .62), transparent 72%),
+    linear-gradient(135deg, var(--adm-navy) 0%, var(--adm-navy-2) 100%);
+}
+#adminModal .adm-head-mark {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, .12);
+  border: 1px solid rgba(255, 255, 255, .18);
+  color: #fff;
+}
+#adminModal .adm-head-mark svg { width: 21px; height: 21px; }
+#adminModal .adm-head-text { flex: 1 1 auto; min-width: 0; }
+#adminModal .adm-head h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 900;
+  line-height: 1.3;
+  letter-spacing: -.02em;
+}
+#adminModal .adm-head p {
+  margin: 3px 0 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: rgba(226, 238, 250, .74);
+  word-break: keep-all;
+}
+#adminModal .adm-x {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, .22);
+  background: rgba(255, 255, 255, .08);
+  color: #fff;
+  cursor: pointer;
+  transition: background .14s, border-color .14s;
+}
+#adminModal .adm-x:hover { background: rgba(255, 255, 255, .18); border-color: rgba(255, 255, 255, .36); }
+#adminModal .adm-x svg { width: 18px; height: 18px; }
+#adminModal .adm-x:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(255, 255, 255, .35); }
+
+/* ---------------- 잠금 화면 ---------------- */
+#adminLocked.hidden, #adminRestricted.hidden, #adminEditor.hidden { display: none !important; }
+#adminModal .adm-locked { padding: 26px 24px 24px; overflow-y: auto; }
+#adminModal .adm-lock-ico {
+  width: 52px;
+  height: 52px;
+  display: grid;
+  place-items: center;
+  border-radius: 16px;
+  background: var(--adm-teal-soft);
+  color: var(--adm-teal-dark);
+  margin-bottom: 14px;
+}
+#adminModal .adm-lock-ico svg { width: 26px; height: 26px; }
+#adminModal .adm-locked h3 {
+  margin: 0 0 6px;
+  font-size: 17px;
+  font-weight: 900;
+  letter-spacing: -.02em;
+  color: var(--adm-navy);
+}
+#adminModal .adm-lead { margin: 0; font-size: 13px; line-height: 1.65; color: var(--adm-ink-2); word-break: keep-all; }
+#adminModal .adm-lockrow { display: flex; gap: 8px; margin-top: 16px; }
+#adminModal .adm-lockrow .adm-input { flex: 1 1 auto; min-width: 0; }
+#adminModal .adm-lockrow .adm-btn { flex: none; min-height: 46px; padding: 0 20px; }
+#adminModal .adm-lock-alt { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+
+/* ---------------- 운영관리자 안내 ---------------- */
+#adminModal .adm-restricted { padding: 24px 24px 26px; overflow-y: auto; }
+#adminModal .adm-callout {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 18px;
+  border: 1px solid #cfe3df;
+  border-radius: 16px;
+  background: linear-gradient(180deg, #f4faf8 0%, #ffffff 100%);
+}
+#adminModal .adm-callout-ico {
+  flex: none;
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  border-radius: 11px;
+  background: var(--adm-teal-soft);
+  color: var(--adm-teal-dark);
+}
+#adminModal .adm-callout-ico svg { width: 19px; height: 19px; }
+#adminModal .adm-callout h3 { margin: 0 0 5px; font-size: 14.5px; font-weight: 900; color: var(--adm-navy); letter-spacing: -.01em; }
+#adminModal .adm-callout p { margin: 0; font-size: 12.5px; line-height: 1.65; color: var(--adm-ink-2); word-break: keep-all; }
+#adminModal .adm-callout p b { color: var(--adm-navy); font-weight: 800; }
+#adminModal .adm-callout .adm-btn { margin-top: 14px; }
+
+/* ---------------- 편집기: 탭 · 본문 · 저장 바 ---------------- */
+#adminModal .adm-editor {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+#adminModal .adm-tabs {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 12px;
+  background: var(--adm-surface-2);
+  border-bottom: 1px solid var(--adm-line);
+}
+#adminModal .adm-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--adm-ink-2);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: -.01em;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background .14s, color .14s, box-shadow .14s;
+}
+#adminModal .adm-tab svg { width: 15px; height: 15px; flex: none; opacity: .8; }
+#adminModal .adm-tab:hover { background: rgba(255, 255, 255, .78); color: var(--adm-navy); }
+#adminModal .adm-tab.is-on {
+  background: var(--adm-navy);
+  color: #fff;
+  box-shadow: 0 4px 12px -5px rgba(13, 33, 66, .55);
+}
+#adminModal .adm-tab.is-on svg { opacity: 1; }
+#adminModal .adm-tab:focus-visible { outline: none; box-shadow: var(--adm-focus); }
+
+#adminModal .adm-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: min(64vh, 640px);
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 16px 18px;
+  background: var(--adm-bg);
+}
+#adminModal .adm-body::-webkit-scrollbar { width: 8px; }
+#adminModal .adm-body::-webkit-scrollbar-thumb { background: #cdd9e6; border-radius: 8px; }
+
+#adminModal .adm-foot {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 12px 18px;
+  padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  background: var(--adm-surface);
+  border-top: 1px solid var(--adm-line);
+}
+#adminModal .adm-foot-msg { flex: 1 1 180px; min-width: 0; font-size: 11.5px; line-height: 1.45; color: var(--adm-muted); }
+#adminModal .adm-foot-msg.is-ok { color: var(--adm-success); font-weight: 700; }
+#adminModal .adm-foot-msg.is-err { color: var(--adm-danger); font-weight: 700; }
+#adminModal .adm-foot-btns { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+
+/* ---------------- 공통 조각 ---------------- */
+#adminModal .adm-stack { display: flex; flex-direction: column; gap: 14px; }
+#adminModal .adm-card-sec {
+  background: var(--adm-surface);
+  border: 1px solid var(--adm-line);
+  border-radius: 14px;
+  padding: 14px 16px 15px;
+}
+#adminModal .adm-sec-t {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 0 10px;
+  font-size: 12.5px;
+  font-weight: 900;
+  letter-spacing: -.01em;
+  color: var(--adm-navy);
+}
+#adminModal .adm-sec-t .bar { width: 3px; height: 13px; border-radius: 2px; background: var(--adm-teal); flex: none; }
+#adminModal .adm-sec-t small { font-size: 11px; font-weight: 600; color: var(--adm-muted); }
+#adminModal .adm-sub { font-size: 12px; line-height: 1.6; color: var(--adm-ink-2); margin: 0 0 10px; word-break: keep-all; }
+#adminModal .adm-help { margin: 6px 0 0; font-size: 11.5px; line-height: 1.6; color: var(--adm-muted); word-break: keep-all; }
+#adminModal .adm-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--adm-surface-2);
+  border: 1px solid var(--adm-line);
+  color: var(--adm-ink-2);
+}
+#adminModal .adm-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid #cfe6e1;
+  background: var(--adm-teal-soft);
+  color: #0a4f45;
+  font-size: 12px;
+  line-height: 1.6;
+  word-break: keep-all;
+}
+#adminModal .adm-notice svg { width: 16px; height: 16px; flex: none; margin-top: 2px; }
+#adminModal .adm-notice b { font-weight: 800; }
+
+/* 버튼 */
+#adminModal .adm-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 11px;
+  border: 1px solid var(--adm-line);
+  background: var(--adm-surface);
+  color: var(--adm-navy);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: -.01em;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background .14s, border-color .14s, color .14s, transform .1s;
+}
+#adminModal .adm-btn svg { width: 15px; height: 15px; flex: none; }
+#adminModal .adm-btn:hover { border-color: var(--adm-teal); color: var(--adm-teal-dark); }
+#adminModal .adm-btn:active { transform: scale(.99); }
+#adminModal .adm-btn:focus-visible { outline: none; box-shadow: var(--adm-focus); }
+#adminModal .adm-btn:disabled { opacity: .55; cursor: default; }
+#adminModal .adm-btn--primary { background: var(--adm-teal); border-color: var(--adm-teal); color: #fff; }
+#adminModal .adm-btn--primary:hover { background: var(--adm-teal-dark); border-color: var(--adm-teal-dark); color: #fff; }
+#adminModal .adm-btn--ghost { background: transparent; }
+#adminModal .adm-btn--sm { min-height: 34px; padding: 0 11px; font-size: 12px; border-radius: 9px; }
+#adminModal .adm-btn--danger:hover { border-color: #e2a5a5; color: var(--adm-danger); background: #fff; }
+#adminModal .adm-iconbtn {
+  flex: none;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--adm-line);
+  border-radius: 10px;
+  background: var(--adm-surface);
+  color: var(--adm-muted);
+  cursor: pointer;
+  transition: color .14s, border-color .14s;
+}
+#adminModal .adm-iconbtn:hover { color: var(--adm-danger); border-color: #ecc0c0; }
+#adminModal .adm-iconbtn svg { width: 16px; height: 16px; }
+
+/* 메시지 상자 */
+#adminModal .adm-msg {
+  margin-top: 14px;
+  padding: 10px 12px;
+  border-radius: 11px;
+  border: 1px solid var(--adm-line);
+  background: var(--adm-surface-2);
+  color: var(--adm-ink-2);
+  font-size: 12px;
+  line-height: 1.6;
+  word-break: keep-all;
+}
+#adminModal .adm-msg.is-error { background: var(--adm-danger-soft); border-color: #f5c2c2; color: var(--adm-danger); font-weight: 600; }
+#adminModal .adm-msg.is-ok { background: var(--adm-success-soft); border-color: #bfe3cb; color: var(--adm-success); font-weight: 600; }
+#adminModal .adm-msg.is-warn { background: var(--adm-amber-soft); border-color: #f3d4a8; color: #92400e; font-weight: 600; }
+
+/* 입력 */
+#adminModal .adm-field { display: block; min-width: 0; }
+#adminModal .adm-label { display: block; margin-bottom: 5px; font-size: 11.5px; font-weight: 800; color: var(--adm-ink-2); }
+#adminModal .adm-input,
+#adminModal .adm-select,
+#adminModal .adm-textarea {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 9px 12px;
+  border-radius: 11px;
+  border: 1px solid var(--adm-line);
+  background: var(--adm-surface);
+  color: var(--adm-ink);
+  font: inherit;
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+#adminModal .adm-select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 34px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%234b5a70' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 11px center;
+  background-size: 15px 15px;
+  cursor: pointer;
+}
+#adminModal .adm-input:focus,
+#adminModal .adm-select:focus,
+#adminModal .adm-textarea:focus { outline: none; border-color: var(--adm-teal); box-shadow: var(--adm-focus); }
+#adminModal .adm-input::placeholder,
+#adminModal .adm-textarea::placeholder { color: #96a5b8; }
+#adminModal .adm-textarea { resize: vertical; min-height: 86px; }
+
+/* 한 줄 선택 */
+#adminModal .adm-seg {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--adm-line);
+  border-radius: 12px;
+  background: var(--adm-surface-2);
+}
+#adminModal .adm-seg button {
+  min-width: 0;
+  min-height: 38px;
+  padding: 6px 6px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--adm-ink-2);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.25;
+  cursor: pointer;
+  transition: background .14s, color .14s, box-shadow .14s;
+}
+#adminModal .adm-seg button:hover { color: var(--adm-navy); }
+#adminModal .adm-seg button.is-on {
+  background: var(--adm-surface);
+  border-color: var(--adm-line);
+  color: var(--adm-navy);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, .08);
+}
+#adminModal .adm-seg button:focus-visible { outline: none; box-shadow: var(--adm-focus); }
+
+/* 체크 상자 */
+#adminModal .adm-checks { display: flex; flex-direction: column; gap: 6px; }
+#adminModal .adm-check {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 11px;
+  border: 1px solid var(--adm-line);
+  border-radius: 10px;
+  background: var(--adm-surface);
+  color: var(--adm-ink);
+  font-size: 12.5px;
+  line-height: 1.45;
+  cursor: pointer;
+}
+#adminModal .adm-check:hover { border-color: #c5d5e5; }
+#adminModal .adm-check input[type="checkbox"] { flex: none; width: 17px; height: 17px; accent-color: var(--adm-teal); margin: 0; }
+#adminModal .adm-check .adm-opt-note { font-size: 10.5px; color: var(--adm-muted); }
+
+/* ---------------- 레이아웃 탭 ---------------- */
+#adminModal .adm-grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+#adminModal .adm-fields { display: flex; flex-direction: column; gap: 12px; }
+
+/* ---------------- 메뉴(탭) ---------------- */
+#adminModal .adm-menlist { display: flex; flex-direction: column; gap: 8px; }
+#adminModal .adm-menrow {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--adm-line);
+  border-radius: 12px;
+  background: var(--adm-surface);
+}
+#adminModal .adm-move { display: flex; flex-direction: column; gap: 2px; }
+#adminModal .adm-move button {
+  width: 30px;
+  height: 22px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--adm-line);
+  border-radius: 6px;
+  background: var(--adm-surface-2);
+  color: var(--adm-ink-2);
+  cursor: pointer;
+}
+#adminModal .adm-move button:hover:not(:disabled) { border-color: var(--adm-teal); color: var(--adm-teal-dark); background: #fff; }
+#adminModal .adm-move button:disabled { opacity: .35; cursor: default; }
+#adminModal .adm-move svg { width: 12px; height: 12px; }
+#adminModal .adm-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--adm-ink-2);
+  white-space: nowrap;
+  cursor: pointer;
+}
+#adminModal .adm-toggle input { width: 16px; height: 16px; accent-color: var(--adm-teal); margin: 0; }
+#adminModal .adm-empty { padding: 14px 4px; text-align: center; font-size: 12px; color: var(--adm-muted); }
+
+/* ---------------- 콘텐츠·티커 ---------------- */
+#adminModal .adm-sechead { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+#adminModal .adm-sechead .adm-sec-t { margin: 0; }
+#adminModal .adm-ticklist { display: flex; flex-direction: column; gap: 7px; }
+#adminModal .adm-tickrow { display: flex; align-items: center; gap: 6px; }
+#adminModal .adm-tickrow .adm-input { flex: 1 1 auto; min-width: 0; }
+#adminModal .adm-twocol { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+#adminModal .adm-listbox { border: 1px solid var(--adm-line); border-radius: 12px; background: var(--adm-surface); overflow: hidden; }
+#adminModal .adm-listhead,
+#adminModal .adm-lrow { display: grid; grid-template-columns: minmax(0, 1fr) 42px 42px; align-items: center; }
+#adminModal .adm-listhead {
+  padding: 8px 10px;
+  background: var(--adm-surface-2);
+  border-bottom: 1px solid var(--adm-line);
+  font-size: 10.5px;
+  font-weight: 800;
+  color: var(--adm-muted);
+}
+#adminModal .adm-listhead span:nth-child(2),
+#adminModal .adm-listhead span:nth-child(3) { text-align: center; }
+#adminModal .adm-listscroll { max-height: 264px; overflow-y: auto; overscroll-behavior: contain; }
+#adminModal .adm-lrow { padding: 7px 10px; border-bottom: 1px solid var(--adm-line-2); }
+#adminModal .adm-lrow:last-child { border-bottom: 0; }
+#adminModal .adm-lrow-t { min-width: 0; font-size: 11.5px; line-height: 1.5; color: var(--adm-ink); word-break: keep-all; overflow-wrap: anywhere; }
+#adminModal .adm-lrow-t small { margin-left: 4px; font-size: 10.5px; color: var(--adm-muted); white-space: nowrap; }
+#adminModal .adm-lrow input[type="checkbox"] { justify-self: center; width: 16px; height: 16px; margin: 0; accent-color: var(--adm-teal); }
+#adminModal .adm-lrow input[type="checkbox"].is-hide { accent-color: #c23b2e; }
+
+/* ---------------- 회원·등급 관리 ---------------- */
+#adminModal .adm-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--adm-line);
+  background: var(--adm-surface-2);
+  color: var(--adm-ink-2);
+  font-size: 10.5px;
+  font-weight: 800;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+#adminModal .adm-pill--teal { background: var(--adm-teal-soft); border-color: #cfe6e1; color: var(--adm-teal-dark); }
+#adminModal .adm-pill--navy { background: var(--adm-navy); border-color: var(--adm-navy); color: #fff; }
+#adminModal .adm-pill--blue { background: #e8edf6; border-color: #cbd8ea; color: #1e3a5f; }
+#adminModal .adm-pill--amber { background: var(--adm-amber-soft); border-color: #f3d4a8; color: var(--adm-amber); }
+#adminModal .adm-pill--red { background: var(--adm-danger-soft); border-color: #f5c2c2; color: var(--adm-danger); }
+#adminModal .adm-pill--muted { background: var(--adm-surface-2); border-color: var(--adm-line); color: var(--adm-ink-2); }
+
+#adminModal .adm-approval-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+#adminModal .adm-approval-head .adm-sec-t { margin: 0; }
+#adminModal .adm-opt {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 11px 12px;
+  border: 1px solid var(--adm-line);
+  border-radius: 12px;
+  background: var(--adm-surface);
+  cursor: pointer;
+  transition: border-color .14s, background .14s;
+}
+#adminModal .adm-opt + .adm-opt { margin-top: 6px; }
+#adminModal .adm-opt input { flex: none; width: 16px; height: 16px; margin: 2px 0 0; accent-color: var(--adm-teal); }
+#adminModal .adm-opt span { font-size: 12.5px; line-height: 1.55; color: var(--adm-ink-2); word-break: keep-all; }
+#adminModal .adm-opt b { color: var(--adm-navy); font-weight: 800; }
+#adminModal .adm-opt.is-on { border-color: #9fd3ca; background: #f4faf8; }
+
+#adminModal .adm-members-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+#adminModal .adm-members-head .adm-sec-t { margin: 0; }
+
+#adminModal .adm-stats { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; margin-bottom: 10px; }
+#adminModal .adm-stat {
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--adm-line);
+  border-radius: 11px;
+  background: var(--adm-surface);
+}
+#adminModal .adm-stat b { display: block; font-size: 16px; font-weight: 900; line-height: 1.2; letter-spacing: -.02em; color: var(--adm-navy); }
+#adminModal .adm-stat span { display: block; margin-top: 2px; font-size: 10px; font-weight: 700; color: var(--adm-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#adminModal .adm-stat--super { border-color: #cbd8ea; background: #f5f8fd; }
+#adminModal .adm-stat--pending { border-color: #f3d4a8; background: #fffaf3; }
+#adminModal .adm-stat--suspended { border-color: #f5c2c2; background: #fff6f6; }
+
+#adminModal .adm-members { border: 1px solid var(--adm-line); border-radius: 12px; background: var(--adm-surface); overflow: hidden; }
+#adminModal .adm-members table { width: 100%; border-collapse: collapse; font-size: 12px; }
+#adminModal .adm-members thead th {
+  padding: 9px 10px;
+  text-align: left;
+  background: var(--adm-surface-2);
+  border-bottom: 1px solid var(--adm-line);
+  color: var(--adm-muted);
+  font-size: 10.5px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+#adminModal .adm-members thead th:last-child { width: 60px; }
+#adminModal .adm-members tbody td { padding: 10px; border-bottom: 1px solid var(--adm-line-2); vertical-align: middle; color: var(--adm-ink-2); }
+#adminModal .adm-members tbody tr:last-child td { border-bottom: 0; }
+#adminModal .adm-mname { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+#adminModal .adm-mname b { font-size: 12.5px; font-weight: 800; color: var(--adm-navy); }
+#adminModal .adm-mmail { margin: 2px 0 0; font-size: 11px; color: var(--adm-muted); overflow-wrap: anywhere; }
+#adminModal .adm-mrole { width: 100%; max-width: 152px; min-height: 36px; padding: 6px 28px 6px 10px; font-size: 12px; }
+#adminModal .adm-mdate { white-space: nowrap; }
+#adminModal .adm-mempty { padding: 16px !important; text-align: center; color: var(--adm-muted); font-size: 12px; }
+#adminModal .adm-mmessage { margin: 9px 0 0; font-size: 11.5px; line-height: 1.5; color: var(--adm-muted); }
+#adminModal .adm-mmessage.is-error { color: var(--adm-danger); font-weight: 700; }
+#adminModal .adm-mmessage.is-ok { color: var(--adm-success); font-weight: 700; }
+
+/* ---------------- 좁은 화면 (≤639px) ---------------- */
+@media (max-width: 639px) {
+  #adminModal { padding: 8px; align-items: center; }
+  #adminModal .adm-card { border-radius: 16px; max-height: calc(100vh - 16px); max-height: calc(100dvh - 16px); }
+  #adminModal .adm-head { padding: 13px 14px; gap: 10px; }
+  #adminModal .adm-head-mark { width: 34px; height: 34px; border-radius: 10px; }
+  #adminModal .adm-head-mark svg { width: 18px; height: 18px; }
+  #adminModal .adm-head h2 { font-size: 16px; }
+  #adminModal .adm-head p { font-size: 11px; }
+  #adminModal .adm-x { width: 34px; height: 34px; }
+
+  #adminModal .adm-locked, #adminModal .adm-restricted { padding: 18px 14px 18px; }
+  #adminModal .adm-lockrow { flex-direction: column; }
+  #adminModal .adm-lockrow .adm-btn { width: 100%; }
+
+  #adminModal .adm-tabs { padding: 7px 10px; gap: 5px 4px; }
+  #adminModal .adm-tab { flex: 0 0 auto; min-height: 38px; padding: 0 11px; font-size: 12px; }
+  #adminModal .adm-tab svg { display: none; }
+
+  #adminModal .adm-body { padding: 12px 12px 14px; max-height: none; }
+  #adminModal .adm-stack { gap: 10px; }
+  #adminModal .adm-card-sec { padding: 12px 12px 13px; border-radius: 12px; }
+  #adminModal .adm-grid2 { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+
+  #adminModal .adm-foot { padding: 10px 12px; padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px)); gap: 6px; }
+  #adminModal .adm-foot-msg { flex-basis: 100%; font-size: 11px; }
+  #adminModal .adm-foot-btns { width: 100%; margin-left: 0; }
+  #adminModal .adm-foot-btns .adm-btn { flex: 1 1 0; min-height: 44px; }
+  #adminModal .adm-seg button { min-height: 40px; }
+
+  #adminModal .adm-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+  /* 회원 목록 — 표를 회원 카드로 */
+  #adminModal .adm-members { border: 0; border-radius: 0; background: transparent; overflow: visible; }
+  #adminModal .adm-members table { display: block; width: 100%; }
+  #adminModal .adm-members thead { display: none; }
+  #adminModal .adm-members tbody { display: block; }
+  #adminModal .adm-members tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "who who" "prov date" "role act";
+    align-items: center;
+    gap: 6px 8px;
+    margin-bottom: 8px;
+    padding: 11px 12px;
+    border: 1px solid var(--adm-line);
+    border-radius: 12px;
+    background: var(--adm-surface);
+  }
+  #adminModal .adm-members tbody tr:last-child { margin-bottom: 0; }
+  #adminModal .adm-members tbody td { display: block; padding: 0; border: 0; }
+  #adminModal .adm-members tbody td:nth-child(1) { grid-area: who; }
+  #adminModal .adm-members tbody td:nth-child(2) { grid-area: prov; font-size: 11px; color: var(--adm-muted); }
+  #adminModal .adm-members tbody td:nth-child(3) { grid-area: date; text-align: right; font-size: 11px; color: var(--adm-muted); }
+  #adminModal .adm-members tbody td:nth-child(4) { grid-area: role; }
+  #adminModal .adm-members tbody td:nth-child(5) { grid-area: act; justify-self: end; align-self: center; }
+  #adminModal .adm-members tbody td:nth-child(4) .adm-mrole { max-width: none; width: 100%; min-height: 42px; }
+  #adminModal .adm-members tbody td:nth-child(5) .adm-btn { min-height: 42px; padding: 0 14px; }
+  #adminModal .adm-members tbody td.adm-mempty { grid-area: who; display: block; padding: 14px !important; border: 1px solid var(--adm-line); border-radius: 12px; background: #fff; }
+}
+
+/* ---------------- 태블릿 (640~899px) ---------------- */
+@media (min-width: 640px) and (max-width: 900px) {
+  #adminModal .adm-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  #adminModal .adm-twocol { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* ---------------- iOS 입력 확대 방지 (≤767px) ---------------- */
+@media (max-width: 767px) {
+  #adminModal .adm-input,
+  #adminModal .adm-select,
+  #adminModal .adm-textarea { font-size: 16px; min-height: 46px; }
+  #adminModal .adm-mrole { font-size: 16px; }
+}
+
+/* ---------------- 넓은 화면에서 스크롤 영역 높이 여유 ---------------- */
+@media (min-width: 1024px) {
+  #adminModal .adm-body { max-height: min(64vh, 620px); }
+  #adminModal .adm-twocol { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #adminModal * { transition: none !important; }
+}
