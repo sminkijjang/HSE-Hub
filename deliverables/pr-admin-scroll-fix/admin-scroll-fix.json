@@ -1,0 +1,411 @@
+{
+ "tag": "after",
+ "mobile": {
+  "preScrollY": 520,
+  "lockedState": {
+   "open": true,
+   "bodyPos": "fixed",
+   "bodyTop": "-520px",
+   "bodyOverflow": "hidden",
+   "bodyLeft": "0px",
+   "bodyWidth": "100%",
+   "scrollY": 0,
+   "scrollTop": 0,
+   "scrollHeight": 1436,
+   "clientHeight": 561,
+   "bodyRect": {
+    "t": 187,
+    "b": 748,
+    "h": 561
+   },
+   "cardRect": {
+    "t": 8,
+    "b": 836,
+    "h": 828
+   },
+   "footInView": true,
+   "touchActionBody": "pan-y",
+   "positionBody": "static"
+  },
+  "tabTap": {
+   "menuOn": true,
+   "layoutBackOn": true,
+   "touchActionTabs": "none"
+  },
+  "layout": {
+   "before": {
+    "open": true,
+    "bodyPos": "fixed",
+    "bodyTop": "-520px",
+    "bodyOverflow": "hidden",
+    "bodyLeft": "0px",
+    "bodyWidth": "100%",
+    "scrollY": 0,
+    "scrollTop": 0,
+    "scrollHeight": 1436,
+    "clientHeight": 561,
+    "bodyRect": {
+     "t": 187,
+     "b": 748,
+     "h": 561
+    },
+    "cardRect": {
+     "t": 8,
+     "b": 836,
+     "h": 828
+    },
+    "footInView": true,
+    "touchActionBody": "pan-y",
+    "positionBody": "static"
+   },
+   "afterDown": {
+    "open": true,
+    "bodyPos": "fixed",
+    "bodyTop": "-520px",
+    "bodyOverflow": "hidden",
+    "bodyLeft": "0px",
+    "bodyWidth": "100%",
+    "scrollY": 0,
+    "scrollTop": 875,
+    "scrollHeight": 1436,
+    "clientHeight": 561,
+    "bodyRect": {
+     "t": 187,
+     "b": 748,
+     "h": 561
+    },
+    "cardRect": {
+     "t": 8,
+     "b": 836,
+     "h": 828
+    },
+    "footInView": true,
+    "touchActionBody": "pan-y",
+    "positionBody": "static"
+   },
+   "afterUp": {
+    "open": true,
+    "bodyPos": "fixed",
+    "bodyTop": "-520px",
+    "bodyOverflow": "hidden",
+    "bodyLeft": "0px",
+    "bodyWidth": "100%",
+    "scrollY": 0,
+    "scrollTop": 0,
+    "scrollHeight": 1436,
+    "clientHeight": 561,
+    "bodyRect": {
+     "t": 187,
+     "b": 748,
+     "h": 561
+    },
+    "cardRect": {
+     "t": 8,
+     "b": 836,
+     "h": 828
+    },
+    "footInView": true,
+    "touchActionBody": "pan-y",
+    "positionBody": "static"
+   },
+   "trailDown": [
+    {
+     "from": 0,
+     "to": 334
+    },
+    {
+     "from": 334,
+     "to": 684
+    },
+    {
+     "from": 684,
+     "to": 875
+    }
+   ],
+   "trailUp": [
+    {
+     "from": 875,
+     "to": 535
+    },
+    {
+     "from": 535,
+     "to": 187
+    },
+    {
+     "from": 187,
+     "to": 0
+    }
+   ]
+  },
+  "nonScrollAreaDrags": {
+   "head": {
+    "beforeTop": 120,
+    "afterTop": 120,
+    "scrollY": 0,
+    "bodyTop": "-520px"
+   },
+   "tabs": {
+    "beforeTop": 120,
+    "afterTop": 120,
+    "scrollY": 0,
+    "bodyTop": "-520px"
+   },
+   "foot": {
+    "beforeTop": 120,
+    "afterTop": 120,
+    "scrollY": 0,
+    "bodyTop": "-520px"
+   },
+   "backdrop": {
+    "beforeTop": 120,
+    "afterTop": 120,
+    "scrollY": 0,
+    "bodyTop": "-520px"
+   }
+  },
+  "scrollTopBaseForDrags": 120,
+  "members": {
+   "before": {
+    "open": true,
+    "bodyPos": "fixed",
+    "bodyTop": "-520px",
+    "bodyOverflow": "hidden",
+    "bodyLeft": "0px",
+    "bodyWidth": "100%",
+    "scrollY": 0,
+    "scrollTop": 120,
+    "scrollHeight": 1895,
+    "clientHeight": 561,
+    "bodyRect": {
+     "t": 187,
+     "b": 748,
+     "h": 561
+    },
+    "cardRect": {
+     "t": 8,
+     "b": 836,
+     "h": 828
+    },
+    "footInView": true,
+    "touchActionBody": "pan-y",
+    "positionBody": "static"
+   },
+   "afterDown": {
+    "open": true,
+    "bodyPos": "fixed",
+    "bodyTop": "-520px",
+    "bodyOverflow": "hidden",
+    "bodyLeft": "0px",
+    "bodyWidth": "100%",
+    "scrollY": 0,
+    "scrollTop": 1334,
+    "scrollHeight": 1895,
+    "clientHeight": 561,
+    "bodyRect": {
+     "t": 187,
+     "b": 748,
+     "h": 561
+    },
+    "cardRect": {
+     "t": 8,
+     "b": 836,
+     "h": 828
+    },
+    "footInView": true,
+    "touchActionBody": "pan-y",
+    "positionBody": "static"
+   },
+   "afterUp": {
+    "open": true,
+    "bodyPos": "fixed",
+    "bodyTop": "-520px",
+    "bodyOverflow": "hidden",
+    "bodyLeft": "0px",
+    "bodyWidth": "100%",
+    "scrollY": 0,
+    "scrollTop": 0,
+    "scrollHeight": 1895,
+    "clientHeight": 561,
+    "bodyRect": {
+     "t": 187,
+     "b": 748,
+     "h": 561
+    },
+    "cardRect": {
+     "t": 8,
+     "b": 836,
+     "h": 828
+    },
+    "footInView": true,
+    "touchActionBody": "pan-y",
+    "positionBody": "static"
+   },
+   "trailDown": [
+    {
+     "from": 120,
+     "to": 456
+    },
+    {
+     "from": 456,
+     "to": 785
+    },
+    {
+     "from": 785,
+     "to": 1125
+    },
+    {
+     "from": 1130,
+     "to": 1334
+    }
+   ],
+   "trailUp": [
+    {
+     "from": 1334,
+     "to": 1000
+    },
+    {
+     "from": 1000,
+     "to": 654
+    },
+    {
+     "from": 654,
+     "to": 307
+    },
+    {
+     "from": 307,
+     "to": 0
+    }
+   ]
+  },
+  "closed": {
+   "open": false,
+   "bodyPos": "",
+   "bodyTop": "",
+   "bodyOverflow": "",
+   "bodyLeft": "",
+   "bodyWidth": "",
+   "scrollY": 520,
+   "scrollTop": 0,
+   "scrollHeight": 0,
+   "clientHeight": 0,
+   "bodyRect": {
+    "t": 0,
+    "b": 0,
+    "h": 0
+   },
+   "cardRect": {
+    "t": 0,
+    "b": 0,
+    "h": 0
+   },
+   "footInView": true,
+   "touchActionBody": "pan-y",
+   "positionBody": "static"
+  },
+  "errors": []
+ },
+ "desktop": {
+  "preScrollY": 300,
+  "top": {
+   "open": true,
+   "bodyPos": "fixed",
+   "bodyTop": "-300px",
+   "bodyOverflow": "hidden",
+   "bodyLeft": "0px",
+   "bodyWidth": "100%",
+   "scrollY": 0,
+   "scrollTop": 0,
+   "scrollHeight": 1081,
+   "clientHeight": 668,
+   "bodyRect": {
+    "t": 150,
+    "b": 818,
+    "h": 668
+   },
+   "cardRect": {
+    "t": 16,
+    "b": 884,
+    "h": 868
+   },
+   "footInView": true,
+   "touchActionBody": "pan-y",
+   "positionBody": "static"
+  },
+  "bottom": {
+   "open": true,
+   "bodyPos": "fixed",
+   "bodyTop": "-300px",
+   "bodyOverflow": "hidden",
+   "bodyLeft": "0px",
+   "bodyWidth": "100%",
+   "scrollY": 0,
+   "scrollTop": 412,
+   "scrollHeight": 1081,
+   "clientHeight": 668,
+   "bodyRect": {
+    "t": 150,
+    "b": 818,
+    "h": 668
+   },
+   "cardRect": {
+    "t": 16,
+    "b": 884,
+    "h": 868
+   },
+   "footInView": true,
+   "touchActionBody": "pan-y",
+   "positionBody": "static"
+  },
+  "backTop": {
+   "open": true,
+   "bodyPos": "fixed",
+   "bodyTop": "-300px",
+   "bodyOverflow": "hidden",
+   "bodyLeft": "0px",
+   "bodyWidth": "100%",
+   "scrollY": 0,
+   "scrollTop": 0,
+   "scrollHeight": 1081,
+   "clientHeight": 668,
+   "bodyRect": {
+    "t": 150,
+    "b": 818,
+    "h": 668
+   },
+   "cardRect": {
+    "t": 16,
+    "b": 884,
+    "h": 868
+   },
+   "footInView": true,
+   "touchActionBody": "pan-y",
+   "positionBody": "static"
+  },
+  "closed": {
+   "open": false,
+   "bodyPos": "",
+   "bodyTop": "",
+   "bodyOverflow": "",
+   "bodyLeft": "",
+   "bodyWidth": "",
+   "scrollY": 300,
+   "scrollTop": 0,
+   "scrollHeight": 0,
+   "clientHeight": 0,
+   "bodyRect": {
+    "t": 0,
+    "b": 0,
+    "h": 0
+   },
+   "cardRect": {
+    "t": 0,
+    "b": 0,
+    "h": 0
+   },
+   "footInView": true,
+   "touchActionBody": "pan-y",
+   "positionBody": "static"
+  },
+  "errors": []
+ }
+}

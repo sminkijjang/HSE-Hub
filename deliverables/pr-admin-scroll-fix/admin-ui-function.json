@@ -1,0 +1,62 @@
+{
+ "wrong_code_error": {
+  "err": true,
+  "lockedShown": true,
+  "editorHidden": true
+ },
+ "unlock_super": {
+  "editor": true,
+  "view": "editor",
+  "level": "super"
+ },
+ "layout_width_wide": {
+  "pressed": "true",
+  "dataWidth": "wide"
+ },
+ "menu_move": {
+  "before": "법규·뉴스 브리핑",
+  "after": "최근 사고 (1년)",
+  "moved": true
+ },
+ "ticker": {
+  "added": 1,
+  "removed": 0
+ },
+ "members_loaded": {
+  "rows": 4,
+  "stats": [
+   "4",
+   "1",
+   "1",
+   "1",
+   "1",
+   "0"
+  ]
+ },
+ "role_change": {
+  "msg": "테스트회원 하나 님의 등급을 운영관리자로 바꿨습니다.",
+  "badge": "운영관리자"
+ },
+ "approval_mode": {
+  "msg": "가입 승인 방식을 「관리자 승인 후 정회원」으로 바꿨습니다. 신규 가입자는 승인대기가 됩니다.",
+  "checked": true
+ },
+ "close": {
+  "hidden": true,
+  "bodyOverflow": ""
+ },
+ "calls": [
+  "hse_admin_access",
+  "hse_list_members",
+  "hse_update_member_role",
+  "hse_set_member_approval_mode"
+ ],
+ "errors": [],
+ "narrow_320": {
+  "vw": 320,
+  "docOverflow": 0,
+  "cardOverflow": 0,
+  "bodyOverflow": 0,
+  "bad": []
+ }
+}
