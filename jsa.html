@@ -57,6 +57,15 @@
   .jsa-sheet td.spacer { border-left:1px solid #000; border-right:1px solid #000; }
   .jsa-sheet .ev { font-size:8.5px; color:#4B5563; margin-top:2px; }
   .jsa-sheet tr.net td { border-top:2px solid #000; }
+  /* 모바일 공통 표 규칙(css/components.css 의 `main :where(table)`)이 서식 양식 표를
+     display:block 으로 바꾸면 thead·tbody 가 따로 배치되어 머리행과 본문 행의 세로선이
+     어긋난다(2026-12-16 제보 IMG_9873). 양식 표는 언제나 표 그대로 두어 열 비율을 고정한다. */
+  @media (max-width: 767px) {
+    .jsa-doc table.jsa-sheet, #previewInner table.jsa-sheet { display: table; overflow: visible; }
+    /* 머리행은 인쇄에서 쪽마다 반복되어야 하므로 table-header-group 그대로 둔다 */
+    .jsa-doc table.jsa-sheet thead, #previewInner table.jsa-sheet thead { display: table-header-group; min-width: 0; }
+    .jsa-doc table.jsa-sheet tbody, #previewInner table.jsa-sheet tbody { display: table-row-group; min-width: 0; }
+  }
 
   /* ---------- 승인 상태 띠 (인쇄본·PDF 공통) ----------
      PDF(jsa-pdf.js)와 인쇄본이 같은 글자를 같은 순서로 적는다. 스타일만 화면/인쇄가 다르다. */
@@ -141,10 +150,32 @@
     }
   }
   #printRoot { display:none; }
+
+  /* ---------- 미리보기 : 창 너비에 맞춘 스케일(js/jsa-preview.js) ----------
+     양식은 A4 비율(폭 900px)로 그린 뒤, 처음에는 창 너비에 맞춰 줄여 표 전체를 보여 준다.
+     확대는 transform 으로만 하므로 인쇄·PDF(원본 900px)에는 영향이 없다. */
+  .jsa-preview-inner { width:900px; transform-origin: top left; will-change: transform; }
+  #previewInner.pv-editing, #previewInner td[contenteditable="true"] { outline:2px solid #F59E0B; outline-offset:-2px; background:#FFFBEB; }
+  .jsa-sheet td[data-edit] { cursor:text; }
+  .jsa-sheet td[data-edit]:hover { background:#FEF3C7; }
+  @media print { .jsa-preview-inner { width:100% !important; transform:none !important; } }
+  /* 사용자 양식 미리보기 모달 */
+  #formFitModal table.ff-sheet { border-collapse:collapse; table-layout:fixed; background:#fff; }
+  #formFitModal table.ff-sheet td { border:1px solid #94A3B8; padding:2px 3px; font-size:10.5px; line-height:1.35; vertical-align:top; white-space:pre-wrap; word-break:break-word; }
+  #formFitModal table.ff-sheet td.ff-head { background:#F1F5F9; font-weight:700; text-align:center; }
+  /* 모바일: 좌측 하단 「뒤로」 알약이 본문 글자를 덮지 않도록 카드 아래 여백을 둔다 */
+  @media (max-width:767px) { #secRedact { padding-bottom:1.6rem; } }
+
+  /* 사용자 양식(js/jsa-formfit.js) 인쇄 — A4 세로에 맞춰 테두리·글자를 검정으로 통일 */
+  @media print {
+    #printRoot table.ff-sheet { width:100%; border-collapse:collapse; table-layout:fixed; }
+    #printRoot table.ff-sheet td { border:1px solid #000 !important; font-size:8.4pt; padding:1.5px 3px; background:#fff !important; }
+    #printRoot table.ff-sheet td.ff-head { background:#fff !important; font-weight:700; }
+  }
 </style>
 <link rel="stylesheet" href="css/tokens.css?v=20261212-s1">
 <link rel="stylesheet" href="css/base.css?v=20261212-s2">
-<link rel="stylesheet" href="css/components.css?v=20261214-s21">
+<link rel="stylesheet" href="css/components.css?v=20261216-j52">
 <link rel="stylesheet" href="css/unified.css?v=20261216-bcjt1">
 <link rel="stylesheet" href="css/tailwind-built.css?v=20261213-tw3">
 <!-- 가림 대상 호스트(khsehub.com · www.khsehub.com · 백업 hse-hub-3zv.pages.dev)는 「오픈 준비 중」 화면 하나로 가린다 — js/coming-soon.js -->
@@ -283,6 +314,15 @@
         <span class="chip mt-1.5 bg-slate-100 text-slate-500">Phase 4·5 예정</span>
       </div>
     </div>
+
+    <!-- 지금 작성 중인 JSA — 「새로 작성」으로 내용·사진·번호를 모두 새로 시작한다 -->
+    <div class="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2">
+      <p id="newDocHint" class="min-w-0 text-[11.5px] leading-snug text-slate-600">새 JSA를 시작하려면 <b>＋ 새로 작성</b>을 누르세요. 작성한 내용·사진·문서번호가 모두 비워지고 새 번호로 시작합니다.</p>
+      <button id="btnNewDoc" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-navy-900 hover:bg-navy-800 text-white font-bold text-[12.5px] shadow-sm transition active:scale-95 shrink-0">
+        <svg viewBox="0 0 24 24" fill="none" class="w-4 h-4" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/></svg>
+        새로 작성
+      </button>
+    </div>
   </section>
 
   <!-- 저장소 상태 (로그인 = Supabase DB / 게스트 = 브라우저) -->
@@ -293,7 +333,7 @@
   </div>
 
   <!-- ================= 전송 전 민감정보 가림(전 탭 공통) ================= -->
-  <section id="secRedact" class="card p-4 sm:p-5 mb-5" aria-labelledby="redactTitle">
+  <section id="secRedact" class="card p-4 sm:p-5 mb-5" aria-labelledby="redactTitle" data-hb-fab-avoid="1">
     <div class="flex flex-wrap items-start justify-between gap-2">
       <div class="min-w-0">
         <h2 id="redactTitle" class="text-base font-bold flex items-center gap-2">
@@ -578,7 +618,10 @@
             </h2>
             <p class="text-[11.5px] text-slate-500 mt-0.5">AI 초안은 <b>승인본이 아닙니다</b>. 현장과 맞는지 확인하며 직접 고쳐 주세요. 수정한 내용이 양식에 그대로 들어갑니다.</p>
           </div>
-          <span id="aiMeta" class="chip bg-slate-100 text-slate-600"></span>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span id="aiMeta" class="chip bg-slate-100 text-slate-600"></span>
+            <button id="btnNewDoc2" type="button" class="px-2.5 py-1.5 rounded-lg bg-white border border-navy-900 text-navy-900 text-[11.5px] font-bold hover:bg-slate-50 transition">＋ 새로 작성</button>
+          </div>
         </div>
 
         <!-- 과거 JSA 참고본 배지 (복제·유사 참고로 불러왔을 때) -->
@@ -642,7 +685,12 @@
             <button id="btnSaveClose" type="button" class="text-[11.5px] font-bold text-slate-500 hover:text-slate-700">닫기</button>
           </div>
           <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
-            <div><label class="lbl" for="svDocNo">Doc. No.</label><input id="svDocNo" type="text" class="fld mono" placeholder="HSE-JSA-2026-001"></div>
+            <div><label class="lbl" for="svDocNo">Doc. No.</label>
+              <div class="flex items-stretch gap-1">
+                <input id="svDocNo" type="text" class="fld mono min-w-0" placeholder="HSE-JSA-2026-001">
+                <button id="btnNewNo" type="button" title="저장된 문서와 겹치지 않는 다음 번호를 새로 받습니다" class="shrink-0 px-2 rounded-lg border border-emerald-500 bg-white text-emerald-700 font-bold text-[11px] whitespace-nowrap hover:bg-emerald-50 transition active:scale-95">↻ 새 번호</button>
+              </div>
+            </div>
             <div><label class="lbl">개정(Revision)</label><div id="svRev" class="fld mono bg-slate-100 text-slate-600">0</div></div>
             <div class="col-span-2"><span class="lbl">저장 방식</span><div id="svModes" class="flex flex-wrap gap-1.5"></div></div>
           </div>
@@ -728,9 +776,48 @@
           <input id="chkEvidence" type="checkbox" checked class="w-3.5 h-3.5 accent-amber-600">
           근거(사진 파일명) 표시 — 끄면 작업 내용에 근거 줄이 빠집니다
         </label>
-        <div id="previewWrap" class="overflow-x-auto rounded-lg border border-slate-200 bg-slate-100 p-2 sm:p-4">
-          <div id="previewInner" class="mx-auto bg-white shadow-sm" style="min-width:900px"></div>
+        <!-- 미리보기 조작 — 처음에는 창 너비에 맞춰(fit) 표 전체가 다 보이고, 여기서 확대·축소한다 -->
+        <div class="mb-1.5 flex flex-wrap items-center justify-between gap-1.5">
+          <p class="text-[11px] leading-snug text-slate-500">👆 <b>칸을 누르면 그 자리에서 고칠 수 있습니다</b> — 고친 내용은 저장·Excel·PDF에 그대로 들어갑니다.</p>
+          <div class="inline-flex items-center gap-1 shrink-0" role="group" aria-label="미리보기 확대·축소">
+            <button id="pvZoomOut" type="button" title="축소(창 크기까지)" aria-label="축소" class="w-8 h-8 rounded-lg border border-slate-300 bg-white text-slate-700 font-bold text-[15px] leading-none hover:bg-slate-50 active:scale-95">−</button>
+            <span id="pvZoomLabel" class="min-w-[3.2rem] text-center text-[11px] font-bold text-slate-600 mono" title="창에 맞춤 = 100%">100%</span>
+            <button id="pvZoomIn" type="button" title="확대" aria-label="확대" class="w-8 h-8 rounded-lg border border-slate-300 bg-white text-slate-700 font-bold text-[15px] leading-none hover:bg-slate-50 active:scale-95">+</button>
+            <button id="pvFit" type="button" class="px-2.5 h-8 rounded-lg border border-slate-300 bg-white text-slate-700 font-bold text-[11px] hover:bg-slate-50 active:scale-95 whitespace-nowrap">창에 맞춤</button>
+          </div>
         </div>
+        <div id="previewWrap" class="rounded-lg border border-slate-200 bg-slate-100 p-2 sm:p-4 overflow-auto">
+          <div id="previewStage" class="relative">
+            <div id="previewInner" class="jsa-preview-inner bg-white shadow-sm"></div>
+          </div>
+        </div>
+        <p class="mt-1 text-[10.5px] text-slate-400">모바일은 미리보기 위에서 <b>두 손가락으로 벌려 확대</b>할 수 있습니다(축소는 창에 맞춘 크기까지).</p>
+
+        <!-- ================= 사용자 양식(내 JSA 서식) 업로드 ================= -->
+        <details id="formFitBox" class="mt-3 rounded-2xl border border-slate-200 bg-slate-50">
+          <summary class="flex cursor-pointer items-start gap-2 p-3">
+            <span class="w-6 h-6 shrink-0 rounded-lg bg-sky-600 text-white text-[11px] font-black flex items-center justify-center" aria-hidden="true">📄</span>
+            <span class="min-w-0">
+              <span class="block text-[13px] font-bold text-slate-800">내 JSA 양식으로 출력 <span class="chip bg-sky-100 text-sky-700">NEW</span></span>
+              <span class="block text-[11px] leading-snug text-slate-500">회사에서 쓰는 JSA 양식(Excel·Word·한글·PDF·사진)을 올리면 <b>그 양식의 항목·표에 맞춰</b> 결과를 채웁니다. Excel은 원본 서식을 그대로 두고 값만 채웁니다.</span>
+            </span>
+          </summary>
+          <div class="px-3 pb-3">
+            <div id="formFitDrop" class="rounded-xl border-2 border-dashed border-slate-300 bg-white p-3 text-center cursor-pointer hover:border-sky-400 hover:bg-sky-50/40 transition">
+              <p class="text-[12px] font-semibold text-slate-700">양식 파일을 끌어다 놓거나 눌러서 선택</p>
+              <p class="text-[10.5px] text-slate-500 mt-0.5">XLSX(서식 유지) · XLS · DOCX · HWPX · PDF · JPG/PNG(양식 사진) · 20MB 이하</p>
+              <input id="formFitInput" type="file" accept=".xlsx,.xls,.docx,.doc,.hwpx,.pdf,.txt,.csv,.jpg,.jpeg,.png,.webp,.heic,.heif" class="hidden">
+            </div>
+            <div id="formFitStatus" class="hidden mt-2 rounded-xl border p-2.5 text-[11.5px]"></div>
+            <div id="formFitMap" class="hidden mt-2 rounded-xl border border-slate-200 bg-white p-2.5"></div>
+            <div id="formFitActions" class="hidden mt-2 flex flex-wrap items-center gap-1.5">
+              <button id="formFitPreview" type="button" class="px-3 py-2 rounded-xl bg-navy-900 hover:bg-navy-800 text-white font-bold text-[12px] transition active:scale-95">👁 양식 미리보기</button>
+              <button id="formFitXlsx" type="button" class="px-3 py-2 rounded-xl bg-white border border-emerald-600 text-emerald-700 hover:bg-emerald-50 font-bold text-[12px] transition active:scale-95">Excel 다운로드</button>
+              <button id="formFitPdf" type="button" class="px-3 py-2 rounded-xl bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 font-bold text-[12px] transition active:scale-95">PDF / 인쇄</button>
+              <button id="formFitReset" type="button" class="px-2.5 py-2 rounded-xl bg-white border border-slate-300 text-slate-500 hover:bg-slate-50 font-bold text-[11.5px] transition">양식 지우기</button>
+            </div>
+          </div>
+        </details>
       </div>
     </section>
   </div><!-- /viewNew -->
@@ -937,6 +1024,51 @@
   </div>
 </footer>
 
+<!-- 미리보기 칸 수정 바텀시트 — 손가락(터치) 기기에서 쓴다(js/jsa-preview.js)
+     iOS 는 작은 글자 칸을 직접 편집하면 화면을 확대해 버려서, 터치에서는 이 시트로 받는다. -->
+<div id="pvEditSheet" class="hidden border-t border-slate-200 bg-white shadow-2xl p-3" style="position:fixed;left:0;right:0;bottom:0;z-index:75;padding-bottom:calc(0.75rem + env(safe-area-inset-bottom))">
+  <div class="mx-auto max-w-2xl">
+    <div class="mb-1.5 flex items-center justify-between gap-2">
+      <p id="pvEditTitle" class="text-[12px] font-bold text-slate-700">칸 수정</p>
+      <button id="pvEditClose" type="button" class="h-7 w-7 rounded-lg border border-slate-300 text-slate-500 text-[14px] leading-none" aria-label="닫기">×</button>
+    </div>
+    <textarea id="pvEditText" rows="3" class="fld" style="font-size:16px;line-height:1.45" placeholder="내용을 입력하세요"></textarea>
+    <div class="mt-2 flex items-center gap-2">
+      <button id="pvEditSave" type="button" class="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-[12.5px]">적용</button>
+      <button id="pvEditCancel" type="button" class="px-3 py-2 rounded-xl bg-white border border-slate-300 text-slate-600 font-bold text-[12.5px]">취소</button>
+      <p class="text-[10.5px] text-slate-400">줄바꿈은 Enter — 적용하면 표·저장·Excel·PDF에 그대로 들어갑니다</p>
+    </div>
+  </div>
+</div>
+
+<!-- 사용자 양식(내 JSA 서식) 미리보기 모달 — js/jsa-formfit.js -->
+<div id="formFitModal" class="fixed inset-0 hidden bg-navy-950/60 px-2 py-4 sm:px-4 sm:py-8 overflow-y-auto" style="z-index:80">
+  <div class="mx-auto max-w-5xl bg-white rounded-2xl shadow-2xl overflow-hidden">
+    <div class="flex flex-wrap items-start justify-between gap-2 px-4 py-3 border-b border-slate-200 bg-slate-50">
+      <div class="min-w-0">
+        <h3 class="text-[13.5px] font-bold truncate">내 양식 미리보기</h3>
+        <p id="formFitModalSub" class="text-[11px] text-slate-500"></p>
+      </div>
+      <div class="flex items-center gap-1 shrink-0" role="group" aria-label="양식 미리보기 확대·축소">
+        <button id="ffZoomOut" type="button" aria-label="축소" class="w-8 h-8 rounded-lg border border-slate-300 bg-white text-slate-700 font-bold text-[15px] leading-none">−</button>
+        <span id="ffZoomLabel" class="min-w-[3.2rem] text-center text-[11px] font-bold text-slate-600 mono">100%</span>
+        <button id="ffZoomIn" type="button" aria-label="확대" class="w-8 h-8 rounded-lg border border-slate-300 bg-white text-slate-700 font-bold text-[15px] leading-none">+</button>
+        <button id="ffFit" type="button" class="px-2.5 h-8 rounded-lg border border-slate-300 bg-white text-slate-700 font-bold text-[11px]">창에 맞춤</button>
+        <button id="formFitModalClose" type="button" class="w-8 h-8 rounded-lg border border-slate-300 text-slate-500 hover:bg-slate-100 text-[15px] leading-none" aria-label="닫기">×</button>
+      </div>
+    </div>
+    <div id="formFitModalWrap" class="overflow-auto bg-slate-100 p-2 sm:p-3 max-h-[72vh]">
+      <div id="formFitModalStage" class="relative"><div id="formFitModalInner" class="bg-white shadow-sm" style="width:900px;transform-origin:top left"></div></div>
+    </div>
+    <div class="px-4 py-2.5 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2">
+      <p class="text-[10.5px] text-slate-500">이 미리보기는 양식 위에 값을 얹은 모습입니다. 수정은 위 「표준 양식 미리보기」에서 하면 여기에도 그대로 반영됩니다.</p>
+      <div class="flex gap-1.5">
+        <button id="ffDownload" type="button" class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[12px]">Excel 다운로드</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- 문서 미리보기 모달 -->
 <div id="jsaModal" class="fixed inset-0 z-50 hidden bg-navy-950/60 px-3 py-6 overflow-y-auto">
   <div class="mx-auto max-w-3xl bg-white rounded-2xl shadow-2xl overflow-hidden">
@@ -968,11 +1100,13 @@
 <script src="js/jsa-video.js?v=20261216-vid1"></script>
 <script src="js/jsa-redact.js?v=20261216-text1"></script>
 <script src="js/jsa-pdf.js?v=20261215-multi"></script>
-<script src="js/jsa.js?v=20261216-text1"></script>
+<script src="js/jsa.js?v=20261216-ux1"></script>
+<script src="js/jsa-preview.js?v=20261216-pv1"></script>
+<script src="js/jsa-formfit.js?v=20261216-ff1"></script>
 <script src="js/jsa-p45.js?v=20261215-redact2"></script>
 <script src="agent.js?v=20261216-mt1"></script>
 <script src="js/brand.js?v=20261214-ws1"></script>
 <script src="js/nav.js?v=20261216-jt1"></script>
-<script src="js/shell.js?v=20261216-jt1"></script>
+<script src="js/shell.js?v=20261216-ux1"></script>
 </body>
 </html>
