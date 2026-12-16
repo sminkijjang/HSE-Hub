@@ -82,10 +82,17 @@ export default async function middleware(request: Request): Promise<Response> {
   const rawUrl = new URL(url.toString());
   rawUrl.searchParams.set(RAW_PARAM, '1');
 
+  /* 원본 요청에도 같은 오리진 쿠키를 그대로 넘긴다.
+     운영(보호 없음)에서는 영향이 없고, 배포 보호(Vercel Authentication)가 켜진 Preview 에서도
+     원본 HTML 을 받을 수 있다. 다른 오리진으로 나가는 값이 없다(같은 사이트 자기 자신). */
+  const rawHeaders: Record<string, string> = { 'x-khse-app-identity': 'raw' };
+  const cookie = request.headers.get('cookie');
+  if (cookie) rawHeaders['cookie'] = cookie;
+
   let upstream: Response;
   try {
     upstream = await fetch(rawUrl.toString(), {
-      headers: { 'x-khse-app-identity': 'raw' },
+      headers: rawHeaders,
       redirect: 'manual',
       cache: 'no-store',
     });
