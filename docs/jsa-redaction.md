@@ -246,4 +246,5 @@ node tests/jsa-multi-hazards.test.mjs # 14항목 (복수 위험요소 회귀)
 | `js/jsa-video.js` (신규, 2026-12-16) | 사진 칸 동영상 → 장면 2~6장 추출(브라우저 안, 원본 미전송) |
 | `vendor/tesseract/*` (신규) | OCR 엔진·한국어 학습데이터(4.1MB, Apache-2.0) — 출처·해시는 `README.txt` |
 | `tests/make_jsa_privacy_scene.py` (신규) | 검증용 합성 현장 사진·영상 생성기 |
-| `tests/jsa_privacy_check.py` (신규) | 위 27항목 실측(비식별화·복원·글자 가림·동영상·얼굴 회귀·콘솔 오류) |
+| `tests/jsa_privacy_check.py` (신규) | 위 27항목 실측(비식별화·복원·글자 가림·동영상·얼굴 회귀·콘솔 오류). `--url` 로 배포본도 같은 검사 |
+| `deliverables/pr-jsa-privacy/` | 실측 결과(JSON)·화면 스크린샷 8장·가림 전/후 사진·배포본 실측 결과 |
