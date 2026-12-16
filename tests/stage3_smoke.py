@@ -50,7 +50,7 @@ with sync_playwright() as p:
         axis_visible = pg.is_visible('.uh-axisbar')
         check(f'{w}px 4대 축 메뉴 노출', nav_visible if w >= 1024 else axis_visible)
         links = pg.eval_on_selector_all('.uh-nav .uh-link', 'els=>els.map(e=>e.textContent.trim())')
-        check(f'{w}px 축 이름', len(links) == 4, links)
+        check(f'{w}px 축 이름', links == ['오늘의 HSE', '법령·물질', 'AI JSA', '현장 실무', '커뮤니티·관리'], links)
         if w >= 1024:
             pg.click('.uh-link[data-uh-axis="law"]')
             pg.wait_for_timeout(200)
