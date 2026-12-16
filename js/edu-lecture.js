@@ -15,6 +15,14 @@
   if (!ROOT) return;
 
   var LS_DONE = 'hsehub.edu.lecture.done.v1';
+  /* 사진 파일이 같은 이름으로 교체될 때 브라우저 캐시가 옛 그림을 보여 주지 않도록
+     화면 표시용 URL에만 버전 쿼리를 붙인다(PPT 삽입은 원래 경로를 쓴다). */
+  var ASSET_V = '20261216-signs-v1';
+  function assetUrl(u) {
+    u = String(u == null ? '' : u);
+    if (!u || !/^assets\//.test(u)) return u;
+    return u + (u.indexOf('?') >= 0 ? '&' : '?') + 'v=' + ASSET_V;
+  }
 
   /* ---------------------------------------------------------------- helpers */
   function $(s, r) { return (r || ROOT).querySelector(s); }
@@ -581,7 +589,7 @@
     if (s.quiz) return '<div class="el-fig-in tall">' + renderQuiz(s) + '</div>';
     if (s.ox) return '<div class="el-fig-in tall">' + renderOx(s) + '</div>';
     if (s.photo && !s.visual) {
-      return '<div class="el-fig-in"><figure class="el-photo"><img src="' + esc(s.photo.src) + '" alt="' + esc(s.photo.alt || '') + '" loading="lazy">' +
+      return '<div class="el-fig-in"><figure class="el-photo"><img src="' + esc(assetUrl(s.photo.src)) + '" alt="' + esc(s.photo.alt || '') + '" loading="lazy">' +
         (s.photo.caption ? '<figcaption>' + esc(s.photo.caption) + '</figcaption>' : '') + '</figure></div>' +
         figCap(s, s.photo.tag || '사진');
     }
@@ -615,7 +623,7 @@
     }
     if (s.photo && s.visual) {
       h = '<div class="el-duo"><div class="el-vis">' + h + '</div>' +
-        '<figure class="el-photo"><img src="' + esc(s.photo.src) + '" alt="' + esc(s.photo.alt || '') + '" loading="lazy">' +
+        '<figure class="el-photo"><img src="' + esc(assetUrl(s.photo.src)) + '" alt="' + esc(s.photo.alt || '') + '" loading="lazy">' +
         (s.photo.caption ? '<figcaption>' + esc(s.photo.caption) + '</figcaption>' : '') + '</figure></div>';
     }
     return '<div class="el-fig-in">' + h + '</div>' + figCap(s, s.photo ? '사진 · 도해' : '도해');
