@@ -96,6 +96,7 @@
 .uh-link--direct:hover > svg { opacity: 1; }
 .uh-link--direct.is-active > svg { opacity: 1; }
 .uh-link:hover { background: var(--uh-surface-2); color: var(--uh-slate); }
+.uh-link:focus-visible, .uh-axis:focus-visible { outline: none; box-shadow: var(--uh-focus); }
 .uh-link[aria-expanded="true"], .uh-link.is-active { background: var(--uh-teal-soft); color: var(--uh-teal-dark); }
 .uh-link .chev { width: 12px; height: 12px; flex: none; transition: transform .16s; opacity: .7; }
 .uh-link[aria-expanded="true"] .chev { transform: rotate(180deg); }
