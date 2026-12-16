@@ -1,0 +1,326 @@
+{
+  "phase": "before",
+  "tree": "/workspace/tmp/pr43-before",
+  "base": "http://127.0.0.1:42109",
+  "cases": [
+    {
+      "viewport": {
+        "w": 390,
+        "h": 844
+      },
+      "panelOpen": true,
+      "panel": {
+        "x": 8,
+        "y": 80,
+        "w": 374,
+        "h": 756,
+        "top": 80,
+        "bottom": 836,
+        "left": 8,
+        "right": 382
+      },
+      "note": {
+        "x": 9,
+        "y": 797,
+        "w": 372,
+        "h": 38,
+        "top": 797,
+        "bottom": 835,
+        "left": 9,
+        "right": 381
+      },
+      "header": {
+        "x": 0,
+        "y": 0,
+        "w": 390,
+        "h": 114,
+        "top": 0,
+        "bottom": 114,
+        "left": 0,
+        "right": 390
+      },
+      "bar": {
+        "x": 12,
+        "y": 786,
+        "w": 72,
+        "h": 44,
+        "top": 786,
+        "bottom": 830,
+        "left": 12,
+        "right": 84
+      },
+      "barHidden": false,
+      "barCssBottom": "774px",
+      "barCssHiddenAttr": false,
+      "overlapNote": 2376,
+      "overlapHeader": 0,
+      "overlapInput": 201,
+      "hitAtNoteLeft": "hbBackBar",
+      "hitAtNoteRight": "note",
+      "label": "390x844",
+      "errors": [],
+      "screenshot": "/workspace/deliverables/pr43-verify/before-390x844.png",
+      "verdict": {
+        "barOverlapsNote": 2376,
+        "barOverlapsHeader": 0,
+        "barCoversNoteText": true,
+        "pass": false
+      }
+    },
+    {
+      "viewport": {
+        "w": 1440,
+        "h": 900
+      },
+      "panelOpen": true,
+      "panel": {
+        "x": 980,
+        "y": 172,
+        "w": 440,
+        "h": 640,
+        "top": 172,
+        "bottom": 812,
+        "left": 980,
+        "right": 1420
+      },
+      "note": {
+        "x": 981,
+        "y": 788,
+        "w": 438,
+        "h": 23,
+        "top": 788,
+        "bottom": 811,
+        "left": 981,
+        "right": 1419
+      },
+      "header": {
+        "x": 0,
+        "y": 0,
+        "w": 1440,
+        "h": 67,
+        "top": 0,
+        "bottom": 67,
+        "left": 0,
+        "right": 1440
+      },
+      "bar": {
+        "x": 16,
+        "y": 842,
+        "w": 74,
+        "h": 44,
+        "top": 842,
+        "bottom": 886,
+        "left": 16,
+        "right": 90
+      },
+      "barHidden": false,
+      "barCssBottom": "738px",
+      "barCssHiddenAttr": false,
+      "overlapNote": 0,
+      "overlapHeader": 0,
+      "overlapInput": 0,
+      "hitAtNoteLeft": "note",
+      "hitAtNoteRight": "note",
+      "label": "1440x900",
+      "errors": [],
+      "screenshot": "/workspace/deliverables/pr43-verify/before-1440x900.png",
+      "verdict": {
+        "barOverlapsNote": 0,
+        "barOverlapsHeader": 0,
+        "barCoversNoteText": false,
+        "pass": true
+      }
+    }
+  ],
+  "edu": {
+    "closedBefore": {
+      "viewport": {
+        "w": 390,
+        "h": 844
+      },
+      "panelOpen": false,
+      "panel": {
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0,
+        "top": 0,
+        "bottom": 0,
+        "left": 0,
+        "right": 0
+      },
+      "note": {
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0,
+        "top": 0,
+        "bottom": 0,
+        "left": 0,
+        "right": 0
+      },
+      "header": {
+        "x": 0,
+        "y": 0,
+        "w": 390,
+        "h": 114,
+        "top": 0,
+        "bottom": 114,
+        "left": 0,
+        "right": 390
+      },
+      "bar": {
+        "x": 12,
+        "y": 786,
+        "w": 72,
+        "h": 44,
+        "top": 786,
+        "bottom": 830,
+        "left": 12,
+        "right": 84
+      },
+      "barHidden": false,
+      "barCssBottom": "",
+      "barCssHiddenAttr": false,
+      "overlapNote": 0,
+      "overlapHeader": 0,
+      "overlapInput": 0,
+      "hitAtNoteLeft": "div",
+      "hitAtNoteRight": "div"
+    },
+    "opened": {
+      "viewport": {
+        "w": 390,
+        "h": 844
+      },
+      "panelOpen": true,
+      "panel": {
+        "x": 8,
+        "y": 80,
+        "w": 374,
+        "h": 756,
+        "top": 80,
+        "bottom": 836,
+        "left": 8,
+        "right": 382
+      },
+      "note": {
+        "x": 9,
+        "y": 797,
+        "w": 372,
+        "h": 38,
+        "top": 797,
+        "bottom": 835,
+        "left": 9,
+        "right": 381
+      },
+      "header": {
+        "x": 0,
+        "y": 0,
+        "w": 390,
+        "h": 114,
+        "top": 0,
+        "bottom": 114,
+        "left": 0,
+        "right": 390
+      },
+      "bar": {
+        "x": 12,
+        "y": 786,
+        "w": 72,
+        "h": 44,
+        "top": 786,
+        "bottom": 830,
+        "left": 12,
+        "right": 84
+      },
+      "barHidden": false,
+      "barCssBottom": "774px",
+      "barCssHiddenAttr": false,
+      "overlapNote": 2376,
+      "overlapHeader": 0,
+      "overlapInput": 201,
+      "hitAtNoteLeft": "hbBackBar",
+      "hitAtNoteRight": "note"
+    },
+    "closedAfter": {
+      "viewport": {
+        "w": 390,
+        "h": 844
+      },
+      "panelOpen": false,
+      "panel": {
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0,
+        "top": 0,
+        "bottom": 0,
+        "left": 0,
+        "right": 0
+      },
+      "note": {
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0,
+        "top": 0,
+        "bottom": 0,
+        "left": 0,
+        "right": 0
+      },
+      "header": {
+        "x": 0,
+        "y": 0,
+        "w": 390,
+        "h": 114,
+        "top": 0,
+        "bottom": 114,
+        "left": 0,
+        "right": 390
+      },
+      "bar": {
+        "x": 12,
+        "y": 786,
+        "w": 72,
+        "h": 44,
+        "top": 786,
+        "bottom": 830,
+        "left": 12,
+        "right": 84
+      },
+      "barHidden": false,
+      "barCssBottom": "",
+      "barCssHiddenAttr": false,
+      "overlapNote": 0,
+      "overlapHeader": 0,
+      "overlapInput": 0,
+      "hitAtNoteLeft": "div",
+      "hitAtNoteRight": "div"
+    },
+    "errors": [],
+    "screenshots": [
+      "/workspace/deliverables/pr43-verify/before-edu-390x844-panel.png",
+      "/workspace/deliverables/pr43-verify/before-edu-390x844-closed.png"
+    ],
+    "verdict": {
+      "barShownWhenClosed": true,
+      "barNotOverNoteWhenOpen": false,
+      "errors": [],
+      "pass": false
+    }
+  },
+  "chat": {
+    "requests": 2,
+    "firstHistory": null,
+    "secondHistory": null,
+    "screenshot": "/workspace/deliverables/pr43-verify/before-chat-390x844.png",
+    "verdict": {
+      "twoRequests": true,
+      "firstHasNoHistory": false,
+      "secondCarriesPreviousTurn": false,
+      "pass": false
+    }
+  },
+  "pass": false
+}

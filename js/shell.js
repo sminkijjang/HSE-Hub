@@ -477,10 +477,15 @@
        · edu·jsa·risk 같은 하위 페이지(data-hb-page)는 여기서 스스로 만든다(항상 보임 — 홈이 아님).
        · 위치는 좌측 하단(한 손으로 닿는 자리). HSE AI 는 우측 하단이라 겹치지 않는다.
        · AI 패널이 열리면 패널 "위"로 올려 입력창·대화를 가리지 않고, 누르면 패널을 닫는다.
+       · 올릴 자리가 없으면(모바일처럼 패널이 화면 위쪽까지 차는 경우) 버튼을 숨긴다 —
+         패널 하단 안내 문구를 덮거나 헤더와 겹치는 것보다, 패널 자체의 ✕ 닫기를 쓰는 편이 낫다.
        · 화면을 가득 덮는 모달은 가운데 흰 카드가 좌측 여백까지 차지하면(좁은 화면)
          카드 내용을 가리지 않도록 버튼을 숨긴다(모달 자체에 ✕ 닫기가 있다).
          넓은 화면처럼 카드 왼쪽에 여백이 있으면 그 자리에 그대로 보인다. */
   var FB = { el: null, btn: null, on: false, watched: false };
+  var BAR_GAP = 10;         /* 패널 위로 띄우는 간격(px) */
+  var BAR_ROOM_TOP = 104;   /* 이보다 위로 올라가야 하면 헤더를 덮는다 — 그때는 버튼을 숨긴다 */
+  var BAR_BOTTOM = 14;      /* 기본 자리(css 의 bottom 14~16px) — 패널이 이 자리를 덮는지 본다 */
 
   function anyOpenModal() {
     var list = qa('.hb-modal'), i, m, cs;
@@ -563,9 +568,22 @@
     FB.el.style.bottom = '';
     if (!show) return;
     if (panel) {
-      /* 패널 위 10px — 화면 위로 넘치지 않게 60px 은 남긴다 */
-      var gap = Math.round(window.innerHeight - panel.getBoundingClientRect().top) + 10;
-      FB.el.style.bottom = Math.min(gap, Math.max(0, Math.round(window.innerHeight - 60))) + 'px';
+      /* 패널이 '뒤로' 자리(좌측 하단)까지 덮을 때만 패널 위 10px 로 올린다.
+         덮지 않으면(PC 처럼 패널이 우측에 떠 있을 때) 기본 자리에 그대로 둔다.
+         올릴 자리가 헤더(약 94px)와 겹칠 만큼이면 버튼을 숨긴다
+         — 2026-12-16 사용자 제보(IMG_9856: 390x844 에서 패널이 화면을 거의 다 덮어
+         '← 뒤로' 알약이 하단 안내 문구를 가렸다). */
+      var box = panel.getBoundingClientRect();
+      var bw = Math.round(FB.el.getBoundingClientRect().width) || 96;
+      var bh = Math.round(FB.el.getBoundingClientRect().height) || 44;
+      var gapLeft = window.innerWidth <= 767 ? 12 : 16;
+      var defTop = window.innerHeight - BAR_BOTTOM - bh;
+      var coversBar = box.left < gapLeft + bw + 8 && box.bottom > defTop - 8;
+      if (coversBar) {
+        var top = Math.round(box.top);
+        if (top - BAR_GAP - bh < BAR_ROOM_TOP) { FB.el.hidden = true; return; }
+        FB.el.style.bottom = Math.max(0, Math.round(window.innerHeight - top + BAR_GAP)) + 'px';
+      }
     }
   }
 

@@ -64,6 +64,31 @@ const HAI = (function () {
   let reqSeq = 0;            /* 지금까지 시작한 질문 번호 */
   let inflightCtrl = null;   /* 진행 중인 요청의 AbortController */
 
+  /* --- 대화 맥락(멀티턴) ---
+     사용자 요청: "위에 물어본 내용도 기억해서 대화가 되도록 — 아세톤을 물어보면 답하고
+     다음에 '그것'이라고 칭해도 연결된 답이 나올 수 있도록".
+     최근 턴(사용자 질문 + 답변 요약)을 서버(/api/hse-agent)에 history 로 함께 보낸다.
+     · 패널을 닫았다 열어도 이어지고(대화창 DOM 이 그대로 남는다), 새로고침하면 초기화된다.
+     · 토큰을 아끼려고 최근 8턴·한 턴 700자까지만 보낸다. */
+  const HISTORY_TURNS_SENT = 8;
+  const HISTORY_TEXT_MAX = 700;
+  let turns = [];
+  function pushTurn(role, text) {
+    const t = String(text == null ? '' : text).replace(/\s+/g, ' ').trim();
+    if (!t) return;
+    turns.push({ role: role === 'assistant' ? 'assistant' : 'user', text: t.slice(0, HISTORY_TEXT_MAX) });
+    if (turns.length > 24) turns = turns.slice(-24);
+  }
+  function historyPayload() {
+    return turns.slice(-HISTORY_TURNS_SENT).map((t) => ({ role: t.role, text: t.text }));
+  }
+  /* 답변에서 다음 턴이 이어받을 요약 — 서버가 만든 markdown 이 있으면 그것, 없으면 첫 문장·불릿 */
+  function answerSummary(d) {
+    const a = (d && d.answer) || {};
+    if (a.markdown) return String(a.markdown);
+    return [a.headline].concat(a.bullets || []).filter(Boolean).join(' ');
+  }
+
   const $ = (id) => document.getElementById(id);
   function esc(s) {
     return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -782,7 +807,7 @@ const HAI = (function () {
   }
 
   /* 요청 1회 — 실패하면 e.retryable 로 재시도 가능 여부를 표시 */
-  async function postOnce(question, signal) {
+  async function postOnce(question, history, signal) {
     let res;
     /* 저장된 내 AI 키가 있을 때만 함께 보낸다(없으면 서버 기본 AI) */
     let keyBody = {};
@@ -790,7 +815,8 @@ const HAI = (function () {
     try {
       res = await fetch(ENDPOINT, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(Object.assign({ question }, keyBody)),
+        /* history = 앞선 대화 턴 — 서버가 지시어(그것·이거)를 이 주제로 풀어 답한다 */
+        body: JSON.stringify(Object.assign({ question, history: history || [] }, keyBody)),
         signal: signal
       });
     } catch (e) {
@@ -865,15 +891,20 @@ const HAI = (function () {
     }, REQUEST_TIMEOUT_MS);
     const done = () => { stopSteps(); clearTimeout(hardStop); };
 
+    /* 이번 질문 앞까지의 대화 — 현재 질문은 <질문>으로 따로 가므로 history 에 넣지 않는다 */
+    const hist = historyPayload();
     try {
       let lastErr = null;
       for (let attempt = 1; attempt <= 2; attempt++) {
         try {
-          const data = await postOnce(question, ctrl ? ctrl.signal : undefined);
+          const data = await postOnce(question, hist, ctrl ? ctrl.signal : undefined);
           if (mySeq !== reqSeq) return;          /* 더 새 질문이 들어왔다 — 이 답은 버린다 */
           done();
           removeLoading();
           pushAssistantHtml(answerHtml(data));
+          /* 이번 턴을 맥락에 남긴다 — 다음 질문이 "그거""이거"로 이어 물을 수 있게 */
+          pushTurn('user', question);
+          pushTurn('assistant', answerSummary(data));
           return;
         } catch (e) {
           if (mySeq !== reqSeq) return;          /* 새 질문이 이 요청을 접었다 */
