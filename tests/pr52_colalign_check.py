@@ -196,6 +196,7 @@ def run():
               try { if (getComputedStyle(el).position === 'fixed') el.style.visibility = 'hidden'; } catch (e) {}
             })""")
             page.add_style_tag(content="#scrollTopBtn, .hb-totop, #hbBackBar, .hb-floatback, .hb-ai-fab, .hb-fab { display:none !important; }")
+            page.mouse.move(2, 2)          # 칸에 남은 hover 강조(노란 배경)를 지운다
 
             page.evaluate("document.getElementById('previewWrap').scrollIntoView({block:'center'})")
             page.wait_for_timeout(400)
