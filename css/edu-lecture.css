@@ -37,8 +37,11 @@
 }
 #eduLecture.on { display: block; }
 body.el-open { overflow: hidden; }
-/* 플레이어·PPT 발표 중에는 플로팅 HSE AI 버튼을 숨긴다(에이전트 요소는 CSS로만) */
-body.el-playing #hseAgentFab { display: none !important; }
+/* 교육 앱이 열려 있는 동안에는 사이트의 떠 있는 버튼(맨 위로·HPE AI)을 숨긴다 */
+body.el-open #hseAgentFab,
+body.el-open .hb-totop,
+body.el-playing #hseAgentFab,
+body.el-playing .hb-totop { display: none !important; }
 
 #eduLecture *,
 #eduLecture *::before,
