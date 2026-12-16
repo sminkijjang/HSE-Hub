@@ -45,6 +45,7 @@
   -webkit-backdrop-filter: blur(4px);
   backdrop-filter: blur(4px);
   overflow: hidden;
+  overscroll-behavior: contain;
   color: var(--adm-ink);
   box-sizing: border-box;
 }
@@ -75,6 +76,7 @@
 #adminModal .adm-head {
   position: relative;
   flex: none;
+  touch-action: none;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -130,7 +132,15 @@
 
 /* ---------------- 잠금 화면 ---------------- */
 #adminLocked.hidden, #adminRestricted.hidden, #adminEditor.hidden { display: none !important; }
-#adminModal .adm-locked { padding: 26px 24px 24px; overflow-y: auto; }
+#adminModal .adm-locked {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 26px 24px 24px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+}
 #adminModal .adm-lock-ico {
   width: 52px;
   height: 52px;
@@ -156,7 +166,15 @@
 #adminModal .adm-lock-alt { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 
 /* ---------------- 운영관리자 안내 ---------------- */
-#adminModal .adm-restricted { padding: 24px 24px 26px; overflow-y: auto; }
+#adminModal .adm-restricted {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 24px 24px 26px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+}
 #adminModal .adm-callout {
   display: flex;
   align-items: flex-start;
@@ -191,6 +209,7 @@
 }
 #adminModal .adm-tabs {
   flex: none;
+  touch-action: none;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -229,13 +248,14 @@
 #adminModal .adm-tab:focus-visible { outline: none; box-shadow: var(--adm-focus); }
 
 #adminModal .adm-body {
-  flex: 1 1 auto;
+  flex: 1 1 0%;
   min-height: 0;
-  max-height: min(64vh, 640px);
+  max-height: none;
   overflow-y: auto;
   overflow-x: hidden;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
   padding: 16px 18px;
   background: var(--adm-bg);
 }
@@ -244,6 +264,7 @@
 
 #adminModal .adm-foot {
   flex: none;
+  touch-action: none;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -618,6 +639,7 @@
 @media (max-width: 639px) {
   #adminModal { padding: 8px; align-items: center; }
   #adminModal .adm-card { border-radius: 16px; max-height: calc(100vh - 16px); max-height: calc(100dvh - 16px); }
+  #adminModal[data-view="editor"] .adm-card { height: calc(100vh - 16px); height: calc(100dvh - 16px); }
   #adminModal .adm-head { padding: 13px 14px; gap: 10px; }
   #adminModal .adm-head-mark { width: 34px; height: 34px; border-radius: 10px; }
   #adminModal .adm-head-mark svg { width: 18px; height: 18px; }
@@ -691,7 +713,6 @@
 
 /* ---------------- 넓은 화면에서 스크롤 영역 높이 여유 ---------------- */
 @media (min-width: 1024px) {
-  #adminModal .adm-body { max-height: min(64vh, 620px); }
   #adminModal .adm-twocol { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 }
 

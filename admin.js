@@ -122,12 +122,61 @@ const HA = (function () {
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && $('adminModal') && !$('adminModal').classList.contains('hidden')) close();
     });
+    /* iOS Safari: 모달 바깥 배경·머리·탭·저장 바에서 손가락을 끌어도 뒤 화면이 잡아당겨지지 않게 한다.
+       스크롤 영역(.adm-body·.adm-locked·.adm-restricted) 안에서 시작한 터치는 그대로 통과시킨다. */
+    const modal = $('adminModal');
+    if (modal) {
+      modal.addEventListener('touchmove', (e) => {
+        if (!e.cancelable) return;
+        const t = e.target;
+        if (t && t.closest && t.closest('.adm-body, .adm-locked, .adm-restricted')) return;
+        e.preventDefault();
+      }, { passive: false });
+    }
+  }
+
+  /* iOS Safari 는 body { overflow: hidden } 만으로 배경 터치 스크롤이 막히지 않는다.
+     모달을 열 때 body 를 position: fixed 로 고정하고 현재 스크롤 위치를 top 에 적어 두었다가
+     닫을 때 원래 위치로 되돌린다 — 모달 안 .adm-body 스크롤이 배경과 충돌하지 않게. */
+  let scrollLocked = false;
+  let lockedScrollY = 0;
+  function lockBodyScroll() {
+    if (scrollLocked) return;
+    lockedScrollY = window.scrollY || window.pageYOffset || 0;
+    const s = document.body.style;
+    s.position = 'fixed';
+    s.top = '-' + lockedScrollY + 'px';
+    s.left = '0';
+    s.right = '0';
+    s.width = '100%';
+    s.overflow = 'hidden';
+    scrollLocked = true;
+  }
+  function unlockBodyScroll() {
+    const wasLocked = scrollLocked;
+    const y = lockedScrollY;
+    scrollLocked = false;
+    lockedScrollY = 0;
+    const s = document.body.style;
+    s.position = '';
+    s.top = '';
+    s.left = '';
+    s.right = '';
+    s.width = '';
+    s.overflow = '';
+    if (!wasLocked) return;
+    /* html { scroll-behavior: smooth } 때문에 닫을 때 위치가 부드럽게 미끄러지지 않게 즉시 복원 */
+    const root = document.documentElement;
+    const prev = root.style.scrollBehavior;
+    root.style.scrollBehavior = 'auto';
+    try { window.scrollTo(0, y); } finally { root.style.scrollBehavior = prev; }
   }
 
   function show() {
     const m = $('adminModal');
+    if (!m) return;
     m.classList.remove('hidden');
-    document.body.style.overflow = 'hidden';
+    lockBodyScroll();
   }
   function close() {
     const m = $('adminModal');
@@ -135,7 +184,7 @@ const HA = (function () {
     /* 저장하지 않은 미리보기 변경을 되돌린다 */
     try { if (window.HS && HS.pushToPage) HS.pushToPage(); } catch (e) { /* noop */ }
     m.classList.add('hidden');
-    document.body.style.overflow = '';
+    unlockBodyScroll();
   }
 
   function setView(view) {
