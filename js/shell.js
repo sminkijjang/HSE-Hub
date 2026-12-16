@@ -542,7 +542,25 @@
     return p && !p.classList.contains('hidden') ? p : null;
   }
 
-  /* 가운데 흰 카드가 버튼 자리(좌측 하단)까지 내려오면 카드 내용을 가리게 된다 */
+  /* data-hb-fab-avoid 가 붙은 카드(예: JSA 「전송 전 민감정보 가림」)가 버튼 자리 위로
+     내려오는지 — 알약 영역의 실제 요소를 찍어 본다(카드가 지나가면 false). */
+  function avoiderAtButton() {
+    if (!document.elementsFromPoint) return false;
+    var bw = (FB.el && Math.round(FB.el.getBoundingClientRect().width)) || 96;
+    var bh = (FB.el && Math.round(FB.el.getBoundingClientRect().height)) || 44;
+    var left = window.innerWidth <= 767 ? 12 : 16;
+    var y = Math.round(window.innerHeight - BAR_BOTTOM - bh / 2);
+    var xs = [left + 6, left + bw / 2];
+    for (var i = 0; i < xs.length; i++) {
+      var els = document.elementsFromPoint(xs[i], y) || [];
+      for (var j = 0; j < els.length; j++) {
+        var el = els[j];
+        if (el && el.closest && el.closest('[data-hb-fab-avoid]')) return true;
+      }
+    }
+    return false;
+  }
+
   function modalCoversButton() {
     var m = anyOpenModal();
     if (!m) return false;
@@ -569,6 +587,10 @@
     var wsMode = document.body.getAttribute('data-portal-view') === 'workspace';
     var show = (FB.on && !topZone && !menuOpenNow && !wsMode) || (!!panel && !menuOpenNow);
     if (show && modalCoversButton()) show = false;
+    /* 2026-12-16 제보(IMG_9868): JSA 「전송 전 민감정보 가림」 카드의 마지막 문구가
+       좌측 하단 「← 뒤로」 알약에 가렸다. data-hb-fab-avoid 가 붙은 카드가 알약 자리까지
+       내려오면 알약을 잠시 숨기고, 그 카드가 지나가면 다시 보인다. */
+    if (show && avoiderAtButton()) show = false;
     FB.el.hidden = !show;
     FB.el.style.top = '';
     FB.el.style.bottom = '';
