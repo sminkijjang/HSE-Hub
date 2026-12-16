@@ -22,7 +22,7 @@ const DAY = 24 * 60 * MIN;
 /* 엔드포인트별 한도
    perMin/perDay: IP 1개 기준. maxBody: 요청 본문 최대 바이트(0 = 본문 없음) */
 const RULES = {
-  'hse-agent':   { perMin: 20,  perDay: 300,   maxBody: 64 * 1024 },        /* 질문 300자 + userKey */
+  'hse-agent':   { perMin: 20,  perDay: 300,   maxBody: 64 * 1024 },        /* 질문 300자 + 대화 8턴(history) + userKey */
   'jsa-analyze': { perMin: 8,   perDay: 100,   maxBody: 6 * 1024 * 1024 },  /* 사진 5장(장당 ~300KB) + 여유 */
   'jsa-upgrade': { perMin: 8,   perDay: 100,   maxBody: 9 * 1024 * 1024 },  /* 문서 5장 + 현장 3장 */
   'edu-tts':     { perMin: 120, perDay: 3000,  maxBody: 16 * 1024 },        /* 문장 1개 ≤ 92자 */
