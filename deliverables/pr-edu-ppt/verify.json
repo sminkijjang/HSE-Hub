@@ -1,0 +1,337 @@
+{
+ "checks": [
+  {
+   "name": "PC 카탈로그 진입",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "탭 5개 표시",
+   "ok": true,
+   "detail": 5
+  },
+  {
+   "name": "채용 시 8교시 카드 8개",
+   "ok": true,
+   "detail": 8
+  },
+  {
+   "name": "플레이어 열림",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "남길 한 줄 표시",
+   "ok": true,
+   "detail": "법은 최소선, 기록은 증거다."
+  },
+  {
+   "name": "설명 순서 PC 표시",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "지금 설명 중 하이라이트",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "자막 문장 표시",
+   "ok": true,
+   "detail": "제1교시입니다. 채용 시 교육 여덟 교시 가운데 첫 시간이라, 오늘은 법이 요구하는 최소선과 산업재해보상보험"
+  },
+  {
+   "name": "음성 실제 재생",
+   "ok": true,
+   "detail": {
+    "paused": false,
+    "t": 1.387054,
+    "src": "f-01.mp3"
+   }
+  },
+  {
+   "name": "본문에 해설 전문 나열 없음",
+   "ok": true,
+   "detail": 0
+  },
+  {
+   "name": "PC 창이 화면 안에 들어옴",
+   "ok": true,
+   "detail": {
+    "w": 1400,
+    "h": 787.5,
+    "x": 20,
+    "y": 56.25
+   }
+  },
+  {
+   "name": "PC 도크가 본문을 덮지 않음",
+   "ok": true,
+   "detail": {
+    "bodyBottom": 738.75,
+    "dockTop": 738.75
+   }
+  },
+  {
+   "name": "가로 넘침 0 (PC)",
+   "ok": true,
+   "detail": 0
+  },
+  {
+   "name": "PC 24장 중 한 화면에 들어오는 장",
+   "ok": true,
+   "detail": {
+    "한화면": 23,
+    "스크롤필요": [
+     [
+      "네 문항 중 세 문항이면 이수입니",
+      113
+     ]
+    ]
+   }
+  },
+  {
+   "name": "재생 전/후 본문 높이 변화 0",
+   "ok": true,
+   "detail": {
+    "pause": 569,
+    "play": 569
+   }
+  },
+  {
+   "name": "자막 도크 높이 고정(44~56)",
+   "ok": true,
+   "detail": 105
+  },
+  {
+   "name": "다음 슬라이드 이동",
+   "ok": true,
+   "detail": [
+    "네 문항 중 세 문항이면 이수입니다.",
+    "조문 셋, 숫자 넷, 신청 한 줄."
+   ]
+  },
+  {
+   "name": "대본 시트 열림",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "대본에 해설 전문",
+   "ok": true,
+   "detail": 7
+  },
+  {
+   "name": "목차 서랍 열림",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "PPT 보기 슬라이드 렌더",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "PPT 장수 표시",
+   "ok": true,
+   "detail": "1 / 26장"
+  },
+  {
+   "name": "PPT 다운로드(.pptx) 성공",
+   "ok": true,
+   "detail": {
+    "file": "download-채용시_안전보건교육_제1교시_법이_요구하는_최소선_산업안전보건법령_및_산업재해보상보험_제도.pptx",
+    "size": 774812
+   }
+  },
+  {
+   "name": "특별교육 PPT로 전환",
+   "ok": true,
+   "detail": 8
+  },
+  {
+   "name": "특별교육 PPT 다운로드",
+   "ok": true,
+   "detail": {
+    "file": "download-특별교육_고압실_내_작업_작업_범위와_재해_유형.pptx",
+    "size": 350489
+   }
+  },
+  {
+   "name": "특별교육 39개 작업 전수 표시",
+   "ok": true,
+   "detail": 39
+  },
+  {
+   "name": "특별교육 검색 동작",
+   "ok": true,
+   "detail": 2
+  },
+  {
+   "name": "작업 과정안내 8교시",
+   "ok": true,
+   "detail": 8
+  },
+  {
+   "name": "특별교육 교안 플레이어 열림",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "교안 모드 표시",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "모바일 설명 순서 숨김",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "모바일 지금 설명 중",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "모바일 플레이어가 화면을 채움",
+   "ok": true,
+   "detail": {
+    "w": 390,
+    "h": 844
+   }
+  },
+  {
+   "name": "모바일 도크가 본문을 덮지 않음",
+   "ok": true,
+   "detail": {
+    "bodyBottom": 750,
+    "dockTop": 750
+   }
+  },
+  {
+   "name": "가로 넘침 0 (390)",
+   "ok": true,
+   "detail": 0
+  },
+  {
+   "name": "모바일 도크 높이 88~100",
+   "ok": true,
+   "detail": 94
+  },
+  {
+   "name": "모바일 하단 바 잘림 없음",
+   "ok": true,
+   "detail": []
+  },
+  {
+   "name": "모바일 특별교육 39개",
+   "ok": true,
+   "detail": ""
+  }
+ ],
+ "errors": [],
+ "console": [
+  "warning: GoTrueClient@sb-brvimcswnwizbmipukpe-auth-token:1 (2.120.0) 2026-12-16T01:44:24.558Z Multiple GoTrueClient instances detected in the same browser context. It is not an error, but this should be avoided as it may produce undefined behavior when used concurrently under the same storage key."
+ ],
+ "slide_fit_pc": [
+  {
+   "o": 0,
+   "k": "법은 최소선, 기록은 증거다."
+  },
+  {
+   "o": 0,
+   "k": "의무는 법률에서, 숫자는 시행규칙"
+  },
+  {
+   "o": 0,
+   "k": "사업주 의무는 서류가 아니라 현장"
+  },
+  {
+   "o": 0,
+   "k": "멈출 권리에는 보고 의무가 따라붙"
+  },
+  {
+   "o": 0,
+   "k": "채용 8 · 정기 6·12 · 관"
+  },
+  {
+   "o": 0,
+   "k": "대상·시간·내용·방법·기록이 함께"
+  },
+  {
+   "o": 0,
+   "k": "열한 항목을 여덟 교시가 나눠 담"
+  },
+  {
+   "o": 0,
+   "k": "산재보험은 가입으로 시작해 신청으"
+  },
+  {
+   "o": 0,
+   "k": "치료비만 받고 끝나는 것이 아니다"
+  },
+  {
+   "o": 0,
+   "k": "신청은 회사가 아니라 공단에 한다"
+  },
+  {
+   "o": 0,
+   "k": "업무와 재해 사이의 상당인과관계를"
+  },
+  {
+   "o": 0,
+   "k": "안전은 이름이 붙은 자리가 있어야"
+  },
+  {
+   "o": 0,
+   "k": "교육이 기록되고 기록이 보상을 만"
+  },
+  {
+   "o": 0,
+   "k": "제재는 사고 뒤가 아니라 사고 전"
+  },
+  {
+   "o": 0,
+   "k": "첫날의 확인이 1년의 사고를 줄인"
+  },
+  {
+   "o": 0,
+   "k": "멈추고, 대피시키고, 지체 없이 "
+  },
+  {
+   "o": 0,
+   "k": "사고 때 전화번호를 찾는 사람은 "
+  },
+  {
+   "o": 0,
+   "k": "법정 보존 연수는 없지만, 5년은"
+  },
+  {
+   "o": 0,
+   "k": "허가가 현장 조치로 이어지지 않으"
+  },
+  {
+   "o": 0,
+   "k": "재발방지대책은 현장에서 눈에 보이"
+  },
+  {
+   "o": 0,
+   "k": "제29조 교육, 제6조·제52조 "
+  },
+  {
+   "o": 0,
+   "k": "다섯 문장 중 틀린 문장을 찾아보"
+  },
+  {
+   "o": 113,
+   "k": "네 문항 중 세 문항이면 이수입니"
+  },
+  {
+   "o": 0,
+   "k": "조문 셋, 숫자 넷, 신청 한 줄"
+  }
+ ],
+ "pptx": "deliverables/pr-edu-ppt/download-채용시_안전보건교육_제1교시_법이_요구하는_최소선_산업안전보건법령_및_산업재해보상보험_제도.pptx",
+ "console_errors": [],
+ "ok": true
+}
