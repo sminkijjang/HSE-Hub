@@ -1,8 +1,8 @@
 /**
- * PR #42 — HSE AI ① 대기오염물질·VOC 3단 법령 축 + 나목 면제물질(아세톤) ② "없음하지만" 비문 방지
+ * PR #43 — HSE AI ① 대기오염물질·VOC 3단 법령 축 + 나목 면제물질(아세톤) ② "없음하지만" 비문 방지
  *          ③ 멀티턴 대화 맥락(그것·이거 이어 묻기) ④ 모바일 AI 패널 하단 '← 뒤로' 겹침
  *
- *   node --test tests/pr42_hse_agent_voc_exempt_multiturn.test.mjs
+ *   node --test tests/pr43_hse_ai_voc_exempt_multiturn.test.mjs
  *
  * 검증 항목 (외부 네트워크 요청 없음 — global.fetch 스텁)
  *   1) AIR_VOC_FACTS.휘발성유기화합물.나목_면제물질 — 예규 제891호 별표 1 원문(4종)과 근거·예외
