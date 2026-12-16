@@ -203,7 +203,7 @@ function airVocVerdict(c) {
      예: 아세톤은 비등점 56℃로 나목의 물리 조건에 해당하지만, 예규 제891호 별표 1의 면제물질이라
      도료 중 VOC 함유량 산정에서는 제외된다(자동차 보수용 상도-basecoat용 도료만 예외). */
   const bpText = bp != null ? `해당(비등점 약 ${bp}℃)` : '';
-  let na; 
+  let na;
   if (exempt === '면제물질') {
     na = (bpText ? bpText + ', 다만 ' : '') + '나목 단서의 면제물질(예규 제891호 별표 1)로 지정되어 도료 중 VOC 함유량 산정에서는 제외';
   } else if (bp != null) {
