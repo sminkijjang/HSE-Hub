@@ -15,6 +15,8 @@
        모든 주소에서 「오픈 준비 중」 화면 하나만 보이고
        포털 헤더·로그인·게시판·AI·작업실·교육은 화면에 닿지 않는다(보이는 포털 요소 0개,
        터치/클릭 히트테스트도 전부 가림 화면), 개인정보성 POST 0건, 가로 넘침 0px, 콘솔 오류 0건
+    C) 가림 화면은 단순 안내만 — 「오픈 준비 중입니다」·「보다 나은 서비스로 찾아뵙기 위해 준비하고 있습니다.」
+       두 줄과 카드 하나뿐이고, K-HSE·HSE-Hub 같은 브랜드명이 화면 본문과 <title> 에 0건이다.
 
   사용: python3 tests/site_lock_check.py [--shots]
 """
@@ -35,7 +37,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 os.environ['LD_LIBRARY_PATH'] = LIBS + ':' + os.environ.get('LD_LIBRARY_PATH', '')
 
 shots = '--shots' in sys.argv
-outdir = os.path.join(ROOT, 'deliverables', 'pr-site-lock', 'shots')
+outdir = os.path.join(ROOT, 'deliverables', 'pr-simple-lock')
 if shots:
     os.makedirs(outdir, exist_ok=True)
 
@@ -54,15 +56,11 @@ PAGES = 'http://hse-hub-3zv.pages.dev:%d' % PORT
 PAGES_BRANCH = 'http://feat-site-coming-soon-lock.hse-hub-3zv.pages.dev:%d' % PORT
 PAGES_LEGACY = 'http://hse-hub.pages.dev:%d' % PORT
 
-LOCK_TITLE = 'K-HSE Insight Hub · 정식 오픈 준비 중'
-CHIP = 'COMING SOON · 정식 오픈 준비 중'
-HEADLINE = '현장의 모든 안전·환경 실무,'
-HEADLINE2 = '곧 한 화면에서 만납니다.'
-LEAD = '현장에서 매번 따로 찾고 만들던 실무 기준을 한곳에 모으고 있습니다.'
-LEAD2 = '최종 점검과 약관·개인정보 보호 체계를 정비하고 있습니다.'
-CARDS = ['오늘의 HSE 브리핑', 'AI JSA · 현장 분석', '실무자 커뮤니티 · 교육']
-GONE_CARD = '화학물질 · 지정수량'   # 민기님 요청으로 뺀 카드 — 다시 들어오면 실패
-FOOT = 'K-HSE Insight Hub · 정식 오픈 준비 중'
+LOCK_TITLE = '오픈 준비 중'
+LOCK_H1 = '오픈 준비 중입니다'
+LOCK_P = '보다 나은 서비스로 찾아뵙기 위해 준비하고 있습니다.'
+# 보이는 본문·<title> 어디에도 나오면 안 되는 이름(브랜드·기관 오인 가능 명칭) — 소문자로 비교
+BRAND_WORDS = ['k-hse', 'khse', 'hse-hub', 'hse insight hub', 'hse 허브', 'hsehub']
 NO_NAME = ['송민기', '이스트만', 'Eastman', '동인고', 'hse-hub-mu', 'minkisong', 'mksong']
 EMOJI = re.compile('[\U0001F300-\U0001FAFF\u2600-\u27BF\uFE0F\u2B00-\u2BFF]')
 
@@ -145,25 +143,19 @@ PROBE_LOCK = """() => {
     scrollW: document.documentElement.scrollWidth,
     clientW: document.documentElement.clientWidth,
     text: txt,
-    cards: lock ? lock.querySelectorAll('.csl-card').length : 0,
-    cardTitles: lock ? Array.from(lock.querySelectorAll('.csl-card h2')).map((h) => h.textContent) : [],
-    grid: lock ? (() => {
-      const g = lock.querySelector('.csl-cards');
-      if (!g) return null;
-      const c = getComputedStyle(g);
-      const rs = Array.from(g.querySelectorAll('.csl-card')).map((e) => e.getBoundingClientRect());
-      return {
-        tracks: c.gridTemplateColumns.split(/\\s+/).filter((v) => v !== '').length,
-        widths: rs.map((r) => Math.round(r.width)),
-        heights: rs.map((r) => Math.round(r.height)),
-        tops: rs.map((r) => Math.round(r.top)),
-        gap: parseFloat(c.columnGap) || 0,
-        width: Math.round(g.getBoundingClientRect().width)
-      };
+    /* 브라우저 화면에 실제로 그려진 글자(숨긴 포털 본문은 innerText 에 안 들어온다) */
+    bodyText: document.body ? document.body.innerText : '',
+    /* 티저 카드·배지 같은 추가 요소 — 단순 안내 화면에서는 0개여야 한다 */
+    cards: lock ? lock.querySelectorAll('article,.csl-cards,.csl-chip,.csl-no,.csl-ic,.csl-hero,.csl-brand').length : 0,
+    card: lock && lock.querySelector('.csl-card') ? (() => {
+      const r = lock.querySelector('.csl-card').getBoundingClientRect();
+      return { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width),
+               h: Math.round(r.height), cx: Math.round(r.left + r.width / 2),
+               cy: Math.round(r.top + r.height / 2) };
     })() : null,
-    chip: lock && lock.querySelector('.csl-chip') ? lock.querySelector('.csl-chip').innerText : '',
+    bg: lock ? getComputedStyle(lock).backgroundImage : '',
     h1: lock && lock.querySelector('h1') ? lock.querySelector('h1').innerText : '',
-    lead2: lock ? lock.innerText : ''
+    pLine: lock && lock.querySelector('.csl-card p') ? lock.querySelector('.csl-card p').innerText : ''
   };
 }"""
 
@@ -309,32 +301,31 @@ with sync_playwright() as p:
     open_page(pg, OFFICIAL + '/')
     st = pg.evaluate(PROBE_LOCK)
     txt = st['text']
-    check('문구: 칩', CHIP in st['chip'], st['chip'])
-    check('문구: 헤드라인', HEADLINE in st['h1'] and HEADLINE2 in st['h1'], st['h1'])
-    check('문구: 의도·배경', LEAD in txt, txt[:80])
-    check('문구: 점검·약관 안내', LEAD2 in txt)
-    check('문구: 티저 카드 3장', st['cards'] == 3, st['cards'])
-    check('문구: 카드 제목(01→03)', st['cardTitles'] == CARDS, st['cardTitles'])
-    check('문구: 뺀 카드(화학물질·지정수량) 없음', GONE_CARD not in txt, GONE_CARD)
-    check('문구: 하단 문구', FOOT in txt)
+    low = (st['bodyText'] + ' ' + st['title']).lower()
+    check('문구: 제목 「%s」' % LOCK_TITLE, st['title'] == LOCK_TITLE, st['title'])
+    check('문구: 헤드라인 「%s」' % LOCK_H1, LOCK_H1 in st['h1'], st['h1'])
+    check('문구: 안내 한 줄', LOCK_P in txt, txt[:80])
+    check('문구: 화면 본문이 두 줄뿐(서비스 설명·티저 없음)',
+          [l.strip() for l in txt.splitlines() if l.strip()] == [LOCK_H1, LOCK_P],
+          [l for l in txt.splitlines() if l.strip()])
+    check('문구: 티저 카드·배지 등 추가 요소 0개', st['cards'] == 0, st['cards'])
+    check('문구: 브랜드명 0건(화면 본문·<title>)',
+          not [w for w in BRAND_WORDS if w in low], [w for w in BRAND_WORDS if w in low])
     check('문구: 이모지 0개', not EMOJI.search(txt), EMOJI.findall(txt)[:5])
     check('문구: 실명·회사명·내부주소 없음',
-          not [w for w in NO_NAME if w in txt], [w for w in NO_NAME if w in txt])
+          not [w for w in NO_NAME if w in st['bodyText']], [w for w in NO_NAME if w in st['bodyText']])
     check('문구: 로그인/회원가입 유도 없음', '로그인' not in txt and '회원가입' not in txt)
-    check('디자인: 포털 히어로와 같은 그라데이션',
-          'radial-gradient' in pg.eval_on_selector('.csl-hero', 'e => getComputedStyle(e).backgroundImage'))
-    check('디자인: 틸 포인트(hl)', pg.eval_on_selector('.csl-hero h1 .hl', 'e => getComputedStyle(e).color')
-          == 'rgb(94, 224, 195)')
+    check('디자인: 딥네이비·틸 그라데이션 배경', 'gradient' in st['bg'], st['bg'][:80])
+    check('디자인: 안내 카드 흰 바탕',
+          pg.eval_on_selector('.csl-card', 'e => getComputedStyle(e).backgroundColor') == 'rgb(255, 255, 255)')
 
-    # 카드 3장 — 3열이 가로를 꽉 채우고, 같은 줄·같은 폭·같은 높이(빈 칸·어중간한 카드 없음)
-    g = st['grid']
-    check('레이아웃 1440: 카드 3열 그리드', bool(g) and g['tracks'] == 3, g and g['tracks'])
-    check('레이아웃 1440: 3장이 한 줄·같은 폭·같은 높이',
-          bool(g) and len(set(g['tops'])) == 1 and len(set(g['widths'])) == 1 and len(set(g['heights'])) == 1,
-          g and (g['tops'], g['widths'], g['heights']))
-    check('레이아웃 1440: 3열이 가로를 꽉 채움(남는 폭 2px 이내)',
-          bool(g) and abs(sum(g['widths']) + g['gap'] * (g['tracks'] - 1) - g['width']) <= 2,
-          g and (sum(g['widths']), g['gap'], g['width']))
+    # 안내 카드 하나 — 화면 가로 가운데, 폭 480px 이내, 화면 밖으로 넘치지 않음
+    c = st['card']
+    check('레이아웃 1440: 안내 카드 1장', bool(c), c)
+    check('레이아웃 1440: 카드 가로 가운데(±2px)', bool(c) and abs(c['cx'] - 720) <= 2, c and c['cx'])
+    check('레이아웃 1440: 카드 폭 480px 이내·바깥 여백 24px 이상',
+          bool(c) and c['w'] <= 480 and c['x'] >= 24, c)
+    check('레이아웃 1440: 카드 세로 가운데(±60px)', bool(c) and abs(c['cy'] - 450) <= 60, c and c['cy'])
     shot(pg, 'official-index-1440x900')
     pg.close()
 
@@ -350,25 +341,29 @@ with sync_playwright() as p:
         check('공식 390px %s: 가로 넘침 0px' % name, st['scrollW'] <= st['clientW'] + 1,
               (st['scrollW'], st['clientW']))
         check('공식 390px %s: 콘솔 오류 0' % name, not errs and not hard_4xx(bad), errs[:2])
-        check('가림 390px %s: 카드 3장·1열' % name, st['cards'] == 3 and st['grid']['tracks'] == 1,
-              (st['cards'], st['grid']['tracks']))
+        check('가림 390px %s: 제목 「%s」' % (name, LOCK_TITLE), st['title'] == LOCK_TITLE, st['title'])
+        check('가림 390px %s: 단순 안내 두 줄' % name,
+              [l.strip() for l in st['text'].splitlines() if l.strip()] == [LOCK_H1, LOCK_P], st['text'][:80])
+        check('가림 390px %s: 카드 1장·가로 가운데' % name,
+              bool(st['card']) and abs(st['card']['cx'] - 195) <= 2, st['card'])
+        check('가림 390px %s: 브랜드명 0건' % name,
+              not [w for w in BRAND_WORDS if w in (st['bodyText'] + ' ' + st['title']).lower()])
         shot(pg, tag + '-390x844')
         pg.close()
 
-    # 768 태블릿 / 1024 중간 폭 — 모든 폭에서 3열·가로 넘침 없음
+    # 768 태블릿 / 1024 중간 폭 — 모든 폭에서 카드 1장·가운데·가로 넘침 없음
     for w, h in [(768, 1024), (1024, 768)]:
         pg, errs, bad, posts = new_page(b_off, w, h)
         open_page(pg, OFFICIAL + '/')
         st = pg.evaluate(PROBE_LOCK)
-        g = st['grid']
+        c = st['card']
         check('가림 %dx%d: 가로 넘침 0px' % (w, h), st['scrollW'] <= st['clientW'] + 1, st['scrollW'])
         check('가림 %dx%d: 포털 요소 0개' % (w, h), len(st['portalVisible']) == 0, st['portalVisible'][:3])
-        check('가림 %dx%d: 카드 3열·한 줄·같은 폭' % (w, h),
-              bool(g) and g['tracks'] == 3 and len(set(g['tops'])) == 1 and len(set(g['widths'])) == 1,
-              g and (g['tracks'], g['tops'], g['widths']))
-        check('가림 %dx%d: 3열이 가로를 꽉 채움' % (w, h),
-              bool(g) and abs(sum(g['widths']) + g['gap'] * 2 - g['width']) <= 2,
-              g and (sum(g['widths']), g['width']))
+        check('가림 %dx%d: 카드 1장·가로 가운데' % (w, h),
+              bool(c) and abs(c['cx'] - round(w / 2)) <= 2, c)
+        check('가림 %dx%d: 추가 요소 0개·브랜드명 0건' % (w, h),
+              st['cards'] == 0 and not [b for b in BRAND_WORDS if b in (st['bodyText'] + ' ' + st['title']).lower()],
+              st['cards'])
         shot(pg, 'official-index-%dx%d' % (w, h))
         pg.close()
 
