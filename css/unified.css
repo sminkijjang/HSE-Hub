@@ -77,9 +77,12 @@
   box-shadow: 0 4px 12px -4px rgba(11, 122, 104, .55);
 }
 .uh-brand-mark svg { width: 19px; height: 19px; }
-.uh-brand-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.15; }
-.uh-brand-name { font-size: 17px; font-weight: 900; letter-spacing: -.02em; color: var(--uh-slate); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.uh-brand-sub { font-size: 10.5px; font-weight: 600; color: var(--uh-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* line-height 를 폰트의 실제 위·아래 여백(ascent+descent)보다 크게 두고 아래 패딩을 더한다.
+   좁은 화면 말줄임을 위해 overflow:hidden 을 걸어 두어도 g·y·p 의 아래 꼬리가 잘리지 않는다
+   (2026-12-16: 1.15 였을 때 잉크가 박스 아래로 1.1~1.5px 삐져나와 잘렸다). */
+.uh-brand-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.35; }
+.uh-brand-name { font-size: 17px; font-weight: 900; letter-spacing: -.02em; color: var(--uh-slate); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-bottom: 2px; }
+.uh-brand-sub { font-size: 10.5px; font-weight: 600; color: var(--uh-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-bottom: 1px; }
 
 /* PC 주 메뉴 — 4대 축 */
 .uh-nav { display: none; align-items: center; gap: 2px; min-width: 0; flex: 1 1 auto; }
