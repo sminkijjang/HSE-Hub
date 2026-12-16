@@ -57,6 +57,15 @@
   .jsa-sheet td.spacer { border-left:1px solid #000; border-right:1px solid #000; }
   .jsa-sheet .ev { font-size:8.5px; color:#4B5563; margin-top:2px; }
   .jsa-sheet tr.net td { border-top:2px solid #000; }
+  /* 모바일 공통 표 규칙(css/components.css 의 `main :where(table)`)이 서식 양식 표를
+     display:block 으로 바꾸면 thead·tbody 가 따로 배치되어 머리행과 본문 행의 세로선이
+     어긋난다(2026-12-16 제보 IMG_9873). 양식 표는 언제나 표 그대로 두어 열 비율을 고정한다. */
+  @media (max-width: 767px) {
+    .jsa-doc table.jsa-sheet, #previewInner table.jsa-sheet { display: table; overflow: visible; }
+    /* 머리행은 인쇄에서 쪽마다 반복되어야 하므로 table-header-group 그대로 둔다 */
+    .jsa-doc table.jsa-sheet thead, #previewInner table.jsa-sheet thead { display: table-header-group; min-width: 0; }
+    .jsa-doc table.jsa-sheet tbody, #previewInner table.jsa-sheet tbody { display: table-row-group; min-width: 0; }
+  }
 
   /* ---------- 승인 상태 띠 (인쇄본·PDF 공통) ----------
      PDF(jsa-pdf.js)와 인쇄본이 같은 글자를 같은 순서로 적는다. 스타일만 화면/인쇄가 다르다. */
@@ -166,7 +175,7 @@
 </style>
 <link rel="stylesheet" href="css/tokens.css?v=20261212-s1">
 <link rel="stylesheet" href="css/base.css?v=20261212-s2">
-<link rel="stylesheet" href="css/components.css?v=20261214-s21">
+<link rel="stylesheet" href="css/components.css?v=20261216-j52">
 <link rel="stylesheet" href="css/unified.css?v=20261216-bcjt1">
 <link rel="stylesheet" href="css/tailwind-built.css?v=20261213-tw3">
 <!-- 가림 대상 호스트(khsehub.com · www.khsehub.com · 백업 hse-hub-3zv.pages.dev)는 「오픈 준비 중」 화면 하나로 가린다 — js/coming-soon.js -->
