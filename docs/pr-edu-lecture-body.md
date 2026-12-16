@@ -41,6 +41,16 @@ PC 1440×900 · 모바일 390×844 — **38개 항목 통과 · 콘솔 오류 0 
 - `이 교시 PPT`·`특별교육 PPT` 실제 다운로드 → 슬라이드/노트 수 확인
 - 스크린샷: `deliverables/pr-edu-ppt/` (`pc-01-catalog` … `pc-08-special-player`, `m-01` … `m-05`, `verify.json`)
 
+
+## Vercel Preview 실측 (배포 확인)
+
+- Preview: `https://hse-hub-git-feat-edu-player-ppt-redesign-hse-hub1.vercel.app/edu.html?cb=el2#lecture`
+  (Vercel 배포 보호가 켜져 있어 팀 계정 세션으로 열었습니다. 링크를 그대로 열면 SSO 화면이 뜰 수 있습니다.)
+- Preview에서 확인: 카탈로그 진입 → 1교시 재생(음성 실제 재생·자막/설명 순서 동기화) → PPT 보기(26장) →
+  `이 교시 PPT` 내려받기 성공(**774,812 bytes · 26장 · 강사 대본 노트 포함**) → 특별교육 39개 작업 전수(1~39호).
+- 스크린샷: `deliverables/pr-edu-ppt/preview-01-catalog.png`, `preview-02-player.png`, `preview-03-ppt.png`, `preview-04-special39.png`
+- 조치: Preview·로컬 모두에서 사이트의 떠 있는 `맨 위로`·`HSE AI` 버튼이 플레이어를 가리던 문제를 CSS로 숨김(`body.el-open`).
+
 ## 파일
 
 | 경로 | 역할 |
