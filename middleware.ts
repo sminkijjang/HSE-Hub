@@ -9,11 +9,15 @@
        이 값들은 HTML <head> 를 읽어 정해지므로 클라이언트 JS 로는 확실하지 않다.
        → 그래서 호스트에 따라 HTML 을 내려보내는 단계(여기)에서 바꾼다.
 
+   ■ 등록
+       vercel.json 없이 파일 이름으로 자동 인식된다(프로젝트 루트의 middleware.ts).
+       아래 config.matcher 가 네 페이지와 / 에서만 이 파일을 실행한다.
+
    ■ 동작 (요청 1건 기준)
-       1. 매처(vercel.json proxy.matcher)가 아래 두 조건을 미리 걸러 낸다.
-          · 공식 호스트(khsehub.com·www.khsehub.com) → 이 파일이 아예 실행되지 않는다
+       1. 아래 첫 두 줄(passThrough)에서 두 경우를 먼저 걸러 낸다.
+          · 공식 호스트(khsehub.com·www.khsehub.com) → 아무것도 바꾸지 않고 그대로 진행
             (운영 HTML 은 지금과 완전히 동일하게 CDN 정적 파일로 나간다)
-          · 내부 원본 요청(?khse-app-identity-raw=1) → 실행되지 않는다(무한 재귀 차단)
+          · 내부 원본 요청(?khse-app-identity-raw=1) → 그대로 진행(무한 재귀 차단)
        2. 남은 요청 = 테스트 호스트. 원본 정적 HTML 을 그대로 받아(fetch)
           <!-- @app-identity:START --> ~ <!-- @app-identity:END --> 블록만
           「K-HSE 테스트」 값으로 바꿔 내려보낸다. 나머지 바이트는 손대지 않는다.
@@ -21,8 +25,7 @@
           (이 파일이 고장 나도 사이트는 평소대로 열린다).
 
    ■ 안전장치
-       · 매처가 위 조건을 못 걸러 내는 경우에 대비해 아래에서도 한 번 더 확인한다
-         (공식 호스트·원본 요청이면 passThrough).
+       · 공식 호스트·원본 요청은 매처가 아니라 코드에서 확인한다(호스트 조건은 매처에 둘 수 없다).
        · GET·HEAD 만 처리한다. 그 밖의 메서드는 그대로 통과.
        · cache-control: no-store — 테스트 호스트에서 아이콘·이름이 캐시에 눌러앉지 않게.
        · 표식 블록을 찾지 못하면(replace 결과가 같으면) 원본을 그대로 통과시킨다.
@@ -65,7 +68,11 @@ function hostOf(request: Request, url: URL): string {
   return raw.toLowerCase().replace(/:\d+$/, '');
 }
 
-export default async function proxy(request: Request): Promise<Response> {
+export const config = {
+  matcher: ['/', '/index.html', '/edu.html', '/jsa.html', '/risk.html'],
+};
+
+export default async function middleware(request: Request): Promise<Response> {
   const url = new URL(request.url);
 
   if (request.method !== 'GET' && request.method !== 'HEAD') return passThrough();

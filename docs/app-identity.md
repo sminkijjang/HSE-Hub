@@ -19,23 +19,22 @@
 | 파일 | 역할 |
 | --- | --- |
 | `index.html` · `edu.html` · `jsa.html` · `risk.html` | `<head>` 의 `@app-identity:START` ~ `END` 블록 = **공식 기본값** |
-| `proxy.ts` | Vercel Routing Middleware — 비공식 호스트면 그 블록만 테스트 값으로 바꿔 내려보낸다 |
-| `vercel.json` | `proxy.entrypoint: proxy.ts` + 매처(4개 페이지·`/`) + 공식 호스트 제외·원본 요청 제외 조건 |
+| `middleware.ts` | Vercel Routing Middleware — 비공식 호스트면 그 블록만 테스트 값으로 바꿔 내려보낸다 |
 | `js/app-identity.js` | Vercel 이 아닌 호스트를 위한 클라이언트 보완(같은 값으로 한 번 더 맞춤) |
 | `assets/app-icons/` | `apple-touch-icon[-test][-192|-512].png` (180·192·512) |
 | `manifest.webmanifest` · `manifest-test.webmanifest` | 안드로이드·PWA 용 이름·아이콘·테마색 |
 | `scripts/generate_app_icons.py` | 아이콘 PNG 재생성(1024로 그려 LANCZOS 축소, 글꼴 의존 없음) |
-| `tests/app_identity_check.py` | 표식·치환·매니페스트·아이콘 검사 95건 |
+| `tests/app_identity_check.py` | 표식·치환·매니페스트·아이콘 검사 98건 |
 
-## 공식 호스트는 이 경로를 타지 않는다
+## 공식 호스트는 내용이 바뀌지 않는다
 
-`vercel.json` 매처의 `has.host` 정규식이 `khsehub.com`·`www.khsehub.com` 을 제외하므로,
-운영 도메인의 HTML 은 지금처럼 CDN 정적 파일 그대로 나간다(미들웨어 실행 없음, 캐시·SEO 변화 없음).
-`proxy.ts` 안에도 같은 확인이 한 번 더 있어, 매처 조건이 걸리지 않는 상황에서도 공식 호스트는 통과만 한다.
+`middleware.ts` 첫 줄에서 `khsehub.com`·`www.khsehub.com` 은 `passThrough()` 로 그대로 진행시킨다.
+고치는 코드(치환)를 타지 않으므로 운영 도메인의 HTML 은 지금 파일 그대로 나가고, 캐시·SEO·「오픈 준비 중」
+가림(js/coming-soon.js)도 그대로다. 매처는 네 페이지와 `/` 만 덮어 PDF·API·이미지 요청은 실행되지 않는다.
 
 ## 테스트 호스트에서 하는 일
 
-1. 같은 주소에 `?khse-app-identity-raw=1` 을 붙여 원본 정적 HTML 을 받는다(매처의 `missing` 조건으로 재귀 없음).
+1. 같은 주소에 `?khse-app-identity-raw=1` 을 붙여 원본 정적 HTML 을 받는다(그 표식이 붙은 요청은 다시 치환하지 않으므로 재귀 없음).
 2. `@app-identity` 블록만 테스트 블록으로 치환한다. 나머지 바이트는 손대지 않는다(검사 3번이 확인).
 3. 원본을 못 받거나 표식을 못 찾으면 아무것도 바꾸지 않고 원본을 통과시킨다.
 4. `cache-control: no-store` — 테스트 호스트에서 아이콘·이름이 캐시에 눌러앉지 않게.
