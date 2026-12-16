@@ -1,0 +1,171 @@
+{
+ "version": "2026-12-16-signs-v2",
+ "title": "안전보건표지 법정 도안 사진 라이브러리",
+ "basis": [
+  "산업안전보건법 시행규칙 [별표 6] 안전보건표지의 종류와 형태(제38조제1항 관련)",
+  "산업안전보건법 시행규칙 제38조제2항 — 표지에 덧붙이는 문자는 흰 바탕·검은색 한글고딕",
+  "[별표 7] 지시표지 용도색(파랑 바탕·흰 그림), [별표 8] 통행표지 용도색(녹색)",
+  "화학물질의 분류·표시 및 물질안전보건자료에 관한 고시 — 경고표지 기재사항 6요소"
+ ],
+ "note": "교육 사진에 나오는 안전보건표지는 이 라이브러리의 그림을 씁니다. 02·03·04·05·06·07·09는 2026-12-13에 표지 자리를 지우고 별표 6 원문 도안을 원근 합성해 법정 도안으로 다시 만든 판입니다(01·08은 처음부터 기준 통과). 사진 자체는 AI 생성 예시이며 실제 법정 표지의 증거로 쓰지 않습니다.",
+ "rights": {
+  "tool": "Pickle media-generation CLI (images)",
+  "created": "2026-12-13",
+  "prompts_and_sha256": "docs/edu-signs-2026-12-13/manifest-2026-12-13.json",
+  "modified": "2026-12-13 표지 합성(별표 6 도안·§38② 문자) — AI 재생성 아님",
+  "allowed": "개인·사내 교육 시범용",
+  "condition": "유료 기업 배포 전 contact@pickle.com 확인 또는 상업 라이선스 이미지로 교체",
+  "labeling": "화면 캡션에 (교육용 이미지 · AI 생성)을 함께 표기"
+ },
+ "items": [
+  {
+   "no": 1,
+   "file": "assets/edu/signs/01-tbm-briefing.webp",
+   "situation": "작업 전 점검(TBM)",
+   "signs": [],
+   "signs_note": "별표 6 표지 없음 — 벽면 문자 안내판(§38② 흰 바탕·검은 글자)만 있음",
+   "caption": "작업 전 TBM에서 점검표를 확인하며 위험요인과 통제대책을 공유하는 관리자와 작업자들",
+   "applied": []
+  },
+  {
+   "no": 2,
+   "file": "assets/edu/signs/02-ppe-check.webp",
+   "situation": "보호구 점검",
+   "signs": [
+    "301 보안경",
+    "305 안전모",
+    "307 안전화",
+    "308 안전장갑"
+   ],
+   "signs_note": "별표 6 301·305·307·308, 별표 7 지시표지(파랑 바탕·흰 그림). 검토 중 지시서의 304는 보안면이어서 보안경 301로 바로잡음",
+   "caption": "보호구 보관대와 벽면 지시표지 — 지시표지에 있는 보호구가 그 자리에 다 있는지 확인합니다.",
+   "applied": [
+    {
+     "course": "hire8",
+     "lesson": 3,
+     "slide": 7,
+     "title": "보호구 점검은 착용 확인까지"
+    }
+   ]
+  },
+  {
+   "no": 3,
+   "file": "assets/edu/signs/03-loto-estop.webp",
+   "situation": "비상정지·LOTO",
+   "signs": [
+    "104 사용금지"
+   ],
+   "signs_note": "별표 6 104 + §38② 보조문자 「기동금지·잠금·표지 후 작업」",
+   "caption": "분전반 차단기에 자물쇠와 잠금표지를 걸고 사용금지(104) 표지를 붙인 장면",
+   "applied": [
+    {
+     "course": "hire8",
+     "lesson": 2,
+     "slide": 5,
+     "title": "정비할 때는 세우고 잠급니다"
+    }
+   ]
+  },
+  {
+   "no": 4,
+   "file": "assets/edu/signs/04-forklift-aisle.webp",
+   "situation": "지게차·보행자 통로 분리",
+   "signs": [
+    "통행표지(녹색)"
+   ],
+   "signs_note": "별표 8 통행표지 용도색 = 녹색, 보조문자 §38②. 보행자 그림은 별표 6에 도형이 없어 관행 도형을 쓰는 자율 표지",
+   "caption": "지게차 통로와 녹색 보행자 통로를 나눈 창고",
+   "applied": [
+    {
+     "course": "hire8",
+     "lesson": 3,
+     "slide": 8,
+     "title": "음성 H빔 — 정격하중을 넘긴 지게차"
+    }
+   ]
+  },
+  {
+   "no": 5,
+   "file": "assets/edu/signs/05-chemical-ghs.webp",
+   "situation": "화학물질·GHS 경고표지",
+   "signs": [
+    "GHS 경고표지 6요소(제품명·그림문자·신호어·유해·위험문구·예방조치문구·공급자)"
+   ],
+   "signs_note": "물질은 이소프로필 알코올로 정하고 분류에 맞는 GHS02·GHS07만 표시. 공급자 정보는 자리표시자(㈜○○케미칼)",
+   "caption": "파란 드럼 네 개에 붙은 한글 GHS 경고표지를 확인하는 작업자",
+   "applied": [
+    {
+     "course": "hire8",
+     "lesson": 6,
+     "slide": 5,
+     "title": "라벨을 읽는 순서"
+    }
+   ]
+  },
+  {
+   "no": 6,
+   "file": "assets/edu/signs/06-electric-fire.webp",
+   "situation": "전기·화재",
+   "signs": [
+    "207 고압전기 경고"
+   ],
+   "signs_note": "별표 6 207 + §38② 보조문자 「고압전기·감전주의」·「접근금지」",
+   "caption": "고압전기 경고표지가 붙은 전기실 문과 소화기·소방호스",
+   "applied": [
+    {
+     "course": "hire8",
+     "lesson": 7,
+     "slide": 11,
+     "title": "전기와 화재"
+    }
+   ]
+  },
+  {
+   "no": 7,
+   "file": "assets/edu/signs/07-confined-space.webp",
+   "situation": "밀폐공간",
+   "signs": [
+    "215 위험장소 경고"
+   ],
+   "signs_note": "별표 6 215 + §38② 보조문자 「밀폐공간·출입 전 가스측정」",
+   "caption": "맨홀 입구에 송기팬·삼각대를 설치하고 가스측정기로 확인하는 작업자",
+   "applied": [
+    {
+     "course": "hire8",
+     "lesson": 8,
+     "slide": 5,
+     "title": "전주 맨홀 — 구하러 들어간 동료"
+    }
+   ]
+  },
+  {
+   "no": 8,
+   "file": "assets/edu/signs/08-housekeeping.webp",
+   "situation": "정리정돈",
+   "signs": [],
+   "signs_note": "별표 6 표지 없음 — 바닥 황색 통로선과 벽면 문자(정리정돈)만 있음",
+   "caption": "황색 안전선으로 통로를 확보하고 자재를 구역별로 정리한 창고",
+   "applied": []
+  },
+  {
+   "no": 9,
+   "file": "assets/edu/signs/09-evacuation-firstaid.webp",
+   "situation": "대피·응급조치",
+   "signs": [
+    "404 세안장치",
+    "402 응급구호",
+    "406 비상구"
+   ],
+   "signs_note": "별표 6 404·402·406. 비상구 그림은 별표 6 비고가 ISO 7010 E001/E002 대체를 허용. 집결지는 별표 6에 도형이 없어 §38② 문자판만 두는 자율 표지",
+   "caption": "비상샤워·세안장치와 구급함, 비상구·집결지 표지를 확인하는 작업자들",
+   "applied": [
+    {
+     "course": "hire8",
+     "lesson": 8,
+     "slide": 9,
+     "title": "응급설비는 쓰기 전에 찾아 둡니다"
+    }
+   ]
+  }
+ ]
+}

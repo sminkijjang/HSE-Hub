@@ -526,7 +526,7 @@ body.el-playing .hb-totop { display: none !important; }
 .el-level:nth-child(6) { margin-left: 70px; }
 
 .el-photo { margin: 0; }
-.el-photo img { width: 100%; display: block; border-radius: 12px; aspect-ratio: 16 / 9; max-height: 300px; object-fit: cover; background: #E7EEF6; }
+.el-photo img { width: 100%; display: block; border-radius: 12px; aspect-ratio: 16 / 9; max-height: 300px; object-fit: contain; background: #E7EEF6; }
 .el-photo figcaption { margin-top: 7px; font-size: 12.5px; line-height: 1.55; color: var(--hb-ink-2); }
 
 .el-say {
