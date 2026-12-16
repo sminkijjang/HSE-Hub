@@ -58,6 +58,7 @@ Playwright Chromium 으로 `/jsa.html` 을 실제 조작, `/api/jsa-analyze` 는
 - 편집기: 자동 5곳 내역 표시, 지우개로 되돌리고 저장 가능
 - 동영상(webm 4초): 장면 2장(`현장영상 00분01초`·`00분03초`) 추출, 각각 자동 가림 4곳, `sourceType=video` 확인
 - 얼굴 가림 회귀 정상, 콘솔 오류 0건, PC 1440·모바일 390 가로 넘침 0px
+- **실사진 오탐 0**: 저장소의 실제 현장 사진 8장(`assets/edu/*.webp`)에서 자동 가림 **0곳**(설비·표지를 잘못 덮지 않음) — `real-photo-check.json`
 
 산출물: `deliverables/pr-jsa-privacy/` (result.json + 스크린샷 8장 + 가림 전/후 사진)
 합성 검증 사진·영상 생성기: `tests/make_jsa_privacy_scene.py`
