@@ -1,6 +1,6 @@
 # 교육자료 이미지·도안 출처 및 라이선스 (Edu Media Credits)
 
-최종 갱신: 2026-12-13 · PR #7(`fix/edu-official-symbols-qa`) 7차 보완 — 현장 사진을 `object-fit: contain`(16:9 유지)으로 바꿔 원본 전체가 보이게 하고, `crane.webp` 설명을 **작업자 2명·유도 로프 1가닥**으로 실제 화면과 일치시킴
+최종 갱신: 2026-12-16 · 7절·8절 — `ghslabel.webp`·`msds.webp`를 한국 GHS 법정 경고표지(6요소)로 교체하고, 별표 6 법정 표지 사진 라이브러리(`assets/edu/signs/` 9장)를 등록. 직전 갱신은 2026-12-13 · PR #7(`fix/edu-official-symbols-qa`) 7차 보완 — 현장 사진을 `object-fit: contain`(16:9 유지)으로 바꿔 원본 전체가 보이게 하고, `crane.webp` 설명을 **작업자 2명·유도 로프 1가닥**으로 실제 화면과 일치시킴
 
 이 문서는 HSE-Hub 안전보건교육(edu.html) 도해·사진에 쓰인 외부 자료의 출처와 라이선스를 기록합니다.
 새 자료를 넣을 때는 이 표에 한 줄을 추가합니다.
@@ -81,7 +81,7 @@
 | `gasmeter.webp` | 밀폐공간·보일러·계측기 — 휴대용 복합가스측정기로 측정 | https://commons.wikimedia.org/wiki/File:SWOS_Engineering_Learning_Site_Pearl_Harbor_gas-free_engineering_training_150415-N-WF272-062.jpg | https://upload.wikimedia.org/wikipedia/commons/0/0c/SWOS_Engineering_Learning_Site_Pearl_Harbor_gas-free_engineering_training_150415-N-WF272-062.jpg | Petty Officer 2nd Class Diana Quinlan | Public domain | — | 2026-12-12 | `ea857d551636435c4cabafbb4cd8a5edbf2c58267fc47ca8637ec6b8ee5b2fc3` | `0ba10d98739d736e6dd77ef0e95596b434ed2bc45b64cfb51ebafb1aa46e4eae` |
 | `forklift.webp` | 하역기계 — 창고에서 팔레트를 지게차로 인양 | https://commons.wikimedia.org/wiki/File:Workers_drive_Forklifts_laden_with_USAID_goods_inside_a_large_warehouse_-_20110826-FS-LSC-0138_-_Flickr_-_USDAgov.jpg | https://upload.wikimedia.org/wikipedia/commons/a/a5/Workers_drive_Forklifts_laden_with_USAID_goods_inside_a_large_warehouse_-_20110826-FS-LSC-0138_-_Flickr_-_USDAgov.jpg | U.S. Department of Agriculture | Public domain | — | 2026-12-12 | `906a490aca7bd293e5c6088420e71e78adafbad1587d41b1c95f3743ac438a76` | `71607c46a4f0114ea1531469291cee05a6c3ac57717819694e7101490a47c1a6` |
 | `silo.webp` | 호퍼·저장탱크 — 저유 벽 덮개 작업(위험 사례) | https://commons.wikimedia.org/wiki/File:20250812-USDA-RD-VA-JGP-0032_(54721429263).jpg | https://upload.wikimedia.org/wikipedia/commons/b/bf/20250812-USDA-RD-VA-JGP-0032_%2854721429263%29.jpg | USDAgov | Public domain | — | 2026-12-12 | `07bd05c6eb5e19821afd4c348ea61806f3792c37a72963b639fbb9c08afdc8f5` | `fcb5b535fcc12b33cc43292aed3963d42d7a6d8dffc4ccd967a18ad42349585f` |
-| `ghslabel.webp` | 유해물질 — 드럼 위험폐기물·인화성 경고표지 부착 | https://commons.wikimedia.org/wiki/File:Hazmat,_Civilians_and_government_contractors_supporting_the_mission_131015-F-EI671-010.jpg | https://upload.wikimedia.org/wikipedia/commons/c/c9/Hazmat%2C_Civilians_and_government_contractors_supporting_the_mission_131015-F-EI671-010.jpg | Tech. Sgt. Joselito Aribuabo (U.S. Air Force) | Public domain | — | 2026-12-12 | `dbeaa4c6af9e05f8c966d488ddaa11325cd91f72ca791a21ab04e9d1a0817f6d` | `a4da32d34e1f2fce2b81af59adb486ef4c909091ae04db9e1b5309a1fbb75a50` |
+| `ghslabel.webp` | 유해물질 — 드럼에 부착된 한국 GHS 경고표지 6요소(2026-12-13 합성) | https://commons.wikimedia.org/wiki/File:Hazmat,_Civilians_and_government_contractors_supporting_the_mission_131015-F-EI671-010.jpg | https://upload.wikimedia.org/wikipedia/commons/c/c9/Hazmat%2C_Civilians_and_government_contractors_supporting_the_mission_131015-F-EI671-010.jpg | Tech. Sgt. Joselito Aribuabo (U.S. Air Force) | Public domain | — | 2026-12-12 | `dbeaa4c6af9e05f8c966d488ddaa11325cd91f72ca791a21ab04e9d1a0817f6d` | `47a8d77e0fc19cc6831e987a456ee89660378d3bc54253dabcfb17eec30f412f` |
 | `explosive.webp` | 폭발성·인화성 — 드럼에서 호스로 연료 이송 | https://commons.wikimedia.org/wiki/File:A_civilian_camp_worker_draws_fuel_from_storage_drums_at_U.S._Navy_Ice_Camp_Nautilus_in_the_Arctic_Ocean_during_Ice_Exercise_(ICEX)_2014_March_19,_2014_140319-N-RB579-011.jpg | https://upload.wikimedia.org/wikipedia/commons/5/5d/A_civilian_camp_worker_draws_fuel_from_storage_drums_at_U.S._Navy_Ice_Camp_Nautilus_in_the_Arctic_Ocean_during_Ice_Exercise_%28ICEX%29_2014_March_19%2C_2014_140319-N-RB579-011.jpg | MC2 Joshua Davies | Public domain | — | 2026-12-12 | `da6f8de2cb15bd2ab724bebc8dea3f2f45fcc43985801064e417bf247d173094` | `64cb88aa44eeab6d91f930b1e91f3b47c47c1de9b94bce90d0cc89303f39bea5` |
 | `towercrane.webp` | 타워크레인 설치 — 지브 인양 중 작업자 탑승(위반 사례) | https://commons.wikimedia.org/wiki/File:Assembly_of_a_Liebherr_tower_crane_pic-001.JPG | https://upload.wikimedia.org/wikipedia/commons/a/a7/Assembly_of_a_Liebherr_tower_crane_pic-001.JPG | Alf van Beem | CC0 | http://creativecommons.org/publicdomain/zero/1.0/deed.en | 2026-12-12 | `520622bf83f7b5da1d6fec8dbe956d2305f4f9da37d3c49fe29dce0b030c2b35` | `4dbed763d242a15e3d85e6de89983824c1d9a56099482e83977ebc0e4654c9f1` |
 | `woodframe.webp` | 목조건축 — 지붕 트러스 인양·벽체 위 작업 | https://commons.wikimedia.org/wiki/File:Trusses_LeBlanc_Construction.jpg | https://upload.wikimedia.org/wikipedia/commons/e/ee/Trusses_LeBlanc_Construction.jpg | National Institute for Occupational Safety and Health | Public domain | — | 2026-12-12 | `70c55cc540be6d557ffa83400dc52523eae37f42777443c18cc12bc31c3b313f` | `b0d5e283f53eabfad75b2b4742185816cb8b2367c6d7af7e24b2be6778476fb1` |
@@ -96,7 +96,7 @@
 | `gasmeter.webp` | 휴대용 복합가스측정기로 산소·유해가스 농도를 확인하는 작업자 — 샘플링 호스를 연결해 측정하는 모습 | 150415-N-WF272-062 PEARL HARBOR (April 15, 2015) Damage Controlman 3rd Class Michael Lablue, assigned to the guided-missile destroyer USS O'Kane (DDG  | 1920×1324 → 720×405 |
 | `forklift.webp` | 창고에서 팔레트를 지게차 마스트로 들어 올린 장면 — 운전자는 안전모와 형광조끼를 착용한 모습 | Crowley Logistics in Miami, FL on Friday, August 26, 2011 is one of three U.S. Agency for International Development (USAID) shipping and logistics fac | 1920×1416 → 720×405 |
 | `silo.webp` | 〈교육용 위험 사례 예시〉 휠로더 포크로 덮개 비닐을 높이 든 채 벽면에서 비닐을 잡는 작업자 — 인양물 아래로 접근한 모습 | Bealeton, Va. – David Poot, an employee at Cool Lawn LLC., adjusts plastic sheets on silage bay walls to cover the silage once it's placed. The use of | 1920×1440 → 720×405 |
-| `ghslabel.webp` | 안전모와 장갑을 착용한 작업자가 파란 드럼에 위험폐기물 표지와 인화성 경고표지를 붙이는 모습 | Chip Harris assists local government contractor Marino Menor label waste fuel drums at the 379th Air Expeditionary Wing in Southwest Asia, Oct. 15, 2013. | 7360×4912 → 720×405 |
+| `ghslabel.webp` | 파란 드럼에 부착된 한국 GHS 경고표지 — 제품명·그림문자·신호어·유해·위험문구·예방조치문구·공급자 정보 6요소 | Chip Harris assists local government contractor Marino Menor label waste fuel drums at the 379th Air Expeditionary Wing in Southwest Asia, Oct. 15, 2013. | 7360×4912 → 720×405 |
 | `explosive.webp` | 저장 드럼에 연결한 호스로 연료를 옮겨 담는 작업자 — 보안경과 장갑을 착용한 모습 | A civilian camp worker draws fuel from storage drums at U.S. Navy Ice Camp Nautilus in the Arctic Ocean during Ice Exercise (ICEX) 2014 March 19, 2014 | 1920×1278 → 720×405 |
 | `towercrane.webp` | 〈교육용 위험·위반 사례 예시〉 타워크레인 지브를 이동식 크레인으로 인양하는 동안 작업자가 지브 위에 올라서 있는 장면 | Photographed in Leiden, The Netherlands. | 1920×1440 → 720×405 |
 | `woodframe.webp` | 지상에서 조립한 지붕 트러스를 크레인으로 목조 골조 위에 올리는 장면 — 벽체 위 작업자는 안전대를 착용한 모습 | A set of trusses is assembled on the ground and then lifted by crane into place. Workers wearing personal fall arrest systems appropriately attached t | 1920×1440 → 720×405 |
@@ -187,3 +187,34 @@
 | 가공 | 우측 하단 Gemini 워터마크(4갈래 별, 중심 1224·635.5px, 팔 끝 반지름 약 24.5px)만 스팟 리터치로 제거. 마름모 마스크(반지름 26.5px)·OpenCV inpaint(TELEA)·주변에서 측정한 미세 노이즈 순. 자르기 없음(원본 1344×756 유지) |
 | 표기 | 캡션마다 `(교육용 이미지 · AI 생성)` 병기 (예: `국소배기장치 후드 점검과 방진마스크 — … (교육용 이미지 · AI 생성)`) |
 | 권리 | 사용자가 직접 생성·제공하고 사이트 적용을 승인한 이미지. 공개 라이선스(PD·CC0) 자료가 아니므로 위 2절 사진 10장과 구분해 기록 |
+
+---
+
+## 7. 2026-12-16 GHS·MSDS 법정 경고표지 등록 (Draft PR #11 승계)
+
+2026-12-13 검토(Draft PR #11, `fix/edu-ghs-msds-legal-signs`)에서 만든 한국 GHS 경고표지를 **최신 `main`에 등록**했습니다.
+
+| 파일 | 수정 내용 | 근거 |
+|---|---|---|
+| `assets/edu/ghslabel.webp` | 미국 DOT 인화성 액체 표지(UN class 3)와 미국 폐기물 라벨을 지우고 **한국 GHS 경고표지 6요소**(톨루엔, CAS 108-88-3, GHS02·07·08)를 합성 | 산업안전보건법 제115조, 시행규칙 제156조·제170조, 고시 「화학물질의 분류·표시 및 물질안전보건자료에 관한 기준」 제6조·제6조의2·제8조 |
+| `assets/edu/msds.webp` | 그림문자만 있던 드럼 라벨을 **6요소 한글 라벨**로 교체, 바인더에 **물질안전보건자료(MSDS)** 표지 | 같음 |
+
+- 도안은 `scripts/make_edu_ghs_label_20261213.py`가 코드로 생성합니다(흰 바탕·검정 글자·빨간 테두리 그림문자 — 고시 제8조). 그림문자는 UN GHS 공식 도안(Public domain)이고, **AI로 만든 글자·그림은 쓰지 않았습니다.**
+- 공급자 정보는 교육용 가상 정보입니다(㈜예시화학 / 051-000-0000).
+- 수정 전/후 증거: `docs/qa-evidence-2026-12-13-ghs/`, 도안·문구 상세: `docs/edu-ghs-label-2026-12-13.md`.
+- **교안 전수 반영**: 두 이미지를 쓰는 자료 전부의 캡션·포인트·구성요소·나레이션을 새 사진에 맞게 다시 썼습니다 — 정기교육 근로자·관리감독자(각 1장면), 작업과정 「허가 또는 관리 대상 유해물질」(8장면 전부), 채용 시 교육 제6교시(2장면). `data/edu/catalog.json`의 목록 썸네일도 같은 파일을 가리킵니다.
+- 캐시 버스팅: `js/edu.js` · `js/edu-lecture.js` `ASSET_V` → `20261216-signs-v1`.
+
+## 8. 2026-12-16 별표 6 법정 표지 사진 라이브러리 등록 (Draft PR #12 승계)
+
+| 항목 | 내용 |
+|---|---|
+| 파일 | `assets/edu/signs/01-tbm-briefing.webp` ~ `09-evacuation-firstaid.webp` (9장, 1536×864 → WebP 품질 86) |
+| 내용 | 2026-12-13 사진 라이브러리 v2 중 **표지를 별표 6 법정 도안으로 다시 만든 7장**(02·03·04·05·06·07·09) + 처음부터 기준 통과한 2장(01·08) |
+| 등록부 | `data/edu/signs.json` — 사진별 상황·표지 번호·보조문자 근거·캡션·적용 슬롯 |
+| 만든 방식 | 표지 자리를 주변 톤으로 인페인팅 → 별표 6 원문 PDF 도안을 법정 색으로 정리해 원근 합성 → 조명·흐림 보정. **AI 재생성은 쓰지 않았습니다**(한글 도안을 정확히 그리지 못해 같은 문제가 반복됨) |
+| 생성 도구 | Pickle media-generation CLI(`images`) — 사진 생성 프롬프트·SHA-256은 `docs/edu-signs-2026-12-13/manifest-2026-12-13.json` |
+| 권리 | 개인·사내 교육 시범용. 유료 기업 배포 전 `contact@pickle.com` 확인 또는 상업 라이선스 이미지로 교체 |
+| 표기 | 화면 캡션에 `(교육용 이미지 · AI 생성)` 병기, 태그 `교육용 이미지` |
+| 적용 슬롯 | 채용 시 교육 7개 장면 — 2교시 LOTO(03), 3교시 보호구(02)·지게차(04), 6교시 라벨 읽기(05), 7교시 전기·화재(06), 8교시 밀폐공간(07)·응급설비(09). 표는 `docs/edu-signs-legal.md` |
+| 증거 | `docs/edu-signs-2026-12-13/` — 장별 수정 전/후(`before/`·`compare/`), 사용한 별표 6 도안(`legal/`), GHS 표지 확대(`05-ghs-label-design.png`), 검토 보고서(`REPORT.md`) |
