@@ -40,9 +40,16 @@ JSA 개인정보 보호를 세 가지로 보강한다. 셋 다 **브라우저 �
 4. 목록에 `현장영상 00분01초` 로 들어가고, 그 장면들만으로 분석하면 `sourceType:'video'`+`frameTimestamps` 가 실린다
 5. 원본 영상·오디오는 전송·저장하지 않는다(blob URL 즉시 해제), 상한 200MB
 
-## 검증 (`tests/jsa_privacy_check.py`, 27/27 통과)
+## 검증 (`tests/jsa_privacy_check.py`, 27/27 통과 · 로컬 + **배포본** 둘 다)
 
 Playwright Chromium 으로 `/jsa.html` 을 실제 조작, `/api/jsa-analyze` 는 스텁 + **요청 본문 실검사**.
+
+- **로컬**(저장소 루트 정적 서버): 27/27 — 화면 스크린샷 8장은 `deliverables/pr-jsa-privacy/`
+- **배포본**(Cloudflare Pages 프리뷰 `3a0ab639.hse-hub-3zv.pages.dev`, 같은 커밋 빌드): 27/27 — `preview-deployed-result.json`.
+  이 호스트는 「오픈 준비 중」 가림 화면이 걸려 있어 DOM 으로 조작했고, OCR 자산(`.wasm`·`.gz`)이 그 호스트에서
+  `application/wasm`·`application/gzip` 으로 정상 서빙되어 판독·가림이 실제로 동작함을 확인했다.
+- **Vercel 프리뷰**(`hse-hub-git-feat-jsa-pii-deidentify-text-blur-hse-hub1.vercel.app`)는 배포 보호(로그인) 때문에
+  자동 접근이 안 된다 — 실기기 확인은 민기님 계정으로 그 주소에서 하면 된다.
 
 - AI 요청 본문에 `테스트화학`·`울산공장`·`생산2팀`·`홍길동`·`010-1234-5678` **전부 없음**, `[사업장]`·`[작업책임자]` 있음
 - 응답의 표식이 화면 문서에서 원래 값으로 복원(`테스트화학 울산공장 작업허가서 확인`), 표식 잔존 0

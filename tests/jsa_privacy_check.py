@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """JSA 개인정보 보호 실측 — 사업장·책임자 비식별화 / 사진 글자·번호판 선별 가림 / 동영상 장면 추출
 
-  python3 tests/jsa_privacy_check.py [--shots DIR]
+  python3 tests/jsa_privacy_check.py [--shots DIR] [--url https://...]
+     --url 을 주면 로컬 서버 대신 그 주소(예: Vercel Preview)에서 같은 검사를 한다.
 
 로컬 정적 서버(저장소 루트)를 띄우고 Playwright Chromium 으로 /jsa.html 을 실제로 조작한다.
 /api/jsa-analyze 응답은 스텁으로 바꿔 끼우고, **요청 본문**을 그대로 검사한다
@@ -37,9 +38,12 @@ SCENE = os.path.join(ROOT, 'tests', 'fixtures', 'jsa-privacy-scene.jpg')
 VIDEO = os.path.join(ROOT, 'tests', 'fixtures', 'jsa-privacy-scene.webm')
 FACE = os.path.join(ROOT, 'tests', 'fixtures', 'face-grace-600.jpg')
 SHOTS = os.path.join(ROOT, 'deliverables', 'pr-jsa-privacy')
+BASE_URL = ''
 for i, a in enumerate(sys.argv):
     if a == '--shots' and i + 1 < len(sys.argv):
         SHOTS = sys.argv[i + 1]
+    if a == '--url' and i + 1 < len(sys.argv):
+        BASE_URL = sys.argv[i + 1].rstrip('/')
 os.makedirs(SHOTS, exist_ok=True)
 
 SITE = '테스트화학 울산공장'
@@ -69,6 +73,19 @@ STUB = {
 RESULT = {'checks': [], 'console_errors': [], 'payload': {}, 'errors': []}
 
 
+def shot_if(pg, locked, selector, path):
+    """가림 화면(pages.dev)에서는 화면이 안 보이므로 스크린샷을 남기지 않는다."""
+    if locked:
+        return
+    try:
+        if selector:
+            pg.locator(selector).screenshot(path=path)
+        else:
+            pg.screenshot(path=path)
+    except Exception as e:
+        print('    (스크린샷 생략:', e, ')')
+
+
 def check(name, ok, detail=''):
     RESULT['checks'].append({'name': name, 'ok': bool(ok), 'detail': detail})
     print(('  ✔ ' if ok else '  ✘ ') + name + ((' — ' + str(detail)) if detail else ''))
@@ -84,8 +101,14 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
 
 def main():
-    httpd = http.server.ThreadingHTTPServer(('127.0.0.1', PORT), functools.partial(Handler))
-    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    httpd = None
+    if BASE_URL:
+        base = BASE_URL
+        print('대상:', base)
+    else:
+        httpd = http.server.ThreadingHTTPServer(('127.0.0.1', PORT), functools.partial(Handler))
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        base = 'http://127.0.0.1:%d' % PORT
     with sync_playwright() as p:
         b = p.chromium.launch(executable_path='/workspace/work/chrome-headless-shell-linux64/chrome-headless-shell',
                               args=['--no-sandbox', '--autoplay-policy=no-user-gesture-required'])
@@ -103,23 +126,45 @@ def main():
         pg.route('**/api/jsa-upgrade*', lambda r: r.fulfill(status=200, content_type='application/json',
                                                             body=json.dumps(STUB)))
 
-        pg.goto(f'http://127.0.0.1:{PORT}/jsa.html?test=1', wait_until='domcontentloaded')
-        pg.wait_for_timeout(1200)
+        pg.goto(base + '/jsa.html?test=1', wait_until='domcontentloaded')
+        pg.wait_for_timeout(1500)
+        LOCKED = pg.evaluate("document.documentElement.classList.contains('csl-on') || !!document.getElementById('csLock')")
+        if LOCKED:
+            print('    (가림 화면 호스트 — DOM 으로 조작하고 스크린샷은 생략한다)')
+
+        def setv(sel, value):
+            if not LOCKED:
+                pg.fill(sel, value)
+                return
+            pg.evaluate('''([s, v]) => {
+                const el = document.querySelector(s);
+                if (!el) return;
+                el.value = v;
+                el.dispatchEvent(new Event('input', {bubbles: true}));
+                el.dispatchEvent(new Event('change', {bubbles: true}));
+            }''', [sel, value])
+
+        def click(sel):
+            if not LOCKED:
+                pg.click(sel, timeout=20000)
+                return
+            pg.evaluate('(s) => { const el = document.querySelector(s); if (el) el.click(); }', sel)
 
         # ---------------------------------------------------------------- 1) 입력
-        pg.fill('#fSite', SITE)
-        pg.fill('#fDept', DEPT)
-        pg.fill('#fOwner', OWNER)
-        pg.fill('#fTaskName', '배관 교체 작업')
-        pg.fill('#fSummary', SITE + ' ' + DEPT + ' ' + OWNER + ' 대리가 수행. 연락처 ' + PHONE)
+        setv('#fSite', SITE)
+        setv('#fDept', DEPT)
+        setv('#fOwner', OWNER)
+        setv('#fTaskName', '배관 교체 작업')
+        setv('#fSummary', SITE + ' ' + DEPT + ' ' + OWNER + ' 대리가 수행. 연락처 ' + PHONE)
         pg.wait_for_timeout(300)
 
         # ------------------------------------------------- 3-a) 가림 전 판독(기준값)
+        scene_url = (base + '/tests/fixtures/jsa-privacy-scene.jpg')
         before = pg.evaluate("""async () => {
             /* 앱과 같은 조건 — 폼에 입력한 사업장·부서·책임자를 「가릴 글자」로 넘긴다 */
             if (window.JSARedact && JSARedact.syncTextTerms) JSARedact.syncTextTerms();
             const img = new Image();
-            await new Promise((r,j)=>{img.onload=r;img.onerror=j;img.src='/tests/fixtures/jsa-privacy-scene.jpg';});
+            await new Promise((r,j)=>{img.onload=r;img.onerror=j;img.src='__SCENE_URL__';});
             const c = document.createElement('canvas');
             c.width = img.naturalWidth; c.height = img.naturalHeight;
             c.getContext('2d').drawImage(img,0,0);
@@ -129,7 +174,7 @@ def main():
               kept: res.kept.map(k => k.text),
               ms: res.ms, engine: res.engine, error: res.error
             };
-        }""")
+        }""".replace('__SCENE_URL__', scene_url))
         kinds = [x['kind'] for x in before['blur']]
         kept_text = ' '.join(before['kept'])
         print('    before — blur:', json.dumps(before['blur'], ensure_ascii=False)[:400])
@@ -162,7 +207,7 @@ def main():
 
         # 사진 영역·썸네일 캡처(가림 후)
         pg.wait_for_timeout(300)
-        pg.locator('#photoList').screenshot(path=os.path.join(SHOTS, '02-photo-masked.png'))
+        shot_if(pg, LOCKED, '#photoList', os.path.join(SHOTS, '02-photo-masked.png'))
 
         # 가림 후 사진을 꺼내 저장(가림 결과물 자체를 남긴다)
         masked = pg.evaluate("""() => {
@@ -204,16 +249,20 @@ def main():
               ('위험' in kept_after) or ('출입' in kept_after), kept_after)
 
         # ------------------------------------- 4) 가림 편집기 — 지우개로 되돌리기
-        pg.click('[data-mask-photo="0"]')
-        pg.wait_for_selector('#jredModal.on', timeout=8000)
+        click('[data-mask-photo="0"]')
+        t0 = time.time()
+        while time.time() - t0 < 20 and not pg.evaluate(
+                "(document.getElementById('jredModal')||{}).classList && document.getElementById('jredModal').classList.contains('on')"):
+            pg.wait_for_timeout(250)
+        pg.wait_for_timeout(2600)      # 편집기가 자동 감지(얼굴·글자)를 마칠 때까지
         pg.wait_for_timeout(2500)
-        info_txt = pg.inner_text('#jredInfo')
+        info_txt = pg.evaluate("(document.getElementById('jredInfo')||{}).innerText || ''")
         shot_editor = os.path.join(SHOTS, '03-editor-auto.png')
-        pg.screenshot(path=shot_editor)
+        shot_if(pg, LOCKED, None, shot_editor)
         check('편집기가 자동 가림 내역을 보여 준다', '개인정보 글자' in info_txt or '자동으로 가린 곳' in info_txt, info_txt)
         n_before = pg.evaluate("(window.__ed_regions||0)")
         # 지우개로 번호판 근처를 문질러 되돌린다
-        pg.click('[data-jred-tool="erase"]')
+        click('[data-jred-tool="erase"]')
         box = pg.evaluate("""() => {
             const c = document.getElementById('jredCanvas');
             const r = c.getBoundingClientRect();
@@ -230,14 +279,14 @@ def main():
             pg.wait_for_timeout(16)
         pg.mouse.up()
         pg.wait_for_timeout(200)
-        pg.screenshot(path=os.path.join(SHOTS, '04-editor-erase.png'))
-        pg.click('#jredSave')
+        shot_if(pg, LOCKED, None, os.path.join(SHOTS, '04-editor-erase.png'))
+        click('#jredSave')
         pg.wait_for_timeout(1200)
         regions_after_erase = pg.evaluate("(window.JSA.state.photos[0]||{}).regions ? window.JSA.state.photos[0].regions.length : 0")
         check('편집기 저장 후에도 사진이 유지된다', regions_after_erase >= 0, regions_after_erase)
 
         # --------------------------------------------------------- 5) AI 요청·복원
-        pg.click('#btnAnalyze')
+        click('#btnAnalyze')
         t0 = time.time()
         while time.time() - t0 < 60 and not bodies:
             pg.wait_for_timeout(300)
@@ -264,7 +313,7 @@ def main():
         check('문서에 표식([사업장])이 남지 않는다', not restored['hasPlaceholder'], restored)
         pg.evaluate("document.getElementById('secOutput') && document.getElementById('secOutput').scrollIntoView({block:'start'})")
         pg.wait_for_timeout(400)
-        pg.screenshot(path=os.path.join(SHOTS, '05-result-restored.png'))
+        shot_if(pg, LOCKED, None, os.path.join(SHOTS, '05-result-restored.png'))
 
         # --------------------------------------------------- 6) 동영상 → 장면 추출
         pg.evaluate("window.JSA.state.photos.length = 0; window.JSA.renderPhotos && window.JSA.renderPhotos();")
@@ -288,10 +337,10 @@ def main():
         check('뽑은 장면에 자동 가림이 적용된다',
               all((v.get('regions') or 0) > 0 for v in vids) if vids else False, vids)
         pg.wait_for_timeout(300)
-        pg.locator('#photoList').screenshot(path=os.path.join(SHOTS, '06-video-frames.png'))
+        shot_if(pg, LOCKED, '#photoList', os.path.join(SHOTS, '06-video-frames.png'))
 
         # 동영상만 있을 때 요청에 sourceType=video 가 실리는지
-        pg.click('#btnAnalyze')
+        click('#btnAnalyze')
         t0 = time.time()
         while time.time() - t0 < 60 and len(bodies) < 2:
             pg.wait_for_timeout(300)
@@ -323,7 +372,7 @@ def main():
             print('    face photo kinds:', face)
             check('사진 속 사람 얼굴 가림이 그대로 동작한다(회귀)', 'face' in face, face)
             pg.wait_for_timeout(300)
-            pg.locator('#photoList').screenshot(path=os.path.join(SHOTS, '07-face-regression.png'))
+            shot_if(pg, LOCKED, '#photoList', os.path.join(SHOTS, '07-face-regression.png'))
 
         # -------------------------------------------------------- 8) 콘솔 오류
         errs = [t for (k, t) in logs if k in ('error', 'pageerror')]
@@ -334,10 +383,11 @@ def main():
 
         pg.evaluate("window.scrollTo(0,0)")
         pg.wait_for_timeout(200)
-        pg.locator('#secRedact').screenshot(path=os.path.join(SHOTS, '00-panel.png'))
+        shot_if(pg, LOCKED, '#secRedact', os.path.join(SHOTS, '00-panel.png'))
         b.close()
-    httpd.shutdown()
 
+    if httpd:
+        httpd.shutdown()
     ok = sum(1 for c in RESULT['checks'] if c['ok'])
     RESULT['summary'] = {'total': len(RESULT['checks']), 'passed': ok,
                          'failed': [c['name'] for c in RESULT['checks'] if not c['ok']]}
