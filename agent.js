@@ -157,6 +157,7 @@ const HAI = (function () {
     document.body.classList.add('hb-has-ai');
     bindTrap();
     bindResize();
+    bindViewport();
     renderChips();
     renderContext();
     /* 🔑 내 AI 키 — 어시스턴트에서도 같은 키를 쓴다(js/byok.js) */
@@ -262,13 +263,13 @@ const HAI = (function () {
     });
   }
 
-  /* 우측 하단 플로팅 버튼(HSE AI · 맨 위로) — 패널이 열려 있는 동안 감춘다.
+  /* 우측 하단 플로팅 버튼(HSE AI · 맨 위로)과 좌측 하단 플로팅 `< 뒤로` — 패널이 열려 있는 동안 감춘다.
      CSS(body.hb-ai-open)만으로도 숨기지만, 캐시된 예전 CSS 로도 겹치지 않도록
      요소 자체를 display:none 으로 내렸다가 닫을 때 원래대로 되돌린다. */
   function floatingButtons() {
     const out = [];
-    [$('hseAgentFab'), $('scrollTopBtn')].forEach((el) => { if (el) out.push(el); });
-    const more = document.querySelectorAll('.hb-totop, .hb-ai-fab, #hbScrollTop');
+    [$('hseAgentFab'), $('scrollTopBtn'), $('hbBackBar')].forEach((el) => { if (el) out.push(el); });
+    const more = document.querySelectorAll('.hb-totop, .hb-ai-fab, #hbScrollTop, .hb-floatback');
     for (let i = 0; i < more.length; i++) if (out.indexOf(more[i]) < 0) out.push(more[i]);
     return out;
   }
@@ -298,8 +299,9 @@ const HAI = (function () {
     p.removeAttribute('aria-hidden');
     document.body.classList.add('hb-ai-open');
     setFloatingHidden(true);
-    /* 저장해 둔 PC 창 크기(없으면 기본 크기) — 모바일에서는 인라인 크기를 만들지 않는다 */
+    /* 저장해 둔 PC 창 크기(없으면 기본 크기) — 휴대폰·태블릿에서는 인라인 크기를 만들지 않는다 */
     syncSize();
+    syncViewport();
     const fab = $('hseAgentFab');
     if (fab) fab.setAttribute('aria-expanded', 'true');
     if (!greeted) {
@@ -321,6 +323,7 @@ const HAI = (function () {
     p.classList.add('hidden');
     document.body.classList.remove('hb-ai-open');
     setFloatingHidden(false);
+    syncViewport();
     const fab = $('hseAgentFab');
     if (fab) fab.setAttribute('aria-expanded', 'false');
     const back = (lastFocus && document.body.contains(lastFocus)) ? lastFocus : fab;
@@ -335,10 +338,12 @@ const HAI = (function () {
        인라인 width/height 를 지워 가로 넘침을 만들지 않는다. */
   const SIZE_KEY = 'hse.aiPanel.size';
   const SIZE_MIN = { w: 340, h: 420 };          /* 이보다 작으면 헤더·입력창이 찌그러진다 */
-  const SIZE_EDGE = { right: 20, bottom: 88, top: 20 };  /* CSS: right 20px · bottom 88px(플로팅 버튼 자리) */
+  const SIZE_EDGE = { right: 24, bottom: 24, top: 20 };  /* CSS: right 24px · bottom 24px(데스크톱 도킹) */
   let rsBound = false;
 
-  function desktop() { return window.innerWidth >= 768; }
+  /* 크기 조절·넓게 버튼·저장 크기는 데스크톱(≥1025px) 전용으로 한다.
+     휴대폰(≤640px)은 화면을 거의 다 채우는 풀시트, 태블릿(641~1024px)은 CSS 가 화면에 비례해 자동으로 잡는다. */
+  function desktop() { return window.innerWidth >= 1025; }
 
   function sizeLimits() {
     return {
@@ -431,9 +436,55 @@ const HAI = (function () {
   function syncSize() {
     const p = $('hseAgentPanel');
     if (!p) return;
-    if (!desktop()) { paintSize(null); return; }   /* 모바일: 인라인 크기를 남기지 않는다 */
+    if (!desktop()) { paintSize(null); return; }   /* 휴대폰·태블릿: CSS 자동 크기 — 인라인 크기를 남기지 않는다 */
     paintSize(readSavedSize());
     paintSizeBtn();
+  }
+
+  /* ---------- 휴대폰 세로(≤640px) 보이는 영역 추적 (2026-12-16) ----------
+     패널을 화면 거의 가득 차게 키우면서, 키보드가 올라올 때 100dvh 는 그대로라 입력창이 키보드 뒤로 숨는다.
+     visualViewport 의 실제 보이는 높이·위치를 CSS 변수(--hb-ai-vv-h / --hb-ai-vv-top)로 넘겨
+     패널이 언제나 보이는 영역 안에 들어오게 한다. 키보드가 올라온 상태(html.hb-ai-kbd)에서는
+     부제·현재 화면·안내 문구·BYOK 배너를 접어 대화 영역을 지킨다(CSS). */
+  let vvBound = false;
+  function phonePortrait() {
+    return !!(window.matchMedia && window.matchMedia('(max-width: 640px)').matches);
+  }
+  function syncViewport() {
+    const root = document.documentElement;
+    const p = $('hseAgentPanel');
+    if (!p || p.classList.contains('hidden') || !phonePortrait()) {
+      root.style.removeProperty('--hb-ai-vv-h');
+      root.style.removeProperty('--hb-ai-vv-top');
+      root.classList.remove('hb-ai-kbd');
+      return;
+    }
+    const vv = window.visualViewport;
+    if (!vv) return;
+    root.style.setProperty('--hb-ai-vv-h', Math.round(vv.height) + 'px');
+    root.style.setProperty('--hb-ai-vv-top', Math.round(vv.offsetTop) + 'px');
+    /* 핀치 확대(scale>1)는 키보드가 아니다 — 높이가 줄어도 키보드로 보지 않는다 */
+    const zoomed = vv.scale && vv.scale > 1.01;
+    const kbd = !zoomed && window.innerHeight - vv.height > 140;
+    root.classList.toggle('hb-ai-kbd', kbd);
+  }
+  function bindViewport() {
+    if (vvBound) return;
+    vvBound = true;
+    const vv = window.visualViewport;
+    if (vv) {
+      vv.addEventListener('resize', syncViewport);
+      vv.addEventListener('scroll', syncViewport);
+    }
+    window.addEventListener('resize', syncViewport);
+    window.addEventListener('orientationchange', function () { setTimeout(syncViewport, 220); });
+    /* 일부 iOS 는 키보드가 다 올라온 뒤에 visualViewport 를 갱신한다 — 초점이 패널 안팎으로 옮겨가면 한 번 더 맞춘다 */
+    document.addEventListener('focusin', function (e) {
+      if (e.target && e.target.closest && e.target.closest('#hseAgentPanel')) setTimeout(syncViewport, 280);
+    });
+    document.addEventListener('focusout', function (e) {
+      if (e.target && e.target.closest && e.target.closest('#hseAgentPanel')) setTimeout(syncViewport, 280);
+    });
   }
 
   /* 헤더의 「넓게 / 기본」 버튼 — 한 번에 크게, 한 번 더 누르면 기본 크기 */

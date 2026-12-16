@@ -796,8 +796,14 @@ div.hb-modal { align-items: safe center; }   /* Tailwind items-center 보다 특
    9. 2단계 — 플로팅 HSE AI 패널 (4개 페이지 공통) + 맨 위로 버튼
    ------------------------------------------------------------
    · 닫힘: 오른쪽 아래 버튼(44×44 이상)
-   · 열림(PC): 오른쪽 아래 420px 패널 / 모바일: 아래에서 올라오는 전체 폭 시트
-   · 모바일은 dvh 로 주소창·툴바를 반영하고 safe-area 만큼 아래를 띄운다.
+   · 열림(2026-12-16 사용자 요청 "싸이즈를 키워줘 화면 거의 꽉차게, 패드는 크기에 따라"):
+       - 휴대폰 세로(≤640px): 위 safe-area·최소 여백만 남기고 화면을 거의 다 채우는 풀시트
+       - 태블릿(641~1024px): 가운데 컴팩트 모달(폭 min(540px, 76vw)·높이 min(740px, 76dvh))
+         — 2026-12-16 민기님 재요청 "패드는 조금 작게해도 될듯 휴대폰 피씨는 오케":
+           처음엔 86vw·88dvh 로 화면을 거의 다 덮었으나, 패드에서는 배경이 여유 있게 남는 편이 낫다.
+       - 데스크톱(≥1025px): 오른쪽 아래 도킹(폭 440~520px·높이 min(760px, 86dvh)), 크기 조절 가능
+   · 휴대폰은 100dvh 에 더해 agent.js 가 visualViewport 높이(--hb-ai-vv-h)·위치(--hb-ai-vv-top)를 넘겨
+     키보드가 올라오면 입력창이 가리지 않게 패널을 보이는 영역에 맞춰 줄인다.
    ============================================================ */
 /* 2단계 Step 6: 예시 페이지와 같은 딥틸 알약 + 반짝이 아이콘.
    (예전 주황색 그라데이션은 브리핑 카드·강조색과 부딪혀 눈이 분산됐다) */
@@ -819,14 +825,29 @@ div.hb-modal { align-items: safe center; }   /* Tailwind items-center 보다 특
 @media (max-width: 359px) { .hb-ai-fab-txt { display: none; } .hb-ai-fab { padding: 0; justify-content: center; width: 52px; } }
 
 .hb-ai-panel {
+  --hb-ai-safe-t: env(safe-area-inset-top, 0px);
+  --hb-ai-safe-b: env(safe-area-inset-bottom, 0px);
   position: fixed; z-index: calc(var(--hb-z-fab) + 1);
-  left: 8px; right: 8px; bottom: calc(8px + var(--hb-safe-bottom));
+  left: 6px; right: 6px;
+  top: calc(8px + var(--hb-ai-safe-t) + var(--hb-ai-vv-top, 0px));
+  bottom: auto;
   display: flex; flex-direction: column; min-height: 0;
-  max-height: calc(100vh - 88px);
-  max-height: calc(100dvh - 88px);
+  /* 휴대폰 세로 기본형 — 화면 거의 꽉 차게(위 8px+safe-top, 아래 6px+safe-bottom, 좌우 6px) */
+  height: calc(var(--hb-ai-vv-h, 100vh) - 14px - var(--hb-ai-safe-t) - var(--hb-ai-safe-b));
+  height: calc(var(--hb-ai-vv-h, 100dvh) - 14px - var(--hb-ai-safe-t) - var(--hb-ai-safe-b));
   background: var(--hb-surface); border: 1px solid var(--hb-line);
   border-radius: var(--hb-r-xl); box-shadow: var(--hb-shadow-floating);
   overflow: hidden;
+}
+/* 키보드가 올라오면 보이는 영역 자체가 줄어드므로 아래 안전영역 여백은 빼고, 화면을 덜 차지하는 줄은 접는다 */
+html.hb-ai-kbd .hb-ai-panel { --hb-ai-safe-b: 0px; }
+@media (max-width: 640px) {
+  html.hb-ai-kbd .hb-ai-sub,
+  html.hb-ai-kbd .hb-ai-ctx,
+  html.hb-ai-kbd .hb-ai-note,
+  html.hb-ai-kbd .hb-ai-tip { display: none !important; }
+  /* iOS Safari 는 입력창 글자가 16px 미만이면 초점 시 화면을 확대한다 */
+  .hb-ai-input { font-size: 16px; }
 }
 .hb-ai-panel.hidden { display: none; }
 .hb-ai-head {
@@ -863,7 +884,7 @@ div.hb-modal { align-items: safe center; }   /* Tailwind items-center 보다 특
   white-space: nowrap; cursor: pointer;
 }
 .hb-ai-mode.is-on { background: var(--hb-navy); border-color: var(--hb-navy); color: #fff; }
-.hb-ai-thread { flex: 1 1 auto; min-height: 180px; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 10px; display: grid; gap: 10px; align-content: start; background: var(--hb-surface-2); }
+.hb-ai-thread { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 10px; display: grid; gap: 10px; align-content: start; background: var(--hb-surface-2); }
 .hb-ai-chips { flex: none; display: flex; gap: 5px; overflow-x: auto; scrollbar-width: none; padding: 6px 8px; background: var(--hb-surface); border-top: 1px solid var(--hb-line-2); }
 .hb-ai-chips::-webkit-scrollbar { display: none; }
 .hb-ai-chips.hidden { display: none; }
@@ -889,7 +910,7 @@ div.hb-modal { align-items: safe center; }   /* Tailwind items-center 보다 특
   font-family: inherit; font-size: var(--hb-fs-caption); font-weight: 800; cursor: pointer;
 }
 .hb-ai-send:disabled { opacity: .5; cursor: wait; }
-.hb-ai-note { flex: none; margin: 0; padding: 0 12px calc(8px + var(--hb-safe-bottom)); background: var(--hb-surface); font-size: 10px; color: var(--hb-muted); }
+.hb-ai-note { flex: none; margin: 0; padding: 0 12px 8px; background: var(--hb-surface); font-size: 10px; color: var(--hb-muted); }
 
 /* 맨 위로 — HSE AI 버튼 위 12px */
 .hb-totop {
@@ -941,6 +962,12 @@ body.hb-ai-open .hb-ai-fab,
 body.hb-ai-open #hseAgentFab,
 body.hb-ai-open .hb-totop,
 body.hb-ai-open #scrollTopBtn { opacity: 0 !important; visibility: hidden !important; pointer-events: none !important; }
+/* AI 패널이 열려 있는 동안에는 플로팅 `< 뒤로` 알약도 숨긴다(2026-12-16, IMG_9870).
+   패널이 화면을 거의 다 덮으면서 버튼이 헤더·공지 카드 위에 어색하게 떠 있던 문제.
+   닫기는 패널 안의 ✕ 닫기로 하고, 패널을 닫으면 버튼이 제자리에 다시 나타난다.
+   js(agent.js)도 같은 요소를 display:none 으로 내렸다가 닫을 때 되돌린다 — 캐시된 예전 CSS 로도 겹치지 않게. */
+body.hb-ai-open .hb-floatback,
+body.hb-ai-open #hbBackBar { display: none !important; }
 /* 모바일: 패널·버튼이 마지막 카드·페이지네이션을 가리지 않도록 본문 아래 여백 */
 @media (max-width: 640px) {
   body.hb-has-ai main,
@@ -949,15 +976,31 @@ body.hb-ai-open #scrollTopBtn { opacity: 0 !important; visibility: hidden !impor
   .hb-ai-chip { min-height: 40px; }
   .hb-ai-input, .hb-ai-send { min-height: 44px; }
 }
-@media (min-width: 641px) {
+/* 태블릿(641px~1024px): 가운데 컴팩트 모달 — 배경이 넉넉히 남는 크기(2026-12-16 민기님 "패드는 조금 작게").
+   768×1024 → 540×740, 820×1180 → 540×740. 회전(1024×768)·작은 패드에서도 76vw·76dvh 로 줄어 화면 안에 들어온다. */
+@media (min-width: 641px) and (max-width: 1024px) {
   .hb-ai-panel {
-    left: auto; right: 20px; bottom: 88px;
-    width: 420px; max-height: min(78vh, 640px); max-height: min(78dvh, 640px);
-    border-radius: var(--hb-r-xl);
+    left: 50%; right: auto;
+    top: 50%; bottom: auto;
+    transform: translate(-50%, -50%);
+    width: min(540px, 76vw);
+    height: min(740px, 76vh);
+    height: min(740px, 76dvh);
+    max-height: none;
+    border-radius: 22px;
   }
 }
-@media (min-width: 1280px) {
-  .hb-ai-panel { width: 440px; }
+/* 데스크톱(≥1025px): 오른쪽 아래 도킹 — 읽기 좋은 폭(440~520px)·높이(min 760px, 86dvh) */
+@media (min-width: 1025px) {
+  .hb-ai-panel {
+    left: auto; right: 24px;
+    top: auto; bottom: 24px;
+    width: clamp(440px, 34vw, 520px);
+    height: min(760px, 86vh);
+    height: min(760px, 86dvh);
+    max-height: none;
+    border-radius: var(--hb-r-xl);
+  }
 }
 
 /* ============================================================

@@ -482,16 +482,13 @@
          HBShell.floatBack.setShown() 으로 보임/숨김을 정한다.
        · edu·jsa·risk 같은 하위 페이지(data-hb-page)는 여기서 스스로 만든다(항상 보임 — 홈이 아님).
        · 위치는 좌측 하단(한 손으로 닿는 자리). HSE AI 는 우측 하단이라 겹치지 않는다.
-       · AI 패널이 열리면 패널 "위"로 올려 입력창·대화를 가리지 않고, 누르면 패널을 닫는다.
-       · 올릴 자리가 없으면(모바일처럼 패널이 화면 위쪽까지 차는 경우) 버튼을 숨긴다 —
-         패널 하단 안내 문구를 덮거나 헤더와 겹치는 것보다, 패널 자체의 ✕ 닫기를 쓰는 편이 낫다.
+       · AI 패널이 열려 있는 동안에는 버튼을 띄우지 않는다(2026-12-16, IMG_9870).
+         패널을 휴대폰에서 화면 거의 가득 차게 키우면서, 예전처럼 패널 위로 올리면 헤더·공지 카드 위에
+         어색하게 떠 있었다. 닫기는 패널 안의 ✕ 닫기가 맡고, 패널을 닫으면 버튼이 제자리에 돌아온다.
        · 화면을 가득 덮는 모달은 가운데 흰 카드가 좌측 여백까지 차지하면(좁은 화면)
          카드 내용을 가리지 않도록 버튼을 숨긴다(모달 자체에 ✕ 닫기가 있다).
          넓은 화면처럼 카드 왼쪽에 여백이 있으면 그 자리에 그대로 보인다. */
   var FB = { el: null, btn: null, on: false, watched: false };
-  var BAR_GAP = 10;         /* 패널 위로 띄우는 간격(px) */
-  var BAR_ROOM_TOP = 104;   /* 이보다 위로 올라가야 하면 헤더를 덮는다 — 그때는 버튼을 숨긴다 */
-  var BAR_BOTTOM = 14;      /* 기본 자리(css 의 bottom 14~16px) — 패널이 이 자리를 덮는지 본다 */
 
   function anyOpenModal() {
     var list = qa('.hb-modal'), i, m, cs;
@@ -549,7 +546,7 @@
     var bw = (FB.el && Math.round(FB.el.getBoundingClientRect().width)) || 96;
     var bh = (FB.el && Math.round(FB.el.getBoundingClientRect().height)) || 44;
     var left = window.innerWidth <= 767 ? 12 : 16;
-    var y = Math.round(window.innerHeight - BAR_BOTTOM - bh / 2);
+    var y = Math.round(window.innerHeight - 14 - bh / 2);   /* CSS .hb-floatback bottom: 14px + safe-area */
     var xs = [left + 6, left + bw / 2];
     for (var i = 0; i < xs.length; i++) {
       var els = document.elementsFromPoint(xs[i], y) || [];
@@ -585,7 +582,10 @@
     var menuOpenNow = document.body.classList.contains('hb-menu-open');
     /* 개인 모드(내 작업실)에서는 화면 전환을 헤더의 '← 포털로'가 맡으므로 띄우지 않는다. */
     var wsMode = document.body.getAttribute('data-portal-view') === 'workspace';
-    var show = (FB.on && !topZone && !menuOpenNow && !wsMode) || (!!panel && !menuOpenNow);
+    /* AI 패널이 열려 있는 동안에는 플로팅 '뒤로'를 숨긴다(2026-12-16, IMG_9870 — 패널이 화면을 거의 다
+       덮어 버튼이 헤더·공지 카드 위에 어색하게 떠 있던 문제). CSS(body.hb-ai-open .hb-floatback)와
+       agent.js 의 인라인 display 처리로도 숨긴다. */
+    var show = !panel && FB.on && !topZone && !menuOpenNow && !wsMode;
     if (show && modalCoversButton()) show = false;
     /* 2026-12-16 제보(IMG_9868): JSA 「전송 전 민감정보 가림」 카드의 마지막 문구가
        좌측 하단 「← 뒤로」 알약에 가렸다. data-hb-fab-avoid 가 붙은 카드가 알약 자리까지
@@ -594,25 +594,6 @@
     FB.el.hidden = !show;
     FB.el.style.top = '';
     FB.el.style.bottom = '';
-    if (!show) return;
-    if (panel) {
-      /* 패널이 '뒤로' 자리(좌측 하단)까지 덮을 때만 패널 위 10px 로 올린다.
-         덮지 않으면(PC 처럼 패널이 우측에 떠 있을 때) 기본 자리에 그대로 둔다.
-         올릴 자리가 헤더(약 94px)와 겹칠 만큼이면 버튼을 숨긴다
-         — 2026-12-16 사용자 제보(IMG_9856: 390x844 에서 패널이 화면을 거의 다 덮어
-         '← 뒤로' 알약이 하단 안내 문구를 가렸다). */
-      var box = panel.getBoundingClientRect();
-      var bw = Math.round(FB.el.getBoundingClientRect().width) || 96;
-      var bh = Math.round(FB.el.getBoundingClientRect().height) || 44;
-      var gapLeft = window.innerWidth <= 767 ? 12 : 16;
-      var defTop = window.innerHeight - BAR_BOTTOM - bh;
-      var coversBar = box.left < gapLeft + bw + 8 && box.bottom > defTop - 8;
-      if (coversBar) {
-        var top = Math.round(box.top);
-        if (top - BAR_GAP - bh < BAR_ROOM_TOP) { FB.el.hidden = true; return; }
-        FB.el.style.bottom = Math.max(0, Math.round(window.innerHeight - top + BAR_GAP)) + 'px';
-      }
-    }
   }
 
   function initFloatBack() {
