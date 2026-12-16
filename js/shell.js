@@ -197,10 +197,16 @@
     if (active.length) {
       var inNav = active.filter(function (a) { return !!a.closest('.hb-nav'); });
       var inMenu = active.filter(function (a) { return !!a.closest('.hb-menu'); });
+      /* 화면에 실제로 보이는 후보를 먼저 고른다 — 통합 헤더(PC 메뉴 ↔ 모바일 축 바)에서는
+         같은 data-hb-key(AI JSA 등)가 양쪽에 있어, 숨은 쪽에 aria-current 가 붙지 않게 한다. */
+      var shown = function (a) {
+        var r = a.getBoundingClientRect();
+        return r.width > 0 && r.height > 0;
+      };
       if (inNav.length && navVisible()) pick = inNav[0];
       else if (inMenu.length) pick = inMenu[0];
       else if (inNav.length) pick = inNav[0];
-      else pick = active[0];
+      else pick = active.filter(shown)[0] || active[0];
     }
     qa('[aria-current="page"]').forEach(function (a) {
       if (a !== pick) a.removeAttribute('aria-current');
