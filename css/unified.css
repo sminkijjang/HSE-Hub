@@ -5,7 +5,8 @@
    배지·버튼·여백·색을 쓰도록 하는 "한 벌"의 스타일.
      · 색: 딥틸 #0B7A68 / 슬레이트 #0F172A (tokens.css 의 값을 그대로 이어받는다)
      · 접두사 uh- (unified header/ui) — 기존 hb-·mx- 규칙과 섞이지 않는다.
-     · 4대 축 내비: PC 는 가로 메뉴 + 드롭다운, 모바일(<1024)은 4칸 축 바 + 시트.
+     · 메뉴 내비: PC 는 가로 메뉴 + 드롭다운, 모바일(<1024)은 5칸 축 바 + 시트.
+       (2026-12-16 사용자 요청: AI JSA 를 4대 축 위의 독립 탭으로 — 법령·물질과 현장 사이)
      · 하단 안전 여백: 아이폰 사파리·안드로이드 크롬 하단 툴바와
        플로팅 [HSE AI]·[← 뒤로] 가 본문 버튼을 가리지 않도록 --uh-safe-b 사용.
    ============================================================ */
@@ -88,11 +89,15 @@
   display: inline-flex; align-items: center; gap: 5px; height: 38px; padding: 0 13px;
   border: 0; background: transparent; border-radius: 10px; cursor: pointer;
   font: inherit; font-size: 13.5px; font-weight: 800; letter-spacing: -.01em; color: #33425A;
-  white-space: nowrap; transition: background .15s, color .15s;
+  white-space: nowrap; text-decoration: none; transition: background .15s, color .15s;
 }
+/* 독립 탭(AI JSA) — 드롭다운이 없어 바로 이동하는 링크 */
+.uh-link--direct > svg { width: 14px; height: 14px; flex: none; opacity: .8; }
+.uh-link--direct:hover > svg { opacity: 1; }
+.uh-link--direct.is-active > svg { opacity: 1; }
 .uh-link:hover { background: var(--uh-surface-2); color: var(--uh-slate); }
 .uh-link[aria-expanded="true"], .uh-link.is-active { background: var(--uh-teal-soft); color: var(--uh-teal-dark); }
-.uh-link .chev { width: 12px; height: 12px; transition: transform .16s; opacity: .7; }
+.uh-link .chev { width: 12px; height: 12px; flex: none; transition: transform .16s; opacity: .7; }
 .uh-link[aria-expanded="true"] .chev { transform: rotate(180deg); }
 
 .uh-panel {
@@ -207,17 +212,28 @@
 .uh-searchrow .uh-search-go { height: 42px; padding: 0 16px; border: 0; border-radius: 11px; background: var(--uh-teal); color: #fff; font: inherit; font-size: 13px; font-weight: 800; cursor: pointer; flex: none; }
 
 /* ============================================================
-   2. 모바일 4대 축 바 + 시트
+   2. 모바일 축 바(5칸 — 4대 축 + AI JSA) + 시트
    ============================================================ */
 .uh-axisbar { display: block; border-top: 1px solid var(--uh-line-2); background: var(--uh-surface); }
-.uh-axisbar-in { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; padding: 4px 0; }
+.uh-axisbar-in { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; padding: 4px 0; }
 .uh-axis {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
   min-height: 48px; padding: 5px 2px; border: 0; border-radius: 10px; background: transparent;
-  font: inherit; cursor: pointer; color: var(--uh-ink-2); transition: background .13s, color .13s;
+  font: inherit; cursor: pointer; color: var(--uh-ink-2); text-decoration: none;
+  text-align: center; transition: background .13s, color .13s;
 }
-.uh-axis svg { width: 17px; height: 17px; }
+.uh-axis svg { width: 17px; height: 17px; flex: none; }
 .uh-axis span { font-size: 11px; font-weight: 800; letter-spacing: -.01em; white-space: nowrap; }
+/* 5칸이 되는 좁은 폰 — 글자·여백을 줄여 두 줄로 깨지지 않게 한다 */@media (max-width: 430px) {
+  .uh-axisbar-in { gap: 1px; }
+  .uh-axis { padding: 5px 1px; }
+  .uh-axis span { font-size: 10.5px; }
+}
+@media (max-width: 379px) {
+  .uh-axis { gap: 1px; padding: 5px 0; }
+  .uh-axis svg { width: 16px; height: 16px; }
+  .uh-axis span { font-size: 10px; letter-spacing: -.02em; }
+}
 .uh-axis[aria-expanded="true"], .uh-axis.is-active { background: var(--uh-teal-soft); color: var(--uh-teal-dark); }
 .uh-axis-sheet {
   position: absolute; left: 0; right: 0; top: 100%; z-index: 59;
@@ -270,6 +286,14 @@
   .uh-menu-btn { display: none; }
   .uh-axisbar { display: none; }
   .uh-drawer { display: none !important; }
+}
+/* 탭이 5개가 된 뒤 좁은 PC(1024~1179px)에서는 메뉴가 주저앉지 않게 살짝 조인다
+   — 셰브론이 찌그러지거나 브랜드 부제가 잘리지 않도록 (2026-12-16) */
+@media (min-width: 1024px) and (max-width: 1179px) {
+  .uh-bar { gap: 10px; }
+  .uh-nav { gap: 0; }
+  .uh-link { padding: 0 10px; font-size: 12.5px; }
+  .uh-brand-sub { display: none; }   /* 부제까지 넣으면 브랜드가 «…» 로 잘린다 — 이름만 남긴다 */
 }
 @media (max-width: 1023px) {
   .uh-bar { height: var(--uh-h-mobile); gap: 8px; }
@@ -519,6 +543,7 @@ body.uh-workspace .mx-ws { padding-bottom: calc(28px + var(--uh-safe-b)); }
 /* 아주 좁은 폰(320~379px) — 브랜드는 줄이고, 계정 배지는 등급만 보여 준다 */
 @media (max-width: 379px) {
   .uh-bar { gap: 6px; }
+  /* 5칸 축 바는 위(축 바 규칙)에서 따로 조인다 */
   .uh-brand { gap: 8px; }
   .uh-brand-text { min-width: 0; }
   .uh-brand-name { font-size: 14px; }

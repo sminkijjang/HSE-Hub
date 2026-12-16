@@ -1,16 +1,19 @@
 /* ============================================================
    HSE Insight Hub — 4대 축 내비게이션 (3단계 1단계)
    ------------------------------------------------------------
-   4대 축
+   상단 메뉴 = 4대 축 + AI JSA 독립 탭
+     · AI JSA        — 바로 jsa.html 로 이동 (2026-12-16 사용자 요청: 현장 메뉴 안이 아니라 상단 바에)
      1) 오늘의 HSE   — 포털 홈 · 브리핑 · 법령 개정 · 주요 사고 · 통합검색
      2) 법령·물질     — 법령·KOSHA GUIDE · 화학물질 규제/MSDS
-     3) 현장 실무     — AI JSA · 위험성평가 · 안전보건교육 · 안전계산기 · PSM·화관법 점검 · 내 작업공간
+     3) 현장 실무     — 위험성평가 · 안전보건교육 · 안전계산기 · PSM·화관법 점검 · 내 작업공간
      (2026-12-14 사용자 제보: 안전계산기·PSM 점검은 '법령·물질'이 아니라 '현장 실무'가 맞다)
      4) 커뮤니티·관리 — 정보공유 게시판 · 관리자
    이 파일이 맡는 동작
-     · PC 드롭다운(클릭·Esc·바깥 클릭·키보드), 모바일 4칸 축 바의 시트
+     · PC 드롭다운(클릭·Esc·바깥 클릭·키보드), 모바일 축 바의 시트
      · 헤더의 통합검색 펼침(첫 화면=즉시 검색, 하위 페이지=첫 화면 검색으로 이동)
      · 지금 보고 있는 화면에 맞춘 축 강조
+   AI JSA 처럼 패널이 없는 독립 탭([data-uh-axis] 를 가진 a 요소)은 열고 닫지 않고
+   그냥 링크로 이동한다 — 클릭을 가로막지 않는다.
    페이지 이동·탭 전환 자체는 각 페이지 모듈(HU)과 공통 셸(shell.js)이 맡는다.
    ============================================================ */
 (function () {
@@ -19,7 +22,12 @@
   function qa(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
   function $(id) { return document.getElementById(id); }
 
-  var AXES = ['today', 'law', 'field', 'community'];
+  var AXES = ['today', 'law', 'jsa', 'field', 'community'];
+
+  /* 패널(시트) 없이 바로 이동하는 탭 — a 요소는 열고 닫지 않고 링크로 이동한다 */
+  function isDirectTab(node) {
+    return node.tagName !== 'BUTTON';
+  }
 
   function closePanels(except) {
     qa('[data-uh-panel]').forEach(function (p) {
@@ -31,6 +39,7 @@
       s.hidden = true;
     });
     qa('.uh-link[data-uh-axis], .uh-axis[data-uh-axis]').forEach(function (b) {
+      if (isDirectTab(b)) return;
       if (except && b.getAttribute('data-uh-axis') === except && !b.classList.contains('uh-axis')) return;
       if (except && b.classList.contains('uh-axis') && b.getAttribute('data-uh-axis') === except) return;
       b.setAttribute('aria-expanded', 'false');
@@ -39,6 +48,7 @@
 
   function bindAxisButtons() {
     qa('.uh-link[data-uh-axis]').forEach(function (btn) {
+      if (isDirectTab(btn)) return;   /* AI JSA — 링크 그대로 이동 */
       btn.addEventListener('click', function (e) {
         e.preventDefault();
         e.stopPropagation();
@@ -55,6 +65,7 @@
     });
 
     qa('.uh-axis[data-uh-axis]').forEach(function (btn) {
+      if (isDirectTab(btn)) return;   /* AI JSA — 링크 그대로 이동 */
       btn.addEventListener('click', function (e) {
         e.preventDefault();
         e.stopPropagation();
@@ -165,7 +176,7 @@
   }
   var KEY_AXIS = {
     home: 'today', briefing: 'today', recent: 'today', laws: 'law', chem: 'law',
-    calc: 'field', checklist: 'field', jsa: 'field', risk: 'field', edu: 'field', workspace: 'field',
+    calc: 'field', checklist: 'field', jsa: 'jsa', risk: 'field', edu: 'field', workspace: 'field',
     board: 'community', lessons: 'today', admin: 'community'
   };
   function paintAxis() {
@@ -174,6 +185,10 @@
     qa('.uh-link[data-uh-axis], .uh-axis[data-uh-axis]').forEach(function (b) {
       var on = b.getAttribute('data-uh-axis') === axis;
       b.classList.toggle('is-active', on);
+      if (isDirectTab(b)) {
+        if (on) b.setAttribute('aria-current', 'page');
+        else b.removeAttribute('aria-current');
+      }
     });
     qa('.uh-panel a, .uh-sheet-grid a, .uh-dlist a').forEach(function (a) {
       var k = a.getAttribute('data-hb-key');
