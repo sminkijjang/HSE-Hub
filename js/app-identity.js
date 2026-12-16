@@ -3,10 +3,10 @@
    ------------------------------------------------------------
    ■ 이 파일이 필요한 이유
        공식 호스트의 HTML <head> 에는 공식 아이콘·이름(K-HSE)이 들어 있다.
-       테스트 호스트(hse-hub-*.vercel.app·Preview·*.pages.dev 등)는 proxy.ts(Vercel
+       테스트 호스트(hse-hub-*.vercel.app·Preview·*.pages.dev 등)는 middleware.ts(Vercel
        Routing Middleware)가 그 블록을 「K-HSE 테스트」로 바꿔 내려보낸다.
        그런데 Vercel 이 아닌 곳(Cloudflare Pages 백업 호스트, 로컬 서버 등)에서는
-       proxy.ts 가 돌지 않으므로, 같은 규칙을 브라우저에서 한 번 더 맞춰 준다.
+       middleware.ts 가 돌지 않으므로, 같은 규칙을 브라우저에서 한 번 더 맞춰 준다.
 
    ■ 하는 일 (비공식 호스트에서만)
        <link rel="apple-touch-icon"> 3개, <link rel="manifest">, <meta apple-mobile-web-app-title>,

@@ -3,10 +3,10 @@
 
 무엇을 보는가
   1) index·edu·jsa·risk 네 페이지에 @app-identity 블록이 정확히 하나 있고, 값이 공식(딥네이비 아이콘·K-HSE)이다.
-  2) proxy.ts 의 테스트 블록이 공식 블록과 «같은 모양»이고 값만 테스트(앰버 아이콘·K-HSE 테스트)다.
-  3) proxy.ts 의 치환을 그대로 흉내 내면 ①블록만 바뀌고 ②나머지 바이트는 그대로다(사이트를 깨뜨리지 않는다).
-  4) js/app-identity.js(클라이언트 보완)의 값·공식 호스트 목록이 proxy.ts 와 같다.
-  5) vercel.json 매처가 네 페이지 + / 를 덮고, 공식 호스트 제외 조건과 원본 요청(missing) 조건을 건다.
+  2) middleware.ts 의 테스트 블록이 공식 블록과 «같은 모양»이고 값만 테스트(앰버 아이콘·K-HSE 테스트)다.
+  3) middleware.ts 의 치환을 그대로 흉내 내면 ①블록만 바뀌고 ②나머지 바이트는 그대로다(사이트를 깨뜨리지 않는다).
+  4) js/app-identity.js(클라이언트 보완)의 값·공식 호스트 목록이 middleware.ts 와 같다.
+  5) middleware.ts 의 config.matcher 가 네 페이지 + / 를 덮고, 공식 호스트·원본 요청을 코드에서 걸러 낸다.
   6) 매니페스트 2종이 유효한 JSON 이고 아이콘 파일이 실제로 있으며, 두 아이콘은 색으로 확실히 구분된다.
 
 사용:  python3 tests/app_identity_check.py
@@ -62,7 +62,7 @@ def png_bg_luma(path):
 
 
 def parse_test_block():
-    src = read("proxy.ts")
+    src = read("middleware.ts")
     m = re.search(r"const TEST_BLOCK = \[(.*?)\]\.join\('\\n'\);", src, re.S)
     if not m:
         return None, src
@@ -90,15 +90,15 @@ def main():
 
     official_block = BLOCK_RE.search(read("index.html")).group(0)
 
-    # 2) proxy.ts 테스트 블록
+    # 2) middleware.ts 테스트 블록
     test_block, proxy_src = parse_test_block()
-    check(test_block is not None, "proxy.ts: TEST_BLOCK 을 읽었다")
+    check(test_block is not None, "middleware.ts: TEST_BLOCK 을 읽었다")
     if test_block is None:
         return report()
     for size, href in TEST_ICONS.items():
-        check(f'sizes="{size}" href="{href}"' in test_block, f"proxy.ts: 테스트 아이콘 {size} → {href}")
-    check('href="/manifest-test.webmanifest"' in test_block, "proxy.ts: 테스트 매니페스트 링크")
-    check('content="K-HSE 테스트"' in test_block, "proxy.ts: 홈 화면 이름 = K-HSE 테스트")
+        check(f'sizes="{size}" href="{href}"' in test_block, f"middleware.ts: 테스트 아이콘 {size} → {href}")
+    check('href="/manifest-test.webmanifest"' in test_block, "middleware.ts: 테스트 매니페스트 링크")
+    check('content="K-HSE 테스트"' in test_block, "middleware.ts: 홈 화면 이름 = K-HSE 테스트")
     check("K-HSE 테스트" not in official_block, "공식 블록에는 '테스트' 글자가 없다")
     # 두 블록의 뼈대(태그 순서)가 같은지 — 값만 다르고 모양은 같아야 한다
     shape = lambda s: [re.sub(r'(href|content)="[^"]*"', r"\1=", ln) for ln in s.split("\n")]
@@ -124,28 +124,24 @@ def main():
     check("'K-HSE 테스트'" in js, "js/app-identity.js: 테스트 이름")
     check("'khsehub.com', 'www.khsehub.com'" in js, "js/app-identity.js: 공식 호스트 2개")
     check(re.search(r"OFFICIAL_HOSTS = \['khsehub\.com', 'www\.khsehub\.com'\]", proxy_src) is not None,
-          "proxy.ts: 공식 호스트 2개(js 와 같은 목록)")
+          "middleware.ts: 공식 호스트 2개(js 와 같은 목록)")
 
-    # 5) vercel.json 매처
-    cfg = json.loads(read("vercel.json"))
-    proxy = cfg.get("proxy", {})
-    entry = proxy.get("entrypoint", "")
-    check(entry == "proxy.ts" and os.path.isfile(os.path.join(ROOT, entry)),
-          "vercel.json: entrypoint = proxy.ts (파일 존재)")
-    matchers = proxy.get("matcher", [])
-    sources = [m.get("source") for m in matchers if isinstance(m, dict)]
+    # 5) middleware.ts 등록·가드
+    m = re.search(r"export const config = \{\s*matcher: \[([^\]]*)\]", proxy_src)
+    check(m is not None, "middleware.ts: config.matcher 를 export 한다")
+    matcher = re.findall(r"'([^']*)'", m.group(1)) if m else []
     for need in ["/"] + [f"/{p}" for p in PAGES]:
-        check(need in sources, f"vercel.json: 매처에 {need}")
-    host_re = [c for m in matchers if isinstance(m, dict) for c in m.get("has", [])
-               if c.get("type") == "host"]
-    check(len(host_re) == len(matchers) and len(host_re) > 0, "vercel.json: 모든 매처에 host 조건")
-    relist = [c["value"].get("re", "") for c in host_re]
-    check(all("khsehub\\.com" in r and "?!" in r for r in relist),
-          "vercel.json: host 조건이 khsehub.com·www 를 제외")
-    missing = [c for m in matchers if isinstance(m, dict) for c in m.get("missing", [])]
-    keys = [c.get("key") for c in missing]
-    check(keys.count("khse-app-identity-raw") == len(matchers),
-          "vercel.json: 모든 매처가 원본 요청(?khse-app-identity-raw)을 제외")
+        check(need in matcher, f"middleware.ts: 매처에 {need}")
+    check(len(matcher) == 5, f"middleware.ts: 매처는 5개 경로만(전체 실행 방지) — 실제 {len(matcher)}")
+    check("url.searchParams.has(RAW_PARAM)) return passThrough()" in proxy_src,
+          "middleware.ts: 원본 요청(?khse-app-identity-raw)이면 그대로 통과(재귀 차단)")
+    check("OFFICIAL_HOSTS.indexOf(hostOf(request, url)) !== -1) return passThrough()" in proxy_src,
+          "middleware.ts: 공식 호스트면 그대로 통과(운영 HTML 무변경)")
+    check("if (replaced === html) return passThrough()" in proxy_src,
+          "middleware.ts: 표식을 못 찾으면 원본 통과(사이트를 깨뜨리지 않는다)")
+    check("'cache-control': 'no-store'" in proxy_src, "middleware.ts: 테스트 호스트 응답은 no-store")
+    check("'x-middleware-next': '1'" in proxy_src,
+          "middleware.ts: 통과 응답은 Vercel 라우터 규약(x-middleware-next)")
 
     # 6) 매니페스트·아이콘 파일
     for name, want, icons in [
