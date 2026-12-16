@@ -1,0 +1,586 @@
+{
+  "pc": {
+    "scale": 1,
+    "tableWidthPx": 900,
+    "gridExpected": [
+      9.695,
+      71.903,
+      134.111,
+      201.167,
+      268.223,
+      336.086,
+      414.452,
+      492.819,
+      571.185,
+      606.732,
+      760.233,
+      900.0
+    ],
+    "tables": [
+      {
+        "cls": "jsa-sheet",
+        "display": "table",
+        "layout": "fixed",
+        "headGroupDisplay": [
+          "table-row-group"
+        ],
+        "colUsedWidths": [
+          "9.67188px",
+          "62.125px",
+          "62.125px",
+          "66.9844px",
+          "66.9844px",
+          "67.7812px",
+          "78.2656px",
+          "78.2656px",
+          "78.2656px",
+          "35.5px",
+          "153.344px",
+          "139.688px"
+        ],
+        "rowSpreadPx": {
+          "10": 0.0,
+          "11": 0.0,
+          "3": 0.0
+        },
+        "maxRowSpreadPx": 0.0,
+        "gridDeviationPx": {
+          "10": 0.263,
+          "11": 0.42,
+          "3": 0.311
+        },
+        "maxGridDeviationPx": 0.42,
+        "overflowCells": 0,
+        "overflowDetail": []
+      },
+      {
+        "cls": "jsa-sheet jsa-analysis",
+        "display": "table",
+        "layout": "fixed",
+        "headGroupDisplay": [
+          "table-header-group",
+          "table-row-group"
+        ],
+        "colUsedWidths": [
+          "9.67188px",
+          "62.125px",
+          "62.125px",
+          "66.9844px",
+          "66.9844px",
+          "67.7812px",
+          "78.2656px",
+          "78.2656px",
+          "78.2656px",
+          "35.5px",
+          "153.344px",
+          "139.688px"
+        ],
+        "rowSpreadPx": {
+          "1": 0.0,
+          "3": 0.0,
+          "6": 0.0,
+          "10": 0.0
+        },
+        "maxRowSpreadPx": 0.0,
+        "gridDeviationPx": {
+          "1": 0.477,
+          "3": 0.311,
+          "6": 0.086,
+          "10": 0.263
+        },
+        "maxGridDeviationPx": 0.477,
+        "overflowCells": 0,
+        "overflowDetail": []
+      }
+    ],
+    "betweenTablesDiffPx": {
+      "3": 0.0,
+      "10": 0.0
+    },
+    "maxBetweenTablesDiffPx": 0.0,
+    "consoleErrors": [],
+    "excel": {
+      "ok": true,
+      "widths": [
+        2.0,
+        11.0,
+        11.0,
+        11.9,
+        11.9,
+        12.0,
+        13.9,
+        13.9,
+        13.9,
+        6.3,
+        27.1,
+        24.7
+      ],
+      "expected": [
+        2,
+        11.0,
+        11.0,
+        11.9,
+        11.9,
+        12.0,
+        13.9,
+        13.9,
+        13.9,
+        6.3,
+        27.1,
+        24.7
+      ],
+      "maxDiff": 0.0,
+      "ratioActual": [
+        0.0125,
+        0.0689,
+        0.0689,
+        0.0746,
+        0.0746,
+        0.0752,
+        0.0871,
+        0.0871,
+        0.0871,
+        0.0395,
+        0.1698,
+        0.1548
+      ],
+      "ratioTarget": [
+        0.0108,
+        0.0691,
+        0.0691,
+        0.0745,
+        0.0745,
+        0.0754,
+        0.0871,
+        0.0871,
+        0.0871,
+        0.0395,
+        0.1706,
+        0.1553
+      ]
+    },
+    "pdf": {
+      "ok": true,
+      "path": "/workspace/hse-hub-jsa-ux-wt/deliverables/pr-jsa-ux/after/pc-standard.pdf",
+      "pageImage": "/workspace/hse-hub-jsa-ux-wt/deliverables/pr-jsa-ux/after/pc-standard-pdf-page1.png",
+      "borders": [
+        {
+          "label": "A|구분",
+          "expected": 57.3,
+          "found": 56,
+          "band": [
+            673,
+            940
+          ],
+          "diff": 1.3
+        },
+        {
+          "label": "구분|작업내용",
+          "expected": 209.3,
+          "found": 208,
+          "band": [
+            232,
+            662
+          ],
+          "diff": 1.3
+        },
+        {
+          "label": "작업내용|위험요소",
+          "expected": 456.2,
+          "found": 455,
+          "band": [
+            673,
+            940
+          ],
+          "diff": 1.2
+        },
+        {
+          "label": "위험요소|안전대책",
+          "expected": 787.1,
+          "found": 786,
+          "band": [
+            673,
+            940
+          ],
+          "diff": 1.1
+        },
+        {
+          "label": "표 오른쪽 끝",
+          "expected": 1145.6,
+          "found": 1144,
+          "band": [
+            44,
+            81
+          ],
+          "diff": 1.6
+        }
+      ],
+      "maxLineDiff": 1.6,
+      "foundCount": 5,
+      "spacingDiff": [
+        0.0,
+        0.1,
+        0.1,
+        0.5
+      ]
+    },
+    "screenshotLines": {
+      "file": "pc-04a-analysis-table.png",
+      "size": [
+        1350,
+        338
+      ],
+      "lines": [
+        0.5,
+        15.5,
+        201.5,
+        504.5,
+        909.5,
+        1348.5
+      ],
+      "minCoverage": 0.994
+    }
+  },
+  "mo": {
+    "scale": 0.34,
+    "tableWidthPx": 900,
+    "gridExpected": [
+      9.695,
+      71.903,
+      134.111,
+      201.167,
+      268.223,
+      336.086,
+      414.452,
+      492.819,
+      571.185,
+      606.732,
+      760.233,
+      900.0
+    ],
+    "tables": [
+      {
+        "cls": "jsa-sheet",
+        "display": "table",
+        "layout": "fixed",
+        "headGroupDisplay": [
+          "table-row-group"
+        ],
+        "colUsedWidths": [
+          "9.67188px",
+          "62.125px",
+          "62.125px",
+          "66.9844px",
+          "66.9844px",
+          "67.7812px",
+          "78.2656px",
+          "78.2656px",
+          "78.2656px",
+          "35.5px",
+          "153.344px",
+          "139.688px"
+        ],
+        "rowSpreadPx": {
+          "10": 0.0,
+          "11": 0.0,
+          "3": 0.0
+        },
+        "maxRowSpreadPx": 0.0,
+        "gridDeviationPx": {
+          "10": 0.263,
+          "11": 0.421,
+          "3": 0.311
+        },
+        "maxGridDeviationPx": 0.421,
+        "overflowCells": 0,
+        "overflowDetail": []
+      },
+      {
+        "cls": "jsa-sheet jsa-analysis",
+        "display": "table",
+        "layout": "fixed",
+        "headGroupDisplay": [
+          "table-header-group",
+          "table-row-group"
+        ],
+        "colUsedWidths": [
+          "9.67188px",
+          "62.125px",
+          "62.125px",
+          "66.9844px",
+          "66.9844px",
+          "67.7812px",
+          "78.2656px",
+          "78.2656px",
+          "78.2656px",
+          "35.5px",
+          "153.344px",
+          "139.688px"
+        ],
+        "rowSpreadPx": {
+          "1": 0.0,
+          "3": 0.0,
+          "6": 0.0,
+          "10": 0.0
+        },
+        "maxRowSpreadPx": 0.0,
+        "gridDeviationPx": {
+          "1": 0.477,
+          "3": 0.311,
+          "6": 0.086,
+          "10": 0.263
+        },
+        "maxGridDeviationPx": 0.477,
+        "overflowCells": 0,
+        "overflowDetail": []
+      }
+    ],
+    "betweenTablesDiffPx": {
+      "3": 0.0,
+      "10": 0.0
+    },
+    "maxBetweenTablesDiffPx": 0.0,
+    "consoleErrors": [],
+    "zoom200": {
+      "scale": 0.5313,
+      "tableWidthPx": 900,
+      "gridExpected": [
+        9.695,
+        71.903,
+        134.111,
+        201.167,
+        268.223,
+        336.086,
+        414.452,
+        492.819,
+        571.185,
+        606.732,
+        760.233,
+        900.0
+      ],
+      "tables": [
+        {
+          "cls": "jsa-sheet",
+          "display": "table",
+          "layout": "fixed",
+          "headGroupDisplay": [
+            "table-row-group"
+          ],
+          "colUsedWidths": [
+            "9.67188px",
+            "62.125px",
+            "62.125px",
+            "66.9844px",
+            "66.9844px",
+            "67.7812px",
+            "78.2656px",
+            "78.2656px",
+            "78.2656px",
+            "35.5px",
+            "153.344px",
+            "139.688px"
+          ],
+          "rowSpreadPx": {
+            "10": 0.0,
+            "11": 0.0,
+            "3": 0.0
+          },
+          "maxRowSpreadPx": 0.0,
+          "gridDeviationPx": {
+            "10": 0.263,
+            "11": 0.42,
+            "3": 0.311
+          },
+          "maxGridDeviationPx": 0.42,
+          "overflowCells": 0,
+          "overflowDetail": []
+        },
+        {
+          "cls": "jsa-sheet jsa-analysis",
+          "display": "table",
+          "layout": "fixed",
+          "headGroupDisplay": [
+            "table-header-group",
+            "table-row-group"
+          ],
+          "colUsedWidths": [
+            "9.67188px",
+            "62.125px",
+            "62.125px",
+            "66.9844px",
+            "66.9844px",
+            "67.7812px",
+            "78.2656px",
+            "78.2656px",
+            "78.2656px",
+            "35.5px",
+            "153.344px",
+            "139.688px"
+          ],
+          "rowSpreadPx": {
+            "1": 0.0,
+            "3": 0.0,
+            "6": 0.0,
+            "10": 0.0
+          },
+          "maxRowSpreadPx": 0.0,
+          "gridDeviationPx": {
+            "1": 0.477,
+            "3": 0.311,
+            "6": 0.086,
+            "10": 0.263
+          },
+          "maxGridDeviationPx": 0.477,
+          "overflowCells": 0,
+          "overflowDetail": []
+        }
+      ],
+      "betweenTablesDiffPx": {
+        "3": 0.0,
+        "10": 0.0
+      },
+      "maxBetweenTablesDiffPx": 0.0
+    },
+    "excel": {
+      "ok": true,
+      "widths": [
+        2.0,
+        11.0,
+        11.0,
+        11.9,
+        11.9,
+        12.0,
+        13.9,
+        13.9,
+        13.9,
+        6.3,
+        27.1,
+        24.7
+      ],
+      "expected": [
+        2,
+        11.0,
+        11.0,
+        11.9,
+        11.9,
+        12.0,
+        13.9,
+        13.9,
+        13.9,
+        6.3,
+        27.1,
+        24.7
+      ],
+      "maxDiff": 0.0,
+      "ratioActual": [
+        0.0125,
+        0.0689,
+        0.0689,
+        0.0746,
+        0.0746,
+        0.0752,
+        0.0871,
+        0.0871,
+        0.0871,
+        0.0395,
+        0.1698,
+        0.1548
+      ],
+      "ratioTarget": [
+        0.0108,
+        0.0691,
+        0.0691,
+        0.0745,
+        0.0745,
+        0.0754,
+        0.0871,
+        0.0871,
+        0.0871,
+        0.0395,
+        0.1706,
+        0.1553
+      ]
+    },
+    "pdf": {
+      "ok": true,
+      "path": "/workspace/hse-hub-jsa-ux-wt/deliverables/pr-jsa-ux/after/mo-standard.pdf",
+      "pageImage": "/workspace/hse-hub-jsa-ux-wt/deliverables/pr-jsa-ux/after/mo-standard-pdf-page1.png",
+      "borders": [
+        {
+          "label": "A|구분",
+          "expected": 57.3,
+          "found": 56,
+          "band": [
+            673,
+            940
+          ],
+          "diff": 1.3
+        },
+        {
+          "label": "구분|작업내용",
+          "expected": 209.3,
+          "found": 208,
+          "band": [
+            232,
+            662
+          ],
+          "diff": 1.3
+        },
+        {
+          "label": "작업내용|위험요소",
+          "expected": 456.2,
+          "found": 455,
+          "band": [
+            673,
+            940
+          ],
+          "diff": 1.2
+        },
+        {
+          "label": "위험요소|안전대책",
+          "expected": 787.1,
+          "found": 786,
+          "band": [
+            673,
+            940
+          ],
+          "diff": 1.1
+        },
+        {
+          "label": "표 오른쪽 끝",
+          "expected": 1145.6,
+          "found": 1144,
+          "band": [
+            44,
+            81
+          ],
+          "diff": 1.6
+        }
+      ],
+      "maxLineDiff": 1.6,
+      "foundCount": 5,
+      "spacingDiff": [
+        0.0,
+        0.1,
+        0.1,
+        0.5
+      ]
+    },
+    "screenshotLines": {
+      "file": "mo-04a-analysis-table.png",
+      "size": [
+        459,
+        116
+      ],
+      "lines": [
+        0.0,
+        5.0,
+        68.0,
+        171.0,
+        309.0,
+        458.0
+      ],
+      "minCoverage": 0.991
+    }
+  }
+}

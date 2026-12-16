@@ -1,0 +1,354 @@
+{
+  "pc": {
+    "fresh": {
+      "docNoPlaceholder": "HSE-JSA-2026-001",
+      "newBtnVisible": true,
+      "resultHidden": true
+    },
+    "doc1": {
+      "docNo": "HSE-JSA-2026-001",
+      "savedYet": []
+    },
+    "fit": {
+      "wrapClientW": 1172,
+      "wrapScrollW": 1172,
+      "stageW": 900,
+      "tableLeft": 121,
+      "tableRightOverflow": -121,
+      "clippedPx": 0,
+      "zoomLabel": "100%",
+      "transform": "matrix(1, 0, 0, 1, 0, 0)"
+    },
+    "zoomedIn": {
+      "wrapClientW": 1172,
+      "wrapScrollW": 1438,
+      "stageW": 1406,
+      "tableLeft": 1,
+      "tableRightOverflow": 265,
+      "clippedPx": 265,
+      "zoomLabel": "156%",
+      "transform": "matrix(1.5625, 0, 0, 1.5625, 0, 0)"
+    },
+    "zoomedOut": {
+      "wrapClientW": 1172,
+      "wrapScrollW": 1172,
+      "stageW": 900,
+      "tableLeft": 121,
+      "tableRightOverflow": -121,
+      "clippedPx": 0,
+      "zoomLabel": "100%",
+      "transform": "matrix(1, 0, 0, 1, 0, 0)"
+    },
+    "inlineEdit": {
+      "hazardInDoc": "미리보기에서 고친 위험요소",
+      "previewHas": true,
+      "editorTextareaHas": true,
+      "path": "inline",
+      "editSheetOpened": false
+    },
+    "excelExport": {
+      "path": "/workspace/hse-hub-jsa-ux-wt/deliverables/pr-jsa-ux/after/pc-standard-excel.xlsx",
+      "name": "HSE-JSA-2026-001_외벽_사다리_점검.xlsx"
+    },
+    "pdfExport": {
+      "path": "/workspace/hse-hub-jsa-ux-wt/deliverables/pr-jsa-ux/after/pc-standard.pdf",
+      "size": 107015,
+      "printModelHasEdit": true
+    },
+    "savePanel1": "HSE-JSA-2026-001",
+    "saved1": {
+      "currentDocNo": "HSE-JSA-2026-001",
+      "docs": [
+        "HSE-JSA-2026-001"
+      ]
+    },
+    "overwrite": {
+      "docNo": "HSE-JSA-2026-001",
+      "docs": [
+        "HSE-JSA-2026-001"
+      ],
+      "toast": "검토완료로 저장했습니다 — HSE-JSA-2026-001 Rev 0 (이 브라우저)"
+    },
+    "doc2": {
+      "docNo": "HSE-JSA-2026-002",
+      "isNewNumber": true,
+      "collidesWithSaved": false
+    },
+    "savePanel2": "HSE-JSA-2026-002",
+    "saved2": [
+      "HSE-JSA-2026-002",
+      "HSE-JSA-2026-001"
+    ],
+    "savePanel3": {
+      "docNo": "HSE-JSA-2026-002",
+      "hint": "게스트 모드 — 이 브라우저에만 저장됩니다. 로그인하면 서버에 저장됩니다."
+    },
+    "dedupeOnOpen": {
+      "docNo": "HSE-JSA-2026-003",
+      "hint": "HSE-JSA-2026-001 은(는) 이미 저장된 번호 → HSE-JSA-2026-003 로 새로 발급 · 게스트 모드 — 이 브라우저에만 저장됩니다. 로그인하면 서버에 저장됩니다."
+    },
+    "dedupeOnSave": {
+      "currentDocNo": "HSE-JSA-2026-003",
+      "svDocNo": "HSE-JSA-2026-003",
+      "docs": [
+        "HSE-JSA-2026-003",
+        "HSE-JSA-2026-001"
+      ],
+      "toast": "임시저장으로 저장했습니다 — HSE-JSA-2026-003 Rev 0 (이 브라우저)",
+      "hint": ""
+    },
+    "newNoBtn": {
+      "svDocNo": "HSE-JSA-2026-004",
+      "fDocNo": "HSE-JSA-2026-004"
+    },
+    "reset": {
+      "taskName": "",
+      "site": "",
+      "process": "",
+      "docNo": "HSE-JSA-2026-004",
+      "rev": "0",
+      "photos": 0,
+      "doc": false,
+      "current": false,
+      "reference": false,
+      "resultHidden": true,
+      "savePanelHidden": true,
+      "reviewed": false,
+      "previewEmpty": true,
+      "flowEditorEmpty": true,
+      "phaseEditorsEmpty": true,
+      "batchItems": 0,
+      "docsKept": [
+        "HSE-JSA-2026-003",
+        "HSE-JSA-2026-001"
+      ]
+    },
+    "formFit": {
+      "status": "양식을 읽었습니다. 아래 「양식 미리보기」로 채운 모습을 확인하고 Excel로 내려받으세요.",
+      "map": "읽은 양식 · company-jsa-form.xlsx · 시트 JSA양식\n라벨 칸 7개 (작업명, 공정, 작업일자, 작성자, 부서, 개인보호구, 작업순서(Flow))\n분석표 인식 — 머리행 9행, 값 칸 5줄\n\n값은 지금 화면의 JSA에서 가져옵니다. 미리보기에서 고치면 여기에도 바로 반영됩니다 — 「양식 미리보기」를 다시 눌러 주세요.",
+      "actionsShown": true
+    },
+    "formFitPreview": {
+      "open": true,
+      "hasTable": true,
+      "rightOverflow": -62,
+      "text": "위험성평가서 (Job Safety Analysis)\n\n작업명\t외벽 사다리 점검\n공정\t제2 원료이송\t작업일자\t2026-12-16\n작성자\t\t부서\t\n개인보호구\t안전모, 안전화, 안전대, 작업장갑\n작업순서(Flow)\t1. 전원 차단 및 LOTO\n2. 사다리 설치·고정\n3. 외벽 점검 작업\n4. 공구·잔재 정리 후 철수\n\t\t\n구분\t작업내용\t위험요소\t안전대책\n1. 작"
+    },
+    "formFitDownload": {
+      "path": "/workspace/hse-hub-jsa-ux-wt/deliverables/pr-jsa-ux/after/pc-formfit-result.xlsx",
+      "name": "company-jsa-form_HSE-JSA-2026-004.xlsx"
+    },
+    "consoleErrors": []
+  },
+  "mo": {
+    "fresh": {
+      "docNoPlaceholder": "HSE-JSA-2026-001",
+      "newBtnVisible": true,
+      "resultHidden": true
+    },
+    "doc1": {
+      "docNo": "HSE-JSA-2026-001",
+      "savedYet": []
+    },
+    "fit": {
+      "wrapClientW": 322,
+      "wrapScrollW": 322,
+      "stageW": 306,
+      "tableLeft": 1,
+      "tableRightOverflow": -1,
+      "clippedPx": 0,
+      "zoomLabel": "100%",
+      "transform": "matrix(0.34, 0, 0, 0.34, 0, 0)"
+    },
+    "zoomedIn": {
+      "wrapClientW": 322,
+      "wrapScrollW": 494,
+      "stageW": 478,
+      "tableLeft": 1,
+      "tableRightOverflow": 171,
+      "clippedPx": 171,
+      "zoomLabel": "156%",
+      "transform": "matrix(0.53125, 0, 0, 0.53125, 0, 0)"
+    },
+    "zoomedOut": {
+      "wrapClientW": 322,
+      "wrapScrollW": 322,
+      "stageW": 306,
+      "tableLeft": 1,
+      "tableRightOverflow": -1,
+      "clippedPx": 0,
+      "zoomLabel": "100%",
+      "transform": "matrix(0.34, 0, 0, 0.34, 0, 0)"
+    },
+    "inlineEdit": {
+      "hazardInDoc": "미리보기에서 고친 위험요소",
+      "previewHas": true,
+      "editorTextareaHas": true,
+      "path": "sheet",
+      "editSheetOpened": true
+    },
+    "excelExport": {
+      "path": "/workspace/hse-hub-jsa-ux-wt/deliverables/pr-jsa-ux/after/mo-standard-excel.xlsx",
+      "name": "HSE-JSA-2026-001_외벽_사다리_점검.xlsx"
+    },
+    "pdfExport": {
+      "path": "/workspace/hse-hub-jsa-ux-wt/deliverables/pr-jsa-ux/after/mo-standard.pdf",
+      "size": 107015,
+      "printModelHasEdit": true
+    },
+    "savePanel1": "HSE-JSA-2026-001",
+    "saved1": {
+      "currentDocNo": "HSE-JSA-2026-001",
+      "docs": [
+        "HSE-JSA-2026-001"
+      ]
+    },
+    "overwrite": {
+      "docNo": "HSE-JSA-2026-001",
+      "docs": [
+        "HSE-JSA-2026-001"
+      ],
+      "toast": "검토완료로 저장했습니다 — HSE-JSA-2026-001 Rev 0 (이 브라우저)"
+    },
+    "doc2": {
+      "docNo": "HSE-JSA-2026-002",
+      "isNewNumber": true,
+      "collidesWithSaved": false
+    },
+    "savePanel2": "HSE-JSA-2026-002",
+    "saved2": [
+      "HSE-JSA-2026-002",
+      "HSE-JSA-2026-001"
+    ],
+    "savePanel3": {
+      "docNo": "HSE-JSA-2026-002",
+      "hint": "게스트 모드 — 이 브라우저에만 저장됩니다. 로그인하면 서버에 저장됩니다."
+    },
+    "dedupeOnOpen": {
+      "docNo": "HSE-JSA-2026-003",
+      "hint": "HSE-JSA-2026-001 은(는) 이미 저장된 번호 → HSE-JSA-2026-003 로 새로 발급 · 게스트 모드 — 이 브라우저에만 저장됩니다. 로그인하면 서버에 저장됩니다."
+    },
+    "dedupeOnSave": {
+      "currentDocNo": "HSE-JSA-2026-003",
+      "svDocNo": "HSE-JSA-2026-003",
+      "docs": [
+        "HSE-JSA-2026-003",
+        "HSE-JSA-2026-001"
+      ],
+      "toast": "임시저장으로 저장했습니다 — HSE-JSA-2026-003 Rev 0 (이 브라우저)",
+      "hint": ""
+    },
+    "newNoBtn": {
+      "svDocNo": "HSE-JSA-2026-004",
+      "fDocNo": "HSE-JSA-2026-004"
+    },
+    "reset": {
+      "taskName": "",
+      "site": "",
+      "process": "",
+      "docNo": "HSE-JSA-2026-004",
+      "rev": "0",
+      "photos": 0,
+      "doc": false,
+      "current": false,
+      "reference": false,
+      "resultHidden": true,
+      "savePanelHidden": true,
+      "reviewed": false,
+      "previewEmpty": true,
+      "flowEditorEmpty": true,
+      "phaseEditorsEmpty": true,
+      "batchItems": 0,
+      "docsKept": [
+        "HSE-JSA-2026-003",
+        "HSE-JSA-2026-001"
+      ]
+    },
+    "formFit": {
+      "status": "양식을 읽었습니다. 아래 「양식 미리보기」로 채운 모습을 확인하고 Excel로 내려받으세요.",
+      "map": "읽은 양식 · company-jsa-form.xlsx · 시트 JSA양식\n라벨 칸 7개 (작업명, 공정, 작업일자, 작성자, 부서, 개인보호구, 작업순서(Flow))\n분석표 인식 — 머리행 9행, 값 칸 5줄\n\n값은 지금 화면의 JSA에서 가져옵니다. 미리보기에서 고치면 여기에도 바로 반영됩니다 — 「양식 미리보기」를 다시 눌러 주세요.",
+      "actionsShown": true
+    },
+    "formFitPreview": {
+      "open": true,
+      "hasTable": true,
+      "rightOverflow": -8,
+      "text": "위험성평가서 (Job Safety Analysis)\n\n작업명\t외벽 사다리 점검\n공정\t제2 원료이송\t작업일자\t2026-12-16\n작성자\t\t부서\t\n개인보호구\t안전모, 안전화, 안전대, 작업장갑\n작업순서(Flow)\t1. 전원 차단 및 LOTO\n2. 사다리 설치·고정\n3. 외벽 점검 작업\n4. 공구·잔재 정리 후 철수\n\t\t\n구분\t작업내용\t위험요소\t안전대책\n1. 작"
+    },
+    "formFitDownload": {
+      "path": "/workspace/hse-hub-jsa-ux-wt/deliverables/pr-jsa-ux/after/mo-formfit-result.xlsx",
+      "name": "company-jsa-form_HSE-JSA-2026-004.xlsx"
+    },
+    "fab": {
+      "barHidden": true,
+      "overlapWithNote": false,
+      "noteRect": [
+        33,
+        724,
+        357,
+        804
+      ],
+      "barRect": null
+    },
+    "fabAfterCard": {
+      "barVisible": true
+    },
+    "consoleErrors": []
+  },
+  "xlsxValues": {
+    "pc": {
+      "found": true,
+      "title": "위험성평가서 (Job Safety Analysis)",
+      "taskName_D3": "외벽 사다리 점검",
+      "process_D4": "제2 원료이송",
+      "date_I4": "2026-12-16",
+      "ppe_D6": "안전모, 안전화, 안전대, 작업장갑",
+      "flow_D7": "1. 전원 차단 및 LOTO\n2. 사다리 설치·고정\n3. 외벽 점검 작업\n4. 공구·잔재 ",
+      "phase_A10": "1. 작업전",
+      "task_C10": "우상 바닥의 미끄러짐 위험요소(이물질, 물기) 제거 및 확인",
+      "hazard_F10": "우상 바닥 미끄러워 작업자 넘어짐",
+      "measure_J10": "미끄럼 방지 매트 설치",
+      "hazard_F11": "보호구 미착용으로 인한 두부·발가락 부상"
+    },
+    "mo": {
+      "found": true,
+      "title": "위험성평가서 (Job Safety Analysis)",
+      "taskName_D3": "외벽 사다리 점검",
+      "process_D4": "제2 원료이송",
+      "date_I4": "2026-12-16",
+      "ppe_D6": "안전모, 안전화, 안전대, 작업장갑",
+      "flow_D7": "1. 전원 차단 및 LOTO\n2. 사다리 설치·고정\n3. 외벽 점검 작업\n4. 공구·잔재 ",
+      "phase_A10": "1. 작업전",
+      "task_C10": "우상 바닥의 미끄러짐 위험요소(이물질, 물기) 제거 및 확인",
+      "hazard_F10": "우상 바닥 미끄러워 작업자 넘어짐",
+      "measure_J10": "미끄럼 방지 매트 설치",
+      "hazard_F11": "보호구 미착용으로 인한 두부·발가락 부상"
+    }
+  },
+  "standardExcel": {
+    "pc": {
+      "found": true,
+      "sheet": "JSA",
+      "hasEditedHazard": true
+    },
+    "mo": {
+      "found": true,
+      "sheet": "JSA",
+      "hasEditedHazard": true
+    }
+  },
+  "pdf": {
+    "pc": {
+      "found": true,
+      "pages": 1,
+      "textChars": 0,
+      "pageImage": "/workspace/hse-hub-jsa-ux-wt/deliverables/pr-jsa-ux/after/pc-standard-pdf-page1.png"
+    },
+    "mo": {
+      "found": true,
+      "pages": 1,
+      "textChars": 0,
+      "pageImage": "/workspace/hse-hub-jsa-ux-wt/deliverables/pr-jsa-ux/after/mo-standard-pdf-page1.png"
+    }
+  }
+}

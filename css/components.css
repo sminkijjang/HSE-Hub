@@ -1045,10 +1045,16 @@ body[data-hb-page] main :where(.bg-rose-50.border-rose-200) {
   body[data-hb-page] main :where(.btn, .btn-line, .btn-dark, .btn-amber, .tab-btn) { min-height: 44px; }
   body[data-hb-page] main :where(.fld) { min-height: 44px; }
 }
-/* 표가 화면보다 넓으면 페이지가 아니라 표 영역만 가로 스크롤 */
+/* 표가 화면보다 넓으면 페이지가 아니라 표 영역만 가로 스크롤
+   · 서식 문서 표(.jsa-sheet = 표준 JSA 양식, .ff-sheet = 「내 양식」 미리보기)는 제외한다.
+     이 표들은 열 비율(colgroup)이 고정이어야 머리행과 본문 행의 세로 경계선이 1px도
+     어긋나지 않는다. display:block 으로 두면 thead·tbody 가 각각 다른 표로 배치되어
+     머리행(구분·작업 내용·위험 요소·안전 대책)과 데이터 행의 세로선이 어긋난다
+     (2026-12-16 제보 IMG_9873 — 모바일 미리보기). 양식은 미리보기가 창에 맞춰
+     transform 으로 줄이므로 이 규칙(가로 스크롤)이 필요 없다. */
 @media (max-width: 767px) {
-  body[data-hb-page] main :where(table) { display: block; width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
-  body[data-hb-page] main :where(table) :where(thead, tbody) { display: table; width: 100%; min-width: 520px; }
+  body[data-hb-page] main :where(table:not(.jsa-sheet):not(.ff-sheet)) { display: block; width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  body[data-hb-page] main :where(table:not(.jsa-sheet):not(.ff-sheet)) :where(thead, tbody) { display: table; width: 100%; min-width: 520px; }
 }
 
 /* 하위 페이지·2단계 UI 의 작은 칩·버튼도 손가락으로 누를 수 있게 44px 확보 */

@@ -300,6 +300,33 @@
   }
   function autoDocNo() { return nextDocNo(state.docs); }
 
+  /* ---------------------------------------------- 문서번호 새로 발급(2026-12-16)
+     제보(IMG_9864): 첫 JSA를 저장한 뒤 새 사진으로 또 만들면 번호가 그대로 남아
+     「저장 실패: 같은 Doc No.·Rev 문서가 이미 있습니다」가 떴다.
+     → ① 새로 생성할 때마다 미사용 다음 순번을 자동으로 채번하고
+        ② 저장 패널의 「새 번호」 버튼으로 언제든 다시 따올 수 있게 한다. */
+  function existsDocNo(no, rev) {
+    var n = trim(no);
+    if (!n) return false;
+    var r = String(Number(rev) || 0);
+    return (state.docs || []).some(function (d) {
+      var m = (d && d.meta) || {};
+      return trim(m.docNo) === n && String(Number(m.rev) || 0) === r;
+    });
+  }
+  async function issueDocNo(silent) {
+    try { await ensureDocsLoaded(); } catch (e) { /* 목록을 못 읽어도 아래에서 로컬 기준으로 채번한다 */ }
+    var no = nextDocNo(state.docs || []);
+    if ($('fDocNo')) { $('fDocNo').value = no; $('fDocNo').placeholder = no; }
+    if ($('svDocNo')) $('svDocNo').value = no;
+    if (!silent) toast('새 번호 ' + no + ' 를 발급했습니다. 이 번호로 저장됩니다.', 'ok');
+    return no;
+  }
+  /* 새 AI 생성 직전 — 이전 문서의 번호를 끌고 가지 않도록 항상 새 번호를 채운다 */
+  async function prepareNewDocNo() {
+    return issueDocNo(true);
+  }
+
   /* =========================================================== 1) 사진 처리 */
   function isHeic(file) {
     return /heic|heif/i.test(file.type) || /\.(heic|heif)$/i.test(file.name || '');
@@ -673,10 +700,10 @@
     }
     setMode(target);
     state.edited = false;
-    await analyze();
+    await analyze({ newNumber: false });
   }
 
-  async function analyze() {
+  async function analyze(opts) {
     if (state.busy) return;
     /* 사진 2장 이상 + 「작업별 분리」를 골랐으면 사진마다 JSA를 1건씩 만든다 */
     if (state.batch.mode === 'perPhoto' && state.photos.length >= 2) {
@@ -688,6 +715,12 @@
       toast('작업명을 입력하거나 사진을 1장 이상 올려 주세요.', 'err');
       $('fTaskName').focus();
       return;
+    }
+    /* 새 사진·영상으로 만드는 새 JSA 는 항상 새 번호로 시작한다.
+       (같은 문서를 다른 깊이로 다시 만드는 「다시 생성」은 opts.newNumber=false 로 번호를 지킨다) */
+    if (!(opts && opts.newNumber === false)) {
+      await prepareNewDocNo();
+      meta = readForm();
     }
     if (!meta.docNo) { $('fDocNo').value = autoDocNo(); meta = readForm(); }
 
@@ -1108,13 +1141,13 @@
     /* 1~2행: 제목 + Date / Doc. No. */
     h.push('<tr>' +
       '<td class="title" colspan="10" rowspan="2">Job Safety Analysis</td>' +
-      '<td class="meta-label">Date</td><td class="meta-val">' + esc(m.date || '') + '</td></tr>');
-    h.push('<tr><td class="meta-label">Doc. No.</td><td class="meta-val">' + esc(m.docNo || '') + '</td></tr>');
+      '<td class="meta-label">Date</td><td class="meta-val" data-edit="meta.date" data-single="1" title="눌러서 수정">' + esc(m.date || '') + '</td></tr>');
+    h.push('<tr><td class="meta-label">Doc. No.</td><td class="meta-val" data-edit="meta.docNo" data-single="1" title="눌러서 수정">' + esc(m.docNo || '') + '</td></tr>');
     /* 3~4행: 작업명 + Revision / Page */
     h.push('<tr>' +
       '<td class="task-label" colspan="3" rowspan="2">작 업 명</td>' +
-      '<td class="task-val" colspan="7" rowspan="2">' + nl2br(v.taskName) + '</td>' +
-      '<td class="meta-label">Revision No.</td><td class="meta-val">' + esc(m.rev || '0') + '</td></tr>');
+      '<td class="task-val" colspan="7" rowspan="2" data-edit="meta.taskName" title="눌러서 수정">' + nl2br(v.taskName) + '</td>' +
+      '<td class="meta-label">Revision No.</td><td class="meta-val" data-edit="meta.rev" data-single="1" title="눌러서 수정">' + esc(m.rev || '0') + '</td></tr>');
     h.push('<tr><td class="meta-label">Page</td><td class="meta-val">1</td></tr>');
     /* 5행: 여백 */
     h.push('<tr class="gap"><td colspan="12" style="height:10px;border-top:0;border-bottom:0"></td></tr>');
@@ -1126,7 +1159,7 @@
       var val = v[it.key] || '';
       h.push('<tr>' +
         '<td class="item-label" colspan="' + labelSpan + '" rowspan="' + span + '" style="height:' + (span * 26) + 'px">' + esc(it.no) + ' ' + esc(it.label) + '</td>' +
-        '<td class="item-val" colspan="' + valSpan + '" rowspan="' + span + '">' + (trim(val) ? ': ' + nl2br(val) : '') + '</td>' +
+        '<td class="item-val" colspan="' + valSpan + '" rowspan="' + span + '" data-edit="item" data-item="' + esc(it.key) + '" title="눌러서 수정">' + (trim(val) ? ': ' + nl2br(val) : '') + '</td>' +
       '</tr>');
       /* rowspan 이 12열 전체를 덮으므로, 이어지는 물리적 행은 빈 <tr> 로 명시한다
          (생략하면 다음 항목이 그 행에 끼어들어 표 레이아웃이 깨진다) */
@@ -1147,18 +1180,21 @@
     opts = opts || {};
     var merge = !opts.noRowspan;   /* 인쇄본은 false — 아래 설명 참고 */
     var h = [];
-    var groups = (doc.phases || []).map(function (ph) {
-      var rows = (ph.rows || []).filter(rowHasText);
-      if (!rows.length) rows = [blankRow()];
-      var blocks = rows.map(function (r) {
+    var groups = (doc.phases || []).map(function (ph, pi) {
+      /* 화면의 행은 빈 행을 걸러 그리지만, 미리보기에서 고칠 때는 원래 배열 위치가 필요하다
+         → 원래 index(ri)를 함께 들고 다녀 td 의 data-ri 로 붙인다. */
+      var rows = (ph.rows || []).map(function (r, ri) { return { r: r, ri: ri }; }).filter(function (x) { return rowHasText(x.r); });
+      if (!rows.length) rows = [{ r: blankRow(), ri: -1 }];
+      var blocks = rows.map(function (x) {
         return {
-          task: trim(r.task),
-          evidence: withEvidence ? trim(r.evidence || '') : '',
-          hazards: rowHazards(r)
+          task: trim(x.r.task),
+          evidence: withEvidence ? trim(x.r.evidence || '') : '',
+          hazards: rowHazards(x.r),
+          ri: x.ri
         };
       });
       var span = blocks.reduce(function (n, b) { return n + b.hazards.length; }, 0);
-      return { phase: ph.phase, blocks: blocks, span: span };
+      return { phase: ph.phase, blocks: blocks, span: span, pi: pi };
     });
     var totalRows = groups.reduce(function (n, g) { return n + g.span; }, 0);
     var rowIdx = 0;
@@ -1190,14 +1226,15 @@
           if (hi === 0) {
             var ev = b.evidence ? '<div class="ev">근거: ' + esc(b.evidence) + '</div>' : '';
             h.push('<td class="task-cell" data-col="task" colspan="3"' +
+              ' data-edit="row" data-pi="' + g.pi + '" data-ri="' + b.ri + '" data-field="task" title="눌러서 수정"' +
               (merge ? ' rowspan="' + b.hazards.length + '"' +
                 (rowIdx + b.hazards.length - 1 === totalRows - 1 ? ' data-last="1"' : '') : '') + '>' +
               nl2br(b.task) + ev + '</td>');
           } else if (!merge) {
             h.push('<td class="task-cell task-cont" colspan="3"></td>');
           }
-          h.push('<td class="hazard" data-col="hazard" colspan="4">' + nl2br(hz.hazard) + '</td>');
-          h.push('<td class="measure" data-col="measure" colspan="2">' + nl2br(hz.measure) + '</td>');
+          h.push('<td class="hazard" data-col="hazard" colspan="4" data-edit="row" data-pi="' + g.pi + '" data-ri="' + b.ri + '" data-hi="' + hi + '" data-field="hazard" title="눌러서 수정">' + nl2br(hz.hazard) + '</td>');
+          h.push('<td class="measure" data-col="measure" colspan="2" data-edit="row" data-pi="' + g.pi + '" data-ri="' + b.ri + '" data-hi="' + hi + '" data-field="measure" title="눌러서 수정">' + nl2br(hz.measure) + '</td>');
           h.push('</tr>');
           rowIdx++;
         });
@@ -2776,21 +2813,31 @@
     var p = $('savePanel');
     if (!p) return;
     p.classList.remove('hidden');
+    await ensureDocsLoaded();
     var formNo = trim($('fDocNo') ? $('fDocNo').value : '');
+    var rev = String(Number(state.current ? ((state.current.meta && state.current.meta.rev) || 0) : ($('fRev') ? ($('fRev').value || 0) : 0)) || 0);
+    /* 이미 저장된 다른 문서와 같은 번호·개정이면 저장이 거절된다 → 미리 미사용 번호로 바꿔 준다 */
+    var mine = !!(state.current && trim((state.current.meta || {}).docNo) === formNo);
+    var noNotice = '';
+    if (formNo && !mine && existsDocNo(formNo, rev)) {
+      var oldNo = formNo;
+      formNo = nextDocNo(state.docs);
+      if ($('fDocNo')) $('fDocNo').value = formNo;
+      noNotice = oldNo + ' 은(는) 이미 저장된 번호 → ' + formNo + ' 로 새로 발급';
+    }
     if (!formNo) {
-      await ensureDocsLoaded();
-      formNo = (state.current && state.current.meta && state.current.meta.docNo) || nextDocNo(state.docs);
+      formNo = nextDocNo(state.docs);
       if ($('fDocNo')) $('fDocNo').value = formNo;
     }
     $('svDocNo').value = formNo;
-    $('svRev').textContent = String(state.current ? ((state.current.meta && state.current.meta.rev) || 0) : ($('fRev') ? ($('fRev').value || 0) : 0));
+    $('svRev').textContent = rev;
     $('svReviewed').checked = !!($('chkReviewed') && $('chkReviewed').checked);
     renderSaveModes();
     var hint = $('svHint');
     if (hint) {
-      hint.textContent = session
+      hint.textContent = (noNotice ? noNotice + ' · ' : '') + (session
         ? '로그인 계정의 DB에 저장합니다.'
-        : '게스트 모드 — 이 브라우저에만 저장됩니다. 로그인하면 서버에 저장됩니다.';
+        : '게스트 모드 — 이 브라우저에만 저장됩니다. 로그인하면 서버에 저장됩니다.');
     }
     if (scroll && p.scrollIntoView) p.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
@@ -2810,6 +2857,27 @@
       if (!trim(rec.meta.taskName)) throw new Error('작업명을 입력해 주세요.');
       if (!rec.items.length) throw new Error('3단계 분석표에 최소 1행을 입력해 주세요.');
 
+      var mode = state.saveMode || (state.current ? 'overwrite' : 'insert');
+
+      /* 저장 직전 한 번 더 확인 — 같은 Doc No.·Rev 가 「다른」 문서에 있으면
+         저장을 거절하는 대신 미사용 다음 번호로 바꿔 저장한다(제보 IMG_9864:
+         「저장 실패: 같은 Doc No.·Rev 문서가 이미 있습니다」).
+         지금 문서를 덮어쓰는 경우(같은 id)는 충돌이 아니다. */
+      await ensureDocsLoaded();
+      var selfId = (mode === 'overwrite' && state.current) ? state.current.id : null;
+      var clash = (state.docs || []).some(function (d) {
+        var m = (d && d.meta) || {};
+        return d.id !== selfId && trim(m.docNo) === trim(rec.meta.docNo) &&
+          String(Number(m.rev) || 0) === String(Number(rec.meta.rev) || 0);
+      });
+      if (clash) {
+        var oldNo = rec.meta.docNo;
+        rec.meta.docNo = nextDocNo(state.docs);
+        if ($('svDocNo')) $('svDocNo').value = rec.meta.docNo;
+        if ($('fDocNo')) $('fDocNo').value = rec.meta.docNo;
+        toast(oldNo + ' 은(는) 이미 저장된 번호입니다 → ' + rec.meta.docNo + ' 로 저장합니다.', 'warn');
+      }
+
       if (state.photos.length && $('svThumbs').checked) {
         rec.media = await collectMedia();          /* 이번에 올린 사진을 경량 썸네일로 */
       } else if ($('svThumbs').checked) {
@@ -2819,7 +2887,6 @@
         rec.media = [];                            /* 썸네일 저장을 끄면 비운다 */
       }
 
-      var mode = state.saveMode || (state.current ? 'overwrite' : 'insert');
       if (mode === 'revision' && state.current) {
         rec.meta.rev = String((Number(state.current.meta.rev) || 0) + 1);
         rec.sourceDocId = state.current.id;
@@ -4906,7 +4973,79 @@
     }
   }
 
+  /* ================================================ 8-9) 새로 작성(완전 초기화)
+     제보(2026-12-16): JSA를 하나 만든 뒤 다른 JSA를 새로 쓰려면 새로고침하는 수밖에 없었다.
+     → 「새로 작성」 하나로 화면·JS 상태·사진·AI 초안·검토 체크·승인 상태·저장 패널을
+       모두 비우고 새 문서번호로 시작한다(저장해 둔 문서는 「과거 JSA 조회」에 그대로 남는다).
+     지우는 것: ① 입력칸 ② 사진·영상 프레임(가림 편집 포함) ③ AI 초안·Flow·분석표
+       ④ 검토 완료 체크(두 곳)·Excel/PDF 잠금 ⑤ 저장·출력 패널 ⑥ 다건 목록·업그레이드 문서
+       ⑦ 미리보기(확대 배율 포함) ⑧ 승인 상태(승인 바·양식 띠)
+     남기는 것: 저장한 문서 목록 · 작성 모드 · 가림 설정 · AI 키 · 올려 둔 내 양식 */
+  async function beginNewDoc() {
+    if (state.batch && state.batch.running) {
+      toast('여러 건을 만드는 중입니다. 「중지」를 누른 뒤 새로 작성해 주세요.', 'warn');
+      return;
+    }
+    var hasWork = !!(state.doc || state.current || state.photos.length || (state.batch.items || []).length ||
+      trim($('fTaskName') ? $('fTaskName').value : '') || trim($('fSummary') ? $('fSummary').value : ''));
+    if (hasWork && !window.confirm('지금 작성 중인 JSA 내용을 모두 비우고 새로 시작할까요?\n\n' +
+      '· 작업정보·사진·AI 초안·검토 완료 체크가 모두 비워집니다\n' +
+      '· 저장해 둔 문서는 「과거 JSA 조회」에 그대로 남습니다')) return;
+
+    /* ① 사진·가림 */
+    state.photos = [];
+    renderPhotos();
+    renderPhotoRefs([]);
+    /* ② 문서·AI 상태 */
+    state.doc = null; state.ai = null; state.appliedLevel = null; state.edited = false;
+    state.current = null; state.reference = null; state.mediaRefs = []; state.saveMode = 'insert';
+    /* ③ 다건 목록 · 업그레이드 문서 */
+    state.batch.items = []; state.batch.files = []; state.batch.active = -1; state.batch.origin = '';
+    if ($('batchPaste')) $('batchPaste').value = '';
+    if ($('batchStatus')) { $('batchStatus').classList.add('hidden'); $('batchStatus').innerHTML = ''; }
+    renderBatchFiles(); renderBatchTasks(); renderBatchResults();
+    state.upFiles = []; state.upDocImages = []; state.upPhotos = []; state.upgrade = null;
+    if ($('upgPaste')) $('upgPaste').value = '';
+    if ($('upgStatus')) { $('upgStatus').classList.add('hidden'); $('upgStatus').innerHTML = ''; }
+    try { paintUpgrade(); } catch (e) { /* 업그레이드 화면이 없어도 초기화는 계속한다 */ }
+    /* ④ 입력칸 */
+    fillForm({});
+    if ($('fDate')) $('fDate').value = todayISO();
+    if ($('fRev')) $('fRev').value = '0';
+    if ($('fDocNo')) $('fDocNo').value = '';
+    /* ⑤ 검토·출력 */
+    if ($('chkReviewed')) $('chkReviewed').checked = false;
+    if ($('chkReviewed2')) $('chkReviewed2').checked = false;
+    try { closeOutPanel(); } catch (e) { /* 출력 패널이 없을 때 */ }
+    if ($('secResult')) $('secResult').classList.add('hidden');
+    if ($('savePanel')) $('savePanel').classList.add('hidden');
+    /* ⑥ 편집기·미리보기 */
+    renderNotes(); renderFlow(); renderPhases();
+    if ($('previewInner')) $('previewInner').innerHTML = '';
+    paintSaveState(); paintRefBanner(); paintUpgradeBanner(); paintMode(); syncOutputButtons();
+    /* ⑦ 새 문서번호 */
+    await issueDocNo(true);
+    /* ⑧ 다른 모듈(미리보기 확대 배율·승인 띠·승인 바)에 알린다 */
+    try { window.dispatchEvent(new CustomEvent('jsa:new-doc')); } catch (e) { /* ignore */ }
+    try { window.dispatchEvent(new CustomEvent('jsa:doc-changed')); } catch (e) { /* ignore */ }
+    setView('new');
+    var sec = $('secInput');
+    if (sec && sec.scrollIntoView) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    toast('새 JSA를 시작합니다 — 작업정보와 사진을 넣어 주세요.', 'ok');
+  }
+
   /* ================================================================= 9) 초기화 */
+  /* 다른 모듈(js/jsa-preview.js · js/jsa-formfit.js)이 쓰는 공개 API */
+  JSA.metaInputs = META_INPUTS;
+  JSA.syncRow = function (row) { return ensureRow(row); };
+  JSA.markEdited = function () { return markEdited(); };
+  JSA.renderFlow = function () { return renderFlow(); };
+  JSA.renderPhases = function () { return renderPhases(); };
+  JSA.renderPreview = function () { return renderPreview(); };
+  JSA.beginNewDoc = function () { return beginNewDoc(); };
+  JSA.issueDocNo = function (silent) { return issueDocNo(silent); };
+  JSA.ensureExcelJS = function () { return ensureExcelJS(); };
+
   function init() {
     if (!$('fDate')) return;
     $('fDate').value = todayISO();
@@ -4938,6 +5077,18 @@
     });
 
     $('btnAnalyze').addEventListener('click', analyze);
+
+    /* 새로 작성(완전 초기화) — 상단 버튼과 결과 화면 안의 버튼이 같은 일을 한다 */
+    ['btnNewDoc', 'btnNewDoc2'].forEach(function (id) {
+      var b = $(id);
+      if (b) b.addEventListener('click', function () { beginNewDoc(); });
+    });
+    /* 저장 패널 — 새 번호 발급 */
+    var newNoBtn = $('btnNewNo');
+    if (newNoBtn) newNoBtn.addEventListener('click', function () {
+      newNoBtn.disabled = true;
+      issueDocNo(false).then(function () { newNoBtn.disabled = false; }, function () { newNoBtn.disabled = false; });
+    });
 
     $('btnFlowAdd').addEventListener('click', function () {
       if (!state.doc) state.doc = blankDoc();
