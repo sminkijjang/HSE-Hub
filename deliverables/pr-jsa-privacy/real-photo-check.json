@@ -1,0 +1,148 @@
+{
+  "target": "실제 현장 사진(assets/edu/*.webp) 자동 글자 가림 — 오탐 확인",
+  "photos": 8,
+  "total_blur_regions": 0,
+  "photos_with_blur": [],
+  "rows": [
+    {
+      "w": 720,
+      "h": 405,
+      "candidates": 20,
+      "blur": [],
+      "kept": [
+        "뿌 1 '",
+        "ㆍ 1 니 _ : . ~ =",
+        "「 가 … +",
+        "~",
+        "=.",
+        "| 가 르기",
+        "뉴",
+        "~ ~",
+        "…",
+        "00",
+        "0",
+        "~",
+        "깨",
+        "| |",
+        ".。",
+        "개",
+        "\\",
+        "7"
+      ],
+      "ms": 696,
+      "error": "",
+      "file": "assets/edu/hotwork.webp"
+    },
+    {
+      "w": 720,
+      "h": 405,
+      "candidates": 10,
+      "blur": [],
+      "kept": [
+        "」] 가트 ^1 ㅁ",
+        "』 1) ' 니",
+        "가오 트기!",
+        "「 ㅁ 09 개트샤산띠스새 1 대 0 냐",
+        "『「.",
+        "16”",
+        "0",
+        "7",
+        "|."
+      ],
+      "ms": 208,
+      "error": "",
+      "file": "assets/edu/forklift.webp"
+    },
+    {
+      "w": 720,
+      "h": 405,
+      "candidates": 5,
+      "blur": [],
+      "kept": [
+        "1",
+        "- 겨",
+        "고 기브 ~ 벼",
+        "1 세",
+        "- 흘"
+      ],
+      "ms": 116,
+      "error": "",
+      "file": "assets/edu/confined.webp"
+    },
+    {
+      "w": 720,
+      "h": 405,
+      "candidates": 3,
+      "blur": [],
+      "kept": [
+        "탈시다",
+        "~",
+        "<"
+      ],
+      "ms": 69,
+      "error": "",
+      "file": "assets/edu/gasmeter.webp"
+    },
+    {
+      "w": 720,
+      "h": 405,
+      "candidates": 21,
+      "blur": [],
+      "kept": [
+        "ㆍ ~ ㅣ",
+        "8 .< ㄱ 0",
+        "[건",
+        "( 개",
+        "~ 을",
+        "ㄴㄴ 나",
+        "* 반",
+        "＊ ㅋ 호",
+        "|",
+        "녀",
+        "ㆍ",
+        "ㅋㄷ",
+        "0",
+        "| 을",
+        "…",
+        "고.",
+        "| |"
+      ],
+      "ms": 354,
+      "error": "",
+      "file": "assets/edu/respirator.webp"
+    },
+    {
+      "w": 720,
+      "h": 405,
+      "candidates": 0,
+      "blur": [],
+      "kept": [],
+      "ms": 23,
+      "error": "",
+      "file": "assets/edu/formwork.webp"
+    },
+    {
+      "w": 1280,
+      "h": 720,
+      "candidates": 0,
+      "blur": [],
+      "kept": [],
+      "ms": 30,
+      "error": "",
+      "file": "assets/edu/onboarding/hire-08-1.webp"
+    },
+    {
+      "w": 1280,
+      "h": 720,
+      "candidates": 1,
+      "blur": [],
+      "kept": [
+        "11"
+      ],
+      "ms": 37,
+      "error": "",
+      "file": "assets/edu/onboarding/hire-03-2.webp"
+    }
+  ],
+  "console_errors": []
+}

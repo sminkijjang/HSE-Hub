@@ -30,6 +30,8 @@
     maxUpgradeFiles: 3,
     maxUpgradeTextChars: 40000,
     maxPhotoMB: 20,             /* 원본 파일 상한(브라우저에서 축소) */
+    maxVideoMB: 200,            /* 동영상 원본 상한(브라우저 안에서만 읽는다) */
+    videoFrames: 0,             /* 0 = 영상 길이에 따라 2~6장 자동 */
     maxSidePx: 1280,            /* 전송 전 긴 변 축소 */
     jpegQuality: 0.78,
     /* --- Phase 2: 저장소 (로그인 = Supabase / 게스트 = localStorage) --- */
@@ -195,6 +197,25 @@
     return { applied: redactOn(), text: t, byCategory: hits, images: images || 0, audio: 'excluded', local: true };
   }
   function refreshRedact() { var r = redact(); if (r && r.refresh) { try { r.refresh(); } catch (e) { /* ignore */ } } }
+  /* AI 응답의 표식([사업장]·[담당부서]·[작업책임자])을 사용자가 입력한 값으로 되돌린다.
+     화면·PDF·Excel·저장 문서는 언제나 원래 이름으로 보여야 한다. */
+  function restoreResult(value, map) {
+    var r = redact();
+    if (!r || !r.restoreDeep || !map) return value;
+    try { return r.restoreDeep(value, map); } catch (e) { console.error(e); return value; }
+  }
+  /* 사진 목록이 모두 한 편의 영상에서 나왔으면 서버에 그 사실을 알린다(시간 순서 해석) */
+  function videoPayload(list) {
+    var arr = list || [];
+    if (!arr.length) return {};
+    var fromVideo = arr.filter(function (p) { return p && p.fromVideo; });
+    if (!fromVideo.length) return {};
+    if (fromVideo.length !== arr.length) return {};
+    return {
+      sourceType: 'video',
+      frameTimestamps: arr.map(function (p) { return p && p.ts ? p.ts : ''; })
+    };
+  }
 
   /* ---------------------------------------------- 위험요소·안전대책 (복수 지원)
      한 행(작업 내용)은 위험 요소·안전 대책을 여러 쌍 담을 수 있다.
@@ -377,8 +398,13 @@
         break;
       }
       var f = files[i];
+      /* 동영상 — 브라우저 안에서 장면을 뽑아 사진처럼 넣는다(원본은 전송하지 않는다) */
+      if (window.JSAVideo && JSAVideo.isVideo(f)) {
+        await addVideoFrames(f, opts, list, max);
+        continue;
+      }
       if (!/^image\//i.test(f.type) && !isHeic(f)) {
-        toast('이미지 파일만 올릴 수 있습니다: ' + f.name, 'err');
+        toast('사진 또는 동영상 파일만 올릴 수 있습니다: ' + f.name, 'err');
         continue;
       }
       if (f.size > CFG.maxPhotoMB * 1024 * 1024) {
@@ -389,25 +415,18 @@
         var bmp = await fileToBitmap(f);
         var out = resizeAndEncode(bmp);
         if (bmp.close) { try { bmp.close(); } catch (e) { /* ignore */ } }
-        /* 사람 얼굴(정면·측면) 자동 가리기 — 브라우저 안에서 픽셀을 덮는다(AI 호출 없음) */
-        var regions = [];
-        var rr = redact();
-        if (rr && rr.isPersonOn && rr.isPersonOn()) {
-          try {
-            var mr = await rr.maskDataUrl(out.dataUrl, { w: out.w, h: out.h });
-            if (mr && mr.masked) { out = mr; regions = mr.regions || []; }
-          } catch (e) { console.error(e); }
-        }
+        var masked = await maskPhotoForSend(out, f.name);
         list.push({
           id: 'p' + Date.now() + '_' + i,
           name: f.name || ('photo-' + (list.length + 1) + '.jpg'),
-          dataUrl: out.dataUrl,
-          b64: out.b64,
+          dataUrl: masked.dataUrl,
+          b64: masked.b64,
           mimeType: 'image/jpeg',
-          sizeKB: Math.round(out.b64.length * 0.75 / 1024),
-          w: out.w, h: out.h,
-          regions: regions,
-          masked: regions.length > 0
+          sizeKB: Math.round(masked.b64.length * 0.75 / 1024),
+          w: masked.w, h: masked.h,
+          regions: masked.regions || [],
+          masked: !!(masked.regions && masked.regions.length),
+          keptCount: masked.keptCount || 0
         });
       } catch (err) {
         console.error(err);
@@ -417,16 +436,96 @@
     done();
   }
 
+  /* 사진 한 장 → (얼굴 · 개인정보 글자 자동 가림) → 전송용 JPEG.
+     가림은 브라우저 안에서 픽셀을 덮고 다시 인코딩한다 — 원본 바이트는 요청에 실리지 않는다. */
+  async function maskPhotoForSend(enc, name) {
+    var rr = redact();
+    if (!rr || !rr.maskDataUrl) return enc;
+    if (!(rr.isPersonOn && rr.isPersonOn()) && !(rr.isTextOn && rr.isTextOn())) return enc;
+    try {
+      var mr = await rr.maskDataUrl(enc.dataUrl, { w: enc.w, h: enc.h });
+      if (mr && mr.masked) {
+        return {
+          dataUrl: mr.dataUrl, b64: mr.b64, w: mr.w, h: mr.h,
+          regions: mr.regions || [], keptCount: mr.keptCount || 0,
+          faces: mr.faces || 0, text: mr.text || 0
+        };
+      }
+      if (mr && mr.keptCount) return Object.assign({}, enc, { regions: [], keptCount: mr.keptCount });
+    } catch (e) { console.error(e); }
+    return enc;
+  }
+
+  /* 동영상 파일 → 장면 스냅샷 → (자동 가림) → 사진 목록.
+     · 뽑는 장면 수는 영상 길이에 따라 2~6장(CFG.videoFrames 로 고정 가능)
+     · 남은 자리보다 많이 뽑히면 자리만큼만 넣고 몇 장을 건너뛰었는지 알려 준다 */
+  async function addVideoFrames(file, opts, list, max) {
+    if (!window.JSAVideo) { toast('동영상 기능을 불러오지 못했습니다.', 'err'); return false; }
+    if (file.size > CFG.maxVideoMB * 1024 * 1024) {
+      toast(file.name + ' — 동영상은 ' + CFG.maxVideoMB + 'MB 이하만 올릴 수 있습니다.', 'err');
+      return false;
+    }
+    var slots = Math.max(0, max - list.length);
+    if (slots < 1) return false;
+    setStatus('<b>🎬 영상에서 장면을 뽑고 있습니다.</b> ' + esc(file.name) +
+      ' — 브라우저 안에서만 읽고, 원본 영상은 전송하지 않습니다. 잠시만 기다려 주세요.');
+    var snap = null;
+    try {
+      snap = await JSAVideo.snapshot(file, { count: CFG.videoFrames || 0 });
+    } catch (e) { snap = { frames: [], error: (e && e.message) || 'snapshot_failed' }; }
+    if (!snap || !snap.frames || !snap.frames.length) {
+      setStatus('<b>영상에서 장면을 뽑지 못했습니다.</b> ' + esc(file.name) +
+        (snap && snap.error ? ' <span class="opacity-70">(' + esc(snap.error) + ')</span>' : '') +
+        '<br>휴대폰에서 찍은 MP4·MOV 파일을 그대로 올리거나, 사진으로 캡처해 올려 주세요.', 'err');
+      toast('영상 ' + file.name + ' — 장면을 뽑지 못했습니다.', 'err');
+      return false;
+    }
+    var take = snap.frames.slice(0, slots);
+    var dropped = snap.frames.length - take.length;
+    setStatus('<b>🎬 ' + take.length + '장을 뽑았습니다.</b> 얼굴·개인정보 글자 가림을 적용합니다…');
+    for (var k = 0; k < take.length; k++) {
+      var fr = take[k];
+      var name = '현장영상 ' + fr.ts;
+      var masked = await maskPhotoForSend({ dataUrl: fr.dataUrl, b64: fr.b64, w: fr.w, h: fr.h }, name);
+      list.push({
+        id: 'v' + Date.now() + '_' + k,
+        name: name,
+        dataUrl: masked.dataUrl,
+        b64: masked.b64,
+        mimeType: 'image/jpeg',
+        sizeKB: Math.round(masked.b64.length * 0.75 / 1024),
+        w: masked.w, h: masked.h,
+        regions: masked.regions || [],
+        masked: !!(masked.regions && masked.regions.length),
+        keptCount: masked.keptCount || 0,
+        fromVideo: true, ts: fr.ts, videoName: file.name
+      });
+    }
+    var secs = Math.round((snap.duration || 0) * 10) / 10;
+    var msg = '<b>🎬 영상 ' + esc(file.name) + '</b> (' + secs + '초) 에서 장면 <b>' + take.length + '장</b>을 사진 목록에 넣었습니다.' +
+      (dropped > 0 ? ' <span class="text-amber-700">자리(' + slots + '장)가 모자라 ' + dropped + '장은 넣지 못했습니다.</span>' : '') +
+      (snap.skipped && snap.skipped.length ? ' <span class="opacity-70">(빈 화면 등 ' + snap.skipped.length + '장은 건너뜀)</span>' : '') +
+      '<br>각 장면은 사진과 똑같이 얼굴·개인정보 글자 가림을 거쳤고, 썸네일 「가리기」에서 더 다듬을 수 있습니다.';
+    setStatus(msg, 'ok');
+    toast('영상에서 장면 ' + take.length + '장을 넣었습니다.', 'ok');
+    return true;
+  }
+
   function renderPhotos() {
     var box = $('photoList');
     if (!box) return;
     if (!state.photos.length) { box.innerHTML = ''; return; }
     box.innerHTML = state.photos.map(function (p, i) {
       var nReg = (p.regions || []).length;
+      /* 가림 배지 — 얼굴과 개인정보 글자를 나눠 보여 준다(무엇이 가려졌는지 한눈에) */
+      var ck = (window.JSARedact && JSARedact.countKinds) ? JSARedact.countKinds(p.regions) : { faces: nReg, text: 0 };
+      var badge = [];
+      if (ck.faces) badge.push('얼굴 ' + ck.faces);
+      if (ck.text) badge.push('글자 ' + ck.text);
       return '' +
         '<div class="relative rounded-xl overflow-hidden border border-slate-200 bg-slate-50">' +
           '<img src="' + p.dataUrl + '" alt="' + esc(p.name) + '" class="w-full h-24 sm:h-28 object-cover">' +
-          (nReg ? '<span data-mask-badge="' + i + '" class="absolute top-1 left-1 rounded-md bg-emerald-600/90 text-white text-[9.5px] font-bold px-1.5 py-0.5 leading-none">🙂 가림 ' + nReg + '</span>' : '') +
+          (badge.length ? '<span data-mask-badge="' + i + '" class="absolute top-1 left-1 rounded-md bg-emerald-600 text-white text-[9.5px] font-bold px-1.5 py-0.5 leading-none shadow">' + badge.join(' · ') + '</span>' : '') +
           '<div class="px-2 py-1.5">' +
             '<p class="text-[10.5px] font-semibold text-slate-700 truncate" title="' + esc(p.name) + '">' + esc(p.name) + '</p>' +
             '<p class="text-[10px] text-slate-400 mono">' + p.w + '×' + p.h + ' · ' + p.sizeKB + 'KB</p>' +
@@ -618,7 +717,7 @@
           meta: metaSent.meta,
           photos: photosSent,
           redaction: redactionNote([metaSent], maskedImgs)
-        }, keyPayload()))
+        }, videoPayload(state.photos), keyPayload()))
       });
       var data = null;
       try { data = await res.json(); } catch (e) { data = null; }
@@ -626,7 +725,7 @@
 
       if (data.ok && data.result) {
         var got = (data.detailLevel === 'detailed' || data.detailLevel === 'simple') ? data.detailLevel : level;
-        applyResult(data.result, data, got);
+        applyResult(restoreResult(data.result, metaSent.map), data, got);
         var rows = (data.result.phases || []).reduce(function (n, p) { return n + ((p.rows || []).length); }, 0);
         var doneHtml = '<b>' + (data.usedUserKey ? '🔑 ' + esc(keyLabel(data.provider)) + '로 ' : '') +
           MODES[got].icon + ' ' + MODES[got].name + ' 분석 완료</b> · Flow ' + (data.result.flow || []).length + '단계 · 분석표 ' + rows + '행 · 모델 <span class="mono">' + esc(data.model || '') + '</span> · ' +
@@ -3042,7 +3141,7 @@
       try { data = await res.json(); } catch (e) { data = null; }
       if (!data) throw new Error('서버 응답을 해석하지 못했습니다. (HTTP ' + res.status + ')');
       if (!data.ok) throw new Error(data.message || ('HTTP ' + res.status));
-      var tasks = (data.tasks || []).slice(0, BATCH_MAX_ITEMS);
+      var tasks = restoreResult(data.tasks || [], splitMeta.map).slice(0, BATCH_MAX_ITEMS);
       if (!tasks.length) throw new Error(data.message || '문서에서 작업 목록을 찾지 못했습니다.');
 
       state.batch.origin = 'file';
@@ -3223,13 +3322,16 @@
         meta: metaSent.meta,
         photos: photosSent,
         redaction: redactionNote([metaSent], maskedImgs)
-      }, keyPayload()))
+      }, videoPayload(photos), keyPayload()))
     }).then(function (res) {
       return res.json().catch(function () { return null; }).then(function (data) {
-        return { status: res.status, data: data, retryAfter: Number(res.headers && res.headers.get ? res.headers.get('Retry-After') : 0) || 0 };
+        return {
+          status: res.status, data: data, map: metaSent.map || null,
+          retryAfter: Number(res.headers && res.headers.get ? res.headers.get('Retry-After') : 0) || 0
+        };
       });
     }).catch(function (e) {
-      return { status: 0, data: null, error: e };
+      return { status: 0, data: null, error: e, map: metaSent.map || null };
     });
   }
 
@@ -3335,7 +3437,7 @@
       }
 
       if (r.data && r.data.ok && r.data.result) {
-        var result = r.data.result;
+        var result = restoreResult(r.data.result, r.map);
         if (!trim(meta.taskSummary || '') && result.summary) meta.taskSummary = result.summary;
         if (!trim(meta.ppe || '') && result.ppe && result.ppe.length) meta.ppe = result.ppe.join(', ');
         if (!trim(meta.tools || '') && result.tools && result.tools.length) meta.tools = result.tools.join(', ');
@@ -4692,7 +4794,7 @@
       if (!data) throw new Error('서버 응답을 해석하지 못했습니다. (HTTP ' + res.status + ')');
 
       if (data.ok && data.result) {
-        applyUpgrade(data.result, data);
+        applyUpgrade(restoreResult(data.result, upMeta.map), data);
         var items = (data.result.upgraded.items || []).reduce(function (n, p) { return n + ((p.rows || []).length); }, 0);
         var got = data.detailLevel === 'detailed' ? MODES.detailed : MODES.simple;
         var doneHtml = '<b>' + (data.usedUserKey ? '🔑 ' + esc(keyLabel(data.provider)) + '로 ' : '') + got.icon + ' ' + got.name + ' 진단·개선 완료</b>' +

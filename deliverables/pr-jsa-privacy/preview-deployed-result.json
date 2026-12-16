@@ -1,0 +1,367 @@
+{
+  "checks": [
+    {
+      "name": "가림 전: 전화번호를 개인정보로 잡는다",
+      "ok": true,
+      "detail": [
+        {
+          "kind": "company",
+          "text": "테스트 화학안전 제일"
+        },
+        {
+          "kind": "name",
+          "text": "| 홍길동 대리 ㅣ"
+        },
+        {
+          "kind": "company",
+          "text": "| 테스트 화학울산 공장 ㅣ | 테스트 화학울산 공장 ㅣ | 테스트 화학울산 공장 ㅣ"
+        },
+        {
+          "kind": "phone",
+          "text": "| 010-1234-5678 |"
+        },
+        {
+          "kind": "plate",
+          "text": "12 가 3456"
+        }
+      ]
+    },
+    {
+      "name": "가림 전: 번호판을 개인정보로 잡는다",
+      "ok": true,
+      "detail": [
+        {
+          "kind": "company",
+          "text": "테스트 화학안전 제일"
+        },
+        {
+          "kind": "name",
+          "text": "| 홍길동 대리 ㅣ"
+        },
+        {
+          "kind": "company",
+          "text": "| 테스트 화학울산 공장 ㅣ | 테스트 화학울산 공장 ㅣ | 테스트 화학울산 공장 ㅣ"
+        },
+        {
+          "kind": "phone",
+          "text": "| 010-1234-5678 |"
+        },
+        {
+          "kind": "plate",
+          "text": "12 가 3456"
+        }
+      ]
+    },
+    {
+      "name": "가림 전: 회사명(사업장)을 개인정보로 잡는다",
+      "ok": true,
+      "detail": [
+        {
+          "kind": "company",
+          "text": "테스트 화학안전 제일"
+        },
+        {
+          "kind": "name",
+          "text": "| 홍길동 대리 ㅣ"
+        },
+        {
+          "kind": "company",
+          "text": "| 테스트 화학울산 공장 ㅣ | 테스트 화학울산 공장 ㅣ | 테스트 화학울산 공장 ㅣ"
+        },
+        {
+          "kind": "phone",
+          "text": "| 010-1234-5678 |"
+        },
+        {
+          "kind": "plate",
+          "text": "12 가 3456"
+        }
+      ]
+    },
+    {
+      "name": "가림 전: 사람 이름을 개인정보로 잡는다",
+      "ok": true,
+      "detail": [
+        {
+          "kind": "company",
+          "text": "테스트 화학안전 제일"
+        },
+        {
+          "kind": "name",
+          "text": "| 홍길동 대리 ㅣ"
+        },
+        {
+          "kind": "company",
+          "text": "| 테스트 화학울산 공장 ㅣ | 테스트 화학울산 공장 ㅣ | 테스트 화학울산 공장 ㅣ"
+        },
+        {
+          "kind": "phone",
+          "text": "| 010-1234-5678 |"
+        },
+        {
+          "kind": "plate",
+          "text": "12 가 3456"
+        }
+      ]
+    },
+    {
+      "name": "가림 전: 화기엄금을 안전표지로 남긴다",
+      "ok": true,
+      "detail": "화기 엄금 위험 ㆍ 출입 금지 작업 구역 | 5-101 0005 | 15105 | 0.8 408"
+    },
+    {
+      "name": "가림 전: 위험·출입금지를 남긴다",
+      "ok": true,
+      "detail": "화기 엄금 위험 ㆍ 출입 금지 작업 구역 | 5-101 0005 | 15105 | 0.8 408"
+    },
+    {
+      "name": "사진 업로드 시 자동 가림이 적용된다",
+      "ok": true,
+      "detail": {
+        "name": "jsa-privacy-scene.jpg",
+        "regions": [
+          "company",
+          "name",
+          "company",
+          "phone",
+          "plate"
+        ],
+        "keptCount": 6,
+        "dataUrl": "data:image/jpeg;base64,/9j/4AAQS"
+      }
+    },
+    {
+      "name": "자동 가림에 개인정보 글자가 포함된다",
+      "ok": true,
+      "detail": {
+        "name": "jsa-privacy-scene.jpg",
+        "regions": [
+          "company",
+          "name",
+          "company",
+          "phone",
+          "plate"
+        ],
+        "keptCount": 6,
+        "dataUrl": "data:image/jpeg;base64,/9j/4AAQS"
+      }
+    },
+    {
+      "name": "가림 후: 전화번호가 더 이상 읽히지 않는다",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "가림 후: 번호판이 더 이상 읽히지 않는다",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "가림 후: 회사명(사업장)이 더 이상 읽히지 않는다",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "가림 후: 화기엄금은 그대로 읽힌다",
+      "ok": true,
+      "detail": "화기엄금ㅣ|ㅜㅠ위험ㆍ출입금…×ㄱ고득게.0ㅣ작업구역|5-10150040|41505.0:||0.84108|"
+    },
+    {
+      "name": "가림 후: 위험/출입금지는 그대로 읽힌다",
+      "ok": true,
+      "detail": "화기엄금ㅣ|ㅜㅠ위험ㆍ출입금…×ㄱ고득게.0ㅣ작업구역|5-10150040|41505.0:||0.84108|"
+    },
+    {
+      "name": "편집기가 자동 가림 내역을 보여 준다",
+      "ok": true,
+      "detail": "자동으로 가린 곳 5곳 — 개인정보 글자 5곳(회사·사업장명 2 · 이름 1 · 전화번호 1 · 번호판 1) · 안전·설비 글자 12곳은 남겨 둠 · 손으로 더 가리거나 지우개로 되돌릴 수 있습니다"
+    },
+    {
+      "name": "편집기 저장 후에도 사진이 유지된다",
+      "ok": true,
+      "detail": 5
+    },
+    {
+      "name": "AI 요청 본문에 사업장·부서·책임자·연락처가 없다",
+      "ok": true,
+      "detail": "leaked="
+    },
+    {
+      "name": "AI 요청에 [사업장] 표식이 들어간다",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AI 요청에 [작업책임자] 표식이 들어간다",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AI 응답의 [사업장]이 원래 사업장명으로 복원된다",
+      "ok": true,
+      "detail": {
+        "hasSite": true,
+        "hasOwner": true,
+        "hasPlaceholder": false,
+        "flow0": "작업 전 점검",
+        "task0": "테스트화학 울산공장 작업허가서 확인"
+      }
+    },
+    {
+      "name": "AI 응답의 [작업책임자]가 원래 이름으로 복원된다",
+      "ok": true,
+      "detail": {
+        "hasSite": true,
+        "hasOwner": true,
+        "hasPlaceholder": false,
+        "flow0": "작업 전 점검",
+        "task0": "테스트화학 울산공장 작업허가서 확인"
+      }
+    },
+    {
+      "name": "문서에 표식([사업장])이 남지 않는다",
+      "ok": true,
+      "detail": {
+        "hasSite": true,
+        "hasOwner": true,
+        "hasPlaceholder": false,
+        "flow0": "작업 전 점검",
+        "task0": "테스트화학 울산공장 작업허가서 확인"
+      }
+    },
+    {
+      "name": "동영상에서 장면이 1장 이상 뽑힌다",
+      "ok": true,
+      "detail": [
+        {
+          "name": "현장영상 00분01초",
+          "fromVideo": true,
+          "ts": "00분01초",
+          "regions": 4,
+          "kinds": [
+            "company",
+            "name",
+            "company",
+            "phone"
+          ],
+          "kept": 7
+        },
+        {
+          "name": "현장영상 00분03초",
+          "fromVideo": true,
+          "ts": "00분03초",
+          "regions": 4,
+          "kinds": [
+            "company",
+            "name",
+            "company",
+            "phone"
+          ],
+          "kept": 7
+        }
+      ]
+    },
+    {
+      "name": "뽑은 장면이 「현장영상 hh분ss초」 이름으로 들어간다",
+      "ok": true,
+      "detail": [
+        {
+          "name": "현장영상 00분01초",
+          "fromVideo": true,
+          "ts": "00분01초",
+          "regions": 4,
+          "kinds": [
+            "company",
+            "name",
+            "company",
+            "phone"
+          ],
+          "kept": 7
+        },
+        {
+          "name": "현장영상 00분03초",
+          "fromVideo": true,
+          "ts": "00분03초",
+          "regions": 4,
+          "kinds": [
+            "company",
+            "name",
+            "company",
+            "phone"
+          ],
+          "kept": 7
+        }
+      ]
+    },
+    {
+      "name": "뽑은 장면에 자동 가림이 적용된다",
+      "ok": true,
+      "detail": [
+        {
+          "name": "현장영상 00분01초",
+          "fromVideo": true,
+          "ts": "00분01초",
+          "regions": 4,
+          "kinds": [
+            "company",
+            "name",
+            "company",
+            "phone"
+          ],
+          "kept": 7
+        },
+        {
+          "name": "현장영상 00분03초",
+          "fromVideo": true,
+          "ts": "00분03초",
+          "regions": 4,
+          "kinds": [
+            "company",
+            "name",
+            "company",
+            "phone"
+          ],
+          "kept": 7
+        }
+      ]
+    },
+    {
+      "name": "동영상만 올리면 요청에 sourceType=video·프레임 시각이 실린다",
+      "ok": true,
+      "detail": [
+        "00분01초",
+        "00분03초"
+      ]
+    },
+    {
+      "name": "사진 속 사람 얼굴 가림이 그대로 동작한다(회귀)",
+      "ok": true,
+      "detail": [
+        "face"
+      ]
+    },
+    {
+      "name": "콘솔 오류 0건",
+      "ok": true,
+      "detail": []
+    }
+  ],
+  "console_errors": [],
+  "payload": {
+    "bytes": 91878,
+    "video": {
+      "sourceType": "video",
+      "frames": [
+        "00분01초",
+        "00분03초"
+      ]
+    }
+  },
+  "errors": [],
+  "summary": {
+    "total": 27,
+    "passed": 27,
+    "failed": []
+  },
+  "note": "배포본 실측 — Cloudflare Pages 프리뷰(3a0ab639.hse-hub-3zv.pages.dev, 같은 커밋 670cac5 빌드). 이 호스트는 「오픈 준비 중」 가림 화면이 걸려 있어 DOM 으로 조작했고, OCR 자산(.wasm/.gz)은 그 호스트에서 그대로 내려받아 판독·가림이 동작함을 확인했다. Vercel 프리뷰(hse-hub-git-feat-jsa-pii-deidentify-text-blur-hse-hub1.vercel.app)는 배포 보호(로그인) 때문에 자동 접근이 안 되어, 실기기 확인은 민기님 계정으로 그 주소에서 하면 된다."
+}
