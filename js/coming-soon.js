@@ -12,6 +12,9 @@
            자체 완결(외부 CSS·이미지 없음) 안내 화면 #csLock 하나만 그린다.
          · 포털 모듈이 body·title 을 건드려도 가림 상태를 되돌린다(0.06·0.4·1.5·3초 + title 감시).
          · 제목·robots 메타를 「오픈 준비 중」으로 바꾼다.
+         · 화면은 「오픈 준비 중입니다 / 보다 나은 서비스로 찾아뵙기 위해 준비하고 있습니다.」
+           두 줄과 안내 카드 하나뿐 — 서비스 이름·로고 문구·기능 소개·티저 카드를 두지 않는다
+           (2026-12-16 민기님 「그냥 준비중」 지시). 브랜드명은 본문에도 <title> 에도 나오지 않는다.
        실측(tests/site_lock_check.py): 화면에 보이는 포털 요소 0개, 클릭·터치가 닿는 곳도
        전부 가림 화면, 쓰기(POST/PUT/PATCH/DELETE) 0건, 콘솔 오류 0건, 가로 넘침 0px.
 
@@ -65,6 +68,12 @@
      아래 「1) edu.html · risk.html — 준비 중 안내 화면」 블록부터 다시 살리면 된다.
      ============================================================ */
   var SITE_LOCK = true;
+
+  /* ============================================================
+     LOCK_TITLE — 가림 화면의 제목
+       브랜드명을 넣지 않는다. 포털 모듈이 <title> 을 다시 써도 guard 가 이 값으로 되돌린다.
+     ============================================================ */
+  var LOCK_TITLE = '오픈 준비 중';
 
   var host = String((window.location && window.location.hostname) || '')
     .toLowerCase().replace(/\.$/, '');
@@ -213,124 +222,46 @@
        1. html.csl-on + body 의 다른 자식 전부 display:none (첫 페인트 전부터)
        2. 안내 화면(#csLock)을 자체 완결(CSS·SVG 인라인, 외부 의존 없음)으로 그린다
        3. 포털 모듈이 나중에 body·title 을 건드리면 되돌린다(guard)
-     · 문구는 실명·회사명·직함 없이, 현장 실무자가 「곧 무엇이 열릴지」 궁금해지는 티저로 짧게.
+     · 문구는 서비스 이름·기능 소개 없이 「오픈 준비 중입니다 / 보다 나은 서비스로 찾아뵙기 위해
+       준비하고 있습니다.」 두 줄만 둔다(2026-12-16 민기님 「그냥 준비중」 지시).
      ============================================================ */
   function renderSiteLock() {
     var LOCK_CSS = [
-      'html.csl-on{background:#EEF2F8}',
+      'html.csl-on{background:#0C1F3E}',
       'html.csl-on body{margin:0!important;overflow:hidden!important}',
       /* 포털은 첫 페인트 전부터 감춘다 — 안내 화면(#csLock)만 보이게 */
       'html.csl-on body>*:not(#csLock){display:none!important}',
+      /* 딥네이비 → 딥틸 바탕에 안내 카드 하나만 가운데에 */
       '.csl{position:fixed;inset:0;z-index:2147483000;overflow-y:auto;overflow-x:hidden;',
-      '  -webkit-overflow-scrolling:touch;color:#142033;display:flex;flex-direction:column;',
-      '  background:radial-gradient(980px 540px at 50% -12%,#E6EDF7 0%,#EDF2F8 46%,#F6F8FB 100%);',
+      '  -webkit-overflow-scrolling:touch;display:flex;align-items:center;justify-content:center;',
+      '  padding:clamp(18px,4.5vw,44px);',
+      '  background:',
+      '    radial-gradient(760px 420px at 50% -12%,rgba(47,191,159,.24),transparent 62%),',
+      '    radial-gradient(640px 400px at 106% 112%,rgba(29,95,196,.30),transparent 60%),',
+      '    linear-gradient(152deg,#0B1B33,#12305C 56%,#0A3D34);',
       '  font-family:"Pretendard","Pretendard Variable","Noto Sans KR",-apple-system,BlinkMacSystemFont,',
       '  "Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;',
       '  -webkit-font-smoothing:antialiased;word-break:keep-all;letter-spacing:-.01em}',
       '.csl *{box-sizing:border-box}',
-      /* 화면이 넉넉하면 가운데에 앉히고, 모자라면 위에서부터 스크롤된다(자동 여백) */
-      '.csl-in{width:100%;max-width:1000px;margin:auto;',
-      '  padding:clamp(18px,3.6vw,40px) clamp(16px,3.4vw,26px) 34px;',
-      '  display:flex;flex-direction:column;gap:clamp(16px,2.4vw,24px)}',
-      /* 브랜드 */
-      '.csl-brand{display:inline-flex;align-items:center;gap:10px;min-width:0}',
-      '.csl-mark{display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;flex:none;',
-      '  border-radius:12px;background:linear-gradient(142deg,#0B7A68,#0D5B5E);color:#8BF2DC;',
-      '  box-shadow:0 8px 18px -9px rgba(11,122,104,.75)}',
-      '.csl-mark svg{width:21px;height:21px}',
-      '.csl-brand b{display:block;font-size:16px;font-weight:900;line-height:1.25;letter-spacing:-.022em;color:#0F172A}',
-      '.csl-brand small{display:block;margin-top:2px;font-size:11.5px;font-weight:700;color:#6B7C94;letter-spacing:.01em}',
-      /* 히어로 — 포털 첫 화면(.mx-hero)과 같은 네이비→딥틸 배너 */
-      '.csl-hero{position:relative;overflow:hidden;border-radius:26px;padding:clamp(24px,4.2vw,44px);',
-      '  color:#EAF0FA;background:',
-      '    radial-gradient(620px 320px at 88% -12%,rgba(47,191,159,.38),transparent 62%),',
-      '    radial-gradient(520px 300px at -8% 115%,rgba(29,95,196,.35),transparent 60%),',
-      '    linear-gradient(135deg,#0C1F3E,#12305C 58%,#0A3D34);',
-      '  box-shadow:0 18px 44px -24px rgba(13,33,66,.6)}',
-      '.csl-chip{display:inline-flex;align-items:center;gap:7px;margin:0 0 16px;padding:5px 12px;',
-      '  border-radius:999px;background:rgba(240,168,69,.16);border:1px solid rgba(240,168,69,.42);',
-      '  color:#FFC978;font-size:12px;font-weight:800;letter-spacing:.01em;white-space:nowrap}',
-      '.csl-chip .dot{width:6px;height:6px;border-radius:50%;background:currentColor;flex:none}',
-      '.csl-hero h1{margin:0 0 14px;font-size:clamp(25px,4.4vw,42px);line-height:1.22;',
-      '  letter-spacing:-.035em;font-weight:900;color:#fff}',
-      '.csl-hero h1 .hl{color:#5EE0C3}',
-      '.csl-hero h1 .br{display:block}',
-      /* 브랜드 워터마크 — 오른쪽 빈 자리를 조용히 채운다(글자 없이) */
-      '.csl-wm{position:absolute;right:-56px;top:50%;transform:translateY(-50%);width:330px;height:330px;',
-      '  color:#5EE0C3;opacity:.075;pointer-events:none;display:none}',
-      '.csl-wm svg{width:100%;height:100%}',
-      '@media (min-width:820px){.csl-wm{display:block}}',
-      '.csl-hero>*:not(.csl-wm){position:relative;z-index:1}',
-      '.csl-lead{margin:0;max-width:36em;font-size:clamp(14px,1.55vw,16px);line-height:1.7;color:#C7D6EC}',
-      '.csl-lead2{margin:13px 0 0;padding-top:13px;max-width:38em;border-top:1px solid rgba(255,255,255,.13);',
-      '  font-size:clamp(12.5px,1.35vw,13.5px);line-height:1.72;color:rgba(199,214,236,.8)}',
-      /* 티저 카드 — 3장(01 브리핑 · 02 AI JSA · 03 커뮤니티·교육)
-         모바일 1열 → 700px 부터 3열. 3장이라 어떤 폭에서도 빈 칸·외톨이 카드가 생기지 않는다 */
-      '.csl-cards{display:grid;gap:12px;grid-template-columns:1fr;align-items:stretch}',
-      '@media (min-width:700px){.csl-cards{grid-template-columns:repeat(3,minmax(0,1fr))}}',
-      '.csl-card{position:relative;background:#fff;border:1px solid #DDE6F0;border-radius:16px;',
-      '  padding:18px 18px 20px;box-shadow:0 1px 3px rgba(13,33,66,.06),0 6px 18px rgba(13,33,66,.05)}',
-      '.csl-ic{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;',
-      '  margin-bottom:12px;border-radius:11px;background:#E0F2EE;color:#0B7A68}',
-      '.csl-ic svg{width:20px;height:20px}',
-      '.csl-no{position:absolute;top:18px;right:18px;font-size:11px;font-weight:900;',
-      '  letter-spacing:.08em;color:#B7C4D4;font-variant-numeric:tabular-nums}',
-      '.csl-card h2{margin:0 0 6px;font-size:15px;font-weight:900;line-height:1.35;',
-      '  letter-spacing:-.022em;color:#142033}',
-      '.csl-card p{margin:0;font-size:13px;line-height:1.65;color:#5B6B82}',
-      /* 바닥 */
-      '.csl-foot{display:flex;align-items:center;justify-content:center;gap:8px;padding-top:4px;',
-      '  font-size:11.5px;font-weight:700;letter-spacing:.02em;color:#8496AE}'
+      /* 안내 카드 — 화면 가운데, 어떤 폭에서도 넘치지 않는다 */
+      '.csl-card{width:100%;max-width:420px;margin:auto;text-align:center;background:#fff;',
+      '  border-radius:20px;padding:clamp(26px,6vw,40px) clamp(20px,5vw,34px);',
+      '  box-shadow:0 28px 64px -34px rgba(3,10,22,.8),0 2px 6px rgba(3,10,22,.16)}',
+      '.csl-dot{display:inline-block;width:9px;height:9px;margin:0 0 18px;border-radius:50%;',
+      '  background:#0B7A68;box-shadow:0 0 0 5px rgba(11,122,104,.14)}',
+      '.csl-card h1{margin:0;font-size:clamp(20px,4.6vw,26px);line-height:1.4;',
+      '  letter-spacing:-.03em;font-weight:900;color:#0F172A}',
+      '.csl-card p{margin:10px 0 0;font-size:clamp(13px,2.9vw,14.5px);line-height:1.72;',
+      '  letter-spacing:-.005em;color:#5B6B82}'
     ].join('\n');
 
-    var SVG_WM = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width=".6" '
-      + 'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v5c0 4.6-3 8.4-7 10-4-1.6-7-5.4-7-10V6l7-3z"/>'
-      + '<path d="M9.2 12l2 2 3.8-4.2"/></svg>';
-
-    var SVG_SHIELD = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" '
-      + 'stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v5c0 4.6-3 8.4-7 10-4-1.6-7-5.4-7-10V6l7-3z"/>'
-      + '<path d="M9 12l2 2 4-4.5"/></svg>';
-    var SVG_BRIEF = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" '
-      + 'stroke-linejoin="round" aria-hidden="true"><path d="M4 5h13v14H6a2 2 0 01-2-2z"/><path d="M17 8h3v9a2 2 0 01-2 2h-1"/>'
-      + '<path d="M7 9h7M7 12.5h7M7 16h4"/></svg>';
-    var SVG_JSA = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" '
-      + 'stroke-linejoin="round" aria-hidden="true"><path d="M7 3h7l4 4v14H7z"/><path d="M10 11h6M10 15h4"/></svg>';
-    var SVG_TALK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" '
-      + 'stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12.5h5"/></svg>';
-
-    var TEASERS = [
-      ['01', SVG_BRIEF, '오늘의 HSE 브리핑', '출근 5분, 오늘 꼭 봐야 할 법령·사고 변화만.'],
-      ['02', SVG_JSA, 'AI JSA · 현장 분석', '작업 사진 한 장이면 위험요인과 대책까지.'],
-      ['03', SVG_TALK, '실무자 커뮤니티 · 교육', '현장의 답을 나누고, 배움은 끊기지 않게.']
-    ];
-
-    var cards = TEASERS.map(function (t) {
-      return '<article class="csl-card">'
-        + '<span class="csl-no">' + t[0] + '</span>'
-        + '<span class="csl-ic">' + t[1] + '</span>'
-        + '<h2>' + t[2] + '</h2>'
-        + '<p>' + t[3] + '</p>'
-        + '</article>';
-    }).join('');
-
+    /* 화면 본문은 이 두 줄이 전부다 — 서비스 이름·기능 소개·티저 카드를 두지 않는다 */
     var HTML =
       '<div class="csl" id="csLock" role="main" aria-labelledby="cslTitle">'
-      + '<div class="csl-in">'
-      + '<div class="csl-brand">'
-      + '<span class="csl-mark" aria-hidden="true">' + SVG_SHIELD + '</span>'
-      + '<span><b>K-HSE Insight Hub</b><small>안전보건·환경 실무 플랫폼</small></span>'
-      + '</div>'
-      + '<section class="csl-hero">'
-      + '<span class="csl-wm" aria-hidden="true">' + SVG_WM + '</span>'
-      + '<p class="csl-chip"><span class="dot" aria-hidden="true"></span>COMING SOON · 정식 오픈 준비 중</p>'
-      + '<h1 id="cslTitle">현장의 모든 안전·환경 실무,<span class="br"></span>곧 <span class="hl">한 화면</span>에서 만납니다.</h1>'
-      + '<p class="csl-lead">법령과 사고, 화학물질부터 AI 작업안전분석까지 — 현장에서 매번 따로 찾고 만들던 '
-      + '실무 기준을 한곳에 모으고 있습니다.</p>'
-      + '<p class="csl-lead2">더 안전하고 정확한 서비스로 인사드리기 위해 지금은 최종 점검과 '
-      + '약관·개인정보 보호 체계를 정비하고 있습니다.</p>'
-      + '</section>'
-      + '<section class="csl-cards" aria-label="준비 중인 기능">' + cards + '</section>'
-      + '<p class="csl-foot">K-HSE Insight Hub · 정식 오픈 준비 중</p>'
+      + '<div class="csl-card">'
+      + '<span class="csl-dot" aria-hidden="true"></span>'
+      + '<h1 id="cslTitle">오픈 준비 중입니다</h1>'
+      + '<p>보다 나은 서비스로 찾아뵙기 위해 준비하고 있습니다.</p>'
       + '</div>'
       + '</div>';
 
@@ -362,7 +293,7 @@
 
     /* 4) 제목·검색 노출 정리(공개 전 화면은 색인하지 않는다 — HTTP 헤더가 아니라 메타라 보조 수단) */
     try {
-      document.title = 'K-HSE Insight Hub · 정식 오픈 준비 중';
+      document.title = LOCK_TITLE;
       Array.prototype.forEach.call(document.querySelectorAll('meta[name="robots"]'), function (m) {
         if (m.parentNode) m.parentNode.removeChild(m);
       });
@@ -376,8 +307,8 @@
     var guard = function () {
       try {
         document.documentElement.classList.add('csl-on');
-        if (document.title !== 'K-HSE Insight Hub · 정식 오픈 준비 중') {
-          document.title = 'K-HSE Insight Hub · 정식 오픈 준비 중';
+        if (document.title !== LOCK_TITLE) {
+          document.title = LOCK_TITLE;
         }
         var lock = document.getElementById('csLock');
         if (lock && lock.parentNode !== document.body) { document.body.appendChild(lock); }
