@@ -483,8 +483,9 @@
          카드 내용을 가리지 않도록 버튼을 숨긴다(모달 자체에 ✕ 닫기가 있다).
          넓은 화면처럼 카드 왼쪽에 여백이 있으면 그 자리에 그대로 보인다. */
   var FB = { el: null, btn: null, on: false, watched: false };
-  var BAR_GAP = 10;        /* 패널 위로 띄우는 간격(px) */
+  var BAR_GAP = 10;         /* 패널 위로 띄우는 간격(px) */
   var BAR_ROOM_TOP = 104;   /* 이보다 위로 올라가야 하면 헤더를 덮는다 — 그때는 버튼을 숨긴다 */
+  var BAR_BOTTOM = 14;      /* 기본 자리(css 의 bottom 14~16px) — 패널이 이 자리를 덮는지 본다 */
 
   function anyOpenModal() {
     var list = qa('.hb-modal'), i, m, cs;
@@ -567,13 +568,22 @@
     FB.el.style.bottom = '';
     if (!show) return;
     if (panel) {
-      /* 패널 위 10px 에 놓는다. 그 자리가 헤더(약 94px)와 겹칠 만큼 위쪽이면 올릴 자리가 없는
-         것이므로 버튼을 숨긴다 — 2026-12-16 사용자 제보(IMG_9856: 390x844 에서 패널이 화면을
-         거의 다 덮어 '← 뒤로' 알약이 하단 안내 문구를 가렸다). */
-      var top = Math.round(panel.getBoundingClientRect().top);
+      /* 패널이 '뒤로' 자리(좌측 하단)까지 덮을 때만 패널 위 10px 로 올린다.
+         덮지 않으면(PC 처럼 패널이 우측에 떠 있을 때) 기본 자리에 그대로 둔다.
+         올릴 자리가 헤더(약 94px)와 겹칠 만큼이면 버튼을 숨긴다
+         — 2026-12-16 사용자 제보(IMG_9856: 390x844 에서 패널이 화면을 거의 다 덮어
+         '← 뒤로' 알약이 하단 안내 문구를 가렸다). */
+      var box = panel.getBoundingClientRect();
+      var bw = Math.round(FB.el.getBoundingClientRect().width) || 96;
       var bh = Math.round(FB.el.getBoundingClientRect().height) || 44;
-      if (top - BAR_GAP - bh < BAR_ROOM_TOP) { FB.el.hidden = true; return; }
-      FB.el.style.bottom = Math.max(0, Math.round(window.innerHeight - top + BAR_GAP)) + 'px';
+      var gapLeft = window.innerWidth <= 767 ? 12 : 16;
+      var defTop = window.innerHeight - BAR_BOTTOM - bh;
+      var coversBar = box.left < gapLeft + bw + 8 && box.bottom > defTop - 8;
+      if (coversBar) {
+        var top = Math.round(box.top);
+        if (top - BAR_GAP - bh < BAR_ROOM_TOP) { FB.el.hidden = true; return; }
+        FB.el.style.bottom = Math.max(0, Math.round(window.innerHeight - top + BAR_GAP)) + 'px';
+      }
     }
   }
 
