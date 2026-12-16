@@ -3,8 +3,11 @@
    · AI(/api/jsa-analyze · /api/jsa-upgrade)로 보내기 **전에** 브라우저 안에서만 동작한다.
      - 텍스트 : 연락처·이메일·주민/외국인등록번호·사업자/법인번호·계좌/카드·사번·
                 이름·직함 + 사용자가 지정한 회사명·공장명·팀명 → [연락처] 같은 표식으로 치환
-     - 사진·영상 프레임 : 사람 얼굴(정면·측면)을 찾아 Canvas 픽셀에 **영구 모자이크**.
-                얼굴이 있는 사진은 자동, 놓친 곳은 모자이크 브러시·사각 영역·지우개로 보정.
+     - 사업장·부서·작업책임자 칸 : AI 로 보낼 때 [사업장]·[담당부서]·[작업책임자] 로 바꾸고,
+                응답을 화면·PDF·문서로 되돌릴 때 원래 값으로 복원한다(값은 이 브라우저에만 있음).
+     - 사진·영상 프레임 : 사람 얼굴(정면·측면)과 **개인정보 글자(전화·번호판·회사명·이름)**
+                를 찾아 Canvas 픽셀에 **영구 모자이크**. 안전표지·설비 명판 글자는 남긴다.
+                놓친 곳은 모자이크 브러시·사각 영역·지우개로 보정.
    · AI 토큰 0 — 감지도 가림도 외부 API 를 부르지 않는다(외부 요청 자체가 없다).
      사람 감지는 저장소 안의 초경량 얼굴 검출 모델(YuNet, MIT © 2020 Shiqi Yu,
      assets/vendor/face/yunet-2026may.model 약 210KB)을 Web Worker 에서 순수 JS 로 돌린다.
@@ -23,7 +26,8 @@
   /* ------------------------------------------------------------------ 설정 */
   var DEFAULTS = {
     on: true,                                  /* 텍스트 자동 가림 (기본 ON) */
-    person: true,                              /* 사람 자동 가리기 (기본 ON) */
+    person: true,                              /* 사람 얼굴 자동 가리기 (기본 ON) */
+    text: true,                                /* 사진 속 글자·번호판(개인정보만) 자동 가리기 (기본 ON) */
     terms: '',                                 /* 사용자 지정 금지어(쉼표 구분) */
     off: []                                    /* 끈 규칙 id 목록 */
   };
@@ -38,6 +42,7 @@
         var j = JSON.parse(raw) || {};
         if (typeof j.on === 'boolean') s.on = j.on;
         if (typeof j.person === 'boolean') s.person = j.person;
+        if (typeof j.text === 'boolean') s.text = j.text;
         if (typeof j.terms === 'string') s.terms = j.terms;
         if (Object.prototype.toString.call(j.off) === '[object Array]') s.off = j.off;
       }
@@ -50,6 +55,7 @@
   R.settings = function () { return settings; };
   R.isOn = function () { return !!settings.on; };
   R.isPersonOn = function () { return !!settings.person; };
+  R.isTextOn = function () { return !!settings.text; };
   R.terms = function () {
     return String(settings.terms || '').split(/[,;\n]/).map(function (t) { return t.trim(); })
       .filter(function (t) { return t.length >= 2; });
@@ -58,6 +64,7 @@
   R.set = function (patch) {
     if (patch && typeof patch.on === 'boolean') settings.on = patch.on;
     if (patch && typeof patch.person === 'boolean') settings.person = patch.person;
+    if (patch && typeof patch.text === 'boolean') settings.text = patch.text;
     if (patch && Object.prototype.toString.call(patch.off) === '[object Array]') settings.off = patch.off;
     save();
   };
@@ -169,18 +176,97 @@
     return { text: out, hits: hits, total: total };
   };
 
-  /* 메타(작업명·개요·특이사항 …) 한 벌을 통째로 — 원본은 그대로 두고 사본만 돌려준다 */
+  /* ------------------------------- 1-b) 사업장·부서·작업책임자 → 일반 표식 + 복원
+     AI 프롬프트에는 「[사업장]」「[담당부서]」「[작업책임자]」만 들어간다. 원래 값은 이 브라우저의
+     요청에만 담아 두었다가, AI 응답을 화면·PDF·문서로 되돌릴 때 그대로 복원한다.
+     (값이 서버·모델 학습 쪽으로 넘어가지 않으면서도, 사용자가 보는 문서는 원래 이름 그대로다.) */
+  var SLOTS = [
+    { key: 'site', label: '[사업장]', name: '사업장' },
+    { key: 'dept', label: '[담당부서]', name: '부서' },
+    { key: 'owner', label: '[작업책임자]', name: '작업책임자' }
+  ];
+
+  /* 정규식 없이 글자 그대로 찾는다(이스케이프 실수 방지) — 대소문자만 무시 */
+  function swapValue(text, value, label) {
+    var v = String(value || '').trim();
+    if (v.length < 2) return { text: text, n: 0 };
+    var src = String(text);
+    var lowSrc = src.toLowerCase(), lowV = v.toLowerCase();
+    var out = '', i = 0, n = 0;
+    while (true) {
+      var hit = lowSrc.indexOf(lowV, i);
+      if (hit < 0) { out += src.slice(i); break; }
+      out += src.slice(i, hit) + label;
+      i = hit + v.length;
+      n++;
+    }
+    return { text: out, n: n };
+  }
+
+  /* 메타 한 벌 → { meta(전송용 사본), map(표식→원래 값), total, hits } */
   R.maskMeta = function (meta) {
-    var hits = {}, total = 0, out = {};
-    Object.keys(meta || {}).forEach(function (k) {
-      var v = meta[k];
+    var hits = {}, total = 0, out = {}, map = {};
+    var src = meta || {};
+    if (settings.on) {
+      /* 1) 사업장·부서·작업책임자 값 → [사업장]·[담당부서]·[작업책임자]
+            (다른 칸의 자유 문장에 그 값이 들어 있어도 함께 바꾼다) */
+      Object.keys(src).forEach(function (k) { out[k] = src[k]; });
+      SLOTS.forEach(function (slot) {
+        var val = typeof src[slot.key] === 'string' ? src[slot.key] : '';
+        if (!val || !R.isCatOn('term')) { if (val) map[slot.label] = val; return; }
+        map[slot.label] = val;
+        var nAll = 0;
+        Object.keys(out).forEach(function (k) {
+          if (typeof out[k] !== 'string') return;
+          var sw = swapValue(out[k], val, slot.label);
+          if (sw.n) { out[k] = sw.text; nAll += sw.n; }
+        });
+        if (nAll) {
+          hits.term = (hits.term || 0) + nAll;
+          total += nAll;
+        }
+      });
+    }
+    /* 2) 나머지 규칙(연락처·이름·이메일 …)은 그대로 한 번 더 */
+    Object.keys(src).forEach(function (k) {
+      var v = out[k];
       if (typeof v !== 'string') { out[k] = v; return; }
       var m = R.maskText(v);
       out[k] = m.text;
       total += m.total;
       for (var h in m.hits) hits[h] = (hits[h] || 0) + m.hits[h];
     });
-    return { meta: out, hits: hits, total: total };
+    return { meta: out, hits: hits, total: total, map: map };
+  };
+
+  /* ------------------------------------------- 1-c) AI 응답 → 원래 값으로 복원 */
+  /* 응답 안의 [사업장]·[담당부서]·[작업책임자] 를 사용자가 입력한 값으로 되돌린다.
+     (이름·연락처 같은 다른 표식은 그대로 둔다 — 복원할 원본을 남기지 않는 편이 안전하다.) */
+  R.restoreText = function (text, map) {
+    var out = String(text == null ? '' : text);
+    if (!out || !map) return out;
+    Object.keys(map).forEach(function (label) {
+      var val = map[label];
+      if (!val) return;
+      var parts = out.split(label);
+      if (parts.length > 1) out = parts.join(val);
+    });
+    return out;
+  };
+
+  /* 객체·배열 어디에 있든 문자열만 골라 복원한 새 값을 돌려준다(원본은 건드리지 않는다) */
+  R.restoreDeep = function (value, map) {
+    if (!map || !Object.keys(map).length) return value;
+    if (typeof value === 'string') return R.restoreText(value, map);
+    if (Object.prototype.toString.call(value) === '[object Array]') {
+      return value.map(function (v) { return R.restoreDeep(v, map); });
+    }
+    if (value && typeof value === 'object') {
+      var out = {};
+      Object.keys(value).forEach(function (k) { out[k] = R.restoreDeep(value[k], map); });
+      return out;
+    }
+    return value;
   };
   R.maskOne = function (s) { return R.maskText(s).text; };
 
@@ -428,22 +514,96 @@
   }
   R.mosaicRect = mosaicRect;
 
+  /* 종류별 모자이크 굵기 — 개인정보 글자는 글자 획이 남지 않도록 넉넉히(1/3) 뭉개고,
+     얼굴은 기존 굵기(1/8)를 쓴다. 굵게 덮을수록 OCR·눈으로 되살리기 어렵다. */
+  function mosaicBlock(kind, w, h) {
+    var side = Math.min(w, h);
+    if (kind === 'face') return Math.max(6, Math.round(side / 8));
+    return Math.max(9, Math.round(side / 3));
+  }
   function mosaicAll(canvas, regions) {
     var ctx = canvas.getContext('2d');
     regions.forEach(function (b) {
-      mosaicRect(ctx, b.x, b.y, b.w, b.h, Math.max(6, Math.round(Math.min(b.w, b.h) / 8)));
+      mosaicRect(ctx, b.x, b.y, b.w, b.h, mosaicBlock(b.kind, b.w, b.h));
     });
   }
 
-  /* 최종 — 캔버스에서 사람을 찾아 모자이크하고 가린 곳 수를 돌려준다 */
+  /* ------------------------------- 3-b) 사진 속 글자·번호판(개인정보만) 가리기
+     js/jsa-textmask.js 가 「글자 영역 찾기 → 로컬 OCR → 개인정보 판정」을 맡는다.
+     여기서는 그 결과(가림 후보 상자)를 얼굴과 함께 모자이크하고, 남긴 글자(안전표지·명판)를
+     화면에 알려 주는 역할만 한다. */
+  function textScanner() { return window.JSAText || null; }
+  R.isTextOn = R.isTextOn || function () { return !!settings.text; };
+
+  /* 폼에 입력한 사업장·부서·책임자·금지어를 「가릴 글자」 목록으로 넘긴다 */
+  R.syncTextTerms = function (form) {
+    var tx = textScanner();
+    if (!tx || !tx.setTerms) return;
+    var f = form || {};
+    try {
+      if (!form && window.JSA && window.JSA.readForm) f = window.JSA.readForm() || {};
+    } catch (e) { f = {}; }
+    tx.setTerms({
+      site: f.site || '', dept: f.dept || '', owner: f.owner || '',
+      extra: R.terms()
+    });
+  };
+
+  /* 캔버스에서 글자를 찾아 판정 — {regions, kept, engine, ms, error} */
+  R.detectText = async function (canvas) {
+    var tx = textScanner();
+    var out = { regions: [], kept: [], engine: 'none', ms: 0, error: '' };
+    if (!tx || !settings.text || !tx.isOn || !tx.isOn()) { out.error = 'text_off'; return out; }
+    try {
+      R.syncTextTerms();
+      out = await tx.scan(canvas);
+    } catch (e) {
+      out.error = String((e && e.message) || e);
+    }
+    return out;
+  };
+
+  /* 최종 — 캔버스에서 사람(얼굴)과 개인정보 글자를 찾아 모자이크하고 가린 곳 수를 돌려준다.
+     opts.face === false 이면 얼굴만, opts.text === false 이면 글자만 건너뛴다. */
   R.autoMaskCanvas = async function (canvas, opts) {
     opts = opts || {};
-    var found = await R.detectFaces(canvas);
-    if (!found.regions.length) {
-      return { count: 0, regions: [], engine: found.engine, ms: found.ms, error: found.error || '' };
+    var res = {
+      count: 0, regions: [], engine: '', ms: 0, error: '',
+      faces: 0, text: 0, kept: [], keptCount: 0, textEngine: '', textError: ''
+    };
+    var regions = [];
+    if (settings.person && opts.face !== false) {
+      var found = await R.detectFaces(canvas);
+      res.engine = found.engine;
+      res.error = found.error || '';
+      res.ms += found.ms || 0;
+      found.regions.forEach(function (r) {
+        regions.push({ x: r.x, y: r.y, w: r.w, h: r.h, kind: 'face' });
+      });
+      res.faces = found.regions.length;
     }
-    mosaicAll(canvas, found.regions);
-    return { count: found.regions.length, regions: found.regions, engine: found.engine, ms: found.ms };
+    if (settings.text && opts.text !== false) {
+      var tres = await R.detectText(canvas);
+      res.textEngine = tres.engine;
+      res.textError = tres.error || '';
+      res.ms += tres.ms || 0;
+      res.kept = tres.kept || [];
+      res.keptCount = (tres.kept || []).length;
+      (tres.regions || []).forEach(function (r) {
+        regions.push({ x: r.x, y: r.y, w: r.w, h: r.h, kind: r.kind || 'text', text: r.text || '' });
+      });
+      res.text = (tres.regions || []).length;
+      if (!res.engine && tres.engine) res.engine = tres.engine;
+    }
+    if (!regions.length) {
+      res.count = 0;
+      res.regions = [];
+      return res;
+    }
+    mosaicAll(canvas, regions);
+    res.regions = regions;
+    res.count = regions.length;
+    return res;
   };
 
   /* ------------------------------------------ 4) 이미지 dataURL 한 장 가리기 */
@@ -465,7 +625,7 @@
   R.maskDataUrl = async function (dataUrl, opts) {
     opts = opts || {};
     var out = { dataUrl: dataUrl, b64: String(dataUrl || '').split(',')[1] || '', regions: [], masked: false };
-    if (!dataUrl || !settings.person) return out;
+    if (!dataUrl || (!settings.person && !settings.text)) return out;
     try {
       var img = await loadImage(dataUrl);
       var canvas = document.createElement('canvas');
@@ -478,7 +638,12 @@
       var res = await R.autoMaskCanvas(canvas);
       if (!res.count) return out;
       var enc = canvasToJpeg(canvas, opts.quality == null ? 0.80 : opts.quality);
-      return { dataUrl: enc.dataUrl, b64: enc.b64, w: enc.w, h: enc.h, regions: res.regions, masked: true, engine: res.engine };
+      return {
+        dataUrl: enc.dataUrl, b64: enc.b64, w: enc.w, h: enc.h,
+        regions: res.regions, masked: true, engine: res.engine,
+        faces: res.faces, text: res.text, kept: res.kept, keptCount: res.keptCount,
+        textEngine: res.textEngine, textError: res.textError
+      };
     } catch (e) {
       return out;
     }
@@ -508,12 +673,13 @@
           '<div class="flex items-center justify-between gap-2 px-3.5 py-2.5 border-b border-slate-200">' +
             '<div class="min-w-0">' +
               '<p class="text-[13px] font-bold text-slate-800 truncate">🖼 가리기 — <span id="jredName"></span></p>' +
-              '<p class="text-[11px] text-slate-500">문지르거나 네모를 그려 회사 로고·명찰·얼굴·번호판을 <b>픽셀째</b> 덮습니다. 저장하면 전송 사진이 바뀝니다.</p>' +
+              '<p class="text-[11px] text-slate-500">문지르거나 네모를 그려 회사 로고·명찰·얼굴·번호판을 <b>픽셀째</b> 덮습니다. 자동으로 잡힌 곳도 지우개로 되돌릴 수 있고, 안전표지·설비 명판 글자는 남겨 둡니다.</p>' +
             '</div>' +
             '<button type="button" data-jred-close="1" class="shrink-0 w-8 h-8 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 text-[15px]" aria-label="닫기">✕</button>' +
           '</div>' +
           '<div id="jredTools" class="flex flex-wrap items-center gap-1.5 px-3 py-2 border-b border-slate-200 bg-slate-50">' +
             '<button type="button" data-jred-tool="auto" class="jred-tool">🙂 사람 자동 가리기</button>' +
+            '<button type="button" data-jred-tool="textauto" class="jred-tool">🔤 글자·번호판 자동 가리기</button>' +
             '<button type="button" data-jred-tool="brush" class="jred-tool is-on">🖌 문지르기</button>' +
             '<button type="button" data-jred-tool="rect" class="jred-tool">▭ 네모 영역</button>' +
             '<button type="button" data-jred-tool="erase" class="jred-tool">🧽 지우개</button>' +
@@ -554,10 +720,34 @@
     } catch (e) { /* 큰 이미지 메모리 부족 → 되돌리기만 포기 */ }
   }
 
+  function kindSummary(regions) {
+    var face = 0, text = 0, kinds = {};
+    (regions || []).forEach(function (r) {
+      if (r && r.kind === 'face') face++;
+      else {
+        text++;
+        var k = (r && r.kind) || 'text';
+        kinds[k] = (kinds[k] || 0) + 1;
+      }
+    });
+    var bits = [];
+    if (face) bits.push('사람 얼굴 ' + face + '곳');
+    if (text) {
+      var names = [];
+      Object.keys(kinds).forEach(function (k) {
+        names.push((window.JSAText && JSAText.kindLabel ? JSAText.kindLabel(k) : k) + ' ' + kinds[k]);
+      });
+      bits.push('개인정보 글자 ' + text + '곳(' + names.join(' · ') + ')');
+    }
+    return bits.join(' + ');
+  }
   function edInfo() {
     var el = document.getElementById('jredInfo');
     if (!el || !ED) return;
-    el.innerHTML = '자동으로 가린 곳 <b>' + ED.regions.length + '곳</b> · 손으로 더 가리거나 지우개로 되돌릴 수 있습니다' +
+    var sum = kindSummary(ED.regions);
+    el.innerHTML = '자동으로 가린 곳 <b>' + (ED.regions || []).length + '곳</b>' + (sum ? ' — ' + sum : '') +
+      (ED.kept && ED.kept.length ? ' · 안전·설비 글자 ' + ED.kept.length + '곳은 남겨 둠' : '') +
+      ' · 손으로 더 가리거나 지우개로 되돌릴 수 있습니다' +
       (ED.dirty ? ' · <span class="text-amber-700 font-bold">저장 전</span>' : '');
   }
 
@@ -603,7 +793,8 @@
       var tool = t && t.closest ? t.closest('[data-jred-tool]') : null;
       if (tool) {
         var kind = tool.getAttribute('data-jred-tool');
-        if (kind === 'auto') { runAutoMask(); return; }
+        if (kind === 'auto') { runAutoMask({ face: true, text: false }); return; }
+        if (kind === 'textauto') { runAutoMask({ face: false, text: true }); return; }
         ED.tool = kind;
         modal.querySelectorAll('[data-jred-tool]').forEach(function (b) {
           b.classList.toggle('is-on', b.getAttribute('data-jred-tool') === kind);
@@ -679,18 +870,26 @@
     });
   }
 
-  async function runAutoMask() {
+  async function runAutoMask(opts) {
     if (!ED) return;
+    opts = opts || {};
+    var onlyText = opts.text === true && opts.face === false;
     edPush();
     /* 원본(가림 전) 픽셀로 되돌린 뒤 감지 — 이미 가린 픽셀에서 다시 찾으면 성분이 사라진다 */
     if (ED.orig) ED.ctx.putImageData(ED.orig, 0, 0);
     var el = document.getElementById('jredInfo');
-    if (el) el.textContent = '사람 얼굴을 찾는 중입니다…';
-    var res = await R.autoMaskCanvas(ED.canvas, { merge: true });
+    if (el) el.textContent = onlyText ? '사진 속 글자를 읽어 개인정보를 찾는 중입니다…' : '사람 얼굴·개인정보 글자를 찾는 중입니다…';
+    var res = await R.autoMaskCanvas(ED.canvas, { face: opts.face, text: opts.text });
     ED.regions = res.regions.length ? res.regions : ED.regions;
+    ED.kept = res.kept || ED.kept || [];
     ED.dirty = true;
     edInfo();
-    if (!res.count) toastSafe('사람 얼굴을 찾지 못했습니다 — 브러시로 직접 가려 주세요.');
+    if (!res.count) {
+      toastSafe(onlyText ? '가릴 개인정보 글자를 찾지 못했습니다 — 필요하면 브러시로 직접 가려 주세요.'
+        : '사람 얼굴·개인정보 글자를 찾지 못했습니다 — 필요하면 브러시로 직접 가려 주세요.');
+    } else if (onlyText) {
+      toastSafe('개인정보 글자 ' + res.text + '곳을 가렸습니다(안전표지·명판 글자는 그대로).', 'ok');
+    }
   }
 
   function toastSafe(msg) {
@@ -744,10 +943,11 @@
       onSave: opts.onSave, dirty: false
     };
     /* 열자마자 자동 감지 — 이미 가려 둔 사진이면 그 상태를 「초기화」 기준으로 삼는다 */
-    if (opts.auto !== false && settings.person) {
+    if (opts.auto !== false && (settings.person || settings.text)) {
       var res = await R.autoMaskCanvas(canvas);
       /* 이미 가려 둔 사진이면 감지 결과가 0 — 이전 가림 기록을 지우지 않는다 */
       ED.regions = res.regions.length ? res.regions : (opts.regions || []).slice();
+      ED.kept = res.kept || [];
       try { ED.autoData = ctx.getImageData(0, 0, W, H); } catch (e) { ED.autoData = null; }
       edInfo();
     } else {
@@ -814,20 +1014,46 @@
     return all;
   };
 
+  /* 사진·프레임에 실제로 덮인 가림을 종류별로 센다(얼굴 / 개인정보 글자) */
+  function countKinds(regions) {
+    var c = { faces: 0, text: 0, byKind: {} };
+    (regions || []).forEach(function (r) {
+      if (!r) return;
+      if (r.kind === 'face') c.faces++;
+      else {
+        c.text++;
+        var k = r.kind || 'text';
+        c.byKind[k] = (c.byKind[k] || 0) + 1;
+      }
+    });
+    return c;
+  }
+  R.countKinds = countKinds;
+
   function photoStats() {
     var st = null;
     try { st = (window.JSA && JSA.state) || null; } catch (e) { st = null; }
-    var s = { photos: 0, photosMasked: 0, regions: 0, frames: 0, framesMasked: 0, frameRegions: 0 };
+    var s = {
+      photos: 0, photosMasked: 0, regions: 0, frames: 0, framesMasked: 0, frameRegions: 0,
+      faces: 0, text: 0, byKind: {}, kept: 0
+    };
     if (!st) return s;
+    var add = function (regions) {
+      var c = countKinds(regions);
+      s.faces += c.faces; s.text += c.text;
+      Object.keys(c.byKind).forEach(function (k) { s.byKind[k] = (s.byKind[k] || 0) + c.byKind[k]; });
+    };
     (st.photos || []).forEach(function (p) {
       s.photos++;
-      if (p && (p.regions || []).length) { s.photosMasked++; s.regions += p.regions.length; }
+      if (p && (p.regions || []).length) { s.photosMasked++; s.regions += p.regions.length; add(p.regions); }
       else if (p && p.masked) { s.photosMasked++; }
+      if (p && p.keptCount) s.kept += p.keptCount;
     });
     (st.videoFrames || []).forEach(function (f) {
       s.frames++;
-      if (f && (f.regions || []).length) { s.framesMasked++; s.frameRegions += f.regions.length; }
+      if (f && (f.regions || []).length) { s.framesMasked++; s.frameRegions += f.regions.length; add(f.regions); }
       else if (f && f.masked) { s.framesMasked++; }
+      if (f && f.keptCount) s.kept += f.keptCount;
     });
     return s;
   }
@@ -843,8 +1069,10 @@
       bits.push('텍스트 ' + pv.total + '건');
       if (ps.photos) bits.push('사진 ' + ps.photosMasked + '/' + ps.photos + '장');
       if (ps.frames) bits.push('프레임 ' + ps.framesMasked + '/' + ps.frames + '장');
-      badge.textContent = (settings.on || settings.person) ? bits.join(' · ') : '가림 꺼짐';
-      badge.className = 'chip shrink-0 ' + (pv.total || ps.photosMasked || ps.framesMasked
+      if (ps.faces) bits.push('얼굴 ' + ps.faces);
+      if (ps.text) bits.push('글자 ' + ps.text);
+      badge.textContent = (settings.on || settings.person || settings.text) ? bits.join(' · ') : '가림 꺼짐';
+      badge.className = 'chip shrink-0 ' + (pv.total || ps.photosMasked || ps.framesMasked || ps.faces || ps.text
         ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
         : 'bg-slate-100 text-slate-500 border border-slate-200');
     }
@@ -863,7 +1091,10 @@
       '<div class="flex flex-wrap items-center justify-between gap-2">' +
         '<p class="text-[12px] font-bold text-slate-800">가림 내역 — 총 <span class="text-emerald-700 mono">' + pv.total + '</span>건' +
         (ps.photosMasked ? ' · 사진 ' + ps.photosMasked + '장(' + ps.regions + '곳)' : '') +
-        (ps.framesMasked ? ' · 프레임 ' + ps.framesMasked + '장(' + ps.frameRegions + '곳)' : '') + '</p>' +
+        (ps.framesMasked ? ' · 프레임 ' + ps.framesMasked + '장(' + ps.frameRegions + '곳)' : '') +
+        (ps.faces ? ' · 얼굴 <span class="mono">' + ps.faces + '</span>곳' : '') +
+        (ps.text ? ' · 개인정보 글자 <span class="mono">' + ps.text + '</span>곳' : '') +
+        (ps.kept ? ' · <span class="text-slate-500">안전·설비 글자 ' + ps.kept + '곳은 남겨 둠</span>' : '') + '</p>' +
         '<span class="text-[10.5px] text-slate-400">아래 표식이 실제 전송문에 들어갑니다</span>' +
       '</div>' +
       '<div class="mt-1.5">' + (pv.total ? fmtHits(pv.hits) : '<span class="text-[11.5px] text-slate-500">지금 입력된 내용에 가릴 항목이 없습니다.</span>') + '</div>' +
@@ -893,13 +1124,20 @@
   R.init = function () {
     var on = document.getElementById('redactOn');
     var person = document.getElementById('redactPerson');
+    var textOn = document.getElementById('redactText');
     var terms = document.getElementById('redactTerms');
     if (!document.getElementById('secRedact')) return;
     if (on) on.checked = !!settings.on;
     if (person) person.checked = !!settings.person;
+    if (textOn) textOn.checked = !!settings.text;
     if (terms) terms.value = settings.terms || '';
     if (on) on.addEventListener('change', function () { settings.on = !!on.checked; save(); R.refresh(); });
     if (person) person.addEventListener('change', function () { settings.person = !!person.checked; save(); R.refresh(); });
+    if (textOn) textOn.addEventListener('change', function () {
+      settings.text = !!textOn.checked; save(); R.refresh();
+      var tx = textScanner();
+      if (settings.text && tx && tx.preload) tx.preload();
+    });
     if (terms) {
       terms.addEventListener('input', debounce(function () { R.setTerms(terms.value); R.refresh(); }, 300));
     }
@@ -921,9 +1159,12 @@
       root.addEventListener('change', debounce(function () { R.refresh(); }, 400));
     });
     /* 설정 패널 연결 — 아래 입력이 바뀔 때마다 배지를 다시 센다 */
+    R.syncTextTerms();
     R.refresh();
-    /* 얼굴 모델은 화면이 한가할 때 미리 받아 둔다 — 첫 사진 업로드가 기다리지 않게 */
+    /* 얼굴 모델·글자 판독 엔진은 화면이 한가할 때 미리 받아 둔다 — 첫 사진이 기다리지 않게 */
     R.preloadFace();
+    var tx = textScanner();
+    if (settings.text && tx && tx.preload) tx.preload();
   }
 
   function debounce(fn, ms) {

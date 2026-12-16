@@ -300,7 +300,7 @@
           <span class="w-6 h-6 rounded-lg bg-emerald-600 text-white text-[11px] font-black flex items-center justify-center" aria-hidden="true">🔒</span>
           전송 전 민감정보 가림
         </h2>
-        <p class="text-[11.5px] text-slate-500 mt-0.5">AI로 보내기 <b>전에 이 브라우저 안에서</b> 이름·연락처·회사명을 바꾸고, 사진·영상 프레임 속 <b>사람 얼굴(정면·측면)</b>을 모자이크합니다. 원본은 전송되지 않습니다(추가 AI 호출 0회).</p>
+        <p class="text-[11.5px] text-slate-500 mt-0.5">AI로 보내기 <b>전에 이 브라우저 안에서</b> 이름·연락처·회사명을 바꾸고, 사진·영상 프레임 속 <b>사람 얼굴</b>과 <b>개인정보 글자(전화·번호판·명찰)</b>를 모자이크합니다. 원본은 전송되지 않습니다(추가 AI 호출 0회).</p>
       </div>
       <span id="redactBadge" class="chip bg-slate-100 text-slate-500 border border-slate-200 shrink-0">가림 0건</span>
     </div>
@@ -313,10 +313,18 @@
       </label>
       <label class="flex items-start gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 cursor-pointer">
         <input id="redactPerson" type="checkbox" checked class="mt-0.5 w-4 h-4 accent-emerald-600">
-        <span class="text-[12px] leading-snug"><b class="text-slate-800">사람 자동 가리기</b>
+        <span class="text-[12px] leading-snug"><b class="text-slate-800">얼굴 자동 가리기</b>
           <span class="block text-[10.5px] text-slate-500">사진·영상 프레임의 얼굴을 정면·옆모습·안경까지 찾아 모자이크 — 브라우저 안 경량 모델(210KB), 외부 전송 없음</span></span>
       </label>
     </div>
+
+    <label class="mt-2 flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50/60 px-3 py-2 cursor-pointer">
+      <input id="redactText" type="checkbox" checked class="mt-0.5 w-4 h-4 accent-emerald-600">
+      <span class="text-[12px] leading-snug"><b class="text-slate-800">글자·번호판 자동 가리기 <span class="text-[10px] font-bold text-emerald-700">개인정보만</span></b>
+        <span class="block text-[10.5px] text-slate-600">사진 속 글자를 브라우저 안에서 읽어(로컬 OCR) <b>전화·번호판·회사명·사람 이름</b>만 모자이크합니다.
+          <b>화기엄금·위험·출입금지·고압전기·MSDS</b> 같은 안전표지와 설비 명판 글자는 JSA 판단에 필요하므로 그대로 둡니다.
+          자동으로 잡힌 곳은 「가리기」 편집에서 끄거나 지울 수 있습니다.</span></span>
+    </label>
 
     <div class="mt-2 grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-2 items-end">
       <div>
@@ -329,6 +337,7 @@
 
     <div id="redactPreview" class="hidden mt-2.5 rounded-xl border border-slate-200 bg-white p-3"></div>
     <p class="mt-1.5 text-[10.5px] leading-relaxed text-slate-400">가림은 <b>전송용 사본</b>에만 적용합니다 — 화면·PDF·저장 문서에는 원래 값이 그대로 남습니다. 사진은 썸네일의 「가리기」에서 문지르기·네모·지우개로 직접 덧칠할 수 있습니다.</p>
+    <p class="mt-1 rounded-lg bg-navy-900/5 px-2.5 py-1.5 text-[10.5px] leading-relaxed text-navy-900"><b>사업장·작업책임자 이름은 AI로 전송되지 않습니다.</b> AI에는 <span class="mono">[사업장]</span>·<span class="mono">[담당부서]</span>·<span class="mono">[작업책임자]</span> 표식만 가고, AI가 만든 초안을 화면·PDF·Excel 로 보여 줄 때 입력한 원래 이름으로 되돌립니다(원래 값은 이 브라우저에만 있습니다).</p>
   </section>
 
   <!-- ============================================================ ① 신규 JSA 작성 -->
@@ -434,9 +443,10 @@
 
       <div id="dropZone" class="mt-2.5 rounded-xl border-2 border-dashed border-slate-300 hover:border-amber-400 bg-slate-50 hover:bg-amber-50/40 transition p-5 text-center cursor-pointer">
         <svg viewBox="0 0 24 24" fill="none" class="w-7 h-7 mx-auto text-slate-400" aria-hidden="true"><path d="M12 16V5m0 0l-3.5 3.5M12 5l3.5 3.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M4.5 15.5v2A2.5 2.5 0 007 20h10a2.5 2.5 0 002.5-2.5v-2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-        <p class="mt-1 text-[12.5px] font-semibold text-slate-700">사진을 끌어다 놓거나 눌러서 선택</p>
-        <p class="text-[11px] text-slate-500 mt-0.5">JPG · PNG · WEBP · HEIC / 장당 20MB 이하 · 브라우저에서 자동 축소 후 전송</p>
-        <input id="fileInput" type="file" accept="image/*,.heic,.heif" multiple class="hidden">
+        <p class="mt-1 text-[12.5px] font-semibold text-slate-700">사진·동영상을 끌어다 놓거나 눌러서 선택</p>
+        <p class="text-[11px] text-slate-500 mt-0.5">사진 JPG · PNG · WEBP · HEIC(장당 20MB) / 동영상 MP4 · MOV · M4V · WEBM(200MB)<br>
+          동영상은 브라우저 안에서 핵심 장면(최대 6장)만 뽑아 사진처럼 넣습니다 — 원본 영상은 전송·저장하지 않습니다</p>
+        <input id="fileInput" type="file" accept="image/*,.heic,.heif,video/*,.mp4,.mov,.m4v,.webm" multiple class="hidden">
       </div>
 
       <div id="photoList" class="mt-2.5 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5"></div>
@@ -865,9 +875,9 @@
           <p class="text-[10.5px] text-slate-400">문서가 아닌 <b>지금 현장 상태</b>를 보완하는 사진입니다 — 위 ① 문서 이미지와 구분해 전송됩니다</p>
         </div>
         <div id="upgPhotoZone" class="mt-2 rounded-xl border-2 border-dashed border-slate-300 hover:border-amber-400 bg-white hover:bg-amber-50/40 transition p-3 text-center cursor-pointer">
-          <p class="text-[11.5px] font-semibold text-slate-700">사진을 끌어다 놓거나 눌러서 선택</p>
-          <p class="text-[10.5px] text-slate-500 mt-0.5">JPG · PNG · WEBP · HEIC / 장당 20MB 이하 · 브라우저에서 자동 축소 후 전송</p>
-          <input id="upgPhotoInput" type="file" accept="image/*,.heic,.heif" multiple class="hidden">
+          <p class="text-[11.5px] font-semibold text-slate-700">사진·동영상을 끌어다 놓거나 눌러서 선택</p>
+          <p class="text-[10.5px] text-slate-500 mt-0.5">사진 JPG · PNG · WEBP · HEIC(20MB) / 동영상 MP4 · MOV · WEBM(200MB) — 영상은 장면만 뽑아 넣습니다</p>
+          <input id="upgPhotoInput" type="file" accept="image/*,.heic,.heif,video/*,.mp4,.mov,.m4v,.webm" multiple class="hidden">
         </div>
         <div id="upgPhotoList" class="mt-2 grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-5 gap-2"></div>
       </div>
@@ -955,9 +965,11 @@
 <script src="js/byok.js?v=20261214-byok-i"></script>
 <script src="js/doc-extract.js?v=20261212-sri-a"></script>
 <script src="js/face-model.js?v=20261215-face1"></script>
-<script src="js/jsa-redact.js?v=20261215-face1"></script>
+<script src="js/jsa-textmask.js?v=20261216-text1"></script>
+<script src="js/jsa-video.js?v=20261216-vid1"></script>
+<script src="js/jsa-redact.js?v=20261216-text1"></script>
 <script src="js/jsa-pdf.js?v=20261215-multi"></script>
-<script src="js/jsa.js?v=20261215-redact2"></script>
+<script src="js/jsa.js?v=20261216-text1"></script>
 <script src="js/jsa-p45.js?v=20261215-redact2"></script>
 <script src="agent.js?v=20261216-mt1"></script>
 <script src="js/brand.js?v=20261214-ws1"></script>
