@@ -550,6 +550,7 @@
   };
 
   /* 캔버스에서 글자를 찾아 판정 — {regions, kept, engine, ms, error} */
+  var TEXT_WARNED = false;
   R.detectText = async function (canvas) {
     var tx = textScanner();
     var out = { regions: [], kept: [], engine: 'none', ms: 0, error: '' };
@@ -559,6 +560,12 @@
       out = await tx.scan(canvas);
     } catch (e) {
       out.error = String((e && e.message) || e);
+    }
+    /* 판독 엔진을 못 받았으면(차단·구형 브라우저) 한 번만 알린다 — 조용히 넘어가면
+       사용자는 「글자도 가려졌다」고 오해할 수 있다. 얼굴 가림은 그대로 동작한다. */
+    if (out.error === 'ocr_unavailable' && !TEXT_WARNED) {
+      TEXT_WARNED = true;
+      toastSafe('사진 속 글자 판독을 쓸 수 없습니다(OCR 자산 로드 실패) — 얼굴 가림은 그대로 동작합니다. 필요한 글자는 「가리기」로 직접 가려 주세요.');
     }
     return out;
   };
