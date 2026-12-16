@@ -332,7 +332,7 @@
   function countBy(list) { return list.length; }
   function groupTabs() {
     var tabs = [{ id: 'legal', label: '법정안전보건교육', sub: '채용 시·단기간·정기·특별교육' },
-                { id: 'pro', label: '전문화교육', sub: '실무 심화 · 자격증(산업안전지도사)' }];
+                { id: 'pro', label: '전문화교육', sub: '실무 심화 · 위험성평가 · 자격증(산업안전지도사)' }];
     return tabs.map(function (t) {
       var on = filter.group === t.id;
       return '<button onclick="EDU.setGroup(\'' + t.id + '\')" class="gtab' + (on ? ' on' : '') + '" aria-pressed="' + (on ? 'true' : 'false') + '">' +
@@ -431,6 +431,22 @@
     return '<div class="sm:col-span-2 lg:col-span-3 mt-2"><h2 class="text-[13px] font-black text-navy-900 flex items-center gap-1.5"><span class="w-1.5 h-1.5 rounded-full ' + (tone || 'bg-amber-500') + '"></span>' + esc(title) + '</h2>' +
       (desc ? '<p class="text-[11.5px] text-slate-500 mt-0.5 ml-3">' + esc(desc) + '</p>' : '') + '</div>';
   }
+  /* 전문화교육 맨 앞 — 위험성평가 아카데미(4과정 20모듈)로 이어지는 진입 카드.
+     2026-12-16 요청: 포털의 독립 메뉴를 걷어 내고 이 안으로 옮겼다. 위험성평가는 여전히
+     risk.html(아카데미)이 그리므로, 카드는 링크 하나로 두고 준비 중 게이트(js/coming-soon.js)가
+     평소처럼 <a href="risk.html"> 를 잡게 한다. */
+  function riskAcademyBand() {
+    return '<div class="sm:col-span-2 lg:col-span-3 mt-1">'
+      + '<a class="risk-band" href="risk.html" data-risk-academy="1" aria-label="위험성평가 아카데미 열기 — 4과정 20모듈">'
+      + '<span class="risk-band-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4v6c0 4.4-3.4 7.6-8 8-4.6-.4-8-3.6-8-8V7l8-4z"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/></svg></span>'
+      + '<span class="risk-band-body">'
+      + '<span class="risk-band-kicker">전문화교육 · 위험성평가</span>'
+      + '<b>위험성평가 실무 <span class="risk-band-n">4과정 · 20모듈</span></b>'
+      + '<span class="risk-band-sub">A 기초·법적 제도 → B 실무기법 → C 전문분야 → D 종합 실습 (22시간 30분). 아카데미에서 이어서 학습합니다.</span>'
+      + '</span>'
+      + '<span class="risk-band-go">아카데미 열기<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></span>'
+      + '</a></div>';
+  }
   function renderCatalog() {
     if (!state.cat) return;
     if ($('groupTabs')) $('groupTabs').innerHTML = groupTabs();
@@ -440,6 +456,8 @@
     if (filter.group === 'pro') {
       var proList = proCourses().filter(match);
       shown = proList.length;
+      /* 검색어가 없고 트랙이 전체·실무 심화일 때만 맨 앞에 둔다(검색 결과를 가리지 않게) */
+      if (!filter.q && (filter.track === 'all' || filter.track === 'practice')) html += riskAcademyBand();
       var groups = [{ id: 'practice', title: '실무 심화과정', desc: '위험성평가 · LOTO · PSM · 화학물질 — 4교시 × 15슬라이드' },
                     { id: 'cert', title: '자격증 준비 — 산업안전지도사 (1·2·3차)', desc: '법령 5 · 산업안전일반 4 · 기업진단·지도 3 · 화공안전 6 · 면접 2 = 20교시' }];
       groups.forEach(function (g) {
@@ -3375,6 +3393,8 @@
   function route() {
     var h = (location.hash || '').replace(/^#\/?/, ''); var p = h.split('/');
     if (!state.cat) return;
+    /* edu.html#pro — 포털에서 전문화교육 탭으로 바로 들어오는 길(위험성평가 진입 카드가 맨 앞에 있다) */
+    if (p[0] === 'pro') { filter.group = 'pro'; filter.cat = 'all'; filter.track = 'all'; renderCatalog(); return; }
     if (p[0] === 'course' && findCourse(p[1])) { state.course = findCourse(p[1]); renderCourse(p[1]); return; }
     if (p[0] === 'learn' && findCourse(p[1])) {
       var c = findCourse(p[1]); state.course = c; state.seq = parseInt(p[2], 10) || 1;
