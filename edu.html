@@ -290,6 +290,7 @@
 <link rel="stylesheet" href="css/components.css?v=20261214-s21">
 <link rel="stylesheet" href="css/unified.css?v=20261216-mt1">
 <link rel="stylesheet" href="css/edu-plan-a.css?v=20261215-plana3">
+<link rel="stylesheet" href="css/edu-lecture.css?v=20261216-el2">
 <link rel="stylesheet" href="css/tailwind-built.css?v=20261213-tw3">
 <!-- 가림 대상 호스트(khsehub.com · www.khsehub.com · 백업 hse-hub-3zv.pages.dev)는 「오픈 준비 중」 화면 하나로 가린다 — js/coming-soon.js -->
 <script src="js/coming-soon.js?v=20261216-cs4"></script>
@@ -393,6 +394,20 @@
           </button>
           <span id="modeBadge" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-semibold">엄격 모드</span>
         </div>
+      </div>
+    </div>
+
+    <!-- 새 교안 플레이어 · PPT 보기 진입 (2026-12-16 시안) -->
+    <div class="el-entry">
+      <div class="el-entry-l">
+        <span class="el-entry-k">새 교안 플레이어</span>
+        <b>채용 시 8교시 · 특별안전보건교육 39개 작업을 교안 플레이어와 PPT로</b>
+        <span>슬라이드 한 장 중심 · 강사 음성과 자막 · PPT 보기와 <b>.pptx</b> 내려받기(강사 대본은 슬라이드 노트)</span>
+      </div>
+      <div class="el-entry-r">
+        <button type="button" onclick="window.EL&&EL.playLesson(1)">▶ 학습 시작</button>
+        <button type="button" class="line" onclick="window.EL&&EL.ppt('ppt')">PPT 보기 · 다운로드</button>
+        <button type="button" class="line" onclick="window.EL&&EL.open('special')">특별교육 39개 작업</button>
       </div>
     </div>
 
@@ -691,6 +706,126 @@
   </div>
 </section>
 
+<!-- ============ 새 교안 플레이어 · PPT 보기 (2026-12-16 시안) ============ -->
+<section id="eduLecture" aria-label="안전보건교육 교안 플레이어">
+  <div class="el-app" id="elApp">
+    <header class="el-bar">
+      <div class="el-bar-in">
+        <span class="el-brand"><i>H</i><span>HSE-Hub 교육</span></span>
+        <nav class="el-tabs" role="tablist" aria-label="교육 화면">
+          <button class="el-tab" type="button" role="tab" data-el-tab="catalog" aria-selected="true">카탈로그</button>
+          <button class="el-tab" type="button" role="tab" data-el-tab="course" aria-selected="false">과정안내</button>
+          <button class="el-tab" type="button" role="tab" data-el-tab="special" aria-selected="false">특별교육 39</button>
+          <button class="el-tab" type="button" role="tab" data-el-tab="ppt" aria-selected="false">PPT 보기</button>
+          <button class="el-tab" type="button" role="tab" data-el-tab="cert" aria-selected="false">수료증</button>
+        </nav>
+        <button class="el-bar-x" id="elClose" type="button" aria-label="교육 화면 닫기">✕</button>
+      </div>
+    </header>
+    <div class="el-views">
+      <section class="el-view" data-el-view="catalog"><div class="el-wrap" id="elCat"></div></section>
+      <section class="el-view" data-el-view="course" hidden><div class="el-wrap narrow" id="elCourse"></div></section>
+      <section class="el-view" data-el-view="special" hidden><div class="el-wrap" id="elSpecial"></div></section>
+      <section class="el-view" data-el-view="ppt" hidden><div class="el-wrap" id="elPpt"></div></section>
+      <section class="el-view" data-el-view="cert" hidden>
+        <div class="el-wrap narrow">
+          <h2 class="el-h1">수료증</h2>
+          <p class="el-lead" style="margin-top:8px">교시 확인 퀴즈(4문항 중 3문항 이상)를 통과하면 이수로 기록됩니다. 수료증 발급과 인쇄는 기존 수료증 화면에서 이어집니다.</p>
+          <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">
+            <button class="el-btn primary" type="button" onclick="EL.close();window.EDU&&EDU.showCerts&&EDU.showCerts()">내 수료증 열기</button>
+            <button class="el-btn" type="button" data-el-tab="catalog">카탈로그로</button>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <!-- 플레이어 -->
+  <div class="el-pl" id="elPl" data-fit="scale">
+    <div class="el-pl-stage">
+      <div class="el-win" id="elWin">
+        <header class="el-top">
+          <button class="el-ico" id="elPlClose" type="button" aria-label="플레이어 닫기">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 5l14 14M19 5L5 19"></path></svg>
+          </button>
+          <button class="el-ico wide" id="elToc" type="button" aria-label="목차 열기">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="2"></rect><path d="M9.5 4v16"></path></svg>
+            <span>목차</span>
+          </button>
+          <div class="el-top-ttl"><b id="elTopTitle">채용 시 안전보건교육</b><span id="elTopSub">제1교시</span></div>
+          <span class="el-top-sp"></span>
+          <span class="el-chip line hide-sm" id="elSeqChip">1 / 8교시</span>
+          <span class="el-chip warn" id="elGuide" hidden>교안 모드</span>
+          <button class="el-ai" id="elAi" type="button" aria-label="HSE AI에게 묻기">✦<span class="tx">HSE AI</span></button>
+          <button class="el-ico" id="elMore" type="button" aria-label="재생 옵션">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor"><circle cx="5" cy="12" r="1.8"></circle><circle cx="12" cy="12" r="1.8"></circle><circle cx="19" cy="12" r="1.8"></circle></svg>
+          </button>
+          <button class="el-ico" id="elFs" type="button" aria-label="전체화면으로 보기">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"></path></svg>
+          </button>
+        </header>
+        <div class="el-cprog" aria-hidden="true"><i id="elCprog"></i></div>
+        <main class="el-body">
+          <article class="el-sheet">
+            <div class="el-kick" id="elKick"></div>
+            <p class="el-keylab">남길 한 줄</p>
+            <h2 class="el-key" id="elKey"></h2>
+            <h3 class="el-sub" id="elSub"></h3>
+            <div class="el-main">
+              <figure class="el-fig" id="elFig"><span class="el-live">지금 설명 중</span></figure>
+              <aside class="el-order" id="elOrder"></aside>
+            </div>
+          </article>
+        </main>
+        <footer class="el-dock">
+          <div class="el-cap">
+            <span class="el-cap-who" id="elCapWho">🎙 여성 강사</span>
+            <div class="el-cap-tx" id="elCapTx"></div>
+            <span class="el-cap-count" id="elCapCount">0문장</span>
+            <button class="el-cap-script" id="elScriptBtn" type="button" aria-pressed="false">대본</button>
+            <div class="el-seek" id="elSeek"><i id="elSeekFill"></i></div>
+          </div>
+          <div class="el-ctl">
+            <button class="el-nav" id="elPrev" type="button" aria-label="이전 슬라이드" disabled>
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"></path></svg>
+            </button>
+            <button class="el-play" id="elPlay" type="button" aria-label="강사 해설 재생" aria-pressed="false"></button>
+            <button class="el-opt" id="elOptBtn" type="button"><span class="dot"></span><span id="elOptTx">옵션</span></button>
+            <span class="el-ctl-sp"></span>
+            <button class="el-opt" id="elRateChip" type="button">1.0x</button>
+            <button class="el-opt" id="elVoiceChip" type="button">여성</button>
+            <button class="el-next" id="elNext" type="button"><span>다음</span><small></small>›</button>
+          </div>
+        </footer>
+
+        <aside class="el-drawer" id="elDrawer" aria-label="교시·슬라이드 목차">
+          <div class="el-drawer-h"><b id="elDrawerTitle">제1교시</b><button id="elTocX" type="button" aria-label="목차 닫기">✕</button></div>
+          <div class="el-drawer-b">
+            <h5>교시 목차</h5>
+            <div class="el-dl" id="elDrawerLessons"></div>
+            <h5>이 교시 슬라이드</h5>
+            <div class="el-dl" id="elDrawerSlides"></div>
+          </div>
+        </aside>
+        <div class="el-scrim" id="elScrim" aria-hidden="true"></div>
+
+        <div class="el-sheetwrap" id="elSheetWrap">
+          <div class="dim" id="elSheetDim"></div>
+          <div class="el-sheetbox" role="dialog" aria-modal="true" aria-label="교안 도구">
+            <div class="grab"></div>
+            <div class="el-sheetbox-h"><b id="elSheetTitle">강사 해설 대본</b><span id="elSheetSub"></span><button id="elSheetX" type="button" aria-label="닫기">✕</button></div>
+            <div class="el-sheetbox-b" id="elSheetBody"></div>
+          </div>
+        </div>
+        <audio id="elAudio" preload="auto"></audio>
+      </div>
+    </div>
+  </div>
+
+  <!-- PPT 발표(전체화면) -->
+  <div class="el-present" id="elPresent"></div>
+</section>
+
 <!-- ============ 설정 모달 ============ -->
 <div id="settingsModal" class="hidden fixed inset-0 z-[70] bg-navy-950/60 backdrop-blur-sm p-4 overflow-y-auto">
   <div class="max-w-lg mx-auto mt-10 card p-5">
@@ -783,6 +918,7 @@
 <script src="js/edu-reveal.js?v=20261212-c5"></script>
 <script src="js/edu.js?v=20261214-hire8"></script>
 <script src="js/edu-plan-a.js?v=20261215-plana4"></script>
+<script src="js/edu-lecture.js?v=20261216-el2"></script>
 <script src="js/byok.js?v=20261214-byok-i"></script>
 <script src="agent.js?v=20261216-mt1"></script>
 <script src="js/brand.js?v=20261214-ws1"></script>
