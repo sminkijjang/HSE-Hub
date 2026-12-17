@@ -260,6 +260,7 @@ MP4·MOV·M4V·WEBM 을 끌어다 놓으면:
 | 그 밖의 가림 오류 | `문서 이미지 가림 중 문제가 있었습니다(…)` 뒤 같은 확인 |
 
 - **취소하면 요청을 보내지 않는다**(실측: 확인창에서 취소 → `/api/jsa-upgrade` 호출 0건).
+- 확인하면 사용자가 고른 대로 **원본이 전송**된다(미리 가려 둔 사본을 원본으로 되돌린다).
 - 확인을 누르면 사용자가 고른 대로 전송한다 — 가림을 끄는 것은 사용자의 선택이고, 그 선택은 막지 않는다.
 
 ## 4. 속도 (실측, 2026-12-15 · Playwright Chromium · CPU 추론)
@@ -293,7 +294,7 @@ MP4·MOV·M4V·WEBM 을 끌어다 놓으면:
 ## 6. 검증
 
 ```bash
-python3 tests/p02_docmask_verify.py   # 23항목 (문서 이미지 자동 가림 — 두 경로·스캔 PDF·얼굴·끄기/엔진실패)
+python3 tests/p02_docmask_verify.py   # 24항목 (문서 이미지 자동 가림 — 두 경로·스캔 PDF·얼굴·끄기/엔진실패)
 node tests/jsa-redaction.test.mjs     # 66항목 (텍스트·사진·오탐0·모델차단·영상·업그레이드·모바일·속도)
 node tests/jsa-batch.test.mjs         # 49항목 (일괄 생성 회귀)
 node tests/jsa-pdf.test.mjs           # 192항목 (PDF·인쇄·Excel 회귀)

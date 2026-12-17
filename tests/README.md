@@ -40,7 +40,7 @@ node tests/jsa-eval.test.mjs     # 159항목
 
 ```bash
 python3 tests/make_jsa_doc_scene.py    # 가짜 JSA 문서 이미지 + 스캔 PDF 만들기
-python3 tests/p02_docmask_verify.py    # 23항목
+python3 tests/p02_docmask_verify.py    # 24항목
 ```
 
 `/api/jsa-upgrade` 의 `docImages`(문서 사진·스캔 PDF 페이지)와 `/api/jsa-standard-analyze` 의 `images` 가
