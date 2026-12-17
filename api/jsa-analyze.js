@@ -122,8 +122,139 @@ const SPEC = {
   ].join('\n')
 };
 
-function buildSystem(detailLevel) {
-  return [SYSTEM, '', SPEC[detailLevel === 'detailed' ? 'detailed' : 'simple'], '', PHASE_GUIDE, '', CONVEYOR_NOTE].join('\n');
+/* ============================================================ 평가 기법(2026-12-17)
+   기본은 JSA(점수 없음). 사용자가 양식·회사 표준에 맞춰 다른 기법을 고르면
+   그 기법의 칸(freq·sev·score·grade·residual·check·m4)을 함께 채우게 한다.
+
+   · 규칙은 브라우저(JSAEval)가 만든 비식별 규칙 객체를 받는다(원본 문서 아님).
+   · 규칙에 없는 척도·등급 이름을 만들지 않는다 — 없는 값은 빈 문자열로 두고
+     needCheck 에 「규칙 미확인」을 적게 한다(사용자 지시: 확인된 것만).
+   ================================================================ */
+const EVAL_KINDS = ['freq_sev', 'checklist', 'level3', 'fourm', 'custom'];
+const EVAL_FIELDS = ['freq', 'sev', 'score', 'grade', 'residual', 'check', 'm4'];
+
+function trimStr(v, max) { return String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, max || 120); }
+
+/* 브라우저가 보낸 규칙을 필요한 부분만 얇게 정리한다(길이·형식 방어). */
+function readEvalRules(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const kind = trimStr(raw.kind, 20).toLowerCase();
+  if (EVAL_KINDS.indexOf(kind) < 0) return null;
+  const scale = function (s) {
+    if (!s || typeof s !== 'object') return null;
+    const items = (Array.isArray(s.items) ? s.items : []).slice(0, 12).map(function (it) {
+      if (!it) return null;
+      const label = trimStr(it.label, 24);
+      if (!label) return null;
+      return { label: label, desc: trimStr(it.desc, 80), score: trimStr(it.score, 8) };
+    }).filter(Boolean);
+    return items.length ? { label: trimStr(s.label, 20) || '척도', items: items } : null;
+  };
+  const grades = (Array.isArray(raw.grades) ? raw.grades : []).slice(0, 10).map(function (g) {
+    if (!g) return null;
+    const label = trimStr(g.label, 20);
+    if (!label) return null;
+    return { label: label, min: trimStr(g.min, 8), max: trimStr(g.max, 8), action: trimStr(g.action, 160) };
+  }).filter(Boolean);
+  const out = {
+    kind: kind,
+    name: trimStr(raw.name, 40) || kind,
+    example: !!raw.example,
+    kosha: !!raw.kosha,
+    freq: scale(raw.freq),
+    sev: scale(raw.sev),
+    check: scale(raw.check),
+    formula: trimStr(raw.formula, 40),
+    grades: grades,
+    cutoff: trimStr(raw.cutoff, 200),
+    residual: (raw.residual === true || raw.residual === false) ? raw.residual : null,
+    columns: (Array.isArray(raw.columns) ? raw.columns : []).slice(0, 12)
+      .map(function (c) { return trimStr(c && c.header != null ? c.header : c, 30); }).filter(Boolean)
+  };
+  /* 너무 큰 규칙은 프롬프트를 밀어낸다 — 정리한 뒤에도 길면 기법 이름만 쓴다 */
+  if (JSON.stringify(out).length > 6000) return { kind: out.kind, name: out.name, example: out.example, kosha: out.kosha, formula: '', grades: [], cutoff: '', residual: null, columns: out.columns };
+  return out;
+}
+
+function scaleLine(title, s) {
+  if (!s || !s.items || !s.items.length) return '';
+  const items = s.items.map(function (it) {
+    const d = it.desc ? '(' + it.desc + ')' : '';
+    return it.label + d;
+  }).join(' / ');
+  const lbl = s.label || '척도';
+  const shown = (lbl === title || lbl.indexOf(title) >= 0 || title.indexOf(lbl) >= 0) ? lbl : title + '(' + lbl + ')';
+  return '- ' + shown + ' 단계: ' + items;
+}
+
+function buildEvalBlock(rules) {
+  if (!rules) return '';
+  const lines = [];
+  lines.push('[평가 기법 — 분석표의 위험요소마다 이 칸도 함께 채운다]');
+  lines.push('- 기법: ' + rules.name +
+    (rules.kosha ? '  ※ KOSHA 공식 기준(안내서: 안전보건공단 위험성평가 안내서 · 고용노동부고시 제2026-73호)' :
+      rules.example ? '  ※ 사이트 기본 예시 기준(회사 문서에서 확인한 값이 아님)' : ''));
+  const f = scaleLine('빈도', rules.freq);
+  const v = scaleLine('강도', rules.sev);
+  if (f) lines.push(f);
+  if (v) lines.push(v);
+  if (rules.check) {
+    const cl = rules.check.label || '판정';
+    lines.push('- ' + (cl === '판정' ? '판정' : '판정(' + cl + ')') + ' 단계: ' + rules.check.items.map(function (it) {
+      return it.label + (it.desc ? '(' + it.desc + ')' : '');
+    }).join(' / '));
+  }
+  if (rules.formula) lines.push('- 위험도 계산식: ' + rules.formula);
+  if (rules.grades.length) {
+    lines.push('- 등급 기준: ' + rules.grades.map(function (g) {
+      const r = (g.min || g.max) ? (' [' + (g.min || '') + (g.max ? '~' + g.max : ' 이상') + ']') : '';
+      return g.label + r + (g.action ? ' → ' + g.action : '');
+    }).join(' / '));
+  }
+  if (rules.cutoff) lines.push('- ' + (rules.kind === 'checklist' ? '조치 기준' : '허용 기준') + ': ' + rules.cutoff);
+  if (rules.kind === 'checklist' || rules.kind === 'level3') {
+    lines.push('- 잔여위험 재평가: 이 기법에서는 쓰지 않는다 — residual 은 빈 문자열.');
+  } else {
+    lines.push('- 잔여위험 재평가: ' + (rules.residual === true ? '감소대책 후 남는 위험을 다시 평가해 적는다' : rules.residual === false ? '문서상 재평가 절차 없음 — residual 은 빈 문자열' : '문서에서 확인되지 않음 — residual 은 빈 문자열'));
+  }
+  lines.push('');
+  lines.push('[각 hazards[] 항목에 함께 넣을 키 — 모두 문자열]');
+  if (rules.kind === 'freq_sev' || rules.kind === 'custom') {
+    const fEx = rules.freq && rules.freq.items.length ? rules.freq.items[rules.freq.items.length - 1].label : '3';
+    const sEx = rules.sev && rules.sev.items.length ? rules.sev.items[rules.sev.items.length - 1].label : '4';
+    lines.push('- freq: 위 빈도 단계의 표기 그대로(예: "' + fEx + '"). sev: 강도 단계 표기 그대로(예: "' + sEx + '").');
+    lines.push('- score: 계산식으로 계산한 위험도 숫자(문자열). 예: ' + (rules.formula || '빈도×강도') + '.');
+    lines.push('- grade: 위 등급 기준표에 있는 이름만 그대로. 기준에 없는 값이면 빈 문자열.');
+    lines.push('- residual: 감소대책을 반영한 뒤 남는 위험도(재평가가 필요할 때만, 같은 계산식으로).');
+  } else if (rules.kind === 'checklist') {
+    if (rules.check && rules.check.items && rules.check.items.length) {
+      lines.push('- check: 위 판정 단계 표기 중 하나만 그대로(' + rules.check.items.map(function (it) { return it.label; }).join(' · ') + '). 그 밖의 표기를 만들지 않는다.');
+    } else {
+      lines.push('- check: 위 단계 표기(예: 상·중·하 또는 O·X) 중 하나. 그 밖의 표기를 만들지 않는다.');
+    }
+    lines.push('- hazard: 질문형 세부 점검 항목으로 쓴다(예: "방호장치가 정상 작동하는가?").');
+    lines.push('- measure: 판정이 「보완」일 때 개선대책을 적는다(「적정」이면 현재 조치 유지).');
+    lines.push('- score·grade·residual 은 빈 문자열.');
+  } else if (rules.kind === 'level3') {
+    if (rules.grades.length) {
+      lines.push('- grade: 위 등급(위험성 수준) 표기 중 하나만 그대로(' + rules.grades.map(function (g) { return g.label; }).join(' · ') + '). 그 밖의 표기를 만들지 않는다.');
+    } else {
+      lines.push('- grade: 위험성 수준 표기 중 하나만 그대로. 그 밖의 표기를 만들지 않는다.');
+    }
+    lines.push('- measure: 등급에 따른 감소대책을 적는다.');
+    lines.push('- score·freq·sev·residual·check·m4 는 빈 문자열.');
+  } else if (rules.kind === 'fourm') {
+    lines.push('- m4: 인적 / 기계적 / 작업환경 / 관리적 중 하나(그 위험의 주된 원인 분류).');
+    lines.push('- score·grade: 위 기준표의 값. residual: 재평가가 필요할 때만.');
+    lines.push('- freq·sev·check 는 빈 문자열.');
+  }
+  lines.push('- 위 척도·기준에 없는 등급 이름이나 점수를 새로 만들지 않는다. 계산할 수 없으면 빈 문자열로 두고 needCheck 에 「평가 기준 확인 필요」를 적는다.');
+  return lines.join('\n');
+}
+
+function buildSystem(detailLevel, evalBlock) {
+  return [SYSTEM, '', SPEC[detailLevel === 'detailed' ? 'detailed' : 'simple'], '', PHASE_GUIDE, '', CONVEYOR_NOTE]
+    .concat(evalBlock ? ['', evalBlock] : []).join('\n');
 }
 
 const SCHEMA = {
@@ -151,7 +282,15 @@ const SCHEMA = {
                     type: 'object',
                     properties: {
                       hazard: { type: 'string', description: '위험 요소(발생 조건 + 결과)' },
-                      measure: { type: 'string', description: '안전 대책(우선순위 반영, 위험 요소와 1:1)' }
+                      measure: { type: 'string', description: '안전 대책(우선순위 반영, 위험 요소와 1:1)' },
+                      /* 평가 기법을 고른 경우에만 채운다(기본 JSA 는 비운다) */
+                      freq: { type: 'string', description: '빈도(가능성) — 고른 기법의 단계 표기' },
+                      sev: { type: 'string', description: '강도(중대성) — 고른 기법의 단계 표기' },
+                      score: { type: 'string', description: '위험도(계산식으로 계산한 숫자)' },
+                      grade: { type: 'string', description: '위험도 등급 — 규칙의 등급 이름 그대로' },
+                      residual: { type: 'string', description: '감소대책 후 잔여위험도' },
+                      check: { type: 'string', description: '체크리스트 판정(규칙의 판정 표기 그대로 — 적정/보완, 상·중·하 등)' },
+                      m4: { type: 'string', description: '4M 구분(인적·기계적·작업환경·관리적)' }
                     },
                     required: ['hazard', 'measure']
                   }
@@ -276,7 +415,13 @@ function normalize(raw, detailLevel) {
         const hz = cleanText(h && (h.hazard || h.risk), detailed ? 500 : 300);
         const ms = cleanText(h && (h.measure || h.control), detailed ? 600 : 400);
         if (!hz && !ms) return;
-        pairs.push({ hazard: hz, measure: ms });
+        const pair = { hazard: hz, measure: ms };
+        /* 평가 기법(빈도×강도·4M·체크리스트)을 고른 경우의 칸 — 값이 있을 때만 담는다 */
+        EVAL_FIELDS.forEach(function (k) {
+          const v = cleanText(h && h[k], k === 'residual' ? 200 : 24);
+          if (v) pair[k] = v;
+        });
+        pairs.push(pair);
       });
       if (!pairs.length) {
         const hz = cleanText(r && r.hazard, detailed ? 500 : 300);
@@ -284,14 +429,19 @@ function normalize(raw, detailLevel) {
         if (hz || ms) pairs.push({ hazard: hz, measure: ms });
       }
       if (!task && !pairs.length) return;
-      out.phases[idx].rows.push({
+      const row = {
         task: task,
         /* 예전 필드(첫 쌍) + 쌍 배열 — 화면·저장·PDF 가 둘 다 읽는다 */
         hazard: pairs.length ? pairs[0].hazard : '',
         measure: pairs.length ? pairs[0].measure : '',
         hazards: pairs.length ? pairs.slice(0, detailed ? 4 : 1) : [{ hazard: '', measure: '' }],
         evidence: cleanText(r && r.evidence, 160) || '입력정보 기반'
-      });
+      };
+      /* 평가 칸은 쌍(hazards[])에만 두고, 첫 쌍 값을 행에도 비춰 둔다(저장·양식 채우기 호환) */
+      if (pairs.length) {
+        EVAL_FIELDS.forEach(function (k) { if (pairs[0][k]) row[k] = pairs[0][k]; });
+      }
+      out.phases[idx].rows.push(row);
     });
   });
   /* 줄 수 상한은 「모델이 폭주하지 않게」 두는 안전판일 뿐 — 13줄·1쪽에 맞추는 값이 아니다 */
@@ -1006,7 +1156,14 @@ module.exports = async function handler(req, res) {
     const askedLevel = String((body && body.detailLevel) || 'simple').trim().toLowerCase();
     const detailLevel = DETAIL_LEVELS.indexOf(askedLevel) >= 0 ? askedLevel : 'simple';
     const detailed = detailLevel === 'detailed';
-    const systemText = buildSystem(detailLevel);
+    /* 평가 기법 — 없거나 jsa 면 기존 그대로(점수 칸 없음) */
+    const evalRules = readEvalRules(body && body.eval);
+    const evalBlock = buildEvalBlock(evalRules);
+    const systemText = buildSystem(detailLevel, evalBlock);
+    /* 화면이 「어떤 기준으로 만들었는지」를 그대로 보여 줄 수 있게 함께 돌려준다 */
+    const evalInfo = evalRules
+      ? { kind: evalRules.kind, name: evalRules.name, example: evalRules.example, kosha: !!evalRules.kosha, formula: evalRules.formula, cutoff: evalRules.cutoff, residual: evalRules.residual }
+      : null;
     const maxTokens = detailed ? 8192 : 4096;
     const isVideo = String((body && body.sourceType) || '').trim().toLowerCase() === 'video';
     const maxPhotos = isVideo ? MAX_VIDEO_FRAMES : MAX_PHOTOS;
@@ -1067,6 +1224,7 @@ module.exports = async function handler(req, res) {
           ms: Date.now() - started,
           truncated: !!u.truncated,
           sourceType: isVideo ? 'video' : 'photo',
+          evaluation: evalInfo,
           result: u.result,
           usage: { photos: usable.length, rows: u.rows, flowSteps: u.result.flow.length, userKey: true }
         });
@@ -1146,6 +1304,7 @@ module.exports = async function handler(req, res) {
         truncated: !!primary.truncated,
         hedged: primary.hedged || undefined,
         sourceType: isVideo ? 'video' : 'photo',
+        evaluation: evalInfo,
         result: result,
         userKeyWarning: userKeyWarning || undefined,
         usage: {
@@ -1178,6 +1337,7 @@ module.exports = async function handler(req, res) {
         detailLevel: detailLevel,
         ms: Date.now() - started,
         truncated: !!backup.truncated,
+        evaluation: evalInfo,
         result: backup.result,
         userKeyWarning: userKeyWarning || undefined,
         usage: { photos: Math.min(usable.length, BACKUP_PHOTO_MAX), rows: backup.rows, flowSteps: backup.result.flow.length, backup: true }
