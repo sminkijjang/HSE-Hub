@@ -17,7 +17,7 @@ node tests/jsa-pdf.test.mjs
 ## 평가 방식 · 회사 표준 분석 · 평가표 테스트 (2026-12-17)
 
 ```bash
-node tests/jsa-eval.test.mjs     # 70항목
+node tests/jsa-eval.test.mjs     # 75항목
 ```
 
 `jsa.html` 의 **평가 방식 선택(기본 JSA) · 회사 표준 문서 → 규칙 추출 · 평가표 생성/수정 · 점수 열이 있는 내 양식 채우기 · 규칙 저장**
@@ -28,6 +28,7 @@ node tests/jsa-eval.test.mjs     # 70항목
 - 평가표: 빈도 2 × 강도 4 = 8, 등급 `중간`(문서 기준 5~8) — 칸을 고치면 16/`매우 높음` 으로 다시 계산되고 문서에 반영됩니다.
 - 모바일 390px: 표 대신 카드로 나뉘고 가로 넘침이 0 입니다.
 - 저장: 게스트는 localStorage, 정회원인데 `jsa_eval_profiles` 표가 없으면 브라우저로 대체하고 그 사실을 화면에 밝힙니다.
+- 저장 → 다시 열기: 저장 레코드(`jsa_documents.items[]`)에 빈도·강도·위험도·등급이 남고, 과거 JSA에서 다시 열어도 그대로 복원됩니다.
 
 설계·저장 위치·한계는 `docs/jsa-eval-standard.md` 에 정리했습니다.
 

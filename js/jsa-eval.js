@@ -242,18 +242,27 @@
     try { return !!(window.HSEAuth && window.HSEAuth.session && window.HSEAuth.session()); } catch (e) { return false; }
   }
 
+  /* 계정 DB 표가 없다는 사실(PGRST205/권한 오류)은 이번 방문 동안 기억한다 —
+     페이지를 열 때마다 404 를 다시 부르지 않게(로그인 사용자에게 콘솔 오류가 쌓이지 않도록). */
+  var DB_MISS_KEY = 'hse.jsa.eval.dbmissing';
+  function dbMark() { try { return window.sessionStorage.getItem(DB_MISS_KEY) === '1'; } catch (e) { return false; } }
+  function dbMarkSet(on) { try { if (on) window.sessionStorage.setItem(DB_MISS_KEY, '1'); else window.sessionStorage.removeItem(DB_MISS_KEY); } catch (e) { /* ignore */ } }
+
   async function loadProfiles() {
     var local = readLocalProfiles();
     var c = authClient();
     if (!c || !isMember()) { st.db = 'guest'; st.profiles = local; return st.profiles; }
+    if (dbMark()) { st.db = 'none'; st.profiles = local; return st.profiles; }
     try {
       var res = await c.from(SB_TABLE).select('*').order('updated_at', { ascending: false }).limit(40);
       if (res.error) {
         st.db = 'none';
+        dbMarkSet(true);
         st.profiles = local;
         return st.profiles;
       }
       st.db = 'ok';
+      dbMarkSet(false);
       st.profiles = (res.data || []).map(function (r) {
         var rules = r.rules && typeof r.rules === 'object' ? r.rules : {};
         return Object.assign({}, rules, {
@@ -264,6 +273,7 @@
       return st.profiles;
     } catch (e) {
       st.db = 'none';
+      dbMarkSet(true);
       st.profiles = local;
       return st.profiles;
     }
@@ -280,6 +290,7 @@
         var res = await c.from(SB_TABLE).insert({ name: label, kind: rec.kind, rules: rec }).select('*').single();
         if (res.error) throw res.error;
         st.db = 'ok';
+        dbMarkSet(false);
         rec.id = res.data.id; rec.origin = 'remote';
         st.profiles.unshift(rec);
         toast('내 계정에 저장했습니다 — 다른 기기에서 로그인하면 그대로 불러옵니다.', 'ok');
@@ -707,11 +718,14 @@
         if (!trim(row.task) && !kept.length) return;
         if (!kept.length) kept = [{ hazard: '', measure: '' }];
         kept.forEach(function (p, hi) {
+          /* 예전 저장본은 행에만 점수가 있을 수 있다 — 쌍 → 행 순서로 읽는다 */
           out.push({
             pi: pi, ri: ri, hi: hi, phase: ph.phase, task: trim(row.task),
             hazard: trim(p.hazard), measure: trim(p.measure),
-            freq: trim(p.freq), sev: trim(p.sev), score: trim(p.score), grade: trim(p.grade),
-            residual: trim(p.residual), check: trim(p.check), m4: trim(p.m4)
+            freq: trim(p.freq) || trim(row.freq), sev: trim(p.sev) || trim(row.sev),
+            score: trim(p.score) || trim(row.score), grade: trim(p.grade) || trim(row.grade),
+            residual: trim(p.residual) || trim(row.residual),
+            check: trim(p.check) || trim(row.check), m4: trim(p.m4) || trim(row.m4)
           });
         });
       });

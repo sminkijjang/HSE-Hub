@@ -421,8 +421,41 @@ try {
     await ctx.close();
   }
 
-  /* ------------------------------------------------------- 7. 모바일 기본 화면 */
-  console.log('\n[7] 모바일 기본 화면(JSA) — 겹침·가로 잘림 없음');
+  /* -------------------------------------- 7. 저장 → 다시 열기 (점수가 남는지) */
+  console.log('\n[7] 저장한 문서를 다시 열어도 위험도·등급이 남는다');
+  {
+    const { ctx, page, errors } = await newPage(browser, { width: 1440, height: 950 });
+    await page.goto(u(port), { waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(1400);
+    await page.locator('#evalMethodSelect [data-eval="freq_sev"]').click();
+    await page.locator('#fTaskName').fill('롤러 청소');
+    await page.locator('#btnAnalyze').click();
+    await page.waitForTimeout(1300);
+    await page.locator('#btnSave2').click();
+    await page.waitForTimeout(400);
+    await page.locator('#btnSaveGo').click();
+    await page.waitForTimeout(1200);
+    const saved = await page.evaluate(() => { try { return JSON.parse(localStorage.getItem('hse.jsa.docs.v1')) || []; } catch (e) { return []; } });
+    ok(saved.length === 1, '게스트 저장 1건', saved.length);
+    const it = saved[0] && saved[0].items && saved[0].items[0];
+    ok(it && it.freq === '2' && it.sev === '4' && it.score === '8' && it.grade === '주의', '저장 레코드에 빈도·강도·위험도·등급이 들어감', it && [it.freq, it.sev, it.score, it.grade]);
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(1400);
+    await page.evaluate(() => { const b = document.querySelector('[data-tab="history"]'); if (b) b.click(); });
+    await page.waitForTimeout(1200);
+    await page.locator('#histList [data-act="open"]').first().click();
+    await page.waitForTimeout(1000);
+    await page.locator('#evalMethodSelect [data-eval="freq_sev"]').click();
+    await page.waitForTimeout(400);
+    ok(await page.locator('#evalResultCard').isVisible(), '다시 연 문서에서 평가표가 다시 그려짐');
+    const row = await page.locator('#evalResultWrap .ev-desk tbody tr').first().innerText();
+    ok(/\t2\t4\t8\t주의/.test(row), '다시 열어도 2 / 4 / 8 / 주의 그대로', row.replace(/\t/g, '|').slice(0, 80));
+    eq(errors.length, 0, '콘솔 오류 0');
+    await ctx.close();
+  }
+
+  /* ------------------------------------------------------- 8. 모바일 기본 화면 */
+  console.log('\n[8] 모바일 기본 화면(JSA) — 겹침·가로 잘림 없음');
   {
     const { ctx, page, errors } = await newPage(browser, { width: 390, height: 844 });
     await page.goto(u(port), { waitUntil: 'domcontentloaded' });
