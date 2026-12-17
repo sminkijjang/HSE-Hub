@@ -6,8 +6,10 @@
 > 추출한 규칙은 **정회원이면 본인 계정(Supabase)** 에, 비로그인이면 **브라우저**에만 저장합니다.
 
 ### 기준 브랜치
-- 이 PR 은 `main` 을 base 로 하지만, **PR #54(`fix/jsa-copy-remove-company-standard`, `6ac4e1b`)** 커밋 위에서 작업해 그 변경(화면 문구 정리)을 함께 포함합니다.
+- PR #54(`fix/jsa-copy-remove-company-standard`, `6ac4e1b`) 커밋 위에서 `feat/jsa-custom-eval-standard` 를 따서 작업했습니다.
+  PR #54 는 그 뒤 **`main` 에 병합**(`628428a`)** 되어, 이 PR 의 diff 는 이 기능 변경만 담습니다.
 - `main` 병합·실서버 배포는 하지 않았습니다(**Draft**).
+- Preview: https://hse-hub-git-feat-jsa-custom-eval-standard-hse-hub1.vercel.app (Vercel 배포 성공 · 팀 SSO 보호 — Vercel 로그인 상태에서 열립니다)
 
 ---
 
