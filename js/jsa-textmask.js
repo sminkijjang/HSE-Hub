@@ -93,9 +93,9 @@
      덩어리 안에서 「줄」로 다시 나눈다. OCR 이 없어도 동작하고 사진 한 장에 30~80ms. */
   var DETECT_SIDE = 720;
 
-  function toDetectCanvas(canvas) {
+  function toDetectCanvas(canvas, side) {
     var W = canvas.width, H = canvas.height;
-    var sc = Math.min(1, DETECT_SIDE / Math.max(W, H));
+    var sc = Math.min(1, (side || DETECT_SIDE) / Math.max(W, H));
     var w = Math.max(32, Math.round(W * sc)), h = Math.max(32, Math.round(H * sc));
     var c = document.createElement('canvas');
     c.width = w; c.height = h;
@@ -377,16 +377,16 @@
   }
 
   /* 후보 상자 찾기 — canvas 전체 좌표로 돌려준다 */
-  T.detect = function (canvas) { return detectPass(canvas, false); };
+  T.detect = function (canvas, opts) { return detectPass(canvas, false, opts); };
   /* 검증용 — 후보마다 「왜 버렸는지」를 함께 돌려준다 */
-  T.debug = function (canvas) { return detectPass(canvas, true); };
+  T.debug = function (canvas, opts) { return detectPass(canvas, true, opts); };
 
-  function detectPass(canvas, withReasons) {
+  function detectPass(canvas, withReasons, opts) {
     var t0 = nowMs();
     var res = { regions: [], ms: 0, scale: 1, error: '' };
     var reasons = [];
     if (!canvas || !canvas.width || !canvas.height) return res;
-    var det = toDetectCanvas(canvas);
+    var det = toDetectCanvas(canvas, opts && opts.side);
     var g = lumaArray(det.canvas);
     if (!g) { res.error = 'getImageData'; return res; }
     var w = det.w, h = det.h;
@@ -647,25 +647,60 @@
   function digitsOf(s) { return String(s || '').replace(/\D/g, ''); }
   function squeeze(s) { return String(s || '').replace(/\s+/g, ''); }
 
-  /* 「가려야 하는 글자」인지 — 맞으면 {blur:true, kind, why} */
-  T.classifyLine = function (lineText) {
+  /* 성씨 — 「홍길동 과장」은 이름이지만 「작업 책임자」의 「작업」은 이름이 아니다.
+     문서에는 「작업책임자」처럼 직함이 붙은 라벨이 흔해, 성씨로 시작할 때만 이름으로 본다. */
+  var SURNAMES = '김이박최정강조윤장임한오서신권황안송류전홍고문양손배백허유남심노하곽성차주우구민진지엄채원천방공현함변염여추도소석선설마길연위표명기반라왕금옥육인맹제모탁국어은편';
+  function nameLike(t) { return !!(t && t.length >= 2 && SURNAMES.indexOf(t.charAt(0)) >= 0); }
+  /* 그 줄에 「성씨로 시작하는 이름 + 직함/라벨」이 있는지 */
+  function hasName(probe) {
+    var found = false;
+    [[NAME_TITLE_RE, 1], [NAME_LABEL_RE, 2]].forEach(function (p) {
+      var r = new RegExp(p[0].source, 'g');
+      var m;
+      while ((m = r.exec(probe)) !== null) {
+        if (nameLike(m[p[1]] || '')) found = true;
+        if (m.index === r.lastIndex) r.lastIndex++;
+      }
+    });
+    return found;
+  }
+
+  /* 사번 라벨 — 「사번: A1234」처럼 라벨이 붙은 값만 가린다(문서 모드 공통) */
+  var EMP_LABEL_RE = /(사번|사원\s*번호|사원\s*ID|종사자\s*번호|EMP(?:LOYEE)?\s*(?:NO|ID|NUMBER|#))\s*[:：#]?\s*([A-Za-z]{0,4}-?\d{3,10})/i;
+  /* 문서 모드에서 회사 표기 — 「㈜대한테크」처럼 법인 표기 + 상호만 덮는다(줄 전체를 덮지 않는다) */
+  var DOC_ORG_RE = /(㈜|\(주\)|주식회사)\s*[가-힣A-Za-z0-9]{1,12}/;
+
+  /* 「가려야 하는 글자」인지 — 맞으면 {blur:true, kind, why}
+     opts.mode === 'doc' : 표·문서 사진용.  6자리 이상 「숫자만 있는 줄」 규칙을 쓰지 않는다 —
+     문서의 수치(수량·치수·압력·시간)는 JSA 판단에 필요하기 때문이다. 사번은 라벨이 있을 때만 가린다.
+     문서 OCR 은 한국어를 「사 번 : 4 1 2 3 4」처럼 띄여 내놓는다 — 그래서 공백을 빼고도 검사한다. */
+  T.classifyLine = function (lineText, opts) {
+    var mode = (opts && opts.mode) || 'photo';
     var line = String(lineText || '');
     var sq = squeeze(line);
     if (!sq) return { blur: false, kind: '', why: 'empty' };
+    var probe = mode === 'doc' ? sq : line;
     var toks = termTokens();
     for (var i = 0; i < toks.length; i++) {
       if (sq.indexOf(toks[i].t) >= 0) return { blur: true, kind: toks[i].kind, why: 'term:' + toks[i].kind };
     }
-    if (EMAIL_RE.test(line)) return { blur: true, kind: 'email', why: 'email' };
-    var dm = PHONE_RE.exec(line);
+    if (EMAIL_RE.test(probe)) return { blur: true, kind: 'email', why: 'email' };
+    var dm = PHONE_RE.exec(probe);
     if (dm && digitsOf(dm[0]).length >= 9 && digitsOf(dm[0]).length <= 13) return { blur: true, kind: 'phone', why: 'phone' };
-    if (BIZ_RE.test(line)) return { blur: true, kind: 'biz', why: 'biz' };
-    if (CORP_RE.test(line) || RRN_RE.test(line)) return { blur: true, kind: 'id', why: 'id' };
+    if (BIZ_RE.test(probe)) return { blur: true, kind: 'biz', why: 'biz' };
+    if (CORP_RE.test(probe) || RRN_RE.test(probe)) return { blur: true, kind: 'id', why: 'id' };
     if (PLATE_RE.test(sq)) return { blur: true, kind: 'plate', why: 'plate' };
-    if (NAME_TITLE_RE.test(line) || NAME_LABEL_RE.test(line)) return { blur: true, kind: 'name', why: 'name' };
+    if (EMP_LABEL_RE.test(probe)) return { blur: true, kind: 'emp', why: 'emp' };
+    if (mode === 'doc') {
+      if (hasName(probe)) return { blur: true, kind: 'name', why: 'name' };
+    } else if (NAME_TITLE_RE.test(probe) || NAME_LABEL_RE.test(probe)) {
+      return { blur: true, kind: 'name', why: 'name' };
+    }
     if (ORG_RE.test(line)) return { blur: true, kind: 'company', why: 'org' };
-    var d = digitsOf(sq);
-    if (d.length >= 6 && d.length === sq.length) return { blur: true, kind: 'number', why: 'digits' };
+    if (mode !== 'doc') {
+      var d = digitsOf(sq);
+      if (d.length >= 6 && d.length === sq.length) return { blur: true, kind: 'number', why: 'digits' };
+    }
     return { blur: false, kind: '', why: 'keep' };
   };
 
@@ -721,7 +756,7 @@
     return boxes;
   }
 
-  function findSpans(compact, map, re, groupIdx) {
+  function findSpans(compact, map, re, groupIdx, filter) {
     var spans = [];
     var r = new RegExp(re.source, re.flags.indexOf('g') < 0 ? re.flags + 'g' : re.flags);
     var m;
@@ -729,11 +764,14 @@
       var gi = groupIdx || 0;
       var txt = m[gi];
       if (txt == null) { if (m.index === r.lastIndex) r.lastIndex++; continue; }
-      var off = 0;
-      if (gi > 0) {
-        for (var k = 1; k < gi; k++) off += (m[k] || '').length;
-        off += m[0].indexOf(txt, off);
-      }
+      if (filter && !filter(txt)) { if (m.index === r.lastIndex) r.lastIndex++; continue; }
+      /* 앞 그룹들의 길이만큼 건너뛰고, 이 그룹이 시작하는 자리를 전체 일치 안에서 찾는다.
+         (전에는 gi=0 일 때 off 를 0 으로 두어 전화번호·이메일 상자가 늘 줄 맨 앞에 찍혔다) */
+      var startAt = 0;
+      if (gi > 0) for (var k = 1; k < gi; k++) startAt += (m[k] || '').length;
+      var at = m[0].indexOf(txt, startAt);
+      if (at < 0) at = 0;
+      var off = m.index + at;
       var s = map[off], e = map[off + txt.length - 1];
       if (s != null && e != null) spans.push({ s: s, e: e });
       if (m.index === r.lastIndex) r.lastIndex++;
@@ -741,20 +779,23 @@
     return spans;
   }
 
-  /* 줄 판정(verdict)에 따라 덮을 글자 구간을 돌려준다. 비어 있으면 줄 전체를 덮는다. */
+  /* 줄 판정(verdict)에 따라 덮을 글자 구간을 돌려준다. 비어 있으면 줄 전체를 덮는다.
+     「내가 지정한 회사명·팀·부서·책임자」(term)는 안전 문구 필터를 거치지 않는다 —
+     「산업안전팀」처럼 「안전」이 들어간 부서명도 가려야 하기 때문이다. */
   function blurSpansFor(words, verdict, lineText) {
     var chars = charsOfLine(words);
     if (!chars.length) return [];
     var cm = compactOf(chars);
     var compact = cm.compact, map = cm.map;
     var spans = [];
+    var termSpans = [];
 
     if (verdict.why && verdict.why.indexOf('term:') === 0) {
       var toks = termTokens();
       toks.forEach(function (tk) {
         var i = compact.indexOf(tk.t);
         while (i >= 0) {
-          spans.push({ s: map[i], e: map[i + tk.t.length - 1] });
+          termSpans.push({ s: map[i], e: map[i + tk.t.length - 1] });
           i = compact.indexOf(tk.t, i + 1);
         }
       });
@@ -772,6 +813,15 @@
     } else if (verdict.kind === 'name') {
       spans = findSpans(compact, map, NAME_TITLE_RE, 1);
       if (!spans.length) spans = findSpans(compact, map, NAME_LABEL_RE, 2);
+    } else if (verdict.kind === 'emp') {
+      spans = findSpans(compact, map, EMP_LABEL_RE, 2);
+    } else if (verdict.kind === 'company' && verdict.why === 'org') {
+      /* 문서: 「㈜대한테크」처럼 법인 표기 + 상호만 덮는다(그 줄의 작업 내용은 남긴다) */
+      spans = findSpans(compact, map, DOC_ORG_RE, 0);
+      if (!spans.length) {
+        var i3 = compact.indexOf(squeeze(lineText));
+        if (i3 >= 0) spans.push({ s: map[i3], e: map[i3 + squeeze(lineText).length - 1] });
+      }
     } else if (verdict.kind === 'company' || verdict.kind === 'dept') {
       var i2 = compact.indexOf(squeeze(lineText));
       if (i2 >= 0) spans.push({ s: map[i2], e: map[i2 + squeeze(lineText).length - 1] });
@@ -779,12 +829,76 @@
       spans = findSpans(compact, map, /\d{6,}/, 0);
     }
 
-    /* 안전 문구가 섞인 구간은 통째로 덮지 않는다 — 남길 글자는 남긴다 */
+    /* 안전 문구가 섞인 구간은 통째로 덮지 않는다 — 남길 글자는 남긴다
+       (단, 내가 지정한 회사명·부서·책임자 term 은 예외 — 사용자가 가리라고 한 값이다) */
     spans = spans.filter(function (sp) {
       var t = chars.slice(sp.s, sp.e + 1).map(function (c) { return c.ch; }).join('');
       return !SAFE_RE.test(t);
     });
-    return spansToBoxes(chars, spans);
+    return spansToBoxes(chars, spans.concat(termSpans));
+  }
+
+  /* 문서 모드 — 한 줄에서 「가릴 패턴을 전부」 찾는다.
+     사진 판정(blurSpansFor)은 줄을 하나의 종류로만 보지만, 문서는 「작업책임자: 홍길동 과장  연락처: 010-…」처럼
+     한 줄에 이름과 전화가 같이 온다. 종류를 하나만 골라 가리면 다른 쪽이 그대로 남는다. */
+  var DOC_PATTERNS = [
+    { re: EMAIL_RE, gi: 0 },
+    { re: PHONE_RE, gi: 0 },
+    { re: BIZ_RE, gi: 0 },
+    { re: RRN_RE, gi: 0 },
+    { re: CORP_RE, gi: 0 },
+    { re: /(\d{2,3})[가-힣]{1,2}(\d{4})/, gi: 0 },   /* 번호판 */
+    { re: EMP_LABEL_RE, gi: 2 },
+    { re: NAME_TITLE_RE, gi: 1, name: true },
+    { re: NAME_LABEL_RE, gi: 2, name: true },
+    { re: DOC_ORG_RE, gi: 0 }
+  ];
+  function spansForDoc(words, lineText) {
+    var chars = charsOfLine(words);
+    if (!chars.length) return [];
+    var cm = compactOf(chars);
+    var compact = cm.compact, map = cm.map;
+    var spans = [], termSpans = [];
+    termTokens().forEach(function (tk) {
+      var i = compact.indexOf(tk.t);
+      while (i >= 0) {
+        termSpans.push({ s: map[i], e: map[i + tk.t.length - 1] });
+        i = compact.indexOf(tk.t, i + 1);
+      }
+    });
+    DOC_PATTERNS.forEach(function (pt) {
+      try {
+        findSpans(compact, map, pt.re, pt.gi, pt.name ? nameLike : null).forEach(function (sp) { spans.push(sp); });
+      } catch (e) { /* 패턴 하나가 실패해도 나머지는 그대로 */ }
+    });
+    spans = spans.filter(function (sp) {
+      var t = chars.slice(sp.s, sp.e + 1).map(function (c) { return c.ch; }).join('');
+      return !SAFE_RE.test(t);
+    });
+    var boxes = spansToBoxes(chars, spans.concat(termSpans));
+    /* 같은 글자를 두 규칙이 잡으면 상자가 겹친다 — 눈에 잘게 보이지 않게 합친다 */
+    return mergeOverlap(boxes);
+  }
+
+  function mergeOverlap(boxes) {
+    var out = [];
+    boxes.forEach(function (b) {
+      for (var i = 0; i < out.length; i++) {
+        var a = out[i];
+        var x0 = Math.max(a.x, b.x), y0 = Math.max(a.y, b.y);
+        var x1 = Math.min(a.x + a.w, b.x + b.w), y1 = Math.min(a.y + a.h, b.y + b.h);
+        var ov = Math.max(0, x1 - x0) * Math.max(0, y1 - y0);
+        var un = a.w * a.h + b.w * b.h - ov;
+        if (un > 0 && ov / un > 0.28) {
+          var nx0 = Math.min(a.x, b.x), ny0 = Math.min(a.y, b.y);
+          var nx1 = Math.max(a.x + a.w, b.x + b.w), ny1 = Math.max(a.y + a.h, b.y + b.h);
+          out[i] = { x: nx0, y: ny0, w: nx1 - nx0, h: ny1 - ny0 };
+          return;
+        }
+      }
+      out.push(b);
+    });
+    return out;
   }
 
   /* ================================================== 사진 한 장 스캔(①②③) */
@@ -797,7 +911,7 @@
     var t0 = nowMs();
     var out = { regions: [], kept: [], engine: 'detect', ms: 0, loadMs: 0, error: '', candidates: 0, ocr: false, detectMs: 0 };
     if (!canvas || !canvas.width) return out;
-    var det = T.detect(canvas);
+    var det = T.detect(canvas, opts);
     out.candidates = det.regions.length;
     out.detectMs = det.ms;
     if (!det.regions.length) { out.ms = Math.round(nowMs() - t0); return out; }
@@ -809,7 +923,7 @@
       for (var q = 0; q < uniq.length; q++) if (iou(b, uniq[q]) > 0.55) return;
       uniq.push(b);
     });
-    var list = uniq.sort(function (a, b) { return (b.w * b.h) - (a.w * a.h); }).slice(0, MAX_REGIONS);
+    var list = uniq.sort(function (a, b) { return (b.w * b.h) - (a.w * a.h); }).slice(0, opts.maxRegions || MAX_REGIONS);
     var worker;
     try {
       worker = await ensureOcr();
@@ -837,7 +951,7 @@
         continue;
       }
       var line = read.words.map(function (w) { return w.text; }).join(' ');
-      var verdict = T.classifyLine(line);
+      var verdict = T.classifyLine(line, { mode: opts.mode || 'photo' });
       if (!verdict.blur) {
         out.kept.push({ x: r.x, y: r.y, w: r.w, h: r.h, text: line, why: verdict.why });
         continue;
@@ -866,6 +980,156 @@
     out.ms = Math.round(nowMs() - t0);
     OCR.lastMs = out.ms;
     out.loadMs = Math.round(OCR.loadMs);
+    return out;
+  };
+
+  /* ======================================= ①-b 문서(표·스캔) 줄 찾기 — OCR 한 번
+     사진용 detect() 는 「표 테두리에 연결된 한 덩어리」를 글자 줄로 나누기 어렵다.
+     문서는 배경이 흰 종이라 OCR 에 페이지 전체를 한 번에 넘기고(PSM 6 = 균일 블록),
+     돌려받은 단어의 위치로 줄을 구성한 뒤 줄마다 「가릴지/남길지」를 판정한다.
+     줄 수가 20~40줄이라 줄마다 따로 자르는 것보다 빠르고, 표의 칸 경계도 그대로 나온다. */
+  function toDocCanvas(canvas, side) {
+    var W = canvas.width, H = canvas.height;
+    var sc = Math.min(1, (side || 1600) / Math.max(W, H));
+    var w = Math.max(32, Math.round(W * sc)), h = Math.max(32, Math.round(H * sc));
+    var c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    var ctx = c.getContext('2d');
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, w, h);
+    try { ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; } catch (e) { /* ignore */ }
+    ctx.drawImage(canvas, 0, 0, w, h);
+    return { canvas: c, dataUrl: c.toDataURL('image/png'), w: w, h: h, scale: sc };
+  }
+
+  /* 단어 상자 → 줄 묶음 (표의 행 단위). OCR 은 읽은 순서가 들쭉날쭉해서 좌표로 다시 묶는다. */
+  function groupLines(words) {
+    var ws = (words || []).map(function (b) {
+      var bb = (b && b.bbox) || {};
+      return {
+        text: String((b && b.text) || '').replace(/\s+/g, ' ').trim(),
+        conf: typeof b.confidence === 'number' ? b.confidence / 100 : 0,
+        x: bb.x0 || 0, y: bb.y0 || 0,
+        w: Math.max(1, (bb.x1 || 0) - (bb.x0 || 0)),
+        h: Math.max(1, (bb.y1 || 0) - (bb.y0 || 0))
+      };
+    }).filter(function (w) { return w.text && w.h >= 4; });
+    ws.sort(function (a, b) { return (a.y + a.h / 2) - (b.y + b.h / 2); });
+    var lines = [];
+    ws.forEach(function (w) {
+      var cy = w.y + w.h / 2;
+      var cur = lines.length ? lines[lines.length - 1] : null;
+      if (cur) {
+        var lineCy = cur.cy;
+        var tol = Math.max(w.h, cur.h) * 0.55;
+        if (Math.abs(cy - lineCy) <= tol) {
+          cur.words.push(w);
+          cur.cy = (cur.cy * (cur.words.length - 1) + cy) / cur.words.length;
+          cur.h = Math.max(cur.h, w.h);
+          return;
+        }
+      }
+      lines.push({ cy: cy, h: w.h, words: [w] });
+    });
+    lines.forEach(function (l) { l.words.sort(function (a, b) { return a.x - b.x; }); });
+    lines.sort(function (a, b) { return a.cy - b.cy; });
+    return lines;
+  }
+
+  /* 가림 상자를 「걸친 단어 전체」로 넓힌다.
+     OCR 이 내놓는 단어 상자는 글자 폭과 조금씩 어긋나서, 글자 위치만 믿으면
+     이름의 첫 글자나 전화번호 끝자리가 남는다. 개인정보는 대개 한 낱말로 찍히므로
+     상자에 조금이라도 걸친 단어는 통째로 덮는 편이 안전하다. */
+  function expandToWords(b, words) {
+    var x0 = b.x, y0 = b.y, x1 = b.x + b.w, y1 = b.y + b.h;
+    (words || []).forEach(function (w) {
+      var ix = Math.min(x1, w.x + w.w) - Math.max(x0, w.x);
+      var iy = Math.min(y1, w.y + w.h) - Math.max(y0, w.y);
+      if (ix <= 0 || iy <= 0) return;
+      var ov = ix * iy, wa = Math.max(1, w.w * w.h);
+      if (ov / wa >= 0.18) {
+        x0 = Math.min(x0, w.x); y0 = Math.min(y0, w.y);
+        x1 = Math.max(x1, w.x + w.w); y1 = Math.max(y1, w.y + w.h);
+      }
+    });
+    return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+  }
+
+  /* 문서 한 장 → {regions(가릴 곳), kept(남긴 줄), lines, ms, error} */
+  T.scanDoc = async function (canvas, opts) {
+    opts = opts || {};
+    var t0 = nowMs();
+    var out = { regions: [], kept: [], engine: 'tesseract.js-ko', ms: 0, error: '', lines: 0, ocr: false, chars: 0, mode: 'doc' };
+    if (!canvas || !canvas.width) return out;
+    if (!settings.ocr) { out.error = 'ocr_off'; return out; }
+    var prep = toDocCanvas(canvas, opts.side || 1600);
+    var worker;
+    try {
+      worker = await ensureOcr();
+    } catch (e) {
+      out.error = 'ocr_unavailable';
+      out.ms = Math.round(nowMs() - t0);
+      return out;
+    }
+    out.ocr = true;
+    try { await worker.setParameters({ tessedit_pageseg_mode: '6', preserve_interword_spaces: '1' }); } catch (e) { /* ignore */ }
+    var res = null;
+    try { res = await worker.recognize(prep.dataUrl); } catch (e) { out.error = 'ocr_failed'; out.ms = Math.round(nowMs() - t0); return out; }
+    try { await worker.setParameters({ tessedit_pageseg_mode: '7' }); } catch (e) { /* ignore */ }
+    OCR.crops++;
+    var data = (res && res.data) || {};
+    var words = data.words || [];
+    if (!words.length && data.lines && data.lines.length) {
+      data.lines.forEach(function (l) { (l.words || []).forEach(function (w) { w.bbox = w.bbox || l.bbox; words.push(w); }); });
+    }
+    var lines = groupLines(words);
+    out.lines = lines.length;
+    var sx = canvas.width / prep.w, sy = canvas.height / prep.h;
+    var maxLines = opts.maxLines || 80;
+    if (opts.detail) out.detail = [];
+    lines.slice(0, maxLines).forEach(function (ln) {
+      var text = ln.words.map(function (w) { return w.text; }).join(' ');
+      out.chars += text.replace(/\s/g, '').length;
+      var verdict = T.classifyLine(text, { mode: 'doc' });
+      var dbg = opts.detail ? { text: text, y: Math.round(ln.cy * sy), verdict: verdict, words: ln.words.map(function (w) { return [w.text, Math.round(w.x), Math.round(w.w)]; }) } : null;
+      if (opts.detail) out.detail.push(dbg);
+      if (!verdict.blur) {
+        out.kept.push({ text: text, why: verdict.why, y: Math.round(ln.cy * sy) });
+        return;
+      }
+      /* 단어 좌표를 원본 캔버스 좌표로 옮긴 뒤 글자 구간만 덮을 상자를 만든다 */
+      var words2 = ln.words.map(function (w) {
+        return { text: w.text, x: w.x * sx, y: w.y * sy, w: w.w * sx, h: w.h * sy, conf: w.conf };
+      });
+      var parts = spansForDoc(words2, text).map(function (b) { return expandToWords(b, words2); });
+      if (dbg) dbg.parts = parts.map(function (b) { return [Math.round(b.x), Math.round(b.y), Math.round(b.w), Math.round(b.h)]; });
+      if (!parts.length) {
+        /* 줄은 개인정보인데 구간을 못 골랐으면 그 줄 전체(단어 상자 범위)를 덮는다 */
+        var x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+        words2.forEach(function (w) {
+          if (w.x < x0) x0 = w.x;
+          if (w.y < y0) y0 = w.y;
+          if (w.x + w.w > x1) x1 = w.x + w.w;
+          if (w.y + w.h > y1) y1 = w.y + w.h;
+        });
+        parts = [{ x: x0, y: y0, w: x1 - x0, h: y1 - y0 }];
+      }
+      parts.forEach(function (b) {
+        /* 글자 상자는 OCR 이 잡은 글자 폭에서 조금씩 어긋난다 — 앞뒤로 반 글자씩 넓혀
+           이름의 첫 글자나 전화번호 끝자리가 남지 않게 한다(문서는 라벨이 조금 가려도 무관). */
+        var padX = Math.max(6, b.h * 0.5), padY = Math.max(2, b.h * 0.15);
+        var bx = Math.max(0, b.x - padX), by = Math.max(0, b.y - padY);
+        var bx2 = Math.min(canvas.width, b.x + b.w + padX), by2 = Math.min(canvas.height, b.y + b.h + padY);
+        if (bx2 - bx < 6 || by2 - by < 6) return;
+        out.regions.push({
+          x: bx, y: by, w: bx2 - bx, h: by2 - by,
+          kind: verdict.kind, text: text, conf: ln.words[0] ? ln.words[0].conf : 0
+        });
+      });
+    });
+    out.regions = dedupe(out.regions);
+    out.ms = Math.round(nowMs() - t0);
+    OCR.lastMs = out.ms;
     return out;
   };
 
@@ -901,7 +1165,7 @@
   T.kindLabel = function (kind) {
     var map = {
       phone: '전화번호', plate: '번호판', email: '이메일', id: '주민·사업자번호',
-      number: '숫자열(사번·계약번호)', name: '이름', company: '회사·사업장명', dept: '부서명'
+      number: '숫자열(사번·계약번호)', name: '이름', company: '회사·사업장명', dept: '부서명', emp: '사번'
     };
     return map[kind] || '개인정보';
   };

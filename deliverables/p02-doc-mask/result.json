@@ -1,0 +1,116 @@
+{
+ "passed": 22,
+ "total": 22,
+ "results": [
+  {
+   "name": "경로1: /api/jsa-upgrade 요청 1건 · docImages 1장",
+   "pass": true,
+   "detail": "docImages=1"
+  },
+  {
+   "name": "경로1: 전송 이미지가 원본과 다름(가림 적용)",
+   "pass": true,
+   "detail": "sent 115080B vs orig 123960B"
+  },
+  {
+   "name": "경로1: 메타에서 사업장·부서·작업책임자 값이 사라짐",
+   "pass": true,
+   "detail": "{\"docTitle\": \"컨베이어 롤러 교체\", \"process\": \"\", \"equipment\": \"\", \"site\": \"[사업장]\"}"
+  },
+  {
+   "name": "경로1: 자유 원문에서 사업장·부서·작업책임자·전화가 표식으로 치환",
+   "pass": true,
+   "detail": "===== 직접 붙여넣은 원문 =====\n[사업장] [담당부서] [작업책임자] 과장이 작성한 문서입니다. 연락처 [연락처]. 컨베이어 롤러 교체 작업."
+  },
+  {
+   "name": "경로1: redaction 메타에 docImagesMasked·docImageRegions 기록",
+   "pass": true,
+   "detail": "{\"applied\": true, \"text\": 5, \"docImages\": 1, \"docImagesMasked\": 1, \"docImageRegions\": 10, \"docImageFaces\": 0, \"docImageText\": 10, \"docImageEngine\": \"yunet-worker\"}"
+  },
+  {
+   "name": "경로1: 머리(회사·이름·전화) 영역 픽셀이 실제로 바뀜",
+   "pass": true,
+   "detail": "바뀐 픽셀 11.51%"
+  },
+  {
+   "name": "경로1: 표 본문(작업내용·위험요인)은 픽셀이 그대로",
+   "pass": true,
+   "detail": "바뀐 픽셀 0.000%"
+  },
+  {
+   "name": "경로1: 전송본 OCR로 가짜 전화·이름·회사명이 읽히지 않음",
+   "pass": true,
+   "detail": "leaked=[] / lines=10"
+  },
+  {
+   "name": "경로1: 전송본 OCR로 작업내용·위험요인 글자는 그대로 읽힘",
+   "pass": true,
+   "detail": "kept=['컨베이어', '협착', '분진', '방진마스크', '출입금지']"
+  },
+  {
+   "name": "경로1: 가림이 꺼져 있으면 경고 확인창이 뜬다",
+   "pass": true,
+   "detail": "전송 전 가림이 꺼져 있습니다.\n문서 이미지 1장이 회사명·부서·이름·연락처·얼굴 그대로 AI로 전송됩니다.\n그대로 전송할까요?"
+  },
+  {
+   "name": "경로1: 가림 OFF + 남은 문서 이미지 → 확인 후 전송(사용자 선택 존중)",
+   "pass": true,
+   "detail": "calls=1"
+  },
+  {
+   "name": "경로2: /api/jsa-standard-analyze 요청에 images 1장",
+   "pass": true,
+   "detail": "images=1"
+  },
+  {
+   "name": "경로2: 전송 이미지가 원본과 다름(가림 적용)",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "경로2: redaction에 imagesMasked·imageRegions 기록",
+   "pass": true,
+   "detail": "{\"applied\": true, \"text\": 0, \"images\": 1, \"imagesMasked\": 1, \"imageRegions\": 10, \"imageFaces\": 0, \"audio\": \"excluded\", \"local\": true}"
+  },
+  {
+   "name": "경로2: 전송본 OCR로 가짜 전화·이름·회사명이 읽히지 않음",
+   "pass": true,
+   "detail": "leaked=[]"
+  },
+  {
+   "name": "경로2: 전송본 OCR로 표준 문서 글자(기법·척도)는 읽힘",
+   "pass": true,
+   "detail": "kept=['컨베이어', '협착', '분진', '방진마스크', '출입금지']"
+  },
+  {
+   "name": "경로1b: 스캔 PDF 페이지 이미지도 docImages로 전송·가림",
+   "pass": true,
+   "detail": "{\"docImages\": 1, \"docImagesMasked\": 1, \"docImageRegions\": 10}"
+  },
+  {
+   "name": "경로1b: 스캔 페이지 전송본에서 가짜 개인정보가 읽히지 않음",
+   "pass": true,
+   "detail": "위 의 ㅎ 험 성 평가 실 실시 결과표 (154) | 문 서 번호: 15&4-2026-1217 | 사 버 09 | 위인 | 컨베이어 롤러 교체 | 회 전 부 말 림 (협착) 전원 차단 후 [070 표지 부착 | 2 | 진 기 분 전 청소 | 분 린 비"
+  },
+  {
+   "name": "경로1c: OCR 엔진 실패 시 경고 확인창이 뜬다",
+   "pass": true,
+   "detail": "문서 이미지에서 글자를 판독할 수 없어 개인정보 글자를 가리지 못했습니다(얼굴 가림만 적용).\n문서 이미지 1장에 회사명·이름·연락처가 남아 있을 수 있습니다.\n그대로 전송할까요?"
+  },
+  {
+   "name": "경로1c: 확인창에서 취소하면 전송하지 않는다(차단 동작)",
+   "pass": true,
+   "detail": "calls=0"
+  },
+  {
+   "name": "모바일 390px: 문서 이미지 목록·배지 가로 넘침 0px",
+   "pass": true,
+   "detail": "overflow=0"
+  },
+  {
+   "name": "콘솔 오류 0건",
+   "pass": true,
+   "detail": ""
+  }
+ ]
+}
