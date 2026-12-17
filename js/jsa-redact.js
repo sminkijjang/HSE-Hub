@@ -239,6 +239,29 @@
     return { meta: out, hits: hits, total: total, map: map };
   };
 
+  /* ------------------------------- 1-d) 자유 문장 — 사업장·부서·작업책임자까지
+     사업장·부서·작업책임자 칸의 값이 자유 문장(붙여넣은 원문) 안에 들어 있어도
+     같은 표식([사업장]·[담당부서]·[작업책임자])으로 바꾼 뒤 일반 규칙을 적용한다.
+     돌려주는 map 은 maskMeta 와 같은 모양이라 응답 복원에 같이 쓸 수 있다. */
+  R.maskFreeText = function (text, form) {
+    var src = String(text == null ? '' : text);
+    var hits = {}, total = 0, map = {};
+    var f = form || {};
+    if (!src || !settings.on) return { text: src, hits: hits, total: 0, map: map };
+    var out = src;
+    SLOTS.forEach(function (slot) {
+      var val = String(f[slot.key] || '').trim();
+      if (val) map[slot.label] = val;
+      if (!val || !R.isCatOn('term')) return;
+      var sw = swapValue(out, val, slot.label);
+      if (sw.n) { out = sw.text; hits.term = (hits.term || 0) + sw.n; total += sw.n; }
+    });
+    var m = R.maskText(out);
+    for (var k in m.hits) hits[k] = (hits[k] || 0) + m.hits[k];
+    total += m.total;
+    return { text: m.text, hits: hits, total: total, map: map };
+  };
+
   /* ------------------------------------------- 1-c) AI 응답 → 원래 값으로 복원 */
   /* 응답 안의 [사업장]·[담당부서]·[작업책임자] 를 사용자가 입력한 값으로 되돌린다.
      (이름·연락처 같은 다른 표식은 그대로 둔다 — 복원할 원본을 남기지 않는 편이 안전하다.) */
@@ -524,9 +547,21 @@
     if (kind === 'face') return Math.max(6, Math.round(side / 8));
     return Math.max(9, Math.round(side / 3));
   }
-  function mosaicAll(canvas, regions) {
+  /* solidText === true 이면 글자 영역은 모자이크 대신 **단색 바로 덮는다**(문서용).
+     문서는 글자 높이가 작아(20~30px) 모자이크 블록이 9px 이면 숫자 윤곽이 남는다 —
+     「판독 불가」가 목적이므로 문서 모드에서는 확실히 덮는다. 얼굴은 늘 모자이크. */
+  function mosaicAll(canvas, regions, solidText) {
     var ctx = canvas.getContext('2d');
     regions.forEach(function (b) {
+      if (solidText && b.kind !== 'face') {
+        var x = Math.max(0, Math.round(b.x)), y = Math.max(0, Math.round(b.y));
+        var w = Math.max(2, Math.round(b.w)), h = Math.max(2, Math.round(b.h));
+        ctx.save();
+        ctx.fillStyle = '#6b727b';
+        ctx.fillRect(x, y, w, h);
+        ctx.restore();
+        return;
+      }
       mosaicRect(ctx, b.x, b.y, b.w, b.h, mosaicBlock(b.kind, b.w, b.h));
     });
   }
@@ -552,15 +587,20 @@
     });
   };
 
-  /* 캔버스에서 글자를 찾아 판정 — {regions, kept, engine, ms, error} */
+  /* 캔버스에서 글자를 찾아 판정 — {regions, kept, engine, ms, error}
+     opts.doc === true 이면 문서 모드(표·스캔): 페이지를 OCR 한 번에 읽어 줄마다 판정한다.
+     opts.form 으로 사업장·부서·책임자 값을 직접 넘길 수 있다(없으면 화면 입력값). */
   var TEXT_WARNED = false;
-  R.detectText = async function (canvas) {
+  R.detectText = async function (canvas, opts) {
+    opts = opts || {};
     var tx = textScanner();
     var out = { regions: [], kept: [], engine: 'none', ms: 0, error: '' };
     if (!tx || !settings.text || !tx.isOn || !tx.isOn()) { out.error = 'text_off'; return out; }
     try {
-      R.syncTextTerms();
-      out = await tx.scan(canvas);
+      R.syncTextTerms(opts.form);
+      out = opts.doc && tx.scanDoc
+        ? await tx.scanDoc(canvas, opts)
+        : await tx.scan(canvas, opts);
     } catch (e) {
       out.error = String((e && e.message) || e);
     }
@@ -568,7 +608,7 @@
        사용자는 「글자도 가려졌다」고 오해할 수 있다. 얼굴 가림은 그대로 동작한다. */
     if (out.error === 'ocr_unavailable' && !TEXT_WARNED) {
       TEXT_WARNED = true;
-      toastSafe('사진 속 글자 판독을 쓸 수 없습니다(OCR 자산 로드 실패) — 얼굴 가림은 그대로 동작합니다. 필요한 글자는 「가리기」로 직접 가려 주세요.');
+      toastSafe('글자 판독을 쓸 수 없습니다(OCR 자산 로드 실패) — 얼굴 가림은 그대로 동작합니다. 필요한 글자는 「가리기」로 직접 가려 주세요.');
     }
     return out;
   };
@@ -594,7 +634,7 @@
       res.faces = found.regions.length;
     }
     if (settings.text && opts.text !== false) {
-      var tres = await R.detectText(canvas);
+      var tres = await R.detectText(canvas, opts);
       res.textEngine = tres.engine;
       res.textError = tres.error || '';
       res.ms += tres.ms || 0;
@@ -611,7 +651,7 @@
       res.regions = [];
       return res;
     }
-    mosaicAll(canvas, regions);
+    mosaicAll(canvas, regions, opts.solid);
     res.regions = regions;
     res.count = regions.length;
     return res;
@@ -660,8 +700,60 @@
     }
   };
 
-  /* 프레임 썸네일 다시 만들기(가려진 픽셀 기준) */
-  R.makeThumb = async function (dataUrl, maxSide, quality) {
+  /* ------------------------- 4-b) 문서 이미지(스캔 PDF 페이지·표 사진) 한 장 가리기
+     사진과 목적이 다르다 — 문서는 **글자가 읽혀야** AI 가 작업내용·위험요인·수치를 뽑는다.
+     그래서 모든 글자를 덮지 않고, **개인정보 글자만**(회사명·사업장·부서·이름·전화·사번·이메일)
+     덮는다. 문서에 붙은 사람 얼굴도 함께 가린다.
+     보존(문서 모드 규칙): 작업 내용·설비·위험요인·안전대책·수치·안전표지(화기엄금·출입금지…).
+     opts = { w, h, quality, form }  ← form 을 주면 그 값 기준으로 가릴 회사·부서·이름을 정한다. */
+  R.maskDocDataUrl = async function (dataUrl, opts) {
+    opts = opts || {};
+    var t0 = nowMs();
+    var out = {
+      dataUrl: dataUrl, b64: String(dataUrl || '').split(',')[1] || '', regions: [], masked: false,
+      count: 0, faces: 0, text: 0, keptCount: 0, engine: '', textEngine: '', error: '', ms: 0, mode: 'doc'
+    };
+    if (!dataUrl) { out.error = 'empty'; return out; }
+    if (!settings.person && !settings.text) { out.error = 'off'; out.ms = Math.round(nowMs() - t0); return out; }
+    try {
+      var img = await loadImage(dataUrl);
+      var W = opts.w || img.naturalWidth || img.width;
+      var H = opts.h || img.naturalHeight || img.height;
+      var canvas = document.createElement('canvas');
+      canvas.width = W; canvas.height = H;
+      var ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, W, H);
+      ctx.drawImage(img, 0, 0, W, H);
+      var res = await R.autoMaskCanvas(canvas, {
+        doc: true, side: opts.side || 1600, maxLines: opts.maxLines || 80,
+        form: opts.form, face: opts.face, text: opts.text, solid: opts.solid !== false
+      });
+      out.count = res.count;
+      out.regions = res.regions;
+      out.faces = res.faces;
+      out.text = res.text;
+      out.keptCount = res.keptCount || 0;
+      out.engine = res.engine;
+      out.textEngine = res.textEngine || '';
+      out.error = res.textError || res.error || '';
+      if (!res.count) { out.ms = Math.round(nowMs() - t0); return out; }
+      var enc = canvasToJpeg(canvas, opts.quality == null ? 0.82 : opts.quality);
+      out.dataUrl = enc.dataUrl;
+      out.b64 = enc.b64;
+      out.w = enc.w;
+      out.h = enc.h;
+      out.masked = true;
+      out.ms = Math.round(nowMs() - t0);
+      return out;
+    } catch (e) {
+      out.error = String((e && e.message) || e);
+      out.ms = Math.round(nowMs() - t0);
+      return out;
+    }
+  };
+
+  /* 프레임 썸네일 다시 만들기(가려진 픽셀 기준) */  R.makeThumb = async function (dataUrl, maxSide, quality) {
     var img = await loadImage(dataUrl);
     var side = maxSide || 320;
     var sc = Math.min(1, side / Math.max(img.naturalWidth || img.width, img.naturalHeight || img.height));

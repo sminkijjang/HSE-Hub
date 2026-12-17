@@ -190,11 +190,35 @@
     var m = maskTextForSend(name);
     return m.total ? m.text : name;
   }
+  /* 자유 문장(붙여넣은 원문) — 사업장·부서·작업책임자 값까지 표식으로 바꾼다 */
+  function maskFreeTextForSend(text, form) {
+    var r = redact();
+    if (!r || !r.maskFreeText) return { text: text, total: 0, hits: {}, map: {}, error: 'no_engine' };
+    try { return r.maskFreeText(text, form); } catch (e) {
+      console.error(e);
+      return { text: text, total: 0, hits: {}, map: {}, error: 'mask_failed' };
+    }
+  }
   /* 요청에 함께 실어 보내는 가림 요약(서버는 이 값을 읽지 않는다 — 호환용 기록) */
   function redactionNote(texts, images) {
     var t = 0, hits = {};
     (texts || []).forEach(function (m) { t += (m && m.total) || 0; for (var k in ((m && m.hits) || {})) hits[k] = (hits[k] || 0) + m.hits[k]; });
     return { applied: redactOn(), text: t, byCategory: hits, images: images || 0, audio: 'excluded', local: true };
+  }
+  /* 문서 이미지 가림 요약을 응답 기록에 붙인다 — 서버는 읽지 않는다(전송 추적용) */
+  function docImageNote(base, docMask) {
+    var out = base || {};
+    var d = docMask || {};
+    if (d.masked) out.applied = true;
+    out.docImages = d.total || 0;
+    out.docImagesMasked = d.masked || 0;
+    out.docImageRegions = d.regions || 0;
+    out.docImageFaces = d.faces || 0;
+    out.docImageText = d.text || 0;
+    out.docImageEngine = d.engine || '';
+    if (d.off) out.docImageOff = true;
+    if (d.error) out.docImageError = d.error;
+    return out;
   }
   function refreshRedact() { var r = redact(); if (r && r.refresh) { try { r.refresh(); } catch (e) { /* ignore */ } } }
   /* AI 응답의 표식([사업장]·[담당부서]·[작업책임자])을 사용자가 입력한 값으로 되돌린다.
@@ -4474,17 +4498,28 @@
     wrap.classList.remove('hidden');
     if (note) {
       var scans = state.upDocImages.filter(function (x) { return x.source === 'scan'; }).length;
-      note.innerHTML = state.upDocScanned
+      var maskedImgs = state.upDocImages.filter(function (x) { return x.mask && x.mask.count; }).length;
+      var maskedSpots = state.upDocImages.reduce(function (n, x) { return n + ((x.mask && x.mask.count) || 0); }, 0);
+      note.innerHTML = (state.upDocScanned
         ? '<b>스캔 PDF로 인식해 페이지 이미지를 직접 읽습니다</b> — 글자가 거의 없어 페이지를 그림으로 바꿔 AI가 표를 판독합니다.'
         : '<b>사진 문서로 인식해 이미지를 직접 읽습니다</b> — AI가 표의 구분·작업내용·위험요인·안전대책을 판독합니다.' +
-          (scans ? ' (스캔 PDF ' + scans + '쪽 포함)' : '');
+          (scans ? ' (스캔 PDF ' + scans + '쪽 포함)' : '')) +
+        (maskedImgs
+          ? '<br><b class="text-emerald-800">전송 전 가림:</b> 회사명·부서·이름·연락처·얼굴 ' + maskedSpots.toLocaleString() + '곳을 가렸습니다(' + maskedImgs + '장). 작업내용·위험요인·수치·안전표지 글자는 그대로 남았습니다.'
+          : '<br><b class="text-emerald-800">전송 전 가림:</b> 보내기 전에 브라우저에서 개인정보 글자와 얼굴을 덮습니다(작업내용은 남김).');
     }
     box.innerHTML = state.upDocImages.map(function (p, i) {
       var tag = p.source === 'scan' ? '스캔 ' + (p.page || '') + '쪽' : '문서 사진';
+      var maskTag = p.mask
+        ? (p.mask.count
+          ? '<span class="chip bg-emerald-100 text-emerald-800 border border-emerald-300 text-[9px] font-bold">가림 ' + p.mask.count + '곳' + (p.mask.faces ? ' · 얼굴 ' + p.mask.faces : '') + '</span>'
+          : '<span class="chip bg-slate-100 text-slate-600 border border-slate-200 text-[9px] font-bold">가릴 개인정보 없음</span>')
+        : '<span class="chip bg-amber-100 text-amber-800 border border-amber-300 text-[9px] font-bold">가림 전 원본</span>';
       return '<div class="relative rounded-xl overflow-hidden border border-slate-200 bg-white">' +
         '<img src="' + p.dataUrl + '" alt="' + esc(p.name) + '" class="w-full h-24 object-cover object-top bg-white">' +
         '<div class="px-1.5 py-1"><p class="text-[10px] font-semibold text-slate-700 truncate" title="' + esc(p.name) + '">' + esc(p.name) + '</p>' +
-        '<p class="text-[9.5px] text-slate-400 mono">' + esc(tag) + ' · ' + p.w + '×' + p.h + ' · ' + p.sizeKB + 'KB</p></div>' +
+        '<p class="text-[9.5px] text-slate-400 mono">' + esc(tag) + ' · ' + p.w + '×' + p.h + ' · ' + p.sizeKB + 'KB</p>' +
+        '<p class="mt-0.5">' + maskTag + '</p></div>' +
         '<button type="button" data-rm-updocimg="' + i + '" aria-label="' + esc(p.name) + ' 삭제" class="absolute top-1 right-1 w-6 h-6 rounded-full bg-navy-900/80 hover:bg-rose-600 text-white text-[13px] leading-none flex items-center justify-center">×</button>' +
       '</div>';
     }).join('');
@@ -4803,6 +4838,102 @@
     paintUpgradeBanner();
   }
 
+  /* ============================ 문서 이미지 전송 전 가림 (P0-2 · 2026-12-17)
+     스캔 PDF 페이지·기존 JSA 표 사진은 AI 가 표를 직접 읽는다. 그대로 보내면
+     회사명·부서·이름·전화·사번·얼굴이 함께 나간다. 보내기 전에 브라우저에서
+     개인정보 글자와 얼굴만 덮고, 작업내용·위험요인·수치·안전표지는 남긴다. */
+  function docMaskSig() {
+    var r = redact();
+    if (!r) return '';
+    var f = {};
+    try { f = readForm() || {}; } catch (e) { f = {}; }
+    var terms = [];
+    try { terms = (r.terms && r.terms()) || []; } catch (e2) { terms = []; }
+    return JSON.stringify([
+      !!(r.isPersonOn && r.isPersonOn()), !!(r.isTextOn && r.isTextOn()),
+      terms, f.site || '', f.dept || '', f.owner || ''
+    ]);
+  }
+
+  function addMaskInfo(acc, m) {
+    if (!m) return;
+    if (m.masked || m.count) acc.masked++;
+    acc.regions += m.count || 0;
+    acc.faces += m.faces || 0;
+    acc.text += m.text || 0;
+    acc.kept += m.keptCount || 0;
+    acc.engine = acc.engine || m.engine || '';
+    if (m.error === 'ocr_unavailable') acc.error = 'ocr_unavailable';
+    else if (m.error && m.error !== 'ocr_off' && !acc.error) acc.error = m.error;
+  }
+
+  /* 업그레이드 문서 이미지 전장(최대 5장)을 가린다. 결과는 목록 썸네일에 그대로 보인다. */
+  async function maskUpDocImages() {
+    var list = state.upDocImages || [];
+    var info = { total: list.length, masked: 0, regions: 0, faces: 0, text: 0, kept: 0, engine: '', error: '', off: false, changed: false };
+    if (!list.length) return info;
+    var r = redact();
+    if (!r || !r.maskDocDataUrl) { info.error = 'no_engine'; return info; }
+    if (!redactOn() && !r.isPersonOn() && !r.isTextOn()) {
+      /* 가림을 모두 끄면 사용자가 고른 대로 원본을 보낸다 — 미리 가려 둔 사본을 원본으로 되돌린다 */
+      info.off = true;
+      list.forEach(function (p) {
+        if (!p || !p.origB64) return;
+        p.b64 = p.origB64;
+        p.dataUrl = p.origDataUrl;
+        p.w = p.origW || p.w;
+        p.h = p.origH || p.h;
+        p.sizeKB = Math.round(p.origB64.length * 0.75 / 1024);
+        p.mask = null;
+        info.changed = true;
+      });
+      if (info.changed) paintUpgrade();
+      return info;
+    }
+    var sig = docMaskSig();
+    for (var i = 0; i < list.length; i++) {
+      var p = list[i];
+      if (!p || !p.b64) continue;
+      /* 원본은 한 번만 기억해 둔다 — 설정을 바꾸면 원본에서 다시 가린다(모자이크는 되돌릴 수 없다) */
+      if (!p.origB64) { p.origB64 = p.b64; p.origDataUrl = p.dataUrl; p.origW = p.w; p.origH = p.h; }
+      if (p.mask && p.mask.sig === sig) { addMaskInfo(info, p.mask); continue; }
+      setUpgStatus('<b>문서 이미지에서 개인정보를 가리는 중입니다…</b> (' + (i + 1) + '/' + list.length + '장) 회사명·부서·이름·전화·얼굴만 덮고 작업내용·위험요인 글자는 남깁니다.', 'busy');
+      var out = null;
+      try { out = await r.maskDocDataUrl(p.origDataUrl, { w: p.origW, h: p.origH, form: null }); } catch (e) { out = null; }
+      if (!out) { info.error = info.error || 'mask_failed'; continue; }
+      out.sig = sig;
+      p.mask = out;
+      if (out.masked && out.b64) {
+        p.b64 = out.b64; p.dataUrl = out.dataUrl;
+        p.w = out.w || p.w; p.h = out.h || p.h;
+        p.sizeKB = Math.round(out.b64.length * 0.75 / 1024);
+        info.changed = true;
+      }
+      addMaskInfo(info, out);
+    }
+    setUpgStatus('');
+    if (info.changed) paintUpgrade();
+    return info;
+  }
+
+  /* 가림이 꺼졌거나 엔진이 실패했으면 그냥 보내지 않는다 — 명시적 확인을 받는다 */
+  function confirmDocImageSend(info) {
+    if (!info || !info.total) return true;
+    var msg = '';
+    if (info.off) {
+      msg = '전송 전 가림이 꺼져 있습니다.\n문서 이미지 ' + info.total + '장이 회사명·부서·이름·연락처·얼굴 그대로 AI로 전송됩니다.\n그대로 전송할까요?';
+    } else if (info.error === 'text_off') {
+      msg = '글자 가리기가 꺼져 있습니다(얼굴만 가림).\n문서 이미지 ' + info.total + '장이 회사명·이름·연락처 그대로 AI로 전송됩니다.\n그대로 전송할까요?';
+    } else if (info.error === 'ocr_unavailable') {
+      msg = '문서 이미지에서 글자를 판독할 수 없어 개인정보 글자를 가리지 못했습니다(얼굴 가림만 적용).\n문서 이미지 ' + info.total + '장에 회사명·이름·연락처가 남아 있을 수 있습니다.\n그대로 전송할까요?';
+    } else if (info.error) {
+      msg = '문서 이미지 가림 중 문제가 있었습니다(' + info.error + ').\n일부 개인정보가 남아 있을 수 있습니다. 그대로 전송할까요?';
+    } else {
+      return true;
+    }
+    return window.confirm(msg);
+  }
+
   /* 요청 본문이 너무 커지지 않도록(서버리스 4.5MB 제한) 문서 이미지를 단계적으로 줄인다 */
   async function fitDocImageBudget() {
     var BUDGET = 2500000;   /* base64 글자 수 합 */
@@ -4843,27 +4974,36 @@
     var level = state.detailLevel;
     var text = raw;
     if (text.length > CFG.maxUpgradeTextChars) text = text.slice(0, CFG.maxUpgradeTextChars);
-    await fitDocImageBudget();
-    var docImages = state.upDocImages.map(function (p) {
-      return { name: p.name, mimeType: 'image/jpeg', data: p.b64, page: p.page || 0 };
-    });
-    var photos = state.upPhotos.map(function (p) { return { name: p.name, mimeType: p.mimeType, data: p.b64 }; });
 
     state.busyUpgrade = true;
     var btn = $('btnUpgrade'), label = $('btnUpgradeText');
     if (btn) btn.disabled = true;
-    if (label) label.textContent = '진단·개선 중…';
-    setUpgStatus('<b>' + MODES[level].icon + ' ' + MODES[level].name + '로 기존 문서를 진단하고 개선 초안을 만듭니다.</b> ' +
-      (text.length ? '원문 ' + text.length.toLocaleString() + '자' : '원문 없이') +
-      (docImages.length ? ' · 문서 이미지 ' + docImages.length + '장' : '') +
-      (photos.length ? ' · 현장 사진 ' + photos.length + '장' : '') +
-      '을 분석합니다. 보통 10~40초 걸립니다. 화면을 닫지 마세요.');
-
+    if (label) label.textContent = '가림·준비 중…';
     try {
       var meta = readForm();
-      /* 기존 문서 원문·파일명도 전송 전에 가린다(문서 이미지 픽셀은 편집기에서 직접 가림) */
-      var upText = maskTextForSend(text);
+      /* 문서 이미지도 보내기 전에 브라우저에서 가린다(P0-2) — 개인정보 글자 + 얼굴 */
+      var docMask = await maskUpDocImages();
+      if (!confirmDocImageSend(docMask)) {
+        setUpgStatus('<b>전송을 멈췄습니다.</b> 「전송 전 민감정보 가림」을 켜거나, 문서 이미지를 빼고 다시 실행해 주세요.', 'warn');
+        return;
+      }
+      await fitDocImageBudget();
+      if (label) label.textContent = '진단·개선 중…';
+      var docImages = state.upDocImages.map(function (p) {
+        return { name: p.name, mimeType: 'image/jpeg', data: p.b64, page: p.page || 0 };
+      });
+      var photos = state.upPhotos.map(function (p) { return { name: p.name, mimeType: p.mimeType, data: p.b64 }; });
+
+      setUpgStatus('<b>' + MODES[level].icon + ' ' + MODES[level].name + '로 기존 문서를 진단하고 개선 초안을 만듭니다.</b> ' +
+        (text.length ? '원문 ' + text.length.toLocaleString() + '자' : '원문 없이') +
+        (docImages.length ? ' · 문서 이미지 ' + docImages.length + '장' + (docMask.masked ? ' (가림 ' + docMask.regions.toLocaleString() + '곳)' : '') : '') +
+        (photos.length ? ' · 현장 사진 ' + photos.length + '장' : '') +
+        '을 분석합니다. 보통 10~40초 걸립니다. 화면을 닫지 마세요.');
+
+      /* 기존 문서 원문·파일명도 전송 전에 가린다(사업장·부서·작업책임자 표식 포함) */
+      var upText = maskFreeTextForSend(text, meta);
       var upMeta = maskMetaForSend({ docTitle: meta.taskName, process: meta.process, equipment: meta.equipment, site: meta.site });
+      var restoreMap = Object.assign({}, upText.map || {}, upMeta.map || {});
       var upPhotos = photos.map(function (p) { return { name: maskNameForSend(p.name), mimeType: p.mimeType, data: p.data }; });
       var upDocs = docImages.map(function (p) { return { name: maskNameForSend(p.name), mimeType: p.mimeType, data: p.data, page: p.page || 0 }; });
       var upMasked = photos.filter(function (p) { return (p.regions || []).length; }).length;
@@ -4876,7 +5016,7 @@
           docImages: upDocs,
           photos: upPhotos,
           meta: upMeta.meta,
-          redaction: redactionNote([upText, upMeta], upMasked)
+          redaction: docImageNote(redactionNote([upText, upMeta], upMasked), docMask)
         }, keyPayload()))
       });
       var data = null;
@@ -4884,12 +5024,14 @@
       if (!data) throw new Error('서버 응답을 해석하지 못했습니다. (HTTP ' + res.status + ')');
 
       if (data.ok && data.result) {
-        applyUpgrade(restoreResult(data.result, upMeta.map), data);
+        applyUpgrade(restoreResult(data.result, restoreMap), data);
         var items = (data.result.upgraded.items || []).reduce(function (n, p) { return n + ((p.rows || []).length); }, 0);
         var got = data.detailLevel === 'detailed' ? MODES.detailed : MODES.simple;
         var doneHtml = '<b>' + (data.usedUserKey ? '🔑 ' + esc(keyLabel(data.provider)) + '로 ' : '') + got.icon + ' ' + got.name + ' 진단·개선 완료</b>' +
           ' · 개선 항목 ' + items + '행 · Flow ' + (data.result.upgraded.flowSteps || []).length + '단계 · 모델 <span class="mono">' + esc(data.model || '') + '</span> · ' +
-          (Math.round((data.ms || 0) / 100) / 10) + '초<br>진단 리포트를 아래에 정리했고, 개선 초안은 <b>③ 검토·편집</b>에 넣었습니다. 원문과 대조해 확인한 뒤 「검토 완료」를 체크하세요.';
+          (Math.round((data.ms || 0) / 100) / 10) + '초' +
+          (docMask.masked ? ' · <b>문서 이미지 ' + docMask.masked + '장 가림(' + docMask.regions.toLocaleString() + '곳' + (docMask.faces ? ' · 얼굴 ' + docMask.faces : '') + ')</b>' : '') +
+          '<br>진단 리포트를 아래에 정리했고, 개선 초안은 <b>③ 검토·편집</b>에 넣었습니다. 원문과 대조해 확인한 뒤 「검토 완료」를 체크하세요.';
         if (data.userKeyWarning) {
           doneHtml += '<div class="mt-2 rounded-lg bg-amber-100 border border-amber-300 px-2.5 py-2 text-[11.5px] leading-relaxed text-amber-900">⚠️ ' + esc(data.userKeyWarning) + '</div>';
         }
