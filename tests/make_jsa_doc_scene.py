@@ -89,10 +89,26 @@ def build(path, w=1275, h=1650):
     return path
 
 
+def build_with_face(path, w=1275, h=1650):
+    """문서에 사람 사진이 붙은 경우(검토자 사진·현장 사진 첨부) — 문서 속 얼굴도 가려지는지 보기 위한 장면."""
+    src = build(path.replace("-face.jpg", ".jpg") if os.path.exists(path.replace("-face.jpg", ".jpg")) else path, w, h)
+    img = Image.open(src).convert("RGB")
+    face_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "face-grace-600.jpg")
+    face = Image.open(face_path).convert("RGB").resize((210, 246), Image.LANCZOS)
+    d = ImageDraw.Draw(img)
+    box = (w - 60 - 210 - 20, h - 60 - 246 - 20)
+    d.rectangle([box[0] - 6, box[1] - 34, box[0] + 210 + 6, box[1] + 246 + 6], outline="black", width=2)
+    d.text((box[0], box[1] - 30), "검토자 사진", font=ImageFont.truetype(FONT, 24), fill="black")
+    img.paste(face, box)
+    img.save(path, "JPEG", quality=88)
+    return path
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     p = build(os.path.join(OUT, "test-jsa-document-fake.jpg"))
     print(p)
+    print(build_with_face(os.path.join(OUT, "test-jsa-document-face.jpg")))
     # 글자가 없는 「스캔 PDF」 — 페이지를 그림으로만 담는다(스캔 문서 경로 검증용)
     pdf = os.path.join(OUT, "test-jsa-document-scan.pdf")
     Image.open(p).convert("RGB").save(pdf, "PDF", resolution=150)

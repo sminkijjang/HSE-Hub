@@ -1,6 +1,6 @@
 {
- "passed": 22,
- "total": 22,
+ "passed": 23,
+ "total": 23,
  "results": [
   {
    "name": "경로1: /api/jsa-upgrade 요청 1건 · docImages 1장",
@@ -81,6 +81,11 @@
    "name": "경로2: 전송본 OCR로 표준 문서 글자(기법·척도)는 읽힘",
    "pass": true,
    "detail": "kept=['컨베이어', '협착', '분진', '방진마스크', '출입금지']"
+  },
+  {
+   "name": "문서에 붙은 사람 얼굴도 모자이크(YuNet)",
+   "pass": true,
+   "detail": "faces=1 · count=11 · engine=yunet-worker"
   },
   {
    "name": "경로1b: 스캔 PDF 페이지 이미지도 docImages로 전송·가림",

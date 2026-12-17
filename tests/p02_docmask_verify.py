@@ -293,6 +293,22 @@ def main():
             ok("경로2: 전송본 OCR로 표준 문서 글자(기법·척도)는 읽힘", len(kept2) >= 1, "kept=%s" % kept2)
             page.screenshot(path=os.path.join(OUT, "shot-4-standard-doc-masked.png"), full_page=False)
 
+            # ------------------- ②-b 문서에 붙은 사람 얼굴도 가려지는가 (YuNet)
+            face_doc = os.path.join(OUT, "test-jsa-document-face.jpg")
+            if os.path.exists(face_doc):
+                fb64 = base64.b64encode(open(face_doc, "rb").read()).decode()
+                fout = page.evaluate("""async (b64) => {
+                  const url = 'data:image/jpeg;base64,' + b64;
+                  JSARedact.setTerms('㈜대한테크, 대한테크');
+                  const r = await JSARedact.maskDocDataUrl(url, { form: { site: '대한테크 시화공장', dept: '산업안전팀', owner: '홍길동' } });
+                  return { faces: r.faces, count: r.count, masked: r.masked, engine: r.engine, b64: r.b64 };
+                }""", fb64)
+                ok("문서에 붙은 사람 얼굴도 모자이크(YuNet)", (fout.get("faces") or 0) >= 1,
+                   "faces=%s · count=%s · engine=%s" % (fout.get("faces"), fout.get("count"), fout.get("engine")))
+                if fout.get("b64"):
+                    with open(os.path.join(OUT, "sent-4-doc-with-face-masked.jpg"), "wb") as f:
+                        f.write(base64.b64decode(fout["b64"]))
+
             # ------------------------- ③ 스캔 PDF 페이지 이미지도 같은 가림을 거치는가
             page2 = ctx.new_page()
             page2.on("console", lambda m: console_errors.append("p2:" + m.text) if m.type == "error" else None)

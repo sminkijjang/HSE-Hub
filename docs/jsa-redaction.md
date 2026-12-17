@@ -293,7 +293,7 @@ MP4·MOV·M4V·WEBM 을 끌어다 놓으면:
 ## 6. 검증
 
 ```bash
-python3 tests/p02_docmask_verify.py   # 21항목 (문서 이미지 자동 가림 — 두 경로·스캔 PDF·끄기/엔진실패)
+python3 tests/p02_docmask_verify.py   # 23항목 (문서 이미지 자동 가림 — 두 경로·스캔 PDF·얼굴·끄기/엔진실패)
 node tests/jsa-redaction.test.mjs     # 66항목 (텍스트·사진·오탐0·모델차단·영상·업그레이드·모바일·속도)
 node tests/jsa-batch.test.mjs         # 49항목 (일괄 생성 회귀)
 node tests/jsa-pdf.test.mjs           # 192항목 (PDF·인쇄·Excel 회귀)
