@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>AI JSA Management — HSE Insight Hub</title>
-<meta name="description" content="현장 사진과 작업정보로 작업 Flow와 3단계(작업전·작업시·작업종료 후) 위험요인·안전대책을 만들고, 간단(A4 1장 요약)·상세(세부 Flow·정밀 대책) 버전을 골라 회사 표준 Job Safety Analysis 양식(12열)으로 Excel·PDF 출력합니다. 작성한 JSA는 저장·검색·복제하고 유사 사례를 참고할 수 있습니다.">
+<meta name="description" content="현장 사진과 작업정보로 작업 Flow와 3단계(작업전·작업시·작업종료 후) 위험요인·안전대책을 만들고, 간단(A4 1장 요약)·상세(세부 Flow·정밀 대책) 버전을 골라 표준 양식 또는 업로드한 맞춤 양식으로 Excel·PDF 출력합니다. 작성한 JSA는 저장·검색·복제하고 유사 사례를 참고할 수 있습니다.">
 <meta name="robots" content="index,follow">
 <meta name="theme-color" content="#0F172A">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230F172A'/%3E%3Cpath d='M16 6l8 3v7c0 5-3.4 8.6-8 10-4.6-1.4-8-5-8-10V9l8-3z' fill='%23F59E0B'/%3E%3Cpath d='M11.5 16.2l3.1 3.1 6-6' fill='none' stroke='%230F172A' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
@@ -41,7 +41,7 @@
   .mode-btn .mode-desc { display:block; font-size:10.5px; color:#64748B; line-height:1.35; margin-top:.15rem; }
   .mode-btn.mode-on .mode-desc { color:#92400E; }
 
-  /* ---------- 회사 표준 JSA 양식 (화면 미리보기 · 인쇄 공용) ---------- */
+  /* ---------- 표준 JSA 양식 (화면 미리보기 · 인쇄 공용) ---------- */
   .jsa-sheet { width:100%; border-collapse:collapse; table-layout:fixed; background:#fff; color:#000; font-family:"Noto Sans KR",system-ui,sans-serif; }
   .jsa-sheet td { border:1px solid #000; padding:2px 4px; font-size:10px; line-height:1.35; vertical-align:top; word-break:break-word; white-space:pre-wrap; }
   .jsa-sheet td.title { text-align:center; vertical-align:middle; font-size:19px; font-weight:900; letter-spacing:.04em; padding:6px 4px; }
@@ -260,10 +260,10 @@
         <span class="uh-hero-eyebrow">산업안전보건법 제36조 · 위험성평가 고시</span>
       </div>
       <h1 id="jsaHeroTitle">AI JSA <span class="hl">작업안전분석</span></h1>
-      <p class="uh-hero-lead">작업정보와 <b>현장 사진</b>만 넣으면 AI가 작업 Flow · 위험요인 · 안전대책을 세우고, 회사 표준 <b>12열 양식</b>으로 Excel · PDF를 만들어 줍니다. 문서·스캔 PDF·영상 프레임도 그대로 분석합니다.</p>
+      <p class="uh-hero-lead">작업정보와 <b>현장 사진</b>만 넣으면 AI가 작업 Flow · 위험요인 · 안전대책을 세우고, 표준 양식 또는 업로드한 <b class="whitespace-nowrap">맞춤 양식</b>으로 Excel · PDF를 만들어 줍니다. 문서·스캔 PDF·영상 프레임도 그대로 분석합니다.</p>
       <div class="uh-hero-stats">
-        <div class="uh-hero-stat"><b>4</b><span>기능 탭</span></div>
-        <div class="uh-hero-stat"><b>12열</b><span>회사 표준 양식</span></div>
+        <div class="uh-hero-stat"><b>6</b><span>기능 탭</span></div>
+        <div class="uh-hero-stat"><b>맞춤 양식</b><span>기본 · 업로드 양식</span></div>
         <div class="uh-hero-stat"><b>사진·문서</b><span>AI 자동 분석</span></div>
         <div class="uh-hero-stat"><b>Excel·PDF</b><span>출력·공유</span></div>
       </div>
@@ -714,7 +714,7 @@
         <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
           <h2 class="text-base font-bold flex items-center gap-2">
             <span class="w-6 h-6 rounded-lg bg-navy-900 text-white text-[11px] font-black flex items-center justify-center">4</span>
-            회사 표준 양식 미리보기 · 출력
+            표준 양식 미리보기 · 출력
             <span id="previewModeBadge" class="chip bg-amber-50 text-amber-700 border border-amber-200 hidden">⚡ 간단 버전</span>
           </h2>
           <div class="flex flex-wrap gap-2">
@@ -770,7 +770,7 @@
             <span class="block text-[11px] text-slate-600">작업 내용·위험 요소·안전 대책을 현장 기준으로 확인했습니다. 체크하면 위의 <b>Excel · PDF / 인쇄</b>가 열립니다. (3번 「검토 완료」와 같은 항목입니다)</span>
           </span>
         </label>
-        <p class="text-[11px] text-slate-500 mb-1">A4 세로 · 12열(A~L) 회사 표준 양식 · 분석표 4열 고정(점수 열 없음) · 페이지마다 제목 반복</p>
+        <p class="text-[11px] text-slate-500 mb-1">A4 세로 · 표준 양식 · 분석표 4열 고정(점수 열 없음) · 페이지마다 제목 반복</p>
         <p class="text-[11px] text-slate-500 mb-2.5">📱 「PDF / 인쇄」를 누르면 <b>PDF 파일을 직접 만들어</b> 공유(파일에 저장)·다운로드로 넘겨 줍니다. 인쇄 창이 필요하면 결과 패널의 「인쇄 창 열기」를 누르세요.</p>
         <label class="inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-slate-600 mb-2.5 cursor-pointer">
           <input id="chkEvidence" type="checkbox" checked class="w-3.5 h-3.5 accent-amber-600">
@@ -883,14 +883,14 @@
             기존 JSA AI Upgrade
             <span class="chip bg-amber-100 text-amber-800">NEW</span>
           </h2>
-          <p class="text-[11.5px] text-slate-500 mt-0.5">이미 쓰고 있는 JSA 문서를 올리면 AI가 <b>진단 리포트</b>(누락 단계·위험요인·안전대책·개선 포인트)를 만들고, 회사 표준 3단계 JSA로 고쳐 <b>③ 검토·편집</b>에 넣습니다. 검토 후 Excel·PDF로 출력하세요.</p>
+          <p class="text-[11.5px] text-slate-500 mt-0.5">이미 쓰고 있는 JSA 문서를 올리면 AI가 <b>진단 리포트</b>(누락 단계·위험요인·안전대책·개선 포인트)를 만들고, 표준 3단계 JSA로 고쳐 <b>③ 검토·편집</b>에 넣습니다. 검토 후 Excel·PDF로 출력하세요.</p>
         </div>
       </div>
 
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-3">
         <div class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2"><p class="text-[11px] font-bold text-slate-700">① 기존 문서 올리기</p><p class="text-[10.5px] text-slate-500 leading-snug">PDF·Excel·Word·HWPX·사진(JPG·PNG·스캔 PDF) 또는 원문 붙여넣기</p></div>
         <div class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2"><p class="text-[11px] font-bold text-slate-700">② AI 진단·개선</p><p class="text-[10.5px] text-slate-500 leading-snug">빠진 단계·모호한 위험요인·약한 대책 지적</p></div>
-        <div class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2"><p class="text-[11px] font-bold text-slate-700">③ 검토 후 출력</p><p class="text-[10.5px] text-slate-500 leading-snug">표준 12열 양식 · Excel · PDF / 인쇄</p></div>
+        <div class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2"><p class="text-[11px] font-bold text-slate-700">③ 검토 후 출력</p><p class="text-[10.5px] text-slate-500 leading-snug">표준 양식 · Excel · PDF / 인쇄</p></div>
       </div>
 
       <!-- 🔑 내 AI 키(BYOK) — 이 브라우저(localStorage)에만 저장, JSA·어시스턴트 공용 -->
@@ -1102,7 +1102,7 @@
 <script src="js/jsa-pdf.js?v=20261215-multi"></script>
 <script src="js/jsa.js?v=20261216-ux1"></script>
 <script src="js/jsa-preview.js?v=20261216-pv1"></script>
-<script src="js/jsa-formfit.js?v=20261216-ff1"></script>
+<script src="js/jsa-formfit.js?v=20261217-ff2"></script>
 <script src="js/jsa-p45.js?v=20261215-redact2"></script>
 <script src="agent.js?v=20261216-m51a"></script>
 <script src="js/brand.js?v=20261214-ws1"></script>

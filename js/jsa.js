@@ -4,7 +4,7 @@
    · 기존 index.html / chem.js / board.js 와 완전히 분리된 독립 모듈 (window.JSA)
    · 데이터 → ① 화면 미리보기 ② A4 인쇄(PDF) ③ Excel(.xlsx) 세 출력이 같은 문서
      객체를 소비한다(단일 소스).
-   · 회사 표준 양식(12열 A~L)은 아래 COLS / ITEMS 레이아웃 데이터로 정의한다.
+   · 표준 양식(12열 A~L)은 아래 COLS / ITEMS 레이아웃 데이터로 정의한다.
      원본 .xlsx 를 받으면 assets/jsa-template.xlsx 로 넣고 CFG.templateUrl 만 켜면
      서식을 그대로 두고 값만 채운다.
    ========================================================================== */
@@ -64,7 +64,7 @@
     try { if (window.localStorage) window.localStorage.setItem(MODE_STORE_KEY, level); } catch (e) { /* ignore */ }
   }
 
-  /* ------------------------------------- 회사 표준 양식 레이아웃 (사진 실측) */
+  /* ------------------------------------- 표준 양식 레이아웃 (사진 실측) */
   /* A: 좌측 여백열, B:C 구분, D:F 작업 내용, G:J 위험 요소, K:L 안전 대책      */
   var COLS = [
     { k: 'A', px: 12 }, { k: 'B', px: 77 }, { k: 'C', px: 77 },
