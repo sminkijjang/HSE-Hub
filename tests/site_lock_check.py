@@ -61,7 +61,30 @@ LOCK_H1 = '오픈 준비 중입니다'
 LOCK_P = '보다 나은 서비스로 찾아뵙기 위해 준비하고 있습니다.'
 # 보이는 본문·<title> 어디에도 나오면 안 되는 이름(브랜드·기관 오인 가능 명칭) — 소문자로 비교
 BRAND_WORDS = ['k-hse', 'khse', 'hse-hub', 'hse insight hub', 'hse 허브', 'hsehub']
-NO_NAME = ['송민기', '이스트만', 'Eastman', '동인고', 'hse-hub-mu', 'minkisong', 'mksong']
+# 실명·회사명·계정처럼 공개 저장소에 남기면 안 되는 금지어는 이 파일에 두지 않는다.
+#  · 같은 저장소의 저장소 공개 여부와 무관하게, 검사 목록 자체가 개인정보가 되지 않도록
+#    추적하지 않는 로컬 파일(`tests/no_name.local.txt`, 한 줄에 하나, `#` 주석 가능)에서 읽는다.
+#  · 파일이 없으면 공개 가능한 값(hse-hub-mu)만으로 검사하고, 그 사실을 결과에 남긴다.
+#  · 전체 목록으로 검사하려면: printf '%s\n' … > tests/no_name.local.txt
+NO_NAME_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'no_name.local.txt')
+NO_NAME_PUBLIC = ['hse-hub-mu']
+
+
+def _load_no_name():
+    names = list(NO_NAME_PUBLIC)
+    try:
+        with open(NO_NAME_FILE, encoding='utf-8') as f:
+            for line in f:
+                s = line.strip()
+                if s and not s.startswith('#'):
+                    names.append(s)
+    except FileNotFoundError:
+        pass
+    return names
+
+
+NO_NAME = _load_no_name()
+NO_NAME_LOCAL_ONLY = len(NO_NAME) > len(NO_NAME_PUBLIC)
 EMOJI = re.compile('[\U0001F300-\U0001FAFF\u2600-\u27BF\uFE0F\u2B00-\u2BFF]')
 
 results = []
@@ -312,8 +335,9 @@ with sync_playwright() as p:
     check('문구: 브랜드명 0건(화면 본문·<title>)',
           not [w for w in BRAND_WORDS if w in low], [w for w in BRAND_WORDS if w in low])
     check('문구: 이모지 0개', not EMOJI.search(txt), EMOJI.findall(txt)[:5])
-    check('문구: 실명·회사명·내부주소 없음',
-          not [w for w in NO_NAME if w in st['bodyText']], [w for w in NO_NAME if w in st['bodyText']])
+    hit = [w for w in NO_NAME if w in st['bodyText']]
+    check('문구: 실명·회사명·내부주소 없음' + ('' if NO_NAME_LOCAL_ONLY else ' (로컬 목록 없음 — 공개 값만 검사)'),
+          not hit, hit)
     check('문구: 로그인/회원가입 유도 없음', '로그인' not in txt and '회원가입' not in txt)
     check('디자인: 딥네이비·틸 그라데이션 배경', 'gradient' in st['bg'], st['bg'][:80])
     check('디자인: 안내 카드 흰 바탕',

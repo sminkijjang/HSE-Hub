@@ -11,7 +11,7 @@
   ];
   localStorage.setItem('hse.jsa.docs.v1', JSON.stringify(docs));
   // 교육 진도 (hire8 2교시, hyperbaric 3교시)
-  const edu = { v: 2, certs: [{ no: 'HSE-EDU-20261201-REG8-ABC123', courseId: 'hire8', name: '송민기', hours: 8, doneHours: '8교시 · 8시간', issued: '2026.12.01', note: '', at: iso(300) }],
+  const edu = { v: 2, certs: [{ no: 'HSE-EDU-20261201-REG8-ABC123', courseId: 'hire8', name: '홍길동', hours: 8, doneHours: '8교시 · 8시간', issued: '2026.12.01', note: '', at: iso(300) }],
     courses: { hire8: { modules: { 1: { done: true }, 2: { done: true } } }, hyperbaric: { modules: { 1: { done: true }, 2: { done: true }, 3: { done: true } } } } };
   localStorage.setItem('hsehub.edu.v2', JSON.stringify(edu));
   // 위험성평가 진도
