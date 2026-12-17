@@ -163,6 +163,18 @@ async function newPage(browser, viewport, routes) {
 
 const u = (port) => 'http://127.0.0.1:' + port + '/jsa.html?test=1';
 
+/* 화면 캡처 — 고정 머리글·하단 바·토스트·플로팅 버튼은 그림에서 잠시 감춘다
+   (긴 요소를 찍으면 그 고정 요소가 사진 가운데에 겹쳐 찍힌다) */
+async function shot(page, sel, file) {
+  const style = await page.addStyleTag({
+    content: '.uh-header,[data-hb-header],#hbBackBar,.hb-floatback,.hb-totop,#scrollTopBtn,#uhAiBtn,#hseAgentFab,.hb-ai-fab,#toast,.uh-drawer{display:none!important}'
+  }).catch(() => null);
+  await page.locator(sel).screenshot({ path: file }).catch(async () => {
+    await page.screenshot({ path: file });
+  });
+  if (style) await style.evaluate((el) => el.remove()).catch(() => {});
+}
+
 /* ================================================================== 실행 */
 const server = await startServer();
 const port = server.address().port;
@@ -191,7 +203,7 @@ try {
     eq(errors.length, 0, '콘솔 오류 0');
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     ok(overflow <= 0, 'PC 1440px 가로 넘침 없음', overflow);
-    await page.locator('#evalBox').screenshot({ path: path.join(SHOTS, 'pc-1440-1-default-jsa.png') });
+    await shot(page, '#evalBox', path.join(SHOTS, 'pc-1440-1-default-jsa.png'));
     await ctx.close();
   }
 
@@ -245,7 +257,7 @@ try {
     ok(/가능성 — 4단계/.test(rulesCard) && /중대성 — 5단계/.test(rulesCard), '빈도·강도 척도와 단계 수');
     ok(/12점 초과는 즉시 개선/.test(rulesCard), '허용 기준(문서 문장) 표시');
     ok(/문서에서 추출/.test(rulesCard), '「문서에서 추출」로 표시(예시 아님)');
-    await page.locator('#evalBox').screenshot({ path: path.join(SHOTS, 'pc-1440-2-standard-rules.png') });
+    await shot(page, '#evalBox', path.join(SHOTS, 'pc-1440-2-standard-rules.png'));
     await page.locator('#evalApply').click();
     await page.waitForTimeout(300);
     const act = await page.locator('#evalActiveRow').innerText();
@@ -289,7 +301,7 @@ try {
     ok(await page.evaluate(() => !!window.JSA.state.doc.phases[0].rows[0].hazards[0].score), '고친 점수가 문서(저장·출력 대상)에 반영');
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     ok(overflow <= 0, 'PC 1440px 가로 넘침 없음', overflow);
-    await page.locator('#evalResultCard').screenshot({ path: path.join(SHOTS, 'pc-1440-3-eval-table.png') });
+    await shot(page, '#evalResultCard', path.join(SHOTS, 'pc-1440-3-eval-table.png'));
     eq(errors.length, 0, '콘솔 오류 0');
     await ctx.close();
   }
@@ -318,7 +330,7 @@ try {
     eq(await page.evaluate(() => window.JSA.state.doc.phases[0].rows[0].hazards[0].grade), '낮음', '등급도 문서 기준(1~4)으로 다시 매김');
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     ok(overflow <= 0, '모바일 390px 가로 넘침 없음', overflow);
-    await page.locator('#evalResultCard').screenshot({ path: path.join(SHOTS, 'mobile-390-4-eval-cards.png') });
+    await shot(page, '#evalResultCard', path.join(SHOTS, 'mobile-390-4-eval-cards.png'));
     eq(errors.length, 0, '콘솔 오류 0');
     await ctx.close();
   }
@@ -466,7 +478,7 @@ try {
     eq(cards, 4, '평가 방식 카드 4개가 2×2 로 보임');
     const boxes = await page.locator('#evalMethodSelect .mode-btn').evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; }));
     ok(boxes.every((b) => b[0] > 120 && b[1] > 30), '카드 크기가 눌러지기에 충분함', boxes);
-    await page.locator('#evalBox').screenshot({ path: path.join(SHOTS, 'mobile-390-1-default-jsa.png') });
+    await shot(page, '#evalBox', path.join(SHOTS, 'mobile-390-1-default-jsa.png'));
     eq(errors.length, 0, '콘솔 오류 0');
     await ctx.close();
   }
