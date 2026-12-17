@@ -209,6 +209,7 @@
   function docImageNote(base, docMask) {
     var out = base || {};
     var d = docMask || {};
+    if (d.masked) out.applied = true;
     out.docImages = d.total || 0;
     out.docImagesMasked = d.masked || 0;
     out.docImageRegions = d.regions || 0;
@@ -4873,7 +4874,22 @@
     if (!list.length) return info;
     var r = redact();
     if (!r || !r.maskDocDataUrl) { info.error = 'no_engine'; return info; }
-    if (!redactOn() && !r.isPersonOn() && !r.isTextOn()) { info.off = true; return info; }
+    if (!redactOn() && !r.isPersonOn() && !r.isTextOn()) {
+      /* 가림을 모두 끄면 사용자가 고른 대로 원본을 보낸다 — 미리 가려 둔 사본을 원본으로 되돌린다 */
+      info.off = true;
+      list.forEach(function (p) {
+        if (!p || !p.origB64) return;
+        p.b64 = p.origB64;
+        p.dataUrl = p.origDataUrl;
+        p.w = p.origW || p.w;
+        p.h = p.origH || p.h;
+        p.sizeKB = Math.round(p.origB64.length * 0.75 / 1024);
+        p.mask = null;
+        info.changed = true;
+      });
+      if (info.changed) paintUpgrade();
+      return info;
+    }
     var sig = docMaskSig();
     for (var i = 0; i < list.length; i++) {
       var p = list[i];

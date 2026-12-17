@@ -1,6 +1,6 @@
 {
- "passed": 23,
- "total": 23,
+ "passed": 24,
+ "total": 24,
  "results": [
   {
    "name": "경로1: /api/jsa-upgrade 요청 1건 · docImages 1장",
@@ -56,6 +56,11 @@
    "name": "경로1: 가림 OFF + 남은 문서 이미지 → 확인 후 전송(사용자 선택 존중)",
    "pass": true,
    "detail": "calls=1"
+  },
+  {
+   "name": "경로1: 가림을 끄면 미리 가려 둔 사본이 아니라 원본이 전송된다(선택 존중)",
+   "pass": true,
+   "detail": "same=True"
   },
   {
    "name": "경로2: /api/jsa-standard-analyze 요청에 images 1장",

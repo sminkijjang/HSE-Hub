@@ -46,7 +46,7 @@ Draft PR입니다(`main` 병합·실서버 배포 없음).
 표준 문서 경로는 `images` · `imagesMasked` · `imageRegions` · `imageFaces`.
 화면 문서 목록 썸네일에는 **`가림 10곳`** 배지가 붙고 썸네일 자체가 가려진 픽셀로 바뀝니다.
 
-## 실측 (`tests/p02_docmask_verify.py` — 23/23 통과)
+## 실측 (`tests/p02_docmask_verify.py` — 24/24 통과)
 
 가짜 JSA 문서(회사명·이름·전화·사번 + 작업내용·위험요인·수치·안전표지)를 만들어 **실제 요청 본문의 base64**를 꺼내 검증했습니다.
 
@@ -62,6 +62,7 @@ Draft PR입니다(`main` 병합·실서버 배포 없음).
 | **스캔 PDF** 페이지 이미지 경로도 같은 가림 | 통과(개인정보 0건) |
 | 문서에 붙은 **사람 얼굴**(검토자 사진) | YuNet이 찾아 모자이크(face 1 · 총 11곳) |
 | 가림 끄기 → 경고창 → 취소 시 전송 0건 | 통과 |
+| 가림을 끈 채 확인하면 **미리 가린 사본이 아니라 원본**이 전송됨(사용자 선택 존중) | 통과 |
 | OCR 엔진 차단 → 경고창 → 취소 시 전송 0건 | 통과 |
 | 모바일 390px 가로 넘침 | 0px |
 | 콘솔 오류 | 0건 |
@@ -78,14 +79,14 @@ Draft PR입니다(`main` 병합·실서버 배포 없음).
 | `node tests/jsa-split.test.mjs` | 25/25 |
 | `node tests/jsa-pdf.test.mjs` | 192/192 |
 | `node tests/jsa-batch.test.mjs` | 49/49 |
-| `python3 tests/p02_docmask_verify.py` | **23/23** |
+| `python3 tests/p02_docmask_verify.py` | **24/24** |
 
 ## 스크린샷·산출물 (`deliverables/p02-doc-mask/`)
 
 - `compare-head-before-after.png` — 원본 ↔ 전송본 머리 부분 나란히
 - `sent-0-original.jpg` / `sent-1-upgrade-docImages[0].jpg` / `sent-2-standard-images[0].jpg` / `sent-3-scanpage-*.jpg` / `sent-4-doc-with-face-masked.jpg` — **실제 전송된 이미지**(얼굴 포함 문서)
 - `shot-1-doc-image-before.png`, `shot-2-upgrade-doc-image-masked.png`, `shot-3-doc-image-badge.png`(가림 10곳 배지), `shot-4-standard-doc-masked.png`, `shot-5-mobile-390.png`
-- `result.json` — 23항목 결과
+- `result.json` — 24항목 결과
 - 테스트 문서는 **전부 가짜 값**(㈜대한테크·홍길동·김철수·010-2345-6789)이며 실제 인물·회사와 무관합니다.
 
 ## 남은 것 / 범위 밖

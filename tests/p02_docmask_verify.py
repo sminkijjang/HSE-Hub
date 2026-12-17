@@ -249,6 +249,11 @@ def main():
             ok("경로1: 가림이 꺼져 있으면 경고 확인창이 뜬다", any("가려" in m or "가림" in m or "전송" in m for m in dialogs),
                dialogs[0][:160] if dialogs else "no dialog")
             ok("경로1: 가림 OFF + 남은 문서 이미지 → 확인 후 전송(사용자 선택 존중)", sent_off == 1, "calls=%d" % sent_off)
+            if sent_off:
+                off_body = page.evaluate("() => window.__calls.find(c => c.url.indexOf('/api/jsa-upgrade') >= 0).body")
+                off_b64 = ((off_body.get("docImages") or [{}])[0] or {}).get("data") or ""
+                ok("경로1: 가림을 끄면 미리 가려 둔 사본이 아니라 원본이 전송된다(선택 존중)",
+                   off_b64 == before["dataUrl"].split(",")[1], "same=%s" % (off_b64 == before["dataUrl"].split(",")[1]))
 
             # 다시 켜기
             page.evaluate("""() => {
