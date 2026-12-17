@@ -71,17 +71,17 @@ const HA = (function () {
     <div id="adminLocked" class="adm-locked">
       <span class="adm-lock-ico" aria-hidden="true">${I.lock}</span>
       <h3>관리자 인증</h3>
-      <p class="adm-lead">관리자만 설정을 바꿀 수 있습니다. <b>관리자 코드</b>를 입력하거나, <b>관리자 이메일 계정</b>으로 로그인한 뒤 잠금을 해제하세요.</p>
-      <div class="adm-lockrow">
-        <input id="adminCode" type="text" autocomplete="off" name="hse-admin-code" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other" style="-webkit-text-security:disc" class="hse-secret-mask adm-input" placeholder="관리자 코드" aria-label="관리자 코드"
-               onkeydown="if(event.key==='Enter')HA.tryUnlock()">
-        <button type="button" onclick="HA.tryUnlock()" class="adm-btn adm-btn--primary">잠금 해제</button>
-      </div>
+      <p class="adm-lead">관리자 모드는 <b>최고 관리자(👑) 계정으로 로그인</b>한 뒤 열 수 있습니다. 로그인한 세션으로만 관리자 기능이 실행됩니다.</p>
       <div class="adm-lock-alt">
-        <button type="button" onclick="HA.emailLogin()" class="adm-btn adm-btn--sm">관리자 이메일 로그인</button>
-        <button type="button" onclick="HA.checkSession()" class="adm-btn adm-btn--sm adm-btn--ghost">이미 로그인했다면 확인</button>
+        <button type="button" onclick="HA.emailLogin()" class="adm-btn adm-btn--primary adm-btn--sm">최고 관리자 계정으로 로그인</button>
+        <button type="button" onclick="HA.checkSession()" class="adm-btn adm-btn--sm adm-btn--ghost">로그인했으면 확인</button>
       </div>
-      <div id="adminMsg" class="adm-msg">관리자 코드는 게시판 공지 작성에 쓰는 코드와 같습니다.</div>
+      <div class="adm-lockrow">
+        <input id="adminCode" type="text" autocomplete="off" name="hse-admin-code" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other" style="-webkit-text-security:disc" class="hse-secret-mask adm-input" placeholder="관리자 코드(로그인 후 선택)" aria-label="관리자 코드"
+               onkeydown="if(event.key==='Enter')HA.tryUnlock()">
+        <button type="button" onclick="HA.tryUnlock()" class="adm-btn">잠금 해제</button>
+      </div>
+      <div id="adminMsg" class="adm-msg">관리자 코드는 로그인 후 두 번째 확인 수단입니다. (게시판 공지 작성 코드와 같습니다)</div>
     </div>
 
     <div id="adminRestricted" class="adm-restricted hidden">
@@ -214,9 +214,41 @@ const HA = (function () {
       $('adminEditor').classList.add('hidden');
       $('adminRestricted').classList.add('hidden');
       setView('locked');
-      msg('관리자 코드는 게시판 공지 작성에 쓰는 코드와 같습니다.');
-      setTimeout(() => { const i = $('adminCode'); if (i) i.focus(); }, 120);
+      paintLocked();
+      if (hasSession()) {
+        /* 로그인되어 있으면 바로 등급을 확인한다 (최고 관리자면 바로 열린다) */
+        checkSession();
+      } else {
+        msg('최고 관리자 계정으로 로그인한 뒤 「로그인했으면 확인」을 눌러 주세요. 관리자 코드만으로는 열리지 않습니다.');
+      }
     }
+  }
+
+  /* ---------------- 로그인 여부 (P0-3: 관리자 기능은 로그인 세션 기준) ---------------- */
+  function hasSession() {
+    try { if (window.HSEAuth && typeof HSEAuth.session === 'function' && HSEAuth.session()) return true; } catch (e) {}
+    try { if (window.HB && typeof HB.session === 'function' && HB.session()) return true; } catch (e) {}
+    return false;
+  }
+
+  /* 잠금 화면이 지금 로그인 상태에 맞는지 맞춘다 — 비로그인이면 코드 입력을 잠근다 */
+  function paintLocked() {
+    const logged = hasSession();
+    const code = $('adminCode');
+    if (code) {
+      code.disabled = !logged;
+      code.placeholder = logged ? '관리자 코드(선택)' : '로그인 후 입력할 수 있습니다';
+      code.value = '';
+    }
+    if (logged) setTimeout(() => { const i = $('adminCode'); if (i) i.focus(); }, 120);
+  }
+
+  /* 권한 오류를 사용자가 읽을 수 있는 말로 */
+  function accessErrorText(err) {
+    const m = String((err && (err.message || err.msg || err.error_description)) || err || '');
+    if (/429|too many|너무 많/.test(m)) return '관리자 코드를 너무 여러 번 틀렸습니다. 10분 뒤에 다시 시도해 주세요.';
+    if (/permission denied|42501|로그인이 필요/.test(m)) return '권한을 확인하지 못했습니다. 최고 관리자(👑) 계정으로 로그인한 뒤 다시 시도해 주세요.';
+    return '권한을 확인하지 못했습니다: ' + (m || '알 수 없는 오류');
   }
 
   async function unlock() {
@@ -230,35 +262,40 @@ const HA = (function () {
     if (!restricted) render();
   }
 
-  /* 등급 확인: 최고 관리자(super) / 운영 관리자(admin) / 권한 없음(none) */
+  /* 등급 확인: 최고 관리자(super) / 운영 관리자(admin) / 권한 없음(none)
+     P0-3: 실패를 'super' 로 넘기지 않는다(예전에는 RPC 오류 시 편집기가 열렸다). */
   async function fetchAccess(code) {
-    let data = null;
-    if (window.HB && HB.rpc) {
-      try {
-        const r = await HB.rpc('hse_admin_access', { p_code: code || null });
-        if (!r.error && r.data && r.data.level) data = r.data;
-      } catch (e) {}
+    let r;
+    try {
+      r = (window.HB && HB.rpc) ? await HB.rpc('hse_admin_access', { p_code: code || null })
+                                : { error: new Error('게시판 모듈을 불러오지 못했습니다.') };
+    } catch (e) { r = { error: e }; }
+    if (!r || r.error) {
+      level = 'none'; myRole = null; membersLoaded = false;
+      return { error: (r && r.error) || new Error('권한을 확인하지 못했습니다.') };
     }
-    if (!data) data = { level: 'super', role: 'super_admin' }; // 구버전 DB 호환
-    level = data.level;
+    const data = r.data || {};
+    level = data.level || 'none';
     myRole = data.role || null;
     if (data.approval_mode) approvalMode = data.approval_mode;
     membersLoaded = false;
-    return level;
+    return { data };
   }
 
   async function tryUnlock() {
-    const code = (($('adminCode') || {}).value || '').trim();
-    msg('확인 중…');
-    let ok = false;
-    try { ok = await HS.checkAdmin(code || null); } catch (e) { ok = false; }
-    if (!ok) {
-      msg('확인할 수 없습니다. 관리자 코드가 올바른지, 또는 관리자 이메일로 로그인했는지 확인해 주세요.', 'error');
+    if (!hasSession()) {
+      msg('먼저 최고 관리자(👑) 계정으로 로그인해 주세요. 로그인 없이는 관리자 코드만으로 열 수 없습니다.', 'error');
       return;
     }
-    await fetchAccess(code);
+    const code = (($('adminCode') || {}).value || '').trim();
+    msg('확인 중…');
+    const res = await fetchAccess(code);
+    if (res.error) {
+      msg(accessErrorText(res.error), 'error');
+      return;
+    }
     if (level === 'none') {
-      msg('이 계정에는 관리자 권한이 없습니다.', 'error');
+      msg('이 계정에는 관리자 권한이 없습니다. 최고 관리자(👑) 계정으로 로그인해 주세요.', 'error');
       return;
     }
     adminCode = code;
@@ -269,29 +306,58 @@ const HA = (function () {
   }
 
   async function checkSession() {
+    if (!hasSession()) {
+      msg('로그인되어 있지 않습니다. 「최고 관리자 계정으로 로그인」을 먼저 눌러 주세요.', 'error');
+      return;
+    }
     msg('로그인 상태 확인 중…');
-    let ok = false;
-    try { ok = await HS.checkAdmin(null); } catch (e) { ok = false; }
-    if (!ok) { msg('관리자 이메일 계정으로 로그인되어 있지 않습니다. 아래 버튼으로 로그인 후 다시 시도하세요.', 'error'); return; }
-    await fetchAccess(null);
-    if (level === 'none') { msg('이 계정에는 관리자 권한이 없습니다.', 'error'); return; }
+    const res = await fetchAccess(null);
+    if (res.error) {
+      msg(accessErrorText(res.error), 'error');
+      return;
+    }
+    if (level === 'none') {
+      msg('이 계정에는 관리자 권한이 없습니다. 최고 관리자(👑) 계정으로 로그인해 주세요.', 'error');
+      return;
+    }
     adminCode = '';
     await unlock();
     msg(level === 'admin' ? '운영 관리자 계정으로 확인되었습니다.' : '최고 관리자 계정으로 확인되었습니다.', 'ok');
   }
 
+  let reopenAfterLogin = false;
+
   function emailLogin() {
+    let opened = false;
     if (window.HB && HB.openAuth) {
-      close();
       /* 지금 화면에서 로그인 모달을 연다 — 게시판으로 보내지 않는다 */
+      close();
       HB.openAuth('login');
+      opened = true;
     } else if (window.HSEAuth && HSEAuth.open) {
       close();
       HSEAuth.open('login');
+      opened = true;
     } else {
       msg('로그인 모듈을 불러오지 못했습니다. 페이지를 새로고침해 주세요.', 'error');
     }
+    /* 로그인을 마치면 관리자 모드를 다시 열어 권한을 확인한다 */
+    reopenAfterLogin = opened;
   }
+
+  /* 로그인을 마치면 관리자 모드를 다시 열어 권한을 확인한다.
+     · 공통 로그인(js/auth.js) → hse:auth
+     · 게시판 로그인 모달(board.js) → hse:role(ready) */
+  function reopenAfterLoginNow() {
+    if (!reopenAfterLogin) return;
+    reopenAfterLogin = false;
+    setTimeout(function () { if (!unlocked) open(); }, 300);
+  }
+  document.addEventListener('hse:auth', reopenAfterLoginNow);
+  document.addEventListener('hse:role', function (e) {
+    if (!e || !e.detail || e.detail.ready !== true) return;
+    reopenAfterLoginNow();
+  });
 
   /* ---------------- draft ---------------- */
   function loadDraft() {
@@ -640,7 +706,12 @@ const HA = (function () {
       err = new Error('게시판 모듈을 불러오지 못했습니다.');
     }
     membersLoading = false;
-    if (err) { memberMsg = '회원 목록을 불러오지 못했습니다: ' + String(err.message || err); }
+    if (err) {
+      const m = String(err.message || err);
+      memberMsg = /permission denied|42501|로그인/.test(m)
+        ? '최고 관리자(super_admin) 계정으로 로그인해야 회원 목록을 볼 수 있습니다. 관리자 코드만으로는 열리지 않습니다.'
+        : '회원 목록을 불러오지 못했습니다: ' + m;
+    }
     else { members = rows; membersLoaded = true; memberMsg = ''; }
     if (tab === 'members') render();
   }
@@ -648,7 +719,7 @@ const HA = (function () {
   function membersHtml() {
     if (level !== 'super') {
       return `<div class="adm-card-sec">
-        <p class="adm-sub" style="margin:0">회원·등급 관리는 <b>최고 관리자</b> 전용입니다. 운영 관리자는 공지·게시글 관리를 맡습니다.</p>
+        <p class="adm-sub" style="margin:0">회원·등급 관리는 <b>최고 관리자(super_admin) 로그인</b> 전용입니다. 운영 관리자는 공지·게시글 관리를 맡습니다.</p>
       </div>`;
     }
     const mode = approvalMode || 'auto';
@@ -746,7 +817,10 @@ const HA = (function () {
     render();
     const r = window.HB && HB.rpc ? await HB.rpc('hse_set_member_approval_mode', { p_mode: mode, p_admin_code: adminCode || null }) : { error: new Error('게시판 모듈을 불러오지 못했습니다.') };
     if (r.error) {
-      memberMsg = '저장하지 못했습니다: ' + String(r.error.message || r.error);
+      const m = String(r.error.message || r.error);
+      memberMsg = /permission denied|42501|로그인/.test(m)
+        ? '최고 관리자(super_admin) 계정으로 로그인해야 가입 승인 방식을 바꿀 수 있습니다.'
+        : '저장하지 못했습니다: ' + m;
     } else {
       approvalMode = r.data || mode;
       memberMsg = approvalMode === 'auto' ? '가입 승인 방식을 「가입 시 자동 정회원」으로 바꿨습니다.' : '가입 승인 방식을 「관리자 승인 후 정회원」으로 바꿨습니다. 신규 가입자는 승인대기가 됩니다.';
@@ -763,7 +837,10 @@ const HA = (function () {
     render();
     const r = window.HB && HB.rpc ? await HB.rpc('hse_update_member_role', { p_user_id: userId, p_role: role, p_admin_code: adminCode || null }) : { error: new Error('게시판 모듈을 불러오지 못했습니다.') };
     if (r.error) {
-      memberMsg = '등급을 바꾸지 못했습니다: ' + String(r.error.message || r.error);
+      const m = String(r.error.message || r.error);
+      memberMsg = /permission denied|42501|로그인/.test(m)
+        ? '최고 관리자(super_admin) 계정으로 로그인해야 회원 등급을 바꿀 수 있습니다.'
+        : '등급을 바꾸지 못했습니다: ' + m;
       render();
       return;
     }
@@ -772,6 +849,13 @@ const HA = (function () {
     const label = (ROLE_OPTIONS.find((o) => o.key === role) || {}).label || role;
     memberMsg = `${target.display_name || target.email || '회원'} 님의 등급을 ${label}로 바꿨습니다.`;
     render();
+  }
+
+  function saveErrorText(e) {
+    const m = String((e && (e.message || e)) || '');
+    if (/401|permission denied|42501|JWT|로그인이 필요/.test(m)) return '로그인이 풀렸습니다. 다시 최고 관리자 계정으로 로그인한 뒤 저장해 주세요.';
+    if (/429|too many|너무 많/.test(m)) return '요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.';
+    return m || '알 수 없는 오류';
   }
 
   async function save() {
@@ -786,8 +870,8 @@ const HA = (function () {
       if (box) { box.textContent = '저장되었습니다 · 모든 방문자에게 반영됩니다.'; box.className = 'adm-foot-msg is-ok'; }
       msg('설정을 저장했습니다.', 'ok');
     } catch (e) {
-      if (box) { box.textContent = '저장 실패: ' + String((e && e.message) || e); box.className = 'adm-foot-msg is-err'; }
-      msg('저장하지 못했습니다: ' + String((e && e.message) || e), 'error');
+      if (box) { box.textContent = '저장 실패: ' + saveErrorText(e); box.className = 'adm-foot-msg is-err'; }
+      msg('저장하지 못했습니다: ' + saveErrorText(e), 'error');
     } finally {
       busy = false;
       if (btn) { btn.disabled = false; btn.textContent = old || '저장'; }
@@ -806,7 +890,7 @@ const HA = (function () {
       const box = $('adminMsg2');
       if (box) { box.textContent = '기본값으로 복원되었습니다.'; box.className = 'adm-foot-msg is-ok'; }
     } catch (e) {
-      msg('복원하지 못했습니다: ' + String((e && e.message) || e), 'error');
+      msg('복원하지 못했습니다: ' + saveErrorText(e), 'error');
     } finally { busy = false; }
   }
 
