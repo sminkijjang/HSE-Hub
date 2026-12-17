@@ -1,0 +1,16 @@
+{
+  "name": "K-HSE — 안전보건환경 실무 포털",
+  "short_name": "K-HSE",
+  "description": "EHS 법규 브리핑·사고사례·PSM·위험물 지정수량 계산기와 AI JSA·안전보건교육·위험성평가를 한곳에서.",
+  "lang": "ko",
+  "dir": "ltr",
+  "start_url": "/",
+  "scope": "/",
+  "display": "browser",
+  "background_color": "#0F172A",
+  "theme_color": "#0F172A",
+  "icons": [
+    { "src": "/assets/app-icons/apple-touch-icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/assets/app-icons/apple-touch-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}
