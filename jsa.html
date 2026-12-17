@@ -466,16 +466,16 @@
             <span class="mode-desc">3단계 작업안전분석 · 점수 없음</span>
           </button>
           <button type="button" data-eval="freq_sev" role="radio" aria-checked="false" class="mode-btn">
-            <span class="mode-name">⚖️ 위험성평가 (빈도×강도)</span>
-            <span class="mode-desc">빈도·강도 점수로 위험도·등급</span>
-          </button>
-          <button type="button" data-eval="fourm" role="radio" aria-checked="false" class="mode-btn">
-            <span class="mode-name">🧭 4M 위험성평가</span>
-            <span class="mode-desc">인적·기계적·작업환경·관리적</span>
+            <span class="mode-name">⚖️ KOSHA 빈도×강도법 (3×3)</span>
+            <span class="mode-desc">빈도·강도 3단계 → 위험도 1~9점·등급</span>
           </button>
           <button type="button" data-eval="checklist" role="radio" aria-checked="false" class="mode-btn">
-            <span class="mode-name">✅ 체크리스트 (상·중·하)</span>
-            <span class="mode-desc">항목별 판정과 조치</span>
+            <span class="mode-name">✅ KOSHA 체크리스트법</span>
+            <span class="mode-desc">적정(○)·보완(×) 판정 · 보완 시 개선대책</span>
+          </button>
+          <button type="button" data-eval="level3" role="radio" aria-checked="false" class="mode-btn">
+            <span class="mode-name">📊 KOSHA 3단계 판단법</span>
+            <span class="mode-desc">위험성 수준 상·중·하 판단</span>
           </button>
         </div>
         <p id="evalMethodHint" class="mt-1.5 text-[11px] leading-relaxed text-slate-500"></p>
@@ -487,7 +487,7 @@
             <span class="w-6 h-6 shrink-0 rounded-lg bg-slate-700 text-white text-[11px] font-black flex items-center justify-center" aria-hidden="true">📑</span>
             <span class="min-w-0">
               <span class="block text-[12.5px] font-bold text-slate-800">회사 위험성평가 표준·양식 등록 <span class="chip bg-slate-100 text-slate-600 border border-slate-200">선택</span></span>
-              <span class="block text-[11px] leading-snug text-slate-500">회사 지침·절차서·평가표(PDF·Word·Excel·TXT·사진)를 올리면 <b>기법·척도·등급 기준</b>을 뽑아 그 기준으로 평가합니다. 원본 문서는 서버에 저장하지 않고, 뽑아낸 <b>규칙만</b> 저장합니다.</span>
+              <span class="block text-[11px] leading-snug text-slate-500">회사 지침·절차서·평가표(PDF·Word·Excel·TXT·사진)를 올리면 <b>기법·척도·등급 기준</b>을 뽑아 그 기준으로 평가합니다. 기본은 <b>KOSHA 공식 기준 (안내서)</b>이며, 올린 회사 기준으로 바뀝니다. 원본 문서는 서버에 저장하지 않고, 뽑아낸 <b>규칙만</b> 저장합니다.</span>
             </span>
           </summary>
           <div class="px-2.5 pb-2.5">
@@ -1207,8 +1207,8 @@
 <script src="js/jsa-pdf.js?v=20261215-multi"></script>
 <script src="js/jsa.js?v=20261216-ux1"></script>
 <script src="js/jsa-preview.js?v=20261216-pv1"></script>
-<script src="js/jsa-formfit.js?v=20261217-ff2"></script>
-<script src="js/jsa-eval.js?v=20261217-ev1"></script>
+<script src="js/jsa-formfit.js?v=20261217-ff3"></script>
+<script src="js/jsa-eval.js?v=20261217-ev2"></script>
 <script src="js/jsa-p45.js?v=20261215-redact2"></script>
 <script src="agent.js?v=20261216-m51a"></script>
 <script src="js/brand.js?v=20261214-ws1"></script>

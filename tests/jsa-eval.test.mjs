@@ -3,11 +3,11 @@
 
    무엇을 확인하나
      · 기본은 JSA — 지금까지의 3단계 분석표·미리보기가 그대로 동작한다(기존 기능 보존)
-     · 평가 방식(빈도×강도 · 4M · 체크리스트) 전환과 「예시 기준」 표시
-     · 회사 표준 문서 업로드 → 규칙 카드(기법·척도·등급·미확인 항목) → 적용
-     · 분석 요청 본문에 평가 규칙(eval)이 실려 나가는지
+     · KOSHA 공식 프리셋(3×3 빈도×강도 · 체크리스트 적정/보완 · 3단계 판단법 상·중·하) 기본 탑재와 「KOSHA 공식 기준 (안내서)」 표시
+     · 회사 표준 문서 업로드 → 규칙 카드(기법·척도·등급·미확인 항목) → 회사 기준으로 덮어쓰기 · KOSHA 공식 기준으로 초기화
+     · 분석 요청 본문에 KOSHA 평가 규칙(eval)이 실려 나가는지
      · 평가표 생성·칸 수정 → 위험도·등급 재계산, PC 표 / 모바일 카드(가로 잘림 0)
-     · 점수 열이 있는 「내 양식」 업로드 → 열 인식 · 채움(빈도/강도/위험도/등급)
+     · 점수·판정·위험성 수준 열이 있는 「내 양식」 업로드 → 열 인식 · 채움
      · 저장 — 게스트(브라우저) / 로그인인데 계정 DB 표가 없을 때의 자동 대체
 
    실행
@@ -20,7 +20,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const SHOTS = process.env.JSA_EVAL_SHOTS || path.join(ROOT, 'deliverables', 'pr54-eval', 'screens');
+const SHOTS = process.env.JSA_EVAL_SHOTS || path.join(ROOT, 'deliverables', 'pr55-kosha', 'screens');
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'application/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8',
@@ -132,6 +132,34 @@ ANALYSIS_EVAL.result.phases[1].rows[0].hazards[1].sev = '2';
 ANALYSIS_EVAL.result.phases[2].rows[0].hazards[0].freq = '1';
 ANALYSIS_EVAL.result.phases[2].rows[0].hazards[0].sev = '5';
 
+/* KOSHA 빈도×강도법 3×3 — 2×3=6 보통, 3×3=9 높음, 1×2=2 낮음, 2×2=4 보통 */
+const ANALYSIS_KOSHA = JSON.parse(JSON.stringify(ANALYSIS_JSA));
+ANALYSIS_KOSHA.evaluation = { kind: 'freq_sev', name: 'KOSHA 빈도×강도법 (3×3)', formula: '빈도 × 강도', cutoff: '3 이하 허용 / 4~9 감소대책 수립', residual: null, kosha: true };
+ANALYSIS_KOSHA.result.phases[0].rows[0].hazards[0].freq = '2';
+ANALYSIS_KOSHA.result.phases[0].rows[0].hazards[0].sev = '3';
+ANALYSIS_KOSHA.result.phases[1].rows[0].hazards[0].freq = '3';
+ANALYSIS_KOSHA.result.phases[1].rows[0].hazards[0].sev = '3';
+ANALYSIS_KOSHA.result.phases[1].rows[0].hazards[1].freq = '1';
+ANALYSIS_KOSHA.result.phases[1].rows[0].hazards[1].sev = '2';
+ANALYSIS_KOSHA.result.phases[2].rows[0].hazards[0].freq = '2';
+ANALYSIS_KOSHA.result.phases[2].rows[0].hazards[0].sev = '2';
+
+/* KOSHA 체크리스트법 — 판정 적정(○) / 보완(×) */
+const ANALYSIS_CHECK = JSON.parse(JSON.stringify(ANALYSIS_JSA));
+ANALYSIS_CHECK.evaluation = { kind: 'checklist', name: 'KOSHA 체크리스트법 (적정/보완)', formula: '', cutoff: '보완(×) 시 개선대책 수립', residual: null, kosha: true };
+ANALYSIS_CHECK.result.phases[0].rows[0].hazards[0].check = '적정';
+ANALYSIS_CHECK.result.phases[1].rows[0].hazards[0].check = '보완';
+ANALYSIS_CHECK.result.phases[1].rows[0].hazards[1].check = '적정';
+ANALYSIS_CHECK.result.phases[2].rows[0].hazards[0].check = '보완';
+
+/* KOSHA 위험성 수준 3단계 판단법 — 상·중·하 */
+const ANALYSIS_LEVEL3 = JSON.parse(JSON.stringify(ANALYSIS_JSA));
+ANALYSIS_LEVEL3.evaluation = { kind: 'level3', name: 'KOSHA 위험성 수준 3단계 판단법 (상·중·하)', formula: '', cutoff: '', residual: null, kosha: true };
+ANALYSIS_LEVEL3.result.phases[0].rows[0].hazards[0].grade = '중';
+ANALYSIS_LEVEL3.result.phases[1].rows[0].hazards[0].grade = '상';
+ANALYSIS_LEVEL3.result.phases[1].rows[0].hazards[1].grade = '하';
+ANALYSIS_LEVEL3.result.phases[2].rows[0].hazards[0].grade = '중';
+
 /* ------------------------------------------------------------------ 검사 도구 */
 let pass = 0, fail = 0;
 const failures = [];
@@ -208,26 +236,68 @@ try {
   }
 
   /* --------------------------------------------------------- 2. 평가 방식 전환 */
-  console.log('\n[2] 평가 방식 전환 — 예시 기준과 되돌리기');
+  console.log('\n[2] 평가 방식 전환 — KOSHA 공식 프리셋(3×3 · 체크리스트 · 3단계)');
   {
     const { ctx, page, errors } = await newPage(browser, { width: 1440, height: 900 });
     await page.goto(u(port), { waitUntil: 'domcontentloaded' });
     await page.waitForTimeout(1000);
+    const labels = await page.locator('#evalMethodSelect .mode-name').allInnerTexts();
+    ok(labels.some((t) => /KOSHA 빈도×강도법 \(3×3\)/.test(t)) && labels.some((t) => /KOSHA 체크리스트법/.test(t)) && labels.some((t) => /KOSHA 3단계 판단법/.test(t)),
+      '평가 방식 카드에 KOSHA 프리셋 3종이 보임', labels.map((s) => s.replace(/\s+/g, ' ')));
     await page.locator('#evalMethodSelect [data-eval="freq_sev"]').click();
     await page.waitForTimeout(300);
     eq(await page.locator('#evalMethodSelect [aria-checked="true"]').getAttribute('data-eval'), 'freq_sev', '빈도×강도로 전환');
     const active = await page.locator('#evalActiveRow').innerText();
-    ok(/예시 기준/.test(active), '문서 없이 고르면 「예시 기준」임을 밝힌다', active.split('\n')[0]);
-    ok(/계산식/.test(active) && /빈도/.test(active), '계산식·척도가 화면에 보임');
+    ok(/KOSHA 공식 기준 \(안내서\)/.test(active), '기본 프리셋에 「KOSHA 공식 기준 (안내서)」 배지가 붙는다', active.split('\n').slice(0, 2));
+    ok(!/예시 기준/.test(active), '더 이상 「예시 기준」이 아니다');
+    ok(/KOSHA 빈도×강도법 \(3×3\)/.test(active) && /계산식 빈도 × 강도/.test(active), '기법 이름·계산식이 KOSHA 기준 그대로', active.split('\n')[0]);
+    ok(/안전보건공단\(KOSHA\) 위험성평가 안내서 · 고용노동부고시 제2026-73호/.test(active), '출처 표기(안내서·고시)');
+    ok(/빈도\(가능성\) 3단계 · 강도\(중대성\) 3단계/.test(active), '빈도·강도 각 3단계');
+    ok(/3 이하 허용 \/ 4~9 감소대책 수립/.test(active), '허용 기준(3 이하 허용 / 4~9 감소대책 수립)');
     ok(await page.locator('#evalStdRules').isVisible(), '규칙 카드가 열려 보임');
     const card = await page.locator('#evalStdRules').innerText();
-    ok(/등급 기준 4단계/.test(card), '등급 기준 단계 수 표시');
+    ok(/등급 기준 3단계/.test(card), '등급 기준 3단계 표시');
+    ok(/\[1~3\] 낮음 → 허용 가능 · 현재 조치 유지/.test(card) && /\[4~6\] 보통 → 감소대책 수립·개선/.test(card) && /\[7~9\] 높음 → 즉시 감소대책 수립·실행/.test(card), '등급 구간·조치가 KOSHA 안내서 그대로', card.match(/등급 기준[\s\S]{0,120}/));
+    ok(/3개월에 1회 정도/.test(card) && /1주일에 1회 정도/.test(card) && /1일에 1회 정도/.test(card), '빈도 단계 설명(3개월/1주일/1일)');
+    ok(/비치료/.test(card) && /휴업 필요/.test(card) && /사망·장애 발생/.test(card), '강도 단계 설명(소/중/대)');
+    await shot(page, '#evalBox', path.join(SHOTS, 'pc-1440-kosha-default-rules.png'));
     ok(await page.locator('#evalEditToggle').isVisible(), '「규칙 직접 입력·수정」 버튼이 함께 제공됨');
     await page.locator('#evalEditToggle').click();
     await page.waitForTimeout(200);
     ok(await page.locator('#evFreq').isVisible() && await page.locator('#evGrades').isVisible(), '직접 입력 상자에 척도·등급 칸이 열림');
+    ok((await page.locator('#evFreq').inputValue()).split('\n').length === 3, '빈도 단계 상자가 3줄');
+    ok(/보통\|4\|6\|감소대책 수립·개선/.test(await page.locator('#evGrades').inputValue()), '등급 기준 값이 KOSHA 기준과 같다');
     const payload = await page.evaluate(() => window.JSAEval.payload());
-    ok(payload && payload.kind === 'freq_sev' && Array.isArray(payload.freq.items), '분석에 실을 규칙(payload) 생성', payload && payload.formula);
+    ok(payload && payload.kind === 'freq_sev' && payload.kosha === true && payload.freq.items.length === 3 && payload.sev.items.length === 3 && payload.grades.length === 3,
+      '분석에 실을 규칙(payload)에 KOSHA 3×3 기준이 담김', payload && payload.formula);
+    eq(payload && payload.freq.items.map((i) => i.label), ['1', '2', '3'], '빈도 단계 표기 1·2·3');
+    eq(payload && payload.sev.items.map((i) => i.label), ['1', '2', '3'], '강도 단계 표기 1·2·3');
+    eq(payload && payload.grades.map((g) => g.label), ['낮음', '보통', '높음'], '등급 이름 낮음·보통·높음');
+
+    /* KOSHA 체크리스트법 — 적정(○)/보완(×) */
+    await page.locator('#evalMethodSelect [data-eval="checklist"]').click();
+    await page.waitForTimeout(300);
+    const actC = await page.locator('#evalActiveRow').innerText();
+    ok(/KOSHA 체크리스트법 \(적정\/보완\)/.test(actC) && /KOSHA 공식 기준 \(안내서\)/.test(actC), '체크리스트법 프리셋 — 이름과 KOSHA 배지', actC.split('\n')[0]);
+    ok(/판정 2단계 \(적정 ○ · 보완 ×\)/.test(actC) && /보완\(×\) 시 개선대책 수립/.test(actC), '판정 적정(○)/보완(×), 보완 시 개선대책', actC.split('\n').slice(0, 2));
+    const cardC = await page.locator('#evalStdRules').innerText();
+    ok(/판정 — 2단계/.test(cardC) && /적정\(○\) · 보완\(×\)/.test(cardC), '규칙 카드에 판정 단계 2개');
+    await page.locator('#evalEditToggle').click();
+    await page.waitForTimeout(200);
+    ok(await page.locator('#evCheck').isVisible() && !(await page.locator('#evFreq').count()), '체크리스트 편집기는 판정 단계만 보여 준다');
+    const payC = await page.evaluate(() => window.JSAEval.payload());
+    ok(payC && payC.kind === 'checklist' && payC.check && payC.check.items.map((i) => i.label).join('/') === '적정/보완' && payC.freq === null, '체크리스트 payload에 판정 표정 적정/보완');
+
+    /* KOSHA 위험성 수준 3단계 판단법 — 상·중·하 */
+    await page.locator('#evalMethodSelect [data-eval="level3"]').click();
+    await page.waitForTimeout(300);
+    const actL = await page.locator('#evalActiveRow').innerText();
+    ok(/KOSHA 위험성 수준 3단계 판단법 \(상·중·하\)/.test(actL) && /KOSHA 공식 기준 \(안내서\)/.test(actL), '3단계 판단법 프리셋 — 이름과 KOSHA 배지', actL.split('\n')[0]);
+    const cardL = await page.locator('#evalStdRules').innerText();
+    ok(/등급 기준 3단계/.test(cardL) && /하 → 허용 가능/.test(cardL) && /중 → 감소대책 수립/.test(cardL) && /상 → 우선 감소대책 수립·실행/.test(cardL), '등급 하·중·상과 조치가 KOSHA 기준 그대로', cardL.match(/등급 기준[\s\S]{0,120}/));
+    const payL = await page.evaluate(() => window.JSAEval.payload());
+    ok(payL && payL.kind === 'level3' && payL.grades.map((g) => g.label).join('/') === '하/중/상' && payL.freq === null && payL.kosha === true, '3단계 판단법 payload — 하/중/상 등급');
+
     await page.locator('#evalMethodSelect [data-eval="jsa"]').click();
     await page.waitForTimeout(200);
     ok(await page.locator('#evalActiveRow').isHidden(), 'JSA 로 되돌리면 적용 기준 표시가 사라짐');
@@ -257,12 +327,21 @@ try {
     ok(/가능성 — 4단계/.test(rulesCard) && /중대성 — 5단계/.test(rulesCard), '빈도·강도 척도와 단계 수');
     ok(/12점 초과는 즉시 개선/.test(rulesCard), '허용 기준(문서 문장) 표시');
     ok(/문서에서 추출/.test(rulesCard), '「문서에서 추출」로 표시(예시 아님)');
+    ok(!/KOSHA 공식 기준/.test(rulesCard), '회사 문서가 KOSHA 기본 프리셋을 덮어쓴다');
     await shot(page, '#evalBox', path.join(SHOTS, 'pc-1440-2-standard-rules.png'));
     await page.locator('#evalApply').click();
     await page.waitForTimeout(300);
     const act = await page.locator('#evalActiveRow').innerText();
     ok(/가능성 4단계 · 중대성 5단계/.test(act), '적용하면 문서 척도가 화면 기준이 됨', act.split('\n').slice(0, 2));
     ok(!/예시 기준/.test(act), '문서에서 뽑은 기준에는 예시 배지가 없음');
+    ok(await page.locator('#evalKoshaReset').isVisible(), '회사 기준에는 「KOSHA 공식 기준으로 초기화」 버튼이 보임');
+    await page.locator('#evalKoshaReset').click();
+    await page.waitForTimeout(300);
+    const actR = await page.locator('#evalActiveRow').innerText();
+    ok(/KOSHA 공식 기준 \(안내서\)/.test(actR) && /KOSHA 빈도×강도법 \(3×3\)/.test(actR) && /빈도\(가능성\) 3단계 · 강도\(중대성\) 3단계/.test(actR), '초기화하면 KOSHA 공식 프리셋으로 복귀', actR.split('\n').slice(0, 2));
+    ok(!(await page.locator('#evalKoshaReset').count()), 'KOSHA 기준에는 초기화 버튼이 없다');
+    const actStored = await page.evaluate(() => { try { return JSON.parse(localStorage.getItem('hse.jsa.eval.active.v1')) || {}; } catch (e) { return {}; } });
+    ok(!actStored.freq_sev, '초기화하면 저장된 회사 기준(active)도 지워짐', Object.keys(actStored));
     eq(errors.length, 0, '콘솔 오류 0');
     await ctx.close();
   }
@@ -358,7 +437,7 @@ try {
     ok(made.table && made.table.cols.freq === 4 && made.table.cols.sev === 5 && made.table.cols.score === 6 && made.table.cols.grade === 7 && made.table.cols.residual === 9,
       '점수 열(빈도·강도·위험도·등급·잔여위험)의 칸 위치를 찾음', made.table && made.table.cols);
     const hint = await page.locator('#evalFormHint').innerText();
-    ok(/위험성평가 \(빈도×강도\)/.test(hint) && /이 방식으로 바꾸기/.test(hint), '양식에 맞는 평가 방식을 권함', hint.slice(0, 80));
+    ok(/KOSHA 빈도×강도법 \(3×3\)/.test(hint) && /이 방식으로 바꾸기/.test(hint), '양식에 맞는 평가 방식을 권함', hint.slice(0, 80));
     await page.locator('#evalFromForm').click();
     await page.waitForTimeout(200);
     eq(await page.locator('#evalMethodSelect [aria-checked="true"]').getAttribute('data-eval'), 'freq_sev', '권한 방식을 누르면 그 방식으로 전환');
@@ -436,13 +515,15 @@ try {
   /* -------------------------------------- 7. 저장 → 다시 열기 (점수가 남는지) */
   console.log('\n[7] 저장한 문서를 다시 열어도 위험도·등급이 남는다');
   {
-    const { ctx, page, errors } = await newPage(browser, { width: 1440, height: 950 });
+    const { ctx, page, errors, bodies } = await newPage(browser, { width: 1440, height: 950 }, { analyze: ANALYSIS_KOSHA });
     await page.goto(u(port), { waitUntil: 'domcontentloaded' });
     await page.waitForTimeout(1400);
     await page.locator('#evalMethodSelect [data-eval="freq_sev"]').click();
     await page.locator('#fTaskName').fill('롤러 청소');
     await page.locator('#btnAnalyze').click();
     await page.waitForTimeout(1300);
+    const sent7 = bodies.filter((b) => b.url === 'analyze').pop();
+    ok(sent7 && sent7.body.eval && sent7.body.eval.kosha === true && sent7.body.eval.name === 'KOSHA 빈도×강도법 (3×3)', '기본 분석 요청에 KOSHA 3×3 규칙이 실려 나감', sent7 && sent7.body.eval && sent7.body.eval.name);
     await page.locator('#btnSave2').click();
     await page.waitForTimeout(400);
     await page.locator('#btnSaveGo').click();
@@ -450,7 +531,7 @@ try {
     const saved = await page.evaluate(() => { try { return JSON.parse(localStorage.getItem('hse.jsa.docs.v1')) || []; } catch (e) { return []; } });
     ok(saved.length === 1, '게스트 저장 1건', saved.length);
     const it = saved[0] && saved[0].items && saved[0].items[0];
-    ok(it && it.freq === '2' && it.sev === '4' && it.score === '8' && it.grade === '주의', '저장 레코드에 빈도·강도·위험도·등급이 들어감', it && [it.freq, it.sev, it.score, it.grade]);
+    ok(it && it.freq === '2' && it.sev === '3' && it.score === '6' && it.grade === '보통', '저장 레코드에 빈도·강도·위험도·등급이 들어감(2×3=6 보통)', it && [it.freq, it.sev, it.score, it.grade]);
     await page.reload({ waitUntil: 'domcontentloaded' });
     await page.waitForTimeout(1400);
     await page.evaluate(() => { const b = document.querySelector('[data-tab="history"]'); if (b) b.click(); });
@@ -461,7 +542,8 @@ try {
     await page.waitForTimeout(400);
     ok(await page.locator('#evalResultCard').isVisible(), '다시 연 문서에서 평가표가 다시 그려짐');
     const row = await page.locator('#evalResultWrap .ev-desk tbody tr').first().innerText();
-    ok(/\t2\t4\t8\t주의/.test(row), '다시 열어도 2 / 4 / 8 / 주의 그대로', row.replace(/\t/g, '|').slice(0, 80));
+    ok(/\t2\t3\t6\t보통/.test(row), '다시 열어도 2 / 3 / 6 / 보통 그대로', row.replace(/\t/g, '|').slice(0, 80));
+    ok(/KOSHA 공식 기준 \(안내서\)/.test(await page.locator('#evalResultRule').innerText()), '결과 카드에도 KOSHA 공식 기준 표시');
     eq(errors.length, 0, '콘솔 오류 0');
     await ctx.close();
   }
@@ -479,6 +561,242 @@ try {
     const boxes = await page.locator('#evalMethodSelect .mode-btn').evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; }));
     ok(boxes.every((b) => b[0] > 120 && b[1] > 30), '카드 크기가 눌러지기에 충분함', boxes);
     await shot(page, '#evalBox', path.join(SHOTS, 'mobile-390-1-default-jsa.png'));
+    eq(errors.length, 0, '콘솔 오류 0');
+    await ctx.close();
+  }
+
+  /* ---------------------------------------------- 9. KOSHA 3×3 빈도×강도 평가표 */
+  console.log('\n[9] KOSHA 빈도×강도법 (3×3) 기본 평가표 — 생성 · 수정 · 양식 채움 (PC/모바일)');
+  {
+    const { ctx, page, errors, bodies } = await newPage(browser, { width: 1440, height: 900 }, { analyze: ANALYSIS_KOSHA });
+    await page.goto(u(port), { waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(1000);
+    await page.locator('#evalMethodSelect [data-eval="freq_sev"]').click();
+    await page.waitForTimeout(200);
+    await page.locator('#fTaskName').fill('컨베이어 롤러 청소');
+    await page.locator('#btnAnalyze').click();
+    await page.waitForTimeout(1400);
+    const ev = bodies.filter((b) => b.url === 'analyze').pop().body.eval;
+    ok(ev && ev.kind === 'freq_sev' && ev.kosha === true && ev.name === 'KOSHA 빈도×강도법 (3×3)', '분석 요청에 KOSHA 3×3 규칙이 실려 나감', ev && [ev.kind, ev.name, ev.formula]);
+    ok(ev && ev.formula === '빈도 × 강도' && ev.freq.items.length === 3 && ev.sev.items.length === 3 && ev.grades.length === 3 && ev.cutoff === '3 이하 허용 / 4~9 감소대책 수립', '요청 규칙 — 3단계×3단계 · 3등급 · 허용 기준', ev && ev.cutoff);
+    ok(await page.locator('#evalResultCard').isVisible(), '평가표 카드가 나타남');
+    const kindText = await page.locator('#evalResultKind').innerText();
+    ok(/KOSHA 빈도×강도법 \(3×3\)/.test(kindText) && /KOSHA 공식 기준/.test(kindText), '결과 카드 기법 배지', kindText);
+    const ruleText = await page.locator('#evalResultRule').innerText();
+    ok(/KOSHA 공식 기준 \(안내서\)/.test(ruleText) && /3 이하 허용 \/ 4~9 감소대책 수립/.test(ruleText) && /안전보건공단\(KOSHA\)/.test(ruleText), '결과 카드에 KOSHA 출처·허용 기준 표시');
+    const heads = (await page.locator('#evalResultWrap .ev-desk thead th').allInnerTexts()).map((s) => s.replace(/\s/g, ''));
+    eq(heads, ['구분', '작업내용', '위험요인', '감소대책', '빈도(가능성)', '강도(중대성)', '위험도', '등급'], '평가표 열 — 빈도(가능성)·강도(중대성)·위험도·등급(잔여위험 없음)');
+    const rowsEl = page.locator('#evalResultWrap .ev-desk tbody tr');
+    eq(await rowsEl.nth(0).locator('td[data-field="score"]').innerText(), '6', '빈도 2 × 강도 3 = 6');
+    eq(await rowsEl.nth(0).locator('td[data-field="grade"]').innerText(), '보통', '6점 → 보통');
+    const gridText = (await rowsEl.allInnerTexts()).map((t) => t.replace(/\t/g, '|')).join(' || ');
+    ok(/3\|3\|9\|높음/.test(gridText) && /1\|2\|2\|낮음/.test(gridText) && /2\|2\|4\|보통/.test(gridText), '3×3=9 높음 · 1×2=2 낮음 · 2×2=4 보통', gridText.slice(0, 160));
+    const rulesCard = await page.locator('#evalStdRules').innerText();
+    ok(/\[4~6\] 보통 → 감소대책 수립·개선/.test(rulesCard) && /\[7~9\] 높음 → 즉시 감소대책 수립·실행/.test(rulesCard), '보통=감소대책 수립·개선, 높음=즉시 감소대책 수립·실행');
+    await shot(page, '#evalResultCard', path.join(SHOTS, 'pc-1440-kosha-freqsev-3x3.png'));
+    /* 내 양식 채움 — KOSHA 3×3 점수 열 */
+    const ff = await page.evaluate(async () => {
+      await window.JSA.ensureExcelJS();
+      const wb = new ExcelJS.Workbook();
+      const ws = wb.addWorksheet('평가표');
+      ws.getCell('A1').value = '위험성평가표 (KOSHA 3×3)';
+      const hs = ['구분', '작업 내용', '위험 요인', '빈도', '강도', '위험도', '등급', '감소 대책'];
+      hs.forEach((h, i) => { ws.getRow(3).getCell(i + 1).value = h; });
+      const buf = await wb.xlsx.writeBuffer();
+      const file = new File([buf], 'k3x3.xlsx', { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+      await window.JSAFormFit.upload(file);
+      window.JSAFormFit.preview();
+      const inner = document.getElementById('formFitModalInner');
+      const t = window.JSAFormFit.state.map && window.JSAFormFit.state.map.table;
+      return { text: inner ? inner.innerText : '', cols: t ? t.cols : null, rec: window.JSAEval.recommendFromHeaders(hs) };
+    });
+    ok(ff.cols && ff.cols.freq === 4 && ff.cols.sev === 5 && ff.cols.score === 6 && ff.cols.grade === 7, '양식의 빈도·강도·위험도·등급 열을 찾음', ff.cols);
+    ok(ff.text.replace(/\t/g, '|').includes('2|3|6|보통'), '양식에 2 / 3 / 6 / 보통이 채워짐', ff.text.replace(/\t/g, '|').split('\n').find((l) => /2\|3\|6/.test(l)));
+    ok(ff.rec && ff.rec.kind === 'freq_sev', '양식 머리행 → KOSHA 빈도×강도법을 권함', ff.rec && ff.rec.kind);
+    /* 빈도를 1로 고치면 1×3=3 → 낮음, 3으로 고치면 9 → 높음 */
+    await page.evaluate(() => {
+      const td = document.querySelector('#evalResultWrap .ev-desk tbody tr td[data-field="freq"]');
+      td.focus(); td.textContent = '1'; td.dispatchEvent(new Event('blur'));
+    });
+    await page.waitForTimeout(500);
+    eq(await rowsEl.nth(0).locator('td[data-field="score"]').innerText(), '3', '빈도를 1로 고치면 1×3=3');
+    eq(await rowsEl.nth(0).locator('td[data-field="grade"]').innerText(), '낮음', '3점 → 낮음(허용 가능)');
+    eq(await page.evaluate(() => window.JSA.state.doc.phases[0].rows[0].hazards[0].score), '3', '고친 점수가 문서(저장·출력 대상)에 반영');
+    await page.evaluate(() => {
+      const td = document.querySelector('#evalResultWrap .ev-desk tbody tr td[data-field="freq"]');
+      td.focus(); td.textContent = '3'; td.dispatchEvent(new Event('blur'));
+    });
+    await page.waitForTimeout(500);
+    eq(await rowsEl.nth(0).locator('td[data-field="grade"]').innerText(), '높음', '3×3=9 → 높음(즉시 감소대책)');
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    ok(overflow <= 0, 'PC 1440px 가로 넘침 없음', overflow);
+    eq(errors.length, 0, '콘솔 오류 0');
+    await ctx.close();
+  }
+  {
+    /* 모바일 — KOSHA 3×3 카드, 선택 상자에서 바로 수정 */
+    const { ctx, page, errors } = await newPage(browser, { width: 390, height: 844 }, { analyze: ANALYSIS_KOSHA });
+    await page.goto(u(port), { waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(1000);
+    await page.locator('#evalMethodSelect [data-eval="freq_sev"]').click();
+    await page.locator('#fTaskName').fill('컨베이어 롤러 청소');
+    await page.locator('#btnAnalyze').click();
+    await page.waitForTimeout(1400);
+    ok(await page.locator('#evalResultWrap .ev-mob').isVisible(), '모바일에서는 카드로 보여 줌');
+    eq(await page.locator('#evalResultWrap .ev-mob > div').count(), 4, '위험요소 4건 → 카드 4장');
+    const fOpts = await page.locator('#evalResultWrap .ev-mob select[data-field="freq"]').first().locator('option').allInnerTexts();
+    ok(fOpts.some((t) => /1 · 거의 없음/.test(t)) && fOpts.some((t) => /3 · 빈번/.test(t)), '빈도 선택 상자에 KOSHA 3단계(거의 없음~빈번)', fOpts);
+    eq(await page.locator('#evalResultWrap .ev-mob select[data-field="freq"]').first().inputValue(), '2', '첫 카드 빈도 2');
+    eq(await page.locator('#evalResultWrap .ev-mob select[data-field="sev"]').first().inputValue(), '3', '첫 카드 강도 3');
+    await page.evaluate(() => {
+      const s = document.querySelector('#evalResultWrap .ev-mob select[data-field="sev"]');
+      s.value = '1'; s.dispatchEvent(new Event('change'));
+    });
+    await page.waitForTimeout(400);
+    eq(await page.evaluate(() => window.JSA.state.doc.phases[0].rows[0].hazards[0].score), '2', '카드에서 강도를 1로 바꾸면 2×1=2 로 재계산');
+    eq(await page.evaluate(() => window.JSA.state.doc.phases[0].rows[0].hazards[0].grade), '낮음', '2점 → 낮음');
+    const overflowM = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    ok(overflowM <= 0, '모바일 390px 가로 넘침 없음', overflowM);
+    await shot(page, '#evalResultCard', path.join(SHOTS, 'mobile-390-kosha-freqsev-3x3.png'));
+    eq(errors.length, 0, '콘솔 오류 0');
+    await ctx.close();
+  }
+
+  /* ------------------------------------- 10. KOSHA 체크리스트법 · 3단계 판단법 */
+  console.log('\n[10] KOSHA 체크리스트법(적정/보완) · 3단계 판단법(상·중·하)');
+  {
+    const { ctx, page, errors, bodies } = await newPage(browser, { width: 1440, height: 900 }, { analyze: ANALYSIS_CHECK });
+    await page.goto(u(port), { waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(1000);
+    await page.locator('#evalMethodSelect [data-eval="checklist"]').click();
+    await page.locator('#fTaskName').fill('컨베이어 롤러 청소');
+    await page.locator('#btnAnalyze').click();
+    await page.waitForTimeout(1400);
+    const ev = bodies.filter((b) => b.url === 'analyze').pop().body.eval;
+    ok(ev && ev.kind === 'checklist' && ev.kosha === true && ev.name === 'KOSHA 체크리스트법 (적정/보완)' && ev.check && ev.check.items.map((i) => i.label).join('/') === '적정/보완' && !ev.freq, '분석 요청 — 체크리스트 프리셋(적정/보완)');
+    const heads = (await page.locator('#evalResultWrap .ev-desk thead th').allInnerTexts()).map((s) => s.replace(/\s/g, ''));
+    eq(heads, ['구분', '작업내용', '위험요인', '판정', '감소대책'], '체크리스트 평가표 열');
+    const rowT = (await page.locator('#evalResultWrap .ev-desk tbody tr').allInnerTexts()).map((t) => t.replace(/\t/g, '|')).join(' || ');
+    ok(/적정/.test(rowT) && /보완/.test(rowT), '판정 적정·보완이 표에 보임', rowT.slice(0, 120));
+    eq(await page.locator('#evalResultWrap .ev-desk tbody tr td[data-field="check"]').first().innerText(), '적정', '첫 위험요소 판정 = 적정');
+    await page.evaluate(() => {
+      const td = document.querySelectorAll('#evalResultWrap .ev-desk tbody tr td[data-field="check"]')[1];
+      td.focus(); td.textContent = '적정'; td.dispatchEvent(new Event('blur'));
+    });
+    await page.waitForTimeout(400);
+    eq(await page.evaluate(() => window.JSA.state.doc.phases[1].rows[0].hazards[0].check), '적정', '판정을 고치면 문서에 반영');
+    await shot(page, '#evalResultCard', path.join(SHOTS, 'pc-1440-kosha-checklist.png'));
+    const ffC = await page.evaluate(async () => {
+      await window.JSA.ensureExcelJS();
+      const wb = new ExcelJS.Workbook();
+      const ws = wb.addWorksheet('체크리스트');
+      const hs = ['구분', '점검 항목', '판정', '개선 대책'];
+      hs.forEach((h, i) => { ws.getRow(2).getCell(i + 1).value = h; });
+      const buf = await wb.xlsx.writeBuffer();
+      const file = new File([buf], 'check.xlsx', { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+      await window.JSAFormFit.upload(file);
+      window.JSAFormFit.preview();
+      const inner = document.getElementById('formFitModalInner');
+      const t = window.JSAFormFit.state.map && window.JSAFormFit.state.map.table;
+      return { text: inner ? inner.innerText : '', cols: t ? t.cols : null, rec: window.JSAEval.recommendFromHeaders(hs) };
+    });
+    ok(ffC.cols && ffC.cols.hazard === 2 && ffC.cols.check === 3 && ffC.cols.measure === 4, '양식의 점검 항목·판정 열을 찾음', ffC.cols);
+    ok(ffC.text.includes('적정') && ffC.text.includes('보완'), '양식 판정 칸에 적정/보완이 채워짐');
+    ok(ffC.rec && ffC.rec.kind === 'checklist', '양식 머리행 → KOSHA 체크리스트법을 권함', ffC.rec && ffC.rec.kind);
+    eq(errors.length, 0, '콘솔 오류 0');
+    await ctx.close();
+  }
+  {
+    /* 모바일 — 체크리스트 판정 선택 상자 */
+    const { ctx, page, errors } = await newPage(browser, { width: 390, height: 844 }, { analyze: ANALYSIS_CHECK });
+    await page.goto(u(port), { waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(1000);
+    await page.locator('#evalMethodSelect [data-eval="checklist"]').click();
+    await page.locator('#fTaskName').fill('컨베이어 롤러 청소');
+    await page.locator('#btnAnalyze').click();
+    await page.waitForTimeout(1400);
+    const sel = page.locator('#evalResultWrap .ev-mob select[data-field="check"]').nth(1);
+    const opts = await sel.locator('option').allInnerTexts();
+    ok(opts.some((t) => /적정/.test(t)) && opts.some((t) => /보완/.test(t)), '체크리스트 모바일 선택 상자에 적정/보완', opts);
+    eq(await sel.inputValue(), '보완', '둘째 카드 판정 = 보완');
+    await page.evaluate(() => {
+      const s = document.querySelectorAll('#evalResultWrap .ev-mob select[data-field="check"]')[1];
+      s.value = '적정'; s.dispatchEvent(new Event('change'));
+    });
+    await page.waitForTimeout(400);
+    eq(await page.evaluate(() => window.JSA.state.doc.phases[1].rows[0].hazards[0].check), '적정', '카드에서 판정을 바꾸면 문서에 반영');
+    const overflowC = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    ok(overflowC <= 0, '체크리스트 모바일 390px 가로 넘침 없음', overflowC);
+    await shot(page, '#evalResultCard', path.join(SHOTS, 'mobile-390-kosha-checklist.png'));
+    eq(errors.length, 0, '콘솔 오류 0');
+    await ctx.close();
+  }
+  {
+    const { ctx, page, errors, bodies } = await newPage(browser, { width: 1440, height: 900 }, { analyze: ANALYSIS_LEVEL3 });
+    await page.goto(u(port), { waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(1000);
+    await page.locator('#evalMethodSelect [data-eval="level3"]').click();
+    await page.locator('#fTaskName').fill('컨베이어 롤러 청소');
+    await page.locator('#btnAnalyze').click();
+    await page.waitForTimeout(1400);
+    const ev = bodies.filter((b) => b.url === 'analyze').pop().body.eval;
+    ok(ev && ev.kind === 'level3' && ev.kosha === true && ev.name === 'KOSHA 위험성 수준 3단계 판단법 (상·중·하)' && ev.grades.map((g) => g.label).join('/') === '하/중/상' && ev.freq === null && ev.check === null, '분석 요청 — 3단계 판단법(하/중/상)');
+    const heads = (await page.locator('#evalResultWrap .ev-desk thead th').allInnerTexts()).map((s) => s.replace(/\s/g, ''));
+    eq(heads, ['구분', '작업내용', '위험요인', '등급', '감소대책'], '3단계 판단법 평가표 열');
+    const rowsEl = page.locator('#evalResultWrap .ev-desk tbody tr');
+    eq(await rowsEl.nth(0).locator('td[data-field="grade"]').innerText(), '중', '첫 위험요소 등급 = 중');
+    const rowT = (await rowsEl.allInnerTexts()).map((t) => t.replace(/\t/g, '|')).join(' || ');
+    ok(/상/.test(rowT) && /중/.test(rowT) && /하/.test(rowT), '상·중·하 등급이 표에 보임', rowT.slice(0, 120));
+    await page.evaluate(() => {
+      const td = document.querySelector('#evalResultWrap .ev-desk tbody tr td[data-field="grade"]');
+      td.focus(); td.textContent = '하'; td.dispatchEvent(new Event('blur'));
+    });
+    await page.waitForTimeout(400);
+    eq(await page.evaluate(() => window.JSA.state.doc.phases[0].rows[0].hazards[0].grade), '하', '등급을 고치면 문서에 반영');
+    await shot(page, '#evalResultCard', path.join(SHOTS, 'pc-1440-kosha-level3.png'));
+    const ffL = await page.evaluate(async () => {
+      await window.JSA.ensureExcelJS();
+      const wb = new ExcelJS.Workbook();
+      const ws = wb.addWorksheet('3단계');
+      const hs = ['구분', '작업 내용', '위험 요인', '위험성 수준', '감소 대책'];
+      hs.forEach((h, i) => { ws.getRow(2).getCell(i + 1).value = h; });
+      const buf = await wb.xlsx.writeBuffer();
+      const file = new File([buf], 'level3.xlsx', { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+      await window.JSAFormFit.upload(file);
+      window.JSAFormFit.preview();
+      const inner = document.getElementById('formFitModalInner');
+      const t = window.JSAFormFit.state.map && window.JSAFormFit.state.map.table;
+      return { text: inner ? inner.innerText : '', cols: t ? t.cols : null, rec: window.JSAEval.recommendFromHeaders(hs) };
+    });
+    ok(ffL.cols && ffL.cols.hazard === 3 && ffL.cols.grade === 4, '양식의 위험성 수준 열을 등급(grade)으로 찾음(위험요인과 충돌 없음)', ffL.cols);
+    const lineL = ffL.text.split('\n').find((l) => l.includes('방호덮개 해체 후 롤러 청소'));
+    ok(lineL && lineL.includes('상'), '양식 위험성 수준 칸에 상/중/하가 채워짐', lineL);
+    ok(ffL.rec && ffL.rec.kind === 'level3', '양식 머리행 → KOSHA 3단계 판단법을 권함', ffL.rec && ffL.rec.kind);
+    eq(errors.length, 0, '콘솔 오류 0');
+    await ctx.close();
+  }
+  {
+    /* 모바일 — 3단계 판단법 등급 선택 상자 */
+    const { ctx, page, errors } = await newPage(browser, { width: 390, height: 844 }, { analyze: ANALYSIS_LEVEL3 });
+    await page.goto(u(port), { waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(1000);
+    await page.locator('#evalMethodSelect [data-eval="level3"]').click();
+    await page.locator('#fTaskName').fill('컨베이어 롤러 청소');
+    await page.locator('#btnAnalyze').click();
+    await page.waitForTimeout(1400);
+    const sel = page.locator('#evalResultWrap .ev-mob select[data-field="grade"]').first();
+    const opts = await sel.locator('option').allInnerTexts();
+    ok(opts.some((t) => /하/.test(t)) && opts.some((t) => /중/.test(t)) && opts.some((t) => /상/.test(t)), '3단계 판단법 모바일 선택 상자에 하·중·상', opts);
+    eq(await sel.inputValue(), '중', '첫 카드 등급 = 중');
+    await page.evaluate(() => {
+      const s = document.querySelector('#evalResultWrap .ev-mob select[data-field="grade"]');
+      s.value = '하'; s.dispatchEvent(new Event('change'));
+    });
+    await page.waitForTimeout(400);
+    eq(await page.evaluate(() => window.JSA.state.doc.phases[0].rows[0].hazards[0].grade), '하', '카드에서 등급을 바꾸면 문서에 반영');
+    const overflowL = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    ok(overflowL <= 0, '3단계 판단법 모바일 390px 가로 넘침 없음', overflowL);
+    await shot(page, '#evalResultCard', path.join(SHOTS, 'mobile-390-kosha-level3.png'));
     eq(errors.length, 0, '콘솔 오류 0');
     await ctx.close();
   }

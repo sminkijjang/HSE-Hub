@@ -61,19 +61,20 @@
     { field: 'notes', re: /(특이\s*사항|비\s*고|note)/i }
   ];
   /* 양식의 열 이름 → 문서 필드. 회사 위험성평가 양식의 점수 열(빈도·강도·위험도·등급·
-     잔여위험·판정·4M)까지 알아본다(2026-12-17). */
+     잔여위험·판정·4M·위험성 수준)까지 알아본다(2026-12-17).
+     앞의 규칙이 먼저 잡는다 — '위험성 수준'은 grade, '점검항목'은 hazard, '보완대책'은 measure. */
   var TABLE_COLS = [
     { key: 'phase', re: /(구\s*분|단\s*계|공\s*정|phase)/i },
     { key: 'task', re: /(작업\s*내용|작업내용|세부\s*작업|작업\s*명|공정\s*내용|task)/i },
-    { key: 'hazard', re: /(위험\s*요소|유해\s*위험\s*요인|위험\s*요인|위험\s*성|hazard)/i },
-    { key: 'measure', re: /(안전\s*대책|개선\s*대책|감소\s*대책|안전\s*조치|대\s*책|measure|control)/i },
     { key: 'freq', re: /(빈\s*도|가\s*능\s*성|frequency|likelihood)/i },
     { key: 'sev', re: /(강\s*도|중\s*대\s*성|severity|consequence)/i },
     { key: 'score', re: /((^|[^가-힣])위험\s*도|위험성\s*지수|risk\s*(score|level)|점\s*수)/i },
     { key: 'grade', re: /(등\s*급|수\s*준|평가\s*결과)/ },
     { key: 'residual', re: /(잔여\s*위험|재\s*평\s*가|개선\s*후)/ },
-    { key: 'check', re: /(체크|판정|적합|조치\s*필요)/ },
-    { key: 'm4', re: /(4M|인적|기계적|작업\s*환경|관리적)/i }
+    { key: 'm4', re: /(4M|인적|기계적|작업\s*환경|관리적)/i },
+    { key: 'measure', re: /(안전\s*대책|개선\s*대책|감소\s*대책|안전\s*조치|대\s*책|measure|control)/i },
+    { key: 'hazard', re: /(위험\s*요소|유해\s*위험\s*요인|위험\s*요인|위험\s*성|점검\s*항목|확인\s*항목|질문|hazard)/i },
+    { key: 'check', re: /(체크|판정|적합|적\s*정|보\s*완|조치\s*필요)/ }
   ];
   /* 점수 열 — 값이 없는 양식이면 비워 둔다(지어내지 않는다) */
   var EVAL_COLS = ['freq', 'sev', 'score', 'grade', 'residual', 'check', 'm4'];
@@ -226,9 +227,8 @@
       for (var hc = 1; hc <= maxCol; hc++) {
         var ht = trim(cellText(ws.getCell(colName(hc) + hr)));
         if (!ht || ht.length > 24) continue;
-        for (var k = 0; k < TABLE_COLS.length; k++) {
-          if (!cols[TABLE_COLS[k].key] && TABLE_COLS[k].re.test(ht)) cols[TABLE_COLS[k].key] = hc;
-        }
+        var hk = headerKeys([ht])[0];
+        if (hk && !cols[hk]) cols[hk] = hc;
       }
       var n = Object.keys(cols).length;
       if (n >= 3 && (!best || n > best.count)) best = { headerRow: hr, cols: cols, count: n };
@@ -397,9 +397,8 @@
       if (cells.length < 3) continue;
       var cols = {};
       cells.forEach(function (cell, idx) {
-        for (var k = 0; k < TABLE_COLS.length; k++) {
-          if (!cols[TABLE_COLS[k].key] && TABLE_COLS[k].re.test(cell)) cols[TABLE_COLS[k].key] = idx;
-        }
+        var hk = headerKeys([cell])[0];
+        if (hk && cols[hk] == null) cols[hk] = idx;
       });
       if (Object.keys(cols).length >= 3 && cols.hazard != null && (cols.task != null || cols.measure != null)) {
         table = { headerRow: i, headers: cells, cols: cols };

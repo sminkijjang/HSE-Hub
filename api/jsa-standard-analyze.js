@@ -66,7 +66,7 @@ const SCHEMA = {
     technique: {
       type: 'object',
       properties: {
-        key: { type: 'string', enum: ['jsa', 'freq_sev', 'checklist', 'fourm', 'custom'] },
+        key: { type: 'string', enum: ['jsa', 'freq_sev', 'checklist', 'level3', 'fourm', 'custom'] },
         name: { type: 'string', description: '문서에 적힌 기법 이름 그대로(예: 빈도×강도, 4M, 체크리스트)' },
         source: { type: 'string', description: '근거 위치(절·표 번호). 없으면 빈 문자열' }
       },
@@ -96,6 +96,27 @@ const SCHEMA = {
     sev: {
       type: 'object',
       description: '강도(중대성) 척도 — 문서에 없으면 이 키를 넣지 않는다',
+      properties: {
+        label: { type: 'string' },
+        items: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              label: { type: 'string' },
+              desc: { type: 'string' },
+              score: { type: 'string' }
+            },
+            required: ['label']
+          }
+        },
+        source: { type: 'string' }
+      },
+      required: ['label', 'items']
+    },
+    check: {
+      type: 'object',
+      description: '체크리스트 판정 척도(예: 적정/보완, O/X) — 문서에 없으면 이 키를 넣지 않는다',
       properties: {
         label: { type: 'string' },
         items: {
@@ -152,6 +173,7 @@ function buildPrompt(text, hasImages) {
   lines.push('위 문서에서 위험성평가 기법과 점수 규칙만 뽑아 JSON 으로 만들어라.');
   lines.push('- 문서에 없는 값은 만들지 말고 null(또는 빈 문자열)로 두고 missing 에 적는다.');
   lines.push('- 기법 이름은 문서 표기 그대로 쓴다. 문서가 여러 기법을 병기하면 본문에서 실제로 쓰는 기법 하나를 key·name 에 적고, 나머지는 notes 에 적는다.');
+  lines.push('- 체크리스트의 판정 표기(적정/보완, O/X 등)가 문서에 있으면 check 에 그대로 적는다.');
   return lines.join('\n');
 }
 
@@ -203,7 +225,7 @@ function scale(raw) {
   return { label: cleanText(raw.label, 30) || '척도', items: items, source: cleanText(raw.source, 120) };
 }
 
-const KEYS = ['jsa', 'freq_sev', 'checklist', 'fourm', 'custom'];
+const KEYS = ['jsa', 'freq_sev', 'checklist', 'level3', 'fourm', 'custom'];
 const COLUMN_KEYS = [
   [/구\s*분|단\s*계|공\s*정/, 'phase'],
   [/작\s*업\s*내\s*용|세부\s*작업|작업\s*명|공정\s*내용/, 'task'],
@@ -259,6 +281,7 @@ function normalize(raw) {
     technique: technique,
     freq: scale(r.freq),
     sev: scale(r.sev),
+    check: scale(r.check),
     formula: deidentify(cleanText(r.formula, 80)),
     grades: grades,
     cutoff: deidentify(cleanText(r.cutoff, 240)),
