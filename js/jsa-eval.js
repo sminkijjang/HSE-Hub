@@ -866,7 +866,10 @@
     ensureScores(doc);
     var rows = lines(doc);
     var kindEl = $('evalResultKind');
-    if (kindEl) kindEl.innerHTML = esc(KINDS[st.kind].icon) + ' ' + esc(st.rules.name) + (st.rules.example ? ' <span class="text-amber-700">(예시)</span>' : '');
+    if (kindEl) {
+      kindEl.classList.remove('hidden');
+      kindEl.innerHTML = esc(KINDS[st.kind].icon) + ' ' + esc(st.rules.name) + (st.rules.example ? ' <span class="text-amber-700">(예시)</span>' : '');
+    }
     var ruleEl = $('evalResultRule');
     if (ruleEl) {
       var bits = [];
