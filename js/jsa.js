@@ -223,6 +223,16 @@
      예전 저장 문서·AI 응답(단일 hazard/measure)은 그 한 쌍으로 읽는다 —
      row.hazard / row.measure 는 언제나 첫 쌍을 그대로 비추어 두므로
      검색·통계·Excel 등 예전 필드를 읽는 코드도 그대로 동작한다. */
+  /* 평가 기법(빈도×강도·4M·체크리스트)을 고른 문서의 칸 — 위험요소 쌍에 함께 담긴다 */
+  var EVAL_KEYS = ['freq', 'sev', 'score', 'grade', 'residual', 'check', 'm4'];
+  function keepEval(target, src) {
+    if (!src) return target;
+    EVAL_KEYS.forEach(function (k) {
+      var v = src[k] == null ? '' : String(src[k]);
+      if (trim(v)) target[k] = v;
+    });
+    return target;
+  }
   function rowHazards(r) {
     var out = [];
     if (r && Array.isArray(r.hazards)) {
@@ -230,8 +240,8 @@
         if (!h) return;
         var hz = h.hazard == null ? '' : String(h.hazard);
         var ms = h.measure == null ? '' : String(h.measure);
-        if (!trim(hz) && !trim(ms)) return;
-        out.push({ hazard: hz, measure: ms });
+        if (!trim(hz) && !trim(ms) && !EVAL_KEYS.some(function (k) { return trim(h[k]); })) return;
+        out.push(keepEval({ hazard: hz, measure: ms }, h));
       });
     }
     if (!out.length) out.push({ hazard: (r && r.hazard) || '', measure: (r && r.measure) || '' });
@@ -749,7 +759,9 @@
           detailLevel: level,
           meta: metaSent.meta,
           photos: photosSent,
-          redaction: redactionNote([metaSent], maskedImgs)
+          redaction: redactionNote([metaSent], maskedImgs),
+          /* 평가 기법(빈도×강도·4M·체크리스트·표준 기준) — 기본 JSA 면 null */
+          eval: (window.JSAEval && window.JSAEval.payload) ? window.JSAEval.payload() : null
         }, videoPayload(state.photos), keyPayload()))
       });
       var data = null;
@@ -2492,8 +2504,12 @@
       var row = {
         task: it.task || '', hazard: it.hazard || '', measure: it.measure || '', evidence: it.evidence || ''
       };
+      /* 저장된 평가 칸을 되살린다(다시 열어도 위험도·등급이 그대로) —
+         한 쌍이면 쌍에도 넣어 둔다(평가표·양식 채우기는 쌍에서 읽는다) */
+      keepEval(row, it);
+      if (!Array.isArray(row.hazards)) row.hazards = [keepEval({ hazard: row.hazard, measure: row.measure }, it)];
       if (Array.isArray(it.hazards) && it.hazards.length) row.hazards = it.hazards.map(function (h) {
-        return { hazard: (h && h.hazard) || '', measure: (h && h.measure) || '' };
+        return keepEval({ hazard: (h && h.hazard) || '', measure: (h && h.measure) || '' }, h);
       });
       grouped[key].push(row);
     });
@@ -2634,15 +2650,20 @@
       (ph.rows || []).forEach(function (r) {
         if (!rowHasText(r)) return;
         var hs = rowHazards(r).map(function (hz) {
-          return { hazard: trim(hz.hazard), measure: trim(hz.measure) };
+          var pair = { hazard: trim(hz.hazard), measure: trim(hz.measure) };
+          EVAL_KEYS.forEach(function (k) { if (trim(hz[k])) pair[k] = trim(hz[k]); });
+          return pair;
         });
-        items.push({
+        var item = {
           phase: ph.phase,
           task: trim(r.task), hazard: hs[0].hazard, measure: hs[0].measure,
           /* 한 작업 내용의 여러 위험요소·대책 쌍(상세 버전) — 예전 문서에는 없다 */
           hazards: hs.length > 1 ? hs : undefined,
           evidence: trim(r.evidence)
-        });
+        };
+        /* 평가 기법 칸(빈도·강도·위험도·등급·잔여위험·판정·4M) — 한 쌍이어도 저장한다 */
+        EVAL_KEYS.forEach(function (k) { if (trim(hs[0][k])) item[k] = trim(hs[0][k]); });
+        items.push(item);
       });
     });
     return {
@@ -3388,7 +3409,9 @@
         detailLevel: level,
         meta: metaSent.meta,
         photos: photosSent,
-        redaction: redactionNote([metaSent], maskedImgs)
+        redaction: redactionNote([metaSent], maskedImgs),
+        /* 여러 건 일괄 생성도 같은 평가 기준을 쓴다 */
+        eval: (window.JSAEval && window.JSAEval.payload) ? window.JSAEval.payload() : null
       }, videoPayload(photos), keyPayload()))
     }).then(function (res) {
       return res.json().catch(function () { return null; }).then(function (data) {
@@ -5045,6 +5068,8 @@
   JSA.beginNewDoc = function () { return beginNewDoc(); };
   JSA.issueDocNo = function (silent) { return issueDocNo(silent); };
   JSA.ensureExcelJS = function () { return ensureExcelJS(); };
+  /* 평가표(js/jsa-eval.js)의 「이 기준으로 다시 생성」이 같은 분석 경로를 쓴다 */
+  JSA.analyze = function (opts) { return analyze(opts); };
 
   function init() {
     if (!$('fDate')) return;

@@ -166,6 +166,42 @@
   /* 모바일: 좌측 하단 「뒤로」 알약이 본문 글자를 덮지 않도록 카드 아래 여백을 둔다 */
   @media (max-width:767px) { #secRedact { padding-bottom:1.6rem; } }
 
+  /* ---------- 평가표(js/jsa-eval.js) — PC는 표, 모바일은 카드로 나눠 본다 ---------- */
+  table.ev-sheet { width:100%; border-collapse:collapse; table-layout:fixed; background:#fff; }
+  table.ev-sheet th { background:#F1F5F9; border:1px solid #94A3B8; padding:4px 3px; font-size:10.5px; font-weight:800; color:#0F172A; text-align:center; }
+  table.ev-sheet td { border:1px solid #94A3B8; padding:3px 4px; font-size:10.5px; line-height:1.4; vertical-align:top; white-space:pre-wrap; word-break:break-word; }
+  table.ev-sheet td.ev-phase { background:#F8FAFC; font-weight:700; text-align:center; vertical-align:middle; }
+  table.ev-sheet td[contenteditable]:hover { background:#FEF3C7; }
+  table.ev-sheet td[contenteditable]:focus { outline:2px solid #F59E0B; outline-offset:-2px; background:#FFFBEB; }
+  table.ev-sheet td.ev-score { text-align:center; font-weight:700; }
+  table.ev-sheet td.ev-grade { text-align:center; font-weight:800; color:#B45309; }
+  table.ev-sheet td.ev-empty { text-align:center; color:#64748B; padding:10px; }
+  .ev-mob-sel, .ev-mob-inp { font-size:11px; font-weight:700; color:#0F172A; background:#fff; border:1px solid #CBD5E1; border-radius:6px; padding:0 2px; max-width:7.5rem; height:1.6rem; }
+  .ev-mob-inp { width:3.2rem; text-align:center; }
+  .ev-mob-sel:focus, .ev-mob-inp:focus { outline:2px solid #F59E0B; outline-offset:0; }
+  #evalResultWrap .ev-mob { display:none; }
+  @media (max-width:639px) {
+    #evalResultWrap { overflow-x:visible; }
+    #evalResultWrap .ev-desk { display:none; }
+    #evalResultWrap .ev-mob { display:grid; grid-template-columns:1fr; gap:6px; }
+  }
+  /* 평가 방식 카드 — 작성 모드(.mode-btn)와 같은 모양·같은 선택 표시(.mode-on)를 쓴다 */
+  #evalMethodSelect .mode-btn { text-align:left; }
+  @media print {
+    .ev-doc { color:#000; }
+    .ev-doc h1 { font-size:15pt; font-weight:800; text-align:center; margin:0 0 1mm; }
+    .ev-doc .ev-print-head p { text-align:center; font-size:9pt; margin:0 0 2mm; }
+    .ev-doc table.ev-meta { width:100%; border-collapse:collapse; margin-bottom:2mm; }
+    .ev-doc table.ev-meta th, .ev-doc table.ev-meta td { border:1px solid #000; font-size:8.4pt; padding:1.5px 3px; }
+    .ev-doc table.ev-meta th { background:#fff; font-weight:700; width:16%; }
+    .ev-doc table.ev-sheet th, .ev-doc table.ev-sheet td { border:1px solid #000; font-size:8.2pt; padding:1.5px 3px; }
+    .ev-doc table.ev-sheet th { background:#fff; }
+    .ev-doc table.ev-sheet thead { display:table-header-group; }
+    .ev-doc table.ev-sheet tr { break-inside:avoid; page-break-inside:avoid; }
+    #evalResultWrap .ev-desk { display:block !important; }
+    #evalResultWrap .ev-mob { display:none !important; }
+  }
+
   /* 사용자 양식(js/jsa-formfit.js) 인쇄 — A4 세로에 맞춰 테두리·글자를 검정으로 통일 */
   @media print {
     #printRoot table.ff-sheet { width:100%; border-collapse:collapse; table-layout:fixed; }
@@ -416,6 +452,56 @@
           </button>
         </div>
         <p id="modeHint" class="mt-1.5 text-[11px] leading-relaxed text-slate-500"></p>
+      </div>
+
+      <!-- 평가 방식: 기본은 JSA. 올린 양식·회사 표준에 따라 다른 기법을 고르고 그 방식대로 출력한다 -->
+      <div id="evalBox" class="rounded-2xl border border-slate-200 bg-slate-50 p-2.5 sm:p-3 mb-3">
+        <div class="flex flex-wrap items-baseline justify-between gap-1 mb-1.5">
+          <p class="text-[12px] font-bold text-slate-700">평가 방식 <span class="text-[10.5px] font-medium text-slate-400">— 기본은 JSA · 양식·표준에 따라 선택</span></p>
+          <p class="text-[10.5px] text-slate-400">결과 화면에서 언제든 바꿔 다시 만들 수 있습니다</p>
+        </div>
+        <div id="evalMethodSelect" class="grid grid-cols-2 lg:grid-cols-4 gap-2" role="radiogroup" aria-label="평가 방식">
+          <button type="button" data-eval="jsa" role="radio" aria-checked="true" class="mode-btn">
+            <span class="mode-name">📋 JSA (기본)</span>
+            <span class="mode-desc">3단계 작업안전분석 · 점수 없음</span>
+          </button>
+          <button type="button" data-eval="freq_sev" role="radio" aria-checked="false" class="mode-btn">
+            <span class="mode-name">⚖️ KOSHA 빈도×강도법 (3×3)</span>
+            <span class="mode-desc">빈도·강도 3단계 → 위험도 1~9점·등급</span>
+          </button>
+          <button type="button" data-eval="checklist" role="radio" aria-checked="false" class="mode-btn">
+            <span class="mode-name">✅ KOSHA 체크리스트법</span>
+            <span class="mode-desc">적정(○)·보완(×) 판정 · 보완 시 개선대책</span>
+          </button>
+          <button type="button" data-eval="level3" role="radio" aria-checked="false" class="mode-btn">
+            <span class="mode-name">📊 KOSHA 3단계 판단법</span>
+            <span class="mode-desc">위험성 수준 상·중·하 판단</span>
+          </button>
+        </div>
+        <p id="evalMethodHint" class="mt-1.5 text-[11px] leading-relaxed text-slate-500"></p>
+        <div id="evalActiveRow" class="hidden mt-1.5"></div>
+        <div id="evalFormHint" class="hidden mt-1.5"></div>
+
+        <details id="evalStdBox" class="mt-2 rounded-xl border border-slate-200 bg-white">
+          <summary class="flex cursor-pointer items-start gap-2 p-2.5">
+            <span class="w-6 h-6 shrink-0 rounded-lg bg-slate-700 text-white text-[11px] font-black flex items-center justify-center" aria-hidden="true">📑</span>
+            <span class="min-w-0">
+              <span class="block text-[12.5px] font-bold text-slate-800">회사 위험성평가 표준·양식 등록 <span class="chip bg-slate-100 text-slate-600 border border-slate-200">선택</span></span>
+              <span class="block text-[11px] leading-snug text-slate-500">회사 지침·절차서·평가표(PDF·Word·Excel·TXT·사진)를 올리면 <b>기법·척도·등급 기준</b>을 뽑아 그 기준으로 평가합니다. 기본은 <b>KOSHA 공식 기준 (안내서)</b>이며, 올린 회사 기준으로 바뀝니다. 원본 문서는 서버에 저장하지 않고, 뽑아낸 <b>규칙만</b> 저장합니다.</span>
+            </span>
+          </summary>
+          <div class="px-2.5 pb-2.5">
+            <div id="evalStdDrop" class="rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 p-3 text-center cursor-pointer hover:border-sky-400 hover:bg-sky-50/40 transition">
+              <p class="text-[12px] font-semibold text-slate-700">표준 문서를 끌어다 놓거나 눌러서 선택</p>
+              <p class="text-[10.5px] text-slate-500 mt-0.5">PDF · DOCX · HWPX · XLSX · TXT · CSV · 사진(JPG/PNG) · 20MB 이하</p>
+              <input id="evalStdInput" type="file" accept=".pdf,.docx,.doc,.hwpx,.hwp,.xlsx,.xls,.txt,.csv,.jpg,.jpeg,.png,.webp,.heic,.heif" class="hidden">
+            </div>
+            <div id="evalStdStatus" class="hidden mt-2 rounded-xl border p-2.5 text-[11.5px]"></div>
+            <div id="evalStdRules" class="hidden mt-2 rounded-xl border border-slate-200 bg-slate-50 p-2.5"></div>
+            <details id="evalEditorBox" class="hidden mt-2 rounded-xl border border-slate-200 bg-white"></details>
+            <div id="evalProfilesBox" class="hidden mt-2 rounded-xl border border-slate-200 bg-slate-50 p-2.5"></div>
+          </div>
+        </details>
       </div>
 
       <div class="grid grid-cols-2 md:grid-cols-4 gap-2.5">
@@ -819,6 +905,25 @@
           </div>
         </details>
       </div>
+
+      <!-- ================= 평가표 (JSA 가 아닌 기법을 고른 경우에만) ================= -->
+      <div id="evalResultCard" class="card p-4 sm:p-5 mb-5 hidden">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+          <h2 class="text-base font-bold flex items-center gap-2">
+            <span class="w-6 h-6 rounded-lg bg-amber-500 text-white text-[11px] font-black flex items-center justify-center">5</span>
+            평가표
+            <span id="evalResultKind" class="chip bg-amber-50 text-amber-800 border border-amber-200 hidden"></span>
+          </h2>
+          <div class="flex flex-wrap gap-1.5">
+            <button id="evalXlsx" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-emerald-600 text-emerald-700 hover:bg-emerald-50 font-bold text-[12px] transition active:scale-95">Excel(.xlsx)</button>
+            <button id="evalPdf" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-navy-900 hover:bg-navy-800 text-white font-bold text-[12px] transition active:scale-95">PDF / 인쇄</button>
+            <button id="evalRegen" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 font-bold text-[12px] transition active:scale-95">이 기준으로 다시 생성</button>
+          </div>
+        </div>
+        <div id="evalResultRule" class="rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2 mb-2"></div>
+        <div id="evalResultWrap" class="overflow-x-auto"></div>
+        <p class="mt-1.5 text-[10.5px] leading-relaxed text-slate-400">이 표는 위 「표준 양식 미리보기」와 <b>같은 내용</b>에 점수·등급을 붙인 것입니다 — 위에서 고친 작업 내용·위험요인·대책이 여기에도 그대로 반영됩니다.</p>
+      </div>
     </section>
   </div><!-- /viewNew -->
 
@@ -1102,7 +1207,8 @@
 <script src="js/jsa-pdf.js?v=20261215-multi"></script>
 <script src="js/jsa.js?v=20261216-ux1"></script>
 <script src="js/jsa-preview.js?v=20261216-pv1"></script>
-<script src="js/jsa-formfit.js?v=20261217-ff2"></script>
+<script src="js/jsa-formfit.js?v=20261217-ff3"></script>
+<script src="js/jsa-eval.js?v=20261217-ev2"></script>
 <script src="js/jsa-p45.js?v=20261215-redact2"></script>
 <script src="agent.js?v=20261216-m51a"></script>
 <script src="js/brand.js?v=20261214-ws1"></script>
