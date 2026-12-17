@@ -36,6 +36,23 @@ node tests/jsa-eval.test.mjs     # 159항목
 설계·저장 위치·한계는 `docs/jsa-eval-standard.md` 에 정리했습니다.
 스크린샷: `deliverables/pr55-kosha/screens/`
 
+## 문서 이미지 자동 가림 테스트 (P0-2, 2026-12-17)
+
+```bash
+python3 tests/make_jsa_doc_scene.py    # 가짜 JSA 문서 이미지 + 스캔 PDF 만들기
+python3 tests/p02_docmask_verify.py    # 21항목
+```
+
+`/api/jsa-upgrade` 의 `docImages`(문서 사진·스캔 PDF 페이지)와 `/api/jsa-standard-analyze` 의 `images` 가
+**AI로 나가기 전에 브라우저에서 가려지는지** 실제 브라우저로 확인합니다(`/api/*` 는 페이지 안에서 가로챔).
+
+- 요청 본문의 base64 이미지를 꺼내 원본과 픽셀 비교 — 머리(회사·부서·이름·전화·사번) 영역만 바뀌고 표 본문은 그대로.
+- 보낸 이미지를 다시 로컬 OCR 로 읽어 **가짜 전화·이름·회사명이 읽히지 않고** 작업내용·위험요인은 읽히는지.
+- `redaction.docImagesMasked`·`docImageRegions`(표준 문서는 `imagesMasked`·`imageRegions`) 기록.
+- 스캔 PDF 페이지 경로, 「전송 전 가림」 끄기 → 경고 확인창, OCR 엔진 차단 → 경고 후 **취소하면 전송 0건**.
+- 결과물: `deliverables/p02-doc-mask/`(원본·전송본 이미지, 스크린샷, `result.json`).
+- 속도: `python3 tests/p02_docmask_perf.py` — 문서 1장 약 0.8~0.9초(989×1280 · 1236×1600).
+
 ## 전송 전 민감정보 가림 테스트
 
 ```bash

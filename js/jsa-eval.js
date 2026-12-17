@@ -453,6 +453,50 @@
 
   function extOf(name) { var m = String(name || '').match(/\.([a-z0-9]+)$/i); return m ? m[1].toLowerCase() : ''; }
 
+  /* ================= 표준 문서 이미지 전송 전 가림 (P0-2 · 2026-12-17)
+     PR #55 의 「회사 표준 문서 분석」은 사진·스캔 PDF 의 픽셀을 그대로 보냈다.
+     보내기 전에 브라우저에서 회사명·부서·이름·연락처·얼굴만 덮는다 —
+     기법·척도·등급·계산식처럼 AI 가 읽어야 하는 글자는 그대로 남긴다. */
+  async function maskStandardImages(images) {
+    var info = { total: images.length, masked: 0, regions: 0, faces: 0, error: '', off: false };
+    var R = window.JSARedact;
+    if (!R || !R.maskDocDataUrl) { info.error = 'no_engine'; return info; }
+    var anyOn = (R.isPersonOn && R.isPersonOn()) || (R.isTextOn && R.isTextOn());
+    if (!anyOn) { info.off = true; return info; }
+    for (var i = 0; i < images.length; i++) {
+      var im = images[i];
+      if (!im || !im.data) continue;
+      var url = /^data:/.test(im.data) ? im.data : ('data:' + (im.mimeType || 'image/jpeg') + ';base64,' + im.data);
+      setStdStatus('<b>표준 문서 이미지에서 개인정보를 가리는 중…</b> (' + (i + 1) + '/' + images.length + '장) 회사명·부서·이름·연락처·얼굴만 덮고, 기법·척도·등급 글자는 남깁니다.', 'busy');
+      var out = null;
+      try { out = await R.maskDocDataUrl(url, { form: null }); } catch (e) { out = null; }
+      if (!out) { info.error = info.error || 'mask_failed'; continue; }
+      if (out.masked && out.b64) { im.data = out.b64; im.mimeType = 'image/jpeg'; info.masked++; }
+      info.regions += out.count || 0;
+      info.faces += out.faces || 0;
+      if (out.error === 'ocr_unavailable') info.error = 'ocr_unavailable';
+      else if (out.error && out.error !== 'ocr_off' && !info.error) info.error = out.error;
+    }
+    return info;
+  }
+
+  function confirmStandardImages(info) {
+    if (!info || !info.total) return true;
+    var msg = '';
+    if (info.off) {
+      msg = '전송 전 가림이 꺼져 있습니다.\n표준 문서 이미지 ' + info.total + '장이 회사명·이름·연락처·얼굴 그대로 AI로 전송됩니다.\n그대로 전송할까요?';
+    } else if (info.error === 'text_off') {
+      msg = '글자 가리기가 꺼져 있습니다(얼굴만 가림).\n표준 문서 이미지 ' + info.total + '장이 회사명·이름·연락처 그대로 AI로 전송됩니다.\n그대로 전송할까요?';
+    } else if (info.error === 'ocr_unavailable') {
+      msg = '문서 이미지에서 글자를 판독할 수 없어 개인정보 글자를 가리지 못했습니다(얼굴 가림만 적용).\n표준 문서 이미지 ' + info.total + '장에 회사명·이름이 남아 있을 수 있습니다.\n그대로 전송할까요?';
+    } else if (info.error) {
+      msg = '문서 이미지 가림 중 문제가 있었습니다(' + info.error + ').\n일부 개인정보가 남아 있을 수 있습니다. 그대로 전송할까요?';
+    } else {
+      return true;
+    }
+    return window.confirm(msg);
+  }
+
   async function analyzeStandard(file) {
     if (!file || st.busy) return;
     st.busy = true;
@@ -475,18 +519,36 @@
       }
       /* 전송 전 가림 — 텍스트 가림이 켜져 있으면 회사명·연락처를 치환한 사본을 보낸다 */
       var masked = text, maskedCount = 0;
+      var Red = window.JSARedact;
       try {
-        var R = window.JSARedact;
-        if (R && R.isOn && R.isOn() && text) {
-          var out = R.maskText(text);
+        if (Red && Red.isOn && Red.isOn() && text) {
+          var out = Red.maskText(text);
           if (out && out.text) { masked = out.text; maskedCount = out.total || 0; }
         }
       } catch (e) { /* 가림 실패는 분석을 막지 않는다 */ }
 
-      setStdStatus('<b>표준 문서를 분석하는 중…</b> 기법·척도·등급 기준을 문서에서만 뽑습니다. 보통 5~20초 걸립니다.' +
-        (maskedCount ? '<br><span class="text-[11px]">전송 전 가림 ' + maskedCount + '곳을 치환했습니다.</span>' : ''), 'busy');
+      /* 이미지(문서 사진 1장·스캔 PDF 앞 2쪽)도 보내기 전에 가린다 */
+      var imgMask = { total: images.length, masked: 0, regions: 0, faces: 0, error: '', off: false };
+      if (images.length) {
+        imgMask = await maskStandardImages(images);
+        if (!confirmStandardImages(imgMask)) {
+          setStdStatus('<b>전송을 멈췄습니다.</b> 「전송 전 민감정보 가림」의 얼굴·글자 가리기를 켜거나, 이미지 없이 다시 시도해 주세요.', 'warn');
+          return;
+        }
+      }
 
-      var body = { text: String(masked).slice(0, 30000), images: images };
+      setStdStatus('<b>표준 문서를 분석하는 중…</b> 기법·척도·등급 기준을 문서에서만 뽑습니다. 보통 5~20초 걸립니다.' +
+        (maskedCount ? '<br><span class="text-[11px]">전송 전 가림 ' + maskedCount + '곳을 치환했습니다.</span>' : '') +
+        (imgMask.masked ? '<br><span class="text-[11px]">문서 이미지 ' + imgMask.masked + '장 가림(' + imgMask.regions + '곳' + (imgMask.faces ? ' · 얼굴 ' + imgMask.faces : '') + ').</span>' : ''), 'busy');
+
+      var body = {
+        text: String(masked).slice(0, 30000), images: images,
+        redaction: {
+          applied: !!(Red && Red.isOn && Red.isOn()), text: maskedCount,
+          images: images.length, imagesMasked: imgMask.masked, imageRegions: imgMask.regions,
+          imageFaces: imgMask.faces, audio: 'excluded', local: true
+        }
+      };
       try {
         var kp = (window.HSEBYOK && window.HSEBYOK.payload) ? window.HSEBYOK.payload() : {};
         Object.assign(body, kp || {});
