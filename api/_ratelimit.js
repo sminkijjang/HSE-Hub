@@ -30,6 +30,8 @@ const RULES = {
   'kosha-guide': { perMin: 60,  perDay: 1200,  maxBody: 0 },
   'chem-search': { perMin: 40,  perDay: 800,   maxBody: 256 * 1024 },
   'live-news':   { perMin: 60,  perDay: 1200,  maxBody: 0 },
+  /* 표준 문서 분석 — 본문(최대 30,000자) + 스캔 페이지 이미지 2장 */
+  'jsa-standard-analyze': { perMin: 6, perDay: 60, maxBody: 5 * 1024 * 1024 },
   'ai-health':   { perMin: 10,  perDay: 50,    maxBody: 4 * 1024 }
 };
 

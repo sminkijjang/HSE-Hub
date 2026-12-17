@@ -60,12 +60,31 @@
     { field: 'flow', re: /(작업\s*(flow|순서|절차)|공정\s*흐름|작업\s*과정)/i },
     { field: 'notes', re: /(특이\s*사항|비\s*고|note)/i }
   ];
+  /* 양식의 열 이름 → 문서 필드. 회사 위험성평가 양식의 점수 열(빈도·강도·위험도·등급·
+     잔여위험·판정·4M)까지 알아본다(2026-12-17). */
   var TABLE_COLS = [
     { key: 'phase', re: /(구\s*분|단\s*계|공\s*정|phase)/i },
     { key: 'task', re: /(작업\s*내용|작업내용|세부\s*작업|작업\s*명|공정\s*내용|task)/i },
     { key: 'hazard', re: /(위험\s*요소|유해\s*위험\s*요인|위험\s*요인|위험\s*성|hazard)/i },
-    { key: 'measure', re: /(안전\s*대책|개선\s*대책|감소\s*대책|안전\s*조치|대\s*책|measure|control)/i }
+    { key: 'measure', re: /(안전\s*대책|개선\s*대책|감소\s*대책|안전\s*조치|대\s*책|measure|control)/i },
+    { key: 'freq', re: /(빈\s*도|가\s*능\s*성|frequency|likelihood)/i },
+    { key: 'sev', re: /(강\s*도|중\s*대\s*성|severity|consequence)/i },
+    { key: 'score', re: /((^|[^가-힣])위험\s*도|위험성\s*지수|risk\s*(score|level)|점\s*수)/i },
+    { key: 'grade', re: /(등\s*급|수\s*준|평가\s*결과)/ },
+    { key: 'residual', re: /(잔여\s*위험|재\s*평\s*가|개선\s*후)/ },
+    { key: 'check', re: /(체크|판정|적합|조치\s*필요)/ },
+    { key: 'm4', re: /(4M|인적|기계적|작업\s*환경|관리적)/i }
   ];
+  /* 점수 열 — 값이 없는 양식이면 비워 둔다(지어내지 않는다) */
+  var EVAL_COLS = ['freq', 'sev', 'score', 'grade', 'residual', 'check', 'm4'];
+  function headerKeys(headers) {
+    return (headers || []).map(function (h) {
+      var t = trim(h);
+      if (!t) return '';
+      for (var i = 0; i < TABLE_COLS.length; i++) if (TABLE_COLS[i].re.test(t)) return TABLE_COLS[i].key;
+      return '';
+    });
+  }
 
   function labelField(text) {
     var t = trim(text).replace(/\s+/g, ' ');
@@ -111,7 +130,13 @@
         var pairs = (Array.isArray(r.hazards) && r.hazards.length) ? r.hazards : [{ hazard: r.hazard, measure: r.measure }];
         pairs.forEach(function (h) {
           if (!trim(h.hazard) && !trim(h.measure)) return;
-          out.push({ phase: ph.phase, task: trim(r.task), hazard: trim(h.hazard), measure: trim(h.measure) });
+          var line = { phase: ph.phase, task: trim(r.task), hazard: trim(h.hazard), measure: trim(h.measure) };
+          /* 평가 기법을 골랐으면 점수 칸도 함께 — 쌍에 없으면 행 값을 쓴다 */
+          EVAL_COLS.forEach(function (k) {
+            var v = trim(h[k]) || trim(r[k]);
+            if (v) line[k] = v;
+          });
+          out.push(line);
         });
       });
     });
@@ -209,7 +234,9 @@
       if (n >= 3 && (!best || n > best.count)) best = { headerRow: hr, cols: cols, count: n };
     }
     var table = null;
-    if (best && best.cols.task && best.cols.hazard && best.cols.measure) {
+    /* 표로 보는 조건 — 위험요소 열이 있고, 작업 내용·대책 중 하나라도 있으면 분석표로 본다
+       (회사 위험성평가 양식은 「위험요인 | 빈도 | 강도 | 위험도 | 감소대책」처럼 열 구성이 다르다) */
+    if (best && best.cols.hazard && (best.cols.task || best.cols.measure)) {
       /* 데이터 행 범위: 머리행 아래에서 표가 끝나는 곳까지(테두리·값 기준) */
       var start = best.headerRow + 1;
       var end = start;
@@ -228,7 +255,14 @@
       }
       table = { headerRow: best.headerRow, cols: best.cols, start: start, end: Math.max(start, end) };
     }
-    return { labels: labels, table: table, maxRow: maxRow, maxCol: maxCol, merges: merges, sheet: ws.name };
+    var headers = [];
+    if (best) {
+      Object.keys(best.cols).sort(function (a, b) { return best.cols[a] - best.cols[b]; }).forEach(function (k) {
+        var t = trim(cellText(ws.getCell(colName(best.cols[k]) + best.headerRow)));
+        if (t) headers.push(t);
+      });
+    }
+    return { labels: labels, table: table, headers: headers, maxRow: maxRow, maxCol: maxCol, merges: merges, sheet: ws.name };
   }
 
   function writeXlsx(ws, map, doc) {
@@ -283,13 +317,25 @@
           pcell = ws.getCell(colName(tp.col) + tp.row);
           if (ln.phase !== prevPhase) { pcell.value = ln.phase; prevPhase = ln.phase; }
         }
-        var tt = target(row, map.table.cols.task);
-        var tcell = ws.getCell(colName(tt.col) + tt.row);
-        if (!trim(cellText(tcell))) tcell.value = ln.task;
+        if (map.table.cols.task) {
+          var tt = target(row, map.table.cols.task);
+          var tcell = ws.getCell(colName(tt.col) + tt.row);
+          if (!trim(cellText(tcell))) tcell.value = ln.task;
+        }
         var th = target(row, map.table.cols.hazard);
         ws.getCell(colName(th.col) + th.row).value = ln.hazard;
-        var tm = target(row, map.table.cols.measure);
-        ws.getCell(colName(tm.col) + tm.row).value = ln.measure;
+        if (map.table.cols.measure) {
+          var tm = target(row, map.table.cols.measure);
+          ws.getCell(colName(tm.col) + tm.row).value = ln.measure;
+        }
+        /* 점수 열(빈도·강도·위험도·등급·잔여위험·판정·4M) — 양식에 그 열이 있을 때만 */
+        EVAL_COLS.forEach(function (k) {
+          if (!map.table.cols[k]) return;
+          var v = trim(ln[k]);
+          if (!v) return;
+          var tv = target(row, map.table.cols[k]);
+          ws.getCell(colName(tv.col) + tv.row).value = v;
+        });
         lineCount++;
       });
     }
@@ -355,7 +401,7 @@
           if (!cols[TABLE_COLS[k].key] && TABLE_COLS[k].re.test(cell)) cols[TABLE_COLS[k].key] = idx;
         }
       });
-      if (Object.keys(cols).length >= 3 && cols.task != null && cols.hazard != null && cols.measure != null) {
+      if (Object.keys(cols).length >= 3 && cols.hazard != null && (cols.task != null || cols.measure != null)) {
         table = { headerRow: i, headers: cells, cols: cols };
         break;
       }
@@ -381,15 +427,18 @@
            : '<td class="ff-head">문서번호</td><td>' + esc(docValue(doc, 'docNo')) + '</td>') + '</tr>');
     }
     h.push('<tr>' + head.map(function (t) { return '<td class="ff-head">' + esc(t) + '</td>'; }).join('') + '</tr>');
+    /* 머리행의 열 이름을 문서 필드로 옮겨 그 칸에 맞는 값을 넣는다(점수 열 포함) */
+    var keys = schema.table ? headerKeys(schema.table.headers) : ['phase', 'task', 'hazard', 'measure'];
     var prev = '';
     rows.forEach(function (ln) {
-      var cells = [];
-      if (schema.table && schema.table.cols.phase != null) cells.push(ln.phase !== prev ? ln.phase : '');
-      else cells.push(ln.phase !== prev ? ln.phase : '');
+      var cells = keys.map(function (k) {
+        if (!k) return '';
+        if (k === 'phase') return ln.phase !== prev ? ln.phase : '';
+        if (k === 'task') return ln.task;
+        var v = ln[k];
+        return v == null ? '' : String(v);
+      });
       prev = ln.phase;
-      cells.push(ln.task);
-      cells.push(ln.hazard);
-      cells.push(ln.measure);
       while (cells.length < cols) cells.push('');
       h.push('<tr>' + cells.slice(0, cols).map(function (t) { return '<td>' + nl2br(t) + '</td>'; }).join('') + '</tr>');
     });
@@ -458,7 +507,8 @@
       bits.push('라벨 칸 <b>' + ff.map.labels.length + '개</b>' +
         (ff.map.labels.length ? ' (' + ff.map.labels.map(function (l) { return esc(l.label); }).slice(0, 8).join(', ') + (ff.map.labels.length > 8 ? ' …' : '') + ')' : ''));
       bits.push(ff.map.table
-        ? '분석표 <b>인식</b> — 머리행 ' + ff.map.table.headerRow + '행, 값 칸 ' + (ff.map.table.end - ff.map.table.start + 1) + '줄'
+        ? '분석표 <b>인식</b> — 머리행 ' + ff.map.table.headerRow + '행, 값 칸 ' + (ff.map.table.end - ff.map.table.start + 1) + '줄' +
+          ((ff.map.headers && ff.map.headers.length) ? ' · 열: ' + esc(ff.map.headers.join(' / ')) : '')
         : '<b>분석표를 찾지 못했습니다</b> — 라벨 칸만 채웁니다');
     } else if (ff.schema) {
       bits.push('<b>읽은 양식</b> · ' + esc(ff.name) + ' (글자 기반)');
@@ -491,6 +541,7 @@
           setStatus('<b>양식을 읽었습니다.</b> 아래 「양식 미리보기」로 채운 모습을 확인하고 Excel로 내려받으세요.', 'ok');
           setMapSummary(mapSummary());
           showActions(true);
+          notifyReady(ff.map.headers, 'xlsx');
         }
       } else if (ext === 'xls' || ext === 'docx' || ext === 'doc' || ext === 'hwpx' || ext === 'hwp' || ext === 'pdf' || ext === 'txt' || ext === 'csv') {
         ff.kind = 'text';
@@ -507,6 +558,7 @@
           setStatus('<b>양식을 읽었습니다(글자 기반).</b> 이 형식은 원본 서식을 그대로 유지할 수 없어, 읽어 낸 항목·열 구성으로 새 양식을 만들어 채웁니다.', 'ok');
           setMapSummary(mapSummary());
           showActions(true);
+          notifyReady(ff.schema.table ? ff.schema.table.headers : [], 'text');
         }
       } else if (/^(jpe?g|png|webp|heic|heif)$/i.test(ext)) {
         ff.kind = 'image';
@@ -531,7 +583,11 @@
     if (!doc) return '';
     if (ff.kind === 'xlsx' && ff.ws) {
       var written = writeXlsx(ff.ws, ff.map, doc);
-      return sheetHtml(ff.ws, ff.map.maxRow, ff.map.maxCol, ff.map.merges,
+      /* 값이 양식 행보다 많으면 writeXlsx 가 아래에 행을 덧붙인다 —
+         미리보기도 그 늘어난 행까지 그려야 채운 내용이 잘리지 않는다 */
+      var mr = Math.max(ff.map.maxRow, ff.ws.rowCount || 0);
+      var mc = Math.max(ff.map.maxCol, ff.ws.columnCount || 0);
+      return sheetHtml(ff.ws, mr, mc, ff.map.merges,
         ff.map.table ? ff.map.table.headerRow : 0) +
         '<!-- ff:labels=' + written.labels + ' lines=' + written.lines + ' -->';
     }
@@ -582,6 +638,7 @@
       var ws = wb.addWorksheet('JSA');
       var lines = tableLines(doc);
       var cols = ff.schema && ff.schema.table ? ff.schema.table.headers : ['구분', '작업 내용', '위험 요소', '안전 대책'];
+      var keysX = ff.schema && ff.schema.table ? headerKeys(cols) : ['phase', 'task', 'hazard', 'measure'];
       var thin = { style: 'thin', color: { argb: 'FF000000' } };
       var r = 1;
       ws.mergeCells(r, 1, r, Math.max(4, cols.length));
@@ -611,7 +668,10 @@
       });
       r++;
       lines.forEach(function (ln) {
-        var vals = [ln.phase, ln.task, ln.hazard, ln.measure];
+        var vals = keysX.map(function (k) {
+          if (!k) return '';
+          return ln[k] == null ? '' : String(ln[k]);
+        });
         for (var i = 0; i < Math.max(4, cols.length); i++) {
           var cell = ws.getCell(r, i + 1);
           cell.value = vals[i] == null ? '' : vals[i];
@@ -649,6 +709,13 @@
     };
     window.addEventListener('afterprint', done);
     setTimeout(function () { try { window.print(); } catch (e) { done(); toast('인쇄 창을 열지 못했습니다.', 'err'); } }, 60);
+  }
+
+  /*양식을 읽었음을 화면의 다른 모듈(평가 방식 추천 · js/jsa-eval.js)에 알린다 */
+  function notifyReady(headers, kind) {
+    try {
+      window.dispatchEvent(new CustomEvent('jsa:formfit-ready', { detail: { headers: headers || [], kind: kind } }));
+    } catch (e) { /* ignore */ }
   }
 
   function reset() {
@@ -715,6 +782,11 @@
   else init();
 
   window.JSAFormFit = {
+    headers: function () {
+      if (ff.kind === 'xlsx' && ff.map) return (ff.map.headers || []).slice();
+      if (ff.schema && ff.schema.table) return (ff.schema.table.headers || []).slice();
+      return [];
+    },
     upload: upload,
     reset: reset,
     preview: openPreview,
