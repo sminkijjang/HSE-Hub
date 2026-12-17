@@ -130,7 +130,7 @@ const SPEC = {
    · 규칙에 없는 척도·등급 이름을 만들지 않는다 — 없는 값은 빈 문자열로 두고
      needCheck 에 「규칙 미확인」을 적게 한다(사용자 지시: 확인된 것만).
    ================================================================ */
-const EVAL_KINDS = ['freq_sev', 'checklist', 'fourm', 'custom'];
+const EVAL_KINDS = ['freq_sev', 'checklist', 'level3', 'fourm', 'custom'];
 const EVAL_FIELDS = ['freq', 'sev', 'score', 'grade', 'residual', 'check', 'm4'];
 
 function trimStr(v, max) { return String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, max || 120); }
@@ -160,8 +160,10 @@ function readEvalRules(raw) {
     kind: kind,
     name: trimStr(raw.name, 40) || kind,
     example: !!raw.example,
+    kosha: !!raw.kosha,
     freq: scale(raw.freq),
     sev: scale(raw.sev),
+    check: scale(raw.check),
     formula: trimStr(raw.formula, 40),
     grades: grades,
     cutoff: trimStr(raw.cutoff, 200),
@@ -170,7 +172,7 @@ function readEvalRules(raw) {
       .map(function (c) { return trimStr(c && c.header != null ? c.header : c, 30); }).filter(Boolean)
   };
   /* 너무 큰 규칙은 프롬프트를 밀어낸다 — 정리한 뒤에도 길면 기법 이름만 쓴다 */
-  if (JSON.stringify(out).length > 6000) return { kind: out.kind, name: out.name, example: out.example, formula: '', grades: [], cutoff: '', residual: null, columns: out.columns };
+  if (JSON.stringify(out).length > 6000) return { kind: out.kind, name: out.name, example: out.example, kosha: out.kosha, formula: '', grades: [], cutoff: '', residual: null, columns: out.columns };
   return out;
 }
 
@@ -180,18 +182,28 @@ function scaleLine(title, s) {
     const d = it.desc ? '(' + it.desc + ')' : '';
     return it.label + d;
   }).join(' / ');
-  return '- ' + title + '(' + (s.label || '척도') + ') 단계: ' + items;
+  const lbl = s.label || '척도';
+  const shown = (lbl === title || lbl.indexOf(title) >= 0 || title.indexOf(lbl) >= 0) ? lbl : title + '(' + lbl + ')';
+  return '- ' + shown + ' 단계: ' + items;
 }
 
 function buildEvalBlock(rules) {
   if (!rules) return '';
   const lines = [];
   lines.push('[평가 기법 — 분석표의 위험요소마다 이 칸도 함께 채운다]');
-  lines.push('- 기법: ' + rules.name + (rules.example ? '  ※ 사이트 기본 예시 기준(회사 문서에서 확인한 값이 아님)' : ''));
+  lines.push('- 기법: ' + rules.name +
+    (rules.kosha ? '  ※ KOSHA 공식 기준(안내서: 안전보건공단 위험성평가 안내서 · 고용노동부고시 제2026-73호)' :
+      rules.example ? '  ※ 사이트 기본 예시 기준(회사 문서에서 확인한 값이 아님)' : ''));
   const f = scaleLine('빈도', rules.freq);
   const v = scaleLine('강도', rules.sev);
   if (f) lines.push(f);
   if (v) lines.push(v);
+  if (rules.check) {
+    const cl = rules.check.label || '판정';
+    lines.push('- ' + (cl === '판정' ? '판정' : '판정(' + cl + ')') + ' 단계: ' + rules.check.items.map(function (it) {
+      return it.label + (it.desc ? '(' + it.desc + ')' : '');
+    }).join(' / '));
+  }
   if (rules.formula) lines.push('- 위험도 계산식: ' + rules.formula);
   if (rules.grades.length) {
     lines.push('- 등급 기준: ' + rules.grades.map(function (g) {
@@ -199,19 +211,38 @@ function buildEvalBlock(rules) {
       return g.label + r + (g.action ? ' → ' + g.action : '');
     }).join(' / '));
   }
-  if (rules.cutoff) lines.push('- 허용 기준(문서 문장): ' + rules.cutoff);
-  lines.push('- 잔여위험 재평가: ' + (rules.residual === true ? '감소대책 후 남는 위험을 다시 평가해 적는다' : rules.residual === false ? '문서상 재평가 절차 없음 — residual 은 빈 문자열' : '문서에서 확인되지 않음 — residual 은 빈 문자열'));
+  if (rules.cutoff) lines.push('- ' + (rules.kind === 'checklist' ? '조치 기준' : '허용 기준') + ': ' + rules.cutoff);
+  if (rules.kind === 'checklist' || rules.kind === 'level3') {
+    lines.push('- 잔여위험 재평가: 이 기법에서는 쓰지 않는다 — residual 은 빈 문자열.');
+  } else {
+    lines.push('- 잔여위험 재평가: ' + (rules.residual === true ? '감소대책 후 남는 위험을 다시 평가해 적는다' : rules.residual === false ? '문서상 재평가 절차 없음 — residual 은 빈 문자열' : '문서에서 확인되지 않음 — residual 은 빈 문자열'));
+  }
   lines.push('');
   lines.push('[각 hazards[] 항목에 함께 넣을 키 — 모두 문자열]');
   if (rules.kind === 'freq_sev' || rules.kind === 'custom') {
-    lines.push('- freq: 위 빈도 단계의 표기 그대로(예: "3"). sev: 강도 단계 표기 그대로(예: "4").');
+    const fEx = rules.freq && rules.freq.items.length ? rules.freq.items[rules.freq.items.length - 1].label : '3';
+    const sEx = rules.sev && rules.sev.items.length ? rules.sev.items[rules.sev.items.length - 1].label : '4';
+    lines.push('- freq: 위 빈도 단계의 표기 그대로(예: "' + fEx + '"). sev: 강도 단계 표기 그대로(예: "' + sEx + '").');
     lines.push('- score: 계산식으로 계산한 위험도 숫자(문자열). 예: ' + (rules.formula || '빈도×강도') + '.');
     lines.push('- grade: 위 등급 기준표에 있는 이름만 그대로. 기준에 없는 값이면 빈 문자열.');
     lines.push('- residual: 감소대책을 반영한 뒤 남는 위험도(재평가가 필요할 때만, 같은 계산식으로).');
   } else if (rules.kind === 'checklist') {
-    lines.push('- check: 위 단계 표기(예: 상·중·하 또는 O·X) 중 하나. 그 밖의 표기를 만들지 않는다.');
-    lines.push('- measure: 판정이 좋지 않을 때의 조치를 안전 대책 칸에 적는다.');
+    if (rules.check && rules.check.items && rules.check.items.length) {
+      lines.push('- check: 위 판정 단계 표기 중 하나만 그대로(' + rules.check.items.map(function (it) { return it.label; }).join(' · ') + '). 그 밖의 표기를 만들지 않는다.');
+    } else {
+      lines.push('- check: 위 단계 표기(예: 상·중·하 또는 O·X) 중 하나. 그 밖의 표기를 만들지 않는다.');
+    }
+    lines.push('- hazard: 질문형 세부 점검 항목으로 쓴다(예: "방호장치가 정상 작동하는가?").');
+    lines.push('- measure: 판정이 「보완」일 때 개선대책을 적는다(「적정」이면 현재 조치 유지).');
     lines.push('- score·grade·residual 은 빈 문자열.');
+  } else if (rules.kind === 'level3') {
+    if (rules.grades.length) {
+      lines.push('- grade: 위 등급(위험성 수준) 표기 중 하나만 그대로(' + rules.grades.map(function (g) { return g.label; }).join(' · ') + '). 그 밖의 표기를 만들지 않는다.');
+    } else {
+      lines.push('- grade: 위험성 수준 표기 중 하나만 그대로. 그 밖의 표기를 만들지 않는다.');
+    }
+    lines.push('- measure: 등급에 따른 감소대책을 적는다.');
+    lines.push('- score·freq·sev·residual·check·m4 는 빈 문자열.');
   } else if (rules.kind === 'fourm') {
     lines.push('- m4: 인적 / 기계적 / 작업환경 / 관리적 중 하나(그 위험의 주된 원인 분류).');
     lines.push('- score·grade: 위 기준표의 값. residual: 재평가가 필요할 때만.');
@@ -258,7 +289,7 @@ const SCHEMA = {
                       score: { type: 'string', description: '위험도(계산식으로 계산한 숫자)' },
                       grade: { type: 'string', description: '위험도 등급 — 규칙의 등급 이름 그대로' },
                       residual: { type: 'string', description: '감소대책 후 잔여위험도' },
-                      check: { type: 'string', description: '체크리스트 판정(상·중·하 등)' },
+                      check: { type: 'string', description: '체크리스트 판정(규칙의 판정 표기 그대로 — 적정/보완, 상·중·하 등)' },
                       m4: { type: 'string', description: '4M 구분(인적·기계적·작업환경·관리적)' }
                     },
                     required: ['hazard', 'measure']
@@ -1131,7 +1162,7 @@ module.exports = async function handler(req, res) {
     const systemText = buildSystem(detailLevel, evalBlock);
     /* 화면이 「어떤 기준으로 만들었는지」를 그대로 보여 줄 수 있게 함께 돌려준다 */
     const evalInfo = evalRules
-      ? { kind: evalRules.kind, name: evalRules.name, example: evalRules.example, formula: evalRules.formula, cutoff: evalRules.cutoff, residual: evalRules.residual }
+      ? { kind: evalRules.kind, name: evalRules.name, example: evalRules.example, kosha: !!evalRules.kosha, formula: evalRules.formula, cutoff: evalRules.cutoff, residual: evalRules.residual }
       : null;
     const maxTokens = detailed ? 8192 : 4096;
     const isVideo = String((body && body.sourceType) || '').trim().toLowerCase() === 'video';

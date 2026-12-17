@@ -2,24 +2,26 @@
 /* ============================================================================
    js/jsa-eval.js — 「평가 방식 선택 + 회사 표준 분석 + 평가표」 (2026-12-17)
 
-   사용자 요구(#24002 · #24011 · #24016 · #24025 · #24032)
+   사용자 요구(#24002 · #24011 · #24016 · #24025 · #24032 · #24223)
      · 기본은 JSA. 원하는 양식/회사 표준에 따라 평가 방식을 골라 그 방식대로 출력한다.
-     · 회사 위험성평가 표준 문서를 올리면 기법·척도·등급 기준을 뽑아 그 기준으로 생성한다.
+     · 기본 프리셋은 KOSHA 공식 기준(안내서 25p 3×3 빈도×강도 · 체크리스트 적정/보완 · 3단계 판단법 상·중·하).
+       고용노동부고시 제2026-73호 「사업장 위험성평가에 관한 지침」 · 안전보건공단 위험성평가 안내서.
+     · 회사 위험성평가 표준 문서를 올리면 그 기준으로 덮어쓰고, 「KOSHA 공식 기준으로 초기화」로 되돌린다.
      · 규칙은 정회원이면 본인 계정(Supabase)에, 비로그인이면 브라우저에만 저장한다.
        원본 표준 문서는 서버에 남기지 않는다(추출한 비식별 규칙만 저장).
 
    무엇을 하나
-     1) 평가 방식: JSA(기본) · 위험성평가(빈도×강도) · 4M · 체크리스트(상·중·하)
+     1) 평가 방식: JSA(기본) · KOSHA 빈도×강도법(3×3) · KOSHA 체크리스트법(적정/보완) · KOSHA 3단계 판단법(상·중·하)
      2) 표준 문서(PDF·Word·Excel·TXT·스캔 PDF) → api/jsa-standard-analyze → 규칙 카드
         · 규칙 카드에서 기법명·계산식·척도·등급 기준·잔여위험 재평가를 직접 고친다.
         · AI가 실패해도 「규칙 직접 입력」으로 이어진다(빈 화면 없음).
      3) 평가표: 위험요소(쌍)마다 빈도·강도·위험도·등급·잔여위험을 붙여 보여 주고,
         칸을 눌러 고치면 위험도·등급을 규칙대로 다시 계산한다. Excel · PDF/인쇄 지원.
-     4) 「내 양식으로 출력」(jsa-formfit)에 점수 열까지 채운다.
+     4) 「내 양식으로 출력」(jsa-formfit)에 점수·판정·등급 열까지 채운다.
 
    원칙
      · 규칙에 없는 등급 이름·점수를 만들지 않는다. 계산할 수 없으면 빈칸 + 「기준 미확인」.
-     · 예시 기준(문서에서 확인하지 않은 값)은 어디서나 「예시」 배지로 표시한다.
+     · KOSHA 프리셋은 「KOSHA 공식 기준 (안내서)」 배지와 출처로, 그 밖의 예시는 「예시」 배지로 표시한다.
    ========================================================================= */
 (function () {
   var EV = window.JSAEval = {};
@@ -32,11 +34,15 @@
   var API_STD = '/api/jsa-standard-analyze';
 
   /* ------------------------------------------------------------- 기법 정의 */
+  /* KOSHA 공식 기준 — 안전보건공단(KOSHA) 「위험성평가 안내서」와 고용노동부고시
+     제2026-73호에서 확인한 값만 담는다. 임의의 예시 척도·등급을 만들지 않는다. */
+  var KOSHA_SRC = '안전보건공단(KOSHA) 위험성평가 안내서 · 고용노동부고시 제2026-73호';
   var KINDS = {
     jsa: { key: 'jsa', name: 'JSA (기본)', short: 'JSA', icon: '📋', desc: '3단계 작업안전분석 · 점수 없음' },
-    freq_sev: { key: 'freq_sev', name: '위험성평가 (빈도×강도)', short: '빈도×강도', icon: '⚖️', desc: '빈도·강도 점수로 위험도와 등급을 낸다' },
+    freq_sev: { key: 'freq_sev', name: 'KOSHA 빈도×강도법 (3×3)', short: '빈도×강도', icon: '⚖️', desc: '빈도·강도 3단계 → 위험도 1~9점·등급' },
+    checklist: { key: 'checklist', name: 'KOSHA 체크리스트법 (적정/보완)', short: '체크리스트', icon: '✅', desc: '질문형 점검 항목 · 적정(○)/보완(×) 판정' },
+    level3: { key: 'level3', name: 'KOSHA 위험성 수준 3단계 판단법 (상·중·하)', short: '3단계 판단', icon: '📊', desc: '위험성 수준을 상·중·하로 판단' },
     fourm: { key: 'fourm', name: '4M 위험성평가', short: '4M', icon: '🧭', desc: '인적·기계적·작업환경·관리적으로 나눠 평가' },
-    checklist: { key: 'checklist', name: '체크리스트 (상·중·하)', short: '체크리스트', icon: '✅', desc: '항목별 판정(상·중·하)과 조치' },
     custom: { key: 'custom', name: '업로드 표준 기준', short: '표준 기준', icon: '📑', desc: '올린 표준 문서의 기법·척도를 그대로' }
   };
 
@@ -47,58 +53,74 @@
     check: '판정', m4: '4M'
   };
   var COLSETS = {
-    freq_sev: ['phase', 'task', 'hazard', 'measure', 'freq', 'sev', 'score', 'grade', 'residual'],
+    freq_sev: ['phase', 'task', 'hazard', 'measure', 'freq', 'sev', 'score', 'grade'],
     checklist: ['phase', 'task', 'hazard', 'check', 'measure'],
+    level3: ['phase', 'task', 'hazard', 'grade', 'measure'],
     fourm: ['phase', 'task', 'm4', 'hazard', 'measure', 'score', 'grade'],
-    custom: ['phase', 'task', 'hazard', 'measure', 'freq', 'sev', 'score', 'grade', 'residual']
+    custom: ['phase', 'task', 'hazard', 'measure', 'freq', 'sev', 'score', 'grade']
   };
   var WIDTHS = {
-    phase: '7%', task: '17%', hazard: '22%', measure: '23%',
-    freq: '6%', sev: '6%', score: '7%', grade: '6%', residual: '6%', check: '8%', m4: '8%'
+    phase: '7%', task: '16%', hazard: '20%', measure: '20%',
+    freq: '8%', sev: '8%', score: '6%', grade: '6%', residual: '6%', check: '8%', m4: '8%'
   };
   var SCORE_FIELDS = { freq: 1, sev: 1, score: 1, grade: 1, residual: 1, check: 1, m4: 1 };
 
-  /* 예시 기준 — 회사 문서에서 확인한 값이 아니다. 화면·출력 어디서나 「예시」로 표시한다. */
-  var EXAMPLES = {
+  /* KOSHA 공식 프리셋 — 안내서·고시에서 확인한 기준만. 문서를 올리면 그 회사 기준으로 덮어쓰고,
+     「KOSHA 공식 기준으로 초기화」를 누르면 이 값으로 되돌아온다. */
+  var KOSHA = {
     freq_sev: {
-      kind: 'freq_sev', name: '빈도×강도 (예시)', example: true,
-      freq: { label: '빈도', items: [
-        { label: '1', desc: '거의 발생하지 않음', score: '1' },
-        { label: '2', desc: '가끔 발생', score: '2' },
-        { label: '3', desc: '자주 발생', score: '3' },
-        { label: '4', desc: '매우 자주 발생', score: '4' }
+      kind: 'freq_sev', name: 'KOSHA 빈도×강도법 (3×3)', kosha: true, source: KOSHA_SRC,
+      freq: { label: '빈도(가능성)', items: [
+        { label: '1', desc: '거의 없음 (3개월에 1회 정도)', score: '1' },
+        { label: '2', desc: '가끔 (1주일에 1회 정도)', score: '2' },
+        { label: '3', desc: '빈번 (1일에 1회 정도)', score: '3' }
       ] },
-      sev: { label: '강도', items: [
-        { label: '1', desc: '경미한 부상', score: '1' },
-        { label: '2', desc: '휴업 정도의 재해', score: '2' },
-        { label: '3', desc: '중상·후유장해', score: '3' },
-        { label: '4', desc: '사망·중대재해', score: '4' },
-        { label: '5', desc: '다수 사망', score: '5' }
+      sev: { label: '강도(중대성)', items: [
+        { label: '1', desc: '소 (비치료)', score: '1' },
+        { label: '2', desc: '중 (휴업 필요)', score: '2' },
+        { label: '3', desc: '대 (사망·장애 발생)', score: '3' }
       ] },
-      formula: '빈도×강도',
+      check: null,
+      formula: '빈도 × 강도',
       grades: [
-        { label: '허용', min: '1', max: '4', action: '현 상태 유지' },
-        { label: '주의', min: '5', max: '8', action: '추가 대책 검토' },
-        { label: '개선 필요', min: '9', max: '12', action: '대책 수립 후 재평가' },
-        { label: '즉시 개선', min: '13', max: '20', action: '작업 중지·즉시 개선' }
+        { label: '낮음', min: '1', max: '3', action: '허용 가능 · 현재 조치 유지' },
+        { label: '보통', min: '4', max: '6', action: '감소대책 수립·개선' },
+        { label: '높음', min: '7', max: '9', action: '즉시 감소대책 수립·실행' }
       ],
-      cutoff: '9점 이상은 개선 필요(예시 기준)',
-      residual: true,
-      columns: []
-    },
-    fourm: {
-      kind: 'fourm', name: '4M 위험성평가 (예시)', example: true,
-      freq: null, sev: null, formula: '', grades: [],
-      cutoff: '', residual: null, columns: []
+      cutoff: '3 이하 허용 / 4~9 감소대책 수립',
+      residual: null, columns: []
     },
     checklist: {
-      kind: 'checklist', name: '체크리스트 상·중·하 (예시)', example: true,
-      freq: null, sev: null, formula: '', grades: [],
+      kind: 'checklist', name: 'KOSHA 체크리스트법 (적정/보완)', kosha: true, source: KOSHA_SRC,
+      freq: null, sev: null,
+      check: { label: '판정', items: [
+        { label: '적정', desc: '○', score: '' },
+        { label: '보완', desc: '×', score: '' }
+      ] },
+      formula: '', grades: [], cutoff: '보완(×) 시 개선대책 수립', residual: null, columns: []
+    },
+    level3: {
+      kind: 'level3', name: 'KOSHA 위험성 수준 3단계 판단법 (상·중·하)', kosha: true, source: KOSHA_SRC,
+      freq: null, sev: null, check: null, formula: '',
+      grades: [
+        { label: '하', min: '', max: '', action: '허용 가능' },
+        { label: '중', min: '', max: '', action: '감소대책 수립' },
+        { label: '상', min: '', max: '', action: '우선 감소대책 수립·실행' }
+      ],
+      cutoff: '', residual: null, columns: []
+    }
+  };
+
+  /* 예시 기준 — KOSHA 프리셋이 없는 기법(4M 등)에만 남긴다. 화면·출력 어디서나 「예시」로 표시한다. */
+  var EXAMPLES = {
+    fourm: {
+      kind: 'fourm', name: '4M 위험성평가 (예시)', example: true,
+      freq: null, sev: null, check: null, formula: '', grades: [],
       cutoff: '', residual: null, columns: []
     },
     custom: {
       kind: 'custom', name: '업로드 표준 기준', example: false,
-      freq: null, sev: null, formula: '', grades: [], cutoff: '', residual: null, columns: []
+      freq: null, sev: null, check: null, formula: '', grades: [], cutoff: '', residual: null, columns: []
     }
   };
 
@@ -159,8 +181,10 @@
       kind: key,
       name: trim(raw.name).slice(0, 40) || KINDS[key].name,
       example: !!raw.example,
+      kosha: !!raw.kosha,
       freq: normScale(raw.freq),
       sev: normScale(raw.sev),
+      check: normScale(raw.check),
       formula: trim(raw.formula).slice(0, 40),
       grades: grades,
       cutoff: trim(raw.cutoff).slice(0, 200),
@@ -200,7 +224,9 @@
 
   function columnsOf(rules) {
     var kind = (rules && rules.kind) || st.kind;
-    var base = COLSETS[kind] || COLSETS.freq_sev;
+    var base = (COLSETS[kind] || COLSETS.freq_sev).slice();
+    /* 잔여위험 칸은 규칙이 재평가를 확인해 준 경우에만 기본 열에 넣는다(KOSHA 프리셋은 없음) */
+    if (rules && rules.residual === true && base.indexOf('residual') < 0) base.push('residual');
     /* 표준 문서가 열 이름을 알려 줬으면 그 이름·순서를 먼저 쓴다(양식과 같은 말로 보이게) */
     if (rules && rules.columns && rules.columns.length) {
       var mapped = rules.columns.map(function (c) { return c.key; }).filter(Boolean);
@@ -344,8 +370,11 @@
       st.rules = normRules(Object.assign({ kind: kind }, opts.rules));
     } else {
       var act = readActive()[kind];
-      st.rules = act ? normRules(act) : normRules(EXAMPLES[kind] || EXAMPLES.freq_sev);
-      if (st.rules && !act) st.rules.example = true;
+      /* 이전 '예시 기준' 저장본은 버리고 KOSHA 공식 프리셋으로 넘어간다 */
+      if (act && act.example && KOSHA[kind]) act = null;
+      var preset = KOSHA[kind] || EXAMPLES[kind] || KOSHA.freq_sev;
+      st.rules = act ? normRules(act) : normRules(preset);
+      if (st.rules && !act && !st.rules.kosha) st.rules.example = true;
     }
     lsSet(LS_METHOD, kind);
     paintMethods();
@@ -357,6 +386,15 @@
       var box = $('evalStdBox');
       if (box && !box.open && !(readActive()[kind])) box.open = true;
     }
+  }
+  function resetToKosha() {
+    var k = KOSHA[st.kind] ? st.kind : 'freq_sev';
+    var all = readActive();
+    delete all[st.kind];
+    delete all[k];
+    lsSet(LS_ACTIVE, all);
+    setKind(k, { quiet: true });
+    toast('KOSHA 공식 기준(안내서)으로 되돌렸습니다.', 'ok');
   }
   function paintMethods() {
     var box = $('evalMethodSelect');
@@ -371,7 +409,10 @@
     if (hint) {
       hint.innerHTML = st.kind === 'jsa'
         ? '기본은 <b>JSA</b>입니다 — 3단계 분석표를 그대로 만듭니다. 회사 양식·표준이 있으면 위에서 다른 방식을 고르세요.'
-        : '<b>' + esc(KINDS[st.kind].name) + '</b> 기준으로 위험도·등급을 함께 만듭니다. 기준은 아래 「회사 위험성평가 표준·양식 등록」에서 올리거나 직접 고칠 수 있습니다.';
+        : '<b>' + esc(KINDS[st.kind].name) + '</b> 기준으로 위험도·등급을 함께 만듭니다. ' +
+          (st.rules && st.rules.kosha
+            ? '기본 제공하는 <b>KOSHA 공식 기준 (안내서)</b>이며, 아래에서 회사 표준 문서를 올리면 회사 기준으로 바뀝니다.'
+            : '기준은 아래 「회사 위험성평가 표준·양식 등록」에서 올리거나 직접 고칠 수 있습니다.');
     }
   }
   function renderActiveRow() {
@@ -381,14 +422,19 @@
     var r = st.rules;
     var bits = [];
     bits.push('<span class="chip bg-white text-slate-700 border border-slate-300">' + esc(KINDS[r.kind].icon) + ' ' + esc(r.name) + '</span>');
-    if (r.example) bits.push('<span class="chip bg-amber-50 text-amber-800 border border-amber-300" title="회사 문서에서 확인한 값이 아니라 사이트가 보여 주는 예시입니다">예시 기준</span>');
+    if (r.kosha) bits.push('<span class="chip bg-emerald-50 text-emerald-800 border border-emerald-300" title="' + esc(KOSHA_SRC) + '">KOSHA 공식 기준 (안내서)</span>');
+    else if (r.example) bits.push('<span class="chip bg-amber-50 text-amber-800 border border-amber-300" title="회사 문서에서 확인한 값이 아니라 사이트가 보여 주는 예시입니다">예시 기준</span>');
     if (r.formula) bits.push('<span class="text-[11px] text-slate-600">계산식 <b>' + esc(r.formula) + '</b></span>');
     if (r.freq && r.sev) bits.push('<span class="text-[11px] text-slate-600">' + esc(r.freq.label) + ' ' + r.freq.items.length + '단계 · ' + esc(r.sev.label) + ' ' + r.sev.items.length + '단계</span>');
-    if (r.cutoff) bits.push('<span class="text-[11px] text-slate-600">기준 <b>' + esc(r.cutoff) + '</b></span>');
+    if (r.check && r.check.items && r.check.items.length) bits.push('<span class="text-[11px] text-slate-600">' + esc(r.check.label) + ' ' + r.check.items.length + '단계 (' + esc(r.check.items.map(function (i) { return i.label + (i.desc ? ' ' + i.desc : ''); }).join(' · ')) + ')</span>');
+    if (r.cutoff) bits.push('<span class="text-[11px] text-slate-600">' + (r.kind === 'checklist' ? '조치 기준' : '기준') + ' <b>' + esc(r.cutoff) + '</b></span>');
     if (r.residual === true) bits.push('<span class="text-[11px] text-slate-600">잔여위험 재평가</span>');
+    var reset = r.kosha ? '' : '<button type="button" id="evalKoshaReset" class="ml-auto shrink-0 px-2 py-1 rounded-lg border border-emerald-300 bg-white text-emerald-800 text-[11px] font-bold hover:bg-emerald-50 transition">KOSHA 공식 기준으로 초기화</button>';
     el.classList.remove('hidden');
-    el.innerHTML = '<div class="flex flex-wrap items-center gap-1.5">' + bits.join('') + '</div>' +
+    el.innerHTML = '<div class="flex flex-wrap items-center gap-1.5">' + bits.join('') + reset + '</div>' +
       (r.source ? '<p class="mt-1 text-[10.5px] text-slate-500">근거: ' + esc(r.source) + '</p>' : '');
+    var rb = $('evalKoshaReset');
+    if (rb) rb.addEventListener('click', resetToKosha);
   }
 
   /* ----------------------------------------------------- 표준 문서 업로드 */
@@ -463,12 +509,14 @@
       var tech = raw.technique || {};
       var rules = normRules({
         kind: tech.key, name: tech.name, source: tech.source || '표준 문서에서 추출',
-        freq: raw.freq, sev: raw.sev, formula: raw.formula, grades: raw.grades,
+        freq: raw.freq, sev: raw.sev, check: raw.check, formula: raw.formula, grades: raw.grades,
         cutoff: raw.cutoff, residual: raw.residual,
         columns: (Array.isArray(raw.columnKeys) && raw.columnKeys.length) ? raw.columnKeys : raw.columns,
-        example: false
+        example: false,
+        kosha: false
       });
       rules.example = false;
+      rules.kosha = false;
       rules.source = rules.source || '표준 문서에서 추출';
       /* 문서에서 확인하지 못한 항목은 화면에 그대로 알린다(빈칸을 지어내지 않는다) */
       var missing = (data.rules.missing || []).slice(0, 8);
@@ -557,22 +605,30 @@
     var scales = '';
     if (r.freq) scales += '<div class="rounded-lg border border-slate-200 bg-white px-2 py-1.5"><p class="text-[11px] font-bold text-slate-700">' + esc(r.freq.label) + ' — ' + r.freq.items.length + '단계</p><p class="text-[10.5px] text-slate-600 leading-snug">' + esc(r.freq.items.map(function (i) { return i.label + (i.desc ? '(' + i.desc + ')' : ''); }).join(' · ')) + '</p></div>';
     if (r.sev) scales += '<div class="rounded-lg border border-slate-200 bg-white px-2 py-1.5"><p class="text-[11px] font-bold text-slate-700">' + esc(r.sev.label) + ' — ' + r.sev.items.length + '단계</p><p class="text-[10.5px] text-slate-600 leading-snug">' + esc(r.sev.items.map(function (i) { return i.label + (i.desc ? '(' + i.desc + ')' : ''); }).join(' · ')) + '</p></div>';
+    if (r.check && r.check.items && r.check.items.length) scales += '<div class="rounded-lg border border-slate-200 bg-white px-2 py-1.5"><p class="text-[11px] font-bold text-slate-700">' + esc(r.check.label || '판정') + ' — ' + r.check.items.length + '단계</p><p class="text-[10.5px] text-slate-600 leading-snug">' + esc(r.check.items.map(function (i) { return i.label + (i.desc ? '(' + i.desc + ')' : ''); }).join(' · ')) + '</p></div>';
     var grades = r.grades.length
       ? '<div class="rounded-lg border border-slate-200 bg-white px-2 py-1.5"><p class="text-[11px] font-bold text-slate-700">등급 기준 ' + r.grades.length + '단계</p><p class="text-[10.5px] text-slate-600 leading-snug">' + esc(r.grades.map(function (g) {
         var range = (g.min || g.max) ? ('[' + (g.min || '') + (g.max ? '~' + g.max : '↑') + '] ') : '';
         return range + g.label + (g.action ? ' → ' + g.action : '');
       }).join(' · ')) + '</p></div>'
-      : '<div class="rounded-lg border border-amber-200 bg-amber-50 px-2 py-1.5 text-[10.5px] text-amber-900">등급 기준이 없습니다 — 등급 칸은 비워 두고 「규칙 직접 입력」에서 채울 수 있습니다.</div>';
+      : (r.check && r.check.items && r.check.items.length ? '' : '<div class="rounded-lg border border-amber-200 bg-amber-50 px-2 py-1.5 text-[10.5px] text-amber-900">등급 기준이 없습니다 — 등급 칸은 비워 두고 「규칙 직접 입력」에서 채울 수 있습니다.</div>');
     var meta = [];
     if (r.formula) meta.push('계산식 <b>' + esc(r.formula) + '</b>');
     if (r.residual === true) meta.push('감소대책 후 <b>잔여위험 재평가</b>');
     else if (r.residual === false) meta.push('잔여위험 재평가 <b>없음</b>(문서 기준)');
-    if (r.cutoff) meta.push('허용 기준 <b>' + esc(r.cutoff) + '</b>');
+    if (r.cutoff) meta.push((r.kind === 'checklist' ? '조치 기준' : '허용 기준') + ' <b>' + esc(r.cutoff) + '</b>');
+    var badge = r.kosha
+      ? '<span class="chip bg-emerald-50 text-emerald-800 border border-emerald-300">KOSHA 공식 기준 (안내서)</span>'
+      : r.example
+        ? '<span class="chip bg-amber-50 text-amber-800 border border-amber-300">예시 기준 — 문서에서 확인 안 됨</span>'
+        : r.source === '직접 입력'
+          ? '<span class="chip bg-slate-100 text-slate-700 border border-slate-300">직접 입력</span>'
+          : '<span class="chip bg-emerald-50 text-emerald-800 border border-emerald-300">문서에서 추출</span>';
     box.innerHTML =
       '<div class="flex flex-wrap items-center gap-1.5 mb-1.5">' +
-        '<span class="chip bg-slate-100 text-slate-700 border border-slate-300">' + esc(r.name) + '</span>' +
-        (r.example ? '<span class="chip bg-amber-50 text-amber-800 border border-amber-300">예시 기준 — 문서에서 확인 안 됨</span>' : '<span class="chip bg-emerald-50 text-emerald-800 border border-emerald-300">문서에서 추출</span>') +
+        '<span class="chip bg-slate-100 text-slate-700 border border-slate-300">' + esc(r.name) + '</span>' + badge +
       '</div>' +
+      (r.source ? '<p class="text-[10.5px] text-slate-500 mb-1">출처: ' + esc(r.source) + '</p>' : '') +
       (meta.length ? '<p class="text-[11px] text-slate-600 mb-1.5">' + meta.join(' · ') + '</p>' : '') +
       '<div class="grid grid-cols-1 sm:grid-cols-3 gap-1.5">' + scales + grades + '</div>' +
       '<div class="mt-2 flex flex-wrap items-center gap-1.5">' +
@@ -594,24 +650,35 @@
       box.open = true;
     }
     if (!box.open && !force) return;
-    var r = st.rules || normRules(EXAMPLES.freq_sev);
+    var r = st.rules || normRules(KOSHA.freq_sev);
+    var showFS = r.kind === 'freq_sev' || r.kind === 'fourm' || r.kind === 'custom';
+    var showCheck = r.kind === 'checklist' || r.kind === 'custom' || !!(r.check && r.check.items);
+    var scaleFields = '';
+    if (showFS) {
+      scaleFields += '<div><label class="lbl" for="evFreq">빈도(가능성) 단계</label><textarea id="evFreq" rows="4" class="fld mono text-[11px]" placeholder="1=거의 없음&#10;2=가끔&#10;3=빈번">' + esc(scaleText(r.freq)) + '</textarea></div>';
+      scaleFields += '<div><label class="lbl" for="evSev">강도(중대성) 단계</label><textarea id="evSev" rows="4" class="fld mono text-[11px]" placeholder="1=소&#10;2=중&#10;3=대">' + esc(scaleText(r.sev)) + '</textarea></div>';
+    }
+    if (showCheck) {
+      scaleFields += '<div><label class="lbl" for="evCheck">판정(체크) 단계</label><textarea id="evCheck" rows="4" class="fld mono text-[11px]" placeholder="적정=○&#10;보완=×">' + esc(scaleText(r.check)) + '</textarea></div>';
+    }
+    var formulaFields = showFS
+      ? '<div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">' +
+          '<div><label class="lbl" for="evFormula">위험도 계산식</label><input id="evFormula" class="fld" type="text" value="' + esc(r.formula) + '" placeholder="예: 빈도 × 강도"></div>' +
+          '<div><label class="lbl" for="evCutoff">허용 기준(컷오프)</label><input id="evCutoff" class="fld" type="text" value="' + esc(r.cutoff) + '" placeholder="예: 3 이하 허용 / 4~9 감소대책 수립"></div>' +
+        '</div>'
+      : '<div><label class="lbl" for="evCutoff">조치 기준(컷오프)</label><input id="evCutoff" class="fld" type="text" value="' + esc(r.cutoff) + '" placeholder="예: 보완(×) 시 개선대책 수립"></div>';
+    var gradesLabel = r.kind === 'level3' ? '등급(위험성 수준) 기준 <span class="text-slate-400 font-medium">(이름|하한|상한|조치)</span>' : '등급 기준 <span class="text-slate-400 font-medium">(이름|하한|상한|조치)</span>';
     box.innerHTML =
       '<summary class="flex cursor-pointer items-center justify-between gap-2 px-2.5 py-2">' +
         '<span class="text-[12px] font-bold text-slate-700">규칙 직접 입력·수정</span>' +
         '<span class="text-[10.5px] text-slate-400">척도는 한 줄에 하나 · 등급은 이름|하한|상한|조치</span>' +
       '</summary>' +
       '<div class="px-2.5 pb-2.5 space-y-1.5">' +
-        '<div><label class="lbl" for="evName">기법 이름</label><input id="evName" class="fld" type="text" value="' + esc(r.name) + '" placeholder="예: 빈도×강도"></div>' +
-        '<div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">' +
-          '<div><label class="lbl" for="evFreq">빈도(가능성) 단계</label><textarea id="evFreq" rows="4" class="fld mono text-[11px]" placeholder="1=거의 없음&#10;2=가끔&#10;3=자주">' + esc(scaleText(r.freq)) + '</textarea></div>' +
-          '<div><label class="lbl" for="evSev">강도(중대성) 단계</label><textarea id="evSev" rows="4" class="fld mono text-[11px]" placeholder="1=경미&#10;3=중상&#10;5=사망">' + esc(scaleText(r.sev)) + '</textarea></div>' +
-        '</div>' +
-        '<div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">' +
-          '<div><label class="lbl" for="evFormula">위험도 계산식</label><input id="evFormula" class="fld" type="text" value="' + esc(r.formula) + '" placeholder="예: 빈도×강도"></div>' +
-          '<div><label class="lbl" for="evCutoff">허용 기준(컷오프)</label><input id="evCutoff" class="fld" type="text" value="' + esc(r.cutoff) + '" placeholder="예: 9점 이상은 개선 필요"></div>' +
-        '</div>' +
-        '<div><label class="lbl" for="evGrades">등급 기준 <span class="text-slate-400 font-medium">(이름|하한|상한|조치)</span></label><textarea id="evGrades" rows="4" class="fld mono text-[11px]" placeholder="허용|1|4|현 상태 유지&#10;주의|5|8|추가 대책&#10;개선 필요|9|12|대책 수립 후 재평가">' + esc(gradesText(r.grades)) + '</textarea></div>' +
-        '<label class="inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-slate-600 cursor-pointer"><input id="evResidual" type="checkbox" class="w-3.5 h-3.5 accent-emerald-600"' + (r.residual === true ? ' checked' : '') + '> 감소대책 후 잔여위험을 다시 평가한다</label>' +
+        '<div><label class="lbl" for="evName">기법 이름</label><input id="evName" class="fld" type="text" value="' + esc(r.name) + '" placeholder="예: KOSHA 빈도×강도법 (3×3)"></div>' +
+        (scaleFields ? '<div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">' + scaleFields + '</div>' : '') +
+        formulaFields +
+        '<div><label class="lbl" for="evGrades">' + gradesLabel + '</label><textarea id="evGrades" rows="4" class="fld mono text-[11px]" placeholder="낮음|1|3|허용 가능 · 현재 조치 유지&#10;보통|4|6|감소대책 수립·개선&#10;높음|7|9|즉시 감소대책 수립·실행">' + esc(gradesText(r.grades)) + '</textarea></div>' +
+        (showFS ? '<label class="inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-slate-600 cursor-pointer"><input id="evResidual" type="checkbox" class="w-3.5 h-3.5 accent-emerald-600"' + (r.residual === true ? ' checked' : '') + '> 감소대책 후 잔여위험을 다시 평가한다</label>' : '') +
         '<div class="flex flex-wrap items-center gap-1.5 pt-0.5">' +
           '<button id="evalEditorSave" type="button" class="px-3 py-2 rounded-xl bg-navy-900 hover:bg-navy-800 text-white font-bold text-[12px] transition active:scale-95">규칙 저장하고 적용</button>' +
           '<span id="evalEditorHint" class="text-[10.5px] text-slate-500"></span>' +
@@ -622,14 +689,16 @@
       var rules = normRules({
         kind: st.kind === 'jsa' ? 'custom' : st.kind,
         name: $('evName') ? $('evName').value : '',
-        freq: parseScale($('evFreq') ? $('evFreq').value : '', '빈도'),
-        sev: parseScale($('evSev') ? $('evSev').value : '', '강도'),
+        freq: $('evFreq') ? parseScale($('evFreq').value, (r.freq && r.freq.label) || '빈도') : null,
+        sev: $('evSev') ? parseScale($('evSev').value, (r.sev && r.sev.label) || '강도') : null,
+        check: $('evCheck') ? parseScale($('evCheck').value, (r.check && r.check.label) || '판정') : null,
         formula: $('evFormula') ? $('evFormula').value : '',
         grades: parseGrades($('evGrades') ? $('evGrades').value : ''),
         cutoff: $('evCutoff') ? $('evCutoff').value : '',
-        residual: $('evResidual') && $('evResidual').checked ? true : false,
+        residual: showFS ? ($('evResidual') && $('evResidual').checked ? true : false) : null,
         columns: (st.rules && st.rules.columns) || [],
         example: false,
+        kosha: false,
         source: '직접 입력'
       });
       applyRules(rules);
@@ -641,7 +710,7 @@
     if (!rules) { toast('적용할 기준이 없습니다.', 'err'); return; }
     st.rules = normRules(rules);
     st.kind = st.rules.kind === 'jsa' ? 'custom' : st.rules.kind;
-    st.rules.example = false;
+    if (forced) { st.rules.example = false; st.rules.kosha = false; }
     writeActive(st.rules.kind, st.rules);
     lsSet(LS_METHOD, st.kind);
     paintMethods();
@@ -672,6 +741,7 @@
       return '<div class="flex flex-wrap items-center gap-1.5 rounded-lg border ' + (isOn ? 'border-emerald-300 bg-emerald-50' : 'border-slate-200 bg-white') + ' px-2 py-1.5">' +
         '<span class="text-[11.5px] font-bold text-slate-700">' + esc(p.name) + '</span>' +
         '<span class="chip bg-slate-100 text-slate-600 border border-slate-200">' + esc((KINDS[p.kind] || KINDS.custom).short) + '</span>' +
+        (p.kosha ? '<span class="chip bg-emerald-50 text-emerald-800 border border-emerald-300">KOSHA 공식 기준</span>' : '') +
         (p.example ? '<span class="chip bg-amber-50 text-amber-800 border border-amber-300">예시</span>' : '') +
         (p.origin === 'remote' ? '<span class="chip bg-sky-50 text-sky-700 border border-sky-200">계정</span>' : '') +
         '<button type="button" data-ev-load="' + i + '" class="ml-auto px-2 py-1 rounded-lg border border-slate-300 text-slate-700 text-[11px] font-bold hover:bg-slate-50">불러오기</button>' +
@@ -805,8 +875,13 @@
     var list = null;
     if (col === 'freq') list = rules && rules.freq && rules.freq.items;
     else if (col === 'sev') list = rules && rules.sev && rules.sev.items;
-    else if (col === 'check') list = [{ label: '상' }, { label: '중' }, { label: '하' }];
-    else if (col === 'm4') list = [{ label: '인적' }, { label: '기계적' }, { label: '작업환경' }, { label: '관리적' }];
+    else if (col === 'check') {
+      list = (rules && rules.check && rules.check.items && rules.check.items.length)
+        ? rules.check.items
+        : [{ label: '상' }, { label: '중' }, { label: '하' }];
+    } else if (col === 'grade' && rules && rules.grades && rules.grades.length) {
+      list = rules.grades;
+    } else if (col === 'm4') list = [{ label: '인적' }, { label: '기계적' }, { label: '작업환경' }, { label: '관리적' }];
     if (!list || !list.length) return null;
     var cur = trim(ln[col]);
     var known = list.some(function (it) { return it.label === cur; });
@@ -868,19 +943,27 @@
     var kindEl = $('evalResultKind');
     if (kindEl) {
       kindEl.classList.remove('hidden');
-      kindEl.innerHTML = esc(KINDS[st.kind].icon) + ' ' + esc(st.rules.name) + (st.rules.example ? ' <span class="text-amber-700">(예시)</span>' : '');
+      kindEl.innerHTML = esc(KINDS[st.kind].icon) + ' ' + esc(st.rules.name) +
+        (st.rules.kosha ? ' <span class="text-emerald-700">(KOSHA 공식 기준)</span>' : st.rules.example ? ' <span class="text-amber-700">(예시)</span>' : '');
     }
     var ruleEl = $('evalResultRule');
     if (ruleEl) {
       var bits = [];
+      if (st.rules.kosha) bits.push('<span class="text-emerald-800 font-bold">KOSHA 공식 기준 (안내서)</span>');
       if (st.rules.formula) bits.push('계산식 <b>' + esc(st.rules.formula) + '</b>');
       if (st.rules.freq && st.rules.sev) bits.push(esc(st.rules.freq.label) + ' ' + st.rules.freq.items.length + '단계 × ' + esc(st.rules.sev.label) + ' ' + st.rules.sev.items.length + '단계');
-      if (st.rules.cutoff) bits.push('허용 기준 <b>' + esc(st.rules.cutoff) + '</b>');
+      if (st.rules.check && st.rules.check.items && st.rules.check.items.length) bits.push(esc(st.rules.check.label) + ' ' + st.rules.check.items.map(function (i) { return esc(i.label + (i.desc ? '(' + i.desc + ')' : '')); }).join(' · '));
+      if (st.rules.cutoff) bits.push((st.rules.kind === 'checklist' ? '조치 기준' : '허용 기준') + ' <b>' + esc(st.rules.cutoff) + '</b>');
       if (st.rules.residual === true) bits.push('잔여위험 재평가');
       if (st.rules.example) bits.push('<span class="text-amber-800 font-bold">예시 기준 — 회사 문서에서 확인한 값이 아닙니다</span>');
       if (st.rules.source) bits.push('근거 ' + esc(st.rules.source));
+      var checkLbls = (st.rules.check && st.rules.check.items && st.rules.check.items.length) ? st.rules.check.items.map(function (it) { return it.label; }).join('·') : '판정';
+      var gradeLbls = (st.rules.grades && st.rules.grades.length) ? st.rules.grades.map(function (g) { return g.label; }).join('·') : '등급';
+      var editHint = st.rules.kind === 'freq_sev' || st.rules.kind === 'custom' || st.rules.kind === 'fourm'
+        ? '칸을 눌러 고칠 수 있습니다 — 빈도·강도를 바꾸면 위험도·등급을 규칙대로 다시 계산합니다.'
+        : (st.rules.kind === 'checklist' ? '판정 칸을 눌러 고칠 수 있습니다 — ' + esc(checkLbls) + ' 중에서 고릅니다.' : '등급(위험성 수준) 칸을 눌러 고칠 수 있습니다 — ' + esc(gradeLbls) + ' 중에서 고릅니다.');
       ruleEl.innerHTML = '<p class="text-[11px] leading-relaxed text-slate-600">' + bits.join(' · ') + '</p>' +
-        '<p class="mt-0.5 text-[10.5px] text-slate-400">칸을 눌러 고칠 수 있습니다 — 빈도·강도를 바꾸면 위험도·등급을 규칙대로 다시 계산합니다. 이 표는 「내 양식으로 출력」에도 그대로 채워집니다.</p>';
+        '<p class="mt-0.5 text-[10.5px] text-slate-400">' + editHint + ' 이 표는 「내 양식으로 출력」에도 그대로 채워집니다.</p>';
     }
     var wrap = $('evalResultWrap');
     if (wrap) wrap.innerHTML = '<div class="ev-desk">' + tableHtml(rows, st.rules) + '</div><div class="ev-mob">' + cardsHtml(rows, st.rules) + '</div>';
@@ -979,10 +1062,11 @@
       if (m.docNo) info.push(['문서번호', m.docNo + ' (Rev ' + (m.rev || 0) + ')']);
       if (st.rules.formula) info.push(['계산식', st.rules.formula]);
       if (st.rules.freq && st.rules.sev) info.push(['척도', st.rules.freq.label + ' ' + st.rules.freq.items.length + '단계 × ' + st.rules.sev.label + ' ' + st.rules.sev.items.length + '단계']);
-      if (st.rules.cutoff) info.push(['허용 기준', st.rules.cutoff]);
+      if (st.rules.check && st.rules.check.items && st.rules.check.items.length) info.push([st.rules.check.label || '판정', st.rules.check.items.map(function (i) { return i.label + (i.desc ? '(' + i.desc + ')' : ''); }).join(' / ')]);
+      if (st.rules.cutoff) info.push([st.rules.kind === 'checklist' ? '조치 기준' : '허용 기준', st.rules.cutoff]);
       if (st.rules.grades.length) info.push(['등급 기준', st.rules.grades.map(function (g) { return ((g.min || g.max) ? '[' + (g.min || '') + (g.max ? '~' + g.max : '↑') + '] ' : '') + g.label + (g.action ? '→' + g.action : ''); }).join(' / ')]);
       if (st.rules.residual === true) info.push(['잔여위험', '감소대책 후 재평가']);
-      info.push(['기준 출처', st.rules.example ? '예시 기준(회사 문서에서 확인 안 됨)' : (st.rules.source || '직접 입력')]);
+      info.push(['기준 출처', st.rules.kosha ? 'KOSHA 공식 기준 (안내서) — ' + (st.rules.source || KOSHA_SRC) : st.rules.example ? '예시 기준(회사 문서에서 확인 안 됨)' : (st.rules.source || '직접 입력')]);
       info.forEach(function (kv) {
         ws.getCell(r, 1).value = kv[0];
         ws.getCell(r, 1).font = { name: '맑은 고딕', size: 10, bold: true };
@@ -1056,13 +1140,14 @@
     var m = doc.meta || {};
     var head = '<div class="ev-print-head">' +
       '<h1>위험성평가표</h1>' +
-      '<p>' + esc(st.rules.name) + (st.rules.example ? ' (예시 기준)' : '') + '</p>' +
+      '<p>' + esc(st.rules.name) + (st.rules.kosha ? ' (KOSHA 공식 기준 · 안내서)' : st.rules.example ? ' (예시 기준)' : '') + '</p>' +
       '</div>' +
       '<table class="ev-meta"><tbody>' +
       '<tr><th>작업명</th><td>' + esc(m.taskName || '') + '</td><th>공정</th><td>' + esc(m.process || '') + '</td></tr>' +
       '<tr><th>사업장</th><td>' + esc(m.site || '') + '</td><th>작성일</th><td>' + esc(m.date || '') + '</td></tr>' +
       '<tr><th>문서번호</th><td>' + esc((m.docNo || '') + ' (Rev ' + (m.rev || 0) + ')') + '</td><th>계산식</th><td>' + esc(st.rules.formula || '—') + '</td></tr>' +
-      (st.rules.cutoff ? '<tr><th>허용 기준</th><td colspan="3">' + esc(st.rules.cutoff) + '</td></tr>' : '') +
+      (st.rules.source ? '<tr><th>기준 출처</th><td colspan="3">' + esc(st.rules.kosha ? 'KOSHA 공식 기준 (안내서) — ' + st.rules.source : st.rules.source) + '</td></tr>' : '') +
+      (st.rules.cutoff ? '<tr><th>' + (st.rules.kind === 'checklist' ? '조치 기준' : '허용 기준') + '</th><td colspan="3">' + esc(st.rules.cutoff) + '</td></tr>' : '') +
       '</tbody></table>';
     root.innerHTML = '<div class="jsa-doc ev-doc">' + head + tableHtml(rows, st.rules) + '</div>';
     document.body.classList.add('print-jsa');
@@ -1082,7 +1167,8 @@
     var kind = '';
     if (has(/4M|인적|기계적|작업\s*환경|관리적/)) kind = 'fourm';
     else if (has(/빈\s*도|가\s*능\s*성/) && has(/강\s*도|중\s*대\s*성/)) kind = 'freq_sev';
-    else if (has(/체크|판정|적합|상\s*[·\/]?\s*중\s*[·\/]?\s*하/)) kind = 'checklist';
+    else if (has(/적\s*정|보\s*완|체크|판정|적합/)) kind = 'checklist';
+    else if (has(/상\s*[·\/]?\s*중\s*[·\/]?\s*하|위험성\s*수준|수준\s*3/)) kind = 'level3';
     if (!kind) return null;
     return { kind: kind, headers: list };
   }
@@ -1182,14 +1268,16 @@
     if (st.kind === 'jsa' || !st.rules) return null;
     var r = st.rules;
     return {
-      kind: r.kind, name: r.name, example: r.example, formula: r.formula,
-      freq: r.freq, sev: r.sev, grades: r.grades, cutoff: r.cutoff,
+      kind: r.kind, name: r.name, example: r.example, kosha: !!r.kosha, formula: r.formula,
+      freq: r.freq, sev: r.sev, check: r.check, grades: r.grades, cutoff: r.cutoff,
       residual: r.residual, columns: (r.columns || []).map(function (c) { return c.header; })
     };
   };
   EV.kind = function () { return st.kind; };
   EV.rules = function () { return st.rules ? JSON.parse(JSON.stringify(st.rules)) : null; };
   EV.setKind = setKind;
+  EV.resetKosha = resetToKosha;
+  EV.koshaSource = KOSHA_SRC;
   EV.render = render;
   EV.recommendFromHeaders = recommendFromHeaders;
   EV.onFormfit = onFormfit;
