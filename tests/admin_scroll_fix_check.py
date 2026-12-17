@@ -84,7 +84,7 @@ def route_live(route):
 
 STUB_JS = r"""
 () => {
-  window.HS.checkAdmin = async () => true;
+  if (window.HSEAuth && HSEAuth.testSession) HSEAuth.testSession({ user: { id: 'u-1', email: 'owner@example.test' }, access_token: 'fake-jwt' }, 'super_admin');
   window.HB.rpc = async (fn) => {
     if (fn === 'hse_admin_access') return { data: { level: 'super', role: 'super_admin', approval_mode: 'auto' } };
     if (fn === 'hse_list_members') return { data: window.__MOCK_MEMBERS || [] };
@@ -186,7 +186,7 @@ with sync_playwright() as p:
     pre_scroll = page.evaluate("() => Math.round(window.scrollY)")
     page.evaluate("() => HA.open()")
     page.wait_for_timeout(300)
-    page.evaluate("() => { document.getElementById('adminCode').value = 'test-code-not-real'; return HA.tryUnlock(); }")
+    page.evaluate("() => { document.getElementById('adminCode').value = 'test-code-not-real'; return HA.checkSession(); }")
     page.wait_for_timeout(800)
     page.evaluate("() => HA.setTab('layout')")
     page.wait_for_timeout(400)
@@ -299,7 +299,7 @@ with sync_playwright() as p:
     pre_d = pg.evaluate("() => Math.round(window.scrollY)")
     pg.evaluate("() => HA.open()")
     pg.wait_for_timeout(250)
-    pg.evaluate("() => { document.getElementById('adminCode').value = 'test-code-not-real'; return HA.tryUnlock(); }")
+    pg.evaluate("() => { document.getElementById('adminCode').value = 'test-code-not-real'; return HA.checkSession(); }")
     pg.wait_for_timeout(750)
     pg.evaluate("() => HA.setTab('layout')")
     pg.wait_for_timeout(350)

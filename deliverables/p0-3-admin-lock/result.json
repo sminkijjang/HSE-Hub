@@ -1,0 +1,194 @@
+{
+  "checks": {
+    "anon: 코드 입력 잠김": true,
+    "anon: 로그인 버튼이 최고 관리자 로그인이다": true,
+    "anon: 안내 문구에 최고 관리자 로그인": true,
+    "anon: tryUnlock 이 RPC 를 부르지 않는다": true,
+    "anon: 안내 문구가 오류로 표시된다": true,
+    "member: 편집기 안 열림": true,
+    "member: 권한 없음 안내": true,
+    "admin: 제한 화면": true,
+    "super: 편집기 열림": true,
+    "super: 회원 목록 3명": true,
+    "super: 등급 변경 RPC 호출": true,
+    "denied: 편집기 안 열림(폴백 제거)": true,
+    "denied: 로그인 안내": true,
+    "429: 제한 문구 전달": true,
+    "콘솔/페이지 오류 0건": true,
+    "로그인 창이 관리자 모달을 닫고 열린다": true,
+    "로그인 후 관리자 모드가 다시 열려 편집기": true
+  },
+  "detail": {
+    "anon_open": {
+      "view": "locked",
+      "lockedShown": true,
+      "editorShown": false,
+      "restrictedShown": false,
+      "msg": "최고 관리자 계정으로 로그인한 뒤 「로그인했으면 확인」을 눌러 주세요. 관리자 코드만으로는 열리지 않습니다.",
+      "msgError": false,
+      "codeDisabled": true,
+      "loginBtn": "최고 관리자 계정으로 로그인",
+      "level": "super",
+      "calls": []
+    },
+    "anon_try_unlock": {
+      "view": "locked",
+      "lockedShown": true,
+      "editorShown": false,
+      "restrictedShown": false,
+      "msg": "먼저 최고 관리자(👑) 계정으로 로그인해 주세요. 로그인 없이는 관리자 코드만으로 열 수 없습니다.",
+      "msgError": true,
+      "codeDisabled": true,
+      "loginBtn": "최고 관리자 계정으로 로그인",
+      "level": "super",
+      "calls": []
+    },
+    "anon_no_rpc": true,
+    "member_open": {
+      "view": "locked",
+      "lockedShown": true,
+      "editorShown": false,
+      "restrictedShown": false,
+      "msg": "이 계정에는 관리자 권한이 없습니다. 최고 관리자(👑) 계정으로 로그인해 주세요.",
+      "msgError": true,
+      "codeDisabled": false,
+      "loginBtn": "최고 관리자 계정으로 로그인",
+      "level": "none",
+      "calls": [
+        {
+          "fn": "hse_admin_access",
+          "args": {
+            "p_code": null
+          }
+        }
+      ]
+    },
+    "admin_open": {
+      "view": "restricted",
+      "lockedShown": false,
+      "editorShown": false,
+      "restrictedShown": true,
+      "msg": "운영 관리자 계정으로 확인되었습니다.",
+      "msgError": false,
+      "codeDisabled": false,
+      "loginBtn": "최고 관리자 계정으로 로그인",
+      "level": "admin",
+      "calls": [
+        {
+          "fn": "hse_admin_access",
+          "args": {
+            "p_code": null
+          }
+        }
+      ]
+    },
+    "super_open": {
+      "view": "editor",
+      "lockedShown": false,
+      "editorShown": true,
+      "restrictedShown": false,
+      "msg": "최고 관리자 계정으로 확인되었습니다.",
+      "msgError": false,
+      "codeDisabled": false,
+      "loginBtn": "최고 관리자 계정으로 로그인",
+      "level": "super",
+      "calls": [
+        {
+          "fn": "hse_admin_access",
+          "args": {
+            "p_code": null
+          }
+        }
+      ]
+    },
+    "super_members": {
+      "rows": 3,
+      "stats": [
+        "3",
+        "1",
+        "0",
+        "1",
+        "1",
+        "0"
+      ],
+      "msg": ""
+    },
+    "super_save_role": {
+      "msg": "테스트회원 하나 님의 등급을 운영관리자로 바꿨습니다.",
+      "calls": [
+        "hse_admin_access",
+        "hse_list_members",
+        "hse_update_member_role"
+      ]
+    },
+    "denied_open": {
+      "view": "locked",
+      "lockedShown": true,
+      "editorShown": false,
+      "restrictedShown": false,
+      "msg": "권한을 확인하지 못했습니다. 최고 관리자(👑) 계정으로 로그인한 뒤 다시 시도해 주세요.",
+      "msgError": true,
+      "codeDisabled": false,
+      "loginBtn": "최고 관리자 계정으로 로그인",
+      "level": "none",
+      "calls": [
+        {
+          "fn": "hse_admin_access",
+          "args": {
+            "p_code": null
+          }
+        }
+      ]
+    },
+    "rate_limited": {
+      "view": "locked",
+      "lockedShown": true,
+      "editorShown": false,
+      "restrictedShown": false,
+      "msg": "관리자 코드를 너무 여러 번 틀렸습니다. 10분 뒤에 다시 시도해 주세요.",
+      "msgError": true,
+      "codeDisabled": false,
+      "loginBtn": "최고 관리자 계정으로 로그인",
+      "level": "none",
+      "calls": [
+        {
+          "fn": "hse_admin_access",
+          "args": {
+            "p_code": null
+          }
+        },
+        {
+          "fn": "hse_admin_access",
+          "args": {
+            "p_code": "wrong-code"
+          }
+        }
+      ]
+    },
+    "pageerrors": [],
+    "console_errors": [],
+    "login_modal": {
+      "adminHidden": true,
+      "authOpen": false
+    },
+    "reopened": {
+      "view": "editor",
+      "lockedShown": false,
+      "editorShown": true,
+      "restrictedShown": false,
+      "msg": "최고 관리자 계정으로 확인되었습니다.",
+      "msgError": false,
+      "codeDisabled": false,
+      "loginBtn": "최고 관리자 계정으로 로그인",
+      "level": "super",
+      "calls": [
+        {
+          "fn": "hse_admin_access",
+          "args": {
+            "p_code": null
+          }
+        }
+      ]
+    }
+  }
+}

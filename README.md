@@ -326,10 +326,11 @@ python3 scripts/validate_briefing_v3.py --mode daily \
 - 필터·검색어를 바꾸면 1페이지로 돌아가고, 페이지를 넘기면 해당 섹션 상단으로 부드럽게 스크롤됩니다.
 
 ### 2) ⚙️ 관리자 모드 (`admin.js`)
-- 헤더의 **관리자 모드** 버튼 → 관리자 코드(게시판 공지 작성에 쓰는 코드와 동일) 또는 관리자 이메일 로그인(`hse_is_admin()`)으로 잠금 해제.
-- 설정은 Supabase **`public.site_settings`** 1행에 저장됩니다(모든 방문자 SELECT 허용 / 쓰기는 `hse_save_site_settings` RPC로 관리자만). localStorage 캐시를 병행해 새로고침·다른 기기에서도 동일하게 적용됩니다.
+- 헤더의 **관리자 모드** 버튼 → **최고 관리자(`super_admin`) 계정으로 로그인**한 뒤 열립니다(2026-12-17 P0-3). 로그인 세션이 없으면 코드 입력칸이 잠기고 로그인 안내만 보입니다.
+- 관리자 코드(게시판 공지 작성에 쓰는 코드와 동일)는 **로그인 후 두 번째 확인 수단**입니다. 코드만으로는 회원 목록·등급 변경이 되지 않습니다(DB 함수가 `auth.uid()` 기준으로 판정).
+- 설정은 Supabase **`public.site_settings`** 1행에 저장됩니다(모든 방문자 SELECT 허용 / 쓰기는 `hse_save_site_settings` RPC로 로그인한 최고 관리자만). localStorage 캐시를 병행해 새로고침·다른 기기에서도 동일하게 적용됩니다.
 - 관리 항목: 사이트 제목·부제목, KPI 카드·사이드바 표시, 기본 페이지당 개수, 강조 컬러 테마, 탭 노출/이름/순서, 「오늘의 핵심」 티커 문구, 브리핑·사고사례 숨김/상단 고정, AI 에이전트 이름·인사말.
-- DB 설정 SQL: `supabase/site_settings.sql` (테이블·RLS·RPC 2종), `supabase/member_roles.sql` (회원·등급).
+- DB 설정 SQL: `supabase/site_settings.sql` (테이블·RLS·RPC 2종), `supabase/member_roles.sql` (회원·등급), `supabase/p0-3-admin-rpc-lock.sql` (관리자 RPC 권한 잠금, 2026-12-17).
 
 ### 3) 👥 회원제 · 관리자 등급 (`supabase/member_roles.sql`)
 - 등급: **👑 최고관리자(super_admin)** · **🛡️ 운영관리자(admin)** · **⭐ 정회원(member)** · **⏳ 승인대기(pending)** · **🚫 이용정지(suspended)**. 비로그인 방문자는 기존처럼 공개 탭과 자유게시판(게스트 닉네임+비번)을 씁니다.
