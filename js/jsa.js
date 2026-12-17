@@ -2504,6 +2504,10 @@
       var row = {
         task: it.task || '', hazard: it.hazard || '', measure: it.measure || '', evidence: it.evidence || ''
       };
+      /* 저장된 평가 칸을 되살린다(다시 열어도 위험도·등급이 그대로) —
+         한 쌍이면 쌍에도 넣어 둔다(평가표·양식 채우기는 쌍에서 읽는다) */
+      keepEval(row, it);
+      if (!Array.isArray(row.hazards)) row.hazards = [keepEval({ hazard: row.hazard, measure: row.measure }, it)];
       if (Array.isArray(it.hazards) && it.hazards.length) row.hazards = it.hazards.map(function (h) {
         return keepEval({ hazard: (h && h.hazard) || '', measure: (h && h.measure) || '' }, h);
       });
@@ -2650,13 +2654,16 @@
           EVAL_KEYS.forEach(function (k) { if (trim(hz[k])) pair[k] = trim(hz[k]); });
           return pair;
         });
-        items.push({
+        var item = {
           phase: ph.phase,
           task: trim(r.task), hazard: hs[0].hazard, measure: hs[0].measure,
           /* 한 작업 내용의 여러 위험요소·대책 쌍(상세 버전) — 예전 문서에는 없다 */
           hazards: hs.length > 1 ? hs : undefined,
           evidence: trim(r.evidence)
-        });
+        };
+        /* 평가 기법 칸(빈도·강도·위험도·등급·잔여위험·판정·4M) — 한 쌍이어도 저장한다 */
+        EVAL_KEYS.forEach(function (k) { if (trim(hs[0][k])) item[k] = trim(hs[0][k]); });
+        items.push(item);
       });
     });
     return {
