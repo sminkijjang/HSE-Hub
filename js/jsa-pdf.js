@@ -228,7 +228,7 @@
       phases: Array.isArray(m.phases) ? m.phases : [],
       stamp: m.stamp || null,
       note: trim(m.note),
-      basis: m.basis === 'text' ? 'text' : ''
+      basis: (m.basis === 'text' || m.basis === 'photo') ? m.basis : ''
     };
   }
 

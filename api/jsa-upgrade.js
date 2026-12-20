@@ -233,6 +233,9 @@ function buildPrompt(text, docImages, photos, meta, detailLevel) {
   if (docImages.length) {
     lines.push('meta 의 공정·작업명·보호구·공구는 기존 문서 이미지에 실제로 적힌 값만 옮겨 적는다. 현장에 필요해 보충한 보호구·공구는 items 의 control 에만 쓰고 meta 에는 넣지 않는다.');
     lines.push('문서 이미지에서 읽은 행은 evidence 에 그 이미지의 이름(위 목록에 적힌 파일명)을 쓰고, 원문을 재구성한 행은 "기존 문서 + 보완" 으로 쓴다.');
+  } else if (!photos.length) {
+    /* SEC-06 FIX-02 — 무이미지(텍스트만) 진단: 사진·프레임에서 확인했다는 근거를 쓰지 않는다 */
+    lines.push('첨부된 이미지가 없다. 사진·프레임에서 확인했다는 표현이나 이미지 파일명을 evidence 에 쓰지 말고, 모든 행의 evidence 는 "기존 문서" 또는 "기존 문서 + 보완"으로 적는다.');
   }
   return lines.join('\n');
 }
@@ -273,11 +276,15 @@ function phaseIndex(name) {
   return -1;
 }
 
-function normalize(raw, detailLevel) {
+/* SEC-06 FIX-02 — hasImages(실제 전송 이미지 유무)가 정본.
+   이미지가 없으면 사진·프레임 파일명 evidence 를 "기존 문서"로 되돌리고 결과 basis 를 text 로 남긴다. */
+function normalize(raw, detailLevel, hasImages) {
   const detailed = detailLevel === 'detailed';
+  const noImages = hasImages === false;
   const d = (raw && raw.diagnosis) || {};
   const up = (raw && raw.upgraded) || {};
   const out = {
+    basis: hasImages === true ? 'photo' : (noImages ? 'text' : ''),
     diagnosis: {
       summary: cleanText(d.summary, 1600),
       missingSteps: arr(d.missingSteps).map(function (s) { return cleanText(s, 300); }).filter(Boolean).slice(0, detailed ? 10 : 6),
@@ -322,12 +329,14 @@ function normalize(raw, detailLevel) {
       if (hz || ct) pairs.push({ hazard: hz, control: ct });
     }
     if (!work && !pairs.length) return;
+    let ev = cleanText(it.evidence, 200) || '기존 문서';
+    if (noImages && /(?:\.(?:jpe?g|png|webp|heic|heif|bmp|gif)\b|사진|프레임)/i.test(ev)) ev = '기존 문서';
     buckets[pi].push({
       work: work,
       hazard: pairs.length ? pairs[0].hazard : '',
       control: pairs.length ? pairs[0].control : '',
       hazards: pairs.length ? pairs.slice(0, detailed ? 4 : 1) : [{ hazard: '', control: '' }],
-      evidence: cleanText(it.evidence, 200) || '기존 문서',
+      evidence: ev,
       needCheck: !!it.needCheck
     });
   });
@@ -524,7 +533,7 @@ async function hedgedUpgrade(ctx) {
       if (state.settled) return;
       if (r.ok) {
         const parsed = parseJsonLoose(r.text);
-        const result = parsed ? normalize(parsed, ctx.detailLevel) : null;
+        const result = parsed ? normalize(parsed, ctx.detailLevel, allImages.length > 0) : null;
         if (result && isUseful(result)) {
           settle('groq', { provider: 'groq', model: model, result: result, items: countItems(result), truncated: !!r.truncated, hedged: state.hedged });
           return;
@@ -563,7 +572,7 @@ async function hedgedUpgrade(ctx) {
       }
       if (r.ok) {
         const parsed = parseJsonLoose(r.text);
-        const result = parsed ? normalize(parsed, ctx.detailLevel) : null;
+        const result = parsed ? normalize(parsed, ctx.detailLevel, allImages.length > 0) : null;
         if (result && isUseful(result)) {
           settle('gemini', { provider: 'gemini', model: model, result: result, items: countItems(result), truncated: r.finish === 'MAX_TOKENS', hedged: state.hedged });
           return;
@@ -616,7 +625,7 @@ async function backupUpgrade(ctx) {
       if (!r.ok) { tries.push(chain.provider + ' ' + model + ' ' + (r.status || '') + ' ' + (r.reason || '')); continue; }
       const parsed = parseJsonLoose(r.text);
       if (!parsed) { tries.push(chain.provider + ' ' + model + ' unparsable'); continue; }
-      const result = normalize(parsed, ctx.detailLevel);
+      const result = normalize(parsed, ctx.detailLevel, allImages.length > 0);
       if (!isUseful(result)) { tries.push(chain.provider + ' ' + model + ' empty_result'); continue; }
       return { provider: chain.provider, model: model, result: result, items: countItems(result), truncated: !!r.truncated };
     }
@@ -655,7 +664,7 @@ async function upgradeWithUserKey(ctx) {
     }
     const parsed = parseJsonLoose(r.text);
     if (!parsed) { tries.push(model + ' unparsable'); continue; }
-    const result = normalize(parsed, ctx.detailLevel);
+    const result = normalize(parsed, ctx.detailLevel, (ctx.images || []).length > 0);
     if (!isUseful(result)) { tries.push(model + ' empty_result'); continue; }
     return { ok: true, provider: ctx.userKey.provider, model: model, result: result, items: countItems(result), truncated: !!r.truncated };
   }
@@ -806,6 +815,7 @@ module.exports = async function handler(req, res) {
           detailLevel: detailLevel,
           ms: Date.now() - started,
           truncated: !!u.truncated,
+          basis: allImages.length > 0 ? 'photo' : 'text',
           result: u.result,
           usage: Object.assign({}, baseUsage, { items: u.items, flowSteps: u.result.upgraded.flowSteps.length, userKey: true })
         });
@@ -860,6 +870,7 @@ module.exports = async function handler(req, res) {
         ms: Date.now() - started,
         truncated: !!primary.truncated,
         hedged: primary.hedged || undefined,
+        basis: allImages.length > 0 ? 'photo' : 'text',
         result: primary.result,
         userKeyWarning: userKeyWarning || undefined,
         usage: Object.assign({}, baseUsage, {
@@ -890,6 +901,7 @@ module.exports = async function handler(req, res) {
         detailLevel: detailLevel,
         ms: Date.now() - started,
         truncated: !!backup.truncated,
+        basis: allImages.length > 0 ? 'photo' : 'text',
         result: backup.result,
         userKeyWarning: userKeyWarning || undefined,
         usage: Object.assign({}, baseUsage, { items: backup.items, flowSteps: backup.result.upgraded.flowSteps.length, backup: true })

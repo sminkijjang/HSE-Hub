@@ -371,7 +371,9 @@ section('8) 이미지 없는 정상 JSA(텍스트) 보존 · 가림 표식 정�
   el('fDocNo').value = 'HSE-JSA-2026-001';
   await JSA.analyze();
   check('이미지 없는 정상 요청 → 200 · 요청 1건 · photos: []', calls.length === 1 && calls[0].body.photos.length === 0 && T.state.doc !== null);
-  check('텍스트 전용 정상 요청에는 텍스트 제외 안내(basis)가 붙지 않는다', T.state.doc.basis === '' && T.state.ai.textOnly === false);
+  /* SEC-06 FIX-02 — 사진이 0장인 일반 텍스트 분석도 실제 전송 이미지 0장을 정본으로 doc.basis='text' 를
+     일관되게 기록한다(명시적 textOnly 선택 여부는 state.ai.textOnly 로 계속 구분). */
+  check('무이미지 정상 요청은 doc.basis="text" · 명시적 textOnly=false 로 구분된다', T.state.doc.basis === 'text' && T.state.ai.textOnly === false && T.state.ai.basis === 'text' && T.state.ai.photosSent === 0, 'basis=' + T.state.doc.basis + ' ai.basis=' + T.state.ai.basis + ' textOnly=' + T.state.ai.textOnly);
   check('결과 상태에 완료 표시', String(el('analyzeStatus').innerHTML).indexOf('분석 완료') >= 0);
 }
 

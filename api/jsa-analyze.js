@@ -183,7 +183,7 @@ const SCHEMA = {
                 /* 예전 모양(단일 쌍)만 내는 모델도 받는다 — normalize 가 첫 쌍으로 읽는다 */
                 hazard: { type: 'string', description: '위험 요소(단일 쌍일 때만)' },
                 measure: { type: 'string', description: '안전 대책(단일 쌍일 때만)' },
-                evidence: { type: 'string', description: '사진 파일명 또는 "입력정보 기반"' }
+                evidence: { type: 'string', description: '사진 파일명(사진이 전송된 경우) 또는 "입력정보 기반"' }
               },
               required: ['task', 'hazards', 'evidence']
             }
@@ -192,7 +192,7 @@ const SCHEMA = {
         required: ['phase', 'rows']
       }
     },
-    observed: { type: 'array', items: { type: 'string' }, description: '사진에서 확인된 사실' },
+    observed: { type: 'array', items: { type: 'string' }, description: '사진이 전송된 경우 사진에서 확인된 사실, 사진이 없으면 입력정보에서 확인·추론한 항목' },
     needCheck: { type: 'array', items: { type: 'string' }, description: '현장에서 추가 확인이 필요한 사항' },
     ppe: { type: 'array', items: { type: 'string' } },
     tools: { type: 'array', items: { type: 'string' } }
@@ -232,6 +232,7 @@ function buildPrompt(meta, photoNames, video) {
     lines.push('사진은 위 순서대로 첨부했다. 각 사진 바로 앞의 "[사진 파일명: …]" 표시가 그 사진의 이름이다.');
   } else {
     lines.push('첨부된 사진이 없다. 이 경우 모든 행의 evidence 는 "입력정보 기반"으로 하고, 사진으로 확인했다고 쓰지 않는다.');
+    lines.push('observed 에는 "사진에서 확인" 같은 표현을 쓰지 말고 입력정보에서 확인·추론한 항목만 적으며, 추론으로 보는 것은 needCheck 에 현장 확인이 필요하다고 적는다.');
   }
   lines.push('');
   lines.push('위 작업정보' + (photoNames.length ? (video ? '와 작업영상 프레임' : '와 사진') : '') + '을 근거로 JSA 초안을 JSON 으로 만들어라.');
@@ -265,9 +266,12 @@ function parseJsonLoose(text) {
   return null;
 }
 
-/* 모델이 스키마를 어겨도 화면이 깨지지 않도록 형태를 강제한다. */
-function normalize(raw, detailLevel) {
+/* 모델이 스키마를 어겨도 화면이 깨지지 않도록 형태를 강제한다.
+   SEC-06 FIX-02 — hasImages(실제 전송 이미지 유무)가 정본.
+   이미지가 없으면 행 근거(evidence)를 「입력정보 기반」으로 고정하고 observed 의 사진 관찰 표현을 제거한다. */
+function normalize(raw, detailLevel, hasImages) {
   const detailed = detailLevel === 'detailed';
+  const noImages = hasImages === false;
   const out = {
     summary: cleanText(raw && raw.summary, 1200),
     flow: [],
@@ -275,11 +279,19 @@ function normalize(raw, detailLevel) {
     observed: [],
     needCheck: [],
     ppe: [],
-    tools: []
+    tools: [],
+    basis: hasImages === true ? 'photo' : (noImages ? 'text' : '')
   };
   const arr = function (v) { return Array.isArray(v) ? v : []; };
   out.flow = arr(raw && raw.flow).map(function (s) { return cleanText(s, 200); }).filter(Boolean).slice(0, detailed ? 12 : 8);
-  out.observed = arr(raw && raw.observed).map(function (s) { return cleanText(s, 240); }).filter(Boolean).slice(0, 12);
+  out.observed = arr(raw && raw.observed).map(function (s) {
+    let t = cleanText(s, 240);
+    if (noImages) {
+      t = t.replace(/사진(?:에서|상에서|상|을\s*통해|으로|에\s*보이는|을\s*보고)\s*/g, '입력정보에서 추정한 ');
+      if (t.indexOf('사진') >= 0) t = t.replace(/사진/g, '입력정보');
+    }
+    return t;
+  }).filter(Boolean).slice(0, 12);
   out.needCheck = arr(raw && raw.needCheck).map(function (s) { return cleanText(s, 240); }).filter(Boolean).slice(0, 12);
   out.ppe = arr(raw && raw.ppe).map(function (s) { return cleanText(s, 60); }).filter(Boolean).slice(0, 12);
   out.tools = arr(raw && raw.tools).map(function (s) { return cleanText(s, 60); }).filter(Boolean).slice(0, 12);
@@ -320,7 +332,8 @@ function normalize(raw, detailLevel) {
         hazard: pairs.length ? pairs[0].hazard : '',
         measure: pairs.length ? pairs[0].measure : '',
         hazards: pairs.length ? pairs.slice(0, detailed ? 4 : 1) : [{ hazard: '', measure: '' }],
-        evidence: cleanText(r && r.evidence, 160) || '입력정보 기반'
+        /* 무이미지(텍스트 기반) 초안은 사진 파일명 근거를 남기지 않는다 */
+        evidence: noImages ? '입력정보 기반' : (cleanText(r && r.evidence, 160) || '입력정보 기반')
       };
       /* 평가 칸은 쌍(hazards[])에만 두고, 첫 쌍 값을 행에도 비춰 둔다(저장·양식 채우기 호환) */
       if (pairs.length) {
@@ -485,17 +498,17 @@ const BACKUP_JSON_NOTE = [
   '{"summary":"작업개요 2~4문장","flow":["1. ...","2. ..."],',
   ' "phases":[{"phase":"1. 작업전","rows":[{"task":"","hazards":[{"hazard":"","measure":""}],"evidence":""}]},',
   '           {"phase":"2. 작업시","rows":[...]},{"phase":"3. 작업종료 후","rows":[...]}],',
-  ' "observed":["사진에서 확인된 사실"],"needCheck":["추가 확인 필요 사항"],"ppe":["보호구"],"tools":["공구"]}',
+  ' "observed":["사진 또는 입력정보에서 확인된 항목"],"needCheck":["추가 확인 필요 사항"],"ppe":["보호구"],"tools":["공구"]}',
   'summary·observed·needCheck 는 비우지 말고 채운다. 각 hazards 항목의 measure 도 비우지 않는다.',
   '한 작업 내용에 위험이 여럿이면 하나의 row 안 hazards 배열에 쌍을 여러 개 넣는다(작업 내용을 반복해 행을 늘리지 않는다).'
 ].join('\n');
 
 /* 응답 문자열 → 채택 가능한 JSA 인지 확인한다(파싱·정규화·행 수). */
-function usableResult(r, detailLevel) {
+function usableResult(r, detailLevel, hasImages) {
   if (!r || !r.ok) return null;
   const parsed = parseJsonLoose(r.text);
   if (!parsed) return null;
-  const result = normalize(parsed, detailLevel);
+  const result = normalize(parsed, detailLevel, hasImages);
   const rows = countRows(result);
   if (!rows && !result.flow.length) return null;
   return { result: result, rows: rows };
@@ -512,6 +525,7 @@ async function hedgedPrimary(ctx) {
   const phaseEnd = started + GEMINI_PHASE_MS;
   const tries = [];
   const images = pickEven(ctx.images || [], BACKUP_PHOTO_MAX);
+  const hasImages = (ctx.images || []).length > 0;
   const state = { settled: false, winner: '', geminiDone: false, groqStarted: false, groqDone: false, hedged: false };
   let geminiAb = null, groqAb = null, hedgeTimer = null, wake = null;
   const outcome = new Promise(function (r) { wake = r; });
@@ -551,7 +565,7 @@ async function hedgedPrimary(ctx) {
       headers: {}, timeoutMs: left, maxTokens: Math.min(ctx.maxTokens || 4096, 8192), abort: groqAb
     }).then(function (r) {
       if (state.settled) return;
-      const u = usableResult(r, ctx.detailLevel);
+      const u = usableResult(r, ctx.detailLevel, hasImages);
       if (u) {
         settle('groq', { provider: 'groq', model: model, result: u.result, rows: u.rows, truncated: !!r.truncated, hedged: state.hedged });
         return;
@@ -588,7 +602,7 @@ async function hedgedPrimary(ctx) {
         }
       }
       if (r.ok) {
-        const u = usableResult(r, ctx.detailLevel);
+        const u = usableResult(r, ctx.detailLevel, hasImages);
         if (u) {
           settle('gemini', { provider: 'gemini', model: model, result: u.result, rows: u.rows, truncated: r.finish === 'MAX_TOKENS', hedged: state.hedged });
           return;
@@ -619,6 +633,7 @@ async function backupAnalyze(ctx) {
   /* 영상은 8장을 받지만 백업은 3장만 보낸다 — 앞 3장만 자르면 전부 '작업전' 구간이 되어
      시간 순서가 사라지므로, 처음·중간·끝을 균등 간격으로 고른다. */
   const images = pickEven(ctx.images || [], BACKUP_PHOTO_MAX);
+  const hasImages = (ctx.images || []).length > 0;
   const chains = [
     { provider: 'groq', endpoint: GROQ_ENDPOINT, key: process.env.GROQ_API_KEY, models: GROQ_VISION_MODELS, headers: {}, maxTokens: Math.min(ctx.maxTokens || 4096, 8192), untilMs: 78000, callMs: 24000 },
     { provider: 'openrouter', endpoint: OPENROUTER_ENDPOINT, key: process.env.OPENROUTER_API_KEY, models: OPENROUTER_VISION_MODELS, headers: { 'HTTP-Referer': OPENROUTER_REFERER, 'X-Title': 'HSE-Hub' }, maxTokens: 4096, untilMs: 108000, callMs: 28000 }
@@ -640,7 +655,7 @@ async function backupAnalyze(ctx) {
         maxTokens: chain.maxTokens
       });
       if (!r.ok) { tries.push(chain.provider + ' ' + model + ' ' + (r.status || '') + ' ' + (r.reason || '')); continue; }
-      const u = usableResult(r, ctx.detailLevel);
+      const u = usableResult(r, ctx.detailLevel, hasImages);
       if (!u) { tries.push(chain.provider + ' ' + model + ' unusable'); continue; }
       return { provider: chain.provider, model: model, result: u.result, rows: u.rows, truncated: !!r.truncated };
     }
@@ -660,6 +675,7 @@ async function analyzeWithUserKey(ctx) {
   let lastKind = 'error';
   const isChat = ctx.userKey.provider !== 'gemini';
   const systemText = ctx.systemText + (isChat ? BACKUP_JSON_NOTE : '');
+  const hasImages = (ctx.images || []).length > 0;
   for (const model of models) {
     const left = ctx.deadline - Date.now();
     if (left < 15000) { tries.push(model + ' budget'); break; }
@@ -684,7 +700,7 @@ async function analyzeWithUserKey(ctx) {
     }
     const parsed = parseJsonLoose(r.text);
     if (!parsed) { tries.push(model + ' unparsable'); continue; }
-    const result = normalize(parsed, ctx.detailLevel);
+    const result = normalize(parsed, ctx.detailLevel, hasImages);
     const rows = countRows(result);
     if (!rows && !result.flow.length) { tries.push(model + ' empty_result'); continue; }
     return { ok: true, provider: ctx.userKey.provider, model: model, result: result, rows: rows, truncated: !!r.truncated };
@@ -1138,6 +1154,7 @@ module.exports = async function handler(req, res) {
           ms: Date.now() - started,
           truncated: !!u.truncated,
           sourceType: isVideo ? 'video' : 'photo',
+          basis: usable.length > 0 ? 'photo' : 'text',
           evaluation: evalInfo,
           result: u.result,
           usage: { photos: usable.length, rows: u.rows, flowSteps: u.result.flow.length, userKey: true }
@@ -1203,7 +1220,7 @@ module.exports = async function handler(req, res) {
         if (r2.ok) {
           const p2 = parseJsonLoose(r2.text);
           if (p2) {
-            const n2 = normalize(p2, detailLevel);
+            const n2 = normalize(p2, detailLevel, backupImages.length > 0);
             if (countRows(n2) > rowCount) { result = n2; rowCount = countRows(n2); }
           }
         }
@@ -1218,6 +1235,7 @@ module.exports = async function handler(req, res) {
         truncated: !!primary.truncated,
         hedged: primary.hedged || undefined,
         sourceType: isVideo ? 'video' : 'photo',
+        basis: usable.length > 0 ? 'photo' : 'text',
         evaluation: evalInfo,
         result: result,
         userKeyWarning: userKeyWarning || undefined,
@@ -1251,6 +1269,7 @@ module.exports = async function handler(req, res) {
         detailLevel: detailLevel,
         ms: Date.now() - started,
         truncated: !!backup.truncated,
+        basis: usable.length > 0 ? 'photo' : 'text',
         evaluation: evalInfo,
         result: backup.result,
         userKeyWarning: userKeyWarning || undefined,

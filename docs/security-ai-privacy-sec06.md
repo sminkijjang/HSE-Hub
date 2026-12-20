@@ -268,7 +268,7 @@
 - 서버 422 `privacy_image_blocked` → 항목은 완료가 아니라 오류(이미지 제외 안내)로 표시.
 - 단건 `analyze`·`runUpgrade`·표준 문서(`jsa-eval.js`)의 클라이언트 가림 관문 실패 시에도 원본을 보내지 않고 명시적으로 차단. 텍스트 대체는 **충분한 입력**(JSA: 작업명, 업그레이드·표준 문서: 원문 40자 이상)이 있을 때만 **버튼(명시적 선택)** 으로 실행한다.
 - 텍스트 대체 결과는 `state.ai.textOnly`·`doc.basis='text'` 로 기록하고 각 행의 근거를 「입력정보 기반」으로 유지, 결과 상태·안내 상자·AI 메타·일괄 카드·출력 양식(`formHtml`)·PDF 인쇄 모델/꼬리말(`jsa-pdf.js`)·Excel(`buildFromScratch`)에 "사진·이미지 제외 — 입력정보(텍스트)만으로 분석" 안내를 남긴다. 영상 프레임(`jsa-p45.js`)은 프레임 전용 흐름으로 명시적 차단(텍스트 대체 불가).
-- 이미지 없는 정상 일괄·문서·JSA 흐름은 그대로 보존.
+- 이미지 없는 정상 일괄·문서·JSA 흐름은 그대로 보존(이미지 없는 정상 분석 200 — FIX-02에서 무이미지 정상 분석도 `basis='text'` 로 일관 기록하도록 보완).
 
 ### budget 테스트 분리 회귀 (실패 삭제·기대값 변경 아님)
 - `tests/jsa-ai-budget.test.mjs`: A 이미지 차단 계약(프레임 8·6·5장·유효 JPEG·상세 모드 → 422 privacy_image_blocked · 공급자 0 · 0바이트/0초) + B 정상 텍스트 요청 기반 시간예산·헤지드·3단 폴백·BYOK·실패 계약 + C 정적 상수.
@@ -281,4 +281,46 @@
 - 기존 `tests/ai-privacy-sec06.test.mjs` **82/82** (eval 화이트리스트 기대 2건은 단일 경로·실제 전송 값 기준으로 정정).
 - 기존 스위트 전후 동일(SEC-05B 254/255, SEC-05A 247/256, security 63/63, multi 14/14, PR18 96/96, PR19 54/54, PR43 57/59, 기존 `js/shell.js` 2건 분리).
 - 브라우저: `jsa-batch.test.mjs` 기준 48/49 → **49/49**(`건마다 사진을 1장씩만 보냄` 복구), `jsa-redaction.test.mjs` 63/66(기존 실패 3건), `jsa_privacy_check.py` 26/27(콘솔 404 1건 기존).
+- **사진·영상 JSA 기능 제한은 대표 승인 없이 운영 적용 금지.**
+
+---
+
+## 12. FIX-02 — 릴리 독립 검증 보완 3건 (2026-12-20, `HSE-P2-SEC06-FIX-02`)
+
+기준 `06f6b417475b4f2faee053fde6c97f55c07200bd` 위의 증분 패치. 범위·비용·금지 사항 동일(OFFLINE / DEVELOPMENT PATCH ONLY · 공개 저장소 push/PR 0 · 운영 DB/DDL 0 · 실 AI 호출 0 · 비용 0원).
+
+### DEF-SEC06-05 — JSA 무이미지 경로의 사진 관찰 오표시
+- **정본은 실제 전송 이미지 수(`photosSent`)** 이다. `js/jsa.js` `applyResult(result, info, level, opts)` 가 `photosSent`(단건 analyze)·항목 사진 수(일괄)·`imagesSent`(업그레이드)를 받아 `doc.basis` 를 정한다.
+  - `'photo'` = 실제 사진·이미지를 1장 이상 전송해 받은 AI 초안
+  - `'text'` = 전송 이미지 0장(사진 미첨부 일반 텍스트 분석 · 파일 일괄 · 명시적 `retryTextOnly` · 이미지 없는 업그레이드)
+  - `''` = AI 초안 아님(직접 입력·실패 폴백) 또는 출처 미상(레거시)
+- `applyBasisToDoc` 이 `basis='text'` 초안의 **모든 행 evidence 를 「입력정보 기반」으로 고정**한다(모델이 사진 파일명을 써도 남지 않음).
+- `renderNotes` 는 `basis==='photo'` 일 때만 「사진에서 확인된 사실」을 표시한다. `basis==='text'` 이면 안내 상자(텍스트 기반 분석 · 사진 제외)와 함께 observed 를 **「AI 추론(입력정보 기반) — 현장 확인 필요」** 로 분리 표시하고, observed 문장의 사진 관찰 표현(「사진에서 확인된 …」)은 `입력정보에서 추정한 …` 으로 정제한다. 사용자 입력(작업정보)·AI 추론·현장 확인 필요를 구분한다.
+- 일반 무이미지 텍스트 분석과 명시적 `retryTextOnly`(사용자가 사진 제외를 선택)는 `state.ai.textOnly` 로 계속 구분한다(둘 다 `doc.basis='text'` · `photosSent=0`).
+- 업그레이드(`runUpgrade`/`applyUpgrade`)도 `imagesSent = docImages.length + photos.length` 를 정본으로 `doc.basis`·`upgrade.basis`·`state.ai.basis` 를 기록하고, 무이미지 진단에서는 사진·프레임 파일명 evidence 를 「기존 문서」로 되돌린다. 진단 리포트 안내 상자·배지·완료 상태에도 텍스트 기반 표시.
+- 서버(`api/jsa-analyze.js`·`api/jsa-upgrade.js`)도 같은 원칙을 보강: 무이미지 프롬프트에 사진 관찰 표현·사진 파일명 evidence 금지 지시를 추가하고, `normalize(raw, detailLevel, hasImages)` 가 이미지 0장일 때 행 evidence 를 「입력정보 기반」(analyze) / 사진 파일명 → 「기존 문서」(upgrade)로 정정하며 observed 의 사진 관찰 표현을 제거하고 응답 `basis`·`result.basis` 를 `'text'` 로 싣는다.
+
+### DEF-SEC06-06 — 저장/불러오기/개정·복제/출력 시 `basis` 보존
+- `currentRecord()` 에 `basis`·`textOnly`·`photosSent`·`workflow` 를 포함하고, `docFromRec(rec)` 이 `basis`·`textOnly`·`photosSent` 를 복원한다.
+- **영속 표현(기존 스키마 호환 · 새 컬럼/DDL 없음)**: `public.jsa_documents` 의 기존 `workflow` jsonb 객체 안에 namespaced 키 `analysis: { v:1, basis, photosSent, textOnly }` 만 기록한다. `recToRow` 는 기존 workflow 의 승인(`approved`·`rejected`·`reviewed`)·`author`·`history` 키를 그대로 둔 채 `analysis` 만 추가·갱신하고, `rowToRec` 이 `workflow.analysis` 를 `rec.basis` 등으로 읽는다. 기존 스키마 컬럼 밖의 키는 보내지 않는다(테스트로 컬럼 집합 확인).
+- **레거시(출처 미상) 행**: `workflow.analysis` 가 없는 이전 행은 `basis=''` 로 읽어 **사진 분석으로 간주하지 않는다**(텍스트 경고·사진 관찰 표시 없음, 기존 items·evidence·승인·이력 보존). 레거시 레코드를 다시 저장해도 `analysis` 를 새로 만들지 않는다.
+- 게스트(localStorage) 레코드는 최상위 `basis` 로 저장되며, 다시 열기(`openRecord`)의 `docFromRec`→`renderNotes`→`formHtml`(미리보기)까지 경고가 유지된다. 개정판·복제(`doSave` revision/copy)는 새 문서번호·Rev 로 저장하되 `basis` 는 보존하고 이전 문서의 승인 workflow 는 복사하지 않는다. `loadAsNew`(참고본으로 새 JSA)도 `basis` 를 유지한다.
+- **출력 경로**: 표준 HTML/인쇄(`formHtml`), 표준 PDF(`buildPrintModel` + `jsa-pdf.js` 꼬리말), 표준 Excel(`buildFromScratch`·`buildFromTemplate` 공용 `appendBasisNoteRow`), 일괄 출력(`batchItemDoc`), 그리고 **사용자 양식 출력**(`js/jsa-formfit.js` — 미리보기·인쇄 `filledHtml` + 템플릿/글자 기반 Excel `appendBasisRowXlsx`)까지 `basis='text'` 이면 텍스트 전용 경고를 남긴다.
+- **DB migration 미적용**: 운영·스테이징 DB DDL 은 실행하지 않았다. 위 `workflow.analysis` 표현만으로 기존 스키마에서 동작한다. 전용 컬럼이 필요해질 경우의 초안(운영 미적용):
+  ```sql
+  -- (초안 · 실행 금지) alter table public.jsa_documents add column if not exists analysis_basis jsonb not null default '{}'::jsonb;
+  -- (초안 롤백) alter table public.jsa_documents drop column if exists analysis_basis;
+  ```
+
+### DEF-SEC06-07 — 일괄 분석 실패 상태 표시
+- `batchGenerateAll` 이 `batchQueueStats(queue, items)` 로 **실제 생성 성공(`it.doc`)·실패(`status='error'`)·진행·대기** 를 계산해 `paintBatchProgress(done,total,it,kind,waitSec,stats)` 에 넘긴다. 실패 건은 처리(processed)에만 포함하고 "완료"로 합산하지 않는다.
+- 진행 문구: 진행 중 `진행 P/T 처리 · 생성 성공 S · 실패 F · 남음 R`, 전체 성공만 `T/T 완료 · 생성 성공 T건`(기존 표기 유지), 전체 실패 `생성 0건 — 모두 실패 (0/T 성공 · P/T 처리)`, 혼합 `P/T 처리 · 생성 성공 S건 · 실패 F건`, 한도 `요청 한도로 멈췄습니다 · … · 대기 N건`, 중단 `중지했습니다 · … · 대기 N건`.
+- 최종 요약(`batchStatus`)도 같은 건수(이번 생성 성공·기존 생성·실패·대기)를 적어 카드 상태 칩(완료/실패/대기)과 일치시킨다. 기존 생성 건이 섞인 경우도 "기존 생성 N건 유지 · 실패 F건"으로 구분한다.
+
+### FIX-02 검증 결과 (Node v22.14.0, 오프라인 · 실 DB/AI 호출 0 · 비용 0원)
+- 신규 `tests/jsa-sec06-fix2-front.test.mjs` **89/89** (기준 `06f6b41` 24/89 — 65 실패로 3건 재현)
+- 신규 `tests/ai-privacy-sec06-fix2.test.mjs` **12/12** (기준 `06f6b41` 5/12 — 7 실패로 재현)
+- 기존 210: `ai-privacy-sec06-fix1` 37/37 · `jsa-sec06-fix1-front` 44/44(FIX-02 계약에 맞게 무이미지 정상 경로 기대 1건 정정) · `ai-privacy-sec06` 82/82 · `jsa-ai-budget` 29/29 · `jsa-upgrade-budget` 18/18.
+- 기존 회귀 전후 동일: `ai-limit-sec05b` 254/255 · `ai-guard-sec05a` 247/256 · `security_hotfix_test` 63/63 · `jsa-multi-hazards` 14/14 · `pr18` 96/96 · `pr19` 54/54 · `pr43` 57/59(기존 `js/shell.js` 2건).
+- 브라우저(Playwright Chromium, 오프라인): `jsa-batch.test.mjs` **49/49** · `jsa-redaction.test.mjs` 63/66(기존 3건 동일) · `jsa-eval.test.mjs` 145/159(기존 14건 콘솔 404 동일) · `jsa_privacy_check.py` 26/27(기존 1건 동일) · `jsa_textmask_real_photo_check.py` exit 0.
 - **사진·영상 JSA 기능 제한은 대표 승인 없이 운영 적용 금지.**
