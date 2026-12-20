@@ -24,6 +24,7 @@ const { AsyncLocalStorage } = require('node:async_hooks');
 const BYOK = require('./_byok');
 const RL = require('./_ratelimit');
 const G = require('./_guard');
+const L = require('./_limit');
 
 const HSE = require('../data/hseData.json');
 const LAWS = require('../data/lawsData.json');
@@ -3774,10 +3775,31 @@ module.exports = async function handler(req, res) {
     if (!question) { res.status(400).json({ ok: false, error: 'missing_question', message: '질문(question)을 입력해 주세요.' }); return; }
     if (question.length > 300) { res.status(400).json({ ok: false, error: 'question_too_long', message: '질문은 300자 이내로 입력해 주세요.' }); return; }
 
+    /* SEC-05B 영속 AI 한도 — 검증된 로그인 사용자 UUID·서버 판정 등급으로 외부 AI 호출 전에 예약·판정.
+       활성화 전(HSE_AI_PERSISTENT_LIMIT 미설정)에는 기존 흐름 그대로(skipped).
+       활성화 시 익명 외부 AI 스위치(HSE_AGENT_ANON_AI)는 효력 없음 — 익명 체험·토큰 발급 없음. */
+    let gateAiAllowed = aiAllowed;
+    let gateDeniedReason = aiDeniedReason;
+    if (!a.auth.authenticated && L.enabled()) {
+      gateAiAllowed = false;
+      gateDeniedReason = 'ai_requires_login';
+    }
+    if (gateAiAllowed) {
+      const lim = await L.reserve({ sub: a.auth.sub, role: a.auth.role, route: 'hse-agent' });
+      if (!lim.ok) {
+        /* 저장소 실패·시간 초과·미설정 → 기존 형식(내장 검색) 대체, 외부 공급자 호출 0 */
+        gateAiAllowed = false;
+        gateDeniedReason = 'ai_limit_unavailable';
+      } else if (lim.allowed === false) {
+        L.sendDenied(res, lim);
+        return;
+      }
+    }
+
     /* 본인 키는 POST 본문으로만 받는다(GET 은 서버 기본 AI). 요청 문맥에 넣어 answer() 전체가 본다. */
     const store = {
-      aiAllowed: aiAllowed,
-      aiDeniedReason: aiDeniedReason,
+      aiAllowed: gateAiAllowed,
+      aiDeniedReason: gateDeniedReason,
       userKey: req.method === 'POST' ? BYOK.readUserKey(body) : null,
       /* 최근 대화 턴 — "그거 VOC 대상이야?" 같은 이어 묻기를 직전 주제로 풀어 준다(agent.js 가 보낸다) */
       history: req.method === 'POST' ? normalizeHistory(body && body.history) : [],

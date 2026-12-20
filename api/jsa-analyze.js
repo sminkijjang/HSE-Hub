@@ -13,6 +13,7 @@
 const BYOK = require('./_byok');
 const RL = require('./_ratelimit');
 const G = require('./_guard');
+const L = require('./_limit');
 
 const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models';
 /* 무료 티어에서 실제 응답하는 모델부터. 429/503 이면 같은 모델 1회 재시도 → 다음 모델. */
@@ -1157,6 +1158,10 @@ module.exports = async function handler(req, res) {
     /* mode:'split' — 작업 목록 문서를 공정·작업별 카드로 나누기만 한다(사진·JSA 생성 없음).
        기존 분석 경로(detailLevel·photos)는 그대로 둔다 — 이 분기만 먼저 빠져나간다. */
     if (String((body && body.mode) || '').trim().toLowerCase() === 'split') {
+      /* SEC-05B 영속 AI 한도 — 외부 공급자 호출 전 예약·판정 */
+      const lim = await L.reserve({ sub: a.auth.sub, role: a.auth.role, route: 'jsa-analyze' });
+      if (!lim.ok) { L.sendUnavailable(res, lim); return; }
+      if (lim.allowed === false) { L.sendDenied(res, lim); return; }
       await handleSplit(res, body, started);
       return;
     }
@@ -1192,6 +1197,12 @@ module.exports = async function handler(req, res) {
       });
       return;
     }
+
+    /* SEC-05B 영속 AI 한도 — 검증된 로그인 사용자 UUID·서버 판정 등급으로 외부 AI 호출 전에 예약·판정.
+       활성화 전에는 skipped 통과. 저장소 실패·시간 초과·미설정은 503 fail-closed(공급자 호출 0). */
+    const lim = await L.reserve({ sub: a.auth.sub, role: a.auth.role, route: 'jsa-analyze' });
+    if (!lim.ok) { L.sendUnavailable(res, lim); return; }
+    if (lim.allowed === false) { L.sendDenied(res, lim); return; }
 
     const parts = [{ text: buildPrompt(meta, usable.map(function (p, i) { return safeName(p.name, i); }), isVideo) }];
     const promptText = parts[0].text;

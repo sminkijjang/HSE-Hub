@@ -17,6 +17,7 @@
 const BYOK = require('./_byok');
 const RL = require('./_ratelimit');
 const G = require('./_guard');
+const L = require('./_limit');
 
 const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models';
 const MODELS = process.env.JSA_MODEL
@@ -758,6 +759,12 @@ module.exports = async function handler(req, res) {
 
     /* AI 호출에 넘길 이미지 — 문서 이미지를 먼저, 현장 사진을 뒤에 */
     const allImages = docImages.concat(usable);
+
+    /* SEC-05B 영속 AI 한도 — 검증된 로그인 사용자 UUID·서버 판정 등급으로 외부 AI 호출 전에 예약·판정.
+       활성화 전에는 skipped 통과. 저장소 실패·시간 초과·미설정은 503 fail-closed(공급자 호출 0). */
+    const lim = await L.reserve({ sub: a.auth.sub, role: a.auth.role, route: 'jsa-upgrade' });
+    if (!lim.ok) { L.sendUnavailable(res, lim); return; }
+    if (lim.allowed === false) { L.sendDenied(res, lim); return; }
 
     const baseUsage = {
       textChars: text.length,
