@@ -60,13 +60,15 @@ global.fetch = async (url, opts) => {
 
 setEnv({
   GEMINI_API_KEY: undefined, GOOGLE_API_KEY: undefined, GROQ_API_KEY: undefined, OPENROUTER_API_KEY: undefined,
-  HSE_AGENT_BASE: 'http://127.0.0.1:9', HSE_AGENT_DAILY_CAP: '100000'
+  HSE_AGENT_BASE: 'http://127.0.0.1:9', HSE_AGENT_DAILY_CAP: '100000',
+  /* 이 파일은 익명 서버 AI 답변의 멀티턴 맥락 유지를 검증한다(SEC-05A 기본은 내장 검색만) */
+  HSE_AGENT_ANON_AI: 'allow'
 });
 const handler = require(path.join(ROOT, 'api/hse-agent.js'));
 
 async function ask(question, history) {
   const req = {
-    method: 'POST', body: history === undefined ? { question } : { question, history }, headers: {}, query: {},
+    method: 'POST', body: history === undefined ? { question } : { question, history }, headers: { 'content-type': 'application/json' }, query: {},
     socket: { remoteAddress: '203.0.113.9' }
   };
   const res = {

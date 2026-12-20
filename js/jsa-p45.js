@@ -15,6 +15,10 @@
 'use strict';
 (function () {
   var P45 = window.JSAP45 = {};
+  /* 로그인 토큰 헤더 — 서버 공통 보안 관문(SEC-05A)이 서명·만료·회원 등급을 검증한다 */
+  function authHeaders() {
+    try { return (window.HSEAuth && window.HSEAuth.authHeaders) ? window.HSEAuth.authHeaders() : {}; } catch (e) { return {}; }
+  }
 
   /* ------------------------------------------------------------------ 설정 */
   var CFG = P45.config = {
@@ -69,6 +73,27 @@
     var m = Number(p.length > 2 ? p[1] : p[0]) || 0;
     var s = Number(p.length > 2 ? p[2] : p[1]) || 0;
     return (h ? h + '시간' : '') + pad2(m) + '분' + pad2(s) + '초';
+  }
+  /* 프레임 시각을 서버 frameTimestamps 계약인 초(숫자)로 바꾼다.
+     화면·저장용 f.ts(fmtTime 문자열, 예: '00:03')는 그대로 두고 요청에만 숫자 초를 보낸다. */
+  function frameSeconds(f) {
+    if (!f) return null;
+    if (typeof f.t === 'number' && isFinite(f.t) && f.t >= 0 && f.t <= 86400) return Math.round(f.t * 1000) / 1000;
+    var ts = String(f.ts == null ? '' : f.ts);
+    var m = /^(\d{2}):(\d{2})$/.exec(ts);
+    if (m) {
+      var mm = Number(m[1]), ss = Number(m[2]);
+      if (mm > 59 || ss > 59) return null;
+      return mm * 60 + ss;
+    }
+    m = /^(\d{1,2}):(\d{2}):(\d{2})$/.exec(ts);
+    if (m) {
+      var hh = Number(m[1]), mi = Number(m[2]), se = Number(m[3]);
+      if (mi > 59 || se > 59) return null;
+      var t = hh * 3600 + mi * 60 + se;
+      return t <= 86400 ? t : null;
+    }
+    return null;
   }
   function fmtBytes(n) {
     n = Number(n) || 0;
@@ -1094,7 +1119,6 @@
     var body = Object.assign({
       detailLevel: V.level,
       sourceType: 'video',
-      frameTimestamps: V.frames.map(function (f) { return f.ts; }),
       meta: metaSent.meta,
       photos: framesSent,
       redaction: {
@@ -1103,10 +1127,16 @@
         audio: 'excluded', local: true
       }
     }, (window.HSEBYOK && HSEBYOK.payload) ? HSEBYOK.payload() : {});
+    /* frameTimestamps 는 숫자 초 계약 — 시각이 하나라도 없으면 빼고 보낸다 */
+    var frameStamps = V.frames.map(frameSeconds);
+    var stampsOk = frameStamps.length > 0 && frameStamps.every(function (x) {
+      return typeof x === 'number' && isFinite(x) && x >= 0 && x <= 86400;
+    });
+    if (stampsOk) body.frameTimestamps = frameStamps;
 
     try {
       var res = await fetch(CFG.api, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+        method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, authHeaders()), body: JSON.stringify(body)
       });
       var data = null;
       try { data = await res.json(); } catch (e) { data = null; }

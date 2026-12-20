@@ -12,6 +12,7 @@
 
 const BYOK = require('./_byok');
 const RL = require('./_ratelimit');
+const G = require('./_guard');
 
 const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models';
 /* 무료 티어에서 실제 응답하는 모델부터. 429/503 이면 같은 모델 1회 재시도 → 다음 모델. */
@@ -810,6 +811,11 @@ async function analyzeWithUserKey(ctx) {
 async function readBody(req) {
   const rb = await RL.readBody(req, 'jsa-analyze');
   if (!rb.ok) {
+    if (rb.invalidJson) {
+      const e = new Error('invalid_json');
+      e.invalidJson = true;
+      throw e;
+    }
     const e = new Error('payload_too_large');
     e.tooLarge = true;
     throw e;
@@ -1129,23 +1135,25 @@ async function handleSplit(res, body, started) {
 }
 
 module.exports = async function handler(req, res) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
-  if (req.method === 'OPTIONS') { res.status(204).end(); return; }
-  if (req.method !== 'POST') {
-    res.status(405).json({ ok: false, error: 'method_not_allowed', message: 'POST 로 호출하세요.' });
-    return;
-  }
+  /* 공통 보안 관문 — Origin/CORS(허용 목록만 반사, * 제거) → 메서드 → Content-Type */
+  const g = G.enter(req, res, { route: 'jsa-analyze', methods: ['POST'], methodMessage: 'POST 로 호출하세요.' });
+  if (!g.ok) return;
 
   /* IP 기준 레이트리밋 + 전역 일일 상한(공통 가드) + 본문 크기 */
   const gate = RL.guard(req, res, 'jsa-analyze');
   if (!gate.ok) return;
   if (!RL.guardBody(req, res, 'jsa-analyze')) return;
 
+  /* 서버 검증 Supabase JWT + 서버 판정 등급(정회원 이상) — 미인증·위조·만료 토큰 차단 */
+  const a = await G.authorize(req, res, { route: 'jsa-analyze', policy: 'required', roles: G.ALLOWED_ROLES });
+  if (!a.ok) return;
+
   const started = Date.now();
   try {
     const body = await readBody(req);
+    /* 스키마·텍스트/이미지 상한 검증 — 실패하면 외부 AI 호출 0회 */
+    const v = G.validate('jsa-analyze', body);
+    if (!v.ok) { res.status(v.status || 400).json({ ok: false, error: v.error, message: v.message }); return; }
     /* mode:'split' — 작업 목록 문서를 공정·작업별 카드로 나누기만 한다(사진·JSA 생성 없음).
        기존 분석 경로(detailLevel·photos)는 그대로 둔다 — 이 분기만 먼저 빠져나간다. */
     if (String((body && body.mode) || '').trim().toLowerCase() === 'split') {
@@ -1357,6 +1365,10 @@ module.exports = async function handler(req, res) {
       fallback: blankSkeleton()
     });
   } catch (e) {
+    if (e && e.invalidJson) {
+      res.status(400).json({ ok: false, error: 'invalid_json', message: '요청 본문이 올바른 JSON 이 아닙니다.' });
+      return;
+    }
     if (e && e.tooLarge) {
       res.status(413).json({ ok: false, error: 'payload_too_large', message: '요청 본문이 너무 큽니다. 사진 수나 크기를 줄여 다시 시도해 주세요.' });
       return;
