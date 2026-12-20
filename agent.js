@@ -895,6 +895,9 @@ const HAI = (function () {
       const err = new Error((data && (data.message || data.error)) || ('HTTP ' + res.status));
       err.status = res.status;
       err.retryable = !data ? true : RETRYABLE_STATUS.indexOf(res.status) > -1;
+      /* SEC-06 — 개인정보 전송 차단(422)은 같은 질문을 다시 보내도 계속 차단된다(재시도 버튼 숨김) */
+      err.privacyCode = (data && (data.code === 'privacy_blocked' || data.error === 'privacy_blocked' || data.error === 'privacy_image_blocked')) ? (data.code || data.error) : '';
+      err.privacyCategories = (data && Array.isArray(data.categories)) ? data.categories : [];
       throw err;
     }
     return data;
@@ -1000,11 +1003,14 @@ const HAI = (function () {
   /* 실패 시 마지막 질문을 원클릭으로 다시 보낼 수 있는 에러 박스 */
   function pushError(question, err) {
     const detail = String((err && err.message) || err || '알 수 없는 오류');
+    const isPriv = !!(err && err.privacyCode);
+    const privCats = (err && Array.isArray(err.privacyCategories) && err.privacyCategories.length) ? '<p class="text-[10.5px] text-rose-500 mt-1">감지 유형 코드: ' + esc(err.privacyCategories.join(', ')) + '</p>' : '';
+    const hint = isPriv ? '질문에서 개인정보로 의심되는 부분(전화번호·이름·사업장명 등)을 지운 뒤 다시 보내 주세요.' : '잠시 후 다시 시도하거나, 법규·조문 검색 탭에서 직접 검색해 보세요.';
     const box = pushAssistantHtml(`<div class="bg-rose-50 border border-rose-200 rounded-2xl rounded-tl-sm p-3">
-        <p class="text-[12px] text-rose-700 font-semibold">답변을 만들지 못했습니다.</p>
-        <p class="text-[11px] text-rose-600 mt-1 leading-relaxed">${esc(detail)}</p>
-        <p class="text-[11px] text-slate-500 mt-1">잠시 후 다시 시도하거나, 법규·조문 검색 탭에서 직접 검색해 보세요.</p>
-        <button type="button" data-hai-retry class="mt-2 inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-[11.5px] font-bold transition active:scale-95">🔄 다시 시도</button>
+        <p class="text-[12px] text-rose-700 font-semibold">${isPriv ? '개인정보 보호를 위해 전송하지 않았습니다.' : '답변을 만들지 못했습니다.'}</p>
+        <p class="text-[11px] text-rose-600 mt-1 leading-relaxed">${esc(detail)}</p>${privCats}
+        <p class="text-[11px] text-slate-500 mt-1">${hint}</p>
+        ${isPriv ? '' : '<button type="button" data-hai-retry class="mt-2 inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-[11.5px] font-bold transition active:scale-95">🔄 다시 시도</button>'}
       </div>`);
     const btn = box && box.querySelector('[data-hai-retry]');
     if (btn) btn.addEventListener('click', function () {

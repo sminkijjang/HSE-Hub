@@ -14,6 +14,7 @@ const BYOK = require('./_byok');
 const RL = require('./_ratelimit');
 const G = require('./_guard');
 const L = require('./_limit');
+const P = require('./_privacy');
 
 const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models';
 /* 무료 티어에서 실제 응답하는 모델부터. 429/503 이면 같은 모델 1회 재시도 → 다음 모델. */
@@ -1158,6 +1159,10 @@ module.exports = async function handler(req, res) {
     /* mode:'split' — 작업 목록 문서를 공정·작업별 카드로 나누기만 한다(사진·JSA 생성 없음).
        기존 분석 경로(detailLevel·photos)는 그대로 둔다 — 이 분기만 먼저 빠져나간다. */
     if (String((body && body.mode) || '').trim().toLowerCase() === 'split') {
+      /* SEC-06 개인정보 전송 가드 — 외부 AI·BYOK·모든 폴백 호출 전, quota 예약 전에 최종 판정.
+         문서 추출 원문(sourceText)과 화면 입력 meta 4개 필드만 검사한다. 차단 시 422(유형 코드만). */
+      const pv = P.inspect('jsa-analyze', body);
+      if (!pv.ok) { P.reject(res, pv); return; }
       /* SEC-05B 영속 AI 한도 — 외부 공급자 호출 전 예약·판정 */
       const lim = await L.reserve({ sub: a.auth.sub, role: a.auth.role, route: 'jsa-analyze' });
       if (!lim.ok) { L.sendUnavailable(res, lim); return; }
@@ -1197,6 +1202,13 @@ module.exports = async function handler(req, res) {
       });
       return;
     }
+
+    /* SEC-06 개인정보 전송 가드 — 외부 AI·BYOK·모든 폴백·헤지드 호출 전, quota 예약 전에 최종 판정.
+       · 이미지(사진·영상 프레임)가 하나라도 있으면 서버가 가림을 검증할 수 없으므로 하드 차단(422).
+       · 텍스트는 실제 전송 값 화이트리스트(meta 13필드·eval 규칙·파일명)만 정규화 후 2차 검출.
+       · 클라이언트 redaction.applied/maskedCount 는 신뢰하지 않는다. */
+    const pv = P.inspect('jsa-analyze', body);
+    if (!pv.ok) { P.reject(res, pv); return; }
 
     /* SEC-05B 영속 AI 한도 — 검증된 로그인 사용자 UUID·서버 판정 등급으로 외부 AI 호출 전에 예약·판정.
        미설정·오타는 fail-closed, 저장소 실패·시간 초과·계약 위반은 503 fail-closed(공급자 호출 0).

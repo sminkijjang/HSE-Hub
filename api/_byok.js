@@ -127,9 +127,10 @@ async function callGemini(opts) {
   }
   if (!/-lite/.test(opts.model)) gen.thinkingConfig = { thinkingLevel: 'low' };
   const send = async function (generationConfig) {
-    const res = await fetch(GEMINI_ENDPOINT + '/' + opts.model + ':generateContent?key=' + encodeURIComponent(opts.apiKey), {
+    const res = await fetch(GEMINI_ENDPOINT + '/' + opts.model + ':generateContent', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      /* SEC-06 — BYOK 키는 인증 헤더(x-goog-api-key)로만 보낸다. URL 쿼리에 넣으면 접속 로그에 남는다. */
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': opts.apiKey },
       signal: ctl.signal,
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: String(opts.system || '') }] },

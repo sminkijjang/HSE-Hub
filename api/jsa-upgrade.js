@@ -18,6 +18,7 @@ const BYOK = require('./_byok');
 const RL = require('./_ratelimit');
 const G = require('./_guard');
 const L = require('./_limit');
+const P = require('./_privacy');
 
 const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models';
 const MODELS = process.env.JSA_MODEL
@@ -759,6 +760,13 @@ module.exports = async function handler(req, res) {
 
     /* AI 호출에 넘길 이미지 — 문서 이미지를 먼저, 현장 사진을 뒤에 */
     const allImages = docImages.concat(usable);
+
+    /* SEC-06 개인정보 전송 가드 — 외부 AI·BYOK·모든 폴백·헤지드 호출 전, quota 예약 전에 최종 판정.
+       · 문서 이미지(docImages)·현장 사진(photos)이 있으면 하드 차단(422) — 서버 가림 검증 불가.
+       · 텍스트는 실제 전송 값(원문 text 최대 4만자·meta 4필드·파일명)만 정규화 후 2차 검출.
+       · 클라이언트 redaction 플래그는 신뢰하지 않는다. */
+    const pv = P.inspect('jsa-upgrade', body);
+    if (!pv.ok) { P.reject(res, pv); return; }
 
     /* SEC-05B 영속 AI 한도 — 검증된 로그인 사용자 UUID·서버 판정 등급으로 외부 AI 호출 전에 예약·판정.
        미설정·오타는 fail-closed, 저장소 실패·시간 초과·계약 위반은 503 fail-closed(공급자 호출 0).
