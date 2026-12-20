@@ -17,6 +17,9 @@ const require = createRequire(import.meta.url);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const API_DIR = process.env.API_DIR ? path.resolve(process.env.API_DIR) : path.resolve(HERE, '..', 'api');
 const HANDLER = path.join(API_DIR, 'jsa-upgrade.js');
+/* SEC-05A — 합성 로그인 토큰·등급 스텁(실제 키·사용자 아님) */
+const GuardAuth = require(path.resolve(HERE, 'helpers/sec05a-test-auth.cjs'));
+GuardAuth.installEnv();
 
 let passed = 0, failed = 0;
 const t = (name, fn) => { try { fn(); passed++; console.log('  ✔ ' + name); } catch (e) { failed++; console.log('  ✘ ' + name + ' — ' + e.message); } };
@@ -53,7 +56,7 @@ const BODY = {
   detailLevel: 'simple',
   text: '컨베이어 롤러 교체 작업. 전원을 차단하고 덮개를 열어 롤러를 교체한 뒤 덮개를 닫고 재가동한다. 작업자는 안전화와 장갑을 착용한다.',
   meta: { taskName: '컨베이어 롤러 교체' },
-  photos: Array.from({ length: 3 }, (_, i) => ({ name: '현장' + (i + 1) + '.jpg', mimeType: 'image/jpeg', data: 'Rk' + i + 'A'.repeat(4000) }))
+  photos: Array.from({ length: 3 }, (_, i) => ({ name: '현장' + (i + 1) + '.jpg', mimeType: 'image/jpeg', data: 'Rk' + i + 'A'.repeat(4001) }))
 };
 
 async function run(scn) {
@@ -91,9 +94,10 @@ async function run(scn) {
   if (scn.hedgeMs == null) delete process.env.JSA_HEDGE_MS;   /* 미지정 → 코드 기본값(9초) */
   else process.env.JSA_HEDGE_MS = String(scn.hedgeMs);
   const handler = require(HANDLER);
+  GuardAuth.installRoleResolver(require(path.join(API_DIR, '_guard.js')), 'member');
   let out = null;
   const res = { statusCode: 200, headers: {}, setHeader() { }, status(c) { this.statusCode = c; return this; }, json(o) { out = o; return this; }, end() { } };
-  const req = { method: 'POST', headers: { 'content-type': 'application/json' }, body: scn.body || BODY, socket: { remoteAddress: '10.9.9.9' } };
+  const req = { method: 'POST', headers: Object.assign({ 'content-type': 'application/json' }, GuardAuth.authHeader()), body: scn.body || BODY, socket: { remoteAddress: '10.9.9.9' } };
   let done = false;
   const p = Promise.resolve(handler(req, res)).then(() => { done = true; }, () => { done = true; });
   const guard = realNow() + 15000;

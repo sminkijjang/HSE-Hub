@@ -25,6 +25,10 @@
    ========================================================================= */
 (function () {
   var EV = window.JSAEval = {};
+  /* 로그인 토큰 헤더 — 서버 공통 보안 관문(SEC-05A)이 서명·만료·회원 등급을 검증한다 */
+  function authHeaders() {
+    try { return (window.HSEAuth && window.HSEAuth.authHeaders) ? window.HSEAuth.authHeaders() : {}; } catch (e) { return {}; }
+  }
 
   /* ------------------------------------------------------------------ 저장 키 */
   var LS_METHOD = 'hse.jsa.eval.method.v1';     /* 마지막으로 고른 평가 방식 */
@@ -553,7 +557,7 @@
         var kp = (window.HSEBYOK && window.HSEBYOK.payload) ? window.HSEBYOK.payload() : {};
         Object.assign(body, kp || {});
       } catch (e) { /* 키 없이 서버 기본 AI */ }
-      var resp = await fetch(API_STD, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      var resp = await fetch(API_STD, { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, authHeaders()), body: JSON.stringify(body) });
       var data = null;
       try { data = await resp.json(); } catch (e) { data = null; }
       if (!data) throw new Error('서버 응답을 해석하지 못했습니다. (HTTP ' + resp.status + ')');

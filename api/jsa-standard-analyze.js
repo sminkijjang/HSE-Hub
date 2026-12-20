@@ -25,6 +25,7 @@
 
 const BYOK = require('./_byok');
 const RL = require('./_ratelimit');
+const G = require('./_guard');
 
 const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models';
 const MODELS = process.env.JSA_STD_MODEL
@@ -392,27 +393,32 @@ async function callChat(opts) {
 }
 
 module.exports = async function handler(req, res) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
-  if (req.method === 'OPTIONS') { res.status(204).end(); return; }
-  if (req.method !== 'POST') {
-    res.status(405).json({ ok: false, error: 'method_not_allowed', message: 'POST 로 호출하세요.' });
-    return;
-  }
+  /* 공통 보안 관문 — Origin/CORS(허용 목록만 반사, * 제거) → 메서드 → Content-Type */
+  const g = G.enter(req, res, { route: 'jsa-standard-analyze', methods: ['POST'], methodMessage: 'POST 로 호출하세요.' });
+  if (!g.ok) return;
+
   const gate = RL.guard(req, res, 'jsa-standard-analyze');
   if (!gate.ok) return;
   if (!RL.guardBody(req, res, 'jsa-standard-analyze')) return;
+
+  /* 서버 검증 Supabase JWT + 서버 판정 등급(정회원 이상) — 미인증·위조·만료 토큰 차단 */
+  const a = await G.authorize(req, res, { route: 'jsa-standard-analyze', policy: 'required', roles: G.ALLOWED_ROLES });
+  if (!a.ok) return;
 
   const started = Date.now();
   let text = '';
   try {
     const rb = await RL.readBody(req, 'jsa-standard-analyze');
-    if (!rb.ok) { res.status(413).json({ ok: false, error: 'payload_too_large', message: '문서 본문이 너무 큽니다. 앞부분만 잘라 다시 시도해 주세요.' }); return; }
+    if (!rb.ok) {
+      if (rb.invalidJson) { res.status(400).json({ ok: false, error: 'invalid_json', message: '요청 본문이 올바른 JSON 이 아닙니다.' }); return; }
+      res.status(413).json({ ok: false, error: 'payload_too_large', message: '문서 본문이 너무 큽니다. 앞부분만 잘라 다시 시도해 주세요.' }); return;
+    }
     const body = rb.body || {};
+    /* 스키마·텍스트/이미지 상한 검증 — 실패하면 외부 AI 호출 0회 */
+    const v = G.validate('jsa-standard-analyze', body);
+    if (!v.ok) { res.status(v.status || 400).json({ ok: false, error: v.error, message: v.message }); return; }
     text = String(body.text || '').slice(0, MAX_TEXT);
     const images = (Array.isArray(body.images) ? body.images : [])
-      .filter(function (im) { return im && im.data && String(im.data).length <= MAX_IMAGE_B64; })
       .slice(0, MAX_IMAGES)
       .map(function (im) { return { mimeType: String(im.mimeType || 'image/jpeg'), data: String(im.data) }; });
     if (text.replace(/\s/g, '').length < 40 && !images.length) {

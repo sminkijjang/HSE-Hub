@@ -703,6 +703,12 @@
     setTab: setTab, submit: submit, magic: magic, kakao: kakao, logout: logout,
     onBadgeClick: function () { if (!state.session) open('login'); else toggleAccountMenu(); },
     session: function () { return state.session; },
+    /* AI API(/api/jsa-*·/api/hse-agent)에 보낼 로그인 토큰 헤더 — 서버가 서명·만료를 직접 검증한다.
+       로그인 전이면 빈 객체(토큰 없이 보내고, JSA 는 서버가 401 로 막는다). */
+    authHeaders: function () {
+      var t = state.session && state.session.access_token;
+      return (typeof t === 'string' && t) ? { Authorization: 'Bearer ' + t } : {};
+    },
     sessionReady: function () { return state.sessionReady; },
     role: function () { return state.role; },
     roleReady: function () { return state.roleReady; },

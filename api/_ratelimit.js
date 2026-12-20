@@ -228,7 +228,8 @@ async function readBody(req, name) {
   if (req && req.body !== undefined && req.body !== null) {
     if (bodyBytes(req.body) > max) return { ok: false, tooLarge: true };
     if (typeof req.body === 'string') {
-      try { return { ok: true, body: JSON.parse(req.body) }; } catch (e) { return { ok: true, body: {} }; }
+      if (!req.body.trim()) return { ok: true, body: {} };
+      try { return { ok: true, body: JSON.parse(req.body) }; } catch (e) { return { ok: false, invalidJson: true }; }
     }
     return { ok: true, body: req.body };
   }
@@ -246,8 +247,9 @@ async function readBody(req, name) {
     return { ok: true, body: {} };
   }
   const raw = Buffer.concat(chunks).toString('utf8');
+  if (!raw.trim()) return { ok: true, body: {} };
   try { return { ok: true, body: JSON.parse(raw) }; } catch (e) {
-    return { ok: true, body: raw ? { text: raw } : {} };
+    return { ok: false, invalidJson: true };
   }
 }
 

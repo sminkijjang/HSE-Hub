@@ -640,6 +640,11 @@
   function keyPayload() {
     try { return (window.HSEBYOK && window.HSEBYOK.payload) ? window.HSEBYOK.payload() : {}; } catch (e) { return {}; }
   }
+  /* 로그인 토큰 헤더 — 서버 공통 보안 관문(SEC-05A)이 서명·만료·회원 등급을 직접 검증한다.
+     로그인 전이면 빈 객체를 돌려주고 JSA API 는 401 로 안내한다. */
+  function authHeaders() {
+    try { return (window.HSEAuth && window.HSEAuth.authHeaders) ? window.HSEAuth.authHeaders() : {}; } catch (e) { return {}; }
+  }
   function keyLabel(provider) {
     var id = String(provider || '').replace(/^user:/, '');
     var list = (window.HSEBYOK && window.HSEBYOK.providers) || [];
@@ -778,7 +783,7 @@
     try {
       var res = await fetch(CFG.api, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: Object.assign({ 'Content-Type': 'application/json' }, authHeaders()),
         body: JSON.stringify(Object.assign({
           detailLevel: level,
           meta: metaSent.meta,
@@ -3241,7 +3246,7 @@
     try {
       var res = await fetch(CFG.api, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: Object.assign({ 'Content-Type': 'application/json' }, authHeaders()),
         body: JSON.stringify(Object.assign({
           mode: 'split',
           sourceText: splitText.text,
@@ -3428,7 +3433,7 @@
     var maskedImgs = (photos || []).filter(function (p) { return (p.regions || []).length; }).length;
     return fetch(CFG.api, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: Object.assign({ 'Content-Type': 'application/json' }, authHeaders()),
       body: JSON.stringify(Object.assign({
         detailLevel: level,
         meta: metaSent.meta,
@@ -5009,7 +5014,7 @@
       var upMasked = photos.filter(function (p) { return (p.regions || []).length; }).length;
       var res = await fetch(CFG.upgradeApi, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: Object.assign({ 'Content-Type': 'application/json' }, authHeaders()),
         body: JSON.stringify(Object.assign({
           detailLevel: level,
           text: upText.text,

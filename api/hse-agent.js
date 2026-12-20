@@ -23,6 +23,7 @@
 const { AsyncLocalStorage } = require('node:async_hooks');
 const BYOK = require('./_byok');
 const RL = require('./_ratelimit');
+const G = require('./_guard');
 
 const HSE = require('../data/hseData.json');
 const LAWS = require('../data/lawsData.json');
@@ -2551,6 +2552,12 @@ async function userKeyPhase(prompt, userKey, started) {
 
 /* 무료 AI 3단 체인 — 실제로 답한 AI 를 provider 로 돌려준다. 모두 실패하면 failed. */
 async function llmAnswer(question, evidence, builtin, typeHint) {
+  /* 익명 체험 계약 — 로그인 전에는 서버 AI(및 BYOK)를 호출하지 않고 내장 검색만 돌려준다.
+     (책임자 결정으로 HSE_AGENT_ANON_AI=allow 를 명시한 경우에만 예전처럼 허용) */
+  const ctxGate = requestContext();
+  if (ctxGate && ctxGate.aiAllowed === false) {
+    return { failed: true, reason: ctxGate.aiDeniedReason || 'ai_requires_login' };
+  }
   const started = Date.now();
   const prompt = geminiPrompt(question, evidence, builtin, typeHint);
   /* 후처리 검사가 대조할 근거 — 프롬프트에 넣은 근거 + 내장엔진 요약(이미 확인된 값) */
@@ -3712,6 +3719,9 @@ async function answer(question) {
   } else {
     out.engine = 'builtin';
     out.llm = { provider: 'builtin', fallback: !!(g && g.failed), reason: (g && g.reason) || '' };
+    if (g && g.reason === 'ai_requires_login') {
+      out.notes.push('AI 상세 답변은 로그인 후 이용할 수 있습니다. 지금은 내장 검색 결과만 보여 드립니다.');
+    }
   }
 
   return out;
@@ -3719,15 +3729,19 @@ async function answer(question) {
 
 /* ------------------------------ handler ------------------------------ */
 module.exports = async function handler(req, res) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
-
-  if (req.method === 'OPTIONS') { res.status(204).end(); return; }
+  /* 공통 보안 관문 — Origin/CORS(허용 목록만 반사, * 제거) → 메서드 → Content-Type */
+  const g = G.enter(req, res, { route: 'hse-agent', methods: ['GET', 'POST'], methodMessage: 'GET 또는 POST 로 호출하세요.' });
+  if (!g.ok) return;
 
   /* IP 기준 레이트리밋 + 전역 일일 상한(공통 가드) */
   const gate = RL.guard(req, res, 'hse-agent');
   if (!gate.ok) return;
+
+  /* 인증은 선택 — 토큰이 없으면 익명 체험(내장 검색), 토큰이 있는데 틀리면 401(익명으로 내려가지 않음) */
+  const a = await G.authorize(req, res, { route: 'hse-agent', policy: 'optional', roles: G.ALLOWED_ROLES });
+  if (!a.ok) return;
+  const aiAllowed = a.auth.authenticated ? a.auth.roleAllowed : G.anonAiAllowed();
+  const aiDeniedReason = aiAllowed ? '' : (a.auth.authenticated ? 'forbidden_role' : 'ai_requires_login');
 
   try {
     let question = '';
@@ -3737,7 +3751,19 @@ module.exports = async function handler(req, res) {
     } else if (req.method === 'POST') {
       if (!RL.guardBody(req, res, 'hse-agent')) return;
       body = req.body;
-      if (typeof body === 'string') { try { body = JSON.parse(body); } catch (e) { body = {}; } }
+      if (typeof body === 'string') {
+        if (!body.trim()) body = {};
+        else {
+          try { body = JSON.parse(body); } catch (e) {
+            res.status(400).json({ ok: false, error: 'invalid_json', message: '요청 본문이 올바른 JSON 이 아닙니다.' });
+            return;
+          }
+        }
+      }
+      if (body === undefined || body === null) body = {};
+      /* 스키마·텍스트 상한 검증 — 실패하면 외부 AI 호출 0회 */
+      const v = G.validate('hse-agent', body);
+      if (!v.ok) { res.status(v.status || 400).json({ ok: false, error: v.error, message: v.message }); return; }
       question = String((body && (body.question || body.q)) || '');
     } else {
       res.status(405).json({ ok: false, error: 'method_not_allowed' });
@@ -3750,6 +3776,8 @@ module.exports = async function handler(req, res) {
 
     /* 본인 키는 POST 본문으로만 받는다(GET 은 서버 기본 AI). 요청 문맥에 넣어 answer() 전체가 본다. */
     const store = {
+      aiAllowed: aiAllowed,
+      aiDeniedReason: aiDeniedReason,
       userKey: req.method === 'POST' ? BYOK.readUserKey(body) : null,
       /* 최근 대화 턴 — "그거 VOC 대상이야?" 같은 이어 묻기를 직전 주제로 풀어 준다(agent.js 가 보낸다) */
       history: req.method === 'POST' ? normalizeHistory(body && body.history) : [],

@@ -15,6 +15,10 @@
 'use strict';
 (function () {
   var P45 = window.JSAP45 = {};
+  /* 로그인 토큰 헤더 — 서버 공통 보안 관문(SEC-05A)이 서명·만료·회원 등급을 검증한다 */
+  function authHeaders() {
+    try { return (window.HSEAuth && window.HSEAuth.authHeaders) ? window.HSEAuth.authHeaders() : {}; } catch (e) { return {}; }
+  }
 
   /* ------------------------------------------------------------------ 설정 */
   var CFG = P45.config = {
@@ -1106,7 +1110,7 @@
 
     try {
       var res = await fetch(CFG.api, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+        method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, authHeaders()), body: JSON.stringify(body)
       });
       var data = null;
       try { data = await res.json(); } catch (e) { data = null; }

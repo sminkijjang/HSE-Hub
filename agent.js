@@ -6,6 +6,12 @@
 const HAI = (function () {
   'use strict';
 
+  /* 로그인 토큰 헤더 — 서버 공통 보안 관문(SEC-05A)이 서명·만료·회원 등급을 검증한다.
+     로그인 전에는 빈 객체(서버는 내장 검색만 돌려준다). */
+  function authHeaders() {
+    try { return (window.HSEAuth && window.HSEAuth.authHeaders) ? window.HSEAuth.authHeaders() : {}; } catch (e) { return {}; }
+  }
+
   const ENDPOINT = '/api/hse-agent';
   const RETRY_DELAY_MS = 600;           /* 일시적 네트워크 끊김 시 자동 재시도 대기 */
   const RETRYABLE_STATUS = [502, 503, 504]; /* 게이트웨이·일시 장애만 자동 재시도 */
@@ -865,7 +871,7 @@ const HAI = (function () {
     try { keyBody = (window.HSEBYOK && HSEBYOK.payload) ? HSEBYOK.payload() : {}; } catch (e) { keyBody = {}; }
     try {
       res = await fetch(ENDPOINT, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, authHeaders()),
         /* history = 앞선 대화 턴 — 서버가 지시어(그것·이거)를 이 주제로 풀어 답한다 */
         body: JSON.stringify(Object.assign({ question, history: history || [] }, keyBody)),
         signal: signal

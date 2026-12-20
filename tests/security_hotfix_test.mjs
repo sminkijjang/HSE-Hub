@@ -53,6 +53,11 @@ const health = require(path.join(ROOT, 'api/ai-health.js'));
 const jsaAnalyze = require(path.join(ROOT, 'api/jsa-analyze.js'));
 const jsaUpgrade = require(path.join(ROOT, 'api/jsa-upgrade.js'));
 const BYOK = require(path.join(ROOT, 'api/_byok.js'));
+/* SEC-05A 관문 도입 뒤에도 나머지 보안 동작을 그대로 검증한다 — 합성 로그인 토큰 사용 */
+const GuardAuth = require(path.join(ROOT, 'tests/helpers/sec05a-test-auth.cjs'));
+GuardAuth.installEnv();
+const GUARD = require(path.join(ROOT, 'api/_guard.js'));
+GuardAuth.installRoleResolver(GUARD, 'member');
 
 /* 네트워크 대체 — 어떤 요청도 실제로 나가지 않는다 */
 let fetchCalls = [];
@@ -283,7 +288,7 @@ async function runAnalyze(extra) {
     photos: [],
     userKey: { provider: 'gemini', apiKey: 'dummy-user-key-0001' }
   }, extra);
-  await jsaAnalyze(mkReq({ method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-for': '198.51.100.50' }, body }), res);
+  await jsaAnalyze(mkReq({ method: 'POST', headers: Object.assign({ 'content-type': 'application/json', 'x-forwarded-for': '198.51.100.50' }, GuardAuth.authHeader()), body }), res);
   return { res, calls: fetchCalls.slice() };
 }
 {
@@ -318,7 +323,7 @@ section('3-2. 내 키 실패 시 서버 키 미전환 (jsa-upgrade)');
     docImages: [],
     userKey: { provider: 'gemini', apiKey: 'dummy-user-key-0001' }
   };
-  await jsaUpgrade(mkReq({ method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-for': '198.51.100.51' }, body }), res);
+  await jsaUpgrade(mkReq({ method: 'POST', headers: Object.assign({ 'content-type': 'application/json', 'x-forwarded-for': '198.51.100.51' }, GuardAuth.authHeader()), body }), res);
   check('jsa-upgrade: user_key_failed', res.body && res.body.error === 'user_key_failed', 'error=' + (res.body && res.body.error));
   check('jsa-upgrade: AI 호출 1건뿐 (서버 체인 미호출)', fetchCalls.length === 1, fetchCalls.length + '건');
 }
@@ -335,7 +340,7 @@ section('3-3. 내 키 실패 시 서버 키 미전환 (hse-agent)');
   const res = mkRes();
   await agent(mkReq({
     method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-forwarded-for': '198.51.100.52' },
+    headers: Object.assign({ 'content-type': 'application/json', 'x-forwarded-for': '198.51.100.52' }, GuardAuth.authHeader()),
     query: {},
     body: { question: '안전모 착용 의무 알려줘', userKey: { provider: 'gemini', apiKey: 'dummy-user-key-0001' } }
   }), res);

@@ -20,6 +20,9 @@ const API_DIR = process.env.API_DIR
   ? path.resolve(process.env.API_DIR)
   : path.resolve(HERE, '..', 'api');
 const HANDLER = path.join(API_DIR, 'jsa-analyze.js');
+/* SEC-05A — 합성 로그인 토큰·등급 스텁(실제 키·사용자 아님) */
+const GuardAuth = require(path.resolve(HERE, 'helpers/sec05a-test-auth.cjs'));
+GuardAuth.installEnv();
 
 let passed = 0, failed = 0;
 const t = (name, fn) => { try { fn(); passed++; console.log('  ✔ ' + name); } catch (e) { failed++; console.log('  ✘ ' + name + ' — ' + e.message); } };
@@ -46,7 +49,7 @@ const GOOD = {
   observed: ['컨베이어', '덮개 열림'], needCheck: ['프레임 사이 확인'], ppe: ['안전화'], tools: ['렌치']
 };
 
-const frame = (i) => 'Rk' + i + 'A'.repeat(120000);
+const frame = (i) => 'Rk' + i + 'A'.repeat(120001);   /* 길이 4의 배수 — base64 검증 통과 */
 /* 영상 n장 프레임 본문(20초 영상 가정) — 프레임 수 변경(8→6) 뒤에도 백업 균등 추출을 확인한다 */
 const videoBody = (n, detailLevel) => ({
   detailLevel: detailLevel || 'simple', sourceType: 'video',
@@ -95,9 +98,10 @@ async function run(scn) {
   if (scn.hedgeMs == null) delete process.env.JSA_HEDGE_MS;   /* 미지정 → 코드 기본값(9초) */
   else process.env.JSA_HEDGE_MS = String(scn.hedgeMs);
   const handler = require(HANDLER);
+  GuardAuth.installRoleResolver(require(path.join(API_DIR, '_guard.js')), 'member');
   let out = null;
   const res = { statusCode: 200, headers: {}, setHeader() { }, status(c) { this.statusCode = c; return this; }, json(o) { out = o; return this; }, end() { } };
-  const req = { method: 'POST', headers: { 'content-type': 'application/json' }, body: scn.body || BODY, socket: { remoteAddress: '10.9.9.9' } };
+  const req = { method: 'POST', headers: Object.assign({ 'content-type': 'application/json' }, GuardAuth.authHeader()), body: scn.body || BODY, socket: { remoteAddress: '10.9.9.9' } };
   let done = false;
   const p = Promise.resolve(handler(req, res)).then(() => { done = true; }, () => { done = true; });
   const guard = realNow() + 15000;

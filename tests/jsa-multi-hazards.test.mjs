@@ -21,6 +21,9 @@ import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+/* SEC-05A — 합성 로그인 토큰·등급 스텁(실제 키·사용자 아님) */
+const GuardAuth = require(path.join(__dirname, 'helpers/sec05a-test-auth.cjs'));
+GuardAuth.installEnv();
 
 process.env.GEMINI_API_KEY = process.env.GEMINI_API_KEY || 'test-key';
 process.env.JSA_HEDGE_MS = process.env.JSA_HEDGE_MS || '0';   /* 헤지 비활성 — 한 번만 호출 */
@@ -46,7 +49,7 @@ function fakeRes() {
 function fakeReq(body) {
   return {
     method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-forwarded-for': '127.0.0.1' },
+    headers: Object.assign({ 'content-type': 'application/json', 'x-forwarded-for': '127.0.0.1' }, GuardAuth.authHeader()),
     socket: { remoteAddress: '127.0.0.1' },
     body: JSON.stringify(body)
   };
@@ -70,6 +73,7 @@ const UPGRADE = path.join(__dirname, '..', 'api', 'jsa-upgrade.js');
 
 const analyze = require(ANALYZE);
 const upgrade = require(UPGRADE);
+GuardAuth.installRoleResolver(require(path.join(__dirname, '..', 'api', '_guard.js')), 'member');
 
 /* ---------------------------------------------------------------- 1) 분석 */
 const MODEL_ROWS = {
