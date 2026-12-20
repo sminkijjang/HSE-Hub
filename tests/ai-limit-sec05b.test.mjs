@@ -90,7 +90,13 @@ const BASE_ENV = {
   JSA_HEDGE_MS: '0',
   AI_GLOBAL_DAILY_CAP: '100000',
   HSE_AGENT_DAILY_CAP: '100000',
-  HSE_AGENT_BASE: 'http://127.0.0.1:9'
+  HSE_AGENT_BASE: 'http://127.0.0.1:9',
+  VERCEL: undefined,
+  VERCEL_ENV: undefined,
+  NODE_ENV: undefined,
+  CF_PAGES: undefined,
+  NETLIFY: undefined,
+  AWS_LAMBDA_FUNCTION_NAME: undefined
 };
 function applyEnv(obj) {
   for (const [k, v] of Object.entries(obj)) {
@@ -99,12 +105,14 @@ function applyEnv(obj) {
 }
 function limiterEnv(overrides = {}) { applyEnv(Object.assign({}, BASE_ENV, overrides)); }
 function disableLimiter() { applyEnv({ HSE_AI_PERSISTENT_LIMIT: undefined }); }
+function legacyBypassEnv(extra = {}) { limiterEnv(Object.assign({ HSE_AI_PERSISTENT_LIMIT: 'offline-test-only' }, extra)); }
 const REAL_NOW = Date.now;
 
 /* ------------------------------ 공급자 fetch 스텁 ------------------------------ */
 const realFetch = global.fetch;
 let fetchLog = [];
 let stubMode = 'analyze';
+let storeFetchHook = null;   /* 저장소 응답 계약 시험용 합성 fetch (실제 네트워크 아님) */
 const ANALYZE_GOOD = {
   summary: '테스트 작업개요', flow: ['1. 준비', '2. 작업', '3. 정리'],
   phases: [
@@ -155,7 +163,7 @@ function providerText(kind, cls) {
 }
 global.fetch = async (url, opts) => {
   const u = String(url);
-  if (u.indexOf(storeUrl) === 0) return realFetch(url, opts);
+  if (u.indexOf(storeUrl) === 0) return storeFetchHook ? storeFetchHook(url, opts) : realFetch(url, opts);
   const cls = classifyUrl(u);
   fetchLog.push({ url: u, cls });
   if (cls === 'other') {
@@ -257,12 +265,16 @@ function nextIp() {
 }
 
 /* ================================================================ 0. 정적/기본 */
-section('0. 정적 확인 · 기본 비활성(기존 SEC-05A 동작 보존) · 공통 마스킹 연결');
+section('0. 정적 확인 · 기본 fail-closed(미설정=외부 AI 차단) · 오프라인 테스트 우회 · 공통 마스킹 연결');
 {
   const limitSrc = fs.readFileSync(path.join(ROOT, 'api/_limit.js'), 'utf8');
   check('api/_limit.js — 원자 RPC 경로 hse_ai_limit_claim', /hse_ai_limit_claim/.test(limitSrc));
   check('api/_limit.js — UUID HMAC-SHA256 해시(원문 UUID 저장·전송 없음)', /createHmac\('sha256'/.test(limitSrc) && /p_user_hash/.test(limitSrc));
   check('api/_limit.js — 서버 판정 등급만 한도 매핑(member/admin/super_admin)', /r === 'member'/.test(limitSrc) && /r === 'admin' \|\| r === 'super_admin'/.test(limitSrc));
+  check("api/_limit.js — 저장소 fetch redirect:'error' + 응답 크기 상한", /redirect:\s*'error'/.test(limitSrc) && /MAX_RESPONSE_BYTES/.test(limitSrc) && /store_oversize/.test(limitSrc));
+  check('api/_limit.js — 응답 계약 필드 7개·정확히 1행 배열·엄격 정수 검증', /data\.length !== 1/.test(limitSrc) && /Number\.isSafeInteger/.test(limitSrc) && /ROW_KEYS/.test(limitSrc));
+  check("api/_limit.js — 오프라인 테스트 전용 모드 상수·운영 환경 거부", /FLAG_OFFLINE_TEST\s*=\s*'offline-test-only'/.test(limitSrc) && /VERCEL/.test(limitSrc) && /VERCEL_ENV/.test(limitSrc) && /NODE_ENV/.test(limitSrc) && /bypass_refused/.test(limitSrc));
+  check('api/_limit.js — 시각 인자(p_now) 미전송 계약', !/p_now\s*:/.test(limitSrc) && !/Date\.now\(\)\.toISOString/.test(limitSrc));
   for (const f of ['hse-agent', 'jsa-analyze', 'jsa-upgrade', 'jsa-standard-analyze']) {
     const s = fs.readFileSync(path.join(ROOT, 'api', f + '.js'), 'utf8');
     check('api/' + f + '.js — L.reserve 연결', /const L = require\('\.\/_limit'\)/.test(s) && /L\.reserve\(/.test(s));
@@ -279,15 +291,40 @@ section('0. 정적 확인 · 기본 비활성(기존 SEC-05A 동작 보존) · �
 limiterEnv(); disableLimiter(); resetStore();
 {
   const r = await call('jsa-analyze', { headers: authHeader(U_MEMBER), stub: 'analyze' });
-  check('기본 비활성 — 한도 미설정이면 기존처럼 200 허용', r.status === 200 && r.body && r.body.ok === true, 'status=' + r.status);
-  check('기본 비활성 — 저장소 호출 0', claimsCount() === 0);
-  check('기본 비활성 — 공급자 호출 정상', r.ai.length >= 1, 'ai=' + r.ai.length);
+  check('기본 fail-closed(스위치 미설정) — jsa-analyze 503 ai_limit_unavailable', r.status === 503 && r.body && r.body.error === 'ai_limit_unavailable' && /no-store/i.test(r.headers['cache-control'] || ''), 'status=' + r.status);
+  check('기본 fail-closed — 저장소 호출 0 · 공급자 호출 0', claimsCount() === 0 && r.ai.length === 0, 'ai=' + r.ai.length);
+  const rHse = await call('hse-agent', { headers: authHeader(U_MEMBER), stub: 'agent' });
+  check('기본 fail-closed — hse-agent 200 내장 검색 대체(ai_limit_unavailable) · 공급자 0', rHse.status === 200 && rHse.body.ok === true && rHse.body.llm.provider === 'builtin' && rHse.body.llm.reason === 'ai_limit_unavailable' && rHse.ai.length === 0, 'provider=' + (rHse.body.llm && rHse.body.llm.provider));
+  const rAnon = await call('hse-agent', { headers: {}, stub: 'agent' });
+  check('기본 fail-closed — 익명 hse-agent 내장 검색 · 공급자 0', rAnon.status === 200 && rAnon.body.llm.provider === 'builtin' && rAnon.ai.length === 0);
+
+  /* 명시적으로 지정된 오프라인 테스트 전용 모드만 기존 동작 호환 */
+  legacyBypassEnv(); resetStore();
+  const rB = await call('jsa-analyze', { headers: authHeader(U_MEMBER), stub: 'analyze' });
+  check('오프라인 테스트 전용 우회(offline-test-only) — 기존처럼 200 허용 · 저장소 호출 0 · 공급자 정상', rB.status === 200 && rB.body && rB.body.ok === true && claimsCount() === 0 && rB.ai.length >= 1, 'status=' + rB.status);
+  limiterEnv();
 }
 
 /* ================================================================ 1. 설정 검증 */
 section('1. 환경 설정·상한 검증 (30/200/3000 은 검증용 설정값)');
 limiterEnv({ HSE_AI_PERSISTENT_LIMIT: undefined });
-check('스위치 미설정 — configStatus enabled=false', L.configStatus().enabled === false && L.configStatus().ok === true);
+{
+  const cs0 = L.configStatus();
+  check('스위치 미설정 — configStatus fail-closed(enabled=false, ok=false, reason=flag_not_enabled)', cs0.enabled === false && cs0.ok === false && cs0.failClosed === true && cs0.reason === 'flag_not_enabled', JSON.stringify(cs0));
+  for (const bad of ['onn', 'off', 'false', 'ONN', 'yes']) {
+    limiterEnv({ HSE_AI_PERSISTENT_LIMIT: bad });
+    const csb = L.configStatus();
+    check("스위치 오타/비활성 값 '" + bad + "' — fail-closed(flag_invalid_fail_closed)", csb.enabled === false && csb.ok === false && csb.failClosed === true && csb.reason === 'flag_invalid_fail_closed', JSON.stringify(csb));
+  }
+  limiterEnv({ HSE_AI_PERSISTENT_LIMIT: 'offline-test-only' });
+  const csBy = L.configStatus();
+  check('오프라인 테스트 전용 모드(비운영) — enabled=false, ok=true, mode=offline_test', csBy.enabled === false && csBy.ok === true && csBy.mode === 'offline_test' && csBy.failClosed === false && csBy.reason === 'offline_test_bypass');
+  for (const [label, over] of [['VERCEL=1', { VERCEL: '1' }], ['VERCEL_ENV=preview', { VERCEL_ENV: 'preview' }], ['NODE_ENV=production', { NODE_ENV: 'production' }], ['CF_PAGES=1', { CF_PAGES: '1' }], ['NETLIFY=true', { NETLIFY: 'true' }], ['AWS_LAMBDA_FUNCTION_NAME=fn', { AWS_LAMBDA_FUNCTION_NAME: 'fn' }]]) {
+    limiterEnv(Object.assign({ HSE_AI_PERSISTENT_LIMIT: 'offline-test-only' }, over));
+    const csx = L.configStatus();
+    check('오프라인 우회 거부 — ' + label + ' → bypass_refused_in_runtime(fail-closed)', csx.enabled === false && csx.ok === false && csx.failClosed === true && csx.reason === 'bypass_refused_in_runtime' && L.modeOf() === 'bypass_refused', JSON.stringify(csx));
+  }
+}
 limiterEnv();
 {
   const cs = L.configStatus();
@@ -435,7 +472,7 @@ resetStore();
 }
 
 /* ================================================================ 4. 익명 정책 */
-section('4. 익명 정책 — 기본 비활성 유지 · 영속 한도 활성 시 익명 스위치 무력');
+section('4. 익명 정책 — 기본 fail-closed · 영속 한도 활성 시 익명 스위치 무력');
 limiterEnv(); resetStore();
 {
   const rPost = await call('hse-agent', { headers: {}, ip: nextIp(), stub: 'agent' });
@@ -449,9 +486,12 @@ limiterEnv(); resetStore();
   limiterEnv({ HSE_AGENT_ANON_AI: 'allow' }); resetStore();
   const rAnonAllow = await call('hse-agent', { headers: {}, ip: nextIp(), stub: 'agent' });
   check('영속 한도 활성 + HSE_AGENT_ANON_AI=allow → 여전히 익명 AI 불가(내장 검색 · 예약 0 · AI 0)', rAnonAllow.status === 200 && rAnonAllow.body.llm.provider === 'builtin' && rAnonAllow.body.llm.reason === 'ai_requires_login' && claimsCount() === 0 && rAnonAllow.ai.length === 0);
-  disableLimiter(); resetStore();
+  limiterEnv({ HSE_AI_PERSISTENT_LIMIT: undefined, HSE_AGENT_ANON_AI: 'allow' }); resetStore();
+  const rFailAnon = await call('hse-agent', { headers: {}, ip: nextIp(), stub: 'agent' });
+  check('fail-closed(미설정) + HSE_AGENT_ANON_AI=allow → 여전히 익명 AI 0(내장 검색)', rFailAnon.status === 200 && rFailAnon.body.llm.provider === 'builtin' && rFailAnon.ai.length === 0 && claimsCount() === 0);
+  legacyBypassEnv({ HSE_AGENT_ANON_AI: 'allow' }); resetStore();
   const rLegacy = await call('hse-agent', { headers: {}, ip: nextIp(), stub: 'agent' });
-  check('영속 한도 비활성(기본) — 기존 익명 스위치 동작 보존(AI 호출)', rLegacy.status === 200 && rLegacy.body.llm.provider === 'gemini' && rLegacy.ai.length >= 1 && claimsCount() === 0);
+  check('오프라인 테스트 전용 우회 — 기존 익명 스위치 동작 보존(AI 호출)', rLegacy.status === 200 && rLegacy.body.llm.provider === 'gemini' && rLegacy.ai.length >= 1 && claimsCount() === 0);
 }
 
 /* ================================================================ 5. 저장소 장애·미설정 */
@@ -514,14 +554,15 @@ limiterEnv({ HSE_AI_LIMIT_MEMBER_DAILY: '1' }); resetStore();
   const at2359 = Date.parse('2026-12-20T14:59:00Z'); /* 2026-12-20 23:59:00 KST */
   const at0000 = Date.parse('2026-12-20T15:00:05Z'); /* 2026-12-21 00:00:05 KST */
   try {
-    Date.now = () => at2359;
-    const tok1 = signJwt({ sub: U_MEMBER }, Math.floor(at2359 / 1000));
+    Date.now = () => at2359;                       /* JWT 유효시간 등 클라이언트 시계 */
+    await store.control({ nowMs: at2359 });        /* 테스트 전용 저장소(DB 서버) 시각 주입 — RPC 는 시각 인자를 받지 않는다 */
     const r1 = await call('jsa-analyze', { headers: authHeader(U_MEMBER, {}, Math.floor(at2359 / 1000)), ip: nextIp(), stub: 'analyze' });
     check('23:59 KST 첫 요청 — 200 허용', r1.status === 200 && r1.body.ok === true, 'status=' + r1.status + ' err=' + (r1.body && r1.body.error));
     const r2 = await call('jsa-analyze', { headers: authHeader(U_MEMBER, {}, Math.floor(at2359 / 1000)), ip: nextIp(), stub: 'analyze' });
     check('23:59 KST 두 번째 — 429 daily_limit · Retry-After 60초', r2.status === 429 && r2.body.error === 'daily_limit' && r2.headers['retry-after'] === '60' && r2.body.retryAfterSec === 60, 'rt=' + r2.headers['retry-after']);
     check('23:59 KST 거부 — AI 0', r2.ai.length === 0);
     Date.now = () => at0000;
+    await store.control({ nowMs: at0000 });
     const r3 = await call('jsa-analyze', { headers: authHeader(U_MEMBER, {}, Math.floor(at0000 / 1000)), ip: nextIp(), stub: 'analyze' });
     check('00:00:05 KST(다음 날) — 새 구간으로 200 허용', r3.status === 200 && r3.body.ok === true, 'status=' + r3.status + ' err=' + (r3.body && r3.body.error));
     const st = stats();
@@ -530,6 +571,7 @@ limiterEnv({ HSE_AI_LIMIT_MEMBER_DAILY: '1' }); resetStore();
     check('전역 카운터도 날짜별로 분리', st.globals.length === 2);
   } finally {
     Date.now = REAL_NOW;
+    await store.control({ nowMs: null });
   }
 }
 limiterEnv({ HSE_AI_LIMIT_MEMBER_DAILY: '30', HSE_AI_LIMIT_ADMIN_DAILY: '200', HSE_AI_LIMIT_GLOBAL_DAILY: '35' }); resetStore();
@@ -754,6 +796,327 @@ limiterEnv(); resetStore();
   check('저장소 사용자 키 형식 — 64 hex HMAC만', stats().users.every((u) => /^[0-9a-f]{64}$/.test(u.user_hash)));
   check('저장소 로그 항목 키 — day/user_hash/role/allowed/reason만', stats().log.every((x) => Object.keys(x).sort().join(',') === 'allowed,day,reason,role,user_hash'));
   check('저장소 응답·로그에 서비스 키 없음', !JSON.stringify(stats()).includes(STORE_KEY));
+}
+
+
+/* ================================================================ 10. 저장소 응답 계약 엄격 검증 */
+section('10. 저장소 응답 계약 엄격 검증 — 악성·불완전 응답 fail-closed (4개 라우트 + split)');
+limiterEnv(); resetStore();
+const CONTRACT_ROUTES = [
+  ['jsa-analyze', { stub: 'analyze' }],
+  ['jsa-upgrade', { stub: 'upgrade' }],
+  ['jsa-standard-analyze', { stub: 'standard' }],
+  ['hse-agent', { stub: 'agent' }],
+  ['jsa-analyze-split', { stub: 'analyze', split: true }]
+];
+async function callContractRoute(r) {
+  const name = r[0];
+  const o = r[1] || {};
+  if (o.split) return call('jsa-analyze', { headers: authHeader(U_MEMBER), ip: nextIp(), body: bodyFor('jsa-analyze-split'), apiRoute: 'jsa-analyze', stub: o.stub });
+  return call(name, { headers: authHeader(U_MEMBER), ip: nextIp(), stub: o.stub });
+}
+let hookCalls = [];
+function hookStore(makeRes) {
+  hookCalls = [];
+  storeFetchHook = async (url, fopts) => {
+    hookCalls.push({ url: String(url), opts: fopts || {} });
+    return makeRes(url, fopts);
+  };
+}
+function mkFetchRes(text, opts = {}) {
+  const status = opts.status === undefined ? 200 : opts.status;
+  const len = Buffer.byteLength(String(text), 'utf8');
+  return {
+    ok: status >= 200 && status < 300,
+    status: status,
+    headers: { get: (k) => String(k).toLowerCase() === 'content-length' ? String(len) : null },
+    text: async () => String(text)
+  };
+}
+function mkStreamRes(chunks) {
+  const ref = { cancelled: false };
+  const res = {
+    ok: true, status: 200,
+    headers: { get: () => null },
+    body: {
+      getReader() {
+        let i = 0;
+        return {
+          read: async () => (i < chunks.length ? { done: false, value: new TextEncoder().encode(chunks[i++]) } : { done: true, value: undefined }),
+          cancel: async () => { ref.cancelled = true; }
+        };
+      }
+    },
+    text: async () => { throw new Error('stream path expected'); }
+  };
+  return { res, ref };
+}
+async function contractRoutesBlocked() {
+  const detail = [];
+  for (const r of CONTRACT_ROUTES) {
+    const res = await callContractRoute(r);
+    const isHse = r[0] === 'hse-agent';
+    const good = isHse
+      ? (res.status === 200 && res.body && res.body.llm && res.body.llm.provider === 'builtin' && res.body.llm.reason === 'ai_limit_unavailable' && res.ai.length === 0)
+      : (res.status === 503 && res.body && res.body.error === 'ai_limit_unavailable' && /no-store/i.test(res.headers['cache-control'] || '') && res.ai.length === 0);
+    if (!good) detail.push(r[0] + ':' + res.status + '/' + (res.body && res.body.error) + '/ai' + res.ai.length);
+  }
+  return detail;
+}
+
+{
+  const validAllow = { allowed: true, reason: '', user_count: 1, user_limit: 30, global_count: 1, global_limit: 3000, retry_after_sec: 0 };
+  const V = (o) => Object.assign({}, validAllow, o);
+  const missingUserCount = V({ allowed: false, reason: 'global_daily_cap', global_count: 3000, retry_after_sec: 60 });
+  delete missingUserCount.user_count;
+  const badPayloads = [
+    ['비배열 단일 객체', validAllow],
+    ['빈 배열 []', []],
+    ['2행 배열 [valid, valid]', [validAllow, validAllow]],
+    ['[{allowed:true}] 필드 누락', [{ allowed: true }]],
+    ['[{allowed:true},{allowed:false}] 2행', [{ allowed: true }, { allowed: false }]],
+    ['음수·문자열 카운터', [{ allowed: true, user_count: -1, global_count: 'abc' }]],
+    ['허용인데 카운터가 한도 초과', [V({ user_count: 31, global_count: 3001 })]],
+    ['allowed 문자열 "true"', [V({ allowed: 'true' })]],
+    ['allowed:true 인데 reason 비어있지 않음', [V({ reason: 'user_daily_limit' })]],
+    ['allowed:true 인데 retry_after_sec 60', [V({ retry_after_sec: 60 })]],
+    ['allowed:true user_count 0', [V({ user_count: 0 })]],
+    ['allowed:true global_count 0', [V({ global_count: 0 })]],
+    ['allowed:true user_count 소수 1.5', [V({ user_count: 1.5 })]],
+    ['allowed:true user_count 문자열 "1"', [V({ user_count: '1' })]],
+    ['allowed:true user_count NaN', [V({ user_count: NaN })]],
+    ['user_limit 불일치(31 vs 요청 30)', [V({ user_limit: 31 })]],
+    ['global_limit 불일치(3001 vs 요청 3000)', [V({ global_limit: 3001 })]],
+    ['extra 필드 추가', [V({ extra: 1 })]],
+    ['row null', [null]],
+    ['알 수 없는 reason', [V({ allowed: false, reason: 'nope', user_count: 30, retry_after_sec: 60 })]],
+    ['user_daily_limit 인데 user_count 29 < 30', [V({ allowed: false, reason: 'user_daily_limit', user_count: 29, global_count: 100, retry_after_sec: 60 })]],
+    ['user_daily_limit 인데 global_count 3000(>=한도)', [V({ allowed: false, reason: 'user_daily_limit', user_count: 30, global_count: 3000, retry_after_sec: 60 })]],
+    ['user_daily_limit retry 0', [V({ allowed: false, reason: 'user_daily_limit', user_count: 30, global_count: 100, retry_after_sec: 0 })]],
+    ['user_daily_limit retry 90000(>86400)', [V({ allowed: false, reason: 'user_daily_limit', user_count: 30, global_count: 100, retry_after_sec: 90000 })]],
+    ['user_daily_limit retry 문자열', [V({ allowed: false, reason: 'user_daily_limit', user_count: 30, global_count: 100, retry_after_sec: '60' })]],
+    ['global_daily_cap 인데 user_count 1(널 아님)', [V({ allowed: false, reason: 'global_daily_cap', user_count: 1, global_count: 3000, retry_after_sec: 60 })]],
+    ['global_daily_cap 인데 global_count 2999(<한도)', [V({ allowed: false, reason: 'global_daily_cap', user_count: null, global_count: 2999, retry_after_sec: 60 })]],
+    ['global_daily_cap retry 0', [V({ allowed: false, reason: 'global_daily_cap', user_count: null, global_count: 3000, retry_after_sec: 0 })]],
+    ['global_daily_cap user_count 누락', [missingUserCount]]
+  ];
+
+  /* 정상 계약 응답은 5개 경로 모두 통과해야 한다 */
+  hookStore(() => mkFetchRes(JSON.stringify([validAllow])));
+  for (const r of CONTRACT_ROUTES) {
+    const res = await callContractRoute(r);
+    check('정상 계약 응답 통과 — ' + r[0] + ' (200 · 공급자 호출)', res.status === 200 && res.body && res.body.ok === true && res.ai.length >= 1, 'status=' + res.status + ' err=' + (res.body && res.body.error));
+  }
+  const lastOpts = hookCalls[hookCalls.length - 1];
+  const sent = JSON.parse(lastOpts.opts.body);
+  check("저장소 fetch — redirect:'error' · POST · 서비스 키 헤더", lastOpts.opts.redirect === 'error' && lastOpts.opts.method === 'POST' && lastOpts.opts.headers && lastOpts.opts.headers.apikey === STORE_KEY);
+  check('저장소 요청 본문 — 4필드만(p_user_hash 64hex, p_now 없음)', Object.keys(sent).sort().join(',') === 'p_global_limit,p_role,p_user_hash,p_user_limit' && /^[0-9a-f]{64}$/.test(sent.p_user_hash) && sent.p_user_limit === 30 && sent.p_global_limit === 3000 && !('p_now' in sent));
+
+  /* Lily 독립 재현 4종 포함 29종 계약 위반 → 모든 라우트(+split) fail-closed · 공급자 0 */
+  for (const [label, payload] of badPayloads) {
+    hookStore(() => mkFetchRes(JSON.stringify(payload)));
+    const detail = await contractRoutesBlocked();
+    check('계약 위반 fail-closed — ' + label + ' (5개 경로 · 공급자 0)', detail.length === 0, detail.join(' | '));
+  }
+
+  /* 정상 거부 응답 — 한도 하향 후 누적 카운터가 신규 한도보다 큰 경우 포함 */
+  const denialCases = [
+    ['user_daily_limit(정상)', { allowed: false, reason: 'user_daily_limit', user_count: 30, user_limit: 30, global_count: 100, global_limit: 3000, retry_after_sec: 3600 }, 'daily_limit', 3600],
+    ['user_daily_limit(한도 하향 후 초과 카운터 35/30)', { allowed: false, reason: 'user_daily_limit', user_count: 35, user_limit: 30, global_count: 100, global_limit: 3000, retry_after_sec: 3600 }, 'daily_limit', 3600],
+    ['global_daily_cap(정상, user_count null)', { allowed: false, reason: 'global_daily_cap', user_count: null, user_limit: 30, global_count: 3000, global_limit: 3000, retry_after_sec: 120 }, 'global_daily_cap', 120],
+    ['global_daily_cap(한도 하향 후 초과 카운터 3005/3000)', { allowed: false, reason: 'global_daily_cap', user_count: null, user_limit: 30, global_count: 3005, global_limit: 3000, retry_after_sec: 120 }, 'global_daily_cap', 120]
+  ];
+  for (const [label, row, err, retry] of denialCases) {
+    hookStore(() => mkFetchRes(JSON.stringify([row])));
+    const rJsa = await callContractRoute(CONTRACT_ROUTES[0]);
+    const rHse = await callContractRoute(CONTRACT_ROUTES[3]);
+    const okJ = rJsa.status === 429 && rJsa.body && rJsa.body.error === err && rJsa.body.retryAfterSec === retry && rJsa.headers['retry-after'] === String(retry) && rJsa.ai.length === 0;
+    const okH = rHse.status === 429 && rHse.body && rHse.body.error === err && rHse.body.retryAfterSec === retry && rHse.headers['retry-after'] === String(retry) && rHse.ai.length === 0;
+    check('정상 거부 계약 통과 — ' + label + ' (429 · Retry-After ' + retry + ' · AI 0)', okJ && okH, 'jsa=' + rJsa.status + '/' + (rJsa.body && rJsa.body.error) + ' hse=' + rHse.status + '/' + (rHse.body && rHse.body.error));
+  }
+
+  /* 비JSON·비200 응답도 fail-closed */
+  storeFetchHook = null;
+  hookStore(() => mkFetchRes('not json {'));
+  const dNon = await contractRoutesBlocked();
+  check('비JSON 응답 — 5개 경로 fail-closed · 공급자 0', dNon.length === 0, dNon.join(' | '));
+  hookStore(() => mkFetchRes(JSON.stringify([validAllow]), { status: 201 }));
+  const r201 = await callContractRoute(CONTRACT_ROUTES[0]);
+  check('저장소 201(200 아님) — 503 fail-closed · AI 0', r201.status === 503 && r201.body.error === 'ai_limit_unavailable' && r201.ai.length === 0);
+  storeFetchHook = null; resetStore(); limiterEnv();
+}
+
+/* ================================================================ 11. 스위치 fail-closed */
+section('11. 스위치 미설정·오타·오프라인 테스트 우회 운영 거부 — 모든 라우트 fail-closed');
+{
+  const flagCases = [
+    ['미설정', undefined], ['빈 문자열', ''], ['오타 onn', 'onn'], ['off', 'off'], ['ONN', 'ONN']
+  ];
+  for (const [label, val] of flagCases) {
+    limiterEnv({ HSE_AI_PERSISTENT_LIMIT: val }); resetStore();
+    const detail = await contractRoutesBlocked();
+    check('스위치 ' + label + ' — 5개 경로 fail-closed · 저장소 0 · 공급자 0', detail.length === 0 && claimsCount() === 0, detail.join(' | ') + ' claims=' + claimsCount());
+  }
+  {
+    const warns = [];
+    const origWarn = console.warn;
+    console.warn = (...a) => { warns.push(a.map((x) => String(x)).join(' ')); };
+    limiterEnv({ HSE_AI_PERSISTENT_LIMIT: 'onn' }); resetStore();
+    const r = await call('jsa-analyze', { headers: authHeader(U_MEMBER), stub: 'analyze' });
+    console.warn = origWarn;
+    const w = warns.join('\n');
+    check('오타 로그 — reason=flag_invalid_fail_closed 코드만(비밀·원문 없음)', r.status === 503 && w.includes('flag_invalid_fail_closed') && !w.includes(STORE_KEY) && !w.includes(HASH_SECRET));
+  }
+  {
+    limiterEnv({ HSE_AI_PERSISTENT_LIMIT: undefined }); resetStore();
+    check('enforced() — 미설정·오타·on 은 true, 오프라인 우회(비운영)는 false', L.enforced() === true);
+    legacyBypassEnv(); resetStore();
+    check('enforced() — offline-test-only(비운영)은 false', L.enforced() === false && L.enabled() === false);
+    limiterEnv({ HSE_AI_PERSISTENT_LIMIT: 'offline-test-only', VERCEL: '1' });
+    check('enforced() — offline-test-only + VERCEL=1 은 true(우회 거부)', L.enforced() === true && L.modeOf() === 'bypass_refused');
+    limiterEnv();
+  }
+  /* 비운영 오프라인 테스트 전용 모드 — 5개 경로 기존 동작 호환 */
+  legacyBypassEnv(); resetStore();
+  {
+    let ok = 0; const detail = [];
+    for (const r of CONTRACT_ROUTES) {
+      const res = await callContractRoute(r);
+      if (res.status === 200 && res.body && res.body.ok === true && res.ai.length >= 1) ok++;
+      else detail.push(r[0] + ':' + res.status + '/ai' + res.ai.length);
+    }
+    check('오프라인 테스트 전용 모드(비운영) — 5개 경로 모두 200 허용 · 저장소 호출 0', ok === 5 && claimsCount() === 0, detail.join(' | '));
+  }
+  /* 실제 운영/배포 표시가 하나라도 있으면 오프라인 우회도 거부 */
+  const prodMarks = [
+    ['VERCEL=1', { VERCEL: '1' }],
+    ['VERCEL_ENV=production', { VERCEL_ENV: 'production' }],
+    ['VERCEL_ENV=preview', { VERCEL_ENV: 'preview' }],
+    ['NODE_ENV=production', { NODE_ENV: 'production' }],
+    ['CF_PAGES=1', { CF_PAGES: '1' }],
+    ['NETLIFY=true', { NETLIFY: 'true' }],
+    ['AWS_LAMBDA_FUNCTION_NAME=fn', { AWS_LAMBDA_FUNCTION_NAME: 'fn' }]
+  ];
+  for (const [label, over] of prodMarks) {
+    limiterEnv(Object.assign({ HSE_AI_PERSISTENT_LIMIT: 'offline-test-only' }, over)); resetStore();
+    const detail = await contractRoutesBlocked();
+    check('운영 표시 ' + label + ' — 오프라인 우회 거부(fail-closed) · 5개 경로 차단 · 저장소 0', detail.length === 0 && claimsCount() === 0, detail.join(' | '));
+  }
+  {
+    const warns = [];
+    const origWarn = console.warn;
+    console.warn = (...a) => { warns.push(a.map((x) => String(x)).join(' ')); };
+    limiterEnv({ HSE_AI_PERSISTENT_LIMIT: 'offline-test-only', VERCEL: '1' }); resetStore();
+    const r = await call('jsa-analyze', { headers: authHeader(U_MEMBER), stub: 'analyze' });
+    console.warn = origWarn;
+    check('운영 우회 거부 — 503 · reason=bypass_refused_in_runtime', r.status === 503 && r.ai.length === 0 && warns.join('\n').includes('bypass_refused_in_runtime'));
+  }
+  limiterEnv(); resetStore();
+}
+
+/* ================================================================ 12. SQL 정적 + TTL/잠금 경계 (모의) */
+section('12. SQL 정적 검증(시각 정본·p_keep_days>=1·현재일 삭제 불가·잠금 순서 global→user) + TTL 경계 모의');
+{
+  const sqlSrc = fs.readFileSync(path.join(ROOT, 'docs/sql/sec05b_ai_rate_limit.sql'), 'utf8');
+  const rbSrc = fs.readFileSync(path.join(ROOT, 'docs/sql/sec05b_ai_rate_limit_rollback.sql'), 'utf8');
+  const claimPub = /create or replace function public\.hse_ai_limit_claim\(([\s\S]*?)\)\s*returns/.exec(sqlSrc);
+  const claimAt = /create or replace function public\.hse_ai_limit_claim_at\(([\s\S]*?)\)\s*returns/.exec(sqlSrc);
+  const cleanupBlk = /create or replace function public\.hse_ai_limit_cleanup[\s\S]*?\$\$;/.exec(sqlSrc);
+  const claimAtBlk = /create or replace function public\.hse_ai_limit_claim_at[\s\S]*?\$\$;/.exec(sqlSrc);
+
+  check('SQL — 노출 RPC hse_ai_limit_claim 시그니처에 p_now 없음(4인자)', !!claimPub && !/p_now/.test(claimPub[1]) && /p_user_hash/.test(claimPub[1]) && /p_role/.test(claimPub[1]) && /p_user_limit/.test(claimPub[1]) && /p_global_limit/.test(claimPub[1]));
+  check('SQL — 노출 RPC 는 now() 를 넘겨 내부 함수 hse_ai_limit_claim_at 호출(DB 서버 시각 정본)', /hse_ai_limit_claim_at\(now\(\),/.test(sqlSrc));
+  check('SQL — 내부 함수 hse_ai_limit_claim_at 은 p_now timestamptz + null 거부(invalid_now)', !!claimAt && /p_now\s+timestamptz/.test(claimAt[1]) && /if p_now is null then/.test(sqlSrc) && /invalid_now/.test(sqlSrc));
+  check('SQL — 내부 함수 EXECUTE 4개 API 역할 전부 회수(public/anon/authenticated/service_role)', /revoke all on function public\.hse_ai_limit_claim_at\(timestamptz, text, text, integer, integer\)\s*from public, anon, authenticated, service_role;/.test(sqlSrc));
+  check('SQL — 노출 RPC EXECUTE 는 service_role 만(public/anon/authenticated 회수)', /revoke all on function public\.hse_ai_limit_claim\(text, text, integer, integer\) from public, anon, authenticated;/.test(sqlSrc) && /grant execute on function public\.hse_ai_limit_claim\(text, text, integer, integer\) to service_role;/.test(sqlSrc));
+  check('SQL — claim 일자 계산은 (p_now at time zone Asia/Seoul)::date, p_now 는 now() 에서만', /v_day := \(p_now at time zone 'Asia\/Seoul'\)::date;/.test(sqlSrc) && !/hse_ai_limit_claim\([^)]*p_now/.test(sqlSrc));
+  check('SQL — cleanup p_keep_days >= 1 강제(0·음수 거부, p_keep_days < 0 아님)', !!cleanupBlk && /p_keep_days < 1/.test(cleanupBlk[0]) && !/p_keep_days < 0/.test(sqlSrc) && /invalid_keep_days/.test(cleanupBlk[0]));
+  check('SQL — cleanup 현재 KST 일자(day < v_today) 삭제 불가 조건 명시 + 오늘은 DB now() 기준', !!cleanupBlk && (cleanupBlk[0].match(/day < v_today/g) || []).length >= 2 && /v_today := \(now\(\) at time zone 'Asia\/Seoul'\)::date;/.test(cleanupBlk[0]) && /v_cutoff := v_today - p_keep_days;/.test(cleanupBlk[0]));
+  check('SQL — cleanup 잠금 순서 global → user (global delete 가 먼저)', !!cleanupBlk && cleanupBlk[0].indexOf('delete from public.hse_ai_rate_limit_global') >= 0 && cleanupBlk[0].indexOf('delete from public.hse_ai_rate_limit_global') < cleanupBlk[0].indexOf('delete from public.hse_ai_rate_limit_user'));
+  check('SQL — claim 잠금 순서 global → user (global FOR UPDATE 가 먼저)', !!claimAtBlk && claimAtBlk[0].indexOf('from public.hse_ai_rate_limit_global g') >= 0 && claimAtBlk[0].indexOf('from public.hse_ai_rate_limit_global g') < claimAtBlk[0].indexOf('from public.hse_ai_rate_limit_user u') && /for update;/.test(claimAtBlk[0]));
+  check('SQL — 테이블 RLS + 권한 회수(최소 권한) 유지', /enable row level security/.test(sqlSrc) && /revoke all on table public\.hse_ai_rate_limit_user from public, anon, authenticated, service_role;/.test(sqlSrc));
+  check('롤백 SQL — 새 함수 시그니처(claim 4인자·claim_at 5인자·cleanup) 모두 drop', /drop function if exists public\.hse_ai_limit_claim_at\(timestamptz, text, text, integer, integer\);/.test(rbSrc) && /drop function if exists public\.hse_ai_limit_claim\(text, text, integer, integer\);/.test(rbSrc) && /drop function if exists public\.hse_ai_limit_cleanup\(integer\);/.test(rbSrc));
+  check('롤백 SQL — 기본이 fail-closed(스위치 제거로 취약 경로 자동 복귀 아님) 명시', /fail-closed/.test(rbSrc) && /자동 복귀하지 않는다/.test(rbSrc));
+
+  /* 모의(synthetic) TTL 경계 — 위 SQL 조건을 JS 로 옮긴 확인. 실제 PostgreSQL 실행이 아니다(엔진 부재). */
+  const addDays = (dayStr, delta) => { const d = new Date(dayStr + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + delta); return d.toISOString().slice(0, 10); };
+  const cleanupBoundary = (today, keepDays, days) => {
+    if (keepDays === null || !Number.isInteger(keepDays) || keepDays < 1 || keepDays > 30) return { error: 'invalid_keep_days' };
+    const cutoff = addDays(today, -keepDays);
+    return { cutoff, deleted: days.filter((d) => d <= cutoff && d < today), kept: days.filter((d) => !(d <= cutoff && d < today)) };
+  };
+  const badKeep = [0, -1, 31, null, 1.5].every((k) => cleanupBoundary('2026-12-21', k, ['2026-12-21']).error === 'invalid_keep_days');
+  check('TTL 모의(실제 PG 아님) — p_keep_days 0·-1·31·null·소수 거부(상한 초기화 차단)', badKeep);
+  const c1 = cleanupBoundary('2026-12-21', 1, ['2026-12-19', '2026-12-20', '2026-12-21']);
+  check('TTL 모의(실제 PG 아님) — keep_days=1 이면 어제(12-20)까지 삭제, 오늘(12-21) 유지', c1.cutoff === '2026-12-20' && c1.deleted.join(',') === '2026-12-19,2026-12-20' && c1.kept.join(',') === '2026-12-21');
+  const c30 = cleanupBoundary('2026-12-31', 30, ['2026-11-30', '2026-12-01', '2026-12-31']);
+  check('TTL 모의(실제 PG 아님) — keep_days=30 경계: cutoff(12-01) 삭제·오늘(12-31) 유지', c30.cutoff === '2026-12-01' && c30.deleted.join(',') === '2026-11-30,2026-12-01' && c30.kept.join(',') === '2026-12-31');
+  let todaySafe = true;
+  for (let k = 1; k <= 30; k++) {
+    const r = cleanupBoundary('2026-12-21', k, ['2026-12-21']);
+    if (r.error || r.deleted.length !== 0 || r.cutoff > '2026-12-20') todaySafe = false;
+  }
+  check('TTL 모의(실제 PG 아님) — keep_days 1..30 전부에서 오늘 행 삭제 0·cutoff <= 어제', todaySafe);
+}
+
+/* ================================================================ 13. 추가 방어 — redirect·크기 상한·원문 로그 금지 */
+section("13. 추가 방어 — 저장소 fetch redirect:'error' · 응답 크기 상한 · 로그 원문 금지");
+limiterEnv(); resetStore();
+{
+  /* 실제 loopback 저장소의 307 redirect 를 redirect:'error' 가 따라가지 않고 실패하는지 */
+  resetStore();
+  await store.control({ mode: 'redirect' });
+  const rRed = await call('jsa-analyze', { headers: authHeader(U_MEMBER), stub: 'analyze' });
+  const stRed = stats();
+  check("저장소 307 redirect — redirect:'error' 로 차단(리다이렉트 대상 요청 0) · 503 · AI 0", rRed.status === 503 && rRed.body.error === 'ai_limit_unavailable' && rRed.ai.length === 0 && stRed.otherPathHits === 0, 'status=' + rRed.status + ' otherPathHits=' + stRed.otherPathHits);
+  await store.control({ mode: 'normal' });
+
+  /* 실제 loopback 저장소의 70KiB 응답(Content-Length) → 상한 초과 차단 */
+  resetStore();
+  await store.control({ mode: 'oversize' });
+  const warnsBig = [];
+  const origWarn0 = console.warn;
+  console.warn = (...a) => { warnsBig.push(a.map((x) => String(x)).join(' ')); };
+  const rBig = await call('jsa-analyze', { headers: authHeader(U_MEMBER), stub: 'analyze' });
+  console.warn = origWarn0;
+  check('저장소 응답 70KiB(>64KiB) — store_oversize 로 차단(503) · AI 0', rBig.status === 503 && rBig.body.error === 'ai_limit_unavailable' && rBig.ai.length === 0 && warnsBig.join('\n').includes('store_oversize'), 'status=' + rBig.status);
+  await store.control({ mode: 'normal' });
+
+  check('응답 크기 상한 상수 = 64 KiB', L.MAX_RESPONSE_BYTES === 65536);
+
+  /* Content-Length 없는 스트림이 상한 초과 → 스트림 cancel + fail-closed */
+  {
+    const bigChunks = ['[', ' '.repeat(40 * 1024), ' '.repeat(40 * 1024), ']'];
+    const mk = mkStreamRes(bigChunks);
+    hookStore(() => mk.res);
+    const rStreamBig = await call('jsa-analyze', { headers: authHeader(U_MEMBER), stub: 'analyze' });
+    check('스트림 응답 상한 초과(Content-Length 없음) — cancel 호출 · 503 store_oversize · AI 0', rStreamBig.status === 503 && rStreamBig.body.error === 'ai_limit_unavailable' && rStreamBig.ai.length === 0 && mk.ref.cancelled === true, 'status=' + rStreamBig.status + ' cancelled=' + mk.ref.cancelled);
+  }
+  /* Content-Length 없는 정상 스트림(2조각)은 통과 */
+  {
+    const goodJson = JSON.stringify([{ allowed: true, reason: '', user_count: 1, user_limit: 30, global_count: 1, global_limit: 3000, retry_after_sec: 0 }]);
+    const mid = Math.floor(goodJson.length / 2);
+    const mk = mkStreamRes([goodJson.slice(0, mid), goodJson.slice(mid)]);
+    hookStore(() => mk.res);
+    const rStreamOk = await call('jsa-analyze', { headers: authHeader(U_MEMBER), stub: 'analyze' });
+    check('스트림 응답 정상(2조각) — 상한 이내면 정상 200 · 공급자 호출', rStreamOk.status === 200 && rStreamOk.body.ok === true && rStreamOk.ai.length >= 1 && mk.ref.cancelled === false, 'status=' + rStreamOk.status);
+  }
+
+  /* 저장소 원문 본문이 로그·응답에 남지 않는다 */
+  {
+    const marker = 'synthetic-store-body-marker-9911';
+    const warns = [];
+    const origWarn = console.warn;
+    console.warn = (...a) => { warns.push(a.map((x) => String(x)).join(' ')); };
+    hookStore(() => mkFetchRes(JSON.stringify([{ allowed: true, reason: marker, user_count: marker, user_limit: 30, global_count: 1, global_limit: 3000, retry_after_sec: 0 }])));
+    const rBad = await call('jsa-analyze', { headers: authHeader(U_MEMBER), stub: 'analyze' });
+    hookStore(() => mkFetchRes(marker + ' error body', { status: 500 }));
+    const r500 = await call('jsa-analyze', { headers: authHeader(U_MEMBER), stub: 'analyze' });
+    console.warn = origWarn;
+    const w = warns.join('\n');
+    check('저장소 응답 원문 로그 금지 — reason 코드(store_invalid/store_status)만, 마커 원문 0', rBad.status === 503 && r500.status === 503 && w.includes('store_invalid') && w.includes('store_status') && !w.includes(marker) && !JSON.stringify(rBad.body).includes(marker) && !JSON.stringify(r500.body).includes(marker));
+  }
+  storeFetchHook = null; resetStore(); limiterEnv();
 }
 
 /* ------------------------------ 정리 ------------------------------ */

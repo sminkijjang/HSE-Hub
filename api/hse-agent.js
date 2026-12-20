@@ -3776,11 +3776,12 @@ module.exports = async function handler(req, res) {
     if (question.length > 300) { res.status(400).json({ ok: false, error: 'question_too_long', message: '질문은 300자 이내로 입력해 주세요.' }); return; }
 
     /* SEC-05B 영속 AI 한도 — 검증된 로그인 사용자 UUID·서버 판정 등급으로 외부 AI 호출 전에 예약·판정.
-       활성화 전(HSE_AI_PERSISTENT_LIMIT 미설정)에는 기존 흐름 그대로(skipped).
-       활성화 시 익명 외부 AI 스위치(HSE_AGENT_ANON_AI)는 효력 없음 — 익명 체험·토큰 발급 없음. */
+       기본은 fail-closed — HSE_AI_PERSISTENT_LIMIT=on 이 아니면(미설정·오타 포함) 외부 AI 를 열지 않고
+       내장 검색으로 대체한다(오프라인 테스트 전용 우회는 실제 운영 환경에서 거부됨).
+       한도 활성/차단 상태에서는 익명 외부 AI 스위치(HSE_AGENT_ANON_AI)도 효력 없음 — 익명 체험·토큰 발급 없음. */
     let gateAiAllowed = aiAllowed;
     let gateDeniedReason = aiDeniedReason;
-    if (!a.auth.authenticated && L.enabled()) {
+    if (!a.auth.authenticated && L.enforced()) {
       gateAiAllowed = false;
       gateDeniedReason = 'ai_requires_login';
     }

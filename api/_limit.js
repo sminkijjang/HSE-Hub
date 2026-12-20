@@ -13,15 +13,22 @@
      · 한 번의 원자적 저장소 연산(RPC)으로 사용자 일일 한도 + 전역 일일 한도를
        판정·예약한다. allowed=true 일 때만 핸들러가 외부 AI 를 호출한다.
      · 한도 초과 → 429 + Retry-After (한국 시간 자정 리셋).
-       저장소 실패/시간 초과/미설정 → fail-closed(ok:false, unavailable:true).
+       저장소 실패/시간 초과/미설정/계약 위반 → fail-closed(ok:false, unavailable:true).
        JSA 3종은 503, hse-agent 는 기존 형식의 내장 검색 대체(공급자 호출 0).
 
-   활성화 스위치
-     HSE_AI_PERSISTENT_LIMIT=on  일 때만 동작한다. 미설정/그 밖의 값은 기존 SEC-05A
-     동작 그대로(이 모듈은 skipped 통과) — 운영 정책 결정 전 기본 활성화하지 않는다.
+   활성화 스위치 (기본 fail-closed)
+     HSE_AI_PERSISTENT_LIMIT=on 일 때만 영속 한도가 동작한다.
+     미설정 또는 'on' 이 아닌 값(오타 'onn' 포함)은 외부 AI 를 열지 않는 fail-closed 다.
+       → JSA 3종(+split) 503, hse-agent 200 내장 검색 대체, 외부 공급자 호출 0.
+       → 공개 내장 검색은 그대로 동작한다.
+     명시적 오프라인 테스트 전용 모드 HSE_AI_PERSISTENT_LIMIT=offline-test-only 는
+     기존 호환 테스트를 위해서만 쓸 수 있다. VERCEL·VERCEL_ENV·NODE_ENV=production
+     등 실제 운영/배포 환경 표시가 하나라도 있으면 이 우회도 거부(fail-closed)된다.
+     롤백도 안전한 차단 상태(스위치 제거 = fail-closed)를 기본으로 하며, 과거의
+     취약한 무제한 경로로 자동 복귀하지 않는다.
 
    환경변수 (값은 코드에 두지 않는다)
-     HSE_AI_PERSISTENT_LIMIT      'on' 일 때만 영속 한도 강제
+     HSE_AI_PERSISTENT_LIMIT      'on' 일 때만 영속 한도 강제(그 밖은 fail-closed)
      HSE_AI_LIMIT_HASH_SECRET     사용자 UUID 해시용 서버 비밀(16자 이상, 32자 이상 권장)
      HSE_AI_LIMIT_MEMBER_DAILY    member 일일 한도 (1..1000)
      HSE_AI_LIMIT_ADMIN_DAILY     admin·super_admin 일일 한도 (1..2000)
@@ -31,18 +38,28 @@
      SUPABASE_SERVICE_ROLE_KEY    RPC 호출 키(서버 밖으로 나가지 않는다)
 
    저장소 계약: POST {SUPABASE_URL}/rest/v1/rpc/hse_ai_limit_claim
-     요청 JSON: { p_user_hash, p_role, p_user_limit, p_global_limit, p_now }
-     응답(행 1개): { allowed, reason, user_count, user_limit, global_count,
-                    global_limit, retry_after_sec }
+     요청 JSON: { p_user_hash, p_role, p_user_limit, p_global_limit }
+       (시각은 보내지 않는다 — 일자·자정까지 남은 초는 DB 서버 시각 now() 가 정본)
+     응답: 정확히 1행짜리 JSON 배열 [{ allowed, reason, user_count, user_limit,
+            global_count, global_limit, retry_after_sec }] — 필드 7개만, 엄격 정수.
+     응답이 배열이 아니거나 행 수가 1이 아니거나 필드·형식·한도 일치·카운터 일관성이
+     어긋나면 store_invalid 로 fail-closed(503 / 내장 검색 대체, 공급자 호출 0).
+     저장소 fetch 는 redirect:'error', 응답 크기 상한(MAX_RESPONSE_BYTES), 원문 로그 금지.
    DDL·최소 권한·복구·TTL 은 docs/sql/sec05b_ai_rate_limit.sql · docs/security-ai-limit-sec05b.md.
    ========================================================================== */
 
 const crypto = require('crypto');
 
 const FLAG = 'HSE_AI_PERSISTENT_LIMIT';
+const FLAG_ON = 'on';
+const FLAG_OFFLINE_TEST = 'offline-test-only';
 const RPC_PATH = '/rest/v1/rpc/hse_ai_limit_claim';
 const MIN_SECRET_LEN = 16;
+const MAX_RESPONSE_BYTES = 64 * 1024;      /* 저장소 응답 상한 64 KiB */
+const INT4_MAX = 2147483647;               /* Postgres integer 상한 */
+const MAX_RETRY_SEC = 86400;               /* KST 자정까지 최대 86400초 */
 const UUID_RE = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+const ROW_KEYS = ['allowed', 'reason', 'user_count', 'user_limit', 'global_count', 'global_limit', 'retry_after_sec'];
 const BOUNDS = {
   member: { min: 1, max: 1000 },
   admin: { min: 1, max: 2000 },
@@ -55,9 +72,43 @@ function envStr(name) {
   return v === undefined || v === null ? '' : String(v).trim();
 }
 
-/* 영속 한도 스위치 — 'on' 만 활성. 미설정이면 기존 동작(SEC-05A) 그대로. */
+/* 실제 배포/운영 환경 표시가 있으면 오프라인 테스트 우회를 허용하지 않는다. */
+function runtimeIsDeployed() {
+  const e = process.env || {};
+  const has = (name) => { const v = e[name]; return v !== undefined && v !== null && String(v).trim() !== ''; };
+  if (has('VERCEL')) return true;
+  if (has('VERCEL_ENV')) return true;
+  if (has('CF_PAGES')) return true;
+  if (has('CF_PAGES_BRANCH')) return true;
+  if (has('NETLIFY')) return true;
+  if (has('AWS_LAMBDA_FUNCTION_NAME')) return true;
+  if (has('AWS_EXECUTION_ENV')) return true;
+  if (String(e.NODE_ENV || '').trim().toLowerCase() === 'production') return true;
+  return false;
+}
+
+/* 스위치 상태
+   enforced      HSE_AI_PERSISTENT_LIMIT=on — 영속 한도 강제
+   offline_test  정확히 'offline-test-only' 이고 운영 환경 표시 없음 — 테스트 호환 우회
+   bypass_refused 오프라인 우회 값을 배포/운영 환경에서 지정 → fail-closed
+   flag_unset    미설정 → fail-closed
+   flag_invalid  그 밖의 값(오타 'onn' 등) → fail-closed */
+function modeOf() {
+  const raw = envStr(FLAG).toLowerCase();
+  if (raw === FLAG_ON) return 'enforced';
+  if (raw === FLAG_OFFLINE_TEST) return runtimeIsDeployed() ? 'bypass_refused' : 'offline_test';
+  if (!raw) return 'flag_unset';
+  return 'flag_invalid';
+}
+
+/* 'on' 만 활성. 미설정·오타는 fail-closed 이며 'enabled()=false' 다. */
 function enabled() {
-  return envStr(FLAG).toLowerCase() === 'on';
+  return modeOf() === 'enforced';
+}
+
+/* 외부 AI 를 관문(한도) 아래 두어야 하는 상태인가 — 오프라인 테스트 전용 우회만 예외. */
+function enforced() {
+  return modeOf() !== 'offline_test';
 }
 
 function strictInt(raw) {
@@ -136,12 +187,12 @@ function hashUser(sub, secret) {
   return crypto.createHmac('sha256', String(secret)).update('hse-ai-limit:v1:' + String(sub)).digest('hex');
 }
 
-/* KST(UTC+9) 기준 날짜 키 — 저장소 SQL 의 (p_now at time zone 'Asia/Seoul')::date 와 같은 규칙 */
+/* KST(UTC+9) 기준 날짜 키 — 저장소 SQL 의 (now() at time zone 'Asia/Seoul')::date 와 같은 규칙 */
 function kstDay(nowMs) {
   return new Date(nowMs + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
 }
 
-/* 한국 시간 자정까지 남은 초 */
+/* 한국 시간 자정까지 남은 초 (표시·단위 검증용 — 판정은 DB 서버 시각이 정본) */
 function secToKstMidnight(nowMs) {
   const shifted = new Date(nowMs + 9 * 60 * 60 * 1000);
   shifted.setUTCHours(24, 0, 0, 0);
@@ -163,21 +214,124 @@ function unavailable(route, reason) {
   };
 }
 
-function toInt(v) {
-  const n = Number(v);
-  return Number.isFinite(n) ? Math.floor(n) : 0;
+function isInt4(v, min, max) {
+  return typeof v === 'number' && Number.isSafeInteger(v) && v >= min && v <= max;
+}
+
+/* 저장소 응답 계약 엄격 검증 — 조금이라도 애매하거나 불완전하면 거부(fail-closed).
+   계약(행 1개짜리 배열, 필드 7개, 엄격 정수):
+     allowed=true  reason='' , retry_after_sec=0, 1<=user_count<=user_limit,
+                   1<=global_count<=global_limit
+     allowed=false reason='user_daily_limit':
+                   retry_after_sec 1..86400, user_count>=user_limit (한도 하향 시 초과값 허용),
+                   0<=global_count<global_limit
+     allowed=false reason='global_daily_cap':
+                   retry_after_sec 1..86400, user_count=null, global_count>=global_limit
+   user_limit·global_limit 은 요청한 한도와 정확히 일치해야 한다. */
+function validateClaimRow(data, expectedUserLimit, expectedGlobalLimit) {
+  if (!Array.isArray(data) || data.length !== 1) return { ok: false };
+  const row = data[0];
+  if (!row || typeof row !== 'object' || Array.isArray(row)) return { ok: false };
+  const keys = Object.keys(row);
+  if (keys.length !== ROW_KEYS.length) return { ok: false };
+  for (const k of ROW_KEYS) {
+    if (!Object.prototype.hasOwnProperty.call(row, k)) return { ok: false };
+  }
+  if (typeof row.allowed !== 'boolean') return { ok: false };
+  if (typeof row.reason !== 'string' || row.reason.length > 64) return { ok: false };
+  if (!isInt4(row.user_limit, 1, 2000) || row.user_limit !== expectedUserLimit) return { ok: false };
+  if (!isInt4(row.global_limit, 1, 100000) || row.global_limit !== expectedGlobalLimit) return { ok: false };
+  if (!isInt4(row.retry_after_sec, 0, MAX_RETRY_SEC)) return { ok: false };
+
+  if (row.allowed === true) {
+    if (row.reason !== '') return { ok: false };
+    if (row.retry_after_sec !== 0) return { ok: false };
+    if (!isInt4(row.user_count, 1, row.user_limit)) return { ok: false };
+    if (!isInt4(row.global_count, 1, row.global_limit)) return { ok: false };
+    return { ok: true, row: row };
+  }
+  if (row.reason === 'user_daily_limit') {
+    if (!isInt4(row.retry_after_sec, 1, MAX_RETRY_SEC)) return { ok: false };
+    if (!isInt4(row.user_count, row.user_limit, INT4_MAX)) return { ok: false };
+    if (!isInt4(row.global_count, 0, row.global_limit - 1)) return { ok: false };
+    return { ok: true, row: row };
+  }
+  if (row.reason === 'global_daily_cap') {
+    if (!isInt4(row.retry_after_sec, 1, MAX_RETRY_SEC)) return { ok: false };
+    if (row.user_count !== null) return { ok: false };
+    if (!isInt4(row.global_count, row.global_limit, INT4_MAX)) return { ok: false };
+    return { ok: true, row: row };
+  }
+  return { ok: false };
+}
+
+/* 저장소 응답 읽기 — 크기 상한을 넘으면 즉시 중단(스트림 cancel)하고 버린다. */
+async function readBoundedText(res, maxBytes) {
+  if (!res) return { ok: false, reason: 'store_read_error' };
+  try {
+    const h = res.headers;
+    const cl = h && typeof h.get === 'function' ? h.get('content-length') : null;
+    if (cl !== null && cl !== undefined) {
+      const n = Number(cl);
+      if (!Number.isFinite(n) || n < 0 || n > maxBytes) return { ok: false, reason: 'store_oversize' };
+    }
+  } catch (e) { /* 헤더 판독 실패는 스트림 상한으로 다시 막는다 */ }
+
+  if (res.body && typeof res.body.getReader === 'function') {
+    let reader;
+    try { reader = res.body.getReader(); } catch (e) { return { ok: false, reason: 'store_read_error' }; }
+    const chunks = [];
+    let total = 0;
+    try {
+      for (;;) {
+        const step = await reader.read();
+        if (!step || step.done) break;
+        const val = step.value;
+        const len = val && typeof val.byteLength === 'number' ? val.byteLength : (val && typeof val.length === 'number' ? val.length : 0);
+        total += len;
+        if (total > maxBytes) {
+          try { await reader.cancel(); } catch (e2) { /* ignore */ }
+          return { ok: false, reason: 'store_oversize' };
+        }
+        if (val && val.length) chunks.push(Buffer.from(val));
+      }
+    } catch (e) {
+      try { await reader.cancel(); } catch (e2) { /* ignore */ }
+      return { ok: false, reason: 'store_read_error' };
+    }
+    return { ok: true, text: Buffer.concat(chunks).toString('utf8') };
+  }
+  if (typeof res.text !== 'function') return { ok: false, reason: 'store_read_error' };
+  try {
+    const raw = await res.text();
+    if (typeof raw !== 'string') return { ok: false, reason: 'store_invalid' };
+    if (Buffer.byteLength(raw, 'utf8') > maxBytes) return { ok: false, reason: 'store_oversize' };
+    return { ok: true, text: raw };
+  } catch (e) {
+    return { ok: false, reason: 'store_read_error' };
+  }
 }
 
 /* 한도 판정·예약 (한 번의 원자적 저장소 연산)
    반환:
-     비활성  { enabled:false, ok:true, allowed:true, skipped:true }
+     오프라인 테스트 전용 우회 { enabled:false, ok:true, allowed:true, skipped:true, offlineTestBypass:true }
      허용    { enabled:true, ok:true, allowed:true, skipped:false, userCount, userLimit, globalCount, globalLimit }
      초과    { enabled:true, ok:true, allowed:false, status:429, error:'daily_limit'|'global_daily_cap', reason, retryAfterSec, message }
      불가    { enabled:true, ok:false, unavailable:true, status:503, error:'ai_limit_unavailable', reason } */
 async function reserve(opts) {
-  if (!enabled()) return { enabled: false, ok: true, allowed: true, skipped: true };
   const o = opts || {};
   const route = String(o.route || 'ai');
+  const mode = modeOf();
+  if (mode === 'offline_test') {
+    return { enabled: false, ok: true, allowed: true, skipped: true, offlineTestBypass: true };
+  }
+  if (mode !== 'enforced') {
+    const why = mode === 'flag_unset' ? 'flag_unset_fail_closed'
+      : mode === 'bypass_refused' ? 'bypass_refused_in_runtime'
+        : 'flag_invalid_fail_closed';
+    return unavailable(route, why);
+  }
+
   const sub = String(o.sub || '');
   const role = String(o.role || '');
   if (!UUID_RE.test(sub)) return unavailable(route, 'invalid_subject');
@@ -187,13 +341,11 @@ async function reserve(opts) {
   const userLimit = limitForRole(role, cfg);
   if (!userLimit) return unavailable(route, 'invalid_role');
 
-  const nowMs = Number.isFinite(o.now) ? o.now : Date.now();
   const payload = {
     p_user_hash: hashUser(sub, cfg.secret),
     p_role: role,
     p_user_limit: userLimit,
-    p_global_limit: cfg.globalLimit,
-    p_now: new Date(nowMs).toISOString()
+    p_global_limit: cfg.globalLimit
   };
 
   const ctl = new AbortController();
@@ -208,32 +360,29 @@ async function reserve(opts) {
         Accept: 'application/json'
       },
       body: JSON.stringify(payload),
+      redirect: 'error',
       signal: ctl.signal
     });
-    if (!res || !res.ok) {
-      try { if (res && typeof res.text === 'function') await res.text(); } catch (e) { /* ignore */ }
+    if (!res || res.ok !== true || res.status !== 200) {
+      try { await readBoundedText(res, 1024); } catch (e) { /* 응답 본문은 로그·보관하지 않는다 */ }
       return unavailable(route, 'store_status');
     }
-    const raw = await res.text();
+    const bodyRead = await readBoundedText(res, MAX_RESPONSE_BYTES);
+    if (!bodyRead.ok) return unavailable(route, bodyRead.reason);
     let data = null;
-    try { data = JSON.parse(raw); } catch (e) { return unavailable(route, 'store_invalid'); }
-    const row = Array.isArray(data) ? data[0] : data;
-    if (!row || typeof row !== 'object' || typeof row.allowed !== 'boolean') {
-      return unavailable(route, 'store_invalid');
-    }
-    if (row.allowed) {
+    try { data = JSON.parse(bodyRead.text); } catch (e) { return unavailable(route, 'store_invalid'); }
+    const checked = validateClaimRow(data, userLimit, cfg.globalLimit);
+    if (!checked.ok) return unavailable(route, 'store_invalid');
+    const row = checked.row;
+    if (row.allowed === true) {
       return {
         enabled: true, ok: true, allowed: true, skipped: false,
-        userCount: toInt(row.user_count), userLimit: toInt(row.user_limit) || userLimit,
-        globalCount: toInt(row.global_count), globalLimit: toInt(row.global_limit) || cfg.globalLimit
+        userCount: row.user_count, userLimit: row.user_limit,
+        globalCount: row.global_count, globalLimit: row.global_limit
       };
     }
-    const reason = String(row.reason || '');
-    if (reason !== 'user_daily_limit' && reason !== 'global_daily_cap') {
-      return unavailable(route, 'store_invalid');
-    }
-    let retry = toInt(row.retry_after_sec);
-    if (retry < 1) retry = secToKstMidnight(nowMs);
+    const reason = row.reason;
+    const retry = row.retry_after_sec;
     if (reason === 'user_daily_limit') {
       return {
         enabled: true, ok: true, allowed: false, status: 429,
@@ -266,7 +415,7 @@ function sendDenied(res, r) {
   return r;
 }
 
-/* 저장소 실패·시간 초과·미설정 응답 — JSA 3종 fail-closed 503 */
+/* 저장소 실패·시간 초과·미설정·계약 위반 응답 — JSA 3종 fail-closed 503 */
 function sendUnavailable(res, r) {
   try { res.setHeader('Cache-Control', 'no-store'); } catch (e) { /* ignore */ }
   res.status(503).json({
@@ -278,11 +427,20 @@ function sendUnavailable(res, r) {
 
 /* 환경 점검용(비밀값·키는 돌려주지 않는다) */
 function configStatus() {
-  if (!enabled()) return { enabled: false, ok: true, reason: '' };
+  const mode = modeOf();
+  if (mode === 'offline_test') {
+    return { enabled: false, mode: mode, ok: true, reason: 'offline_test_bypass', failClosed: false };
+  }
+  if (mode !== 'enforced') {
+    const reason = mode === 'flag_unset' ? 'flag_not_enabled'
+      : mode === 'bypass_refused' ? 'bypass_refused_in_runtime'
+        : 'flag_invalid_fail_closed';
+    return { enabled: false, mode: mode, ok: false, reason: reason, failClosed: true };
+  }
   const cfg = loadConfig();
-  if (!cfg.ok) return { enabled: true, ok: false, reason: cfg.reason };
+  if (!cfg.ok) return { enabled: true, mode: mode, ok: false, reason: cfg.reason, failClosed: true };
   return {
-    enabled: true, ok: true, reason: '',
+    enabled: true, mode: mode, ok: true, reason: '', failClosed: false,
     store: 'supabase-rpc',
     limits: {
       member: cfg.memberLimit,
@@ -296,6 +454,8 @@ function configStatus() {
 
 module.exports = {
   enabled: enabled,
+  enforced: enforced,
+  modeOf: modeOf,
   reserve: reserve,
   sendDenied: sendDenied,
   sendUnavailable: sendUnavailable,
@@ -304,5 +464,6 @@ module.exports = {
   kstDay: kstDay,
   secToKstMidnight: secToKstMidnight,
   limitForRole: limitForRole,
-  BOUNDS: BOUNDS
+  BOUNDS: BOUNDS,
+  MAX_RESPONSE_BYTES: MAX_RESPONSE_BYTES
 };

@@ -9,7 +9,11 @@
    · 한 번의 요청 처리(판정·예약)는 직렬화된 "트랜잭션" 안에서 이루어진다
      (실제 RPC 의 전역 행 FOR UPDATE 직렬화와 같은 의미). 선택적으로 트랜잭션 지연
      (txDelayMs)을 넣어 동시 요청 경합을 만들어도 상한 초과 0 을 확인한다.
-   · 장애 주입: mode = normal | error500 | delay | malformed | nonjson
+   · 시각 정본: 실제 SQL 처럼 저장소(서버) 시계를 쓴다. 요청 본문에는 시각이 없다.
+     테스트 시간 주입은 이 합성 저장소의 control({ nowMs }) 로만 한다
+     (실운영 RPC 에는 시각 인자가 없음 — 로컬 PG 격리 시험의 소유자 전용 함수와 같은 역할).
+   · 장애 주입: mode = normal | error500 | delay | malformed | nonjson | redirect | oversize
+     추가로 control({ rawStatus, rawBody }) 로 임의 응답(계약 위반 JSON 등)을 보낼 수 있다.
    · 여기의 서비스 키·사용자 해시는 모두 테스트용 가짜 값이다.
    ========================================================================== */
 
@@ -32,12 +36,16 @@ function startStore(opts) {
     mode: 'normal',
     delayMs: 0,
     txDelayMs: 0,
+    nowMs: null,         /* 테스트 전용 고정 서버 시계(ms). null 이면 Date.now() */
+    rawStatus: null,     /* 지정 시 mode 무관하게 이 상태코드/본문을 그대로 반환 */
+    rawBody: null,
     expectedKey: o.key || '',
     claims: 0,
     claimsAllowed: 0,
     claimsDenied: 0,
     badRequests: 0,
     authFailures: 0,
+    otherPathHits: 0,
     maxGlobalSeen: 0,
     user: new Map(),    /* `${day}|${hash}` -> { day, user_hash, role, requests } */
     global: new Map(),  /* day -> requests */
@@ -51,7 +59,10 @@ function startStore(opts) {
   }
 
   function claimSync(input) {
-    const nowMs = Date.parse(input.p_now);
+    /* 노출 RPC 계약: 시각 인자 없이 4개 필드만 받는다(서버 시각 now() 가 정본). */
+    const inputKeys = Object.keys(input || {}).sort().join(',');
+    if (inputKeys !== 'p_global_limit,p_role,p_user_hash,p_user_limit') return { error: 'invalid_payload' };
+    const nowMs = state.nowMs === null || state.nowMs === undefined ? Date.now() : state.nowMs;
     if (!Number.isFinite(nowMs)) return { error: 'invalid_now' };
     const hash = String(input.p_user_hash || '');
     if (!/^[0-9a-f]{64}$/.test(hash)) return { error: 'invalid_hash' };
@@ -130,20 +141,22 @@ function startStore(opts) {
       for (const [day, requests] of state.global.entries()) globals.push({ day, requests });
       send(res, 200, {
         claims: state.claims, claimsAllowed: state.claimsAllowed, claimsDenied: state.claimsDenied,
-        badRequests: state.badRequests, authFailures: state.authFailures, maxGlobalSeen: state.maxGlobalSeen,
-        users, globals, log: state.log
+        badRequests: state.badRequests, authFailures: state.authFailures, otherPathHits: state.otherPathHits,
+        maxGlobalSeen: state.maxGlobalSeen, users, globals, log: state.log
       });
       return;
     }
     if (url === '/__reset' && req.method === 'POST') {
       state.mode = 'normal'; state.delayMs = 0; state.txDelayMs = 0;
+      state.nowMs = null; state.rawStatus = null; state.rawBody = null;
       state.claims = 0; state.claimsAllowed = 0; state.claimsDenied = 0;
-      state.badRequests = 0; state.authFailures = 0; state.maxGlobalSeen = 0;
+      state.badRequests = 0; state.authFailures = 0; state.otherPathHits = 0; state.maxGlobalSeen = 0;
       state.user.clear(); state.global.clear(); state.log = [];
       send(res, 200, { ok: true });
       return;
     }
     if (url !== '/rest/v1/rpc/hse_ai_limit_claim' || req.method !== 'POST') {
+      state.otherPathHits++;
       send(res, 404, { message: 'not found' });
       return;
     }
@@ -159,6 +172,20 @@ function startStore(opts) {
 
     if (state.mode === 'error500') { send(res, 500, { message: 'synthetic store failure' }); return; }
     if (state.mode === 'delay') await sleep(state.delayMs);
+    if (state.mode === 'redirect') {
+      res.writeHead(307, { Location: 'http://127.0.0.1:' + server.address().port + '/rest/v1/rpc/elsewhere', 'Content-Length': 0 });
+      res.end();
+      return;
+    }
+    if (state.mode === 'oversize') {
+      const big = '[' + ' '.repeat(70 * 1024) + ']';
+      send(res, 200, big, 'application/json');
+      return;
+    }
+    if (state.rawBody !== null && state.rawStatus !== null) {
+      send(res, state.rawStatus, state.rawBody, 'application/json');
+      return;
+    }
     if (state.mode === 'malformed') { send(res, 200, [{ allowed: 'yes' }]); return; }
     if (state.mode === 'nonjson') { send(res, 200, 'not json {', 'text/plain'); return; }
 
@@ -185,12 +212,16 @@ function startStore(opts) {
           state.mode = obj.mode || state.mode;
           if (obj.delayMs !== undefined) state.delayMs = obj.delayMs;
           if (obj.txDelayMs !== undefined) state.txDelayMs = obj.txDelayMs;
-          resolve2({ mode: state.mode, delayMs: state.delayMs, txDelayMs: state.txDelayMs });
+          if (obj.nowMs !== undefined) state.nowMs = obj.nowMs;
+          if (obj.rawStatus !== undefined) state.rawStatus = obj.rawStatus;
+          if (obj.rawBody !== undefined) state.rawBody = obj.rawBody;
+          resolve2({ mode: state.mode, delayMs: state.delayMs, txDelayMs: state.txDelayMs, nowMs: state.nowMs });
         }),
         reset: () => {
           state.mode = 'normal'; state.delayMs = 0; state.txDelayMs = 0;
+          state.nowMs = null; state.rawStatus = null; state.rawBody = null;
           state.claims = 0; state.claimsAllowed = 0; state.claimsDenied = 0;
-          state.badRequests = 0; state.authFailures = 0; state.maxGlobalSeen = 0;
+          state.badRequests = 0; state.authFailures = 0; state.otherPathHits = 0; state.maxGlobalSeen = 0;
           state.user.clear(); state.global.clear(); state.log = [];
         },
         stats: () => {
@@ -200,8 +231,8 @@ function startStore(opts) {
           for (const [day, requests] of state.global.entries()) globals.push({ day, requests });
           return {
             claims: state.claims, claimsAllowed: state.claimsAllowed, claimsDenied: state.claimsDenied,
-            badRequests: state.badRequests, authFailures: state.authFailures, maxGlobalSeen: state.maxGlobalSeen,
-            users, globals, log: state.log.slice()
+            badRequests: state.badRequests, authFailures: state.authFailures, otherPathHits: state.otherPathHits,
+            maxGlobalSeen: state.maxGlobalSeen, users, globals, log: state.log.slice()
           };
         }
       });

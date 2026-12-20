@@ -34,7 +34,7 @@
      SUPABASE_SERVICE_ROLE_KEY    등급 조회(member_profiles)용 — 서버 밖으로 나가지 않는다
      HSE_AGENT_ANON_AI            (선택) 'allow' 일 때만 익명 hse-agent AI 허용. 기본은 내장 검색만
 
-   ※ 영속 사용자·전역 일일 한도는 api/_limit.js(SEC-05B, 기본 비활성)가 담당한다.
+   ※ 영속 사용자·전역 일일 한도는 api/_limit.js(SEC-05B, 기본 fail-closed)가 담당한다.
      기존 메모리 레이트리밋(api/_ratelimit.js)은 그대로 둔다.
    ========================================================================== */
 
