@@ -4,8 +4,17 @@
  *   node tests/jsa-ai-budget.test.mjs                       # 저장소 api/ 기준
  *   API_DIR=work/jsa-video-diag/repro/api-fixed node ...
  *
- * 가상 시계 + fetch 스텁으로 api/jsa-analyze.js 를 그대로 실행해
- * "Gemini 가 늦어도 Groq·OpenRouter 에 실제 요청이 가는지"를 검사한다.
+ * SEC-06 FIX-01 — 테스트 분리
+ *   A. 이미지 차단 계약 테스트: 영상 프레임(이미지)은 서버 검증 미지원 동안 하드 차단
+ *      → HTTP 422 privacy_image_blocked · 공급자 호출 0 · 요청 payload 0바이트.
+ *   B. 정상 텍스트 요청 기반 회귀: 시간 예산·헤지드·3단 폴백·BYOK·실패 계약을
+ *      이미지 없는 정상 텍스트 요청(meta.taskName 등)으로 검사한다.
+ *   C. 정적 계약: API 기본 헤지 대기값 9초(상세 1.8배) · 프론트 프레임 경량화 상수가 유지된다.
+ *   ※ 이미지가 차단되는 동안 Groq 백업의 "균등 3장 프레임 선택"은 공급자에 도달할 수 없어
+ *      이미지 차단 계약(프레임 5·6·8장 모두 공급자 0)으로 대체하고, 텍스트 요청 백업이
+ *      프레임 이름 없이 텍스트 프롬프트만 보내는 것을 함께 확인한다(실패를 삭제로 처리하지 않음).
+ *
+ * 가상 시계 + fetch 스텁으로 api/jsa-analyze.js 를 그대로 실행한다.
  * 2026-12-13 제보(20초 MP4 8프레임 → Gemini timeout · Groq budget · OpenRouter budget) 재현에서 출발.
  */
 import assert from 'node:assert';
@@ -42,22 +51,41 @@ const GOOD = {
   summary: '컨베이어 롤러 교체. 방호덮개가 열려 있다.',
   flow: ['1. 작업허가', '2. LOTO', '3. 덮개 해체', '4. 롤러 교체', '5. 복구·재가동'],
   phases: [
-    { phase: '1. 작업전', rows: [{ task: 'LOTO', hazard: '재가동 끼임', measure: '전원 차단·잠금', evidence: '영상 00분00초' }, { task: '덮개', hazard: '말림', measure: '고정 확인', evidence: '영상 00분02초' }] },
-    { phase: '2. 작업시', rows: [{ task: '교체', hazard: '협착', measure: '공구 사용', evidence: '영상 00분07초' }, { task: '정렬', hazard: '낙하', measure: '지지대', evidence: '영상 00분12초' }] },
-    { phase: '3. 작업종료 후', rows: [{ task: '복구', hazard: '재가동', measure: '방호장치 확인', evidence: '영상 00분17초' }] }
+    { phase: '1. 작업전', rows: [{ task: 'LOTO', hazard: '재가동 끼임', measure: '전원 차단·잠금', evidence: '입력정보 기반' }, { task: '덮개', hazard: '말림', measure: '고정 확인', evidence: '입력정보 기반' }] },
+    { phase: '2. 작업시', rows: [{ task: '교체', hazard: '협착', measure: '공구 사용', evidence: '입력정보 기반' }, { task: '정렬', hazard: '낙하', measure: '지지대', evidence: '입력정보 기반' }] },
+    { phase: '3. 작업종료 후', rows: [{ task: '복구', hazard: '재가동', measure: '방호장치 확인', evidence: '입력정보 기반' }] }
   ],
   observed: ['컨베이어', '덮개 열림'], needCheck: ['프레임 사이 확인'], ppe: ['안전화'], tools: ['렌치']
 };
 
-const frame = (i) => 'Rk' + i + 'A'.repeat(120001);   /* 길이 4의 배수 — base64 검증 통과 */
-/* 영상 n장 프레임 본문(20초 영상 가정) — 프레임 수 변경(8→6) 뒤에도 백업 균등 추출을 확인한다 */
-const videoBody = (n, detailLevel) => ({
+/* ---------------- A. 이미지 차단 계약 입력 ---------------- */
+const frame = (i) => 'Rk' + i + 'A'.repeat(120001);   /* 길이 4의 배수 — base64 형식은 맞지만 JPEG 매직바이트 아님 */
+function jpegBuf() {
+  const parts = [Buffer.from([0xFF, 0xD8])];
+  parts.push(Buffer.from([0xFF, 0xC0, 0, 11, 8, 0x02, 0x58, 0x03, 0x20, 1, 1, 0x11, 0]));
+  parts.push(Buffer.from([0xFF, 0xDA, 0, 8, 1, 1, 0, 0, 0x3F, 0]), Buffer.from([0x12, 0x34, 0x56]), Buffer.from([0xFF, 0xD9]));
+  return Buffer.concat(parts);
+}
+const REAL_FRAME_B64 = jpegBuf().toString('base64');
+/* 영상 n장 프레임 본문(20초 영상 가정) */
+const videoBody = (n, detailLevel, real) => ({
   detailLevel: detailLevel || 'simple', sourceType: 'video',
   frameTimestamps: Array.from({ length: n }, (_, i) => +(i * (20 / n)).toFixed(1)),
   meta: { taskName: '컨베이어 롤러 교체' },
-  photos: Array.from({ length: n }, (_, i) => ({ name: '영상 00분' + String(Math.floor(i * (20 / n))).padStart(2, '0') + '초', mimeType: 'image/jpeg', data: frame(i) }))
+  photos: Array.from({ length: n }, (_, i) => ({ name: '영상 00분' + String(Math.floor(i * (20 / n))).padStart(2, '0') + '초', mimeType: 'image/jpeg', data: real ? REAL_FRAME_B64 : frame(i) }))
 });
-const BODY = videoBody(8);
+
+/* ---------------- B. 정상 텍스트 요청(이미지 없음) ---------------- */
+const TEXT_BODY = {
+  detailLevel: 'simple',
+  meta: {
+    taskName: '컨베이어 롤러 교체', process: '제1 원료이송',
+    taskSummary: '컨베이어 롤러 교체 작업. 전원을 차단하고 덮개를 열어 롤러를 교체한 뒤 덮개를 닫고 재가동한다.',
+    equipment: '컨베이어(CV-201)', ppe: '안전화, 장갑', tools: '렌치'
+  },
+  photos: []
+};
+const BYOK_OPENAI = { provider: 'openai', apiKey: 'sk-sec06-budget-synthetic-key-0001' };
 
 async function run(scn) {
   now = START; timers.clear();
@@ -66,9 +94,10 @@ async function run(scn) {
     ? { ok: true, status: 200, text: async () => JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(GOOD) }] }, finishReason: 'STOP' }] }) }
     : { ok: true, status: 200, text: async () => JSON.stringify({ choices: [{ message: { content: JSON.stringify(GOOD) }, finish_reason: 'stop' }] }) });
   globalThis.fetch = async (url, opts) => {
-    const kind = /generativelanguage/.test(url) ? 'gemini' : /api\.groq\.com/.test(url) ? 'groq' : /openrouter\.ai/.test(url) ? 'openrouter' : 'other';
+    const kind = /generativelanguage/.test(url) ? 'gemini' : /api\.groq\.com/.test(url) ? 'groq' : /openrouter\.ai/.test(url) ? 'openrouter' : /api\.openai\.com/.test(url) ? 'openai' : 'other';
     const bodyText = String(opts.body || '');
-    const call = { kind, at: now - START, bytes: Buffer.byteLength(bodyText), bodyText, aborted: false };
+    const hdrs = Object.assign({}, (opts && opts.headers) || {});
+    const call = { kind, at: now - START, bytes: Buffer.byteLength(bodyText), bodyText, headers: hdrs, aborted: false };
     calls.push(call);
     if (opts.signal) opts.signal.addEventListener('abort', () => { call.aborted = true; }, { once: true });
     const b = scn[kind] || { mode: 'hang' };
@@ -101,7 +130,7 @@ async function run(scn) {
   GuardAuth.installRoleResolver(require(path.join(API_DIR, '_guard.js')), 'member');
   let out = null;
   const res = { statusCode: 200, headers: {}, setHeader() { }, status(c) { this.statusCode = c; return this; }, json(o) { out = o; return this; }, end() { } };
-  const req = { method: 'POST', headers: Object.assign({ 'content-type': 'application/json' }, GuardAuth.authHeader()), body: scn.body || BODY, socket: { remoteAddress: '10.9.9.9' } };
+  const req = { method: 'POST', headers: Object.assign({ 'content-type': 'application/json' }, GuardAuth.authHeader()), body: scn.body || TEXT_BODY, socket: { remoteAddress: '10.9.9.9' } };
   let done = false;
   const p = Promise.resolve(handler(req, res)).then(() => { done = true; }, () => { done = true; });
   const guard = realNow() + 15000;
@@ -112,11 +141,51 @@ async function run(scn) {
     if (d) { timers.delete(d.id); now = Math.max(now, d.due); d.fn(); }
   }
   await p;
-  return { out, calls, elapsed: (now - START) / 1000, count: calls.reduce((a, c) => (a[c.kind] = (a[c.kind] || 0) + 1, a), {}) };
+  return { status: res.statusCode, out, calls, elapsed: (now - START) / 1000, count: calls.reduce((a, c) => (a[c.kind] = (a[c.kind] || 0) + 1, a), {}), bytes: calls.reduce((n, c) => n + c.bytes, 0) };
 }
 
 console.log('\n■ AI 영상 JSA 시간 예산·폴백 (' + HANDLER + ')');
 
+/* ================================================================ A. 이미지 차단 계약 */
+console.log('\n[이미지 차단 계약 — SEC-06]');
+{
+  const I8 = await run({ body: videoBody(8) });
+  t('영상 프레임 8장(비이미지 데이터) → 422 privacy_image_blocked(invalid_image_data)', () => {
+    assert.equal(I8.status, 422);
+    assert.equal(I8.out.error, 'privacy_image_blocked');
+    assert.equal(I8.out.code, 'invalid_image_data');
+  });
+  t('이미지 차단 시 공급자 호출 0 · 요청 payload 0바이트 · 소요 0초', () => {
+    assert.equal(I8.calls.length, 0);
+    assert.equal(I8.bytes, 0);
+    assert.equal(I8.elapsed, 0);
+  });
+  const I8R = await run({ body: videoBody(8, 'simple', true) });
+  t('유효 JPEG 영상 프레임 8장 → 422 privacy_image_blocked(image_external_transfer_blocked)', () => {
+    assert.equal(I8R.status, 422);
+    assert.equal(I8R.out.error, 'privacy_image_blocked');
+    assert.equal(I8R.out.code, 'image_external_transfer_blocked');
+    assert.deepEqual(I8R.out.categories, ['image']);
+  });
+  t('유효 이미지도 Gemini·Groq·OpenRouter 호출 0', () => { assert.equal(I8R.calls.length, 0); });
+  for (const n of [6, 5]) {
+    const Iv = await run({ body: videoBody(n, 'simple', true) });
+    t('영상 프레임 ' + n + '장 → 422 이미지 차단 · 공급자 0', () => {
+      assert.equal(Iv.status, 422);
+      assert.equal(Iv.out.code, 'image_external_transfer_blocked');
+      assert.equal(Iv.calls.length, 0);
+    });
+  }
+  const I8D = await run({ body: videoBody(8, 'detailed', true), gemini: { mode: 'hang' }, groq: { mode: 'ok' } });
+  t('상세 모드 영상 프레임도 차단이 헤지드보다 먼저(공급자 0 · 0초)', () => {
+    assert.equal(I8D.status, 422);
+    assert.equal(I8D.calls.length, 0);
+    assert.equal(I8D.elapsed, 0);
+  });
+}
+
+/* ================================================================ B. 정상 텍스트 요청 회귀 */
+console.log('\n[정상 텍스트 요청 — 시간 예산·헤지드·3단 폴백]');
 const A = await run({ gemini: { mode: 'hang' }, groq: { mode: 'ok' } });
 t('Gemini 무응답이어도 Groq 에 실제 요청이 간다', () => assert.ok((A.count.groq || 0) >= 1, 'groq 호출 0회'));
 t('Groq 결과로 200 성공을 돌려준다', () => { assert.equal(A.out.ok, true); assert.equal(A.out.provider, 'groq'); });
@@ -142,12 +211,11 @@ const E = await run({ gemini: { mode: 'hang' }, groq: { mode: 'status', status: 
 t('전부 실패해도 200 + 빈 뼈대(fallback) 로 끝난다', () => { assert.equal(E.status ?? 200, 200); assert.equal(E.out.ok, false); assert.ok(E.out.fallback && E.out.fallback.phases.length === 3); });
 
 const backupCall = A.calls.find((c) => c.kind === 'groq');
-t('백업은 앞 3장이 아니라 균등 3장(처음·중간·끝)을 보낸다', () => {
+t('텍스트 요청 백업(Groq)은 이미지 없이 텍스트 프롬프트만 보낸다', () => {
   assert.ok(backupCall, 'groq 호출 없음');
-  const n = (backupCall.bodyText.match(/data:image\/jpeg;base64,/g) || []).length;
-  assert.equal(n, 3, '이미지 ' + n + '장');
-  assert.ok(backupCall.bodyText.includes('영상 00분00초') && backupCall.bodyText.includes('영상 00분10초') && backupCall.bodyText.includes('영상 00분17초'),
-    '프레임 이름: ' + (backupCall.bodyText.match(/영상 00분\d+초/g) || []).join(','));
+  assert.equal((backupCall.bodyText.match(/data:image\//g) || []).length, 0, '이미지가 실렸다');
+  assert.ok(backupCall.bodyText.includes('컨베이어 롤러 교체'), '작업명이 없다');
+  assert.ok(backupCall.bodyText.includes('첨부된 사진이 없다'), '텍스트 전용 안내가 없다');
 });
 
 /* ---------------- 헤지드 요청(속도) ---------------- */
@@ -188,34 +256,61 @@ t('헤지드 끄기(JSA_HEDGE_MS=0) → 예전처럼 Gemini 단계가 끝난 뒤
 });
 
 /* 상세 모드는 Gemini 정밀 결과를 더 기다린다(9초 × 1.8 ≈ 16.2초) */
-const J = await run({ body: videoBody(6, 'detailed'), gemini: { mode: 'hang' }, groq: { mode: 'ok' } });
+const J = await run({ body: Object.assign({}, TEXT_BODY, { detailLevel: 'detailed' }), gemini: { mode: 'hang' }, groq: { mode: 'ok' } });
 t('헤지드: 상세 모드는 1.8배(약 16초) 기다린 뒤 Groq', () => {
   assert.equal(J.out.provider, 'groq');
   assert.equal(J.out.hedged, true);
   assert.ok(J.elapsed >= 15.5 && J.elapsed <= 17, J.elapsed + '초 걸림');
 });
 
-/* 프레임 5~6장으로 줄어도 백업은 처음·중간·끝 3장을 균등하게 고른다 */
-const K = await run({ body: videoBody(6), gemini: { mode: 'hang' }, groq: { mode: 'ok' } });
-t('6장 본문 → 백업 Groq 은 처음·중간·끝 3장을 균등하게 보낸다', () => {
-  const gq = K.calls.find((c) => c.kind === 'groq');
-  assert.ok(gq, 'groq 호출 없음');
-  const n = (gq.bodyText.match(/data:image\/jpeg;base64,/g) || []).length;
-  assert.equal(n, 3, '이미지 ' + n + '장');
-  const labels = (gq.bodyText.match(/\[사진 파일명: 영상 00분\d+초\]/g) || []).map((s) => s.slice(s.indexOf('영상'), -1));
-  assert.equal(labels.join(','), '영상 00분00초,영상 00분10초,영상 00분16초', '프레임 이름: ' + labels.join(','));
-});
+/* ================================================================ BYOK·실패 계약 */
+console.log('\n[BYOK · 실패 계약 — 정상 텍스트 요청]');
+{
+  const K = await run({
+    body: Object.assign({}, TEXT_BODY, { userKey: BYOK_OPENAI, fallbackToServer: false }),
+    openai: { mode: 'status', status: 401 }, gemini: { mode: 'ok' }
+  });
+  t('BYOK(OpenAI) 401 · fallbackToServer=false → 200 user_key_failed · 서버 체인 0회', () => {
+    assert.equal(K.status, 200);
+    assert.equal(K.out.ok, false);
+    assert.equal(K.out.error, 'user_key_failed');
+    assert.equal(K.out.provider, 'user:openai');
+    assert.equal(K.count.openai, 1);
+    assert.equal((K.count.gemini || 0) + (K.count.groq || 0) + (K.count.openrouter || 0), 0, '서버 체인이 호출됐다');
+  });
+  t('BYOK 실패 응답에 키 원문이 없다', () => {
+    assert.ok(JSON.stringify(K.out).indexOf(BYOK_OPENAI.apiKey) < 0);
+    assert.ok(K.calls.find((c) => c.kind === 'openai').bodyText.indexOf(BYOK_OPENAI.apiKey) < 0, '요청 본문에 키가 들어갔다');
+  });
 
-const L = await run({ body: videoBody(5), gemini: { mode: 'hang' }, groq: { mode: 'ok' } });
-t('5장 본문 → 백업 Groq 은 처음·중간·끝 3장을 균등하게 보낸다', () => {
-  const gq = L.calls.find((c) => c.kind === 'groq');
-  assert.ok(gq, 'groq 호출 없음');
-  const n = (gq.bodyText.match(/data:image\/jpeg;base64,/g) || []).length;
-  assert.equal(n, 3, '이미지 ' + n + '장');
-  const labels = (gq.bodyText.match(/\[사진 파일명: 영상 00분\d+초\]/g) || []).map((s) => s.slice(s.indexOf('영상'), -1));
-  assert.equal(labels.join(','), '영상 00분00초,영상 00분08초,영상 00분16초', '프레임 이름: ' + labels.join(','));
-});
+  const L2 = await run({
+    body: Object.assign({}, TEXT_BODY, { userKey: BYOK_OPENAI, fallbackToServer: true }),
+    openai: { mode: 'status', status: 401 }, gemini: { mode: 'ok' }
+  });
+  t('BYOK 401 · fallbackToServer=true → 서버 체인으로 전환해 Gemini 성공 + userKeyWarning', () => {
+    assert.equal(L2.out.ok, true);
+    assert.ok(!L2.out.usedUserKey);
+    assert.equal(L2.out.provider, 'gemini');
+    assert.equal(L2.count.openai, 1);
+    assert.ok(String(L2.out.userKeyWarning || '').indexOf('사이트 기본 AI로 자동 전환') >= 0);
+  });
 
+  const M = await run({
+    body: Object.assign({}, TEXT_BODY, { userKey: { provider: 'gemini', apiKey: 'sec06-byok-gemini-synthetic-0002' } }),
+    gemini: { mode: 'ok' }
+  });
+  t('BYOK(Gemini) 성공 → 200 user:gemini · 키는 헤더(x-goog-api-key)로만', () => {
+    assert.equal(M.out.ok, true);
+    assert.equal(M.out.usedUserKey, true);
+    assert.equal(M.out.provider, 'user:gemini');
+    const call = M.calls.find((c) => c.kind === 'gemini');
+    assert.equal(String(call.headers['x-goog-api-key'] || ''), 'sec06-byok-gemini-synthetic-0002');
+    assert.ok(call.bodyText.indexOf('sec06-byok-gemini-synthetic-0002') < 0, '키가 본문에 들어갔다');
+  });
+}
+
+/* ================================================================ C. 정적 계약 */
+console.log('\n[정적 계약 — 소스 상수]');
 t('API 기본 헤지 대기값이 9초로 단축돼 있다', () => {
   const a = fs.readFileSync(HANDLER, 'utf8');
   assert.match(a, /JSA_HEDGE_MS == null \? 9000 :/);

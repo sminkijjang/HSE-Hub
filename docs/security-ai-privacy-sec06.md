@@ -241,3 +241,44 @@
   SEC-05B fail-closed 로 외부 AI 전체가 차단된다(JSA 3종 503 · hse-agent 내장 검색 대체 · 공급자 호출 0).
   또는 공급자 키(`GEMINI_API_KEY`·`GROQ_API_KEY`·`OPENROUTER_API_KEY`)를 제거한다.
 - 긴급 우회 스위치·관리자 override 는 두지 않는다(필요 시 별도 승인·검증 과제).
+
+---
+
+## 11. FIX-01 — 릴리 독립 검증 보완 4건 (2026-12-20, `HSE-P2-SEC06-FIX-01`)
+
+기준 `ddb263d26f27cc3af051d00f623d375f75916ff1` 위의 증분 패치. 범위·비용·금지 사항 동일(OFFLINE / DEVELOPMENT PATCH ONLY).
+
+### DEF-SEC06-01 — 임의 한글 대괄호를 마스킹 표식으로 인정하던 문제
+- `BENIGN_LABEL_VALUE_RE` 에서 `\[[가-힣]+\]` 제거 — `[홍길동]` 같은 임의 대괄호 값은 표식이 아니다.
+- 승인 표식은 `PLACEHOLDER_RE` 의 정확한 토큰만 허용(`[이름]`·`[사업장]` 등 클라이언트 치환 토큰 + `[이름 가림]` 형태의 고정 어휘 + 선택적 ` 가림`). 무해 값은 `없음·해당 없음·미정·N/A·-` 뿐.
+- `PII_LABEL_RES` 를 전역(`g`) 매치로 바꿔 **라벨의 모든 등장**을 검사하고, 라벨 값은 구분자(줄바꿈·`,` `;` `|` `/`) 전까지 **전체**를 잡아 전체가 승인 표식/무해 값일 때만 통과시킨다(예: `성명: [이름] 홍길동` 차단, 문장 끝 마침표 `[이름].` 는 통과).
+
+### DEF-SEC06-02 — eval 원시 입력 재귀가 수집 한도를 소진해 실제 전송 필드를 건너뛰던 문제
+- `collectAllStrings` 원시 재귀 삭제. 평가 기법(eval) 정규화·프롬프트 블록 생성(`readEvalRules`·`buildEvalBlock`)을 **`api/_eval-rules.js` 한 곳**으로 분리해 `api/jsa-analyze.js`(실제 전송)와 `api/_privacy.js`(검사)가 **같은 함수**를 쓴다.
+- 검증 대상은 실제로 시스템 프롬프트에 들어가는 `buildEvalBlock(readEvalRules(body.eval))` 문자열 그대로 — 미사용 확장 데이터는 수집하지 않으며 전송 데이터와 검증 대상이 어긋나지 않는다.
+- 전송 값 수집 상한(`MAX_SENT_ENTRIES=200`) 초과·수집 실패·검사 예외는 `privacy_check_failed`(422) fail-closed.
+
+### DEF-SEC06-03 — 숫자→문자열 변환은 되는데 수집은 문자열만 검사하던 문제
+- `api/_eval-rules.js` `trimStr` 는 **문자열만** 다룬다(숫자·불리언·객체를 문자열로 바꾸지 않음). `evalTypeError(raw)` 로 스키마 타입 위반(문자열 자리에 숫자·객체, 불리언 자리에 문자열, 배열·문자열 상한 초과 등)을 판별하고, 위반이면 불확실 = fail-closed 422 `privacy_check_failed`(공급자 0 · quota 0 · 원문 0).
+- 정규화 결과(`buildEvalBlock`)를 그대로 검사하므로 문자열 `eval.name` 의 개인정보도 동일하게 차단된다. `columns` 는 실제 프롬프트에 전송되지 않아 차단 사유로 삼지 않는다(화이트리스트 원칙 유지).
+
+### DEF-SEC06-04 — JSA 사진별 일괄 분석의 가림 검증 상태 누락 · 조용한 사진 제외
+- `js/jsa.js` `batchAnalyzePhotos` 의 `photo` 객체가 `maskGate`·`regions`·`masked`·`keptCount`·영상 메타를 복사한다.
+- `batchRequest` 의 `imageGate` 실패 시 사진을 조용히 빼고 텍스트로 보내지 않는다 — 요청 0, 항목은 오류 상태(`image_transfer_blocked`, "사진이 빠진 텍스트 분석으로 자동 전환하지 않았습니다"), 카드에 오류 표시.
+- 서버 422 `privacy_image_blocked` → 항목은 완료가 아니라 오류(이미지 제외 안내)로 표시.
+- 단건 `analyze`·`runUpgrade`·표준 문서(`jsa-eval.js`)의 클라이언트 가림 관문 실패 시에도 원본을 보내지 않고 명시적으로 차단. 텍스트 대체는 **충분한 입력**(JSA: 작업명, 업그레이드·표준 문서: 원문 40자 이상)이 있을 때만 **버튼(명시적 선택)** 으로 실행한다.
+- 텍스트 대체 결과는 `state.ai.textOnly`·`doc.basis='text'` 로 기록하고 각 행의 근거를 「입력정보 기반」으로 유지, 결과 상태·안내 상자·AI 메타·일괄 카드·출력 양식(`formHtml`)·PDF 인쇄 모델/꼬리말(`jsa-pdf.js`)·Excel(`buildFromScratch`)에 "사진·이미지 제외 — 입력정보(텍스트)만으로 분석" 안내를 남긴다. 영상 프레임(`jsa-p45.js`)은 프레임 전용 흐름으로 명시적 차단(텍스트 대체 불가).
+- 이미지 없는 정상 일괄·문서·JSA 흐름은 그대로 보존.
+
+### budget 테스트 분리 회귀 (실패 삭제·기대값 변경 아님)
+- `tests/jsa-ai-budget.test.mjs`: A 이미지 차단 계약(프레임 8·6·5장·유효 JPEG·상세 모드 → 422 privacy_image_blocked · 공급자 0 · 0바이트/0초) + B 정상 텍스트 요청 기반 시간예산·헤지드·3단 폴백·BYOK·실패 계약 + C 정적 상수.
+- `tests/jsa-upgrade-budget.test.mjs`: A 이미지 차단 계약(사진 3장·유효 JPEG 현장 사진·문서 이미지 → 422 · 공급자 0) + B 정상 텍스트 요청 기반 회귀(BYOK 포함).
+- 결과: `jsa-ai-budget` 5/20 → **29/29**, `jsa-upgrade-budget` 0/11 → **18/18**.
+
+### FIX-01 검증 결과 (Node v22.14.0, 오프라인 스텁·loopback 저장소만 · 실 DB/AI 호출 0 · 비용 0원)
+- 신규 `tests/ai-privacy-sec06-fix1.test.mjs` **37/37** (DEF-01~03 단위+엔드포인트: 422 · 스텁 공급자 0 · quota 0 · 응답/로그 원문 0).
+- 신규 `tests/jsa-sec06-fix1-front.test.mjs` **44/44** (js/jsa.js·js/jsa-eval.js VM: DEF-04 일괄 카드·단건·업그레이드·표준 문서, 텍스트 대체·출력 안내).
+- 기존 `tests/ai-privacy-sec06.test.mjs` **82/82** (eval 화이트리스트 기대 2건은 단일 경로·실제 전송 값 기준으로 정정).
+- 기존 스위트 전후 동일(SEC-05B 254/255, SEC-05A 247/256, security 63/63, multi 14/14, PR18 96/96, PR19 54/54, PR43 57/59, 기존 `js/shell.js` 2건 분리).
+- 브라우저: `jsa-batch.test.mjs` 기준 48/49 → **49/49**(`건마다 사진을 1장씩만 보냄` 복구), `jsa-redaction.test.mjs` 63/66(기존 실패 3건), `jsa_privacy_check.py` 26/27(콘솔 404 1건 기존).
+- **사진·영상 JSA 기능 제한은 대표 승인 없이 운영 적용 금지.**

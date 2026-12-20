@@ -493,7 +493,7 @@
   function standardImageGateMessage(info) {
     if (!info || !info.total) return '';
     if (info.off) return '전송 전 민감정보 가림이 꺼져 있어 이미지는 보내지 않았습니다. 「전송 전 민감정보 가림」을 켠 뒤 다시 시도해 주세요.';
-    if (info.error) return '문서 이미지 가림을 확인할 수 없어 이미지는 보내지 않았습니다(사유: ' + info.error + '). 가려진 텍스트만으로 분석합니다.';
+    if (info.error) return '문서 이미지 가림을 확인할 수 없어 이미지는 보내지 않았습니다(사유: ' + info.error + ').';
     return '';
   }
 
@@ -542,26 +542,29 @@
       }
 
       /* 이미지(문서 사진 1장·스캔 PDF 앞 2쪽)도 보내기 전에 가린다.
-         SEC-06 fail-closed — 가림 해제·엔진 실패·OCR 미확인이면 이미지를 빼고 텍스트만으로 보낸다. */
+         SEC-06 fail-closed — 가림 해제·엔진 실패·OCR 미확인이면 이미지를 보내지 않고 멈춘다.
+         텍스트 대체는 본문이 충분할 때만, 버튼(명시적 선택)으로 진행한다. */
       var imgMask = { total: images.length, masked: 0, regions: 0, faces: 0, error: '', off: false };
-      var stdImgNote = '';
       if (images.length) {
         imgMask = await maskStandardImages(images);
         if (!confirmStandardImages(imgMask)) {
-          stdImgNote = standardImageGateMessage(imgMask) || '문서 이미지 가림을 확인하지 못해 이미지는 보내지 않았습니다.';
-          images = [];
-          imgMask.masked = 0;
-          if (trim(text).length < 40) {
-            setStdStatus('<b>이미지를 보낼 수 없습니다.</b> ' + esc(stdImgNote) +
-              '<br>스캔이 아닌 PDF·Word·Excel 파일을 올리면 가려진 본문 텍스트만으로 분석할 수 있습니다.', 'warn');
-            openEditor(true);
-            return;
-          }
+          var stdImgNote = standardImageGateMessage(imgMask) || '문서 이미지 가림을 확인하지 못해 이미지는 보내지 않았습니다.';
+          var canText = trim(text).length >= 40;
+          setStdStatus('<b>이미지를 보낼 수 없습니다 — 이미지는 전송하지 않았습니다.</b> ' + esc(stdImgNote) +
+            (canText
+              ? '<div class="mt-1.5 flex flex-wrap items-center gap-2">' +
+                '<button type="button" onclick="window.JSAEval && JSAEval.retryStandardTextOnly && JSAEval.retryStandardTextOnly()" class="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11.5px]">이미지 없이 텍스트만으로 분석</button>' +
+                '<span class="text-[11px] opacity-80">이 문서에서 읽은 본문 텍스트만으로 기준을 뽑습니다(이미지 제외).</span></div>'
+              : '<br>스캔이 아닌 PDF·Word·Excel 파일을 올리면 가려진 본문 텍스트만으로 분석할 수 있습니다.') +
+            '<div class="mt-1 text-[11px] opacity-80">문서 이미지는 서버에서 가림을 검증할 수 없는 동안 외부 AI로 전송하지 않습니다.</div>', 'warn');
+          toast('문서 이미지는 전송하지 않았습니다 — 텍스트만으로 다시 시도할 수 있습니다.', 'warn');
+          openEditor(true);
+          return;
         }
       }
 
       setStdStatus('<b>표준 문서를 분석하는 중…</b> 기법·척도·등급 기준을 문서에서만 뽑습니다. 보통 5~20초 걸립니다.' +
-        (stdImgNote ? '<br><span class="text-[11px] text-amber-800">' + esc(stdImgNote) + '</span>' : '') +
+        (noImages ? '<br><span class="text-[11px] text-amber-800">이미지 없이 본문 텍스트만으로 분석합니다(이미지 제외).</span>' : '') +
         (maskedCount ? '<br><span class="text-[11px]">전송 전 가림 ' + maskedCount + '곳을 치환했습니다.</span>' : '') +
         (imgMask.masked ? '<br><span class="text-[11px]">문서 이미지 ' + imgMask.masked + '장 가림(' + imgMask.regions + '곳' + (imgMask.faces ? ' · 얼굴 ' + imgMask.faces : '') + ').</span>' : ''), 'busy');
 
@@ -585,7 +588,10 @@
         var heads = (data.headings || []).map(function (h) { return '<li>' + esc(h) + '</li>'; }).join('');
         var stdPriv = '';
         if (data.error === 'privacy_image_blocked') {
-          stdPriv = '<div class="mt-1.5"><button type="button" onclick="window.JSAEval && JSAEval.retryStandardTextOnly && JSAEval.retryStandardTextOnly()" class="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11.5px]">이미지 없이 텍스트만으로 분석</button></div>';
+          /* 텍스트 대체는 본문이 충분(40자 이상)할 때만 버튼으로 안내 — 이미지 전용 스캔은 명시적으로 차단 */
+          stdPriv = (trim(text).length >= 40
+            ? '<div class="mt-1.5"><button type="button" onclick="window.JSAEval && JSAEval.retryStandardTextOnly && JSAEval.retryStandardTextOnly()" class="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11.5px]">이미지 없이 텍스트만으로 분석</button></div>'
+            : '<div class="mt-1 text-[11px]">사진으로 찍은 스캔 문서는 텍스트만으로 대체할 수 없습니다. 스캔이 아닌 PDF·Word·Excel 파일을 올려 주세요.</div>');
         } else if (data.error === 'privacy_blocked') {
           stdPriv = '<div class="mt-1 text-[11px]">개인정보로 보이는 내용(유형 코드: ' + esc(((data.categories || []).join(', ')) || 'privacy_blocked') + ')은 지우거나 가림을 켜 주세요.</div>';
         }
@@ -626,6 +632,7 @@
         (rules.formula ? ' · 계산식 <b>' + esc(rules.formula) + '</b>' : '') +
         (rules.grades.length ? ' · 등급 ' + rules.grades.length + '단계' : '') +
         ' · <span class="opacity-70">' + esc(model) + '</span>' +
+        (noImages ? ' · <b>텍스트 기반(문서 이미지 제외)</b>' : '') +
         (missing.length ? '<div class="mt-1.5 rounded-lg bg-amber-100 border border-amber-300 px-2 py-1.5 text-[11px] text-amber-900">문서에서 확인하지 못한 항목: <b>' + esc(missing.join(', ')) + '</b> — 아래에서 직접 채워 주세요.</div>' : '') +
         '<div class="mt-1.5">아래 <b>「이 기준 적용」</b>을 누르면 이 기준으로 분석합니다. 원본 문서는 서버에 저장하지 않고, 뽑아낸 규칙만 저장합니다.</div>', missing.length ? 'warn' : 'ok');
       openEditor(false);

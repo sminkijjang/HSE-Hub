@@ -229,10 +229,15 @@
       var g = (list[i] && list[i].maskGate) || null;
       if (!g || !g.verified) {
         var why = (g && g.reason) || 'unverified';
-        return { ok: false, reason: why, message: '사진 가림을 확인할 수 없어 사진은 보내지 않았습니다(사유: ' + why + '). 가려진 작업정보·텍스트만으로 분석합니다.' };
+        return { ok: false, reason: why, message: '사진 가림을 확인할 수 없어 사진은 보내지 않았습니다(사유: ' + why + ').' };
       }
     }
     return { ok: true, reason: '' };
+  }
+  /* SEC-06 — 텍스트만으로(사진 제외) 분석한 초안임을 결과·일괄 카드·출력에 남긴다. */
+  var TEXT_BASIS_NOTE = '사진·이미지는 전송하지 않음 — 입력정보(텍스트)만으로 AI 분석한 초안입니다.';
+  function textBasisNoteHtml() {
+    return '<div class="jsa-basis-note" style="margin-top:6px;font-size:10.5px;color:#6b7280">※ ' + esc(TEXT_BASIS_NOTE) + '</div>';
   }
   /* 서버 422 개인정보 차단 메시지 — 유형 코드만 보여 주고 원문은 표시하지 않는다 */
   function privacyCodeLabels(data) {
@@ -833,6 +838,13 @@
     var level = state.detailLevel;
     var meta = readForm();
     var sendPhotos = textOnly ? [] : state.photos;
+    if (textOnly && !meta.taskName) {
+      /* 텍스트 대체는 충분한 입력(작업명)이 있어야 한다 */
+      setStatus('<b>텍스트만으로 분석할 수 없습니다.</b> 사진은 보내지 않았습니다. 작업명을 입력하면 가려진 작업정보만으로 분석할 수 있습니다.', 'err');
+      toast('작업명을 입력해야 사진 없이 텍스트만으로 분석할 수 있습니다.', 'err');
+      if ($('fTaskName')) $('fTaskName').focus();
+      return;
+    }
     if (!meta.taskName && !sendPhotos.length) {
       toast('작업명을 입력하거나 사진을 1장 이상 올려 주세요.', 'err');
       $('fTaskName').focus();
@@ -855,15 +867,18 @@
       return;
     }
     var gate = imageGate(sendPhotos);
-    var photoGateNote = '';
     if (!gate.ok) {
-      if (!meta.taskName) {
-        setStatus('<b>사진을 보낼 수 없습니다.</b> ' + esc(gate.message) + '<br>작업명을 입력하면 가려진 작업정보만으로 분석을 시도할 수 있습니다.', 'err');
-        toast('가림 확인 실패 — 사진을 보내지 않았습니다.', 'err');
-        return;
-      }
-      sendPhotos = [];
-      photoGateNote = '<div class="mt-1 text-[11px]">' + esc(gate.message) + '</div>';
+      /* SEC-06 — 사진 가림 미확인·해제는 원본을 보내지 않고 멈춘다.
+         텍스트 대체는 작업명(충분한 입력)이 있을 때만, 버튼을 누르는 명시적 선택으로 진행한다. */
+      setStatus('<b>사진을 보낼 수 없습니다 — 사진은 전송하지 않았습니다.</b> ' + esc(gate.message) +
+        (meta.taskName
+          ? '<div class="mt-2 flex flex-wrap items-center gap-2">' +
+            '<button type="button" onclick="window.JSA && JSA.retryTextOnly && JSA.retryTextOnly()" class="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11.5px] transition">사진 빼고 가려진 작업정보만으로 분석</button>' +
+            '<span class="text-[11px] opacity-80">작업명·작업개요 등 입력한 텍스트만으로 초안을 만듭니다(사진 제외).</span></div>'
+          : '<br>작업명을 입력하면 가려진 작업정보만으로 분석할 수 있습니다.') +
+        '<div class="mt-1 text-[11px] opacity-80">사진·영상 프레임은 서버에서 개인정보 가림을 검증할 수 없는 동안 외부 AI로 전송하지 않습니다.</div>', 'err');
+      toast('사진은 전송하지 않았습니다 — 텍스트만으로 다시 시도할 수 있습니다.', 'warn');
+      return;
     }
 
     state.busy = true;
@@ -874,7 +889,8 @@
     if (regenBtn) regenBtn.disabled = true;
     label.textContent = 'AI 분석 중…';
     setStatus('<b>' + MODES[level].icon + ' ' + MODES[level].name + ' 초안을 만들고 있습니다.</b> ' +
-      (sendPhotos.length ? '사진 ' + sendPhotos.length + '장과 ' : '') + '작업정보를 분석합니다. 보통 5~25초 걸립니다. 화면을 닫지 마세요.' + photoGateNote);
+      (textOnly ? '사진 없이 가려진 작업정보·텍스트만으로 ' : (sendPhotos.length ? '사진 ' + sendPhotos.length + '장과 ' : '')) +
+      '작업정보를 분석합니다. 보통 5~25초 걸립니다. 화면을 닫지 마세요.');
 
     var photosSent = sendPhotos.map(function (p) {
       return { name: maskNameForSend(p.name), mimeType: p.mimeType, data: p.b64 };
@@ -901,22 +917,27 @@
 
       if (data.ok && data.result) {
         var got = (data.detailLevel === 'detailed' || data.detailLevel === 'simple') ? data.detailLevel : level;
-        applyResult(restoreResult(data.result, metaSent.map), data, got);
+        applyResult(restoreResult(data.result, metaSent.map), data, got, { textOnly: textOnly });
         var rows = (data.result.phases || []).reduce(function (n, p) { return n + ((p.rows || []).length); }, 0);
         var doneHtml = '<b>' + (data.usedUserKey ? '🔑 ' + esc(keyLabel(data.provider)) + '로 ' : '') +
           MODES[got].icon + ' ' + MODES[got].name + ' 분석 완료</b> · Flow ' + (data.result.flow || []).length + '단계 · 분석표 ' + rows + '행 · 모델 <span class="mono">' + esc(data.model || '') + '</span> · ' +
-          Math.round((data.ms || 0) / 100) / 10 + '초 · 아래에서 검토·수정하세요.';
+          Math.round((data.ms || 0) / 100) / 10 + '초' +
+          (textOnly ? ' · <b>텍스트 기반 분석(사진 제외 · 근거: 입력정보 기반)</b>' : '') + ' · 아래에서 검토·수정하세요.';
         if (data.userKeyWarning) {
           doneHtml += '<div class="mt-2 rounded-lg bg-amber-100 border border-amber-300 px-2.5 py-2 text-[11.5px] leading-relaxed text-amber-900">⚠️ ' + esc(data.userKeyWarning) + '</div>';
         }
         setStatus(doneHtml, 'ok');
-        toast(data.usedUserKey ? keyLabel(data.provider) + '로 ' + MODES[got].name + ' 초안이 준비되었습니다.' : MODES[got].name + ' 초안이 준비되었습니다.', data.userKeyWarning ? 'warn' : 'ok');
+        toast(textOnly ? '사진 없이 텍스트만으로 ' + MODES[got].name + ' 초안이 준비되었습니다 — 각 행의 근거는 입력정보 기반입니다.'
+          : (data.usedUserKey ? keyLabel(data.provider) + '로 ' + MODES[got].name + ' 초안이 준비되었습니다.' : MODES[got].name + ' 초안이 준비되었습니다.'), data.userKeyWarning ? 'warn' : 'ok');
       } else if (data.error === 'privacy_image_blocked') {
-        /* SEC-06 — 서버가 이미지 전송을 하드 차단(422). 가려진 텍스트만으로 다시 분석하는 대체 흐름을 안내한다. */
+        /* SEC-06 — 서버가 이미지 전송을 하드 차단(422). 텍스트 대체는 작업명(충분한 입력)이 있을 때 버튼(명시적 선택)으로만 안내한다. */
         setStatus('<b>사진·이미지는 외부 AI로 보낼 수 없습니다.</b> ' + esc(data.message || '') +
           '<div class="mt-2 flex flex-wrap items-center gap-2">' +
-          '<button type="button" onclick="window.JSA && JSA.retryTextOnly && JSA.retryTextOnly()" class="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11.5px] transition">사진 빼고 텍스트만으로 분석</button>' +
-          '<span class="text-[11px] opacity-80">작업명·작업개요 등 가려진 작업정보만으로 초안을 만듭니다.</span></div>', 'warn');
+          (meta.taskName
+            ? '<button type="button" onclick="window.JSA && JSA.retryTextOnly && JSA.retryTextOnly()" class="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11.5px] transition">사진 빼고 가려진 작업정보만으로 분석</button>' +
+              '<span class="text-[11px] opacity-80">작업명·작업개요 등 가려진 작업정보만으로 초안을 만듭니다(사진 제외).</span>'
+            : '<span class="text-[11px] opacity-80">작업명을 입력하면 사진을 빼고 가려진 작업정보만으로 분석할 수 있습니다.</span>') +
+          '</div>', 'warn');
         toast('사진은 전송되지 않았습니다 — 텍스트만으로 다시 시도할 수 있습니다.', 'warn');
       } else if (data.error === 'privacy_blocked') {
         var plbl = privacyCodeLabels(data);
@@ -974,7 +995,8 @@
     return doc;
   }
 
-  function applyResult(result, info, level) {
+  function applyResult(result, info, level, opts) {
+    var textOnly = !!(opts && opts.textOnly);
     var meta = readForm();
     /* 새 사진·영상 분석 결과는 「새 문서」다 — 이전에 열어 둔 저장 문서의 id·상태·
        승인자/검토자·일시가 새 문서에 상속되지 않도록 지금 문서의 기록 스냅샷을 모두 비운다. */
@@ -994,12 +1016,20 @@
     state.appliedLevel = (level === 'detailed' || level === 'simple') ? level : state.detailLevel;
     state.edited = false;
     state.upgrade = null;      /* 새 AI 분석은 기존 JSA 업그레이드 결과를 대신한다 */
+    /* SEC-06 — 텍스트만으로(사진 제외) 분석한 초안이면 출력·결과에 그 사실과 텍스트 근거를 남긴다 */
+    if (textOnly && doc && doc.phases) {
+      doc.phases.forEach(function (ph) {
+        (ph.rows || []).forEach(function (r) { if (r) r.evidence = '입력정보 기반'; });
+      });
+    }
+    doc.basis = textOnly ? 'text' : '';
     state.ai = {
       model: (info && info.model) || '',
       ms: (info && info.ms) || 0,
       keyProvider: (info && info.usedUserKey) ? keyLabel(info.provider) : '',
       observed: (result && result.observed) || [],
-      needCheck: (result && result.needCheck) || []
+      needCheck: (result && result.needCheck) || [],
+      textOnly: textOnly
     };
     $('secResult').classList.remove('hidden');
     renderNotes();
@@ -1028,7 +1058,7 @@
     if (meta) {
       var lv = MODES[state.appliedLevel || state.detailLevel] || MODES.simple;
       meta.textContent = ai.model
-        ? ((ai.keyProvider ? '🔑 ' + ai.keyProvider + ' · ' : '') + 'AI 초안 · ' + lv.icon + ' ' + lv.name + ' · ' + ai.model + (ai.ms ? ' · ' + (Math.round(ai.ms / 100) / 10) + '초' : ''))
+        ? ((ai.keyProvider ? '🔑 ' + ai.keyProvider + ' · ' : '') + 'AI 초안 · ' + lv.icon + ' ' + lv.name + ' · ' + ai.model + (ai.ms ? ' · ' + (Math.round(ai.ms / 100) / 10) + '초' : '') + (ai.textOnly ? ' · 텍스트 기반(사진 제외)' : ''))
         : (state.reference
             ? ('참고본 · ' + lv.icon + ' ' + lv.name + ' · 원본 ' + (state.reference.docNo || '') + ' Rev ' + (state.reference.rev == null ? 0 : state.reference.rev))
             : (state.current
@@ -1036,7 +1066,10 @@
                 : ('직접 입력 모드 · ' + lv.icon + ' ' + lv.name)));
     }
     var obs = ai.observed || [], need = ai.needCheck || [];
-    if (!obs.length && !need.length) { box.innerHTML = ''; return; }
+    var basisBox = ai.textOnly
+      ? '<div class="rounded-xl border border-slate-200 bg-slate-50 p-3 text-[11.5px] leading-relaxed text-slate-700"><b>텍스트 기반 분석(사진 제외)</b> · 사진·이미지는 전송하지 않았고 입력한 작업정보(텍스트)만으로 초안을 만들었습니다. 각 행의 근거는 「입력정보 기반」입니다.</div>'
+      : '';
+    if (!obs.length && !need.length && !basisBox) { box.innerHTML = ''; return; }
     function list(title, arr, tone, icon) {
       if (!arr.length) return '';
       return '<div class="rounded-xl border ' + tone + ' p-3">' +
@@ -1044,8 +1077,8 @@
         '<ul class="text-[11.5px] leading-relaxed space-y-0.5">' +
         arr.map(function (x) { return '<li>· ' + esc(x) + '</li>'; }).join('') + '</ul></div>';
     }
-    box.innerHTML =
-      list('사진에서 확인된 사실', obs, 'bg-emerald-50 border-emerald-200 text-emerald-900', '✔') +
+    box.innerHTML = basisBox +
+      list(ai.textOnly ? '입력정보에서 확인된 사실' : '사진에서 확인된 사실', obs, 'bg-emerald-50 border-emerald-200 text-emerald-900', '✔') +
       list('현장에서 추가 확인 필요', need, 'bg-amber-50 border-amber-200 text-amber-900', '!');
   }
 
@@ -1411,7 +1444,8 @@
        (opts.stamp 를 주지 않는 미리보기는 jsa-p45.js 가 자기 띠를 붙인다) */
     var stamp = opts.stamp || null;
     return '<div class="jsa-doc">' + (stamp ? stampBandHtml(stamp) : '') +
-      headerTableHtml(doc) + bodyTableHtml(doc, withEvidence, bodyOpts) + '</div>';
+      headerTableHtml(doc) + bodyTableHtml(doc, withEvidence, bodyOpts) +
+      (doc && doc.basis === 'text' ? textBasisNoteHtml() : '') + '</div>';
   }
   JSA.formHtml = function (doc, opts) { return formHtml(doc || currentDoc(), opts); };
 
@@ -1614,6 +1648,16 @@
     applyBorders(ws, lastRow);
     ws.pageSetup = ws.pageSetup || {};
     ws.pageSetup.printTitlesRow = HEADER_ROW + ':' + HEADER_ROW;
+    /* SEC-06 — 텍스트만으로(사진 제외) 분석한 초안이면 출력물에 그 사실을 남긴다 */
+    if (!blank && doc && doc.basis === 'text') {
+      var basisRow = lastRow + 1;
+      ws.mergeCells('A' + basisRow + ':L' + basisRow);
+      var basisCell = ws.getCell('A' + basisRow);
+      basisCell.value = '※ ' + TEXT_BASIS_NOTE;
+      styleCell(basisCell, { size: 9, align: { vertical: 'middle', horizontal: 'left', wrapText: true } });
+      ws.getRow(basisRow).height = 20;
+      lastRow = basisRow;
+    }
     ws.pageSetup.printArea = 'A1:L' + lastRow;
     return wb;
   }
@@ -2182,7 +2226,8 @@
           })
         };
       }),
-      stamp: stampOfDoc(doc)
+      stamp: stampOfDoc(doc),
+      basis: (doc && doc.basis === 'text') ? 'text' : ''
     };
   }
 
@@ -3465,6 +3510,7 @@
           '</div>' +
         '</div>' +
         (it.error ? '<p class="mt-1 text-[10.5px] text-rose-700 leading-snug">' + esc(it.error) + '</p>' : '') +
+        (it.ai && it.ai.textOnly ? '<p class="mt-1 text-[10.5px] text-slate-600 leading-snug">텍스트 기반(사진 제외) · 각 행의 근거: 입력정보 기반</p>' : '') +
       '</div>';
     }).join('');
 
@@ -3558,7 +3604,16 @@
     }
     var sendPhotos = photos || [];
     var gate = imageGate(sendPhotos);
-    if (!gate.ok) sendPhotos = [];
+    if (!gate.ok) {
+      /* SEC-06 — 가림을 확인하지 못한 사진은 조용히 빼고 텍스트만으로 보내지 않는다(사진 분석 완료로 처리 금지).
+         요청 자체를 보내지 않고 차단 사유를 돌려줘 일괄 카드에 그대로 표시한다. 원본 전송 0. */
+      return Promise.resolve({
+        status: 0, data: {
+          ok: false, error: 'image_transfer_blocked', code: 'image_gate_unverified',
+          message: gate.message + ' 사진이 빠진 텍스트 분석으로 자동 전환하지 않았습니다.'
+        }, map: null, retryAfter: 0
+      });
+    }
     var photosSent = sendPhotos.map(function (p) {
       return { name: maskNameForSend(p.name), mimeType: p.mimeType, data: p.data };
     });
@@ -3629,7 +3684,14 @@
         taskName: name ? (name + ' (' + (i + 1) + ')') : batchStripExt(p.name),
         process: base.process || '', summary: '', permit: '',
         photoName: p.name,
-        photo: { name: p.name, mimeType: p.mimeType, data: p.b64 },
+        /* SEC-06 — 전송 전 가림 검증 상태(maskGate)와 가림 영역을 그대로 넘긴다.
+           예전에는 maskGate 를 빠뜨려 verified=true 인 사진도 batchRequest 의 imageGate 에서 조용히 빠졌다. */
+        photo: {
+          name: p.name, mimeType: p.mimeType, data: p.b64,
+          maskGate: p.maskGate || null, regions: p.regions || [],
+          masked: !!p.masked, keptCount: p.keptCount || 0,
+          fromVideo: !!p.fromVideo, ts: p.ts, t: p.t
+        },
         status: 'ready', checked: true, level: state.detailLevel,
         doc: null, meta: null, current: null, reviewed: false, error: '', ai: null
       };
@@ -3710,8 +3772,18 @@
         okCount++;
       } else {
         it.status = 'error';
-        it.error = (r.data && (r.data.message || (r.data.error === 'user_key_failed' ? '내 AI 키로 요청하지 못했습니다.' : r.data.error))) ||
-          (r.status ? ('HTTP ' + r.status) : '네트워크 오류');
+        var ed = r.data || {};
+        if (ed.error === 'privacy_image_blocked') {
+          it.error = (ed.message || '사진·이미지는 외부 AI로 보낼 수 없습니다.') + ' (사진은 전송되지 않았고 JSA를 만들지 않았습니다 — 이미지 제외)';
+          it.imageBlocked = true;
+        } else if (ed.error === 'image_transfer_blocked') {
+          it.error = ed.message || '사진 가림을 확인할 수 없어 사진을 보내지 않았습니다.';
+          it.imageBlocked = true;
+        } else {
+          it.error = ed.message || (ed.error === 'user_key_failed' ? '내 AI 키로 요청하지 못했습니다.' : ed.error) ||
+            (r.status ? ('HTTP ' + r.status) : '네트워크 오류');
+        }
+        it.textOnly = false;
         failCount++;
       }
       done++;
@@ -3906,6 +3978,7 @@
     doc.meta = it.meta ? batchDeep(it.meta) : doc.meta;
     doc.record = recStamp(it.current || null);
     doc.edited = !!(it.edited && it.current && it.current.id);
+    if (it.ai && it.ai.textOnly) doc.basis = 'text';
     return doc;
   }
 
@@ -4770,7 +4843,8 @@
     if ($('fDocNo') && !trim($('fDocNo').value)) $('fDocNo').value = autoDocNo();
   }
 
-  function applyUpgrade(result, info) {
+  function applyUpgrade(result, info, opts) {
+    var textOnly = !!(opts && opts.textOnly);
     var up = (result && result.upgraded) || {};
     var meta = up.meta || {};
     var diag = (result && result.diagnosis) || {};
@@ -4818,7 +4892,8 @@
     state.doc = {
       meta: readForm(),
       flow: (up.flowSteps && up.flowSteps.length) ? up.flowSteps.slice() : ['', '', ''],
-      phases: phases
+      phases: phases,
+      basis: textOnly ? 'text' : ''
     };
     var lv = (info && (info.detailLevel || info.appliedLevel)) === 'detailed' ? 'detailed' : (state.detailLevel === 'detailed' ? 'detailed' : 'simple');
     state.appliedLevel = lv;
@@ -4840,14 +4915,16 @@
       files: (state.upFiles || []).map(function (f) { return f.name; }),
       docImageNames: (state.upDocImages || []).map(function (p) { return p.name; }),
       scanned: !!state.upDocScanned,
-      truncated: !!(info && info.usage && info.usage.textTruncated)
+      truncated: !!(info && info.usage && info.usage.textTruncated),
+      textOnly: textOnly
     };
     state.ai = {
       model: (info && info.model) || '',
       ms: (info && info.ms) || 0,
       keyProvider: (info && info.usedUserKey) ? keyLabel(info.provider) : '',
       observed: [],
-      needCheck: needRows.slice(0, 12)
+      needCheck: needRows.slice(0, 12),
+      textOnly: textOnly
     };
 
     $('secResult').classList.remove('hidden');
@@ -4893,7 +4970,8 @@
     sec.classList.remove('hidden');
     var badge = $('upgMetaBadge');
     if (badge) {
-      badge.textContent = [u.model, u.ms ? (Math.round(u.ms / 100) / 10) + '초' : '', u.keyProvider].filter(Boolean).join(' · ');
+      badge.textContent = [u.model, u.ms ? (Math.round(u.ms / 100) / 10) + '초' : '', u.keyProvider,
+        u.textOnly ? '텍스트 기반(사진 제외)' : ''].filter(Boolean).join(' · ');
     }
 
     function listBox(title, items, icon, tone) {
@@ -4907,7 +4985,10 @@
     }
 
     var html = '';
-    html += '<div class="rounded-xl border border-sky-200 bg-sky-50 p-3 mb-3">' +
+    if (u.textOnly) {
+      html += '<div class="rounded-xl border border-slate-200 bg-slate-50 p-3 mb-3 text-[11.5px] leading-relaxed text-slate-700"><b>텍스트 기반 진단(사진·문서 이미지 제외)</b> · 이미지는 전송하지 않았고 붙여넣거나 읽은 원문 텍스트만으로 진단했습니다.</div>';
+    }
+    html += '<div class="rounded-xl border border-sky-100 bg-sky-50 p-3 mb-3">' +
       '<p class="text-[11.5px] font-bold text-sky-900 mb-1">🧭 총평</p>' +
       '<p class="text-[12px] leading-relaxed text-sky-900 whitespace-pre-wrap">' + (trim(d.summary) ? nl2br(d.summary) : '진단 요약이 비어 있습니다.') + '</p>' +
       '</div>';
@@ -5063,7 +5144,7 @@
   function docImageGateMessage(info) {
     if (!info || !info.total) return '';
     if (info.off) return redactionOffMessage();
-    if (info.error) return '문서 이미지 가림을 확인할 수 없어 이미지는 보내지 않았습니다(사유: ' + info.error + '). 가려진 텍스트만으로 진단합니다.';
+    if (info.error) return '문서 이미지 가림을 확인할 수 없어 이미지는 보내지 않았습니다(사유: ' + info.error + ').';
     return '';
   }
 
@@ -5116,7 +5197,7 @@
     try {
       var meta = readForm();
       /* 문서 이미지·현장 사진도 보내기 전에 브라우저에서 가린다(P0-2) — 개인정보 글자 + 얼굴.
-         SEC-06 fail-closed — 가림 해제·엔진 실패·OCR 미확인 이미지는 보내지 않고 텍스트만으로 진행한다. */
+         SEC-06 fail-closed — 가림 해제·엔진 실패·OCR 미확인 이미지는 보내지 않고 멈춘다(텍스트 대체는 버튼 = 명시적 선택). */
       var docMask = skipImages ? { total: 0, masked: 0, regions: 0, faces: 0, error: '', off: false } : await maskUpDocImages();
       var docGateMsg = skipImages ? '' : docImageGateMessage(docMask);
       var photoGate = skipImages ? { ok: true } : imageGate(state.upPhotos);
@@ -5126,10 +5207,17 @@
         docGateMsg = docImageGateMessage(docMask) || maskFailMessage('mask_failed');
         sendDocImages = false;
       }
-      if (!sendDocImages && text.length < 40) {
-        setUpgStatus('<b>이미지를 보낼 수 없습니다.</b> ' + esc(docGateMsg || '') +
-          '<br>② 칸에 기존 문서 원문을 붙여넣으면 가려진 텍스트만으로 진단할 수 있습니다.', 'warn');
-        toast('이미지 전송 차단 — 원문을 붙여넣어 주세요.', 'warn');
+      if (!sendDocImages && !skipImages) {
+        /* SEC-06 — 가림 미확인·해제 이미지는 보내지 않고 멈춘다.
+           텍스트 대체는 원문이 충분(40자 이상)할 때만, 버튼을 누르는 명시적 선택으로 진행한다. */
+        setUpgStatus('<b>이미지를 보낼 수 없습니다 — 이미지는 전송하지 않았습니다.</b> ' + esc(docGateMsg || '') +
+          (text.length >= 40
+            ? '<div class="mt-2 flex flex-wrap items-center gap-2">' +
+              '<button type="button" onclick="window.JSA && JSA.retryUpgradeTextOnly && JSA.retryUpgradeTextOnly()" class="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11.5px]">이미지 빼고 원문만으로 진단</button>' +
+              '<span class="text-[11px] opacity-80">원문 텍스트만으로 진단합니다(이미지 제외).</span></div>'
+            : '<br>② 칸에 기존 문서 원문을 붙여넣으면 가려진 텍스트만으로 진단할 수 있습니다.') +
+          '<div class="mt-1 text-[11px] opacity-80">문서·현장 사진은 서버에서 가림을 검증할 수 없는 동안 외부 AI로 전송하지 않습니다.</div>', 'warn');
+        toast('이미지는 전송하지 않았습니다 — 원문만으로 다시 시도할 수 있습니다.', 'warn');
         return;
       }
       if (sendDocImages) await fitDocImageBudget();
@@ -5174,19 +5262,20 @@
       if (!data) throw new Error('서버 응답을 해석하지 못했습니다. (HTTP ' + res.status + ')');
 
       if (data.ok && data.result) {
-        applyUpgrade(restoreResult(data.result, restoreMap), data);
+        applyUpgrade(restoreResult(data.result, restoreMap), data, { textOnly: skipImages });
         var items = (data.result.upgraded.items || []).reduce(function (n, p) { return n + ((p.rows || []).length); }, 0);
         var got = data.detailLevel === 'detailed' ? MODES.detailed : MODES.simple;
         var doneHtml = '<b>' + (data.usedUserKey ? '🔑 ' + esc(keyLabel(data.provider)) + '로 ' : '') + got.icon + ' ' + got.name + ' 진단·개선 완료</b>' +
           ' · 개선 항목 ' + items + '행 · Flow ' + (data.result.upgraded.flowSteps || []).length + '단계 · 모델 <span class="mono">' + esc(data.model || '') + '</span> · ' +
           (Math.round((data.ms || 0) / 100) / 10) + '초' +
+          (skipImages ? ' · <b>텍스트 기반 진단(사진·문서 이미지 제외)</b>' : '') +
           (docMask.masked ? ' · <b>문서 이미지 ' + docMask.masked + '장 가림(' + docMask.regions.toLocaleString() + '곳' + (docMask.faces ? ' · 얼굴 ' + docMask.faces : '') + ')</b>' : '') +
           '<br>진단 리포트를 아래에 정리했고, 개선 초안은 <b>③ 검토·편집</b>에 넣었습니다. 원문과 대조해 확인한 뒤 「검토 완료」를 체크하세요.';
         if (data.userKeyWarning) {
           doneHtml += '<div class="mt-2 rounded-lg bg-amber-100 border border-amber-300 px-2.5 py-2 text-[11.5px] leading-relaxed text-amber-900">⚠️ ' + esc(data.userKeyWarning) + '</div>';
         }
         setUpgStatus(doneHtml, 'ok');
-        toast(data.usedUserKey ? keyLabel(data.provider) + '로 진단·개선했습니다.' : '기존 JSA 진단·개선이 끝났습니다.', data.userKeyWarning ? 'warn' : 'ok');
+        toast(skipImages ? '원문 텍스트만으로 진단·개선했습니다(이미지 제외).' : (data.usedUserKey ? keyLabel(data.provider) + '로 진단·개선했습니다.' : '기존 JSA 진단·개선이 끝났습니다.'), data.userKeyWarning ? 'warn' : 'ok');
       } else if (data.error === 'privacy_image_blocked') {
         /* SEC-06 — 서버가 이미지 전송을 하드 차단(422). 원문 텍스트만으로 다시 실행하는 대체 흐름을 안내한다. */
         setUpgStatus('<b>문서·현장 이미지는 외부 AI로 보낼 수 없습니다.</b> ' + esc(data.message || '') +

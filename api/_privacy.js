@@ -49,6 +49,9 @@
    ========================================================================== */
 
 const crypto = require('crypto');
+/* 평가 기법(eval) 정규화·전송 블록 생성 — api/jsa-analyze.js 와 **같은 함수**를 쓴다.
+   실제로 공급자에게 전송되는 eval 블록 문자열이 그대로 검사 대상이 된다. */
+const ER = require('./_eval-rules');
 
 const ROUTES = ['hse-agent', 'jsa-analyze', 'jsa-upgrade', 'jsa-standard-analyze'];
 
@@ -59,8 +62,12 @@ const MESSAGES = {
   checkFailed: '개인정보 전송 검사를 완료하지 못해 안전하게 차단했습니다. 잠시 뒤 다시 시도해 주세요.'
 };
 
-/* 클라이언트(j/s/jsa-redact.js)가 실제로 치환한 표식 — 이 값만 "이미 가려진 자리"로 본다. */
-const PLACEHOLDER_RE = /^\[(?:사업장|담당부서|작업책임자|이름|연락처|이메일|회사명|주민번호|사업자번호|법인번호|카드번호|계좌번호|사번)\]\s*$/;
+/* 클라이언트(j/s/jsa-redact.js)가 실제로 치환한 표식 — 이 정확한 토큰만 "이미 가려진 자리"로 본다.
+   임의의 한글 대괄호 값(예: [홍길동])은 표식으로 인정하지 않는다. "[이름 가림]" 형태의
+   명시적 토큰(고정 어휘 + 선택적 ' 가림')만 추가로 허용한다. */
+const PLACEHOLDER_RE = /^\[(?:사업장|담당부서|작업책임자|이름|연락처|이메일|회사명|주민번호|사업자번호|법인번호|카드번호|계좌번호|사번)(?:\s+가림)?\]\s*$/;
+/* 라벨 값으로 통과시키는 무해 값 — 없음·해당 없음·미정·N/A·- 정도뿐이다(대괄호 임의 값 불허). */
+const BENIGN_LABEL_VALUE_RE = /^(?:없음\.?|해당\s*없음\.?|미정\.?|N\/A|-+)$/i;
 
 /* ------------------------------ 공통 유틸 ------------------------------ */
 function isObj(v) { return !!v && typeof v === 'object' && !Array.isArray(v); }
@@ -83,22 +90,9 @@ const META_FIELDS = [
   ['notes', '특이사항', 'text']
 ];
 
-function collectAllStrings(v, out, field, depth) {
-  if (out.length > 600 || depth > 6) return;
-  if (typeof v === 'string') {
-    if (v.trim()) out.push({ field: field, text: v });
-    return;
-  }
-  if (Array.isArray(v)) {
-    for (let i = 0; i < v.length && i < 200; i++) collectAllStrings(v[i], out, field, depth + 1);
-    return;
-  }
-  if (isObj(v)) {
-    Object.keys(v).forEach(function (k) {
-      collectAllStrings(v[k], out, field, depth + 1);
-    });
-  }
-}
+/* 전송 값 수집 상한 — 이 수를 넘으면 불확실로 보고 fail-closed(422 privacy_check_failed).
+   (화이트리스트 수집은 구조상 상한이 정해져 있어 정상 요청은 이 수에 닿지 않는다.) */
+const MAX_SENT_ENTRIES = 200;
 
 function collectHseAgent(body) {
   const out = [];
@@ -141,9 +135,16 @@ function collectJsaAnalyze(body) {
     const v = String(meta[f[0]] || '').trim();
     if (v) out.push({ field: 'meta.' + f[0], text: v.slice(0, 600), kind: f[2] });
   });
-  /* 평가 기법(eval) — buildEvalBlock 이 규칙 이름·척도·등급·열 이름을 문자열로 만든다.
-     readEvalRules 가 읽는 모든 문자열 값은 전체 순회로 포함된다(원문 조각 포함 가능). */
-  if (body.eval !== undefined && body.eval !== null) collectAllStrings(body.eval, out, 'eval', 0);
+  /* 평가 기법(eval) — 원시 입력을 임의로 재귀하지 않는다.
+     api/jsa-analyze.js 와 **같은 readEvalRules·buildEvalBlock(api/_eval-rules.js)** 으로
+     정규화한 뒤 실제로 시스템 프롬프트에 들어가는 블록 문자열(buildEvalBlock)을 그대로 검사한다.
+     · 숫자→문자열 변환 같은 정규화가 검사 대상을 벗어나지 않는다(전송 데이터 = 검증 대상).
+     · 스키마 타입 위반(문자열 자리에 숫자·객체 등)이나 상한 초과는 불확실 = fail-closed 로 차단한다. */
+  if (body.eval !== undefined && body.eval !== null) {
+    if (ER.evalTypeError(body.eval)) throw new Error('eval_schema_type_violation');
+    const evalBlock = ER.buildEvalBlock(ER.readEvalRules(body.eval));
+    if (evalBlock) out.push({ field: 'eval', text: evalBlock });
+  }
   /* 사진 파일명 — 공급자 프롬프트에 [사진 파일명: …] 으로 들어간다 */
   const photos = Array.isArray(body.photos) ? body.photos : [];
   photos.forEach(function (p, i) {
@@ -243,13 +244,14 @@ const PII_LABELS = [
   ['서명', 'signature'],
   ['주소', 'address']
 ];
+/* 라벨 값은 라벨 뒤부터 구분자(줄바꿈·, ; | /) 전까지 **전체**를 잡아 검사한다.
+   첫 토큰만 보고 "[이름] 홍길동" 을 통과시키지 않는다. 모든 등장을 순회한다(전역 매치). */
 const PII_LABEL_RES = PII_LABELS.map(function (p) {
   return {
     cat: p[1],
-    re: new RegExp('(?:' + p[0] + ')\s*:\s*([^\s,;|/]{1,40})')
+    re: new RegExp('(?:' + p[0] + ')\\s*:\\s*((?:[Nn]\\s*\\/\\s*[Aa]|[^\\r\\n,;|/]){1,120})', 'g')
   };
 });
-const BENIGN_LABEL_VALUE_RE = /^(?:\[[가-힣]+\]|없음\.?|해당\s*없음\.?|미정\.?|N\/A|-+)$/i;
 
 /* 법인 형태 표기 */
 const ORG_FORM_RE = /(?:\(주\)|\(유\)|주식회사|유한회사|\bCo\.,?\s*Ltd\.?|\bInc\.|\bCorp\.|\bLLC\b)/i;
@@ -302,16 +304,23 @@ function detectText(raw) {
     break;
   }
 
-  /* 라벨형 개인정보 */
+  /* 라벨형 개인정보 — 라벨의 **모든 등장**을 검사하고, 라벨 값 **전체**가
+     승인된 정확한 마스킹 표식(또는 무해 값)일 때만 통과시킨다. */
   for (let i = 0; i < PII_LABEL_RES.length; i++) {
     const r = PII_LABEL_RES[i];
-    const mm = n.match(r.re);
-    if (!mm) continue;
-    const val = String(mm[1] || '').trim();
-    if (!val || BENIGN_LABEL_VALUE_RE.test(val) || PLACEHOLDER_RE.test(val)) continue;
-    /* 라벨이 "전화번호" 같은 단어인데 값이 숫자 기호뿐이면(예: "전화: ☎") 통과 */
-    if (!/[가-힣A-Za-z0-9]/.test(val)) continue;
-    add(r.cat);
+    r.re.lastIndex = 0;
+    let mm;
+    while ((mm = r.re.exec(n)) !== null) {
+      const val = String(mm[1] || '').trim();
+      if (!val) continue;
+      /* 문장 끝 마침표는 값이 아니라 구두점으로 본다(예: "작성자: [이름].") */
+      const core = val.replace(/[.。]+$/, '').trim();
+      if (BENIGN_LABEL_VALUE_RE.test(val) || BENIGN_LABEL_VALUE_RE.test(core) || PLACEHOLDER_RE.test(core)) continue;
+      /* 라벨이 "전화번호" 같은 단어인데 값이 숫자 기호뿐이면(예: "전화: ☎") 통과 */
+      if (!/[가-힣A-Za-z0-9]/.test(val)) continue;
+      add(r.cat);
+      break;
+    }
   }
 
   /* 직함이 붙은 이름 */
@@ -595,6 +604,7 @@ function inspect(route, body) {
 
     /* 2) 텍스트 — 실제 전송 값 화이트리스트만 검사 */
     const values = collectSentTexts(route, body);
+    if (!Array.isArray(values) || values.length > MAX_SENT_ENTRIES) return checkFailed();   /* 수집 상한 초과 = fail-closed */
     const cats = {};
     for (let i = 0; i < values.length; i++) {
       const v = values[i];

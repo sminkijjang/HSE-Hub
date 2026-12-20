@@ -1140,7 +1140,7 @@
     if (badFrame) {
       var why = (badFrame.maskGate && badFrame.maskGate.reason) || 'unverified';
       setVStatus('<b>프레임 가림을 확인할 수 없어 영상 프레임을 보내지 않았습니다.</b> 사유: ' + esc(why) +
-        '<br>프레임의 「가리기」로 직접 가린 뒤 다시 시도하거나, ① 신규 JSA 작성에서 작업정보·텍스트만으로 작성해 주세요.', 'err');
+        '<br>영상 프레임은 서버에서 개인정보 가림을 검증할 수 없는 동안 외부 AI로 전송하지 않습니다. ① 신규 JSA 작성에서 가려진 작업정보·텍스트만으로 작성해 주세요.', 'err');
       toast('프레임 가림 미확인 — 전송하지 않았습니다.', 'err');
       return;
     }
@@ -1211,8 +1211,9 @@
         toast('영상 분석 완료 — 검토·편집 화면으로 이동합니다.', 'ok');
         setTimeout(switchToNewTab, 550);
       } else if (data.error === 'privacy_image_blocked') {
-        setVStatus('<b>영상 프레임은 외부 AI로 보낼 수 없습니다.</b> ' + esc(data.message || '') +
-          '<br>프레임의 「가리기」로 직접 가린 뒤 다시 시도하거나, ① 신규 JSA 작성에서 가려진 작업정보·텍스트만으로 작성해 주세요.', 'warn');
+        /* SEC-06 — 영상 프레임(이미지)은 서버 검증 미지원 동안 하드 차단. 텍스트 대체 불가(프레임 전용 흐름) → 명시적 차단. */
+        setVStatus('<b>영상 프레임은 외부 AI로 보낼 수 없습니다 — 전송하지 않았습니다.</b> ' + esc(data.message || '') +
+          '<br>영상은 프레임(이미지) 없이 분석할 수 없습니다. ① 신규 JSA 작성에서 가려진 작업정보·텍스트만으로 작성해 주세요.', 'warn');
         toast('영상 프레임은 전송되지 않았습니다.', 'warn');
       } else if (data.error === 'privacy_blocked') {
         setVStatus('<b>개인정보가 있어 외부 AI로 보내지 않았습니다.</b> ' + esc(data.message || '') +

@@ -414,7 +414,7 @@ section('0) 정규화·검출 단위 · 이미지 서버 검증');
   const hSent = P.collectSentTexts('hse-agent', { question: '질문', history: [{ role: 'user', text: '앞 턴' }], userKey: uk });
   const hStr = JSON.stringify(hSent);
   check('hse-agent 화이트리스트: 질문·history 포함, userKey 미포함', hStr.includes('질문') && hStr.includes('앞 턴') && hStr.indexOf(uk.apiKey) < 0);
-  const aSent = P.collectSentTexts('jsa-analyze', { meta: { taskName: '작업', site: '사업장값', notSentField: '전송안됨' }, eval: { name: '규칙명', grades: [{ label: '등급' }] }, userKey: uk, photos: [{ name: '그림.jpg', data: 'AAAA', mimeType: 'image/jpeg' }] });
+  const aSent = P.collectSentTexts('jsa-analyze', { meta: { taskName: '작업', site: '사업장값', notSentField: '전송안됨' }, eval: { kind: 'custom', name: '규칙명', grades: [{ label: '등급' }] }, userKey: uk, photos: [{ name: '그림.jpg', data: 'AAAA', mimeType: 'image/jpeg' }] });
   const aStr = JSON.stringify(aSent);
   check('jsa-analyze 화이트리스트: meta 13필드·eval·파일명 포함, userKey·미전송 meta 제외', aStr.includes('작업') && aStr.includes('사업장값') && aStr.includes('규칙명') && aStr.includes('등급') && aStr.includes('그림.jpg') && aStr.indexOf(uk.apiKey) < 0 && aStr.indexOf('notSentField') < 0 && aStr.indexOf('전송안됨') < 0);
   const uSent = P.collectSentTexts('jsa-upgrade', { text: '원문', meta: { docTitle: '제목', site: '사업장', otherMeta: '미전송' }, docImages: [{ name: '문서1.jpg' }], photos: [{ name: '현장1.jpg' }], userKey: uk });
@@ -531,7 +531,7 @@ baseEnv(); resetStore();
     ['meta.dept 원문', { detailLevel: 'simple', meta: { taskName: '점검', dept: RAW.dept }, photos: [] }, 'dept'],
     ['meta.notes 주민번호', { detailLevel: 'simple', meta: { taskName: '점검', notes: '주민 ' + RAW.rrn }, photos: [] }, 'rrn'],
     ['eval 규칙명 전화', { detailLevel: 'simple', meta: { taskName: '점검' }, photos: [], eval: { kind: 'custom', name: '연락 ' + RAW.phone, grades: [{ label: '허용', min: '1', max: '2' }] } }, 'phone'],
-    ['eval 열 이름 이름+직함', { detailLevel: 'simple', meta: { taskName: '점검' }, photos: [], eval: { kind: 'custom', name: '기준', columns: [{ header: RAW.name }] } }, 'name']
+    ['eval 등급 action 이름+직함', { detailLevel: 'simple', meta: { taskName: '점검' }, photos: [], eval: { kind: 'custom', name: '기준', grades: [{ label: '허용', min: '1', max: '2', action: '책임 ' + RAW.name }] } }, 'name']
   ];
   let ok = 0; const miss = [];
   for (const [label, body, cat] of cases) {
