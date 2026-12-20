@@ -14,6 +14,15 @@
      (실운영 RPC 에는 시각 인자가 없음 — 로컬 PG 격리 시험의 소유자 전용 함수와 같은 역할).
    · 장애 주입: mode = normal | error500 | delay | malformed | nonjson | redirect | oversize
      추가로 control({ rawStatus, rawBody }) 로 임의 응답(계약 위반 JSON 등)을 보낼 수 있다.
+   · 테스트 격리(epoch 가드 + drain 배리어):
+       - state.epoch 는 reset() 마다 1 증가한다. 각 RPC 요청은 도착 시 epoch 를 기억하고,
+         지연(sleep·txDelay) 뒤 상태를 바꾸기 직전에 epoch 가 바뀌었으면(stale) 아무것도
+         변경하지 않고 409 stale_epoch 로 끝낸다. 따라서 클라이언트가 타임아웃으로 끊은 뒤
+         저장소에 늦게 도착하는 예약이 reset 이후의 새 테스트 버킷·카운터로 누출되지 않는다.
+         (실운영에서는 타임아웃 뒤 늦게 확정된 예약이 한도를 보수적으로 1건 소모할 수 있다 —
+          이 가드는 테스트 하네스 전용 격리 장치다.)
+       - state.pending 은 처리 중인 RPC 핸들러 수다. drain() 은 pending 이 0 이 될 때까지
+         기다리는 배리어다(임의 sleep 대신 실제 완료를 기다린다).
    · 여기의 서비스 키·사용자 해시는 모두 테스트용 가짜 값이다.
    ========================================================================== */
 
@@ -47,11 +56,29 @@ function startStore(opts) {
     authFailures: 0,
     otherPathHits: 0,
     maxGlobalSeen: 0,
+    epoch: 0,           /* reset() 마다 +1 — 이전 epoch 지연 요청의 상태 변경 차단 */
+    pending: 0,         /* 처리 중인 RPC 핸들러 수(drain 배리어) */
     user: new Map(),    /* `${day}|${hash}` -> { day, user_hash, role, requests } */
     global: new Map(),  /* day -> requests */
     log: []             /* 최근 200건: { day, user_hash, role, allowed, reason } — 원문 UUID·IP 없음 */
   };
   let chain = Promise.resolve();
+  let drainWaiters = [];
+  function notifyDrain() {
+    if (state.pending === 0 && drainWaiters.length) {
+      const ws = drainWaiters; drainWaiters = [];
+      for (const w of ws) w();
+    }
+  }
+  /* reset: 모두 비우고 epoch 를 올려 이전 epoch 에서 시작된(지연 중인) 요청을 무효화한다. */
+  function doReset() {
+    state.epoch++;
+    state.mode = 'normal'; state.delayMs = 0; state.txDelayMs = 0;
+    state.nowMs = null; state.rawStatus = null; state.rawBody = null;
+    state.claims = 0; state.claimsAllowed = 0; state.claimsDenied = 0;
+    state.badRequests = 0; state.authFailures = 0; state.otherPathHits = 0; state.maxGlobalSeen = 0;
+    state.user.clear(); state.global.clear(); state.log = [];
+  }
   function serialize(fn) {
     const run = chain.then(() => fn(), () => fn());
     chain = run.then(() => {}, () => {});
@@ -107,9 +134,12 @@ function startStore(opts) {
   }
 
   function send(res, status, body, contentType) {
-    const text = typeof body === 'string' ? body : JSON.stringify(body);
-    res.writeHead(status, { 'Content-Type': contentType || 'application/json', 'Content-Length': Buffer.byteLength(text) });
-    res.end(text);
+    try {
+      if (res.writableEnded || res.destroyed) return;   /* 클라이언트가 이미 끊은 응답은 버린다 */
+      const text = typeof body === 'string' ? body : JSON.stringify(body);
+      res.writeHead(status, { 'Content-Type': contentType || 'application/json', 'Content-Length': Buffer.byteLength(text) });
+      res.end(text);
+    } catch (e) { /* 끊긴 소켓 응답 오류는 무시 */ }
   }
 
   function readBody(req) {
@@ -142,17 +172,13 @@ function startStore(opts) {
       send(res, 200, {
         claims: state.claims, claimsAllowed: state.claimsAllowed, claimsDenied: state.claimsDenied,
         badRequests: state.badRequests, authFailures: state.authFailures, otherPathHits: state.otherPathHits,
-        maxGlobalSeen: state.maxGlobalSeen, users, globals, log: state.log
+        maxGlobalSeen: state.maxGlobalSeen, epoch: state.epoch, pending: state.pending, users, globals, log: state.log
       });
       return;
     }
     if (url === '/__reset' && req.method === 'POST') {
-      state.mode = 'normal'; state.delayMs = 0; state.txDelayMs = 0;
-      state.nowMs = null; state.rawStatus = null; state.rawBody = null;
-      state.claims = 0; state.claimsAllowed = 0; state.claimsDenied = 0;
-      state.badRequests = 0; state.authFailures = 0; state.otherPathHits = 0; state.maxGlobalSeen = 0;
-      state.user.clear(); state.global.clear(); state.log = [];
-      send(res, 200, { ok: true });
+      doReset();
+      send(res, 200, { ok: true, epoch: state.epoch });
       return;
     }
     if (url !== '/rest/v1/rpc/hse_ai_limit_claim' || req.method !== 'POST') {
@@ -161,43 +187,58 @@ function startStore(opts) {
       return;
     }
 
-    const raw = await readBody(req);
-    const key = String(req.headers.apikey || '');
-    const auth = String(req.headers.authorization || '');
-    if (state.expectedKey && (key !== state.expectedKey || auth !== 'Bearer ' + state.expectedKey)) {
-      state.authFailures++;
-      send(res, 401, { message: 'invalid api key' });
-      return;
-    }
+    /* epoch 가드: 이 요청이 시작된 epoch 를 기억한다. reset() 이 지나면 이 요청은 stale 이며
+       어떤 상태(카운터·로그·오류 수)도 바꾸지 못한다. pending 은 drain 배리어용 처리 중 수다. */
+    const reqEpoch = state.epoch;
+    state.pending++;
+    const stale = () => reqEpoch !== state.epoch;
+    try {
+      const raw = await readBody(req);
+      if (stale()) { send(res, 409, { message: 'stale_epoch' }); return; }
+      const key = String(req.headers.apikey || '');
+      const auth = String(req.headers.authorization || '');
+      if (state.expectedKey && (key !== state.expectedKey || auth !== 'Bearer ' + state.expectedKey)) {
+        state.authFailures++;
+        send(res, 401, { message: 'invalid api key' });
+        return;
+      }
 
-    if (state.mode === 'error500') { send(res, 500, { message: 'synthetic store failure' }); return; }
-    if (state.mode === 'delay') await sleep(state.delayMs);
-    if (state.mode === 'redirect') {
-      res.writeHead(307, { Location: 'http://127.0.0.1:' + server.address().port + '/rest/v1/rpc/elsewhere', 'Content-Length': 0 });
-      res.end();
-      return;
-    }
-    if (state.mode === 'oversize') {
-      const big = '[' + ' '.repeat(70 * 1024) + ']';
-      send(res, 200, big, 'application/json');
-      return;
-    }
-    if (state.rawBody !== null && state.rawStatus !== null) {
-      send(res, state.rawStatus, state.rawBody, 'application/json');
-      return;
-    }
-    if (state.mode === 'malformed') { send(res, 200, [{ allowed: 'yes' }]); return; }
-    if (state.mode === 'nonjson') { send(res, 200, 'not json {', 'text/plain'); return; }
+      if (state.mode === 'error500') { send(res, 500, { message: 'synthetic store failure' }); return; }
+      if (state.mode === 'delay') await sleep(state.delayMs);
+      if (stale()) { send(res, 409, { message: 'stale_epoch' }); return; }
+      if (state.mode === 'redirect') {
+        res.writeHead(307, { Location: 'http://127.0.0.1:' + server.address().port + '/rest/v1/rpc/elsewhere', 'Content-Length': 0 });
+        res.end();
+        return;
+      }
+      if (state.mode === 'oversize') {
+        const big = '[' + ' '.repeat(70 * 1024) + ']';
+        send(res, 200, big, 'application/json');
+        return;
+      }
+      if (state.rawBody !== null && state.rawStatus !== null) {
+        send(res, state.rawStatus, state.rawBody, 'application/json');
+        return;
+      }
+      if (state.mode === 'malformed') { send(res, 200, [{ allowed: 'yes' }]); return; }
+      if (state.mode === 'nonjson') { send(res, 200, 'not json {', 'text/plain'); return; }
 
-    let input = null;
-    try { input = JSON.parse(raw); } catch (e) { state.badRequests++; send(res, 400, { message: 'invalid json' }); return; }
+      let input = null;
+      try { input = JSON.parse(raw); } catch (e) { state.badRequests++; send(res, 400, { message: 'invalid json' }); return; }
 
-    const out = await serialize(async () => {
-      if (state.txDelayMs > 0) await sleep(state.txDelayMs);
-      return claimSync(input || {});
-    });
-    if (out.error) { state.badRequests++; send(res, 400, { message: out.error }); return; }
-    send(res, 200, [out.row]);
+      const out = await serialize(async () => {
+        if (stale()) return { stale: true };
+        if (state.txDelayMs > 0) await sleep(state.txDelayMs);
+        if (stale()) return { stale: true };
+        return claimSync(input || {});
+      });
+      if (out.stale) { send(res, 409, { message: 'stale_epoch' }); return; }
+      if (out.error) { state.badRequests++; send(res, 400, { message: out.error }); return; }
+      send(res, 200, [out.row]);
+    } finally {
+      state.pending--;
+      notifyDrain();
+    }
   });
 
   return new Promise((resolve) => {
@@ -217,13 +258,9 @@ function startStore(opts) {
           if (obj.rawBody !== undefined) state.rawBody = obj.rawBody;
           resolve2({ mode: state.mode, delayMs: state.delayMs, txDelayMs: state.txDelayMs, nowMs: state.nowMs });
         }),
-        reset: () => {
-          state.mode = 'normal'; state.delayMs = 0; state.txDelayMs = 0;
-          state.nowMs = null; state.rawStatus = null; state.rawBody = null;
-          state.claims = 0; state.claimsAllowed = 0; state.claimsDenied = 0;
-          state.badRequests = 0; state.authFailures = 0; state.otherPathHits = 0; state.maxGlobalSeen = 0;
-          state.user.clear(); state.global.clear(); state.log = [];
-        },
+        reset: () => doReset(),
+        /* pending 이 0 이 될 때까지 기다리는 배리어 — 임의 sleep 대신 실제 핸들러 완료를 기다린다. */
+        drain: () => (state.pending === 0 ? Promise.resolve() : new Promise((resolve3) => { drainWaiters.push(resolve3); })),
         stats: () => {
           const users = [];
           for (const r of state.user.values()) users.push({ day: r.day, user_hash: r.user_hash, role: r.role, requests: r.requests });
@@ -232,7 +269,8 @@ function startStore(opts) {
           return {
             claims: state.claims, claimsAllowed: state.claimsAllowed, claimsDenied: state.claimsDenied,
             badRequests: state.badRequests, authFailures: state.authFailures, otherPathHits: state.otherPathHits,
-            maxGlobalSeen: state.maxGlobalSeen, users, globals, log: state.log.slice()
+            maxGlobalSeen: state.maxGlobalSeen, epoch: state.epoch, pending: state.pending,
+            users, globals, log: state.log.slice()
           };
         }
       });

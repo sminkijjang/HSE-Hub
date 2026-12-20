@@ -44,6 +44,9 @@
             global_count, global_limit, retry_after_sec }] — 필드 7개만, 엄격 정수.
      응답이 배열이 아니거나 행 수가 1이 아니거나 필드·형식·한도 일치·카운터 일관성이
      어긋나면 store_invalid 로 fail-closed(503 / 내장 검색 대체, 공급자 호출 0).
+     불변식: 전역 카운터는 같은 날 모든 허용 요청의 합이므로 사용자 카운터보다 작을 수 없다
+     (global_count >= user_count). allowed=true 와 user_daily_limit 거부 모두에 적용하며
+     어긋나면 store_invalid(fail-closed)다. global_daily_cap 거부는 user_count=null 이라 제외.
      저장소 fetch 는 redirect:'error', 응답 크기 상한(MAX_RESPONSE_BYTES), 원문 로그 금지.
    DDL·최소 권한·복구·TTL 은 docs/sql/sec05b_ai_rate_limit.sql · docs/security-ai-limit-sec05b.md.
    ========================================================================== */
@@ -221,13 +224,15 @@ function isInt4(v, min, max) {
 /* 저장소 응답 계약 엄격 검증 — 조금이라도 애매하거나 불완전하면 거부(fail-closed).
    계약(행 1개짜리 배열, 필드 7개, 엄격 정수):
      allowed=true  reason='' , retry_after_sec=0, 1<=user_count<=user_limit,
-                   1<=global_count<=global_limit
+                   user_count<=global_count<=global_limit (전역 카운터는 사용자 카운터 이상)
      allowed=false reason='user_daily_limit':
                    retry_after_sec 1..86400, user_count>=user_limit (한도 하향 시 초과값 허용),
-                   0<=global_count<global_limit
+                   user_count<=global_count<global_limit
      allowed=false reason='global_daily_cap':
                    retry_after_sec 1..86400, user_count=null, global_count>=global_limit
-   user_limit·global_limit 은 요청한 한도와 정확히 일치해야 한다. */
+   user_limit·global_limit 은 요청한 한도와 정확히 일치해야 한다.
+   불변식(global_count >= user_count): 전역 카운터는 같은 날 허용된 모든 요청의 합이므로
+   한 사용자의 카운터보다 작을 수 없다(같은 day, 한 번의 원자 업데이트). 어긋나면 깨진 응답이다. */
 function validateClaimRow(data, expectedUserLimit, expectedGlobalLimit) {
   if (!Array.isArray(data) || data.length !== 1) return { ok: false };
   const row = data[0];
@@ -248,12 +253,16 @@ function validateClaimRow(data, expectedUserLimit, expectedGlobalLimit) {
     if (row.retry_after_sec !== 0) return { ok: false };
     if (!isInt4(row.user_count, 1, row.user_limit)) return { ok: false };
     if (!isInt4(row.global_count, 1, row.global_limit)) return { ok: false };
+    /* 불변식: 전역 카운터 >= 사용자 카운터 (작으면 깨진 응답 → fail-closed) */
+    if (row.global_count < row.user_count) return { ok: false };
     return { ok: true, row: row };
   }
   if (row.reason === 'user_daily_limit') {
     if (!isInt4(row.retry_after_sec, 1, MAX_RETRY_SEC)) return { ok: false };
     if (!isInt4(row.user_count, row.user_limit, INT4_MAX)) return { ok: false };
     if (!isInt4(row.global_count, 0, row.global_limit - 1)) return { ok: false };
+    /* 거부 응답에서도 같은 불변식 적용: 전역 카운터 >= 사용자 카운터 */
+    if (row.global_count < row.user_count) return { ok: false };
     return { ok: true, row: row };
   }
   if (row.reason === 'global_daily_cap') {

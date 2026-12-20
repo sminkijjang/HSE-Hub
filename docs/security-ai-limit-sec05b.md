@@ -1,8 +1,9 @@
 # SEC-05B — 영속 AI 요청 한도 설계·운영 메모
 
-- 이슈: `sminkijjang/HSE-Hub-AI-Collaboration#19` (`task_id: HSE-P2-SEC05B-001`, 보완 `HSE-P2-SEC05B-FIX-01`)
+- 이슈: `sminkijjang/HSE-Hub-AI-Collaboration#19` (`task_id: HSE-P2-SEC05B-001`, 보완 `HSE-P2-SEC05B-FIX-01`·`HSE-P2-SEC05B-FIX-02`)
 - 대상: `sminkijjang/HSE-Hub` 공개 저장소 코드(로컬 개발 브랜치 `sec/issue-19-sec05b-persistent-limit`, **미푸시·미배포**)
-- 기준 base: `26bf9e2192345106cfdc15e0e6a664a3ea9538cc` (`main`)
+- 기준 base(1차): `26bf9e2192345106cfdc15e0e6a664a3ea9538cc` (`main` 당시)
+- 재정렬 기준(새 `main`, FIX-02 부터): `c1e4b7314e14a548ac142279282456b629e2512f` (2026-12-20 PR #60 병합 — 트리 `bc11268900ae05e645c33e0977c41c340d102e5c` = `2e225978d57f5617e3ae4e342ac976a14df26577` 트리와 동일, `compare` ahead 1·behind 0·files 0)
 - 이전 SEC-05A head: `2e225978d57f5617e3ae4e342ac976a14df26577` (`sec/issue-17-sec05a-ai-guard`, 미배포)
 - 1차 SEC-05B head: `2ebb9c18868b3d274aa5d3fb738367f0402ff94e` (독립 검증 `CHANGES_REQUIRED`, 보완 3건)
 - 범위: **OFFLINE / DEVELOPMENT PATCH ONLY** · 운영 DB·Auth·Vercel/Cloudflare 환경·키·권한·리소스·결제·배포·`main` 변경 **0건** · 추가 비용 **0원**
@@ -134,12 +135,16 @@ return {1,'',u,g,0}
     인 **엄격 정수**(문자열·소수·음수·NaN 불가, Postgres integer 상한 2147483647 이하).
   - `user_limit`·`global_limit` 은 요청한 한도와 정확히 일치해야 한다.
   - `allowed=true`: `reason=''`, `retry_after_sec=0`, `1 ≤ user_count ≤ user_limit`,
-    `1 ≤ global_count ≤ global_limit`.
+    `user_count ≤ global_count ≤ global_limit`(불변식 `global_count >= user_count`).
   - `allowed=false, reason='user_daily_limit'`: `1 ≤ retry_after_sec ≤ 86400`,
     `user_count ≥ user_limit`(한도 하향 후 누적 카운터가 신규 한도보다 큰 정상 거부 포함),
-    `0 ≤ global_count < global_limit`.
+    `user_count ≤ global_count < global_limit`(같은 불변식 `global_count >= user_count`).
   - `allowed=false, reason='global_daily_cap'`: `1 ≤ retry_after_sec ≤ 86400`,
     `user_count = null`(SQL 실제 계약), `global_count ≥ global_limit`(한도 하향 후 초과 포함).
+  - **불변식 `global_count >= user_count`**: 전역 카운터는 같은 날 허용된 모든 요청의 합이므로 한 사용자의
+    카운터보다 작을 수 없다(같은 `day`, 한 번의 원자 업데이트). `allowed=true` 와 `user_daily_limit` 거부
+    모두에 적용하며, 어긋나면(`예: {allowed:true, user_count:20, global_count:1}`) `store_invalid` 로
+    fail-closed(503 / 내장 검색 대체, 공급자 호출 0)다. `global_daily_cap` 은 `user_count=null` 이라 제외한다.
 - **저장소 호출 방어**: `fetch(..., { redirect: 'error' })`, 응답 크기 상한 **64 KiB**
   (`Content-Length` 조기 거부 + 스트림 청크 상한 초과 시 `reader.cancel()`), 비200/비JSON/크기
   초과/읽기 오류 모두 `ok:false` fail-closed, 원문 본문 로그·보관 금지(사유 코드만).
@@ -218,6 +223,11 @@ return {1,'',u,g,0}
   호출한다. 한 요청 안의 공급자 재시도·헤지드·백업 전환은 다시 예약하지 않는다(테스트 §8:
   공급자 호출 2회 이상에 저장소 카운터 +1).
 - **예약 후 실패**: 예약 뒤 공급자가 모두 실패해도 카운터는 소모된 채 남는다(보수적 예약, 환불 없음).
+- **응답 타임아웃 뒤 늦은 예약(보수적 소모)**: 클라이언트가 `HSE_AI_LIMIT_TIMEOUT_MS`(기본 3000ms)에 포기해
+  503 을 돌려줘도 저장소 RPC 는 이미 실행 중일 수 있다. 이때 늦게 확정된 예약은 한도를 1건 소모한다(환불·취소 없음).
+  응답 실패와 별개로 카운터가 소모될 수 있는 보수적 동작이다. 테스트용 합성 저장소에서는 이 늦은 요청이 다음
+  테스트의 버킷·상태로 누출되지 않도록 `reset()` 이 `epoch` 를 올려 이전 epoch 요청을 무효화하고, `drain()` 이
+  처리 중 핸들러 완료를 기다린다(`§7`·테스트 §14).
 - **거부된 요청**: 한도를 소모하지 않는다(전역·사용자 카운터 증가 0). 재시도해도 같은 한도
   상태라 다시 429 다.
 - **클라이언트 재시도/중복 전송**: 별도 멱등성 키(idempotency key)가 없으므로 같은 논리 요청을
@@ -263,11 +273,14 @@ HSE_AI_PERSISTENT_LIMIT=offline-test-only node tests/pr19_hse_agent_legal_card_s
 HSE_AI_PERSISTENT_LIMIT=offline-test-only node tests/pr43_hse_ai_voc_exempt_multiturn.test.mjs
 ```
 
-- 신규 `ai-limit-sec05b.test.mjs`: **240 통과 / 0 실패** (1차 138 체크 중 기본 동작 변경으로
-  의미가 바뀐 5개 라벨은 fail-closed 기준으로 갱신, 나머지 원래 체크 유지 + 보완 순증 102 체크)
+- 신규 `ai-limit-sec05b.test.mjs`: **255 통과 / 0 실패**, **3회 연속 반복 모두 255/0**
+  (FIX-01 240 체크 유지 + FIX-02 순증 15 체크: §5 격리 2·§10 불변식/경계 7·§14 격리 6)
   - §10 저장소 응답 계약 엄격 검증: 정상 계약 5개 경로 통과, Lily 재현 4종 포함 계약 위반
-    **29종 × 5개 경로(4개 라우트 + split)** 모두 fail-closed·공급자 0, `redirect:'error'`,
+    **33종 × 5개 경로(4개 라우트 + split)** 모두 fail-closed·공급자 0, `redirect:'error'`,
     요청 4필드(p_now 없음), 정상 거부 4종(한도 하향 후 초과 카운터 포함) 429.
+    FIX-02 추가: `global_count < user_count` 위반 4종(허용 `20/1`·`30/29`, `user_daily_limit` `30/10`·`35/34`)
+    차단, `global_count == user_count` 경계 2종(`allowed` 20/20 → 200, `user_daily_limit` 30/30 → 429) 통과,
+    `reserve()` 직접 호출로 Lily 재현 `{allowed:true,user_count:20,global_count:1}` → `store_invalid` 확인.
   - §11 스위치 미설정·빈 값·오타(`onn`)·`off`·`ONN` 5개 경로 차단, 오프라인 테스트 우회는
     비운영에서만 5개 경로 허용·저장소 0, 운영 표시 7종(`VERCEL`, `VERCEL_ENV`, `NODE_ENV=production`,
     `CF_PAGES`, `NETLIFY`, `AWS_LAMBDA_FUNCTION_NAME` 등)에서 우회 거부·차단.
@@ -278,6 +291,12 @@ HSE_AI_PERSISTENT_LIMIT=offline-test-only node tests/pr43_hse_ai_voc_exempt_mult
   - §13 추가 방어: 실제 loopback 저장소 307 redirect 미추적(`otherPathHits=0`), 70 KiB 응답
     `Content-Length` 조기 차단, Content-Length 없는 스트림 상한 초과 시 `cancel()`·`store_oversize`,
     정상 2조각 스트림 통과, 저장소 응답 원문 마커가 로그·응답에 0.
+  - §14 테스트 격리(FIX-02): 지연 요청 타임아웃 직후 `pending >= 1` → `reset()` 시 `epoch` +1 →
+    `drain()` 뒤 이전 epoch 요청의 예약·카운터·로그 0, reset 후 새 버킷 첫 요청 카운터 1·두 번째 429,
+    `txDelayMs` 직렬화 대기 중 reset 된 이전 epoch 요청은 상태 미변경(응답 503 fail-closed·AI 0),
+    새 epoch 정상 요청은 200·예약 1. `§5` 타임아웃 블록도 같은 reset+epoch+drain 으로 격리.
+    구 헬퍼(`31af3f2`) vs 신 헬퍼 대조 재현은 `results/repro_isolation.json`(구: reset 뒤 늦은 예약이
+    버킷을 1로 오염 → 새 요청 카운터 2, 신: 오염 0 → 새 요청 카운터 1).
   - 합성 저장소: `tests/helpers/sec05b-store-server.cjs` — loopback HTTP 서버(실제 Supabase 아님).
     요청 처리를 직렬화한 "트랜잭션"(선택적 `txDelayMs`)으로 RPC 의 전역 행 `FOR UPDATE` 를 모사하고,
     요청 본문은 정확히 4필드만 허용(시각 인자 거부), 장애 모드(500·지연·깨진 응답·비JSON·redirect·
@@ -290,7 +309,7 @@ HSE_AI_PERSISTENT_LIMIT=offline-test-only node tests/pr43_hse_ai_voc_exempt_mult
 - 기존 8개 회귀(`HSE_AI_PERSISTENT_LIMIT=offline-test-only`): **570 통과 / 2 실패(기존 무관 2건)** — 실패 2건은
   `pr43_hse_ai_voc_exempt_multiturn.test.mjs` 의 `js/shell.js` `BAR_ROOM_TOP`·`BAR_GAP` 정적 단언으로,
   기준 커밋 `26bf9e2` 과 이전 SEC-05A head `2e22597` 에서도 동일하게 실패하던 기존 항목이다.
-  이번 변경으로 생긴 새 실패는 0건이다.
+  이번 변경으로 생긴 새 실패는 0건이다. 합계 825 통과 / 2 실패.
 - 합성 테스트 값만 사용(`*.test`, `sec05b-test-*`, UUID `00000000-0000-4000-8000-…`). 실제 회원 정보·키 없음.
 - 민감정보 스캔 결과는 협업 저장소 `results/sensitive_scan.json` 참고.
 
@@ -298,10 +317,17 @@ HSE_AI_PERSISTENT_LIMIT=offline-test-only node tests/pr43_hse_ai_voc_exempt_mult
 
 ## 8. 미검증·한계·남은 승인
 
-- **실DB 미실행**: SQL 초안(`docs/sql/sec05b_ai_rate_limit.sql`)은 실제 Postgres·PostgREST 에서 실행해
+- **실DB 미실행·SQL `now()` 미검증 유지**: SQL 초안(`docs/sql/sec05b_ai_rate_limit.sql`)은 실제 Postgres·PostgREST 에서 실행해
   보지 않았다. 이 환경에는 PostgreSQL 서버 바이너리(`postgres`/`initdb`)가 없고 `psql` 클라이언트만
   있어 로컬 격리 PG 도 띄울 수 없었다. 따라서 DDL 은 **정적 검사 + JS 모의 TTL 경계**까지만 검증했고,
   자정 경합·잠금 순서 동작·`p_now` 주입 경계의 실제 엔진 동작은 **미검증**이다.
+  - 특히 **`now()` 는 문장이 아니라 트랜잭션 시작 시각 기준**이다. `hse_ai_limit_claim` 이 `now()` 를 호출하는
+    트랜잭션이 자정을 넘겨 길게 끌리면 그 트랜잭션 안의 일자·`retry_after_sec` 계산이 전날 시각으로 남는
+    자정 경합은 **실PG 미검증으로 유지**한다. 실제 PG 가 없는 상태에서 상한·정리·잠금이 완전 종결됐다고 선언하지 않는다.
+  - **후속 격리 PG 테스트 항목(미실행)**: ① 긴 트랜잭션이 자정(KST 00:00)을 넘기는 자정 지연 경합(`claim_at` 시각 주입으로
+    경계 재현 포함) ② TTL `cleanup` 과 동시 `claim` 의 잠금 경합(global→user 순서·현재일 삭제 불가·`p_keep_days` 경계)
+    ③ 동시 다중 세션에서 상한 초과 0·행 잠금 순서 ④ `anon/authenticated/service_role` EXECUTE 권한 전수.
+    이 항목들은 실제 격리 PostgreSQL 에서만 검증하며, 완료 전까지 SEC-05B SQL 은 오프라인 초안 상태다.
 - **SEC-05A+05B 오프라인 합격은 실제 분산 저장소·실DB·운영 규정·SEC-06/SEC-13/14 검증이
   아니므로 SEC-05/G-02/출시 승인 선언이 아니다.**
 - **실분산 실증 아님**: 테스트의 합성 저장소는 단일 프로세스 직렬화 서버다. 실제 Supabase 행 잠금·RPC
@@ -325,7 +351,7 @@ HSE_AI_PERSISTENT_LIMIT=offline-test-only node tests/pr43_hse_ai_voc_exempt_mult
 
 신규(1차):
 - `api/_limit.js` — 영속 한도 모듈(설정 검증·HMAC 해시·RPC 호출·fail-closed 응답)
-- `tests/ai-limit-sec05b.test.mjs` — SEC-05B 테스트(1차 138 → 보완 240 체크)
+- `tests/ai-limit-sec05b.test.mjs` — SEC-05B 테스트(1차 138 → FIX-01 240 → FIX-02 255 체크)
 - `tests/helpers/sec05b-store-server.cjs` — 공유 합성 저장소(HTTP·원자 직렬화·장애/계약 주입)
 - `tests/helpers/sec05b-worker.cjs` — 독립 worker 프로세스(공급자 스텁·동시 실행)
 - `docs/security-ai-limit-sec05b.md` — 이 문서
@@ -349,3 +375,13 @@ HSE_AI_PERSISTENT_LIMIT=offline-test-only node tests/pr43_hse_ai_voc_exempt_mult
   함수 `hse_ai_limit_claim_at`, cleanup `p_keep_days >= 1`·`day < v_today`·global→user 잠금 순서
 - `docs/sql/sec05b_ai_rate_limit_rollback.sql` — 새 함수 시그니처 drop·fail-closed 기본 명시
 - `tests/ai-limit-sec05b.test.mjs`, `tests/helpers/sec05b-store-server.cjs` — 보완 회귀·계약·경계 테스트
+
+보완(FIX-02, 위 파일 내 수정):
+- `api/_limit.js` — `validateClaimRow()` 에 불변식 `global_count >= user_count` 추가(허용·`user_daily_limit`
+  거부 모두, 어긋나면 `store_invalid` fail-closed)
+- `tests/helpers/sec05b-store-server.cjs` — `reset()` 마다 `epoch` 증가 + 요청별 epoch 캡처로 이전 epoch
+  지연 요청의 상태 변경 차단(409 `stale_epoch`), `pending` 카운터와 `drain()` 배리어(임의 sleep 없음)
+- `tests/ai-limit-sec05b.test.mjs` — §5 타임아웃 블록을 reset+epoch+drain 으로 격리, §10 불변식 위반 4종·경계 2종
+  추가, §14 테스트 격리 회귀(지연 요청 타임아웃·txDelay 대기 중 reset·drain)
+- `docs/sql/sec05b_ai_rate_limit.sql` — 머리말에 `now()` 트랜잭션 시작 시각 한계·실DB 미검증 명시(동작 변경 없음)
+- `docs/security-ai-limit-sec05b.md` — 불변식·타임아웃 뒤 늦은 예약·테스트 격리·SQL `now()` 미검증·후속 격리 PG 테스트 항목

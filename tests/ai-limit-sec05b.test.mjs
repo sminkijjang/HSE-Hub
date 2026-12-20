@@ -16,6 +16,10 @@
  *   7) 독립 worker 프로세스 2개 이상 동시 요청(공유 합성 저장소) — 상한 초과 0
  *   8) 재시도/헤지드 중복 카운트 방지 · 거부 요청 미소모
  *   9) 개인정보 최소화(원문 UUID·IP·질문·키 저장/로그 0) · _ratelimit 공통 마스킹
+ *   10) 저장소 응답 계약 엄격 검증(필드·엄격 정수·한도 일치·global_count >= user_count 불변식)
+ *   11) 스위치 미설정·오타·오프라인 우회 운영 거부
+ *   12) SQL 정적 검증 + TTL 경계 모의 · 13) redirect/크기 상한/원문 로그 금지
+ *   14) 테스트 격리 — 합성 저장소 reset() epoch 가드 · pending/drain 배리어
  *
  * 실제 DB·AI API·네트워크를 호출하지 않는다(loopback 합성 저장소 + fetch 스텁 + 합성 JWT).
  * 여기의 비밀값·사용자 ID·주소는 모두 테스트용 가짜 값이다.
@@ -516,13 +520,23 @@ limiterEnv(); resetStore();
   }
   store.control({ mode: 'normal' });
 
-  /* 시간 초과 */
-  limiterEnv({ HSE_AI_LIMIT_TIMEOUT_MS: '150' }); store.control({ mode: 'delay', delayMs: 600 });
+  /* 시간 초과
+     클라이언트(150ms)는 포기하지만 저장소(서버) 핸들러는 600ms 뒤 늦게 처리를 마친다.
+     운영에서도 같은 성질이다: 타임아웃 응답(503) 뒤 저장소 예약이 늦게 확정되면 그 요청은 한도를
+     보수적으로 1건 소모할 수 있다(환불·취소 없음). 다만 그 늦은 요청이 다음 테스트의 버킷·상태로
+     누출되면 안 되므로, 테스트에서는 reset() 의 epoch 가드(이전 epoch 요청 무효화) + drain()
+     배리어(pending 핸들러 완료 대기, 임의 sleep 아님)로 완전 격리한다. */
+  limiterEnv({ HSE_AI_LIMIT_TIMEOUT_MS: '150' }); await store.control({ mode: 'delay', delayMs: 600 });
   const t0 = Date.now();
   const rSlow = await call('jsa-analyze', { headers: authHeader(U_MEMBER), ip: nextIp(), stub: 'analyze' });
   const elapsed = Date.now() - t0;
   check('저장소 시간 초과 — 503 ai_limit_unavailable · AI 0 · 제한 시간 안에 반환', rSlow.status === 503 && rSlow.body.error === 'ai_limit_unavailable' && rSlow.ai.length === 0 && elapsed < 550, 'elapsed=' + elapsed);
-  limiterEnv(); store.control({ mode: 'normal', delayMs: 0 });
+  check('시간 초과 직후 — 저장소 지연 핸들러가 아직 진행 중(pending >= 1)', store.stats().pending >= 1, 'pending=' + store.stats().pending);
+  limiterEnv(); await store.control({ mode: 'normal', delayMs: 0 });
+  resetStore();                     /* epoch +1 — 이전 epoch 의 늦은 요청은 상태를 바꿀 수 없다 */
+  await store.drain();              /* 그 핸들러가 실제로 끝날 때까지 기다린다 */
+  const stDrained = stats();
+  check('reset+epoch 가드 — 지연 요청이 끝난 뒤에도 저장소 상태 오염 0(claims 0 · users 0 · pending 0)', stDrained.claims === 0 && stDrained.claimsAllowed === 0 && stDrained.claimsDenied === 0 && stDrained.users.length === 0 && stDrained.globals.length === 0 && stDrained.pending === 0, JSON.stringify({ claims: stDrained.claims, users: stDrained.users.length, pending: stDrained.pending }));
 
   /* 잘못된 서비스 키 → 저장소 401 → 503 */
   limiterEnv({ SUPABASE_SERVICE_ROLE_KEY: 'sec05b-wrong-service-key' });
@@ -897,6 +911,10 @@ async function contractRoutesBlocked() {
     ['user_daily_limit retry 문자열', [V({ allowed: false, reason: 'user_daily_limit', user_count: 30, global_count: 100, retry_after_sec: '60' })]],
     ['global_daily_cap 인데 user_count 1(널 아님)', [V({ allowed: false, reason: 'global_daily_cap', user_count: 1, global_count: 3000, retry_after_sec: 60 })]],
     ['global_daily_cap 인데 global_count 2999(<한도)', [V({ allowed: false, reason: 'global_daily_cap', user_count: null, global_count: 2999, retry_after_sec: 60 })]],
+    ['allowed:true 인데 global_count < user_count (Lily 재현 1 vs 20)', [V({ user_count: 20, global_count: 1 })]],
+    ['allowed:true 인데 global_count < user_count (29 vs 30)', [V({ user_count: 30, global_count: 29 })]],
+    ['user_daily_limit 인데 global_count < user_count (10 vs 30)', [V({ allowed: false, reason: 'user_daily_limit', user_count: 30, global_count: 10, retry_after_sec: 60 })]],
+    ['user_daily_limit 인데 global_count < user_count (한도 하향 34 vs 35)', [V({ allowed: false, reason: 'user_daily_limit', user_count: 35, global_count: 34, retry_after_sec: 60 })]],
     ['global_daily_cap retry 0', [V({ allowed: false, reason: 'global_daily_cap', user_count: null, global_count: 3000, retry_after_sec: 0 })]],
     ['global_daily_cap user_count 누락', [missingUserCount]]
   ];
@@ -919,6 +937,13 @@ async function contractRoutesBlocked() {
     check('계약 위반 fail-closed — ' + label + ' (5개 경로 · 공급자 0)', detail.length === 0, detail.join(' | '));
   }
 
+  /* Lily 재현 행 그대로를 reserve() 직접 호출로도 확인 — store_invalid fail-closed */
+  hookStore(() => mkFetchRes(JSON.stringify([{ allowed: true, reason: '', user_count: 20, user_limit: 30, global_count: 1, global_limit: 3000, retry_after_sec: 0 }])));
+  {
+    const direct = await L.reserve({ route: 'contract-direct', sub: U_MEMBER, role: 'member' });
+    check('reserve() 직접 — {allowed:true,user_count:20,global_count:1} 행은 store_invalid fail-closed', direct.ok === false && direct.unavailable === true && direct.status === 503 && direct.reason === 'store_invalid' && direct.allowed === undefined, JSON.stringify({ ok: direct.ok, status: direct.status, reason: direct.reason }));
+  }
+
   /* 정상 거부 응답 — 한도 하향 후 누적 카운터가 신규 한도보다 큰 경우 포함 */
   const denialCases = [
     ['user_daily_limit(정상)', { allowed: false, reason: 'user_daily_limit', user_count: 30, user_limit: 30, global_count: 100, global_limit: 3000, retry_after_sec: 3600 }, 'daily_limit', 3600],
@@ -933,6 +958,20 @@ async function contractRoutesBlocked() {
     const okJ = rJsa.status === 429 && rJsa.body && rJsa.body.error === err && rJsa.body.retryAfterSec === retry && rJsa.headers['retry-after'] === String(retry) && rJsa.ai.length === 0;
     const okH = rHse.status === 429 && rHse.body && rHse.body.error === err && rHse.body.retryAfterSec === retry && rHse.headers['retry-after'] === String(retry) && rHse.ai.length === 0;
     check('정상 거부 계약 통과 — ' + label + ' (429 · Retry-After ' + retry + ' · AI 0)', okJ && okH, 'jsa=' + rJsa.status + '/' + (rJsa.body && rJsa.body.error) + ' hse=' + rHse.status + '/' + (rHse.body && rHse.body.error));
+  }
+
+  /* 불변식 경계 — global_count == user_count 는 정상 응답이다 */
+  const boundaryCases = [
+    ['allowed(global_count == user_count 20/20)', { allowed: true, reason: '', user_count: 20, user_limit: 30, global_count: 20, global_limit: 3000, retry_after_sec: 0 }, 200],
+    ['user_daily_limit(global_count == user_count 30/30)', { allowed: false, reason: 'user_daily_limit', user_count: 30, user_limit: 30, global_count: 30, global_limit: 3000, retry_after_sec: 3600 }, 429]
+  ];
+  for (const [label, row, status] of boundaryCases) {
+    hookStore(() => mkFetchRes(JSON.stringify([row])));
+    const r = await callContractRoute(CONTRACT_ROUTES[0]);
+    const ok = status === 200
+      ? (r.status === 200 && r.body && r.body.ok === true && r.ai.length >= 1)
+      : (r.status === 429 && r.body && r.body.error === 'daily_limit' && r.ai.length === 0);
+    check('global_count >= user_count 경계 통과 — ' + label + ' (' + status + ')', ok, 'status=' + r.status + ' err=' + (r.body && r.body.error));
   }
 
   /* 비JSON·비200 응답도 fail-closed */
@@ -1117,6 +1156,61 @@ limiterEnv(); resetStore();
     check('저장소 응답 원문 로그 금지 — reason 코드(store_invalid/store_status)만, 마커 원문 0', rBad.status === 503 && r500.status === 503 && w.includes('store_invalid') && w.includes('store_status') && !w.includes(marker) && !JSON.stringify(rBad.body).includes(marker) && !JSON.stringify(r500.body).includes(marker));
   }
   storeFetchHook = null; resetStore(); limiterEnv();
+}
+
+/* ================================================================ 14. 테스트 격리 */
+section('14. 테스트 격리 — reset() epoch 가드 · pending/drain 배리어 (지연 요청 누출 0)');
+limiterEnv(); resetStore();
+{
+  async function waitUntil(fn, timeoutMs = 2000) {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      if (fn()) return true;
+      await new Promise((r) => setTimeout(r, 2));
+    }
+    return fn();
+  }
+
+  /* (1) 클라이언트 타임아웃 뒤 저장소에 남은 지연 요청 — reset 의 epoch 가드가 상태 변경을 막는다 */
+  const e0 = store.stats().epoch;
+  limiterEnv({ HSE_AI_LIMIT_MEMBER_DAILY: '30', HSE_AI_LIMIT_TIMEOUT_MS: '120' });
+  await store.control({ mode: 'delay', delayMs: 400 });
+  const rLate = await call('jsa-analyze', { headers: authHeader(U_MEMBER), ip: nextIp(), stub: 'analyze' });
+  const pendingAtTimeout = store.stats().pending;
+  check('지연 요청 타임아웃 — 503 · AI 0 · 서버 핸들러는 아직 진행 중(pending >= 1)', rLate.status === 503 && rLate.body.error === 'ai_limit_unavailable' && rLate.ai.length === 0 && pendingAtTimeout >= 1, 'pending=' + pendingAtTimeout);
+  await store.control({ mode: 'normal', delayMs: 0 });
+  resetStore();
+  const e1 = store.stats().epoch;
+  check('reset() — epoch 증가(이전 epoch 요청 무효화)', e1 === e0 + 1, e0 + '→' + e1);
+  await store.drain();
+  const st1 = stats();
+  check('drain() 뒤 — 이전 epoch 지연 요청의 예약·카운터·로그·공급자 0', st1.pending === 0 && st1.claims === 0 && st1.claimsAllowed === 0 && st1.claimsDenied === 0 && st1.users.length === 0 && st1.globals.length === 0 && st1.log.length === 0 && st1.maxGlobalSeen === 0, JSON.stringify({ pending: st1.pending, claims: st1.claims, users: st1.users.length, globals: st1.globals.length }));
+
+  /* (2) reset 이후 새 epoch 버킷은 1부터 시작 — 이전 지연 요청이 한도를 먹지 않는다 */
+  limiterEnv({ HSE_AI_LIMIT_MEMBER_DAILY: '1' });
+  const r1 = await call('jsa-analyze', { headers: authHeader(U_MEMBER), ip: nextIp(), stub: 'analyze' });
+  const r2 = await call('jsa-analyze', { headers: authHeader(U_MEMBER), ip: nextIp(), stub: 'analyze' });
+  const st2 = stats();
+  check('reset 이후 새 버킷 — 첫 요청 허용(카운터 1) · 두 번째 429 · 이전 epoch 누출 0', r1.status === 200 && r2.status === 429 && r2.body.error === 'daily_limit' && st2.users.length === 1 && st2.users[0].requests === 1 && st2.claimsAllowed === 1 && st2.claimsDenied === 1, JSON.stringify({ allowed: st2.claimsAllowed, denied: st2.claimsDenied }));
+
+  /* (3) 트랜잭션 지연(txDelayMs) 직렬화 대기 중 reset — 이전 epoch 요청은 카운터를 바꾸지 못한다 */
+  resetStore(); limiterEnv();
+  await store.control({ mode: 'normal', txDelayMs: 250 });
+  const p3 = call('jsa-analyze', { headers: authHeader(U_OTHER), ip: nextIp(), stub: 'analyze' });
+  const reached = await waitUntil(() => store.stats().pending >= 1, 1000);
+  resetStore();
+  const r3 = await p3;
+  await store.drain();
+  const st3 = stats();
+  check('txDelay 대기 중 reset — 이전 epoch 요청은 상태 미변경(응답은 503 fail-closed · AI 0)', reached === true && r3.status === 503 && r3.body.error === 'ai_limit_unavailable' && r3.ai.length === 0 && st3.pending === 0 && st3.claims === 0 && st3.users.length === 0 && st3.globals.length === 0, 'reached=' + reached + ' status=' + r3.status + ' claims=' + st3.claims);
+
+  /* (4) 같은 epoch 안에서 정상 요청은 기존처럼 예약·응답 */
+  await store.control({ mode: 'normal', txDelayMs: 0 });
+  limiterEnv(); resetStore();
+  const r4 = await call('jsa-analyze', { headers: authHeader(U_MEMBER), ip: nextIp(), stub: 'analyze' });
+  const st4 = stats();
+  check('새 epoch 정상 요청 — 200 허용 · 예약 1(epoch 가드가 정상 요청을 막지 않음)', r4.status === 200 && r4.body.ok === true && r4.ai.length >= 1 && st4.claimsAllowed === 1 && st4.users.length === 1 && st4.users[0].requests === 1, 'status=' + r4.status);
+  resetStore(); limiterEnv();
 }
 
 /* ------------------------------ 정리 ------------------------------ */
