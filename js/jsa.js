@@ -228,6 +228,35 @@
     if (!r || !r.restoreDeep || !map) return value;
     try { return r.restoreDeep(value, map); } catch (e) { console.error(e); return value; }
   }
+  /* 영상 프레임 시각을 서버에 보내는 초(숫자)로 바꾼다.
+     화면·저장용 이름·표시 문자열(p.ts, 예: '00분03초')은 그대로 두고, 요청의 frameTimestamps 만
+     서버 계약인 숫자 초(0 이상 86400 이하)로 보낸다. 영상에서 뽑은 실제 시각 p.t(초)가 있으면 그것을 우선한다. */
+  function stampSeconds(p) {
+    if (!p) return null;
+    if (typeof p.t === 'number' && isFinite(p.t) && p.t >= 0 && p.t <= 86400) return Math.round(p.t * 1000) / 1000;
+    var s = String(p.ts == null ? '' : p.ts);
+    var m = /^(\d{2,5})분(\d{2})초$/.exec(s);
+    if (m) {
+      var mn = Number(m[1]), sc = Number(m[2]);
+      if (sc > 59) return null;
+      var t1 = mn * 60 + sc;
+      return t1 <= 86400 ? t1 : null;
+    }
+    m = /^(\d{2}):(\d{2})$/.exec(s);
+    if (m) {
+      var mm = Number(m[1]), ss = Number(m[2]);
+      if (mm > 59 || ss > 59) return null;
+      return mm * 60 + ss;
+    }
+    m = /^(\d{1,2}):(\d{2}):(\d{2})$/.exec(s);
+    if (m) {
+      var h = Number(m[1]), mi = Number(m[2]), se = Number(m[3]);
+      if (mi > 59 || se > 59) return null;
+      var t2 = h * 3600 + mi * 60 + se;
+      return t2 <= 86400 ? t2 : null;
+    }
+    return null;
+  }
   /* 사진 목록이 모두 한 편의 영상에서 나왔으면 서버에 그 사실을 알린다(시간 순서 해석) */
   function videoPayload(list) {
     var arr = list || [];
@@ -235,10 +264,12 @@
     var fromVideo = arr.filter(function (p) { return p && p.fromVideo; });
     if (!fromVideo.length) return {};
     if (fromVideo.length !== arr.length) return {};
-    return {
-      sourceType: 'video',
-      frameTimestamps: arr.map(function (p) { return p && p.ts ? p.ts : ''; })
-    };
+    var out = { sourceType: 'video' };
+    /* 시각이 하나라도 없으면 frameTimestamps 를 빼고 보낸다 — 영상 분석 자체는 계속 진행 */
+    var stamps = arr.map(stampSeconds);
+    var allOk = stamps.every(function (x) { return typeof x === 'number' && isFinite(x) && x >= 0 && x <= 86400; });
+    if (allOk) out.frameTimestamps = stamps;
+    return out;
   }
 
   /* ---------------------------------------------- 위험요소·안전대책 (복수 지원)
@@ -559,7 +590,7 @@
         regions: masked.regions || [],
         masked: !!(masked.regions && masked.regions.length),
         keptCount: masked.keptCount || 0,
-        fromVideo: true, ts: fr.ts, videoName: file.name
+        fromVideo: true, ts: fr.ts, t: fr.t, videoName: file.name
       });
     }
     var secs = Math.round((snap.duration || 0) * 10) / 10;

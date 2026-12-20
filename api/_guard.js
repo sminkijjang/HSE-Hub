@@ -5,8 +5,11 @@
    api/jsa-standard-analyze.js 가 함께 쓴다(경로가 아니므로 API 라우트 아님).
 
    이 모듈이 하는 일 (한 곳에서만)
-     1) Origin / CORS — 허용 Origin 은 명시 설정(HSE_ALLOWED_ORIGINS) 또는 같은 출처(same-origin)
-        만 허용한다. 허용 Origin 에만 Access-Control-Allow-Origin 을 반사하고 Vary: Origin 을 둔다.
+     1) Origin / CORS — 허용 Origin 은 서버 설정의 명시 허용목록(HSE_ALLOWED_ORIGINS)·
+        신뢰하는 canonical origin(HSE_CANONICAL_ORIGIN) 또는 요청 Host 와 같은 출처(same-origin)
+        만 허용한다. 클라이언트가 임의로 보낼 수 있는 X-Forwarded-Host/Proto 만으로는 허용 범위를
+        넓히지 않는다(X-Forwarded-Host 가 Host 와 다르면 같은 출처로 인정하지 않는다).
+        허용 Origin 에만 Access-Control-Allow-Origin 을 반사하고 Vary: Origin 을 둔다.
         Origin 이 없다고 인증된 것으로 보지 않는다(Origin 은 인증 수단이 아니다).
      2) 인증 — Supabase JWT(Authorization: Bearer …)를 서버에서 직접 검증한다.
         서명(HS256=SUPABASE_JWT_SECRET, RS256/ES256=SUPABASE_JWKS) · 만료(exp) · nbf · issuer ·
@@ -15,10 +18,13 @@
         조회해 판정한다 — 요청 헤더(x-hse-role·x-user-id·x-hse-session 등)의 값은 권한에 쓰지 않는다.
      3) 입력 검증 — Content-Type(application/json), 스키마, 텍스트/이미지 개수 상한.
         검증에 실패하면 핸들러가 외부 AI 를 호출하기 전에 여기서 끝난다.
-     4) 로그 — 실패 사유 코드와 가린 IP만 남긴다. 토큰·본문·사진·키 문자열은 절대 남기지 않는다.
+     4) 로그 — 실패 사유 코드와 가린 IP만 남긴다. 실제 IPv4/IPv6(net.isIP)만 가리고 그 밖의 값은
+        'invalid'/'unknown' 고정값으로 남긴다. 토큰·본문·사진·키 문자열은 절대 남기지 않는다.
 
    환경변수 (값은 코드에 두지 않는다)
      HSE_ALLOWED_ORIGINS          쉼표 구분 허용 Origin (예: https://example.com,https://www.example.com)
+     HSE_CANONICAL_ORIGIN         (선택) 서버가 신뢰하는 서비스 대표 Origin(쉼표 구분 가능).
+                                  요청 Host 가 프록시 뒤에서 바뀌어도 이 Origin 은 같은 출처로 인정한다.
      SUPABASE_URL                 프로젝트 URL (issuer 유도·등급 조회에 쓴다)
      SUPABASE_JWT_SECRET          Supabase JWT 서명 비밀(HS256). 대칭 서명 프로젝트
      SUPABASE_JWKS                JWKS JSON 문자열(비대칭 서명 RS256/ES256 프로젝트)
@@ -32,6 +38,7 @@
    ========================================================================== */
 
 const crypto = require('crypto');
+const net = require('net');
 
 const ALLOWED_ROLES = ['member', 'admin', 'super_admin'];
 const KNOWN_ROLES = ['super_admin', 'admin', 'member', 'pending', 'suspended'];
@@ -67,15 +74,26 @@ function clientIp(req) {
     || String((req && req.socket && req.socket.remoteAddress) || '') || 'unknown';
 }
 
+/* IP 마스킹 — 형식이 실제 IPv4/IPv6 인 값만 일부를 가리고, 그 밖의 문자열은 원문을 전혀 남기지 않는다.
+   (x-forwarded-for 등 요청 헤더값이 IP 가 아닌 개인정보·키 유사 문자열이어도 로그에 남기지 않는다.) */
 function maskIp(ip) {
-  const s = String(ip || '');
-  if (s.indexOf(':') > -1) {
-    const parts = s.split(':').filter(Boolean);
+  const s = ip === undefined || ip === null ? '' : String(ip);
+  if (!s) return 'unknown';
+  if (s.length > 64) return 'invalid';
+  const kind = net.isIP(s);
+  if (kind === 4) {
+    const p = s.split('.');
+    return p[0] + '.' + p[1] + '.x.x';
+  }
+  if (kind === 6) {
+    /* 구역 ID(fe80::1%eth0)는 주소가 아니므로 떼어 낸다 */
+    const zone = s.indexOf('%');
+    const addr = zone >= 0 ? s.slice(0, zone) : s;
+    if (net.isIP(addr) !== 6) return 'invalid';
+    const parts = addr.split(':').filter(function (x) { return /^[0-9a-fA-F]{1,4}$/.test(x); });
     return (parts.slice(0, 2).join(':') || 'x') + ':…';
   }
-  const p = s.split('.');
-  if (p.length === 4) return p[0] + '.' + p[1] + '.x.x';
-  return s ? 'x' : 'unknown';
+  return 'invalid';
 }
 
 function logDenied(req, route, reason) {
@@ -107,18 +125,31 @@ function normalizeOrigin(raw) {
   } catch (e) { return ''; }
 }
 
-function allowedOrigins() {
+function originListFromEnv(name) {
   const out = [];
-  envStr('HSE_ALLOWED_ORIGINS').split(',').forEach(function (part) {
+  envStr(name).split(',').forEach(function (part) {
     const o = normalizeOrigin(part);
     if (o && out.indexOf(o) < 0) out.push(o);
   });
   return out;
 }
 
+function allowedOrigins() { return originListFromEnv('HSE_ALLOWED_ORIGINS'); }
+/* 서버 설정이 신뢰하는 대표 Origin — 요청 Host 헤더가 프록시 뒤에서 달라도 이 Origin 은 통과시킨다. */
+function canonicalOrigins() { return originListFromEnv('HSE_CANONICAL_ORIGIN'); }
+
+/* 요청과 같은 출처 — 신뢰할 수 있는 Host 헤더만 기준으로 삼는다.
+   X-Forwarded-Host 는 클라이언트가 위조해 보낼 수 있으므로 Host 와 같을 때만 인정하고,
+   Host 와 다른 값이면 그 값으로 같은 출처를 만들지 않는다(허용 범위 확장 금지). */
 function requestSameOrigin(req) {
-  const host = (headerOf(req, 'x-forwarded-host').split(',')[0] || headerOf(req, 'host')).trim();
-  if (!host || /[\s/\\]/.test(host)) return '';
+  const host = headerOf(req, 'host').trim();
+  if (!host || host.length > 256 || /[\s/\\]/.test(host)) return '';
+  const xfHost = (headerOf(req, 'x-forwarded-host').split(',')[0] || '').trim();
+  if (xfHost) {
+    const hostKey = normalizeOrigin('https://' + host);
+    const xfKey = normalizeOrigin('https://' + xfHost);
+    if (!hostKey || !xfKey || hostKey !== xfKey) return '';
+  }
   const proto = (headerOf(req, 'x-forwarded-proto').split(',')[0] || 'https').trim().toLowerCase();
   if (proto !== 'https' && proto !== 'http') return '';
   return normalizeOrigin(proto + '://' + host);
@@ -126,8 +157,9 @@ function requestSameOrigin(req) {
 
 /* Origin 판정
    - Origin 없음: CORS 요청이 아니다(같은 출처 GET·서버 간 호출). 인증으로 간주하지 않는다.
-   - 허용 목록에 있음: 반사 대상(reflect).
-   - 요청 Host 와 같은 출처: 통과(같은 출처는 CORS 헤더가 필요 없다).
+   - 명시 허용 목록(HSE_ALLOWED_ORIGINS)에 있음: 반사 대상(reflect).
+   - 서버 설정 canonical origin(HSE_CANONICAL_ORIGIN)에 있음: 통과(같은 출처, CORS 헤더 불필요).
+   - 요청 Host 와 같은 출처(X-Forwarded-Host 위조 불가): 통과.
    - 그 밖: 거부(403). */
 function evaluateOrigin(req) {
   const raw = headerOf(req, 'origin').trim();
@@ -137,7 +169,11 @@ function evaluateOrigin(req) {
   if (allowedOrigins().indexOf(origin) >= 0) {
     return { ok: true, hasOrigin: true, origin: origin, reflect: origin, sameOrigin: false };
   }
-  if (requestSameOrigin(req) && origin === requestSameOrigin(req)) {
+  if (canonicalOrigins().indexOf(origin) >= 0) {
+    return { ok: true, hasOrigin: true, origin: origin, reflect: '', sameOrigin: true };
+  }
+  const selfOrigin = requestSameOrigin(req);
+  if (selfOrigin && origin === selfOrigin) {
     return { ok: true, hasOrigin: true, origin: origin, reflect: '', sameOrigin: true };
   }
   return { ok: false, hasOrigin: true, origin: origin, reason: 'origin_not_allowed' };
@@ -555,6 +591,39 @@ function validateHseAgent(body) {
   return validateUserKey(body) || { ok: true };
 }
 
+const MAX_FRAME_TIMESTAMPS = 8;
+/* 영상 프레임 시각(초) — 계약은 '숫자 초'(0 이상 86400 이하).
+   기존 화면 표시·저장용 문자열('00분03초' · '00:03' · '1:02:03')은 아래 명시 형식만 초로 정규화해 받는다.
+   그 밖의 문자열·범위 밖 값은 null(거부). */
+function frameTimestampSeconds(v) {
+  if (typeof v === 'number') {
+    if (!Number.isFinite(v) || v < 0 || v > 86400) return null;
+    return Math.round(v * 1000) / 1000;
+  }
+  if (typeof v !== 'string' || !v || v.length > 24) return null;
+  let m = /^(\d{2,5})분(\d{2})초$/.exec(v);
+  if (m) {
+    const min = Number(m[1]), sec = Number(m[2]);
+    if (!Number.isFinite(min) || sec > 59) return null;
+    const t = min * 60 + sec;
+    return t <= 86400 ? t : null;
+  }
+  m = /^(\d{2}):(\d{2})$/.exec(v);
+  if (m) {
+    const min = Number(m[1]), sec = Number(m[2]);
+    if (min > 59 || sec > 59) return null;
+    return min * 60 + sec;
+  }
+  m = /^(\d{1,2}):(\d{2}):(\d{2})$/.exec(v);
+  if (m) {
+    const h = Number(m[1]), min = Number(m[2]), sec = Number(m[3]);
+    if (min > 59 || sec > 59) return null;
+    const t = h * 3600 + min * 60 + sec;
+    return t <= 86400 ? t : null;
+  }
+  return null;
+}
+
 function validateJsaAnalyze(body) {
   if (!isPlainObject(body)) return bad('invalid_body', '요청 본문은 JSON 객체여야 합니다.');
   const mode = (body.mode === undefined || body.mode === null) ? '' : body.mode;
@@ -590,13 +659,19 @@ function validateJsaAnalyze(body) {
   if (photos.length > maxPhotos) {
     return bad('too_many_photos', (isVideo ? '영상 프레임은 최대 ' + maxPhotos + '장' : '사진은 최대 ' + maxPhotos + '장') + '까지 분석합니다.');
   }
-  if (photos.length) {
-    if (isVideo && body.frameTimestamps !== undefined) {
-      if (!Array.isArray(body.frameTimestamps) || body.frameTimestamps.length > 8
-        || !body.frameTimestamps.every(function (x) { return typeof x === 'number' && Number.isFinite(x) && x >= 0 && x <= 86400; })) {
-        return bad('invalid_schema', 'frameTimestamps 형식이 올바르지 않습니다.');
-      }
+  /* frameTimestamps — 영상(sourceType:'video') 요청에만, 프레임 수와 같은 개수(최대 8)로.
+     시각이 하나라도 없는 프레임이 있으면 클라이언트가 이 필드를 생략한다(영상 분석은 계속 가능). */
+  if (body.frameTimestamps !== undefined) {
+    if (!isVideo) return bad('invalid_schema', 'frameTimestamps 는 sourceType=video 요청에만 보낼 수 있습니다.');
+    const ts = body.frameTimestamps;
+    if (!Array.isArray(ts)) return bad('invalid_schema', 'frameTimestamps 형식이 올바르지 않습니다.');
+    if (ts.length > MAX_FRAME_TIMESTAMPS) return bad('invalid_schema', 'frameTimestamps 는 최대 8개까지 보낼 수 있습니다.');
+    if (ts.length !== photos.length) return bad('invalid_schema', 'frameTimestamps 개수가 영상 프레임 수와 다릅니다.');
+    for (let i = 0; i < ts.length; i++) {
+      if (frameTimestampSeconds(ts[i]) === null) return bad('invalid_schema', 'frameTimestamps 형식이 올바르지 않습니다.');
     }
+  }
+  if (photos.length) {
     for (let i = 0; i < photos.length; i++) {
       const e = validateImage(photos[i], 'photos[' + i + ']', 2400000);
       if (e) return bad('invalid_image', e);
@@ -685,6 +760,9 @@ module.exports = {
   evaluateOrigin: evaluateOrigin,
   normalizeOrigin: normalizeOrigin,
   allowedOrigins: allowedOrigins,
+  canonicalOrigins: canonicalOrigins,
+  maskIp: maskIp,
+  frameTimestampSeconds: frameTimestampSeconds,
   verifyJwt: verifyJwt,
   isJsonContentType: isJsonContentType,
   /* 테스트 전용 훅 */

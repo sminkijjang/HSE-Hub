@@ -45,6 +45,7 @@ restoreBaseEnv();
 function restoreBaseEnv() {
   GuardAuth.installEnv();
   delete process.env.HSE_ALLOWED_ORIGINS;
+  delete process.env.HSE_CANONICAL_ORIGIN;
   delete process.env.HSE_AGENT_ANON_AI;
   delete process.env.SUPABASE_JWKS;
   delete process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -229,6 +230,33 @@ function claims(over = {}) {
     sub: U_MEMBER, role: 'authenticated', aud: GuardAuth.AUD, iss: GuardAuth.ISS,
     iat: nowSec - 60, exp: nowSec + 3600
   }, over);
+}
+
+/* 실제 프런트 소스에서 함수 하나를 이름으로 떼어 낸다(함수 본문 중괄호 짝 맞춤).
+   — 브라우저 DOM 없이도 실제 클라이언트 계산(타임스탬프 정규화 등)을 그대로 실행해 보기 위한 테스트 도우미 */
+function extractFn(src, name) {
+  const re = new RegExp('function\\s+' + name + '\\s*\\([^)]*\\)\\s*\\{');
+  const m = re.exec(src);
+  if (!m) return '';
+  let i = m.index + m[0].length - 1;
+  let depth = 0, str = null, esc = false, line = false, block = false;
+  for (; i < src.length; i++) {
+    const c = src[i], n = src[i + 1];
+    if (line) { if (c === '\n') line = false; continue; }
+    if (block) { if (c === '*' && n === '/') { block = false; i++; } continue; }
+    if (str) {
+      if (esc) { esc = false; continue; }
+      if (c === '\\') { esc = true; continue; }
+      if (c === str) str = null;
+      continue;
+    }
+    if (c === '/' && n === '/') { line = true; i++; continue; }
+    if (c === '/' && n === '*') { block = true; i++; continue; }
+    if (c === '"' || c === "'") { str = c; continue; }
+    if (c === '{') depth++;
+    else if (c === '}') { depth--; if (depth === 0) return src.slice(m.index, i + 1); }
+  }
+  return '';
 }
 
 /* ================================================================ 0. 정적 */
@@ -639,6 +667,292 @@ section('6. 회귀 — 인증된 정상 요청 응답 계약 · ai-health 관리
     check(rel + ' — authHeaders() 로 Authorization 첨부', /authHeaders\(\)/.test(s) && /HSEAuth\.authHeaders/.test(s));
   }
 }
+
+/* ================================================================ 7. 영상 JSA frameTimestamps (DEF-SEC05A-01) */
+section('7. 영상 JSA frameTimestamps — 실제 프런트 계약 · 정상 UI 입력 성공 · 오류 차단');
+{
+  const jsaSrc = fs.readFileSync(path.join(ROOT, 'js/jsa.js'), 'utf8');
+  const p45Src = fs.readFileSync(path.join(ROOT, 'js/jsa-p45.js'), 'utf8');
+  const vidSrc = fs.readFileSync(path.join(ROOT, 'js/jsa-video.js'), 'utf8');
+
+  check('js/jsa-video.js — 표시용 ts 문자열(00분00초) 유지', /ts:\s*fmtStamp\(actual\)/.test(vidSrc));
+  check('js/jsa.js — addVideoFrames 가 t(초)와 ts(표시 문자열)를 함께 보관',
+    /fromVideo:\s*true,\s*ts:\s*fr\.ts,\s*t:\s*fr\.t/.test(jsaSrc));
+  check('js/jsa.js — frameTimestamps 를 ts 문자열로 보내지 않는다',
+    !/frameTimestamps:\s*arr\.map\(function\s*\(p\)\s*\{\s*return\s+p\s*&&\s*p\.ts/.test(jsaSrc));
+  check('js/jsa-p45.js — frameTimestamps 를 V.frames.map(f=>f.ts) 로 보내지 않는다',
+    !/frameTimestamps:\s*V\.frames\.map/.test(p45Src));
+  check('js/jsa-p45.js — 저장·표시용 ts: f.ts 규칙 유지',
+    /ts:\s*f\.ts,\s*kind:\s*'video-frame'/.test(p45Src) && /name:\s*'영상 '\s*\+\s*fmtStamp\(f\.ts\)/.test(p45Src));
+
+  /* 실제 프런트 함수를 그대로 떼어 내 실행 — 테스트용 복제가 아니라 소스 원문 */
+  const stampSecondsSrc = extractFn(jsaSrc, 'stampSeconds');
+  const videoPayloadSrc = extractFn(jsaSrc, 'videoPayload');
+  const frameSecondsSrc = extractFn(p45Src, 'frameSeconds');
+  check('js/jsa.js — 실제 stampSeconds·videoPayload 추출', !!stampSecondsSrc && !!videoPayloadSrc);
+  check('js/jsa-p45.js — 실제 frameSeconds 추출', !!frameSecondsSrc);
+  const videoPayload = new Function(stampSecondsSrc + '\n' + videoPayloadSrc + '\nreturn videoPayload;')();
+  const frameSeconds = new Function(frameSecondsSrc + '\nreturn frameSeconds;')();
+
+  const vidFrame = (t, ts, extra = {}) => Object.assign({
+    name: '현장영상 ' + ts, mimeType: 'image/jpeg', data: 'AAAA', fromVideo: true, t, ts
+  }, extra);
+  const baseMeta = { taskName: '배관 점검' };
+
+  /* 경로 A — js/jsa.js(+ jsa-video.js): '00분00초' 표시 문자열 + 실제 초 t */
+  const pathA = videoPayload([vidFrame(0, '00분00초'), vidFrame(3, '00분03초'), vidFrame(6.5, '00분07초')]);
+  check('경로 A — frameTimestamps 가 숫자 초 [0,3,6.5]',
+    JSON.stringify(pathA.frameTimestamps) === '[0,3,6.5]' && pathA.sourceType === 'video', JSON.stringify(pathA));
+  const pathAStrOnly = videoPayload([vidFrame(undefined, '00분00초'), vidFrame(undefined, '00분03초')]);
+  check('경로 A — t 없이 ts 문자열만 있어도 숫자 초로 정규화 [0,3]',
+    JSON.stringify(pathAStrOnly.frameTimestamps) === '[0,3]', JSON.stringify(pathAStrOnly));
+
+  /* 경로 B — js/jsa-p45.js: fmtTime('00:03' · '1:02:03') */
+  const p45Stamps = [{ t: 0, ts: '00:00' }, { t: 2.75, ts: '00:03' }, { t: undefined, ts: '1:02:03' }].map(frameSeconds);
+  check('경로 B — frameSeconds 가 숫자 초 [0,2.75,3723]',
+    JSON.stringify(p45Stamps) === '[0,2.75,3723]', JSON.stringify(p45Stamps));
+
+  /* 정상 UI 입력이 API 관문을 지나 성공 — 공급자 스텁(오프라인) */
+  setEnv({ GEMINI_API_KEY: 'test-fake-key-not-real' });
+  const framesA = [vidFrame(0, '00분00초'), vidFrame(3, '00분03초'), vidFrame(6.5, '00분07초')]
+    .map((p) => ({ name: p.name, mimeType: p.mimeType, data: p.data }));
+  const rA = await call('jsa-analyze', {
+    headers: memberAuth(), fetchMode: 'ok:analyze',
+    body: Object.assign({ detailLevel: 'simple', meta: baseMeta, photos: framesA }, pathA)
+  });
+  check('경로 A(0초 포함) 정상 UI payload → API 200 ok',
+    rA.status === 200 && rA.body && rA.body.ok === true && rA.body.provider === 'gemini' && rA.ai.length >= 1,
+    'status=' + rA.status + ' err=' + (rA.body && rA.body.error));
+
+  const framesB = [{ t: 0, ts: '00:00' }, { t: 2.75, ts: '00:03' }, { t: 5.5, ts: '00:06' }];
+  const rB = await call('jsa-analyze', {
+    headers: memberAuth(), fetchMode: 'ok:analyze',
+    body: {
+      detailLevel: 'simple', sourceType: 'video', frameTimestamps: framesB.map(frameSeconds),
+      meta: baseMeta, photos: framesB.map((f, i) => IMG({ name: '영상 ' + i, data: 'AAAA' }))
+    }
+  });
+  check('경로 B(0초 포함) 정상 UI payload → API 200 ok',
+    rB.status === 200 && rB.body && rB.body.ok === true && rB.ai.length >= 1,
+    'status=' + rB.status + ' err=' + (rB.body && rB.body.error));
+
+  /* 혼합 사진 — 영상 프레임 + 일반 사진: 영상 전용 필드 없이 사진으로 전송 */
+  const mixed = videoPayload([vidFrame(0, '00분00초'), IMG({ name: 'site.jpg' })]);
+  check('혼합 사진 — videoPayload 가 빈 객체(영상 전용 필드 없음)', Object.keys(mixed).length === 0, JSON.stringify(mixed));
+  const rMix = await call('jsa-analyze', {
+    headers: memberAuth(), fetchMode: 'ok:analyze',
+    body: Object.assign({ detailLevel: 'simple', meta: baseMeta, photos: [IMG({ name: '현장영상 00분00초' }), IMG({ name: 'site.jpg' })] }, mixed)
+  });
+  check('혼합 사진 정상 UI payload → API 200 ok',
+    rMix.status === 200 && rMix.body && rMix.body.ok === true && rMix.ai.length >= 1,
+    'status=' + rMix.status + ' err=' + (rMix.body && rMix.body.error));
+
+  /* 시간값 누락 — 프런트가 frameTimestamps 를 생략, 영상 분석은 그대로 성공 */
+  const missing = videoPayload([vidFrame(0, '00분00초'), vidFrame(undefined, undefined)]);
+  check('시간값 누락 프레임 — frameTimestamps 생략 · sourceType=video 유지',
+    missing.sourceType === 'video' && !('frameTimestamps' in missing), JSON.stringify(missing));
+  const rMiss = await call('jsa-analyze', {
+    headers: memberAuth(), fetchMode: 'ok:analyze',
+    body: { detailLevel: 'simple', sourceType: 'video', meta: baseMeta, photos: [IMG(), IMG()] }
+  });
+  check('시간값 누락(필드 생략) 정상 UI payload → API 200 ok',
+    rMiss.status === 200 && rMiss.body && rMiss.body.ok === true && rMiss.ai.length >= 1,
+    'status=' + rMiss.status + ' err=' + (rMiss.body && rMiss.body.error));
+
+  /* 기존 문자열 형식(구버전 캐시 클라이언트) · 숫자 경계값 수용 */
+  const okTs = [
+    ['분초 형식 00분00초·00분03초', ['00분00초', '00분03초']],
+    ['mm:ss 형식 00:00·00:03', ['00:00', '00:03']],
+    ['h:mm:ss 형식 0:00:00·1:02:03', ['0:00:00', '1:02:03']],
+    ['숫자 경계 0·86400', [0, 86400]],
+    ['분초 경계 1440분00초(=86400)', ['1440분00초', '00분00초']]
+  ];
+  for (const [label, ts] of okTs) {
+    const r = await call('jsa-analyze', {
+      headers: memberAuth(), fetchMode: 'ok:analyze',
+      body: { detailLevel: 'simple', sourceType: 'video', frameTimestamps: ts, meta: baseMeta, photos: ts.map(() => IMG()) }
+    });
+    check('수용 — ' + label + ' → 200', r.status === 200 && r.body && r.body.ok === true,
+      'status=' + r.status + ' err=' + (r.body && r.body.error));
+  }
+  check('frameTimestampSeconds — 00분03초=3 · 00:03=3 · 1:02:03=3723 · 86400=86400',
+    G.frameTimestampSeconds('00분03초') === 3 && G.frameTimestampSeconds('00:03') === 3
+    && G.frameTimestampSeconds('1:02:03') === 3723 && G.frameTimestampSeconds(86400) === 86400);
+
+  /* 형식 오류 차단 */
+  const badTs = [
+    ['임의 문자열', ['abc', '00분03초']],
+    ['초 60 이상(분초)', ['00분60초', '00분00초']],
+    ['한 자리 초(분초)', ['00분3초', '00분00초']],
+    ['단위 없는 숫자 문자열', ['0', '3']],
+    ['mm 60 이상', ['60:00', '00:03']],
+    ['ss 60 이상', ['00:60', '00:03']],
+    ['시각 4조각', ['1:02:03:04', '00:03']],
+    ['숫자 범위 초과 86401', [86401, 0]],
+    ['음수 -1', [-1, 0]],
+    ['NaN/Infinity', [NaN, 0]],
+    ['소수 경계 초과 86400.1', [86400.1, 0]],
+    ['객체 항목', [{}, 0]],
+    ['null 항목', [null, 0]],
+    ['불리언 항목', [true, 0]],
+    ['앞뒤 공백', [' 00분00초', '00분03초']],
+    ['문자열 범위 초과 1440분01초', ['1440분01초', '00분00초']],
+    ['h:mm:ss 범위 초과 24:00:01', ['24:00:01', '00:00:00']]
+  ];
+  for (const [label, ts] of badTs) {
+    const r = await call('jsa-analyze', {
+      headers: memberAuth(), fetchMode: 'ok:analyze',
+      body: { detailLevel: 'simple', sourceType: 'video', frameTimestamps: ts, meta: baseMeta, photos: ts.map(() => IMG()) }
+    });
+    check('차단 — ' + label + ' → 400 invalid_schema, AI 0',
+      r.status === 400 && r.body && r.body.error === 'invalid_schema' && r.ai.length === 0,
+      'status=' + r.status + ' err=' + (r.body && r.body.error));
+  }
+
+  /* 개수·위치 오류 차단 */
+  const countCases = [
+    ['시각 2개 · 프레임 3장(부족)', ['00분00초', '00분03초'], 3, 'video'],
+    ['시각 3개 · 프레임 2장(초과)', ['00분00초', '00분03초', '00분06초'], 2, 'video'],
+    ['시각 9개(최대 8 초과)', [0, 1, 2, 3, 4, 5, 6, 7, 8], 8, 'video'],
+    ['비영상(photo) 요청에 frameTimestamps', [0], 1, 'photo'],
+    ['sourceType 없이 frameTimestamps', [0], 1, '']
+  ];
+  for (const [label, ts, n, src] of countCases) {
+    const body = { detailLevel: 'simple', meta: baseMeta, photos: Array.from({ length: n }, () => IMG()), frameTimestamps: ts };
+    if (src) body.sourceType = src;
+    const r = await call('jsa-analyze', { headers: memberAuth(), fetchMode: 'ok:analyze', body });
+    check('차단 — ' + label + ' → 400 invalid_schema, AI 0',
+      r.status === 400 && r.body && r.body.error === 'invalid_schema' && r.ai.length === 0,
+      'status=' + r.status + ' err=' + (r.body && r.body.error));
+  }
+  const nonArrayTs = [['문자열', '00분00초'], ['객체', { 0: 0 }], ['null', null], ['숫자', 3]];
+  for (const [label, ts] of nonArrayTs) {
+    const r = await call('jsa-analyze', {
+      headers: memberAuth(), fetchMode: 'ok:analyze',
+      body: { detailLevel: 'simple', sourceType: 'video', frameTimestamps: ts, meta: baseMeta, photos: [IMG()] }
+    });
+    check('차단 — frameTimestamps 배열 아님(' + label + ') → 400 invalid_schema, AI 0',
+      r.status === 400 && r.body && r.body.error === 'invalid_schema' && r.ai.length === 0,
+      'status=' + r.status + ' err=' + (r.body && r.body.error));
+  }
+  restoreBaseEnv();
+  defaultRoleResolver();
+}
+
+/* ================================================================ 8. IP 마스킹 로그 (DEF-SEC05A-02) */
+section('8. 보안 로그 IP 마스킹 — 실제 IP 만 마스킹 · 비정상 입력 고정값');
+{
+  check('maskIp IPv4 — 203.0.113.7 → 203.0.x.x', G.maskIp('203.0.113.7') === '203.0.x.x', G.maskIp('203.0.113.7'));
+  check('maskIp IPv6 — 2001:db8:85a3::8a2e:370:7334 → 2001:db8:…',
+    G.maskIp('2001:db8:85a3::8a2e:370:7334') === '2001:db8:…', G.maskIp('2001:db8:85a3::8a2e:370:7334'));
+  check('maskIp IPv6 — ::1 → 1:…', G.maskIp('::1') === '1:…', G.maskIp('::1'));
+  check('maskIp IPv6 구역 ID 제거 — fe80::1%eth0 → fe80:1:…', G.maskIp('fe80::1%eth0') === 'fe80:1:…', G.maskIp('fe80::1%eth0'));
+  check('maskIp 빈 값·undefined·null → unknown',
+    G.maskIp('') === 'unknown' && G.maskIp(undefined) === 'unknown' && G.maskIp(null) === 'unknown');
+  const invalidIps = [
+    'synthetic-secret:marker:123', '1.2.3', '1.2.3.4.5', '01.2.3.4', '999.1.1.1',
+    '010-1234-5678', 'user@example.invalid', 'Bearer eyJhbGciOi.payload.sig',
+    '203.0.113.7\nsecond-line', '203.0.113.7\u0000tail', 'synthetic-key-'.repeat(8),
+    ' 203.0.113.7', '203.0.113.7 '
+  ];
+  for (const inp of invalidIps) {
+    const out = G.maskIp(inp);
+    check('maskIp 비정상 입력 → invalid(원문 0) — ' + JSON.stringify(inp).slice(0, 44), out === 'invalid', out);
+  }
+}
+{
+  const logs = [];
+  const origWarn = console.warn;
+  console.warn = (...a) => logs.push(a.join(' '));
+  /* end-to-end: 거부 로그에 헤더값이 그대로 남지 않는지 */
+  await call('jsa-analyze', { ip: 'synthetic-secret:marker:123', headers: { origin: 'https://evil.example' } });
+  await call('jsa-analyze', { headers: { 'x-forwarded-for': '', 'x-real-ip': '010-1234-5678\u0007', origin: 'https://evil.example' } });
+  await call('jsa-analyze', { ip: '2001:db8:85a3::8a2e:370:7334', headers: { authorization: 'Bearer ' + signRaw(claims(), { secret: 'wrong' }) } });
+  await call('jsa-analyze', { ip: '203.0.113.7', headers: { origin: 'https://evil.example' } });
+  console.warn = origWarn;
+  const all = logs.join('\n');
+  check('거부 로그에 합성 비밀 문자열 원문 없음', !all.includes('synthetic-secret') && !all.includes('marker'), '');
+  check('거부 로그에 개인정보·제어문자 원문 없음', !all.includes('010-1234') && !all.includes('\u0007'), '');
+  check('거부 로그에 비정상 IP 는 고정값 "invalid" 로 기록', /"ip":"invalid"/.test(all), '');
+  check('거부 로그에 IPv6 는 부분 마스킹(2001:db8:…)으로만 기록',
+    all.includes('2001:db8:…') && !all.includes('8a2e') && !all.includes('7334'), '');
+  check('거부 로그에 정상 IPv4 는 203.0.x.x 로 마스킹', all.includes('203.0.x.x') && !all.includes('203.0.113.7'), '');
+}
+
+/* ================================================================ 9. Origin 신뢰 경계 (DEF-SEC05A-03) */
+section('9. Origin 신뢰 경계 — X-Forwarded-Host 위조 차단 · canonical origin');
+restoreBaseEnv();
+setEnv({ HSE_ALLOWED_ORIGINS: 'https://app.example.test' });
+{
+  const r = await call('jsa-analyze', {
+    headers: Object.assign({
+      origin: 'https://evil.example', host: 'hse.example.test',
+      'x-forwarded-host': 'evil.example', 'x-forwarded-proto': 'https'
+    }, memberAuth())
+  });
+  check('X-Forwarded-Host 로 Host 와 다른 Origin 밀어 넣기 → 403 origin_not_allowed',
+    r.status === 403 && r.body && r.body.error === 'origin_not_allowed', 'status=' + r.status + ' err=' + (r.body && r.body.error));
+  check('위조 요청 — ACAO 없음 · AI 0회', !r.headers['access-control-allow-origin'] && r.ai.length === 0, '');
+  const rp = await call('jsa-analyze', {
+    method: 'OPTIONS',
+    headers: { origin: 'https://evil.example', host: 'hse.example.test', 'x-forwarded-host': 'evil.example', 'x-forwarded-proto': 'https' }
+  });
+  check('preflight 에서도 위조 거부 → 403 · ACAO 없음',
+    rp.status === 403 && !rp.headers['access-control-allow-origin'], 'status=' + rp.status);
+  const rc = await call('jsa-analyze', {
+    headers: Object.assign({
+      origin: 'https://evil.example', host: 'hse.example.test',
+      'x-forwarded-host': 'evil.example, hse.example.test', 'x-forwarded-proto': 'https'
+    }, memberAuth())
+  });
+  check('X-Forwarded-Host 콤마 목록으로도 허용 범위 확장 불가 → 403', rc.status === 403, 'status=' + rc.status);
+  const rok = await call('jsa-analyze', {
+    headers: Object.assign({
+      origin: 'https://hse.example.test', host: 'hse.example.test',
+      'x-forwarded-host': 'hse.example.test', 'x-forwarded-proto': 'https'
+    }, memberAuth())
+  });
+  check('X-Forwarded-Host 가 Host 와 같으면 기존 same-origin 200 유지(ACAO 없음)',
+    rok.status === 200 && !rok.headers['access-control-allow-origin'], 'status=' + rok.status);
+  const ra = await call('jsa-analyze', {
+    headers: Object.assign({ origin: 'https://app.example.test', host: 'hse.example.test', 'x-forwarded-host': 'evil.example' }, memberAuth())
+  });
+  check('명시 허용 Origin 은 X-Forwarded-Host 와 무관하게 통과 + ACAO 반사',
+    ra.status === 200 && ra.headers['access-control-allow-origin'] === 'https://app.example.test', 'status=' + ra.status);
+  const rsp = await call('jsa-analyze', {
+    headers: Object.assign({ origin: 'https://evil.example', host: 'evil.example/path' }, memberAuth())
+  });
+  check('Host 에 경로가 섞이면 same-origin 인정 안 함 → 403', rsp.status === 403, 'status=' + rsp.status);
+  const rh = await call('jsa-analyze', {
+    headers: Object.assign({ origin: 'http://hse.example.test', host: 'hse.example.test', 'x-forwarded-proto': 'https' }, memberAuth())
+  });
+  check('scheme 이 다른 Origin 은 Host 가 같아도 403', rh.status === 403, 'status=' + rh.status);
+}
+{
+  setEnv({ HSE_CANONICAL_ORIGIN: 'https://canon.hse.test' });
+  check('G.canonicalOrigins — 정규화된 canonical origin',
+    G.canonicalOrigins().length === 1 && G.canonicalOrigins()[0] === 'https://canon.hse.test', JSON.stringify(G.canonicalOrigins()));
+  const r = await call('jsa-analyze', {
+    headers: Object.assign({ origin: 'https://canon.hse.test', host: 'internal-proxy:3000', 'x-forwarded-proto': 'http' }, memberAuth())
+  });
+  check('HSE_CANONICAL_ORIGIN 일치 — 요청 Host 가 달라도 통과(같은 출처, ACAO 없음)',
+    r.status === 200 && !r.headers['access-control-allow-origin'], 'status=' + r.status);
+  check('canonical 통과 요청도 Vary: Origin', /Origin/i.test(r.headers['vary'] || ''), '');
+  const r2 = await call('jsa-analyze', {
+    headers: Object.assign({ origin: 'https://evil.example', host: 'internal-proxy:3000', 'x-forwarded-proto': 'http' }, memberAuth())
+  });
+  check('canonical 설정이 다른 Origin 을 허용하지는 않는다 → 403', r2.status === 403, 'status=' + r2.status);
+  const r3 = await call('jsa-analyze', {
+    headers: Object.assign({ origin: 'https://canon.hse.test', host: 'hse.example.test', 'x-forwarded-proto': 'https' }, memberAuth())
+  });
+  check('Host 와 달라도 canonical 이면 통과', r3.status === 200, 'status=' + r3.status);
+  setEnv({ HSE_CANONICAL_ORIGIN: undefined });
+  const r4 = await call('jsa-analyze', {
+    headers: Object.assign({ origin: 'https://canon.hse.test', host: 'internal-proxy:3000', 'x-forwarded-proto': 'http' }, memberAuth())
+  });
+  check('canonical 미설정이면 같은 요청 403 (fail-closed 유지)', r4.status === 403, 'status=' + r4.status);
+}
+restoreBaseEnv();
 
 /* ------------------------------ 정리 ------------------------------ */
 for (const k of Object.keys(process.env)) if (!(k in savedEnv)) delete process.env[k];
