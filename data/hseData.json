@@ -3,13 +3,581 @@
     "schemaVersion": 3,
     "title": "HSE Insight Hub",
     "description": "HSE(보건·안전·환경) 법규 브리핑, 공정안전(PSM) 실무, 사고사례와 위험물 지정수량 계산기·점검 체크리스트를 한곳에 모은 실무 포털",
-    "dataAsOf": "2026-12-18",
-    "updatedAt": "2026-12-18T08:50:37+09:00",
+    "dataAsOf": "2026-12-21",
+    "updatedAt": "2026-12-21T08:53:17+09:00",
     "disclaimer": "각 항목은 공개 출처를 요약한 것으로, 원문의 조건·예외·적용일은 링크에서 확인해야 합니다. 사고 원인은 조사·판결로 확정되기 전까지 추정일 수 있으며, 법령 해석·적용은 관할 기관과 원문을 기준으로 판단하세요.",
     "recentAccidentsNote": "「최근 사고」는 2025-12-01~2026-12-11 사이 고용노동부 중대재해 사이렌 공개자료와 언론 보도로 확인된 국내 산업·화학·건설·제조 사고를 월별로 정리한 것입니다. 사고유형은 화재·폭발 / 누출·화학 / 질식·중독 / 추락·붕괴 / 끼임·충돌 / 감전·기타 6개로 통일했고 세부 재해유형은 detailType에 보존했습니다. 인명피해·원인은 사고 발생 직후 공개자료 기준이며 조사 결과에 따라 달라질 수 있습니다. 각 항목의 원문 링크에서 최신 내용을 확인하세요.",
     "taxonomyVersion": "2026-12-12.6"
   },
   "briefings": [
+    {
+      "id": "20261221-1",
+      "date": "2026-12-21",
+      "category": "safety",
+      "status": "시행예정",
+      "title": "개정 산업안전보건법 시행 D-38 — 2027년 1월 28일 안전한일터위원회·신고 포상금, 4월 28일 작업중지 확대·반복 사망사고 과징금",
+      "summary": "2026년 10월 27일 공포된 산업안전보건법(법률 제22122호)이 2027년 1월 28일 안전한일터위원회 설치와 산업안전보건법령 위반 신고 포상금부터 시행된다. 4월 28일에는 작업중지권·명령 확대와 반복 사망사고 사업장 과징금이 시행된다.",
+      "core": "1월 28일 시행 조항은 안전한일터위원회 설치·운영과 산업안전보건법령 위반 신고 포상금 지급 근거다. 4월 28일 시행 조항은 하청 노동자의 원청 직접 작업중지 요구권, '급박한 위험 또는 우려'로의 작업중지 사유 확대, 시정조치 미이행 시 사업주 작업중단 의무, 최근 1년간 근로자 3명 이상이 사망한 반복 사망사고 사업장에 대한 과징금(3년 평균 영업이익의 5% 범위, 최대 30억원) 등이다. 비건설업 도급의 산업안전보건관리비 계상 의무는 2027년 10월 28일 시행된다. 시행령·시행규칙 일부개정안 입법예고는 의견 제출이 12월 22일 마감된다.",
+      "target": "전체 사업장, 건설·제조 원·하청 사업장",
+      "action": "1월 28일·4월 28일 시행 조항별로 안전보건관리체계, 작업중지 요청 접수·작업재개 승인 절차, 산업안전보건관리비 계상·집행 점검을 연말~연초에 정비하고, 시행령·시행규칙 입법예고 의견 마감(12월 22일)을 확인한다.",
+      "tags": [
+        "산업안전보건법",
+        "안전한일터위원회",
+        "신고포상금",
+        "작업중지",
+        "과징금"
+      ],
+      "source": {
+        "label": "고용노동부 (2026-10-27)",
+        "url": "https://www.moel.go.kr/news/enews/report/enewsView.do?news_seq=20147"
+      },
+      "top": 1,
+      "section": "law",
+      "docType": "법령개정",
+      "stage": "시행예정",
+      "effectiveFrom": "2027-01-28",
+      "effectiveKind": "시행일",
+      "effectiveCertainty": "confirmed",
+      "effectiveBasis": "법령·고시",
+      "effectivePrecision": "day",
+      "effectiveStages": [
+        {
+          "date": "2027-01-28",
+          "note": "안전한일터위원회 설치, 산업안전보건법령 위반 신고 포상금"
+        },
+        {
+          "date": "2027-04-28",
+          "note": "작업중지 범위·명령 확대, 반복 사망사고 과징금, 건설업 산업안전보건관리비 강화"
+        },
+        {
+          "date": "2027-10-28",
+          "note": "비건설업 도급의 산업안전보건관리비 계상 의무"
+        }
+      ],
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": [
+        "20261209-2"
+      ]
+    },
+    {
+      "id": "20261221-2",
+      "date": "2026-12-21",
+      "category": "safety",
+      "status": "사고",
+      "title": "양주 남면 건설현장서 60대 목수 지하 2층 굴착부로 추락해 사망 — 작업중지·중대재해법 조사",
+      "summary": "12월 19일 오전 10시 35분경 경기 양주시 남면 일성건설 공사현장에서 지상층 철근 배근 작업을 하던 60대 목수가 지하 2층 굴착 단부로 추락해 숨졌다. 고용노동부 의정부지청은 작업중지 명령을 내리고 중대재해처벌법 위반 여부를 조사하고 있다.",
+      "core": "추락 지점은 지상층 개구부·굴착 가장자리로, 현장에서는 지하 2층 규모 터파기와 기초 공사가 진행 중이었다. 노동부는 추락 방호망·안전난간 설치 등 추락 위험 방지 조치와 작업 전 위험성평가 실시 여부를 살핀다. 경찰도 현장 감식과 목격자 조사를 통해 경위를 확인 중이다.",
+      "target": "굴착·기초 공사 현장, 지상층 철근 배근 등 개구부 인근 고소 작업",
+      "action": "개구부 덮개·안전난간과 추락 방호망 설치 상태, 가장자리 접근 통제를 작업 전 확인하고, 동절기 결빙으로 미끄러운 작업발판 점검을 추가한다.",
+      "tags": [
+        "추락",
+        "굴착부",
+        "개구부",
+        "안전난간",
+        "중대재해처벌법"
+      ],
+      "source": {
+        "label": "중앙일보 (2026-12-19)",
+        "url": "https://www.joongang.co.kr/article/25489065"
+      },
+      "top": 2,
+      "section": "accident",
+      "docType": "사고발생",
+      "stage": "조사",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveCertainty": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": "ra-20261219-1",
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
+    },
+    {
+      "id": "20261221-3",
+      "date": "2026-12-21",
+      "category": "safety",
+      "status": "사고",
+      "title": "덕적도 체육시설 공사장서 와이어 끊겨 배관 낙하 — 50대 일용직 노동자 사망",
+      "summary": "12월 19일 오전 10시 58분경 인천 옹진군 덕적도 체육시설 건립 공사 현장에서 배관을 들어 올리던 크레인 와이어가 끊어져 배관이 떨어지며 50대 일용직 노동자가 맞아 숨졌다. 경찰은 국과수 부검을 의뢰하고 안전수칙 준수 여부를 조사하고 있다.",
+      "core": "심정지 상태였던 노동자는 닥터헬기로 출동한 의료진의 응급처치에도 현장에서 숨졌다. 사고 현장은 옹진군이 추진하는 덕적 국민체육센터 건립 현장(지하 1층~지상 2층)이다. 인천 제물포경찰서는 와이어 상태와 체결 방식, 인양 시 출입통제와 신호수 배치 등 안전조치 이행 여부를 확인하고 있다.",
+      "target": "크레인·양중 작업 현장, 도서·소규모 건설현장",
+      "action": "와이어로프·슬링·훅 해지장치의 사용 전 점검과 폐기 기준을 확인하고, 인양 하물 아래 출입통제와 신호수 배치를 작업계획서대로 운영한다.",
+      "tags": [
+        "양중",
+        "크레인",
+        "와이어로프",
+        "배관",
+        "부딪힘"
+      ],
+      "source": {
+        "label": "연합뉴스 (2026-12-19)",
+        "url": "https://www.yna.co.kr/view/AKR20261219053400065"
+      },
+      "top": 3,
+      "section": "accident",
+      "docType": "사고발생",
+      "stage": "조사",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveCertainty": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": "ra-20261219-2",
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
+    },
+    {
+      "id": "20261221-12",
+      "date": "2026-12-21",
+      "category": "env",
+      "status": "마감",
+      "title": "기후에너지환경부, 친환경 냉매사용기기 교체 지원사업 첫 공고 — 12/21~2027-01-22 접수, 설치비 50~70% 지원",
+      "summary": "기후에너지환경부와 한국환경공단이 2027년 예산 200억원 규모의 친환경 냉매사용기기 교체 지원사업 참여 사업장을 12월 21일부터 2027년 1월 22일 오후 6시까지 모집한다. 자연냉매 또는 GWP 150 미만 냉매 기기로 교체하면 중견기업 50%, 중소기업 70%의 설치비를 지원받는다.",
+      "core": "대상은 냉장설비 또는 냉장·냉동용 냉동기를 운영하는 중견·중소기업이다. 기기 1대당 최대 10억원, 업체당 최대 30억원 한도가 적용되며, 외부 전문가 심의위원회가 사업계획 적정성과 온실가스 감축효과를 평가해 선정한다. 공고문과 신청서류는 기후에너지환경부·한국환경공단·냉매정보관리시스템(rims.or.kr) 누리집에서 확인할 수 있다.",
+      "target": "냉장·냉동 설비를 운영하는 중견·중소기업",
+      "action": "노후 냉매기기 교체 계획이 있으면 2027년 1월 22일 18시 마감 전에 신청 서류를 준비하고, GWP 150 미만 냉매·자연냉매 기기 견적과 감축효과 산정 자료를 확보한다.",
+      "tags": [
+        "냉매",
+        "HFCs",
+        "온실가스",
+        "지원사업",
+        "GWP"
+      ],
+      "source": {
+        "label": "기후에너지환경부 (2026-12-20)",
+        "url": "https://www.korea.kr/briefing/pressReleaseView.do?newsId=156794584"
+      },
+      "top": 4,
+      "section": "news",
+      "docType": "일반뉴스",
+      "stage": "마감",
+      "effectiveFrom": "2027-01-22",
+      "effectiveKind": "신고·제출 마감일",
+      "effectiveCertainty": "planned",
+      "effectiveBasis": "계획·가이드",
+      "effectivePrecision": "day",
+      "effectiveStages": [
+        {
+          "date": "2026-12-21",
+          "note": "신청 접수 개시"
+        },
+        {
+          "date": "2027-01-22",
+          "note": "신청 마감(18:00)"
+        }
+      ],
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
+    },
+    {
+      "id": "20261221-4",
+      "date": "2026-12-21",
+      "category": "safety",
+      "status": "사고",
+      "title": "SK시그넷 영광공장서 퇴근 중 주차 지게차 부착장치에 머리 부딪혀 사망 — 나흘 뒤 중대재해 공시",
+      "summary": "전남 영광 SK시그넷 공장에서 12월 14일 오후 6시경 퇴근하던 근로자 1명이 지정 주차구역에 주차된 지게차의 부착장치에 머리를 부딪혀 넘어졌고 병원 치료 중 숨졌다. 회사는 12월 18일 이를 공시하고 고용노동부에 구두 보고했다.",
+      "core": "회사 공시에 따르면 사고는 퇴근 중 발생했으며, 구체적 경위와 법적 책임 여부는 관계기관 조사 중이다. 사고 발생(12월 14일) 나흘 뒤인 12월 18일 고용노동부에 보고·공시되면서 보고 시점의 적정성도 함께 지적되고 있다.",
+      "target": "제조공장, 지게차 주차구역·보행동선이 교차하는 사업장",
+      "action": "지게차 부착장치 등 돌출부의 통행로 침범 여부와 주차구역·보행동선 분리를 점검하고, 퇴근·이동 시간대 조명과 안전표지를 정비한다.",
+      "tags": [
+        "지게차",
+        "부딪힘",
+        "퇴근",
+        "중대재해 공시",
+        "SK시그넷"
+      ],
+      "source": {
+        "label": "금융감독원 전자공시 (2026-12-18)",
+        "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261218601020"
+      },
+      "section": "accident",
+      "docType": "사고발생",
+      "stage": "조사",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveCertainty": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": "ra-20261214-2",
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
+    },
+    {
+      "id": "20261221-5",
+      "date": "2026-12-21",
+      "category": "fire",
+      "status": "사고",
+      "title": "평택 창고 붕괴 사망자 부검 — 국과수 \"압착성 질식·화학물질 복합 작용 가능성\", 경찰 CCTV·선반 안전점검 수사",
+      "summary": "경기 평택 위험물 보관창고 선반 붕괴로 숨진 작업자 2명에 대해 국과수가 압착성 질식과 유출된 제4류 위험물 중독 등이 복합적으로 작용했을 가능성이 있다는 1차 구두 소견을 전달하고 최종 사인 확정을 보류했다.",
+      "core": "경기남부경찰청 중대재해수사팀은 창고 내부 CCTV 분석과 업체 관계자 조사로 붕괴 경위를 확인하고, 선반 설치·관리 상태와 정기 안전점검 이행 여부를 살펴보고 있다. 고용노동부는 사고 직후 전면 작업중지와 특별감독을 결정했고, 김영훈 장관은 12월 18일 신속한 사고 수습과 2차 사고 예방을 지시했다. 무너진 선반은 7단·20m급으로 지게차 충돌이 계기로 추정된다.",
+      "target": "물류창고·위험물 옥내저장소 운영 사업장",
+      "action": "선반 설치·정기점검 기록과 지게차 충돌 방지대를 확인하고, 붕괴와 위험물 유출이 겹치는 복합재난 대비 비상계획을 재점검한다.",
+      "tags": [
+        "랙 붕괴",
+        "작업중지",
+        "특별감독",
+        "부검",
+        "위험물"
+      ],
+      "source": {
+        "label": "연합뉴스 (2026-12-19)",
+        "url": "https://www.yna.co.kr/view/AKR20261219042000061"
+      },
+      "section": "accident",
+      "docType": "사고후속",
+      "stage": "조사",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveCertainty": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": "ra-20261217-1",
+      "accidentGroupId": null,
+      "relatedBriefingIds": [
+        "20261218-3"
+      ]
+    },
+    {
+      "id": "20261221-6",
+      "date": "2026-12-21",
+      "category": "safety",
+      "status": "점검",
+      "title": "평택 랙 붕괴가 드러낸 적재 선반 점검 사각지대 — 건축법·위험물안전관리법 점검 대상서 빠져",
+      "summary": "평택 위험물 창고의 20m 7단 선반 붕괴 참사가 현행 제도상 적층식 랙(파렛트 랙)이 건축허가·사용승인이나 정기 안전점검 대상에서 빠져 있다는 점을 드러냈다. 전문가들은 구조 안전성 검증과 정기점검 의무화 등 제도 보완이 시급하다고 지적한다.",
+      "core": "건축법상 철제 선반은 토지에 일체화된 구조물로 보기 어려워 건축구조물 인허가·점검 대상이 아니고, 위험물안전관리법상 점검도 육안 점검에 그쳐 실질적 위험성 점검에 한계가 있다. 평택시는 선반 자체가 건축허가·사용승인 검토 대상에 포함되지 않고 설치 후 증설·적재하중 관리도 어렵다고 밝혔다. 한국시설안전협회는 사전점검과 제도 보완으로 예방이 가능한 사고라고 강조했다.",
+      "target": "물류창고·공장의 고층 적재 선반 운영 사업장",
+      "action": "고층 파렛트 랙의 앵커볼트·보호가드·최대 적재하중 표지와 증설·개조 이력을 자체 점검표로 관리하고, 랙 제조사 구조 계산서와 정기점검 이력을 보관한다.",
+      "tags": [
+        "랙",
+        "선반",
+        "정기점검",
+        "건축법",
+        "위험물안전관리법"
+      ],
+      "source": {
+        "label": "경기일보 (2026-12-20)",
+        "url": "https://www.kyeonggi.com/article/20261220580171"
+      },
+      "section": "news",
+      "docType": "일반뉴스",
+      "stage": "점검",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveCertainty": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": "ra-20261217-1",
+      "accidentGroupId": null,
+      "relatedBriefingIds": [
+        "20261218-3"
+      ]
+    },
+    {
+      "id": "20261221-7",
+      "date": "2026-12-21",
+      "category": "env",
+      "status": "사고",
+      "title": "중앙대 약대 실험실 시약병 깨져 황산 유출 — 31명 대피, 신고자 손 찰과상",
+      "summary": "12월 20일 오후 10시 7분경 서울 동작구 중앙대 약학대학 건물 4층 실험실에서 시약병이 깨지며 황산이 유출돼 31명이 대피하고 1명이 손에 찰과상을 입었다.",
+      "core": "소방은 인력 88명과 차량 23대를 투입해 수습에 나섰고, 황산이 아래층으로 확산하는 상황을 고려해 4층 위층 인원의 이동을 통제했다. 정확한 유출 규모와 원인은 조사 중이다.",
+      "target": "대학·연구기관 실험실, 황산 등 유해화학물질 취급 시설",
+      "action": "실험실 시약병 보관함 고정·낙하 방지와 황산 취급 시 내산성 장갑·보안경·앞치마 착용을 확인하고, 유출 시 중화제 비치와 대피 절차를 점검한다.",
+      "tags": [
+        "황산",
+        "유출",
+        "실험실",
+        "대피",
+        "화학사고"
+      ],
+      "source": {
+        "label": "디지털타임스 (2026-12-21)",
+        "url": "https://www.dt.co.kr/article/12101580"
+      },
+      "section": "accident",
+      "docType": "사고발생",
+      "stage": "조사",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveCertainty": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": "ag-chungang-univ-h2so4-leak-20261220",
+      "relatedBriefingIds": []
+    },
+    {
+      "id": "20261221-8",
+      "date": "2026-12-21",
+      "category": "fire",
+      "status": "사고",
+      "title": "대전 대덕구 모텔 화재로 투숙객 7명 병원 이송 — 2명 의식 회복 못해, 21일 합동감식",
+      "summary": "12월 19일 오전 8시 28분경 대전 대덕구 중리동 6층 모텔 2층 객실에서 불이 나 투숙객 36명이 구조되고 7명이 병원으로 이송됐다. 심정지 상태로 이송된 40대 여성은 맥박을 되찾았지만 의식을 회복하지 못했고 20대 남성도 중태다.",
+      "core": "소방은 신고 접수 후 대응 1단계를 발령하고 인력·장비를 투입해 약 50분 만에 진화했다. 최초 신고자는 호텔 관계자로 202호 부근 문이 열려 있고 연기와 함께 타는 소리가 났다고 전했다. 해당 객실 투숙객은 이미 퇴실한 상태였으며, 경찰·소방은 객실 내 전기장판·온풍기 등 전열기에서 불이 시작된 것으로 보고 12월 21일 합동감식을 벌여 발화 지점과 연기 확산 경로, 소방시설 작동 여부를 조사할 예정이다. 재산피해는 소방 추산 약 6,600만 원이다. 화재 직후 한성숙 국무총리와 한준호 행정안전부 장관이 인명구조와 피해자 지원을 긴급 지시했다.",
+      "target": "숙박시설·다중이용시설 운영 사업장, 겨울철 전열기 사용 시설",
+      "action": "퇴실 객실 전열기 관리와 객실 내 화재경보기·스프링클러·비상구 작동 상태를 즉시 점검하고, 객실 전열기 방치 여부를 확인한다.",
+      "tags": [
+        "화재",
+        "숙박시설",
+        "전열기",
+        "대피",
+        "합동감식"
+      ],
+      "source": {
+        "label": "한국일보 (2026-12-20)",
+        "url": "https://www.hankookilbo.com/news/article/A2026122011250005097"
+      },
+      "section": "news",
+      "docType": "일반뉴스",
+      "stage": "해당없음",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveCertainty": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": "ag-daejeon-motel-fire-20261219",
+      "relatedBriefingIds": []
+    },
+    {
+      "id": "20261221-9",
+      "date": "2026-12-21",
+      "category": "safety",
+      "status": "감독",
+      "title": "근로복지공단, 발주 건설현장 안전관리 최하등급(E) 받고 직접감독자 상시 배치 기준 신설",
+      "summary": "근로복지공단이 2025년 공공기관 안전관리등급 심사에서 발주 건설현장 안전관리 최하등급(E)을 받은 뒤, 총공사비 10억원 이상 현장에 직접감독자를 50억원당 1명씩 배치하는 등 내부 매뉴얼을 개정했다.",
+      "core": "개정 매뉴얼은 직접감독자를 위험공종 착수 3일 전부터 상시 배치하고 산업안전지도사·건설안전기술사 등 자격 기준을 마련했다. 중대재해나 조사 필요 시 건설사고조사위원회를 구성해 정밀현장조사를 실시하고, 위험공종 작업계획서 승인 절차와 위험건설기계 반입허가·점검, 산업안전보건관리비 집행 점검 기준도 신설했다. 공단은 1억원 미만 소규모 발주공사 현황관리가 미흡하다는 지적을 받았다.",
+      "target": "공공기관 발주 건설현장, 건설사업 관리·감독자",
+      "action": "발주기관의 직접감독자 배치·자격 기준과 1억원 미만 소규모 공사 현황관리, 안전관리계획서 제출 대상 기준을 내부 규정에 반영했는지 점검한다.",
+      "tags": [
+        "근로복지공단",
+        "발주자",
+        "건설안전",
+        "직접감독자",
+        "공공기관 안전관리등급"
+      ],
+      "source": {
+        "label": "뉴시스 (2026-12-21)",
+        "url": "https://www.newsis.com/view/NISX20261217_0003913658"
+      },
+      "section": "news",
+      "docType": "일반뉴스",
+      "stage": "감독",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveCertainty": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
+    },
+    {
+      "id": "20261221-10",
+      "date": "2026-12-21",
+      "category": "safety",
+      "status": "발의",
+      "title": "안호영 의원 등 10인, '산업안전지도사·산업보건지도사에 관한 법률안' 대표발의 — 의안 2224071",
+      "summary": "산업안전지도사·산업보건지도사 제도를 산업안전보건법 일부 조항에서 분리해 독립 법률로 체계화하는 제정안이 12월 17일 국회에 접수돼 18일 기후에너지환경노동위원회에 회부됐다.",
+      "core": "제정안은 지도사의 직무 범위와 자격·시험, 등록·교육, 사무소 설치, 성실·품위유지 의무와 손해배상책임, 지도법인의 설립·운영, 고용노동부장관의 지도·감독, 한국산업안전보건지도사협회를 규정한다. 안 의원은 지도사의 권한 확대뿐 아니라 의무와 관리·감독 장치를 함께 갖춘 법이라며 중소·영세사업장 전문 기술지원 확대를 강조했다. 현재 소관위 접수 단계다.",
+      "target": "산업안전지도사·산업보건지도사, 지도법인, 중소·영세 사업장",
+      "action": "입법 진행 상황을 모니터링하고, 사내 자체 점검·컨설팅에 외부 지도사를 활용할 경우 자격·등록 기준 변화를 확인한다.",
+      "tags": [
+        "산업안전지도사",
+        "산업보건지도사",
+        "국회",
+        "발의",
+        "제정안"
+      ],
+      "source": {
+        "label": "바로 의안정보 (2026-12-18)",
+        "url": "https://baro.im/bill/PRC_6C387CEF02E844499C4B81771A59CE/"
+      },
+      "section": "news",
+      "docType": "국회계류",
+      "stage": "발의",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveCertainty": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
+    },
+    {
+      "id": "20261221-11",
+      "date": "2026-12-21",
+      "category": "safety",
+      "status": "점검",
+      "title": "산업통상부, 기후재해 대비 산업지원시설 현장 안전점검반(TF) 가동 — 산단 69곳·석유비축·LNG·송유관 점검",
+      "summary": "산업통상부가 12월 18일 기후재해로 인한 산업·자원시설 피해를 예방하기 위해 민·관 합동 '산업지원시설 안전점검반(TF)'을 발족하고 2027년 1월까지 현장 안전점검을 실시한다.",
+      "core": "산업단지 분과는 한국산업단지공단이 안전관리를 맡는 69개 산업단지의 통합관제센터·파이프랙 등 핵심 시설과 폭설·결빙 시 위험한 경사로·급경사지를 점검한다. 자원시설 분과는 석유비축기지, LNG 생산기지, 송유관·저유시설, 정유사 생산·저장·출하시설을 대상으로 시설 안전성과 비상대응 역량을 확인한다. 한국산업단지공단·한국가스공사·한국석유공사 등 6개 공공기관과 민간 전문가가 참여한다.",
+      "target": "산업단지 입주기업, 석유·가스·정유 저장·생산 시설",
+      "action": "겨울철 폭설·결빙 대비 파이프랙·옥외설비 적설 하중 관리, 경사로·사면 결빙 예방과 비상대응 체계를 자체 점검한다.",
+      "tags": [
+        "산업단지",
+        "파이프랙",
+        "석유비축",
+        "LNG",
+        "기후재해"
+      ],
+      "source": {
+        "label": "산업통상부 (2026-12-18)",
+        "url": "https://www.korea.kr/briefing/pressReleaseView.do?newsId=156794494"
+      },
+      "section": "news",
+      "docType": "일반뉴스",
+      "stage": "점검",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveCertainty": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
+    },
+    {
+      "id": "20261221-13",
+      "date": "2026-12-21",
+      "category": "env",
+      "status": "추진",
+      "title": "기후에너지환경부, 순환경제 규제특례(샌드박스) 참여기업 모집 — 고품질 열분해유 제조·폐섬유 순환자원, 12/21~2027-01-31",
+      "summary": "기후에너지환경부가 폐플라스틱 고품질 열분해유 제조와 폐섬유류 순환자원 관리방안 마련 등 2건의 '기획형 규제특례' 과제 참여 사업자를 12월 21일부터 2027년 1월 31일까지 모집한다.",
+      "core": "열분해유 과제는 수분·침전물, 회분, 카드뮴·크로뮴·납·비소 등 6개 법적 품질기준에는 있으나 수요처가 중점 관리하는 염소 등이 빠져 활용이 어려운 문제를 실증으로 해소하는 것이 목표다. 폐섬유 과제는 의류 생산 과정에서 나오는 재질이 균일한 폐섬유에 폐기물 규제 특례를 부여하고 순환자원 지정 타당성을 검토한다. 신청은 환경기술산업 원스톱 서비스(ecosq.or.kr)에서 받으며, 승인 사업자는 2년(최대 4년)간 실증사업비 최대 1억2천만원과 책임보험료 최대 2천만원을 지원받는다.",
+      "target": "열분해·정제·정유·석유화학 기업, 폐섬유 재활용 기업",
+      "action": "폐플라스틱 열분해유를 석유화학 원료로 공급하거나 의류 공정 폐섬유를 재활용하는 사업이 있으면 2027년 1월 31일까지 신청을 검토한다.",
+      "tags": [
+        "순환경제",
+        "규제특례",
+        "샌드박스",
+        "열분해유",
+        "폐섬유"
+      ],
+      "source": {
+        "label": "기후에너지환경부 (2026-12-21)",
+        "url": "https://www.korea.kr/briefing/pressReleaseView.do?newsId=156794617"
+      },
+      "section": "news",
+      "docType": "규제개선추진",
+      "stage": "추진",
+      "effectiveFrom": "2027-01-31",
+      "effectiveKind": "신고·제출 마감일",
+      "effectiveCertainty": "planned",
+      "effectiveBasis": "계획·가이드",
+      "effectivePrecision": "day",
+      "effectiveStages": [
+        {
+          "date": "2026-12-21",
+          "note": "신청 접수 개시"
+        },
+        {
+          "date": "2027-01-31",
+          "note": "신청 마감"
+        }
+      ],
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
+    },
+    {
+      "id": "20261221-14",
+      "date": "2026-12-21",
+      "category": "global",
+      "status": "해외",
+      "title": "OSHA, '동반점검' 규칙 무효 판결 후속 지침 — 비직원 대표 동반은 사용자 동의 때만, 즉시 시행",
+      "summary": "OSHA가 12월 16일 연방법원의 2024년 동반점검(Walkaround) 규칙 전국 무효 판결에 따라 12월 17일 개정 임시지침을 내고, 근로자가 지정한 비직원 대표는 사용자가 동의할 때만 점검에 동반할 수 있다고 밝혔다.",
+      "core": "지침에 따르면 동반점검 대표는 원칙적으로 점검 대상 사업장의 근로자여야 하며, 고용주가 비직원의 동석에 반대하면 OSHA는 그 사람 없이 점검을 진행한다. 법원 명령은 항소를 위해 2027년 1월 6일까지 효력이 정지돼 있으나 OSHA는 별도로 규칙 집행을 즉시 중단하도록 감독관에게 지시했다.",
+      "target": "미국 사업장을 운영하거나 OSHA 점검을 받는 기업",
+      "action": "미국 현장의 OSHA 점검 대응 매뉴얼에서 동반점검 대표 동석 절차를 고용주 동의 기준으로 갱신하고, 2027년 1월 6일 이후 항소·지침 변경을 모니터링한다.",
+      "tags": [
+        "OSHA",
+        "Walkaround",
+        "동반점검",
+        "미국",
+        "판결 후속"
+      ],
+      "source": {
+        "label": "OSHA (2026-12-17)",
+        "url": "https://www.osha.gov/memos/2026-12-17/revised-interim-guidance-29-cfr-19038c-employee-walkaround-representative"
+      },
+      "section": "news",
+      "docType": "해외규제",
+      "stage": "해당없음",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveCertainty": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": [
+        "20261218-10"
+      ]
+    },
+    {
+      "id": "20261221-15",
+      "date": "2026-12-21",
+      "category": "global",
+      "status": "해외",
+      "title": "미국 오리건 OSHA, 지붕 공사 추락방지 반복 위반 Dakota Construction에 14만2,670달러 과징금",
+      "summary": "미국 오리건주 OSHA가 12월 18일 힐스버러 지붕 재시공 현장에서 근로자 추락 방지 조치를 반복적으로 하지 않은 Salem 소재 Dakota Construction Services에 총 14만2,670달러의 과징금을 부과했다.",
+      "core": "근로자들은 최대 19피트(약 5.8m) 추락 위험에 노출돼 있었다. 사다리가 지붕선 위로 3피트 이상 연장되지 않은 serious 위반(7,288달러), 추락방지 시스템 미설치 4번째 반복 위반(113,852달러), 공압 네일건 사용 시 눈·얼굴 보호구 미착용 3번째 반복 위반(21,530달러)이 부과됐다. 회사는 점검 중 위반사항을 시정했고 30일 이내 이의를 제기할 수 있다.",
+      "target": "건설·지붕 공사 사업장, 반복 위반 사업장",
+      "action": "지붕·고소작업 시 추락방지 시스템과 사다리 연장 기준, 보안경 등 보호구 착용을 점검하고 반복 위반 시 가중되는 과징금 기준을 참고한다.",
+      "tags": [
+        "Oregon OSHA",
+        "추락방지",
+        "지붕공사",
+        "반복위반",
+        "과징금"
+      ],
+      "source": {
+        "label": "Oregon OSHA (2026-12-18)",
+        "url": "https://www.einpresswire.com/article/963635784/salem-contractor-fined-142-670-for-repeatedly-failing-to-protect-workers-from-fall-hazards"
+      },
+      "section": "news",
+      "docType": "해외규제",
+      "stage": "해당없음",
+      "effectiveFrom": null,
+      "effectiveKind": null,
+      "effectiveCertainty": null,
+      "effectiveBasis": null,
+      "effectivePrecision": null,
+      "effectiveStages": null,
+      "needsReview": false,
+      "accidentId": null,
+      "accidentGroupId": null,
+      "relatedBriefingIds": []
+    },
     {
       "id": "20261218-3",
       "date": "2026-12-18",
@@ -6869,6 +7437,48 @@
   ],
   "recentAccidents": [
     {
+      "id": "ra-20261219-2",
+      "date": "2026-12-19",
+      "title": "인천 덕적도 체육시설 공사장 양중 와이어 끊어져 배관 낙하 — 50대 일용직 사망",
+      "industry": "건설",
+      "type": "맞음",
+      "location": "인천 옹진군 덕적면",
+      "casualties": "1명 사망",
+      "summary": "12월 19일 오전 10시 58분경 인천 옹진군 덕적도 체육시설 건립 공사 현장에서 배관을 인양하던 중 와이어가 끊어져 배관이 낙하, 50대 일용직 노동자가 맞아 심정지 상태에 빠졌고 닥터헬기 의료진의 응급처치에도 현장에서 숨졌다.",
+      "cause": "크레인으로 배관을 들어 올리던 중 와이어가 끊어지거나 걸이에서 빠진 것으로 경찰은 보고 있다. 인천 제물포경찰서는 국과수 부검을 의뢰하고 인양 작업 시 출입통제·신호수 배치 등 안전수칙 준수 여부를 조사하고 있다.",
+      "isMajor": true,
+      "sourceName": "연합뉴스 (2026-12-19)",
+      "sourceUrl": "https://www.yna.co.kr/view/AKR20261219053400065",
+      "tags": [
+        "양중",
+        "와이어로프",
+        "크레인",
+        "배관",
+        "건설현장"
+      ]
+    },
+    {
+      "id": "ra-20261219-1",
+      "date": "2026-12-19",
+      "title": "경기 양주 남면 건설현장 철근 배근 작업자, 지하 2층 굴착부로 추락해 사망",
+      "industry": "건설",
+      "type": "떨어짐",
+      "location": "경기 양주시 남면",
+      "casualties": "1명 사망",
+      "summary": "12월 19일 오전 10시 35분경 경기 양주시 남면 일성건설 공사현장에서 지상층 철근 배근 작업을 하던 60대 목수가 지하 2층 굴착 단부(개구부)로 추락해 심정지 상태로 병원에 이송됐으나 숨졌다.",
+      "cause": "지상층에서 철근 배근 작업 중 굴착 구간 가장자리에서 추락한 것으로 파악됐다. 고용노동부 의정부지청은 현장에 작업중지 명령을 내리고 추락 방호망·안전난간 설치와 작업 전 위험성평가 등 안전조치 이행 여부를 조사하고 있다.",
+      "isMajor": true,
+      "sourceName": "중앙일보 (2026-12-19)",
+      "sourceUrl": "https://www.joongang.co.kr/article/25489065",
+      "tags": [
+        "추락",
+        "굴착부",
+        "개구부",
+        "건설현장",
+        "중대재해처벌법"
+      ]
+    },
+    {
       "id": "ra-20261217-3",
       "date": "2026-12-17",
       "title": "충북 충주 도로포장 현장 스키드스티어 로더 후진에 덤프트럭 기사 사망",
@@ -7009,6 +7619,27 @@
         "깔림",
         "폐기물처리",
         "중대재해처벌법"
+      ]
+    },
+    {
+      "id": "ra-20261214-2",
+      "date": "2026-12-14",
+      "title": "전남 영광 SK시그넷 공장 퇴근 중 주차 지게차 부착장치에 머리 부딪혀 사망 — 나흘 뒤 중대재해 공시",
+      "industry": "제조",
+      "type": "부딪힘",
+      "location": "전남 영광군",
+      "casualties": "1명 사망",
+      "summary": "2026년 12월 14일 18시경 전남 영광 SK시그넷 공장 안 지정 주차구역에서 퇴근하던 근로자 1명이 주차된 지게차의 부착장치에 머리를 부딪혀 넘어졌고, 병원 치료 중 사망했다. 회사는 12월 18일 중대재해 발생을 공시하며 고용노동부에 구두 보고했다.",
+      "cause": "회사 공시에 따르면 퇴근 중 주차된 지게차 부착장치에 머리를 부딪힌 사고로, 구체적 사고 경위와 법적 책임 여부는 관계기관 조사 중이다.",
+      "isMajor": true,
+      "sourceName": "금융감독원 전자공시 (2026-12-18)",
+      "sourceUrl": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261218601020",
+      "tags": [
+        "지게차",
+        "퇴근",
+        "부딪힘",
+        "중대재해 공시",
+        "SK시그넷"
       ]
     },
     {
@@ -11588,22 +12219,6 @@
       "tags": [],
       "id": "ra-20251222-1",
       "detailType": "떨어짐"
-    },
-    {
-      "date": "2025-12-18",
-      "title": "서울 영등포 철도공사 터널 철근구조물 붕괴 (1명 사망)",
-      "industry": "건설",
-      "type": "추락·붕괴",
-      "location": "서울 영등포구",
-      "casualties": "1명 사망",
-      "summary": "철도 공사 현장에서 터널 상부에 조립된 철근이 무너지며 작업자가 매몰돼 사망했다.",
-      "cause": "콘크리트 타설 시 감시자 미배치와 철근 구조물의 벽체 고정 미흡이 지적됐다.",
-      "isMajor": false,
-      "sourceName": "아웃소싱타임스 · 2025년 12월 중대재해 사이렌 정리",
-      "sourceUrl": "https://www.outsourcing.co.kr/news/articleView.html?idxno=201685",
-      "tags": [],
-      "id": "ra-20251218-1",
-      "detailType": "무너짐·매몰"
     }
   ]
 }
