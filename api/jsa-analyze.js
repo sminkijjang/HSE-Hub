@@ -14,6 +14,7 @@ const BYOK = require('./_byok');
 const RL = require('./_ratelimit');
 const G = require('./_guard');
 const L = require('./_limit');
+const P = require('./_privacy');
 
 const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models';
 /* 무료 티어에서 실제 응답하는 모델부터. 429/503 이면 같은 모델 1회 재시도 → 다음 모델. */
@@ -132,127 +133,9 @@ const SPEC = {
    · 규칙에 없는 척도·등급 이름을 만들지 않는다 — 없는 값은 빈 문자열로 두고
      needCheck 에 「규칙 미확인」을 적게 한다(사용자 지시: 확인된 것만).
    ================================================================ */
-const EVAL_KINDS = ['freq_sev', 'checklist', 'level3', 'fourm', 'custom'];
-const EVAL_FIELDS = ['freq', 'sev', 'score', 'grade', 'residual', 'check', 'm4'];
-
-function trimStr(v, max) { return String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, max || 120); }
-
-/* 브라우저가 보낸 규칙을 필요한 부분만 얇게 정리한다(길이·형식 방어). */
-function readEvalRules(raw) {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const kind = trimStr(raw.kind, 20).toLowerCase();
-  if (EVAL_KINDS.indexOf(kind) < 0) return null;
-  const scale = function (s) {
-    if (!s || typeof s !== 'object') return null;
-    const items = (Array.isArray(s.items) ? s.items : []).slice(0, 12).map(function (it) {
-      if (!it) return null;
-      const label = trimStr(it.label, 24);
-      if (!label) return null;
-      return { label: label, desc: trimStr(it.desc, 80), score: trimStr(it.score, 8) };
-    }).filter(Boolean);
-    return items.length ? { label: trimStr(s.label, 20) || '척도', items: items } : null;
-  };
-  const grades = (Array.isArray(raw.grades) ? raw.grades : []).slice(0, 10).map(function (g) {
-    if (!g) return null;
-    const label = trimStr(g.label, 20);
-    if (!label) return null;
-    return { label: label, min: trimStr(g.min, 8), max: trimStr(g.max, 8), action: trimStr(g.action, 160) };
-  }).filter(Boolean);
-  const out = {
-    kind: kind,
-    name: trimStr(raw.name, 40) || kind,
-    example: !!raw.example,
-    kosha: !!raw.kosha,
-    freq: scale(raw.freq),
-    sev: scale(raw.sev),
-    check: scale(raw.check),
-    formula: trimStr(raw.formula, 40),
-    grades: grades,
-    cutoff: trimStr(raw.cutoff, 200),
-    residual: (raw.residual === true || raw.residual === false) ? raw.residual : null,
-    columns: (Array.isArray(raw.columns) ? raw.columns : []).slice(0, 12)
-      .map(function (c) { return trimStr(c && c.header != null ? c.header : c, 30); }).filter(Boolean)
-  };
-  /* 너무 큰 규칙은 프롬프트를 밀어낸다 — 정리한 뒤에도 길면 기법 이름만 쓴다 */
-  if (JSON.stringify(out).length > 6000) return { kind: out.kind, name: out.name, example: out.example, kosha: out.kosha, formula: '', grades: [], cutoff: '', residual: null, columns: out.columns };
-  return out;
-}
-
-function scaleLine(title, s) {
-  if (!s || !s.items || !s.items.length) return '';
-  const items = s.items.map(function (it) {
-    const d = it.desc ? '(' + it.desc + ')' : '';
-    return it.label + d;
-  }).join(' / ');
-  const lbl = s.label || '척도';
-  const shown = (lbl === title || lbl.indexOf(title) >= 0 || title.indexOf(lbl) >= 0) ? lbl : title + '(' + lbl + ')';
-  return '- ' + shown + ' 단계: ' + items;
-}
-
-function buildEvalBlock(rules) {
-  if (!rules) return '';
-  const lines = [];
-  lines.push('[평가 기법 — 분석표의 위험요소마다 이 칸도 함께 채운다]');
-  lines.push('- 기법: ' + rules.name +
-    (rules.kosha ? '  ※ KOSHA 공식 기준(안내서: 안전보건공단 위험성평가 안내서 · 고용노동부고시 제2026-73호)' :
-      rules.example ? '  ※ 사이트 기본 예시 기준(회사 문서에서 확인한 값이 아님)' : ''));
-  const f = scaleLine('빈도', rules.freq);
-  const v = scaleLine('강도', rules.sev);
-  if (f) lines.push(f);
-  if (v) lines.push(v);
-  if (rules.check) {
-    const cl = rules.check.label || '판정';
-    lines.push('- ' + (cl === '판정' ? '판정' : '판정(' + cl + ')') + ' 단계: ' + rules.check.items.map(function (it) {
-      return it.label + (it.desc ? '(' + it.desc + ')' : '');
-    }).join(' / '));
-  }
-  if (rules.formula) lines.push('- 위험도 계산식: ' + rules.formula);
-  if (rules.grades.length) {
-    lines.push('- 등급 기준: ' + rules.grades.map(function (g) {
-      const r = (g.min || g.max) ? (' [' + (g.min || '') + (g.max ? '~' + g.max : ' 이상') + ']') : '';
-      return g.label + r + (g.action ? ' → ' + g.action : '');
-    }).join(' / '));
-  }
-  if (rules.cutoff) lines.push('- ' + (rules.kind === 'checklist' ? '조치 기준' : '허용 기준') + ': ' + rules.cutoff);
-  if (rules.kind === 'checklist' || rules.kind === 'level3') {
-    lines.push('- 잔여위험 재평가: 이 기법에서는 쓰지 않는다 — residual 은 빈 문자열.');
-  } else {
-    lines.push('- 잔여위험 재평가: ' + (rules.residual === true ? '감소대책 후 남는 위험을 다시 평가해 적는다' : rules.residual === false ? '문서상 재평가 절차 없음 — residual 은 빈 문자열' : '문서에서 확인되지 않음 — residual 은 빈 문자열'));
-  }
-  lines.push('');
-  lines.push('[각 hazards[] 항목에 함께 넣을 키 — 모두 문자열]');
-  if (rules.kind === 'freq_sev' || rules.kind === 'custom') {
-    const fEx = rules.freq && rules.freq.items.length ? rules.freq.items[rules.freq.items.length - 1].label : '3';
-    const sEx = rules.sev && rules.sev.items.length ? rules.sev.items[rules.sev.items.length - 1].label : '4';
-    lines.push('- freq: 위 빈도 단계의 표기 그대로(예: "' + fEx + '"). sev: 강도 단계 표기 그대로(예: "' + sEx + '").');
-    lines.push('- score: 계산식으로 계산한 위험도 숫자(문자열). 예: ' + (rules.formula || '빈도×강도') + '.');
-    lines.push('- grade: 위 등급 기준표에 있는 이름만 그대로. 기준에 없는 값이면 빈 문자열.');
-    lines.push('- residual: 감소대책을 반영한 뒤 남는 위험도(재평가가 필요할 때만, 같은 계산식으로).');
-  } else if (rules.kind === 'checklist') {
-    if (rules.check && rules.check.items && rules.check.items.length) {
-      lines.push('- check: 위 판정 단계 표기 중 하나만 그대로(' + rules.check.items.map(function (it) { return it.label; }).join(' · ') + '). 그 밖의 표기를 만들지 않는다.');
-    } else {
-      lines.push('- check: 위 단계 표기(예: 상·중·하 또는 O·X) 중 하나. 그 밖의 표기를 만들지 않는다.');
-    }
-    lines.push('- hazard: 질문형 세부 점검 항목으로 쓴다(예: "방호장치가 정상 작동하는가?").');
-    lines.push('- measure: 판정이 「보완」일 때 개선대책을 적는다(「적정」이면 현재 조치 유지).');
-    lines.push('- score·grade·residual 은 빈 문자열.');
-  } else if (rules.kind === 'level3') {
-    if (rules.grades.length) {
-      lines.push('- grade: 위 등급(위험성 수준) 표기 중 하나만 그대로(' + rules.grades.map(function (g) { return g.label; }).join(' · ') + '). 그 밖의 표기를 만들지 않는다.');
-    } else {
-      lines.push('- grade: 위험성 수준 표기 중 하나만 그대로. 그 밖의 표기를 만들지 않는다.');
-    }
-    lines.push('- measure: 등급에 따른 감소대책을 적는다.');
-    lines.push('- score·freq·sev·residual·check·m4 는 빈 문자열.');
-  } else if (rules.kind === 'fourm') {
-    lines.push('- m4: 인적 / 기계적 / 작업환경 / 관리적 중 하나(그 위험의 주된 원인 분류).');
-    lines.push('- score·grade: 위 기준표의 값. residual: 재평가가 필요할 때만.');
-    lines.push('- freq·sev·check 는 빈 문자열.');
-  }
-  lines.push('- 위 척도·기준에 없는 등급 이름이나 점수를 새로 만들지 않는다. 계산할 수 없으면 빈 문자열로 두고 needCheck 에 「평가 기준 확인 필요」를 적는다.');
-  return lines.join('\n');
-}
+/* SEC-06 — 평가 기법(eval) 정규화·프롬프트 블록은 api/_eval-rules.js 한 곳에서 만든다.
+   api/_privacy.js 도 같은 함수를 써서 '실제 전송 문자열 = 검증 대상'을 보장한다. */
+const { EVAL_FIELDS, readEvalRules, buildEvalBlock } = require('./_eval-rules');
 
 function buildSystem(detailLevel, evalBlock) {
   return [SYSTEM, '', SPEC[detailLevel === 'detailed' ? 'detailed' : 'simple'], '', PHASE_GUIDE, '', CONVEYOR_NOTE]
@@ -300,7 +183,7 @@ const SCHEMA = {
                 /* 예전 모양(단일 쌍)만 내는 모델도 받는다 — normalize 가 첫 쌍으로 읽는다 */
                 hazard: { type: 'string', description: '위험 요소(단일 쌍일 때만)' },
                 measure: { type: 'string', description: '안전 대책(단일 쌍일 때만)' },
-                evidence: { type: 'string', description: '사진 파일명 또는 "입력정보 기반"' }
+                evidence: { type: 'string', description: '사진 파일명(사진이 전송된 경우) 또는 "입력정보 기반"' }
               },
               required: ['task', 'hazards', 'evidence']
             }
@@ -309,7 +192,7 @@ const SCHEMA = {
         required: ['phase', 'rows']
       }
     },
-    observed: { type: 'array', items: { type: 'string' }, description: '사진에서 확인된 사실' },
+    observed: { type: 'array', items: { type: 'string' }, description: '사진이 전송된 경우 사진에서 확인된 사실, 사진이 없으면 입력정보에서 확인·추론한 항목' },
     needCheck: { type: 'array', items: { type: 'string' }, description: '현장에서 추가 확인이 필요한 사항' },
     ppe: { type: 'array', items: { type: 'string' } },
     tools: { type: 'array', items: { type: 'string' } }
@@ -349,6 +232,7 @@ function buildPrompt(meta, photoNames, video) {
     lines.push('사진은 위 순서대로 첨부했다. 각 사진 바로 앞의 "[사진 파일명: …]" 표시가 그 사진의 이름이다.');
   } else {
     lines.push('첨부된 사진이 없다. 이 경우 모든 행의 evidence 는 "입력정보 기반"으로 하고, 사진으로 확인했다고 쓰지 않는다.');
+    lines.push('observed 에는 "사진에서 확인" 같은 표현을 쓰지 말고 입력정보에서 확인·추론한 항목만 적으며, 추론으로 보는 것은 needCheck 에 현장 확인이 필요하다고 적는다.');
   }
   lines.push('');
   lines.push('위 작업정보' + (photoNames.length ? (video ? '와 작업영상 프레임' : '와 사진') : '') + '을 근거로 JSA 초안을 JSON 으로 만들어라.');
@@ -382,9 +266,12 @@ function parseJsonLoose(text) {
   return null;
 }
 
-/* 모델이 스키마를 어겨도 화면이 깨지지 않도록 형태를 강제한다. */
-function normalize(raw, detailLevel) {
+/* 모델이 스키마를 어겨도 화면이 깨지지 않도록 형태를 강제한다.
+   SEC-06 FIX-02 — hasImages(실제 전송 이미지 유무)가 정본.
+   이미지가 없으면 행 근거(evidence)를 「입력정보 기반」으로 고정하고 observed 의 사진 관찰 표현을 제거한다. */
+function normalize(raw, detailLevel, hasImages) {
   const detailed = detailLevel === 'detailed';
+  const noImages = hasImages === false;
   const out = {
     summary: cleanText(raw && raw.summary, 1200),
     flow: [],
@@ -392,11 +279,19 @@ function normalize(raw, detailLevel) {
     observed: [],
     needCheck: [],
     ppe: [],
-    tools: []
+    tools: [],
+    basis: hasImages === true ? 'photo' : (noImages ? 'text' : '')
   };
   const arr = function (v) { return Array.isArray(v) ? v : []; };
   out.flow = arr(raw && raw.flow).map(function (s) { return cleanText(s, 200); }).filter(Boolean).slice(0, detailed ? 12 : 8);
-  out.observed = arr(raw && raw.observed).map(function (s) { return cleanText(s, 240); }).filter(Boolean).slice(0, 12);
+  out.observed = arr(raw && raw.observed).map(function (s) {
+    let t = cleanText(s, 240);
+    if (noImages) {
+      t = t.replace(/사진(?:에서|상에서|상|을\s*통해|으로|에\s*보이는|을\s*보고)\s*/g, '입력정보에서 추정한 ');
+      if (t.indexOf('사진') >= 0) t = t.replace(/사진/g, '입력정보');
+    }
+    return t;
+  }).filter(Boolean).slice(0, 12);
   out.needCheck = arr(raw && raw.needCheck).map(function (s) { return cleanText(s, 240); }).filter(Boolean).slice(0, 12);
   out.ppe = arr(raw && raw.ppe).map(function (s) { return cleanText(s, 60); }).filter(Boolean).slice(0, 12);
   out.tools = arr(raw && raw.tools).map(function (s) { return cleanText(s, 60); }).filter(Boolean).slice(0, 12);
@@ -437,7 +332,8 @@ function normalize(raw, detailLevel) {
         hazard: pairs.length ? pairs[0].hazard : '',
         measure: pairs.length ? pairs[0].measure : '',
         hazards: pairs.length ? pairs.slice(0, detailed ? 4 : 1) : [{ hazard: '', measure: '' }],
-        evidence: cleanText(r && r.evidence, 160) || '입력정보 기반'
+        /* 무이미지(텍스트 기반) 초안은 사진 파일명 근거를 남기지 않는다 */
+        evidence: noImages ? '입력정보 기반' : (cleanText(r && r.evidence, 160) || '입력정보 기반')
       };
       /* 평가 칸은 쌍(hazards[])에만 두고, 첫 쌍 값을 행에도 비춰 둔다(저장·양식 채우기 호환) */
       if (pairs.length) {
@@ -602,17 +498,17 @@ const BACKUP_JSON_NOTE = [
   '{"summary":"작업개요 2~4문장","flow":["1. ...","2. ..."],',
   ' "phases":[{"phase":"1. 작업전","rows":[{"task":"","hazards":[{"hazard":"","measure":""}],"evidence":""}]},',
   '           {"phase":"2. 작업시","rows":[...]},{"phase":"3. 작업종료 후","rows":[...]}],',
-  ' "observed":["사진에서 확인된 사실"],"needCheck":["추가 확인 필요 사항"],"ppe":["보호구"],"tools":["공구"]}',
+  ' "observed":["사진 또는 입력정보에서 확인된 항목"],"needCheck":["추가 확인 필요 사항"],"ppe":["보호구"],"tools":["공구"]}',
   'summary·observed·needCheck 는 비우지 말고 채운다. 각 hazards 항목의 measure 도 비우지 않는다.',
   '한 작업 내용에 위험이 여럿이면 하나의 row 안 hazards 배열에 쌍을 여러 개 넣는다(작업 내용을 반복해 행을 늘리지 않는다).'
 ].join('\n');
 
 /* 응답 문자열 → 채택 가능한 JSA 인지 확인한다(파싱·정규화·행 수). */
-function usableResult(r, detailLevel) {
+function usableResult(r, detailLevel, hasImages) {
   if (!r || !r.ok) return null;
   const parsed = parseJsonLoose(r.text);
   if (!parsed) return null;
-  const result = normalize(parsed, detailLevel);
+  const result = normalize(parsed, detailLevel, hasImages);
   const rows = countRows(result);
   if (!rows && !result.flow.length) return null;
   return { result: result, rows: rows };
@@ -629,6 +525,7 @@ async function hedgedPrimary(ctx) {
   const phaseEnd = started + GEMINI_PHASE_MS;
   const tries = [];
   const images = pickEven(ctx.images || [], BACKUP_PHOTO_MAX);
+  const hasImages = (ctx.images || []).length > 0;
   const state = { settled: false, winner: '', geminiDone: false, groqStarted: false, groqDone: false, hedged: false };
   let geminiAb = null, groqAb = null, hedgeTimer = null, wake = null;
   const outcome = new Promise(function (r) { wake = r; });
@@ -668,7 +565,7 @@ async function hedgedPrimary(ctx) {
       headers: {}, timeoutMs: left, maxTokens: Math.min(ctx.maxTokens || 4096, 8192), abort: groqAb
     }).then(function (r) {
       if (state.settled) return;
-      const u = usableResult(r, ctx.detailLevel);
+      const u = usableResult(r, ctx.detailLevel, hasImages);
       if (u) {
         settle('groq', { provider: 'groq', model: model, result: u.result, rows: u.rows, truncated: !!r.truncated, hedged: state.hedged });
         return;
@@ -705,7 +602,7 @@ async function hedgedPrimary(ctx) {
         }
       }
       if (r.ok) {
-        const u = usableResult(r, ctx.detailLevel);
+        const u = usableResult(r, ctx.detailLevel, hasImages);
         if (u) {
           settle('gemini', { provider: 'gemini', model: model, result: u.result, rows: u.rows, truncated: r.finish === 'MAX_TOKENS', hedged: state.hedged });
           return;
@@ -736,6 +633,7 @@ async function backupAnalyze(ctx) {
   /* 영상은 8장을 받지만 백업은 3장만 보낸다 — 앞 3장만 자르면 전부 '작업전' 구간이 되어
      시간 순서가 사라지므로, 처음·중간·끝을 균등 간격으로 고른다. */
   const images = pickEven(ctx.images || [], BACKUP_PHOTO_MAX);
+  const hasImages = (ctx.images || []).length > 0;
   const chains = [
     { provider: 'groq', endpoint: GROQ_ENDPOINT, key: process.env.GROQ_API_KEY, models: GROQ_VISION_MODELS, headers: {}, maxTokens: Math.min(ctx.maxTokens || 4096, 8192), untilMs: 78000, callMs: 24000 },
     { provider: 'openrouter', endpoint: OPENROUTER_ENDPOINT, key: process.env.OPENROUTER_API_KEY, models: OPENROUTER_VISION_MODELS, headers: { 'HTTP-Referer': OPENROUTER_REFERER, 'X-Title': 'HSE-Hub' }, maxTokens: 4096, untilMs: 108000, callMs: 28000 }
@@ -757,7 +655,7 @@ async function backupAnalyze(ctx) {
         maxTokens: chain.maxTokens
       });
       if (!r.ok) { tries.push(chain.provider + ' ' + model + ' ' + (r.status || '') + ' ' + (r.reason || '')); continue; }
-      const u = usableResult(r, ctx.detailLevel);
+      const u = usableResult(r, ctx.detailLevel, hasImages);
       if (!u) { tries.push(chain.provider + ' ' + model + ' unusable'); continue; }
       return { provider: chain.provider, model: model, result: u.result, rows: u.rows, truncated: !!r.truncated };
     }
@@ -777,6 +675,7 @@ async function analyzeWithUserKey(ctx) {
   let lastKind = 'error';
   const isChat = ctx.userKey.provider !== 'gemini';
   const systemText = ctx.systemText + (isChat ? BACKUP_JSON_NOTE : '');
+  const hasImages = (ctx.images || []).length > 0;
   for (const model of models) {
     const left = ctx.deadline - Date.now();
     if (left < 15000) { tries.push(model + ' budget'); break; }
@@ -801,7 +700,7 @@ async function analyzeWithUserKey(ctx) {
     }
     const parsed = parseJsonLoose(r.text);
     if (!parsed) { tries.push(model + ' unparsable'); continue; }
-    const result = normalize(parsed, ctx.detailLevel);
+    const result = normalize(parsed, ctx.detailLevel, hasImages);
     const rows = countRows(result);
     if (!rows && !result.flow.length) { tries.push(model + ' empty_result'); continue; }
     return { ok: true, provider: ctx.userKey.provider, model: model, result: result, rows: rows, truncated: !!r.truncated };
@@ -1158,6 +1057,10 @@ module.exports = async function handler(req, res) {
     /* mode:'split' — 작업 목록 문서를 공정·작업별 카드로 나누기만 한다(사진·JSA 생성 없음).
        기존 분석 경로(detailLevel·photos)는 그대로 둔다 — 이 분기만 먼저 빠져나간다. */
     if (String((body && body.mode) || '').trim().toLowerCase() === 'split') {
+      /* SEC-06 개인정보 전송 가드 — 외부 AI·BYOK·모든 폴백 호출 전, quota 예약 전에 최종 판정.
+         문서 추출 원문(sourceText)과 화면 입력 meta 4개 필드만 검사한다. 차단 시 422(유형 코드만). */
+      const pv = P.inspect('jsa-analyze', body);
+      if (!pv.ok) { P.reject(res, pv); return; }
       /* SEC-05B 영속 AI 한도 — 외부 공급자 호출 전 예약·판정 */
       const lim = await L.reserve({ sub: a.auth.sub, role: a.auth.role, route: 'jsa-analyze' });
       if (!lim.ok) { L.sendUnavailable(res, lim); return; }
@@ -1197,6 +1100,13 @@ module.exports = async function handler(req, res) {
       });
       return;
     }
+
+    /* SEC-06 개인정보 전송 가드 — 외부 AI·BYOK·모든 폴백·헤지드 호출 전, quota 예약 전에 최종 판정.
+       · 이미지(사진·영상 프레임)가 하나라도 있으면 서버가 가림을 검증할 수 없으므로 하드 차단(422).
+       · 텍스트는 실제 전송 값 화이트리스트(meta 13필드·eval 규칙·파일명)만 정규화 후 2차 검출.
+       · 클라이언트 redaction.applied/maskedCount 는 신뢰하지 않는다. */
+    const pv = P.inspect('jsa-analyze', body);
+    if (!pv.ok) { P.reject(res, pv); return; }
 
     /* SEC-05B 영속 AI 한도 — 검증된 로그인 사용자 UUID·서버 판정 등급으로 외부 AI 호출 전에 예약·판정.
        미설정·오타는 fail-closed, 저장소 실패·시간 초과·계약 위반은 503 fail-closed(공급자 호출 0).
@@ -1244,6 +1154,7 @@ module.exports = async function handler(req, res) {
           ms: Date.now() - started,
           truncated: !!u.truncated,
           sourceType: isVideo ? 'video' : 'photo',
+          basis: usable.length > 0 ? 'photo' : 'text',
           evaluation: evalInfo,
           result: u.result,
           usage: { photos: usable.length, rows: u.rows, flowSteps: u.result.flow.length, userKey: true }
@@ -1309,7 +1220,7 @@ module.exports = async function handler(req, res) {
         if (r2.ok) {
           const p2 = parseJsonLoose(r2.text);
           if (p2) {
-            const n2 = normalize(p2, detailLevel);
+            const n2 = normalize(p2, detailLevel, backupImages.length > 0);
             if (countRows(n2) > rowCount) { result = n2; rowCount = countRows(n2); }
           }
         }
@@ -1324,6 +1235,7 @@ module.exports = async function handler(req, res) {
         truncated: !!primary.truncated,
         hedged: primary.hedged || undefined,
         sourceType: isVideo ? 'video' : 'photo',
+        basis: usable.length > 0 ? 'photo' : 'text',
         evaluation: evalInfo,
         result: result,
         userKeyWarning: userKeyWarning || undefined,
@@ -1357,6 +1269,7 @@ module.exports = async function handler(req, res) {
         detailLevel: detailLevel,
         ms: Date.now() - started,
         truncated: !!backup.truncated,
+        basis: usable.length > 0 ? 'photo' : 'text',
         evaluation: evalInfo,
         result: backup.result,
         userKeyWarning: userKeyWarning || undefined,

@@ -227,7 +227,8 @@
       items: Array.isArray(m.items) ? m.items : [],
       phases: Array.isArray(m.phases) ? m.phases : [],
       stamp: m.stamp || null,
-      note: trim(m.note)
+      note: trim(m.note),
+      basis: (m.basis === 'text' || m.basis === 'photo') ? m.basis : ''
     };
   }
 
@@ -717,7 +718,8 @@
     ctx.fillStyle = '#6B7280';
     ctx.textAlign = 'left';
     var left = 'HSE-JSA' + (this.m.meta && this.m.meta.docNo ? ' · ' + str(this.m.meta.docNo) : '') +
-      (this.m.meta && this.m.meta.rev ? ' · Rev ' + str(this.m.meta.rev) : '');
+      (this.m.meta && this.m.meta.rev ? ' · Rev ' + str(this.m.meta.rev) : '') +
+      (this.m.basis === 'text' ? ' · 사진 제외(텍스트 기반)' : '');
     ctx.fillText(left, MARGIN.left, PH - 14, leftMax);   /* 넘치면 가로만 압축 — 글자 손실 없음 */
     ctx.textAlign = 'right';
     ctx.fillText(pageLabel, PW - MARGIN.right, PH - 14);

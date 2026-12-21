@@ -25,6 +25,7 @@ const BYOK = require('./_byok');
 const RL = require('./_ratelimit');
 const G = require('./_guard');
 const L = require('./_limit');
+const P = require('./_privacy');
 
 const HSE = require('../data/hseData.json');
 const LAWS = require('../data/lawsData.json');
@@ -3723,6 +3724,9 @@ async function answer(question) {
     if (g && g.reason === 'ai_requires_login') {
       out.notes.push('AI 상세 답변은 로그인 후 이용할 수 있습니다. 지금은 내장 검색 결과만 보여 드립니다.');
     }
+    if (g && g.reason === 'ai_requires_post') {
+      out.notes.push('AI 상세 답변은 POST 요청으로만 제공합니다(GET 질문은 URL 로그에 남을 수 있어 내장 검색만 실행). 질문을 다시 보내면 AI 답변을 받을 수 있습니다.');
+    }
   }
 
   return out;
@@ -3741,8 +3745,12 @@ module.exports = async function handler(req, res) {
   /* 인증은 선택 — 토큰이 없으면 익명 체험(내장 검색), 토큰이 있는데 틀리면 401(익명으로 내려가지 않음) */
   const a = await G.authorize(req, res, { route: 'hse-agent', policy: 'optional', roles: G.ALLOWED_ROLES });
   if (!a.ok) return;
-  const aiAllowed = a.auth.authenticated ? a.auth.roleAllowed : G.anonAiAllowed();
-  const aiDeniedReason = aiAllowed ? '' : (a.auth.authenticated ? 'forbidden_role' : 'ai_requires_login');
+  const aiAllowedRole = a.auth.authenticated ? a.auth.roleAllowed : G.anonAiAllowed();
+  let aiAllowed = aiAllowedRole;
+  let aiDeniedReason = aiAllowed ? '' : (a.auth.authenticated ? 'forbidden_role' : 'ai_requires_login');
+  /* SEC-06 — GET 쿼리 원문(q)은 URL 에 실려 접속·프록시 로그에 남을 수 있다.
+     외부 AI(및 BYOK) 호출은 POST 본문으로만 허용하고 GET 은 내장 검색만 돌려준다. */
+  if (req.method === 'GET' && aiAllowed) { aiAllowed = false; aiDeniedReason = 'ai_requires_post'; }
 
   try {
     let question = '';
@@ -3775,6 +3783,12 @@ module.exports = async function handler(req, res) {
     if (!question) { res.status(400).json({ ok: false, error: 'missing_question', message: '질문(question)을 입력해 주세요.' }); return; }
     if (question.length > 300) { res.status(400).json({ ok: false, error: 'question_too_long', message: '질문은 300자 이내로 입력해 주세요.' }); return; }
 
+    /* SEC-06 개인정보 전송 가드 — GET·POST, 외부 AI 허용 여부와 무관하게 질문·history 를 먼저 검사한다.
+       민감 원문·불확실·검증 실패는 422(유형 코드만)로 끝내고 외부 호출(공급자·BYOK·실시간 조회) 0 · quota 소모 0.
+       클라이언트의 redaction.applied/maskedCount 는 신뢰하지 않는다. */
+    const pv = P.inspect('hse-agent', req.method === 'POST' ? (body || {}) : { question: question });
+    if (!pv.ok) { P.reject(res, pv); return; }
+
     /* SEC-05B 영속 AI 한도 — 검증된 로그인 사용자 UUID·서버 판정 등급으로 외부 AI 호출 전에 예약·판정.
        기본은 fail-closed — HSE_AI_PERSISTENT_LIMIT=on 이 아니면(미설정·오타 포함) 외부 AI 를 열지 않고
        내장 검색으로 대체한다(오프라인 테스트 전용 우회는 실제 운영 환경에서 거부됨).
@@ -3797,7 +3811,7 @@ module.exports = async function handler(req, res) {
       }
     }
 
-    /* 본인 키는 POST 본문으로만 받는다(GET 은 서버 기본 AI). 요청 문맥에 넣어 answer() 전체가 본다. */
+    /* 본인 키는 POST 본문으로만 받는다(GET 은 내장 검색만). 요청 문맥에 넣어 answer() 전체가 본다. */
     const store = {
       aiAllowed: gateAiAllowed,
       aiDeniedReason: gateDeniedReason,

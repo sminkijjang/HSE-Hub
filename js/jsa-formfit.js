@@ -577,6 +577,22 @@
   }
 
   /* 채운 모습을 HTML 로 — 미리보기·인쇄가 같은 함수를 쓴다 */
+  /* SEC-06 FIX-02 — 텍스트 기반(무이미지) 초안이면 사용자 양식 출력에도 근거 안내를 남긴다 */
+  var TEXT_BASIS_NOTE = '사진·이미지는 전송하지 않음 — 입력정보(텍스트)만으로 AI 분석한 초안입니다.';
+  function isTextBasis(doc) { return !!(doc && doc.basis === 'text'); }
+  function basisNoteHtml(doc) {
+    if (!isTextBasis(doc)) return '';
+    return '<div class="jsa-basis-note" style="margin-top:6px;font-size:10.5px;color:#6b7280;text-align:left">※ ' + esc(TEXT_BASIS_NOTE) + '</div>';
+  }
+  function appendBasisRowXlsx(ws, row, maxCol, doc) {
+    if (!isTextBasis(doc)) return row;
+    try { ws.mergeCells(row, 1, row, Math.max(1, maxCol || 1)); } catch (e) { /* 무시 */ }
+    var cell = ws.getCell(row, 1);
+    cell.value = '※ ' + TEXT_BASIS_NOTE;
+    cell.font = { name: '맑은 고딕', size: 9, color: { argb: 'FF6B7280' } };
+    cell.alignment = { wrapText: true, vertical: 'middle', horizontal: 'left' };
+    return row + 1;
+  }
   function filledHtml() {
     var doc = window.JSA && JSA.currentDoc ? JSA.currentDoc() : null;
     if (!doc) return '';
@@ -587,10 +603,10 @@
       var mr = Math.max(ff.map.maxRow, ff.ws.rowCount || 0);
       var mc = Math.max(ff.map.maxCol, ff.ws.columnCount || 0);
       return sheetHtml(ff.ws, mr, mc, ff.map.merges,
-        ff.map.table ? ff.map.table.headerRow : 0) +
+        ff.map.table ? ff.map.table.headerRow : 0) + basisNoteHtml(doc) +
         '<!-- ff:labels=' + written.labels + ' lines=' + written.lines + ' -->';
     }
-    if (ff.schema) return schemaHtml(ff.schema, doc);
+    if (ff.schema) return schemaHtml(ff.schema, doc) + basisNoteHtml(doc);
     return '';
   }
 
@@ -624,6 +640,12 @@
       if (!doc) { toast('먼저 JSA 초안을 만들어 주세요.', 'err'); return; }
       if (ff.kind === 'xlsx' && ff.wb) {
         var written = writeXlsx(ff.ws, ff.map, doc);
+        /* 텍스트 기반 초안이면 사용자 양식 Excel 맨 아래에도 근거 안내 행을 남긴다 */
+        var noteCol = Math.max(ff.map.maxCol, ff.ws.columnCount || 0, 1);
+        var noteRow = Math.max(ff.map.maxRow, ff.map.table ? ff.map.table.end : 0) + 2;
+        if (ff._basisRow) { try { ff.ws.getCell(ff._basisRow, 1).value = null; } catch (e2) { /* 무시 */ } }
+        if (isTextBasis(doc)) { appendBasisRowXlsx(ff.ws, noteRow, noteCol, doc); ff._basisRow = noteRow; }
+        else ff._basisRow = 0;
         var buf = await ff.wb.xlsx.writeBuffer();
         var base = (ff.name || 'JSA').replace(/\.[a-z0-9]+$/i, '');
         download(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }),
@@ -680,6 +702,14 @@
         }
         r++;
       });
+      if (isTextBasis(doc)) {
+        try { ws.mergeCells(r, 1, r, Math.max(4, cols.length)); } catch (e3) { /* 무시 */ }
+        var bcell = ws.getCell(r, 1);
+        bcell.value = '※ ' + TEXT_BASIS_NOTE;
+        bcell.font = { name: '맑은 고딕', size: 9, color: { argb: 'FF6B7280' } };
+        bcell.alignment = { wrapText: true, vertical: 'middle', horizontal: 'left' };
+        r++;
+      }
       ws.getColumn(1).width = 14;
       for (var ci = 2; ci <= Math.max(4, cols.length); ci++) ws.getColumn(ci).width = 32;
       var buf2 = await wb.xlsx.writeBuffer();
@@ -718,7 +748,7 @@
   }
 
   function reset() {
-    ff.file = null; ff.name = ''; ff.kind = ''; ff.wb = null; ff.ws = null; ff.map = null; ff.schema = null;
+    ff.file = null; ff.name = ''; ff.kind = ''; ff.wb = null; ff.ws = null; ff.map = null; ff.schema = null; ff._basisRow = 0;
     setStatus('', 'idle');
     var st = $('formFitStatus'); if (st) st.classList.add('hidden');
     setMapSummary('');
@@ -791,6 +821,7 @@
     preview: openPreview,
     downloadXlsx: downloadXlsx,
     printPdf: printPdf,
+    filledHtml: filledHtml,
     state: ff
   };
 })();

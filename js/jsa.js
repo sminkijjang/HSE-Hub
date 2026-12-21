@@ -171,11 +171,17 @@
   JSA.state = state;
   JSA.readForm = function () { return readForm(); };
   JSA.toast = function (msg, kind) { toast(msg, kind); };
+  /* SEC-06 — 사진 없이 가려진 작업정보·텍스트만으로 다시 분석(서버의 이미지 전송 차단에 대한 대체 흐름) */
+  JSA.retryTextOnly = function () { return analyze({ textOnly: true }); };
+  JSA.retryUpgradeTextOnly = function () { return runUpgrade({ skipImages: true }); };
 
   /* ------------------------------------- 전송 전 민감정보 가림 (js/jsa-redact.js)
      AI 로 보내는 사본에만 적용한다 — 화면·PDF·저장 문서의 값은 원본 그대로다. */
   function redact() { return window.JSARedact || null; }
   function redactOn() { var r = redact(); return !!(r && r.isOn && r.isOn()); }
+  /* 2026-12-21 제품 결정(사진·영상 유지): 브라우저 가림은 기존처럼 동작한다.
+     가림 엔진이 없거나 가림 설정이 꺼져 있어도 분석·업로드를 막지 않는다.
+     서버 텍스트 가드(SEC-06)가 실제로 전송되는 텍스트에서 민감정보를 2차 검출한다. */
   function maskMetaForSend(meta) {
     var r = redact();
     if (!r || !r.isOn()) return { meta: meta, total: 0, hits: {} };
@@ -198,6 +204,44 @@
       console.error(e);
       return { text: text, total: 0, hits: {}, map: {}, error: 'mask_failed' };
     }
+  }
+  /* SEC-06 — 텍스트만으로(사진 제외) 분석한 초안임을 결과·일괄 카드·출력에 남긴다. */
+  var TEXT_BASIS_NOTE = '사진·이미지는 전송하지 않음 — 입력정보(텍스트)만으로 AI 분석한 초안입니다.';
+  function textBasisNoteHtml() {
+    return '<div class="jsa-basis-note" style="margin-top:6px;font-size:10.5px;color:#6b7280">※ ' + esc(TEXT_BASIS_NOTE) + '</div>';
+  }
+  /* SEC-06 FIX-02 — 분석 근거(basis) 정본.
+       'photo' = 실제로 사진·이미지를 1장 이상 전송해 받은 AI 초안
+       'text'  = 실제 전송 이미지 0장(사진 없음 또는 명시적 사진 제외)으로 받은 AI 초안
+       ''      = AI 분석이 아닌 직접 입력·초안 없음·출처 미상(레거시) — 사진 분석으로 간주하지 않는다 */
+  function normBasis(b) { return b === 'photo' ? 'photo' : (b === 'text' ? 'text' : ''); }
+  function basisForPhotos(photosSent) { return (typeof photosSent === 'number' && photosSent > 0) ? 'photo' : 'text'; }
+  /* 행 근거(evidence)는 사진 파일명 또는 "입력정보 기반" — 무이미지(text) 초안이면 항상 "입력정보 기반"으로 고정 */
+  function applyBasisToDoc(doc, basis) {
+    if (!doc) return doc;
+    var b = normBasis(basis);
+    doc.basis = b;
+    if (b === 'text') {
+      (doc.phases || []).forEach(function (ph) {
+        (ph.rows || []).forEach(function (r) { if (r) r.evidence = '입력정보 기반'; });
+      });
+    }
+    return doc;
+  }
+  /* 무이미지(text) 초안의 observed 항목에서 사진을 봤다는 식의 표현을 제거한다 — AI 추론임을 드러낸다 */
+  function sanitizeObservedForText(list) {
+    return (list || []).map(function (s) {
+      var t = String(s == null ? '' : s);
+      t = t.replace(/사진(?:에서|상에서|상|을\s*통해|으로|에\s*보이는|을\s*보고)\s*/g, '입력정보에서 추정한 ');
+      if (t.indexOf('사진') >= 0) t = t.replace(/사진/g, '입력정보');
+      return t;
+    });
+  }
+  /* 서버 422 개인정보 차단 메시지 — 유형 코드만 보여 주고 원문은 표시하지 않는다 */
+  function privacyCodeLabels(data) {
+    var map = { rrn: '주민·외국인등록번호', biz_no: '사업자등록번호', corp_no: '법인등록번호', card_no: '카드번호', account_no: '계좌번호', phone: '전화번호', email: '이메일', name: '이름·직함', workplace: '사업장·회사명', dept: '부서', signature: '서명', org: '법인 표기', emp_no: '사번', address: '주소', image: '이미지' };
+    var cats = (data && data.categories) || [];
+    return cats.map(function (c) { return map[c] || c; }).join(', ');
   }
   /* 요청에 함께 실어 보내는 가림 요약(서버는 이 값을 읽지 않는다 — 호환용 기록) */
   function redactionNote(texts, images) {
@@ -518,7 +562,8 @@
           w: masked.w, h: masked.h,
           regions: masked.regions || [],
           masked: !!(masked.regions && masked.regions.length),
-          keptCount: masked.keptCount || 0
+          keptCount: masked.keptCount || 0,
+          maskGate: masked.maskGate || null
         });
       } catch (err) {
         console.error(err);
@@ -590,6 +635,7 @@
         regions: masked.regions || [],
         masked: !!(masked.regions && masked.regions.length),
         keptCount: masked.keptCount || 0,
+        maskGate: masked.maskGate || null,
         fromVideo: true, ts: fr.ts, t: fr.t, videoName: file.name
       });
     }
@@ -775,13 +821,22 @@
 
   async function analyze(opts) {
     if (state.busy) return;
+    var textOnly = !!(opts && opts.textOnly);
     /* 사진 2장 이상 + 「작업별 분리」를 골랐으면 사진마다 JSA를 1건씩 만든다 */
-    if (state.batch.mode === 'perPhoto' && state.photos.length >= 2) {
+    if (!textOnly && state.batch.mode === 'perPhoto' && state.photos.length >= 2) {
       return batchAnalyzePhotos();
     }
     var level = state.detailLevel;
     var meta = readForm();
-    if (!meta.taskName && !state.photos.length) {
+    var sendPhotos = textOnly ? [] : state.photos;
+    if (textOnly && !meta.taskName) {
+      /* 텍스트 대체는 충분한 입력(작업명)이 있어야 한다 */
+      setStatus('<b>텍스트만으로 분석할 수 없습니다.</b> 사진은 보내지 않았습니다. 작업명을 입력하면 가려진 작업정보만으로 분석할 수 있습니다.', 'err');
+      toast('작업명을 입력해야 사진 없이 텍스트만으로 분석할 수 있습니다.', 'err');
+      if ($('fTaskName')) $('fTaskName').focus();
+      return;
+    }
+    if (!meta.taskName && !sendPhotos.length) {
       toast('작업명을 입력하거나 사진을 1장 이상 올려 주세요.', 'err');
       $('fTaskName').focus();
       return;
@@ -802,14 +857,16 @@
     if (regenBtn) regenBtn.disabled = true;
     label.textContent = 'AI 분석 중…';
     setStatus('<b>' + MODES[level].icon + ' ' + MODES[level].name + ' 초안을 만들고 있습니다.</b> ' +
-      (state.photos.length ? '사진 ' + state.photos.length + '장과 ' : '') + '작업정보를 분석합니다. 보통 5~25초 걸립니다. 화면을 닫지 마세요.');
+      (textOnly ? '사진 없이 가려진 작업정보·텍스트만으로 ' : (sendPhotos.length ? '사진 ' + sendPhotos.length + '장과 ' : '')) +
+      '작업정보를 분석합니다. 보통 5~25초 걸립니다. 화면을 닫지 마세요.');
 
     /* ---- 전송 전 가림: 작업정보·사진 파일명을 브라우저에서 치환한 사본을 보낸다 ---- */
     var metaSent = maskMetaForSend(meta);
-    var photosSent = state.photos.map(function (p) {
+    var photosSent = sendPhotos.map(function (p) {
       return { name: maskNameForSend(p.name), mimeType: p.mimeType, data: p.b64 };
     });
-    var maskedImgs = state.photos.filter(function (p) { return (p.regions || []).length; }).length;
+    var maskedImgs = sendPhotos.filter(function (p) { return (p.regions || []).length; }).length;
+    var videoOpts = videoPayload(sendPhotos);
 
     try {
       var res = await fetch(CFG.api, {
@@ -822,7 +879,7 @@
           redaction: redactionNote([metaSent], maskedImgs),
           /* 평가 기법(빈도×강도·4M·체크리스트·표준 기준) — 기본 JSA 면 null */
           eval: (window.JSAEval && window.JSAEval.payload) ? window.JSAEval.payload() : null
-        }, videoPayload(state.photos), keyPayload()))
+        }, videoOpts, keyPayload()))
       });
       var data = null;
       try { data = await res.json(); } catch (e) { data = null; }
@@ -830,20 +887,41 @@
 
       if (data.ok && data.result) {
         var got = (data.detailLevel === 'detailed' || data.detailLevel === 'simple') ? data.detailLevel : level;
-        applyResult(restoreResult(data.result, metaSent.map), data, got);
+        /* SEC-06 FIX-02 — 실제 전송 이미지 수(photosSent)를 정본으로 넘긴다.
+           사진이 0장인 일반 텍스트 분석·파일 일괄도 textOnly(명시적 제외)와 구분 없이 text 근거로 기록한다. */
+        applyResult(restoreResult(data.result, metaSent.map), data, got, { textOnly: textOnly, photosSent: photosSent.length });
         var rows = (data.result.phases || []).reduce(function (n, p) { return n + ((p.rows || []).length); }, 0);
         var doneHtml = '<b>' + (data.usedUserKey ? '🔑 ' + esc(keyLabel(data.provider)) + '로 ' : '') +
           MODES[got].icon + ' ' + MODES[got].name + ' 분석 완료</b> · Flow ' + (data.result.flow || []).length + '단계 · 분석표 ' + rows + '행 · 모델 <span class="mono">' + esc(data.model || '') + '</span> · ' +
-          Math.round((data.ms || 0) / 100) / 10 + '초 · 아래에서 검토·수정하세요.';
+          Math.round((data.ms || 0) / 100) / 10 + '초' +
+          (photosSent.length === 0 ? ' · <b>텍스트 기반 분석(사진 제외 · 근거: 입력정보 기반)</b>' : '') + ' · 아래에서 검토·수정하세요.';
         if (data.userKeyWarning) {
           doneHtml += '<div class="mt-2 rounded-lg bg-amber-100 border border-amber-300 px-2.5 py-2 text-[11.5px] leading-relaxed text-amber-900">⚠️ ' + esc(data.userKeyWarning) + '</div>';
         }
         setStatus(doneHtml, 'ok');
-        toast(data.usedUserKey ? keyLabel(data.provider) + '로 ' + MODES[got].name + ' 초안이 준비되었습니다.' : MODES[got].name + ' 초안이 준비되었습니다.', data.userKeyWarning ? 'warn' : 'ok');
+        toast(textOnly ? '사진 없이 텍스트만으로 ' + MODES[got].name + ' 초안이 준비되었습니다 — 각 행의 근거는 입력정보 기반입니다.'
+          : (photosSent.length === 0 ? MODES[got].name + ' 초안이 준비되었습니다 — 사진 없이 입력정보만으로 만든 초안입니다.'
+            : (data.usedUserKey ? keyLabel(data.provider) + '로 ' + MODES[got].name + ' 초안이 준비되었습니다.' : MODES[got].name + ' 초안이 준비되었습니다.')), data.userKeyWarning ? 'warn' : 'ok');
+      } else if (data.error === 'privacy_image_blocked') {
+        /* SEC-06 — 서버가 이미지 전송을 하드 차단(422). 텍스트 대체는 작업명(충분한 입력)이 있을 때 버튼(명시적 선택)으로만 안내한다. */
+        setStatus('<b>사진·이미지는 외부 AI로 보낼 수 없습니다.</b> ' + esc(data.message || '') +
+          '<div class="mt-2 flex flex-wrap items-center gap-2">' +
+          (meta.taskName
+            ? '<button type="button" onclick="window.JSA && JSA.retryTextOnly && JSA.retryTextOnly()" class="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11.5px] transition">사진 빼고 가려진 작업정보만으로 분석</button>' +
+              '<span class="text-[11px] opacity-80">작업명·작업개요 등 가려진 작업정보만으로 초안을 만듭니다(사진 제외).</span>'
+            : '<span class="text-[11px] opacity-80">작업명을 입력하면 사진을 빼고 가려진 작업정보만으로 분석할 수 있습니다.</span>') +
+          '</div>', 'warn');
+        toast('사진은 전송되지 않았습니다 — 텍스트만으로 다시 시도할 수 있습니다.', 'warn');
+      } else if (data.error === 'privacy_blocked') {
+        var plbl = privacyCodeLabels(data);
+        setStatus('<b>개인정보가 있어 외부 AI로 보내지 않았습니다.</b> ' + esc(data.message || '') +
+          (plbl ? '<div class="mt-1 text-[11px]">감지 유형: ' + esc(plbl) + '</div>' : '') +
+          '<br>해당 내용을 지우거나 「전송 전 민감정보 가림」을 켠 뒤 다시 시도해 주세요.', 'err');
+        toast('개인정보 감지 — 전송하지 않았습니다.', 'err');
       } else if (data.error === 'user_key_failed') {
         /* 폴백 꺼짐: 내 키가 실패한 사유를 그대로 알리고 키 설정으로 안내한다 */
         var ufb = data.fallback;
-        if (ufb) applyResult(ufb, { model: 'manual' }, level);
+        if (ufb) applyResult(ufb, { model: 'manual' }, level, { manual: true });
         setStatus('<b>🔑 ' + esc(keyLabel(data.provider)) + '로 분석하지 못했습니다.</b> ' + esc(data.message || '') +
           (data.detail ? '<div class="mt-1 text-[11px] opacity-70">(' + esc(data.detail) + ')</div>' : '') +
           '<div class="mt-2 flex flex-wrap items-center gap-2">' +
@@ -853,7 +931,7 @@
         toast('🔑 내 키로 분석하지 못했습니다. 키를 확인해 주세요.', 'err');
       } else {
         var fb = data.fallback;
-        if (fb) applyResult(fb, { model: 'manual' }, level);
+        if (fb) applyResult(fb, { model: 'manual' }, level, { manual: true });
         setStatus('<b>AI 분석을 받지 못했습니다.</b> ' + esc(data.message || '') +
           (data.detail ? '<br><span class="text-[11px] opacity-70">(' + esc(data.detail) + ')</span>' : '') +
           '<br>빈 양식으로 열어 두었습니다. 작업 내용·위험 요소·안전 대책을 직접 입력해 주세요.', 'err');
@@ -890,7 +968,19 @@
     return doc;
   }
 
-  function applyResult(result, info, level) {
+  function applyResult(result, info, level, opts) {
+    opts = opts || {};
+    var textOnly = !!opts.textOnly;          /* 사용자가 「사진 빼고 텍스트만」을 명시적으로 고른 경우 */
+    var manual = !!opts.manual;              /* AI 초안이 아닌 빈 양식(실패 폴백·직접 입력) */
+    var hasDraft = !!result && !manual;
+    /* 실제 전송 이미지 수가 정본 — 넘어오지 않으면 textOnly=0, 그 밖에는 모름('')으로 둔다(레거시/시험 훅) */
+    var photosSent = (typeof opts.photosSent === 'number') ? Math.max(0, opts.photosSent) : (textOnly ? 0 : null);
+    var basis = '';
+    if (hasDraft) {
+      if (typeof opts.basis === 'string') basis = normBasis(opts.basis);
+      else if (photosSent != null) basis = basisForPhotos(photosSent);
+      else if (textOnly) basis = 'text';
+    }
     var meta = readForm();
     /* 새 사진·영상 분석 결과는 「새 문서」다 — 이전에 열어 둔 저장 문서의 id·상태·
        승인자/검토자·일시가 새 문서에 상속되지 않도록 지금 문서의 기록 스냅샷을 모두 비운다. */
@@ -910,12 +1000,19 @@
     state.appliedLevel = (level === 'detailed' || level === 'simple') ? level : state.detailLevel;
     state.edited = false;
     state.upgrade = null;      /* 새 AI 분석은 기존 JSA 업그레이드 결과를 대신한다 */
+    /* SEC-06 — 무이미지(text) 초안이면 출력·결과에 그 사실과 텍스트 근거를 남기고,
+       모든 행의 근거를 「입력정보 기반」으로 고정한다(사진 파일명 근거가 남지 않는다). */
+    applyBasisToDoc(doc, basis);
+    var aiObserved = (result && result.observed) || [];
     state.ai = {
       model: (info && info.model) || '',
       ms: (info && info.ms) || 0,
       keyProvider: (info && info.usedUserKey) ? keyLabel(info.provider) : '',
-      observed: (result && result.observed) || [],
-      needCheck: (result && result.needCheck) || []
+      observed: basis === 'text' ? sanitizeObservedForText(aiObserved) : aiObserved,
+      needCheck: (result && result.needCheck) || [],
+      textOnly: textOnly,
+      basis: basis,
+      photosSent: photosSent
     };
     $('secResult').classList.remove('hidden');
     renderNotes();
@@ -940,19 +1037,31 @@
   function renderNotes() {
     var box = $('aiNotes');
     var ai = state.ai || {};
+    var doc = state.doc;
+    /* SEC-06 FIX-02 — 사진 관찰 표시("사진에서 확인된 사실")는 실제 사진을 보내 받은 초안(basis='photo')에만.
+       무이미지(text) 초안의 observed 는 사진 사실이 아니라 AI 추론(현장 확인 필요)으로 표시한다. */
+    var basis = normBasis(ai.basis) || normBasis(doc && doc.basis);
+    var photoClaim = basis === 'photo';
+    var hasTextBasis = basis === 'text';
     var meta = $('aiMeta');
     if (meta) {
       var lv = MODES[state.appliedLevel || state.detailLevel] || MODES.simple;
+      var basisSuffix = hasTextBasis ? ' · 텍스트 기반(사진 제외)' : '';
       meta.textContent = ai.model
-        ? ((ai.keyProvider ? '🔑 ' + ai.keyProvider + ' · ' : '') + 'AI 초안 · ' + lv.icon + ' ' + lv.name + ' · ' + ai.model + (ai.ms ? ' · ' + (Math.round(ai.ms / 100) / 10) + '초' : ''))
+        ? ((ai.keyProvider ? '🔑 ' + ai.keyProvider + ' · ' : '') + 'AI 초안 · ' + lv.icon + ' ' + lv.name + ' · ' + ai.model + (ai.ms ? ' · ' + (Math.round(ai.ms / 100) / 10) + '초' : '') + basisSuffix)
         : (state.reference
-            ? ('참고본 · ' + lv.icon + ' ' + lv.name + ' · 원본 ' + (state.reference.docNo || '') + ' Rev ' + (state.reference.rev == null ? 0 : state.reference.rev))
+            ? ('참고본 · ' + lv.icon + ' ' + lv.name + ' · 원본 ' + (state.reference.docNo || '') + ' Rev ' + (state.reference.rev == null ? 0 : state.reference.rev) + basisSuffix)
             : (state.current
-                ? ((state.current.meta.docNo || '') + ' Rev ' + ((state.current.meta.rev) || 0) + ' · ' + lv.icon + ' ' + lv.name + ' 저장본')
+                ? ((state.current.meta.docNo || '') + ' Rev ' + ((state.current.meta.rev) || 0) + ' · ' + lv.icon + ' ' + lv.name + ' 저장본' + basisSuffix)
                 : ('직접 입력 모드 · ' + lv.icon + ' ' + lv.name)));
     }
     var obs = ai.observed || [], need = ai.needCheck || [];
-    if (!obs.length && !need.length) { box.innerHTML = ''; return; }
+    var basisBox = hasTextBasis
+      ? '<div class="rounded-xl border border-slate-200 bg-slate-50 p-3 text-[11.5px] leading-relaxed text-slate-700"><b>텍스트 기반 분석(사진 제외)</b> · ' +
+        (ai.textOnly ? '사진·이미지는 전송하지 않았고 입력한 작업정보(텍스트)만으로 AI가 초안을 만들었습니다.' : '사진·이미지가 전송되지 않아 입력한 작업정보(텍스트)만으로 AI가 초안을 만들었습니다.') +
+        ' 각 행의 근거는 「입력정보 기반」이며, 사용자가 직접 입력한 작업정보와 AI가 추론한 항목(현장 확인 필요)은 구분해 검토해야 합니다.</div>'
+      : '';
+    if (!obs.length && !need.length && !basisBox) { box.innerHTML = ''; return; }
     function list(title, arr, tone, icon) {
       if (!arr.length) return '';
       return '<div class="rounded-xl border ' + tone + ' p-3">' +
@@ -960,8 +1069,9 @@
         '<ul class="text-[11.5px] leading-relaxed space-y-0.5">' +
         arr.map(function (x) { return '<li>· ' + esc(x) + '</li>'; }).join('') + '</ul></div>';
     }
-    box.innerHTML =
-      list('사진에서 확인된 사실', obs, 'bg-emerald-50 border-emerald-200 text-emerald-900', '✔') +
+    box.innerHTML = basisBox +
+      list(photoClaim ? '사진에서 확인된 사실' : 'AI 추론(입력정보 기반) — 현장 확인 필요', obs,
+        photoClaim ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-amber-50 border-amber-200 text-amber-900', photoClaim ? '✔' : '?') +
       list('현장에서 추가 확인 필요', need, 'bg-amber-50 border-amber-200 text-amber-900', '!');
   }
 
@@ -1327,7 +1437,8 @@
        (opts.stamp 를 주지 않는 미리보기는 jsa-p45.js 가 자기 띠를 붙인다) */
     var stamp = opts.stamp || null;
     return '<div class="jsa-doc">' + (stamp ? stampBandHtml(stamp) : '') +
-      headerTableHtml(doc) + bodyTableHtml(doc, withEvidence, bodyOpts) + '</div>';
+      headerTableHtml(doc) + bodyTableHtml(doc, withEvidence, bodyOpts) +
+      (normBasis(doc && doc.basis) === 'text' ? textBasisNoteHtml() : '') + '</div>';
   }
   JSA.formHtml = function (doc, opts) { return formHtml(doc || currentDoc(), opts); };
 
@@ -1486,6 +1597,17 @@
     }
   }
 
+  /* 텍스트 기반 분석(무이미지) 양식에 출력 근거 안내 행을 추가한다 — 템플릿·새로 만들기 Excel 공용 */
+  function appendBasisNoteRow(ws, lastRow) {
+    var r = lastRow + 1;
+    try { ws.mergeCells('A' + r + ':L' + r); } catch (e) { /* 이미 병합된 경우 무시 */ }
+    var cell = ws.getCell('A' + r);
+    cell.value = '※ ' + TEXT_BASIS_NOTE;
+    styleCell(cell, { size: 9, align: { vertical: 'middle', horizontal: 'left', wrapText: true } });
+    ws.getRow(r).height = 20;
+    return r;
+  }
+
   /* 서식 유지 모드: 템플릿 .xlsx 를 열어 값만 채운다 */
   async function buildFromTemplate(ExcelJS, doc, blank) {
     var res = await fetch(CFG.templateUrl, { cache: 'no-cache' });
@@ -1530,6 +1652,10 @@
     applyBorders(ws, lastRow);
     ws.pageSetup = ws.pageSetup || {};
     ws.pageSetup.printTitlesRow = HEADER_ROW + ':' + HEADER_ROW;
+    /* SEC-06 — 텍스트만으로(사진 제외) 분석한 초안이면 출력물에 그 사실을 남긴다 */
+    if (!blank && doc && normBasis(doc.basis) === 'text') {
+      lastRow = appendBasisNoteRow(ws, lastRow);
+    }
     ws.pageSetup.printArea = 'A1:L' + lastRow;
     return wb;
   }
@@ -1687,6 +1813,10 @@
     }
 
     var lastRow = writeAnalysisRows(ws, doc, blank, HEADER_ROW, false);
+    /* SEC-06 FIX-02 — 새로 만들기(기본) Excel 경로에도 텍스트 기반 근거 안내를 남긴다 */
+    if (!blank && doc && normBasis(doc.basis) === 'text') {
+      lastRow = appendBasisNoteRow(ws, lastRow);
+    }
 
     /* 전체 테두리 + 바깥 굵은 테두리 */
     applyBorders(ws, lastRow);
@@ -1784,8 +1914,8 @@
 
   /* 테스트용 연결점(?test=1 일 때만) — AI 응답을 받은 상태를 그대로 재현 */
   if (TEST_HOOKS) {
-    JSA.debugApplyResult = function (result, info, level) {
-      applyResult(result, info || { model: 'test' }, level || state.detailLevel);
+    JSA.debugApplyResult = function (result, info, level, opts) {
+      applyResult(result, info || { model: 'test' }, level || state.detailLevel, opts);
     };
 
     /* 기존 JSA 업그레이드 결과를 ③ 편집기에 반영하고 진단 리포트를 그린다 */
@@ -2098,7 +2228,8 @@
           })
         };
       }),
-      stamp: stampOfDoc(doc)
+      stamp: stampOfDoc(doc),
+      basis: normBasis(doc && doc.basis)
     };
   }
 
@@ -2506,7 +2637,23 @@
     if (typeof v === 'string' && v) { try { var p = JSON.parse(v); return Array.isArray(p) ? p : []; } catch (e) { return []; } }
     return [];
   }
+  /* SEC-06 FIX-02 — 분석 근거(basis)의 영속 표현.
+     기존 스키마(jsa_documents)에 새 컬럼을 만들지 않고, 이미 있는 workflow(jsonb) 객체의
+     namespaced 키 `analysis` 에만 기록한다. 승인·반려·이력 등 다른 workflow 키는 절대 건드리지 않는다.
+     · 기존 행(workflow.analysis 없음) = 출처 미상(legacy) → basis '' (사진 분석으로 간주하지 않는다)
+     · 신규 문서 = workflow.analysis = { v:1, basis:'photo'|'text', photosSent, textOnly } */
+  function workflowObj(v) {
+    if (typeof v === 'string' && v) { try { v = JSON.parse(v); } catch (e) { v = null; } }
+    return (v && typeof v === 'object' && !Array.isArray(v)) ? v : {};
+  }
+  function analysisFromObj(o) {
+    if (!o) return null;
+    if (o.analysis && typeof o.analysis === 'object' && !Array.isArray(o.analysis)) return o.analysis;
+    var wf = workflowObj(o.workflow);
+    return (wf.analysis && typeof wf.analysis === 'object' && !Array.isArray(wf.analysis)) ? wf.analysis : null;
+  }
   function rowToRec(r) {
+    var an = analysisFromObj({ workflow: r.workflow });
     return {
       id: r.id,
       origin: 'remote',
@@ -2520,16 +2667,30 @@
       flow: toArr(r.flow_steps),
       items: toArr(r.items),
       media: toArr(r.media_refs),
-      workflow: (r.workflow && typeof r.workflow === 'object' && !Array.isArray(r.workflow)) ? r.workflow : {},
+      workflow: workflowObj(r.workflow),
       detailLevel: r.detail_level === 'detailed' ? 'detailed' : 'simple',
       status: (r.status === 'reviewed' || r.status === 'approved' || r.status === 'rejected') ? r.status : 'draft',
       sourceDocId: r.source_doc_id || null,
       createdAt: r.created_at || '',
-      updatedAt: r.updated_at || ''
+      updatedAt: r.updated_at || '',
+      /* 레거시(출처 미상) 행은 basis '' — 사진 분석으로 간주하지 않는다 */
+      basis: an ? normBasis(an.basis) : '',
+      textOnly: !!(an && an.textOnly),
+      photosSent: (an && typeof an.photosSent === 'number') ? an.photosSent : null
     };
   }
   function recToRow(rec) {
     var m = rec.meta || {};
+    var wf = workflowObj(JSON.parse(JSON.stringify(rec.workflow || {})));
+    var b = normBasis(rec.basis);
+    if (b) {
+      /* 승인·이력 등 기존 workflow 키는 그대로 두고 analysis 키만 추가·갱신한다 */
+      wf.analysis = {
+        v: 1, basis: b,
+        photosSent: (typeof rec.photosSent === 'number') ? rec.photosSent : (b === 'text' ? 0 : null),
+        textOnly: !!rec.textOnly
+      };
+    }
     return {
       doc_no: trim(m.docNo) || autoDocNo(),
       revision_no: Number(m.rev) || 0,
@@ -2551,7 +2712,8 @@
       source_doc_id: rec.sourceDocId || null,
       flow_steps: rec.flow || [],
       items: rec.items || [],
-      media_refs: rec.media || []
+      media_refs: rec.media || [],
+      workflow: wf
     };
   }
   function phasesFromItems(items) {
@@ -2581,6 +2743,11 @@
   }
   function docFromRec(rec) {
     var m = rec.meta || {};
+    var an = analysisFromObj(rec);
+    var b = normBasis(rec.basis);
+    if (!b && an) b = normBasis(an.basis);
+    var ps = (typeof rec.photosSent === 'number') ? rec.photosSent : (an && typeof an.photosSent === 'number' ? an.photosSent : (b === 'text' ? 0 : null));
+    var to = (rec.textOnly != null) ? !!rec.textOnly : !!(an && an.textOnly);
     return {
       meta: {
         date: m.date || '', docNo: m.docNo || '', rev: String(m.rev == null ? 0 : m.rev),
@@ -2591,6 +2758,10 @@
       },
       flow: (rec.flow || []).slice(),
       phases: phasesFromItems(rec.items),
+      /* SEC-06 FIX-02 — 저장된 분석 근거를 되살린다(레거시·출처 미상은 '' — 사진 분석으로 간주하지 않는다) */
+      basis: b,
+      textOnly: to,
+      photosSent: ps,
       /* 승인 띠·출력 게이트가 이 문서의 저장 상태를 쓰도록 스냅샷을 함께 들고 간다 */
       record: recStamp(rec)
     };
@@ -2737,7 +2908,15 @@
       status: opts.status || ($('chkReviewed') && $('chkReviewed').checked ? 'reviewed' : 'draft'),
       sourceDocId: (state.reference && state.reference.sourceId) || (state.current && state.current.sourceDocId) || null,
       createdAt: (state.current && state.current.createdAt) || '',
-      updatedAt: ''
+      updatedAt: '',
+      /* SEC-06 FIX-02 — 분석 근거(basis)와 텍스트 기반 표시를 저장 레코드에 보존한다 */
+      basis: normBasis(doc && doc.basis),
+      textOnly: !!(state.ai && (state.ai.textOnly || doc && doc.textOnly)),
+      photosSent: (state.ai && typeof state.ai.photosSent === 'number') ? state.ai.photosSent
+        : ((doc && typeof doc.photosSent === 'number') ? doc.photosSent : (doc && doc.basis === 'text' ? 0 : null)),
+      /* 기존 승인·이력 workflow 를 보존한 채 analysis 키만 갱신한다 */
+      workflow: (state.current && state.current.workflow && typeof state.current.workflow === 'object' && !Array.isArray(state.current.workflow))
+        ? JSON.parse(JSON.stringify(state.current.workflow)) : {}
     };
   }
 
@@ -2972,12 +3151,15 @@
         rec.meta.rev = String((Number(state.current.meta.rev) || 0) + 1);
         rec.sourceDocId = state.current.id;
         rec.id = null;
+        /* 새 개정판은 새 문서이다 — 이전 승인·이력 workflow 를 복사하지 않는다(analysis 만 새로 기록) */
+        rec.workflow = {};
       } else if (mode === 'copy' && state.current) {
         await ensureDocsLoaded();
         rec.meta.docNo = nextDocNo(state.docs);
         rec.meta.rev = '0';
         rec.sourceDocId = state.current.id;
         rec.id = null;
+        rec.workflow = {};
       }
 
       var saved = await saveDoc(rec, (mode === 'overwrite' && state.current) ? 'update' : 'insert');
@@ -3031,7 +3213,7 @@
     state.current = rec;
     state.reference = null;
     state.upgrade = null;
-    state.ai = { model: '', ms: 0, observed: [], needCheck: [] };
+    state.ai = { model: '', ms: 0, observed: [], needCheck: [], basis: doc.basis || '', photosSent: (typeof doc.photosSent === 'number') ? doc.photosSent : null, textOnly: !!doc.textOnly };
     $('secResult').classList.remove('hidden');
     /* 승인완료 문서도 검토를 마친 문서다 — 열 때 Excel/PDF 잠금을 풀어 둔다 */
     $('chkReviewed').checked = rec.status === 'reviewed' || rec.status === 'approved';
@@ -3057,7 +3239,7 @@
     state.edited = true;
     state.upgrade = null;
     state.reference = { sourceId: rec.id, docNo: rec.meta.docNo, rev: rec.meta.rev };
-    state.ai = { model: '', ms: 0, observed: [], needCheck: [] };
+    state.ai = { model: '', ms: 0, observed: [], needCheck: [], basis: doc.basis || '', photosSent: (typeof doc.photosSent === 'number') ? doc.photosSent : null, textOnly: !!doc.textOnly };
     $('secResult').classList.remove('hidden');
     $('chkReviewed').checked = false;
     renderPhotoRefs(rec.media || []);
@@ -3288,7 +3470,10 @@
       var data = null;
       try { data = await res.json(); } catch (e) { data = null; }
       if (!data) throw new Error('서버 응답을 해석하지 못했습니다. (HTTP ' + res.status + ')');
-      if (!data.ok) throw new Error(data.message || ('HTTP ' + res.status));
+      if (!data.ok) {
+        var perr = (data.error === 'privacy_blocked' || data.error === 'privacy_image_blocked') ? privacyCodeLabels(data) : '';
+        throw new Error((data.message || ('HTTP ' + res.status)) + (perr ? ' (감지 유형: ' + perr + ')' : ''));
+      }
       var tasks = restoreResult(data.tasks || [], splitMeta.map).slice(0, BATCH_MAX_ITEMS);
       if (!tasks.length) throw new Error(data.message || '문서에서 작업 목록을 찾지 못했습니다.');
 
@@ -3371,6 +3556,10 @@
           '</div>' +
         '</div>' +
         (it.error ? '<p class="mt-1 text-[10.5px] text-rose-700 leading-snug">' + esc(it.error) + '</p>' : '') +
+        (function () {
+          var bb = normBasis(it.doc && it.doc.basis) || normBasis(it.ai && it.ai.basis) || (it.ai && it.ai.textOnly ? 'text' : '');
+          return bb === 'text' ? '<p class="mt-1 text-[10.5px] text-slate-600 leading-snug">텍스트 기반(사진 제외) · 각 행의 근거: 입력정보 기반</p>' : '';
+        })() +
       '</div>';
     }).join('');
 
@@ -3458,10 +3647,12 @@
   function batchRequest(meta, photos, level) {
     /* 순차 생성도 같은 가림을 거친다 — 문서(화면·저장)에는 원본 meta 를 그대로 쓴다 */
     var metaSent = maskMetaForSend(meta);
-    var photosSent = (photos || []).map(function (p) {
+    var sendPhotos = photos || [];
+    var photosSent = sendPhotos.map(function (p) {
       return { name: maskNameForSend(p.name), mimeType: p.mimeType, data: p.data };
     });
-    var maskedImgs = (photos || []).filter(function (p) { return (p.regions || []).length; }).length;
+    var maskedImgs = sendPhotos.filter(function (p) { return (p.regions || []).length; }).length;
+    var videoOpts = videoPayload(sendPhotos);
     return fetch(CFG.api, {
       method: 'POST',
       headers: Object.assign({ 'Content-Type': 'application/json' }, authHeaders()),
@@ -3472,7 +3663,7 @@
         redaction: redactionNote([metaSent], maskedImgs),
         /* 여러 건 일괄 생성도 같은 평가 기준을 쓴다 */
         eval: (window.JSAEval && window.JSAEval.payload) ? window.JSAEval.payload() : null
-      }, videoPayload(photos), keyPayload()))
+      }, videoOpts, keyPayload()))
     }).then(function (res) {
       return res.json().catch(function () { return null; }).then(function (data) {
         return {
@@ -3485,28 +3676,60 @@
     });
   }
 
-  function paintBatchProgress(done, total, it, kind, waitSec) {
+  /* SEC-06 FIX-02 — 진행/처리/생성 성공·실패·대기·중단을 구분한다.
+     실패 건은 처리(processed)에는 포함되지만 "완료"로 합산하지 않는다.
+     stats = batchQueueStats(queue, items) 의 실제 생성 성공(it.doc)·실패(error)·대기(ready) 건수를 쓴다. */
+  function paintBatchProgress(done, total, it, kind, waitSec, stats) {
     var box = $('batchProgress'), bar = $('batchProgressBar'), txt = $('batchProgressText');
     if (!box) return;
     if (!total) { box.classList.add('hidden'); return; }
     box.classList.remove('hidden');
-    var pct = Math.round((done / total) * 100);
+    var st = stats || null;
+    var success = st ? st.success : null;
+    var failed = st ? st.failed : null;
+    var rem = st ? (st.pending + st.running) : null;
+    var processed = st ? st.processed : done;
+    var pct = Math.max(0, Math.min(100, Math.round((processed / total) * 100)));
     if (bar) bar.style.width = Math.max(3, pct) + '%';
+    var waitWord = (kind === 'limit' || kind === 'limit-end' || kind === 'stopped') ? '대기 ' : '남음 ';
+    var counts = st ? (' · 생성 성공 ' + success + '건' + (failed ? ' · 실패 ' + failed + '건' : '') + (rem ? ' · ' + waitWord + rem + '건' : '')) : '';
     var label;
     if (kind === 'limit') {
-      label = '무료 AI 요청 한도에 닿아 ' + waitSec + '초 기다리는 중입니다 · ' + done + '/' + total + ' 완료';
+      label = '무료 AI 요청 한도에 닿아 ' + waitSec + '초 기다리는 중입니다 · ' + processed + '/' + total + ' 처리' + counts;
     } else if (kind === 'stopped') {
-      label = '중지했습니다 · ' + done + '/' + total + ' 완료';
+      label = '중지했습니다 · ' + processed + '/' + total + ' 처리' + counts;
     } else if (kind === 'limit-end') {
-      label = '요청 한도로 멈췄습니다 · ' + done + '/' + total + ' 완료 — 잠시 뒤 「이어서 생성」을 눌러 주세요';
-    } else if (done >= total) {
-      label = total + '/' + total + ' 완료';
+      label = '요청 한도로 멈췄습니다 · ' + processed + '/' + total + ' 처리' + counts + ' — 잠시 뒤 「이어서 생성」을 눌러 주세요';
+    } else if (st && processed >= total) {
+      if (failed === 0 && success === total) {
+        label = total + '/' + total + ' 완료 · 생성 성공 ' + success + '건';
+      } else if (success > 0) {
+        label = processed + '/' + total + ' 처리 · 생성 성공 ' + success + '건 · 실패 ' + failed + '건';
+      } else {
+        label = '생성 0건 — 모두 실패 (0/' + total + ' 성공 · ' + processed + '/' + total + ' 처리)';
+      }
+    } else if (st) {
+      label = '진행 ' + processed + '/' + total + ' 처리' + counts + (it ? ' · 지금: ' + (it.taskName || it.photoName || '이 작업') + ' 만드는 중…' : '');
     } else {
-      label = done + '/' + total + ' 완료' + (it ? ' · 지금: ' + (it.taskName || it.photoName || '이 작업') + ' 만드는 중…' : '');
+      label = processed + '/' + total + ' 처리' + (it ? ' · 지금: ' + (it.taskName || it.photoName || '이 작업') + ' 만드는 중…' : '');
     }
     if (txt) txt.textContent = label;
-    box.setAttribute('aria-valuenow', String(done));
+    box.setAttribute('aria-valuenow', String(processed));
     box.setAttribute('aria-valuemax', String(total));
+  }
+
+  function batchQueueStats(queue, items) {
+    var st = { total: (queue || []).length, success: 0, failed: 0, running: 0, pending: 0, processed: 0 };
+    (queue || []).forEach(function (i) {
+      var it = items && items[i];
+      if (!it) return;
+      if (it.doc) st.success++;
+      else if (it.status === 'error') st.failed++;
+      else if (it.status === 'running') st.running++;
+      else st.pending++;
+    });
+    st.processed = st.success + st.failed;
+    return st;
   }
 
   /* 사진 여러 장 → 사진마다 JSA 1건(작업별 분리) */
@@ -3527,7 +3750,13 @@
         taskName: name ? (name + ' (' + (i + 1) + ')') : batchStripExt(p.name),
         process: base.process || '', summary: '', permit: '',
         photoName: p.name,
-        photo: { name: p.name, mimeType: p.mimeType, data: p.b64 },
+        /* SEC-06 FIX-02 — 사진 항목의 가림 영역·상태 정보를 그대로 넘긴다(사진·영상 유지: 차단 조건으로 쓰지 않음). */
+        photo: {
+          name: p.name, mimeType: p.mimeType, data: p.b64,
+          maskGate: p.maskGate || null, regions: p.regions || [],
+          masked: !!p.masked, keptCount: p.keptCount || 0,
+          fromVideo: !!p.fromVideo, ts: p.ts, t: p.t
+        },
         status: 'ready', checked: true, level: state.detailLevel,
         doc: null, meta: null, current: null, reviewed: false, error: '', ai: null
       };
@@ -3560,13 +3789,13 @@
       if (state.batch.stop) { stopped = true; break; }
       var it = items[queue[k]];
       if (!it) continue;
-      if (it.doc) { done++; paintBatchProgress(done, queue.length, it); continue; }
+      if (it.doc) { done++; paintBatchProgress(done, queue.length, it, null, 0, batchQueueStats(queue, items)); continue; }
 
       var meta = batchItemMeta(base, it);
       if (!it.meta || !trim(it.meta.docNo || '')) meta.docNo = nos[k] || meta.docNo;
       else meta.docNo = it.meta.docNo;
       it.status = 'running'; it.error = '';
-      paintBatchProgress(done, queue.length, it);
+      paintBatchProgress(done, queue.length, it, null, 0, batchQueueStats(queue, items));
       renderBatchTasks();
 
       var r = await batchRequest(meta, it.photo ? [it.photo] : [], it.level || level);
@@ -3574,7 +3803,7 @@
       while (r.status === 429 && tries < 2 && !state.batch.stop) {
         var wait = Number((r.data && r.data.retryAfterSec) || r.retryAfter || 20);
         wait = Math.max(5, Math.min(90, wait));
-        paintBatchProgress(done, queue.length, it, 'limit', wait);
+        paintBatchProgress(done, queue.length, it, 'limit', wait, batchQueueStats(queue, items));
         await batchSleep(wait * 1000);
         r = await batchRequest(meta, it.photo ? [it.photo] : [], it.level || level);
         tries++;
@@ -3591,7 +3820,12 @@
         if (!trim(meta.taskSummary || '') && result.summary) meta.taskSummary = result.summary;
         if (!trim(meta.ppe || '') && result.ppe && result.ppe.length) meta.ppe = result.ppe.join(', ');
         if (!trim(meta.tools || '') && result.tools && result.tools.length) meta.tools = result.tools.join(', ');
+        /* SEC-06 FIX-02 — 이 항목으로 실제 전송한 이미지 수(0 또는 1장)를 정본으로 근거를 기록한다 */
+        var itemPhotos = it.photo ? 1 : 0;
+        var itemBasis = basisForPhotos(itemPhotos);
         it.doc = docFromResult(meta, result);
+        applyBasisToDoc(it.doc, itemBasis);
+        it.basis = itemBasis;
         it.meta = batchDeep(meta);
         it.level = (r.data.detailLevel === 'detailed' || r.data.detailLevel === 'simple') ? r.data.detailLevel : level;
         it.status = 'done';
@@ -3601,19 +3835,33 @@
         it.ai = {
           model: r.data.model || '', ms: r.data.ms || 0,
           keyProvider: r.data.usedUserKey ? keyLabel(r.data.provider) : '',
-          observed: result.observed || [], needCheck: result.needCheck || []
+          observed: itemBasis === 'text' ? sanitizeObservedForText(result.observed || []) : (result.observed || []),
+          needCheck: result.needCheck || [],
+          textOnly: false,
+          basis: itemBasis,
+          photosSent: itemPhotos
         };
         /* 작업 카드 제목이 비어 있으면 AI 개요의 첫 문장으로 채워 준다 */
         if (!trim(it.taskName || '')) it.taskName = trim(meta.taskName || '') || batchStripExt(it.photoName || '');
         okCount++;
       } else {
         it.status = 'error';
-        it.error = (r.data && (r.data.message || (r.data.error === 'user_key_failed' ? '내 AI 키로 요청하지 못했습니다.' : r.data.error))) ||
-          (r.status ? ('HTTP ' + r.status) : '네트워크 오류');
+        var ed = r.data || {};
+        if (ed.error === 'privacy_image_blocked') {
+          it.error = (ed.message || '사진·이미지는 외부 AI로 보낼 수 없습니다.') + ' (사진은 전송되지 않았고 JSA를 만들지 않았습니다 — 이미지 제외)';
+          it.imageBlocked = true;
+        } else if (ed.error === 'image_transfer_blocked') {
+          it.error = ed.message || '사진 가림을 확인할 수 없어 사진을 보내지 않았습니다.';
+          it.imageBlocked = true;
+        } else {
+          it.error = ed.message || (ed.error === 'user_key_failed' ? '내 AI 키로 요청하지 못했습니다.' : ed.error) ||
+            (r.status ? ('HTTP ' + r.status) : '네트워크 오류');
+        }
+        it.basis = '';
         failCount++;
       }
       done++;
-      paintBatchProgress(done, queue.length, it);
+      paintBatchProgress(done, queue.length, it, null, 0, batchQueueStats(queue, items));
       renderBatchTasks();
       renderBatchResults();
       if (k < queue.length - 1) await batchSleep(600);   /* 서버·무료 한도에 숨 쉴 틈 */
@@ -3623,29 +3871,48 @@
     if (btn) btn.disabled = false;
     if (stopBtn) stopBtn.classList.add('hidden');
     paintBatchSelection();
-    paintBatchProgress(done, queue.length, null, limitEnd ? 'limit-end' : stopped ? 'stopped' : 'done');
+    var finalStats = batchQueueStats(queue, items);
+    paintBatchProgress(done, queue.length, null, limitEnd ? 'limit-end' : stopped ? 'stopped' : 'done', 0, finalStats);
     renderBatchTasks();
     renderBatchResults();
 
-    if (okCount) {
-      /* 1건이면 목록 탭을 만들지 않으므로 안내 위치도 아래 편집기로 바꾼다 */
+    /* SEC-06 FIX-02 — 최종 요약은 실제 생성 성공(기존 생성 포함)·실패·대기 건수를 그대로 적는다.
+       전체 실패를 "완료"로 보고하지 않는다. */
+    var successTotal = finalStats.success;
+    var failTotal = finalStats.failed;
+    var pendingTotal = finalStats.pending + finalStats.running;
+    var countBits = [];
+    if (okCount) countBits.push('이번 생성 성공 ' + okCount + '건');
+    if (successTotal - okCount > 0) countBits.push('기존 생성 ' + (successTotal - okCount) + '건');
+    if (!successTotal) countBits.push('생성 성공 0건');
+    if (failTotal) countBits.push('실패 ' + failTotal + '건');
+    if (pendingTotal) countBits.push('대기 ' + pendingTotal + '건');
+    var countText = countBits.length ? ' (' + countBits.join(' · ') + ')' : '';
+
+    if (successTotal > 0) {
       var where = batchMade().length >= 2
         ? ' 위 「생성된 JSA 목록」에서 건별로 골라 검토·수정하고'
         : ' 아래 「AI 분석 결과 — 검토·편집」에서 검토·수정하고';
-      batchSetStatus('<b>JSA ' + okCount + '건을 만들었습니다.</b>' +
-        (failCount ? ' (' + failCount + '건 실패 — 카드의 안내를 보고 「↻ 다시」로 재시도하세요)' : '') +
-        where + ', 개별 PDF/Excel 또는 일괄 인쇄를 쓰세요.', failCount ? 'warn' : 'ok');
-      toast('JSA ' + okCount + '건 완성 — 목록에서 골라 검토하세요.', 'ok');
+      var head = okCount > 0
+        ? '<b>JSA ' + okCount + '건을 만들었습니다.</b>'
+        : '<b>기존 생성 JSA ' + successTotal + '건을 유지했습니다.</b>';
+      var tailMsg = '';
+      if (limitEnd) tailMsg = ' 요청 한도로 남은 ' + pendingTotal + '건은 대기 상태입니다 — 1~2분 뒤 「선택 N건 순차 생성」으로 이어서 만드세요.';
+      else if (stopped) tailMsg = ' 중지로 남은 ' + pendingTotal + '건은 「대기」 상태입니다 — 「선택 N건 순차 생성」으로 이어 갈 수 있습니다.';
+      else if (failTotal) tailMsg = ' 실패 ' + failTotal + '건은 카드의 안내를 보고 「↻ 다시」로 재시도하세요.';
+      batchSetStatus(head + countText + tailMsg + where + ', 개별 PDF/Excel 또는 일괄 인쇄를 쓰세요.', (failTotal || limitEnd) ? 'warn' : 'ok');
+      toast(okCount ? 'JSA ' + okCount + '건 완성 — 목록에서 골라 검토하세요.' : '기존 생성 JSA ' + successTotal + '건을 유지했습니다.', 'ok');
       var firstDone = state.batch.items.findIndex(function (x) { return !!(x && x.doc); });
-      if (firstDone >= 0) batchLoadItem(firstDone);
+      if (firstDone >= 0 && okCount > 0) batchLoadItem(firstDone);
     } else if (limitEnd) {
-      batchSetStatus('<b>무료 AI 요청 한도(분당)에 닿았습니다.</b> 만든 건은 그대로 남아 있습니다. 1~2분 뒤 「선택 N건 순차 생성」을 다시 누르면 남은 항목부터 이어서 만듭니다.', 'warn');
+      batchSetStatus('<b>무료 AI 요청 한도(분당)에 닿았습니다.</b>' + countText + ' 만든 건은 그대로 남아 있습니다. 1~2분 뒤 「선택 N건 순차 생성」을 다시 누르면 남은 항목부터 이어서 만듭니다.', 'warn');
       toast('요청 한도로 멈췄습니다 — 잠시 뒤 이어서 생성하세요.', 'warn');
     } else if (stopped) {
-      batchSetStatus('<b>중지했습니다.</b> 만든 건은 남아 있고, 남은 항목은 「대기」입니다. 「선택 N건 순차 생성」으로 이어 갈 수 있습니다.', '');
+      batchSetStatus('<b>중지했습니다.</b>' + countText + ' 남은 항목은 「대기」입니다. 「선택 N건 순차 생성」으로 이어 갈 수 있습니다.', '');
       toast('중지했습니다 — 남은 항목은 대기 상태입니다.', '');
-    } else if (failCount) {
-      batchSetStatus('<b>초안을 만들지 못했습니다.</b> 카드의 안내(한도·키·네트워크)를 확인하고 「↻ 다시」로 재시도해 주세요.', 'err');
+    } else if (failTotal) {
+      batchSetStatus('<b>초안을 만들지 못했습니다.</b>' + countText + ' 카드의 안내(한도·키·네트워크)를 확인하고 「↻ 다시」로 재시도해 주세요.', 'err');
+      toast('JSA 초안을 만들지 못했습니다 — 카드의 안내를 확인해 주세요.', 'err');
     }
   }
 
@@ -3747,7 +4014,7 @@
     state.reference = null;
     state.upgrade = null;
     state.mediaRefs = [];
-    state.ai = it.ai || { model: '', ms: 0, observed: [], needCheck: [] };
+    state.ai = it.ai || { model: '', ms: 0, observed: [], needCheck: [], basis: normBasis(state.doc.basis), photosSent: (typeof state.doc.photosSent === 'number') ? state.doc.photosSent : null, textOnly: !!state.doc.textOnly };
     $('secResult').classList.remove('hidden');
     $('chkReviewed').checked = !!it.reviewed;
     if ($('chkReviewed2')) $('chkReviewed2').checked = !!it.reviewed;
@@ -3804,6 +4071,9 @@
     doc.meta = it.meta ? batchDeep(it.meta) : doc.meta;
     doc.record = recStamp(it.current || null);
     doc.edited = !!(it.edited && it.current && it.current.id);
+    /* SEC-06 FIX-02 — 항목 문서의 분석 근거를 유지한다(텍스트 근거·사진 근거·레거시 '' 구분) */
+    var b = normBasis(doc.basis) || normBasis(it.ai && it.ai.basis) || (it.ai && it.ai.textOnly ? 'text' : '');
+    doc.basis = b;
     return doc;
   }
 
@@ -4668,7 +4938,14 @@
     if ($('fDocNo') && !trim($('fDocNo').value)) $('fDocNo').value = autoDocNo();
   }
 
-  function applyUpgrade(result, info) {
+  function applyUpgrade(result, info, opts) {
+    opts = opts || {};
+    var textOnly = !!opts.textOnly;
+    /* SEC-06 FIX-02 — 업그레이드도 실제 전송한 이미지 수(문서 이미지+현장 사진)를 정본으로 근거를 기록한다.
+       imagesSent 가 없으면(시험 훅) 실제 올라와 있는 이미지 수로 추정하되, 무이미지·textOnly 는 항상 text. */
+    var imagesSent = (typeof opts.imagesSent === 'number') ? Math.max(0, opts.imagesSent)
+      : (textOnly ? 0 : ((state.upDocImages || []).length + (state.upPhotos || []).length));
+    var basis = basisForPhotos(imagesSent);
     var up = (result && result.upgraded) || {};
     var meta = up.meta || {};
     var diag = (result && result.diagnosis) || {};
@@ -4698,7 +4975,10 @@
     var needRows = [];
     var phases = PHASES.map(function (p) {
       var rows = flat.filter(function (r) { return phaseOf(r.phase) === p; }).map(function (r) {
-        if (r.needCheck) needRows.push('확인 필요 항목 — ' + (trim(r.work) || trim(r.hazard) || p) + (r.evidence ? ' (' + r.evidence + ')' : ''));
+        var rawEv = trim(r.evidence || '');
+        /* 무이미지(텍스트) 진단에서는 사진·프레임 파일명을 근거로 남기지 않는다 */
+        var ev = (basis === 'text' && /(?:\.(?:jpe?g|png|webp|heic|heif|bmp|gif)\b|사진|프레임)/i.test(rawEv)) ? '기존 문서' : rawEv;
+        if (r.needCheck) needRows.push('확인 필요 항목 — ' + (trim(r.work) || trim(r.hazard) || p) + (ev ? ' (' + ev + ')' : ''));
         var hs = (Array.isArray(r.hazards) && r.hazards.length)
           ? r.hazards.map(function (h) { return { hazard: (h && h.hazard) || '', measure: (h && h.control) || (h && h.measure) || '' }; })
           : [{ hazard: r.hazard || '', measure: r.control || '' }];
@@ -4707,7 +4987,7 @@
           hazard: r.hazard || '',
           measure: r.control || '',
           hazards: hs,
-          evidence: trim(r.evidence || '') + (r.needCheck ? ' · 확인 필요' : '')
+          evidence: ev + (r.needCheck ? ' · 확인 필요' : '')
         });
       });
       return { phase: p, rows: rows.length ? rows : blankRows(1) };
@@ -4716,7 +4996,8 @@
     state.doc = {
       meta: readForm(),
       flow: (up.flowSteps && up.flowSteps.length) ? up.flowSteps.slice() : ['', '', ''],
-      phases: phases
+      phases: phases,
+      basis: basis
     };
     var lv = (info && (info.detailLevel || info.appliedLevel)) === 'detailed' ? 'detailed' : (state.detailLevel === 'detailed' ? 'detailed' : 'simple');
     state.appliedLevel = lv;
@@ -4738,14 +5019,20 @@
       files: (state.upFiles || []).map(function (f) { return f.name; }),
       docImageNames: (state.upDocImages || []).map(function (p) { return p.name; }),
       scanned: !!state.upDocScanned,
-      truncated: !!(info && info.usage && info.usage.textTruncated)
+      truncated: !!(info && info.usage && info.usage.textTruncated),
+      textOnly: textOnly,
+      basis: basis,
+      photosSent: imagesSent
     };
     state.ai = {
       model: (info && info.model) || '',
       ms: (info && info.ms) || 0,
       keyProvider: (info && info.usedUserKey) ? keyLabel(info.provider) : '',
       observed: [],
-      needCheck: needRows.slice(0, 12)
+      needCheck: needRows.slice(0, 12),
+      textOnly: textOnly,
+      basis: basis,
+      photosSent: imagesSent
     };
 
     $('secResult').classList.remove('hidden');
@@ -4791,7 +5078,8 @@
     sec.classList.remove('hidden');
     var badge = $('upgMetaBadge');
     if (badge) {
-      badge.textContent = [u.model, u.ms ? (Math.round(u.ms / 100) / 10) + '초' : '', u.keyProvider].filter(Boolean).join(' · ');
+      badge.textContent = [u.model, u.ms ? (Math.round(u.ms / 100) / 10) + '초' : '', u.keyProvider,
+        (u.basis === 'text' || u.textOnly) ? '텍스트 기반(사진 제외)' : ''].filter(Boolean).join(' · ');
     }
 
     function listBox(title, items, icon, tone) {
@@ -4805,7 +5093,11 @@
     }
 
     var html = '';
-    html += '<div class="rounded-xl border border-sky-200 bg-sky-50 p-3 mb-3">' +
+    if (u.basis === 'text' || u.textOnly) {
+      html += '<div class="rounded-xl border border-slate-200 bg-slate-50 p-3 mb-3 text-[11.5px] leading-relaxed text-slate-700"><b>텍스트 기반 진단(사진·문서 이미지 제외)</b> · ' +
+        (u.textOnly ? '이미지는 전송하지 않았고 붙여넣거나 읽은 원문 텍스트만으로 진단했습니다.' : '사진·문서 이미지가 전송되지 않아 붙여넣거나 읽은 원문 텍스트만으로 진단했습니다.') + '</div>';
+    }
+    html += '<div class="rounded-xl border border-sky-100 bg-sky-50 p-3 mb-3">' +
       '<p class="text-[11.5px] font-bold text-sky-900 mb-1">🧭 총평</p>' +
       '<p class="text-[12px] leading-relaxed text-sky-900 whitespace-pre-wrap">' + (trim(d.summary) ? nl2br(d.summary) : '진단 요약이 비어 있습니다.') + '</p>' +
       '</div>';
@@ -4997,10 +5289,11 @@
     paintUpgrade();
   }
 
-  async function runUpgrade() {
+  async function runUpgrade(opts) {
     if (state.busyUpgrade) return;
+    var skipImages = !!(opts && opts.skipImages);
     var raw = upgText();
-    if (raw.length < 40 && !state.upDocImages.length) {
+    if (raw.length < 40 && (!state.upDocImages.length || skipImages)) {
       setUpgStatus('<b>분석할 기존 문서가 없습니다.</b> 기존 JSA 문서·사진을 ①에 올리거나 ② 칸에 원문을 붙여넣어 주세요. (원문 40자 이상 또는 문서 사진 1장)', 'err');
       toast('기존 JSA 문서·사진을 올리거나 원문을 붙여넣어 주세요.', 'err');
       return;
@@ -5017,18 +5310,18 @@
     if (label) label.textContent = '가림·준비 중…';
     try {
       var meta = readForm();
-      /* 문서 이미지도 보내기 전에 브라우저에서 가린다(P0-2) — 개인정보 글자 + 얼굴 */
-      var docMask = await maskUpDocImages();
-      if (!confirmDocImageSend(docMask)) {
+      /* 문서 이미지·현장 사진도 보내기 전에 브라우저에서 가린다(P0-2) — 개인정보 글자 + 얼굴 */
+      var docMask = skipImages ? { total: 0, masked: 0, regions: 0, faces: 0, error: '', off: false } : await maskUpDocImages();
+      if (!skipImages && !confirmDocImageSend(docMask)) {
         setUpgStatus('<b>전송을 멈췄습니다.</b> 「전송 전 민감정보 가림」을 켜거나, 문서 이미지를 빼고 다시 실행해 주세요.', 'warn');
         return;
       }
-      await fitDocImageBudget();
+      if (!skipImages) await fitDocImageBudget();
       if (label) label.textContent = '진단·개선 중…';
-      var docImages = state.upDocImages.map(function (p) {
+      var docImages = skipImages ? [] : state.upDocImages.map(function (p) {
         return { name: p.name, mimeType: 'image/jpeg', data: p.b64, page: p.page || 0 };
       });
-      var photos = state.upPhotos.map(function (p) { return { name: p.name, mimeType: p.mimeType, data: p.b64 }; });
+      var photos = skipImages ? [] : state.upPhotos.map(function (p) { return { name: p.name, mimeType: p.mimeType, data: p.b64 }; });
 
       setUpgStatus('<b>' + MODES[level].icon + ' ' + MODES[level].name + '로 기존 문서를 진단하고 개선 초안을 만듭니다.</b> ' +
         (text.length ? '원문 ' + text.length.toLocaleString() + '자' : '원문 없이') +
@@ -5060,19 +5353,33 @@
       if (!data) throw new Error('서버 응답을 해석하지 못했습니다. (HTTP ' + res.status + ')');
 
       if (data.ok && data.result) {
-        applyUpgrade(restoreResult(data.result, restoreMap), data);
+        applyUpgrade(restoreResult(data.result, restoreMap), data, { textOnly: skipImages, imagesSent: docImages.length + photos.length });
         var items = (data.result.upgraded.items || []).reduce(function (n, p) { return n + ((p.rows || []).length); }, 0);
         var got = data.detailLevel === 'detailed' ? MODES.detailed : MODES.simple;
         var doneHtml = '<b>' + (data.usedUserKey ? '🔑 ' + esc(keyLabel(data.provider)) + '로 ' : '') + got.icon + ' ' + got.name + ' 진단·개선 완료</b>' +
           ' · 개선 항목 ' + items + '행 · Flow ' + (data.result.upgraded.flowSteps || []).length + '단계 · 모델 <span class="mono">' + esc(data.model || '') + '</span> · ' +
           (Math.round((data.ms || 0) / 100) / 10) + '초' +
+          (skipImages || (docImages.length + photos.length) === 0 ? ' · <b>텍스트 기반 진단(사진·문서 이미지 제외)</b>' : '') +
           (docMask.masked ? ' · <b>문서 이미지 ' + docMask.masked + '장 가림(' + docMask.regions.toLocaleString() + '곳' + (docMask.faces ? ' · 얼굴 ' + docMask.faces : '') + ')</b>' : '') +
           '<br>진단 리포트를 아래에 정리했고, 개선 초안은 <b>③ 검토·편집</b>에 넣었습니다. 원문과 대조해 확인한 뒤 「검토 완료」를 체크하세요.';
         if (data.userKeyWarning) {
           doneHtml += '<div class="mt-2 rounded-lg bg-amber-100 border border-amber-300 px-2.5 py-2 text-[11.5px] leading-relaxed text-amber-900">⚠️ ' + esc(data.userKeyWarning) + '</div>';
         }
         setUpgStatus(doneHtml, 'ok');
-        toast(data.usedUserKey ? keyLabel(data.provider) + '로 진단·개선했습니다.' : '기존 JSA 진단·개선이 끝났습니다.', data.userKeyWarning ? 'warn' : 'ok');
+        toast(skipImages ? '원문 텍스트만으로 진단·개선했습니다(이미지 제외).' : (data.usedUserKey ? keyLabel(data.provider) + '로 진단·개선했습니다.' : '기존 JSA 진단·개선이 끝났습니다.'), data.userKeyWarning ? 'warn' : 'ok');
+      } else if (data.error === 'privacy_image_blocked') {
+        /* SEC-06 — 서버가 이미지 전송을 하드 차단(422). 원문 텍스트만으로 다시 실행하는 대체 흐름을 안내한다. */
+        setUpgStatus('<b>문서·현장 이미지는 외부 AI로 보낼 수 없습니다.</b> ' + esc(data.message || '') +
+          '<div class="mt-2 flex flex-wrap items-center gap-2">' +
+          (text.length >= 40 ? '<button type="button" onclick="window.JSA && JSA.retryUpgradeTextOnly && JSA.retryUpgradeTextOnly()" class="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11.5px]">이미지 빼고 원문만으로 진단</button>' : '<span class="text-[11px]">② 칸에 기존 문서 원문을 붙여넣으면 텍스트만으로 진단할 수 있습니다.</span>') +
+          '</div>', 'warn');
+        toast('이미지는 전송되지 않았습니다 — 원문만으로 다시 시도할 수 있습니다.', 'warn');
+      } else if (data.error === 'privacy_blocked') {
+        var uplbl = privacyCodeLabels(data);
+        setUpgStatus('<b>개인정보가 있어 외부 AI로 보내지 않았습니다.</b> ' + esc(data.message || '') +
+          (uplbl ? '<div class="mt-1 text-[11px]">감지 유형: ' + esc(uplbl) + '</div>' : '') +
+          '<br>해당 내용을 지우거나 「전송 전 민감정보 가림」을 켠 뒤 다시 실행해 주세요.', 'err');
+        toast('개인정보 감지 — 전송하지 않았습니다.', 'err');
       } else if (data.error === 'user_key_failed') {
         setUpgStatus('<b>🔑 ' + esc(keyLabel(data.provider)) + '로 분석하지 못했습니다.</b> ' + esc(data.message || '') +
           (data.detail ? '<div class="mt-1 text-[11px] opacity-70">(' + esc(data.detail) + ')</div>' : '') +

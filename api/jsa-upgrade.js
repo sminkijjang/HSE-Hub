@@ -18,6 +18,7 @@ const BYOK = require('./_byok');
 const RL = require('./_ratelimit');
 const G = require('./_guard');
 const L = require('./_limit');
+const P = require('./_privacy');
 
 const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models';
 const MODELS = process.env.JSA_MODEL
@@ -232,6 +233,9 @@ function buildPrompt(text, docImages, photos, meta, detailLevel) {
   if (docImages.length) {
     lines.push('meta 의 공정·작업명·보호구·공구는 기존 문서 이미지에 실제로 적힌 값만 옮겨 적는다. 현장에 필요해 보충한 보호구·공구는 items 의 control 에만 쓰고 meta 에는 넣지 않는다.');
     lines.push('문서 이미지에서 읽은 행은 evidence 에 그 이미지의 이름(위 목록에 적힌 파일명)을 쓰고, 원문을 재구성한 행은 "기존 문서 + 보완" 으로 쓴다.');
+  } else if (!photos.length) {
+    /* SEC-06 FIX-02 — 무이미지(텍스트만) 진단: 사진·프레임에서 확인했다는 근거를 쓰지 않는다 */
+    lines.push('첨부된 이미지가 없다. 사진·프레임에서 확인했다는 표현이나 이미지 파일명을 evidence 에 쓰지 말고, 모든 행의 evidence 는 "기존 문서" 또는 "기존 문서 + 보완"으로 적는다.');
   }
   return lines.join('\n');
 }
@@ -272,11 +276,15 @@ function phaseIndex(name) {
   return -1;
 }
 
-function normalize(raw, detailLevel) {
+/* SEC-06 FIX-02 — hasImages(실제 전송 이미지 유무)가 정본.
+   이미지가 없으면 사진·프레임 파일명 evidence 를 "기존 문서"로 되돌리고 결과 basis 를 text 로 남긴다. */
+function normalize(raw, detailLevel, hasImages) {
   const detailed = detailLevel === 'detailed';
+  const noImages = hasImages === false;
   const d = (raw && raw.diagnosis) || {};
   const up = (raw && raw.upgraded) || {};
   const out = {
+    basis: hasImages === true ? 'photo' : (noImages ? 'text' : ''),
     diagnosis: {
       summary: cleanText(d.summary, 1600),
       missingSteps: arr(d.missingSteps).map(function (s) { return cleanText(s, 300); }).filter(Boolean).slice(0, detailed ? 10 : 6),
@@ -321,12 +329,14 @@ function normalize(raw, detailLevel) {
       if (hz || ct) pairs.push({ hazard: hz, control: ct });
     }
     if (!work && !pairs.length) return;
+    let ev = cleanText(it.evidence, 200) || '기존 문서';
+    if (noImages && /(?:\.(?:jpe?g|png|webp|heic|heif|bmp|gif)\b|사진|프레임)/i.test(ev)) ev = '기존 문서';
     buckets[pi].push({
       work: work,
       hazard: pairs.length ? pairs[0].hazard : '',
       control: pairs.length ? pairs[0].control : '',
       hazards: pairs.length ? pairs.slice(0, detailed ? 4 : 1) : [{ hazard: '', control: '' }],
-      evidence: cleanText(it.evidence, 200) || '기존 문서',
+      evidence: ev,
       needCheck: !!it.needCheck
     });
   });
@@ -523,7 +533,7 @@ async function hedgedUpgrade(ctx) {
       if (state.settled) return;
       if (r.ok) {
         const parsed = parseJsonLoose(r.text);
-        const result = parsed ? normalize(parsed, ctx.detailLevel) : null;
+        const result = parsed ? normalize(parsed, ctx.detailLevel, allImages.length > 0) : null;
         if (result && isUseful(result)) {
           settle('groq', { provider: 'groq', model: model, result: result, items: countItems(result), truncated: !!r.truncated, hedged: state.hedged });
           return;
@@ -562,7 +572,7 @@ async function hedgedUpgrade(ctx) {
       }
       if (r.ok) {
         const parsed = parseJsonLoose(r.text);
-        const result = parsed ? normalize(parsed, ctx.detailLevel) : null;
+        const result = parsed ? normalize(parsed, ctx.detailLevel, allImages.length > 0) : null;
         if (result && isUseful(result)) {
           settle('gemini', { provider: 'gemini', model: model, result: result, items: countItems(result), truncated: r.finish === 'MAX_TOKENS', hedged: state.hedged });
           return;
@@ -615,7 +625,7 @@ async function backupUpgrade(ctx) {
       if (!r.ok) { tries.push(chain.provider + ' ' + model + ' ' + (r.status || '') + ' ' + (r.reason || '')); continue; }
       const parsed = parseJsonLoose(r.text);
       if (!parsed) { tries.push(chain.provider + ' ' + model + ' unparsable'); continue; }
-      const result = normalize(parsed, ctx.detailLevel);
+      const result = normalize(parsed, ctx.detailLevel, allImages.length > 0);
       if (!isUseful(result)) { tries.push(chain.provider + ' ' + model + ' empty_result'); continue; }
       return { provider: chain.provider, model: model, result: result, items: countItems(result), truncated: !!r.truncated };
     }
@@ -654,7 +664,7 @@ async function upgradeWithUserKey(ctx) {
     }
     const parsed = parseJsonLoose(r.text);
     if (!parsed) { tries.push(model + ' unparsable'); continue; }
-    const result = normalize(parsed, ctx.detailLevel);
+    const result = normalize(parsed, ctx.detailLevel, (ctx.images || []).length > 0);
     if (!isUseful(result)) { tries.push(model + ' empty_result'); continue; }
     return { ok: true, provider: ctx.userKey.provider, model: model, result: result, items: countItems(result), truncated: !!r.truncated };
   }
@@ -760,6 +770,13 @@ module.exports = async function handler(req, res) {
     /* AI 호출에 넘길 이미지 — 문서 이미지를 먼저, 현장 사진을 뒤에 */
     const allImages = docImages.concat(usable);
 
+    /* SEC-06 개인정보 전송 가드 — 외부 AI·BYOK·모든 폴백·헤지드 호출 전, quota 예약 전에 최종 판정.
+       · 문서 이미지(docImages)·현장 사진(photos)이 있으면 하드 차단(422) — 서버 가림 검증 불가.
+       · 텍스트는 실제 전송 값(원문 text 최대 4만자·meta 4필드·파일명)만 정규화 후 2차 검출.
+       · 클라이언트 redaction 플래그는 신뢰하지 않는다. */
+    const pv = P.inspect('jsa-upgrade', body);
+    if (!pv.ok) { P.reject(res, pv); return; }
+
     /* SEC-05B 영속 AI 한도 — 검증된 로그인 사용자 UUID·서버 판정 등급으로 외부 AI 호출 전에 예약·판정.
        미설정·오타는 fail-closed, 저장소 실패·시간 초과·계약 위반은 503 fail-closed(공급자 호출 0).
        명시적 오프라인 테스트 전용 모드(offline-test-only)만 테스트 호환 통과. */
@@ -798,6 +815,7 @@ module.exports = async function handler(req, res) {
           detailLevel: detailLevel,
           ms: Date.now() - started,
           truncated: !!u.truncated,
+          basis: allImages.length > 0 ? 'photo' : 'text',
           result: u.result,
           usage: Object.assign({}, baseUsage, { items: u.items, flowSteps: u.result.upgraded.flowSteps.length, userKey: true })
         });
@@ -852,6 +870,7 @@ module.exports = async function handler(req, res) {
         ms: Date.now() - started,
         truncated: !!primary.truncated,
         hedged: primary.hedged || undefined,
+        basis: allImages.length > 0 ? 'photo' : 'text',
         result: primary.result,
         userKeyWarning: userKeyWarning || undefined,
         usage: Object.assign({}, baseUsage, {
@@ -882,6 +901,7 @@ module.exports = async function handler(req, res) {
         detailLevel: detailLevel,
         ms: Date.now() - started,
         truncated: !!backup.truncated,
+        basis: allImages.length > 0 ? 'photo' : 'text',
         result: backup.result,
         userKeyWarning: userKeyWarning || undefined,
         usage: Object.assign({}, baseUsage, { items: backup.items, flowSteps: backup.result.upgraded.flowSteps.length, backup: true })

@@ -5,8 +5,11 @@
  *   node tests/jsa-upgrade-budget.test.mjs
  *   API_DIR=work/.../api node tests/jsa-upgrade-budget.test.mjs
  *
- * jsa-analyze 와 같은 병(전체 예산 하나 + 폴백 최소 잔여 20초)과, Gemini 가 늦을 때
- * Groq 이 9초(상세 모드 1.8배≈16초)에 동시 출발하는지(헤지드)를 검사한다.
+ * 2026-12-21 제품 결정(사진·영상 유지) 반영
+ *   A. 사진·영상 유지 계약: 현장 사진(photos)·문서 이미지(docImages)는 서버 프라이버시
+ *      가드가 차단하지 않고 공급자에게 전달된다 → HTTP 200 · 공급자 호출 ≥1 · 이미지 데이터 포함.
+ *   B. 정상 텍스트 요청(원문 40자 이상, 이미지 없음) 기반 회귀: 시간 예산·헤지드·3단 폴백·
+ *      BYOK·실패(ai_failed) 계약을 그대로 검사한다.
  */
 import assert from 'node:assert';
 import path from 'node:path';
@@ -52,12 +55,34 @@ const GOOD = {
   }
 };
 
-const BODY = {
+/* ---------------- B. 정상 텍스트 요청(이미지 없음) ---------------- */
+const TEXT = '컨베이어 롤러 교체 작업. 전원을 차단하고 덮개를 열어 롤러를 교체한 뒤 덮개를 닫고 재가동한다. 작업자는 안전화와 장갑을 착용한다.';
+const TEXT_BODY = {
   detailLevel: 'simple',
-  text: '컨베이어 롤러 교체 작업. 전원을 차단하고 덮개를 열어 롤러를 교체한 뒤 덮개를 닫고 재가동한다. 작업자는 안전화와 장갑을 착용한다.',
+  text: TEXT,
   meta: { taskName: '컨베이어 롤러 교체' },
-  photos: Array.from({ length: 3 }, (_, i) => ({ name: '현장' + (i + 1) + '.jpg', mimeType: 'image/jpeg', data: 'Rk' + i + 'A'.repeat(4001) }))
+  docImages: [],
+  photos: []
 };
+/* ---------------- A. 이미지 차단 계약 입력 ---------------- */
+const IMG_DATA = 'Rk' + 0 + 'A'.repeat(4001);   /* base64 형식은 맞지만 JPEG 매직바이트 아님 */
+const PHOTO_BODY = Object.assign({}, TEXT_BODY, {
+  photos: Array.from({ length: 3 }, (_, i) => ({ name: '현장' + (i + 1) + '.jpg', mimeType: 'image/jpeg', data: 'Rk' + i + 'A'.repeat(4001) }))
+});
+function jpegBuf() {
+  const parts = [Buffer.from([0xFF, 0xD8])];
+  parts.push(Buffer.from([0xFF, 0xC0, 0, 11, 8, 0x02, 0x58, 0x03, 0x20, 1, 1, 0x11, 0]));
+  parts.push(Buffer.from([0xFF, 0xDA, 0, 8, 1, 1, 0, 0, 0x3F, 0]), Buffer.from([0x12, 0x34, 0x56]), Buffer.from([0xFF, 0xD9]));
+  return Buffer.concat(parts);
+}
+const REAL_IMG_B64 = jpegBuf().toString('base64');
+const REAL_PHOTO_BODY = Object.assign({}, TEXT_BODY, {
+  photos: [{ name: '현장1.jpg', mimeType: 'image/jpeg', data: REAL_IMG_B64 }]
+});
+const REAL_DOCIMG_BODY = Object.assign({}, TEXT_BODY, {
+  docImages: [{ name: '문서1.jpg', mimeType: 'image/jpeg', data: REAL_IMG_B64, page: 1 }]
+});
+const BYOK_OPENAI = { provider: 'openai', apiKey: 'sk-sec06-upgrade-synthetic-key-0001' };
 
 async function run(scn) {
   now = START; timers.clear();
@@ -66,9 +91,9 @@ async function run(scn) {
     ? { ok: true, status: 200, text: async () => JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(GOOD) }] }, finishReason: 'STOP' }] }) }
     : { ok: true, status: 200, text: async () => JSON.stringify({ choices: [{ message: { content: JSON.stringify(GOOD) }, finish_reason: 'stop' }] }) });
   globalThis.fetch = async (url, opts) => {
-    const kind = /generativelanguage/.test(url) ? 'gemini' : /api\.groq\.com/.test(url) ? 'groq' : /openrouter\.ai/.test(url) ? 'openrouter' : 'other';
+    const kind = /generativelanguage/.test(url) ? 'gemini' : /api\.groq\.com/.test(url) ? 'groq' : /openrouter\.ai/.test(url) ? 'openrouter' : /api\.openai\.com/.test(url) ? 'openai' : 'other';
     const bodyText = String(opts.body || '');
-    const call = { kind, at: now - START, bodyText, aborted: false };
+    const call = { kind, at: now - START, bodyText, bytes: Buffer.byteLength(bodyText), headers: Object.assign({}, (opts && opts.headers) || {}), aborted: false };
     calls.push(call);
     if (opts.signal) opts.signal.addEventListener('abort', () => { call.aborted = true; }, { once: true });
     const b = scn[kind] || { mode: 'hang' };
@@ -97,7 +122,7 @@ async function run(scn) {
   GuardAuth.installRoleResolver(require(path.join(API_DIR, '_guard.js')), 'member');
   let out = null;
   const res = { statusCode: 200, headers: {}, setHeader() { }, status(c) { this.statusCode = c; return this; }, json(o) { out = o; return this; }, end() { } };
-  const req = { method: 'POST', headers: Object.assign({ 'content-type': 'application/json' }, GuardAuth.authHeader()), body: scn.body || BODY, socket: { remoteAddress: '10.9.9.9' } };
+  const req = { method: 'POST', headers: Object.assign({ 'content-type': 'application/json' }, GuardAuth.authHeader()), body: scn.body || TEXT_BODY, socket: { remoteAddress: '10.9.9.9' } };
   let done = false;
   const p = Promise.resolve(handler(req, res)).then(() => { done = true; }, () => { done = true; });
   const guard = realNow() + 15000;
@@ -108,11 +133,46 @@ async function run(scn) {
     if (d) { timers.delete(d.id); now = Math.max(now, d.due); d.fn(); }
   }
   await p;
-  return { out, calls, elapsed: (now - START) / 1000, count: calls.reduce((a, c) => (a[c.kind] = (a[c.kind] || 0) + 1, a), {}) };
+  return { status: res.statusCode, out, calls, elapsed: (now - START) / 1000, count: calls.reduce((a, c) => (a[c.kind] = (a[c.kind] || 0) + 1, a), {}), bytes: calls.reduce((n, c) => n + c.bytes, 0) };
 }
 
 console.log('\n■ AI JSA 업그레이드 시간 예산·헤지드 (' + HANDLER + ')');
 
+/* ================================================================ A. 사진·영상 유지 계약 */
+console.log('\n[사진·영상 유지 계약 — 프라이버시 가드가 이미지를 차단하지 않음]');
+{
+  const P1 = await run({ body: PHOTO_BODY, gemini: { mode: 'ok' } });
+  t('현장 사진 3장(비이미지 데이터) → 200 · 공급자에게 전달', () => {
+    assert.equal(P1.status, 200);
+    assert.equal(P1.out.ok, true);
+    assert.ok(P1.calls.length >= 1, '공급자 호출 0');
+  });
+  t('현장 사진 데이터가 공급자 요청에 실린다', () => {
+    assert.ok(P1.calls.some((c) => c.bodyText.includes('Rk0' + 'A'.repeat(64))), '사진 데이터 없음');
+  });
+  const P2 = await run({ body: REAL_PHOTO_BODY, gemini: { mode: 'hang' }, groq: { mode: 'ok' } });
+  t('유효 JPEG 현장 사진 → 헤지드·폴백 경로로 200 성공', () => {
+    assert.equal(P2.status, 200);
+    assert.equal(P2.out.ok, true);
+    assert.ok(P2.calls.length >= 1);
+  });
+  const P3 = await run({ body: REAL_DOCIMG_BODY, gemini: { mode: 'hang' }, groq: { mode: 'ok' } });
+  t('유효 JPEG 문서 이미지(docImages) → 헤지드·폴백 경로로 200 성공', () => {
+    assert.equal(P3.status, 200);
+    assert.equal(P3.out.ok, true);
+    assert.ok(P3.calls.length >= 1);
+  });
+  const P4 = await run({ body: REAL_PHOTO_BODY, gemini: { mode: 'ok' } });
+  t('현장 사진 + 정상 Gemini → 200 · 공급자 요청에 JPEG 데이터 포함', () => {
+    assert.equal(P4.status, 200);
+    assert.equal(P4.out.ok, true);
+    assert.ok(P4.calls.length >= 1);
+    assert.ok(P4.calls.some((c) => c.bodyText.includes(REAL_IMG_B64)), 'JPEG 데이터 없음');
+  });
+}
+
+/* ================================================================ B. 정상 텍스트 요청 회귀 */
+console.log('\n[정상 텍스트 요청 — 시간 예산·헤지드·3단 폴백]');
 const A = await run({ gemini: { mode: 'hang' }, groq: { mode: 'ok' } });
 t('Gemini 무응답 → Groq 결과로 200 성공', () => { assert.equal(A.out.ok, true); assert.equal(A.out.provider, 'groq'); });
 t('헤지드: 기본값 9초에 Groq 을 띄워 바로 끝난다', () => {
@@ -124,10 +184,11 @@ t('헤지드: 진 쪽(Gemini) 요청은 중단된다', () => {
   assert.equal(g.length, 1, 'gemini 호출 ' + g.length + '회');
   assert.ok(g[0].aborted, 'Gemini 요청이 끊기지 않았다');
 });
-t('Groq 백업은 3장까지만 보낸다(Groq 비전 한도)', () => {
+t('텍스트 요청은 이미지 없이 원문 텍스트만 보낸다(백업 Groq 포함)', () => {
   const gq = A.calls.find((c) => c.kind === 'groq');
-  const n = (gq.bodyText.match(/data:image\/jpeg;base64,/g) || []).length;
-  assert.equal(n, 3, '이미지 ' + n + '장');
+  assert.ok(gq, 'groq 호출 없음');
+  assert.equal((gq.bodyText.match(/data:image\//g) || []).length, 0, '이미지가 실렸다');
+  assert.ok(gq.bodyText.includes('컨베이어 롤러 교체'), '원문이 없다');
 });
 
 const B = await run({ gemini: { mode: 'status', status: 429 }, groq: { mode: 'ok' } });
@@ -153,12 +214,44 @@ t('헤지드 끄기(JSA_HEDGE_MS=0) → Gemini 단계 뒤에 Groq', () => {
 });
 
 /* 상세 모드는 출력이 길어 Gemini 정밀 결과를 1.8배(≈16.2초)까지 기다린다 */
-const G = await run({ body: Object.assign({}, BODY, { detailLevel: 'detailed' }), gemini: { mode: 'hang' }, groq: { mode: 'ok' } });
+const G = await run({ body: Object.assign({}, TEXT_BODY, { detailLevel: 'detailed' }), gemini: { mode: 'hang' }, groq: { mode: 'ok' } });
 t('헤지드: 상세 모드는 1.8배(약 16초) 기다린 뒤 Groq', () => {
   assert.equal(G.out.provider, 'groq');
   assert.equal(G.out.hedged, true);
   assert.ok(G.elapsed >= 15.5 && G.elapsed <= 17, G.elapsed + '초');
 });
+
+/* ================================================================ BYOK·실패 계약 */
+console.log('\n[BYOK · 실패 계약 — 정상 텍스트 요청]');
+{
+  const K = await run({ body: Object.assign({}, TEXT_BODY, { userKey: BYOK_OPENAI, fallbackToServer: false }), openai: { mode: 'status', status: 401 }, gemini: { mode: 'ok' } });
+  t('BYOK(OpenAI) 401 · fallbackToServer=false → user_key_failed · 서버 체인 0회', () => {
+    assert.equal(K.out.ok, false);
+    assert.equal(K.out.error, 'user_key_failed');
+    assert.equal(K.out.provider, 'user:openai');
+    assert.equal(K.count.openai, 1);
+    assert.equal((K.count.gemini || 0) + (K.count.groq || 0) + (K.count.openrouter || 0), 0, '서버 체인이 호출됐다');
+    assert.ok(JSON.stringify(K.out).indexOf(BYOK_OPENAI.apiKey) < 0, '응답에 키가 있다');
+  });
+
+  const L2 = await run({ body: Object.assign({}, TEXT_BODY, { userKey: BYOK_OPENAI, fallbackToServer: true }), openai: { mode: 'status', status: 401 }, gemini: { mode: 'ok' } });
+  t('BYOK 401 · fallbackToServer=true → 서버 Gemini 로 전환 성공 + userKeyWarning', () => {
+    assert.equal(L2.out.ok, true);
+    assert.ok(!L2.out.usedUserKey);
+    assert.equal(L2.out.provider, 'gemini');
+    assert.equal(L2.count.openai, 1);
+    assert.ok(String(L2.out.userKeyWarning || '').indexOf('사이트 기본 AI로 자동 전환') >= 0);
+  });
+
+  const M = await run({ body: Object.assign({}, TEXT_BODY, { userKey: { provider: 'gemini', apiKey: 'sec06-byok-upgrade-synthetic-0002' } }), gemini: { mode: 'ok' } });
+  t('BYOK(Gemini) 성공 → usedUserKey=true · 키는 헤더(x-goog-api-key)로만', () => {
+    assert.equal(M.out.ok, true);
+    assert.equal(M.out.usedUserKey, true);
+    const call = M.calls.find((c) => c.kind === 'gemini');
+    assert.equal(String(call.headers['x-goog-api-key'] || ''), 'sec06-byok-upgrade-synthetic-0002');
+    assert.ok(call.bodyText.indexOf('sec06-byok-upgrade-synthetic-0002') < 0, '키가 본문에 들어갔다');
+  });
+}
 
 console.log('\n' + (failed ? '✘ 실패 ' + failed + ' / 통과 ' + passed : '✔ 전체 통과 ' + passed));
 process.exit(failed ? 1 : 0);
