@@ -26,6 +26,7 @@
 const BYOK = require('./_byok');
 const RL = require('./_ratelimit');
 const G = require('./_guard');
+const L = require('./_limit');
 
 const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models';
 const MODELS = process.env.JSA_STD_MODEL
@@ -425,6 +426,13 @@ module.exports = async function handler(req, res) {
       res.status(400).json({ ok: false, error: 'missing_text', message: '문서에서 읽은 글자가 너무 적습니다. 다른 형식(PDF·Word·Excel)으로 올리거나 본문을 붙여넣어 주세요.' });
       return;
     }
+
+    /* SEC-05B 영속 AI 한도 — 검증된 로그인 사용자 UUID·서버 판정 등급으로 외부 AI 호출 전에 예약·판정.
+       미설정·오타는 fail-closed, 저장소 실패·시간 초과·계약 위반은 503 fail-closed(공급자 호출 0).
+       명시적 오프라인 테스트 전용 모드(offline-test-only)만 테스트 호환 통과. */
+    const lim = await L.reserve({ sub: a.auth.sub, role: a.auth.role, route: 'jsa-standard-analyze' });
+    if (!lim.ok) { L.sendUnavailable(res, lim); return; }
+    if (lim.allowed === false) { L.sendDenied(res, lim); return; }
 
     const prompt = buildPrompt(text || '(본문 글자를 읽지 못했습니다. 첨부한 문서 이미지를 보고 판단하세요.)', images.length > 0);
     const tries = [];

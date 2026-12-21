@@ -10,11 +10,13 @@
 
    ※ 한계: Vercel 서버리스는 인스턴스마다 메모리가 따로다. 이 카운터는 한 인스턴스가
      살아 있는 동안만 정확하고, 콜드스타트·멀티 인스턴스에서는 인스턴스 수만큼
-     한도가 느슨해진다. 1차 방어선이며, 정확한 전역 한도가 필요하면 Upstash Redis
-     같은 영속 저장소로 옮겨야 한다(보고서 '한계와 확장안' 참고).
+     한도가 느슨해진다. 1차 방어선이며, 로그인 사용자별 역할 한도·전역 일일 한도의
+     공유 영속 카운터는 api/_limit.js(SEC-05B, 기본 fail-closed)가 담당한다.
+     여기서 로그에 남기는 IP 는 모두 api/_guard.js 와 같은 엄격 마스킹(maskIp)을 쓴다.
    ========================================================================== */
 
 const crypto = require('crypto');
+const G = require('./_guard');
 
 const MIN = 60 * 1000;
 const DAY = 24 * 60 * MIN;
@@ -67,16 +69,11 @@ function sessionId(req) {
   return /^[A-Za-z0-9_-]{8,64}$/.test(raw) ? raw : '';
 }
 
-/* 로그용 IP 가림 — 1.2.3.4 → 1.2.x.x */
+/* 로그용 IP 가림 — api/_guard.js 와 같은 net.isIP 기반 엄격 마스킹을 쓴다.
+   실제 IPv4/IPv6 만 일부를 가리고, IP 가 아닌 문자열(개인정보·키 모사 포함)은
+   원문을 전혀 남기지 않고 'invalid' 고정값으로, 빈 값은 'unknown' 으로 남긴다. */
 function maskIp(ip) {
-  const s = String(ip || '');
-  if (s.indexOf(':') > -1) {
-    const parts = s.split(':').filter(Boolean);
-    return (parts.slice(0, 2).join(':') || 'x') + ':…';
-  }
-  const p = s.split('.');
-  if (p.length === 4) return p[0] + '.' + p[1] + '.x.x';
-  return s ? 'x' : 'unknown';
+  return G.maskIp(ip);
 }
 
 function touch(map) {
