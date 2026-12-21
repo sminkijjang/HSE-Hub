@@ -5,14 +5,11 @@
  *   node tests/jsa-upgrade-budget.test.mjs
  *   API_DIR=work/.../api node tests/jsa-upgrade-budget.test.mjs
  *
- * SEC-06 FIX-01 — 테스트 분리
- *   A. 이미지 차단 계약: 현장 사진(photos)·문서 이미지(docImages)는 서버 검증 미지원 동안
- *      하드 차단 → HTTP 422 privacy_image_blocked · 공급자 호출 0.
+ * 2026-12-21 제품 결정(사진·영상 유지) 반영
+ *   A. 사진·영상 유지 계약: 현장 사진(photos)·문서 이미지(docImages)는 서버 프라이버시
+ *      가드가 차단하지 않고 공급자에게 전달된다 → HTTP 200 · 공급자 호출 ≥1 · 이미지 데이터 포함.
  *   B. 정상 텍스트 요청(원문 40자 이상, 이미지 없음) 기반 회귀: 시간 예산·헤지드·3단 폴백·
  *      BYOK·실패(ai_failed) 계약을 그대로 검사한다.
- *   ※ 이전 테스트의 "Groq 백업은 3장까지만 보낸다(Groq 비전 한도)"는 이미지가 공급자에
- *      도달할 수 없게 되면서 이미지 차단 계약(사진·문서 이미지 모두 422 · 공급자 0)으로
- *      대체했다 — 삭제가 아니라 계약 자체가 바뀐 것을 검증한다.
  */
 import assert from 'node:assert';
 import path from 'node:path';
@@ -141,38 +138,36 @@ async function run(scn) {
 
 console.log('\n■ AI JSA 업그레이드 시간 예산·헤지드 (' + HANDLER + ')');
 
-/* ================================================================ A. 이미지 차단 계약 */
-console.log('\n[이미지 차단 계약 — SEC-06]');
+/* ================================================================ A. 사진·영상 유지 계약 */
+console.log('\n[사진·영상 유지 계약 — 프라이버시 가드가 이미지를 차단하지 않음]');
 {
-  const P1 = await run({ body: PHOTO_BODY });
-  t('현장 사진 3장(비이미지 데이터) → 422 privacy_image_blocked(invalid_image_data)', () => {
-    assert.equal(P1.status, 422);
-    assert.equal(P1.out.error, 'privacy_image_blocked');
-    assert.equal(P1.out.code, 'invalid_image_data');
+  const P1 = await run({ body: PHOTO_BODY, gemini: { mode: 'ok' } });
+  t('현장 사진 3장(비이미지 데이터) → 200 · 공급자에게 전달', () => {
+    assert.equal(P1.status, 200);
+    assert.equal(P1.out.ok, true);
+    assert.ok(P1.calls.length >= 1, '공급자 호출 0');
   });
-  t('사진 차단 시 공급자 호출 0 · payload 0바이트 · 소요 0초', () => {
-    assert.equal(P1.calls.length, 0);
-    assert.equal(P1.bytes, 0);
-    assert.equal(P1.elapsed, 0);
+  t('현장 사진 데이터가 공급자 요청에 실린다', () => {
+    assert.ok(P1.calls.some((c) => c.bodyText.includes('Rk0' + 'A'.repeat(64))), '사진 데이터 없음');
   });
   const P2 = await run({ body: REAL_PHOTO_BODY, gemini: { mode: 'hang' }, groq: { mode: 'ok' } });
-  t('유효 JPEG 현장 사진 → 422 image_external_transfer_blocked · 헤지드보다 먼저 차단(공급자 0)', () => {
-    assert.equal(P2.status, 422);
-    assert.equal(P2.out.code, 'image_external_transfer_blocked');
-    assert.deepEqual(P2.out.categories, ['image']);
-    assert.equal(P2.calls.length, 0);
-    assert.equal(P2.elapsed, 0);
+  t('유효 JPEG 현장 사진 → 헤지드·폴백 경로로 200 성공', () => {
+    assert.equal(P2.status, 200);
+    assert.equal(P2.out.ok, true);
+    assert.ok(P2.calls.length >= 1);
   });
   const P3 = await run({ body: REAL_DOCIMG_BODY, gemini: { mode: 'hang' }, groq: { mode: 'ok' } });
-  t('유효 JPEG 문서 이미지(docImages) → 422 image_external_transfer_blocked · 공급자 0', () => {
-    assert.equal(P3.status, 422);
-    assert.equal(P3.out.code, 'image_external_transfer_blocked');
-    assert.equal(P3.calls.length, 0);
+  t('유효 JPEG 문서 이미지(docImages) → 헤지드·폴백 경로로 200 성공', () => {
+    assert.equal(P3.status, 200);
+    assert.equal(P3.out.ok, true);
+    assert.ok(P3.calls.length >= 1);
   });
   const P4 = await run({ body: REAL_PHOTO_BODY, gemini: { mode: 'ok' } });
-  t('이미지가 있으면 정상 Gemini 라도 요청 전 차단(200 아님)', () => {
-    assert.equal(P4.status, 422);
-    assert.equal(P4.calls.length, 0);
+  t('현장 사진 + 정상 Gemini → 200 · 공급자 요청에 JPEG 데이터 포함', () => {
+    assert.equal(P4.status, 200);
+    assert.equal(P4.out.ok, true);
+    assert.ok(P4.calls.length >= 1);
+    assert.ok(P4.calls.some((c) => c.bodyText.includes(REAL_IMG_B64)), 'JPEG 데이터 없음');
   });
 }
 

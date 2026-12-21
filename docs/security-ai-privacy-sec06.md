@@ -5,6 +5,13 @@
 - 기준 커밋: `bdd230c561c4e9c491ddc6bc1cf24e1dae8342b8` (base `main` `c1e4b7314e14a548ac142279282456b629e2512f`, SEC-05A/05B 포함)
 - 작업 브랜치(로컬): `sec/issue-20-sec06-privacy-guard`
 
+> **2026-12-21 운영 반영 — 제품 결정: 사진·영상 유지**
+> 대표(사용자)가 "사진·영상 유지"를 결정함에 따라, 운영 코드에서는 **이미지 하드 차단(422)과
+> 클라이언트 가림 관문 차단을 제거**하고 **텍스트 개인정보 전송 가드만** 유지한다.
+> 사진·영상 JSA 분석은 기존처럼 브라우저 로컬 가림/모자이크(기본 켜짐·엔진 실패 시 기존처럼
+> 확인 절차)를 거쳐 외부 AI로 전달된다. 아래 §1~§12는 오프라인 검증 당시(이미지 차단 포함)의
+> 기록이며, **운영 동작의 정본은 §13**이다.
+
 ---
 
 ## 1. 목적과 원칙
@@ -324,3 +331,28 @@
 - 기존 회귀 전후 동일: `ai-limit-sec05b` 254/255 · `ai-guard-sec05a` 247/256 · `security_hotfix_test` 63/63 · `jsa-multi-hazards` 14/14 · `pr18` 96/96 · `pr19` 54/54 · `pr43` 57/59(기존 `js/shell.js` 2건).
 - 브라우저(Playwright Chromium, 오프라인): `jsa-batch.test.mjs` **49/49** · `jsa-redaction.test.mjs` 63/66(기존 3건 동일) · `jsa-eval.test.mjs` 145/159(기존 14건 콘솔 404 동일) · `jsa_privacy_check.py` 26/27(기존 1건 동일) · `jsa_textmask_real_photo_check.py` exit 0.
 - **사진·영상 JSA 기능 제한은 대표 승인 없이 운영 적용 금지.**
+
+---
+
+## 13. 2026-12-21 운영 반영 — "사진·영상 유지" 결정에 따른 조정
+
+대상: SEC-06 FIX-02 최종 head(`689ef437f264cd4b40badee1b8942f1227773327`)를 최신 `main`(SEC-05B 병합 후)에 적용한 뒤, 대표 결정에 따라 이미지 차단 부분만 최소 조정했다. 텍스트 가드(SEC-06의 핵심)와 FIX-02의 근거 표시·저장·출력·실패 표시 개선은 유지한다.
+
+### 13-1. 서버 (`api/_privacy.js`)
+- `inspect()` 은 **이미지 존재만으로 차단하지 않는다**. 사진(`photos`)·문서 이미지(`docImages`)·스캔 이미지(`images`)·영상 프레임이 있어도 실제로 전송되는 텍스트(질문·history·meta·eval·문서 원문·파일명 등)만 검사한다.
+- 이미지 하드 차단(`privacy_image_blocked` / `image_external_transfer_blocked` / `invalid_image_data`) 응답 경로 제거. `inspectImages` 제거. `inspectOneImage()` 는 형식 점검용 보조 함수로만 남긴다(전송 차단에 사용하지 않음).
+- 텍스트 검출·정규화·화이트리스트 수집·`privacy_blocked` 422·quota 예약 전 차단·로그 최소화는 그대로다. 파일명에 전화번호 등 개인정보가 들어 있으면 텍스트 가드가 차단한다.
+
+### 13-2. 클라이언트 (기존 로컬 가림/모자이크 유지)
+- `js/jsa.js`: SEC-06 이 추가한 `imageGate`(가림 미확인 사진 제외)·`redaction_off`/`no_engine` 전송 중단(분석·일괄·작업목록 분리·업그레이드)을 제거하고, `maskMetaForSend`·`maskTextForSend`·`maskNameForSend`·`maskFreeTextForSend`·`maskPhotoForSend` 를 기준 `main` 동작으로 되돌렸다. `confirmDocImageSend` 도 기존 확인 대화상자 방식을 유지한다.
+- `js/jsa-eval.js`·`js/jsa-p45.js`·`js/jsa-redact.js`: SEC-06 변경 전 기준(`main`)과 동일하게 되돌렸다(표준 문서·영상 프레임·가림 엔진의 기존 로컬 가림과 확인 절차 유지).
+- FIX-02 개선은 유지: `doc.basis`(`photo`/`text`/`''`) 정본·행 evidence 고정·저장/불러오기/개정·복제 `workflow.analysis` 보존·HTML/PDF/Excel/사용자 양식 출력 안내·일괄 진행/실패/대기 구분 표시·`privacy_blocked` 감지 유형 표시.
+- 결과적으로 사진·영상이 있는 요청은 사진을 그대로 싣고 외부 AI로 보낸다(텍스트 가드 통과 시 200). 텍스트 개인정보가 있으면 서버가 422 `privacy_blocked` 로 막는다.
+
+### 13-3. 테스트 갱신 (기대값을 "사진·영상 유지" 계약으로 정정)
+- `tests/ai-privacy-sec06.test.mjs` **81/81**: 텍스트 차단·quota 0·BYOK 우회 불가·응답/로그 원문 0 유지. 이미지 섹션은 "사진·문서 이미지·영상 프레임·배치·BYOK 이미지 → 200 · 공급자 요청에 이미지 데이터 포함", "파일명 개인정보는 텍스트 422" 로 갱신.
+- `tests/ai-privacy-sec06-fix1.test.mjs` **37/37** · `tests/ai-privacy-sec06-fix2.test.mjs` **12/12** · `tests/jsa-sec06-fix2-front.test.mjs` **89/89**: 변경 없이 통과.
+- `tests/jsa-sec06-fix1-front.test.mjs` **40/40**: 클라이언트 가림 미확인 표시가 있어도 사진을 빼지 않고 전송·완료, 업그레이드·표준 문서는 기존 확인 절차 후 이미지 전송(명시적 텍스트 대체는 유지)으로 갱신.
+- `tests/jsa-ai-budget.test.mjs` **28/28** · `tests/jsa-upgrade-budget.test.mjs` **18/18**: 영상 프레임·현장 사진·문서 이미지가 공급자에게 전달되는 계약으로 A 섹션 갱신(시간예산·헤지드·폴백·BYOK 회귀는 유지).
+- 회귀(오프라인): `ai-guard-sec05a` 256/256 · `ai-limit-sec05b` 254/255(기존에 알려진 1건) · `security_hotfix_test` 63/63 · `jsa-multi-hazards` 14/14 · `pr18` 96/96 · `pr19` 54/54 · `pr43` 57/59(기존 `js/shell.js` 2건) · `live-news-clean-sources` 43/43 · `edu-reveal` 22/22.
+- 미검증: 실제 공급자 계약·실데이터 전송 적합성, 실브라우저 로그인 E2E(오프라인 스텁·VM·합성 이미지만 검증).

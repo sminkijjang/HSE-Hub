@@ -23,19 +23,11 @@
         어떤 플래그가 와도 원문 검출 결과를 바꾸지 않는다.
         클라이언트가 [연락처]·[사업장] 같은 표식으로 실제 치환한 자리만
         표식 그대로(원문이 사라진 값) 통과한다.
-     4) 이미지·스캔 문서·영상 프레임 — Fail-Closed.
-        현재 Node 서버리스 환경에는 네트워크 없이 이미지 픽셀의 얼굴·글자·서명
-        가림을 검증할 온디바이스 OCR/얼굴/서명 판별 엔진이 없다. 따라서
-        이미지가 하나라도 있으면 클라이언트 maskedCount·applied 와 무관하게
-        외부 AI 전송을 하드 차단한다(422, 유형 코드만).
-        차단 전에 서버 측 이미지 검증은 별도로 수행한다:
-        MIME 허용목록 · base64 엄격 디코딩 · 매직바이트 · 컨테이너/치수 파싱 ·
-        픽셀 상한 · 메타데이터(EXIF/XMP/코멘트) 제거 및 제거 후 재검증.
-        검증에 실패해도 같은 422 로 차단한다(불확실 = 차단).
-        대체 흐름: 이미지 없이 가려진 텍스트만 보내는 요청은 정상 처리된다.
-        향후 복원 조건: 서버리스에서 네트워크 없이 동작하는 얼굴·개인정보 글자·서명
-        판별이 실증되고, 원본 대비 가림 검증(픽셀/탐지 결과)이 테스트로 확인되면
-        이 모듈의 이미지 차단을 해제한다. 그 전까지 관리자 override 는 없다.
+     4) 사진·스캔 문서·영상 프레임(제품 결정 2026-12-21: 사진·영상 유지)
+        — 이미지가 있다는 이유만으로 외부 AI 전송을 막지 않는다. 사진·영상 JSA 분석
+        기능을 유지하고, 이미지 가림은 기존 브라우저 로컬 가림/모자이크가 담당한다.
+        서버 가드는 실제로 전송되는 텍스트(질문·대화 내역·meta·문서 원문·파일명 등)만
+        검사한다. inspectOneImage() 는 이미지 형식 점검용 보조 함수로 남겨 둔다.
      5) 발견·불확실·검증 실패는 모두 422 + 유형 코드만 반환한다.
         원문·매칭 문자열·이미지 바이트·BYOK 키는 응답·로그·저장 어디에도 남기지 않는다.
         로그에는 경로·코드·유형 코드만 남긴다.
@@ -57,8 +49,6 @@ const ROUTES = ['hse-agent', 'jsa-analyze', 'jsa-upgrade', 'jsa-standard-analyze
 
 const MESSAGES = {
   text: '개인정보로 보이는 내용이 포함되어 있어 외부 AI로 전송하지 않았습니다. 해당 내용을 지우거나 가림 설정을 확인한 뒤 다시 시도해 주세요.',
-  image: '사진·문서 이미지·영상 프레임은 서버에서 개인정보 가림(얼굴·글자·서명)을 검증할 수 없어 외부 AI로 전송하지 않았습니다. 사진을 빼고 가려진 작업정보·문서 텍스트만으로 다시 시도해 주세요.',
-  invalidImage: '이미지 데이터가 선언한 형식과 맞지 않거나 손상되어 외부 AI로 전송하지 않았습니다. 원본 사진을 다시 준비해 주세요.',
   checkFailed: '개인정보 전송 검사를 완료하지 못해 안전하게 차단했습니다. 잠시 뒤 다시 시도해 주세요.'
 };
 
@@ -343,7 +333,8 @@ function detectFieldValue(entry) {
   return ['name'];
 }
 
-/* ------------------------------ 4. 이미지 서버 검증 (Fail-Closed) ------------------------------ */
+/* ------------------------------ 4. 이미지 형식 점검 보조(inspectOneImage) ------------------------------
+   운영 2026-12-21: 사진·영상 유지 결정으로 이미지 전송 차단에는 쓰지 않는다. */
 const MAX_IMAGE_DIM = 12000;
 const MAX_IMAGE_PIXELS = 25000000;
 
@@ -487,8 +478,8 @@ function parseHeif(buf) {
   return { ok: true, format: 'heif', width: width, height: height, metadata: hasExif ? ['exif'] : [], clean: buf, stripSupported: false };
 }
 
-/* 이미지 한 건 검증: MIME·base64·매직바이트·치수/픽셀·메타데이터 제거 및 재검증.
-   성공해도 이 함수는 전송 승인이 아니다 — inspect() 는 이미지가 있으면 항상 차단한다. */
+/* 이미지 한 건 형식 점검: MIME·base64·매직바이트·치수/픽셀·메타데이터 제거 및 재검증.
+   운영(inspect)에서는 이미지를 차단하지 않는다 — 형식 점검 보조/테스트용으로만 남긴다. */
 function inspectOneImage(entry) {
   if (!isObj(entry)) return { ok: false, reason: 'invalid_entry' };
   const mime = String(entry.mimeType || 'image/jpeg').trim().toLowerCase();
@@ -523,43 +514,6 @@ function inspectOneImage(entry) {
     metadataStripped: r.stripSupported === false ? false : true,
     cleanBase64Length: clean ? clean.length : 0,
     cleanSha256: cleanHash
-  };
-}
-
-function imageEntries(route, body) {
-  if (!isObj(body)) return [];
-  if (route === 'jsa-analyze') {
-    const isSplit = String(body.mode || '').trim().toLowerCase() === 'split';
-    if (isSplit) return [];
-    return Array.isArray(body.photos) ? body.photos : [];
-  }
-  if (route === 'jsa-upgrade') {
-    const a = Array.isArray(body.docImages) ? body.docImages : [];
-    const b = Array.isArray(body.photos) ? body.photos : [];
-    return a.concat(b);
-  }
-  if (route === 'jsa-standard-analyze') return Array.isArray(body.images) ? body.images : [];
-  return [];
-}
-
-function inspectImages(route, body) {
-  const entries = imageEntries(route, body).filter(function (e) {
-    return e && typeof e === 'object' && typeof e.data === 'string' && e.data.length > 0;
-  });
-  if (!entries.length) return null;
-  for (let i = 0; i < entries.length; i++) {
-    const r = inspectOneImage(entries[i]);
-    if (!r.ok) {
-      return {
-        ok: false, error: 'privacy_image_blocked', code: 'invalid_image_data',
-        categories: ['image'], imageCheck: r.reason, message: MESSAGES.invalidImage
-      };
-    }
-  }
-  /* 이미지 데이터가 형식상 정상이어도 서버가 가림(얼굴·글자·서명)을 검증할 방법이 없으므로 하드 차단 */
-  return {
-    ok: false, error: 'privacy_image_blocked', code: 'image_external_transfer_blocked',
-    categories: ['image'], imageCheck: 'server_verification_unavailable', message: MESSAGES.image
   };
 }
 
@@ -598,9 +552,8 @@ function inspect(route, body) {
     if (ROUTES.indexOf(route) < 0) return checkFailed();
     if (!isObj(body)) return checkFailed();
 
-    /* 1) 이미지·스캔 문서·영상 프레임 — 형식 검증 후에도 전송은 하드 차단(Fail-Closed) */
-    const img = inspectImages(route, body);
-    if (img) { logBlocked(route, img); return img; }
+    /* 1) 사진·문서 이미지·영상 프레임(제품 결정 2026-12-21: 사진·영상 유지)
+       — 이미지 존재만으로 차단하지 않는다. 기존 브라우저 로컬 가림/모자이크를 유지한다. */
 
     /* 2) 텍스트 — 실제 전송 값 화이트리스트만 검사 */
     const values = collectSentTexts(route, body);
@@ -648,7 +601,6 @@ module.exports = {
   detectText: detectText,
   normalizeForScan: normalizeForScan,
   inspectOneImage: inspectOneImage,
-  inspectImages: inspectImages,
   MESSAGES: MESSAGES,
   ROUTES: ROUTES
 };

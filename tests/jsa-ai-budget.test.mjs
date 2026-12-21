@@ -4,15 +4,12 @@
  *   node tests/jsa-ai-budget.test.mjs                       # 저장소 api/ 기준
  *   API_DIR=work/jsa-video-diag/repro/api-fixed node ...
  *
- * SEC-06 FIX-01 — 테스트 분리
- *   A. 이미지 차단 계약 테스트: 영상 프레임(이미지)은 서버 검증 미지원 동안 하드 차단
- *      → HTTP 422 privacy_image_blocked · 공급자 호출 0 · 요청 payload 0바이트.
+ * 2026-12-21 제품 결정(사진·영상 유지) 반영
+ *   A. 사진·영상 유지 계약: 영상 프레임(이미지)은 서버 프라이버시 가드가 차단하지 않고
+ *      공급자에게 전달된다 → HTTP 200 · 공급자 호출 ≥1 · 요청에 프레임 데이터 포함.
  *   B. 정상 텍스트 요청 기반 회귀: 시간 예산·헤지드·3단 폴백·BYOK·실패 계약을
  *      이미지 없는 정상 텍스트 요청(meta.taskName 등)으로 검사한다.
  *   C. 정적 계약: API 기본 헤지 대기값 9초(상세 1.8배) · 프론트 프레임 경량화 상수가 유지된다.
- *   ※ 이미지가 차단되는 동안 Groq 백업의 "균등 3장 프레임 선택"은 공급자에 도달할 수 없어
- *      이미지 차단 계약(프레임 5·6·8장 모두 공급자 0)으로 대체하고, 텍스트 요청 백업이
- *      프레임 이름 없이 텍스트 프롬프트만 보내는 것을 함께 확인한다(실패를 삭제로 처리하지 않음).
  *
  * 가상 시계 + fetch 스텁으로 api/jsa-analyze.js 를 그대로 실행한다.
  * 2026-12-13 제보(20초 MP4 8프레임 → Gemini timeout · Groq budget · OpenRouter budget) 재현에서 출발.
@@ -146,41 +143,38 @@ async function run(scn) {
 
 console.log('\n■ AI 영상 JSA 시간 예산·폴백 (' + HANDLER + ')');
 
-/* ================================================================ A. 이미지 차단 계약 */
-console.log('\n[이미지 차단 계약 — SEC-06]');
+/* ================================================================ A. 사진·영상 유지 계약 */
+console.log('\n[사진·영상 유지 계약 — 프라이버시 가드가 이미지를 차단하지 않음]');
 {
-  const I8 = await run({ body: videoBody(8) });
-  t('영상 프레임 8장(비이미지 데이터) → 422 privacy_image_blocked(invalid_image_data)', () => {
-    assert.equal(I8.status, 422);
-    assert.equal(I8.out.error, 'privacy_image_blocked');
-    assert.equal(I8.out.code, 'invalid_image_data');
+  const I8 = await run({ body: videoBody(8), gemini: { mode: 'ok' } });
+  t('영상 프레임 8장(비이미지 데이터) → 200 · 공급자에게 전달', () => {
+    assert.equal(I8.status, 200);
+    assert.equal(I8.out.ok, true);
+    assert.ok(I8.calls.length >= 1, '공급자 호출 0');
   });
-  t('이미지 차단 시 공급자 호출 0 · 요청 payload 0바이트 · 소요 0초', () => {
-    assert.equal(I8.calls.length, 0);
-    assert.equal(I8.bytes, 0);
-    assert.equal(I8.elapsed, 0);
+  t('영상 프레임 데이터가 공급자 요청에 실린다', () => {
+    assert.ok(I8.calls.some((c) => c.bodyText.includes(frame(0).slice(0, 16))), '프레임 데이터 없음');
   });
-  const I8R = await run({ body: videoBody(8, 'simple', true) });
-  t('유효 JPEG 영상 프레임 8장 → 422 privacy_image_blocked(image_external_transfer_blocked)', () => {
-    assert.equal(I8R.status, 422);
-    assert.equal(I8R.out.error, 'privacy_image_blocked');
-    assert.equal(I8R.out.code, 'image_external_transfer_blocked');
-    assert.deepEqual(I8R.out.categories, ['image']);
+  const I8R = await run({ body: videoBody(8, 'simple', true), gemini: { mode: 'ok' } });
+  t('유효 JPEG 영상 프레임 8장 → 200 · 공급자 호출 · 이미지 데이터 포함', () => {
+    assert.equal(I8R.status, 200);
+    assert.equal(I8R.out.ok, true);
+    assert.ok(I8R.calls.length >= 1);
+    assert.ok(I8R.calls.some((c) => c.bodyText.includes(REAL_FRAME_B64)), 'JPEG 데이터 없음');
   });
-  t('유효 이미지도 Gemini·Groq·OpenRouter 호출 0', () => { assert.equal(I8R.calls.length, 0); });
   for (const n of [6, 5]) {
-    const Iv = await run({ body: videoBody(n, 'simple', true) });
-    t('영상 프레임 ' + n + '장 → 422 이미지 차단 · 공급자 0', () => {
-      assert.equal(Iv.status, 422);
-      assert.equal(Iv.out.code, 'image_external_transfer_blocked');
-      assert.equal(Iv.calls.length, 0);
+    const Iv = await run({ body: videoBody(n, 'simple', true), gemini: { mode: 'ok' } });
+    t('영상 프레임 ' + n + '장 → 200 · 공급자 호출', () => {
+      assert.equal(Iv.status, 200);
+      assert.equal(Iv.out.ok, true);
+      assert.ok(Iv.calls.length >= 1);
     });
   }
   const I8D = await run({ body: videoBody(8, 'detailed', true), gemini: { mode: 'hang' }, groq: { mode: 'ok' } });
-  t('상세 모드 영상 프레임도 차단이 헤지드보다 먼저(공급자 0 · 0초)', () => {
-    assert.equal(I8D.status, 422);
-    assert.equal(I8D.calls.length, 0);
-    assert.equal(I8D.elapsed, 0);
+  t('상세 모드 영상 프레임도 헤지드·폴백 경로로 200 성공', () => {
+    assert.equal(I8D.status, 200);
+    assert.equal(I8D.out.ok, true);
+    assert.ok(I8D.calls.length >= 1);
   });
 }
 

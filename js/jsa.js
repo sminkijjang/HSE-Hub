@@ -179,60 +179,31 @@
      AI 로 보내는 사본에만 적용한다 — 화면·PDF·저장 문서의 값은 원본 그대로다. */
   function redact() { return window.JSARedact || null; }
   function redactOn() { var r = redact(); return !!(r && r.isOn && r.isOn()); }
-  /* SEC-06 — 브라우저 가림은 fail-closed 다.
-     · 가림 엔진이 없거나 예외가 나면 원문을 그대로 보내지 않는다(error='no_engine'/'mask_failed').
-     · 전송 전 가림이 꺼져 있으면 보내지 않는다(error='redaction_off').
-     · 엔진 실패·OCR 미확인으로 가림을 확인하지 못한 사진은 보내지 않는다(imageGate). */
-  function redactionOffMessage() {
-    return '전송 전 민감정보 가림이 꺼져 있어 보내지 않았습니다. 「전송 전 민감정보 가림」을 켠 뒤 다시 시도해 주세요.';
-  }
-  function maskFailMessage(err) {
-    if (err === 'no_engine') return '가림 엔진을 불러오지 못해 보내지 않았습니다. 페이지를 새로고침한 뒤 다시 시도해 주세요.';
-    if (err === 'redaction_off') return redactionOffMessage();
-    return '전송 전 가림을 하지 못해 보내지 않았습니다. 잠시 뒤 다시 시도해 주세요.';
-  }
+  /* 2026-12-21 제품 결정(사진·영상 유지): 브라우저 가림은 기존처럼 동작한다.
+     가림 엔진이 없거나 가림 설정이 꺼져 있어도 분석·업로드를 막지 않는다.
+     서버 텍스트 가드(SEC-06)가 실제로 전송되는 텍스트에서 민감정보를 2차 검출한다. */
   function maskMetaForSend(meta) {
     var r = redact();
-    if (!r || !r.maskMeta) return { meta: meta, total: 0, hits: {}, map: {}, error: 'no_engine' };
-    if (!r.isOn()) return { meta: meta, total: 0, hits: {}, map: {}, error: 'redaction_off' };
-    try { return r.maskMeta(meta); } catch (e) { console.error(e); return { meta: meta, total: 0, hits: {}, map: {}, error: 'mask_failed' }; }
+    if (!r || !r.isOn()) return { meta: meta, total: 0, hits: {} };
+    try { return r.maskMeta(meta); } catch (e) { console.error(e); return { meta: meta, total: 0, hits: {} }; }
   }
   function maskTextForSend(text) {
     var r = redact();
-    if (!r || !r.maskText) return { text: text, total: 0, hits: {}, error: 'no_engine' };
-    if (!r.isOn()) return { text: text, total: 0, hits: {}, error: 'redaction_off' };
-    try { return r.maskText(text); } catch (e) { console.error(e); return { text: text, total: 0, hits: {}, error: 'mask_failed' }; }
+    if (!r || !r.isOn()) return { text: text, total: 0, hits: {} };
+    try { return r.maskText(text); } catch (e) { console.error(e); return { text: text, total: 0, hits: {} }; }
   }
   function maskNameForSend(name) {
     var m = maskTextForSend(name);
-    if (m.error) return name;
     return m.total ? m.text : name;
   }
   /* 자유 문장(붙여넣은 원문) — 사업장·부서·작업책임자 값까지 표식으로 바꾼다 */
   function maskFreeTextForSend(text, form) {
     var r = redact();
     if (!r || !r.maskFreeText) return { text: text, total: 0, hits: {}, map: {}, error: 'no_engine' };
-    if (!r.isOn()) return { text: text, total: 0, hits: {}, map: {}, error: 'redaction_off' };
     try { return r.maskFreeText(text, form); } catch (e) {
       console.error(e);
       return { text: text, total: 0, hits: {}, map: {}, error: 'mask_failed' };
     }
-  }
-  /* 이미지 전송 전 fail-closed 관문 — 엔진 실패·미확인·가림 해제 상태면 사진을 하나도 싣지 않는다.
-     서버(SEC-06)는 클라이언트의 maskedCount·applied 를 믿지 않고 이미지 자체를 전송 차단하므로,
-     여기서는 원본이 실리지 않게 막고 텍스트만 이용하는 대체 흐름으로 안내한다. */
-  function imageGate(photos) {
-    var list = photos || [];
-    if (!list.length) return { ok: true, reason: '' };
-    if (!redactOn()) return { ok: false, reason: 'redaction_off', message: redactionOffMessage() };
-    for (var i = 0; i < list.length; i++) {
-      var g = (list[i] && list[i].maskGate) || null;
-      if (!g || !g.verified) {
-        var why = (g && g.reason) || 'unverified';
-        return { ok: false, reason: why, message: '사진 가림을 확인할 수 없어 사진은 보내지 않았습니다(사유: ' + why + ').' };
-      }
-    }
-    return { ok: true, reason: '' };
   }
   /* SEC-06 — 텍스트만으로(사진 제외) 분석한 초안임을 결과·일괄 카드·출력에 남긴다. */
   var TEXT_BASIS_NOTE = '사진·이미지는 전송하지 않음 — 입력정보(텍스트)만으로 AI 분석한 초안입니다.';
@@ -603,30 +574,23 @@
   }
 
   /* 사진 한 장 → (얼굴 · 개인정보 글자 자동 가림) → 전송용 JPEG.
-     가림은 브라우저 안에서 픽셀을 덮고 다시 인코딩한다 — 원본 바이트는 요청에 실리지 않는다.
-     SEC-06 — 결과에 maskGate(가림 검증 상태)를 붙인다. 엔진 실패·OCR 미확인·가림 해제는 verified:false 로
-     남겨 호출부가 원본을 전송하지 않도록 한다(fail-closed). */
+     가림은 브라우저 안에서 픽셀을 덮고 다시 인코딩한다 — 원본 바이트는 요청에 실리지 않는다. */
   async function maskPhotoForSend(enc, name) {
     var rr = redact();
-    if (!rr || !rr.maskDataUrl) return Object.assign({}, enc, { regions: [], keptCount: 0, maskGate: { verified: false, reason: 'no_engine' } });
-    if (!redactOn()) return Object.assign({}, enc, { regions: [], keptCount: 0, maskGate: { verified: false, reason: 'redaction_off' } });
-    if (!(rr.isPersonOn && rr.isPersonOn()) && !(rr.isTextOn && rr.isTextOn())) return Object.assign({}, enc, { regions: [], keptCount: 0, maskGate: { verified: false, reason: 'redaction_off' } });
+    if (!rr || !rr.maskDataUrl) return enc;
+    if (!(rr.isPersonOn && rr.isPersonOn()) && !(rr.isTextOn && rr.isTextOn())) return enc;
     try {
       var mr = await rr.maskDataUrl(enc.dataUrl, { w: enc.w, h: enc.h });
       if (mr && mr.masked) {
         return {
           dataUrl: mr.dataUrl, b64: mr.b64, w: mr.w, h: mr.h,
           regions: mr.regions || [], keptCount: mr.keptCount || 0,
-          faces: mr.faces || 0, text: mr.text || 0,
-          maskGate: { verified: true, reason: '' }
+          faces: mr.faces || 0, text: mr.text || 0
         };
       }
-      if (mr && mr.error) {
-        return Object.assign({}, enc, { regions: [], keptCount: (mr && mr.keptCount) || 0, maskGate: { verified: false, reason: mr.error } });
-      }
-      if (mr && mr.keptCount) return Object.assign({}, enc, { regions: [], keptCount: mr.keptCount, maskGate: { verified: true, reason: '' } });
-      return Object.assign({}, enc, { regions: [], keptCount: 0, maskGate: { verified: true, reason: '' } });
-    } catch (e) { console.error(e); return Object.assign({}, enc, { regions: [], keptCount: 0, maskGate: { verified: false, reason: 'mask_failed' } }); }
+      if (mr && mr.keptCount) return Object.assign({}, enc, { regions: [], keptCount: mr.keptCount });
+    } catch (e) { console.error(e); }
+    return enc;
   }
 
   /* 동영상 파일 → 장면 스냅샷 → (자동 가림) → 사진 목록.
@@ -885,29 +849,6 @@
     }
     if (!meta.docNo) { $('fDocNo').value = autoDocNo(); meta = readForm(); }
 
-    /* ---- 전송 전 가림: 작업정보·파일명을 브라우저에서 치환한 사본을 보낸다 ----
-       SEC-06 fail-closed — 가림 엔진 실패·가림 해제는 전송하지 않고, 가림을 확인할 수 없는 사진은 뺀다. */
-    var metaSent = maskMetaForSend(meta);
-    if (metaSent.error) {
-      setStatus('<b>전송 전 가림을 하지 못해 보내지 않았습니다.</b> ' + esc(maskFailMessage(metaSent.error)), 'err');
-      toast('가림 엔진 오류 — 전송하지 않았습니다.', 'err');
-      return;
-    }
-    var gate = imageGate(sendPhotos);
-    if (!gate.ok) {
-      /* SEC-06 — 사진 가림 미확인·해제는 원본을 보내지 않고 멈춘다.
-         텍스트 대체는 작업명(충분한 입력)이 있을 때만, 버튼을 누르는 명시적 선택으로 진행한다. */
-      setStatus('<b>사진을 보낼 수 없습니다 — 사진은 전송하지 않았습니다.</b> ' + esc(gate.message) +
-        (meta.taskName
-          ? '<div class="mt-2 flex flex-wrap items-center gap-2">' +
-            '<button type="button" onclick="window.JSA && JSA.retryTextOnly && JSA.retryTextOnly()" class="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11.5px] transition">사진 빼고 가려진 작업정보만으로 분석</button>' +
-            '<span class="text-[11px] opacity-80">작업명·작업개요 등 입력한 텍스트만으로 초안을 만듭니다(사진 제외).</span></div>'
-          : '<br>작업명을 입력하면 가려진 작업정보만으로 분석할 수 있습니다.') +
-        '<div class="mt-1 text-[11px] opacity-80">사진·영상 프레임은 서버에서 개인정보 가림을 검증할 수 없는 동안 외부 AI로 전송하지 않습니다.</div>', 'err');
-      toast('사진은 전송하지 않았습니다 — 텍스트만으로 다시 시도할 수 있습니다.', 'warn');
-      return;
-    }
-
     state.busy = true;
     var btn = $('btnAnalyze');
     var label = $('btnAnalyzeText');
@@ -919,6 +860,8 @@
       (textOnly ? '사진 없이 가려진 작업정보·텍스트만으로 ' : (sendPhotos.length ? '사진 ' + sendPhotos.length + '장과 ' : '')) +
       '작업정보를 분석합니다. 보통 5~25초 걸립니다. 화면을 닫지 마세요.');
 
+    /* ---- 전송 전 가림: 작업정보·사진 파일명을 브라우저에서 치환한 사본을 보낸다 ---- */
+    var metaSent = maskMetaForSend(meta);
     var photosSent = sendPhotos.map(function (p) {
       return { name: maskNameForSend(p.name), mimeType: p.mimeType, data: p.b64 };
     });
@@ -3511,13 +3454,6 @@
     batchSetStatus('<b>작업 목록을 나누고 있습니다.</b> 문서 ' + text.length.toLocaleString() + '자를 읽어 공정·작업별로 정리합니다. 보통 3~10초 걸립니다.');
     var splitText = maskTextForSend(text);
     var splitMeta = maskMetaForSend(readForm());
-    if (splitText.error || splitMeta.error) {
-      if (btn) btn.disabled = false;
-      if (label) label.textContent = 'AI로 작업 목록 나누기';
-      batchSetStatus('<b>전송 전 가림을 하지 못해 보내지 않았습니다.</b> ' + esc(maskFailMessage(splitText.error || splitMeta.error)), 'err');
-      toast('가림 엔진 오류 — 전송하지 않았습니다.', 'err');
-      return;
-    }
     batchSetStatus('<b>작업 목록을 나누고 있습니다.</b> 문서 ' + text.length.toLocaleString() + '자를 읽어 공정·작업별로 정리합니다. 보통 3~10초 걸립니다.' +
       (splitText.total ? '<div class="mt-1 text-[11px] text-emerald-800">🔒 전송 전 ' + splitText.total + '건을 가렸습니다(연락처·이름·회사명 등).</div>' : ''));
     try {
@@ -3709,24 +3645,9 @@
   }
 
   function batchRequest(meta, photos, level) {
-    /* 순차 생성도 같은 가림을 거친다 — 문서(화면·저장)에는 원본 meta 를 그대로 쓴다.
-       SEC-06 fail-closed: 가림 실패·가림 해제는 전송하지 않고, 가림을 확인하지 못한 사진은 뺀다. */
+    /* 순차 생성도 같은 가림을 거친다 — 문서(화면·저장)에는 원본 meta 를 그대로 쓴다 */
     var metaSent = maskMetaForSend(meta);
-    if (metaSent.error) {
-      return Promise.resolve({ status: 0, data: { ok: false, error: 'redaction_failed', message: maskFailMessage(metaSent.error) }, map: null, retryAfter: 0 });
-    }
     var sendPhotos = photos || [];
-    var gate = imageGate(sendPhotos);
-    if (!gate.ok) {
-      /* SEC-06 — 가림을 확인하지 못한 사진은 조용히 빼고 텍스트만으로 보내지 않는다(사진 분석 완료로 처리 금지).
-         요청 자체를 보내지 않고 차단 사유를 돌려줘 일괄 카드에 그대로 표시한다. 원본 전송 0. */
-      return Promise.resolve({
-        status: 0, data: {
-          ok: false, error: 'image_transfer_blocked', code: 'image_gate_unverified',
-          message: gate.message + ' 사진이 빠진 텍스트 분석으로 자동 전환하지 않았습니다.'
-        }, map: null, retryAfter: 0
-      });
-    }
     var photosSent = sendPhotos.map(function (p) {
       return { name: maskNameForSend(p.name), mimeType: p.mimeType, data: p.data };
     });
@@ -3829,8 +3750,7 @@
         taskName: name ? (name + ' (' + (i + 1) + ')') : batchStripExt(p.name),
         process: base.process || '', summary: '', permit: '',
         photoName: p.name,
-        /* SEC-06 — 전송 전 가림 검증 상태(maskGate)와 가림 영역을 그대로 넘긴다.
-           예전에는 maskGate 를 빠뜨려 verified=true 인 사진도 batchRequest 의 imageGate 에서 조용히 빠졌다. */
+        /* SEC-06 FIX-02 — 사진 항목의 가림 영역·상태 정보를 그대로 넘긴다(사진·영상 유지: 차단 조건으로 쓰지 않음). */
         photo: {
           name: p.name, mimeType: p.mimeType, data: p.b64,
           maskGate: p.maskGate || null, regions: p.regions || [],
@@ -5324,17 +5244,22 @@
     return info;
   }
 
-  /* 가림이 꺼졌거나 엔진이 실패했으면 그냥 보내지 않는다 — SEC-06 fail-closed(원본 이미지 전송 금지) */
+  /* 가림이 꺼졌거나 엔진이 실패했으면 그냥 보내지 않는다 — 명시적 확인을 받는다 */
   function confirmDocImageSend(info) {
     if (!info || !info.total) return true;
-    if (info.off || info.error) return false;
-    return true;
-  }
-  function docImageGateMessage(info) {
-    if (!info || !info.total) return '';
-    if (info.off) return redactionOffMessage();
-    if (info.error) return '문서 이미지 가림을 확인할 수 없어 이미지는 보내지 않았습니다(사유: ' + info.error + ').';
-    return '';
+    var msg = '';
+    if (info.off) {
+      msg = '전송 전 가림이 꺼져 있습니다.\n문서 이미지 ' + info.total + '장이 회사명·부서·이름·연락처·얼굴 그대로 AI로 전송됩니다.\n그대로 전송할까요?';
+    } else if (info.error === 'text_off') {
+      msg = '글자 가리기가 꺼져 있습니다(얼굴만 가림).\n문서 이미지 ' + info.total + '장이 회사명·이름·연락처 그대로 AI로 전송됩니다.\n그대로 전송할까요?';
+    } else if (info.error === 'ocr_unavailable') {
+      msg = '문서 이미지에서 글자를 판독할 수 없어 개인정보 글자를 가리지 못했습니다(얼굴 가림만 적용).\n문서 이미지 ' + info.total + '장에 회사명·이름·연락처가 남아 있을 수 있습니다.\n그대로 전송할까요?';
+    } else if (info.error) {
+      msg = '문서 이미지 가림 중 문제가 있었습니다(' + info.error + ').\n일부 개인정보가 남아 있을 수 있습니다. 그대로 전송할까요?';
+    } else {
+      return true;
+    }
+    return window.confirm(msg);
   }
 
   /* 요청 본문이 너무 커지지 않도록(서버리스 4.5MB 제한) 문서 이미지를 단계적으로 줄인다 */
@@ -5385,36 +5310,18 @@
     if (label) label.textContent = '가림·준비 중…';
     try {
       var meta = readForm();
-      /* 문서 이미지·현장 사진도 보내기 전에 브라우저에서 가린다(P0-2) — 개인정보 글자 + 얼굴.
-         SEC-06 fail-closed — 가림 해제·엔진 실패·OCR 미확인 이미지는 보내지 않고 멈춘다(텍스트 대체는 버튼 = 명시적 선택). */
+      /* 문서 이미지·현장 사진도 보내기 전에 브라우저에서 가린다(P0-2) — 개인정보 글자 + 얼굴 */
       var docMask = skipImages ? { total: 0, masked: 0, regions: 0, faces: 0, error: '', off: false } : await maskUpDocImages();
-      var docGateMsg = skipImages ? '' : docImageGateMessage(docMask);
-      var photoGate = skipImages ? { ok: true } : imageGate(state.upPhotos);
-      if (photoGate && !photoGate.ok) docGateMsg = docGateMsg || photoGate.message;
-      var sendDocImages = !skipImages && !docGateMsg;
-      if (sendDocImages && !confirmDocImageSend(docMask)) {
-        docGateMsg = docImageGateMessage(docMask) || maskFailMessage('mask_failed');
-        sendDocImages = false;
-      }
-      if (!sendDocImages && !skipImages) {
-        /* SEC-06 — 가림 미확인·해제 이미지는 보내지 않고 멈춘다.
-           텍스트 대체는 원문이 충분(40자 이상)할 때만, 버튼을 누르는 명시적 선택으로 진행한다. */
-        setUpgStatus('<b>이미지를 보낼 수 없습니다 — 이미지는 전송하지 않았습니다.</b> ' + esc(docGateMsg || '') +
-          (text.length >= 40
-            ? '<div class="mt-2 flex flex-wrap items-center gap-2">' +
-              '<button type="button" onclick="window.JSA && JSA.retryUpgradeTextOnly && JSA.retryUpgradeTextOnly()" class="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11.5px]">이미지 빼고 원문만으로 진단</button>' +
-              '<span class="text-[11px] opacity-80">원문 텍스트만으로 진단합니다(이미지 제외).</span></div>'
-            : '<br>② 칸에 기존 문서 원문을 붙여넣으면 가려진 텍스트만으로 진단할 수 있습니다.') +
-          '<div class="mt-1 text-[11px] opacity-80">문서·현장 사진은 서버에서 가림을 검증할 수 없는 동안 외부 AI로 전송하지 않습니다.</div>', 'warn');
-        toast('이미지는 전송하지 않았습니다 — 원문만으로 다시 시도할 수 있습니다.', 'warn');
+      if (!skipImages && !confirmDocImageSend(docMask)) {
+        setUpgStatus('<b>전송을 멈췄습니다.</b> 「전송 전 민감정보 가림」을 켜거나, 문서 이미지를 빼고 다시 실행해 주세요.', 'warn');
         return;
       }
-      if (sendDocImages) await fitDocImageBudget();
+      if (!skipImages) await fitDocImageBudget();
       if (label) label.textContent = '진단·개선 중…';
-      var docImages = sendDocImages ? state.upDocImages.map(function (p) {
+      var docImages = skipImages ? [] : state.upDocImages.map(function (p) {
         return { name: p.name, mimeType: 'image/jpeg', data: p.b64, page: p.page || 0 };
-      }) : [];
-      var photos = sendDocImages ? state.upPhotos.map(function (p) { return { name: p.name, mimeType: p.mimeType, data: p.b64 }; }) : [];
+      });
+      var photos = skipImages ? [] : state.upPhotos.map(function (p) { return { name: p.name, mimeType: p.mimeType, data: p.b64 }; });
 
       setUpgStatus('<b>' + MODES[level].icon + ' ' + MODES[level].name + '로 기존 문서를 진단하고 개선 초안을 만듭니다.</b> ' +
         (text.length ? '원문 ' + text.length.toLocaleString() + '자' : '원문 없이') +
@@ -5425,11 +5332,6 @@
       /* 기존 문서 원문·파일명도 전송 전에 가린다(사업장·부서·작업책임자 표식 포함) */
       var upText = maskFreeTextForSend(text, meta);
       var upMeta = maskMetaForSend({ docTitle: meta.taskName, process: meta.process, equipment: meta.equipment, site: meta.site });
-      if (upText.error || upMeta.error) {
-        setUpgStatus('<b>전송 전 가림을 하지 못해 보내지 않았습니다.</b> ' + esc(maskFailMessage(upText.error || upMeta.error)), 'err');
-        toast('가림 엔진 오류 — 전송하지 않았습니다.', 'err');
-        return;
-      }
       var restoreMap = Object.assign({}, upText.map || {}, upMeta.map || {});
       var upPhotos = photos.map(function (p) { return { name: maskNameForSend(p.name), mimeType: p.mimeType, data: p.data }; });
       var upDocs = docImages.map(function (p) { return { name: maskNameForSend(p.name), mimeType: p.mimeType, data: p.data, page: p.page || 0 }; });

@@ -484,87 +484,64 @@
     return info;
   }
 
-  /* SEC-06 fail-closed — 가림 해제·엔진 실패·OCR 미확인 이미지는 보내지 않는다(원본 전송 금지). */
   function confirmStandardImages(info) {
     if (!info || !info.total) return true;
-    if (info.off || info.error) return false;
-    return true;
-  }
-  function standardImageGateMessage(info) {
-    if (!info || !info.total) return '';
-    if (info.off) return '전송 전 민감정보 가림이 꺼져 있어 이미지는 보내지 않았습니다. 「전송 전 민감정보 가림」을 켠 뒤 다시 시도해 주세요.';
-    if (info.error) return '문서 이미지 가림을 확인할 수 없어 이미지는 보내지 않았습니다(사유: ' + info.error + ').';
-    return '';
+    var msg = '';
+    if (info.off) {
+      msg = '전송 전 가림이 꺼져 있습니다.\n표준 문서 이미지 ' + info.total + '장이 회사명·이름·연락처·얼굴 그대로 AI로 전송됩니다.\n그대로 전송할까요?';
+    } else if (info.error === 'text_off') {
+      msg = '글자 가리기가 꺼져 있습니다(얼굴만 가림).\n표준 문서 이미지 ' + info.total + '장이 회사명·이름·연락처 그대로 AI로 전송됩니다.\n그대로 전송할까요?';
+    } else if (info.error === 'ocr_unavailable') {
+      msg = '문서 이미지에서 글자를 판독할 수 없어 개인정보 글자를 가리지 못했습니다(얼굴 가림만 적용).\n표준 문서 이미지 ' + info.total + '장에 회사명·이름이 남아 있을 수 있습니다.\n그대로 전송할까요?';
+    } else if (info.error) {
+      msg = '문서 이미지 가림 중 문제가 있었습니다(' + info.error + ').\n일부 개인정보가 남아 있을 수 있습니다. 그대로 전송할까요?';
+    } else {
+      return true;
+    }
+    return window.confirm(msg);
   }
 
-  async function analyzeStandard(file, opts) {
+  async function analyzeStandard(file) {
     if (!file || st.busy) return;
-    var noImages = !!(opts && opts.noImages);
-    st.lastStdFile = file;
     st.busy = true;
     setStdStatus('<b>' + esc(file.name) + '</b> 문서를 읽는 중…', 'busy');
     try {
       var text = '', images = [];
-      if (!noImages && /^(jpe?g|png|webp|heic|heif)$/i.test(extOf(file.name))) {
+      if (/^(jpe?g|png|webp|heic|heif)$/i.test(extOf(file.name))) {
         /* 사진으로 찍은 표준 문서 — 브라우저에서 축소해 1장만 보낸다 */
         images = [{ mimeType: 'image/jpeg', data: await shrinkImage(file) }];
-      } else if (/^(jpe?g|png|webp|heic|heif)$/i.test(extOf(file.name))) {
-        throw new Error('사진으로 찍은 표준 문서는 이미지 없이 분석하지 못합니다. 스캔이 아닌 PDF·Word·Excel 파일을 올려 주세요.');
       } else {
         if (!window.HSEDocExtract) throw new Error('문서 읽기 모듈을 불러오지 못했습니다. 페이지를 새로고침해 주세요.');
         var res = await window.HSEDocExtract.extract(file);
         text = String((res && res.text) || '');
-        images = noImages ? [] : ((res && res.images) || []).slice(0, 2).map(function (im) {
+        images = ((res && res.images) || []).slice(0, 2).map(function (im) {
           return { mimeType: im.mimeType || 'image/jpeg', data: im.b64 || im.data };
         }).filter(function (im) { return im.data; });
       }
       if (trim(text).length < 40 && !images.length) {
         throw new Error('문서에서 글자를 거의 읽지 못했습니다(구형 .hwp·스캔 문서). PDF·Word·Excel로 다시 올리거나 「규칙 직접 입력」을 써 주세요.');
       }
-      /* 전송 전 가림 — 텍스트 가림이 켜져 있으면 회사명·연락처를 치환한 사본을 보낸다.
-         SEC-06 fail-closed — 가림 엔진이 없거나 꺼져 있거나 실패하면 원문을 보내지 않는다. */
+      /* 전송 전 가림 — 텍스트 가림이 켜져 있으면 회사명·연락처를 치환한 사본을 보낸다 */
       var masked = text, maskedCount = 0;
       var Red = window.JSARedact;
-      if (text && trim(text)) {
-        if (!Red || !Red.maskText || !Red.isOn || !Red.isOn()) {
-          setStdStatus('<b>전송 전 가림이 꺼져 있어 보내지 않았습니다.</b> 「전송 전 민감정보 가림」을 켜거나 수동으로 작성해 주세요.', 'err');
-          openEditor(true);
-          return;
-        }
-        try {
+      try {
+        if (Red && Red.isOn && Red.isOn() && text) {
           var out = Red.maskText(text);
           if (out && out.text) { masked = out.text; maskedCount = out.total || 0; }
-        } catch (e) {
-          setStdStatus('<b>전송 전 가림을 하지 못해 보내지 않았습니다.</b> 잠시 뒤 다시 시도해 주세요.', 'err');
-          openEditor(true);
-          return;
         }
-      }
+      } catch (e) { /* 가림 실패는 분석을 막지 않는다 */ }
 
-      /* 이미지(문서 사진 1장·스캔 PDF 앞 2쪽)도 보내기 전에 가린다.
-         SEC-06 fail-closed — 가림 해제·엔진 실패·OCR 미확인이면 이미지를 보내지 않고 멈춘다.
-         텍스트 대체는 본문이 충분할 때만, 버튼(명시적 선택)으로 진행한다. */
+      /* 이미지(문서 사진 1장·스캔 PDF 앞 2쪽)도 보내기 전에 가린다 */
       var imgMask = { total: images.length, masked: 0, regions: 0, faces: 0, error: '', off: false };
       if (images.length) {
         imgMask = await maskStandardImages(images);
         if (!confirmStandardImages(imgMask)) {
-          var stdImgNote = standardImageGateMessage(imgMask) || '문서 이미지 가림을 확인하지 못해 이미지는 보내지 않았습니다.';
-          var canText = trim(text).length >= 40;
-          setStdStatus('<b>이미지를 보낼 수 없습니다 — 이미지는 전송하지 않았습니다.</b> ' + esc(stdImgNote) +
-            (canText
-              ? '<div class="mt-1.5 flex flex-wrap items-center gap-2">' +
-                '<button type="button" onclick="window.JSAEval && JSAEval.retryStandardTextOnly && JSAEval.retryStandardTextOnly()" class="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11.5px]">이미지 없이 텍스트만으로 분석</button>' +
-                '<span class="text-[11px] opacity-80">이 문서에서 읽은 본문 텍스트만으로 기준을 뽑습니다(이미지 제외).</span></div>'
-              : '<br>스캔이 아닌 PDF·Word·Excel 파일을 올리면 가려진 본문 텍스트만으로 분석할 수 있습니다.') +
-            '<div class="mt-1 text-[11px] opacity-80">문서 이미지는 서버에서 가림을 검증할 수 없는 동안 외부 AI로 전송하지 않습니다.</div>', 'warn');
-          toast('문서 이미지는 전송하지 않았습니다 — 텍스트만으로 다시 시도할 수 있습니다.', 'warn');
-          openEditor(true);
+          setStdStatus('<b>전송을 멈췄습니다.</b> 「전송 전 민감정보 가림」의 얼굴·글자 가리기를 켜거나, 이미지 없이 다시 시도해 주세요.', 'warn');
           return;
         }
       }
 
       setStdStatus('<b>표준 문서를 분석하는 중…</b> 기법·척도·등급 기준을 문서에서만 뽑습니다. 보통 5~20초 걸립니다.' +
-        (noImages ? '<br><span class="text-[11px] text-amber-800">이미지 없이 본문 텍스트만으로 분석합니다(이미지 제외).</span>' : '') +
         (maskedCount ? '<br><span class="text-[11px]">전송 전 가림 ' + maskedCount + '곳을 치환했습니다.</span>' : '') +
         (imgMask.masked ? '<br><span class="text-[11px]">문서 이미지 ' + imgMask.masked + '장 가림(' + imgMask.regions + '곳' + (imgMask.faces ? ' · 얼굴 ' + imgMask.faces : '') + ').</span>' : ''), 'busy');
 
@@ -586,16 +563,7 @@
       if (!data) throw new Error('서버 응답을 해석하지 못했습니다. (HTTP ' + resp.status + ')');
       if (!data.ok || !data.rules) {
         var heads = (data.headings || []).map(function (h) { return '<li>' + esc(h) + '</li>'; }).join('');
-        var stdPriv = '';
-        if (data.error === 'privacy_image_blocked') {
-          /* 텍스트 대체는 본문이 충분(40자 이상)할 때만 버튼으로 안내 — 이미지 전용 스캔은 명시적으로 차단 */
-          stdPriv = (trim(text).length >= 40
-            ? '<div class="mt-1.5"><button type="button" onclick="window.JSAEval && JSAEval.retryStandardTextOnly && JSAEval.retryStandardTextOnly()" class="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11.5px]">이미지 없이 텍스트만으로 분석</button></div>'
-            : '<div class="mt-1 text-[11px]">사진으로 찍은 스캔 문서는 텍스트만으로 대체할 수 없습니다. 스캔이 아닌 PDF·Word·Excel 파일을 올려 주세요.</div>');
-        } else if (data.error === 'privacy_blocked') {
-          stdPriv = '<div class="mt-1 text-[11px]">개인정보로 보이는 내용(유형 코드: ' + esc(((data.categories || []).join(', ')) || 'privacy_blocked') + ')은 지우거나 가림을 켜 주세요.</div>';
-        }
-        setStdStatus('<b>표준 문서를 분석하지 못했습니다.</b> ' + esc(data.message || '') + stdPriv +
+        setStdStatus('<b>표준 문서를 분석하지 못했습니다.</b> ' + esc(data.message || '') +
           (data.detail ? '<div class="mt-1 text-[10.5px] opacity-70">(' + esc(data.detail) + ')</div>' : '') +
           (heads ? '<details class="mt-1.5"><summary class="cursor-pointer font-bold">문서에서 찾은 관련 줄 보기</summary><ul class="mt-1 list-disc pl-4 text-[11px]">' + heads + '</ul></details>' : '') +
           '<div class="mt-1.5">아래 <b>「규칙 직접 입력」</b>으로 기법·척도·등급 기준을 직접 적으면 그 기준으로 생성합니다.</div>', 'err');
@@ -632,7 +600,6 @@
         (rules.formula ? ' · 계산식 <b>' + esc(rules.formula) + '</b>' : '') +
         (rules.grades.length ? ' · 등급 ' + rules.grades.length + '단계' : '') +
         ' · <span class="opacity-70">' + esc(model) + '</span>' +
-        (noImages ? ' · <b>텍스트 기반(문서 이미지 제외)</b>' : '') +
         (missing.length ? '<div class="mt-1.5 rounded-lg bg-amber-100 border border-amber-300 px-2 py-1.5 text-[11px] text-amber-900">문서에서 확인하지 못한 항목: <b>' + esc(missing.join(', ')) + '</b> — 아래에서 직접 채워 주세요.</div>' : '') +
         '<div class="mt-1.5">아래 <b>「이 기준 적용」</b>을 누르면 이 기준으로 분석합니다. 원본 문서는 서버에 저장하지 않고, 뽑아낸 규칙만 저장합니다.</div>', missing.length ? 'warn' : 'ok');
       openEditor(false);
@@ -1381,8 +1348,6 @@
   EV.recommendFromHeaders = recommendFromHeaders;
   EV.onFormfit = onFormfit;
   EV.state = st;
-  /* SEC-06 — 서버의 이미지 전송 차단(422) 뒤 이미지를 빼고 가려진 본문 텍스트만으로 재시도 */
-  EV.retryStandardTextOnly = function () { if (st.lastStdFile) return analyzeStandard(st.lastStdFile, { noImages: true }); };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind);
   else bind();

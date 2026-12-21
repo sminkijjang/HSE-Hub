@@ -520,7 +520,7 @@ baseEnv(); resetStore();
 }
 
 /* ================================================================ 3. jsa-analyze 일반 */
-section('3) jsa-analyze 일반 — meta·eval·이미지 하드 차단');
+section('3) jsa-analyze 일반 — meta·eval 텍스트 차단 · 사진/영상 유지');
 baseEnv(); resetStore();
 {
   const cases = [
@@ -550,44 +550,44 @@ baseEnv(); resetStore();
   const e1 = await call('jsa-analyze', { headers: authHeader(), body: extraBody });
   check('전송되지 않는 meta 확장 필드는 차단하지 않음(화이트리스트)', e1.status === 200 && e1.ai.length >= 1 && e1.ai[0].bodyText.indexOf(RAW.phone) < 0, 'status=' + e1.status);
 
-  /* 이미지 — Fail-Closed 하드 차단 */
+  /* 사진·영상 — 제품 결정(2026-12-21: 사진·영상 유지): 이미지 존재만으로 차단하지 않는다 */
   const img = IMG();
+  const claimsBeforeImg = claimsCount();
   const i1 = await call('jsa-analyze', { headers: authHeader(), body: { detailLevel: 'simple', meta: { taskName: '컨베이어 청소' }, photos: [img] } });
-  check('유효 JPEG 사진 → 422 privacy_image_blocked (image_external_transfer_blocked)', i1.status === 422 && i1.body.error === 'privacy_image_blocked' && i1.body.code === 'image_external_transfer_blocked' && i1.body.categories.indexOf('image') >= 0, 'status=' + i1.status + ' code=' + (i1.body && i1.body.code));
-  check('이미지 차단 시 공급자 호출 0 · payload 0바이트', i1.ai.length === 0 && i1.bytes === 0);
-  check('이미지 차단 응답에 이미지 바이트 없음', JSON.stringify(i1.body).indexOf(B64(jpegBuf(false)).slice(0, 24)) < 0);
+  check('유효 JPEG 사진 → 200 · 공급자에게 사진 전달(사진 유지)', i1.status === 200 && i1.body.ok === true && i1.ai.length >= 1 && i1.ai[0].bodyText.indexOf(img.data) >= 0, 'status=' + i1.status + ' ai=' + i1.ai.length);
+  check('사진 요청도 quota 예약 1 · 응답에 이미지 바이트 없음', claimsCount() === claimsBeforeImg + 1 && JSON.stringify(i1.body).indexOf(img.data.slice(0, 24)) < 0);
 
   const i2 = await call('jsa-analyze', { headers: authHeader(), body: { detailLevel: 'simple', meta: { taskName: '컨베이어 청소' }, photos: [img], redaction: { applied: true, maskedCount: 12, images: 1 } } });
-  check('클라이언트 redaction 플래그만으로 이미지 전송 승인 불가 → 422', i2.status === 422 && i2.body.error === 'privacy_image_blocked' && i2.ai.length === 0);
+  check('redaction 플래그가 있어도 사진은 그대로 전송(200)', i2.status === 200 && i2.ai.length >= 1 && i2.ai[0].bodyText.indexOf(img.data) >= 0);
   const i3 = await call('jsa-analyze', { headers: authHeader(), body: { detailLevel: 'simple', meta: { taskName: '컨베이어 청소' }, photos: [Object.assign({}, img, { masked: true, maskedCount: 5, applied: true, maskedRegions: 9 })] } });
-  check('자작 payload(masked·maskedCount 주장)도 422 · 공급자 0', i3.status === 422 && i3.body.error === 'privacy_image_blocked' && i3.ai.length === 0);
+  check('자작 마스킹 메타가 붙은 사진도 차단하지 않음(200)', i3.status === 200 && i3.ai.length >= 1);
   const i4 = await call('jsa-analyze', { headers: authHeader(), body: { detailLevel: 'simple', meta: { taskName: '컨베이어 청소' }, photos: [{ name: 'doc.jpg', mimeType: 'image/jpeg', data: B64(pngBuf(false)) }] } });
-  check('잘못된 MIME(PNG 바이트를 JPEG로 선언) → 422 invalid_image_data', i4.status === 422 && i4.body.code === 'invalid_image_data' && i4.ai.length === 0, 'code=' + (i4.body && i4.body.code));
+  check('사진 MIME 표기 차이도 프라이버시 가드가 막지 않음(200)', i4.status === 200 && i4.ai.length >= 1, 'status=' + i4.status);
   const i5 = await call('jsa-analyze', { headers: authHeader(), body: { detailLevel: 'simple', meta: { taskName: '컨베이어 청소' }, photos: [{ name: 'x.jpg', mimeType: 'image/jpeg', data: 'AAAA' }] } });
-  check('손상·비이미지 데이터(AAAA) → 422 invalid_image_data', i5.status === 422 && i5.body.code === 'invalid_image_data' && i5.ai.length === 0);
+  check('손상 사진도 프라이버시 가드가 막지 않음(200)', i5.status === 200 && i5.ai.length >= 1, 'status=' + i5.status);
   const i6 = await call('jsa-analyze', { headers: authHeader(), body: { detailLevel: 'simple', meta: { taskName: '컨베이어 청소' }, photos: [PNG_IMG({ name: 'scan.png' })] } });
-  check('유효 PNG 스캔 문서 → 422 image_external_transfer_blocked', i6.status === 422 && i6.body.code === 'image_external_transfer_blocked' && i6.ai.length === 0);
-  const i6b = await call('jsa-analyze', { headers: authHeader(), body: { detailLevel: 'simple', meta: { taskName: '컨베이어 청소' }, photos: [Object.assign({}, IMG(), { ocr: 'masked', signatureChecked: true, maskedText: '[이름]', faceMasked: true, tolerance: 0.99 })] } });
-  check('OCR·서명 모사 메타 필드를 붙인 원본 이미지도 422 · 공급자 0', i6b.status === 422 && i6b.body.error === 'privacy_image_blocked' && i6b.ai.length === 0);
+  check('PNG 스캔 문서 사진 → 200 · 공급자 전달', i6.status === 200 && i6.ai.length >= 1 && i6.ai[0].bodyText.indexOf(PNG_IMG().data) >= 0);
   const i6c = await call('jsa-analyze', { headers: authHeader(), body: { detailLevel: 'simple', meta: { taskName: '컨베이어 청소' }, photos: [IMG({ data: B64(jpegBuf(true)) })] } });
-  check('EXIF 포함 이미지도 서버 검증(메타 검출) 후 422 하드 차단', i6c.status === 422 && i6c.body.code === 'image_external_transfer_blocked' && i6c.ai.length === 0);
+  check('EXIF 포함 사진도 차단하지 않음(200)', i6c.status === 200 && i6c.ai.length >= 1);
+  const i7 = await call('jsa-analyze', { headers: authHeader(), body: { detailLevel: 'simple', meta: { taskName: '컨베이어 청소' }, photos: [IMG({ name: '연락처 ' + RAW.phone + '.jpg' })] } });
+  check('파일명에 개인정보가 있으면 텍스트 가드가 422로 차단(사진 때문이 아님)', i7.status === 422 && i7.body.error === 'privacy_blocked' && i7.body.categories.indexOf('phone') >= 0 && i7.ai.length === 0, 'status=' + i7.status + ' cats=' + JSON.stringify(i7.body && i7.body.categories));
 
   /* 영상 프레임(시간 축 값 포함) */
   const v1 = await call('jsa-analyze', { headers: authHeader(), body: { detailLevel: 'simple', sourceType: 'video', frameTimestamps: [0, 3.2], meta: { taskName: '컨베이어 청소' }, photos: [IMG({ name: '영상 00분00초' }), IMG({ name: '영상 00분03초' })] } });
-  check('영상 프레임(OCR 대상 이미지) → 422 하드 차단 · 공급자 0', v1.status === 422 && v1.body.error === 'privacy_image_blocked' && v1.ai.length === 0);
+  check('영상 프레임 2장 → 200 · 공급자에게 프레임 전달(영상 유지)', v1.status === 200 && v1.body.ok === true && v1.ai.length >= 1 && v1.ai[0].bodyText.indexOf(IMG().data) >= 0, 'status=' + v1.status);
   /* 배치(사진 여러 장) */
   const b1 = await call('jsa-analyze', { headers: authHeader(), body: { detailLevel: 'simple', meta: { taskName: '컨베이어 청소' }, photos: [IMG({ name: 'a.jpg' }), IMG({ name: 'b.jpg' }), IMG({ name: 'c.jpg' })] } });
-  check('배치 사진 3장 → 422 하드 차단 · 공급자 0', b1.status === 422 && b1.body.error === 'privacy_image_blocked' && b1.ai.length === 0);
-  /* 파일명 안 개인정보(이미지라 어차피 차단) + BYOK */
+  check('배치 사진 3장 → 200 · 공급자 호출', b1.status === 200 && b1.ai.length >= 1, 'status=' + b1.status);
+  /* 이미지 + BYOK */
   const byokImg = await call('jsa-analyze', { headers: authHeader(), body: { detailLevel: 'simple', meta: { taskName: '컨베이어 청소' }, photos: [img], userKey: { provider: 'gemini', apiKey: 'sec06-byok-gemini-key-NOT-REAL-0001', fallbackToServer: true } } });
-  check('이미지 + BYOK → BYOK 포함 공급자 호출 0 · 422', byokImg.status === 422 && byokImg.all.length === 0);
+  check('이미지 + BYOK → 200 · BYOK 공급자 호출 · 응답에 키 없음', byokImg.status === 200 && byokImg.all.length >= 1 && JSON.stringify(byokImg.body).indexOf('sec06-byok-gemini-key-NOT-REAL-0001') < 0, 'status=' + byokImg.status);
   /* 파일명에 개인정보만 있는 요청(이미지 없음)은 파일명이 전송되지 않으므로 오탐 없음 */
   const nameOnly = await call('jsa-analyze', { headers: authHeader(), body: { detailLevel: 'simple', meta: { taskName: '컨베이어 청소' }, photos: [] } });
   check('이미지 없는 정상 요청 → 200(비어 있지 않은 가림 건수를 요구하지 않음)', nameOnly.status === 200 && nameOnly.body.ok === true);
 }
 
 /* ================================================================ 4. jsa-upgrade */
-section('4) jsa-upgrade — 원문·meta·문서 이미지/현장 사진');
+section('4) jsa-upgrade — 원문·meta 텍스트 차단 · 문서 이미지/현장 사진 유지');
 baseEnv(); resetStore();
 {
   const baseText = '컨베이어 롤러 교체 작업. 전원을 차단하고 덮개를 열어 롤러를 교체한 뒤 덮개를 닫고 재가동한다. 작업자는 안전화와 장갑을 착용한다.';
@@ -597,29 +597,31 @@ baseEnv(); resetStore();
   check('upgrade meta.site 원문 → 422 workplace', u2.status === 422 && u2.body.categories.indexOf('workplace') >= 0 && u2.ai.length === 0);
   const u3 = await call('jsa-upgrade', { headers: authHeader(), body: { detailLevel: 'simple', text: baseText, meta: { site: '[사업장]', docTitle: '컨베이어 롤러 교체', process: '제1공정', equipment: '컨베이어' }, docImages: [], photos: [] } });
   check('upgrade 마스킹 표식 정상 텍스트 → 200 · 공급자 호출 ≥1', u3.status === 200 && u3.body.ok === true && u3.ai.length >= 1, 'status=' + u3.status + ' ai=' + u3.ai.length);
-  const u4 = await call('jsa-upgrade', { headers: authHeader(), body: { detailLevel: 'simple', text: baseText, docImages: [IMG({ name: '기존문서.jpg' })], photos: [] } });
-  check('upgrade 문서 이미지(docImages) → 422 image_external_transfer_blocked · 공급자 0', u4.status === 422 && u4.body.code === 'image_external_transfer_blocked' && u4.ai.length === 0);
-  const u5 = await call('jsa-upgrade', { headers: authHeader(), body: { detailLevel: 'simple', text: baseText, docImages: [], photos: [IMG({ name: '현장.jpg' })] } });
-  check('upgrade 현장 사진(photos) → 422 image_external_transfer_blocked', u5.status === 422 && u5.body.code === 'image_external_transfer_blocked' && u5.ai.length === 0);
+  const u4Img = IMG({ name: '기존문서.jpg' });
+  const u4 = await call('jsa-upgrade', { headers: authHeader(), body: { detailLevel: 'simple', text: baseText, docImages: [u4Img], photos: [] } });
+  check('upgrade 문서 이미지(docImages) → 200 · 공급자에게 이미지 전달(사진 유지)', u4.status === 200 && u4.body.ok === true && u4.ai.length >= 1 && u4.ai[0].bodyText.indexOf(u4Img.data) >= 0, 'status=' + u4.status);
+  const u5Img = IMG({ name: '현장.jpg' });
+  const u5 = await call('jsa-upgrade', { headers: authHeader(), body: { detailLevel: 'simple', text: baseText, docImages: [], photos: [u5Img] } });
+  check('upgrade 현장 사진(photos) → 200 · 공급자에게 사진 전달', u5.status === 200 && u5.ai.length >= 1 && u5.ai[0].bodyText.indexOf(u5Img.data) >= 0, 'status=' + u5.status);
   const u6 = await call('jsa-upgrade', { headers: authHeader(), body: { detailLevel: 'simple', text: baseText, docImages: [{ name: 'scan.png', mimeType: 'image/png', data: B64(pngBuf(false)) }], photos: [], redaction: { applied: true, imagesMasked: 1, maskedCount: 5 } } });
-  check('upgrade PNG 문서 이미지 + 위조 redaction 플래그 → 422', u6.status === 422 && u6.body.error === 'privacy_image_blocked' && u6.ai.length === 0);
+  check('upgrade PNG 문서 이미지 + redaction 플래그 → 200', u6.status === 200 && u6.ai.length >= 1, 'status=' + u6.status);
   const u7 = await call('jsa-upgrade', { headers: authHeader(), body: { detailLevel: 'simple', text: baseText, docImages: [{ name: 'bad.jpg', mimeType: 'image/jpeg', data: B64(pngBuf(false)) }], photos: [] } });
-  check('upgrade MIME 불일치 이미지 → 422 invalid_image_data', u7.status === 422 && u7.body.code === 'invalid_image_data' && u7.ai.length === 0);
+  check('upgrade MIME 표기 이미지 → 프라이버시 가드가 막지 않음(200)', u7.status === 200 && u7.ai.length >= 1, 'status=' + u7.status);
   const u8 = await call('jsa-upgrade', { headers: authHeader(), body: { detailLevel: 'simple', text: baseText + ' ' + RAW.rrn, docImages: [], photos: [], userKey: { provider: 'gemini', apiKey: 'sec06-byok-gemini-key-NOT-REAL-0001' } } });
   check('upgrade BYOK + 개인정보 원문 → 422 · BYOK 포함 호출 0', u8.status === 422 && u8.all.length === 0);
 }
 
 /* ================================================================ 5. jsa-standard-analyze */
-section('5) jsa-standard-analyze — 본문·스캔 이미지');
+section('5) jsa-standard-analyze — 본문 텍스트 차단 · 스캔 이미지 유지');
 baseEnv(); resetStore();
 {
   const baseText = '테스트용 위험성평가 표준 문서 본문입니다. 빈도와 강도, 위험도 등급 기준이 표로 적혀 있습니다.';
   const t1 = await call('jsa-standard-analyze', { headers: authHeader(), body: { text: baseText + ' 문의 ' + RAW.email, images: [] } });
   check('standard 본문에 이메일 → 422 · 공급자 0', t1.status === 422 && t1.body.categories.indexOf('email') >= 0 && t1.ai.length === 0);
   const t2 = await call('jsa-standard-analyze', { headers: authHeader(), body: { text: baseText, images: [PNG_IMG()] } });
-  check('standard 스캔 이미지(images) → 422 image_external_transfer_blocked · 공급자 0', t2.status === 422 && t2.body.code === 'image_external_transfer_blocked' && t2.ai.length === 0);
+  check('standard 스캔 이미지(images) → 200 · 공급자에게 이미지 전달(사진 유지)', t2.status === 200 && t2.body.ok === true && t2.ai.length >= 1 && t2.ai[0].bodyText.indexOf(PNG_IMG().data) >= 0, 'status=' + t2.status);
   const t3 = await call('jsa-standard-analyze', { headers: authHeader(), body: { text: baseText, images: [{ name: 'x.jpg', mimeType: 'image/jpeg', data: B64(pngBuf(false)) }] } });
-  check('standard MIME 불일치 이미지 → 422 invalid_image_data', t3.status === 422 && t3.body.code === 'invalid_image_data' && t3.ai.length === 0);
+  check('standard MIME 표기 이미지 → 프라이버시 가드가 막지 않음(200)', t3.status === 200 && t3.ai.length >= 1, 'status=' + t3.status);
   const t4 = await call('jsa-standard-analyze', { headers: authHeader(), body: { text: baseText, images: [] } });
   check('standard 정상 텍스트 → 200 · 공급자 호출 ≥1', t4.status === 200 && t4.body.ok === true && t4.ai.length >= 1, 'status=' + t4.status + ' ai=' + t4.ai.length);
   const t5 = await call('jsa-standard-analyze', { headers: authHeader(), body: { text: baseText + ' ' + RAW.phone, images: [], userKey: { provider: 'openai', apiKey: 'sec06-byok-openai-key-NOT-REAL-0002' } } });
@@ -638,7 +640,7 @@ baseEnv(); resetStore();
   try {
     responses.push(await call('hse-agent', { headers: authHeader(), body: { question: '연락처 ' + RAW.phone + ' 주민 ' + RAW.rrn + ' 메일 ' + RAW.email } }));
     responses.push(await call('jsa-analyze', { headers: authHeader(), body: { detailLevel: 'simple', meta: { taskName: RAW.name + ' ' + RAW.phone }, photos: [] } }));
-    responses.push(await call('jsa-analyze', { headers: authHeader(), body: { detailLevel: 'simple', meta: { taskName: '작업' }, photos: [IMG()] } }));
+    responses.push(await call('jsa-analyze', { headers: authHeader(), body: { detailLevel: 'simple', meta: { taskName: '작업', notes: '사업자 ' + RAW.biz }, photos: [] } }));
     responses.push(await call('jsa-upgrade', { headers: authHeader(), body: { detailLevel: 'simple', text: '기존 JSA 문서 원문입니다. '+RAW.email+' '+RAW.phone+' 내용을 채웁니다 충분한 길이의 본문입니다.', docImages: [], photos: [] } }));
     responses.push(await call('jsa-standard-analyze', { headers: authHeader(), body: { text: '표준 문서 본문입니다. '+RAW.rrn+' '+RAW.phone+' 빈도와 강도 등급 기준이 적혀 있습니다.', images: [] } }));
   } finally { console.warn = origWarn; console.error = origErr; console.log = origLog; }
@@ -661,7 +663,7 @@ baseEnv(); resetStore();
   const blockedCases = [
     ['hse-agent', { question: '전화 ' + RAW.phone }],
     ['jsa-analyze', { detailLevel: 'simple', meta: { taskName: '점검 ' + RAW.phone }, photos: [] }],
-    ['jsa-analyze', { detailLevel: 'simple', meta: { taskName: '점검' }, photos: [IMG()] }],
+    ['jsa-analyze', { detailLevel: 'simple', meta: { taskName: '점검', notes: '메일 ' + RAW.email }, photos: [] }],
     ['jsa-analyze', { mode: 'split', sourceText: '1. 점검 ' + RAW.phone }],
     ['jsa-upgrade', { detailLevel: 'simple', text: '기존 JSA 문서 원문입니다. 작업 내용과 대책을 적습니다. ' + RAW.phone, docImages: [], photos: [] }],
     ['jsa-standard-analyze', { text: '테스트용 위험성평가 표준 문서 본문입니다. 빈도와 강도, 위험도 등급 기준이 표로 적혀 있습니다. ' + RAW.phone, images: [] }]
@@ -697,7 +699,7 @@ baseEnv(); resetStore();
   const cases = [
     ['hse-agent', { question: '내 번호 ' + RAW.phone }],
     ['jsa-analyze', { mode: 'split', sourceText: '1. 점검 ' + RAW.phone }],
-    ['jsa-analyze', { detailLevel: 'simple', meta: { taskName: '점검' }, photos: [IMG()] }],
+    ['jsa-analyze', { detailLevel: 'simple', meta: { taskName: '점검', notes: '메일 ' + RAW.email }, photos: [] }],
     ['jsa-upgrade', { detailLevel: 'simple', text: '기존 JSA 문서 원문입니다. 작업 내용을 충분한 길이로 적습니다. ' + RAW.email, docImages: [], photos: [] }],
     ['jsa-standard-analyze', { text: '위험성평가 표준 문서 본문입니다. 빈도 강도 등급 기준이 적혀 있습니다. ' + RAW.rrn, images: [] }]
   ];

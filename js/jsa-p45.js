@@ -850,14 +850,10 @@
     try { if (window.JSARedact && JSARedact.refresh) JSARedact.refresh(); } catch (e) { /* ignore */ }
   }
 
-  /* 프레임 한 장 — 브라우저 안에서 사람(정면·측면)과 개인정보 글자를 찾아 픽셀을 모자이크한다(AI 호출 없음)
-     SEC-06 fail-closed — 가림 해제·엔진 실패·OCR 미확인은 maskGate.verified=false 로 남겨 전송하지 않는다. */
+  /* 프레임 한 장 — 브라우저 안에서 사람(정면·측면)을 찾아 픽셀을 모자이크한다(AI 호출 없음) */
   async function maskFramePeople(f) {
     var r = window.JSARedact;
-    if (!f || !f.b64) return f;
-    if (!r || !r.maskDataUrl) { f.maskGate = { verified: false, reason: 'no_engine' }; return f; }
-    if (!r.isOn || !r.isOn()) { f.maskGate = { verified: false, reason: 'redaction_off' }; return f; }
-    if ((!r.isPersonOn || !r.isPersonOn()) && (!r.isTextOn || !r.isTextOn())) { f.maskGate = { verified: false, reason: 'redaction_off' }; return f; }
+    if (!f || !f.b64 || !r || !r.isPersonOn || !r.isPersonOn()) return f;
     try {
       var mr = await r.maskDataUrl('data:image/jpeg;base64,' + f.b64, { w: f.w, h: f.h, quality: CFG.frameQuality });
       if (mr && mr.masked) {
@@ -870,9 +866,7 @@
           f.thumb = th.thumb; f.tw = th.tw; f.th = th.th;
         } catch (e) { /* 썸네일은 원본 유지 */ }
       }
-      if (mr && mr.error) f.maskGate = { verified: false, reason: mr.error };
-      else f.maskGate = { verified: true, reason: '' };
-    } catch (e) { f.maskGate = { verified: false, reason: 'mask_failed' }; }
+    } catch (e) { /* 감지 실패 → 가림 없이 전송 */ }
     return f;
   }
   P45.maskFramePeople = maskFramePeople;
@@ -1114,39 +1108,12 @@
 
     var metaForApi = Object.assign({}, meta);
     /* 🔒 전송 전 가림 — 작업정보·프레임 파일명을 치환한 사본을 보낸다(프레임 픽셀은 추출 때 이미 가려진 b64).
-       오디오는 전송 경로 자체가 없다: 프레임 JPEG 만 실린다.
-       SEC-06 fail-closed — 가림 엔진 오류·가림 해제·가림 미확인 프레임은 전송하지 않는다. */
+       오디오는 전송 경로 자체가 없다: 프레임 JPEG 만 실린다. */
     var red = window.JSARedact || null;
-    if (!red || !red.maskMeta || !red.isOn || !red.isOn()) {
-      var offMsg = (!red || !red.isOn || !red.isOn())
-        ? '전송 전 민감정보 가림이 꺼져 있어 영상 프레임을 보내지 않았습니다. 가림을 켜거나 ① 신규 JSA 작성에서 가려진 작업정보·텍스트만으로 작성해 주세요.'
-        : '가림 엔진을 불러오지 못해 영상 프레임을 보내지 않았습니다. 페이지를 새로고침한 뒤 다시 시도해 주세요.';
-      setVStatus('<b>영상을 분석할 수 없습니다.</b> ' + esc(offMsg), 'err');
-      toast('가림 설정 확인 필요 — 전송하지 않았습니다.', 'err');
-      return;
-    }
-    var metaSent;
-    try { metaSent = red.maskMeta(metaForApi); } catch (e1) { metaSent = null; }
-    if (!metaSent) {
-      setVStatus('<b>전송 전 가림을 하지 못해 보내지 않았습니다.</b> 잠시 뒤 다시 시도해 주세요.', 'err');
-      toast('가림 엔진 오류 — 전송하지 않았습니다.', 'err');
-      return;
-    }
-    var badFrame = null;
-    for (var fi = 0; fi < V.frames.length; fi++) {
-      var fg = V.frames[fi] && V.frames[fi].maskGate;
-      if (!fg || !fg.verified) { badFrame = V.frames[fi]; break; }
-    }
-    if (badFrame) {
-      var why = (badFrame.maskGate && badFrame.maskGate.reason) || 'unverified';
-      setVStatus('<b>프레임 가림을 확인할 수 없어 영상 프레임을 보내지 않았습니다.</b> 사유: ' + esc(why) +
-        '<br>영상 프레임은 서버에서 개인정보 가림을 검증할 수 없는 동안 외부 AI로 전송하지 않습니다. ① 신규 JSA 작성에서 가려진 작업정보·텍스트만으로 작성해 주세요.', 'err');
-      toast('프레임 가림 미확인 — 전송하지 않았습니다.', 'err');
-      return;
-    }
+    var metaSent = (red && red.isOn && red.isOn()) ? red.maskMeta(metaForApi) : { meta: metaForApi, total: 0, hits: {} };
     var framesSent = V.frames.map(function (f) {
       var nm = '영상 ' + fmtStamp(f.ts);
-      nm = red.maskText(nm).text;
+      if (red && red.isOn && red.isOn()) nm = red.maskText(nm).text;
       return { name: nm, mimeType: 'image/jpeg', data: f.b64 };
     });
     var body = Object.assign({
@@ -1210,15 +1177,6 @@
           '장은 저장 시 경량 썸네일로 함께 남습니다.</div>', 'ok');
         toast('영상 분석 완료 — 검토·편집 화면으로 이동합니다.', 'ok');
         setTimeout(switchToNewTab, 550);
-      } else if (data.error === 'privacy_image_blocked') {
-        /* SEC-06 — 영상 프레임(이미지)은 서버 검증 미지원 동안 하드 차단. 텍스트 대체 불가(프레임 전용 흐름) → 명시적 차단. */
-        setVStatus('<b>영상 프레임은 외부 AI로 보낼 수 없습니다 — 전송하지 않았습니다.</b> ' + esc(data.message || '') +
-          '<br>영상은 프레임(이미지) 없이 분석할 수 없습니다. ① 신규 JSA 작성에서 가려진 작업정보·텍스트만으로 작성해 주세요.', 'warn');
-        toast('영상 프레임은 전송되지 않았습니다.', 'warn');
-      } else if (data.error === 'privacy_blocked') {
-        setVStatus('<b>개인정보가 있어 외부 AI로 보내지 않았습니다.</b> ' + esc(data.message || '') +
-          '<br>작업정보(작업명·작업책임자 등)의 민감정보를 지우거나 가림을 켠 뒤 다시 시도해 주세요.', 'err');
-        toast('개인정보 감지 — 전송하지 않았습니다.', 'err');
       } else if (data.error === 'user_key_failed') {
         setVStatus('<b>🔑 내 AI 키로 분석하지 못했습니다.</b> ' + esc(data.message || '') +
           '<div class="mt-1.5"><button type="button" onclick="window.HSEBYOK && window.HSEBYOK.open()" class="px-3 py-1.5 rounded-lg bg-navy-900 hover:bg-navy-800 text-white font-bold text-[11.5px]">🔑 내 AI 키 설정 열기</button></div>', 'err');

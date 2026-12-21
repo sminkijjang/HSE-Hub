@@ -4,10 +4,9 @@
  *   node tests/jsa-sec06-fix1-front.test.mjs
  *
  * js/jsa.js 를 vm 안에서 실제 소스 그대로 실행하고 DOM·fetch 만 가짜로 둔다.
- *  - batchAnalyzePhotos 가 photo 객체에 maskGate(가림 검증 상태)를 복사하는지
- *  - batchRequest 의 imageGate 실패 시 사진을 조용히 빼고 텍스트로 보내지 않는지(요청 0 · 카드 경고)
- *  - 서버 422 privacy_image_blocked 일 때 사진 분석 완료로 처리하지 않는지(카드 오류 + 이미지 제외 안내)
- *  - 사진·영상·스캔 전용 흐름의 명시적 차단, 텍스트 대체는 충분한 입력 + 명시적 선택(버튼) 후에만
+ *  - (2026-12-21 제품 결정: 사진·영상 유지) 클라이언트 가림 미확인 표시가 있어도 사진을 빼지 않고 그대로 전송하는지
+ *  - 서버가 422 privacy_image_blocked 를 돌려줄 때 사진 분석 완료로 처리하지 않는지(방어적 처리 유지)
+ *  - 텍스트 대체(retryTextOnly/retryUpgradeTextOnly)는 충분한 입력 + 명시적 선택(버튼) 후에만
  *  - 텍스트 대체 결과·일괄 카드·출력(formHtml/printModel)에 텍스트 기반 근거와 이미지 제외 사실 유지
  *  - 이미지 없는 정상 JSA(텍스트) 보존
  * 실제 네트워크·브라우저를 쓰지 않는다.
@@ -220,7 +219,7 @@ section('1) batchAnalyzePhotos (사진별 JSA) — maskGate 복사 · 서버 422
 }
 
 /* ================================================================ 2 */
-section('2) batchRequest imageGate 실패 — 조용히 사진 빼고 텍스트로 보내지 않는다(요청 0)');
+section('2) batchRequest — 가림 미확인 표시가 있어도 사진을 빼지 않고 그대로 분석한다(사진·영상 유지)');
 {
   const env = makeEnv(async () => ({ status: 200, body: { ok: true, result: ANALYZE_GOOD, model: 'stub', ms: 5 } }));
   const { JSA, T, el, calls } = env;
@@ -231,12 +230,9 @@ section('2) batchRequest imageGate 실패 — 조용히 사진 빼고 텍스트�
   await JSA.analyze();
 
   const items = T.state.batch.items;
-  check('가림 미확인 사진 → 네트워크 요청 0 (텍스트 대체 자동 전송 없음)', calls.length === 0, 'calls=' + calls.length);
-  check('두 항목 모두 오류 상태 · doc 없음', items.length === 2 && items.every((it) => it.status === 'error' && !it.doc));
-  check('오류 문구에 가림 미확인 사유 + 자동 전환하지 않음이 적힌다',
-    items.every((it) => /가림을 확인할 수 없어/.test(it.error) && /자동 전환하지 않았습니다/.test(it.error)),
-    String(items[0] && items[0].error));
-  check('일괄 카드 HTML 에 오류 문구가 보인다', String(el('batchTaskList').innerHTML).indexOf('가림을 확인할 수 없어') >= 0);
+  check('가림 미확인 표시(maskGate)가 있어도 사진 2장 → 요청 2건', calls.length === 2, 'calls=' + calls.length);
+  check('요청 photos 에 각 사진 1장이 실린다(사진 제외·자동 대체 없음)', calls.length === 2 && calls.every((c) => Array.isArray(c.body.photos) && c.body.photos.length === 1));
+  check('두 항목 모두 정상 완료 · doc 생성', items.length === 2 && items.every((it) => it.status === 'done' && !!it.doc));
 }
 
 /* ================================================================ 3 */
@@ -311,7 +307,7 @@ section('5) 텍스트 대체 입력 부족 — 작업명이 없으면 거부(전
 }
 
 /* ================================================================ 6 */
-section('6) analyze 클라이언트 가림 관문 실패 — 원본 미전송 · 자동 텍스트 대체 없음');
+section('6) analyze — 클라이언트 가림 미확인 표시가 있어도 사진을 그대로 전송한다(사진·영상 유지)');
 {
   const env = makeEnv(async () => ({ status: 200, body: { ok: true, result: ANALYZE_GOOD, model: 'stub', ms: 5 } }));
   const { JSA, T, el, calls } = env;
@@ -320,23 +316,21 @@ section('6) analyze 클라이언트 가림 관문 실패 — 원본 미전송 ·
   el('fTaskName').value = '컨베이어 롤러 청소';
   el('fDocNo').value = 'HSE-JSA-2026-001';
   await JSA.analyze();
-  const st1 = String(el('analyzeStatus').innerHTML);
-  check('가림 미확인 사진 → 요청 0 (원본 전송 없음)', calls.length === 0, 'calls=' + calls.length);
-  check('작업명이 있으면 명시적 텍스트 대체 버튼을 보여 준다', st1.indexOf('사진을 보낼 수 없습니다') >= 0 && st1.indexOf('JSA.retryTextOnly()') >= 0);
+  check('가림 미확인 표시가 있어도 요청 1건 · photos 1장 포함', calls.length === 1 && Array.isArray(calls[0].body.photos) && calls[0].body.photos.length === 1, 'calls=' + calls.length);
+  check('결과 문서가 만들어지고 사진 분석 완료로 처리된다', T.state.doc !== null && String(el('analyzeStatus').innerHTML).indexOf('분석 완료') >= 0);
 
-  /* 작업명이 없으면 버튼 없이 작업명 입력 안내 */
+  /* 작업명이 없어도 사진이 있으면 기존처럼 분석한다 */
   const env2 = makeEnv(async () => ({ status: 200, body: { ok: true, result: ANALYZE_GOOD, model: 'stub', ms: 5 } }));
   env2.T.state.batch.mode = 'single';
-  env2.T.state.photos = [photo('p1.jpg', { maskGate: { verified: false, reason: 'face_unavailable' } })];
+  env2.T.state.photos = [photo('p2.jpg', { maskGate: { verified: false, reason: 'face_unavailable' } })];
   env2.el('fTaskName').value = '';
   env2.el('fDocNo').value = 'HSE-JSA-2026-001';
   await env2.JSA.analyze();
-  const st2 = String(env2.el('analyzeStatus').innerHTML);
-  check('작업명이 없으면 전송 0 · 버튼 없이 "작업명을 입력하면" 안내', env2.calls.length === 0 && st2.indexOf('JSA.retryTextOnly()') < 0 && st2.indexOf('작업명을 입력하면') >= 0, 'calls=' + env2.calls.length);
+  check('작업명 없이도 사진 1장이 있으면 기존처럼 요청·분석', env2.calls.length === 1 && env2.T.state.doc !== null, 'calls=' + env2.calls.length);
 }
 
 /* ================================================================ 7 */
-section('7) 기존 JSA 업그레이드 — 이미지 가림 미확인 시 명시적 차단 · 텍스트 대체는 버튼(명시적 선택)');
+section('7) 기존 JSA 업그레이드 — 문서 이미지 가림 미확인 시 기존 확인 절차(confirm) 유지 · 명시적 텍스트 진단도 가능');
 {
   const env = makeEnv(async () => ({ status: 200, body: { ok: true, result: UPGRADE_GOOD, model: 'stub-model', ms: 10, detailLevel: 'simple', usage: { textChars: 100 } } }));
   const { JSA, T, el, calls } = env;
@@ -344,14 +338,12 @@ section('7) 기존 JSA 업그레이드 — 이미지 가림 미확인 시 명시
   el('upgPaste').value = '컨베이어 롤러 교체 작업. 전원을 차단하고 덮개를 열어 롤러를 교체한 뒤 덮개를 닫고 재가동한다. 작업자는 안전화와 장갑을 착용한다.';
 
   await T.runUpgrade();
-  const st = String(el('upgStatus').innerHTML);
-  check('가림 미확인 문서 이미지 → 요청 0 (자동 텍스트 진단 없음)', calls.length === 0, 'calls=' + calls.length);
-  check('상태에 이미지 미전송 안내 + 명시적 텍스트 대체 버튼(JSA.retryUpgradeTextOnly)', st.indexOf('이미지를 보낼 수 없습니다') >= 0 && st.indexOf('JSA.retryUpgradeTextOnly()') >= 0);
-  check('업그레이드 결과 없음', T.state.upgrade === null && T.state.doc === null);
+  check('가림 미확인 문서 이미지 → 사용자 확인(confirm=true) 후 요청 1건 · docImages 1장 포함', calls.length === 1 && calls[0].body.docImages.length === 1, 'calls=' + calls.length);
+  check('업그레이드 결과 문서 생성 · 사진 기반(imagesSent=1) 근거', T.state.doc !== null && T.state.doc.basis === 'photo');
 
-  /* 명시적 선택(버튼) → 텍스트만 전송 */
+  /* 명시적 선택(retryUpgradeTextOnly) → 텍스트만 전송 */
   await JSA.retryUpgradeTextOnly();
-  check('retryUpgradeTextOnly → 요청 1건 · docImages/photos 빈 배열', calls.length === 1 && calls[0].body.docImages.length === 0 && calls[0].body.photos.length === 0, 'calls=' + calls.length);
+  check('retryUpgradeTextOnly → 요청 1건 추가 · docImages/photos 빈 배열', calls.length === 2 && calls[1].body.docImages.length === 0 && calls[1].body.photos.length === 0, 'calls=' + calls.length);
   check('업그레이드 결과에 textOnly·basis=text 기록', T.state.upgrade && T.state.upgrade.textOnly === true && T.state.doc && T.state.doc.basis === 'text' && T.state.ai && T.state.ai.textOnly === true);
   const ust = String(el('upgStatus').innerHTML);
   check('완료 상태에 텍스트 기반 진단(사진·문서 이미지 제외) 표시', ust.indexOf('텍스트 기반 진단(사진·문서 이미지 제외)') >= 0);
@@ -378,19 +370,13 @@ section('8) 이미지 없는 정상 JSA(텍스트) 보존 · 가림 표식 정�
 }
 
 /* ================================================================ 9 */
-section('9) 회사 표준 문서 분석(j/s/jsa-eval.js) — 이미지 가림 미확인 시 명시적 차단 · 텍스트 대체는 버튼(명시적 선택)');
+section('9) 회사 표준 문서 분석(js/jsa-eval.js) — 이미지 가림 미확인 시 기존 확인 절차 유지 · 스캔 이미지 그대로 전송');
 {
   const env = makeEvalEnv(async (body, n) => ({ status: 200, body: { ok: true, rules: { technique: { key: 'freq_sev', name: '빈도×강도', source: '표 1' }, freq: { label: '빈도', items: [{ label: '1', desc: '드묾', score: '1' }] }, sev: { label: '강도', items: [{ label: '1', desc: '경미', score: '1' }] }, formula: '빈도 × 강도', grades: [{ label: '허용', min: '1', max: '2', action: '유지' }], cutoff: '', residual: 'yes', columns: ['구분', '작업내용'], missing: [] }, provider: 'gemini' } }), { images: [{ mimeType: 'image/jpeg', b64: 'RkVBAAAA' }] });
   const file = { name: '표준문서.pdf' };
   await env.T.analyzeStandard(file);
-  const st = String(env.el('evalStdStatus').innerHTML);
-  check('문서 이미지 가림 미확인 → 요청 0 (자동 텍스트 분석 없음)', env.calls.length === 0, 'calls=' + env.calls.length);
-  check('상태에 이미지 미전송 안내 + 명시적 텍스트 대체 버튼(JSAEval.retryStandardTextOnly)', st.indexOf('이미지를 보낼 수 없습니다') >= 0 && st.indexOf('JSAEval.retryStandardTextOnly()') >= 0 && st.indexOf('ocr_unavailable') >= 0);
-
-  await env.EV.retryStandardTextOnly();
-  check('retryStandardTextOnly → 요청 1건 · images: [] · 텍스트 포함', env.calls.length === 1 && Array.isArray(env.calls[0].body.images) && env.calls[0].body.images.length === 0 && String(env.calls[0].body.text || '').length >= 40, 'calls=' + env.calls.length + ' images=' + JSON.stringify(env.calls[0] && env.calls[0].body.images));
-  const done = String(env.el('evalStdStatus').innerHTML);
-  check('완료 상태에 텍스트 기반(문서 이미지 제외) 표시', done.indexOf('텍스트 기반(문서 이미지 제외)') >= 0, done.slice(0, 120));
+  check('문서 이미지 가림 미확인 → 사용자 확인(confirm=true) 후 요청 1건 · images 1장 포함', env.calls.length === 1 && Array.isArray(env.calls[0].body.images) && env.calls[0].body.images.length === 1, 'calls=' + env.calls.length + ' images=' + JSON.stringify(env.calls[0] && env.calls[0].body.images));
+  check('표준 문서 분석 완료 상태 표시(중단·실패 아님)', String(env.el('evalStdStatus').innerHTML).length > 0 && !/못했습니다|멈췄습니다/.test(String(env.el('evalStdStatus').innerHTML)));
 }
 
 /* ------------------------------ 정리 ------------------------------ */

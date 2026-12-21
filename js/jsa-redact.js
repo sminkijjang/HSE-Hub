@@ -595,8 +595,7 @@
     opts = opts || {};
     var tx = textScanner();
     var out = { regions: [], kept: [], engine: 'none', ms: 0, error: '' };
-    if (!settings.text) { out.error = 'text_off'; return out; }
-    if (!tx || !tx.isOn || !tx.isOn()) { out.error = 'ocr_unavailable'; return out; }
+    if (!tx || !settings.text || !tx.isOn || !tx.isOn()) { out.error = 'text_off'; return out; }
     try {
       R.syncTextTerms(opts.form);
       out = opts.doc && tx.scanDoc
@@ -673,12 +672,10 @@
     return { dataUrl: dataUrl, b64: dataUrl.split(',')[1] || '', w: canvas.width, h: canvas.height };
   }
 
-  /* dataURL → (자동 사람 가리기) → 새 dataURL. 사람이 없으면 원본 그대로 돌려준다.
-     SEC-06 — 결과에 engine·error·textError 를 항상 담는다. 호출부(jsa.js)는 엔진 실패·OCR 미확인일 때
-     이 사진을 외부로 보내지 않는다(fail-closed). */
+  /* dataURL → (자동 사람 가리기) → 새 dataURL. 사람이 없으면 원본 그대로 돌려준다. */
   R.maskDataUrl = async function (dataUrl, opts) {
     opts = opts || {};
-    var out = { dataUrl: dataUrl, b64: String(dataUrl || '').split(',')[1] || '', regions: [], masked: false, engine: '', faces: 0, text: 0, kept: [], keptCount: 0, textEngine: '', textError: '', error: '' };
+    var out = { dataUrl: dataUrl, b64: String(dataUrl || '').split(',')[1] || '', regions: [], masked: false };
     if (!dataUrl || (!settings.person && !settings.text)) return out;
     try {
       var img = await loadImage(dataUrl);
@@ -690,26 +687,15 @@
       ctx.fillRect(0, 0, canvas.width, canvas.height);
       ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
       var res = await R.autoMaskCanvas(canvas);
-      /* 엔진 실패/OCR 미확인은 원본을 보내지 않는 근거가 된다 */
-      out.engine = res.engine || '';
-      out.faces = res.faces || 0;
-      out.text = res.text || 0;
-      out.kept = res.kept || [];
-      out.keptCount = res.keptCount || 0;
-      out.textEngine = res.textEngine || '';
-      out.textError = res.textError || '';
-      out.error = res.textError || res.error || ((settings.person && res.engine === 'none') ? 'face_unavailable' : '');
       if (!res.count) return out;
       var enc = canvasToJpeg(canvas, opts.quality == null ? 0.80 : opts.quality);
       return {
         dataUrl: enc.dataUrl, b64: enc.b64, w: enc.w, h: enc.h,
         regions: res.regions, masked: true, engine: res.engine,
         faces: res.faces, text: res.text, kept: res.kept, keptCount: res.keptCount,
-        textEngine: res.textEngine, textError: res.textError,
-        error: res.textError || res.error || ((settings.person && res.engine === 'none') ? 'face_unavailable' : '')
+        textEngine: res.textEngine, textError: res.textError
       };
     } catch (e) {
-      out.error = 'mask_failed';
       return out;
     }
   };
