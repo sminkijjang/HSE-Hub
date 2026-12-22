@@ -1,7 +1,7 @@
 {
   "tag": "after",
-  "pass": 48,
-  "total": 48,
+  "pass": 61,
+  "total": 61,
   "failed": [],
   "checks": [
     {
@@ -52,7 +52,7 @@
     {
       "name": "이름이 같은 서로 다른 사진 2장을 둘 다 보존(덮어쓰기·무시 없음)",
       "pass": true,
-      "detail": "{'count': 2, 'names': ['image.jpg', 'image (2).jpg'], 'uids': ['p_mxxz9lsk_2e9l2', 'p_mxxz9lwp_3dmjw'], 'keys': ['5d88414ca260ccd4a2e8e360', '3367623ccfdfb5dd4d15f4ad'], 'sources': ['image.jpg', 'image.jpg'], 'listRows': ['글자 1image.jpg640×420 · 7KB🖌 가리기↔ 교체×', '글자 1image (2).jpg640×420 · 7KB🖌 가리기↔ 교체×']}"
+      "detail": "{'count': 2, 'names': ['image.jpg', 'image (2).jpg'], 'uids': ['p_mxy29vuv_2d4x7', 'p_mxy29vyr_362sm'], 'keys': ['5d88414ca260ccd4a2e8e360', '3367623ccfdfb5dd4d15f4ad'], 'sources': ['image.jpg', 'image.jpg'], 'listRows': ['글자 1image.jpg640×420 · 7KB🖌 가리기↔ 교체×', '글자 1image (2).jpg640×420 · 7KB🖌 가리기↔ 교체×']}"
     },
     {
       "name": "사진 카드에 교체 버튼이 사진마다 따로 있음",
@@ -67,12 +67,12 @@
     {
       "name": "사진 추가로 작업명·문서번호·편집 내용이 초기화되지 않음",
       "pass": true,
-      "detail": "{'before': {'task': '보존 테스트 작업', 'docNo': 'HSE-JSA-2026-001', 'first': '직접 수정한 작업내용', 'uids': ['p_mxxz9lwp_3dmjw', 'p_mxxz9o9b_4jyt7'], 'keys': ['3367623ccfdfb5dd4d15f4ad', '5d88414ca260ccd4a2e8e360'], 'names': ['image (2).jpg', 'image.jpg']}, 'after': {'task': '보존 테스트 작업', 'docNo': 'HSE-JSA-2026-001', 'first': '직접 수정한 작업내용', 'count': 3, 'names': ['image (2).jpg', 'image.jpg', 'extra.jpg']}}"
+      "detail": "{'before': {'task': '보존 테스트 작업', 'docNo': 'HSE-JSA-2026-001', 'first': '직접 수정한 작업내용', 'uids': ['p_mxy29vyr_362sm', 'p_mxy29ybr_4sz54'], 'keys': ['3367623ccfdfb5dd4d15f4ad', '5d88414ca260ccd4a2e8e360'], 'names': ['image (2).jpg', 'image.jpg']}, 'after': {'task': '보존 테스트 작업', 'docNo': 'HSE-JSA-2026-001', 'first': '직접 수정한 작업내용', 'count': 3, 'names': ['image (2).jpg', 'image.jpg', 'extra.jpg']}}"
     },
     {
       "name": "사진 교체는 선택한 사진만 바꾸고 다른 사진·작업명·편집 내용 보존",
       "pass": true,
-      "detail": "{'target': 'p_mxxz9o9b_4jyt7', 'other': 'p_mxxz9lwp_3dmjw', 'after': {'task': '보존 테스트 작업', 'first': '직접 수정한 작업내용', 'photos': [{'uid': 'p_mxxz9lwp_3dmjw', 'name': 'image (2).jpg', 'key': '3367623ccfdfb5dd4d15f4ad'}, {'uid': 'p_mxxz9sbg_69d20', 'name': 'replacement.jpg', 'key': 'cac1d536ed92df2df93979a9'}, {'uid': 'p_mxxz9qm2_5gi3b', 'name': 'extra.jpg', 'key': 'cac1d536ed92df2df93979a9'}], 'count': 3}}"
+      "detail": "{'target': 'p_mxy29ybr_4sz54', 'other': 'p_mxy29vyr_362sm', 'after': {'task': '보존 테스트 작업', 'first': '직접 수정한 작업내용', 'photos': [{'uid': 'p_mxy29vyr_362sm', 'name': 'image (2).jpg', 'key': '3367623ccfdfb5dd4d15f4ad'}, {'uid': 'p_mxy2a2e4_6b35f', 'name': 'replacement.jpg', 'key': 'cac1d536ed92df2df93979a9'}, {'uid': 'p_mxy2a0oo_5eeps', 'name': 'extra.jpg', 'key': 'cac1d536ed92df2df93979a9'}], 'count': 3}}"
     },
     {
       "name": "영상 첨부 시 장면이 사진 목록에 들어오고 최대 5장을 지킴",
@@ -167,7 +167,7 @@
     {
       "name": "member: 저장 응답 유실 시 편집 내용 보존·재시도 안내·저장 키 유지",
       "pass": true,
-      "detail": "{'hint': '저장 실패: Failed to fetch — 편집 내용은 보존했습니다. 「저장」을 다시 누르면 같은 저장을 재시도합니다(중복 문서 방지 키 유지).', 'first': '저장 실패에도 남을 수정', 'rows': 1, 'inserts': 1, 'saveKey': 'sv_mxxzagju_t92ne9ev', 'current': False}"
+      "detail": "{'hint': '저장 실패: Failed to fetch — 편집 내용은 보존했습니다. 「저장」을 다시 누르면 같은 저장을 재시도합니다(중복 문서 방지 키 유지).', 'first': '저장 실패에도 남을 수정', 'rows': 1, 'inserts': 1, 'saveKey': 'sv_mxy2aqmy_8s8pwp8b', 'current': False}"
     },
     {
       "name": "member: 응답 유실 뒤 재시도가 중복 문서를 만들지 않고 기존 저장에 연결(멱등)",
@@ -243,6 +243,71 @@
       "name": "기존 파일 개선: 이름이 같은 서로 다른 문서 사진 2장을 모두 읽는다(내용 해시로만 중복 판단)",
       "pass": true,
       "detail": "{'n': 2, 'names': ['image.jpg', 'image (2).jpg'], 'keys': ['57d3d539d5b4ab9d9b11337d', '94cda57932258e089c4e0d81'], 'failures': 0}"
+    },
+    {
+      "name": "UX34-01: 지연 변환 중 대상 사진을 삭제하면 교체를 폐기하고 다른 사진을 덮어쓰지 않는다",
+      "pass": true,
+      "detail": "{'after': [{'uid': 'p_mxy2bc1v_12d0o', 'name': 'A.jpg', 'key': '5d88414ca260ccd4a2e8e360', 'size': 7}, {'uid': 'p_mxy2bc9h_3ybdh', 'name': 'C.jpg', 'key': 'cac1d536ed92df2df93979a9', 'size': 7}], 'toast': '교체하려던 사진이 삭제되어 교체를 반영하지 않았습니다.'}"
+    },
+    {
+      "name": "UX34-01: 지연 변환 중 대상 삭제 뒤 같은 자리에 새 사진을 추가해도 새 사진을 덮어쓰지 않는다",
+      "pass": true,
+      "detail": "{'before': [{'uid': 'p_mxy2bho5_12r17', 'name': 'A.jpg', 'key': '5d88414ca260ccd4a2e8e360', 'size': 7}, {'uid': 'p_mxy2bkdw_3jr2z', 'name': 'added.jpg', 'key': 'cac1d536ed92df2df93979a9', 'size': 7}], 'after': [{'uid': 'p_mxy2bho5_12r17', 'name': 'A.jpg', 'key': '5d88414ca260ccd4a2e8e360', 'size': 7}, {'uid': 'p_mxy2bkdw_3jr2z', 'name': 'added.jpg', 'key': 'cac1d536ed92df2df93979a9', 'size': 7}]}"
+    },
+    {
+      "name": "UX34-01: 지연 변환 중 앞 사진이 삭제돼 위치가 옮겨져도 옮겨진 자리의 원래 사진만 교체하고 다른 사진은 보존",
+      "pass": true,
+      "detail": "{'before': [{'uid': 'p_mxy2bnlu_2pyoi', 'name': 'B.jpg', 'key': '3367623ccfdfb5dd4d15f4ad', 'size': 7}, {'uid': 'p_mxy2bq7t_36r0v', 'name': 'added.jpg', 'key': 'cac1d536ed92df2df93979a9', 'size': 7}], 'after': [{'uid': 'p_mxy2bqgg_4qg1o', 'name': 'replacement.jpg', 'key': '5d88414ca260ccd4a2e8e360', 'size': 7}, {'uid': 'p_mxy2bq7t_36r0v', 'name': 'added.jpg', 'key': 'cac1d536ed92df2df93979a9', 'size': 7}]}"
+    },
+    {
+      "name": "UX34-01: 지연 변환 중 새 문서로 전환하면 교체를 폐기하고 새 문서의 사진을 덮어쓰지 않는다",
+      "pass": true,
+      "detail": "{'before': [{'uid': 'p_mxy2bw6e_3h1jm', 'name': 'E.jpg', 'key': '3367623ccfdfb5dd4d15f4ad', 'size': 7}, {'uid': 'p_mxy2bwas_4o4m8', 'name': 'F.jpg', 'key': 'cac1d536ed92df2df93979a9', 'size': 7}], 'after': [{'uid': 'p_mxy2bw6e_3h1jm', 'name': 'E.jpg', 'key': '3367623ccfdfb5dd4d15f4ad', 'size': 7}, {'uid': 'p_mxy2bwas_4o4m8', 'name': 'F.jpg', 'key': 'cac1d536ed92df2df93979a9', 'size': 7}], 'doc': {'doc': False, 'toast': '문서가 바뀌어 선택한 사진 교체를 반영하지 않았습니다.'}}"
+    },
+    {
+      "name": "UX34-02 준비: 첫 저장 성공(문서 1건·키 정리)",
+      "pass": true,
+      "detail": "{'rows': [{'id': 'db-1', 'no': 'HSE-JSA-2026-001', 'rev': '0', 'key': 'sv_mxy2c0dk_cghivwfs'}], 'cur': 'db-1', 'docNo': 'HSE-JSA-2026-001', 'rev': '0', 'key': None, 'attempt': None}"
+    },
+    {
+      "name": "UX34-02: 새 개정판 저장 응답 유실 — 실패 안내·편집 보존·키/문서번호/개정 유지(재시도 전)",
+      "pass": true,
+      "detail": "{'mode_click': {'mode': 'revision', 'key': None, 'attempt': None}, 'fail1': {'hint': '저장 실패: Failed to fetch — 편집 내용은 보존했습니다. 「저장」을 다시 누르면 같은 저장을 재시도합니다(중복 문서 방지 키 유지).', 'task': '개정 1차 편집', 'rows': [{'id': 'db-2', 'no': 'HSE-JSA-2026-001', 'rev': '1', 'key': 'sv_mxy2c2iw_j8v7pfhc'}, {'id': 'db-1', 'no': 'HSE-JSA-2026-001', 'rev': '0', 'key': 'sv_mxy2c0dk_cghivwfs'}], 'inserts': 2, 'key': 'sv_mxy2c2iw_j8v7pfhc', 'attempt': {'mode': 'revision', 'baseId': 'db-1', 'key': 'sv_mxy2c2iw_j8v7pfhc', 'do"
+    },
+    {
+      "name": "UX34-02: 개정판 응답 유실 뒤 재시도 — 같은 키·번호·개정으로 이미 기록된 행에 연결(중복·충돌 없음)하고 재시도 사이 편집을 반영",
+      "pass": true,
+      "detail": "{'hint': '', 'rows': [{'id': 'db-2', 'no': 'HSE-JSA-2026-001', 'rev': '1', 'key': 'sv_mxy2c2iw_j8v7pfhc', 'task': '개정 재시도 편집'}, {'id': 'db-1', 'no': 'HSE-JSA-2026-001', 'rev': '0', 'key': 'sv_mxy2c0dk_cghivwfs', 'task': '초기 편집'}], 'inserts': 2, 'updates': 1, 'cur': {'id': 'db-2', 'no': 'HSE-JSA-2026-001', 'rev': '1', 'key': 'sv_mxy2c2iw_j8v7pfhc'}, 'edited': False, 'dirty': False, 'key': None, 'attempt': None, 'conflictHidden': True}"
+    },
+    {
+      "name": "UX34-02: 저장이 끝난 뒤 의도적인 새 개정판은 새 키·Rev+1 로 새 개정 행을 만든다",
+      "pass": true,
+      "detail": "{'rows': [{'id': 'db-3', 'no': 'HSE-JSA-2026-001', 'rev': '2', 'key': 'sv_mxy2c77u_wkhov3s5'}, {'id': 'db-2', 'no': 'HSE-JSA-2026-001', 'rev': '1', 'key': 'sv_mxy2c2iw_j8v7pfhc'}, {'id': 'db-1', 'no': 'HSE-JSA-2026-001', 'rev': '0', 'key': 'sv_mxy2c0dk_cghivwfs'}], 'cur': {'id': 'db-3', 'no': 'HSE-JSA-2026-001', 'rev': '2', 'key': 'sv_mxy2c77u_wkhov3s5'}, 'key': None, 'attempt': None, 'inserts': 3}"
+    },
+    {
+      "name": "UX34-02: 새 문서로(복사) 저장 응답 유실 — 실패 안내·키/새 문서번호/Rev 0 유지(재시도 전)",
+      "pass": true,
+      "detail": "{'hint': '저장 실패: Failed to fetch — 편집 내용은 보존했습니다. 「저장」을 다시 누르면 같은 저장을 재시도합니다(중복 문서 방지 키 유지).', 'attempt': {'mode': 'copy', 'baseId': 'db-3', 'key': 'sv_mxy2cb97_s6n5gmk4', 'docNo': 'HSE-JSA-2026-002', 'rev': '0', 'sourceDocId': 'db-3'}, 'key': 'sv_mxy2cb97_s6n5gmk4', 'rows': [{'id': 'db-4', 'no': 'HSE-JSA-2026-002', 'rev': '0', 'key': 'sv_mxy2cb97_s6n5gmk4'}, {'id': 'db-3', 'no': 'HSE-JSA-2026-001', 'rev': '2', 'key': 'sv_mxy2c77u_wkhov3s5'}, {'id': 'db-2', 'no': 'HSE-JSA-2026-001', 'rev': '1', "
+    },
+    {
+      "name": "UX34-02: 복사 응답 유실 뒤 재시도 — 새 키를 만들지 않고 같은 복사 행에 연결(중복 복사·충돌 없음)",
+      "pass": true,
+      "detail": "{'hint': '', 'rows': [{'id': 'db-4', 'no': 'HSE-JSA-2026-002', 'rev': '0', 'key': 'sv_mxy2cb97_s6n5gmk4'}, {'id': 'db-3', 'no': 'HSE-JSA-2026-001', 'rev': '2', 'key': 'sv_mxy2c77u_wkhov3s5'}, {'id': 'db-2', 'no': 'HSE-JSA-2026-001', 'rev': '1', 'key': 'sv_mxy2c2iw_j8v7pfhc'}, {'id': 'db-1', 'no': 'HSE-JSA-2026-001', 'rev': '0', 'key': 'sv_mxy2c0dk_cghivwfs'}], 'inserts': 4, 'updates': 2, 'cur': {'id': 'db-4', 'no': 'HSE-JSA-2026-002', 'rev': '0', 'key': 'sv_mxy2cb97_s6n5gmk4'}, 'edited': False, "
+    },
+    {
+      "name": "UX34-02: 복사 완료 뒤 의도적인 새 복사는 새 문서번호·새 키로 별도 문서를 만든다",
+      "pass": true,
+      "detail": "{'rows': [{'id': 'db-5', 'no': 'HSE-JSA-2026-003', 'rev': '0', 'key': 'sv_mxy2cfx9_89yp49e2'}, {'id': 'db-4', 'no': 'HSE-JSA-2026-002', 'rev': '0', 'key': 'sv_mxy2cb97_s6n5gmk4'}, {'id': 'db-3', 'no': 'HSE-JSA-2026-001', 'rev': '2', 'key': 'sv_mxy2c77u_wkhov3s5'}, {'id': 'db-2', 'no': 'HSE-JSA-2026-001', 'rev': '1', 'key': 'sv_mxy2c2iw_j8v7pfhc'}, {'id': 'db-1', 'no': 'HSE-JSA-2026-001', 'rev': '0', 'key': 'sv_mxy2c0dk_cghivwfs'}], 'inserts': 5, 'cur': {'id': 'db-5', 'no': 'HSE-JSA-2026-003', 'r"
+    },
+    {
+      "name": "UX34-02: 실패한 복사 시도 뒤 저장 방식(덮어쓰기)으로 바꾸면 의도적 새 저장으로 새 키를 발급해 현재 문서를 제자리 갱신한다(중복 생성 없음)",
+      "pass": true,
+      "detail": "{'fail_copy2': {'attempt': {'mode': 'copy', 'baseId': 'db-5', 'key': 'sv_mxy2cjym_s6u2l7za', 'docNo': 'HSE-JSA-2026-004', 'rev': '0', 'sourceDocId': 'db-5'}, 'key': 'sv_mxy2cjym_s6u2l7za', 'rows': 6, 'curId': 'db-5', 'updates': 2, 'inserts': 6}, 'switched': {'mode': 'overwrite', 'attempt': None, 'key': None}, 'over': {'rows': [{'id': 'db-6', 'no': 'HSE-JSA-2026-004', 'rev': '0', 'key': 'sv_mxy2cjym_s6u2l7za', 'task': '개정 재시도 편집'}, {'id': 'db-5', 'no': 'HSE-JSA-2026-003', 'rev': '0', 'key': 'sv_m"
+    },
+    {
+      "name": "UX34-02: 콘솔 오류 없음",
+      "pass": true,
+      "detail": "[]"
     }
   ],
   "metrics": {
@@ -310,8 +375,8 @@
         "image (2).jpg"
       ],
       "uids": [
-        "p_mxxz9lsk_2e9l2",
-        "p_mxxz9lwp_3dmjw"
+        "p_mxy29vuv_2d4x7",
+        "p_mxy29vyr_362sm"
       ],
       "keys": [
         "5d88414ca260ccd4a2e8e360",

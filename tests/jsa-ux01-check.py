@@ -12,6 +12,7 @@
   verification/issue-34-jsa-ux/shots/*
 """
 import argparse
+import base64
 import json
 import os
 import sys
@@ -159,6 +160,71 @@ def serve(root):
 def img_payload(name, filename):
     with open(os.path.join(FIX, filename), "rb") as f:
         return {"name": name, "mimeType": "image/jpeg", "buffer": f.read()}
+
+
+# UX34-01 회귀시험용 — 사진 교체 변환(가림) 단계를 시험이 원하는 시점까지 붙잡아 두는 지연 게이트.
+# 게이트는 "다음 1회"의 maskDataUrl 만 붙잡고, 나머지 첨부는 정상 처리된다.
+GATE_JS = r"""() => {
+  const rr = window.JSARedact;
+  if (!rr || !rr.maskDataUrl) return false;
+  if (!window.__repGate) {
+    const orig = rr.maskDataUrl.bind(rr);
+    window.__repGate = { blockNext: false, hit: 0, waiters: [] };
+    rr.maskDataUrl = function (dataUrl, meta) {
+      const g = window.__repGate;
+      if (g.blockNext) {
+        g.blockNext = false;
+        g.hit++;
+        return new Promise((resolve) => { g.waiters.push(() => resolve(orig(dataUrl, meta))); });
+      }
+      return orig(dataUrl, meta);
+    };
+    window.__repRelease = function () {
+      const g = window.__repGate;
+      const ws = g.waiters.splice(0);
+      ws.forEach((fn) => fn());
+    };
+  }
+  window.__repGate.blockNext = true;
+  window.__repGate.hit = 0;
+  window.__repGate.waiters = [];
+  return true;
+}"""
+
+
+def arm_replace_gate(page):
+    return page.evaluate(GATE_JS)
+
+
+def start_replace(page, uid, name, fixture):
+    page.evaluate("(uid) => { document.getElementById('photoReplaceInput').setAttribute('data-target-uid', uid); }", uid)
+    page.set_input_files("#photoReplaceInput", [img_payload(name, fixture)])
+    page.wait_for_function("() => window.__repGate && window.__repGate.hit >= 1", timeout=10000)
+
+
+def release_replace(page):
+    page.evaluate("() => window.__repRelease()")
+    page.wait_for_timeout(2500)
+
+
+def add_file_direct(page, name, fixture):
+    """직렬 첨부 큐 밖에서 바로 첨부 — 교체 변환이 붙잡혀 있는 동안의 추가 첨부를 합성한다."""
+    with open(os.path.join(FIX, fixture), "rb") as f:
+        b64 = base64.b64encode(f.read()).decode()
+    page.evaluate("""async ({name, b64}) => {
+      const bin = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+      const file = new File([bin], name, { type: 'image/jpeg' });
+      if (JSA.addFiles) { await JSA.addFiles([file]); return; }
+      /* 수정 전 기준 SHA(e41c77d) 비교용 — 공개 첨부 함수가 없어 목록에 직접 넣는다 */
+      const uid = 'p_fake_' + Math.random().toString(36).slice(2, 8);
+      const base = JSA.state.photos[0] || {};
+      JSA.state.photos.push({ id: uid, uid: uid, name: name, sourceName: name, contentKey: 'fake_' + uid,
+        dataUrl: base.dataUrl || '', b64: base.b64 || '', w: base.w || 10, h: base.h || 10, sizeKB: 1, regions: [] });
+    }""", {"name": name, "b64": b64})
+
+
+def photo_snapshot(page):
+    return page.evaluate("() => (JSA.state.photos || []).map((p) => ({uid: p.uid, name: p.name, key: p.contentKey, size: p.sizeKB}))")
 
 
 class Checks:
@@ -718,6 +784,277 @@ def run(tag, root):
              keys: JSA.state.upDocImages.map(x=>x.contentKey), failures: (JSA.state.attachFailures||[]).length})""")
         ck.ok("기존 파일 개선: 이름이 같은 서로 다른 문서 사진 2장을 모두 읽는다(내용 해시로만 중복 판단)",
               upd["n"] == 2 and len(set(upd["keys"])) == 2, upd)
+        ctx.close()
+
+        # =============================================================== 7) FIX-01 UX34-01 — 사진 교체 비동기 변환 중 삭제·추가·문서 전환 경합
+        def ux3401_page():
+            ctx, page, stub = new_page(browser, base, mobile=True)
+            page.on("dialog", lambda d: d.accept())
+            goto(page, base)
+            return ctx, page
+
+        def upload_list(page, specs):
+            page.set_input_files("#fileInput", [img_payload(n, f) for n, f in specs])
+            page.wait_for_timeout(3400)
+
+        # 7-A 지연 변환 중 대상 삭제 → 폐기(다른 사진 덮어쓰기 없음)
+        ctx, page = ux3401_page()
+        upload_list(page, [("A.jpg", "jsa-batch-photo-1.jpg"), ("B.jpg", "jsa-batch-photo-2.jpg"), ("C.jpg", "jsa-batch-photo-3.jpg")])
+        snap = photo_snapshot(page)
+        uid_a, uid_b, uid_c = [p["uid"] for p in snap]
+        armed = arm_replace_gate(page)
+        start_replace(page, uid_b, "replacement.jpg", "jsa-batch-photo-1.jpg")
+        page.evaluate("(uid) => { const b = document.querySelector('[data-rm-photo=\"' + uid + '\"]'); if (b) b.click(); }", uid_b)
+        page.wait_for_timeout(200)
+        release_replace(page)
+        after = photo_snapshot(page)
+        toast_txt = page.evaluate("() => (document.getElementById('toast').innerText || '').trim()")
+        ck.ok("UX34-01: 지연 변환 중 대상 사진을 삭제하면 교체를 폐기하고 다른 사진을 덮어쓰지 않는다",
+              armed and len(after) == 2 and [p["uid"] for p in after] == [uid_a, uid_c]
+              and [p["key"] for p in after] == [snap[0]["key"], snap[2]["key"]]
+              and [p["name"] for p in after] == ["A.jpg", "C.jpg"] and "삭제" in toast_txt,
+              {"after": after, "toast": toast_txt})
+        ctx.close()
+
+        # 7-B 지연 변환 중 대상 삭제 + 같은 자리에 새 사진 추가 → 새 사진을 덮어쓰지 않음
+        ctx, page = ux3401_page()
+        upload_list(page, [("A.jpg", "jsa-batch-photo-1.jpg"), ("B.jpg", "jsa-batch-photo-2.jpg")])
+        snap = photo_snapshot(page)
+        uid_a, uid_b = snap[0]["uid"], snap[1]["uid"]
+        arm_replace_gate(page)
+        start_replace(page, uid_b, "replacement.jpg", "jsa-batch-photo-1.jpg")
+        page.evaluate("(uid) => { const b = document.querySelector('[data-rm-photo=\"' + uid + '\"]'); if (b) b.click(); }", uid_b)
+        page.wait_for_timeout(150)
+        add_file_direct(page, "added.jpg", "jsa-batch-photo-3.jpg")
+        page.wait_for_timeout(150)
+        before_rel = photo_snapshot(page)
+        release_replace(page)
+        after = photo_snapshot(page)
+        ck.ok("UX34-01: 지연 변환 중 대상 삭제 뒤 같은 자리에 새 사진을 추가해도 새 사진을 덮어쓰지 않는다",
+              len(before_rel) == 2 and len(after) == 2
+              and after[0]["uid"] == uid_a and after[0]["key"] == snap[0]["key"]
+              and after[1]["uid"] == before_rel[1]["uid"] and after[1]["name"] == "added.jpg"
+              and after[1]["key"] == before_rel[1]["key"],
+              {"before": before_rel, "after": after})
+        ctx.close()
+
+        # 7-C 지연 변환 중 앞 사진 삭제(인덱스 이동) + 추가 → 옮겨진 자리의 원래 사진만 교체
+        ctx, page = ux3401_page()
+        upload_list(page, [("A.jpg", "jsa-batch-photo-1.jpg"), ("B.jpg", "jsa-batch-photo-2.jpg")])
+        snap = photo_snapshot(page)
+        uid_a, uid_b = snap[0]["uid"], snap[1]["uid"]
+        arm_replace_gate(page)
+        start_replace(page, uid_b, "replacement.jpg", "jsa-batch-photo-1.jpg")
+        page.evaluate("(uid) => { const b = document.querySelector('[data-rm-photo=\"' + uid + '\"]'); if (b) b.click(); }", uid_a)
+        page.wait_for_timeout(150)
+        add_file_direct(page, "added.jpg", "jsa-batch-photo-3.jpg")
+        page.wait_for_timeout(150)
+        before_rel = photo_snapshot(page)
+        release_replace(page)
+        after = photo_snapshot(page)
+        ck.ok("UX34-01: 지연 변환 중 앞 사진이 삭제돼 위치가 옮겨져도 옮겨진 자리의 원래 사진만 교체하고 다른 사진은 보존",
+              len(before_rel) == 2 and len(after) == 2
+              and after[0]["name"] == "replacement.jpg" and after[0]["uid"] != uid_b and after[0]["key"] == snap[0]["key"]
+              and after[1]["uid"] == before_rel[1]["uid"] and after[1]["name"] == "added.jpg"
+              and after[1]["key"] == before_rel[1]["key"],
+              {"before": before_rel, "after": after})
+        ctx.close()
+
+        # 7-D 지연 변환 중 새 문서로 전환 → 폐기(새 문서 사진 덮어쓰기 없음)
+        ctx, page = ux3401_page()
+        upload_list(page, [("A.jpg", "jsa-batch-photo-1.jpg"), ("B.jpg", "jsa-batch-photo-2.jpg")])
+        snap = photo_snapshot(page)
+        uid_b = snap[1]["uid"]
+        arm_replace_gate(page)
+        start_replace(page, uid_b, "replacement.jpg", "jsa-batch-photo-1.jpg")
+        page.evaluate("() => document.getElementById('btnNewDoc').click()")
+        page.wait_for_timeout(300)
+        add_file_direct(page, "E.jpg", "jsa-batch-photo-2.jpg")
+        add_file_direct(page, "F.jpg", "jsa-batch-photo-3.jpg")
+        page.wait_for_timeout(150)
+        before_rel = photo_snapshot(page)
+        release_replace(page)
+        after = photo_snapshot(page)
+        doc_state = page.evaluate("() => ({doc: !!JSA.state.doc, toast: (document.getElementById('toast').innerText || '').trim()})")
+        ck.ok("UX34-01: 지연 변환 중 새 문서로 전환하면 교체를 폐기하고 새 문서의 사진을 덮어쓰지 않는다",
+              len(before_rel) == 2 and len(after) == 2
+              and [p["uid"] for p in after] == [p["uid"] for p in before_rel]
+              and [p["key"] for p in after] == [p["key"] for p in before_rel]
+              and [p["name"] for p in after] == ["E.jpg", "F.jpg"] and doc_state["doc"] is False
+              and "문서가 바뀌어" in doc_state["toast"],
+              {"before": before_rel, "after": after, "doc": doc_state})
+        ctx.close()
+
+        # =============================================================== 8) FIX-01 UX34-02 — 복사/개정 저장 멱등 키·번호·개정 유지
+        ctx, page, stub = new_page(browser, base, mobile=True, role="member", session=True)
+        page.on("dialog", lambda d: d.accept())
+        errs4 = []
+        page.on("pageerror", lambda e: errs4.append(str(e)))
+        goto(page, base)
+        page.wait_for_timeout(600)
+        page.fill("#fTaskName", "멱등 저장 테스트")
+        page.click("#btnAnalyze")
+        page.wait_for_selector("#secResult:not(.hidden)", timeout=10000)
+        page.wait_for_timeout(400)
+        page.evaluate("""() => { const ta = document.querySelector('#phaseEditors textarea[data-cell$="task"]'); if (ta) { ta.value='초기 편집'; ta.dispatchEvent(new Event('input', {bubbles:true})); } }""")
+        page.click("#btnSave")
+        page.wait_for_timeout(300)
+        page.click("#btnSaveGo")
+        page.wait_for_timeout(800)
+        base_state = page.evaluate("""() => ({rows: window.__mockDb.rows.map(r => ({id:r.id, no:r.doc_no, rev:String(r.revision_no), key:((r.workflow||{}).save||{}).key})),
+             cur: (JSA.state.current||{}).id||null, docNo: (JSA.state.current||{}).meta && JSA.state.current.meta.docNo,
+             rev: (JSA.state.current||{}).meta && JSA.state.current.meta.rev, key: JSA.state.saveKey, attempt: JSA.state.saveAttempt})""")
+        ck.ok("UX34-02 준비: 첫 저장 성공(문서 1건·키 정리)",
+              len(base_state["rows"]) == 1 and base_state["cur"] and base_state["docNo"]
+              and base_state["key"] is None and base_state["attempt"] is None, base_state)
+        key0 = base_state["rows"][0]["key"]
+
+        # 8-1 새 개정판 저장 응답 유실 → 재시도 전까지 키·문서번호·개정 유지 · 편집 보존
+        page.click('#svModes [data-savemode="revision"]')
+        page.wait_for_timeout(200)
+        mode_click = page.evaluate("() => ({mode: JSA.state.saveMode, key: JSA.state.saveKey, attempt: JSA.state.saveAttempt})")
+        page.evaluate("""() => { const ta = document.querySelector('#phaseEditors textarea[data-cell$="task"]'); if (ta) { ta.value='개정 1차 편집'; ta.dispatchEvent(new Event('input', {bubbles:true})); } }""")
+        page.evaluate("() => { window.__mockDb.insertNetworkFailOnce = true; }")
+        page.click("#btnSaveGo")
+        page.wait_for_timeout(800)
+        fail1 = page.evaluate("""() => ({hint: svHint.innerText, task: JSA.state.doc.phases[0].rows[0].task,
+             rows: window.__mockDb.rows.map(r => ({id:r.id, no:r.doc_no, rev:String(r.revision_no), key:((r.workflow||{}).save||{}).key})),
+             inserts: window.__mockDb.inserts, key: JSA.state.saveKey, attempt: JSA.state.saveAttempt,
+             curId: (JSA.state.current||{}).id||null, curRev: (JSA.state.current||{}).meta && JSA.state.current.meta.rev,
+             conflictHidden: document.getElementById('saveConflictBox').classList.contains('hidden')})""")
+        ck.ok("UX34-02: 새 개정판 저장 응답 유실 — 실패 안내·편집 보존·키/문서번호/개정 유지(재시도 전)",
+              mode_click["mode"] == "revision" and "실패" in fail1["hint"] and fail1["task"] == "개정 1차 편집"
+              and len(fail1["rows"]) == 2 and fail1["key"] and fail1["attempt"]
+              and fail1["attempt"]["mode"] == "revision" and fail1["attempt"]["key"] == fail1["key"]
+              and fail1["attempt"]["docNo"] == base_state["docNo"] and fail1["attempt"]["rev"] == "1"
+              and fail1["key"] != key0 and fail1["curId"] == base_state["cur"] and fail1["curRev"] == "0"
+              and fail1["conflictHidden"],
+              {"mode_click": mode_click, "fail1": fail1})
+
+        # 8-2 응답 유실 뒤 편집을 고쳐 재시도 → 같은 키·번호·개정으로 기존 개정 행에 연결 + 최신 편집 반영
+        page.evaluate("""() => { const ta = document.querySelector('#phaseEditors textarea[data-cell$="task"]'); if (ta) { ta.value='개정 재시도 편집'; ta.dispatchEvent(new Event('input', {bubbles:true})); } }""")
+        page.click("#btnSaveGo")
+        page.wait_for_timeout(900)
+        rec1 = page.evaluate("""() => ({hint: svHint.innerText, rows: window.__mockDb.rows.map(r => ({id:r.id, no:r.doc_no, rev:String(r.revision_no), key:((r.workflow||{}).save||{}).key, task:(r.items||[])[0]&&r.items[0].task})),
+             inserts: window.__mockDb.inserts, updates: window.__mockDb.updates,
+             cur: (JSA.state.current||{}) && {id:JSA.state.current.id, no:JSA.state.current.meta.docNo, rev:JSA.state.current.meta.rev, key:((JSA.state.current.workflow||{}).save||{}).key},
+             edited: JSA.state.edited, dirty: JSA.state.dirty, key: JSA.state.saveKey, attempt: JSA.state.saveAttempt,
+             conflictHidden: document.getElementById('saveConflictBox').classList.contains('hidden')})""")
+        rev_rows = [r for r in rec1["rows"] if r["rev"] == "1"]
+        ck.ok("UX34-02: 개정판 응답 유실 뒤 재시도 — 같은 키·번호·개정으로 이미 기록된 행에 연결(중복·충돌 없음)하고 재시도 사이 편집을 반영",
+              len(rec1["rows"]) == 2 and rec1["inserts"] == 2 and rec1["conflictHidden"]
+              and len(rev_rows) == 1 and rev_rows[0]["id"] == rec1["cur"]["id"] and rev_rows[0]["no"] == base_state["docNo"]
+              and rev_rows[0]["key"] == fail1["key"] and rev_rows[0]["task"] == "개정 재시도 편집"
+              and rec1["cur"]["no"] == base_state["docNo"] and rec1["cur"]["rev"] == "1" and rec1["cur"]["key"] == fail1["key"]
+              and rec1["edited"] is False and rec1["dirty"] is False and rec1["key"] is None and rec1["attempt"] is None,
+              rec1)
+
+        # 8-3 저장이 끝난 뒤 의도적인 새 개정판 → 새 키·Rev+1 로 새 개정 행
+        page.click("#btnSave")
+        page.wait_for_timeout(300)
+        page.click('#svModes [data-savemode="revision"]')
+        page.wait_for_timeout(150)
+        page.click("#btnSaveGo")
+        page.wait_for_timeout(900)
+        rev2 = page.evaluate("""() => ({rows: window.__mockDb.rows.map(r => ({id:r.id, no:r.doc_no, rev:String(r.revision_no), key:((r.workflow||{}).save||{}).key})),
+             cur: (JSA.state.current||{}) && {id:JSA.state.current.id, no:JSA.state.current.meta.docNo, rev:JSA.state.current.meta.rev, key:((JSA.state.current.workflow||{}).save||{}).key},
+             key: JSA.state.saveKey, attempt: JSA.state.saveAttempt, inserts: window.__mockDb.inserts})""")
+        rev2_row = [r for r in rev2["rows"] if r["rev"] == "2"]
+        ck.ok("UX34-02: 저장이 끝난 뒤 의도적인 새 개정판은 새 키·Rev+1 로 새 개정 행을 만든다",
+              len(rev2["rows"]) == 3 and rev2["inserts"] == 3 and len(rev2_row) == 1
+              and rev2_row[0]["no"] == base_state["docNo"] and rev2_row[0]["key"] != fail1["key"]
+              and rev2["cur"]["rev"] == "2" and rev2["cur"]["key"] == rev2_row[0]["key"]
+              and rev2["key"] is None and rev2["attempt"] is None,
+              rev2)
+
+        # 8-4 새 문서로(복사) 저장 응답 유실 → 키·새 문서번호·Rev 0 유지
+        key_rev2 = rev2_row[0]["key"] if rev2_row else None
+        page.click("#btnSave")
+        page.wait_for_timeout(300)
+        page.click('#svModes [data-savemode="copy"]')
+        page.wait_for_timeout(150)
+        page.evaluate("() => { window.__mockDb.insertNetworkFailOnce = true; }")
+        page.click("#btnSaveGo")
+        page.wait_for_timeout(800)
+        fail_copy = page.evaluate("""() => ({hint: svHint.innerText, attempt: JSA.state.saveAttempt, key: JSA.state.saveKey,
+             rows: window.__mockDb.rows.map(r => ({id:r.id, no:r.doc_no, rev:String(r.revision_no), key:((r.workflow||{}).save||{}).key})),
+             inserts: window.__mockDb.inserts, curId: (JSA.state.current||{}).id||null,
+             curRev: (JSA.state.current||{}).meta && JSA.state.current.meta.rev})""")
+        expected_copy_no = fail_copy["attempt"]["docNo"] if fail_copy["attempt"] else None
+        ck.ok("UX34-02: 새 문서로(복사) 저장 응답 유실 — 실패 안내·키/새 문서번호/Rev 0 유지(재시도 전)",
+              "실패" in fail_copy["hint"] and len(fail_copy["rows"]) == 4 and fail_copy["key"]
+              and fail_copy["attempt"] and fail_copy["attempt"]["mode"] == "copy"
+              and fail_copy["attempt"]["rev"] == "0" and fail_copy["attempt"]["key"] == fail_copy["key"]
+              and fail_copy["attempt"]["key"] != key_rev2 and expected_copy_no and expected_copy_no != base_state["docNo"]
+              and fail_copy["curId"] == rev2["cur"]["id"] and fail_copy["curRev"] == "2",
+              fail_copy)
+
+        # 8-5 복사 응답 유실 뒤 재시도 → 같은 복사 행에 연결(중복 복사 없음)
+        page.click("#btnSaveGo")
+        page.wait_for_timeout(900)
+        rec_copy = page.evaluate("""() => ({hint: svHint.innerText, rows: window.__mockDb.rows.map(r => ({id:r.id, no:r.doc_no, rev:String(r.revision_no), key:((r.workflow||{}).save||{}).key})),
+             inserts: window.__mockDb.inserts, updates: window.__mockDb.updates,
+             cur: (JSA.state.current||{}) && {id:JSA.state.current.id, no:JSA.state.current.meta.docNo, rev:JSA.state.current.meta.rev, key:((JSA.state.current.workflow||{}).save||{}).key},
+             edited: JSA.state.edited, dirty: JSA.state.dirty, key: JSA.state.saveKey, attempt: JSA.state.saveAttempt,
+             conflictHidden: document.getElementById('saveConflictBox').classList.contains('hidden')})""")
+        copy_rows = [r for r in rec_copy["rows"] if expected_copy_no and r["no"] == expected_copy_no]
+        ck.ok("UX34-02: 복사 응답 유실 뒤 재시도 — 새 키를 만들지 않고 같은 복사 행에 연결(중복 복사·충돌 없음)",
+              len(rec_copy["rows"]) == 4 and rec_copy["inserts"] == 4 and rec_copy["conflictHidden"]
+              and len(copy_rows) == 1 and copy_rows[0]["rev"] == "0" and copy_rows[0]["key"] == fail_copy["key"]
+              and rec_copy["cur"]["id"] == copy_rows[0]["id"] and rec_copy["cur"]["no"] == expected_copy_no
+              and rec_copy["cur"]["rev"] == "0" and rec_copy["cur"]["key"] == fail_copy["key"]
+              and rec_copy["edited"] is False and rec_copy["dirty"] is False
+              and rec_copy["key"] is None and rec_copy["attempt"] is None,
+              rec_copy)
+
+        # 8-6 복사 완료 뒤 의도적인 새 복사 → 새 문서번호·새 키로 별도 문서
+        page.click("#btnSave")
+        page.wait_for_timeout(300)
+        page.click('#svModes [data-savemode="copy"]')
+        page.wait_for_timeout(150)
+        page.click("#btnSaveGo")
+        page.wait_for_timeout(900)
+        copy2 = page.evaluate("""() => ({rows: window.__mockDb.rows.map(r => ({id:r.id, no:r.doc_no, rev:String(r.revision_no), key:((r.workflow||{}).save||{}).key})),
+             inserts: window.__mockDb.inserts,
+             cur: (JSA.state.current||{}) && {id:JSA.state.current.id, no:JSA.state.current.meta.docNo, rev:JSA.state.current.meta.rev, key:((JSA.state.current.workflow||{}).save||{}).key},
+             docNos: [...new Set(window.__mockDb.rows.map(r => r.doc_no))]})""")
+        ck.ok("UX34-02: 복사 완료 뒤 의도적인 새 복사는 새 문서번호·새 키로 별도 문서를 만든다",
+              len(copy2["rows"]) == 5 and copy2["inserts"] == 5 and len(copy2["docNos"]) == 3
+              and copy2["cur"]["no"] != expected_copy_no and copy2["cur"]["no"] != base_state["docNo"]
+              and copy2["cur"]["rev"] == "0" and copy2["cur"]["key"] != fail_copy["key"],
+              copy2)
+
+        # 8-7 실패한 복사 시도 뒤 저장 방식 전환(의도적 새 저장) → 새 키로 현재 문서를 제자리 갱신
+        page.click("#btnSave")
+        page.wait_for_timeout(300)
+        page.click('#svModes [data-savemode="copy"]')
+        page.wait_for_timeout(150)
+        page.evaluate("() => { window.__mockDb.insertNetworkFailOnce = true; }")
+        page.click("#btnSaveGo")
+        page.wait_for_timeout(800)
+        fail_copy2 = page.evaluate("""() => ({attempt: JSA.state.saveAttempt, key: JSA.state.saveKey, rows: window.__mockDb.rows.length,
+             curId: (JSA.state.current||{}).id||null, updates: window.__mockDb.updates, inserts: window.__mockDb.inserts})""")
+        page.click('#svModes [data-savemode="overwrite"]')
+        page.wait_for_timeout(150)
+        switched = page.evaluate("() => ({mode: JSA.state.saveMode, attempt: JSA.state.saveAttempt, key: JSA.state.saveKey})")
+        page.evaluate("""() => { const ta = document.querySelector('#phaseEditors textarea[data-cell$="task"]'); if (ta) { ta.value='덮어쓰기 편집'; ta.dispatchEvent(new Event('input', {bubbles:true})); } }""")
+        page.click("#btnSaveGo")
+        page.wait_for_timeout(900)
+        over = page.evaluate("""() => ({rows: window.__mockDb.rows.map(r => ({id:r.id, no:r.doc_no, rev:String(r.revision_no), key:((r.workflow||{}).save||{}).key, task:(r.items||[])[0]&&r.items[0].task})),
+             inserts: window.__mockDb.inserts, updates: window.__mockDb.updates,
+             cur: (JSA.state.current||{}) && {id:JSA.state.current.id, no:JSA.state.current.meta.docNo, rev:JSA.state.current.meta.rev, key:((JSA.state.current.workflow||{}).save||{}).key},
+             attempt: JSA.state.saveAttempt})""")
+        cur_row = [r for r in over["rows"] if r["id"] == fail_copy2["curId"]]
+        ck.ok("UX34-02: 실패한 복사 시도 뒤 저장 방식(덮어쓰기)으로 바꾸면 의도적 새 저장으로 새 키를 발급해 현재 문서를 제자리 갱신한다(중복 생성 없음)",
+              fail_copy2["attempt"] and fail_copy2["attempt"]["mode"] == "copy" and switched["mode"] == "overwrite"
+              and switched["attempt"] is None and switched["key"] is None
+              and len(over["rows"]) == fail_copy2["rows"] and over["inserts"] == fail_copy2["inserts"]
+              and over["updates"] > fail_copy2["updates"]
+              and over["cur"]["id"] == fail_copy2["curId"] and len(cur_row) == 1
+              and cur_row[0]["task"] == "덮어쓰기 편집" and cur_row[0]["key"] != fail_copy2["key"]
+              and over["attempt"] is None,
+              {"fail_copy2": fail_copy2, "switched": switched, "over": over})
+        ck.ok("UX34-02: 콘솔 오류 없음", len(errs4) == 0, errs4[:2])
         ctx.close()
 
         browser.close()

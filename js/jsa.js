@@ -271,6 +271,7 @@
     attachFailures: [],      /* {uid, file, code, message, target} — 첨부 오류를 따로 모아 보여 준다 */
     attachQueue: null,       /* 첨부 처리 직렬 큐 (iOS 연속 선택·영상 겹침 방지) */
     saveKey: null,           /* 저장 멱등 키 — 응답 유실 뒤 재시도로 중복 문서를 만들지 않는다 */
+    saveAttempt: null,       /* Issue #34 FIX-01(UX34-02) — 같은 논리 저장의 {key, mode, baseId, docNo, rev, sourceDocId} 를 재시도 동안 유지 */
     saveConflict: null,      /* {docNo, rev, message} — 문서 번호·개정 충돌(첨부 오류와 구분) */
     saving: false,
     detailLevel: 'simple',   /* 지금 고른 모드(다음 분석에 적용) */
@@ -744,11 +745,15 @@
     }
   }
 
-  /* 선택한 사진 하나만 교체 — 작업명·편집 내용·다른 사진은 그대로 둔다 */
+  /* 선택한 사진 하나만 교체 — 작업명·편집 내용·다른 사진은 그대로 둔다.
+     Issue #34 FIX-01(UX34-01): 비동기 변환(디코드·가림·해시) 전에 잡아 둔 배열 위치는 변환 중
+     삭제·추가·문서 전환으로 어긋날 수 있다. 변환이 끝난 시점에 문서 세대(docEpoch)와 대상 uid 의
+     현재 위치를 다시 확인해, 문서가 바뀌었거나 대상이 사라졌으면 덮어쓰지 않고 폐기하고,
+     위치가 옮겨졌으면 지금 그 uid 가 있는 자리만 교체한다. */
   async function replacePhoto(uid, file) {
     if (!file || !state.photos.length) return false;
-    var idx = findPhotoIndex(state.photos, uid);
-    if (idx < 0) return false;
+    if (findPhotoIndex(state.photos, uid) < 0) return false;
+    var epoch = state.docEpoch;          /* 변환 중 새 문서·새 결과로 바뀌면 폐기하기 위한 세대 */
     var f = file;
     if (window.JSAVideo && JSAVideo.isVideo(f)) {
       attachErrorFor(f, 'unsupported_type', '사진 교체에는 사진 파일(JPG·PNG·WEBP·HEIC)을 올려 주세요. 동영상은 「사진·동영상 첨부」로 추가할 수 있습니다.', 'photo');
@@ -768,8 +773,18 @@
       if (bmp.close) { try { bmp.close(); } catch (e) { /* ignore */ } }
       var masked = await maskPhotoForSend(out, f.name);
       var key = await contentKeyOf(masked.b64);
+      /* --- 변환 완료 시점 재확인 (UX34-01) --- */
+      if (state.docEpoch !== epoch) {
+        toast('문서가 바뀌어 선택한 사진 교체를 반영하지 않았습니다.', 'warn');
+        return false;         /* 새 문서·새 결과로 넘어갔으면 새 화면의 사진을 덮어쓰지 않는다 */
+      }
+      var idx = findPhotoIndex(state.photos, uid);   /* 그사이 삭제·추가로 위치가 옮겨졌을 수 있어 다시 찾는다 */
+      if (idx < 0) {
+        toast('교체하려던 사진이 삭제되어 교체를 반영하지 않았습니다.', 'warn');
+        return false;         /* 처리 중 삭제됐으면 부활시키지도, 같은 자리의 다른 사진을 덮어쓰지도 않는다 */
+      }
       var cur = state.photos[idx];
-      if (!cur) return false;   /* 처리 중 삭제됐으면 부활시키지 않는다 */
+      if (!cur) return false;
       var sourceName = f.name || cur.sourceName || cur.name;
       cur.uid = makeUid('p'); cur.id = cur.uid;
       cur.sourceName = sourceName;
@@ -1311,6 +1326,7 @@
     state.saveMode = 'insert';
     state.mediaRefs = [];
     state.saveKey = null;
+    state.saveAttempt = null;
     state.saveConflict = null;
     hideSaveConflict();
     state.docEpoch++;          /* 새 결과 = 새 문서 세대 — 이전 세대 비동기 응답을 무효화 */
@@ -3187,7 +3203,27 @@
       /* 같은 저장 키로 이미 저장된 행이 있으면(이전 응답 유실 뒤 재시도) 새로 넣지 않고 그 행을 돌려준다 */
       if (!(mode === 'update' && rec.id)) {
         var prev = await recoverSavedByKey(recKey);
-        if (prev) return prev;
+        if (prev) {
+          /* 내 이전 시도가 이미 기록됐다(응답 유실) — 새 행을 만들지 않고 그 행을 쓰되,
+             재시도 사이에 고친 내용이 있으면 같은 행에 반영해 편집 내용을 보존한다. */
+          var pm = prev.meta || {};
+          var sameId = trim(pm.docNo) === trim(rec.meta.docNo) &&
+            String(Number(pm.rev) || 0) === String(Number(rec.meta.rev) || 0);
+          if (sameId && prev.id) {
+            try {
+              var upRes = await sb.from('jsa_documents').update(recToRow(rec)).eq('id', prev.id).select('*').single();
+              if (upRes && !upRes.error && upRes.data) {
+                var upRec = rowToRec(upRes.data);
+                var cache0 = upsertRec(readLocal(LS_CACHE), upRec);
+                if (!writeLocal(LS_CACHE, cache0)) {
+                  writeLocal(LS_CACHE, cache0.map(function (d) { return Object.assign({}, d, { media: [] }); }));
+                }
+                return upRec;
+              }
+            } catch (e) { /* 반영 실패 시에도 이미 기록된 행을 돌려준다 */ }
+          }
+          return prev;
+        }
       }
       var row = recToRow(rec);
       var res;
@@ -3452,7 +3488,14 @@
     }).join('');
     box.querySelectorAll('[data-savemode]').forEach(function (b) {
       b.addEventListener('click', function () {
-        state.saveMode = b.getAttribute('data-savemode');
+        var nextMode = b.getAttribute('data-savemode');
+        if (nextMode !== state.saveMode) {
+          /* 저장 방식을 바꾸면 사용자가 의도적으로 새 논리 저장을 시작한 것 —
+             이전 저장의 멱등 키·문서번호·개정 초안(saveAttempt)을 버리고 새로 발급받는다(UX34-02). */
+          state.saveAttempt = null;
+          state.saveKey = null;
+        }
+        state.saveMode = nextMode;
         renderSaveModes();
       });
     });
@@ -3483,6 +3526,7 @@
     if ($('svDocNo')) $('svDocNo').value = no;
     if ($('fDocNo')) $('fDocNo').value = no;
     if ($('svHint')) $('svHint').textContent = '새 번호 ' + no + ' 로 저장합니다.';
+    state.saveAttempt = null;
     state.saveKey = newSaveKey();
     doSave();
   }
@@ -3500,6 +3544,7 @@
     if ($('fRev')) $('fRev').value = newRev;
     if ($('svRev')) $('svRev').textContent = newRev;
     if (state.current && trim((state.current.meta || {}).docNo) === docNo) state.saveMode = 'revision';
+    state.saveAttempt = null;
     state.saveKey = newSaveKey();
     renderSaveModes();
     if ($('svHint')) $('svHint').textContent = 'Rev ' + newRev + ' 새 개정판으로 저장합니다.';
@@ -3563,19 +3608,59 @@
       if (!trim(rec.meta.taskName)) { var ve = new Error('작업명을 입력해 주세요.'); ve.kind = 'validation'; throw ve; }
       if (!rec.items.length) { var ve2 = new Error('3단계 분석표에 최소 1행을 입력해 주세요.'); ve2.kind = 'validation'; throw ve2; }
 
-      if (!state.saveKey) state.saveKey = newSaveKey();
-      rec.saveKey = state.saveKey;
+      await ensureDocsLoaded();
       var mode = state.saveMode || (state.current ? 'overwrite' : 'insert');
+
+      /* Issue #34 FIX-01(UX34-02) — 같은 논리 저장의 키·문서번호·개정판 번호를 유지한다.
+         copy(새 문서로)·revision(새 개정판)은 시도마다 nextDocNo/Rev+1 을 새로 계산하면
+         저장이 이미 반영된 뒤 응답만 유실된 재시도에서 같은 행을 찾지 못해 중복 복사·개정 충돌이 난다.
+         → 최초 시도에서 발급한 {key, docNo, rev} 를 saveAttempt 에 저장해 성공할 때까지 재사용하고,
+           저장이 끝나거나 사용자가 저장 방식·대상 문서·문서번호를 바꿀 때만 새로 발급한다. */
+      if ((mode === 'revision' || mode === 'copy') && state.current) {
+        var curId = state.current.id || '';
+        var enteredNo = trim(rec.meta.docNo);
+        if (state.saveAttempt && (state.saveAttempt.mode !== mode || state.saveAttempt.baseId !== curId)) {
+          state.saveAttempt = null;              /* 다른 문서·다른 저장 방식 → 새 논리 저장 */
+        }
+        if (state.saveAttempt && mode === 'revision' && enteredNo && enteredNo !== state.saveAttempt.docNo) {
+          state.saveAttempt = null;              /* 개정할 문서번호를 직접 바꿨다 → 새 논리 저장 */
+        }
+        if (!state.saveAttempt) {
+          var curRev = Number(state.current.meta.rev) || 0;
+          state.saveKey = state.saveKey || newSaveKey();
+          state.saveAttempt = {
+            mode: mode,
+            baseId: curId,
+            key: state.saveKey,
+            docNo: mode === 'revision' ? (enteredNo || autoDocNo()) : nextDocNo(state.docs || []),
+            rev: mode === 'revision' ? String(Math.max(curRev + 1, Number(rec.meta.rev) || 0)) : '0',
+            sourceDocId: curId
+          };
+        }
+        state.saveKey = state.saveAttempt.key;
+        rec.saveKey = state.saveKey;
+        rec.meta.docNo = state.saveAttempt.docNo;
+        rec.meta.rev = state.saveAttempt.rev;
+        rec.sourceDocId = state.saveAttempt.sourceDocId;
+        rec.id = null;
+        /* 새 개정판·복사본은 새 문서이다 — 이전 승인·이력 workflow 를 복사하지 않는다(analysis·save 만 새로 기록) */
+        rec.workflow = {};
+      } else {
+        if (!state.saveKey) state.saveKey = newSaveKey();
+        rec.saveKey = state.saveKey;
+      }
 
       /* 저장 직전 한 번 더 확인 — 같은 Doc No.·Rev 가 「다른」 문서에 있으면
          조용히 번호를 바꾸지 않고 문서 번호·개정 충돌 상자에서 선택하게 한다(첨부 오류와 구분). */
-      await ensureDocsLoaded();
-      /* 지금 열려 있는 문서 자신과의 비교는 충돌이 아니다(개정판·복사본 저장 포함) */
+      /* 지금 열려 있는 문서 자신과의 비교는 충돌이 아니다(개정판·복사본 저장 포함).
+         같은 저장 키를 가진 행은 내 이전 응답 유실 시도가 만든 행이므로 충돌이 아니라 재시도로 연결한다. */
       var selfId = state.current ? state.current.id : null;
       var myKey = saveKeyOfRec(state.current);
       var clash = (state.docs || []).some(function (d) {
+        if (!d || d.id === selfId) return false;
+        if (state.saveKey && saveKeyOfRec(d) === state.saveKey) return false;
         var m = (d && d.meta) || {};
-        return d.id !== selfId && trim(m.docNo) === trim(rec.meta.docNo) &&
+        return trim(m.docNo) === trim(rec.meta.docNo) &&
           String(Number(m.rev) || 0) === String(Number(rec.meta.rev) || 0);
       });
       if (clash && !(myKey && myKey === state.saveKey)) {
@@ -3594,30 +3679,12 @@
         rec.media = [];                            /* 썸네일 저장을 끄면 비운다 */
       }
 
-      if (mode === 'revision' && state.current) {
-        rec.meta.rev = String((Number(state.current.meta.rev) || 0) + 1);
-        rec.sourceDocId = state.current.id;
-        rec.id = null;
-        /* 새 개정판은 새 문서이다 — 이전 승인·이력 workflow 를 복사하지 않는다(analysis·save 만 새로 기록) */
-        rec.workflow = {};
-        state.saveKey = newSaveKey();
-        rec.saveKey = state.saveKey;
-      } else if (mode === 'copy' && state.current) {
-        await ensureDocsLoaded();
-        rec.meta.docNo = nextDocNo(state.docs);
-        rec.meta.rev = '0';
-        rec.sourceDocId = state.current.id;
-        rec.id = null;
-        rec.workflow = {};
-        state.saveKey = newSaveKey();
-        rec.saveKey = state.saveKey;
-      }
-
       var saved = await saveDoc(rec, (mode === 'overwrite' && state.current) ? 'update' : 'insert');
       state.current = saved;
       state.edited = false;      /* 지금 화면 내용이 곧 저장본이다 — 승인 띠가 저장 상태로 돌아간다 */
       state.dirty = false;
       state.saveKey = null;
+      state.saveAttempt = null;  /* 논리 저장 완료 — 다음 저장은 새 키·번호·개정으로 시작한다 */
       state.saveConflict = null;
       hideSaveConflict();
       $('fDocNo').value = saved.meta.docNo;
@@ -3692,6 +3759,7 @@
     invalidateAnalysis('');
     state.docEpoch++;
     state.saveKey = null;
+    state.saveAttempt = null;
     state.saveConflict = null;
     hideSaveConflict();
     clearDocScopedState();
@@ -3729,6 +3797,7 @@
     invalidateAnalysis('');
     state.docEpoch++;
     state.saveKey = null;
+    state.saveAttempt = null;
     state.saveConflict = null;
     hideSaveConflict();
     clearDocScopedState();
@@ -4511,6 +4580,7 @@
     invalidateAnalysis('');
     state.docEpoch++;
     state.saveKey = null;
+    state.saveAttempt = null;
     state.saveConflict = null;
     hideSaveConflict();
     /* 일괄 생성은 같은 작업 세션 안에서 건을 오가는 것 — 올려 둔 원본 사진 목록은 유지한다 */
@@ -5638,6 +5708,7 @@
     state.mediaRefs = [];
     state.docEpoch++;
     state.saveKey = null;
+    state.saveAttempt = null;
     state.saveConflict = null;
     hideSaveConflict();
     state.dirty = true;
@@ -6156,6 +6227,7 @@
     invalidateAnalysis('');
     state.docEpoch++;
     state.saveKey = null;
+    state.saveAttempt = null;
     state.saveConflict = null;
     hideSaveConflict();
     state.dirty = false;
@@ -6226,6 +6298,8 @@
   JSA.paintAdminEntry = paintAdminEntry;
   JSA.retryAnalyze = function () { return analyze(Object.assign({}, lastAnalyzeOpts || {}, { confirmed: true })); };
   JSA.cancelAnalyze = cancelAnalyze;
+  JSA.replacePhoto = function (uid, file) { return replacePhoto(uid, file); };
+  JSA.addFiles = function (files, opts) { return addFiles(files, opts); };
 
   function init() {
     if (!$('fDate')) return;

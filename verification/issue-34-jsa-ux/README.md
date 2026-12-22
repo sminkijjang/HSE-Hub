@@ -19,15 +19,28 @@
 - 기존 파일 개선: 같은 이름 다른 문서 사진 2장 중 1장만 남음(이름 기준 중복 제거, `toast:"이미 올린 문서 사진입니다: image.jpg"`)
 
 ## 수정 후 자동 검증
-- `python3 tests/jsa-ux01-check.py --tag after` → `results-after.json` **48/48 PASS**
+- `python3 tests/jsa-ux01-check.py --tag after` → `results-after.json` **61/61 PASS** (기존 48건 + FIX-01 회귀 13건)
 - `node tests/jsa-eval.test.mjs` → **159/159 PASS**
-- `node tests/jsa-pdf.test.mjs` → **192/192 PASS** (`pdf-after.out`)
-- `node tests/jsa-batch.test.mjs` → **49/49 PASS**
-- `node tests/jsa-sec06-fix1-front.test.mjs` → **40/40 PASS**
-- `node tests/jsa-sec06-fix2-front.test.mjs` → **89/89 PASS**
-- `python3 tests/jsa_privacy_check.py` → **27/27 PASS**
+- `node tests/jsa-pdf.test.mjs` → **192/192 PASS** (`pdf-after.out`, FIX-01 재실행 `pdf-fix01.out`)
+- `node tests/jsa-batch.test.mjs` → **49/49 PASS** (`batch-fix01.out`)
+- `node tests/jsa-sec06-fix1-front.test.mjs` → **40/40 PASS** (`sec06-fix1-fix01.out`)
+- `node tests/jsa-sec06-fix2-front.test.mjs` → **89/89 PASS** (`sec06-fix2-fix01.out`)
+- `python3 tests/jsa_privacy_check.py` → **27/27 PASS** (`privacy-fix01.out`)
 - `node tests/jsa-redaction.test.mjs` → **63/66 PASS** (`redaction-after.out`) — 실패 3건은 기준 `3c81e2f` 에서도 동일하게 실패하는 기존 문제(아래 참고)
 - API 단위 시험(`jsa-multi-hazards`, `jsa-split`, `jsa-ai-budget`, `jsa-upgrade-budget`)은 이 작업 환경의 보안 플래그/env 미설정으로 기준에서도 실패(`flag_unset_fail_closed` 등) — 프론트 화면 변경과 무관, 미수정
+
+## FIX-01 보완 (UX34-01 · UX34-02, 2026-12-22)
+릴리 정적 검토(댓글 `7933318100`)가 지적한 2건을 `e41c77d` 위에서 보완했다. 변경 파일: `js/jsa.js`, `tests/jsa-ux01-check.py`.
+- **UX34-01 (`replacePhoto`)**: 비동기 변환 전에 배열 위치(`idx`)를 고정하지 않는다. 변환이 끝난 뒤 문서 세대(`docEpoch`)가 바뀌었으면 폐기, 대상 `uid` 를 현재 목록에서 다시 찾아 사라졌으면 폐기(덮어쓰기·부활 금지), 위치가 옮겨졌으면 그 uid 가 있는 자리만 교체한다.
+- **UX34-02 (`doSave` copy/revision 멱등)**: 최초 시도에서 발급한 `{key, docNo, rev}` 를 `state.saveAttempt` 에 저장해 응답 유실 뒤 재시도가 그대로 재사용한다(충돌 검사에서 같은 저장 키의 행은 내 응답 유실 행으로 보고 제외). 저장 방식 변경·대상 문서 변경·문서번호 직접 수정·저장 완료 시에만 `saveAttempt` 를 비워 의도적인 새 저장에 새 키·번호·개정을 발급한다. 응답 유실로 이미 기록된 행을 재시도로 찾았을 때는 새 행을 만들지 않고 재시도 사이 고친 편집 내용을 같은 행에 반영한다.
+
+### FIX-01 회귀시험 (신규 13건)
+`python3 tests/jsa-ux01-check.py --tag after` → `results-after.json` **61/61 PASS** (`check-fix01-after.out`)
+- UX34-01 4건 — 사진 변환(가림 단계)을 시험 게이트로 붙잡아 둔 채 ① 대상 삭제 ② 대상 삭제 후 같은 자리에 새 사진 추가 ③ 앞 사진 삭제로 인덱스 이동(+추가) ④ 새 문서로 전환 후 새 사진 추가 — 각각 덮어쓰기 없음·옮겨진 자리의 원래 사진만 교체를 확인.
+- UX34-02 9건 — 첫 저장 준비·콘솔 오류 외 7건: 개정판 응답 유실(키·문서번호·Rev 유지, 편집 보존) / 개정판 재시도 연결(중복·충돌 없음, 재시도 사이 편집 반영) / 저장 후 의도적 새 개정판(새 키·Rev+1) / 복사 응답 유실(키·새 문서번호·Rev 0 유지) / 복사 재시도 연결(중복 복사 없음) / 저장 후 의도적 새 복사(새 번호·새 키) / 실패한 복사 뒤 저장 방식 전환(의도적 새 저장 → 새 키로 현재 문서 제자리 갱신).
+
+### 수정 전 SHA(`e41c77d`) 대조
+같은 시험을 `e41c77d` 의 `js/jsa.js` 에 돌리면 `results-fix01-baseline.json` **50/61 PASS** (`fix01-baseline.out`) — 기존 48건+준비·콘솔 2건만 통과하고 신규 회귀 11건이 모두 FAIL(삭제된 자리의 다른 사진 덮어쓰기, 응답 유실 재시도에서 새 키 발급→문서 번호·개정 충돌)한다.
 
 ### 기존 `jsa-redaction` 실패 3건(기준 브랜치와 동일)
 1. `썸네일에 「가리기」 버튼·가림 배지 표시` — 배지 문구가 `얼굴 2` (시험은 `/가림/` 기대) → 기준에서도 동일 실패

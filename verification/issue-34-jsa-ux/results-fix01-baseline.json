@@ -1,0 +1,451 @@
+{
+  "tag": "fix01-baseline",
+  "pass": 50,
+  "total": 61,
+  "failed": [
+    {
+      "name": "UX34-01: 지연 변환 중 대상 사진을 삭제하면 교체를 폐기하고 다른 사진을 덮어쓰지 않는다",
+      "pass": false,
+      "detail": "{'after': [{'uid': 'p_mxy27avi_1clll', 'name': 'A.jpg', 'key': '5d88414ca260ccd4a2e8e360', 'size': 7}, {'uid': 'p_mxy27dm9_48g3m', 'name': 'replacement.jpg', 'key': '5d88414ca260ccd4a2e8e360', 'size': 7}], 'toast': '선택한 사진을 교체했습니다 — 작업명과 편집 내용은 그대로입니다.'}"
+    },
+    {
+      "name": "UX34-01: 지연 변환 중 대상 삭제 뒤 같은 자리에 새 사진을 추가해도 새 사진을 덮어쓰지 않는다",
+      "pass": false,
+      "detail": "{'before': [{'uid': 'p_mxy27gi5_15x55', 'name': 'A.jpg', 'key': '5d88414ca260ccd4a2e8e360', 'size': 7}, {'uid': 'p_fake_721rnh', 'name': 'added.jpg', 'key': 'fake_p_fake_721rnh', 'size': 1}], 'after': [{'uid': 'p_mxy27gi5_15x55', 'name': 'A.jpg', 'key': '5d88414ca260ccd4a2e8e360', 'size': 7}, {'uid': 'p_mxy27jbz_3xrys', 'name': 'replacement.jpg', 'key': '5d88414ca260ccd4a2e8e360', 'size': 7}]}"
+    },
+    {
+      "name": "UX34-01: 지연 변환 중 앞 사진이 삭제돼 위치가 옮겨져도 옮겨진 자리의 원래 사진만 교체하고 다른 사진은 보존",
+      "pass": false,
+      "detail": "{'before': [{'uid': 'p_mxy27mc4_2jr4u', 'name': 'B.jpg', 'key': '3367623ccfdfb5dd4d15f4ad', 'size': 7}, {'uid': 'p_fake_y9baio', 'name': 'added.jpg', 'key': 'fake_p_fake_y9baio', 'size': 1}], 'after': [{'uid': 'p_mxy27mc4_2jr4u', 'name': 'B.jpg', 'key': '3367623ccfdfb5dd4d15f4ad', 'size': 7}, {'uid': 'p_mxy27p21_36p6j', 'name': 'replacement.jpg', 'key': '5d88414ca260ccd4a2e8e360', 'size': 7}]}"
+    },
+    {
+      "name": "UX34-01: 지연 변환 중 새 문서로 전환하면 교체를 폐기하고 새 문서의 사진을 덮어쓰지 않는다",
+      "pass": false,
+      "detail": "{'before': [{'uid': 'p_fake_azlzj7', 'name': 'E.jpg', 'key': 'fake_p_fake_azlzj7', 'size': 1}, {'uid': 'p_fake_7xl9fv', 'name': 'F.jpg', 'key': 'fake_p_fake_7xl9fv', 'size': 1}], 'after': [{'uid': 'p_fake_azlzj7', 'name': 'E.jpg', 'key': 'fake_p_fake_azlzj7', 'size': 1}, {'uid': 'p_mxy27uw8_3p257', 'name': 'replacement.jpg', 'key': '5d88414ca260ccd4a2e8e360', 'size': 7}], 'doc': {'doc': False, 'toast': '선택한 사진을 교체했습니다 — 작업명과 편집 내용은 그대로입니다.'}}"
+    },
+    {
+      "name": "UX34-02: 새 개정판 저장 응답 유실 — 실패 안내·편집 보존·키/문서번호/개정 유지(재시도 전)",
+      "pass": false,
+      "detail": "{'mode_click': {'mode': 'revision', 'key': None, 'attempt': None}, 'fail1': {'hint': '저장 실패: Failed to fetch — 편집 내용은 보존했습니다. 「저장」을 다시 누르면 같은 저장을 재시도합니다(중복 문서 방지 키 유지).', 'task': '개정 1차 편집', 'rows': [{'id': 'db-2', 'no': 'HSE-JSA-2026-001', 'rev': '1', 'key': 'sv_mxy280yc_q09pdole'}, {'id': 'db-1', 'no': 'HSE-JSA-2026-001', 'rev': '0', 'key': 'sv_mxy27yt2_sfxcrt8e'}], 'inserts': 2, 'key': 'sv_mxy280yc_q09pdole', 'attempt': None, 'curId': 'db-1', 'curRev': '0', 'conflictHidden': True}}"
+    },
+    {
+      "name": "UX34-02: 개정판 응답 유실 뒤 재시도 — 같은 키·번호·개정으로 이미 기록된 행에 연결(중복·충돌 없음)하고 재시도 사이 편집을 반영",
+      "pass": false,
+      "detail": "{'hint': '문서 번호·개정 충돌 — 첨부 오류와 별개입니다. 편집 내용은 보존했습니다. 위에서 저장 방법을 골라 주세요.', 'rows': [{'id': 'db-2', 'no': 'HSE-JSA-2026-001', 'rev': '1', 'key': 'sv_mxy280yc_q09pdole', 'task': '개정 1차 편집'}, {'id': 'db-1', 'no': 'HSE-JSA-2026-001', 'rev': '0', 'key': 'sv_mxy27yt2_sfxcrt8e', 'task': '초기 편집'}], 'inserts': 3, 'updates': 0, 'cur': {'id': 'db-1', 'no': 'HSE-JSA-2026-001', 'rev': '0', 'key': 'sv_mxy27yt2_sfxcrt8e'}, 'edited': True, 'dirty': True, 'key': 'sv_mxy281lx_fhj7nzuy', 'attempt': None, 'conflictH"
+    },
+    {
+      "name": "UX34-02: 저장이 끝난 뒤 의도적인 새 개정판은 새 키·Rev+1 로 새 개정 행을 만든다",
+      "pass": false,
+      "detail": "{'rows': [{'id': 'db-2', 'no': 'HSE-JSA-2026-001', 'rev': '1', 'key': 'sv_mxy280yc_q09pdole'}, {'id': 'db-1', 'no': 'HSE-JSA-2026-001', 'rev': '0', 'key': 'sv_mxy27yt2_sfxcrt8e'}], 'cur': {'id': 'db-1', 'no': 'HSE-JSA-2026-001', 'rev': '0', 'key': 'sv_mxy27yt2_sfxcrt8e'}, 'key': 'sv_mxy285mu_r9hbu5xh', 'attempt': None, 'inserts': 4}"
+    },
+    {
+      "name": "UX34-02: 새 문서로(복사) 저장 응답 유실 — 실패 안내·키/새 문서번호/Rev 0 유지(재시도 전)",
+      "pass": false,
+      "detail": "{'hint': '저장 실패: Failed to fetch — 편집 내용은 보존했습니다. 「저장」을 다시 누르면 같은 저장을 재시도합니다(중복 문서 방지 키 유지).', 'attempt': None, 'key': 'sv_mxy289o9_to2bh1cj', 'rows': [{'id': 'db-3', 'no': 'HSE-JSA-2026-002', 'rev': '0', 'key': 'sv_mxy289o9_to2bh1cj'}, {'id': 'db-2', 'no': 'HSE-JSA-2026-001', 'rev': '1', 'key': 'sv_mxy280yc_q09pdole'}, {'id': 'db-1', 'no': 'HSE-JSA-2026-001', 'rev': '0', 'key': 'sv_mxy27yt2_sfxcrt8e'}], 'inserts': 5, 'curId': 'db-1', 'curRev': '0'}"
+    },
+    {
+      "name": "UX34-02: 복사 응답 유실 뒤 재시도 — 새 키를 만들지 않고 같은 복사 행에 연결(중복 복사·충돌 없음)",
+      "pass": false,
+      "detail": "{'hint': '문서 번호·개정 충돌 — 첨부 오류와 별개입니다. 편집 내용은 보존했습니다. 위에서 저장 방법을 골라 주세요.', 'rows': [{'id': 'db-3', 'no': 'HSE-JSA-2026-002', 'rev': '0', 'key': 'sv_mxy289o9_to2bh1cj'}, {'id': 'db-2', 'no': 'HSE-JSA-2026-001', 'rev': '1', 'key': 'sv_mxy280yc_q09pdole'}, {'id': 'db-1', 'no': 'HSE-JSA-2026-001', 'rev': '0', 'key': 'sv_mxy27yt2_sfxcrt8e'}], 'inserts': 6, 'updates': 0, 'cur': {'id': 'db-1', 'no': 'HSE-JSA-2026-001', 'rev': '0', 'key': 'sv_mxy27yt2_sfxcrt8e'}, 'edited': True, 'dirty': True, 'key': 'sv"
+    },
+    {
+      "name": "UX34-02: 복사 완료 뒤 의도적인 새 복사는 새 문서번호·새 키로 별도 문서를 만든다",
+      "pass": false,
+      "detail": "{'rows': [{'id': 'db-3', 'no': 'HSE-JSA-2026-002', 'rev': '0', 'key': 'sv_mxy289o9_to2bh1cj'}, {'id': 'db-2', 'no': 'HSE-JSA-2026-001', 'rev': '1', 'key': 'sv_mxy280yc_q09pdole'}, {'id': 'db-1', 'no': 'HSE-JSA-2026-001', 'rev': '0', 'key': 'sv_mxy27yt2_sfxcrt8e'}], 'inserts': 7, 'cur': {'id': 'db-1', 'no': 'HSE-JSA-2026-001', 'rev': '0', 'key': 'sv_mxy27yt2_sfxcrt8e'}, 'docNos': ['HSE-JSA-2026-002', 'HSE-JSA-2026-001']}"
+    },
+    {
+      "name": "UX34-02: 실패한 복사 시도 뒤 저장 방식(덮어쓰기)으로 바꾸면 의도적 새 저장으로 새 키를 발급해 현재 문서를 제자리 갱신한다(중복 생성 없음)",
+      "pass": false,
+      "detail": "{'fail_copy2': {'attempt': None, 'key': 'sv_mxy28ie3_rs0n7nrk', 'rows': 3, 'curId': 'db-1', 'updates': 0, 'inserts': 8}, 'switched': {'mode': 'overwrite', 'attempt': None, 'key': 'sv_mxy28ie3_rs0n7nrk'}, 'over': {'rows': [{'id': 'db-3', 'no': 'HSE-JSA-2026-002', 'rev': '0', 'key': 'sv_mxy289o9_to2bh1cj', 'task': '개정 재시도 편집'}, {'id': 'db-2', 'no': 'HSE-JSA-2026-001', 'rev': '1', 'key': 'sv_mxy280yc_q09pdole', 'task': '개정 1차 편집'}, {'id': 'db-1', 'no': 'HSE-JSA-2026-001', 'rev': '0', 'key': 'sv_mxy"
+    }
+  ],
+  "checks": [
+    {
+      "name": "첫 화면 탭은 '새 JSA 작성·기존 JSA' 두 갈래",
+      "pass": true,
+      "detail": "['new', 'existing']"
+    },
+    {
+      "name": "상단 탭에 영상·대시보드 중복 진입점 없음",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "첫 화면 노출은 작업명·사진 첨부·AI 초안 버튼",
+      "pass": true,
+      "detail": "[['fTaskName', True], ['dropZone', True], ['btnAnalyze', True]]"
+    },
+    {
+      "name": "평가 방식·작성 모드·회사 표준·일괄 입력은 접힘",
+      "pass": true,
+      "detail": "[['modeSelect', True], ['evalMethodSelect', True], ['evalStdBox', True], ['batchTitle', True]]"
+    },
+    {
+      "name": "개인정보 가림 기본값 3종 모두 켜짐",
+      "pass": true,
+      "detail": "{'on': True, 'person': True, 'text': True}"
+    },
+    {
+      "name": "게스트는 승인·관리 진입 영역이 숨겨짐",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "모바일 390 첫 화면 가로 넘침 없음",
+      "pass": true,
+      "detail": "0"
+    },
+    {
+      "name": "전용 영상 기능이 새 작성 흐름 안의 선택으로 보존",
+      "pass": true,
+      "detail": "{'boxVisible': True, 'videoVisible': True, 'hasDrop': True, 'hasAnalyze': True, 'insideNew': True}"
+    },
+    {
+      "name": "지원하지 않는 파일은 첨부 오류 상자에 사유·재시도 표시",
+      "pass": true,
+      "detail": "{'visible': True, 'text': '첨부하지 못한 파일이 있습니다. (첨부 오류 — 저장·문서번호 충돌과 별개입니다. 원인을 고친 뒤 「다시 시도」하거나 다른 파일을 골라 주세요.)\\n첨부 오류 · 지원하지 않는 형식\\nnotes.txt — notes.txt — 사진(JPG·PNG·WEBP·HEIC) 또는 동영상(MP4·MOV·WEBM)만 올릴 수 있습니다.\\n다시 시도\\n지우기', 'hasRetry': True, 'failures': ['unsupported_type'], 'saveConflictHidden': True}"
+    },
+    {
+      "name": "이름이 같은 서로 다른 사진 2장을 둘 다 보존(덮어쓰기·무시 없음)",
+      "pass": true,
+      "detail": "{'count': 2, 'names': ['image.jpg', 'image (2).jpg'], 'uids': ['p_mxy25v7r_2gcu1', 'p_mxy25vc4_31w1o'], 'keys': ['5d88414ca260ccd4a2e8e360', '3367623ccfdfb5dd4d15f4ad'], 'sources': ['image.jpg', 'image.jpg'], 'listRows': ['글자 1image.jpg640×420 · 7KB🖌 가리기↔ 교체×', '글자 1image (2).jpg640×420 · 7KB🖌 가리기↔ 교체×']}"
+    },
+    {
+      "name": "사진 카드에 교체 버튼이 사진마다 따로 있음",
+      "pass": true,
+      "detail": "['글자 1image.jpg640×420 · 7KB🖌 가리기↔ 교체×', '글자 1image (2).jpg640×420 · 7KB🖌 가리기↔ 교체×']"
+    },
+    {
+      "name": "삭제 후 같은 사진 재선택이 정상 동작(input.value 초기화)",
+      "pass": true,
+      "detail": "{'after_del': 1, 'count': 2, 'names': ['image (2).jpg', 'image.jpg'], 'inputValue': ''}"
+    },
+    {
+      "name": "사진 추가로 작업명·문서번호·편집 내용이 초기화되지 않음",
+      "pass": true,
+      "detail": "{'before': {'task': '보존 테스트 작업', 'docNo': 'HSE-JSA-2026-001', 'first': '직접 수정한 작업내용', 'uids': ['p_mxy25vc4_31w1o', 'p_mxy25xp8_4ljoh'], 'keys': ['3367623ccfdfb5dd4d15f4ad', '5d88414ca260ccd4a2e8e360'], 'names': ['image (2).jpg', 'image.jpg']}, 'after': {'task': '보존 테스트 작업', 'docNo': 'HSE-JSA-2026-001', 'first': '직접 수정한 작업내용', 'count': 3, 'names': ['image (2).jpg', 'image.jpg', 'extra.jpg']}}"
+    },
+    {
+      "name": "사진 교체는 선택한 사진만 바꾸고 다른 사진·작업명·편집 내용 보존",
+      "pass": true,
+      "detail": "{'target': 'p_mxy25xp8_4ljoh', 'other': 'p_mxy25vc4_31w1o', 'after': {'task': '보존 테스트 작업', 'first': '직접 수정한 작업내용', 'photos': [{'uid': 'p_mxy25vc4_31w1o', 'name': 'image (2).jpg', 'key': '3367623ccfdfb5dd4d15f4ad'}, {'uid': 'p_mxy261r7_6fabl', 'name': 'replacement.jpg', 'key': 'cac1d536ed92df2df93979a9'}, {'uid': 'p_mxy2601o_5loex', 'name': 'extra.jpg', 'key': 'cac1d536ed92df2df93979a9'}], 'count': 3}}"
+    },
+    {
+      "name": "영상 첨부 시 장면이 사진 목록에 들어오고 최대 5장을 지킴",
+      "pass": true,
+      "detail": "{'count': 5, 'fromVideo': 2, 'names': ['image (2).jpg', 'replacement.jpg', 'extra.jpg', '현장영상 00분01초', '현장영상 00분03초'], 'status': '🎬 영상 video.webm (4초) 에서 장면 2장을 사진 목록에 넣었습니다.\\n각 장면은 사진과 똑같이 얼굴·개인정보 글자 가림을 거쳤고, 썸네일 「가리기」에서 더 다듬을 수 있습니다.'}"
+    },
+    {
+      "name": "공통 페이지 오류 없음(모바일 첫 흐름)",
+      "pass": true,
+      "detail": "[]"
+    },
+    {
+      "name": "기존 JSA 한곳에서 열기·유사 찾기·기존 파일 개선을 구분해 제공",
+      "pass": true,
+      "detail": "{'existingVisible': True, 'subs': ['history', 'similar', 'upgrade'], 'historyVisible': True}"
+    },
+    {
+      "name": "기존 JSA 하위 화면 전환(유사·Upgrade)",
+      "pass": true,
+      "detail": "{'similar': True, 'upgrade': True}"
+    },
+    {
+      "name": "기존 문서를 열면 이전 첨부·사진 목록이 넘어오지 않음",
+      "pass": true,
+      "detail": "{'current': 'loc-a', 'task': '기존 A', 'photosStill': 0, 'photoList': 0}"
+    },
+    {
+      "name": "수정한 문서를 다른 문서로 바꾸려 하면 확인창이 뜨고, 취소하면 편집 내용 유지",
+      "pass": true,
+      "detail": "{'dialogs': 1, 'stayed': {'cur': 'loc-a', 'task': '기존 A', 'first': '저장 안 한 수정', 'dirty': True}}"
+    },
+    {
+      "name": "저장하지 않은 변경이 있으면 페이지 이탈(beforeunload) 전에도 확인",
+      "pass": true,
+      "detail": "{'prevented': True}"
+    },
+    {
+      "name": "확인하면 다른 문서를 열고 dirty 해제",
+      "pass": true,
+      "detail": "{'dialogs': 1, 'switched': {'cur': 'loc-b', 'task': '기존 B', 'dirty': False}}"
+    },
+    {
+      "name": "참고본 불러오기도 dirty 확인창을 띄운다(취소 시 유지)",
+      "pass": true,
+      "detail": "1"
+    },
+    {
+      "name": "참고본을 새 JSA로 불러오면 이전 첨부가 넘어오지 않는다",
+      "pass": true,
+      "detail": "{'cur': None, 'task': '기존 A', 'photos': 0, 'ref': True, 'dirty': True}"
+    },
+    {
+      "name": "분석 중 새 문서로 이동하면 늦게 온 결과가 새 화면에 붙지 않는다",
+      "pass": true,
+      "detail": "{'cancel_visible': True, 'stale': {'hasDoc': False, 'resultVisible': False, 'status': '', 'task': '', 'busy': False, 'analyzing': False}}"
+    },
+    {
+      "name": "분석 취소 — 취소 안내·입력 보존·늦은 응답 무시·버튼 복구",
+      "pass": true,
+      "detail": "{'hasDoc': False, 'status': '분석을 취소했습니다. 입력한 작업정보와 사진은 그대로 있습니다. 다시 시도', 'task': '취소 테스트', 'busy': False, 'analyzing': False, 'cancelHidden': True, 'btnDisabled': False, 'reqs': 1, 'upReqs': 0, 'last': {'detailLevel': 'simple', 'meta': {'date': '2026-12-22', 'docNo': 'HSE-JSA-2026-001', 'rev': '0', 'site': '', 'process': '', 'taskName': '취소 테스트', 'taskSummary': '', 'dept': '', 'owner': '', 'crew': '', 'permit': '', 'equipment': '', 'ppe': '', 'tools': '', 'notes': ''}, 'photos': [], 'redaction':"
+    },
+    {
+      "name": "분석 중 사진이 바뀌면 이전 분석은 무효화되고 사진 목록은 새 사진으로 유지",
+      "pass": true,
+      "detail": "{'hasDoc': False, 'photos': 2, 'status': '진행 중인 분석을 멈췄습니다. 사진이 바뀌어 진행 중이던 분석은 반영하지 않습니다. 새 사진으로 다시 「AI 초안 만들기」를 눌러 주세요.', 'busy': False, 'analyzing': False}"
+    },
+    {
+      "name": "분석 버튼 연속 클릭에도 요청은 1회",
+      "pass": true,
+      "detail": "1"
+    },
+    {
+      "name": "분석 실패 시 편집 내용 보존 + 실패 사유·다시 시도 안내",
+      "pass": true,
+      "detail": "{'first': '실패해도 남아야 하는 수정', 'status': 'AI 분석 실패 — 초안을 받지 못했습니다. 모의 서버 오류\\n다시 시도\\n작업명·사진은 그대로 있습니다.\\n\\n편집 중이던 내용은 그대로 두었습니다.', 'hasRetry': True}"
+    },
+    {
+      "name": "실패 후 「다시 시도」로 재분석 성공",
+      "pass": true,
+      "detail": "{'first': '전원 차단 확인', 'status': '⚡ 간단 버전 분석 완료 · Flow 3단계 · 분석표 3행 · 모델 mock-model · 0.1초 · 아래에서 검토·수정하세요.'}"
+    },
+    {
+      "name": "member: 승인·이력·관리 별도 영역이 권한 계정에 보인다",
+      "pass": true,
+      "detail": "{'adminRowShown': True, 'roleNote': '정회원 권한 — 내 문서 승인·이력', 'storage': '서버 저장 · test@example.com 계정으로 Supabase DB에 저장됩니다. 다른 기기에서도 이'}"
+    },
+    {
+      "name": "member: 저장·내보내기는 결과 작업 막대 한곳에만 있다",
+      "pass": true,
+      "detail": "{'inBar': True, 'visibleSave': 1, 'hasSave2': False}"
+    },
+    {
+      "name": "member: 저장 응답 유실 시 편집 내용 보존·재시도 안내·저장 키 유지",
+      "pass": true,
+      "detail": "{'hint': '저장 실패: Failed to fetch — 편집 내용은 보존했습니다. 「저장」을 다시 누르면 같은 저장을 재시도합니다(중복 문서 방지 키 유지).', 'first': '저장 실패에도 남을 수정', 'rows': 1, 'inserts': 1, 'saveKey': 'sv_mxy26pww_498pwx0c', 'current': False}"
+    },
+    {
+      "name": "member: 응답 유실 뒤 재시도가 중복 문서를 만들지 않고 기존 저장에 연결(멱등)",
+      "pass": true,
+      "detail": "{'hint': '', 'rows': 1, 'inserts': 1, 'current': 'db-1', 'docNo': 'HSE-JSA-2026-001', 'edited': False, 'dirty': False}"
+    },
+    {
+      "name": "member: 문서 번호·개정 충돌은 첨부 오류와 다른 상자에 명확히 표시",
+      "pass": true,
+      "detail": "{'boxVisible': True, 'text': '⚠ 문서 번호·개정 충돌 첨부 오류 아님\\n\\nHSE-JSA-2026-001 Rev 0 — 같은 Doc No.·Rev 문서가 이미 있어 저장하지 않았습니다.\\n편집 내용은 그대로 있습니다. 새 번호 발급 후 저장 또는 새 개정판(Rev+1)으로 저장을 고르거나, Doc No.를 직접 고쳐 다시 저장하세요.\\n\\n새 번호 발급 후 저장\\n새 개정판(Rev+1)으로 저장\\n번호 직접 수정', 'attachHidden': True, 'rows': 1, 'hint': '문서 번호·개정 충돌 — 첨부 오류가 아닙니다. 위에서 저장 방법을 골라 주세요. 편집 내용은 그대로 있습니다.', 'task': '충돌 테스트'}"
+    },
+    {
+      "name": "member: 충돌 뒤 「새 번호 발급 후 저장」으로 저장 성공",
+      "pass": true,
+      "detail": "{'rows': ['HSE-JSA-2026-002', 'HSE-JSA-2026-001'], 'current': 'HSE-JSA-2026-002', 'conflictHidden': True}"
+    },
+    {
+      "name": "member: 서버 유일키 충돌도 문서 번호·개정 충돌로 구분 표시",
+      "pass": true,
+      "detail": "{'boxVisible': True, 'text': '⚠ 문서 번호·개정 충돌 첨부 오류 아님\\n\\nHSE-JSA-2026-003 Rev 0 — 같은 Doc No.·Rev 문서가 이미 있습니다.\\n편집 내용은 그대로 있습니다. 새 번호 발급 후 저장 또는 새 개정판(Rev+1)으로 저장을 고르거나, Doc No.를 직접 고쳐 다시 저장하세요.\\n\\n새 번호 발급 후 저장\\n새 개정판(Rev+1)으로 저장\\n번호 직접 수정', 'hint': '문서 번호·개정 충돌 — 첨부 오류와 별개입니다. 편집 내용은 보존했습니다. 위에서 저장 방법을 골라 주세요.'}"
+    },
+    {
+      "name": "member: 승인·이력·관리 도구가 별도 영역에서 열린다",
+      "pass": true,
+      "detail": "{'adminVisible': True, 'dashVisible': True, 'roleBadge': '정회원', 'hasApproval': True, 'newHidden': True, 'permNote': '권한 있는 계정만 이 영역을 열 수 있습니다.'}"
+    },
+    {
+      "name": "member: 콘솔 오류 없음",
+      "pass": true,
+      "detail": "[]"
+    },
+    {
+      "name": "admin: 승인·이력·관리 별도 영역이 권한 계정에 보인다",
+      "pass": true,
+      "detail": "{'adminRowShown': True, 'roleNote': '관리자 권한 — 승인·이력·관리 도구', 'storage': '서버 저장 · test@example.com 계정으로 Supabase DB에 저장됩니다. 다른 기기에서도 이'}"
+    },
+    {
+      "name": "admin: 저장·내보내기는 결과 작업 막대 한곳에만 있다",
+      "pass": true,
+      "detail": "{'inBar': True, 'visibleSave': 1, 'hasSave2': False}"
+    },
+    {
+      "name": "admin: 승인·이력·관리 도구가 별도 영역에서 열린다",
+      "pass": true,
+      "detail": "{'adminVisible': True, 'dashVisible': True, 'roleBadge': '관리자', 'hasApproval': True, 'newHidden': True, 'permNote': '권한 있는 계정만 이 영역을 열 수 있습니다.'}"
+    },
+    {
+      "name": "admin: 콘솔 오류 없음",
+      "pass": true,
+      "detail": "[]"
+    },
+    {
+      "name": "게스트: 승인·이력·관리 영역 진입이 차단되고 진입점이 보이지 않는다",
+      "pass": true,
+      "detail": "{'view': 'new', 'adminHidden': True, 'adminRowHidden': True, 'resultLinkHidden': True, 'toast': '승인·이력·관리 도구는 로그인한 정회원·관리자만 사용할 수 있습니다.'}"
+    },
+    {
+      "name": "PC 1440 첫 화면: 작업명·첨부·AI 초안만 보이고 접힘 유지·가로 넘침 없음",
+      "pass": true,
+      "detail": "{'overflow': 0, 'shown': True, 'detailsFolded': True}"
+    },
+    {
+      "name": "PC 1440 결과 화면: 3단계 분석표를 3열 편집 그리드로 보여 주고 가로 넘침 없음",
+      "pass": true,
+      "detail": "{'overflow': 0, 'cols': 3, 'display': 'grid', 'editorTextareas': 9, 'actionSticky': 'sticky'}"
+    },
+    {
+      "name": "PC 콘솔 오류 없음",
+      "pass": true,
+      "detail": "[]"
+    },
+    {
+      "name": "기존 파일 개선: 이름이 같은 서로 다른 문서 사진 2장을 모두 읽는다(내용 해시로만 중복 판단)",
+      "pass": true,
+      "detail": "{'n': 2, 'names': ['image.jpg', 'image (2).jpg'], 'keys': ['57d3d539d5b4ab9d9b11337d', '94cda57932258e089c4e0d81'], 'failures': 0}"
+    },
+    {
+      "name": "UX34-01: 지연 변환 중 대상 사진을 삭제하면 교체를 폐기하고 다른 사진을 덮어쓰지 않는다",
+      "pass": false,
+      "detail": "{'after': [{'uid': 'p_mxy27avi_1clll', 'name': 'A.jpg', 'key': '5d88414ca260ccd4a2e8e360', 'size': 7}, {'uid': 'p_mxy27dm9_48g3m', 'name': 'replacement.jpg', 'key': '5d88414ca260ccd4a2e8e360', 'size': 7}], 'toast': '선택한 사진을 교체했습니다 — 작업명과 편집 내용은 그대로입니다.'}"
+    },
+    {
+      "name": "UX34-01: 지연 변환 중 대상 삭제 뒤 같은 자리에 새 사진을 추가해도 새 사진을 덮어쓰지 않는다",
+      "pass": false,
+      "detail": "{'before': [{'uid': 'p_mxy27gi5_15x55', 'name': 'A.jpg', 'key': '5d88414ca260ccd4a2e8e360', 'size': 7}, {'uid': 'p_fake_721rnh', 'name': 'added.jpg', 'key': 'fake_p_fake_721rnh', 'size': 1}], 'after': [{'uid': 'p_mxy27gi5_15x55', 'name': 'A.jpg', 'key': '5d88414ca260ccd4a2e8e360', 'size': 7}, {'uid': 'p_mxy27jbz_3xrys', 'name': 'replacement.jpg', 'key': '5d88414ca260ccd4a2e8e360', 'size': 7}]}"
+    },
+    {
+      "name": "UX34-01: 지연 변환 중 앞 사진이 삭제돼 위치가 옮겨져도 옮겨진 자리의 원래 사진만 교체하고 다른 사진은 보존",
+      "pass": false,
+      "detail": "{'before': [{'uid': 'p_mxy27mc4_2jr4u', 'name': 'B.jpg', 'key': '3367623ccfdfb5dd4d15f4ad', 'size': 7}, {'uid': 'p_fake_y9baio', 'name': 'added.jpg', 'key': 'fake_p_fake_y9baio', 'size': 1}], 'after': [{'uid': 'p_mxy27mc4_2jr4u', 'name': 'B.jpg', 'key': '3367623ccfdfb5dd4d15f4ad', 'size': 7}, {'uid': 'p_mxy27p21_36p6j', 'name': 'replacement.jpg', 'key': '5d88414ca260ccd4a2e8e360', 'size': 7}]}"
+    },
+    {
+      "name": "UX34-01: 지연 변환 중 새 문서로 전환하면 교체를 폐기하고 새 문서의 사진을 덮어쓰지 않는다",
+      "pass": false,
+      "detail": "{'before': [{'uid': 'p_fake_azlzj7', 'name': 'E.jpg', 'key': 'fake_p_fake_azlzj7', 'size': 1}, {'uid': 'p_fake_7xl9fv', 'name': 'F.jpg', 'key': 'fake_p_fake_7xl9fv', 'size': 1}], 'after': [{'uid': 'p_fake_azlzj7', 'name': 'E.jpg', 'key': 'fake_p_fake_azlzj7', 'size': 1}, {'uid': 'p_mxy27uw8_3p257', 'name': 'replacement.jpg', 'key': '5d88414ca260ccd4a2e8e360', 'size': 7}], 'doc': {'doc': False, 'toast': '선택한 사진을 교체했습니다 — 작업명과 편집 내용은 그대로입니다.'}}"
+    },
+    {
+      "name": "UX34-02 준비: 첫 저장 성공(문서 1건·키 정리)",
+      "pass": true,
+      "detail": "{'rows': [{'id': 'db-1', 'no': 'HSE-JSA-2026-001', 'rev': '0', 'key': 'sv_mxy27yt2_sfxcrt8e'}], 'cur': 'db-1', 'docNo': 'HSE-JSA-2026-001', 'rev': '0', 'key': None, 'attempt': None}"
+    },
+    {
+      "name": "UX34-02: 새 개정판 저장 응답 유실 — 실패 안내·편집 보존·키/문서번호/개정 유지(재시도 전)",
+      "pass": false,
+      "detail": "{'mode_click': {'mode': 'revision', 'key': None, 'attempt': None}, 'fail1': {'hint': '저장 실패: Failed to fetch — 편집 내용은 보존했습니다. 「저장」을 다시 누르면 같은 저장을 재시도합니다(중복 문서 방지 키 유지).', 'task': '개정 1차 편집', 'rows': [{'id': 'db-2', 'no': 'HSE-JSA-2026-001', 'rev': '1', 'key': 'sv_mxy280yc_q09pdole'}, {'id': 'db-1', 'no': 'HSE-JSA-2026-001', 'rev': '0', 'key': 'sv_mxy27yt2_sfxcrt8e'}], 'inserts': 2, 'key': 'sv_mxy280yc_q09pdole', 'attempt': None, 'curId': 'db-1', 'curRev': '0', 'conflictHidden': True}}"
+    },
+    {
+      "name": "UX34-02: 개정판 응답 유실 뒤 재시도 — 같은 키·번호·개정으로 이미 기록된 행에 연결(중복·충돌 없음)하고 재시도 사이 편집을 반영",
+      "pass": false,
+      "detail": "{'hint': '문서 번호·개정 충돌 — 첨부 오류와 별개입니다. 편집 내용은 보존했습니다. 위에서 저장 방법을 골라 주세요.', 'rows': [{'id': 'db-2', 'no': 'HSE-JSA-2026-001', 'rev': '1', 'key': 'sv_mxy280yc_q09pdole', 'task': '개정 1차 편집'}, {'id': 'db-1', 'no': 'HSE-JSA-2026-001', 'rev': '0', 'key': 'sv_mxy27yt2_sfxcrt8e', 'task': '초기 편집'}], 'inserts': 3, 'updates': 0, 'cur': {'id': 'db-1', 'no': 'HSE-JSA-2026-001', 'rev': '0', 'key': 'sv_mxy27yt2_sfxcrt8e'}, 'edited': True, 'dirty': True, 'key': 'sv_mxy281lx_fhj7nzuy', 'attempt': None, 'conflictH"
+    },
+    {
+      "name": "UX34-02: 저장이 끝난 뒤 의도적인 새 개정판은 새 키·Rev+1 로 새 개정 행을 만든다",
+      "pass": false,
+      "detail": "{'rows': [{'id': 'db-2', 'no': 'HSE-JSA-2026-001', 'rev': '1', 'key': 'sv_mxy280yc_q09pdole'}, {'id': 'db-1', 'no': 'HSE-JSA-2026-001', 'rev': '0', 'key': 'sv_mxy27yt2_sfxcrt8e'}], 'cur': {'id': 'db-1', 'no': 'HSE-JSA-2026-001', 'rev': '0', 'key': 'sv_mxy27yt2_sfxcrt8e'}, 'key': 'sv_mxy285mu_r9hbu5xh', 'attempt': None, 'inserts': 4}"
+    },
+    {
+      "name": "UX34-02: 새 문서로(복사) 저장 응답 유실 — 실패 안내·키/새 문서번호/Rev 0 유지(재시도 전)",
+      "pass": false,
+      "detail": "{'hint': '저장 실패: Failed to fetch — 편집 내용은 보존했습니다. 「저장」을 다시 누르면 같은 저장을 재시도합니다(중복 문서 방지 키 유지).', 'attempt': None, 'key': 'sv_mxy289o9_to2bh1cj', 'rows': [{'id': 'db-3', 'no': 'HSE-JSA-2026-002', 'rev': '0', 'key': 'sv_mxy289o9_to2bh1cj'}, {'id': 'db-2', 'no': 'HSE-JSA-2026-001', 'rev': '1', 'key': 'sv_mxy280yc_q09pdole'}, {'id': 'db-1', 'no': 'HSE-JSA-2026-001', 'rev': '0', 'key': 'sv_mxy27yt2_sfxcrt8e'}], 'inserts': 5, 'curId': 'db-1', 'curRev': '0'}"
+    },
+    {
+      "name": "UX34-02: 복사 응답 유실 뒤 재시도 — 새 키를 만들지 않고 같은 복사 행에 연결(중복 복사·충돌 없음)",
+      "pass": false,
+      "detail": "{'hint': '문서 번호·개정 충돌 — 첨부 오류와 별개입니다. 편집 내용은 보존했습니다. 위에서 저장 방법을 골라 주세요.', 'rows': [{'id': 'db-3', 'no': 'HSE-JSA-2026-002', 'rev': '0', 'key': 'sv_mxy289o9_to2bh1cj'}, {'id': 'db-2', 'no': 'HSE-JSA-2026-001', 'rev': '1', 'key': 'sv_mxy280yc_q09pdole'}, {'id': 'db-1', 'no': 'HSE-JSA-2026-001', 'rev': '0', 'key': 'sv_mxy27yt2_sfxcrt8e'}], 'inserts': 6, 'updates': 0, 'cur': {'id': 'db-1', 'no': 'HSE-JSA-2026-001', 'rev': '0', 'key': 'sv_mxy27yt2_sfxcrt8e'}, 'edited': True, 'dirty': True, 'key': 'sv"
+    },
+    {
+      "name": "UX34-02: 복사 완료 뒤 의도적인 새 복사는 새 문서번호·새 키로 별도 문서를 만든다",
+      "pass": false,
+      "detail": "{'rows': [{'id': 'db-3', 'no': 'HSE-JSA-2026-002', 'rev': '0', 'key': 'sv_mxy289o9_to2bh1cj'}, {'id': 'db-2', 'no': 'HSE-JSA-2026-001', 'rev': '1', 'key': 'sv_mxy280yc_q09pdole'}, {'id': 'db-1', 'no': 'HSE-JSA-2026-001', 'rev': '0', 'key': 'sv_mxy27yt2_sfxcrt8e'}], 'inserts': 7, 'cur': {'id': 'db-1', 'no': 'HSE-JSA-2026-001', 'rev': '0', 'key': 'sv_mxy27yt2_sfxcrt8e'}, 'docNos': ['HSE-JSA-2026-002', 'HSE-JSA-2026-001']}"
+    },
+    {
+      "name": "UX34-02: 실패한 복사 시도 뒤 저장 방식(덮어쓰기)으로 바꾸면 의도적 새 저장으로 새 키를 발급해 현재 문서를 제자리 갱신한다(중복 생성 없음)",
+      "pass": false,
+      "detail": "{'fail_copy2': {'attempt': None, 'key': 'sv_mxy28ie3_rs0n7nrk', 'rows': 3, 'curId': 'db-1', 'updates': 0, 'inserts': 8}, 'switched': {'mode': 'overwrite', 'attempt': None, 'key': 'sv_mxy28ie3_rs0n7nrk'}, 'over': {'rows': [{'id': 'db-3', 'no': 'HSE-JSA-2026-002', 'rev': '0', 'key': 'sv_mxy289o9_to2bh1cj', 'task': '개정 재시도 편집'}, {'id': 'db-2', 'no': 'HSE-JSA-2026-001', 'rev': '1', 'key': 'sv_mxy280yc_q09pdole', 'task': '개정 1차 편집'}, {'id': 'db-1', 'no': 'HSE-JSA-2026-001', 'rev': '0', 'key': 'sv_mxy"
+    },
+    {
+      "name": "UX34-02: 콘솔 오류 없음",
+      "pass": true,
+      "detail": "[]"
+    }
+  ],
+  "metrics": {
+    "mobile_structure": {
+      "tabs": [
+        "new",
+        "existing"
+      ],
+      "videoTab": false,
+      "dashTab": false,
+      "firstScreen": [
+        [
+          "fTaskName",
+          true
+        ],
+        [
+          "dropZone",
+          true
+        ],
+        [
+          "btnAnalyze",
+          true
+        ]
+      ],
+      "folded": [
+        [
+          "modeSelect",
+          true
+        ],
+        [
+          "evalMethodSelect",
+          true
+        ],
+        [
+          "evalStdBox",
+          true
+        ],
+        [
+          "batchTitle",
+          true
+        ]
+      ],
+      "secInputOpen": false,
+      "redactOpen": false,
+      "batchOpen": false,
+      "privacy": {
+        "on": true,
+        "person": true,
+        "text": true
+      },
+      "adminRowHidden": true,
+      "overflow": 0
+    },
+    "video_option": {
+      "boxVisible": true,
+      "videoVisible": true,
+      "hasDrop": true,
+      "hasAnalyze": true,
+      "insideNew": true
+    },
+    "same_name_photos": {
+      "count": 2,
+      "names": [
+        "image.jpg",
+        "image (2).jpg"
+      ],
+      "uids": [
+        "p_mxy25v7r_2gcu1",
+        "p_mxy25vc4_31w1o"
+      ],
+      "keys": [
+        "5d88414ca260ccd4a2e8e360",
+        "3367623ccfdfb5dd4d15f4ad"
+      ],
+      "sources": [
+        "image.jpg",
+        "image.jpg"
+      ],
+      "listRows": [
+        "글자 1image.jpg640×420 · 7KB🖌 가리기↔ 교체×",
+        "글자 1image (2).jpg640×420 · 7KB🖌 가리기↔ 교체×"
+      ]
+    }
+  }
+}
