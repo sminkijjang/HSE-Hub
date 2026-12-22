@@ -19,7 +19,7 @@
 - 기존 파일 개선: 같은 이름 다른 문서 사진 2장 중 1장만 남음(이름 기준 중복 제거, `toast:"이미 올린 문서 사진입니다: image.jpg"`)
 
 ## 수정 후 자동 검증
-- `python3 tests/jsa-ux01-check.py --tag after` → `results-after.json` **61/61 PASS** (기존 48건 + FIX-01 회귀 13건)
+- `python3 tests/jsa-ux01-check.py --tag after` → `results-after.json` **74/74 PASS** (최신 FIX-02 반영 — 기존 61건 + FIX-02 회귀 13건)
 - `node tests/jsa-eval.test.mjs` → **159/159 PASS**
 - `node tests/jsa-pdf.test.mjs` → **192/192 PASS** (`pdf-after.out`, FIX-01 재실행 `pdf-fix01.out`)
 - `node tests/jsa-batch.test.mjs` → **49/49 PASS** (`batch-fix01.out`)
@@ -47,8 +47,31 @@
 2. `모델이 없으면 수동 가리기(브러시)로 안내` — 토스트 문구 타이밍 → 기준에서도 동일 실패
 3. `영상 요청: 작업정보도 가려서 전송` — `meta.owner` 가 `[작업책임자]` 로 가려짐(시험은 `[이름]`+`[연락처]` 기대) → 기준에서도 동일 실패
 
+## FIX-02 보완 (기존 행 회복 뒤 편집 반영 UPDATE 실패 보존, 2026-12-22)
+릴리 보완 요청(`HSE-JSA-UX-01-FIX-02`, 댓글 `7935440804`, `target_sha: c86491f4b70cede65f9ebe9a207dcf061cdfd1c2`)이 지적한 결함을 보완했다. 변경 파일: `js/jsa.js`, `tests/jsa-ux01-check.py`.
+- **지적 결함**: 이미 저장된 행을 같은 저장 키로 재시도할 때 `jsa_documents.update(...).single()` 이 오류를 반환하거나 예외를 던져도 `saveDoc` 이 이전 저장본(`prev`·`mine`)을 성공처럼 반환했고, `doSave` 성공 분기가 `dirty`·`saveKey`·`saveAttempt` 를 지워 사용자 편집이 저장되지 않은 채 저장 완료로 표시됐다. `23505` 회복 분기도 기존 행을 UPDATE 없이 그대로 반환했다.
+- **수정 (`saveDoc`)**: 같은 저장 키 회복 경로와 `23505` 유일키 충돌 회복 경로 모두 `applyRecoveredEdits` 로 기존 행에 재시도 사이 편집을 `UPDATE` 반영하고, 응답 오류·예외·빈 응답이면 이전 저장본을 성공으로 돌려주지 않고 `kind: recover_update_failed` 오류를 던진다(오류에 `saved`·`unsaved` 정보 포함). 두 도우미 함수는 `saveDoc` 추출 검증에서도 함께 잡히도록 `saveDoc` 안에 둔다.
+- **수정 (`doSave`)**: `recover_update_failed` 를 받으면 편집 내용·`dirty`·`edited`·`state.saveKey`·`state.saveAttempt`(논리 키·문서번호·개정)·`state.current`(이전 저장본)를 그대로 둔 채, `svHint` 와 토스트에 **이전 저장본**과 **아직 저장되지 않은 편집**을 분리 표시한다. 「저장」을 다시 누르면 같은 키·문서번호·개정으로 재시도한다. 정당한 새 복사·개정만 새 키를 발급하는 계약을 유지하고, 개정 모드에서 문서번호를 직접 바꾼 새 논리 저장에서는 `saveAttempt` 와 함께 `saveKey` 도 비운다.
+
+### FIX-02 회귀시험 (신규 13건, 총 74/74 PASS)
+`python3 tests/jsa-ux01-check.py --tag after` → `results-after.json` **74/74 PASS** (`check-fix02-after.out`)
+- 일반 동일 키 재시도 경로: 개정판 응답 유실 뒤 편집 → `UPDATE` 오류 반환 / `UPDATE` 예외(던짐) / `UPDATE` 응답 재유실 각각에서 성공 표시 없음·이전 저장본과 미저장 편집 분리 표시·편집 내용 보존·키·문서번호·개정·`saveAttempt` 유지 확인, 이어서 같은 논리 저장으로 재시도 성공(기존 행 갱신·중복 없음·편집 일치·상태 정리).
+- `23505` 회복 경로: 첫 키 조회 누락 + insert 유일키 충돌 회복 뒤 `UPDATE` 오류 / 예외에서 같은 보존 확인, 이어서 재시도 성공(Rev2 기존 행 갱신·중복 없음).
+- 기존 정상 흐름 회귀: 정상 덮어쓰기 저장, 의도적 새 개정판(새 키·Rev+1) 정상 완료, 콘솔 오류 없음.
+
+### 수정 전 SHA(`c86491f`) 대조
+같은 시험을 `c86491f` 의 `js/jsa.js` 에 돌리면 `results-fix02-baseline.json` **67/74 PASS** (`fix02-baseline.out`) — FIX-02 결함 검증 7건이 모두 FAIL(오류/예외/응답 유실에서도 이전 저장본을 성공으로 반환, 23505 회복에서 기존 행 반환·편집 유실)하고, 준비·기존 정상 흐름 회귀 6건은 PASS.
+
+### FIX-02 기존 회귀시험 재실행 (모두 PASS)
+- `node tests/jsa-eval.test.mjs` **159/159** (`eval-fix02.out`)
+- `node tests/jsa-pdf.test.mjs` **192/192** (`pdf-fix02.out`)
+- `node tests/jsa-batch.test.mjs` **49/49** (`batch-fix02.out`)
+- `node tests/jsa-sec06-fix1-front.test.mjs` **40/40** (`sec06-fix1-fix02.out`)
+- `node tests/jsa-sec06-fix2-front.test.mjs` **89/89** (`sec06-fix2-fix02.out`)
+- `python3 tests/jsa_privacy_check.py` **27/27** (`privacy-fix02.out`)
+
 ## 남은 제한
 - iPhone Safari 실기기 미확인(동일 파일명 연속 촬영·HEIC 변환·메모리 압박 등은 실기기에서 재확인 필요)
-- 모의 Supabase 로 저장 응답 유실·유일키 충돌을 재현했다. 실제 운영 DB·RLS 환경은 확인하지 않음
+- 모의 Supabase 로 저장 응답 유실·유일키 충돌·UPDATE 오류/예외를 재현했다. 실제 운영 DB·RLS 환경은 확인하지 않음
 - 승인·이력 영역은 게스트에게 보이지 않게 했고, 정회원·관리자는 기존처럼 자기 문서 범위에서 사용한다(관리자 전용 추가 도구 없음)
 - `jsa-redaction` 기존 실패 3건과 API 단위 시험 환경 문제는 이번 변경 범위 밖

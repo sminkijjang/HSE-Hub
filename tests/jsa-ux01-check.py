@@ -57,7 +57,12 @@ MOCK_SUPABASE_JS = r"""
 (function () {
   function now() { return new Date().toISOString(); }
   var db = window.__mockDb = window.__mockDb || { rows: [], seq: 1, inserts: 0, updates: 0, deletes: 0,
-    insertNetworkFailOnce: false, insertConflictOnce: false, insertErrorOnce: null, lastInsert: null };
+    insertNetworkFailOnce: false, insertConflictOnce: false, insertErrorOnce: null, lastInsert: null,
+    updatesAttempted: 0, lastUpdate: null, insertConflicts: 0,
+    updateErrorOnce: null, updateThrowOnce: false, updateNetworkFailOnce: false, keySelectMissOnce: false };
+  ['updatesAttempted', 'insertConflicts'].forEach(function (k) { if (typeof db[k] !== 'number') db[k] = 0; });
+  ['updateThrowOnce', 'updateNetworkFailOnce', 'keySelectMissOnce'].forEach(function (k) { if (typeof db[k] !== 'boolean') db[k] = false; });
+  if (typeof db.updateErrorOnce === 'undefined') db.updateErrorOnce = null;
   function matchFilters(row, filters, contains) {
     for (var i = 0; i < filters.length; i++) {
       var f = filters[i];
@@ -91,6 +96,8 @@ MOCK_SUPABASE_JS = r"""
       if (table !== 'jsa_documents') return Promise.resolve({ data: null, error: null });
       if (op === 'select') {
         var out = db.rows.filter(function (r) { return matchFilters(r, filters, contains); });
+        /* FIX-02 시험 — 23505 회복 분기 합성: 첫 저장 키 조회만 비워 둔다 */
+        if (contains && db.keySelectMissOnce) { db.keySelectMissOnce = false; out = []; }
         if (limitN != null) out = out.slice(0, limitN);
         return Promise.resolve({ data: singleMode ? (out[0] || null) : out, error: null });
       }
@@ -101,6 +108,7 @@ MOCK_SUPABASE_JS = r"""
         var dup = db.rows.some(function (r) { return r.doc_no === payload.doc_no && Number(r.revision_no) === Number(payload.revision_no); });
         if (dup || db.insertConflictOnce) {
           db.insertConflictOnce = false;
+          db.insertConflicts++;
           return Promise.resolve({ data: null, error: { code: '23505', message: 'duplicate key value violates unique constraint "jsa_documents_user_doc_rev_uidx"' } });
         }
         var row = Object.assign({ id: 'db-' + (db.seq++), user_id: 'u-1', created_at: now(), updated_at: now(), status: 'draft' }, payload);
@@ -112,10 +120,19 @@ MOCK_SUPABASE_JS = r"""
         return Promise.resolve({ data: singleMode ? row : [row], error: null });
       }
       if (op === 'update') {
+        db.updatesAttempted++;
+        db.lastUpdate = payload;
+        /* FIX-02 시험 — 합성 UPDATE 거절(오류 반환)·예외(던짐)·응답 재유실 */
+        if (db.updateThrowOnce) { db.updateThrowOnce = false; return Promise.reject(new Error('mock update exception')); }
+        if (db.updateErrorOnce) { var ue = db.updateErrorOnce; db.updateErrorOnce = null; return Promise.resolve({ data: null, error: ue }); }
         db.updates++;
         var hit = null;
         db.rows.forEach(function (r) { if (matchFilters(r, filters, null)) { Object.assign(r, payload, { updated_at: now() }); hit = r; } });
         if (!hit) return Promise.resolve({ data: null, error: { message: 'not found' } });
+        if (db.updateNetworkFailOnce) {
+          db.updateNetworkFailOnce = false;   /* 실제로는 반영됐지만 응답 유실 */
+          return Promise.resolve({ data: null, error: { message: 'Failed to fetch' } });
+        }
         return Promise.resolve({ data: singleMode ? hit : [hit], error: null });
       }
       if (op === 'delete') {
@@ -282,7 +299,7 @@ def new_page(browser, base, *, mobile=False, role=None, session=False):
       };
     })();
     """ % (json.dumps(AI_RESULT, ensure_ascii=False), json.dumps(UPGRADE_RESULT, ensure_ascii=False))
-    ctx.add_init_script(role_js + sess_js + "window.__mockDb = {rows: [], seq: 1, inserts: 0, updates: 0, deletes: 0, insertNetworkFailOnce: false, insertConflictOnce: false, insertErrorOnce: null};\n" + ai_js)
+    ctx.add_init_script(role_js + sess_js + "window.__mockDb = {rows: [], seq: 1, inserts: 0, updates: 0, deletes: 0, insertNetworkFailOnce: false, insertConflictOnce: false, insertErrorOnce: null, updatesAttempted: 0, lastUpdate: null, insertConflicts: 0, updateErrorOnce: null, updateThrowOnce: false, updateNetworkFailOnce: false, keySelectMissOnce: false};\n" + ai_js)
     page = ctx.new_page()
 
     def route_handler(route):
@@ -1055,6 +1072,272 @@ def run(tag, root):
               and over["attempt"] is None,
               {"fail_copy2": fail_copy2, "switched": switched, "over": over})
         ck.ok("UX34-02: 콘솔 오류 없음", len(errs4) == 0, errs4[:2])
+        ctx.close()
+
+        # =============================================================== 9) FIX-02 — 기존 행 회복 뒤 편집 반영 UPDATE 실패 보존
+        ctx, page, stub = new_page(browser, base, mobile=True, role="member", session=True)
+        page.on("dialog", lambda d: d.accept())
+        errs5 = []
+        page.on("pageerror", lambda e: errs5.append(str(e)))
+        goto(page, base)
+        page.wait_for_timeout(600)
+
+        def set_task(v):
+            page.evaluate("""(v) => { const ta = document.querySelector('#phaseEditors textarea[data-cell$=\"task\"]'); if (ta) { ta.value = v; ta.dispatchEvent(new Event('input', {bubbles:true})); } }""", v)
+            page.wait_for_timeout(120)
+
+        def set_taskname(v):
+            page.evaluate("""(v) => { const el = document.getElementById('fTaskName'); el.value = v; el.dispatchEvent(new Event('input', {bubbles:true})); }""", v)
+            page.wait_for_timeout(120)
+
+        def save_state():
+            return page.evaluate("""() => ({
+              hint: (document.getElementById('svHint').innerText || '').trim(),
+              toast: (document.getElementById('toast').innerText || '').trim(),
+              rows: window.__mockDb.rows.map(r => ({id:r.id, no:r.doc_no, rev:String(r.revision_no), key:((r.workflow||{}).save||{}).key,
+                title:r.job_title, task:((r.items||[])[0]||{}).task})),
+              inserts: window.__mockDb.inserts, updates: window.__mockDb.updates,
+              updatesAttempted: window.__mockDb.updatesAttempted, insertConflicts: window.__mockDb.insertConflicts,
+              key: JSA.state.saveKey, attempt: JSA.state.saveAttempt,
+              curId: (JSA.state.current||{}).id||null, curNo: (JSA.state.current||{}).meta && JSA.state.current.meta.docNo,
+              curRev: (JSA.state.current||{}).meta && JSA.state.current.meta.rev,
+              docTitle: (JSA.state.doc && JSA.state.doc.meta && JSA.state.doc.meta.taskName) || '',
+              docTask: (JSA.state.doc && JSA.state.doc.phases[0].rows[0].task) || '',
+              formTitle: document.getElementById('fTaskName').value,
+              dirty: JSA.state.dirty, edited: JSA.state.edited,
+              conflictHidden: document.getElementById('saveConflictBox').classList.contains('hidden')
+            })""")
+
+        set_taskname("저장본 원본 작업")
+        page.click("#btnAnalyze")
+        page.wait_for_selector("#secResult:not(.hidden)", timeout=10000)
+        page.wait_for_timeout(400)
+        set_task("원본 편집")
+        page.click("#btnSave")
+        page.wait_for_timeout(300)
+        page.click("#btnSaveGo")
+        page.wait_for_timeout(850)
+        s0 = save_state()
+        ck.ok("FIX-02 준비: 기준 문서 저장 성공(1건·원본 저장본)",
+              len(s0["rows"]) == 1 and s0["curId"] == s0["rows"][0]["id"] and s0["dirty"] is False
+              and s0["key"] is None and s0["attempt"] is None
+              and s0["rows"][0]["title"] == "저장본 원본 작업" and s0["rows"][0]["task"] == "원본 편집", s0)
+        base_rec = s0["rows"][0]
+        docno0 = base_rec["no"]
+        key0 = base_rec["key"]
+
+        # 9-1 새 개정판 응답 유실 → 재시도 사이 편집 → 기존 행 회복 UPDATE 오류 반환
+        page.click("#btnSave")
+        page.wait_for_timeout(300)
+        page.click('#svModes [data-savemode="revision"]')
+        page.wait_for_timeout(150)
+        set_taskname("개정 작업명 1차")
+        set_task("개정 편집 1차")
+        page.evaluate("() => { window.__mockDb.insertNetworkFailOnce = true; }")
+        page.click("#btnSaveGo")
+        page.wait_for_timeout(800)
+        lost = save_state()
+        rev1_matches = [r for r in lost["rows"] if r["rev"] == "1"]
+        ck.ok("FIX-02 준비: 개정판 응답 유실 상태(서버에 1차 편집 기록·시도 키·문서번호·개정 유지)",
+              len(lost["rows"]) == 2 and len(rev1_matches) == 1 and rev1_matches[0]["title"] == "개정 작업명 1차"
+              and rev1_matches[0]["task"] == "개정 편집 1차" and "실패" in lost["hint"]
+              and lost["attempt"] and lost["attempt"]["mode"] == "revision" and lost["attempt"]["rev"] == "1"
+              and lost["attempt"]["docNo"] == docno0 and lost["attempt"]["key"] == lost["key"] and lost["key"]
+              and lost["key"] != key0 and lost["dirty"] is True, lost)
+        key1 = lost["key"]
+        rev1_row_id = rev1_matches[0]["id"]
+
+        set_taskname("개정 작업명 2차")
+        set_task("개정 편집 2차")
+        page.evaluate("() => { window.__mockDb.updateErrorOnce = { message: 'mock UPDATE 거절', code: '42501' }; }")
+        page.click("#btnSaveGo")
+        page.wait_for_timeout(800)
+        e1 = save_state()
+        r1 = [r for r in e1["rows"] if r["rev"] == "1"][0]
+        ck.ok("FIX-02(일반 동일 키 재시도): 회복 UPDATE 오류 반환 시 성공 반환 없이 실패 표시·편집·키·번호·개정 유지",
+              len(e1["rows"]) == 2 and e1["inserts"] == lost["inserts"]
+              and e1["updatesAttempted"] == lost["updatesAttempted"] + 1
+              and r1["id"] == rev1_row_id and r1["title"] == "개정 작업명 1차" and r1["task"] == "개정 편집 1차"
+              and "실패" in e1["hint"] and "mock UPDATE 거절" in e1["hint"]
+              and "이전 저장본" in e1["hint"] and "아직 저장되지 않은 편집" in e1["hint"]
+              and "개정 작업명 1차" in e1["hint"] and "개정 작업명 2차" in e1["hint"]
+              and "이전 저장본" in e1["toast"] and "아직 저장되지 않은 편집" in e1["toast"]
+              and e1["docTitle"] == "개정 작업명 2차" and e1["docTask"] == "개정 편집 2차"
+              and e1["formTitle"] == "개정 작업명 2차"
+              and e1["dirty"] is True and e1["edited"] is True
+              and e1["key"] == key1 and e1["attempt"] and e1["attempt"]["key"] == key1
+              and e1["attempt"]["docNo"] == docno0 and e1["attempt"]["rev"] == "1"
+              and e1["curId"] == base_rec["id"] and e1["curRev"] == "0"
+              and e1["conflictHidden"] is True,
+              {"e1": e1, "lost": lost})
+
+        # 9-2 같은 재시도 상태에서 UPDATE 예외(던짐)
+        page.evaluate("() => { window.__mockDb.updateThrowOnce = true; }")
+        page.click("#btnSaveGo")
+        page.wait_for_timeout(800)
+        e2 = save_state()
+        r1 = [r for r in e2["rows"] if r["rev"] == "1"][0]
+        ck.ok("FIX-02(일반 동일 키 재시도): 회복 UPDATE 예외도 성공 반환 없이 실패 표시·편집·키·번호·개정 유지",
+              len(e2["rows"]) == 2 and e2["inserts"] == lost["inserts"]
+              and e2["updatesAttempted"] == e1["updatesAttempted"] + 1
+              and r1["id"] == rev1_row_id and r1["title"] == "개정 작업명 1차" and r1["task"] == "개정 편집 1차"
+              and "실패" in e2["hint"] and "mock update exception" in e2["hint"]
+              and "이전 저장본" in e2["hint"] and "아직 저장되지 않은 편집" in e2["hint"]
+              and e2["docTitle"] == "개정 작업명 2차" and e2["docTask"] == "개정 편집 2차"
+              and e2["dirty"] is True and e2["edited"] is True
+              and e2["key"] == key1 and e2["attempt"] and e2["attempt"]["key"] == key1
+              and e2["attempt"]["docNo"] == docno0 and e2["attempt"]["rev"] == "1"
+              and e2["curId"] == base_rec["id"] and e2["curRev"] == "0"
+              and e2["conflictHidden"] is True, e2)
+
+        # 9-3 UPDATE 응답 재유실 → 재시도 성공
+        page.evaluate("() => { window.__mockDb.updateNetworkFailOnce = true; }")
+        page.click("#btnSaveGo")
+        page.wait_for_timeout(800)
+        e3 = save_state()
+        r1 = [r for r in e3["rows"] if r["rev"] == "1"][0]
+        ck.ok("FIX-02: UPDATE 응답 재유실 — 서버엔 반영돼도 성공 표시하지 않고 실패·편집·키·번호·개정 유지",
+              len(e3["rows"]) == 2 and e3["inserts"] == lost["inserts"]
+              and e3["updatesAttempted"] == e2["updatesAttempted"] + 1
+              and r1["id"] == rev1_row_id and r1["title"] == "개정 작업명 2차" and r1["task"] == "개정 편집 2차"
+              and "실패" in e3["hint"] and "Failed to fetch" in e3["hint"]
+              and "이전 저장본" in e3["hint"] and "아직 저장되지 않은 편집" in e3["hint"]
+              and e3["docTitle"] == "개정 작업명 2차" and e3["docTask"] == "개정 편집 2차"
+              and e3["dirty"] is True and e3["edited"] is True
+              and e3["key"] == key1 and e3["attempt"] and e3["attempt"]["key"] == key1
+              and e3["attempt"]["docNo"] == docno0 and e3["attempt"]["rev"] == "1"
+              and e3["curId"] == base_rec["id"] and e3["curRev"] == "0"
+              and e3["conflictHidden"] is True, e3)
+
+        page.click("#btnSaveGo")
+        page.wait_for_timeout(900)
+        e4 = save_state()
+        r1 = [r for r in e4["rows"] if r["rev"] == "1"][0]
+        ck.ok("FIX-02: 응답 재유실 뒤 같은 논리 저장으로 재시도 성공 — 중복 없이 기존 행 갱신·편집 일치·상태 정리",
+              len(e4["rows"]) == 2 and e4["inserts"] == lost["inserts"]
+              and e4["updates"] == e3["updates"] + 1
+              and r1["id"] == rev1_row_id and r1["no"] == docno0 and r1["rev"] == "1" and r1["key"] == key1
+              and r1["title"] == "개정 작업명 2차" and r1["task"] == "개정 편집 2차"
+              and e4["curId"] == rev1_row_id and e4["curNo"] == docno0 and e4["curRev"] == "1"
+              and e4["dirty"] is False and e4["edited"] is False
+              and e4["key"] is None and e4["attempt"] is None
+              and e4["hint"] == "" and "저장했습니다" in e4["toast"]
+              and e4["conflictHidden"] is True, e4)
+
+        # 9-4 23505 회복 분기 — 첫 키 조회는 비고 insert 는 유일키 충돌 → 키로 찾은 기존 행 UPDATE 오류/예외
+        page.click("#btnSave")
+        page.wait_for_timeout(300)
+        page.click('#svModes [data-savemode="revision"]')
+        page.wait_for_timeout(150)
+        set_taskname("23505 작업명 1차")
+        set_task("23505 편집 1차")
+        page.evaluate("() => { window.__mockDb.insertNetworkFailOnce = true; }")
+        page.click("#btnSaveGo")
+        page.wait_for_timeout(800)
+        l2 = save_state()
+        rev2_matches = [r for r in l2["rows"] if r["rev"] == "2"]
+        ck.ok("FIX-02 준비: 두 번째 개정판 응답 유실(Rev2 행 기록·시도 키·문서번호·개정 유지)",
+              len(l2["rows"]) == 3 and len(rev2_matches) == 1 and rev2_matches[0]["title"] == "23505 작업명 1차"
+              and rev2_matches[0]["task"] == "23505 편집 1차" and "실패" in l2["hint"]
+              and l2["attempt"] and l2["attempt"]["rev"] == "2" and l2["attempt"]["docNo"] == docno0
+              and l2["attempt"]["key"] == l2["key"] and l2["key"] and l2["key"] != key1
+              and l2["dirty"] is True and l2["curId"] == rev1_row_id, l2)
+        key2 = l2["key"]
+        rev2_row_id = rev2_matches[0]["id"]
+
+        set_taskname("23505 작업명 2차")
+        set_task("23505 편집 2차")
+        page.evaluate("() => { window.__mockDb.keySelectMissOnce = true; window.__mockDb.updateErrorOnce = { message: 'mock 23505회복 UPDATE 거절', code: '42501' }; }")
+        page.click("#btnSaveGo")
+        page.wait_for_timeout(800)
+        e5 = save_state()
+        r2 = [r for r in e5["rows"] if r["rev"] == "2"][0]
+        ck.ok("FIX-02(23505 회복): 유일키 충돌 회복 UPDATE 오류 시 성공 반환 없이 실패 표시·편집·키·번호·개정 유지",
+              len(e5["rows"]) == 3 and e5["inserts"] == l2["inserts"] + 1
+              and e5["insertConflicts"] == l2["insertConflicts"] + 1
+              and e5["updatesAttempted"] == l2["updatesAttempted"] + 1
+              and r2["id"] == rev2_row_id and r2["title"] == "23505 작업명 1차" and r2["task"] == "23505 편집 1차"
+              and "실패" in e5["hint"] and "mock 23505회복 UPDATE 거절" in e5["hint"]
+              and "이전 저장본" in e5["hint"] and "아직 저장되지 않은 편집" in e5["hint"]
+              and "23505 작업명 1차" in e5["hint"] and "23505 작업명 2차" in e5["hint"]
+              and e5["docTitle"] == "23505 작업명 2차" and e5["docTask"] == "23505 편집 2차"
+              and e5["dirty"] is True
+              and e5["key"] == key2 and e5["attempt"] and e5["attempt"]["key"] == key2
+              and e5["attempt"]["docNo"] == docno0 and e5["attempt"]["rev"] == "2"
+              and e5["curId"] == rev1_row_id and e5["curRev"] == "1" and e5["conflictHidden"] is True,
+              e5)
+
+        page.evaluate("() => { window.__mockDb.keySelectMissOnce = true; window.__mockDb.updateThrowOnce = true; }")
+        page.click("#btnSaveGo")
+        page.wait_for_timeout(800)
+        e6 = save_state()
+        r2 = [r for r in e6["rows"] if r["rev"] == "2"][0]
+        ck.ok("FIX-02(23505 회복): UPDATE 예외도 실패로 전파 — 기존 행 반환 없음·편집·키·번호·개정 유지",
+              len(e6["rows"]) == 3 and e6["inserts"] == l2["inserts"] + 2
+              and e6["insertConflicts"] == e5["insertConflicts"] + 1
+              and e6["updatesAttempted"] == e5["updatesAttempted"] + 1
+              and r2["title"] == "23505 작업명 1차" and r2["task"] == "23505 편집 1차"
+              and "실패" in e6["hint"] and "mock update exception" in e6["hint"]
+              and "이전 저장본" in e6["hint"] and "아직 저장되지 않은 편집" in e6["hint"]
+              and e6["docTitle"] == "23505 작업명 2차" and e6["docTask"] == "23505 편집 2차"
+              and e6["dirty"] is True
+              and e6["key"] == key2 and e6["attempt"] and e6["attempt"]["key"] == key2
+              and e6["attempt"]["docNo"] == docno0 and e6["attempt"]["rev"] == "2"
+              and e6["curId"] == rev1_row_id and e6["curRev"] == "1" and e6["conflictHidden"] is True,
+              e6)
+
+        page.click("#btnSaveGo")
+        page.wait_for_timeout(900)
+        e7 = save_state()
+        r2 = [r for r in e7["rows"] if r["rev"] == "2"][0]
+        ck.ok("FIX-02: 23505 회복 실패 뒤 재시도 성공 — 같은 키·번호·개정으로 기존 Rev2 행 갱신·중복 없음·편집 일치",
+              len(e7["rows"]) == 3 and e7["inserts"] == e6["inserts"]
+              and e7["updates"] == e6["updates"] + 1
+              and r2["id"] == rev2_row_id and r2["no"] == docno0 and r2["rev"] == "2" and r2["key"] == key2
+              and r2["title"] == "23505 작업명 2차" and r2["task"] == "23505 편집 2차"
+              and e7["curId"] == rev2_row_id and e7["curNo"] == docno0 and e7["curRev"] == "2"
+              and e7["dirty"] is False and e7["edited"] is False
+              and e7["key"] is None and e7["attempt"] is None
+              and e7["hint"] == "" and "저장했습니다" in e7["toast"]
+              and e7["conflictHidden"] is True, e7)
+
+        # 9-5 기존 정상 흐름 회귀 — 덮어쓰기 정상 저장, 의도적 새 개정판 정상 저장
+        page.click("#btnSave")
+        page.wait_for_timeout(300)
+        overwrite_mode = page.evaluate("() => JSA.state.saveMode")
+        set_taskname("정상 덮어쓰기")
+        set_task("정상 덮어쓰기 편집")
+        page.click("#btnSaveGo")
+        page.wait_for_timeout(900)
+        n1 = save_state()
+        r2n = [r for r in n1["rows"] if r["id"] == rev2_row_id][0]
+        ck.ok("FIX-02 회귀: 정상 덮어쓰기 저장 성공 — 같은 행 갱신·새 행 없음·상태 정리",
+              overwrite_mode == "overwrite" and len(n1["rows"]) == 3
+              and n1["updates"] == e7["updates"] + 1
+              and r2n["title"] == "정상 덮어쓰기" and r2n["task"] == "정상 덮어쓰기 편집"
+              and n1["curId"] == rev2_row_id and n1["curNo"] == docno0 and n1["curRev"] == "2"
+              and n1["dirty"] is False and n1["key"] is None and n1["attempt"] is None
+              and n1["hint"] == "" and "저장했습니다" in n1["toast"],
+              {"mode": overwrite_mode, "n1": n1})
+
+        page.click("#btnSave")
+        page.wait_for_timeout(300)
+        page.click('#svModes [data-savemode="revision"]')
+        page.wait_for_timeout(150)
+        set_taskname("정상 새 개정판")
+        set_task("정상 개정 편집")
+        page.click("#btnSaveGo")
+        page.wait_for_timeout(900)
+        n2 = save_state()
+        r3 = [r for r in n2["rows"] if r["rev"] == "3"]
+        ck.ok("FIX-02 회귀: 의도적 새 개정판은 새 키로 새 행(Rev3)을 만들고 정상 완료",
+              len(n2["rows"]) == 4 and len(r3) == 1 and r3[0]["no"] == docno0
+              and r3[0]["title"] == "정상 새 개정판" and r3[0]["task"] == "정상 개정 편집"
+              and r3[0]["key"] and r3[0]["key"] not in (key0, key1, key2)
+              and n2["curId"] == r3[0]["id"] and n2["curNo"] == docno0 and n2["curRev"] == "3"
+              and n2["dirty"] is False and n2["key"] is None and n2["attempt"] is None
+              and n2["hint"] == "" and "저장했습니다" in n2["toast"], n2)
+        ck.ok("FIX-02: 콘솔 오류 없음", len(errs5) == 0, errs5[:2])
         ctx.close()
 
         browser.close()

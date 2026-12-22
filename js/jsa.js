@@ -3199,30 +3199,56 @@
 
   async function saveDoc(rec, mode) {
     var recKey = rec.saveKey || saveKeyOfRec(rec);
+    /* Issue #34 FIX-02 — 같은 저장 키로 이미 기록된 행(응답 유실 뒤 재시도)을 찾았을 때,
+       재시도 사이에 고친 편집을 같은 행에 UPDATE 로 반영한다. 이 UPDATE 가 오류를 반환하거나
+       예외를 던지면 「이전 저장본」을 성공처럼 돌려주지 않고 실패를 던진다. 호출자(doSave)는
+       이 실패를 받아 dirty·saveKey·saveAttempt(키·문서번호·개정)를 그대로 둔 채
+       이전 저장본과 아직 저장되지 않은 편집을 분리해 보여 주고 같은 저장으로 재시도하게 한다.
+       (saveDoc 함수 추출 검증을 위해 두 도우미도 saveDoc 안에 둔다.) */
+    function recoveredEditError(prev, rec2, cause) {
+      var pm = (prev && prev.meta) || {};
+      var rm = (rec2 && rec2.meta) || {};
+      var base = (cause && cause.message) ? cause.message : '기존 저장본 갱신에 실패했습니다.';
+      var err = new Error(base);
+      err.kind = 'recover_update_failed';
+      err.code = (cause && cause.code) || '';
+      err.saved = { docNo: trim(pm.docNo), rev: String(Number(pm.rev) || 0), taskName: trim(pm.taskName) };
+      err.unsaved = { docNo: trim(rm.docNo), rev: String(Number(rm.rev) || 0), taskName: trim(rm.taskName) };
+      return err;
+    }
+    async function applyRecoveredEdits(prev, rec2) {
+      var pm = (prev && prev.meta) || {};
+      var rm = (rec2 && rec2.meta) || {};
+      var sameId = !!prev && !!prev.id &&
+        trim(pm.docNo) === trim(rm.docNo) &&
+        String(Number(pm.rev) || 0) === String(Number(rm.rev) || 0);
+      if (!sameId) {
+        throw recoveredEditError(prev, rec2, new Error('같은 저장 키의 이전 저장본과 문서 번호·개정이 달라 편집을 반영하지 못했습니다.'));
+      }
+      var upRes;
+      try {
+        upRes = await sb.from('jsa_documents').update(recToRow(rec2)).eq('id', prev.id).select('*').single();
+      } catch (e) {
+        throw recoveredEditError(prev, rec2, e);
+      }
+      if (!upRes || upRes.error || !upRes.data) {
+        throw recoveredEditError(prev, rec2, (upRes && upRes.error) || new Error('기존 저장본 갱신 응답이 없습니다.'));
+      }
+      var upRec = rowToRec(upRes.data);
+      var cache0 = upsertRec(readLocal(LS_CACHE), upRec);
+      if (!writeLocal(LS_CACHE, cache0)) {
+        writeLocal(LS_CACHE, cache0.map(function (d) { return Object.assign({}, d, { media: [] }); }));
+      }
+      return upRec;
+    }
     if (session && sb) {
-      /* 같은 저장 키로 이미 저장된 행이 있으면(이전 응답 유실 뒤 재시도) 새로 넣지 않고 그 행을 돌려준다 */
+      /* 같은 저장 키로 이미 저장된 행이 있으면(이전 응답 유실 뒤 재시도) 새로 넣지 않고 그 행을 갱신한다 */
       if (!(mode === 'update' && rec.id)) {
         var prev = await recoverSavedByKey(recKey);
         if (prev) {
-          /* 내 이전 시도가 이미 기록됐다(응답 유실) — 새 행을 만들지 않고 그 행을 쓰되,
-             재시도 사이에 고친 내용이 있으면 같은 행에 반영해 편집 내용을 보존한다. */
-          var pm = prev.meta || {};
-          var sameId = trim(pm.docNo) === trim(rec.meta.docNo) &&
-            String(Number(pm.rev) || 0) === String(Number(rec.meta.rev) || 0);
-          if (sameId && prev.id) {
-            try {
-              var upRes = await sb.from('jsa_documents').update(recToRow(rec)).eq('id', prev.id).select('*').single();
-              if (upRes && !upRes.error && upRes.data) {
-                var upRec = rowToRec(upRes.data);
-                var cache0 = upsertRec(readLocal(LS_CACHE), upRec);
-                if (!writeLocal(LS_CACHE, cache0)) {
-                  writeLocal(LS_CACHE, cache0.map(function (d) { return Object.assign({}, d, { media: [] }); }));
-                }
-                return upRec;
-              }
-            } catch (e) { /* 반영 실패 시에도 이미 기록된 행을 돌려준다 */ }
-          }
-          return prev;
+          /* 내 이전 시도가 이미 기록됐다(응답 유실) — 새 행을 만들지 않고 그 행에
+             재시도 사이의 편집을 반영한다. 반영 실패는 성공으로 돌려주지 않는다(FIX-02). */
+          return await applyRecoveredEdits(prev, rec);
         }
       }
       var row = recToRow(rec);
@@ -3238,9 +3264,11 @@
         var err = new Error(msg);
         err.code = res.error.code || '';
         if (res.error.code === '23505' || /duplicate key|unique|이미 존재/i.test(msg)) {
-          /* 혹시 내 직전 시도가 이미 들어갔는지 저장 키로 한 번 더 확인 */
+          /* 혹시 내 직전 시도가 이미 들어갔는지 저장 키로 한 번 더 확인.
+             23505 회복 분기도 같은 계약 — 찾은 기존 행에 편집을 UPDATE 로 반영하고,
+             그 UPDATE 가 실패하면 기존 행을 성공처럼 반환하지 않고 실패를 던진다(FIX-02). */
           var mine = await recoverSavedByKey(recKey);
-          if (mine) return mine;
+          if (mine) return await applyRecoveredEdits(mine, rec);
           err.kind = 'docno_conflict';
         } else {
           err.kind = 'save_failed';
@@ -3624,6 +3652,7 @@
         }
         if (state.saveAttempt && mode === 'revision' && enteredNo && enteredNo !== state.saveAttempt.docNo) {
           state.saveAttempt = null;              /* 개정할 문서번호를 직접 바꿨다 → 새 논리 저장 */
+          state.saveKey = null;                  /* 새 논리 저장 — 이전 응답 유실의 키를 재사용하지 않는다 */
         }
         if (!state.saveAttempt) {
           var curRev = Number(state.current.meta.rev) || 0;
@@ -3713,7 +3742,22 @@
     } catch (e) {
       var msg = (e && e.message) ? e.message : String(e);
       var kind = (e && e.kind) || '';
-      if (kind === 'docno_conflict' || /duplicate key|unique|이미 존재/i.test(msg)) {
+      if (kind === 'recover_update_failed') {
+        /* 기존 행 회복 뒤 편집 반영 UPDATE 실패 — 이전 저장본과 아직 저장되지 않은 편집을
+           분리해 보여 준다. 편집 내용·dirty·saveKey·saveAttempt(키·문서번호·개정)는 그대로 두어
+           「저장」을 다시 누르면 같은 논리 저장으로 재시도한다. */
+        var sv = (e && e.saved) || {};
+        var un = (e && e.unsaved) || {};
+        if (hint) {
+          hint.innerHTML =
+            '저장 실패: ' + esc(msg) + '<br>' +
+            '<b>이전 저장본</b>: ' + esc(sv.docNo || '') + ' Rev ' + esc(String(sv.rev == null ? 0 : sv.rev)) +
+            (sv.taskName ? ' · 작업명 「' + esc(sv.taskName) + '」' : '') + '<br>' +
+            '<b>아직 저장되지 않은 편집</b>: ' + (un.taskName ? '작업명 「' + esc(un.taskName) + '」 · ' : '') +
+            '편집 내용은 보존했습니다. 「저장」을 다시 누르면 같은 저장(같은 키·문서번호·개정)으로 재시도합니다.';
+        }
+        toast('저장 실패 — 이전 저장본과 아직 저장되지 않은 편집을 구분해 표시했습니다. 편집 보존 · 다시 시도 가능', 'err');
+      } else if (kind === 'docno_conflict' || /duplicate key|unique|이미 존재/i.test(msg)) {
         showSaveConflict({ docNo: rec ? rec.meta.docNo : '', rev: rec ? rec.meta.rev : '', message: '같은 Doc No.·Rev 문서가 이미 있습니다.' });
         if (hint) hint.textContent = '문서 번호·개정 충돌 — 첨부 오류와 별개입니다. 편집 내용은 보존했습니다. 위에서 저장 방법을 골라 주세요.';
         toast('문서 번호·개정 충돌 — 편집 내용은 보존했습니다.', 'warn');
