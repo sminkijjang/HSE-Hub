@@ -128,6 +128,8 @@ def main():
 
         pg.goto(base + '/jsa.html?test=1', wait_until='domcontentloaded')
         pg.wait_for_timeout(1500)
+        # Issue #34: 접힘 패널(상세정보·가림 설정·일괄 입력)을 이 점검에서는 펼쳐 둔다
+        pg.evaluate("() => { ['secInput','redactDetails','batchDetails'].forEach(id => { const d = document.getElementById(id); if (d) d.open = true; }); }")
         LOCKED = pg.evaluate("document.documentElement.classList.contains('csl-on') || !!document.getElementById('csLock')")
         if LOCKED:
             print('    (가림 화면 호스트 — DOM 으로 조작하고 스크린샷은 생략한다)')
@@ -249,7 +251,7 @@ def main():
               ('위험' in kept_after) or ('출입' in kept_after), kept_after)
 
         # ------------------------------------- 4) 가림 편집기 — 지우개로 되돌리기
-        click('[data-mask-photo="0"]')
+        click('[data-mask-photo]')
         t0 = time.time()
         while time.time() - t0 < 20 and not pg.evaluate(
                 "(document.getElementById('jredModal')||{}).classList && document.getElementById('jredModal').classList.contains('on')"):

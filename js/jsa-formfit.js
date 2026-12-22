@@ -775,7 +775,7 @@
     drop.setAttribute('role', 'button');
     drop.setAttribute('tabindex', '0');
     drop.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); } });
-    input.addEventListener('change', function () { upload(input.files && input.files[0]); input.value = ''; });
+    input.addEventListener('change', function () { var f = input.files && input.files[0]; input.value = ''; upload(f); });
     ['dragenter', 'dragover'].forEach(function (ev) {
       drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.add('border-sky-500', 'bg-sky-50'); });
     });

@@ -144,25 +144,10 @@
       '<span class="chip mt-1.5 ' + chipTone + '">NEW</span></button>';
   }
 
-  function buildTabs() {
-    var bar = $('tabBar');
-    if (!bar || bar.querySelector('[data-tab="video"]')) return;
-    var placeholder = null;
-    Array.prototype.forEach.call(bar.children, function (c) {
-      if (c.getAttribute('data-tab')) return;
-      var t = c.textContent || '';
-      if (/Phase\s*4/.test(t) || /AI\s*Video/.test(t)) placeholder = c;
-    });
-    var html = tabCard(5, 'video', 'AI Video 분석', '작업 영상 → 프레임 5~6장 → Flow·3단계 초안', 'bg-sky-100 text-sky-700') +
-      tabCard(6, 'dashboard', '승인·이력 대시보드', '승인 워크플로 · 상태별 통계 · 위험요인 TOP 5', 'bg-violet-100 text-violet-700');
-    if (placeholder) {
-      placeholder.insertAdjacentHTML('beforebegin', html);
-      placeholder.parentNode.removeChild(placeholder);
-    } else {
-      bar.insertAdjacentHTML('beforeend', html);
-    }
-    bar.className = 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2';
-  }
+  /* Issue #34 — 첫 화면은 「새 JSA 작성 · 기존 JSA」 두 갈래만 둔다.
+     AI 영상은 새 작성 흐름 안의 선택(첨부 방식)으로, 승인·이력은 권한 있는 별도 영역으로 옮겼다.
+     탭 카드를 새로 만들지 않는다. */
+  function buildTabs() { /* no-op: 중복 진입점 제거 */ }
 
   function viewHtmlVideo() {
     return '<div id="viewVideo" class="hidden">' +
@@ -274,58 +259,87 @@
   }
 
   function buildViews() {
-    if (!$('viewVideo')) {
-      var host = $('viewSimilar');
-      if (host && host.parentNode) {
-        host.insertAdjacentHTML('afterend', viewHtmlVideo() + viewHtmlDash());
-      } else {
-        var main = document.querySelector('main');
-        if (main) main.insertAdjacentHTML('beforeend', viewHtmlVideo() + viewHtmlDash());
-      }
-    }
+    if ($('viewVideo')) return;
+    /* 전용 영상 분석은 새 JSA 작성 흐름 안(#videoDedicatedBox)의 선택으로 보존 */
+    var vhost = $('videoDedicatedBox') || document.querySelector('main');
+    if (vhost) vhost.insertAdjacentHTML('beforeend', viewHtmlVideo());
+    /* 승인·이력 대시보드는 권한 있는 별도 영역(#viewAdmin) 안에 둔다 */
+    var dhost = $('adminDashHost') || document.querySelector('main');
+    if (dhost) dhost.insertAdjacentHTML('beforeend', viewHtmlDash());
   }
 
-  /* ------------------------------------------------------------ 탭 전환 */
+  /* ------------------------------------------------------------ 화면 전환 */
   function hideP45Views() {
     ['viewVideo', 'viewDash'].forEach(function (id) { var el = $(id); if (el) el.classList.add('hidden'); });
+    var box = $('videoDedicatedBox');
+    if (box) box.classList.add('hidden');
+  }
+  /* 같은 흐름 안의 전용 영상 분석 선택을 연다 */
+  function showVideoPanel() {
+    var v = $('viewVideo');
+    if (!v) return false;
+    if (window.JSA && JSA.setView && (!JSA.state || JSA.state.view !== 'new')) JSA.setView('new');
+    var box = $('videoDedicatedBox');
+    if (box) box.classList.remove('hidden');
+    v.classList.remove('hidden');
+    document.querySelectorAll('#attachModeSwitch [data-attach-mode]').forEach(function (b) {
+      var on = b.getAttribute('data-attach-mode') === 'video';
+      b.classList.toggle('mode-on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    if ($('vDate') && !$('vDate').value) $('vDate').value = todayISO();
+    try { if (window.history && history.replaceState) history.replaceState(null, '', '#new'); } catch (e) { /* ignore */ }
+    setTimeout(function () { if (v.scrollIntoView) { try { v.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) { /* ignore */ } } }, 60);
+    return true;
+  }
+  function collapseVideoPanel() {
+    var v = $('viewVideo');
+    if (v) v.classList.add('hidden');
+    var box = $('videoDedicatedBox');
+    if (box) box.classList.add('hidden');
+    document.querySelectorAll('#attachModeSwitch [data-attach-mode]').forEach(function (b) {
+      var on = b.getAttribute('data-attach-mode') === 'photo';
+      b.classList.toggle('mode-on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  }
+  /* 승인·이력·관리 별도 영역 — 권한 있는 계정(정회원·관리자)만 연다 */
+  function canAdmin() {
+    try { return !!(window.JSA && typeof JSA.canUseAdmin === 'function' && JSA.canUseAdmin()); } catch (e) { return false; }
+  }
+  var _openingAdmin = false;
+  function openAdmin(key) {
+    if (!canAdmin()) {
+      toast('승인·이력·관리 도구는 로그인한 정회원·관리자만 사용할 수 있습니다.', 'warn');
+      return false;
+    }
+    var v = $('viewVideo'), d = $('viewDash');
+    if (!d) return false;
+    if (v) v.classList.add('hidden');
+    var box = $('videoDedicatedBox'); if (box) box.classList.add('hidden');
+    d.classList.remove('hidden');
+    if (!_openingAdmin && window.JSA && JSA.setView && (!JSA.state || JSA.state.view !== 'admin')) {
+      _openingAdmin = true;
+      try { JSA.setView('admin'); } finally { _openingAdmin = false; }
+    }
+    ['viewNew', 'viewExisting'].forEach(function (id) { var el = $(id); if (el) el.classList.add('hidden'); });
+    var admin = $('viewAdmin'); if (admin) admin.classList.remove('hidden');
+    try { if (window.history && history.replaceState) history.replaceState(null, '', '#dashboard'); } catch (e) { /* ignore */ }
+    if (window.scrollTo) window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (!_openingAdmin) { loadDash(false); syncApprovalBar(true); }
+    return true;
   }
   function showP45(key) {
-    var wantVideo = key === 'video';
-    var v = $('viewVideo'), d = $('viewDash');
-    if (!v || !d) return;
-    v.classList.toggle('hidden', !wantVideo);
-    d.classList.toggle('hidden', wantVideo);
-    /* jsa.js 는 자기 탭만 알고 있으므로, 이 모듈이 만든 탭에서 돌아올 때는
-       다른 화면(특히 ④ Upgrade)까지 여기서 닫아야 두 화면이 겹치지 않는다 */
-    ['viewNew', 'viewHistory', 'viewSimilar', 'viewUpgrade'].forEach(function (id) { var el = $(id); if (el) el.classList.add('hidden'); });
-    document.querySelectorAll('#tabBar [data-tab]').forEach(function (b) {
-      var on = b.getAttribute('data-tab') === key;
-      b.classList.toggle('is-on', on);
-      b.classList.toggle('ring-2', on);
-      b.classList.toggle('ring-amber-500', on);
-      b.classList.toggle('bg-amber-50/40', on);
-    });
-    try { if (window.history && history.replaceState) history.replaceState(null, '', '#' + (wantVideo ? 'video' : 'dashboard')); } catch (e) { /* ignore */ }
-    if (window.scrollTo) window.scrollTo({ top: 0, behavior: 'smooth' });
-    if (!wantVideo) loadDash(false);
+    if (key === 'video') return showVideoPanel();
+    if (key === 'dashboard' || key === 'admin') return openAdmin('dashboard');
+    return false;
   }
 
   function bindTabs() {
-    var bar = $('tabBar');
-    if (!bar) return;
-    bar.addEventListener('click', function (ev) {
-      var btn = ev.target && ev.target.closest ? ev.target.closest('[data-tab]') : null;
-      if (!btn) return;
-      var t = btn.getAttribute('data-tab');
-      if (t === 'video' || t === 'dashboard') {
-        ev.preventDefault();
-        showP45(t);
-      } else {
-        hideP45Views();
-      }
-    });
-    if ((location.hash || '').replace('#', '') === 'video') showP45('video');
-    if ((location.hash || '').replace('#', '') === 'dashboard') showP45('dashboard');
+    /* 탭 클릭은 jsa.js 의 setView 가 맡는다(이 모듈은 탭을 만들거나 가로채지 않는다) */
+    var h = (location.hash || '').replace('#', '');
+    if (h === 'video') showVideoPanel();
+    if (h === 'dashboard') openAdmin('dashboard');
   }
 
   /* ======================================================================
@@ -1075,15 +1089,11 @@
   }
 
   function switchToNewTab() {
-    hideP45Views();
-    ['viewNew', 'viewHistory', 'viewSimilar', 'viewUpgrade'].forEach(function (id) { var el = $(id); if (el) el.classList.toggle('hidden', id !== 'viewNew'); });
-    document.querySelectorAll('#tabBar [data-tab]').forEach(function (b) {
-      var on = b.getAttribute('data-tab') === 'new';
-      b.classList.toggle('is-on', on);
-      b.classList.toggle('ring-2', on);
-      b.classList.toggle('ring-amber-500', on);
-      b.classList.toggle('bg-amber-50/40', on);
-    });
+    collapseVideoPanel();
+    if (window.JSA && JSA.setView) JSA.setView('new');
+    else {
+      ['viewNew', 'viewHistory', 'viewSimilar', 'viewUpgrade', 'viewExisting', 'viewAdmin'].forEach(function (id) { var el = $(id); if (el) el.classList.toggle('hidden', id !== 'viewNew'); });
+    }
     try { if (window.history && history.replaceState) history.replaceState(null, '', '#new'); } catch (e) { /* ignore */ }
     var sec = $('secResult');
     if (sec && sec.scrollIntoView) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -1101,6 +1111,10 @@
 
     var btn = $('vAnalyze'), label = $('vAnalyzeText');
     V.analyzing = true;
+    var anToken = (V.anToken = (V.anToken || 0) + 1);
+    var anEpoch = (window.JSA && JSA.state) ? JSA.state.docEpoch : 0;
+    var anCtl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    V.anCtl = anCtl;
     if (btn) btn.disabled = true;
     if (label) label.textContent = '영상 분석 중…';
     setVStatus('<b>' + (V.level === 'detailed' ? '📋 상세' : '⚡ 간단') + ' 초안을 만들고 있습니다.</b> 프레임 ' +
@@ -1136,10 +1150,13 @@
 
     try {
       var res = await fetch(CFG.api, {
-        method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, authHeaders()), body: JSON.stringify(body)
+        method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, authHeaders()), body: JSON.stringify(body),
+        signal: anCtl ? anCtl.signal : undefined
       });
       var data = null;
       try { data = await res.json(); } catch (e) { data = null; }
+      /* 취소·다른 문서로 이동·새 분석 시작 뒤에 온 응답은 현재 화면에 붙이지 않는다 */
+      if (anToken !== V.anToken || anEpoch !== ((window.JSA && JSA.state) ? JSA.state.docEpoch : 0)) return;
       if (!data) throw new Error('서버 응답을 해석하지 못했습니다. (HTTP ' + res.status + ')');
 
       if (data.ok && data.result) {
@@ -1188,14 +1205,18 @@
         toast('영상 분석 실패', 'err');
       }
     } catch (err) {
+      if (err && (err.name === 'AbortError' || anToken !== V.anToken)) return;
       console.error(err);
       setVStatus('<b>AI 분석 요청이 실패했습니다.</b> ' + esc((err && err.message) || '') +
-        '<br>네트워크 상태를 확인한 뒤 다시 시도해 주세요.', 'err');
-      toast('영상 분석 요청 실패', 'err');
+        '<br>입력한 내용과 프레임은 그대로 있습니다. 네트워크 상태를 확인한 뒤 다시 시도해 주세요.', 'err');
+      toast('영상 분석 요청 실패 — 프레임은 그대로 있습니다.', 'err');
     } finally {
-      V.analyzing = false;
-      if (btn) btn.disabled = false;
-      if (label) label.textContent = '영상 AI 분석 실행';
+      if (anToken === V.anToken) {
+        V.analyzing = false;
+        V.anCtl = null;
+        if (btn) btn.disabled = false;
+        if (label) label.textContent = '영상 AI 분석 실행';
+      }
     }
   }
 
@@ -1538,10 +1559,11 @@
     var bar = $('p45Approval');
     if (!bar) return;
     syncHeaderPhase();
-    var sec = $('secResult');
-    var visible = sec && !sec.classList.contains('hidden');
-    bar.classList.toggle('hidden', !visible);
-    if (!visible) return;
+    /* 승인 도구는 권한 있는 별도 영역(#viewAdmin) 안에서만 보인다.
+       내용은 권한과 관계없이 현재 문서 기준으로 갱신해 둔다(상태 띄·PDF 가 같은 값을 쓴다). */
+    var adminView = $('viewAdmin');
+    var canSee = canAdmin() && adminView && !adminView.classList.contains('hidden');
+    bar.classList.toggle('hidden', !canSee);
     var cur = (window.JSA && JSA.state) ? JSA.state.current : null;
     var info = currentStatusInfo();
     var sig = (cur && cur.id
@@ -1578,17 +1600,16 @@
 
   function mountApprovalBar() {
     if ($('p45Approval')) return;
-    var savePanel = $('savePanel');
-    var host = savePanel && savePanel.parentNode ? savePanel : ($('secResult') ? $('secResult').querySelector('.card') : null);
+    var host = $('adminCurrentHost');
     if (!host) return;
     var bar = document.createElement('div');
     bar.id = 'p45Approval';
-    bar.className = 'hidden mt-3 rounded-xl border border-slate-200 bg-slate-50 p-3';
-    if (savePanel && savePanel.parentNode) savePanel.parentNode.insertBefore(bar, savePanel.nextSibling);
-    else host.appendChild(bar);
+    bar.className = 'hidden rounded-xl border border-slate-200 bg-slate-50 p-3';
+    host.appendChild(bar);
     bar.addEventListener('click', function (ev) {
       var b = ev.target && ev.target.closest ? ev.target.closest('[data-p45act]') : null;
       if (!b) return;
+      if (!canAdmin()) { toast('승인·이력 도구는 로그인한 정회원·관리자만 사용할 수 있습니다.', 'warn'); return; }
       var act = b.getAttribute('data-p45act');
       var cur = (window.JSA && JSA.state) ? JSA.state.current : null;
       if (!cur || !cur.id) return;
@@ -1806,7 +1827,7 @@
     if ($('dCount')) $('dCount').textContent = '— ' + rows.length + '건' + (dash.filter ? ' (' + STATUS[dash.filter].label + ')' : '');
     $('dList').innerHTML = rows.length ? rows.map(docRow).join('') : '<div class="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center">' +
       '<p class="text-[12.5px] font-bold text-slate-600">' + (total ? '이 상태의 문서가 없습니다.' : '아직 저장된 JSA가 없습니다.') + '</p>' +
-      '<p class="text-[11.5px] text-slate-500 mt-1">① 신규 JSA 작성 · ⑤ AI Video 분석에서 초안을 만들고 저장해 보세요.</p></div>';
+      '<p class="text-[11.5px] text-slate-500 mt-1">새 JSA 작성(또는 첨부 방식의 전용 영상 분석)에서 초안을 만들고 저장해 보세요.</p></div>';
   }
 
   function docRow(d) {
@@ -2050,10 +2071,23 @@
       new MutationObserver(function () { syncApprovalBar(false); })
         .observe(sec, { attributes: true, attributeFilter: ['class'] });
     }
+    var admin = $('viewAdmin');
+    if (admin) {
+      new MutationObserver(function () { syncApprovalBar(false); })
+        .observe(admin, { attributes: true, attributeFilter: ['class'] });
+    }
+    /* 권한(정회원·관리자)이 확인되면 승인 도구를 그때 갱신한다 */
+    document.addEventListener('hse:role', function () {
+      syncApprovalBar(true);
+      var h = (location.hash || '').replace('#', '');
+      if (h === 'dashboard' && canAdmin() && window.JSA && JSA.state && JSA.state.view !== 'admin') openAdmin('dashboard');
+      if (!canAdmin() && window.JSA && JSA.state && JSA.state.view === 'admin') JSA.setView('new');
+    });
     if (!$('viewDash').classList.contains('hidden')) loadDash(false);
     /* 해시로 바로 열기(#video / #dashboard) */
     var h = (location.hash || '').replace('#', '');
-    if (h === 'video' || h === 'dashboard') showP45(h);
+    if (h === 'video') showVideoPanel();
+    if (h === 'dashboard') openAdmin('dashboard');
   }
 
   P45.init = init;
@@ -2061,6 +2095,11 @@
   P45.hazardTop = hazardTop;
   P45.__state = V;
   P45.renderFrames = renderFrames;   /* 테스트·진단에서 프레임 배열을 다시 그릴 때 */
+  P45.showVideoPanel = showVideoPanel;
+  P45.collapseVideoPanel = collapseVideoPanel;
+  P45.openAdmin = openAdmin;
+  P45.canAdmin = canAdmin;
+  P45.showP45 = showP45;
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();

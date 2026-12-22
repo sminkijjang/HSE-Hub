@@ -1256,7 +1256,7 @@
       });
     }
     /* 작업정보·붙여넣기 입력이 바뀌면 배지의 건수를 따라 갱신한다 */
-    ['secInput', 'viewUpgrade', 'secBatch'].forEach(function (id) {
+    ['quickStart', 'secInput', 'viewUpgrade', 'secBatch'].forEach(function (id) {
       var root = document.getElementById(id);
       if (!root) return;
       root.addEventListener('input', debounce(function () { R.refresh(); }, 400));

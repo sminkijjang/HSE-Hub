@@ -1,0 +1,203 @@
+테스트 서버: http://127.0.0.1:42607/jsa.html (root=/workspace/work/issue34-jsa-ux-01)
+PASS  검토 완료 전 PDF 버튼이 잠금 표시  — {"aria":"true","locked":true}
+PASS  잠금 상태 클릭 → 안내만, PDF 생성 안 함  — {"toast":"「검토 완료」에 체크한 뒤 출력할 수 있습니다.","panelHidden":true}
+PASS  클릭 즉시 진행 안내 표시(동기)  — {"status":"PDF 저장 준비 중… (A4 양식으로 만드는 중)","hidden":false,"busy":"true","toast":"인쇄 / PDF 저장 준비 중…"}
+PASS  PDF 준비 완료 패널 표시  — {"title":"📄 PDF 준비 완료","meta":"HSE-JSA-2026-007_컨베이어_롤러_청소.pdf · 114 KB · 1쪽 · A4 세로"}
+PASS  상태줄에 쪽수·크기 안내  — ✅ PDF 준비 완료 — 1쪽 · 114 KB
+PASS  aria-busy 해제  — null
+PASS  PDF 모드에서 인쇄 버튼 노출  — false
+PASS  다운로드된 PDF 파일 형식  — HSE-JSA-2026-007_컨베이어_롤러_청소.pdf 116909B
+PASS  Excel 준비 완료 안내  — ✅ Excel 준비 완료 — 9 KB
+PASS  Excel 모드에서 인쇄 버튼 숨김  — true
+PASS  Excel CDN 스크립트에 SRI(sha384)+crossOrigin 적용  — [{"integrity":"sha384-Pqp51FUN2/qzfxZxBCtF0stpc9ONI6MYZpVqmo8m20SoaQCzf+arZvACkLkirlPz","crossOrigin":"anonymous"}]
+PASS  SRI 통과(해시 일치) → ExcelJS 실행됨  — true
+PASS  다운로드된 xlsx 형식(ZIP)  — HSE-JSA-2026-007_컨베이어_롤러_청소.xlsx 9350B
+PASS  (보완 4) 생성 실패 시 원인 안내(무반응 아님)  — ⛔ PDF를 만들지 못했습니다: 테스트 오류 잠시 뒤 「PDF / 인쇄」 버튼을 다시 눌러 재시도할 수 있습
+PASS  (보완 4) 실패 안내가 숨은 「인쇄 창 열기」를 가리키지 않음  — {"panel":true,"print":true}  「PDF / 인쇄」 버튼을 다시 눌러 재시도할 수 있습니다. 브라우저 메뉴의 「인쇄」로 PDF 저장을 시도할 수도 있습니다.
+PASS  (보완 4) 실패 안내는 실제 가능한 복구(다시 시도)를 알림  — ⛔ PDF를 만들지 못했습니다: 테스트 오류 잠시 뒤 「PDF / 인쇄」 버튼을 다시 눌러 재시도할 수 있습니다. 브라우저 메뉴의 「인쇄」로 PDF 저장을 시도할
+PASS  실패 후 버튼 잠금 해제  — null
+PASS  콘솔 오류 없음(테스트 오류 제외)  — console: Error: 테스트 오류
+    at JSAPdf.buildAsync (eval at evaluate (:234:30), <anonymous>:4:63)
+    at exportPdf (http://127.0.0.1:42607/js/jsa.js?v=20261222-ux01:2656:23)
+    at HTMLButtonElement.<anonymous> (http://127.0.0.1:42607/js/jsa.js?v=20261222-ux01:6358:57)
+    at eval (eval at evaluate (:234:30), <anonymous>:7:43)
+    at new Promise (<anonymous>)
+    at eval (eval at evaluate (:234:30), <anonymous>:6:14)
+    at UtilityScript.evaluate (<anonymous>:236:17)
+    at UtilityScript.<anonymous> (<anonymous>:1:44)
+PASS  아이폰: navigator.share 로 PDF 파일 전달  — {"name":"HSE-JSA-2026-007_컨베이어_롤러_청소.pdf","type":"application/pdf","size":116909}
+PASS  아이폰: 공유 성공 시 자동 다운로드 없음  — no download
+PASS  아이폰: 결과 패널·공유 버튼 노출  — 인쇄 창이 열리지 않으면 「공유 · 파일에 저장」 또는 「다운로드」로 PDF를 저장하세요. (아이폰은 공유 → 「파일에 저장」
+PASS  아이폰: 공유 취소(AbortError) 시 자동 다운로드 0건  — downloads=[]
+PASS  아이폰: 취소 안내 + 「⬇ 다운로드」 버튼 유지  — 공유를 취소했습니다. 저장하려면 「⬇ 다운로드」를 눌러 주세요.
+PASS  아이폰: 수동 「⬇ 다운로드」는 동작  — HSE-JSA-2026-007_컨베이어_롤러_청소.pdf
+PASS  아이폰: 콘솔 오류 없음
+PASS  인앱 브라우저: 인쇄 대신 공유·저장 안내  — 지금 인앱 브라우저라 인쇄 창이 열리지 않습니다. 「공유 · 파일에 저장」으로 PDF를 저장하거나 「다운로드
+PASS  인앱 브라우저: 공유 미지원 시 공유 버튼 숨김  — true
+PASS  인앱 브라우저: 자동 다운로드  — HSE-JSA-2026-007_컨베이어_롤러_청소.pdf
+PASS  인앱 브라우저: 콘솔 오류 없음
+PASS  문서 없음: 먼저 작성 안내, PDF 생성 안 함  — {"toast":"먼저 AI 분석을 실행하거나 작업 정보를 입력해 주세요.","panelHidden":true}
+PASS  초장문 행: 오류 없이 생성  — null
+PASS  초장문 행: 2쪽 이상으로 나뉨  — 3쪽
+PASS  초장문 행: 작업 내용 끝까지 보존(내용 손실 없음)  — ENDMARK45 found=true
+PASS  초장문 행: 1~45 문장 번호 중간 손실 없음  — missing=0
+PASS  초장문 행: 위험 요소·안전 대책도 끝까지 보존  — haz=1 mea=1
+PASS  초장문 행: 이어짐 표시(↳ 계속) 있음  — 2
+PASS  초장문 행: 마지막 짧은 행도 같은 문서에 출력  — true
+PASS  (보완 3) 생성 중 UI 양보 — 타이머 콜백 실행됨  — ticks=4
+PASS  (보완 5) 쪽 번호가 쪽마다 정확  — ["Page 1 / 3","Page 2 / 3","Page 3 / 3"]
+PASS  (보완 5) 머리행 Page 칸 = 「1 / N」  — 1 / 3
+PASS  (보완 1) 쪽 캔버스는 쪽 수만큼만 인코딩됨  — 3 calls / 3 pages
+PASS  (보완 1) 인코딩 시점마다 살아 있는 A4 쪽 캔버스가 정확히 1장  — [1,1,1]
+PASS  (보완 1) 생성 중 살아 있는 A4 쪽 캔버스 최대 1장(표본)  — peak=1
+PASS  (보완 1) 생성 후 남은 쪽 캔버스 0장(width/height=0 해제)  — alive=0/5
+PASS  (보완 1) 인코딩 해상도 = A4 배율(scale 1 → 595×842)  — ["595x842","595x842","595x842"]
+PASS  콘솔 오류 없음(초장문)
+PASS  (보완 3) 시간 제한 가드 — 초과 시 중단하고 알림  — PDF 생성이 0초 안에 끝나지 않았습니다
+PASS  (보완 4) JSAPdf.debugBase64 미존재  — {"api":"undefined","inSource":false}
+PASS  (보완 6) SheetJS·fflate 스크립트에 SRI(sha384)+crossOrigin  — [{"src":"xlsx@0.18.5/dist/xlsx.full.min.js","integrity":"sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw","crossOrigin":"anonymous"},{"src":"fflate@0.8.2/umd/index.js","integrity":"sha384-DT0Ls0mO7JmjTnT+oBuMhEJzYJO1zUqzuuMXNdnOmOQRIpN2BgSjvBV/j50NngIT","crossOrigin":"anonymous"}]
+PASS  (보완 6) SRI 통과 → xlsx 판독 성공  — true
+PASS  (보완 6) SRI 통과 → docx 판독 성공(fflate)  — true
+PASS  문서 판독: 콘솔 오류 없음
+PASS  (보완 7) 목록: 검토 전(임시저장) 카드의 PDF·Excel 이 잠금 표시(🔒)  — [{"text":"🔒 PDF","locked":true,"aria":"true"},{"text":"🔒 Excel","locked":true,"aria":"true"}]
+PASS  (보완 7) 목록: 반려 문서도 잠금 표시  — {"text":"🔒 PDF","locked":true,"aria":"true"}
+PASS  (보완 7) 목록: 검토완료 카드는 잠금 없음  — {"text":"PDF","locked":false,"aria":null}
+PASS  (보완 7) 목록: 검토 전 PDF 클릭 → 파일 생성 안 함(다운로드 0건)  — download=none
+PASS  (보완 7) 목록: 검토 전 PDF 클릭 → 이유 안내(토스트·상태줄)  — 아직 검토 전(임시저장) 문서입니다 — 문서를 열어 「검토 완료」에 체크한 뒤 출력할 수 있습니다.
+PASS  (보완 7) 목록: 막힌 카드를 강조 표시  — true
+PASS  (보완 7) 목록: 검토 전 Excel 클릭 → 파일 생성 안 함 + 안내  — download=none
+PASS  (보완 7) 목록: 반려 문서는 「반려」 이유로 안내  — 반려된 문서입니다 — 내용을 수정하고 검토를 다시 받은 뒤 출력할 수 있습니다.
+PASS  (보완 7) 목록: 검토완료 문서 PDF 는 그대로 출력  — HSE-JSA-2026-102_검토_완료_문서.pdf
+PASS  (보완 8) 목록 PDF → 인쇄도 그 저장 문서로 렌더  — {"printed":1,"hasTask":true,"docNo":true,"len":6467}
+PASS  (보완 7) 목록: 검토완료 문서 Excel 도 출력  — HSE-JSA-2026-102_검토_완료_문서.xlsx
+PASS  (보완 7) 목록 게이트: 콘솔 오류 없음
+PASS  (보완 8) 패널 「인쇄 창 열기」 → window.print() 1회 호출  — 1
+PASS  (보완 8) 인쇄물 = 패널 문서(작업명·Doc No. 일치)  — {"hasA":true,"docA":true,"len":6475}
+PASS  (보완 8) 인쇄물에 편집 중 다른 상태가 섞이지 않음  — {"hasB":false,"docB":false}
+PASS  (보완 8) 콘솔 오류 없음
+PASS  (보완 9) 긴 값 문서도 오류 없이 생성  — null
+PASS  (보완 9) Date 값이 잘리지 않고 전부 그려짐  — dateOk=true
+PASS  (보완 9) Doc. No. 값이 잘리지 않고 전부 그려짐  — docOk=true
+PASS  (보완 9) 작업명이 잘리지 않고 전부 그려짐  — taskOk=true
+PASS  (보완 9) 승인 상태 띠가 잘리지 않고 전부 그려짐  — stampOk=true
+PASS  (보완 9) 좌측 구분 칸(단계명)·기본정보 라벨/값도 잘리지 않음  — phase=true item=true
+PASS  (보완 9) 그려진 글자가 인쇄 영역(가로)을 벗어나지 않음  — []
+PASS  (보완 9) 그려진 글자가 인쇄 영역(세로)을 벗어나지 않음  — []
+PASS  (보완 9) 줄이 빠지지 않고 그려짐(글줄 수)  — 46
+PASS  (보완 9) 콘솔 오류 없음
+PASS  (보완 10) 극단 길이: 조용히 자르지 않고 오류로 중단  — docNo=13492자, pages=0
+PASS  (보완 10) 오류 코드 HEADER_TOO_LONG  — HEADER_TOO_LONG
+PASS  (보완 10) 오류 메시지가 원인·조치를 사용자 말로 안내  — 머리글·작업명·문서번호·승인 띠가 너무 길어 A4 한 쪽에 담을 수 없습니다(필요 15159pt > 여유 734pt). 작업명·기본정보·문서번호 길이를 줄여 주세요.
+PASS  (보완 10) 실패 시 A4 쪽 캔버스를 만들지 않음(메모리 0)  — pagesBorn=0
+PASS  (보완 10) 편집기에서 극단 길이 → 빨간 상태줄로 이유 안내  — ⛔ PDF를 만들지 못했습니다: 머리글·작업명·문서번호·승인 띠가 너무 길어 A4 한 쪽에 담을 수 없습니다(필요 2198pt > 여유 734p
+PASS  (보완 10) 이때 안내가 숨은 인쇄 버튼을 가리키지 않음  — {"panel":true,"print":false} 정보·문서번호 길이를 줄여 주세요. 작업명·기본정보·문서번호·승인 띠 길이를 줄인 뒤 「PDF / 인쇄」를 다시 눌러 주세요.
+PASS  (보완 10) 길이를 줄이라는 조치 안내 포함  — ⛔ PDF를 만들지 못했습니다: 머리글·작업명·문서번호·승인 띠가 너무 길어 A4 한 쪽에 담을 수 없습니다(필요 2198pt > 여유 734pt). 작업명·기본정보·문서번호 길이
+PASS  (보완 10) 실패 후 버튼 잠금 해제  — null
+PASS  (보완 10) 콘솔 오류 없음(의도된 PDF 실패 제외)
+PASS  (보완 2) 준비: 문서 A(검토완료) 열기 + 문서 B(승인완료) 카드  — {"a":true,"b":true}
+PASS  (보완 2) PDF 승인 띠: A 문서의 상태(검토완료)·승인자(김검토) 표시  — 승인 상태  검토완료   김검토 · 2026-12-11 09:30 Job Safety Analysis Date 2026-12-11 Doc. No. HSE-JSA-
+PASS  (보완 2) PDF 승인 띠에 다른 문서 B 의 승인자(박승인)가 섞이지 않음  — has박승인=false
+PASS  (보완 2) 인쇄본 승인 띠: 패널 문서 A 의 상태·승인자 그대로  — 승인 상태검토완료김검토 · 2026-12-11 09:30
+PASS  (보완 2) 인쇄본에 승인 띠가 한 번만 들어감(p45 중복 삽입 없음)  — count=1
+PASS  (보완 2) 인쇄본 본문도 문서 A  — {"hasA":true,"hasB":false}
+PASS  (보완 2) PDF 와 인쇄본의 승인 띠 글자가 동일(순서·표기)  — pdf=승인상태검토완료김검토·2026-12-1109:30JobSafetyAnal / print=승인상태검토완료김검토·2026-12-1109:30
+PASS  (보완 2) 목록 B 카드 PDF: B 의 상태(승인완료)·승인자(박승인)·일시 표시  — 승인 상태  승인완료   박승인 · 2026-12-12 14:22 Job Safety Analysis Date 2026-12-11 Doc. No. HSE-JSA-2026-202 작
+PASS  (보완 2) 목록 B 카드 PDF 에 편집 중이던 A 의 승인자(김검토)가 섞이지 않음  — has김검토=false
+PASS  (보완 2) 저장 전 초안은 「미승인 초안」으로 표시  — 승인 상태미승인 초안
+PASS  (보완 2) 콘솔 오류 없음
+PASS  (보완 11) Excel: 공유 시트로 파일 전달  — {"name":"HSE-JSA-2026-007_컨베이어_롤러_청소.xlsx","type":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","size":9351}
+PASS  (보완 11) Excel: 공유 성공 시 자동 다운로드 없음  — no download
+PASS  (보완 11) Excel: 공유 성공 안내(Excel 앱·파일에 저장)  — 공유 시트에서 Excel 앱이나 「파일에 저장」을 고르세요.
+PASS  (보완 11) Excel: 공유 취소(AbortError) 시 자동 다운로드 0건  — []
+PASS  (보완 11) Excel: 취소 안내 + 「⬇ 다운로드」 유지  — 공유를 취소했습니다. 저장하려면 「⬇ 다운로드」를 눌러 주세요.
+PASS  (보완 11) Excel 패널에서는 인쇄 창을 열지 않음  — {"printed":0,"len":0}
+PASS  (보완 11) Excel: 수동 「⬇ 다운로드」는 동작  — HSE-JSA-2026-007_컨베이어_롤러_청소.xlsx
+PASS  (보완 11) Excel 공유: 콘솔 오류 없음
+PASS  (보완 12) 기본 배율 1.5 (2.0 아님)  — 1.5
+PASS  (보완 12) 쪽 캔버스 893×1263px (A4 1.5배)  — ["893x1263","893x1263","893x1263"]
+PASS  (보완 12) 한 쪽 캔버스만 살아 있음(피크 1장 이하)  — alive=1 peakMB=4.3
+PASS  (보완 12) 피크 캔버스 메모리 8.7MB 이하/쪽  — 4.3MB
+PASS  (보완 12) 배율 1.5 에서도 2쪽 이상 분할·생성 정상  — 3쪽 / 790173B 145ms
+PASS  (보완 13) 진행 중 새 요청 → 이전 생성이 취소로 끝남(두 루프 비중첩)  — rejected / 새 PDF 요청으로 이전 생성을 취소했습니다
+PASS  (보완 13) 취소된 작업 뒤 새 요청은 정상 생성  — 1쪽 / 33953B
+PASS  (보완 13) 생성 중 살아 있는 A4 쪽 캔버스 최대 1장(두 작업 겹침 없음)  — peak=1 alive=0
+PASS  (보완 13) 활성 작업 1개(취소 후 active=false)  — {"active":false,"id":0,"seq":2}
+PASS  (보완 13) 시간 초과 → 중단하고 알림  — PDF 생성이 0초 안에 끝나지 않았습니다
+PASS  (보완 13) 시간 초과 직후 쪽 캔버스 0장(width/height=0 해제)  — alive=0
+PASS  (보완 13) 시간 초과 뒤 생성 루프가 더 그리지 않음(실제 취소)  — draws 104→104 / encodes 1→1
+PASS  (보완 13) 시간 초과 0.7초 뒤에도 캔버스·활성 작업이 남지 않음  — alive=0 active=false
+PASS  (보완 13) 직후 재시도는 정상 완료  — 1쪽 / 33938B
+PASS  (보완 13) 모든 작업 뒤 남은 쪽 캔버스 0장  — alive=0
+PASS  (보완 13) 콘솔 오류 없음(의도된 취소·시간 초과 제외)
+PASS  (보완 14) 동기 build 오류(머리글 초과) 시 쪽 캔버스 0장  — HEADER_TOO_LONG / alive=0
+PASS  (보완 14) canvases() 오류 시에도 쪽 캔버스 0장  — HEADER_TOO_LONG / alive=0
+PASS  (보완 14) 인코딩 오류(동기 build) 시 쪽 캔버스 0장  — encode fail / alive=0
+PASS  (보완 14) 인코딩 오류(비동기 buildAsync) 시 쪽 캔버스 0장  — encode fail / alive=0
+PASS  (보완 14) keepCanvases — 0쪽 빈 PDF 가 아니라 실제 쪽 수 PDF  — {"pages":1,"count":1,"canvases":1,"size":28421,"alive":1}
+PASS  (보완 14) keepCanvases — 쪽 캔버스도 함께 반환  — canvases=1 alive=1
+PASS  (보완 14) 비동기 keepCanvases 도 같은 결과  — {"pages":1,"count":1,"canvases":1,"size":28421}
+PASS  (보완 14) 테스트가 넘겨받은 캔버스를 비우면 남은 쪽 캔버스 0장  — alive=0
+PASS  (보완 14) 콘솔 오류 없음(의도된 PDF 실패 제외)
+PASS  (보완 15) 준비: 승인완료 문서를 열면 승인 띠에 승인자·일시  — 승인상태승인완료박승인·2026-12-1214:22
+PASS  (보완 15) 새 분석 결과 적용 후 이전 문서 연결(id)이 비워짐  — null
+PASS  (보완 15) 새 분석 결과의 승인 띠는 「미승인 초안」(이전 승인 상태 상속 없음)  — 승인상태미승인초안
+PASS  (보완 15) 이전 문서의 승인자·검토자가 화면에서 사라짐  — 승인상태미승인초안
+PASS  (보완 15) 승인 바도 「저장 전」으로 돌아감 + 검토 완료 체크 해제  — 승인워크플로저장전저장하면검토완료→승인완료/반려로넘길수있고,결재이력이문서에남습니다.
+PASS  (보완 15) PDF 승인 띠도 「미승인 초안」(이전 승인자 없음)  — 승인상태미승인초안JobSafetyAnalysisDate2026-12-12Doc.No.HSE-JSA-2026-
+PASS  (보완 15) 인쇄본 승인 띠도 「미승인 초안」  — 승인상태미승인초안
+PASS  (보완 15) 콘솔 오류 없음(의도된 PDF 실패 제외)
+PASS  (보완 16) 준비: 승인완료 문서를 열면 띠에 승인자(박승인)  — 승인상태승인완료박승인·2026-12-1214:22
+PASS  (보완 16) 대시보드 「검토로 되돌리기」 버튼 존재  — true
+PASS  (보완 16) 대시보드에서 상태 변경 → 편집기 미리보기 띠가 즉시 검토완료  — reviewed / 승인상태검토완료검토자·2026-12-2209:36
+PASS  (보완 16) 대시보드 변경이 상단 승인 바에도 즉시 반영  — 승인워크플로검토완료이브라우저문서·검토검토자·2026-12-2209:36승인반려결재이력게스트문서입니다—결재이력은이브라우저에만남습니다.로그인후저장하
+PASS  (보완 16) 대시보드 변경이 PDF 승인 띠에도 반영(이전 승인자 없음)  — 승인상태검토완료검토자·2026-12-2209:36JobSafetyAnalysisDate2026-12-12Do
+PASS  (보완 16) 인쇄본 승인 띠도 같은 상태(검토완료)  — 승인상태검토완료검토자·2026-12-2209:36
+PASS  (보완 16) PDF·인쇄본 승인 띠 글자 일치  — pdf=승인상태검토완료검토자·2026-12-2209:36JobSafetyAnalysisDate20 / print=승인상태검토완료검토자·2026-12-2209:36
+PASS  (보완 16) 준비: 승인완료 문서 띠  — 승인상태승인완료박승인·2026-12-1214:22
+PASS  (보완 16) 승인완료 문서를 수정하면 미리보기 띠가 「수정됨 — 재검토/저장 필요」  — 승인상태수정됨—재검토/저장필요
+PASS  (보완 16) 수정된 미저장 내용을 「승인완료」로 표시하지 않음(승인자도 숨김)  — 승인상태수정됨—재검토/저장필요
+PASS  (보완 16) 승인 바도 「수정됨」 칩 + 재검토 안내  — 승인워크플로수정됨—재검토/저장필요이브라우저문서·저장본과내용이다릅니다—저장한뒤다시검토·승인을받아주세요.검토완료로되돌리기반려결재이력게스트문서입니다—결재이력은이브라우저
+PASS  (보완 16) PDF 승인 띠도 「수정됨 — 재검토/저장 필요」(승인완료·승인자 없음)  — 승인상태수정됨—재검토/저장필요JobSafetyAnalysisDate2026-12-12Doc.No.HSE-JSA-2026-303
+PASS  (보완 16) 인쇄본 승인 띠도 화면·PDF 와 같은 글자  — 승인상태수정됨—재검토/저장필요
+PASS  (보완 16) 저장하면 dirty 표기가 사라지고 저장된 상태로 돌아감  — {"edited":false,"stamp":"승인상태검토완료","status":"reviewed"}
+PASS  (보완 16) 콘솔 오류 없음(의도된 PDF 실패 제외)
+PASS  (보완 17) 임시저장: 화면 띠에 검토자 없이 상태만  — 승인상태임시저장
+PASS  (보완 17) 임시저장: PDF 띠도 검토자 없이 같은 글자  — 승인상태임시저장JobSafetyAnalysisDate2026-12-12Doc.No.HSE-JSA-2026-4
+PASS  (보완 17) 임시저장: 인쇄본 띠도 화면과 100% 일치  — 승인상태임시저장
+PASS  (보완 17) 임시저장: 승인 바에도 검토자 이름이 올라가지 않음  — 승인워크플로임시저장이브라우저문서·검토완료로올리기결재이력게스트문서입니다—결재이력은이브라우저에만남습니다.로그인후저장하면서버에기록됩니다.
+PASS  (보완 17) 승인기록 없는 승인완료: 검토자를 승인자로 표시하지 않음(화면)  — 승인상태승인완료
+PASS  (보완 17) 승인기록 없는 승인완료: PDF·인쇄본도 같은 글자  — pdf=승인상태승인완료JobSafetyAnalysisDate2026-12-12Doc.No.HSE- print=승인상태승인완료
+PASS  (보완 17) 콘솔 오류 없음(의도된 PDF 실패 제외)
+PASS  (보완 18) 준비: 목록 화면과 카드  — true
+PASS  (보완 18) 준비: 목록 성공 PDF → 결과 패널(인쇄 버튼) 노출  — HSE-JSA-2026-501_목록_출력_실패_시험.pdf
+PASS  (보완 18) 목록 PDF 실패 → 목록 화면 안(#viewHistory)에 오류 안내  — ⛔ PDF를 만들지 못했습니다. 테스트 오류 — 목록 출력 실패목록으로 돌아오지 않고 이 자리에서 바로 다시 시도할 수 있습니다.↻ 다시 시도닫기
+PASS  (보완 18) 안내에 바로 누를 수 있는 「다시 시도」 버튼  — true
+PASS  (보완 18) 이전 성공 패널은 즉시 닫혀 오해하지 않음(공유·다운로드·인쇄 버튼 사라짐)  — panel=true
+PASS  (보완 18) 실패 후 버튼 잠금 해제  — null
+PASS  (보완 18) 「다시 시도」 → PDF 재생성·다운로드  — HSE-JSA-2026-501_목록_출력_실패_시험.pdf
+PASS  (보완 18) 성공 뒤 안내 제거·결과 패널 표시  — {"noticeHidden":true,"panelHidden":false}
+PASS  (보완 18) 콘솔 오류 없음(의도된 PDF 실패 제외)
+PASS  (복수 1) 4번 개인보호구 라벨/값 범위가 다른 항목과 같음(A:C / D:L)  — {"label":[0,2],"val":[3,11]}
+PASS  (복수 1) 기본정보 6항목 라벨/값 범위 모두 동일  — true
+PASS  (복수 1) 화면 미리보기 — 라벨 칸 세로 구분선 6개가 같은 x  — [134.4,134.4,134.4,134.4,134.4,134.4]
+PASS  (복수 2) 구분 칸 rowspan = 그 단계의 위험요소 쌍 합  — [{"t":"1. 작업전","span":4},{"t":"2. 작업시","span":2},{"t":"3. 작업종료 후","span":1}]
+PASS  (복수 2) 작업 내용 칸 rowspan = 그 작업의 위험요소 쌍 수  — [3,1,2,1]
+PASS  (복수 2) 위험요소·안전대책 칸 수 = 표의 줄 수 = rowspan 합  — hazard=7 rows=7
+PASS  (복수 2) 화면 미리보기는 분석표도 rowspan 병합  — true
+PASS  (복수 2) 인쇄본은 rowspan 없이 이어지는 칸의 윗선만 지운다  — rowspan=false cont=true
+PASS  (복수 3) PDF 생성 오류 없음  — null
+PASS  (복수 3) 구분 칸 안쪽에 가로선이 없음(단계 경계 4곳만)  — [340.4,413.9,445.3,471.8]
+PASS  (복수 3) 작업 내용 칸 안쪽에 가로선이 없음(행 경계 5곳만)  — [340.4,387.4,413.9,445.3,471.8]
+PASS  (복수 3) 위험 요소 칸은 쌍마다 줄이 그어짐(7쌍 → 8곳)  — [340.4,356.1,371.8,387.4,413.9,429.6,445.3,471.8]
+PASS  (복수 3) 두 번째·세 번째 위험요소와 대책도 PDF 에 그려짐  — {"h1":true,"h2":true,"m2":true}
+PASS  (복수 4) 긴 문서가 여러 쪽으로 나뉨  — 4
+PASS  (복수 4) 긴 문서 쪽 번호가 실제 쪽 수와 일치(1 / N … N / N)  — ["Page 1 / 4","Page 2 / 4","Page 3 / 4","Page 4 / 4"]
+PASS  (복수 4) 쪽마다 분석표 머리행이 반복됨  — head=4 pages=4
+PASS  (복수 4) 첫 행과 마지막 행 내용이 잘리지 않고 그려짐  — {"a":true,"b":true}
+PASS  (복수 4) 이어지는 단계 칸에 「↳ 계속」 표시  — 3
+PASS  (복수 4) 콘솔 오류 없음
+PASS  (복수 5) 가로 넘침 0px  — 0
+PASS  (복수 5) Excel — 위험요소·대책이 쌍마다 한 줄(7쌍)  — G=7 K=7
+PASS  (복수 5) Excel — 작업 내용은 행마다 한 칸(D:F 2곳·B:C 3곳)  — D:F=2 B:C=3
+
+192/192 passed

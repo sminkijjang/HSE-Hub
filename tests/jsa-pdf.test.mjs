@@ -1569,7 +1569,7 @@ try {
       const print = pr ? pr.textContent.replace(/\s+/g, '') : '';
 
       /* 저장하면 저장본과 같아지므로 「수정됨」 표기가 사라진다 */
-      document.getElementById('btnSave2').click();
+      document.getElementById('btnSave').click();
       await new Promise((r) => setTimeout(r, 300));
       const rev = document.querySelector('#svModes [data-savemode="revision"]');
       if (rev) rev.click();

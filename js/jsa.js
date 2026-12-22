@@ -130,6 +130,128 @@
     }, 3200);
   }
 
+  /* --------------------------------------------- Issue #34 첨부·저장 안정화 도구 */
+  var _uidSeq = 0;
+  function makeUid(prefix) {
+    _uidSeq++;
+    return (prefix || 'id') + '_' + Date.now().toString(36) + '_' + _uidSeq.toString(36) + Math.random().toString(36).slice(2, 6);
+  }
+  function fnv1a(str) {
+    var h = 2166136261;
+    for (var i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return (h >>> 0).toString(16);
+  }
+  /* 콘텐츠 키 — 표시 이름이 같아도 다른 사진을 구분한다(이름은 표시용) */
+  function contentKeyOf(b64) {
+    var s = String(b64 || '');
+    try {
+      if (window.crypto && window.crypto.subtle && window.TextEncoder) {
+        return window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)).then(function (buf) {
+          var a = new Uint8Array(buf), out = '';
+          for (var i = 0; i < a.length; i++) out += ('0' + a[i].toString(16)).slice(-2);
+          return out.slice(0, 24);
+        }).catch(function () { return 'fnv_' + fnv1a(s) + '_' + s.length; });
+      }
+    } catch (e) { /* fall through */ }
+    return Promise.resolve('fnv_' + fnv1a(s) + '_' + s.length);
+  }
+  /* 표시 이름은 목록 안에서만 겹치지 않게 번호를 붙인다 — 원본 파일이름은 sourceName 에 남긴다 */
+  function uniqueDisplayName(base, list, skipUid) {
+    var name = trim(base) || 'photo.jpg';
+    var taken = {};
+    (list || []).forEach(function (p) { if (p && p.uid !== skipUid) taken[p.name] = 1; });
+    if (!taken[name]) return name;
+    var dot = name.lastIndexOf('.');
+    var stem = dot > 0 ? name.slice(0, dot) : name;
+    var ext = dot > 0 ? name.slice(dot) : '';
+    var n = 2;
+    while (taken[stem + ' (' + n + ')' + ext]) n++;
+    return stem + ' (' + n + ')' + ext;
+  }
+  function findPhotoIndex(list, uid) {
+    for (var i = 0; i < (list || []).length; i++) if (list[i] && (list[i].uid === uid || list[i].id === uid)) return i;
+    return -1;
+  }
+  function photoSignature() {
+    return (state.photos || []).map(function (p) { return (p.uid || p.id || '') + ':' + (p.contentKey || p.sizeKB || '') + ':' + p.w + 'x' + p.h; }).join('|');
+  }
+  function isDirty() { return !!(state.dirty || state.edited); }
+  function markDirty() { state.dirty = true; }
+  function confirmDiscard(message) {
+    if (!isDirty()) return true;
+    try {
+      return !!window.confirm(message || '저장하지 않은 변경 내용이 있습니다. 계속하면 이 내용이 사라집니다.\n계속할까요?');
+    } catch (e) { return false; }
+  }
+  var ATTACH_CODE_LABEL = {
+    unsupported_type: '지원하지 않는 형식', too_large: '용량 초과', decode_failed: '사진 열기 실패',
+    heic_failed: 'HEIC 변환 실패', video_failed: '영상 장면 추출 실패', max_count: '최대 장수 초과',
+    read_failed: '파일 읽기 실패', attach_failed: '첨부 실패'
+  };
+  function setAttachStatus(html, kind) {
+    var el = $('attachStatus');
+    if (!el) return;
+    if (!html) { el.className = 'hidden mt-2.5 rounded-xl border p-3 text-[12px]'; el.innerHTML = ''; return; }
+    el.className = 'mt-2.5 rounded-xl border p-3 text-[12px] ' +
+      (kind === 'err' ? 'is-err' : kind === 'ok' ? 'is-ok' : kind === 'warn' ? 'is-warn' : 'bg-slate-50 border-slate-200 text-slate-700');
+    el.innerHTML = html;
+  }
+  function addAttachFailure(file, code, message, target) {
+    var entry = { uid: makeUid('af'), file: file || null, code: code || 'attach_failed', message: message || '첨부하지 못했습니다.', target: target || 'photo' };
+    state.attachFailures.push(entry);
+    renderAttachFailures();
+    return entry;
+  }
+  function clearAttachFailures(target, code) {
+    state.attachFailures = (state.attachFailures || []).filter(function (f) {
+      return !((!target || f.target === target) && (!code || f.code === code));
+    });
+    renderAttachFailures();
+  }
+  function renderAttachFailures() {
+    var box = $('attachStatus');
+    if (!box) return;
+    var list = state.attachFailures || [];
+    var photoFails = list.filter(function (f) { return f.target === 'photo'; });
+    var upBox = $('upgAttachStatus');
+    if (upBox) {
+      var upFails = list.filter(function (f) { return f.target !== 'photo'; });
+      if (!upFails.length) { upBox.className = 'hidden mt-2 rounded-xl border p-3 text-[12px]'; upBox.innerHTML = ''; }
+      else {
+        upBox.className = 'mt-2 rounded-xl border p-3 text-[12px] is-err';
+        upBox.style.background = '#FFF1F2'; upBox.style.borderColor = '#FECDD3'; upBox.style.color = '#9F1239';
+        upBox.innerHTML = '<b>첨부 오류</b> — 문서 이미지/사진을 읽지 못한 파일이 있습니다.<div class="jsa-attach-fail-list">' +
+          upFails.map(function (f) {
+            return '<div class="jsa-attach-fail-row"><span class="chip bg-rose-100 text-rose-800 border border-rose-200">' + esc(ATTACH_CODE_LABEL[f.code] || f.code) + '</span>' +
+              '<span class="min-w-0 flex-1 break-words">' + esc((f.file && f.file.name) || '') + ' — ' + esc(f.message) + '</span>' +
+              (f.file ? '<button type="button" data-attach-retry="' + esc(f.uid) + '" class="px-2 py-1 rounded-lg bg-white border border-rose-300 text-rose-700 font-bold text-[11px]">다시 시도</button>' : '') +
+              '<button type="button" data-attach-dismiss="' + esc(f.uid) + '" class="px-2 py-1 rounded-lg bg-white border border-slate-300 text-slate-600 font-bold text-[11px]">지우기</button></div>';
+          }).join('') + '</div>';
+      }
+    }
+    if (!photoFails.length) { setAttachStatus(''); return; }
+    var rows = photoFails.map(function (f) {
+      return '<div class="jsa-attach-fail-row"><span class="chip bg-rose-100 text-rose-800 border border-rose-200">첨부 오류 · ' + esc(ATTACH_CODE_LABEL[f.code] || f.code) + '</span>' +
+        '<span class="min-w-0 flex-1 break-words">' + esc((f.file && f.file.name) || '') + ' — ' + esc(f.message) + '</span>' +
+        (f.file ? '<button type="button" data-attach-retry="' + esc(f.uid) + '" class="px-2 py-1 rounded-lg bg-white border border-rose-300 text-rose-700 font-bold text-[11px]">다시 시도</button>' : '') +
+        '<button type="button" data-attach-dismiss="' + esc(f.uid) + '" class="px-2 py-1 rounded-lg bg-white border border-slate-300 text-slate-600 font-bold text-[11px]">지우기</button></div>';
+    }).join('');
+    setAttachStatus('<b>첨부하지 못한 파일이 있습니다.</b> <span class="text-[11px]">(첨부 오류 — 저장·문서번호 충돌과 별개입니다. 원인을 고친 뒤 「다시 시도」하거나 다른 파일을 골라 주세요.)</span><div class="jsa-attach-fail-list">' + rows + '</div>', 'err');
+  }
+
+  /* 입력의 FileList 를 배열로 복사한 뒤 곧바로 input.value 를 비운다(iOS Safari 같은 사진 재선택 대비) */
+  function takeInputFiles(input) {
+    var arr = Array.prototype.slice.call((input && input.files) || []);
+    try { if (input) input.value = ''; } catch (e) { /* ignore */ }
+    return arr;
+  }
+  /* 첨부 처리는 직렬 큐로 — 연속 촬영·선택, 영상 두 개 동시 선택이 섞이지 않게 한다 */
+  function runAttach(fn) {
+    if (!state.attachQueue) state.attachQueue = Promise.resolve();
+    state.attachQueue = state.attachQueue.then(fn, fn);
+    return state.attachQueue;
+  }
+
   /* ------------------------------------------------------------------ 상태 */
   var state = {
     photos: [],
@@ -137,6 +259,20 @@
     ai: null,
     showEvidence: true,
     busy: false,
+    /* Issue #34 — 비동기 경쟁·상태 보존 */
+    reqGen: 0,               /* 분석 요청 세대 — 늦게 온 이전 응답을 현재 화면에 붙이지 않는다 */
+    upReqGen: 0,             /* 업그레이드 요청 세대 */
+    docEpoch: 0,             /* 문서 세대 — 새 문서 열기/새로 작성/새 결과마다 오른다 */
+    analyzing: false,
+    abortCtl: null,
+    upAbortCtl: null,
+    existingTab: 'history',
+    dirty: false,            /* 저장하지 않은 변경이 있는지 (명시적 확인 없이 버리지 않는다) */
+    attachFailures: [],      /* {uid, file, code, message, target} — 첨부 오류를 따로 모아 보여 준다 */
+    attachQueue: null,       /* 첨부 처리 직렬 큐 (iOS 연속 선택·영상 겹침 방지) */
+    saveKey: null,           /* 저장 멱등 키 — 응답 유실 뒤 재시도로 중복 문서를 만들지 않는다 */
+    saveConflict: null,      /* {docNo, rev, message} — 문서 번호·개정 충돌(첨부 오류와 구분) */
+    saving: false,
     detailLevel: 'simple',   /* 지금 고른 모드(다음 분석에 적용) */
     appliedLevel: null,      /* 화면에 들어가 있는 결과의 모드 */
     edited: false,           /* 결과를 직접 수정했는지 — 모드 전환 시 덮어쓰기 확인용 */
@@ -521,56 +657,142 @@
     });
   }
 
+  /* 한 파일 → 사진 항목(표시 이름·내부 uid·콘텐츠 키) */
+  async function photoEntryFromFile(f, list) {
+    var bmp = await fileToBitmap(f);
+    var out = resizeAndEncode(bmp);
+    if (bmp.close) { try { bmp.close(); } catch (e) { /* ignore */ } }
+    var masked = await maskPhotoForSend(out, f.name);
+    var key = await contentKeyOf(masked.b64);
+    var uid = makeUid('p');
+    var sourceName = f.name || ('photo-' + (list.length + 1) + '.jpg');
+    return {
+      id: uid, uid: uid,
+      name: uniqueDisplayName(sourceName, list, null),
+      sourceName: sourceName,
+      contentKey: key,
+      dataUrl: masked.dataUrl,
+      b64: masked.b64,
+      mimeType: 'image/jpeg',
+      sizeKB: Math.round(masked.b64.length * 0.75 / 1024),
+      w: masked.w, h: masked.h,
+      regions: masked.regions || [],
+      masked: !!(masked.regions && masked.regions.length),
+      keptCount: masked.keptCount || 0,
+      maskGate: masked.maskGate || null
+    };
+  }
+
+  function attachErrorFor(f, code, message, target) {
+    toast(message, 'err');
+    addAttachFailure(f, code, message, target || 'photo');
+  }
+
   async function addFiles(fileList, opts) {
     opts = opts || {};
     var list = opts.list || state.photos;
+    var isMain = (list === state.photos);
+    var target = opts.target || (isMain ? 'photo' : 'upPhoto');
     var max = opts.max || CFG.maxPhotos;
     var done = opts.done || renderPhotos;
+    /* FileList 는 살아 있는 목록이므로 먼저 배열로 복사한다(iOS Safari·input.value 초기화 대비) */
     var files = Array.prototype.slice.call(fileList || []);
     if (!files.length) return;
+    setAttachStatus('');
     for (var i = 0; i < files.length; i++) {
-      if (list.length >= max) {
-        toast('사진은 최대 ' + max + '장까지 올릴 수 있습니다.', 'err');
-        break;
-      }
       var f = files[i];
-      /* 동영상 — 브라우저 안에서 장면을 뽑아 사진처럼 넣는다(원본은 전송하지 않는다) */
-      if (window.JSAVideo && JSAVideo.isVideo(f)) {
-        await addVideoFrames(f, opts, list, max);
+      if (list.length >= max) {
+        var mx = (target === 'photo' ? '사진·영상 장면' : '첨부') + '은 최대 ' + max + '장까지 올릴 수 있습니다.';
+        toast(mx, 'err');
+        addAttachFailure(f, 'max_count', mx, target);
         continue;
       }
-      if (!/^image\//i.test(f.type) && !isHeic(f)) {
-        toast('사진 또는 동영상 파일만 올릴 수 있습니다: ' + f.name, 'err');
+      /* 동영상 — 브라우저 안에서 장면을 뽑아 사진처럼 넣는다(원본은 전송하지 않는다) */
+      if (window.JSAVideo && JSAVideo.isVideo(f)) {
+        var vok = await addVideoFrames(f, opts, list, max, target);
+        if (vok && isMain) onMainPhotosChanged();
+        continue;
+      }
+      if (!/^image\//i.test(f.type || '') && !isHeic(f)) {
+        attachErrorFor(f, 'unsupported_type', (f.name || '파일') + ' — 사진(JPG·PNG·WEBP·HEIC) 또는 동영상(MP4·MOV·WEBM)만 올릴 수 있습니다.', target);
         continue;
       }
       if (f.size > CFG.maxPhotoMB * 1024 * 1024) {
-        toast(f.name + ' — ' + CFG.maxPhotoMB + 'MB 이하만 올릴 수 있습니다.', 'err');
+        attachErrorFor(f, 'too_large', (f.name || '파일') + ' — ' + CFG.maxPhotoMB + 'MB 이하만 올릴 수 있습니다.', target);
         continue;
       }
       try {
-        var bmp = await fileToBitmap(f);
-        var out = resizeAndEncode(bmp);
-        if (bmp.close) { try { bmp.close(); } catch (e) { /* ignore */ } }
-        var masked = await maskPhotoForSend(out, f.name);
-        list.push({
-          id: 'p' + Date.now() + '_' + i,
-          name: f.name || ('photo-' + (list.length + 1) + '.jpg'),
-          dataUrl: masked.dataUrl,
-          b64: masked.b64,
-          mimeType: 'image/jpeg',
-          sizeKB: Math.round(masked.b64.length * 0.75 / 1024),
-          w: masked.w, h: masked.h,
-          regions: masked.regions || [],
-          masked: !!(masked.regions && masked.regions.length),
-          keptCount: masked.keptCount || 0,
-          maskGate: masked.maskGate || null
-        });
+        var entry = await photoEntryFromFile(f, list);
+        list.push(entry);
+        if (isMain) onMainPhotosChanged();
       } catch (err) {
         console.error(err);
-        toast('사진을 처리하지 못했습니다: ' + (err && err.message ? err.message : f.name), 'err');
+        var msg = (err && err.message) ? err.message : '사진을 열 수 없습니다.';
+        if (isHeic(f)) msg = 'HEIC 사진을 변환하지 못했습니다 — JPG로 저장해 다시 올려 주세요. (' + msg + ')';
+        attachErrorFor(f, isHeic(f) ? 'heic_failed' : 'decode_failed', (f.name || '파일') + ' — ' + msg, target);
       }
     }
     done();
+    if (isMain) renderAttachFailures();
+  }
+
+  /* 메인 사진 목록이 바뀌면: 저장 필요 표시 + 진행 중 분석 결과가 새 화면에 붙지 않게 무효화 */
+  function onMainPhotosChanged() {
+    markDirty();
+    if (state.analyzing || state.abortCtl) {
+      invalidateAnalysis('사진이 바뀌어 진행 중이던 분석은 반영하지 않습니다. 새 사진으로 다시 「AI 초안 만들기」를 눌러 주세요.');
+    }
+  }
+
+  /* 선택한 사진 하나만 교체 — 작업명·편집 내용·다른 사진은 그대로 둔다 */
+  async function replacePhoto(uid, file) {
+    if (!file || !state.photos.length) return false;
+    var idx = findPhotoIndex(state.photos, uid);
+    if (idx < 0) return false;
+    var f = file;
+    if (window.JSAVideo && JSAVideo.isVideo(f)) {
+      attachErrorFor(f, 'unsupported_type', '사진 교체에는 사진 파일(JPG·PNG·WEBP·HEIC)을 올려 주세요. 동영상은 「사진·동영상 첨부」로 추가할 수 있습니다.', 'photo');
+      return false;
+    }
+    if (!/^image\//i.test(f.type || '') && !isHeic(f)) {
+      attachErrorFor(f, 'unsupported_type', (f.name || '파일') + ' — 사진(JPG·PNG·WEBP·HEIC)만 교체할 수 있습니다.', 'photo');
+      return false;
+    }
+    if (f.size > CFG.maxPhotoMB * 1024 * 1024) {
+      attachErrorFor(f, 'too_large', (f.name || '파일') + ' — ' + CFG.maxPhotoMB + 'MB 이하만 올릴 수 있습니다.', 'photo');
+      return false;
+    }
+    try {
+      var bmp = await fileToBitmap(f);
+      var out = resizeAndEncode(bmp);
+      if (bmp.close) { try { bmp.close(); } catch (e) { /* ignore */ } }
+      var masked = await maskPhotoForSend(out, f.name);
+      var key = await contentKeyOf(masked.b64);
+      var cur = state.photos[idx];
+      if (!cur) return false;   /* 처리 중 삭제됐으면 부활시키지 않는다 */
+      var sourceName = f.name || cur.sourceName || cur.name;
+      cur.uid = makeUid('p'); cur.id = cur.uid;
+      cur.sourceName = sourceName;
+      cur.name = uniqueDisplayName(sourceName, state.photos, cur.uid);
+      cur.contentKey = key;
+      cur.dataUrl = masked.dataUrl; cur.b64 = masked.b64;
+      cur.mimeType = 'image/jpeg';
+      cur.sizeKB = Math.round(masked.b64.length * 0.75 / 1024);
+      cur.w = masked.w; cur.h = masked.h;
+      cur.regions = masked.regions || [];
+      cur.masked = !!(masked.regions && masked.regions.length);
+      cur.keptCount = masked.keptCount || 0;
+      cur.maskGate = masked.maskGate || null;
+      renderPhotos();
+      onMainPhotosChanged();
+      toast('선택한 사진을 교체했습니다 — 작업명과 편집 내용은 그대로입니다.', 'ok');
+      return true;
+    } catch (err) {
+      console.error(err);
+      var msg = (err && err.message) ? err.message : '사진을 열 수 없습니다.';
+      attachErrorFor(f, isHeic(f) ? 'heic_failed' : 'decode_failed', (f.name || '파일') + ' — ' + msg + ' (원래 사진은 그대로 남아 있습니다)', 'photo');
+      return false;
+    }
   }
 
   /* 사진 한 장 → (얼굴 · 개인정보 글자 자동 가림) → 전송용 JPEG.
@@ -596,10 +818,11 @@
   /* 동영상 파일 → 장면 스냅샷 → (자동 가림) → 사진 목록.
      · 뽑는 장면 수는 영상 길이에 따라 2~6장(CFG.videoFrames 로 고정 가능)
      · 남은 자리보다 많이 뽑히면 자리만큼만 넣고 몇 장을 건너뛰었는지 알려 준다 */
-  async function addVideoFrames(file, opts, list, max) {
-    if (!window.JSAVideo) { toast('동영상 기능을 불러오지 못했습니다.', 'err'); return false; }
+  async function addVideoFrames(file, opts, list, max, target) {
+    target = target || 'photo';
+    if (!window.JSAVideo) { attachErrorFor(file, 'video_failed', (file.name || '영상') + ' — 동영상 기능을 불러오지 못했습니다.', target); return false; }
     if (file.size > CFG.maxVideoMB * 1024 * 1024) {
-      toast(file.name + ' — 동영상은 ' + CFG.maxVideoMB + 'MB 이하만 올릴 수 있습니다.', 'err');
+      attachErrorFor(file, 'too_large', (file.name || '영상') + ' — 동영상은 ' + CFG.maxVideoMB + 'MB 이하만 올릴 수 있습니다.', target);
       return false;
     }
     var slots = Math.max(0, max - list.length);
@@ -611,10 +834,10 @@
       snap = await JSAVideo.snapshot(file, { count: CFG.videoFrames || 0 });
     } catch (e) { snap = { frames: [], error: (e && e.message) || 'snapshot_failed' }; }
     if (!snap || !snap.frames || !snap.frames.length) {
-      setStatus('<b>영상에서 장면을 뽑지 못했습니다.</b> ' + esc(file.name) +
-        (snap && snap.error ? ' <span class="opacity-70">(' + esc(snap.error) + ')</span>' : '') +
+      var vmsg = (snap && snap.error) ? (' (' + snap.error + ')') : '';
+      setStatus('<b>영상에서 장면을 뽑지 못했습니다.</b> ' + esc(file.name) + esc(vmsg) +
         '<br>휴대폰에서 찍은 MP4·MOV 파일을 그대로 올리거나, 사진으로 캡처해 올려 주세요.', 'err');
-      toast('영상 ' + file.name + ' — 장면을 뽑지 못했습니다.', 'err');
+      attachErrorFor(file, 'video_failed', (file.name || '영상') + ' — 영상에서 장면을 뽑지 못했습니다' + vmsg + '. MP4(H.264)·MOV로 다시 올리거나 사진으로 캡처해 주세요.', target);
       return false;
     }
     var take = snap.frames.slice(0, slots);
@@ -622,11 +845,15 @@
     setStatus('<b>🎬 ' + take.length + '장을 뽑았습니다.</b> 얼굴·개인정보 글자 가림을 적용합니다…');
     for (var k = 0; k < take.length; k++) {
       var fr = take[k];
-      var name = '현장영상 ' + fr.ts;
-      var masked = await maskPhotoForSend({ dataUrl: fr.dataUrl, b64: fr.b64, w: fr.w, h: fr.h }, name);
+      var vname = '현장영상 ' + fr.ts;
+      var masked = await maskPhotoForSend({ dataUrl: fr.dataUrl, b64: fr.b64, w: fr.w, h: fr.h }, vname);
+      var vkey = await contentKeyOf(masked.b64);
+      var vuid = makeUid('v');
       list.push({
-        id: 'v' + Date.now() + '_' + k,
-        name: name,
+        id: vuid, uid: vuid,
+        name: uniqueDisplayName(vname, list, null),
+        sourceName: (file.name || '동영상') + ' ' + fr.ts,
+        contentKey: vkey,
         dataUrl: masked.dataUrl,
         b64: masked.b64,
         mimeType: 'image/jpeg',
@@ -652,65 +879,86 @@
   function renderPhotos() {
     var box = $('photoList');
     if (!box) return;
-    if (!state.photos.length) { box.innerHTML = ''; return; }
-    box.innerHTML = state.photos.map(function (p, i) {
+    if (!state.photos.length) { box.innerHTML = ''; renderBatchPhotoMode(); refreshRedact(); return; }
+    box.innerHTML = state.photos.map(function (p) {
       var nReg = (p.regions || []).length;
+      var key = p.uid || p.id || '';
       /* 가림 배지 — 얼굴과 개인정보 글자를 나눠 보여 준다(무엇이 가려졌는지 한눈에) */
       var ck = (window.JSARedact && JSARedact.countKinds) ? JSARedact.countKinds(p.regions) : { faces: nReg, text: 0 };
       var badge = [];
       if (ck.faces) badge.push('얼굴 ' + ck.faces);
       if (ck.text) badge.push('글자 ' + ck.text);
+      var share = (p.sourceName && p.sourceName !== p.name) ? ' data-source-name="' + esc(p.sourceName) + '"' : '';
       return '' +
-        '<div class="relative rounded-xl overflow-hidden border border-slate-200 bg-slate-50">' +
+        '<div class="relative rounded-xl overflow-hidden border border-slate-200 bg-slate-50" data-photo-uid="' + esc(key) + '"' + share + '>' +
           '<img src="' + p.dataUrl + '" alt="' + esc(p.name) + '" class="w-full h-24 sm:h-28 object-cover">' +
-          (badge.length ? '<span data-mask-badge="' + i + '" class="absolute top-1 left-1 rounded-md bg-emerald-600 text-white text-[9.5px] font-bold px-1.5 py-0.5 leading-none shadow">' + badge.join(' · ') + '</span>' : '') +
+          (badge.length ? '<span data-mask-badge="' + esc(key) + '" class="absolute top-1 left-1 rounded-md bg-emerald-600 text-white text-[9.5px] font-bold px-1.5 py-0.5 leading-none shadow">' + badge.join(' · ') + '</span>' : '') +
           '<div class="px-2 py-1.5">' +
             '<p class="text-[10.5px] font-semibold text-slate-700 truncate" title="' + esc(p.name) + '">' + esc(p.name) + '</p>' +
             '<p class="text-[10px] text-slate-400 mono">' + p.w + '×' + p.h + ' · ' + p.sizeKB + 'KB</p>' +
-            '<button type="button" data-mask-photo="' + i + '" class="mt-1 w-full rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 font-bold text-[10.5px] py-1">🖌 가리기</button>' +
+            '<div class="mt-1 grid grid-cols-2 gap-1">' +
+              '<button type="button" data-mask-photo="' + esc(key) + '" class="rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 font-bold text-[10.5px] py-1">🖌 가리기</button>' +
+              '<button type="button" data-replace-photo="' + esc(key) + '" class="rounded-lg border border-sky-300 bg-sky-50 hover:bg-sky-100 text-sky-900 font-bold text-[10.5px] py-1" title="이 사진만 다른 사진으로 교체">↔ 교체</button>' +
+            '</div>' +
           '</div>' +
-          '<button type="button" data-rm-photo="' + i + '" aria-label="' + esc(p.name) + ' 삭제" ' +
+          '<button type="button" data-rm-photo="' + esc(key) + '" aria-label="' + esc(p.name) + ' 삭제" ' +
             'class="absolute top-1 right-1 w-6 h-6 rounded-full bg-navy-900/80 hover:bg-rose-600 text-white text-[13px] leading-none flex items-center justify-center">×</button>' +
         '</div>';
     }).join('');
     box.querySelectorAll('[data-rm-photo]').forEach(function (b) {
       b.addEventListener('click', function () {
-        state.photos.splice(Number(b.getAttribute('data-rm-photo')), 1);
+        var uid = b.getAttribute('data-rm-photo');
+        var idx = findPhotoIndex(state.photos, uid);
+        if (idx < 0) return;
+        state.photos.splice(idx, 1);
         renderPhotos();
         renderBatchPhotoMode();
         refreshRedact();
+        onMainPhotosChanged();
       });
     });
     box.querySelectorAll('[data-mask-photo]').forEach(function (b) {
       b.addEventListener('click', function () {
-        openPhotoRedactor(Number(b.getAttribute('data-mask-photo')));
+        openPhotoRedactor(b.getAttribute('data-mask-photo'));
+      });
+    });
+    box.querySelectorAll('[data-replace-photo]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var uid = b.getAttribute('data-replace-photo');
+        var inp = $('photoReplaceInput');
+        if (!inp) return;
+        inp.setAttribute('data-target-uid', uid);
+        inp.click();
       });
     });
     renderBatchPhotoMode();
     refreshRedact();
   }
 
-  /* 썸네일의 「가리기」 — 편집기에서 문지르기/네모/지우개/자동으로 픽셀을 덮고, 저장하면
+  /* 썸네일의 「가리기」 — 편집기에서 문지르기·네모·지우개·자동으로 픽셀을 덮고, 저장하면
      전송용 b64 자체를 가려진 이미지로 바꾼다(원본 바이트는 요청에 실리지 않는다). */
-  function openPhotoRedactor(idx) {
+  function openPhotoRedactor(uid) {
+    var idx = findPhotoIndex(state.photos, uid);
+    if (idx < 0 && typeof uid === 'number') idx = uid;
     var p = state.photos[idx];
     var r = redact();
     if (!p || !r || !r.openEditor) { toast('가리기 도구를 불러오지 못했습니다. 페이지를 새로고침해 주세요.', 'err'); return; }
     r.openEditor({
       dataUrl: p.dataUrl, name: p.name, w: p.w, h: p.h, regions: p.regions || [],
-      onSave: function (out) {
+      onSave: async function (out) {
         p.dataUrl = out.dataUrl;
         p.b64 = out.b64;
         p.w = out.w; p.h = out.h;
         p.sizeKB = Math.round(out.b64.length * 0.75 / 1024);
         p.regions = out.regions || p.regions || [];
         p.masked = true;
+        p.contentKey = await contentKeyOf(p.b64);
         renderPhotos();
+        onMainPhotosChanged();
         toast('가림을 저장했습니다 — 이 사진은 가려진 픽셀만 AI로 전송됩니다.', 'ok');
       }
     });
   }
-
   /* ============================================================ 2) AI 분석 */
   /* 🔑 내 AI 키(BYOK) — 저장된 키가 있을 때만 요청에 실어 보낸다(없으면 {}).
      js/byok.js 가 없거나 저장소를 못 쓰면 서버 기본 AI로 그대로 동작한다. */
@@ -796,6 +1044,7 @@
 
   /* 결과를 직접 고쳤는지 표시 (모드 전환 시 덮어쓰기 확인) */
   function markEdited() {
+    state.dirty = true;
     if (!state.doc || !state.appliedLevel) return;
     var was = state.edited;
     state.edited = true;
@@ -803,6 +1052,60 @@
     if (!was && state.current && state.current.id) {
       try { window.dispatchEvent(new CustomEvent('jsa:doc-changed')); } catch (e) { /* ignore */ }
     }
+  }
+
+  /* 분석 중 버튼·취소 UI */
+  function setAnalyzeBusyUI(on) {
+    var btn = $('btnAnalyze');
+    var label = $('btnAnalyzeText');
+    var regenBtn = $('btnRegen');
+    var cancelBtn = $('btnCancelAnalyze');
+    if (btn) btn.disabled = !!on;
+    if (regenBtn) regenBtn.disabled = !!on;
+    if (cancelBtn) cancelBtn.classList.toggle('hidden', !on);
+    if (on) { if (label) label.textContent = 'AI 초안 만드는 중…'; }
+    else { paintBatchAnalyzeLabel(); }
+  }
+
+  /* 진행 중인 분석을 무효화 — 늦게 오는 응답은 요청 세대 불일치로 화면에 붙지 않는다 */
+  function invalidateAnalysis(reason) {
+    state.upReqGen++;   /* 업그레이드 요청도 같은 문서 세대 변경에 무효화한다 */
+    if (state.upAbortCtl) { try { state.upAbortCtl.abort(); } catch (e) { /* ignore */ } state.upAbortCtl = null; }
+    if (state.busyUpgrade) { state.busyUpgrade = false; try { var ub = $('btnUpgrade'); if (ub) ub.disabled = false; if ($('btnUpgradeText')) $('btnUpgradeText').textContent = '기존 JSA 진단·개선 실행'; } catch (e) { /* ignore */ } }
+    if (!state.analyzing && !state.abortCtl && !state.busy) return;
+    state.reqGen++;
+    var ctl = state.abortCtl;
+    state.abortCtl = null;
+    state.analyzing = false;
+    state.busy = false;
+    if (ctl) { try { ctl.abort(); } catch (e) { /* ignore */ } }
+    setAnalyzeBusyUI(false);
+    if (reason) setStatus('<b>진행 중인 분석을 멈췄습니다.</b> ' + esc(reason), 'warn');
+  }
+
+  function cancelAnalyze() {
+    if (!state.analyzing && !state.busy) return;
+    var had = state.analyzing;
+    state.reqGen++;
+    var ctl = state.abortCtl; state.abortCtl = null;
+    state.analyzing = false; state.busy = false;
+    if (ctl) { try { ctl.abort(); } catch (e) { /* ignore */ } }
+    setAnalyzeBusyUI(false);
+    if (had) {
+      setStatus('<b>분석을 취소했습니다.</b> 입력한 작업정보와 사진은 그대로 있습니다. ' +
+        '<button type="button" data-analyze-retry="1" class="ml-1 px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11.5px]">다시 시도</button>', 'warn');
+      toast('분석을 취소했습니다 — 입력 내용은 그대로 있습니다.', 'warn');
+    }
+  }
+
+  var lastAnalyzeOpts = null;
+  function analyzeFailureHtml(msg, detail) {
+    return '<b>AI 분석 요청이 실패했습니다.</b> ' + esc(msg || '') +
+      (detail ? '<br><span class="text-[11px] opacity-70">(' + esc(detail) + ')</span>' : '') +
+      '<br>편집 중이던 내용은 그대로 두었습니다. 네트워크·로그인 상태를 확인한 뒤 다시 시도해 주세요.' +
+      '<div class="mt-2 flex flex-wrap items-center gap-2">' +
+      '<button type="button" data-analyze-retry="1" class="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11.5px]">다시 시도</button>' +
+      '<span class="text-[11px] opacity-80">작업명·사진은 그대로 있습니다.</span></div>';
   }
 
   /* 반대 버전으로 다시 생성 — 입력정보·사진은 그대로 쓴다 */
@@ -816,12 +1119,13 @@
     }
     setMode(target);
     state.edited = false;
-    await analyze({ newNumber: false });
+    await analyze({ newNumber: false, confirmed: true });
   }
 
   async function analyze(opts) {
+    opts = opts || {};
     if (state.busy) return;
-    var textOnly = !!(opts && opts.textOnly);
+    var textOnly = !!opts.textOnly;
     /* 사진 2장 이상 + 「작업별 분리」를 골랐으면 사진마다 JSA를 1건씩 만든다 */
     if (!textOnly && state.batch.mode === 'perPhoto' && state.photos.length >= 2) {
       return batchAnalyzePhotos();
@@ -841,34 +1145,44 @@
       $('fTaskName').focus();
       return;
     }
-    /* 새 사진·영상으로 만드는 새 JSA 는 항상 새 번호로 시작한다.
-       (같은 문서를 다른 깊이로 다시 만드는 「다시 생성」은 opts.newNumber=false 로 번호를 지킨다) */
-    if (!(opts && opts.newNumber === false)) {
-      await prepareNewDocNo();
-      meta = readForm();
+    /* 저장하지 않은 직접 수정 내용을 새 AI 초안이 덮어쓰기 전에 명시적 확인 */
+    if (state.doc && state.edited && !opts.confirmed) {
+      var okGo = window.confirm('작업 Flow·분석표에 직접 수정한 내용이 있습니다.\n새 AI 초안을 만들면 이 수정 내용은 새 결과로 바뀝니다.\n계속할까요?');
+      if (!okGo) return;
     }
-    if (!meta.docNo) { $('fDocNo').value = autoDocNo(); meta = readForm(); }
+    lastAnalyzeOpts = Object.assign({}, opts);
 
     state.busy = true;
-    var btn = $('btnAnalyze');
-    var label = $('btnAnalyzeText');
-    var regenBtn = $('btnRegen');
-    btn.disabled = true;
-    if (regenBtn) regenBtn.disabled = true;
-    label.textContent = 'AI 분석 중…';
-    setStatus('<b>' + MODES[level].icon + ' ' + MODES[level].name + ' 초안을 만들고 있습니다.</b> ' +
-      (textOnly ? '사진 없이 가려진 작업정보·텍스트만으로 ' : (sendPhotos.length ? '사진 ' + sendPhotos.length + '장과 ' : '')) +
-      '작업정보를 분석합니다. 보통 5~25초 걸립니다. 화면을 닫지 마세요.');
-
-    /* ---- 전송 전 가림: 작업정보·사진 파일명을 브라우저에서 치환한 사본을 보낸다 ---- */
-    var metaSent = maskMetaForSend(meta);
-    var photosSent = sendPhotos.map(function (p) {
-      return { name: maskNameForSend(p.name), mimeType: p.mimeType, data: p.b64 };
-    });
-    var maskedImgs = sendPhotos.filter(function (p) { return (p.regions || []).length; }).length;
-    var videoOpts = videoPayload(sendPhotos);
+    state.analyzing = true;
+    var token = ++state.reqGen;
+    var epoch = state.docEpoch;
+    var ctl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    state.abortCtl = ctl;
+    setAnalyzeBusyUI(true);
+    var preserveExisting = !!(state.doc && (state.edited || state.dirty));
 
     try {
+      /* 새 사진·영상으로 만드는 새 JSA 는 항상 새 번호로 시작한다.
+         (같은 문서를 다른 깊이로 다시 만드는 「다시 생성」은 opts.newNumber=false 로 번호를 지킨다) */
+      if (opts.newNumber !== false) {
+        await prepareNewDocNo();
+        if (token !== state.reqGen || epoch !== state.docEpoch) return;
+        meta = readForm();
+      }
+      if (!meta.docNo) { $('fDocNo').value = autoDocNo(); meta = readForm(); }
+
+      setStatus('<b>' + MODES[level].icon + ' ' + MODES[level].name + ' 초안을 만들고 있습니다.</b> ' +
+        (textOnly ? '사진 없이 가려진 작업정보·텍스트만으로 ' : (sendPhotos.length ? '사진 ' + sendPhotos.length + '장과 ' : '')) +
+        '작업정보를 분석합니다. 보통 5~25초 걸립니다. 화면을 닫지 마세요.');
+
+      /* ---- 전송 전 가림: 작업정보·사진 파일명을 브라우저에서 치환한 사본을 보낸다 ---- */
+      var metaSent = maskMetaForSend(meta);
+      var photosSent = sendPhotos.map(function (p) {
+        return { name: maskNameForSend(p.name), mimeType: p.mimeType, data: p.b64 };
+      });
+      var maskedImgs = sendPhotos.filter(function (p) { return (p.regions || []).length; }).length;
+      var videoOpts = videoPayload(sendPhotos);
+
       var res = await fetch(CFG.api, {
         method: 'POST',
         headers: Object.assign({ 'Content-Type': 'application/json' }, authHeaders()),
@@ -879,10 +1193,13 @@
           redaction: redactionNote([metaSent], maskedImgs),
           /* 평가 기법(빈도×강도·4M·체크리스트·표준 기준) — 기본 JSA 면 null */
           eval: (window.JSAEval && window.JSAEval.payload) ? window.JSAEval.payload() : null
-        }, videoOpts, keyPayload()))
+        }, videoOpts, keyPayload())),
+        signal: ctl ? ctl.signal : undefined
       });
       var data = null;
       try { data = await res.json(); } catch (e) { data = null; }
+      /* 늦게 도착한 이전 요청(취소·새 문서·사진 교체·새 분석 시작)은 현재 화면에 붙이지 않는다 */
+      if (token !== state.reqGen || epoch !== state.docEpoch) return;
       if (!data) throw new Error('서버 응답을 해석하지 못했습니다. (HTTP ' + res.status + ')');
 
       if (data.ok && data.result) {
@@ -920,36 +1237,41 @@
         toast('개인정보 감지 — 전송하지 않았습니다.', 'err');
       } else if (data.error === 'user_key_failed') {
         /* 폴백 꺼짐: 내 키가 실패한 사유를 그대로 알리고 키 설정으로 안내한다 */
-        var ufb = data.fallback;
-        if (ufb) applyResult(ufb, { model: 'manual' }, level, { manual: true });
+        if (data.fallback && !preserveExisting) applyResult(data.fallback, { model: 'manual' }, level, { manual: true });
         setStatus('<b>🔑 ' + esc(keyLabel(data.provider)) + '로 분석하지 못했습니다.</b> ' + esc(data.message || '') +
           (data.detail ? '<div class="mt-1 text-[11px] opacity-70">(' + esc(data.detail) + ')</div>' : '') +
           '<div class="mt-2 flex flex-wrap items-center gap-2">' +
           '<button type="button" onclick="window.HSEBYOK && window.HSEBYOK.open()" class="px-3 py-1.5 rounded-lg bg-navy-900 hover:bg-navy-800 text-white font-bold text-[11.5px] transition">🔑 내 AI 키 설정 열기</button>' +
+          '<button type="button" data-analyze-retry="1" class="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11.5px]">다시 시도</button>' +
           '<span class="text-[11px] opacity-80">키를 고쳤거나 「키 삭제(기본 AI로 복귀)」를 누르면 사이트 기본 AI로 동작합니다.</span></div>' +
-          '<br>빈 양식으로 열어 두었습니다. 작업 내용·위험 요소·안전 대책을 직접 입력할 수도 있습니다.', 'err');
+          (preserveExisting ? '<br>편집 중이던 내용은 그대로 두었습니다.' : '<br>빈 양식으로 열어 두었습니다. 작업 내용·위험 요소·안전 대책을 직접 입력할 수도 있습니다.'), 'err');
         toast('🔑 내 키로 분석하지 못했습니다. 키를 확인해 주세요.', 'err');
       } else {
-        var fb = data.fallback;
-        if (fb) applyResult(fb, { model: 'manual' }, level, { manual: true });
-        setStatus('<b>AI 분석을 받지 못했습니다.</b> ' + esc(data.message || '') +
+        if (data.fallback && !preserveExisting) applyResult(data.fallback, { model: 'manual' }, level, { manual: true });
+        setStatus('<b>AI 분석 실패 — 초안을 받지 못했습니다.</b> ' + esc(data.message || '') +
           (data.detail ? '<br><span class="text-[11px] opacity-70">(' + esc(data.detail) + ')</span>' : '') +
-          '<br>빈 양식으로 열어 두었습니다. 작업 내용·위험 요소·안전 대책을 직접 입력해 주세요.', 'err');
-        toast('AI 분석 실패 — 직접 입력으로 진행합니다.', 'err');
+          '<div class="mt-2 flex flex-wrap items-center gap-2"><button type="button" data-analyze-retry="1" class="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11.5px]">다시 시도</button>' +
+          '<span class="text-[11px] opacity-80">작업명·사진은 그대로 있습니다.</span></div>' +
+          (preserveExisting ? '<br>편집 중이던 내용은 그대로 두었습니다.' : '<br>빈 양식으로 열어 두었습니다. 작업 내용·위험 요소·안전 대책을 직접 입력해 주세요.'), 'err');
+        toast('AI 분석 실패 — 잠시 뒤 다시 시도하거나 직접 입력해 주세요.', 'err');
       }
     } catch (err) {
+      /* 취소(AbortError) 또는 무효화된 요청은 오류로 표시하지 않는다 */
+      if (err && (err.name === 'AbortError' || token !== state.reqGen || epoch !== state.docEpoch)) return;
       console.error(err);
-      applyResult(null, { model: 'manual' }, level);
-      setStatus('<b>AI 분석 요청이 실패했습니다.</b> ' + esc(err && err.message ? err.message : '') +
-        '<br>네트워크 상태를 확인한 뒤 다시 시도하거나, 아래에서 직접 입력해 주세요.', 'err');
-      toast('AI 분석 실패 — 직접 입력으로 진행합니다.', 'err');
+      if (!state.doc) applyResult(null, { model: 'manual' }, level);
+      setStatus(analyzeFailureHtml((err && err.message) ? err.message : ''), 'err');
+      toast('AI 분석 실패 — 편집 내용은 보존했습니다. 다시 시도할 수 있습니다.', 'err');
     } finally {
-      state.busy = false;
-      btn.disabled = false;
-      paintMode();
+      if (token === state.reqGen) {
+        state.busy = false;
+        state.analyzing = false;
+        state.abortCtl = null;
+        setAnalyzeBusyUI(false);
+        paintMode();
+      }
     }
   }
-
   /* AI 결과 → 화면·PDF·Excel 이 함께 쓰는 문서 객체.
      다건 일괄 생성(배치)도 같은 함수로 문서를 만들기 때문에 결과 모양이 100% 같다. */
   function docFromResult(meta, result) {
@@ -988,6 +1310,11 @@
     state.reference = null;
     state.saveMode = 'insert';
     state.mediaRefs = [];
+    state.saveKey = null;
+    state.saveConflict = null;
+    hideSaveConflict();
+    state.docEpoch++;          /* 새 결과 = 새 문서 세대 — 이전 세대 비동기 응답을 무효화 */
+    state.dirty = true;
     var doc = docFromResult(meta, result);
     /* AI 가 제안한 개요·보호구·공구는 빈 칸만 채운다(사용자가 쓴 값 우선) */
     if (result) {
@@ -1938,8 +2265,7 @@
     openById: function (id) {
       var r = findRec(id);
       if (!r) return false;
-      openRecord(r);
-      return true;
+      return !!openRecord(r);
     },
     reload: function () {
       return ensureDocsLoaded(true).then(function () {
@@ -1947,8 +2273,12 @@
       });
     },
     applyMeta: function (meta) { fillForm(meta); },
-    applyExternal: function (result, info, level) {
-      applyResult(result, info || { model: '' }, level || state.detailLevel);
+    applyExternal: function (result, info, level, opts) {
+      /* 전용 영상 분석 등 외부 모듈의 새 결과 — 이전 흐름의 사진·첨부 오류는 새 문서에 넘기지 않는다 */
+      state.photos = [];
+      state.attachFailures = [];
+      renderPhotos(); renderAttachFailures(); setAttachStatus(''); setStatus('');
+      applyResult(result, info || { model: '' }, level || state.detailLevel, opts || {});
     }
   };
 
@@ -2683,6 +3013,11 @@
     var m = rec.meta || {};
     var wf = workflowObj(JSON.parse(JSON.stringify(rec.workflow || {})));
     var b = normBasis(rec.basis);
+    /* Issue #34 — 저장 멱등 키(namespaced workflow.save). 응답 유실 뒤 재시도가 같은 저장을 찾는 데 쓴다. */
+    var sk = rec.saveKey || '';
+    if (sk) {
+      wf.save = Object.assign({}, (wf.save && typeof wf.save === 'object') ? wf.save : {}, { key: sk, at: new Date().toISOString() });
+    }
     if (b) {
       /* 승인·이력 등 기존 workflow 키는 그대로 두고 analysis 키만 추가·갱신한다 */
       wf.analysis = {
@@ -2818,8 +3153,42 @@
     return out;
   }
 
+  /* Issue #34 — 저장 멱등 키: 응답 유실·재시도에도 같은 저장을 찾아 중복 문서를 막는다 */
+  function newSaveKey() {
+    return 'sv_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 10);
+  }
+  function saveKeyOfRec(rec) {
+    if (!rec) return '';
+    if (rec.saveKey) return String(rec.saveKey);
+    var wf = rec.workflow;
+    if (typeof wf === 'string') { try { wf = JSON.parse(wf); } catch (e) { wf = null; } }
+    return (wf && typeof wf === 'object' && wf.save && wf.save.key) ? String(wf.save.key) : '';
+  }
+  async function recoverSavedByKey(recKey) {
+    if (!recKey || !(session && sb)) return null;
+    try {
+      var q = sb.from('jsa_documents').select('*');
+      if (q && typeof q.contains === 'function') {
+        var r = await q.contains('workflow', { save: { key: recKey } }).limit(5);
+        if (r && !r.error && r.data && r.data.length) {
+          for (var i = 0; i < r.data.length; i++) {
+            var rec = rowToRec(r.data[i]);
+            if (saveKeyOfRec(rec) === recKey) return rec;
+          }
+        }
+      }
+    } catch (e) { /* 조회 실패는 아래에서 새 저장을 시도한다 */ }
+    return null;
+  }
+
   async function saveDoc(rec, mode) {
+    var recKey = rec.saveKey || saveKeyOfRec(rec);
     if (session && sb) {
+      /* 같은 저장 키로 이미 저장된 행이 있으면(이전 응답 유실 뒤 재시도) 새로 넣지 않고 그 행을 돌려준다 */
+      if (!(mode === 'update' && rec.id)) {
+        var prev = await recoverSavedByKey(recKey);
+        if (prev) return prev;
+      }
       var row = recToRow(rec);
       var res;
       if (mode === 'update' && rec.id) {
@@ -2830,7 +3199,17 @@
       if (res.error) {
         var msg = res.error.message || 'DB 저장 실패';
         if (res.error.details) msg += ' / ' + res.error.details;
-        throw new Error(msg);
+        var err = new Error(msg);
+        err.code = res.error.code || '';
+        if (res.error.code === '23505' || /duplicate key|unique|이미 존재/i.test(msg)) {
+          /* 혹시 내 직전 시도가 이미 들어갔는지 저장 키로 한 번 더 확인 */
+          var mine = await recoverSavedByKey(recKey);
+          if (mine) return mine;
+          err.kind = 'docno_conflict';
+        } else {
+          err.kind = 'save_failed';
+        }
+        throw err;
       }
       var saved = rowToRec(res.data);
       var cache = upsertRec(readLocal(LS_CACHE), saved);
@@ -2842,13 +3221,27 @@
 
     /* 게스트 — 브라우저에만 저장 */
     var local = makeLocalRec(rec);
+    if (recKey) {
+      local.saveKey = recKey;
+      local.workflow = Object.assign({}, workflowObj(local.workflow), { save: { key: recKey, at: new Date().toISOString() } });
+    }
     var arr0 = readLocal(LS_DOCS);
+    /* 같은 저장 키가 이미 있으면(이전 저장 응답 유실 뒤 재시도) 중복 생성 대신 그 기록을 돌려준다 */
+    if (recKey) {
+      for (var i = 0; i < arr0.length; i++) {
+        if (arr0[i] && saveKeyOfRec(arr0[i]) === recKey) return arr0[i];
+      }
+    }
     var dup = arr0.some(function (d) {
       return d && d.id !== local.id &&
         trim(((d.meta) || {}).docNo) === trim(local.meta.docNo) &&
         String(((d.meta) || {}).rev) === String(local.meta.rev);
     });
-    if (dup) throw new Error('duplicate key: 같은 Doc No.·Rev 문서가 이미 이 브라우저에 있습니다.');
+    if (dup) {
+      var derr = new Error('같은 Doc No.·Rev 문서가 이미 이 브라우저에 있습니다.');
+      derr.kind = 'docno_conflict';
+      throw derr;
+    }
     var arr = upsertRec(readLocal(LS_DOCS), local);
     arr.sort(function (a, b) { return (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0); });
     if (arr.length > CFG.maxLocalDocs) arr = arr.slice(0, CFG.maxLocalDocs);
@@ -3065,14 +3458,64 @@
     });
   }
 
+  /* 저장 실패·충돌 표시 — 첨부 오류(#attachStatus)와 다른 상자·문구로 구분한다 */
+  function hideSaveConflict() {
+    var el = $('saveConflictBox');
+    if (el) el.classList.add('hidden');
+    state.saveConflict = null;
+  }
+  function showSaveConflict(info) {
+    info = info || {};
+    state.saveConflict = info;
+    var el = $('saveConflictBox');
+    var t = $('saveConflictText');
+    if (el) el.classList.remove('hidden');
+    if (t) {
+      t.innerHTML = '<b class="mono">' + esc(info.docNo || '') + '</b> Rev ' + esc(String(info.rev == null ? 0 : info.rev)) + ' — ' +
+        esc(info.message || '같은 Doc No.·Rev 문서가 이미 있습니다.') +
+        '<br>편집 내용은 그대로 있습니다. <b>새 번호 발급 후 저장</b> 또는 <b>새 개정판(Rev+1)으로 저장</b>을 고르거나, Doc No.를 직접 고쳐 다시 저장하세요.';
+    }
+  }
+  function resolveConflictNewNo() {
+    if (!state.doc) return;
+    hideSaveConflict();
+    var no = nextDocNo(state.docs || []);
+    if ($('svDocNo')) $('svDocNo').value = no;
+    if ($('fDocNo')) $('fDocNo').value = no;
+    if ($('svHint')) $('svHint').textContent = '새 번호 ' + no + ' 로 저장합니다.';
+    state.saveKey = newSaveKey();
+    doSave();
+  }
+  function resolveConflictNewRev() {
+    if (!state.doc) return;
+    hideSaveConflict();
+    var docNo = trim($('svDocNo') ? $('svDocNo').value : '');
+    var maxRev = -1;
+    (state.docs || []).forEach(function (d) {
+      var m = (d && d.meta) || {};
+      if (trim(m.docNo) === docNo) maxRev = Math.max(maxRev, Number(m.rev) || 0);
+    });
+    var curRev = (state.current && trim((state.current.meta || {}).docNo) === docNo) ? (Number(state.current.meta.rev) || 0) : 0;
+    var newRev = String(Math.max(maxRev, curRev) + 1);
+    if ($('fRev')) $('fRev').value = newRev;
+    if ($('svRev')) $('svRev').textContent = newRev;
+    if (state.current && trim((state.current.meta || {}).docNo) === docNo) state.saveMode = 'revision';
+    state.saveKey = newSaveKey();
+    renderSaveModes();
+    if ($('svHint')) $('svHint').textContent = 'Rev ' + newRev + ' 새 개정판으로 저장합니다.';
+    doSave();
+  }
+
   async function openSavePanel(scroll) {
     if (!state.doc) {
-      toast('먼저 AI 분석을 실행하거나 작업 정보를 입력해 주세요.', 'err');
+      toast('먼저 AI 초안을 만들거나 작업 정보를 입력해 주세요.', 'err');
       return;
     }
     var p = $('savePanel');
     if (!p) return;
     p.classList.remove('hidden');
+    hideSaveConflict();
+    if (!state.saveKey) state.saveKey = newSaveKey();
     await ensureDocsLoaded();
     var formNo = trim($('fDocNo') ? $('fDocNo').value : '');
     var rev = String(Number(state.current ? ((state.current.meta && state.current.meta.rev) || 0) : ($('fRev') ? ($('fRev').value || 0) : 0)) || 0);
@@ -3083,7 +3526,7 @@
       var oldNo = formNo;
       formNo = nextDocNo(state.docs);
       if ($('fDocNo')) $('fDocNo').value = formNo;
-      noNotice = oldNo + ' 은(는) 이미 저장된 번호 → ' + formNo + ' 로 새로 발급';
+      noNotice = oldNo + ' 은(는) 이미 저장된 번호 → ' + formNo + ' 로 새 번호를 채번했습니다';
     }
     if (!formNo) {
       formNo = nextDocNo(state.docs);
@@ -3103,39 +3546,43 @@
   }
 
   async function doSave() {
-    if (!state.doc) return;
+    if (!state.doc || state.saving) return;
     var btn = $('btnSaveGo'), hint = $('svHint');
+    var rec = null;
+    state.saving = true;
     if (btn) btn.disabled = true;
+    hideSaveConflict();
     try {
       if (hint) hint.textContent = '저장 중…';
       await refreshSession();
 
       var status = $('svReviewed').checked ? 'reviewed' : 'draft';
-      var rec = currentRecord({ status: status });
+      rec = currentRecord({ status: status });
       rec.meta.docNo = trim($('svDocNo').value) || autoDocNo();
       rec.meta.rev = String(Number(rec.meta.rev) || 0);
-      if (!trim(rec.meta.taskName)) throw new Error('작업명을 입력해 주세요.');
-      if (!rec.items.length) throw new Error('3단계 분석표에 최소 1행을 입력해 주세요.');
+      if (!trim(rec.meta.taskName)) { var ve = new Error('작업명을 입력해 주세요.'); ve.kind = 'validation'; throw ve; }
+      if (!rec.items.length) { var ve2 = new Error('3단계 분석표에 최소 1행을 입력해 주세요.'); ve2.kind = 'validation'; throw ve2; }
 
+      if (!state.saveKey) state.saveKey = newSaveKey();
+      rec.saveKey = state.saveKey;
       var mode = state.saveMode || (state.current ? 'overwrite' : 'insert');
 
       /* 저장 직전 한 번 더 확인 — 같은 Doc No.·Rev 가 「다른」 문서에 있으면
-         저장을 거절하는 대신 미사용 다음 번호로 바꿔 저장한다(제보 IMG_9864:
-         「저장 실패: 같은 Doc No.·Rev 문서가 이미 있습니다」).
-         지금 문서를 덮어쓰는 경우(같은 id)는 충돌이 아니다. */
+         조용히 번호를 바꾸지 않고 문서 번호·개정 충돌 상자에서 선택하게 한다(첨부 오류와 구분). */
       await ensureDocsLoaded();
-      var selfId = (mode === 'overwrite' && state.current) ? state.current.id : null;
+      /* 지금 열려 있는 문서 자신과의 비교는 충돌이 아니다(개정판·복사본 저장 포함) */
+      var selfId = state.current ? state.current.id : null;
+      var myKey = saveKeyOfRec(state.current);
       var clash = (state.docs || []).some(function (d) {
         var m = (d && d.meta) || {};
         return d.id !== selfId && trim(m.docNo) === trim(rec.meta.docNo) &&
           String(Number(m.rev) || 0) === String(Number(rec.meta.rev) || 0);
       });
-      if (clash) {
-        var oldNo = rec.meta.docNo;
-        rec.meta.docNo = nextDocNo(state.docs);
-        if ($('svDocNo')) $('svDocNo').value = rec.meta.docNo;
-        if ($('fDocNo')) $('fDocNo').value = rec.meta.docNo;
-        toast(oldNo + ' 은(는) 이미 저장된 번호입니다 → ' + rec.meta.docNo + ' 로 저장합니다.', 'warn');
+      if (clash && !(myKey && myKey === state.saveKey)) {
+        showSaveConflict({ docNo: rec.meta.docNo, rev: rec.meta.rev, message: '같은 Doc No.·Rev 문서가 이미 있어 저장하지 않았습니다.' });
+        if (hint) hint.textContent = '문서 번호·개정 충돌 — 첨부 오류가 아닙니다. 위에서 저장 방법을 골라 주세요. 편집 내용은 그대로 있습니다.';
+        toast('문서 번호·개정 충돌 — 새 번호 또는 새 개정판을 골라 주세요.', 'warn');
+        return;
       }
 
       if (state.photos.length && $('svThumbs').checked) {
@@ -3151,8 +3598,10 @@
         rec.meta.rev = String((Number(state.current.meta.rev) || 0) + 1);
         rec.sourceDocId = state.current.id;
         rec.id = null;
-        /* 새 개정판은 새 문서이다 — 이전 승인·이력 workflow 를 복사하지 않는다(analysis 만 새로 기록) */
+        /* 새 개정판은 새 문서이다 — 이전 승인·이력 workflow 를 복사하지 않는다(analysis·save 만 새로 기록) */
         rec.workflow = {};
+        state.saveKey = newSaveKey();
+        rec.saveKey = state.saveKey;
       } else if (mode === 'copy' && state.current) {
         await ensureDocsLoaded();
         rec.meta.docNo = nextDocNo(state.docs);
@@ -3160,11 +3609,17 @@
         rec.sourceDocId = state.current.id;
         rec.id = null;
         rec.workflow = {};
+        state.saveKey = newSaveKey();
+        rec.saveKey = state.saveKey;
       }
 
       var saved = await saveDoc(rec, (mode === 'overwrite' && state.current) ? 'update' : 'insert');
       state.current = saved;
       state.edited = false;      /* 지금 화면 내용이 곧 저장본이다 — 승인 띠가 저장 상태로 돌아간다 */
+      state.dirty = false;
+      state.saveKey = null;
+      state.saveConflict = null;
+      hideSaveConflict();
       $('fDocNo').value = saved.meta.docNo;
       $('fRev').value = String(saved.meta.rev);
       $('svDocNo').value = saved.meta.docNo;
@@ -3190,18 +3645,56 @@
         (saved.origin === 'local' ? ' (이 브라우저)' : ' (서버)'), 'ok');
     } catch (e) {
       var msg = (e && e.message) ? e.message : String(e);
-      if (/duplicate key|unique|이미 존재/i.test(msg)) {
-        msg = '같은 Doc No.·Rev 문서가 이미 있습니다. 「새 개정판」으로 저장하거나 Doc No.를 바꿔 주세요.';
+      var kind = (e && e.kind) || '';
+      if (kind === 'docno_conflict' || /duplicate key|unique|이미 존재/i.test(msg)) {
+        showSaveConflict({ docNo: rec ? rec.meta.docNo : '', rev: rec ? rec.meta.rev : '', message: '같은 Doc No.·Rev 문서가 이미 있습니다.' });
+        if (hint) hint.textContent = '문서 번호·개정 충돌 — 첨부 오류와 별개입니다. 편집 내용은 보존했습니다. 위에서 저장 방법을 골라 주세요.';
+        toast('문서 번호·개정 충돌 — 편집 내용은 보존했습니다.', 'warn');
+      } else if (kind === 'validation') {
+        if (hint) hint.textContent = '저장 전 확인: ' + msg + ' (편집 내용은 그대로 있습니다.)';
+        toast(msg, 'err');
+      } else {
+        if (hint) hint.textContent = '저장 실패: ' + msg +
+          ' — 편집 내용은 보존했습니다. 「저장」을 다시 누르면 같은 저장을 재시도합니다(중복 문서 방지 키 유지).';
+        toast('저장 실패: ' + msg + ' (편집 내용 보존 · 다시 시도 가능)', 'err');
       }
-      if (hint) hint.textContent = '저장하지 못했습니다: ' + msg;
-      toast('저장 실패: ' + msg, 'err');
     } finally {
+      state.saving = false;
       if (btn) btn.disabled = false;
     }
   }
 
+  /* 새 문서로 옮길 때 이전 첨부·분석·일괄 목록이 넘어오지 않게 비운다 */
+  function clearDocScopedState() {
+    state.photos = [];
+    state.attachFailures = [];
+    state.upFiles = [];
+    state.upDocImages = [];
+    state.upPhotos = [];
+    state.upgrade = null;
+    state.upDocScanned = false;
+    state.batch.items = [];
+    state.batch.files = [];
+    state.batch.active = -1;
+    state.batch.origin = '';
+    renderPhotos();
+    renderAttachFailures();
+    try { if ($('upgPaste')) $('upgPaste').value = ''; if ($('upgStatus')) { $('upgStatus').classList.add('hidden'); $('upgStatus').innerHTML = ''; } } catch (e) { /* ignore */ }
+    try { renderBatchFiles(); renderBatchTasks(); renderBatchResults(); } catch (e) { /* ignore */ }
+    try { paintUpgrade(); } catch (e) { /* ignore */ }
+    try { setStatus(''); } catch (e) { /* ignore */ }
+  }
+
   /* --------------------------------------------------------- 문서 열기·복제 */
-  function openRecord(rec) {
+  function openRecord(rec, opts) {
+    opts = opts || {};
+    if (!opts.skipDirtyGuard && !confirmDiscard('저장하지 않은 내용이 있습니다. 다른 JSA를 열면 지금 수정한 내용이 사라집니다.\n계속할까요?')) return false;
+    invalidateAnalysis('');
+    state.docEpoch++;
+    state.saveKey = null;
+    state.saveConflict = null;
+    hideSaveConflict();
+    clearDocScopedState();
     batchDetach();
     var doc = docFromRec(rec);
     fillForm(doc.meta);
@@ -3210,6 +3703,7 @@
     state.detailLevel = rec.detailLevel === 'detailed' ? 'detailed' : 'simple';
     saveMode(rec.detailLevel === 'detailed' ? 'detailed' : 'simple');
     state.edited = false;
+    state.dirty = false;
     state.current = rec;
     state.reference = null;
     state.upgrade = null;
@@ -3217,6 +3711,7 @@
     $('secResult').classList.remove('hidden');
     /* 승인완료 문서도 검토를 마친 문서다 — 열 때 Excel/PDF 잠금을 풀어 둔다 */
     $('chkReviewed').checked = rec.status === 'reviewed' || rec.status === 'approved';
+    if ($('chkReviewed2')) $('chkReviewed2').checked = $('chkReviewed').checked;
     renderPhotoRefs(rec.media || []);
     renderNotes(); renderFlow(); renderPhases(); renderPreview();
     paintMode(); paintSaveState(); paintRefBanner(); paintUpgradeBanner(); syncOutputButtons();
@@ -3225,9 +3720,18 @@
     var sec = $('secResult');
     if (sec && sec.scrollIntoView) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
     toast(rec.meta.docNo + ' Rev ' + rec.meta.rev + ' 문서를 열었습니다.', 'ok');
+    return true;
   }
 
-  function loadAsNew(rec) {
+  function loadAsNew(rec, opts) {
+    opts = opts || {};
+    if (!opts.skipDirtyGuard && !confirmDiscard('저장하지 않은 내용이 있습니다. 참고본을 새 JSA로 불러오면 지금 수정한 내용이 사라집니다.\n계속할까요?')) return false;
+    invalidateAnalysis('');
+    state.docEpoch++;
+    state.saveKey = null;
+    state.saveConflict = null;
+    hideSaveConflict();
+    clearDocScopedState();
     batchDetach();
     var doc = docFromRec(rec);
     doc.meta.docNo = nextDocNo(state.docs || []);
@@ -3237,11 +3741,13 @@
     state.appliedLevel = rec.detailLevel || 'simple';
     state.current = null;
     state.edited = true;
+    state.dirty = true;
     state.upgrade = null;
     state.reference = { sourceId: rec.id, docNo: rec.meta.docNo, rev: rec.meta.rev };
     state.ai = { model: '', ms: 0, observed: [], needCheck: [], basis: doc.basis || '', photosSent: (typeof doc.photosSent === 'number') ? doc.photosSent : null, textOnly: !!doc.textOnly };
     $('secResult').classList.remove('hidden');
     $('chkReviewed').checked = false;
+    if ($('chkReviewed2')) $('chkReviewed2').checked = false;
     renderPhotoRefs(rec.media || []);
     renderNotes(); renderFlow(); renderPhases(); renderPreview();
     paintMode(); paintSaveState(); paintRefBanner(); paintUpgradeBanner(); syncOutputButtons();
@@ -3250,8 +3756,8 @@
     var sec = $('secResult');
     if (sec && sec.scrollIntoView) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
     toast('참고본을 새 JSA로 불러왔습니다. 현장 조건에 맞게 고친 뒤 저장하세요.', 'ok');
+    return true;
   }
-
   /* ============================================ 8-1) 다건 일괄 생성 (2026-12-15)
      사용자 요구
        · "한번에 여러개 jsa를 생성가능한가? 사진 여러개, 혹은 파일에 여러가지 작업이나 jsa가 있는경우"
@@ -3349,7 +3855,7 @@
       label.textContent = '작업별 JSA ' + n + '건 만들기';
       return;
     }
-    label.textContent = 'AI 분석 실행 (' + lv.icon + ' ' + lv.name + ')';
+    label.textContent = 'AI 초안 만들기 (' + lv.icon + ' ' + lv.name + ')';
   }
 
   /* ------------------------------------------------- ② 작업 목록 파일 올리기 */
@@ -4002,6 +4508,12 @@
     var it = items[i];
     if (!it || !it.doc) return false;
     if (state.batch.active >= 0 && state.batch.active !== i) batchCaptureActive();
+    invalidateAnalysis('');
+    state.docEpoch++;
+    state.saveKey = null;
+    state.saveConflict = null;
+    hideSaveConflict();
+    /* 일괄 생성은 같은 작업 세션 안에서 건을 오가는 것 — 올려 둔 원본 사진 목록은 유지한다 */
     state.batch.active = i;
     it.checked = true;
     fillForm(it.meta || {});
@@ -4011,6 +4523,7 @@
     state.detailLevel = it.level || state.detailLevel;
     state.current = it.current || null;
     state.edited = !!it.edited;
+    state.dirty = !it.current || !!it.edited;
     state.reference = null;
     state.upgrade = null;
     state.mediaRefs = [];
@@ -4490,25 +5003,95 @@
   }
 
   /* --------------------------------------------------------------- 탭 전환 */
-  function setView(v) {
-    state.view = v;
-    var map = { new: 'viewNew', history: 'viewHistory', similar: 'viewSimilar', upgrade: 'viewUpgrade' };
+  /* 권한: 승인·이력·관리 도구는 로그인한 정회원·관리자만 연다 */
+  function currentRole() {
+    try {
+      if (!window.HSEAuth) return null;
+      if (HSEAuth.roleReady && !HSEAuth.roleReady()) return null;
+      return HSEAuth.role ? HSEAuth.role() : null;
+    } catch (e) { return null; }
+  }
+  function canUseAdmin() {
+    var r = currentRole();
+    return r === 'member' || r === 'admin' || r === 'super_admin';
+  }
+  function paintAdminEntry() {
+    var ok = canUseAdmin();
+    var r = currentRole();
+    var row = $('adminEntryRow');
+    if (row) row.classList.toggle('hidden', !ok);
+    var rl = $('resultAdminLink');
+    if (rl) rl.classList.toggle('hidden', !ok);
+    var badge = $('adminRoleBadge');
+    if (badge) badge.textContent = (r === 'admin' || r === 'super_admin') ? '관리자' : (r === 'member' ? '정회원' : '');
+    var note = $('adminRoleNote');
+    if (note) note.textContent = (r === 'admin' || r === 'super_admin') ? '관리자 권한 — 승인·이력·관리 도구' : '정회원 권한 — 내 문서 승인·이력';
+    var np = $('adminNoPerm');
+    if (np) np.classList.toggle('hidden', ok);
+    if (!ok && state.view === 'admin') setView('new');
+    try { window.dispatchEvent(new CustomEvent('jsa:role-changed', { detail: { role: r, canAdmin: ok } })); } catch (e) { /* ignore */ }
+  }
+
+  function showExistingSub(v) {
+    if (v !== 'history' && v !== 'similar' && v !== 'upgrade') v = 'history';
+    state.existingTab = v;
+    var map = { history: 'viewHistory', similar: 'viewSimilar', upgrade: 'viewUpgrade' };
     Object.keys(map).forEach(function (k) {
       var el = $(map[k]);
       if (el) el.classList.toggle('hidden', k !== v);
     });
+    document.querySelectorAll('#existingSubTabs [data-existing]').forEach(function (b) {
+      var on = b.getAttribute('data-existing') === v;
+      b.classList.toggle('is-on', on);
+      b.classList.toggle('ring-2', on);
+      b.classList.toggle('ring-amber-500', on);
+      b.classList.toggle('bg-amber-50/40', on);
+      b.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    if (v === 'history') { ensureDocsLoaded(true).then(renderHistory); }
+    if (v === 'similar') { ensureDocsLoaded().then(function () { renderSimilar(); }); }
+    if (v === 'upgrade') { try { paintUpgrade(); } catch (e) { /* ignore */ } }
+    try { if (window.history && history.replaceState) history.replaceState(null, '', '#' + v); } catch (e) { /* ignore */ }
+  }
+
+  function setView(v) {
+    /* 옛 해시·내부 이름을 새 구조로 맞춘다 */
+    if (v === 'history' || v === 'similar' || v === 'upgrade') { state.existingTab = v; v = 'existing'; }
+    if (v === 'dashboard' || v === 'admin') {
+      if (!canUseAdmin()) {
+        toast('승인·이력·관리 도구는 로그인한 정회원·관리자만 사용할 수 있습니다.', 'warn');
+        v = 'new';
+      } else {
+        v = 'admin';
+      }
+    }
+    if (v === 'video') v = 'new';
+    if (v !== 'new' && v !== 'existing' && v !== 'admin') v = 'new';
+    state.view = v;
+    ['viewNew', 'viewExisting', 'viewAdmin'].forEach(function (id) {
+      var el = $(id);
+      if (el) el.classList.toggle('hidden', (id === 'viewNew' && v !== 'new') || (id === 'viewExisting' && v !== 'existing') || (id === 'viewAdmin' && v !== 'admin'));
+    });
     document.querySelectorAll('#tabBar [data-tab]').forEach(function (b) {
-      var on = b.getAttribute('data-tab') === v;
+      var t = b.getAttribute('data-tab');
+      var on = (t === 'new' && v === 'new') || (t === 'existing' && v === 'existing');
       b.classList.toggle('is-on', on);
       b.classList.toggle('ring-2', on);
       b.classList.toggle('ring-amber-500', on);
       b.classList.toggle('bg-amber-50/40', on);
     });
-    if (v === 'history') { ensureDocsLoaded(true).then(renderHistory); }
-    if (v === 'similar') { ensureDocsLoaded().then(function () { renderSimilar(); }); }
-    if (v === 'upgrade') { paintUpgrade(); }
-    try { if (window.history && history.replaceState) history.replaceState(null, '', '#' + v); } catch (e) { /* ignore */ }
+    if (v === 'existing') {
+      if (!state.existingTab) state.existingTab = 'history';
+      showExistingSub(state.existingTab);
+    }
+    if (v === 'admin' && window.JSAP45 && typeof window.JSAP45.openAdmin === 'function') {
+      try { window.JSAP45.openAdmin('dashboard'); } catch (e) { /* ignore */ }
+    }
+    if (v === 'new' || v === 'admin') {
+      try { if (window.history && history.replaceState) history.replaceState(null, '', '#' + v); } catch (e) { /* ignore */ }
+    }
     if (v !== 'new' && window.scrollTo) window.scrollTo({ top: 0, behavior: 'smooth' });
+    try { window.dispatchEvent(new CustomEvent('jsa:view', { detail: { view: v } })); } catch (e) { /* ignore */ }
   }
 
   /* --------------------------------------------------- 목록 카드 동작 위임 */
@@ -4540,9 +5123,28 @@
 
   /* ----------------------------------------------------------------- 초기화 */
   function initPhase2() {
+    /* 첫 화면의 두 갈래(새 JSA / 기존 JSA) */
     document.querySelectorAll('#tabBar [data-tab]').forEach(function (b) {
-      b.addEventListener('click', function () { setView(b.getAttribute('data-tab')); });
+      b.addEventListener('click', function () {
+        var t = b.getAttribute('data-tab');
+        setView(t === 'existing' ? 'existing' : t);
+      });
     });
+    /* 기존 JSA 안의 세 가지(열기·유사·기존 파일 개선) */
+    document.querySelectorAll('#existingSubTabs [data-tab]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        state.existingTab = b.getAttribute('data-tab');
+        setView('existing');
+      });
+    });
+    /* 승인·이력·관리 별도 영역 */
+    ['adminEntryBtn', 'resultAdminLink'].forEach(function (id) {
+      var b = $(id);
+      if (b) b.addEventListener('click', function () { setView('admin'); });
+    });
+    if ($('adminBackBtn')) $('adminBackBtn').addEventListener('click', function () { setView('new'); });
+    document.addEventListener('hse:role', paintAdminEntry);
+    paintAdminEntry();
 
     /* 저장 */
     ['btnSave', 'btnSave2'].forEach(function (id) {
@@ -4551,9 +5153,16 @@
     });
     if ($('btnSaveClose')) $('btnSaveClose').addEventListener('click', function () { $('savePanel').classList.add('hidden'); });
     if ($('btnSaveGo')) $('btnSaveGo').addEventListener('click', doSave);
+    if ($('btnConflictNewNo')) $('btnConflictNewNo').addEventListener('click', resolveConflictNewNo);
+    if ($('btnConflictNewRev')) $('btnConflictNewRev').addEventListener('click', resolveConflictNewRev);
+    if ($('btnConflictClose')) $('btnConflictClose').addEventListener('click', function () {
+      hideSaveConflict();
+      if ($('svDocNo')) { try { $('svDocNo').focus(); $('svDocNo').select(); } catch (e) { /* ignore */ } }
+    });
     if ($('svDocNo')) {
       $('svDocNo').addEventListener('input', function () {
         if ($('fDocNo')) $('fDocNo').value = $('svDocNo').value;
+        if (state.saveConflict) hideSaveConflict();
       });
     }
 
@@ -4605,10 +5214,10 @@
     }
     document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') closeModal(); });
 
-    /* 주소의 #new / #history / #similar / #upgrade 로도 화면이 따라간다 (뒤로가기 포함) */
+    /* 주소의 #new / #existing / #history / #similar / #upgrade / #dashboard 로도 화면이 따라간다 (뒤로가기 포함) */
     window.addEventListener('hashchange', function () {
       var h = (location.hash || '').replace('#', '');
-      if ((h === 'new' || h === 'history' || h === 'similar' || h === 'upgrade') && h !== state.view) setView(h);
+      if (h === 'new' || h === 'existing' || h === 'history' || h === 'similar' || h === 'upgrade' || h === 'dashboard' || h === 'admin') setView(h);
     });
 
     /* 저장소(로그인 상태) 확인 → 목록 로드 */
@@ -4616,6 +5225,7 @@
       .then(function () { return loadDocs(); })
       .then(function () {
         if ($('fDocNo') && !trim($('fDocNo').value)) $('fDocNo').placeholder = nextDocNo(state.docs);
+        paintAdminEntry();
         paintSaveState();
         renderHistory();
         paintReco();
@@ -4635,9 +5245,9 @@
         }
       });
 
-    /* 해시로 바로 열기(#history / #similar / #upgrade) */
+    /* 해시로 바로 열기(#existing / #history / #similar / #upgrade / #dashboard) */
     var hash = (location.hash || '').replace('#', '');
-    if (hash === 'history' || hash === 'similar' || hash === 'upgrade') setView(hash);
+    if (hash === 'existing' || hash === 'history' || hash === 'similar' || hash === 'upgrade' || hash === 'dashboard') setView(hash);
   }
 
   /* ============================================ 8.5) 기존 JSA AI Upgrade (Phase 3)
@@ -4681,9 +5291,10 @@
   }
 
   function makeDocImage(name, b64, w, h, extra) {
-    var id = 'd' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+    var id = makeUid('d');
     return Object.assign({
       id: id,
+      uid: id,
       name: name || ('문서이미지-' + id + '.jpg'),
       dataUrl: 'data:image/jpeg;base64,' + b64,
       b64: b64,
@@ -4694,23 +5305,28 @@
     }, extra || {});
   }
 
-  /* ①에 올린 사진 파일 → 문서 이미지(표를 직접 판독) */
+  /* ①에 올린 사진 파일 → 문서 이미지(표를 직접 판독).
+     이름이 같아도 내용이 다르면 둘 다 남긴다(내용 해시로만 중복을 판단한다). */
   async function addDocImageFiles(fileList) {
     var files = Array.prototype.slice.call(fileList || []);
     if (!files.length) return;
     for (var i = 0; i < files.length; i++) {
       if (state.upDocImages.length >= CFG.maxUpgradeDocImages) {
-        toast('문서 사진은 최대 ' + CFG.maxUpgradeDocImages + '장까지 읽습니다.', 'err');
+        var mx = '문서 사진은 최대 ' + CFG.maxUpgradeDocImages + '장까지 읽습니다.';
+        toast(mx, 'err');
+        addAttachFailure(files[i], 'max_count', mx, 'upDoc');
         break;
       }
       var f = files[i];
-      if (!isDocImage(f)) { toast('사진 파일이 아닙니다: ' + f.name, 'err'); continue; }
-      if (f.size > CFG.maxPhotoMB * 1024 * 1024) {
-        toast(f.name + ' — ' + CFG.maxPhotoMB + 'MB 이하만 올릴 수 있습니다.', 'err');
+      if (!isDocImage(f)) {
+        toast('사진 파일이 아닙니다: ' + f.name, 'err');
+        addAttachFailure(f, 'unsupported_type', (f.name || '파일') + ' — 사진 파일(JPG·PNG·WEBP·HEIC)이 아닙니다.', 'upDoc');
         continue;
       }
-      if (state.upDocImages.some(function (x) { return x.name === f.name && x.source === 'photo'; })) {
-        toast('이미 올린 문서 사진입니다: ' + f.name, 'warn');
+      if (f.size > CFG.maxPhotoMB * 1024 * 1024) {
+        var tl = (f.name || '파일') + ' — ' + CFG.maxPhotoMB + 'MB 이하만 올릴 수 있습니다.';
+        toast(tl, 'err');
+        addAttachFailure(f, 'too_large', tl, 'upDoc');
         continue;
       }
       setUpgStatus('<b>' + esc(f.name) + '</b> 사진을 문서 이미지로 준비하는 중입니다…');
@@ -4718,14 +5334,23 @@
         var bmp = await fileToBitmap(f);
         var out = encodeDocImage(bmp);
         if (bmp.close) { try { bmp.close(); } catch (e) { /* ignore */ } }
-        state.upDocImages.push(makeDocImage(f.name || ('문서사진-' + (state.upDocImages.length + 1) + '.jpg'), out.b64, out.w, out.h, { source: 'photo' }));
+        var key = await contentKeyOf(out.b64);
+        if (state.upDocImages.some(function (x) { return x && x.contentKey === key; })) {
+          toast('이미 올린 것과 같은 내용의 문서 사진입니다: ' + f.name, 'warn');
+          setUpgStatus('');
+          continue;
+        }
+        var dname = uniqueDisplayName(f.name || ('문서사진-' + (state.upDocImages.length + 1) + '.jpg'), state.upDocImages, null);
+        state.upDocImages.push(makeDocImage(dname, out.b64, out.w, out.h, { source: 'photo', sourceName: f.name || '', contentKey: key }));
         setUpgStatus('');
         toast(f.name + ' — 문서 사진으로 읽습니다 (' + out.w + '×' + out.h + ' · ' + Math.round(out.b64.length * 0.75 / 1024) + 'KB)', 'ok');
       } catch (err) {
         console.error(err);
-        setUpgStatus('<b>사진을 문서로 읽지 못했습니다.</b> ' + esc(err && err.message ? err.message : f.name) +
+        var emsg = (err && err.message) ? err.message : f.name;
+        setUpgStatus('<b>사진을 문서로 읽지 못했습니다.</b> ' + esc(emsg) +
           '<div class="mt-1.5 text-[11px] leading-relaxed">JPG·PNG로 저장해 다시 올려 주세요. 아이폰 HEIC 사진은 브라우저에서 자동으로 JPEG 변환을 시도합니다.</div>', 'err');
         toast('사진을 처리하지 못했습니다: ' + f.name, 'err');
+        addAttachFailure(f, isHeic(f) ? 'heic_failed' : 'decode_failed', (f.name || '파일') + ' — ' + emsg, 'upDoc');
       }
     }
     paintUpgrade();
@@ -4737,27 +5362,30 @@
     (images || []).forEach(function (im) {
       if (state.upDocImages.length >= CFG.maxUpgradeDocImages) return;
       if (!im || !im.b64) return;
-      state.upDocImages.push(makeDocImage(im.name, im.b64, im.w, im.h, { source: 'scan', page: im.page || 0, fileName: fileName }));
+      state.upDocImages.push(makeDocImage(im.name, im.b64, im.w, im.h, { source: 'scan', page: im.page || 0, fileName: fileName, contentKey: null }));
       added++;
     });
     if (added) state.upDocScanned = true;
     return added;
   }
-
   async function addUpgradeFiles(fileList) {
     var files = Array.prototype.slice.call(fileList || []);
     if (!files.length) return;
     if (!window.HSEDocExtract) { toast('문서 읽기 모듈을 불러오지 못했습니다. 페이지를 새로고침해 주세요.', 'err'); return; }
     for (var i = 0; i < files.length; i++) {
       if (state.upFiles.length >= CFG.maxUpgradeFiles) {
-        toast('문서는 최대 ' + CFG.maxUpgradeFiles + '개까지 올릴 수 있습니다.', 'err');
+        var uxm = '문서는 최대 ' + CFG.maxUpgradeFiles + '개까지 올릴 수 있습니다.';
+        toast(uxm, 'err');
+        addAttachFailure(files[i], 'max_count', uxm, 'upDoc');
         break;
       }
       var f = files[i];
       /* 사진 문서(JPG·PNG·WEBP·HEIC)는 글자 추출 대신 이미지로 바로 읽는다 */
       if (isDocImage(f)) { await addDocImageFiles([f]); continue; }
       if (f.size > 30 * 1024 * 1024) {
-        toast(f.name + ' — 30MB 이하 파일만 올릴 수 있습니다.', 'err');
+        var utl = (f.name || '파일') + ' — 30MB 이하 파일만 올릴 수 있습니다.';
+        toast(utl, 'err');
+        addAttachFailure(f, 'too_large', utl, 'upDoc');
         continue;
       }
       setUpgStatus('<b>' + esc(f.name) + '</b> 에서 글자를 추출하는 중입니다…');
@@ -4789,6 +5417,7 @@
           esc(msg) +
           '<div class="mt-1.5 text-[11px] leading-relaxed">→ 한글에서 <b>다른 이름으로 저장 → HWPX</b> 또는 <b>PDF로 저장</b>한 뒤 다시 올리거나, 아래 ② 칸에 문서 내용을 붙여넣어 주세요.</div>', 'err');
         toast(hwp ? '구형 .hwp 파일 — HWPX·PDF로 저장해 올려 주세요.' : '문서를 읽지 못했습니다: ' + msg, 'err');
+        addAttachFailure(f, hwp ? 'unsupported_type' : 'read_failed', (f.name || '파일') + ' — ' + msg, 'upDoc');
       }
     }
     paintUpgrade();
@@ -5007,6 +5636,14 @@
     state.current = null;
     state.reference = null;
     state.mediaRefs = [];
+    state.docEpoch++;
+    state.saveKey = null;
+    state.saveConflict = null;
+    hideSaveConflict();
+    state.dirty = true;
+    state.photos = [];
+    state.attachFailures = [];
+    renderPhotos(); renderAttachFailures();
     renderPhotoRefs([]);
     state.upgrade = {
       diagnosis: diag,
@@ -5305,6 +5942,10 @@
     if (text.length > CFG.maxUpgradeTextChars) text = text.slice(0, CFG.maxUpgradeTextChars);
 
     state.busyUpgrade = true;
+    var upToken = ++state.upReqGen;
+    var upEpoch = state.docEpoch;
+    var upCtl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    state.upAbortCtl = upCtl;
     var btn = $('btnUpgrade'), label = $('btnUpgradeText');
     if (btn) btn.disabled = true;
     if (label) label.textContent = '가림·준비 중…';
@@ -5312,6 +5953,7 @@
       var meta = readForm();
       /* 문서 이미지·현장 사진도 보내기 전에 브라우저에서 가린다(P0-2) — 개인정보 글자 + 얼굴 */
       var docMask = skipImages ? { total: 0, masked: 0, regions: 0, faces: 0, error: '', off: false } : await maskUpDocImages();
+      if (upToken !== state.upReqGen || upEpoch !== state.docEpoch) return;
       if (!skipImages && !confirmDocImageSend(docMask)) {
         setUpgStatus('<b>전송을 멈췄습니다.</b> 「전송 전 민감정보 가림」을 켜거나, 문서 이미지를 빼고 다시 실행해 주세요.', 'warn');
         return;
@@ -5346,10 +5988,12 @@
           photos: upPhotos,
           meta: upMeta.meta,
           redaction: docImageNote(redactionNote([upText, upMeta], upMasked), docMask)
-        }, keyPayload()))
+        }, keyPayload())),
+        signal: upCtl ? upCtl.signal : undefined
       });
       var data = null;
       try { data = await res.json(); } catch (e) { data = null; }
+      if (upToken !== state.upReqGen || upEpoch !== state.docEpoch) return;
       if (!data) throw new Error('서버 응답을 해석하지 못했습니다. (HTTP ' + res.status + ')');
 
       if (data.ok && data.result) {
@@ -5392,15 +6036,19 @@
         toast('기존 JSA 진단·개선 실패', 'err');
       }
     } catch (err) {
+      if (err && (err.name === 'AbortError' || upToken !== state.upReqGen || upEpoch !== state.docEpoch)) return;
       console.error(err);
       setUpgStatus('<b>요청이 실패했습니다.</b> ' + esc(err && err.message ? err.message : '') +
-        '<br>네트워크 상태를 확인한 뒤 다시 실행해 주세요.', 'err');
-      toast('요청 실패 — 다시 시도해 주세요.', 'err');
+        '<br>편집 중이던 내용은 그대로 두었습니다. 네트워크 상태를 확인한 뒤 다시 실행해 주세요.', 'err');
+      toast('요청 실패 — 편집 내용은 보존했습니다. 다시 시도해 주세요.', 'err');
     } finally {
-      state.busyUpgrade = false;
-      if (btn) btn.disabled = false;
-      if (label) label.textContent = '기존 JSA 진단·개선 실행';
-      paintUpgrade();
+      if (upToken === state.upReqGen) {
+        state.busyUpgrade = false;
+        state.upAbortCtl = null;
+        if (btn) btn.disabled = false;
+        if (label) label.textContent = '기존 JSA 진단·개선 실행';
+        paintUpgrade();
+      }
     }
   }
 
@@ -5412,7 +6060,10 @@
     dz.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fi.click(); } });
     dz.setAttribute('tabindex', '0');
     dz.setAttribute('role', 'button');
-    fi.addEventListener('change', function () { addUpgradeFiles(fi.files); fi.value = ''; });
+    fi.addEventListener('change', function () {
+      var upFiles = takeInputFiles(fi);
+      if (upFiles.length) runAttach(function () { return addUpgradeFiles(upFiles); });
+    });
     ['dragenter', 'dragover'].forEach(function (ev) {
       dz.addEventListener(ev, function (e) { e.preventDefault(); dz.classList.add('border-amber-500', 'bg-amber-50'); });
     });
@@ -5420,7 +6071,8 @@
       dz.addEventListener(ev, function (e) { e.preventDefault(); dz.classList.remove('border-amber-500', 'bg-amber-50'); });
     });
     dz.addEventListener('drop', function (e) {
-      if (e.dataTransfer && e.dataTransfer.files) addUpgradeFiles(e.dataTransfer.files);
+      var upFiles = Array.prototype.slice.call((e.dataTransfer && e.dataTransfer.files) || []);
+      if (upFiles.length) runAttach(function () { return addUpgradeFiles(upFiles); });
     });
 
     var paste = $('upgPaste');
@@ -5445,8 +6097,8 @@
       pz.setAttribute('tabindex', '0');
       pz.setAttribute('role', 'button');
       pi.addEventListener('change', function () {
-        addFiles(pi.files, { list: state.upPhotos, max: CFG.maxUpgradePhotos, done: renderUpPhotos });
-        pi.value = '';
+        var pf = takeInputFiles(pi);
+        if (pf.length) runAttach(function () { return addFiles(pf, { list: state.upPhotos, max: CFG.maxUpgradePhotos, done: renderUpPhotos, target: 'upPhoto' }); });
       });
       ['dragenter', 'dragover'].forEach(function (ev) {
         pz.addEventListener(ev, function (e) { e.preventDefault(); pz.classList.add('border-amber-500', 'bg-amber-50'); });
@@ -5455,9 +6107,8 @@
         pz.addEventListener(ev, function (e) { e.preventDefault(); pz.classList.remove('border-amber-500', 'bg-amber-50'); });
       });
       pz.addEventListener('drop', function (e) {
-        if (e.dataTransfer && e.dataTransfer.files) {
-          addFiles(e.dataTransfer.files, { list: state.upPhotos, max: CFG.maxUpgradePhotos, done: renderUpPhotos });
-        }
+        var pf = Array.prototype.slice.call((e.dataTransfer && e.dataTransfer.files) || []);
+        if (pf.length) runAttach(function () { return addFiles(pf, { list: state.upPhotos, max: CFG.maxUpgradePhotos, done: renderUpPhotos, target: 'upPhoto' }); });
       });
     }
 
@@ -5495,10 +6146,23 @@
       return;
     }
     var hasWork = !!(state.doc || state.current || state.photos.length || (state.batch.items || []).length ||
+      isDirty() ||
       trim($('fTaskName') ? $('fTaskName').value : '') || trim($('fSummary') ? $('fSummary').value : ''));
     if (hasWork && !window.confirm('지금 작성 중인 JSA 내용을 모두 비우고 새로 시작할까요?\n\n' +
       '· 작업정보·사진·AI 초안·검토 완료 체크가 모두 비워집니다\n' +
-      '· 저장해 둔 문서는 「과거 JSA 조회」에 그대로 남습니다')) return;
+      '· 저장해 둔 문서는 「과거 JSA」에 그대로 남습니다')) return;
+
+    /* 진행 중이던 분석은 취소하고, 이전 세대의 늦은 응답이 새 문서에 붙지 않게 한다 */
+    invalidateAnalysis('');
+    state.docEpoch++;
+    state.saveKey = null;
+    state.saveConflict = null;
+    hideSaveConflict();
+    state.dirty = false;
+    state.attachFailures = [];
+    renderAttachFailures();
+    setAttachStatus('');
+    setStatus('');
 
     /* ① 사진·가림 */
     state.photos = [];
@@ -5537,9 +6201,10 @@
     try { window.dispatchEvent(new CustomEvent('jsa:new-doc')); } catch (e) { /* ignore */ }
     try { window.dispatchEvent(new CustomEvent('jsa:doc-changed')); } catch (e) { /* ignore */ }
     setView('new');
-    var sec = $('secInput');
+    var sec = $('quickStart') || $('secPhoto');
     if (sec && sec.scrollIntoView) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    toast('새 JSA를 시작합니다 — 작업정보와 사진을 넣어 주세요.', 'ok');
+    if ($('fTaskName')) { try { $('fTaskName').focus(); } catch (e) { /* ignore */ } }
+    toast('새 JSA를 시작합니다 — 작업명과 사진·영상을 넣어 주세요.', 'ok');
   }
 
   /* ================================================================= 9) 초기화 */
@@ -5555,6 +6220,12 @@
   JSA.ensureExcelJS = function () { return ensureExcelJS(); };
   /* 평가표(js/jsa-eval.js)의 「이 기준으로 다시 생성」이 같은 분석 경로를 쓴다 */
   JSA.analyze = function (opts) { return analyze(opts); };
+  JSA.setView = function (v) { return setView(v); };
+  JSA.showExistingSub = function (v) { return showExistingSub(v); };
+  JSA.canUseAdmin = canUseAdmin;
+  JSA.paintAdminEntry = paintAdminEntry;
+  JSA.retryAnalyze = function () { return analyze(Object.assign({}, lastAnalyzeOpts || {}, { confirmed: true })); };
+  JSA.cancelAnalyze = cancelAnalyze;
 
   function init() {
     if (!$('fDate')) return;
@@ -5575,7 +6246,18 @@
     dz.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fi.click(); } });
     dz.setAttribute('tabindex', '0');
     dz.setAttribute('role', 'button');
-    fi.addEventListener('change', function () { addFiles(fi.files); fi.value = ''; });
+    fi.addEventListener('change', function () {
+      var files = takeInputFiles(fi);
+      if (files.length) runAttach(function () { return addFiles(files); });
+    });
+    /* 선택한 사진 하나만 교체 */
+    var repInp = $('photoReplaceInput');
+    if (repInp) repInp.addEventListener('change', function () {
+      var uid = repInp.getAttribute('data-target-uid') || '';
+      var files = takeInputFiles(repInp);
+      repInp.removeAttribute('data-target-uid');
+      if (uid && files[0]) runAttach(function () { return replacePhoto(uid, files[0]); });
+    });
     ['dragenter', 'dragover'].forEach(function (ev) {
       dz.addEventListener(ev, function (e) { e.preventDefault(); dz.classList.add('border-amber-500', 'bg-amber-50'); });
     });
@@ -5583,10 +6265,41 @@
       dz.addEventListener(ev, function (e) { e.preventDefault(); dz.classList.remove('border-amber-500', 'bg-amber-50'); });
     });
     dz.addEventListener('drop', function (e) {
-      if (e.dataTransfer && e.dataTransfer.files) addFiles(e.dataTransfer.files);
+      var files = Array.prototype.slice.call((e.dataTransfer && e.dataTransfer.files) || []);
+      if (files.length) runAttach(function () { return addFiles(files); });
     });
 
     $('btnAnalyze').addEventListener('click', analyze);
+    if ($('btnCancelAnalyze')) $('btnCancelAnalyze').addEventListener('click', cancelAnalyze);
+    /* 분석 상태의 「다시 시도」 버튼(위임) */
+    var stBox = $('analyzeStatus');
+    if (stBox) stBox.addEventListener('click', function (ev) {
+      var b = ev.target && ev.target.closest ? ev.target.closest('[data-analyze-retry]') : null;
+      if (!b) return;
+      analyze(Object.assign({}, lastAnalyzeOpts || {}, { confirmed: true }));
+    });
+    /* 첨부 오류 목록의 「다시 시도」/「지우기」 (위임) */
+    document.addEventListener('click', function (ev) {
+      var t = ev.target && ev.target.closest ? ev.target.closest('[data-attach-retry],[data-attach-dismiss]') : null;
+      if (!t) return;
+      var id = t.getAttribute('data-attach-retry') || t.getAttribute('data-attach-dismiss');
+      var idx = -1;
+      (state.attachFailures || []).forEach(function (f, n) { if (f.uid === id) idx = n; });
+      if (idx < 0) return;
+      if (t.hasAttribute('data-attach-dismiss')) {
+        state.attachFailures.splice(idx, 1);
+        renderAttachFailures();
+        return;
+      }
+      var fail = state.attachFailures[idx];
+      if (!fail || !fail.file) return;
+      state.attachFailures.splice(idx, 1);
+      renderAttachFailures();
+      var f = fail.file;
+      if (fail.target === 'photo') runAttach(function () { return addFiles([f]); });
+      else if (fail.target === 'upPhoto') runAttach(function () { return addFiles([f], { list: state.upPhotos, max: CFG.maxUpgradePhotos, done: renderUpPhotos, target: 'upPhoto' }); });
+      else if (fail.target === 'upDoc') runAttach(function () { return addDocImageFiles([f]); });
+    });
 
     /* 새로 작성(완전 초기화) — 상단 버튼과 결과 화면 안의 버튼이 같은 일을 한다 */
     ['btnNewDoc', 'btnNewDoc2'].forEach(function (id) {
@@ -5663,17 +6376,56 @@
       });
     });
 
-    /* 폼 입력 → 미리보기 갱신 (저장된 문서를 고친 것이면 dirty 표시도 함께) */
+    /* 폼 입력 → 미리보기 갱신 + 저장하지 않은 변경 표시 */
     Object.keys(META_INPUTS).forEach(function (k) {
       var el = $(META_INPUTS[k]);
       if (!el) return;
       el.addEventListener('input', function () {
+        state.dirty = true;
         if (state.doc) { state.doc.meta = readForm(); markEdited(); schedulePreview(); }
       });
       el.addEventListener('change', function () {
+        state.dirty = true;
         if (state.doc) { state.doc.meta = readForm(); markEdited(); schedulePreview(); }
       });
     });
+
+    /* 저장하지 않은 내용은 페이지를 떠나기 전에도 명시적 확인 */
+    window.addEventListener('beforeunload', function (e) {
+      if (!isDirty()) return undefined;
+      e.preventDefault();
+      e.returnValue = '';
+      return '';
+    });
+
+    /* 첨부 방식 선택 — 사진·동영상 빠른 첨부 vs 전용 영상 분석(같은 흐름 안의 선택) */
+    document.querySelectorAll('#attachModeSwitch [data-attach-mode]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var mode = b.getAttribute('data-attach-mode');
+        document.querySelectorAll('#attachModeSwitch [data-attach-mode]').forEach(function (x) {
+          var on = x === b;
+          x.classList.toggle('mode-on', on);
+          x.setAttribute('aria-pressed', on ? 'true' : 'false');
+        });
+        var box = $('videoDedicatedBox');
+        if (box) box.classList.toggle('hidden', mode !== 'video');
+        if (mode === 'video' && window.JSAP45 && typeof window.JSAP45.showVideoPanel === 'function') {
+          try { window.JSAP45.showVideoPanel(); } catch (e) { /* ignore */ }
+        }
+      });
+    });
+
+    /* 평가표 내보내기 버튼은 평가표 카드가 보일 때만 결과 작업 막대에 나타난다 */
+    var erc = $('evalResultCard'), etb = $('evalToolsInBar');
+    if (erc && etb) {
+      var syncEvalTools = function () {
+        var show = !erc.classList.contains('hidden');
+        etb.classList.toggle('hidden', !show);
+        etb.classList.toggle('flex', show);
+      };
+      try { new MutationObserver(syncEvalTools).observe(erc, { attributes: true, attributeFilter: ['class'] }); } catch (e) { /* ignore */ }
+      syncEvalTools();
+    }
 
     /* 첫 진입 안내 */
     if (!state.doc) setTimeout(function () { toast('작업명을 입력하고 사진을 올리면 AI 초안이 만들어집니다.'); }, 900);

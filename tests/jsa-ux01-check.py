@@ -1,0 +1,742 @@
+#!/usr/bin/env python3
+"""Issue #34 HSE-JSA-UX-01 — JSA 모바일 첨부·저장 안정화 및 화면 정리 검증.
+
+실기기(iPhone Safari) 접근 불가 → headless Chromium(모바일 390×844·PC 1440×900)에서
+가상 파일과 모의 응답(/api/jsa-analyze, 가짜 Supabase 클라이언트)만으로 확인한다.
+실제 AI 호출·운영 DB·운영 설정 변경 없음.
+
+사용
+  python3 tests/jsa-ux01-check.py [--tag after] [--root /path/to/repo]
+결과
+  verification/issue-34-jsa-ux/results-<tag>.json
+  verification/issue-34-jsa-ux/shots/*
+"""
+import argparse
+import json
+import os
+import sys
+import threading
+import time
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+
+from playwright.sync_api import sync_playwright
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+FIX = os.path.join(ROOT, "tests", "fixtures")
+OUT_BASE = os.path.join(ROOT, "verification", "issue-34-jsa-ux")
+
+AI_RESULT = {
+    "ok": True, "detailLevel": "simple", "model": "mock-model", "ms": 120,
+    "result": {
+        "flow": ["전원 차단 및 LOTO", "점검", "정리"],
+        "phases": [
+            {"phase": "1. 작업전", "rows": [{"task": "전원 차단 확인", "hazard": "감전", "measure": "차단기 잠금·검전", "evidence": "image.jpg"}]},
+            {"phase": "2. 작업시", "rows": [{"task": "설비 점검", "hazard": "끼임", "measure": "방호덮개 고정", "evidence": "image.jpg"}]},
+            {"phase": "3. 작업종료 후", "rows": [{"task": "공구 정리", "hazard": "전도", "measure": "정리정돈", "evidence": "image.jpg"}]},
+        ],
+        "summary": "모의 점검 작업", "ppe": ["안전모", "안전화"], "tools": ["렌치"],
+        "observed": ["현장 사진 확인"], "needCheck": ["작업 높이"],
+    },
+}
+
+UPGRADE_RESULT = {
+    "ok": True, "detailLevel": "simple", "model": "mock-model", "ms": 100,
+    "result": {
+        "diagnosis": {"summary": "모의 진단", "gaps": ["전원 차단"], "strengths": ["작업 순서 기재"]},
+        "upgraded": {
+            "flowSteps": ["전원 차단", "점검", "정리"],
+            "items": [{"phase": "1. 작업전", "rows": [{"work": "전원 차단", "hazard": "감전", "control": "잠금", "evidence": "기존 문서"}]}],
+            "meta": {"taskName": "모의 개선 작업", "process": "점검"}
+        }
+    }
+}
+
+MOCK_SUPABASE_JS = r"""
+(function () {
+  function now() { return new Date().toISOString(); }
+  var db = window.__mockDb = window.__mockDb || { rows: [], seq: 1, inserts: 0, updates: 0, deletes: 0,
+    insertNetworkFailOnce: false, insertConflictOnce: false, insertErrorOnce: null, lastInsert: null };
+  function matchFilters(row, filters, contains) {
+    for (var i = 0; i < filters.length; i++) {
+      var f = filters[i];
+      if (String(row[f[0]]) !== String(f[1])) return false;
+    }
+    if (contains && contains[0] === 'workflow') {
+      var want = contains[1] && contains[1].save && contains[1].save.key;
+      var wf = row.workflow || {};
+      if (typeof wf === 'string') { try { wf = JSON.parse(wf); } catch (e) { wf = {}; } }
+      var got = wf && wf.save && wf.save.key;
+      if (!want || got !== want) return false;
+    }
+    return true;
+  }
+  function query(table) {
+    var op = 'select', payload = null, filters = [], contains = null, limitN = null, singleMode = false;
+    var api = {
+      select: function () { return api; },
+      order: function () { return api; },
+      limit: function (n) { limitN = n; return api; },
+      eq: function (c, v) { filters.push([c, v]); return api; },
+      contains: function (c, v) { contains = [c, v]; return api; },
+      insert: function (row) { op = 'insert'; payload = row; return api; },
+      update: function (row) { op = 'update'; payload = row; return api; },
+      delete: function () { op = 'delete'; return api; },
+      single: function () { singleMode = true; return run(); },
+      maybeSingle: function () { singleMode = true; return run(); },
+      then: function (res, rej) { return run().then(res, rej); }
+    };
+    function run() {
+      if (table !== 'jsa_documents') return Promise.resolve({ data: null, error: null });
+      if (op === 'select') {
+        var out = db.rows.filter(function (r) { return matchFilters(r, filters, contains); });
+        if (limitN != null) out = out.slice(0, limitN);
+        return Promise.resolve({ data: singleMode ? (out[0] || null) : out, error: null });
+      }
+      if (op === 'insert') {
+        if (db.insertErrorOnce) { var er = db.insertErrorOnce; db.insertErrorOnce = null; return Promise.resolve({ data: null, error: er }); }
+        db.inserts++;
+        db.lastInsert = payload;
+        var dup = db.rows.some(function (r) { return r.doc_no === payload.doc_no && Number(r.revision_no) === Number(payload.revision_no); });
+        if (dup || db.insertConflictOnce) {
+          db.insertConflictOnce = false;
+          return Promise.resolve({ data: null, error: { code: '23505', message: 'duplicate key value violates unique constraint "jsa_documents_user_doc_rev_uidx"' } });
+        }
+        var row = Object.assign({ id: 'db-' + (db.seq++), user_id: 'u-1', created_at: now(), updated_at: now(), status: 'draft' }, payload);
+        db.rows.unshift(row);
+        if (db.insertNetworkFailOnce) {
+          db.insertNetworkFailOnce = false;
+          return Promise.resolve({ data: null, error: { message: 'Failed to fetch' } });   /* 실제로는 기록됐지만 응답 유실 */
+        }
+        return Promise.resolve({ data: singleMode ? row : [row], error: null });
+      }
+      if (op === 'update') {
+        db.updates++;
+        var hit = null;
+        db.rows.forEach(function (r) { if (matchFilters(r, filters, null)) { Object.assign(r, payload, { updated_at: now() }); hit = r; } });
+        if (!hit) return Promise.resolve({ data: null, error: { message: 'not found' } });
+        return Promise.resolve({ data: singleMode ? hit : [hit], error: null });
+      }
+      if (op === 'delete') {
+        db.deletes++;
+        db.rows = db.rows.filter(function (r) { return !matchFilters(r, filters, null); });
+        return Promise.resolve({ data: null, error: null });
+      }
+      return Promise.resolve({ data: null, error: null });
+    }
+    return api;
+  }
+  window.supabase = {
+    createClient: function () {
+      return {
+        auth: {
+          getSession: function () { return Promise.resolve({ data: { session: window.__mockSession || null } }); },
+          onAuthStateChange: function (fn) { window.__authCb = fn; return { data: { subscription: { unsubscribe: function () {} } } }; }
+        },
+        rpc: function (name) {
+          if (name === 'hse_my_role') return Promise.resolve({ data: window.__mockRole || 'member', error: null });
+          return Promise.resolve({ data: null, error: null });
+        },
+        from: function (t) { return query(t); }
+      };
+    }
+  };
+})();
+"""
+
+
+class Quiet(SimpleHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+
+def serve(root):
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), partial(Quiet, directory=root))
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv, srv.server_address[1]
+
+
+def img_payload(name, filename):
+    with open(os.path.join(FIX, filename), "rb") as f:
+        return {"name": name, "mimeType": "image/jpeg", "buffer": f.read()}
+
+
+class Checks:
+    def __init__(self, tag):
+        self.tag = tag
+        self.rows = []
+        self.metrics = {}
+
+    def ok(self, name, cond, detail=""):
+        self.rows.append({"name": name, "pass": bool(cond), "detail": str(detail)[:500]})
+        print(("PASS " if cond else "FAIL ") + name + ((" — " + str(detail)[:200]) if (not cond and detail) else ""))
+        return bool(cond)
+
+    def summary(self):
+        p = sum(1 for r in self.rows if r["pass"])
+        return {"tag": self.tag, "pass": p, "total": len(self.rows),
+                "failed": [r for r in self.rows if not r["pass"]], "checks": self.rows,
+                "metrics": self.metrics}
+
+
+def new_page(browser, base, *, mobile=False, role=None, session=False):
+    viewport = {"width": 390, "height": 844} if mobile else {"width": 1440, "height": 900}
+    ctx = browser.new_context(viewport=viewport, device_scale_factor=2,
+                              is_mobile=mobile, has_touch=mobile)
+    role_js = ("window.__mockRole = " + json.dumps(role) + ";\n") if role else ""
+    sess_js = ("window.__mockSession = " + json.dumps({"user": {"id": "u-1", "email": "test@example.com", "user_metadata": {"name": "테스트"}}, "access_token": "tok"}) + ";\n") if session else "window.__mockSession = null;\n"
+    ai_js = """
+    window.__ai = { delay: 0, fails: 0, reqs: 0, upReqs: 0, last: null,
+      analyzeBody: %s, upgradeBody: %s };
+    (function () {
+      var origFetch = window.fetch ? window.fetch.bind(window) : null;
+      window.fetch = function (input, init) {
+        var url = (typeof input === 'string') ? input : (input && input.url) || '';
+        var isAnalyze = url.indexOf('/api/jsa-analyze') >= 0;
+        var isUpgrade = url.indexOf('/api/jsa-upgrade') >= 0;
+        if (!isAnalyze && !isUpgrade) return origFetch ? origFetch(input, init) : Promise.reject(new Error('no fetch'));
+        var st = window.__ai;
+        if (isAnalyze) { st.reqs++; try { st.last = JSON.parse((init && init.body) || '{}'); } catch (e) {} }
+        else st.upReqs++;
+        return new Promise(function (resolve, reject) {
+          var signal = init && init.signal;
+          var aborted = function () { var e = new Error('Aborted'); e.name = 'AbortError'; return e; };
+          if (signal && signal.aborted) return reject(aborted());
+          var timer = setTimeout(function () {
+            if (signal && signal.aborted) return reject(aborted());
+            if (st.fails > 0) {
+              st.fails--;
+              resolve(new Response(JSON.stringify({ ok: false, error: 'server_error', message: '모의 서버 오류' }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+              return;
+            }
+            resolve(new Response(JSON.stringify(isUpgrade ? st.upgradeBody : st.analyzeBody), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+          }, st.delay || 0);
+          if (signal) signal.addEventListener('abort', function () { clearTimeout(timer); reject(aborted()); });
+        });
+      };
+    })();
+    """ % (json.dumps(AI_RESULT, ensure_ascii=False), json.dumps(UPGRADE_RESULT, ensure_ascii=False))
+    ctx.add_init_script(role_js + sess_js + "window.__mockDb = {rows: [], seq: 1, inserts: 0, updates: 0, deletes: 0, insertNetworkFailOnce: false, insertConflictOnce: false, insertErrorOnce: null};\n" + ai_js)
+    page = ctx.new_page()
+
+    def route_handler(route):
+        url = route.request.url
+        if any(x in url for x in ("fonts.googleapis", "fonts.gstatic", "cdn.jsdelivr", "supabase.co")):
+            return route.abort()
+        if "/vendor/supabase-js/" in url:
+            return route.fulfill(status=200, content_type="application/javascript", body=MOCK_SUPABASE_JS)
+        return route.continue_()
+
+    page.route("**/*", route_handler)
+    return ctx, page, None
+
+
+def set_ai(page, **kw):
+    page.evaluate("(kw) => { Object.assign(window.__ai, kw); }", kw)
+
+
+def get_ai(page):
+    return page.evaluate("() => ({reqs: window.__ai.reqs, upReqs: window.__ai.upReqs, last: window.__ai.last, delay: window.__ai.delay, fails: window.__ai.fails})")
+
+
+def goto(page, base):
+    page.goto(base + "/jsa.html?test=1", wait_until="load")
+    page.wait_for_timeout(1000)
+
+
+def upload_photo(page, name, fixture, input_sel="#fileInput"):
+    page.set_input_files(input_sel, [img_payload(name, fixture)])
+    page.wait_for_timeout(1500)
+
+
+def run(tag, root):
+    os.makedirs(OUT_BASE, exist_ok=True)
+    shots = os.path.join(OUT_BASE, "shots")
+    os.makedirs(shots, exist_ok=True)
+    srv, port = serve(root)
+    base = f"http://127.0.0.1:{port}"
+    ck = Checks(tag)
+
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+
+        # =============================================================== 1) 첫 화면 구조 · 접힘 · 기본값 (모바일)
+        ctx, page, stub = new_page(browser, base, mobile=True)
+        errs = []
+        page.on("pageerror", lambda e: errs.append(str(e)))
+        goto(page, base)
+        m = {}
+        m["structure"] = page.evaluate("""() => {
+          const inClosed = (el) => { let p = el; while (p) { if (p.tagName === 'DETAILS' && !p.open) return true; p = p.parentElement; } return false; };
+          const shown = (id) => { const e = document.getElementById(id); return !!(e && e.offsetParent !== null && !e.classList.contains('hidden') && !inClosed(e)); };
+          return {
+            tabs: [...document.querySelectorAll('#tabBar [data-tab]')].map(b => b.getAttribute('data-tab')),
+            videoTab: !!document.querySelector('#tabBar [data-tab="video"]'),
+            dashTab: !!document.querySelector('#tabBar [data-tab="dashboard"]'),
+            firstScreen: ['fTaskName','dropZone','btnAnalyze'].map(id => [id, shown(id)]),
+            folded: ['modeSelect','evalMethodSelect','evalStdBox','batchTitle'].map(id => { const e = document.getElementById(id); return [id, !!(e && inClosed(e))]; }),
+            secInputOpen: document.getElementById('secInput').open,
+            redactOpen: document.getElementById('redactDetails').open,
+            batchOpen: document.getElementById('batchDetails').open,
+            privacy: { on: document.getElementById('redactOn').checked, person: document.getElementById('redactPerson').checked, text: document.getElementById('redactText').checked },
+            adminRowHidden: document.getElementById('adminEntryRow').classList.contains('hidden'),
+            overflow: document.documentElement.scrollWidth - window.innerWidth
+          };
+        }""")
+        ck.metrics["mobile_structure"] = m["structure"]
+        ck.ok("첫 화면 탭은 '새 JSA 작성·기존 JSA' 두 갈래", m["structure"]["tabs"] == ["new", "existing"], m["structure"]["tabs"])
+        ck.ok("상단 탭에 영상·대시보드 중복 진입점 없음", not m["structure"]["videoTab"] and not m["structure"]["dashTab"])
+        ck.ok("첫 화면 노출은 작업명·사진 첨부·AI 초안 버튼", all(v for _, v in m["structure"]["firstScreen"]) and shown_ok(m["structure"]), m["structure"]["firstScreen"])
+        ck.ok("평가 방식·작성 모드·회사 표준·일괄 입력은 접힘", m["structure"]["secInputOpen"] is False and m["structure"]["redactOpen"] is False and m["structure"]["batchOpen"] is False and all(v for _, v in m["structure"]["folded"]), m["structure"]["folded"])
+        ck.ok("개인정보 가림 기본값 3종 모두 켜짐", all(m["structure"]["privacy"].values()), m["structure"]["privacy"])
+        ck.ok("게스트는 승인·관리 진입 영역이 숨겨짐", m["structure"]["adminRowHidden"] is True)
+        ck.ok("모바일 390 첫 화면 가로 넘침 없음", m["structure"]["overflow"] <= 1, m["structure"]["overflow"])
+        page.screenshot(path=os.path.join(shots, "mobile-01-first-screen.png"), full_page=False)
+
+        # 첨부 방식 선택 → 전용 영상 분석이 같은 흐름 안에 열린다
+        page.click('#attachModeSwitch [data-attach-mode="video"]')
+        page.wait_for_timeout(300)
+        vid = page.evaluate("""() => {
+          const box = document.getElementById('videoDedicatedBox');
+          const v = document.getElementById('viewVideo');
+          return { boxVisible: !!(box && !box.classList.contains('hidden') && box.offsetParent !== null),
+                   videoVisible: !!(v && !v.classList.contains('hidden') && v.offsetParent !== null),
+                   hasDrop: !!document.getElementById('vDropZone'), hasAnalyze: !!document.getElementById('vAnalyze'),
+                   insideNew: !!document.querySelector('#viewNew #videoDedicatedBox #viewVideo') };
+        }""")
+        ck.metrics["video_option"] = vid
+        ck.ok("전용 영상 기능이 새 작성 흐름 안의 선택으로 보존", all(vid.values()), vid)
+        page.screenshot(path=os.path.join(shots, "mobile-02-video-option.png"), full_page=False)
+        page.click('#attachModeSwitch [data-attach-mode="photo"]')
+        page.wait_for_timeout(200)
+
+        # 첨부 오류 표시(지원하지 않는 형식) — 저장 충돌과 다른 상자
+        page.set_input_files("#fileInput", [{"name": "notes.txt", "mimeType": "text/plain", "buffer": b"hello"}])
+        page.wait_for_timeout(500)
+        errbox = page.evaluate("""() => {
+          const el = document.getElementById('attachStatus');
+          return { visible: !!el && !el.classList.contains('hidden'), text: (el && el.innerText) || '',
+                   hasRetry: !!el.querySelector('[data-attach-retry]'), failures: (JSA.state.attachFailures||[]).map(f=>f.code),
+                   saveConflictHidden: document.getElementById('saveConflictBox').classList.contains('hidden') };
+        }""")
+        ck.ok("지원하지 않는 파일은 첨부 오류 상자에 사유·재시도 표시", errbox["visible"] and "첨부 오류" in errbox["text"] and errbox["hasRetry"] and "unsupported_type" in errbox["failures"] and errbox["saveConflictHidden"], errbox)
+        page.screenshot(path=os.path.join(shots, "mobile-03-attach-error.png"), full_page=False)
+        page.evaluate("() => { const b = document.querySelector('[data-attach-dismiss]'); if (b) b.click(); }")
+        page.wait_for_timeout(200)
+
+        # 같은 이름 다른 사진 2장 + 삭제 후 같은 사진 재선택 + 교체 + 영상
+        page.set_input_files("#fileInput", [
+            img_payload("image.jpg", "jsa-batch-photo-1.jpg"),
+            img_payload("image.jpg", "jsa-batch-photo-2.jpg"),
+        ])
+        page.wait_for_timeout(3000)
+        same = page.evaluate("""() => ({
+          count: JSA.state.photos.length,
+          names: JSA.state.photos.map(p => p.name),
+          uids: JSA.state.photos.map(p => p.uid),
+          keys: JSA.state.photos.map(p => p.contentKey),
+          sources: JSA.state.photos.map(p => p.sourceName),
+          listRows: [...document.querySelectorAll('#photoList > div')].map(d => d.textContent.replace(/\\s+/g,' ').trim())
+        })""")
+        ck.metrics["same_name_photos"] = same
+        ck.ok("이름이 같은 서로 다른 사진 2장을 둘 다 보존(덮어쓰기·무시 없음)",
+              same["count"] == 2 and len(set(same["uids"])) == 2 and len(set(same["keys"])) == 2 and same["names"] == ["image.jpg", "image (2).jpg"],
+              same)
+        ck.ok("사진 카드에 교체 버튼이 사진마다 따로 있음", all("교체" in r for r in same["listRows"]) and len(same["listRows"]) == 2, same["listRows"])
+
+        # 삭제 후 같은 사진 재선택 (input.value 초기화 확인)
+        first_uid = same["uids"][0]
+        page.evaluate("(uid) => { const b = document.querySelector('[data-rm-photo=\"' + uid + '\"]'); if (b) b.click(); }", first_uid)
+        page.wait_for_timeout(300)
+        after_del = page.evaluate("() => JSA.state.photos.length")
+        page.set_input_files("#fileInput", [img_payload("image.jpg", "jsa-batch-photo-1.jpg")])
+        page.wait_for_timeout(2000)
+        re = page.evaluate("""() => ({count: JSA.state.photos.length, names: JSA.state.photos.map(p=>p.name),
+              inputValue: document.getElementById('fileInput').value})""")
+        ck.ok("삭제 후 같은 사진 재선택이 정상 동작(input.value 초기화)", after_del == 1 and re["count"] == 2 and re["inputValue"] == "", {"after_del": after_del, **re})
+
+        # 사진 추가·교체로 작업명·편집 내용 보존 + 교체는 선택한 사진만 바뀜
+        page.fill("#fTaskName", "보존 테스트 작업")
+        page.click("#btnAnalyze")
+        page.wait_for_selector("#secResult:not(.hidden)", timeout=10000)
+        page.wait_for_timeout(500)
+        page.evaluate("""() => { const ta = document.querySelector('#phaseEditors textarea[data-cell$="task"]'); if (ta) { ta.value = '직접 수정한 작업내용'; ta.dispatchEvent(new Event('input', {bubbles:true})); } }""")
+        page.wait_for_timeout(200)
+        before = page.evaluate("""() => ({task: fTaskName.value, docNo: fDocNo.value, first: JSA.state.doc.phases[0].rows[0].task,
+             uids: JSA.state.photos.map(p=>p.uid), keys: JSA.state.photos.map(p=>p.contentKey), names: JSA.state.photos.map(p=>p.name)})""")
+        page.set_input_files("#fileInput", [img_payload("extra.jpg", "jsa-batch-photo-3.jpg")])
+        page.wait_for_timeout(2000)
+        after_add = page.evaluate("""() => ({task: fTaskName.value, docNo: fDocNo.value, first: JSA.state.doc.phases[0].rows[0].task,
+             count: JSA.state.photos.length, names: JSA.state.photos.map(p=>p.name)})""")
+        ck.ok("사진 추가로 작업명·문서번호·편집 내용이 초기화되지 않음",
+              after_add["task"] == before["task"] and after_add["docNo"] == before["docNo"] and after_add["first"] == "직접 수정한 작업내용" and after_add["count"] == 3,
+              {"before": before, "after": after_add})
+
+        # 선택한 사진만 교체
+        target_uid = before["uids"][1] if len(before["uids"]) > 1 else before["uids"][0]
+        other_uid = before["uids"][0]
+        page.evaluate("(uid) => { const b = document.querySelector('[data-replace-photo=\"' + uid + '\"]'); if (b) b.click(); }", target_uid)
+        page.wait_for_timeout(200)
+        page.set_input_files("#photoReplaceInput", [img_payload("replacement.jpg", "jsa-batch-photo-3.jpg")])
+        page.wait_for_timeout(2000)
+        after_rep = page.evaluate("""() => ({task: fTaskName.value, first: JSA.state.doc.phases[0].rows[0].task,
+             photos: JSA.state.photos.map(p=>({uid:p.uid, name:p.name, key:p.contentKey})), count: JSA.state.photos.length})""")
+        ck.ok("사진 교체는 선택한 사진만 바꾸고 다른 사진·작업명·편집 내용 보존",
+              after_rep["count"] == 3 and after_rep["task"] == "보존 테스트 작업" and after_rep["first"] == "직접 수정한 작업내용"
+              and any(p["uid"] == other_uid for p in after_rep["photos"])
+              and any(p["name"] == "replacement.jpg" for p in after_rep["photos"])
+              and not any(p["uid"] == target_uid for p in after_rep["photos"]),
+              {"target": target_uid, "other": other_uid, "after": after_rep})
+
+        # 영상 첨부 — 장면이 사진처럼 들어오고 이름이 겹치지 않는다(최대 5장)
+        vpath = os.path.join(FIX, "jsa-privacy-scene.webm")
+        with open(vpath, "rb") as f:
+            vbuf = f.read()
+        page.set_input_files("#fileInput", [{"name": "video.webm", "mimeType": "video/webm", "buffer": vbuf}])
+        page.wait_for_timeout(5000)
+        vstate = page.evaluate("""() => ({count: JSA.state.photos.length, fromVideo: JSA.state.photos.filter(p=>p.fromVideo).length,
+             names: JSA.state.photos.map(p=>p.name), status: (analyzeStatus.innerText||'').slice(0,120)})""")
+        ck.ok("영상 첨부 시 장면이 사진 목록에 들어오고 최대 5장을 지킴", vstate["count"] <= 5 and vstate["fromVideo"] >= 1, vstate)
+        ck.ok("공통 페이지 오류 없음(모바일 첫 흐름)", len(errs) == 0, errs[:2])
+        ctx.close()
+
+        # =============================================================== 2) 상태 격리·dirty 가드
+        ctx, page, stub = new_page(browser, base, mobile=True)
+        dialogs = []
+        dialog_mode = {"accept": True}
+        def on_dialog(d):
+            dialogs.append(d.message)
+            d.accept() if dialog_mode["accept"] else d.dismiss()
+        page.on("dialog", on_dialog)
+        goto(page, base)
+        seed = [
+            {"id": "loc-a", "origin": "local", "meta": {"docNo": "HSE-JSA-2026-901", "rev": "0", "taskName": "기존 A", "date": "2026-12-22"},
+             "flow": ["A"], "items": [{"phase": "1. 작업전", "task": "A작업", "hazard": "A위험", "measure": "A대책"}], "media": [], "detailLevel": "simple", "status": "draft", "workflow": {},
+             "createdAt": "2026-12-22T00:00:00Z", "updatedAt": "2026-12-22T00:00:00Z"},
+            {"id": "loc-b", "origin": "local", "meta": {"docNo": "HSE-JSA-2026-902", "rev": "0", "taskName": "기존 B", "date": "2026-12-22"},
+             "flow": ["B"], "items": [{"phase": "1. 작업전", "task": "B작업", "hazard": "B위험", "measure": "B대책"}], "media": [], "detailLevel": "simple", "status": "draft", "workflow": {},
+             "createdAt": "2026-12-22T00:00:00Z", "updatedAt": "2026-12-22T00:00:00Z"},
+        ]
+        page.evaluate("(d) => localStorage.setItem('hse.jsa.docs.v1', JSON.stringify(d))", seed)
+        page.reload(wait_until="load")
+        page.wait_for_timeout(900)
+        upload_photo(page, "stale.jpg", "jsa-batch-photo-1.jpg")
+        # 기존 JSA → 저장된 JSA 열기
+        page.click('#tabBar [data-tab="existing"]')
+        page.wait_for_timeout(500)
+        subtabs_vis = page.evaluate("""() => ({existingVisible: !document.getElementById('viewExisting').classList.contains('hidden'),
+            subs: [...document.querySelectorAll('#existingSubTabs [data-tab]')].map(b=>b.getAttribute('data-tab')),
+            historyVisible: !document.getElementById('viewHistory').classList.contains('hidden')})""")
+        ck.ok("기존 JSA 한곳에서 열기·유사 찾기·기존 파일 개선을 구분해 제공",
+              subtabs_vis["existingVisible"] and subtabs_vis["subs"] == ["history", "similar", "upgrade"] and subtabs_vis["historyVisible"], subtabs_vis)
+        page.click('#existingSubTabs [data-tab="similar"]')
+        page.wait_for_timeout(300)
+        sim_vis = page.evaluate("() => !document.getElementById('viewSimilar').classList.contains('hidden') && document.getElementById('viewHistory').classList.contains('hidden')")
+        page.click('#existingSubTabs [data-tab="upgrade"]')
+        page.wait_for_timeout(300)
+        upg_vis = page.evaluate("() => !document.getElementById('viewUpgrade').classList.contains('hidden')")
+        ck.ok("기존 JSA 하위 화면 전환(유사·Upgrade)", sim_vis and upg_vis, {"similar": sim_vis, "upgrade": upg_vis})
+        page.click('#existingSubTabs [data-tab="history"]')
+        page.wait_for_timeout(400)
+        page.evaluate("() => { const b = [...document.querySelectorAll('#histList [data-act=\"open\"]')].find(x => x.getAttribute('data-id') === 'loc-a'); if (b) b.click(); }")
+        page.wait_for_timeout(500)
+        opened = page.evaluate("""() => ({current: (JSA.state.current||{}).id || null, task: fTaskName.value,
+             photosStill: JSA.state.photos.length, photoList: (document.getElementById('photoList').innerText||'').trim().length})""")
+        ck.ok("기존 문서를 열면 이전 첨부·사진 목록이 넘어오지 않음",
+              opened["current"] == "loc-a" and opened["task"] == "기존 A" and opened["photosStill"] == 0 and opened["photoList"] == 0, opened)
+
+        # dirty 수정 후 다른 문서 열기 — 취소하면 유지, 확인하면 열림
+        page.evaluate("""() => { const ta = document.querySelector('#phaseEditors textarea[data-cell$="task"]'); if (ta) { ta.value='저장 안 한 수정'; ta.dispatchEvent(new Event('input',{bubbles:true})); } }""")
+        page.wait_for_timeout(150)
+        dialogs.clear(); dialog_mode["accept"] = False
+        page.click('#tabBar [data-tab="existing"]'); page.wait_for_timeout(400)
+        page.evaluate("() => { const b = [...document.querySelectorAll('#histList [data-act=\"open\"]')].find(x => x.getAttribute('data-id') === 'loc-b'); if (b) b.click(); }")
+        page.wait_for_timeout(400)
+        stayed = page.evaluate("""() => ({cur: (JSA.state.current||{}).id || null, task: fTaskName.value,
+             first: JSA.state.doc && JSA.state.doc.phases[0].rows[0].task, dirty: JSA.state.dirty})""")
+        ck.ok("수정한 문서를 다른 문서로 바꾸려 하면 확인창이 뜨고, 취소하면 편집 내용 유지",
+              len(dialogs) >= 1 and stayed["cur"] == "loc-a" and stayed["first"] == "저장 안 한 수정" and stayed["dirty"] is True,
+              {"dialogs": len(dialogs), "stayed": stayed})
+        # beforeunload dirty guard
+        bu = page.evaluate("""() => { const e = new Event('beforeunload', {cancelable:true}); const r = window.dispatchEvent(e); return {prevented: e.defaultPrevented}; }""")
+        ck.ok("저장하지 않은 변경이 있으면 페이지 이탈(beforeunload) 전에도 확인", bu["prevented"] is True, bu)
+        dialogs.clear(); dialog_mode["accept"] = True
+        page.evaluate("() => { const b = [...document.querySelectorAll('#histList [data-act=\"open\"]')].find(x => x.getAttribute('data-id') === 'loc-b'); if (b) b.click(); }")
+        page.wait_for_timeout(400)
+        switched = page.evaluate("() => ({cur: (JSA.state.current||{}).id || null, task: fTaskName.value, dirty: JSA.state.dirty})")
+        ck.ok("확인하면 다른 문서를 열고 dirty 해제", len(dialogs) >= 1 and switched["cur"] == "loc-b" and switched["task"] == "기존 B" and switched["dirty"] is False,
+              {"dialogs": len(dialogs), "switched": switched})
+
+        # 참고본 불러오기(loadAsNew) — 사진·분석 격리 + dirty 가드
+        upload_photo(page, "before-load.jpg", "jsa-batch-photo-1.jpg")
+        page.evaluate("""() => { const ta = document.querySelector('#phaseEditors textarea[data-cell$="task"]'); if (ta) { ta.value='또 수정'; ta.dispatchEvent(new Event('input',{bubbles:true})); } }""")
+        dialogs.clear(); dialog_mode["accept"] = False
+        page.click('#tabBar [data-tab="existing"]'); page.wait_for_timeout(400)
+        page.evaluate("() => { const b = [...document.querySelectorAll('#histList [data-act=\"dup\"]')].find(x => x.getAttribute('data-id') === 'loc-a'); if (b) b.click(); }")
+        page.wait_for_timeout(400)
+        ck.ok("참고본 불러오기도 dirty 확인창을 띄운다(취소 시 유지)", len(dialogs) >= 1 and page.evaluate("() => (JSA.state.current||{}).id") == "loc-b", len(dialogs))
+        dialogs.clear(); dialog_mode["accept"] = True
+        page.evaluate("() => { const b = [...document.querySelectorAll('#histList [data-act=\"dup\"]')].find(x => x.getAttribute('data-id') === 'loc-a'); if (b) b.click(); }")
+        page.wait_for_timeout(500)
+        lan = page.evaluate("""() => ({cur: JSA.state.current, task: fTaskName.value, photos: JSA.state.photos.length, ref: !!JSA.state.reference, dirty: JSA.state.dirty})""")
+        ck.ok("참고본을 새 JSA로 불러오면 이전 첨부가 넘어오지 않는다", lan["cur"] is None and lan["task"] == "기존 A" and lan["photos"] == 0 and lan["ref"], lan)
+        ctx.close()
+
+        # =============================================================== 3) 비동기 경쟁 · 취소 · 실패 보존
+        ctx, page, stub = new_page(browser, base, mobile=True)
+        dialogs = []
+        page.on("dialog", lambda d: (dialogs.append(d.message), d.accept()))
+        goto(page, base)
+        set_ai(page, delay=1000)
+        page.fill("#fTaskName", "레이스 테스트")
+        page.evaluate("() => document.getElementById('btnAnalyze').click()")
+        page.wait_for_timeout(150)
+        cancel_visible = page.evaluate("() => !document.getElementById('btnCancelAnalyze').classList.contains('hidden') && document.getElementById('btnAnalyze').disabled")
+        page.evaluate("() => document.getElementById('btnNewDoc').click()")
+        page.wait_for_timeout(1500)
+        stale = page.evaluate("""() => ({hasDoc: !!JSA.state.doc, resultVisible: !document.getElementById('secResult').classList.contains('hidden'),
+             status: (analyzeStatus.innerText||'').trim(), task: fTaskName.value, busy: JSA.state.busy, analyzing: JSA.state.analyzing})""")
+        ck.ok("분석 중 새 문서로 이동하면 늦게 온 결과가 새 화면에 붙지 않는다",
+              cancel_visible and stale["hasDoc"] is False and stale["resultVisible"] is False and stale["busy"] is False and stale["analyzing"] is False, {"cancel_visible": cancel_visible, "stale": stale})
+
+        # 분석 취소 버튼
+        set_ai(page, reqs=0)
+        page.fill("#fTaskName", "취소 테스트")
+        page.evaluate("() => document.getElementById('btnAnalyze').click()")
+        page.wait_for_timeout(150)
+        page.click("#btnCancelAnalyze")
+        page.wait_for_timeout(1300)
+        canceled = page.evaluate("""() => ({hasDoc: !!JSA.state.doc, status: (analyzeStatus.innerText||''), task: fTaskName.value,
+             busy: JSA.state.busy, analyzing: JSA.state.analyzing, cancelHidden: document.getElementById('btnCancelAnalyze').classList.contains('hidden'),
+             btnDisabled: document.getElementById('btnAnalyze').disabled})""")
+        canceled.update(get_ai(page))
+        ck.ok("분석 취소 — 취소 안내·입력 보존·늦은 응답 무시·버튼 복구",
+              canceled["hasDoc"] is False and "취소" in canceled["status"] and canceled["task"] == "취소 테스트"
+              and canceled["busy"] is False and canceled["analyzing"] is False and canceled["cancelHidden"] and not canceled["btnDisabled"] and canceled["reqs"] == 1,
+              canceled)
+
+        # 분석 중 사진 변경 → 무효화
+        page.fill("#fTaskName", "사진 변경 테스트")
+        upload_photo(page, "before-race.jpg", "jsa-batch-photo-1.jpg")
+        page.evaluate("() => document.getElementById('btnAnalyze').click()")
+        page.wait_for_timeout(150)
+        page.set_input_files("#fileInput", [img_payload("during.jpg", "jsa-batch-photo-2.jpg")])
+        page.wait_for_timeout(1500)
+        pchange = page.evaluate("""() => ({hasDoc: !!JSA.state.doc, photos: JSA.state.photos.length, status: (analyzeStatus.innerText||''),
+             busy: JSA.state.busy, analyzing: JSA.state.analyzing})""")
+        ck.ok("분석 중 사진이 바뀌면 이전 분석은 무효화되고 사진 목록은 새 사진으로 유지",
+              pchange["hasDoc"] is False and pchange["photos"] == 2 and ("멈췄" in pchange["status"] or "바뀌어" in pchange["status"]) and pchange["busy"] is False,
+              pchange)
+
+        # 더블클릭 → 요청 1회
+        set_ai(page, delay=400, reqs=0)
+        page.fill("#fTaskName", "더블클릭")
+        page.evaluate("() => { const b = document.getElementById('btnAnalyze'); b.click(); b.click(); }")
+        page.wait_for_timeout(1300)
+        dreqs = get_ai(page)["reqs"]
+        ck.ok("분석 버튼 연속 클릭에도 요청은 1회", dreqs == 1, dreqs)
+
+        # 실패 시 편집 내용 보존 + 다시 시도
+        set_ai(page, delay=0)
+        page.wait_for_timeout(200)
+        # 현재 결과 있음(더블클릭 성공). 직접 수정 후 서버 오류로 재분석
+        page.evaluate("""() => { const ta = document.querySelector('#phaseEditors textarea[data-cell$="task"]'); if (ta) { ta.value='실패해도 남아야 하는 수정'; ta.dispatchEvent(new Event('input',{bubbles:true})); } }""")
+        set_ai(page, fails=1)
+        page.evaluate("() => { JSA.analyze({confirmed:true}); }")
+        page.wait_for_timeout(700)
+        fail = page.evaluate("""() => ({first: JSA.state.doc && JSA.state.doc.phases[0].rows[0].task,
+             status: analyzeStatus.innerText, hasRetry: !!document.querySelector('#analyzeStatus [data-analyze-retry]')})""")
+        ck.ok("분석 실패 시 편집 내용 보존 + 실패 사유·다시 시도 안내",
+              fail["first"] == "실패해도 남아야 하는 수정" and "실패" in fail["status"] and fail["hasRetry"], fail)
+        set_ai(page, fails=0)
+        page.click("#analyzeStatus [data-analyze-retry]")
+        page.wait_for_timeout(900)
+        retried = page.evaluate("() => ({first: JSA.state.doc && JSA.state.doc.phases[0].rows[0].task, status: analyzeStatus.innerText})")
+        ck.ok("실패 후 「다시 시도」로 재분석 성공", retried["first"] == "전원 차단 확인", retried)
+        ctx.close()
+
+        # =============================================================== 4) 저장 안정화(서버 모의: 응답 유실 재시도·충돌 구분) + 정회원/관리자
+        for role in ("member", "admin"):
+            ctx, page, stub = new_page(browser, base, mobile=(role == "member"), role=role, session=True)
+            page.on("dialog", lambda d: d.accept())
+            errs2 = []
+            page.on("pageerror", lambda e: errs2.append(str(e)))
+            goto(page, base)
+            page.wait_for_timeout(600)
+            mem = page.evaluate("""() => ({adminRowShown: !document.getElementById('adminEntryRow').classList.contains('hidden'),
+                 roleNote: document.getElementById('adminRoleNote').textContent,
+                 storage: document.getElementById('storageText').innerText.slice(0,60)})""")
+            ck.ok(f"{role}: 승인·이력·관리 별도 영역이 권한 계정에 보인다",
+                  mem["adminRowShown"] and ((role == "admin" and "관리자" in mem["roleNote"]) or (role == "member" and "정회원" in mem["roleNote"])), mem)
+
+            page.fill("#fTaskName", f"{role} 저장 테스트")
+            page.click("#btnAnalyze")
+            page.wait_for_selector("#secResult:not(.hidden)", timeout=10000)
+            page.wait_for_timeout(400)
+            page.evaluate("""() => { const ta = document.querySelector('#phaseEditors textarea[data-cell$="task"]'); if (ta) { ta.value='저장 실패에도 남을 수정'; ta.dispatchEvent(new Event('input',{bubbles:true})); } }""")
+            page.click("#btnSave")
+            page.wait_for_timeout(300)
+            # 결과 작업 막대 한곳에 저장·내보내기
+            bar = page.evaluate("""() => {
+              const bar = document.getElementById('resultActionBar');
+              const ids = ['btnSave','btnXlsx','btnPdf','btnTemplate'];
+              return { inBar: ids.every(id => bar.contains(document.getElementById(id))),
+                       visibleSave: [...document.querySelectorAll('button')].filter(b => b.offsetParent !== null && /JSA 저장/.test(b.textContent)).length,
+                       hasSave2: !!document.getElementById('btnSave2') };
+            }""")
+            ck.ok(f"{role}: 저장·내보내기는 결과 작업 막대 한곳에만 있다",
+                  bar["inBar"] and bar["visibleSave"] == 1 and bar["hasSave2"] is False, bar)
+
+            if role == "member":
+                # 응답 유실 시나리오: 서버에는 기록됐지만 응답 오류
+                page.evaluate("() => { window.__mockDb.insertNetworkFailOnce = true; }")
+                docno = page.evaluate("() => document.getElementById('svDocNo').value")
+                page.click("#btnSaveGo")
+                page.wait_for_timeout(700)
+                failed = page.evaluate("""() => ({hint: svHint.innerText, first: JSA.state.doc.phases[0].rows[0].task,
+                     rows: window.__mockDb.rows.length, inserts: window.__mockDb.inserts, saveKey: JSA.state.saveKey,
+                     current: !!JSA.state.current})""")
+                ck.ok("member: 저장 응답 유실 시 편집 내용 보존·재시도 안내·저장 키 유지",
+                      "실패" in failed["hint"] and failed["first"] == "저장 실패에도 남을 수정" and failed["rows"] == 1 and failed["inserts"] == 1 and failed["saveKey"] and not failed["current"], failed)
+                # 재시도 → 같은 저장 키로 이미 기록된 행을 찾아 중복 생성 없이 연결
+                page.click("#btnSaveGo")
+                page.wait_for_timeout(800)
+                recovered = page.evaluate("""() => ({hint: svHint.innerText, rows: window.__mockDb.rows.length, inserts: window.__mockDb.inserts,
+                     current: (JSA.state.current||{}).id || null, docNo: (JSA.state.current||{}).meta && JSA.state.current.meta.docNo,
+                     edited: JSA.state.edited, dirty: JSA.state.dirty})""")
+                ck.ok("member: 응답 유실 뒤 재시도가 중복 문서를 만들지 않고 기존 저장에 연결(멱등)",
+                      recovered["rows"] == 1 and recovered["inserts"] == 1 and recovered["current"] and recovered["docNo"] == docno and recovered["edited"] is False and recovered["dirty"] is False,
+                      recovered)
+
+                # 저장된 문서 번호와 같은 번호를 직접 입력 → 문서 번호·개정 충돌 상자(첨부 오류와 구분)
+                page.click("#btnNewDoc")
+                page.wait_for_timeout(200)
+                page.fill("#fTaskName", "충돌 테스트")
+                page.click("#btnAnalyze")
+                page.wait_for_timeout(900)
+                page.click("#btnSave")
+                page.wait_for_timeout(300)
+                page.fill("#svDocNo", docno)
+                page.click("#btnSaveGo")
+                page.wait_for_timeout(500)
+                confl = page.evaluate("""() => ({boxVisible: !document.getElementById('saveConflictBox').classList.contains('hidden'),
+                     text: saveConflictBox.innerText, attachHidden: document.getElementById('attachStatus').classList.contains('hidden'),
+                     rows: window.__mockDb.rows.length, hint: svHint.innerText, task: fTaskName.value})""")
+                ck.ok("member: 문서 번호·개정 충돌은 첨부 오류와 다른 상자에 명확히 표시",
+                      confl["boxVisible"] and "문서 번호·개정 충돌" in confl["text"] and "첨부 오류 아님" in confl["text"]
+                      and confl["attachHidden"] and confl["rows"] == 1 and confl["task"] == "충돌 테스트", confl)
+                page.screenshot(path=os.path.join(shots, "mobile-04-save-conflict.png"), full_page=False)
+                # 새 번호 발급 후 저장
+                page.click("#btnConflictNewNo")
+                page.wait_for_timeout(900)
+                fixed = page.evaluate("""() => ({rows: window.__mockDb.rows.map(r=>r.doc_no), current: (JSA.state.current||{}).meta && JSA.state.current.meta.docNo,
+                     conflictHidden: document.getElementById('saveConflictBox').classList.contains('hidden')})""")
+                ck.ok("member: 충돌 뒤 「새 번호 발급 후 저장」으로 저장 성공",
+                      len(fixed["rows"]) == 2 and len(set(fixed["rows"])) == 2 and fixed["current"] in fixed["rows"] and fixed["conflictHidden"], fixed)
+
+                # 서버 유일키 충돌(동시 저장 경쟁)도 충돌 상자로
+                page.click("#btnNewDoc"); page.wait_for_timeout(200)
+                page.fill("#fTaskName", "서버 충돌")
+                page.click("#btnAnalyze"); page.wait_for_timeout(900)
+                page.click("#btnSave"); page.wait_for_timeout(300)
+                page.evaluate("() => { window.__mockDb.insertConflictOnce = true; }")
+                page.click("#btnSaveGo"); page.wait_for_timeout(500)
+                scon = page.evaluate("""() => ({boxVisible: !document.getElementById('saveConflictBox').classList.contains('hidden'),
+                     text: saveConflictBox.innerText, hint: svHint.innerText})""")
+                ck.ok("member: 서버 유일키 충돌도 문서 번호·개정 충돌로 구분 표시",
+                      scon["boxVisible"] and "문서 번호·개정 충돌" in scon["text"], scon)
+
+            # 관리자 화면 — 별도 영역 열기
+            page.click("#adminEntryBtn")
+            page.wait_for_timeout(700)
+            adm = page.evaluate("""() => ({adminVisible: !document.getElementById('viewAdmin').classList.contains('hidden'),
+                 dashVisible: !document.getElementById('viewDash').classList.contains('hidden'),
+                 roleBadge: document.getElementById('adminRoleBadge').textContent,
+                 hasApproval: !!document.getElementById('p45Approval'),
+                 newHidden: document.getElementById('viewNew').classList.contains('hidden'),
+                 permNote: document.getElementById('adminPermNote').textContent})""")
+            ck.ok(f"{role}: 승인·이력·관리 도구가 별도 영역에서 열린다",
+                  adm["adminVisible"] and adm["dashVisible"] and adm["newHidden"] and adm["hasApproval"] and adm["roleBadge"] in ("정회원", "관리자"), adm)
+            page.screenshot(path=os.path.join(shots, f"{role}-05-admin-area.png"), full_page=False)
+            ck.ok(f"{role}: 콘솔 오류 없음", len(errs2) == 0, errs2[:2])
+            ctx.close()
+
+        # 게스트는 관리 영역에 접근할 수 없다
+        ctx, page, stub = new_page(browser, base, mobile=False)
+        goto(page, base)
+        guest = page.evaluate("""() => { JSA.setView('admin'); return {view: JSA.state.view, adminHidden: document.getElementById('viewAdmin').classList.contains('hidden'),
+             adminRowHidden: document.getElementById('adminEntryRow').classList.contains('hidden'), resultLinkHidden: document.getElementById('resultAdminLink').classList.contains('hidden'),
+             toast: (document.getElementById('toast').innerText||'')}; }""")
+        ck.ok("게스트: 승인·이력·관리 영역 진입이 차단되고 진입점이 보이지 않는다",
+              guest["view"] != "admin" and guest["adminHidden"] and guest["adminRowHidden"] and guest["resultLinkHidden"], guest)
+        ctx.close()
+
+        # =============================================================== 5) PC 1440 — 표 편집 초점 · 오버플로 · 스크린샷
+        ctx, page, stub = new_page(browser, base, mobile=False)
+        errs3 = []
+        page.on("pageerror", lambda e: errs3.append(str(e)))
+        goto(page, base)
+        page.screenshot(path=os.path.join(shots, "desktop-01-first-screen.png"), full_page=False)
+        first_pc = page.evaluate("""() => ({
+          overflow: document.documentElement.scrollWidth - window.innerWidth,
+          shown: ['fTaskName','dropZone','btnAnalyze'].every(id => { const e=document.getElementById(id); return e && e.offsetParent !== null; }),
+          detailsFolded: !document.getElementById('secInput').open && !document.getElementById('redactDetails').open
+        })""")
+        ck.ok("PC 1440 첫 화면: 작업명·첨부·AI 초안만 보이고 접힘 유지·가로 넘침 없음",
+              first_pc["overflow"] <= 1 and first_pc["shown"] and first_pc["detailsFolded"], first_pc)
+        upload_photo(page, "pc.jpg", "jsa-batch-photo-1.jpg")
+        page.fill("#fTaskName", "PC 표 편집 테스트")
+        page.click("#btnAnalyze")
+        page.wait_for_selector("#secResult:not(.hidden)", timeout=10000)
+        page.wait_for_timeout(600)
+        pc = page.evaluate("""() => {
+          const box = document.getElementById('phaseEditors');
+          return { overflow: document.documentElement.scrollWidth - window.innerWidth,
+                   cols: getComputedStyle(box).gridTemplateColumns.split(' ').length,
+                   display: getComputedStyle(box).display,
+                   editorTextareas: box.querySelectorAll('textarea').length,
+                   actionSticky: getComputedStyle(document.getElementById('resultActionBar')).position };
+        }""")
+        ck.ok("PC 1440 결과 화면: 3단계 분석표를 3열 편집 그리드로 보여 주고 가로 넘침 없음",
+              pc["display"] == "grid" and pc["cols"] == 3 and pc["editorTextareas"] >= 6 and pc["overflow"] <= 1, pc)
+        page.screenshot(path=os.path.join(shots, "desktop-02-result-edit.png"), full_page=False)
+        ck.ok("PC 콘솔 오류 없음", len(errs3) == 0, errs3[:2])
+        ctx.close()
+
+        # =============================================================== 6) 기존 파일 개선 — 같은 이름 다른 사진 둘 다 유지 · 업그레이드 경합 가드
+        ctx, page, stub = new_page(browser, base, mobile=True)
+        page.on("dialog", lambda d: d.accept())
+        goto(page, base)
+        page.click('#tabBar [data-tab="existing"]'); page.wait_for_timeout(300)
+        page.click('#existingSubTabs [data-tab="upgrade"]'); page.wait_for_timeout(300)
+        page.set_input_files("#upgFileInput", [
+            img_payload("image.jpg", "jsa-batch-photo-1.jpg"),
+            img_payload("image.jpg", "jsa-batch-photo-2.jpg"),
+        ])
+        page.wait_for_timeout(2600)
+        upd = page.evaluate("""() => ({n: JSA.state.upDocImages.length, names: JSA.state.upDocImages.map(x=>x.name),
+             keys: JSA.state.upDocImages.map(x=>x.contentKey), failures: (JSA.state.attachFailures||[]).length})""")
+        ck.ok("기존 파일 개선: 이름이 같은 서로 다른 문서 사진 2장을 모두 읽는다(내용 해시로만 중복 판단)",
+              upd["n"] == 2 and len(set(upd["keys"])) == 2, upd)
+        ctx.close()
+
+        browser.close()
+    srv.shutdown()
+    result = ck.summary()
+    with open(os.path.join(OUT_BASE, f"results-{tag}.json"), "w", encoding="utf-8") as f:
+        json.dump(result, f, ensure_ascii=False, indent=2)
+    print(f"\n{result['pass']}/{result['total']} passed  (tag={tag})")
+    return 0 if result["pass"] == result["total"] else 1
+
+
+def shown_ok(structure):
+    return all(v for _, v in structure["firstScreen"])
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--tag", default="after")
+    ap.add_argument("--root", default=None)
+    a = ap.parse_args()
+    root = a.root or ROOT
+    sys.exit(run(a.tag, root))
