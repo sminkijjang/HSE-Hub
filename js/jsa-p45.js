@@ -1,6 +1,6 @@
 /* ============================================================================
    HSE-Hub AI JSA — Phase 4 · 5 (독립 모듈)
-     Phase 4 : AI 영상 분석 — 브라우저에서 프레임 5~6장 추출(원본 영상 전송 없음)
+     Phase 4 : AI 영상 분석 — 브라우저에서 프레임 5~20장 추출(원본 영상 전송 없음)
      Phase 5 : 승인 워크플로(임시저장 → 검토완료 → 승인완료 / 반려) · 이력·통계 대시보드
 
    · js/jsa.js(Phase 1·2·3)를 고치지 않고 그 위에 얹는다.
@@ -20,19 +20,33 @@
     try { return (window.HSEAuth && window.HSEAuth.authHeaders) ? window.HSEAuth.authHeaders() : {}; } catch (e) { return {}; }
   }
 
+  /* Issue #34 FIX03 — BYOK 전환·인증 실패 상태에서 사이트 기본 AI 로 묵시 fallback 금지(명시 차단) */
+  function hseP45ByokBlockInfo() {
+    var B = window.HSEBYOK;
+    if (!B || typeof B.analysisAllowed !== 'function' || typeof B.state !== 'function' || typeof B.payload !== 'function') return { blocked: true, reason: 'auth-unavailable' };
+    var ok = true;
+    try {
+      if (typeof B.analysisAllowed === 'function' && B.analysisAllowed() !== true) ok = false;
+      if (ok && typeof B.state === 'function') { var st = B.state(); if (st && st.blocked === true) ok = false; }
+      if (ok && typeof B.blocked === 'function') { var b = B.blocked(); if (b && b.blocked === true) ok = false; }
+    } catch (e) { return { blocked: true, reason: 'auth-error' }; }
+    return ok ? null : { blocked: true, reason: 'auth' };
+  }
+  var HSEP45_BYOK_BLOCK_NOTICE = '로그인 정보를 확인하는 중입니다. 계정 확인이 끝나면 다시 시도해 주세요. 계정 확인 전에는 사이트 기본 AI로 자동 전환하지 않습니다.';
+
   /* ------------------------------------------------------------------ 설정 */
   var CFG = P45.config = {
     api: '/api/jsa-analyze',
     supabaseUrl: 'https://brvimcswnwizbmipukpe.supabase.co',
     supabaseKey: 'sb_publishable_dt_CFcIjLcnSr5mnChZeRQ_lXGqrBHe',
-    videoMaxMB: 300,          /* 원본 파일 상한(브라우저 안에서만 읽는다) */
-    frameMaxSide: 768,        /* AI 로 보내는 프레임 긴 변 — 1024→768: 8장 본문 약 1.2MB→0.7MB(실측 0.57배), 업로드·토큰 처리 단축 */
+    videoMaxMB: 200,          /* 원본 파일 상한(브라우저 안에서만 읽는다) */
+    frameMaxSide: 960,        /* 상세 선택에서도 작은 구조를 확인할 수 있도록 과도한 축소 방지 */
     frameQuality: 0.65,       /* 0.72→0.65: 현장 판독에 필요한 경계·표지는 유지, 전송량은 줄인다 */
     thumbPx: 320,             /* 저장하는 경량 썸네일 긴 변 */
     thumbQuality: 0.55,
     defaultFrames: 6,         /* 8→6: 3단계(작업전·작업시·종료 후)마다 2장씩 남기며 전송량·분석 시간을 줄인다 */
     minFrames: 5,             /* 5장까지 고를 수 있다 — 빠른 확인용 */
-    maxFrames: 6,
+    maxFrames: 20,
     frameAttempts: 3,         /* 프레임 1장당 시도 횟수(재시도 포함) */
     seekTolMin: 1.5,          /* 목표 시각 허용 오차의 최소값(초) */
     seekTolRatio: 0.6,        /* 허용 오차 = 프레임 간격 × 이 비율 (최소값보다 작으면 최소값) */
@@ -66,13 +80,19 @@
     var h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = Math.floor(sec % 60);
     return (h ? h + ':' + pad2(m) : pad2(m)) + ':' + pad2(s);
   }
+  function fmtFrameTime(sec) {
+    var ms = Math.max(0, Math.round((Number(sec) || 0) * 1000));
+    return fmtTime(Math.floor(ms / 1000)) + '.' + ('00' + (ms % 1000)).slice(-3);
+  }
   /* AI·문서에 적는 시각 표기 — 파일명에 쓸 수 없는 ':' 대신 한글 단위를 쓴다 */
   function fmtStamp(ts) {
     var p = String(ts || '0:00').split(':');
     var h = p.length > 2 ? Number(p[0]) : 0;
     var m = Number(p.length > 2 ? p[1] : p[0]) || 0;
-    var s = Number(p.length > 2 ? p[2] : p[1]) || 0;
-    return (h ? h + '시간' : '') + pad2(m) + '분' + pad2(s) + '초';
+    var seconds = String(p.length > 2 ? p[2] : p[1] || '0').split('.');
+    var s = Number(seconds[0]) || 0;
+    var fraction = seconds.length > 1 ? '.' + (seconds[1] + '000').slice(0, 3) : '';
+    return (h ? h + '시간' : '') + pad2(m) + '분' + pad2(s) + fraction + '초';
   }
   /* 프레임 시각을 서버 frameTimestamps 계약인 초(숫자)로 바꾼다.
      화면·저장용 f.ts(fmtTime 문자열, 예: '00:03')는 그대로 두고 요청에만 숫자 초를 보낸다. */
@@ -80,16 +100,16 @@
     if (!f) return null;
     if (typeof f.t === 'number' && isFinite(f.t) && f.t >= 0 && f.t <= 86400) return Math.round(f.t * 1000) / 1000;
     var ts = String(f.ts == null ? '' : f.ts);
-    var m = /^(\d{2}):(\d{2})$/.exec(ts);
+    var m = /^(\d{2}):(\d{2}(?:\.\d{1,3})?)$/.exec(ts);
     if (m) {
       var mm = Number(m[1]), ss = Number(m[2]);
-      if (mm > 59 || ss > 59) return null;
+      if (mm > 59 || ss >= 60) return null;
       return mm * 60 + ss;
     }
-    m = /^(\d{1,2}):(\d{2}):(\d{2})$/.exec(ts);
+    m = /^(\d{1,2}):(\d{2}):(\d{2}(?:\.\d{1,3})?)$/.exec(ts);
     if (m) {
       var hh = Number(m[1]), mi = Number(m[2]), se = Number(m[3]);
-      if (mi > 59 || se > 59) return null;
+      if (mi > 59 || se >= 60) return null;
       var t = hh * 3600 + mi * 60 + se;
       return t <= 86400 ? t : null;
     }
@@ -144,25 +164,10 @@
       '<span class="chip mt-1.5 ' + chipTone + '">NEW</span></button>';
   }
 
-  function buildTabs() {
-    var bar = $('tabBar');
-    if (!bar || bar.querySelector('[data-tab="video"]')) return;
-    var placeholder = null;
-    Array.prototype.forEach.call(bar.children, function (c) {
-      if (c.getAttribute('data-tab')) return;
-      var t = c.textContent || '';
-      if (/Phase\s*4/.test(t) || /AI\s*Video/.test(t)) placeholder = c;
-    });
-    var html = tabCard(5, 'video', 'AI Video 분석', '작업 영상 → 프레임 5~6장 → Flow·3단계 초안', 'bg-sky-100 text-sky-700') +
-      tabCard(6, 'dashboard', '승인·이력 대시보드', '승인 워크플로 · 상태별 통계 · 위험요인 TOP 5', 'bg-violet-100 text-violet-700');
-    if (placeholder) {
-      placeholder.insertAdjacentHTML('beforebegin', html);
-      placeholder.parentNode.removeChild(placeholder);
-    } else {
-      bar.insertAdjacentHTML('beforeend', html);
-    }
-    bar.className = 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2';
-  }
+  /* Issue #34 — 첫 화면은 「새 JSA 작성 · 기존 JSA」 두 갈래만 둔다.
+     AI 영상은 새 작성 흐름 안의 선택(첨부 방식)으로, 승인·이력은 권한 있는 별도 영역으로 옮겼다.
+     탭 카드를 새로 만들지 않는다. */
+  function buildTabs() { /* no-op: 중복 진입점 제거 */ }
 
   function viewHtmlVideo() {
     return '<div id="viewVideo" class="hidden">' +
@@ -171,9 +176,9 @@
       '<div class="flex flex-wrap items-start justify-between gap-2">' +
       '<div class="min-w-0">' +
       '<h2 class="text-base font-bold flex items-center gap-2">' +
-      '<span class="w-6 h-6 rounded-lg bg-navy-900 text-white text-[11px] font-black flex items-center justify-center">5</span>' +
-      'AI 영상 분석 — 작업 영상에서 프레임 추출</h2>' +
-      '<p class="text-[11.5px] text-slate-500 mt-0.5">작업 영상을 올리면 <b>브라우저가 핵심 장면 5~6장을 뽑아</b> AI 에 보냅니다. ' +
+      '<span class="w-6 h-6 rounded-lg bg-navy-900 text-white text-[11px] font-black flex items-center justify-center">2</span>' +
+      '영상 상세 설정 — 프레임 선택</h2>' +
+      '<p class="text-[11.5px] text-slate-500 mt-0.5">작업 영상을 올리면 <b>브라우저에서 장면 5~20장을 뽑아</b> 확인할 수 있습니다. 현재 외부 AI 이미지 전송은 보안 정책으로 차단됩니다. ' +
       '<b>원본 영상은 서버로 전송·저장하지 않아</b> 저장 비용이 들지 않습니다.</p></div>' +
       '<span class="chip bg-sky-50 text-sky-700 border border-sky-200 shrink-0">MP4 · MOV · WEBM</span></div>' +
       '<div id="vDropZone" role="button" tabindex="0" class="mt-3 rounded-xl border-2 border-dashed border-slate-300 hover:border-amber-400 bg-slate-50 hover:bg-amber-50/40 transition p-5 text-center cursor-pointer">' +
@@ -192,7 +197,7 @@
       '<button id="vMaskAll" type="button" class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11.5px]">🙂 사람 전체 자동 가리기</button>' +
       '<label class="text-[11px] text-slate-500" for="vCount">프레임 수</label>' +
       '<select id="vCount" class="fld mono" style="width:auto;padding:.25rem .4rem;font-size:11.5px">' +
-      '<option value="5">5장</option><option value="6" selected>6장</option></select>' +
+      '<option value="5">5장</option><option value="6" selected>6장</option><option value="10">10장</option><option value="14">14장</option><option value="20">20장</option></select>' +
       '<button id="vReextract" type="button" class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 font-bold text-[11.5px]">🔄 다시 추출</button>' +
       '</div></div>' +
       /* 오디오 제외 — 프레임 이미지만 보낸다(원본 영상·소리는 전송 경로 자체가 없다). */
@@ -200,41 +205,19 @@
       '<input id="vAudioExclude" type="checkbox" checked disabled class="mt-0.5 w-4 h-4 accent-emerald-600" aria-label="오디오 제외 전송">' +
       '<span class="text-[11px] leading-relaxed text-emerald-900"><b>🔇 오디오(음성·사내 방송) 제외 — 항상 켜짐.</b> ' +
       '이 브라우저는 <b>프레임 이미지만</b> 만들고, 원본 영상과 소리는 서버로 전송되지 않습니다. ' +
-      '프레임 속 사람 얼굴(정면·측면)은 자동으로 모자이크되며, 놓친 곳은 프레임마다 「가리기」로 덧칠할 수 있습니다.</span></div>' +
+      '가림 도구가 지원되는 경우 얼굴 등 민감정보를 가릴 수 있습니다. 자동 가림의 성공 여부를 확인하세요. 이미지 전송은 현재 차단됩니다.</span></div>' +
       '<div id="vFrameGrid" class="mt-2.5 grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2"></div>' +
-      '<p class="mt-1.5 text-[10.5px] text-slate-400">시간 순서대로 AI 에 전달됩니다. 필요 없는 장면은 ✕ 로 빼세요. 영상 자체는 저장되지 않고, 저장 시에는 대표 3~5장만 경량 썸네일로 남습니다.</p>' +
+      '<p class="mt-1.5 text-[10.5px] text-slate-400">시간 순서대로 장면을 확인할 수 있습니다. 현재 AI 이미지 전송은 차단됩니다. 필요 없는 장면은 ✕ 로 빼세요. 영상 자체는 저장되지 않고, 저장 시에는 대표 3~5장만 경량 썸네일로 남습니다.</p>' +
       '</section>' +
-      /* --- 3. 작업정보 + 모드 + BYOK ----------------------------------- */
-      '<section class="card p-4 sm:p-5 mb-5">' +
-      '<h2 class="text-base font-bold flex items-center gap-2"><span class="w-6 h-6 rounded-lg bg-navy-900 text-white text-[11px] font-black flex items-center justify-center">5</span>작업정보 입력</h2>' +
-      '<p class="text-[11.5px] text-slate-500 mt-0.5 mb-2.5">작업명만 있으면 됩니다. 나머지는 비워 두어도 프레임에서 확인되는 범위로 초안을 만듭니다.</p>' +
-      '<div id="vByok" class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 mb-3"></div>' +
-      '<div class="rounded-2xl border border-slate-200 bg-slate-50 p-2.5 sm:p-3 mb-3">' +
-      '<div class="flex flex-wrap items-baseline justify-between gap-1 mb-1.5">' +
-      '<p class="text-[12px] font-bold text-slate-700">작성 모드 선택</p></div>' +
-      '<div id="vModeSelect" class="grid grid-cols-1 sm:grid-cols-2 gap-2" role="radiogroup" aria-label="작성 모드">' +
-      '<button type="button" data-vmode="simple" role="radio" aria-checked="true" class="mode-btn mode-on"><span class="mode-name">⚡ 간단 버전</span><span class="mode-desc">핵심 요약 · A4 1장용</span></button>' +
-      '<button type="button" data-vmode="detailed" role="radio" aria-checked="false" class="mode-btn"><span class="mode-name">📋 상세 버전</span><span class="mode-desc">세부 Flow · 정밀 대책</span></button>' +
-      '</div></div>' +
-      '<div class="grid grid-cols-2 md:grid-cols-4 gap-2.5">' +
-      '<div><label class="lbl" for="vDate">작업일자</label><input id="vDate" type="date" class="fld mono"></div>' +
-      '<div class="col-span-1 md:col-span-2"><label class="lbl" for="vTaskName">작업명 <span class="text-orange-600">*</span></label><input id="vTaskName" type="text" class="fld" placeholder="예: 컨베이어 롤러 청소"></div>' +
-      '<div><label class="lbl" for="vDept">작업 부서</label><input id="vDept" type="text" class="fld" placeholder="예: 생산2팀"></div>' +
-      '<div><label class="lbl" for="vSite">사업장</label><input id="vSite" type="text" class="fld" placeholder="예: ○○화학 1공장"></div>' +
-      '<div><label class="lbl" for="vProcess">공정</label><input id="vProcess" type="text" class="fld" placeholder="예: 제2 원료이송"></div>' +
-      '<div><label class="lbl" for="vEquipment">설비·기계장치</label><input id="vEquipment" type="text" class="fld" placeholder="예: 컨베이어(CV-201)"></div>' +
-      '<div><label class="lbl" for="vPermit">작업허가서</label><select id="vPermit" class="fld">' +
-      '<option value="">선택</option><option>일반작업</option><option>화기작업</option><option>밀폐공간작업</option>' +
-      '<option>고소작업</option><option>정전작업</option><option>중량물취급</option><option>굴착작업</option><option>해당 없음</option></select></div>' +
-      '<div class="col-span-2 md:col-span-2"><label class="lbl" for="vOwner">작업 책임자</label><input id="vOwner" type="text" class="fld" placeholder="예: 김현장"></div>' +
-      '<div class="col-span-2 md:col-span-4"><label class="lbl" for="vSummary">작업개요</label><textarea id="vSummary" rows="2" class="fld" placeholder="무엇을, 왜, 어떤 조건에서 하는 작업인지"></textarea></div>' +
-      '<div class="col-span-2 md:col-span-4"><label class="lbl" for="vNotes">특이사항</label><textarea id="vNotes" rows="2" class="fld" placeholder="예: 주간 정기 청소, 생산 중단 시간에 실시"></textarea></div>' +
-      '</div>' +
-      '<div class="mt-3.5 flex flex-col sm:flex-row sm:items-center gap-2.5">' +
+      /* 공통 작업정보·모드·AI 키는 새 JSA 작성의 단일 입력을 사용한다. */
+      '<section class="card p-3 mb-3">' +
+      '<p class="text-[12px] text-slate-600">위에서 입력한 작업명·상세정보·작성 모드·AI 키가 그대로 사용됩니다. <a class="font-bold underline" href="#quickStart">작업정보 확인</a></p>' +
+            '<div class="mt-3.5 flex flex-col sm:flex-row sm:items-center gap-2.5">' +
       '<button id="vAnalyze" type="button" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-white font-bold text-[13px] shadow-lg shadow-orange-600/20 transition active:scale-95 disabled:opacity-60 disabled:cursor-not-allowed">' +
       '<svg viewBox="0 0 24 24" fill="none" class="w-4 h-4" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>' +
       '<span id="vAnalyzeText">영상 AI 분석 실행</span></button>' +
-      '<p id="vHint" class="text-[11px] text-slate-500">프레임을 1장 이상 뽑고 작업명을 적으면 실행할 수 있습니다.</p></div>' +
+      '<button id="vCancelAnalyze" type="button" class="hidden px-3 py-2 rounded-xl border border-rose-300 bg-white text-rose-700 font-bold text-[12px]">분석 취소</button>' +
+      '<p id="vHint" class="text-[11px] text-slate-500">프레임을 한 장 이상 선택하고 위쪽 공통 작업명을 입력하세요.</p></div>' +
       '<div id="vAnalyzeStatus" class="hidden mt-2.5 rounded-xl border p-3 text-[12px]"></div>' +
       '</section></div>';
   }
@@ -274,58 +257,128 @@
   }
 
   function buildViews() {
-    if (!$('viewVideo')) {
-      var host = $('viewSimilar');
-      if (host && host.parentNode) {
-        host.insertAdjacentHTML('afterend', viewHtmlVideo() + viewHtmlDash());
-      } else {
-        var main = document.querySelector('main');
-        if (main) main.insertAdjacentHTML('beforeend', viewHtmlVideo() + viewHtmlDash());
-      }
-    }
+    if ($('viewVideo')) return;
+    /* 전용 영상 분석은 새 JSA 작성 흐름 안(#videoDedicatedBox)의 선택으로 보존 */
+    var vhost = $('videoDedicatedBox') || document.querySelector('main');
+    if (vhost) vhost.insertAdjacentHTML('beforeend', viewHtmlVideo());
+    /* 승인·이력 대시보드는 권한 있는 별도 영역(#viewAdmin) 안에 둔다 */
+    var dhost = $('adminDashHost') || document.querySelector('main');
+    if (dhost) dhost.insertAdjacentHTML('beforeend', viewHtmlDash());
   }
 
-  /* ------------------------------------------------------------ 탭 전환 */
+  /* ------------------------------------------------------------ 화면 전환 */
+  function setFastMediaVisible(visible) {
+    ['fastMediaInputs', 'fastMediaResult'].forEach(function (id) {
+      var el = $(id); if (el) el.classList.toggle('hidden', !visible);
+    });
+    document.querySelectorAll('#attachModeSwitch [data-attach-mode]').forEach(function (b) {
+      var on = b.getAttribute('data-attach-mode') === (visible ? 'photo' : 'video');
+      b.classList.toggle('mode-on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  }
   function hideP45Views() {
+    setFastMediaVisible(true);
     ['viewVideo', 'viewDash'].forEach(function (id) { var el = $(id); if (el) el.classList.add('hidden'); });
+    var box = $('videoDedicatedBox');
+    if (box) box.classList.add('hidden');
+  }
+  /* 같은 흐름 안의 전용 영상 분석 선택을 연다 */
+  function showVideoPanel() {
+    if (window.JSA && JSA.state && (JSA.state.analyzing || JSA.state.busy)) {
+      toast('현재 JSA 분석이 끝난 뒤 영상 상세 설정을 열어 주세요.', 'warn'); return false;
+    }
+    if (V.file && V.sourceEpoch !== (window.JSA && JSA.state ? JSA.state.docEpoch : 0)) resetVideoPanel();
+    var v = $('viewVideo');
+    if (!v) return false;
+    if (window.JSA && JSA.setView && (!JSA.state || JSA.state.view !== 'new')) JSA.setView('new');
+    var box = $('videoDedicatedBox');
+    if (box) box.classList.remove('hidden');
+    v.classList.remove('hidden');
+    setFastMediaVisible(false);
+    document.querySelectorAll('#attachModeSwitch [data-attach-mode]').forEach(function (b) {
+      var on = b.getAttribute('data-attach-mode') === 'video';
+      b.classList.toggle('mode-on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    try { if (window.history && history.replaceState) history.replaceState(null, '', '#new'); } catch (e) { /* ignore */ }
+    setTimeout(function () { if (v.scrollIntoView) { try { v.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) { /* ignore */ } } }, 60);
+    return true;
+  }
+  function collapseVideoPanel() {
+    if (V.analyzing) { toast('영상 분석을 먼저 마쳐 주세요.', 'warn'); return false; }
+    setFastMediaVisible(true);
+    var v = $('viewVideo');
+    if (v) v.classList.add('hidden');
+    var box = $('videoDedicatedBox');
+    if (box) box.classList.add('hidden');
+    document.querySelectorAll('#attachModeSwitch [data-attach-mode]').forEach(function (b) {
+      var on = b.getAttribute('data-attach-mode') === 'photo';
+      b.classList.toggle('mode-on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  }
+  function cancelVideoAnalyze() {
+    if (!V.analyzing) return;
+    V.anToken = (V.anToken || 0) + 1;
+    if (V.anCtl) { try { V.anCtl.abort(); } catch (e) {} }
+    V.anCtl = null; V.analyzing = false;
+    var btn = $('vAnalyze'), label = $('vAnalyzeText'), cancel = $('vCancelAnalyze');
+    if (btn) btn.disabled = false;
+    if (label) label.textContent = '영상 AI 분석 실행';
+    if (cancel) cancel.classList.add('hidden');
+    setVStatus('영상 분석을 취소했습니다. 선택한 프레임은 유지됩니다.', 'warn');
+  }
+  function resetVideoPanel() {
+    V.anToken = (V.anToken || 0) + 1;
+    if (V.anCtl) { try { V.anCtl.abort(); } catch (e) {} }
+    V.anCtl = null; V.analyzing = false;
+    disposeVideo(); V.file = null; V.frames = []; V.sourceEpoch = null;
+    V.duration = 0; V.w = 0; V.h = 0;
+    var btn = $('vAnalyze'), label = $('vAnalyzeText');
+    if (btn) btn.disabled = false;
+    if (label) label.textContent = '영상 AI 분석 실행';
+    var cancel = $('vCancelAnalyze'); if (cancel) cancel.classList.add('hidden');
+    clearVideoError(); renderVideoMeta(); renderFrames(); setVStatus('');
+    collapseVideoPanel();
+  }
+  /* 승인·이력·관리 별도 영역 — 권한 있는 계정(정회원·관리자)만 연다 */
+  function canAdmin() {
+    try { return !!(window.JSA && typeof JSA.canUseAdmin === 'function' && JSA.canUseAdmin()); } catch (e) { return false; }
+  }
+  var _openingAdmin = false;
+  function openAdmin(key) {
+    if (!canAdmin()) {
+      toast('승인·이력·관리 도구는 로그인한 정회원·관리자만 사용할 수 있습니다.', 'warn');
+      return false;
+    }
+    var v = $('viewVideo'), d = $('viewDash');
+    if (!d) return false;
+    setFastMediaVisible(true);
+    if (v) v.classList.add('hidden');
+    var box = $('videoDedicatedBox'); if (box) box.classList.add('hidden');
+    d.classList.remove('hidden');
+    if (!_openingAdmin && window.JSA && JSA.setView && (!JSA.state || JSA.state.view !== 'admin')) {
+      _openingAdmin = true;
+      try { JSA.setView('admin'); } finally { _openingAdmin = false; }
+    }
+    ['viewNew', 'viewExisting'].forEach(function (id) { var el = $(id); if (el) el.classList.add('hidden'); });
+    var admin = $('viewAdmin'); if (admin) admin.classList.remove('hidden');
+    try { if (window.history && history.replaceState) history.replaceState(null, '', '#dashboard'); } catch (e) { /* ignore */ }
+    if (window.scrollTo) window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (!_openingAdmin) { loadDash(false); syncApprovalBar(true); }
+    return true;
   }
   function showP45(key) {
-    var wantVideo = key === 'video';
-    var v = $('viewVideo'), d = $('viewDash');
-    if (!v || !d) return;
-    v.classList.toggle('hidden', !wantVideo);
-    d.classList.toggle('hidden', wantVideo);
-    /* jsa.js 는 자기 탭만 알고 있으므로, 이 모듈이 만든 탭에서 돌아올 때는
-       다른 화면(특히 ④ Upgrade)까지 여기서 닫아야 두 화면이 겹치지 않는다 */
-    ['viewNew', 'viewHistory', 'viewSimilar', 'viewUpgrade'].forEach(function (id) { var el = $(id); if (el) el.classList.add('hidden'); });
-    document.querySelectorAll('#tabBar [data-tab]').forEach(function (b) {
-      var on = b.getAttribute('data-tab') === key;
-      b.classList.toggle('is-on', on);
-      b.classList.toggle('ring-2', on);
-      b.classList.toggle('ring-amber-500', on);
-      b.classList.toggle('bg-amber-50/40', on);
-    });
-    try { if (window.history && history.replaceState) history.replaceState(null, '', '#' + (wantVideo ? 'video' : 'dashboard')); } catch (e) { /* ignore */ }
-    if (window.scrollTo) window.scrollTo({ top: 0, behavior: 'smooth' });
-    if (!wantVideo) loadDash(false);
+    if (key === 'video') return showVideoPanel();
+    if (key === 'dashboard' || key === 'admin') return openAdmin('dashboard');
+    return false;
   }
 
   function bindTabs() {
-    var bar = $('tabBar');
-    if (!bar) return;
-    bar.addEventListener('click', function (ev) {
-      var btn = ev.target && ev.target.closest ? ev.target.closest('[data-tab]') : null;
-      if (!btn) return;
-      var t = btn.getAttribute('data-tab');
-      if (t === 'video' || t === 'dashboard') {
-        ev.preventDefault();
-        showP45(t);
-      } else {
-        hideP45Views();
-      }
-    });
-    if ((location.hash || '').replace('#', '') === 'video') showP45('video');
-    if ((location.hash || '').replace('#', '') === 'dashboard') showP45('dashboard');
+    /* 탭 클릭은 jsa.js 의 setView 가 맡는다(이 모듈은 탭을 만들거나 가로채지 않는다) */
+    var h = (location.hash || '').replace('#', '');
+    if (h === 'video') showVideoPanel();
+    if (h === 'dashboard') openAdmin('dashboard');
   }
 
   /* ======================================================================
@@ -614,7 +667,7 @@
   async function seekTo(video, t, gen) {
     if (!video) throw new Error('no_video');
     var dur = video.duration || V.duration || 0;
-    var target = Math.max(0, Math.min(t, Math.max(0, dur - 0.06)));
+    var target = Math.max(0, Math.min(t, Math.max(0, dur - Math.min(0.001, dur / 2))));
     if (video.readyState < 1) await waitReady(video, 1, 4000, gen);
     if (gen !== V.gen) throw new Error('stale');
     /* 이미 그 자리에 있으면 이벤트를 기다리지 않고 바로 (다음 프레임만 기다려) 끝낸다 */
@@ -663,7 +716,7 @@
   }
 
   /* 한 장 그리기. {frame} | {blank:'black'|'flat'} | {err:'…'} */
-  function drawFrame(video, actualT) {
+  function drawFrame(video, actualT, localOnly) {
     var sw = video.videoWidth, sh = video.videoHeight;
     if (!sw || !sh) return { err: 'no_size' };
     var scale = Math.min(1, CFG.frameMaxSide / Math.max(sw, sh));
@@ -679,6 +732,7 @@
     var st = sampleFrame(ctx);
     if (st && st.max <= CFG.blackMaxLum) return { blank: 'black', stats: st };
     if (st && st.sd < CFG.flatSd) return { blank: 'flat', stats: st };
+    if (localOnly) return st ? {observed:true} : {err:'stats_unavailable'}; // no JPEG/thumbnail
 
     var data;
     try {
@@ -697,7 +751,7 @@
     return {
       frame: {
         id: 'f' + Math.random().toString(36).slice(2, 8),
-        t: t, ts: fmtTime(t),
+        t: t, ts: fmtFrameTime(t),
         b64: data.slice(data.indexOf(',') + 1),
         thumb: thumb,
         w: cw, h: ch, tw: tw, th: th,
@@ -708,7 +762,7 @@
   }
 
   function extractFrames(n) {
-    if (!V.el || !V.duration) return Promise.resolve(null);
+    if (!V.el || !Number.isFinite(V.duration) || V.duration <= 0) { showVideoError('영상 길이를 확인할 수 없습니다.', '안전 여부는 확인할 수 없습니다. 원본을 확인해 주세요.'); return Promise.resolve(null); }
     var gen = newGen();          /* 이전 추출(다시 추출·프레임 수 변경·새 파일)은 여기서 즉시 중단된다 */
     var el = V.el, dur = V.duration;
     var want = Math.max(CFG.minFrames, Math.min(CFG.maxFrames, Number(n) || CFG.defaultFrames));
@@ -723,8 +777,10 @@
     }
     progress(0);
 
-    /* 허용 오차: 프레임 간격의 60%(최소 1.5초) — 이보다 크게 벗어나면 성공으로 넣지 않는다 */
-    var tol = Math.max(CFG.seekTolMin, (dur / want) * CFG.seekTolRatio);
+    // Seek-position evidence, not proof of the final decoded frame.
+    var last = Math.max(0, dur - Math.min(0.001, dur / 2));
+    var step = dur / want, tol = Math.min(0.08, step / 2);
+    var seen = new Set(), previous = -1, boundaryCoverage = {start:false,end:false,localOnly:true,observations:[]};
 
     return (async function () {
       try {
@@ -736,13 +792,13 @@
 
         for (var i = 0; i < want; i++) {
           if (gen !== V.gen) return null;
-          var target = dur * ((i + 0.5) / want);
+          var target = dur * ((i + 0.5) / want); // preserve old provider interior coverage
           var got = null, why = '';
           for (var at = 0; at < CFG.frameAttempts; at++) {
             if (gen !== V.gen) return null;
             /* 재시도는 조금 다른 지점으로 — 같은 자리에서 계속 빈 화면이 나오는 경우를 피한다 */
-            var jitter = at === 0 ? 0 : (at % 2 ? 1 : -1) * Math.min(0.35, (dur / want) * 0.2);
-            var t = Math.max(0, Math.min(target + jitter, Math.max(0, dur - 0.05)));
+            var jitter = at === 0 ? 0 : (at % 2 ? 1 : -1) * Math.min(0.35, step * 0.2);
+            var t = Math.max(0, Math.min(target + jitter, last));
             try {
               await seekTo(el, t, gen);
             } catch (e) {
@@ -752,25 +808,57 @@
               continue;
             }
             if (gen !== V.gen) return null;
-            var actual = Math.max(0, Number(el.currentTime) || 0);
-            if (Math.abs(actual - target) > tol) {
+            var actual = Number(el.currentTime);
+            if (!Number.isFinite(actual) || Math.abs(actual - t) > tol || el.readyState < 2 || el.seeking) {
               lastErr = new Error('off_target'); why = 'off_target';
               continue;                       /* 목표 시각에서 크게 벗어남 — 성공으로 넣지 않는다 */
             }
+            var stamp = Math.round(actual * 1000);
+            if (seen.has(stamp) || stamp <= previous) { why = 'duplicate'; continue; }
             var shot = drawFrame(el, actual);
             if (shot.blank) { lastErr = new Error(shot.blank); why = shot.blank; continue; }
             if (shot.err) { lastErr = new Error(shot.err); why = shot.err; continue; }
             got = shot.frame;
             break;
           }
-          if (got) { await maskFramePeople(got); out.push(got); }
+          if (got) {
+            await maskFramePeople(got); if (gen !== V.gen) return null;
+            seen.add(stamp); previous = stamp;
+            out.push(got);
+          }
           else {
             /* 장치·코덱 수준의 실패만 조기 중단 대상 — 빈 화면·목표 시각 이탈은 끝까지 시도한다 */
             if (why === 'seek_timeout' || why === 'video_error' || why === 'no_video' || why === 'not_ready') hardFails++;
-            skipped.push({ index: i, target: Math.round(target * 100) / 100, reason: why || 'unknown' });
-            if (!out.length && hardFails >= 2) break;   /* 기기·코덱 문제로 보고 일찍 멈춘다 */
+            skipped.push({ index: i, target: Math.round(target * 1000) / 1000, reason: why || 'unknown' });
+            if (!out.length && hardFails >= 2) {
+              for (var j = i + 1; j < want; j++) skipped.push({index:j,target:Math.round(step*(j+0.5)*1000)/1000,reason:'not_attempted'});
+              break;
+            }   /* 기기·코덱 문제로 보고 일찍 멈춘다 */
           }
           progress(i + 1);
+        }
+        // One bounded local-only probe at each endpoint; no retries or encoding; no outbound frame.
+        if (el.readyState >= 2 && hardFails < 2) {
+          var limits=[{role:'start',target:0},{role:'end',target:last}], localStamps=new Set();
+          for (var z=0;z<limits.length;z++) {
+            if (gen!==V.gen) return null;
+            var item=limits[z], reason='seek', localActual=null;
+            try {
+              if (Math.abs(Number(el.currentTime)-item.target)>0.001 || el.seeking) await seekOnce(el,item.target,1200,gen);
+              await nextVideoFrame(el,300,gen);
+              if (gen!==V.gen) return null;
+              localActual=Number(el.currentTime);
+              if (!Number.isFinite(localActual)||Math.abs(localActual-item.target)>Math.min(0.08,last/2)||el.readyState<2||el.seeking) reason='off_target';
+              else if (localStamps.has(Math.round(localActual*1000))) reason='duplicate';
+              else {
+                var local=drawFrame(el,localActual,true);
+                reason=local.observed?'sampled':(local.blank||local.err||'unknown');
+                localStamps.add(Math.round(localActual*1000));
+              }
+            } catch(e) { if (gen!==V.gen) return null; reason=errCode(e)||'unknown'; }
+            boundaryCoverage[item.role]=reason==='sampled';
+            boundaryCoverage.observations.push({role:item.role,target:item.target,actual:Number.isFinite(localActual)?localActual:null,reason:reason});
+          }
         }
       } catch (e) {
         if (isStale(e) || gen !== V.gen) return null;
@@ -780,20 +868,21 @@
       V.busy = false;
       V.lastExtract = {
         gen: gen, wanted: want, got: out.length,
-        skipped: skipped, lastErr: errCode(lastErr), at: Date.now()
+        skipped: skipped, boundaryCoverage: boundaryCoverage, lastErr: errCode(lastErr), at: Date.now()
       };
 
       if (!out.length) {
         V.frames = [];
         disposeVideo();                   /* 0장 실패도 흔적(요소·blob·타이머)을 남기지 않는다 */
-        showVideoError('이 브라우저에서 영상 구간을 읽지 못했습니다(코덱·형식 문제일 수 있습니다).' +
+        var blankCount = skipped.filter(function (s) { return s.reason === 'black' || s.reason === 'flat'; }).length;
+        showVideoError('확인 가능한 영상 장면이 없습니다. 안전 여부는 확인할 수 없습니다.' + (blankCount ? ' 검은/단색 장면 ' + blankCount + '곳은 화면 정보 부족으로 제외했습니다.' : '') +
           (errCode(lastErr) ? ' (' + errCode(lastErr) + ')' : ''),
           '「🔄 다시 추출」로 같은 파일을 한 번 더 시도하거나, 프레임 수를 줄여 보세요.');
         renderVideoMeta();
         renderFrames();                   /* 프레임 0장이면 섹션을 숨긴다 — 재시도 버튼만은 남긴다 */
         var sec0 = $('vFramesSec');
         if (sec0) sec0.classList.remove('hidden');
-        if (grid) grid.innerHTML = '<p class="col-span-full text-[11.5px] text-slate-500">프레임을 뽑지 못했습니다. 「🔄 다시 추출」로 한 번 더 시도해 보세요.</p>';
+        if (grid) grid.innerHTML = '<p class="col-span-full text-[11.5px] text-slate-500">프레임을 뽑지 못했습니다. 안전 여부는 확인할 수 없습니다. 「🔄 다시 추출」로 한 번 더 시도해 보세요.</p>';
         return null;
       }
 
@@ -808,8 +897,9 @@
         if (blank) bits.push(blank + '장은 빈/검은 화면');
         if (off) bits.push(off + '장은 목표 시각을 벗어남');
         if (rest) bits.push(rest + '장은 읽지 못함');
-        msg += ' <span class="text-amber-700">(' + bits.join(' · ') + ' — 건너뛰었습니다)</span>';
+        msg += ' <span class="text-amber-700">(' + bits.join(' · ') + ' — 해당 구간은 미분석이며 안전 여부는 확인할 수 없습니다)</span>';
       }
+      msg += ' <span class="text-amber-700">시작/끝 근처 화면 샘플(기기 내 확인 시도 ' + (Number(boundaryCoverage.start)+Number(boundaryCoverage.end)) + '/2)은 AI 분석에 포함되지 않습니다. 원본 영상에서 직접 확인하세요. 안전 여부는 확인할 수 없습니다.</span>';
       renderVideoMeta(msg + ' 필요 없는 장면은 ✕ 로 빼고 「영상 AI 분석 실행」을 누르세요.');
       return out;
     })();
@@ -887,7 +977,7 @@
           f.thumb = th.thumb; f.tw = th.tw; f.th = th.th;
           renderFrames();
         }, function () { renderFrames(); });
-        toast('프레임 가림을 저장했습니다 — 가려진 프레임만 AI로 전송됩니다.', 'ok');
+        toast('프레임 가림을 저장했습니다 — 현재 외부 AI 이미지 전송은 차단됩니다.', 'ok');
       }
     });
   }
@@ -915,6 +1005,8 @@
     }
 
     V.file = file;
+    V.sourceEpoch = window.JSA && JSA.state ? JSA.state.docEpoch : 0;
+    if (window.JSA && JSA.state) JSA.state.dirty = true;
     var gen = V.gen;                /* 이 파일 준비 작업의 세대 */
     renderVideoMeta('영상 정보를 읽는 중…');
 
@@ -995,23 +1087,7 @@
      3) 영상 분석 → 기존 편집기(섹션 3·4)로 연결
      ====================================================================== */
   function readVideoForm() {
-    return {
-      date: ($('vDate') && $('vDate').value) || todayISO(),
-      docNo: '',
-      rev: '0',
-      site: trim(($('vSite') || {}).value || ''),
-      process: trim(($('vProcess') || {}).value || ''),
-      taskName: trim(($('vTaskName') || {}).value || ''),
-      taskSummary: trim(($('vSummary') || {}).value || ''),
-      dept: trim(($('vDept') || {}).value || ''),
-      owner: trim(($('vOwner') || {}).value || ''),
-      crew: '',
-      permit: trim(($('vPermit') || {}).value || ''),
-      equipment: trim(($('vEquipment') || {}).value || ''),
-      ppe: '',
-      tools: '',
-      notes: trim(($('vNotes') || {}).value || '')
-    };
+    return (window.JSA && typeof JSA.readForm === 'function') ? Object.assign({}, JSA.readForm()) : {};
   }
 
   function nextDocNo() {
@@ -1064,44 +1140,70 @@
   function paintFrameRefs(media) {
     var box = $('photoRefs'), list = $('photoRefsList');
     if (!box || !list) return;
-    var thumbs = (media || []).filter(function (m) { return m && m.thumb; });
+    var thumbs = (media || []).filter(function (m) { return m && typeof m.thumb==='string' && m.thumb.length<=500000 && /^data:image\/(?:jpeg|png);base64,[A-Za-z0-9+/]+={0,2}$/.test(m.thumb); });
     if (!thumbs.length) { box.classList.add('hidden'); list.innerHTML = ''; return; }
     box.classList.remove('hidden');
     list.innerHTML = thumbs.map(function (m) {
       return '<figure class="rounded-lg overflow-hidden border border-slate-200 bg-white">' +
-        '<img src="' + m.thumb + '" alt="' + esc(m.name || '영상 프레임') + '" class="w-full h-16 object-cover">' +
+        '<img src="' + esc(m.thumb) + '" alt="' + esc(m.name || '영상 프레임') + '" class="w-full h-16 object-cover">' +
         '<figcaption class="px-1 py-0.5 text-[9.5px] text-slate-500 truncate">' + esc(m.name || '') + '</figcaption></figure>';
     }).join('');
   }
 
   function switchToNewTab() {
-    hideP45Views();
-    ['viewNew', 'viewHistory', 'viewSimilar', 'viewUpgrade'].forEach(function (id) { var el = $(id); if (el) el.classList.toggle('hidden', id !== 'viewNew'); });
-    document.querySelectorAll('#tabBar [data-tab]').forEach(function (b) {
-      var on = b.getAttribute('data-tab') === 'new';
-      b.classList.toggle('is-on', on);
-      b.classList.toggle('ring-2', on);
-      b.classList.toggle('ring-amber-500', on);
-      b.classList.toggle('bg-amber-50/40', on);
-    });
+    collapseVideoPanel();
+    if (window.JSA && JSA.setView) JSA.setView('new');
+    else {
+      ['viewNew', 'viewHistory', 'viewSimilar', 'viewUpgrade', 'viewExisting', 'viewAdmin'].forEach(function (id) { var el = $(id); if (el) el.classList.toggle('hidden', id !== 'viewNew'); });
+    }
     try { if (window.history && history.replaceState) history.replaceState(null, '', '#new'); } catch (e) { /* ignore */ }
     var sec = $('secResult');
     if (sec && sec.scrollIntoView) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
-  async function runVideoAnalyze() {
+  function checkedKeyPayload(){
+    var B=window.HSEBYOK;
+    try{
+      if(!B||B.analysisAllowed()!==true)throw Error();
+      var s=B.state(),p=B.payload();
+      if(!s||s.blocked||!p||typeof p!=='object'||(s.hasKey===true&&(!p.userKey||p.userKey.provider!==s.provider||!p.userKey.apiKey))||((s.hasKey!==true)&&p.userKey)||(p.userKey&&((p.fallbackToServer===true)!==(s.fallbackToServer===true)||(p.userKey.fallbackToServer===true&&s.fallbackToServer!==true))))throw Error();
+      return p;
+    }catch(_){throw Error('내 AI 키 상태를 확인하지 못해 요청을 중단했습니다. 자동 전환하지 않습니다.');}
+  }
+  P45.retryVideoTextOnly=function(){return runVideoAnalyze({textOnly:true});};
+  async function runVideoAnalyze(opts) {
+    var textOnly=!!(opts&&opts.textOnly);
     if (V.analyzing || V.busy) return;
+    if (hseP45ByokBlockInfo()) {
+      setVStatus('<b>영상 분석을 잠시 막았습니다.</b> ' + esc(HSEP45_BYOK_BLOCK_NOTICE), 'warn');
+      toast('로그인 정보를 확인하는 중입니다 — 계정 확인 후 다시 시도해 주세요.', 'warn');
+      return;
+    }
+    if (!window.JSA || !JSA.state || JSA.state.analyzing || JSA.state.busy) { toast('현재 분석이 끝난 뒤 다시 시도해 주세요.', 'warn'); return; }
+    if (V.sourceEpoch !== JSA.state.docEpoch) { resetVideoPanel(); toast('다른 문서의 영상은 새 JSA에 사용하지 않습니다. 영상을 다시 선택하세요.', 'warn'); return; }
+    V.level = JSA.state.detailLevel === 'detailed' ? 'detailed' : 'simple';
     var meta = readVideoForm();
     if (!V.frames.length) { toast('먼저 작업 영상을 올려 프레임을 뽑아 주세요.', 'err'); return; }
-    if (!meta.taskName) { toast('작업명을 입력해 주세요.', 'err'); if ($('vTaskName')) $('vTaskName').focus(); return; }
+    if (!textOnly && JSA.mediaBudget && !JSA.mediaBudget(V.frames).ok) {
+      setVStatus('<b>선택한 프레임의 합계가 분석 용량을 넘습니다.</b> 프레임은 보존했습니다. 장면 수를 줄이거나 영상 구간을 나누어 주세요.', 'err');
+      return;
+    }
+    if (!meta.taskName) { toast('작업명을 입력해 주세요.', 'err'); if ($('fTaskName')) $('fTaskName').focus(); return; }
+    if (JSA.state.doc && JSA.state.edited && !window.confirm('직접 수정한 JSA가 있습니다. 새 텍스트 분석으로 바꿀까요?')) return;
     if (!window.JSA || typeof window.JSA.p45 === 'undefined' || typeof JSA.p45.applyExternal !== 'function') {
       setVStatus('<b>편집기를 찾지 못했습니다.</b> 페이지를 새로고침한 뒤 다시 시도해 주세요.', 'err');
       return;
     }
 
+    var kp;try{kp=checkedKeyPayload();}catch(_){setVStatus('내 AI 키 상태를 확인하지 못했습니다. 자동 전환하지 않습니다.','warn');return;}
     var btn = $('vAnalyze'), label = $('vAnalyzeText');
     V.analyzing = true;
+    var anToken = (V.anToken = (V.anToken || 0) + 1);
+    var anEpoch = (window.JSA && JSA.state) ? JSA.state.docEpoch : 0;
+    var anCtl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    V.anCtl = anCtl;
     if (btn) btn.disabled = true;
+    var cancel = $('vCancelAnalyze'); if (cancel) cancel.classList.remove('hidden');
     if (label) label.textContent = '영상 분석 중…';
     setVStatus('<b>' + (V.level === 'detailed' ? '📋 상세' : '⚡ 간단') + ' 초안을 만들고 있습니다.</b> 프레임 ' +
       V.frames.length + '장을 시간 순서로 분석합니다. 보통 10~25초 걸립니다. 화면을 닫지 마세요.');
@@ -1111,24 +1213,25 @@
        오디오는 전송 경로 자체가 없다: 프레임 JPEG 만 실린다. */
     var red = window.JSARedact || null;
     var metaSent = (red && red.isOn && red.isOn()) ? red.maskMeta(metaForApi) : { meta: metaForApi, total: 0, hits: {} };
-    var framesSent = V.frames.map(function (f) {
+    var framesSent = (textOnly?[]:V.frames).map(function (f) {
       var nm = '영상 ' + fmtStamp(f.ts);
       if (red && red.isOn && red.isOn()) nm = red.maskText(nm).text;
       return { name: nm, mimeType: 'image/jpeg', data: f.b64 };
     });
     var body = Object.assign({
       detailLevel: V.level,
-      sourceType: 'video',
+      sourceType: textOnly?'photo':'video',
       meta: metaSent.meta,
+      eval: (window.JSAEval && window.JSAEval.payload) ? window.JSAEval.payload() : null,
       photos: framesSent,
       redaction: {
         applied: !!(red && red.isOn && red.isOn()), text: metaSent.total || 0, byCategory: metaSent.hits || {},
-        images: V.frames.filter(function (f) { return (f.regions || []).length; }).length,
+        images: textOnly?0:V.frames.filter(function (f) { return (f.regions || []).length; }).length,
         audio: 'excluded', local: true
       }
-    }, (window.HSEBYOK && HSEBYOK.payload) ? HSEBYOK.payload() : {});
+    },kp);
     /* frameTimestamps 는 숫자 초 계약 — 시각이 하나라도 없으면 빼고 보낸다 */
-    var frameStamps = V.frames.map(frameSeconds);
+    var frameStamps = (textOnly?[]:V.frames).map(frameSeconds);
     var stampsOk = frameStamps.length > 0 && frameStamps.every(function (x) {
       return typeof x === 'number' && isFinite(x) && x >= 0 && x <= 86400;
     });
@@ -1136,10 +1239,13 @@
 
     try {
       var res = await fetch(CFG.api, {
-        method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, authHeaders()), body: JSON.stringify(body)
+        method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, authHeaders()), body: JSON.stringify(body),
+        signal: anCtl ? anCtl.signal : undefined
       });
       var data = null;
       try { data = await res.json(); } catch (e) { data = null; }
+      /* 취소·다른 문서로 이동·새 분석 시작 뒤에 온 응답은 현재 화면에 붙이지 않는다 */
+      if (anToken !== V.anToken || anEpoch !== ((window.JSA && JSA.state) ? JSA.state.docEpoch : 0)) return;
       if (!data) throw new Error('서버 응답을 해석하지 못했습니다. (HTTP ' + res.status + ')');
 
       if (data.ok && data.result) {
@@ -1148,7 +1254,7 @@
         fillJsaForm(meta);
 
         /* 저장용 대표 프레임 3~5장(경량 썸네일) */
-        var picked = pickThumbs(V.frames, CFG.saveThumbs);
+        var picked = textOnly?[]:pickThumbs(V.frames, CFG.saveThumbs);
         var media = picked.map(function (f) {
           var kb = Math.round(f.thumb.length * 0.75 / 1024);
           return {
@@ -1163,20 +1269,24 @@
 
         JSA.p45.applyExternal(data.result, {
           model: data.model, ms: data.ms, usedUserKey: data.usedUserKey, provider: data.provider
-        }, level);
+        }, level,{textOnly:textOnly,photosSent:framesSent.length});
 
+        if(textOnly&&JSA.state)V.sourceEpoch=JSA.state.docEpoch;
         if (JSA.state) JSA.state.mediaRefs = media;
         paintFrameRefs(media);
 
         var rows = (data.result.phases || []).reduce(function (n, p) { return n + ((p.rows || []).length); }, 0);
         var who = data.usedUserKey ? '🔑 내 키로 ' : '';
-        setVStatus('<b>' + who + (level === 'detailed' ? '📋 상세' : '⚡ 간단') + ' 영상 분석 완료</b> · 프레임 ' +
-          V.frames.length + '장 · Flow ' + (data.result.flow || []).length + '단계 · 분석표 ' + rows + '행 · 모델 <span class="mono">' +
+        setVStatus('<b>' + who + (level === 'detailed' ? '📋 상세' : '⚡ 간단') + (textOnly?' 텍스트 기반 분석 완료</b> · 영상 프레임 '+V.frames.length+'장 제외(로컬 보존) · Flow ':' 영상 분석 완료</b> · 프레임 '+V.frames.length+'장 · Flow ') + (data.result.flow || []).length + '단계 · 분석표 ' + rows + '행 · 모델 <span class="mono">' +
           esc(data.model || '') + '</span> · ' + (Math.round((data.ms || 0) / 100) / 10) + '초' +
-          '<div class="mt-1">결과를 <b>③ 검토·편집</b>과 <b>④ 표준 양식</b>으로 넘겼습니다. 대표 프레임 ' + media.length +
-          '장은 저장 시 경량 썸네일로 함께 남습니다.</div>', 'ok');
-        toast('영상 분석 완료 — 검토·편집 화면으로 이동합니다.', 'ok');
+          '<div class="mt-1">결과를 <b>③ 검토·편집</b>과 <b>④ 표준 양식</b>으로 넘겼습니다. ' +
+          (textOnly ? '영상 프레임은 AI 분석과 문서 썸네일에 포함되지 않습니다. 원본 화면에서 직접 확인하세요.' : ('대표 프레임 ' + media.length + '장은 미리 볼 수 있습니다. 썸네일 저장은 별도 미리보기 확인 및 선택 동의가 있어야 합니다.')) + '</div>', 'ok');
+        toast(textOnly?'영상 프레임을 제외한 텍스트 분석 완료 — 프레임은 로컬에 유지합니다.':'영상 분석 완료 — 검토·편집 화면으로 이동합니다.','ok');
         setTimeout(switchToNewTab, 550);
+      } else if (data.error === 'privacy_image_blocked') {
+        setVStatus('<b>영상 프레임은 외부 AI로 전송되지 않았습니다.</b> ' + esc(data.message || '') +
+          '<div class="mt-1.5">선택한 프레임은 그대로 보존됩니다. 작업명과 현장 조건을 직접 입력한 뒤 영상 프레임 없이 텍스트 분석을 선택하세요.</div>', 'warn');
+        toast('외부 이미지 전송 차단 — 프레임은 그대로 있습니다.', 'warn');
       } else if (data.error === 'user_key_failed') {
         setVStatus('<b>🔑 내 AI 키로 분석하지 못했습니다.</b> ' + esc(data.message || '') +
           '<div class="mt-1.5"><button type="button" onclick="window.HSEBYOK && window.HSEBYOK.open()" class="px-3 py-1.5 rounded-lg bg-navy-900 hover:bg-navy-800 text-white font-bold text-[11.5px]">🔑 내 AI 키 설정 열기</button></div>', 'err');
@@ -1184,18 +1294,23 @@
       } else {
         setVStatus('<b>AI 분석을 받지 못했습니다.</b> ' + esc(data.message || '') +
           (data.detail ? '<br><span class="text-[11px] opacity-70">(' + esc(data.detail) + ')</span>' : '') +
-          '<br>잠시 후 다시 시도하거나, ① 신규 JSA 작성에서 사진으로 분석해 주세요.', 'err');
+          '<br>원인을 확인한 뒤 다시 시도하거나 작업정보 기반 분석을 이용해 주세요.', 'err');
         toast('영상 분석 실패', 'err');
       }
     } catch (err) {
+      if (err && (err.name === 'AbortError' || anToken !== V.anToken)) return;
       console.error(err);
       setVStatus('<b>AI 분석 요청이 실패했습니다.</b> ' + esc((err && err.message) || '') +
-        '<br>네트워크 상태를 확인한 뒤 다시 시도해 주세요.', 'err');
-      toast('영상 분석 요청 실패', 'err');
+        '<br>입력한 내용과 프레임은 그대로 있습니다. 네트워크 상태를 확인한 뒤 다시 시도해 주세요.', 'err');
+      toast('영상 분석 요청 실패 — 프레임은 그대로 있습니다.', 'err');
     } finally {
-      V.analyzing = false;
-      if (btn) btn.disabled = false;
-      if (label) label.textContent = '영상 AI 분석 실행';
+      if (anToken === V.anToken) {
+        V.analyzing = false;
+        V.anCtl = null;
+        if (btn) btn.disabled = false;
+        if (label) label.textContent = '영상 AI 분석 실행';
+        if (cancel) cancel.classList.add('hidden');
+      }
     }
   }
 
@@ -1258,20 +1373,11 @@
       if (V.file) { onVideoPicked(V.file); return; }
       toast('먼저 작업 영상을 올려 주세요.', 'warn');
     });
-    document.querySelectorAll('#vModeSelect [data-vmode]').forEach(function (b) {
-      b.addEventListener('click', function () {
-        V.level = b.getAttribute('data-vmode') === 'detailed' ? 'detailed' : 'simple';
-        document.querySelectorAll('#vModeSelect [data-vmode]').forEach(function (x) {
-          var on = x === b;
-          x.classList.toggle('mode-on', on);
-          x.setAttribute('aria-checked', on ? 'true' : 'false');
-        });
-      });
-    });
     var an = $('vAnalyze');
     if (an) an.addEventListener('click', runVideoAnalyze);
-    if ($('vDate')) $('vDate').value = todayISO();
-    if (window.HSEBYOK && HSEBYOK.mount) { try { HSEBYOK.mount($('vByok'), { variant: 'bar' }); } catch (e) { /* ignore */ } }
+    var cancel = $('vCancelAnalyze');
+    if (cancel) cancel.addEventListener('click', cancelVideoAnalyze);
+    /* 단일 공통 모드·BYOK 설정은 jsa.js에서 관리한다. */
   }
 
   /* ======================================================================
@@ -1538,10 +1644,11 @@
     var bar = $('p45Approval');
     if (!bar) return;
     syncHeaderPhase();
-    var sec = $('secResult');
-    var visible = sec && !sec.classList.contains('hidden');
-    bar.classList.toggle('hidden', !visible);
-    if (!visible) return;
+    /* 승인 도구는 권한 있는 별도 영역(#viewAdmin) 안에서만 보인다.
+       내용은 권한과 관계없이 현재 문서 기준으로 갱신해 둔다(상태 띄·PDF 가 같은 값을 쓴다). */
+    var adminView = $('viewAdmin');
+    var canSee = canAdmin() && adminView && !adminView.classList.contains('hidden');
+    bar.classList.toggle('hidden', !canSee);
     var cur = (window.JSA && JSA.state) ? JSA.state.current : null;
     var info = currentStatusInfo();
     var sig = (cur && cur.id
@@ -1578,17 +1685,16 @@
 
   function mountApprovalBar() {
     if ($('p45Approval')) return;
-    var savePanel = $('savePanel');
-    var host = savePanel && savePanel.parentNode ? savePanel : ($('secResult') ? $('secResult').querySelector('.card') : null);
+    var host = $('adminCurrentHost');
     if (!host) return;
     var bar = document.createElement('div');
     bar.id = 'p45Approval';
-    bar.className = 'hidden mt-3 rounded-xl border border-slate-200 bg-slate-50 p-3';
-    if (savePanel && savePanel.parentNode) savePanel.parentNode.insertBefore(bar, savePanel.nextSibling);
-    else host.appendChild(bar);
+    bar.className = 'hidden rounded-xl border border-slate-200 bg-slate-50 p-3';
+    host.appendChild(bar);
     bar.addEventListener('click', function (ev) {
       var b = ev.target && ev.target.closest ? ev.target.closest('[data-p45act]') : null;
       if (!b) return;
+      if (!canAdmin()) { toast('승인·이력 도구는 로그인한 정회원·관리자만 사용할 수 있습니다.', 'warn'); return; }
       var act = b.getAttribute('data-p45act');
       var cur = (window.JSA && JSA.state) ? JSA.state.current : null;
       if (!cur || !cur.id) return;
@@ -1806,7 +1912,7 @@
     if ($('dCount')) $('dCount').textContent = '— ' + rows.length + '건' + (dash.filter ? ' (' + STATUS[dash.filter].label + ')' : '');
     $('dList').innerHTML = rows.length ? rows.map(docRow).join('') : '<div class="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center">' +
       '<p class="text-[12.5px] font-bold text-slate-600">' + (total ? '이 상태의 문서가 없습니다.' : '아직 저장된 JSA가 없습니다.') + '</p>' +
-      '<p class="text-[11.5px] text-slate-500 mt-1">① 신규 JSA 작성 · ⑤ AI Video 분석에서 초안을 만들고 저장해 보세요.</p></div>';
+      '<p class="text-[11.5px] text-slate-500 mt-1">새 JSA 작성(또는 첨부 방식의 전용 영상 분석)에서 초안을 만들고 저장해 보세요.</p></div>';
   }
 
   function docRow(d) {
@@ -2050,10 +2156,23 @@
       new MutationObserver(function () { syncApprovalBar(false); })
         .observe(sec, { attributes: true, attributeFilter: ['class'] });
     }
+    var admin = $('viewAdmin');
+    if (admin) {
+      new MutationObserver(function () { syncApprovalBar(false); })
+        .observe(admin, { attributes: true, attributeFilter: ['class'] });
+    }
+    /* 권한(정회원·관리자)이 확인되면 승인 도구를 그때 갱신한다 */
+    document.addEventListener('hse:role', function () {
+      syncApprovalBar(true);
+      var h = (location.hash || '').replace('#', '');
+      if (h === 'dashboard' && canAdmin() && window.JSA && JSA.state && JSA.state.view !== 'admin') openAdmin('dashboard');
+      if (!canAdmin() && window.JSA && JSA.state && JSA.state.view === 'admin') JSA.setView('new');
+    });
     if (!$('viewDash').classList.contains('hidden')) loadDash(false);
     /* 해시로 바로 열기(#video / #dashboard) */
     var h = (location.hash || '').replace('#', '');
-    if (h === 'video' || h === 'dashboard') showP45(h);
+    if (h === 'video') showVideoPanel();
+    if (h === 'dashboard') openAdmin('dashboard');
   }
 
   P45.init = init;
@@ -2061,6 +2180,13 @@
   P45.hazardTop = hazardTop;
   P45.__state = V;
   P45.renderFrames = renderFrames;   /* 테스트·진단에서 프레임 배열을 다시 그릴 때 */
+  P45.showVideoPanel = showVideoPanel;
+  P45.collapseVideoPanel = collapseVideoPanel;
+  P45.resetVideoPanel = resetVideoPanel;
+  P45.isVideoBusy = function () { return !!V.analyzing; };
+  P45.openAdmin = openAdmin;
+  P45.canAdmin = canAdmin;
+  P45.showP45 = showP45;
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();

@@ -1,0 +1,27 @@
+HSE-Hub vendor/tesseract — NOTICE (third-party attributions)
+============================================================
+
+1) tesseract.js 5.1.1 (dist/tesseract.min.js, dist/worker.min.js)
+   Copyright (c) 2015-2024 Balearica / naptha and tesseract.js contributors
+   License: Apache License 2.0
+   Source: https://www.npmjs.com/package/tesseract.js (5.1.1)
+
+2) tesseract.js-core 5.1.0 (tesseract-core-simd-lstm.js/.wasm, tesseract-core-lstm.js/.wasm)
+   Copyright (c) tesseract-ocr (Google LLC, 2006-2024)
+   License: Apache License 2.0 (see LICENSE-Apache-2.0.txt — full license text bundled from the package)
+   Source: https://registry.npmjs.org/tesseract.js-core/-/tesseract.js-core-5.1.0.tgz
+           tarball sha256 64df55e1352a4744001e5b0013b854f9cb8957b5e3689b71408d4a1618ef516b
+           npm integrity sha512-D4gc5ET1DF/sDayF/eVmHgVGo7nqVC2e3d7uVgVOSAk4NOcmUqvJRTj8etqEmI/2390ZkXCRiDMxTD1RFYyp1g==
+   Files kept byte-identical to the package; sha256 in README.txt.
+   The vendored SIMD files are byte-identical to this exact 5.1.0 package (checked by sha256),
+   and the portable fallback files come from the same package/version.
+
+3) tessdata_fast 4.1.0 (kor.traineddata, eng.traineddata → gzip)
+   Copyright (c) tesseract-ocr tessdata_fast contributors
+   License: Apache License 2.0 (see LICENSE-tessdata_fast-Apache-2.0.txt — LICENSE from the pinned tree)
+   Source: https://github.com/tesseract-ocr/tessdata_fast
+           tag 4.1.0 → commit 65727574dfcd264acbb0c3e07860e4e9e9b22185
+           kor.traineddata git blob 60986d44497689f3abace0b148199476d93292e1 (1,677,415 B)
+           eng.traineddata git blob bbef4675053b5b468cdb477053e28b1c698ba08e (4,113,088 B)
+   Packaging: deterministic `gzip -n -9`, verified with `gzip -t` and post-gunzip sha256.
+   No modification to model contents.

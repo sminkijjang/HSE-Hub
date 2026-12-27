@@ -23,6 +23,7 @@
     wb: null, ws: null, map: null,    /* xlsx 전용 */
     schema: null,                     /* 그 밖의 형식 — 라벨/열 구성 */
     busy: false,
+    gen: 0,                           /* import 세대 — 취소·새 문서·계정 전환 시 올려 지연 결과를 폐기 */
     pv: null
   };
 
@@ -137,6 +138,20 @@
             var v = trim(h[k]) || trim(r[k]);
             if (v) line[k] = v;
           });
+          /* 평가값·재검토 라벨은 양식에 점수 열이 없어도 유지되도록 별도 문구로 둔다(리뷰 4) */
+          var noteBits = [];
+          var fsv = [];
+          if (trim(h.freq)) fsv.push('빈도 ' + trim(h.freq));
+          if (trim(h.sev)) fsv.push('강도 ' + trim(h.sev));
+          if (trim(h.score)) fsv.push('위험도 ' + trim(h.score));
+          if (trim(h.grade)) fsv.push('등급 ' + trim(h.grade));
+          if (fsv.length) noteBits.push('[평가] ' + fsv.join(' · '));
+          if (trim(h.residual)) noteBits.push('잔여위험 ' + trim(h.residual));
+          if (trim(h.check)) noteBits.push('판정 ' + trim(h.check));
+          if (trim(h.m4)) noteBits.push('4M ' + trim(h.m4));
+          if (trim(h.reviewRequired)) noteBits.push('재검토: ' + (trim(h.reviewLabel) || '재검토 필요') + (trim(h.manualBasis) ? ' — 근거: ' + trim(h.manualBasis) : ''));
+          if (trim(h.evalPending)) noteBits.push('계산 보류: ' + trim(h.evalPending));
+          if (noteBits.length) line.evalNote = noteBits.join(' ');
           out.push(line);
         });
       });
@@ -323,10 +338,15 @@
           if (!trim(cellText(tcell))) tcell.value = ln.task;
         }
         var th = target(row, map.table.cols.hazard);
-        ws.getCell(colName(th.col) + th.row).value = ln.hazard;
+        var hasScoreCols = EVAL_COLS.some(function (k) { return !!map.table.cols[k]; });
+        ws.getCell(colName(th.col) + th.row).value = ln.hazard + ((ln.evalNote && !hasScoreCols) ? ('\n' + ln.evalNote) : '');
         if (map.table.cols.measure) {
           var tm = target(row, map.table.cols.measure);
-          ws.getCell(colName(tm.col) + tm.row).value = ln.measure;
+          ws.getCell(colName(tm.col) + tm.row).value = ln.measure + ((ln.evalNote && hasScoreCols && trim(ln.reviewRequired)) ? '' : '');
+          if (ln.evalNote && hasScoreCols && /재검토/.test(ln.evalNote)) {
+            var curM = ws.getCell(colName(tm.col) + tm.row).value;
+            ws.getCell(colName(tm.col) + tm.row).value = String(curM || '') + ((ln.evalNote.match(/재검토:[^\[]*/) || [''])[0] ? '\n' + (ln.evalNote.match(/재검토:[^\[]*/) || [''])[0].trim() : '');
+          }
         }
         /* 점수 열(빈도·강도·위험도·등급·잔여위험·판정·4M) — 양식에 그 열이 있을 때만 */
         EVAL_COLS.forEach(function (k) {
@@ -518,61 +538,139 @@
   }
 
   /* ------------------------------------------------------------- 동작 */
+  /* 진행 중인 양식 import 를 무효화한다 — 새 문서·취소·계정 전환·새 업로드에서 호출.
+     세대를 올려 지연된 파서 결과가 schema/preview/status 를 다시 표시하지 못하게 하고, 로컬 원본·구조·미리보기를 비운다. */
+  /* 양식 매핑이 바뀌면(새 양식 업로드·양식 지우기) 검토 완료를 무효화한다 — 출력 양식이 검토 때와 달라지기 때문 */
+  function reviewAfterFormChange() {
+    try {
+      if (!window.JSA || !JSA.markEdited || !window.JSA.state || !window.JSA.state.doc) return;
+      var cb = $('chkReviewed');
+      if (cb && cb.checked) JSA.markEdited();
+    } catch (e) { /* ignore */ }
+  }
+  /* D02 — 유효한 양식 매핑인지(출력 양식이 실제로 바뀌는지) 판정·스냅샷.
+     이전에 검토 완료된 양식을 새 파일로 교체하다 파서가 깨지면 매핑이 비워지는데,
+     그대로 두면 출력이 「표준 양식」으로 바뀌었는데도 검토 체크가 유지된다.
+     실패 시 이전의 유효 매핑을 되돌리고, 유효 매핑이 실제로 바뀌면 즉시 검토를 무효화한다. */
+  function snapshotForm() {
+    return { file: ff.file, name: ff.name, kind: ff.kind, wb: ff.wb, ws: ff.ws, map: ff.map, schema: ff.schema, _basisRow: ff._basisRow };
+  }
+  function restoreForm(s) {
+    if (!s) return;
+    ff.file = s.file; ff.name = s.name; ff.kind = s.kind; ff.wb = s.wb; ff.ws = s.ws;
+    ff.map = s.map; ff.schema = s.schema; ff._basisRow = s._basisRow;
+  }
+  function mappingValid(s) {
+    if (!s) return false;
+    if (s.kind === 'xlsx' && s.map) return !!((s.map.labels && s.map.labels.length) || s.map.table);
+    if (s.kind === 'text' && s.schema) return !!((s.schema.labels && s.schema.labels.length) || s.schema.table);
+    return false;
+  }
+  function mappingSignature(s) {
+    try {
+      if (!s || !mappingValid(s)) return '';
+      if (s.kind === 'xlsx') return JSON.stringify({ k: 'xlsx', sheet: s.map.sheet, labels: (s.map.labels || []).map(function (l) { return [l.label, l.field, l.row, l.col]; }), headers: (s.map.headers || []), hr: s.map.table ? s.map.table.headerRow : 0 });
+      return JSON.stringify({ k: 'text', labels: (s.schema.labels || []).map(function (l) { return [l.label, l.field]; }), headers: (s.schema.table ? s.schema.table.headers : []) });
+    } catch (e) { return ''; }
+  }
+  function invalidateImport(reason) {
+    var hadForm = !!(ff.kind || ff.schema || ff.map || ff.wb);
+    ff.gen++;
+    ff.busy = false;
+    ff.file = null; ff.name = ''; ff.kind = ''; ff.wb = null; ff.ws = null; ff.map = null; ff.schema = null; ff._basisRow = 0;
+    try {
+      setStatus('', 'idle');
+      var st = $('formFitStatus'); if (st) st.classList.add('hidden');
+      setMapSummary(''); showActions(false);
+      var inp = $('formFitInput'); if (inp) inp.value = '';
+      var inner = $('formFitModalInner'); if (inner) inner.innerHTML = '';
+      var modal = $('formFitModal'); if (modal) modal.classList.add('hidden');
+    } catch (e) { /* 초기 부팅 전 */ }
+    if (hadForm && reason === 'user_reset') reviewAfterFormChange();
+  }
   async function upload(file) {
-    if (!file || ff.busy) return;
+    if (!file) return;
+    /* D02 — committed state(ff) 와 staged parsing 을 분리한다.
+       업로드 시작 시 이전 유효 매핑을 비우지 않으므로, 겹친 두 업로드가 모두 실패하거나
+       취소돼도 마지막으로 커밋된 유효 양식이 그대로 남는다. 파서 결과는 최신 세대의
+       유효 결과만 한 번에 원자적으로 커밋한다. */
+    var committed = snapshotForm();
+    var committedValid = mappingValid(committed);
+    var committedSig = mappingSignature(committed);
+    var myGen = ++ff.gen;
     ff.busy = true;
-    ff.file = file; ff.name = file.name;
     var ext = extOf(file.name);
     setStatus('<b>' + esc(file.name) + '</b> 양식을 읽는 중…', 'busy');
-    setMapSummary('');
-    showActions(false);
+    /* 진행 중에도 committed 양식이 있으면 그 미리보기·출력 동작을 그대로 유지한다. */
+    if (committedValid) { setMapSummary(mapSummary()); showActions(true); }
+    else { setMapSummary(''); showActions(false); }
+    var stale = function () { return myGen !== ff.gen; };
+    /* 새 파일을 읽지 못했을 때 — committed state 는 건드리지 않는다. 이전에 읽어 둔 유효 양식이
+       있으면 그 매핑·미리보기·동작을 그대로 두고(검토 완료·출력 양식 유지) 실패 안내만 덧붙인다. */
+    var failWithPrev = function (msgHtml, kind) {
+      if (committedValid) {
+        setStatus(msgHtml + '<br>기존에 읽어 둔 양식(<b>' + esc(committed.name || '') + '</b>)은 그대로 유지합니다.', kind || 'err');
+        setMapSummary(mapSummary());
+        showActions(true);
+      } else {
+        setStatus(msgHtml, kind || 'err');
+        setMapSummary('');
+        showActions(false);
+      }
+    };
+    /* 최신 세대가 유효 매핑을 얻었을 때만 ff 에 원자적으로 커밋한다.
+       출력 양식이 실제로 달라졌을 때만 검토를 무효화한다(같은 매핑 재업로드는 유지). */
+    var commit = function (staged) {
+      var nextSig = mappingSignature(staged);
+      ff.file = staged.file; ff.name = staged.name; ff.kind = staged.kind;
+      ff.wb = staged.wb; ff.ws = staged.ws; ff.map = staged.map; ff.schema = staged.schema;
+      ff._basisRow = staged._basisRow;
+      if (!committedValid || committedSig !== nextSig) reviewAfterFormChange();
+    };
     try {
       if (ext === 'xlsx') {
-        ff.kind = 'xlsx';
         var got = await loadXlsx(file);
-        ff.wb = got.wb; ff.ws = got.ws;
-        ff.map = detectXlsx(ff.ws);
-        ff.schema = null;
-        if (!ff.map.labels.length && !ff.map.table) {
-          setStatus('<b>양식 구조를 알아보지 못했습니다.</b> 라벨(작업명·공정·보호구 …)이나 분석표 머리행(구분·작업내용·위험요소·안전대책)이 있는 시트인지 확인해 주세요. 그대로 두면 「표준 양식」으로 출력합니다.', 'err');
-          showActions(false);
+        if (stale()) return;
+        var stagedX = { file: file, name: file.name, kind: 'xlsx', wb: got.wb, ws: got.ws, map: null, schema: null, _basisRow: 0 };
+        stagedX.map = detectXlsx(got.ws);
+        if (!stagedX.map.labels.length && !stagedX.map.table) {
+          failWithPrev('<b>양식 구조를 알아보지 못했습니다.</b> 라벨(작업명·공정·보호구 …)이나 분석표 머리행(구분·작업내용·위험요소·안전대책)이 있는 시트인지 확인해 주세요. 그대로 두면 「표준 양식」으로 출력합니다.', 'err');
         } else {
+          commit(stagedX);
           setStatus('<b>양식을 읽었습니다.</b> 아래 「양식 미리보기」로 채운 모습을 확인하고 Excel로 내려받으세요.', 'ok');
           setMapSummary(mapSummary());
           showActions(true);
           notifyReady(ff.map.headers, 'xlsx');
         }
       } else if (ext === 'xls' || ext === 'docx' || ext === 'doc' || ext === 'hwpx' || ext === 'hwp' || ext === 'pdf' || ext === 'txt' || ext === 'csv') {
-        ff.kind = 'text';
         if (!window.HSEDocExtract) throw new Error('문서 읽기 모듈을 불러오지 못했습니다. 페이지를 새로고침해 주세요.');
         var res = await window.HSEDocExtract.extract(file);
+        if (stale()) return;
         var text = (res && res.text) || '';
         if (trim(text).length < 20) throw new Error('문서에서 글자를 거의 읽지 못했습니다(스캔 PDF·사진 양식은 구조를 알 수 없습니다).');
-        ff.schema = scanText(text);
-        ff.wb = null; ff.ws = null; ff.map = null;
-        if (!ff.schema.labels.length && !ff.schema.table) {
-          setStatus('<b>양식의 항목·표를 알아보지 못했습니다.</b> 표 머리행(구분·작업내용·위험요소·안전대책)이나 「작업명 : …」 같은 라벨이 있는 문서인지 확인해 주세요.', 'err');
-          showActions(false);
+        var stagedT = { file: file, name: file.name, kind: 'text', wb: null, ws: null, map: null, schema: null, _basisRow: 0 };
+        stagedT.schema = scanText(text);
+        if (!stagedT.schema.labels.length && !stagedT.schema.table) {
+          failWithPrev('<b>양식의 항목·표를 알아보지 못했습니다.</b> 표 머리행(구분·작업내용·위험요소·안전대책)이나 「작업명 : …」 같은 라벨이 있는 문서인지 확인해 주세요.', 'err');
         } else {
+          commit(stagedT);
           setStatus('<b>양식을 읽었습니다(글자 기반).</b> 이 형식은 원본 서식을 그대로 유지할 수 없어, 읽어 낸 항목·열 구성으로 새 양식을 만들어 채웁니다.', 'ok');
           setMapSummary(mapSummary());
           showActions(true);
-          notifyReady(ff.schema.table ? ff.schema.table.headers : [], 'text');
+          notifyReady(stagedT.schema.table ? stagedT.schema.table.headers : [], 'text');
         }
       } else if (/^(jpe?g|png|webp|heic|heif)$/i.test(ext)) {
-        ff.kind = 'image';
-        setStatus('<b>사진 양식은 표 구조를 읽지 못합니다.</b> JSA 양식이 사진이라면 ① Excel 파일을 올리거나 ② 「④ 기존 JSA AI Upgrade」로 사진을 읽혀 초안을 만든 뒤 표준 양식으로 출력해 주세요.', 'err');
-        showActions(false);
+        failWithPrev('<b>사진 양식은 표 구조를 읽지 못합니다.</b> JSA 양식이 사진이라면 ① Excel 파일을 올리거나 ② 「④ 기존 JSA AI Upgrade」로 사진을 읽혀 초안을 만든 뒤 표준 양식으로 출력해 주세요.', 'err');
       } else {
-        setStatus('지원하지 않는 형식입니다: <b>' + esc(ext || '알 수 없음') + '</b> — XLSX · XLS · DOCX · HWPX · PDF · TXT · CSV 를 올려 주세요.', 'err');
-        showActions(false);
+        failWithPrev('지원하지 않는 형식입니다: <b>' + esc(ext || '알 수 없음') + '</b> — XLSX · XLS · DOCX · HWPX · PDF · TXT · CSV 를 올려 주세요.', 'err');
       }
     } catch (e) {
-      console.error(e);
-      setStatus('<b>양식을 읽지 못했습니다.</b> ' + esc((e && e.message) || e), 'err');
-      showActions(false);
+      if (stale()) return;
+      /* 읽지 못한 파일은 사용자 안내로 처리한다(콘솔 오류를 남기지 않는다) — 예상 밖 오류만 기록 */
+      if (!(e && e.message)) console.error(e);
+      failWithPrev('<b>양식을 읽지 못했습니다.</b> ' + esc((e && e.message) || e), 'err');
     } finally {
-      ff.busy = false;
+      if (myGen === ff.gen) ff.busy = false;
     }
   }
 
@@ -635,6 +733,8 @@
   }
 
   async function downloadXlsx() {
+    if (!window.JSA || !JSA.gateReview || !JSA.gateReview()) return;
+    var ticket = JSA.reviewTicket();
     try {
       var doc = window.JSA && JSA.currentDoc ? JSA.currentDoc() : null;
       if (!doc) { toast('먼저 JSA 초안을 만들어 주세요.', 'err'); return; }
@@ -647,7 +747,14 @@
         if (isTextBasis(doc)) { appendBasisRowXlsx(ff.ws, noteRow, noteCol, doc); ff._basisRow = noteRow; }
         else ff._basisRow = 0;
         var buf = await ff.wb.xlsx.writeBuffer();
+        /* 사용자 양식도 행이 잘리지 않게 전체 쪽으로 나눠 인쇄한다 */
+        try {
+          ff.ws.pageSetup = Object.assign({}, ff.ws.pageSetup || {}, { fitToPage: true, fitToWidth: 1, fitToHeight: 0 });
+          if (ff.map && ff.map.table && ff.map.table.headerRow) ff.ws.pageSetup.printTitlesRow = ff.map.table.headerRow + ':' + ff.map.table.headerRow;
+        } catch (e) { /* ignore */ }
+        var buf = await ff.wb.xlsx.writeBuffer();
         var base = (ff.name || 'JSA').replace(/\.[a-z0-9]+$/i, '');
+        if (!JSA.reviewTicketValid(ticket)) { toast('검토 상태가 바뀌었습니다. 다시 검토한 뒤 출력하세요.', 'err'); return; }
         download(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }),
           base + '_' + ((doc.meta && doc.meta.docNo) || 'JSA') + '.xlsx');
         toast('내 양식 Excel을 만들었습니다 (라벨 ' + written.labels + '칸 · 표 ' + written.lines + '줄).', 'ok');
@@ -712,7 +819,9 @@
       }
       ws.getColumn(1).width = 14;
       for (var ci = 2; ci <= Math.max(4, cols.length); ci++) ws.getColumn(ci).width = 32;
+      ws.pageSetup = { paperSize: 9, orientation: 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 0 };
       var buf2 = await wb.xlsx.writeBuffer();
+      if (!JSA.reviewTicketValid(ticket)) { toast('검토 상태가 바뀌었습니다. 다시 검토한 뒤 출력하세요.', 'err'); return; }
       download(new Blob([buf2], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }),
         ((ff.name || 'JSA').replace(/\.[a-z0-9]+$/i, '')) + '_' + ((doc.meta && doc.meta.docNo) || 'JSA') + '.xlsx');
       toast('양식 구성으로 Excel을 만들었습니다.', 'ok');
@@ -724,20 +833,52 @@
 
   /* PDF — 브라우저 인쇄(인쇄 창에서 PDF 저장). 원본을 그대로 쓰는 표준 PDF 생성기와 달리
      사용자 양식은 모양이 제각각이라 화면에 채운 그대로를 인쇄한다. */
+  /* 지연 인쇄 방어 — 60ms 뒤 window.print() 실행 직전에 검토 티켓·계정·문서를 다시 확인한다.
+     검토 해제·계정/문서 전환·페이지 이탈 시 예약된 타이머와 인쇄용 DOM 을 정리한다.
+     iOS·Safari 는 타이머 뒤 user activation 이 끊겨 window.print() 가 막히므로 즉시 호출한다. */
+  var printTimer = null, printCleanup = null;
+  function cancelPendingPrint() {
+    if (printTimer) { clearTimeout(printTimer); printTimer = null; }
+    if (printCleanup) { var c = printCleanup; printCleanup = null; try { c(); } catch (e) { /* ignore */ } }
+  }
+  function ffPrintAcctKey() {
+    try {
+      var H = window.HSEAuth, S = window.JSA && window.JSA.state;
+      if (!H || !H.sessionReady || !H.sessionReady() || !S) return '';
+      var sess = H.session ? H.session() : null;
+      var sid = (sess && sess.user && sess.user.id != null) ? String(sess.user.id) : '';
+      if (S.authState === 'member' && sid && String(S.accountUid || '') === sid) return 'm:' + sid + '|' + (S.accountEpoch || 0) + '|' + (S.docEpoch || 0);
+      if (S.authState === 'guest' && !sid) return 'g|' + (S.accountEpoch || 0) + '|' + (S.docEpoch || 0);
+    } catch (e) { /* ignore */ }
+    return '';
+  }
+  function ffPrintNeedsSyncGesture() {
+    try {
+      var ua = (typeof navigator !== 'undefined' && navigator.userAgent) || '';
+      if (/iPad|iPhone|iPod/.test(ua)) return true;
+      if (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) return true;
+      if (/Safari/.test(ua) && !/Chrome|Chromium|CriOS|FxiOS|Android/.test(ua)) return true;
+    } catch (e) { /* ignore */ }
+    return false;
+  }
   function printPdf() {
-    var html = filledHtml();
-    if (!html) { toast('먼저 양식을 올려 주세요.', 'err'); return; }
-    var root = $('printRoot');
-    if (!root) { toast('인쇄 준비를 하지 못했습니다.', 'err'); return; }
-    root.innerHTML = '<div class="jsa-doc">' + html + '</div>';
-    document.body.classList.add('print-jsa');
-    var done = function () {
-      document.body.classList.remove('print-jsa');
-      root.innerHTML = '';
-      window.removeEventListener('afterprint', done);
-    };
-    window.addEventListener('afterprint', done);
-    setTimeout(function () { try { window.print(); } catch (e) { done(); toast('인쇄 창을 열지 못했습니다.', 'err'); } }, 60);
+    if (!window.JSA || !JSA.gateReview || !JSA.gateReview()) return;
+    cancelPendingPrint();
+    var ticket = JSA.reviewTicket ? JSA.reviewTicket() : null;
+    if (!ticket) return;
+    var acctKey = ffPrintAcctKey();
+    var filled = filledHtml();
+    if (!filled) { toast('먼저 양식을 올려 주세요.', 'err'); return; }
+    /* R8 — 중앙 인쇄 헬퍼(JSA.printHtmlFor)로 통일: beforeprint 게이트가 요구하는 인쇄 티켓을 발급받는다.
+       검토 티켓(reviewTicketValid)·계정/문서 세대 키를 가드로 묶고, iOS 는 클릭 안 동기 window.print() 유지. */
+    if (!JSA.printHtmlFor || !acctKey) { toast('인쇄 준비를 하지 못했습니다.', 'err'); return; }
+    printCleanup = JSA.printHtmlFor('<div class="jsa-doc">' + filled + '</div>', {
+      source: 'formfit',
+      deferMs: ffPrintNeedsSyncGesture() ? 0 : 60,
+      guard: function () {
+        return !!(JSA.reviewTicketValid && JSA.reviewTicketValid(ticket) && ffPrintAcctKey() === acctKey);
+      }
+    });
   }
 
   /*양식을 읽었음을 화면의 다른 모듈(평가 방식 추천 · js/jsa-eval.js)에 알린다 */
@@ -748,12 +889,7 @@
   }
 
   function reset() {
-    ff.file = null; ff.name = ''; ff.kind = ''; ff.wb = null; ff.ws = null; ff.map = null; ff.schema = null; ff._basisRow = 0;
-    setStatus('', 'idle');
-    var st = $('formFitStatus'); if (st) st.classList.add('hidden');
-    setMapSummary('');
-    showActions(false);
-    var inp = $('formFitInput'); if (inp) inp.value = '';
+    invalidateImport('user_reset');
     toast('올린 양식을 지웠습니다. 표준 양식으로 출력합니다.', 'ok');
   }
 
@@ -775,7 +911,7 @@
     drop.setAttribute('role', 'button');
     drop.setAttribute('tabindex', '0');
     drop.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); } });
-    input.addEventListener('change', function () { upload(input.files && input.files[0]); input.value = ''; });
+    input.addEventListener('change', function () { var f = input.files && input.files[0]; input.value = ''; upload(f); });
     ['dragenter', 'dragover'].forEach(function (ev) {
       drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.add('border-sky-500', 'bg-sky-50'); });
     });
@@ -803,8 +939,18 @@
     window.addEventListener('jsa:doc-changed', function () { setTimeout(refreshIfOpen, 120); });
     window.addEventListener('jsa:new-doc', function () {
       if (ff.pv) ff.pv.fitToWidth();
-      refreshIfOpen();
+      /* 새 문서 = 이전 문서용으로 읽던 양식(지연 파서 포함)을 폐기 */
+      invalidateImport('new_doc');
     });
+    /* 지연 인쇄 취소·정리 — 계정·문서 전환, 검토 해제, 페이지 이탈 */
+    ['jsa:account-reset', 'jsa:new-doc', 'jsa:doc-changed'].forEach(function (ev) { window.addEventListener(ev, cancelPendingPrint); });
+    ['hse:account-reset', 'hse:account-changed'].forEach(function (ev) { document.addEventListener(ev, cancelPendingPrint); });
+    /* 계정 전환 = 이전 계정/문서의 양식 원본·구조·미리보기·진행 중 파서 결과를 즉시 폐기 */
+    ['hse:account-reset', 'hse:account-changed'].forEach(function (ev) { document.addEventListener(ev, function () { invalidateImport('account_switch'); }); });
+    window.addEventListener('jsa:account-reset', function () { invalidateImport('account_switch'); });
+    window.addEventListener('pagehide', cancelPendingPrint);
+    var chkBox = $('chkReviewed');
+    if (chkBox) chkBox.addEventListener('change', cancelPendingPrint);
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
@@ -821,6 +967,8 @@
     preview: openPreview,
     downloadXlsx: downloadXlsx,
     printPdf: printPdf,
+    cancelPendingPrint: cancelPendingPrint,
+    invalidateImport: invalidateImport,
     filledHtml: filledHtml,
     state: ff
   };

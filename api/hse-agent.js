@@ -22,6 +22,7 @@
 
 const { AsyncLocalStorage } = require('node:async_hooks');
 const BYOK = require('./_byok');
+const RESPONSE = require('./_safe-ai-response');
 const RL = require('./_ratelimit');
 const G = require('./_guard');
 const L = require('./_limit');
@@ -2206,9 +2207,9 @@ async function geminiCall(model, prompt, timeoutMs, keyOverride) {
   const baseGen = { temperature: 0.25, topP: 0.9, maxOutputTokens: 4096 };
   const gen = /-lite/.test(model) ? baseGen : Object.assign({ thinkingConfig: { thinkingLevel: 'low' } }, baseGen);
   const send = async (generationConfig) => {
-    const res = await fetch(`${GEMINI_ENDPOINT}/${model}:generateContent?key=${key}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+    const res = await fetch(`${GEMINI_ENDPOINT}/${model}:generateContent`, {
+      method: 'POST', redirect: 'error',
+      headers: { 'Content-Type': 'application/json','x-goog-api-key':key },
       signal: ctl.signal,
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: GEMINI_SYSTEM }] },
@@ -2229,18 +2230,19 @@ async function geminiCall(model, prompt, timeoutMs, keyOverride) {
     }
     if (!res.ok) {
       const msg = (j && j.error && j.error.message) || '';
-      return { ok: false, status: res.status, reason: String(msg).slice(0, 160) };
+      return { ok: false, status: res.status, reason: 'provider_http_error' };
     }
     const cand = ((j.candidates || [])[0]) || {};
     const parts = (cand.content && cand.content.parts) || [];
     const out = parts.map((p) => p.text || '').join('').trim();
     if (!out) {
       const why = (j.promptFeedback && j.promptFeedback.blockReason) || cand.finishReason || 'empty';
-      return { ok: false, status: 200, reason: String(why) };
+      return { ok: false, status: 200, reason: 'provider_empty' };
     }
+    if(RESPONSE.hasCredential(out,undefined))return {ok:false,status:200,kind:'error',reason:'provider_response_blocked'};
     return { ok: true, text: out, truncated: cand.finishReason === 'MAX_TOKENS' };
   } catch (e) {
-    return { ok: false, status: 0, reason: ctl.signal.aborted ? 'timeout' : String((e && e.message) || e).slice(0, 120) };
+    return { ok: false, status: 0, reason: ctl.signal.aborted ? 'timeout' : 'provider_transport_error' };
   } finally {
     clearTimeout(timer);
   }
@@ -2442,7 +2444,7 @@ async function chatCompletion(opts) {
   }, opts.headers || {});
   try {
     const res = await fetch(endpoint, {
-      method: 'POST',
+      method: 'POST', redirect: 'error',
       headers: headers,
       signal: ctl.signal,
       body: JSON.stringify(body)
@@ -2453,14 +2455,15 @@ async function chatCompletion(opts) {
     if (!res.ok) {
       const err = (j && j.error) || {};
       const msg = typeof err === 'string' ? err : (err.message || err.code || '');
-      return { ok: false, status: res.status, reason: String(msg || text.slice(0, 120)).slice(0, 160) };
+      return { ok: false, status: res.status, reason: 'provider_http_error' };
     }
     const ch = ((j && j.choices) || [])[0] || {};
     const out = String((ch.message && ch.message.content) || '').trim();
-    if (!out) return { ok: false, status: 200, reason: String(ch.finish_reason || 'empty') };
+    if (!out) return { ok: false, status: 200, reason: 'provider_empty' };
+    if(RESPONSE.hasCredential(out,undefined))return {ok:false,status:200,kind:'error',reason:'provider_response_blocked'};
     return { ok: true, text: out, truncated: ch.finish_reason === 'length' };
   } catch (e) {
-    return { ok: false, status: 0, reason: ctl.signal.aborted ? 'timeout' : String((e && e.message) || e).slice(0, 120) };
+    return { ok: false, status: 0, reason: ctl.signal.aborted ? 'timeout' : 'provider_transport_error' };
   } finally {
     clearTimeout(timer);
   }
@@ -3734,6 +3737,7 @@ async function answer(question) {
 
 /* ------------------------------ handler ------------------------------ */
 module.exports = async function handler(req, res) {
+  const responseGuard=RESPONSE.protect(res);
   /* 공통 보안 관문 — Origin/CORS(허용 목록만 반사, * 제거) → 메서드 → Content-Type */
   const g = G.enter(req, res, { route: 'hse-agent', methods: ['GET', 'POST'], methodMessage: 'GET 또는 POST 로 호출하세요.' });
   if (!g.ok) return;
@@ -3770,6 +3774,7 @@ module.exports = async function handler(req, res) {
         }
       }
       if (body === undefined || body === null) body = {};
+    responseGuard.addKey(body && body.userKey && body.userKey.apiKey);
       /* 스키마·텍스트 상한 검증 — 실패하면 외부 AI 호출 0회 */
       const v = G.validate('hse-agent', body);
       if (!v.ok) { res.status(v.status || 400).json({ ok: false, error: v.error, message: v.message }); return; }
@@ -3840,7 +3845,7 @@ module.exports = async function handler(req, res) {
       });
       return;
     }
-    res.status(500).json({ ok: false, error: 'agent_failed', message: String((e && e.message) || e) });
+    res.status(500).json({ ok: false, error: 'agent_failed', message: '답변 생성 중 오류가 발생했습니다.' });
   }
 };
 

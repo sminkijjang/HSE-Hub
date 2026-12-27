@@ -175,6 +175,12 @@ async function newPage(browser, viewport, routes) {
   const errors = [];
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   page.on('pageerror', (e) => errors.push('PAGEERROR ' + e.message));
+  /* Issue #34: 평가 방식·상세정보·일괄 입력은 첫 화면에서 접혀 있다 — 이 시험은 펼쳐 둔다 */
+  await page.addInitScript(() => {
+    document.addEventListener('DOMContentLoaded', () => {
+      ['secInput', 'batchDetails', 'redactDetails'].forEach((id) => { const d = document.getElementById(id); if (d) d.open = true; });
+    });
+  });
   const bodies = [];
   await page.route('**/api/jsa-standard-analyze', async (route) => {
     bodies.push({ url: 'standard', body: JSON.parse(route.request().postData() || '{}') });
@@ -524,7 +530,7 @@ try {
     await page.waitForTimeout(1300);
     const sent7 = bodies.filter((b) => b.url === 'analyze').pop();
     ok(sent7 && sent7.body.eval && sent7.body.eval.kosha === true && sent7.body.eval.name === 'KOSHA 빈도×강도법 (3×3)', '기본 분석 요청에 KOSHA 3×3 규칙이 실려 나감', sent7 && sent7.body.eval && sent7.body.eval.name);
-    await page.locator('#btnSave2').click();
+    await page.locator('#btnSave').click();
     await page.waitForTimeout(400);
     await page.locator('#btnSaveGo').click();
     await page.waitForTimeout(1200);

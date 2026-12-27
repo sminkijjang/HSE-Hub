@@ -355,6 +355,7 @@ function verifyJwt(token) {
       aud: cfg.audience,
       iss: cfg.issuer,
       exp: claims.exp,
+      sessionId: typeof claims.session_id==='string'&&UUID_RE.test(claims.session_id)?claims.session_id:'',
       email: typeof claims.email === 'string' ? claims.email : ''
     }
   };
@@ -462,7 +463,7 @@ async function authorize(req, res, opts) {
       });
     }
     /* 선택 정책에서는 통과시키되 AI 권한은 주지 않는다(fail-closed) */
-    return { ok: true, auth: { authenticated: true, sub: v.claims.sub, role: '', roleAllowed: false } };
+    return { ok: true, auth: { authenticated: true, sub: v.claims.sub, sessionId:v.claims.sessionId, authExpiresAt:v.claims.exp*1000, role: '', roleAllowed: false } };
   }
   const role = rr.role;
   if (KNOWN_ROLES.indexOf(role) < 0) {
@@ -474,7 +475,7 @@ async function authorize(req, res, opts) {
         message: '이 기능을 사용할 수 있는 회원 등급이 아닙니다.'
       });
     }
-    return { ok: true, auth: { authenticated: true, sub: v.claims.sub, role: role, roleAllowed: false } };
+    return { ok: true, auth: { authenticated: true, sub: v.claims.sub, sessionId:v.claims.sessionId, authExpiresAt:v.claims.exp*1000, role: role, roleAllowed: false } };
   }
   const roleAllowed = roles.indexOf(role) >= 0;
   if (!roleAllowed && policy === 'required') {
@@ -486,7 +487,7 @@ async function authorize(req, res, opts) {
         : (role === 'pending' ? '회원 승인을 기다리는 계정입니다.' : '이 기능을 사용할 수 있는 회원 등급이 아닙니다.')
     });
   }
-  return { ok: true, auth: { authenticated: true, sub: v.claims.sub, role: role, roleAllowed: roleAllowed } };
+  return { ok: true, auth: { authenticated: true, sub: v.claims.sub, sessionId:v.claims.sessionId, authExpiresAt:v.claims.exp*1000, role: role, roleAllowed: roleAllowed } };
 }
 
 /* hse-agent 익명 AI 허용 스위치 — 사용자(책임자) 결정 전 기본은 '내장 검색만'.
@@ -516,6 +517,7 @@ function validateUserKey(body) {
   if (body.fallbackToServer !== undefined && typeof body.fallbackToServer !== 'boolean') {
     return bad('invalid_schema', 'fallbackToServer 는 true/false 여야 합니다.');
   }
+  if (body.fallbackToServer !== undefined && uk.fallbackToServer !== undefined && body.fallbackToServer !== uk.fallbackToServer) return bad('conflicting_fallback', 'AI 자동 전환 동의가 일치하지 않습니다.');
   return null;
 }
 
@@ -592,7 +594,8 @@ function validateHseAgent(body) {
   return validateUserKey(body) || { ok: true };
 }
 
-const MAX_FRAME_TIMESTAMPS = 8;
+const MAX_FRAME_TIMESTAMPS = 20;
+const MAX_ANALYZE_MEDIA_B64 = 3200000;
 /* 영상 프레임 시각(초) — 계약은 '숫자 초'(0 이상 86400 이하).
    기존 화면 표시·저장용 문자열('00분03초' · '00:03' · '1:02:03')은 아래 명시 형식만 초로 정규화해 받는다.
    그 밖의 문자열·범위 밖 값은 null(거부). */
@@ -654,7 +657,7 @@ function validateJsaAnalyze(body) {
   }
 
   const isVideo = String(body.sourceType || '').trim().toLowerCase() === 'video';
-  const maxPhotos = isVideo ? 8 : 5;
+  const maxPhotos = 20;
   if (body.photos !== undefined && !Array.isArray(body.photos)) return bad('invalid_schema', 'photos 는 배열이어야 합니다.');
   const photos = Array.isArray(body.photos) ? body.photos : [];
   if (photos.length > maxPhotos) {
@@ -666,13 +669,15 @@ function validateJsaAnalyze(body) {
     if (!isVideo) return bad('invalid_schema', 'frameTimestamps 는 sourceType=video 요청에만 보낼 수 있습니다.');
     const ts = body.frameTimestamps;
     if (!Array.isArray(ts)) return bad('invalid_schema', 'frameTimestamps 형식이 올바르지 않습니다.');
-    if (ts.length > MAX_FRAME_TIMESTAMPS) return bad('invalid_schema', 'frameTimestamps 는 최대 8개까지 보낼 수 있습니다.');
+    if (ts.length > MAX_FRAME_TIMESTAMPS) return bad('invalid_schema', 'frameTimestamps 는 최대 20개까지 보낼 수 있습니다.');
     if (ts.length !== photos.length) return bad('invalid_schema', 'frameTimestamps 개수가 영상 프레임 수와 다릅니다.');
     for (let i = 0; i < ts.length; i++) {
       if (frameTimestampSeconds(ts[i]) === null) return bad('invalid_schema', 'frameTimestamps 형식이 올바르지 않습니다.');
     }
   }
   if (photos.length) {
+    const aggregate = photos.reduce((n,p) => n + (p && typeof p.data === 'string' ? p.data.length : 0),0);
+    if (aggregate > MAX_ANALYZE_MEDIA_B64) return bad('media_too_large','사진·프레임 합계가 분석 한도를 넘습니다. 자료를 나눠 주세요(자동 생략 없음).');
     for (let i = 0; i < photos.length; i++) {
       const e = validateImage(photos[i], 'photos[' + i + ']', 2400000);
       if (e) return bad('invalid_image', e);
@@ -717,6 +722,13 @@ function validateJsaUpgrade(body) {
 
   if (text.length < 40 && !docImages.length) {
     return bad('missing_text', '기존 JSA 문서를 읽을 내용이 없습니다. 문서 파일·사진(JPG·PNG·스캔 PDF)을 ①에 올리거나 원문을 붙여넣어 주세요. (원문 40자 이상 또는 사진 1장)');
+  }
+  /* Q34-03 — 업그레이드 경로도 평가 기준(eval)을 받는다 */
+  if (body.eval !== undefined && body.eval !== null) {
+    if (!isPlainObject(body.eval)) return bad('invalid_schema', 'eval 은 객체여야 합니다.');
+    try {
+      if (JSON.stringify(body.eval).length > 8000) return bad('invalid_schema', 'eval 내용이 너무 많습니다.');
+    } catch (err) { return bad('invalid_schema', 'eval 형식이 올바르지 않습니다.'); }
   }
   return validateUserKey(body) || { ok: true };
 }

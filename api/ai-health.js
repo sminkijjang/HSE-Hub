@@ -16,6 +16,7 @@
    ========================================================================== */
 
 const RL = require('./_ratelimit');
+const RESPONSE = require('./_safe-ai-response');
 
 const GEMINI_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models';
 const GEMINI_MODELS = process.env.GEMINI_MODEL
@@ -37,9 +38,9 @@ async function pingGemini() {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), 12000);
   try {
-    const res = await fetch(GEMINI_ENDPOINT + '/' + model + ':generateContent?key=' + encodeURIComponent(key), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+    const res = await fetch(GEMINI_ENDPOINT + '/' + model + ':generateContent', {
+      method: 'POST', redirect: 'error',
+      headers: { 'Content-Type': 'application/json','x-goog-api-key':key },
       signal: ctl.signal,
       body: JSON.stringify({
         contents: [{ role: 'user', parts: [{ text: PING_PROMPT }] }],
@@ -51,10 +52,10 @@ async function pingGemini() {
     return {
       configured: true, ok: res.ok && text.length > 0, status: res.status, model: model,
       ms: Date.now() - started,
-      reason: res.ok ? '' : String(((j.error || {}).message) || '').slice(0, 120)
+      reason: res.ok ? '' : 'provider_http_error'
     };
   } catch (e) {
-    return { configured: true, ok: false, status: 0, model: model, ms: Date.now() - started, reason: ctl.signal.aborted ? 'timeout' : String((e && e.message) || e).slice(0, 120) };
+    return { configured: true, ok: false, status: 0, model: model, ms: Date.now() - started, reason: ctl.signal.aborted ? 'timeout' : 'provider_transport_error' };
   } finally {
     clearTimeout(timer);
   }
@@ -67,7 +68,7 @@ async function pingOpenAiCompatible(opts) {
   const timer = setTimeout(() => ctl.abort(), 20000);
   try {
     const res = await fetch(opts.endpoint, {
-      method: 'POST',
+      method: 'POST', redirect: 'error',
       headers: Object.assign({
         'Content-Type': 'application/json',
         'User-Agent': CHAT_USER_AGENT,
@@ -87,16 +88,17 @@ async function pingOpenAiCompatible(opts) {
     return {
       configured: true, ok: res.ok && text.length > 0, status: res.status, model: opts.model,
       ms: Date.now() - started,
-      reason: res.ok ? (text ? '' : String(ch.finish_reason || 'empty')) : String((((j.error || {}).message) || '')).slice(0, 120)
+      reason: res.ok ? (text ? '' : 'provider_empty') : 'provider_http_error'
     };
   } catch (e) {
-    return { configured: true, ok: false, status: 0, model: opts.model, ms: Date.now() - started, reason: ctl.signal.aborted ? 'timeout' : String((e && e.message) || e).slice(0, 120) };
+    return { configured: true, ok: false, status: 0, model: opts.model, ms: Date.now() - started, reason: ctl.signal.aborted ? 'timeout' : 'provider_transport_error' };
   } finally {
     clearTimeout(timer);
   }
 }
 
 module.exports = async function handler(req, res) {
+  const responseGuard=RESPONSE.protect(res);
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('X-Robots-Tag', 'noindex, nofollow');
   /* 관리자 전용 — 교차 출처 브라우저 호출을 열어 두지 않는다(Access-Control-Allow-Origin 없음) */
@@ -132,6 +134,7 @@ module.exports = async function handler(req, res) {
     return;
   }
   const body = rb.body || {};
+    responseGuard.addKey(body && body.userKey && body.userKey.apiKey);
   const configured = {
     gemini: !!process.env.GEMINI_API_KEY,
     groq: !!process.env.GROQ_API_KEY,

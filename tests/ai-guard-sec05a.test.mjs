@@ -518,12 +518,13 @@ for (const route of Object.keys(HANDLERS)) {
 }
 /* jsa-analyze */
 {
-  const manyPhotos = { detailLevel: 'simple', meta: { taskName: '작업' }, photos: Array.from({ length: 6 }, () => IMG()) };
+  /* Issue #34 릴리 요청으로 사진·영상 프레임 한도가 5/8 → 20/20 으로 조정됐다(클라이언트 CFG.maxPhotos=20 과 일치). */
+  const manyPhotos = { detailLevel: 'simple', meta: { taskName: '작업' }, photos: Array.from({ length: 21 }, () => IMG()) };
   const r = await call('jsa-analyze', { headers: memberAuth(), body: manyPhotos });
-  check('jsa-analyze 사진 6장 → 400 too_many_photos, AI 0', r.status === 400 && r.body.error === 'too_many_photos' && r.ai.length === 0);
-  const video9 = { detailLevel: 'simple', meta: { taskName: '작업' }, sourceType: 'video', photos: Array.from({ length: 9 }, () => IMG()) };
+  check('jsa-analyze 사진 21장 → 400 too_many_photos, AI 0', r.status === 400 && r.body.error === 'too_many_photos' && r.ai.length === 0);
+  const video9 = { detailLevel: 'simple', meta: { taskName: '작업' }, sourceType: 'video', photos: Array.from({ length: 21 }, () => IMG()) };
   const r2 = await call('jsa-analyze', { headers: memberAuth(), body: video9 });
-  check('jsa-analyze 영상 프레임 9장 → 400, AI 0', r2.status === 400 && r2.ai.length === 0);
+  check('jsa-analyze 영상 프레임 21장 → 400, AI 0', r2.status === 400 && r2.ai.length === 0);
   const imgCases = [
     ['mime 거부', IMG({ mimeType: 'text/plain' }), 'invalid_image'],
     ['base64 아님', IMG({ data: '@@@@' }), 'invalid_image'],
@@ -695,7 +696,8 @@ section('7. 영상 JSA frameTimestamps — 실제 프런트 계약 · 정상 UI 
   const frameSeconds = new Function(frameSecondsSrc + '\nreturn frameSeconds;')();
 
   const vidFrame = (t, ts, extra = {}) => Object.assign({
-    name: '현장영상 ' + ts, mimeType: 'image/jpeg', data: 'AAAA', fromVideo: true, t, ts
+    name: '현장영상 ' + ts, mimeType: 'image/jpeg', data: 'AAAA', fromVideo: true, t, ts,
+    videoName: '현장영상.mp4', videoGroup: 'vg-sec05a-test'   /* Issue #34: 같은 영상 타임라인 표식(다른 영상과 섞지 않는다) */
   }, extra);
   const baseMeta = { taskName: '배관 점검' };
 

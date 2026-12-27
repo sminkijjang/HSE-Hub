@@ -158,7 +158,7 @@ try {
     }));
     ok('잠금 상태 클릭 → 안내만, PDF 생성 안 함', /검토 완료/.test(locked.toast) && locked.panelHidden, JSON.stringify(locked));
 
-    await page.evaluate(() => document.getElementById('chkReviewed2').click());
+    await page.evaluate(() => document.getElementById('chkReviewed').click());
     await page.waitForTimeout(200);
 
     const dl = page.waitForEvent('download', { timeout: 30000 }).catch(() => null);
@@ -269,7 +269,7 @@ try {
         }),
         configurable: true
       });
-      document.getElementById('chkReviewed2').click();
+      document.getElementById('chkReviewed').click();
     });
     await page.waitForTimeout(150);
     const dl = page.waitForEvent('download', { timeout: 25000 }).catch(() => null);
@@ -327,7 +327,7 @@ try {
     await page.goto(BASE + '?test=1', { waitUntil: 'load' });
     await page.waitForTimeout(2000);
     await fillDoc(page, FIX);
-    await page.evaluate(() => document.getElementById('chkReviewed2').click());
+    await page.evaluate(() => document.getElementById('chkReviewed').click());
     await page.waitForTimeout(300);
     const dl = page.waitForEvent('download', { timeout: 25000 }).catch(() => null);
     await page.evaluate(() => document.getElementById('btnPdf').click());
@@ -681,7 +681,7 @@ try {
   /* ---------- 12) (보완 8) 결과 패널의 「인쇄 창 열기」는 패널을 만든 그 문서를 인쇄 ---------- */
   if (G(12)) {
     const { page, ctx, errs } = await newPage(browser, BASE, false);
-    await page.evaluate(() => document.getElementById('chkReviewed2').click());
+    await page.evaluate(() => document.getElementById('chkReviewed').click());
     const dl = page.waitForEvent('download', { timeout: 25000 }).catch(() => null);
     await page.evaluate(() => document.getElementById('btnPdf').click());
     await dl;
@@ -844,7 +844,7 @@ try {
       document.getElementById('fTaskName').value =
         Array.from({ length: 120 }, (_, i) => '원료 이송 컨베이어 하부 청소 및 방호 덮개 복원 상태 확인 작업 ' + (i + 1)).join(' ');
       JSA.debugApplyResult({ summary: 'x', flow: ['a'], phases: [{ phase: '1. 작업전', rows: [{ task: '짧은 행', hazard: '전도', measure: '정리', evidence: '' }] }] }, { model: 'test' }, 'simple');
-      document.getElementById('chkReviewed2').click();
+      document.getElementById('chkReviewed').click();
       document.getElementById('outClose').click();
       await new Promise((r) => setTimeout(r, 200));
       document.getElementById('btnPdf').click();
@@ -1018,7 +1018,7 @@ try {
         }),
         configurable: true
       });
-      document.getElementById('chkReviewed2').click();
+      document.getElementById('chkReviewed').click();
     });
     const dlS = page.waitForEvent('download', { timeout: 40000 }).catch(() => null);
     await page.evaluate(() => document.getElementById('btnXlsx').click());
@@ -1398,7 +1398,7 @@ try {
 
       /* PDF·인쇄본 승인 띠도 같은 문서(새 초안)를 가리켜야 한다 */
       window.print = function () {};
-      document.getElementById('chkReviewed2').click();
+      document.getElementById('chkReviewed').click();
       const lines = [];
       const origFT = CanvasRenderingContext2D.prototype.fillText;
       CanvasRenderingContext2D.prototype.fillText = function (t) { lines.push(String(t)); return origFT.apply(this, arguments); };
@@ -1569,7 +1569,7 @@ try {
       const print = pr ? pr.textContent.replace(/\s+/g, '') : '';
 
       /* 저장하면 저장본과 같아지므로 「수정됨」 표기가 사라진다 */
-      document.getElementById('btnSave2').click();
+      document.getElementById('btnSave').click();
       await new Promise((r) => setTimeout(r, 300));
       const rev = document.querySelector('#svModes [data-savemode="revision"]');
       if (rev) rev.click();

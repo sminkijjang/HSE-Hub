@@ -1,0 +1,139 @@
+{
+  "initial": {
+    "tabs": [
+      "new",
+      "history",
+      "similar",
+      "upgrade",
+      "video",
+      "dashboard"
+    ],
+    "tabCards": [
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+      "6"
+    ],
+    "visibleSections": [
+      "secInput",
+      "secPhoto",
+      "evalBox",
+      "modeSelect",
+      "secBatch",
+      "secRedact"
+    ],
+    "detailsOpen": []
+  },
+  "privacyDefaults": {
+    "redactOn": true,
+    "redactPerson": true,
+    "redactText": true
+  },
+  "A_same_name_photos": {
+    "count": 2,
+    "photos": [
+      {
+        "id": "p1797899844656_0",
+        "name": "image.jpg",
+        "uid": null,
+        "contentKey": null,
+        "kb": 7
+      },
+      {
+        "id": "p1797899844821_1",
+        "name": "image.jpg",
+        "uid": null,
+        "contentKey": null,
+        "kb": 7
+      }
+    ],
+    "rendered": [
+      "글자 1 |  | image.jpg |  | 640×420 · 7KB |  | 🖌 가리기 | ×",
+      "글자 1 |  | image.jpg |  | 640×420 · 7KB |  | 🖌 가리기 | ×"
+    ]
+  },
+  "B_delete_reselect": {
+    "before": 1,
+    "after": 2,
+    "names": [
+      "image.jpg",
+      "image.jpg"
+    ],
+    "ids": [
+      "p1797899844821_1",
+      "p1797899847377_0"
+    ]
+  },
+  "D_video_attach": {
+    "count": 4,
+    "names": [
+      "image.jpg",
+      "image.jpg",
+      "현장영상 00분01초",
+      "현장영상 00분03초"
+    ],
+    "fromVideo": 2,
+    "status": "🎬 영상 video.webm (4초) 에서 장면 2장을 사진 목록에 넣었습니다.\n각 장면은 사진과 똑같이 얼굴·개인정보 글자 가림을 거쳤고, 썸네일 「가리기」에서 더 다듬을 수 있습니다."
+  },
+  "E_add_photo_preserves": {
+    "before": {
+      "task": "보존 테스트",
+      "docNo": "HSE-JSA-2026-001",
+      "edited": true,
+      "firstTask": "직접 수정한 작업내용"
+    },
+    "after": {
+      "task": "보존 테스트",
+      "docNo": "HSE-JSA-2026-001",
+      "edited": true,
+      "firstTask": "직접 수정한 작업내용",
+      "photoCount": 5
+    }
+  },
+  "F_open_record_stale": {
+    "current": null,
+    "photosStill": 5,
+    "taskName": ""
+  },
+  "G_dirty_guard": {
+    "editedBefore": true,
+    "dialogsShown": 0,
+    "editedAfter": true,
+    "currentId": null,
+    "taskName": "",
+    "dialogs_total": 0
+  },
+  "H_stale_after_new": {
+    "taskName": "",
+    "hasDoc": true,
+    "resultVisible": true,
+    "docNo": "HSE-JSA-2026-001",
+    "lastStatus": "⚡ 간단 버전 분석 완료 · Flow 3단계 · 분석표 3행 · 모델 probe-stub · 0.1초 · 텍스트 기반 분석(사진 제외 · 근거: 입력정보 기반) · 아래에서 검토·수정하세요.",
+    "dialogs": [
+      "지금 작성 중인 JSA 내용을 모두 비우고 새로 시작할까요?\n\n· 작업정보·사진·AI 초안·검토 완료 체크가 모두 비워집니다\n· 저장해 둔 문서는 「과거 JSA 조회」에 그대로 남습니다"
+    ]
+  },
+  "I_double_click_requests": 2,
+  "J_docno_conflict": {
+    "savedNo": "HSE-JSA-2026-001",
+    "svDocNo": "HSE-JSA-2026-002",
+    "svHint": "",
+    "toast": "임시저장으로 저장했습니다 — HSE-JSA-2026-002 Rev 0 (이 브라우저)",
+    "docs": [
+      "HSE-JSA-2026-002",
+      "HSE-JSA-2026-001"
+    ],
+    "dialogs": []
+  },
+  "C_upgrade_same_name": {
+    "upDocs": 1,
+    "names": [
+      "image.jpg"
+    ],
+    "toast": "이미 올린 문서 사진입니다: image.jpg",
+    "upFiles": 0
+  },
+  "pageerrors": []
+}

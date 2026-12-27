@@ -41,7 +41,10 @@
   var state = {
     sb: null, session: null, sessionReady: false,
     role: null, roleReady: true, roleUser: null, roleSeq: 0,
-    busy: false, open: false, mode: 'login', resumed: false
+    busy: false, open: false, mode: 'login', resumed: false,
+    /* Issue #34 계정 격리(FIX05 공통 계약) — 로그아웃 의도(이전 계정) 보존. 로그아웃 실패·지연 뒤 늦게 확인된
+       같은 이전 계정 세션 응답이 화면을 되돌리지 않게 한다(fail-closed). */
+    logoutPending: false, logoutFromUid: null, authMutation: 0, authReadSeq: 0, logoutSeq: 0, pendingAuthEvent: 0
   };
 
   function $(id) { return document.getElementById(id); }
@@ -111,12 +114,95 @@
   function roleText(r) { return (ROLE[r] && ROLE[r].label) || (r ? '회원' : ''); }
   function roleState(r) { return (ROLE[r] && ROLE[r].state) || 'member'; }
 
-  function applySession(session) {
+  /* Issue #34 계정 격리 — 로그아웃·계정 전환을 페이지 모듈(JSA·EDU·RISK·HSEBYOK)에 즉시 알린다.
+     · hse:account-reset + resetAccountView(reason, prevUid): 화면·메모리만 동기적으로 비운다
+       (로그아웃을 누른 순간 — 각 모듈은 전환 잠금을 건다).
+     · hse:account-changed + notifyAccountChange(reason, prevUid, uid): 계정 주체가 바뀌었을 때 — detail 에
+       이전/새 계정 ID 를 함께 싣고 네 모듈 onAccountChange(reason, detail) 를 호출한다.
+     FIX05 4모듈 공통 인증 상태 계약: 이벤트와 훅 모두 같은 shape(reason·previousUserId·userId)로 전달한다. */
+  function emitAccountEvent(name, detail) {
+    try { document.dispatchEvent(new CustomEvent(name, { detail: detail || {} })); } catch (e) { /* ignore */ }
+  }
+  function callModuleHook(mod, fn, args) {
+    try {
+      var api = window[mod];
+      if (api && typeof api[fn] === 'function') api[fn].apply(api, args || []);
+    } catch (e) { /* ignore */ }
+  }
+  function resetAccountView(reason, prevUid) {
+    var r = reason || 'reset';
+    var prev = prevUid || '';
+    emitAccountEvent('hse:account-reset', { reason: reason || '', previousUserId: prevUid || null });
+    callModuleHook('JSA', 'resetAccountView', [r, prev]);
+    callModuleHook('EDU', 'resetAccountView', [r, prev]);
+    callModuleHook('RISK', 'resetAccountView', [r, prev]);
+    callModuleHook('HSEBYOK', 'resetAccountView', [r, prev]);
+  }
+  function notifyAccountChange(reason, prevUid, uid) {
+    var detail = { reason: reason || '', previousUserId: prevUid || null, userId: uid || null };
+    emitAccountEvent('hse:account-changed', detail);
+    callModuleHook('JSA', 'onAccountChange', [reason || 'account-change', detail]);
+    callModuleHook('EDU', 'onAccountChange', [reason || 'account-change', detail]);
+    callModuleHook('RISK', 'onAccountChange', [reason || 'account-change', detail]);
+    callModuleHook('HSEBYOK', 'onAccountChange', [reason || 'account-change', detail]);
+  }
+  /* FIX05 — user.id 가 있는 세션 객체만 회원 세션으로 인정한다. user.id 누락 등 malformed 는 null(무효)로 정규화한다. */
+  function normalizeSession(session) {
+    if (!session || typeof session !== 'object' || Array.isArray(session)) return null;
+    var u = session.user;
+    if (!u || typeof u !== 'object' || Array.isArray(u)) return null;
+    if (typeof u.id !== 'string' || !u.id.trim()) return null;
+    return session;
+  }
+  /* Only an explicit null from a successful auth result confirms guest. */
+  function readSessionResult(r) {
+    if (!r || typeof r !== 'object' || r.error || !r.data || typeof r.data !== 'object' ||
+        Array.isArray(r.data) || !Object.prototype.hasOwnProperty.call(r.data, 'session')) return undefined;
+    var value = r.data.session;
+    return value === null || normalizeSession(value) ? value : undefined;
+  }
+  function failAuthSession() {
+    state.authMutation++;
+    var prior = state.session && state.session.user ? state.session.user.id : null;
+    state.sessionReady = false;
+    state.session = null;
+    state.role = null;
+    state.roleUser = null;
+    state.roleReady = false;
+    state.roleSeq++;
+    resetAccountView('session-error', prior);
+    paintBadge();
+    paintAdmin();
+    return Promise.resolve(null);
+  }
+  /* source: 'login' = 명시적 로그인(SIGNED_IN·PKCE 교환·로컬 검증), 'logout' = SIGNED_OUT,
+     'sync' = getSession·refresh 같은 세션 동기 확인 */
+  function applySession(session, source) {
+    source = source || 'sync';
+    if (session !== null && !normalizeSession(session)) return failAuthSession();
+    state.authMutation++;
+    session = normalizeSession(session);
+    var prevUid = (state.session && state.session.user && state.session.user.id) ? String(state.session.user.id) : null;
+    var nextUid = (session && session.user && session.user.id) ? String(session.user.id) : null;
+    /* 로그아웃 실패·지연 뒤 늦게 도착한 같은 이전 계정의 동기 세션 응답은 되돌리지 않는다(fail-closed).
+       명시적 로그인 의도(login)나 다른 계정 세션이 확인되기 전에는 이전 계정을 복원하지 않는다. */
+    if (source === 'sync' && state.logoutPending && nextUid && state.logoutFromUid && nextUid === state.logoutFromUid) {
+      paintBadge();
+      return Promise.resolve(null);
+    }
+    if (nextUid && state.logoutPending && (source === 'login' || nextUid !== state.logoutFromUid)) state.logoutSeq++;
+    if (source === 'login') { state.logoutPending = false; state.logoutFromUid = null; }
+    if (!nextUid) { state.logoutPending = false; state.logoutFromUid = null; }
+    if (state.logoutPending && nextUid && state.logoutFromUid && nextUid !== state.logoutFromUid) {
+      state.logoutPending = false; state.logoutFromUid = null;
+    }
     state.session = session || null;
     state.sessionReady = true;
     var u = session && session.user;
     var uid = (u && u.id) || null;
+    if (prevUid !== uid) notifyAccountChange(uid ? (prevUid ? 'switch' : 'login') : 'logout', prevUid, uid);
     if (!uid) {
+      state.roleSeq++;
       state.role = null; state.roleReady = true; state.roleUser = null;
       paintBadge();
       dispatch('hse:role', { role: null, ready: true });
@@ -154,7 +240,7 @@
         return (r2 && typeof r2.data === 'string' && r2.data) || 'member';
       }, function () { return 'member'; });
     }).then(function (role) {
-      if (seq !== state.roleSeq) return null;
+      if (seq !== state.roleSeq || !state.sessionReady || !state.session || state.session.user.id !== uid) return null;
       state.role = role || 'member';
       state.roleReady = true;
       paintBadge();
@@ -491,8 +577,10 @@
         }, function (err) { done(errText(err, '회원가입에 실패했습니다.'), 'error'); });
       return;
     }
+    var loginLogoutSeq = state.logoutSeq;
     c.auth.signInWithPassword({ email: email, password: pass }).then(function (res) {
       if (res.error) return done(errText(res.error, '로그인에 실패했습니다.'), 'error');
+      if (loginLogoutSeq === state.logoutSeq && res.data && normalizeSession(res.data.session) && state.logoutPending) applySession(res.data.session, 'login');
       done('로그인되었습니다.', 'ok');
       setTimeout(function () { close(); afterLogin(); }, 380);
     }, function (err) { done(errText(err, '로그인에 실패했습니다.'), 'error'); });
@@ -526,14 +614,59 @@
 
   function logout() {
     var c = client();
-    var finish = function () {
-      state.session = null; state.role = null; state.roleUser = null; state.roleReady = true;
+    var prevUid = (state.session && state.session.user && state.session.user.id) ? String(state.session.user.id) : null;
+    /* 로그아웃 의도와 이전 계정을 먼저 붙든다 — 중복 이벤트·늦은 세션 응답으로 소실되지 않게(FIX05 공통 계약). */
+    var logoutSeq = ++state.logoutSeq;
+    state.authMutation++;
+    state.roleSeq++;
+    state.role = null; state.roleUser = null; state.roleReady = false;
+    state.logoutPending = true;
+    state.logoutFromUid = prevUid;
+    state.sessionReady = false;
+    /* 로그아웃 즉시 이 화면의 이전 계정 문서·사진·출력 패널을 비우고 계정 전환 잠금을 건다(네트워크 응답을 기다리지 않는다).
+       실제 이전 UID(prevUid)를 함께 넘겨 잠금이 최초 fromUid 를 잃지 않게 한다.
+       계정별 저장 캐시(user_id 스코프)는 지우지 않고, 구 공용 캐시(v1)도 건드리지 않는다. */
+    resetAccountView('logout', prevUid);
+    var settled = false;
+    var finish = function (ok, localOnly) {
+      if (settled) return;
+      settled = true;
+      if (logoutSeq !== state.logoutSeq) return;
+      state.authMutation++;
+      state.roleSeq++;
+      state.session = null; state.sessionReady = !!ok; state.role = null; state.roleUser = null; state.roleReady = !!ok;
       paintBadge(); paintAdmin();
       dispatch('hse:role', { role: null, ready: true });
-      toast('로그아웃했습니다.');
+      /* 계정 변경 통지 — 구독 모듈이 세션을 다시 확인해 전환 잠금을 풀거나 유지한다. */
+      notifyAccountChange('logout', prevUid, null);
+      if (ok) toast('로그아웃했습니다.');
+      else if (localOnly) toast('서버 로그아웃을 확인하지 못했습니다. 이 기기의 로그인 정보만 정리해 로그아웃했습니다.', 'warn');
+      else toast('서버 로그아웃을 확인하지 못했습니다. 이 화면을 비우고 세션을 다시 확인합니다.', 'warn');
     };
-    if (!c) { finish(); return; }
-    c.auth.signOut().then(finish, finish);
+    if (!c) { finish(false, false); return; }
+    /* FIX03 — then(onFulfilled, onRejected) 안의 throw 는 같은 then 의 onRejected 가 받지 못한다.
+       async/try-catch 로 ① 동기 throw ② rejected ③ resolved {error} ④ 정상 을 모두 구분해 처리한다. */
+    (async function () {
+      var serverOk = false;
+      try {
+        var res = await c.auth.signOut();
+        serverOk = !(res && res.error);
+      } catch (e1) { serverOk = false; }
+      if (logoutSeq !== state.logoutSeq) return;
+      if (serverOk) { finish(true); return; }
+      /* 서버 로그아웃 실패·오류 — 이 기기의 로컬 세션만이라도 지워 공용기기에 이전 계정이 남지 않게 한 번 더 시도한다.
+         로컬 재시도의 rejected·동기 throw·resolved {error} 도 모두 확인한다(안전 복구·fail-closed). */
+      var localOk = false;
+      try {
+        if (c.auth && typeof c.auth.signOut === 'function') {
+          var retry = c.auth.signOut({ scope: 'local' });
+          var res2 = await Promise.resolve(retry);
+          localOk = !(res2 && res2.error);
+        }
+      } catch (e2) { localOk = false; }
+      /* 로컬 재시도까지 실패해도 반드시 finish — 세션 초기화·통지·안내(미처리 예외 없음). */
+      finish(false, localOk);
+    })();
   }
 
   /* ---------------- 로그인 후: 보던 화면 유지 ---------------- */
@@ -615,6 +748,35 @@
     });
   }
 
+  /* An async getSession response cannot supersede a newer auth mutation or read. */
+  function readCurrentSession(c, onCurrent) {
+    var mutation = state.authMutation, read = ++state.authReadSeq;
+    function current() { return !state.pendingAuthEvent && mutation === state.authMutation && read === state.authReadSeq; }
+    var pending;
+    try { pending = c.auth.getSession(); } catch (e) { if (current()) return failAuthSession(); return Promise.resolve(null); }
+    return Promise.resolve(pending).then(function (r) {
+      if (!current()) return null;
+      var session = readSessionResult(r);
+      if (onCurrent) return onCurrent(session);
+      return applySession(session, 'sync');
+    }, function () { if (current()) return failAuthSession(); return null; });
+  }
+
+  function queueAuthEvent(evt, s, tryResume) {
+    var mutation = ++state.authMutation;
+    state.pendingAuthEvent = mutation;
+    setTimeout(function () {
+      if (state.pendingAuthEvent === mutation) state.pendingAuthEvent = 0;
+      if (mutation !== state.authMutation) return;
+      applySession(s, evt === 'SIGNED_IN' && !state.logoutPending ? 'login' : (evt === 'SIGNED_OUT' ? 'logout' : 'sync'));
+      if (evt === 'SIGNED_IN' && state.sessionReady && state.session) {
+        if (!state.open) afterLogin();
+        if (tryResume) tryResume(state.session);
+      }
+      if (evt === 'SIGNED_OUT') { paintBadge(); paintAdmin(); }
+    }, 0);
+  }
+
   function boot() {
     modal();
     accountMenu();
@@ -637,9 +799,9 @@
     try { code = new URLSearchParams(search).get('code') || ''; } catch (e) { code = ''; }
 
     whenLib().then(function (ok) {
-      if (!ok) { state.sessionReady = true; paintBadge(); return; }
+      if (!ok) { failAuthSession(); return; }
       var c = client();
-      if (!c) { state.sessionReady = true; paintBadge(); return; }
+      if (!c) { failAuthSession(); return; }
 
       /* 돌아왔으면 보던 화면으로 — getSession·SIGNED_IN 어느 쪽이 먼저 와도 한 번만 */
       function tryResume(session) {
@@ -656,9 +818,8 @@
         }, function () { return null; });
       }
 
-      c.auth.getSession().then(function (res) {
-        var s = res && res.data && res.data.session;
-        applySession(s);
+      readCurrentSession(c, function (s) {
+        applySession(s, 'sync');
         if (s) { tryResume(s); return; }
         if (errorBack) {
           /* 로그인 실패(링크 만료 등)로 돌아온 경우 — 돌아갈 곳이 있으면 그 화면으로 조용히 돌려보낸다
@@ -668,23 +829,16 @@
           else takeReturnUrl();
           return;
         }
+        var exchangeMutation = state.authMutation;
         if (exchanged) exchanged.then(function (ex) {
-          if (!ex) return;
-          applySession(ex);
+          if (!ex || exchangeMutation !== state.authMutation) return;
+          applySession(ex, 'login');
           afterLogin();
           tryResume(ex);
         });
-      }, function () { applySession(null); });
+      });
       c.auth.onAuthStateChange(function (evt, s) {
-        setTimeout(function () {
-          applySession(s);
-          if (evt === 'SIGNED_IN') {
-            if (!state.open) afterLogin();
-            /* 해시가 이미 지워졌거나 토큰 처리가 늦게 끝나도 복귀는 놓치지 않는다 */
-            tryResume(s);
-          }
-          if (evt === 'SIGNED_OUT') { paintBadge(); paintAdmin(); }
-        }, 0);
+        queueAuthEvent(evt, s, tryResume);
       });
     });
 
@@ -706,17 +860,17 @@
     /* AI API(/api/jsa-*·/api/hse-agent)에 보낼 로그인 토큰 헤더 — 서버가 서명·만료를 직접 검증한다.
        로그인 전이면 빈 객체(토큰 없이 보내고, JSA 는 서버가 401 로 막는다). */
     authHeaders: function () {
-      var t = state.session && state.session.access_token;
+      var t = state.sessionReady && !state.pendingAuthEvent && state.session && state.session.access_token;
       return (typeof t === 'string' && t) ? { Authorization: 'Bearer ' + t } : {};
     },
-    sessionReady: function () { return state.sessionReady; },
+    sessionReady: function () { return state.sessionReady && !state.pendingAuthEvent; },
     role: function () { return state.role; },
     roleReady: function () { return state.roleReady; },
     roleText: roleText,
     isAdmin: isAdmin,
     isMember: isMemberLike,
     client: client,
-    refresh: function () { var c = client(); if (c) c.auth.getSession().then(function (r) { applySession(r && r.data && r.data.session); }); },
+    refresh: function () { var c = client(); if (!c) return failAuthSession(); return readCurrentSession(c); },
     takeReturnUrl: takeReturnUrl,
     resumeReturn: resumeReturn,
     /* 로그인 왕복(카카오·매직링크·가입 확인) 때 Supabase 에 넘기는 복귀 주소 — 검증용으로도 공개 */
@@ -727,11 +881,17 @@
        localhost/127.0.0.1 에서만 동작하고, 운영 도메인에서는 아무 일도 하지 않는다. */
     testSession: function (session, role) {
       if (!/^(127\.0\.0\.1|localhost)$/.test(location.hostname)) return false;
+      var prevUid = (state.session && state.session.user && state.session.user.id) ? String(state.session.user.id) : null;
+      session = normalizeSession(session);
+      var uid = session && session.user ? session.user.id : null;
+      state.authMutation++; state.logoutSeq++; state.roleSeq++;
+      state.logoutPending = false; state.logoutFromUid = null;
       state.session = session || null;
       state.sessionReady = true;
       state.role = session ? (role || 'member') : null;
       state.roleReady = true;
-      state.roleUser = session && session.user ? session.user.id : null;
+      state.roleUser = uid;
+      if (prevUid !== uid) notifyAccountChange(uid ? (prevUid ? 'switch' : 'login') : 'logout', prevUid, uid);
       paintBadge(); paintAccountMenu(); paintAdmin();
       dispatch('hse:role', { role: state.role, ready: true });
       return true;

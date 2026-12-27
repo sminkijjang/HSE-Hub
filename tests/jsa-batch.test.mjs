@@ -154,6 +154,8 @@ async function newPage(browser, base, mobile) {
   page.on('pageerror', (e) => pageErrors.push(String(e && e.message ? e.message : e)));
   page.on('dialog', (d) => d.accept());
   await page.addInitScript(stubScript(SPLIT_TASKS));
+  /* Issue #34: 접힘 패널(상세정보·가림 설정·일괄 입력)을 시험에서는 펼쳐 둔다 */
+  await page.addInitScript(() => { document.addEventListener('DOMContentLoaded', () => { ['secInput', 'redactDetails'].forEach((id) => { const d = document.getElementById(id); if (d) d.open = true; }); }); });
   await page.goto(base + '/jsa.html?test=1', { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => !!(window.JSA && document.getElementById('batchPhotoMode')));
   return { ctx, page };
@@ -194,7 +196,7 @@ try {
     await uploadPhotos(page, PHOTOS, 4);   /* 1장 + 3장 = 4장 — 확인 뒤 다시 3장으로 */
     await page.waitForSelector('#batchPhotoMode:not(.hidden)', { timeout: 5000 });
     /* 1장 삭제 → 3장만 남김 */
-    await page.click('#photoList [data-rm-photo="0"]');
+    await page.click('#photoList [data-rm-photo]');
     await page.waitForFunction(() => document.querySelectorAll('#photoList img').length === 3);
     const modeState = await page.evaluate(() => ({
       single: document.querySelector('#batchPhotoModes [data-batch-mode="single"]').getAttribute('aria-checked'),
@@ -202,7 +204,7 @@ try {
       label: document.getElementById('btnAnalyzeText').textContent
     }));
     ok('사진 3장 → 생성 방식 선택 버튼 2개 노출', !!modeState && modeState.single === 'true' && modeState.perPhoto === 'false', JSON.stringify(modeState));
-    ok('기본은 기존 방식(1건) — 분석 버튼 글자 그대로', /AI 분석 실행/.test(modeState.label), modeState.label);
+    ok('기본은 기존 방식(1건) — 분석 버튼 글자 그대로', /AI 초안 만들기/.test(modeState.label), modeState.label);
 
     await page.click('#batchPhotoModes [data-batch-mode="perPhoto"]');
     const afterMode = await page.evaluate(() => ({
@@ -251,15 +253,15 @@ try {
     }));
 
     /* 사진을 1장만 남기면 선택·버튼 글자가 기존 방식으로 돌아간다 */
-    await page.click('#photoList [data-rm-photo="0"]');
-    await page.click('#photoList [data-rm-photo="0"]');
+    await page.click('#photoList [data-rm-photo]');
+    await page.click('#photoList [data-rm-photo]');
     await page.waitForFunction(() => document.querySelectorAll('#photoList img').length === 1);
     const backToOne = await page.evaluate(() => ({
       hidden: document.getElementById('batchPhotoMode').classList.contains('hidden'),
       label: document.getElementById('btnAnalyzeText').textContent,
       checked: document.querySelector('#batchPhotoModes [data-batch-mode="single"]').getAttribute('aria-checked')
     }));
-    ok('사진을 1장으로 줄이면 선택 숨김·버튼 글자 복귀', backToOne.hidden === true && /AI 분석 실행/.test(backToOne.label) && backToOne.checked === 'true', JSON.stringify(backToOne));
+    ok('사진을 1장으로 줄이면 선택 숨김·버튼 글자 복귀', backToOne.hidden === true && /AI 초안 만들기/.test(backToOne.label) && backToOne.checked === 'true', JSON.stringify(backToOne));
 
     ok('PC 가로 넘침 0px', (await overflow(page)) === 0, String(await overflow(page)));
     await ctx.close();

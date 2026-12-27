@@ -44,6 +44,8 @@ const crypto = require('crypto');
 /* 평가 기법(eval) 정규화·전송 블록 생성 — api/jsa-analyze.js 와 **같은 함수**를 쓴다.
    실제로 공급자에게 전송되는 eval 블록 문자열이 그대로 검사 대상이 된다. */
 const ER = require('./_eval-rules');
+const EMBEDDED = require('./_embedded-media');
+const RESPONSE = require('./_safe-ai-response');
 
 const ROUTES = ['hse-agent', 'jsa-analyze', 'jsa-upgrade', 'jsa-standard-analyze'];
 
@@ -161,6 +163,12 @@ function collectJsaUpgrade(body) {
   photos.forEach(function (p, i) {
     if (p && typeof p.name === 'string' && p.name) out.push({ field: 'photoName', text: safeName(p.name, i) });
   });
+  /* Q34-03 — 업그레이드도 eval 규칙을 시스템 프롬프트에 싣는다(실제 전송 문자열 = 검증 대상) */
+  if (body.eval !== undefined && body.eval !== null) {
+    if (ER.evalTypeError(body.eval)) throw new Error('eval_schema_type_violation');
+    const evalBlock = ER.buildEvalBlock(ER.readEvalRules(body.eval));
+    if (evalBlock) out.push({ field: 'eval', text: evalBlock });
+  }
   return out;
 }
 
@@ -558,10 +566,14 @@ function inspect(route, body) {
     /* 2) 텍스트 — 실제 전송 값 화이트리스트만 검사 */
     const values = collectSentTexts(route, body);
     if (!Array.isArray(values) || values.length > MAX_SENT_ENTRIES) return checkFailed();   /* 수집 상한 초과 = fail-closed */
-    const cats = {};
+    const cats = {}; let scanChars=0;
+    const knownCredential = RESPONSE.knownCredentialDetector(body.userKey && body.userKey.apiKey);
     for (let i = 0; i < values.length; i++) {
       const v = values[i];
       if (typeof v.text !== 'string') return checkFailed();
+      scanChars+=v.text.length; if(scanChars>400000) return checkFailed();
+      if (EMBEDDED.contains(normalizeForScan(v.text))) {const out={ok:false,error:'privacy_blocked',code:'embedded_media_blocked',categories:['embedded_media'],message:'문장에 포함된 이미지 데이터는 외부 AI로 보내지 않습니다. 해당 데이터를 지우고 사진·문서 검토 기능을 이용해 주세요.'};logBlocked(route,out);return out;}
+      if (knownCredential(v.text)) {const out={ok:false,error:'privacy_blocked',code:'embedded_credential_blocked',categories:['embedded_credential'],message:'문장에 AI 인증 정보가 포함되어 외부 AI로 보내지 않습니다. 인증 정보를 지우고 다시 시도해 주세요.'};logBlocked(route,out);return out;}
       detectText(v.text).forEach(function (c) { cats[c] = 1; });
       detectFieldValue(v).forEach(function (c) { cats[c] = 1; });
     }

@@ -112,8 +112,12 @@ function makeEnv(fetchImpl) {
     }
   };
   window.window = window;
+  window.HSEBYOK = {analysisAllowed:()=>true,state:()=>({blocked:false,route:'free',hasKey:false,provider:'',fallbackToServer:false}),payload:()=>({aiRoute:'free'})};
+  /* Issue #34 계정 격리(authSnap) — 명시적 확정 게스트 픽스처 */
+  window.HSEAuth = { sessionReady: () => true, session: () => null };
+  window.JSA = window.JSA || { state: { authState: 'guest', accountUid: '', accountEpoch: 0, docEpoch: 0 } };
   const sandbox = {
-    window, document, console, setTimeout, clearTimeout, setInterval, clearInterval,
+    window, HSEBYOK: window.HSEBYOK, HSEAuth: window.HSEAuth, JSA: window.JSA, document, console, setTimeout, clearTimeout, setInterval, clearInterval,
     fetch: fetchStub, URLSearchParams, CustomEvent: window.CustomEvent,
     navigator: window.navigator, location: window.location, localStorage: window.localStorage,
     performance: { now: () => Date.now() }, alert() {}, confirm() { return true; }
@@ -166,8 +170,12 @@ function makeEvalEnv(fetchImpl, opts = {}) {
     }
   };
   window.window = window;
+  window.HSEBYOK = {analysisAllowed:()=>true,state:()=>({blocked:false,route:'free',hasKey:false,provider:'',fallbackToServer:false}),payload:()=>({aiRoute:'free'})};
+  /* Issue #34 계정 격리(authSnap) — 명시적 확정 게스트 픽스처 */
+  window.HSEAuth = { sessionReady: () => true, session: () => null };
+  window.JSA = window.JSA || { state: { authState: 'guest', accountUid: '', accountEpoch: 0, docEpoch: 0 } };
   const sandbox = {
-    window, document, console, setTimeout, clearTimeout, setInterval, clearInterval,
+    window, HSEBYOK: window.HSEBYOK, HSEAuth: window.HSEAuth, JSA: window.JSA, document, console, setTimeout, clearTimeout, setInterval, clearInterval,
     fetch: fetchStub, URLSearchParams, CustomEvent: window.CustomEvent,
     navigator: window.navigator, location: window.location, localStorage: window.localStorage,
     performance: { now: () => Date.now() }, alert() {}, confirm() { return true; }

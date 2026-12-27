@@ -209,6 +209,8 @@ async function newPage(browser, base, mobile, opts) {
   await page.addInitScript(STUB);
   await page.goto(base + '/jsa.html?test=1', { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => !!(window.JSA && window.JSARedact && document.getElementById('secRedact')));
+  /* Issue #34: 접힘 패널(상세정보·가림 설정·일괄 입력)을 테스트에서는 펼쳐 둔다 */
+  await page.evaluate(() => { ['redactDetails', 'secInput', 'batchDetails'].forEach((id) => { const d = document.getElementById(id); if (d) d.open = true; }); });
   return { ctx, page };
 }
 
@@ -346,8 +348,8 @@ try {
 
     /* 썸네일에 「가리기」 버튼과 배지가 보인다 */
     const thumb = await page.evaluate(() => ({
-      btn: !!document.querySelector('#photoList [data-mask-photo="0"]'),
-      badge: (document.querySelector('#photoList [data-mask-badge="0"]') || {}).textContent || ''
+      btn: !!document.querySelector('#photoList [data-mask-photo]'),
+      badge: (document.querySelector('#photoList [data-mask-badge]') || {}).textContent || ''
     }));
     ok('썸네일에 「가리기」 버튼·가림 배지 표시', thumb.btn && /가림/.test(thumb.badge), JSON.stringify(thumb));
 
@@ -369,7 +371,7 @@ try {
 
     /* --- 손으로 가리기(브러시) → 저장 → 전송 이미지가 또 바뀐다 --- */
     const prevB64 = sentB64;
-    await page.click('#photoList [data-mask-photo="0"]');
+    await page.click('#photoList [data-mask-photo]');
     await page.waitForSelector('#jredModal:not(.hidden)', { timeout: 5000 });
     const box = await page.locator('#jredCanvas').boundingBox();
     await page.mouse.move(box.x + box.width * 0.15, box.y + box.height * 0.75);
@@ -444,7 +446,7 @@ try {
   /* ============================================ ③ 영상 — 오디오 제외·프레임 가림 */
   {
     const { ctx, page } = await newPage(browser, base, false);
-    await page.click('#tabBar [data-tab="video"]');
+    await page.click('#attachModeSwitch [data-attach-mode="video"]');
     await page.waitForSelector('#viewVideo:not(.hidden)', { timeout: 5000 });
     const audio = await page.evaluate(() => {
       const cb = document.getElementById('vAudioExclude');
@@ -493,7 +495,8 @@ try {
   /* ============================================ ④ 기존 문서 업그레이드 경로 */
   {
     const { ctx, page } = await newPage(browser, base, false);
-    await page.click('#tabBar [data-tab="upgrade"]');
+    await page.click('#tabBar [data-tab="existing"]');
+    await page.click('#existingSubTabs [data-tab="upgrade"]');
     await page.waitForSelector('#viewUpgrade:not(.hidden)', { timeout: 5000 });
     await page.fill('#redactTerms', '○○화학, 제1공장');
     await page.waitForTimeout(420);
@@ -522,7 +525,7 @@ try {
 
     await uploadImage(page, sceneUrl, 'worker-scene-mobile.png');
     await page.waitForFunction(() => ((window.JSA.state.photos || [])[0] || {}).regions, null, { timeout: 25000 });
-    await page.click('#photoList [data-mask-photo="0"]');
+    await page.click('#photoList [data-mask-photo]');
     await page.waitForSelector('#jredModal:not(.hidden)', { timeout: 5000 });
     const mEd = await page.evaluate(() => {
       const c = document.getElementById('jredCanvas').getBoundingClientRect();

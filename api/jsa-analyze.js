@@ -11,10 +11,13 @@
    ========================================================================== */
 
 const BYOK = require('./_byok');
+const RESPONSE = require('./_safe-ai-response');
 const RL = require('./_ratelimit');
 const G = require('./_guard');
 const L = require('./_limit');
 const P = require('./_privacy');
+const ES = require('./_eval-score');
+const COV = require('./_jsa-coverage');
 
 const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models';
 /* 무료 티어에서 실제 응답하는 모델부터. 429/503 이면 같은 모델 1회 재시도 → 다음 모델. */
@@ -59,10 +62,10 @@ const OPENROUTER_REFERER = process.env.OPENROUTER_REFERER || 'https://hse-hub-mu
 const BACKUP_PHOTO_MAX = 3;
 /* Groq·OpenRouter 는 기본 런타임 UA 가 Cloudflare 에 막히는 경우가 있어 브라우저 UA 를 쓴다 */
 const CHAT_USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
-const MAX_PHOTOS = 5;
+const MAX_PHOTOS = 20;
 /* Phase 4 — 작업 영상은 브라우저가 뽑은 프레임을 사진 자리에 담아 보낸다(원본 영상 전송 없음).
    시간 순서를 읽어야 하므로 사진(5장)보다 조금 더 받는다. */
-const MAX_VIDEO_FRAMES = 8;
+const MAX_VIDEO_FRAMES = 20;
 const MAX_IMAGE_B64 = 2400000;          // 장당 2.4MB(base64) — 클라이언트가 300KB 안팎으로 줄여 보낸다
 const PHASES = ['1. 작업전', '2. 작업시', '3. 작업종료 후'];
 const DETAIL_LEVELS = ['simple', 'detailed'];
@@ -100,26 +103,29 @@ const CONVEYOR_NOTE = [
 /* 작성 모드별 분량·밀도 지시 */
 const SPEC = {
   simple: [
-    '[분량 — 간단 버전 · 핵심 요약 · A4 1장용]',
+    '[분량 — 간단 버전 · 핵심 요약 · 요약 보기]',
     '- flow: 실제 작업 순서 4~6단계. "1. …" 형태의 번호를 붙인다.',
-    '- phases 의 각 단계 rows: 2~3행. 세 단계 합계 6~9행을 넘기지 않는다.',
-    '- 각 칸은 현장에서 바로 읽히는 실무 문장 1개(60자 안팎)로 쓴다. 한 칸에 여러 줄을 늘어놓지 않는다.',
+    '- phases 의 각 단계 rows: 필요한 작업을 요약하되 중요 작업·위험은 생략하지 않는다.',
+    '- 한 작업 내용에 중요 위험이 여럿이면 hazards 배열에 위험쌍을 2개 이상 보존한다(두 번째 위험쌍을 버리지 않는다).',
+    '- 각 위험요인에 필요한 독립 예방대책은 모두 개별 항목으로 적는다. 요약하더라도 중요한 위험·대책을 생략하지 않는다.',
     '- 같은 내용을 반복하지 않고, 위험 요소와 안전 대책은 핵심만 남긴다.',
-    '- 출력 전체가 12열 A4 1장에 들어가는 분량이어야 한다.',
+    '- 페이지 수를 목표로 실제 위험 또는 예방대책을 줄이지 않는다.',
     '- 행 수를 채우기 위해 근거 없는 항목을 만들지 않는다.'
   ].join('\n'),
   detailed: [
     '[분량 — 상세 버전 · 세부 Flow · 정밀 대책]',
     '- flow: 8~12단계. 공정·동작을 잘게 나눠 실제 순서대로 쓴다. "1. …" 형태의 번호를 붙인다.',
     '- phases 의 각 단계 rows: 4~8행. 한 행은 "작업 내용 하나"이고, 그 작업에 위험이 여럿이면',
-    '  그 행의 hazards 배열에 [위험 요소 + 안전 대책] 쌍을 2~4개까지 넣는다.',
+    '  그 행의 hazards 배열에 파악 가능한 위험요인을 각각 넣는다. 위험요인별 예방대책은 measures 배열에 여러 개 넣는다.',
     '  같은 작업 내용을 여러 행으로 쪼개 반복하지 말고, 작업 하나에 위험을 쌍으로 나열한다.',
     '- row 수·쌍 수를 정해진 줄 수나 A4 한 쪽에 맞추려 줄이지 않는다. 근거가 서는 만큼 적고,',
     '  쪽이 2~3장으로 늘어나도 그대로 둔다(보통 세 단계 합계 12~26행 상당, 쌍 기준 20~40개).',
+    '- 같은 작업의 모든 파악 가능한 위험(작업 전·중·후, 비정상·동시작업·정비 등)을 각 위험에 해당하는 복수 예방대책과 짝지어 빠짐없이 담는다. 같은 말의 중복만 제거한다.',
+    '- 짧은 단순 작업이라 근거가 더 없으면 억지로 늘리지 말고 coverage.scope="simple"·complete=true·unverified(현장 미확인 범위)를 적고 needCheck 를 비우지 않는다.',
     '- task: 동작 단위로 구체적으로 쓴다(예: "방호덮개 고정 볼트 4개를 풀어 지정 장소에 보관"). 60자 안팎.',
     '- hazards[].hazard: 위험이 어떤 원인과 어떤 상황에서 발생하는지 구체적으로 쓴다. 발생 조건과 그 결과(끼임·절단·추락 등)를 함께 적는다. 90자 안팎.',
-    '- hazards[].measure: 제거 → 대체 → 공학적 대책 → 관리적 대책 → 개인보호구 우선순위에 따라 점검 항목·수치·절차까지 단계적으로 쓴다. 가능한 범위에서 서로 다른 단계의 대책을 2개 이상 조합한다. 120자 안팎.',
-    '- 위험 요소와 안전 대책은 같은 쌍 안에서 1:1로 대응해야 한다(다른 쌍의 대책을 섞지 않는다).',
+    '- hazards[].measures: 위험 하나에 여러 예방대책이 필요하면 각각 별도 문자열로 기록한다. 제거 → 대체 → 공학적 대책 → 관리적 대책 → 개인보호구 순으로 구체적인 대책을 적고 근거 없는 수치·이미 조치된 사실은 단정하지 않는다.',
+    '- 위험 요소 하나에 해당하는 모든 예방대책은 그 위험의 measures 배열에만 담고 다른 위험과 섞지 않는다. 동일 위험을 예방대책 수만큼 반복하지 않는다.',
     '- 사진·입력정보에 없는 사실을 만들지 않는 원칙은 그대로 지킨다. 근거가 서지 않으면 단정하지 말고 needCheck 에 적는다.',
     '- 행 수를 채우기 위해 같은 내용을 표현만 바꿔 반복하지 않는다.'
   ].join('\n')
@@ -162,12 +168,12 @@ const SCHEMA = {
                 task: { type: 'string', description: '작업 내용(동작 단위)' },
                 hazards: {
                   type: 'array',
-                  description: '이 작업 내용의 [위험 요소, 안전 대책] 쌍 — 간단 버전은 1개, 상세 버전은 1~4개',
+                  description: '한 작업의 모든 파악 가능한 위험요인. 각각 독립된 예방대책 배열을 가진다.',
                   items: {
                     type: 'object',
                     properties: {
                       hazard: { type: 'string', description: '위험 요소(발생 조건 + 결과)' },
-                      measure: { type: 'string', description: '안전 대책(우선순위 반영, 위험 요소와 1:1)' },
+                      measures: { type: 'array', items: { type: 'string' }, description: '이 위험요인에 해당하는 구체적인 복수 예방대책, 한 항목에 한 대책' },
                       /* 평가 기법을 고른 경우에만 채운다(기본 JSA 는 비운다) */
                       freq: { type: 'string', description: '빈도(가능성) — 고른 기법의 단계 표기' },
                       sev: { type: 'string', description: '강도(중대성) — 고른 기법의 단계 표기' },
@@ -177,7 +183,7 @@ const SCHEMA = {
                       check: { type: 'string', description: '체크리스트 판정(규칙의 판정 표기 그대로 — 적정/보완, 상·중·하 등)' },
                       m4: { type: 'string', description: '4M 구분(인적·기계적·작업환경·관리적)' }
                     },
-                    required: ['hazard', 'measure']
+                    required: ['hazard', 'measures']
                   }
                 },
                 /* 예전 모양(단일 쌍)만 내는 모델도 받는다 — normalize 가 첫 쌍으로 읽는다 */
@@ -192,8 +198,17 @@ const SCHEMA = {
         required: ['phase', 'rows']
       }
     },
-    observed: { type: 'array', items: { type: 'string' }, description: '사진이 전송된 경우 사진에서 확인된 사실, 사진이 없으면 입력정보에서 확인·추론한 항목' },
+    observed: { type: 'array', items: { type: 'string' }, description: '사진이 전송된 경우 사진에서 실제로 확인된 사실(근거 참조 포함), 사진이 없으면 입력정보에서 확인·추론한 항목' },
     needCheck: { type: 'array', items: { type: 'string' }, description: '현장에서 추가 확인이 필요한 사항' },
+    coverage: {
+      type: 'object',
+      description: '상세 버전에서 작업이 단순해 항목이 적은 경우에만 scope=single 로 밝힌다(선택)',
+      properties: {
+        scope: { type: 'string', description: 'standard 또는 simple(짧은 단순 작업)' },
+        complete: { type: 'boolean', description: '근거가 서는 범위의 분석을 마쳤는지' },
+        unverified: { type: 'array', items: { type: 'string' }, description: '현장에서 확인해야 할 미확인 범위' }
+      }
+    },
     ppe: { type: 'array', items: { type: 'string' } },
     tools: { type: 'array', items: { type: 'string' } }
   },
@@ -240,14 +255,23 @@ function buildPrompt(meta, photoNames, video) {
   return lines.join('\n');
 }
 
-function cleanText(s, max) {
-  return String(s == null ? '' : s)
+function cleanText(s, max, stat) {
+  var t = String(s == null ? '' : s)
     .replace(/\r/g, '')
     .replace(/[ \t]{2,}/g, ' ')
     .replace(/\n{3,}/g, '\n\n')
-    .trim()
-    .slice(0, max || 400);
+    .trim();
+  var lim = max || 400;
+  if (t.length > lim) {
+    if (stat && typeof stat === 'object') stat.trunc = (stat.trunc || 0) + 1;
+    t = t.slice(0, lim);
+  }
+  return t;
 }
+
+/* 추론·확인불가 표현 — 참조(파일명)가 있다고 내용이 사실로 확인된 것이 아니다.
+   파일명이 있어도「추정·입력정보·가림막 뒤·보이지 않음」등은 관측이 아니라 추론/확인불가로 둔다. */
+const INFER_TEXT_RE = /추정|추론|입력\s*정보|작업\s*정보|사용자\s*입력|입력\s*값|가림막|가려(?:져|진|서|짐|지)|보이지\s*않|보일\s*수|확인되지\s*않|확인\s*불가|단정할\s*수\s*없|가능성|아마|짐작|예상\s*(?:됨|된다|됩니다)?/;
 
 function parseJsonLoose(text) {
   let t = String(text || '').trim();
@@ -266,35 +290,260 @@ function parseJsonLoose(text) {
   return null;
 }
 
+/* ---- Q34-04 — 전송된 이미지/프레임 근거 대조·평가 점수 보정 ---------------- */
+/* 영상 프레임 표기 「영상 MM분SS초」 → 초. 형식이 어긋나면 null */
+function parseFrameSeconds(text) {
+  const m = String(text == null ? '' : text).match(/영상\s*(?:(\d{1,3})\s*시간\s*)?(\d{1,3})\s*분\s*(\d{1,2})\s*초/);
+  if (!m) return null;
+  const hh = m[1] ? Number(m[1]) : 0, mm = Number(m[2]), ss = Number(m[3]);
+  if (!isFinite(hh) || !isFinite(mm) || !isFinite(ss) || ss >= 60) return null;
+  return hh * 3600 + mm * 60 + ss;
+}
+
+/* 실제 공급자에게 전송된 이미지/프레임 목록(sentImages)만 정본으로 삼아 근거 참조를 대조한다.
+   폴백(Groq·OpenRouter)은 3장만 전송되므로 그 3장 목록을 그대로 받는다. */
+function makeEvidenceVerifier(sentImages) {
+  const list = Array.isArray(sentImages) ? sentImages : [];
+  const labels = [];
+  const names = {};        /* 고유 이름(소문자) → 표시 문자열 */
+  const nameCount = {};    /* 같은 이름이 몇 번 전송됐는지 */
+  const idNames = {};      /* 고유 ID → 대조 가능한 이름 */
+  const stamps = {};
+  list.forEach(function (im) {
+    if (!im) return;
+    const nm = String(im.name != null ? im.name : (im.label != null ? im.label : '')).trim();
+    if (nm) {
+      labels.push(nm);
+      const k = nm.toLowerCase();
+      nameCount[k] = (nameCount[k] || 0) + 1;
+      if (nameCount[k] === 1) names[k] = nm;
+    }
+    if (im && im.id != null && String(im.id).trim() && nm) idNames[String(im.id).trim().toLowerCase()] = nm.toLowerCase();
+    let ts = (typeof im.ts === 'number' && isFinite(im.ts) && im.ts >= 0) ? im.ts : null;
+    if (ts == null) ts = parseFrameSeconds(nm);
+    if (ts != null && isFinite(ts)) stamps[Math.round(ts * 100) / 100] = true;
+  });
+  /* 반환: 'unique' | 'ambiguous' | 'id' | false
+     같은 이름이 여러 장 전송됐으면 이름만으로는 어느 이미지인지 특정할 수 없다(고유 ID 필요). */
+  function isKnownName(tok) {
+    const raw = String(tok || '').replace(/^[\s\["'(]+|[\s\]"')]+$/g, '').trim();
+    if (!raw) return false;
+    const t = raw.toLowerCase();
+    if (idNames[t]) return 'id';
+    if (nameCount[t] === 1) return 'unique';
+    if (nameCount[t] > 1) return 'ambiguous';
+    for (let i = 0; i < labels.length; i++) {
+      if (labels[i].toLowerCase() === t) return 'id';
+    }
+    return false;
+  }
+  function inspect(text) {
+    const s = String(text == null ? '' : text);
+    const valid = [], invalid = [], ambiguous = [], seen = {};
+    function push(list, val) {
+      if (!val) return;
+      const k = String(val).toLowerCase();
+      if (seen[k]) return;
+      seen[k] = 1;
+      list.push(String(val));
+    }
+    /* ① 영상 프레임 시각 참조 */
+    const reF = /영상\s*(?:\d{1,3}\s*시간\s*)?\d{1,3}\s*분\s*\d{1,2}\s*초/g;
+    let m;
+    while ((m = reF.exec(s))) {
+      const raw = m[0].replace(/\s+/g, ' ');
+      const sec = parseFrameSeconds(raw);
+      const flat = raw.replace(/\s+/g, '');
+      const labelMatch = labels.some(function (l) {
+        const lf = String(l).replace(/\s+/g, '');
+        return lf && lf === flat;
+      });
+      if ((sec != null && stamps[Math.round(sec * 100) / 100]) || labelMatch) push(valid, raw);
+      else push(invalid, raw);
+    }
+    /* ② 사진 파일명 참조 */
+    const reFile = /[^\s"'<>|·,()\[\]]+\.(?:jpe?g|png|webp|heic|heif|bmp|gif)/gi;
+    while ((m = reFile.exec(s))) {
+      const tok = m[0].replace(/^\.+|\.+$/g, '');
+      const base = tok.split(/[\\/]/).pop();
+      const nameHit = isKnownName(base);
+      if (nameHit === 'unique' || nameHit === 'id') push(valid, base);
+      else if (nameHit === 'ambiguous') push(ambiguous, base);
+      else push(invalid, base);
+    }
+    /* ③ 확장자 없는 전송 라벨 직접 언급 — 중복 이름은 고유하게 식별된 경우만 관측으로 인정 */
+    labels.forEach(function (l) {
+      if (!l) return;
+      const k = l.toLowerCase();
+      if (nameCount[k] > 1) return;
+      if (s.indexOf(l) >= 0 && !valid.some(function (v) { return v.toLowerCase() === k; })) push(valid, l);
+    });
+    return { valid: valid, invalid: invalid, ambiguous: ambiguous };
+  }
+  return { labels: labels, sentCount: labels.length, inspect: inspect };
+}
+
+/* Q34-01/Q34-02/Q34-04 — 서버 정규화에서도 같은 엄격 계산 계약을 적용한다.
+   AI가 3×3인데 score=1/grade=낮음 같은 틀린 점수를 보내면 규칙값으로 보정하고,
+   원래 AI 값은 aiScore/aiGrade 로 남겨 재검토 표시를 붙인다(원문 기록 보존). */
+function applyServerEvalToPair(pair, evalRules) {
+  if (!pair || !evalRules) return;
+  const kind = evalRules.kind;
+  if (kind === 'checklist') { delete pair.score; delete pair.grade; return; }
+  if (kind === 'level3') { delete pair.score; return; }
+  if (!evalRules.freq && !evalRules.sev) return;
+  const hadS = cleanText(pair.score, 24);
+  const hadG = cleanText(pair.grade, 24);
+  const res = ES.evalScore(pair.freq, pair.sev, evalRules);
+  if (res.ok) {
+    if (hadS && hadS !== res.score && !pair.aiScore) pair.aiScore = hadS;
+    if (hadG && hadG !== res.grade && !pair.aiGrade) pair.aiGrade = hadG;
+    pair.score = res.score;
+    if (res.grade) pair.grade = res.grade; else delete pair.grade;
+    pair.scoreSource = 'computed';
+    delete pair.evalPending;
+    if (pair.aiScore || pair.aiGrade) {
+      pair.reviewRequired = '1';
+      pair.reviewLabel = 'AI 제공 점수 보정됨 — 재검토 필요';
+    }
+  } else {
+    const hasInput = !!(cleanText(pair.freq, 24) || cleanText(pair.sev, 24));
+    if (hasInput || hadS || hadG) {
+      if (hadS && !pair.aiScore) pair.aiScore = hadS;
+      if (hadG && !pair.aiGrade) pair.aiGrade = hadG;
+      delete pair.score; delete pair.grade;
+      pair.scoreSource = 'pending';
+      pair.evalPending = res.reason || '확인 필요';
+      pair.reviewRequired = '1';
+      pair.reviewLabel = '계산 보류 — ' + pair.evalPending;
+    }
+  }
+}
+
 /* 모델이 스키마를 어겨도 화면이 깨지지 않도록 형태를 강제한다.
    SEC-06 FIX-02 — hasImages(실제 전송 이미지 유무)가 정본.
-   이미지가 없으면 행 근거(evidence)를 「입력정보 기반」으로 고정하고 observed 의 사진 관찰 표현을 제거한다. */
-function normalize(raw, detailLevel, hasImages) {
+   Q34-04 — 실제 전송된 이미지/프레임 목록(sentImages, 폴백 3장 포함)과 근거 참조를 대조해
+   없는 근거를 차단하고 관측/추론/확인불가를 구분한다. 없는 근거를 「입력정보 기반」으로
+   자동 둔갑시키지 않는다. 간단 모드도 중요 위험쌍(2번째 쌍 포함)을 보존하고 축약/미분석을 명시한다. */
+function normalize(raw, detailLevel, hasImages, opts) {
   const detailed = detailLevel === 'detailed';
+  const o = (opts && typeof opts === 'object') ? opts : {};
   const noImages = hasImages === false;
+  const evalRules = (o.evalRules && typeof o.evalRules === 'object') ? o.evalRules : null;
+  const strictRefs = Array.isArray(o.sentImages);
+  const verifier = makeEvidenceVerifier(strictRefs ? o.sentImages : []);
+  /* HSE-JSA-FILE-AND-DETAILED-01 — 상한은 폭주 방지용 안전판일 뿐, 상세 모드에서 분석된
+     위험·대책 쌍을 조용히 잘라 버리지 않는다. 잘린 항목은 반드시 limitations 에 명시한다. */
+  const LIST_CAP = detailed ? 24 : 12;
+  const FLOW_CAP = detailed ? 24 : 8;
+  const ROW_CAP = detailed ? 60 : 4;
+  const PAIR_CAP = 0; // preserve every returned hazard; simplified view must not drop items      /* 0 = 상세 모드는 쌍 상한 없음(분석된 쌍 모두 보존) */
+  const tstat = { trunc: 0 };
+  const arr = function (v) { return Array.isArray(v) ? v : []; };
   const out = {
-    summary: cleanText(raw && raw.summary, 1200),
+    summary: cleanText(raw && raw.summary, 1200, tstat),
     flow: [],
     phases: PHASES.map(function (p) { return { phase: p, rows: [] }; }),
     observed: [],
+    observedStatus: [],
+    observedLabels: [],
     needCheck: [],
     ppe: [],
     tools: [],
-    basis: hasImages === true ? 'photo' : (noImages ? 'text' : '')
+    limitations: [],
+    safetyConfirmed: false,
+    requiresSiteCheck: true,
+    basis: hasImages === true ? 'photo' : (noImages ? 'text' : ''),
+    coverageDeclared: (raw && raw.coverage && typeof raw.coverage === 'object') ? {
+      scope: String(raw.coverage.scope || '').toLowerCase() === 'simple' ? 'simple' : 'standard',
+      complete: typeof raw.coverage.complete === 'boolean' ? raw.coverage.complete : null,
+      unverified: arr(raw.coverage.unverified).map(function (x) { return cleanText(x, 200); }).filter(Boolean).slice(0, 12)
+    } : null
   };
-  const arr = function (v) { return Array.isArray(v) ? v : []; };
-  out.flow = arr(raw && raw.flow).map(function (s) { return cleanText(s, 200); }).filter(Boolean).slice(0, detailed ? 12 : 8);
-  out.observed = arr(raw && raw.observed).map(function (s) {
-    let t = cleanText(s, 240);
+  const allFlow = arr(raw && raw.flow).map(function (s) { return cleanText(s, 200, tstat); }).filter(Boolean);
+  out.flow = allFlow.slice(0, FLOW_CAP);
+  const omittedFlow = Math.max(0, allFlow.length - out.flow.length);
+  const refNotes = [];
+  const obsNotes = [];
+  let genericUnverifiable = 0;
+  let unlinkedObserved = 0;
+  arr(raw && raw.observed).forEach(function (s) {
+    let t = cleanText(s, 240, tstat);
+    if (!t) return;
     if (noImages) {
       t = t.replace(/사진(?:에서|상에서|상|을\s*통해|으로|에\s*보이는|을\s*보고)\s*/g, '입력정보에서 추정한 ');
       if (t.indexOf('사진') >= 0) t = t.replace(/사진/g, '입력정보');
+      out.observed.push(t); out.observedStatus.push('inferred'); out.observedLabels.push('추론');
+      return;
     }
-    return t;
-  }).filter(Boolean).slice(0, 12);
-  out.needCheck = arr(raw && raw.needCheck).map(function (s) { return cleanText(s, 240); }).filter(Boolean).slice(0, 12);
-  out.ppe = arr(raw && raw.ppe).map(function (s) { return cleanText(s, 60); }).filter(Boolean).slice(0, 12);
-  out.tools = arr(raw && raw.tools).map(function (s) { return cleanText(s, 60); }).filter(Boolean).slice(0, 12);
+    /* 추론·확인불가 표현을 먼저 본다 — 파일명 참조가 있다고 내용이 사실로 확인된 것은 아니다 */
+    const inferredByText = INFER_TEXT_RE.test(t);
+    if (strictRefs) {
+      const refs = verifier.inspect(t);
+      const badRefs = (refs.invalid || []).concat(refs.ambiguous || []);
+      if (badRefs.length) {
+        refNotes.push(badRefs.join(', '));
+        const amb = (refs.ambiguous || []).length ? ' (같은 이름의 이미지가 여러 장 — 어느 것인지 특정하려면 고유 이름 필요)' : '';
+        out.observed.push('확인 불가 — 전송되지 않은 근거 참조(' + badRefs.join(', ') + ')' + amb + ': ' + t);
+        out.observedStatus.push('unverifiable'); out.observedLabels.push('확인 불가');
+        return;
+      }
+      if (inferredByText) { out.observed.push(t); out.observedStatus.push('inferred'); out.observedLabels.push('추론'); return; }
+      if (refs.valid.length) { out.observed.push(t); out.observedStatus.push('observed'); out.observedLabels.push('관측'); return; }
+      /* 참조가 없는 서술 — 전송된 이미지/프레임과 연결되지 않아 관측으로 확정하지 않는다 */
+      unlinkedObserved++;
+      obsNotes.push(t.slice(0, 40));
+      out.observed.push('확인 불가 — 전송된 이미지/프레임과 연결되지 않은 서술: ' + t);
+      out.observedStatus.push('unverifiable'); out.observedLabels.push('확인 불가');
+      return;
+    }
+    if (inferredByText) { out.observed.push(t); out.observedStatus.push('inferred'); out.observedLabels.push('추론'); return; }
+    out.observed.push(t); out.observedStatus.push('observed'); out.observedLabels.push('관측');
+  });
+  const obsBeforeCap = out.observed.length;
+  out.observed = out.observed.slice(0, LIST_CAP);
+  out.observedStatus = out.observedStatus.slice(0, LIST_CAP);
+  out.observedLabels = out.observedLabels.slice(0, LIST_CAP);
+  const omittedObserved = Math.max(0, obsBeforeCap - LIST_CAP);
+  const rawNeed = arr(raw && raw.needCheck).map(function (s) { return cleanText(s, 240, tstat); }).filter(Boolean);
+  out.needCheck = rawNeed.slice(0, LIST_CAP);
+  const omittedNeed = Math.max(0, rawNeed.length - out.needCheck.length);
+  const rawPpe = arr(raw && raw.ppe).map(function (s) { return cleanText(s, 60, tstat); }).filter(Boolean);
+  const rawTools = arr(raw && raw.tools).map(function (s) { return cleanText(s, 60, tstat); }).filter(Boolean);
+  out.ppe = rawPpe.slice(0, LIST_CAP);
+  out.tools = rawTools.slice(0, LIST_CAP);
+
+  const evCounts = { observed: 0, inferred: 0, unverifiable: 0 };
+  let omittedRows = 0, omittedPairs = 0;
+
+  function classifyEvidence(rawEv) {
+    if (noImages) return { evidence: '입력정보 기반', status: 'inferred', label: '추론' };
+    const rawT = cleanText(rawEv, 160, tstat);
+    if (!rawT) return { evidence: '입력정보 기반', status: 'inferred', label: '추론' };
+    const inputBased = /입력\s*정보|작업\s*정보|사용자\s*입력|입력\s*값/.test(rawT);
+    const inferText = INFER_TEXT_RE.test(rawT);
+    if (strictRefs) {
+      const refs = verifier.inspect(rawT);
+      const badRefs = (refs.invalid || []).concat(refs.ambiguous || []);
+      if (badRefs.length) {
+        return {
+          evidence: '근거 확인 불가 — ' + ((refs.ambiguous || []).length ? '중복 파일명/전송되지 않은 근거 참조' : '전송되지 않은 근거 참조') + '(' + badRefs.join(', ') + ')',
+          status: 'unverifiable', label: '확인 불가', rawText: rawT, invalid: badRefs
+        };
+      }
+      /* 추론 표현이 있으면 유효한 파일명이 함께 있어도 관측이 아니라 추론 */
+      if (inputBased || inferText) {
+        return { evidence: rawT, status: 'inferred', label: '추론', mixed: refs.valid.length > 0 };
+      }
+      if (refs.valid.length) return { evidence: rawT, status: 'observed', label: '관측' };
+      return {
+        evidence: '근거 확인 불가 — 전송된 이미지/프레임과 연결되지 않은 근거',
+        status: 'unverifiable', label: '확인 불가', rawText: rawT, invalid: [], unlinked: true
+      };
+    }
+    if (inputBased || inferText) return { evidence: rawT, status: 'inferred', label: '추론' };
+    return { evidence: rawT, status: 'observed', label: '관측' };
+  }
 
   arr(raw && raw.phases).forEach(function (ph) {
     let name = String((ph && ph.phase) || '');
@@ -305,12 +554,12 @@ function normalize(raw, detailLevel, hasImages) {
     else if (/종료|작업\s*후/.test(name)) idx = 2;
     if (idx < 0) return;
     arr(ph && ph.rows).forEach(function (r) {
-      const task = cleanText(r && r.task, detailed ? 400 : 300);
+      const task = cleanText(r && r.task, detailed ? 600 : 300, tstat);
       /* 한 작업 내용의 [위험 요소, 안전 대책] 쌍 — 새 모양(hazards)과 예전 모양(hazard/measure) 모두 */
       const pairs = [];
       arr(r && r.hazards).forEach(function (h) {
-        const hz = cleanText(h && (h.hazard || h.risk), detailed ? 500 : 300);
-        const ms = cleanText(h && (h.measure || h.control), detailed ? 600 : 400);
+        const hz = cleanText(h && (h.hazard || h.risk), detailed ? 800 : 300, tstat);
+        const ms = cleanText(COV.controlsText(h), detailed ? 16000 : 6000, tstat);
         if (!hz && !ms) return;
         const pair = { hazard: hz, measure: ms };
         /* 평가 기법(빈도×강도·4M·체크리스트)을 고른 경우의 칸 — 값이 있을 때만 담는다 */
@@ -318,32 +567,99 @@ function normalize(raw, detailLevel, hasImages) {
           const v = cleanText(h && h[k], k === 'residual' ? 200 : 24);
           if (v) pair[k] = v;
         });
+        applyServerEvalToPair(pair, evalRules);
         pairs.push(pair);
       });
       if (!pairs.length) {
-        const hz = cleanText(r && r.hazard, detailed ? 500 : 300);
-        const ms = cleanText(r && r.measure, detailed ? 600 : 400);
-        if (hz || ms) pairs.push({ hazard: hz, measure: ms });
+        const hz = cleanText(r && r.hazard, detailed ? 800 : 300, tstat);
+        const ms = cleanText(COV.controlsText(r), detailed ? 16000 : 6000, tstat);
+        if (hz || ms) {
+          const pair = { hazard: hz, measure: ms };
+          EVAL_FIELDS.forEach(function (k) {
+            const v = cleanText(r && r[k], k === 'residual' ? 200 : 24);
+            if (v) pair[k] = v;
+          });
+          applyServerEvalToPair(pair, evalRules);
+          pairs.push(pair);
+        }
       }
       if (!task && !pairs.length) return;
+      /* 간단·상세 모두 분석된 모든 위험요인을 보존한다. */
+      const keptPairs = pairs.length ? (PAIR_CAP ? pairs.slice(0, PAIR_CAP) : pairs.slice()) : [{ hazard: '', measure: '' }];
+      if (PAIR_CAP && pairs.length > PAIR_CAP) omittedPairs += pairs.length - PAIR_CAP;
+      const ce = classifyEvidence(r && r.evidence);
+      evCounts[ce.status] = (evCounts[ce.status] || 0) + 1;
+      if (ce.status === 'unverifiable') {
+        if (ce.invalid && ce.invalid.length) refNotes.push(ce.invalid.join(', '));
+        else genericUnverifiable++;
+      }
       const row = {
         task: task,
         /* 예전 필드(첫 쌍) + 쌍 배열 — 화면·저장·PDF 가 둘 다 읽는다 */
-        hazard: pairs.length ? pairs[0].hazard : '',
-        measure: pairs.length ? pairs[0].measure : '',
-        hazards: pairs.length ? pairs.slice(0, detailed ? 4 : 1) : [{ hazard: '', measure: '' }],
+        hazard: keptPairs.length ? keptPairs[0].hazard : '',
+        measure: keptPairs.length ? keptPairs[0].measure : '',
+        hazards: keptPairs,
         /* 무이미지(텍스트 기반) 초안은 사진 파일명 근거를 남기지 않는다 */
-        evidence: noImages ? '입력정보 기반' : (cleanText(r && r.evidence, 160) || '입력정보 기반')
+        evidence: ce.evidence,
+        evidenceStatus: ce.status,
+        evidenceLabel: ce.label
       };
+      if (ce.mixed) row.evidenceMixed = true;
+      if (ce.unlinked) row.evidenceUnlinked = true;
+      if (ce.status === 'unverifiable' && ce.rawText) row.evidenceRaw = ce.rawText;
       /* 평가 칸은 쌍(hazards[])에만 두고, 첫 쌍 값을 행에도 비춰 둔다(저장·양식 채우기 호환) */
-      if (pairs.length) {
-        EVAL_FIELDS.forEach(function (k) { if (pairs[0][k]) row[k] = pairs[0][k]; });
+      if (keptPairs.length) {
+        EVAL_FIELDS.forEach(function (k) { if (keptPairs[0][k]) row[k] = keptPairs[0][k]; });
+        ['scoreSource', 'reviewRequired', 'reviewLabel', 'aiScore', 'aiGrade', 'evalPending'].forEach(function (k) {
+          if (keptPairs[0][k]) row[k] = keptPairs[0][k];
+        });
       }
       out.phases[idx].rows.push(row);
     });
   });
   /* 줄 수 상한은 「모델이 폭주하지 않게」 두는 안전판일 뿐 — 13줄·1쪽에 맞추는 값이 아니다 */
-  out.phases.forEach(function (p) { p.rows = p.rows.slice(0, detailed ? 16 : 4); });
+  out.phases.forEach(function (p) {
+    if (p.rows.length > ROW_CAP) omittedRows += p.rows.length - ROW_CAP;
+    p.rows = p.rows.slice(0, ROW_CAP);
+  });
+  /* 축약·미분석·근거 확인 불가는 결과에 명시한다(안전 확정 금지) */
+  if (!detailed) out.limitations.push('간단 모드 — 화면·요약만 단순화한 초안이며 현장 확인 전 안전을 확정하지 않습니다.');
+  if (noImages) out.limitations.push('전송된 이미지 없음 — 입력정보 기반 추론입니다(사진 관찰 아님).');
+  if (omittedRows) {
+    out.limitations.push((detailed ? '표시 안전 한도(단계당 ' + ROW_CAP + '행)를 넘어 ' : '표시 한도로 ') + omittedRows + '행 생략' +
+      (detailed ? ' — 이 결과는 일부 행이 빠진 부분 결과입니다.' : ' — 상세 모드로 다시 분석하세요.'));
+    out.needCheck.push('일부 행이 표시 한도로 생략됨(' + omittedRows + '행) — 현장 확인·상세 재분석 필요');
+  }
+  if (omittedPairs) {
+    out.limitations.push('위험쌍 한도로 ' + omittedPairs + '쌍 생략 — 상세 모드로 다시 분석하세요.');
+    out.needCheck.push('일부 위험쌍이 생략됨(' + omittedPairs + '쌍) — 현장 확인 필요');
+  }
+  if (omittedFlow) {
+    out.limitations.push('작업 Flow 한도(' + FLOW_CAP + '단계)를 넘어 ' + omittedFlow + '단계 생략' + (detailed ? ' — 이 결과는 부분 결과입니다.' : ''));
+  }
+  if (omittedObserved) out.limitations.push('관측 항목 한도(' + LIST_CAP + '개)를 넘어 ' + omittedObserved + '개 생략');
+  if (omittedNeed) out.limitations.push('확인 필요 항목 한도(' + LIST_CAP + '개)를 넘어 ' + omittedNeed + '개 생략');
+  if (tstat.trunc) out.limitations.push('긴 문장 잘림 — 일부 문장이 칸 길이 한도로 줄어들었습니다(' + tstat.trunc + '곳). 원문 확인이 필요합니다.');
+  const refNotesUniq = Array.from(new Set(refNotes)).slice(0, 6);
+  if (refNotesUniq.length) {
+    out.limitations.push('전송되지 않은 근거 참조 차단: ' + refNotesUniq.join(', '));
+    out.needCheck.push('근거 확인 필요 — 전송되지 않은 근거 참조(' + refNotesUniq.join(', ') + ')는 확인 불가로 표시했습니다.');
+  }
+  if (unlinkedObserved) {
+    out.limitations.push('전송된 이미지와 연결되지 않은 관측 서술 ' + unlinkedObserved + '건 — 확인 불가로 표시했습니다.');
+    out.needCheck.push('근거 확인 필요 — 전송된 이미지/프레임과 연결되지 않은 서술 ' + unlinkedObserved + '건(' + obsNotes.slice(0, 3).join(' / ') + ')');
+  }
+  if (genericUnverifiable) {
+    out.limitations.push('근거 참조를 확인할 수 없는 행 ' + genericUnverifiable + '건');
+    out.needCheck.push('근거 참조 확인 필요 — ' + genericUnverifiable + '건은 전송된 이미지/프레임과 연결되지 않았습니다.');
+  }
+  out.evidenceSummary = {
+    sentImages: verifier.sentCount,
+    observed: evCounts.observed,
+    inferred: evCounts.inferred,
+    unverifiable: evCounts.unverifiable,
+    total: evCounts.observed + evCounts.inferred + evCounts.unverifiable
+  };
   return out;
 }
 
@@ -400,9 +716,9 @@ async function callModel(model, parts, timeoutMs, useSchema, opts) {
   }
   if (!/-lite/.test(model)) gen.thinkingConfig = { thinkingLevel: 'low' };
   const send = async function (g) {
-    const res = await fetch(ENDPOINT + '/' + model + ':generateContent?key=' + key, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+    const res = await fetch(ENDPOINT + '/' + model + ':generateContent', {
+      method: 'POST', redirect: 'error',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
       signal: ctl.signal,
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: (opts && opts.system) || SYSTEM }] },
@@ -426,18 +742,19 @@ async function callModel(model, parts, timeoutMs, useSchema, opts) {
     }
     if (!r.res.ok) {
       const msg = (r.j && r.j.error && r.j.error.message) || '';
-      return { ok: false, status: r.res.status, reason: String(msg).slice(0, 160) };
+      return { ok: false, status: r.res.status, reason: 'provider_http_error' };
     }
     const cand = ((r.j.candidates || [])[0]) || {};
     const partsOut = (cand.content && cand.content.parts) || [];
     const out = partsOut.map(function (p) { return p.text || ''; }).join('').trim();
     if (!out) {
       const why = (r.j.promptFeedback && r.j.promptFeedback.blockReason) || cand.finishReason || 'empty';
-      return { ok: false, status: 200, reason: String(why) };
+      return { ok: false, status: 200, reason: 'provider_empty' };
     }
+    if(RESPONSE.hasCredential(out,undefined))return {ok:false,status:200,kind:'error',reason:'provider_response_blocked'};
     return { ok: true, text: out, finish: cand.finishReason || '' };
   } catch (e) {
-    return { ok: false, status: 0, reason: ctl.signal.aborted ? 'timeout' : String((e && e.message) || e).slice(0, 120) };
+    return { ok: false, status: 0, reason: ctl.signal.aborted ? 'timeout' : 'provider_transport_error' };
   } finally {
     if (own) ab.finish();
   }
@@ -470,7 +787,7 @@ async function visionChat(opts) {
   }, opts.headers || {});
   try {
     const res = await fetch(opts.endpoint, {
-      method: 'POST', headers: headers, signal: ctl.signal, body: JSON.stringify(body)
+      method: 'POST', redirect: 'error', headers: headers, signal: ctl.signal, body: JSON.stringify(body)
     });
     const text = await res.text();
     let j = {};
@@ -478,14 +795,15 @@ async function visionChat(opts) {
     if (!res.ok) {
       const err = (j && j.error) || {};
       const msg = typeof err === 'string' ? err : (err.message || err.code || '');
-      return { ok: false, status: res.status, reason: String(msg || text.slice(0, 120)).slice(0, 160) };
+      return { ok: false, status: res.status, reason: 'provider_http_error' };
     }
     const ch = ((j && j.choices) || [])[0] || {};
     const out = String((ch.message && ch.message.content) || '').trim();
-    if (!out) return { ok: false, status: 200, reason: String(ch.finish_reason || 'empty') };
+    if (!out) return { ok: false, status: 200, reason: 'provider_empty' };
+    if(RESPONSE.hasCredential(out,undefined))return {ok:false,status:200,kind:'error',reason:'provider_response_blocked'};
     return { ok: true, text: out, truncated: ch.finish_reason === 'length' };
   } catch (e) {
-    return { ok: false, status: 0, reason: ctl.signal.aborted ? 'timeout' : String((e && e.message) || e).slice(0, 120) };
+    return { ok: false, status: 0, reason: ctl.signal.aborted ? 'timeout' : 'provider_transport_error' };
   } finally {
     if (own) ab.finish();
   }
@@ -496,19 +814,20 @@ const BACKUP_JSON_NOTE = [
   '',
   '[출력 형식 — 아래 키를 모두 가진 JSON 객체 하나만 출력하고, 코드블록·설명 문장을 붙이지 않는다]',
   '{"summary":"작업개요 2~4문장","flow":["1. ...","2. ..."],',
-  ' "phases":[{"phase":"1. 작업전","rows":[{"task":"","hazards":[{"hazard":"","measure":""}],"evidence":""}]},',
+  ' "phases":[{"phase":"1. 작업전","rows":[{"task":"","hazards":[{"hazard":"","measures":["예방대책"]}],"evidence":""}]},',
   '           {"phase":"2. 작업시","rows":[...]},{"phase":"3. 작업종료 후","rows":[...]}],',
-  ' "observed":["사진 또는 입력정보에서 확인된 항목"],"needCheck":["추가 확인 필요 사항"],"ppe":["보호구"],"tools":["공구"]}',
-  'summary·observed·needCheck 는 비우지 말고 채운다. 각 hazards 항목의 measure 도 비우지 않는다.',
-  '한 작업 내용에 위험이 여럿이면 하나의 row 안 hazards 배열에 쌍을 여러 개 넣는다(작업 내용을 반복해 행을 늘리지 않는다).'
+  ' "observed":["사진 또는 입력정보에서 확인된 항목"],"needCheck":["추가 확인 필요 사항"],"coverage":{"scope":"standard","complete":true,"unverified":[]},"ppe":["보호구"],"tools":["공구"]}',
+  'summary·observed·needCheck 는 비우지 말고 채운다. 각 hazards 항목의 measures에 실제로 필요한 예방대책을 별개 항목으로 담는다.',
+  '한 작업 내용에 위험이 여럿이면 하나의 row 안 hazards 배열에 쌍을 여러 개 넣는다(작업 내용을 반복해 행을 늘리지 않는다).',
+  '짧은 단순 작업이면 억지로 늘리지 말고 coverage.scope="simple" 과 unverified·needCheck 로 미확인 범위를 밝힌다.'
 ].join('\n');
 
 /* 응답 문자열 → 채택 가능한 JSA 인지 확인한다(파싱·정규화·행 수). */
-function usableResult(r, detailLevel, hasImages) {
+function usableResult(r, detailLevel, hasImages, opts) {
   if (!r || !r.ok) return null;
   const parsed = parseJsonLoose(r.text);
   if (!parsed) return null;
-  const result = normalize(parsed, detailLevel, hasImages);
+  const result = normalize(parsed, detailLevel, hasImages, opts);
   const rows = countRows(result);
   if (!rows && !result.flow.length) return null;
   return { result: result, rows: rows };
@@ -525,7 +844,10 @@ async function hedgedPrimary(ctx) {
   const phaseEnd = started + GEMINI_PHASE_MS;
   const tries = [];
   const images = pickEven(ctx.images || [], BACKUP_PHOTO_MAX);
+  const groqSentImages = images.map(function (im) { return { name: im && im.name, ts: im && im.ts }; });
+  const geminiSentImages = Array.isArray(ctx.geminiSentImages) ? ctx.geminiSentImages : (ctx.images || []).map(function (im) { return { name: im && im.name, ts: im && im.ts }; });
   const hasImages = (ctx.images || []).length > 0;
+  const nOpts = { evalRules: ctx.evalRules || null, isVideo: !!ctx.isVideo };
   const state = { settled: false, winner: '', geminiDone: false, groqStarted: false, groqDone: false, hedged: false };
   let geminiAb = null, groqAb = null, hedgeTimer = null, wake = null;
   const outcome = new Promise(function (r) { wake = r; });
@@ -565,7 +887,7 @@ async function hedgedPrimary(ctx) {
       headers: {}, timeoutMs: left, maxTokens: Math.min(ctx.maxTokens || 4096, 8192), abort: groqAb
     }).then(function (r) {
       if (state.settled) return;
-      const u = usableResult(r, ctx.detailLevel, hasImages);
+      const u = usableResult(r, ctx.detailLevel, hasImages, Object.assign({ sentImages: groqSentImages }, nOpts));
       if (u) {
         settle('groq', { provider: 'groq', model: model, result: u.result, rows: u.rows, truncated: !!r.truncated, hedged: state.hedged });
         return;
@@ -574,7 +896,7 @@ async function hedgedPrimary(ctx) {
       state.groqDone = true;
       exhausted();
     }, function (e) {
-      tries.push('groq error ' + String((e && e.message) || e).slice(0, 80));
+      tries.push('groq error ' + 'provider_transport_error');
       state.groqDone = true;
       exhausted();
     });
@@ -602,7 +924,7 @@ async function hedgedPrimary(ctx) {
         }
       }
       if (r.ok) {
-        const u = usableResult(r, ctx.detailLevel, hasImages);
+        const u = usableResult(r, ctx.detailLevel, hasImages, Object.assign({ sentImages: geminiSentImages }, nOpts));
         if (u) {
           settle('gemini', { provider: 'gemini', model: model, result: u.result, rows: u.rows, truncated: r.finish === 'MAX_TOKENS', hedged: state.hedged });
           return;
@@ -633,7 +955,9 @@ async function backupAnalyze(ctx) {
   /* 영상은 8장을 받지만 백업은 3장만 보낸다 — 앞 3장만 자르면 전부 '작업전' 구간이 되어
      시간 순서가 사라지므로, 처음·중간·끝을 균등 간격으로 고른다. */
   const images = pickEven(ctx.images || [], BACKUP_PHOTO_MAX);
+  const sentImages = images.map(function (im) { return { name: im && im.name, ts: im && im.ts }; });
   const hasImages = (ctx.images || []).length > 0;
+  const nOpts = { evalRules: ctx.evalRules || null, isVideo: !!ctx.isVideo, sentImages: sentImages };
   const chains = [
     { provider: 'groq', endpoint: GROQ_ENDPOINT, key: process.env.GROQ_API_KEY, models: GROQ_VISION_MODELS, headers: {}, maxTokens: Math.min(ctx.maxTokens || 4096, 8192), untilMs: 78000, callMs: 24000 },
     { provider: 'openrouter', endpoint: OPENROUTER_ENDPOINT, key: process.env.OPENROUTER_API_KEY, models: OPENROUTER_VISION_MODELS, headers: { 'HTTP-Referer': OPENROUTER_REFERER, 'X-Title': 'HSE-Hub' }, maxTokens: 4096, untilMs: 108000, callMs: 28000 }
@@ -655,7 +979,7 @@ async function backupAnalyze(ctx) {
         maxTokens: chain.maxTokens
       });
       if (!r.ok) { tries.push(chain.provider + ' ' + model + ' ' + (r.status || '') + ' ' + (r.reason || '')); continue; }
-      const u = usableResult(r, ctx.detailLevel, hasImages);
+      const u = usableResult(r, ctx.detailLevel, hasImages, nOpts);
       if (!u) { tries.push(chain.provider + ' ' + model + ' unusable'); continue; }
       return { provider: chain.provider, model: model, result: u.result, rows: u.rows, truncated: !!r.truncated };
     }
@@ -676,6 +1000,8 @@ async function analyzeWithUserKey(ctx) {
   const isChat = ctx.userKey.provider !== 'gemini';
   const systemText = ctx.systemText + (isChat ? BACKUP_JSON_NOTE : '');
   const hasImages = (ctx.images || []).length > 0;
+  const byokSentImages = (ctx.images || []).map(function (im) { return { name: im && im.name, ts: im && im.ts }; });
+  const nOpts = { evalRules: ctx.evalRules || null, isVideo: !!ctx.isVideo, sentImages: byokSentImages };
   for (const model of models) {
     const left = ctx.deadline - Date.now();
     if (left < 15000) { tries.push(model + ' budget'); break; }
@@ -700,7 +1026,7 @@ async function analyzeWithUserKey(ctx) {
     }
     const parsed = parseJsonLoose(r.text);
     if (!parsed) { tries.push(model + ' unparsable'); continue; }
-    const result = normalize(parsed, ctx.detailLevel, hasImages);
+    const result = normalize(parsed, ctx.detailLevel, hasImages, nOpts);
     const rows = countRows(result);
     if (!rows && !result.flow.length) { tries.push(model + ' empty_result'); continue; }
     return { ok: true, provider: ctx.userKey.provider, model: model, result: result, rows: rows, truncated: !!r.truncated };
@@ -938,6 +1264,24 @@ function ruleSplit(text, meta) {
   };
 }
 
+/* Issue #34 HSE-JSA-EXPLICIT-AI-ROUTE-01 — 명시적 AI 경로 사전 검사.
+   · aiRoute='byos' : 공식 승인 전 사용 불가(로그인 시뮬레이션 없음)
+   · aiRoute='byok' 인데 유효한 저장 키가 없으면 : 무음 무료 전환 없이 명시적 오류
+   · aiRoute='free' : readUserKey 가 null 을 돌려주므로 userKey 가 함께 와도 무시된다. */
+function routePrecheck(body, res) {
+  const route = BYOK.routeOf(body);
+  res.setHeader('Cache-Control', 'no-store');
+  if (route === 'byos') {
+    res.status(200).json({ ok: false, error: 'byos_pending', message: '개인 구독 로그인(BYOS)은 공식 승인 전까지 사용할 수 없습니다.', failureCategory: 'byos_pending', fallbackOccurred: false });
+    return { blocked: true };
+  }
+  if (route === 'byok' && !BYOK.readUserKey(body)) {
+    res.status(200).json({ ok: false, error: 'user_key_missing', message: '개인 API 키(BYOK) 경로가 선택되었지만 유효한 저장 키가 없습니다. 키를 등록하거나 사이트 기본 무료 AI를 선택해 주세요.', failureCategory: 'byok_missing', fallbackOccurred: false, detail: 'provider_failed' });
+    return { blocked: true };
+  }
+  return { blocked: false };
+}
+
 /* mode:'split' 처리 — AI 3단 → 규칙 기반 순서. 언제나 200 + 목록을 돌려준다. */
 async function handleSplit(res, body, started) {
   const rawText = String((body && (body.sourceText || body.text)) || '').replace(/\r/g, '').trim();
@@ -958,8 +1302,9 @@ async function handleSplit(res, body, started) {
     }, payload));
   };
 
-  /* 0순위: 본인 AI 키(BYOK) — 텍스트만 보낸다 */
+  /* 0순위: 본인 AI 키(BYOK) — 텍스트만 보낸다. aiRoute='free' 면 readUserKey 가 null */
   const userKey = BYOK.readUserKey(body);
+  let splitUserKeyFailKind = '';
   if (userKey) {
     const models = BYOK.modelsFor(userKey.provider, 'text');
     for (const model of models) {
@@ -972,15 +1317,34 @@ async function handleSplit(res, body, started) {
         jsonMode: userKey.provider === 'openai',
         maxTokens: 3000, timeoutMs: left
       });
-      if (!r.ok) { tries.push('user ' + model + ' ' + (r.status || '') + ' ' + (r.reason || '')); if (r.kind === 'auth') break; continue; }
+      if (!r.ok) { splitUserKeyFailKind = r.kind || 'error'; tries.push('user ' + model + ' ' + (r.status || '') + ' ' + (r.reason || '')); if (r.kind === 'auth') break; continue; }
       const parsed = parseJsonLoose(r.text);
       const norm = normalizeSplit(parsed);
       if (!norm.tasks.length) { tries.push('user ' + model + ' empty'); continue; }
-      finish({ tasks: norm.tasks, note: norm.note, provider: 'user:' + userKey.provider, usedUserKey: true, model: model, splitBy: 'ai' });
+      finish({ tasks: norm.tasks, note: norm.note, provider: 'user:' + userKey.provider, usedUserKey: true, model: model, splitBy: 'ai', fallbackOccurred: false, resultSource: 'live_ai' });
       return;
     }
   }
 
+  const splitByokWhy = (userKey && splitUserKeyFailKind) ? BYOK.messageFor(splitUserKeyFailKind, userKey.provider) : '';
+  const splitUserKeyCategory = splitUserKeyFailKind ? BYOK.userKeyFailureCategory(splitUserKeyFailKind) : '';
+  if (userKey && !userKey.fallbackToServer) {
+    const rule=ruleSplit(src,meta);
+    finish({tasks:rule.tasks,note:rule.note,splitBy:'rule',provider:'rule',
+      message:'본인 AI 자동 전환이 꺼져 있어 규칙 기반으로 나눴습니다.',
+      userKeyWarning: splitByokWhy ? splitByokWhy + ' 사이트 기본 AI로 자동 전환은 꺼져 있어 규칙 기반으로 나눴습니다.' : undefined,
+      failureCategory: splitUserKeyCategory || undefined, fallbackOccurred: false});
+    return;
+  }
+  const splitFellBack = !!(userKey && splitUserKeyFailKind);
+  const splitFallbackWarning = splitFellBack ? splitByokWhy + ' 사이트 기본 AI로 자동 전환했습니다.' : undefined;
+  const splitFallbackFields = function (extra) {
+    return Object.assign({
+      userKeyWarning: splitFallbackWarning,
+      failureCategory: splitFellBack ? splitUserKeyCategory : undefined,
+      fallbackOccurred: splitFellBack
+    }, extra || {});
+  };
   /* 1순위 Gemini (텍스트 전용) */
   if (process.env.GEMINI_API_KEY) {
     for (const model of MODELS) {
@@ -990,7 +1354,7 @@ async function handleSplit(res, body, started) {
       if (!r.ok) { tries.push('gemini ' + model + ' ' + (r.status || '') + ' ' + (r.reason || '')); continue; }
       const norm = normalizeSplit(parseJsonLoose(r.text));
       if (!norm.tasks.length) { tries.push('gemini ' + model + ' empty'); continue; }
-      finish({ tasks: norm.tasks, note: norm.note, provider: 'gemini', model: model, splitBy: 'ai' });
+      finish(splitFallbackFields({ tasks: norm.tasks, note: norm.note, provider: 'gemini', model: model, splitBy: 'ai', resultSource: 'live_ai' }));
       return;
     }
   } else {
@@ -1019,22 +1383,25 @@ async function handleSplit(res, body, started) {
     if (!r.ok) { tries.push(chain.provider + ' ' + (r.status || '') + ' ' + (r.reason || '')); continue; }
     const norm = normalizeSplit(parseJsonLoose(r.text));
     if (!norm.tasks.length) { tries.push(chain.provider + ' empty'); continue; }
-    finish({ tasks: norm.tasks, note: norm.note, provider: chain.provider, model: chain.model, splitBy: 'ai' });
+    finish(splitFallbackFields({ tasks: norm.tasks, note: norm.note, provider: chain.provider, model: chain.model, splitBy: 'ai', resultSource: 'live_ai' }));
     return;
   }
 
   /* 마지막: 규칙 기반 분리 — AI 없이도 목록을 돌려준다 */
   const rule = ruleSplit(src, meta);
-  finish({
+  finish(splitFallbackFields({
     tasks: rule.tasks, note: rule.note, splitBy: 'rule', provider: 'rule',
-    aiTried: tries.join(' | ').slice(0, 240),
+    aiTried: 'provider_failed',
+    failureCategory: splitFellBack ? splitUserKeyCategory : 'provider_failed',
+    serverFailureCategory: 'provider_failed',
     message: rule.tasks.length
       ? 'AI 없이 문서의 번호·표 줄을 기준으로 나눴습니다. 화면에서 작업명을 확인·수정해 주세요.'
       : '문서에서 작업 목록을 찾지 못했습니다. 화면에서 직접 작업명을 적어 주세요.'
-  });
+  }));
 }
 
 module.exports = async function handler(req, res) {
+  const responseGuard=RESPONSE.protect(res);
   /* 공통 보안 관문 — Origin/CORS(허용 목록만 반사, * 제거) → 메서드 → Content-Type */
   const g = G.enter(req, res, { route: 'jsa-analyze', methods: ['POST'], methodMessage: 'POST 로 호출하세요.' });
   if (!g.ok) return;
@@ -1051,6 +1418,7 @@ module.exports = async function handler(req, res) {
   const started = Date.now();
   try {
     const body = await readBody(req);
+    responseGuard.addKey(body && body.userKey && body.userKey.apiKey);
     /* 스키마·텍스트/이미지 상한 검증 — 실패하면 외부 AI 호출 0회 */
     const v = G.validate('jsa-analyze', body);
     if (!v.ok) { res.status(v.status || 400).json({ ok: false, error: v.error, message: v.message }); return; }
@@ -1061,6 +1429,8 @@ module.exports = async function handler(req, res) {
          문서 추출 원문(sourceText)과 화면 입력 meta 4개 필드만 검사한다. 차단 시 422(유형 코드만). */
       const pv = P.inspect('jsa-analyze', body);
       if (!pv.ok) { P.reject(res, pv); return; }
+      /* 명시적 AI 경로 사전 검사 — 무료 선택 시 키 미사용, BYOK 미등록 시 무음 무료 전환 없음 */
+      if (routePrecheck(body, res).blocked) return;
       /* SEC-05B 영속 AI 한도 — 외부 공급자 호출 전 예약·판정 */
       const lim = await L.reserve({ sub: a.auth.sub, role: a.auth.role, route: 'jsa-analyze' });
       if (!lim.ok) { L.sendUnavailable(res, lim); return; }
@@ -1092,7 +1462,30 @@ module.exports = async function handler(req, res) {
       return;
     }
     const taskName = String(meta.taskName || '').trim();
-    const usable = photos.filter(function (p) { return p && p.data; });
+    const frameStampsRaw = Array.isArray(body && body.frameTimestamps) ? body.frameTimestamps : null;
+    const usable = [];
+    const usedNames = {};
+    function uniqueSentName(nm) {
+      const base = String(nm || 'photo');
+      const k0 = base.toLowerCase();
+      if (!usedNames[k0]) { usedNames[k0] = 1; return base; }
+      const dot = base.lastIndexOf('.');
+      const stem = dot > 0 ? base.slice(0, dot) : base;
+      const ext = dot > 0 ? base.slice(dot) : '';
+      let n = 2;
+      while (usedNames[(stem + ' (' + n + ')' + ext).toLowerCase()]) n++;
+      const outName = stem + ' (' + n + ')' + ext;
+      usedNames[outName.toLowerCase()] = 1;
+      return outName;
+    }
+    photos.forEach(function (p, idx) {
+      if (!p || !p.data) return;
+      const nm = uniqueSentName(safeName(p.name, idx));
+      let ts = null;
+      if (frameStampsRaw && typeof frameStampsRaw[idx] === 'number' && isFinite(frameStampsRaw[idx]) && frameStampsRaw[idx] >= 0) ts = frameStampsRaw[idx];
+      if (ts == null) ts = parseFrameSeconds(nm);
+      usable.push({ name: nm, mimeType: String(p.mimeType || 'image/jpeg'), data: String(p.data || ''), ts: ts, id: 'img' + (usable.length + 1) });
+    });
     if (!taskName && !usable.length) {
       res.status(400).json({
         ok: false, error: 'missing_input',
@@ -1108,6 +1501,10 @@ module.exports = async function handler(req, res) {
     const pv = P.inspect('jsa-analyze', body);
     if (!pv.ok) { P.reject(res, pv); return; }
 
+    /* Issue #34 HSE-JSA-EXPLICIT-AI-ROUTE-01 — 명시적 경로 사전 검사(BYOS 대기·BYOK 키 없음)
+       무료 경로(aiRoute='free')는 readUserKey 가 null 이라 키가 절대 사용되지 않는다. */
+    if (routePrecheck(body, res).blocked) return;
+
     /* SEC-05B 영속 AI 한도 — 검증된 로그인 사용자 UUID·서버 판정 등급으로 외부 AI 호출 전에 예약·판정.
        미설정·오타는 fail-closed, 저장소 실패·시간 초과·계약 위반은 503 fail-closed(공급자 호출 0).
        명시적 오프라인 테스트 전용 모드(offline-test-only)만 테스트 호환 통과. */
@@ -1115,21 +1512,26 @@ module.exports = async function handler(req, res) {
     if (!lim.ok) { L.sendUnavailable(res, lim); return; }
     if (lim.allowed === false) { L.sendDenied(res, lim); return; }
 
-    const parts = [{ text: buildPrompt(meta, usable.map(function (p, i) { return safeName(p.name, i); }), isVideo) }];
+    const parts = [{ text: buildPrompt(meta, usable.map(function (p) { return p.name; }), isVideo) }];
     const promptText = parts[0].text;
-    usable.forEach(function (p, i) {
+    const geminiSentImages = [];
+    usable.forEach(function (p) {
       const data = String(p.data || '');
       if (!data) return;
       if (data.length > MAX_IMAGE_B64) return;      /* 너무 큰 장은 건너뛴다(전체 실패 방지) */
       const mime = String(p.mimeType || 'image/jpeg');
       if (!/^image\/(jpeg|jpg|png|webp|heic|heif)$/i.test(mime)) return;
-      parts.push({ text: '[사진 파일명: ' + safeName(p.name, i) + ']' });
+      /* 실제로 공급자에게 전송된 이미지/프레임 목록 — Q34-04 근거 대조의 정본 */
+      geminiSentImages.push({ name: p.name, ts: p.ts, id: p.id });
+      parts.push({ text: '[사진 파일명: ' + p.name + ']' });
       parts.push({ inlineData: { mimeType: mime === 'image/jpg' ? 'image/jpeg' : mime, data: data } });
     });
 
     /* ---------------- 0순위: 본인 AI 키(BYOK) ---------------- */
     const userKey = BYOK.readUserKey(body);
     let userKeyWarning = '';
+    let userKeyFailKind = '';
+    let userKeyFailCategory = '';
     if (userKey) {
       const u = await analyzeWithUserKey({
         started: started,
@@ -1138,12 +1540,16 @@ module.exports = async function handler(req, res) {
         userKey: userKey,
         systemText: systemText,
         promptText: promptText,
-        images: usable.map(function (p, i) { return { label: safeName(p.name, i), mimeType: String(p.mimeType || 'image/jpeg'), data: String(p.data || '') }; })
+        images: usable.map(function (p) { return { name: p.name, mimeType: String(p.mimeType || 'image/jpeg'), data: String(p.data || ''), ts: p.ts }; })
           .filter(function (im) { return im.data && im.data.length <= MAX_IMAGE_B64; }),
         detailLevel: detailLevel,
-        maxTokens: maxTokens
+        maxTokens: maxTokens,
+        evalRules: evalRules,
+        isVideo: isVideo
       });
       if (u && u.ok) {
+        COV.noteMediaCoverage(u.result, usable.length);
+        const covU = COV.attachCoverage(u.result, { detailLevel: detailLevel, provider: 'user:' + u.provider, model: u.model, truncated: !!u.truncated });
         res.setHeader('Cache-Control', 'no-store');
         res.status(200).json({
           ok: true,
@@ -1156,11 +1562,16 @@ module.exports = async function handler(req, res) {
           sourceType: isVideo ? 'video' : 'photo',
           basis: usable.length > 0 ? 'photo' : 'text',
           evaluation: evalInfo,
+          coverage: covU,
           result: u.result,
-          usage: { photos: usable.length, rows: u.rows, flowSteps: u.result.flow.length, userKey: true }
+          fallbackOccurred: false,
+          resultSource: 'live_ai',
+          usage: { photos: u.result.evidenceSummary && typeof u.result.evidenceSummary.sentImages === 'number' ? u.result.evidenceSummary.sentImages : usable.length, rows: u.rows, flowSteps: u.result.flow.length, userKey: true }
         });
         return;
       }
+      userKeyFailKind = (u && u.kind) || 'error';
+      userKeyFailCategory = BYOK.userKeyFailureCategory(userKeyFailKind);
       const why = BYOK.messageFor(u.kind, userKey.provider);
       if (!userKey.fallbackToServer) {
         res.setHeader('Cache-Control', 'no-store');
@@ -1172,7 +1583,10 @@ module.exports = async function handler(req, res) {
           userKeyKind: u.kind || 'error',
           detailLevel: detailLevel,
           message: why + ' 사이트 기본 AI로 자동 전환은 꺼져 있습니다. 키를 다시 확인하거나 아래에서 직접 입력해 주세요.',
-          detail: u.reason || '',
+          userKeyWarning: why,
+          failureCategory: userKeyFailCategory,
+          fallbackOccurred: false,
+          detail: 'provider_failed',
           fallback: blankSkeleton()
         });
         return;
@@ -1183,7 +1597,11 @@ module.exports = async function handler(req, res) {
     if (!process.env.GEMINI_API_KEY && !process.env.GROQ_API_KEY && !process.env.OPENROUTER_API_KEY) {
       res.status(200).json({
         ok: false, error: 'no_key',
-        message: '서버에 AI API 키(GEMINI_API_KEY·GROQ_API_KEY·OPENROUTER_API_KEY)가 하나도 설정되어 있지 않습니다. 관리자에게 문의해 주세요.'
+        message: '서버에 AI API 키(GEMINI_API_KEY·GROQ_API_KEY·OPENROUTER_API_KEY)가 하나도 설정되어 있지 않습니다. 관리자에게 문의해 주세요.',
+        userKeyWarning: userKeyWarning || undefined,
+        failureCategory: userKeyFailCategory || 'server_no_key',
+        serverFailureCategory: 'no_key',
+        fallbackOccurred: !!userKeyFailCategory
       });
       return;
     }
@@ -1191,7 +1609,7 @@ module.exports = async function handler(req, res) {
     let lastErr = '';
     let upgraded = false;
     const geminiDeadline = started + GEMINI_PHASE_MS;
-    const backupImages = usable.map(function (p, i) { return { name: safeName(p.name, i), mimeType: String(p.mimeType || 'image/jpeg'), data: String(p.data || '') }; })
+    const backupImages = usable.map(function (p) { return { name: p.name, mimeType: String(p.mimeType || 'image/jpeg'), data: String(p.data || ''), ts: p.ts }; })
       .filter(function (im) { return im.data && im.data.length <= MAX_IMAGE_B64; });
 
     /* -------- 1순위 Gemini ∥ 2순위 Groq (헤지드) --------
@@ -1205,26 +1623,36 @@ module.exports = async function handler(req, res) {
       promptText: parts[0].text,
       images: backupImages,
       detailLevel: detailLevel,
-      maxTokens: maxTokens
+      maxTokens: maxTokens,
+      evalRules: evalRules,
+      isVideo: isVideo,
+      geminiSentImages: geminiSentImages
     });
 
     if (primary && primary.result) {
       let result = primary.result;
       let rowCount = primary.rows;
-      /* 상세 버전인데 행이 너무 적으면 같은 Gemini 모델에 한 번만 보강 요구(시간이 남을 때만) */
-      if (primary.provider === 'gemini' && detailed && !upgraded && rowCount < 8 && (geminiDeadline - Date.now()) > 20000) {
+      let finalTruncated = !!primary.truncated;
+      let supplemented = false;
+      /* 상세 버전 충분성은 공급자·BYOK 와 무관하게 같은 기준으로 판정한다.
+         Gemini 만 시간이 남을 때 같은 모델에 1회만 보강 요구(무한 재호출·비용 증가 금지).
+         Groq·OpenRouter·BYOK 는 자동 재호출 없이 부족하면 '부분 결과 · 누락 가능'을 명시한다. */
+      const cov0 = detailed ? COV.assessDetailed(result, { truncated: finalTruncated }) : null;
+      if (primary.provider === 'gemini' && detailed && !upgraded && cov0 && !cov0.sufficient && (geminiDeadline - Date.now()) > 20000) {
         upgraded = true;
-        const moreParts = parts.concat([{ text: '분량이 상세 버전 기준에 모자란다. 각 단계 4~8행, 한 작업에 위험이 여럿이면 hazards 에 2~4쌍, 합계 12~26행 상당(쌍 기준 20~40개), flow 8~12단계로 근거가 서는 범위에서 다시 작성하라. 줄 수나 한 쪽에 맞추려 줄이지 말고, 같은 내용을 반복하지 말고 동작·원인·대책 절차를 더 나누어라.' }]);
+        const moreParts = parts.concat([{ text: '분량이 상세 버전 기준에 모자란다. 각 단계 4~8행, 한 작업의 파악 가능한 모든 위험을 hazards에, 각각의 모든 예방대책을 measures 배열에 기록하고 flow는 근거가 서는 범위에서 다시 작성하라. 줄 수나 한 쪽에 맞추려 줄이지 말고, 같은 내용을 반복하지 말고 동작·원인·대책 절차를 더 나누어라. 단순한 작업이어 근거가 더없으면 억지로 늘리지 말고 coverage.scope="simple" 과 needCheck 로 미확인 범위를 밝혀라.' }]);
         const left3 = Math.min(GEMINI_CALL_MS, geminiDeadline - Date.now());
         const r2 = await callModel(primary.model, moreParts, left3, true, { maxTokens: maxTokens, system: systemText });
         if (r2.ok) {
           const p2 = parseJsonLoose(r2.text);
           if (p2) {
-            const n2 = normalize(p2, detailLevel, backupImages.length > 0);
-            if (countRows(n2) > rowCount) { result = n2; rowCount = countRows(n2); }
+            const n2 = normalize(p2, detailLevel, backupImages.length > 0, { sentImages: geminiSentImages, evalRules: evalRules, isVideo: isVideo });
+            if (countRows(n2) > rowCount) { result = n2; rowCount = countRows(n2); supplemented = true; finalTruncated = false; }
           }
         }
       }
+      COV.noteMediaCoverage(result, usable.length);
+      const cov = COV.attachCoverage(result, { detailLevel: detailLevel, provider: primary.provider, model: primary.model, truncated: finalTruncated, supplemented: supplemented });
       res.setHeader('Cache-Control', 'no-store');
       res.status(200).json({
         ok: true,
@@ -1232,13 +1660,17 @@ module.exports = async function handler(req, res) {
         model: primary.model,
         detailLevel: detailLevel,
         ms: Date.now() - started,
-        truncated: !!primary.truncated,
+        truncated: finalTruncated,
         hedged: primary.hedged || undefined,
         sourceType: isVideo ? 'video' : 'photo',
         basis: usable.length > 0 ? 'photo' : 'text',
         evaluation: evalInfo,
+        coverage: cov,
         result: result,
         userKeyWarning: userKeyWarning || undefined,
+        failureCategory: userKeyFailCategory || undefined,
+        fallbackOccurred: !!userKeyFailCategory,
+        resultSource: 'live_ai',
         usage: {
           photos: primary.provider === 'gemini' ? usable.length : Math.min(usable.length, BACKUP_PHOTO_MAX),
           rows: rowCount,
@@ -1258,9 +1690,13 @@ module.exports = async function handler(req, res) {
       images: backupImages,
       detailLevel: detailLevel,
       maxTokens: maxTokens,
-      only: ['openrouter']
+      only: ['openrouter'],
+      evalRules: evalRules,
+      isVideo: isVideo
     });
     if (backup && backup.result) {
+      COV.noteMediaCoverage(backup.result, usable.length);
+      const covB = COV.attachCoverage(backup.result, { detailLevel: detailLevel, provider: backup.provider, model: backup.model, truncated: !!backup.truncated });
       res.setHeader('Cache-Control', 'no-store');
       res.status(200).json({
         ok: true,
@@ -1271,8 +1707,12 @@ module.exports = async function handler(req, res) {
         truncated: !!backup.truncated,
         basis: usable.length > 0 ? 'photo' : 'text',
         evaluation: evalInfo,
+        coverage: covB,
         result: backup.result,
         userKeyWarning: userKeyWarning || undefined,
+        failureCategory: userKeyFailCategory || undefined,
+        fallbackOccurred: !!userKeyFailCategory,
+        resultSource: 'live_ai',
         usage: { photos: Math.min(usable.length, BACKUP_PHOTO_MAX), rows: backup.rows, flowSteps: backup.result.flow.length, backup: true }
       });
       return;
@@ -1286,7 +1726,10 @@ module.exports = async function handler(req, res) {
       detailLevel: detailLevel,
       message: 'AI 분석이 지금 응답하지 않습니다. 잠시 뒤 다시 시도하거나, 아래에서 직접 입력해 주세요.',
       userKeyWarning: userKeyWarning || undefined,
-      detail: lastErr.slice(0, 200),
+      failureCategory: userKeyFailCategory || 'provider_failed',
+      serverFailureCategory: 'provider_failed',
+      fallbackOccurred: !!userKeyFailCategory,
+      detail: 'provider_failed',
       fallback: blankSkeleton()
     });
   } catch (e) {
@@ -1298,7 +1741,7 @@ module.exports = async function handler(req, res) {
       res.status(413).json({ ok: false, error: 'payload_too_large', message: '요청 본문이 너무 큽니다. 사진 수나 크기를 줄여 다시 시도해 주세요.' });
       return;
     }
-    res.status(500).json({ ok: false, error: 'jsa_failed', message: String((e && e.message) || e) });
+    res.status(500).json({ ok: false, error: 'jsa_failed', message: 'JSA 분석 중 오류가 발생했습니다.' });
   }
 };
 
@@ -1322,3 +1765,5 @@ function blankSkeleton() {
 }
 
 module.exports.config = { maxDuration: 120 };   /* BUDGET_MS(110초) + 응답·오버헤드 여유 */
+/* 오프라인 회귀 시험용 내부 함수 참조(요청 처리에는 쓰이지 않는다) */
+module.exports._test = { normalize: normalize, makeEvidenceVerifier: makeEvidenceVerifier };

@@ -31,11 +31,11 @@
   SRI[FFLATE_SRC] = 'sha384-DT0Ls0mO7JmjTnT+oBuMhEJzYJO1zUqzuuMXNdnOmOQRIpN2BgSjvBV/j50NngIT';
   SRI[XLSX_SRC] = 'sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw';
 
-  var ACCEPT = '.pdf,.docx,.doc,.hwpx,.hwp,.xlsx,.xls,.txt,.csv,.jpg,.jpeg,.png,.webp,.heic,.heif';
-  var EXT_RE = /\.(pdf|docx|doc|hwpx|hwp|xlsx|xls|txt|csv)$/i;
+  var ACCEPT = '.pdf,.docx,.doc,.hwpx,.xlsx,.xls,.txt,.csv,.jpg,.jpeg,.png,.webp,.heic,.heif';
+  var EXT_RE = /\.(pdf|docx|doc|hwpx|xlsx|xls|txt|csv)$/i;
   var IMAGE_EXT_RE = /\.(jpe?g|png|webp|heic|heif|bmp|gif|tiff?)$/i;
   var IMAGE_ACCEPT = '.jpg,.jpeg,.png,.webp,.heic,.heif,image/*';
-  var LABEL = 'PDF·Word(DOCX·DOC)·한글(HWPX)·Excel(XLSX·XLS)·TXT·CSV·사진(JPG·PNG·스캔 PDF)';
+  var LABEL = 'PDF·Word(DOCX·DOC)·한글(HWPX)·Excel(XLSX·XLS)·TXT·CSV·사진(JPG·PNG·스캔 PDF) — 구형 .hwp는 HWPX·PDF로 변환 필요';
   var MAX_PDF_PAGES = 40;
   /* 스캔 PDF 판정: 페이지당 이만큼도 글자가 없으면 이미지 문서로 보고 페이지를 그린다 */
   var SCAN_MIN_CHARS_PER_PAGE = 80;
@@ -133,12 +133,15 @@
   }
 
   /* 스캔 이미지 PDF → 페이지를 캔버스에 그려 JPEG(base64) 로. 앞 최대 4쪽. */
-  async function pdfPageImages(file, maxPages) {
+  async function pdfPageImages(file, maxPages, selectedPages) {
     var pdf = await openPdf(file);
-    var count = Math.min(pdf.numPages, maxPages || MAX_SCAN_PAGES);
+    var targets = Array.isArray(selectedPages) ? selectedPages.filter(function (p) { return p >= 1 && p <= pdf.numPages; }) : Array.from({length: pdf.numPages}, function (_, i) { return i + 1; });
+    targets = targets.slice(0, maxPages || MAX_SCAN_PAGES);
     var images = [];
     var stem = String(file.name || 'document.pdf').replace(/\.pdf$/i, '').slice(0, 60);
-    for (var p = 1; p <= count; p++) {
+    for (var i = 0; i < targets.length; i++) {
+      var p = targets[i];
+      try {
       var page = await pdf.getPage(p);
       var v1 = page.getViewport({ scale: 1 });
       var scale = Math.min(3, Math.max(1, PDF_RENDER_LONG_SIDE / Math.max(1, Math.max(v1.width, v1.height))));
@@ -161,6 +164,7 @@
       });
       canvas.width = 0;
       canvas.height = 0;
+      } catch (e) { /* Preserve other rendered pages; missing pages are reported by extract. */ }
     }
     return { images: images, pages: pdf.numPages, rendered: images.length };
   }
@@ -325,6 +329,97 @@
     await loadScriptOnce(XLSX_SRC, function () { return !!window.XLSX; }, 'Excel 라이브러리를 불러오지 못했습니다. 네트워크를 확인하세요.');
     if (!window.XLSX) throw new Error('Excel 라이브러리를 초기화하지 못했습니다.');
     return window.XLSX;
+  }
+
+  /* D13 — Excel 형식 검증(묵시 텍스트 fallback 차단).
+     · .xlsx : 엄격한 ZIP 구조(EOCD·중앙디렉터리) + OOXML 패키지(xl/workbook.xml·[Content_Types].xml)를
+       실제로 열어 확인한다. DOCX 위장·가짜 PK 텍스트·손상 ZIP 은 SheetJS 에 넘기기 전에 거부.
+     · .xls  : 검증된 CFB(OLE) 안의 Workbook/Book 스트림 또는 명시적 raw BIFF 매직+구조만 허용.
+       PDF·CSV·HTML·UTF-16 TSV 를 .xls 로 바꾼 파일은 명확한 한국어 안내와 함께 거부한다. */
+  function excelFormatError(msg) {
+    var e = new Error(msg);
+    e.code = 'type_mismatch';
+    return e;
+  }
+  function xlsxZipError(name, err) {
+    return excelFormatError('파일 내용이 .xlsx 형식이 아닙니다 — Excel 통합 문서(ZIP 패키지) 구조를 찾지 못했습니다. 확장자만 바꾼 파일이나 손상된 파일은 Excel에서 다시 저장해 올려 주세요. (' + String((err && err.message) || err).slice(0, 80) + ')');
+  }
+  async function validateXlsxPackage(file) {
+    var buf = new Uint8Array(await file.arrayBuffer());
+    if (buf.length < 22 || buf[0] !== 0x50 || buf[1] !== 0x4B) throw typeMismatch(file.name, 'xlsx');
+    var zip;
+    try { zip = await zipOpen(buf); }
+    catch (e) { throw xlsxZipError(file.name, e); }
+    var names = zip.names();
+    var lower = {};
+    names.forEach(function (n) { lower[String(n).toLowerCase()] = n; });
+    if (!lower['xl/workbook.xml']) {
+      if (lower['word/document.xml']) throw excelFormatError('파일 내용이 .xlsx 형식이 아닙니다 — Word 문서(.docx)를 확장자만 .xlsx로 바꾼 파일로 보입니다. Excel 통합 문서(*.xlsx)로 저장해 올려 주세요.');
+      throw excelFormatError('파일 내용이 .xlsx 형식이 아닙니다 — Excel 통합 문서 구조(xl/workbook.xml)가 없습니다. Excel에서 다시 저장해 올려 주세요.');
+    }
+    if (!lower['[content_types].xml']) throw excelFormatError('파일 내용이 .xlsx 형식이 아닙니다 — Excel 패키지 구성([Content_Types].xml)이 없습니다. Excel에서 다시 저장해 올려 주세요.');
+    var wbxml = null;
+    try { wbxml = await zip.bytes(lower['xl/workbook.xml']); }
+    catch (e) { throw xlsxZipError(file.name, e); }
+    if (!wbxml || wbxml.length < 20) throw excelFormatError('파일 내용이 .xlsx 형식이 아닙니다 — 통합 문서 정의(xl/workbook.xml)가 비어 있거나 손상되었습니다.');
+    var head = decodeXmlEntities(UTF8_DEC.decode(wbxml.subarray(0, Math.min(wbxml.length, 8192))));
+    if (!/<(?:[A-Za-z0-9_]+:)?workbook\b/i.test(head) || !/<(?:[A-Za-z0-9_]+:)?sheets\b/i.test(head)) {
+      throw excelFormatError('파일 내용이 .xlsx 형식이 아닙니다 — xl/workbook.xml 이 Excel 통합 문서 구조가 아닙니다.');
+    }
+  }
+  /* D13 — BOF 레코드 타입 ↔ 버전 허용 페어.
+     BIFF2=opcode 0x0009/vers 0x0002, BIFF3=0x0209/0x0003, BIFF4=0x0409/0x0004,
+     BIFF5·7·8=0x0809/0x0500·0x0600. (SheetJS 가 쓰는 78바이트 raw BIFF3/4 는 vers 0x0003/0x0004)
+     기존에 허용하던 레거시 버전 표기(0x0000·0x0300·0x0400)는 같은 계열의 BOF 타입에만 남긴다. */
+  var BIFF_BOF_VERS = {
+    0x0009: [0x0000, 0x0002],
+    0x0209: [0x0003, 0x0300],
+    0x0409: [0x0004, 0x0400],
+    0x0809: [0x0500, 0x0600]
+  };
+  /* raw BIFF 워크북 스트림인지 — 첫 BOF 레코드의 타입·버전 페어와 바로 뒤 레코드 헤더의 구조까지 확인한다. */
+  function rawBiffCheck(u8) {
+    try {
+      if (!u8 || u8.length < 12) return { ok: false };
+      var dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+      var t0 = dv.getUint16(0, true);
+      if (!Object.prototype.hasOwnProperty.call(BIFF_BOF_VERS, t0)) return { ok: false };
+      var len0 = dv.getUint16(2, true);
+      if (len0 < 4 || len0 > 64 || 4 + len0 + 4 > u8.length) return { ok: false };
+      var vers = dv.getUint16(4, true);
+      if (BIFF_BOF_VERS[t0].indexOf(vers) < 0) return { ok: false };
+      var dt = dv.getUint16(6, true);
+      if (dt < 1 || dt > 0x0010) return { ok: false };
+      var p = 4 + len0;
+      var t1 = dv.getUint16(p, true);
+      var len1 = dv.getUint16(p + 2, true);
+      if (t1 === 0 || t1 > 0x0FFF || len1 > 8224) return { ok: false };
+      if (p + 4 + len1 > u8.length) return { ok: false };
+      var kind = t0 === 0x0809 ? (vers === 0x0600 ? 'biff8' : 'biff5') : (t0 === 0x0409 ? 'biff4' : (t0 === 0x0209 ? 'biff3' : 'biff2'));
+      return { ok: true, kind: kind };
+    } catch (e) { return { ok: false }; }
+  }
+  var CFB_SIG_BYTES = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
+  function hasCfbSig(u8) { for (var i = 0; i < 8; i++) if (u8[i] !== CFB_SIG_BYTES[i]) return false; return true; }
+  async function validateXls(file, sig) {
+    var u8 = new Uint8Array(await file.arrayBuffer());
+    if (!u8.length) throw typeMismatch(file.name, 'xls');
+    if (sig === 'ole') {
+      var streams = null;
+      try { streams = cfbStreams(u8); } catch (e) { streams = null; }
+      if (!streams) throw excelFormatError('파일 내용이 .xls 형식이 아닙니다 — OLE 복합문서 구조를 읽지 못했습니다(손상되었거나 확장자만 바꾼 파일). Excel에서 .xlsx로 저장해 올려 주세요.');
+      var hasBook = false;
+      streams.forEach(function (v, k) { if (/^(workbook|book)$/i.test(String(k))) hasBook = true; });
+      if (!hasBook) throw excelFormatError('파일 내용이 .xls 형식이 아닙니다 — OLE 안에 Excel 워크북 스트림(Workbook/Book)이 없습니다(Word 등 다른 문서일 수 있습니다). Excel에서 .xlsx로 저장해 올려 주세요.');
+      return;
+    }
+    var bf = rawBiffCheck(u8);
+    if (bf.ok) return;
+    if (sig === 'text' || sig === 'html' || sig === 'text-utf16' || sig === 'rtf') {
+      throw excelFormatError('파일 내용이 .xls 형식이 아닙니다 — CSV·HTML·텍스트를 .xls 확장자로 바꾼 파일은 지원하지 않습니다. Excel에서 「다른 이름으로 저장 → Excel 통합 문서(*.xlsx)」로 저장해 올려 주세요.');
+    }
+    if (sig === 'empty') throw typeMismatch(file.name, 'xls');
+    throw typeMismatch(file.name, 'xls');
   }
 
   async function sheetText(file) {
@@ -704,6 +799,67 @@
       .replace(/^\s+|\s+$/g, '');
   }
 
+  /* 파일 앞부분 시그니처로 확장자와 실제 내용이 맞는지 확인한다(F34-02/F34-03).
+     위조·손상·암호 파일은 본문 파서에 들어가기 전에 정확한 안내로 막는다. */
+  async function readHead(u8n) {
+    var file = u8n;
+    try {
+      if (file && typeof file.slice === 'function') {
+        var b = file.slice(0, 64);
+        if (b && b.arrayBuffer) return new Uint8Array(await b.arrayBuffer());
+      }
+      if (file && typeof file.arrayBuffer === 'function') return new Uint8Array(await file.arrayBuffer()).subarray(0, 64);
+    } catch (e) { /* ignore */ }
+    return new Uint8Array(0);
+  }
+  function sigOf(u8) {
+    if (!u8 || !u8.length) return 'empty';
+    function asc(a, b) { var s = ''; for (var i = a; i < b && i < u8.length; i++) s += String.fromCharCode(u8[i]); return s; }
+    if (u8[0] === 0xFF && u8[1] === 0xD8 && u8[2] === 0xFF) return 'jpeg';
+    if (u8[0] === 0x89 && u8[1] === 0x50 && u8[2] === 0x4E && u8[3] === 0x47) return 'png';
+    if (asc(0, 4) === 'GIF8') return 'gif';
+    if (asc(0, 2) === 'BM') return 'bmp';
+    if (asc(0, 4) === 'RIFF' && asc(8, 12) === 'WEBP') return 'webp';
+    if (asc(4, 8) === 'ftyp') return 'heic';
+    if (u8[0] === 0x1A && u8[1] === 0x45 && u8[2] === 0xDF && u8[3] === 0xA3) return 'webm';
+    if (asc(0, 5) === '%PDF-') return 'pdf';
+    if (u8[0] === 0x50 && u8[1] === 0x4B) return 'zip';
+    if (u8[0] === 0xD0 && u8[1] === 0xCF && u8[2] === 0x11 && u8[3] === 0xE0) return 'ole';
+    if (asc(0, 5) === '{\\rtf') return 'rtf';
+    var head = asc(0, Math.min(u8.length, 64));
+    if (/^\s*<(?:!doctype|html|\?xml|table|p\b)/i.test(head)) return 'html';
+    /* UTF-16 BOM 텍스트는 코드 단위마다 0 바이트가 섞여 있어 binary 로 보이기 쉽다 —
+       여기서는 BOM 이 있으면 text-utf16 후보로 넘기고, 정확한 검증은 extract 의 utf16TextCheck 가 한다. */
+    if (u8[0] === 0xFF && u8[1] === 0xFE && u8.length >= 2) return 'text-utf16';
+    if (u8[0] === 0xFE && u8[1] === 0xFF && u8.length >= 2) return 'text-utf16';
+    for (var z = 0; z < Math.min(u8.length, 64); z++) if (u8[z] === 0) return 'binary';
+    return 'text';
+  }
+  /* UTF-16 BOM 파일 전체를 엄격히 검증한다(EncodingError·NUL·제어문자 과다 거부) —
+     유효한 UTF-16LE BOM TXT · UTF-16BE BOM CSV 만 통과한다. 손상/잘린 파일은 계속 거부. */
+  async function utf16TextCheck(file) {
+    var buf = new Uint8Array(await file.arrayBuffer());
+    if (buf.length < 4) return { ok: false };
+    var le = buf[0] === 0xFF && buf[1] === 0xFE;
+    var be = buf[0] === 0xFE && buf[1] === 0xFF;
+    if ((!le && !be) || ((buf.length - 2) % 2) !== 0) return { ok: false };
+    var dec;
+    try { dec = new TextDecoder(le ? 'utf-16le' : 'utf-16be', { fatal: true }).decode(buf.subarray(2)); }
+    catch (e) { return { ok: false }; }
+    if (dec.indexOf('\u0000') >= 0) return { ok: false };
+    var ctrl = (dec.match(/[\u0001-\u0008\u000E-\u001F]/g) || []).length;
+    if (ctrl > Math.max(2, dec.length * 0.02)) return { ok: false };
+    if (!dec.replace(/\s/g, '').length) return { ok: false };
+    return { ok: true, text: dec };
+  }
+  function typeMismatch(name, ext) {
+    var e = new Error(String(name || '파일') + ' — 확장자(.=' + ext + ')와 실제 파일 내용이 다릅니다(손상되었거나 확장자만 바뀐 파일). 원본에서 다시 저장해 올려 주세요.');
+    /* 메시지에 이중 표기를 피하기 위해 호출부가 파일명을 붙이므로 짧은 문구로 */
+    e.message = '파일 내용이 .' + ext + ' 형식이 아닙니다(손상되었거나 확장자만 바뀐 파일). 원본에서 다시 저장해 올려 주세요.';
+    e.code = 'type_mismatch';
+    return e;
+  }
+
   async function extract(file) {
     if (!file) throw new Error('파일이 없습니다.');
     var ext = extOf(file.name);
@@ -715,8 +871,35 @@
     if (!EXT_RE.test(String(file.name || ''))) {
       throw new Error('지원하지 않는 형식입니다(' + (ext ? '.' + ext : '확장자 없음') + '). ' + LABEL + ' 파일을 올려 주세요.');
     }
+    var sig = sigOf(await readHead(file));
+    if (ext === 'pdf' && sig !== 'pdf') throw typeMismatch(file.name, 'pdf');
+    if (ext === 'docx' || ext === 'hwpx' || ext === 'xlsx') {
+      if (sig === 'ole') { var ee = new Error('암호가 걸린 Office 문서(또는 구형 .xls/.doc)로 보입니다 — 암호를 해제하거나 PDF로 저장해 올려 주세요.'); ee.code = 'encrypted'; throw ee; }
+      if (sig !== 'zip') throw typeMismatch(file.name, ext);
+    }
+    if (ext === 'xls' && sig === 'zip') throw typeMismatch(file.name, 'xls');
+    /* D13 — Excel 은 SheetJS 에 넘기기 전에 실제 패키지/워크북 구조를 먼저 검증한다.
+       (가짜 PK 텍스트→.xlsx 텍스트 fallback, PDF·CSV·TSV→.xls 묵시 통과를 막는다.) */
+    if (ext === 'xlsx') await validateXlsxPackage(file);
+    if (ext === 'xls') await validateXls(file, sig);
+    if (ext === 'txt' || ext === 'csv') {
+      if (sig === 'text-utf16') {
+        /* BOM 이 있어도 파일 전체가 유효한 UTF-16 텍스트인지 정확히 확인한 뒤에만 허용 */
+        var u16 = await utf16TextCheck(file);
+        if (!u16.ok) throw typeMismatch(file.name, ext);
+      } else if (!/^(text|empty)$/.test(sig)) {
+        throw typeMismatch(file.name, ext);
+      }
+    }
     var res;
-    if (ext === 'pdf') res = await pdfText(file);
+    if (ext === 'pdf') res = await pdfText(file).catch(function (err) {
+      if (err && /password|PasswordException/i.test(String(err.name || '') + ' ' + String(err.message || ''))) {
+        var pe = new Error('암호가 걸린 PDF입니다 — 암호를 해제하거나 텍스트를 복사해 붙여넣어 주세요.');
+        pe.code = 'encrypted'; throw pe;
+      }
+      var ne = new Error('PDF를 읽지 못했습니다(손상되었을 수 있습니다): ' + ((err && err.message) || err));
+      ne.code = 'parse_failed'; throw ne;
+    });
     else if (ext === 'docx') res = await docxText(file);
     else if (ext === 'doc') res = await docText(file);
     else if (ext === 'hwpx') res = await hwpxText(file);
@@ -726,20 +909,22 @@
     var text = tidy(res.text);
     var images = [];
     var scanned = false;
+    var imageCandidatePages = [], missingImagePages = [];
     if (ext === 'pdf') {
-      var len = plainLen(text);
+      /* Averages hide image-only pages in otherwise textual documents. Inspect each page. */
       var pageChars = res.pageChars || [];
-      var avg = pageChars.length
-        ? pageChars.reduce(function (n, v) { return n + v; }, 0) / pageChars.length
-        : len / Math.max(1, res.pages || 1);
-      if (len < 40 || avg < SCAN_MIN_CHARS_PER_PAGE) {
+      pageChars.forEach(function (n, i) { if (n < SCAN_MIN_CHARS_PER_PAGE) imageCandidatePages.push(i + 1); });
+      if (imageCandidatePages.length) {
         try {
-          var rendered = await pdfPageImages(file, MAX_SCAN_PAGES);
+          var rendered = await pdfPageImages(file, MAX_SCAN_PAGES, imageCandidatePages);
           images = rendered.images || [];
           scanned = images.length > 0;
-        } catch (e) { /* 렌더 실패 → 텍스트 결과만 쓴다 */ }
+        } catch (e) { /* Missing pages remain explicit. */ }
+        var renderedPages = new Set(images.map(function (im) { return im.page; }));
+        missingImagePages = imageCandidatePages.filter(function (p) { return !renderedPages.has(p); });
       }
     }
+
     if (!plainLen(text) && !images.length) {
       throw new Error('문서에서 글자를 찾지 못했습니다. 스캔 이미지 PDF이거나 빈 문서일 수 있습니다 — JSA 문서를 사진으로 찍어 올리거나 원문을 복사해 아래 칸에 붙여 넣어 주세요.');
     }
@@ -754,7 +939,9 @@
       format: res.format || '',
       scanned: scanned,          /* 스캔 이미지 PDF 로 판단해 페이지 이미지를 함께 돌려줌 */
       images: images,            /* [{name, mimeType, b64, w, h, page}] */
-      imageCount: images.length  /* 실제로 그린 페이지 수 */
+      imageCount: images.length, /* 실제로 그린 페이지 수 */
+      imageCandidatePages: imageCandidatePages,
+      missingImagePages: missingImagePages
     };
   }
 
@@ -770,6 +957,7 @@
     MAX_SCAN_PAGES: MAX_SCAN_PAGES,
     extOf: extOf,
     supports: function (name) { return EXT_RE.test(String(name || '')); },
+    needsConversion: function (name) { return extOf(name) === 'hwp'; },
     isImage: function (name) { return IMAGE_EXT_RE.test(String(name || '')); }
   };
 })();

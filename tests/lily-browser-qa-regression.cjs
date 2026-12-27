@@ -1,0 +1,30 @@
+'use strict';
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+const root=path.join(__dirname,'..'),H=fs.readFileSync(path.join(root,'jsa.html'),'utf8'),J=fs.readFileSync(path.join(root,'js/jsa.js'),'utf8'),P=fs.readFileSync(path.join(root,'js/jsa-p45.js'),'utf8'),V=fs.readFileSync(path.join(root,'js/jsa-video.js'),'utf8');
+let n=0;function check(name,ok){assert.ok(ok,name);console.log('PASS '+name);n++}
+function ex(s,name){const m=s.match(new RegExp('  (?:async )?function '+name+'\\([^\\n]*\\) \\{[\\s\\S]*?\\n  \\}'));if(!m)throw Error(name);return m[0]}
+check('single canonical editor review checkbox', (H.match(/id="chkReviewed"/g)||[]).length===1&&!H.includes('chkReviewed2')&&!J.includes('chkReviewed2'));
+check('preview link goes to canonical review',H.includes('href="#reviewGate"')&&H.includes('id="reviewGate" for="chkReviewed"'));
+check('single status badge in review label',H.includes('id="reviewState"')&&J.includes("$('reviewState')"));
+let g=new Function(`const nodes={};function mk(id){return {id,checked:false,attrs:{},classList:{toggle(){},add(){},remove(){}},setAttribute(k,v){this.attrs[k]=v},removeAttribute(k){delete this.attrs[k]},scrollIntoView(){this.scrolled=true},focus(){this.focused=true}}};const $=id=>nodes[id]??=mk(id);var state={doc:{}};var log=[];var toast=x=>log.push(x);var setTimeout=()=>{};var reviewEpoch=0,reviewWasOn=false;var closeOutPanel=()=>{};var setOutStatus=()=>{};`+[ex(J,'flashReviewBox'),ex(J,'gateReview'),ex(J,'syncOutputButtons')].join('\n')+`return {nodes,$,state,gateReview,syncOutputButtons,log}`)();
+g.syncOutputButtons();check('unreviewed PDF locked',g.$('btnPdf').attrs['aria-disabled']==='true'&&!g.gateReview());
+check('locked click scrolls and focuses sole checkbox',g.$('reviewGate').scrolled&&g.$('chkReviewed').focused);
+g.$('chkReviewed').checked=true;g.syncOutputButtons();check('single review unlocks both PDF and Excel',g.$('btnPdf').attrs['aria-disabled']==='false'&&g.$('btnXlsx').attrs['aria-disabled']==='false'&&g.gateReview());
+g.state.doc=null;g.syncOutputButtons();check('no document remains locked even if checked',g.$('btnPdf').attrs['aria-disabled']==='true'&&!g.gateReview());
+const fast=new Function(ex(V,'fmtStamp')+';'+ex(J,'stampSeconds')+';return {fmtStamp,stampSeconds}')();
+const adv=new Function("function pad2(n){return(n<10?'0':'')+n}"+[ex(P,'fmtTime'),ex(P,'fmtFrameTime'),ex(P,'fmtStamp'),ex(P,'frameSeconds')].join('\n')+';return{fmtFrameTime,fmtStamp,frameSeconds}')();
+const times=Array.from({length:20},(_,i)=>Math.round(i*5.8/19*1000)/1000);
+check('twenty fast frame labels unique',new Set(times.map(fast.fmtStamp)).size===20);
+check('twenty advanced frame labels unique',new Set(times.map(adv.fmtFrameTime)).size===20);
+check('fast millisecond fallback round trips',times.every(t=>Math.abs(fast.stampSeconds({ts:fast.fmtStamp(t)})-t)<1e-8));
+check('advanced millisecond fallback round trips',times.every(t=>Math.abs(adv.frameSeconds({ts:adv.fmtFrameTime(t)})-t)<1e-8));
+check('advanced names preserve millisecond precision',new Set(times.map(t=>adv.fmtStamp(adv.fmtFrameTime(t)))).size===20);
+check('minutes carry and legacy accepted',fast.fmtStamp(59.9999)==='01분00.000초'&&adv.fmtFrameTime(59.9999)==='01:00.000'&&fast.stampSeconds({ts:'00분03초'})===3&&adv.frameSeconds({ts:'00:03'})===3);
+check('duration boundary guard',fast.stampSeconds({ts:'1440분00.001초'})===null&&adv.frameSeconds({ts:'24:00:00.001'})===null);
+check('invalid fractional seconds rejected',fast.stampSeconds({ts:'00분60.001초'})===null&&adv.frameSeconds({ts:'00:60.001'})===null);
+check('numeric actual timestamp takes precedence',fast.stampSeconds({t:1.234,ts:'00분09초'})===1.234&&adv.frameSeconds({t:1.234,ts:'00:09'})===1.234);
+check('photo and upgrade current privacy warning',H.includes('현재 사진·영상 프레임의 외부 AI 전송은 보안 정책으로 차단됩니다')&&H.includes('현재 문서 이미지(사진·스캔 PDF 페이지)와 현장 사진의 외부 AI 전송은 차단됩니다'));
+check('video does not promise external image transfer',P.includes('현재 외부 AI 이미지 전송은 보안 정책으로 차단됩니다')&&!P.includes('시간 순서대로 AI 에 전달됩니다'));
+const ctx=`let status=[],log=[],requests=[],nodes={};var V={sourceEpoch:2,frames:[{t:0.12,ts:'00:00.120',b64:'fixture',regions:[]}],level:'detailed',analyzing:false,busy:false};const window={HSEBYOK:{analysisAllowed:()=>true,state:()=>({blocked:false}),payload:()=>({})},JSA:{state:{docEpoch:2,detailLevel:'detailed'},p45:{applyExternal(){throw Error('blocked result cannot apply')}}},confirm:()=>true};const JSA=window.JSA;const HSEBYOK=window.HSEBYOK;const $=id=>nodes[id]??={classList:{add(){},remove(){}},disabled:false};const CFG={api:'/mock'};const readVideoForm=()=>({taskName:'가상 작업'});const fmtStamp=t=>t;const frameSeconds=f=>f.t;const authHeaders=()=>({});const esc=s=>s;const setVStatus=(v,kind)=>status.push([v,kind]);const toast=x=>log.push(x);const fetch=async(u,o)=>{requests.push(JSON.parse(o.body));return{status:422,json:async()=>({ok:false,error:'privacy_image_blocked',message:'mock'})}};`;
+const m=new Function(ctx+ex(P,'hseP45ByokBlockInfo')+';const HSEP45_BYOK_BLOCK_NOTICE = "mock";'+ex(P,'runVideoAnalyze')+';return {V,runVideoAnalyze,status,requests,log}')();
+(async()=>{await m.runVideoAnalyze();check('privacy block retains frames and explains text path',m.V.frames.length===1&&m.status.some(([s,k])=>k==='warn'&&s.includes('프레임은 그대로 보존')&&s.includes('텍스트 기반 분석')));check('privacy rejection does not present completion',!m.log.some(x=>x.includes('영상 분석 완료')));console.log('PASS '+n+'/'+n)})().catch(e=>{console.error(e);process.exitCode=1});

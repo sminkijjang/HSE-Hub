@@ -687,8 +687,13 @@
 
   /* 새 쪽을 열고, 단계 칸이 이어지고 있으면 이어지는 칸을 연다 */
   Layout.prototype._newPagePhase = function () {
+    /* The phase may have been opened immediately before a page break without
+       any rows yet. Repeat its real label on every page; never replace a new
+       phase with a generic '계속' marker. */
+    var phaseLabel = this.openPhase && this.curPhase ? this.curPhase.text : '';
+    var wasOpen = this.openPhase;
     this._newPage(true);
-    if (this.openPhase) this._openPhase('');   /* 이어지는 쪽 — 단계 이름은 첫 쪽에만 */
+    if (wasOpen) this._openPhase(phaseLabel);
   };
 
   /* ------------------------------------------------------- 쪽 번호·꼬리말 채우기 */
@@ -794,8 +799,11 @@
             h = fullPair ? pairs[pi].h : Math.max(1, hazRest.length, meaRest.length) * lh + padY * 2;
             for (var k = pi + 1; k < pairs.length; k++) h += pairs[k].h;
           }
+          /* 작업 줄이 이미 소진되고 근거만 남은 continuation 에서는 Math.max(1,…) 로 유령 작업 줄을
+             더하지 않는다 — 그 1줄만큼 tunnel 이 실제 내용보다 커져 merged 작업 칸 테두리가
+             커서(cur.y) 아래로 내려가 한계 note 첫 글자를 가로지르게 되었다(D10 잔여). */
           var taskNeed = (taskQ.length || evQ.length)
-            ? Math.max(1, taskQ.length) * lh + evQ.length * FS.ev * LINE + padY * 2 + (evQ.length ? 1.5 : 0)
+            ? taskQ.length * lh + evQ.length * FS.ev * LINE + padY * 2 + (evQ.length ? 1.5 : 0)
             : 0;
           return Math.max(h, taskNeed);
         }
@@ -821,10 +829,11 @@
           var nEv = Math.min(evQ.length, Math.floor((room - nTask * lh) / (FS.ev * LINE)));
 
           /* 작업 내용 칸 — 이 조각에 들어가는 만큼만 줄을 그린다(남은 줄은 다음 쪽으로) */
-          this._pageMerged().tasks.push({
+          var segTask = {
             y0: segY0, y1: segY0 + tunnel, size: size,
             lines: taskQ.splice(0, nTask), ev: evQ.splice(0, nEv)
-          });
+          };
+          this._pageMerged().tasks.push(segTask);
 
           /* 위험 요소·안전 대책 쌍 — 이 조각에 들어가는 만큼 */
           var y = segY0, end = segY0 + tunnel;
@@ -854,7 +863,18 @@
             }
             break;
           }
-          this.cur.y = y;
+          /* 작업·근거만 남은 조각(위험·대책 쌍이 이미 소진된 continuation)은 y 가 segY0 그대로라
+             cur.y 가 늘지 않는다 → 실제로 그린 작업·근거 줄 높이만큼 커서를 내려,
+             마지막 경계선과 한계/주의 note 가 내용 위에 겹치지 않게 한다. */
+          var taskLinesH = (nTask > 0 || nEv > 0)
+            ? (nTask * lh + nEv * FS.ev * LINE + padY * 2 + (nEv ? 1.5 : 0))
+            : 0;
+          var usedBottom = Math.max(y, segY0 + Math.min(tunnel, taskLinesH));
+          /* 불변식: 병합 작업 칸의 아래 테두리(segTask.y1)와 커서(cur.y)가 같은 실제 세그먼트
+             끝을 가리킨다. 나중에 _flushMerged 가 이 y1 로 선을 그리므로, 여기서 맞추지 않으면
+             이 쪽 아래에 이어 그리는 한계 note 상자·첫 글자가 표 하단 테두리와 겹친다. */
+          segTask.y1 = usedBottom;
+          this.cur.y = usedBottom;
           yield step;
 
           if (pi >= pairs.length && !taskQ.length && !evQ.length) break;
@@ -865,7 +885,8 @@
       this._closePhase();
     }
 
-    /* 마지막 쪽 — 표 아래 테두리(왼쪽 여백 열 포함)를 닫고 쪽 번호를 적는다 */
+    /* 분석 한계·미확인 사유 상자 — 행 아래에 그린다 */
+    this._drawLimitsNote();
     var ctx = this.cur.ctx, xs = this.xs;
     if (ctx) {
       ctx.save();
@@ -878,6 +899,37 @@
       ctx.restore();
     }
     this._finishPage();
+  };
+
+  /* 분석 한계·부분 결과·미확인 사유 (리뷰 2·4) — 표 아래에 같은 문구를 적는다 */
+  Layout.prototype._drawLimitsNote = function () {
+    var note = trim(this.m.note);
+    if (!note) return;
+    var xs = this.xs;
+    var w = xs[12] - xs[0];
+    var all = wrapText('※ ' + note, w - 10, FS.ev, 400);
+    var lh = FS.ev * LINE;
+    var PAD_BOX = 8;
+    var i = 0;
+    /* 장문 한계 note — 쪽에 들어가는 만큼씩 상자로 나눠 그린다(글자 축소·생략 없음).
+       각 조각은 모든 표 내용이 끝난 커서 아래에서 시작하고, 쪽을 넘치면 새 쪽(머리행 반복)에서 이어 그린다. */
+    while (i < all.length) {
+      var room = this._bodyBottom() - this.cur.y - 6 - PAD_BOX;
+      var cap = Math.floor(room / lh);
+      if (cap < 1) {
+        if (this.cur.y > MARGIN.top + 1) { this._newPage(true); continue; }
+        cap = 1;   /* 빈 쪽에서도 한 줄은 그린다 */
+      }
+      var seg = all.slice(i, i + cap);
+      var boxH = seg.length * lh + PAD_BOX;
+      var y = this.cur.y + 5;
+      if (y + boxH > this._bodyBottom() + 0.5 && this.cur.y > MARGIN.top + 1) { this._newPage(true); continue; }
+      cellBox(this.cur.ctx, xs[0], y, w, boxH, LW_THIN);
+      drawLines(this.cur.ctx, seg, xs[0], y, w, boxH, { size: FS.ev, padX: 4, top: y + 2.5 });
+      this.cur.y = y + boxH;
+      i += seg.length;
+      if (i < all.length) this._newPage(true);
+    }
   };
 
   /* 동기 실행 */
@@ -933,6 +985,13 @@
 
   /* 캔버스를 그대로 돌려준다(테스트·미리보기용). 쪽마다 A4 캔버스가 살아 있으므로
      PDF 생성 경로(build/buildAsync)와 달리 메모리를 많이 쓴다. */
+  /* 페이지 수만 계산(그리지 않는 dry 패스) — 인쇄 HTML 헤더의 「1 / N」 표시용 */
+  P.pageCount = function (model) {
+    try { return countPages(model); } catch (e) { return 0; }
+  };
+  /* 표 열 경계(pt) — 레이아웃 검증(작업 칸 테두리·한계 note 겹침 단언)용 읽기 전용 */
+  P.columnXs = function () { return boundaries(colWidths()).slice(); };
+
   P.canvases = function (model, opts) {
     opts = opts || {};
     var layout = new Layout(model, {

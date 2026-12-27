@@ -123,6 +123,7 @@ function makeEnv(fetchImpl, opts = {}) {
     confirm() { return true; }, alert() {}, console,
     fetch: fetchStub,
     HSELibs: { load() { return Promise.resolve(false); } },
+    supabase: { createClient: () => ({auth:{getSession:async()=>({data:{session:null},error:null})}}) }, // synthetic explicit guest
     CustomEvent: class { constructor(t) { this.type = t; } },
     print() { window.__printCount = (window.__printCount || 0) + 1; },
     JSARedact: {
@@ -134,8 +135,9 @@ function makeEnv(fetchImpl, opts = {}) {
     }
   };
   window.window = window;
+  window.HSEBYOK = {analysisAllowed:()=>true,state:()=>({blocked:false,route:'free',hasKey:false,provider:'',fallbackToServer:false}),payload:()=>({aiRoute:'free'})};
   const sandbox = {
-    window, document, console, setTimeout, clearTimeout, setInterval, clearInterval,
+    window, HSEBYOK: window.HSEBYOK, document, console, setTimeout, clearTimeout, setInterval, clearInterval,
     fetch: fetchStub, URLSearchParams, CustomEvent: window.CustomEvent,
     navigator: window.navigator, location: window.location, localStorage,
     performance: { now: () => Date.now() }, alert() {}, confirm() { return true; }
@@ -146,6 +148,7 @@ function makeEnv(fetchImpl, opts = {}) {
   if (opts.ExcelJS) window.ExcelJS = opts.ExcelJS;
   const JSA = window.JSA;
   const T = window.__sec06fix2;
+  T.state.accountUid = ''; T.state.authState = 'guest'; // explicit confirmed guest fixture; auth transitions have separate coverage
   const el = (id) => document.getElementById(id);
   return { JSA, T, els, el, calls, window, localStorage };
 }
@@ -461,7 +464,12 @@ section('10) DEF-SEC06-06 — 표준 Excel(새로 만들기)·사용자 양식 �
     const window = {
       document, addEventListener() {}, removeEventListener() {}, dispatchEvent() {}, print() { window.__printed = (window.__printed || 0) + 1; },
       setTimeout, clearTimeout, console, location: {},
-      JSA: { currentDoc() { return doc; }, itemValues() { return { taskName: doc.meta.taskName }; }, toast() {} }
+      HSEAuth: { sessionReady: () => true, session: () => null },
+      JSA: { currentDoc() { return doc; }, itemValues() { return { taskName: doc.meta.taskName }; }, gateReview(){return window.__reviewed===true;}, toast() {},
+        state: { authState: 'guest', accountUid: '', accountEpoch: 0, docEpoch: 0 },
+        reviewTicket() { return window.__reviewed === true ? 'tk' : null; },
+        reviewTicketValid(t) { return window.__reviewed === true && t === 'tk'; },
+        printHtmlFor(html, opts) { document.getElementById('printRoot').innerHTML = html; if (opts && opts.guard && !opts.guard()) return null; return function () {}; } }
     };
     window.window = window;
     const sandbox = { window, document, console, setTimeout, clearTimeout, navigator: {}, location: {}, JSA: window.JSA, JSAPreview: undefined, URL: { createObjectURL() { return 'blob:x'; }, revokeObjectURL() {} }, Blob: class {} };
@@ -471,13 +479,16 @@ section('10) DEF-SEC06-06 — 표준 Excel(새로 만들기)·사용자 양식 �
     return { FF: window.JSAFormFit, window, document };
   }
   {
-    const { FF, document } = runFormfit(docText);
+    const { FF, document, window } = runFormfit(docText);
     FF.state.kind = 'text'; FF.state.name = '내양식.txt';
     FF.state.schema = { labels: [], table: null };
     const html = (FF && typeof FF.filledHtml === 'function') ? FF.filledHtml() : '';
     check('사용자 양식(텍스트 스키마) 미리보기 HTML 에 jsa-basis-note 경고문 포함', html.indexOf('jsa-basis-note') >= 0 && html.indexOf(TEXT_WARNING) >= 0);
     if (typeof FF.printPdf === 'function') {
-      FF.printPdf();   /* filledHtml 을 인쇄 루트에 넣는다 */
+      FF.printPdf();
+      check('검토 전 사용자 양식 인쇄 차단', String(document.getElementById('printRoot').innerHTML).indexOf('jsa-basis-note') < 0);
+      window.__reviewed=true;
+      FF.printPdf();   /* 검토 후 filledHtml 을 인쇄 루트에 넣는다 */
       await new Promise((r) => setTimeout(r, 140));
       check('사용자 양식 인쇄(printPdf) 루트에도 근거 경고 포함', String(document.getElementById('printRoot').innerHTML).indexOf('jsa-basis-note') >= 0 && String(document.getElementById('printRoot').innerHTML).indexOf(TEXT_WARNING) >= 0);
     } else {
