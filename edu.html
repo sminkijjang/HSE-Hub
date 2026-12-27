@@ -347,9 +347,9 @@
       </div>
 
       <div class="uh-account">
-        <a class="uh-role" data-hb-role-badge data-state="guest" href="#login" title="로그인 · 회원 등급" aria-label="로그인" aria-haspopup="menu" aria-expanded="false">
+        <a class="uh-role" data-hb-role-badge data-state="checking" href="#login" title="로그인 상태를 확인하는 중입니다" aria-label="로그인 상태 확인 중" aria-haspopup="menu" aria-expanded="false" aria-busy="true" aria-disabled="true">
           <span class="uh-role-dot" aria-hidden="true"></span>
-          <span class="uh-role-text" data-hb-role-text>로그인</span>
+          <span class="uh-role-text" data-hb-role-text>확인 중</span>
           <svg class="uh-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
         </a>
       </div>
@@ -404,8 +404,8 @@
         </p>
         <div class="mt-4 flex flex-wrap items-center gap-2 text-[11.5px]">
           <span id="storageBadge" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-navy-800 border border-slate-700 text-slate-300">
-            <span id="storageDot" class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-            <span id="storageText">진도는 이 브라우저에 저장됩니다</span>
+            <span id="storageDot" class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
+            <span id="storageText">로그인 확인 중…</span>
           </span>
           <button onclick="EDU.showCerts()" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-navy-800 hover:bg-navy-700 border border-slate-700 text-slate-200 font-semibold transition">내 수료증</button>
           <button type="button" id="btnEduRules" onclick="EDU.openSettings()" class="hb-tap inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-navy-800 hover:bg-navy-700 border border-amber-500/40 text-amber-200 font-semibold transition" title="수강 규칙 설정 — 엄격/미리보기, 강사 목소리, 슬라이드 통과 기준">

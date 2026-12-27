@@ -504,6 +504,9 @@
     view: 'new',             /* new | history | similar | upgrade */
     docs: [],                /* 저장된 JSA 목록(서버 + 로컬 병합) */
     docsLoaded: false,
+    /* HSE-INITIAL-STATE-UX-01 — 목록 조회 완료·실패 조건(실패·미완료를 0건으로 표시하지 않는다) */
+    docsLoading: false,
+    docsError: false,
     /* Issue #34 P0 계정 격리 — 계정 주체가 바뀌면 이전 계정의 화면·비동기 결과를 모두 버린다 */
     accountUid: null,        /* null = 확인 전, '' = 게스트, user.id = 로그인 계정 */
     accountEpoch: 0,         /* 로그인·로그아웃·계정 전환마다 오른다 */
@@ -4568,28 +4571,42 @@
 
   function paintStorage() {
     var text = $('storageText'), dot = $('storageDot'), link = $('storageLink');
+    /* HSE-INITIAL-STATE-UX-01 — 인증 상태 확인 전(unknown·transition)·실패(failed)를 게스트로 그리지 않는다. */
+    var ast = state.authState || 'unknown';
     if (text) {
-      if (session) {
+      if (ast === 'member') {
         text.innerHTML = '<b>서버 저장</b> · ' + esc(sessionLabel()) + ' 계정으로 Supabase DB에 저장됩니다. 다른 기기에서도 이어 쓸 수 있습니다.';
         dot.className = 'w-2 h-2 rounded-full bg-emerald-500 shrink-0';
-      } else {
+      } else if (ast === 'guest') {
         text.innerHTML = '<b>게스트 모드</b> · 로그인하지 않아 이 브라우저(localStorage)에만 저장됩니다.';
         dot.className = 'w-2 h-2 rounded-full bg-amber-500 shrink-0';
+      } else if (ast === 'failed') {
+        text.innerHTML = '<b>로그인 확인 실패</b> · 로그인 상태를 확인하지 못했습니다. <button type="button" class="font-bold underline" data-jsa-auth-retry>다시 확인</button>';
+        dot.className = 'w-2 h-2 rounded-full bg-rose-500 shrink-0';
+      } else {
+        text.innerHTML = '<b>저장소 확인 중…</b> · 로그인 상태를 확인하고 있습니다.';
+        dot.className = 'w-2 h-2 rounded-full bg-slate-300 shrink-0';
       }
     }
-    if (link) link.classList.toggle('hidden', !!session);
+    if (link) link.classList.toggle('hidden', ast !== 'guest');
 
     var ha = $('histAuth');
     if (ha) {
-      if (session) {
+      if (ast === 'member') {
         ha.className = 'mt-2.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11.5px] text-emerald-900';
         ha.innerHTML = '✅ <b>서버 저장</b> — ' + esc(sessionLabel()) + ' 계정의 JSA를 DB에서 불러옵니다.';
-      } else {
+      } else if (ast === 'guest') {
         ha.className = 'mt-2.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11.5px] text-amber-900';
         ha.innerHTML = '⚠️ <b>게스트 모드</b> — 이 브라우저에 저장된 JSA만 보입니다. 로그인하면 서버에 저장되어 다른 기기에서도 이어 쓸 수 있습니다. <a class="font-bold underline" href="#login" data-hse-login>로그인 →</a>';
+      } else if (ast === 'failed') {
+        ha.className = 'mt-2.5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-[11.5px] text-rose-900';
+        ha.innerHTML = '로그인 상태를 확인하지 못했습니다. 게스트로 단정하지 않고 기다립니다. <button type="button" class="font-bold underline" data-jsa-auth-retry>다시 확인</button>';
+      } else {
+        ha.className = 'mt-2.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-[11.5px] text-slate-600';
+        ha.innerHTML = '로그인 상태를 확인하는 중입니다…';
       }
-      if (dbError && session) {
-        ha.innerHTML += '<br><span class="text-rose-700">DB 조회 오류: ' + esc(dbError) + ' — 로그아웃 후 다시 로그인한 뒤 새로고침해 주세요.</span>';
+      if (dbError && ast === 'member') {
+        ha.innerHTML += '<br><span class="text-rose-700">DB 조회 오류: ' + esc(dbError) + ' — 다시 시도하거나 로그아웃 후 다시 로그인해 주세요.</span>';
       }
     }
   }
@@ -4798,6 +4815,16 @@
 
   async function loadDocs() {
     if (transitionGate.active) return state.docs || [];   /* 전환 잠금 중 — 이전 계정 문서·원격 재표시 금지 */
+    /* HSE-INITIAL-STATE-UX-01 — 인증 상태 미확정(unknown·transition)·실패(failed) 상태에서는 목록을 확정하지 않는다.
+       실패는 docsError 로 표시해 0건/없음으로 추론하지 못하게 한다. */
+    if (state.authState === 'unknown' || state.authState === 'transition' || state.authState === 'failed') {
+      state.docsError = (state.authState === 'failed');
+      state.docsLoading = false;
+      state.docsLoaded = false;
+      paintStorage();
+      return state.docs || [];
+    }
+    state.docsLoading = true;
     var epoch = state.accountEpoch || 0;
     var uid = currentUid();
     /* 로그인 계정은 자기 소유 키의 캐시만, 게스트는 게스트 저장소만 읽는다 — 서로 섞지 않는다 */
@@ -4819,6 +4846,9 @@
     });
     state.docs = all;
     state.docsLoaded = true;
+    state.docsLoading = false;
+    /* 회원인데 원격 조회가 null(오류) → 목록을 완료로 보지 않는다(로컬 캐시만 있으면 그것만 표시 + 재시도 안내) */
+    state.docsError = !!(uid && remote === null);
     try { invalidateStaleOutput(); } catch (e) { /* ignore */ }
     state.docsSync = !uid ? 'guest' : (remote ? 'remote' : (dbError ? 'offline' : 'cache'));
     paintStorage();
@@ -7352,8 +7382,33 @@
   function renderHistory() {
     var box = $('histList');
     if (!box) return;
-    /* 전환 잠금 중에는 이전 계정 목록을 그리지 않는다(목록 비우기만) */
-    if (transitionGate.active) { setHtml(box, ''); var hc = $('histCount'); if (hc) hc.textContent = ''; return; }
+    var hc0 = $('histCount');
+    /* 전환 잠금 중에는 이전 계정 목록을 그리지 않는다(중립 확인 셸만) */
+    if (transitionGate.active) {
+      box.setAttribute('data-data-state', 'pending'); box.setAttribute('aria-busy', 'true');
+      setHtml(box, '<div class="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center" role="status" aria-live="polite"><p class="text-[12.5px] font-bold text-slate-600">목록을 불러오는 중…</p></div>');
+      if (hc0) hc0.textContent = '';
+      return;
+    }
+    /* HSE-INITIAL-STATE-UX-01 — 목록 조회 완료 전·인증 미확정은 빈 이력으로 그리지 않는다 */
+    var ast = state.authState || 'unknown';
+    if (ast === 'unknown' || ast === 'transition' || (ast !== 'failed' && !state.docsLoaded)) {
+      box.setAttribute('data-data-state', 'pending'); box.setAttribute('aria-busy', 'true');
+      setHtml(box, '<div class="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center" role="status" aria-live="polite"><p class="text-[12.5px] font-bold text-slate-600">목록을 불러오는 중…</p></div>');
+      if (hc0) hc0.textContent = '';
+      return;
+    }
+    var docs0 = state.docs || [];
+    if ((ast === 'failed' || state.docsError) && !docs0.length) {
+      box.setAttribute('data-data-state', 'error'); box.setAttribute('aria-busy', 'false');
+      setHtml(box, '<div class="rounded-xl border border-rose-200 bg-rose-50 p-6 text-center" role="alert">' +
+        '<p class="text-[12.5px] font-bold text-rose-800">JSA 목록을 불러오지 못했습니다.</p>' +
+        '<p class="text-[11.5px] text-rose-700 mt-1">' + esc(dbError || '로그인 상태를 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.') + '</p>' +
+        '<button type="button" class="mt-2 text-[12px] font-bold underline text-rose-900" data-jsa-retry>다시 시도</button></div>');
+      if (hc0) hc0.textContent = '';
+      return;
+    }
+    box.setAttribute('data-data-state', 'ok'); box.setAttribute('aria-busy', 'false');
     var q = normText($('histQ') ? $('histQ').value : '');
     var st = $('histStatus') ? $('histStatus').value : '';
     var lv = $('histMode') ? $('histMode').value : '';
@@ -7372,15 +7427,19 @@
     var cnt = $('histCount');
     if (cnt) {
       cnt.textContent = '전체 ' + docs.length + '건 · 조건에 맞는 문서 ' + rows.length + '건' +
-        (session ? '' : ' · 게스트(이 브라우저) 저장') + (q ? ' · 검색어 “' + q + '”' : '');
+        (session ? '' : ' · 게스트(이 브라우저) 저장') + (q ? ' · 검색어 “' + q + '”' : '') +
+        ((ast === 'failed' || state.docsError) ? ' · 서버 목록을 불러오지 못해 이 브라우저 캐시만 표시' : '');
     }
+    var errNotice = (ast === 'failed' || state.docsError)
+      ? '<div class="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-[11.5px] text-rose-900" role="alert">서버 목록을 불러오지 못해 이 브라우저에 있는 기록만 보여 줍니다. <button type="button" class="font-bold underline" data-jsa-retry>다시 시도</button></div>'
+      : '';
     if (!rows.length) {
-      setHtml(box, '<div class="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center">' +
+      setHtml(box, errNotice + '<div class="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center">' +
         '<p class="text-[12.5px] font-bold text-slate-600">' + (docs.length ? '조건에 맞는 JSA가 없습니다.' : '아직 저장된 JSA가 없습니다.') + '</p>' +
         '<p class="text-[11.5px] text-slate-500 mt-1">' + (docs.length ? '검색어나 필터를 바꿔 보세요.' : '① 신규 JSA 작성에서 초안을 만들고 「💾 JSA 저장」을 눌러 보세요.') + '</p></div>');
       return;
     }
-    setHtml(box, rows.map(historyCard).join(''));
+    setHtml(box, errNotice + rows.map(historyCard).join(''));
   }
 
   /* --------------------------------------------------------- ③ 유사 참고 목록 */
@@ -7397,7 +7456,9 @@
     var hasQ = trim(q.task).length >= 2 || trim(q.process).length >= 2 || trim(q.equipment).length >= 2;
     var cnt = $('simCount');
     if (!hasQ) {
-      if (cnt) cnt.textContent = '작업명·공정·설비 중 하나를 2자 이상 입력해 주세요. (저장된 문서 ' + (state.docs || []).length + '건)';
+      if (cnt) cnt.textContent = (state.docsLoaded && state.authState !== 'failed')
+        ? ('작업명·공정·설비 중 하나를 2자 이상 입력해 주세요. (저장된 문서 ' + (state.docs || []).length + '건)')
+        : (state.authState === 'failed' ? '목록을 불러오지 못했습니다.' : '목록을 불러오는 중입니다…');
       box.innerHTML = '';
       return;
     }
@@ -7733,6 +7794,11 @@
             sb.auth.onAuthStateChange(function () { syncAccountFromAuth('auth-state'); });
           } catch (e) { /* ignore */ }
         }
+      })
+      .catch(function () {
+        /* HSE-INITIAL-STATE-UX-01 — 완료 전 예외로 「0건/없음」을 그리지 않는다 */
+        state.docsLoading = false; state.docsError = true;
+        renderHistory(); paintStorage();
       });
 
     /* 다른 탭의 계정 전환·auth.js 이벤트를 이 페이지에 연결한다 */
@@ -8877,6 +8943,25 @@
     if (!$('fDate')) return;
     $('fDate').value = todayISO();
     $('fDocNo').placeholder = autoDocNo();
+    /* HSE-INITIAL-STATE-UX-01 — 확인 전에는 중립 확인 셸(저장소 확인 중 · 로그인/게스트 문구를 확정하지 않는다) */
+    paintStorage();
+    document.addEventListener('click', function (ev) {
+      var t = ev.target && ev.target.closest ? ev.target.closest('[data-jsa-retry],[data-jsa-auth-retry]') : null;
+      if (!t) return;
+      ev.preventDefault();
+      if (t.hasAttribute('data-jsa-auth-retry')) {
+        try { if (window.HSEAuth && typeof HSEAuth.retry === 'function') HSEAuth.retry(); } catch (e) { /* ignore */ }
+        refreshSession().then(function () { return loadDocs(); }).then(function () {
+          renderHistory(); paintReco(); renderSimilar(); paintStorage(); paintAdminEntry(); paintSaveState();
+        }).catch(function () { renderHistory(); paintStorage(); });
+      } else {
+        state.docsLoaded = false; state.docsError = false;
+        renderHistory();
+        loadDocs().then(function () {
+          renderHistory(); paintReco(); renderSimilar(); paintStorage(); toast('목록을 새로 고쳤습니다.', 'ok');
+        }).catch(function () { state.docsLoading = false; state.docsError = true; renderHistory(); });
+      }
+    });
 
     /* 작성 모드(간단/상세) — 지난 선택을 기억한다 */
     state.detailLevel = loadMode();

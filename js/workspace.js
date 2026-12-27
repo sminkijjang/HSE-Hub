@@ -24,27 +24,42 @@
     saved: 'hsehub.ws.saved.v1',
     chem: 'hsehub.ws.chem.v1',
     tab: 'hsehub.ws.tab.v1',
-    jsaDocs: 'hse.jsa.docs.v1',
-    jsaCache: 'hse.jsa.cache.v1',
-    edu: 'hsehub.edu.v2',
-    risk: 'hsehub.risk.v1',
     works: 'hsehub.recentWorks.v1'
   };
+  /* HSE-INITIAL-STATE-UX-01 — 계정별 소유자 검증 저장소 키(edu.js·risk.js·jsa.js 와 동일 규칙).
+     · 구 공용 캐시(hsehub.edu.v2 · hsehub.risk.v1 · hse.jsa.cache.v1)는 소유자 정보가 없어 읽지 않는다.
+     · 로그인 계정은 자기 uid 키의 봉투만, 게스트는 게스트 키만 읽는다(fail-closed). */
+  var OWNER_FIELDS = ['ownerId', 'owner_id', 'userId', 'user_id'];
+  var EDU_PREFIX = 'hsehub.edu.v3.';
+  var RISK_PREFIX = 'hsehub.risk.v2.';
+  var JSA_CACHE_PREFIX = 'hse.jsa.cache.v2.';
   var MAX_SAVED = 60;
   var MAX_CHEM = 12;
 
   var S = {
     view: 'portal',
     tab: 'home',
-    catalog: null,        /* edu catalog (한 번만 받는다) */
+    catalog: null,        /* edu catalog (한 번만 받는다 · 공개 데이터 — 계정 epoch 와 분리) */
     riskCat: null,
-    jsaRemote: null,      /* 내 계정 jsa_documents 요약 */
+    jsaRemote: null,      /* 내 계정 jsa_documents 요약 — 현재 uid 검증된 행만 */
+    jsaRemoteUid: '',
+    eduRemote: null,      /* 내 계정 hse_edu_progress · hse_edu_certificates — 현재 uid 검증된 행만 */
+    eduRemoteUid: '',
     posts: null,
+    postsUid: '',
     postsLoaded: false,
     detail: { id: '', title: '' },
     lawStarBound: false,
     chemBound: false,
-    wrapped: {}
+    wrapped: {},
+    /* 데이터 상태 분리 — pending | error | ok (ok 이후에만 actual empty 를 표시한다) */
+    epoch: 0,
+    status: { jsaRemote: 'idle', catalog: 'idle', riskCat: 'idle', posts: 'idle', eduRemote: 'idle' },
+    inflight: {},
+    /* 공개 카탈로그(교육·위험성평가)는 계정과 무관한 공개 데이터다 — 계정 epoch 가 아니라 요청 세대(seq)로만 최신 요청을 가린다. */
+    catalogSeq: 0, riskCatSeq: 0,
+    /* F-01 — 카탈로그 완료(성공·실패) 뒤 홈 「이어서 하기」를 다시 그릴 대기 토큰(최신 1개만 유효) */
+    homeCatalogWait: null
   };
 
   function $(id) { return document.getElementById(id); }
@@ -93,6 +108,145 @@
     box.appendChild(el);
     setTimeout(function () { el.style.transition = 'opacity .3s'; el.style.opacity = '0'; }, 3200);
     setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 3600);
+  }
+
+  /* ============================================================
+     0. HSE-INITIAL-STATE-UX-01 — 소유자 검증 읽기 · 데이터 상태 helpers
+     ============================================================ */
+  function currentUid() {
+    var A = window.HSEAuth;
+    try {
+      if (A && typeof A.session === 'function') {
+        var s = A.session();
+        if (s && s.user && s.user.id) return String(s.user.id);
+      }
+    } catch (e) {}
+    var hb = window.HB;
+    try {
+      if (hb && typeof hb.session === 'function') {
+        var s2 = hb.session();
+        if (s2 && s2.user && s2.user.id) return String(s2.user.id);
+      }
+    } catch (e) {}
+    return '';
+  }
+  function wsClient() {
+    var A = window.HSEAuth, hb = window.HB;
+    try { if (A && typeof A.client === 'function') { var c = A.client(); if (c) return c; } } catch (e) {}
+    try { if (hb && typeof hb.client === 'function') { var c2 = hb.client(); if (c2) return c2; } } catch (e) {}
+    return null;
+  }
+  function ownerValuesOf(obj) {
+    var out = [];
+    if (!obj || typeof obj !== 'object') return out;
+    for (var i = 0; i < OWNER_FIELDS.length; i++) {
+      var k = OWNER_FIELDS[i];
+      if (Object.prototype.hasOwnProperty.call(obj, k)) out.push(String(obj[k] == null ? '' : obj[k]));
+    }
+    return out;
+  }
+  function deepOwnerValues(obj) {
+    var out = [], stack = [obj], seen = 0;
+    while (stack.length && seen < 20000) {
+      var cur = stack.pop(); seen++;
+      if (!cur || typeof cur !== 'object') continue;
+      if (Array.isArray(cur)) { for (var i = 0; i < cur.length; i++) if (cur[i] && typeof cur[i] === 'object') stack.push(cur[i]); continue; }
+      var vals = ownerValuesOf(cur);
+      for (var j = 0; j < vals.length; j++) out.push(vals[j]);
+      for (var k in cur) {
+        if (!Object.prototype.hasOwnProperty.call(cur, k)) continue;
+        if (OWNER_FIELDS.indexOf(k) >= 0) continue;
+        var v = cur[k];
+        if (v && typeof v === 'object') stack.push(v);
+      }
+    }
+    return out;
+  }
+  function ownerValuesConsistent(vals, uid) {
+    for (var i = 0; i < vals.length; i++) {
+      if (!uid) return false;
+      if (String(vals[i]) !== String(uid)) return false;
+    }
+    return true;
+  }
+  /* edu(v3) · risk(v2) 저장 봉투 {v, ownerId|guest:true, store} — 소유자 필드가 하나라도 어긋나면 거부 */
+  function readOwnerEnvelope(key, uid, ver) {
+    if (!uid || !key) return null;
+    var raw = null;
+    try { raw = localStorage.getItem(key); } catch (e) { return null; }
+    if (!raw) return null;
+    try {
+      var box = JSON.parse(raw);
+      if (!box || typeof box !== 'object' || Array.isArray(box) || box.v !== ver) return null;
+      if (!Object.prototype.hasOwnProperty.call(box, 'ownerId') || String(box.ownerId) !== String(uid)) return null;
+      if (box.guest === true) return null;
+      if (!ownerValuesConsistent(ownerValuesOf(box), uid)) return null;
+      var st = box.store;
+      if (!st || typeof st !== 'object' || Array.isArray(st)) return null;
+      if (!ownerValuesConsistent(deepOwnerValues(st), uid)) return null;
+      return st;
+    } catch (e) { return null; }
+  }
+  function readEduStore(uid) { return readOwnerEnvelope(uid ? (EDU_PREFIX + uid) : '', uid, 3); }
+  function readRiskStore(uid) { return readOwnerEnvelope(uid ? (RISK_PREFIX + uid) : '', uid, 2); }
+  /* JSA 계정 캐시(hse.jsa.cache.v2.<uid>) — jsa.js readOwnerCache 와 같은 검증.
+     봉투와 각 문서의 모든 소유자 필드가 현재 uid 와 일치할 때만 읽는다. */
+  function jsaOwnerMatches(obj, uid) {
+    if (!uid || !obj || typeof obj !== 'object') return false;
+    var f = ownerValuesOf(obj);
+    if (!f.length) return false;
+    for (var i = 0; i < f.length; i++) if (String(f[i]) !== String(uid)) return false;
+    return true;
+  }
+  function readWorkspaceJsa(uid) {
+    if (!uid) return [];   /* 작업공간은 정회원 전용 — 게스트 저장소·구 공용 캐시를 읽지 않는다 */
+    var raw = null;
+    try { raw = localStorage.getItem(JSA_CACHE_PREFIX + uid); } catch (e) { return []; }
+    if (!raw) return [];
+    try {
+      var box = JSON.parse(raw);
+      if (!box || typeof box !== 'object' || Array.isArray(box) || box.v !== 2) return [];
+      if (!jsaOwnerMatches(box, uid)) return [];
+      var arr = Array.isArray(box.docs) ? box.docs : [];
+      return arr.filter(function (d) { return d && d.id && jsaOwnerMatches(d, uid); })
+        .map(function (d) { return Object.assign({}, d, { ownerId: uid }); });
+    } catch (e) { return []; }
+  }
+
+  function pendingHtml(label) {
+    return '<div class="ws-empty" role="status" aria-live="polite" data-data-state="pending" aria-busy="true"><p><b>' + esc(label || '불러오는 중…') + '</b></p></div>';
+  }
+  function errorHtml(title, sub, retry) {
+    return '<div class="ws-empty" role="alert" data-data-state="error"><p><b>' + esc(title) + '</b></p>'
+      + (sub ? '<p>' + esc(sub) + '</p>' : '')
+      + '<button type="button" class="uh-btn uh-btn-sm" data-ws-retry="' + esc(retry || '') + '">다시 시도</button></div>';
+  }
+  function markBox(box, state) {
+    if (!box) return;
+    box.setAttribute('data-data-state', state);
+    box.setAttribute('aria-busy', state === 'pending' ? 'true' : 'false');
+  }
+  function epochOk(ep) { return ep === S.epoch; }
+
+  /* F-01 — 빈 계정의 홈 「이어서 하기」가 카탈로그 대기(pending)에 머물지 않도록,
+     카탈로그가 끝(성공·실패)나면 renderHome 을 한 번 다시 그린다.
+     · 현재 owner·epoch·view·tab 이 예약 시점과 모두 같을 때만 실행한다(계정 전환 뒤 stale 콜백 무시).
+     · 같은 대기에 콜백이 겹치면 최신 토큰만 살아남게 해 중복 렌더·중복 조회를 막는다. */
+  function scheduleHomeAfterCatalog(uid) {
+    var token = { ep: S.epoch, uid: uid, view: S.view, tab: S.tab };
+    S.homeCatalogWait = token;
+    var p = (S.status.catalog === 'pending' && S.inflight.catalog) ? S.inflight.catalog
+      : (S.status.catalog === 'idle' ? loadCatalog() : null);
+    if (!p || typeof p.then !== 'function') return;
+    p.then(function () {
+      if (S.homeCatalogWait !== token) return;
+      S.homeCatalogWait = null;
+      if (!epochOk(token.ep) || currentUid() !== token.uid) return;
+      if (token.view !== 'workspace' || token.tab !== 'home') return;
+      if (S.view !== token.view || S.tab !== token.tab) return;
+      if (S.status.catalog === 'pending') return;   /* 새 조회가 진행 중이면 그 조회의 콜백에 맡긴다 */
+      renderHome();
+    });
   }
 
   /* ============================================================
@@ -273,6 +427,28 @@
   function renderHome() {
     var box = $('wsContinueList');
     if (!box) return;
+    var uid = currentUid();
+    /* 데이터 상태 분리 — 원격 목록이 도착하기 전에는 0건/없음이라고 그리지 않는다 */
+    if (uid && S.status.jsaRemote === 'idle') {
+      var epHome = S.epoch;
+      loadJsaRemote().then(function () {
+        if (!epochOk(epHome) || currentUid() !== uid || S.view !== 'workspace' || S.tab !== 'home') return;
+        renderHome();
+      });
+    }
+    renderHomeClass();
+    var st = S.status.jsaRemote;
+    if (uid && (st === 'idle' || st === 'pending')) {
+      markBox(box, 'pending');
+      box.innerHTML = pendingHtml('이어서 할 작업을 불러오는 중…');
+      return;
+    }
+    if (!uid || st === 'error') {
+      markBox(box, 'error');
+      box.innerHTML = errorHtml('이어서 할 작업을 불러오지 못했습니다', '네트워크를 확인한 뒤 다시 시도해 주세요.', 'home');
+      return;
+    }
+    markBox(box, 'ok');
     var cards = [];
 
     /* 최근 JSA (이 브라우저·내 계정) */
@@ -288,19 +464,9 @@
       });
     }
 
-    /* 지금 듣는 강의는 바로 아래 「현재 강의실」 카드가 맡는다 — 이어서 하기와 중복되지 않게 여기서는 넣지 않는다. */
-    if (!S.catalog) {
-      loadCatalog().then(function () {
-        if (S.view !== 'workspace') return;
-        if (S.tab === 'home') renderHome();
-        if (S.tab === 'class') renderClass();
-      });
-    }
-    renderHomeClass();
-
     /* 위험성평가 */
     var risk = riskProgress();
-    if (risk.done > 0) {
+    if (risk && risk.done > 0) {
       cards.push({
         kind: '위험성평가',
         title: risk.lastTitle || '위험성평가 아카데미',
@@ -311,11 +477,29 @@
       });
     }
 
-    /* 위 셋이 비면 최근 방문 기록으로 */
-    if (!cards.length) {
+    /* 강의실 데이터 상태 분리 — 완료(ok) 전에는 빈 상태로 단정하지 않고, 오류(error)는 pending 으로 두지 않고 재시도를 보여 준다 */
+    var cst = S.status.catalog;
+    var classPending = (cst === 'idle' || cst === 'pending');
+    var classError = (cst === 'error' || (cst === 'ok' && !S.catalog));
+
+    if (!cards.length && classError) {
+      markBox(box, 'error');
+      box.innerHTML = errorHtml('이어서 할 작업을 불러오지 못했습니다', '강의실 정보를 불러오지 못했습니다. 네트워크를 확인한 뒤 다시 시도해 주세요.', 'home-class');
+      return;
+    }
+
+    /* 위 카드들이 비면 최근 방문 기록으로 */
+    if (!cards.length && !classPending) {
       readWorks().forEach(function (w) {
         cards.push({ kind: w.kind || '작업', title: w.title, sub: '', when: relWhen(w.ts), href: w.href || 'index.html#workspace', icon: '<circle cx="12" cy="12" r="8.5"/>' });
       });
+    }
+
+    if (!cards.length && classPending) {
+      box.innerHTML = pendingHtml('이어서 할 작업을 준비하는 중…');
+      markBox(box, 'pending');
+      scheduleHomeAfterCatalog(uid);
+      return;
     }
 
     if (!cards.length) {
@@ -383,7 +567,7 @@
     return false;
   }
   function lectures() {
-    var store = lsGet(LS.edu, null);
+    var store = viewEduStore(currentUid());
     if (!store || !store.courses || !S.catalog) return [];
     var credited = commonCredited(store);
     var out = [];
@@ -437,10 +621,34 @@
   function renderHomeClass() {
     var box = $('wsHomeClass');
     if (!box) return;
-    if (!S.catalog) {
-      box.innerHTML = '<div class="ws-empty"><p>강의실을 불러오는 중…</p></div>';
+    var st = S.status.catalog;
+    if (st === 'idle' || st === 'pending') {
+      markBox(box, 'pending');
+      box.innerHTML = pendingHtml('강의실을 불러오는 중…');
+      ensureCatalog(function () { if (S.view === 'workspace' && S.tab === 'home') renderHomeClass(); });
       return;
     }
+    if (st === 'error' || !S.catalog) {
+      markBox(box, 'error');
+      box.innerHTML = errorHtml('강의실을 불러오지 못했습니다', '네트워크를 확인한 뒤 다시 시도해 주세요.', 'class');
+      return;
+    }
+    /* 카탈로그 완료만으로 학습 이력을 단정하지 않는다 — 내 계정 서버 기록(진도·수료)을 확인한 뒤에만 그린다. */
+    var uid0 = currentUid();
+    if (uid0) {
+      if (S.status.eduRemote === 'error') {
+        markBox(box, 'error');
+        box.innerHTML = errorHtml('학습 기록을 불러오지 못했습니다', '네트워크를 확인한 뒤 다시 시도해 주세요.', 'class');
+        return;
+      }
+      if (S.status.eduRemote !== 'ok' || S.eduRemoteUid !== uid0) {
+        markBox(box, 'pending');
+        box.innerHTML = pendingHtml('학습 기록을 불러오는 중…');
+        ensureEduRemote(function () { if (S.view === 'workspace' && S.tab === 'home') renderHomeClass(); });
+        return;
+      }
+    }
+    markBox(box, 'ok');
     var all = lectures().filter(function (L) { return !L.complete; });
     var hint = $('wsHomeClassHint');
     if (hint) hint.textContent = all.length ? '듣는 중 ' + all.length + '개 · 최근 학습 순' : '최근 학습 순';
@@ -466,11 +674,34 @@
   function renderClass() {
     var box = $('wsClassList');
     if (!box) return;
-    if (!S.catalog) {
-      box.innerHTML = '<div class="ws-empty"><p>강의실을 불러오는 중…</p></div>';
-      loadCatalog().then(function () { if (S.view === 'workspace' && S.tab === 'class') renderClass(); renderHome(); });
+    var st = S.status.catalog;
+    if (st === 'idle' || st === 'pending') {
+      markBox(box, 'pending');
+      box.innerHTML = pendingHtml('강의실을 불러오는 중…');
+      ensureCatalog(function () { if (S.view === 'workspace' && S.tab === 'class') renderClass(); });
       return;
     }
+    if (st === 'error' || !S.catalog) {
+      markBox(box, 'error');
+      box.innerHTML = errorHtml('강의실을 불러오지 못했습니다', '네트워크를 확인한 뒤 다시 시도해 주세요.', 'class');
+      return;
+    }
+    /* 새 기기·빈 캐시에서도 내 계정 서버 기록을 먼저 확인한다 — 확인 전 '듣고 있는 강의 없음'을 단정하지 않는다. */
+    var uidC = currentUid();
+    if (uidC) {
+      if (S.status.eduRemote === 'error') {
+        markBox(box, 'error');
+        box.innerHTML = errorHtml('학습 기록을 불러오지 못했습니다', '네트워크를 확인한 뒤 다시 시도해 주세요.', 'class');
+        return;
+      }
+      if (S.status.eduRemote !== 'ok' || S.eduRemoteUid !== uidC) {
+        markBox(box, 'pending');
+        box.innerHTML = pendingHtml('학습 기록을 불러오는 중…');
+        ensureEduRemote(function () { if (S.view === 'workspace' && S.tab === 'class') renderClass(); });
+        return;
+      }
+    }
+    markBox(box, 'ok');
     var all = lectures();
     var going = all.filter(function (L) { return !L.complete; });
     var hint = $('wsClassHint');
@@ -524,13 +755,19 @@
     }).join('');
   }
 
-  /* 위험성평가 진도 (hsehub.risk.v1 · data/risk/catalog-risk.json) */
+  /* 위험성평가 진도 (계정별 hsehub.risk.v2.<uid> 소유자 검증 · data/risk/catalog-risk.json) */
   function loadRiskCat() {
-    if (S.riskCat) return Promise.resolve(S.riskCat);
-    return fetch('data/risk/catalog-risk.json', { cache: 'no-cache' })
-      .then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (j) { S.riskCat = j; return j; })
-      .catch(function () { return null; });
+    if (S.riskCat && S.status.riskCat === 'ok') return Promise.resolve(S.riskCat);
+    if (S.status.riskCat === 'pending' && S.inflight.riskCat) return S.inflight.riskCat;
+    S.status.riskCat = 'pending';
+    var seq = ++S.riskCatSeq;
+    var cur = function () { return seq === S.riskCatSeq; };
+    var p = fetch('data/risk/catalog-risk.json', { cache: 'no-cache' })
+      .then(function (r) { if (!r.ok) throw new Error('http ' + r.status); return r.json(); })
+      .then(function (j) { if (!cur()) return null; if (!j || !Array.isArray(j.courses)) throw new Error('bad catalog'); S.riskCat = j; S.status.riskCat = 'ok'; return j; })
+      .catch(function () { if (cur()) S.status.riskCat = 'error'; return null; });
+    S.inflight.riskCat = p;
+    return p;
   }
   function riskModTitle(id) {
     var cat = S.riskCat;
@@ -542,13 +779,13 @@
     return hit;
   }
   function riskProgress() {
-    var st = lsGet(LS.risk, null) || {};
+    var st = readRiskStore(currentUid()) || {};
     var mods = st.modules || {};
     var ids = Object.keys(mods);
     var done = ids.filter(function (k) { return mods[k] && mods[k].done; }).length;
     var lastId = ids.length ? ids[ids.length - 1] : '';
     var lastTitle = riskModTitle(lastId);
-    if (lastId && !S.riskCat) {
+    if (lastId && !S.riskCat && S.status.riskCat !== 'error') {
       loadRiskCat().then(function () {
         if (S.view === 'workspace' && S.tab === 'home') renderHome();
       });
@@ -560,83 +797,198 @@
      4. ② 내 JSA
      ============================================================ */
   function jsaDocs() {
+    var uid = currentUid();
     var map = {};
-    [LS.jsaCache, LS.jsaDocs].forEach(function (key) {
-      var arr = lsGet(key, []);
-      (Array.isArray(arr) ? arr : []).forEach(function (d) { if (d && d.id) map[d.id] = d; });
-    });
-    /* 내 계정(jas_documents)에만 있는 문서 — 이 브라우저 캐시에 아직 없는 것 */
-    (S.jsaRemote || []).forEach(function (r) {
-      if (!map[r.id]) {
-        map[r.id] = {
-          id: r.id, origin: 'remote',
-          meta: { docNo: r.doc_no || '', rev: String(r.revision_no == null ? 0 : r.revision_no), taskName: r.job_title || '' },
-          status: r.status || 'draft', updatedAt: r.updated_at || '', createdAt: r.created_at || ''
-        };
-      }
-    });
+    /* 이 브라우저의 계정별 캐시(소유자 검증) — 구 공용 캐시(hse.jsa.cache.v1)·게스트 저장은 읽지 않는다 */
+    readWorkspaceJsa(uid).forEach(function (d) { if (d && d.id) map[d.id] = d; });
+    /* 내 계정(jsa_documents)에만 있는 문서 — 현재 uid 로 검증된 원격 행만 */
+    if (uid && S.jsaRemoteUid === uid) {
+      (S.jsaRemote || []).forEach(function (r) {
+        if (!r || !r.id) return;
+        if (r.user_id && String(r.user_id) !== String(uid)) return;
+        if (!map[r.id]) {
+          map[r.id] = {
+            id: r.id, origin: 'remote',
+            meta: { docNo: r.doc_no || '', rev: String(r.revision_no == null ? 0 : r.revision_no), taskName: r.job_title || '' },
+            status: r.status || 'draft', updatedAt: r.updated_at || '', createdAt: r.created_at || ''
+          };
+        }
+      });
+    }
     var list = Object.keys(map).map(function (k) { return map[k]; });
     list.sort(function (a, b) { return (Date.parse(b.updatedAt || 0) || 0) - (Date.parse(a.updatedAt || 0) || 0); });
     return list;
   }
 
-  function loadJsaRemote() {
-    if (S.jsaRemote) return Promise.resolve(S.jsaRemote);
-    var hb = window.HB;
-    if (!hb || typeof hb.client !== 'function' || typeof hb.session !== 'function' || !hb.session()) {
-      S.jsaRemote = []; return Promise.resolve([]);
-    }
-    var c = hb.client();
-    if (!c) { S.jsaRemote = []; return Promise.resolve([]); }
-    return c.from('jsa_documents')
-      .select('id,doc_no,revision_no,job_title,status,updated_at,created_at')
-      .order('updated_at', { ascending: false }).limit(50)
+  /* 데이터 상태 분리 — pending | ok | error. 실패·미완료를 0건으로 추론하지 않는다. */
+  function loadJsaRemote(force) {
+    var uid = currentUid();
+    if (!uid) { S.status.jsaRemote = 'error'; return Promise.resolve(null); }
+    if (!force && S.status.jsaRemote === 'ok' && S.jsaRemoteUid === uid) return Promise.resolve(S.jsaRemote);
+    if (!force && S.status.jsaRemote === 'pending' && S.inflight.jsaRemote) return S.inflight.jsaRemote;
+    var c = wsClient();
+    if (!c) { S.status.jsaRemote = 'error'; return Promise.resolve(null); }
+    S.status.jsaRemote = 'pending';
+    var ep = S.epoch;
+    var p = Promise.resolve()
+      .then(function () { return c.from('jsa_documents')
+        .select('id,user_id,doc_no,revision_no,job_title,status,updated_at,created_at')
+        .order('updated_at', { ascending: false }).limit(50); })
       .then(function (res) {
-        S.jsaRemote = (res && !res.error && Array.isArray(res.data)) ? res.data : [];
+        if (!epochOk(ep)) return null;
+        if (!res || res.error || !Array.isArray(res.data)) { S.status.jsaRemote = 'error'; S.jsaRemote = null; S.jsaRemoteUid = ''; return null; }
+        S.jsaRemote = res.data.filter(function (r) { return r && r.user_id && String(r.user_id) === uid; });
+        S.jsaRemoteUid = uid;
+        S.status.jsaRemote = 'ok';
         return S.jsaRemote;
-      }, function () { S.jsaRemote = []; return []; });
+      }, function () {
+        if (epochOk(ep)) { S.status.jsaRemote = 'error'; S.jsaRemote = null; S.jsaRemoteUid = ''; }
+        return null;
+      });
+    S.inflight.jsaRemote = p;
+    return p;
   }
 
   function renderJsa() {
     var box = $('wsJsaList');
     if (!box) return;
-    box.innerHTML = '<div class="ws-empty"><p>불러오는 중…</p></div>';
-    loadJsaRemote().then(function () {
-      var list = jsaDocs();
-      if (!list.length) {
-        box.innerHTML = emptyHtml('저장된 JSA가 없습니다', '사진·문서로 3단계 위험성 분석표를 만들면 여기에 쌓입니다.', 'jsa.html?from=workspace', '첫 AI JSA 만들기');
-        renderHome();
-        return;
-      }
-      box.innerHTML = list.slice(0, 30).map(function (d) {
-        var m = d.meta || {};
-        var st = { draft: '임시저장', reviewed: '검토완료', approved: '승인완료', rejected: '반려' }[d.status] || '임시저장';
-        var href = 'jsa.html?from=workspace&doc=' + encodeURIComponent(d.id);
-        return rowHtml({
-          tag: 'JSA',
-          tone: d.status === 'draft' ? 'amber' : 'teal',
-          title: m.taskName || m.taskSummary || '제목 없음',
-          sub: [m.docNo, 'Rev ' + (m.rev || 0), st, d.origin === 'remote' ? '내 계정' : '이 브라우저'].filter(Boolean).join(' · '),
-          when: relWhen(d.updatedAt),
-          href: href,
-          actions: [
-            { label: '열어 수정', href: href, primary: true },
-            { label: 'PDF 재출력', href: href + '&pdf=1' }
-          ]
-        });
-      }).join('');
-    });
+    var uid = currentUid();
+    if (!uid) {
+      markBox(box, 'error');
+      box.innerHTML = errorHtml('로그인 상태를 확인하지 못했습니다', '다시 확인한 뒤 내 JSA를 불러와 주세요.', 'jsa');
+      return;
+    }
+    if (S.status.jsaRemote === 'error') {
+      markBox(box, 'error');
+      box.innerHTML = errorHtml('내 JSA를 불러오지 못했습니다', '네트워크를 확인한 뒤 다시 시도해 주세요.', 'jsa');
+      return;
+    }
+    if (S.status.jsaRemote !== 'ok' || S.jsaRemoteUid !== uid) {
+      markBox(box, 'pending');
+      box.innerHTML = pendingHtml('내 JSA를 불러오는 중…');
+      var ep = S.epoch;
+      loadJsaRemote().then(function () {
+        if (!epochOk(ep) || S.view !== 'workspace' || S.tab !== 'jsa') return;
+        renderJsa();
+      });
+      return;
+    }
+    markBox(box, 'ok');
+    var list = jsaDocs();
+    if (!list.length) {
+      box.innerHTML = emptyHtml('저장된 JSA가 없습니다', '사진·문서로 3단계 위험성 분석표를 만들면 여기에 쌓입니다.', 'jsa.html?from=workspace', '첫 AI JSA 만들기');
+      return;
+    }
+    box.innerHTML = list.slice(0, 30).map(function (d) {
+      var m = d.meta || {};
+      var st = { draft: '임시저장', reviewed: '검토완료', approved: '승인완료', rejected: '반려' }[d.status] || '임시저장';
+      var href = 'jsa.html?from=workspace&doc=' + encodeURIComponent(d.id);
+      return rowHtml({
+        tag: 'JSA',
+        tone: d.status === 'draft' ? 'amber' : 'teal',
+        title: m.taskName || m.taskSummary || '제목 없음',
+        sub: [m.docNo, 'Rev ' + (m.rev || 0), st, d.origin === 'remote' ? '내 계정' : '이 브라우저'].filter(Boolean).join(' · '),
+        when: relWhen(d.updatedAt),
+        href: href,
+        actions: [
+          { label: '열어 수정', href: href, primary: true },
+          { label: 'PDF 재출력', href: href + '&pdf=1' }
+        ]
+      });
+    }).join('');
   }
 
   /* ============================================================
      5. ③ 교육·학습 기록
      ============================================================ */
-  function loadCatalog() {
-    if (S.catalog) return Promise.resolve(S.catalog);
-    return fetch('data/edu/catalog.json', { cache: 'no-cache' })
-      .then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (j) { S.catalog = j; return j; })
-      .catch(function () { S.catalog = null; return null; });
+  function loadCatalog(force) {
+    if (!force && S.catalog && S.status.catalog === 'ok') return Promise.resolve(S.catalog);
+    if (!force && S.status.catalog === 'pending' && S.inflight.catalog) return S.inflight.catalog;
+    S.status.catalog = 'pending';
+    /* 공개 카탈로그는 계정과 무관하다 — 계정 전환(epoch)으로 폐기하지 않고 요청 세대로만 최신 요청을 가린다. */
+    var seq = ++S.catalogSeq;
+    var cur = function () { return seq === S.catalogSeq; };
+    var p = fetch('data/edu/catalog.json', { cache: 'no-cache' })
+      .then(function (r) { if (!r.ok) throw new Error('http ' + r.status); return r.json(); })
+      .then(function (j) {
+        if (!cur()) return null;
+        if (!j || !eduCourses(j).length) throw new Error('empty catalog');
+        S.catalog = j; S.status.catalog = 'ok'; return j;
+      })
+      .catch(function () { if (cur()) { S.catalog = null; S.status.catalog = 'error'; } return null; });
+    S.inflight.catalog = p;
+    return p;
+  }
+  /* 대기 중인 카탈로그 조회(또는 새 조회)에 후속 렌더를 붙인다 — 계정 전환 뒤에도 pending 에 갈리지 않는다. */
+  function ensureCatalog(cb) {
+    var p = (S.status.catalog === 'pending' && S.inflight.catalog) ? S.inflight.catalog : loadCatalog();
+    if (p && typeof p.then === 'function') p.then(function () { cb(); });
+  }
+  /* 내 계정 학습 기록(진도·수료 기록) 서버 조회 — 새 기기·빈 캐시에서도 회원 기록을 정확히 보여 주고,
+     카탈로그 로드 완료만으로 '기록 없음'을 단정하지 않게 한다(edu.js 와 같은 테이블·같은 소유자 검증 읽기). */
+  function loadEduRemote(force) {
+    var uid = currentUid();
+    if (!uid) { S.status.eduRemote = 'error'; return Promise.resolve(null); }
+    if (!force && S.status.eduRemote === 'ok' && S.eduRemoteUid === uid) return Promise.resolve(S.eduRemote);
+    if (!force && S.status.eduRemote === 'pending' && S.inflight.eduRemote) return S.inflight.eduRemote;
+    var c = wsClient();
+    if (!c) { S.status.eduRemote = 'error'; return Promise.resolve(null); }
+    S.status.eduRemote = 'pending';
+    var ep = S.epoch;
+    var p = Promise.resolve()
+      .then(function () { return c.from('hse_edu_progress').select('user_id,course_id,module_id,quiz_score,completed_at'); })
+      .then(function (pr) {
+        if (!epochOk(ep)) return null;
+        if (!pr || pr.error || !Array.isArray(pr.data)) throw new Error('progress');
+        return Promise.resolve(c.from('hse_edu_certificates').select('user_id,id,course_id,holder_name,cert_no,hours,issued_at,note')).then(function (cr) {
+          if (!epochOk(ep)) return null;
+          if (!cr || cr.error || !Array.isArray(cr.data)) throw new Error('certs');
+          var rows = pr.data.filter(function (r) { return r && r.user_id && String(r.user_id) === uid; });
+          var certs = cr.data.filter(function (r) { return r && r.user_id && String(r.user_id) === uid; });
+          S.eduRemote = { progress: rows, certs: certs };
+          S.eduRemoteUid = uid;
+          S.status.eduRemote = 'ok';
+          return S.eduRemote;
+        });
+      })
+      .catch(function () {
+        if (epochOk(ep)) { S.status.eduRemote = 'error'; S.eduRemote = null; S.eduRemoteUid = ''; }
+        return null;
+      });
+    S.inflight.eduRemote = p;
+    return p;
+  }
+  function ensureEduRemote(cb) {
+    var p = (S.status.eduRemote === 'pending' && S.inflight.eduRemote) ? S.inflight.eduRemote : loadEduRemote();
+    if (p && typeof p.then === 'function') p.then(function () { cb(); });
+  }
+  /* 이 기기의 소유자 검증 캐시 + 방금 확인한 내 계정 서버 기록을 합친 읽기 전용 저장소(메모리). */
+  function viewEduStore(uid) {
+    var base = readEduStore(uid);
+    var overlay = (uid && S.eduRemoteUid === uid && S.eduRemote) ? S.eduRemote : null;
+    if (!overlay) return base;
+    var out;
+    try { out = base ? JSON.parse(JSON.stringify(base)) : { courses: {}, certs: [] }; } catch (e) { out = { courses: {}, certs: [] }; }
+    if (!out.courses) out.courses = {};
+    if (!Array.isArray(out.certs)) out.certs = [];
+    (overlay.progress || []).forEach(function (row) {
+      if (!row || String(row.user_id) !== String(uid)) return;
+      var m = /-m(\d+)$/.exec(row.module_id || ''); if (!m) return;
+      var no = parseInt(m[1], 10); if (!no) return;
+      var cid = row.course_id; if (!cid) return;
+      var cs = out.courses[cid];
+      if (!cs) { cs = out.courses[cid] = { started: row.completed_at || '', modules: {} }; }
+      if (!cs.modules) cs.modules = {};
+      if (!(cs.modules[no] && cs.modules[no].done)) cs.modules[no] = { done: true, score: row.quiz_score, at: row.completed_at || '' };
+      if (row.completed_at && (!cs.started || (Date.parse(row.completed_at) || 0) > (Date.parse(cs.started) || 0))) cs.started = row.completed_at;
+    });
+    (overlay.certs || []).forEach(function (row) {
+      if (!row || String(row.user_id) !== String(uid)) return;
+      if (!out.certs.some(function (x) { return x && x.no === row.cert_no; })) {
+        out.certs.push({ no: row.cert_no, courseId: row.course_id, name: row.holder_name, hours: Number(row.hours), issued: (row.issued_at || '').slice(0, 10).replace(/-/g, '.'), note: row.note || '', at: row.issued_at });
+      }
+    });
+    return out;
   }
 
   function eduCourses(cat) {
@@ -656,7 +1008,7 @@
   }
 
   function eduProgress() {
-    var store = lsGet(LS.edu, null);
+    var store = viewEduStore(currentUid());
     var cat = S.catalog;
     if (!store || !store.courses || !cat) return [];
     var courses = eduCourses(cat);
@@ -699,45 +1051,67 @@
   function renderEdu() {
     var box = $('wsEduList');
     if (!box) return;
-    box.innerHTML = '<div class="ws-empty"><p>불러오는 중…</p></div>';
-    loadCatalog().then(function (cat) {
-      var list = eduProgress();
-      var store = lsGet(LS.edu, null) || {};
-      var certs = Array.isArray(store.certs) ? store.certs.slice(-6).reverse() : [];
-      if (!list.length && !certs.length) {
-        box.innerHTML = emptyHtml('수강 기록이 없습니다', '법정안전보건교육·전문화교육 39과정을 이 화면에서 듣고 이수 기록까지 남깁니다.', 'edu.html?from=workspace', '과정 둘러보기');
-        renderHome();
-        return;
-      }
-      var rows = list.slice(0, 10).map(function (c) {
-        /* 마친 과정은 학습 기록, 듣는 중인 과정은 교시 목록으로 — 교시 바로 이어 듣기는
-           「내 강의실」 탭이 맡는다(같은 동작을 두 탭에 두지 않는다). */
-        var href = c.complete
-          ? 'edu.html?from=workspace#/cert/' + encodeURIComponent(c.id)
-          : 'edu.html?from=workspace#/course/' + encodeURIComponent(c.id);
-        return rowHtml({
-          tag: c.complete ? '수료' : '수강 중',
-          tone: c.complete ? 'teal' : 'amber',
-          title: c.title,
-          sub: c.done + '/' + c.total + '교시 · ' + c.pct + '%' + (c.hours ? ' · ' + c.hours + '시간' : ''),
-          bar: c.pct,
-          href: href,
-          actions: [{ label: c.complete ? '학습 기록' : '교시 목록', href: href, primary: true }]
-        });
-      }).join('');
-      var certRows = certs.map(function (x) {
-        return rowHtml({
-          tag: '이수 기록',
-          tone: 'teal',
-          title: (x.name ? x.name + ' · ' : '') + (x.no || ''),
-          sub: [x.issued, x.doneHours || (x.hours ? x.hours + '시간' : '')].filter(Boolean).join(' · '),
-          when: x.courseId ? '' : '',
-          href: 'edu.html?from=workspace#/cert/' + encodeURIComponent(x.courseId || ''),
-          actions: [{ label: '다시 인쇄', href: 'edu.html?from=workspace#/cert/' + encodeURIComponent(x.courseId || '') }]
-        });
-      }).join('');
-      box.innerHTML = rows + (certRows ? '<p class="ws-sub ws-sub-strong">남긴 이수 기록</p>' + certRows : '');
-    });
+    var uid = currentUid();
+    var st = S.status.catalog;
+    if (st === 'error' || !uid) {
+      markBox(box, 'error');
+      box.innerHTML = errorHtml(!uid ? '로그인 상태를 확인하지 못했습니다' : '수강 기록을 불러오지 못했습니다', '네트워크를 확인한 뒤 다시 시도해 주세요.', 'edu');
+      return;
+    }
+    if (st !== 'ok' || !S.catalog) {
+      markBox(box, 'pending');
+      box.innerHTML = pendingHtml('수강 기록을 불러오는 중…');
+      ensureCatalog(function () { if (S.view === 'workspace' && S.tab === 'edu') renderEdu(); });
+      return;
+    }
+    /* 학습 기록은 이 기기 캐시만으로 단정하지 않는다 — 내 계정 서버 기록(진도·수료)을 확인한 뒤에만 빈 상태를 판단한다. */
+    if (S.status.eduRemote === 'error') {
+      markBox(box, 'error');
+      box.innerHTML = errorHtml('수강 기록을 불러오지 못했습니다', '네트워크를 확인한 뒤 다시 시도해 주세요.', 'edu');
+      return;
+    }
+    if (S.status.eduRemote !== 'ok' || S.eduRemoteUid !== uid) {
+      markBox(box, 'pending');
+      box.innerHTML = pendingHtml('수강 기록을 불러오는 중…');
+      ensureEduRemote(function () { if (S.view === 'workspace' && S.tab === 'edu') renderEdu(); });
+      return;
+    }
+    markBox(box, 'ok');
+    var list = eduProgress();
+    var store = viewEduStore(uid) || {};
+    var certs = Array.isArray(store.certs) ? store.certs.slice(-6).reverse() : [];
+    if (!list.length && !certs.length) {
+      box.innerHTML = emptyHtml('수강 기록이 없습니다', '법정안전보건교육·전문화교육 39과정을 이 화면에서 듣고 이수 기록까지 남깁니다.', 'edu.html?from=workspace', '과정 둘러보기');
+      return;
+    }
+    var rows = list.slice(0, 10).map(function (c) {
+      /* 마친 과정은 학습 기록, 듣는 중인 과정은 교시 목록으로 — 교시 바로 이어 듣기는
+         「내 강의실」 탭이 맡는다(같은 동작을 두 탭에 두지 않는다). */
+      var href = c.complete
+        ? 'edu.html?from=workspace#/cert/' + encodeURIComponent(c.id)
+        : 'edu.html?from=workspace#/course/' + encodeURIComponent(c.id);
+      return rowHtml({
+        tag: c.complete ? '수료' : '수강 중',
+        tone: c.complete ? 'teal' : 'amber',
+        title: c.title,
+        sub: c.done + '/' + c.total + '교시 · ' + c.pct + '%' + (c.hours ? ' · ' + c.hours + '시간' : ''),
+        bar: c.pct,
+        href: href,
+        actions: [{ label: c.complete ? '학습 기록' : '교시 목록', href: href, primary: true }]
+      });
+    }).join('');
+    var certRows = certs.map(function (x) {
+      return rowHtml({
+        tag: '이수 기록',
+        tone: 'teal',
+        title: (x.name ? x.name + ' · ' : '') + (x.no || ''),
+        sub: [x.issued, x.doneHours || (x.hours ? x.hours + '시간' : '')].filter(Boolean).join(' · '),
+        when: x.courseId ? '' : '',
+        href: 'edu.html?from=workspace#/cert/' + encodeURIComponent(x.courseId || ''),
+        actions: [{ label: '다시 인쇄', href: 'edu.html?from=workspace#/cert/' + encodeURIComponent(x.courseId || '') }]
+      });
+    }).join('');
+    box.innerHTML = rows + (certRows ? '<p class="ws-sub ws-sub-strong">남긴 이수 기록</p>' + certRows : '');
   }
 
   /* ============================================================
@@ -987,37 +1361,51 @@
   function renderPosts() {
     var box = $('wsPostList');
     if (!box) return;
-    var hb = window.HB;
-    if (!hb || typeof hb.client !== 'function' || typeof hb.session !== 'function' || !hb.session()) {
-      box.innerHTML = emptyHtml('로그인하면 내 글이 보입니다', '정보공유 게시판에 쓴 글을 이 화면에서 모아 봅니다.');
+    var uid = currentUid();
+    var c = wsClient();
+    if (!uid || !c) {
+      markBox(box, 'error');
+      box.innerHTML = errorHtml('내 글을 불러오지 못했습니다', '로그인 상태를 다시 확인한 뒤 시도해 주세요.', 'posts');
       return;
     }
-    if (S.postsLoaded && S.posts) { paintPosts(); return; }
-    box.innerHTML = '<div class="ws-empty"><p>내 글을 불러오는 중…</p></div>';
-    var c = hb.client();
-    if (!c) { box.innerHTML = emptyHtml('불러오지 못했습니다', '잠시 후 다시 시도해 주세요.'); return; }
-    c.from('hse_posts_public')
-      .select('id,title,category,created_at,views,comment_count,is_notice')
-      .eq('is_mine', true)
-      .order('created_at', { ascending: false })
-      .limit(30)
+    if (S.postsLoaded && S.posts && S.postsUid === uid) { markBox(box, 'ok'); paintPosts(); return; }
+    if (S.status.posts === 'error') {
+      markBox(box, 'error');
+      box.innerHTML = errorHtml('내 글을 불러오지 못했습니다', '네트워크를 확인한 뒤 다시 시도해 주세요.', 'posts');
+      return;
+    }
+    markBox(box, 'pending');
+    box.innerHTML = pendingHtml('내 글을 불러오는 중…');
+    S.status.posts = 'pending';
+    var ep = S.epoch;
+    Promise.resolve()
+      .then(function () {
+        return c.from('hse_posts_public')
+          .select('id,title,category,created_at,views,comment_count,is_notice')
+          .eq('is_mine', true)
+          .order('created_at', { ascending: false })
+          .limit(30);
+      })
       .then(function (res) {
-        if (res && res.error) {
-          box.innerHTML = emptyHtml('내 글을 불러오지 못했습니다', '잠시 후 다시 시도해 주세요.');
+        if (!epochOk(ep)) return;
+        if (!res || res.error || !Array.isArray(res.data)) {
+          S.status.posts = 'error'; S.posts = null; S.postsLoaded = false;
+          if (S.view === 'workspace' && S.tab === 'posts') renderPosts();
           return;
         }
-        S.posts = Array.isArray(res && res.data) ? res.data : [];
-        S.postsLoaded = true;
-        paintPosts();
-        renderHome();
+        S.posts = res.data; S.postsUid = uid; S.postsLoaded = true; S.status.posts = 'ok';
+        if (S.view === 'workspace' && S.tab === 'posts') { markBox(box, 'ok'); paintPosts(); }
       }, function () {
-        box.innerHTML = emptyHtml('내 글을 불러오지 못했습니다', '네트워크를 확인한 뒤 다시 시도해 주세요.');
+        if (!epochOk(ep)) return;
+        S.status.posts = 'error'; S.posts = null; S.postsLoaded = false;
+        if (S.view === 'workspace' && S.tab === 'posts') renderPosts();
       });
   }
   var CAT_LABEL = { qna: 'Q&A', case: '사례', free: '자유', notice: '공지' };
   function paintPosts() {
     var box = $('wsPostList');
     if (!box) return;
+    markBox(box, 'ok');
     var list = S.posts || [];
     if (!list.length) {
       box.innerHTML = emptyHtml('아직 쓴 글이 없습니다', '현장 사례·질문을 남기면 이 화면에 모입니다.', 'index.html#board', '게시판에서 쓰기');
@@ -1067,6 +1455,39 @@
     }
     return false;
   }
+  function resetWorkspaceData() {
+    S.epoch++;
+    S.jsaRemote = null; S.jsaRemoteUid = ''; S.postsUid = '';
+    S.eduRemote = null; S.eduRemoteUid = '';
+    S.status.jsaRemote = 'idle'; S.status.posts = 'idle'; S.status.eduRemote = 'idle';
+    S.posts = null; S.postsLoaded = false;
+    S.inflight.jsaRemote = null; S.inflight.posts = null; S.inflight.eduRemote = null;
+    S.homeCatalogWait = null;
+    /* 공개 카탈로그는 계정 epoch 와 분리돼 있다. 다만 전환 중 pending 이면 이전 조회를 버리고(세대 증가) idle 로 되돌려
+       새 계정의 화면 렌더가 새 조회를 시작하게 한다(A→B 전환 뒤 pending 교착 0). 이미 ok 인 공개 목록은 그대로 둔다. */
+    if (S.status.catalog === 'pending') { S.catalogSeq++; S.status.catalog = 'idle'; S.inflight.catalog = null; }
+    if (S.status.riskCat === 'pending') { S.riskCatSeq++; S.status.riskCat = 'idle'; S.inflight.riskCat = null; }
+  }
+  function retryData(kind) {
+    S.homeCatalogWait = null;
+    if (kind === 'home' || kind === 'jsa') {
+      S.status.jsaRemote = 'idle'; S.jsaRemote = null; S.jsaRemoteUid = ''; S.inflight.jsaRemote = null;
+    } else if (kind === 'home-class' || kind === 'class' || kind === 'edu') {
+      S.catalogSeq++; S.status.catalog = 'idle'; S.catalog = null; S.inflight.catalog = null;
+      S.status.eduRemote = 'idle'; S.eduRemote = null; S.eduRemoteUid = ''; S.inflight.eduRemote = null;
+    } else if (kind === 'posts') {
+      S.status.posts = 'idle'; S.posts = null; S.postsLoaded = false; S.postsUid = '';
+    }
+    if (S.view === 'workspace') renderTab(S.tab);
+  }
+  function bindRetries() {
+    document.addEventListener('click', function (e) {
+      var b = e.target && e.target.closest ? e.target.closest('[data-ws-retry]') : null;
+      if (!b) return;
+      e.preventDefault();
+      retryData(b.getAttribute('data-ws-retry'));
+    });
+  }
   function renderTab(t) {
     if (!allowed()) return;
     if (t === 'home') renderHome();
@@ -1091,6 +1512,7 @@
     bindTabs();
     bindSavedActions();
     bindPostActions();
+    bindRetries();
     bindDetailStar();
     window.addEventListener('hse:detail-open', onDetailOpen);
     wrapDetail();
@@ -1103,6 +1525,15 @@
     }, 500);
     /* 회원 등급이 늦게 확인되면 지금 탭을 다시 그린다 */
     document.addEventListener('hse:role', function () {
+      if (S.view === 'workspace' && allowed()) renderTab(S.tab);
+    });
+    /* HSE-INITIAL-STATE-UX-01 — 계정 주체가 바뀌면 이전 계정의 원격 결과·캐시를 즉시 버린다(epoch) */
+    document.addEventListener('hse:account-reset', function () { resetWorkspaceData(); });
+    document.addEventListener('hse:account-changed', function () {
+      resetWorkspaceData();
+      if (S.view === 'workspace' && allowed()) renderTab(S.tab);
+    });
+    document.addEventListener('hse:auth-state', function () {
       if (S.view === 'workspace' && allowed()) renderTab(S.tab);
     });
   }

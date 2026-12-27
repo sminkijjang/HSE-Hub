@@ -1,0 +1,88 @@
+
+■ G1. Desktop · 회원 A · auth 1500ms + data 1500ms 지연 — index.html#workspace 타임라인
+  ✔ t0 배지 = 확인 중(checking) · 로그인/게스트 단정 없음 — {"state":"checking","text":"확인 중","busy":"true","disabled":"true"}
+  ✔ t0 작업공간 게이트 = checking · 로그인 CTA 숨김 — {"gateVisible":true,"wsVisible":false,"state":"checking","badge":"등급 확인 중","title":"작업공간을 준비하는 중입니다","loginHidden":true,"retryHidden":true}
+  ✔ t500(인증 지연 중) 여전히 checking · 로그인 CTA 숨김 — checking/checking
+  ✔ t1650 인증 완료 → member 배지(합성A · 정회원) — {"state":"member","text":"합성A·정회원","busy":"false","disabled":"false"}
+  ✔ t1650 작업공간 열림 · 데이터는 pending(빈 목록으로 단정하지 않음) — {"g":true,"p":"pending","t":"이어서 할 작업을 불러오는 중…"}
+  ✔ 데이터 도착(성공) 후 합성A JSA 카드 표시 — AI JSA합성A 배관 작업SYN-A-001 · Rev 1 · 어제수정
+  ✔ 배지 타임라인에 guest 페인트 0건 — checking → member → member
+  ✔ 관찰 위반(확인 중 로그인 CTA·가짜 빈 상태) 0건 — []
+  ✔ 페이지 JS 오류 0건
+
+■ G2. iPhone · 회원 A · auth 500ms + data 1500ms — workspace → 내 JSA → A→B 전환 → 로그아웃 → 재로그인
+  ✔ 내 JSA 탭: 데이터 지연 중 pending · "저장된 JSA가 없습니다" 미표시 — {"state":"pending","text":"내 JSA를 불러오는 중…","html":"<div class=\"ws-empty\" role=\"status\" aria-live=\"polite\" data-data-state=\"pending\" aria-busy=\"true\"><p><b>내 JSA를 불러오는 중…</b></p></div>"}
+  ✔ 데이터 도착 후 합성A JSA 문서 표시 — JSA합성A 배관 작업SYN-A-001 · Rev 1 · 임시저장 · 내 계정어제열어 수정PDF 재출력
+  ✔ B 전환 후 내 JSA = 합성B 문서만 · 합성A 문서 미노출 — JSA합성B 전기 작업SYN-B-001 · Rev 0 · 임시저장 · 내 계정어제열어 수정PDF 재출력
+  ✔ A→B 전환 뒤 이전 계정(A) 텍스트 교차 0건 — hits=0
+  ✔ 전환 구간 관찰 위반 0건 — []
+  ✔ 로그아웃 후 guest 배지 · 게이트 로그인 필요 · 로그인 CTA 표시 — {"gateVisible":true,"wsVisible":false,"state":"guest","badge":"로그인 필요","title":"작업공간은 로그인한 정회원만 이용할 수 있습니다","loginHidden":false,"retryHidden":true}
+  ✔ 로그아웃 중 guest 잘못 페인트·위반 0건 — member→checking→guest
+  ✔ 재로그인 후 A 문서 복귀 · B 문서 없음 — JSA합성A 배관 작업SYN-A-001 · Rev 1 · 임시저장 · 내 계정어제열어 수정PDF 재출력
+  ✔ 페이지 JS 오류 0건
+
+■ G3. iPhone · 게스트(명시적 null) · auth 1500ms — 확인 중 로그인 CTA 숨김 → guest 확정 후 표시
+  ✔ t0 게스트도 확인 전엔 checking · 로그인 CTA 숨김 — {"b":"checking","g":"checking","h":true}
+  ✔ t500 checking 유지 · CTA 숨김
+  ✔ 확정 후 guest 배지 · 게이트 로그인 필요 · 로그인 CTA 표시 — {"b":"guest","g":"guest","h":false}
+  ✔ 확인 중 로그인 CTA 노출 위반 0건 — []
+
+■ G4. Desktop · 인증 실패(error) → 게스트 단정 금지 · 재시도 경로 → 회원 확정
+  ✔ 인증 실패 → 배지 error · "확인 실패 · 다시 시도" — {"state":"error","text":"확인 실패 · 다시 시도","busy":"false","disabled":"false"}
+  ✔ 게이트 error · 로그인 CTA 숨김 · 다시 확인 버튼 표시 · "로그인 필요" 아님 — {"gateVisible":true,"wsVisible":false,"state":"error","badge":"확인 실패","title":"로그인 상태를 확인하지 못했습니다","loginHidden":true,"retryHidden":false}
+  ✔ 다시 확인 성공 → member 확정 · 작업공간 열림 — {"state":"member","text":"합성A·정회원","busy":"false","disabled":"false"}
+  ✔ 실패 구간 guest 페인트·위반 0건 — checking→error→checking→member→member
+
+■ G5. Desktop · 회원 A · 조회 실패 → error+다시 시도 → 성공(실제 0건) 후에만 빈 상태
+  ✔ 조회 실패 → error · "저장된 JSA가 없습니다" 미표시 · 다시 시도 버튼 — 내 JSA를 불러오지 못했습니다네트워크를 확인한 뒤 다시 시도해 주세요.다시 시도
+  ✔ 재시도 성공 후 실제 0건일 때만 빈 상태 표시
+  ✔ 가짜 빈 상태 위반 0건 — []
+
+■ G6. Desktop · jsa.html#history · auth 1500ms + data 1500ms — 저장소·이력 중립 셸 타임라인
+  ✔ t0 배지 checking · 저장소 확인 중 · 게스트 모드 미표시 — {"b":"checking","s":"저장소 확인 중… · 로그인 상태를 확인하고 있습니다."}
+  ✔ t0 histAuth 확인 중 · 목록 pending · "0건"·"아직 저장된 JSA가 없습니다" 없음 — {"a":"로그인 상태를 확인하는 중입니다…","st":"pending"}
+  ✔ t500 checking 유지 · 저장소 확인 중 유지
+  ✔ 인증 member 직후 · 서버 저장 · 데이터 지연 중 목록 pending(빈 이력 아님) — {"b":"member","st":"pending","c":"","s":"서버 저장 · synth.a@example.invali","a":"✅ 서버 저장 — synth.a@example.invalid 계정의 JS"}
+  ✔ 데이터 도착 후 합성A 문서 표시 · 전체 1건 — 전체 1건 · 조건에 맞는 문서 1건
+  ✔ 배지 guest 페인트 0건 · 위반 0건 — checking→member→member / []
+  ✔ 페이지 JS 오류 0건
+
+■ G7. iPhone · edu.html · 회원 A auth 1500ms — 게스트 진도 대신 확인 셸 → 인증 후 진도
+  ✔ t0 배지 checking · 저장소 로그인 확인 중 — {"b":"checking","s":"로그인 확인 중…"}
+  ✔ t0 확인 셸(pending) · 게스트 진도·"이 브라우저에 저장" 없음 — {"g":"pending","t":"로그인 상태와 학습 기록을 확인하는 중입니다…"}
+  ✔ t500 checking 유지
+  ✔ 인증 후 member · 서버 저장 · 카탈로그 표시(게스트 진도 아님) — {"b":"member","s":"로그인됨 · 진도를 서버에 저장합니다"}
+  ✔ edu 배지 guest 페인트 0건 · 위반 0건 — checking→member→member / []
+  ✔ 페이지 JS 오류 0건
+
+■ G8. Desktop · edu.html · 인증 실패 → error 셸 + 다시 확인 → 회원 확정
+  ✔ edu 인증 실패 → error 셸 · "다시 확인" · 로그인 확인 중 문구로 단정 안 함 — {"storage":"로그인 확인 실패 — 다시 확인해 주세요","gridText":"로그인 상태를 확인하지 못했습니다. 다시 확인"}
+  ✔ 다시 확인 성공 → 카탈로그 표시
+
+■ G9. Desktop · risk.html · 회원 A auth 1500ms — 확인 셸 → 인증 후 진도 / 실패 → error 셸
+  ✔ t0 배지 checking · 확인 셸(pending) · 게스트 진도 없음 — {"b":"checking","g":"pending"}
+  ✔ 인증 후 member · risk 카탈로그 표시 — {"state":"member","text":"합성A·정회원","busy":"false","disabled":"false"}
+  ✔ risk 배지 guest 페인트 0건 · 위반 0건 — checking→member→member / []
+  ✔ 페이지 JS 오류 0건
+  ✔ risk 인증 실패 → error 셸 · 다시 확인 버튼 — {"storage":"로그인 확인 실패 — 다시 확인해 주세요","gridText":"로그인 상태를 확인하지 못했습니다. 다시 확인"}
+
+■ G11. iPhone · jsa.html#history · 회원 A auth 1500ms + data 800ms — 모바일 중립 셸 → 문서 표시
+  ✔ iPhone t0 배지 checking · 저장소 확인 중 · 이력 pending — {"b":"checking","st":"pending"}
+  ✔ iPhone t500 checking 유지
+  ✔ iPhone 인증·데이터 도착 후 member · 합성A 문서 표시 — {"state":"member","text":"합성A·정회원","busy":"false","disabled":"false"}
+  ✔ iPhone jsa 배지 guest 페인트 0건 · 위반 0건 — checking→member→member / []
+  ✔ 페이지 JS 오류 0건
+
+■ G10. Desktop · home → workspace → JSA history / edu / risk → back 동선 · 라우트 보존
+  ✔ home → 작업공간 전환 · 회원 화면
+  ✔ 내 JSA 문서 링크 = jsa.html?from=workspace&doc=… — jsa.html?from=workspace&doc=a-doc-1
+  ✔ 뒤로가기 → index#workspace · 내 JSA 탭 보존 · member(guest 깜박임 없음) — {"url":"http://127.0.0.1:37513/index.html#workspace","ws":true,"tab":"jsa"} {"state":"member","text":"합성A·정회원","busy":"false","disabled":"false"}
+  ✔ edu → 뒤로가기 → index#workspace 복귀 — {"url":"http://127.0.0.1:37513/index.html#workspace","ws":true}
+  ✔ risk → 뒤로가기 → index#workspace 복귀 — {"url":"http://127.0.0.1:37513/index.html#workspace","ws":true}
+  ✔ 동선 중 페이지 JS 오류 0건
+
+============================================================
+ HSE-INITIAL-STATE-UX-01 브라우저(Playwright) 검증: 60 / 60 PASS, 실패 0
+ 스크린샷 타임라인: deliverables/initial-state-ux01/timeline
+ 결과 JSON: deliverables/initial-state-ux01/browser-results.json
+============================================================

@@ -338,13 +338,15 @@ const HB = (function () {
     }
     if (seq !== roleSeq) return;
     if (!role) {
-      // 구버전 DB 호환
+      // 구버전 DB 호환 — 관리자 여부만 true 일 때 admin 으로 확인한다.
+      // 조회 오류·unknown 을 member 로 폴백하지 않는다(fail-closed · roleUnknown UI 가 다시 확인을 안내).
       try {
         const { data } = await sb.rpc('hse_is_admin');
-        role = data === true ? 'admin' : 'member';
-      } catch (e) { role = 'member'; }
+        if (data === true) role = 'admin';
+      } catch (e) { /* unknown — role null 유지 */ }
     }
     if (seq !== roleSeq) return;
+    if (['super_admin', 'admin', 'member', 'pending', 'suspended'].indexOf(role) < 0) role = null;
 
     state.role = role || null;
     state.isAdmin = role === 'admin' || role === 'super_admin';

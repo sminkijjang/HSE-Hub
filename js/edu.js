@@ -49,7 +49,15 @@
     accountUid: null,    // null = 확인 전, '' = 게스트, user.id = 로그인 계정
     accountEpoch: 0,     // 로그인·로그아웃·계정 전환마다 오른다
     storeOwner: null,    // state.store 가 어느 계정 저장소인지(null = 비어 있음)
-    reqGen: 0            // 늦은 비동기 응답 무효화 세대
+    reqGen: 0,           // 늦은 비동기 응답 무효화 세대
+    /* HSE-INITIAL-STATE-UX-01 — 세션 확인 실패 표시(게스트로 단정하지 않음) */
+    authError: false,
+    /* HSE-INITIAL-STATE-UX-01 표적 보완 — 소유자·세대에 묶인 서버 기록 준비 상태(readiness).
+       progress = hse_edu_progress(진도) · certs = hse_edu_certificates(수료 기록).
+       값: pending(조회 중) | ok(서버 확인 완료) | error(조회 실패) | local(게스트 — 이 기기 저장 범위).
+       로컬 캐시(state.store)는 서버 확인이 끝나기 전에는 '현재 최신'으로 그리지 않는다. */
+    ready: { owner: null, epoch: -1, progress: 'pending', certs: 'pending' },
+    pendingShown: false
   };
 
   var $ = function (id) { return document.getElementById(id); };
@@ -293,6 +301,8 @@
   function resetAccountState(reason, detail) {
     detail = detail || {};
     beginTransition(reason || 'reset', { fromUid: detail.previousUserId, toUid: detail.userId, fromKnown: detail.fromKnown, toGuest: detail.toGuest === true, sameOwner: detail.sameOwner === true });
+    /* HSE-INITIAL-STATE-UX-01 — 인증 확인 실패(session-error)는 게스트 확정이 아니다: error 셸을 보여 준다. */
+    state.authError = (reason === 'session-error');
     state.session = null;                                   /* 이전 계정 세션 즉시 비움(잠금 중 currentUid 로 새지 않게) */
     state.accountEpoch = (state.accountEpoch || 0) + 1;
     state.reqGen = (state.reqGen || 0) + 1;
@@ -309,6 +319,8 @@
     state.tts.auto = false; state.tts.on = false; state.tts.script = false; state.tts.started = false;
     state.tts.queue = []; state.tts.idx = 0; state.tts.playId = (state.tts.playId || 0) + 1;
     state.serverReady = null;
+    state.ready = { owner: null, epoch: -1, progress: 'pending', certs: 'pending' };
+    state.pendingShown = false;
     try {
       var vp = $('viewPlayer'); if (vp) vp.classList.add('hidden');
       if (document.body) document.body.classList.remove('no-scroll');
@@ -321,8 +333,9 @@
       var cn = $('certName'); if (cn) cn.value = '';
       var cin = $('certIssueNote'); if (cin) cin.textContent = '';
       var sm = $('settingsModal'); if (sm) sm.classList.add('hidden');
-      setStorageBadge('checking');
+      setStorageBadge(state.authError ? 'error' : 'checking');
     } catch (e) { /* 화면이 아직 준비되지 않은 경우(초기 부팅 등)는 상태 초기화만 한다 */ }
+    if (state.authError && state.cat) { try { route(); } catch (e) { } }
   }
   function resetAccountView(reason, prevUid) { resetAccountState(reason || 'reset', { previousUserId: prevUid || '' }); }
   function onAccountChange(reason, detail) {
@@ -336,13 +349,14 @@
       try { refreshSession().catch(function () { }); } catch (e) { }
     }, 0);
   }
-  /* 현재 라우트 화면을 새 계정 저장소 기준으로 다시 그린다. 학습 플레이어 중이었다면 과정 화면으로 돌아간다. */
-  function resumeAccountView() {
+  /* 현재 라우트 화면을 새 계정 저장소 기준으로 다시 그린다. 계정이 바뀌며 플레이어 중이었다면 과정 화면으로 돌아간다.
+     첫 확인(switched=false)에서는 직접 진입한 교시 해시(#/learn/<id>/<n>)를 그대로 보존한다. */
+  function resumeAccountView(switched) {
     if (transitionGate.active) return;
     if (!state.cat) return;
     try {
       var h = (location.hash || '').replace(/^#\/?/, '');
-      if (h.indexOf('learn/') === 0) {
+      if (switched && h.indexOf('learn/') === 0) {
         var cid = h.split('/')[1];
         if (findCourse(cid)) setHash('#/course/' + cid);
       }
@@ -616,14 +630,18 @@
       }
     } else if (readFailed) {
       /* 잠금 없음 + 세션 확인 실패 — 이전에 계정을 보여주고 있었다면 계속 보여주지 않는다(fail-closed) */
+      state.authError = true;
       if (state.accountUid !== null && state.accountUid !== undefined) {
         resetAccountState('session-error', {});
-        state.session = null; state.accountUid = null; setStorageBadge('checking');
+        state.session = null; state.accountUid = null; setStorageBadge('error');
+        if (state.cat) route();
         return null;
       }
-      setStorageBadge('checking');
+      setStorageBadge('error');
+      if (state.cat) route();
       return state.session;   /* 게스트 상태 유지(보여줄 계정 데이터 없음) */
     }
+    state.authError = false;
     var uid = nextUid;
     var prev = state.accountUid;
     if (prev !== null && prev !== uid) {
@@ -636,14 +654,19 @@
     endTransition();
     loadStoreForOwner(uid);
     try { syncSettings(); } catch (e) { }
+    state.pendingShown = false;
     if (uid) {
+      /* 로컬 캐시는 읽었지만 서버 진도·수료 기록이 확인되기 전에는 현재 최신으로 그리지 않는다(readiness=pending). */
+      state.ready = { owner: uid, epoch: state.accountEpoch || 0, progress: 'pending', certs: 'pending' };
       setStorageBadge('checking');
       pullServer();
     } else {
       state.serverReady = null;
+      /* 게스트 — 서버 기록이 없는 이 기기(로컬) 저장 범위다. */
+      state.ready = { owner: '', epoch: state.accountEpoch || 0, progress: 'local', certs: 'local' };
       setStorageBadge('local');
     }
-    if (state.cat) resumeAccountView();
+    if (state.cat) resumeAccountView(prev !== null && prev !== uid);
     return state.session;
   }
 
@@ -651,47 +674,104 @@
     var txt = $('storageText'), dot = $('storageDot'); if (!txt) return;
     if (mode === 'local') { txt.textContent = '진도는 이 브라우저에 저장됩니다 (로그인 없이 이용 가능)'; if (dot) dot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-400'; }
     else if (mode === 'checking') { txt.textContent = '로그인 확인 중…'; if (dot) dot.className = 'w-1.5 h-1.5 rounded-full bg-amber-400'; }
+    else if (mode === 'error') { txt.textContent = '로그인 확인 실패 — 다시 확인해 주세요'; if (dot) dot.className = 'w-1.5 h-1.5 rounded-full bg-rose-400'; }
+    else if (mode === 'readfail') { txt.textContent = '로그인됨 · 서버 기록을 불러오지 못했습니다 — 다시 확인해 주세요'; if (dot) dot.className = 'w-1.5 h-1.5 rounded-full bg-rose-400'; }
     else if (mode === 'server') { txt.textContent = '로그인됨 · 진도를 서버에 저장합니다'; if (dot) dot.className = 'w-1.5 h-1.5 rounded-full bg-sky-400'; }
     else { txt.textContent = '로그인됨 · 서버 테이블 준비 전이라 브라우저에 저장합니다'; if (dot) dot.className = 'w-1.5 h-1.5 rounded-full bg-amber-400'; }
   }
-  function pullServer() {
+  /* 소유자·세대가 일치하는 서버 기록 준비 상태인지 — 계정이 바뀌면 즉시 false. */
+  function memberOwnerReady() {
+    return state.accountUid !== null && state.accountUid !== '' && state.ready.owner === state.accountUid && state.ready.epoch === (state.accountEpoch || 0);
+  }
+  function hasCachedProgress() {
+    var st = state.store || {};
+    var cs = st.courses || {};
+    for (var cid in cs) {
+      if (!Object.prototype.hasOwnProperty.call(cs, cid)) continue;
+      var ms = cs[cid] && cs[cid].modules; if (!ms) continue;
+      for (var k in ms) {
+        if (!Object.prototype.hasOwnProperty.call(ms, k)) continue;
+        var m = ms[k];
+        if (m && (m.done || m.heard || m.quizPass || m.score != null)) return true;
+      }
+    }
+    return false;
+  }
+  function hasCachedCerts() { return !!(state.store && state.store.certs && state.store.certs.length); }
+  /* 서버 조회가 끝났을 때: 대기 셸을 보여 주던 중이면 현재 라우트를 그대로 다시 타고(해시 보존),
+     이미 화면이 있으면 플레이어를 방해하지 않게 그 자리만 다시 그린다. */
+  function onReadinessChange() {
+    if (transitionGate.active) return;
+    if (state.pendingShown) { state.pendingShown = false; if (state.cat) route(); return; }
+    if (state.cat) render();
+  }
+  function pullServer(which) {
     if (!state.sb || !state.session) return;
     if (transitionGate.active) return;
     var uid = currentUid(); if (!uid) return;
     var epoch = state.accountEpoch || 0;
-    var still = function () { return !transitionGate.active && epoch === (state.accountEpoch || 0) && uid === currentUid() && state.storeOwner === uid; };
-    state.sb.from('hse_edu_progress').select('user_id,course_id,module_id,quiz_score,completed_at').then(function (r) {
-      if (!still()) return;
-      if (r && r.error) { state.serverReady = false; setStorageBadge('noserver'); return; }
-      state.serverReady = true; setStorageBadge('server');
-      var rows = (r && Array.isArray(r.data)) ? r.data : [];
-      var changed = false;
-      rows.forEach(function (row) {
-        if (!row || !row.user_id || String(row.user_id) !== uid) return;   /* 명시 소유자 일치만 허용(fail-closed) */
-        var m = /-m(\d+)$/.exec(row.module_id || ''); if (!m) return;
-        var no = parseInt(m[1], 10); if (!no) return;
-        var cs = courseStore(row.course_id);
-        if (!(cs.modules[no] && cs.modules[no].done)) { cs.modules[no] = { done: true, score: row.quiz_score, at: row.completed_at }; changed = true; }
-      });
-      if (!still()) return;
-      if (changed) saveStore();
-      render();
-    }).catch(function () { if (still()) { state.serverReady = false; setStorageBadge('noserver'); } });
-    state.sb.from('hse_edu_certificates').select('user_id,id,course_id,holder_name,cert_no,hours,issued_at,note').then(function (r) {
-      if (!still()) return;
-      if (!r || r.error || !Array.isArray(r.data)) return;
-      var changed = false;
-      r.data.forEach(function (row) {
-        if (!row || !row.user_id || String(row.user_id) !== uid) return;   /* 명시 소유자 일치만 허용(fail-closed) */
-        if (!state.store.certs.some(function (c) { return c.no === row.cert_no; })) {
-          state.store.certs.push({ no: row.cert_no, courseId: row.course_id, name: row.holder_name, hours: Number(row.hours), issued: (row.issued_at || '').slice(0, 10).replace(/-/g, '.'), note: row.note || '', at: row.issued_at });
-          changed = true;
-        }
-      });
-      if (!still()) return;
-      if (changed) saveStore();
-      render();
-    }).catch(function () { });
+    if (state.ready.owner !== uid || state.ready.epoch !== epoch) {
+      state.ready = { owner: uid, epoch: epoch, progress: 'pending', certs: 'pending' };
+    }
+    var still = function () { return !transitionGate.active && epoch === (state.accountEpoch || 0) && uid === currentUid() && state.storeOwner === uid && state.ready.owner === uid && state.ready.epoch === epoch; };
+    var doProgress = which !== 'certs';
+    var doCerts = which !== 'progress';
+    if (doProgress) {
+      state.ready.progress = 'pending';
+      state.sb.from('hse_edu_progress').select('user_id,course_id,module_id,quiz_score,completed_at').then(function (r) {
+        if (!still()) return;
+        if (r && r.error) { state.serverReady = false; setStorageBadge('readfail'); state.ready.progress = 'error'; onReadinessChange(); return; }
+        state.serverReady = true; setStorageBadge('server');
+        var rows = (r && Array.isArray(r.data)) ? r.data : [];
+        var changed = false;
+        rows.forEach(function (row) {
+          if (!row || !row.user_id || String(row.user_id) !== uid) return;   /* 명시 소유자 일치만 허용(fail-closed) */
+          var m = /-m(\d+)$/.exec(row.module_id || ''); if (!m) return;
+          var no = parseInt(m[1], 10); if (!no) return;
+          var cs = courseStore(row.course_id);
+          if (!(cs.modules[no] && cs.modules[no].done)) { cs.modules[no] = { done: true, score: row.quiz_score, at: row.completed_at }; changed = true; }
+        });
+        if (!still()) return;
+        if (changed) saveStore();
+        state.ready.progress = 'ok';
+        onReadinessChange();
+      }).catch(function () { if (still()) { state.serverReady = false; setStorageBadge('readfail'); state.ready.progress = 'error'; onReadinessChange(); } });
+    }
+    if (doCerts) {
+      state.ready.certs = 'pending';
+      state.sb.from('hse_edu_certificates').select('user_id,id,course_id,holder_name,cert_no,hours,issued_at,note').then(function (r) {
+        if (!still()) return;
+        if (!r || r.error || !Array.isArray(r.data)) { state.ready.certs = 'error'; onReadinessChange(); return; }
+        var changed = false;
+        r.data.forEach(function (row) {
+          if (!row || !row.user_id || String(row.user_id) !== uid) return;   /* 명시 소유자 일치만 허용(fail-closed) */
+          if (!state.store.certs.some(function (c) { return c.no === row.cert_no; })) {
+            state.store.certs.push({ no: row.cert_no, courseId: row.course_id, name: row.holder_name, hours: Number(row.hours), issued: (row.issued_at || '').slice(0, 10).replace(/-/g, '.'), note: row.note || '', at: row.issued_at });
+            changed = true;
+          }
+        });
+        if (!still()) return;
+        if (changed) saveStore();
+        state.ready.certs = 'ok';
+        onReadinessChange();
+      }).catch(function () { if (still()) { state.ready.certs = 'error'; onReadinessChange(); } });
+    }
+  }
+  function retryProgress() {
+    if (transitionGate.active) return;
+    if (!memberOwnerReady()) return;
+    state.ready.progress = 'pending';
+    state.pendingShown = false;
+    if (state.cat) route(); else renderDataPending();
+    pullServer('progress');
+  }
+  function retryCerts() {
+    if (transitionGate.active) return;
+    if (!memberOwnerReady()) return;
+    state.ready.certs = 'pending';
+    state.pendingShown = false;
+    if (state.cat) route();
+    pullServer('certs');
   }
   function pushModule(cid, no, score) {
     if (!state.sb || !state.session || state.serverReady === false) return;
@@ -967,10 +1047,19 @@
     if ($('resultCount')) $('resultCount').textContent = shown;
     var pinned = allCourses().filter(function (c) { var d = courseDoneCount(c); return d > 0 && !isCourseComplete(c); });
     var pinWrap = $('pinnedWrap');
-    if (pinned.length) { pinWrap.classList.remove('hidden'); $('pinnedGrid').innerHTML = pinned.slice(0, 3).map(function (c) { return card(c, true); }).join(''); }
-    else pinWrap.classList.add('hidden');
-    $('courseGrid').innerHTML = html;
+    var staleProg = memberOwnerReady() && state.ready.progress === 'error';
+    /* stale 캐시일 때는 캐시 기준 '내 수강 중인 과정' 카드를 현재 최신처럼 따로 띄우지 않는다(아래 courseGrid 의 이전 기록 라벨로만 표시). */
+    if (pinned.length && !staleProg) { pinWrap.classList.remove('hidden'); $('pinnedGrid').innerHTML = pinned.slice(0, 3).map(function (c) { return card(c, true); }).join(''); }
+    else { pinWrap.classList.add('hidden'); $('pinnedGrid').innerHTML = ''; }
+    $('courseGrid').innerHTML = staleProg ? staleNoticeHtml('학습 진도를', 'EDU.retryProgress()') + html : html;
+    $('courseGrid').setAttribute('data-data-state', staleProg ? 'stale' : 'ok'); $('courseGrid').setAttribute('aria-busy', 'false');
     show('viewCatalog');
+  }
+  /* 서버 기록을 확인하지 못했지만 이 기기에 같은 계정의 이전 캐시가 있을 때 — 현재 최신으로 단정하지 않고 '이전 기록'이라고 표시한다. */
+  function staleNoticeHtml(whatPhrase, retry) {
+    return '<div class="card p-4 mb-3 text-[12.5px] text-amber-900 bg-amber-50 border border-amber-300 sm:col-span-2 lg:col-span-3" role="alert" data-stale-cache="1">'
+      + '<b>이 기기에 저장된 이전 기록입니다.</b> ' + esc(whatPhrase) + ' 서버에서 확인하지 못했습니다. 최신 기록이 아닐 수 있습니다. '
+      + '<button type="button" class="underline font-bold" onclick="' + esc(retry) + '">다시 확인</button></div>';
   }
   function setGroup(g) { filter.group = g; filter.cat = 'all'; filter.track = 'all'; renderCatalog(); }
   function setCat(c) { filter.cat = c; if (c !== 'special') filter.special = 'all'; renderCatalog(); }
@@ -1003,7 +1092,8 @@
           return '<button onclick="EDU.setCourseTrack(\'' + esc(c.id) + '\',\'' + esc(t.id) + '\')" class="chip ' + (on ? 'bg-amber-500 text-navy-900 border-amber-400 font-black' : 'bg-white/10 text-slate-200 border-white/20') + ' px-2.5 py-1.5">' + esc(t.label) + '</button>';
         }).join('') + '</div></div>'
       : '';
-    $('courseHead').innerHTML =
+    var staleHead = (memberOwnerReady() && state.ready.progress === 'error') ? staleNoticeHtml('학습 진도를', 'EDU.retryProgress()') : '';
+    $('courseHead').innerHTML = staleHead +
       '<div class="rounded-2xl bg-navy-900 text-white border border-slate-800 overflow-hidden">' +
         '<div class="p-5 sm:p-6">' +
           '<div class="flex flex-wrap gap-2 mb-2">' +
@@ -2623,7 +2713,9 @@
     $('certPreviewBox').classList.add('hidden'); $('certPreview').innerHTML = '';
     $('certCourseBadge').textContent = c.title + (_isSpecial(c) ? ' · 특별교육 16시간' : ' · ' + (trackOf(c) ? trackOf(c).hours : c.hours) + '시간');
     var keeps = state.store.certs.filter(function (x) { return x.courseId === c.id; });
-    $('certIssueNote').innerHTML = keeps.length ? '이미 발급한 수료증이 ' + keeps.length + '건 있습니다. 이름을 바꿔 새로 발급할 수 있습니다. (최근 ' + esc(keeps[keeps.length - 1].no) + ')' : '모든 교시를 이수했습니다. 이름을 입력하면 수료증이 만들어집니다.';
+    var staleCert = memberOwnerReady() && state.ready.certs === 'error';
+    $('certIssueNote').innerHTML = (staleCert ? staleNoticeHtml('수료 기록을', 'EDU.retryCerts()') : '') +
+      (keeps.length ? '이미 발급한 수료증이 ' + keeps.length + '건 있습니다. 이름을 바꿔 새로 발급할 수 있습니다. (최근 ' + esc(keeps[keeps.length - 1].no) + ')' : '모든 교시를 이수했습니다. 이름을 입력하면 수료증이 만들어집니다.');
     /* 수료자 이름도 계정별로 분리한다 — 이전 공용 이름 키(hsehub.edu.name)는 읽지도 쓰지도 않는다(보존). */
     try { $('certName').value = localStorage.getItem(certNameKeyFor(currentUid())) || ''; } catch (e) { }
     show('viewCert');
@@ -2700,14 +2792,17 @@
   function showCerts() {
     state.course = null; setHash('#/certs');
     var list = state.store.certs.slice().reverse();
-    $('certHistory').innerHTML = !list.length
+    var staleCert = memberOwnerReady() && state.ready.certs === 'error';
+    var ch = $('certHistory');
+    ch.innerHTML = (staleCert ? staleNoticeHtml('수료 기록을', 'EDU.retryCerts()') : '') + (!list.length
       ? '<div class="card p-5 text-center"><p class="text-[13px] text-slate-500">아직 발급한 수료증이 없습니다.</p><button onclick="EDU.goCatalog()" class="mt-3 btn btn-dark">과정 둘러보기</button></div>'
       : list.map(function (r) {
         var cc = findCourse(r.courseId);
         return '<div class="card p-3.5 flex items-center gap-3"><div class="w-9 h-9 rounded-lg bg-amber-50 border border-amber-200 text-amber-700 flex items-center justify-center shrink-0">🏅</div>' +
           '<div class="min-w-0 flex-1"><p class="text-[13px] font-bold text-navy-900 truncate">' + esc(cc ? cc.short || cc.title : r.courseId) + ' · ' + esc(r.name || '') + '</p><p class="text-[11px] text-slate-500">' + esc(r.issued || '') + ' · ' + esc(r.no) + '</p></div>' +
           '<button onclick="EDU.reprint(\'' + esc(r.no) + '\')" class="btn btn-line shrink-0">다시 보기</button></div>';
-      }).join('');
+      }).join(''));
+    ch.setAttribute('data-data-state', staleCert ? 'stale' : 'ok'); ch.setAttribute('aria-busy', 'false');
     $('certPicker').classList.remove('hidden'); $('certIssue').classList.add('hidden'); show('viewCert');
   }
   function reprint(no) {
@@ -3863,6 +3958,12 @@
     closeSettings(); renderCatalog(); toast('진도를 초기화했습니다.', 'ok');
   }
 
+  function retryAuth() {
+    /* HSE-INITIAL-STATE-UX-01 — 인증 확인 실패 뒤 다시 확인: 공통 인증 모듈을 먼저 깨우고(있으면) 이 모듈도 다시 읽는다. */
+    try { if (window.HSEAuth && typeof HSEAuth.retry === 'function') { HSEAuth.retry(); return; } } catch (e) { }
+    try { refreshSession(); } catch (e) { }
+  }
+
   /* ---------------- 토스트 ---------------- */
   var toastTimer = null;
   function toast(msg, kind) {
@@ -3874,11 +3975,92 @@
     toastTimer = setTimeout(function () { el.style.opacity = '0'; }, 4200);
   }
 
+  /* HSE-INITIAL-STATE-UX-01 — 세션 확인 전(또는 전환 잠금 중·회원 서버 진도 확인 중)에는 캐시·게스트 진도로 그리지 않는다.
+     공개 카탈로그 데이터는 따로 불러오되, 진도에 기대는 화면은 중립 확인 셸만 보여 준다.
+     게스트(accountUid='')는 서버 기록이 없는 이 기기 저장 범위라 기다리지 않는다. */
+  function dataPending() {
+    if (state.accountUid === null || transitionGate.active) return true;
+    if (state.accountUid === '') return false;
+    if (!memberOwnerReady()) return true;
+    return state.ready.progress === 'pending';
+  }
+  function renderDataPending() {
+    try {
+      var vp = $('viewPlayer'); if (vp) vp.classList.add('hidden');
+      ['viewCourse', 'viewCert'].forEach(function (v) { var el = $(v); if (el) el.classList.add('hidden'); });
+      var vc = $('viewCatalog'); if (vc) vc.classList.remove('hidden');
+      var g = $('courseGrid');
+      if (g) {
+        if (state.authError) {
+          g.setAttribute('data-data-state', 'error'); g.setAttribute('aria-busy', 'false');
+          g.innerHTML = '<div class="card p-5 text-[13px] text-rose-700" role="alert">로그인 상태를 확인하지 못했습니다. <button type="button" class="underline font-bold" onclick="EDU.retryAuth()">다시 확인</button></div>';
+        } else if (memberOwnerReady() && state.ready.progress === 'error') {
+          g.setAttribute('data-data-state', 'error'); g.setAttribute('aria-busy', 'false');
+          g.innerHTML = '<div class="card p-5 text-[13px] text-rose-700" role="alert">학습 기록을 불러오지 못했습니다. <button type="button" class="underline font-bold" onclick="EDU.retryProgress()">다시 확인</button></div>';
+        } else if (state.accountUid !== null && state.accountUid !== undefined && state.accountUid !== '') {
+          g.setAttribute('data-data-state', 'pending'); g.setAttribute('aria-busy', 'true');
+          g.innerHTML = '<div class="card p-5 text-[13px] text-slate-500" role="status" aria-live="polite">학습 기록을 확인하는 중입니다…</div>';
+        } else {
+          g.setAttribute('data-data-state', 'pending'); g.setAttribute('aria-busy', 'true');
+          g.innerHTML = '<div class="card p-5 text-[13px] text-slate-500" role="status" aria-live="polite">로그인 상태와 학습 기록을 확인하는 중입니다…</div>';
+        }
+      }
+      state.pendingShown = true;
+    } catch (e) { }
+  }
+  /* 수료 기록(#/certs·#/cert/<id>)도 별도 준비 상태(certs)를 따른다 — 진도(progress)와 섞지 않는다. */
+  function renderCertPending() {
+    try {
+      var vp = $('viewPlayer'); if (vp) vp.classList.add('hidden');
+      ['viewCatalog', 'viewCourse'].forEach(function (v) { var el = $(v); if (el) el.classList.add('hidden'); });
+      var vc = $('viewCert'); if (vc) vc.classList.remove('hidden');
+      var cp = $('certPicker'); if (cp) cp.classList.remove('hidden');
+      var ci = $('certIssue'); if (ci) ci.classList.add('hidden');
+      var ch = $('certHistory');
+      if (ch) {
+        ch.setAttribute('data-data-state', 'pending'); ch.setAttribute('aria-busy', 'true');
+        ch.innerHTML = '<div class="card p-5 text-[13px] text-slate-500" role="status" aria-live="polite">수료 기록을 확인하는 중입니다…</div>';
+      }
+      if (document.body) document.body.classList.remove('no-scroll');
+      state.pendingShown = true;
+    } catch (e) { }
+  }
+  function renderCertError() {
+    try {
+      var vp = $('viewPlayer'); if (vp) vp.classList.add('hidden');
+      ['viewCatalog', 'viewCourse'].forEach(function (v) { var el = $(v); if (el) el.classList.add('hidden'); });
+      var vc = $('viewCert'); if (vc) vc.classList.remove('hidden');
+      var cp = $('certPicker'); if (cp) cp.classList.remove('hidden');
+      var ci = $('certIssue'); if (ci) ci.classList.add('hidden');
+      var ch = $('certHistory');
+      if (ch) {
+        ch.setAttribute('data-data-state', 'error'); ch.setAttribute('aria-busy', 'false');
+        ch.innerHTML = '<div class="card p-5 text-[13px] text-rose-700" role="alert">수료 기록을 불러오지 못했습니다. <button type="button" class="underline font-bold" onclick="EDU.retryCerts()">다시 확인</button></div>';
+      }
+      if (document.body) document.body.classList.remove('no-scroll');
+      state.pendingShown = true;
+    } catch (e) { }
+  }
+
   /* ---------------- 라우팅 ---------------- */
   function route() {
-    if (transitionGate.active) return;                 /* 계정 전환 잠금 중에는 그리지 않는다 */
+    if (transitionGate.active) {
+      /* HSE-INITIAL-STATE-UX-01 — 인증 확인 실패(session-error) 셸은 잠금 중에도 보여 준다 */
+      if (state.authError) renderDataPending();
+      return;                 /* 계정 전환 잠금 중에는 그리지 않는다 */
+    }
+    if (dataPending()) { renderDataPending(); return; } /* 세션 확인 전·진도 확인 중 — 캐시/게스트 진도로 그리지 않는다(현재 라우트·hash 유지) */
     var h = (location.hash || '').replace(/^#\/?/, ''); var p = h.split('/');
     if (!state.cat) return;
+    if (memberOwnerReady()) {
+      var needsCerts = (p[0] === 'certs') || (p[0] === 'cert' && !!findCourse(p[1]));
+      if (needsCerts && state.ready.certs === 'pending') { renderCertPending(); return; }
+      if (needsCerts && state.ready.certs === 'error' && !hasCachedCerts()) { renderCertError(); return; }
+      /* 진도 조회 실패: 이 기기에 같은 계정의 캐시가 있을 때만 '이전 기록'으로 표시하고, 없으면 오류 셸(가짜 0 금지) */
+      if (!needsCerts && state.ready.progress === 'error' && !hasCachedProgress()) { renderDataPending(); return; }
+    }
+    state.pendingShown = false;
+    (function () { var g = $('courseGrid'); if (g) { g.setAttribute('data-data-state', 'ok'); g.setAttribute('aria-busy', 'false'); } })();
     /* edu.html#pro — 포털에서 전문화교육 탭으로 바로 들어오는 길(위험성평가 진입 카드가 맨 앞에 있다) */
     if (p[0] === 'pro') { filter.group = 'pro'; filter.cat = 'all'; filter.track = 'all'; renderCatalog(); return; }
     if (p[0] === 'course' && findCourse(p[1])) { state.course = findCourse(p[1]); renderCourse(p[1]); return; }
@@ -3897,9 +4079,13 @@
     /* 공식 도메인(khsehub.com)에서는 교육 영역을 「준비 중」으로 가린다.
        그 화면은 js/coming-soon.js 가 그리고, 여기서는 그리지 않는다(없는 요소를 건드리지 않게). */
     if (window.HSECS && window.HSECS.blocked) return;
-    /* 처음에는 게스트 저장소만 읽는다 — 로그인 세션이 확인되면 refreshSession 이 그 계정 저장소로 바꾼다. */
+    /* 처음에는 게스트 저장소를 읽지 않는다(HSE-INITIAL-STATE-UX-01) — 세션이 확인되면(~게스트 확정 포함)
+       refreshSession 이 그 소유자 저장소를 읽고 지금 라우트를 다시 그린다. */
     state.accountUid = null;
-    loadStoreForOwner('');
+    state.store = blankStore();
+    state.storeOwner = null;
+    state.authError = false;
+    setStorageBadge('checking');
     /* v5: 기본 강사 음성을 남성 '현수'로 변경. 예전 기본값(선희)을 그대로 쓰던 사용자만 1회 승계하고,
        이미 인준·현수를 고른 사용자의 선택은 건드리지 않는다. */
     if (!state.store.settingsV5) {
@@ -3938,6 +4124,9 @@
     closePlayer: closePlayer,
     /* Issue #34 계정 격리 — auth.js 계정 이벤트 계약(직접 호출·이벤트 둘 다 호환) */
     refreshSession: refreshSession,
+    retryAuth: retryAuth,
+    retryProgress: retryProgress,
+    retryCerts: retryCerts,
     resetAccountView: resetAccountView,
     onAccountChange: onAccountChange,
     openSettings: openSettings, closeSettings: closeSettings, setMode: setMode, setDwell: setDwell, resetProgress: resetProgress,

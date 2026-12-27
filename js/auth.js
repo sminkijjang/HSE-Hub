@@ -40,11 +40,19 @@
 
   var state = {
     sb: null, session: null, sessionReady: false,
-    role: null, roleReady: true, roleUser: null, roleSeq: 0,
+    /* roleConfirmed — 서버가 확인해 준 역할(confirmed role)만 state.role 에 담는다.
+       세션이 확인됐어도(authenticated) 역할 조회가 실패했거나 알 수 없는 값이면 role=null · roleConfirmed=false 로
+       두고 권한·역할에 의존하는 UI(관리자·작업공간·등급 배지·권한 CTA)를 fail-closed 한다. member 로 폴백하지 않는다. */
+    role: null, roleReady: true, roleUser: null, roleSeq: 0, roleConfirmed: false, roleError: false,
     busy: false, open: false, mode: 'login', resumed: false,
     /* Issue #34 계정 격리(FIX05 공통 계약) — 로그아웃 의도(이전 계정) 보존. 로그아웃 실패·지연 뒤 늦게 확인된
        같은 이전 계정 세션 응답이 화면을 되돌리지 않게 한다(fail-closed). */
-    logoutPending: false, logoutFromUid: null, authMutation: 0, authReadSeq: 0, logoutSeq: 0, pendingAuthEvent: 0
+    logoutPending: false, logoutFromUid: null, authMutation: 0, authReadSeq: 0, logoutSeq: 0, pendingAuthEvent: 0,
+    /* HSE-INITIAL-STATE-UX-01 — 중립 초기 확인 셸.
+       authError: 세션 확인 자체가 실패(오류·클라이언트 부재·malformed)한 상태(error).
+       consentRequired: 로그인은 확인됐지만 약관·동의 확인이 남은 상태(consent — 현재 스키마에는 미구현, 계약만 둔다).
+       lastPhase: 마지막으로 화면에 알린 상태 — 바뀔 때만 hse:auth-state 이벤트를 보낸다. */
+    authError: false, consentRequired: false, lastPhase: ''
   };
 
   function $(id) { return document.getElementById(id); }
@@ -165,10 +173,13 @@
     state.authMutation++;
     var prior = state.session && state.session.user ? state.session.user.id : null;
     state.sessionReady = false;
+    state.authError = true;
     state.session = null;
     state.role = null;
     state.roleUser = null;
     state.roleReady = false;
+    state.roleConfirmed = false;
+    state.roleError = false;
     state.roleSeq++;
     resetAccountView('session-error', prior);
     paintBadge();
@@ -180,6 +191,7 @@
   function applySession(session, source) {
     source = source || 'sync';
     if (session !== null && !normalizeSession(session)) return failAuthSession();
+    state.authError = false;
     state.authMutation++;
     session = normalizeSession(session);
     var prevUid = (state.session && state.session.user && state.session.user.id) ? String(state.session.user.id) : null;
@@ -203,64 +215,166 @@
     if (prevUid !== uid) notifyAccountChange(uid ? (prevUid ? 'switch' : 'login') : 'logout', prevUid, uid);
     if (!uid) {
       state.roleSeq++;
-      state.role = null; state.roleReady = true; state.roleUser = null;
+      state.role = null; state.roleReady = true; state.roleUser = null; state.roleConfirmed = false; state.roleError = false;
       paintBadge();
-      dispatch('hse:role', { role: null, ready: true });
+      dispatch('hse:role', { role: null, ready: true, confirmed: false, error: false });
       return Promise.resolve(null);
     }
-    if (state.roleUser !== uid) { state.role = null; state.roleReady = false; }
+    if (state.roleUser !== uid) { state.role = null; state.roleReady = false; state.roleConfirmed = false; state.roleError = false; }
     state.roleUser = uid;
     paintBadge();
     return loadRole(uid);
   }
 
+  var KNOWN_ROLES = ['super_admin', 'admin', 'member', 'pending', 'suspended'];
+  function validRole(r) { return (typeof r === 'string' && KNOWN_ROLES.indexOf(r) > -1) ? r : null; }
+
   function loadRole(uid) {
     var c = client();
-    if (!c) { state.roleReady = true; paintBadge(); return Promise.resolve(null); }
+    if (!c) { finishRole(++state.roleSeq, uid, null); return Promise.resolve(null); }
     var seq = ++state.roleSeq;
     var u = state.session && state.session.user;
     var data = { p_display_name: userName(u) };
-    return c.rpc('sync_my_member_profile', data).then(function (res) {
+    /* 같은 계정을 다시 확인하는 경우가 아니면 이전 역할을 즉시 지운다(이전 계정·이전 등급 표시 금지). */
+    var sameConfirmed = state.roleConfirmed && state.roleUser === uid && !!state.role;
+    if (!sameConfirmed) { state.role = null; state.roleConfirmed = false; }
+    state.roleError = false;
+    state.roleReady = false;
+    if (!sameConfirmed) { paintBadge(); paintAdmin(); }
+    function rpcRole(name) {
+      var p;
+      try { p = c.rpc(name, name === 'sync_my_member_profile' ? data : undefined); }
+      catch (e) { return Promise.resolve(null); }
+      return Promise.resolve(p).then(function (res) {
+        if (seq !== state.roleSeq) return undefined;          /* 더 새로운 역할 조회가 시작됨 */
+        if (!res || res.error) return null;
+        if (name === 'sync_my_member_profile') return validRole(res.data && res.data.role);
+        if (name === 'hse_my_role') return validRole(res.data);
+        if (name === 'hse_is_admin') return res.data === true ? 'admin' : null;
+        return null;
+      }, function () { return null; });
+    }
+    /* 역할 조회 실패·unknown 을 member 로 폴백하지 않는다 — 확인된 역할(confirmed role)만 채택한다. */
+    return rpcRole('sync_my_member_profile').then(function (r0) {
       if (seq !== state.roleSeq) return null;
-      var r = res && res.data && res.data.role;
-      if (r) return r;
-      return c.rpc('hse_my_role').then(function (r2) {
+      if (r0) return r0;
+      return rpcRole('hse_my_role').then(function (r1) {
         if (seq !== state.roleSeq) return null;
-        if (r2 && typeof r2.data === 'string' && r2.data) return r2.data;
-        return c.rpc('hse_is_admin').then(function (r3) {
-          return (r3 && r3.data === true) ? 'admin' : 'member';
-        }, function () { return 'member'; });
-      }, function () {
-        return c.rpc('hse_is_admin').then(function (r3) {
-          return (r3 && r3.data === true) ? 'admin' : 'member';
-        }, function () { return 'member'; });
+        if (r1) return r1;
+        return rpcRole('hse_is_admin');
       });
-    }, function () {
-      return c.rpc('hse_my_role').then(function (r2) {
-        return (r2 && typeof r2.data === 'string' && r2.data) || 'member';
-      }, function () { return 'member'; });
     }).then(function (role) {
-      if (seq !== state.roleSeq || !state.sessionReady || !state.session || state.session.user.id !== uid) return null;
-      state.role = role || 'member';
-      state.roleReady = true;
-      paintBadge();
-      paintAccountMenu();
-      paintAdmin();
-      dispatch('hse:role', { role: state.role, ready: true });
-      return state.role;
+      return finishRole(seq, uid, role || null);
     });
   }
 
-  function isAdmin() { return state.role === 'admin' || state.role === 'super_admin'; }
-  function isMemberLike() { return ['member', 'admin', 'super_admin'].indexOf(state.role) > -1; }
+  /* 역할 조회가 끝났다 — 확인된 역할이면 confirmed, 없으면 fail-closed(error·unknown). */
+  function finishRole(seq, uid, role) {
+    if (seq !== state.roleSeq) return null;
+    if (!state.sessionReady || state.pendingAuthEvent || !state.session || !state.session.user || String(state.session.user.id) !== String(uid)) return null;
+    state.role = role || null;
+    state.roleConfirmed = !!role;
+    state.roleError = !role;
+    state.roleReady = true;
+    state.roleUser = uid;
+    paintBadge();
+    paintAccountMenu();
+    paintAdmin();
+    announcePhase();
+    dispatch('hse:role', { role: state.role, ready: true, confirmed: state.roleConfirmed, error: state.roleError });
+    return state.role;
+  }
+
+  /* 역할 상태: none(세션 없음/확인 전) · pending(세션 확인 후 역할 조회 중) · confirmed(서버가 확인한 역할) · error(조회 실패·unknown) */
+  function rolePhase() {
+    if (!state.session || !state.sessionReady || state.pendingAuthEvent) return 'none';
+    if (state.roleConfirmed && state.role) return 'confirmed';
+    if (!state.roleReady) return 'pending';
+    return 'error';
+  }
+
+  function isAdmin() { return state.roleConfirmed === true && (state.role === 'admin' || state.role === 'super_admin'); }
+  function isMemberLike() { return state.roleConfirmed === true && ['member', 'admin', 'super_admin'].indexOf(state.role) > -1; }
+
+  /* ---------------- HSE-INITIAL-STATE-UX-01 — 명시적 인증 상태 ----------------
+     auth_pending : 세션·등급 확인 전(중립 확인 셸 — 로그인/게스트 액션을 확정하지 않는다)
+     known guest  : getSession 이 명시적 null 을 반환해 비로그인으로 확정
+     verified member : user.id 가 있는 세션 확인됨(등급은 별도로 roleReady)
+     consent      : 로그인은 확인됐으나 약관·동의 확인이 남음(현재 스키마에는 미구현)
+     error        : 세션 확인 실패 — 게스트로 단정하지 않고 다시 확인 경로를 제공한다 */
+  function authPhase() {
+    if (!state.sessionReady || state.pendingAuthEvent) return state.authError ? 'error' : 'auth_pending';
+    if (!state.session) return 'guest';
+    if (state.consentRequired) return 'consent';
+    return 'member';
+  }
+  function announcePhase() {
+    var ph = authPhase();
+    if (ph === state.lastPhase) return;
+    state.lastPhase = ph;
+    var u = state.session && state.session.user;
+    dispatch('hse:auth-state', { phase: ph, sessionReady: state.sessionReady, uid: (u && u.id) ? String(u.id) : null });
+  }
+  function retryAuth() {
+    if (state.sessionReady && !state.pendingAuthEvent) {
+      /* 세션은 확인됐지만 역할이 확인되지 않았으면(실패·unknown) 역할 조회를 다시 시도한다. */
+      if (state.session && !state.roleConfirmed && state.roleReady) {
+        var uid = String(state.session.user.id);
+        state.roleError = false;
+        paintBadge(); paintAdmin();
+        return loadRole(uid);
+      }
+      paintBadge(); return Promise.resolve(state.session);
+    }
+    state.authError = false;
+    paintBadge();
+    var c = client();
+    if (!c) { failAuthSession(); return Promise.resolve(null); }
+    return readCurrentSession(c);
+  }
 
   /* ---------------- 헤더 배지 + 계정 드롭다운 ---------------- */
   function badgeEls() { return qa('[data-hb-role-badge]'); }
 
   function paintBadge() {
+    var phase = authPhase();
     badgeEls().forEach(function (el) {
       var u = state.session && state.session.user;
       var textEl = el.querySelector('[data-hb-role-text]');
+      if (phase === 'auth_pending') {
+        /* 확인 전 — 역할별(로그인/게스트) 문구·액션을 확정하지 않는 중립 셸 */
+        el.setAttribute('data-state', 'checking');
+        el.setAttribute('aria-expanded', 'false');
+        el.setAttribute('aria-busy', 'true');
+        el.setAttribute('aria-disabled', 'true');
+        if (textEl) textEl.textContent = '확인 중';
+        el.setAttribute('title', '로그인 상태를 확인하는 중입니다');
+        el.setAttribute('aria-label', '로그인 상태 확인 중');
+        return;
+      }
+      if (phase === 'error') {
+        /* 확인 실패 — 게스트로 단정하지 않는다. 누르면 다시 확인한다. */
+        el.setAttribute('data-state', 'error');
+        el.setAttribute('aria-expanded', 'false');
+        el.setAttribute('aria-busy', 'false');
+        el.setAttribute('aria-disabled', 'false');
+        if (textEl) textEl.textContent = '확인 실패 · 다시 시도';
+        el.setAttribute('title', '로그인 상태를 확인하지 못했습니다 — 눌러서 다시 확인');
+        el.setAttribute('aria-label', '로그인 상태 확인 실패 — 다시 시도');
+        return;
+      }
+      if (phase === 'consent') {
+        el.setAttribute('data-state', 'pending');
+        el.setAttribute('aria-expanded', 'false');
+        el.setAttribute('aria-busy', 'false');
+        el.setAttribute('aria-disabled', 'false');
+        if (textEl) textEl.textContent = '약관 동의 필요';
+        el.setAttribute('title', displayName(u) + ' · 약관 동의를 확인해 주세요');
+        el.setAttribute('aria-label', '내 계정 — ' + displayName(u) + ' 약관 동의 필요');
+        return;
+      }
+      el.setAttribute('aria-busy', 'false');
+      el.setAttribute('aria-disabled', 'false');
       if (!u) {
         el.setAttribute('data-state', 'guest');
         el.setAttribute('aria-expanded', 'false');
@@ -269,19 +383,24 @@
         el.setAttribute('aria-label', '로그인');
         return;
       }
-      var st = state.roleReady ? roleState(state.role) : 'member';
+      var rp = rolePhase();
+      /* 확인된 역할일 때만 등급명·등급 상태를 표시한다. 세션만 확인되고 역할이 아직/실패면 fail-closed 표시. */
+      var st = rp === 'confirmed' ? roleState(state.role) : (rp === 'pending' ? 'member' : 'error');
       el.setAttribute('data-state', st);
       if (textEl) {
         var nm = displayName(u);
         /* 배지는 짧은 등급명을 쓴다(정회원·관리자·승인대기). 전체 이름은 계정 메뉴·title 에 있다. */
-        var rt = state.roleReady ? ((ROLE[state.role] && ROLE[state.role].short) || '회원') : '확인 중';
+        var rt = rp === 'confirmed' ? ((ROLE[state.role] && ROLE[state.role].short) || '회원')
+          : (rp === 'pending' ? '등급 확인 중' : '등급 확인 필요');
         textEl.innerHTML = '<span class="uh-role-name">' + esc(nm) + '</span><span class="uh-role-sep" aria-hidden="true">·</span><span>' + esc(rt) + '</span>';
       }
-      el.setAttribute('title', displayName(u) + ' · ' + (state.roleReady ? roleText(state.role) : '등급 확인 중'));
-      el.setAttribute('aria-label', '내 계정 — ' + displayName(u) + ' ' + (state.roleReady ? roleText(state.role) : '등급 확인 중'));
+      el.setAttribute('title', displayName(u) + ' · ' + (rp === 'confirmed' ? roleText(state.role) : (rp === 'pending' ? '등급 확인 중' : '등급 확인 실패 — 눌러서 다시 확인')));
+      el.setAttribute('aria-label', '내 계정 — ' + displayName(u) + ' ' + (rp === 'confirmed' ? roleText(state.role) : (rp === 'pending' ? '등급 확인 중' : '등급 확인 필요')));
       el.setAttribute('aria-expanded', state.open ? 'true' : 'false');
     });
-    paintAccountMenu();
+    if (phase !== 'member' && phase !== 'consent') { var m0 = $('uhAccountMenu'); if (m0) m0.hidden = true; }
+    else paintAccountMenu();
+    announcePhase();
   }
 
   function accountMenu() {
@@ -304,17 +423,21 @@
     var u = state.session && state.session.user;
     if (!u) { m.hidden = true; return; }
     var nm = displayName(u);
-    var rt = state.roleReady ? (roleText(state.role) || '회원') : '등급 확인 중';
+    var rp = rolePhase();
+    var rt = rp === 'confirmed' ? (roleText(state.role) || '회원') : (rp === 'pending' ? '등급 확인 중' : '등급 확인 필요');
+    var confirmed = rp === 'confirmed';
     m.innerHTML =
-      '<div class="uh-am-head"><b>' + esc(nm) + '</b><small>' + esc(rt) + '으로 로그인했습니다</small></div>' +
-      '<button type="button" role="menuitem" data-ha="workspace">' +
-        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M3.5 9.5h17M9 9.5v10"/></svg>내 작업공간</button>' +
-      '<button type="button" role="menuitem" data-ha="byok">' +
-        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="12" r="4"/><path d="M12 12h9M17.5 12v3M20 12v2.5"/></svg>API 키 설정</button>' +
+      '<div class="uh-am-head"><b>' + esc(nm) + '</b><small>' + esc(confirmed ? rt + '으로 로그인했습니다' : '회원 등급을 확인하지 못했습니다') + '</small></div>' +
+      /* 역할에 의존하는 메뉴(작업공간·API 키·관리자)는 확인된 역할일 때만 보여 준다(fail-closed). */
+      (confirmed ? '<button type="button" role="menuitem" data-ha="workspace">' +
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M3.5 9.5h17M9 9.5v10"/></svg>내 작업공간</button>' : '') +
+      (confirmed ? '<button type="button" role="menuitem" data-ha="byok">' +
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="12" r="4"/><path d="M12 12h9M17.5 12v3M20 12v2.5"/></svg>API 키 설정</button>' : '') +
       '<button type="button" role="menuitem" data-ha="board">' +
         '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12.5h5"/></svg>내 글·게시판</button>' +
-      (isAdmin() ? '<button type="button" role="menuitem" data-ha="admin">' +
+      (confirmed && isAdmin() ? '<button type="button" role="menuitem" data-ha="admin">' +
         '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v6c0 4.4-3 7.6-7 8-4-.4-7-3.6-7-8V6l7-3z"/><path d="M9.5 12l1.8 1.8L15 10"/></svg>관리자 모드</button>' : '') +
+      (rp === 'error' ? '<button type="button" role="menuitem" data-ha="retry-role">회원 등급 다시 확인</button>' : '') +
       '<div class="uh-am-sep"></div>' +
       '<button type="button" role="menuitem" class="uh-am-out" data-ha="logout">' +
         '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 4h3a1 1 0 011 1v14a1 1 0 01-1 1h-3"/><path d="M10 8l-4 4 4 4M6 12h9"/></svg>로그아웃</button>';
@@ -328,7 +451,7 @@
   }
 
   function toggleAccountMenu(force) {
-    if (!state.session) { open('login'); return; }
+    if (!state.session || !state.sessionReady) { if (authPhase() === 'guest') open('login'); return; }
     var m = accountMenu();
     if (!m) return;
     var on = typeof force === 'boolean' ? force : m.hidden;
@@ -342,14 +465,25 @@
       var badge = e.target.closest('[data-hb-role-badge]');
       if (badge) {
         e.preventDefault();
-        if (!state.session) open('login'); else toggleAccountMenu();
+        /* 확인 전에는 로그인/게스트 액션을 실행하지 않는다(중립 확인 셸). 확인 실패는 다시 확인, 확정 게스트만 로그인 연다. */
+        var ph = authPhase();
+        if (ph === 'auth_pending') return;
+        if (ph === 'error') { toast('로그인 상태를 다시 확인하는 중입니다.', 'info'); retryAuth(); return; }
+        if (ph === 'consent') { toast('약관·동의 확인이 끝나면 계속할 수 있습니다.', 'warn'); return; }
+        if (!state.session) { open('login'); return; }
+        /* 세션은 확인됐지만 역할이 확인되지 않았으면 계정 메뉴(등급 다시 확인·로그아웃)만 연다. */
+        toggleAccountMenu(rolePhase() === 'error' ? true : undefined);
         return;
       }
       /* 하위 페이지(교육·위험성평가·JSA)의 「로그인 →」 안내 링크 — 게시판으로 보내지 않고
-         지금 화면에서 로그인 모달을 연다. */
+         지금 화면에서 로그인 모달을 연다. 확인 전에는 열지 않는다. */
       var lg = e.target.closest('[data-hse-login]');
       if (lg) {
         e.preventDefault();
+        var lp = authPhase();
+        if (lp === 'auth_pending') return;
+        if (lp === 'error') { retryAuth(); return; }
+        if (lp === 'consent') return;
         if (!state.session) open('login');
         return;
       }
@@ -361,7 +495,8 @@
         if (act === 'workspace') goWorkspace();
         else if (act === 'byok') { if (window.HSEBYOK && HSEBYOK.open) HSEBYOK.open(); else toast('API 키 설정은 첫 화면·교육·JSA·위험성평가 화면에서 사용할 수 있습니다.', 'warn'); }
         else if (act === 'board') goBoard();
-        else if (act === 'admin') { if (window.HA && HA.open) HA.open(); else goBoard(); }
+        else if (act === 'admin') { if (isAdmin()) { if (window.HA && HA.open) HA.open(); else goBoard(); } }
+        else if (act === 'retry-role') { retryAuth(); }
         else if (act === 'logout') logout();
         return;
       }
@@ -619,10 +754,12 @@
     var logoutSeq = ++state.logoutSeq;
     state.authMutation++;
     state.roleSeq++;
-    state.role = null; state.roleUser = null; state.roleReady = false;
+    state.role = null; state.roleUser = null; state.roleReady = false; state.roleConfirmed = false; state.roleError = false;
     state.logoutPending = true;
     state.logoutFromUid = prevUid;
     state.sessionReady = false;
+    state.authError = false;
+    paintBadge();   /* 로그아웃 확인 중 — 이전 계정 이름을 즉시 지우고 중립 확인 셸로 */
     /* 로그아웃 즉시 이 화면의 이전 계정 문서·사진·출력 패널을 비우고 계정 전환 잠금을 건다(네트워크 응답을 기다리지 않는다).
        실제 이전 UID(prevUid)를 함께 넘겨 잠금이 최초 fromUid 를 잃지 않게 한다.
        계정별 저장 캐시(user_id 스코프)는 지우지 않고, 구 공용 캐시(v1)도 건드리지 않는다. */
@@ -634,9 +771,10 @@
       if (logoutSeq !== state.logoutSeq) return;
       state.authMutation++;
       state.roleSeq++;
-      state.session = null; state.sessionReady = !!ok; state.role = null; state.roleUser = null; state.roleReady = !!ok;
+      state.session = null; state.sessionReady = !!ok; state.role = null; state.roleUser = null; state.roleReady = !!ok; state.roleConfirmed = false; state.roleError = false;
+      state.authError = !ok;
       paintBadge(); paintAdmin();
-      dispatch('hse:role', { role: null, ready: true });
+      dispatch('hse:role', { role: null, ready: true, confirmed: false, error: false });
       /* 계정 변경 통지 — 구독 모듈이 세션을 다시 확인해 전환 잠금을 풀거나 유지한다. */
       notifyAccountChange('logout', prevUid, null);
       if (ok) toast('로그아웃했습니다.');
@@ -843,19 +981,27 @@
     });
 
     paintAdmin();
-    /* 다른 모듈이 등급을 알려 오면(예전 board.js) 배지 문구만 맞춘다 */
+    /* 다른 모듈이 등급을 알려 오면(예전 board.js) 배지 문구만 맞춘다.
+       HSE-INITIAL-STATE-UX-01 — 공통 인증 모듈이 이미 현재 계정의 등급을 확인했으면(roleReady && role)
+       board.js 같은 예전 경로에서 늦게 오는 hse:role(null) 이 현재 등급을 덮어쓰지 못하게 한다. */
     document.addEventListener('hse:role', function (e) {
       var d = e && e.detail;
       if (!d || d.ready !== true) return;
-      if (!state.session) return;
-      if (state.role !== d.role) { state.role = d.role; paintBadge(); paintAdmin(); paintAccountMenu(); }
+      if (!state.session || !state.sessionReady) return;
+      /* 이 모듈이 세션을 확인한 계정이면 역할 조회는 auth.js 가 단독으로 판정한다.
+         예전 board.js 가 조회 실패를 member 로 폴백해 알려 와도 그 값으로 등급을 올리지 않는다(fail-closed). */
+      if (state.roleUser) return;
+      if (state.roleReady && state.role) return;
+      var r = validRole(d.role);
+      if (!r) return;
+      if (state.role !== r) { state.role = r; state.roleConfirmed = true; state.roleError = false; paintBadge(); paintAdmin(); paintAccountMenu(); }
     });
   }
 
   window.HSEAuth = {
     open: open, close: close, toggle: toggle, isOpen: isOpen,
     setTab: setTab, submit: submit, magic: magic, kakao: kakao, logout: logout,
-    onBadgeClick: function () { if (!state.session) open('login'); else toggleAccountMenu(); },
+    onBadgeClick: function () { var ph = authPhase(); if (ph === 'auth_pending') return; if (ph === 'error') { retryAuth(); return; } if (ph === 'consent') return; if (!state.session) { open('login'); return; } toggleAccountMenu(rolePhase() === 'error' ? true : undefined); },
     session: function () { return state.session; },
     /* AI API(/api/jsa-*·/api/hse-agent)에 보낼 로그인 토큰 헤더 — 서버가 서명·만료를 직접 검증한다.
        로그인 전이면 빈 객체(토큰 없이 보내고, JSA 는 서버가 401 로 막는다). */
@@ -864,8 +1010,15 @@
       return (typeof t === 'string' && t) ? { Authorization: 'Bearer ' + t } : {};
     },
     sessionReady: function () { return state.sessionReady && !state.pendingAuthEvent; },
-    role: function () { return state.role; },
+    /* HSE-INITIAL-STATE-UX-01 — 명시적 인증 상태: auth_pending | guest | member | consent | error */
+    authState: authPhase,
+    retry: retryAuth,
+    role: function () { return state.roleConfirmed ? state.role : null; },
     roleReady: function () { return state.roleReady; },
+    /* 인증(세션) 완료와 별개로 서버가 확인한 역할(confirmed role)만 true */
+    roleConfirmed: function () { return state.roleConfirmed === true; },
+    roleError: function () { return rolePhase() === 'error'; },
+    rolePhase: rolePhase,
     roleText: roleText,
     isAdmin: isAdmin,
     isMember: isMemberLike,
@@ -888,7 +1041,11 @@
       state.logoutPending = false; state.logoutFromUid = null;
       state.session = session || null;
       state.sessionReady = true;
-      state.role = session ? (role || 'member') : null;
+      state.authError = false;
+      state.consentRequired = false;
+      state.role = session ? validRole(role || 'member') : null;
+      state.roleConfirmed = !!state.role;
+      state.roleError = !!session && !state.role;
       state.roleReady = true;
       state.roleUser = uid;
       if (prevUid !== uid) notifyAccountChange(uid ? (prevUid ? 'switch' : 'login') : 'logout', prevUid, uid);

@@ -1,0 +1,309 @@
+{
+  "startedAt": "2026-12-27T09:47:33.816Z",
+  "finishedAt": "2026-12-27T09:48:09.733Z",
+  "passed": 60,
+  "failed": 0,
+  "failures": [],
+  "results": [
+    {
+      "label": "t0 배지 = 확인 중(checking) · 로그인/게스트 단정 없음",
+      "ok": true,
+      "detail": "{\"state\":\"checking\",\"text\":\"확인 중\",\"busy\":\"true\",\"disabled\":\"true\"}"
+    },
+    {
+      "label": "t0 작업공간 게이트 = checking · 로그인 CTA 숨김",
+      "ok": true,
+      "detail": "{\"gateVisible\":true,\"wsVisible\":false,\"state\":\"checking\",\"badge\":\"등급 확인 중\",\"title\":\"작업공간을 준비하는 중입니다\",\"loginHidden\":true,\"retryHidden\":true}"
+    },
+    {
+      "label": "t500(인증 지연 중) 여전히 checking · 로그인 CTA 숨김",
+      "ok": true,
+      "detail": "checking/checking"
+    },
+    {
+      "label": "t1650 인증 완료 → member 배지(합성A · 정회원)",
+      "ok": true,
+      "detail": "{\"state\":\"member\",\"text\":\"합성A·정회원\",\"busy\":\"false\",\"disabled\":\"false\"}"
+    },
+    {
+      "label": "t1650 작업공간 열림 · 데이터는 pending(빈 목록으로 단정하지 않음)",
+      "ok": true,
+      "detail": "{\"g\":true,\"p\":\"pending\",\"t\":\"이어서 할 작업을 불러오는 중…\"}"
+    },
+    {
+      "label": "데이터 도착(성공) 후 합성A JSA 카드 표시",
+      "ok": true,
+      "detail": "AI JSA합성A 배관 작업SYN-A-001 · Rev 1 · 어제수정"
+    },
+    {
+      "label": "배지 타임라인에 guest 페인트 0건",
+      "ok": true,
+      "detail": "checking → member → member"
+    },
+    {
+      "label": "관찰 위반(확인 중 로그인 CTA·가짜 빈 상태) 0건",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "label": "페이지 JS 오류 0건",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "label": "내 JSA 탭: 데이터 지연 중 pending · \"저장된 JSA가 없습니다\" 미표시",
+      "ok": true,
+      "detail": "{\"state\":\"pending\",\"text\":\"내 JSA를 불러오는 중…\",\"html\":\"<div class=\\\"ws-empty\\\" role=\\\"status\\\" aria-live=\\\"polite\\\" data-data-state=\\\"pending\\\" aria-busy=\\\"true\\\"><p><b>내 JSA를 불러오는 중…</b></p></div>\"}"
+    },
+    {
+      "label": "데이터 도착 후 합성A JSA 문서 표시",
+      "ok": true,
+      "detail": "JSA합성A 배관 작업SYN-A-001 · Rev 1 · 임시저장 · 내 계정어제열어 수정PDF 재출력"
+    },
+    {
+      "label": "B 전환 후 내 JSA = 합성B 문서만 · 합성A 문서 미노출",
+      "ok": true,
+      "detail": "JSA합성B 전기 작업SYN-B-001 · Rev 0 · 임시저장 · 내 계정어제열어 수정PDF 재출력"
+    },
+    {
+      "label": "A→B 전환 뒤 이전 계정(A) 텍스트 교차 0건",
+      "ok": true,
+      "detail": "hits=0"
+    },
+    {
+      "label": "전환 구간 관찰 위반 0건",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "label": "로그아웃 후 guest 배지 · 게이트 로그인 필요 · 로그인 CTA 표시",
+      "ok": true,
+      "detail": "{\"gateVisible\":true,\"wsVisible\":false,\"state\":\"guest\",\"badge\":\"로그인 필요\",\"title\":\"작업공간은 로그인한 정회원만 이용할 수 있습니다\",\"loginHidden\":false,\"retryHidden\":true}"
+    },
+    {
+      "label": "로그아웃 중 guest 잘못 페인트·위반 0건",
+      "ok": true,
+      "detail": "member→checking→guest"
+    },
+    {
+      "label": "재로그인 후 A 문서 복귀 · B 문서 없음",
+      "ok": true,
+      "detail": "JSA합성A 배관 작업SYN-A-001 · Rev 1 · 임시저장 · 내 계정어제열어 수정PDF 재출력"
+    },
+    {
+      "label": "페이지 JS 오류 0건",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "label": "t0 게스트도 확인 전엔 checking · 로그인 CTA 숨김",
+      "ok": true,
+      "detail": "{\"b\":\"checking\",\"g\":\"checking\",\"h\":true}"
+    },
+    {
+      "label": "t500 checking 유지 · CTA 숨김",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "label": "확정 후 guest 배지 · 게이트 로그인 필요 · 로그인 CTA 표시",
+      "ok": true,
+      "detail": "{\"b\":\"guest\",\"g\":\"guest\",\"h\":false}"
+    },
+    {
+      "label": "확인 중 로그인 CTA 노출 위반 0건",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "label": "인증 실패 → 배지 error · \"확인 실패 · 다시 시도\"",
+      "ok": true,
+      "detail": "{\"state\":\"error\",\"text\":\"확인 실패 · 다시 시도\",\"busy\":\"false\",\"disabled\":\"false\"}"
+    },
+    {
+      "label": "게이트 error · 로그인 CTA 숨김 · 다시 확인 버튼 표시 · \"로그인 필요\" 아님",
+      "ok": true,
+      "detail": "{\"gateVisible\":true,\"wsVisible\":false,\"state\":\"error\",\"badge\":\"확인 실패\",\"title\":\"로그인 상태를 확인하지 못했습니다\",\"loginHidden\":true,\"retryHidden\":false}"
+    },
+    {
+      "label": "다시 확인 성공 → member 확정 · 작업공간 열림",
+      "ok": true,
+      "detail": "{\"state\":\"member\",\"text\":\"합성A·정회원\",\"busy\":\"false\",\"disabled\":\"false\"}"
+    },
+    {
+      "label": "실패 구간 guest 페인트·위반 0건",
+      "ok": true,
+      "detail": "checking→error→checking→member→member"
+    },
+    {
+      "label": "조회 실패 → error · \"저장된 JSA가 없습니다\" 미표시 · 다시 시도 버튼",
+      "ok": true,
+      "detail": "내 JSA를 불러오지 못했습니다네트워크를 확인한 뒤 다시 시도해 주세요.다시 시도"
+    },
+    {
+      "label": "재시도 성공 후 실제 0건일 때만 빈 상태 표시",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "label": "가짜 빈 상태 위반 0건",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "label": "t0 배지 checking · 저장소 확인 중 · 게스트 모드 미표시",
+      "ok": true,
+      "detail": "{\"b\":\"checking\",\"s\":\"저장소 확인 중… · 로그인 상태를 확인하고 있습니다.\"}"
+    },
+    {
+      "label": "t0 histAuth 확인 중 · 목록 pending · \"0건\"·\"아직 저장된 JSA가 없습니다\" 없음",
+      "ok": true,
+      "detail": "{\"a\":\"로그인 상태를 확인하는 중입니다…\",\"st\":\"pending\"}"
+    },
+    {
+      "label": "t500 checking 유지 · 저장소 확인 중 유지",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "label": "인증 member 직후 · 서버 저장 · 데이터 지연 중 목록 pending(빈 이력 아님)",
+      "ok": true,
+      "detail": "{\"b\":\"member\",\"st\":\"pending\",\"c\":\"\",\"s\":\"서버 저장 · synth.a@example.invali\",\"a\":\"✅ 서버 저장 — synth.a@example.invalid 계정의 JS\"}"
+    },
+    {
+      "label": "데이터 도착 후 합성A 문서 표시 · 전체 1건",
+      "ok": true,
+      "detail": "전체 1건 · 조건에 맞는 문서 1건"
+    },
+    {
+      "label": "배지 guest 페인트 0건 · 위반 0건",
+      "ok": true,
+      "detail": "checking→member→member / []"
+    },
+    {
+      "label": "페이지 JS 오류 0건",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "label": "t0 배지 checking · 저장소 로그인 확인 중",
+      "ok": true,
+      "detail": "{\"b\":\"checking\",\"s\":\"로그인 확인 중…\"}"
+    },
+    {
+      "label": "t0 확인 셸(pending) · 게스트 진도·\"이 브라우저에 저장\" 없음",
+      "ok": true,
+      "detail": "{\"g\":\"pending\",\"t\":\"로그인 상태와 학습 기록을 확인하는 중입니다…\"}"
+    },
+    {
+      "label": "t500 checking 유지",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "label": "인증 후 member · 서버 저장 · 카탈로그 표시(게스트 진도 아님)",
+      "ok": true,
+      "detail": "{\"b\":\"member\",\"s\":\"로그인됨 · 진도를 서버에 저장합니다\"}"
+    },
+    {
+      "label": "edu 배지 guest 페인트 0건 · 위반 0건",
+      "ok": true,
+      "detail": "checking→member→member / []"
+    },
+    {
+      "label": "페이지 JS 오류 0건",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "label": "edu 인증 실패 → error 셸 · \"다시 확인\" · 로그인 확인 중 문구로 단정 안 함",
+      "ok": true,
+      "detail": "{\"storage\":\"로그인 확인 실패 — 다시 확인해 주세요\",\"gridText\":\"로그인 상태를 확인하지 못했습니다. 다시 확인\"}"
+    },
+    {
+      "label": "다시 확인 성공 → 카탈로그 표시",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "label": "t0 배지 checking · 확인 셸(pending) · 게스트 진도 없음",
+      "ok": true,
+      "detail": "{\"b\":\"checking\",\"g\":\"pending\"}"
+    },
+    {
+      "label": "인증 후 member · risk 카탈로그 표시",
+      "ok": true,
+      "detail": "{\"state\":\"member\",\"text\":\"합성A·정회원\",\"busy\":\"false\",\"disabled\":\"false\"}"
+    },
+    {
+      "label": "risk 배지 guest 페인트 0건 · 위반 0건",
+      "ok": true,
+      "detail": "checking→member→member / []"
+    },
+    {
+      "label": "페이지 JS 오류 0건",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "label": "risk 인증 실패 → error 셸 · 다시 확인 버튼",
+      "ok": true,
+      "detail": "{\"storage\":\"로그인 확인 실패 — 다시 확인해 주세요\",\"gridText\":\"로그인 상태를 확인하지 못했습니다. 다시 확인\"}"
+    },
+    {
+      "label": "iPhone t0 배지 checking · 저장소 확인 중 · 이력 pending",
+      "ok": true,
+      "detail": "{\"b\":\"checking\",\"st\":\"pending\"}"
+    },
+    {
+      "label": "iPhone t500 checking 유지",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "label": "iPhone 인증·데이터 도착 후 member · 합성A 문서 표시",
+      "ok": true,
+      "detail": "{\"state\":\"member\",\"text\":\"합성A·정회원\",\"busy\":\"false\",\"disabled\":\"false\"}"
+    },
+    {
+      "label": "iPhone jsa 배지 guest 페인트 0건 · 위반 0건",
+      "ok": true,
+      "detail": "checking→member→member / []"
+    },
+    {
+      "label": "페이지 JS 오류 0건",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "label": "home → 작업공간 전환 · 회원 화면",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "label": "내 JSA 문서 링크 = jsa.html?from=workspace&doc=…",
+      "ok": true,
+      "detail": "jsa.html?from=workspace&doc=a-doc-1"
+    },
+    {
+      "label": "뒤로가기 → index#workspace · 내 JSA 탭 보존 · member(guest 깜박임 없음)",
+      "ok": true,
+      "detail": "{\"url\":\"http://127.0.0.1:37513/index.html#workspace\",\"ws\":true,\"tab\":\"jsa\"} {\"state\":\"member\",\"text\":\"합성A·정회원\",\"busy\":\"false\",\"disabled\":\"false\"}"
+    },
+    {
+      "label": "edu → 뒤로가기 → index#workspace 복귀",
+      "ok": true,
+      "detail": "{\"url\":\"http://127.0.0.1:37513/index.html#workspace\",\"ws\":true}"
+    },
+    {
+      "label": "risk → 뒤로가기 → index#workspace 복귀",
+      "ok": true,
+      "detail": "{\"url\":\"http://127.0.0.1:37513/index.html#workspace\",\"ws\":true}"
+    },
+    {
+      "label": "동선 중 페이지 JS 오류 0건",
+      "ok": true,
+      "detail": ""
+    }
+  ]
+}

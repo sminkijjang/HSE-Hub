@@ -172,6 +172,14 @@
 .uh-role[data-state="pending"] .uh-role-dot { background: var(--uh-amber); }
 .uh-role[data-state="blocked"] { background: var(--uh-danger-soft); border-color: #F5C2C2; color: var(--uh-danger); }
 .uh-role[data-state="blocked"] .uh-role-dot { background: var(--uh-danger); }
+/* HSE-INITIAL-STATE-UX-01 — 인증 확인 전 중립 셸 · 확인 실패 */
+.uh-role[data-state="checking"] { background: var(--uh-surface-2); border-color: var(--uh-line); color: var(--uh-ink-2); cursor: default; }
+.uh-role[data-state="checking"] .uh-role-dot { background: var(--uh-muted); animation: uh-role-pulse 1.2s ease-in-out infinite; }
+.uh-role[data-state="checking"] .uh-caret { display: none; }
+.uh-role[data-state="error"] { background: var(--uh-danger-soft); border-color: #F5C2C2; color: var(--uh-danger); }
+.uh-role[data-state="error"] .uh-role-dot { background: var(--uh-danger); }
+@keyframes uh-role-pulse { 0%, 100% { opacity: .35; } 50% { opacity: 1; } }
+[data-data-state="pending"] { cursor: progress; }
 .uh-role .uh-caret { width: 11px; height: 11px; opacity: .6; }
 
 .uh-account-menu {
