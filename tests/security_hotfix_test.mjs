@@ -248,7 +248,13 @@ setEnv({ GEMINI_API_KEY: undefined, GROQ_API_KEY: undefined, OPENROUTER_API_KEY:
     setItem: (k, v) => store.set(k, String(v)),
     removeItem: (k) => store.delete(k)
   };
-  const fakeEl = () => ({ style: {}, setAttribute() {}, appendChild() {}, addEventListener() {}, innerHTML: '', textContent: '' });
+  const sessionStore = new Map();
+  const sessionStorage = {
+    getItem: (k) => (sessionStore.has(k) ? sessionStore.get(k) : null),
+    setItem: (k, v) => sessionStore.set(k, String(v)),
+    removeItem: (k) => sessionStore.delete(k)
+  };
+  const fakeEl = () => ({ style: {}, setAttribute() {}, appendChild() {}, addEventListener() {}, innerHTML: '', textContent: '', classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } }, getAttribute() { return null; } });
   const document = {
     readyState: 'complete',
     getElementById: () => null,
@@ -257,18 +263,27 @@ setEnv({ GEMINI_API_KEY: undefined, GROQ_API_KEY: undefined, OPENROUTER_API_KEY:
     head: { appendChild() {} },
     body: { appendChild() {}, style: {} }
   };
-  const ctx = vm.createContext({ document, localStorage, console, setTimeout, clearTimeout });
+  const ctx = vm.createContext({ document, localStorage, sessionStorage, console, setTimeout, clearTimeout });
   ctx.window = ctx;
+  /* Issue #34 FIX03 — HSEAuth 부재는 fail-closed. 확인된 세션(HSEAuth.session)을 가짜로 둔다. */
+  ctx.HSEAuth = { session: () => ({ user: { id: 'test-user' } }), sessionReady: () => true };
   vm.runInContext(code, ctx, { filename: 'js/byok.js' });
   check('js/byok.js 로드 → window.HSEBYOK 노출', !!(ctx.HSEBYOK && ctx.HSEBYOK.payload));
 
-  /* 예전 저장값(fallbackToServer 없음) → 자동 전환 OFF 로 해석 */
-  store.set('hse.userApiKey', JSON.stringify({ provider: 'gemini', apiKey: 'dummy-user-key-0001' }));
+  /* Issue #34 ISO-BYOK-01 — 키는 계정별 레코드(hse.userApiKey.v2.<uid>)에만 읽고 쓴다.
+     구 공용 키(hse.userApiKey)는 읽지 않는다. */
+  const KEY = 'hse.userApiKey.v2.test-user';
+  ctx.HSEBYOK.onAccountChange('login', { previousUserId: null, userId: 'test-user' });
+  store.set('hse.userApiKey', JSON.stringify({ provider: 'gemini', apiKey: 'dummy-legacy-key-0001', fallbackToServer: true }));
+  check('구 공용 키만 있으면 payload {} (자동 귀속 없음)', Object.keys(ctx.HSEBYOK.payload()).length === 0);
+
+  /* 계정별 저장값(fallbackToServer 없음) → 자동 전환 OFF 로 해석 */
+  store.set(KEY, JSON.stringify({ v: 2, ownerId: 'test-user', provider: 'gemini', apiKey: 'dummy-user-key-0001' }));
   const p = ctx.HSEBYOK.payload();
   check('저장값에 플래그가 없으면 payload.fallbackToServer === false', p.fallbackToServer === false);
   check('state() 기본값도 false', ctx.HSEBYOK.state().fallbackToServer === false);
 
-  store.set('hse.userApiKey', JSON.stringify({ provider: 'gemini', apiKey: 'dummy-user-key-0001', fallbackToServer: true }));
+  store.set(KEY, JSON.stringify({ v: 2, ownerId: 'test-user', provider: 'gemini', apiKey: 'dummy-user-key-0001', fallbackToServer: true }));
   check('사용자가 켠 경우만 true', ctx.HSEBYOK.payload().fallbackToServer === true);
 
   const html = fs.readFileSync(path.join(ROOT, 'js/byok.js'), 'utf8');

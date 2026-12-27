@@ -30,10 +30,28 @@
     try { return (window.HSEAuth && window.HSEAuth.authHeaders) ? window.HSEAuth.authHeaders() : {}; } catch (e) { return {}; }
   }
 
+  /* Issue #34 FIX03 — BYOK 전환·인증 실패 상태에서 사이트 기본 AI 로 묵시 fallback 금지(명시 차단) */
+  function hseByokBlockInfo() {
+    var B = window.HSEBYOK;
+    if (!B || typeof B.analysisAllowed !== 'function' || typeof B.state !== 'function' || typeof B.payload !== 'function') return { blocked: true, reason: 'auth-unavailable' };
+    var ok = true;
+    try {
+      if (typeof B.analysisAllowed === 'function' && B.analysisAllowed() !== true) ok = false;
+      if (ok && typeof B.state === 'function') { var st = B.state(); if (st && st.blocked === true) ok = false; }
+      if (ok && typeof B.blocked === 'function') { var b = B.blocked(); if (b && b.blocked === true) ok = false; }
+    } catch (e) { return { blocked: true, reason: 'auth-error' }; }
+    return ok ? null : { blocked: true, reason: 'auth' };
+  }
+  var HSEBYOK_BLOCK_NOTICE = '로그인 정보를 확인하는 중입니다. 계정 확인이 끝나면 다시 시도해 주세요. 계정 확인 전에는 사이트 기본 AI로 자동 전환하지 않습니다.';
+
   /* ------------------------------------------------------------------ 저장 키 */
-  var LS_METHOD = 'hse.jsa.eval.method.v1';     /* 마지막으로 고른 평가 방식 */
-  var LS_ACTIVE = 'hse.jsa.eval.active.v1';     /* 방식별로 마지막에 쓴 규칙 */
-  var LS_PROFILES = 'hse.jsa.eval.profiles.v1'; /* 게스트 규칙 보관함 */
+  /* Issue #34 HSE-JSA-FINAL-OCR-FIX-01 P0 — 평가 방식·규칙·보관함은 계정 주체별 키로만 읽고 쓴다.
+     구 공용 키(hse.jsa.eval.method.v1 / .active.v1 / .profiles.v1)는 소유자를 알 수 없으므로
+     자동으로 읽지도, 옮기지도, 지우지도 않는다(레거시 원본 보존).
+     아래 상수는 base 이름이며 실제 접근은 scopedKey() 가 붙인 꼬리(.u.<uid> 또는 .guest) 로만 한다. */
+  var LS_METHOD = 'hse.jsa.eval.method.v1';     /* [legacy 공용 키 — 미접근] 방식 */
+  var LS_ACTIVE = 'hse.jsa.eval.active.v1';     /* [legacy 공용 키 — 미접근] 방식별 규칙 */
+  var LS_PROFILES = 'hse.jsa.eval.profiles.v1'; /* [legacy 공용 키 — 미접근] 보관함 */
   var SB_TABLE = 'jsa_eval_profiles';           /* 정회원 규칙 보관함(별도 SQL 필요) */
   var API_STD = '/api/jsa-standard-analyze';
 
@@ -137,7 +155,9 @@
     busy: false,
     silent: false,      /* 표를 다시 그리는 중(커밋 → 재렌더 루프 방지) */
     form: null,         /* 업로드한 양식에서 읽은 열 정보 */
-    rec: null           /* 지금 열려 있는 보관 규칙 */
+    rec: null,          /* 지금 열려 있는 보관 규칙 */
+    identityKey: '',    /* 지금 메모리 상태가 어느 계정·세대의 것인지 */
+    remoteRejected: { count: 0, reasons: {} }   /* D05: 소유자 불일치·누락으로 거부한 DB 행 수(기본 정보만) */
   };
 
   /* ------------------------------------------------------------------ 유틸 */
@@ -151,13 +171,54 @@
   function nl2br(s) { return esc(s).replace(/\n/g, '<br>'); }
   function toast(msg, kind) { if (window.JSA && JSA.toast) JSA.toast(msg, kind); }
   function liveDoc() { return (window.JSA && JSA.state && JSA.state.doc) || null; }
-  function num(v) {
-    var m = String(v == null ? '' : v).match(/-?\d+(?:\.\d+)?/);
-    return m ? Number(m[0]) : NaN;
+  /* 2026-12-22 HSE-JSA-QUALITY-FIX-01 — 범위 밖·모호한 값을 끌어내지 않는 엄격 숫자 읽기 */
+  function strictNum(v) {
+    var s = trim(v);
+    if (!/^\d+(?:\.\d+)?$/.test(s)) return NaN;
+    return Number(s);
   }
   function uid() { return 'ev-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
   function lsGet(k) { try { var s = window.localStorage.getItem(k); return s ? JSON.parse(s) : null; } catch (e) { return null; } }
   function lsSet(k, v) { try { window.localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } }
+
+  /* ----------------------------------------------------- 계정 주체(identity)
+     · 확정 회원(JSA.state.authState==='member' + HSEAuth.session().user.id 일치) 또는
+       확정 게스트(authState==='guest' + 세션 없음)만 identity 로 인정한다.
+     · 그 밖(unknown/transition/failed/불일치)은 fail-closed — 저장소를 읽지 않고 writes 도 거부한다. */
+  function authSnap() {
+    try {
+      var H = window.HSEAuth, S = window.JSA && window.JSA.state;
+      if (!H || !H.sessionReady || !H.sessionReady() || !S) return { ok: false, kind: 'unknown', uid: '', key: 'unknown', epoch: -1 };
+      var sess = H.session ? H.session() : null;
+      var sid = (sess && sess.user && sess.user.id != null) ? String(sess.user.id) : '';
+      if (S.authState === 'member') {
+        if (!sid || String(S.accountUid || '') !== sid) return { ok: false, kind: 'unknown', uid: '', key: 'unknown', epoch: -1 };
+        return { ok: true, kind: 'member', uid: sid, key: 'm:' + sid, epoch: (S.accountEpoch || 0) };
+      }
+      if (S.authState === 'guest') {
+        if (sid) return { ok: false, kind: 'unknown', uid: '', key: 'unknown', epoch: -1 };
+        return { ok: true, kind: 'guest', uid: '', key: 'g', epoch: (S.accountEpoch || 0) };
+      }
+      return { ok: false, kind: 'unknown', uid: '', key: 'unknown', epoch: -1 };
+    } catch (e) { return { ok: false, kind: 'unknown', uid: '', key: 'unknown', epoch: -1 }; }
+  }
+  function sameIdentity(a, b) { return !!(a && b && a.ok && b.ok && a.kind === b.kind && a.uid === b.uid); }
+  function scopedKey(base, idn) {
+    if (!idn || !idn.ok) return null;
+    return idn.kind === 'member' ? (base + '.u.' + encodeURIComponent(idn.uid).slice(0, 80)) : (base + '.guest');
+  }
+  function readScoped(base) {
+    var idn = authSnap();
+    var k = scopedKey(base, idn);
+    if (!k) return null;
+    return lsGet(k);
+  }
+  function writeScoped(base, v) {
+    var idn = authSnap();
+    var k = scopedKey(base, idn);
+    if (!k) return false;
+    return lsSet(k, v);
+  }
 
   /* ------------------------------------------------------- 규칙 정규화·계산 */
   function normScale(s) {
@@ -202,23 +263,124 @@
     };
   }
 
-  /* 위험도 = 규칙의 계산식. 숫자를 읽을 수 없으면 빈칸(추측하지 않는다). */
+  /* --------------------------------------------------- 계산식·척도 엄격 검증 (Q34-01)
+     실제 표준(규칙)에 명시된 척도·계산식만 계산한다.
+     · 지원하지 않는 식(예: 빈도÷강도)이나 범위 밖/모호한 값(99, 3abc)은 곱셈으로 추정하지 않고
+       계산 보류(빈 값 + 사유)로 돌려준다.
+     · 빈 계산식은 지원이 명시된 KOSHA 공식 빈도×강도 기본 프리셋만 곱셈으로 허용한다.
+     서버 api/_eval-score.js 와 같은 규칙을 쓴다. */
+  var EVAL_F_TOKEN = '(?:빈도|가능성|frequency|likelihood)';
+  var EVAL_S_TOKEN = '(?:강도|중대성|severity|consequence)';
+  var EVAL_MUL_TOKEN = '(?:×|\\*|x|곱하기|곱셈|곱)';
+  var EVAL_ADD_TOKEN = '(?:합계|합|\\+)';
+  var EVAL_MUL_RE = new RegExp('^' + EVAL_F_TOKEN + EVAL_MUL_TOKEN + EVAL_S_TOKEN + '$|^' + EVAL_S_TOKEN + EVAL_MUL_TOKEN + EVAL_F_TOKEN + '$', 'i');
+  var EVAL_ADD_RE = new RegExp('^' + EVAL_F_TOKEN + EVAL_ADD_TOKEN + EVAL_S_TOKEN + '$|^' + EVAL_S_TOKEN + EVAL_ADD_TOKEN + EVAL_F_TOKEN + '$', 'i');
+  /* 토큰을 지우는 방식이 아니라 정확히 두 피연산자 + 연산자 하나의 구조만 허용한다(서버 api/_eval-score.js 와 동일). */
+  function formulaOp(rules) {
+    var raw = trim(rules && rules.formula);
+    if (!raw) return (rules && rules.kosha === true && rules.kind === 'freq_sev') ? 'mul' : '';
+    var f = raw.replace(/\s+/g, '');
+    f = f.replace(/^위험성?도[=:]?/, '').replace(/[=:]+$/, '');
+    if (!f) return '';
+    if (/[÷\/\-−]/.test(f)) return '';
+    if (EVAL_MUL_RE.test(f)) return 'mul';
+    if (EVAL_ADD_RE.test(f)) return 'add';
+    return '';
+  }
+  function scaleProblems(scale) {
+    if (!scale || !Array.isArray(scale.items) || !scale.items.length) return '척도 항목 없음';
+    var labels = {}, scores = {};
+    for (var i = 0; i < scale.items.length; i++) {
+      var it = scale.items[i];
+      if (!it) return '척도 항목 누락';
+      var label = trim(it.label);
+      if (!label) return '척도 항목 이름 없음';
+      if (labels[label]) return '척도 항목 이름 중복: ' + label;
+      labels[label] = 1;
+      var raw = trim(it.score) || label;
+      if (!/^\d+(?:\.\d+)?$/.test(raw)) return '척도 점수가 숫자가 아님: ' + raw;
+      var num = String(Number(raw));
+      if (scores[num]) return '척도 점수 중복: ' + raw;
+      scores[num] = 1;
+    }
+    return '';
+  }
+  function gradeProblems(rules) {
+    var grades = (rules && Array.isArray(rules.grades)) ? rules.grades : [];
+    if (!grades.length) return '';
+    var labels = {}, ranges = [];
+    for (var i = 0; i < grades.length; i++) {
+      var g = grades[i];
+      if (!g) return '등급 항목 누락';
+      var label = trim(g.label);
+      if (!label) return '등급 이름 없음';
+      if (labels[label]) return '등급 이름 중복: ' + label;
+      labels[label] = 1;
+      var mn = trim(g.min), mx = trim(g.max);
+      if (mn !== '' && !/^\d+(?:\.\d+)?$/.test(mn)) return '등급 하한이 숫자가 아님: ' + label + ' (' + mn + ')';
+      if (mx !== '' && !/^\d+(?:\.\d+)?$/.test(mx)) return '등급 상한이 숫자가 아님: ' + label + ' (' + mx + ')';
+      if (mn === '' && mx === '') return '등급 범위 없음: ' + label;
+      var lo = mn === '' ? -Infinity : Number(mn);
+      var hi = mx === '' ? Infinity : Number(mx);
+      if (lo > hi) return '등급 범위 역전: ' + label + ' (' + mn + ' > ' + mx + ')';
+      ranges.push({ lo: lo, hi: hi, label: label });
+    }
+    ranges.sort(function (a, b) { return a.lo - b.lo; });
+    for (var k = 1; k < ranges.length; k++) {
+      if (ranges[k].lo <= ranges[k - 1].hi) return '등급 범위 겹침: ' + ranges[k - 1].label + ' / ' + ranges[k].label;
+    }
+    return '';
+  }
+  /* 척도(단계 표기)에 정확히 있는 값만 숫자로 읽는다. 범위 밖·모호한 값은 NaN. */
+  function scaleNumber(scale, val) {
+    var v = trim(val);
+    if (!v || !scale || !Array.isArray(scale.items) || !scale.items.length) return NaN;
+    var item = null;
+    for (var i = 0; i < scale.items.length; i++) {
+      var it = scale.items[i];
+      if (it && trim(it.label) === v) { item = it; break; }
+    }
+    if (!item) return NaN;
+    var raw = trim(item.score) || trim(item.label);
+    if (!/^\d+(?:\.\d+)?$/.test(raw)) return NaN;
+    return Number(raw);
+  }
+  /* 반환: { ok, score, grade, status, reason } */
+  function evalScore(freq, sev, rules) {
+    if (!rules) return { ok: false, score: '', grade: '', status: 'no_rule', reason: '평가 기준 없음' };
+    var op = formulaOp(rules);
+    if (!op) {
+      var rawF = trim(rules.formula);
+      return { ok: false, score: '', grade: '', status: 'unsupported_formula', reason: rawF ? ('지원하지 않는 계산식: ' + rawF) : '계산식 미확인 — 확인 필요' };
+    }
+    if (!rules.freq || !rules.sev) return { ok: false, score: '', grade: '', status: 'missing_scale', reason: '빈도·강도 척도 미확인' };
+    var scProbF = scaleProblems(rules.freq), scProbS = scaleProblems(rules.sev);
+    if (scProbF || scProbS) return { ok: false, score: '', grade: '', status: 'invalid_scale', reason: '척도 오류 — ' + (scProbF || scProbS) };
+    var grProb = gradeProblems(rules);
+    if (grProb) return { ok: false, score: '', grade: '', status: 'invalid_grades', reason: '등급 기준 오류 — ' + grProb };
+    if (!trim(freq) || !trim(sev)) return { ok: false, score: '', grade: '', status: 'missing_value', reason: '빈도·강도 미입력' };
+    var f = scaleNumber(rules.freq, freq);
+    if (!isFinite(f)) return { ok: false, score: '', grade: '', status: 'invalid_freq', reason: '빈도 값이 척도에 없음: ' + trim(freq) };
+    var s = scaleNumber(rules.sev, sev);
+    if (!isFinite(s)) return { ok: false, score: '', grade: '', status: 'invalid_sev', reason: '강도 값이 척도에 없음: ' + trim(sev) };
+    var out = op === 'add' ? f + s : f * s;
+    out = Math.round(out * 1e6) / 1e6;
+    var sc = String(out);
+    return { ok: true, score: sc, grade: gradeOf(sc, rules), status: 'ok', reason: '' };
+  }
+  /* 위험도 = 규칙의 계산식. 검증되지 않은 값은 빈칸(추측하지 않는다). */
   function computeScore(freq, sev, rules) {
-    var f = num(freq), s = num(sev);
-    if (!isFinite(f) || !isFinite(s)) return '';
-    var formula = String((rules && rules.formula) || '').replace(/\s/g, '');
-    if (/[+]|합/.test(formula)) return String(f + s);
-    if (/[×xX*]|곱/.test(formula) || !formula) return String(f * s);
-    return String(f * s);
+    return evalScore(freq, sev, rules).score;
   }
   /* 등급 = 규칙의 등급 기준표에 들어가는 이름만. 없으면 빈칸. */
   function gradeOf(score, rules) {
-    var n = num(score);
+    var n = strictNum(score);
     if (!isFinite(n) || !rules || !rules.grades || !rules.grades.length) return '';
+    if (gradeProblems(rules)) return '';
     var hit = '';
     rules.grades.forEach(function (g) {
-      if (hit) return;
-      var lo = num(g.min), hi = num(g.max);
+      if (hit || !g) return;
+      var lo = strictNum(g.min), hi = strictNum(g.max);
       if (isFinite(lo) && isFinite(hi) && n >= lo && n <= hi) hit = g.label;
       else if (isFinite(lo) && !isFinite(hi) && n >= lo) hit = g.label;
       else if (!isFinite(lo) && isFinite(hi) && n <= hi) hit = g.label;
@@ -256,55 +418,147 @@
   }
 
   /* ------------------------------------------------------------- 규칙 저장 */
-  function readActive() { var v = lsGet(LS_ACTIVE); return (v && typeof v === 'object') ? v : {}; }
+  function readActive() {
+    var idn = authSnap();
+    if (!idn.ok) return {};
+    var v = lsGet(scopedKey(LS_ACTIVE, idn));
+    return (v && typeof v === 'object') ? v : {};
+  }
   function writeActive(kind, rules) {
+    var idn = authSnap();
+    if (!idn.ok) return false;   /* identity 불명확 — 쓰지 않는다(fail-closed) */
     var all = readActive();
     if (rules) all[kind] = rules; else delete all[kind];
-    lsSet(LS_ACTIVE, all);
+    return writeScoped(LS_ACTIVE, all);
   }
-  function readLocalProfiles() { var v = lsGet(LS_PROFILES); return Array.isArray(v) ? v : []; }
-  function writeLocalProfiles(arr) { lsSet(LS_PROFILES, (arr || []).slice(0, 40)); }
+  /* 주어진 객체에서 비어 있지 않은 소유자 표기 값만 중복 없이 모은다(앞뒤 공백 무시). */
+  function ownerValuesOf(obj, keys) {
+    var out = [];
+    (keys || []).forEach(function (k) {
+      if (obj && obj[k] != null) { var s = String(obj[k]).replace(/^\s+|\s+$/g, ''); if (s !== '') out.push(s); }
+    });
+    return out.filter(function (v, i) { return out.indexOf(v) === i; });
+  }
+  /* D05 — 소유자 별칭(ownerId·owner_id·user_id·userId)을 항상 같은 집합으로 본다.
+     존재하는 별칭이 서로 다른 값이면 어느 쪽이 맞든 거부한다(예: {ownerId:B, user_id:A}). */
+  var OWNER_KEYS = ['ownerId', 'owner_id', 'user_id', 'userId'];
+  /* 로컬 보관함 항목 하나의 소유자 검증 — 존재하는 모든 소유자 별칭이 같아야 하고,
+     다르면(충돌) 계정·게스트 모두 거부한다. 회원은 소유자 누락도 거부(fail-closed),
+     게스트는 소유자 없음(구형 게스트 항목)·'guest' 만 허용한다. */
+  function localProfileOwnedBy(p, idn) {
+    if (!p || typeof p !== 'object') return false;
+    var vals = ownerValuesOf(p, OWNER_KEYS);
+    if (vals.length > 1) return false;                    /* 소유자 별칭 불일치 → 거부 */
+    if (idn.kind === 'member') {
+      if (!vals.length) return false;                     /* 소유자 누락 → 거부 */
+      return vals[0] === idn.uid;
+    }
+    if (!vals.length) return true;
+    return vals[0] === 'guest';
+  }
+  /* DB 응답 원본 레코드의 소유자 검증(D05) — 매핑·ownerId 덮어쓰기 **전에** 원본만 본다.
+     행 자체의 owner 열(user_id 등)이 반드시 있어야 하고 현재 계정 uid 와 같아야 한다.
+     rules 안의 owner 표기가 행 소유자와 다르면 충돌로 거부한다(누락·충돌·타 계정 → fail-closed). */
+  function remoteRowOwner(r, uid) {
+    if (!r || typeof r !== 'object') return { ok: false, why: 'invalid_row' };
+    var rowVals = ownerValuesOf(r, OWNER_KEYS);
+    if (!rowVals.length) return { ok: false, why: 'owner_missing' };
+    if (rowVals.length > 1) return { ok: false, why: 'owner_conflict' };
+    if (rowVals[0] !== String(uid)) return { ok: false, why: 'foreign_owner' };
+    var rules = r.rules && typeof r.rules === 'object' ? r.rules : null;
+    if (rules) {
+      var ruleVals = ownerValuesOf(rules, OWNER_KEYS);
+      if (ruleVals.length > 1) return { ok: false, why: 'owner_conflict' };
+      if (ruleVals.length === 1 && ruleVals[0] !== String(uid)) return { ok: false, why: 'owner_conflict' };
+    }
+    return { ok: true, owner: String(uid) };
+  }
+  function readLocalProfiles() {
+    var idn = authSnap();
+    if (!idn.ok) return [];
+    var v = lsGet(scopedKey(LS_PROFILES, idn));
+    if (!Array.isArray(v)) return [];
+    /* 계정별 키 안이라도 소유자가 다른·충돌하는·누락한 항목은 버린다(방어). */
+    return v.filter(function (p) { return localProfileOwnedBy(p, idn); });
+  }
+  function writeLocalProfiles(arr) {
+    var idn = authSnap();
+    if (!idn.ok) return false;
+    return writeScoped(LS_PROFILES, (arr || []).slice(0, 40));
+  }
 
   function authClient() {
     try { return (window.HSEAuth && window.HSEAuth.client) ? window.HSEAuth.client() : null; } catch (e) { return null; }
   }
   function isMember() {
-    try { return !!(window.HSEAuth && window.HSEAuth.session && window.HSEAuth.session()); } catch (e) { return false; }
+    var idn = authSnap();
+    return !!(idn.ok && idn.kind === 'member');
   }
 
   /* 계정 DB 표가 없다는 사실(PGRST205/권한 오류)은 이번 방문 동안 기억한다 —
-     페이지를 열 때마다 404 를 다시 부르지 않게(로그인 사용자에게 콘솔 오류가 쌓이지 않도록). */
-  var DB_MISS_KEY = 'hse.jsa.eval.dbmissing';
-  function dbMark() { try { return window.sessionStorage.getItem(DB_MISS_KEY) === '1'; } catch (e) { return false; } }
-  function dbMarkSet(on) { try { if (on) window.sessionStorage.setItem(DB_MISS_KEY, '1'); else window.sessionStorage.removeItem(DB_MISS_KEY); } catch (e) { /* ignore */ } }
+     페이지를 열 때마다 404 를 다시 부르지 않게. 계정별로 구분해 다른 계정·게스트와 섞지 않는다. */
+  function dbMissKey() {
+    var idn = authSnap();
+    if (!idn.ok) return null;
+    return 'hse.jsa.eval.dbmissing.' + (idn.kind === 'member' ? ('u.' + encodeURIComponent(idn.uid).slice(0, 80)) : 'guest');
+  }
+  function dbMark() { try { var k = dbMissKey(); return !!k && window.sessionStorage.getItem(k) === '1'; } catch (e) { return false; } }
+  function dbMarkSet(on) { try { var k = dbMissKey(); if (!k) return; if (on) window.sessionStorage.setItem(k, '1'); else window.sessionStorage.removeItem(k); } catch (e) { /* ignore */ } }
 
+  /* 보관함 불러오기 — 계정 주체별 저장소만 읽는다.
+     · identity 불명확 → 빈 목록(fail-closed, 저장소 미접근)
+     · 회원 → 이 계정 전용 로컬 보관함 + (가능하면) 계정 DB. await 뒤 계정·세대가 바뀌었으면 응답을 버린다.
+     · 게스트 → 게스트 전용 로컬 보관함만. */
   async function loadProfiles() {
+    var idn = authSnap();
+    if (!idn.ok) { st.profiles = []; st.db = 'none'; return st.profiles; }
     var local = readLocalProfiles();
+    st.profiles = local.slice();
+    if (idn.kind !== 'member') { st.db = 'guest'; return st.profiles; }
+    if (dbMark()) { st.db = 'none'; return st.profiles; }
     var c = authClient();
-    if (!c || !isMember()) { st.db = 'guest'; st.profiles = local; return st.profiles; }
-    if (dbMark()) { st.db = 'none'; st.profiles = local; return st.profiles; }
+    if (!c) { st.db = 'none'; return st.profiles; }
+    var stillSame = function () {
+      var now = authSnap();
+      return sameIdentity(now, idn) && now.epoch === idn.epoch;
+    };
     try {
       var res = await c.from(SB_TABLE).select('*').order('updated_at', { ascending: false }).limit(40);
-      if (res.error) {
+      if (!stillSame()) return st.profiles;          /* 늦은 응답 — 현재 계정 상태를 덮지 않는다 */
+      if (res && res.error) {
         st.db = 'none';
         dbMarkSet(true);
-        st.profiles = local;
+        st.profiles = readLocalProfiles();
         return st.profiles;
       }
       st.db = 'ok';
       dbMarkSet(false);
-      st.profiles = (res.data || []).map(function (r) {
+      /* D05: 매핑 전에 원본 행의 소유자를 검증한다 — 예전에는 ownerId: idn.uid 로 먼저 덮어쓴 뒤
+         걸러서, user_id 가 타 계정인 행이 현재 계정 것으로 통과했다. */
+      var rejected = { count: 0, reasons: {} };
+      var remote = ((res && res.data) || []).map(function (r) {
+        var chk = remoteRowOwner(r, idn.uid);
+        if (!chk.ok) {
+          rejected.count++;
+          rejected.reasons[chk.why] = (rejected.reasons[chk.why] || 0) + 1;
+          return null;
+        }
         var rules = r.rules && typeof r.rules === 'object' ? r.rules : {};
         return Object.assign({}, rules, {
           id: r.id, origin: 'remote', name: r.name || rules.name || '저장 규칙',
-          kind: r.kind || rules.kind, updatedAt: r.updated_at || ''
+          kind: r.kind || rules.kind, updatedAt: r.updated_at || '', ownerId: chk.owner
         });
-      });
+      }).filter(function (p) { return !!p && String(p.ownerId || '') === idn.uid; });
+      st.remoteRejected = rejected;
+      var seen = {};
+      remote.forEach(function (p) { if (p.name) seen[p.name] = 1; });
+      st.profiles = remote.concat(readLocalProfiles().filter(function (p) { return p && !seen[p.name]; }));
       return st.profiles;
     } catch (e) {
+      if (!stillSame()) return st.profiles;
       st.db = 'none';
       dbMarkSet(true);
-      st.profiles = local;
+      st.profiles = readLocalProfiles();
       return st.profiles;
     }
   }
@@ -312,48 +566,79 @@
   async function saveProfile(name) {
     var rules = st.rules;
     if (!rules) { toast('먼저 평가 기준을 만들어 주세요.', 'err'); return null; }
+    var idn = authSnap();
+    if (!idn.ok) { toast('계정 정보를 확인하는 중입니다. 잠시 후 다시 시도해 주세요.', 'warn'); return null; }  /* fail-closed */
     var label = trim(name).slice(0, 40) || (rules.name + ' · ' + new Date().toISOString().slice(0, 10));
-    var rec = Object.assign({}, rules, { name: label });
-    var c = authClient();
-    if (c && isMember()) {
-      try {
-        var res = await c.from(SB_TABLE).insert({ name: label, kind: rec.kind, rules: rec }).select('*').single();
-        if (res.error) throw res.error;
-        st.db = 'ok';
-        dbMarkSet(false);
-        rec.id = res.data.id; rec.origin = 'remote';
-        st.profiles.unshift(rec);
-        toast('내 계정에 저장했습니다 — 다른 기기에서 로그인하면 그대로 불러옵니다.', 'ok');
-        return rec;
-      } catch (e) {
-        /* 표가 아직 없거나 저장이 막힌 경우 — 브라우저에 저장하고 이유를 알린다 */
-        st.db = 'none';
-        var why = String((e && e.message) || e).slice(0, 120);
-        saveLocalProfile(rec);
-        toast('계정 DB에 저장하지 못해 이 브라우저에 저장했습니다. (' + why + ')', 'warn');
-        return rec;
+    var rec = Object.assign({}, rules, { name: label, ownerId: idn.kind === 'member' ? idn.uid : '' });
+    /* 소유자 표기는 ownerId 하나로 정규화 — 규칙 안에 남은 다른 owner 표기가 충돌을 만들지 않게 한다 */
+    try { delete rec.owner_id; delete rec.user_id; delete rec.userId; } catch (e) { /* ignore */ }
+    var stillSame = function () {
+      var now = authSnap();
+      return sameIdentity(now, idn) && now.epoch === idn.epoch;
+    };
+    if (idn.kind === 'member') {
+      var c = authClient();
+      if (c) {
+        try {
+          var res = await c.from(SB_TABLE).insert({ name: label, kind: rec.kind, rules: rec }).select('*').single();
+          if (!stillSame()) return null;            /* 늦은 응답 — 현재 계정 상태를 건드리지 않는다 */
+          if (res && res.error) throw res.error;
+          st.db = 'ok';
+          dbMarkSet(false);
+          rec.id = res.data.id; rec.origin = 'remote';
+          st.profiles.unshift(rec);
+          toast('내 계정에 저장했습니다 — 다른 기기에서 로그인하면 그대로 불러옵니다.', 'ok');
+          return rec;
+        } catch (e) {
+          if (!stillSame()) return null;
+          /* 표가 아직 없거나 저장이 막힌 경우 — 공용(게스트) 저장소가 아니라 이 계정 전용 브라우저 보관함에만 저장 */
+          st.db = 'none';
+          var why = String((e && e.message) || e).slice(0, 120);
+          saveLocalProfile(rec);
+          toast('계정 DB에 저장하지 못해 이 계정의 브라우저 보관함에만 저장했습니다. (' + why + ')', 'warn');
+          return rec;
+        }
       }
+      st.db = 'none';
+      saveLocalProfile(rec);
+      toast('계정 DB에 연결하지 못해 이 계정의 브라우저 보관함에만 저장했습니다.', 'warn');
+      return rec;
     }
     saveLocalProfile(rec);
     toast('이 브라우저에 저장했습니다. 로그인하면 내 계정에 저장되어 다른 기기에서도 쓸 수 있습니다.', 'ok');
     return rec;
   }
   function saveLocalProfile(rec) {
+    var idn = authSnap();
+    if (!idn.ok) return;
     var arr = readLocalProfiles().filter(function (p) { return p && p.name !== rec.name; });
-    arr.unshift(Object.assign({}, rec, { id: rec.id || uid(), origin: 'local', updatedAt: new Date().toISOString() }));
+    arr.unshift(Object.assign({}, rec, { id: rec.id || uid(), origin: 'local', ownerId: idn.kind === 'member' ? idn.uid : '', updatedAt: new Date().toISOString() }));
     writeLocalProfiles(arr);
-    st.profiles = arr;
+    var remoteRest = (st.profiles || []).filter(function (p) { return p && p.origin === 'remote' && p.name !== rec.name; });
+    st.profiles = arr.concat(remoteRest);
   }
 
   async function deleteProfile(rec) {
     if (!rec) return;
+    var idn = authSnap();
+    if (!idn.ok) { toast('계정 정보를 확인하는 중입니다. 잠시 후 다시 시도해 주세요.', 'warn'); return; }
+    var stillSame = function () {
+      var now = authSnap();
+      return sameIdentity(now, idn) && now.epoch === idn.epoch;
+    };
     if (rec.origin === 'remote') {
+      /* 원격 삭제는 같은 계정(회원)일 때만 */
+      if (idn.kind !== 'member') { toast('계정 정보를 확인하는 중입니다. 잠시 후 다시 시도해 주세요.', 'warn'); return; }
       var c = authClient();
       if (c) {
         try {
           var res = await c.from(SB_TABLE).delete().eq('id', rec.id);
-          if (res.error) throw res.error;
-        } catch (e) { toast('계정에서 삭제하지 못했습니다: ' + String((e && e.message) || e).slice(0, 100), 'err'); return; }
+          if (!stillSame()) return;
+          if (res && res.error) throw res.error;
+        } catch (e) {
+          if (!stillSame()) return;
+          toast('계정에서 삭제하지 못했습니다: ' + String((e && e.message) || e).slice(0, 100), 'err'); return;
+        }
       }
     } else {
       writeLocalProfiles(readLocalProfiles().filter(function (p) { return p && p.id !== rec.id && p.name !== rec.name; }));
@@ -363,10 +648,99 @@
     renderProfiles();
   }
 
+  /* ------------------------------------------------- 계정 전환 시 동기 즉시 초기화
+     인증 전환(로그아웃·계정 전환·세션 오류)이 일어나면 화면·st.rules·st.profiles·standard pending 을
+     그 자리에서(동기로) 비운다. 이전 계정의 기준·프로필이 새 계정 화면에 한 순간도 남지 않게 한다. */
+  function resetEvalMemory() {
+    st.rules = null; st.kind = 'jsa'; st.profiles = []; st.db = null; st.rec = null;
+    st.remoteRejected = { count: 0, reasons: {} };
+    try { cancelStandardImport('reset'); } catch (e) { pendingStandard = null; }
+    var std = $('evalStdStatus'); if (std) { std.classList.add('hidden'); std.innerHTML = ''; }
+    var ed = $('evalEditorBox'); if (ed) { ed.open = false; ed.innerHTML = ''; }
+    var kindEl = $('evalResultKind'); if (kindEl) { kindEl.classList.add('hidden'); kindEl.innerHTML = ''; }
+    var ruleEl = $('evalResultRule'); if (ruleEl) ruleEl.innerHTML = '';
+    try { paintMethods(); renderActiveRow(); renderRulesCard(); renderProfiles(); render(); } catch (e) { /* 초기 부팅 전 */ }
+  }
+  function clearOnAuthTransition() {
+    resetEvalMemory();
+    st.identityKey = 'unknown';
+    if (printTimer) { clearTimeout(printTimer); printTimer = null; }
+    if (printCleanup) { var c = printCleanup; printCleanup = null; try { c(); } catch (e) { /* ignore */ } }
+  }
+  var identitySyncTimer = null, identitySyncTries = 0;
+  function syncEvalIdentity(force) {
+    var idn = authSnap();
+    var key = idn.ok ? (idn.key + '|' + idn.epoch) : 'unknown';
+    if (!force && key === st.identityKey) return;
+    resetEvalMemory();
+    st.identityKey = key;
+    if (!idn.ok) return;   /* identity 불명확 — fail-closed: 저장소를 읽지 않는다 */
+    var saved = readScoped(LS_METHOD);
+    saved = String(saved == null ? '' : saved).replace(/"/g, '');
+    setKind(KINDS[saved] && saved !== 'jsa' ? saved : 'jsa', { quiet: true });
+    loadProfiles().then(function () { renderProfiles(); });
+  }
+  function scheduleIdentitySync() {
+    /* 전환 직후에는 JSA 상태 확정까지 한두 틱 걸린다 — identity 가 확정될 때까지 짧게 재시도 */
+    if (identitySyncTimer) clearTimeout(identitySyncTimer);
+    identitySyncTries = 0;
+    var tick = function () {
+      identitySyncTimer = null;
+      var idn = authSnap();
+      var key = idn.ok ? (idn.key + '|' + idn.epoch) : 'unknown';
+      if (key !== st.identityKey) { syncEvalIdentity(false); return; }
+      if (!idn.ok && identitySyncTries < 20) { identitySyncTries++; identitySyncTimer = setTimeout(tick, 150); }
+    };
+    identitySyncTimer = setTimeout(tick, 0);
+  }
+
+  /* 평가 기준 변경이 문서 내용(점수·등급 등)을 실제로 바꿨는지 판정하기 위한 지문.
+     같은 값으로 다시 그리는 단순 render 는 지문이 같아 검토 완료를 불필요하게 풀지 않는다. */
+  function docEvalFingerprint(doc) {
+    if (!doc || !Array.isArray(doc.phases)) return '';
+    try {
+      return JSON.stringify(doc.phases.map(function (ph) {
+        return ((ph && ph.rows) || []).map(function (row) {
+          if (!row) return null;
+          var flip = function (h) {
+            return h ? [h.freq || '', h.sev || '', h.score || '', h.grade || '', h.residual || '', h.check || '', h.m4 || '',
+              h.manualScore || '', h.manualGrade || '', h.calcScore || '', h.calcGrade || '', h.reviewRequired || '',
+              h.reviewLabel || '', h.evalPending || '', h.aiScore || '', h.aiGrade || ''] : null;
+          };
+          var rowFlip = [row.freq || '', row.sev || '', row.score || '', row.grade || '', row.reviewRequired || '', row.reviewLabel || '', row.evalPending || ''];
+          var hs = Array.isArray(row.hazards) ? row.hazards : null;
+          return hs ? [rowFlip, hs.map(flip)] : [rowFlip, flip(row)];
+        });
+      }));
+    } catch (e) { return ''; }
+  }
+  /* 평가 기준 변경(방식 전환·규칙 적용·보관 규칙 불러오기·표준 문서 기준)으로 문서 내용이 바뀔 때만
+     JSA.markEdited() 로 편집 표시·검토 완료 해제를 남긴다. */
+  function evalBasisSig() {
+    return st.kind + '|' + (st.rules ? JSON.stringify(st.rules) : '');
+  }
+  function markDocIfChanged(beforeFp, beforeSig) {
+    var doc = liveDoc();
+    if (!doc) return false;
+    var changed = false;
+    if (beforeFp != null && docEvalFingerprint(doc) !== beforeFp) changed = true;
+    if (beforeSig != null && evalBasisSig() !== beforeSig) changed = true;
+    if (!changed) return false;
+    try {
+      if (window.JSA && JSA.markEdited) {
+        st.silent = true;
+        try { JSA.markEdited(); } finally { st.silent = false; }
+      }
+    } catch (e) { st.silent = false; }
+    return true;
+  }
+
   /* --------------------------------------------------------- 평가 방식 선택 */
   function setKind(kind, opts) {
     opts = opts || {};
     if (!KINDS[kind]) kind = 'jsa';
+    var beforeFp = docEvalFingerprint(liveDoc());
+    var beforeSig = evalBasisSig();
     st.kind = kind;
     if (kind === 'jsa') {
       st.rules = null;
@@ -380,12 +754,13 @@
       st.rules = act ? normRules(act) : normRules(preset);
       if (st.rules && !act && !st.rules.kosha) st.rules.example = true;
     }
-    lsSet(LS_METHOD, kind);
+    writeScoped(LS_METHOD, kind);
     paintMethods();
     renderActiveRow();
     renderRulesCard();
     renderProfiles();
     render();
+    markDocIfChanged(beforeFp, beforeSig);
     if (kind !== 'jsa' && !opts.quiet) {
       var box = $('evalStdBox');
       if (box && !box.open && !(readActive()[kind])) box.open = true;
@@ -396,7 +771,7 @@
     var all = readActive();
     delete all[st.kind];
     delete all[k];
-    lsSet(LS_ACTIVE, all);
+    writeScoped(LS_ACTIVE, all);
     setKind(k, { quiet: true });
     toast('KOSHA 공식 기준(안내서)으로 되돌렸습니다.', 'ok');
   }
@@ -465,6 +840,7 @@
     var info = { total: images.length, masked: 0, regions: 0, faces: 0, error: '', off: false };
     var R = window.JSARedact;
     if (!R || !R.maskDocDataUrl) { info.error = 'no_engine'; return info; }
+    try { if (R.retryText) R.retryText(); } catch (e) { /* ignore */ }
     var anyOn = (R.isPersonOn && R.isPersonOn()) || (R.isTextOn && R.isTextOn());
     if (!anyOn) { info.off = true; return info; }
     for (var i = 0; i < images.length; i++) {
@@ -484,40 +860,132 @@
     return info;
   }
 
-  function confirmStandardImages(info) {
-    if (!info || !info.total) return true;
-    var msg = '';
-    if (info.off) {
-      msg = '전송 전 가림이 꺼져 있습니다.\n표준 문서 이미지 ' + info.total + '장이 회사명·이름·연락처·얼굴 그대로 AI로 전송됩니다.\n그대로 전송할까요?';
-    } else if (info.error === 'text_off') {
-      msg = '글자 가리기가 꺼져 있습니다(얼굴만 가림).\n표준 문서 이미지 ' + info.total + '장이 회사명·이름·연락처 그대로 AI로 전송됩니다.\n그대로 전송할까요?';
-    } else if (info.error === 'ocr_unavailable') {
-      msg = '문서 이미지에서 글자를 판독할 수 없어 개인정보 글자를 가리지 못했습니다(얼굴 가림만 적용).\n표준 문서 이미지 ' + info.total + '장에 회사명·이름이 남아 있을 수 있습니다.\n그대로 전송할까요?';
-    } else if (info.error) {
-      msg = '문서 이미지 가림 중 문제가 있었습니다(' + info.error + ').\n일부 개인정보가 남아 있을 수 있습니다. 그대로 전송할까요?';
-    } else {
-      return true;
-    }
-    return window.confirm(msg);
+  function checkedKeyPayload(){
+    var B=window.HSEBYOK;
+    var s=null,p=null;
+    try{
+      if(!B||B.analysisAllowed()!==true)throw Error('blocked');
+      s=B.state();p=B.payload();
+    }catch(_){throw Error('내 AI 키 상태를 확인하지 못해 요청을 중단했습니다. 자동 전환하지 않습니다.');}
+    if(!s||s.blocked||!p||typeof p!=='object')throw Error('내 AI 키 상태를 확인하지 못해 요청을 중단했습니다. 자동 전환하지 않습니다.');
+    var route=String(s.route||(p&&p.aiRoute)||'');
+    if(route==='byok'&&s.hasKey!==true)throw Error('개인 API 키(BYOK) 경로가 선택되었지만 저장된 키가 없습니다. 키를 등록하거나 「사이트 기본 무료 AI」를 선택해 주세요.');
+    if(route!=='free'&&route!=='byok')throw Error('내 AI 키 상태를 확인하지 못해 요청을 중단했습니다. 자동 전환하지 않습니다.');
+    if(p.aiRoute!==undefined&&p.aiRoute!==route)throw Error('내 AI 키 상태를 확인하지 못해 요청을 중단했습니다. 자동 전환하지 않습니다.');
+    if(route==='byok'){
+      if(!p.userKey||p.userKey.provider!==s.provider||!p.userKey.apiKey||(p.fallbackToServer===true)!==(s.fallbackToServer===true)||(p.userKey.fallbackToServer===true&&s.fallbackToServer!==true))throw Error('내 AI 키 상태를 확인하지 못해 요청을 중단했습니다. 자동 전환하지 않습니다.');
+    }else if(p.userKey)throw Error('내 AI 키 상태를 확인하지 못해 요청을 중단했습니다. 자동 전환하지 않습니다.');
+    return p;
   }
+  /* Issue #34 ROUTE-01 보완(릴리 8032551568) — 표준 문서 분석도 요청 시작 시점의 불변 경로 스냅샷을 캡처해
+     성공·실패 상태 표시에 그 스냅샷만 쓴다(응답 시점의 현재 UI 선택을 다시 읽지 않는다). 키 원문은 담지 않는다. */
+  function stdProviderName(id){
+    var k=String(id||'').replace(/^user:/,'');
+    if(k==='gemini')return 'Gemini';
+    if(k==='groq')return 'Groq';
+    if(k==='openrouter')return 'OpenRouter';
+    if(k==='synthetic'||k==='mock')return '모의 응답';
+    return k||'알 수 없음';
+  }
+  function stdRouteSnapshot(payload){
+    var B=window.HSEBYOK,s=null;
+    try{s=(B&&typeof B.state==='function')?B.state():null;}catch(_){s=null;}
+    var p=(payload&&typeof payload==='object')?payload:{};
+    var route=(p.aiRoute==='byok'||(p.userKey&&p.aiRoute!=='free'))?'byok':(p.aiRoute==='free'?'free':(s&&s.route==='byok'?'byok':'free'));
+    var provider=route==='byok'?String((p.userKey&&p.userKey.provider)||(s&&s.provider)||'').replace(/^user:/,''):'';
+    var fallbackOptIn=route==='byok'&&p.fallbackToServer===true;
+    var usingKey=route==='byok'&&(!!p.userKey||!!(s&&s.hasKey&&s.route==='byok'));
+    var routeLabel=route==='free'?'사이트 기본 무료 AI':'개인 API 키(BYOK'+(provider?' · 내 '+stdProviderName(provider)+' 키':' · 키 미등록')+')';
+    return Object.freeze({route:route,routeLabel:routeLabel,label:routeLabel,provider:provider,usingKey:usingKey,fallbackOptIn:fallbackOptIn});
+  }
+  function stdActualInfo(data,snap){
+    data=data||{};
+    var prov=String(data.provider||'');
+    var mock=(data.resultSource==='mock')||data.synthetic===true||/^SYNTHETIC|^MOCK/i.test(String(data.model||''))||/^mock/i.test(prov);
+    if(data.usedUserKey)return {mock:mock,actual:'개인 API 키(BYOK · 내 '+stdProviderName(prov)+' 키)'+(data.model?' · '+String(data.model):'')};
+    if(/^user:/.test(prov))return {mock:mock,actual:'개인 API 키 실패(내 '+stdProviderName(prov)+' 키)'};
+    if(prov)return {mock:mock,actual:(mock?'모의 응답':'사이트 기본 무료 AI')+'('+stdProviderName(prov)+(data.model?' · '+String(data.model):'')+')'};
+    if(data.error==='user_key_failed')return {mock:mock,actual:'개인 API 키 실패'};
+    if(data.error==='ai_failed'||data.detail==='provider_failed')return {mock:mock,actual:'사이트 기본 무료 AI(제공자 응답 없음)'};
+    return {mock:mock,actual:'제공자 응답 없음'};
+  }
+  function stdRouteStatusHtml(data,snap,opts){
+    opts=opts||{};
+    var act=stdActualInfo(data,snap);
+    var ok=!!(data&&data.ok);
+    var bits=[];
+    bits.push('<span data-ai-route-selected="'+esc(snap.route)+'" data-ai-route-provider="'+esc(snap.provider||'')+'" data-ai-route-fallback-optin="'+(snap.fallbackOptIn===true?'true':'false')+'">선택 경로: <b>'+esc(snap.routeLabel||snap.label||'요청 경로 정보 없음')+'</b></span>');
+    if(opts.actual!==false)bits.push('<span data-ai-actual-provider="'+esc(act.actual)+'">'+(opts.actualPrefix||'실제 사용')+': <b>'+esc(act.actual)+'</b></span>');
+    if(ok)bits.push('<span data-ai-result-source="'+(act.mock?'mock':'live')+'">'+(act.mock?'모의(합성) 결과 · 실제 AI 아님':'실제 AI 결과')+'</span>');
+    return '<div data-ai-route-status="1" data-ai-route-snapshot="1" class="mt-1 text-[11px] leading-relaxed text-slate-600">'+bits.join(' · ')+'</div>';
+  }
+  var pendingStandard=null;
+  var stdGen = 0, stdAbort = null;   /* 표준 문서 import 세대·요청 취소 */
+  function cancelStandardImport(reason) {
+    stdGen++;
+    if (stdAbort) { try { stdAbort.abort(); } catch (e) { /* ignore */ } stdAbort = null; }
+    pendingStandard = null;
+    st.busy = false;   /* 이전 요청 세대의 finally 는 gen 불일치로 busy 를 건드리지 않는다 */
+  }
+  function accountMatchesPending(p) {
+    if (!p) return false;
+    var idn = authSnap();
+    return !!(idn.ok && p.acctKey === (idn.key + '|' + idn.epoch) && p.epoch === ((window.JSA && JSA.state) ? JSA.state.docEpoch : null));
+  }
+  EV.retryStandardTextOnly=function(){var p=pendingStandard;if(!accountMatchesPending(p)){setStdStatus('문서를 다시 선택해 주세요.','warn');return;}return analyzeStandard(p.file,{textOnly:true});};
 
-  async function analyzeStandard(file) {
+  async function analyzeStandard(file,opts) {
+    var textOnly=!!(opts&&opts.textOnly),retry=textOnly?pendingStandard:null;
+    if(textOnly&&(!retry||retry.file!==file))return;
+    if(!file) return;
+    if (!textOnly && st.busy) cancelStandardImport('superseded');   /* 새 import = 이전 요청 취소·세대 갱신 */
+    if (!textOnly) pendingStandard=null;
     if (!file || st.busy) return;
+    var idn0 = authSnap();
+    if (!idn0.ok) {
+      setStdStatus('<b>계정 정보를 확인하는 중입니다.</b> 잠시 후 다시 시도해 주세요.', 'warn');
+      return;
+    }
+    var acctKey0 = idn0.key + '|' + idn0.epoch;
+    var stillAccount = function () {
+      var now = authSnap();
+      return !!(now.ok && now.key === idn0.key && now.epoch === idn0.epoch);
+    };
+    if (hseByokBlockInfo()) {
+      setStdStatus('<b>표준 문서 분석을 잠시 막았습니다.</b> ' + esc(HSEBYOK_BLOCK_NOTICE), 'warn');
+      toast('로그인 정보를 확인하는 중입니다 — 계정 확인 후 다시 시도해 주세요.', 'warn');
+      return;
+    }
     st.busy = true;
+    /* import 세대·계정·문서 세대 재검사 — 늦은 응답은 폐기하고 요청은 취소한다 */
+    var myStd = ++stdGen;
+    var docEp0 = (window.JSA && JSA.state) ? JSA.state.docEpoch : null;
+    var ctl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    stdAbort = ctl;
+    var staleStd = function () {
+      if (myStd !== stdGen) return true;
+      if (!stillAccount()) return true;
+      if (((window.JSA && JSA.state) ? JSA.state.docEpoch : null) !== docEp0) return true;
+      return false;
+    };
     setStdStatus('<b>' + esc(file.name) + '</b> 문서를 읽는 중…', 'busy');
     try {
-      var text = '', images = [];
-      if (/^(jpe?g|png|webp|heic|heif)$/i.test(extOf(file.name))) {
+      var text = '', images = [], sourceCount=0;
+      if(retry){text=retry.text;sourceCount=retry.count;}else if (/^(jpe?g|png|webp|heic|heif)$/i.test(extOf(file.name))) {
         /* 사진으로 찍은 표준 문서 — 브라우저에서 축소해 1장만 보낸다 */
         images = [{ mimeType: 'image/jpeg', data: await shrinkImage(file) }];
+        if (staleStd()) return;
       } else {
         if (!window.HSEDocExtract) throw new Error('문서 읽기 모듈을 불러오지 못했습니다. 페이지를 새로고침해 주세요.');
         var res = await window.HSEDocExtract.extract(file);
+        if (staleStd()) return;
         text = String((res && res.text) || '');
+        sourceCount=((res&&res.images)||[]).length;
         images = ((res && res.images) || []).slice(0, 2).map(function (im) {
           return { mimeType: im.mimeType || 'image/jpeg', data: im.b64 || im.data };
         }).filter(function (im) { return im.data; });
       }
+      if(!retry)sourceCount=Math.max(sourceCount,images.length);
       if (trim(text).length < 40 && !images.length) {
         throw new Error('문서에서 글자를 거의 읽지 못했습니다(구형 .hwp·스캔 문서). PDF·Word·Excel로 다시 올리거나 「규칙 직접 입력」을 써 주세요.');
       }
@@ -531,41 +999,45 @@
         }
       } catch (e) { /* 가림 실패는 분석을 막지 않는다 */ }
 
-      /* 이미지(문서 사진 1장·스캔 PDF 앞 2쪽)도 보내기 전에 가린다 */
-      var imgMask = { total: images.length, masked: 0, regions: 0, faces: 0, error: '', off: false };
-      if (images.length) {
-        imgMask = await maskStandardImages(images);
-        if (!confirmStandardImages(imgMask)) {
-          setStdStatus('<b>전송을 멈췄습니다.</b> 「전송 전 민감정보 가림」의 얼굴·글자 가리기를 켜거나, 이미지 없이 다시 시도해 주세요.', 'warn');
-          return;
-        }
+      var imgMask={total:0,masked:0,regions:0,faces:0,error:'',off:false};
+      if(!textOnly&&images.length){
+        var p={file:file,text:text,count:sourceCount,originals:images.map(function(x){return Object.assign({},x);}),epoch:(window.JSA&&JSA.state)?JSA.state.docEpoch:null,acctKey:acctKey0};
+        pendingStandard=p;
+        imgMask=await maskStandardImages(images);
+        if(pendingStandard!==p||staleStd())return;
+        p.preview=images.map(function(x){return Object.assign({},x);});
       }
-
+      if(textOnly&&(!pendingStandard||pendingStandard!==retry))return;
       setStdStatus('<b>표준 문서를 분석하는 중…</b> 기법·척도·등급 기준을 문서에서만 뽑습니다. 보통 5~20초 걸립니다.' +
         (maskedCount ? '<br><span class="text-[11px]">전송 전 가림 ' + maskedCount + '곳을 치환했습니다.</span>' : '') +
         (imgMask.masked ? '<br><span class="text-[11px]">문서 이미지 ' + imgMask.masked + '장 가림(' + imgMask.regions + '곳' + (imgMask.faces ? ' · 얼굴 ' + imgMask.faces : '') + ').</span>' : ''), 'busy');
 
       var body = {
-        text: String(masked).slice(0, 30000), images: images,
+        text: String(masked).slice(0, 30000), images: textOnly ? [] : images,
         redaction: {
           applied: !!(Red && Red.isOn && Red.isOn()), text: maskedCount,
           images: images.length, imagesMasked: imgMask.masked, imageRegions: imgMask.regions,
           imageFaces: imgMask.faces, audio: 'excluded', local: true
         }
       };
-      try {
-        var kp = (window.HSEBYOK && window.HSEBYOK.payload) ? window.HSEBYOK.payload() : {};
-        Object.assign(body, kp || {});
-      } catch (e) { /* 키 없이 서버 기본 AI */ }
-      var resp = await fetch(API_STD, { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, authHeaders()), body: JSON.stringify(body) });
+      /* 요청 시작 시점: 전송 payload 와 같은 순간의 불변 경로 스냅샷을 캡처한다 */
+      var stdKp=checkedKeyPayload();
+      Object.assign(body,stdKp);
+      var stdRoute=stdRouteSnapshot(stdKp);
+      if (staleStd()) return;
+      var resp = await fetch(API_STD, { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, authHeaders()), body: JSON.stringify(body), signal: ctl ? ctl.signal : undefined });
       var data = null;
       try { data = await resp.json(); } catch (e) { data = null; }
+      if(textOnly&&pendingStandard!==retry)return;
+      /* await 응답 사이 계정·문서·import 세대가 바뀌었으면 결과를 현재 화면·상태에 반영하지 않는다 */
+      if (staleStd()) return;
       if (!data) throw new Error('서버 응답을 해석하지 못했습니다. (HTTP ' + resp.status + ')');
       if (!data.ok || !data.rules) {
         var heads = (data.headings || []).map(function (h) { return '<li>' + esc(h) + '</li>'; }).join('');
         setStdStatus('<b>표준 문서를 분석하지 못했습니다.</b> ' + esc(data.message || '') +
           (data.detail ? '<div class="mt-1 text-[10.5px] opacity-70">(' + esc(data.detail) + ')</div>' : '') +
           (heads ? '<details class="mt-1.5"><summary class="cursor-pointer font-bold">문서에서 찾은 관련 줄 보기</summary><ul class="mt-1 list-disc pl-4 text-[11px]">' + heads + '</ul></details>' : '') +
+          stdRouteStatusHtml(data, stdRoute, { actualPrefix: '실제 시도/사용' }) +
           '<div class="mt-1.5">아래 <b>「규칙 직접 입력」</b>으로 기법·척도·등급 기준을 직접 적으면 그 기준으로 생성합니다.</div>', 'err');
         openEditor(true);
         return;
@@ -586,20 +1058,24 @@
       rules.source = rules.source || '표준 문서에서 추출';
       /* 문서에서 확인하지 못한 항목은 화면에 그대로 알린다(빈칸을 지어내지 않는다) */
       var missing = (data.rules.missing || []).slice(0, 8);
+      var beforeFp = docEvalFingerprint(liveDoc());
+      var beforeSig = evalBasisSig();
       st.rules = rules;
       st.kind = rules.kind;
       writeActive(rules.kind, rules);
-      lsSet(LS_METHOD, rules.kind);
+      writeScoped(LS_METHOD, rules.kind);
       paintMethods();
       renderActiveRow();
       renderRulesCard();
       renderProfiles();
       render();
+      markDocIfChanged(beforeFp, beforeSig);
       var model = data.provider === 'gemini' ? 'Gemini' : data.provider === 'groq' ? 'Groq' : data.provider === 'openrouter' ? 'OpenRouter' : (data.usedUserKey ? '내 AI 키' : 'AI');
       setStdStatus('<b>표준 문서를 분석했습니다.</b> 기법 <b>' + esc(rules.name) + '</b>' +
         (rules.formula ? ' · 계산식 <b>' + esc(rules.formula) + '</b>' : '') +
         (rules.grades.length ? ' · 등급 ' + rules.grades.length + '단계' : '') +
-        ' · <span class="opacity-70">' + esc(model) + '</span>' +
+        ' · <span class="opacity-70">' + esc(model) + '</span>' + (textOnly?' · <b>이미지 '+sourceCount+'장 제외 · 추출 텍스트만 분석</b>':'') +
+        stdRouteStatusHtml(data, stdRoute) +
         (missing.length ? '<div class="mt-1.5 rounded-lg bg-amber-100 border border-amber-300 px-2 py-1.5 text-[11px] text-amber-900">문서에서 확인하지 못한 항목: <b>' + esc(missing.join(', ')) + '</b> — 아래에서 직접 채워 주세요.</div>' : '') +
         '<div class="mt-1.5">아래 <b>「이 기준 적용」</b>을 누르면 이 기준으로 분석합니다. 원본 문서는 서버에 저장하지 않고, 뽑아낸 규칙만 저장합니다.</div>', missing.length ? 'warn' : 'ok');
       openEditor(false);
@@ -607,11 +1083,12 @@
         setStdStatus(($('evalStdStatus') || {}).innerHTML + '<div class="mt-1 text-[10.5px] opacity-80">게스트 상태입니다 — 규칙은 이 브라우저에만 저장됩니다. 로그인하면 내 계정에 저장되어 다른 기기에서도 꺼내 씁니다.</div>', 'warn');
       }
     } catch (e) {
+      if (e && (e.name === 'AbortError' || staleStd())) return;   /* 취소·계정/문서/세대 변경 — 조용히 폐기 */
       console.error(e);
       setStdStatus('<b>표준 문서를 읽지 못했습니다.</b> ' + esc((e && e.message) || e) + '<div class="mt-1">다른 형식으로 올리거나 <b>「규칙 직접 입력」</b>을 써 주세요.</div>', 'err');
       openEditor(true);
     } finally {
-      st.busy = false;
+      if (myStd === stdGen) { st.busy = false; if (stdAbort === ctl) stdAbort = null; }
     }
   }
 
@@ -774,15 +1251,18 @@
   function applyRules(forced) {
     var rules = forced || st.rules;
     if (!rules) { toast('적용할 기준이 없습니다.', 'err'); return; }
+    var beforeFp = docEvalFingerprint(liveDoc());
+    var beforeSig = evalBasisSig();
     st.rules = normRules(rules);
     st.kind = st.rules.kind === 'jsa' ? 'custom' : st.rules.kind;
     if (forced) { st.rules.example = false; st.rules.kosha = false; }
     writeActive(st.rules.kind, st.rules);
-    lsSet(LS_METHOD, st.kind);
+    writeScoped(LS_METHOD, st.kind);
     paintMethods();
     renderActiveRow();
     renderRulesCard();
     render();
+    markDocIfChanged(beforeFp, beforeSig);
     toast('평가 기준을 적용했습니다 — 「AI 분석 실행」을 누르면 이 기준으로 만듭니다.', 'ok');
     var box = $('evalStdBox');
     if (box) box.open = false;
@@ -825,9 +1305,12 @@
       b.addEventListener('click', function () {
         var p = st.profiles[Number(b.getAttribute('data-ev-load'))];
         if (!p) return;
+        var beforeFp = docEvalFingerprint(liveDoc());
+        var beforeSig = evalBasisSig();
         st.rules = normRules(p);
         st.kind = st.rules.kind === 'jsa' ? 'custom' : st.rules.kind;
         paintMethods(); renderActiveRow(); renderRulesCard(); render();
+        markDocIfChanged(beforeFp, beforeSig);
         toast('「' + p.name + '」 기준을 불러왔습니다.', 'ok');
       });
     });
@@ -840,6 +1323,98 @@
   }
 
   /* ============================================================ 평가표(결과) */
+  /* Q34-02 — 평가 칸 중 AI 계산 결과와 분리해 보존/표시할 메타 필드 */
+  var EVAL_META_KEYS = ['scoreSource', 'calcScore', 'calcGrade', 'manualScore', 'manualGrade', 'manualBasis', 'manualAt', 'reviewRequired', 'reviewLabel', 'aiScore', 'aiGrade', 'evalPending'];
+  function clearKey(o, k) { if (!o) return; try { delete o[k]; } catch (e) { try { o[k] = ''; } catch (e2) { /* ignore */ } } }
+  function setOrClear(o, k, v) { if (!o) return; var t = trim(v); if (t) o[k] = t; else clearKey(o, k); }
+  function usesScoreRules(r) {
+    if (!r) return false;
+    if (r.kind === 'checklist' || r.kind === 'level3') return false;
+    return !!(r.freq || r.sev);
+  }
+  /* 한 위험요소 쌍(또는 예전 행 단위)의 계산 결과를 규칙 기준으로 맞춘다.
+     mode='ensure': 저장본·AI 응답을 다시 볼 때 — AI가 준 틀린 점수/등급을 규칙값으로 보정하고,
+                    원래 AI 값은 aiScore/aiGrade 에 남기며 재검토 표시를 붙인다(원문 기록 보존).
+     mode='edit'  : 사용자가 빈도·강도를 수정/삭제했을 때 — 이전 계산·수동 판단·보정 표시를 지우고
+                    새 입력으로 계산하거나(불가능하면 파생 score/grade 를 지워) 확인 필요로 남긴다. */
+  function applyPairEval(pair, r, mode) {
+    if (!pair || !usesScoreRules(r)) return;
+    if (mode === 'edit') {
+      EVAL_META_KEYS.forEach(function (k) { clearKey(pair, k); });
+    }
+    var hadScore = trim(pair.score), hadGrade = trim(pair.grade);
+    var mScore = trim(pair.manualScore), mGrade = trim(pair.manualGrade);
+    var res = evalScore(pair.freq, pair.sev, r);
+    /* 빈도·강도가 둘 다 비어 있고 기존 점수도 없으면 빈 행 — 아무 표시도 남기지 않는다 */
+    if (!trim(pair.freq) && !trim(pair.sev) && !hadScore && !hadGrade && !mScore && !mGrade) {
+      if (mode === 'edit') { clearKey(pair, 'score'); clearKey(pair, 'grade'); }
+      return;
+    }
+    if (res.ok) {
+      if (mScore || mGrade) {
+        /* 수동 전문 판단은 AI 계산 결과와 분리해 유지하고 재검토 표시를 붙인다 */
+        setOrClear(pair, 'calcScore', res.score);
+        setOrClear(pair, 'calcGrade', res.grade);
+        setOrClear(pair, 'score', mScore || res.score);
+        setOrClear(pair, 'grade', mGrade || res.grade);
+        pair.scoreSource = 'manual';
+        pair.reviewRequired = '1';
+        pair.reviewLabel = '수동 전문 판단 — 근거 확인·재검토 필요';
+        clearKey(pair, 'evalPending');
+      } else {
+        if (mode === 'ensure') {
+          /* AI가 준 잘못된 점수/등급은 덮어 지우지 않고 원래 값으로 남긴다 */
+          if (hadScore && hadScore !== res.score && !trim(pair.aiScore)) pair.aiScore = hadScore;
+          if (hadGrade && hadGrade !== res.grade && !trim(pair.aiGrade)) pair.aiGrade = hadGrade;
+        }
+        setOrClear(pair, 'score', res.score);
+        setOrClear(pair, 'grade', res.grade);
+        pair.scoreSource = 'computed';
+        if (trim(pair.aiScore) || trim(pair.aiGrade)) {
+          pair.reviewRequired = '1';
+          pair.reviewLabel = 'AI 제공 점수 보정됨 — 재검토 필요';
+          clearKey(pair, 'evalPending');
+        } else if (!trim(pair.reviewRequired)) {
+          clearKey(pair, 'reviewLabel');
+        }
+      }
+    } else {
+      if (mScore || mGrade) {
+        clearKey(pair, 'calcScore');
+        clearKey(pair, 'calcGrade');
+        setOrClear(pair, 'score', mScore);
+        setOrClear(pair, 'grade', mGrade || gradeOf(mScore, r));
+        pair.scoreSource = 'manual';
+        pair.reviewRequired = '1';
+        pair.reviewLabel = '수동 전문 판단 — 계산 근거 확인 필요(재검토)';
+        pair.evalPending = res.reason || '확인 필요';
+      } else {
+        if (mode === 'ensure') {
+          if (hadScore && !trim(pair.aiScore)) pair.aiScore = hadScore;
+          if (hadGrade && !trim(pair.aiGrade)) pair.aiGrade = hadGrade;
+        }
+        clearKey(pair, 'score');
+        clearKey(pair, 'grade');
+        pair.scoreSource = 'pending';
+        pair.evalPending = res.reason || '확인 필요';
+        pair.reviewRequired = '1';
+        pair.reviewLabel = '계산 보류 — ' + pair.evalPending;
+      }
+    }
+  }
+  /* 행 별칭(row.freq/score/...)은 첫 위험요소 쌍을 그대로 비춘다 — 쌍에서 지운 값은 행에도 남기지 않는다 */
+  function syncRowAliases(row) {
+    if (!row || !Array.isArray(row.hazards) || !row.hazards.length) return;
+    var first = row.hazards[0];
+    for (var i = 0; i < row.hazards.length; i++) {
+      if (row.hazards[i] && (trim(row.hazards[i].hazard) || trim(row.hazards[i].measure))) { first = row.hazards[i]; break; }
+    }
+    ['freq', 'sev', 'score', 'grade', 'residual', 'check', 'm4'].concat(EVAL_META_KEYS).forEach(function (k) {
+      var v = first ? first[k] : '';
+      if (v != null && trim(v) !== '') row[k] = String(v); else clearKey(row, k);
+    });
+  }
+
   /* 지금 문서를 「평가표 한 줄 = 위험요소 한 쌍」으로 펼친다 */
   function lines(doc) {
     var out = [];
@@ -847,21 +1422,26 @@
     (doc.phases || []).forEach(function (ph, pi) {
       (ph.rows || []).forEach(function (row, ri) {
         if (!row) return;
-        var pairs = (Array.isArray(row.hazards) && row.hazards.length) ? row.hazards : [{ hazard: row.hazard, measure: row.measure }];
+        var isPairArray = Array.isArray(row.hazards) && row.hazards.length > 0;
+        var pairs = isPairArray ? row.hazards : [{ hazard: row.hazard, measure: row.measure, freq: row.freq, sev: row.sev, score: row.score, grade: row.grade, residual: row.residual, check: row.check, m4: row.m4, manualScore: row.manualScore, manualGrade: row.manualGrade, reviewRequired: row.reviewRequired, reviewLabel: row.reviewLabel, evalPending: row.evalPending }];
         var kept = pairs.filter(function (p) {
-          return p && (trim(p.hazard) || trim(p.measure) || trim(p.score) || trim(p.check));
+          return p && (trim(p.hazard) || trim(p.measure) || trim(p.score) || trim(p.check) || trim(p.freq) || trim(p.sev) || trim(p.grade));
         });
         if (!trim(row.task) && !kept.length) return;
         if (!kept.length) kept = [{ hazard: '', measure: '' }];
         kept.forEach(function (p, hi) {
-          /* 예전 저장본은 행에만 점수가 있을 수 있다 — 쌍 → 행 순서로 읽는다 */
+          /* 예전 저장본(쌍 배열 없음)만 행 필드를 읽는다 — 쌍 배열의 2번째 쌍에 첫 쌍의 행 별칭이 새지 않게 한다 */
+          var legacy = !isPairArray;
           out.push({
             pi: pi, ri: ri, hi: hi, phase: ph.phase, task: trim(row.task),
             hazard: trim(p.hazard), measure: trim(p.measure),
-            freq: trim(p.freq) || trim(row.freq), sev: trim(p.sev) || trim(row.sev),
-            score: trim(p.score) || trim(row.score), grade: trim(p.grade) || trim(row.grade),
-            residual: trim(p.residual) || trim(row.residual),
-            check: trim(p.check) || trim(row.check), m4: trim(p.m4) || trim(row.m4)
+            freq: trim(p.freq) || (legacy ? trim(row.freq) : ''), sev: trim(p.sev) || (legacy ? trim(row.sev) : ''),
+            score: trim(p.score) || (legacy ? trim(row.score) : ''), grade: trim(p.grade) || (legacy ? trim(row.grade) : ''),
+            residual: trim(p.residual) || (legacy ? trim(row.residual) : ''),
+            check: trim(p.check) || (legacy ? trim(row.check) : ''), m4: trim(p.m4) || (legacy ? trim(row.m4) : ''),
+            manualScore: trim(p.manualScore), manualGrade: trim(p.manualGrade), manualBasis: trim(p.manualBasis),
+            calcScore: trim(p.calcScore), calcGrade: trim(p.calcGrade),
+            reviewRequired: trim(p.reviewRequired), reviewLabel: trim(p.reviewLabel), evalPending: trim(p.evalPending)
           });
         });
       });
@@ -869,21 +1449,20 @@
     return out;
   }
 
-  /* 규칙대로 위험도·등급을 다시 계산해 문서에 되돌린다(비어 있는 칸만 채운다) */
+  /* 규칙대로 위험도·등급을 다시 계산해 문서에 되돌린다(Q34-02 — 모든 위험요소 쌍).
+     AI가 제공한 잘못된 score/grade 도 규칙값으로 재계산하고, 계산할 수 없으면 파생값과
+     행 별칭을 지운다. 수동 전문 판단(manualScore/manualGrade)은 분리해 유지하며 재검토로 표시한다. */
   function ensureScores(doc) {
     var r = st.rules;
     if (!doc || !r) return;
     (doc.phases || []).forEach(function (ph) {
       (ph.rows || []).forEach(function (row) {
-        (row.hazards || []).forEach(function (h) {
-          if (!h) return;
-          if (!trim(h.score) && (trim(h.freq) || trim(h.sev))) h.score = computeScore(h.freq, h.sev, r);
-          if (!trim(h.grade) && trim(h.score)) h.grade = gradeOf(h.score, r);
-        });
-        if (row.hazards && row.hazards[0]) {
-          ['freq', 'sev', 'score', 'grade', 'residual', 'check', 'm4'].forEach(function (k) {
-            if (trim(row.hazards[0][k])) row[k] = row.hazards[0][k];
-          });
+        if (!row) return;
+        if (Array.isArray(row.hazards) && row.hazards.length) {
+          row.hazards.forEach(function (h) { if (h) applyPairEval(h, r, 'ensure'); });
+          syncRowAliases(row);
+        } else {
+          applyPairEval(row, r, 'ensure');
         }
       });
     });
@@ -1032,10 +1611,42 @@
         '<p class="mt-0.5 text-[10.5px] text-slate-400">' + editHint + ' 이 표는 「내 양식으로 출력」에도 그대로 채워집니다.</p>';
     }
     var wrap = $('evalResultWrap');
-    if (wrap) wrap.innerHTML = '<div class="ev-desk">' + tableHtml(rows, st.rules) + '</div><div class="ev-mob">' + cardsHtml(rows, st.rules) + '</div>';
+    if (wrap) wrap.innerHTML = '<div class="ev-desk">' + tableHtml(rows, st.rules) + '</div><div class="ev-mob">' + cardsHtml(rows, st.rules) + '</div>' + reviewNotesHtml(rows);
     card.classList.remove('hidden');
     bindCells();
     bindCards();
+    bindReviewInputs();
+  }
+
+  /* 재검토·수동 판단 표시 — 원문(AI 제공) 기록은 덮지 않고 별도로 보여 준다 */
+  function reviewNotesHtml(rows) {
+    var flagged = (rows || []).filter(function (ln) { return trim(ln.reviewRequired); });
+    if (!flagged.length) return '';
+    var items = flagged.map(function (ln) {
+      var who = trim(ln.hazard) || trim(ln.task) || ('행 ' + (ln.pi + 1) + '-' + (ln.ri + 1));
+      var bits = ['<li class="leading-snug">'];
+      bits.push('<b>' + esc(who.slice(0, 40)) + '</b> — ' + esc(trim(ln.reviewLabel) || '재검토 필요'));
+      if (trim(ln.aiScore) || trim(ln.aiGrade)) bits.push(' <span class="text-[10px] text-slate-500">(AI 제공값 ' + esc(trim(ln.aiScore) || '—') + ' / ' + esc(trim(ln.aiGrade) || '—') + ')</span>');
+      if (trim(ln.manualScore) || trim(ln.manualGrade)) {
+        bits.push(' <span class="text-[10px] text-slate-500">[수동 판단 ' + esc(trim(ln.manualScore) || '—') + ' / ' + esc(trim(ln.manualGrade) || '—') + (trim(ln.calcScore) ? ' · 계산 ' + esc(trim(ln.calcScore) + ' / ' + trim(ln.calcGrade)) : '') + ']</span>');
+        bits.push(' <input type="text" class="ev-basis-inp ml-1 rounded border border-slate-300 px-1 py-0.5 text-[10.5px]" data-pi="' + ln.pi + '" data-ri="' + ln.ri + '" data-hi="' + ln.hi + '" data-field="manualBasis" value="' + esc(trim(ln.manualBasis)) + '" placeholder="판단 근거" aria-label="수동 판단 근거">');
+      }
+      if (trim(ln.evalPending)) bits.push(' <span class="text-[10px] text-rose-700">' + esc(trim(ln.evalPending)) + '</span>');
+      bits.push('</li>');
+      return bits.join('');
+    }).join('');
+    return '<div class="ev-review mt-1.5 rounded-lg border border-amber-300 bg-amber-50 px-2 py-1.5 text-[10.5px] text-amber-900"><b>검토 표시</b> — 미검증·재검토가 필요한 항목입니다. 원문 기록은 보존했습니다.<ul class="mt-0.5 list-disc pl-4">' + items + '</ul></div>';
+  }
+
+  function bindReviewInputs() {
+    var wrap = $('evalResultWrap');
+    if (!wrap) return;
+    wrap.querySelectorAll('input.ev-basis-inp').forEach(function (inp) {
+      inp.addEventListener('change', function () {
+        commit(Number(inp.getAttribute('data-pi')), Number(inp.getAttribute('data-ri')), Number(inp.getAttribute('data-hi')),
+          'manualBasis', trim(inp.value));
+      });
+    });
   }
 
   function bindCells() {
@@ -1064,19 +1675,61 @@
     if (!row) return;
     if (!Array.isArray(row.hazards)) row.hazards = [{ hazard: row.hazard || '', measure: row.measure || '' }];
     var pair = row.hazards[hi] || (row.hazards[hi] = { hazard: '', measure: '' });
-    if (trim(pair[field]) === val) return;
-    pair[field] = val;
-    if (field === 'freq' || field === 'sev') {
-      var sc = computeScore(pair.freq, pair.sev, st.rules);
-      if (sc) { pair.score = sc; pair.grade = gradeOf(sc, st.rules); }
+    if (field === 'manualBasis') {
+      setOrClear(pair, 'manualBasis', val);
+      pair.manualAt = new Date().toISOString();
+    } else {
+      if (trim(pair[field]) === val) return;
+      pair[field] = val;
+      if (field === 'freq' || field === 'sev') {
+        /* 빈도·강도 수정/삭제 — 이전 계산·수동 판단·보정 표시를 지우고 새 입력으로 계산하거나 파생값을 지운다 */
+        applyPairEval(pair, st.rules, 'edit');
+      } else if (field === 'score') {
+        /* 직접 입력한 위험도 = 수동 전문 판단. AI/규칙 계산 결과와 분리해 기록한다 */
+        if (!val) {
+          clearKey(pair, 'manualScore'); clearKey(pair, 'manualAt');
+          clearKey(pair, 'aiScore'); clearKey(pair, 'aiGrade');
+          if (!trim(pair.manualGrade)) clearKey(pair, 'manualBasis');
+          applyPairEval(pair, st.rules, 'edit');
+        } else {
+          var calc = evalScore(pair.freq, pair.sev, st.rules);
+          setOrClear(pair, 'calcScore', calc.ok ? calc.score : '');
+          setOrClear(pair, 'calcGrade', calc.ok ? calc.grade : '');
+          pair.manualScore = val;
+          if (!trim(pair.manualBasis)) pair.manualBasis = '전문가 직접 입력 — 근거 기재 필요';
+          pair.manualAt = new Date().toISOString();
+          pair.scoreSource = 'manual';
+          pair.reviewRequired = '1';
+          pair.reviewLabel = '수동 전문 판단 — 근거 확인·재검토 필요';
+          pair.score = val;
+          if (!trim(pair.manualGrade)) setOrClear(pair, 'grade', gradeOf(val, st.rules));
+        }
+      } else if (field === 'grade') {
+        if (st.rules && st.rules.kind === 'level3') {
+          /* 3단계 판단법의 등급(상·중·하)은 계산식이 없는 판단 칸 — 기존처럼 그대로 저장한다 */
+        } else if (!val) {
+          clearKey(pair, 'manualGrade'); clearKey(pair, 'manualAt');
+          clearKey(pair, 'aiGrade');
+          if (!trim(pair.manualScore)) { clearKey(pair, 'manualBasis'); applyPairEval(pair, st.rules, 'edit'); }
+          else setOrClear(pair, 'grade', gradeOf(pair.manualScore, st.rules));
+        } else {
+          var calcG = evalScore(pair.freq, pair.sev, st.rules);
+          setOrClear(pair, 'calcScore', calcG.ok ? calcG.score : '');
+          setOrClear(pair, 'calcGrade', calcG.ok ? calcG.grade : '');
+          pair.manualGrade = val;
+          if (!trim(pair.manualBasis)) pair.manualBasis = '전문가 직접 입력 — 근거 기재 필요';
+          pair.manualAt = new Date().toISOString();
+          pair.scoreSource = 'manual';
+          pair.reviewRequired = '1';
+          pair.reviewLabel = '수동 전문 판단 — 근거 확인·재검토 필요';
+          pair.grade = val;
+        }
+      }
+      if (field === 'task') row.task = val;
+      if (field === 'hazard') row.hazard = val;
+      if (field === 'measure') row.measure = val;
     }
-    if (field === 'score' && !trim(pair.grade)) pair.grade = gradeOf(pair.score, st.rules);
-    if (field === 'task') row.task = val;
-    if (field === 'hazard') row.hazard = val;
-    if (field === 'measure') row.measure = val;
-    ['freq', 'sev', 'score', 'grade', 'residual', 'check', 'm4'].forEach(function (k) {
-      if (trim(row.hazards[0][k])) row[k] = row.hazards[0][k];
-    });
+    syncRowAliases(row);
     st.silent = true;
     try {
       if (window.JSA && JSA.markEdited) JSA.markEdited();
@@ -1101,6 +1754,8 @@
   }
 
   async function downloadXlsx() {
+    if (!window.JSA || !JSA.gateReview || !JSA.gateReview()) return;
+    var ticket = JSA.reviewTicket();
     var doc = liveDoc();
     if (!doc || !st.rules) { toast('먼저 평가표를 만들어 주세요.', 'err'); return; }
     try {
@@ -1133,6 +1788,8 @@
       if (st.rules.grades.length) info.push(['등급 기준', st.rules.grades.map(function (g) { return ((g.min || g.max) ? '[' + (g.min || '') + (g.max ? '~' + g.max : '↑') + '] ' : '') + g.label + (g.action ? '→' + g.action : ''); }).join(' / ')]);
       if (st.rules.residual === true) info.push(['잔여위험', '감소대책 후 재평가']);
       info.push(['기준 출처', st.rules.kosha ? 'KOSHA 공식 기준 (안내서) — ' + (st.rules.source || KOSHA_SRC) : st.rules.example ? '예시 기준(회사 문서에서 확인 안 됨)' : (st.rules.source || '직접 입력')]);
+      var revsX = rows.filter(function (ln) { return trim(ln.reviewRequired); });
+      if (revsX.length) info.push(['검토 표시', '미검증·재검토 필요 ' + revsX.length + '건 — ' + revsX.map(function (ln) { return (trim(ln.hazard) || trim(ln.task) || '').slice(0, 24) + ':' + (trim(ln.reviewLabel) || '재검토'); }).join(' / ')]);
       info.forEach(function (kv) {
         ws.getCell(r, 1).value = kv[0];
         ws.getCell(r, 1).font = { name: '맑은 고딕', size: 10, bold: true };
@@ -1186,7 +1843,10 @@
       if (tc2 >= 0 && taskCount > 1) ws.mergeCells(taskStart, tc2 + 1, taskStart + taskCount - 1, tc2 + 1);
       ws.getColumn(1).width = 12;
       for (var ci = 2; ci <= width; ci++) ws.getColumn(ci).width = 26;
+      ws.pageSetup = { paperSize: 9, orientation: 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 0 };
+      try { ws.headerFooter = { oddFooter: '&RPage &P / &N' }; } catch (eF) { /* ignore */ }
       var buf = await wb.xlsx.writeBuffer();
+      if (!JSA.reviewTicketValid(ticket)) { toast('검토 상태가 바뀌었습니다. 다시 검토한 뒤 출력하세요.', 'err'); return; }
       var base = 'evaluation_' + ((doc.meta && doc.meta.docNo) || 'report').replace(/[^\w.-]+/g, '_');
       download(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), base + '.xlsx');
       toast('평가표 Excel을 만들었습니다 (' + rows.length + '줄).', 'ok');
@@ -1196,11 +1856,38 @@
     }
   }
 
+  /* 지연 인쇄 방어 — setTimeout 뒤 window.print() 전에 검토 티켓·계정·문서를 다시 확인하고,
+     계정·문서 전환·검토 해제·페이지 이탈 때는 예약된 인쇄와 인쇄용 DOM 을 정리한다. */
+  var printTimer = null, printCleanup = null;
+  function cancelPendingPrint() {
+    if (printTimer) { clearTimeout(printTimer); printTimer = null; }
+    if (printCleanup) { var c = printCleanup; printCleanup = null; try { c(); } catch (e) { /* ignore */ } }
+  }
+  function currentPrintAcctKey() {
+    try {
+      var idn = authSnap();
+      var S = window.JSA && window.JSA.state;
+      return idn.ok ? (idn.key + '|' + idn.epoch + '|' + (S ? (S.docEpoch || 0) : 0)) : '';
+    } catch (e) { return ''; }
+  }
+  function printNeedsSyncGesture() {
+    /* iOS·Safari 는 setTimeout 으로 사용자 제스처(user activation)가 끊긴 뒤 window.print() 를 막는다 — 즉시 호출 */
+    try {
+      var ua = (typeof navigator !== 'undefined' && navigator.userAgent) || '';
+      if (/iPad|iPhone|iPod/.test(ua)) return true;
+      if (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) return true;
+      if (/Safari/.test(ua) && !/Chrome|Chromium|CriOS|FxiOS|Android/.test(ua)) return true;
+    } catch (e) { /* ignore */ }
+    return false;
+  }
   function printPdf() {
+    if (!window.JSA || !JSA.gateReview || !JSA.gateReview()) return;
+    cancelPendingPrint();
     var doc = liveDoc();
     if (!doc || !st.rules) { toast('먼저 평가표를 만들어 주세요.', 'err'); return; }
-    var root = $('printRoot');
-    if (!root) return;
+    var ticket = JSA.reviewTicket ? JSA.reviewTicket() : null;
+    if (!ticket) return;
+    var acctKey = currentPrintAcctKey();
     ensureScores(doc);
     var rows = lines(doc);
     var m = doc.meta || {};
@@ -1215,15 +1902,18 @@
       (st.rules.source ? '<tr><th>기준 출처</th><td colspan="3">' + esc(st.rules.kosha ? 'KOSHA 공식 기준 (안내서) — ' + st.rules.source : st.rules.source) + '</td></tr>' : '') +
       (st.rules.cutoff ? '<tr><th>' + (st.rules.kind === 'checklist' ? '조치 기준' : '허용 기준') + '</th><td colspan="3">' + esc(st.rules.cutoff) + '</td></tr>' : '') +
       '</tbody></table>';
-    root.innerHTML = '<div class="jsa-doc ev-doc">' + head + tableHtml(rows, st.rules) + '</div>';
-    document.body.classList.add('print-jsa');
-    var done = function () {
-      document.body.classList.remove('print-jsa');
-      root.innerHTML = '';
-      window.removeEventListener('afterprint', done);
-    };
-    window.addEventListener('afterprint', done);
-    setTimeout(function () { try { window.print(); } catch (e) { done(); toast('인쇄 창을 열지 못했습니다.', 'err'); } }, 60);
+    var html = '<div class="jsa-doc ev-doc">' + head + tableHtml(rows, st.rules) +
+      (rows.some(function (ln) { return trim(ln.reviewRequired); }) ? '<p class="mt-1 text-[10px] text-amber-800">검토 표시 — 미검증·재검토 필요 ' + rows.filter(function (ln) { return trim(ln.reviewRequired); }).map(function (ln) { return esc((trim(ln.hazard) || trim(ln.task) || '').slice(0, 24) + ': ' + (trim(ln.reviewLabel) || '재검토')); }).join(' / ') + '</p>' : '') + '</div>';
+    /* R8 — 중앙 인쇄 헬퍼(JSA.printHtmlFor)로 통일: beforeprint 게이트가 요구하는 인쇄 티켓을 발급받는다.
+       검토 티켓(reviewTicketValid)·계정/문서 세대 키를 가드로 묶고, iOS 는 클릭 안 동기 window.print() 유지. */
+    if (!JSA.printHtmlFor || !acctKey) { toast('인쇄 준비를 하지 못했습니다.', 'err'); return; }
+    printCleanup = JSA.printHtmlFor(html, {
+      source: 'eval',
+      deferMs: printNeedsSyncGesture() ? 0 : 60,
+      guard: function () {
+        return !!(JSA.reviewTicketValid && JSA.reviewTicketValid(ticket) && currentPrintAcctKey() === acctKey);
+      }
+    });
   }
 
   /* ----------------------------------------------------------- 양식 연결 */
@@ -1316,18 +2006,28 @@
         render();
       }, 160);
     });
-    window.addEventListener('jsa:new-doc', function () { setTimeout(render, 120); });
-    window.addEventListener('jsa:formfit-ready', function (e) { onFormfit(e && e.detail); });
-    document.addEventListener('hse:auth', function () {
-      loadProfiles().then(function () { renderProfiles(); });
+    window.addEventListener('jsa:new-doc', function () {
+      /* 새 문서 = 진행 중인 표준 문서 import 취소·이전 원본/미리보기 폐기 */
+      cancelStandardImport('new_doc');
+      var std = $('evalStdStatus'); if (std) { std.classList.add('hidden'); std.innerHTML = ''; }
+      setTimeout(render, 120);
     });
+    window.addEventListener('jsa:formfit-ready', function (e) { onFormfit(e && e.detail); });
+    /* 인증 전환 — 동기 즉시 초기화 후, 새 identity 가 확정되면 그 계정 저장소만 다시 불러온다 */
+    ['hse:account-reset', 'hse:account-changed', 'hse:auth'].forEach(function (ev) {
+      document.addEventListener(ev, function () { clearOnAuthTransition(); scheduleIdentitySync(); });
+    });
+    window.addEventListener('jsa:account-reset', function () { clearOnAuthTransition(); scheduleIdentitySync(); });
+    /* 지연 인쇄 취소·정리 — 계정·문서 전환, 검토 해제, 페이지 이탈 */
+    ['jsa:account-reset', 'jsa:new-doc', 'jsa:doc-changed'].forEach(function (ev) { window.addEventListener(ev, cancelPendingPrint); });
+    window.addEventListener('pagehide', cancelPendingPrint);
+    var chkBox = $('chkReviewed');
+    if (chkBox) chkBox.addEventListener('change', cancelPendingPrint);
 
-    /* 마지막으로 고른 방식 복원(기본 JSA) */
-    var saved = '';
-    try { saved = window.localStorage.getItem(LS_METHOD) || ''; } catch (e) { saved = ''; }
-    saved = String(saved).replace(/"/g, '');
-    setKind(KINDS[saved] && saved !== 'jsa' ? saved : 'jsa', { quiet: true });
-    loadProfiles().then(function () { renderProfiles(); });
+    /* 마지막으로 고른 방식 복원(기본 JSA) — 계정별 저장 키에서만 읽는다(구 공용 키는 읽지 않는다) */
+    st.identityKey = '';
+    syncEvalIdentity(false);
+    scheduleIdentitySync();
   }
 
   EV.payload = function () {
@@ -1341,6 +2041,12 @@
   };
   EV.kind = function () { return st.kind; };
   EV.rules = function () { return st.rules ? JSON.parse(JSON.stringify(st.rules)) : null; };
+  EV.computeScore = computeScore;
+  EV.evalScore = evalScore;
+  EV.gradeOf = gradeOf;
+  EV.lines = lines;
+  EV.ensureScores = ensureScores;
+  EV.ensure = function (doc) { ensureScores(doc || liveDoc()); };
   EV.setKind = setKind;
   EV.resetKosha = resetToKosha;
   EV.koshaSource = KOSHA_SRC;
@@ -1348,6 +2054,15 @@
   EV.recommendFromHeaders = recommendFromHeaders;
   EV.onFormfit = onFormfit;
   EV.state = st;
+  EV.identity = authSnap;
+  EV.cancelPendingPrint = cancelPendingPrint;
+  EV.applyRules = applyRules;
+  EV.saveProfile = saveProfile;
+  EV.deleteProfile = deleteProfile;
+  EV.loadProfiles = loadProfiles;
+  EV.renderProfiles = renderProfiles;
+  EV.printPdf = printPdf;
+  EV.cancelStandardImport = cancelStandardImport;
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind);
   else bind();

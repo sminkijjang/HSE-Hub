@@ -167,7 +167,7 @@ const MODEL_ROWS = {
   const res2 = fakeRes();
   await analyze(fakeReq({ detailLevel: 'detailed', meta: { taskName: '행 수 시험' } }), res2);
   const rows2 = res2._out.body && res2._out.body.result ? res2._out.body.result.phases[0].rows : [];
-  ok('분석: 상세 버전은 13줄에 맞춰 자르지 않음(16행까지 유지)', rows2.length === 16, 'rows=' + rows2.length);
+  ok('분석: 상세 버전은 13/16줄에 맞춰 자르지 않음(20행 전부 유지)', rows2.length === 20 && rows2.every((r,i)=>r.hazards.some(h=>h.hazard==='위험 '+(i+1))), 'rows=' + rows2.length);
 
   /* 3) 업그레이드 API — 같은 모양(hazards [{hazard, control}]) */
   const UP = {

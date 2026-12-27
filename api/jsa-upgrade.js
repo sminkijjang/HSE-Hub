@@ -15,10 +15,14 @@
    ========================================================================== */
 
 const BYOK = require('./_byok');
+const RESPONSE = require('./_safe-ai-response');
 const RL = require('./_ratelimit');
 const G = require('./_guard');
 const L = require('./_limit');
 const P = require('./_privacy');
+const ES = require('./_eval-score');
+const COV = require('./_jsa-coverage');
+const { EVAL_FIELDS, readEvalRules, buildEvalBlock } = require('./_eval-rules');
 
 const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models';
 const MODELS = process.env.JSA_MODEL
@@ -77,7 +81,7 @@ const SYSTEM = [
 
 const SPEC = {
   simple: [
-    '[분량 — 간단 버전 · A4 1장용]',
+    '[분량 — 간단 버전 · 요약 보기]',
     '- flowSteps: 4~6단계. "1. …" 형태의 번호를 붙인다.',
     '- items: 3단계 합계 6~9행. 단계마다 2~3행.',
     '- 각 칸은 실무 문장 1개로 짧게 쓴다.',
@@ -87,11 +91,11 @@ const SPEC = {
     '[분량 — 상세 버전 · 허가서 첨부·교육용]',
     '- flowSteps: 8~12단계. 동작 단위로 잘게 나눠 실제 순서대로 쓴다.',
     '- items: 3단계 합계 12~26행 상당. 단계마다 4~8행.',
-    '- 한 작업(작업 내용)에 위험이 여럿이면 그 items 의 hazards 배열에 [hazard + control] 쌍을 2~4개 넣는다. 같은 작업 내용을 여러 행으로 쪼개 반복하지 않는다.',
+    '- 한 작업(작업 내용)에 위험이 여럿이면 그 items 의 hazards 배열에 각각 담고, 위험 하나에 예방대책이 여러 개면 controls 배열에 별도 문자열로 담는다. 같은 작업 내용을 여러 행으로 쪼개 반복하지 않는다.',
     '- 원문에 있던 위험요인을 쌍으로 나눠 살리고, 빠진 위험은 보완하되 지어내지 않는다.',
     '- 행·쌍 수를 정해진 줄 수나 A4 쪽 수에 맞추려 줄이지 않는다(쪽이 늘어나도 그대로 둔다).',
     '- hazard 는 발생 조건(어떤 상황에서)과 결과(끼임·절단·추락 등)를 함께 쓴다.',
-    '- control 은 점검 항목·절차·수치까지 단계적으로 쓴다(제거→대체→공학적→관리적→보호구). 위험 요소와 1:1로 대응한다.',
+    '- controls 배열은 해당 위험요인의 구체적 예방대책을 모두 담는다(제거→대체→공학적→관리적→보호구). 대책 수만큼 위험요인을 중복하지 않는다.',
     '- 진단 항목은 각 4~8개, improvements 는 4~8개. 기존 문서에서 실제로 빠진 단계·모호한 위험요인·근거 없는 대책을 짚는다.'
   ].join('\n')
 };
@@ -146,14 +150,22 @@ const SCHEMA = {
               work: { type: 'string', description: '작업 내용' },
               hazards: {
                 type: 'array',
-                description: '이 작업 내용의 [위험 요소, 안전 대책] 쌍 — 간단 버전은 1개, 상세 버전은 1~4개',
+                description: '이 작업의 모든 파악 가능한 위험요인 및 각 위험별 복수 예방대책',
                 items: {
                   type: 'object',
                   properties: {
                     hazard: { type: 'string', description: '위험 요소' },
-                    control: { type: 'string', description: '안전 대책(우선순위 반영)' }
+                    controls: { type: 'array', items: { type: 'string' }, description: '이 위험요인에 해당하는 구체적인 복수 예방대책, 한 항목에 한 대책' },
+                    /* Q34-03 — 평가 기법을 고른 경우 일반·영상·일괄과 같은 칸을 함께 채운다 */
+                    freq: { type: 'string', description: '빈도(가능성) — 고른 기법의 단계 표기' },
+                    sev: { type: 'string', description: '강도(중대성) — 고른 기법의 단계 표기' },
+                    score: { type: 'string', description: '위험도(계산식으로 계산한 숫자)' },
+                    grade: { type: 'string', description: '위험도 등급 — 규칙의 등급 이름 그대로' },
+                    residual: { type: 'string', description: '감소대책 후 잔여위험도' },
+                    check: { type: 'string', description: '체크리스트 판정(규칙의 판정 표기 그대로)' },
+                    m4: { type: 'string', description: '4M 구분(인적·기계적·작업환경·관리적)' }
                   },
-                  required: ['hazard', 'control']
+                  required: ['hazard', 'controls']
                 }
               },
               /* 예전 모양(단일 쌍)만 내는 모델도 받는다 */
@@ -179,15 +191,15 @@ const BACKUP_JSON_NOTE = [
   '  "improvements":[{"before":"...","after":"..."}]},',
   ' "upgraded":{"meta":{"docTitle":"","processName":"","equipment":"","ppe":[""],"tools":[""],"jobSummary":""},',
   '  "flowSteps":["1. ...","2. ..."],',
-  '  "items":[{"phase":"1. 작업전","work":"","hazards":[{"hazard":"","control":""}],"evidence":"기존 문서","needCheck":false},',
+  '  "items":[{"phase":"1. 작업전","work":"","hazards":[{"hazard":"","controls":["예방대책"]}],"evidence":"기존 문서","needCheck":false},',
   '           {"phase":"2. 작업시","work":"","hazards":[...],"evidence":"기존 문서","needCheck":false},',
   '           {"phase":"3. 작업종료 후","work":"","hazards":[...],"evidence":"기존 문서","needCheck":false}]}}',
   '진단 항목과 items 를 비우지 않는다. 세 단계(1작업전·2작업시·3작업종료 후)를 모두 채운다.',
   '한 작업에 위험이 여럿이면 하나의 items 안 hazards 배열에 쌍을 여러 개 넣는다(작업 내용을 반복해 행을 늘리지 않는다).'
 ].join('\n');
 
-function buildSystem(detailLevel) {
-  return [SYSTEM, '', SPEC[detailLevel === 'detailed' ? 'detailed' : 'simple']].join('\n');
+function buildSystem(detailLevel, evalBlock) {
+  return [SYSTEM, '', SPEC[detailLevel === 'detailed' ? 'detailed' : 'simple']].concat(evalBlock ? ['', evalBlock] : []).join('\n');
 }
 
 function buildPrompt(text, docImages, photos, meta, detailLevel) {
@@ -240,13 +252,18 @@ function buildPrompt(text, docImages, photos, meta, detailLevel) {
   return lines.join('\n');
 }
 
-function cleanText(s, max) {
-  return String(s == null ? '' : s)
+function cleanText(s, max, stat) {
+  var t = String(s == null ? '' : s)
     .replace(/\r/g, '')
     .replace(/[ \t]{2,}/g, ' ')
     .replace(/\n{3,}/g, '\n\n')
-    .trim()
-    .slice(0, max || 400);
+    .trim();
+  var lim = max || 400;
+  if (t.length > lim) {
+    if (stat && typeof stat === 'object') stat.trunc = (stat.trunc || 0) + 1;
+    t = t.slice(0, lim);
+  }
+  return t;
 }
 
 function parseJsonLoose(text) {
@@ -276,24 +293,65 @@ function phaseIndex(name) {
   return -1;
 }
 
+/* Q34-03 — 업그레이드 정규화도 일반·영상·일괄과 같은 엄격 평가 점수 계약을 적용한다. */
+function applyUpgradeEval(pair, evalRules) {
+  if (!pair || !evalRules) return;
+  if (evalRules.kind === 'checklist') { delete pair.score; delete pair.grade; return; }
+  if (evalRules.kind === 'level3') { delete pair.score; return; }
+  if (!evalRules.freq && !evalRules.sev) return;
+  const hadS = cleanText(pair.score, 24), hadG = cleanText(pair.grade, 24);
+  const res = ES.evalScore(pair.freq, pair.sev, evalRules);
+  if (res.ok) {
+    if (hadS && hadS !== res.score && !pair.aiScore) pair.aiScore = hadS;
+    if (hadG && hadG !== res.grade && !pair.aiGrade) pair.aiGrade = hadG;
+    pair.score = res.score;
+    if (res.grade) pair.grade = res.grade; else delete pair.grade;
+    pair.scoreSource = 'computed';
+    delete pair.evalPending;
+    if (pair.aiScore || pair.aiGrade) { pair.reviewRequired = '1'; pair.reviewLabel = 'AI 제공 점수 보정됨 — 재검토 필요'; }
+  } else {
+    const hasInput = !!(cleanText(pair.freq, 24) || cleanText(pair.sev, 24));
+    if (hasInput || hadS || hadG) {
+      if (hadS && !pair.aiScore) pair.aiScore = hadS;
+      if (hadG && !pair.aiGrade) pair.aiGrade = hadG;
+      delete pair.score; delete pair.grade;
+      pair.scoreSource = 'pending'; pair.evalPending = res.reason || '확인 필요';
+      pair.reviewRequired = '1'; pair.reviewLabel = '계산 보류 — ' + pair.evalPending;
+    }
+  }
+}
+
 /* SEC-06 FIX-02 — hasImages(실제 전송 이미지 유무)가 정본.
    이미지가 없으면 사진·프레임 파일명 evidence 를 "기존 문서"로 되돌리고 결과 basis 를 text 로 남긴다. */
-function normalize(raw, detailLevel, hasImages) {
+function normalize(raw, detailLevel, hasImages, opts) {
   const detailed = detailLevel === 'detailed';
   const noImages = hasImages === false;
+  const evalRules = (opts && opts.evalRules && typeof opts.evalRules === 'object') ? opts.evalRules : null;
   const d = (raw && raw.diagnosis) || {};
   const up = (raw && raw.upgraded) || {};
+  const tstat = { trunc: 0 };
+  /* 상세 모드 상한은 폭주 방지용 안전판 — 쌍은 상세에서 자르지 않는다. 잘린 항목은 limitations 에 명시. */
+  const DIAG_CAP = detailed ? 16 : 6;
+  const FLOW_CAP = detailed ? 24 : 8;
+  const ROW_CAP = detailed ? 60 : 6;
+  const PAIR_CAP = 0; // preserve every returned hazard; simplified view must not drop items
   const out = {
     basis: hasImages === true ? 'photo' : (noImages ? 'text' : ''),
+    limitations: [],
+    coverageDeclared: (raw && raw.coverage && typeof raw.coverage === 'object') ? {
+      scope: String(raw.coverage.scope || '').toLowerCase() === 'simple' ? 'simple' : 'standard',
+      complete: typeof raw.coverage.complete === 'boolean' ? raw.coverage.complete : null,
+      unverified: arr(raw.coverage.unverified).map(function (x) { return cleanText(x, 200); }).filter(Boolean).slice(0, 12)
+    } : null,
     diagnosis: {
-      summary: cleanText(d.summary, 1600),
-      missingSteps: arr(d.missingSteps).map(function (s) { return cleanText(s, 300); }).filter(Boolean).slice(0, detailed ? 10 : 6),
-      weakHazards: arr(d.weakHazards).map(function (s) { return cleanText(s, 300); }).filter(Boolean).slice(0, detailed ? 10 : 6),
-      weakControls: arr(d.weakControls).map(function (s) { return cleanText(s, 300); }).filter(Boolean).slice(0, detailed ? 10 : 6),
+      summary: cleanText(d.summary, 1600, tstat),
+      missingSteps: arr(d.missingSteps).map(function (s) { return cleanText(s, 300, tstat); }).filter(Boolean).slice(0, DIAG_CAP),
+      weakHazards: arr(d.weakHazards).map(function (s) { return cleanText(s, 300, tstat); }).filter(Boolean).slice(0, DIAG_CAP),
+      weakControls: arr(d.weakControls).map(function (s) { return cleanText(s, 300, tstat); }).filter(Boolean).slice(0, DIAG_CAP),
       improvements: arr(d.improvements).map(function (x) {
-        if (typeof x === 'string') return { before: cleanText(x, 300), after: '' };
-        return { before: cleanText(x && x.before, 300), after: cleanText(x && x.after, 300) };
-      }).filter(function (x) { return x.before || x.after; }).slice(0, detailed ? 10 : 6)
+        if (typeof x === 'string') return { before: cleanText(x, 300, tstat), after: '' };
+        return { before: cleanText(x && x.before, 300, tstat), after: cleanText(x && x.after, 300, tstat) };
+      }).filter(function (x) { return x.before || x.after; }).slice(0, DIAG_CAP)
     },
     upgraded: {
       meta: {
@@ -302,48 +360,68 @@ function normalize(raw, detailLevel, hasImages) {
         equipment: cleanText(up.meta && up.meta.equipment, 200),
         ppe: arr(up.meta && up.meta.ppe).map(function (s) { return cleanText(s, 60); }).filter(Boolean).slice(0, 12),
         tools: arr(up.meta && up.meta.tools).map(function (s) { return cleanText(s, 60); }).filter(Boolean).slice(0, 12),
-        jobSummary: cleanText(up.meta && up.meta.jobSummary, 1200)
+        jobSummary: cleanText(up.meta && up.meta.jobSummary, 1200, tstat)
       },
-      flowSteps: arr(up.flowSteps).map(function (s) { return cleanText(s, 200); }).filter(Boolean).slice(0, detailed ? 12 : 8),
+      flowSteps: arr(up.flowSteps).map(function (s) { return cleanText(s, 200, tstat); }).filter(Boolean).slice(0, FLOW_CAP),
       items: PHASES.map(function (p) { return { phase: p, rows: [] }; })
     }
   };
   /* items: 단계별로 모으고, 표기가 어긋나면 문맥 순서대로 배분한다 */
   const buckets = [[], [], []];
+  let omittedPairs = 0;
   arr(up.items).forEach(function (it, idx) {
     if (!it) return;
     let pi = phaseIndex(it.phase);
     if (pi < 0) pi = Math.min(2, Math.floor(idx / Math.max(1, Math.ceil(arr(up.items).length / 3))));
-    const work = cleanText(it.work, detailed ? 400 : 300);
+    const work = cleanText(it.work, detailed ? 600 : 300, tstat);
     /* 한 작업의 [위험 요소, 안전 대책] 쌍 — 새 모양(hazards)과 예전 모양(hazard/control) 모두 */
     const pairs = [];
     arr(it.hazards).forEach(function (h) {
-      const hz = cleanText(h && (h.hazard || h.risk), detailed ? 500 : 300);
-      const ct = cleanText(h && (h.control || h.measure), detailed ? 600 : 400);
+      const hz = cleanText(h && (h.hazard || h.risk), detailed ? 800 : 300, tstat);
+      const ct = cleanText(COV.controlsText(h), detailed ? 16000 : 6000, tstat);
       if (!hz && !ct) return;
-      pairs.push({ hazard: hz, control: ct });
+      const pair = { hazard: hz, control: ct };
+      EVAL_FIELDS.forEach(function (k) {
+        const v = cleanText(h && h[k], k === 'residual' ? 200 : 24);
+        if (v) pair[k] = v;
+      });
+      applyUpgradeEval(pair, evalRules);
+      pairs.push(pair);
     });
     if (!pairs.length) {
-      const hz = cleanText(it.hazard, detailed ? 500 : 300);
-      const ct = cleanText(it.control, detailed ? 600 : 400);
-      if (hz || ct) pairs.push({ hazard: hz, control: ct });
+      const hz = cleanText(it.hazard, detailed ? 800 : 300, tstat);
+      const ct = cleanText(COV.controlsText(it), detailed ? 16000 : 6000, tstat);
+      if (hz || ct) {
+        const pair = { hazard: hz, control: ct };
+        EVAL_FIELDS.forEach(function (k) { const v = cleanText(it[k], k === 'residual' ? 200 : 24); if (v) pair[k] = v; });
+        applyUpgradeEval(pair, evalRules);
+        pairs.push(pair);
+      }
     }
     if (!work && !pairs.length) return;
     let ev = cleanText(it.evidence, 200) || '기존 문서';
     if (noImages && /(?:\.(?:jpe?g|png|webp|heic|heif|bmp|gif)\b|사진|프레임)/i.test(ev)) ev = '기존 문서';
+    const kept = pairs.length ? (PAIR_CAP ? pairs.slice(0, PAIR_CAP) : pairs.slice()) : [{ hazard: '', control: '' }];
+    if (PAIR_CAP && pairs.length > PAIR_CAP) omittedPairs += pairs.length - PAIR_CAP;
     buckets[pi].push({
       work: work,
-      hazard: pairs.length ? pairs[0].hazard : '',
-      control: pairs.length ? pairs[0].control : '',
-      hazards: pairs.length ? pairs.slice(0, detailed ? 4 : 1) : [{ hazard: '', control: '' }],
+      hazard: kept.length ? kept[0].hazard : '',
+      control: kept.length ? kept[0].control : '',
+      hazards: kept,
       evidence: ev,
       needCheck: !!it.needCheck
     });
   });
   /* 줄 수 상한은 폭주 방지용 안전판 — 13줄·1쪽에 맞추는 값이 아니다 */
+  let omittedRows = 0;
   out.upgraded.items = PHASES.map(function (p, i) {
-    return { phase: p, rows: buckets[i].slice(0, detailed ? 16 : 6) };
+    if (buckets[i].length > ROW_CAP) omittedRows += buckets[i].length - ROW_CAP;
+    return { phase: p, rows: buckets[i].slice(0, ROW_CAP) };
   });
+  if (!detailed) out.limitations.push('간단 버전 — 핵심만 다듬은 초안이며 현장 확인 전 안전을 확정하지 않습니다.');
+  if (omittedRows) out.limitations.push((detailed ? '표시 안전 한도(단계당 ' + ROW_CAP + '행)를 넘어 ' : '표시 한도로 ') + omittedRows + '행 생략' + (detailed ? ' — 일부 행이 빠진 부분 결과입니다.' : ''));
+  if (omittedPairs) out.limitations.push('위험쌍 한도로 ' + omittedPairs + '쌍 생략 — 상세 모드로 다시 분석하세요.');
+  if (tstat.trunc) out.limitations.push('긴 문장 잘림 — 일부 문장이 칸 길이 한도로 줄어들었습니다(' + tstat.trunc + '곳). 원문 확인이 필요합니다.');
   return out;
 }
 
@@ -396,9 +474,9 @@ async function callGemini(model, parts, promptText, uploads, timeoutMs, systemTe
   const gen = Object.assign({}, baseGen, { responseMimeType: 'application/json', responseSchema: SCHEMA });
   if (!/-lite/.test(model)) gen.thinkingConfig = { thinkingLevel: 'low' };
   const send = async function (g) {
-    const res = await fetch(ENDPOINT + '/' + model + ':generateContent?key=' + key, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+    const res = await fetch(ENDPOINT + '/' + model + ':generateContent', {
+      method: 'POST', redirect: 'error',
+      headers: { 'Content-Type': 'application/json','x-goog-api-key':key },
       signal: ctl.signal,
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: systemText }] },
@@ -420,18 +498,19 @@ async function callGemini(model, parts, promptText, uploads, timeoutMs, systemTe
     }
     if (!r.res.ok) {
       const msg = (r.j && r.j.error && r.j.error.message) || '';
-      return { ok: false, status: r.res.status, reason: String(msg).slice(0, 160) };
+      return { ok: false, status: r.res.status, reason: 'provider_http_error' };
     }
     const cand = ((r.j.candidates || [])[0]) || {};
     const outParts = (cand.content && cand.content.parts) || [];
     const out = outParts.map(function (p) { return p.text || ''; }).join('').trim();
     if (!out) {
       const why = (r.j.promptFeedback && r.j.promptFeedback.blockReason) || cand.finishReason || 'empty';
-      return { ok: false, status: 200, reason: String(why) };
+      return { ok: false, status: 200, reason: 'provider_empty' };
     }
+    if(RESPONSE.hasCredential(out,undefined))return {ok:false,status:200,kind:'error',reason:'provider_response_blocked'};
     return { ok: true, text: out, finish: cand.finishReason || '' };
   } catch (e) {
-    return { ok: false, status: 0, reason: ctl.signal.aborted ? 'timeout' : String((e && e.message) || e).slice(0, 120) };
+    return { ok: false, status: 0, reason: ctl.signal.aborted ? 'timeout' : 'provider_transport_error' };
   } finally {
     if (own) ab.finish();
   }
@@ -462,21 +541,22 @@ async function visionChat(opts) {
     Authorization: 'Bearer ' + opts.key
   }, opts.headers || {});
   try {
-    const res = await fetch(opts.endpoint, { method: 'POST', headers: headers, signal: ctl.signal, body: JSON.stringify(body) });
+    const res = await fetch(opts.endpoint, { method: 'POST', redirect: 'error', headers: headers, signal: ctl.signal, body: JSON.stringify(body) });
     const text = await res.text();
     let j = {};
     try { j = JSON.parse(text); } catch (e) { j = {}; }
     if (!res.ok) {
       const err = (j && j.error) || {};
       const msg = typeof err === 'string' ? err : (err.message || err.code || '');
-      return { ok: false, status: res.status, reason: String(msg || text.slice(0, 120)).slice(0, 160) };
+      return { ok: false, status: res.status, reason: 'provider_http_error' };
     }
     const ch = ((j && j.choices) || [])[0] || {};
     const out = String((ch.message && ch.message.content) || '').trim();
-    if (!out) return { ok: false, status: 200, reason: String(ch.finish_reason || 'empty') };
+    if (!out) return { ok: false, status: 200, reason: 'provider_empty' };
+    if(RESPONSE.hasCredential(out,undefined))return {ok:false,status:200,kind:'error',reason:'provider_response_blocked'};
     return { ok: true, text: out, truncated: ch.finish_reason === 'length' };
   } catch (e) {
-    return { ok: false, status: 0, reason: ctl.signal.aborted ? 'timeout' : String((e && e.message) || e).slice(0, 120) };
+    return { ok: false, status: 0, reason: ctl.signal.aborted ? 'timeout' : 'provider_transport_error' };
   } finally {
     if (own) ab.finish();
   }
@@ -533,7 +613,7 @@ async function hedgedUpgrade(ctx) {
       if (state.settled) return;
       if (r.ok) {
         const parsed = parseJsonLoose(r.text);
-        const result = parsed ? normalize(parsed, ctx.detailLevel, allImages.length > 0) : null;
+        const result = parsed ? normalize(parsed, ctx.detailLevel, allImages.length > 0, { evalRules: ctx.evalRules || null }) : null;
         if (result && isUseful(result)) {
           settle('groq', { provider: 'groq', model: model, result: result, items: countItems(result), truncated: !!r.truncated, hedged: state.hedged });
           return;
@@ -545,7 +625,7 @@ async function hedgedUpgrade(ctx) {
       state.groqDone = true;
       exhausted();
     }, function (e) {
-      tries.push('groq error ' + String((e && e.message) || e).slice(0, 80));
+      tries.push('groq error ' + 'provider_transport_error');
       state.groqDone = true;
       exhausted();
     });
@@ -572,7 +652,7 @@ async function hedgedUpgrade(ctx) {
       }
       if (r.ok) {
         const parsed = parseJsonLoose(r.text);
-        const result = parsed ? normalize(parsed, ctx.detailLevel, allImages.length > 0) : null;
+        const result = parsed ? normalize(parsed, ctx.detailLevel, allImages.length > 0, { evalRules: ctx.evalRules || null }) : null;
         if (result && isUseful(result)) {
           settle('gemini', { provider: 'gemini', model: model, result: result, items: countItems(result), truncated: r.finish === 'MAX_TOKENS', hedged: state.hedged });
           return;
@@ -625,7 +705,7 @@ async function backupUpgrade(ctx) {
       if (!r.ok) { tries.push(chain.provider + ' ' + model + ' ' + (r.status || '') + ' ' + (r.reason || '')); continue; }
       const parsed = parseJsonLoose(r.text);
       if (!parsed) { tries.push(chain.provider + ' ' + model + ' unparsable'); continue; }
-      const result = normalize(parsed, ctx.detailLevel, allImages.length > 0);
+      const result = normalize(parsed, ctx.detailLevel, allImages.length > 0, { evalRules: ctx.evalRules || null });
       if (!isUseful(result)) { tries.push(chain.provider + ' ' + model + ' empty_result'); continue; }
       return { provider: chain.provider, model: model, result: result, items: countItems(result), truncated: !!r.truncated };
     }
@@ -664,7 +744,7 @@ async function upgradeWithUserKey(ctx) {
     }
     const parsed = parseJsonLoose(r.text);
     if (!parsed) { tries.push(model + ' unparsable'); continue; }
-    const result = normalize(parsed, ctx.detailLevel, (ctx.images || []).length > 0);
+    const result = normalize(parsed, ctx.detailLevel, (ctx.images || []).length > 0, { evalRules: ctx.evalRules || null });
     if (!isUseful(result)) { tries.push(model + ' empty_result'); continue; }
     return { ok: true, provider: ctx.userKey.provider, model: model, result: result, items: countItems(result), truncated: !!r.truncated };
   }
@@ -692,6 +772,7 @@ function safeName(n, i) {
 }
 
 module.exports = async function handler(req, res) {
+  const responseGuard=RESPONSE.protect(res);
   /* 공통 보안 관문 — Origin/CORS(허용 목록만 반사, * 제거) → 메서드 → Content-Type */
   const g = G.enter(req, res, { route: 'jsa-upgrade', methods: ['POST'], methodMessage: 'POST 로 호출하세요.' });
   if (!g.ok) return;
@@ -708,12 +789,19 @@ module.exports = async function handler(req, res) {
   const started = Date.now();
   try {
     const body = await readBody(req);
+    responseGuard.addKey(body && body.userKey && body.userKey.apiKey);
     /* 스키마·텍스트/이미지 상한 검증 — 실패하면 외부 AI 호출 0회 */
     const v = G.validate('jsa-upgrade', body);
     if (!v.ok) { res.status(v.status || 400).json({ ok: false, error: v.error, message: v.message }); return; }
     const askedLevel = String((body && body.detailLevel) || 'simple').trim().toLowerCase();
     const detailLevel = DETAIL_LEVELS.indexOf(askedLevel) >= 0 ? askedLevel : 'simple';
-    const systemText = buildSystem(detailLevel);
+    /* Q34-03 — 업그레이드 경로도 공통 평가 기준(eval)을 받아 같은 기준으로 채우고 검증한다 */
+    const evalRules = readEvalRules(body && body.eval);
+    const evalBlock = buildEvalBlock(evalRules);
+    const systemText = buildSystem(detailLevel, evalBlock);
+    const evalInfo = evalRules
+      ? { kind: evalRules.kind, name: evalRules.name, example: evalRules.example, kosha: !!evalRules.kosha, formula: evalRules.formula, cutoff: evalRules.cutoff, residual: evalRules.residual }
+      : null;
     const maxTokens = detailLevel === 'detailed' ? 8192 : 6144;
 
     let text = String((body && body.text) || '').replace(/\r/g, '').trim();
@@ -777,9 +865,17 @@ module.exports = async function handler(req, res) {
     const pv = P.inspect('jsa-upgrade', body);
     if (!pv.ok) { P.reject(res, pv); return; }
 
-    /* SEC-05B 영속 AI 한도 — 검증된 로그인 사용자 UUID·서버 판정 등급으로 외부 AI 호출 전에 예약·판정.
-       미설정·오타는 fail-closed, 저장소 실패·시간 초과·계약 위반은 503 fail-closed(공급자 호출 0).
-       명시적 오프라인 테스트 전용 모드(offline-test-only)만 테스트 호환 통과. */
+    /* Issue #34 HSE-JSA-EXPLICIT-AI-ROUTE-01 — 명시적 경로 사전 검사(BYOS 대기·BYOK 키 없음) */
+    const upRoute = BYOK.routeOf(body);
+    if (upRoute === 'byos' || (upRoute === 'byok' && !BYOK.readUserKey(body))) {
+      res.setHeader('Cache-Control', 'no-store');
+      res.status(200).json(upRoute === 'byos'
+        ? { ok: false, error: 'byos_pending', message: '개인 구독 로그인(BYOS)은 공식 승인 전까지 사용할 수 없습니다.', failureCategory: 'byos_pending', fallbackOccurred: false }
+        : { ok: false, error: 'user_key_missing', message: '개인 API 키(BYOK) 경로가 선택되었지만 유효한 저장 키가 없습니다. 키를 등록하거나 사이트 기본 무료 AI를 선택해 주세요.', failureCategory: 'byok_missing', fallbackOccurred: false, detail: 'provider_failed' });
+      return;
+    }
+
+    const mediaUser=BYOK.readUserKey(body);
     const lim = await L.reserve({ sub: a.auth.sub, role: a.auth.role, route: 'jsa-upgrade' });
     if (!lim.ok) { L.sendUnavailable(res, lim); return; }
     if (lim.allowed === false) { L.sendDenied(res, lim); return; }
@@ -795,6 +891,8 @@ module.exports = async function handler(req, res) {
     /* ---------------- 0순위: 본인 AI 키(BYOK) ---------------- */
     const userKey = BYOK.readUserKey(body);
     let userKeyWarning = '';
+    let userKeyFailKind = '';
+    let userKeyFailCategory = '';
     if (userKey) {
       const u = await upgradeWithUserKey({
         deadline: started + BUDGET_MS,
@@ -803,9 +901,11 @@ module.exports = async function handler(req, res) {
         promptText: promptText,
         images: allImages,
         detailLevel: detailLevel,
-        maxTokens: maxTokens
+        maxTokens: maxTokens,
+        evalRules: evalRules
       });
       if (u && u.ok) {
+        const covU = COV.attachCoverage(u.result, { detailLevel: detailLevel, provider: 'user:' + u.provider, model: u.model, truncated: !!u.truncated });
         res.setHeader('Cache-Control', 'no-store');
         res.status(200).json({
           ok: true,
@@ -816,11 +916,17 @@ module.exports = async function handler(req, res) {
           ms: Date.now() - started,
           truncated: !!u.truncated,
           basis: allImages.length > 0 ? 'photo' : 'text',
+          evaluation: evalInfo,
+          coverage: covU,
           result: u.result,
+          fallbackOccurred: false,
+          resultSource: 'live_ai',
           usage: Object.assign({}, baseUsage, { items: u.items, flowSteps: u.result.upgraded.flowSteps.length, userKey: true })
         });
         return;
       }
+      userKeyFailKind = (u && u.kind) || 'error';
+      userKeyFailCategory = BYOK.userKeyFailureCategory(userKeyFailKind);
       const why = BYOK.messageFor(u.kind, userKey.provider);
       if (!userKey.fallbackToServer) {
         res.setHeader('Cache-Control', 'no-store');
@@ -832,7 +938,10 @@ module.exports = async function handler(req, res) {
           userKeyKind: u.kind || 'error',
           detailLevel: detailLevel,
           message: why + ' 사이트 기본 AI로 자동 전환은 꺼져 있습니다. 키를 다시 확인해 주세요.',
-          detail: u.reason || ''
+          userKeyWarning: why,
+          failureCategory: userKeyFailCategory,
+          fallbackOccurred: false,
+          detail: 'provider_failed'
         });
         return;
       }
@@ -842,7 +951,11 @@ module.exports = async function handler(req, res) {
     if (!process.env.GEMINI_API_KEY && !process.env.GROQ_API_KEY && !process.env.OPENROUTER_API_KEY) {
       res.status(200).json({
         ok: false, error: 'no_key',
-        message: '서버에 AI API 키(GEMINI_API_KEY·GROQ_API_KEY·OPENROUTER_API_KEY)가 하나도 설정되어 있지 않습니다. 관리자에게 문의해 주세요.'
+        message: '서버에 AI API 키(GEMINI_API_KEY·GROQ_API_KEY·OPENROUTER_API_KEY)가 하나도 설정되어 있지 않습니다. 관리자에게 문의해 주세요.',
+        userKeyWarning: userKeyWarning || undefined,
+        failureCategory: userKeyFailCategory || 'server_no_key',
+        serverFailureCategory: 'no_key',
+        fallbackOccurred: !!userKeyFailCategory
       });
       return;
     }
@@ -858,9 +971,13 @@ module.exports = async function handler(req, res) {
       systemText: systemText,
       images: allImages,
       detailLevel: detailLevel,
-      maxTokens: maxTokens
+      maxTokens: maxTokens,
+      evalRules: evalRules
     });
     if (primary && primary.result) {
+      const sent=primary.provider==='groq'?Math.min(allImages.length,Math.min(MAX_BACKUP_IMAGES,3)):allImages.length;
+      if(sent<allImages.length){primary.result.mediaCoverage={requested:allImages.length,analyzed:sent,omitted:allImages.length-sent,partial:true};primary.result.limitations=Array.isArray(primary.result.limitations)?primary.result.limitations:[];primary.result.limitations.push('선택 이미지 '+allImages.length+'장 중 '+sent+'장만 공급자에게 전송 — '+(allImages.length-sent)+'장 생략, 부분 결과 · 누락 가능');}
+      const covP = COV.attachCoverage(primary.result, { detailLevel: detailLevel, provider: primary.provider, model: primary.model, truncated: !!primary.truncated });
       res.setHeader('Cache-Control', 'no-store');
       res.status(200).json({
         ok: true,
@@ -871,8 +988,13 @@ module.exports = async function handler(req, res) {
         truncated: !!primary.truncated,
         hedged: primary.hedged || undefined,
         basis: allImages.length > 0 ? 'photo' : 'text',
+        evaluation: evalInfo,
+        coverage: covP,
         result: primary.result,
         userKeyWarning: userKeyWarning || undefined,
+        failureCategory: userKeyFailCategory || undefined,
+        fallbackOccurred: !!userKeyFailCategory,
+        resultSource: 'live_ai',
         usage: Object.assign({}, baseUsage, {
           items: primary.items,
           flowSteps: primary.result.upgraded.flowSteps.length,
@@ -890,9 +1012,13 @@ module.exports = async function handler(req, res) {
       promptText: promptText,
       images: allImages,
       detailLevel: detailLevel,
-      only: ['openrouter']
+      only: ['openrouter'],
+      evalRules: evalRules
     });
     if (backup && backup.result) {
+      const sent=Math.min(allImages.length,backup.provider==='groq'?Math.min(MAX_BACKUP_IMAGES,3):MAX_BACKUP_IMAGES);
+      if(sent<allImages.length){backup.result.mediaCoverage={requested:allImages.length,analyzed:sent,omitted:allImages.length-sent,partial:true};backup.result.limitations=Array.isArray(backup.result.limitations)?backup.result.limitations:[];backup.result.limitations.push('선택 이미지 '+allImages.length+'장 중 '+sent+'장만 공급자에게 전송 — '+(allImages.length-sent)+'장 생략, 부분 결과 · 누락 가능');}
+      const covB = COV.attachCoverage(backup.result, { detailLevel: detailLevel, provider: backup.provider, model: backup.model, truncated: !!backup.truncated });
       res.setHeader('Cache-Control', 'no-store');
       res.status(200).json({
         ok: true,
@@ -902,8 +1028,13 @@ module.exports = async function handler(req, res) {
         ms: Date.now() - started,
         truncated: !!backup.truncated,
         basis: allImages.length > 0 ? 'photo' : 'text',
+        evaluation: evalInfo,
+        coverage: covB,
         result: backup.result,
         userKeyWarning: userKeyWarning || undefined,
+        failureCategory: userKeyFailCategory || undefined,
+        fallbackOccurred: !!userKeyFailCategory,
+        resultSource: 'live_ai',
         usage: Object.assign({}, baseUsage, { items: backup.items, flowSteps: backup.result.upgraded.flowSteps.length, backup: true })
       });
       return;
@@ -916,7 +1047,10 @@ module.exports = async function handler(req, res) {
       detailLevel: detailLevel,
       message: 'AI가 지금 응답하지 않습니다. 잠시 뒤 다시 시도해 주세요.',
       userKeyWarning: userKeyWarning || undefined,
-      detail: lastErr.slice(0, 200)
+      failureCategory: userKeyFailCategory || 'provider_failed',
+      serverFailureCategory: 'provider_failed',
+      fallbackOccurred: !!userKeyFailCategory,
+      detail: 'provider_failed'
     });
   } catch (e) {
     if (e && e.invalidJson) {
@@ -927,7 +1061,7 @@ module.exports = async function handler(req, res) {
       res.status(413).json({ ok: false, error: 'payload_too_large', message: '요청 본문이 너무 큽니다. 문서·사진 수나 크기를 줄여 다시 시도해 주세요.' });
       return;
     }
-    res.status(500).json({ ok: false, error: 'jsa_upgrade_failed', message: String((e && e.message) || e) });
+    res.status(500).json({ ok: false, error: 'jsa_upgrade_failed', message: 'JSA 문서 분석 중 오류가 발생했습니다.' });
   }
 };
 

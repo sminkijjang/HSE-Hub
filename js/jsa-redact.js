@@ -365,9 +365,11 @@
       if (!w) { faceMainLoad(url).then(resolve, reject); return; }
       FD.worker = w;
       var settled = false;
+      var initTimer = setTimeout(function () { fallback('worker init timeout'); }, 5000);
       var fallback = function (why) {
         if (settled) return;
         settled = true;
+        clearTimeout(initTimer);
         try { w.terminate(); } catch (e) { /* ignore */ }
         FD.worker = null;
         FD.err = why || '';
@@ -378,6 +380,7 @@
         if (d.t === 'ready') {
           if (settled) return;
           settled = true;
+          clearTimeout(initTimer);
           FD.mode = 'worker';
           FD.loadMs = nowMs() - t0;
           resolve('worker');
@@ -394,6 +397,7 @@
     }, function (e) {
       FD.mode = 'none';
       FD.err = String((e && e.message) || e);
+      FD.loading = null;
       throw e;
     });
     return FD.loading;
@@ -486,7 +490,8 @@
     try {
       res = await faceRequest(canvas, FACE_SIDE);
     } catch (e) {
-      res = null;                        /* 모델·워커 실패 → 자동 가림 없이 안내만(오탐 0) */
+      res = null;
+      out.error = String((e && e.message) || 'face_detection_failed');
     }
     out.engine = R.faceEngine();
     if (res) {
@@ -502,7 +507,7 @@
     }
     out.ms = Math.round(nowMs() - t0);
     if (!out.regions.length && out.engine === 'none') {
-      out.error = FD.err;
+      out.error = out.error || FD.err || 'face_unavailable';
       if (!FD.warned) {
         FD.warned = true;
         toastSafe('자동 얼굴 가리기를 쓸 수 없습니다(모델 로드 실패) — 썸네일의 「가리기」로 직접 가려 주세요.');
@@ -590,7 +595,16 @@
   /* 캔버스에서 글자를 찾아 판정 — {regions, kept, engine, ms, error}
      opts.doc === true 이면 문서 모드(표·스캔): 페이지를 OCR 한 번에 읽어 줄마다 판정한다.
      opts.form 으로 사업장·부서·책임자 값을 직접 넘길 수 있다(없으면 화면 입력값). */
-  var TEXT_WARNED = false;
+  var TEXT_WARNED = '';
+  /* OCR 진행 중 작업 취소 — 문서·계정 전환, 페이지 숨김에서 호출한다(jsa.js). */
+  R.cancelText = function (reason) {
+    var tx = textScanner();
+    if (tx && tx.cancel) { try { tx.cancel(reason || 'ocr_cancelled'); } catch (e) { /* ignore */ } }
+  };
+  R.retryText = function () {
+    var tx = textScanner();
+    if (tx && tx.retryOcr) { try { tx.retryOcr(); } catch (e) { /* ignore */ } }
+  };
   R.detectText = async function (canvas, opts) {
     opts = opts || {};
     var tx = textScanner();
@@ -602,13 +616,25 @@
         ? await tx.scanDoc(canvas, opts)
         : await tx.scan(canvas, opts);
     } catch (e) {
-      out.error = String((e && e.message) || e);
+      out.error = (e && e.code) ? e.code : String((e && e.message) || e);
     }
-    /* 판독 엔진을 못 받았으면(차단·구형 브라우저) 한 번만 알린다 — 조용히 넘어가면
-       사용자는 「글자도 가려졌다」고 오해할 수 있다. 얼굴 가림은 그대로 동작한다. */
-    if (out.error === 'ocr_unavailable' && !TEXT_WARNED) {
-      TEXT_WARNED = true;
-      toastSafe('글자 판독을 쓸 수 없습니다(OCR 자산 로드 실패) — 얼굴 가림은 그대로 동작합니다. 필요한 글자는 「가리기」로 직접 가려 주세요.');
+    /* 판독 실패는 한 종류마다 한 번만 알린다 — 조용히 넘어가면 사용자는 「글자도 가려졌다」고
+       오해할 수 있다. 실패해도 사진 원본·미리보기는 보존되고 이미지가 AI·서버로 전송되지 않는다(fail-closed).
+       취소(ocr_cancelled)는 사용자가 문서를 바꾼 정상 흐름이므로 알리지 않는다. */
+    if (!out.error && out.ocr) TEXT_WARNED = '';
+    if (out.error && out.error !== 'ocr_off' && out.error !== 'ocr_cancelled' && TEXT_WARNED !== out.error) {
+      TEXT_WARNED = out.error;
+      if (out.error === 'ocr_unsupported_device') {
+        toastSafe('이 기기·브라우저에서는 로컬 글자 판독을 실행할 수 없습니다(WebAssembly/SIMD 미지원 또는 코어 로드 실패) — 사진은 보존되고 AI로 전송되지 않습니다. 얼굴 가림은 그대로 동작합니다. 필요한 글자는 「가리기」로 직접 가려 주세요.');
+      } else if (out.error === 'ocr_unavailable' || out.error === 'ocr_init_timeout' || out.error === 'ocr_script_timeout') {
+        toastSafe('글자 판독을 쓸 수 없습니다(OCR 자산 로드 실패 또는 응답 시간 초과) — 사진은 보존되고 AI로 전송되지 않습니다. 얼굴 가림은 그대로 동작합니다. 필요한 글자는 「가리기」로 직접 가려 주세요.');
+      } else if (out.error === 'ocr_task_timeout' || out.error === 'ocr_scan_timeout') {
+        toastSafe('글자 판독 응답 시간이 초과되어 자동 가림을 마치지 못했습니다 — 사진은 보존되고 AI로 전송되지 않습니다. 「가리기」로 직접 확인해 주세요.');
+      } else if (out.error === 'ocr_busy') {
+        toastSafe('사진이 많아 글자 판독이 밀리고 있습니다 — 잠시 뒤 다시 시도하거나 「가리기」로 직접 확인해 주세요.');
+      } else if (out.error.indexOf('ocr_') !== 0) {
+        toastSafe('글자 판독 중 문제가 있었습니다(' + String(out.error).slice(0, 60) + ') — 사진은 보존되고 AI로 전송되지 않습니다. 「가리기」로 직접 확인해 주세요.');
+      }
     }
     return out;
   };
@@ -619,7 +645,7 @@
     opts = opts || {};
     var res = {
       count: 0, regions: [], engine: '', ms: 0, error: '',
-      faces: 0, text: 0, kept: [], keptCount: 0, textEngine: '', textError: ''
+      faces: 0, text: 0, kept: [], keptCount: 0, textEngine: '', textError: '', unverified: false, textUnverified: false
     };
     var regions = [];
     /* opts.force(게시판 첨부) — 화면 설정과 무관하게 얼굴을 찾는다. opts.face === false 이면 건너뛴다. */
@@ -637,6 +663,8 @@
       var tres = await R.detectText(canvas, opts);
       res.textEngine = tres.engine;
       res.textError = tres.error || '';
+      res.textUnverified = !!tres.unverified;
+      if (res.textUnverified || res.textError) res.unverified = true;
       res.ms += tres.ms || 0;
       res.kept = tres.kept || [];
       res.keptCount = (tres.kept || []).length;
@@ -687,15 +715,23 @@
       ctx.fillRect(0, 0, canvas.width, canvas.height);
       ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
       var res = await R.autoMaskCanvas(canvas);
+      out.error = res.textError || res.error || '';
+      out.engine = res.engine || '';
+      out.textError = res.textError || '';
+      out.keptCount = res.keptCount || 0;
+      out.textUnverified = !!res.textUnverified;
+      out.unverified = !!(res.unverified || out.textUnverified || out.error);
       if (!res.count) return out;
       var enc = canvasToJpeg(canvas, opts.quality == null ? 0.80 : opts.quality);
       return {
         dataUrl: enc.dataUrl, b64: enc.b64, w: enc.w, h: enc.h,
         regions: res.regions, masked: true, engine: res.engine,
         faces: res.faces, text: res.text, kept: res.kept, keptCount: res.keptCount,
-        textEngine: res.textEngine, textError: res.textError
+        textEngine: res.textEngine, textError: res.textError, error: out.error,
+        unverified: out.unverified, textUnverified: out.textUnverified
       };
     } catch (e) {
+      out.error = String((e && e.message) || 'mask_failed');
       return out;
     }
   };
@@ -711,7 +747,8 @@
     var t0 = nowMs();
     var out = {
       dataUrl: dataUrl, b64: String(dataUrl || '').split(',')[1] || '', regions: [], masked: false,
-      count: 0, faces: 0, text: 0, keptCount: 0, engine: '', textEngine: '', error: '', ms: 0, mode: 'doc'
+      count: 0, faces: 0, text: 0, keptCount: 0, engine: '', textEngine: '', error: '', ms: 0, mode: 'doc',
+      unverified: false, textUnverified: false
     };
     if (!dataUrl) { out.error = 'empty'; return out; }
     if (!settings.person && !settings.text) { out.error = 'off'; out.ms = Math.round(nowMs() - t0); return out; }
@@ -737,6 +774,8 @@
       out.engine = res.engine;
       out.textEngine = res.textEngine || '';
       out.error = res.textError || res.error || '';
+      out.textUnverified = !!res.textUnverified;
+      out.unverified = !!(res.unverified || out.textUnverified || out.error);
       if (!res.count) { out.ms = Math.round(nowMs() - t0); return out; }
       var enc = canvasToJpeg(canvas, opts.quality == null ? 0.82 : opts.quality);
       out.dataUrl = enc.dataUrl;
@@ -748,6 +787,7 @@
       return out;
     } catch (e) {
       out.error = String((e && e.message) || e);
+      out.unverified = true;
       out.ms = Math.round(nowMs() - t0);
       return out;
     }
@@ -818,7 +858,7 @@
     if (!ED) return;
     try {
       var d = ED.ctx.getImageData(0, 0, ED.canvas.width, ED.canvas.height);
-      ED.undo.push(d);
+      ED.undo.push({ pixels: d, regions: (ED.regions || []).slice(), kept: (ED.kept || []).slice() });
       if (ED.undo.length > 8) ED.undo.shift();
     } catch (e) { /* 큰 이미지 메모리 부족 → 되돌리기만 포기 */ }
   }
@@ -851,6 +891,7 @@
     el.innerHTML = '자동으로 가린 곳 <b>' + (ED.regions || []).length + '곳</b>' + (sum ? ' — ' + sum : '') +
       (ED.kept && ED.kept.length ? ' · 안전·설비 글자 ' + ED.kept.length + '곳은 남겨 둠' : '') +
       ' · 손으로 더 가리거나 지우개로 되돌릴 수 있습니다' +
+      (ED.autoBusy ? ' · 자동 가림 처리 중' : '') +
       (ED.dirty ? ' · <span class="text-amber-700 font-bold">저장 전</span>' : '');
   }
 
@@ -878,7 +919,7 @@
         for (var row = 0; row < h; row++) {
           var src = ((sy + row) * ED.canvas.width + sx) * 4;
           var dst = row * w * 4;
-          for (var col = 0; col < w * 4; col++) part.data[dst + col] = ED.orig[src + col];
+          for (var col = 0; col < w * 4; col++) part.data[dst + col] = ED.orig.data[src + col];
         }
         ED.ctx.putImageData(part, sx, sy);
       }
@@ -895,6 +936,7 @@
       if (t && t.closest && t.closest('[data-jred-close]')) { closeEditor(false); return; }
       var tool = t && t.closest ? t.closest('[data-jred-tool]') : null;
       if (tool) {
+        if (!ED || ED.autoBusy) return;
         var kind = tool.getAttribute('data-jred-tool');
         if (kind === 'auto') { runAutoMask({ face: true, text: false }); return; }
         if (kind === 'textauto') { runAutoMask({ face: false, text: true }); return; }
@@ -906,19 +948,21 @@
       }
       var act = t && t.closest ? t.closest('[data-jred-act]') : null;
       if (act) {
+        if (!ED || ED.autoBusy) return;
         var a = act.getAttribute('data-jred-act');
         if (a === 'undo') {
           if (ED && ED.undo.length) {
             var prev = ED.undo.pop();
-            ED.ctx.putImageData(prev, 0, 0);
+            ED.ctx.putImageData(prev.pixels, 0, 0);
+            ED.regions = prev.regions; ED.kept = prev.kept;
             ED.dirty = true;
             edInfo();
           }
         } else if (a === 'reset') {
           if (!ED) return;
           edPush();
-          if (ED.autoData) ED.ctx.putImageData(ED.autoData, 0, 0);
-          else if (ED.orig) ED.ctx.putImageData(ED.orig, 0, 0);
+          if (ED.autoData) { ED.ctx.putImageData(ED.autoData, 0, 0); ED.regions = (ED.autoRegions || []).slice(); ED.kept = (ED.autoKept || []).slice(); }
+          else if (ED.orig) { ED.ctx.putImageData(ED.orig, 0, 0); ED.regions = (ED.originalRegions || []).slice(); ED.kept = []; }
           ED.dirty = true;
           edInfo();
         }
@@ -931,7 +975,7 @@
     if (!canvas) return;
     var drawing = false, rectStart = null, last = null;
     canvas.addEventListener('pointerdown', function (ev) {
-      if (!ED) return;
+      if (!ED || ED.autoBusy) return;
       ev.preventDefault();
       canvas.setPointerCapture && canvas.setPointerCapture(ev.pointerId);
       edPush();
@@ -974,24 +1018,39 @@
   }
 
   async function runAutoMask(opts) {
-    if (!ED) return;
+    if (!ED || ED.autoBusy) return;
     opts = opts || {};
+    var ed = ED;
     var onlyText = opts.text === true && opts.face === false;
-    edPush();
-    /* 원본(가림 전) 픽셀로 되돌린 뒤 감지 — 이미 가린 픽셀에서 다시 찾으면 성분이 사라진다 */
-    if (ED.orig) ED.ctx.putImageData(ED.orig, 0, 0);
+    ed.autoBusy = true;
     var el = document.getElementById('jredInfo');
-    if (el) el.textContent = onlyText ? '사진 속 글자를 읽어 개인정보를 찾는 중입니다…' : '사람 얼굴·개인정보 글자를 찾는 중입니다…';
-    var res = await R.autoMaskCanvas(ED.canvas, { face: opts.face, text: opts.text });
-    ED.regions = res.regions.length ? res.regions : ED.regions;
-    ED.kept = res.kept || ED.kept || [];
-    ED.dirty = true;
-    edInfo();
-    if (!res.count) {
-      toastSafe(onlyText ? '가릴 개인정보 글자를 찾지 못했습니다 — 필요하면 브러시로 직접 가려 주세요.'
-        : '사람 얼굴·개인정보 글자를 찾지 못했습니다 — 필요하면 브러시로 직접 가려 주세요.');
-    } else if (onlyText) {
-      toastSafe('개인정보 글자 ' + res.text + '곳을 가렸습니다(안전표지·명판 글자는 그대로).', 'ok');
+    if (el) el.textContent = '자동 가림 처리 중입니다… 기존 수동 가림은 유지됩니다.';
+    try {
+      /* Detect on a separate copy, never restore original pixels into the user's edited canvas. */
+      var source = document.createElement('canvas');
+      source.width = ed.canvas.width; source.height = ed.canvas.height;
+      var sourceCtx = source.getContext('2d');
+      if (ed.orig) sourceCtx.putImageData(ed.orig, 0, 0);
+      else sourceCtx.drawImage(ed.canvas, 0, 0);
+      var res = await R.autoMaskCanvas(source, { face: opts.face, text: opts.text });
+      if (ED !== ed) return;
+      edPush();
+      mosaicAll(ed.canvas, res.regions || []);
+      var known = new Set((ed.regions || []).map(function (r) { return [r.kind,r.x,r.y,r.w,r.h].join(':'); }));
+      (res.regions || []).forEach(function (r) {
+        var key = [r.kind,r.x,r.y,r.w,r.h].join(':');
+        if (!known.has(key)) { known.add(key); ed.regions.push(r); }
+      });
+      ed.kept = res.kept || ed.kept || [];
+      ed.dirty = true;
+      if (res.error || res.textError) toastSafe('자동 가림 일부를 완료하지 못했습니다 — 사진에서 개인정보를 직접 확인해 주세요.');
+      else if (!res.count) toastSafe('추가 가림 대상을 찾지 못했습니다 — 기존 가림은 유지됩니다.');
+      else if (onlyText) toastSafe('개인정보 글자 ' + res.text + '곳을 가렸습니다. 기존 가림은 유지됩니다.');
+    } catch (e) {
+      if (ED === ed) toastSafe('자동 가림에 실패했습니다 — 기존 가림은 유지됩니다.');
+    } finally {
+      ed.autoBusy = false;
+      if (ED === ed) edInfo();
     }
   }
 
@@ -1004,10 +1063,12 @@
 
   function closeEditor(saveIt) {
     var modal = document.getElementById('jredModal');
-    if (!ED) { if (modal) { modal.classList.remove('on'); modal.classList.add('hidden'); } return; }
+    if (!ED) { ++editorRequest; if (modal) { modal.classList.remove('on'); modal.classList.add('hidden'); } return; }
     var ed = ED;
+    if (saveIt && ed.autoBusy) { toastSafe('자동 가림을 완료한 뒤 저장해 주세요.'); return; }
     if (modal) { modal.classList.remove('on'); modal.classList.add('hidden'); }
     ED = null;
+    ++editorRequest;
     if (!saveIt) return;
     try {
       var dataUrl = ed.canvas.toDataURL('image/jpeg', 0.8);
@@ -1021,7 +1082,9 @@
   }
 
   /* 사진·프레임 한 장 편집기 열기. onSave({dataUrl,b64,w,h,regions}) */
+  var editorRequest = 0;
   R.openEditor = async function (opts) {
+    var request = ++editorRequest;
     opts = opts || {};
     ensureEditor();
     var modal = document.getElementById('jredModal');
@@ -1031,6 +1094,7 @@
     if (nameEl) nameEl.textContent = opts.name || '사진';
     var img;
     try { img = await loadImage(opts.dataUrl); } catch (e) { toastSafe('이미지를 열지 못했습니다.'); return; }
+    if (request !== editorRequest) return;
     var W = opts.w || img.naturalWidth || img.width;
     var H = opts.h || img.naturalHeight || img.height;
     canvas.width = W; canvas.height = H;
@@ -1045,21 +1109,18 @@
       autoData: null, undo: [], regions: [], tool: 'brush',
       onSave: opts.onSave, dirty: false
     };
-    /* 열자마자 자동 감지 — 이미 가려 둔 사진이면 그 상태를 「초기화」 기준으로 삼는다 */
-    if (opts.auto !== false && (settings.person || settings.text)) {
-      var res = await R.autoMaskCanvas(canvas);
-      /* 이미 가려 둔 사진이면 감지 결과가 0 — 이전 가림 기록을 지우지 않는다 */
-      ED.regions = res.regions.length ? res.regions : (opts.regions || []).slice();
-      ED.kept = res.kept || [];
-      try { ED.autoData = ctx.getImageData(0, 0, W, H); } catch (e) { ED.autoData = null; }
-      edInfo();
-    } else {
-      /* 이미 가려 둔 사진(게시판 첨부 등)을 열 때 — 넘겨받은 가림 기록을 먼저 채우고 표시한다 */
-      if (opts.regions && opts.regions.length) ED.regions = opts.regions.slice();
-      edInfo();
-    }
+    var ed = ED;
+    if (opts.regions && opts.regions.length) ed.regions = opts.regions.slice();
+    ed.originalRegions = ed.regions.slice();
     modal.classList.add('on');
     modal.classList.remove('hidden');
+    edInfo();
+    if (opts.auto !== false && (settings.person || settings.text)) {
+      await runAutoMask({});
+      if (ED !== ed) return;
+      try { ed.autoData = ctx.getImageData(0, 0, W, H); ed.autoRegions = ed.regions.slice(); ed.autoKept = (ed.kept || []).slice(); } catch (e) { ed.autoData = null; }
+    }
+
   };
   R.closeEditor = function () { closeEditor(false); };
 
@@ -1256,7 +1317,7 @@
       });
     }
     /* 작업정보·붙여넣기 입력이 바뀌면 배지의 건수를 따라 갱신한다 */
-    ['secInput', 'viewUpgrade', 'secBatch'].forEach(function (id) {
+    ['quickStart', 'secInput', 'viewUpgrade', 'secBatch'].forEach(function (id) {
       var root = document.getElementById(id);
       if (!root) return;
       root.addEventListener('input', debounce(function () { R.refresh(); }, 400));

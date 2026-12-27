@@ -24,6 +24,7 @@
    ========================================================================== */
 
 const BYOK = require('./_byok');
+const RESPONSE = require('./_safe-ai-response');
 const RL = require('./_ratelimit');
 const G = require('./_guard');
 const L = require('./_limit');
@@ -330,23 +331,24 @@ async function callGemini(opts) {
     }
   };
   try {
-    const res = await fetch(ENDPOINT + '/' + opts.model + ':generateContent?key=' + encodeURIComponent(opts.apiKey), {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: ctl.signal, body: JSON.stringify(body)
+    const res = await fetch(ENDPOINT + '/' + opts.model + ':generateContent', {
+      method: 'POST', redirect: 'error', headers: { 'Content-Type': 'application/json','x-goog-api-key':opts.apiKey }, signal: ctl.signal, body: JSON.stringify(body)
     });
     const text = await res.text();
     let j = {};
     try { j = JSON.parse(text); } catch (e) { j = {}; }
     if (!res.ok) {
       const msg = (j && j.error && j.error.message) || '';
-      return { ok: false, status: res.status, kind: BYOK.classify(res.status, msg), reason: BYOK.redact(msg, opts.apiKey).slice(0, 160) };
+      return { ok: false, status: res.status, kind: BYOK.classify(res.status, msg), reason: 'provider_http_error' };
     }
     const cand = ((j.candidates || [])[0]) || {};
     const out = ((cand.content && cand.content.parts) || []).map(function (p) { return p.text || ''; }).join('').trim();
-    if (!out) return { ok: false, status: 200, kind: 'error', reason: String((j.promptFeedback && j.promptFeedback.blockReason) || cand.finishReason || 'empty').slice(0, 120) };
+    if (!out) return { ok: false, status: 200, kind: 'error', reason: 'provider_empty' };
+    if(RESPONSE.hasCredential(out,undefined))return {ok:false,status:200,kind:'error',reason:'provider_response_blocked'};
     return { ok: true, text: out };
   } catch (e) {
     const aborted = ctl.signal.aborted;
-    return { ok: false, status: 0, kind: aborted ? 'timeout' : 'error', reason: String((e && e.message) || e).slice(0, 120) };
+    return { ok: false, status: 0, kind: aborted ? 'timeout' : 'error', reason: 'provider_transport_error' };
   } finally {
     clearTimeout(timer);
   }
@@ -373,28 +375,30 @@ async function callChat(opts) {
     Authorization: 'Bearer ' + opts.apiKey
   }, opts.headers || {});
   try {
-    const res = await fetch(opts.endpoint, { method: 'POST', headers: headers, signal: ctl.signal, body: JSON.stringify(body) });
+    const res = await fetch(opts.endpoint, { method: 'POST', redirect: 'error', headers: headers, signal: ctl.signal, body: JSON.stringify(body) });
     const text = await res.text();
     let j = {};
     try { j = JSON.parse(text); } catch (e) { j = {}; }
     if (!res.ok) {
       const err = (j && j.error) || {};
       const msg = typeof err === 'string' ? err : (err.message || err.code || '');
-      return { ok: false, status: res.status, kind: BYOK.classify(res.status, msg), reason: BYOK.redact(msg || text.slice(0, 120), opts.apiKey).slice(0, 160) };
+      return { ok: false, status: res.status, kind: BYOK.classify(res.status, msg), reason: 'provider_http_error' };
     }
     const ch = ((j && j.choices) || [])[0] || {};
     const out = String((ch.message && ch.message.content) || '').trim();
-    if (!out) return { ok: false, status: 200, kind: 'error', reason: String(ch.finish_reason || 'empty') };
+    if (!out) return { ok: false, status: 200, kind: 'error', reason: 'provider_empty' };
+    if(RESPONSE.hasCredential(out,undefined))return {ok:false,status:200,kind:'error',reason:'provider_response_blocked'};
     return { ok: true, text: out };
   } catch (e) {
     const aborted = ctl.signal.aborted;
-    return { ok: false, status: 0, kind: aborted ? 'timeout' : 'error', reason: String((e && e.message) || e).slice(0, 120) };
+    return { ok: false, status: 0, kind: aborted ? 'timeout' : 'error', reason: 'provider_transport_error' };
   } finally {
     clearTimeout(timer);
   }
 }
 
 module.exports = async function handler(req, res) {
+  const responseGuard=RESPONSE.protect(res);
   /* 공통 보안 관문 — Origin/CORS(허용 목록만 반사, * 제거) → 메서드 → Content-Type */
   const g = G.enter(req, res, { route: 'jsa-standard-analyze', methods: ['POST'], methodMessage: 'POST 로 호출하세요.' });
   if (!g.ok) return;
@@ -416,6 +420,7 @@ module.exports = async function handler(req, res) {
       res.status(413).json({ ok: false, error: 'payload_too_large', message: '문서 본문이 너무 큽니다. 앞부분만 잘라 다시 시도해 주세요.' }); return;
     }
     const body = rb.body || {};
+    responseGuard.addKey(body && body.userKey && body.userKey.apiKey);
     /* 스키마·텍스트/이미지 상한 검증 — 실패하면 외부 AI 호출 0회 */
     const v = G.validate('jsa-standard-analyze', body);
     if (!v.ok) { res.status(v.status || 400).json({ ok: false, error: v.error, message: v.message }); return; }
@@ -435,9 +440,6 @@ module.exports = async function handler(req, res) {
     const pv = P.inspect('jsa-standard-analyze', body);
     if (!pv.ok) { P.reject(res, pv); return; }
 
-    /* SEC-05B 영속 AI 한도 — 검증된 로그인 사용자 UUID·서버 판정 등급으로 외부 AI 호출 전에 예약·판정.
-       미설정·오타는 fail-closed, 저장소 실패·시간 초과·계약 위반은 503 fail-closed(공급자 호출 0).
-       명시적 오프라인 테스트 전용 모드(offline-test-only)만 테스트 호환 통과. */
     const lim = await L.reserve({ sub: a.auth.sub, role: a.auth.role, route: 'jsa-standard-analyze' });
     if (!lim.ok) { L.sendUnavailable(res, lim); return; }
     if (lim.allowed === false) { L.sendDenied(res, lim); return; }
@@ -471,7 +473,7 @@ module.exports = async function handler(req, res) {
         res.status(200).json({
           ok: false, error: 'user_key_failed', provider: 'user:' + userKey.provider, usedUserKey: false,
           message: BYOK.messageFor('error', userKey.provider) + ' 사이트 기본 AI로 자동 전환은 꺼져 있습니다.',
-          detail: tries.join(' | ').slice(0, 200), headings: headingsFrom(text)
+          detail: 'provider_failed', headings: headingsFrom(text)
         });
         return;
       }
@@ -510,7 +512,7 @@ module.exports = async function handler(req, res) {
       const left = Math.min(CALL_MS, chain.untilMs - (Date.now() - started));
       if (left < 6000) { tries.push(chain.provider + ' skipped:budget'); continue; }
       const r = await callChat({
-        endpoint: chain.endpoint, key: chain.key, model: chain.model,
+        endpoint: chain.endpoint, apiKey: chain.key, model: chain.model,
         system: SYSTEM + chatNote, prompt: prompt, images: images, headers: chain.headers, timeoutMs: left
       });
       if (!r.ok) { tries.push(chain.provider + ' ' + (r.status || '') + ' ' + (r.reason || '')); continue; }
@@ -526,13 +528,13 @@ module.exports = async function handler(req, res) {
       ok: false,
       error: 'ai_failed',
       message: 'AI가 지금 응답하지 않아 표준 문서를 분석하지 못했습니다. 잠시 뒤 다시 시도하거나, 아래 「규칙 직접 입력」으로 척도와 기준을 직접 적어 주세요.',
-      detail: tries.join(' | ').slice(0, 240),
+      detail: 'provider_failed',
       headings: headingsFrom(text)
     });
   } catch (e) {
     res.status(500).json({
       ok: false, error: 'standard_failed',
-      message: '표준 문서 분석 중 오류가 났습니다: ' + String((e && e.message) || e),
+      message: '표준 문서 분석 중 오류가 났습니다.',
       headings: headingsFrom(text)
     });
   }

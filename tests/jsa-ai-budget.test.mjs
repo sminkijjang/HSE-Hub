@@ -313,17 +313,18 @@ t('API 기본 헤지 대기값이 9초로 단축돼 있다', () => {
   assert.match(u, /JSA_HEDGE_MS == null \? 9000 :/);
 });
 
-t('프론트 프레임 경량화(768px·품질 0.65·6장)가 적용돼 있다', () => {
-  const src = fs.readFileSync(path.join(HERE, '..', 'js', 'jsa-p45.js'), 'utf8');
-  assert.match(src, /frameMaxSide:\s*768\b/);
-  assert.match(src, /frameQuality:\s*0\.65\b/);
-  assert.match(src, /defaultFrames:\s*6\b/);
-  assert.match(src, /minFrames:\s*5\b/);
-  assert.match(src, /maxFrames:\s*6\b/);
+t('프론트 프레임 경량화(jsa-video.js — 1280px·품질 0.74·최대 20장)가 적용돼 있다', () => {
+  /* Issue #34: 영상 프레임 추출이 js/jsa-video.js 로 분리되고, 장면 수가 길이·모드에 따라 최대 20장으로 조정됐다. */
+  const src = fs.readFileSync(path.join(HERE, '..', 'js', 'jsa-video.js'), 'utf8');
+  assert.match(src, /maxSide:\s*1280\b/);
+  assert.match(src, /quality:\s*0\.74\b/);
+  assert.match(src, /maxFrames:\s*20\b/);
+  assert.match(src, /minFrames:\s*2\b/);
+  assert.match(src, /function pickCount\(duration, want, mode\)/);
   const gen = fs.readFileSync(path.join(HERE, '..', 'js', 'jsa.js'), 'utf8');
   assert.match(gen, /maxSidePx:\s*1280\b/, '일반 사진 경로(1280px)는 그대로여야 한다');
   const html = fs.readFileSync(path.join(HERE, '..', 'jsa.html'), 'utf8');
-  assert.match(html, /jsa-p45\.js\?v=[0-9]{8}-[a-z0-9-]+/, '스크립트 캐시 버스트');
+  assert.match(html, /jsa-video\.js\?v=[0-9]{8}-[a-z0-9-]+/, '스크립트 캐시 버스트');
 });
 
 console.log('\n' + (failed ? '✘ 실패 ' + failed + ' / 통과 ' + passed : '✔ 전체 통과 ' + passed));

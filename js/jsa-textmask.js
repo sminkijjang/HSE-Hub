@@ -56,9 +56,12 @@
   T.isOn = function () { return !!settings.on; };
   T.isOcrOn = function () { return !!settings.ocr; };
   T.set = function (patch) {
+    var wasOcr = !!settings.ocr;
     if (patch && typeof patch.on === 'boolean') settings.on = patch.on;
     if (patch && typeof patch.ocr === 'boolean') settings.ocr = patch.ocr;
     save();
+    if (wasOcr && !settings.ocr) { try { T.cancel('ocr_disabled'); } catch (e) { /* ignore */ } }
+    if (!wasOcr && settings.ocr) { try { T.retryOcr(); } catch (e) { /* ignore */ } }
   };
 
   /* ---- 가림 후보로 삼을 「내 사업장·부서·책임자」 문자열 (jsa.js 가 폼 값을 넘긴다) */
@@ -71,7 +74,16 @@
     TERMS.extra = Object.prototype.toString.call(n.extra) === '[object Array]' ? n.extra.slice() : [];
   };
   T.terms = function () { return TERMS; };
-  function termTokens() {
+  /* 스캔 시작 시점의 설정·가릴 글자 스냅샷(불변). 진행 중에 계정·문서가 바뀌어 setTerms/set 이 불려도
+     이 작업은 시작할 때의 기준으로만 판정한다. */
+  function makeSnap() {
+    return {
+      ocr: !!settings.ocr,
+      terms: { site: TERMS.site, dept: TERMS.dept, owner: TERMS.owner, extra: (TERMS.extra || []).slice() }
+    };
+  }
+  function termTokens(snap) {
+    var tm = (snap && snap.terms) ? snap.terms : TERMS;
     var out = [];
     var push = function (v, kind) {
       String(v || '').split(/[\s,;/()\[\]·ㆍ\-]+/).forEach(function (tok) {
@@ -81,10 +93,10 @@
       var whole = String(v || '').replace(/\s+/g, '');
       if (whole.length >= 3) out.push({ t: whole, kind: kind });
     };
-    push(TERMS.site, 'company');
-    push(TERMS.dept, 'dept');
-    push(TERMS.owner, 'name');
-    (TERMS.extra || []).forEach(function (x) { push(x, 'company'); });
+    push(tm.site, 'company');
+    push(tm.dept, 'dept');
+    push(tm.owner, 'name');
+    (tm.extra || []).forEach(function (x) { push(x, 'company'); });
     return out;
   }
 
@@ -449,75 +461,504 @@
   }
 
   /* ============================================================ ② 글자 읽기 */
-  /* tesseract.js 5 — 저장소에 함께 넣은 worker·wasm·한국어 학습데이터로만 돌린다.
-     CDN·외부 다운로드가 없어 사내망·오프라인에서도 동작한다(첫 1회 4MB 내외, 이후 캐시).
+  /* tesseract.js 5 — 저장소에 함께 넣은 worker·wasm·한·영 학습데이터로만 돌린다.
+     CDN·외부 다운로드가 없어 사내망·오프라인에서도 동작한다(첫 1회 6MB 내외, 이후 캐시).
      한 줄 상자를 잘라 넣고 PSM 7(한 줄)로 읽는다 — 사진 전체를 한 번에 읽는 것보다
-     정확하고, 줄마다 「무엇을 읽었는지」를 그 자리에서 판정할 수 있다. */
-  var OCR = { mode: 'idle', worker: null, loading: null, err: '', loadMs: 0, lastMs: 0, crops: 0 };
+     정확하고, 줄마다 「무엇을 읽었는지」를 그 자리에서 판정할 수 있다.
+
+     Issue #34 HSE-JSA-FINAL-OCR-FIX-01 — 초기화·작업 유한 시간·취소·재시도
+       · vendored tesseract.js 5.1.1 createWorker 는 load 이외의 language/init job 거부를
+         내부 .catch(function(){}) 로 삼켜 outer promise 가 영원히 settle 되지 않는다(404 모델 → 무한 대기).
+         errorHandler 를 넘겨 그 오류를 즉시 받고, 그래도 settle 되지 않으면 INIT 전체 deadline 으로 끊는다.
+       · 초기화·recognize·setParameters 모두 유한 timeout. timeout/error/cancel 시 Worker 를 terminate 하고
+         세대(gen)를 올려 늦게 도착한 resolve/reject 가 현재 상태를 오염시키지 않게 한다.
+       · 스캔 한 번은 워커를 통째로 점유(직렬화)해 공유 PSM 값이 다른 사진과 섞이지 않게 하고,
+         대기열 상한(queueMax)·스캔 전체 deadline 으로 20파일 같은 연속 첨부에서도 처리량이 묶이게 한다.
+       · 판정에 쓰는 OCR on/off 와 「가릴 글자」(terms)는 스캔 시작 시점의 스냅샷으로 고정한다. */
+  var OCR_TIMEOUT = {
+    script: 6000,     /* tesseract.min.js 스크립트 로드 상한 */
+    init: 12000,      /* worker 생성 + 언어 2종(kor·eng) 로드 + 초기화 전체 상한 */
+    task: 8000,       /* setParameters·recognize 한 작업 상한 */
+    scan: 45000,      /* 사진/문서 한 장 스캔 전체 상한 */
+    queueMax: 8,      /* 스캔 직렬 대기 상한 — 넘치면 바로 ocr_busy 로 돌려보낸다 */
+    cooldown: 5000    /* 초기화 실패 직후 같은 첨부 묶음에서 반복 초기화를 막는 냉각(ms) */
+  };
+  var OCR = {
+    mode: 'idle', worker: null, loading: null, err: '', loadMs: 0, lastMs: 0, crops: 0,
+    gen: 0,             /* 취소·초기화 세대 — 다르면 늦은 응답은 현재 상태를 건드리지 않는다 */
+    initId: 0,          /* 초기화 시도 번호 */
+    rawWorkers: [],     /* 이 초기화가 띄운 Worker 원본 — timeout/cancel 시 terminate */
+    failedAt: 0,        /* 마지막 초기화 실패 시각(nowMs 기준) */
+    busy: false,        /* 한 스캔이 워커를 통째로 점유 중 */
+    queue: [],          /* 직렬 대기 중인 스캔 */
+    activeCore: '',     /* 현재 사용 중인 로컬 코어 id(simd-lstm | lstm) */
+    lastInitError: '',  /* 마지막 초기화 실패 원문(안전 요약) */
+    langProbe: null,    /* 초기화 직후 KR/EN 합성 탐침 결과 {kr,en,ok,ms} — 모델 미탐 시 ready 로 넘기지 않는다 */
+    syntheticProbeUrl: ''  /* DOM 자체가 없는 합성 런타임 전용 — 명시적 주입(_setSyntheticLangProbe) 탐침 이미지 */
+  };
+  var cancelHooks = []; /* { gen, fn } — 세대가 바뀌거나 취소될 때 한꺼번에 호출 */
+
+  function ocrErr(code, msg) {
+    var e = new Error(msg || code || 'ocr_error');
+    e.code = code || 'ocr_error';
+    return e;
+  }
+  function codeOf(e, dflt) {
+    if (!e) return dflt || 'ocr_unavailable';
+    if (e.code) return e.code;
+    var s = String(e.message || e);
+    if (/시간 초과|timeout/i.test(s)) return 'ocr_init_timeout';
+    return dflt || 'ocr_unavailable';
+  }
+  function isFatalOcrError(code) {
+    return code === 'ocr_unavailable' || code === 'ocr_init_timeout' || code === 'ocr_script_timeout' ||
+      code === 'ocr_cancelled' || code === 'ocr_task_timeout' || code === 'ocr_scan_timeout' || code === 'ocr_busy';
+  }
+  function onCancel(gen, fn) {
+    var rec = { gen: gen, fn: fn };
+    cancelHooks.push(rec);
+    return function () { cancelHooks = cancelHooks.filter(function (h) { return h !== rec; }); };
+  }
+  function fireCancel(reason) {
+    var list = cancelHooks;
+    cancelHooks = [];
+    list.forEach(function (h) {
+      try { h.fn(reason, h.gen); } catch (e) { /* ignore */ }
+    });
+  }
+  /* 이 초기화가 띄운 Worker 원본을 잡아 둔다 — tesseract.js 는 settle 되지 않은 createWorker 의 Worker 를
+     밖에서 terminate 할 수 없다. createWorker 는 호출 즉시(동기로) new Worker 를 실행한다. */
+  function trackWorkers(fn, localList) {
+    var OW = window.Worker;
+    if (!OW) return fn();
+    var spawned = [];
+    function Wrapped(url, opts) {
+      var w = new OW(url, opts);
+      spawned.push(w);
+      return w;
+    }
+    try { Wrapped.prototype = OW.prototype; window.Worker = Wrapped; } catch (e) { return fn(); }
+    try {
+      return fn();
+    } finally {
+      try { window.Worker = OW; } catch (e2) { /* ignore */ }
+      if (spawned.length) {
+        OCR.rawWorkers = OCR.rawWorkers.concat(spawned);
+        if (localList) localList.push.apply(localList, spawned);
+      }
+    }
+  }
+  function terminateRaw() {
+    var list = OCR.rawWorkers || [];
+    OCR.rawWorkers = [];
+    list.forEach(function (w) { try { if (w && w.terminate) w.terminate(); } catch (e) { /* ignore */ } });
+  }
+  /* 이 시도(코어 후보 하나)가 만든 Worker 원본만 종료하고 전역 목록에서도 그 항목만 뺀다.
+     — 다른 시도(예: portable B)의 유효한 Worker 를 늦은 시도 A 의 정리가 건드리지 않게 한다. */
+  function terminateList(list) {
+    if (!list || !list.length) return;
+    list.forEach(function (w) { try { if (w && w.terminate) w.terminate(); } catch (e) { /* ignore */ } });
+    OCR.rawWorkers = (OCR.rawWorkers || []).filter(function (w) { return list.indexOf(w) < 0; });
+  }
+  function terminateWorkerRef(w) {
+    if (!w || !w.terminate) return;
+    try { Promise.resolve(w.terminate()).catch(function () { /* ignore */ }); } catch (e) { /* ignore */ }
+  }
+  /* 지금 워커를 버리고 세대를 올린다 — 진행 중 작업·대기자는 즉시 취소 이유와 함께 거절된다. */
+  function dropOcr(reason, keepMode) {
+    OCR.gen++;
+    var w = OCR.worker;
+    OCR.worker = null;
+    terminateWorkerRef(w);
+    terminateRaw();
+    OCR.loading = null;
+    OCR.initId++;
+    if (!keepMode) { OCR.mode = 'idle'; OCR.err = ''; OCR.failedAt = 0; }
+    fireCancel(reason || 'ocr_cancelled');   /* 진행 중 작업·대기자를 즉시 깨운다 */
+  }
+  /* 작업이 무응답으로 시간 초과됐을 때 — 막힌 워커를 종료하고 실패 상태로 표시한다. */
+  function invalidateBusyWorker(code) {
+    OCR.err = code || 'ocr_task_timeout';
+    OCR.mode = 'none';
+    OCR.failedAt = nowMs();
+    dropOcr(OCR.err, true);
+    OCR.mode = 'none';
+    OCR.err = code || 'ocr_task_timeout';
+  }
 
   function baseUrl(p) {
     try { return new URL(BASE + p, document.baseURI).href; } catch (e) { return BASE + p; }
   }
 
+  T.OCR_TIMEOUT = OCR_TIMEOUT;
   T.ocrEngine = function () { return OCR.mode; };
   T.ocrStatus = function () {
-    return { mode: OCR.mode, err: OCR.err, loadMs: Math.round(OCR.loadMs), ms: Math.round(OCR.lastMs), crops: OCR.crops };
+    return {
+      mode: OCR.mode, err: OCR.err, loadMs: Math.round(OCR.loadMs), ms: Math.round(OCR.lastMs), crops: OCR.crops,
+      gen: OCR.gen, busy: !!OCR.busy, queued: (OCR.queue || []).length, failed: !!OCR.failedAt,
+      core: OCR.activeCore || '',
+      langProbe: OCR.langProbe ? { kr: !!OCR.langProbe.kr, en: !!OCR.langProbe.en, ok: !!OCR.langProbe.ok, ms: OCR.langProbe.ms || 0 } : null,
+      cap: (function () { var c = detectOcrCapability(); return { wasm: !!c.wasm, simd: !!c.simd, probe: c.probe, cores: coreCandidates().map(function (x) { return x.id; }) }; })(),
+      lastInitError: OCR.lastInitError || ''
+    };
   };
 
-  /* tesseract.min.js 를 그때 한 번만 불러온다(스크립트 태그 주입 — 첫 사진에서만 지연) */
+  /* tesseract.min.js 를 그때 한 번만 불러온다(스크립트 태그 주입 — 첫 사진에서만 지연).
+     스크립트 로드도 유한 timeout 을 둔다(무응답 시 ocr_script_timeout). */
   function loadTesseractScript() {
     if (window.Tesseract) return Promise.resolve(window.Tesseract);
     return new Promise(function (resolve, reject) {
+      var done = false;
       var s = document.createElement('script');
+      var timer = setTimeout(function () {
+        if (done) return; done = true;
+        try { if (s.parentNode) s.parentNode.removeChild(s); } catch (e) { /* ignore */ }
+        reject(ocrErr('ocr_script_timeout', 'OCR 스크립트 응답 시간 초과'));
+      }, OCR_TIMEOUT.script);
+      function finish(ok, v) {
+        if (done) return; done = true; clearTimeout(timer);
+        ok ? resolve(v) : reject(v);
+      }
       s.src = baseUrl('tesseract.min.js');
       s.async = true;
       s.onload = function () {
-        if (window.Tesseract) resolve(window.Tesseract);
-        else reject(new Error('OCR 스크립트를 읽지 못했습니다.'));
+        if (window.Tesseract) finish(true, window.Tesseract);
+        else finish(false, ocrErr('ocr_unavailable', 'OCR 스크립트를 읽지 못했습니다.'));
       };
-      s.onerror = function () { reject(new Error('OCR 스크립트를 불러오지 못했습니다.')); };
+      s.onerror = function () { finish(false, ocrErr('ocr_unavailable', 'OCR 스크립트를 불러오지 못했습니다.')); };
       document.head.appendChild(s);
     });
   }
 
+  /* ---- 디바이스 능력(로컬 기능 탐지 — UA 문자열 판별 금지)과 코어 선택
+     · WebAssembly 자체와 SIMD 명령(v128.const)을 작은 모듈의 WebAssembly.validate 로 직접 확인한다.
+     · SIMD 지원 → tesseract-core-simd-lstm.js 먼저, 실패하면 같은 5.1.0 패키지에서 확인한 로컬 portable
+       (tesseract-core-lstm.js/.wasm)로 한 번 더 시도한다.
+     · SIMD 미지원 → portable 로컬 코어만 시도. 둘 다 불가능하면 ocr_unsupported_device 로 명확히 알린다.
+     · CDN·외부 다운로드 fallback 은 절대 없다(모든 경로는 같은 출처 vendor/). */
+  var OCR_CORES = [
+    { id: 'simd-lstm', js: 'tesseract-core-simd-lstm.js', simd: true },
+    { id: 'lstm', js: 'tesseract-core-lstm.js', simd: false }
+  ];
+  var _cap = null;
+  function detectOcrCapability() {
+    if (_cap) return _cap;
+    var out = { wasm: false, simd: false, probe: 'ok' };
+    try {
+      if (typeof WebAssembly !== 'object' || typeof WebAssembly.validate !== 'function') { out.probe = 'no_wasm'; _cap = out; return out; }
+      out.wasm = !!WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0]));
+      if (!out.wasm) { out.probe = 'wasm_invalid'; _cap = out; return out; }
+      try {
+        /* v128.const i32x4 0 — SIMD 명령이 포함된 최소 모듈 */
+        out.simd = !!WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11]));
+      } catch (e2) { out.probe = 'simd_probe_error'; out.simd = false; }
+    } catch (e) {
+      /* probe 자체가 던지는 환경 — WASM 자체는 있는 것으로 보고 portable 코어를 낙관적으로 시도한다(실패하면 timeout/error 로 정리). */
+      out.probe = 'probe_error'; out.simd = false;
+      out.wasm = (typeof WebAssembly === 'object' && typeof WebAssembly.instantiate === 'function');
+    }
+    _cap = out;
+    return out;
+  }
+  function coreCandidates() {
+    var cap = detectOcrCapability();
+    if (!cap.wasm) return [];
+    var list = [];
+    if (cap.simd) list.push(OCR_CORES[0]);
+    list.push(OCR_CORES[1]);
+    return list;
+  }
+  T.ocrCapability = function () { var c = detectOcrCapability(); return { wasm: !!c.wasm, simd: !!c.simd, probe: c.probe, cores: coreCandidates().map(function (x) { return x.id; }) }; };
+  T.resetOcrCapability = function () { _cap = null; return true; };   /* 검증용 */
+
+  /* 초기화 직후 KR/EN 탐침 — 모델(gzip)이 손상돼도 tesseract 는 조용히 ready 로 돌아올 수 있다
+     (실측: eng 모델 손상 시 ready + 한국어는 읽고 영문은 깨진 글자).
+     합성 탐침으로 한국어(전화·한글)와 영문을 모두 읽을 수 있어야만 ready 로 인정하고,
+     하나라도 못 읽으면 그 코어를 실패로 돌려 다음 로컬 코어로 넘기거나 최종적으로 fail-closed 한다.
+     D01 — DOM 이 있는데 캔버스 컨텍스트를 얻지 못해 탐침을 만들 수 없으면 생략(ready)하지 않고
+     fail-closed 한다. DOM 자체가 없는 합성 런타임에서만 명시적 주입(_setSyntheticLangProbe)을 허용한다. */
+  function makeLangProbeSpec() {
+    if (typeof document === 'undefined' || !document.createElement) return { ok: false, noDom: true, error: 'probe_no_dom' };
+    try {
+      var c = document.createElement('canvas'); c.width = 640; c.height = 220;
+      var x = (c.getContext && c.getContext('2d')) || null;
+      if (!x) return { ok: false, noDom: false, error: 'probe_canvas_unavailable' };
+      x.fillStyle = '#ffffff'; x.fillRect(0, 0, 640, 220);
+      x.fillStyle = '#111111'; x.textBaseline = 'top';
+      x.font = 'bold 40px sans-serif';
+      x.fillText('연락처 010-1234-5678', 20, 20);
+      x.fillText('Email hong@example.com', 20, 110);
+      var url = '';
+      try { url = c.toDataURL('image/png'); } catch (e1) { url = ''; }
+      if (!url || url.indexOf('data:image/png') !== 0) return { ok: false, noDom: false, error: 'probe_encode_failed' };
+      return { ok: true, url: url };
+    } catch (e) { return { ok: false, noDom: false, error: 'probe_canvas_error' }; }
+  }
+  /* DOM 자체가 없는 합성 런타임 전용 — 명시적으로 주입한 탐침 이미지가 있을 때만 탐침을 건너뛰지 않는다. */
+  T._setSyntheticLangProbe = function (url) {
+    OCR.syntheticProbeUrl = (typeof url === 'string' && /^data:image\/[a-z+.-]+;base64,/.test(url)) ? url : '';
+    return true;
+  };
+  /* 탐침 정확한 sentinel 검증 — 부분 판독(예: '연락처 010 Email')이 언어 플래그를 통과하지 않는다.
+     한국어는 완장 전화번호 숫자열(01012345678), 영문은 메일 주소 전체(hong@example.com)를 요구한다. */
+  function judgeLangProbe(res) {
+    var data = (res && res.data) || {};
+    var txt = String(data.text || '');
+    if (!txt && data.words) txt = data.words.map(function (w) { return (w && w.text) || ''; }).join(' ');
+    var compact = txt.replace(/\s+/g, '');
+    var digits = compact.replace(/[^0-9]/g, '');
+    var kr = /[가-힣]{2,}/.test(txt) && digits.indexOf('01012345678') >= 0;
+    var en = /hong@example\.com/i.test(compact);
+    return { kr: kr, en: en, ok: kr && en };
+  }
+
+  /* 초기화 — 전체 deadline + errorHandler bridge + 세대 검사 + 늦은 worker 종료 + 코어 fallback.
+     tesseract.js 5.1.1 createWorker 는 language/init job 거부를 내부 catch 로 삼켜 promise 가 settle 되지 않는다.
+     errorHandler 로 즉시 실패를 받고, 실패하면 같은 시도 안에서 다음 로컬 코어로 한 번 넘어간다.
+     캐시는 쓰지 않는다(cacheMethod:'none' — 누락/손상 모델 응답이 캐시에 남아 이후 로드를 오염시키지 않게 격리 cold start).
+     직전 실패가 냉각(cooldown) 안이면 반복 초기화 없이 같은 오류로 바로 거절한다(fatal failure 반복 init 방지). */
   function ensureOcr() {
-    if (OCR.worker) return Promise.resolve(OCR.worker);
+    if (OCR.worker && OCR.mode === 'ready') return Promise.resolve(OCR.worker);
     if (OCR.loading) return OCR.loading;
+    if (OCR.failedAt && (nowMs() - OCR.failedAt) < OCR_TIMEOUT.cooldown) {
+      return Promise.reject(ocrErr(OCR.err || 'ocr_unavailable', OCR.err || 'OCR 초기화 실패'));
+    }
+    var myGen = OCR.gen;
+    var myInit = ++OCR.initId;
     var t0 = nowMs();
     OCR.mode = 'loading';
-    OCR.loading = loadTesseractScript().then(function (Tess) {
-      /* workerBlobURL:false — Worker 를 vendor 경로에서 직접 띄워야 그 안에서 상대 경로
-         (tesseract-core-simd-lstm.wasm)가 vendor 폴더 기준으로 풀린다. */
-      return Tess.createWorker('kor', 1, {
-        workerPath: baseUrl('worker.min.js'),
-        corePath: baseUrl('tesseract-core-simd-lstm.js'),
-        langPath: baseUrl(''),                       /* 폴더 — 그 안의 kor.traineddata.gz */
-        workerBlobURL: false,
-        gzip: true,
-        logger: function () { /* 진행률은 화면에서 따로 표시한다 */ }
-      });
-    }).then(function (worker) {
-      OCR.worker = worker;
-      OCR.mode = 'ready';
-      OCR.loadMs = nowMs() - t0;
-      return worker.setParameters({ tessedit_pageseg_mode: '7', preserve_interword_spaces: '1' })
-        .then(function () { return worker; }, function () { return worker; });
-    }).catch(function (e) {
+    OCR.err = '';
+    OCR.failedAt = 0;
+    OCR.langProbe = null;
+    var cands = coreCandidates();
+    if (!cands.length) {
       OCR.mode = 'none';
-      OCR.err = String((e && e.message) || e);
-      OCR.loading = null;
-      throw e;
+      OCR.err = 'ocr_unsupported_device';
+      OCR.failedAt = nowMs();
+      var ue = ocrErr('ocr_unsupported_device', '이 브라우저는 로컬 글자 판독(WASM)을 지원하지 않습니다');
+      return Promise.reject(ue);
+    }
+    var promise = new Promise(function (resolve, reject) {
+      var done = false;
+      var timer = null;
+      var offCancel = null;
+      var ci = 0;
+      var attempt = null;
+      var lastCode = 'ocr_unavailable';
+      function cleanup() { if (timer) { clearTimeout(timer); timer = null; } if (offCancel) { offCancel(); offCancel = null; } }
+      function fail(err) {
+        if (done) return; done = true; cleanup();
+        attempt = null;
+        var code = codeOf(err, 'ocr_unavailable');
+        if (myGen === OCR.gen && myInit === OCR.initId) {
+          OCR.mode = 'none';
+          OCR.err = code;
+          OCR.loading = null;
+          OCR.failedAt = nowMs();
+          OCR.worker = null;
+          terminateRaw();
+        }
+        reject(err);
+      }
+      function ok(worker) {
+        if (done) return; done = true; cleanup();
+        if (myGen !== OCR.gen || myInit !== OCR.initId) {
+          /* 늦게 도착한 worker — 이 worker 만 종료하고 현재 상태·다른 시도는 건드리지 않는다 */
+          terminateWorkerRef(worker);
+          reject(ocrErr('ocr_cancelled', '취소된 OCR 초기화'));
+          return;
+        }
+        OCR.worker = worker;
+        OCR.mode = 'ready';
+        OCR.loadMs = nowMs() - t0;
+        OCR.loading = null;
+        OCR.err = '';
+        OCR.failedAt = 0;
+        resolve(worker);
+      }
+      /* 이 시도(created)가 아직 현재 초기화의 현역인지 — 늦은 reject/errorHandler/전역 상태 변경 전에 확인한다.
+         D01 경합: SIMD 시도 A 의 errorHandler 가 portable B 를 띄운 뒤, A 의 setParameters 거부가
+         늦게 도착해 전역 Worker 를 terminateRaw 로 죽이고 다음 후보로 넘어가 B 까지 파괴하던 문제. */
+      function attemptAlive(created) {
+        return !done && attempt === created && myGen === OCR.gen && myInit === OCR.initId;
+      }
+      function failAttempt(msg, created, myWorkers) {
+        if (done) return;
+        if (created !== undefined && attempt !== created) {
+          /* 이미 버려진(늦은) 시도의 오류 — 그 시도의 worker 만 정리하고 현재 시도·전역 상태는 그대로 둔다 */
+          terminateList(myWorkers || []);
+          return;
+        }
+        if (myGen !== OCR.gen || myInit !== OCR.initId) {
+          terminateList(myWorkers || []);
+          return;
+        }
+        attempt = null;
+        /* 이 시도가 만든 worker 만 정리 — 다른(현재 유효한) 시도의 worker 는 건드리지 않는다 */
+        if (myWorkers && myWorkers.length) terminateList(myWorkers);
+        else terminateRaw();
+        var s = String(msg || '');
+        if (/not supported|unsupported|simd|invalid opcode|compile|magic|wasm/i.test(s)) lastCode = 'ocr_unsupported_device';
+        else lastCode = 'ocr_unavailable';
+        OCR.lastInitError = s.slice(0, 240);
+        setTimeout(function () {
+          if (done) return;
+          if (myGen !== OCR.gen || myInit !== OCR.initId) return;
+          tryNext(window.Tesseract);
+        }, 0);
+      }
+      function tryNext(Tess) {
+        if (done) return;
+        if (myGen !== OCR.gen || myInit !== OCR.initId) { fail(ocrErr('ocr_cancelled')); return; }
+        if (ci >= cands.length) {
+          fail(ocrErr(lastCode, 'OCR 초기화 실패(' + cands.map(function (c) { return c.id; }).join(',') + ')'));
+          return;
+        }
+        var cand = cands[ci++];
+        OCR.activeCore = cand.id;
+        terminateRaw();   /* 이전 후보 시도의 worker 정리(현재 시도는 아직 없음) */
+        var token = { core: cand.id };
+        var created = null;
+        var myWorkers = [];
+        var probeSpec = makeLangProbeSpec();
+        var probeUrl = '';
+        var probeBuildErr = '';
+        if (probeSpec.ok) probeUrl = probeSpec.url;
+        else if (probeSpec.noDom) {
+          /* DOM 자체가 없는 합성 런타임 — 명시적 주입이 있을 때만 탐침을 진행한다. */
+          if (OCR.syntheticProbeUrl) probeUrl = OCR.syntheticProbeUrl;
+          else probeBuildErr = 'language_probe_failed probe_no_dom_no_synthetic';
+        } else {
+          probeBuildErr = 'language_probe_failed ' + (probeSpec.error || 'probe_build_failed');
+        }
+        if (!probeUrl) {
+          /* 탐침을 만들지 못하면 생략하고 ready 로 넘기지 않는다(fail-closed). */
+          lastCode = 'ocr_unavailable';
+          OCR.lastInitError = probeBuildErr.slice(0, 240);
+          setTimeout(function () { if (!done && myGen === OCR.gen && myInit === OCR.initId) tryNext(Tess); }, 0);
+          return;
+        }
+        attempt = token;
+        try {
+          created = trackWorkers(function () {
+            return Tess.createWorker(['kor', 'eng'], 1, {
+              workerPath: baseUrl('worker.min.js'),
+              corePath: baseUrl(cand.js),
+              langPath: baseUrl(''),                   /* 폴더 — 그 안의 kor·eng.traineddata.gz */
+              workerBlobURL: false,
+              gzip: true,
+              cacheMethod: 'none',                     /* 격리 cold start — 손상/누락 자산이 캐시에 남지 않는다 */
+              logger: function () { /* 진행률은 화면에서 따로 표시한다 */ },
+              errorHandler: function (msg) {
+                /* tesseract.js 5.1.1 은 load 외 job 거부 시 errorHandler 가 없으면 throw 한다 — 여기서 받는다.
+                   늦게 도착한(버려진) 시도의 errorHandler 는 현재 시도에 아무 영향이 없다. */
+                var m = String((msg && msg.message) || msg || 'ocr_worker_error');
+                if (attemptAlive(token)) failAttempt(m, token, myWorkers);
+              }
+            });
+          }, myWorkers);
+        } catch (e) {
+          lastCode = 'ocr_unavailable';
+          if (attempt === token) attempt = null;
+          terminateList(myWorkers);
+          setTimeout(function () { if (!done && myGen === OCR.gen && myInit === OCR.initId) tryNext(Tess); }, 0);
+          return;
+        }
+        Promise.resolve(created).then(function (worker) {
+          /* 늦은 resolve: 이 시도가 아니면 그 worker 만 종료 */
+          if (!attemptAlive(token)) { terminateWorkerRef(worker); terminateList(myWorkers); return; }
+          var sp;
+          try { sp = worker.setParameters({ tessedit_pageseg_mode: '7', preserve_interword_spaces: '1' }); }
+          catch (e) {
+            if (attemptAlive(token)) failAttempt((e && e.message) || e, token, myWorkers);
+            else { terminateWorkerRef(worker); terminateList(myWorkers); }
+            return;
+          }
+          var probeReject = function (e) {
+            /* 늦은 setParameters/recognize 거부 — 이미 버려진 시도면 그 worker 만 종료하고 끝낸다 */
+            if (!attemptAlive(token)) { terminateWorkerRef(worker); terminateList(myWorkers); return; }
+            terminateWorkerRef(worker);
+            failAttempt((e && e.message) || e, token, myWorkers);
+          };
+          Promise.resolve(sp).then(function () {
+            if (!attemptAlive(token)) { terminateWorkerRef(worker); terminateList(myWorkers); return; }
+            var tPr = nowMs();
+            var p2;
+            try { p2 = worker.setParameters({ tessedit_pageseg_mode: '6' }); } catch (e) { probeReject(e); return; }
+            Promise.resolve(p2).then(function () {
+              if (!attemptAlive(token)) { terminateWorkerRef(worker); terminateList(myWorkers); return; }
+              return Promise.resolve(worker.recognize(probeUrl));
+            }, probeReject).then(function (res) {
+              if (!attemptAlive(token)) { terminateWorkerRef(worker); terminateList(myWorkers); return; }
+              var pj = judgeLangProbe(res);
+              pj.ms = Math.round(nowMs() - tPr);
+              OCR.langProbe = pj;
+              if (!pj.ok) {
+                /* 모델 손상 등으로 KR/EN 을 모두 읽지 못하면 ready 로 넘기지 않는다 */
+                terminateWorkerRef(worker);
+                failAttempt('language_probe_failed kr=' + pj.kr + ' en=' + pj.en, token, myWorkers);
+                return;
+              }
+              var p3;
+              try { p3 = worker.setParameters({ tessedit_pageseg_mode: '7', preserve_interword_spaces: '1' }); } catch (e) { probeReject(e); return; }
+              Promise.resolve(p3).then(function () {
+                if (!attemptAlive(token)) { terminateWorkerRef(worker); terminateList(myWorkers); return; }
+                ok(worker);
+              }, probeReject);
+            }, probeReject);
+          }, probeReject);
+        }, function (e) {
+          if (attempt === token) failAttempt((e && e.message) || e, token, myWorkers);
+          else terminateList(myWorkers);
+        });
+      }
+      timer = setTimeout(function () { fail(ocrErr('ocr_init_timeout', 'OCR 초기화 시간 초과')); }, OCR_TIMEOUT.init);
+      offCancel = onCancel(myGen, function (reason) { fail(ocrErr(reason || 'ocr_cancelled', '취소된 OCR 초기화')); });
+      loadTesseractScript().then(function (Tess) {
+        if (done) return;
+        if (myGen !== OCR.gen) { fail(ocrErr('ocr_cancelled')); return; }
+        tryNext(Tess);
+      }, function (e) { fail(e); });
     });
-    return OCR.loading;
+    /* 외부에서 이 promise 를 await 하지 않는 경로(취소 뒤 정리 등)에서 unhandledrejection 이 생기지 않게 한다. */
+    promise.catch(function () { /* noop */ });
+    OCR.loading = promise;
+    return promise;
   }
+
+  /* 검증용 — 초기화 경합(late setParameters rejection) 단위 시험에서 직접 호출한다. */
+  T._ensureOcr = function () { return ensureOcr(); };
 
   /* 화면이 한가할 때 미리 받아 둔다 — 첫 사진에서 기다리지 않게 */
   T.preload = function () {
     if (!settings.ocr) return;
-    var go = function () { ensureOcr().catch(function () { /* 없으면 글자 가림만 건너뛴다 */ }); };
+    if (OCR.mode === 'ready' || OCR.mode === 'loading') return;
+    var gen = OCR.gen;
+    var go = function () {
+      if (gen !== OCR.gen) return;
+      ensureOcr().catch(function () { /* 없으면 글자 가림만 건너뛴다 */ });
+    };
     if (typeof requestIdleCallback === 'function') requestIdleCallback(go, { timeout: 5000 });
     else setTimeout(go, 1500);
   };
+
+  /* 실패 메모 지우기 — 새 첨부 시도(사용자 동작)나 「다시 시도」에서 호출한다. */
+  T.retryOcr = function () {
+    OCR.failedAt = 0;
+    if (OCR.mode === 'none') { OCR.mode = 'idle'; OCR.err = ''; }
+    return true;
+  };
+  /* 진행 중인 OCR(초기화·스캔·대기) 취소 — 문서·계정 전환, 페이지 숨김에서 호출한다.
+     준 유휴 워커는 그대로 두어 다음 사진의 초기화 비용을 아낀다. */
+  T.cancel = function (reason) {
+    /* 취소는 항상 ocr_cancelled 코드로 진행 중 작업·대기자를 깨운다(사용자가 문서/계정을 바꾼 정상 흐름). */
+    if (OCR.busy || OCR.mode === 'loading' || OCR.loading) dropOcr('ocr_cancelled', false);
+    else { OCR.gen++; fireCancel('ocr_cancelled'); }
+    OCR.crops = 0;
+    T.cancelReason = reason || '';
+    return true;
+  };
+  Object.freeze ? (function () { try { Object.freeze(OCR_TIMEOUT); } catch (e) { /* ignore */ } })() : 0;
 
   /* 한 줄 상자를 잘라 회색조·대비 정규화 이미지로 만든다(작은 글자는 2배로 키운다) */
   function cropFor(canvas, r) {
@@ -588,15 +1029,75 @@
     return out;
   }
 
-  /* 상자 하나 → 단어 상자·글자 (실패하면 null) */
-  async function readRegion(worker, canvas, r, psm) {
+  /* 한 작업(setParameters·recognize)에 유한 timeout 과 취소를 건다.
+     timeout 이면 그 자리에서 워커를 버리고(세대 증가) 오류를 던진다 — 같은 스캔의 나머지 줄도 즉시 실패한다.
+     일반 recognize 거부(작업 오류)는 null 로 돌려 다음 모드 재시도를 허용한다. */
+  function runOcrOp(gen, ms, code, fn) {
+    return new Promise(function (resolve, reject) {
+      if (gen !== OCR.gen) { reject(ocrErr(OCR.err || 'ocr_cancelled')); return; }
+      var done = false, timer = null, off = null;
+      function finish(ok, v) {
+        if (done) return; done = true;
+        if (timer) { clearTimeout(timer); timer = null; }
+        if (off) { off(); off = null; }
+        ok ? resolve(v) : reject(v);
+      }
+      off = onCancel(gen, function (reason) { finish(false, ocrErr(reason || 'ocr_cancelled')); });
+      timer = setTimeout(function () {
+        finish(false, ocrErr(code || 'ocr_task_timeout', 'OCR 작업 시간 초과'));
+        invalidateBusyWorker(code || 'ocr_task_timeout');
+      }, ms);
+      var p;
+      try { p = Promise.resolve(fn()); } catch (e) { finish(false, e); return; }
+      p.then(function (v) { finish(true, v); }, function (e) { finish(false, e); });
+    });
+  }
+
+  /* whole-scan deadline 에서 남은 시간으로 한 작업의 timeout·오류 코드를 정한다.
+     남은 시간이 없으면 0/ocr_scan_timeout — 호출부가 그 자리에서 부분 가림을 보존하고 끝낸다. */
+  function opTimeBudget(deadline) {
+    if (!deadline) return { ms: OCR_TIMEOUT.task, code: 'ocr_task_timeout', remain: OCR_TIMEOUT.task };
+    var remain = deadline - nowMs();
+    if (remain <= 0) return { ms: 0, code: 'ocr_scan_timeout', remain: 0 };
+    var ms = Math.min(OCR_TIMEOUT.task, Math.max(1, Math.ceil(remain)));
+    return { ms: ms, code: (remain < OCR_TIMEOUT.task ? 'ocr_scan_timeout' : 'ocr_task_timeout'), remain: remain };
+  }
+  /* 스캔 전체 deadline 안에서 초기화를 기다린다 — init 이 느려도 스캔은 45s 안에 유한 종료. */
+  function ensureOcrWithin(gen, deadline) {
+    var remain = deadline ? (deadline - nowMs()) : OCR_TIMEOUT.init;
+    if (gen !== OCR.gen) return Promise.reject(ocrErr('ocr_cancelled'));
+    if (remain <= 0) return Promise.reject(ocrErr('ocr_scan_timeout', 'OCR 스캔 시간 초과'));
+    var timer = null;
+    var timeoutP = new Promise(function (_, rej) {
+      timer = setTimeout(function () { timer = null; rej(ocrErr('ocr_scan_timeout', 'OCR 스캔 시간 초과')); }, Math.max(1, Math.ceil(remain)));
+    });
+    return Promise.race([ensureOcr(), timeoutP]).then(function (w) {
+      if (timer) { clearTimeout(timer); timer = null; }
+      return w;
+    }, function (e) {
+      if (timer) { clearTimeout(timer); timer = null; }
+      throw e;
+    });
+  }
+
+  /* 상자 하나 → 단어 상자·글자 (실패하면 null). timeout·취소는 throw(code) 로 알린다. */
+  async function readRegion(worker, canvas, r, psm, gen, deadline) {
     var crop = cropFor(canvas, r);
     if (!crop) return null;
     if (psm) {
-      try { await worker.setParameters({ tessedit_pageseg_mode: String(psm) }); } catch (e) { /* ignore */ }
+      var b1 = opTimeBudget(deadline);
+      if (b1.remain <= 0) throw ocrErr('ocr_scan_timeout', 'OCR 스캔 시간 초과');
+      try { await runOcrOp(gen, b1.ms, b1.code, function () { return worker.setParameters({ tessedit_pageseg_mode: String(psm) }); }); }
+      catch (e) { if (e && (e.code === 'ocr_task_timeout' || e.code === 'ocr_scan_timeout' || e.code === 'ocr_cancelled' || e.code === 'ocr_init_timeout' || e.code === 'ocr_unavailable')) throw e; /* setParameters 일반 실패는 무시하고 계속 */ }
     }
+    var b2 = opTimeBudget(deadline);
+    if (b2.remain <= 0) throw ocrErr('ocr_scan_timeout', 'OCR 스캔 시간 초과');
     var res = null;
-    try { res = await worker.recognize(crop.dataUrl); } catch (e) { return null; }
+    try { res = await runOcrOp(gen, b2.ms, b2.code, function () { return worker.recognize(crop.dataUrl); }); }
+    catch (e) {
+      if (e && (e.code === 'ocr_task_timeout' || e.code === 'ocr_cancelled' || e.code === 'ocr_scan_timeout')) throw e;
+      return null;
+    }
     var data = (res && res.data) || {};
     var words = [];
     (data.words || []).forEach(function (b) {
@@ -676,11 +1177,12 @@
      문서 OCR 은 한국어를 「사 번 : 4 1 2 3 4」처럼 띄여 내놓는다 — 그래서 공백을 빼고도 검사한다. */
   T.classifyLine = function (lineText, opts) {
     var mode = (opts && opts.mode) || 'photo';
+    var snap = (opts && opts._snap) || makeSnap();
     var line = String(lineText || '');
     var sq = squeeze(line);
     if (!sq) return { blur: false, kind: '', why: 'empty' };
     var probe = mode === 'doc' ? sq : line;
-    var toks = termTokens();
+    var toks = termTokens(snap);
     for (var i = 0; i < toks.length; i++) {
       if (sq.indexOf(toks[i].t) >= 0) return { blur: true, kind: toks[i].kind, why: 'term:' + toks[i].kind };
     }
@@ -690,7 +1192,7 @@
     if (BIZ_RE.test(probe)) return { blur: true, kind: 'biz', why: 'biz' };
     if (CORP_RE.test(probe) || RRN_RE.test(probe)) return { blur: true, kind: 'id', why: 'id' };
     if (PLATE_RE.test(sq)) return { blur: true, kind: 'plate', why: 'plate' };
-    if (EMP_LABEL_RE.test(probe)) return { blur: true, kind: 'emp', why: 'emp' };
+    if (EMP_LABEL_RE.test(sq)) return { blur: true, kind: 'emp', why: 'emp' };
     if (mode === 'doc') {
       if (hasName(probe)) return { blur: true, kind: 'name', why: 'name' };
     } else if (NAME_TITLE_RE.test(probe) || NAME_LABEL_RE.test(probe)) {
@@ -782,60 +1284,15 @@
   /* 줄 판정(verdict)에 따라 덮을 글자 구간을 돌려준다. 비어 있으면 줄 전체를 덮는다.
      「내가 지정한 회사명·팀·부서·책임자」(term)는 안전 문구 필터를 거치지 않는다 —
      「산업안전팀」처럼 「안전」이 들어간 부서명도 가려야 하기 때문이다. */
-  function blurSpansFor(words, verdict, lineText) {
-    var chars = charsOfLine(words);
-    if (!chars.length) return [];
-    var cm = compactOf(chars);
-    var compact = cm.compact, map = cm.map;
-    var spans = [];
-    var termSpans = [];
-
-    if (verdict.why && verdict.why.indexOf('term:') === 0) {
-      var toks = termTokens();
-      toks.forEach(function (tk) {
-        var i = compact.indexOf(tk.t);
-        while (i >= 0) {
-          termSpans.push({ s: map[i], e: map[i + tk.t.length - 1] });
-          i = compact.indexOf(tk.t, i + 1);
-        }
-      });
-    } else if (verdict.kind === 'phone') {
-      spans = findSpans(compact, map, PHONE_RE, 0);
-    } else if (verdict.kind === 'email') {
-      spans = findSpans(compact, map, EMAIL_RE, 0);
-    } else if (verdict.kind === 'biz') {
-      spans = findSpans(compact, map, BIZ_RE, 0);
-    } else if (verdict.kind === 'id') {
-      spans = findSpans(compact, map, RRN_RE, 0);
-      if (!spans.length) spans = findSpans(compact, map, CORP_RE, 0);
-    } else if (verdict.kind === 'plate') {
-      spans = findSpans(compact, map, /(\d{2,3})[가-힣]{1,2}(\d{4})/, 0);
-    } else if (verdict.kind === 'name') {
-      spans = findSpans(compact, map, NAME_TITLE_RE, 1);
-      if (!spans.length) spans = findSpans(compact, map, NAME_LABEL_RE, 2);
-    } else if (verdict.kind === 'emp') {
-      spans = findSpans(compact, map, EMP_LABEL_RE, 2);
-    } else if (verdict.kind === 'company' && verdict.why === 'org') {
-      /* 문서: 「㈜대한테크」처럼 법인 표기 + 상호만 덮는다(그 줄의 작업 내용은 남긴다) */
-      spans = findSpans(compact, map, DOC_ORG_RE, 0);
-      if (!spans.length) {
-        var i3 = compact.indexOf(squeeze(lineText));
-        if (i3 >= 0) spans.push({ s: map[i3], e: map[i3 + squeeze(lineText).length - 1] });
-      }
-    } else if (verdict.kind === 'company' || verdict.kind === 'dept') {
-      var i2 = compact.indexOf(squeeze(lineText));
-      if (i2 >= 0) spans.push({ s: map[i2], e: map[i2 + squeeze(lineText).length - 1] });
-    } else if (verdict.kind === 'number') {
-      spans = findSpans(compact, map, /\d{6,}/, 0);
+  function blurSpansFor(words, verdict, lineText, snap) {
+    /* A single line can contain more than one type of private information.
+       The first matching type is a label only, not the only region to redact. */
+    var boxes = spansForDoc(words, lineText, snap);
+    if (verdict.kind === 'number') {
+      var chars = charsOfLine(words), cm = compactOf(chars);
+      boxes = boxes.concat(spansToBoxes(chars, findSpans(cm.compact, cm.map, /\d{6,}/, 0)));
     }
-
-    /* 안전 문구가 섞인 구간은 통째로 덮지 않는다 — 남길 글자는 남긴다
-       (단, 내가 지정한 회사명·부서·책임자 term 은 예외 — 사용자가 가리라고 한 값이다) */
-    spans = spans.filter(function (sp) {
-      var t = chars.slice(sp.s, sp.e + 1).map(function (c) { return c.ch; }).join('');
-      return !SAFE_RE.test(t);
-    });
-    return spansToBoxes(chars, spans.concat(termSpans));
+    return mergeOverlap(boxes);
   }
 
   /* 문서 모드 — 한 줄에서 「가릴 패턴을 전부」 찾는다.
@@ -853,13 +1310,13 @@
     { re: NAME_LABEL_RE, gi: 2, name: true },
     { re: DOC_ORG_RE, gi: 0 }
   ];
-  function spansForDoc(words, lineText) {
+  function spansForDoc(words, lineText, snap) {
     var chars = charsOfLine(words);
     if (!chars.length) return [];
     var cm = compactOf(chars);
     var compact = cm.compact, map = cm.map;
     var spans = [], termSpans = [];
-    termTokens().forEach(function (tk) {
+    termTokens(snap).forEach(function (tk) {
       var i = compact.indexOf(tk.t);
       while (i >= 0) {
         termSpans.push({ s: map[i], e: map[i + tk.t.length - 1] });
@@ -868,12 +1325,14 @@
     });
     DOC_PATTERNS.forEach(function (pt) {
       try {
-        findSpans(compact, map, pt.re, pt.gi, pt.name ? nameLike : null).forEach(function (sp) { spans.push(sp); });
+        findSpans(compact, map, pt.re, pt.gi, pt.name ? nameLike : null).forEach(function (sp) {
+          var matched = chars.slice(sp.s, sp.e + 1).map(function (c) { return c.ch; }).join('');
+          /* Strong structured identifiers must be masked even when an email
+             address contains a word like FIRE or STOP. Only heuristic names
+             are screened against safety words. */
+          if (!pt.name || !SAFE_RE.test(matched)) spans.push(sp);
+        });
       } catch (e) { /* 패턴 하나가 실패해도 나머지는 그대로 */ }
-    });
-    spans = spans.filter(function (sp) {
-      var t = chars.slice(sp.s, sp.e + 1).map(function (c) { return c.ch; }).join('');
-      return !SAFE_RE.test(t);
     });
     var boxes = spansToBoxes(chars, spans.concat(termSpans));
     /* 같은 글자를 두 규칙이 잡으면 상자가 겹친다 — 눈에 잘게 보이지 않게 합친다 */
@@ -905,17 +1364,104 @@
   var MAX_REGIONS = 26;
   T.MAX_REGIONS = MAX_REGIONS;
 
+  /* 스캔 직렬화 — 한 번에 한 스캔만 워커를 통째로 점유한다(공유 PSM·작업 섞임 방지).
+     대기 상한(queueMax)을 넘으면 ocr_busy 로 바로 거절하고, 대기 중에도 whole-scan deadline 을 넘기면
+     ocr_scan_timeout 으로 깨운다(20파일 같은 연속 첨부에서도 전체 소요가 유한하게 묶인다). */
+  function acquireScanSlot(gen, deadline) {
+    return new Promise(function (resolve, reject) {
+      var done = false, released = false, off = null, waitTimer = null;
+      var waiter = null;
+      function clearWait() { if (waitTimer) { clearTimeout(waitTimer); waitTimer = null; } }
+      function releaseOnce() {
+        if (released) return; released = true;
+        var next = OCR.queue.shift();
+        if (next) { try { next.grant(); } catch (e) { OCR.busy = false; } } else OCR.busy = false;
+      }
+      function grant() {
+        if (done) return; done = true;
+        clearWait();
+        if (off) { off(); off = null; }
+        if (gen !== OCR.gen) { releaseOnce(); reject(ocrErr(OCR.err || 'ocr_cancelled')); return; }
+        if (deadline && nowMs() >= deadline) {
+          releaseOnce();
+          reject(ocrErr('ocr_scan_timeout', 'OCR 스캔 시간 초과'));
+          return;
+        }
+        resolve(releaseOnce);
+      }
+      function abort(reason) {
+        if (done) return; done = true;
+        clearWait();
+        if (off) { off(); off = null; }
+        if (waiter) { var i = OCR.queue.indexOf(waiter); if (i >= 0) OCR.queue.splice(i, 1); }
+        reject(ocrErr(reason || 'ocr_cancelled'));
+      }
+      off = onCancel(gen, abort);
+      if (done) return;
+      if (!OCR.busy) { OCR.busy = true; grant(); return; }
+      if (OCR.queue.length >= OCR_TIMEOUT.queueMax) { abort('ocr_busy'); return; }
+      if (deadline) {
+        var remain = deadline - nowMs();
+        if (remain <= 0) { abort('ocr_scan_timeout'); return; }
+        waitTimer = setTimeout(function () {
+          waitTimer = null;
+          abort('ocr_scan_timeout');
+        }, remain);
+      }
+      waiter = { grant: grant, abort: abort };
+      OCR.queue.push(waiter);
+    });
+  }
+
+  function emptyScanOut(error) {
+    return { regions: [], kept: [], engine: 'detect', ms: 0, loadMs: 0, error: error || '', candidates: 0, ocr: false, detectMs: 0, unverified: true };
+  }
+
   /* canvas → {regions:[{x,y,w,h,kind,text,conf}], kept:[{x,y,w,h,text,why}], engine, ms} */
-  T.scan = async function (canvas, opts) {
-    opts = opts || {};
+  async function scanPhotoCore(canvas, opts, snap, gen, parentDeadline) {
     var t0 = nowMs();
-    var out = { regions: [], kept: [], engine: 'detect', ms: 0, loadMs: 0, error: '', candidates: 0, ocr: false, detectMs: 0 };
+    var out = { regions: [], kept: [], engine: 'detect', ms: 0, loadMs: 0, error: '', candidates: 0, ocr: false, detectMs: 0, unverified: false };
     if (!canvas || !canvas.width) return out;
+    var deadline = parentDeadline || (t0 + OCR_TIMEOUT.scan);
+    var blur = [];
+    /* 실패해도 그때까지 모은 부분 가림 영역을 보존하고 unverified 를 명시한다 */
+    function fail(code) {
+      out.error = code;
+      out.unverified = true;
+      try { out.regions = mergeLineBoxes(dedupe(blur)); } catch (e) { out.regions = []; }
+      out.ms = Math.round(nowMs() - t0);
+      return out;
+    }
+    if (snap.ocr && canvas.width / Math.max(1, canvas.height) >= 3.5) {
+      var lineScan = await scanDocCore(canvas, { mode: 'photo', side: opts.side || 1280, maxLines: opts.maxRegions || MAX_REGIONS, psm: 7 }, snap, gen, deadline);
+      if (lineScan.regions.length) { lineScan.fallback = true; lineScan.candidates = lineScan.lines; return lineScan; }
+      /* 초기화 실패·취소·시간 초과면 같은 워커로 다시 시도하지 않고 그대로 알린다 */
+      if (isFatalOcrError(lineScan.error) || gen !== OCR.gen) {
+        if (gen !== OCR.gen) lineScan.error = lineScan.error || OCR.err || 'ocr_cancelled';
+        lineScan.fallback = true; lineScan.candidates = lineScan.lines; return lineScan;
+      }
+      /* This is a bounded fallback for isolated label images; don't assume no
+         text when a single-line pass failed. */
+      var blockScan = await scanDocCore(canvas, { mode: 'photo', side: opts.side || 1280, maxLines: opts.maxRegions || MAX_REGIONS, psm: 6 }, snap, gen, deadline);
+      blockScan.fallback = true; blockScan.candidates = blockScan.lines;
+      if (!blockScan.regions.length && !blockScan.error && (!lineScan.lines || !blockScan.lines)) { blockScan.error = 'ocr_no_text_unverified'; blockScan.unverified = true; }
+      return blockScan;
+    }
     var det = T.detect(canvas, opts);
     out.candidates = det.regions.length;
     out.detectMs = det.ms;
-    if (!det.regions.length) { out.ms = Math.round(nowMs() - t0); return out; }
-    if (!settings.ocr) { out.error = 'ocr_off'; out.ms = Math.round(nowMs() - t0); return out; }
+    if (!det.regions.length) {
+      if (!snap.ocr) { out.error = 'ocr_off'; out.ms = Math.round(nowMs() - t0); return out; }
+      /* Region detection is not evidence of no text. A single bounded OCR pass
+         preserves small isolated labels instead of silently skipping them. */
+      var fallback = await scanDocCore(canvas, { mode: 'photo', side: opts.side || 1280, maxLines: opts.maxRegions || MAX_REGIONS }, snap, gen, deadline);
+      if (gen !== OCR.gen) fallback.error = fallback.error || OCR.err || 'ocr_cancelled';
+      fallback.fallback = true;
+      fallback.candidates = det.regions.length;
+      fallback.detectMs = det.ms;
+      return fallback;
+    }
+    if (!snap.ocr) { out.error = 'ocr_off'; out.ms = Math.round(nowMs() - t0); return out; }
 
     /* 큰 상자부터 — 글자가 큰 표지·명찰을 먼저 읽는다(같은 줄이 겹쳐 잡힌 것은 하나만) */
     var uniq = [];
@@ -923,40 +1469,47 @@
       for (var q = 0; q < uniq.length; q++) if (iou(b, uniq[q]) > 0.55) return;
       uniq.push(b);
     });
-    var list = uniq.sort(function (a, b) { return (b.w * b.h) - (a.w * a.h); }).slice(0, opts.maxRegions || MAX_REGIONS);
+    var limit = opts.maxRegions || MAX_REGIONS;
+    var list = uniq.sort(function (a, b) { return (b.w * b.h) - (a.w * a.h); }).slice(0, limit);
+    if (uniq.length > limit) out.error = 'ocr_partial_regions';
     var worker;
     try {
-      worker = await ensureOcr();
+      worker = await ensureOcrWithin(gen, deadline);
     } catch (e) {
-      out.error = 'ocr_unavailable';
-      out.ms = Math.round(nowMs() - t0);
-      return out;
+      return fail(codeOf(e, 'ocr_unavailable'));
     }
+    if (gen !== OCR.gen) return fail(OCR.err || 'ocr_cancelled');
     out.ocr = true;
-    out.engine = 'tesseract.js-ko';
+    out.engine = 'tesseract.js-ko-en';
     OCR.crops = 0;
-    var blur = [];
     for (var i = 0; i < list.length; i++) {
+      if (gen !== OCR.gen) return fail(OCR.err || 'ocr_cancelled');
+      if (nowMs() >= deadline) { invalidateBusyWorker('ocr_scan_timeout'); return fail('ocr_scan_timeout'); }
       var r = list[i];
       var read = null;
-      try { read = await readRegion(worker, canvas, r, 7); } catch (e) { read = null; }
+      try { read = await readRegion(worker, canvas, r, 7, gen, deadline); }
+      catch (e) { OCR.crops++; return fail(codeOf(e, 'ocr_task_timeout')); }
       OCR.crops++;
       if (!read || !read.words.length) {
+        if (gen !== OCR.gen) return fail(OCR.err || 'ocr_cancelled');
+        if (nowMs() >= deadline) { invalidateBusyWorker('ocr_scan_timeout'); return fail('ocr_scan_timeout'); }
         /* 한 줄 모드로 못 읽으면 단일 블록 모드로 한 번 더 — 색 배경·기울어진 글자 보정 */
-        try { read = await readRegion(worker, canvas, r, 6); } catch (e) { read = null; }
+        try { read = await readRegion(worker, canvas, r, 6, gen, deadline); }
+        catch (e) { OCR.crops++; return fail(codeOf(e, 'ocr_task_timeout')); }
         OCR.crops++;
       }
       if (!read || !read.words.length) {
         out.kept.push({ x: r.x, y: r.y, w: r.w, h: r.h, text: '', why: 'noread' });
+        out.error = out.error || 'ocr_partial_unread';
         continue;
       }
       var line = read.words.map(function (w) { return w.text; }).join(' ');
-      var verdict = T.classifyLine(line, { mode: opts.mode || 'photo' });
+      var verdict = T.classifyLine(line, { mode: opts.mode || 'photo', _snap: snap });
       if (!verdict.blur) {
         out.kept.push({ x: r.x, y: r.y, w: r.w, h: r.h, text: line, why: verdict.why });
         continue;
       }
-      var parts = blurSpansFor(read.words, verdict, line);
+      var parts = blurSpansFor(read.words, verdict, line, snap);
       if (!parts.length) {
         /* 줄은 개인정보인데 구간을 못 골랐으면 줄 전체를 덮는다(놓침 방지) */
         blur.push({ x: r.x, y: r.y, w: r.w, h: r.h, kind: verdict.kind, text: line, conf: read.words[0].conf });
@@ -974,13 +1527,45 @@
         blur.push({ x: bx, y: by, w: bx2 - bx, h: by2 - by, kind: verdict.kind, text: line, conf: read.words[0].conf });
       });
     }
-    /* 한 줄 모드(7)로 돌렸으면 다음 사진을 위해 기본값으로 되돌린다 */
-    try { await worker.setParameters({ tessedit_pageseg_mode: '7' }); } catch (e) { /* ignore */ }
+    if (gen === OCR.gen) {
+      /* 한 줄 모드(7)로 돌렸으면 다음 사진을 위해 기본값으로 되돌린다 — 남은 시간을 지키고,
+         실패·취소(시간 초과, 문서/계정 전환, pagehide)는 조용히 삼키지 않고 명시적 오류와
+         unverified 로 남겨 그때까지 모은 부분 가림을 보존한 진 fail-closed 로 처리한다. */
+      var rb = opTimeBudget(deadline);
+      try {
+        if (rb.remain <= 0) throw ocrErr('ocr_scan_timeout', 'OCR 스캔 시간 초과');
+        await runOcrOp(gen, rb.ms, rb.code, function () { return worker.setParameters({ tessedit_pageseg_mode: '7' }); });
+      } catch (e) {
+        var rc = codeOf(e, 'ocr_task_timeout');
+        out.error = out.error || rc;
+        out.unverified = true;
+      }
+    } else {
+      /* final reset 을 시작하기 전에 세대가 바뀠 경우(취소·다른 오류로 무효화) — 밭은 것을 버리지 않고
+         ocr_cancelled(또는 옥리 코드)를 전파하고 unverified 를 유지한다. */
+      out.error = out.error || OCR.err || 'ocr_cancelled';
+      out.unverified = true;
+    }
     out.regions = mergeLineBoxes(dedupe(blur));
     out.ms = Math.round(nowMs() - t0);
     OCR.lastMs = out.ms;
     out.loadMs = Math.round(OCR.loadMs);
+    if (out.error) out.unverified = true;
     return out;
+  }
+
+  T.scan = async function (canvas, opts) {
+    opts = opts || {};
+    var snap = makeSnap();
+    var gen = OCR.gen;
+    var t0 = nowMs();
+    var deadline = t0 + OCR_TIMEOUT.scan;   /* 큐 대기·초기화·작업·final reset 모두 이 deadline 안에서 */
+    var release = null;
+    try { release = await acquireScanSlot(gen, deadline); }
+    catch (e) { return emptyScanOut(codeOf(e, 'ocr_cancelled')); }
+    try { return await scanPhotoCore(canvas, opts, snap, gen, deadline); }
+    catch (e) { return emptyScanOut(codeOf(e, 'ocr_unavailable')); }
+    finally { if (release) release(); }
   };
 
   /* ======================================= ①-b 문서(표·스캔) 줄 찾기 — OCR 한 번
@@ -1055,28 +1640,57 @@
     return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
   }
 
-  /* 문서 한 장 → {regions(가릴 곳), kept(남긴 줄), lines, ms, error} */
-  T.scanDoc = async function (canvas, opts) {
+  /* 문서 한 장 → {regions(가릴 곳), kept(남긴 줄), lines, ms, error}
+     스캔 슬롯 안에서만 호출된다(scanDocCore) — 공개 T.scanDoc 이 슬롯을 잡고 들어온다. */
+  async function scanDocCore(canvas, opts, snap, gen, parentDeadline) {
     opts = opts || {};
     var t0 = nowMs();
-    var out = { regions: [], kept: [], engine: 'tesseract.js-ko', ms: 0, error: '', lines: 0, ocr: false, chars: 0, mode: 'doc' };
+    var mode = opts.mode === 'photo' ? 'photo' : 'doc';
+    var out = { regions: [], kept: [], engine: 'tesseract.js-ko-en', ms: 0, error: '', lines: 0, ocr: false, chars: 0, mode: mode, unverified: false };
     if (!canvas || !canvas.width) return out;
-    if (!settings.ocr) { out.error = 'ocr_off'; return out; }
-    var prep = toDocCanvas(canvas, opts.side || 1600);
-    var worker;
-    try {
-      worker = await ensureOcr();
-    } catch (e) {
-      out.error = 'ocr_unavailable';
+    if (!snap.ocr) { out.error = 'ocr_off'; return out; }
+    if (gen !== OCR.gen) { out.error = OCR.err || 'ocr_cancelled'; out.unverified = true; return out; }
+    var deadline = Math.min(t0 + OCR_TIMEOUT.scan, parentDeadline || Infinity);
+    function failDoc(code) {
+      out.error = code || out.error || 'ocr_unavailable';
+      out.unverified = true;
       out.ms = Math.round(nowMs() - t0);
       return out;
     }
+    var prep = toDocCanvas(canvas, opts.side || 1600);
+    var worker;
+    try {
+      worker = await ensureOcrWithin(gen, deadline);
+    } catch (e) {
+      return failDoc(codeOf(e, 'ocr_unavailable'));
+    }
+    if (gen !== OCR.gen) return failDoc(OCR.err || 'ocr_cancelled');
     out.ocr = true;
-    try { await worker.setParameters({ tessedit_pageseg_mode: '6', preserve_interword_spaces: '1' }); } catch (e) { /* ignore */ }
+    var psm = opts.psm === 7 ? '7' : '6';
+    /* D01 — PSM·recognize·final reset 모두 whole-scan deadline 의 남은 시간으로 묶는다. */
+    var b1 = opTimeBudget(deadline);
+    if (b1.remain <= 0) return failDoc('ocr_scan_timeout');
+    try { await runOcrOp(gen, b1.ms, b1.code, function () { return worker.setParameters({ tessedit_pageseg_mode: psm, preserve_interword_spaces: '1' }); }); }
+    catch (e) { return failDoc(codeOf(e, 'ocr_task_timeout')); }
+    var b2 = opTimeBudget(deadline);
+    if (b2.remain <= 0) return failDoc('ocr_scan_timeout');
     var res = null;
-    try { res = await worker.recognize(prep.dataUrl); } catch (e) { out.error = 'ocr_failed'; out.ms = Math.round(nowMs() - t0); return out; }
-    try { await worker.setParameters({ tessedit_pageseg_mode: '7' }); } catch (e) { /* ignore */ }
+    try { res = await runOcrOp(gen, b2.ms, b2.code, function () { return worker.recognize(prep.dataUrl); }); }
+    catch (e) { return failDoc(codeOf(e, 'ocr_task_timeout')); }
     OCR.crops++;
+    if (gen !== OCR.gen) return failDoc(OCR.err || 'ocr_cancelled');
+    var resetErr = '';
+    try {
+      var b3 = opTimeBudget(deadline);
+      if (b3.remain <= 0) throw ocrErr('ocr_scan_timeout', 'OCR 스캔 시간 초과');
+      await runOcrOp(gen, b3.ms, b3.code, function () { return worker.setParameters({ tessedit_pageseg_mode: '7' }); });
+    } catch (e) {
+      resetErr = codeOf(e, 'ocr_task_timeout');
+      /* final reset 실패는 명시적 오류로 남긴다. 시간 초과·취소 모두 error 와 unverified 를
+         세우고, 이미 받은 인식 결과로 부분 가림을 보존한 채 돌려준다(취소도 결과를 버리지 않는다). */
+      out.error = out.error || resetErr;
+      out.unverified = true;
+    }
     var data = (res && res.data) || {};
     var words = data.words || [];
     if (!words.length && data.lines && data.lines.length) {
@@ -1086,11 +1700,13 @@
     out.lines = lines.length;
     var sx = canvas.width / prep.w, sy = canvas.height / prep.h;
     var maxLines = opts.maxLines || 80;
+    if (!lines.length) out.error = out.error || 'ocr_no_text_unverified';
+    else if (lines.length > maxLines) out.error = out.error || 'ocr_partial_lines';
     if (opts.detail) out.detail = [];
     lines.slice(0, maxLines).forEach(function (ln) {
       var text = ln.words.map(function (w) { return w.text; }).join(' ');
       out.chars += text.replace(/\s/g, '').length;
-      var verdict = T.classifyLine(text, { mode: 'doc' });
+      var verdict = T.classifyLine(text, { mode: mode, _snap: snap });
       var dbg = opts.detail ? { text: text, y: Math.round(ln.cy * sy), verdict: verdict, words: ln.words.map(function (w) { return [w.text, Math.round(w.x), Math.round(w.w)]; }) } : null;
       if (opts.detail) out.detail.push(dbg);
       if (!verdict.blur) {
@@ -1101,7 +1717,8 @@
       var words2 = ln.words.map(function (w) {
         return { text: w.text, x: w.x * sx, y: w.y * sy, w: w.w * sx, h: w.h * sy, conf: w.conf };
       });
-      var parts = spansForDoc(words2, text).map(function (b) { return expandToWords(b, words2); });
+      var rawParts = mode === 'photo' ? blurSpansFor(words2, verdict, text, snap) : spansForDoc(words2, text, snap);
+      var parts = rawParts.map(function (b) { return expandToWords(b, words2); });
       if (dbg) dbg.parts = parts.map(function (b) { return [Math.round(b.x), Math.round(b.y), Math.round(b.w), Math.round(b.h)]; });
       if (!parts.length) {
         /* 줄은 개인정보인데 구간을 못 골랐으면 그 줄 전체(단어 상자 범위)를 덮는다 */
@@ -1130,7 +1747,27 @@
     out.regions = dedupe(out.regions);
     out.ms = Math.round(nowMs() - t0);
     OCR.lastMs = out.ms;
+    if (out.error || resetErr) out.unverified = true;
     return out;
+  }
+
+  T.scanDoc = async function (canvas, opts) {
+    opts = opts || {};
+    var snap = makeSnap();
+    var mode = opts.mode === 'photo' ? 'photo' : 'doc';
+    var gen = OCR.gen;
+    var t0 = nowMs();
+    var deadline = t0 + OCR_TIMEOUT.scan;
+    var release = null;
+    try { release = await acquireScanSlot(gen, deadline); }
+    catch (e) {
+      return { regions: [], kept: [], engine: 'tesseract.js-ko-en', ms: 0, error: codeOf(e, 'ocr_cancelled'), lines: 0, ocr: false, chars: 0, mode: mode, unverified: true };
+    }
+    try { return await scanDocCore(canvas, opts, snap, gen, deadline); }
+    catch (e) {
+      return { regions: [], kept: [], engine: 'tesseract.js-ko-en', ms: 0, error: codeOf(e, 'ocr_unavailable'), lines: 0, ocr: false, chars: 0, mode: mode, unverified: true };
+    }
+    finally { if (release) release(); }
   };
 
   /* 같은 줄의 단어 상자를 하나로 — 가린 곳이 잘게 흩어져 보이지 않게 */

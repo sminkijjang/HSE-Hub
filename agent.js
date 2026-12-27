@@ -863,8 +863,24 @@ const HAI = (function () {
     return /load failed|failed to fetch|networkerror|network error|fetch failed|internet connection|network connection|timed? ?out|offline/.test(m);
   }
 
+  /* Issue #34 FIX03 — BYOK 전환·인증 실패 상태에서 사이트 기본 AI 로 묵시 fallback 금지(명시 차단) */
+  function hseAgentByokBlocked() {
+    const B = window.HSEBYOK;
+    if (!B || typeof B.analysisAllowed !== 'function' || typeof B.state !== 'function' || typeof B.payload !== 'function') return true;
+    try {
+      if (typeof B.analysisAllowed === 'function' && B.analysisAllowed() !== true) return true;
+      if (typeof B.state === 'function') { const st = B.state(); if (st && st.blocked === true) return true; }
+      if (typeof B.blocked === 'function') { const b = B.blocked(); if (b && b.blocked === true) return true; }
+      return false;
+    } catch (e) { return true; }   /* 상태 확인 예외 — fail-closed */
+  }
   /* 요청 1회 — 실패하면 e.retryable 로 재시도 가능 여부를 표시 */
   async function postOnce(question, history, signal) {
+    if (hseAgentByokBlocked()) {
+      const blockedErr = new Error('로그인 정보를 확인하는 중입니다. 계정 확인이 끝나면 다시 물어봐 주세요.');
+      blockedErr.blocked = true; blockedErr.retryable = false;
+      throw blockedErr;
+    }
     let res;
     /* 저장된 내 AI 키가 있을 때만 함께 보낸다(없으면 서버 기본 AI) */
     let keyBody = {};
@@ -1004,13 +1020,14 @@ const HAI = (function () {
   function pushError(question, err) {
     const detail = String((err && err.message) || err || '알 수 없는 오류');
     const isPriv = !!(err && err.privacyCode);
+    const isBlocked = !!(err && err.blocked);
     const privCats = (err && Array.isArray(err.privacyCategories) && err.privacyCategories.length) ? '<p class="text-[10.5px] text-rose-500 mt-1">감지 유형 코드: ' + esc(err.privacyCategories.join(', ')) + '</p>' : '';
-    const hint = isPriv ? '질문에서 개인정보로 의심되는 부분(전화번호·이름·사업장명 등)을 지운 뒤 다시 보내 주세요.' : '잠시 후 다시 시도하거나, 법규·조문 검색 탭에서 직접 검색해 보세요.';
+    const hint = isBlocked ? '계정 확인이 끝난 뒤 다시 물어봐 주세요.' : (isPriv ? '질문에서 개인정보로 의심되는 부분(전화번호·이름·사업장명 등)을 지운 뒤 다시 보내 주세요.' : '잠시 후 다시 시도하거나, 법규·조문 검색 탭에서 직접 검색해 보세요.');
     const box = pushAssistantHtml(`<div class="bg-rose-50 border border-rose-200 rounded-2xl rounded-tl-sm p-3">
-        <p class="text-[12px] text-rose-700 font-semibold">${isPriv ? '개인정보 보호를 위해 전송하지 않았습니다.' : '답변을 만들지 못했습니다.'}</p>
+        <p class="text-[12px] text-rose-700 font-semibold">${isBlocked ? '로그인 정보를 확인하는 중이라 보내지 않았습니다.' : (isPriv ? '개인정보 보호를 위해 전송하지 않았습니다.' : '답변을 만들지 못했습니다.')}</p>
         <p class="text-[11px] text-rose-600 mt-1 leading-relaxed">${esc(detail)}</p>${privCats}
         <p class="text-[11px] text-slate-500 mt-1">${hint}</p>
-        ${isPriv ? '' : '<button type="button" data-hai-retry class="mt-2 inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-[11.5px] font-bold transition active:scale-95">🔄 다시 시도</button>'}
+        ${(isPriv || isBlocked) ? '' : '<button type="button" data-hai-retry class="mt-2 inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-[11.5px] font-bold transition active:scale-95">🔄 다시 시도</button>'}
       </div>`);
     const btn = box && box.querySelector('[data-hai-retry]');
     if (btn) btn.addEventListener('click', function () {

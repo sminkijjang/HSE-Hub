@@ -15,7 +15,12 @@
 
   var SUPABASE_URL = 'https://brvimcswnwizbmipukpe.supabase.co';
   var SUPABASE_KEY = 'sb_publishable_dt_CFcIjLcnSr5mnChZeRQ_lXGqrBHe';
-  var LS_KEY = 'hsehub.risk.v1';
+  /* Issue #34 ISO-RISK-01 — 계정별 로컬 저장 격리
+     · 구 공용 캐시 hsehub.risk.v1 은 소유자 정보가 없어 읽지도 쓰지도 삭제하지도 않는다(보존).
+     · 로그인 계정은 hsehub.risk.v2.<user_id>, 게스트는 hsehub.risk.v2.guest 에만 저장한다. */
+  var LS_KEY_LEGACY = 'hsehub.risk.v1';
+  var LS_PREFIX = 'hsehub.risk.v2.';
+  var LS_GUEST = 'hsehub.risk.v2.guest';
   var DATA = 'data/risk/';
   var TTS_API = '/api/edu-tts';
   var TTS_SILENT = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAESsAABErAAABAAgAZGF0YQAAAAA=';
@@ -38,7 +43,12 @@
     reveal: null,
     sb: null,
     session: null,
-    serverReady: null
+    serverReady: null,
+    /* Issue #34 계정 격리 — 계정 주체·세대·저장소 소유자 */
+    accountUid: null,    // null = 확인 전, '' = 게스트, user.id = 로그인 계정
+    accountEpoch: 0,     // 로그인·로그아웃·계정 전환마다 오른다
+    storeOwner: null,    // state.store 가 어느 계정 저장소인지(null = 비어 있음)
+    reqGen: 0            // 늦은 비동기 응답 무효화 세대
   };
 
   var $ = function (id) { return document.getElementById(id); };
@@ -62,23 +72,319 @@
     setTimeout(function () { if (d.parentNode) d.parentNode.removeChild(d); }, 3000);
   }
 
-  /* ---------------- 저장소(localStorage) ---------------- */
-  function blankStore() { return { v: 1, modules: {}, settings: { voice: 'hyunsu', rate: 1, autoNext: true } }; }
-  function loadStore() {
-    var s = null;
-    try { var raw = localStorage.getItem(LS_KEY); if (raw) s = JSON.parse(raw); } catch (e) { }
+  /* ---------------- 저장소(계정별 격리 · Issue #34 ISO-RISK-01) ----------------
+     · 로그인 계정 진도는 계정별 키 hsehub.risk.v2.<user_id> 에만 저장한다.
+     · 게스트(비로그인)는 게스트 전용 키 hsehub.risk.v2.guest — 로그인 계정과 섞지 않는다.
+     · 구 공용 캐시 hsehub.risk.v1 은 소유자 정보가 없어 읽지도 쓰지도 삭제하지도 않는다(자동 귀속 금지·보존). */
+  var OWNER_FIELDS = ['ownerId', 'owner_id', 'userId', 'user_id'];
+
+  function defaultSettings() { return { voice: 'hyunsu', rate: 1, autoNext: true }; }
+  function blankStore() { return { v: 2, modules: {}, settings: defaultSettings() }; }
+
+  function currentUid() {
+    return (state.session && state.session.user && state.session.user.id) ? String(state.session.user.id) : '';
+  }
+  function storeKeyFor(uid) { return uid ? (LS_PREFIX + uid) : LS_GUEST; }
+
+  function ownerValuesOf(obj) {
+    var out = [];
+    if (!obj || typeof obj !== 'object') return out;
+    for (var i = 0; i < OWNER_FIELDS.length; i++) {
+      var k = OWNER_FIELDS[i];
+      if (Object.prototype.hasOwnProperty.call(obj, k)) out.push(String(obj[k] == null ? '' : obj[k]));
+    }
+    return out;
+  }
+  /* 저장 객체 안 어디에든 남아 있는 소유자 필드(ownerId/owner_id/userId/user_id)를 모두 모은다. */
+  function deepOwnerValues(obj) {
+    var out = [], stack = [obj], seen = 0;
+    while (stack.length && seen < 20000) {
+      var cur = stack.pop(); seen++;
+      if (!cur || typeof cur !== 'object') continue;
+      if (Array.isArray(cur)) { for (var i = 0; i < cur.length; i++) if (cur[i] && typeof cur[i] === 'object') stack.push(cur[i]); continue; }
+      var vals = ownerValuesOf(cur);
+      for (var j = 0; j < vals.length; j++) out.push(vals[j]);
+      for (var k in cur) {
+        if (!Object.prototype.hasOwnProperty.call(cur, k)) continue;
+        if (OWNER_FIELDS.indexOf(k) >= 0) continue;
+        var v = cur[k];
+        if (v && typeof v === 'object') stack.push(v);
+      }
+    }
+    return out;
+  }
+  /* 소유자 필드가 하나라도 있으면 전부 현재 소유자와 같아야 한다(다중 소유자 필드 일관성 검증).
+     게스트는 소유자 필드가 하나라도 남아 있으면 거부한다(계정 데이터 잔류 방어). */
+  function ownerValuesConsistent(vals, uid) {
+    for (var i = 0; i < vals.length; i++) {
+      if (!uid) return false;
+      if (String(vals[i]) !== String(uid)) return false;
+    }
+    return true;
+  }
+  /* 저장 봉투 {v:2, ownerId:<uid>|guest:true, savedAt, store} 검증 — 하나라도 어긋나면 fail-closed */
+  function validOwnerEnvelope(box, uid) {
+    if (!box || typeof box !== 'object' || Array.isArray(box)) return false;
+    if (box.v !== 2) return false;
+    var top = ownerValuesOf(box);
+    if (uid) {
+      if (!Object.prototype.hasOwnProperty.call(box, 'ownerId')) return false;
+      if (String(box.ownerId) !== uid) return false;
+      if (box.guest === true) return false;
+      if (!ownerValuesConsistent(top, uid)) return false;
+      if (!ownerValuesConsistent(deepOwnerValues(box.store), uid)) return false;
+      return true;
+    }
+    if (top.length) return false;            /* 게스트 봉투에 owner 필드 금지 */
+    if (deepOwnerValues(box.store).length) return false;
+    if (box.guest !== true) return false;
+    return true;
+  }
+  function readOwnerStore(uid) {
+    var raw = null;
+    try { raw = localStorage.getItem(storeKeyFor(uid)); } catch (e) { return null; }
+    if (!raw) return null;
+    try {
+      var box = JSON.parse(raw);
+      if (!validOwnerEnvelope(box, uid)) return null;
+      var s = box.store;
+      if (!s || typeof s !== 'object' || Array.isArray(s)) return null;
+      return s;
+    } catch (e) { return null; }
+  }
+  function writeOwnerStore(uid, s) {
+    if (!s || typeof s !== 'object' || Array.isArray(s)) return false;
+    if (!ownerValuesConsistent(deepOwnerValues(s), uid)) return false;   /* 다른 소유자·게스트 잔류 필드 거부 */
+    var key = storeKeyFor(uid), existing = null;
+    try { existing = localStorage.getItem(key); } catch (e) { existing = null; }
+    if (existing) {
+      /* 이미 있는 레코드의 소유권이 불일치·손상이면 읽기를 막는 것에서 끝내지 않고 덮어쓰지도 않는다 —
+         접근 차단된 원본 레코드는 명시적 처리 정책 전까지 그대로 보존한다. */
+      var okExisting = false;
+      try { okExisting = validOwnerEnvelope(JSON.parse(existing), uid); } catch (e) { okExisting = false; }
+      if (!okExisting) return false;
+    }
+    var box = uid
+      ? { v: 2, ownerId: uid, savedAt: new Date().toISOString(), store: s }
+      : { v: 2, guest: true, savedAt: new Date().toISOString(), store: s };
+    try { localStorage.setItem(key, JSON.stringify(box)); return true; } catch (e) { return false; }
+  }
+
+  /* 현재 계정(또는 게스트)의 저장소를 메모리로 읽는다. 소유자 불일치·손상 봉투는 빈 저장소로 본다(fail-closed). */
+  function loadStoreForOwner(uid) {
+    var s = readOwnerStore(uid);
     if (!s || typeof s !== 'object') s = blankStore();
     if (!s.modules) s.modules = {};
-    if (!s.settings) s.settings = { voice: 'hyunsu', rate: 1, autoNext: true };
+    if (!s.settings) s.settings = defaultSettings();
     if (['sunhi', 'injoon', 'hyunsu'].indexOf(String(s.settings.voice)) < 0) s.settings.voice = 'hyunsu';
     state.store = s;
+    state.storeOwner = uid || '';
     state.tts.voice = s.settings.voice;
     state.tts.rate = [1, 1.25, 1.5, 1.75].indexOf(Number(s.settings.rate)) >= 0 ? Number(s.settings.rate) : 1;
     state.tts.autoNext = s.settings.autoNext !== false;
+    return s;
   }
   function saveStore() {
+    if (transitionGate.active) return false;                 /* 전환 잠금 중에는 저장하지 않는다 */
+    var uid = currentUid();
+    if (state.accountUid !== uid) return false;              /* Issue #34 FIX03 — 세션 확인 전(null)에는 저장하지 않는다(fail-closed) */
+    if (state.storeOwner !== uid) return false;              /* 쓰기 소유자 일관성 — 다른 계정 키로 쓰지 않는다 */
+    if (!state.store) return false;
+    state.store.v = 2;
     state.store.settings = { voice: state.tts.voice, rate: state.tts.rate, autoNext: state.tts.autoNext };
-    try { localStorage.setItem(LS_KEY, JSON.stringify(state.store)); } catch (e) { }
+    return writeOwnerStore(uid, state.store);
+  }
+
+  /* ---------------- 계정 전환 잠금 (transition gate) ----------------
+     · 로그아웃·계정 전환을 누른 순간부터 세션 확인이 끝날 때까지 읽기·저장·렌더를 막는다.
+     · 로그아웃 의도와 최초 이전 계정(fromUid)은 중복 이벤트·세션 null 로 덮이지 않는다.
+     · 로그아웃 확인 중 같은 이전 계정 세션이 다시 확인되면(실패·지연) 잠금을 유지하고 화면을 비운다(fail-closed).
+       세션이 비었거나(게스트) 다른 계정이 확인돼야 풀리며, 이후 명시적 로그인 의도(login/switch)가 확인되면
+       그 계정 세션으로 풀 수 있다. */
+  var sessionSeq = 0, authResyncTimer = null;
+  /* Issue #34 FIX02 — 전환마다 기대 UID(intentUid)와 세대(intentSeq)를 묶는다.
+     · intentSeq = beginTransition 시점까지 증가한 sessionSeq — 그 이후에 시작된 getSession 조회만 유효하다(낡은 응답 무효화).
+     · logout·storage 등 목표 UID 가 없는 전환은 intentUid='' 이고, 인증 세션이 확정될 때만 해제한다. */
+  var transitionGate = { active: false, reason: '', fromUid: '', fromKnown: false, intentUid: '', intentGuest: false, intentSame: false, intentSeq: 0, seq: 0 };
+  var transitionSeq = 0;
+
+  function inTransition() { return transitionGate.active === true; }
+  function beginTransition(reason, opt) {
+    opt = opt || {};
+    reason = String(reason || 'change');
+    var hintFrom = opt.fromUid != null ? String(opt.fromUid) : '';
+    var hintTo = opt.toUid != null ? String(opt.toUid) : '';
+    var hintFromKnown = opt.fromKnown === true;
+    var hintGuest = opt.toGuest === true;
+    var hintSame = opt.sameOwner === true;
+    var cur = currentUid();
+    var prevKnown = (state.accountUid !== null && state.accountUid !== undefined);
+    if (!transitionGate.active) {
+      transitionGate.active = true;
+      transitionGate.reason = reason;
+      transitionGate.fromUid = hintFrom || cur || '';
+      transitionGate.fromKnown = hintFromKnown || prevKnown || !!hintFrom;
+      transitionGate.intentUid = hintTo || '';
+      transitionGate.intentGuest = hintGuest;
+      transitionGate.intentSame = hintSame;
+      transitionGate.seq = ++transitionSeq;
+    } else {
+      /* 잠금 중 중복 이벤트 — 로그아웃 의도·최초 fromUid 를 잃지 않는다 */
+      if (!transitionGate.fromUid && !transitionGate.fromKnown) {
+        transitionGate.fromUid = hintFrom || cur || '';
+        transitionGate.fromKnown = hintFromKnown || prevKnown || !!hintFrom;
+      }
+      if (reason === 'login' || reason === 'switch') {
+        transitionGate.reason = reason;
+        if (hintTo) { transitionGate.intentUid = hintTo; transitionGate.intentGuest = false; transitionGate.intentSame = false; }      /* 명시적 로그인/전환 의도 — 기대 UID */
+      } else if (reason === 'logout') {
+        if (!transitionGate.intentUid && !transitionGate.intentGuest) transitionGate.reason = 'logout';
+      } else if (hintTo || hintGuest) {
+        /* storage 등에서 새로 확인된 기대 대상 — 이전 storage 기대는 새 값으로 갱신, logout/switch 잠금은 견하지 않는다 */
+        if (transitionGate.reason !== 'logout' && transitionGate.reason !== 'login' && transitionGate.reason !== 'switch') {
+          transitionGate.intentUid = hintTo || '';
+          transitionGate.intentGuest = hintGuest;
+          transitionGate.intentSame = hintSame;
+          transitionGate.reason = reason;
+        }
+      } else if (!transitionGate.intentUid && !transitionGate.intentGuest) {
+        /* logout·기대 UID 없는 login/switch 잠금은 일반 storage/reset 으로 견하지 않는다 */
+        if (transitionGate.reason !== 'logout' && transitionGate.reason !== 'login' && transitionGate.reason !== 'switch') transitionGate.reason = reason;
+      }
+      transitionGate.seq = ++transitionSeq;
+    }
+    sessionSeq++;                                            /* 늦은 getSession 응답 무효화 */
+    transitionGate.intentSeq = sessionSeq;                   /* 이 세대 이후에 시작된 조회만 유효 */
+    return transitionGate;
+  }
+  function endTransition() {
+    transitionGate.active = false;
+    transitionGate.reason = '';
+    transitionGate.fromUid = '';
+    transitionGate.fromKnown = false;
+    transitionGate.intentUid = '';
+    transitionGate.intentGuest = false;
+    transitionGate.intentSame = false;
+    transitionGate.intentSeq = 0;
+  }
+  function accountToken() { return { epoch: state.accountEpoch || 0, uid: currentUid() }; }
+  function tokenValid(tok) {
+    return !transitionGate.active && !!tok && tok.epoch === (state.accountEpoch || 0) && tok.uid === currentUid();
+  }
+  /* 쓰기 응답(.select('user_id'))의 모든 행이 명시적 user_id=현재 계정과 일치할 때만 허용한다(fail-closed). */
+  function echoOwnerOk(data, uid) {
+    if (!data) return false;
+    var rows = Array.isArray(data) ? data : [data];
+    if (!rows.length) return false;
+    for (var i = 0; i < rows.length; i++) {
+      var row = rows[i];
+      if (!row || typeof row !== 'object') return false;
+      if (!Object.prototype.hasOwnProperty.call(row, 'user_id')) return false;   /* 소유자 없는 응답 거부 */
+      if (String(row.user_id) !== String(uid)) return false;
+    }
+    return true;
+  }
+
+  /* 계정 주체가 바뀔 때(로그인·로그아웃·전환) 메모리 상태·화면·진행 중 작업을 초기화한다.
+     저장된 계정별 캐시 자체는 지우지 않는다(그 계정 키에만 남아 다른 계정은 못 본다). */
+  function resetAccountState(reason, detail) {
+    detail = detail || {};
+    beginTransition(reason || 'reset', { fromUid: detail.previousUserId, toUid: detail.userId, fromKnown: detail.fromKnown, toGuest: detail.toGuest === true, sameOwner: detail.sameOwner === true });
+    state.session = null;                                   /* 이전 계정 세션 즉시 비움(잠금 중 currentUid 로 새지 않게) */
+    state.accountEpoch = (state.accountEpoch || 0) + 1;
+    state.reqGen = (state.reqGen || 0) + 1;
+    try { cancelAutoNext(); } catch (e) { }
+    try { stopTts({ keepReveal: true }); } catch (e) { }
+    state.store = blankStore();
+    state.storeOwner = null;
+    state.mod = null; state.modId = null;
+    state.practice = {}; state.quiz = {};
+    state.player = { open: false, slides: [], slide: 0, watched: {} };
+    state.tts.auto = false; state.tts.on = false; state.tts.started = false;
+    state.tts.queue = []; state.tts.idx = 0; state.tts.playId = (state.tts.playId || 0) + 1;
+    state.tts.voice = 'hyunsu'; state.tts.rate = 1; state.tts.autoNext = true;
+    state.serverReady = null;
+    try {
+      var vp = $('viewPlayer'); if (vp) vp.classList.add('hidden');
+      if (document.body) document.body.classList.remove('no-scroll');
+      ['resumeBox', 'courseGrid', 'courseHead', 'courseModules', 'moduleHead', 'moduleBody', 'secNavWrap', 'slideInner'].forEach(function (id) {
+        var el = $(id); if (el) el.innerHTML = '';
+      });
+      var rb = $('resumeBox'); if (rb) rb.classList.add('hidden');
+      showView('viewHome');
+      state.view = 'home';
+      setStorageBadge('checking');
+    } catch (e) { /* 화면이 아직 준비되지 않은 경우(초기 부팅 등)는 상태 초기화만 한다 */ }
+  }
+  function resetAccountView(reason, prevUid) { resetAccountState(reason || 'reset', { previousUserId: prevUid || '' }); }
+  function onAccountChange(reason, detail) {
+    resetAccountState(reason || 'account-change', detail || {});   /* 내부에서 전환 잠금 시작 */
+    syncAccountFromAuth(reason || 'account-change');
+  }
+  function syncAccountFromAuth() {
+    if (authResyncTimer) return;
+    authResyncTimer = setTimeout(function () {
+      authResyncTimer = null;
+      try { refreshSession().catch(function () { }); } catch (e) { }
+    }, 0);
+  }
+  function resumeAccountView() {
+    if (transitionGate.active) return;
+    if (!state.cat) return;
+    try { closePlayer(true); } catch (e) { }
+    route();
+  }
+  /* Issue #34 FIX03 — storage 이벤트의 새 값/키에서 전환 기대 대상을 읽는다.
+     · auth 토큰이 null 로 지워짐 → 명시적 게스트 기대
+     · auth 토큰 JSON 에 user.id 가 있으면 → 그 계정 기대
+     · 데이터 키(hsehub.edu.v3.<uid> 등) → 그 저장소 소유자 기대, 게스트 키 → 게스트 기대
+     · 판독할 수 없으면 → 기대 없음(이전 소유자와 다른 확정 상태만 해제) */
+  function storageExpectation(ev) {
+    var k = (ev && ev.key) || '';
+    if (k === '' || k.indexOf('sb-') === 0 || /-auth-token/.test(k)) {
+      var nv = ev && ev.newValue;
+      if (nv === null || nv === undefined) return { toGuest: true };
+      try {
+        var j = JSON.parse(String(nv));
+        if (j && typeof j === 'object') {
+          var uid = (j.user && j.user.id != null && String(j.user.id) !== '') ? String(j.user.id)
+            : (j.user_id != null && String(j.user_id) !== '' ? String(j.user_id) : '');
+          if (uid) return { toUid: uid };
+        }
+      } catch (e) { /* 형식 판독 불가 — 기대 UID 없이 이전 계정과 다른 확정 상태만 허용 */ }
+      return {};
+    }
+    if (k.indexOf(LS_PREFIX) === 0 && k.length > LS_PREFIX.length) return { toUid: k.slice(LS_PREFIX.length) };
+    if (k === LS_GUEST) return { toGuest: true };
+    return {};
+  }
+  function bindAccountSyncListeners() {
+    if (window.__riskAccountSyncBound) return;
+    window.__riskAccountSyncBound = true;
+    document.addEventListener('hse:account-reset', function (e) {
+      var d = (e && e.detail) || {};
+      resetAccountView(d.reason || 'reset', d.previousUserId || '');
+    });
+    document.addEventListener('hse:account-changed', function (e) {
+      var d = (e && e.detail) || {};
+      onAccountChange(d.reason || 'account-change', d);
+    });
+    window.addEventListener('storage', function (ev) {
+      var k = (ev && ev.key) || '';
+      if (k === LS_KEY_LEGACY) return;   /* 구 공용 캐시 변경은 무시(보존) */
+      if (k === '' || k.indexOf('sb-') === 0 || /-auth-token/.test(k)) {
+        /* Issue #34 FIX03 — storage 전환도 세대·기대 UID 검증: 새 값의 기대 대상, 없으면 이전 소유자와 다른 확정 상태만 해제 */
+        if (!transitionGate.active) resetAccountState('storage', storageExpectation(ev));
+        syncAccountFromAuth();
+      } else if (k.indexOf(LS_PREFIX) === 0 || k === LS_GUEST) {
+        /* 다른 탭의 같은 계정 저장소 변경 — 현재 소유자 저장소일 때만 그 소유자를 기대 UID 로 잠그고 재동기화 */
+        var exp = storageExpectation(ev);
+        var owner = exp.toGuest ? '' : (exp.toUid || '');
+        if (state.accountUid === null || state.accountUid !== owner) return;
+        if (!transitionGate.active) beginTransition('storage', { toUid: exp.toGuest ? null : owner, toGuest: !!exp.toGuest, sameOwner: true });   /* 같은 소유자 데이터 키 재동기화 */
+        syncAccountFromAuth();
+      }
+    });
   }
   function modStore(id) {
     id = String(id || '').toUpperCase();
@@ -92,27 +398,157 @@
   function modDone(id) { var m = state.store.modules[String(id || '').toUpperCase()]; return !!(m && m.done); }
 
   /* ---------------- Supabase (기존 LMS와 같은 테이블 재사용) ---------------- */
+  function ensureSupabase() {
+    if (state.sb) return Promise.resolve(state.sb);
+    function create() {
+      if (window.supabase && window.supabase.createClient && !state.sb) {
+        try {
+          state.sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
+            auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' }
+          });
+        } catch (e) { state.sb = null; }
+      }
+      return state.sb;
+    }
+    if (window.supabase && window.supabase.createClient) return Promise.resolve(create());
+    if (window.HSELibs && window.HSELibs.load) {
+      return Promise.resolve(window.HSELibs.load('supabase')).then(function (ok) {
+        if (ok && window.supabase && window.supabase.createClient) return create();
+        return state.sb || null;
+      }, function () { return state.sb || null; });
+    }
+    return Promise.resolve(state.sb || null);
+  }
   function initSupabase() {
     if (!window.supabase || !window.supabase.createClient) {
-      setStorageBadge('local');
+      /* Issue #34 FIX03 — Supabase 클라이언트가 없으면 세션을 확인할 수 없으므로 게스트 확정 대신 fail-closed(잠금 유지) */
+      setStorageBadge('checking');
       /* 로컬 사본 대신 CDN 폴백으로 늦게 도착하는 경우 한 번 더 시도한다(2026-12-13) */
       if (window.HSELibs && window.HSELibs.load) {
         window.HSELibs.load('supabase').then(function (ok) {
           if (ok && window.supabase && window.supabase.createClient && !state.sb) initSupabase();
-        });
+          else if (!state.sb) refreshSession();
+        }, function () { if (!state.sb) refreshSession(); });
+      } else {
+        refreshSession();
       }
       return;
     }
-    try {
-      state.sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
-        auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' }
-      });
-      state.sb.auth.getSession().then(function (r) {
-        state.session = (r && r.data && r.data.session) || null;
-        if (state.session) { setStorageBadge('checking'); pullServer(); } else setStorageBadge('local');
-      }).catch(function () { setStorageBadge('local'); });
-    } catch (e) { state.sb = null; setStorageBadge('local'); }
+    ensureSupabase();
+    refreshSession();
   }
+
+  /* 로그인·로그아웃·계정 전환 뒤 세션을 다시 읽는다. 늦게 도착한 이전 세션 응답은 sessionSeq 로 버리고,
+     계정 주체가 바뀌었으면 상태를 먼저 초기화한 뒤 그 계정의 저장소만 다시 불러온다. */
+  /* Issue #34 FIX02 — getSession 응답은 엄격히 검증한다:
+       · data.session === null 만 '세션 없음 확정'(게스트)
+       · {data:{}} 처럼 session 프로퍼티가 없거나 data 가 없거나 user.id 가 없는 응답은 형식 오류(fail-closed)
+       · 모든 전환 reason(login·switch·logout·storage·reset)에서 기대 UID(intentUid)와 세대(intentSeq)를 검증한다. */
+  async function refreshSession() {
+    var seq = ++sessionSeq;
+    var sb = await ensureSupabase();
+    var next = null, readFailed = false, confirmedNone = false;
+    if (!sb) readFailed = true;      /* Issue #34 FIX03 — Supabase 클라이언트 부재도 세션 확인 실패(fail-closed) — guest 확정 금지 */
+    if (sb) {
+      try {
+        var r = await sb.auth.getSession();
+        if (!r || typeof r !== 'object') readFailed = true;
+        else if (r.error) readFailed = true;                       /* 인증 오류 — 세션 없음 확정 아님 */
+        else if (!r.data || typeof r.data !== 'object' || Array.isArray(r.data)) readFailed = true;
+        else if (!Object.prototype.hasOwnProperty.call(r.data, 'session')) readFailed = true;   /* {data:{}} */
+        else if (r.data.session === null) confirmedNone = true;    /* 명시적 null 만 확정 게스트 */
+        else if (r.data.session && typeof r.data.session === 'object' && r.data.session.user &&
+                 r.data.session.user.id != null && String(r.data.session.user.id) !== '') next = r.data.session;
+        else readFailed = true;                                    /* user.id 누락 등 형식 오류 */
+      } catch (e) { readFailed = true; }
+    }
+    if (seq !== sessionSeq) return state.session;   /* 더 새로운 세션 조회/전환 잠금이 있다 — 늦은 응답 무시 */
+    var nextUid = (next && next.user && next.user.id) ? String(next.user.id) : '';
+    if (transitionGate.active) {
+      if (readFailed || !sb) {
+        /* 네트워크 오류·인증 오류·형식 오류·클라이언트 부재는 게스트 확정이 아니다 — 잠금 유지(fail-closed) */
+        state.session = null; state.accountUid = null; setStorageBadge('checking');
+        return null;
+      }
+      if (seq <= transitionGate.intentSeq) {
+        /* 전환 의도 세대 이전에 시작된 조회 — 낡은 응답으로 잠금을 풀지 않는다 */
+        state.session = null; state.accountUid = null; setStorageBadge('checking');
+        return null;
+      }
+      var expected = transitionGate.intentUid;
+      var confirmedId = confirmedNone ? '' : nextUid;
+      var authIntent = (transitionGate.reason === 'login' || transitionGate.reason === 'switch' || transitionGate.reason === 'logout');
+      if (expected) {
+        /* 기대 UID 가 있는 전환(login/switch·데이터 키 storage) — 모든 reason 에서 일치하는 확정 세션만 허용 */
+        if (!nextUid || nextUid !== expected) {
+          state.session = null; state.accountUid = null; setStorageBadge('checking');
+          return null;
+        }
+      } else if (transitionGate.intentGuest) {
+        /* 명시적 게스트 기대 — 명시적 session:null 일 때만 */
+        if (!confirmedNone) {
+          state.session = null; state.accountUid = null; setStorageBadge('checking');
+          return null;
+        }
+      } else if (transitionGate.reason === 'logout') {
+        /* 로그아웃 확인 — 명시적 session:null 만. 이전 UID 미상이거나 같은 계정 세션이 남아 있으면 유지(fail-closed).
+           이전 UID 가 확인돼 있고 다른 계정 세션이 확인된 경우만 새 계정으로 넘어간다. */
+        if (!confirmedNone) {
+          var otherConfirmed = !!(transitionGate.fromUid && nextUid && nextUid !== transitionGate.fromUid);
+          if (!otherConfirmed) {
+            state.session = null; state.accountUid = null; setStorageBadge('checking');
+            return null;
+          }
+        }
+      } else if (transitionGate.reason === 'login' || transitionGate.reason === 'switch') {
+        /* 기대 UID 없는 로그인/전환은 확정하지 않는다(fail-closed) */
+        state.session = null; state.accountUid = null; setStorageBadge('checking');
+        return null;
+      } else {
+        /* storage·reset 등 기대 UID 없는 전환 — 이전 소유자가 확인돼 있고,
+           확정 상태가 이전 소유자와 달라야 해제한다(이전 계정 A 가 그대로 남아 있으면 잠금 유지). */
+        if (!transitionGate.fromKnown || confirmedId === transitionGate.fromUid) {
+          state.session = null; state.accountUid = null; setStorageBadge('checking');
+          return null;
+        }
+      }
+      /* storage(비로그인/전환 reason) — 이전 소유자와 같은 확정 상태는 같은 소유자 데이터 키 재동기화(intentSame)가 아닌 한 해제 금지 */
+      if (!authIntent && !transitionGate.intentSame && transitionGate.fromKnown && confirmedId === transitionGate.fromUid) {
+        state.session = null; state.accountUid = null; setStorageBadge('checking');
+        return null;
+      }
+    } else if (readFailed) {
+      /* 잠금 없음 + 세션 확인 실패 — 이전에 계정을 보여주고 있었다면 계속 보여주지 않는다(fail-closed) */
+      if (state.accountUid !== null && state.accountUid !== undefined) {
+        resetAccountState('session-error', {});
+        state.session = null; state.accountUid = null; setStorageBadge('checking');
+        return null;
+      }
+      setStorageBadge('checking');
+      return state.session;   /* 게스트 상태 유지(보여줄 계정 데이터 없음) */
+    }
+    var uid = nextUid;
+    var prev = state.accountUid;
+    if (prev !== null && prev !== uid) {
+      /* 이벤트 없이 계정 주체가 바뀐 경우(예: 다른 탭) — 상태 초기화 후 확인된 세션으로 확정 */
+      resetAccountState('session-change', { previousUserId: prev, userId: uid });
+      endTransition();
+    }
+    state.session = next;
+    state.accountUid = uid;
+    endTransition();
+    loadStoreForOwner(uid);
+    if (uid) {
+      setStorageBadge('checking');
+      pullServer();
+    } else {
+      state.serverReady = null;
+      setStorageBadge('local');
+    }
+    if (state.cat) resumeAccountView();
+    return state.session;
+  }
+
   function setStorageBadge(mode) {
     var txt = $('storageText'), dot = $('storageDot'); if (!txt) return;
     if (mode === 'local') { txt.textContent = '진도는 이 브라우저에 저장됩니다 (로그인 없이 이용 가능)'; if (dot) dot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-400'; }
@@ -122,27 +558,42 @@
   }
   function pullServer() {
     if (!state.sb || !state.session) return;
-    state.sb.from('hse_edu_progress').select('course_id,module_id,quiz_score,completed_at').then(function (r) {
-      if (r.error) { state.serverReady = false; setStorageBadge('noserver'); return; }
+    if (transitionGate.active) return;
+    var uid = currentUid(); if (!uid) return;
+    var epoch = state.accountEpoch || 0;
+    var still = function () { return !transitionGate.active && epoch === (state.accountEpoch || 0) && uid === currentUid() && state.storeOwner === uid; };
+    state.sb.from('hse_edu_progress').select('user_id,course_id,module_id,quiz_score,completed_at').then(function (r) {
+      if (!still()) return;
+      if (r && r.error) { state.serverReady = false; setStorageBadge('noserver'); return; }
       state.serverReady = true; setStorageBadge('server');
-      (r.data || []).forEach(function (row) {
+      var changed = false;
+      (r && Array.isArray(r.data) ? r.data : []).forEach(function (row) {
+        if (!row || !row.user_id || String(row.user_id) !== uid) return;   /* 명시 소유자 일치만 허용(fail-closed) */
         var mid = /^risk-[a-d](\d{2})$/.exec(String(row.module_id || ''));
         if (!mid) return;
         var id = String(row.course_id || '').replace('risk-', '').toUpperCase() + '-' + mid[1];
         var ms = modStore(id);
-        if (!ms.done) { ms.done = true; ms.quizScore = row.quiz_score; }
+        if (!ms.done) { ms.done = true; ms.quizScore = row.quiz_score; changed = true; }
       });
-      saveStore(); render();
-    }).catch(function () { state.serverReady = false; setStorageBadge('noserver'); });
-    state.sb.from('risk_learning_state').select('module_id,last_lesson_no,content_version,updated_at').then(function (r) {
-      if (r.error || !r.data) return;
+      if (!still()) return;
+      if (changed) saveStore();
+      render();
+    }).catch(function () { if (still()) { state.serverReady = false; setStorageBadge('noserver'); } });
+    state.sb.from('risk_learning_state').select('user_id,module_id,last_lesson_no,content_version,updated_at').then(function (r) {
+      if (!still()) return;
+      if (!r || r.error || !Array.isArray(r.data)) return;
+      var changed = false;
       r.data.forEach(function (row) {
+        if (!row || !row.user_id || String(row.user_id) !== uid) return;   /* 명시 소유자 일치만 허용(fail-closed) */
         var id = moduleIdFromRow(row.module_id);
         if (!id) return;
         var ms = modStore(id);
-        ms.last = Math.max(1, Number(row.last_lesson_no) || 1);
+        var last = Math.max(1, Number(row.last_lesson_no) || 1);
+        if (ms.last !== last) { ms.last = last; changed = true; }
       });
-      saveStore();
+      if (!still()) return;
+      if (changed) saveStore();
+      render();
     }).catch(function () { });
   }
   function moduleIdFromRow(mid) {
@@ -155,31 +606,49 @@
   }
   function pushLearningState(id, lessonNo) {
     if (!state.sb || !state.session || state.serverReady === false) return;
+    if (transitionGate.active) return;
     var rid = rowId(id); if (!rid) return;
+    var uid = currentUid(); if (!uid) return;
+    var epoch = state.accountEpoch || 0;
+    var same = function () { return !transitionGate.active && epoch === (state.accountEpoch || 0) && uid === currentUid(); };
     state.sb.from('risk_learning_state').upsert({
-      user_id: state.session.user.id, module_id: rid, last_lesson_no: lessonNo,
+      user_id: uid, module_id: rid, last_lesson_no: lessonNo,
       content_version: (state.mod && state.mod.version) || '1.0.0'
-    }, { onConflict: 'user_id,module_id' }).then(function (r) {
-      if (r && r.error) { state.serverReady = false; setStorageBadge('noserver'); }
+    }, { onConflict: 'user_id,module_id' }).select('user_id').then(function (r) {
+      if (!same()) return;
+      if (r && r.error) { state.serverReady = false; setStorageBadge('noserver'); return; }
+      if (r && !echoOwnerOk(r.data, uid)) { state.serverReady = false; setStorageBadge('noserver'); }
     }).catch(function () { });
   }
   function pushProgress(id, score) {
     if (!state.sb || !state.session || state.serverReady === false) return;
+    if (transitionGate.active) return;
     var rid = rowId(id); if (!rid) return;
+    var uid = currentUid(); if (!uid) return;
+    var epoch = state.accountEpoch || 0;
+    var same = function () { return !transitionGate.active && epoch === (state.accountEpoch || 0) && uid === currentUid(); };
     var courseId = 'risk-' + rid.charAt(5);
     state.sb.from('hse_edu_progress').upsert({
-      user_id: state.session.user.id, course_id: courseId, module_id: rid, quiz_score: score
-    }, { onConflict: 'user_id,module_id' }).then(function (r) {
-      if (r && r.error) { state.serverReady = false; setStorageBadge('noserver'); }
+      user_id: uid, course_id: courseId, module_id: rid, quiz_score: score
+    }, { onConflict: 'user_id,module_id' }).select('user_id').then(function (r) {
+      if (!same()) return;
+      if (r && r.error) { state.serverReady = false; setStorageBadge('noserver'); return; }
+      if (r && !echoOwnerOk(r.data, uid)) { state.serverReady = false; setStorageBadge('noserver'); }
     }).catch(function () { });
   }
   function pushAttempt(id, score, max, passed, answers) {
     if (!state.sb || !state.session || state.serverReady === false) return;
+    if (transitionGate.active) return;
+    var uid = currentUid(); if (!uid) return;
+    var epoch = state.accountEpoch || 0;
+    var same = function () { return !transitionGate.active && epoch === (state.accountEpoch || 0) && uid === currentUid(); };
     state.sb.from('risk_attempts').insert({
-      user_id: state.session.user.id, module_id: String(id).toUpperCase(), score: score, max_score: max,
+      user_id: uid, module_id: String(id).toUpperCase(), score: score, max_score: max,
       passed: !!passed, answers: answers || {}, content_version: (state.mod && state.mod.version) || '1.0.0'
-    }).then(function (r) {
-      if (r && r.error) { /* 테이블 미적용이면 조용히 로컬 저장만 */ }
+    }).select('user_id').then(function (r) {
+      if (!same()) return;
+      if (r && r.error) { /* 테이블 미적용이면 조용히 로컬 저장만 */ return; }
+      if (r && !echoOwnerOk(r.data, uid)) { state.serverReady = false; setStorageBadge('noserver'); }
     }).catch(function () { });
   }
 
@@ -236,6 +705,7 @@
   /* ---------------- 라우팅 ---------------- */
   function go(h) { if (location.hash === h) route(); else location.hash = h; }
   function route() {
+    if (transitionGate.active) return;                 /* 계정 전환 잠금 중에는 그리지 않는다 */
     var h = String(location.hash || '').replace(/^#/, '');
     closePlayer(true);
     if (h === '' || h === '/' || h === '/home') { state.view = 'home'; showView('viewHome'); renderHome(); window.scrollTo(0, 0); return; }
@@ -403,6 +873,7 @@
 
   /* ---------------- 모듈 — 준비 중 ---------------- */
   function renderPlanned(id) {
+    if (transitionGate.active) return;
     var f = findModule(id); if (!f) { $('moduleHead').innerHTML = ''; $('moduleBody').innerHTML = '<div class="card p-5 text-[13px] text-rose-600">모듈을 찾을 수 없습니다.</div>'; $('secNavWrap').innerHTML = ''; return; }
     $('modBackLabel').textContent = f.course.title;
     $('modBackLabel').parentNode.setAttribute('href', '#/course/' + f.course.id);
@@ -449,12 +920,14 @@
     if (!f) { renderPlanned(id); return; }
     if (id !== 'A-02') { renderPlanned(id); return; }
     loadModule(id).then(function (mod) {
+      if (transitionGate.active) return;                 /* 계정 전환 잠금 중에는 그리지 않는다 */
       renderModuleFull(mod, f);
     }).catch(function () {
       renderPlanned(id);
     });
   }
   function renderModuleFull(mod, f) {
+    if (transitionGate.active) return;
     $('modBackLabel').textContent = f.course.title;
     $('modBackLabel').parentNode.setAttribute('href', '#/course/' + f.course.id);
     var ms = modStore(mod.id);
@@ -778,6 +1251,7 @@
   function bindModuleEvents(mod) {
     Array.prototype.forEach.call(document.querySelectorAll('[data-prac-ans]'), function (b) {
       b.onclick = function () {
+        if (transitionGate.active || state.storeOwner !== currentUid()) return;
         var no = Number(b.getAttribute('data-prac-ans')), v = b.getAttribute('data-v');
         var ms = modStore(mod.id);
         ms.practice[no] = v; saveStore();
@@ -802,6 +1276,7 @@
     });
     Array.prototype.forEach.call(document.querySelectorAll('[data-quiz-ans]'), function (b) {
       b.onclick = function () {
+        if (transitionGate.active || state.storeOwner !== currentUid()) return;
         var qi = Number(b.getAttribute('data-quiz-ans')), oi = Number(b.getAttribute('data-o'));
         var q = quizStore(mod.id);
         if (q.answers[qi] != null) return;
@@ -811,6 +1286,7 @@
     });
     var sub = $('btnQuizSubmit');
     if (sub) sub.onclick = function () {
+      if (transitionGate.active || state.storeOwner !== currentUid()) return;
       var q = quizStore(mod.id), qs = mod.quiz || [];
       var ok = 0, ans = {};
       qs.forEach(function (item, i) { ans[i] = q.answers[i] === item.a; if (ans[i]) ok++; });
@@ -838,6 +1314,7 @@
     if (rst) rst.onclick = function () { state.quiz[mod.id] = { answers: {}, submitted: false, lastSig: null }; rerenderSectionQuiz(mod); };
     Array.prototype.forEach.call(document.querySelectorAll('[data-chk-box]'), function (b) {
       b.onchange = function () {
+        if (transitionGate.active || state.storeOwner !== currentUid()) return;
         var i = Number(b.getAttribute('data-chk-box'));
         var ms = modStore(mod.id);
         ms.checklist[i] = b.checked; saveStore();
@@ -937,12 +1414,15 @@
 
   /* ---------------- 슬라이드 플레이어 ---------------- */
   function openModuleLearn(id, slideIdx) {
+    if (transitionGate.active) return;
     renderModule(id);
     loadModule(String(id).toUpperCase()).then(function (mod) {
+      if (transitionGate.active) return;
       openPlayer(mod, slideIdx);
     }).catch(function () { toast('이 모듈은 아직 준비 중입니다.', 'warn'); go('#/module/' + String(id).toUpperCase()); });
   }
   function openPlayer(mod, slideIdx) {
+    if (transitionGate.active) return;
     state.player.slides = mod.slides || [];
     var ms = modStore(mod.id);
     var at = (slideIdx == null) ? Math.max(0, (ms.last || 1) - 1) : slideIdx;
@@ -973,6 +1453,7 @@
     }
   }
   function renderSlide() {
+    if (transitionGate.active) return;                 /* 계정 전환 잠금 중에는 그리지 않는다 */
     var sl = state.player.slides[state.player.slide]; if (!sl) return;
     var mod = state.mod;
     var total = state.player.slides.length;
@@ -1758,6 +2239,7 @@
 
   /* ---------------- 시작 ---------------- */
   function render() {
+    if (transitionGate.active) return;                 /* 계정 전환 잠금 중에는 그리지 않는다 */
     if (state.view === 'home') renderHome();
     else if (state.view === 'course') { var m = /^#\/course\/([\w-]+)/.exec(location.hash); if (m) renderCourse(m[1]); }
     else if (state.view === 'module') { var m2 = /^#\/(?:module|learn)\/([\w-]+)/.exec(location.hash); if (m2) renderModule(m2[1].toUpperCase()); }
@@ -1767,7 +2249,10 @@
     /* 공식 도메인(khsehub.com)에서는 위험성평가를 「준비 중」으로 가린다.
        그 화면은 js/coming-soon.js 가 그리고, 여기서는 그리지 않는다(없는 요소를 건드리지 않게). */
     if (window.HSECS && window.HSECS.blocked) return;
-    loadStore();
+    /* 처음에는 게스트 저장소만 읽는다 — 로그인 세션이 확인되면 refreshSession 이 그 계정 저장소로 바꾼다. */
+    state.accountUid = null;
+    loadStoreForOwner('');
+    bindAccountSyncListeners();
     initSupabase();
     window.addEventListener('hashchange', route);
     window.addEventListener('resize', syncSecOffset);
@@ -1784,6 +2269,10 @@
   window.RISK = {
     go: go, openModule: function (id) { go('#/module/' + id); },
     play: function (id, n) { go('#/learn/' + id + '/' + (n || 1)); },
+    /* Issue #34 계정 격리 — auth.js 계정 이벤트 계약(직접 호출·이벤트 둘 다 호환) */
+    refreshSession: refreshSession,
+    resetAccountView: resetAccountView,
+    onAccountChange: onAccountChange,
     state: state
   };
 })();

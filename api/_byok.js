@@ -10,6 +10,7 @@
      fallbackToServer:true 를 명시한 경우에만 서버 체인으로 넘어간다.
    ========================================================================== */
 
+const RESPONSE = require('./_safe-ai-response');
 const GEMINI_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models';
 const OPENAI_ENDPOINT = 'https://api.openai.com/v1/chat/completions';
 const GROQ_ENDPOINT = 'https://api.groq.com/openai/v1/chat/completions';
@@ -19,6 +20,23 @@ const CHAT_USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/5
 
 const PROVIDERS = ['gemini', 'openai', 'groq', 'openrouter'];
 const LABELS = { gemini: 'Google Gemini', openai: 'OpenAI', groq: 'Groq', openrouter: 'OpenRouter' };
+
+/* Issue #34 HSE-JSA-EXPLICIT-AI-ROUTE-01 — 클라이언트가 명시한 AI 경로.
+   'free' : 사이트 기본 무료 AI — userKey 가 함께 와도 절대 사용하지 않는다.
+   'byok' : 개인 API 키 — 유효한 userKey 가 없으면 호출자가 명시적 오류로 처리한다.
+   'byos' : 개인 구독 로그인 — 공식 승인 전까지 사용 불가(키 사용 안 함).
+   값이 없으면 구버전 클라이언트(레거시: userKey 가 있으면 BYOK)로 본다. */
+function routeOf(body) {
+  const r = String((body && body.aiRoute) || '').trim().toLowerCase();
+  if (r === 'free' || r === 'byok' || r === 'byos') return r;
+  return '';
+}
+/* 정제된 실패 범주 enum — 비밀값·제공자 원문을 넣지 않는다. */
+function userKeyFailureCategory(kind) {
+  const k = String(kind || '');
+  const safe = ['auth', 'quota', 'timeout', 'error'].indexOf(k) >= 0 ? k : 'error';
+  return 'byok_' + safe;
+}
 
 /* 용도별 모델 후보 — 앞에서부터 시도하고 실패하면 다음 모델로 넘어간다.
    vision: 사진(멀티모달) + JSON 스키마/JSON 출력, text: 법령 근거 정리(마크다운) */
@@ -50,6 +68,8 @@ function modelsFor(provider, purpose) {
 
 /* 요청 본문에서 userKey 를 꺼내 검증한다. 형식이 틀리면 null(서버 기본 AI로 처리). */
 function readUserKey(body) {
+  const route = routeOf(body);
+  if (route === 'free' || route === 'byos') return null;   /* 무료 경로·미승인 BYOS 에서는 저장 키를 쓰지 않는다 */
   const raw = body && body.userKey;
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const provider = String(raw.provider || '').trim().toLowerCase();
@@ -62,7 +82,7 @@ function readUserKey(body) {
     provider: provider,
     apiKey: apiKey,
     /* 기본값은 '자동 전환 안 함'(false). 사용자가 화면에서 명시적으로 켠 경우에만 서버 키로 넘어간다. */
-    fallbackToServer: asked === true
+    fallbackToServer: asked === true && raw.fallbackToServer !== false && body.fallbackToServer !== false
   };
 }
 
@@ -128,7 +148,7 @@ async function callGemini(opts) {
   if (!/-lite/.test(opts.model)) gen.thinkingConfig = { thinkingLevel: 'low' };
   const send = async function (generationConfig) {
     const res = await fetch(GEMINI_ENDPOINT + '/' + opts.model + ':generateContent', {
-      method: 'POST',
+      method: 'POST', redirect: 'error',
       /* SEC-06 — BYOK 키는 인증 헤더(x-goog-api-key)로만 보낸다. URL 쿼리에 넣으면 접속 로그에 남는다. */
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': opts.apiKey },
       signal: ctl.signal,
@@ -154,19 +174,20 @@ async function callGemini(opts) {
     }
     if (!r.res.ok) {
       const msg = (r.j && r.j.error && r.j.error.message) || '';
-      return { ok: false, status: r.res.status, kind: classify(r.res.status, msg), reason: redact(msg, opts.apiKey).slice(0, 160), model: opts.model };
+      return { ok: false, status: r.res.status, kind: classify(r.res.status, msg), reason: 'provider_http_error', model: opts.model };
     }
     const cand = ((r.j.candidates || [])[0]) || {};
     const outParts = (cand.content && cand.content.parts) || [];
     const out = outParts.map(function (p) { return p.text || ''; }).join('').trim();
     if (!out) {
       const why = (r.j.promptFeedback && r.j.promptFeedback.blockReason) || cand.finishReason || 'empty';
-      return { ok: false, status: 200, kind: 'error', reason: String(why).slice(0, 160), model: opts.model };
+      return { ok: false, status: 200, kind: 'error', reason: 'provider_empty', model: opts.model };
     }
+    if(RESPONSE.hasCredential(out,opts.apiKey))return {ok:false,status:200,kind:'error',reason:'provider_response_blocked'};
     return { ok: true, text: out, model: opts.model, truncated: cand.finishReason === 'MAX_TOKENS' };
   } catch (e) {
     const aborted = ctl.signal.aborted;
-    return { ok: false, status: 0, kind: aborted ? 'timeout' : 'error', reason: redact(String((e && e.message) || e), opts.apiKey).slice(0, 120), model: opts.model };
+    return { ok: false, status: 0, kind: aborted ? 'timeout' : 'error', reason: aborted ? 'timeout' : 'provider_transport_error', model: opts.model };
   } finally {
     clearTimeout(timer);
   }
@@ -199,7 +220,7 @@ async function callChat(opts) {
   }, opts.headers || {});
   try {
     const res = await fetch(opts.endpoint, {
-      method: 'POST', headers: headers, signal: ctl.signal, body: JSON.stringify(body)
+      method: 'POST', redirect: 'error', headers: headers, signal: ctl.signal, body: JSON.stringify(body)
     });
     const text = await res.text();
     let j = {};
@@ -207,15 +228,16 @@ async function callChat(opts) {
     if (!res.ok) {
       const err = (j && j.error) || {};
       const msg = typeof err === 'string' ? err : (err.message || err.code || '');
-      return { ok: false, status: res.status, kind: classify(res.status, msg), reason: redact(msg || text.slice(0, 120), opts.apiKey).slice(0, 160), model: opts.model };
+      return { ok: false, status: res.status, kind: classify(res.status, msg), reason: 'provider_http_error', model: opts.model };
     }
     const ch = ((j && j.choices) || [])[0] || {};
     const out = String((ch.message && ch.message.content) || '').trim();
-    if (!out) return { ok: false, status: 200, kind: 'error', reason: String(ch.finish_reason || 'empty'), model: opts.model };
+    if (!out) return { ok: false, status: 200, kind: 'error', reason: 'provider_empty', model: opts.model };
+    if(RESPONSE.hasCredential(out,opts.apiKey))return {ok:false,status:200,kind:'error',reason:'provider_response_blocked'};
     return { ok: true, text: out, model: opts.model, truncated: ch.finish_reason === 'length' };
   } catch (e) {
     const aborted = ctl.signal.aborted;
-    return { ok: false, status: 0, kind: aborted ? 'timeout' : 'error', reason: redact(String((e && e.message) || e), opts.apiKey).slice(0, 120), model: opts.model };
+    return { ok: false, status: 0, kind: aborted ? 'timeout' : 'error', reason: aborted ? 'timeout' : 'provider_transport_error', model: opts.model };
   } finally {
     clearTimeout(timer);
   }
@@ -247,6 +269,8 @@ module.exports = {
   label: label,
   modelsFor: modelsFor,
   readUserKey: readUserKey,
+  routeOf: routeOf,
+  userKeyFailureCategory: userKeyFailureCategory,
   redact: redact,
   classify: classify,
   messageFor: messageFor,
