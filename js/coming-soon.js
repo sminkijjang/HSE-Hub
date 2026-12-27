@@ -372,7 +372,7 @@
       ['index.html#briefing', SVG.law, '오늘의 브리핑'],
       ['index.html#laws', SVG.law, '법령·KOSHA GUIDE'],
       ['index.html#chem', SVG.cone, '화학물질 규제·MSDS'],
-      ['jsa.html', SVG.jsa, 'AI JSA'],
+      ['jsa.html', SVG.jsa, 'AI 위험성평가 (JSA 등)'],
       ['index.html#board', SVG.book, '정보공유 게시판']
     ];
   }
@@ -407,7 +407,7 @@
       + '<p class="uh-hero-lead">' + c.lead + '</p>'
       + '<div class="cs-btns">'
       + '<a class="cs-btn primary" href="index.html">' + SVG.home + '포털 홈으로</a>'
-      + '<a class="cs-btn" href="jsa.html">' + SVG.jsa + 'AI JSA 열기</a>'
+      + '<a class="cs-btn" href="jsa.html">' + SVG.jsa + 'AI 위험성평가 (JSA 등) 열기</a>'
       + '<a class="cs-btn" href="index.html#laws">' + SVG.law + '법령 검색하기</a>'
       + '</div>'
       + '</div>'
@@ -421,7 +421,7 @@
 
       + '<section class="cs-live" aria-labelledby="csLiveTitle">'
       + '<h2 id="csLiveTitle">그동안 이곳에서 쓸 수 있는 것</h2>'
-      + '<p>교육 영역만 준비 중입니다. 포털의 브리핑·법령·화학물질·사고사례와 AI JSA는 지금 그대로 동작합니다.</p>'
+      + '<p>교육 영역만 준비 중입니다. 포털의 브리핑·법령·화학물질·사고사례와 AI 위험성평가 (JSA 등)는 지금 그대로 동작합니다.</p>'
       + '<ul>' + live + '</ul>'
       + '</section>';
 
@@ -516,7 +516,7 @@
       + '<span class="cs-note-links">'
       + '<a href="index.html#briefing">오늘의 브리핑</a>'
       + '<a href="index.html#laws">법령 검색</a>'
-      + '<a href="jsa.html">AI JSA</a>'
+      + '<a href="jsa.html">AI 위험성평가 (JSA 등)</a>'
       + '</span></div>'
       + '</div>';
   }

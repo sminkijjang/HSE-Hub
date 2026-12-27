@@ -1,5 +1,5 @@
 /* ============================================================================
-   HSE Insight Hub — AI JSA Management (Phase 1)
+   HSE Insight Hub — AI 위험성평가 (JSA 등) Management (Phase 1)
    js/jsa.js
    · 기존 index.html / chem.js / board.js 와 완전히 분리된 독립 모듈 (window.JSA)
    · 데이터 → ① 화면 미리보기 ② A4 인쇄(PDF) ③ Excel(.xlsx) 세 출력이 같은 문서
@@ -2587,11 +2587,33 @@
   }
 
   var schedulePreview = debounce(function () { renderPreview(); }, 260);
+  /* 섹션 4의 설명 줄 — 평가 방식(JSA / 빈도×강도 / 체크리스트 / 3단계)에 따라 바뀐다 */
+  function updatePreviewNotes() {
+    var fmt = $('previewFormatNote'), pdfNote = $('pdfButtonNote');
+    var evOn = !!(window.JSAEval && window.JSAEval.isActive && window.JSAEval.isActive());
+    if (fmt) {
+      fmt.textContent = evOn
+        ? ('A4 세로 · ' + (JSAEval.rules() || {}).name + ' · 열: ' + ((window.JSAEval.columnHeaders ? window.JSAEval.columnHeaders() : []).join(' · ') || '평가표') + ' · 페이지마다 제목 반복')
+        : 'A4 세로 · 표준 양식 · 분석표 4열 고정(점수 열 없음) · 페이지마다 제목 반복';
+    }
+    if (pdfNote) {
+      pdfNote.textContent = evOn
+        ? '📱 「PDF / 인쇄」를 누르면 선택한 평가 방식의 표를 인쇄 창(「PDF로 저장」)으로 바로 열어 줍니다.'
+        : '📱 「PDF / 인쇄」를 누르면 PDF 파일을 직접 만들어 공유(파일에 저장)·다운로드로 넘겨 줍니다. 인쇄 창이 필요하면 결과 패널의 「인쇄 창 열기」를 누르세요.';
+    }
+  }
   function renderPreview() {
     var box = $('previewInner');
     if (!box || !state.doc) return;
     var doc = currentDoc();
+    /* 평가 방식(빈도×강도·체크리스트·3단계 등)을 골랐으면 미리보기도 JSA 4열이 아니라 그 방식의 열로 그린다 */
+    if (window.JSAEval && window.JSAEval.isActive && window.JSAEval.isActive() && window.JSAEval.previewHtml) {
+      var evHtml = '';
+      try { evHtml = window.JSAEval.previewHtml(doc); } catch (e) { evHtml = ''; }
+      if (evHtml) { box.innerHTML = evHtml; updatePreviewNotes(); return; }
+    }
     box.innerHTML = formHtml(doc);
+    updatePreviewNotes();
   }
 
   /* ==================================================== 5) Excel(.xlsx) */
@@ -2924,7 +2946,7 @@
 
   function buildFromScratch(ExcelJS, doc, blank) {
     var wb = new ExcelJS.Workbook();
-    wb.creator = 'HSE Insight Hub — AI JSA';
+    wb.creator = 'HSE Insight Hub — AI 위험성평가';
     wb.created = new Date();
     var ws = wb.addWorksheet('JSA', {
       pageSetup: {
@@ -3045,6 +3067,11 @@
     var ExcelJS = await ensureExcelJS();
     var doc = blank ? blankDoc() : (docArg ? JSON.parse(JSON.stringify(docArg)) : currentDoc());
     if (!blank && !docArg) doc.meta = readForm();
+    /* 평가 방식(빈도×강도·체크리스트·3단계 등)을 골랐으면 「Excel(.xlsx)」도 JSA 4열이 아니라 그 방식의 열로 내보낸다 */
+    if (!blank && !docArg && window.JSAEval && window.JSAEval.isActive && window.JSAEval.isActive() && typeof window.JSAEval.buildXlsxWorkbook === 'function') {
+      var evalWb = await window.JSAEval.buildXlsxWorkbook(doc);
+      if (evalWb) return evalWb;
+    }
     var wb;
     if (CFG.templateUrl && !blank) {
       try { wb = await buildFromTemplate(ExcelJS, doc, blank); }
@@ -3693,6 +3720,11 @@
     if (!docArg && riskDbGateBlocked()) return;
     if (transitionGate.active) { toast('계정 전환 중에는 출력할 수 없습니다. 잠시 후 다시 시도해 주세요.', 'warn'); return; }
     if (!docArg && !gateReview()) return;
+    /* 평가 방식(빈도×강도·체크리스트·3단계 등)을 골랐으면 「PDF / 인쇄」도 그 방식의 평가표를 인쇄 창(PDF 저장)으로 연다 */
+    if (!docArg && window.JSAEval && window.JSAEval.isActive && window.JSAEval.isActive() && typeof window.JSAEval.printPdf === 'function') {
+      window.JSAEval.printPdf();
+      return;
+    }
     var acct = accountToken();
     var ticket = !docArg ? reviewTicket() : null;
     var allowed = function(){return accountStillValid(acct) && (opts.reviewGuard ? opts.reviewGuard() : (!!docArg || reviewTicketValid(ticket)));};
@@ -5923,7 +5955,7 @@
         if (trim(rk.consequence)) hz += (hz ? '\n' : '') + '예상 결과: ' + trim(rk.consequence);
         var lines = (rk.controls || []).map(function (c, ci) { return (ci + 1) + '. ' + trim(c); });
         if (trim(rk.holdCondition)) lines.push('※ HOLD: ' + trim(rk.holdCondition));
-        return { hazard: hz, measure: lines.join('\n') };
+        return { hazard: hz, measure: lines.join('\n'), dbLikelihood: rk.likelihood, dbSeverity: rk.severity, dbScore: rk.riskScore, dbGrade: rk.riskGrade };
       });
       if (!hazards.length) hazards = [{ hazard: '', measure: '' }];
       return {
@@ -9157,9 +9189,9 @@
     var erc = $('evalResultCard'), etb = $('evalToolsInBar');
     if (erc && etb) {
       var syncEvalTools = function () {
-        var show = !erc.classList.contains('hidden');
-        etb.classList.toggle('hidden', !show);
-        etb.classList.toggle('flex', show);
+        /* 표준 「Excel(.xlsx)」·「PDF / 인쇄」 버튼이 평가 방식의 표로 바로 출력하므로 중복 버튼은 숨긴다 */
+        etb.classList.add('hidden');
+        etb.classList.remove('flex');
       };
       try { new MutationObserver(syncEvalTools).observe(erc, { attributes: true, attributeFilter: ['class'] }); } catch (e) { /* ignore */ }
       syncEvalTools();

@@ -185,7 +185,14 @@ function buildEvalBlock(rules) {
     lines.push('- score·grade: 위 기준표의 값. residual: 재평가가 필요할 때만.');
     lines.push('- freq·sev·check 는 빈 문자열.');
   }
-  lines.push('- 위 척도·기준에 없는 등급 이름이나 점수를 새로 만들지 않는다. 계산할 수 없으면 빈 문자열로 두고 needCheck 에 「평가 기준 확인 필요」를 적는다.');
+  lines.push('- 위 척도·기준에 없는 등급 이름이나 점수를 새로 만들지 않는다. 척도·기준 자체가 없을 때만 빈 문자열로 두고 needCheck 에 「평가 기준 확인 필요」를 적는다.');
+  if (rules.kind === 'freq_sev' || rules.kind === 'custom') {
+    lines.push('- 빈도(freq)·강도(sev)는 모든 위험요소에 반드시 채운다 — 비워 두지 않는다. 사진·영상 프레임처럼 근거가 약하거나 장면이 짧으면, 보이는 노출 빈도·동작 반복·결과의 중대성으로 주어진 단계 중 가장 가까운 값을 고르고 추정임을 needCheck 에 적는다.');
+  } else if (rules.kind === 'checklist') {
+    lines.push('- 판정(check)은 모든 위험요소에 반드시 채운다 — 비워 두지 않는다. 근거가 약하면 주어진 판정 중 가장 가까운 값을 고르고 needCheck 에 검토 필요를 적는다.');
+  } else if (rules.kind === 'level3') {
+    lines.push('- 등급(grade)은 모든 위험요소에 반드시 채운다 — 비워 두지 않는다. 근거가 약하면 주어진 등급 중 가장 가까운 값을 고르고 needCheck 에 검토 필요를 적는다.');
+  }
   return lines.join('\n');
 }
 

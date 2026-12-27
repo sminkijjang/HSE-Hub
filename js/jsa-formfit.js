@@ -62,20 +62,23 @@
     { field: 'notes', re: /(특이\s*사항|비\s*고|note)/i }
   ];
   /* 양식의 열 이름 → 문서 필드. 회사 위험성평가 양식의 점수 열(빈도·강도·위험도·등급·
-     잔여위험·판정·4M·위험성 수준)까지 알아본다(2026-12-17).
-     앞의 규칙이 먼저 잡는다 — '위험성 수준'은 grade, '점검항목'은 hazard, '보완대책'은 measure. */
+     잔여위험·판정·4M·위험성 수준)까지 알아본다(2026-12-17 · 2026-12-28 보강).
+     앞의 규칙이 먼저 잡는다 — '위험성 수준'은 grade, '위험성' 단독은 grade(등급),
+     '점검항목'은 hazard, '보완대책·조치사항'은 measure, '적정'/'보완' 두 열은 판정 2열로 따로 본다. */
   var TABLE_COLS = [
     { key: 'phase', re: /(구\s*분|단\s*계|공\s*정|phase)/i },
     { key: 'task', re: /(작업\s*내용|작업내용|세부\s*작업|작업\s*명|공정\s*내용|task)/i },
     { key: 'freq', re: /(빈\s*도|가\s*능\s*성|frequency|likelihood)/i },
     { key: 'sev', re: /(강\s*도|중\s*대\s*성|severity|consequence)/i },
-    { key: 'score', re: /((^|[^가-힣])위험\s*도|위험성\s*지수|risk\s*(score|level)|점\s*수)/i },
-    { key: 'grade', re: /(등\s*급|수\s*준|평가\s*결과)/ },
-    { key: 'residual', re: /(잔여\s*위험|재\s*평\s*가|개선\s*후)/ },
+    { key: 'score', re: /(위험\s*도|위험성\s*지수|risk\s*(score|level)|점\s*수)/i },
+    { key: 'residual', re: /(잔여\s*위험|재\s*평\s*가|개선\s*후)/i },
     { key: 'm4', re: /(4M|인적|기계적|작업\s*환경|관리적)/i },
-    { key: 'measure', re: /(안전\s*대책|개선\s*대책|감소\s*대책|안전\s*조치|대\s*책|measure|control)/i },
-    { key: 'hazard', re: /(위험\s*요소|유해\s*위험\s*요인|위험\s*요인|위험\s*성|점검\s*항목|확인\s*항목|질문|hazard)/i },
-    { key: 'check', re: /(체크|판정|적합|적\s*정|보\s*완|조치\s*필요)/ }
+    { key: 'measure', re: /(안전\s*대책|개선\s*대책|감소\s*대책|안전\s*조치|조치\s*사항|대\s*책|measure|control)/i },
+    { key: 'checkOk', re: /^(적\s*정|양\s*호|○|O|적합)$/i },
+    { key: 'checkNg', re: /^(보\s*완|개\s*선|불\s*량|×|X|미\s*흡|조치\s*필요)$/i },
+    { key: 'check', re: /(체크|판정|적합|적\s*정|보\s*완|조치\s*필요)/ },
+    { key: 'hazard', re: /(위험\s*요소|유해\s*위험\s*요인|위험\s*요인|점검\s*항목|확인\s*항목|질문|hazard)/i },
+    { key: 'grade', re: /(등\s*급|수\s*준|평가\s*결과|^위험\s*성$|위험\s*성\s*(수준|등급))/ }
   ];
   /* 점수 열 — 값이 없는 양식이면 비워 둔다(지어내지 않는다) */
   var EVAL_COLS = ['freq', 'sev', 'score', 'grade', 'residual', 'check', 'm4'];
@@ -235,26 +238,63 @@
       }
     }
 
-    /* ② 분석표 머리행: 열 이름 4개 중 3개 이상이 한 행에 있으면 표로 본다 */
+    /* ② 분석표 머리행 — 한 행 또는 두 행(그룹 머리글 + 하위 머리글)을 합쳐 열을 읽는다.
+       예: 「위험성」(4~6열 병합) 아래 「빈도 | 강도 | 위험도」 → 빈도·강도·위험도 열로 인식 */
+    function mergedTextAt(r, c) {
+      var key = merges.slave[cellKey(r, c)] || cellKey(r, c);
+      var p = key.split(':');
+      var mr = Number(p[0]), mc = Number(p[1]);
+      return { text: trim(cellText(ws.getCell(colName(mc) + mr))), row: mr, col: mc };
+    }
+    function readHeaderBlock(hr) {
+      var cols = {}, labelsByKey = {}, colSet = {}, usedSub = false;
+      for (var c = 1; c <= maxCol; c++) {
+        var a = mergedTextAt(hr, c);
+        var top = a.text;
+        if (top.length > 30) continue;   /* 긴 문장은 머리글이 아니다 */
+        var span = (merges.master[cellKey(a.row, a.col)] || {}).cols || 1;
+        var topKey = top ? (headerKeys([top])[0] || '') : '';
+        var bottom = '', botKey = '';
+        /* 2행 머리글: 위 칸이 가로 병합(그룹)이거나 열 이름이 아닐 때 아래 행의 하위 머리글을 본다 */
+        if ((span > 1 || !topKey) && hr + 1 <= maxRow) {
+          var b = mergedTextAt(hr + 1, c);
+          if (b.text && b.text.length <= 30 && !(b.row === a.row && b.col === a.col)) {
+            bottom = b.text;
+            botKey = headerKeys([bottom])[0] || '';
+          }
+        }
+        var key = topKey, label = top;
+        if (bottom && botKey && (span > 1 || !topKey || topKey === 'grade')) {
+          /* 하위 머리글이 열 이름이면 그것을 우선한다(그룹 이름 「감소대책」+하위 「등급」→ 등급 열) */
+          key = botKey || headerKeys([top + ' ' + bottom])[0] || '';
+          label = (top + ' ' + bottom).trim();
+          usedSub = true;
+        }
+        if (!key) continue;
+        if (key === 'checkOk' || key === 'checkNg') {
+          if (!cols[key]) { cols[key] = c; labelsByKey[key] = label; colSet[c] = 1; }
+          if (!cols.check) { cols.check = c; labelsByKey.check = labelsByKey.check || label; colSet[c] = 1; }
+          continue;
+        }
+        if (cols[key] != null) continue;   /* 같은 이름의 열은 첫 열만 */
+        cols[key] = c; labelsByKey[key] = label; colSet[c] = 1;
+      }
+      return { cols: cols, labels: labelsByKey, colCount: Object.keys(colSet).length, usedSub: usedSub };
+    }
     var best = null;
     for (var hr = 1; hr <= maxRow; hr++) {
-      var cols = {};
-      for (var hc = 1; hc <= maxCol; hc++) {
-        var ht = trim(cellText(ws.getCell(colName(hc) + hr)));
-        if (!ht || ht.length > 24) continue;
-        var hk = headerKeys([ht])[0];
-        if (hk && !cols[hk]) cols[hk] = hc;
-      }
-      var n = Object.keys(cols).length;
-      if (n >= 3 && (!best || n > best.count)) best = { headerRow: hr, cols: cols, count: n };
+      var hb = readHeaderBlock(hr);
+      if (hb.colCount >= 3 && (!best || hb.colCount > best.count)) best = { headerRow: hr, cols: hb.cols, labels: hb.labels, count: hb.colCount, usedSub: hb.usedSub };
     }
     var table = null;
-    /* 표로 보는 조건 — 위험요소 열이 있고, 작업 내용·대책 중 하나라도 있으면 분석표로 본다
-       (회사 위험성평가 양식은 「위험요인 | 빈도 | 강도 | 위험도 | 감소대책」처럼 열 구성이 다르다) */
-    if (best && best.cols.hazard && (best.cols.task || best.cols.measure)) {
-      /* 데이터 행 범위: 머리행 아래에서 표가 끝나는 곳까지(테두리·값 기준) */
-      var start = best.headerRow + 1;
+    /* 표로 보는 조건 — 위험요인·등급·판정 열 중 하나가 있고, 작업 내용·대책·구분 중 하나라도 있으면 분석표로 본다
+       (회사 위험성평가 양식은 「위험요인 | 빈도 | 강도 | 위험도 | 감소대책」, 「확인 항목 | 체크 | 조치사항」,
+        「작업내용 | 위험성 | 감소대책」처럼 열 구성이 다르다) */
+    if (best && (best.cols.hazard || best.cols.grade || best.cols.check) && (best.cols.task || best.cols.measure || best.cols.phase)) {
+      /* 데이터 행 범위: 머리행(2행 머리글이면 그 아래)부터 표가 끝나는 곳까지(테두리·값 기준) */
+      var start = best.headerRow + (best.usedSub ? 2 : 1);
       var end = start;
+      var endCol = best.cols.task || best.cols.hazard || best.cols.measure || best.cols.phase || 1;
       for (var dr = start; dr <= Math.min(maxRow, start + 200); dr++) {
         var any = false;
         Object.keys(best.cols).forEach(function (key) {
@@ -263,18 +303,18 @@
         /* 테두리가 있으면 빈 줄도 표의 일부로 본다 */
         var bordered = false;
         try {
-          var c0 = ws.getCell(colName(best.cols.task) + dr);
+          var c0 = ws.getCell(colName(endCol) + dr);
           bordered = !!(c0.border && c0.border.top && c0.border.top.style);
         } catch (e) { /* ignore */ }
         if (any || bordered) end = dr;
       }
-      table = { headerRow: best.headerRow, cols: best.cols, start: start, end: Math.max(start, end) };
+      table = { headerRow: best.headerRow, cols: best.cols, labels: best.labels, start: start, end: Math.max(start, end), usedSub: !!best.usedSub };
     }
     var headers = [];
     if (best) {
       Object.keys(best.cols).sort(function (a, b) { return best.cols[a] - best.cols[b]; }).forEach(function (k) {
-        var t = trim(cellText(ws.getCell(colName(best.cols[k]) + best.headerRow)));
-        if (t) headers.push(t);
+        var t = best.labels[k] || trim(cellText(ws.getCell(colName(best.cols[k]) + best.headerRow)));
+        if (t && headers.indexOf(t) < 0) headers.push(t);
       });
     }
     return { labels: labels, table: table, headers: headers, maxRow: maxRow, maxCol: maxCol, merges: merges, sheet: ws.name };
@@ -337,25 +377,44 @@
           var tcell = ws.getCell(colName(tt.col) + tt.row);
           if (!trim(cellText(tcell))) tcell.value = ln.task;
         }
-        var th = target(row, map.table.cols.hazard);
         var hasScoreCols = EVAL_COLS.some(function (k) { return !!map.table.cols[k]; });
-        ws.getCell(colName(th.col) + th.row).value = ln.hazard + ((ln.evalNote && !hasScoreCols) ? ('\n' + ln.evalNote) : '');
+        var noteInHazard = false;
+        if (map.table.cols.hazard) {
+          var th = target(row, map.table.cols.hazard);
+          ws.getCell(colName(th.col) + th.row).value = ln.hazard + ((ln.evalNote && !hasScoreCols) ? ('\n' + ln.evalNote) : '');
+          noteInHazard = !!(ln.evalNote && !hasScoreCols);
+        }
         if (map.table.cols.measure) {
           var tm = target(row, map.table.cols.measure);
-          ws.getCell(colName(tm.col) + tm.row).value = ln.measure + ((ln.evalNote && hasScoreCols && trim(ln.reviewRequired)) ? '' : '');
+          /* 위험요인 열이 없는 양식(작업내용 | 위험성 | 감소대책)은 대책 앞에 위험요인을 붙여 남긴다 */
+          var mText = (!map.table.cols.hazard && ln.hazard) ? (ln.hazard + (ln.measure ? (' → ' + ln.measure) : '')) : ln.measure;
+          if (ln.evalNote && !hasScoreCols && !noteInHazard) mText += '\n' + ln.evalNote;
+          ws.getCell(colName(tm.col) + tm.row).value = mText + ((ln.evalNote && hasScoreCols && trim(ln.reviewRequired)) ? '' : '');
           if (ln.evalNote && hasScoreCols && /재검토/.test(ln.evalNote)) {
             var curM = ws.getCell(colName(tm.col) + tm.row).value;
             ws.getCell(colName(tm.col) + tm.row).value = String(curM || '') + ((ln.evalNote.match(/재검토:[^\[]*/) || [''])[0] ? '\n' + (ln.evalNote.match(/재검토:[^\[]*/) || [''])[0].trim() : '');
           }
         }
         /* 점수 열(빈도·강도·위험도·등급·잔여위험·판정·4M) — 양식에 그 열이 있을 때만 */
+        var colOk = map.table.cols.checkOk, colNg = map.table.cols.checkNg;
+        var checkPair = !!(colOk || colNg);
         EVAL_COLS.forEach(function (k) {
+          if (k === 'check' && checkPair) return;   /* 적정/보완 두 열 양식은 아래에서 해당 열에 ○ 표시 */
           if (!map.table.cols[k]) return;
           var v = trim(ln[k]);
           if (!v) return;
           var tv = target(row, map.table.cols[k]);
           ws.getCell(colName(tv.col) + tv.row).value = v;
         });
+        /* 「적정 | 보완」처럼 판정이 두 열로 나뉜 양식 — 해당하는 열에 ○ 를 찍는다 */
+        if (checkPair) {
+          var cv = trim(ln.check);
+          if (cv) {
+            var ngV = /보\s*완|불\s*량|미\s*흡|개\s*선|×|X|조치\s*필요/i.test(cv);
+            var useCol = ngV ? (colNg || colOk) : (colOk || colNg);
+            if (useCol) { var tc2 = target(row, useCol); ws.getCell(colName(tc2.col) + tc2.row).value = '○'; }
+          }
+        }
         lineCount++;
       });
     }
@@ -454,6 +513,8 @@
         if (!k) return '';
         if (k === 'phase') return ln.phase !== prev ? ln.phase : '';
         if (k === 'task') return ln.task;
+        if (k === 'checkOk') return /적\s*정|양\s*호|○|O|적\s*합/i.test(ln.check || '') ? '○' : '';
+        if (k === 'checkNg') return /보\s*완|개\s*선|불\s*량|×|X|미\s*흡|조치\s*필요/i.test(ln.check || '') ? '○' : '';
         var v = ln[k];
         return v == null ? '' : String(v);
       });

@@ -1,6 +1,6 @@
 /* ============================================================================
    BYOK (Bring Your Own Key) — 내 AI 키 연결 — js/byok.js
-   · AI JSA(jsa.html)와 HSE AI 어시스턴트(index.html)가 함께 쓰는 공용 모듈.
+   · AI 위험성평가 (JSA 등)(jsa.html)와 HSE AI 어시스턴트(index.html)가 함께 쓰는 공용 모듈.
    · Issue #34 ISO-BYOK-01 — 키는 계정별로 분리 보관한다.
        · 로그인 계정: 이 브라우저 localStorage `hse.userApiKey.v2.<user_id>` (ownerId 일치 검증)
        · 게스트(비로그인): 현재 탭 sessionStorage `hse.userApiKey.v2.guest` (탭을 닫으면 삭제)
@@ -735,7 +735,7 @@
         '<div class="byok-head">' +
           '<div style="min-width:0">' +
             '<h3 id="byokTitle">🔑 내 AI 키 연결</h3>' +
-            '<p>내 키를 쓰면 사이트 기본 무료 AI 대신 내 계정 한도로 처리합니다. AI JSA와 HSE AI 어시스턴트에 함께 적용됩니다.</p>' +
+            '<p>내 키를 쓰면 사이트 기본 무료 AI 대신 내 계정 한도로 처리합니다. AI 위험성평가 (JSA 등)와 HSE AI 어시스턴트에 함께 적용됩니다.</p>' +
           '</div>' +
           '<button type="button" class="byok-x" data-byok-close aria-label="닫기">×</button>' +
         '</div>' +

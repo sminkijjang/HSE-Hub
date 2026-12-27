@@ -209,6 +209,27 @@ async function shot(page, sel, file) {
   if (style) await style.evaluate((el) => el.remove()).catch(() => {});
 }
 
+/* 평가표 칸 값 읽기·고치기 — PC 표의 빈도·강도·판정·등급은 드롭다운(select)이다 */
+async function deskRows(page) {
+  return await page.evaluate(() => Array.from(document.querySelectorAll('#evalResultWrap .ev-desk tbody tr')).map((tr) => {
+    const o = {};
+    tr.querySelectorAll('td[data-field]').forEach((td) => {
+      const s = td.querySelector('select');
+      o[td.getAttribute('data-field')] = s ? s.value : (td.textContent || '').replace(/\s+/g, ' ').trim();
+    });
+    return o;
+  }));
+}
+async function pickDesk(page, sel, val, idx) {
+  return await page.evaluate(({ q, val, idx }) => {
+    const el = document.querySelectorAll(q)[idx || 0];
+    const s = el && (el.tagName === 'SELECT' ? el : el.querySelector('select'));
+    if (!s) return false;
+    s.focus(); s.value = val; s.dispatchEvent(new Event('change', { bubbles: true }));
+    return true;
+  }, { q: sel, val, idx: idx || 0 });
+}
+
 /* ================================================================== 실행 */
 const server = await startServer();
 const port = server.address().port;
@@ -374,15 +395,12 @@ try {
     eq(heads, ['구분', '작업내용', '위험요인', '가능성', '중대성', '위험도', '등급', '감소대책', '잔여위험'], '평가표 열이 문서 표기·순서와 같음');
     const firstRow = page.locator('#evalResultWrap .ev-desk tbody tr').first();
     eq(await firstRow.locator('td[data-field="score"]').innerText(), '8', '위험도 = 빈도 2 × 강도 4 = 8');
-    eq(await firstRow.locator('td[data-field="grade"]').innerText(), '중간', '등급 = 문서 기준표의 5~8 → 중간');
+    eq(await firstRow.locator('td[data-field="grade"] select').inputValue(), '중간', '등급 = 문서 기준표의 5~8 → 중간');
     ok(await firstRow.locator('td[data-field="residual"]').count() === 1, '잔여위험 칸 존재(문서에 재평가 절차 있음)');
-    await page.evaluate(() => {
-      const td = document.querySelector('#evalResultWrap .ev-desk tbody tr td[data-field="freq"]');
-      td.focus(); td.textContent = '4'; td.dispatchEvent(new Event('blur'));
-    });
+    await pickDesk(page, '#evalResultWrap .ev-desk tbody tr td[data-field="freq"]', '4');
     await page.waitForTimeout(500);
     eq(await firstRow.locator('td[data-field="score"]').innerText(), '16', '빈도를 4로 고치면 위험도 16으로 재계산');
-    eq(await firstRow.locator('td[data-field="grade"]').innerText(), '매우 높음', '등급도 문서 기준(13~20)으로 다시 매김');
+    eq(await firstRow.locator('td[data-field="grade"] select').inputValue(), '매우 높음', '등급도 문서 기준(13~20)으로 다시 매김');
     ok(await page.evaluate(() => !!window.JSA.state.doc.phases[0].rows[0].hazards[0].score), '고친 점수가 문서(저장·출력 대상)에 반영');
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     ok(overflow <= 0, 'PC 1440px 가로 넘침 없음', overflow);
@@ -490,7 +508,7 @@ try {
     const list = await page.locator('#evalProfilesBox').innerText();
     ok(/우리 공장 체크리스트/.test(list), '게스트도 이름을 붙여 규칙을 저장(브라우저)');
     ok(/이 브라우저/.test(list), '저장 위치를 화면에 밝힘(게스트 = 이 브라우저)');
-    const stored = await page.evaluate(() => { try { return JSON.parse(localStorage.getItem('hse.jsa.eval.profiles.v1')) || []; } catch (e) { return []; } });
+    const stored = await page.evaluate(() => { try { return JSON.parse(localStorage.getItem('hse.jsa.eval.profiles.v1.guest')) || []; } catch (e) { return []; } });
     ok(Array.isArray(stored) && stored.length === 1 && stored[0].name === '우리 공장 체크리스트', 'localStorage 에 비식별 규칙만 저장', stored.length);
     /* 새로고침 후에도 남는다 */
     await page.reload({ waitUntil: 'domcontentloaded' });
@@ -501,17 +519,25 @@ try {
     ok(/우리 공장 체크리스트/.test(await page.locator('#evalProfilesBox').innerText()), '새로고침해도 저장한 규칙이 남아 있음');
 
     /* 로그인 사용자인데 계정 DB 표가 아직 없을 때 — 브라우저로 대체 + 이유 안내 */
-    await page.evaluate(() => { window.HSEAuth.testSession({ user: { id: '00000000-0000-0000-0000-000000000001', email: 'tester@example.com' } }, 'member'); });
-    await page.waitForTimeout(400);
-    await page.evaluate(() => { document.querySelector('#evalStdBox').open = true; });
+    await page.evaluate(() => {
+      const u = { id: '00000000-0000-0000-0000-000000000001', email: 'tester@example.com', aud: 'authenticated' };
+      const sess = { access_token: 'stub', refresh_token: 'stub', token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, user: u };
+      localStorage.setItem('sb-brvimcswnwizbmipukpe-auth-token', JSON.stringify(sess));
+      window.HSEAuth.testSession({ user: u }, 'member');
+    });
+    await page.waitForTimeout(600);
+    /* 계정 전환 시 평가 상태가 그 계정 기준으로 초기화되므로 다시 기준을 고른다 */
+    await page.locator('#evalMethodSelect [data-eval="checklist"]').click();
+    await page.waitForTimeout(200);
+    await page.evaluate(() => { const d = document.querySelector('#evalStdBox'); if (d) d.open = true; });
     await page.locator('#evSaveName').fill('계정 저장 시도');
     await page.locator('#evSaveBtn').click();
     await page.waitForTimeout(1200);
     const after = await page.locator('#evalProfilesBox').innerText();
     ok(/계정 저장 시도|계정 동기화/.test(after), '계정 DB 표가 없으면 화면이 그 사실을 알린다', after.split('\n').slice(0, 3));
     console.log('      (계정 저장 시도 중 콘솔 로그: ' + JSON.stringify(errors.slice(0, 2)) + ')');
-    const stored2 = await page.evaluate(() => { try { return JSON.parse(localStorage.getItem('hse.jsa.eval.profiles.v1')) || []; } catch (e) { return []; } });
-    ok(stored2.some((p) => p.name === '계정 저장 시도'), '실패해도 규칙을 잃지 않고 브라우저에 남김');
+    const stored2 = await page.evaluate(() => { try { return JSON.parse(localStorage.getItem('hse.jsa.eval.profiles.v1.u.00000000-0000-0000-0000-000000000001')) || []; } catch (e) { return []; } });
+    ok(stored2.some((p) => p.name === '계정 저장 시도'), '실패해도 규칙을 잃지 않고 브라우저에 남김', stored2.map((p) => p.name));
     /* 계정 DB 표가 없어 저장이 거부되면 supabase-js 가 그 실패를 콘솔에 남긴다 — 그 1건은 의도된 경로 */
     const real = errors.filter((t) => !/jsa_eval_profiles|Could not find the table|permission denied|401|Failed to load resource: the server responded with a status of 404/i.test(t));
     eq(real.length, 0, '콘솔 오류 0 (계정 DB 저장 거부 로그 제외)', errors.slice(0, 2));
@@ -547,8 +573,8 @@ try {
     await page.locator('#evalMethodSelect [data-eval="freq_sev"]').click();
     await page.waitForTimeout(400);
     ok(await page.locator('#evalResultCard').isVisible(), '다시 연 문서에서 평가표가 다시 그려짐');
-    const row = await page.locator('#evalResultWrap .ev-desk tbody tr').first().innerText();
-    ok(/\t2\t3\t6\t보통/.test(row), '다시 열어도 2 / 3 / 6 / 보통 그대로', row.replace(/\t/g, '|').slice(0, 80));
+    const r7 = (await deskRows(page))[0] || {};
+    ok(r7.freq === '2' && r7.sev === '3' && r7.score === '6' && r7.grade === '보통', '다시 열어도 2 / 3 / 6 / 보통 그대로', r7);
     ok(/KOSHA 공식 기준 \(안내서\)/.test(await page.locator('#evalResultRule').innerText()), '결과 카드에도 KOSHA 공식 기준 표시');
     eq(errors.length, 0, '콘솔 오류 0');
     await ctx.close();
@@ -594,8 +620,9 @@ try {
     eq(heads, ['구분', '작업내용', '위험요인', '감소대책', '빈도(가능성)', '강도(중대성)', '위험도', '등급'], '평가표 열 — 빈도(가능성)·강도(중대성)·위험도·등급(잔여위험 없음)');
     const rowsEl = page.locator('#evalResultWrap .ev-desk tbody tr');
     eq(await rowsEl.nth(0).locator('td[data-field="score"]').innerText(), '6', '빈도 2 × 강도 3 = 6');
-    eq(await rowsEl.nth(0).locator('td[data-field="grade"]').innerText(), '보통', '6점 → 보통');
-    const gridText = (await rowsEl.allInnerTexts()).map((t) => t.replace(/\t/g, '|')).join(' || ');
+    eq(await rowsEl.nth(0).locator('td[data-field="grade"] select').inputValue(), '보통', '6점 → 보통');
+    const k9 = await deskRows(page);
+    const gridText = k9.map((x) => [x.freq, x.sev, x.score, x.grade].join('|')).join(' || ');
     ok(/3\|3\|9\|높음/.test(gridText) && /1\|2\|2\|낮음/.test(gridText) && /2\|2\|4\|보통/.test(gridText), '3×3=9 높음 · 1×2=2 낮음 · 2×2=4 보통', gridText.slice(0, 160));
     const rulesCard = await page.locator('#evalStdRules').innerText();
     ok(/\[4~6\] 보통 → 감소대책 수립·개선/.test(rulesCard) && /\[7~9\] 높음 → 즉시 감소대책 수립·실행/.test(rulesCard), '보통=감소대책 수립·개선, 높음=즉시 감소대책 수립·실행');
@@ -620,20 +647,14 @@ try {
     ok(ff.text.replace(/\t/g, '|').includes('2|3|6|보통'), '양식에 2 / 3 / 6 / 보통이 채워짐', ff.text.replace(/\t/g, '|').split('\n').find((l) => /2\|3\|6/.test(l)));
     ok(ff.rec && ff.rec.kind === 'freq_sev', '양식 머리행 → KOSHA 빈도×강도법을 권함', ff.rec && ff.rec.kind);
     /* 빈도를 1로 고치면 1×3=3 → 낮음, 3으로 고치면 9 → 높음 */
-    await page.evaluate(() => {
-      const td = document.querySelector('#evalResultWrap .ev-desk tbody tr td[data-field="freq"]');
-      td.focus(); td.textContent = '1'; td.dispatchEvent(new Event('blur'));
-    });
+    await pickDesk(page, '#evalResultWrap .ev-desk tbody tr td[data-field="freq"]', '1');
     await page.waitForTimeout(500);
     eq(await rowsEl.nth(0).locator('td[data-field="score"]').innerText(), '3', '빈도를 1로 고치면 1×3=3');
-    eq(await rowsEl.nth(0).locator('td[data-field="grade"]').innerText(), '낮음', '3점 → 낮음(허용 가능)');
+    eq(await rowsEl.nth(0).locator('td[data-field="grade"] select').inputValue(), '낮음', '3점 → 낮음(허용 가능)');
     eq(await page.evaluate(() => window.JSA.state.doc.phases[0].rows[0].hazards[0].score), '3', '고친 점수가 문서(저장·출력 대상)에 반영');
-    await page.evaluate(() => {
-      const td = document.querySelector('#evalResultWrap .ev-desk tbody tr td[data-field="freq"]');
-      td.focus(); td.textContent = '3'; td.dispatchEvent(new Event('blur'));
-    });
+    await pickDesk(page, '#evalResultWrap .ev-desk tbody tr td[data-field="freq"]', '3');
     await page.waitForTimeout(500);
-    eq(await rowsEl.nth(0).locator('td[data-field="grade"]').innerText(), '높음', '3×3=9 → 높음(즉시 감소대책)');
+    eq(await rowsEl.nth(0).locator('td[data-field="grade"] select').inputValue(), '높음', '3×3=9 → 높음(즉시 감소대책)');
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     ok(overflow <= 0, 'PC 1440px 가로 넘침 없음', overflow);
     eq(errors.length, 0, '콘솔 오류 0');
@@ -684,11 +705,8 @@ try {
     eq(heads, ['구분', '작업내용', '위험요인', '판정', '감소대책'], '체크리스트 평가표 열');
     const rowT = (await page.locator('#evalResultWrap .ev-desk tbody tr').allInnerTexts()).map((t) => t.replace(/\t/g, '|')).join(' || ');
     ok(/적정/.test(rowT) && /보완/.test(rowT), '판정 적정·보완이 표에 보임', rowT.slice(0, 120));
-    eq(await page.locator('#evalResultWrap .ev-desk tbody tr td[data-field="check"]').first().innerText(), '적정', '첫 위험요소 판정 = 적정');
-    await page.evaluate(() => {
-      const td = document.querySelectorAll('#evalResultWrap .ev-desk tbody tr td[data-field="check"]')[1];
-      td.focus(); td.textContent = '적정'; td.dispatchEvent(new Event('blur'));
-    });
+    eq(await page.locator('#evalResultWrap .ev-desk tbody tr td[data-field="check"] select').first().inputValue(), '적정', '첫 위험요소 판정 = 적정');
+    await pickDesk(page, '#evalResultWrap .ev-desk tbody tr td[data-field="check"]', '적정', 1);
     await page.waitForTimeout(400);
     eq(await page.evaluate(() => window.JSA.state.doc.phases[1].rows[0].hazards[0].check), '적정', '판정을 고치면 문서에 반영');
     await shot(page, '#evalResultCard', path.join(SHOTS, 'pc-1440-kosha-checklist.png'));
@@ -750,13 +768,10 @@ try {
     const heads = (await page.locator('#evalResultWrap .ev-desk thead th').allInnerTexts()).map((s) => s.replace(/\s/g, ''));
     eq(heads, ['구분', '작업내용', '위험요인', '등급', '감소대책'], '3단계 판단법 평가표 열');
     const rowsEl = page.locator('#evalResultWrap .ev-desk tbody tr');
-    eq(await rowsEl.nth(0).locator('td[data-field="grade"]').innerText(), '중', '첫 위험요소 등급 = 중');
-    const rowT = (await rowsEl.allInnerTexts()).map((t) => t.replace(/\t/g, '|')).join(' || ');
-    ok(/상/.test(rowT) && /중/.test(rowT) && /하/.test(rowT), '상·중·하 등급이 표에 보임', rowT.slice(0, 120));
-    await page.evaluate(() => {
-      const td = document.querySelector('#evalResultWrap .ev-desk tbody tr td[data-field="grade"]');
-      td.focus(); td.textContent = '하'; td.dispatchEvent(new Event('blur'));
-    });
+    eq(await rowsEl.nth(0).locator('td[data-field="grade"] select').inputValue(), '중', '첫 위험요소 등급 = 중');
+    const rowT = (await deskRows(page)).map((x) => x.grade).join(' ');
+    ok(/상/.test(rowT) && /중/.test(rowT) && /하/.test(rowT), '상·중·하 등급이 표에 보임', rowT);
+    await pickDesk(page, '#evalResultWrap .ev-desk tbody tr td[data-field="grade"]', '하');
     await page.waitForTimeout(400);
     eq(await page.evaluate(() => window.JSA.state.doc.phases[0].rows[0].hazards[0].grade), '하', '등급을 고치면 문서에 반영');
     await shot(page, '#evalResultCard', path.join(SHOTS, 'pc-1440-kosha-level3.png'));
