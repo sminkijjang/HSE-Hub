@@ -1,6 +1,6 @@
 {
-  "startedAt": "2026-12-27T09:02:23.425Z",
-  "finishedAt": "2026-12-27T09:03:00.657Z",
+  "startedAt": "2026-12-27T09:47:33.816Z",
+  "finishedAt": "2026-12-27T09:48:09.733Z",
   "passed": 60,
   "failed": 0,
   "failures": [],
@@ -288,17 +288,17 @@
     {
       "label": "뒤로가기 → index#workspace · 내 JSA 탭 보존 · member(guest 깜박임 없음)",
       "ok": true,
-      "detail": "{\"url\":\"http://127.0.0.1:34435/index.html#workspace\",\"ws\":true,\"tab\":\"jsa\"} {\"state\":\"member\",\"text\":\"합성A·정회원\",\"busy\":\"false\",\"disabled\":\"false\"}"
+      "detail": "{\"url\":\"http://127.0.0.1:37513/index.html#workspace\",\"ws\":true,\"tab\":\"jsa\"} {\"state\":\"member\",\"text\":\"합성A·정회원\",\"busy\":\"false\",\"disabled\":\"false\"}"
     },
     {
       "label": "edu → 뒤로가기 → index#workspace 복귀",
       "ok": true,
-      "detail": "{\"url\":\"http://127.0.0.1:34435/index.html#workspace\",\"ws\":true}"
+      "detail": "{\"url\":\"http://127.0.0.1:37513/index.html#workspace\",\"ws\":true}"
     },
     {
       "label": "risk → 뒤로가기 → index#workspace 복귀",
       "ok": true,
-      "detail": "{\"url\":\"http://127.0.0.1:34435/index.html#workspace\",\"ws\":true}"
+      "detail": "{\"url\":\"http://127.0.0.1:37513/index.html#workspace\",\"ws\":true}"
     },
     {
       "label": "동선 중 페이지 JS 오류 0건",

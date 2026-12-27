@@ -39,10 +39,12 @@
   var S = {
     view: 'portal',
     tab: 'home',
-    catalog: null,        /* edu catalog (한 번만 받는다) */
+    catalog: null,        /* edu catalog (한 번만 받는다 · 공개 데이터 — 계정 epoch 와 분리) */
     riskCat: null,
     jsaRemote: null,      /* 내 계정 jsa_documents 요약 — 현재 uid 검증된 행만 */
     jsaRemoteUid: '',
+    eduRemote: null,      /* 내 계정 hse_edu_progress · hse_edu_certificates — 현재 uid 검증된 행만 */
+    eduRemoteUid: '',
     posts: null,
     postsUid: '',
     postsLoaded: false,
@@ -52,8 +54,10 @@
     wrapped: {},
     /* 데이터 상태 분리 — pending | error | ok (ok 이후에만 actual empty 를 표시한다) */
     epoch: 0,
-    status: { jsaRemote: 'idle', catalog: 'idle', riskCat: 'idle', posts: 'idle' },
-    inflight: {}
+    status: { jsaRemote: 'idle', catalog: 'idle', riskCat: 'idle', posts: 'idle', eduRemote: 'idle' },
+    inflight: {},
+    /* 공개 카탈로그(교육·위험성평가)는 계정과 무관한 공개 데이터다 — 계정 epoch 가 아니라 요청 세대(seq)로만 최신 요청을 가린다. */
+    catalogSeq: 0, riskCatSeq: 0
   };
 
   function $(id) { return document.getElementById(id); }
@@ -531,7 +535,7 @@
     return false;
   }
   function lectures() {
-    var store = readEduStore(currentUid());
+    var store = viewEduStore(currentUid());
     if (!store || !store.courses || !S.catalog) return [];
     var credited = commonCredited(store);
     var out = [];
@@ -589,13 +593,28 @@
     if (st === 'idle' || st === 'pending') {
       markBox(box, 'pending');
       box.innerHTML = pendingHtml('강의실을 불러오는 중…');
-      if (st === 'idle') loadCatalog().then(function () { if (S.view === 'workspace' && S.tab === 'home') renderHomeClass(); });
+      ensureCatalog(function () { if (S.view === 'workspace' && S.tab === 'home') renderHomeClass(); });
       return;
     }
     if (st === 'error' || !S.catalog) {
       markBox(box, 'error');
       box.innerHTML = errorHtml('강의실을 불러오지 못했습니다', '네트워크를 확인한 뒤 다시 시도해 주세요.', 'class');
       return;
+    }
+    /* 카탈로그 완료만으로 학습 이력을 단정하지 않는다 — 내 계정 서버 기록(진도·수료)을 확인한 뒤에만 그린다. */
+    var uid0 = currentUid();
+    if (uid0) {
+      if (S.status.eduRemote === 'error') {
+        markBox(box, 'error');
+        box.innerHTML = errorHtml('학습 기록을 불러오지 못했습니다', '네트워크를 확인한 뒤 다시 시도해 주세요.', 'class');
+        return;
+      }
+      if (S.status.eduRemote !== 'ok' || S.eduRemoteUid !== uid0) {
+        markBox(box, 'pending');
+        box.innerHTML = pendingHtml('학습 기록을 불러오는 중…');
+        ensureEduRemote(function () { if (S.view === 'workspace' && S.tab === 'home') renderHomeClass(); });
+        return;
+      }
     }
     markBox(box, 'ok');
     var all = lectures().filter(function (L) { return !L.complete; });
@@ -627,13 +646,28 @@
     if (st === 'idle' || st === 'pending') {
       markBox(box, 'pending');
       box.innerHTML = pendingHtml('강의실을 불러오는 중…');
-      if (st === 'idle') loadCatalog().then(function () { if (S.view === 'workspace' && S.tab === 'class') renderClass(); });
+      ensureCatalog(function () { if (S.view === 'workspace' && S.tab === 'class') renderClass(); });
       return;
     }
     if (st === 'error' || !S.catalog) {
       markBox(box, 'error');
       box.innerHTML = errorHtml('강의실을 불러오지 못했습니다', '네트워크를 확인한 뒤 다시 시도해 주세요.', 'class');
       return;
+    }
+    /* 새 기기·빈 캐시에서도 내 계정 서버 기록을 먼저 확인한다 — 확인 전 '듣고 있는 강의 없음'을 단정하지 않는다. */
+    var uidC = currentUid();
+    if (uidC) {
+      if (S.status.eduRemote === 'error') {
+        markBox(box, 'error');
+        box.innerHTML = errorHtml('학습 기록을 불러오지 못했습니다', '네트워크를 확인한 뒤 다시 시도해 주세요.', 'class');
+        return;
+      }
+      if (S.status.eduRemote !== 'ok' || S.eduRemoteUid !== uidC) {
+        markBox(box, 'pending');
+        box.innerHTML = pendingHtml('학습 기록을 불러오는 중…');
+        ensureEduRemote(function () { if (S.view === 'workspace' && S.tab === 'class') renderClass(); });
+        return;
+      }
     }
     markBox(box, 'ok');
     var all = lectures();
@@ -694,12 +728,14 @@
     if (S.riskCat && S.status.riskCat === 'ok') return Promise.resolve(S.riskCat);
     if (S.status.riskCat === 'pending' && S.inflight.riskCat) return S.inflight.riskCat;
     S.status.riskCat = 'pending';
-    var ep = S.epoch;
-    S.inflight.riskCat = fetch('data/risk/catalog-risk.json', { cache: 'no-cache' })
+    var seq = ++S.riskCatSeq;
+    var cur = function () { return seq === S.riskCatSeq; };
+    var p = fetch('data/risk/catalog-risk.json', { cache: 'no-cache' })
       .then(function (r) { if (!r.ok) throw new Error('http ' + r.status); return r.json(); })
-      .then(function (j) { if (!epochOk(ep)) return null; if (!j || !Array.isArray(j.courses)) throw new Error('bad catalog'); S.riskCat = j; S.status.riskCat = 'ok'; return j; })
-      .catch(function () { if (epochOk(ep)) S.status.riskCat = 'error'; return null; });
-    return S.inflight.riskCat;
+      .then(function (j) { if (!cur()) return null; if (!j || !Array.isArray(j.courses)) throw new Error('bad catalog'); S.riskCat = j; S.status.riskCat = 'ok'; return j; })
+      .catch(function () { if (cur()) S.status.riskCat = 'error'; return null; });
+    S.inflight.riskCat = p;
+    return p;
   }
   function riskModTitle(id) {
     var cat = S.riskCat;
@@ -837,16 +873,90 @@
     if (!force && S.catalog && S.status.catalog === 'ok') return Promise.resolve(S.catalog);
     if (!force && S.status.catalog === 'pending' && S.inflight.catalog) return S.inflight.catalog;
     S.status.catalog = 'pending';
-    var ep = S.epoch;
-    S.inflight.catalog = fetch('data/edu/catalog.json', { cache: 'no-cache' })
+    /* 공개 카탈로그는 계정과 무관하다 — 계정 전환(epoch)으로 폐기하지 않고 요청 세대로만 최신 요청을 가린다. */
+    var seq = ++S.catalogSeq;
+    var cur = function () { return seq === S.catalogSeq; };
+    var p = fetch('data/edu/catalog.json', { cache: 'no-cache' })
       .then(function (r) { if (!r.ok) throw new Error('http ' + r.status); return r.json(); })
       .then(function (j) {
-        if (!epochOk(ep)) return null;
+        if (!cur()) return null;
         if (!j || !eduCourses(j).length) throw new Error('empty catalog');
         S.catalog = j; S.status.catalog = 'ok'; return j;
       })
-      .catch(function () { if (epochOk(ep)) { S.catalog = null; S.status.catalog = 'error'; } return null; });
-    return S.inflight.catalog;
+      .catch(function () { if (cur()) { S.catalog = null; S.status.catalog = 'error'; } return null; });
+    S.inflight.catalog = p;
+    return p;
+  }
+  /* 대기 중인 카탈로그 조회(또는 새 조회)에 후속 렌더를 붙인다 — 계정 전환 뒤에도 pending 에 갈리지 않는다. */
+  function ensureCatalog(cb) {
+    var p = (S.status.catalog === 'pending' && S.inflight.catalog) ? S.inflight.catalog : loadCatalog();
+    if (p && typeof p.then === 'function') p.then(function () { cb(); });
+  }
+  /* 내 계정 학습 기록(진도·수료 기록) 서버 조회 — 새 기기·빈 캐시에서도 회원 기록을 정확히 보여 주고,
+     카탈로그 로드 완료만으로 '기록 없음'을 단정하지 않게 한다(edu.js 와 같은 테이블·같은 소유자 검증 읽기). */
+  function loadEduRemote(force) {
+    var uid = currentUid();
+    if (!uid) { S.status.eduRemote = 'error'; return Promise.resolve(null); }
+    if (!force && S.status.eduRemote === 'ok' && S.eduRemoteUid === uid) return Promise.resolve(S.eduRemote);
+    if (!force && S.status.eduRemote === 'pending' && S.inflight.eduRemote) return S.inflight.eduRemote;
+    var c = wsClient();
+    if (!c) { S.status.eduRemote = 'error'; return Promise.resolve(null); }
+    S.status.eduRemote = 'pending';
+    var ep = S.epoch;
+    var p = Promise.resolve()
+      .then(function () { return c.from('hse_edu_progress').select('user_id,course_id,module_id,quiz_score,completed_at'); })
+      .then(function (pr) {
+        if (!epochOk(ep)) return null;
+        if (!pr || pr.error || !Array.isArray(pr.data)) throw new Error('progress');
+        return Promise.resolve(c.from('hse_edu_certificates').select('user_id,id,course_id,holder_name,cert_no,hours,issued_at,note')).then(function (cr) {
+          if (!epochOk(ep)) return null;
+          if (!cr || cr.error || !Array.isArray(cr.data)) throw new Error('certs');
+          var rows = pr.data.filter(function (r) { return r && r.user_id && String(r.user_id) === uid; });
+          var certs = cr.data.filter(function (r) { return r && r.user_id && String(r.user_id) === uid; });
+          S.eduRemote = { progress: rows, certs: certs };
+          S.eduRemoteUid = uid;
+          S.status.eduRemote = 'ok';
+          return S.eduRemote;
+        });
+      })
+      .catch(function () {
+        if (epochOk(ep)) { S.status.eduRemote = 'error'; S.eduRemote = null; S.eduRemoteUid = ''; }
+        return null;
+      });
+    S.inflight.eduRemote = p;
+    return p;
+  }
+  function ensureEduRemote(cb) {
+    var p = (S.status.eduRemote === 'pending' && S.inflight.eduRemote) ? S.inflight.eduRemote : loadEduRemote();
+    if (p && typeof p.then === 'function') p.then(function () { cb(); });
+  }
+  /* 이 기기의 소유자 검증 캐시 + 방금 확인한 내 계정 서버 기록을 합친 읽기 전용 저장소(메모리). */
+  function viewEduStore(uid) {
+    var base = readEduStore(uid);
+    var overlay = (uid && S.eduRemoteUid === uid && S.eduRemote) ? S.eduRemote : null;
+    if (!overlay) return base;
+    var out;
+    try { out = base ? JSON.parse(JSON.stringify(base)) : { courses: {}, certs: [] }; } catch (e) { out = { courses: {}, certs: [] }; }
+    if (!out.courses) out.courses = {};
+    if (!Array.isArray(out.certs)) out.certs = [];
+    (overlay.progress || []).forEach(function (row) {
+      if (!row || String(row.user_id) !== String(uid)) return;
+      var m = /-m(\d+)$/.exec(row.module_id || ''); if (!m) return;
+      var no = parseInt(m[1], 10); if (!no) return;
+      var cid = row.course_id; if (!cid) return;
+      var cs = out.courses[cid];
+      if (!cs) { cs = out.courses[cid] = { started: row.completed_at || '', modules: {} }; }
+      if (!cs.modules) cs.modules = {};
+      if (!(cs.modules[no] && cs.modules[no].done)) cs.modules[no] = { done: true, score: row.quiz_score, at: row.completed_at || '' };
+      if (row.completed_at && (!cs.started || (Date.parse(row.completed_at) || 0) > (Date.parse(cs.started) || 0))) cs.started = row.completed_at;
+    });
+    (overlay.certs || []).forEach(function (row) {
+      if (!row || String(row.user_id) !== String(uid)) return;
+      if (!out.certs.some(function (x) { return x && x.no === row.cert_no; })) {
+        out.certs.push({ no: row.cert_no, courseId: row.course_id, name: row.holder_name, hours: Number(row.hours), issued: (row.issued_at || '').slice(0, 10).replace(/-/g, '.'), note: row.note || '', at: row.issued_at });
+      }
+    });
+    return out;
   }
 
   function eduCourses(cat) {
@@ -866,7 +976,7 @@
   }
 
   function eduProgress() {
-    var store = readEduStore(currentUid());
+    var store = viewEduStore(currentUid());
     var cat = S.catalog;
     if (!store || !store.courses || !cat) return [];
     var courses = eduCourses(cat);
@@ -919,16 +1029,24 @@
     if (st !== 'ok' || !S.catalog) {
       markBox(box, 'pending');
       box.innerHTML = pendingHtml('수강 기록을 불러오는 중…');
-      var ep = S.epoch;
-      loadCatalog().then(function () {
-        if (!epochOk(ep) || S.view !== 'workspace' || S.tab !== 'edu') return;
-        renderEdu();
-      });
+      ensureCatalog(function () { if (S.view === 'workspace' && S.tab === 'edu') renderEdu(); });
+      return;
+    }
+    /* 학습 기록은 이 기기 캐시만으로 단정하지 않는다 — 내 계정 서버 기록(진도·수료)을 확인한 뒤에만 빈 상태를 판단한다. */
+    if (S.status.eduRemote === 'error') {
+      markBox(box, 'error');
+      box.innerHTML = errorHtml('수강 기록을 불러오지 못했습니다', '네트워크를 확인한 뒤 다시 시도해 주세요.', 'edu');
+      return;
+    }
+    if (S.status.eduRemote !== 'ok' || S.eduRemoteUid !== uid) {
+      markBox(box, 'pending');
+      box.innerHTML = pendingHtml('수강 기록을 불러오는 중…');
+      ensureEduRemote(function () { if (S.view === 'workspace' && S.tab === 'edu') renderEdu(); });
       return;
     }
     markBox(box, 'ok');
     var list = eduProgress();
-    var store = readEduStore(uid) || {};
+    var store = viewEduStore(uid) || {};
     var certs = Array.isArray(store.certs) ? store.certs.slice(-6).reverse() : [];
     if (!list.length && !certs.length) {
       box.innerHTML = emptyHtml('수강 기록이 없습니다', '법정안전보건교육·전문화교육 39과정을 이 화면에서 듣고 이수 기록까지 남깁니다.', 'edu.html?from=workspace', '과정 둘러보기');
@@ -1308,15 +1426,21 @@
   function resetWorkspaceData() {
     S.epoch++;
     S.jsaRemote = null; S.jsaRemoteUid = ''; S.postsUid = '';
-    S.status.jsaRemote = 'idle'; S.status.posts = 'idle';
+    S.eduRemote = null; S.eduRemoteUid = '';
+    S.status.jsaRemote = 'idle'; S.status.posts = 'idle'; S.status.eduRemote = 'idle';
     S.posts = null; S.postsLoaded = false;
-    S.inflight.jsaRemote = null; S.inflight.posts = null;
+    S.inflight.jsaRemote = null; S.inflight.posts = null; S.inflight.eduRemote = null;
+    /* 공개 카탈로그는 계정 epoch 와 분리돼 있다. 다만 전환 중 pending 이면 이전 조회를 버리고(세대 증가) idle 로 되돌려
+       새 계정의 화면 렌더가 새 조회를 시작하게 한다(A→B 전환 뒤 pending 교착 0). 이미 ok 인 공개 목록은 그대로 둔다. */
+    if (S.status.catalog === 'pending') { S.catalogSeq++; S.status.catalog = 'idle'; S.inflight.catalog = null; }
+    if (S.status.riskCat === 'pending') { S.riskCatSeq++; S.status.riskCat = 'idle'; S.inflight.riskCat = null; }
   }
   function retryData(kind) {
     if (kind === 'home' || kind === 'jsa') {
       S.status.jsaRemote = 'idle'; S.jsaRemote = null; S.jsaRemoteUid = ''; S.inflight.jsaRemote = null;
     } else if (kind === 'class' || kind === 'edu') {
-      S.status.catalog = 'idle'; S.catalog = null; S.inflight.catalog = null;
+      S.catalogSeq++; S.status.catalog = 'idle'; S.catalog = null; S.inflight.catalog = null;
+      S.status.eduRemote = 'idle'; S.eduRemote = null; S.eduRemoteUid = ''; S.inflight.eduRemote = null;
     } else if (kind === 'posts') {
       S.status.posts = 'idle'; S.posts = null; S.postsLoaded = false; S.postsUid = '';
     }
