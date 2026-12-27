@@ -57,7 +57,9 @@
     status: { jsaRemote: 'idle', catalog: 'idle', riskCat: 'idle', posts: 'idle', eduRemote: 'idle' },
     inflight: {},
     /* 공개 카탈로그(교육·위험성평가)는 계정과 무관한 공개 데이터다 — 계정 epoch 가 아니라 요청 세대(seq)로만 최신 요청을 가린다. */
-    catalogSeq: 0, riskCatSeq: 0
+    catalogSeq: 0, riskCatSeq: 0,
+    /* F-01 — 카탈로그 완료(성공·실패) 뒤 홈 「이어서 하기」를 다시 그릴 대기 토큰(최신 1개만 유효) */
+    homeCatalogWait: null
   };
 
   function $(id) { return document.getElementById(id); }
@@ -225,6 +227,27 @@
     box.setAttribute('aria-busy', state === 'pending' ? 'true' : 'false');
   }
   function epochOk(ep) { return ep === S.epoch; }
+
+  /* F-01 — 빈 계정의 홈 「이어서 하기」가 카탈로그 대기(pending)에 머물지 않도록,
+     카탈로그가 끝(성공·실패)나면 renderHome 을 한 번 다시 그린다.
+     · 현재 owner·epoch·view·tab 이 예약 시점과 모두 같을 때만 실행한다(계정 전환 뒤 stale 콜백 무시).
+     · 같은 대기에 콜백이 겹치면 최신 토큰만 살아남게 해 중복 렌더·중복 조회를 막는다. */
+  function scheduleHomeAfterCatalog(uid) {
+    var token = { ep: S.epoch, uid: uid, view: S.view, tab: S.tab };
+    S.homeCatalogWait = token;
+    var p = (S.status.catalog === 'pending' && S.inflight.catalog) ? S.inflight.catalog
+      : (S.status.catalog === 'idle' ? loadCatalog() : null);
+    if (!p || typeof p.then !== 'function') return;
+    p.then(function () {
+      if (S.homeCatalogWait !== token) return;
+      S.homeCatalogWait = null;
+      if (!epochOk(token.ep) || currentUid() !== token.uid) return;
+      if (token.view !== 'workspace' || token.tab !== 'home') return;
+      if (S.view !== token.view || S.tab !== token.tab) return;
+      if (S.status.catalog === 'pending') return;   /* 새 조회가 진행 중이면 그 조회의 콜백에 맡긴다 */
+      renderHome();
+    });
+  }
 
   /* ============================================================
      1. 상단 바 · 탭 전환
@@ -409,7 +432,7 @@
     if (uid && S.status.jsaRemote === 'idle') {
       var epHome = S.epoch;
       loadJsaRemote().then(function () {
-        if (!epochOk(epHome) || S.view !== 'workspace' || S.tab !== 'home') return;
+        if (!epochOk(epHome) || currentUid() !== uid || S.view !== 'workspace' || S.tab !== 'home') return;
         renderHome();
       });
     }
@@ -454,8 +477,16 @@
       });
     }
 
-    /* 강의실 데이터가 아직 확인 전이면 빈 상태로 단정하지 않는다 — 「현재 강의실」 카드가 로딩/오류를 따로 보여 준다 */
-    var classPending = (S.status.catalog === 'idle' || S.status.catalog === 'pending' || S.status.catalog === 'error');
+    /* 강의실 데이터 상태 분리 — 완료(ok) 전에는 빈 상태로 단정하지 않고, 오류(error)는 pending 으로 두지 않고 재시도를 보여 준다 */
+    var cst = S.status.catalog;
+    var classPending = (cst === 'idle' || cst === 'pending');
+    var classError = (cst === 'error' || (cst === 'ok' && !S.catalog));
+
+    if (!cards.length && classError) {
+      markBox(box, 'error');
+      box.innerHTML = errorHtml('이어서 할 작업을 불러오지 못했습니다', '강의실 정보를 불러오지 못했습니다. 네트워크를 확인한 뒤 다시 시도해 주세요.', 'home-class');
+      return;
+    }
 
     /* 위 카드들이 비면 최근 방문 기록으로 */
     if (!cards.length && !classPending) {
@@ -467,6 +498,7 @@
     if (!cards.length && classPending) {
       box.innerHTML = pendingHtml('이어서 할 작업을 준비하는 중…');
       markBox(box, 'pending');
+      scheduleHomeAfterCatalog(uid);
       return;
     }
 
@@ -1430,15 +1462,17 @@
     S.status.jsaRemote = 'idle'; S.status.posts = 'idle'; S.status.eduRemote = 'idle';
     S.posts = null; S.postsLoaded = false;
     S.inflight.jsaRemote = null; S.inflight.posts = null; S.inflight.eduRemote = null;
+    S.homeCatalogWait = null;
     /* 공개 카탈로그는 계정 epoch 와 분리돼 있다. 다만 전환 중 pending 이면 이전 조회를 버리고(세대 증가) idle 로 되돌려
        새 계정의 화면 렌더가 새 조회를 시작하게 한다(A→B 전환 뒤 pending 교착 0). 이미 ok 인 공개 목록은 그대로 둔다. */
     if (S.status.catalog === 'pending') { S.catalogSeq++; S.status.catalog = 'idle'; S.inflight.catalog = null; }
     if (S.status.riskCat === 'pending') { S.riskCatSeq++; S.status.riskCat = 'idle'; S.inflight.riskCat = null; }
   }
   function retryData(kind) {
+    S.homeCatalogWait = null;
     if (kind === 'home' || kind === 'jsa') {
       S.status.jsaRemote = 'idle'; S.jsaRemote = null; S.jsaRemoteUid = ''; S.inflight.jsaRemote = null;
-    } else if (kind === 'class' || kind === 'edu') {
+    } else if (kind === 'home-class' || kind === 'class' || kind === 'edu') {
       S.catalogSeq++; S.status.catalog = 'idle'; S.catalog = null; S.inflight.catalog = null;
       S.status.eduRemote = 'idle'; S.eduRemote = null; S.eduRemoteUid = ''; S.inflight.eduRemote = null;
     } else if (kind === 'posts') {

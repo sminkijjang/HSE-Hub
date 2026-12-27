@@ -460,6 +460,127 @@ section('T6. workspace.js — A→B 계정 전환 중 카탈로그 pending 교�
 }
 
 /* ============================================================
+   F-01. workspace.js — 빈 계정 홈 「이어서 하기」
+   카탈로그 최종 성공(진짜 빈 상태) · 실패(실행 가능한 재시도) · 지연 순서 교차 · 소유자 전환 stale 콜백
+   ============================================================ */
+section('F-01. workspace.js — 빈 계정 홈 「이어서 하기」: 카탈로그 최종 성공·실패 재시도·지연 순서·소유자 전환');
+{
+  /* F-01a: 빈 계정 C · JSA remote 빠름 + 카탈로그 지연 → 카탈로그 완료 뒤 진짜 빈 상태(ok), pending 잔류 0 */
+  const gCat = deferred();
+  let catCalls = 0;
+  const fetchStub = () => { catCalls++; return gCat.promise; };
+  const env = newWsT({ uid: 'user-C', session: makeSession('user-C'), tables: { jsa_documents: [], hse_edu_progress: [], hse_edu_certificates: [] }, fetch: fetchStub });
+  const W = env.W; W.S.tab = 'home';
+  W.renderHome();
+  await flush(); await flush();
+  const box = env.els.get('wsContinueList');
+  check('F-01a 빈 계정 C: JSA remote 완료·카탈로그 대기 중 pending (가짜 빈 상태 아님)',
+    W.S.status.jsaRemote === 'ok' && W.S.status.catalog === 'pending' && box.getAttribute('data-data-state') === 'pending' && !/없습니다/.test(box.innerHTML),
+    W.S.status.jsaRemote + '/' + W.S.status.catalog + ' ' + box.getAttribute('data-data-state'));
+  check('F-01a 카탈로그 대기 중 renderHome 재렌더 예약 토큰 있음', !!W.S.homeCatalogWait);
+  gCat.resolve({ ok: true, json: () => Promise.resolve(EDU_CAT) });
+  await flush(); await flush(); await flush(); await flush();
+  check('F-01a 카탈로그 완료 후 빈 계정 최종 상태: ok · "아직 이어서 할 작업이 없습니다" · pending 잔류 0',
+    box.getAttribute('data-data-state') === 'ok' && /아직 이어서 할 작업이 없습니다/.test(box.innerHTML) && !/준비하는 중|불러오는 중|data-data-state="pending"/.test(box.innerHTML),
+    box.getAttribute('data-data-state') + ' ' + box.innerHTML.slice(0, 70));
+  check('F-01a 홈 현재 강의실도 ok · 빈 상태(서버 기록 0건 확인 후)',
+    env.els.get('wsHomeClass').getAttribute('data-data-state') === 'ok' && /듣고 있는 강의가 없습니다/.test(env.els.get('wsHomeClass').innerHTML),
+    env.els.get('wsHomeClass').getAttribute('data-data-state'));
+  check('F-01a 카탈로그 조회 1회만(중복 로드 0) · 예약 토큰 소거', catCalls === 1 && W.S.homeCatalogWait === null, 'calls=' + catCalls);
+}
+{
+  /* F-01b: 카탈로그 로드 실패 → 무한 pending 대신 error + 실행 가능한 재시도 → 재시도 성공 → 빈 상태 */
+  let fail = true, calls = 0;
+  const fetchStub = () => { calls++; return fail
+    ? Promise.resolve({ ok: false, status: 503, json: () => Promise.resolve({}) })
+    : Promise.resolve({ ok: true, json: () => Promise.resolve(EDU_CAT) }); };
+  const env = newWsT({ uid: 'user-C', session: makeSession('user-C'), tables: { jsa_documents: [], hse_edu_progress: [], hse_edu_certificates: [] }, fetch: fetchStub });
+  const W = env.W; W.S.tab = 'home';
+  W.renderHome();
+  await flush(); await flush(); await flush(); await flush();
+  const box = env.els.get('wsContinueList');
+  check('F-01b 카탈로그 실패: pending 아님 · error 상태', box.getAttribute('data-data-state') === 'error' && !/준비하는 중|불러오는 중/.test(box.innerHTML), box.getAttribute('data-data-state') + ' ' + box.innerHTML.slice(0, 70));
+  check('F-01b 실행 가능한 재시도 버튼(data-ws-retry="home-class")·"다시 시도" 표시', /data-ws-retry="home-class"/.test(box.innerHTML) && /다시 시도/.test(box.innerHTML));
+  check('F-01b 홈 현재 강의실 error + 다시 시도(class)', env.els.get('wsHomeClass').getAttribute('data-data-state') === 'error' && /data-ws-retry="class"/.test(env.els.get('wsHomeClass').innerHTML));
+  check('F-01b 실패 뒤 자동 재조회 반복 없음(조회 1회)', calls === 1, 'calls=' + calls);
+  fail = false;
+  W.retryData('home-class');
+  await flush(); await flush(); await flush(); await flush();
+  check('F-01b 재시도 → 카탈로그 성공 → 빈 계정 최종 빈 상태(ok) · 조회 2회',
+    box.getAttribute('data-data-state') === 'ok' && /아직 이어서 할 작업이 없습니다/.test(box.innerHTML) && calls === 2,
+    'calls=' + calls + ' ' + box.getAttribute('data-data-state'));
+}
+{
+  /* F-01c: 지연 순서 교차 — 카탈로그 먼저 완료 + JSA remote 늦게 → 최종 빈 상태 */
+  const gJsa = deferred();
+  const env = newWsT({ uid: 'user-C', session: makeSession('user-C'), tables: { jsa_documents: [], hse_edu_progress: [], hse_edu_certificates: [] } });
+  env.supa.selectGates = [gJsa];
+  const W = env.W; W.S.tab = 'home';
+  W.renderHome();
+  await flush(); await flush(); await flush();
+  const box = env.els.get('wsContinueList');
+  check('F-01c 카탈로그 먼저 완료·JSA remote 대기: pending · 빈 상태 단정 0',
+    W.S.status.catalog === 'ok' && W.S.status.jsaRemote === 'pending' && box.getAttribute('data-data-state') === 'pending' && !/없습니다/.test(box.innerHTML),
+    W.S.status.catalog + '/' + W.S.status.jsaRemote + ' ' + box.getAttribute('data-data-state'));
+  gJsa.resolve();
+  await flush(); await flush(); await flush(); await flush();
+  check('F-01c JSA remote 도착 후: 최종 빈 상태 ok · pending 잔류 0',
+    box.getAttribute('data-data-state') === 'ok' && /아직 이어서 할 작업이 없습니다/.test(box.innerHTML) && !/불러오는 중|준비하는 중/.test(box.innerHTML),
+    box.getAttribute('data-data-state') + ' ' + box.innerHTML.slice(0, 60));
+}
+{
+  /* F-01d: view/tab 일치 가드 — 카탈로그 응답 전에 다른 탭으로 가면 홈 재렌더를 건너뛴다 */
+  const gCat = deferred();
+  let calls = 0;
+  const fetchStub = () => { calls++; return gCat.promise; };
+  const env = newWsT({ uid: 'user-C', session: makeSession('user-C'), tables: { jsa_documents: [], hse_edu_progress: [], hse_edu_certificates: [] }, fetch: fetchStub });
+  const W = env.W; W.S.tab = 'home';
+  W.renderHome();
+  await flush(); await flush();
+  const box = env.els.get('wsContinueList');
+  check('F-01d 준비: 홈 pending · 콜백 예약', box.getAttribute('data-data-state') === 'pending' && !!W.S.homeCatalogWait);
+  W.S.tab = 'class'; W.renderClass();      /* 카탈로그 응답 전에 다른 탭으로 이동 */
+  gCat.resolve({ ok: true, json: () => Promise.resolve(EDU_CAT) });
+  await flush(); await flush(); await flush();
+  check('F-01d 탭(class)이 바뀐 뒤 도착한 카탈로그로 홈을 다시 그리지 않는다(홈은 pending 그대로)',
+    box.getAttribute('data-data-state') === 'pending' && W.S.homeCatalogWait === null, box.getAttribute('data-data-state'));
+  W.S.tab = 'home'; W.renderHome();
+  await flush(); await flush(); await flush();
+  check('F-01d 홈으로 돌아오면 같은 카탈로그(ok)로 추가 조회 없이 진짜 빈 상태 렌더',
+    box.getAttribute('data-data-state') === 'ok' && /아직 이어서 할 작업이 없습니다/.test(box.innerHTML) && calls === 1, 'calls=' + calls);
+}
+{
+  /* F-01e: 소유자 전환 — 빈 계정 C(카탈로그 보류) → 이력 있는 회원 A · 늦은 C 응답/stale 콜백 무시 */
+  const gCatOld = deferred();
+  let calls = 0;
+  const fetchStub = () => { calls++; if (calls === 1) return gCatOld.promise; return Promise.resolve({ ok: true, json: () => Promise.resolve(EDU_CAT) }); };
+  const tables = {
+    jsa_documents: [{ id: 'a-doc-1', user_id: 'user-A', doc_no: 'SYN-A-001', revision_no: 1, job_title: '합성A 배관 작업', status: 'draft', updated_at: '2026-12-26T01:00:00Z', created_at: '2026-12-26T01:00:00Z' }],
+    hse_edu_progress: [], hse_edu_certificates: []
+  };
+  const env = newWsT({ uid: 'user-C', session: makeSession('user-C'), tables, fetch: fetchStub });
+  const W = env.W; W.S.tab = 'home';
+  W.renderHome();
+  await flush(); await flush();
+  const box = env.els.get('wsContinueList');
+  check('F-01e 전환 전 빈 C: 카탈로그 보류 중 pending · 예약 토큰 있음', W.S.status.catalog === 'pending' && box.getAttribute('data-data-state') === 'pending' && !!W.S.homeCatalogWait);
+  env.ctx.HSEAuth.session = () => makeSession('user-A');
+  env.ctx.HB.session = () => makeSession('user-A');
+  env.supa.session = makeSession('user-A');
+  W.resetWorkspaceData();
+  check('F-01e resetWorkspaceData: 예약 콜백 토큰 무효화 · 이전 계정 remote 무효화', W.S.homeCatalogWait === null && W.S.status.jsaRemote === 'idle' && W.S.jsaRemoteUid === '');
+  W.renderHome();
+  await flush(); await flush(); await flush(); await flush();
+  check('F-01e A 전환 뒤: 새 조회(2차)로 합성A JSA 카드 표시(ok) · 카탈로그 호출 2회',
+    box.getAttribute('data-data-state') === 'ok' && /SYN-A-001/.test(box.innerHTML) && calls === 2, 'calls=' + calls + ' ' + box.innerHTML.slice(0, 80));
+  gCatOld.resolve({ ok: true, json: () => Promise.resolve(EDU_CAT) });
+  await flush(); await flush(); await flush();
+  check('F-01e 늦은 C 시점 응답 뒤에도 A 카드 유지 · 빈 상태/pending 복귀 0 · 추가 조회 0',
+    box.getAttribute('data-data-state') === 'ok' && /SYN-A-001/.test(box.innerHTML) && !/아직 이어서 할 작업이 없습니다|준비하는 중/.test(box.innerHTML) && calls === 2,
+    'calls=' + calls + ' ' + box.getAttribute('data-data-state'));
+}
+
+/* ============================================================
    auth.js 환경 — T3·T7
    ============================================================ */
 const AUTH_RAW = readSrc('js/auth.js');

@@ -167,6 +167,7 @@ function startServer() {
 /* ---------------- 합성 데이터 ---------------- */
 const SESS_A = { user: { id: 'synth-user-A', email: 'synth.a@example.invalid', user_metadata: { name: '합성A' } }, access_token: 'tok-A' };
 const SESS_B = { user: { id: 'synth-user-B', email: 'synth.b@example.invalid', user_metadata: { name: '합성B' } }, access_token: 'tok-B' };
+const SESS_C = { user: { id: 'synth-user-C', email: 'synth.c@example.invalid', user_metadata: { name: '합성C' } }, access_token: 'tok-C' };
 const ROWS = {
   jsa_documents: [
     { id: 'a-doc-1', user_id: 'synth-user-A', doc_no: 'SYN-A-001', revision_no: 1, job_title: '합성A 배관 작업', status: 'draft', updated_at: '2026-12-26T01:00:00Z', created_at: '2026-12-26T01:00:00Z' },
@@ -478,6 +479,131 @@ try {
     await page.waitForFunction(() => { const ws = document.getElementById('workspaceView'); return ws && !ws.hidden; }, null, { timeout: 6000 });
     await snap(page, 't7-role-delayed-confirmed-ok');
     check('역할 확인 완료 후 → 작업공간 열림', true);
+    await ctx.close();
+  }
+
+  /* ============================================================ F-01 */
+  section('F-01. 빈 계정 홈 「이어서 하기」 — 카탈로그 최종 성공(진짜 빈 상태) · 실패(재시도) · 지연 순서 · 소유자 전환');
+  {
+    /* F-01a: 빈 계정 C · auth 100ms(빠름) + catalog 400ms(늦음) → 카탈로그 완료 뒤 진짜 빈 상태(ok) · pending 잔류 0 */
+    const cfg = { authDelayMs: 100, session: SESS_C, role: 'member', rows: ROWS, tableDelays: { jsa_documents: 60 } };
+    const { ctx, page, pageErrors } = await newPage(browser, cfg, IPHONE);
+    let catCalls = 0;
+    await page.route('**/data/edu/catalog.json', async (route) => {
+      catCalls++;
+      await sleep(400);
+      try { await route.continue(); } catch (e) {}
+    });
+    await page.goto(BASE + 'index.html#workspace', { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => { const ws = document.getElementById('workspaceView'); return ws && !ws.hidden; }, null, { timeout: 6000 });
+    await sleep(120);   /* 인증·역할 완료 · 카탈로그(400ms) 지연 중 */
+    const p0 = await panel(page, '#wsContinueList');
+    await snap(page, 'f01a-empty-catalog-pending');
+    check('F-01a 카탈로그 지연 중: 빈 계정 wsContinueList pending (가짜 빈 상태 아님)',
+      p0 && p0.state === 'pending' && !/없습니다/.test(p0.text), JSON.stringify({ s: p0 && p0.state, t: p0 && p0.text.slice(0, 40) }));
+    await page.waitForFunction(() => { const el = document.getElementById('wsContinueList'); return el && el.getAttribute('data-data-state') === 'ok'; }, null, { timeout: 8000 });
+    await page.waitForFunction(() => { const el = document.getElementById('wsHomeClass'); return el && el.getAttribute('data-data-state') === 'ok'; }, null, { timeout: 8000 });
+    const p1 = await panel(page, '#wsContinueList');
+    const h1 = await panel(page, '#wsHomeClass');
+    await snap(page, 'f01a-empty-final-ok');
+    check('F-01a 카탈로그 완료 후 진짜 빈 상태: ok · "아직 이어서 할 작업이 없습니다" · pending 문구 0',
+      p1.state === 'ok' && /아직 이어서 할 작업이 없습니다/.test(p1.text) && !/준비하는 중|불러오는 중/.test(p1.text), JSON.stringify({ s: p1.state, t: p1.text.slice(0, 60) }));
+    check('F-01a 홈 현재 강의실: ok · "듣고 있는 강의가 없습니다"', h1.state === 'ok' && /듣고 있는 강의가 없습니다/.test(h1.text), h1.text.slice(0, 60));
+    check('F-01a 카탈로그 조회 1회 · JS 오류 0건', catCalls === 1 && pageErrors.length === 0, 'calls=' + catCalls + ' errs=' + pageErrors.length);
+    await ctx.close();
+  }
+  {
+    /* F-01b: 빈 계정 C · 카탈로그 로드 실패(HTTP 503) → 무한 pending 대신 실행 가능한 재시도 → 클릭 → 복구 */
+    const cfg = { authDelayMs: 100, session: SESS_C, role: 'member', rows: ROWS };
+    const { ctx, page, pageErrors } = await newPage(browser, cfg, DESKTOP);
+    let catCalls = 0; let failCat = true;
+    await page.route('**/data/edu/catalog.json', async (route) => {
+      catCalls++;
+      if (failCat) { try { await route.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"simulated"}' }); } catch (e) {} return; }
+      try { await route.continue(); } catch (e) {}
+    });
+    await page.goto(BASE + 'index.html#workspace', { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => { const el = document.getElementById('wsContinueList'); return el && el.getAttribute('data-data-state') === 'error'; }, null, { timeout: 8000 });
+    const pE = await panel(page, '#wsContinueList');
+    const hE = await panel(page, '#wsHomeClass');
+    await snap(page, 'f01b-catalog-error-retry');
+    check('F-01b 카탈로그 실패: 무한 pending 아님 · error 상태',
+      pE.state === 'error' && !/준비하는 중|불러오는 중/.test(pE.text), JSON.stringify({ s: pE.state, t: pE.text.slice(0, 60) }));
+    check('F-01b 재시도 버튼 표시(실행 가능): data-ws-retry="home-class" · "다시 시도"',
+      /data-ws-retry="home-class"/.test(pE.html) && /다시 시도/.test(pE.text), pE.html.slice(0, 120));
+    check('F-01b 홈 현재 강의실도 error + 다시 시도(class)', hE.state === 'error' && /data-ws-retry="class"/.test(hE.html), hE.state);
+    check('F-01b 실패 뒤 자동 재조회 반복 없음(조회 1회)', catCalls === 1, 'calls=' + catCalls);
+    failCat = false;
+    await page.click('#wsContinueList [data-ws-retry="home-class"]');
+    await page.waitForFunction(() => { const el = document.getElementById('wsContinueList'); return el && el.getAttribute('data-data-state') === 'ok' && /아직 이어서 할 작업이 없습니다/.test(el.textContent || ''); }, null, { timeout: 8000 });
+    const pR = await panel(page, '#wsContinueList');
+    await snap(page, 'f01b-retry-recovered-empty');
+    check('F-01b 재시도 클릭 → 카탈로그 성공 → 빈 계정 최종 빈 상태(ok)',
+      pR.state === 'ok' && /아직 이어서 할 작업이 없습니다/.test(pR.text) && catCalls === 2, 'calls=' + catCalls + ' ' + pR.text.slice(0, 50));
+    check('F-01b JS 오류 0건', pageErrors.length === 0, pageErrors.slice(0, 2).join(' | '));
+    await ctx.close();
+  }
+  {
+    /* F-01c: 지연 순서 반대(인증 1500ms · 카탈로그 빠름 100ms) → 늦게 인증이 끝나도 최종 빈 상태 */
+    const cfg = { authDelayMs: 1500, session: SESS_C, role: 'member', rows: ROWS };
+    const { ctx, page, pageErrors } = await newPage(browser, cfg, DESKTOP);
+    await page.route('**/data/edu/catalog.json', async (route) => { await sleep(100); try { await route.continue(); } catch (e) {} });
+    await page.goto(BASE + 'index.html#workspace', { waitUntil: 'domcontentloaded' });
+    await sleep(500);   /* 인증은 아직 대기 */
+    await page.waitForFunction(() => { const ws = document.getElementById('workspaceView'); return ws && !ws.hidden; }, null, { timeout: 8000 });
+    await page.waitForFunction(() => { const el = document.getElementById('wsContinueList'); return el && el.getAttribute('data-data-state') === 'ok' && /아직 이어서 할 작업이 없습니다/.test(el.textContent || ''); }, null, { timeout: 6000 });
+    const p1 = await panel(page, '#wsContinueList');
+    await snap(page, 'f01c-catalog-first-auth-late-empty-ok');
+    check('F-01c 카탈로그 빠름·인증 늦음 순서: 최종 빈 상태 ok · pending 잔류 0',
+      p1.state === 'ok' && /아직 이어서 할 작업이 없습니다/.test(p1.text) && !/준비하는 중|불러오는 중/.test(p1.text), p1.text.slice(0, 60));
+    check('F-01c JS 오류 0건', pageErrors.length === 0, pageErrors.slice(0, 2).join(' | '));
+    await ctx.close();
+  }
+  {
+    /* F-01d: 이력 있는 정상 계정 A · fast auth + 지연 카탈로그 → 기존 카드 표시(회귀 없음) */
+    const cfg = { authDelayMs: 100, session: SESS_A, role: 'member', rows: ROWS };
+    const { ctx, page, pageErrors } = await newPage(browser, cfg, IPHONE);
+    await page.route('**/data/edu/catalog.json', async (route) => { await sleep(500); try { await route.continue(); } catch (e) {} });
+    await page.goto(BASE + 'index.html#workspace', { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => { const el = document.getElementById('wsContinueList'); return el && el.getAttribute('data-data-state') === 'ok' && /SYN-A-001/.test(el.textContent || ''); }, null, { timeout: 8000 });
+    const pA = await panel(page, '#wsContinueList');
+    await snap(page, 'f01d-memberA-card-ok');
+    check('F-01d 이력 있는 계정 A: 카탈로그 지연과 무관하게 내 JSA 카드 표시(ok) · 회귀 없음',
+      pA.state === 'ok' && /SYN-A-001/.test(pA.text) && !/아직 이어서 할 작업이 없습니다/.test(pA.text), pA.text.slice(0, 80));
+    check('F-01d JS 오류 0건', pageErrors.length === 0, pageErrors.slice(0, 2).join(' | '));
+    await ctx.close();
+  }
+  {
+    /* F-01e: 소유자 전환 빈 계정 C(카탈로그 보류) → 이력 있는 회원 A · 늦은 C 응답은 stale 로 무시 */
+    const cfg = { authDelayMs: 100, session: SESS_C, role: 'member', rows: ROWS, tableDelays: { jsa_documents: 80 } };
+    const { ctx, page, pageErrors } = await newPage(browser, cfg, DESKTOP);
+    let catCalls = 0; let heldRoute = null; let releaseHeld = null;
+    const held = new Promise((r) => { releaseHeld = r; });
+    await page.route('**/data/edu/catalog.json', async (route) => {
+      catCalls++;
+      if (catCalls === 1) { heldRoute = route; try { await held; } catch (e) {} try { await route.continue(); } catch (e) {} return; }
+      try { await route.continue(); } catch (e) {}
+    });
+    await page.goto(BASE + 'index.html#workspace', { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => { const ws = document.getElementById('workspaceView'); return ws && !ws.hidden; }, null, { timeout: 6000 });
+    await sleep(250);   /* C: JSA remote 빈 목록 확정 · 카탈로그 1차 요청 보류(pending) */
+    const pC = await panel(page, '#wsContinueList');
+    await snap(page, 'f01e-before-owner-transition-C-pending');
+    check('F-01e 전환 전 빈 계정 C: 카탈로그 보류 중 pending', pC && pC.state === 'pending' && catCalls === 1, 'calls=' + catCalls + ' state=' + (pC && pC.state));
+    await page.evaluate(() => { window.__hseTest.signInAs('synth-user-A', '합성A'); });
+    await page.waitForFunction(() => { const el = document.getElementById('wsContinueList'); return el && el.getAttribute('data-data-state') === 'ok' && /SYN-A-001/.test(el.textContent || ''); }, null, { timeout: 8000 });
+    const pA = await panel(page, '#wsContinueList');
+    await snap(page, 'f01e-after-switch-A-card-ok');
+    check('F-01e 빈 C → 회원 A 전환: 새 조회로 A 카드 표시(ok) · C 의 빈 상태·pending 잔류 0',
+      pA.state === 'ok' && /SYN-A-001/.test(pA.text) && catCalls >= 2, 'calls=' + catCalls + ' ' + pA.text.slice(0, 60));
+    releaseHeld();
+    await sleep(500);
+    const pA2 = await panel(page, '#wsContinueList');
+    await snap(page, 'f01e-after-late-C-response');
+    check('F-01e 늦은 C 시점 응답 뒤에도 A 카드 유지(빈 상태·pending 복귀 0 · 추가 조회 0)',
+      pA2.state === 'ok' && /SYN-A-001/.test(pA2.text) && !/아직 이어서 할 작업이 없습니다|준비하는 중/.test(pA2.text) && catCalls === 2,
+      'calls=' + catCalls + ' ' + pA2.text.slice(0, 60));
+    check('F-01e JS 오류 0건', pageErrors.length === 0, pageErrors.slice(0, 2).join(' | '));
     await ctx.close();
   }
 } catch (e) {
