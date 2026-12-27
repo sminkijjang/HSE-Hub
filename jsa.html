@@ -437,9 +437,9 @@
       </div>
 
       <div class="uh-account">
-        <a class="uh-role" data-hb-role-badge data-state="guest" href="#login" title="로그인 · 회원 등급" aria-label="로그인" aria-haspopup="menu" aria-expanded="false">
+        <a class="uh-role" data-hb-role-badge data-state="checking" href="#login" title="로그인 상태를 확인하는 중입니다" aria-label="로그인 상태 확인 중" aria-haspopup="menu" aria-expanded="false" aria-busy="true" aria-disabled="true">
           <span class="uh-role-dot" aria-hidden="true"></span>
-          <span class="uh-role-text" data-hb-role-text>로그인</span>
+          <span class="uh-role-text" data-hb-role-text>확인 중</span>
           <svg class="uh-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
         </a>
       </div>
@@ -1262,7 +1262,7 @@
       <p id="histCount" class="mt-2 text-[11px] text-slate-500"></p>
       <!-- 목록에서 출력(PDF·Excel)이 실패했을 때 이 화면 안에서 바로 안내·재시도 -->
       <div id="histOutNotice" role="status" aria-live="polite" class="hidden"></div>
-      <div id="histList" class="mt-2 space-y-2"></div>
+      <div id="histList" class="mt-2 space-y-2" data-data-state="pending" aria-busy="true" role="status" aria-live="polite"><div class="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center"><p class="text-[12.5px] font-bold text-slate-600">목록을 불러오는 중…</p></div></div>
     </section>
   </div>
 

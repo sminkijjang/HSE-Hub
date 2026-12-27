@@ -259,9 +259,9 @@
       </div>
 
       <div class="uh-account">
-        <a class="uh-role" data-hb-role-badge data-state="guest" href="#login" title="로그인 · 회원 등급" aria-label="로그인" aria-haspopup="menu" aria-expanded="false">
+        <a class="uh-role" data-hb-role-badge data-state="checking" href="#login" title="로그인 상태를 확인하는 중입니다" aria-label="로그인 상태 확인 중" aria-haspopup="menu" aria-expanded="false" aria-busy="true" aria-disabled="true">
           <span class="uh-role-dot" aria-hidden="true"></span>
-          <span class="uh-role-text" data-hb-role-text>로그인</span>
+          <span class="uh-role-text" data-hb-role-text>확인 중</span>
           <svg class="uh-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
         </a>
       </div>
@@ -971,14 +971,15 @@
       <h2 id="mxWsGateHead">작업공간</h2>
       <p>오늘 확인할 것과 마지막으로 쓰던 화면을 한곳에 모은 공간입니다.</p>
     </div>
-    <div class="mx-gate" role="region" aria-live="polite">
+    <div class="mx-gate" id="wsGate" role="region" aria-live="polite" data-state="checking" aria-busy="true">
       <span class="mx-gate-ico" aria-hidden="true">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 018 0v2.5M12 14.5v2.5"/></svg>
       </span>
-      <span class="mx-gate-badge" id="wsGateBadge">로그인 필요</span>
-      <h3 class="mx-gate-title" id="wsGateTitle">작업공간은 로그인한 정회원만 이용할 수 있습니다</h3>
-      <p class="mx-gate-msg" id="wsGateMsg">로그인한 정회원만 오늘 확인할 것·이어서 하기·시행 예정 법령을 볼 수 있습니다. 로그인 후 등급을 확인해 주세요.</p>
-      <button type="button" class="mx-gate-btn" onclick="HU.openWsAuth()">로그인 / 회원 등급 확인</button>
+      <span class="mx-gate-badge" id="wsGateBadge">등급 확인 중</span>
+      <h3 class="mx-gate-title" id="wsGateTitle">작업공간을 준비하는 중입니다</h3>
+      <p class="mx-gate-msg" id="wsGateMsg">로그인 상태와 회원 등급을 확인하는 중입니다. 잠시만 기다려 주세요.</p>
+      <button type="button" class="mx-gate-btn" id="wsGateLoginBtn" onclick="HU.openWsAuth()" hidden>로그인 / 회원 등급 확인</button>
+      <button type="button" class="mx-gate-btn" id="wsGateRetryBtn" onclick="HU.retryWsAuth()" hidden>다시 확인</button>
       <p class="mx-gate-note">가입은 자동 정회원입니다. 승인 대기(준회원)라면 최고관리자 승인 후 바로 열립니다.</p>
       <!-- Preview 시안 체험용 — 실제 기록·권한과 완전히 분리된 '샘플 화면'만 보여 준다(로그인 없이 열람 가능).
            실제 JSA·교육 기록·내 글은 로그인한 정회원만 읽을 수 있고, 이 미리보기는 그 데이터를 읽지 않는다. -->
@@ -1543,6 +1544,9 @@ const HU = (function () {
     });
     /* 회원 등급이 늦게 확인되어도 작업공간이 바로 열리거나 잠기도록 */
     document.addEventListener('hse:role', () => { paintWorkspaceAccess(); });
+    document.addEventListener('hse:auth-state', () => { paintWorkspaceAccess(); });
+    document.addEventListener('hse:account-changed', () => { paintWorkspaceAccess(); });
+    document.addEventListener('hse:account-reset', () => { paintWorkspaceAccess(); });
     /* 브라우저·아이폰 뒤로가기 — pushState 로 쌓은 항목을 popstate 로 받아 화면을 맞춘다 */
     window.addEventListener('popstate', onPopState);
     /* 화면 폭이 바뀌면 모드 속성을 정리한다(넓은 화면은 속성 자체를 쓰지 않는다) */
@@ -3820,18 +3824,48 @@ const HU = (function () {
   const WS_ROLE_OK = ['member', 'admin', 'super_admin'];
   const WS_GATE_MSG = {
     guest: '로그인한 정회원만 오늘 확인할 것·이어서 하기·시행 예정 법령을 볼 수 있습니다. 로그인 후 등급을 확인해 주세요.',
-    checking: '회원 등급을 확인하는 중입니다. 잠시만 기다려 주세요.',
+    checking: '로그인 상태와 회원 등급을 확인하는 중입니다. 잠시만 기다려 주세요.',
     pending: '지금 계정은 승인 대기(준회원) 상태입니다. 최고관리자가 정회원으로 승인하면 바로 이용할 수 있습니다.',
     suspended: '이용이 정지된 계정입니다. 최고관리자에게 문의해 주세요.',
+    consent: '약관·동의 확인이 끝나면 작업공간을 이용할 수 있습니다.',
+    error: '로그인 상태를 확인하지 못했습니다. 다시 확인하거나 로그인해 주세요.',
     unknown: '회원 등급을 확인하지 못했습니다. 다시 로그인하거나 등급을 확인해 주세요.'
   };
   const WS_GATE_BADGE = {
     guest: '로그인 필요', checking: '등급 확인 중', pending: '승인 대기 · 준회원',
-    suspended: '이용 정지', unknown: '등급 확인 필요'
+    suspended: '이용 정지', consent: '약관 동의 필요', error: '확인 실패', unknown: '등급 확인 필요'
+  };
+  const WS_GATE_TITLE = {
+    guest: '작업공간은 로그인한 정회원만 이용할 수 있습니다',
+    checking: '작업공간을 준비하는 중입니다',
+    pending: '작업공간은 정회원 승인 후 열립니다',
+    suspended: '이용이 정지된 계정입니다',
+    consent: '약관 동의를 확인해 주세요',
+    error: '로그인 상태를 확인하지 못했습니다',
+    unknown: '회원 등급을 확인하지 못했습니다'
   };
 
   function wsRoleState() {
     const A = window.HSEAuth, hb = window.HB;
+    /* HSE-INITIAL-STATE-UX-01 — 공통 인증 모듈의 명시적 상태를 먼저 따른다.
+       auth_pending→checking · guest→guest · member→(등급 확인 중/정회원 여부) · consent→consent · error→error */
+    if (A && typeof A.authState === 'function') {
+      let ph = '';
+      try { ph = A.authState(); } catch (e) { ph = ''; }
+      if (ph === 'error') return 'error';
+      if (ph === 'auth_pending') return 'checking';
+      if (ph === 'guest') return 'guest';
+      if (ph === 'consent') return 'consent';
+      if (ph === 'member') {
+        const rr = (typeof A.roleReady === 'function') ? !!A.roleReady() : true;
+        if (!rr) return 'checking';
+        const r = (typeof A.role === 'function' && A.role()) || '';
+        if (WS_ROLE_OK.indexOf(r) > -1) return 'ok';
+        if (r === 'pending') return 'pending';
+        if (r === 'suspended') return 'suspended';
+        return 'unknown';
+      }
+    }
     const info = (o) => {
       if (!o || typeof o.session !== 'function') return null;
       return {
@@ -3865,9 +3899,19 @@ const HU = (function () {
     if (ws) ws.hidden = !allowed;
     if (gate) gate.hidden = allowed;
     if (allowed) { renderWorkspace(); return; }
-    const badge = $('wsGateBadge'), msg = $('wsGateMsg');
+    const box = $('wsGate'), badge = $('wsGateBadge'), title = $('wsGateTitle'), msg = $('wsGateMsg');
+    if (box) { box.setAttribute('data-state', kind); box.setAttribute('aria-busy', kind === 'checking' ? 'true' : 'false'); }
     if (badge) badge.textContent = WS_GATE_BADGE[kind] || WS_GATE_BADGE.unknown;
+    if (title) title.textContent = WS_GATE_TITLE[kind] || WS_GATE_TITLE.unknown;
     if (msg) msg.textContent = WS_GATE_MSG[kind] || WS_GATE_MSG.unknown;
+    /* 확인 전·승인대기·정지·동의 상태에서는 로그인 CTA를 숨기고, 확인 실패에만 재시도를 보인다. */
+    const loginBtn = $('wsGateLoginBtn'), retryBtn = $('wsGateRetryBtn');
+    if (loginBtn) loginBtn.hidden = kind !== 'guest';
+    if (retryBtn) retryBtn.hidden = kind !== 'error';
+  }
+  function retryWsAuth() {
+    if (window.HSEAuth && typeof HSEAuth.retry === 'function') { try { HSEAuth.retry(); paintWorkspaceAccess(); return; } catch (e) {} }
+    location.reload();
   }
 
   /* 안내 카드의 「로그인 / 회원 등급 확인」 — 지금 화면에서 로그인 모달을 연다(게시판으로 보내지 않는다) */
@@ -3884,8 +3928,9 @@ const HU = (function () {
     /* 내 계정 카드 — 지금 로그인한 등급을 그대로 적는다(정회원 전용) */
     const note = $('wsRoleNote');
     if (note) {
-      const r = (window.HB && typeof HB.role === 'function' && HB.role()) || 'member';
-      const txt = (window.HB && typeof HB.roleText === 'function' && HB.roleText(r)) || '정회원';
+      const r = (window.HSEAuth && typeof HSEAuth.role === 'function' && HSEAuth.role()) || (window.HB && typeof HB.role === 'function' && HB.role()) || 'member';
+      const txt = (window.HSEAuth && typeof HSEAuth.roleText === 'function' && HSEAuth.roleText(r))
+        || (window.HB && typeof HB.roleText === 'function' && HB.roleText(r)) || '정회원';
       note.textContent = txt + '으로 로그인했습니다 — 글쓰기·교육 수료 기록·화학물질 이력이 저장됩니다.';
     }
     const arr = visibleBriefings();
@@ -3915,7 +3960,7 @@ const HU = (function () {
 
   return {
     boot, go, home, jump, jumpDday, setCat, onSearch, clearSearch, resetFilters,
-    heroSearch, openSection, setWindow, back, openWsAuth, wsAllowed, paintWorkspaceAccess,
+    heroSearch, openSection, setWindow, back, openWsAuth, retryWsAuth, wsAllowed, paintWorkspaceAccess,
     askBrief, startLawReview, setPortalView, renderWorks, renderWorkspace,
     setSection, setTopic, setDday, focusBriefing, toggleTopicFilter,
     setRecentType, setRecentMonth, resetRecentFilters, onRecentSearch, clearRecentSearch,

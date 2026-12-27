@@ -391,6 +391,7 @@ body.mx-body .mx-header .hb-ticker-index { color: var(--mx-muted); }
   transition: filter .16s, transform .16s;
 }
 .mx-gate-btn:hover { filter: brightness(1.07); }
+.mx-gate-btn[hidden] { display: none; }
 .mx-gate-btn:active { transform: translateY(1px); }
 .mx-gate-btn:focus-visible { outline: 2px solid var(--mx-teal); outline-offset: 2px; }
 .mx-gate-note { margin: 0; font-size: 11.5px; color: var(--mx-muted); }

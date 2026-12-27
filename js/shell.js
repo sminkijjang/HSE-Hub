@@ -69,7 +69,9 @@
     fixSecretMasks();
     syncNavFromLocation();
     bindActiveWatch();
-    paintRole(initialRole());
+    /* HSE-INITIAL-STATE-UX-01 — 공통 인증 모듈(js/auth.js)이 있으면 배치는 그쪽이 단독으로 그린다(확인 전 guest 페인트 금지) */
+    if (window.HSEAuth && typeof HSEAuth.paint === 'function') { try { HSEAuth.paint(); } catch (err) {} }
+    else paintRole(initialRole());
     syncRoleFromSession();
   }
 
@@ -287,6 +289,8 @@
 
   function paintRole(info) {
     if (!el.role) return;
+    /* 공통 인증 모듈이 있으면 배지·등급의 단일 화면은 auth.js — 예전 예비 페인트가 확인 중 배지를 guest 로 덮지 않게 한다. */
+    if (window.HSEAuth && typeof HSEAuth.paint === 'function') { try { HSEAuth.paint(); return; } catch (err) {} }
     var textEl = q('[data-hb-role-text]', el.role);
     var role = info && info.role ? String(info.role) : '';
     var meta = info && info.ready ? (ROLE_LABEL[role] || (info.session ? { text: '회원', state: 'member' } : GUEST)) : null;

@@ -48,7 +48,9 @@
     accountUid: null,    // null = 확인 전, '' = 게스트, user.id = 로그인 계정
     accountEpoch: 0,     // 로그인·로그아웃·계정 전환마다 오른다
     storeOwner: null,    // state.store 가 어느 계정 저장소인지(null = 비어 있음)
-    reqGen: 0            // 늦은 비동기 응답 무효화 세대
+    reqGen: 0,           // 늦은 비동기 응답 무효화 세대
+    /* HSE-INITIAL-STATE-UX-01 — 세션 확인 실패 표시(게스트로 단정하지 않음) */
+    authError: false
   };
 
   var $ = function (id) { return document.getElementById(id); };
@@ -290,6 +292,8 @@
   function resetAccountState(reason, detail) {
     detail = detail || {};
     beginTransition(reason || 'reset', { fromUid: detail.previousUserId, toUid: detail.userId, fromKnown: detail.fromKnown, toGuest: detail.toGuest === true, sameOwner: detail.sameOwner === true });
+    /* HSE-INITIAL-STATE-UX-01 — 인증 확인 실패(session-error)는 게스트 확정이 아니다: error 셸을 보여 준다. */
+    state.authError = (reason === 'session-error');
     state.session = null;                                   /* 이전 계정 세션 즉시 비움(잠금 중 currentUid 로 새지 않게) */
     state.accountEpoch = (state.accountEpoch || 0) + 1;
     state.reqGen = (state.reqGen || 0) + 1;
@@ -313,8 +317,9 @@
       var rb = $('resumeBox'); if (rb) rb.classList.add('hidden');
       showView('viewHome');
       state.view = 'home';
-      setStorageBadge('checking');
+      setStorageBadge(state.authError ? 'error' : 'checking');
     } catch (e) { /* 화면이 아직 준비되지 않은 경우(초기 부팅 등)는 상태 초기화만 한다 */ }
+    if (state.authError && state.cat) { try { route(); } catch (e) { } }
   }
   function resetAccountView(reason, prevUid) { resetAccountState(reason || 'reset', { previousUserId: prevUid || '' }); }
   function onAccountChange(reason, detail) {
@@ -519,14 +524,18 @@
       }
     } else if (readFailed) {
       /* 잠금 없음 + 세션 확인 실패 — 이전에 계정을 보여주고 있었다면 계속 보여주지 않는다(fail-closed) */
+      state.authError = true;
       if (state.accountUid !== null && state.accountUid !== undefined) {
         resetAccountState('session-error', {});
-        state.session = null; state.accountUid = null; setStorageBadge('checking');
+        state.session = null; state.accountUid = null; setStorageBadge('error');
+        if (state.cat) route();
         return null;
       }
-      setStorageBadge('checking');
+      setStorageBadge('error');
+      if (state.cat) route();
       return state.session;   /* 게스트 상태 유지(보여줄 계정 데이터 없음) */
     }
+    state.authError = false;
     var uid = nextUid;
     var prev = state.accountUid;
     if (prev !== null && prev !== uid) {
@@ -553,6 +562,7 @@
     var txt = $('storageText'), dot = $('storageDot'); if (!txt) return;
     if (mode === 'local') { txt.textContent = '진도는 이 브라우저에 저장됩니다 (로그인 없이 이용 가능)'; if (dot) dot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-400'; }
     else if (mode === 'checking') { txt.textContent = '로그인 확인 중…'; if (dot) dot.className = 'w-1.5 h-1.5 rounded-full bg-amber-400'; }
+    else if (mode === 'error') { txt.textContent = '로그인 확인 실패 — 다시 확인해 주세요'; if (dot) dot.className = 'w-1.5 h-1.5 rounded-full bg-rose-400'; }
     else if (mode === 'server') { txt.textContent = '로그인됨 · 진도를 서버에 저장합니다'; if (dot) dot.className = 'w-1.5 h-1.5 rounded-full bg-sky-400'; }
     else { txt.textContent = '로그인됨 · 서버 테이블 준비 전이라 브라우저에 저장합니다'; if (dot) dot.className = 'w-1.5 h-1.5 rounded-full bg-amber-400'; }
   }
@@ -704,8 +714,34 @@
 
   /* ---------------- 라우팅 ---------------- */
   function go(h) { if (location.hash === h) route(); else location.hash = h; }
+  /* HSE-INITIAL-STATE-UX-01 — 세션 확인 전(또는 전환 잠금 중)에는 게스트 진도로 그리지 않는다.
+     공개 카탈로그 데이터는 따로 불러오되, 진도에 기대는 화면은 중립 확인 셸만 보여 준다. */
+  function dataPending() { return state.accountUid === null || transitionGate.active; }
+  function renderDataPending() {
+    try {
+      showView('viewHome');
+      var rb = $('resumeBox'); if (rb) { rb.classList.add('hidden'); rb.innerHTML = ''; }
+      var g = $('courseGrid');
+      if (g) {
+        if (state.authError) {
+          g.setAttribute('data-data-state', 'error'); g.setAttribute('aria-busy', 'false');
+          g.innerHTML = '<div class="card p-5 text-[13px] text-rose-700" role="alert">로그인 상태를 확인하지 못했습니다. <button type="button" class="underline font-bold" onclick="RISK.retryAuth()">다시 확인</button></div>';
+        } else {
+          g.setAttribute('data-data-state', 'pending'); g.setAttribute('aria-busy', 'true');
+          g.innerHTML = '<div class="card p-5 text-[13px] text-slate-500" role="status" aria-live="polite">로그인 상태와 학습 진도를 확인하는 중입니다…</div>';
+        }
+      }
+      ['homeStats', 'levelChips'].forEach(function (id) { var el = $(id); if (el) el.innerHTML = ''; });
+    } catch (e) { }
+  }
   function route() {
-    if (transitionGate.active) return;                 /* 계정 전환 잠금 중에는 그리지 않는다 */
+    if (transitionGate.active) {
+      /* HSE-INITIAL-STATE-UX-01 — 인증 확인 실패(session-error) 셸은 잠금 중에도 보여 준다 */
+      if (state.authError) renderDataPending();
+      return;                 /* 계정 전환 잠금 중에는 그리지 않는다 */
+    }
+    if (dataPending()) { renderDataPending(); return; } /* 세션 확인 전 — 게스트 진도·깊은 화면을 그리지 않는다(현재 hash 유지) */
+    (function () { var g = $('courseGrid'); if (g) { g.setAttribute('data-data-state', 'ok'); g.setAttribute('aria-busy', 'false'); } })();
     var h = String(location.hash || '').replace(/^#/, '');
     closePlayer(true);
     if (h === '' || h === '/' || h === '/home') { state.view = 'home'; showView('viewHome'); renderHome(); window.scrollTo(0, 0); return; }
@@ -2238,6 +2274,11 @@
   }
 
   /* ---------------- 시작 ---------------- */
+  function retryAuth() {
+    /* HSE-INITIAL-STATE-UX-01 — 인증 확인 실패 뒤 다시 확인: 공통 인증 모듈을 먼저 깨우고(있으면) 이 모듈도 다시 읽는다. */
+    try { if (window.HSEAuth && typeof HSEAuth.retry === 'function') { HSEAuth.retry(); return; } } catch (e) { }
+    try { refreshSession(); } catch (e) { }
+  }
   function render() {
     if (transitionGate.active) return;                 /* 계정 전환 잠금 중에는 그리지 않는다 */
     if (state.view === 'home') renderHome();
@@ -2249,9 +2290,13 @@
     /* 공식 도메인(khsehub.com)에서는 위험성평가를 「준비 중」으로 가린다.
        그 화면은 js/coming-soon.js 가 그리고, 여기서는 그리지 않는다(없는 요소를 건드리지 않게). */
     if (window.HSECS && window.HSECS.blocked) return;
-    /* 처음에는 게스트 저장소만 읽는다 — 로그인 세션이 확인되면 refreshSession 이 그 계정 저장소로 바꾼다. */
+    /* 처음에는 게스트 저장소를 읽지 않는다(HSE-INITIAL-STATE-UX-01) — 세션이 확인되면(~게스트 확정 포함)
+       refreshSession 이 그 소유자 저장소를 읽고 지금 라우트를 다시 그린다. */
     state.accountUid = null;
-    loadStoreForOwner('');
+    state.store = blankStore();
+    state.storeOwner = null;
+    state.authError = false;
+    setStorageBadge('checking');
     bindAccountSyncListeners();
     initSupabase();
     window.addEventListener('hashchange', route);
@@ -2271,6 +2316,7 @@
     play: function (id, n) { go('#/learn/' + id + '/' + (n || 1)); },
     /* Issue #34 계정 격리 — auth.js 계정 이벤트 계약(직접 호출·이벤트 둘 다 호환) */
     refreshSession: refreshSession,
+    retryAuth: retryAuth,
     resetAccountView: resetAccountView,
     onAccountChange: onAccountChange,
     state: state
