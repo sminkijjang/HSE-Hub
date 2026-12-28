@@ -520,6 +520,9 @@ a.bd-page .bd-spin,
   background: rgba(12, 26, 23, .66); color: #fff; font-size: 10px; font-weight: 700; letter-spacing: -.01em;
 }
 #writeModal .bd-imgprev .bd-ptag.is-none { background: rgba(15, 118, 110, .92); }
+#writeModal .bd-imgprev .bd-ptag.is-fail { background: #1B3A34; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .4); }
+#writeModal .bd-imgprev > div.bd-pcard.is-fail { border-color: #9FB5B0; }
+#writeModal .bd-imgprev .bd-pedit:disabled { opacity: .6; cursor: wait; }
 #writeModal .bd-imgprev .bd-pedit {
   position: absolute; top: auto; right: 4px; bottom: 4px; left: auto; width: auto; height: 22px;
   padding: 0 8px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, .55);
@@ -534,6 +537,7 @@ a.bd-page .bd-spin,
 }
 #writeModal .bd-attachbar b { font-weight: 700; color: #0C1A17; }
 #writeModal .bd-attachbar .bd-btn { margin-left: auto; }
+#writeModal .bd-attachbar.is-fail { border-color: #9FB5B0; background: #F4F6F5; }
 @media (max-width: 767px) {
   #writeModal .bd-imgprev > div.bd-pcard img { height: 160px; }
   #writeModal .bd-attachbar { padding: 10px; }

@@ -1197,6 +1197,8 @@ const HB = (function () {
        외부 요청·AI 토큰 0) → ③ 미리보기에서 「가림 편집」으로 네모·브러시·지우개 보정
        (회사 마크·명찰·번호판·개인정보 글자) → ④ 「가린 사진 첨부」로 업로드.
      Storage 로 올라가는 것은 ④에서 만든 가려진 픽셀뿐이다 — 고치기 전 원본은 서버로 가지 않는다.
+     ②가 오류·미검증으로 끝난 사진은 「자동 가림 실패」로 표시하고 업로드에서 뺀다(fail-closed) —
+       「가림 편집」·「가린 사진 첨부」는 「다시 가림」이 성공하기 전에는 쓸 수 없다.
      사진 선택·업로드 권한(photoBlockMsg: member 이상)과 5장·5MB 제한은 예전 그대로다. */
   const IMG_MAX = 5;
   const IMG_BYTES = 5 * 1024 * 1024;
@@ -1233,7 +1235,31 @@ const HB = (function () {
     return new Blob([u8], { type: mime });
   }
 
-  /* 사진 한 장 → 캔버스(긴 변 PHOTO_SIDE) → 얼굴 자동 모자이크 → 가려진 JPEG dataURL */
+  /* 자동 가림 결과가 실패·미검증인지 판정한다(정상이면 빈 문자열).
+     얼굴 감지 error · 글자 판독 textError(실제 판독 실패) · textUnverified 를 실패로 본다.
+     단 'text_off'/'ocr_off' 는 이 화면(index.html)에 글자 판독 스크립트가 없어 글자 자동 가림을
+     쓰지 않는 정상 상태다 — 게시판 자동 가림은 얼굴이 대상이고 글자·번호판은 「가림 편집」으로 수동으로 가린다.
+     실패로 판정되면 그 사진은 원본/일부 가림 상태 그대로 두고 업로드에서 막는다(fail-closed). */
+  function maskFailReason(res) {
+    if (!res || typeof res !== 'object') return '자동 가림 결과를 받지 못했습니다.';
+    const fErr = String(res.error || '').trim();
+    const tErr = String(res.textError || '').trim();
+    const textOff = !tErr || tErr === 'text_off' || tErr === 'ocr_off';
+    const textFailed = !textOff || res.textUnverified === true;
+    if (!fErr && !textFailed) return '';
+    const raw = (fErr + ' ' + tErr).trim();
+    if (/시간\s*초과|timeout/i.test(raw)) return '얼굴·글자 감지 시간이 초과되었습니다.';
+    if (fErr) {
+      if (/face|얼굴|yunet|engine|model|worker|hseface/i.test(fErr)) return '얼굴 감지 엔진을 불러오지 못했거나 얼굴 감지에 실패했습니다.';
+      return '자동 가림 결과를 확인하지 못했습니다.';
+    }
+    return '개인정보 글자 판독을 마치지 못했습니다.';
+  }
+  /* 실패·미검증 사진인지 — 이 사진은 「다시 가림」이 성공하기 전에는 업로드할 수 없다 */
+  function photoFailed(p) { return !!(p && (p.error || p.verified === false)); }
+
+  /* 사진 한 장 → 캔버스(긴 변 PHOTO_SIDE) → 얼굴 자동 모자이크 → 가려진 JPEG dataURL.
+     자동 가림이 오류·미검증으로 끝나면 error 를 채워 돌려준다(업로드 차단 근거). */
   async function preparePhoto(file) {
     const R = redactor();
     if (!R) throw new Error('사진 가림 도구를 불러오지 못했습니다. 새로고침 후 다시 시도해 주세요.');
@@ -1250,17 +1276,27 @@ const HB = (function () {
     ctx.fillStyle = '#fff';
     ctx.fillRect(0, 0, w, h);
     ctx.drawImage(img, 0, 0, w, h);
-    let res = { count: 0, regions: [] };
+    let res = null;
+    let fail = '';
     /* force: JSA 화면에서 「사람 자동 가리기」를 꺼 두었어도 게시판 사진은 항상 사람을 찾아 가린다 */
-    try { res = (await R.autoMaskCanvas(cv, { force: true })) || res; } catch (err) { res = { count: 0, regions: [], error: errMsg(err, '') }; }
+    try {
+      res = await R.autoMaskCanvas(cv, { force: true });
+      fail = maskFailReason(res);
+    } catch (err) {
+      res = null;
+      fail = '자동 가림 처리 중 오류가 발생했습니다.';
+    }
+    const ok = !fail;
     return {
       name: file.name || 'photo.jpg',
       dataUrl: cv.toDataURL('image/jpeg', PHOTO_QUALITY),
       w: w, h: h,
-      regions: Array.isArray(res.regions) ? res.regions : [],
-      autoCount: res.count || 0,
+      regions: (res && Array.isArray(res.regions)) ? res.regions : [],
+      autoCount: (ok && res && res.count) ? res.count : 0,
       edited: false,
-      error: res.error || ''
+      error: fail,
+      verified: ok,
+      retrying: false
     };
   }
 
@@ -1318,6 +1354,7 @@ const HB = (function () {
     const list = files.slice(0, room);
     if (files.length > room) toast('사진은 최대 ' + IMG_MAX + '장까지 첨부됩니다.', 'warn');
     const status = $('wImageStatus');
+    let okCount = 0, okPlaces = 0, failCount = 0, lastFail = '';
     for (let i = 0; i < list.length; i++) {
       const f = list[i];
       if (!/^image\//.test(f.type || '')) { toast('이미지 파일만 첨부할 수 있습니다: ' + f.name, 'warn'); continue; }
@@ -1326,9 +1363,13 @@ const HB = (function () {
       try {
         const item = await preparePhoto(f);
         state.pending.push(item);
+        if (photoFailed(item)) { failCount++; lastFail = item.error || lastFail; }
+        else { okCount++; okPlaces += item.autoCount || 0; }
         renderImagePreview();
       } catch (err) {
-        toast(errMsg(err, '사진을 가리지 못했습니다.'), 'error');
+        failCount++;
+        lastFail = errMsg(err, '사진을 가리지 못했습니다.');
+        toast(lastFail, 'error');
       }
     }
     if (status) status.textContent = photoStatusText();
@@ -1345,16 +1386,24 @@ const HB = (function () {
           }
         } catch (e) { /* ignore */ }
       }
-      toast('사람 얼굴을 자동으로 가렸습니다. 회사 마크·명찰은 「가림 편집」으로 덧가리세요.', 'ok');
+    }
+    /* 성공 토스트는 실제로 자동 가림이 끝난 사진에만 — 실패 사진에는 띄우지 않는다 */
+    if (okCount) {
+      toast(okPlaces
+        ? `자동으로 ${okPlaces}곳을 가렸습니다. 회사 마크·명찰·번호판은 「가림 편집」으로 덧가리세요.`
+        : '자동 감지 결과 가릴 곳이 0곳입니다. 사람이 있으면 「가림 편집」으로 직접 가리세요.', 'ok');
+    }
+    if (failCount) {
+      toast(`사진 ${failCount}장은 자동 가림에 실패해 첨부할 수 없습니다${lastFail ? ` (${lastFail})` : ''}. 「다시 가림」으로 재시도하거나 삭제해 주세요.`, 'error');
     }
   }
 
   function photoStatusText() {
     const n = state.images.length + state.pending.length;
     if (!n) return '';
-    return state.pending.length
-      ? `${state.images.length}/${IMG_MAX}장 첨부 · ${state.pending.length}장 확인 대기`
-      : `${state.images.length}/${IMG_MAX}장 첨부됨`;
+    if (!state.pending.length) return `${state.images.length}/${IMG_MAX}장 첨부됨`;
+    const bad = state.pending.filter(photoFailed).length;
+    return `${state.images.length}/${IMG_MAX}장 첨부 · ${state.pending.length}장 확인 대기${bad ? ` · 자동 가림 실패 ${bad}장` : ''}`;
   }
 
   /* 미리보기에서 연 가림 편집기 — 게시판 톤(틸·이모지 없음)으로 다듬는다 */
@@ -1380,6 +1429,7 @@ const HB = (function () {
   async function editPhoto(i) {
     const p = state.pending[i];
     if (!p) return;
+    if (photoFailed(p)) return toast('자동 가림에 실패한 사진입니다. 「다시 가림」으로 재시도하거나 삭제해 주세요.', 'warn');
     const R = redactor();
     if (!R || !R.openEditor) return toast('가림 도구를 불러오지 못했습니다. 새로고침 후 다시 시도해 주세요.', 'warn');
     try {
@@ -1402,6 +1452,68 @@ const HB = (function () {
     }
   }
 
+  /* 자동 가림 실패 사진 재시도 — 현재 미리보기 픽셀(원본 또는 1차 부분 가림)에서 자동 가림을 다시 돌린다.
+     성공(오류·미검증 없음)일 때만 verified 로 바꾼다. 실패하면 실패 상태를 유지한다(fail-closed). */
+  async function retryPhoto(i) {
+    const p = state.pending[i];
+    if (!p || p.retrying) return;
+    const R = redactor();
+    if (!R) return toast('사진 가림 도구를 불러오지 못했습니다. 새로고침 후 다시 시도해 주세요.', 'warn');
+    p.retrying = true;
+    const status = $('wImageStatus');
+    if (status) status.textContent = `자동 가림 다시 시도 중… (${i + 1}/${state.pending.length})`;
+    renderImagePreview();
+    try {
+      const img = await loadImg(p.dataUrl);
+      const cv = document.createElement('canvas');
+      cv.width = Math.max(1, p.w || img.naturalWidth || img.width || 1);
+      cv.height = Math.max(1, p.h || img.naturalHeight || img.height || 1);
+      const ctx = cv.getContext('2d');
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, cv.width, cv.height);
+      ctx.drawImage(img, 0, 0, cv.width, cv.height);
+      let res = null;
+      let fail = '';
+      try {
+        res = await R.autoMaskCanvas(cv, { force: true });
+        fail = maskFailReason(res);
+      } catch (err) {
+        res = null;
+        fail = '자동 가림 처리 중 오류가 발생했습니다.';
+      }
+      /* 기다리는 사이 사진이 삭제·첨부됐으면 결과를 버린다 */
+      if (state.pending.indexOf(p) === -1) return;
+      const ok = !fail;
+      p.dataUrl = cv.toDataURL('image/jpeg', PHOTO_QUALITY);
+      p.w = cv.width; p.h = cv.height;
+      p.regions = (res && Array.isArray(res.regions)) ? res.regions : [];
+      p.autoCount = (ok && res && res.count) ? res.count : 0;
+      p.edited = false;
+      p.error = fail;
+      p.verified = ok;
+      renderImagePreview();
+      if (!ok) {
+        toast(`자동 가림에 다시 실패했습니다 (${fail}). 「다시 가림」으로 재시도하거나 사진을 삭제해 주세요.`, 'error');
+      } else {
+        toast(p.autoCount
+          ? `자동으로 ${p.autoCount}곳을 가렸습니다. 회사 마크·명찰·번호판은 「가림 편집」으로 덧가리세요.`
+          : '자동 감지 결과 가릴 곳이 0곳입니다. 사람이 있으면 「가림 편집」으로 직접 가리세요.', 'ok');
+      }
+    } catch (err) {
+      if (state.pending.indexOf(p) !== -1) {
+        p.error = p.error || '자동 가림 처리 중 오류가 발생했습니다.';
+        p.verified = false;
+        renderImagePreview();
+      }
+      toast(errMsg(err, '자동 가림을 다시 시도하지 못했습니다.'), 'error');
+    } finally {
+      p.retrying = false;
+      const st = $('wImageStatus');
+      if (st) st.textContent = photoStatusText();
+      renderImagePreview();
+    }
+  }
+
   function removePhoto(i) {
     state.pending.splice(i, 1);
     renderImagePreview();
@@ -1414,16 +1526,27 @@ const HB = (function () {
     renderImagePreview();
   }
 
-  /* 가림을 마친 사진만 업로드한다 — 이 버튼을 누르기 전에는 Storage 로 아무것도 가지 않는다 */
+  /* 가림을 마친 사진만 업로드한다 — 이 버튼을 누르기 전에는 Storage 로 아무것도 가지 않는다.
+     자동 가림 실패·미검증 사진은 올리지 않는다(fail-closed) — 「다시 가림」이 성공해야 대상에 들어온다. */
   async function attachPhotos() {
     const blocked = photoBlockMsg();
     if (blocked) return toast(blocked, 'warn');
     if (!state.pending.length) return;
+    const failed = state.pending.filter(photoFailed);
+    const list = state.pending.filter((p) => !photoFailed(p));
+    if (failed.length) {
+      toast(`자동 가림에 실패한 사진 ${failed.length}장은 첨부할 수 없습니다. 「다시 가림」으로 재시도하거나 삭제해 주세요.`, 'warn');
+    }
+    if (!list.length) { renderImagePreview(); return; }
     const status = $('wImageStatus');
-    const list = state.pending.slice();
     let done = 0;
     for (let i = 0; i < list.length; i++) {
       const p = list[i];
+      /* 업로드 직전 한 번 더 확인 — 실패·미검증 사진은 Storage 로 보내지 않는다 */
+      if (photoFailed(p) || !p.dataUrl || !/^data:image\//.test(String(p.dataUrl))) {
+        toast('자동 가림을 확인하지 못한 사진은 첨부할 수 없습니다. 「다시 가림」으로 재시도해 주세요.', 'error');
+        continue;
+      }
       if (status) status.textContent = `가린 사진 올리는 중… (${i + 1}/${list.length})`;
       try {
         const blob = dataUrlToBlob(p.dataUrl);
@@ -1450,23 +1573,38 @@ const HB = (function () {
         <button type="button" onclick="HB.removeImage(${i})" aria-label="사진 삭제">×</button>
       </div>`);
     const pending = state.pending.map((p, i) => {
-      const tag = p.autoCount
-        ? `자동 가림 ${p.autoCount}곳${p.edited ? ' · 손봄' : ''}`
-        : (p.edited ? '손으로 가림' : '자동 감지 0곳');
-      return `<div class="bd-pcard">
+      const bad = photoFailed(p);
+      const tag = bad ? '자동 가림 실패'
+        : (p.autoCount
+          ? `자동 가림 ${p.autoCount}곳${p.edited ? ' · 손봄' : ''}`
+          : (p.edited ? '손으로 가림' : '자동 감지 0곳'));
+      const btns = bad
+        ? `<button type="button" class="bd-pedit" onclick="HB.retryPhoto(${i})"${p.retrying ? ' disabled' : ''}>다시 가림</button>
+        <button type="button" class="bd-pdel" onclick="HB.removePhoto(${i})" aria-label="사진 삭제">×</button>`
+        : `<button type="button" class="bd-pedit" onclick="HB.editPhoto(${i})">가림 편집</button>
+        <button type="button" class="bd-pdel" onclick="HB.removePhoto(${i})" aria-label="사진 삭제">×</button>`;
+      return `<div class="bd-pcard${bad ? ' is-fail' : ''}">
         <img src="${esc(p.dataUrl)}" alt="가림 확인 중인 사진 ${i + 1}">
-        <span class="bd-ptag${p.autoCount || p.edited ? '' : ' is-none'}">${esc(tag)}</span>
-        <button type="button" class="bd-pedit" onclick="HB.editPhoto(${i})">가림 편집</button>
-        <button type="button" class="bd-pdel" onclick="HB.removePhoto(${i})" aria-label="사진 삭제">×</button>
+        <span class="bd-ptag${bad ? ' is-fail' : (p.autoCount || p.edited ? '' : ' is-none')}" title="${esc(bad ? (p.error || '자동 가림 실패') : tag)}">${esc(tag)}</span>
+        ${btns}
       </div>`;
     });
     box.innerHTML = uploaded.concat(pending).join('');
     const barBox = $('wAttachBar');
     if (barBox) {
-      barBox.innerHTML = state.pending.length ? `<div class="bd-attachbar">
-        <span><b>가림 확인</b> 필요한 곳은 「가림 편집」으로 덧가리세요</span>
-        <button type="button" class="bd-btn bd-btn-sm" onclick="HB.attachPhotos()">가린 사진 ${state.pending.length}장 첨부</button>
-      </div>` : '';
+      const okN = state.pending.filter((p) => !photoFailed(p)).length;
+      const badList = state.pending.filter(photoFailed);
+      const badN = badList.length;
+      const reasons = Array.from(new Set(badList.map((p) => p.error || '자동 가림 실패')));
+      let html = '';
+      if (badN) {
+        html += `<span><b>자동 가림 실패 ${badN}장</b>은 첨부할 수 없습니다${reasons.length ? ` (${esc(reasons.join(' · '))})` : ''}. 「다시 가림」으로 재시도하거나 삭제해 주세요.</span>`;
+      }
+      if (okN) {
+        html += `<span><b>가림 확인</b> 필요한 곳은 「가림 편집」으로 덧가리세요</span>
+        <button type="button" class="bd-btn bd-btn-sm" onclick="HB.attachPhotos()">가린 사진 ${okN}장 첨부</button>`;
+      }
+      barBox.innerHTML = html ? `<div class="bd-attachbar${badN ? ' is-fail' : ''}">${html}</div>` : '';
     }
     const status = $('wImageStatus');
     if (status && !/중…/.test(status.textContent || '')) status.textContent = photoStatusText();
@@ -1495,6 +1633,8 @@ const HB = (function () {
     clearSpamNote();
     /* 가림 확인을 마치지 않은 사진은 글에 넣을 수 없다(원본이 올라가거나 빠지지 않게) */
     if (state.pending.length) {
+      const bad = state.pending.filter(photoFailed).length;
+      if (bad) return toast(`자동 가림에 실패한 사진 ${bad}장이 있습니다. 「다시 가림」으로 재시도하거나 삭제한 뒤 등록해 주세요.`, 'warn');
       return toast(`가림 확인 중인 사진 ${state.pending.length}장이 있습니다. 「가린 사진 첨부」를 누른 뒤 등록해 주세요.`, 'warn');
     }
 
@@ -1608,7 +1748,7 @@ const HB = (function () {
     boot, openPost, closeDetail, setFilter, onSearch,
     openAuth, closeAuth, setAuthTab, submitAuth, sendMagicLink, logout, kakaoLogin,
     openWrite, closeWrite, setWriteCat, submitPost, openEdit,
-    pickImages, onImagesPicked, removeImage, editPhoto, removePhoto, attachPhotos,
+    pickImages, onImagesPicked, removeImage, editPhoto, retryPhoto, removePhoto, attachPhotos,
     checkSpam: (title, content) => spamReason(title, content),
     submitComment, deleteComment, deletePost, loadPosts,
     goPage, setPageSize,
