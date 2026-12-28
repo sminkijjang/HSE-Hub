@@ -20,8 +20,29 @@ const { EVAL_FIELDS } = require('./_eval-rules.js');
 const EVAL_META_KEYS = [
   'scoreSource', 'calcScore', 'calcGrade', 'manualScore', 'manualGrade', 'manualBasis', 'manualAt',
   'reviewRequired', 'reviewLabel', 'aiScore', 'aiGrade', 'evalPending', 'defaulted', 'defaultFields',
-  'defaultReason', 'evalIssue', 'scaleMemo'
+  'defaultReason', 'evalIssue', 'scaleMemo', 'scaleMemoValidated'
 ];
+
+/* AI 응답에서 되돌아온(에코된) 출처(provenance) 키 — 서버가 다시 계산해도 사람 확인 없이 확정으로 승격하지 않는다.
+   [2026-12-28 릴리 R2 P1] 업그레이드 경로가 이전 미확인 값(defaultFields 등)을 되풀이해도 출처를 보존한다. */
+const PROVENANCE_COPY = [
+  'defaulted', 'defaultFields', 'defaultReason', 'reviewRequired', 'reviewLabel', 'evalPending', 'evalIssue',
+  'scaleMemo', 'scaleMemoValidated', 'manualScore', 'manualGrade', 'manualBasis', 'manualAt',
+  'aiScore', 'aiGrade', 'calcScore', 'calcGrade', 'confirmedFields'
+];
+const CONFIRMABLE_FIELDS = ['freq', 'sev', 'grade', 'check'];
+
+function fieldListOf(raw) {
+  const t = cleanText(raw, 80);
+  if (!t) return [];
+  const list = t.split(',').map(function (x) { return cleanText(x, 12); }).filter(Boolean);
+  return list.filter(function (v, i) { return CONFIRMABLE_FIELDS.indexOf(v) >= 0 && list.indexOf(v) === i; });
+}
+
+/* 사람·현장이 명시적으로 확인한 필드 목록(confirmedFields). 숫자가 있다는 이유만으로는 확인으로 보지 않는다. */
+function confirmedFieldsOf(pair) {
+  return pair ? fieldListOf(pair.confirmedFields) : [];
+}
 
 /* 치명 위험 가능 표현 — 미확인 기본값이 남은 상태에서 숫자 점수·등급(자동 하향)을 내지 않는다.
    현장에서 두 값이 확인되면(기본값 해제) 정상 계산한다. */
@@ -120,6 +141,7 @@ function copyEvalFields(pair, src, evalRules) {
         const lbl = sc.label || (k === 'freq' ? '빈도' : '강도');
         const bit = lbl + ' 확인 메모 분리 — "' + sp.memo.slice(0, 120) + '" (숫자 ' + sp.label + '로 계산)';
         pair.scaleMemo = pair.scaleMemo ? pair.scaleMemo + ' / ' + bit : bit;
+        pair.scaleMemoValidated = '1';
         return;
       }
       pair[k] = cleanText(raw, 24);
@@ -129,6 +151,18 @@ function copyEvalFields(pair, src, evalRules) {
     const v = cleanText(src && src[k], max);
     if (v) pair[k] = v;
   });
+  /* 에코된 출처(미확인 기본값·검토 표시·검증된 메모·명시 확인 필드)를 보존한다.
+     값이 숫자로 채워져 왔다는 이유만으로 확인된 것으로 승격하지 않는다. */
+  if (!src) return;
+  PROVENANCE_COPY.forEach(function (k) {
+    if (k === 'defaultFields' || k === 'confirmedFields') return;
+    const v = cleanText(src[k], k === 'reviewLabel' || k === 'scaleMemo' ? 400 : 200);
+    if (v) pair[k] = v;
+  });
+  const df = fieldListOf(src.defaultFields);
+  if (df.length) pair.defaultFields = df.join(',');
+  const cf = fieldListOf(src.confirmedFields);
+  if (cf.length) pair.confirmedFields = cf.join(',');
 }
 
 /* 채워야 할 빈도·강도 기본값. 채울 것이 없거나 규칙으로 계산할 수 없으면 null. */
@@ -163,6 +197,8 @@ function applyChoiceEvalToPair(pair, evalRules) {
     ? evalRules.check
     : { items: (evalRules.grades || []).map(function (g) { return { label: cleanText(g && g.label, 24), score: '' }; }).filter(function (x) { return x.label; }) };
   let defList = defaultFieldsOf(pair, evalRules);
+  const cf0 = confirmedFieldsOf(pair);
+  if (cf0.length) defList = defList.filter(function (f) { return cf0.indexOf(f) < 0; });
   const rawV = cleanText(pair[field], 200);
   let val = cleanText(rawV, 24);
   if (rawV && cScale && cScale.items && cScale.items.length) {
@@ -172,6 +208,7 @@ function applyChoiceEvalToPair(pair, evalRules) {
       val = sp.label;
       const bit = word + ' 확인 메모 분리 — "' + sp.memo.slice(0, 120) + '" (' + sp.label + '로 판정)';
       pair.scaleMemo = pair.scaleMemo ? pair.scaleMemo + ' / ' + bit : bit;
+      pair.scaleMemoValidated = '1';
     }
   }
   if (!val) {
@@ -221,6 +258,8 @@ function applyNumericEvalToPair(pair, evalRules) {
   const hadG = cleanText(pair.grade, 24);
   const mS = cleanText(pair.manualScore, 24), mG = cleanText(pair.manualGrade, 24);
   let defList = defaultFieldsOf(pair, evalRules);
+  const cf0 = confirmedFieldsOf(pair);
+  if (cf0.length) defList = defList.filter(function (f) { return cf0.indexOf(f) < 0; });
   let wasDefault = defList.length > 0 || pair.defaulted === '1' || cleanText(pair.scoreSource, 20) === 'default';
   if (!wasDefault && hasContent && !mS && !mG &&
       (!cleanText(pair.freq, 24) || !cleanText(pair.sev, 24))) {
@@ -312,5 +351,6 @@ module.exports = {
   srvMidLabel: srvMidLabel,
   srvDefaultPair: srvDefaultPair,
   copyEvalFields: copyEvalFields,
-  applyEvalToPair: applyEvalToPair
+  applyEvalToPair: applyEvalToPair,
+  confirmedFieldsOf: confirmedFieldsOf
 };

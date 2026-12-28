@@ -1246,6 +1246,267 @@ try {
     await ctx.close();
   }
 
+  /* ------------------------------------------- 10. 2026-12-28 릴리 R2 추가 보완 회귀 */
+  console.log('\n[10] 릴리 R2 추가 보완 — 숫자-대-숫자 전환 출처 보존 · 검토완료 권위 게이트 · 업그레이드 provenance · 모순/단위 엄격 보류');
+  {
+    const ES = require(path.join(ROOT, 'api', '_eval-score.js'));
+    const UP = require(path.join(ROOT, 'api', 'jsa-upgrade.js'))._test;
+    const fsRules10 = ER.readEvalRules({ kind: 'freq_sev', kosha: true, name: 'KOSHA 빈도×강도법 (3×3)', formula: '빈도 × 강도', freq: { label: '빈도(가능성)', items: [{ label: '1' }, { label: '2' }, { label: '3' }] }, sev: { label: '강도(중대성)', items: [{ label: '1' }, { label: '2' }, { label: '3' }] }, grades: [{ label: '낮음', min: '1', max: '3' }, { label: '보통', min: '4', max: '6' }, { label: '높음', min: '7', max: '9' }] });
+    const chkRules10 = ER.readEvalRules({ kind: 'checklist', kosha: true, name: 'KOSHA 체크리스트법 (적정/보완)', formula: '', check: { label: '판정', items: [{ label: '적정', desc: '○', score: '' }, { label: '보완', desc: '×', score: '' }] }, grades: [], cutoff: '보완(×) 시 개선대책 수립' });
+    const scale10 = { label: '강도(중대성)', items: [{ label: '1', desc: '소', score: '1' }, { label: '2', desc: '중', score: '2' }, { label: '3', desc: '대', score: '3' }] };
+    const chkScale10 = { label: '판정', items: [{ label: '적정', desc: '○', score: '' }, { label: '보완', desc: '×', score: '' }] };
+    /* 10-1. 모순 체크리스트 라벨 · 검증되지 않은 단위/수식/근사 텍스트 — 서버·클라 동일 보류 */
+    const AMB_NUM10 = ['2 h', '2hr', '2hrs', '2시간', '2 시간', '2시간 작업', '2 kg의 자재', '2 kg 미만', '2ppm', '2 ppm(허용 5ppm)', '2 kV', '2kWh', '2 kWh', '2 W', '2 dB', '2 Hz', '2 rpm', '2 m/s', '2 ㎡', '2㎡', '2 psi', '2%', '2 ‰', '2 kgf', '2 톤', '2 회차 작업', '2 개의 자재', '2 이상', '2 이하', '2 미만', '2 정도', '2 × 3', '2 x 3', '2 * 3', '2 + 3', '2/3', '2 ÷ 3', '2:3', '2±3'];
+    const POS_NUM10 = ['2Check 작업대 주변 통로 상태확인 필요', '2 확인 필요', '2: 통로 상태 확인', '2 (보호구 미착용)', '2 개선 필요', '2 분진 비산 확인'];
+    const CONTRA10 = ['적정(보완)', '적정 - 보완 필요', '적정, 보완 요망', '보완(적정)', '적정(적정 아님)', '적정(× 확인)', '적정(통로 보완 필요)'];
+    const POS_CHK10 = ['적정(○)', '보완(×)', '적정(문제 없음)', '보완(개선 필요)'];
+    const srvBad10 = [];
+    AMB_NUM10.forEach((v) => { if (ES.splitScaleValue(scale10, v) !== null) srvBad10.push(v + '→' + JSON.stringify(ES.splitScaleValue(scale10, v))); });
+    CONTRA10.forEach((v) => { if (ES.splitScaleValue(chkScale10, v) !== null) srvBad10.push(v + '→' + JSON.stringify(ES.splitScaleValue(chkScale10, v))); });
+    POS_NUM10.forEach((v) => { const r = ES.splitScaleValue(scale10, v); if (!r || r.label !== '2' || !r.memo) srvBad10.push(v + '→' + JSON.stringify(r)); });
+    POS_CHK10.forEach((v) => { const r = ES.splitScaleValue(chkScale10, v); if (!r || !['적정', '보완'].includes(r.label)) srvBad10.push(v + '→' + JSON.stringify(r)); });
+    ok(srvBad10.length === 0, '서버 splitScaleValue R2: 모순 체크리스트 라벨 ' + CONTRA10.length + '종·단위/수식/근사 ' + AMB_NUM10.length + '종 전부 거부 · 양성 ' + (POS_NUM10.length + POS_CHK10.length) + '종 유지', srvBad10.slice(0, 5));
+    {
+      const { ctx, page } = await newPage(browser, { width: 1440, height: 900 });
+      await page.goto(u(port), { waitUntil: 'domcontentloaded' });
+      await page.waitForTimeout(900);
+      const cli10 = await page.evaluate(({ amb, posNum, contra, posChk, sc, ck }) => {
+        const ev = window.JSAEval;
+        return {
+          amb: amb.map((v) => ev.splitScaleValue(sc, v)),
+          posNum: posNum.map((v) => { const r = ev.splitScaleValue(sc, v); return r ? r.label + ':' + r.memo.slice(0, 6) : null; }),
+          contra: contra.map((v) => ev.splitScaleValue(ck, v)),
+          posChk: posChk.map((v) => { const r = ev.splitScaleValue(ck, v); return r ? r.label : null; })
+        };
+      }, { amb: AMB_NUM10, posNum: POS_NUM10, contra: CONTRA10, posChk: POS_CHK10, sc: scale10, ck: chkScale10 });
+      ok(cli10.amb.every((x) => x === null) && cli10.contra.every((x) => x === null), '클라이언트 splitScaleValue R2: 모순 라벨·단위/수식/근사 전부 null', cli10.amb.concat(cli10.contra).filter(Boolean).slice(0, 5));
+      ok(cli10.posNum.every((x) => x && x.startsWith('2:')) && cli10.posChk.join('/') === '적정/보완/적정/보완', '클라이언트 splitScaleValue R2: 양성 메모 분리·체크리스트 기호 유지', cli10.posChk);
+      const parity10 = ES.splitScaleValue(scale10, AMB_NUM10[0]) === cli10.amb[0] && ES.splitScaleValue(chkScale10, CONTRA10[0]) === cli10.contra[0];
+      ok(parity10, '서버·클라이언트 R2 결과 일치(첫 픽스처)');
+      await ctx.close();
+    }
+    /* 서버 분석·업그레이드 경로: 모순 판정·단위 텍스트는 기준 밖 pending + reviewRequired */
+    const rawNum10 = { summary: 'x', flow: ['a'], phases: [{ phase: '1. 작업전', rows: [{ task: 't', evidence: '입력정보 기반', hazards: AMB_NUM10.map((x, i) => ({ hazard: '분진 ' + i, measures: ['대책'], freq: '2', sev: x })) }], observed: [], needCheck: [] }] };
+    const hsNum10 = T.normalize(rawNum10, 'simple', false, { evalRules: fsRules10 }).phases[0].rows[0].hazards;
+    ok(hsNum10.length === AMB_NUM10.length && hsNum10.every((h) => !h.score && !h.grade && h.reviewRequired === '1' && /척도에 없음/.test(h.evalPending || '')), '서버 분석 R2: 단위·수식·근사 ' + AMB_NUM10.length + '종 모두 점수 없음·pending·reviewRequired', hsNum10.filter((h) => h.score || !h.reviewRequired).length);
+    const rawChk10 = { summary: 'x', flow: ['a'], phases: [{ phase: '1. 작업전', rows: [{ task: 't', evidence: '입력정보 기반', hazards: CONTRA10.map((x, i) => ({ hazard: '점검 ' + i, measures: ['대책'], check: x })) }], observed: [], needCheck: [] }] };
+    const hsChk10 = T.normalize(rawChk10, 'simple', false, { evalRules: chkRules10 }).phases[0].rows[0].hazards;
+    ok(hsChk10.length === CONTRA10.length && hsChk10.every((h) => !h.check && h.reviewRequired === '1' && /기준에 없음/.test(h.evalPending || '')), '서버 분석 R2: 모순 체크리스트 라벨 ' + CONTRA10.length + '종 모두 판정 비움·pending·reviewRequired', hsChk10.map((h) => [h.check, h.evalPending]));
+    const upRaw10 = (hazards) => ({ diagnosis: {}, upgraded: { meta: {}, flowSteps: [], items: [{ phase: '1. 작업전', work: '점검', hazards }] } });
+    const upAmb10 = UP.normalize(upRaw10(AMB_NUM10.slice(0, 8).map((x, i) => ({ hazard: '분진 ' + i, controls: '대책', freq: '2', sev: x }))), 'simple', false, { evalRules: fsRules10 }).upgraded.items[0].rows[0].hazards;
+    ok(upAmb10.every((h) => !h.score && !h.grade && h.scoreSource === 'pending' && h.reviewRequired === '1'), '업그레이드 R2: 단위/근사 텍스트(pending) — 점수·등급 비움', upAmb10.map((h) => [h.sev, h.score, h.evalPending]));
+    const upChk10 = UP.normalize(upRaw10(CONTRA10.slice(0, 4).map((x, i) => ({ hazard: '점검 ' + i, controls: '대책', check: x }))), 'simple', false, { evalRules: chkRules10 }).upgraded.items[0].rows[0].hazards;
+    ok(upChk10.every((h) => !h.check && h.scoreSource === 'pending' && h.reviewRequired === '1'), '업그레이드 R2: 모순 체크리스트 라벨 — 판정 비움·pending', upChk10.map((h) => [h.check, h.evalPending]));
+
+    /* 10-2. P1 — 업그레이드 경로 provenance 보존: AI가 되풀이한 미확인 기본값을 사람 확인 없이 확정으로 승격하지 않는다 */
+    const upProv10 = UP.normalize(upRaw10([
+      { hazard: '감전 사망 위험', controls: '차단', freq: '2', sev: '2', score: '4', grade: '보통', defaulted: '1', defaultFields: 'freq,sev', defaultReason: '빈도·강도 미평가로 중간값(2·2) 적용', scoreSource: 'default', reviewRequired: '1', reviewLabel: '기본값(검토 필요) — 빈도·강도 미평가로 중간값(2·2) 적용' },
+      { hazard: '분진 비산 위험', controls: '마스크', freq: '2', sev: '2', score: '4', grade: '보통', defaultFields: 'freq,sev' },
+      { hazard: '통로 걸림', controls: '정리', freq: '1', sev: '2', score: '2', grade: '낮음', defaulted: '1', defaultFields: 'sev', defaultReason: '빈도·강도 미평가로 중간값(2·2) 적용' },
+      { hazard: '소음 노출', controls: '귀마개', freq: '2', sev: '2', score: '4', grade: '보통', defaulted: '1', defaultFields: 'freq,sev', confirmedFields: 'freq,sev' },
+      { hazard: '낙하물', controls: '안전모', freq: '2', sev: '2', score: '4', grade: '보통', defaulted: '1', defaultFields: 'freq,sev', confirmedFields: 'freq' }
+    ]), 'simple', false, { evalRules: fsRules10 }).upgraded.items[0].rows[0].hazards;
+    ok(!upProv10[0].score && !upProv10[0].grade && upProv10[0].scoreSource === 'pending' && upProv10[0].evalIssue === 'fatal_unconfirmed' && upProv10[0].defaultFields === 'freq,sev', '업그레이드 provenance: 치명 위험 에코(2×2·defaultFields) → fatal_unconfirmed HOLD·점수 없음', [upProv10[0].score, upProv10[0].scoreSource, upProv10[0].evalIssue]);
+    ok(upProv10[1].score === '4' && upProv10[1].scoreSource === 'default' && upProv10[1].defaultFields === 'freq,sev' && upProv10[1].reviewRequired === '1', '업그레이드 provenance: 비치명 에코(defaultFields=freq,sev) → computed 아님·default 출처 유지', [upProv10[1].scoreSource, upProv10[1].defaultFields]);
+    ok(upProv10[2].freq === '1' && upProv10[2].sev === '2' && upProv10[2].defaultFields === 'sev' && upProv10[2].scoreSource === 'default' && upProv10[2].reviewRequired === '1', '업그레이드 provenance: 한 필드만 미확인(defaultFields=sev) → 남은 필드 출처 유지·확정 아님', [upProv10[2].defaultFields, upProv10[2].scoreSource]);
+    ok(upProv10[3].scoreSource === 'computed' && !upProv10[3].defaultFields, '업그레이드 provenance: 명시 확인 필드(confirmedFields=freq,sev)가 있을 때만 확정 계산', [upProv10[3].scoreSource, upProv10[3].defaultFields]);
+    ok(upProv10[4].defaultFields === 'sev' && upProv10[4].scoreSource === 'default' && upProv10[4].reviewRequired === '1', '업그레이드 provenance: 부분 확인(confirmedFields=freq) → 확인 안 된 sev 출처 유지', [upProv10[4].defaultFields, upProv10[4].scoreSource]);
+    const KY10 = UP.copyEvalFields;
+    const copyP10 = { hazard: 'x', measure: 'y' };
+    KY10(copyP10, { freq: '2', sev: '2', defaulted: '1', defaultFields: 'sev', defaultReason: 'r', reviewRequired: '1', reviewLabel: 'l', scaleMemo: 'm', scaleMemoValidated: '1', confirmedFields: 'freq' }, fsRules10);
+    ok(copyP10.defaultFields === 'sev' && copyP10.defaulted === '1' && copyP10.reviewLabel === 'l' && copyP10.scaleMemo === 'm' && copyP10.scaleMemoValidated === '1' && copyP10.confirmedFields === 'freq', 'copyEvalFields: incoming defaultFields·검토 표시·확인 provenance 보존', [copyP10.defaultFields, copyP10.confirmedFields]);
+  }
+
+  /* 10-3. P0 — 숫자형 ↔ 숫자형 평가 방식 전환(치명·비치명): 미확인 값을 확정으로 승격하지 않는다 */
+  {
+    const ANALYSIS_R2 = mkAnalysis(EV_FS, [
+      [{ hazard: '전원 차단 미확인 시 질식', measure: '차단' }],
+      [{ hazard: '회전 롤러에 손이 말려 협착', measure: '정지 확인' }, { hazard: '분진 비산', measure: '방진마스크' }],
+      [{ hazard: '공구 방치', measure: '공구함 정리' }]
+    ]);
+    const { ctx, page, errors } = await newPage(browser, { width: 1440, height: 900 }, { analyze: ANALYSIS_R2 });
+    await page.goto(u(port), { waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(1000);
+    await page.locator('#evalMethodSelect [data-eval="freq_sev"]').click();
+    await page.locator('#fTaskName').fill('밀폐공간 점검');
+    await page.locator('#btnAnalyze').click();
+    await page.waitForTimeout(1400);
+    /* 비치명 행(분진, 표 3번째 줄 = phase2 첫 행의 두 번째 쌍)의 빈도만 1로 현장 수정 */
+    await pickDesk(page, '#evalResultWrap .ev-desk tbody tr td[data-field="freq"]', '1', 2);
+    await page.waitForTimeout(300);
+    const pre10 = await page.evaluate(() => window.JSA.state.doc.phases[1].rows[0].hazards[1]);
+    ok(pre10.freq === '1' && pre10.sev === '2' && pre10.defaultFields === 'sev' && pre10.scoreSource === 'default', '전환 전: 빈도만 수정 → 강도 기본값 출처(sev)·default 유지', [pre10.freq, pre10.defaultFields, pre10.scoreSource]);
+    const sw10 = await page.evaluate(() => {
+      const r = window.JSAEval.rules();
+      const pick = () => {
+        const hs = window.JSA.state.doc.phases.flatMap((ph) => ph.rows.flatMap((row) => row.hazards || []));
+        return hs.map((h) => ({ freq: h.freq || '', sev: h.sev || '', score: h.score || '', grade: h.grade || '', df: h.defaultFields || '', ss: h.scoreSource || '', issue: h.evalIssue || '', rr: h.reviewRequired || '' }));
+      };
+      window.JSAEval.setKind('custom', { quiet: true, rules: Object.assign({}, r, { kind: 'custom', kosha: false, example: false, name: '표준 3×3' }) });
+      const afterCustom = pick();
+      const kindCustom = window.JSAEval.kind();
+      window.JSAEval.setKind('freq_sev', { quiet: true });
+      const afterBack = pick();
+      return { afterCustom, afterBack, kindCustom, kindBack: window.JSAEval.kind() };
+    });
+    ok(sw10.kindCustom === 'custom' && sw10.kindBack === 'freq_sev', '평가 방식: 빈도×강도 → 업로드 표준(custom) → 빈도×강도 전환 실행', [sw10.kindCustom, sw10.kindBack]);
+    ok(sw10.afterCustom[0].score === '' && sw10.afterCustom[0].grade === '' && sw10.afterCustom[0].ss === 'pending' && sw10.afterCustom[0].issue === 'fatal_unconfirmed' && sw10.afterCustom[0].df === 'freq,sev', '숫자→숫자 전환(치명 질식): fatal_unconfirmed HOLD 유지·점수·등급 없음(computed 승격 차단)', sw10.afterCustom[0]);
+    ok(sw10.afterCustom[1].score === '' && sw10.afterCustom[1].issue === 'fatal_unconfirmed' && sw10.afterCustom[1].df === 'freq,sev', '숫자→숫자 전환(치명 협착): fatal_unconfirmed 유지', sw10.afterCustom[1]);
+    ok(sw10.afterCustom[2].freq === '1' && sw10.afterCustom[2].sev === '2' && sw10.afterCustom[2].df === 'sev' && sw10.afterCustom[2].ss === 'default' && sw10.afterCustom[2].ss !== 'computed' && sw10.afterCustom[2].rr === '1', '숫자→숫자 전환(비치명 한 필드 확인): defaultFields=sev·scoreSource=default 유지(computed 아님)', sw10.afterCustom[2]);
+    ok(sw10.afterCustom[3].df === 'freq,sev' && sw10.afterCustom[3].ss === 'default' && sw10.afterCustom[3].rr === '1', '숫자→숫자 전환(비치명 미확인 기본값): defaultFields=freq,sev·default 유지', sw10.afterCustom[3]);
+    ok(JSON.stringify(sw10.afterBack) === JSON.stringify(sw10.afterCustom), '빈도×강도로 되돌려도 출처·HOLD 동일 유지', sw10.afterBack.map((x) => [x.df, x.ss, x.issue]));
+    ok(await page.locator('#chkReviewed').isChecked() === false, '전환 후 미확정 상태에서 「검토 완료」 체크되지 않음');
+    /* 릴리 재현 합성: defaultFields=freq,sev + fatal_unconfirmed 치명 위험을 동등 3×3 custom 으로 전환 */
+    const synth10 = await page.evaluate(() => {
+      const doc = window.JSA.state.doc;
+      const all = [];
+      doc.phases.forEach((ph) => ph.rows.forEach((row) => row.hazards.forEach((h) => all.push(h))));
+      const strip = (h) => { Object.keys(h).forEach((k) => { if (k !== 'hazard' && k !== 'measure') delete h[k]; }); };
+      const h0 = doc.phases[0].rows[0].hazards[0];
+      strip(h0);
+      Object.assign(h0, { hazard: '밀폐공간 질식 위험', measure: '산소농도 측정', freq: '2', sev: '2', defaulted: '1', defaultFields: 'freq,sev', defaultReason: '빈도·강도 미평가로 중간값(2·2) 적용', scoreSource: 'pending', evalIssue: 'fatal_unconfirmed', evalPending: '현장 확인 전 점수 확정 보류(미확인 기본값 있음)', reviewRequired: '1', reviewLabel: '치명 위험 미확정 — 현장 확인 전 점수 확정 보류(미확인 기본값 있음)' });
+      const h1 = doc.phases[1].rows[0].hazards[0];
+      strip(h1);
+      Object.assign(h1, { hazard: '분진 비산', measure: '방진마스크', freq: '2', sev: '2', defaulted: '1', defaultFields: 'freq,sev', defaultReason: '빈도·강도 미평가로 중간값(2·2) 적용', scoreSource: 'default', reviewRequired: '1', reviewLabel: '기본값(검토 필요) — 빈도·강도 미평가로 중간값(2·2) 적용' });
+      for (let i = 2; i < all.length; i++) { strip(all[i]); all[i].hazard = ''; all[i].measure = ''; }
+      const r = window.JSAEval.rules();
+      window.JSAEval.setKind('custom', { quiet: true, rules: Object.assign({}, r, { kind: 'custom', kosha: false, example: false, name: '표준 3×3' }) });
+      const a = doc.phases[0].rows[0].hazards[0];
+      const b = doc.phases[1].rows[0].hazards[0];
+      return {
+        fatal: { freq: a.freq, sev: a.sev, score: a.score || '', grade: a.grade || '', df: a.defaultFields || '', ss: a.scoreSource, issue: a.evalIssue || '', rr: a.reviewRequired || '' },
+        nonfatal: { freq: b.freq, sev: b.sev, score: b.score || '', grade: b.grade || '', df: b.defaultFields || '', ss: b.scoreSource, rr: b.reviewRequired || '' }
+      };
+    });
+    ok(synth10.fatal.freq === '2' && synth10.fatal.sev === '2' && synth10.fatal.score === '' && synth10.fatal.grade === '' && synth10.fatal.ss === 'pending' && synth10.fatal.issue === 'fatal_unconfirmed' && synth10.fatal.df === 'freq,sev', '합성 치명 위험(fatal_unconfirmed·2×2) → custom 3×3 전환 후에도 점수·등급 없음(HOLD)', synth10.fatal);
+    ok(synth10.nonfatal.score === '4' && synth10.nonfatal.grade === '보통' && synth10.nonfatal.df === 'freq,sev' && synth10.nonfatal.ss === 'default' && synth10.nonfatal.rr === '1', '합성 비치명 기본값(2×2·defaultFields=freq,sev) → custom 전환 후에도 default 출처 유지(computed 아님)', synth10.nonfatal);
+    eq(errors.length, 0, '콘솔 오류 0');
+    await ctx.close();
+  }
+
+  /* 10-4. P0 — 검토완료 상태 일관성: 저장 → (레거시 reviewed 변조) 재로드 → 재저장 → 최종 Excel/PDF */
+  {
+    const { ctx, page, errors } = await newPage(browser, { width: 1440, height: 900 }, { analyze: ANALYSIS_FS_NOFIELDS });
+    await page.goto(u(port), { waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(1000);
+    await page.locator('#evalMethodSelect [data-eval="freq_sev"]').click();
+    await page.locator('#fTaskName').fill('분진 청소 저장 검증');
+    await page.locator('#btnAnalyze').click();
+    await page.waitForTimeout(1400);
+    const st0 = await page.evaluate(() => { const c = document.getElementById('chkReviewed'); return { dis: c.disabled, chk: c.checked, ticket: !!window.JSA.reviewTicket(), gate: window.JSA.evalGateActive().blocked, kind: window.JSA.evalGateActive().kind }; });
+    ok(st0.dis === true && st0.chk === false && st0.ticket === false && st0.gate === true, '미확인 기본값 상태: 검토 체크박스 잠김(disabled)·미체크·reviewTicket 없음·게이트 차단', st0);
+    /* 차단 상태에서 최종 Excel/PDF 시도 → 파일·인쇄 없음 */
+    const menuHidden10 = await page.evaluate(() => { const m = document.getElementById('resultExportMenu'); return !m || m.classList.contains('hidden'); });
+    const dlB = page.waitForEvent('download', { timeout: 1200 }).catch(() => null);
+    await page.evaluate(() => { const b = document.getElementById('btnXlsx'); if (b) b.click(); });
+    const dlBlocked = await dlB;
+    ok(menuHidden10 === true && dlBlocked === null, '미확인 상태에서 최종 Excel 출력 메뉴 숨김·다운로드 차단', menuHidden10);
+    const prBlocked10 = await doPrint(page);
+    ok(prBlocked10.printed === 0, '미확인 상태에서 최종 PDF/인쇄 차단', prBlocked10.printed);
+    /* 임시저장 1회 */
+    await page.locator('#btnSave').click();
+    await page.waitForTimeout(400);
+    await page.locator('#btnSaveGo').click();
+    await page.waitForTimeout(1500);
+    const rec1 = await page.evaluate(() => { const a = JSON.parse(localStorage.getItem('hse.jsa.docs.v1') || '[]'); const r = a[a.length - 1]; const h = r && r.items[0] ? (r.items[0].hazards ? r.items[0].hazards[0] : r.items[0]) : null; return r ? { id: r.id, status: r.status, df: h && h.defaultFields, ss: h && h.scoreSource, rr: h && h.reviewRequired } : null; });
+    ok(rec1 && rec1.status === 'draft' && rec1.df === 'freq,sev' && rec1.ss === 'pending' && rec1.rr === '1', '미확인 상태 저장: 레코드 status=draft · 미확인 출처 보존(검토완료 상태 남지 않음)', rec1);
+    /* 레거시 결함 재현: 저장 레코드의 status 를 reviewed 로 바꿔 둔 뒤 재로드 */
+    await page.evaluate(() => { const a = JSON.parse(localStorage.getItem('hse.jsa.docs.v1') || '[]'); a[a.length - 1].status = 'reviewed'; localStorage.setItem('hse.jsa.docs.v1', JSON.stringify(a)); });
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(1300);
+    await page.locator('#evalMethodSelect [data-eval="freq_sev"]').click();
+    await page.waitForTimeout(300);
+    const open1 = await page.evaluate(async () => { const list = window.JSAW.list(); const okOpen = await window.JSAW.open(list[0].id); const c = document.getElementById('chkReviewed'); return { okOpen, chk: c.checked, dis: c.disabled, cur: window.JSA.state.current && window.JSA.state.current.status, ticket: !!window.JSA.reviewTicket(), gate: window.JSA.evalGateActive().blocked, kind: window.JSA.evalGateActive().kind }; });
+    ok(open1.okOpen === true && open1.chk === false && open1.dis === true && open1.cur === 'draft' && open1.ticket === false && open1.gate === true && open1.kind === 'defaults', '레거시 reviewed 레코드 로드(미확인 기본값): 체크박스 초기화·잠금 · 상태 draft 로 강등 · 게이트 차단', open1);
+    await page.waitForTimeout(500);
+    /* 재저장 → draft 유지 */
+    await page.locator('#btnSave').click();
+    await page.waitForTimeout(400);
+    await page.locator('#btnSaveGo').click();
+    await page.waitForTimeout(1500);
+    const resave1 = await page.evaluate(() => { const a = JSON.parse(localStorage.getItem('hse.jsa.docs.v1') || '[]'); return a.map((r) => ({ id: r.id, status: r.status })); });
+    ok(resave1.length >= 1 && resave1.every((r) => r.status === 'draft'), '재로드 후 재저장: 레코드 status=draft 유지(reviewed 잔존 없음)', resave1);
+    /* 모든 기본값 배지를 눌러 현장 확인 → 게이트 해제 */
+    let clicked10 = 0;
+    for (let i = 0; i < 20; i++) {
+      const hit = await page.evaluate(() => { const b = document.querySelector('#evalResultWrap .ev-def[data-confirm-default]'); if (!b) return false; b.click(); return true; });
+      if (!hit) break;
+      clicked10++;
+      await page.waitForTimeout(180);
+    }
+    await page.waitForTimeout(300);
+    const open2 = await page.evaluate(() => { const c = document.getElementById('chkReviewed'); return { clicked: true, dis: c.disabled, gate: window.JSA.evalGateActive().blocked }; });
+    ok(clicked10 >= 6 && open2.dis === false && open2.gate === false, '모든 미확인 기본값 현장 확인 → 검토 체크박스 잠금 해제·게이트 해제', [clicked10, open2]);
+    await page.locator('#chkReviewed').check();
+    await page.waitForTimeout(300);
+    ok(await page.locator('#chkReviewed').isChecked() === true, '모두 확인 후 「검토 완료」 체크 가능');
+    await page.locator('#btnSave').click();
+    await page.waitForTimeout(400);
+    await page.locator('#btnSaveGo').click();
+    await page.waitForTimeout(1500);
+    const rec2 = await page.evaluate(() => { const a = JSON.parse(localStorage.getItem('hse.jsa.docs.v1') || '[]'); return a.map((r) => ({ id: r.id, status: r.status })); });
+    ok(rec2.some((r) => r.status === 'reviewed'), '모두 확인·검토 완료 후 저장: status=reviewed 저장', rec2);
+    /* 재로드 → 열기 → 재저장 → 최종 Excel/PDF */
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(1300);
+    await page.locator('#evalMethodSelect [data-eval="freq_sev"]').click();
+    await page.waitForTimeout(300);
+    const open3 = await page.evaluate(async () => { const list = window.JSAW.list(); const okOpen = await window.JSAW.open(list[0].id); const c = document.getElementById('chkReviewed'); return { okOpen, chk: c.checked, dis: c.disabled, gate: window.JSA.evalGateActive().blocked, status: window.JSA.state.current && window.JSA.state.current.status, ticket: !!window.JSA.reviewTicket() }; });
+    ok(open3.okOpen === true && open3.chk === true && open3.dis === false && open3.gate === false && open3.status === 'reviewed' && open3.ticket === true, '검토완료 레코드 재로드: 체크 복원·잠금 해제·티켓 유효', open3);
+    await page.waitForTimeout(400);
+    await page.locator('#btnSave').click();
+    await page.waitForTimeout(400);
+    await page.locator('#btnSaveGo').click();
+    await page.waitForTimeout(1500);
+    const rec3 = await page.evaluate(() => { const a = JSON.parse(localStorage.getItem('hse.jsa.docs.v1') || '[]'); return a.map((r) => ({ id: r.id, status: r.status })); });
+    ok(rec3.every((r) => r.status === 'reviewed'), '재로드 후 재저장: status=reviewed 유지', rec3);
+    const dlP10 = page.waitForEvent('download', { timeout: 15000 }).catch(() => null);
+    await page.locator('#btnXlsx').click();
+    const dl10 = await dlP10;
+    if (dl10) {
+      const xr = await readXlsxRows(ExcelJS, await dl10.path(), 80);
+      const hr = headerRowOf(xr, /^빈도\(가능성\)$/);
+      const r2 = hr && xr.find((x) => x.r === hr.r + 1);
+      ok(r2 && r2.cells.slice(4, 8).join('/') === '2/2/4/보통', '재로드·재저장 후 최종 Excel 출력: 2/2/4/보통', r2 && r2.cells.slice(4, 8));
+    } else ok(false, '재로드·재저장 후 최종 Excel 다운로드');
+    const pr10 = await doPrint(page);
+    ok(pr10.printed === 1 && /2 2 4 보통/.test(pr10.text), '재로드·재저장 후 최종 PDF/인쇄 허용 · 2 2 4 보통', [pr10.printed, (pr10.text || '').slice(0, 90)]);
+    eq(errors.length, 0, '콘솔 오류 0');
+    await ctx.close();
+  }
+
+  /* 10-5. P1 — unresolvedEvalInfo: 검증되지 않은 확인 메모의 reviewRequired 도 게이트에서 차단 */
+  {
+    const { ctx, page, errors } = await newPage(browser, { width: 1440, height: 900 }, { analyze: ANALYSIS_FS });
+    await page.goto(u(port), { waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(1000);
+    await page.locator('#evalMethodSelect [data-eval="freq_sev"]').click();
+    await page.locator('#fTaskName').fill('메모 게이트');
+    await page.locator('#btnAnalyze').click();
+    await page.waitForTimeout(1400);
+    const mg10 = await page.evaluate(() => {
+      const doc = window.JSA.state.doc;
+      doc.phases.forEach((ph) => ph.rows.forEach((row) => row.hazards.forEach((x, hi) => { Object.keys(x).forEach((k) => { if (k !== 'hazard' && k !== 'measure') delete x[k]; }); if (!(ph.phase === '1. 작업전' && hi === 0)) { x.hazard = ''; x.measure = ''; } })));
+      const x = doc.phases[0].rows[0].hazards[0];
+      Object.assign(x, { hazard: '분진 비산', measure: '방진마스크', freq: '2', sev: '2', score: '4', grade: '보통', scoreSource: 'computed', reviewRequired: '1', reviewLabel: 'AI 값 정리(검토 필요) — 강도(중대성) 확인 메모 분리 — "h 작업" (숫자 2로 계산)', scaleMemo: '강도(중대성) 확인 메모 분리 — "h 작업" (숫자 2로 계산)' });
+      const b1 = window.JSA.evalOutputBlocked(doc);
+      const c = document.getElementById('chkReviewed');
+      window.JSA.syncOutputButtons();
+      const lock1 = { dis: c.disabled, chk: c.checked };
+      x.scaleMemoValidated = '1';
+      const b2 = window.JSA.evalOutputBlocked(doc);
+      window.JSA.syncOutputButtons();
+      const p = { hazard: '소음 노출', measure: '귀마개', freq: '2', sev: '2Check 통로 상태확인 필요' };
+      window.JSAEval.applyPairEval(p, window.JSAEval.rules(), 'ensure');
+      return { blocked1: b1.blocked, kind1: b1.kind, rev1: b1.info.review.length, lock1, blocked2: b2.blocked, flag: p.scaleMemoValidated || '', sev: p.sev, score: p.score, ss: p.scoreSource, rr: p.reviewRequired || '' };
+    });
+    ok(mg10.blocked1 === true && mg10.kind1 === 'review' && mg10.rev1 === 1 && mg10.lock1.dis === true && mg10.lock1.chk === false, '미검증 확인 메모(AI 값 정리) reviewRequired → 게이트 차단(review)·체크박스 잠금', mg10);
+    ok(mg10.blocked2 === false, '검증된 메모(scaleMemoValidated=1)는 차단하지 않음');
+    ok(mg10.flag === '1' && mg10.sev === '2' && mg10.score === '4' && mg10.ss === 'computed' && mg10.rr === '1', '현재 엄격 분리(2Check …)는 검증 표시(scaleMemoValidated=1)를 붙여 계산·메모 보존', [mg10.flag, mg10.sev, mg10.score, mg10.ss]);
+    eq(errors.length, 0, '콘솔 오류 0');
+    await ctx.close();
+  }
+
 } catch (e) {
   fail++;
   failures.push('예외: ' + (e && e.message));

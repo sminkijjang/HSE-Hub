@@ -359,7 +359,19 @@
   var SSV_SEP_RE = /^[\s:：,;·\/|\]\)\}\(\[\-–—]+/;
   var SSV_MARKER_RE = /^(?:Check|확인|메모|비고|근거|판정|사유|이유|참고|Note|Remark)(?=$|[\s:：,;·\/|\]\)\}\(\[가-힣])/i;
   var SSV_AMBIG_START_RE = /^[\d.,~\-−–—×xX*÷/+±<>≤≥=%^°]/;
-  var SSV_UNIT_RE = /^(?:(?:회|개|명|건|번|차|분|초|시간|일|주|월|년|점|세|층|가지|배|퍼센트)(?=$|[\s:：,;·\/|\]\)\}\(\[\-–—])|(?:h|hr|hrs|hour|hours|min|mins|minute|minutes|s|sec|secs|second|seconds|kv|v|mv|bar|mbar|pa|kpa|mpa|ma|a|amp|amps|ppm|ppb|mg|kg|g|t|cm|mm|m|km|ml|l|lpm|c|°c|℃|%)(?=$|[\s:：,;·\/|\]\)\}\(\[\-–—]))/i;
+  /* 단위(검증하지 않은 단위 포함 텍스트 차단) — 한국어 단위는 조사·접미사가 붙은 형태까지, 라틴 단위는 낱말 중간(Check 등)은
+     제외하고 단위 뒤가 경계(공백·기호·한글)일 때만 단위로 본다. */
+  var SSV_KR_UNIT = '시간|회차|퍼센트|미터|킬로그램|그램|리터|와트|볼트|암페어|회|개|명|건|번|차|분|초|일|주|월|년|점|세|층|가지|배|톤|캔|병|포|박스';
+  var SSV_LAT_UNIT = 'kwh|mwh|wh|kw|mw|kva|va|kv|mv|kpa|mpa|gpa|pa|hpa|mbar|bar|psi|atm|mmhg|torr|khz|mhz|ghz|hz|db|lux|lx|ohm|ω|rpm|m/s|m2|m3|㎡|㎥|kj|mj|kgf|lbf|kgs|kg|mg|ug|µg|km|cm|mm|um|µm|inch|ft|yd|mile|ml|µl|ul|gal|lpm|cfm|scfm|ppm|ppb|ppt|℃|°c|°f|mah|hrs|hr|hours|hour|mins|min|minutes|minute|secs|sec|seconds|second|amp|amps|ma|µa|ua|ea|pcs|set|box|bag|deg|w|v|j|n|nm|g|t|ton|m|l|a|s|h|%|‰';
+  var SSV_UNIT_HEAD_RE = new RegExp('^(?:(?:' + SSV_KR_UNIT + ')(?=$|[\\s:：,;·\\/|\\]\\)\\}\\(\\[\\-–—의이은는을를로으와과도만씩쯤째짜리])|(?:' + SSV_LAT_UNIT + ')(?=$|[^A-Za-z]))', 'i');
+  /* 범위·근사 표현(2 이상·2 이하·2 미만·2 정도 …)은 값이 하나로 확정되지 않는다 */
+  var SSV_RANGE_WORD_RE = /^(?:이상|이하|미만|초과|내외|정도|가량|쯤|이내|about|approx|approximately|over|under|less|more|or)(?=$|[\s:：,;·\/|\]\)\}\(\[])/i;
+  function ssvEscRe(s) { return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+  /* 고른 판정·등급을 메모가 부정하면(예: "적정 아님") 모순으로 본다 */
+  function ssvNegatesLabel(label, memo) {
+    if (!label || label.length < 2) return false;
+    return new RegExp(ssvEscRe(label) + '\\s*(?:아님|아니|아닌|불가|않|없음|없다|미흡|부적합)').test(memo);
+  }
   function splitScaleValue(scale, raw) {
     var v = trim(raw);
     if (!v || !scale || !Array.isArray(scale.items) || !scale.items.length) return null;
@@ -405,6 +417,8 @@
       if (!bodyT) continue;
       var memo = body.replace(/^[\s:：,.;·\/|\]\)\}\(\[\-–—]+/, '').replace(/[\s:：,.;·\/|\]\)\}\(]+$/, '').trim();
       if (!memo) continue;
+      /* 숫자·수식·단위가 섞인 메모는 검증된 텍스트가 아니다 — 추측하지 않고 계산 보류로 남긴다 */
+      if (/\d/.test(memo)) continue;
       var isSym = /^[○●◎×✕✗✓✔]+$/.test(memo);
       if (isSym) {
         /* 판정 기호 메모는 설명이 기호인 척도에서만, 그 항목의 기호와 같을 때만 허용(적정(×) 등 모순 차단) */
@@ -412,15 +426,30 @@
         return { label: cands[c].label, memo: memo, exact: false };
       }
       if (memo.length < 2) continue;
-      /* 수식·범위·숫자 이어짐·단위 등은 추측하지 않는다 */
+      /* 수식·범위·숫자 이어짐·단위·근사 표현 등은 추측하지 않는다 */
       if (SSV_AMBIG_START_RE.test(bodyT)) continue;
-      if (SSV_UNIT_RE.test(memo)) continue;
-      if (/^\d/.test(memo)) continue;
+      if (SSV_UNIT_HEAD_RE.test(memo)) continue;
+      if (SSV_RANGE_WORD_RE.test(memo)) continue;
       if (!/[\uAC00-\uD7A3]/.test(memo) && !/[A-Za-z]{2,}/.test(memo)) continue;
-      return { label: cands[c].label, memo: memo, exact: false };
+      /* 모순 체크리스트 라벨 차단 — 다른 항목의 라벨·기호가 메모에 들어 있거나 고른 라벨을 부정하면 거부 */
+      var chosen = cands[c].label;
+      var contra = false;
+      for (var q = 0; q < items.length; q++) {
+        if (!items[q]) continue;
+        var ol = trim(items[q].label);
+        if (!ol || ol === chosen || /^\d+(?:\.\d+)?$/.test(ol)) continue;
+        if (ol.length >= 2 && memo.indexOf(ol) >= 0) { contra = true; break; }
+        if (ol.length === 1 && memo.indexOf(ol) === 0) { contra = true; break; }
+        var od = trim(items[q].desc);
+        if (od && od.length <= 2 && /^[○●◎×✕✗✓✔]+$/.test(od) && memo.indexOf(od) >= 0) { contra = true; break; }
+      }
+      if (contra) continue;
+      if (ssvNegatesLabel(chosen, memo)) continue;
+      return { label: chosen, memo: memo, exact: false };
     }
     return null;
   }
+
   /* 반환: { ok, score, grade, status, reason } */
   function evalScore(freq, sev, rules) {
     if (!rules) return { ok: false, score: '', grade: '', status: 'no_rule', reason: '평가 기준 없음' };
@@ -781,7 +810,8 @@
           var flip = function (h) {
             return h ? [h.freq || '', h.sev || '', h.score || '', h.grade || '', h.residual || '', h.check || '', h.m4 || '',
               h.manualScore || '', h.manualGrade || '', h.calcScore || '', h.calcGrade || '', h.reviewRequired || '',
-              h.reviewLabel || '', h.evalPending || '', h.aiScore || '', h.aiGrade || ''] : null;
+              h.reviewLabel || '', h.evalPending || '', h.aiScore || '', h.aiGrade || '', h.scoreSource || '',
+              h.defaulted || '', h.defaultFields || '', h.evalIssue || '', h.scaleMemoValidated || ''] : null;
           };
           var rowFlip = [row.freq || '', row.sev || '', row.score || '', row.grade || '', row.reviewRequired || '', row.reviewLabel || '', row.evalPending || ''];
           var hs = Array.isArray(row.hazards) ? row.hazards : null;
@@ -814,8 +844,46 @@
   /* 평가 방식을 바꾸면 앞 방식의 칸(예: 빈도×강도의 등급 '보통')이 새 방식 기준에 없는 값으로 남는다.
      새 방식으로 바꿀 때는 앞 방식 전용 칸·표시를 지우고, 새 기준의 기본값(또는 확인 필요)을 다시 계산한다.
      (JSA 로 돌리거나 JSA 에서 돌릴 때는 저장본 복원을 위해 지우지 않는다.) */
-  function clearEvalOnKindChange(doc, newKind) {
+  /* 숫자형(빈도×강도·4M·업로드 표준) 기법인지 — 척도가 호환될 수 있는 숫자-대-숫자 전환 판정에 쓴다 */
+  function isNumericKind(k) { return k === 'freq_sev' || k === 'fourm' || k === 'custom'; }
+  function clearEvalOnKindChange(doc, newKind, prevKind) {
     if (!doc || !newKind || newKind === 'jsa') return;
+    /* 이전 방식 표기가 없으면 문서 내용으로 추정한다(보수적: freq·sev 값이 있으면 숫자형으로 본다) */
+    if (!prevKind) {
+      var hasNum = false;
+      (doc.phases || []).forEach(function (ph) {
+        (ph.rows || []).forEach(function (row) {
+          if (!row) return;
+          (Array.isArray(row.hazards) && row.hazards.length ? row.hazards : [row]).forEach(function (p) {
+            if (p && (trim(p.freq) || trim(p.sev))) hasNum = true;
+          });
+        });
+      });
+      prevKind = hasNum ? 'freq_sev' : '';
+    }
+    /* [2026-12-28 릴리 R2 P0] 숫자형 → 숫자형 전환(빈도×강도 ↔ 4M ↔ 업로드 표준):
+       기존 값과 필드별 출처(defaultFields·evalIssue=fatal_unconfirmed·scoreSource·reviewRequired)를 보존한다.
+       이전에는 출처를 지우고 값만 남겨 ensure 재계산에서 미확인 임시값이 확정(computed)으로 승격됐다.
+       출처가 남으므로 ensure 가 다시 계산해도 기본값은 default/pending 으로 남고 치명 위험 HOLD 도 유지된다. */
+    if (isNumericKind(newKind) && isNumericKind(prevKind)) {
+      (doc.phases || []).forEach(function (ph) {
+        (ph.rows || []).forEach(function (row) {
+          if (!row) return;
+          var pairs = (Array.isArray(row.hazards) && row.hazards.length) ? row.hazards : [row];
+          pairs.forEach(function (p) {
+            if (!p) return;
+            /* 숫자형에 쓰지 않는 칸만 정리 — 등급·잔여위험은 새 기준으로 다시 계산된다 */
+            clearKey(p, 'check');
+            clearKey(p, 'grade');
+            clearKey(p, 'residual');
+          });
+          syncRowAliases(row);
+        });
+      });
+      return;
+    }
+    /* 숫자형 ↔ 체크리스트/3단계처럼 호환되지 않는 전환은 앞 방식의 칸·출처를 모두 지우고
+       새 기준의 기본값(또는 확인 필요)을 다시 계산한다. */
     var drop = newKind === 'checklist' ? ['freq', 'sev', 'score', 'grade', 'residual', 'm4']
       : newKind === 'level3' ? ['freq', 'sev', 'score', 'grade', 'residual', 'check', 'm4']
         : ['check', 'grade', 'residual'];
@@ -855,13 +923,14 @@
       if (st.rules && !act && !st.rules.kosha) st.rules.example = true;
     }
     writeScoped(LS_METHOD, kind);
-    if (prevKind !== kind && prevKind !== 'jsa' && kind !== 'jsa') clearEvalOnKindChange(liveDoc(), kind);
+    if (prevKind !== kind && prevKind !== 'jsa' && kind !== 'jsa') clearEvalOnKindChange(liveDoc(), kind, prevKind);
     paintMethods();
     renderActiveRow();
     renderRulesCard();
     renderProfiles();
     render();
     markDocIfChanged(beforeFp, beforeSig);
+    try { if (window.JSA && JSA.syncOutputButtons) JSA.syncOutputButtons(); } catch (e) { /* ignore */ }
     if (kind !== 'jsa' && !opts.quiet) {
       var box = $('evalStdBox');
       if (box && !box.open && !(readActive()[kind])) box.open = true;
@@ -1171,6 +1240,7 @@
       renderProfiles();
       render();
       markDocIfChanged(beforeFp, beforeSig);
+      try { if (window.JSA && JSA.syncOutputButtons) JSA.syncOutputButtons(); } catch (e) { /* ignore */ }
       var model = data.provider === 'gemini' ? 'Gemini' : data.provider === 'groq' ? 'Groq' : data.provider === 'openrouter' ? 'OpenRouter' : (data.usedUserKey ? '내 AI 키' : 'AI');
       setStdStatus('<b>표준 문서를 분석했습니다.</b> 기법 <b>' + esc(rules.name) + '</b>' +
         (rules.formula ? ' · 계산식 <b>' + esc(rules.formula) + '</b>' : '') +
@@ -1357,7 +1427,7 @@
     var beforeSig = evalBasisSig();
     st.rules = normRules(rules);
     st.kind = st.rules.kind === 'jsa' ? 'custom' : st.rules.kind;
-    if (prevKind !== st.kind && prevKind !== 'jsa' && st.kind !== 'jsa') clearEvalOnKindChange(liveDoc(), st.kind);
+    if (prevKind !== st.kind && prevKind !== 'jsa' && st.kind !== 'jsa') clearEvalOnKindChange(liveDoc(), st.kind, prevKind);
     if (forced) { st.rules.example = false; st.rules.kosha = false; }
     writeActive(st.rules.kind, st.rules);
     writeScoped(LS_METHOD, st.kind);
@@ -1366,6 +1436,7 @@
     renderRulesCard();
     render();
     markDocIfChanged(beforeFp, beforeSig);
+    try { if (window.JSA && JSA.syncOutputButtons) JSA.syncOutputButtons(); } catch (e) { /* ignore */ }
     toast('평가 기준을 적용했습니다 — 「AI 분석 실행」을 누르면 이 기준으로 만듭니다.', 'ok');
     var box = $('evalStdBox');
     if (box) box.open = false;
@@ -1414,6 +1485,7 @@
         st.kind = st.rules.kind === 'jsa' ? 'custom' : st.rules.kind;
         paintMethods(); renderActiveRow(); renderRulesCard(); render();
         markDocIfChanged(beforeFp, beforeSig);
+        try { if (window.JSA && JSA.syncOutputButtons) JSA.syncOutputButtons(); } catch (e) { /* ignore */ }
         toast('「' + p.name + '」 기준을 불러왔습니다.', 'ok');
       });
     });
@@ -1427,7 +1499,7 @@
 
   /* ============================================================ 평가표(결과) */
   /* Q34-02 — 평가 칸 중 AI 계산 결과와 분리해 보존/표시할 메타 필드 */
-  var EVAL_META_KEYS = ['scoreSource', 'calcScore', 'calcGrade', 'manualScore', 'manualGrade', 'manualBasis', 'manualAt', 'reviewRequired', 'reviewLabel', 'aiScore', 'aiGrade', 'evalPending', 'defaulted', 'defaultFields', 'defaultReason', 'evalIssue', 'scaleMemo'];
+  var EVAL_META_KEYS = ['scoreSource', 'calcScore', 'calcGrade', 'manualScore', 'manualGrade', 'manualBasis', 'manualAt', 'reviewRequired', 'reviewLabel', 'aiScore', 'aiGrade', 'evalPending', 'defaulted', 'defaultFields', 'defaultReason', 'evalIssue', 'scaleMemo', 'scaleMemoValidated'];
   function clearKey(o, k) { if (!o) return; try { delete o[k]; } catch (e) { try { o[k] = ''; } catch (e2) { /* ignore */ } } }
   function setOrClear(o, k, v) { if (!o) return; var t = trim(v); if (t) o[k] = t; else clearKey(o, k); }
   function usesScoreRules(r) {
@@ -1593,6 +1665,8 @@
   /* 사용자가 직접 고친 뒤에는 이전 계산·수동 판단·보정 표시만 지운다 — 남은 필드의 기본값 출처(defaultFields)는 보존 */
   function clearEditMeta(pair, r) {
     ['calcScore', 'calcGrade', 'manualScore', 'manualGrade', 'manualBasis', 'manualAt', 'aiScore', 'aiGrade', 'evalPending', 'evalIssue', 'reviewRequired', 'reviewLabel'].forEach(function (k) { clearKey(pair, k); });
+    /* 검증된(현재 엄격 규칙으로 분리한) 메모만 남긴다 — 구버전·미검증 모호 메모는 사용자가 값을 고친 순간 버린다 */
+    if (trim(pair.scaleMemoValidated) !== '1') { clearKey(pair, 'scaleMemo'); clearKey(pair, 'scaleMemoValidated'); }
     if (!defaultFieldList(pair, r).length) clearKey(pair, 'scoreSource');
   }
   function setPendingEval(pair, msg, issue) {
@@ -1626,6 +1700,7 @@
         pair[field] = sp.label;
         var bit = (field === 'check' ? '판정' : '등급') + ' 확인 메모 분리 — "' + sp.memo.slice(0, 120) + '" (' + sp.label + '로 판정)';
         pair.scaleMemo = trim(pair.scaleMemo) ? pair.scaleMemo + ' / ' + bit : bit;
+        pair.scaleMemoValidated = '1';
       }
     }
     var v = trim(pair[field]);
@@ -1711,6 +1786,7 @@
         pair[k] = sp.label;
         var bit = (sc.label || (k === 'freq' ? '빈도' : '강도')) + ' 확인 메모 분리 — "' + sp.memo.slice(0, 120) + '" (숫자 ' + sp.label + '로 계산)';
         memos = memos ? memos + ' / ' + bit : bit;
+        pair.scaleMemoValidated = '1';
       });
       if (memos) pair.scaleMemo = memos;
     }
@@ -1849,7 +1925,7 @@
       (ph.rows || []).forEach(function (row, ri) {
         if (!row) return;
         var isPairArray = Array.isArray(row.hazards) && row.hazards.length > 0;
-        var pairs = isPairArray ? row.hazards : [{ hazard: row.hazard, measure: row.measure, freq: row.freq, sev: row.sev, score: row.score, grade: row.grade, residual: row.residual, check: row.check, m4: row.m4, manualScore: row.manualScore, manualGrade: row.manualGrade, reviewRequired: row.reviewRequired, reviewLabel: row.reviewLabel, evalPending: row.evalPending, scoreSource: row.scoreSource, defaulted: row.defaulted, defaultFields: row.defaultFields, defaultReason: row.defaultReason, evalIssue: row.evalIssue, scaleMemo: row.scaleMemo }];
+        var pairs = isPairArray ? row.hazards : [{ hazard: row.hazard, measure: row.measure, freq: row.freq, sev: row.sev, score: row.score, grade: row.grade, residual: row.residual, check: row.check, m4: row.m4, manualScore: row.manualScore, manualGrade: row.manualGrade, reviewRequired: row.reviewRequired, reviewLabel: row.reviewLabel, evalPending: row.evalPending, scoreSource: row.scoreSource, defaulted: row.defaulted, defaultFields: row.defaultFields, defaultReason: row.defaultReason, evalIssue: row.evalIssue, scaleMemo: row.scaleMemo, scaleMemoValidated: row.scaleMemoValidated }];
         var kept = pairs.filter(function (p) {
           return p && (trim(p.hazard) || trim(p.measure) || trim(p.score) || trim(p.check) || trim(p.freq) || trim(p.sev) || trim(p.grade));
         });
@@ -1869,7 +1945,7 @@
             calcScore: trim(p.calcScore), calcGrade: trim(p.calcGrade),
             reviewRequired: trim(p.reviewRequired), reviewLabel: trim(p.reviewLabel), evalPending: trim(p.evalPending),
             scoreSource: trim(p.scoreSource), defaulted: trim(p.defaulted), defaultFields: trim(p.defaultFields), defaultReason: trim(p.defaultReason), evalIssue: trim(p.evalIssue),
-            scaleMemo: trim(p.scaleMemo)
+            scaleMemo: trim(p.scaleMemo), scaleMemoValidated: trim(p.scaleMemoValidated)
           });
         });
       });

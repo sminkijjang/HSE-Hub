@@ -742,7 +742,7 @@
   /* 평가 기법(빈도×강도·4M·체크리스트)을 고른 문서의 칸 — 위험요소 쌍에 함께 담긴다 */
   var EVAL_KEYS = ['freq', 'sev', 'score', 'grade', 'residual', 'check', 'm4'];
   /* Q34-02 — 계산 결과와 분리한 수동 전문 판단·재검토 표시 메타 필드(저장·복사·개정에도 보존) */
-  var EVAL_META_KEYS = ['scoreSource', 'calcScore', 'calcGrade', 'manualScore', 'manualGrade', 'manualBasis', 'manualAt', 'reviewRequired', 'reviewLabel', 'aiScore', 'aiGrade', 'evalPending', 'defaulted', 'defaultFields', 'defaultReason', 'evalIssue', 'scaleMemo'];
+  var EVAL_META_KEYS = ['scoreSource', 'calcScore', 'calcGrade', 'manualScore', 'manualGrade', 'manualBasis', 'manualAt', 'reviewRequired', 'reviewLabel', 'aiScore', 'aiGrade', 'evalPending', 'defaulted', 'defaultFields', 'defaultReason', 'evalIssue', 'scaleMemo', 'scaleMemoValidated'];
   function keepEval(target, src) {
     if (!src) return target;
     EVAL_KEYS.concat(EVAL_META_KEYS).forEach(function (k) {
@@ -4073,9 +4073,13 @@
      반려(rejected)는 보완 전이므로 둘 다 막고 이유를 알린다. */
   function recOutputBlock(rec) {
     var st = rec && rec.status;
-    if (st === 'reviewed' || st === 'approved') return '';
     if (st === 'rejected') {
       return '반려된 문서입니다 — 내용을 수정하고 검토를 다시 받은 뒤 출력할 수 있습니다.';
+    }
+    /* 저장된 레코드에 미확인 기본값·계산 보류·미검증 메모가 남아 있으면 검토완료 표시만으로 출력하지 않는다 */
+    if (rec && (st === 'reviewed' || st === 'approved')) {
+      try { var evBlk = evalOutputBlocked(docFromRec(rec)); if (evBlk.blocked) return evBlk.message; } catch (e) { /* ignore */ }
+      return '';
     }
     return '아직 검토 전(임시저장) 문서입니다 — 문서를 열어 「검토 완료」에 체크한 뒤 출력할 수 있습니다.';
   }
@@ -4100,8 +4104,21 @@
   /* 버튼을 disabled 로 죽이지 않고 aria-disabled + 잠금 스타일로 둔다.
      잠겨 있어도 누를 수는 있으므로 gateReview 가 안내를 띄운다. */
   var reviewEpoch = 0, reviewWasOn = false;
-  function reviewTicket() { return state.doc && $('chkReviewed') && $('chkReviewed').checked ? { doc: state.doc, epoch: state.docEpoch, review: reviewEpoch } : null; }
-  function reviewTicketValid(t) { return !!(t && state.doc === t.doc && state.docEpoch === t.epoch && reviewEpoch === t.review && $('chkReviewed') && $('chkReviewed').checked); }
+  /* 검토 티켓은 「검토 완료」 체크만이 아니라 미해결 평가 상태(미확인 기본값·계산 보류·미검증 메모)를
+     권위 있게 확인한다 — 체크박스가 잠겼거나 게이트가 막혀 있으면 티켓은 없다. */
+  function reviewTicket() {
+    if (!state.doc || !$('chkReviewed') || !$('chkReviewed').checked) return null;
+    if (riskDbGate() || $('chkReviewed').disabled) return null;
+    var g = evalGateActive(state.doc);
+    if (g && g.blocked) return null;
+    return { doc: state.doc, epoch: state.docEpoch, review: reviewEpoch };
+  }
+  function reviewTicketValid(t) {
+    if (!(t && state.doc === t.doc && state.docEpoch === t.epoch && reviewEpoch === t.review && $('chkReviewed') && $('chkReviewed').checked)) return false;
+    if (riskDbGate() || $('chkReviewed').disabled) return false;
+    var g = evalGateActive(state.doc);
+    return !(g && g.blocked);
+  }
   JSA.gateReview = gateReview; JSA.reviewTicket = reviewTicket; JSA.reviewTicketValid = reviewTicketValid;
   JSA.syncOutputButtons = syncOutputButtons;
 
@@ -4110,7 +4127,8 @@
     var evGate = evalGateActive(state.doc);
     var evLocked = !!(evGate && evGate.blocked);
     var chkEl = $('chkReviewed');
-    if (chkEl) { chkEl.disabled = gate; if (gate) chkEl.checked = false; }
+    /* 미확인 기본값·계산 보류·미검증 메모가 남으면 검토 완료 체크를 비우고 잠근다(체크만으로 우회 불가) */
+    if (chkEl) { chkEl.disabled = !!(gate || evLocked); if (gate || evLocked) chkEl.checked = false; }
     var checked = !!($('chkReviewed') && $('chkReviewed').checked);
     /* 미확인 기본값·계산 보류가 남으면 검토 완료 체크와 무관하게 출력 잠금(검토 티켓이 미확인을 지우지 않는다) */
     var on = !!(state.doc && checked && !gate && !evLocked);
@@ -5000,6 +5018,10 @@
     return out;
   }
   async function saveDoc(rec, mode) {
+    /* 저장 직전 권위 확인 — 미해결 평가 상태가 남은 레코드는 reviewed/approved 로 저장하지 않는다 */
+    if (rec && (rec.status === 'reviewed' || rec.status === 'approved')) {
+      try { if (evalOutputBlocked(docFromRec(rec)).blocked) rec.status = 'draft'; } catch (e) { /* ignore */ }
+    }
     var recKey = rec.saveKey || saveKeyOfRec(rec);
     var uid = currentUid();
     var epoch = state.accountEpoch || 0;
@@ -5266,7 +5288,8 @@
       items: items,
       media: (state.current && state.current.media) || state.mediaRefs || [],
       detailLevel: state.appliedLevel || state.detailLevel,
-      status: opts.status || ($('chkReviewed') && $('chkReviewed').checked ? 'reviewed' : 'draft'),
+      /* 미해결 평가 상태(미확인 기본값·계산 보류·미검증 메모)가 남아 있으면 검토완료 상태를 저장하지 않는다 */
+      status: evalOutputBlocked(doc).blocked ? 'draft' : (opts.status || ($('chkReviewed') && $('chkReviewed').checked ? 'reviewed' : 'draft')),
       sourceDocId: (state.reference && state.reference.sourceId) || (state.current && state.current.sourceDocId) || null,
       createdAt: (state.current && state.current.createdAt) || '',
       updatedAt: '',
@@ -5445,7 +5468,7 @@
      · 검토 완료 체크(티켓)만으로는 지워지지 않는다 — 값이 현장 확인되기 전에는 검토 완료 저장·최종 Excel/PDF 불가.
      · 단순 초안 미리보기(jsa-eval docHtml)는 막지 않고 「초안 미리보기」 안내와 「기본값」 배지만 붙인다. */
   function unresolvedEvalInfo(doc) {
-    var info = { defaults: [], pending: [], total: 0 };
+    var info = { defaults: [], pending: [], review: [], total: 0 };
     function scan(p, label) {
       if (!p) return;
       var df = trim(p.defaultFields);
@@ -5455,6 +5478,11 @@
       var pend = !!pendingMsg || trim(p.scoreSource) === 'pending';
       if (prov) info.defaults.push({ label: label || '', fields: df || 'freq,sev', reviewLabel: rl });
       if (pend) info.pending.push({ label: label || '', pending: pendingMsg || '확인 필요', fatal: trim(p.evalIssue) === 'fatal_unconfirmed' });
+      /* [2026-12-28 릴리 R2 P1] 검증되지 않은(구버전·모호) 확인 메모의 reviewRequired 도 게이트에서 막는다.
+         현재 엄격 splitScaleValue 로 분리돼 scaleMemoValidated='1' 이 붙은 메모만 통과한다. */
+      if (!prov && !pend && trim(p.reviewRequired) === '1' && /^(?:AI 값 정리\(검토 필요\)|확인 필요)/.test(rl) && trim(p.scaleMemoValidated) !== '1') {
+        info.review.push({ label: label || '', reviewLabel: rl || '검토 필요 메모(미검증)' });
+      }
     }
     (doc && doc.phases || []).forEach(function (ph) {
       (ph.rows || []).forEach(function (r) {
@@ -5463,7 +5491,7 @@
         else scan(r, trim(r.hazard) || trim(r.task));
       });
     });
-    info.total = info.defaults.length + info.pending.length;
+    info.total = info.defaults.length + info.pending.length + info.review.length;
     return info;
   }
   function evalOutputBlocked(doc) {
@@ -5478,6 +5506,10 @@
       var fatal = info.pending.some(function (x) { return x.fatal; });
       return { blocked: true, kind: fatal ? 'fatal' : 'pending', info: info,
         message: (fatal ? '치명 위험 미확정 ' : '확인 필요(계산 보류) ') + info.pending.length + '건이 남아 있어 검토 완료·최종 출력(Excel/PDF)을 할 수 없습니다 — 평가표에서 값을 확인·입력해 주세요.' };
+    }
+    if (info.review.length) {
+      return { blocked: true, kind: 'review', info: info,
+        message: '검증되지 않은 확인 메모(검토 필요) ' + info.review.length + '건이 남아 있어 검토 완료·최종 출력(Excel/PDF)을 할 수 없습니다 — 평가표에서 값을 다시 확인해 주세요.' };
     }
     return { blocked: false, kind: '', info: info, message: '' };
   }
@@ -5909,8 +5941,11 @@
     state.upgrade = null;
     state.ai = { model: '', ms: 0, observed: (doc.analysisMeta && doc.analysisMeta.observed) || [], observedStatus: (doc.analysisMeta && doc.analysisMeta.observedStatus) || [], observedLabels: (doc.analysisMeta && doc.analysisMeta.observedLabels) || [], needCheck: (doc.analysisMeta && doc.analysisMeta.needCheck) || [], limitations: (doc.analysisMeta && doc.analysisMeta.limitations) || [], evidenceSummary: (doc.analysisMeta && doc.analysisMeta.evidenceSummary) || null, coverage: (doc.analysisMeta && doc.analysisMeta.coverage) || null, basis: doc.basis || '', photosSent: (typeof doc.photosSent === 'number') ? doc.photosSent : null, textOnly: !!doc.textOnly };
     $('secResult').classList.remove('hidden');
-    /* 승인완료 문서도 검토를 마친 문서다 — 열 때 Excel/PDF 잠금을 풀어 둔다 */
-    $('chkReviewed').checked = rec.status === 'reviewed' || rec.status === 'approved';
+    /* 승인완료 문서도 검토를 마친 문서다 — 다만 미해결 평가 상태(미확인 기본값·계산 보류·미검증 메모)가
+       남아 있으면 이전 검토완료 표시를 복원하지 않고 초기화한다(저장 레코드 상태도 임시저장으로 내린다). */
+    var openEvBlocked = evalOutputBlocked(doc).blocked;
+    if (openEvBlocked && (rec.status === 'reviewed' || rec.status === 'approved')) rec.status = 'draft';
+    $('chkReviewed').checked = (rec.status === 'reviewed' || rec.status === 'approved') && !openEvBlocked;
 
     renderPhotoRefs(rec.media || []);
     renderNotes(); renderFlow(); renderPhases(); renderPreview();

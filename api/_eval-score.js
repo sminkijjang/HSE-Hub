@@ -124,7 +124,19 @@ function scaleNumber(scale, val) {
 var SSV_SEP_RE = /^[\s:：,;·\/|\]\)\}\(\[\-–—]+/;
 var SSV_MARKER_RE = /^(?:Check|확인|메모|비고|근거|판정|사유|이유|참고|Note|Remark)(?=$|[\s:：,;·\/|\]\)\}\(\[가-힣])/i;
 var SSV_AMBIG_START_RE = /^[\d.,~\-−–—×xX*÷/+±<>≤≥=%^°]/;
-var SSV_UNIT_RE = /^(?:(?:회|개|명|건|번|차|분|초|시간|일|주|월|년|점|세|층|가지|배|퍼센트)(?=$|[\s:：,;·\/|\]\)\}\(\[\-–—])|(?:h|hr|hrs|hour|hours|min|mins|minute|minutes|s|sec|secs|second|seconds|kv|v|mv|bar|mbar|pa|kpa|mpa|ma|a|amp|amps|ppm|ppb|mg|kg|g|t|cm|mm|m|km|ml|l|lpm|c|°c|℃|%)(?=$|[\s:：,;·\/|\]\)\}\(\[\-–—]))/i;
+/* 단위(검증하지 않은 단위 포함 텍스트 차단) — 한국어 단위는 조사·접미사가 붙은 형태까지, 라틴 단위는 낱말 중간(Check 등)은
+   제외하고 단위 뒤가 경계(공백·기호·한글)일 때만 단위로 본다. */
+var SSV_KR_UNIT = '시간|회차|퍼센트|미터|킬로그램|그램|리터|와트|볼트|암페어|회|개|명|건|번|차|분|초|일|주|월|년|점|세|층|가지|배|톤|캔|병|포|박스';
+var SSV_LAT_UNIT = 'kwh|mwh|wh|kw|mw|kva|va|kv|mv|kpa|mpa|gpa|pa|hpa|mbar|bar|psi|atm|mmhg|torr|khz|mhz|ghz|hz|db|lux|lx|ohm|ω|rpm|m/s|m2|m3|㎡|㎥|kj|mj|kgf|lbf|kgs|kg|mg|ug|µg|km|cm|mm|um|µm|inch|ft|yd|mile|ml|µl|ul|gal|lpm|cfm|scfm|ppm|ppb|ppt|℃|°c|°f|mah|hrs|hr|hours|hour|mins|min|minutes|minute|secs|sec|seconds|second|amp|amps|ma|µa|ua|ea|pcs|set|box|bag|deg|w|v|j|n|nm|g|t|ton|m|l|a|s|h|%|‰';
+var SSV_UNIT_HEAD_RE = new RegExp('^(?:(?:' + SSV_KR_UNIT + ')(?=$|[\\s:：,;·\\/|\\]\\)\\}\\(\\[\\-–—의이은는을를로으와과도만씩쯤째짜리])|(?:' + SSV_LAT_UNIT + ')(?=$|[^A-Za-z]))', 'i');
+/* 범위·근사 표현(2 이상·2 이하·2 미만·2 정도 …)은 값이 하나로 확정되지 않는다 */
+var SSV_RANGE_WORD_RE = /^(?:이상|이하|미만|초과|내외|정도|가량|쯤|이내|about|approx|approximately|over|under|less|more|or)(?=$|[\s:：,;·\/|\]\)\}\(\[])/i;
+function ssvEscRe(s) { return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+/* 고른 판정·등급을 메모가 부정하면(예: "적정 아님") 모순으로 본다 */
+function ssvNegatesLabel(label, memo) {
+  if (!label || label.length < 2) return false;
+  return new RegExp(ssvEscRe(label) + '\\s*(?:아님|아니|아닌|불가|않|없음|없다|미흡|부적합)').test(memo);
+}
 function splitScaleValue(scale, raw) {
   var v = trim(raw);
   if (!v || !scale || !Array.isArray(scale.items) || !scale.items.length) return null;
@@ -170,6 +182,8 @@ function splitScaleValue(scale, raw) {
     if (!bodyT) continue;
     var memo = body.replace(/^[\s:：,.;·\/|\]\)\}\(\[\-–—]+/, '').replace(/[\s:：,.;·\/|\]\)\}\(]+$/, '').trim();
     if (!memo) continue;
+    /* 숫자·수식·단위가 섞인 메모는 검증된 텍스트가 아니다 — 추측하지 않고 계산 보류로 남긴다 */
+    if (/\d/.test(memo)) continue;
     var isSym = /^[○●◎×✕✗✓✔]+$/.test(memo);
     if (isSym) {
       /* 판정 기호 메모는 설명이 기호인 척도에서만, 그 항목의 기호와 같을 때만 허용(적정(×) 등 모순 차단) */
@@ -177,12 +191,26 @@ function splitScaleValue(scale, raw) {
       return { label: cands[c].label, memo: memo, exact: false };
     }
     if (memo.length < 2) continue;
-    /* 수식·범위·숫자 이어짐·단위 등은 추측하지 않는다 */
+    /* 수식·범위·숫자 이어짐·단위·근사 표현 등은 추측하지 않는다 */
     if (SSV_AMBIG_START_RE.test(bodyT)) continue;
-    if (SSV_UNIT_RE.test(memo)) continue;
-    if (/^\d/.test(memo)) continue;
+    if (SSV_UNIT_HEAD_RE.test(memo)) continue;
+    if (SSV_RANGE_WORD_RE.test(memo)) continue;
     if (!/[\uAC00-\uD7A3]/.test(memo) && !/[A-Za-z]{2,}/.test(memo)) continue;
-    return { label: cands[c].label, memo: memo, exact: false };
+    /* 모순 체크리스트 라벨 차단 — 다른 항목의 라벨·기호가 메모에 들어 있거나 고른 라벨을 부정하면 거부 */
+    var chosen = cands[c].label;
+    var contra = false;
+    for (var q = 0; q < items.length; q++) {
+      if (!items[q]) continue;
+      var ol = trim(items[q].label);
+      if (!ol || ol === chosen || /^\d+(?:\.\d+)?$/.test(ol)) continue;
+      if (ol.length >= 2 && memo.indexOf(ol) >= 0) { contra = true; break; }
+      if (ol.length === 1 && memo.indexOf(ol) === 0) { contra = true; break; }
+      var od = trim(items[q].desc);
+      if (od && od.length <= 2 && /^[○●◎×✕✗✓✔]+$/.test(od) && memo.indexOf(od) >= 0) { contra = true; break; }
+    }
+    if (contra) continue;
+    if (ssvNegatesLabel(chosen, memo)) continue;
+    return { label: chosen, memo: memo, exact: false };
   }
   return null;
 }
