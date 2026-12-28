@@ -345,12 +345,21 @@
     if (!/^\d+(?:\.\d+)?$/.test(raw)) return NaN;
     return Number(raw);
   }
-  /* AI 응답의 빈도·강도 값에 「척도 표기 + 확인 메모」가 한 문자열로 붙어 온 경우를 분리한다.
+  /* AI 응답의 빈도·강도·판정·등급 값에 「척도 표기 + 확인 메모」가 한 문자열로 붙어 온 경우를 분리한다.
      예: "2Check 작업대 주변 통로 상태확인 필요" → { label: "2", memo: "Check 작업대 주변 통로 상태확인 필요" }
-     · 척도 항목의 라벨(또는 점수 숫자)과 정확히 같은 선행 토큰이 있을 때만 나눈다.
-     · 범위(2~3)·소수(2.5)·단위(2회·3명)·숫자로 이어지는 값(23)은 추정하지 않고 null(모호).
-     · evalScore 는 그대로 엄격하다 — 이 함수는 AI 응답 정규화(ensure) 단계에서만 쓴다.
-     서버 api/_eval-score.js 의 splitScaleValue 와 같은 규칙이다. */
+     원칙 (2026-12-28 릴리 P1 보완 — 서버 api/_eval-score.js 와 같은 규칙)
+       · 척도 항목의 라벨(또는 점수 숫자)과 정확히 같은 선행 토큰이 있을 때만 나눈다.
+       · 남는 메모는 ① 명시적 구조 구분자(공백·콜론·괄호·구분선 등)로 시작하거나
+         ② 검증된 메모 표지 단어(Check·확인·메모·비고·근거 등)로 바로 이어져야 한다.
+       · 단위·수식·범위·숫자 이어짐·소수(2h·2 hours·2kV·2bar·2mA·2ppm·2A·2×3 작업·2−3 작업·2×·
+         2회·23·2.5·2~3·2-3 등)은 추측하지 않고 null(모호) — 확인 필요로 남긴다.
+       · 메모는 단위 토큰만으로 이루어지거나 숫자·기호뿐이면 안 된다.
+       · 판정 기호(○·×) 메모가 그 항목의 설명과 다른 기호면 모순(적정(×) 등) → 분리하지 않는다.
+       · evalScore 는 그대로 엄격하다 — 이 함수는 AI 응답 정규화(ensure) 단계에서만 쓴다. */
+  var SSV_SEP_RE = /^[\s:：,;·\/|\]\)\}\(\[\-–—]+/;
+  var SSV_MARKER_RE = /^(?:Check|확인|메모|비고|근거|판정|사유|이유|참고|Note|Remark)(?=$|[\s:：,;·\/|\]\)\}\(\[가-힣])/i;
+  var SSV_AMBIG_START_RE = /^[\d.,~\-−–—×xX*÷/+±<>≤≥=%^°]/;
+  var SSV_UNIT_RE = /^(?:(?:회|개|명|건|번|차|분|초|시간|일|주|월|년|점|세|층|가지|배|퍼센트)(?=$|[\s:：,;·\/|\]\)\}\(\[\-–—])|(?:h|hr|hrs|hour|hours|min|mins|minute|minutes|s|sec|secs|second|seconds|kv|v|mv|bar|mbar|pa|kpa|mpa|ma|a|amp|amps|ppm|ppb|mg|kg|g|t|cm|mm|m|km|ml|l|lpm|c|°c|℃|%)(?=$|[\s:：,;·\/|\]\)\}\(\[\-–—]))/i;
   function splitScaleValue(scale, raw) {
     var v = trim(raw);
     if (!v || !scale || !Array.isArray(scale.items) || !scale.items.length) return null;
@@ -361,11 +370,17 @@
       var ds = trim(items[i].desc);
       if (ds && ds.length <= 2 && ds === v) return { label: trim(items[i].label), memo: '', exact: true };
     }
+    /* 척도 항목 설명이 판정 기호(○·× 등)인지 */
+    var symbolDesc = '';
+    for (var s = 0; s < items.length; s++) {
+      var d = trim(items[s].desc);
+      if (d && d.length <= 2 && /^[○●◎×✕✗✓✔]+$/.test(d)) { symbolDesc = d; break; }
+    }
     var cands = [];
     items.forEach(function (it) {
       var lb = trim(it.label), sc = trim(it.score);
-      if (lb) cands.push({ text: lb, label: lb });
-      if (sc && /^\d+(?:\.\d+)?$/.test(sc) && sc !== lb) cands.push({ text: sc, label: lb });
+      if (lb) cands.push({ text: lb, label: lb, desc: trim(it.desc) });
+      if (sc && /^\d+(?:\.\d+)?$/.test(sc) && sc !== lb) cands.push({ text: sc, label: lb, desc: trim(it.desc) });
     });
     cands.sort(function (a, b) { return b.text.length - a.text.length; });
     for (var c = 0; c < cands.length; c++) {
@@ -373,15 +388,35 @@
       if (v.length <= t.length) continue;
       if (v.slice(0, t.length) !== t) continue;
       var rest = v.slice(t.length);
-      if (/^\d/.test(t)) {
-        if (/^\s*(?:[\d.~/\u2013\u2014]|-(?=\s*\d)|(?:회|개|명|건|번|차|분|초|시간|일|주|월|년|점|%|kg|cm|mm|m\b|g\b))/.test(rest)) continue;
+      var mSep = SSV_SEP_RE.exec(rest);
+      var body;
+      if (mSep) {
+        body = rest.slice(mSep[0].length);
+        /* 글자 라벨 뒤에는 구분자(공백·괄호·기호)가 와야 한다 — 단어 중간 일치 배제 */
+        if (!/^\d/.test(t) && /^[\uAC00-\uD7A3A-Za-z0-9]/.test(rest)) continue;
       } else {
-        if (/^[\uAC00-\uD7A3A-Za-z0-9]/.test(rest)) continue;
+        /* 구조 구분자 없이 바로 이어지는 경우는 검증된 메모 표지 단어만 허용 (예: "2Check …") */
+        if (/^\d/.test(t) && /^\d/.test(rest)) continue;
+        if (!/^\d/.test(t) && /^[\uAC00-\uD7A3A-Za-z0-9]/.test(rest)) continue;
+        if (!SSV_MARKER_RE.test(rest)) continue;
+        body = rest;
       }
-      var memo = rest.replace(/^[\s:：,.;·/)\]}|(\-\u2013\u2014]+/, '').replace(/[\s:：,.;·/)\]}|(]+$/, '').trim();
-      if (memo.length < 1) continue;
-      /* 메모는 실제 글자(한글·영문) 또는 판정 기호(○·× 등)여야 한다 */
-      if (!/[\uAC00-\uD7A3A-Za-z○●◎×✕✗✓✔]/.test(memo)) continue;
+      var bodyT = body.replace(/^\s+/, '');
+      if (!bodyT) continue;
+      var memo = body.replace(/^[\s:：,.;·\/|\]\)\}\(\[\-–—]+/, '').replace(/[\s:：,.;·\/|\]\)\}\(]+$/, '').trim();
+      if (!memo) continue;
+      var isSym = /^[○●◎×✕✗✓✔]+$/.test(memo);
+      if (isSym) {
+        /* 판정 기호 메모는 설명이 기호인 척도에서만, 그 항목의 기호와 같을 때만 허용(적정(×) 등 모순 차단) */
+        if (!symbolDesc || cands[c].desc !== memo) continue;
+        return { label: cands[c].label, memo: memo, exact: false };
+      }
+      if (memo.length < 2) continue;
+      /* 수식·범위·숫자 이어짐·단위 등은 추측하지 않는다 */
+      if (SSV_AMBIG_START_RE.test(bodyT)) continue;
+      if (SSV_UNIT_RE.test(memo)) continue;
+      if (/^\d/.test(memo)) continue;
+      if (!/[\uAC00-\uD7A3]/.test(memo) && !/[A-Za-z]{2,}/.test(memo)) continue;
       return { label: cands[c].label, memo: memo, exact: false };
     }
     return null;
@@ -1496,6 +1531,70 @@
     if (/^(하|낮음|저|low|소)$/i.test(t)) return '하';
     return '';
   }
+  /* ------------------------------------------- 필드별 기본값 출처(provenance) (2026-12-28 릴리 P0 보완)
+     · defaultFields(쉼표 구분)가 어떤 필드(freq·sev·grade·check)가 아직 현장 미확인 기본값인지 기억한다.
+     · 사용자가 실제로 확인/수정한 필드만 해제하고, 남은 필드의 출처는 그대로 보존한다.
+     · 두 필수 척도 값이 모두 확인되기 전에는 scoreSource='computed' 로 바꾸지 않는다.
+     · 치명 위험(사망·절단·질식·감전 등)인데 미확인 기본값이 남아 있으면 숫자 점수·등급을 내지 않는다. */
+  var FATAL_EVAL_RE = /(?:사망|치명|사고사|중대재해|절단|질식|감전|추락|떨어짐|익사|폭발|화재|중독|붕괴|매몰|끼임|협착|말림|말려)/;
+  function defaultFieldList(pair, r) {
+    if (!pair) return [];
+    var raw = trim(pair.defaultFields);
+    var list = raw ? raw.split(',').map(trim).filter(Boolean) : [];
+    list = list.filter(function (v, i) { return ['freq', 'sev', 'grade', 'check'].indexOf(v) >= 0 && list.indexOf(v) === i; });
+    if (!list.length && (pair.defaulted === '1' || trim(pair.scoreSource) === 'default' || /^기본값\(검토 필요\)/.test(trim(pair.reviewLabel)))) {
+      var kind = (r && r.kind) || '';
+      if (kind === 'checklist') return ['check'];
+      if (kind === 'level3') return ['grade'];
+      return ['freq', 'sev'];
+    }
+    return list;
+  }
+  function setDefaultFieldList(pair, list) {
+    if (!pair) return;
+    var uniq = (list || []).filter(function (v, i) { return v && list.indexOf(v) === i; });
+    if (!uniq.length) { clearKey(pair, 'defaulted'); clearKey(pair, 'defaultFields'); clearKey(pair, 'defaultReason'); return; }
+    pair.defaulted = '1';
+    pair.defaultFields = uniq.join(',');
+  }
+  function isDefaultField(pair, field, r) { return defaultFieldList(pair, r).indexOf(field) >= 0; }
+  /* 실제로 확인/수정한 필드만 기본값 목록에서 해제한다. 마지막 기본값이 해제되면 출처 표시를 모두 지운다. */
+  function confirmDefaultField(pair, field, r) {
+    var list = defaultFieldList(pair, r);
+    if (list.indexOf(field) < 0) return false;
+    var rest = list.filter(function (f) { return f !== field; });
+    if (!rest.length) {
+      clearKey(pair, 'defaulted'); clearKey(pair, 'defaultFields'); clearKey(pair, 'defaultReason');
+      if (trim(pair.scoreSource) === 'default') clearKey(pair, 'scoreSource');
+      if (/^기본값\(검토 필요\)/.test(trim(pair.reviewLabel))) { clearKey(pair, 'reviewRequired'); clearKey(pair, 'reviewLabel'); }
+      return true;
+    }
+    setDefaultFieldList(pair, rest);
+    return true;
+  }
+  function evalFieldName(field, r) {
+    if (field === 'freq') return (r && r.freq && r.freq.label) || '빈도';
+    if (field === 'sev') return (r && r.sev && r.sev.label) || '강도';
+    if (field === 'check') return (r && r.check && r.check.label) || '판정';
+    if (field === 'grade') return (r && r.kind === 'level3') ? '등급(위험성 수준)' : '등급';
+    return field;
+  }
+  function defaultReviewText(pair, list, r) {
+    var reason = trim(pair.defaultReason);
+    if (!list.length) return '';
+    if (list.length === 1 && (list[0] === 'freq' || list[0] === 'sev')) {
+      return '기본값(검토 필요) — ' + evalFieldName(list[0], r) + ' ' + trim(pair[list[0]]) + ' 미확인' + (reason ? ' (' + reason + ')' : '');
+    }
+    if (list.length === 1 && (list[0] === 'check' || list[0] === 'grade')) {
+      return '기본값(검토 필요) — ' + (reason || (evalFieldName(list[0], r) + ' 기본값 적용'));
+    }
+    return '기본값(검토 필요) — ' + (reason || '빈도·강도 기본값 적용');
+  }
+  /* 사용자가 직접 고친 뒤에는 이전 계산·수동 판단·보정 표시만 지운다 — 남은 필드의 기본값 출처(defaultFields)는 보존 */
+  function clearEditMeta(pair, r) {
+    ['calcScore', 'calcGrade', 'manualScore', 'manualGrade', 'manualBasis', 'manualAt', 'aiScore', 'aiGrade', 'evalPending', 'evalIssue', 'reviewRequired', 'reviewLabel'].forEach(function (k) { clearKey(pair, k); });
+    if (!defaultFieldList(pair, r).length) clearKey(pair, 'scoreSource');
+  }
   function setPendingEval(pair, msg, issue) {
     pair.scoreSource = 'pending';
     pair.evalPending = msg;
@@ -1512,8 +1611,11 @@
   /* 체크리스트 판정 / 3단계 등급 — 허용값 검증 + 누락 표시(+ 참고 DB 등급 매핑) */
   function applyChoiceEval(pair, r, mode, field) {
     if (!pair || !r) return;
-    if (mode === 'edit') EVAL_META_KEYS.forEach(function (k) { clearKey(pair, k); });
     var isChk = r.kind === 'checklist';
+    if (mode === 'edit') {
+      /* 실제로 편집한 필드만 기본값 목록에서 해제(commit 의 confirmDefaultField) — 남은 필드 출처는 유지 */
+      clearEditMeta(pair, r);
+    }
     if (isChk) { clearKey(pair, 'score'); clearKey(pair, 'grade'); } else { clearKey(pair, 'score'); }
     /* AI 응답에 판정·등급 표기 뒤에 설명이 붙어 온 경우(예: "적정(○)", "상(우선 감소대책)")는
        표기만 남기고 메모를 분리한다. 직접 고른 값(edit)은 건드리지 않는다. */
@@ -1530,8 +1632,9 @@
     var labels = allowedLabels(r, field);
     var hasContent = !!(trim(pair.hazard) || trim(pair.measure));
     var word = field === 'check' ? '판정' : '등급';
+    var defList = defaultFieldList(pair, r);
     if (!v) {
-      if (!hasContent) { clearPendingEval(pair); return; }
+      if (!hasContent) { clearPendingEval(pair); if (defList.length) setDefaultFieldList(pair, defList); return; }
       var dbG = trim(pair.dbGrade), dbSc = strictNum(pair.dbScore);
       if (field === 'grade' && dbG && pair.evalEdited !== '1') {
         var mapped = '';
@@ -1559,25 +1662,34 @@
         }
       }
       setPendingEval(pair, word + ' 미입력' + (labels.length ? ' (' + labels.join('·') + ' 중 선택)' : ''), field + '_missing');
+      if (defList.length) setDefaultFieldList(pair, defList);
       return;
     }
     if (labels.length && labels.indexOf(v) < 0) {
-      /* 기준에 없는 값 — 그대로 저장·출력하지 않고 비운 뒤 확인 필요로 표시 */
+      /* 기준에 없는 값(또는 모순 기호) — 그대로 저장·출력하지 않고 비운 뒤 확인 필요로 표시 */
       clearKey(pair, field);
       setPendingEval(pair, word + ' 값이 기준에 없음: ' + v.slice(0, 20), field + '_invalid');
+      if (defList.length) setDefaultFieldList(pair, defList);
       return;
     }
-    if (pair.defaulted === '1' && (!pair.defaultFields || pair.defaultFields.indexOf(field) >= 0)) {
+    if (defList.indexOf(field) >= 0) {
+      /* 이 필드가 아직 미확인 기본값(참고 DB 매핑 등) — 확인 전에는 확정 표시하지 않는다 */
+      setDefaultFieldList(pair, defList);
       pair.scoreSource = 'default';
       pair.reviewRequired = '1';
-      pair.reviewLabel = '기본값(검토 필요) — ' + (pair.defaultReason || '참고 DB에서 매핑');
-    } else {
-      pair.scoreSource = isChk ? 'checked' : 'judged';
-      clearPendingEval(pair);
-      if (trim(pair.scaleMemo)) {
-        pair.reviewRequired = '1';
-        pair.reviewLabel = 'AI 값 정리(검토 필요) — ' + pair.scaleMemo;
-      }
+      pair.reviewLabel = defaultReviewText(pair, defList, r);
+      clearKey(pair, 'evalPending'); clearKey(pair, 'evalIssue');
+      return;
+    }
+    if (defList.length) setDefaultFieldList(pair, defList); else setDefaultFieldList(pair, []);
+    pair.scoreSource = isChk ? 'checked' : 'judged';
+    clearPendingEval(pair);
+    if (trim(pair.scaleMemo)) {
+      pair.reviewRequired = '1';
+      pair.reviewLabel = 'AI 값 정리(검토 필요) — ' + pair.scaleMemo;
+    } else if (/^기본값\(검토 필요\)/.test(trim(pair.reviewLabel))) {
+      clearKey(pair, 'reviewRequired');
+      clearKey(pair, 'reviewLabel');
     }
   }
   function applyPairEval(pair, r, mode) {
@@ -1585,8 +1697,9 @@
     if (r.kind === 'checklist') { applyChoiceEval(pair, r, mode, 'check'); return; }
     if (r.kind === 'level3') { applyChoiceEval(pair, r, mode, 'grade'); return; }
     if (!usesScoreRules(r)) return;
+    var mScore = trim(pair.manualScore), mGrade = trim(pair.manualGrade);
     if (mode === 'edit') {
-      EVAL_META_KEYS.forEach(function (k) { clearKey(pair, k); });
+      clearEditMeta(pair, r);
     } else {
       /* AI 응답에 「척도 표기 + 확인 메모」가 붙어 온 값(예: "2Check 작업대 주변 통로 상태확인 필요")은
          선행 척도 숫자만 계산에 쓰고 메모는 scaleMemo 로 분리해 보존한다. 직접 고른 값(edit)은 건드리지 않는다. */
@@ -1602,9 +1715,9 @@
       if (memos) pair.scaleMemo = memos;
     }
     var hadScore = trim(pair.score), hadGrade = trim(pair.grade);
-    var mScore = trim(pair.manualScore), mGrade = trim(pair.manualGrade);
     var hasContent = !!(trim(pair.hazard) || trim(pair.measure));
-    var wasDefault = pair.defaulted === '1';
+    var defList = defaultFieldList(pair, r);
+    var wasDefault = defList.length > 0 || pair.defaulted === '1' || trim(pair.scoreSource) === 'default';
     /* AI 응답 누락·방식 전환·참고 DB 불러오기 — 빈도·강도가 비면 규칙 기반 기본값을 채운다.
        사용자가 직접 비운 경우(mode='edit' 또는 evalEdited)는 채우지 않고 확인 필요로 남긴다. */
     if (!wasDefault && mode !== 'edit' && hasContent && pair.evalEdited !== '1' && !mScore && !mGrade &&
@@ -1616,6 +1729,7 @@
         pair.defaulted = '1';
         pair.defaultFields = def.fields.join(',');
         pair.defaultReason = def.note;
+        defList = def.fields.slice();
         wasDefault = true;
       }
     }
@@ -1635,33 +1749,54 @@
         pair.scoreSource = 'manual';
         pair.reviewRequired = '1';
         pair.reviewLabel = '수동 전문 판단 — 근거 확인·재검토 필요';
-        clearKey(pair, 'evalPending');
-      } else {
+        clearKey(pair, 'evalPending'); clearKey(pair, 'evalIssue');
+        if (defList.length) setDefaultFieldList(pair, defList);
+      } else if (defList.length && FATAL_EVAL_RE.test(trim(pair.hazard))) {
+        /* 치명 위험 + 미확인 기본값 남음 → 숫자 점수·등급(자동 하향 주장) 금지 */
         if (mode === 'ensure') {
-          /* AI가 준 잘못된 점수/등급은 덮어 지우지 않고 원래 값으로 남긴다 */
+          if (hadScore && hadScore !== res.score && !trim(pair.aiScore)) pair.aiScore = hadScore;
+          if (hadGrade && hadGrade !== res.grade && !trim(pair.aiGrade)) pair.aiGrade = hadGrade;
+        }
+        clearKey(pair, 'score'); clearKey(pair, 'grade');
+        setDefaultFieldList(pair, defList);
+        pair.scoreSource = 'pending';
+        pair.evalPending = '현장 확인 전 점수 확정 보류(미확인 기본값 있음)';
+        pair.evalIssue = 'fatal_unconfirmed';
+        pair.reviewRequired = '1';
+        pair.reviewLabel = '치명 위험 미확정 — ' + pair.evalPending;
+      } else if (defList.length) {
+        /* 아직 미확인 기본값이 남아 있음 — 점수는 초안용 임시값으로만 두고 확정(computed)으로 바꾸지 않는다 */
+        if (mode === 'ensure') {
           if (hadScore && hadScore !== res.score && !trim(pair.aiScore)) pair.aiScore = hadScore;
           if (hadGrade && hadGrade !== res.grade && !trim(pair.aiGrade)) pair.aiGrade = hadGrade;
         }
         setOrClear(pair, 'score', res.score);
         setOrClear(pair, 'grade', res.grade);
-        if (wasDefault) {
-          pair.scoreSource = 'default';
+        setDefaultFieldList(pair, defList);
+        pair.scoreSource = 'default';
+        pair.reviewRequired = '1';
+        pair.reviewLabel = defaultReviewText(pair, defList, r);
+        clearKey(pair, 'evalPending'); clearKey(pair, 'evalIssue');
+      } else {
+        if (mode === 'ensure') {
+          if (hadScore && hadScore !== res.score && !trim(pair.aiScore)) pair.aiScore = hadScore;
+          if (hadGrade && hadGrade !== res.grade && !trim(pair.aiGrade)) pair.aiGrade = hadGrade;
+        }
+        setOrClear(pair, 'score', res.score);
+        setOrClear(pair, 'grade', res.grade);
+        setDefaultFieldList(pair, []);
+        pair.scoreSource = 'computed';
+        clearKey(pair, 'evalPending'); clearKey(pair, 'evalIssue');
+        if (trim(pair.aiScore) || trim(pair.aiGrade)) {
           pair.reviewRequired = '1';
-          pair.reviewLabel = '기본값(검토 필요) — ' + (pair.defaultReason || '빈도·강도 기본값 적용');
-          clearKey(pair, 'evalPending'); clearKey(pair, 'evalIssue');
-        } else {
-          pair.scoreSource = 'computed';
-          if (trim(pair.aiScore) || trim(pair.aiGrade)) {
-            pair.reviewRequired = '1';
-            pair.reviewLabel = 'AI 제공 점수 보정됨 — 재검토 필요';
-            clearKey(pair, 'evalPending');
-          } else if (trim(pair.scaleMemo)) {
-            pair.reviewRequired = '1';
-            pair.reviewLabel = 'AI 값 정리(검토 필요) — ' + pair.scaleMemo;
-            clearKey(pair, 'evalPending');
-          } else if (!trim(pair.reviewRequired)) {
-            clearKey(pair, 'reviewLabel');
-          }
+          pair.reviewLabel = 'AI 제공 점수 보정됨 — 재검토 필요';
+        } else if (trim(pair.scaleMemo)) {
+          pair.reviewRequired = '1';
+          pair.reviewLabel = 'AI 값 정리(검토 필요) — ' + pair.scaleMemo;
+        } else if (/^기본값\(검토 필요\)/.test(trim(pair.reviewLabel))) {
+          clearKey(pair, 'reviewRequired'); clearKey(pair, 'reviewLabel');
+        } else if (!trim(pair.reviewRequired)) {
+          clearKey(pair, 'reviewLabel');
         }
       }
     } else {
@@ -1674,6 +1809,8 @@
         pair.reviewRequired = '1';
         pair.reviewLabel = '수동 전문 판단 — 계산 근거 확인 필요(재검토)';
         pair.evalPending = res.reason || '확인 필요';
+        pair.evalIssue = 'score_pending';
+        if (defList.length) setDefaultFieldList(pair, defList);
       } else {
         if (mode === 'ensure') {
           if (hadScore && !trim(pair.aiScore)) pair.aiScore = hadScore;
@@ -1681,7 +1818,8 @@
         }
         clearKey(pair, 'score');
         clearKey(pair, 'grade');
-        if (wasDefault) { clearKey(pair, 'defaulted'); clearKey(pair, 'defaultFields'); clearKey(pair, 'defaultReason'); }
+        /* 남은 미확인 기본값 출처는 그대로 보존한다(예: 빈도만 삭제해도 강도 기본값 출처 유지) */
+        if (defList.length) setDefaultFieldList(pair, defList); else setDefaultFieldList(pair, []);
         pair.scoreSource = 'pending';
         pair.evalPending = res.reason || '확인 필요';
         pair.evalIssue = 'score_pending';
@@ -1711,7 +1849,7 @@
       (ph.rows || []).forEach(function (row, ri) {
         if (!row) return;
         var isPairArray = Array.isArray(row.hazards) && row.hazards.length > 0;
-        var pairs = isPairArray ? row.hazards : [{ hazard: row.hazard, measure: row.measure, freq: row.freq, sev: row.sev, score: row.score, grade: row.grade, residual: row.residual, check: row.check, m4: row.m4, manualScore: row.manualScore, manualGrade: row.manualGrade, reviewRequired: row.reviewRequired, reviewLabel: row.reviewLabel, evalPending: row.evalPending }];
+        var pairs = isPairArray ? row.hazards : [{ hazard: row.hazard, measure: row.measure, freq: row.freq, sev: row.sev, score: row.score, grade: row.grade, residual: row.residual, check: row.check, m4: row.m4, manualScore: row.manualScore, manualGrade: row.manualGrade, reviewRequired: row.reviewRequired, reviewLabel: row.reviewLabel, evalPending: row.evalPending, scoreSource: row.scoreSource, defaulted: row.defaulted, defaultFields: row.defaultFields, defaultReason: row.defaultReason, evalIssue: row.evalIssue, scaleMemo: row.scaleMemo }];
         var kept = pairs.filter(function (p) {
           return p && (trim(p.hazard) || trim(p.measure) || trim(p.score) || trim(p.check) || trim(p.freq) || trim(p.sev) || trim(p.grade));
         });
@@ -1730,7 +1868,7 @@
             manualScore: trim(p.manualScore), manualGrade: trim(p.manualGrade), manualBasis: trim(p.manualBasis),
             calcScore: trim(p.calcScore), calcGrade: trim(p.calcGrade),
             reviewRequired: trim(p.reviewRequired), reviewLabel: trim(p.reviewLabel), evalPending: trim(p.evalPending),
-            defaulted: trim(p.defaulted), defaultFields: trim(p.defaultFields), defaultReason: trim(p.defaultReason), evalIssue: trim(p.evalIssue),
+            scoreSource: trim(p.scoreSource), defaulted: trim(p.defaulted), defaultFields: trim(p.defaultFields), defaultReason: trim(p.defaultReason), evalIssue: trim(p.evalIssue),
             scaleMemo: trim(p.scaleMemo)
           });
         });
@@ -1758,13 +1896,19 @@
     });
   }
 
-  /* 기본값 배지 — 셀 안에 「기본값」 표시(검토 필요) */
+  /* 기본값 배지 — 셀 안에 「기본값」 표시(검토 필요).
+     기본값이 남은 필드의 배지는 눌러서 그 값 그대로 현장 확인할 수 있다(data-confirm-default). */
   function defBadge(ln, col) {
-    if (!ln || ln.defaulted !== '1') return '';
+    if (!ln) return '';
     var f = trim(ln.defaultFields);
+    var isDef = ln.defaulted === '1' || trim(ln.scoreSource) === 'default' || /^기본값\(검토 필요\)/.test(trim(ln.reviewLabel));
+    if (!isDef) return '';
     if (col === 'freq' || col === 'sev') { if (f && f.indexOf(col) < 0) return ''; }
     else if (col !== 'grade' && col !== 'check') return '';
-    return ' <span class="ev-def" title="' + esc(trim(ln.defaultReason) || '기본값 — 검토 필요') + '">기본값</span>';
+    var confirmable = (f ? f.split(',').map(trim).indexOf(col) >= 0 : (col === 'freq' || col === 'sev' || ln.defaulted === '1'));
+    var tip = (trim(ln.defaultReason) || '기본값 — 검토 필요') + (confirmable ? ' · 눌러서 이 값으로 확인' : '');
+    if (!confirmable) return ' <span class="ev-def" title="' + esc(tip) + '">기본값</span>';
+    return ' <span class="ev-def" data-confirm-default="1" data-pi="' + ln.pi + '" data-ri="' + ln.ri + '" data-hi="' + ln.hi + '" data-field="' + col + '" role="button" tabindex="0" title="' + esc(tip) + '">기본값</span>';
   }
   function headerTitle(col, rules) {
     if (!rules) return '';
@@ -1954,6 +2098,7 @@
     bindCells();
     bindCards();
     bindReviewInputs();
+    bindDefaultConfirms();
     /* 미리보기·출력도 선택한 평가 방식의 표로 바로 맞춘다 */
     try { if (window.JSA && JSA.renderPreview && !st.previewing) JSA.renderPreview(); } catch (e) { /* ignore */ }
   }
@@ -2010,6 +2155,26 @@
         commit(Number(inp.getAttribute('data-pi')), Number(inp.getAttribute('data-ri')), Number(inp.getAttribute('data-hi')),
           'manualBasis', trim(inp.value));
       });
+    });
+  }
+
+  /* 「기본값」 배지를 누르면 그 값 그대로 현장 확인(기본값 출처 해제) — 같은 값을 다시 골라도 change 가 안 날 수 있어 별도 제공 */
+  function bindDefaultConfirms() {
+    var wrap = $('evalResultWrap');
+    if (!wrap) return;
+    wrap.querySelectorAll('.ev-def[data-confirm-default]').forEach(function (b) {
+      var go = function (e) {
+        if (e) { e.preventDefault(); e.stopPropagation(); }
+        var pi = Number(b.getAttribute('data-pi')), ri = Number(b.getAttribute('data-ri')), hi = Number(b.getAttribute('data-hi'));
+        var field = b.getAttribute('data-field');
+        var doc = liveDoc();
+        var row = doc && doc.phases[pi] && doc.phases[pi].rows[ri];
+        var pair = row && row.hazards && row.hazards[hi];
+        if (!pair) return;
+        commit(pi, ri, hi, field, trim(pair[field]));
+      };
+      b.addEventListener('click', go);
+      b.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') go(e); });
     });
   }
 
@@ -2073,14 +2238,18 @@
         toast((field === 'check' ? '판정' : '등급') + '은 기준에 있는 값(' + allowedLabels(st.rules, field).join('·') + ') 중에서 고르세요 — 잘못된 값은 저장하지 않았습니다.', 'warn');
         val = '';
       }
-      if (trim(pair[field]) === val) return;
+      var editableDefault = (field === 'freq' || field === 'sev' || field === 'check' || field === 'grade') && isDefaultField(pair, field, st.rules);
+      if (trim(pair[field]) === val && !editableDefault) return;
       pair[field] = val;
       if (field === 'freq' || field === 'sev') {
-        /* 빈도·강도 수정/삭제 — 이전 계산·수동 판단·보정 표시를 지우고 새 입력으로 계산하거나 파생값을 지운다 */
+        /* 빈도·강도 수정/삭제 — 실제로 확인·수정한 필드만 기본값 목록에서 해제하고(나머지 필드 출처 보존)
+           이전 계산·수동 판단·보정 표시를 지운 뒤 새 입력으로 계산하거나 파생값을 지운다 */
         pair.evalEdited = '1';
+        if (editableDefault) confirmDefaultField(pair, field, st.rules);
         applyPairEval(pair, st.rules, 'edit');
       } else if (field === 'check' && st.rules && st.rules.kind === 'checklist') {
         pair.evalEdited = '1';
+        if (editableDefault) confirmDefaultField(pair, field, st.rules);
         applyPairEval(pair, st.rules, 'edit');
       } else if (field === 'score') {
         /* 직접 입력한 위험도 = 수동 전문 판단. AI/규칙 계산 결과와 분리해 기록한다 */
@@ -2106,6 +2275,7 @@
         if (st.rules && st.rules.kind === 'level3') {
           /* 3단계 판단법의 등급(상·중·하)은 계산식이 없는 판단 칸 — 기준 목록의 값만 저장한다 */
           pair.evalEdited = '1';
+          if (editableDefault) confirmDefaultField(pair, field, st.rules);
           applyPairEval(pair, st.rules, 'edit');
         } else if (!val) {
           clearKey(pair, 'manualGrade'); clearKey(pair, 'manualAt');
@@ -2133,6 +2303,7 @@
     st.silent = true;
     try {
       if (window.JSA && JSA.markEdited) JSA.markEdited();
+      if (window.JSA && JSA.syncOutputButtons) JSA.syncOutputButtons();
       if (window.JSA && JSA.renderPreview) JSA.renderPreview();
     } finally { st.silent = false; }
     render();
@@ -2309,6 +2480,23 @@
       return esc((trim(ln.hazard) || trim(ln.task) || '').slice(0, 24) + ': ' + (trim(ln.reviewLabel) || '재검토'));
     }).join(' / ') + '</p>';
   }
+  /* 초안 미리보기 표시 — 미확인 기본값·확인 필요가 남으면 「초안」임을 분명히 하되(미리보기는 허용),
+     최종 Excel·PDF 내보내기는 현장 확인(기본값 해제) 전까지 게이트(js/jsa.js evalOutputBlocked)가 막는다. */
+  function draftNoticeHtml(rows, r) {
+    var defs = 0, pend = 0, fatal = 0;
+    (rows || []).forEach(function (ln) {
+      var isDef = !!trim(ln.defaultFields) || ln.defaulted === '1' || trim(ln.scoreSource) === 'default' || /^기본값\(검토 필요\)/.test(trim(ln.reviewLabel));
+      var isPend = !!trim(ln.evalPending) || trim(ln.scoreSource) === 'pending';
+      if (isDef) defs++;
+      if (isPend) { pend++; if (ln.evalIssue === 'fatal_unconfirmed') fatal++; }
+    });
+    if (!defs && !pend) return '';
+    var bits = [];
+    if (defs) bits.push('현장 미확인 기본값 ' + defs + '건');
+    if (fatal) bits.push('치명 위험 점수 확정 보류 ' + fatal + '건');
+    else if (pend) bits.push('확인 필요 ' + pend + '건');
+    return '<p class="ev-draft-notice" role="note">초안 미리보기 · ' + esc(bits.join(' / ')) + ' — 현장 확인 전에는 최종 Excel·PDF로 내보낼 수 없습니다.</p>';
+  }
   /* 평가표 문서 HTML — 인쇄(PDF)·미리보기가 같은 표를 쓴다(선택한 평가 방식의 열) */
   function docHtml(doc) {
     if (!doc || !st.rules) return '';
@@ -2317,7 +2505,7 @@
     var r = st.rules;
     return '<div class="jsa-doc ev-doc">' +
       '<div class="ev-print-head"><h1>위험성평가표</h1><p>' + esc(r.name) + badgeText(r) + '</p></div>' +
-      metaTableHtml(doc, r) + legendHtml(r) +
+      metaTableHtml(doc, r) + legendHtml(r) + draftNoticeHtml(rows, r) +
       tableHtml(rows, r, { plain: true }) + reviewSummaryHtml(rows) +
       '</div>';
   }
@@ -2480,6 +2668,9 @@
   EV.computeScore = computeScore;
   EV.evalScore = evalScore;
   EV.splitScaleValue = splitScaleValue;
+  EV.defaultFieldList = defaultFieldList;
+  EV.confirmDefaultField = confirmDefaultField;
+  EV.draftNoticeHtml = draftNoticeHtml;
   EV.gradeOf = gradeOf;
   EV.lines = lines;
   EV.ensureScores = ensureScores;

@@ -109,14 +109,22 @@ function scaleNumber(scale, val) {
   return Number(raw);
 }
 
-/* AI 응답의 빈도·강도 값에 「척도 표기 + 확인 메모」가 한 문자열로 붙어 온 경우를 분리한다.
+/* AI 응답의 빈도·강도·판정·등급 값에 「척도 표기 + 확인 메모」가 한 문자열로 붙어 온 경우를 분리한다.
    예: "2Check 작업대 주변 통로 상태확인 필요" → { label: "2", memo: "Check 작업대 주변 통로 상태확인 필요" }
-   원칙
+   원칙 (2026-12-28 릴리 P1 보완 — 서버·클라이언트 동일)
      · 척도 항목의 라벨(또는 점수 숫자)과 정확히 같은 선행 토큰이 있을 때만 나눈다.
-     · 범위(2~3)·소수(2.5)·단위(2회·3명)·숫자로 이어지는 값(23)은 추정하지 않고 null(모호) — 확인 필요로 남긴다.
-     · 메모에 실제 글자(한글·영문)가 있어야 하고 2자 이상이어야 한다.
+     · 남는 메모는 ① 명시적 구조 구분자(공백·콜론·괄호·구분선 등)로 시작하거나
+       ② 검증된 메모 표지 단어(Check·확인·메모·비고·근거 등)로 바로 이어져야 한다.
+     · 단위·수식·범위·숫자 이어짐·소수(2h·2 hours·2kV·2bar·2mA·2ppm·2A·2×3 작업·2−3 작업·2×·
+       2회·23·2.5·2~3·2-3 등)은 추측하지 않고 null(모호) — 확인 필요로 남긴다.
+     · 메모는 단위 토큰만으로 이루어지거나 숫자·기호뿐이면 안 된다.
+     · 판정 기호(○·×) 메모가 그 항목의 설명과 다른 기호면 모순(적정(×) 등) → 분리하지 않는다.
      · evalScore 자체는 그대로 엄격하다(사용자가 직접 넣은 "3abc" 등은 계산 보류). 이 함수는
        AI 응답 정규화 단계에서만 쓴다. 브라우저 js/jsa-eval.js 의 splitScaleValue 와 같은 규칙이다. */
+var SSV_SEP_RE = /^[\s:：,;·\/|\]\)\}\(\[\-–—]+/;
+var SSV_MARKER_RE = /^(?:Check|확인|메모|비고|근거|판정|사유|이유|참고|Note|Remark)(?=$|[\s:：,;·\/|\]\)\}\(\[가-힣])/i;
+var SSV_AMBIG_START_RE = /^[\d.,~\-−–—×xX*÷/+±<>≤≥=%^°]/;
+var SSV_UNIT_RE = /^(?:(?:회|개|명|건|번|차|분|초|시간|일|주|월|년|점|세|층|가지|배|퍼센트)(?=$|[\s:：,;·\/|\]\)\}\(\[\-–—])|(?:h|hr|hrs|hour|hours|min|mins|minute|minutes|s|sec|secs|second|seconds|kv|v|mv|bar|mbar|pa|kpa|mpa|ma|a|amp|amps|ppm|ppb|mg|kg|g|t|cm|mm|m|km|ml|l|lpm|c|°c|℃|%)(?=$|[\s:：,;·\/|\]\)\}\(\[\-–—]))/i;
 function splitScaleValue(scale, raw) {
   var v = trim(raw);
   if (!v || !scale || !Array.isArray(scale.items) || !scale.items.length) return null;
@@ -127,11 +135,17 @@ function splitScaleValue(scale, raw) {
     var ds = trim(items[i].desc);
     if (ds && ds.length <= 2 && ds === v) return { label: trim(items[i].label), memo: '', exact: true };
   }
+  /* 척도 항목 설명이 판정 기호(○·× 등)인지 */
+  var symbolDesc = '';
+  for (var s = 0; s < items.length; s++) {
+    var d = trim(items[s].desc);
+    if (d && d.length <= 2 && /^[○●◎×✕✗✓✔]+$/.test(d)) { symbolDesc = d; break; }
+  }
   var cands = [];
   items.forEach(function (it) {
     var lb = trim(it.label), sc = trim(it.score);
-    if (lb) cands.push({ text: lb, label: lb });
-    if (sc && /^\d+(?:\.\d+)?$/.test(sc) && sc !== lb) cands.push({ text: sc, label: lb });
+    if (lb) cands.push({ text: lb, label: lb, desc: trim(it.desc) });
+    if (sc && /^\d+(?:\.\d+)?$/.test(sc) && sc !== lb) cands.push({ text: sc, label: lb, desc: trim(it.desc) });
   });
   cands.sort(function (a, b) { return b.text.length - a.text.length; });
   for (var c = 0; c < cands.length; c++) {
@@ -139,17 +153,35 @@ function splitScaleValue(scale, raw) {
     if (v.length <= t.length) continue;
     if (v.slice(0, t.length) !== t) continue;
     var rest = v.slice(t.length);
-    if (/^\d/.test(t)) {
-      /* 숫자 토큰 뒤에 숫자·소수점·범위 기호·단위가 이어지면 척도 숫자가 아니다 */
-      if (/^\s*(?:[\d.~/\u2013\u2014]|-(?=\s*\d)|(?:회|개|명|건|번|차|분|초|시간|일|주|월|년|점|%|kg|cm|mm|m\b|g\b))/.test(rest)) continue;
-    } else {
+    var mSep = SSV_SEP_RE.exec(rest);
+    var body;
+    if (mSep) {
+      body = rest.slice(mSep[0].length);
       /* 글자 라벨 뒤에는 구분자(공백·괄호·기호)가 와야 한다 — 단어 중간 일치 배제 */
-      if (/^[\uAC00-\uD7A3A-Za-z0-9]/.test(rest)) continue;
+      if (!/^\d/.test(t) && /^[\uAC00-\uD7A3A-Za-z0-9]/.test(rest)) continue;
+    } else {
+      /* 구조 구분자 없이 바로 이어지는 경우는 검증된 메모 표지 단어만 허용 (예: "2Check …") */
+      if (/^\d/.test(t) && /^\d/.test(rest)) continue;
+      if (!/^\d/.test(t) && /^[\uAC00-\uD7A3A-Za-z0-9]/.test(rest)) continue;
+      if (!SSV_MARKER_RE.test(rest)) continue;
+      body = rest;
     }
-    var memo = rest.replace(/^[\s:：,.;·/)\]}|(\-\u2013\u2014]+/, '').replace(/[\s:：,.;·/)\]}|(]+$/, '').trim();
-    if (memo.length < 1) continue;
-    /* 메모는 실제 글자(한글·영문) 또는 판정 기호(○·× 등)여야 한다 — 숫자·기호만이면 분리하지 않는다 */
-    if (!/[\uAC00-\uD7A3A-Za-z○●◎×✕✗✓✔]/.test(memo)) continue;
+    var bodyT = body.replace(/^\s+/, '');
+    if (!bodyT) continue;
+    var memo = body.replace(/^[\s:：,.;·\/|\]\)\}\(\[\-–—]+/, '').replace(/[\s:：,.;·\/|\]\)\}\(]+$/, '').trim();
+    if (!memo) continue;
+    var isSym = /^[○●◎×✕✗✓✔]+$/.test(memo);
+    if (isSym) {
+      /* 판정 기호 메모는 설명이 기호인 척도에서만, 그 항목의 기호와 같을 때만 허용(적정(×) 등 모순 차단) */
+      if (!symbolDesc || cands[c].desc !== memo) continue;
+      return { label: cands[c].label, memo: memo, exact: false };
+    }
+    if (memo.length < 2) continue;
+    /* 수식·범위·숫자 이어짐·단위 등은 추측하지 않는다 */
+    if (SSV_AMBIG_START_RE.test(bodyT)) continue;
+    if (SSV_UNIT_RE.test(memo)) continue;
+    if (/^\d/.test(memo)) continue;
+    if (!/[\uAC00-\uD7A3]/.test(memo) && !/[A-Za-z]{2,}/.test(memo)) continue;
     return { label: cands[c].label, memo: memo, exact: false };
   }
   return null;

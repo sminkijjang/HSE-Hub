@@ -23,6 +23,7 @@ const P = require('./_privacy');
 const ES = require('./_eval-score');
 const COV = require('./_jsa-coverage');
 const { EVAL_FIELDS, readEvalRules, buildEvalBlock } = require('./_eval-rules');
+const Pair = require('./_eval-pair.js');
 
 const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models';
 const MODELS = process.env.JSA_MODEL
@@ -293,59 +294,19 @@ function phaseIndex(name) {
   return -1;
 }
 
-/* AI 응답의 평가 칸(EVAL_FIELDS)을 위험요소 쌍에 복사한다.
-   freq·sev 에 「척도 표기 + 확인 메모」가 붙어 오면(예: "2Check 작업대 주변 통로 상태확인 필요")
-   선행 척도 숫자만 남기고 메모는 scaleMemo 로 분리한다. */
+/* AI 응답의 평가 칸(EVAL_FIELDS)을 위험요소 쌍에 복사한다(api/_eval-pair.js 공통).
+   freq·sev 에 「척도 표기 + 확인 메모」가 붙어 오면 엄격한 splitScaleValue 로 분리하고
+   메모는 scaleMemo 로 보존한다. 모호하면 원문 그대로 두어 아래에서 계산 보류로 남긴다. */
 function copyEvalFields(pair, src, evalRules) {
-  EVAL_FIELDS.forEach(function (k) {
-    if (k === 'freq' || k === 'sev') {
-      const raw = cleanText(src && src[k], 200);
-      if (!raw) return;
-      const sc = evalRules && (k === 'freq' ? evalRules.freq : evalRules.sev);
-      const sp = sc ? ES.splitScaleValue(sc, raw) : null;
-      if (sp && sp.exact) { pair[k] = sp.label; return; }
-      if (sp && !sp.exact) {
-        pair[k] = sp.label;
-        const lbl = sc.label || (k === 'freq' ? '빈도' : '강도');
-        const bit = lbl + ' 확인 메모 분리 — "' + sp.memo.slice(0, 120) + '" (숫자 ' + sp.label + '로 계산)';
-        pair.scaleMemo = pair.scaleMemo ? pair.scaleMemo + ' / ' + bit : bit;
-        return;
-      }
-      pair[k] = cleanText(raw, 24);
-      return;
-    }
-    const v = cleanText(src && src[k], k === 'residual' ? 200 : 24);
-    if (v) pair[k] = v;
-  });
+  return Pair.copyEvalFields(pair, src, evalRules);
 }
 
-/* Q34-03 — 업그레이드 정규화도 일반·영상·일괄과 같은 엄격 평가 점수 계약을 적용한다. */
+/* Q34-03 · Lily P1(2026-12-28) — 업그레이드 정규화도 일반 분석(api/jsa-analyze.js)과 같은 계약을 쓴다.
+   · 빈도×강도: 필드별 기본값 출처(defaultFields) 보존, 두 값 현장 확인 전 확정 위험도 금지,
+     치명 위험 미확인 시 점수화 보류.
+   · 체크리스트·3단계: 허용값 검증·누락/기준 밖 pending·메모 분리(그전에는 score/grade 만 지우고 반환했음). */
 function applyUpgradeEval(pair, evalRules) {
-  if (!pair || !evalRules) return;
-  if (evalRules.kind === 'checklist') { delete pair.score; delete pair.grade; return; }
-  if (evalRules.kind === 'level3') { delete pair.score; return; }
-  if (!evalRules.freq && !evalRules.sev) return;
-  const hadS = cleanText(pair.score, 24), hadG = cleanText(pair.grade, 24);
-  const res = ES.evalScore(pair.freq, pair.sev, evalRules);
-  if (res.ok) {
-    if (hadS && hadS !== res.score && !pair.aiScore) pair.aiScore = hadS;
-    if (hadG && hadG !== res.grade && !pair.aiGrade) pair.aiGrade = hadG;
-    pair.score = res.score;
-    if (res.grade) pair.grade = res.grade; else delete pair.grade;
-    pair.scoreSource = 'computed';
-    delete pair.evalPending;
-    if (pair.aiScore || pair.aiGrade) { pair.reviewRequired = '1'; pair.reviewLabel = 'AI 제공 점수 보정됨 — 재검토 필요'; }
-    if (pair.scaleMemo) { pair.reviewRequired = '1'; pair.reviewLabel = 'AI 값 정리(검토 필요) — ' + pair.scaleMemo; }
-  } else {
-    const hasInput = !!(cleanText(pair.freq, 24) || cleanText(pair.sev, 24));
-    if (hasInput || hadS || hadG) {
-      if (hadS && !pair.aiScore) pair.aiScore = hadS;
-      if (hadG && !pair.aiGrade) pair.aiGrade = hadG;
-      delete pair.score; delete pair.grade;
-      pair.scoreSource = 'pending'; pair.evalPending = res.reason || '확인 필요';
-      pair.reviewRequired = '1'; pair.reviewLabel = '계산 보류 — ' + pair.evalPending;
-    }
-  }
+  return Pair.applyEvalToPair(pair, evalRules);
 }
 
 /* SEC-06 FIX-02 — hasImages(실제 전송 이미지 유무)가 정본.
@@ -427,14 +388,20 @@ function normalize(raw, detailLevel, hasImages, opts) {
     if (noImages && /(?:\.(?:jpe?g|png|webp|heic|heif|bmp|gif)\b|사진|프레임)/i.test(ev)) ev = '기존 문서';
     const kept = pairs.length ? (PAIR_CAP ? pairs.slice(0, PAIR_CAP) : pairs.slice()) : [{ hazard: '', control: '' }];
     if (PAIR_CAP && pairs.length > PAIR_CAP) omittedPairs += pairs.length - PAIR_CAP;
-    buckets[pi].push({
+    const rowObj = {
       work: work,
       hazard: kept.length ? kept[0].hazard : '',
       control: kept.length ? kept[0].control : '',
       hazards: kept,
       evidence: ev,
       needCheck: !!it.needCheck
-    });
+    };
+    /* 평가 칸·출처(provenance)를 행 별칭에도 비춘다(일반 분석 응답과 같은 모양) */
+    if (kept.length) {
+      EVAL_FIELDS.forEach(function (k) { if (kept[0][k]) rowObj[k] = kept[0][k]; });
+      Pair.EVAL_META_KEYS.forEach(function (k) { if (kept[0][k]) rowObj[k] = kept[0][k]; });
+    }
+    buckets[pi].push(rowObj);
   });
   /* 줄 수 상한은 폭주 방지용 안전판 — 13줄·1쪽에 맞추는 값이 아니다 */
   let omittedRows = 0;
@@ -1089,4 +1056,5 @@ module.exports = async function handler(req, res) {
   }
 };
 
+module.exports._test = { normalize: normalize, applyEvalToPair: applyUpgradeEval, copyEvalFields: copyEvalFields, splitScaleValue: ES.splitScaleValue };
 module.exports.config = { maxDuration: 120 };

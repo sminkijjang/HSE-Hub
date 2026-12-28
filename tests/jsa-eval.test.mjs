@@ -18,7 +18,9 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 
+const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SHOTS = process.env.JSA_EVAL_SHOTS || path.join(ROOT, 'deliverables', 'pr55-kosha', 'screens');
 const MIME = {
@@ -821,6 +823,81 @@ try {
     eq(errors.length, 0, '콘솔 오류 0');
     await ctx.close();
   }
+  /* ------------------------------------------- 9. 2026-12-28 릴리 P0/P1 보완 회귀 */
+  console.log('\n[9] 릴리 보완 — 필드별 기본값 출처(provenance)·엄격 숫자 분리·치명 위험 보류');
+  {
+    const ES = require(path.join(ROOT, 'api', '_eval-score.js'));
+    const scale = { label: '강도(중대성)', items: [{ label: '1', desc: '소 (비치료)', score: '1' }, { label: '2', desc: '중 (휴업 필요)', score: '2' }, { label: '3', desc: '대 (사망·장애 발생)', score: '3' }] };
+    const FIX = ['2', '2Check 작업대 주변 통로 상태확인 필요', '2 확인 필요', '2: 통로 상태 확인', '2 (보호구 미착용)', '2~3', '2.5', '2회', '23', '2-3 작업', '2h', '2 hours', '2kV', '2bar', '2mA', '2ppm', '2A', '2×3 작업', '2−3 작업', '2×'];
+    const EXPECT = ['2', '2', '2', '2', '2', null, null, null, null, null, null, null, null, null, null, null, null, null, null, null];
+    eq(FIX.map((v) => { const r = ES.splitScaleValue(scale, v); return r ? r.label : null; }), EXPECT, '서버 splitScaleValue: 양성 5 분리 · 단위/수식/범위/모호 15 거부');
+    const { ctx, page, errors } = await newPage(browser, { width: 1440, height: 900 }, { analyze: ANALYSIS_KOSHA });
+    await page.goto(u(port), { waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(1000);
+    await page.locator('#evalMethodSelect [data-eval="freq_sev"]').click();
+    await page.waitForTimeout(300);
+    await page.locator('#fTaskName').fill('컨베이어 롤러 청소');
+    await page.locator('#btnAnalyze').click();
+    await page.waitForTimeout(1400);
+    const evRes = await page.evaluate(({ fix, sc }) => {
+      const ev = window.JSAEval;
+      const r = ev.rules();
+      const cli = fix.map((v) => { const x = ev.splitScaleValue(sc, v); return x ? x.label : null; });
+      /* 한 필드만 수정 시나리오 — 빈 위험요소 쌍에 기본값 적용(2·2 → 4 보통, default 출처) */
+      const p1 = { hazard: '분진 비산', measure: '마스크' };
+      ev.applyPairEval(p1, r, 'ensure');
+      const afterDefault = { freq: p1.freq, sev: p1.sev, score: p1.score, grade: p1.grade, def: p1.defaulted, df: p1.defaultFields, ss: p1.scoreSource };
+      /* 사용자가 빈도만 1로 수정(실제 UI commit 과 같은 순서: 확인한 필드만 해제 → edit 재평가) */
+      p1.freq = '1'; p1.evalEdited = '1'; ev.confirmDefaultField(p1, 'freq', r); ev.applyPairEval(p1, r, 'edit');
+      const afterOne = { freq: p1.freq, sev: p1.sev, score: p1.score, grade: p1.grade, def: p1.defaulted, df: p1.defaultFields, dr: p1.defaultReason, ss: p1.scoreSource, rr: p1.reviewRequired, rl: p1.reviewLabel };
+      /* 두 번째 필드도 확인 → 기본값 해제·확정 계산 */
+      p1.sev = '3'; ev.confirmDefaultField(p1, 'sev', r); ev.applyPairEval(p1, r, 'edit');
+      const afterBoth = { freq: p1.freq, sev: p1.sev, score: p1.score, grade: p1.grade, def: p1.defaulted || '', df: p1.defaultFields || '', ss: p1.scoreSource, rr: p1.reviewRequired || '' };
+      /* 한 필드 삭제 */
+      const p2 = { hazard: '통로 걸림', measure: '정리' };
+      ev.applyPairEval(p2, r, 'ensure');
+      p2.freq = ''; p2.evalEdited = '1'; ev.confirmDefaultField(p2, 'freq', r); ev.applyPairEval(p2, r, 'edit');
+      const afterDel = { freq: p2.freq, sev: p2.sev, score: p2.score || '', grade: p2.grade || '', df: p2.defaultFields || '', ss: p2.scoreSource, ep: p2.evalPending };
+      /* 치명 위험 미확인 기본값 → 점수화 금지 */
+      const p3 = { hazard: '전원 차단 미확인 시 감전 사망', measure: 'LOTO' };
+      ev.applyPairEval(p3, r, 'ensure');
+      const fatal = { freq: p3.freq, sev: p3.sev, score: p3.score || '', grade: p3.grade || '', ss: p3.scoreSource, issue: p3.evalIssue, df: p3.defaultFields };
+      /* 엄격 입력은 기본값 채우기 전에도 계산 보류 */
+      const p4 = { hazard: '분진 비산', measure: '마스크', freq: '2', sev: '2h' };
+      ev.applyPairEval(p4, r, 'ensure');
+      const strict = { sev: p4.sev, score: p4.score || '', grade: p4.grade || '', ss: p4.scoreSource, ep: p4.evalPending };
+      return { cli, afterDefault, afterOne, afterBoth, afterDel, fatal, strict };
+    }, { fix: FIX, sc: scale });
+    eq(evRes.cli, EXPECT, '클라이언트 splitScaleValue: 서버와 같은 20종 결과');
+    ok(evRes.afterDefault.freq === '2' && evRes.afterDefault.sev === '2' && evRes.afterDefault.score === '4' && evRes.afterDefault.grade === '보통' && evRes.afterDefault.def === '1' && evRes.afterDefault.df === 'freq,sev' && evRes.afterDefault.ss === 'default', 'applyPairEval ensure: 빈 쌍 → 기본값 2·2 → 4 보통(default 출처)', evRes.afterDefault);
+    ok(evRes.afterOne.freq === '1' && evRes.afterOne.sev === '2' && evRes.afterOne.def === '1' && evRes.afterOne.df === 'sev' && /빈도·강도 미평가로 중간값/.test(evRes.afterOne.dr || '') && evRes.afterOne.ss === 'default' && evRes.afterOne.rr === '1' && /강도\(중대성\) 2 미확인/.test(evRes.afterOne.rl || ''), '한 필드만 수정: 빈도만 해제 · 강도 출처/사유/검토 표시 유지 · computed 아님', evRes.afterOne);
+    ok(evRes.afterOne.ss !== 'computed', '한 필드만 수정한 결과는 확정(computed) 위험도 주장을 하지 않음', evRes.afterOne.ss);
+    ok(evRes.afterBoth.freq === '1' && evRes.afterBoth.sev === '3' && evRes.afterBoth.def === '' && evRes.afterBoth.df === '' && evRes.afterBoth.ss === 'computed' && evRes.afterBoth.score === '3' && evRes.afterBoth.grade === '낮음' && evRes.afterBoth.rr === '', '두 필드 모두 명시 확인: 기본값 출처 해제·3 낮음 확정 계산', evRes.afterBoth);
+    ok(evRes.afterDel.freq === '' && evRes.afterDel.sev === '2' && evRes.afterDel.df === 'sev' && evRes.afterDel.ss === 'pending' && evRes.afterDel.score === '' && evRes.afterDel.grade === '' && /빈도·강도 미입력/.test(evRes.afterDel.ep || ''), '한 필드 삭제: 남은 강도 기본값 출처 보존·점수 비움·계산 보류', evRes.afterDel);
+    ok(evRes.fatal.score === '' && evRes.fatal.grade === '' && evRes.fatal.ss === 'pending' && evRes.fatal.issue === 'fatal_unconfirmed' && evRes.fatal.df === 'freq,sev', '치명 위험 미확인 기본값: 점수·등급 비움(확정 보류)', evRes.fatal);
+    ok(evRes.strict.sev === '2h' && evRes.strict.score === '' && evRes.strict.grade === '' && evRes.strict.ss === 'pending' && /척도에 없음/.test(evRes.strict.ep || ''), '엄격 입력(2h)은 기본값으로 추정하지 않고 계산 보류', evRes.strict);
+    /* 중앙 gate — 미확인 기본값이 남으면 검토 티켓이 있어도 최종 출력 불가 */
+    const gate = await page.evaluate(() => {
+      const doc = window.JSA.state.doc;
+      doc.phases[0].rows[0].hazards[0] = { hazard: '분진 비산', measure: '마스크' };
+      const r = window.JSAEval.rules();
+      window.JSAEval.applyPairEval(doc.phases[0].rows[0].hazards[0], r, 'ensure');
+      document.getElementById('chkReviewed').checked = true;
+      const before = window.JSA.evalOutputBlocked(doc);
+      const gateBefore = window.JSA.gateReview();
+      window.JSAEval.confirmDefaultField(doc.phases[0].rows[0].hazards[0], 'freq', r);
+      window.JSAEval.confirmDefaultField(doc.phases[0].rows[0].hazards[0], 'sev', r);
+      window.JSAEval.applyPairEval(doc.phases[0].rows[0].hazards[0], r, 'edit');
+      const after = window.JSA.evalOutputBlocked(doc);
+      return { beforeBlocked: before.blocked, beforeKind: before.kind, gateBefore, afterBlocked: after.blocked };
+    });
+    ok(gate.beforeBlocked === true && gate.beforeKind === 'defaults', '중앙 gate: 미확인 기본값 남으면 검토 완료 체크와 무관하게 차단', gate);
+    eq(gate.gateBefore, false, 'gateReview: 미확인 기본값 상태에서 검토 티켓만으로 통과하지 않음');
+    ok(gate.afterBlocked === false, '두 필드 확인 후에는 gate 해제');
+    eq(errors.length, 0, '콘솔 오류 0');
+    await ctx.close();
+  }
+
 } catch (e) {
   fail++;
   failures.push('예외: ' + (e && e.message));

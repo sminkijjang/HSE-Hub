@@ -742,7 +742,7 @@
   /* 평가 기법(빈도×강도·4M·체크리스트)을 고른 문서의 칸 — 위험요소 쌍에 함께 담긴다 */
   var EVAL_KEYS = ['freq', 'sev', 'score', 'grade', 'residual', 'check', 'm4'];
   /* Q34-02 — 계산 결과와 분리한 수동 전문 판단·재검토 표시 메타 필드(저장·복사·개정에도 보존) */
-  var EVAL_META_KEYS = ['scoreSource', 'calcScore', 'calcGrade', 'manualScore', 'manualGrade', 'manualBasis', 'manualAt', 'reviewRequired', 'reviewLabel', 'aiScore', 'aiGrade', 'evalPending'];
+  var EVAL_META_KEYS = ['scoreSource', 'calcScore', 'calcGrade', 'manualScore', 'manualGrade', 'manualBasis', 'manualAt', 'reviewRequired', 'reviewLabel', 'aiScore', 'aiGrade', 'evalPending', 'defaulted', 'defaultFields', 'defaultReason', 'evalIssue', 'scaleMemo'];
   function keepEval(target, src) {
     if (!src) return target;
     EVAL_KEYS.concat(EVAL_META_KEYS).forEach(function (k) {
@@ -3127,6 +3127,7 @@
   async function makeXlsx(docOrNull, blank, opts) {
     opts = opts || {};
     if (!blank && !docOrNull && riskDbGateBlocked()) return;
+    if (!blank && docOrNull) { var evBx = evalOutputBlocked(docOrNull); if (evBx.blocked) { toast(evBx.message, 'err'); return; } }
     if (transitionGate.active) { toast('계정 전환 중에는 출력할 수 없습니다. 잠시 후 다시 시도해 주세요.', 'warn'); return; }
     var acct = accountToken();
     var ticket = !docOrNull && !blank ? reviewTicket() : null;
@@ -3747,6 +3748,7 @@
   function exportPdf(docArg, opts) {
     opts = opts || {};
     if (!docArg && riskDbGateBlocked()) return;
+    if (docArg) { var evBp = evalOutputBlocked(docArg); if (evBp.blocked) { toast(evBp.message, 'err'); return; } }
     if (transitionGate.active) { toast('계정 전환 중에는 출력할 수 없습니다. 잠시 후 다시 시도해 주세요.', 'warn'); return; }
     if (!docArg && !gateReview()) return;
     /* 평가 방식(빈도×강도·체크리스트·3단계 등)을 골랐으면 「PDF / 인쇄」도 그 방식의 평가표를 인쇄 창(PDF 저장)으로 연다 */
@@ -4048,6 +4050,9 @@
 
   function gateReview() {
     if (riskDbGate()) { toast('미승인 검토 전용 초안입니다 — 다운로드·현장적용이 차단됩니다. 검토·열람만 가능합니다.', 'warn'); return false; }
+    /* 미확인 기본값·계산 보류가 남으면 검토 완료 체크와 무관하게 최종 출력 차단(검토 티켓이 미확인을 지우지 않는다) */
+    var evGate = evalGateActive(state.doc);
+    if (evGate && evGate.blocked) { toast(evGate.message, 'err'); flashReviewBox(); return false; }
     if (state.doc && $('chkReviewed') && $('chkReviewed').checked) return true;
     if (!state.doc) {
       toast('먼저 AI 분석을 실행하거나 작업 정보를 입력해 주세요.', 'err');
@@ -4098,30 +4103,38 @@
   function reviewTicket() { return state.doc && $('chkReviewed') && $('chkReviewed').checked ? { doc: state.doc, epoch: state.docEpoch, review: reviewEpoch } : null; }
   function reviewTicketValid(t) { return !!(t && state.doc === t.doc && state.docEpoch === t.epoch && reviewEpoch === t.review && $('chkReviewed') && $('chkReviewed').checked); }
   JSA.gateReview = gateReview; JSA.reviewTicket = reviewTicket; JSA.reviewTicketValid = reviewTicketValid;
+  JSA.syncOutputButtons = syncOutputButtons;
 
   function syncOutputButtons() {
     var gate = riskDbGate();
+    var evGate = evalGateActive(state.doc);
+    var evLocked = !!(evGate && evGate.blocked);
     var chkEl = $('chkReviewed');
     if (chkEl) { chkEl.disabled = gate; if (gate) chkEl.checked = false; }
     var checked = !!($('chkReviewed') && $('chkReviewed').checked);
-    var on = !!(state.doc && checked && !gate);
+    /* 미확인 기본값·계산 보류가 남으면 검토 완료 체크와 무관하게 출력 잠금(검토 티켓이 미확인을 지우지 않는다) */
+    var on = !!(state.doc && checked && !gate && !evLocked);
     if (reviewWasOn !== on) { reviewEpoch++; reviewWasOn = on; invalidateStaleOutput(); }
     var menu = $('resultExportMenu'), hint = $('reviewOutputHint'), save = $('btnSave'), savedState = $('svReviewState');
     if (menu) menu.classList.toggle('hidden', gate ? true : !on);
-    if (hint) { hint.classList.toggle('hidden', gate ? false : on); if (gate) hint.textContent = '🔒 미승인 검토 전용 초안 — 다운로드·현장적용·AI 자동전송 차단(검토·열람만)'; }
+    if (hint) {
+      hint.classList.toggle('hidden', (gate || evLocked) ? false : on);
+      if (gate) hint.textContent = '🔒 미승인 검토 전용 초안 — 다운로드·현장적용·AI 자동전송 차단(검토·열람만)';
+      else if (evLocked) hint.textContent = '🔒 ' + evGate.message;
+    }
     if (save) { save.textContent = gate ? '🔒 저장 차단(검토 전용)' : (on ? '💾 JSA 저장' : '💾 임시저장'); save.setAttribute('aria-disabled', gate ? 'true' : 'false'); }
-    if (savedState) savedState.textContent = gate ? '미승인 검토 전용 초안 — 현장 승인 전에는 저장·출력할 수 없습니다.' : (on ? '검토 완료 문서로 저장' : '임시저장 · 검토 완료 여부는 ③에서 확인하세요.');
+    if (savedState) savedState.textContent = gate ? '미승인 검토 전용 초안 — 현장 승인 전에는 저장·출력할 수 없습니다.' : (on ? '검토 완료 문서로 저장' : (evLocked ? '초안 — 미확인 기본값·확인 필요를 해결해야 검토 완료로 저장할 수 있습니다.' : '임시저장 · 검토 완료 여부는 ③에서 확인하세요.'));
     ['formFitXlsx','formFitPdf','ffDownload'].forEach(function(id){var b=$(id);if(b)b.classList.toggle('hidden',!on);});
     if (!on) { closeOutPanel(); setOutStatus(''); if (printTicket) disarmPrintRoot(); }
 
     var box = $('reviewGate');
-    if (box) box.classList.toggle('is-on', checked);
+    if (box) box.classList.toggle('is-on', checked && !evLocked);
     var badge = $('reviewState');
     if (badge) {
-      badge.textContent = gate ? '🔒 검토 전용(차단)' : (on ? '✅ 출력 가능' : (checked ? '✅ 체크됨' : '🔒 아직 잠김'));
+      badge.textContent = gate ? '🔒 검토 전용(차단)' : (evLocked ? '🔒 기본값·확인 필요' : (on ? '✅ 출력 가능' : (checked ? '✅ 체크됨' : '🔒 아직 잠김')));
       badge.className = 'chip ml-1 border ' + (gate
         ? 'bg-rose-100 text-rose-800 border-rose-300'
-        : (checked ? 'bg-emerald-100 text-emerald-800 border-emerald-300' : 'bg-amber-100 text-amber-800 border-amber-300'));
+        : (evLocked ? 'bg-amber-100 text-amber-800 border-amber-300' : (checked ? 'bg-emerald-100 text-emerald-800 border-emerald-300' : 'bg-amber-100 text-amber-800 border-amber-300')));
     }
 
     ['btnXlsx', 'btnPdf'].forEach(function (id) {
@@ -5427,6 +5440,57 @@
   /* Issue #34 — 참고자료(검토 대기 초안)에서 불러온 문서 게이트: 미승인 초안은 검토·열람만 허용하고
      다운로드·현장적용(저장 완료)·AI 자동전송을 차단한다(8035302729 P0). */
   function riskDbGate() { return !!(state.riskDbRef && state.riskDbRef.unapprovedDraft); }
+  /* 2026-12-28 (Lily P0) — 평가표 미해결 상태(미확인 기본값·계산 보류) 게이트.
+     · 기본값 출처(defaultFields/defaulted/scoreSource='default')가 남은 항목과 계산 보류(pending)를 문서 전체에서 찾는다.
+     · 검토 완료 체크(티켓)만으로는 지워지지 않는다 — 값이 현장 확인되기 전에는 검토 완료 저장·최종 Excel/PDF 불가.
+     · 단순 초안 미리보기(jsa-eval docHtml)는 막지 않고 「초안 미리보기」 안내와 「기본값」 배지만 붙인다. */
+  function unresolvedEvalInfo(doc) {
+    var info = { defaults: [], pending: [], total: 0 };
+    function scan(p, label) {
+      if (!p) return;
+      var df = trim(p.defaultFields);
+      var rl = trim(p.reviewLabel);
+      var prov = p.defaulted === '1' || trim(p.scoreSource) === 'default' || /^기본값\(검토 필요\)/.test(rl) || !!df;
+      var pendingMsg = trim(p.evalPending);
+      var pend = !!pendingMsg || trim(p.scoreSource) === 'pending';
+      if (prov) info.defaults.push({ label: label || '', fields: df || 'freq,sev', reviewLabel: rl });
+      if (pend) info.pending.push({ label: label || '', pending: pendingMsg || '확인 필요', fatal: trim(p.evalIssue) === 'fatal_unconfirmed' });
+    }
+    (doc && doc.phases || []).forEach(function (ph) {
+      (ph.rows || []).forEach(function (r) {
+        if (!r) return;
+        if (Array.isArray(r.hazards) && r.hazards.length) r.hazards.forEach(function (h) { if (h) scan(h, trim(h.hazard) || trim(r.task)); });
+        else scan(r, trim(r.hazard) || trim(r.task));
+      });
+    });
+    info.total = info.defaults.length + info.pending.length;
+    return info;
+  }
+  function evalOutputBlocked(doc) {
+    var d = doc || state.doc;
+    if (!d) return { blocked: false, kind: '', info: null, message: '' };
+    var info = unresolvedEvalInfo(d);
+    if (info.defaults.length) {
+      return { blocked: true, kind: 'defaults', info: info,
+        message: '현장 미확인 기본값이 ' + info.defaults.length + '건 남아 있어 검토 완료·최종 출력(Excel/PDF)을 할 수 없습니다 — 평가표에서 기본값을 실제 값으로 확인해 주세요.' };
+    }
+    if (info.pending.length) {
+      var fatal = info.pending.some(function (x) { return x.fatal; });
+      return { blocked: true, kind: fatal ? 'fatal' : 'pending', info: info,
+        message: (fatal ? '치명 위험 미확정 ' : '확인 필요(계산 보류) ') + info.pending.length + '건이 남아 있어 검토 완료·최종 출력(Excel/PDF)을 할 수 없습니다 — 평가표에서 값을 확인·입력해 주세요.' };
+    }
+    return { blocked: false, kind: '', info: info, message: '' };
+  }
+  function evalModeActive() {
+    try { return !!(window.JSAEval && window.JSAEval.isActive && window.JSAEval.isActive()); } catch (e) { return false; }
+  }
+  function evalGateActive(doc) {
+    if (!evalModeActive()) return { blocked: false, kind: '', info: null, message: '' };
+    return evalOutputBlocked(doc || state.doc);
+  }
+  JSA.unresolvedEvalInfo = unresolvedEvalInfo;
+  JSA.evalOutputBlocked = evalOutputBlocked;
+  JSA.evalGateActive = evalGateActive;
   function riskDbGateBlocked() {
     if (!riskDbGate()) return false;
     toast('미승인 검토 전용 초안입니다 — 다운로드·현장적용·AI 자동전송이 차단됩니다. 검토·열람만 가능합니다.', 'warn');
@@ -9134,7 +9198,7 @@
       renderPhases(); schedulePreview();
     });
 
-    $('chkReviewed').addEventListener('change', function(){ if (riskDbGate()) { this.checked = false; toast('미승인 검토 전용 초안입니다 — 다운로드·현장적용이 차단됩니다. 검토·열람만 가능합니다.', 'warn'); } syncOutputButtons(); if(state.batch.active>=0){batchCaptureActive();renderBatchResults();} });
+    $('chkReviewed').addEventListener('change', function(){ if (riskDbGate()) { this.checked = false; toast('미승인 검토 전용 초안입니다 — 다운로드·현장적용이 차단됩니다. 검토·열람만 가능합니다.', 'warn'); } else if (this.checked) { var evG = evalGateActive(state.doc); if (evG && evG.blocked) { this.checked = false; toast(evG.message, 'warn'); flashReviewBox(); } } syncOutputButtons(); if(state.batch.active>=0){batchCaptureActive();renderBatchResults();} });
     /* 인쇄 직전에 한 번 더 인쇄 모드를 걸어 둔다(너무 이른 해제로 빈 페이지가 나오지 않도록) */
     /* R7 P1 — 유효한 인쇄 티켓(현재 계정·문서 세대·문서번호/리비전)일 때만 인쇄 모드를 건다.
        구 #printRoot 내용만으로 켜지 않으며(beforeprint) 인쇄가 끝나면 #printRoot 를 비우고 disarm 한다(afterprint). */

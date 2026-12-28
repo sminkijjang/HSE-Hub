@@ -142,6 +142,7 @@ const SPEC = {
 /* SEC-06 — 평가 기법(eval) 정규화·프롬프트 블록은 api/_eval-rules.js 한 곳에서 만든다.
    api/_privacy.js 도 같은 함수를 써서 '실제 전송 문자열 = 검증 대상'을 보장한다. */
 const { EVAL_FIELDS, readEvalRules, buildEvalBlock } = require('./_eval-rules');
+const Pair = require('./_eval-pair.js');
 
 function buildSystem(detailLevel, evalBlock) {
   return [SYSTEM, '', SPEC[detailLevel === 'detailed' ? 'detailed' : 'simple'], '', PHASE_GUIDE, '', CONVEYOR_NOTE]
@@ -395,162 +396,15 @@ function makeEvidenceVerifier(sentImages) {
 
 /* Q34-01/Q34-02/Q34-04 — 서버 정규화에서도 같은 엄격 계산 계약을 적용한다.
    AI가 3×3인데 score=1/grade=낮음 같은 틀린 점수를 보내면 규칙값으로 보정하고,
-   원래 AI 값은 aiScore/aiGrade 로 남겨 재검토 표시를 붙인다(원문 기록 보존). */
-/* 2026-12-28 — 기본값·허용값 검증 (브라우저 js/jsa-eval.js 와 같은 규칙)
-   · 빈도×강도: AI 응답에서 빈도·강도가 빠지면 척도 중간값으로 채우고 defaulted(기본값·검토 필요) 표시.
-   · 체크리스트/3단계: 판정·등급이 없거나 기준에 없는 값이면 비우고 확인 필요(evalPending) 표시. */
-function srvMidLabel(scale) {
-  if (!scale || !Array.isArray(scale.items) || !scale.items.length) return '';
-  return cleanText(scale.items[Math.floor((scale.items.length - 1) / 2)].label, 24);
-}
-/* AI 응답의 평가 칸(EVAL_FIELDS)을 위험요소 쌍에 복사한다.
-   freq·sev 에 「척도 표기 + 확인 메모」가 붙어 오면(예: "2Check 작업대 주변 통로 상태확인 필요")
-   선행 척도 숫자만 남기고 메모는 scaleMemo 로 분리한다(정보를 버리지 않고 계산은 정확히). */
-function copyEvalFields(pair, src, evalRules) {
-  EVAL_FIELDS.forEach(function (k) {
-    if (k === 'freq' || k === 'sev') {
-      const raw = cleanText(src && src[k], 200);
-      if (!raw) return;
-      const sc = evalRules && (k === 'freq' ? evalRules.freq : evalRules.sev);
-      const sp = sc ? ES.splitScaleValue(sc, raw) : null;
-      if (sp && sp.exact) { pair[k] = sp.label; return; }
-      if (sp && !sp.exact) {
-        pair[k] = sp.label;
-        const lbl = sc.label || (k === 'freq' ? '빈도' : '강도');
-        const bit = lbl + ' 확인 메모 분리 — "' + sp.memo.slice(0, 120) + '" (숫자 ' + sp.label + '로 계산)';
-        pair.scaleMemo = pair.scaleMemo ? pair.scaleMemo + ' / ' + bit : bit;
-        return;
-      }
-      pair[k] = cleanText(raw, 24);
-      return;
-    }
-    const v = cleanText(src && src[k], k === 'residual' ? 200 : 24);
-    if (v) pair[k] = v;
-  });
-}
-function srvDefaultPair(pair, rules) {
-  const op = ES.formulaOp(rules);
-  if (!op || !rules.freq || !rules.sev) return null;
-  if (ES.scaleProblems(rules.freq) || ES.scaleProblems(rules.sev) || ES.gradeProblems(rules)) return null;
-  const needF = !cleanText(pair.freq, 24), needS = !cleanText(pair.sev, 24);
-  if (!needF && !needS) return null;
-  const f = srvMidLabel(rules.freq), s = srvMidLabel(rules.sev);
-  if (!f || !s) return null;
-  const fields = [];
-  if (needF) fields.push('freq');
-  if (needS) fields.push('sev');
-  return {
-    freq: needF ? f : cleanText(pair.freq, 24), sev: needS ? s : cleanText(pair.sev, 24), fields: fields,
-    note: '빈도·강도 미평가로 중간값(' + f + '·' + s + ') 적용'
-  };
-}
+   원래 AI 값은 aiScore/aiGrade 로 남겨 재검토 표시를 붙인다(원문 기록 보존).
+   2026-12-28 (Lily P0/P1/P3) — 필드별 기본값 출처 보존·치명 위험 미확정 시 점수화 금지·
+   엄격 splitScaleValue·체크리스트/3단계 pending 계약을 api/_eval-pair.js 한 곳에서 쓴다
+   (jsa-upgrade.js 와 같은 함수·같은 계약). */
 function applyServerEvalToPair(pair, evalRules) {
-  if (!pair || !evalRules) return;
-  const kind = evalRules.kind;
-  const hasContent = !!(cleanText(pair.hazard, 10) || cleanText(pair.measure, 10));
-  if (kind === 'checklist' || kind === 'level3') {
-    delete pair.score;
-    if (kind === 'checklist') delete pair.grade;
-    const field = kind === 'checklist' ? 'check' : 'grade';
-    const labels = kind === 'checklist'
-      ? ((evalRules.check && evalRules.check.items) || []).map(function (i) { return cleanText(i && i.label, 24); }).filter(Boolean)
-      : (evalRules.grades || []).map(function (g) { return cleanText(g && g.label, 24); }).filter(Boolean);
-    const word = kind === 'checklist' ? '판정' : '등급';
-    /* AI 응답에 판정·등급 표기 뒤에 설명이 붙어 온 경우(예: "적정(○)", "상(우선 감소대책)")는
-       표기만 남기고 메모를 scaleMemo 로 분리한다. */
-    const cScale = kind === 'checklist'
-      ? evalRules.check
-      : { items: (evalRules.grades || []).map(function (g) { return { label: cleanText(g && g.label, 24), score: '' }; }).filter(function (x) { return x.label; }) };
-    const rawV = cleanText(pair[field], 200);
-    let val = cleanText(rawV, 24);
-    if (rawV && cScale && cScale.items && cScale.items.length) {
-      const sp = ES.splitScaleValue(cScale, rawV);
-      if (sp && sp.exact) val = sp.label;
-      else if (sp && !sp.exact) {
-        val = sp.label;
-        const bit = word + ' 확인 메모 분리 — "' + sp.memo.slice(0, 120) + '" (' + sp.label + '로 판정)';
-        pair.scaleMemo = pair.scaleMemo ? pair.scaleMemo + ' / ' + bit : bit;
-      }
-    }
-    if (!val) {
-      if (!hasContent) return;
-      pair.scoreSource = 'pending';
-      pair.evalPending = word + ' 미입력' + (labels.length ? ' (' + labels.join('·') + ' 중 선택)' : '');
-      pair.evalIssue = field + '_missing';
-      pair.reviewRequired = '1';
-      pair.reviewLabel = '확인 필요 — ' + pair.evalPending;
-      return;
-    }
-    if (labels.length && labels.indexOf(val) < 0) {
-      delete pair[field];
-      pair.scoreSource = 'pending';
-      pair.evalPending = word + ' 값이 기준에 없음: ' + val.slice(0, 20);
-      pair.evalIssue = field + '_invalid';
-      pair.reviewRequired = '1';
-      pair.reviewLabel = '확인 필요 — ' + pair.evalPending;
-      return;
-    }
-    pair[field] = val;
-    pair.scoreSource = kind === 'checklist' ? 'checked' : 'judged';
-    if (pair.scaleMemo) {
-      pair.reviewRequired = '1';
-      pair.reviewLabel = 'AI 값 정리(검토 필요) — ' + pair.scaleMemo;
-    }
-    return;
-  }
-  if (!evalRules.freq && !evalRules.sev) return;
-  const hadS = cleanText(pair.score, 24);
-  const hadG = cleanText(pair.grade, 24);
-  let wasDefault = pair.defaulted === '1';
-  if (!wasDefault && hasContent && !cleanText(pair.manualScore, 24) && !cleanText(pair.manualGrade, 24) &&
-      (!cleanText(pair.freq, 24) || !cleanText(pair.sev, 24))) {
-    const def = srvDefaultPair(pair, evalRules);
-    if (def) {
-      pair.freq = def.freq; pair.sev = def.sev;
-      pair.defaulted = '1';
-      pair.defaultFields = def.fields.join(',');
-      pair.defaultReason = def.note;
-      wasDefault = true;
-    }
-  }
-  const res = ES.evalScore(pair.freq, pair.sev, evalRules);
-  if (res.ok) {
-    if (hadS && hadS !== res.score && !pair.aiScore) pair.aiScore = hadS;
-    if (hadG && hadG !== res.grade && !pair.aiGrade) pair.aiGrade = hadG;
-    pair.score = res.score;
-    if (res.grade) pair.grade = res.grade; else delete pair.grade;
-    delete pair.evalPending;
-    if (wasDefault) {
-      pair.scoreSource = 'default';
-      pair.reviewRequired = '1';
-      pair.reviewLabel = '기본값(검토 필요) — ' + (pair.defaultReason || '빈도·강도 기본값 적용');
-    } else {
-      pair.scoreSource = 'computed';
-      if (pair.aiScore || pair.aiGrade) {
-        pair.reviewRequired = '1';
-        pair.reviewLabel = 'AI 제공 점수 보정됨 — 재검토 필요';
-      }
-      if (pair.scaleMemo) {
-        pair.reviewRequired = '1';
-        pair.reviewLabel = 'AI 값 정리(검토 필요) — ' + pair.scaleMemo;
-      }
-    }
-  } else {
-    const hasInput = !!(cleanText(pair.freq, 24) || cleanText(pair.sev, 24));
-    if (!hasContent && !hasInput && !hadS && !hadG && !wasDefault) {
-      delete pair.score; delete pair.grade;
-      return;
-    }
-    if (hadS && !pair.aiScore) pair.aiScore = hadS;
-    if (hadG && !pair.aiGrade) pair.aiGrade = hadG;
-    delete pair.score; delete pair.grade;
-    if (wasDefault) { delete pair.defaulted; delete pair.defaultFields; delete pair.defaultReason; }
-    pair.scoreSource = 'pending';
-    pair.evalPending = res.reason || '확인 필요';
-    pair.evalIssue = 'score_pending';
-    pair.reviewRequired = '1';
-    pair.reviewLabel = '계산 보류 — ' + pair.evalPending;
-  }
+  return Pair.applyEvalToPair(pair, evalRules);
+}
+function copyEvalFields(pair, src, evalRules) {
+  return Pair.copyEvalFields(pair, src, evalRules);
 }
 
 /* 모델이 스키마를 어겨도 화면이 깨지지 않도록 형태를 강제한다.
@@ -737,7 +591,7 @@ function normalize(raw, detailLevel, hasImages, opts) {
       /* 평가 칸은 쌍(hazards[])에만 두고, 첫 쌍 값을 행에도 비춰 둔다(저장·양식 채우기 호환) */
       if (keptPairs.length) {
         EVAL_FIELDS.forEach(function (k) { if (keptPairs[0][k]) row[k] = keptPairs[0][k]; });
-        ['scoreSource', 'reviewRequired', 'reviewLabel', 'aiScore', 'aiGrade', 'evalPending', 'scaleMemo'].forEach(function (k) {
+        Pair.EVAL_META_KEYS.forEach(function (k) {
           if (keptPairs[0][k]) row[k] = keptPairs[0][k];
         });
       }

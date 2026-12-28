@@ -433,15 +433,25 @@ try {
     await page.locator('#btnAnalyze').click();
     await page.waitForTimeout(1400);
     const rows = await deskRows(page);
-    ok(rows.length === 4 && rows.every((r) => r.freq === '2' && r.sev === '2' && r.score === '4' && r.grade === '보통'), 'AI 누락 → 모든 위험요소 2·2 → 4 보통 기본값', rows.map((r) => [r.freq, r.sev, r.score, r.grade]));
+    ok(rows.length === 4 && rows.every((r) => r.freq === '2' && r.sev === '2'), 'AI 누락 → 모든 위험요소 빈도·강도 기본값 2·2', rows.map((r) => [r.freq, r.sev]));
+    /* 2026-12-28 P0 — 치명 위험(협착 등)은 미확인 기본값 상태에서 점수·등급을 내지 않는다(자동 하향 금지) */
+    ok(rows[0].score === '' && rows[0].grade === '' && rows[1].score === '' && rows[1].grade === '', '치명 위험(협착) 미확인 기본값 → 점수·등급 비움(치명 위험 미확정)', rows.slice(0, 2).map((r) => [r.freq, r.sev, r.score, r.grade]));
+    ok(rows[2].score === '4' && rows[2].grade === '보통' && rows[3].score === '4' && rows[3].grade === '보통', '비치명 위험요소는 초안용 기본값 2·2 → 4 보통(확정 아님)', rows.slice(2).map((r) => [r.freq, r.sev, r.score, r.grade]));
     ok(await page.locator('#evalResultWrap .ev-def').count() >= 8, '「기본값」 배지가 셀에 표시');
     const rev = await page.locator('.ev-review').innerText();
-    ok(/기본값\(검토 필요\) — 빈도·강도 미평가로 중간값\(2·2\) 적용/.test(rev), '검토 표시에 기본값(검토 필요) 문구', rev.split('\n')[1]);
+    ok(/기본값\(검토 필요\) — 빈도·강도 미평가로 중간값\(2·2\) 적용/.test(rev) && /치명 위험 미확정/.test(rev), '검토 표시에 기본값(검토 필요)·치명 위험 미확정 문구', rev.split('\n')[1]);
     const model0 = await page.evaluate(() => window.JSA.state.doc.phases[0].rows[0].hazards[0]);
-    ok(model0.defaulted === '1' && model0.defaultReason === '빈도·강도 미평가로 중간값(2·2) 적용' && model0.score === '4', '문서 모델에 기본값 근거 기록', [model0.defaulted, model0.defaultReason]);
+    const model2 = await page.evaluate(() => window.JSA.state.doc.phases[1].rows[0].hazards[1]);
+    ok(model0.defaulted === '1' && model0.defaultFields === 'freq,sev' && model0.defaultReason === '빈도·강도 미평가로 중간값(2·2) 적용' && model0.scoreSource === 'pending' && !model0.score, '문서 모델에 기본값 출처·치명 위험 보류 기록', [model0.defaulted, model0.defaultFields, model0.scoreSource]);
+    ok(model2.defaulted === '1' && model2.defaultFields === 'freq,sev' && model2.scoreSource === 'default' && model2.score === '4', '비치명 기본값은 확정(computed)이 아닌 default 출처로 기록', [model2.defaultFields, model2.scoreSource]);
     await shot(page, '#evalResultCard', path.join(SHOTS, 'pc-1440-defaults-freqsev.png'));
+    /* 4번 초안 미리보기에는 배너·배지로 표시되지만 최종 인쇄(PDF)는 막힌다 */
+    const pvTxt = await page.evaluate(() => document.getElementById('previewInner').innerText.replace(/\s+/g, ' '));
+    ok(/초안 미리보기/.test(pvTxt) && /현장 미확인 기본값 4건/.test(pvTxt) && /최종 Excel·PDF로 내보낼 수 없습니다/.test(pvTxt), '초안 미리보기에 미확인 기본값 배너 표시', pvTxt.slice(0, 160));
     const pr = await doPrint(page);
-    ok(/2 기본값 2 기본값 4 보통/.test(pr.text) && /기본값\(검토 필요\)/.test(pr.text), '인쇄물에 기본값과 검토 표시 포함', pr.text.slice(0, 260));
+    ok(pr.printed === 0, '미확인 기본값이 남으면 검토 완료 체크·최종 PDF 인쇄가 차단됨', pr.printed);
+    const chkAfter = await page.evaluate(() => document.getElementById('chkReviewed').checked);
+    ok(chkAfter === false, '미확인 기본값 상태에서는 「검토 완료」 체크가 해제·차단됨', chkAfter);
     eq(errors.length, 0, '콘솔 오류 0');
     await ctx.close();
   }
@@ -480,8 +490,9 @@ try {
     await page.locator('#evalMethodSelect [data-eval="freq_sev"]').click();
     await page.waitForTimeout(400);
     const rows = await deskRows(page);
-    ok(rows.length === 4 && rows.every((r) => r.freq === '2' && r.sev === '2' && r.score === '4' && r.grade === '보통'), '방식 전환(JSA→freq_sev) → 기본값 2·2 4 보통', rows[0]);
-    ok(/빈도·강도 미평가로 중간값/.test(await page.locator('.ev-review').innerText()), '방식 전환 기본값도 검토 표시');
+    ok(rows.length === 4 && rows.every((r) => r.freq === '2' && r.sev === '2') && rows[2].score === '4' && rows[2].grade === '보통' && rows[0].score === '' && rows[0].grade === '', '방식 전환(JSA→freq_sev) → 빈도·강도 기본값 2·2, 치명 위험은 점수 보류·비치명은 초안 4 보통', [rows[0], rows[2]]);
+    const rev53 = await page.locator('.ev-review').innerText();
+    ok(/빈도·강도 미평가로 중간값/.test(rev53) && /치명 위험 미확정/.test(rev53), '방식 전환 기본값도 검토 표시');
     /* freq_sev → level3 로 바꾸면 앞 방식 등급(보통)이 새 기준 값으로 남지 않고 확인 필요 */
     await page.locator('#evalMethodSelect [data-eval="level3"]').click();
     await page.waitForTimeout(400);
@@ -507,8 +518,20 @@ try {
     await page.waitForTimeout(400);
     const rows = await deskRows(page);
     const m0 = await page.evaluate(() => window.JSA.state.doc.phases[0].rows[0].hazards[0]);
-    ok(rows[0].freq === '2' && rows[0].sev === '3' && rows[0].score === '6' && rows[0].grade === '보통', '참고 DB 가능성2·중대성3·위험도6·보통을 그대로 매핑', [rows[0].freq, rows[0].sev, rows[0].score, rows[0].grade]);
-    ok(m0.defaulted === '1' && /참고 DB 보통·6에서 매핑/.test(m0.reviewLabel || ''), '참고 DB 매핑도 「기본값(검토 필요)」로 표시', m0.reviewLabel);
+    ok(rows[0].freq === '2' && rows[0].sev === '3', '참고 DB 가능성2·중대성3을 빈도·강도로 매핑', [rows[0].freq, rows[0].sev]);
+    /* 화재·폭발 등 치명 위험 가능 consequence 가 있는 DB 기본값 → 현장 확인 전 점수 확정 보류 */
+    ok(rows[0].score === '' && rows[0].grade === '' && m0.defaulted === '1' && m0.defaultFields === 'freq,sev' && /치명 위험 미확정/.test(m0.reviewLabel || ''), '참고 DB 기본값도 미확인 상태에선 치명 위험 점수 확정 보류', [rows[0].score, rows[0].grade, m0.defaultFields, m0.reviewLabel]);
+    /* 두 필드를 실제 값 그대로 확인하면 점수가 계산된다(2×3=6 보통) */
+    await page.evaluate(() => {
+      document.querySelectorAll('#evalResultWrap .ev-desk .ev-def[data-confirm-default]').forEach((b) => {
+        const f = b.getAttribute('data-field');
+        if (f === 'freq' || f === 'sev') b.click();
+      });
+    });
+    await page.waitForTimeout(300);
+    const rowsC = await deskRows(page);
+    const m0c = await page.evaluate(() => window.JSA.state.doc.phases[0].rows[0].hazards[0]);
+    ok(rowsC[0].score === '6' && rowsC[0].grade === '보통' && !m0c.defaulted && !m0c.defaultFields && m0c.scoreSource === 'computed', '두 필드를 모두 확인하면 기본값 출처 해제·6 보통 계산', [rowsC[0].score, rowsC[0].grade, m0c.defaulted, m0c.scoreSource]);
     await page.locator('#evalMethodSelect [data-eval="level3"]').click();
     await page.waitForTimeout(400);
     const lr = await deskRows(page);
@@ -536,7 +559,7 @@ try {
     const req1 = bodies.filter((b) => b.url === 'analyze').pop();
     ok(req1 && req1.body.sourceType === 'video' && req1.body.eval && req1.body.eval.kind === 'freq_sev' && Array.isArray(req1.body.frameTimestamps), '경로1(기본 첨부): sourceType=video·eval·frameTimestamps 전송', req1 && [req1.body.sourceType, req1.body.eval && req1.body.eval.kind, req1.body.frameTimestamps]);
     let rows = await deskRows(page);
-    ok(rows.length > 0 && rows.every((r) => r.freq === '2' && r.sev === '2' && r.score === '4' && r.grade === '보통'), '경로1: AI가 빈도·강도 누락해도 기본값 2·2 4 보통 적용', rows[0]);
+    ok(rows.length > 0 && rows.every((r) => r.freq === '2' && r.sev === '2') && rows[2].score === '4' && rows[2].grade === '보통' && rows[0].score === '', '경로1: AI가 빈도·강도 누락해도 기본값 2·2 적용(치명 위험은 점수 보류)', rows[0]);
     ok(/기본값\(검토 필요\)/.test(await page.locator('.ev-review').innerText()), '경로1: 기본값 검토 표시');
     await shot(page, '#evalResultCard', path.join(SHOTS, 'pc-1440-video-defaults.png'));
     await ctx.close();
@@ -565,7 +588,7 @@ try {
     const req2 = bodies.filter((b) => b.url === 'analyze').pop();
     ok(req2 && req2.body.sourceType === 'video' && req2.body.eval && req2.body.eval.kind === 'freq_sev', '경로2(영상 상세 설정): sourceType=video·eval 전송', req2 && [req2.body.sourceType, req2.body.eval && req2.body.eval.kind]);
     const rows = await deskRows(page);
-    ok(rows.length > 0 && rows.every((r) => r.freq === '2' && r.sev === '2' && r.score === '4' && r.grade === '보통'), '경로2: 빈도·강도 누락 응답에도 기본값 2·2 4 보통', rows[0]);
+    ok(rows.length > 0 && rows.every((r) => r.freq === '2' && r.sev === '2') && rows[2].score === '4' && rows[2].grade === '보통' && rows[0].score === '', '경로2: 빈도·강도 누락 응답에도 기본값 2·2 적용(치명 위험은 점수 보류)', rows[0]);
     ok(/기본값\(검토 필요\)/.test(await page.locator('.ev-review').innerText()), '경로2: 기본값 검토 표시');
     eq(errors.length, 0, '콘솔 오류 0');
     await ctx.close();
@@ -971,6 +994,258 @@ try {
     eq(errors.length, 0, '콘솔 오류 0');
     await ctx.close();
   }
+  /* ------------------------------------------- 9. 2026-12-28 릴리 P0/P1/P3 보완 회귀 */
+  console.log('\n[9] 릴리 보완 3건 — 필드별 기본값 출처·치명 위험 보류·엄격 숫자 분리·업그레이드 계약');
+  {
+    /* 9-1. splitScaleValue 22종 픽스처 — 서버·클라이언트 같은 결과 */
+    const ES = require(path.join(ROOT, 'api', '_eval-score.js'));
+    const scale = { label: '강도', items: [{ label: '1', desc: '소', score: '1' }, { label: '2', desc: '중', score: '2' }, { label: '3', desc: '대', score: '3' }] };
+    const chkScale = { label: '판정', items: [{ label: '적정', desc: '○', score: '' }, { label: '보완', desc: '×', score: '' }] };
+    const FIX22 = [
+      ['2', 'exact', '2'], ['2Check 작업대 주변 통로 상태확인 필요', 'split', '2'], ['3Check 호이스트 방호장치 상태확인 필요', 'split', '3'],
+      ['1Check 청소도구 상태확인 필요구 확인', 'split', '1'], ['2 확인 필요', 'split', '2'], ['2: 통로 상태 확인', 'split', '2'], ['2 (보호구 미착용)', 'split', '2'],
+      ['2~3', 'null'], ['2.5', 'null'], ['2회', 'null'], ['23', 'null'], ['2-3 작업', 'null'],
+      ['2h', 'null'], ['2 hours', 'null'], ['2kV', 'null'], ['2bar', 'null'], ['2mA', 'null'], ['2ppm', 'null'], ['2A', 'null'],
+      ['2×3 작업', 'null'], ['2−3 작업', 'null'], ['2×', 'null']
+    ];
+    const srvBad = [], cliBad = [], parityBad = [];
+    let clientSplit;
+    {
+      const { ctx, page } = await newPage(browser, { width: 1440, height: 900 });
+      await page.goto(u(port), { waitUntil: 'domcontentloaded' });
+      await page.waitForTimeout(900);
+      clientSplit = await page.evaluate(({ rawList, sc, chkSc }) => {
+        const ev = window.JSAEval;
+        return {
+          num: rawList.map((v) => ev.splitScaleValue(sc, v)),
+          chk: ['적정(○)', '보완(×)', '적정(×)', '보완(○)', '○', '×'].map((v) => ev.splitScaleValue(chkSc, v))
+        };
+      }, { rawList: FIX22.map((x) => x[0]), sc: scale, chkSc: chkScale });
+      await ctx.close();
+    }
+    FIX22.forEach(([raw, kind, label], i) => {
+      const sv = ES.splitScaleValue(scale, raw);
+      const cl = clientSplit.num[i];
+      if (kind === 'null') {
+        if (sv !== null) srvBad.push(raw + '→' + JSON.stringify(sv));
+        if (cl !== null) cliBad.push(raw + '→' + JSON.stringify(cl));
+      } else {
+        if (!sv || sv.label !== label) srvBad.push(raw + '→' + JSON.stringify(sv));
+        if (!cl || cl.label !== label) cliBad.push(raw + '→' + JSON.stringify(cl));
+      }
+      if (JSON.stringify(sv) !== JSON.stringify(cl)) parityBad.push(raw + ' srv=' + JSON.stringify(sv) + ' cli=' + JSON.stringify(cl));
+    });
+    ok(srvBad.length === 0, '서버 splitScaleValue: 22종 — 양성 7 분리 · 단위/수식/범위/모호 15 거부', srvBad);
+    ok(cliBad.length === 0, '클라이언트 splitScaleValue: 22종 — 서버와 같은 결과', cliBad);
+    ok(parityBad.length === 0, '서버·클라이언트 splitScaleValue 22종 완전 일치', parityBad);
+    eq(clientSplit.chk.map((x) => (x ? x.label + ':' + x.memo : null)), ['적정:○', '보완:×', null, null, '적정:', '보완:'], '클라이언트 체크리스트 기호: 적정(○)·보완(×) 허용, 모순 적정(×)·보완(○)은 거부');
+    eq(['적정(○)', '보완(×)', '적정(×)', '보완(○)', '○', '×'].map((v) => { const r = ES.splitScaleValue(chkScale, v); return r ? r.label + ':' + r.memo : null; }), ['적정:○', '보완:×', null, null, '적정:', '보완:'], '서버 체크리스트 기호 모순 차단(적정(×)·보완(○) → null)');
+
+    /* 서버 분석 경로: 엄격 15종은 계산 보류(점수·등급 비움) */
+    const fsRules = ER.readEvalRules({ kind: 'freq_sev', kosha: true, name: 'KOSHA 빈도×강도법 (3×3)', formula: '빈도 × 강도', freq: { label: '빈도(가능성)', items: [{ label: '1' }, { label: '2' }, { label: '3' }] }, sev: { label: '강도(중대성)', items: [{ label: '1' }, { label: '2' }, { label: '3' }] }, grades: [{ label: '낮음', min: '1', max: '3' }, { label: '보통', min: '4', max: '6' }, { label: '높음', min: '7', max: '9' }] });
+    const ambRaw = { summary: 'x', flow: ['a'], phases: [{ phase: '1. 작업전', rows: [{ task: 't', evidence: '입력정보 기반', hazards: FIX22.filter((x) => x[1] === 'null').map((x, i) => ({ hazard: '분진 ' + i, measures: ['대책'], freq: '2', sev: x[0] })) }], observed: [], needCheck: [] }] };
+    const ambHs = T.normalize(ambRaw, 'simple', false, { evalRules: fsRules }).phases[0].rows[0].hazards;
+    ok(ambHs.length === 15 && ambHs.every((h) => !h.score && !h.grade && /척도에 없음/.test(h.evalPending || '')), '서버 분석: 단위·수식·범위·모호 15종 모두 추정 없이 계산 보류', ambHs.map((h) => [h.sev, h.score, h.evalPending && h.evalPending.slice(0, 16)]));
+    const goodRaw = { summary: 'x', flow: ['a'], phases: [{ phase: '1. 작업전', rows: [{ task: 't', evidence: '입력정보 기반', hazards: [{ hazard: '분진 비산', measures: ['마스크'], freq: '2', sev: '3Check 통로 상태확인 필요' }] }], observed: [], needCheck: [] }] };
+    const goodHs = T.normalize(goodRaw, 'simple', false, { evalRules: fsRules }).phases[0].rows[0].hazards[0];
+    ok(goodHs.sev === '3' && goodHs.score === '6' && goodHs.grade === '보통' && /확인 메모 분리/.test(goodHs.scaleMemo || '') && /통로 상태확인 필요/.test(goodHs.reviewLabel || ''), '서버 분석: 검증된 메모 표지(3Check …)는 분리하고 메모 보존', [goodHs.sev, goodHs.score, goodHs.scaleMemo]);
+
+    /* 9-2. 서버 업그레이드 경로 — 체크리스트/3단계 검증·pending 계약 동기화(P3) */
+    const UP = require(path.join(ROOT, 'api', 'jsa-upgrade.js'))._test;
+    const chkRules = ER.readEvalRules({ kind: 'checklist', kosha: true, name: 'KOSHA 체크리스트법 (적정/보완)', formula: '', check: { label: '판정', items: [{ label: '적정', desc: '○', score: '' }, { label: '보완', desc: '×', score: '' }] }, grades: [], cutoff: '보완(×) 시 개선대책 수립' });
+    const lvRules = ER.readEvalRules({ kind: 'level3', kosha: true, name: 'KOSHA 위험성 수준 3단계 판단법 (상·중·하)', formula: '', grades: [{ label: '하', min: '', max: '' }, { label: '중', min: '', max: '' }, { label: '상', min: '', max: '' }] });
+    const upRaw = (hazards) => ({ diagnosis: {}, upgraded: { meta: {}, flowSteps: [], items: [{ phase: '1. 작업전', work: '점검', hazards }] } });
+    const upChk = UP.normalize(upRaw([{ hazard: '보호구 착용?', controls: '착용', check: '적정(○)' }, { hazard: '방호장치?', controls: '점검', check: '적정(×)' }, { hazard: '통로 정리?', controls: '정리' }, { hazard: '질문?', controls: '조치', check: '글쎄요' }]), 'simple', false, { evalRules: chkRules }).upgraded.items[0].rows[0].hazards;
+    eq(upChk.map((h) => h.check || ''), ['적정', '', '', ''], '업그레이드 체크리스트: 적정(○)만 적정, 모순 적정(×)·누락·기준 밖은 빈 판정');
+    ok(upChk[0].scoreSource === 'checked' && /확인 메모 분리/.test(upChk[0].scaleMemo || '') && !upChk[0].evalPending, '업그레이드 체크리스트: 확인 메모 분리·메모 보존', [upChk[0].scoreSource, upChk[0].scaleMemo]);
+    ok(upChk[1].scoreSource === 'pending' && /기준에 없음/.test(upChk[1].evalPending || '') && upChk[1].reviewRequired === '1', '업그레이드 체크리스트: 모순 판정(적정(×))은 기준에 없음 확인 필요', upChk[1].evalPending);
+    ok(upChk[2].scoreSource === 'pending' && /판정 미입력/.test(upChk[2].evalPending || '') && upChk[2].evalIssue === 'check_missing', '업그레이드 체크리스트: 판정 누락 → 확인 필요(pending)', upChk[2].evalPending);
+    ok(upChk[3].scoreSource === 'pending' && /기준에 없음/.test(upChk[3].evalPending || '') && upChk[3].evalIssue === 'check_invalid', '업그레이드 체크리스트: 기준 밖 판정 → 확인 필요', upChk[3].evalPending);
+    const upLv = UP.normalize(upRaw([{ hazard: 'h1', controls: 'c', grade: '최상' }, { hazard: 'h2', controls: 'c', grade: '중(감소대책)' }, { hazard: 'h3', controls: 'c' }]), 'simple', false, { evalRules: lvRules }).upgraded.items[0].rows[0].hazards;
+    ok(upLv[0].scoreSource === 'pending' && /등급 값이 기준에 없음/.test(upLv[0].evalPending || '') && !upLv[0].grade, '업그레이드 3단계: 기준 밖 등급 → 확인 필요', upLv[0].evalPending);
+    ok(upLv[1].grade === '중' && upLv[1].scoreSource === 'judged' && /확인 메모 분리/.test(upLv[1].scaleMemo || ''), '업그레이드 3단계: 중(메모) → 중 + 메모 분리', [upLv[1].grade, upLv[1].scaleMemo]);
+    ok(upLv[2].scoreSource === 'pending' && /등급 미입력/.test(upLv[2].evalPending || '') && upLv[2].evalIssue === 'grade_missing', '업그레이드 3단계: 등급 누락 → 확인 필요', upLv[2].evalPending);
+    const upNum = UP.normalize(upRaw([{ hazard: '분진 비산 위험', controls: '마스크' }, { hazard: '감전 사망 위험', controls: '차단' }, { hazard: '통로 걸림', controls: '정리', freq: '2', sev: '2h' }]), 'simple', false, { evalRules: fsRules }).upgraded.items[0].rows[0].hazards;
+    ok(upNum[0].freq === '2' && upNum[0].sev === '2' && upNum[0].score === '4' && upNum[0].defaulted === '1' && upNum[0].defaultFields === 'freq,sev' && upNum[0].scoreSource === 'default', '업그레이드 빈도×강도: 누락 → 기본값 출처(freq,sev)·확정 아님(default)', [upNum[0].freq, upNum[0].sev, upNum[0].defaultFields, upNum[0].scoreSource]);
+    ok(!upNum[1].score && !upNum[1].grade && upNum[1].scoreSource === 'pending' && upNum[1].evalIssue === 'fatal_unconfirmed' && upNum[1].defaultFields === 'freq,sev', '업그레이드 빈도×강도: 치명 위험 미확인 기본값 → 점수화 보류', [upNum[1].score, upNum[1].evalIssue]);
+    ok(upNum[2].sev === '2h' && !upNum[2].score && /척도에 없음/.test(upNum[2].evalPending || ''), '업그레이드 빈도×강도: 2h 같은 단위 오염은 추정하지 않고 계산 보류', [upNum[2].sev, upNum[2].evalPending]);
+    const upRowAlias = UP.normalize(upRaw([{ hazard: '분진 비산 위험', controls: '마스크' }]), 'simple', false, { evalRules: fsRules }).upgraded.items[0].rows[0];
+    ok(upRowAlias.defaulted === '1' && upRowAlias.defaultFields === 'freq,sev' && upRowAlias.defaultReason === '빈도·강도 미평가로 중간값(2·2) 적용', '업그레이드 응답 행 별칭에도 기본값 출처 보존', [upRowAlias.defaulted, upRowAlias.defaultFields]);
+  }
+
+  /* 9-3. P0 — AI 누락 기본값에서 한 필드만 수정·한 필드 삭제·치명 위험 확인 */
+  {
+    const { ctx, page, errors } = await newPage(browser, { width: 1440, height: 900 }, { analyze: ANALYSIS_FS_NOFIELDS });
+    await page.goto(u(port), { waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(1000);
+    await page.locator('#evalMethodSelect [data-eval="freq_sev"]').click();
+    await page.locator('#fTaskName').fill('컨베이어 롤러 청소');
+    await page.locator('#btnAnalyze').click();
+    await page.waitForTimeout(1400);
+    /* 비치명 행(분진 비산, index 2 = phases[1].rows[0].hazards[1])의 빈도만 1로 수정 */
+    await pickDesk(page, '#evalResultWrap .ev-desk tbody tr td[data-field="freq"]', '1', 2);
+    await page.waitForTimeout(300);
+    const h2 = await page.evaluate(() => window.JSA.state.doc.phases[1].rows[0].hazards[1]);
+    ok(h2.freq === '1' && h2.sev === '2' && h2.defaulted === '1' && h2.defaultFields === 'sev' && h2.defaultReason === '빈도·강도 미평가로 중간값(2·2) 적용', '빈도만 수정 → 나머지 강도의 기본값 출처(sev)·사유 보존', [h2.freq, h2.sev, h2.defaultFields, h2.defaultReason]);
+    ok(h2.reviewRequired === '1' && /기본값\(검토 필요\)/.test(h2.reviewLabel || '') && /강도\(중대성\) 2 미확인/.test(h2.reviewLabel || ''), '강도 기본값 미확인 검토 표시 유지', h2.reviewLabel);
+    ok(h2.scoreSource === 'default' && h2.scoreSource !== 'computed', '두 필드 확인 전에는 확정(computed)으로 바꾸지 않음(default)', [h2.scoreSource, h2.score, h2.grade]);
+    const badgeState = await page.evaluate(() => {
+      const tr = document.querySelectorAll('#evalResultWrap .ev-desk tbody tr')[2];
+      return { freq: !!tr.querySelector('td[data-field="freq"] .ev-def'), sev: !!tr.querySelector('td[data-field="sev"] .ev-def') };
+    });
+    ok(badgeState.freq === false && badgeState.sev === true, '확인한 빈도 배지는 해제, 남은 강도 배지만 표시', badgeState);
+    /* 검토 완료 체크·최종 출력 차단(검토 티켓이 미확인을 지우지 않는다) */
+    await page.locator('#chkReviewed').check().catch(() => {});
+    await page.waitForTimeout(200);
+    ok(await page.locator('#chkReviewed').isChecked() === false, '미확인 기본값이 남으면 「검토 완료」 체크가 차단됨');
+    const prBlocked = await doPrint(page);
+    ok(prBlocked.printed === 0, '미확인 기본값이 남으면 최종 PDF 인쇄 차단(초안 미리보기는 허용)', prBlocked.printed);
+    const pv = await page.evaluate(() => document.getElementById('previewInner').innerText.replace(/\\s+/g, ' '));
+    ok(/초안 미리보기/.test(pv) && /현장 미확인 기본값/.test(pv), '초안 미리보기에는 미확인 기본값을 명시', pv.slice(0, 120));
+    /* 치명 행(index 0, 협착) — 배지를 눌러 두 필드를 그 값 그대로 확인하면 점수 계산 */
+    const h0before = await page.evaluate(() => window.JSA.state.doc.phases[0].rows[0].hazards[0]);
+    ok(h0before.scoreSource === 'pending' && h0before.evalIssue === 'fatal_unconfirmed' && !h0before.score && h0before.defaultFields === 'freq,sev', '치명 위험(협착) 미확인 기본값 → 점수·등급 없음(확정 보류)', [h0before.score, h0before.grade, h0before.evalIssue]);
+    for (let i = 0; i < 2; i++) {
+      await page.evaluate(() => {
+        const b = document.querySelector('#evalResultWrap .ev-desk tbody tr td[data-field="freq"] .ev-def[data-confirm-default], #evalResultWrap .ev-desk tbody tr td[data-field="sev"] .ev-def[data-confirm-default]');
+        if (b) b.click();
+      });
+      await page.waitForTimeout(220);
+    }
+    const h0after = await page.evaluate(() => window.JSA.state.doc.phases[0].rows[0].hazards[0]);
+    ok(h0after.freq === '2' && h0after.sev === '2' && !h0after.defaulted && !h0after.defaultFields && h0after.scoreSource === 'computed' && h0after.score === '4' && h0after.grade === '보통', '치명 위험도 두 값을 모두 확인하면 기본값 해제·4 보통 계산', [h0after.score, h0after.grade, h0after.scoreSource]);
+    /* 한 필드 삭제(index 3, 체결 누락 재가동 비치명) — 빈도 삭제 시 강도 기본값 출처 유지 + 계산 보류 */
+    await pickDesk(page, '#evalResultWrap .ev-desk tbody tr td[data-field="freq"]', '', 3);
+    await page.waitForTimeout(300);
+    const h3 = await page.evaluate(() => window.JSA.state.doc.phases[2].rows[0].hazards[0]);
+    ok(h3.freq === '' && h3.sev === '2' && h3.defaulted === '1' && h3.defaultFields === 'sev' && h3.scoreSource === 'pending' && h3.evalPending === '빈도·강도 미입력' && !h3.score && !h3.grade, '한 필드 삭제 → 남은 강도 기본값 출처 보존·점수 비움·계산 보류', [h3.freq, h3.sev, h3.defaultFields, h3.scoreSource, h3.evalPending]);
+    ok(h3.reviewLabel === '계산 보류 — 빈도·강도 미입력' && h3.reviewRequired === '1', '삭제 후 계산 보류 검토 표시', h3.reviewLabel);
+    eq(errors.length, 0, '콘솔 오류 0');
+    await ctx.close();
+  }
+
+  /* 9-4. P0 — 모든 기본값을 현장 확인하면 검토 완료·Excel/PDF 출력 가능(초안 미리보기와 최종 출력 구분) */
+  {
+    const NONFATAL = mkAnalysis(EV_FS, [
+      [{ hazard: '분진 비산', measure: '방진마스크' }],
+      [{ hazard: '통로 걸림', measure: '케이블 정리' }, { hazard: '소음 노출', measure: '귀마개' }],
+      [{ hazard: '공구 방치', measure: '공구함 정리' }]
+    ]);
+    const { ctx, page, errors } = await newPage(browser, { width: 1440, height: 900 }, { analyze: NONFATAL });
+    await page.goto(u(port), { waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(1000);
+    await page.locator('#evalMethodSelect [data-eval="freq_sev"]').click();
+    await page.locator('#fTaskName').fill('분진 청소');
+    await page.locator('#btnAnalyze').click();
+    await page.waitForTimeout(1400);
+    let rows = await deskRows(page);
+    ok(rows.length === 4 && rows.every((r) => r.freq === '2' && r.sev === '2' && r.score === '4' && r.grade === '보통'), '비치명 위험요소는 초안 기본값 2·2 → 4 보통', rows.map((r) => [r.freq, r.score, r.grade]));
+    /* 한 필드만 수정 → 확정 아님 + 출력 잠금 */
+    await pickDesk(page, '#evalResultWrap .ev-desk tbody tr td[data-field="freq"]', '1', 0);
+    await page.waitForTimeout(250);
+    const p0 = await page.evaluate(() => window.JSA.state.doc.phases[0].rows[0].hazards[0]);
+    ok(p0.defaultFields === 'sev' && p0.scoreSource === 'default' && p0.reviewRequired === '1', '한 필드만 수정 → 남은 강도 기본값·확정 아님 유지', [p0.defaultFields, p0.scoreSource]);
+    await page.locator('#chkReviewed').check().catch(() => {});
+    await page.waitForTimeout(200);
+    ok(await page.locator('#chkReviewed').isChecked() === false, '남은 기본값이 있으면 검토 완료 체크 차단(1/2 필드 상태)');
+    /* 두 번째 필드도 현장 값으로 확인 */
+    await pickDesk(page, '#evalResultWrap .ev-desk tbody tr td[data-field="sev"]', '3', 0);
+    await page.waitForTimeout(250);
+    const p0b = await page.evaluate(() => window.JSA.state.doc.phases[0].rows[0].hazards[0]);
+    ok(p0b.freq === '1' && p0b.sev === '3' && !p0b.defaulted && !p0b.defaultFields && p0b.scoreSource === 'computed' && p0b.score === '3' && p0b.grade === '낮음' && !p0b.reviewRequired, '두 필드 모두 확인 → 기본값 출처 해제·3 낮음 계산·검토 표시 해제', [p0b.freq, p0b.sev, p0b.score, p0b.grade, p0b.scoreSource]);
+    /* 다른 행의 기본값이 남아 있으면 아직 잠김 */
+    await page.locator('#chkReviewed').check().catch(() => {});
+    await page.waitForTimeout(200);
+    ok(await page.locator('#chkReviewed').isChecked() === false, '다른 행에 미확인 기본값이 남아 있으면 검토 완료·출력 여전히 잠김');
+    /* 나머지 기본값 배지를 눌러 모두 현장 확인 */
+    let clicked = 0;
+    for (let i = 0; i < 20; i++) {
+      const hit = await page.evaluate(() => {
+        const b = document.querySelector('#evalResultWrap .ev-desk .ev-def[data-confirm-default]');
+        if (!b) return false;
+        b.click();
+        return true;
+      });
+      if (!hit) break;
+      clicked++;
+      await page.waitForTimeout(200);
+    }
+    ok(clicked >= 6, '남은 기본값 배지를 눌러 값 그대로 현장 확인', clicked);
+    rows = await deskRows(page);
+    ok(rows.every((r) => r.score && r.grade) && await page.locator('#evalResultWrap .ev-def').count() === 0, '모든 기본값 해제 → 전 행 점수·등급 계산·기본값 배지 0', rows.map((r) => [r.freq, r.sev, r.score, r.grade]));
+    const allState = await page.evaluate(() => window.JSA.state.doc.phases.flatMap((ph) => ph.rows.flatMap((r) => r.hazards || [])).map((h) => ({ df: h.defaultFields || '', d: h.defaulted || '', ss: h.scoreSource })));
+    ok(allState.every((x) => !x.df && !x.d && x.ss === 'computed'), '모든 행 scoreSource=computed · defaultFields 없음', allState);
+    const pv2 = await page.evaluate(() => document.getElementById('previewInner').innerText.replace(/\\s+/g, ' '));
+    ok(!/초안 미리보기/.test(pv2), '모두 확인되면 초안 미리보기 배너 사라짐');
+    /* 이제 검토 완료 체크·Excel/PDF 출력 가능 */
+    await page.locator('#chkReviewed').check();
+    await page.waitForTimeout(300);
+    ok(await page.locator('#chkReviewed').isChecked() === true, '모두 확인 후 「검토 완료」 체크 허용');
+    const dl = page.waitForEvent('download', { timeout: 15000 }).catch(() => null);
+    await page.locator('#btnXlsx').click();
+    const d = await dl;
+    if (d) {
+      const xr = await readXlsxRows(ExcelJS, await d.path(), 80);
+      const hr = headerRowOf(xr, /^빈도\(가능성\)$/);
+      const r2 = hr && xr.find((x) => x.r === hr.r + 1);
+      ok(r2 && r2.cells.slice(4, 8).join('/') === '1/3/3/낮음', '확인 후 Excel 출력: 1/3/3/낮음', r2 && r2.cells.slice(4, 8));
+    } else ok(false, '확인 후 Excel 다운로드');
+    const pr = await doPrint(page);
+    ok(pr.printed === 1 && /1 3 3 낮음/.test(pr.text), '확인 후 PDF/인쇄 허용 · 1 3 3 낮음', [pr.printed, (pr.text || '').slice(0, 100)]);
+    eq(errors.length, 0, '콘솔 오류 0');
+    await ctx.close();
+  }
+
+  /* 9-5. P0 — 저장·재로드(JSON 왕복) 후에도 필드별 기본값 출처 보존 */
+  {
+    const NONFATAL2 = mkAnalysis(EV_FS, [
+      [{ hazard: '분진 비산', measure: '방진마스크' }],
+      [{ hazard: '통로 걸림', measure: '케이블 정리' }, { hazard: '소음 노출', measure: '귀마개' }],
+      [{ hazard: '공구 방치', measure: '공구함 정리' }]
+    ]);
+    const { ctx, page, errors } = await newPage(browser, { width: 1440, height: 900 }, { analyze: NONFATAL2 });
+    await page.goto(u(port), { waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(1000);
+    await page.locator('#evalMethodSelect [data-eval="freq_sev"]').click();
+    await page.locator('#fTaskName').fill('분진 청소 저장');
+    await page.locator('#btnAnalyze').click();
+    await page.waitForTimeout(1400);
+    await pickDesk(page, '#evalResultWrap .ev-desk tbody tr td[data-field="freq"]', '1', 0);
+    await page.waitForTimeout(300);
+    /* 게스트 임시저장 */
+    await page.locator('#btnSave').click();
+    await page.waitForTimeout(400);
+    await page.locator('#btnSaveGo').click();
+    await page.waitForTimeout(1500);
+    const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('hse.jsa.docs.v1') || '[]'));
+    const lastRec = stored[stored.length - 1];
+    const storedHz = lastRec && (lastRec.items[0].hazards ? lastRec.items[0].hazards[0] : lastRec.items[0]);
+    ok(!!storedHz && storedHz.defaulted === '1' && storedHz.defaultFields === 'sev' && storedHz.defaultReason === '빈도·강도 미평가로 중간값(2·2) 적용' && storedHz.reviewRequired === '1' && storedHz.scoreSource === 'default', '저장 레코드에 필드별 기본값 출처·사유·검토 표시 보존', storedHz && [storedHz.defaulted, storedHz.defaultFields, storedHz.scoreSource]);
+    /* 페이지 재로드 후 저장 문서 열기 */
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(1300);
+    await page.locator('#evalMethodSelect [data-eval="freq_sev"]').click();
+    await page.waitForTimeout(300);
+    const opened = await page.evaluate(async () => {
+      const list = window.JSAW.list();
+      if (!list.length) return { n: 0 };
+      const okOpen = await window.JSAW.open(list[0].id);
+      return { n: list.length, okOpen, id: list[0].id };
+    });
+    await page.waitForTimeout(800);
+    ok(opened.n >= 1 && opened.okOpen === true, '저장 문서를 재로드해 열기', opened);
+    const reHz = await page.evaluate(() => {
+      const h = window.JSA.state.doc && window.JSA.state.doc.phases[0].rows[0].hazards[0];
+      return h ? { freq: h.freq, sev: h.sev, def: h.defaulted, df: h.defaultFields, dr: h.defaultReason, ss: h.scoreSource, rr: h.reviewRequired, rl: h.reviewLabel } : null;
+    });
+    ok(reHz && reHz.freq === '1' && reHz.sev === '2' && reHz.def === '1' && reHz.df === 'sev' && reHz.dr === '빈도·강도 미평가로 중간값(2·2) 적용' && reHz.ss === 'default' && reHz.rr === '1' && /강도\(중대성\) 2 미확인/.test(reHz.rl || ''), '재로드(ensure) 후에도 필드별 기본값 출처·확정 아님 유지', reHz);
+    await page.locator('#chkReviewed').check().catch(() => {});
+    await page.waitForTimeout(200);
+    ok(await page.locator('#chkReviewed').isChecked() === false, '재로드 후에도 미확인 기본값이 남아 검토 완료·출력 차단');
+    eq(errors.length, 0, '콘솔 오류 0');
+    await ctx.close();
+  }
+
 } catch (e) {
   fail++;
   failures.push('예외: ' + (e && e.message));
