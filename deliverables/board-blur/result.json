@@ -8,7 +8,7 @@
     {
       "name": "PC: 사진 가림 안내 문구 표시",
       "ok": true,
-      "detail": "올리기 전에 사람 얼굴을 자동으로 가립니다 · 자동 가림에 실패한 사진은 첨부되지 않습니다 · 회사 마크·명"
+      "detail": "올리기 전에 사람 얼굴만 자동으로 가립니다 · 자동 가림에 실패한 사진은 첨부되지 않습니다 · 글자·번호판·"
     },
     {
       "name": "PC: 사진을 고르면 자동 얼굴 가림 카드가 뜬다",
@@ -23,7 +23,7 @@
     {
       "name": "PC: 「가린 사진 N장 첨부」 확인 줄",
       "ok": true,
-      "detail": "가림 확인 필요한 곳은 「가림 편집」으로 덧가리세요\n        가린 사진 1장 첨부"
+      "detail": "가림 확인 — 자동 가림은 얼굴만 대상입니다. 글자·번호판·로고·명찰은 「가림 편집」으로 직접 확인·가리세요\n        가린 사진 1장 첨부"
     },
     {
       "name": "PC: 자동 가림 단계에서 아직 업로드 0건",
@@ -48,7 +48,7 @@
     {
       "name": "PC: 「가린 사진 첨부」로 Storage 업로드 1건",
       "ok": true,
-      "detail": "[\"https://brvimcswnwizbmipukpe.supabase.co/storage/v1/object/board-images/posts/2026-12-28/313cc224-3931-46e3-9168-c147a716c1aa.jpg\"]"
+      "detail": "[\"https://brvimcswnwizbmipukpe.supabase.co/storage/v1/object/board-images/posts/2026-12-28/110179a7-8d0c-433c-a71f-301302849bbb.jpg\"]"
     },
     {
       "name": "PC: 올라간 바이트 = 가림을 마친 캔버스 그대로(원본 아님)",
@@ -248,7 +248,7 @@
     {
       "name": "FAIL-3: 성공 뒤에야 「가린 사진 1장 첨부」 버튼 표시",
       "ok": true,
-      "detail": "가림 확인 필요한 곳은 「가림 편집」으로 덧가리세요\n        가린 사진 1장 첨부"
+      "detail": "가림 확인 — 자동 가림은 얼굴만 대상입니다. 글자·번호판·로고·명찰은 「가림 편집」으로 직접 확인·가리세요\n        가린 사진 1장 첨부"
     },
     {
       "name": "FAIL-3: 재시도로 두 얼굴 실제 가려짐",
@@ -263,12 +263,12 @@
     {
       "name": "MIX: 실패 1장 + 정상 1장 카드",
       "ok": true,
-      "detail": "{\"cards\": 2, \"failCards\": 1, \"bar\": \"자동 가림 실패 1장은 첨부할 수 없습니다 (얼굴 감지 엔진을 불러오지 못했거나 얼굴 감지에 실패했습니다.). 「다시 가림」으로 재시도하거나 삭제해 주세요.가림 확인 필요한 곳은 「가림 편집」으로 덧가리세요\\n        가린 사진 1장 첨부\", \"attachBtn\": true}"
+      "detail": "{\"cards\": 2, \"failCards\": 1, \"bar\": \"자동 가림 실패 1장은 첨부할 수 없습니다 (얼굴 감지 엔진을 불러오지 못했거나 얼굴 감지에 실패했습니다.). 「다시 가림」으로 재시도하거나 삭제해 주세요.가림 확인 — 자동 가림은 얼굴만 대상입니다. 글자·번호판·로고·명찰은 「가림 편집」으로 직접 확인·가리세요\\n        가린 사진 1장 첨부\", \"attachBtn\": true}"
     },
     {
       "name": "MIX: 실패 안내와 「가린 사진 1장 첨부」 버튼 공존",
       "ok": true,
-      "detail": "자동 가림 실패 1장은 첨부할 수 없습니다 (얼굴 감지 엔진을 불러오지 못했거나 얼굴 감지에 실패했습니다.). 「다시 가림」으로 재시도하거나 삭제해 주세요.가림 확인 필요한 곳은 「가림 편집」으로 덧가리세요\n        가린 사진 1장 첨부"
+      "detail": "자동 가림 실패 1장은 첨부할 수 없습니다 (얼굴 감지 엔진을 불러오지 못했거나 얼굴 감지에 실패했습니다.). 「다시 가림」으로 재시도하거나 삭제해 주세요.가림 확인 — 자동 가림은 얼굴만 대상입니다. 글자·번호판·로고·명찰은 「가림 편집」으로 직접 확인·가리세요\n        가린 사진 1장 첨부"
     },
     {
       "name": "MIX: 성공한 1장만 업로드(실패 사진은 Storage 0건)",
@@ -293,7 +293,7 @@
     {
       "name": "FAIL-4: 미검증에도 성공 토스트 없음 — 실패 안내만",
       "ok": true,
-      "detail": "사진 1장은 자동 가림에 실패해 첨부할 수 없습니다 (얼굴·글자 감지 시간이 초과되었습니다.). 「다시 가림」으로 재시도하거나 삭제해 주세요."
+      "detail": "사진 1장은 자동 가림에 실패해 첨부할 수 없습니다 (개인정보 글자 판독을 확인하지 못했습니다.). 「다시 가림」으로 재시도하거나 삭제해 주세요."
     },
     {
       "name": "FAIL-4: 미검증 사진 업로드 0건",
@@ -308,7 +308,7 @@
     {
       "name": "ZERO: 정상 감지 0곳은 실패가 아님(자동 감지 0곳 + 첨부 버튼)",
       "ok": true,
-      "detail": "자동 감지 0곳"
+      "detail": "자동 감지 0곳 · 직접 확인"
     },
     {
       "name": "ZERO: 0곳 감지 사진도 정상 첨부",
@@ -317,6 +317,151 @@
     },
     {
       "name": "FAIL-CLOSED: 콘솔 오류 0건",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "CONTRACT: 응답 없음·비객체·빈 객체는 미검증(fail-closed)",
+      "ok": true,
+      "detail": "[false, false]"
+    },
+    {
+      "name": "CONTRACT: 스키마 불완전(필드·regions 누락) 응답은 실패",
+      "ok": true,
+      "detail": "자동 가림 응답이 완전하지 않아 완료를 확인하지 못했습니다."
+    },
+    {
+      "name": "CONTRACT: count/regions/faces 불일치·잘못된 좌표는 실패",
+      "ok": true,
+      "detail": "[\"자동 가림 응답이 완전하지 않아 완료를 확인하지 못했습니다.\", \"얼굴 감지 결과 수가 응답과 맞지 않아 완료를 확인하지 못했습니다.\", \"자동 가림 응답이 완전하지 않아 완료를 확인하지 못했습니다.\"]"
+    },
+    {
+      "name": "CONTRACT: 미지·미완료 얼굴 엔진(unknown/none)은 실패",
+      "ok": true,
+      "detail": "얼굴 감지가 완료되지 않았습니다(엔진: mystery-engine)."
+    },
+    {
+      "name": "CONTRACT: engine off 는 force 모드(설정 꺼짐)에서 완료로 인정 + engineOff·manualReview 표시",
+      "ok": true,
+      "detail": "{\"verified\": true, \"fail\": \"\", \"count\": 0, \"faces\": 0, \"regions\": [], \"engine\": \"off\", \"ocrOff\": true, \"engineOff\": true, \"zero\": true, \"manualReview\": true, \"faceSkipped\": false}"
+    },
+    {
+      "name": "CONTRACT: engine off 라도 얼굴 감지 오류가 있으면 실패",
+      "ok": true,
+      "detail": "얼굴 감지 엔진을 불러오지 못했거나 얼굴 감지에 실패했습니다."
+    },
+    {
+      "name": "CONTRACT: 얼굴 감지 오류는 실패",
+      "ok": true,
+      "detail": "얼굴 감지 엔진을 불러오지 못했거나 얼굴 감지에 실패했습니다."
+    },
+    {
+      "name": "CONTRACT: 실제 OCR 실패·미검증·상태 불명은 실패",
+      "ok": true,
+      "detail": "[\"개인정보 글자 판독을 확인하지 못했습니다.\", \"개인정보 글자 판독을 확인하지 못했습니다.\", \"개인정보 글자 판독을 확인하지 못했습니다.\", \"글자 판독 완료 상태를 확인하지 못했습니다.\"]"
+    },
+    {
+      "name": "CONTRACT: 의도된 OCR 꺼짐(text_off/ocr_off/설정 꺼짐)은 통과 + ocrOff 표시",
+      "ok": true,
+      "detail": "[true, true, true]"
+    },
+    {
+      "name": "CONTRACT: OCR 정상 완료 응답은 통과(ocrOff 아님)",
+      "ok": true,
+      "detail": "{\"verified\": true, \"fail\": \"\", \"count\": 1, \"faces\": 1, \"regions\": [{\"x\": 10, \"y\": 10, \"w\": 40, \"h\": 40, \"kind\": \"face\"}], \"engine\": \"yunet-worker\", \"ocrOff\": false, \"engineOff\": false, \"zero\": false, \"manualReview\": true, \"faceSkipped\": false}"
+    },
+    {
+      "name": "CONTRACT: 정상 얼굴 0곳도 통과 + zero/manualReview 표시",
+      "ok": true,
+      "detail": "{\"verified\": true, \"fail\": \"\", \"count\": 0, \"faces\": 0, \"regions\": [], \"engine\": \"yunet-worker\", \"ocrOff\": true, \"engineOff\": false, \"zero\": true, \"manualReview\": true, \"faceSkipped\": false}"
+    },
+    {
+      "name": "CONTRACT: 정상 얼굴 2곳 통과 + verified===true·zero 아님",
+      "ok": true,
+      "detail": "{\"verified\": true, \"fail\": \"\", \"count\": 2, \"faces\": 2, \"regions\": [{\"x\": 10, \"y\": 10, \"w\": 40, \"h\": 40, \"kind\": \"face\"}, {\"x\": 80, \"y\": 10, \"w\": 40, \"h\": 40, \"kind\": \"face\"}], \"engine\": \"yunet-worker\", \"ocrOff\": true, \"engineOff\": false, \"zero\": false, \"manualReview\": true, \"faceSkipped\": false}"
+    },
+    {
+      "name": "GATE: photoFailed 는 verified !== true 를 요구(fail-closed)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "CONTRACT-UI: 불완전 응답은 「자동 가림 실패」·성공 토스트 없음·첨부 버튼 없음",
+      "ok": true,
+      "detail": "자동 가림 실패 | 사진 1장은 자동 가림에 실패해 첨부할 수 없습니다 (자동 가림 응답이 완전하지 않아 완료를 확인하지 못했습니다.). 「다시 가림」으로 재시도하거나 삭제해 주세요."
+    },
+    {
+      "name": "CONTRACT-UI: 불완전 응답 사진은 업로드 0건",
+      "ok": true,
+      "detail": 0
+    },
+    {
+      "name": "CONTRACT-UI: 응답 누락(null)도 실패 표시·첨부 차단",
+      "ok": true,
+      "detail": "자동 가림 실패 1장은 첨부할 수 없습니다 (자동 가림 결과를 받지 못했습니다.). 「다시 가림」으로 재시도하거나 삭제해 주세요."
+    },
+    {
+      "name": "CONTRACT-UI: 누락 응답 사진은 업로드 0건",
+      "ok": true,
+      "detail": 0
+    },
+    {
+      "name": "CONTRACT-UI: 미지 엔진 응답은 「자동 가림 실패」로 차단",
+      "ok": true,
+      "detail": "자동 가림 실패 1장은 첨부할 수 없습니다 (얼굴 감지가 완료되지 않았습니다(엔진: mystery-engine).). 「다시 가림」으로 재시도하거나 삭제해 주세요."
+    },
+    {
+      "name": "CONTRACT-UI: engine off 여도 force 감지된 1곳은 통과(「자동 가림 1곳」·첨부 버튼·직접 확인 안내)",
+      "ok": true,
+      "detail": "자동 가림 1곳 | 글자·번호판·로고는 직접 확인"
+    },
+    {
+      "name": "CONTRACT-UI: 실제 OCR 실패는 성공 토스트 없이 「자동 가림 실패」",
+      "ok": true,
+      "detail": "자동 가림 실패 1장은 첨부할 수 없습니다 (개인정보 글자 판독을 확인하지 못했습니다.). 「다시 가림」으로 재시도하거나 삭제해 주세요."
+    },
+    {
+      "name": "CONTRACT-UI: OCR 실패 사진은 업로드 0건",
+      "ok": true,
+      "detail": 0
+    },
+    {
+      "name": "CONTRACT-UI: 의도된 OCR 꺼짐 + 0곳 감지는 통과(「자동 감지 0곳」·첨부 버튼)",
+      "ok": true,
+      "detail": "자동 감지 0곳 · 직접 확인"
+    },
+    {
+      "name": "CONTRACT-UI: 0곳 감지 카드에 글자·번호판·로고 직접 확인 안내 표시",
+      "ok": true,
+      "detail": "얼굴 0곳 — 글자·번호판·로고 등 개인정보가 없는지 직접 살펴보세요"
+    },
+    {
+      "name": "CONTRACT-UI: 첨부 바에도 0곳 수동 확인 + 자동 가림은 얼굴만 대상 안내",
+      "ok": true,
+      "detail": "가림 확인 — 자동 가림은 얼굴만 대상입니다. 글자·번호판·로고·명찰은 「가림 편집」으로 직접 확인·가리세요. 자동 감지 0곳 1장은 얼굴·글자·번호판·로고가 없는지 사진을 직접 살펴보세요\n        가린 사진 1장 첨부"
+    },
+    {
+      "name": "CONTRACT-UI: 0곳 성공 토스트에도 직접 확인 안내",
+      "ok": true,
+      "detail": "자동 감지 결과 가릴 곳이 0곳입니다. 얼굴·글자·번호판·로고 등 개인정보가 없는지 사진을 직접 확인하고, 있으면 「가림 편집」으로 가리세요."
+    },
+    {
+      "name": "CONTRACT-UI: 의도된 OCR 꺼짐 0곳 사진은 정상 첨부 1건",
+      "ok": true,
+      "detail": 1
+    },
+    {
+      "name": "CONTRACT-UI: OCR 정상 완료 + 얼굴 1곳은 통과(「자동 가림 1곳」·첨부 버튼)",
+      "ok": true,
+      "detail": "자동 가림 1곳 | 글자·번호판·로고는 직접 확인"
+    },
+    {
+      "name": "CONTRACT-UI: OCR 정상 완료 사진 업로드 1건",
+      "ok": true,
+      "detail": 2
+    },
+    {
+      "name": "CONTRACT-UI: 콘솔 오류 0건",
       "ok": true,
       "detail": "[]"
     },
@@ -338,7 +483,7 @@
     {
       "name": "모바일: 가린 사진 첨부 성공",
       "ok": true,
-      "detail": 7
+      "detail": 9
     },
     {
       "name": "모바일: 콘솔 오류 0건",
@@ -348,37 +493,47 @@
   ],
   "uploads": [
     {
-      "url": "https://brvimcswnwizbmipukpe.supabase.co/storage/v1/object/board-images/posts/2026-12-28/313cc224-3931-46e3-9168-c147a716c1aa.jpg",
+      "url": "https://brvimcswnwizbmipukpe.supabase.co/storage/v1/object/board-images/posts/2026-12-28/110179a7-8d0c-433c-a71f-301302849bbb.jpg",
       "bytes": 44007,
       "sha256": "cfa26728c61c11122753ce28d111fe2037f2a9b79144f9449e09d1787ccc82a0"
     },
     {
-      "url": "https://brvimcswnwizbmipukpe.supabase.co/storage/v1/object/board-images/posts/2026-12-28/89be6137-05f2-4320-87f0-dac805f52af0.jpg",
+      "url": "https://brvimcswnwizbmipukpe.supabase.co/storage/v1/object/board-images/posts/2026-12-28/203c1ad5-2ec3-4edc-974b-d313e294aaae.jpg",
       "bytes": 39726,
       "sha256": "10437869d52d5627ae8fe49e30647eb0f071b482cedabf9c113059f07c794587"
     },
     {
-      "url": "https://brvimcswnwizbmipukpe.supabase.co/storage/v1/object/board-images/posts/2026-12-28/2e3f6628-d68b-4326-b99c-8df8f47c4408.jpg",
+      "url": "https://brvimcswnwizbmipukpe.supabase.co/storage/v1/object/board-images/posts/2026-12-28/a35ef26a-1e76-4a45-b8c2-f376044e1111.jpg",
       "bytes": 44007,
       "sha256": "cfa26728c61c11122753ce28d111fe2037f2a9b79144f9449e09d1787ccc82a0"
     },
     {
-      "url": "https://brvimcswnwizbmipukpe.supabase.co/storage/v1/object/board-images/posts/2026-12-28/645d7ba9-5ffb-447f-bd33-5b774520d12d.jpg",
+      "url": "https://brvimcswnwizbmipukpe.supabase.co/storage/v1/object/board-images/posts/2026-12-28/04790b0d-61c0-49d8-ab57-92b3a61e63ab.jpg",
       "bytes": 44094,
       "sha256": "4c039b3afdcef6c60fc693bf8baa8263f8ebf9d613e38324113fbb7dd9597a16"
     },
     {
-      "url": "https://brvimcswnwizbmipukpe.supabase.co/storage/v1/object/board-images/posts/2026-12-28/083ddd2a-442f-4705-bff4-e9f61f081017.jpg",
+      "url": "https://brvimcswnwizbmipukpe.supabase.co/storage/v1/object/board-images/posts/2026-12-28/05462ad1-a41a-454a-858c-ccf074a95df2.jpg",
       "bytes": 44007,
       "sha256": "cfa26728c61c11122753ce28d111fe2037f2a9b79144f9449e09d1787ccc82a0"
     },
     {
-      "url": "https://brvimcswnwizbmipukpe.supabase.co/storage/v1/object/board-images/posts/2026-12-28/a71b9f2a-fd62-408d-be82-eea171239840.jpg",
+      "url": "https://brvimcswnwizbmipukpe.supabase.co/storage/v1/object/board-images/posts/2026-12-28/ed6395d2-19f1-4c48-8240-be60cdf2b245.jpg",
       "bytes": 1863,
       "sha256": "d17163f719beca7e8c983d2e19bb0159967a0317935f68e8b6a972cd5cd98cb7"
     },
     {
-      "url": "https://brvimcswnwizbmipukpe.supabase.co/storage/v1/object/board-images/posts/2026-12-28/eb4c2d46-2ef5-4005-9f97-53b597fb5e4e.jpg",
+      "url": "https://brvimcswnwizbmipukpe.supabase.co/storage/v1/object/board-images/posts/2026-12-28/761ab805-8ed9-48f1-b731-4ae9927157ee.jpg",
+      "bytes": 52473,
+      "sha256": "81dc86c253154504b828b4057e57e76b86918da26254bcdefeb6c20d29f942cd"
+    },
+    {
+      "url": "https://brvimcswnwizbmipukpe.supabase.co/storage/v1/object/board-images/posts/2026-12-28/8dcd9e65-ca58-4321-8ed0-6bf5c3a3b984.jpg",
+      "bytes": 52473,
+      "sha256": "81dc86c253154504b828b4057e57e76b86918da26254bcdefeb6c20d29f942cd"
+    },
+    {
+      "url": "https://brvimcswnwizbmipukpe.supabase.co/storage/v1/object/board-images/posts/2026-12-28/7d726ea9-a720-445a-93d5-6d814ce99aee.jpg",
       "bytes": 39709,
       "sha256": "eeae42c6bbbd459443e19034374ebdb8ea14e1f0f157ec5e81c43d1c6235375d"
     }
@@ -394,8 +549,8 @@
     }
   ],
   "summary": {
-    "total": 69,
-    "passed": 69,
+    "total": 98,
+    "passed": 98,
     "failed": []
   }
 }

@@ -520,6 +520,11 @@ a.bd-page .bd-spin,
   background: rgba(12, 26, 23, .66); color: #fff; font-size: 10px; font-weight: 700; letter-spacing: -.01em;
 }
 #writeModal .bd-imgprev .bd-ptag.is-none { background: rgba(15, 118, 110, .92); }
+#writeModal .bd-imgprev .bd-pnote {
+  position: absolute; left: 4px; bottom: 4px; max-width: calc(100% - 80px);
+  padding: 2px 6px; border-radius: 6px; background: rgba(12, 26, 23, .7);
+  color: #fff; font-size: 10px; font-weight: 600; line-height: 1.35; letter-spacing: -.01em;
+}
 #writeModal .bd-imgprev .bd-ptag.is-fail { background: #1B3A34; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .4); }
 #writeModal .bd-imgprev > div.bd-pcard.is-fail { border-color: #9FB5B0; }
 #writeModal .bd-imgprev .bd-pedit:disabled { opacity: .6; cursor: wait; }

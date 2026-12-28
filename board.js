@@ -1235,28 +1235,102 @@ const HB = (function () {
     return new Blob([u8], { type: mime });
   }
 
-  /* 자동 가림 결과가 실패·미검증인지 판정한다(정상이면 빈 문자열).
-     얼굴 감지 error · 글자 판독 textError(실제 판독 실패) · textUnverified 를 실패로 본다.
-     단 'text_off'/'ocr_off' 는 이 화면(index.html)에 글자 판독 스크립트가 없어 글자 자동 가림을
-     쓰지 않는 정상 상태다 — 게시판 자동 가림은 얼굴이 대상이고 글자·번호판은 「가림 편집」으로 수동으로 가린다.
-     실패로 판정되면 그 사진은 원본/일부 가림 상태 그대로 두고 업로드에서 막는다(fail-closed). */
-  function maskFailReason(res) {
-    if (!res || typeof res !== 'object') return '자동 가림 결과를 받지 못했습니다.';
-    const fErr = String(res.error || '').trim();
-    const tErr = String(res.textError || '').trim();
-    const textOff = !tErr || tErr === 'text_off' || tErr === 'ocr_off';
-    const textFailed = !textOff || res.textUnverified === true;
-    if (!fErr && !textFailed) return '';
-    const raw = (fErr + ' ' + tErr).trim();
-    if (/시간\s*초과|timeout/i.test(raw)) return '얼굴·글자 감지 시간이 초과되었습니다.';
-    if (fErr) {
-      if (/face|얼굴|yunet|engine|model|worker|hseface/i.test(fErr)) return '얼굴 감지 엔진을 불러오지 못했거나 얼굴 감지에 실패했습니다.';
-      return '자동 가림 결과를 확인하지 못했습니다.';
+  /* 자동 가림 응답 계약 — JSARedact.autoMaskCanvas(cv, {force:true}) 가 돌려주는 완료 응답의
+     필수 구조와 완료 조건을 검사한다. 하나라도 확인되지 않으면 미검증(fail-closed)으로 막는다.
+       · 응답 스키마: error/textError/textUnverified/unverified/engine/textEngine(문자·불리언),
+         count·faces(0 이상 정수), regions(배열, 길이 = count, 각 좌표는 유효한 숫자),
+         faces 수 = kind:'face' 영역 수
+       · 얼굴 감지 완료: error 없음 + engine 이 실제 완료 엔진(yunet-worker | yunet-main) 또는
+         'off'(사용자 설정이 꺼져 faceEngine 이 'off' 를 보고하여도 게시판은 force:true 로 얼굴 감지를
+         강제하므로 error 없이 구조가 맞으면 완료로 인정 — engineOff 로 구분). 'none'/'idle'/
+         'yunet-loading'/미지 값은 완료가 아니다.
+       · 글자 판독(OCR): 의도적 꺼짐('text_off'/'ocr_off' 또는 설정을 꺼 detectText 를 건너뛴 상태)은
+         실패가 아니지만 수동 확인 안내를 남긴다. 실제 OCR 오류·미검증(textUnverified/unverified)은 실패다.
+     자동 가림 범위는 사람 얼굴만이다 — 글자·번호판·로고·명찰은 「가림 편집」으로 수동 확인·가림,
+     EXIF 등 파일 메타데이터 제거는 보장하지 않는다. */
+  const MASK_FACE_DONE = ['yunet-worker', 'yunet-main'];
+  const MASK_OCR_OFF = ['text_off', 'ocr_off'];
+
+  /* 응답 검증 결과 — verified===true 일 때만 통과. 실패 시 fail 에 사유, 기타 필드는 0/빈 값. */
+  function maskResultVerdict(res) {
+    const failVerdict = (fail, extra) => Object.assign({
+      verified: false, fail: fail, count: 0, faces: 0, regions: [], engine: '',
+      ocrOff: false, engineOff: false, zero: false, manualReview: true, faceSkipped: false
+    }, extra || {});
+    if (!res || typeof res !== 'object' || Array.isArray(res)) {
+      return failVerdict('자동 가림 결과를 받지 못했습니다.');
     }
-    return '개인정보 글자 판독을 마치지 못했습니다.';
+    const isNum = (v) => typeof v === 'number' && isFinite(v);
+    const isInt = (v) => isNum(v) && Math.floor(v) === v && v >= 0;
+    const schemaOk = typeof res.error === 'string'
+      && typeof res.textError === 'string'
+      && typeof res.textUnverified === 'boolean'
+      && typeof res.unverified === 'boolean'
+      && typeof res.engine === 'string'
+      && typeof res.textEngine === 'string'
+      && isInt(res.count) && isInt(res.faces)
+      && Array.isArray(res.regions) && res.regions.length === res.count
+      && res.regions.every((r) => r && typeof r === 'object'
+        && isNum(r.x) && isNum(r.y) && isNum(r.w) && isNum(r.h) && r.w > 0 && r.h > 0);
+    if (!schemaOk) {
+      return failVerdict('자동 가림 응답이 완전하지 않아 완료를 확인하지 못했습니다.');
+    }
+    const faceRegions = res.regions.filter((r) => r.kind === 'face').length;
+    if (faceRegions !== res.faces) {
+      return failVerdict('얼굴 감지 결과 수가 응답과 맞지 않아 완료를 확인하지 못했습니다.');
+    }
+    const engine = res.engine.trim();
+    const fErr = res.error.trim();
+    if (fErr) {
+      if (/시간\s*초과|timeout/i.test(fErr)) return failVerdict('얼굴 감지 시간이 초과되었습니다.', { engine: engine });
+      if (/face|얼굴|yunet|engine|model|worker|hseface/i.test(fErr)) {
+        return failVerdict('얼굴 감지 엔진을 불러오지 못했거나 얼굴 감지에 실패했습니다.', { engine: engine });
+      }
+      return failVerdict('자동 가림 결과를 확인하지 못했습니다.', { engine: engine });
+    }
+    /* R.faceEngine() 은 사용자가 JSA 「사람 자동 가리기」를 꺼 두면(settings.person=false) 강제 감지
+       (force:true)가 실제로 끝난 뒤에도 'off' 를 돌려준다. 게시판은 항상 force:true 로 호출하므로
+       error 없이 구조가 맞는 'off' 는 의도적 꺼짐/미완료로 오판하지 않고 완료 결과로 인정한다(engineOff).
+       단 engine 'off' 라도 앞의 error 검사에서 얼굴 감지 오류가 있으면 실패이며, 'none'/'idle'/
+       'yunet-loading'/미지 값은 완료로 보지 않는다. */
+    const engineOff = engine === 'off';
+    if (!engineOff && MASK_FACE_DONE.indexOf(engine) === -1) {
+      return failVerdict('얼굴 감지가 완료되지 않았습니다(엔진: ' + (engine || '알 수 없음') + ').', { engine: engine });
+    }
+    /* 글자 판독 — 의도적 꺼짐과 실제 실패·미검증을 구분 */
+    if (res.textUnverified === true) {
+      return failVerdict('개인정보 글자 판독을 확인하지 못했습니다.', { engine: engine });
+    }
+    const tErr = res.textError.trim();
+    const textEngine = res.textEngine.trim();
+    let ocrOff = false;
+    if (MASK_OCR_OFF.indexOf(tErr) !== -1) {
+      ocrOff = true;                       /* 의도적 OCR 꺼짐 — 실패 아님, 수동 확인 안내 */
+    } else if (tErr) {
+      if (/시간\s*초과|timeout/i.test(tErr)) {
+        return failVerdict('개인정보 글자 판독 시간이 초과되었습니다.', { engine: engine });
+      }
+      return failVerdict('개인정보 글자 판독을 마치지 못했습니다.', { engine: engine });
+    } else if (res.unverified === true) {
+      return failVerdict('개인정보 글자 판독을 확인하지 못했습니다.', { engine: engine });
+    } else if (textEngine === '') {
+      /* 설정에서 글자 자동 가림을 꺼 detectText 자체를 건너뛴 정상 상태 */
+      ocrOff = true;
+    } else if (textEngine === 'none') {
+      return failVerdict('글자 판독 완료 상태를 확인하지 못했습니다.', { engine: engine });
+    }
+    return {
+      verified: true, fail: '', count: res.count, faces: res.faces, regions: res.regions,
+      engine: engine, ocrOff: ocrOff, engineOff: engineOff, zero: res.count === 0,
+      manualReview: true, faceSkipped: false
+    };
   }
-  /* 실패·미검증 사진인지 — 이 사진은 「다시 가림」이 성공하기 전에는 업로드할 수 없다 */
-  function photoFailed(p) { return !!(p && (p.error || p.verified === false)); }
+  /* 기존 이름 유지 — 실패 사유 문자열(정상이면 빈 문자열) */
+  function maskFailReason(res) { return maskResultVerdict(res).fail; }
+  /* 실패·미검증 사진인지 — verified === true 가 "명시적으로 확인된" 경우에만 통과한다.
+     verified 누락·미지(undefined)·비정상 값 모두 fail-closed. 이 사진은 「다시 가림」이 성공하기 전에는
+     업로드할 수 없다. */
+  function photoFailed(p) { return !p || p.verified !== true || !!p.error; }
 
   /* 사진 한 장 → 캔버스(긴 변 PHOTO_SIDE) → 얼굴 자동 모자이크 → 가려진 JPEG dataURL.
      자동 가림이 오류·미검증으로 끝나면 error 를 채워 돌려준다(업로드 차단 근거). */
@@ -1277,25 +1351,27 @@ const HB = (function () {
     ctx.fillRect(0, 0, w, h);
     ctx.drawImage(img, 0, 0, w, h);
     let res = null;
-    let fail = '';
+    let verdict = null;
     /* force: JSA 화면에서 「사람 자동 가리기」를 꺼 두었어도 게시판 사진은 항상 사람을 찾아 가린다 */
     try {
       res = await R.autoMaskCanvas(cv, { force: true });
-      fail = maskFailReason(res);
+      verdict = maskResultVerdict(res);
     } catch (err) {
       res = null;
-      fail = '자동 가림 처리 중 오류가 발생했습니다.';
+      verdict = { verified: false, fail: '자동 가림 처리 중 오류가 발생했습니다.', count: 0, faces: 0,
+        regions: [], engine: '', ocrOff: false, engineOff: false, zero: false, manualReview: true, faceSkipped: false };
     }
-    const ok = !fail;
+    const ok = verdict.verified === true;
     return {
       name: file.name || 'photo.jpg',
       dataUrl: cv.toDataURL('image/jpeg', PHOTO_QUALITY),
       w: w, h: h,
       regions: (res && Array.isArray(res.regions)) ? res.regions : [],
-      autoCount: (ok && res && res.count) ? res.count : 0,
+      autoCount: (ok && verdict.count) ? verdict.count : 0,
       edited: false,
-      error: fail,
+      error: ok ? '' : verdict.fail,
       verified: ok,
+      ocrOff: verdict.ocrOff === true,
       retrying: false
     };
   }
@@ -1390,8 +1466,8 @@ const HB = (function () {
     /* 성공 토스트는 실제로 자동 가림이 끝난 사진에만 — 실패 사진에는 띄우지 않는다 */
     if (okCount) {
       toast(okPlaces
-        ? `자동으로 ${okPlaces}곳을 가렸습니다. 회사 마크·명찰·번호판은 「가림 편집」으로 덧가리세요.`
-        : '자동 감지 결과 가릴 곳이 0곳입니다. 사람이 있으면 「가림 편집」으로 직접 가리세요.', 'ok');
+        ? `자동으로 ${okPlaces}곳을 가렸습니다. 자동 가림은 얼굴만 대상입니다 — 글자·번호판·로고·명찰은 「가림 편집」으로 직접 확인·가리세요.`
+        : '자동 감지 결과 가릴 곳이 0곳입니다. 얼굴·글자·번호판·로고 등 개인정보가 없는지 사진을 직접 확인하고, 있으면 「가림 편집」으로 가리세요.', 'ok');
     }
     if (failCount) {
       toast(`사진 ${failCount}장은 자동 가림에 실패해 첨부할 수 없습니다${lastFail ? ` (${lastFail})` : ''}. 「다시 가림」으로 재시도하거나 삭제해 주세요.`, 'error');
@@ -1473,36 +1549,40 @@ const HB = (function () {
       ctx.fillRect(0, 0, cv.width, cv.height);
       ctx.drawImage(img, 0, 0, cv.width, cv.height);
       let res = null;
-      let fail = '';
+      let verdict = null;
       try {
         res = await R.autoMaskCanvas(cv, { force: true });
-        fail = maskFailReason(res);
+        verdict = maskResultVerdict(res);
       } catch (err) {
         res = null;
-        fail = '자동 가림 처리 중 오류가 발생했습니다.';
+        verdict = { verified: false, fail: '자동 가림 처리 중 오류가 발생했습니다.', count: 0, faces: 0,
+          regions: [], engine: '', ocrOff: false, engineOff: false, zero: false, manualReview: true, faceSkipped: false };
       }
       /* 기다리는 사이 사진이 삭제·첨부됐으면 결과를 버린다 */
       if (state.pending.indexOf(p) === -1) return;
-      const ok = !fail;
+      const ok = verdict.verified === true;
+      const fail = ok ? '' : verdict.fail;
       p.dataUrl = cv.toDataURL('image/jpeg', PHOTO_QUALITY);
       p.w = cv.width; p.h = cv.height;
       p.regions = (res && Array.isArray(res.regions)) ? res.regions : [];
-      p.autoCount = (ok && res && res.count) ? res.count : 0;
+      p.autoCount = (ok && verdict.count) ? verdict.count : 0;
       p.edited = false;
       p.error = fail;
       p.verified = ok;
+      p.ocrOff = verdict.ocrOff === true;
       renderImagePreview();
       if (!ok) {
         toast(`자동 가림에 다시 실패했습니다 (${fail}). 「다시 가림」으로 재시도하거나 사진을 삭제해 주세요.`, 'error');
       } else {
         toast(p.autoCount
-          ? `자동으로 ${p.autoCount}곳을 가렸습니다. 회사 마크·명찰·번호판은 「가림 편집」으로 덧가리세요.`
-          : '자동 감지 결과 가릴 곳이 0곳입니다. 사람이 있으면 「가림 편집」으로 직접 가리세요.', 'ok');
+          ? `자동으로 ${p.autoCount}곳을 가렸습니다. 자동 가림은 얼굴만 대상입니다 — 글자·번호판·로고·명찰은 「가림 편집」으로 직접 확인·가리세요.`
+          : '자동 감지 결과 가릴 곳이 0곳입니다. 얼굴·글자·번호판·로고 등 개인정보가 없는지 사진을 직접 확인하고, 있으면 「가림 편집」으로 가리세요.', 'ok');
       }
     } catch (err) {
       if (state.pending.indexOf(p) !== -1) {
         p.error = p.error || '자동 가림 처리 중 오류가 발생했습니다.';
         p.verified = false;
+        p.ocrOff = false;
         renderImagePreview();
       }
       toast(errMsg(err, '자동 가림을 다시 시도하지 못했습니다.'), 'error');
@@ -1574,10 +1654,18 @@ const HB = (function () {
       </div>`);
     const pending = state.pending.map((p, i) => {
       const bad = photoFailed(p);
+      const zero = !bad && !p.autoCount && !p.edited;
       const tag = bad ? '자동 가림 실패'
         : (p.autoCount
           ? `자동 가림 ${p.autoCount}곳${p.edited ? ' · 손봄' : ''}`
-          : (p.edited ? '손으로 가림' : '자동 감지 0곳'));
+          : (p.edited ? '손으로 가림' : '자동 감지 0곳 · 직접 확인'));
+      const tip = bad ? (p.error || '자동 가림 실패')
+        : (tag + ' — 자동 가림은 얼굴만 대상입니다. 글자·번호판·로고·명찰은 「가림 편집」으로 직접 확인·가리세요.');
+      /* 자동 가림은 얼굴만 대상 — 0곳이어도 글자·번호판·로고 등 잔여 개인정보를 직접 살피도록 안내 */
+      const note = bad ? ''
+        : (zero
+          ? '<span class="bd-pnote">얼굴 0곳 — 글자·번호판·로고 등 개인정보가 없는지 직접 살펴보세요</span>'
+          : '<span class="bd-pnote">글자·번호판·로고는 직접 확인</span>');
       const btns = bad
         ? `<button type="button" class="bd-pedit" onclick="HB.retryPhoto(${i})"${p.retrying ? ' disabled' : ''}>다시 가림</button>
         <button type="button" class="bd-pdel" onclick="HB.removePhoto(${i})" aria-label="사진 삭제">×</button>`
@@ -1585,14 +1673,17 @@ const HB = (function () {
         <button type="button" class="bd-pdel" onclick="HB.removePhoto(${i})" aria-label="사진 삭제">×</button>`;
       return `<div class="bd-pcard${bad ? ' is-fail' : ''}">
         <img src="${esc(p.dataUrl)}" alt="가림 확인 중인 사진 ${i + 1}">
-        <span class="bd-ptag${bad ? ' is-fail' : (p.autoCount || p.edited ? '' : ' is-none')}" title="${esc(bad ? (p.error || '자동 가림 실패') : tag)}">${esc(tag)}</span>
+        <span class="bd-ptag${bad ? ' is-fail' : (p.autoCount || p.edited ? '' : ' is-none')}" title="${esc(tip)}">${esc(tag)}</span>
+        ${note}
         ${btns}
       </div>`;
     });
     box.innerHTML = uploaded.concat(pending).join('');
     const barBox = $('wAttachBar');
     if (barBox) {
-      const okN = state.pending.filter((p) => !photoFailed(p)).length;
+      const okList = state.pending.filter((p) => !photoFailed(p));
+      const okN = okList.length;
+      const zeroN = okList.filter((p) => !p.autoCount && !p.edited).length;
       const badList = state.pending.filter(photoFailed);
       const badN = badList.length;
       const reasons = Array.from(new Set(badList.map((p) => p.error || '자동 가림 실패')));
@@ -1601,7 +1692,7 @@ const HB = (function () {
         html += `<span><b>자동 가림 실패 ${badN}장</b>은 첨부할 수 없습니다${reasons.length ? ` (${esc(reasons.join(' · '))})` : ''}. 「다시 가림」으로 재시도하거나 삭제해 주세요.</span>`;
       }
       if (okN) {
-        html += `<span><b>가림 확인</b> 필요한 곳은 「가림 편집」으로 덧가리세요</span>
+        html += `<span><b>가림 확인</b> — 자동 가림은 얼굴만 대상입니다. 글자·번호판·로고·명찰은 「가림 편집」으로 직접 확인·가리세요${zeroN ? `. 자동 감지 0곳 ${zeroN}장은 얼굴·글자·번호판·로고가 없는지 사진을 직접 살펴보세요` : ''}</span>
         <button type="button" class="bd-btn bd-btn-sm" onclick="HB.attachPhotos()">가린 사진 ${okN}장 첨부</button>`;
       }
       barBox.innerHTML = html ? `<div class="bd-attachbar${badN ? ' is-fail' : ''}">${html}</div>` : '';
@@ -1750,6 +1841,7 @@ const HB = (function () {
     openWrite, closeWrite, setWriteCat, submitPost, openEdit,
     pickImages, onImagesPicked, removeImage, editPhoto, retryPhoto, removePhoto, attachPhotos,
     checkSpam: (title, content) => spamReason(title, content),
+    checkMaskResult: (res) => maskResultVerdict(res),
     submitComment, deleteComment, deletePost, loadPosts,
     goPage, setPageSize,
     isAdmin: () => state.isAdmin,
