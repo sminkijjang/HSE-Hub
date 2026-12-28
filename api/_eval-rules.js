@@ -160,24 +160,30 @@ function buildEvalBlock(rules) {
     const fEx = rules.freq && rules.freq.items.length ? rules.freq.items[rules.freq.items.length - 1].label : '3';
     const sEx = rules.sev && rules.sev.items.length ? rules.sev.items[rules.sev.items.length - 1].label : '4';
     lines.push('- freq: 위 빈도 단계의 표기 그대로(예: "' + fEx + '"). sev: 강도 단계 표기 그대로(예: "' + sEx + '").');
+    lines.push('- freq·sev 값에는 단계 표기 하나만 적는다(예: freq "2", sev "3"). 설명·괄호·확인 메모·"Check" 같은 문구를 숫자 뒤에 붙이지 않는다 — 확인할 내용은 needCheck 에 적는다.');
     lines.push('- score: 계산식으로 계산한 위험도 숫자(문자열). 예: ' + (rules.formula || '빈도×강도') + '.');
     lines.push('- grade: 위 등급 기준표에 있는 이름만 그대로. 기준에 없는 값이면 빈 문자열.');
     lines.push('- residual: 감소대책을 반영한 뒤 남는 위험도(재평가가 필요할 때만, 같은 계산식으로).');
   } else if (rules.kind === 'checklist') {
+    const cLabels = (rules.check && rules.check.items) ? rules.check.items.map(function (it) { return it.label; }) : [];
+    const okL = cLabels[0] || '적정';
+    const ngL = cLabels[1] || '보완';
     if (rules.check && rules.check.items && rules.check.items.length) {
-      lines.push('- check: 위 판정 단계 표기 중 하나만 그대로(' + rules.check.items.map(function (it) { return it.label; }).join(' · ') + '). 그 밖의 표기를 만들지 않는다.');
+      lines.push('- check: 위 판정 단계 표기 중 하나만 그대로(' + cLabels.join(' · ') + '). 설명·괄호·메모를 붙이지 않는다. 그 밖의 표기를 만들지 않는다.');
     } else {
-      lines.push('- check: 위 단계 표기(예: 상·중·하 또는 O·X) 중 하나. 그 밖의 표기를 만들지 않는다.');
+      lines.push('- check: 위 단계 표기(예: 상·중·하 또는 O·X) 중 하나만 그대로. 그 밖의 표기를 만들지 않는다.');
     }
-    lines.push('- hazard: 질문형 세부 점검 항목으로 쓴다(예: "방호장치가 정상 작동하는가?").');
-    lines.push('- measure: 판정이 「보완」일 때 개선대책을 적는다(「적정」이면 현재 조치 유지).');
+    lines.push('- hazard: 안전 조치가 되어 있는지·지켜지고 있는지를 묻는 긍정형 질문으로 쓴다(예: "방호장치가 정상 작동하는가?", "작업대 주변이 정리되어 있는가?"). 위험이 존재하는지를 묻는 부정형(예: "장애물이 배치되어 있는가?")으로 쓰지 않는다.');
+    lines.push('- check 판정 기준: 질문의 조건이 사진·입력정보에서 확인되거나 조치가 이행되고 있으면 「' + okL + '」, 미흡·누락이 보이거나 확인되지 않으면 「' + ngL + '」. 근거가 잘 보이지 않는다는 이유만으로 모든 항목을 「' + ngL + '」으로 기울이지 말고, 확인되는 항목은 「' + okL + '」으로 판정한다. 추정으로 판정한 항목은 needCheck 에 적는다.');
+    lines.push('- measure: 판정이 「' + ngL + '」일 때 개선대책을 적는다(「' + okL + '」이면 현재 조치 유지).');
     lines.push('- score·grade·residual 은 빈 문자열.');
   } else if (rules.kind === 'level3') {
     if (rules.grades.length) {
-      lines.push('- grade: 위 등급(위험성 수준) 표기 중 하나만 그대로(' + rules.grades.map(function (g) { return g.label; }).join(' · ') + '). 그 밖의 표기를 만들지 않는다.');
+      lines.push('- grade: 위 등급(위험성 수준) 표기 중 하나만 그대로(' + rules.grades.map(function (g) { return g.label; }).join(' · ') + '). 설명·괄호·메모를 붙이지 않는다. 그 밖의 표기를 만들지 않는다.');
     } else {
       lines.push('- grade: 위험성 수준 표기 중 하나만 그대로. 그 밖의 표기를 만들지 않는다.');
     }
+    lines.push('- grade 판정 기준: 위 등급별 조치 설명을 기준으로 위험성 수준을 가장 가까운 단계 하나로 정한다. 설명을 등급 칸에 함께 적지 않는다.');
     lines.push('- measure: 등급에 따른 감소대책을 적는다.');
     lines.push('- score·freq·sev·residual·check·m4 는 빈 문자열.');
   } else if (rules.kind === 'fourm') {

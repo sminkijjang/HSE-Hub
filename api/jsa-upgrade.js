@@ -157,12 +157,12 @@ const SCHEMA = {
                     hazard: { type: 'string', description: '위험 요소' },
                     controls: { type: 'array', items: { type: 'string' }, description: '이 위험요인에 해당하는 구체적인 복수 예방대책, 한 항목에 한 대책' },
                     /* Q34-03 — 평가 기법을 고른 경우 일반·영상·일괄과 같은 칸을 함께 채운다 */
-                    freq: { type: 'string', description: '빈도(가능성) — 고른 기법의 단계 표기' },
-                    sev: { type: 'string', description: '강도(중대성) — 고른 기법의 단계 표기' },
+                    freq: { type: 'string', description: '빈도(가능성) — 고른 기법의 단계 표기 하나만(예: "2"). 설명·메모·괄호를 붙이지 않는다' },
+                    sev: { type: 'string', description: '강도(중대성) — 고른 기법의 단계 표기 하나만(예: "3"). 설명·메모·괄호를 붙이지 않는다' },
                     score: { type: 'string', description: '위험도(계산식으로 계산한 숫자)' },
-                    grade: { type: 'string', description: '위험도 등급 — 규칙의 등급 이름 그대로' },
+                    grade: { type: 'string', description: '위험도 등급 — 규칙의 등급 이름만 그대로(설명·메모를 붙이지 않는다)' },
                     residual: { type: 'string', description: '감소대책 후 잔여위험도' },
-                    check: { type: 'string', description: '체크리스트 판정(규칙의 판정 표기 그대로)' },
+                    check: { type: 'string', description: '체크리스트 판정 — 규칙의 판정 표기 하나만 그대로(예: "적정"·"보완"). 설명·메모를 붙이지 않는다' },
                     m4: { type: 'string', description: '4M 구분(인적·기계적·작업환경·관리적)' }
                   },
                   required: ['hazard', 'controls']
@@ -293,6 +293,32 @@ function phaseIndex(name) {
   return -1;
 }
 
+/* AI 응답의 평가 칸(EVAL_FIELDS)을 위험요소 쌍에 복사한다.
+   freq·sev 에 「척도 표기 + 확인 메모」가 붙어 오면(예: "2Check 작업대 주변 통로 상태확인 필요")
+   선행 척도 숫자만 남기고 메모는 scaleMemo 로 분리한다. */
+function copyEvalFields(pair, src, evalRules) {
+  EVAL_FIELDS.forEach(function (k) {
+    if (k === 'freq' || k === 'sev') {
+      const raw = cleanText(src && src[k], 200);
+      if (!raw) return;
+      const sc = evalRules && (k === 'freq' ? evalRules.freq : evalRules.sev);
+      const sp = sc ? ES.splitScaleValue(sc, raw) : null;
+      if (sp && sp.exact) { pair[k] = sp.label; return; }
+      if (sp && !sp.exact) {
+        pair[k] = sp.label;
+        const lbl = sc.label || (k === 'freq' ? '빈도' : '강도');
+        const bit = lbl + ' 확인 메모 분리 — "' + sp.memo.slice(0, 120) + '" (숫자 ' + sp.label + '로 계산)';
+        pair.scaleMemo = pair.scaleMemo ? pair.scaleMemo + ' / ' + bit : bit;
+        return;
+      }
+      pair[k] = cleanText(raw, 24);
+      return;
+    }
+    const v = cleanText(src && src[k], k === 'residual' ? 200 : 24);
+    if (v) pair[k] = v;
+  });
+}
+
 /* Q34-03 — 업그레이드 정규화도 일반·영상·일괄과 같은 엄격 평가 점수 계약을 적용한다. */
 function applyUpgradeEval(pair, evalRules) {
   if (!pair || !evalRules) return;
@@ -309,6 +335,7 @@ function applyUpgradeEval(pair, evalRules) {
     pair.scoreSource = 'computed';
     delete pair.evalPending;
     if (pair.aiScore || pair.aiGrade) { pair.reviewRequired = '1'; pair.reviewLabel = 'AI 제공 점수 보정됨 — 재검토 필요'; }
+    if (pair.scaleMemo) { pair.reviewRequired = '1'; pair.reviewLabel = 'AI 값 정리(검토 필요) — ' + pair.scaleMemo; }
   } else {
     const hasInput = !!(cleanText(pair.freq, 24) || cleanText(pair.sev, 24));
     if (hasInput || hadS || hadG) {
@@ -381,10 +408,7 @@ function normalize(raw, detailLevel, hasImages, opts) {
       const ct = cleanText(COV.controlsText(h), detailed ? 16000 : 6000, tstat);
       if (!hz && !ct) return;
       const pair = { hazard: hz, control: ct };
-      EVAL_FIELDS.forEach(function (k) {
-        const v = cleanText(h && h[k], k === 'residual' ? 200 : 24);
-        if (v) pair[k] = v;
-      });
+      copyEvalFields(pair, h, evalRules);
       applyUpgradeEval(pair, evalRules);
       pairs.push(pair);
     });
@@ -393,7 +417,7 @@ function normalize(raw, detailLevel, hasImages, opts) {
       const ct = cleanText(COV.controlsText(it), detailed ? 16000 : 6000, tstat);
       if (hz || ct) {
         const pair = { hazard: hz, control: ct };
-        EVAL_FIELDS.forEach(function (k) { const v = cleanText(it[k], k === 'residual' ? 200 : 24); if (v) pair[k] = v; });
+        copyEvalFields(pair, it, evalRules);
         applyUpgradeEval(pair, evalRules);
         pairs.push(pair);
       }

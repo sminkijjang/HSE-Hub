@@ -1105,13 +1105,13 @@
         <p class="text-[11px] text-slate-500 mb-2">출력은 ③ 검토·편집의 <a href="#reviewGate" class="underline font-bold">검토 완료</a> 바로 아래에 표시됩니다.</p>
         <p id="previewFormatNote" class="text-[11px] text-slate-500 mb-1">A4 세로 · 표준 양식 · 분석표 4열 고정(점수 열 없음) · 페이지마다 제목 반복</p>
         <p id="pdfButtonNote" class="text-[11px] text-slate-500 mb-2.5">📱 「PDF / 인쇄」를 누르면 <b>PDF 파일을 직접 만들어</b> 공유(파일에 저장)·다운로드로 넘겨 줍니다. 인쇄 창이 필요하면 결과 패널의 「인쇄 창 열기」를 누르세요.</p>
-        <label class="inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-slate-600 mb-2.5 cursor-pointer">
+        <label id="chkEvidenceWrap" class="inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-slate-600 mb-2.5 cursor-pointer">
           <input id="chkEvidence" type="checkbox" checked class="w-3.5 h-3.5 accent-amber-600">
           근거(사진 파일명) 표시 — 끄면 작업 내용에 근거 줄이 빠집니다
         </label>
         <!-- 미리보기 조작 — 처음에는 창 너비에 맞춰(fit) 표 전체가 다 보이고, 여기서 확대·축소한다 -->
         <div class="mb-1.5 flex flex-wrap items-center justify-between gap-1.5">
-          <p class="text-[11px] leading-snug text-slate-500">👆 <b>칸을 누르면 그 자리에서 고칠 수 있습니다</b> — 고친 내용은 저장·Excel·PDF에 그대로 들어갑니다.</p>
+          <p id="pvEditHint" class="text-[11px] leading-snug text-slate-500">👆 <b>칸을 누르면 그 자리에서 고칠 수 있습니다</b> — 고친 내용은 저장·Excel·PDF에 그대로 들어갑니다.</p>
           <div class="inline-flex items-center gap-1 shrink-0" role="group" aria-label="미리보기 확대·축소">
             <button id="pvZoomOut" type="button" title="축소(창 크기까지)" aria-label="축소" class="w-8 h-8 rounded-lg border border-slate-300 bg-white text-slate-700 font-bold text-[15px] leading-none hover:bg-slate-50 active:scale-95">−</button>
             <span id="pvZoomLabel" class="min-w-[3.2rem] text-center text-[11px] font-bold text-slate-600 mono" title="창에 맞춤 = 100%">100%</span>

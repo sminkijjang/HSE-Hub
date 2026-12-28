@@ -763,6 +763,214 @@ try {
     eq(errors.length, 0, '콘솔 오류 0');
     await ctx.close();
   }
+
+  /* ------------------------------------------- 8. 2026-12-28 실사용 제보 회귀 */
+  console.log('\n[8] 실사용 제보 회귀 — "2Check…" 강도 오염 분리 · 판정 · AI 경로 CSS · 입력칸 자동 높이 · 미리보기 일원화');
+  {
+    /* 8-1. 서버: "2Check …" 오염 입력 분리 → 위험도·등급 정확 계산 + 메모 보존 */
+    const fsRules = ER.readEvalRules({ kind: 'freq_sev', kosha: true, name: 'KOSHA 빈도×강도법 (3×3)', formula: '빈도 × 강도', freq: { label: '빈도(가능성)', items: [{ label: '1' }, { label: '2' }, { label: '3' }] }, sev: { label: '강도(중대성)', items: [{ label: '1' }, { label: '2' }, { label: '3' }] }, grades: [{ label: '낮음', min: '1', max: '3' }, { label: '보통', min: '4', max: '6' }, { label: '높음', min: '7', max: '9' }] });
+    const chkRules = ER.readEvalRules({ kind: 'checklist', kosha: true, name: 'KOSHA 체크리스트법 (적정/보완)', formula: '', check: { label: '판정', items: [{ label: '적정', desc: '○', score: '' }, { label: '보완', desc: '×', score: '' }] }, grades: [], cutoff: '보완(×) 시 개선대책 수립' });
+    const lvRules = ER.readEvalRules({ kind: 'level3', kosha: true, name: 'KOSHA 위험성 수준 3단계 판단법 (상·중·하)', formula: '', grades: [{ label: '하', min: '', max: '', action: '허용 가능' }, { label: '중', min: '', max: '', action: '감소대책 수립' }, { label: '상', min: '', max: '', action: '우선 감소대책 수립·실행' }] });
+
+    const POLLUTED = { summary: 'x', flow: ['a'], phases: [{ phase: '1. 작업전', rows: [{ task: '작업대 주변 정리', evidence: '입력정보 기반', hazards: [
+      { hazard: '작업대 주변 통로에 전선이 늘어져 걸려 넘어짐', measures: ['통로 정리'], freq: '2', sev: '2Check 작업대 주변 통로 상태확인 필요' },
+      { hazard: '개인보호구 미착용', measures: ['보안경 착용'], freq: '3', sev: '2Check 개인보호구 상태확인 필요구 확인' },
+      { hazard: '호이스트 방호장치 미작동', measures: ['방호장치 점검'], freq: '2', sev: '3Check 호이스트 방호장치 상태확인 필요' },
+      { hazard: '청소도구 방치', measures: ['정리'], freq: '2', sev: '1Check 청소도구 상태확인 필요구 확인' }
+    ] }], observed: [], needCheck: [] }] };
+    const nOut = T.normalize(POLLUTED, 'simple', false, { evalRules: fsRules });
+    const hs = nOut.phases[0].rows[0].hazards;
+    eq(hs.map((h) => h.freq + '/' + h.sev), ['2/2', '3/2', '2/3', '2/1'], '서버: "2Check …" 강도에서 선행 척도 숫자만 분리(2·2·3·1)');
+    eq(hs.map((h) => h.score + '/' + h.grade), ['4/보통', '6/보통', '6/보통', '2/낮음'], '서버: 위험도·등급이 빈칸 없이 정확히 계산(4·6·6·2)');
+    ok(hs.every((h) => h.reviewRequired === '1' && /AI 값 정리\(검토 필요\)/.test(h.reviewLabel) && /확인 메모 분리/.test(h.reviewLabel)) && /작업대 주변 통로 상태확인 필요/.test(hs[0].reviewLabel) && /개인보호구 상태확인 필요구 확인/.test(hs[1].reviewLabel) && /호이스트 방호장치 상태확인 필요/.test(hs[2].reviewLabel) && /청소도구 상태확인 필요구 확인/.test(hs[3].reviewLabel), '서버: 분리한 확인 메모를 검토 표시에 보존', hs[0].reviewLabel);
+    ok(!hs.some((h) => h.evalPending), '서버: 계산 보류 없음');
+    ok(nOut.phases[0].rows[0].sev === '2' && /작업대 주변 통로 상태확인 필요/.test(nOut.phases[0].rows[0].scaleMemo || ''), '서버: 행 별칭도 정리된 강도(2) + 메모(scaleMemo)', [nOut.phases[0].rows[0].sev, nOut.phases[0].rows[0].scaleMemo]);
+    /* 모호한 값은 추정하지 않는다 */
+    const AMBIG = { summary: 'x', flow: ['a'], phases: [{ phase: '1. 작업전', rows: [{ task: 't', evidence: '입력정보 기반', hazards: [{ hazard: 'h', measures: ['m'], freq: '2', sev: '2~3' }] }], observed: [], needCheck: [] }] };
+    const aOut = T.normalize(AMBIG, 'simple', false, { evalRules: fsRules }).phases[0].rows[0].hazards[0];
+    ok(!aOut.score && !aOut.grade && /척도에 없음/.test(aOut.evalPending || ''), '서버: 범위 값("2~3")은 추정하지 않고 계산 보류', aOut.evalPending);
+    /* 체크리스트 판정 — "적정(○)"·"○"·"보완(×)" 정리, 기준 밖 값은 보류 */
+    const CHK_POLL = { summary: 'x', flow: ['a'], phases: [{ phase: '1. 작업전', rows: [{ task: 't', evidence: '입력정보 기반', hazards: [
+      { hazard: '방호장치가 정상 작동하는가?', measures: ['현재 조치 유지'], check: '적정(○)' },
+      { hazard: '작업대 주변이 정리되어 있는가?', measures: ['통로 정리'], check: '보완(×)' },
+      { hazard: '보안경을 착용했는가?', measures: ['보안경 착용'], check: '○' },
+      { hazard: '호이스트 점검했는가?', measures: ['점검'], check: '글쎄요' }
+    ] }], observed: [], needCheck: [] }] };
+    const cHs = T.normalize(CHK_POLL, 'simple', false, { evalRules: chkRules }).phases[0].rows[0].hazards;
+    eq(cHs.slice(0, 3).map((h) => h.check), ['적정', '보완', '적정'], '서버 체크리스트: "적정(○)"·"보완(×)"·"○" → 적정/보완 표기로 정리');
+    ok(!cHs[3].check && /기준에 없음/.test(cHs[3].evalPending || ''), '서버 체크리스트: 기준에 없는 판정은 지어내지 않고 확인 필요', cHs[3].evalPending);
+    ok(cHs.slice(0, 3).every((h) => h.scoreSource === 'checked'), '서버 체크리스트: 판정 확정 표시');
+    /* 3단계 등급 "상(…)" 정리 */
+    const LV_POLL = { summary: 'x', flow: ['a'], phases: [{ phase: '1. 작업전', rows: [{ task: 't', evidence: '입력정보 기반', hazards: [{ hazard: 'h', measures: ['m'], grade: '상(우선 감소대책 수립·실행)' }] }], observed: [], needCheck: [] }] };
+    const lHs = T.normalize(LV_POLL, 'simple', false, { evalRules: lvRules }).phases[0].rows[0].hazards[0];
+    eq(lHs.grade, '상', '서버 3단계: "상(설명)" → 등급 표기 "상"만 저장');
+    /* 프롬프트·스키마 지침 */
+    const blkFS = ER.buildEvalBlock(fsRules), blkCK = ER.buildEvalBlock(chkRules);
+    ok(/단계 표기 하나만/.test(blkFS) && /확인 메모·"Check" 같은 문구를 숫자 뒤에 붙이지 않는다/.test(blkFS), '프롬프트: freq·sev 에 단계 표기만 적고 메모를 붙이지 않게 지침 강화');
+    ok(/긍정형 질문/.test(blkCK) && /부정형.*쓰지 않는다/.test(blkCK), '프롬프트: 체크리스트 질문은 안전 조치를 묻는 긍정형으로 제한');
+    ok(/확인되는 항목은 「적정」으로 판정한다/.test(blkCK) && /「보완」으로 기울이지 말고/.test(blkCK), '프롬프트: 적정/보완 판정 기준 명시(확인되면 적정, 미흡이면 보완)', blkCK.split('\n').filter((l) => /판정 기준/.test(l))[0]);
+    const srcA = fs.readFileSync(path.join(ROOT, 'api', 'jsa-analyze.js'), 'utf8'), srcU = fs.readFileSync(path.join(ROOT, 'api', 'jsa-upgrade.js'), 'utf8');
+    ok(/단계 표기 하나만/.test(srcA) && /단계 표기 하나만/.test(srcU), '스키마: freq·sev 설명에 "단계 표기 하나만" 명시(일반·업그레이드 공통)');
+    ok(/"label":"적정","desc":"○"/.test(JSON.stringify(chkRules.check.items)) && /"label":"보완","desc":"×"/.test(JSON.stringify(chkRules.check.items)) && /보완\(×\) 시 개선대책/.test(chkRules.cutoff), '체크리스트 기준: 적정=○ · 보완=× · 보완(×) 시 개선대책(역전 없음)');
+  }
+
+  /* 8-2. 화면: AI 응답에 "2Check …"가 그대로 들어와도 클라이언트가 분리·계산 */
+  {
+    const ANALYSIS_POLL = mkAnalysis(EV_FS, [
+      [{ hazard: '작업대 주변 통로에 전선이 늘어져 걸려 넘어짐', measure: '통로 정리', freq: '2', sev: '2Check 작업대 주변 통로 상태확인 필요' }],
+      [{ hazard: '개인보호구 미착용', measure: '보안경 착용', freq: '3', sev: '2Check 개인보호구 상태확인 필요구 확인' }, { hazard: '호이스트 방호장치 미작동', measure: '방호장치 점검', freq: '2', sev: '3Check 호이스트 방호장치 상태확인 필요' }],
+      [{ hazard: '청소도구 방치', measure: '정리', freq: '2', sev: '1Check 청소도구 상태확인 필요구 확인' }]
+    ]);
+    const { ctx, page, errors } = await newPage(browser, { width: 1440, height: 900 }, { analyze: ANALYSIS_POLL });
+    await page.goto(u(port), { waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(1000);
+    await page.locator('#evalMethodSelect [data-eval="freq_sev"]').click();
+    await page.locator('#fTaskName').fill('호이스트 부품 가공');
+    await page.locator('#btnAnalyze').click();
+    await page.waitForTimeout(1400);
+    const rows = await deskRows(page);
+    eq(rows.map((r) => r.freq + '/' + r.sev + '/' + r.score + '/' + r.grade), ['2/2/4/보통', '3/2/6/보통', '2/3/6/보통', '2/1/2/낮음'], '화면: 강도 "2Check …" → 숫자만 남고 위험도·등급 계산(4·6·6·2)');
+    const revTxt = await page.locator('#evalResultWrap .ev-review').innerText();
+    ok(/AI 값 정리\(검토 필요\)/.test(revTxt) && /작업대 주변 통로 상태확인 필요/.test(revTxt), '화면: 분리한 확인 메모가 검토 표시에 남음', revTxt.split('\n')[1]);
+    ok(!/계산 보류|척도에 없음/.test(revTxt), '화면: "강도 값이 척도에 없음" 경고 없음');
+    /* 4번 표준 미리보기와 5번 평가표가 같은 값·같은 빈도×강도법 */
+    const pvRows = await page.evaluate(() => Array.from(document.querySelectorAll('#previewInner .ev-doc table.ev-sheet tbody tr')).map((tr) => tr.innerText.replace(/\s+/g, ' ').trim()));
+    ok(pvRows.length >= 4 && pvRows.every((r) => !/Check|작업대 주변 통로 상태확인/.test(r)), '미리보기 표 칸에는 정리된 숫자·위험도만(오염 문자열 없음)', pvRows[0]);
+    ok(pvRows.some((r) => /2 2 4 보통/.test(r)) && pvRows.some((r) => /2 1 2 낮음/.test(r)), '미리보기에 2 2 4 보통 · 2 1 2 낮음 계산 결과 표시', pvRows[0]);
+    await shot(page, '#evalResultCard', path.join(SHOTS, 'pc-1440-polluted-sev-table.png'));
+    /* Excel·PDF 출력도 같은 계산값 */
+    await page.locator('#chkReviewed').check();
+    await page.waitForTimeout(300);
+    const dl = page.waitForEvent('download', { timeout: 15000 }).catch(() => null);
+    await page.locator('#btnXlsx').click();
+    const d = await dl;
+    if (d) {
+      const xr = await readXlsxRows(ExcelJS, await d.path(), 80);
+      const hr = headerRowOf(xr, /^빈도\(가능성\)$/);
+      const r2 = hr && xr.find((x) => x.r === hr.r + 1);
+      ok(r2 && r2.cells.slice(4, 8).join('/') === '2/2/4/보통' && !/Check/.test(r2.cells[5]), 'Excel: 오염 강도도 정리되어 2/2/4/보통으로 출력', r2 && r2.cells.slice(0, 8));
+    } else ok(false, '오염 응답 Excel 다운로드');
+    const pr = await doPrint(page);
+    ok(pr.heads.join('|') === '구분|작업 내용|위험 요인|감소 대책|빈도(가능성)|강도(중대성)|위험도|등급' && /2 2 4 보통/.test(pr.text) && !/Job Safety Analysis/.test(pr.html), 'PDF/인쇄: 빈도×강도법 8열 · 2 2 4 보통 · JSA 양식 아님');
+    eq(errors.length, 0, '콘솔 오류 0');
+    await ctx.close();
+  }
+
+  /* 8-3. AI 경로 라벨 — 모달을 열지 않아도 CSS 적용 · 줄바꿈 · 간격 */
+  {
+    const { ctx, page, errors } = await newPage(browser, { width: 1440, height: 900 });
+    await page.goto(u(port), { waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(1200);
+    const by = await page.evaluate(() => {
+      const bar = document.getElementById('hseByokBar');
+      const btns = Array.from(bar.querySelectorAll('.byok-route-btn'));
+      return {
+        hasStyle: !!document.getElementById('byokStyle'),
+        modalMounted: !!document.getElementById('byokOverlay'),
+        n: btns.length,
+        items: btns.map((b) => {
+          const r = b.getBoundingClientRect();
+          const s = b.querySelector('small');
+          const sr = s ? s.getBoundingClientRect() : null;
+          const cs = getComputedStyle(b);
+          return { text: b.innerText.replace(/\s+/g, ' ').trim(), border: cs.borderTopWidth + ' ' + cs.borderTopStyle, radius: cs.borderTopLeftRadius, top: Math.round(r.top), left: Math.round(r.left), right: Math.round(r.right), smallBlock: s ? getComputedStyle(s).display : '', smallTop: sr ? Math.round(sr.top) : 0 };
+        })
+      };
+    });
+    ok(by.hasStyle && !by.modalMounted, 'AI 경로 CSS: 「내 AI 키」 모달을 열지 않아도 byokStyle 이 미리 적용');
+    ok(by.n === 3 && /1px solid/.test(by.items[0].border) && /1px solid/.test(by.items[1].border) && /1px dashed/.test(by.items[2].border) && by.items.every((i) => i.radius === '10px'), 'AI 경로 버튼 3개가 카드 모양(테두리·둥근 모서리, BYOS는 승인 대기 점선)으로 표시', by.items.map((i) => i.border + '/' + i.radius));
+    ok(by.items.every((i) => i.smallBlock === 'block' && i.smallTop >= i.top + 18), 'AI 경로 버튼: 라벨과 서브텍스트가 줄바꿈되어 겹치지 않음', by.items.map((i) => [i.smallTop - i.top, i.smallBlock]));
+    ok(by.items[0].right <= by.items[1].left - 4 && by.items[1].right <= by.items[2].left - 4, 'AI 경로 버튼 사이 간격(gap) 확보 — 글자 붙음 없음', by.items.map((i) => [i.left, i.right]));
+    ok(/^사이트 기본 무료 AI 저장된 내 키는 보내지 않음/.test(by.items[0].text) && /^개인 API 키\(BYOK\) 키 등록 필요/.test(by.items[1].text) && /^개인 구독 로그인\(BYOS\) · 승인 대기\(사용 불가\) 공식 승인 전 사용 불가/.test(by.items[2].text), 'AI 경로 라벨·서브텍스트가 띄어 읽히는 문장으로 표시', by.items.map((i) => i.text));
+    await shot(page, '#hseByokBar', path.join(SHOTS, 'pc-1440-byok-route-labels.png'));
+    eq(errors.length, 0, '콘솔 오류 0');
+    await ctx.close();
+  }
+
+  /* 8-4. 편집 카드 입력칸 — 긴 위험 요소·예방대책이 잘리지 않고 내용만큼 늘어남 */
+  {
+    const longHz = '작업대 주변 통로에 전선·호스 및 공구가 늘어져 있어 통행 중 걸려 넘어지거나 전도되어 골절·타박상 위험이 있다';
+    const longMs = '1. 작업대 주변 통로를 정리하고 케이블 타이로 고정한다\n2. 작업 전·중 통로 상태를 점검하고 표지판을 설치한다\n3. 미끄럼 방지 매트를 설치한다';
+    const ANALYSIS_LONG = mkAnalysis(EV_FS, [
+      [{ hazard: longHz, measure: longMs, freq: '2', sev: '2' }], [{ hazard: longHz, measure: longMs, freq: '2', sev: '2' }], [{ hazard: longHz, measure: longMs, freq: '2', sev: '2' }]
+    ]);
+    const { ctx, page, errors } = await newPage(browser, { width: 1440, height: 900 }, { analyze: ANALYSIS_LONG });
+    await page.goto(u(port), { waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(1000);
+    await page.locator('#evalMethodSelect [data-eval="freq_sev"]').click();
+    await page.locator('#fTaskName').fill('작업대 주변 정리');
+    await page.locator('#btnAnalyze').click();
+    await page.waitForTimeout(1400);
+    const ta = await page.evaluate(() => Array.from(document.querySelectorAll('#phaseEditors textarea.fld')).map((t) => ({ ch: t.clientHeight, sh: t.scrollHeight, val: t.value.length })));
+    ok(ta.length >= 6 && ta.every((t) => t.sh <= t.ch + 2), '편집 카드 입력칸: 긴 위험 요소·예방대책이 잘리지 않고 내용만큼 늘어남', ta.map((t) => [t.ch, t.sh]).slice(0, 4));
+    await page.evaluate(() => { const t = document.querySelector('#phaseEditors textarea.fld'); t.value += '\n4. 추가로 확인한 내용을 길게 적는다 — 두 줄 이상 넘어가는지 확인하기 위한 문장입니다.'; t.dispatchEvent(new Event('input', { bubbles: true })); });
+    await page.waitForTimeout(200);
+    const ta2 = await page.evaluate(() => { const t = document.querySelector('#phaseEditors textarea.fld'); return { ch: t.clientHeight, sh: t.scrollHeight }; });
+    ok(ta2.sh <= ta2.ch + 2 && ta2.ch > ta[0].ch, '입력 중에도 입력칸이 자동으로 늘어남', [ta[0].ch, ta2]);
+    await shot(page, '#phaseEditors', path.join(SHOTS, 'pc-1440-edit-cards-autosize.png'));
+    eq(errors.length, 0, '콘솔 오류 0');
+    await ctx.close();
+  }
+
+  /* 8-5. 4번 표준 미리보기 일원화 — 체크리스트·빈도×강도·3단계 · JSA 선택 시에만 JSA 양식 */
+  {
+    const { ctx, page, errors, state } = await newPage(browser, { width: 1440, height: 900 }, { analyze: ANALYSIS_CHK });
+    await page.goto(u(port), { waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(1000);
+    await page.locator('#evalMethodSelect [data-eval="checklist"]').click();
+    await page.locator('#fTaskName').fill('컨베이어 롤러 청소');
+    await page.locator('#btnAnalyze').click();
+    await page.waitForTimeout(1400);
+    const pv = await page.evaluate(() => ({
+      html: document.getElementById('previewInner').innerHTML,
+      text: document.getElementById('previewInner').innerText.replace(/\s+/g, ' '),
+      jsaTables: document.querySelectorAll('#previewInner table.jsa-sheet').length,
+      evTables: document.querySelectorAll('#previewInner table.ev-sheet').length,
+      heads: Array.from(document.querySelectorAll('#previewInner .ev-doc table.ev-sheet thead th')).map((t) => t.textContent.trim()),
+      hint: document.getElementById('pvEditHint').textContent,
+      chkEvidenceHidden: document.getElementById('chkEvidenceWrap').classList.contains('hidden')
+    }));
+    ok(pv.evTables >= 1 && pv.jsaTables === 0 && !/Job Safety Analysis/.test(pv.html), '체크리스트법: 4번 표준 미리보기가 JSA(Job Safety Analysis) 4열이 아니라 체크리스트 표로 일원화', pv.heads);
+    eq(pv.heads, ['구분', '작업 내용', '위험 요인', '판정', '감소 대책'], '체크리스트법 미리보기 5열 = 5번 평가표와 같은 열');
+    ok(/위험성평가표/.test(pv.text) && /KOSHA 체크리스트법/.test(pv.text), '체크리스트법 미리보기 제목·기준 표시');
+    ok(pv.chkEvidenceHidden && /5\. 평가표/.test(pv.hint), '평가 방식 선택 시 「근거 표시」 숨김 · 편집 위치 안내를 5번 평가표로 변경', pv.hint);
+    await shot(page, '#secResult', path.join(SHOTS, 'pc-1440-checklist-unified.png'));
+    state.analyze = ANALYSIS_FS;
+    await page.locator('#evalMethodSelect [data-eval="freq_sev"]').click();
+    await page.waitForTimeout(400);
+    const pvFs = await page.evaluate(() => ({ heads: Array.from(document.querySelectorAll('#previewInner .ev-doc table.ev-sheet thead th')).map((t) => t.textContent.trim()), hasJsa: /Job Safety Analysis/.test(document.getElementById('previewInner').innerHTML) }));
+    ok(!pvFs.hasJsa && pvFs.heads.join('|') === '구분|작업 내용|위험 요인|감소 대책|빈도(가능성)|강도(중대성)|위험도|등급', '방식 전환(→빈도×강도법): 미리보기가 즉시 8열로 바뀌고 JSA 양식 없음', pvFs.heads);
+    state.analyze = ANALYSIS_LV3;
+    await page.locator('#evalMethodSelect [data-eval="level3"]').click();
+    await page.waitForTimeout(400);
+    const pvLv = await page.evaluate(() => ({ heads: Array.from(document.querySelectorAll('#previewInner .ev-doc table.ev-sheet thead th')).map((t) => t.textContent.trim()), hasJsa: /Job Safety Analysis/.test(document.getElementById('previewInner').innerHTML) }));
+    ok(!pvLv.hasJsa && pvLv.heads.join('|') === '구분|작업 내용|위험 요인|등급|감소 대책', '방식 전환(→3단계): 미리보기가 5열 등급 표로 바뀜', pvLv.heads);
+    await page.locator('#evalMethodSelect [data-eval="jsa"]').click();
+    await page.waitForTimeout(400);
+    const pvJsa = await page.evaluate(() => ({ jsa: document.querySelectorAll('#previewInner table.jsa-sheet').length, title: /Job Safety Analysis/.test(document.getElementById('previewInner').innerHTML), hint: document.getElementById('pvEditHint').textContent, evVisible: !document.getElementById('chkEvidenceWrap').classList.contains('hidden') }));
+    ok(pvJsa.jsa >= 1 && pvJsa.title && pvJsa.evVisible && /칸을 누르면/.test(pvJsa.hint), 'JSA(기본) 선택 시에만 JSA 4열 미리보기·근거 표시·칸 편집 안내', pvJsa);
+    eq(errors.length, 0, '콘솔 오류 0');
+    await ctx.close();
+  }
+
+  /* 8-6. 체크리스트법 — 질문형(긍정형)과 판정(적정/보완) 표시가 일관 */
+  {
+    const { ctx, page, errors } = await newPage(browser, { width: 1440, height: 900 }, { analyze: ANALYSIS_CHK });
+    await page.goto(u(port), { waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(1000);
+    await page.locator('#evalMethodSelect [data-eval="checklist"]').click();
+    await page.locator('#fTaskName').fill('컨베이어 롤러 청소');
+    await page.locator('#btnAnalyze').click();
+    await page.waitForTimeout(1400);
+    const rows = await deskRows(page);
+    ok(rows[0].check === '적정' && rows[1].check === '보완' && rows.some((r) => r.check === '적정') && rows.some((r) => r.check === '보완'), '체크리스트 화면: 적정·보완이 섞여 표시(한쪽으로 몰리지 않음)', rows.map((r) => r.check));
+    const opts = await page.locator('#evalResultWrap .ev-desk select[data-field="check"]').first().locator('option').allInnerTexts();
+    ok(opts.join('|') === '—|적정|보완', '판정 드롭다운: 적정→보완 순서(역전 없음)', opts);
+    const lg = (await page.locator('#evalResultWrap .ev-legend').innerText()).replace(/\s+/g, ' ');
+    ok(/적정 ○ · 보완 ×/.test(lg) && /보완\(×\) 시 개선대책/.test(lg), '범례: 적정=○ · 보완=× · 보완(×) 시 개선대책', lg.slice(0, 120));
+    eq(errors.length, 0, '콘솔 오류 0');
+    await ctx.close();
+  }
 } catch (e) {
   fail++;
   failures.push('예외: ' + (e && e.message));

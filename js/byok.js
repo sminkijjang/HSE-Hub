@@ -489,15 +489,16 @@
   function routeButtonsHtml(variant) {
     var st = state();
     return '<div class="byok-routes" role="radiogroup" aria-label="AI 경로 선택" data-byok-route-group="' + esc(variant || 'bar') + '">' +
-      '<button type="button" class="byok-route-btn' + (st.route === 'free' ? ' on' : '') + '" data-byok-route="free" role="radio" aria-checked="' + (st.route === 'free' ? 'true' : 'false') + '">사이트 기본 무료 AI<small>저장된 내 키는 보내지 않음</small></button>' +
-      '<button type="button" class="byok-route-btn' + (st.route === 'byok' ? ' on' : '') + '" data-byok-route="byok" role="radio" aria-checked="' + (st.route === 'byok' ? 'true' : 'false') + '">개인 API 키(BYOK)<small>' + (st.hasKey ? '내 ' + esc(providerOf(st.provider).short) + ' 키 사용' : '키 등록 필요') + '</small></button>' +
-      '<button type="button" class="byok-route-btn" data-byok-route="byos" role="radio" aria-checked="false" disabled aria-disabled="true" title="' + esc(BYOS.note) + '">' + esc(BYOS.labelText) + '<small>공식 승인 전 사용 불가</small></button>' +
+      '<button type="button" class="byok-route-btn' + (st.route === 'free' ? ' on' : '') + '" data-byok-route="free" role="radio" aria-checked="' + (st.route === 'free' ? 'true' : 'false') + '">사이트 기본 무료 AI<small style="display:block">저장된 내 키는 보내지 않음</small></button>' +
+      '<button type="button" class="byok-route-btn' + (st.route === 'byok' ? ' on' : '') + '" data-byok-route="byok" role="radio" aria-checked="' + (st.route === 'byok' ? 'true' : 'false') + '">개인 API 키(BYOK)<small style="display:block">' + (st.hasKey ? '내 ' + esc(providerOf(st.provider).short) + ' 키 사용' : '키 등록 필요') + '</small></button>' +
+      '<button type="button" class="byok-route-btn" data-byok-route="byos" role="radio" aria-checked="false" disabled aria-disabled="true" title="' + esc(BYOS.note) + '">' + esc(BYOS.labelText) + '<small style="display:block">공식 승인 전 사용 불가</small></button>' +
       '</div>';
   }
 
   function renderMount(m) {
     var el = m.el;
     if (!el) return;
+    ensureStyle();
     var st = state();
     var s = st.blocked ? null : readForUid(resolveAccess().uid);
     if (m.variant === 'chip') {
@@ -553,6 +554,7 @@
 
   function mount(el, opts) {
     if (!el) return null;
+    ensureStyle();
     var m = { el: el, variant: (opts && opts.variant) || 'bar' };
     mounts = mounts.filter(function (x) { return x.el !== el; });
     mounts.push(m);
@@ -720,12 +722,21 @@
     return MASK_CSS ? input.classList.contains('is-shown') : input.type === 'text';
   }
 
+  /* AI 경로 버튼 CSS 는 모달을 열지 않아도 늘 적용되어야 한다 — 예전에는 ensureModal() 안에서만
+     <style> 을 넣어서, 모달을 아직 안 연 화면의 「AI 경로」 버튼이 CSS 없이 글자만 붙어 보였다. */
+  function ensureStyle() {
+    try {
+      if (document.getElementById('byokStyle')) return;
+      var st = document.createElement('style');
+      st.id = 'byokStyle';
+      st.textContent = STYLE;
+      (document.head || document.documentElement).appendChild(st);
+    } catch (e) { /* ignore */ }
+  }
+
   function ensureModal() {
     if (document.getElementById('byokOverlay')) return;
-    var st = document.createElement('style');
-    st.id = 'byokStyle';
-    st.textContent = STYLE;
-    document.head.appendChild(st);
+    ensureStyle();
 
     var wrap = document.createElement('div');
     wrap.id = 'byokOverlay';

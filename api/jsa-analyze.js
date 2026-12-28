@@ -175,12 +175,12 @@ const SCHEMA = {
                       hazard: { type: 'string', description: '위험 요소(발생 조건 + 결과)' },
                       measures: { type: 'array', items: { type: 'string' }, description: '이 위험요인에 해당하는 구체적인 복수 예방대책, 한 항목에 한 대책' },
                       /* 평가 기법을 고른 경우에만 채운다(기본 JSA 는 비운다) */
-                      freq: { type: 'string', description: '빈도(가능성) — 고른 기법의 단계 표기' },
-                      sev: { type: 'string', description: '강도(중대성) — 고른 기법의 단계 표기' },
+                      freq: { type: 'string', description: '빈도(가능성) — 고른 기법의 단계 표기 하나만(예: "2"). 설명·메모·괄호를 붙이지 않는다' },
+                      sev: { type: 'string', description: '강도(중대성) — 고른 기법의 단계 표기 하나만(예: "3"). 설명·메모·괄호를 붙이지 않는다' },
                       score: { type: 'string', description: '위험도(계산식으로 계산한 숫자)' },
-                      grade: { type: 'string', description: '위험도 등급 — 규칙의 등급 이름 그대로' },
+                      grade: { type: 'string', description: '위험도 등급 — 규칙의 등급 이름만 그대로(설명·메모를 붙이지 않는다)' },
                       residual: { type: 'string', description: '감소대책 후 잔여위험도' },
-                      check: { type: 'string', description: '체크리스트 판정(규칙의 판정 표기 그대로 — 적정/보완, 상·중·하 등)' },
+                      check: { type: 'string', description: '체크리스트 판정 — 규칙의 판정 표기 하나만 그대로(예: "적정"·"보완"). 설명·메모를 붙이지 않는다' },
                       m4: { type: 'string', description: '4M 구분(인적·기계적·작업환경·관리적)' }
                     },
                     required: ['hazard', 'measures']
@@ -403,6 +403,31 @@ function srvMidLabel(scale) {
   if (!scale || !Array.isArray(scale.items) || !scale.items.length) return '';
   return cleanText(scale.items[Math.floor((scale.items.length - 1) / 2)].label, 24);
 }
+/* AI 응답의 평가 칸(EVAL_FIELDS)을 위험요소 쌍에 복사한다.
+   freq·sev 에 「척도 표기 + 확인 메모」가 붙어 오면(예: "2Check 작업대 주변 통로 상태확인 필요")
+   선행 척도 숫자만 남기고 메모는 scaleMemo 로 분리한다(정보를 버리지 않고 계산은 정확히). */
+function copyEvalFields(pair, src, evalRules) {
+  EVAL_FIELDS.forEach(function (k) {
+    if (k === 'freq' || k === 'sev') {
+      const raw = cleanText(src && src[k], 200);
+      if (!raw) return;
+      const sc = evalRules && (k === 'freq' ? evalRules.freq : evalRules.sev);
+      const sp = sc ? ES.splitScaleValue(sc, raw) : null;
+      if (sp && sp.exact) { pair[k] = sp.label; return; }
+      if (sp && !sp.exact) {
+        pair[k] = sp.label;
+        const lbl = sc.label || (k === 'freq' ? '빈도' : '강도');
+        const bit = lbl + ' 확인 메모 분리 — "' + sp.memo.slice(0, 120) + '" (숫자 ' + sp.label + '로 계산)';
+        pair.scaleMemo = pair.scaleMemo ? pair.scaleMemo + ' / ' + bit : bit;
+        return;
+      }
+      pair[k] = cleanText(raw, 24);
+      return;
+    }
+    const v = cleanText(src && src[k], k === 'residual' ? 200 : 24);
+    if (v) pair[k] = v;
+  });
+}
 function srvDefaultPair(pair, rules) {
   const op = ES.formulaOp(rules);
   if (!op || !rules.freq || !rules.sev) return null;
@@ -431,7 +456,22 @@ function applyServerEvalToPair(pair, evalRules) {
       ? ((evalRules.check && evalRules.check.items) || []).map(function (i) { return cleanText(i && i.label, 24); }).filter(Boolean)
       : (evalRules.grades || []).map(function (g) { return cleanText(g && g.label, 24); }).filter(Boolean);
     const word = kind === 'checklist' ? '판정' : '등급';
-    const val = cleanText(pair[field], 24);
+    /* AI 응답에 판정·등급 표기 뒤에 설명이 붙어 온 경우(예: "적정(○)", "상(우선 감소대책)")는
+       표기만 남기고 메모를 scaleMemo 로 분리한다. */
+    const cScale = kind === 'checklist'
+      ? evalRules.check
+      : { items: (evalRules.grades || []).map(function (g) { return { label: cleanText(g && g.label, 24), score: '' }; }).filter(function (x) { return x.label; }) };
+    const rawV = cleanText(pair[field], 200);
+    let val = cleanText(rawV, 24);
+    if (rawV && cScale && cScale.items && cScale.items.length) {
+      const sp = ES.splitScaleValue(cScale, rawV);
+      if (sp && sp.exact) val = sp.label;
+      else if (sp && !sp.exact) {
+        val = sp.label;
+        const bit = word + ' 확인 메모 분리 — "' + sp.memo.slice(0, 120) + '" (' + sp.label + '로 판정)';
+        pair.scaleMemo = pair.scaleMemo ? pair.scaleMemo + ' / ' + bit : bit;
+      }
+    }
     if (!val) {
       if (!hasContent) return;
       pair.scoreSource = 'pending';
@@ -450,7 +490,12 @@ function applyServerEvalToPair(pair, evalRules) {
       pair.reviewLabel = '확인 필요 — ' + pair.evalPending;
       return;
     }
+    pair[field] = val;
     pair.scoreSource = kind === 'checklist' ? 'checked' : 'judged';
+    if (pair.scaleMemo) {
+      pair.reviewRequired = '1';
+      pair.reviewLabel = 'AI 값 정리(검토 필요) — ' + pair.scaleMemo;
+    }
     return;
   }
   if (!evalRules.freq && !evalRules.sev) return;
@@ -484,6 +529,10 @@ function applyServerEvalToPair(pair, evalRules) {
       if (pair.aiScore || pair.aiGrade) {
         pair.reviewRequired = '1';
         pair.reviewLabel = 'AI 제공 점수 보정됨 — 재검토 필요';
+      }
+      if (pair.scaleMemo) {
+        pair.reviewRequired = '1';
+        pair.reviewLabel = 'AI 값 정리(검토 필요) — ' + pair.scaleMemo;
       }
     }
   } else {
@@ -647,10 +696,7 @@ function normalize(raw, detailLevel, hasImages, opts) {
         if (!hz && !ms) return;
         const pair = { hazard: hz, measure: ms };
         /* 평가 기법(빈도×강도·4M·체크리스트)을 고른 경우의 칸 — 값이 있을 때만 담는다 */
-        EVAL_FIELDS.forEach(function (k) {
-          const v = cleanText(h && h[k], k === 'residual' ? 200 : 24);
-          if (v) pair[k] = v;
-        });
+        copyEvalFields(pair, h, evalRules);
         applyServerEvalToPair(pair, evalRules);
         pairs.push(pair);
       });
@@ -659,10 +705,7 @@ function normalize(raw, detailLevel, hasImages, opts) {
         const ms = cleanText(COV.controlsText(r), detailed ? 16000 : 6000, tstat);
         if (hz || ms) {
           const pair = { hazard: hz, measure: ms };
-          EVAL_FIELDS.forEach(function (k) {
-            const v = cleanText(r && r[k], k === 'residual' ? 200 : 24);
-            if (v) pair[k] = v;
-          });
+          copyEvalFields(pair, r, evalRules);
           applyServerEvalToPair(pair, evalRules);
           pairs.push(pair);
         }
@@ -694,7 +737,7 @@ function normalize(raw, detailLevel, hasImages, opts) {
       /* 평가 칸은 쌍(hazards[])에만 두고, 첫 쌍 값을 행에도 비춰 둔다(저장·양식 채우기 호환) */
       if (keptPairs.length) {
         EVAL_FIELDS.forEach(function (k) { if (keptPairs[0][k]) row[k] = keptPairs[0][k]; });
-        ['scoreSource', 'reviewRequired', 'reviewLabel', 'aiScore', 'aiGrade', 'evalPending'].forEach(function (k) {
+        ['scoreSource', 'reviewRequired', 'reviewLabel', 'aiScore', 'aiGrade', 'evalPending', 'scaleMemo'].forEach(function (k) {
           if (keptPairs[0][k]) row[k] = keptPairs[0][k];
         });
       }

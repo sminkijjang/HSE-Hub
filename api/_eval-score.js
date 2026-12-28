@@ -109,6 +109,52 @@ function scaleNumber(scale, val) {
   return Number(raw);
 }
 
+/* AI 응답의 빈도·강도 값에 「척도 표기 + 확인 메모」가 한 문자열로 붙어 온 경우를 분리한다.
+   예: "2Check 작업대 주변 통로 상태확인 필요" → { label: "2", memo: "Check 작업대 주변 통로 상태확인 필요" }
+   원칙
+     · 척도 항목의 라벨(또는 점수 숫자)과 정확히 같은 선행 토큰이 있을 때만 나눈다.
+     · 범위(2~3)·소수(2.5)·단위(2회·3명)·숫자로 이어지는 값(23)은 추정하지 않고 null(모호) — 확인 필요로 남긴다.
+     · 메모에 실제 글자(한글·영문)가 있어야 하고 2자 이상이어야 한다.
+     · evalScore 자체는 그대로 엄격하다(사용자가 직접 넣은 "3abc" 등은 계산 보류). 이 함수는
+       AI 응답 정규화 단계에서만 쓴다. 브라우저 js/jsa-eval.js 의 splitScaleValue 와 같은 규칙이다. */
+function splitScaleValue(scale, raw) {
+  var v = trim(raw);
+  if (!v || !scale || !Array.isArray(scale.items) || !scale.items.length) return null;
+  var items = scale.items.filter(Boolean);
+  for (var i = 0; i < items.length; i++) {
+    if (trim(items[i].label) === v) return { label: trim(items[i].label), memo: '', exact: true };
+    /* ○·× 처럼 척도 항목 설명이 짧은 기호인 경우 그 기호도 그 항목의 표기로 본다 */
+    var ds = trim(items[i].desc);
+    if (ds && ds.length <= 2 && ds === v) return { label: trim(items[i].label), memo: '', exact: true };
+  }
+  var cands = [];
+  items.forEach(function (it) {
+    var lb = trim(it.label), sc = trim(it.score);
+    if (lb) cands.push({ text: lb, label: lb });
+    if (sc && /^\d+(?:\.\d+)?$/.test(sc) && sc !== lb) cands.push({ text: sc, label: lb });
+  });
+  cands.sort(function (a, b) { return b.text.length - a.text.length; });
+  for (var c = 0; c < cands.length; c++) {
+    var t = cands[c].text;
+    if (v.length <= t.length) continue;
+    if (v.slice(0, t.length) !== t) continue;
+    var rest = v.slice(t.length);
+    if (/^\d/.test(t)) {
+      /* 숫자 토큰 뒤에 숫자·소수점·범위 기호·단위가 이어지면 척도 숫자가 아니다 */
+      if (/^\s*(?:[\d.~/\u2013\u2014]|-(?=\s*\d)|(?:회|개|명|건|번|차|분|초|시간|일|주|월|년|점|%|kg|cm|mm|m\b|g\b))/.test(rest)) continue;
+    } else {
+      /* 글자 라벨 뒤에는 구분자(공백·괄호·기호)가 와야 한다 — 단어 중간 일치 배제 */
+      if (/^[\uAC00-\uD7A3A-Za-z0-9]/.test(rest)) continue;
+    }
+    var memo = rest.replace(/^[\s:：,.;·/)\]}|(\-\u2013\u2014]+/, '').replace(/[\s:：,.;·/)\]}|(]+$/, '').trim();
+    if (memo.length < 1) continue;
+    /* 메모는 실제 글자(한글·영문) 또는 판정 기호(○·× 등)여야 한다 — 숫자·기호만이면 분리하지 않는다 */
+    if (!/[\uAC00-\uD7A3A-Za-z○●◎×✕✗✓✔]/.test(memo)) continue;
+    return { label: cands[c].label, memo: memo, exact: false };
+  }
+  return null;
+}
+
 function gradeOf(score, rules) {
   var n = strictNum(score);
   if (!isFinite(n) || !rules || !rules.grades || !rules.grades.length) return '';
@@ -160,6 +206,7 @@ module.exports = {
   scaleProblems: scaleProblems,
   gradeProblems: gradeProblems,
   scaleNumber: scaleNumber,
+  splitScaleValue: splitScaleValue,
   gradeOf: gradeOf,
   evalScore: evalScore
 };

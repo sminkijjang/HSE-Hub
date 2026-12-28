@@ -2160,6 +2160,21 @@
     if (phaseLabel) phaseLabel.textContent = phaseHazardLabel(phase);
   }
 
+  /* 편집 카드의 글자 입력칸(textarea)이 내용만큼 늘어나도록 높이를 맞춘다.
+     PC 3열에서 위험 요소·예방대책이 고정 rows 높이에 잘려 보이던 문제를 막는다. */
+  function autosizeField(el) {
+    if (!el || el.tagName !== 'TEXTAREA') return;
+    try {
+      el.style.height = 'auto';
+      el.style.overflowY = 'hidden';
+      el.style.height = Math.max(0, el.scrollHeight + 2) + 'px';
+    } catch (e) { /* ignore */ }
+  }
+  function autosizeFields(root) {
+    if (!root || !root.querySelectorAll) return;
+    root.querySelectorAll('textarea.fld').forEach(autosizeField);
+  }
+
   function renderPhases() {
     var box = $('phaseEditors');
     var doc = state.doc;
@@ -2217,8 +2232,11 @@
       '</div>';
     }).join('');
 
+    autosizeFields(box);
+
     box.querySelectorAll('[data-cell]').forEach(function (el) {
       el.addEventListener('input', function () {
+        autosizeField(el);
         var p = el.getAttribute('data-cell').split(':');
         var row = state.doc.phases[Number(p[0])].rows[Number(p[1])];
         ensureRow(row);
@@ -2247,6 +2265,7 @@
         var next = value ? value.split(/\r?\n/).filter(function (line) { return !!line.trim(); }).length + 1 : 1;
         cell.value = (value ? value + '\n' : '') + next + '. ';
         pair.measure = cell.value;
+        autosizeField(cell);
         ensureRow(row); updateHazardCounts(Number(p[0]), Number(p[1])); markEdited(); schedulePreview();
         if (cell.focus) cell.focus();
         if (cell.setSelectionRange) cell.setSelectionRange(cell.value.length, cell.value.length);
@@ -2601,6 +2620,16 @@
         ? '📱 「PDF / 인쇄」를 누르면 선택한 평가 방식의 표를 인쇄 창(「PDF로 저장」)으로 바로 열어 줍니다.'
         : '📱 「PDF / 인쇄」를 누르면 PDF 파일을 직접 만들어 공유(파일에 저장)·다운로드로 넘겨 줍니다. 인쇄 창이 필요하면 결과 패널의 「인쇄 창 열기」를 누르세요.';
     }
+    /* 평가 방식(빈도×강도·체크리스트 등)을 고른 경우: 미리보기는 읽기 전용 출력본이고,
+       고치는 곳은 「5. 평가표」다. 「근거(사진 파일명) 표시」도 JSA 4열 양식에만 쓰인다. */
+    var hint = $('pvEditHint');
+    if (hint) {
+      hint.innerHTML = evOn
+        ? '👆 고치는 곳은 아래 <b>「5. 평가표」</b>입니다 — 여기서 고치면 이 미리보기와 Excel·PDF 출력에 바로 반영됩니다.'
+        : '👆 <b>칸을 누르면 그 자리에서 고칠 수 있습니다</b> — 고친 내용은 저장·Excel·PDF에 그대로 들어갑니다.';
+    }
+    var evWrap = $('chkEvidenceWrap');
+    if (evWrap) evWrap.classList.toggle('hidden', evOn);
   }
   function renderPreview() {
     var box = $('previewInner');
@@ -9110,6 +9139,12 @@
     /* R7 P1 — 유효한 인쇄 티켓(현재 계정·문서 세대·문서번호/리비전)일 때만 인쇄 모드를 건다.
        구 #printRoot 내용만으로 켜지 않으며(beforeprint) 인쇄가 끝나면 #printRoot 를 비우고 disarm 한다(afterprint). */
     window.addEventListener('jsa:doc-changed', invalidateStaleOutput);
+    /* 창 너비가 바뀌면 편집 카드 입력칸 높이를 다시 맞춘다(글자 줄바꿈이 달라져 잘리지 않게) */
+    var _autosizeTimer = 0;
+    window.addEventListener('resize', function () {
+      clearTimeout(_autosizeTimer);
+      _autosizeTimer = setTimeout(function () { autosizeFields($('phaseEditors')); }, 120);
+    });
     window.addEventListener('beforeprint', function () {
       if (printTicketValid(printTicket)) document.body.classList.add('print-jsa');
       else {
