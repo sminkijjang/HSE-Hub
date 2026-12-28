@@ -1620,6 +1620,150 @@ try {
     }
   }
 
+
+  /* ------------------------------------------- 12. 2026-12-29 릴리 R5 보완 */
+  console.log('\n[12] 릴리 R5 보완 — P0 원본 항목 1:1 대조 실패·모호·누락/잘림 → 전부 HOLD · P1 긍정 판정 + 부정 의미 메모 엄격 보류');
+  {
+    const ES = require(path.join(ROOT, 'api', '_eval-score.js'));
+    const UP = require(path.join(ROOT, 'api', 'jsa-upgrade.js'))._test;
+    const fsRules12 = ER.readEvalRules({ kind: 'freq_sev', kosha: true, name: 'KOSHA 빈도×강도법 (3×3)', formula: '빈도 × 강도', freq: { label: '빈도(가능성)', items: [{ label: '1' }, { label: '2' }, { label: '3' }] }, sev: { label: '강도(중대성)', items: [{ label: '1' }, { label: '2' }, { label: '3' }] }, grades: [{ label: '낮음', min: '1', max: '3' }, { label: '보통', min: '4', max: '6' }, { label: '높음', min: '7', max: '9' }] });
+    const chkRules12 = ER.readEvalRules({ kind: 'checklist', kosha: true, name: 'KOSHA 체크리스트법 (적정/보완)', formula: '', check: { label: '판정', items: [{ label: '적정', desc: '○', score: '' }, { label: '보완', desc: '×', score: '' }] }, grades: [], cutoff: '보완(×) 시 개선대책 수립' });
+    const chkScale12 = { label: '판정', items: [{ label: '적정', desc: '○', score: '' }, { label: '보완', desc: '×', score: '' }] };
+
+    /* 12-1. P1 — 긍정 판정 + 부정/결여 메모는 모순 → null · 안전·무결성 확인 표현만 예외 허용 */
+    const NEG_MEMO12 = ['적정(보호구 착용 안 함)', '적정(난간 없음)', '적정(설치되지 않음)', '적정(안 됨)', '적정(작동 안됨)', '적정(일부 누락)', '적정(파손 있음)', '적정(고장)', '적정(보호구 미착용)'];
+    const SAFE_MEMO12 = ['적정(문제 없음)', '적정(이상 없음)', '적정(특이사항 없음)', '적정(위반 없음)', '적정(결함 없음)', '적정(이슈 없음)'];
+    const srvNeg12 = NEG_MEMO12.filter((v) => ES.splitScaleValue(chkScale12, v) !== null);
+    const srvSafe12 = SAFE_MEMO12.filter((v) => { const r = ES.splitScaleValue(chkScale12, v); return !r || r.label !== '적정' || !r.memo; });
+    ok(srvNeg12.length === 0, '서버 splitScaleValue R5 P1: 긍정 판정 + 부정 의미 메모 ' + NEG_MEMO12.length + '종 전부 null(모순 거부)', srvNeg12);
+    ok(srvSafe12.length === 0, '서버 splitScaleValue R5 P1: 안전·무결성 확인 표현 ' + SAFE_MEMO12.length + '종은 예외 허용(적정+메모)', srvSafe12);
+    {
+      const { ctx, page } = await newPage(browser, { width: 1440, height: 900 });
+      await page.goto(u(port), { waitUntil: 'domcontentloaded' });
+      await page.waitForTimeout(900);
+      const cli12 = await page.evaluate(({ neg, safe, ck, chkR }) => {
+        const ev = window.JSAEval;
+        const negRes = neg.map((v) => ev.splitScaleValue(ck, v));
+        const safeRes = safe.map((v) => { const r = ev.splitScaleValue(ck, v); return r ? r.label + ':' + r.memo : null; });
+        const holds = neg.map((v) => { const p = { hazard: '점검 항목', measure: '대책', check: v }; ev.applyPairEval(p, chkR, 'ensure'); return { check: p.check || '', ss: p.scoreSource || '', rr: p.reviewRequired || '', issue: p.evalIssue || '' }; });
+        return { negRes, safeRes, holds };
+      }, { neg: NEG_MEMO12, safe: SAFE_MEMO12, ck: chkScale12, chkR: chkRules12 });
+      const parity12 = NEG_MEMO12.every((v, i) => cli12.negRes[i] === ES.splitScaleValue(chkScale12, v)) && SAFE_MEMO12.every((v, i) => { const r = ES.splitScaleValue(chkScale12, v); return (r ? r.label + ':' + r.memo : null) === cli12.safeRes[i]; });
+      ok(cli12.negRes.every((x) => x === null) && cli12.safeRes.every((x) => x && x.startsWith('적정:')) && parity12, '클라이언트 R5 P1: 부정 의미 메모 전부 null · 확인 표현 허용 · 서버와 100% 동치', [cli12.negRes.filter(Boolean).length, cli12.safeRes]);
+      ok(cli12.holds.every((r) => r.check === '' && r.ss === 'pending' && r.rr === '1' && r.issue === 'check_invalid'), '클라이언트 R5 HOLD: 적정(보호구 착용 안 함)·적정(난간 없음)·적정(설치되지 않음) → 판정 비움·pending·reviewRequired', cli12.holds.slice(0, 3));
+      await ctx.close();
+    }
+    /* 서버 분석 경로 — 부정 의미 메모는 pending + reviewRequired */
+    const rawNeg12 = { summary: 'x', flow: ['a'], phases: [{ phase: '1. 작업전', rows: [{ task: 't', evidence: '입력정보 기반', hazards: NEG_MEMO12.map((x, i) => ({ hazard: '점검 ' + i, measures: ['대책'], check: x })) }], observed: [], needCheck: [] }] };
+    const hsNeg12 = T.normalize(rawNeg12, 'simple', false, { evalRules: chkRules12 }).phases[0].rows[0].hazards;
+    ok(hsNeg12.length === NEG_MEMO12.length && hsNeg12.every((h) => !h.check && h.reviewRequired === '1' && h.scoreSource === 'pending' && /기준에 없음/.test(h.evalPending || '')), '서버 분석 R5 P1: 긍정 판정 + 부정 의미 메모 ' + NEG_MEMO12.length + '종 → 판정 비움·pending·reviewRequired', hsNeg12.map((h) => [h.check, h.evalPending]));
+    const rawSafe12 = { summary: 'x', flow: ['a'], phases: [{ phase: '1. 작업전', rows: [{ task: 't', evidence: '입력정보 기반', hazards: SAFE_MEMO12.map((x, i) => ({ hazard: '점검 ' + i, measures: ['대책'], check: x })) }], observed: [], needCheck: [] }] };
+    const hsSafe12 = T.normalize(rawSafe12, 'simple', false, { evalRules: chkRules12 }).phases[0].rows[0].hazards;
+    ok(hsSafe12.every((h) => h.check === '적정' && h.scoreSource === 'checked'), '서버 분석 R5 P1: 안전·무결성 확인 표현 ' + SAFE_MEMO12.length + '종 → 적정 판정 유지', hsSafe12.map((h) => h.check));
+    /* 업그레이드 경로에서도 같은 규칙 */
+    const upRaw12 = (items) => ({ diagnosis: {}, upgraded: { meta: {}, flowSteps: [], items } });
+    const row12 = (phase, work, hazards) => ({ phase, work, hazards });
+    const upNeg12 = UP.normalize(upRaw12([row12('1. 작업전', '점검', [{ hazard: '점검 항목', controls: ['대책'], check: '적정(보호구 착용 안 함)' }, { hazard: '점검 항목2', controls: ['대책'], check: '적정(난간 없음)' }, { hazard: '점검 항목3', controls: ['대책'], check: '적정(설치되지 않음)' }, { hazard: '점검 항목4', controls: ['대책'], check: '적정(문제 없음)' }])]), 'simple', false, { evalRules: chkRules12 }).upgraded.items[0].rows[0].hazards;
+    ok(upNeg12.slice(0, 3).every((h) => !h.check && h.scoreSource === 'pending' && h.reviewRequired === '1' && /기준에 없음/.test(h.evalPending || '')) && upNeg12[3].check === '적정' && upNeg12[3].scoreSource === 'checked', '업그레이드 R5 P1: 적정(보호구 착용 안 함)·적정(난간 없음)·적정(설치되지 않음) → 판정 비움·pending · 적정(문제 없음)은 유지', upNeg12.map((h) => [h.check, h.scoreSource]));
+
+    /* 12-2. P0 — 원본 항목(sourceItems) 1:1 대조: 이름 변경·모호·분할·병합·신규·누락·잘림 → 전부 HOLD */
+    const run12 = (items, src, extra) => UP.normalize(upRaw12(items), 'simple', false, Object.assign({ evalRules: fsRules12, sourceItems: src }, extra || {})).upgraded.items;
+    const SRC_FATAL12 = { sourceId: 'p0_t0_r0', phase: '1. 작업전', task: '환기 작업', hazard: '질식 위험', measure: '환기 및 농도 확인', freq: '2', sev: '2', defaulted: '1', defaultFields: 'freq,sev', scoreSource: 'pending', evalIssue: 'fatal_unconfirmed' };
+    /* (a) 이름 변경 — 위험·대책 문구를 둘 다 바꿔 써도 computed 로 풀리지 않는다 */
+    const rename12 = run12([row12('1. 작업전', '환기 작업', [{ hazard: '산소결핍 위험', controls: ['대기 감시'], freq: '2', sev: '2' }])], [SRC_FATAL12])[0].rows[0].hazards[0];
+    ok(!rename12.score && !rename12.grade && rename12.scoreSource === 'pending' && rename12.evalIssue === 'fatal_unconfirmed' && rename12.defaultFields === 'freq,sev' && rename12.reviewRequired === '1', '업그레이드 R5 P0: 이름 변경(질식 위험/환기 및 농도 확인 → 산소결핍 위험/대기 감시) → computed 4 보통 아님·pending·reviewRequired·fatal_unconfirmed 보존', [rename12.score, rename12.grade, rename12.scoreSource, rename12.evalIssue]);
+    /* (b) 여러 작업에 같은 문구 2건 — 작업 문구로 1:1 구분(사람 확인 1번은 computed, 미확인 치명 2번은 HOLD) */
+    const SRC_HUMAN12 = { sourceId: 'p0_t0_r0', phase: '1. 작업전', task: 'LOTO 작업', hazard: '감전 위험', measure: '전원 차단', freq: '2', sev: '3', evalEdited: '1', scoreSource: 'computed' };
+    const SRC_FATAL_TASK12 = { sourceId: 'p0_t1_r0', phase: '1. 작업전', task: '전원 점검', hazard: '감전 위험', measure: '전원 차단', freq: '2', sev: '2', defaulted: '1', defaultFields: 'freq,sev', scoreSource: 'pending', evalIssue: 'fatal_unconfirmed' };
+    const dup12 = run12([
+      row12('1. 작업전', 'LOTO 작업', [{ hazard: '감전 위험', controls: ['전원 차단'], freq: '2', sev: '3' }]),
+      row12('1. 작업전', '전원 점검', [{ hazard: '감전 위험', controls: ['전원 차단'], freq: '2', sev: '2' }])
+    ], [SRC_HUMAN12, SRC_FATAL_TASK12]);
+    const dupA12 = dup12[0].rows[0].hazards[0], dupB12 = dup12[0].rows[1].hazards[0];
+    ok(dupA12.score === '6' && dupA12.grade === '보통' && dupA12.scoreSource === 'computed' && dupA12.sourceId === 'p0_t0_r0' && !dupA12.reviewRequired, '업그레이드 R5 P0: 동일 문구 2건 — 사람 확인 1번(LOTO 작업)은 자기 원본에 1:1 매칭되어 computed 6 보통 유지', [dupA12.score, dupA12.scoreSource, dupA12.sourceId]);
+    ok(!dupB12.score && !dupB12.grade && dupB12.scoreSource === 'pending' && dupB12.evalIssue === 'fatal_unconfirmed' && dupB12.defaultFields === 'freq,sev' && dupB12.reviewRequired === '1' && dupB12.sourceId === 'p0_t1_r0', '업그레이드 R5 P0: 동일 문구 2건 — 미확인 치명 2번(전원 점검)은 computed 4 보통으로 풀리지 않고 pending·fatal_unconfirmed HOLD', [dupB12.score, dupB12.scoreSource, dupB12.evalIssue, dupB12.sourceId]);
+    /* (c) 원본 후보 2건(같은 문구·같은 작업) → 모호 → HOLD */
+    const SRC_DUST12 = { sourceId: 'p0_t0_r0', phase: '1. 작업전', task: '청소 작업', hazard: '분진 비산', measure: '방진마스크', freq: '2', sev: '2', evalEdited: '1', scoreSource: 'computed' };
+    const SRC_DUP_S2 = { hazard: '분진 비산', measure: '방진마스크', freq: '2', sev: '2', defaulted: '1', defaultFields: 'freq,sev', scoreSource: 'pending' };
+    const amb12 = run12([row12('1. 작업전', '청소 작업', [{ hazard: '분진 비산', controls: ['방진마스크'], freq: '2', sev: '2' }])], [SRC_DUST12, SRC_DUP_S2])[0].rows[0].hazards[0];
+    ok(!amb12.score && amb12.scoreSource === 'pending' && amb12.evalIssue === 'source_ambiguous' && amb12.defaultFields === 'freq,sev' && amb12.reviewRequired === '1', '업그레이드 R5 P0: 원본 후보 2건(모호) → computed 4 보통 아님·pending·source_ambiguous·reviewRequired', [amb12.score, amb12.scoreSource, amb12.evalIssue]);
+    /* (d) 같은 원본에 AI 쌍 2개(분할·중복) → 둘 다 HOLD */
+    const splitDup12 = run12([row12('1. 작업전', '청소 작업', [{ hazard: '분진 비산', controls: ['방진마스크'], freq: '2', sev: '2' }, { hazard: '분진 비산', controls: ['방진마스크'], freq: '2', sev: '2' }])], [SRC_DUST12])[0].rows[0].hazards;
+    ok(splitDup12.length === 2 && splitDup12.every((h) => !h.score && h.scoreSource === 'pending' && h.evalIssue === 'source_ambiguous' && h.reviewRequired === '1'), '업그레이드 R5 P0: 같은 원본에 AI 쌍 2개(분할·중복) → 둘 다 computed 아님·pending·reviewRequired', splitDup12.map((h) => [h.score, h.scoreSource, h.evalIssue]));
+    /* (e) 분할 — 원본 그대로 1쌍 + 새로 쪼갠 1쌍 → 새 쌍은 HOLD */
+    const split12 = run12([row12('1. 작업전', '청소 작업', [{ hazard: '분진 비산', controls: ['방진마스크'], freq: '2', sev: '2' }, { hazard: '호흡기 착용 누락', controls: ['밀착 확인'], freq: '2', sev: '2' }])], [SRC_DUST12])[0].rows[0].hazards;
+    ok(split12[0].score === '4' && split12[0].scoreSource === 'computed' && !split12[1].score && split12[1].scoreSource === 'pending' && split12[1].evalIssue === 'source_unmatched' && split12[1].reviewRequired === '1', '업그레이드 R5 P0: 분할 — 원본과 같은 쌍만 computed, 새로 쪼갠 쌍은 pending·reviewRequired(source_unmatched)', split12.map((h) => [h.score, h.scoreSource, h.evalIssue]));
+    /* (f) 병합 — 원본 2개를 1쌍으로 합친 문구 → HOLD */
+    const SRC_NOISE12 = { sourceId: 'p0_t0_r1', phase: '1. 작업전', task: '청소 작업', hazard: '소음 노출', measure: '귀마개', freq: '2', sev: '2', defaulted: '1', defaultFields: 'freq,sev', scoreSource: 'pending' };
+    const merge12 = run12([row12('1. 작업전', '청소 작업', [{ hazard: '분진 비산 및 소음 노출', controls: ['방진마스크 및 귀마개'], freq: '2', sev: '2' }])], [SRC_DUST12, SRC_NOISE12])[0].rows[0].hazards[0];
+    ok(!merge12.score && merge12.scoreSource === 'pending' && merge12.reviewRequired === '1' && (merge12.evalIssue === 'source_ambiguous' || merge12.evalIssue === 'source_unmatched'), '업그레이드 R5 P0: 병합(원본 2개 → 1쌍) → computed 아님·pending·reviewRequired', [merge12.score, merge12.scoreSource, merge12.evalIssue]);
+    /* (g) 신규 — 원본에 없는 항목 추가 → HOLD */
+    const new12 = run12([row12('1. 작업전', '청소 작업', [{ hazard: '분진 비산', controls: ['방진마스크'], freq: '2', sev: '2' }, { hazard: '소음 노출', controls: ['귀마개'], freq: '2', sev: '2' }])], [SRC_DUST12])[0].rows[0].hazards;
+    ok(new12[0].score === '4' && new12[0].scoreSource === 'computed' && !new12[1].score && new12[1].scoreSource === 'pending' && new12[1].evalIssue === 'source_unmatched' && new12[1].reviewRequired === '1', '업그레이드 R5 P0: 신규 항목(원본에 없음) → pending·reviewRequired(source_unmatched)', new12.map((h) => [h.score, h.scoreSource, h.evalIssue]));
+    /* (h) 원본 sourceItems 누락(빈 배열) → 전 쌍 HOLD */
+    const miss12 = run12([row12('1. 작업전', '청소 작업', [{ hazard: '분진 비산', controls: ['방진마스크'], freq: '2', sev: '2' }])], [])[0].rows[0].hazards[0];
+    ok(!miss12.score && miss12.scoreSource === 'pending' && miss12.evalIssue === 'source_missing' && miss12.reviewRequired === '1' && miss12.defaultFields === 'freq,sev', '업그레이드 R5 P0: 원본 목록 누락(sourceItems=[]) → computed 아님·pending·source_missing·reviewRequired', [miss12.score, miss12.scoreSource, miss12.evalIssue]);
+    /* (i) 원본 잘림(truncation) → 매칭돼도 전 쌍 HOLD */
+    const trunc12 = run12([row12('1. 작업전', '청소 작업', [{ hazard: '분진 비산', controls: ['방진마스크'], freq: '2', sev: '2' }])], [SRC_DUST12], { sourceItemsTruncated: true })[0].rows[0].hazards[0];
+    ok(!trunc12.score && trunc12.scoreSource === 'pending' && trunc12.evalIssue === 'source_truncated' && trunc12.reviewRequired === '1', '업그레이드 R5 P0: 원본 잘림(sourceItemsTruncated) → 매칭돼도 computed 아님·pending·source_truncated·reviewRequired', [trunc12.score, trunc12.scoreSource, trunc12.evalIssue]);
+    /* (j) sourceId 1차 매칭 — 문구가 달라도 원본 ID 가 유일하면 그 원본으로 대조 */
+    const sid12 = run12([row12('1. 작업전', '다른 작업명', [{ sourceId: 'p0_t0_r0', hazard: '완전 다른 위험', controls: ['다른 대책'], freq: '2', sev: '2' }])], [SRC_DUST12])[0].rows[0].hazards[0];
+    ok(sid12.score === '4' && sid12.scoreSource === 'computed' && sid12.sourceId === 'p0_t0_r0', '업그레이드 R5 P0: sourceId 1차 매칭 — 문구가 달라도 원본 ID 유일 일치 → 그 원본 기준 computed', [sid12.score, sid12.scoreSource, sid12.sourceId]);
+    /* (k) checklist 도 같은 HOLD 계약 */
+    const SRC_CHK12 = { sourceId: 'p0_t0_r0', phase: '1. 작업전', task: '점검', hazard: '점검 항목', measure: '대책', check: '적정', evalEdited: '1', scoreSource: 'checked' };
+    const chkUn12 = UP.normalize(upRaw12([row12('1. 작업전', '점검', [{ hazard: '호흡기 밀착 불량', controls: ['점검표 확인'], check: '적정' }])]), 'simple', false, { evalRules: chkRules12, sourceItems: [SRC_CHK12] }).upgraded.items[0].rows[0].hazards[0];
+    ok(!chkUn12.check && chkUn12.scoreSource === 'pending' && chkUn12.evalIssue === 'source_unmatched' && chkUn12.defaultFields === 'check' && chkUn12.reviewRequired === '1', '업그레이드 R5 P0: 체크리스트 대조 실패 → 판정 비움·pending·source_unmatched·reviewRequired', [chkUn12.check, chkUn12.scoreSource, chkUn12.evalIssue, chkUn12.defaultFields]);
+    /* (l) sourceItems 미전달(구 호출부) — 기존 동작 유지(computed) */
+    const legacy12 = UP.normalize(upRaw12([row12('1. 작업전', '청소 작업', [{ hazard: '분진 비산', controls: ['방진마스크'], freq: '2', sev: '2' }])]), 'simple', false, { evalRules: fsRules12 }).upgraded.items[0].rows[0].hazards[0];
+    ok(legacy12.score === '4' && legacy12.scoreSource === 'computed', '업그레이드 R5: sourceItems 미전달(구 호출부)은 기존 동작 유지', [legacy12.score, legacy12.scoreSource]);
+    /* (m) 원본의 미확인 치명 항목이 남아 있으면 비치명 이름으로 바뀌어도 fatal_unconfirmed 보존 */
+    const fatalKeep12 = run12([row12('1. 작업전', '환기 작업', [{ hazard: '산소결핍 위험', controls: ['대기 감시'], freq: '2', sev: '2' }])], [SRC_FATAL12])[0].rows[0].hazards[0];
+    ok(!fatalKeep12.score && fatalKeep12.evalIssue === 'fatal_unconfirmed' && fatalKeep12.reviewRequired === '1', '업그레이드 R5 P0: 원본에 미확인 치명 항목 존재 → 비치명 문구로 바뀌어도 fatal_unconfirmed 보존', [fatalKeep12.score, fatalKeep12.evalIssue]);
+
+    /* 12-3. 브라우저 — upgradeSourceItems 의 sourceId·phaseName·taskName·truncation */
+    {
+      const { ctx, page, errors, bodies } = await newPage(browser, { width: 1440, height: 900 }, { analyze: ANALYSIS_FS_NOFIELDS, upgrade: { ok: false, error: 'stub', message: 'stub' } });
+      await page.goto(u(port), { waitUntil: 'domcontentloaded' });
+      await page.waitForTimeout(1000);
+      await page.locator('#evalMethodSelect [data-eval="freq_sev"]').click();
+      await page.locator('#fTaskName').fill('업그레이드 원본 식별자');
+      await page.locator('#btnAnalyze').click();
+      await page.waitForTimeout(1400);
+      const pre12 = await page.evaluate(() => {
+        const doc = window.JSA.state.doc;
+        const n = doc.phases.reduce((a, ph) => a + ph.rows.reduce((b, r) => b + (Array.isArray(r.hazards) && r.hazards.length ? r.hazards.length : 1), 0), 0);
+        return { n };
+      });
+      await page.evaluate(() => { window.JSA.setView('upgrade'); const ta = document.getElementById('upgPaste'); ta.value = '기존 JSA 표: 작업전 | LOTO | 전원 차단 미확인 시 협착 | LOTO 후 무전압 확인 | 빈도 2 강도 2'; ta.dispatchEvent(new Event('input', { bubbles: true })); });
+      await page.waitForTimeout(300);
+      await page.locator('#btnUpgrade').click();
+      await page.waitForTimeout(1500);
+      const ub12 = bodies.filter((b) => b.url === 'upgrade').pop();
+      const si12 = ub12 && Array.isArray(ub12.body.sourceItems) ? ub12.body.sourceItems : [];
+      const ids12 = si12.map((x) => x.sourceId || '');
+      ok(si12.length === pre12.n && si12.length >= 4 && ids12.every((id) => /^p\d+_t\d+_r\d+$/.test(id)) && new Set(ids12).size === ids12.length, '브라우저 R5: upgradeSourceItems 가 각 항목에 고유 sourceId(p{pi}_t{ti}_r{ri}) 를 붙여 전송', { sent: si12.length, ids: ids12.slice(0, 5) });
+      ok(si12.every((x) => !!x.phaseName && !!x.taskName) && si12.some((x) => /협착/.test(x.hazard || '') && x.phaseName === '1. 작업전'), '브라우저 R5: sourceItems 에 phaseName·taskName 포함', si12[0] && [si12[0].sourceId, si12[0].phaseName, si12[0].taskName]);
+      ok(ub12.body.sourceItemsTotal === si12.length && !ub12.body.sourceItemsTruncated, '브라우저 R5: 200개 이하이면 sourceItemsTotal=개수 · truncated 미표시', [ub12.body.sourceItemsTotal, ub12.body.sourceItemsTruncated]);
+      /* 200개 초과 → 200개로 자르고 truncated=true */
+      await page.evaluate(() => {
+        const h0 = window.JSA.state.doc.phases[0].rows[0];
+        h0.hazards = [];
+        for (let i = 0; i < 260; i++) h0.hazards.push({ hazard: '분진 비산 위험 ' + i, measure: '방진마스크 ' + i });
+      });
+      await page.locator('#btnUpgrade').click();
+      await page.waitForTimeout(1500);
+      const ubT12 = bodies.filter((b) => b.url === 'upgrade').pop();
+      const siT12 = ubT12 && Array.isArray(ubT12.body.sourceItems) ? ubT12.body.sourceItems : [];
+      ok(siT12.length === 200 && ubT12.body.sourceItemsTruncated === true && ubT12.body.sourceItemsTotal > 200, '브라우저 R5: 원본 항목 200개 초과 → 200개로 자르고 sourceItemsTruncated=true 로 알림(서버 전 쌍 HOLD)', [siT12.length, ubT12.body.sourceItemsTruncated, ubT12.body.sourceItemsTotal]);
+      const srcU12 = fs.readFileSync(path.join(ROOT, 'api', 'jsa-upgrade.js'), 'utf8');
+      const gd12 = fs.readFileSync(path.join(ROOT, 'api', '_guard.js'), 'utf8');
+      const jsU12 = fs.readFileSync(path.join(ROOT, 'js', 'jsa.js'), 'utf8');
+      ok(/function findSourceMatch/.test(srcU12) && /holdSourceUnmatched/.test(srcU12) && /sourceItemsTruncated/.test(gd12) && /sourceItemsTruncated/.test(jsU12) && /sourceId: 'p' \+ pi \+ '_t' \+ ti \+ '_r' \+ ri/.test(jsU12), '계약 R5: 서버 1:1 매칭(findSourceMatch)·HOLD(holdSourceUnmatched)·가드/클라이언트 truncation 플래그·sourceId 생성');
+      eq(errors.length, 0, '콘솔 오류 0');
+      await ctx.close();
+    }
+  }
+
 } catch (e) {
   fail++;
   failures.push('예외: ' + (e && e.message));

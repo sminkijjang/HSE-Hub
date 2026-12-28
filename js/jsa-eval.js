@@ -367,23 +367,37 @@
   /* 범위·근사 표현(2 이상·2 이하·2 미만·2 정도 …)은 값이 하나로 확정되지 않는다 */
   var SSV_RANGE_WORD_RE = /^(?:이상|이하|미만|초과|내외|정도|가량|쯤|이내|about|approx|approximately|over|under|less|more|or)(?=$|[\s:：,;·\/|\]\)\}\(\[])/i;
   /* [2026-12-29 릴리 R3 P1] 긍정 판정·등급(적정·○·상 등)을 메모가 부정·확인 불가로 뒤집는 모순 표현.
-     예: 적정(부적합), 적정(부적정), 적정(미확인), 적정(안전조치 미실시) → 정상 값+메모로 통과시키지 않고 HOLD. */
+     예: 적정(부적합), 적정(부적정), 적정(미확인), 적정(안전조치 미실시) → 정상 값+메모로 통과시키지 않고 HOLD.
+     [2026-12-29 릴리 R5 P1] 부정 의미 메모(적정(보호구 착용 안 함), 적정(난간 없음), 적정(설치되지 않음))도 엄격 보류.
+     단, 「문제 없음·이상 없음·특이사항 없음·위반 없음·결함 없음·이슈 없음」 같은 명확한 안전·무결성 확인 표현만 예외 허용. */
   var SSV_CONTRA_NEG_RE = /(?:부적합|부적정|부적절|불합격|불량|불가|불허|불충분|미흡|미비|미확인|미실시|미이행|미준수|미조치|미착용|미확보|미설치|미점검|미비치|위반|위험\s*(?:함|있|노출)|안전\s*미)/;
   var SSV_AFFIRM_LABEL_RE = /^(?:적정|적합|양호|합격|우수|좋음|안전|상|높음|이행|준수|시행)$/;
   var SSV_SYM_AFFIRM_RE = /^[○●◎✓✔]+$/;
+  /* 안전·무결성 확인 표현(예외 허용): 문제·이상·특이사항·위반·결함·이슈·누락·파손·고장·불량·누출·손상·균열 등이 「없음」으로 확인된 메모 */
+  var SSV_INTEGRITY_OK_RE = /(?:문제|이상|특이\s*사항|위반|결함|이슈|누락|파손|고장|불량|미비|부적합|위험|지적|누출|누수|사고|재해|오염|손상|균열|변형)\s*(?:이|가|은|는|도)?\s*없(?:음|다|습니다|으며|고|이)/g;
+  /* 부정·결여 표현(안 함·없음·되지 않음·안 됨·누락·파손·고장 …) — 긍정 판정 메모에서는 모순 */
+  var SSV_DEFICIT_NEG_RE = /(?:안\s*함|안함|안\s*됨|안됨|되지\s*않|않음|않다|않습니다|않고|않는|없음|없다|없습니다|누락|파손|고장)/;
   function ssvIsAffirmChoice(label, desc) {
     if (SSV_SYM_AFFIRM_RE.test(trim(desc))) return true;
     return SSV_AFFIRM_LABEL_RE.test(trim(label));
   }
   function ssvMemoContradictsAffirm(memo) {
+    var text = String(memo == null ? '' : memo).replace(SSV_INTEGRITY_OK_RE, ' ');
     var re = new RegExp(SSV_CONTRA_NEG_RE.source, 'g');
     var m;
-    while ((m = re.exec(memo))) {
-      var after = memo.slice(m.index + m[0].length);
+    while ((m = re.exec(text))) {
+      var after = text.slice(m.index + m[0].length);
       if (/^\s*(?:없음|없다|없습니다|아님|아니|해당\s*없음|미해당|불요)/.test(after)) continue;
       return true;
     }
+    if (SSV_DEFICIT_NEG_RE.test(text)) return true;
     return false;
+  }
+  /* 메모 전체가 안전·무결성 확인 표현(문제 없음·이상 없음 등)뿐인가 — 범위 표현(이상…) 오판 방지 */
+  function ssvIsIntegrityOk(memo) {
+    var raw = String(memo == null ? '' : memo);
+    if (!raw.trim()) return false;
+    return raw.replace(SSV_INTEGRITY_OK_RE, ' ').trim() === '';
   }
   function ssvEscRe(s) { return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
   /* 고른 판정·등급을 메모가 부정하면(예: "적정 아님") 모순으로 본다 */
@@ -448,7 +462,7 @@
       /* 수식·범위·숫자 이어짐·단위·근사 표현 등은 추측하지 않는다 */
       if (SSV_AMBIG_START_RE.test(bodyT)) continue;
       if (SSV_UNIT_HEAD_RE.test(memo)) continue;
-      if (SSV_RANGE_WORD_RE.test(memo)) continue;
+      if (SSV_RANGE_WORD_RE.test(memo) && !(ssvIsAffirmChoice(cands[c].label, cands[c].desc) && ssvIsIntegrityOk(memo))) continue;
       if (!/[\uAC00-\uD7A3]/.test(memo) && !/[A-Za-z]{2,}/.test(memo)) continue;
       /* [2026-12-29 릴리 R3 P1] 라틴문자로 시작하는 메모는 검증된 메모 표지(Check·Note·Remark)만 허용한다.
          mol·mmol·kN·degC·Volt 처럼 목록에 없는 물리·화학 단위·약어를 숫자+메모로 통과시키지 않는다. */

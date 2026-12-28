@@ -742,7 +742,7 @@
   /* 평가 기법(빈도×강도·4M·체크리스트)을 고른 문서의 칸 — 위험요소 쌍에 함께 담긴다 */
   var EVAL_KEYS = ['freq', 'sev', 'score', 'grade', 'residual', 'check', 'm4'];
   /* Q34-02 — 계산 결과와 분리한 수동 전문 판단·재검토 표시 메타 필드(저장·복사·개정에도 보존) */
-  var EVAL_META_KEYS = ['scoreSource', 'calcScore', 'calcGrade', 'manualScore', 'manualGrade', 'manualBasis', 'manualAt', 'reviewRequired', 'reviewLabel', 'aiScore', 'aiGrade', 'evalPending', 'defaulted', 'defaultFields', 'defaultReason', 'evalIssue', 'scaleMemo', 'scaleMemoValidated'];
+  var EVAL_META_KEYS = ['scoreSource', 'calcScore', 'calcGrade', 'manualScore', 'manualGrade', 'manualBasis', 'manualAt', 'reviewRequired', 'reviewLabel', 'aiScore', 'aiGrade', 'evalPending', 'defaulted', 'defaultFields', 'defaultReason', 'evalIssue', 'scaleMemo', 'scaleMemoValidated', 'sourceId'];
   function keepEval(target, src) {
     if (!src) return target;
     EVAL_KEYS.concat(EVAL_META_KEYS).forEach(function (k) {
@@ -8776,22 +8776,35 @@
 
   /* 2026-12-29 릴리 R3 P0 — 업그레이드 원본 항목 대조용 provenance.
      현재 state.doc 의 위험요소 쌍과 사람이 확인한 기록(evalEdited·defaultFields 등)을 서버로 보낸다.
-     (서버가 AI 응답의 provenance 생략·억제·confirmedFields 위조를 원본 defaultFields 와 대조해 막는다. AI로는 전송되지 않는다.) */
+     (서버가 AI 응답의 provenance 생략·억제·confirmedFields 위조를 원본 defaultFields 와 대조해 막는다. AI로는 전송되지 않는다.)
+     [2026-12-29 릴리 R5 P0] 각 항목에 고유 sourceId(p{pi}_t{ti}_r{ri})·phaseName·taskName 을 넣어
+     1:1 대조하게 한다. 200개를 넘으면 잘리고 sourceItemsTruncated 로 알린다(서버는 전 쌍 HOLD). */
   var UPGRADE_SOURCE_KEYS = ['freq', 'sev', 'check', 'grade', 'defaultFields', 'defaulted', 'defaultReason', 'scoreSource', 'evalEdited', 'evalIssue', 'evalPending', 'reviewRequired', 'reviewLabel', 'manualScore', 'manualGrade', 'manualBasis', 'manualAt', 'scaleMemo', 'scaleMemoValidated'];
+  var upSourceInfo = { total: 0, truncated: false };
   function upgradeSourceItems() {
     var doc = state.doc;
+    upSourceInfo = { total: 0, truncated: false };
     if (!doc || !Array.isArray(doc.phases)) return [];
     var out = [];
-    doc.phases.forEach(function (ph) {
-      (ph && ph.rows || []).forEach(function (row) {
+    doc.phases.forEach(function (ph, pi) {
+      var phaseName = trim(String(ph && ph.phase == null ? '' : ph.phase)).slice(0, 80);
+      (ph && ph.rows || []).forEach(function (row, ti) {
         if (!row) return;
+        var taskName = trim(String(row.task == null ? '' : row.task)).slice(0, 300);
         var pairs = (Array.isArray(row.hazards) && row.hazards.length) ? row.hazards : [row];
-        pairs.forEach(function (p) {
+        pairs.forEach(function (p, ri) {
           if (!p) return;
           var hz = trim(String(p.hazard == null ? '' : p.hazard));
           var ms = trim(String(p.measure == null ? '' : p.measure));
           if (!hz && !ms) return;
-          var it = { hazard: hz.slice(0, 800), measure: ms.slice(0, 600), task: trim(String(row.task == null ? '' : row.task)).slice(0, 300), phase: trim(String(ph.phase == null ? '' : ph.phase)).slice(0, 80) };
+          upSourceInfo.total++;
+          if (out.length >= 200) return;
+          var it = {
+            sourceId: 'p' + pi + '_t' + ti + '_r' + ri,
+            hazard: hz.slice(0, 800), measure: ms.slice(0, 600),
+            task: taskName.slice(0, 300), phase: phaseName,
+            taskName: taskName, phaseName: phaseName
+          };
           UPGRADE_SOURCE_KEYS.forEach(function (k) {
             var v = trim(String(p[k] == null ? '' : p[k]));
             if (v) it[k] = v.slice(0, k === 'reviewLabel' || k === 'scaleMemo' || k === 'defaultReason' || k === 'evalPending' ? 400 : 80);
@@ -8800,7 +8813,8 @@
         });
       });
     });
-    return out.slice(0, 200);
+    upSourceInfo.truncated = upSourceInfo.total > 200;
+    return out;
   }
 
   async function runUpgrade(opts) {
@@ -8869,7 +8883,10 @@
           /* Q34-03 — 업그레이드 경로도 일반·영상·일괄과 같은 평가 기준(eval)을 함께 보낸다 */
           eval: (window.JSAEval && window.JSAEval.payload) ? window.JSAEval.payload() : null,
           /* 릴리 R3 P0 — 원본 항목 provenance 대조용(서버 대조 전용, AI 미전송) */
-          sourceItems: upgradeSourceItems()
+          sourceItems: upgradeSourceItems(),
+          /* 릴리 R5 P0 — 원본이 200개를 넘어 잘렸는지(서버는 전 쌍 HOLD) */
+          sourceItemsTotal: upSourceInfo.total,
+          sourceItemsTruncated: upSourceInfo.truncated ? true : undefined
         }, upKp)),
         signal: upCtl ? upCtl.signal : undefined
       });

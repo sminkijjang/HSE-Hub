@@ -741,6 +741,14 @@ function validateJsaUpgrade(body) {
       if (!isPlainObject(body.sourceItems[i])) return bad('invalid_schema', 'sourceItems[' + i + '] 형식이 올바르지 않습니다.');
     }
   }
+  /* [2026-12-29 릴리 R5 P0] 업그레이드 원본 목록이 200개를 넘어 잘렸다는 클라이언트 신고값(불리언만) */
+  if (body.sourceItemsTruncated !== undefined && body.sourceItemsTruncated !== null && typeof body.sourceItemsTruncated !== 'boolean') {
+    return bad('invalid_schema', 'sourceItemsTruncated 는 불리언이어야 합니다.');
+  }
+  if (body.sourceItemsTotal !== undefined && body.sourceItemsTotal !== null &&
+      (typeof body.sourceItemsTotal !== 'number' || !isFinite(body.sourceItemsTotal) || body.sourceItemsTotal < 0 || body.sourceItemsTotal > 100000)) {
+    return bad('invalid_schema', 'sourceItemsTotal 형식이 올바르지 않습니다.');
+  }
   return validateUserKey(body) || { ok: true };
 }
 

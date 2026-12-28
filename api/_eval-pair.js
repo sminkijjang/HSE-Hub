@@ -20,7 +20,7 @@ const { EVAL_FIELDS } = require('./_eval-rules.js');
 const EVAL_META_KEYS = [
   'scoreSource', 'calcScore', 'calcGrade', 'manualScore', 'manualGrade', 'manualBasis', 'manualAt',
   'reviewRequired', 'reviewLabel', 'aiScore', 'aiGrade', 'evalPending', 'defaulted', 'defaultFields',
-  'defaultReason', 'evalIssue', 'scaleMemo', 'scaleMemoValidated'
+  'defaultReason', 'evalIssue', 'scaleMemo', 'scaleMemoValidated', 'sourceId'
 ];
 
 /* AI 응답에서 되돌아온(에코된) 출처(provenance) 키 — 서버가 다시 계산해도 사람 확인 없이 확정으로 승격하지 않는다.
@@ -152,6 +152,37 @@ function reconcileSource(pair, sourcePair, evalRules) {
     else add(f);
   });
   setDefaultFields(pair, merged);
+}
+
+/* [2026-12-29 릴리 R5 P0] 원본 항목 1:1 대조 실패·모호·원본 누락/잘림(truncation) → 무조건 HOLD.
+   절대 computed 로 승격하지 않는다: 점수·등급(또는 판정)을 비우고 모든 평가 필드를 미확인 기본값으로 남긴다.
+   치명 위험(키워드 또는 원본의 미확인 치명 항목)이면 evalIssue='fatal_unconfirmed' 도 보존한다. */
+function holdSourceUnmatched(pair, evalRules, opts) {
+  if (!pair || !evalRules) return;
+  const kind = evalRules.kind;
+  const isChk = kind === 'checklist';
+  const isLv = kind === 'level3';
+  const numeric = !isChk && !isLv && (evalRules.freq || evalRules.sev);
+  let fields;
+  if (isChk) fields = ['check'];
+  else if (isLv) fields = ['grade'];
+  else if (numeric) fields = ['freq', 'sev'];
+  else return;
+  const reason = cleanText(opts && opts.reason, 220) || '원본 항목과 1:1 대조되지 않음 — 현장 확인 필요';
+  const issue = cleanText(opts && opts.issue, 40) || 'source_unmatched';
+  const fatal = !!(opts && opts.fatal);
+  let merged = defaultFieldsOf(pair, evalRules).slice();
+  fields.forEach(function (f) { if (merged.indexOf(f) < 0) merged.push(f); });
+  setDefaultFields(pair, merged);
+  if (!cleanText(pair.defaultReason, 200)) pair.defaultReason = '원본 항목 대조 실패 — 확인 필요';
+  delete pair.score;
+  if (isChk) delete pair.check;
+  else delete pair.grade;   /* numeric: 계산 등급 삭제 · level3: 판정 등급 삭제 */
+  pair.scoreSource = 'pending';
+  pair.evalPending = reason;
+  pair.evalIssue = fatal ? 'fatal_unconfirmed' : issue;
+  pair.reviewRequired = '1';
+  pair.reviewLabel = (fatal ? '치명 위험 미확정 — ' : '확인 필요 — ') + reason;
 }
 
 /* 실제로 확인/수정한 필드만 기본값 목록에서 해제한다(나머지 필드는 출처 유지). */
@@ -409,5 +440,6 @@ module.exports = {
   confirmedFieldsOf: confirmedFieldsOf,
   sourceUnconfirmedFields: sourceUnconfirmedFields,
   sourceConfirmedByHuman: sourceConfirmedByHuman,
-  reconcileSource: reconcileSource
+  reconcileSource: reconcileSource,
+  holdSourceUnmatched: holdSourceUnmatched
 };
