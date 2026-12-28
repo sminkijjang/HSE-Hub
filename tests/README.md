@@ -76,7 +76,7 @@ node tests/jsa-redaction.test.mjs     # 66항목
 ## 커뮤니티 게시판 — 사진 얼굴 자동 가림 + 광고·스팸 차단 테스트
 
 ```bash
-python3 tests/board_blur_spam_test.py     # 44항목
+python3 tests/board_blur_spam_test.py     # 98항목 (자동 가림 fail-closed + 응답 완료 계약 회귀 포함)
 ```
 
 `index.html#board` 글쓰기에서 사진을 고르면 **업로드 전에** 브라우저 안에서 사람 얼굴을 찾아 모자이크하는지,
@@ -85,6 +85,13 @@ python3 tests/board_blur_spam_test.py     # 44항목
 같은 파일에서 광고·스팸 1차 차단(도박·성인·불법대출·오픈채팅 유도·단축 URL·링크 도배·같은 글자 반복)이
 글·댓글 등록을 막는지, `law.go.kr`·`kosha.or.kr` 링크가 있는 정상 HSE 글은 통과하는지도 확인합니다.
 Supabase REST·Auth·Storage 는 픽스처로 가로채고, 업로드 본문은 따로 받아 해시로 비교합니다.
+
+자동 가림이 오류·미검증·예외로 끝나면 성공 토스트 없이 「자동 가림 실패」로 표시하고 업로드·글 등록을 막는지
+(fail-closed), 「다시 가림」 성공 뒤에만 업로드되는지, 실패 사진을 삭제(제외)할 수 있는지도 같은 파일에서 확인합니다.
+응답 완료 계약(`HB.checkMaskResult`)도 같은 파일에서 확인합니다 — 불완전·누락·미지 응답과 `verified !== true` 는 차단,
+의도된 OCR 꺼짐(`text_off`/`ocr_off`)은 수동 확인 안내와 함께 통과, 실제 OCR 실패·미검증은 차단,
+force 모드의 `engine: 'off'` 완료 응답은 `engineOff` 로 구분해 통과하되 오류·미완료 엔진은 차단,
+얼굴 0곳 감지 카드·첨부 바·토스트에 글자·번호판·로고 직접 확인 안내가 뜨는지 봅니다.
 
 설계·규칙·한계는 `docs/board-photo-blur.md` 에 정리했습니다.
 

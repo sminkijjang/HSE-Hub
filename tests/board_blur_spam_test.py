@@ -13,6 +13,12 @@
   ⑥ 법령(law.go.kr)·공단(kosha.or.kr) 링크가 있는 정상 HSE 글은 그대로 통과하는지
   ⑦ PC 1440×900 · 모바일 390×844 화면 · 가로 넘침 0px · 콘솔 오류 0건
   ⑧ 기존 보안 기준 유지 — 게스트는 사진 선택 자체가 잠겨 있는지
+  ⑨ fail-closed 회귀 — 자동 가림 오류·미검증·예외 시 거짓 성공 토스트 없음·실패 표시·업로드/등록 차단,
+     「다시 가림」 성공 뒤에만 업로드, 실패 사진 삭제(제외), 정상 감지 0곳은 그대로 첨부 가능한지
+  ⑩ 응답 완료 계약 — 불완전·누락·미지 응답과 verified!==true 는 차단(fail-closed), 의도된 OCR 꺼짐
+     (text_off/ocr_off)은 수동 확인 안내와 함께 통과, 실제 OCR 실패·미검증은 차단, 'off'/'none'/
+     미지 엔진 구분(force 모드에서 설정 꺼짐 'off' 완료 응답은 통과하되 오류·미완료는 차단),
+     얼굴 0곳 감지에도 글자·번호판·로고 수동 확인 안내 표시
 
 실행 환경
   · 저장소 루트를 정적 서버로 띄우고 Playwright(Chromium)로 실제 화면을 조작한다.
@@ -485,6 +491,407 @@ def main():
         overflow = page.evaluate("() => Math.max(0, document.documentElement.scrollWidth - window.innerWidth)")
         chk('PC: 가로 넘침 0px', overflow == 0, overflow)
         ctx.close()
+
+        # ------------------------------------------------ fail-closed 회귀 (P0)
+        # 자동 가림이 오류·미검증·예외로 끝나면: 거짓 성공 토스트 금지 · 「자동 가림 실패」 표시 ·
+        # 업로드/글 등록 차단(Storage 0건) · 「다시 가림」 성공 뒤에만 업로드 · 삭제(제외) 가능.
+        ctxf, pagef, errorsf = new_ctx(browser, 1440, 900, False)
+        login(pagef)
+        open_write(pagef, 'qna')
+        scene_f = pagef.evaluate(DRAW_SCENE)
+        scene_f_bytes = base64.b64decode(scene_f.split(',')[1])
+
+        # 응답 계약 검사(HB.checkMaskResult)용 정상 완료 응답 기본형 — JSARedact.autoMaskCanvas() 실제 반환 구조
+        # (index.html 은 글자 판독 스크립트가 없어 기본 textError='text_off', unverified=true)
+        pagef.evaluate("""() => {
+            window.__maskRes = (over) => Object.assign({
+                count: 0, regions: [], engine: 'yunet-worker', ms: 1, error: '',
+                faces: 0, text: 0, kept: [], keptCount: 0, textEngine: 'none', textError: 'text_off',
+                unverified: true, textUnverified: false
+            }, over || {});
+        }""")
+
+        # (1) 얼굴 감지 오류 — 엔진 사용 불가(error)를 돌려주는 경우
+        pagef.evaluate("""() => {
+            window.__origAutoMask = JSARedact.autoMaskCanvas;
+            JSARedact.autoMaskCanvas = async () => window.__maskRes({ error: 'face_unavailable', engine: 'none' });
+        }""")
+        up0 = len(UPLOADS)
+        pick(pagef, scene_f_bytes, 'fail-engine.jpg')
+        wait_card(pagef, 1)
+        pagef.wait_for_timeout(500)
+        f1 = pagef.evaluate("""() => {
+            const c = document.querySelector('#wImagePreview .bd-pcard');
+            const bar = document.querySelector('.bd-attachbar');
+            const tag = c.querySelector('.bd-ptag');
+            return {
+              tag: (tag || {}).textContent || '',
+              tagFail: !!(tag && tag.classList.contains('is-fail')),
+              cardFail: c.classList.contains('is-fail'),
+              edit: ((c.querySelector('.bd-pedit') || {}).textContent || '').trim(),
+              bar: bar ? bar.textContent : '',
+              attachBtn: !!(bar && bar.querySelector('.bd-btn')),
+              toast: (document.getElementById('toastContainer') || {}).textContent || '',
+              status: (document.getElementById('wImageStatus') || {}).textContent || ''
+            };
+        }""")
+        chk('FAIL-1: 자동 가림 오류 카드는 「자동 가림 실패」 배지',
+            '자동 가림 실패' in f1['tag'] and f1['tagFail'] and f1['cardFail'], f1['tag'])
+        chk('FAIL-1: 거짓 성공 토스트 없음 — 실패 안내만',
+            ('실패' in f1['toast']) and ('가렸습니다' not in f1['toast']), f1['toast'][:180])
+        chk('FAIL-1: 실패 카드에는 「다시 가림」만 있고 「가림 편집」 없음',
+            f1['edit'] == '다시 가림', f1['edit'])
+        chk('FAIL-1: 첨부 버튼 없음 + 실패 사유·재시도/삭제 안내',
+            (not f1['attachBtn']) and '첨부할 수 없습니다' in f1['bar'] and '다시 가림' in f1['bar'],
+            f1['bar'].strip()[:180])
+        chk('FAIL-1: 상태 줄에도 자동 가림 실패 표시', '자동 가림 실패' in f1['status'], f1['status'])
+        pagef.evaluate("() => HB.attachPhotos()")
+        pagef.wait_for_timeout(700)
+        chk('FAIL-1: HB.attachPhotos() 직접 호출도 업로드 0건(fail-closed)', len(UPLOADS) == up0, len(UPLOADS) - up0)
+        wr0 = len(WRITES)
+        if not pagef.input_value('#wName'):
+            pagef.fill('#wName', '안전관리자')
+        pagef.fill('#wTitle', '자동 가림 실패 사진이 남아 있는 글')
+        pagef.fill('#wContent', '현장 점검 중 촬영한 사진을 첨부하려 했습니다.')
+        pagef.click('#wSubmit')
+        pagef.wait_for_timeout(600)
+        chk('FAIL-1: 실패 사진이 남으면 글 등록 차단(서버 요청 0건)', len(WRITES) == wr0, WRITES[wr0:])
+        pagef.screenshot(path=os.path.join(SHOTS, 'pc-08-mask-fail-blocked.png'))
+
+        # 「다시 가림」도 예외로 실패하면 실패 상태 유지
+        pagef.evaluate("() => { JSARedact.autoMaskCanvas = async () => { throw new Error('mask boom'); }; }")
+        pagef.click('#wImagePreview .bd-pedit')
+        pagef.wait_for_function("() => /다시 실패/.test(document.getElementById('toastContainer').textContent)", timeout=15000)
+        pagef.wait_for_timeout(300)
+        f2 = pagef.evaluate("""() => {
+            const c = document.querySelector('#wImagePreview .bd-pcard');
+            const bar = document.querySelector('.bd-attachbar');
+            return { tag: c.querySelector('.bd-ptag').textContent,
+                     toast: document.getElementById('toastContainer').textContent || '',
+                     btn: !!(bar && bar.querySelector('.bd-btn')) };
+        }""")
+        chk('FAIL-2: 예외가 나도 성공 토스트 없이 실패 유지',
+            '자동 가림 실패' in f2['tag'] and '다시 실패' in f2['toast'] and not f2['btn'], f2['tag'])
+        pagef.evaluate("() => HB.attachPhotos()")
+        pagef.wait_for_timeout(500)
+        chk('FAIL-2: 예외 후에도 업로드 0건', len(UPLOADS) == up0, len(UPLOADS) - up0)
+
+        # 정상 엔진 복구 → 「다시 가림」 성공해야만 첨부 대상에 들어온다
+        pagef.evaluate("() => { JSARedact.autoMaskCanvas = window.__origAutoMask; }")
+        pagef.click('#wImagePreview .bd-pedit')
+        pagef.wait_for_function("() => !/자동 가림 실패/.test(document.querySelector('#wImagePreview .bd-ptag').textContent)",
+                                timeout=60000)
+        pagef.wait_for_timeout(500)
+        f3 = pagef.evaluate("""() => {
+            const c = document.querySelector('#wImagePreview .bd-pcard');
+            const bar = document.querySelector('.bd-attachbar');
+            return { tag: c.querySelector('.bd-ptag').textContent,
+                     edit: (c.querySelector('.bd-pedit') || {}).textContent || '',
+                     bar: bar ? bar.textContent : '', attachBtn: !!(bar && bar.querySelector('.bd-btn')) };
+        }""")
+        chk('FAIL-3: 「다시 가림」 성공 → 자동 가림 카드·「가림 편집」 복귀',
+            '자동 가림' in f3['tag'] and '실패' not in f3['tag'] and f3['edit'].strip() == '가림 편집', f3['tag'])
+        chk('FAIL-3: 성공 뒤에야 「가린 사진 1장 첨부」 버튼 표시',
+            f3['attachBtn'] and '가린 사진' in f3['bar'], f3['bar'].strip()[:140])
+        retry_src = pcard_src(pagef)
+        rstats = pixel_stats(pagef, scene_f, retry_src)
+        chk('FAIL-3: 재시도로 두 얼굴 실제 가려짐', all(b['changed'] >= 0.12 for b in rstats['boxes']), rstats)
+        pagef.click('.bd-attachbar .bd-btn')
+        pagef.wait_for_function("() => /\\d+\\/5장 첨부됨/.test(document.getElementById('wImageStatus').textContent)", timeout=20000)
+        chk('FAIL-3: 재시도 성공 사진은 업로드 1건', len(UPLOADS) == up0 + 1, len(UPLOADS) - up0)
+
+        # (2) 섞어 고르기 — 실패 1장 + 성공 1장이면 성공한 1장만 올라가고 실패 사진은 남는다
+        pagef.evaluate("""() => {
+            const real = window.__origAutoMask;
+            let n = 0;
+            JSARedact.autoMaskCanvas = async (cv, opts) => {
+                n++;
+                if (n === 1) return window.__maskRes({ error: 'face_unavailable', engine: 'none' });
+                return real.call(JSARedact, cv, opts);
+            };
+        }""")
+        pagef.set_input_files('#wImages', files=[
+            {"name": 'mix-fail.jpg', "mimeType": "image/jpeg", "buffer": scene_f_bytes},
+            {"name": 'mix-ok.jpg', "mimeType": "image/jpeg", "buffer": scene_f_bytes},
+        ])
+        pagef.wait_for_function("() => document.querySelectorAll('#wImagePreview .bd-pcard').length >= 2", timeout=90000)
+        pagef.wait_for_timeout(600)
+        up1 = len(UPLOADS)
+        mx = pagef.evaluate("""() => {
+            const bar = document.querySelector('.bd-attachbar');
+            return { cards: document.querySelectorAll('#wImagePreview .bd-pcard').length,
+                     failCards: document.querySelectorAll('#wImagePreview .bd-pcard.is-fail').length,
+                     bar: bar ? bar.textContent : '', attachBtn: !!(bar && bar.querySelector('.bd-btn')) };
+        }""")
+        chk('MIX: 실패 1장 + 정상 1장 카드', mx['cards'] == 2 and mx['failCards'] == 1, mx)
+        chk('MIX: 실패 안내와 「가린 사진 1장 첨부」 버튼 공존',
+            mx['attachBtn'] and '자동 가림 실패 1장' in mx['bar'] and '가린 사진 1장' in mx['bar'], mx['bar'].strip()[:180])
+        pagef.click('.bd-attachbar .bd-btn')
+        pagef.wait_for_timeout(1200)
+        chk('MIX: 성공한 1장만 업로드(실패 사진은 Storage 0건)', len(UPLOADS) == up1 + 1, len(UPLOADS) - up1)
+        mx2 = pagef.evaluate("""() => ({
+            failCards: document.querySelectorAll('#wImagePreview .bd-pcard.is-fail').length,
+            status: (document.getElementById('wImageStatus') || {}).textContent || '',
+            btn: !!(document.querySelector('.bd-attachbar') && document.querySelector('.bd-attachbar .bd-btn'))
+        })""")
+        chk('MIX: 실패 사진은 확인 대기로 남고 첨부 버튼 사라짐',
+            mx2['failCards'] == 1 and '자동 가림 실패 1장' in mx2['status'] and not mx2['btn'], mx2)
+        pagef.click('#wImagePreview .bd-pcard.is-fail .bd-pdel')
+        pagef.wait_for_timeout(400)
+        mx3 = pagef.evaluate("""() => ({
+            cards: document.querySelectorAll('#wImagePreview .bd-pcard').length,
+            bar: !!document.querySelector('.bd-attachbar'),
+            status: (document.getElementById('wImageStatus') || {}).textContent || ''
+        })""")
+        chk('MIX: 실패 사진 삭제로 제외 → 남은 확인 대기 0',
+            mx3['cards'] == 0 and not mx3['bar'] and '첨부됨' in mx3['status'], mx3)
+
+        # (3) 미검증(글자 판독 오류) 결과도 실패로 막고 삭제(제외) 가능
+        pagef.evaluate("""() => {
+            JSARedact.autoMaskCanvas = async () => window.__maskRes({ count: 1, faces: 1,
+                regions: [{x:10,y:10,w:40,h:40,kind:'face'}], textEngine: 'detect',
+                textError: 'ocr_task_timeout', textUnverified: true, unverified: true });
+        }""")
+        up2 = len(UPLOADS)
+        pagef.evaluate("() => { const t = document.getElementById('toastContainer'); if (t) t.innerHTML = ''; }")
+        pick(pagef, scene_f_bytes, 'fail-unverified.jpg')
+        wait_card(pagef, 1)
+        pagef.wait_for_timeout(500)
+        f4 = pagef.evaluate("""() => {
+            const c = document.querySelector('#wImagePreview .bd-pcard');
+            const bar = document.querySelector('.bd-attachbar');
+            return { tag: c.querySelector('.bd-ptag').textContent, bar: bar ? bar.textContent : '',
+                     btn: !!(bar && bar.querySelector('.bd-btn')),
+                     toast: document.getElementById('toastContainer').textContent || '' };
+        }""")
+        chk('FAIL-4: 미검증(부분 실패) 결과도 「자동 가림 실패」로 차단',
+            '자동 가림 실패' in f4['tag'] and (not f4['btn']) and '첨부할 수 없습니다' in f4['bar'], f4['tag'])
+        chk('FAIL-4: 미검증에도 성공 토스트 없음 — 실패 안내만',
+            ('가렸습니다' not in f4['toast']) and ('실패' in f4['toast']), f4['toast'][:180])
+        pagef.evaluate("() => HB.attachPhotos()")
+        pagef.wait_for_timeout(600)
+        chk('FAIL-4: 미검증 사진 업로드 0건', len(UPLOADS) == up2, len(UPLOADS) - up2)
+        pagef.click('#wImagePreview .bd-pcard .bd-pdel')
+        pagef.wait_for_timeout(400)
+        chk('FAIL-4: 실패 사진 삭제로 제외 후 확인 대기 0',
+            pagef.locator('#wImagePreview .bd-pcard').count() == 0)
+
+        # (4) 정상 감지 0곳(사람 없음)은 실패가 아니다 — 그대로 첨부 가능
+        pagef.evaluate("() => { JSARedact.autoMaskCanvas = window.__origAutoMask; }")
+        blank = pagef.evaluate("""() => {
+            const c = document.createElement('canvas'); c.width = 500; c.height = 360;
+            const g = c.getContext('2d'); g.fillStyle = '#6b7280'; g.fillRect(0, 0, 500, 360);
+            return c.toDataURL('image/jpeg', 0.9);
+        }""")
+        up3 = len(UPLOADS)
+        pick(pagef, base64.b64decode(blank.split(',')[1]), 'no-face.jpg')
+        wait_card(pagef, 1)
+        pagef.wait_for_timeout(500)
+        nf = pagef.evaluate("""() => {
+            const c = document.querySelector('#wImagePreview .bd-pcard');
+            const bar = document.querySelector('.bd-attachbar');
+            return { tag: c.querySelector('.bd-ptag').textContent, fail: c.classList.contains('is-fail'),
+                     btn: !!(bar && bar.querySelector('.bd-btn')), bar: bar ? bar.textContent : '' };
+        }""")
+        chk('ZERO: 정상 감지 0곳은 실패가 아님(자동 감지 0곳 + 첨부 버튼)',
+            '자동 감지 0곳' in nf['tag'] and not nf['fail'] and nf['btn'], nf['tag'])
+        pagef.click('.bd-attachbar .bd-btn')
+        pagef.wait_for_timeout(1200)
+        chk('ZERO: 0곳 감지 사진도 정상 첨부', len(UPLOADS) == up3 + 1, len(UPLOADS) - up3)
+        chk('FAIL-CLOSED: 콘솔 오류 0건', not errorsf, errorsf[:4])
+
+        # ------------------------------------------------ 응답 완료 계약 단위 검사 (HB.checkMaskResult)
+        # 불완전·누락·미지 응답 / verified 게이트 / 의도된 OCR-off vs 실제 OCR 실패·미검증
+        cv = pagef.evaluate("""() => {
+            const ok = (over) => window.__maskRes(over);
+            const face = { x: 10, y: 10, w: 40, h: 40, kind: 'face' };
+            const C = (res) => HB.checkMaskResult(res);
+            return {
+                nullRes: C(null), undefRes: C(undefined), arrayRes: C([]), stringRes: C('ok'),
+                emptyRes: C({}),
+                incomplete: C({ count: 0, regions: [], engine: 'yunet-worker', error: '' }),
+                missingRegions: C((() => { const r = ok({}); delete r.regions; return r; })()),
+                countMismatch: C(ok({ count: 2, faces: 1, regions: [face] })),
+                facesMismatch: C(ok({ count: 0, faces: 1, regions: [] })),
+                badRegion: C(ok({ count: 1, faces: 1, regions: [{ x: NaN, y: 0, w: 10, h: 10, kind: 'face' }] })),
+                unknownEngine: C(ok({ engine: 'mystery-engine' })),
+                noneEngine: C(ok({ engine: 'none' })),
+                offEngine: C(ok({ engine: 'off' })),
+                offError: C(ok({ engine: 'off', error: 'face_unavailable' })),
+                faceErr: C(ok({ error: 'face_unavailable', engine: 'none' })),
+                ocrFail: C(ok({ count: 1, faces: 1, regions: [face], textEngine: 'detect',
+                    textError: 'ocr_task_timeout', textUnverified: true, unverified: true })),
+                ocrUnverified: C(ok({ textError: '', textEngine: 'detect', textUnverified: true, unverified: true })),
+                unknownUnverified: C(ok({ textError: '', textEngine: 'detect', textUnverified: false, unverified: true })),
+                textNoneUnknown: C(ok({ textError: '', textEngine: 'none', textUnverified: false, unverified: false })),
+                ocrOffCode: C(ok({ textError: 'text_off' })),
+                ocrOffCode2: C(ok({ textError: 'ocr_off', textEngine: 'detect', unverified: false })),
+                textSkipped: C(ok({ textError: '', textEngine: '', unverified: false, textUnverified: false })),
+                ocrDone: C(ok({ count: 1, faces: 1, regions: [face], textError: '', textEngine: 'detect',
+                    unverified: false, textUnverified: false })),
+                zeroOk: C(ok()),
+                twoOk: C(ok({ count: 2, faces: 2, regions: [face, Object.assign({}, face, { x: 80 })] }))
+            };
+        }""")
+        chk('CONTRACT: 응답 없음·비객체·빈 객체는 미검증(fail-closed)',
+            all(not cv[k]['verified'] for k in ('nullRes', 'undefRes', 'arrayRes', 'stringRes', 'emptyRes'))
+            and bool(cv['nullRes']['fail']), [cv[k]['verified'] for k in ('nullRes', 'emptyRes')])
+        chk('CONTRACT: 스키마 불완전(필드·regions 누락) 응답은 실패',
+            (not cv['incomplete']['verified']) and (not cv['missingRegions']['verified'])
+            and '완전하지' in cv['incomplete']['fail'], cv['incomplete']['fail'])
+        chk('CONTRACT: count/regions/faces 불일치·잘못된 좌표는 실패',
+            all(not cv[k]['verified'] for k in ('countMismatch', 'facesMismatch', 'badRegion')),
+            [cv[k]['fail'] for k in ('countMismatch', 'facesMismatch', 'badRegion')])
+        chk('CONTRACT: 미지·미완료 얼굴 엔진(unknown/none)은 실패',
+            (not cv['unknownEngine']['verified']) and (not cv['noneEngine']['verified'])
+            and '완료되지 않았' in cv['unknownEngine']['fail'], cv['unknownEngine']['fail'])
+        chk('CONTRACT: engine off 는 force 모드(설정 꺼짐)에서 완료로 인정 + engineOff·manualReview 표시',
+            cv['offEngine']['verified'] is True and cv['offEngine']['engineOff'] is True
+            and cv['offEngine']['zero'] is True and cv['offEngine']['manualReview'] is True,
+            cv['offEngine'])
+        chk('CONTRACT: engine off 라도 얼굴 감지 오류가 있으면 실패',
+            (not cv['offError']['verified']) and '얼굴 감지 엔진' in cv['offError']['fail'], cv['offError']['fail'])
+        chk('CONTRACT: 얼굴 감지 오류는 실패',
+            (not cv['faceErr']['verified']) and '얼굴 감지 엔진' in cv['faceErr']['fail'], cv['faceErr']['fail'])
+        chk('CONTRACT: 실제 OCR 실패·미검증·상태 불명은 실패',
+            all(not cv[k]['verified'] for k in ('ocrFail', 'ocrUnverified', 'unknownUnverified', 'textNoneUnknown')),
+            [cv[k]['fail'] for k in ('ocrFail', 'ocrUnverified', 'unknownUnverified', 'textNoneUnknown')])
+        chk('CONTRACT: 의도된 OCR 꺼짐(text_off/ocr_off/설정 꺼짐)은 통과 + ocrOff 표시',
+            all(cv[k]['verified'] is True and cv[k]['ocrOff'] is True for k in ('ocrOffCode', 'ocrOffCode2', 'textSkipped')),
+            [cv[k]['ocrOff'] for k in ('ocrOffCode', 'ocrOffCode2', 'textSkipped')])
+        chk('CONTRACT: OCR 정상 완료 응답은 통과(ocrOff 아님)',
+            cv['ocrDone']['verified'] is True and cv['ocrDone']['ocrOff'] is False
+            and cv['ocrDone']['count'] == 1, cv['ocrDone'])
+        chk('CONTRACT: 정상 얼굴 0곳도 통과 + zero/manualReview 표시',
+            cv['zeroOk']['verified'] is True and cv['zeroOk']['zero'] is True
+            and cv['zeroOk']['manualReview'] is True, cv['zeroOk'])
+        chk('CONTRACT: 정상 얼굴 2곳 통과 + verified===true·zero 아님',
+            cv['twoOk']['verified'] is True and cv['twoOk']['zero'] is False
+            and cv['twoOk']['count'] == 2, cv['twoOk'])
+        with open(os.path.join(ROOT, 'board.js'), encoding='utf-8') as f:
+            board_src = f.read()
+        chk('GATE: photoFailed 는 verified !== true 를 요구(fail-closed)',
+            'p.verified !== true' in board_src and 'p.verified === false' not in board_src)
+        ctxf.close()
+
+        # ------------------------------------------------ UI 회귀: 불완전·누락·미지 응답 + OCR-off vs 실패 + 0곳 안내
+        ctxv, pagev, errorsv = new_ctx(browser, 1440, 900, False)
+        login(pagev)
+        open_write(pagev, 'qna')
+        scene_v = pagev.evaluate(DRAW_SCENE)
+        scene_v_bytes = base64.b64decode(scene_v.split(',')[1])
+        pagev.evaluate("""() => {
+            window.__maskRes = (over) => Object.assign({
+                count: 0, regions: [], engine: 'yunet-worker', ms: 1, error: '',
+                faces: 0, text: 0, kept: [], keptCount: 0, textEngine: 'none', textError: 'text_off',
+                unverified: true, textUnverified: false
+            }, over || {});
+        }""")
+
+        def clear_v_cards():
+            for _ in range(8):
+                if pagev.locator('#wImagePreview .bd-pcard').count() == 0:
+                    break
+                pagev.click('#wImagePreview .bd-pcard .bd-pdel')
+                pagev.wait_for_timeout(200)
+
+        def clear_toast():
+            pagev.evaluate("() => { const t = document.getElementById('toastContainer'); if (t) t.innerHTML = ''; }")
+
+        def v_state():
+            return pagev.evaluate("""() => {
+                const c = document.querySelector('#wImagePreview .bd-pcard');
+                const bar = document.querySelector('.bd-attachbar');
+                const tag = c ? c.querySelector('.bd-ptag') : null;
+                const note = c ? c.querySelector('.bd-pnote') : null;
+                return { tag: (tag || {}).textContent || '', tagFail: !!(tag && tag.classList.contains('is-fail')),
+                         cardFail: !!(c && c.classList.contains('is-fail')),
+                         note: note ? note.textContent : '',
+                         edit: ((c && c.querySelector('.bd-pedit') || {}).textContent || '').trim(),
+                         bar: bar ? bar.textContent : '', attachBtn: !!(bar && bar.querySelector('.bd-btn')),
+                         toast: (document.getElementById('toastContainer') || {}).textContent || '' };
+            }""")
+
+        def pick_bad(mock_js, name):
+            clear_toast()
+            pagev.evaluate(mock_js)
+            pick(pagev, scene_v_bytes, name)
+            wait_card(pagev, 1)
+            pagev.wait_for_timeout(450)
+            return v_state()
+
+        # (a) 불완전 응답 — 필수 필드 누락
+        upv0 = len(UPLOADS)
+        s = pick_bad("() => { JSARedact.autoMaskCanvas = async () => ({ count: 0, regions: [], engine: 'yunet-worker', error: '' }); }", 'incomplete.jpg')
+        chk('CONTRACT-UI: 불완전 응답은 「자동 가림 실패」·성공 토스트 없음·첨부 버튼 없음',
+            '자동 가림 실패' in s['tag'] and s['tagFail'] and s['cardFail'] and (not s['attachBtn'])
+            and ('가렸습니다' not in s['toast']) and ('실패' in s['toast']), s['tag'] + ' | ' + s['toast'][:120])
+        pagev.evaluate("() => HB.attachPhotos()")
+        pagev.wait_for_timeout(500)
+        chk('CONTRACT-UI: 불완전 응답 사진은 업로드 0건', len(UPLOADS) == upv0, len(UPLOADS) - upv0)
+        clear_v_cards()
+
+        # (b) 누락 응답 — null
+        s = pick_bad("() => { JSARedact.autoMaskCanvas = async () => null; }", 'missing.jpg')
+        chk('CONTRACT-UI: 응답 누락(null)도 실패 표시·첨부 차단',
+            '자동 가림 실패' in s['tag'] and (not s['attachBtn']) and '받지 못했습니다' in s['bar'], s['bar'][:160])
+        pagev.evaluate("() => HB.attachPhotos()")
+        pagev.wait_for_timeout(500)
+        chk('CONTRACT-UI: 누락 응답 사진은 업로드 0건', len(UPLOADS) == upv0, len(UPLOADS) - upv0)
+        clear_v_cards()
+
+        # (c) 미지 엔진
+        s = pick_bad("() => { JSARedact.autoMaskCanvas = async () => window.__maskRes({ engine: 'mystery-engine' }); }", 'unknown.jpg')
+        chk('CONTRACT-UI: 미지 엔진 응답은 「자동 가림 실패」로 차단',
+            '자동 가림 실패' in s['tag'] and (not s['attachBtn']) and '완료되지 않았' in s['bar'], s['bar'][:160])
+        clear_v_cards()
+
+        # (d) engine 'off' + 얼굴 1곳 — 사용자 설정 꺼짐이어도 force 감지 완료이므로 통과(수동 확인 안내 유지)
+        s = pick_bad("() => { JSARedact.autoMaskCanvas = async () => window.__maskRes({ engine: 'off', count: 1, faces: 1, regions: [{ x: 10, y: 10, w: 40, h: 40, kind: 'face' }] }); }", 'engine-off.jpg')
+        chk('CONTRACT-UI: engine off 여도 force 감지된 1곳은 통과(「자동 가림 1곳」·첨부 버튼·직접 확인 안내)',
+            '자동 가림 1곳' in s['tag'] and (not s['cardFail']) and s['attachBtn']
+            and '글자·번호판·로고' in s['note'], s['tag'] + ' | ' + s['note'])
+        clear_v_cards()
+
+        # (e) 실제 OCR 실패·미검증
+        face_js = "{ x: 10, y: 10, w: 40, h: 40, kind: 'face' }"
+        s = pick_bad("() => { JSARedact.autoMaskCanvas = async () => window.__maskRes({ count: 1, faces: 1, regions: [" + face_js + "], textEngine: 'detect', textError: 'ocr_task_timeout', textUnverified: true, unverified: true }); }", 'ocr-fail.jpg')
+        chk('CONTRACT-UI: 실제 OCR 실패는 성공 토스트 없이 「자동 가림 실패」',
+            '자동 가림 실패' in s['tag'] and (not s['attachBtn']) and ('가렸습니다' not in s['toast'])
+            and ('글자 판독' in s['bar']), s['bar'][:160])
+        pagev.evaluate("() => HB.attachPhotos()")
+        pagev.wait_for_timeout(500)
+        chk('CONTRACT-UI: OCR 실패 사진은 업로드 0건', len(UPLOADS) == upv0, len(UPLOADS) - upv0)
+        clear_v_cards()
+
+        # (f) 의도된 OCR 꺼짐 + 설정 꺼짐(engine off) + 얼굴 0곳 — 통과하되 수동 확인 안내를 UI에 표시하고 첨부 가능
+        s = pick_bad("() => { JSARedact.autoMaskCanvas = async () => window.__maskRes({ engine: 'off' }); }", 'zero-off.jpg')
+        chk('CONTRACT-UI: 의도된 OCR 꺼짐 + 0곳 감지는 통과(「자동 감지 0곳」·첨부 버튼)',
+            '자동 감지 0곳' in s['tag'] and (not s['cardFail']) and s['attachBtn'], s['tag'])
+        chk('CONTRACT-UI: 0곳 감지 카드에 글자·번호판·로고 직접 확인 안내 표시',
+            ('글자·번호판·로고' in s['note']) and ('직접' in s['note']), s['note'])
+        chk('CONTRACT-UI: 첨부 바에도 0곳 수동 확인 + 자동 가림은 얼굴만 대상 안내',
+            '자동 감지 0곳' in s['bar'] and '직접' in s['bar'] and '얼굴만' in s['bar'], s['bar'][:200])
+        chk('CONTRACT-UI: 0곳 성공 토스트에도 직접 확인 안내',
+            ('0곳' in s['toast']) and ('직접 확인' in s['toast']) and ('글자·번호판·로고' in s['toast']), s['toast'][:180])
+        pagev.click('.bd-attachbar .bd-btn')
+        pagev.wait_for_function("() => /\\d+\\/5장 첨부됨/.test(document.getElementById('wImageStatus').textContent)", timeout=20000)
+        chk('CONTRACT-UI: 의도된 OCR 꺼짐 0곳 사진은 정상 첨부 1건', len(UPLOADS) == upv0 + 1, len(UPLOADS) - upv0)
+
+        # (g) OCR 정상 완료 + 얼굴 1곳 — 통과(ocrOff 아님) + 카드 수동 확인 안내
+        clear_toast()
+        pagev.evaluate("() => { JSARedact.autoMaskCanvas = async () => window.__maskRes({ count: 1, faces: 1, regions: [" + face_js + "], textError: '', textEngine: 'detect', unverified: false, textUnverified: false }); }")
+        pick(pagev, scene_v_bytes, 'ocr-ok.jpg')
+        wait_card(pagev, 1)
+        pagev.wait_for_timeout(450)
+        s = v_state()
+        chk('CONTRACT-UI: OCR 정상 완료 + 얼굴 1곳은 통과(「자동 가림 1곳」·첨부 버튼)',
+            '자동 가림 1곳' in s['tag'] and (not s['cardFail']) and s['attachBtn'] and '글자·번호판·로고' in s['note'], s['tag'] + ' | ' + s['note'])
+        pagev.click('.bd-attachbar .bd-btn')
+        pagev.wait_for_function("() => /2\\/5장 첨부됨/.test(document.getElementById('wImageStatus').textContent)", timeout=20000)
+        chk('CONTRACT-UI: OCR 정상 완료 사진 업로드 1건', len(UPLOADS) == upv0 + 2, len(UPLOADS) - upv0)
+        chk('CONTRACT-UI: 콘솔 오류 0건', not errorsv, errorsv[:4])
+        ctxv.close()
 
         # ------------------------------------------------ 모바일 390×844
         ctx, page, errors = new_ctx(browser, 390, 844, True)
