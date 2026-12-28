@@ -1,0 +1,32 @@
+# HSE-Hub — Vercel 배포 산출물 제한 (.vercelignore)
+# 작성: 2026-12-29 · 기준 main 842c567f
+#
+# 목적
+#   1) hse-hub1 Vercel Deployment Storage(10GB) 한도 초과 방지 — 배포마다 올라가던
+#      내부 문서·검증 산출물(약 152MB)을 업로드에서 제외한다.
+#   2) 내부 자료(deliverables/, docs/, tests/ 등)의 외부 URL 공개 차단.
+#
+# 원칙
+#   - 런타임이 실제로 불러오는 자산은 제외하지 않는다:
+#     *.html, *.js, css/, js/, api/, data/, assets/, vendor/, robots.txt, sitemap.xml,
+#     네이버 사이트 소유확인 파일(naver3a68ce6419ee2a15916f98a6293a73c6.html).
+#   - 아래 제외 경로는 HTML·JS·CSS·API(data 포함) 전수 검색에서 href/src/fetch/require
+#     참조 0건을 확인한 것만 넣었다(남아 있는 언급은 코드 주석·안내 문구뿐).
+#   - 항목을 추가하기 전에 반드시 런타임 참조 0건을 다시 확인할 것.
+#   - vendor/ 안의 라이선스 파일(LICENSE, NOTICE.txt, LICENSE-*.txt)은 유지한다.
+
+# ── 내부 문서·검증 산출물·테스트·스크립트·DB SQL (런타임 참조 0건) ──
+/deliverables/
+/docs/
+/tests/
+/scripts/
+/verification/
+/supabase/
+
+# ── 저장소 루트의 개발용 보조 파일 ──
+/*.py
+/tailwind.config.js
+/.gitignore
+
+# ── 저장소 문서(마크다운) — 런타임 참조 0건 ──
+*.md
