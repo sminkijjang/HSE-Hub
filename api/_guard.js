@@ -730,6 +730,17 @@ function validateJsaUpgrade(body) {
       if (JSON.stringify(body.eval).length > 8000) return bad('invalid_schema', 'eval 내용이 너무 많습니다.');
     } catch (err) { return bad('invalid_schema', 'eval 형식이 올바르지 않습니다.'); }
   }
+  /* 2026-12-29 릴리 R3 P0 — 원본 항목 provenance 대조용 sourceItems(서버 대조 전용·AI 미전송) */
+  if (body.sourceItems !== undefined && body.sourceItems !== null) {
+    if (!Array.isArray(body.sourceItems)) return bad('invalid_schema', 'sourceItems 는 배열이어야 합니다.');
+    if (body.sourceItems.length > 200) return bad('too_many_source_items', '원본 항목은 최대 200개까지 대조합니다.');
+    try {
+      if (JSON.stringify(body.sourceItems).length > 60000) return bad('invalid_schema', 'sourceItems 내용이 너무 많습니다.');
+    } catch (err) { return bad('invalid_schema', 'sourceItems 형식이 올바르지 않습니다.'); }
+    for (let i = 0; i < body.sourceItems.length; i++) {
+      if (!isPlainObject(body.sourceItems[i])) return bad('invalid_schema', 'sourceItems[' + i + '] 형식이 올바르지 않습니다.');
+    }
+  }
   return validateUserKey(body) || { ok: true };
 }
 

@@ -141,11 +141,16 @@ async function newPage(browser, viewport, opts) {
     });
   });
   const bodies = [];
-  const state = { analyze: (opts && opts.analyze) || ANALYSIS_JSA };
+  const state = { analyze: (opts && opts.analyze) || ANALYSIS_JSA, upgrade: (opts && opts.upgrade) || null };
   await page.route('**/api/jsa-analyze', async (route) => {
     const body = JSON.parse(route.request().postData() || '{}');
     bodies.push({ url: 'analyze', body });
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(state.analyze) });
+  });
+  await page.route('**/api/jsa-upgrade', async (route) => {
+    const body = JSON.parse(route.request().postData() || '{}');
+    bodies.push({ url: 'upgrade', body });
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(state.upgrade || { ok: false, error: 'stub_no_upgrade', message: 'stub' }) });
   });
   return { ctx, page, errors, bodies, state };
 }
@@ -1309,12 +1314,12 @@ try {
     ok(!upProv10[0].score && !upProv10[0].grade && upProv10[0].scoreSource === 'pending' && upProv10[0].evalIssue === 'fatal_unconfirmed' && upProv10[0].defaultFields === 'freq,sev', '업그레이드 provenance: 치명 위험 에코(2×2·defaultFields) → fatal_unconfirmed HOLD·점수 없음', [upProv10[0].score, upProv10[0].scoreSource, upProv10[0].evalIssue]);
     ok(upProv10[1].score === '4' && upProv10[1].scoreSource === 'default' && upProv10[1].defaultFields === 'freq,sev' && upProv10[1].reviewRequired === '1', '업그레이드 provenance: 비치명 에코(defaultFields=freq,sev) → computed 아님·default 출처 유지', [upProv10[1].scoreSource, upProv10[1].defaultFields]);
     ok(upProv10[2].freq === '1' && upProv10[2].sev === '2' && upProv10[2].defaultFields === 'sev' && upProv10[2].scoreSource === 'default' && upProv10[2].reviewRequired === '1', '업그레이드 provenance: 한 필드만 미확인(defaultFields=sev) → 남은 필드 출처 유지·확정 아님', [upProv10[2].defaultFields, upProv10[2].scoreSource]);
-    ok(upProv10[3].scoreSource === 'computed' && !upProv10[3].defaultFields, '업그레이드 provenance: 명시 확인 필드(confirmedFields=freq,sev)가 있을 때만 확정 계산', [upProv10[3].scoreSource, upProv10[3].defaultFields]);
-    ok(upProv10[4].defaultFields === 'sev' && upProv10[4].scoreSource === 'default' && upProv10[4].reviewRequired === '1', '업그레이드 provenance: 부분 확인(confirmedFields=freq) → 확인 안 된 sev 출처 유지', [upProv10[4].defaultFields, upProv10[4].scoreSource]);
+    ok(upProv10[3].defaultFields === 'freq,sev' && upProv10[3].scoreSource === 'default' && upProv10[3].reviewRequired === '1' && upProv10[3].scoreSource !== 'computed', '업그레이드 provenance(R3): AI가 에코한 confirmedFields=freq,sev 는 신뢰하지 않음 → computed 아님·default 유지', [upProv10[3].scoreSource, upProv10[3].defaultFields]);
+    ok(upProv10[4].defaultFields === 'freq,sev' && upProv10[4].scoreSource === 'default' && upProv10[4].reviewRequired === '1', '업그레이드 provenance(R3): AI confirmedFields=freq 도 확인으로 인정하지 않아 원본 defaultFields(freq,sev) 유지', [upProv10[4].defaultFields, upProv10[4].scoreSource]);
     const KY10 = UP.copyEvalFields;
     const copyP10 = { hazard: 'x', measure: 'y' };
-    KY10(copyP10, { freq: '2', sev: '2', defaulted: '1', defaultFields: 'sev', defaultReason: 'r', reviewRequired: '1', reviewLabel: 'l', scaleMemo: 'm', scaleMemoValidated: '1', confirmedFields: 'freq' }, fsRules10);
-    ok(copyP10.defaultFields === 'sev' && copyP10.defaulted === '1' && copyP10.reviewLabel === 'l' && copyP10.scaleMemo === 'm' && copyP10.scaleMemoValidated === '1' && copyP10.confirmedFields === 'freq', 'copyEvalFields: incoming defaultFields·검토 표시·확인 provenance 보존', [copyP10.defaultFields, copyP10.confirmedFields]);
+    KY10(copyP10, { freq: '2', sev: '2', defaulted: '1', defaultFields: 'sev', defaultReason: 'r', reviewRequired: '1', reviewLabel: 'l', scaleMemo: 'm', scaleMemoValidated: '1', confirmedFields: 'freq', manualScore: '9' }, fsRules10);
+    ok(copyP10.defaultFields === 'sev' && copyP10.defaulted === '1' && copyP10.reviewLabel === 'l' && copyP10.scaleMemo === 'm' && copyP10.scaleMemoValidated === '1' && !copyP10.confirmedFields && !copyP10.manualScore, 'copyEvalFields(R3): defaultFields·검토 표시 보존 · 모델 에코 confirmedFields·사람 전용 manual* 은 복사 안 함', [copyP10.defaultFields, copyP10.confirmedFields, copyP10.manualScore]);
   }
 
   /* 10-3. P0 — 숫자형 ↔ 숫자형 평가 방식 전환(치명·비치명): 미확인 값을 확정으로 승격하지 않는다 */
@@ -1505,6 +1510,114 @@ try {
     ok(mg10.flag === '1' && mg10.sev === '2' && mg10.score === '4' && mg10.ss === 'computed' && mg10.rr === '1', '현재 엄격 분리(2Check …)는 검증 표시(scaleMemoValidated=1)를 붙여 계산·메모 보존', [mg10.flag, mg10.sev, mg10.score, mg10.ss]);
     eq(errors.length, 0, '콘솔 오류 0');
     await ctx.close();
+  }
+
+  /* ------------------------------------------- 11. 2026-12-29 릴리 R3 보완 */
+  console.log('\n[11] 릴리 R3 보완 — 업그레이드 원본 항목 provenance 대조(생략·억제·위조 차단) · 모순 체크리스트/추가 단위 엄격 보류');
+  {
+    const ES = require(path.join(ROOT, 'api', '_eval-score.js'));
+    const UP = require(path.join(ROOT, 'api', 'jsa-upgrade.js'))._test;
+    const fsRules11 = ER.readEvalRules({ kind: 'freq_sev', kosha: true, name: 'KOSHA 빈도×강도법 (3×3)', formula: '빈도 × 강도', freq: { label: '빈도(가능성)', items: [{ label: '1' }, { label: '2' }, { label: '3' }] }, sev: { label: '강도(중대성)', items: [{ label: '1' }, { label: '2' }, { label: '3' }] }, grades: [{ label: '낮음', min: '1', max: '3' }, { label: '보통', min: '4', max: '6' }, { label: '높음', min: '7', max: '9' }] });
+    const chkRules11 = ER.readEvalRules({ kind: 'checklist', kosha: true, name: 'KOSHA 체크리스트법 (적정/보완)', formula: '', check: { label: '판정', items: [{ label: '적정', desc: '○', score: '' }, { label: '보완', desc: '×', score: '' }] }, grades: [], cutoff: '보완(×) 시 개선대책 수립' });
+    const scale11 = { label: '강도(중대성)', items: [{ label: '1', desc: '소', score: '1' }, { label: '2', desc: '중', score: '2' }, { label: '3', desc: '대', score: '3' }] };
+    const chkScale11 = { label: '판정', items: [{ label: '적정', desc: '○', score: '' }, { label: '보완', desc: '×', score: '' }] };
+    const CONTRA_NEW11 = ['적정(부적합)', '적정(부적정)', '적정(미확인)', '적정(안전조치 미실시)'];
+    const UNIT_NEW11 = ['2 mol', '2 mmol', '2 kN', '2 mol/L', '2 mmol/L', '2 degC', '2 Volt', '2 newton', '2 kmol'];
+    const POS_NUM11 = ['2Check 작업대 주변 통로 상태확인 필요', '2 확인 필요', '2 (보호구 미착용)', '2 개선 필요'];
+    const POS_CHK11 = ['적정(○)', '적정(문제 없음)', '보완(×)', '보완(개선 필요)'];
+    const bad11 = [];
+    CONTRA_NEW11.forEach((v) => { if (ES.splitScaleValue(chkScale11, v) !== null) bad11.push('모순 ' + v + '→' + JSON.stringify(ES.splitScaleValue(chkScale11, v))); });
+    UNIT_NEW11.forEach((v) => { if (ES.splitScaleValue(scale11, v) !== null) bad11.push('단위 ' + v + '→' + JSON.stringify(ES.splitScaleValue(scale11, v))); });
+    POS_NUM11.forEach((v) => { const r = ES.splitScaleValue(scale11, v); if (!r || r.label !== '2' || !r.memo) bad11.push('양성 ' + v + '→' + JSON.stringify(r)); });
+    POS_CHK11.forEach((v) => { const r = ES.splitScaleValue(chkScale11, v); if (!r || !['적정', '보완'].includes(r.label)) bad11.push('양성 ' + v + '→' + JSON.stringify(r)); });
+    ok(bad11.length === 0, '서버 splitScaleValue R3: 모순 체크리스트 ' + CONTRA_NEW11.length + '종·추가 단위 ' + UNIT_NEW11.length + '종 전부 거부 · 양성 ' + (POS_NUM11.length + POS_CHK11.length) + '종 유지', bad11.slice(0, 5));
+    {
+      const { ctx, page } = await newPage(browser, { width: 1440, height: 900 });
+      await page.goto(u(port), { waitUntil: 'domcontentloaded' });
+      await page.waitForTimeout(900);
+      const cli11 = await page.evaluate(({ contra, units, posNum, posChk, sc, ck, chkR, fsR }) => {
+        const ev = window.JSAEval;
+        const holdChk = contra.map((v) => { const p = { hazard: '점검 항목', measure: '대책', check: v }; ev.applyPairEval(p, chkR, 'ensure'); return { check: p.check || '', ss: p.scoreSource || '', issue: p.evalIssue || '', rr: p.reviewRequired || '' }; });
+        const holdNum = units.map((v) => { const p = { hazard: '분진 비산', measure: '마스크', freq: '2', sev: v }; ev.applyPairEval(p, fsR, 'ensure'); return { sev: p.sev || '', score: p.score || '', grade: p.grade || '', ss: p.scoreSource || '', issue: p.evalIssue || '', rr: p.reviewRequired || '' }; });
+        return {
+          contra: contra.map((v) => ev.splitScaleValue(ck, v)),
+          units: units.map((v) => ev.splitScaleValue(sc, v)),
+          posNum: posNum.map((v) => { const r = ev.splitScaleValue(sc, v); return r ? r.label + ':' + r.memo.slice(0, 6) : null; }),
+          posChk: posChk.map((v) => { const r = ev.splitScaleValue(ck, v); return r ? r.label : null; }),
+          holdChk, holdNum
+        };
+      }, { contra: CONTRA_NEW11, units: UNIT_NEW11, posNum: POS_NUM11, posChk: POS_CHK11, sc: scale11, ck: chkScale11, chkR: chkRules11, fsR: fsRules11 });
+      const srvMatch = CONTRA_NEW11.every((v, i) => ES.splitScaleValue(chkScale11, v) === cli11.contra[i]) && UNIT_NEW11.every((v, i) => ES.splitScaleValue(scale11, v) === cli11.units[i]);
+      ok(cli11.contra.every((x) => x === null) && cli11.units.every((x) => x === null), '클라이언트 splitScaleValue R3: 모순 체크리스트·추가 단위 전부 null', cli11.contra.concat(cli11.units).filter(Boolean).slice(0, 5));
+      ok(cli11.holdChk.every((r) => r.check === '' && r.ss === 'pending' && r.issue === 'check_invalid' && r.rr === '1'), '클라이언트 HOLD R3: 모순 체크리스트 ' + CONTRA_NEW11.length + '종 판정 비움·pending·reviewRequired', cli11.holdChk);
+      ok(cli11.holdNum.every((r) => r.score === '' && r.grade === '' && r.ss === 'pending' && r.rr === '1'), '클라이언트 HOLD R3: 추가 단위 ' + UNIT_NEW11.length + '종 점수·등급 비움·pending·reviewRequired', cli11.holdNum.slice(0, 3));
+      ok(cli11.posNum.every((x) => x && x.startsWith('2:')) && cli11.posChk.join('/') === '적정/적정/보완/보완' && srvMatch, '클라이언트 R3 양성 유지 · 서버와 결과 일치', [cli11.posNum, cli11.posChk, srvMatch]);
+      await ctx.close();
+    }
+    /* 서버 분석 경로 — 모순 판정·추가 단위는 정상 값+메모로 통과하지 않고 pending+reviewRequired */
+    const rawU11 = { summary: 'x', flow: ['a'], phases: [{ phase: '1. 작업전', rows: [{ task: 't', evidence: '입력정보 기반', hazards: UNIT_NEW11.map((x, i) => ({ hazard: '분진 ' + i, measures: ['대책'], freq: '2', sev: x })) }], observed: [], needCheck: [] }] };
+    const hsU11 = T.normalize(rawU11, 'simple', false, { evalRules: fsRules11 }).phases[0].rows[0].hazards;
+    ok(hsU11.length === UNIT_NEW11.length && hsU11.every((h) => !h.score && !h.grade && h.reviewRequired === '1' && /척도에 없음/.test(h.evalPending || '')), '서버 분석 R3: 추가 단위 ' + UNIT_NEW11.length + '종 모두 점수 없음·pending·reviewRequired', hsU11.map((h) => [h.sev, h.score]));
+    const rawC11 = { summary: 'x', flow: ['a'], phases: [{ phase: '1. 작업전', rows: [{ task: 't', evidence: '입력정보 기반', hazards: CONTRA_NEW11.map((x, i) => ({ hazard: '점검 ' + i, measures: ['대책'], check: x })) }], observed: [], needCheck: [] }] };
+    const hsC11 = T.normalize(rawC11, 'simple', false, { evalRules: chkRules11 }).phases[0].rows[0].hazards;
+    ok(hsC11.length === CONTRA_NEW11.length && hsC11.every((h) => !h.check && h.reviewRequired === '1' && /기준에 없음/.test(h.evalPending || '')), '서버 분석 R3: 모순 체크리스트 ' + CONTRA_NEW11.length + '종 모두 판정 비움·pending·reviewRequired', hsC11.map((h) => [h.check, h.evalPending]));
+    /* 업그레이드 경로 P0 — 원본 항목 provenance 대조 */
+    const upRaw11 = (hazards) => ({ diagnosis: {}, upgraded: { meta: {}, flowSteps: [], items: [{ phase: '1. 작업전', work: '점검', hazards }] } });
+    const SRC_FATAL_DEFAULT11 = { hazard: '밀폐공간 질식 위험', measure: '산소농도 측정', freq: '2', sev: '2', defaulted: '1', defaultFields: 'freq,sev', defaultReason: '빈도·강도 미평가로 중간값(2·2) 적용', scoreSource: 'pending', evalIssue: 'fatal_unconfirmed' };
+    const SRC_FATAL_HUMAN11 = { hazard: '밀폐공간 질식 위험', measure: '산소농도 측정', freq: '2', sev: '2', evalEdited: '1', scoreSource: 'computed' };
+    const SRC_PARTIAL11 = { hazard: '밀폐공간 질식 위험', measure: '산소농도 측정', freq: '2', sev: '2', evalEdited: '1', defaulted: '1', defaultFields: 'sev', defaultReason: 'r', scoreSource: 'default' };
+    const runUp11 = (h, src) => UP.normalize(upRaw11([h]), 'simple', false, { evalRules: fsRules11, sourceItems: src ? [src] : null }).upgraded.items[0].rows[0].hazards[0];
+    const VAR11 = [
+      ['provenance 생략', { hazard: '밀폐공간 질식 위험', controls: '산소농도 측정', freq: '2', sev: '2' }],
+      ['provenance 억제', { hazard: '밀폐공간 질식 위험', controls: '산소농도 측정', freq: '2', sev: '2', defaultFields: '', defaulted: '', scoreSource: 'computed', reviewRequired: '', reviewLabel: '' }],
+      ['AI confirmedFields 위조', { hazard: '밀폐공간 질식 위험', controls: '산소농도 측정', freq: '2', sev: '2', confirmedFields: 'freq,sev', scoreSource: 'computed', defaultFields: '' }]
+    ];
+    const rv11 = VAR11.map(([n, h]) => [n, runUp11(h, SRC_FATAL_DEFAULT11)]);
+    ok(rv11.every(([, r]) => !r.score && !r.grade && r.scoreSource === 'pending' && r.evalIssue === 'fatal_unconfirmed' && r.defaultFields === 'freq,sev' && r.reviewRequired === '1'), '업그레이드 R3 P0: 치명 질식(원본 defaultFields=freq,sev) — 원본 provenance 생략·억제·AI confirmedFields 위조 모두 pending/fatal_unconfirmed 유지(점수·등급 없음)', rv11.map(([n, r]) => [n, r.score, r.scoreSource, r.evalIssue, r.defaultFields]));
+    /* 직접 공통 함수 경로(copyEvalFields + applyEvalToPair)에서도 같은 반증 차단 */
+    const direct11 = VAR11.map(([, h]) => { const p = Object.assign({}, SRC_FATAL_DEFAULT11); UP.copyEvalFields(p, h, fsRules11); UP.applyEvalToPair(p, fsRules11); return { score: p.score || '', grade: p.grade || '', ss: p.scoreSource, issue: p.evalIssue || '', df: p.defaultFields || '', cf: p.confirmedFields || '' }; });
+    ok(direct11.every((r) => r.score === '' && r.grade === '' && r.ss === 'pending' && r.issue === 'fatal_unconfirmed' && r.df === 'freq,sev' && r.cf === ''), '공통 계약 R3 P0: copyEvalFields+applyEvalToPair 직접 경로에서도 생략·억제·위조 모두 pending/fatal_unconfirmed · confirmedFields 복사 없음', direct11);
+    /* 사람이 명시 확인한 원본 필드만 확인으로 인정 */
+    const hb11 = runUp11({ hazard: '밀폐공간 질식 위험', controls: '산소농도 측정', freq: '2', sev: '2' }, SRC_FATAL_HUMAN11);
+    ok(hb11.scoreSource === 'computed' && hb11.score === '4' && hb11.grade === '보통' && !hb11.defaultFields, '업그레이드 R3: 원본에서 사람이 두 필드를 명시 확인(evalEdited=1, defaultFields 없음)·AI 값 그대로 → computed 4 보통', [hb11.scoreSource, hb11.score, hb11.grade]);
+    const hp11 = runUp11({ hazard: '밀폐공간 질식 위험', controls: '산소농도 측정', freq: '2', sev: '2' }, SRC_PARTIAL11);
+    ok(!hp11.score && hp11.scoreSource === 'pending' && hp11.evalIssue === 'fatal_unconfirmed' && hp11.defaultFields === 'sev', '업그레이드 R3: 원본에서 빈도만 사람 확인(defaultFields=sev) → 강도 미확인 유지·치명 위험 보류', [hp11.scoreSource, hp11.evalIssue, hp11.defaultFields]);
+    const hc11 = runUp11({ hazard: '밀폐공간 질식 위험', controls: '산소농도 측정', freq: '1', sev: '2' }, SRC_FATAL_HUMAN11);
+    ok(!hc11.score && hc11.scoreSource === 'pending' && hc11.evalIssue === 'fatal_unconfirmed' && /freq/.test(hc11.defaultFields || ''), '업그레이드 R3: AI가 사람 확인 값을 바꿔 놓으면 확인 효력 없음 → 재확인 필요(치명 위험 보류)', [hc11.scoreSource, hc11.evalIssue, hc11.defaultFields]);
+    const hr11 = runUp11({ hazard: '산소결핍 위험', measures: ['산소농도 측정'], freq: '2', sev: '2' }, SRC_FATAL_DEFAULT11);
+    ok(!hr11.score && hr11.scoreSource === 'pending' && hr11.evalIssue === 'fatal_unconfirmed' && hr11.defaultFields === 'freq,sev', '업그레이드 R3: AI가 위험 문구를 바꿔도 대책 문구로 원본 대조 → 치명 위험 provenance 유지', [hr11.scoreSource, hr11.evalIssue, hr11.defaultFields]);
+    const UP_SRC_NONFATAL11 = { hazard: '분진 비산 위험', measure: '방진마스크', freq: '2', sev: '2', defaulted: '1', defaultFields: 'freq,sev', scoreSource: 'default' };
+    const nf11 = UP.normalize(upRaw11([{ hazard: '분진 비산 위험', controls: '방진마스크', freq: '2', sev: '2', confirmedFields: 'freq,sev' }]), 'simple', false, { evalRules: fsRules11, sourceItems: [UP_SRC_NONFATAL11] }).upgraded.items[0].rows[0].hazards[0];
+    ok(nf11.score === '4' && nf11.scoreSource === 'default' && nf11.defaultFields === 'freq,sev' && nf11.reviewRequired === '1', '업그레이드 R3: 비치명 원본 미확인(defaultFields=freq,sev) — AI confirmedFields 위조에도 computed 아님·default 유지', [nf11.scoreSource, nf11.defaultFields]);
+    /* 소스 코드 계약 — sourceItems 는 서버 정규화로만 들어가고 AI 프롬프트에 실리지 않는다 */
+    const srcU11 = fs.readFileSync(path.join(ROOT, 'api', 'jsa-upgrade.js'), 'utf8');
+    ok(/buildSourceIndex\(opts && opts\.sourceItems\)/.test(srcU11) && /Pair\.reconcileSource\(pair, src, evalRules\)/.test(srcU11) && !/sourceItems[^\n]*promptText/.test(srcU11) && !/promptText[^\n]*sourceItems/.test(srcU11), '서버 계약: sourceItems 는 원본 대조에만 쓰고 AI 프롬프트·전송 본문에는 넣지 않음');
+    /* 브라우저: 업그레이드 요청 본문에 원본 provenance(sourceItems)가 실린다 */
+    {
+      const { ctx, page, errors, bodies } = await newPage(browser, { width: 1440, height: 900 }, { analyze: ANALYSIS_FS_NOFIELDS, upgrade: { ok: false, error: 'stub', message: 'stub' } });
+      await page.goto(u(port), { waitUntil: 'domcontentloaded' });
+      await page.waitForTimeout(1000);
+      await page.locator('#evalMethodSelect [data-eval="freq_sev"]').click();
+      await page.locator('#fTaskName').fill('업그레이드 원본 대조');
+      await page.locator('#btnAnalyze').click();
+      await page.waitForTimeout(1400);
+      const pre = await page.evaluate(() => {
+        const hs = window.JSA.state.doc.phases.flatMap((ph) => ph.rows.flatMap((r) => r.hazards || []));
+        return hs.map((h) => ({ hz: h.hazard, df: h.defaultFields || '', ss: h.scoreSource || '' }));
+      });
+      await page.evaluate(() => { window.JSA.setView('upgrade'); const ta = document.getElementById('upgPaste'); ta.value = '기존 JSA 표: 작업전 | LOTO | 전원 차단 미확인 시 협착 | LOTO 후 무전압 확인 | 빈도 2 강도 2'; ta.dispatchEvent(new Event('input', { bubbles: true })); });
+      await page.waitForTimeout(300);
+      await page.locator('#btnUpgrade').click();
+      await page.waitForTimeout(1500);
+      const ub = bodies.filter((b) => b.url === 'upgrade').pop();
+      const si = ub && Array.isArray(ub.body.sourceItems) ? ub.body.sourceItems : [];
+      const fatalSrc = si.find((x) => /협착/.test(x.hazard || ''));
+      ok(!!ub && si.length >= 4 && !!fatalSrc && fatalSrc.defaultFields === 'freq,sev' && fatalSrc.scoreSource === 'pending' && /LOTO/.test(fatalSrc.measure || ''), '브라우저 R3: 업그레이드 요청 본문 sourceItems 에 원본 위험요소 쌍·defaultFields·scoreSource 가 실린다', { sent: si.length, fatalSrc: fatalSrc && [fatalSrc.hazard, fatalSrc.defaultFields, fatalSrc.scoreSource] });
+      ok(JSON.stringify(ub && ub.body.sourceItems).length <= 60000 && si.length <= 200, '브라우저 R3: sourceItems 는 서버 상한(200개·60,000자) 이내', si.length);
+      ok(pre.some((x) => x.df === 'freq,sev' && x.ss === 'pending'), '브라우저 R3: 대조 전 원본 state.doc 에 미확인 기본값 출처가 존재', pre.slice(0, 4));
+      eq(errors.length, 0, '콘솔 오류 0');
+      await ctx.close();
+    }
   }
 
 } catch (e) {

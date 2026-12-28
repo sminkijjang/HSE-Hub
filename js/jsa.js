@@ -8774,6 +8774,35 @@
     return {ok:true,images:list};
   }
 
+  /* 2026-12-29 릴리 R3 P0 — 업그레이드 원본 항목 대조용 provenance.
+     현재 state.doc 의 위험요소 쌍과 사람이 확인한 기록(evalEdited·defaultFields 등)을 서버로 보낸다.
+     (서버가 AI 응답의 provenance 생략·억제·confirmedFields 위조를 원본 defaultFields 와 대조해 막는다. AI로는 전송되지 않는다.) */
+  var UPGRADE_SOURCE_KEYS = ['freq', 'sev', 'check', 'grade', 'defaultFields', 'defaulted', 'defaultReason', 'scoreSource', 'evalEdited', 'evalIssue', 'evalPending', 'reviewRequired', 'reviewLabel', 'manualScore', 'manualGrade', 'manualBasis', 'manualAt', 'scaleMemo', 'scaleMemoValidated'];
+  function upgradeSourceItems() {
+    var doc = state.doc;
+    if (!doc || !Array.isArray(doc.phases)) return [];
+    var out = [];
+    doc.phases.forEach(function (ph) {
+      (ph && ph.rows || []).forEach(function (row) {
+        if (!row) return;
+        var pairs = (Array.isArray(row.hazards) && row.hazards.length) ? row.hazards : [row];
+        pairs.forEach(function (p) {
+          if (!p) return;
+          var hz = trim(String(p.hazard == null ? '' : p.hazard));
+          var ms = trim(String(p.measure == null ? '' : p.measure));
+          if (!hz && !ms) return;
+          var it = { hazard: hz.slice(0, 800), measure: ms.slice(0, 600), task: trim(String(row.task == null ? '' : row.task)).slice(0, 300), phase: trim(String(ph.phase == null ? '' : ph.phase)).slice(0, 80) };
+          UPGRADE_SOURCE_KEYS.forEach(function (k) {
+            var v = trim(String(p[k] == null ? '' : p[k]));
+            if (v) it[k] = v.slice(0, k === 'reviewLabel' || k === 'scaleMemo' || k === 'defaultReason' || k === 'evalPending' ? 400 : 80);
+          });
+          out.push(it);
+        });
+      });
+    });
+    return out.slice(0, 200);
+  }
+
   async function runUpgrade(opts) {
     if (riskDbGateBlocked()) return;
     if (transitionGate.active) { toast('계정 전환 중에는 업그레이드를 실행할 수 없습니다. 잠시 후 다시 시도해 주세요.', 'warn'); return; }
@@ -8838,7 +8867,9 @@
           meta: upMeta.meta,
           redaction: docImageNote(redactionNote([upText, upMeta], upMasked), docMask),
           /* Q34-03 — 업그레이드 경로도 일반·영상·일괄과 같은 평가 기준(eval)을 함께 보낸다 */
-          eval: (window.JSAEval && window.JSAEval.payload) ? window.JSAEval.payload() : null
+          eval: (window.JSAEval && window.JSAEval.payload) ? window.JSAEval.payload() : null,
+          /* 릴리 R3 P0 — 원본 항목 provenance 대조용(서버 대조 전용, AI 미전송) */
+          sourceItems: upgradeSourceItems()
         }, upKp)),
         signal: upCtl ? upCtl.signal : undefined
       });

@@ -304,9 +304,78 @@ function copyEvalFields(pair, src, evalRules) {
 /* Q34-03 · Lily P1(2026-12-28) — 업그레이드 정규화도 일반 분석(api/jsa-analyze.js)과 같은 계약을 쓴다.
    · 빈도×강도: 필드별 기본값 출처(defaultFields) 보존, 두 값 현장 확인 전 확정 위험도 금지,
      치명 위험 미확인 시 점수화 보류.
-   · 체크리스트·3단계: 허용값 검증·누락/기준 밖 pending·메모 분리(그전에는 score/grade 만 지우고 반환했음). */
-function applyUpgradeEval(pair, evalRules) {
-  return Pair.applyEvalToPair(pair, evalRules);
+   · 체크리스트·3단계: 허용값 검증·누락/기준 밖 pending·메모 분리(그전에는 score/grade 만 지우고 반환했음).
+   [2026-12-29 릴리 R3 P0] opts.sourcePair — 권위 있는 원본 항목(치명 위험 판정에 사용). */
+function applyUpgradeEval(pair, evalRules, opts) {
+  return Pair.applyEvalToPair(pair, evalRules, opts);
+}
+
+/* 2026-12-29 릴리 R3 P0 — 업그레이드 경로 원본 항목 대조(authoritative original-field reconciliation).
+   AI 응답(h)만으로 새 쌍을 만들면 모델 출력의 provenance 생략·억제·confirmedFields 위조가
+   원본의 미확인 provenance(defaultFields)를 지워 computed 로 승격시킬 수 있다.
+   클라이언트가 보낸 원본 항목(sourceItems — 현재 state.doc 의 위험요소 쌍과 사람 확인 기록)을
+   기준으로 대조해, 원본의 미확인 필드는 AI가 뭐라 해도 미확인으로 유지하고,
+   사람이 명시 확인한 필드(evalEdited==='1' 등)만 확인으로 인정한다. */
+const SOURCE_ITEM_KEYS = ['freq', 'sev', 'check', 'grade', 'defaultFields', 'defaulted', 'defaultReason', 'scoreSource', 'evalEdited', 'evalIssue', 'evalPending', 'reviewRequired', 'reviewLabel', 'manualScore', 'manualGrade', 'manualBasis', 'manualAt', 'scaleMemo', 'scaleMemoValidated', 'phase', 'task'];
+function sanitizeSourceItems(raw) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  raw.slice(0, 200).forEach(function (it) {
+    if (!it || typeof it !== 'object') return;
+    const row = { hazard: cleanText(it.hazard, 800), measure: cleanText(it.measure, 600) };
+    if (!row.hazard && !row.measure) return;
+    SOURCE_ITEM_KEYS.forEach(function (k) {
+      const lim = (k === 'reviewLabel' || k === 'scaleMemo' || k === 'defaultReason' || k === 'evalPending') ? 400 : ((k === 'task') ? 600 : 80);
+      const v = cleanText(it[k], lim);
+      if (v) row[k] = v;
+    });
+    out.push(row);
+  });
+  return out;
+}
+function sourceKey(s) {
+  return cleanText(s, 800).toLowerCase()
+    .replace(/(^|\n)\s*(?:\d+[.)]|[-•])\s+/g, '$1')
+    .replace(/[\s\-–—_.:;,/\\|"'`~!@#$%^&*()+=\[\]{}<>?·•]/g, '');
+}
+function buildSourceIndex(raw) {
+  return sanitizeSourceItems(raw).map(function (it) {
+    return { item: it, key: sourceKey(it.hazard), mkey: sourceKey(it.measure) };
+  }).filter(function (x) { return x.key || x.mkey; });
+}
+function findSourceEntry(index, hazard, control) {
+  if (!index || !index.length) return null;
+  const k = sourceKey(hazard);
+  if (!k) return null;
+  const mk = sourceKey(control);
+  let best = null;
+  for (let i = 0; i < index.length; i++) {
+    const e = index[i];
+    if (!e.key || e.key !== k) continue;
+    if (mk && e.mkey === mk) return e.item;
+    if (!best) best = e;
+  }
+  if (best) return best.item;
+  /* 표기 흔들림(괄호·수식어 추가 등) — 한쪽이 다른 쪽을 포함하면 같은 항목으로 본다(짧은 1~2자 일치는 제외) */
+  let partial = null;
+  for (let i = 0; i < index.length; i++) {
+    const e = index[i];
+    if (!e.key || Math.min(e.key.length, k.length) < 3) continue;
+    if (e.key.indexOf(k) >= 0 || k.indexOf(e.key) >= 0) {
+      if (!partial || e.key.length > partial.key.length) partial = e;
+    }
+  }
+  if (partial) return partial.item;
+  /* 위험 문구가 크게 바뀐 경우 — 대책 문구가 유일하게 같은 원본 항목이 있으면 그 항목으로 본다 */
+  if (mk && mk.length >= 3) {
+    let hit = null, count = 0;
+    for (let i = 0; i < index.length; i++) {
+      const e = index[i];
+      if (e.mkey && e.mkey === mk) { hit = e; count++; }
+    }
+    if (count === 1) return hit.item;
+  }
+  return null;
 }
 
 /* SEC-06 FIX-02 — hasImages(실제 전송 이미지 유무)가 정본.
@@ -315,6 +384,7 @@ function normalize(raw, detailLevel, hasImages, opts) {
   const detailed = detailLevel === 'detailed';
   const noImages = hasImages === false;
   const evalRules = (opts && opts.evalRules && typeof opts.evalRules === 'object') ? opts.evalRules : null;
+  const sourceIndex = buildSourceIndex(opts && opts.sourceItems);
   const d = (raw && raw.diagnosis) || {};
   const up = (raw && raw.upgraded) || {};
   const tstat = { trunc: 0 };
@@ -368,18 +438,22 @@ function normalize(raw, detailLevel, hasImages, opts) {
       const hz = cleanText(h && (h.hazard || h.risk), detailed ? 800 : 300, tstat);
       const ct = cleanText(COV.controlsText(h), detailed ? 16000 : 6000, tstat);
       if (!hz && !ct) return;
+      const src = findSourceEntry(sourceIndex, hz, ct);
       const pair = { hazard: hz, control: ct };
       copyEvalFields(pair, h, evalRules);
-      applyUpgradeEval(pair, evalRules);
+      Pair.reconcileSource(pair, src, evalRules);
+      applyUpgradeEval(pair, evalRules, src ? { sourcePair: src } : null);
       pairs.push(pair);
     });
     if (!pairs.length) {
       const hz = cleanText(it.hazard, detailed ? 800 : 300, tstat);
       const ct = cleanText(COV.controlsText(it), detailed ? 16000 : 6000, tstat);
       if (hz || ct) {
+        const src = findSourceEntry(sourceIndex, hz, ct);
         const pair = { hazard: hz, control: ct };
         copyEvalFields(pair, it, evalRules);
-        applyUpgradeEval(pair, evalRules);
+        Pair.reconcileSource(pair, src, evalRules);
+        applyUpgradeEval(pair, evalRules, src ? { sourcePair: src } : null);
         pairs.push(pair);
       }
     }
@@ -604,7 +678,7 @@ async function hedgedUpgrade(ctx) {
       if (state.settled) return;
       if (r.ok) {
         const parsed = parseJsonLoose(r.text);
-        const result = parsed ? normalize(parsed, ctx.detailLevel, allImages.length > 0, { evalRules: ctx.evalRules || null }) : null;
+        const result = parsed ? normalize(parsed, ctx.detailLevel, allImages.length > 0, { evalRules: ctx.evalRules || null, sourceItems: ctx.sourceItems || null }) : null;
         if (result && isUseful(result)) {
           settle('groq', { provider: 'groq', model: model, result: result, items: countItems(result), truncated: !!r.truncated, hedged: state.hedged });
           return;
@@ -643,7 +717,7 @@ async function hedgedUpgrade(ctx) {
       }
       if (r.ok) {
         const parsed = parseJsonLoose(r.text);
-        const result = parsed ? normalize(parsed, ctx.detailLevel, allImages.length > 0, { evalRules: ctx.evalRules || null }) : null;
+        const result = parsed ? normalize(parsed, ctx.detailLevel, allImages.length > 0, { evalRules: ctx.evalRules || null, sourceItems: ctx.sourceItems || null }) : null;
         if (result && isUseful(result)) {
           settle('gemini', { provider: 'gemini', model: model, result: result, items: countItems(result), truncated: r.finish === 'MAX_TOKENS', hedged: state.hedged });
           return;
@@ -696,7 +770,7 @@ async function backupUpgrade(ctx) {
       if (!r.ok) { tries.push(chain.provider + ' ' + model + ' ' + (r.status || '') + ' ' + (r.reason || '')); continue; }
       const parsed = parseJsonLoose(r.text);
       if (!parsed) { tries.push(chain.provider + ' ' + model + ' unparsable'); continue; }
-      const result = normalize(parsed, ctx.detailLevel, allImages.length > 0, { evalRules: ctx.evalRules || null });
+      const result = normalize(parsed, ctx.detailLevel, allImages.length > 0, { evalRules: ctx.evalRules || null, sourceItems: ctx.sourceItems || null });
       if (!isUseful(result)) { tries.push(chain.provider + ' ' + model + ' empty_result'); continue; }
       return { provider: chain.provider, model: model, result: result, items: countItems(result), truncated: !!r.truncated };
     }
@@ -735,7 +809,7 @@ async function upgradeWithUserKey(ctx) {
     }
     const parsed = parseJsonLoose(r.text);
     if (!parsed) { tries.push(model + ' unparsable'); continue; }
-    const result = normalize(parsed, ctx.detailLevel, (ctx.images || []).length > 0, { evalRules: ctx.evalRules || null });
+    const result = normalize(parsed, ctx.detailLevel, (ctx.images || []).length > 0, { evalRules: ctx.evalRules || null, sourceItems: ctx.sourceItems || null });
     if (!isUseful(result)) { tries.push(model + ' empty_result'); continue; }
     return { ok: true, provider: ctx.userKey.provider, model: model, result: result, items: countItems(result), truncated: !!r.truncated };
   }
@@ -788,6 +862,8 @@ module.exports = async function handler(req, res) {
     const detailLevel = DETAIL_LEVELS.indexOf(askedLevel) >= 0 ? askedLevel : 'simple';
     /* Q34-03 — 업그레이드 경로도 공통 평가 기준(eval)을 받아 같은 기준으로 채우고 검증한다 */
     const evalRules = readEvalRules(body && body.eval);
+    /* 릴리 R3 P0 — 원본 항목 provenance 대조용(sourceItems 는 서버 대조에만 쓰고 AI로 전송하지 않는다) */
+    const sourceItems = sanitizeSourceItems(body && body.sourceItems);
     const evalBlock = buildEvalBlock(evalRules);
     const systemText = buildSystem(detailLevel, evalBlock);
     const evalInfo = evalRules
@@ -893,7 +969,8 @@ module.exports = async function handler(req, res) {
         images: allImages,
         detailLevel: detailLevel,
         maxTokens: maxTokens,
-        evalRules: evalRules
+        evalRules: evalRules,
+        sourceItems: sourceItems
       });
       if (u && u.ok) {
         const covU = COV.attachCoverage(u.result, { detailLevel: detailLevel, provider: 'user:' + u.provider, model: u.model, truncated: !!u.truncated });
@@ -963,7 +1040,8 @@ module.exports = async function handler(req, res) {
       images: allImages,
       detailLevel: detailLevel,
       maxTokens: maxTokens,
-      evalRules: evalRules
+      evalRules: evalRules,
+      sourceItems: sourceItems
     });
     if (primary && primary.result) {
       const sent=primary.provider==='groq'?Math.min(allImages.length,Math.min(MAX_BACKUP_IMAGES,3)):allImages.length;
@@ -1004,7 +1082,8 @@ module.exports = async function handler(req, res) {
       images: allImages,
       detailLevel: detailLevel,
       only: ['openrouter'],
-      evalRules: evalRules
+      evalRules: evalRules,
+      sourceItems: sourceItems
     });
     if (backup && backup.result) {
       const sent=Math.min(allImages.length,backup.provider==='groq'?Math.min(MAX_BACKUP_IMAGES,3):MAX_BACKUP_IMAGES);
@@ -1056,5 +1135,5 @@ module.exports = async function handler(req, res) {
   }
 };
 
-module.exports._test = { normalize: normalize, applyEvalToPair: applyUpgradeEval, copyEvalFields: copyEvalFields, splitScaleValue: ES.splitScaleValue };
+module.exports._test = { normalize: normalize, applyEvalToPair: applyUpgradeEval, copyEvalFields: copyEvalFields, splitScaleValue: ES.splitScaleValue, reconcileSource: Pair.reconcileSource, sanitizeSourceItems: sanitizeSourceItems, findSourceEntry: findSourceEntry, buildSourceIndex: buildSourceIndex };
 module.exports.config = { maxDuration: 120 };

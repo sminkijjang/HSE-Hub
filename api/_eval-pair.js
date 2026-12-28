@@ -24,11 +24,12 @@ const EVAL_META_KEYS = [
 ];
 
 /* AI 응답에서 되돌아온(에코된) 출처(provenance) 키 — 서버가 다시 계산해도 사람 확인 없이 확정으로 승격하지 않는다.
-   [2026-12-28 릴리 R2 P1] 업그레이드 경로가 이전 미확인 값(defaultFields 등)을 되풀이해도 출처를 보존한다. */
+   [2026-12-28 릴리 R2 P1] 업그레이드 경로가 이전 미확인 값(defaultFields 등)을 되풀이해도 출처를 보존한다.
+   [2026-12-29 릴리 R3 P0] 모델 응답의 confirmedFields(에코된 확인 주장)와 사람 입력 전용 키(manual*)는
+   복사하지 않는다 — 확인은 오직 권위 있는 원본 항목의 사람 확인(evalEdited 등)으로만 인정한다. */
 const PROVENANCE_COPY = [
   'defaulted', 'defaultFields', 'defaultReason', 'reviewRequired', 'reviewLabel', 'evalPending', 'evalIssue',
-  'scaleMemo', 'scaleMemoValidated', 'manualScore', 'manualGrade', 'manualBasis', 'manualAt',
-  'aiScore', 'aiGrade', 'calcScore', 'calcGrade', 'confirmedFields'
+  'scaleMemo', 'scaleMemoValidated', 'aiScore', 'aiGrade', 'calcScore', 'calcGrade'
 ];
 const CONFIRMABLE_FIELDS = ['freq', 'sev', 'grade', 'check'];
 
@@ -98,6 +99,61 @@ function isDefaultField(pair, field, rules) {
   return defaultFieldsOf(pair, rules).indexOf(field) >= 0;
 }
 
+/* --- 원본 항목(권위 있는 출처) 대조 (2026-12-29 릴리 R3 P0) --------------------------------
+   업그레이드 경로에서 AI 응답은 원본 항목의 미확인 provenance(defaultFields)를 지울 수도,
+   스스로 확인(confirmedFields)을 주장할 수도 없다. 모델 출력의 provenance 생략·억제·위조는
+   모두 무시하고, 클라이언트가 보낸 원본 항목(sourceItems)의 미확인 provenance를 기준으로 대조한다.
+   오직 원본 항목에서 사람이 명시적으로 확인한 필드(evalEdited==='1' 이고 그 필드가 defaultFields에
+   없으며, 값이 그대로 유지된 경우)만 확인으로 인정한다. */
+function sourceUnconfirmedFields(sourcePair, evalRules) {
+  if (!sourcePair) return [];
+  const kind = evalRules && evalRules.kind;
+  let list = defaultFieldsOf(sourcePair, evalRules);
+  const ss = cleanText(sourcePair.scoreSource, 20);
+  const issue = cleanText(sourcePair.evalIssue, 40);
+  if (ss === 'pending' || issue === 'fatal_unconfirmed' || issue === 'score_pending' || /_(?:missing|invalid)$/.test(issue)) {
+    if (kind === 'checklist') list = list.concat(['check']);
+    else if (kind === 'level3') list = list.concat(['grade']);
+    else list = list.concat(['freq', 'sev']);
+  }
+  return list.filter(function (v, i) { return v && list.indexOf(v) === i; });
+}
+
+/* 원본 항목에서 사람이 명시적으로 확인한 필드인가(사람 편집·기본값 확인 버튼·수동 전문 판단).
+   모델이 만든 값·점수(scoreSource computed/default 등)는 사람 확인으로 보지 않는다. */
+function sourceConfirmedByHuman(sourcePair, field) {
+  if (!sourcePair) return false;
+  if (cleanText(sourcePair.evalEdited, 4) === '1') return true;
+  if (field === 'freq' || field === 'sev') return !!cleanText(sourcePair.manualScore, 24);
+  if (field === 'check' || field === 'grade') {
+    return !!(cleanText(sourcePair.manualScore, 24) || cleanText(sourcePair.manualGrade, 24));
+  }
+  return false;
+}
+
+/* 새로 만든 쌍(AI 응답 기반)에 원본 항목의 권위 있는 provenance 를 대조·적용한다.
+   · 원본의 미확인 필드는 AI가 확인을 주장(confirmedFields)하거나 출처를 생략·억제해도 미확인으로 유지.
+   · 원본에서 사람이 명시 확인한 필드가 AI 출력에서 그 값 그대로 유지된 경우에만 확인으로 인정.
+   · 사람이 확인한 값이 AI 출력에서 바뀌거나 사라지면 확인 효력 없음(미확인으로 되돌림). */
+function reconcileSource(pair, sourcePair, evalRules) {
+  if (!pair || !sourcePair) return;
+  const kind = evalRules && evalRules.kind;
+  const valid = kind === 'checklist' ? ['check'] : (kind === 'level3' ? ['grade'] : ['freq', 'sev']);
+  let merged = defaultFieldsOf(pair, evalRules).slice();
+  function add(f) { if (f && valid.indexOf(f) >= 0 && merged.indexOf(f) < 0) merged.push(f); }
+  const srcUnc = sourceUnconfirmedFields(sourcePair, evalRules);
+  srcUnc.forEach(add);
+  valid.forEach(function (f) {
+    if (!sourceConfirmedByHuman(sourcePair, f)) return;
+    if (srcUnc.indexOf(f) >= 0) return;
+    const sv = cleanText(sourcePair[f], 24);
+    const pv = cleanText(pair[f], 24);
+    if (sv && pv && sv === pv) merged = merged.filter(function (x) { return x !== f; });
+    else add(f);
+  });
+  setDefaultFields(pair, merged);
+}
+
 /* 실제로 확인/수정한 필드만 기본값 목록에서 해제한다(나머지 필드는 출처 유지). */
 function confirmDefaultField(pair, field, rules) {
   const list = defaultFieldsOf(pair, rules);
@@ -151,18 +207,17 @@ function copyEvalFields(pair, src, evalRules) {
     const v = cleanText(src && src[k], max);
     if (v) pair[k] = v;
   });
-  /* 에코된 출처(미확인 기본값·검토 표시·검증된 메모·명시 확인 필드)를 보존한다.
-     값이 숫자로 채워져 왔다는 이유만으로 확인된 것으로 승격하지 않는다. */
+  /* 에코된 출처(미확인 기본값·검토 표시·검증된 메모)를 보존한다.
+     값이 숫자로 채워져 왔다는 이유만으로 확인된 것으로 승격하지 않는다.
+     모델이 에코한 confirmedFields 는 신뢰하지 않는다(복사하지 않는다). */
   if (!src) return;
   PROVENANCE_COPY.forEach(function (k) {
-    if (k === 'defaultFields' || k === 'confirmedFields') return;
+    if (k === 'defaultFields') return;
     const v = cleanText(src[k], k === 'reviewLabel' || k === 'scaleMemo' ? 400 : 200);
     if (v) pair[k] = v;
   });
   const df = fieldListOf(src.defaultFields);
   if (df.length) pair.defaultFields = df.join(',');
-  const cf = fieldListOf(src.confirmedFields);
-  if (cf.length) pair.confirmedFields = cf.join(',');
 }
 
 /* 채워야 할 빈도·강도 기본값. 채울 것이 없거나 규칙으로 계산할 수 없으면 null. */
@@ -197,8 +252,6 @@ function applyChoiceEvalToPair(pair, evalRules) {
     ? evalRules.check
     : { items: (evalRules.grades || []).map(function (g) { return { label: cleanText(g && g.label, 24), score: '' }; }).filter(function (x) { return x.label; }) };
   let defList = defaultFieldsOf(pair, evalRules);
-  const cf0 = confirmedFieldsOf(pair);
-  if (cf0.length) defList = defList.filter(function (f) { return cf0.indexOf(f) < 0; });
   const rawV = cleanText(pair[field], 200);
   let val = cleanText(rawV, 24);
   if (rawV && cScale && cScale.items && cScale.items.length) {
@@ -251,15 +304,13 @@ function applyChoiceEvalToPair(pair, evalRules) {
   }
 }
 
-function applyNumericEvalToPair(pair, evalRules) {
+function applyNumericEvalToPair(pair, evalRules, opts) {
   if (!evalRules.freq && !evalRules.sev) return;
   const hasContent = !!(cleanText(pair.hazard, 10) || cleanText(pair.measure, 10));
   const hadS = cleanText(pair.score, 24);
   const hadG = cleanText(pair.grade, 24);
   const mS = cleanText(pair.manualScore, 24), mG = cleanText(pair.manualGrade, 24);
   let defList = defaultFieldsOf(pair, evalRules);
-  const cf0 = confirmedFieldsOf(pair);
-  if (cf0.length) defList = defList.filter(function (f) { return cf0.indexOf(f) < 0; });
   let wasDefault = defList.length > 0 || pair.defaulted === '1' || cleanText(pair.scoreSource, 20) === 'default';
   if (!wasDefault && hasContent && !mS && !mG &&
       (!cleanText(pair.freq, 24) || !cleanText(pair.sev, 24))) {
@@ -278,8 +329,10 @@ function applyNumericEvalToPair(pair, evalRules) {
   if (res.ok) {
     if (hadS && hadS !== res.score && !cleanText(pair.aiScore, 24)) pair.aiScore = hadS;
     if (hadG && hadG !== res.grade && !cleanText(pair.aiGrade, 24)) pair.aiGrade = hadG;
-    /* 치명 위험 + 미확인 기본값 남음 → 숫자 점수·등급(자동 하향 주장) 금지 */
-    if (defList.length && FATAL_RE.test(cleanText(pair.hazard, 800))) {
+    /* 치명 위험 + 미확인 기본값 남음 → 숫자 점수·등급(자동 하향 주장) 금지
+       (원본 항목의 위험 문구가 치명 위험이면 AI가 문구를 바꿔도 치명으로 본다) */
+    const srcHazard = (opts && opts.sourcePair && opts.sourcePair.hazard) || '';
+    if (defList.length && (FATAL_RE.test(cleanText(pair.hazard, 800)) || FATAL_RE.test(cleanText(srcHazard, 800)))) {
       delete pair.score; delete pair.grade;
       setDefaultFields(pair, defList);
       pair.scoreSource = 'pending';
@@ -329,13 +382,14 @@ function applyNumericEvalToPair(pair, evalRules) {
   }
 }
 
-/* 위험요소 쌍 하나에 평가 규칙을 적용한다(분석·업그레이드 공통 계약). */
-function applyEvalToPair(pair, evalRules) {
+/* 위험요소 쌍 하나에 평가 규칙을 적용한다(분석·업그레이드 공통 계약).
+   opts.sourcePair — 업그레이드 경로의 권위 있는 원본 항목(치명 위험 판정에만 추가 사용). */
+function applyEvalToPair(pair, evalRules, opts) {
   if (!pair || !evalRules) return;
   const kind = evalRules.kind;
   if (kind === 'checklist' || kind === 'level3') { applyChoiceEvalToPair(pair, evalRules); return; }
   if (!evalRules.freq && !evalRules.sev) return;
-  applyNumericEvalToPair(pair, evalRules);
+  applyNumericEvalToPair(pair, evalRules, opts);
 }
 
 module.exports = {
@@ -352,5 +406,8 @@ module.exports = {
   srvDefaultPair: srvDefaultPair,
   copyEvalFields: copyEvalFields,
   applyEvalToPair: applyEvalToPair,
-  confirmedFieldsOf: confirmedFieldsOf
+  confirmedFieldsOf: confirmedFieldsOf,
+  sourceUnconfirmedFields: sourceUnconfirmedFields,
+  sourceConfirmedByHuman: sourceConfirmedByHuman,
+  reconcileSource: reconcileSource
 };

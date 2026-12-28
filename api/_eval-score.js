@@ -127,10 +127,29 @@ var SSV_AMBIG_START_RE = /^[\d.,~\-−–—×xX*÷/+±<>≤≥=%^°]/;
 /* 단위(검증하지 않은 단위 포함 텍스트 차단) — 한국어 단위는 조사·접미사가 붙은 형태까지, 라틴 단위는 낱말 중간(Check 등)은
    제외하고 단위 뒤가 경계(공백·기호·한글)일 때만 단위로 본다. */
 var SSV_KR_UNIT = '시간|회차|퍼센트|미터|킬로그램|그램|리터|와트|볼트|암페어|회|개|명|건|번|차|분|초|일|주|월|년|점|세|층|가지|배|톤|캔|병|포|박스';
-var SSV_LAT_UNIT = 'kwh|mwh|wh|kw|mw|kva|va|kv|mv|kpa|mpa|gpa|pa|hpa|mbar|bar|psi|atm|mmhg|torr|khz|mhz|ghz|hz|db|lux|lx|ohm|ω|rpm|m/s|m2|m3|㎡|㎥|kj|mj|kgf|lbf|kgs|kg|mg|ug|µg|km|cm|mm|um|µm|inch|ft|yd|mile|ml|µl|ul|gal|lpm|cfm|scfm|ppm|ppb|ppt|℃|°c|°f|mah|hrs|hr|hours|hour|mins|min|minutes|minute|secs|sec|seconds|second|amp|amps|ma|µa|ua|ea|pcs|set|box|bag|deg|w|v|j|n|nm|g|t|ton|m|l|a|s|h|%|‰';
+var SSV_LAT_UNIT = 'kwh|mwh|wh|kw|mw|kva|va|kv|mv|kpa|mpa|gpa|pa|hpa|mbar|bar|psi|atm|mmhg|torr|khz|mhz|ghz|hz|db|lux|lx|ohm|ω|rpm|m/s|m2|m3|㎡|㎥|kj|mj|kgf|lbf|kgs|kg|mg|ug|µg|km|cm|mm|um|µm|inch|ft|yd|mile|ml|µl|ul|gal|lpm|cfm|scfm|ppm|ppb|ppt|℃|°c|°f|mah|hrs|hr|hours|hour|mins|min|minutes|minute|secs|sec|seconds|second|amp|amps|ma|µa|ua|ea|pcs|set|box|bag|deg|w|v|j|n|nm|g|t|ton|m|l|a|s|h|%|‰|mol|mmol|kmol|umol|µmol|kn|knm|degc|degf|volt|volts|watt|watts|joule|joules|pascal|kelvin|coulomb|ampere|amperes|newton|newtons|oz|lb|lbs|ha|acre|btu|cal|kcal';
 var SSV_UNIT_HEAD_RE = new RegExp('^(?:(?:' + SSV_KR_UNIT + ')(?=$|[\\s:：,;·\\/|\\]\\)\\}\\(\\[\\-–—의이은는을를로으와과도만씩쯤째짜리])|(?:' + SSV_LAT_UNIT + ')(?=$|[^A-Za-z]))', 'i');
 /* 범위·근사 표현(2 이상·2 이하·2 미만·2 정도 …)은 값이 하나로 확정되지 않는다 */
 var SSV_RANGE_WORD_RE = /^(?:이상|이하|미만|초과|내외|정도|가량|쯤|이내|about|approx|approximately|over|under|less|more|or)(?=$|[\s:：,;·\/|\]\)\}\(\[])/i;
+/* [2026-12-29 릴리 R3 P1] 긍정 판정·등급(적정·○·상 등)을 메모가 부정·확인 불가로 뒤집는 모순 표현.
+   예: 적정(부적합), 적정(부적정), 적정(미확인), 적정(안전조치 미실시) → 정상 값+메모로 통과시키지 않고 HOLD. */
+var SSV_CONTRA_NEG_RE = /(?:부적합|부적정|부적절|불합격|불량|불가|불허|불충분|미흡|미비|미확인|미실시|미이행|미준수|미조치|미착용|미확보|미설치|미점검|미비치|위반|위험\s*(?:함|있|노출)|안전\s*미)/;
+var SSV_AFFIRM_LABEL_RE = /^(?:적정|적합|양호|합격|우수|좋음|안전|상|높음|이행|준수|시행)$/;
+var SSV_SYM_AFFIRM_RE = /^[○●◎✓✔]+$/;
+function ssvIsAffirmChoice(label, desc) {
+  if (SSV_SYM_AFFIRM_RE.test(trim(desc))) return true;
+  return SSV_AFFIRM_LABEL_RE.test(trim(label));
+}
+function ssvMemoContradictsAffirm(memo) {
+  var re = new RegExp(SSV_CONTRA_NEG_RE.source, 'g');
+  var m;
+  while ((m = re.exec(memo))) {
+    var after = memo.slice(m.index + m[0].length);
+    if (/^\s*(?:없음|없다|없습니다|아님|아니|해당\s*없음|미해당|불요)/.test(after)) continue;
+    return true;
+  }
+  return false;
+}
 function ssvEscRe(s) { return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
 /* 고른 판정·등급을 메모가 부정하면(예: "적정 아님") 모순으로 본다 */
 function ssvNegatesLabel(label, memo) {
@@ -196,6 +215,9 @@ function splitScaleValue(scale, raw) {
     if (SSV_UNIT_HEAD_RE.test(memo)) continue;
     if (SSV_RANGE_WORD_RE.test(memo)) continue;
     if (!/[\uAC00-\uD7A3]/.test(memo) && !/[A-Za-z]{2,}/.test(memo)) continue;
+    /* [2026-12-29 릴리 R3 P1] 라틴문자로 시작하는 메모는 검증된 메모 표지(Check·Note·Remark)만 허용한다.
+       mol·mmol·kN·degC·Volt 처럼 목록에 없는 물리·화학 단위·약어를 숫자+메모로 통과시키지 않는다. */
+    if (/^[A-Za-z]/.test(memo) && !SSV_MARKER_RE.test(memo)) continue;
     /* 모순 체크리스트 라벨 차단 — 다른 항목의 라벨·기호가 메모에 들어 있거나 고른 라벨을 부정하면 거부 */
     var chosen = cands[c].label;
     var contra = false;
@@ -210,6 +232,8 @@ function splitScaleValue(scale, raw) {
     }
     if (contra) continue;
     if (ssvNegatesLabel(chosen, memo)) continue;
+    /* [2026-12-29 릴리 R3 P1] 긍정 판정·등급인데 메모가 부정·확인 불가(부적합·부적정·미확인·미실시 등)면 모순 → 거부 */
+    if (ssvIsAffirmChoice(chosen, cands[c].desc) && ssvMemoContradictsAffirm(memo)) continue;
     return { label: chosen, memo: memo, exact: false };
   }
   return null;
