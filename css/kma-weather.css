@@ -39,7 +39,7 @@
 }
 
 .kw-controls {
-  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) auto; gap: 10px; align-items: end;
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .95fr) minmax(0, 1.15fr) auto; gap: 10px; align-items: end;
   padding: 16px 20px 10px;
 }
 .kw-field { min-width: 0; }
@@ -80,6 +80,47 @@
 }
 .kw-chip:hover { border-color: #94a3b8; }
 .kw-chip.is-on { background: #0f172a; color: #fff; border-color: #0f172a; }
+
+/* ---------- 기한 설정 · 필요 데이터 항목 필터 ---------- */
+.kw-filters { display: grid; grid-template-columns: 1fr; gap: 10px; padding: 4px 20px 12px; }
+.kw-filter { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 11px 12px 10px; min-width: 0; }
+.kw-filter-head { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; margin-bottom: 7px; }
+.kw-filter-t { font-size: 11.5px; font-weight: 800; color: #334155; }
+.kw-filter-note { font-size: 10.5px; color: #64748b; font-weight: 600; margin-left: auto; }
+.kw-filter-btns { display: inline-flex; gap: 5px; }
+.kw-seg { display: flex; flex-wrap: wrap; gap: 6px; }
+.kw-seg-btn {
+  font-size: 11.5px; font-weight: 700; padding: 7px 11px; border-radius: 999px; border: 1px solid #cbd5e1;
+  background: #fff; color: #334155; cursor: pointer; transition: background .15s, color .15s, border-color .15s;
+  -webkit-tap-highlight-color: transparent;
+}
+.kw-seg-btn:hover { border-color: #94a3b8; }
+.kw-seg-btn.is-on { background: #0f172a; border-color: #0f172a; color: #fff; }
+.kw-mini {
+  font-size: 10.5px; font-weight: 700; padding: 4px 8px; border-radius: 8px; border: 1px solid #cbd5e1;
+  background: #fff; color: #475569; cursor: pointer; transition: background .15s, color .15s, border-color .15s;
+  -webkit-tap-highlight-color: transparent;
+}
+.kw-mini:hover { border-color: #94a3b8; }
+.kw-mini.is-on { background: #0f766e; border-color: #0f766e; color: #fff; }
+.kw-range { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; margin-top: 9px; }
+.kw-range[hidden] { display: none !important; }
+.kw-range-f { display: inline-flex; flex-direction: column; gap: 3px; font-size: 10.5px; font-weight: 700; color: #64748b; min-width: 0; flex: 1 1 180px; }
+.kw-dt {
+  font-size: 12px; color: #0f172a; background: #fff; border: 1px solid #cbd5e1; border-radius: 8px;
+  padding: 7px 9px; width: 100%; min-width: 0; box-sizing: border-box;
+}
+.kw-dt:focus { outline: none; border-color: #f59e0b; box-shadow: 0 0 0 3px rgba(245,158,11,.15); }
+.kw-range-sep { font-size: 12px; color: #64748b; padding-bottom: 8px; }
+.kw-hint { font-size: 10.5px; color: #64748b; margin: 8px 0 0; line-height: 1.55; word-break: keep-all; }
+.kw-fchecks { display: flex; flex-wrap: wrap; gap: 6px; }
+.kw-fcheck {
+  display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 600; color: #475569;
+  background: #fff; border: 1px solid #cbd5e1; border-radius: 999px; padding: 5px 10px 5px 8px; cursor: pointer;
+  -webkit-tap-highlight-color: transparent; transition: background .15s, border-color .15s, color .15s;
+}
+.kw-fcheck input { width: 14px; height: 14px; accent-color: #0f766e; margin: 0; }
+.kw-fcheck.is-on { background: #f0fdfa; border-color: #0f766e; color: #0f766e; }
 
 .kw-status { min-height: 17px; margin: 0; padding: 0 20px 4px; font-size: 11.5px; font-weight: 600; color: #b45309; }
 .kw-status:empty { min-height: 0; padding: 0; }
@@ -146,7 +187,7 @@
 .kw-fc-table { border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; }
 .kw-fc-row {
   display: grid; align-items: center;
-  grid-template-columns: 1.45fr .66fr .66fr .6fr 1.15fr .78fr .95fr .72fr .8fr .66fr;
+  grid-template-columns: var(--kw-fc-cols, 1.45fr .66fr .66fr .6fr 1.15fr .78fr .95fr .72fr .8fr .66fr);
   font-size: 12px; color: #1e293b; font-variant-numeric: tabular-nums;
 }
 .kw-fc-row + .kw-fc-row { border-top: 1px solid #e2e8f0; }
@@ -181,6 +222,13 @@
   .kw-controls { grid-template-columns: 1fr; padding: 14px 15px 8px; }
   .kw-btn-refresh { width: 100%; }
   .kw-quick { padding: 2px 15px 10px; }
+  .kw-filters { padding: 4px 15px 10px; }
+  .kw-filter { padding: 10px 10px 9px; }
+  .kw-filter-note { margin-left: 0; flex-basis: 100%; }
+  .kw-range-f { flex: 1 1 100%; }
+  .kw-range-sep { display: none; }
+  .kw-seg-btn { padding: 8px 11px; }
+  .kw-fcheck { padding: 6px 10px 6px 8px; }
   .kw-status { padding: 0 15px 4px; }
   .kw-result { padding: 4px 15px 16px; }
   .kw-region-name { font-size: 18px; }
@@ -193,7 +241,7 @@
   .kw-ca-line b { display: block; min-width: 0; margin-bottom: 1px; }
   .kw-fc-th { display: none; }
   .kw-fc-row {
-    grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px 10px;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 5px 10px;
     padding: 10px 12px;
   }
   .kw-fc-row + .kw-fc-row { border-top: 1px solid #e2e8f0; }

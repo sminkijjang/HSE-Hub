@@ -23,9 +23,11 @@
  *     current:{ tempC, humidityPct, windDirDeg, windDir16, windDir16En, windDirLabel, downwindDeg, downwindDir16, downwindDir16En, downwindDirLabel,
  *               windSpeedMs, precipTypeCode, precipType, precipAmount1h, precipAmount1hText,
  *               feelsLikeC, feelsLikeApplied, feelsLikeSeason, feelsLikeBasis, uMs, vMs },
- *     forecast:[ { source:'ultra'|'village', date, time, dateTime, timeLabel, tempC, humidityPct, windDirDeg, windDir16, windDir16En, windDirLabel,
- *                  downwindDeg, downwindDir16, downwindDir16En, downwindDirLabel, windSpeedMs, precipProbPct, precipTypeCode, precipType,
- *                  precipAmount, skyCode, sky, lightning, feelsLikeC, feelsLikeApplied, feelsLikeSeason, feelsLikeBasis } ],
+ *     forecast:[ ... ]            // 기존 호환 — 앞 24행(초단기 6 + 단기 18)
+ *     forecastAll:[ ... ]        // 전체 유효 예보 행(초단기예보 + 단기예보 최대 3일, 24행 제한 없음) — 기한 필터용
+ *                  각 행: { source:'ultra'|'village', date, time, dateTime, timeLabel, tempC, humidityPct, windDirDeg, windDir16, windDir16En, windDirLabel,
+ *                           downwindDeg, downwindDir16, downwindDir16En, downwindDirLabel, windSpeedMs, precipProbPct, precipTypeCode, precipType,
+ *                           precipAmount, skyCode, sky, lightning, feelsLikeC, feelsLikeApplied, feelsLikeSeason, feelsLikeBasis }
  *     daily:[ { date, dateLabel, weekday, tminC, tmaxC } ],
  *     warnings:{ available:false, reason:'not_integrated', message },
  *     partial:[ 'endpoint' ... ]   // 일부 예보 조회 실패 시
@@ -49,7 +51,8 @@ const FETCH_TIMEOUT_MS = 6000;       // KMA 호출 1회 상한(응답이 느릴 
 const KIND_BUDGET_MS = 11000;      // 한 종류(실황/예보)에 쓰는 전체 시간 상한 — maxDuration 15초 안에 응답한다
 const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
 const VILLAGE_BASE_SLOTS = ['0200', '0500', '0800', '1100', '1400', '1700', '2000', '2300'];
-const MAX_FORECAST_ROWS = 24;   // 초단기 6행 + 단기 18행(3시간 간격 약 54시간)
+const MAX_FORECAST_ROWS = 24;   // 기존 forecast 호환용 상한 — 초단기 6행 + 단기 18행(3시간 간격 약 54시간)
+const MAX_FORECAST_ALL = 200;   // forecastAll 상한(안전장치) — 초단기 6행 + 단기예보 최대 3일(3시간 간격 약 20~30행)
 const MAX_ROWS_VFCST = 1000;    // 단기예보 3일치는 약 800~900행 — 한 번에 받는다
 
 const PTY = {
@@ -569,7 +572,8 @@ module.exports = async function handler(req, res) {
   const ultraRows = (rUfcst.status === 'fulfilled' && rUfcst.value && rUfcst.value.parsed && rUfcst.value.parsed.ok) ? rUfcst.value.parsed.rows : [];
   const villageParsed = (rVfcst.status === 'fulfilled' && rVfcst.value && rVfcst.value.parsed && rVfcst.value.parsed.ok) ? rVfcst.value.parsed : null;
   const villageRows = villageParsed ? villageParsed.rows : [];
-  const forecast = buildForecast(ultraRows, villageRows, MAX_FORECAST_ROWS);
+  const forecastAll = buildForecast(ultraRows, villageRows, MAX_FORECAST_ALL);
+  const forecast = forecastAll.slice(0, MAX_FORECAST_ROWS);
   const daily = villageParsed ? villageParsed.daily : [];
 
   const payload = {
@@ -584,6 +588,7 @@ module.exports = async function handler(req, res) {
     },
     current: current,
     forecast: forecast,
+    forecastAll: forecastAll,
     daily: daily,
     warnings: WARNINGS_UNAVAILABLE,
     partial: partial,
@@ -594,6 +599,9 @@ module.exports = async function handler(req, res) {
       region: reg.region.name,
       grid: { nx: nx, ny: ny },
       forecastRows: forecast.length,
+      forecastAllRows: forecastAll.length,
+      maxForecastRows: MAX_FORECAST_ROWS,
+      forecastRange: forecastAll.length ? { first: forecastAll[0].date + forecastAll[0].time, last: forecastAll[forecastAll.length - 1].date + forecastAll[forecastAll.length - 1].time } : null,
       note: '기상청 공공데이터 참고용입니다. 실제 대피·방재 판단은 관할 기상청 특보·지자체 지시와 현장 확인을 기준으로 하세요.'
     }
   };
@@ -636,6 +644,8 @@ module.exports.__test = {
   parseNcst: parseNcst,
   parseUltraFcst: parseUltraFcst,
   parseVillageFcst: parseVillageFcst,
+  MAX_FORECAST_ROWS: MAX_FORECAST_ROWS,
+  MAX_FORECAST_ALL: MAX_FORECAST_ALL,
   enrichForecastRow: enrichForecastRow,
   enrichCurrent: enrichCurrent,
   buildForecast: buildForecast,

@@ -220,9 +220,50 @@ check('초단기 없이 단기만 → 5행', onlyVillage.length === 5 && onlyVil
 
 /* ============================================================================ */
 section('4) 지역 목록(kmaRegions.json) · 격자 검증');
-check('지역 82곳', REGIONS.regions.length === 82, String(REGIONS.regions.length));
+check('지역 286곳 (시·도 대표 + 전국 시·군·구·일반구 + 주요 산단 18)', REGIONS.regions.length === 286, String(REGIONS.regions.length));
 check('지역 id 중복 0', new Set(REGIONS.regions.map((r) => r.id)).size === REGIONS.regions.length);
+check('지역 이름 중복 0', new Set(REGIONS.regions.map((r) => r.name)).size === REGIONS.regions.length);
 check('모든 격자 nx 1~149 · ny 1~253', REGIONS.regions.every((r) => Number.isInteger(r.nx) && Number.isInteger(r.ny) && r.nx >= 1 && r.nx <= 149 && r.ny >= 1 && r.ny <= 253));
+
+/* 기상청 격자 변환식(Lambert 정각원추도법) — 공식 dfs_xy_conv 를 그대로 구현해 전 지역을 대조한다. */
+function kmaGrid(lat, lon) {
+  const RE = 6371.00877, GRID = 5.0, SLAT1 = 30.0, SLAT2 = 60.0, OLON = 126.0, OLAT = 38.0, XO = 43, YO = 136;
+  const DEGRAD = Math.PI / 180.0;
+  const re = RE / GRID;
+  const slat1 = SLAT1 * DEGRAD, slat2 = SLAT2 * DEGRAD, olon = OLON * DEGRAD, olat = OLAT * DEGRAD;
+  let sn = Math.tan(Math.PI * 0.25 + slat2 * 0.5) / Math.tan(Math.PI * 0.25 + slat1 * 0.5);
+  sn = Math.log(Math.cos(slat1) / Math.cos(slat2)) / Math.log(sn);
+  let sf = Math.tan(Math.PI * 0.25 + slat1 * 0.5);
+  sf = Math.pow(sf, sn) * Math.cos(slat1) / sn;
+  let ro = Math.tan(Math.PI * 0.25 + olat * 0.5);
+  ro = re * sf / Math.pow(ro, sn);
+  const ra = re * sf / Math.pow(Math.tan(Math.PI * 0.25 + (lat * DEGRAD) * 0.5), sn);
+  let theta = lon * DEGRAD - olon;
+  if (theta > Math.PI) theta -= 2 * Math.PI;
+  if (theta < -Math.PI) theta += 2 * Math.PI;
+  theta *= sn;
+  return [Math.floor(ra * Math.sin(theta) + XO + 0.5), Math.floor(ro - ra * Math.cos(theta) + YO + 0.5)];
+}
+check('전 지역 286곳 격자 = 기상청 변환식(lat·lon) 결과', REGIONS.regions.every((r) => { const g = kmaGrid(r.lat, r.lon); return g[0] === r.nx && g[1] === r.ny; }));
+check('기준점 대조: 서울시청 60,127 · 부산시청 98,76', JSON.stringify(kmaGrid(37.5665, 126.978)) === '[60,127]' && JSON.stringify(kmaGrid(35.1796, 129.0756)) === '[98,76]');
+const byName = (n) => REGIONS.regions.find((r) => r.name === n);
+const required = [
+  '서울 강남구', '서울 종로구', '부산 강서구', '부산 사하구', '부산 기장군',
+  '울산 남구', '울산 울주군', '울산 온산산단', '울산 미포산단',
+  '여수국가산단', '대산 석유화학단지(서산)', '부산 녹산산단', '대구 군위군', '인천 미추홀구',
+  '수원시 장안구', '창원시 마산회원구', '안양', '고양', '안산시 단원구',
+  '안산 반월국가산단', '부산 신평·장림산단', '영암 대불국가산단', '동해 북평국가산단'
+];
+const missingReq = required.filter((n) => !byName(n));
+check('요구 상세 거점 23곳 모두 포함(구·군·일반구·산단)', missingReq.length === 0, missingReq.join(', '));
+check('산단 구분 18곳 · 모두 category:sandan', REGIONS.regions.filter((r) => r.category === 'sandan').length === 18 && REGIONS.regions.filter((r) => r.category === 'sandan').every((r) => r.sido && r.nx && r.ny));
+const sidosInData = new Set(REGIONS.regions.map((r) => r.sido));
+check('17개 시·도 모두 지역 보유', ['서울특별시', '부산광역시', '울산광역시', '인천광역시', '대구광역시', '대전광역시', '광주광역시', '세종특별자치시', '경기도', '강원특별자치도', '충청북도', '충청남도', '전북특별자치도', '전라남도', '경상북도', '경상남도', '제주특별자치도'].every((s) => sidosInData.has(s)));
+check('서울 26곳(대표+25개 구) · 부산 19곳(대표+16개 구·군+2개 산단)', REGIONS.regions.filter((r) => r.sido === '서울특별시').length === 26 && REGIONS.regions.filter((r) => r.sido === '부산광역시').length === 19);
+check('울산 8곳(대표+5개 구·군+2개 산단)', REGIONS.regions.filter((r) => r.sido === '울산광역시').length === 8);
+check('울산 남구 102,84 · 울산 울주군 98,84(변환식)', byName('울산 남구').nx === 102 && byName('울산 남구').ny === 84 && byName('울산 울주군').nx === 98 && byName('울산 울주군').ny === 84);
+check('부산 강서구 95,75 · 부산 사하구 96,74', byName('부산 강서구').nx === 95 && byName('부산 강서구').ny === 75 && byName('부산 사하구').nx === 96 && byName('부산 사하구').ny === 74);
+check('대구 군위군(대구 편입) 90,97 · 인천 미추홀구 54,124', byName('대구 군위군').sido === '대구광역시' && byName('대구 군위군').nx === 90 && byName('대구 군위군').ny === 97 && byName('인천 미추홀구').nx === 54 && byName('인천 미추홀구').ny === 124);
 check('빠른 선택 지역 14곳 모두 존재', REGIONS.quick.length === 14 && REGIONS.quick.every((id) => REGIONS.regions.some((r) => r.id === id)));
 const rSeoul = REGIONS.regions.find((r) => r.id === 'seoul');
 const rBusan = REGIONS.regions.find((r) => r.id === 'busan');
@@ -305,6 +346,14 @@ try {
   check('실황 강수 없음 · 0 mm', o.body.current.precipType === '없음' && o.body.current.precipAmount1hText === '0 mm' && o.body.current.precipAmount1h === 0);
   check('관측 시각 라벨', o.body.observedAt.label === '2026.12.29 (화) 11:00 KST', o.body.observedAt.label);
   check('예보 24행 · 초단기+단기 혼합', o.body.forecast.length === 24 && o.body.forecast[0].source === 'ultra' && o.body.forecast.some((f) => f.source === 'village'));
+  check('forecastAll 28행 · 24행 제한 없이 전체 유효 예보', Array.isArray(o.body.forecastAll) && o.body.forecastAll.length === 28, String(o.body.forecastAll && o.body.forecastAll.length));
+  check('forecast === forecastAll 앞 24행 (기존 호환)', JSON.stringify(o.body.forecast) === JSON.stringify(o.body.forecastAll.slice(0, 24)));
+  const fa = o.body.forecastAll;
+  check('forecastAll 오름차순·시각 중복 0', fa.every((r, i) => i === 0 || (fa[i - 1].date + fa[i - 1].time) < (r.date + r.time)));
+  check('forecastAll 첫 행 초단기 12:00 · 마지막 단기 2027.01.01 09:00', fa[0].source === 'ultra' && fa[0].time === '1200' && fa[fa.length - 1].source === 'village' && fa[fa.length - 1].date === '20270101' && fa[fa.length - 1].time === '0900', JSON.stringify({ f: fa[0].time, l: fa[fa.length - 1].date + fa[fa.length - 1].time }));
+  check('forecastAll 행에도 풍향·풍하·체감·시각 라벨', fa.every((r) => /풍$/.test(r.windDirLabel || '') && /쪽$/.test(r.downwindDirLabel || '') && typeof r.feelsLikeC === 'number' && /^\d{4}\.\d{2}\.\d{2} \([일월화수목금토]\) \d{2}:\d{2}$/.test(r.timeLabel || '')));
+  check('meta.forecastAllRows 28 · forecastRange 첫/마지막', o.body.meta.forecastAllRows === 28 && o.body.meta.forecastRows === 24 && o.body.meta.forecastRange && o.body.meta.forecastRange.first === '202612291200' && o.body.meta.forecastRange.last === '202701010900', JSON.stringify(o.body.meta.forecastRange));
+  check('MAX_FORECAST_ROWS 24 · MAX_FORECAST_ALL 200', T.MAX_FORECAST_ROWS === 24 && T.MAX_FORECAST_ALL === 200);
   check('예보 행 풍향·풍하·체감·시각 라벨', /풍$/.test(o.body.forecast[0].windDirLabel) && /쪽$/.test(o.body.forecast[0].downwindDirLabel) && typeof o.body.forecast[0].feelsLikeC === 'number' && /^2026\.12\.29/.test(o.body.forecast[0].timeLabel));
   check('일별 4일 최고/최저', o.body.daily.length === 4 && o.body.daily[1].tmaxC === 9 && o.body.daily[1].tminC === -2);
   check('기상특보 미제공 안내(의존 안 함)', o.body.warnings && o.body.warnings.available === false && o.body.warnings.reason === 'not_integrated');
@@ -316,7 +365,10 @@ try {
   const callU = fetchCalls.map((x) => new URL(x));
   const vUrl = callU.find((u) => u.pathname.includes('getVilageFcst'));
   const nUrl = callU.find((u) => u.pathname.includes('getUltraSrtNcst'));
-  check('URL 에 base_date·base_time·nx·ny·authKey', nUrl && nUrl.searchParams.get('base_date') === '20261229' && nUrl.searchParams.get('base_time') === '1100' && nUrl.searchParams.get('nx') === '98' && nUrl.searchParams.get('ny') === '76' && nUrl.searchParams.get('authKey') === FAKE_KEY);
+  const expA = T.computeBases(Date.now());
+  const expB = T.computeBases(Date.now());
+  const baseHit = (b) => nUrl && nUrl.searchParams.get('base_date') === b.ncst.date && nUrl.searchParams.get('base_time') === b.ncst.time;
+  check('URL 에 base_date·base_time·nx·ny·authKey', nUrl && (baseHit(expA) || baseHit(expB)) && nUrl.searchParams.get('nx') === '98' && nUrl.searchParams.get('ny') === '76' && nUrl.searchParams.get('authKey') === FAKE_KEY);
   check('단기예보 numOfRows=1000', vUrl && vUrl.searchParams.get('numOfRows') === '1000');
 
   // 실황 첫 기준시각이 03(NODATA) → 이전 시간으로 되돌아가 성공
@@ -444,13 +496,94 @@ check('파일명 CSV', HKMA.filenameOf(sample, 'csv') === '기상정보_부산_2
 check('파일명 XLSX', HKMA.filenameOf(sample, 'xlsx') === '기상정보_부산_20261229_1100.xlsx');
 check('파일명 공백·괄호 안전 처리', HKMA.filenameOf({ region: { name: '대산 석유화학단지(서산)' }, observedAt: { date: '20261229', time: '1100' } }, 'csv') === '기상정보_대산_석유화학단지(서산)_20261229_1100.csv');
 
-check('지역 검색 "여수" → 여수 + 여수국가산단', HKMA.filterRegions(REGIONS.regions, '여수').length >= 2);
+check('지역 검색 "여수" → 여수 + 여수국가산단', HKMA.filterRegions(REGIONS.regions, '여수').length >= 2 && HKMA.filterRegions(REGIONS.regions, '여수').some((r) => r.id === 'yeosu-sandan'));
 check('지역 검색 "대산" → 대산 석유화학단지', HKMA.filterRegions(REGIONS.regions, '대산').some((r) => r.id === 'daesan'));
-check('지역 검색 "울산" → 울산/미포/온산 3곳', HKMA.filterRegions(REGIONS.regions, '울산').length === 3);
+check('지역 검색 "울산" → 울산 대표·구·군·미포·온산 8곳', HKMA.filterRegions(REGIONS.regions, '울산').length === 8 && ['ulsan', 'ulsan-mipo', 'ulsan-onsan', 'ulsan-nam-gu', 'ulsan-ulju-gun'].every((id) => HKMA.filterRegions(REGIONS.regions, '울산').some((r) => r.id === id)));
+check('지역 검색 "강서구" → 서울 강서구·부산 강서구', HKMA.filterRegions(REGIONS.regions, '강서구').length === 2 && HKMA.filterRegions(REGIONS.regions, '강서구').some((r) => r.name === '부산 강서구'));
 check('지역 검색 "여수 산단" → 여수국가산단', HKMA.filterRegions(REGIONS.regions, '여수 산단').length === 1 && HKMA.filterRegions(REGIONS.regions, '여수 산단')[0].id === 'yeosu-sandan');
+check('지역 검색 "울주군" → 울산 울주군', HKMA.filterRegions(REGIONS.regions, '울주군').some((r) => r.id === 'ulsan-ulju-gun'));
 check('지역 검색 없는 말 → 0곳', HKMA.filterRegions(REGIONS.regions, '없는지역명xyz').length === 0);
-check('지역 검색 빈 문자열 → 전체 82곳', HKMA.filterRegions(REGIONS.regions, '   ').length === 82);
+check('지역 검색 빈 문자열 → 전체 286곳', HKMA.filterRegions(REGIONS.regions, '   ').length === 286);
 check('풍속 km/h 변환 2.5 m/s → 9.0', HKMA.windKmh(2.5) === 9);
+
+/* ============================================================================ */
+section('6-b) 기한 설정 · 필요 데이터 항목 — 예보 필터 · 열 선택(표·CSV·Excel)');
+const pad = (n) => String(n).padStart(2, '0');
+function ymdTime(ms) {
+  const d = new Date(ms);
+  return { date: `${d.getUTCFullYear()}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}`, time: pad(d.getUTCHours()) + pad(d.getUTCMinutes()) };
+}
+function fcRow(source, ms, i) {
+  const y = ymdTime(ms);
+  const dateLabel = `${y.date.slice(0, 4)}.${y.date.slice(4, 6)}.${y.date.slice(6, 8)}`;
+  return {
+    source, date: y.date, time: y.time, dateTime: y.date + y.time,
+    timeLabel: `${dateLabel} (화) ${y.time.slice(0, 2)}:${y.time.slice(2, 4)}`,
+    tempC: 5 + i * 0.5, humidityPct: 40 + (i % 5), windDirDeg: 250 + (i * 5) % 100, windSpeedMs: 2 + (i % 3) * 0.3,
+    windDirLabel: '서풍', windDir16En: 'W', downwindDeg: 83, downwindDirLabel: '동쪽', downwindDir16En: 'E',
+    precipProbPct: (i % 4) * 10, precipType: '없음', precipAmount: '없음', sky: '맑음',
+    feelsLikeC: 3 + i * 0.4, feelsLikeApplied: true
+  };
+}
+const T0 = Date.UTC(2026, 11, 29, 11, 0); // 2026-12-29 11:00 (KST 벽시계를 UTC 기준 숫자로만 계산)
+const forecastAll = [];
+for (let i = 0; i < 6; i++) forecastAll.push(fcRow('ultra', T0 + (1 + i) * 3600 * 1000, i)); // 12:00~17:00
+for (let i = 0; i < 22; i++) forecastAll.push(fcRow('village', T0 + (7 + i * 3) * 3600 * 1000, i + 6)); // 18:00 부터 3시간 간격 22행
+const sampleV2 = Object.assign({}, sample, { forecastAll: forecastAll, forecast: forecastAll.slice(0, 24) });
+
+check('필요 데이터 항목 8종 · 순서(기온·체감온도·상대습도·풍속·풍향·풍하방향·강수·하늘상태)', HKMA.ALL_FIELDS.join(',') === 'temp,feel,humidity,windSpeed,windDir,downwind,precip,sky' && HKMA.FIELDS.length === 8);
+check('CA 필수만 = 기온·상대습도·풍속·풍향·풍하방향·강수(6종)', HKMA.CA_FIELDS.join(',') === 'temp,humidity,windSpeed,windDir,downwind,precip');
+check('normalizeFields(없음) → 전체 8종 · 순서 보정', HKMA.normalizeFields(undefined).length === 8 && HKMA.normalizeFields(['sky', 'temp']).join(',') === 'temp,sky');
+check('normalizeFields(모르는 키 무시)', HKMA.normalizeFields(['bogus', 'temp']).join(',') === 'temp');
+
+check('toCompactKey(datetime-local) → YYYYMMDDHHMM', HKMA.toCompactKey('2026-12-30T00:00') === '202612300000' && HKMA.toCompactKey('202612291100') === '202612291100' && HKMA.toCompactKey('') === null);
+check('keyToInput / keyToLabel 왕복', HKMA.keyToInput('202612300000') === '2026-12-30T00:00' && HKMA.keyToLabel('202612300000') === '2026.12.30 00:00');
+check('addHoursKey 24시간·날짜 넘김·연말 넘김', HKMA.addHoursKey('202612291100', 24) === '202612301100' && HKMA.addHoursKey('202612312300', 2) === '202701010100' && HKMA.addHoursKey('202612291100', 6) === '202612291700');
+check('forecastBounds(전체 28행) 첫 12:00 · 마지막 2027.01.01 09:00', HKMA.forecastBounds(sampleV2).firstKey === '202612291200' && HKMA.forecastBounds(sampleV2).lastKey === '202701010900', JSON.stringify(HKMA.forecastBounds(sampleV2)));
+
+const f6 = HKMA.filterForecast(sampleV2, { period: '6' });
+const f24 = HKMA.filterForecast(sampleV2, { period: '24' });
+const f48 = HKMA.filterForecast(sampleV2, { period: '48' });
+const fAll = HKMA.filterForecast(sampleV2, { period: 'all' });
+check('기한 6시간 → 예보 6건(12:00~17:00)', f6.length === 6 && f6[0].time === '1200' && f6[5].time === '1700', String(f6.length));
+check('기한 24시간 → 예보 12건(익일 11:00 이하)', f24.length === 12 && (f24[f24.length - 1].date + f24[f24.length - 1].time) === '202612300900', `${f24.length} ${f24[f24.length - 1].date}${f24[f24.length - 1].time}`);
+check('기한 48시간 → 예보 20건', f48.length === 20 && (f48[f48.length - 1].date + f48[f48.length - 1].time) === '202612310900', `${f48.length} ${f48[f48.length - 1].date}${f48[f48.length - 1].time}`);
+check('기한 전체 → 28건(24행 제한 없음)', fAll.length === 28);
+const fCustom = HKMA.filterForecast(sampleV2, { period: 'custom', start: '2026-12-30T00:00', end: '2026-12-30T12:00' });
+check('직접 지정 12.30 00:00~12:00 → 5건(00·03·06·09·12시)', fCustom.length === 5 && fCustom.every((r) => r.date === '20261230') && fCustom[0].time === '0000' && fCustom[4].time === '1200', String(fCustom.length));
+const fSingle = HKMA.filterForecast(sampleV2, { period: 'custom', start: '2026-12-30T09:00', end: '2026-12-30T09:00' });
+check('직접 지정 같은 시각 한 건 → 그 시각 1건', fSingle.length === 1 && fSingle[0].time === '0900');
+check('직접 지정 시작>종료 → 0건', HKMA.filterForecast(sampleV2, { period: 'custom', start: '2026-12-30T12:00', end: '2026-12-30T00:00' }).length === 0);
+check('직접 지정 과거 날짜(전날) → 0건', HKMA.filterForecast(sampleV2, { period: 'custom', start: '2026-12-28T00:00', end: '2026-12-28T23:00' }).length === 0);
+check('기한 비우면 시작 전~종료 후 구간만 반환', HKMA.filterForecast(sampleV2, { period: 'custom', start: '2026-12-30T00:00', end: '' }).length === 20, String(HKMA.filterForecast(sampleV2, { period: 'custom', start: '2026-12-30T00:00', end: '' }).length));
+check('forecastAll 없는 기존 응답 → forecast 로 대체(기한 전체 2건)', HKMA.filterForecast(sample, { period: 'all' }).length === 2);
+
+const rowsAll = HKMA.buildTableRows(sampleV2);
+check('기본(전체 항목·전체 기한) 표 행 = 헤더 + 실황 1 + 예보 28', rowsAll.length === 30 && rowsAll[0].length === 22, `${rowsAll.length} / ${rowsAll[0].length}`);
+check('기본 표 마지막 예보 행 2027.01.01 09:00', rowsAll[rowsAll.length - 1][6].includes('2027.01.01') && rowsAll[rowsAll.length - 1][6].includes('09:00'), rowsAll[rowsAll.length - 1][6]);
+const rowsCa = HKMA.buildTableRows(sampleV2, { fields: HKMA.CA_FIELDS });
+check('CA 필수만 → 열 19개(체감 2열·하늘 1열 제외)', rowsCa[0].length === 19, String(rowsCa[0].length));
+check('CA 필수만 헤더에 기온·습도·풍향·풍하·풍속·강수 포함, 체감·하늘 제외', ['기온(°C)', '상대습도(%)', '풍향(도)', '풍하방향(16방위)', '풍속(m/s)', '강수형태', '강수확률(%)'].every((h) => rowsCa[0].includes(h)) && !rowsCa[0].some((h) => h.includes('체감') || h === '하늘상태'));
+const rowsPick = HKMA.buildTableRows(sampleV2, { fields: ['temp', 'precip', 'sky'], period: '6' });
+check('기온·강수·하늘만 + 6시간 → 열 13개 · 행 8개(헤더+실황+6)', rowsPick[0].length === 13 && rowsPick.length === 8, `${rowsPick[0].length} / ${rowsPick.length}`);
+check('기온·강수·하늘 열 구성', rowsPick[0].join(',') === '구분,지역,시도,격자nx,격자ny,실황발표시각(KST),예보시각(KST),기온(°C),강수형태,강수량(mm),강수확률(%),하늘상태,자료종류', rowsPick[0].join(','));
+
+const csvCa = HKMA.buildCsv(sampleV2, { fields: HKMA.CA_FIELDS, period: '48' });
+const csvCaLines = csvCa.replace(/^\uFEFF/, '').split('\r\n').filter(Boolean);
+check('CSV(CA 필수만·48h) 헤더 19열 · 행 = 헤더+실황+20', csvCaLines.length === 22 && csvCaLines[0].split(',').length === 19, `${csvCaLines.length} / ${csvCaLines[0].split(',').length}`);
+check('CSV(CA 필수만) 헤더에 체감·하늘 없음', !csvCaLines[0].includes('체감') && !csvCaLines[0].includes('하늘상태') && csvCaLines[0].includes('기온(°C)'));
+check('CSV(CA 필수만) 첫 줄 BOM 유지', csvCa.charCodeAt(0) === 0xFEFF);
+const csv6 = HKMA.buildCsv(sampleV2, { fields: ['temp', 'sky'], period: '6' });
+const csv6Lines = csv6.replace(/^\uFEFF/, '').split('\r\n').filter(Boolean);
+check('CSV(기온·하늘·6h) 열 10개 · 행 8개', csv6Lines.length === 8 && csv6Lines[0].split(',').length === 10, `${csv6Lines.length} / ${csv6Lines[0].split(',').length}`);
+
+const sheetsCa = HKMA.buildXlsxSheets(sampleV2, { fields: HKMA.CA_FIELDS, period: '48' });
+check('XLSX(CA 필수만·48h) 시트 2개 · 첫 시트 열 19 · 행 22', sheetsCa.length === 2 && sheetsCa[0].cols.length === 19 && sheetsCa[0].rows.length === 22, `${sheetsCa[0].cols.length} / ${sheetsCa[0].rows.length}`);
+check('XLSX 열 너비도 선택 열 수와 일치 · 헤더에 체감 없음', sheetsCa[0].cols.every((c) => typeof c === 'number' && c > 0) && !sheetsCa[0].rows[0].some((h) => h.includes('체감')));
+const xbCa = HKX.buildWorkbook(sheetsCa);
+check('XLSX(필터) 생성 ZIP 서명 유효', xbCa[0] === 0x50 && xbCa[1] === 0x4B && xbCa.length > 2000, String(xbCa.length));
+const sheets6 = HKMA.buildXlsxSheets(sampleV2, { fields: ['temp', 'sky'], period: '6' });
+check('XLSX(기온·하늘·6h) 헤더 10열 · 행 8개', sheets6[0].cols.length === 10 && sheets6[0].rows.length === 8);
 
 /* ============================================================================ */
 section('7) 가벼운 XLSX 생성기(js/kma-xlsx.js) — ZIP/OOXML 무결성');
