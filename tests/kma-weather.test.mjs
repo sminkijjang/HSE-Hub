@@ -44,6 +44,7 @@ function ncstJson(over = {}) {
 }
 
 function ufcstJson(over = {}) {
+  const b = Object.assign({}, BASE, over.base || {});
   const cats = ['T1H', 'REH', 'VEC', 'WSD', 'PTY', 'RN1', 'SKY', 'POP', 'LGT', 'UUU', 'VVV'];
   const times = ['1200', '1300', '1400', '1500', '1600', '1700'];
   const items = [];
@@ -56,13 +57,14 @@ function ufcstJson(over = {}) {
       if (c === 'WSD') v = String(2 + i * 0.5);
       if (c === 'SKY') v = '1';
       if (c === 'POP') v = String(10 + i);
-      items.push({ baseDate: BASE.date, baseTime: BASE.time, category: c, fcstDate: BASE.date, fcstTime: t, fcstValue: v, nx: BASE.nx, ny: BASE.ny });
+      items.push({ baseDate: b.date, baseTime: b.time, category: c, fcstDate: b.date, fcstTime: t, fcstValue: v, nx: b.nx, ny: b.ny });
     });
   });
   return { response: { header: { resultCode: over.code || '00', resultMsg: over.code ? 'TEST' : 'NORMAL_SERVICE' }, body: { dataType: 'JSON', items: { item: over.noItems ? [] : items }, totalCount: items.length } } };
 }
 
 function vfcstJson(over = {}) {
+  const b = Object.assign({}, BASE, over.base || {});
   const steps = [
     ['20261229', '1200'], ['20261229', '1500'], ['20261229', '1800'], ['20261229', '2100'],
     ['20261230', '0000'], ['20261230', '0300'], ['20261230', '0600'], ['20261230', '0900'],
@@ -77,11 +79,11 @@ function vfcstJson(over = {}) {
       TMP: String(4 + (i % 5)), REH: String(40 + (i % 4) * 5), VEC: String((200 + i * 10) % 360), WSD: String(1 + (i % 4)),
       POP: String((i % 3) * 10), PTY: '0', PCP: '강수없음', SKY: String(i % 2 ? 3 : 1), SNO: '0', UUU: '1', VVV: '0'
     };
-    Object.keys(cats).forEach((c) => items.push({ baseDate: BASE.date, baseTime: BASE.time, category: c, fcstDate: d, fcstTime: t, fcstValue: cats[c], nx: BASE.nx, ny: BASE.ny }));
+    Object.keys(cats).forEach((c) => items.push({ baseDate: b.date, baseTime: b.time, category: c, fcstDate: d, fcstTime: t, fcstValue: cats[c], nx: b.nx, ny: b.ny }));
   });
   [['20261229', '7.0', null], ['20261230', '9.0', '-2.0'], ['20261231', '5.0', '1.0'], ['20270101', '0.0', '-5.0']].forEach(([d, tmax, tmin]) => {
-    items.push({ baseDate: BASE.date, baseTime: BASE.time, category: 'TMX', fcstDate: d, fcstTime: '1500', fcstValue: tmax, nx: BASE.nx, ny: BASE.ny });
-    if (tmin !== null) items.push({ baseDate: BASE.date, baseTime: BASE.time, category: 'TMN', fcstDate: d, fcstTime: '0600', fcstValue: tmin, nx: BASE.nx, ny: BASE.ny });
+    items.push({ baseDate: b.date, baseTime: b.time, category: 'TMX', fcstDate: d, fcstTime: '1500', fcstValue: tmax, nx: b.nx, ny: b.ny });
+    if (tmin !== null) items.push({ baseDate: b.date, baseTime: b.time, category: 'TMN', fcstDate: d, fcstTime: '0600', fcstValue: tmin, nx: b.nx, ny: b.ny });
   });
   return { response: { header: { resultCode: over.code || '00', resultMsg: over.code ? 'TEST' : 'NORMAL_SERVICE' }, body: { dataType: 'JSON', items: { item: over.noItems ? [] : items }, totalCount: items.length } } };
 }
@@ -298,6 +300,17 @@ check('buildFreshness 예보 발표시각 출처·경과·주의(초단기·단�
 check('buildFreshness 불확실성 문구 고정', frBuildStale.uncertainty === T.UNCERTAINTY_NOTE && /기상청 관측소\/격자 기준/.test(T.UNCERTAINTY_NOTE) && /현장 풍향계 확인 필요/.test(T.UNCERTAINTY_NOTE));
 const frBuildFresh = T.buildFreshness({ observed: { date: '20261229', time: '1400' }, ultra: { date: '20261229', time: '1400' }, village: { date: '20261229', time: '1400' } }, F_NOW);
 check('buildFreshness 30분 경과 → fresh · stale false · message 빈 문자열', frBuildFresh.stale === false && frBuildFresh.status === 'fresh' && frBuildFresh.message === '' && frBuildFresh.forecastStale === false);
+
+/* 미래 관측·발표 시각(ageMin < 0) — 0분/fresh 로 분류하지 않고 unknown(미래)·stale:true 로 처리 */
+check('FUTURE_OBS_TEXT 상수 = "관측시각 확인 불가(미래 시각)"', T.FUTURE_OBS_TEXT === '관측시각 확인 불가(미래 시각)');
+check('formatAgeMinutes(-30) → 관측시각 확인 불가(미래 시각) (0분 아님)', T.formatAgeMinutes(-30) === T.FUTURE_OBS_TEXT && T.formatAgeMinutes(0) === '0분' && T.formatAgeMinutes(-1) === T.FUTURE_OBS_TEXT);
+const frFutureEntry = T.freshnessEntry('ncst', { date: '20261229', time: '1500' }, F_NOW);   /* 14:30 → -30분 */
+check('freshnessEntry 미래(15:00 @ 14:30): ageMin -30 · status unknown · future true · stale true · ageText 미래 문구', frFutureEntry.ageMin === -30 && frFutureEntry.status === 'unknown' && frFutureEntry.future === true && frFutureEntry.stale === true && frFutureEntry.ageText === T.FUTURE_OBS_TEXT, JSON.stringify(frFutureEntry));
+const frFutureBuild = T.buildFreshness({ observed: { date: '20261229', time: '1500' }, ultra: { date: '20261229', time: '1500' }, village: null }, F_NOW);
+check('buildFreshness 미래 실황: status unknown · future true · stale true · message에 「관측시각 확인 불가(미래 시각)」 · 0분 없음', frFutureBuild.status === 'unknown' && frFutureBuild.observed.future === true && frFutureBuild.stale === true && frFutureBuild.message.includes(T.FUTURE_OBS_TEXT) && !/0분/.test(frFutureBuild.message) && /15:00/.test(frFutureBuild.message), frFutureBuild.message);
+check('buildFreshness 미래 예보·누락 예보 → forecastWarnings 2건(미래 명시 · 누락 명시)', frFutureBuild.forecastStale === true && frFutureBuild.forecastWarnings.length === 2 && /초단기예보/.test(frFutureBuild.forecastWarnings[0]) && frFutureBuild.forecastWarnings[0].includes(T.FUTURE_OBS_TEXT) && /미래/.test(frFutureBuild.forecastWarnings[0]) && /단기예보/.test(frFutureBuild.forecastWarnings[1]) && /누락/.test(frFutureBuild.forecastWarnings[1]), frFutureBuild.forecastWarnings.join(' | '));
+const frMissing = T.buildFreshness({ observed: { date: '20261229', time: '1400' }, ultra: null, village: null }, F_NOW);
+check('buildFreshness 예보 발표시각 누락 → forecastWarnings에 누락 명시(초단기·단기)', frMissing.status === 'fresh' && frMissing.forecastStale === true && frMissing.forecastWarnings.length === 2 && frMissing.forecastWarnings.every((w) => /누락/.test(w)));
 
 /* ============================================================================ */
 section('3) 기상청 응답 파싱 (실황 · 초단기예보 · 단기예보)');
@@ -676,6 +689,34 @@ try {
     o = m.get();
     const frF = o.body.freshness;
     check('핸들러 freshness: 실황 14:00 @ 14:30 → 경과 30분 · fresh · stale false · message 빈 문자열', o.status === 200 && frF.observed.ageMin === 30 && frF.observed.status === 'fresh' && frF.stale === false && frF.message === '');
+
+    /* 미래 관측·발표 시각(ageMin < 0) — 핸들러가 fresh 로 분류하지 않고 future·unknown·stale true 로 내린다 */
+    RL.resetAll();
+    stubFetch(async (url) => {
+      if (url.includes('getUltraSrtNcst')) return jsonResp(ncstJson({ base: { date: '20261229', time: '1500' } }));
+      if (url.includes('getUltraSrtFcst')) return jsonResp(ufcstJson({ base: { date: '20261229', time: '1500' } }));
+      return jsonResp(vfcstJson({ base: { date: '20261229', time: '1500' } }));
+    });
+    m = mockRes();
+    await handler(reqOf({ region: 'busan' }, { headers: { 'x-forwarded-for': '10.1.2.25' } }), m.res);
+    o = m.get();
+    const frFut = o.body.freshness;
+    check('핸들러 freshness 미래 실황(15:00 @ 14:30): ageMin -30 · status unknown · future true · stale true · 미래 시각 문구', o.status === 200 && frFut.observed.ageMin === -30 && frFut.observed.status === 'unknown' && frFut.observed.future === true && frFut.observed.stale === true && frFut.observed.ageText === '관측시각 확인 불가(미래 시각)' && frFut.status === 'unknown' && frFut.stale === true && frFut.message.includes('관측시각 확인 불가(미래 시각)'), JSON.stringify(frFut.observed));
+    check('핸들러 freshness 미래 예보 발표시각 → forecastWarnings 2건 모두 미래 문구', frFut.forecastWarnings.length === 2 && frFut.forecastWarnings.every((w) => /미래/.test(w) && w.includes('관측시각 확인 불가(미래 시각)')), frFut.forecastWarnings.join(' | '));
+    check('핸들러 미래 응답에 0분/fresh 없음 · 키 미노출', !/0분/.test(JSON.stringify(frFut)) && !JSON.stringify(o.body).includes(FAKE_KEY));
+
+    /* 예보 발표시각 누락 → forecastWarnings에 누락 명시 */
+    RL.resetAll();
+    stubFetch(async (url) => {
+      if (url.includes('getUltraSrtNcst')) return jsonResp(ncstJson({ base: { date: '20261229', time: '1400' } }));
+      if (url.includes('getUltraSrtFcst')) { const u = ufcstJson(); u.response.body.items.item.forEach((it) => { it.baseDate = ''; it.baseTime = ''; }); return jsonResp(u); }
+      return jsonResp(vfcstJson());
+    });
+    m = mockRes();
+    await handler(reqOf({ region: 'busan' }, { headers: { 'x-forwarded-for': '10.1.2.26' } }), m.res);
+    o = m.get();
+    const frMiss = o.body.freshness;
+    check('핸들러 예보 발표시각 누락 → freshness.ultra.status unknown · forecastWarnings에 누락 표시', o.status === 200 && frMiss.ultra.status === 'unknown' && frMiss.forecastWarnings.length >= 1 && frMiss.forecastWarnings.some((w) => /초단기예보/.test(w) && /누락/.test(w)), JSON.stringify({ u: frMiss.ultra, w: frMiss.forecastWarnings }));
   } finally {
     Date.now = realDateNow;
   }
@@ -688,6 +729,8 @@ try {
 
 /* ============================================================================ */
 section('6) 프론트 순수 함수 — CSV(UTF-8 BOM) · XLSX 시트 · 파일명 · 지역 검색');
+/* 응답 기준시각 11:00 을 기준으로 한 검증 시각 (신선도는 이제 Date.now() 기준으로 매번 재계산한다) */
+const S_NOW = Date.parse('2026-12-29T11:17:00+09:00');
 const sample = {
   ok: true, region: { id: 'busan', name: '부산', sido: '부산광역시', nx: 98, ny: 76 },
   observedAt: { date: '20261229', time: '1100', label: '2026.12.29 (화) 11:00 KST' },
@@ -712,7 +755,7 @@ const sample = {
   daily: [{ date: '20261229', dateLabel: '2026.12.29', weekday: '화', tminC: null, tmaxC: 7 }, { date: '20261230', dateLabel: '2026.12.30', weekday: '수', tminC: -2, tmaxC: 9 }]
 };
 
-const rows = HKMA.buildTableRows(sample);
+const rows = HKMA.buildTableRows(sample, { nowMs: S_NOW });
 check('표 헤더 27열(기존 22열 + 신선도·출처·불확실성 5열)', HKMA.TABLE_HEADER.length === 27 && rows[0].length === 27 && HKMA.FRESH_TAIL_HEADERS.join(',') === '데이터출처,예보발표시각(KST),경과(분),신선도,불확실성안내');
 check('기존 열 위치 보존: 자료종류 21열 · 신선도 열 22~26열', rows[1][21] === '초단기실황' && rows[1][22] === HKMA.DATA_SOURCES.ncst && rows[1][25] === '최신' && rows[1][26] === HKMA.UNCERTAINTY_NOTE, JSON.stringify(rows[1].slice(21)));
 check('실황 행: 예보발표시각 공란 · 경과분 17 · 데이터출처 초단기실황', rows[1][23] === '' && rows[1][24] === 17 && /getUltraSrtNcst/.test(rows[1][22]));
@@ -815,6 +858,18 @@ check('normalizeFields(모르는 키 무시)', HKMA.normalizeFields(['bogus', 't
 check('toCompactKey(datetime-local) → YYYYMMDDHHMM', HKMA.toCompactKey('2026-12-30T00:00') === '202612300000' && HKMA.toCompactKey('202612291100') === '202612291100' && HKMA.toCompactKey('') === null);
 check('keyToInput / keyToLabel 왕복', HKMA.keyToInput('202612300000') === '2026-12-30T00:00' && HKMA.keyToLabel('202612300000') === '2026.12.30 00:00');
 check('addHoursKey 24시간·날짜 넘김·연말 넘김', HKMA.addHoursKey('202612291100', 24) === '202612301100' && HKMA.addHoursKey('202612312300', 2) === '202701010100' && HKMA.addHoursKey('202612291100', 6) === '202612291700');
+
+/* 예보 기간 「직접 지정」 날짜·시각 셀렉트 · 과거 이력 프리셋 날짜 동기화 (신규) */
+const rhOpts = HKMA.rangeHourOptions();
+check('rangeHourOptions 24개(00:00~23:00)', rhOpts.length === 24 && rhOpts[0].value === '00' && rhOpts[0].label === '00:00' && rhOpts[23].value === '23' && rhOpts[23].label === '23:00');
+const rdBounds = HKMA.forecastBounds(sampleV2);
+const rdOpts = HKMA.rangeDateOptions(rdBounds, S_NOW);
+check('rangeDateOptions: 예보 범위 첫날~마지막날 4일만(12.29 오늘 ~ 01.01) · 과거 날짜 없음', rdOpts.length === 4 && rdOpts[0].value === '2026-12-29' && rdOpts[0].label === '12.29 (화) · 오늘' && rdOpts[3].value === '2027-01-01' && rdOpts[3].label === '01.01 (금)' && !rdOpts.some((o) => o.value < '2026-12-29'), JSON.stringify(rdOpts));
+const rdNoData = HKMA.rangeDateOptions({ firstKey: null, lastKey: null }, S_NOW);
+check('rangeDateOptions 데이터 없음 → 오늘~3일 뒤 4일', rdNoData.length === 4 && rdNoData[0].value === '2026-12-29' && rdNoData[3].value === '2027-01-01');
+check('rangeKeyOf 날짜+시 → datetime 문자열 · 잘못된 값 → ""', HKMA.rangeKeyOf('2026-12-30', '00') === '2026-12-30T00:00' && HKMA.rangeKeyOf('2026-12-30', '12') === '2026-12-30T12:00' && HKMA.rangeKeyOf('2026-12-30', '24') === '' && HKMA.rangeKeyOf('bad', '05') === '');
+check('splitRangeKey: compact/datetime → { date, hour } · 왕복 일치', JSON.stringify(HKMA.splitRangeKey('202612301200')) === JSON.stringify({ date: '2026-12-30', hour: '12' }) && JSON.stringify(HKMA.splitRangeKey('2026-12-30T00:00')) === JSON.stringify({ date: '2026-12-30', hour: '00' }) && HKMA.rangeKeyOf('2026-12-30', '09') === '2026-12-30T09:00', JSON.stringify(HKMA.splitRangeKey('202612301200')));
+check('histPresetRange 7일·30일·1년 → 과거 이력 날짜 입력 동기화용 시작일·종료일', HKMA.histPresetRange('7d', S_NOW).start === '2026-12-23' && HKMA.histPresetRange('7d', S_NOW).end === '2026-12-29' && HKMA.histPresetRange('30d', S_NOW).start === '2026-11-30' && HKMA.histPresetRange('1y', S_NOW).start === '2026-01-01' && HKMA.histPresetRange('1y', S_NOW).end === '2026-12-29' && HKMA.histPresetRange('custom', S_NOW) === null, JSON.stringify({ d7: HKMA.histPresetRange('7d', S_NOW), y1: HKMA.histPresetRange('1y', S_NOW) }));
 check('forecastBounds(전체 28행) 첫 12:00 · 마지막 2027.01.01 09:00', HKMA.forecastBounds(sampleV2).firstKey === '202612291200' && HKMA.forecastBounds(sampleV2).lastKey === '202701010900', JSON.stringify(HKMA.forecastBounds(sampleV2)));
 
 const f6 = HKMA.filterForecast(sampleV2, { period: '6' });
@@ -875,24 +930,59 @@ wsBadData.current.windSpeedMs = 9999; delete wsBadData.current.windState;
 const wsBadRows = HKMA.buildTableRows(wsBadData);
 check('표 9999 m/s → 풍향·풍하 「관측 불가」 · 풍속 공란 · 각도 공란 (레거시 필드라도 차단)', wsBadRows[1][11] === '' && wsBadRows[1][12] === '관측 불가' && wsBadRows[1][13] === '' && wsBadRows[1][14] === '' && wsBadRows[1][15] === '관측 불가' && wsBadRows[1][16] === '' && !/서풍|동쪽/.test([wsBadRows[1][12], wsBadRows[1][15]].join(',')), JSON.stringify(wsBadRows[1].slice(11, 17)));
 
-const fr1 = HKMA.freshnessOf(sample);
-check('freshnessOf(sample): 실황 17분·fresh·출처 초단기실황', fr1.observed.ageMin === 17 && fr1.observed.ageText === '17분' && fr1.observed.status === 'fresh' && fr1.stale === false && fr1.observed.source === HKMA.DATA_SOURCES.ncst && fr1.warning === '', JSON.stringify(fr1.observed));
+const fr1 = HKMA.freshnessOf(sample, S_NOW);
+check('freshnessOf(sample, 11:17): 실황 17분·fresh·출처 초단기실황', fr1.observed.ageMin === 17 && fr1.observed.ageText === '17분' && fr1.observed.status === 'fresh' && fr1.stale === false && fr1.observed.source === HKMA.DATA_SOURCES.ncst && fr1.warning === '', JSON.stringify(fr1.observed));
 check('freshnessOf(sample): 예보 발표시각·출처·경과·불확실성', fr1.ultra.label === '2026.12.29 (화) 11:00 KST' && fr1.ultra.source === HKMA.DATA_SOURCES.ufcst && fr1.village.source === HKMA.DATA_SOURCES.vfcst && fr1.uncertainty === HKMA.UNCERTAINTY_NOTE && fr1.forecastStale === false);
 check('freshBadgeOf: fresh=최신 · stale=주의(3시간 이상 경과) · unknown=기준시각 미상', HKMA.freshBadgeOf(fr1.observed) === '최신' && HKMA.freshBadgeOf({ status: 'stale', stale: true }) === '주의(3시간 이상 경과)' && HKMA.freshBadgeOf({ status: 'unknown', stale: true }) === '기준시각 미상');
+
+/* now 재계산 — 서버가 응답 시점에 캐시해 둔 ageMin 17·status fresh·message 는 무시하고 기준시각과 현재 시각으로 다시 계산 */
+const frRecomp = HKMA.freshnessOf(sample, F_NOW);   /* 14:30 → 11:00 는 210분 경과 */
+check('now 재계산: 캐시 17분/fresh 무시 → 14:30 기준 210분·stale·경과 3시간 30분', frRecomp.observed.ageMin === 210 && frRecomp.observed.ageText === '3시간 30분' && frRecomp.observed.status === 'stale' && frRecomp.stale === true && /3시간 이상 경과/.test(frRecomp.warning) && /경과 3시간 30분/.test(frRecomp.warning), JSON.stringify(frRecomp.observed));
+check('now 재계산: 예보 발표시각(11:00 @ 14:30)도 stale → forecastWarnings 2건', frRecomp.ultra.status === 'stale' && frRecomp.village.status === 'stale' && frRecomp.forecastStale === true && frRecomp.forecastWarnings.length === 2 && frRecomp.forecastWarnings.every((w) => /3시간 이상 경과/.test(w) && /210|3시간 30분/.test(w)), frRecomp.forecastWarnings.join(' | '));
+const laterRows = HKMA.buildTableRows(sample, { nowMs: F_NOW });
+check('내보내기 시점 now 재계산: 경과(분) 210 · 주의 · CSV에도 반영', laterRows[1][24] === 210 && laterRows[1][25] === '주의(3시간 이상 경과)' && laterRows[2][24] === 210 && HKMA.buildCsv(sample, { nowMs: F_NOW }).includes('주의(3시간 이상 경과)'));
 const staleData = JSON.parse(JSON.stringify(sample));
 staleData.freshness.observed = { date: '20261229', time: '0800', label: '2026.12.29 (화) 08:00 KST', ageMin: 220, stale: true, status: 'stale' };
 staleData.freshness.stale = true; staleData.freshness.status = 'stale';
-staleData.freshness.message = '실황 관측시각이 3시간 이상 경과했습니다(경과 3시간 40분). 현재 현장 상태와 다를 수 있으므로 새로고침하거나 현장 풍향계로 확인하세요.';
+staleData.freshness.message = '실황 관측시각이 3시간 이상 경과았습니다(옛 캐시 문구).';
 staleData.freshness.ultra = { date: '20261229', time: '0800', label: '2026.12.29 (화) 08:00 KST', ageMin: 220, stale: true, status: 'stale' };
-const frSt = HKMA.freshnessOf(staleData);
-check('freshnessOf stale: stale true · 경고 3시간 이상 경과 · 예보 경고 포함', frSt.stale === true && frSt.status === 'stale' && /3시간 이상 경과/.test(frSt.warning) && frSt.forecastStale === true && frSt.forecastWarnings.length === 1 && /08:00/.test(frSt.forecastWarnings[0]));
-const staleRows = HKMA.buildTableRows(staleData);
-check('내보내기 stale: 실황 행 신선도 「주의(3시간 이상 경과)」 · 경과 220 · 출처·불확실성', staleRows[1][22] === HKMA.DATA_SOURCES.ncst && staleRows[1][24] === 220 && staleRows[1][25] === '주의(3시간 이상 경과)' && staleRows[1][26] === HKMA.UNCERTAINTY_NOTE, JSON.stringify(staleRows[1].slice(22)));
-check('내보내기 stale: 예보 행 발표시각 08:00 · 신선도 주의', staleRows[2][23] === '2026.12.29 (화) 08:00 KST' && staleRows[2][24] === 220 && staleRows[2][25] === '주의(3시간 이상 경과)' && staleRows[3][25] === '최신');
-const staleCsv = HKMA.buildCsv(staleData);
+const frSt = HKMA.freshnessOf(staleData, S_NOW);   /* 08:00 @ 11:17 → 197분 */
+check('freshnessOf stale: stale true · 경고 3시간 이상 경과 · 예보 경고 포함(08:00)', frSt.stale === true && frSt.status === 'stale' && frSt.observed.ageMin === 197 && /3시간 이상 경과/.test(frSt.warning) && !/옛 캐시 문구/.test(frSt.warning) && frSt.forecastStale === true && frSt.forecastWarnings.length === 1 && /08:00/.test(frSt.forecastWarnings[0]), frSt.warning);
+const staleRows = HKMA.buildTableRows(staleData, { nowMs: S_NOW });
+check('내보내기 stale: 실황 행 신선도 「주의(3시간 이상 경과)」 · 경과 197 · 출처·불확실성', staleRows[1][22] === HKMA.DATA_SOURCES.ncst && staleRows[1][24] === 197 && staleRows[1][25] === '주의(3시간 이상 경과)' && staleRows[1][26] === HKMA.UNCERTAINTY_NOTE, JSON.stringify(staleRows[1].slice(22)));
+check('내보내기 stale: 예보 행 발표시각 08:00 · 경과 197 · 신선도 주의 · 정상 발표 행은 최신', staleRows[2][23] === '2026.12.29 (화) 08:00 KST' && staleRows[2][24] === 197 && staleRows[2][25] === '주의(3시간 이상 경과)' && staleRows[3][25] === '최신');
+const staleCsv = HKMA.buildCsv(staleData, { nowMs: S_NOW });
 check('CSV stale: 3시간 이상 경과 · 출처 3종 · 불확실성 문구 포함', staleCsv.includes('주의(3시간 이상 경과)') && staleCsv.includes(HKMA.DATA_SOURCES.ncst) && staleCsv.includes(HKMA.DATA_SOURCES.ufcst) && staleCsv.includes(HKMA.DATA_SOURCES.vfcst) && staleCsv.includes(HKMA.UNCERTAINTY_NOTE));
-const staleSheetsOut = HKMA.buildXlsxSheets(staleData);
+const staleSheetsOut = HKMA.buildXlsxSheets(staleData, { nowMs: S_NOW });
 check('XLSX stale: 27열 · 신선도 주의 · 출처·불확실성 셀', staleSheetsOut[0].cols.length === 27 && staleSheetsOut[0].rows[1][25] === '주의(3시간 이상 경과)' && staleSheetsOut[0].rows[1][22] === HKMA.DATA_SOURCES.ncst && staleSheetsOut[0].rows[1][26] === HKMA.UNCERTAINTY_NOTE);
+
+/* 미래 관측·발표 시각 (ageMin < 0) — 0분/fresh 로 분류하지 않는다 */
+const futureData = JSON.parse(JSON.stringify(sample));
+futureData.observedAt = { date: '20261229', time: '1500', label: '2026.12.29 (화) 15:00 KST' };
+futureData.baseTimes.ncst = { date: '20261229', time: '1500' };
+futureData.freshness.observed = { date: '20261229', time: '1500', label: '2026.12.29 (화) 15:00 KST', ageMin: 0, ageText: '0분', stale: false, status: 'fresh' };
+futureData.freshness.ultra = { date: '20261229', time: '1500', label: '2026.12.29 (화) 15:00 KST', ageMin: 0, ageText: '0분', stale: false, status: 'fresh' };
+futureData.freshness.village = null;   /* 발표시각 누락 */
+const frFuture = HKMA.freshnessOf(futureData, F_NOW);   /* 15:00 @ 14:30 → -30분 */
+check('미래 실황: ageMin -30 · status unknown · future true · stale true · 「관측시각 확인 불가(미래 시각)」', frFuture.observed.ageMin === -30 && frFuture.observed.future === true && frFuture.observed.status === 'unknown' && frFuture.observed.stale === true && frFuture.observed.ageText === '관측시각 확인 불가(미래 시각)' && frFuture.stale === true && frFuture.status === 'unknown', JSON.stringify(frFuture.observed));
+check('미래 실황: 캐시 0분/fresh 무시 · 경고에 미래 시각 문구·15:00 · 0분 없음', /관측시각 확인 불가\(미래 시각\)/.test(frFuture.warning) && /15:00/.test(frFuture.warning) && !/0분/.test(frFuture.warning), frFuture.warning);
+check('미래 예보 발표시각 → forecastWarnings 미래 명시 · 누락된 예보 → 누락 경고', frFuture.forecastWarnings.length === 2 && /초단기예보/.test(frFuture.forecastWarnings[0]) && /미래/.test(frFuture.forecastWarnings[0]) && /관측시각 확인 불가\(미래 시각\)/.test(frFuture.forecastWarnings[0]) && /단기예보/.test(frFuture.forecastWarnings[1]) && /누락/.test(frFuture.forecastWarnings[1]), frFuture.forecastWarnings.join(' | '));
+check('freshBadgeOf 미래 → 관측시각 확인 불가(미래 시각) · formatAgeMinutes(-30) 동일', HKMA.freshBadgeOf(frFuture.observed) === '관측시각 확인 불가(미래 시각)' && HKMA.formatAgeMinutes(-30) === '관측시각 확인 불가(미래 시각)');
+const futureRows = HKMA.buildTableRows(futureData, { nowMs: F_NOW });
+check('내보내기 미래: 경과(분) 공란 · 신선도 「관측시각 확인 불가(미래 시각)」 · 최신/0 아님', futureRows[1][24] === '' && futureRows[1][25] === '관측시각 확인 불가(미래 시각)' && futureRows[2][24] === '' && futureRows[2][25] === '관측시각 확인 불가(미래 시각)' && !/최신/.test(futureRows[1][25]), JSON.stringify(futureRows[1].slice(22)));
+
+/* CA 해석 가드 — stale·unknown·미래 시각에는 "현재 바람은" 단정 금지 + 마지막 관측 시각·현장 확인 경고 */
+const caFresh = HKMA.caWindOf(sample.current, fr1.observed);
+check('CA 정상 신선도(fresh) → 기존 "현재 바람은 서풍(263°)..." 유지', caFresh.includes('현재 바람은 서풍(263°)') && caFresh.includes('동쪽(83°, E)'), caFresh);
+const caStale = HKMA.caWindOf(sample.current, frSt.observed);
+check('CA stale → "현재 바람은" 단정 금지 · 마지막 관측 시각(08:00)·경과 3시간 17분 명시', !caStale.includes('현재 바람은') && /마지막 관측 시각 2026\.12\.29 \(화\) 08:00 KST/.test(caStale) && caStale.includes('경과 3시간 17분'), caStale);
+check('CA stale → 안전 경고 문구 포함', caStale.includes('관측 경과(또는 시각 확인 불가)로 현재 풍향과 다를 수 있으므로 현장 풍향계·연기 흐름을 직접 확인하세요'));
+const caFuture = HKMA.caWindOf(sample.current, frFuture.observed);
+check('CA 미래 시각 → 단정 금지 · 「관측시각 확인 불가(미래 시각)」·15:00·경고', !caFuture.includes('현재 바람은') && caFuture.includes('관측시각 확인 불가(미래 시각)') && /15:00 KST/.test(caFuture) && caFuture.includes('관측 경과(또는 시각 확인 불가)로 현재 풍향과 다를 수 있으므로'), caFuture);
+const caUnknown = HKMA.caWindOf(sample.current, { status: 'unknown', label: '2026.12.29 (화) 11:00 KST', ageText: '확인 불가' });
+check('CA unknown → 단정 금지 · 마지막 관측 시각·경고', !caUnknown.includes('현재 바람은') && /11:00 KST/.test(caUnknown) && caUnknown.includes('현장 풍향계·연기 흐름을 직접 확인하세요'), caUnknown);
+const caStaleCalm = HKMA.caWindOf(calmData.current, frSt.observed);
+check('CA stale + 정온 → "현재" 단정 없이 마지막 관측 기준·경고 포함', !caStaleCalm.includes('현재 풍속') && caStaleCalm.includes('정온(무풍)') && caStaleCalm.includes('08:00 KST') && caStaleCalm.includes('관측 경과(또는 시각 확인 불가)로 현재 풍향과 다를 수 있으므로 현장 풍향계·연기 흐름을 직접 확인하세요'), caStaleCalm);
 
 const noFrData = { ok: true, region: { id: 'busan', name: '부산', sido: '부산광역시', nx: 98, ny: 76 }, observedAt: { date: '20261229', time: '1100', label: '2026.12.29 (화) 11:00 KST' }, baseTimes: { ufcst: { date: '20261229', time: '1100' }, vfcst: { date: '20261229', time: '1100' } }, current: sample.current, forecast: sample.forecast, daily: [] };
 const frFallback = HKMA.freshnessOf(noFrData, F_NOW);
@@ -961,6 +1051,20 @@ check('잘못된 TM(형식·달력) → null', T.normalizeAsosRow(asosRaw('20261
 const pHistParse = T.parseAsosHistory([asosRaw('202612280200'), asosRaw('202612280000'), asosRaw('202612280100'), asosRaw('202612280100'), { TM: 'bad' }]);
 check('parseAsosHistory: 오름차순 정렬 · 중복 제거 · 무효행 drop', pHistParse.ok && pHistParse.rows.length === 3 && pHistParse.rows[0].tm === '202612280000' && pHistParse.rows[2].tm === '202612280200' && pHistParse.rawCount === 5 && pHistParse.dropped === 1 && pHistParse.duplicates === 1, JSON.stringify({ n: pHistParse.rows.length, raw: pHistParse.rawCount, dropped: pHistParse.dropped }));
 check('parseAsosHistory(result.status 403) → upstream_auth', (() => { const r = T.parseAsosHistory({ result: { status: 403, message: '활용신청이 필요' } }); return r.ok === false && r.code === 'upstream_auth'; })());
+
+/* 신규: 스키마 검증 · 지점/정시/충돌 가드 */
+const pBad1 = T.parseAsosHistory(null);
+const pBad2 = T.parseAsosHistory('not json array');
+const pBad3 = T.parseAsosHistory({ unexpected: true });
+check('parseAsosHistory null·문자열·예상 밖 객체 → ok:false · unexpected_schema (0행 ok:true 아님)', pBad1.ok === false && pBad1.code === 'unexpected_schema' && pBad2.ok === false && pBad2.code === 'unexpected_schema' && pBad3.ok === false && pBad3.code === 'unexpected_schema', JSON.stringify([pBad1.code, pBad2.code, pBad3.code]));
+check('parseAsosHistory 빈 배열 → ok:true · rows 0 · empty true (관측값 없음)', (() => { const r = T.parseAsosHistory([]); return r.ok === true && r.rows.length === 0 && r.empty === true; })());
+const pStnMix = T.parseAsosHistory([asosRaw('202612280000', { STN_ID: '159' }), asosRaw('202612280100', { STN_ID: '108' }), asosRaw('202612280200', { STN: '159' })], { expectedStn: 159 });
+check('expectedStn=159 → 다른 지점(108) 행 제외 otherStation 1 · STN 키도 인식', pStnMix.ok && pStnMix.rows.length === 2 && pStnMix.otherStation === 1 && pStnMix.rows.every((r) => r.tm !== '202612280100'), JSON.stringify({ n: pStnMix.rows.length, o: pStnMix.otherStation }));
+const pNonHour = T.parseAsosHistory([asosRaw('202612280000'), asosRaw('202612280815'), asosRaw('202612280900')]);
+check('비정시(08:15) 행 제외 nonHourly 1 · 정시 2행 유지', pNonHour.ok && pNonHour.rows.length === 2 && pNonHour.nonHourly === 1 && pNonHour.rows.every((r) => r.tm.slice(10, 12) === '00'), JSON.stringify({ n: pNonHour.rows.length, nh: pNonHour.nonHourly }));
+const pConflict = T.parseAsosHistory([asosRaw('202612280000', { TA: '1.0' }), asosRaw('202612280000', { TA: '5.0' }), asosRaw('202612280000', { TA: '1.0' })]);
+check('같은 시각 값 충돌 → conflicts 1 · 같은 값 중복 duplicates 1 · 첫 행(1.0) 덮어쓰지 않음', pConflict.ok && pConflict.rows.length === 1 && pConflict.conflicts === 1 && pConflict.duplicates === 1 && pConflict.rows[0].ta === 1, JSON.stringify({ c: pConflict.conflicts, d: pConflict.duplicates, ta: pConflict.rows[0].ta }));
+check('정규화 행에 지점 stn 포함 · 없으면 null', T.normalizeAsosRow(asosRaw('202612280000', { STN_ID: '159' })).stn === 159 && T.normalizeAsosRow(asosRaw('202612280000', { STN_ID: undefined, STN: undefined })).stn === null);
 const asosUrl = T.buildAsosUrl('202612010000', '202612312300', 159, FAKE_KEY);
 check('ASOS URL: kma_sfctm3.php · tm1·tm2·stn=159·help=0·disp=1·authKey', asosUrl.startsWith('https://apihub.kma.go.kr/api/typ01/url/kma_sfctm3.php?') && asosUrl.includes('tm1=202612010000') && asosUrl.includes('tm2=202612312300') && asosUrl.includes('stn=159') && asosUrl.includes('help=0') && asosUrl.includes('disp=1') && asosUrl.includes('authKey=' + encodeURIComponent(FAKE_KEY)));
 
@@ -1010,6 +1114,22 @@ try {
   await handler(reqOf({ mode: 'history', region: 'busan', tm1: '202001010000', tm2: '202001020000' }), m.res);
   o = m.get();
   check('빈 배열(관측 전 기간) → 200 ok · rows [] · count 0', o.status === 200 && o.body.ok === true && Array.isArray(o.body.rows) && o.body.rows.length === 0 && o.body.count === 0);
+
+  /* 신규: 예상 밖 스키마 → 0행 ok:true 가 아니라 502 unexpected_schema */
+  RL.resetAll();
+  stubFetch(async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ unexpected: true }) }));
+  m = mockRes();
+  await handler(reqOf({ mode: 'history', region: 'busan', tm1: '202612280000', tm2: '202612280300' }), m.res);
+  o = m.get();
+  check('예상 밖 응답 스키마(객체) → 502 unexpected_schema (0행 ok:true 아님)', o.status === 502 && o.body.ok === false && o.body.error === 'unexpected_schema' && !JSON.stringify(o.body).includes(FAKE_KEY), JSON.stringify({ s: o.status, e: o.body && o.body.error }));
+
+  /* 신규: 지점 섞임 · 시각 충돌 → meta에 기록하고 걸러냄 */
+  RL.resetAll();
+  stubFetch(async () => asosJsonResp([asosRaw('202612280000', { STN_ID: '159' }), asosRaw('202612280000', { STN_ID: '159', TA: '9.9' }), asosRaw('202612280100', { STN_ID: '108' }), asosRaw('202612280200', { STN_ID: '159' }), asosRaw('202612280215', { STN_ID: '159' })]));
+  m = mockRes();
+  await handler(reqOf({ mode: 'history', region: 'busan', tm1: '202612280000', tm2: '202612280300' }), m.res);
+  o = m.get();
+  check('handler: 다른 지점 1행 제외(otherStation 1) · 비정시 1행 제외(nonHourly 1) · 같은 시각 충돌 1(conflicts 1, 첫 행 TA -0.1 유지)', o.status === 200 && o.body.count === 2 && o.body.meta.otherStation === 1 && o.body.meta.nonHourly === 1 && o.body.meta.conflicts === 1 && o.body.meta.duplicates === 0 && o.body.rows[0].tm === '202612280000' && o.body.rows[0].ta === -0.1 && o.body.rows.every((r) => r.stn === 159), JSON.stringify({ count: o.body.count, meta: { o: o.body.meta.otherStation, nh: o.body.meta.nonHourly, c: o.body.meta.conflicts }, ta: o.body.rows[0] && o.body.rows[0].ta }));
 
   /* 요청 검증 오류 */
   RL.resetAll();
@@ -1108,6 +1228,18 @@ const contigOk = [pl1y, pl10y, pl20y].every((pl) => {
   return pl.chunks.every((c, i) => i === 0 || toMs(c.tm1) - toMs(pl.chunks[i - 1].tm2) === 3600000);
 });
 check('청크가 빈틈·겹침 없이 이어진다', contigOk);
+
+/* 관측소 관측 개시일(start) 이전 기간 자동 트리밍 (신규) */
+const plTrim30 = HKMA.buildHistoryPlan({ preset: '30d', nowMs: HNOW, stationStart: '2026-12-10' });
+check('개시일 트리밍 30일: 2026-12-10 이후만 → 시작 202612100000 · trimmedBefore', plTrim30.ok && plTrim30.startKey === '202612100000' && plTrim30.chunks.length === 1 && plTrim30.chunks[0].tm1 === '202612100000' && plTrim30.chunks[0].tm2 === '202612291300' && plTrim30.trimmedBefore === true && plTrim30.stationStart === '2026-12-10', JSON.stringify({ s: plTrim30.startKey, c: plTrim30.chunks }));
+const plTrim1y = HKMA.buildHistoryPlan({ preset: '1y', nowMs: HNOW, stationStart: '2026-11-15' });
+check('개시일 트리밍 1년: 2026-11-15~11-30 첫 조각 + 12월 = 2청크', plTrim1y.ok && plTrim1y.total === 2 && plTrim1y.chunks[0].tm1 === '202611150000' && plTrim1y.chunks[0].tm2 === '202611302300' && plTrim1y.chunks[1].tm1 === '202612010000' && plTrim1y.startKey === '202611150000' && plTrim1y.trimmedBefore === true, JSON.stringify(plTrim1y.chunks));
+const plTrimNone = HKMA.buildHistoryPlan({ preset: '1y', nowMs: HNOW, stationStart: '1907-10-01' });
+check('개시일이 기간보다 이전이면 트리밍 없음(1년 12청크 그대로)', plTrimNone.total === 12 && plTrimNone.trimmedBefore === false && plTrimNone.startKey === '202601010000');
+const plTrimAll = HKMA.buildHistoryPlan({ preset: '7d', nowMs: HNOW, stationStart: '2026-12-30' });
+check('개시일이 조회 기간 이후 → 계획 없음(관측 개시일 안내)', plTrimAll.ok === false && /관측 개시일/.test(plTrimAll.error), plTrimAll.error);
+const plTrimCustom = HKMA.buildHistoryPlan({ preset: 'custom', start: '2020-01-01', end: '2021-08-31', nowMs: HNOW, stationStart: '2021-06-15' });
+check('개시일 트리밍 직접 지정: 2021-06-15 ~ 2021-08-31 3청크', plTrimCustom.ok && plTrimCustom.total === 3 && plTrimCustom.chunks[0].tm1 === '202106150000' && plTrimCustom.chunks[0].tm2 === '202106302300' && plTrimCustom.chunks[2].tm2 === '202108312300', JSON.stringify(plTrimCustom.chunks));
 check('청크 라벨 YYYY-MM (1년 첫 달 2026-01 · 끝 2026-12)', pl1y.chunks[0].label === '2026-01' && pl1y.chunks[11].label === '2026-12');
 const plC = HKMA.buildHistoryPlan({ preset: 'custom', start: '2026-01-15', end: '2026-03-10', nowMs: HNOW });
 check('직접 지정 1.15~3.10 → 3청크(1.15~1.31·2월 전체·3.1~3.10 23:00)', plC.ok && plC.total === 3 && plC.chunks[0].tm1 === '202601150000' && plC.chunks[0].tm2 === '202601312300' && plC.chunks[1].tm1 === '202602010000' && plC.chunks[1].tm2 === '202602282300' && plC.chunks[2].tm1 === '202603010000' && plC.chunks[2].tm2 === '202603102300');
@@ -1150,7 +1282,33 @@ check('요약 습도: 최소 55 · 최대 70 · 평균 61.7', hs.humidity.min ==
 check('요약 바람: 최대 4.0m/s·돌풍 12.3m/s(북서풍·0250) · 정온 1시간(33.3%) · 관측 불가 3시간', hs.wind.maxSpeed === 4 && hs.wind.maxGust === 12.3 && hs.wind.maxGustDir === '북서풍' && hs.wind.maxGustGt === '0250' && hs.wind.calmCount === 1 && hs.wind.calmPct === 33.3 && hs.wind.okCount === 1 && hs.wind.unknownCount === 3, JSON.stringify({ w: hs.wind.maxSpeed, g: hs.wind.maxGust, calm: hs.wind.calmPct, unk: hs.wind.unknownCount }));
 check('요약 최다 풍향 서북서풍(100%) · 최다 풍하방향 동남동쪽', hs.wind.topDir.label === '서북서풍' && hs.wind.topDir.pct === 100 && hs.wind.topDownwind.label === '동남동쪽');
 check('요약 강수: 총 2.5mm · 일최대 2.5mm(20260101) · 강수 1시간', hs.precip.totalMm === 2.5 && hs.precip.maxDailyMm === 2.5 && hs.precip.maxDailyDate === '20260101' && hs.precip.wetHours === 1);
-check('빈 데이터 요약: count 0 · null 온도 · 나머지 0', (() => { const e = HKMA.computeHistorySummary([]); return e.count === 0 && e.temp.avg === null && e.wind.calmPct === null && e.precip.totalMm === 0; })());
+check('혼합 rn: 유효 2건(rn 2.5·0) / 결측 3건(0mm로 섞지 않음)', hs.precip.count === 2 && hs.precip.missingCount === 3 && hs.precip.observed === true, JSON.stringify({ c: hs.precip.count, m: hs.precip.missingCount }));
+
+/* 강수량 rn:null(결측) vs 0mm 구분 · 최다 풍향 동률 */
+const noRainRows = [
+  { tm: '202601010000', ta: 1, hm: 50, wd: 90, ws: 2, gd: null, gs: null, gt: null, rn: null, pa: 1013 },
+  { tm: '202601010100', ta: 1, hm: 50, wd: null, ws: 0.1, gd: null, gs: null, gt: null, rn: null, pa: 1013 }
+];
+const hsNoRain = HKMA.computeHistorySummary(noRainRows);
+check('모든 행 rn:null → 강수 관측 불가(observed false · totalMm null · maxDailyMm null · 유효 0 / 결측 2) · 0mm 아님', hsNoRain.precip.observed === false && hsNoRain.precip.totalMm === null && hsNoRain.precip.maxDailyMm === null && hsNoRain.precip.count === 0 && hsNoRain.precip.missingCount === 2, JSON.stringify(hsNoRain.precip));
+const linesNoRain = HKMA.histSummaryLines(hsNoRain, { stationLabel: 'x' });
+check('요약 시트: 총 강수량·일 최대 강수량 「강수 관측 불가」 · 유효 0건 / 결측 2건 표기', linesNoRain.some((l) => l[0] === '총 강수량(mm)' && l[1] === '강수 관측 불가' && /유효 0건/.test(l[2]) && /결측 2건/.test(l[2])) && linesNoRain.some((l) => l[0] === '일 최대 강수량(mm)' && l[1] === '강수 관측 불가'), JSON.stringify(linesNoRain.filter((l) => /강수량/.test(l[0]))));
+const hsZero = HKMA.computeHistorySummary(noRainRows.map((r) => Object.assign({}, r, { rn: 0 })));
+check('모든 행 rn:0 → 강수 0mm(관측됨 · totalMm 0 · maxDailyMm 0 · 결측 0) — null 과 구분', hsZero.precip.observed === true && hsZero.precip.totalMm === 0 && hsZero.precip.maxDailyMm === 0 && hsZero.precip.count === 2 && hsZero.precip.missingCount === 0, JSON.stringify(hsZero.precip));
+const tieRows = [
+  { tm: '202601010000', ta: 1, hm: 50, wd: 0, ws: 3, gd: null, gs: null, gt: null, rn: 0, pa: 1013 },
+  { tm: '202601010100', ta: 1, hm: 50, wd: 0, ws: 3, gd: null, gs: null, gt: null, rn: 0, pa: 1013 },
+  { tm: '202601010200', ta: 1, hm: 50, wd: 180, ws: 3, gd: null, gs: null, gt: null, rn: 0, pa: 1013 },
+  { tm: '202601010300', ta: 1, hm: 50, wd: 180, ws: 3, gd: null, gs: null, gt: null, rn: 0, pa: 1013 },
+  { tm: '202601010400', ta: 1, hm: 50, wd: 90, ws: 3, gd: null, gs: null, gt: null, rn: 0, pa: 1013 }
+];
+const hsTie = HKMA.computeHistorySummary(tieRows);
+check('최다 풍향 동률(북 2·남 2·동 1 / 유효 5) → 「북풍·남풍 (동률)」 · tie true · tieCount 2 · pct 40 · 첫 방향 단독 1위 아님', hsTie.wind.topDir.tie === true && hsTie.wind.topDir.tieCount === 2 && hsTie.wind.topDir.label === '북풍·남풍 (동률)' && hsTie.wind.topDir.count === 2 && hsTie.wind.topDir.pct === 40 && hsTie.wind.topDir.idxs.join(',') === '0,8', JSON.stringify(hsTie.wind.topDir));
+check('동률 최다 풍하방향 → 「남쪽·북쪽 (동률)」 · tie true', hsTie.wind.topDownwind.tie === true && hsTie.wind.topDownwind.label === '남쪽·북쪽 (동률)' && hsTie.wind.topDownwind.tieCount === 2, JSON.stringify(hsTie.wind.topDownwind));
+const tieLines = HKMA.histSummaryLines(hsTie, {});
+check('요약 시트 동률 → 값에 "(동률)" · "단정하지 말 것" 안내', tieLines.some((l) => l[0] === '최다 풍향' && l[1] === '북풍·남풍 (동률)' && /동률/.test(l[2]) && /단정하지 말 것/.test(l[2])), JSON.stringify(tieLines.find((l) => l[0] === '최다 풍향')));
+check('단일 최다 풍향은 기존대로 tie:false · pct 100', hs.wind.topDir.tie === false && hs.wind.topDir.tieCount === 1 && hs.wind.topDir.label === '서북서풍' && hs.wind.topDownwind.tie === false);
+check('빈 데이터 요약: count 0 · null 온도 · 강수 관측 불가(null) · 정온 비율 null', (() => { const e = HKMA.computeHistorySummary([]); return e.count === 0 && e.temp.avg === null && e.wind.calmPct === null && e.precip.totalMm === null && e.precip.maxDailyMm === null && e.precip.observed === false; })());
 const hsLines = HKMA.histSummaryLines(hs, { stationLabel: '부산(159)', startLabel: 'a', endLabel: 'b' });
 check('요약 시트 행(17줄)에 기온·습도·풍속·돌풍·풍향·정온·강수 포함', hsLines.length === 16 && hsLines.some((l) => l[0] === '최대 돌풍(m/s)' && l[1] === 12.3) && hsLines.some((l) => l[0] === '정온(무풍) 비율(%)' && l[1] === 33.3) && hsLines.some((l) => l[0] === '일 최대 강수량(mm)' && l[1] === 2.5), String(hsLines.length));
 

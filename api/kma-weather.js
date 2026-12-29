@@ -46,6 +46,8 @@
  *     warnings:{ available:false, reason:'not_integrated', message },
  *     freshness:{ thresholdMin:180, observed:{...}, ultra:{...}, village:{...}, stale, status, message, forecastWarnings:[...], uncertainty },
  *                  · 실황 관측시각·예보 발표시각 기준 경과 분(ageMin)과 3시간(180분) 이상 경과 주의(stale) 판정
+ *                  · 관측·발표시각이 현재보다 미래(ageMin < 0)이면 fresh 로 분류하지 않고 status:'unknown' · future:true · stale:true ·
+ *                    "관측시각 확인 불가(미래 시각)" 로 처리한다. 예보 발표시각 누락·미래도 forecastWarnings 에 명시한다.
  *     dataSources:{ ncst, ufcst, vfcst }  // 기상청 초단기실황·초단기예보·단기예보 출처
  *     uncertainty: '기상청 관측소/격자 기준이며 현장 국지 돌풍·설비 차폐와 다를 수 있으므로 현장 풍향계 확인 필요.'
  *     partial:[ 'endpoint' ... ]   // 일부 예보 조회 실패 시
@@ -82,6 +84,7 @@ const MAX_FORECAST_ALL = 200;   // forecastAll 상한(안전장치) — 초단�
 const MAX_ROWS_VFCST = 1000;    // 단기예보 3일치는 약 800~900행 — 한 번에 받는다
 const MAX_WIND_SPEED_MS = 100;      // 풍속 물리 유효 상한(m/s) — 초과는 이상치(관측 불가)
 const STALE_THRESHOLD_MIN = 180;    // 관측·발표시각 경과 주의 기준(분) — 3시간 이상 경과 시 주의
+const FUTURE_OBS_TEXT = '관측시각 확인 불가(미래 시각)';   // 관측·발표시각이 현재보다 미래일 때 표기(신선도 단정 금지)
 const DATA_SOURCES = {
   ncst: '기상청 초단기실황(getUltraSrtNcst)',
   ufcst: '기상청 초단기예보(getUltraSrtFcst)',
@@ -290,25 +293,38 @@ function ageMinutesOf(dateStr, timeStr, nowMs) {
 function formatAgeMinutes(min) {
   const m = strictOrNull(min);
   if (m === null) return '확인 불가';
-  const v = Math.max(0, Math.round(m));
+  if (m < 0) return FUTURE_OBS_TEXT;   // 미래 시각을 0분으로 표시하지 않는다
+  const v = Math.round(m);
   if (v < 60) return v + '분';
   const h = Math.floor(v / 60), r = v % 60;
   return r ? h + '시간 ' + r + '분' : h + '시간';
 }
+/* 신선도 1건 — 관측·발표시각이 현재(now)보다 미래(ageMin < 0)면 fresh 가 아니라
+   unknown(미래 시각) · stale:true 로 분류해 CA 방향 단정을 막는다. */
 function freshnessEntry(kind, base, nowMs) {
   const date = base && base.date ? String(base.date) : null;
   const time = base && base.time ? String(base.time) : null;
   const ageMin = ageMinutesOf(date, time, nowMs);
+  const future = ageMin !== null && ageMin < 0;
   let status = 'unknown';
-  if (ageMin !== null) status = ageMin >= STALE_THRESHOLD_MIN ? 'stale' : 'fresh';
+  if (ageMin !== null && !future) status = ageMin >= STALE_THRESHOLD_MIN ? 'stale' : 'fresh';
   const label = (date && time && kstMillisOf(date, time) !== null) ? dateTimeLabelOf(date, time) + ' KST' : '';
   return {
     kind: kind, date: date, time: time, label: label,
     ageMin: ageMin, ageText: formatAgeMinutes(ageMin),
-    stale: status !== 'fresh', status: status,
+    future: future,
+    stale: future ? true : (status !== 'fresh'), status: status,
     thresholdMin: STALE_THRESHOLD_MIN,
     source: DATA_SOURCES[kind] || ''
   };
+}
+/* 예보 발표시각 경고 문구 — 미래 시각 · 누락 · 3시간 이상 경과를 구분해 명시한다. */
+function forecastFreshWarning(name, e) {
+  if (!e) return '';
+  if (e.future) return name + ' 발표시각이 현재 시각보다 미래로 표시되어 확인할 수 없습니다(' + FUTURE_OBS_TEXT + ' · ' + (e.label || '발표시각 미상') + ').';
+  if (e.status === 'unknown') return name + ' 발표시각이 누락되어 확인할 수 없습니다(발표시각 미상).';
+  if (e.status === 'stale') return name + ' 발표시각이 ' + Math.round(STALE_THRESHOLD_MIN / 60) + '시간 이상 경과했습니다(' + (e.label || '발표시각 미상') + ' · 경과 ' + e.ageText + ').';
+  return '';
 }
 function buildFreshness(bases, nowMs) {
   const b = bases || {};
@@ -316,18 +332,22 @@ function buildFreshness(bases, nowMs) {
   const ultra = freshnessEntry('ufcst', b.ultra, nowMs);
   const village = freshnessEntry('vfcst', b.village, nowMs);
   let message = '';
-  if (observed.status === 'stale') {
-    message = '실황 관측시각이 ' + Math.round(STALE_THRESHOLD_MIN / 60) + '시간 이상 경과았습니다(경과 ' + observed.ageText + '). 현재 현장 상태와 다를 수 있으므로 새로고침하거나 현장 풍향계로 확인하세요.';
+  if (observed.future) {
+    message = '실황 관측시각이 현재 시각보다 미래로 표시되어 시각을 확인할 수 없습니다(' + FUTURE_OBS_TEXT + ' · ' + (observed.label || '관측시각 미상') + '). 현재 현장 상태를 현장 풍향계로 직접 확인하세요.';
+  } else if (observed.status === 'stale') {
+    message = '실황 관측시각이 ' + Math.round(STALE_THRESHOLD_MIN / 60) + '시간 이상 경과했습니다(경과 ' + observed.ageText + '). 현재 현장 상태와 다를 수 있으므로 새로고침하거나 현장 풍향계로 확인하세요.';
   } else if (observed.status === 'unknown') {
     message = '실황 관측시각을 확인할 수 없습니다. 현재 현장 상태를 현장 풍향계로 직접 확인하세요.';
   }
   const forecastWarnings = [];
-  if (ultra.status === 'stale') forecastWarnings.push('초단기예보 발표시각이 ' + Math.round(STALE_THRESHOLD_MIN / 60) + '시간 이상 경과았거나 확인할 수 없습니다(' + (ultra.label || '발표시각 미상') + ').');
-  if (village.status === 'stale') forecastWarnings.push('단기예보 발표시각이 ' + Math.round(STALE_THRESHOLD_MIN / 60) + '시간 이상 경과았거나 확인할 수 없습니다(' + (village.label || '발표시각 미상') + ').');
+  const uw = forecastFreshWarning('초단기예보', ultra);
+  if (uw) forecastWarnings.push(uw);
+  const vw = forecastFreshWarning('단기예보', village);
+  if (vw) forecastWarnings.push(vw);
   return {
     thresholdMin: STALE_THRESHOLD_MIN,
     observed: observed, ultra: ultra, village: village,
-    stale: observed.status === 'stale', status: observed.status,
+    stale: observed.status === 'stale' || observed.future, status: observed.status,
     message: message,
     forecastStale: ultra.stale || village.stale, forecastWarnings: forecastWarnings,
     uncertainty: UNCERTAINTY_NOTE
@@ -774,6 +794,8 @@ function normalizeAsosRow(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const tm = String(raw.TM === null || raw.TM === undefined ? '' : raw.TM).trim();
   if (!/^\d{12}$/.test(tm) || parseCompactKst(tm, false) === null) return null;
+  const rawStn = raw.STN_ID !== undefined ? raw.STN_ID : (raw.STN !== undefined ? raw.STN : raw.stn);
+  const stnNum = (rawStn === null || rawStn === undefined || String(rawStn).trim() === '') ? null : Number(String(rawStn).trim());
   const ta = boundedNum(histNum(raw.TA), -60, 60);
   const hm = boundedNum(histNum(raw.HM), 0, 100);
   let ws = histNum(raw.WS);
@@ -786,24 +808,54 @@ function normalizeAsosRow(raw) {
   let rn = histNum(raw.RN);
   if (rn !== null && (rn < 0 || rn > 500)) rn = null;
   const pa = boundedNum(histNum(raw.PA), 500, 1200);
-  return { tm: tm, ta: ta, hm: hm, wd: wd, ws: ws, gd: gd, gs: gs, gt: gt, rn: rn, pa: pa };
+  return { tm: tm, stn: (stnNum !== null && isFinite(stnNum)) ? stnNum : null, ta: ta, hm: hm, wd: wd, ws: ws, gd: gd, gs: gs, gt: gt, rn: rn, pa: pa };
 }
-
-/** kma_sfctm3.php(disp=1) JSON → 정규화 행. 배열이면 성공, result 객체면 오류로 해석. */
-function parseAsosHistory(json) {
+/* 같은 시각 중복 행처럼 "값이 같은가" 비교용 시그니처 */
+function asosRowSig(r) {
+  return JSON.stringify([r.ta, r.hm, r.wd, r.ws, r.gd, r.gs, r.gt, r.rn, r.pa]);
+}
+/** kma_sfctm3.php(disp=1) JSON → 정규화 행.
+ *  · 배열이면 성공(행이 0개인 것과 "관측값 없음"은 rows.length 0 · empty:true 로 구분),
+ *  · result 객체면 오류로 해석,
+ *  · 그 밖의 예상치 못한 형식(null·문자열·객체 등)은 0행 ok:true 로 통과시키지 않고
+ *    code:'unexpected_schema' 오류로 구분한다.
+ *  opts.expectedStn 이 있으면 다른 지점(STN_ID/STN) 행은 otherStation 으로 제외하고,
+ *  정시(00분)가 아닌 행은 nonHourly 로 제외 · 같은 시각의 값이 다른 중복은 첫 행을 유지하고 conflicts 로 기록한다. */
+function parseAsosHistory(json, opts) {
+  const o = opts || {};
+  const expectedStn = (o.expectedStn !== undefined && o.expectedStn !== null && String(o.expectedStn).trim() !== '') ? Number(o.expectedStn) : null;
   if (Array.isArray(json)) {
     const rows = [];
-    let dropped = 0;
+    let dropped = 0, nonHourly = 0, otherStation = 0;
     for (const raw of json) {
+      if (!raw || typeof raw !== 'object') { dropped++; continue; }
+      if (expectedStn !== null && isFinite(expectedStn)) {
+        const rawStn = raw.STN_ID !== undefined ? raw.STN_ID : (raw.STN !== undefined ? raw.STN : raw.stn);
+        if (rawStn !== null && rawStn !== undefined && String(rawStn).trim() !== '') {
+          const n = Number(String(rawStn).trim());
+          if (isFinite(n) && n !== expectedStn) { otherStation++; continue; }
+        }
+      }
       const r = normalizeAsosRow(raw);
-      if (r) rows.push(r); else dropped++;
+      if (!r) { dropped++; continue; }
+      if (String(r.tm).slice(10, 12) !== '00') { nonHourly++; continue; }
+      rows.push(r);
     }
     rows.sort((a, b) => (a.tm < b.tm ? -1 : a.tm > b.tm ? 1 : 0));
     const out = [];
-    for (const r of rows) { if (!out.length || out[out.length - 1].tm !== r.tm) out.push(r); }
-    return { ok: true, rows: out, rawCount: json.length, dropped: dropped, duplicates: rows.length - out.length };
+    let duplicates = 0, conflicts = 0;
+    for (const r of rows) {
+      const last = out[out.length - 1];
+      if (last && last.tm === r.tm) {
+        if (asosRowSig(last) === asosRowSig(r)) duplicates++;
+        else conflicts++;   /* 같은 시각 값 충돌 — 덮어쓰지 않고 먼저 온 행을 유지하고 수를 기록 */
+        continue;
+      }
+      out.push(r);
+    }
+    return { ok: true, rows: out, rawCount: json.length, dropped: dropped, duplicates: duplicates, nonHourly: nonHourly, otherStation: otherStation, conflicts: conflicts, empty: out.length === 0 };
   }
-  if (json && json.result && typeof json.result === 'object') {
+  if (json && typeof json === 'object' && json.result && typeof json.result === 'object') {
     const status = Number(json.result.status || json.result.code || 0);
     const msg = String(json.result.message || '');
     if (status === 401 || status === 403) return { ok: false, code: 'upstream_auth', message: '기상청 API가 이 요청을 거부했습니다. API허브 활용신청 상태를 확인해 주세요.' };
@@ -811,7 +863,7 @@ function parseAsosHistory(json) {
     if (status === 429) return { ok: false, code: 'upstream_rate_limit', message: '기상청 API허브 호출 한도에 걸렸습니다.' };
     return { ok: false, code: 'upstream_error', message: '기상청 API 오류' + (msg ? ': ' + msg.slice(0, 80) : '') };
   }
-  return { ok: true, rows: [], rawCount: 0, dropped: 0, duplicates: 0 };
+  return { ok: false, code: 'unexpected_schema', message: '기상청 이력 응답 형식이 예상과 다릅니다(행 배열 아님). 잠시 후 다시 시도해 주세요.' };
 }
 
 function buildAsosUrl(tm1, tm2, stn, authKey) {
@@ -841,7 +893,7 @@ async function fetchAsosRange(tm1, tm2, stn, authKey, timeoutMs) {
     text = String(text || '').replace(/^\uFEFF/, '').trim();
     let json;
     try { json = JSON.parse(text); } catch (e) { throw makeErr('upstream_parse', '기상청 API 응답을 해석하지 못했습니다.'); }
-    const parsed = parseAsosHistory(json);
+    const parsed = parseAsosHistory(json, { expectedStn: stn });
     if (!parsed.ok) throw makeErr(parsed.code, parsed.message);
     return parsed;
   } catch (e) {
@@ -950,6 +1002,7 @@ async function handleHistory(req, res, query) {
     meta: {
       requested: { stn: station.stn, tm1: tm1, tm2: tm2 },
       rawCount: parsed.rawCount, dropped: parsed.dropped, duplicates: parsed.duplicates || 0, count: rows.length,
+      nonHourly: parsed.nonHourly || 0, otherStation: parsed.otherStation || 0, conflicts: parsed.conflicts || 0, empty: rows.length === 0,
       firstTm: rows.length ? rows[0].tm : null, lastTm: rows.length ? rows[rows.length - 1].tm : null,
       source: HISTORY_SOURCE_LABEL,
       fetchedAt: new Date(now).toISOString(), fetchedAtKST: kstDateTimeLabel(now),
@@ -1106,12 +1159,14 @@ module.exports.__test = {
   strictOrNull: strictOrNull,
   MAX_WIND_SPEED_MS: MAX_WIND_SPEED_MS,
   STALE_THRESHOLD_MIN: STALE_THRESHOLD_MIN,
+  FUTURE_OBS_TEXT: FUTURE_OBS_TEXT,
   DATA_SOURCES: DATA_SOURCES,
   UNCERTAINTY_NOTE: UNCERTAINTY_NOTE,
   kstMillisOf: kstMillisOf,
   ageMinutesOf: ageMinutesOf,
   formatAgeMinutes: formatAgeMinutes,
   freshnessEntry: freshnessEntry,
+  forecastFreshWarning: forecastFreshWarning,
   buildFreshness: buildFreshness,
   round1: round1,
   rainAmount: rainAmount,
@@ -1158,6 +1213,7 @@ module.exports.__test = {
   wd36ToDeg: wd36ToDeg,
   gustTimeOf: gustTimeOf,
   normalizeAsosRow: normalizeAsosRow,
+  asosRowSig: asosRowSig,
   parseAsosHistory: parseAsosHistory,
   buildAsosUrl: buildAsosUrl,
   fetchAsosRange: fetchAsosRange,

@@ -51,6 +51,10 @@
 }
 .kw-search::placeholder { color: #94a3b8; }
 .kw-search:focus, .kw-select:focus { border-color: #f59e0b; box-shadow: 0 0 0 3px rgba(245,158,11,.15); }
+.kw-search-row { display: flex; align-items: stretch; gap: 6px; min-width: 0; }
+.kw-search-row .kw-search { flex: 1 1 auto; min-width: 0; }
+.kw-btn-search { flex: 0 0 auto; height: 39px; padding: 0 13px; border-color: #0f766e; color: #0f766e; background: #f0fdfa; }
+.kw-btn-search:hover { background: #ccfbf1; border-color: #0f766e; }
 
 .kw-btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
@@ -72,6 +76,20 @@
 .kw-btn-retry { margin-top: 10px; border-color: #fca5a5; color: #b91c1c; background: #fff; }
 
 .kw-quick { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 2px 20px 12px; }
+/* ---------- 조회 모드 탭 (실시간·예보 ↔ 과거 장기 이력) ---------- */
+.kw-modes { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 20px 12px; }
+.kw-mode-btn {
+  flex: 1 1 0; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 10px 12px; border-radius: 12px; border: 1px solid #cbd5e1; background: #f8fafc;
+  color: #475569; font-size: 12.5px; font-weight: 800; cursor: pointer; line-height: 1.2;
+  transition: background .15s, color .15s, border-color .15s, box-shadow .15s;
+  -webkit-tap-highlight-color: transparent;
+}
+.kw-mode-btn span { font-size: 10.5px; font-weight: 700; color: #64748b; }
+.kw-mode-btn:hover { border-color: #94a3b8; }
+.kw-mode-btn.is-on { background: #0f172a; border-color: #0f172a; color: #fff; box-shadow: 0 2px 6px rgba(15,23,42,.18); }
+.kw-mode-btn.is-on span { color: #fcd34d; }
+.kw-pane[hidden], .kw-hist[hidden] { display: none !important; }
 .kw-quick-t { font-size: 11px; font-weight: 700; color: #64748b; margin-right: 2px; }
 .kw-chip {
   font-size: 11.5px; font-weight: 600; padding: 6px 10px; border-radius: 999px;
@@ -106,6 +124,17 @@
 .kw-range { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; margin-top: 9px; }
 .kw-range[hidden] { display: none !important; }
 .kw-range-f { display: inline-flex; flex-direction: column; gap: 3px; font-size: 10.5px; font-weight: 700; color: #64748b; min-width: 0; flex: 1 1 180px; }
+.kw-range-f.kw-range-date { flex: 1 1 130px; }
+.kw-range-f.kw-range-time { flex: 0 1 96px; }
+.kw-range .kw-sel { min-width: 0; padding: 7px 8px; }
+.kw-btn-apply { flex: 0 0 auto; height: 33px; padding: 0 16px; border-color: #0f766e; background: #0f766e; color: #fff; align-self: flex-end; }
+.kw-btn-apply:hover { background: #115e59; border-color: #115e59; }
+.kw-range-feedback { flex: 1 1 100%; font-size: 11px; font-weight: 700; color: #64748b; line-height: 1.45; }
+.kw-range-feedback:empty { display: none; }
+.kw-range-feedback.is-ok { color: #0f766e; }
+.kw-range-feedback.is-err { color: #b91c1c; }
+.kw-range-hist { flex: 1 1 100%; margin: 0; font-size: 10.5px; color: #64748b; line-height: 1.55; word-break: keep-all; }
+.kw-linkbtn { font: inherit; font-weight: 800; color: #0f766e; background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; -webkit-tap-highlight-color: transparent; }
 .kw-dt {
   font-size: 12px; color: #0f172a; background: #fff; border: 1px solid #cbd5e1; border-radius: 8px;
   padding: 7px 9px; width: 100%; min-width: 0; box-sizing: border-box;
@@ -222,7 +251,7 @@
 .kw-foot { font-size: 10.5px; color: #94a3b8; margin: 14px 0 0; line-height: 1.6; word-break: keep-all; }
 
 /* ---------- 과거 장기 이력 조회 (ASOS 시간자료) ---------- */
-.kw-hist { border-top: 1px solid #e2e8f0; margin-top: 6px; padding: 16px 20px 20px; }
+.kw-hist { margin-top: 0; padding: 4px 20px 20px; }
 .kw-hist-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
 .kw-hist-title { font-size: 15px; font-weight: 800; color: #0f172a; margin: 0; line-height: 1.35; letter-spacing: -.01em; }
 .kw-hist-title span { font-size: 11px; font-weight: 700; color: #0f766e; margin-left: 4px; }
@@ -312,11 +341,15 @@
   .kw-controls { grid-template-columns: 1fr; padding: 14px 15px 8px; }
   .kw-btn-refresh { width: 100%; }
   .kw-quick { padding: 2px 15px 10px; }
+  .kw-modes { padding: 0 15px 10px; }
+  .kw-mode-btn { flex: 1 1 100%; }
   .kw-filters { padding: 4px 15px 10px; }
   .kw-filter { padding: 10px 10px 9px; }
   .kw-filter-note { margin-left: 0; flex-basis: 100%; }
-  .kw-range-f { flex: 1 1 100%; }
+  .kw-range-f.kw-range-date { flex: 1 1 54%; }
+  .kw-range-f.kw-range-time { flex: 1 1 30%; }
   .kw-range-sep { display: none; }
+  .kw-btn-apply { width: 100%; }
   .kw-seg-btn { padding: 8px 11px; }
   .kw-fcheck { padding: 6px 10px 6px 8px; }
   .kw-status { padding: 0 15px 4px; }

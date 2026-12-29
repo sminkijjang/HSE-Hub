@@ -271,6 +271,26 @@ const BASE = `http://127.0.0.1:${PORT}`;
 console.log(`[kma-weather browser] 모드=${LIVE ? 'LIVE(실제 기상청 API)' : 'STUB(합성 응답)'} · ${BASE}`);
 
 const browser = await chromium.launch({ executablePath: PW_EXE || undefined });
+/* 테스트 기준 시각 고정 — 스텁 기준시각 11:00 → 경과 40분(fresh). 신선도는 이제 렌더링·다운로드 시점의
+   Date.now() 기준으로 매번 재계산하므로 페이지의 시계를 2026-12-29 11:40 KST 로 고정해 검증한다. */
+const CLOCK_MS = Date.parse('2026-12-29T11:40:00+09:00');
+async function installFakeNow(page, ms) {
+  await page.addInitScript((t) => {
+    const RealDate = Date;
+    const realNow = () => RealDate.now();
+    window.__hkmaNow = t;
+    function FakeDate(...args) {
+      if (!new.target) return new RealDate(realNow()).toString();
+      if (args.length === 0 && window.__hkmaNow != null) return new RealDate(window.__hkmaNow);
+      return new RealDate(...args);
+    }
+    FakeDate.prototype = RealDate.prototype;
+    FakeDate.now = () => (window.__hkmaNow == null ? realNow() : window.__hkmaNow);
+    FakeDate.parse = RealDate.parse;
+    FakeDate.UTC = RealDate.UTC;
+    window.Date = FakeDate;
+  }, ms);
+}
 
 async function waitRegion(page, name, timeout = 35000) {
   await page.waitForFunction((n) => {
@@ -308,6 +328,7 @@ try {
   section('1) 데스크톱 1440×900 — 실무도구 하위 탭 · 기상정보 · 고도화 필터 UI');
   const ctxD = await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
   const page = await ctxD.newPage();
+  if (!LIVE) await installFakeNow(page, CLOCK_MS);
   const pageErrors = [];
   page.on('pageerror', (e) => pageErrors.push(String(e && e.message || e)));
   await page.goto(`${BASE}/index.html#calc`, { waitUntil: 'domcontentloaded' });
@@ -352,7 +373,7 @@ try {
   check('실황 카드: 실황 관측시각·경과 시간·출처 표시', freshText.includes('실황 관측') && /\d{4}\.\d{2}\.\d{2}.*\d{2}:\d{2} KST/.test(freshText) && freshText.includes('경과') && freshText.includes('출처: 기상청 초단기실황'), freshText.replace(/\n/g, ' | ').slice(0, 120));
   check('실황 카드: 예보 발표시각(초단기예보·단기예보)·출처 표시', freshText.includes('예보 발표') && freshText.includes('초단기예보') && freshText.includes('단기예보') && freshText.includes('getUltraSrtFcst') && freshText.includes('getVilageFcst'));
   check('실황 카드: CA 참고 불확실성 문구(관측소/격자 기준·현장 풍향계 확인 필요)', freshText.includes('불확실성') && freshText.includes('기상청 관측소/격자 기준') && freshText.includes('설비 차폐') && freshText.includes('현장 풍향계 확인 필요'));
-  if (!LIVE) check('스텁 신선도: 경과 17분 · 최신 · 주의 아님', freshText.includes('경과 17분') && freshText.includes('최신') && !freshText.includes('신선도 주의') && (await page.locator('.kw-fresh.is-stale').count()) === 0, freshText.replace(/\n/g, ' | ').slice(0, 100));
+  if (!LIVE) check('스텁 신선도: 경과 40분 · 최신 · 주의 아님', freshText.includes('경과 40분') && freshText.includes('최신') && !freshText.includes('신선도 주의') && (await page.locator('.kw-fresh.is-stale').count()) === 0, freshText.replace(/\n/g, ' | ').slice(0, 100));
   const fcFreshText = await page.locator('.kw-fc-fresh').innerText();
   check('예보 표 상단: 예보 발표시각·출처(초단기예보·단기예보)·불확실성 안내', fcFreshText.includes('예보 발표시각') && /\d{4}\.\d{2}\.\d{2}.*\d{2}:\d{2} KST/.test(fcFreshText) && fcFreshText.includes('기상청 초단기예보') && fcFreshText.includes('기상청 단기예보'), fcFreshText.slice(0, 120));
 
@@ -421,6 +442,20 @@ try {
   await page.fill('#kwSearch', '');
   await page.waitForTimeout(120);
 
+  /* 검색 버튼·Enter — 결과 1곳이면 바로 선택·조회, 여러 곳이면 목록 필터 후 선택 대기 */
+  check('지역 검색 입력 우측에 「검색」 버튼 존재', await page.locator('#kwSearchBtn').isVisible() && (await page.locator('#kwSearchBtn').innerText()).trim() === '검색');
+  await page.fill('#kwSearch', '대산');
+  await page.click('#kwSearchBtn');
+  await waitRegion(page, '대산 석유화학단지(서산)');
+  check('검색 버튼 클릭 → 결과 1곳 자동 선택·조회(대산) · 검색 비움 · 1차 충청남도', (await page.locator('.kw-region-name').innerText()).includes('대산 석유화학단지') && (await page.inputValue('#kwSearch')) === '' && (await page.inputValue('#kwSido')) === '충청남도');
+  await page.fill('#kwSearch', '여수');
+  await page.press('#kwSearch', 'Enter');
+  await page.waitForTimeout(150);
+  const enterOpts = await page.locator('#kwRegion option:not([disabled])').allInnerTexts();
+  check('검색 입력에서 Enter → 결과 2곳(여수·여수국가산단) 목록 필터 · 안내 문구', enterOpts.length === 2 && enterOpts.some((t) => t.includes('여수국가산단')) && (await page.locator('#kwStatus').innerText()).includes('검색 결과 2곳'), enterOpts.join(', '));
+  await page.fill('#kwSearch', '');
+  await page.waitForTimeout(120);
+
   await page.click('.kw-chip[data-kw-region="ulsan"]');
   await waitRegion(page, '울산');
   check('빠른 칩 울산 → 제목·격자(102,84) · 1차 울산광역시 동기화', (await page.locator('.kw-region-name').innerText()) === '울산' && (await page.locator('.kw-region-meta').innerText()).includes('nx 102, ny 84') && (await page.inputValue('#kwSido')) === '울산광역시');
@@ -466,18 +501,46 @@ try {
 
   await page.click('[data-kw-period="custom"]');
   await page.waitForTimeout(100);
-  check('직접 지정 → 시작·종료 datetime 입력 표시', await page.locator('#kwRangeBox').isVisible() && (await page.inputValue('#kwRangeStart')).length === 16 && (await page.inputValue('#kwRangeEnd')).length === 16, `${await page.inputValue('#kwRangeStart')} ~ ${await page.inputValue('#kwRangeEnd')}`);
+  const rStartDate = await page.inputValue('#kwRangeStartDate');
+  const rStartHour = await page.inputValue('#kwRangeStartHour');
+  const rEndDate = await page.inputValue('#kwRangeEndDate');
+  const rEndHour = await page.inputValue('#kwRangeEndHour');
+  check('직접 지정 → 날짜·시각 셀렉트 4개+「예보 조회」 버튼 표시(datetime-local 아님)', await page.locator('#kwRangeBox').isVisible() && (await page.locator('#kwRangeBox input[type="datetime-local"]').count()) === 0 && await page.locator('#kwRangeStartDate').isVisible() && await page.locator('#kwRangeStartHour').isVisible() && await page.locator('#kwRangeEndDate').isVisible() && await page.locator('#kwRangeEndHour').isVisible() && await page.locator('#kwRangeApply').isVisible() && (await page.locator('#kwRangeApply').innerText()).trim() === '예보 조회', `${rStartDate} ${rStartHour}:00 ~ ${rEndDate} ${rEndHour}:00`);
+  if (!LIVE) {
+    check('기본 직접 지정 범위: 12.29 12:00 ~ 12.30 11:00 (지금부터 24시간)', rStartDate === '2026-12-29' && rStartHour === '12' && rEndDate === '2026-12-30' && rEndHour === '11', `${rStartDate} ${rStartHour} ~ ${rEndDate} ${rEndHour}`);
+    const dateOpts = await page.locator('#kwRangeStartDate option').evaluateAll((els) => els.map((e) => ({ v: e.value, t: e.textContent })));
+    check('날짜 선택지: 예보가 있는 4일(12.29 오늘 ~ 01.01)만 · 과거 날짜 없음', dateOpts.length === 4 && dateOpts[0].v === '2026-12-29' && dateOpts[0].t.includes('오늘') && dateOpts[3].v === '2027-01-01' && !dateOpts.some((o) => o.v < '2026-12-29'), JSON.stringify(dateOpts));
+    const hourOpts = await page.locator('#kwRangeStartHour option').evaluateAll((els) => els.map((e) => e.value + '=' + e.textContent));
+    check('시각 선택지 24개(00:00 ~ 23:00)', hourOpts.length === 24 && hourOpts[0] === '00=00:00' && hourOpts[23] === '23=23:00', hourOpts.slice(0, 2).join(','));
+  }
   const rowsDefCustom = await fcRowCount(page);
   check('직접 지정 기본 범위 → 지금부터 24시간(스텁 12행 · LIVE 24행)', LIVE ? rowsDefCustom === 24 : rowsDefCustom === 12, String(rowsDefCustom));
 
-  await page.fill('#kwRangeStart', '2026-12-30T00:00');
-  await page.fill('#kwRangeEnd', '2026-12-30T12:00');
+  /* 날짜·시각 셀렉트 변경 → 자동 반영 */
+  await page.selectOption('#kwRangeStartDate', '2026-12-30');
+  await page.selectOption('#kwRangeStartHour', '00');
+  await page.selectOption('#kwRangeEndDate', '2026-12-30');
+  await page.selectOption('#kwRangeEndHour', '12');
   await page.waitForTimeout(120);
   const rowsCustom = await fcRowCount(page);
   check('직접 지정 12.30 00:00~12:00 → 예보 5행(스텁 3시간 간격 · LIVE 13행)', LIVE ? (rowsCustom >= 5 && rowsCustom <= 13) : rowsCustom === 5, String(rowsCustom));
   const noteCustom = await page.locator('#kwPeriodNote').innerText();
   check('직접 지정 안내: 적용 기한·예보 건수', noteCustom.includes('2026.12.30 00:00') && noteCustom.includes('2026.12.30 12:00') && noteCustom.includes('예보 ' + rowsCustom + '건'), noteCustom);
   check('예보 표 첫 행 2026.12.30 00:00', (await page.locator('.kw-fc-row:not(.kw-fc-th)').first().innerText()).includes('12.30') && (await page.locator('.kw-fc-row:not(.kw-fc-th)').first().innerText()).includes('00:00'));
+
+  /* 「예보 조회」 버튼 — 클릭 시 같은 범위를 적용하고 눈에 보이는 피드백을 남긴다 */
+  await page.selectOption('#kwRangeEndHour', '09');
+  await page.waitForTimeout(100);
+  check('드롭다운 변경만으로도 자동 반영(12.30 00:00~09:00 → 스텁 4행)', LIVE ? true : (await fcRowCount(page)) === 4, String(await fcRowCount(page)));
+  await page.click('#kwRangeApply');
+  await page.waitForTimeout(120);
+  const fbTxt = await page.locator('#kwRangeFeedback').innerText();
+  check('「예보 조회」 버튼 클릭 → 적용 피드백(적용됨 · 기한 · 예보 N건) 표시 · is-ok', fbTxt.includes('적용됨') && fbTxt.includes('2026.12.30 00:00') && fbTxt.includes('2026.12.30 09:00') && fbTxt.includes('예보 ' + (LIVE ? (await fcRowCount(page)) : 4) + '건') && (await page.locator('#kwRangeFeedback').getAttribute('class')).includes('is-ok'), fbTxt);
+  check('「예보 조회」 후에도 표 행 유지(LIVE 5~13행 / 스텁 4행)', LIVE ? ((await fcRowCount(page)) >= 5) : (await fcRowCount(page)) === 4, String(await fcRowCount(page)));
+  await page.selectOption('#kwRangeEndHour', '12');
+  await page.click('#kwRangeApply');
+  await page.waitForTimeout(120);
+  check('「예보 조회」 재클릭 → 12:00 까지 복귀(스텁 5행) · 피드백 갱신', LIVE ? true : ((await fcRowCount(page)) === 5 && (await page.locator('#kwRangeFeedback').innerText()).includes('12:00')), await page.locator('#kwRangeFeedback').innerText());
 
   /* 직접 지정 기한이 CSV·Excel에 반영 */
   const csvCustomPath = path.join(OUT_DIR, 'sample-export-custom-5rows.csv');
@@ -492,19 +555,38 @@ try {
   try { xCostomInfo = readXlsxInfo(xlsxCustomPath); } catch (e) { xCostomInfo = { error: String(e.message || e).slice(0, 80) }; }
   check('기한 반영 XLSX: 행 일치 · 열 27 (openpyxl)', xCostomInfo.rows === expectCustomRows && xCostomInfo.cols === 27 && xCostomInfo.a3 === '예보', JSON.stringify({ rows: xCostomInfo.rows, cols: xCostomInfo.cols, a3: xCostomInfo.a3, err: xCostomInfo.error }));
 
-  /* 과거 날짜·역전 범위 안내 */
-  await page.fill('#kwRangeStart', '2026-12-28T00:00');
-  await page.fill('#kwRangeEnd', '2026-12-28T23:00');
+  /* 과거 날짜는 선택지에 없음 + 과거 이력 탭 안내 링크 · 예보 전 시각·역전 범위 안내 */
+  const histHint = await page.locator('.kw-range-hist').innerText();
+  check('직접 지정 안내: "과거 날짜·시간 기록은 「과거 장기 이력 조회」(7일~20년) 탭에서 조회하세요" + 탭 이동 버튼', histHint.includes('과거 날짜·시간 기록은') && histHint.includes('과거 장기 이력 조회') && histHint.includes('탭에서 조회하세요') && await page.locator('[data-kw-goto-hist]').isVisible(), histHint);
+  await page.selectOption('#kwRangeStartDate', '2026-12-29');
+  await page.selectOption('#kwRangeStartHour', '00');
+  await page.selectOption('#kwRangeEndDate', '2026-12-29');
+  await page.selectOption('#kwRangeEndHour', '06');
+  await page.click('#kwRangeApply');
   await page.waitForTimeout(120);
-  check('과거 날짜 직접 지정 → 예보 0행 + 아래 과거 장기 이력 조회 안내', (await fcRowCount(page)) === 0 && (await page.locator('.kw-fc-empty').innerText()).includes('과거 날짜 이력은 아래 「과거 장기 이력 조회」'), await page.locator('.kw-fc-empty').innerText());
-  await page.fill('#kwRangeStart', '2026-12-30T12:00');
-  await page.fill('#kwRangeEnd', '2026-12-30T00:00');
+  check('예보 전 시각(오늘 00:00~06:00) → 예보 0행 + 「과거 장기 이력 조회」 탭 안내 문구', (await fcRowCount(page)) === 0 && (await page.locator('.kw-fc-empty').innerText()).includes('「과거 장기 이력 조회」 탭을 이용하세요'), await page.locator('.kw-fc-empty').innerText());
+  await page.selectOption('#kwRangeStartDate', '2026-12-30');
+  await page.selectOption('#kwRangeStartHour', '12');
+  await page.selectOption('#kwRangeEndDate', '2026-12-30');
+  await page.selectOption('#kwRangeEndHour', '00');
+  await page.click('#kwRangeApply');
   await page.waitForTimeout(120);
-  check('시작>종료 → 안내 문구', (await fcRowCount(page)) === 0 && (await page.locator('.kw-fc-empty').innerText()).includes('종료 시각보다 늦습니다'), await page.locator('.kw-fc-empty').innerText());
+  check('시작>종료 → 0행 + 「예보 조회」 피드백 오류(시작 시각이 종료 시각보다 늦습니다 · is-err)', (await fcRowCount(page)) === 0 && (await page.locator('.kw-fc-empty').innerText()).includes('종료 시각보다 늦습니다') && (await page.locator('#kwRangeFeedback').innerText()).includes('종료 시각보다 늦습니다') && (await page.locator('#kwRangeFeedback').getAttribute('class')).includes('is-err'), await page.locator('#kwRangeFeedback').innerText());
 
   await page.click('[data-kw-period="all"]');
   await page.waitForTimeout(100);
-  check('전체 프리셋 복귀 → 전체 행 · 직접 지정 영역 숨김', (LIVE ? (await fcRowCount(page)) === apiAll() : (await fcRowCount(page)) === 28) && !(await page.locator('#kwRangeBox').isVisible()));
+  check('전체 프리셋 복귀 → 전체 행 · 직접 지정 영역 숨김 · 피드백 초기화', (LIVE ? (await fcRowCount(page)) === apiAll() : (await fcRowCount(page)) === 28) && !(await page.locator('#kwRangeBox').isVisible()) && (await page.locator('#kwRangeFeedback').innerText()) === '');
+
+  /* 과거 이력 탭 이동 버튼 — 탭 전환 + 스크롤(그 뒤 실시간 탭 복귀) */
+  await page.click('[data-kw-period="custom"]');
+  await page.waitForTimeout(80);
+  await page.click('[data-kw-goto-hist]');
+  await page.waitForTimeout(250);
+  check('「과거 장기 이력 탭으로 이동」 클릭 → 과거 이력 탭 활성 · 실시간·예보 패널 숨김', (await page.locator('#kwModeHist').getAttribute('aria-selected')) === 'true' && await page.locator('#kwHistory').isVisible() && !(await page.locator('#kwNowPane').isVisible()));
+  await page.click('#kwModeNow');
+  await page.waitForTimeout(80);
+  await page.click('[data-kw-period="all"]');
+  await page.waitForTimeout(100);
 
   /* ======================================================================== */
   section('4) 필요 데이터 항목 선택 — 표·CSV·Excel 열 연동');
@@ -564,8 +646,20 @@ try {
   check('필터 적용 스크린샷 저장(48h·CA 필수만)', fs.existsSync(path.join(OUT_DIR, 'desktop-1440-weather-filtered.png')) && fs.statSync(path.join(OUT_DIR, 'desktop-1440-weather-filtered.png')).size > 10000);
   await page.click('[data-kw-period="custom"]');
   await page.waitForTimeout(100);
+  if (!LIVE) {
+    await page.selectOption('#kwRangeStartDate', '2026-12-30');
+    await page.selectOption('#kwRangeStartHour', '00');
+    await page.selectOption('#kwRangeEndDate', '2026-12-30');
+    await page.selectOption('#kwRangeEndHour', '12');
+  }
+  await page.click('#kwRangeApply');
+  await page.waitForTimeout(120);
+  if (!LIVE) check('직접 지정 + 「예보 조회」 피드백 표시(적용됨 · 예보 5건)', (await page.locator('#kwRangeFeedback').innerText()).includes('적용됨') && (await page.locator('#kwRangeFeedback').innerText()).includes('예보 5건'), await page.locator('#kwRangeFeedback').innerText());
+  await page.locator('#kwRangeBox').scrollIntoViewIfNeeded();
+  await page.waitForTimeout(100);
+  await page.locator('#kwRangeBox').screenshot({ path: path.join(OUT_DIR, 'desktop-1440-kma-forecast-range.png') });
   await page.locator('.kw-card').screenshot({ path: path.join(OUT_DIR, 'desktop-1440-weather-custom.png') });
-  check('직접 지정 스크린샷 저장', fs.existsSync(path.join(OUT_DIR, 'desktop-1440-weather-custom.png')));
+  check('직접 지정 스크린샷 저장(선택 UI+예보 조회 버튼+피드백)', fs.existsSync(path.join(OUT_DIR, 'desktop-1440-weather-custom.png')) && fs.existsSync(path.join(OUT_DIR, 'desktop-1440-kma-forecast-range.png')) && fs.statSync(path.join(OUT_DIR, 'desktop-1440-kma-forecast-range.png')).size > 5000);
   await page.click('[data-kw-period="all"]');
   await page.click('[data-kw-fields="all"]');
   await page.waitForTimeout(100);
@@ -782,6 +876,56 @@ try {
   check('stale XLSX: 열 27 · 실황 행 220 / 주의 / 초단기실황 출처', xStale.cols === 27 && xStale.row2 && xStale.row2[24] === 220 && xStale.row2[25] === '주의(3시간 이상 경과)' && String(xStale.row2[22]).includes('초단기실황') && String(xStale.row2[26]).includes('현장 풍향계 확인 필요'), JSON.stringify({ cols: xStale.cols, tail: xStale.row2 && xStale.row2.slice(22), err: xStale.error }));
   await page.unroute('**/api/kma-weather*');
 
+  /* CA 해석 가드(stale) — 현재 바람으로 단정하지 않고 마지막 관측 시각·현장 확인 경고 */
+  const caStaleText = await page.locator('.kw-ca').innerText();
+  check('CA stale 가드: "현재 바람은" 없음 · 마지막 관측 08:00 · 경과 3시간 40분 · 현장 확인 경고', !caStaleText.includes('현재 바람은') && caStaleText.includes('08:00 KST') && caStaleText.includes('경과 3시간 40분') && caStaleText.includes('관측 경과(또는 시각 확인 불가)로 현재 풍향과 다를 수 있으므로 현장 풍향계·연기 흐름을 직접 확인하세요'), caStaleText.replace(/\n/g, ' | ').slice(0, 180));
+
+  /* 렌더링·다운로드 시점 now 재계산: 같은 응답(11:00 관측)도 페이지 시계가 15:10 이 되면 다시 그릴 때·내보낼 때 stale 로 바뀐다 */
+  await page.click('#kwRefresh');
+  await page.waitForFunction(() => window.HKMA && !window.HKMA.getState().loading, null, { timeout: 15000 });
+  await waitRegion(page, '서울');
+  const freshBefore = await page.locator('.kw-fresh').innerText();
+  check('재계산 전(11:40): 11:00 관측 → 경과 40분 · 최신 · CA "현재 바람은" 유지', freshBefore.includes('경과 40분') && freshBefore.includes('최신') && (await page.locator('.kw-fresh.is-stale').count()) === 0 && (await page.locator('.kw-ca').innerText()).includes('현재 바람은'), freshBefore.replace(/\n/g, ' | ').slice(0, 100));
+  await page.evaluate(() => { window.__hkmaNow = Date.parse('2026-12-29T15:10:00+09:00'); });
+  await page.click('[data-kw-period="48"]');
+  await page.waitForTimeout(120);
+  const freshAfter = await page.locator('.kw-fresh.is-stale').innerText();
+  const caAfter = await page.locator('.kw-ca').innerText();
+  check('같은 응답도 15:10 재렌더 시 now 재계산 → 경과 4시간 10분 · 주의(3시간 이상 경과) · 신선도 주의', (await page.locator('.kw-fresh.is-stale').count()) === 1 && freshAfter.includes('경과 4시간 10분') && freshAfter.includes('주의(3시간 이상 경과)') && freshAfter.includes('신선도 주의'), freshAfter.replace(/\n/g, ' | ').slice(0, 140));
+  check('now 재계산 후 CA 가드: "현재 바람은" 없음 · 마지막 관측 11:00 · 경과 4시간 10분 · 현장 확인 경고', !caAfter.includes('현재 바람은') && caAfter.includes('11:00 KST') && caAfter.includes('경과 4시간 10분') && caAfter.includes('현장 풍향계·연기 흐름을 직접 확인하세요'), caAfter.slice(0, 160));
+  const lateCsvPath = path.join(OUT_DIR, 'sample-export-late-recomputed.csv');
+  await downloadCsv(page, lateCsvPath);
+  const lateRow = fs.readFileSync(lateCsvPath, 'utf8').replace(/^\uFEFF/, '').trimEnd().split('\r\n')[1].split(',');
+  check('다운로드 시점 now 재계산 CSV: 경과 250 · 신선도 「주의(3시간 이상 경과)」', lateRow[24] === '250' && lateRow[25] === '주의(3시간 이상 경과)', JSON.stringify(lateRow.slice(22)));
+  await page.evaluate((t) => { window.__hkmaNow = t; }, CLOCK_MS);
+  await page.click('[data-kw-period="all"]');
+  await page.waitForTimeout(120);
+  check('시계 원복 후 재렌더 → 다시 경과 40분 · 최신 · CA "현재 바람은"', (await page.locator('.kw-fresh').innerText()).includes('경과 40분') && (await page.locator('.kw-fresh.is-stale').count()) === 0 && (await page.locator('.kw-ca').innerText()).includes('현재 바람은'));
+
+  /* 미래 관측시각(13:00 @11:40 → ageMin -80) — fresh 아님 · unknown · 0분 표시 없음 · CA 가드 */
+  const futPayload = stubPayload('seoul');
+  futPayload.observedAt = { date: '20261229', time: '1300', label: '2026.12.29 (화) 13:00 KST' };
+  futPayload.baseTimes.ncst = { date: '20261229', time: '1300' };
+  futPayload.freshness.observed = { date: '20261229', time: '1300', label: '2026.12.29 (화) 13:00 KST', ageMin: 0, ageText: '0분', stale: false, status: 'fresh' };
+  futPayload.freshness.ultra = { date: '20261229', time: '1300', label: '2026.12.29 (화) 13:00 KST', ageMin: 0, ageText: '0분', stale: false, status: 'fresh' };
+  await page.route('**/api/kma-weather*', (route) => route.fulfill({ status: 200, contentType: 'application/json; charset=utf-8', body: JSON.stringify(futPayload) }));
+  await page.click('#kwRefresh');
+  await page.waitForFunction(() => window.HKMA && !window.HKMA.getState().loading, null, { timeout: 15000 });
+  await waitRegion(page, '서울');
+  const futFresh = await page.locator('.kw-fresh').innerText();
+  check('미래 실황 가드: 관측 13:00 → 「관측시각 확인 불가(미래 시각)」 · 경과 0분/최신 아님 · 신선도 주의', futFresh.includes('관측시각 확인 불가(미래 시각)') && !futFresh.includes('경과 0분') && !futFresh.includes('최신') && futFresh.includes('신선도 주의') && futFresh.includes('미래'), futFresh.replace(/\n/g, ' | ').slice(0, 150));
+  const futCa = await page.locator('.kw-ca').innerText();
+  check('미래 시각 CA 가드: "현재 바람은" 없음 · 13:00 마지막 관측 · 미래 문구 · 현장 확인 경고', !futCa.includes('현재 바람은') && futCa.includes('13:00 KST') && futCa.includes('관측시각 확인 불가(미래 시각)') && futCa.includes('현장 풍향계·연기 흐름을 직접 확인하세요'), futCa.slice(0, 160));
+  const futCsvPath = path.join(OUT_DIR, 'sample-export-future-obs.csv');
+  await downloadCsv(page, futCsvPath);
+  const futCsvLines = fs.readFileSync(futCsvPath, 'utf8').replace(/^\uFEFF/, '').trimEnd().split('\r\n');
+  const futRow = futCsvLines[1].split(',');
+  check('미래 시각 CSV: 경과(분) 공란 · 신선도 「관측시각 확인 불가(미래 시각)」 · 최신 아님', futRow[24] === '' && futRow[25] === '관측시각 확인 불가(미래 시각)' && futCsvLines[2].split(',')[25] === '관측시각 확인 불가(미래 시각)', JSON.stringify(futRow.slice(22)));
+  await page.unroute('**/api/kma-weather*');
+  await page.click('#kwRefresh');
+  await page.waitForFunction(() => window.HKMA && !window.HKMA.getState().loading, null, { timeout: 15000 });
+  await waitRegion(page, '서울');
+
   const sp9999 = stubPayload('seoul');
   sp9999.current.windSpeedMs = 9999; delete sp9999.current.windState;
   sp9999.forecastAll[0].windSpeedMs = 9999; delete sp9999.forecastAll[0].windState;
@@ -810,6 +954,18 @@ try {
 
   /* 과거 장기 이력 브라우저 검증은 스텁 응답 전용 — LIVE 모드(실시간 실측)에서는 건넌다(실제 다중 청크는 tests/kma-weather-history.live.mjs) */
   if (!LIVE) {
+  section('6-e-0) 조회 모드 탭 — 실시간·예보(오늘~3일) ↔ 과거 장기 이력(7일~20년)');
+  check('모드 탭 2개 (실시간·예보 오늘~3일 / 과거 장기 이력 7일~20년)', (await page.locator('[data-kw-mode]').count()) === 2 && (await page.locator('#kwModeNow').innerText()).includes('실시간·예보') && (await page.locator('#kwModeNow').innerText()).includes('오늘~3일') && (await page.locator('#kwModeHist').innerText()).includes('과거 장기 이력') && (await page.locator('#kwModeHist').innerText()).includes('7일~20년'));
+  check('초기 실시간·예보 탭 활성 · 과거 이력 숨김(스크롤 없이 한 화면에 한 모드만)', (await page.locator('#kwModeNow').getAttribute('aria-selected')) === 'true' && await page.locator('#kwNowPane').isVisible() && !(await page.locator('#kwHistory').isVisible()));
+  check('예보 기간 라벨 "예보 기간 (최대 3일)" · 기존 "기한 설정" 없음', (await page.locator('#kwPeriodLabel').innerText()).includes('예보 기간 (최대 3일)') && (await page.locator('#kwPeriodLabel').innerText()).includes('최대 3일'));
+  await page.click('#kwModeHist');
+  await page.waitForTimeout(100);
+  check('「과거 장기 이력」 탭 클릭 → 과거 이력 표시 · 실시간·예보 패널(필터·결과) 숨김', (await page.locator('#kwModeHist').getAttribute('aria-selected')) === 'true' && await page.locator('#kwHistory').isVisible() && !(await page.locator('#kwNowPane').isVisible()) && !(await page.locator('#kwPeriodLabel').isVisible()) && await page.locator('#kwHistRun').isVisible());
+  await page.click('#kwModeNow');
+  await page.waitForTimeout(100);
+  check('「실시간·예보」 탭 복귀 → 결과·예보 표 그대로 유지 · 과거 이력 숨김', await page.locator('#kwNowPane').isVisible() && !(await page.locator('#kwHistory').isVisible()) && (await page.locator('.kw-region-name').innerText()) === '서울');
+  await page.click('#kwModeHist');
+  await page.waitForTimeout(100);
   section('6-e) 과거 장기 이력 조회 — 1년(12개월) 연속 수집 · 진행률 바 · 요약·표·CSV/Excel');
   await page.evaluate(() => { window.__HKMA_CHUNK_GAP_MS = 0; });
   const toMsK = (k) => Date.UTC(+k.slice(0, 4), +k.slice(4, 6) - 1, +k.slice(6, 8), +k.slice(8, 10), +k.slice(10, 12));
@@ -820,6 +976,7 @@ try {
   check('가장 가까운 공식 종관관측소 안내(서울 108 · 약 1.2km · 관측 시작 1907-10-01)', stationLine.includes('가장 가까운 공식 종관관측소') && stationLine.includes('서울(108)') && stationLine.includes('1.2km') && stationLine.includes('1907-10-01'), stationLine);
   const histNote0 = await page.locator('#kwHistNote').innerText();
   check('조회 예정 안내: 12개월 = 12회 자동 분할 호출 · 2026.01.01 00:00 시작', histNote0.includes('12개월 = 12회 자동 분할 호출') && histNote0.includes('2026.01.01 00:00'), histNote0);
+  check('과거 이력 프리셋(1년) → #kwHistStart·#kwHistEnd 날짜도 그 기간으로 동기화(2026-01-01 ~ 2026-12-29)', (await page.inputValue('#kwHistStart')) === '2026-01-01' && (await page.inputValue('#kwHistEnd')) === '2026-12-29', `${await page.inputValue('#kwHistStart')} ~ ${await page.inputValue('#kwHistEnd')}`);
   historyRequests.length = 0;
   historyDelayMs = 120;
   await page.click('#kwHistRun');
@@ -935,6 +1092,7 @@ try {
   /* 4) 일시 실패 재시도(같은 청크 502 2회 → 3번째 성공) */
   await page.click('[data-kw-hist-preset="30d"]');
   await page.waitForTimeout(80);
+  check('30일 프리셋 → 과거 날짜 입력도 그 기간으로 동기화(2026-11-30 ~ 2026-12-29)', (await page.inputValue('#kwHistStart')) === '2026-11-30' && (await page.inputValue('#kwHistEnd')) === '2026-12-29', `${await page.inputValue('#kwHistStart')} ~ ${await page.inputValue('#kwHistEnd')}`);
   let failAttempts = 0;
   await page.route('**/api/kma-weather?mode=history*', async (route) => {
     failAttempts++;
@@ -974,6 +1132,7 @@ try {
   /* 6) 5년(60개월) → Excel 상한 안내·비활성 */
   await page.click('[data-kw-hist-preset="5y"]');
   await page.waitForTimeout(80);
+  check('5년 프리셋 → 과거 날짜 입력 동기화(2022-01-01 ~ 2026-12-29)', (await page.inputValue('#kwHistStart')) === '2022-01-01' && (await page.inputValue('#kwHistEnd')) === '2026-12-29', `${await page.inputValue('#kwHistStart')} ~ ${await page.inputValue('#kwHistEnd')}`);
   historyRequests.length = 0;
   await page.click('#kwHistRun');
   await page.waitForFunction(() => { const s = window.HKMA.getHistoryState(); return !s.loading && s.rowsCount > 40000; }, null, { timeout: 90000 });
@@ -987,12 +1146,53 @@ try {
   /* 7) 7일 프리셋(1회 호출) */
   await page.click('[data-kw-hist-preset="7d"]');
   await page.waitForTimeout(80);
+  check('7일 프리셋 → 과거 날짜 입력 동기화(2026-12-23 ~ 2026-12-29)', (await page.inputValue('#kwHistStart')) === '2026-12-23' && (await page.inputValue('#kwHistEnd')) === '2026-12-29', `${await page.inputValue('#kwHistStart')} ~ ${await page.inputValue('#kwHistEnd')}`);
   historyRequests.length = 0;
   await page.click('#kwHistRun');
   await page.waitForFunction(() => { const s = window.HKMA.getHistoryState(); return !s.loading && s.rowsCount > 0 && s.rowsCount < 1000; }, null, { timeout: 15000 });
   const hs7 = await page.evaluate(() => window.HKMA.getHistoryState());
   const expect7 = expectFromReqs(historyRequests);
-  check('최근 7일: 1회 호출 · 7일 구간 ' + expect7 + '행', historyRequests.length === 1 && hs7.rowsCount === expect7 && expect7 >= 158 && expect7 <= 168, `req ${historyRequests.length} rows ${hs7.rowsCount}`);
+  check('최근 7일: 1회 호출 · 7일 구간 ' + expect7 + '행', historyRequests.length === 1 && hs7.rowsCount === expect7 && expect7 >= 155 && expect7 <= 168, `req ${historyRequests.length} rows ${hs7.rowsCount}`);
+
+  /* 8) 관측소 관측 개시일(start) 이전 기간 자동 트리밍 — 가상 개시일 2026-12-25 */
+  const startTrimPayload = stubPayload('seoul');
+  startTrimPayload.region.asos = Object.assign({}, startTrimPayload.region.asos, { start: '2026-12-25' });
+  await page.route('**/api/kma-weather?region=*', (route) => route.fulfill({ status: 200, contentType: 'application/json; charset=utf-8', body: JSON.stringify(startTrimPayload) }));
+  await page.click('#kwRefresh');
+  await page.waitForFunction(() => window.HKMA && !window.HKMA.getState().loading, null, { timeout: 15000 });
+  await waitRegion(page, '서울');
+  await page.waitForTimeout(120);
+  const trimNote = await page.locator('#kwHistNote').innerText();
+  check('관측 개시일(2026-12-25) 이후만 계획 · 안내에 개시일 표기 · 시작 2026.12.25 00:00', trimNote.includes('조회 기간 2026.12.25 00:00') && trimNote.includes('관측 개시일(2026-12-25) 이후만 요청') && trimNote.includes('1회 호출'), trimNote);
+  historyRequests.length = 0;
+  await page.click('#kwHistRun');
+  await page.waitForFunction(() => { const s = window.HKMA.getHistoryState(); return !s.loading && s.rowsCount > 0; }, null, { timeout: 15000 });
+  const hsTrim = await page.evaluate(() => window.HKMA.getHistoryState());
+  check('7일 프리셋이어도 개시일 전 기간은 요청하지 않음 → tm1=202612250000 · 5일 구간(' + hsTrim.rowsCount + '행)', historyRequests.length === 1 && historyRequests[0].includes('tm1=202612250000') && hsTrim.meta.range.start === '202612250000' && hsTrim.rowsCount === expectFromReqs(historyRequests), historyRequests[0]);
+  await page.unroute('**/api/kma-weather?region=*');
+  await page.click('#kwRefresh');
+  await page.waitForFunction(() => window.HKMA && !window.HKMA.getState().loading, null, { timeout: 15000 });
+  await waitRegion(page, '서울');
+  await page.waitForTimeout(100);
+
+  /* 9) 401/403 영구 오류 → 재시도·후속 청크 없이 즉시 중단 · 부분 결과·커버리지 보존 */
+  await page.click('[data-kw-hist-preset="1y"]');
+  await page.waitForTimeout(80);
+  let authCalls = 0;
+  await page.route('**/api/kma-weather?mode=history*', async (route) => {
+    authCalls++;
+    if (authCalls >= 3) { await route.fulfill({ status: 502, contentType: 'application/json; charset=utf-8', body: JSON.stringify({ ok: false, configured: true, mode: 'history', error: 'upstream_auth', message: '기상청 API 인증에 실패했습니다. API허브 활용신청 상태와 KMA_API_KEY 를 확인해 주세요.' }) }); return; }
+    await route.continue();
+  });
+  historyRequests.length = 0;
+  await page.click('#kwHistRun');
+  await page.waitForFunction(() => { const s = window.HKMA.getHistoryState(); return !s.loading && s.rowsCount > 0; }, null, { timeout: 30000 });
+  await page.unroute('**/api/kma-weather?mode=history*');
+  const hsAuth = await page.evaluate(() => window.HKMA.getHistoryState());
+  const expectAuth = expectFromReqs(historyRequests);
+  check('upstream_auth(401/403) → 재시도 없이 즉시 중단(요청 3회: 성공 2 + 인증오류 1) · 후속 청크 호출 없음', authCalls === 3 && historyRequests.length === 2, `authCalls ${authCalls} req ${historyRequests.length}`);
+  check('즉시 중단해도 그때까지 모은 2개월(' + expectAuth + '행)과 커버리지(2026-01-01 ~ 2026-02-28 23:00) 보존', hsAuth.rowsCount === expectAuth && hsAuth.meta.range.start === '202601010000' && hsAuth.meta.range.end === '202602282300' && hsAuth.partial && hsAuth.partial.done === 2 && hsAuth.partial.total === 12 && hsAuth.partial.reason === 'upstream_auth', JSON.stringify({ rows: hsAuth.rowsCount, range: hsAuth.meta && hsAuth.meta.range, partial: hsAuth.partial }));
+  check('부분 결과 화면·요약 카드 10개 유지 · 중단 배너·안내 문구', (await page.locator('#kwHistResult .kw-hm').count()) === 10 && (await page.locator('#kwHistResult .kw-partial').innerText()).includes('수집 중단') && (await page.locator('#kwHistNote').innerText()).includes('즉시 중단'), (await page.locator('#kwHistNote').innerText()).slice(0, 120));
   }
 
   /* ======================================================================== */
@@ -1016,6 +1216,7 @@ try {
   section('8) 모바일 390×844 — 2단 선택 · 기한/항목 필터 · 가로 넘침 0 · 다운로드');
   const ctxM = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, acceptDownloads: true });
   const pm = await ctxM.newPage();
+  if (!LIVE) await installFakeNow(pm, CLOCK_MS);
   const mErrors = [];
   pm.on('pageerror', (e) => mErrors.push(String(e && e.message || e)));
   await pm.goto(`${BASE}/index.html#calc`, { waitUntil: 'domcontentloaded' });
@@ -1053,9 +1254,21 @@ try {
   await pm.click('[data-kw-period="custom"]');
   await pm.waitForTimeout(100);
   ov = await pm.evaluate(() => ({ sw: document.documentElement.scrollWidth, iw: window.innerWidth, bodyW: document.body.scrollWidth }));
-  check('모바일 직접 지정 입력 표시 시 가로 넘침 0', ov.sw <= ov.iw + 1 && ov.bodyW <= ov.iw + 1 && await pm.locator('#kwRangeStart').isVisible() && await pm.locator('#kwRangeEnd').isVisible(), JSON.stringify(ov));
-  const dtBox = await pm.locator('#kwRangeStart').boundingBox();
-  check('모바일 datetime 입력이 화면 안에 들어옴', dtBox && dtBox.x >= 0 && dtBox.x + dtBox.width <= 391, JSON.stringify(dtBox));
+  const mSelVis = await pm.locator('#kwRangeStartDate').isVisible() && await pm.locator('#kwRangeStartHour').isVisible() && await pm.locator('#kwRangeEndDate').isVisible() && await pm.locator('#kwRangeEndHour').isVisible() && await pm.locator('#kwRangeApply').isVisible();
+  check('모바일 직접 지정 → 날짜·시각 셀렉트 4개+「예보 조회」 버튼 표시 · 가로 넘침 0', ov.sw <= ov.iw + 1 && ov.bodyW <= ov.iw + 1 && mSelVis, JSON.stringify(ov));
+  const mBoxes = {};
+  for (const id of ['kwRangeStartDate', 'kwRangeStartHour', 'kwRangeEndDate', 'kwRangeEndHour', 'kwRangeApply']) mBoxes[id] = await pm.locator('#' + id).boundingBox();
+  check('모바일 직접 지정 컨트롤이 모두 화면 안(390px)에 들어옴', Object.values(mBoxes).every((bx) => bx && bx.x >= 0 && bx.x + bx.width <= 391), JSON.stringify(mBoxes));
+  await pm.selectOption('#kwRangeStartDate', '2026-12-30');
+  await pm.selectOption('#kwRangeStartHour', '00');
+  await pm.selectOption('#kwRangeEndDate', '2026-12-30');
+  await pm.selectOption('#kwRangeEndHour', '09');
+  await pm.click('#kwRangeApply');
+  await pm.waitForTimeout(120);
+  const mFb = await pm.locator('#kwRangeFeedback').innerText();
+  check('모바일 직접 지정 적용(12.30 00:00~09:00) → 4행 · 피드백 표시', (await fcRowCount(pm)) === 4 && mFb.includes('적용됨') && mFb.includes('예보 4건'), mFb);
+  ov = await pm.evaluate(() => ({ sw: document.documentElement.scrollWidth, iw: window.innerWidth, bodyW: document.body.scrollWidth }));
+  check('모바일 직접 지정 피드백 표시 후에도 가로 넘침 0', ov.sw <= ov.iw + 1 && ov.bodyW <= ov.iw + 1, JSON.stringify(ov));
   await pm.click('[data-kw-period="all"]');
   await pm.click('[data-kw-fields="ca"]');
   await pm.waitForTimeout(100);
@@ -1079,6 +1292,14 @@ try {
   check('모바일 스크린샷 저장', fs.existsSync(path.join(OUT_DIR, 'mobile-390-weather.png')) && fs.statSync(path.join(OUT_DIR, 'mobile-390-weather.png')).size > 10000);
   await pm.click('[data-kw-period="custom"]');
   await pm.waitForTimeout(120);
+  if (!LIVE) {
+    await pm.selectOption('#kwRangeStartDate', '2026-12-30');
+    await pm.selectOption('#kwRangeStartHour', '00');
+    await pm.selectOption('#kwRangeEndDate', '2026-12-30');
+    await pm.selectOption('#kwRangeEndHour', '12');
+    await pm.click('#kwRangeApply');
+    await pm.waitForTimeout(120);
+  }
   await pm.evaluate(() => {
     const el = document.querySelector('#panel-calc');
     window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 158);
@@ -1087,8 +1308,42 @@ try {
   await pm.locator('.kw-card').screenshot({ path: path.join(OUT_DIR, 'mobile-390-weather-custom.png') });
   check('모바일 직접 지정 스크린샷 저장', fs.existsSync(path.join(OUT_DIR, 'mobile-390-weather-custom.png')));
 
+  /* 모바일: CA stale(08:00 @11:40 · 3시간 40분 경과) 가드 */
+  if (!LIVE) {
+    const mStale = stubPayload('ulsan');
+    mStale.freshness.observed = { date: '20261229', time: '0800', label: '2026.12.29 (화) 08:00 KST', ageMin: 220, ageText: '3시간 40분', stale: true, status: 'stale', source: '기상청 초단기실황(getUltraSrtNcst)' };
+    mStale.freshness.stale = true; mStale.freshness.status = 'stale';
+    await pm.route('**/api/kma-weather*', (route) => route.fulfill({ status: 200, contentType: 'application/json; charset=utf-8', body: JSON.stringify(mStale) }));
+    await pm.click('#kwRefresh');
+    await pm.waitForFunction(() => window.HKMA && !window.HKMA.getState().loading, null, { timeout: 15000 });
+    await waitRegion(pm, '울산');
+    const mCaStale = await pm.locator('.kw-ca').innerText();
+    check('모바일 CA stale 가드: "현재 바람은" 없음 · 마지막 관측 08:00 · 경과 3시간 40분 · 현장 확인 경고', !mCaStale.includes('현재 바람은') && mCaStale.includes('08:00 KST') && mCaStale.includes('경과 3시간 40분') && mCaStale.includes('관측 경과(또는 시각 확인 불가)로 현재 풍향과 다를 수 있으므로 현장 풍향계·연기 흐름을 직접 확인하세요'), mCaStale.slice(0, 140));
+    /* 모바일: 미래 관측시각(13:00 @11:40 = -80분) 가드 */
+    const mFuture = stubPayload('ulsan');
+    mFuture.observedAt = { date: '20261229', time: '1300', label: '2026.12.29 (화) 13:00 KST' };
+    mFuture.freshness.observed = { date: '20261229', time: '1300', label: '2026.12.29 (화) 13:00 KST', ageMin: 0, ageText: '0분', stale: false, status: 'fresh' };
+    mFuture.freshness.ultra = { date: '20261229', time: '1300', label: '2026.12.29 (화) 13:00 KST', ageMin: 0, ageText: '0분', stale: false, status: 'fresh' };
+    await pm.unroute('**/api/kma-weather*');
+    await pm.route('**/api/kma-weather*', (route) => route.fulfill({ status: 200, contentType: 'application/json; charset=utf-8', body: JSON.stringify(mFuture) }));
+    await pm.click('#kwRefresh');
+    await pm.waitForFunction(() => window.HKMA && !window.HKMA.getState().loading, null, { timeout: 15000 });
+    await waitRegion(pm, '울산');
+    const mFreshTxt = await pm.locator('.kw-fresh').innerText();
+    const mCaFut = await pm.locator('.kw-ca').innerText();
+    check('모바일 미래 시각 가드: 고지 배너 「관측시각 확인 불가(미래 시각)」 · 0분/최신 아님', mFreshTxt.includes('관측시각 확인 불가(미래 시각)') && !mFreshTxt.includes('최신') && !mFreshTxt.includes('경과 0분'), mFreshTxt.replace(/\n/g, ' | ').slice(0, 150));
+    check('모바일 미래 시각 CA 가드: "현재 바람은" 없음 · 13:00 마지막 관측 · 미래 문구 · 현장 확인 경고', !mCaFut.includes('현재 바람은') && mCaFut.includes('13:00 KST') && mCaFut.includes('관측시각 확인 불가(미래 시각)') && mCaFut.includes('현장 풍향계·연기 흐름을 직접 확인하세요'), mCaFut.slice(0, 140));
+    await pm.unroute('**/api/kma-weather*');
+    await pm.click('#kwRefresh');
+    await pm.waitForFunction(() => window.HKMA && !window.HKMA.getState().loading, null, { timeout: 15000 });
+    await waitRegion(pm, '울산');
+  }
+
   /* 모바일 과거 이력 조회(7일 · 1회 호출) — 스텁 전용 */
   if (!LIVE) {
+  await pm.click('#kwModeHist');
+  await pm.waitForTimeout(100);
+  check('모바일 「과거 장기 이력」 탭 전환 → 과거 이력 표시 · 실시간·예보 패널 숨김', (await pm.locator('#kwModeHist').getAttribute('aria-selected')) === 'true' && await pm.locator('#kwHistory').isVisible() && !(await pm.locator('#kwNowPane').isVisible()));
   await pm.evaluate(() => { window.__HKMA_CHUNK_GAP_MS = 0; });
   historyDelayMs = 0;
   await pm.click('[data-kw-hist-preset="7d"]');
