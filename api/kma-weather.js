@@ -669,6 +669,7 @@ async function fetchKmaJson(kind, base, nx, ny, authKey, timeoutMs) {
   try {
     const res = await fetch(url, { signal: ctrl ? ctrl.signal : undefined, headers: { Accept: 'application/json' } });
     if (res.status === 401 || res.status === 403) throw makeErr('upstream_auth', '기상청 API가 이 요청을 거부했습니다(HTTP ' + res.status + ').');
+    if (res.status === 429) throw makeErr('upstream_rate_limit', '기상청 API허브 호출 한도에 걸렸습니다.');
     if (!res.ok) throw makeErr('upstream_http', '기상청 API가 HTTP ' + res.status + ' 로 응답했습니다.');
     let json;
     try { json = await res.json(); } catch (e) { throw makeErr('upstream_parse', '기상청 API 응답을 해석하지 못했습니다.'); }
@@ -974,8 +975,10 @@ async function handleHistory(req, res, query) {
     parsed = await fetchAsosRange(tm1, tm2, station.stn, authKey);
   } catch (e) {
     const code = (e && e.code) || 'upstream_error';
-    const status = code === 'upstream_timeout' ? 504 : (code === 'upstream_rate_limit' ? 503 : 502);
+    /* 한도 오류는 UI·다른 경로와 같은 HTTP 429 로 통일한다(구 503 응답도 UI 는 한도 코드로 인식). */
+    const status = code === 'upstream_timeout' ? 504 : (code === 'upstream_rate_limit' ? 429 : 502);
     res.setHeader('Cache-Control', 'no-store');
+    if (status === 429) res.setHeader('Retry-After', '60');
     res.status(status).json({
       ok: false, configured: true, mode: 'history', error: code,
       message: code === 'upstream_auth' ? '기상청 API 인증에 실패했습니다. API허브 활용신청 상태와 KMA_API_KEY 를 확인해 주세요.'
@@ -1072,7 +1075,8 @@ module.exports = async function handler(req, res) {
     const reason = (rNcst && rNcst.reason) || makeErr('upstream_no_data', '기상청 자료를 받지 못했습니다.');
     res.setHeader('Cache-Control', 'no-store');
     const code = (reason && reason.code) || 'upstream_error';
-    const status = code === 'upstream_timeout' ? 504 : 502;
+    const status = code === 'upstream_timeout' ? 504 : (code === 'upstream_rate_limit' ? 429 : 502);
+    if (status === 429) res.setHeader('Retry-After', '60');
     res.status(status).json({
       ok: false, configured: true, error: code,
       message: code === 'upstream_auth'

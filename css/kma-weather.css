@@ -293,6 +293,7 @@
 .kw-hist-res-station { font-size: 11.5px; color: #134e4a; margin: 4px 0 0; line-height: 1.5; word-break: keep-all; }
 .kw-hist-res-station b { color: #0f766e; }
 .kw-hist-res-period { font-size: 11px; color: #64748b; margin: 3px 0 0; line-height: 1.5; word-break: keep-all; }
+.kw-hist-coverage { font-size: 11.5px; color: #334155; margin: 4px 0 0; line-height: 1.55; word-break: keep-all; font-weight: 600; }
 .kw-dl-hist .kw-btn { white-space: nowrap; }
 .kw-hist .kw-hist-fail { margin-top: 10px; }
 .kw-hist-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(168px, 1fr)); gap: 8px; margin-top: 10px; }
