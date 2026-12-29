@@ -1,0 +1,646 @@
+/**
+ * HSE Hub — 기상청 API허브 실시간 기상 조회 API (화학사고 CA 비상대응용)
+ *
+ *   GET /api/kma-weather?region=busan
+ *   GET /api/kma-weather?nx=98&ny=76&name=부산
+ *
+ * · 기상청 API허브(apihub.kma.go.kr) VilageFcstInfoService_2.0 3종을 서버에서 병렬 조회한다.
+ *     1) getUltraSrtNcst — 초단기실황(매시간) : 기온 T1H · 습도 REH · 풍향 VEC · 풍속 WSD · 강수형태 PTY · 1시간 강수량 RN1
+ *     2) getUltraSrtFcst — 초단기예보(향후 6시간, 매시간)
+ *     3) getVilageFcst   — 단기예보(3시간 간격, 최대 3일) : 기온 TMP · 습도 REH · 풍향 VEC · 풍속 WSD · 강수확률 POP · 최저/최고 TMN·TMX
+ * · 인증키(process.env.KMA_API_KEY)는 서버 밖으로 나가지 않는다 — 응답·로그·오류 메시지에 URL·키를 남기지 않는다.
+ * · KMA_API_KEY 가 아직 등록되지 않은 환경에서도 500 으로 깨지지 않고
+ *   HTTP 200 { ok:false, configured:false, error:'not_configured', message } 를 돌려준다.
+ * · 기상특보(wrn_now_data.php)는 현재 API허브 활용신청 상태(403)에 따라 제공되지 않으므로 호출에 의존하지 않는다.
+ *   응답의 warnings 는 { available:false, reason:'not_integrated', message } 로 고정된다.
+ * · 레이트리밋은 api/_ratelimit.js 의 'kma-weather' 규칙(분당 60 · 일 1,200 · 전역 일일 상한 공유)을 따른다.
+ *
+ * 응답(성공) 요약
+ *   {
+ *     ok:true, configured:true,
+ *     region:{ id,name,sido,nx,ny,lat,lon },
+ *     observedAt:{ date,time,label }, baseTimes:{ ncst,ufcst,vfcst },
+ *     current:{ tempC, humidityPct, windDirDeg, windDir16, windDir16En, windDirLabel, downwindDeg, downwindDir16, downwindDir16En, downwindDirLabel,
+ *               windSpeedMs, precipTypeCode, precipType, precipAmount1h, precipAmount1hText,
+ *               feelsLikeC, feelsLikeApplied, feelsLikeSeason, feelsLikeBasis, uMs, vMs },
+ *     forecast:[ { source:'ultra'|'village', date, time, dateTime, timeLabel, tempC, humidityPct, windDirDeg, windDir16, windDir16En, windDirLabel,
+ *                  downwindDeg, downwindDir16, downwindDir16En, downwindDirLabel, windSpeedMs, precipProbPct, precipTypeCode, precipType,
+ *                  precipAmount, skyCode, sky, lightning, feelsLikeC, feelsLikeApplied, feelsLikeSeason, feelsLikeBasis } ],
+ *     daily:[ { date, dateLabel, weekday, tminC, tmaxC } ],
+ *     warnings:{ available:false, reason:'not_integrated', message },
+ *     partial:[ 'endpoint' ... ]   // 일부 예보 조회 실패 시
+ *     fetchedAt, fetchedAtKST, source, meta:{ ... }
+ *   }
+ */
+'use strict';
+
+const RL = require('./_ratelimit');
+const REGIONS_DATA = require('../data/kmaRegions.json');
+
+const KMA_ORIGIN = 'https://apihub.kma.go.kr';
+const KMA_BASE = KMA_ORIGIN + '/api/typ02/openApi/VilageFcstInfoService_2.0';
+const ENDPOINTS = {
+  ncst: KMA_BASE + '/getUltraSrtNcst',
+  ufcst: KMA_BASE + '/getUltraSrtFcst',
+  vfcst: KMA_BASE + '/getVilageFcst'
+};
+const SOURCE_LABEL = '기상청 API허브 · VilageFcstInfoService_2.0 (초단기실황·초단기예보·단기예보)';
+const FETCH_TIMEOUT_MS = 6000;       // KMA 호출 1회 상한(응답이 느릴 때가 있어 6초)
+const KIND_BUDGET_MS = 11000;      // 한 종류(실황/예보)에 쓰는 전체 시간 상한 — maxDuration 15초 안에 응답한다
+const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
+const VILLAGE_BASE_SLOTS = ['0200', '0500', '0800', '1100', '1400', '1700', '2000', '2300'];
+const MAX_FORECAST_ROWS = 24;   // 초단기 6행 + 단기 18행(3시간 간격 약 54시간)
+const MAX_ROWS_VFCST = 1000;    // 단기예보 3일치는 약 800~900행 — 한 번에 받는다
+
+const PTY = {
+  '0': '없음', '1': '비', '2': '비/눈', '3': '눈', '4': '소나기',
+  '5': '빗방울', '6': '빗방울·눈날림', '7': '눈날림'
+};
+const SKY = { '1': '맑음', '3': '구름많음', '4': '흐림' };
+
+/* 16방위 — 기상청 풍향(VEC)은 바람이 '불어오는' 방향이다. */
+const DIRS16 = [
+  { ko: '북', en: 'N' }, { ko: '북북동', en: 'NNE' }, { ko: '북동', en: 'NE' }, { ko: '동북동', en: 'ENE' },
+  { ko: '동', en: 'E' }, { ko: '동남동', en: 'ESE' }, { ko: '남동', en: 'SE' }, { ko: '남남동', en: 'SSE' },
+  { ko: '남', en: 'S' }, { ko: '남남서', en: 'SSW' }, { ko: '남서', en: 'SW' }, { ko: '서남서', en: 'WSW' },
+  { ko: '서', en: 'W' }, { ko: '서북서', en: 'WNW' }, { ko: '북서', en: 'NW' }, { ko: '북북서', en: 'NNW' }
+];
+
+const WARNINGS_UNAVAILABLE = {
+  available: false,
+  reason: 'not_integrated',
+  message: '기상특보는 기상청 API허브 활용신청 승인 전이라 이 화면에서는 제공하지 않습니다. 초단기실황·초단기예보·단기예보 기준 정보입니다.'
+};
+
+/* ------------------------------ 공통 유틸 ------------------------------ */
+function pad2(n) { return (n < 10 ? '0' : '') + n; }
+
+function toNum(v) {
+  if (typeof v === 'number') return isFinite(v) ? v : null;
+  if (v === null || v === undefined) return null;
+  const m = String(v).trim().match(/-?\d+(?:\.\d+)?/);
+  return m ? Number(m[0]) : null;
+}
+
+function round1(n) {
+  return Math.round(Number(n) * 10) / 10;
+}
+
+function rainAmount(v) {
+  if (v === null || v === undefined) return { text: '', mm: null };
+  const s = String(v).trim();
+  if (!s || /강수없음|없음/.test(s)) return { text: '없음', mm: 0 };
+  const n = toNum(s);
+  if (n === null) return { text: s, mm: null };
+  if (n === 0) return { text: '0 mm', mm: 0 };
+  return { text: /\d\s*(?:mm|cm)/i.test(s) ? s : s + ' mm', mm: n };
+}
+
+function dir16(deg) {
+  if (deg === null || deg === undefined || !isFinite(Number(deg))) return null;
+  const d = ((Number(deg) % 360) + 360) % 360;
+  const i = Math.floor((d + 11.25) / 22.5) % 16;
+  return DIRS16[i];
+}
+
+function downwindOf(deg) {
+  if (deg === null || deg === undefined || !isFinite(Number(deg))) return null;
+  return (Number(deg) + 180) % 360;
+}
+
+/**
+ * 기상청 체감온도 산출식
+ *  · 여름철(5~9월) — 기온·습도(Stull 습구온도 추정식) 기반
+ *      Tw = Ta*atan(0.151977*(RH+8.313659)^0.5) + atan(Ta+RH) - atan(RH-1.676331)
+ *           + 0.00391838*RH^1.5*atan(0.023101*RH) - 4.686035
+ *      체감온도 = -0.2442 + 0.55399*Tw + 0.45535*Ta - 0.0022*Tw^2 + 0.00278*Tw*Ta + 3.0
+ *  · 겨울철(10~4월) — 기온·풍속 기반 (기온 10°C 이하, 풍속 1.3 m/s 이상일 때만 산출)
+ *      V(km/h) = 풍속(m/s)*3.6,  체감온도 = 13.12 + 0.6215*Ta - 11.37*V^0.16 + 0.3965*V^0.16*Ta
+ *  · 조건을 벗어나면 기온을 그대로 쓴다(applied:false).
+ * 근거: 기상자료개방포털 「체감온도」 자료설명(2022.6.2. 여름철 식 변경), 기상청 보도자료(2023.5.15. 체감온도 기반 폭염특보).
+ */
+function calcFeelsLike(input) {
+  const tempC = toNum(input && input.tempC);
+  const humidityPct = toNum(input && input.humidityPct);
+  const windSpeedMs = toNum(input && input.windSpeedMs);
+  const month = Number(input && input.month);
+  if (tempC === null || !isFinite(month) || month < 1 || month > 12) {
+    return { value: null, applied: false, season: null, basis: '체감온도 계산 불가(기온·월 정보 없음)' };
+  }
+  if (month >= 5 && month <= 9) {
+    if (humidityPct === null) {
+      return { value: round1(tempC), applied: false, season: 'summer', basis: '여름철 체감온도 계산에 필요한 습도가 없어 기온을 그대로 표시합니다.' };
+    }
+    const rh = Math.max(0, Math.min(100, humidityPct));
+    const Tw = tempC * Math.atan(0.151977 * Math.sqrt(rh + 8.313659))
+      + Math.atan(tempC + rh)
+      - Math.atan(rh - 1.676331)
+      + 0.00391838 * Math.pow(rh, 1.5) * Math.atan(0.023101 * rh)
+      - 4.686035;
+    const v = -0.2442 + 0.55399 * Tw + 0.45535 * tempC - 0.0022 * Tw * Tw + 0.00278 * Tw * tempC + 3.0;
+    return {
+      value: round1(v), applied: true, season: 'summer',
+      basis: '기상청 여름철 체감온도 산출식(5~9월, 기온·습구온도(Stull 추정식))'
+    };
+  }
+  const ws = windSpeedMs === null ? 0 : windSpeedMs;
+  if (tempC <= 10 && ws >= 1.3) {
+    const vKmh = ws * 3.6;
+    const p = Math.pow(vKmh, 0.16);
+    const v = 13.12 + 0.6215 * tempC - 11.37 * p + 0.3965 * tempC * p;
+    return {
+      value: round1(v), applied: true, season: 'winter',
+      basis: '기상청 겨울철 체감온도 산출식(10~4월, 기온 10°C 이하·풍속 1.3 m/s 이상)'
+    };
+  }
+  return {
+    value: round1(tempC), applied: false, season: 'winter',
+    basis: '기상청 겨울철 체감온도 산출 조건(기온 10°C 이하·풍속 1.3 m/s 이상) 미충족 — 기온을 그대로 표시'
+  };
+}
+
+/* ------------------------------ 시간(KST) ------------------------------ */
+function kstParts(nowMs) {
+  const d = new Date(Number(nowMs) + KST_OFFSET_MS);
+  return {
+    y: d.getUTCFullYear(), m: d.getUTCMonth() + 1, d: d.getUTCDate(),
+    hh: d.getUTCHours(), mm: d.getUTCMinutes()
+  };
+}
+function ymdOf(p) { return String(p.y) + pad2(p.m) + pad2(p.d); }
+function hmOf(p) { return pad2(p.hh) + pad2(p.mm); }
+function kstDateTimeLabel(nowMs) {
+  const p = kstParts(nowMs);
+  return `${p.y}-${pad2(p.m)}-${pad2(p.d)} ${pad2(p.hh)}:${pad2(p.mm)} KST`;
+}
+
+function weekdayKo(dateStr) {
+  const s = String(dateStr || '');
+  if (!/^\d{8}$/.test(s)) return '';
+  const d = new Date(Date.UTC(Number(s.slice(0, 4)), Number(s.slice(4, 6)) - 1, Number(s.slice(6, 8))));
+  return ['일', '월', '화', '수', '목', '금', '토'][d.getUTCDay()] || '';
+}
+function dateLabelOf(dateStr) {
+  const s = String(dateStr || '');
+  if (!/^\d{8}$/.test(s)) return s;
+  return `${s.slice(0, 4)}.${s.slice(4, 6)}.${s.slice(6, 8)}`;
+}
+function dateTimeLabelOf(dateStr, timeStr) {
+  const t = String(timeStr || '').padStart(4, '0');
+  return `${dateLabelOf(dateStr)} (${weekdayKo(dateStr)}) ${t.slice(0, 2)}:${t.slice(2, 4)}`;
+}
+
+/* 발표/제공 시각 — 보수적으로 가장 최근에 제공된 기준시각을 고른다. */
+function prevSlot(date, time, steps) {
+  // KST 벽시계 기준으로 steps 시간 이전 슬롯 (예: 초단기 1시간, 단기 3시간 — 발표 슬롯을 그대로 유지한다)
+  const y = Number(date.slice(0, 4)), m = Number(date.slice(4, 6)), d = Number(date.slice(6, 8));
+  const hh = Number(time.slice(0, 2)), mm = Number(time.slice(2, 4));
+  const dt = new Date(Date.UTC(y, m - 1, d, hh, mm) - steps * 3600 * 1000);
+  const out = { y: dt.getUTCFullYear(), m: dt.getUTCMonth() + 1, d: dt.getUTCDate(), hh: dt.getUTCHours() };
+  return { date: ymdOf(out), time: pad2(out.hh) + '00' };
+}
+
+function computeBases(nowMs) {
+  const p = kstParts(nowMs);
+  const date = ymdOf(p);
+  // 초단기실황·초단기예보: 매시간 정시 자료. 정시 직후(0~14분)는 직전 시간, 그 이후는 당시 정시로 요청한다.
+  // (기상청 API허브가 아직 발표 전이면 직전 자료를 주거나 NODATA 를 주므로 fetchWithFallback 이 한 슬롯씩 되돌린다.)
+  const hour = p.mm >= 15 ? p.hh : p.hh - 1;
+  const ncst = dateAndHour(date, hour);
+  const ufcst = dateAndHour(date, hour);
+  // 단기예보: 02·05·08·11·14·17·20·23시 발표, 제공은 발표 10분 후
+  const q = kstParts(nowMs - 10 * 60 * 1000);
+  const qhm = pad2(q.hh) + pad2(q.mm);
+  let vSlot = VILLAGE_BASE_SLOTS[VILLAGE_BASE_SLOTS.length - 1];
+  let vDate = ymdOf(q);
+  if (qhm < VILLAGE_BASE_SLOTS[0]) {
+    vDate = dateAndHour(ymdOf(q), -1).date;   // 00:00~00:09 는 전날 23:00 발표
+  } else {
+    for (const s of VILLAGE_BASE_SLOTS) { if (s <= qhm) vSlot = s; }
+  }
+  return {
+    ncst: ncst,
+    ufcst: ufcst,
+    vfcst: { date: vDate, time: vSlot }
+  };
+}
+
+/* date(YYYYMMDD)에서 hh시간(음수 가능)을 더해 {date,time:'HH00'} 반환 */
+function dateAndHour(dateStr, hh) {
+  let ms = Date.UTC(Number(dateStr.slice(0, 4)), Number(dateStr.slice(4, 6)) - 1, Number(dateStr.slice(6, 8)), 0, 0) + hh * 3600 * 1000;
+  const d = new Date(ms);
+  const y = d.getUTCFullYear(), m = d.getUTCMonth() + 1, day = d.getUTCDate();
+  return { date: String(y) + pad2(m) + pad2(day), time: pad2(d.getUTCHours()) + '00' };
+}
+
+/* ------------------------------ KMA 응답 파싱 ------------------------------ */
+function kmaItems(json) {
+  const r = json && json.response;
+  const header = (r && r.header) || {};
+  const code = String(header.resultCode || '');
+  let items = [];
+  try {
+    const raw = r.body.items.item;
+    items = Array.isArray(raw) ? raw : (raw ? [raw] : []);
+  } catch (e) { items = []; }
+  return { code: code, msg: String(header.resultMsg || ''), items: items, totalCount: Number(r && r.body && r.body.totalCount) || items.length };
+}
+
+function parseNcst(json) {
+  const { code, msg, items } = kmaItems(json);
+  if (code !== '00') return { ok: false, code: code, message: msg, current: null };
+  const m = {};
+  let baseDate = '', baseTime = '';
+  items.forEach((it) => {
+    if (!it) return;
+    m[it.category] = it.obsrValue !== undefined ? it.obsrValue : it.fcstValue;
+    if (!baseDate && it.baseDate) baseDate = it.baseDate;
+    if (!baseTime && it.baseTime) baseTime = it.baseTime;
+  });
+  if (!items.length) return { ok: false, code: 'nodata', message: '초단기실황 자료 없음', current: null };
+  const tempC = toNum(m.T1H);
+  const humidityPct = toNum(m.REH);
+  const windDirDeg = toNum(m.VEC);
+  const windSpeedMs = toNum(m.WSD);
+  const ptyCode = m.PTY !== undefined ? String(m.PTY) : '';
+  const rain = rainAmount(m.RN1);
+  return {
+    ok: true, code: code, baseDate: baseDate, baseTime: baseTime,
+    current: {
+      baseDate: baseDate, baseTime: baseTime,
+      observedLabel: dateTimeLabelOf(baseDate, baseTime) + ' KST',
+      tempC: tempC, humidityPct: humidityPct,
+      windDirDeg: windDirDeg, windSpeedMs: windSpeedMs,
+      precipTypeCode: ptyCode, precipType: PTY[ptyCode] || (ptyCode ? ptyCode : '없음'),
+      precipAmount1h: rain.mm, precipAmount1hText: rain.text,
+      uMs: toNum(m.UUU), vMs: toNum(m.VVV),
+      _month: Number(baseDate.slice(4, 6)) || null
+    }
+  };
+}
+
+function groupByTime(items) {
+  const map = new Map();
+  items.forEach((it) => {
+    if (!it || !it.fcstDate || !it.fcstTime) return;
+    const key = String(it.fcstDate) + String(it.fcstTime);
+    if (!map.has(key)) map.set(key, { date: String(it.fcstDate), time: String(it.fcstTime), baseDate: String(it.baseDate || ''), baseTime: String(it.baseTime || ''), v: {} });
+    const g = map.get(key);
+    g.v[it.category] = it.fcstValue !== undefined ? it.fcstValue : it.obsrValue;
+  });
+  return Array.from(map.values()).sort((a, b) => (a.date + a.time < b.date + b.time ? -1 : a.date + a.time > b.date + b.time ? 1 : 0));
+}
+
+function parseUltraFcst(json) {
+  const { code, msg, items } = kmaItems(json);
+  if (code !== '00') return { ok: false, code: code, message: msg, rows: [] };
+  const groups = groupByTime(items);
+  const rows = groups.map((g) => {
+    const v = g.v;
+    return {
+      source: 'ultra', date: g.date, time: g.time, baseDate: g.baseDate, baseTime: g.baseTime,
+      tempC: toNum(v.T1H), humidityPct: toNum(v.REH),
+      windDirDeg: toNum(v.VEC), windSpeedMs: toNum(v.WSD),
+      precipProbPct: toNum(v.POP), precipTypeCode: v.PTY !== undefined ? String(v.PTY) : '',
+      precipType: PTY[String(v.PTY)] || (v.PTY !== undefined ? String(v.PTY) : '없음'),
+      precipAmount: rainAmount(v.RN1).text,
+      skyCode: v.SKY !== undefined ? String(v.SKY) : '', sky: SKY[String(v.SKY)] || '',
+      lightning: toNum(v.LGT), uMs: toNum(v.UUU), vMs: toNum(v.VVV)
+    };
+  }).filter((r) => r.tempC !== null || r.windSpeedMs !== null || r.humidityPct !== null);
+  return { ok: true, code: code, baseDate: rows[0] ? rows[0].baseDate : '', baseTime: rows[0] ? rows[0].baseTime : '', rows: rows };
+}
+
+function parseVillageFcst(json) {
+  const { code, msg, items } = kmaItems(json);
+  if (code !== '00') return { ok: false, code: code, message: msg, rows: [], daily: [] };
+  const dailyMap = new Map();
+  const rest = [];
+  items.forEach((it) => {
+    if (!it) return;
+    if (it.category === 'TMX' || it.category === 'TMN') {
+      const key = String(it.fcstDate || '');
+      if (!dailyMap.has(key)) dailyMap.set(key, { date: key });
+      const d = dailyMap.get(key);
+      if (it.category === 'TMX') d.tmaxC = toNum(it.fcstValue);
+      else d.tminC = toNum(it.fcstValue);
+      return;
+    }
+    rest.push(it);
+  });
+  const groups = groupByTime(rest);
+  const rows = groups.map((g) => {
+    const v = g.v;
+    return {
+      source: 'village', date: g.date, time: g.time, baseDate: g.baseDate, baseTime: g.baseTime,
+      tempC: toNum(v.TMP !== undefined ? v.TMP : v.T1H), humidityPct: toNum(v.REH),
+      windDirDeg: toNum(v.VEC), windSpeedMs: toNum(v.WSD),
+      precipProbPct: toNum(v.POP), precipTypeCode: v.PTY !== undefined ? String(v.PTY) : '',
+      precipType: PTY[String(v.PTY)] || (v.PTY !== undefined ? String(v.PTY) : '없음'),
+      precipAmount: rainAmount(v.PCP).text,
+      skyCode: v.SKY !== undefined ? String(v.SKY) : '', sky: SKY[String(v.SKY)] || '',
+      lightning: null, uMs: toNum(v.UUU), vMs: toNum(v.VVV)
+    };
+  }).filter((r) => r.tempC !== null || r.windSpeedMs !== null || r.humidityPct !== null);
+  const daily = Array.from(dailyMap.values())
+    .filter((d) => d.tminC !== undefined || d.tmaxC !== undefined)
+    .sort((a, b) => (a.date < b.date ? -1 : 1))
+    .map((d) => ({
+      date: d.date, dateLabel: dateLabelOf(d.date), weekday: weekdayKo(d.date),
+      tminC: d.tminC === undefined ? null : d.tminC, tmaxC: d.tmaxC === undefined ? null : d.tmaxC
+    }));
+  return { ok: true, code: code, baseDate: rows[0] ? rows[0].baseDate : '', baseTime: rows[0] ? rows[0].baseTime : '', rows: rows, daily: daily };
+}
+
+/* 예보 행 하나에 풍향 16방위·풍하방향·체감온도·시각 라벨을 붙인다. */
+function enrichForecastRow(r) {
+  const month = Number(String(r.date || '').slice(4, 6)) || null;
+  const dir = dir16(r.windDirDeg);
+  const dwDeg = downwindOf(r.windDirDeg);
+  const dw = dir16(dwDeg);
+  const fl = calcFeelsLike({ tempC: r.tempC, humidityPct: r.humidityPct, windSpeedMs: r.windSpeedMs, month: month });
+  return Object.assign({}, r, {
+    dateTime: String(r.date || '') + String(r.time || ''),
+    timeLabel: dateTimeLabelOf(r.date, r.time),
+    windDir16: dir ? dir.ko : null, windDir16En: dir ? dir.en : null,
+    windDirLabel: dir ? dir.ko + '풍' : null,
+    downwindDeg: dwDeg === null ? null : round1(dwDeg),
+    downwindDir16: dw ? dw.ko : null, downwindDir16En: dw ? dw.en : null,
+    downwindDirLabel: dw ? dw.ko + '쪽' : null,
+    feelsLikeC: fl.value, feelsLikeApplied: fl.applied, feelsLikeSeason: fl.season, feelsLikeBasis: fl.basis
+  });
+}
+
+function enrichCurrent(cur) {
+  const dir = dir16(cur.windDirDeg);
+  const dwDeg = downwindOf(cur.windDirDeg);
+  const dw = dir16(dwDeg);
+  const fl = calcFeelsLike({ tempC: cur.tempC, humidityPct: cur.humidityPct, windSpeedMs: cur.windSpeedMs, month: cur._month });
+  const out = Object.assign({}, cur, {
+    windDir16: dir ? dir.ko : null, windDir16En: dir ? dir.en : null,
+    windDirLabel: dir ? dir.ko + '풍' : null,
+    downwindDeg: dwDeg === null ? null : round1(dwDeg),
+    downwindDir16: dw ? dw.ko : null, downwindDir16En: dw ? dw.en : null,
+    downwindDirLabel: dw ? dw.ko + '쪽' : null,
+    feelsLikeC: fl.value, feelsLikeApplied: fl.applied, feelsLikeSeason: fl.season, feelsLikeBasis: fl.basis
+  });
+  delete out._month;
+  return out;
+}
+
+function buildForecast(ultraRows, villageRows, maxRows) {
+  const limit = maxRows || MAX_FORECAST_ROWS;
+  const ultra = (ultraRows || []).slice().sort((a, b) => (a.date + a.time < b.date + b.time ? -1 : 1));
+  const lastKey = ultra.length ? ultra[ultra.length - 1].date + ultra[ultra.length - 1].time : '';
+  const out = ultra.map((r) => enrichForecastRow(Object.assign({}, r, { source: 'ultra' })));
+  const village = (villageRows || []).slice().sort((a, b) => (a.date + a.time < b.date + b.time ? -1 : 1));
+  for (const r of village) {
+    if (out.length >= limit) break;
+    const key = r.date + r.time;
+    if (lastKey && key <= lastKey) continue;
+    out.push(enrichForecastRow(Object.assign({}, r, { source: 'village' })));
+  }
+  return out;
+}
+
+/* ------------------------------ 지역 해석 ------------------------------ */
+const REGION_BY_ID = new Map((REGIONS_DATA.regions || []).map((r) => [r.id, r]));
+
+function resolveRegion(query) {
+  const q = query || {};
+  if (q.region) {
+    const r = REGION_BY_ID.get(String(q.region));
+    if (!r) return { ok: false, status: 400, error: 'unknown_region', message: '지원하지 않는 지역입니다.' };
+    return { ok: true, region: { id: r.id, name: r.name, sido: r.sido, nx: r.nx, ny: r.ny, lat: r.lat, lon: r.lon } };
+  }
+  if (q.nx !== undefined || q.ny !== undefined) {
+    const nx = Number(q.nx), ny = Number(q.ny);
+    if (!Number.isInteger(nx) || !Number.isInteger(ny) || nx < 1 || nx > 149 || ny < 1 || ny > 253) {
+      return { ok: false, status: 400, error: 'invalid_grid', message: '격자 좌표는 nx 1~149 · ny 1~253 범위의 정수여야 합니다.' };
+    }
+    const name = String(q.name || '').trim().slice(0, 30) || (`격자 ${nx},${ny}`);
+    // 등록된 지역과 같은 격자면 그 이름·시도를 쓴다
+    const hit = (REGIONS_DATA.regions || []).find((r) => r.nx === nx && r.ny === ny);
+    return {
+      ok: true,
+      region: hit ? { id: hit.id, name: hit.name, sido: hit.sido, nx: hit.nx, ny: hit.ny, lat: hit.lat, lon: hit.lon }
+        : { id: null, name: name, sido: '', nx: nx, ny: ny, lat: null, lon: null }
+    };
+  }
+  return { ok: false, status: 400, error: 'missing_region', message: '지역(region) 또는 격자(nx·ny)를 지정하세요. 예: /api/kma-weather?region=busan' };
+}
+
+/* ------------------------------ KMA 호출 ------------------------------ */
+function buildKmaUrl(kind, base, nx, ny, authKey) {
+  const params = new URLSearchParams();
+  params.set('pageNo', '1');
+  params.set('numOfRows', kind === 'vfcst' ? String(MAX_ROWS_VFCST) : '100');
+  params.set('dataType', 'JSON');
+  params.set('base_date', base.date);
+  params.set('base_time', base.time);
+  params.set('nx', String(nx));
+  params.set('ny', String(ny));
+  params.set('authKey', authKey);
+  return ENDPOINTS[kind] + '?' + params.toString();
+}
+
+async function fetchKmaJson(kind, base, nx, ny, authKey, timeoutMs) {
+  let url;
+  try { url = buildKmaUrl(kind, base, nx, ny, authKey); } catch (e) { throw makeErr('bad_request', '요청 주소를 만들지 못했습니다.'); }
+  const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = ctrl ? setTimeout(() => { try { ctrl.abort(); } catch (e) {} }, timeoutMs || FETCH_TIMEOUT_MS) : null;
+  try {
+    const res = await fetch(url, { signal: ctrl ? ctrl.signal : undefined, headers: { Accept: 'application/json' } });
+    if (res.status === 401 || res.status === 403) throw makeErr('upstream_auth', '기상청 API가 이 요청을 거부했습니다(HTTP ' + res.status + ').');
+    if (!res.ok) throw makeErr('upstream_http', '기상청 API가 HTTP ' + res.status + ' 로 응답했습니다.');
+    let json;
+    try { json = await res.json(); } catch (e) { throw makeErr('upstream_parse', '기상청 API 응답을 해석하지 못했습니다.'); }
+    return json;
+  } catch (e) {
+    if (e && e.kma) throw e;   /* 우리가 만든 오류만 그대로 던진다(DOMException 의 code=20 같은 값과 섞이지 않게) */
+    const isAbort = e && (e.name === 'AbortError' || Number(e.code) === 20 || /abort/i.test(String(e.message || '')));
+    throw makeErr(isAbort ? 'upstream_timeout' : 'upstream_network', isAbort ? '기상청 API 응답 시간이 초과되었습니다.' : '기상청 API에 연결하지 못했습니다.');
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+function makeErr(code, message) {
+  const e = new Error(message);
+  e.code = code;
+  e.kma = true;
+  e.userMessage = message;
+  return e;
+}
+
+/* 기준시각을 한 칸씩 앞당겨 가며 유효한 응답(resultCode 00 + 자료 있음)을 찾는다. */
+async function fetchWithFallback(kind, nowMs, nx, ny, authKey, parseFn, opts) {
+  const o = opts || {};
+  const timeoutMs = Math.max(1000, Number(o.timeoutMs) || FETCH_TIMEOUT_MS);
+  const budgetMs = Math.max(1500, Number(o.budgetMs) || KIND_BUDGET_MS);
+  const started = Date.now();
+  const bases = computeBases(nowMs);
+  let cur = bases[kind];
+  let lastErr = null;
+  for (let i = 0; i < 3; i++) {
+    const remain = budgetMs - (Date.now() - started);
+    if (i > 0 && remain < 1500) break;
+    try {
+      const json = await fetchKmaJson(kind, cur, nx, ny, authKey, Math.min(timeoutMs, Math.max(1000, remain)));
+      const parsed = parseFn(json);
+      if (parsed && parsed.ok) return { parsed: parsed, base: cur };
+      lastErr = makeErr('upstream_' + kind + '_' + (parsed ? parsed.code : 'error'), (parsed && parsed.message) || '자료 없음');
+      // 인증·권한 오류는 재시도해도 같으므로 바로 멈춘다
+      if (parsed && ['30', '31', '32'].indexOf(String(parsed.code)) > -1) {
+        lastErr = makeErr('upstream_auth', '기상청 API 인증키가 이 API에 등록되지 않았거나 만료되었습니다.');
+        break;
+      }
+    } catch (e) {
+      lastErr = e;
+      if (e && e.code === 'upstream_auth') break;   // 401·403 은 기준시각을 바꿔도 같다
+    }
+    cur = prevSlot(cur.date, cur.time, kind === 'vfcst' ? 3 : 1);
+  }
+  throw lastErr || makeErr('upstream_no_data', '기상청 자료를 받지 못했습니다.');
+}
+
+/* ------------------------------ 핸들러 ------------------------------ */
+module.exports = async function handler(req, res) {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+
+  if (req.method === 'OPTIONS') { res.status(204).end(); return; }
+  if (req.method !== 'GET') { res.status(405).json({ ok: false, error: 'method_not_allowed', message: 'GET 으로 호출하세요.' }); return; }
+
+  const query = req.query || {};
+  const reg = resolveRegion(query);
+  if (!reg.ok) {
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(reg.status).json({ ok: false, error: reg.error, message: reg.message });
+    return;
+  }
+
+  const authKey = String(process.env.KMA_API_KEY || '').trim();
+  if (!authKey) {
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(200).json({
+      ok: false, configured: false, error: 'not_configured',
+      message: '기상청 API 인증키(KMA_API_KEY)가 서버 환경변수에 등록되지 않았습니다. 운영(Vercel) 환경변수에 KMA_API_KEY 를 등록하면 바로 조회됩니다.',
+      region: reg.region
+    });
+    return;
+  }
+
+  const gate = RL.guard(req, res, 'kma-weather');
+  if (!gate.ok) return;
+
+  const now = Date.now();
+  const nx = reg.region.nx, ny = reg.region.ny;
+  const results = await Promise.allSettled([
+    fetchWithFallback('ncst', now, nx, ny, authKey, parseNcst),
+    fetchWithFallback('ufcst', now, nx, ny, authKey, parseUltraFcst),
+    fetchWithFallback('vfcst', now, nx, ny, authKey, parseVillageFcst)
+  ]);
+
+  const [rNcst, rUfcst, rVfcst] = results;
+  const partial = [];
+  if (rNcst.status !== 'fulfilled') partial.push('ncst');
+  if (rUfcst.status !== 'fulfilled') partial.push('ufcst');
+  if (rVfcst.status !== 'fulfilled') partial.push('vfcst');
+
+  if (!rNcst || rNcst.status !== 'fulfilled' || !rNcst.value || !rNcst.value.parsed || !rNcst.value.parsed.current) {
+    const reason = (rNcst && rNcst.reason) || makeErr('upstream_no_data', '기상청 자료를 받지 못했습니다.');
+    res.setHeader('Cache-Control', 'no-store');
+    const code = (reason && reason.code) || 'upstream_error';
+    const status = code === 'upstream_timeout' ? 504 : 502;
+    res.status(status).json({
+      ok: false, configured: true, error: code,
+      message: code === 'upstream_auth'
+        ? '기상청 API 인증에 실패했습니다. API허브 활용신청 상태와 KMA_API_KEY 를 확인해 주세요.'
+        : ((reason && (reason.userMessage || reason.message)) || '기상청 실황 자료를 받지 못했습니다. 잠시 후 다시 시도해 주세요.'),
+      region: reg.region, partial: partial
+    });
+    return;
+  }
+
+  const ncst = rNcst.value.parsed;
+  const current = enrichCurrent(ncst.current);
+  const ultraRows = (rUfcst.status === 'fulfilled' && rUfcst.value && rUfcst.value.parsed && rUfcst.value.parsed.ok) ? rUfcst.value.parsed.rows : [];
+  const villageParsed = (rVfcst.status === 'fulfilled' && rVfcst.value && rVfcst.value.parsed && rVfcst.value.parsed.ok) ? rVfcst.value.parsed : null;
+  const villageRows = villageParsed ? villageParsed.rows : [];
+  const forecast = buildForecast(ultraRows, villageRows, MAX_FORECAST_ROWS);
+  const daily = villageParsed ? villageParsed.daily : [];
+
+  const payload = {
+    ok: true,
+    configured: true,
+    region: reg.region,
+    observedAt: { date: ncst.baseDate, time: ncst.baseTime, label: current.observedLabel },
+    baseTimes: {
+      ncst: { date: ncst.baseDate, time: ncst.baseTime },
+      ufcst: { date: rUfcst.status === 'fulfilled' && rUfcst.value ? rUfcst.value.base.date : null, time: rUfcst.status === 'fulfilled' && rUfcst.value ? rUfcst.value.base.time : null },
+      vfcst: { date: (rVfcst.status === 'fulfilled' && rVfcst.value) ? rVfcst.value.base.date : null, time: (rVfcst.status === 'fulfilled' && rVfcst.value) ? rVfcst.value.base.time : null }
+    },
+    current: current,
+    forecast: forecast,
+    daily: daily,
+    warnings: WARNINGS_UNAVAILABLE,
+    partial: partial,
+    fetchedAt: new Date(now).toISOString(),
+    fetchedAtKST: kstDateTimeLabel(now),
+    source: SOURCE_LABEL,
+    meta: {
+      region: reg.region.name,
+      grid: { nx: nx, ny: ny },
+      forecastRows: forecast.length,
+      note: '기상청 공공데이터 참고용입니다. 실제 대피·방재 판단은 관할 기상청 특보·지자체 지시와 현장 확인을 기준으로 하세요.'
+    }
+  };
+
+  if (partial.length === 3) {
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(502).json({ ok: false, configured: true, error: 'upstream_no_data', message: '기상청 자료를 받지 못했습니다. 잠시 후 다시 시도해 주세요.', region: reg.region });
+    return;
+  }
+
+  res.setHeader('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=600');
+  res.setHeader('CDN-Cache-Control', 'public, s-maxage=300, stale-while-revalidate=600');
+  res.status(200).json(payload);
+};
+
+module.exports.config = { maxDuration: 15 };
+
+/* 단위 테스트용 내부 노출 — 응답 스키마와 무관하다. */
+module.exports.__test = {
+  DIRS16: DIRS16,
+  PTY: PTY,
+  SKY: SKY,
+  ENDPOINTS: ENDPOINTS,
+  SOURCE_LABEL: SOURCE_LABEL,
+  WARNINGS_UNAVAILABLE: WARNINGS_UNAVAILABLE,
+  toNum: toNum,
+  round1: round1,
+  rainAmount: rainAmount,
+  dir16: dir16,
+  downwindOf: downwindOf,
+  calcFeelsLike: calcFeelsLike,
+  kstParts: kstParts,
+  weekdayKo: weekdayKo,
+  dateLabelOf: dateLabelOf,
+  dateTimeLabelOf: dateTimeLabelOf,
+  computeBases: computeBases,
+  dateAndHour: dateAndHour,
+  prevSlot: prevSlot,
+  kmaItems: kmaItems,
+  parseNcst: parseNcst,
+  parseUltraFcst: parseUltraFcst,
+  parseVillageFcst: parseVillageFcst,
+  enrichForecastRow: enrichForecastRow,
+  enrichCurrent: enrichCurrent,
+  buildForecast: buildForecast,
+  resolveRegion: resolveRegion,
+  buildKmaUrl: buildKmaUrl,
+  fetchWithFallback: fetchWithFallback,
+  REGION_COUNT: (REGIONS_DATA.regions || []).length
+};
