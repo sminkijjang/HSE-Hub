@@ -36,9 +36,16 @@
  *                           precipAmount, skyCode, sky, lightning, feelsLikeC, feelsLikeApplied, feelsLikeSeason, feelsLikeBasis }
  *     daily:[ { date, dateLabel, weekday, tminC, tmaxC } ],
  *     warnings:{ available:false, reason:'not_integrated', message },
+ *     freshness:{ thresholdMin:180, observed:{...}, ultra:{...}, village:{...}, stale, status, message, forecastWarnings:[...], uncertainty },
+ *                  · 실황 관측시각·예보 발표시각 기준 경과 분(ageMin)과 3시간(180분) 이상 경과 주의(stale) 판정
+ *     dataSources:{ ncst, ufcst, vfcst }  // 기상청 초단기실황·초단기예보·단기예보 출처
+ *     uncertainty: '기상청 관측소/격자 기준이며 현장 국지 돌풍·설비 차폐와 다를 수 있으므로 현장 풍향계 확인 필요.'
  *     partial:[ 'endpoint' ... ]   // 일부 예보 조회 실패 시
  *     fetchedAt, fetchedAtKST, source, meta:{ ... }
  *   }
+ *
+ * 수치 스키마 — 기상청 응답값은 toStrictFiniteNumber()로만 해석한다(boolean·null·undefined·공백 문자열·객체/배열은 NaN → 결측).
+ * 풍속 물리 유효 범위는 0 <= ws <= 100 m/s — 벗어나면 windState:'unknown' 「관측 불가」로 표기하고 방향을 산출하지 않는다.
  */
 'use strict';
 
@@ -60,6 +67,14 @@ const VILLAGE_BASE_SLOTS = ['0200', '0500', '0800', '1100', '1400', '1700', '200
 const MAX_FORECAST_ROWS = 24;   // 기존 forecast 호환용 상한 — 초단기 6행 + 단기 18행(3시간 간격 약 54시간)
 const MAX_FORECAST_ALL = 200;   // forecastAll 상한(안전장치) — 초단기 6행 + 단기예보 최대 3일(3시간 간격 약 20~30행)
 const MAX_ROWS_VFCST = 1000;    // 단기예보 3일치는 약 800~900행 — 한 번에 받는다
+const MAX_WIND_SPEED_MS = 100;      // 풍속 물리 유효 상한(m/s) — 초과는 이상치(관측 불가)
+const STALE_THRESHOLD_MIN = 180;    // 관측·발표시각 경과 주의 기준(분) — 3시간 이상 경과 시 주의
+const DATA_SOURCES = {
+  ncst: '기상청 초단기실황(getUltraSrtNcst)',
+  ufcst: '기상청 초단기예보(getUltraSrtFcst)',
+  vfcst: '기상청 단기예보(getVilageFcst)'
+};
+const UNCERTAINTY_NOTE = '기상청 관측소/격자 기준이며 현장 국지 돌풍·설비 차폐와 다를 수 있으므로 현장 풍향계 확인 필요.';
 
 const PTY = {
   '0': '없음', '1': '비', '2': '비/눈', '3': '눈', '4': '소나기',
@@ -83,6 +98,22 @@ const WARNINGS_UNAVAILABLE = {
 
 /* ------------------------------ 공통 유틸 ------------------------------ */
 function pad2(n) { return (n < 10 ? '0' : '') + n; }
+
+/* 엄격한 수치 해석 — boolean·null·undefined·공백 문자열·객체/배열·숫자 아닌 문자열은 즉시 NaN.
+   (Number('')·Number('   ')·Number(true) 를 0/1 로 받아들이지 않는다.) */
+function toStrictFiniteNumber(v) {
+  if (typeof v === 'number') return isFinite(v) ? v : NaN;
+  if (typeof v !== 'string') return NaN;
+  const s = v.trim();
+  if (s === '') return NaN;
+  if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(s)) return NaN;
+  const n = Number(s);
+  return isFinite(n) ? n : NaN;
+}
+function strictOrNull(v) {
+  const n = toStrictFiniteNumber(v);
+  return isFinite(n) ? n : null;
+}
 
 function toNum(v) {
   if (typeof v === 'number') return isFinite(v) ? v : null;
@@ -109,27 +140,26 @@ function rainAmount(v) {
 const CALM_SPEED_MS = 0.5;   // 이 값 미만은 정온(무풍)으로 본다. 기상청 관측 풍속은 0.1 m/s 단위.
 
 function validWindDir(deg) {
-  if (deg === null || deg === undefined || deg === '') return null;
-  const n = Number(deg);
-  if (!isFinite(n) || n < 0 || n > 360) return null;   // 음수·-999 등 결측 센티널·360 초과 = 이상치
+  const n = toStrictFiniteNumber(deg);
+  if (!isFinite(n) || n < 0 || n > 360) return null;   // 공백·boolean·음수·-999 등 결측/이상치·360 초과 = 무효
   return ((n % 360) + 360) % 360;
 }
 
 function validWindSpeed(ms) {
-  if (ms === null || ms === undefined || ms === '') return null;
-  const n = Number(ms);
-  if (!isFinite(n) || n < 0) return null;
+  const n = toStrictFiniteNumber(ms);
+  if (!isFinite(n) || n < 0 || n > MAX_WIND_SPEED_MS) return null;   // 0 <= ws <= 100 m/s 물리 유효 범위
   return n;
 }
 
 /** 풍향·풍속을 상태로 분류한다: ok | calm | unknown */
 function analyzeWind(dirDeg, speedMs) {
-  const sp = validWindSpeed(speedMs);
+  const rawSp = toStrictFiniteNumber(speedMs);
+  if (!isFinite(rawSp)) return { state: 'unknown', dirDeg: null, speedMs: null, reason: 'speed_missing' };
+  if (rawSp < 0 || rawSp > MAX_WIND_SPEED_MS) return { state: 'unknown', dirDeg: null, speedMs: null, reason: 'speed_invalid' };
+  if (rawSp < CALM_SPEED_MS) return { state: 'calm', dirDeg: null, speedMs: rawSp, reason: 'calm' };
   const dg = validWindDir(dirDeg);
-  if (sp === null) return { state: 'unknown', dirDeg: null, speedMs: null, reason: 'speed_missing' };
-  if (sp < CALM_SPEED_MS) return { state: 'calm', dirDeg: null, speedMs: sp, reason: 'calm' };
-  if (dg === null) return { state: 'unknown', dirDeg: null, speedMs: sp, reason: 'dir_invalid' };
-  return { state: 'ok', dirDeg: dg, speedMs: sp, reason: '' };
+  if (dg === null) return { state: 'unknown', dirDeg: null, speedMs: rawSp, reason: 'dir_invalid' };
+  return { state: 'ok', dirDeg: dg, speedMs: rawSp, reason: '' };
 }
 
 function dir16(deg) {
@@ -157,9 +187,9 @@ function downwindOf(deg) {
  * 근거: 기상자료개방포털 「체감온도」 자료설명(2022.6.2. 여름철 식 변경), 기상청 보도자료(2023.5.15. 체감온도 기반 폭염특보).
  */
 function calcFeelsLike(input) {
-  const tempC = toNum(input && input.tempC);
-  const humidityPct = toNum(input && input.humidityPct);
-  const windSpeedMs = toNum(input && input.windSpeedMs);
+  const tempC = strictOrNull(input && input.tempC);
+  const humidityPct = strictOrNull(input && input.humidityPct);
+  const windSpeedMs = validWindSpeed(input && input.windSpeedMs);
   const month = Number(input && input.month);
   if (tempC === null || !isFinite(month) || month < 1 || month > 12) {
     return { value: null, applied: false, season: null, basis: '체감온도 계산 불가(기온·월 정보 없음)' };
@@ -225,6 +255,70 @@ function dateLabelOf(dateStr) {
 function dateTimeLabelOf(dateStr, timeStr) {
   const t = String(timeStr || '').padStart(4, '0');
   return `${dateLabelOf(dateStr)} (${weekdayKo(dateStr)}) ${t.slice(0, 2)}:${t.slice(2, 4)}`;
+}
+
+/* ------------------------------ 신선도(경과 시간) ------------------------------ */
+function kstMillisOf(dateStr, timeStr) {
+  const d = String(dateStr || ''), t = String(timeStr || '');
+  if (!/^\d{8}$/.test(d) || !/^\d{4}$/.test(t)) return null;
+  const y = Number(d.slice(0, 4)), mo = Number(d.slice(4, 6)) - 1, da = Number(d.slice(6, 8));
+  const hh = Number(t.slice(0, 2)), mi = Number(t.slice(2, 4));
+  if (hh < 0 || hh > 23 || mi < 0 || mi > 59) return null;
+  const back = new Date(Date.UTC(y, mo, da, hh, mi));
+  if (back.getUTCFullYear() !== y || back.getUTCMonth() !== mo || back.getUTCDate() !== da || back.getUTCHours() !== hh || back.getUTCMinutes() !== mi) return null;
+  return back.getTime() - KST_OFFSET_MS;
+}
+function ageMinutesOf(dateStr, timeStr, nowMs) {
+  const t = kstMillisOf(dateStr, timeStr);
+  const now = Number(nowMs);
+  if (t === null || !isFinite(now)) return null;
+  return Math.round((now - t) / 60000);
+}
+function formatAgeMinutes(min) {
+  const m = strictOrNull(min);
+  if (m === null) return '확인 불가';
+  const v = Math.max(0, Math.round(m));
+  if (v < 60) return v + '분';
+  const h = Math.floor(v / 60), r = v % 60;
+  return r ? h + '시간 ' + r + '분' : h + '시간';
+}
+function freshnessEntry(kind, base, nowMs) {
+  const date = base && base.date ? String(base.date) : null;
+  const time = base && base.time ? String(base.time) : null;
+  const ageMin = ageMinutesOf(date, time, nowMs);
+  let status = 'unknown';
+  if (ageMin !== null) status = ageMin >= STALE_THRESHOLD_MIN ? 'stale' : 'fresh';
+  const label = (date && time && kstMillisOf(date, time) !== null) ? dateTimeLabelOf(date, time) + ' KST' : '';
+  return {
+    kind: kind, date: date, time: time, label: label,
+    ageMin: ageMin, ageText: formatAgeMinutes(ageMin),
+    stale: status !== 'fresh', status: status,
+    thresholdMin: STALE_THRESHOLD_MIN,
+    source: DATA_SOURCES[kind] || ''
+  };
+}
+function buildFreshness(bases, nowMs) {
+  const b = bases || {};
+  const observed = freshnessEntry('ncst', b.observed, nowMs);
+  const ultra = freshnessEntry('ufcst', b.ultra, nowMs);
+  const village = freshnessEntry('vfcst', b.village, nowMs);
+  let message = '';
+  if (observed.status === 'stale') {
+    message = '실황 관측시각이 ' + Math.round(STALE_THRESHOLD_MIN / 60) + '시간 이상 경과았습니다(경과 ' + observed.ageText + '). 현재 현장 상태와 다를 수 있으므로 새로고침하거나 현장 풍향계로 확인하세요.';
+  } else if (observed.status === 'unknown') {
+    message = '실황 관측시각을 확인할 수 없습니다. 현재 현장 상태를 현장 풍향계로 직접 확인하세요.';
+  }
+  const forecastWarnings = [];
+  if (ultra.status === 'stale') forecastWarnings.push('초단기예보 발표시각이 ' + Math.round(STALE_THRESHOLD_MIN / 60) + '시간 이상 경과았거나 확인할 수 없습니다(' + (ultra.label || '발표시각 미상') + ').');
+  if (village.status === 'stale') forecastWarnings.push('단기예보 발표시각이 ' + Math.round(STALE_THRESHOLD_MIN / 60) + '시간 이상 경과았거나 확인할 수 없습니다(' + (village.label || '발표시각 미상') + ').');
+  return {
+    thresholdMin: STALE_THRESHOLD_MIN,
+    observed: observed, ultra: ultra, village: village,
+    stale: observed.status === 'stale', status: observed.status,
+    message: message,
+    forecastStale: ultra.stale || village.stale, forecastWarnings: forecastWarnings,
+    uncertainty: UNCERTAINTY_NOTE
+  };
 }
 
 /* 발표/제공 시각 — 보수적으로 가장 최근에 제공된 기준시각을 고른다. */
@@ -295,10 +389,10 @@ function parseNcst(json) {
     if (!baseTime && it.baseTime) baseTime = it.baseTime;
   });
   if (!items.length) return { ok: false, code: 'nodata', message: '초단기실황 자료 없음', current: null };
-  const tempC = toNum(m.T1H);
-  const humidityPct = toNum(m.REH);
-  const windDirDeg = toNum(m.VEC);
-  const windSpeedMs = toNum(m.WSD);
+  const tempC = strictOrNull(m.T1H);
+  const humidityPct = strictOrNull(m.REH);
+  const windDirDeg = strictOrNull(m.VEC);
+  const windSpeedMs = strictOrNull(m.WSD);
   const ptyCode = m.PTY !== undefined ? String(m.PTY) : '';
   const rain = rainAmount(m.RN1);
   return {
@@ -310,7 +404,7 @@ function parseNcst(json) {
       windDirDeg: windDirDeg, windSpeedMs: windSpeedMs,
       precipTypeCode: ptyCode, precipType: PTY[ptyCode] || (ptyCode ? ptyCode : '없음'),
       precipAmount1h: rain.mm, precipAmount1hText: rain.text,
-      uMs: toNum(m.UUU), vMs: toNum(m.VVV),
+      uMs: strictOrNull(m.UUU), vMs: strictOrNull(m.VVV),
       _month: Number(baseDate.slice(4, 6)) || null
     }
   };
@@ -336,13 +430,13 @@ function parseUltraFcst(json) {
     const v = g.v;
     return {
       source: 'ultra', date: g.date, time: g.time, baseDate: g.baseDate, baseTime: g.baseTime,
-      tempC: toNum(v.T1H), humidityPct: toNum(v.REH),
-      windDirDeg: toNum(v.VEC), windSpeedMs: toNum(v.WSD),
-      precipProbPct: toNum(v.POP), precipTypeCode: v.PTY !== undefined ? String(v.PTY) : '',
+      tempC: strictOrNull(v.T1H), humidityPct: strictOrNull(v.REH),
+      windDirDeg: strictOrNull(v.VEC), windSpeedMs: strictOrNull(v.WSD),
+      precipProbPct: strictOrNull(v.POP), precipTypeCode: v.PTY !== undefined ? String(v.PTY) : '',
       precipType: PTY[String(v.PTY)] || (v.PTY !== undefined ? String(v.PTY) : '없음'),
       precipAmount: rainAmount(v.RN1).text,
       skyCode: v.SKY !== undefined ? String(v.SKY) : '', sky: SKY[String(v.SKY)] || '',
-      lightning: toNum(v.LGT), uMs: toNum(v.UUU), vMs: toNum(v.VVV)
+      lightning: strictOrNull(v.LGT), uMs: strictOrNull(v.UUU), vMs: strictOrNull(v.VVV)
     };
   }).filter((r) => r.tempC !== null || r.windSpeedMs !== null || r.humidityPct !== null);
   return { ok: true, code: code, baseDate: rows[0] ? rows[0].baseDate : '', baseTime: rows[0] ? rows[0].baseTime : '', rows: rows };
@@ -359,8 +453,8 @@ function parseVillageFcst(json) {
       const key = String(it.fcstDate || '');
       if (!dailyMap.has(key)) dailyMap.set(key, { date: key });
       const d = dailyMap.get(key);
-      if (it.category === 'TMX') d.tmaxC = toNum(it.fcstValue);
-      else d.tminC = toNum(it.fcstValue);
+      if (it.category === 'TMX') d.tmaxC = strictOrNull(it.fcstValue);
+      else d.tminC = strictOrNull(it.fcstValue);
       return;
     }
     rest.push(it);
@@ -370,13 +464,13 @@ function parseVillageFcst(json) {
     const v = g.v;
     return {
       source: 'village', date: g.date, time: g.time, baseDate: g.baseDate, baseTime: g.baseTime,
-      tempC: toNum(v.TMP !== undefined ? v.TMP : v.T1H), humidityPct: toNum(v.REH),
-      windDirDeg: toNum(v.VEC), windSpeedMs: toNum(v.WSD),
-      precipProbPct: toNum(v.POP), precipTypeCode: v.PTY !== undefined ? String(v.PTY) : '',
+      tempC: strictOrNull(v.TMP !== undefined ? v.TMP : v.T1H), humidityPct: strictOrNull(v.REH),
+      windDirDeg: strictOrNull(v.VEC), windSpeedMs: strictOrNull(v.WSD),
+      precipProbPct: strictOrNull(v.POP), precipTypeCode: v.PTY !== undefined ? String(v.PTY) : '',
       precipType: PTY[String(v.PTY)] || (v.PTY !== undefined ? String(v.PTY) : '없음'),
       precipAmount: rainAmount(v.PCP).text,
       skyCode: v.SKY !== undefined ? String(v.SKY) : '', sky: SKY[String(v.SKY)] || '',
-      lightning: null, uMs: toNum(v.UUU), vMs: toNum(v.VVV)
+      lightning: null, uMs: strictOrNull(v.UUU), vMs: strictOrNull(v.VVV)
     };
   }).filter((r) => r.tempC !== null || r.windSpeedMs !== null || r.humidityPct !== null);
   const daily = Array.from(dailyMap.values())
@@ -395,9 +489,9 @@ const WIND_STATE_LABELS = { calm: '정온(무풍)', unknown: '관측 불가' };
 function windNoteOf(an) {
   if (an.state === 'calm') return '풍속 ' + an.speedMs + ' m/s — 정온(무풍) 상태이므로 풍향·풍하 방향을 표시하지 않습니다.';
   if (an.state === 'unknown') {
-    return an.reason === 'dir_invalid'
-      ? '풍향 관측값이 0~360° 범위를 벗어난 이상치여서 풍향·풍하 방향을 표시하지 않습니다(관측 불가).'
-      : '풍속 관측값이 없거나 음수여서 풍향·풍하 방향을 표시하지 않습니다(관측 불가).';
+    if (an.reason === 'dir_invalid') return '풍향 관측값이 0~360° 범위를 벗어났거나 숫자가 아니어서 풍향·풍하 방향을 표시하지 않습니다(관측 불가).';
+    if (an.reason === 'speed_invalid') return '풍속 관측값이 물리적 유효 범위(0~100 m/s)를 벗어났거나 숫자가 아니어서 풍향·풍하 방향을 표시하지 않습니다(관측 불가).';
+    return '풍속 관측값이 없거나 음수·형식이 잘못되어 풍향·풍하 방향을 표시하지 않습니다(관측 불가).';
   }
   return '';
 }
@@ -631,6 +725,12 @@ module.exports = async function handler(req, res) {
   const forecastAll = buildForecast(ultraRows, villageRows, MAX_FORECAST_ALL);
   const forecast = forecastAll.slice(0, MAX_FORECAST_ROWS);
   const daily = villageParsed ? villageParsed.daily : [];
+  const ultraParsed = (rUfcst.status === 'fulfilled' && rUfcst.value && rUfcst.value.parsed && rUfcst.value.parsed.ok) ? rUfcst.value.parsed : null;
+  const freshness = buildFreshness({
+    observed: { date: ncst.baseDate, time: ncst.baseTime },
+    ultra: (ultraParsed && ultraParsed.baseDate) ? { date: ultraParsed.baseDate, time: ultraParsed.baseTime } : null,
+    village: (villageParsed && villageParsed.baseDate) ? { date: villageParsed.baseDate, time: villageParsed.baseTime } : null
+  }, now);
 
   const payload = {
     ok: true,
@@ -647,6 +747,9 @@ module.exports = async function handler(req, res) {
     forecastAll: forecastAll,
     daily: daily,
     warnings: WARNINGS_UNAVAILABLE,
+    freshness: freshness,
+    dataSources: DATA_SOURCES,
+    uncertainty: UNCERTAINTY_NOTE,
     partial: partial,
     fetchedAt: new Date(now).toISOString(),
     fetchedAtKST: kstDateTimeLabel(now),
@@ -658,6 +761,8 @@ module.exports = async function handler(req, res) {
       forecastAllRows: forecastAll.length,
       maxForecastRows: MAX_FORECAST_ROWS,
       forecastRange: forecastAll.length ? { first: forecastAll[0].date + forecastAll[0].time, last: forecastAll[forecastAll.length - 1].date + forecastAll[forecastAll.length - 1].time } : null,
+      freshnessThresholdMin: STALE_THRESHOLD_MIN,
+      uncertainty: UNCERTAINTY_NOTE,
       note: '기상청 공공데이터 참고용입니다. 실제 대피·방재 판단은 관할 기상청 특보·지자체 지시와 현장 확인을 기준으로 하세요.'
     }
   };
@@ -684,6 +789,17 @@ module.exports.__test = {
   SOURCE_LABEL: SOURCE_LABEL,
   WARNINGS_UNAVAILABLE: WARNINGS_UNAVAILABLE,
   toNum: toNum,
+  toStrictFiniteNumber: toStrictFiniteNumber,
+  strictOrNull: strictOrNull,
+  MAX_WIND_SPEED_MS: MAX_WIND_SPEED_MS,
+  STALE_THRESHOLD_MIN: STALE_THRESHOLD_MIN,
+  DATA_SOURCES: DATA_SOURCES,
+  UNCERTAINTY_NOTE: UNCERTAINTY_NOTE,
+  kstMillisOf: kstMillisOf,
+  ageMinutesOf: ageMinutesOf,
+  formatAgeMinutes: formatAgeMinutes,
+  freshnessEntry: freshnessEntry,
+  buildFreshness: buildFreshness,
   round1: round1,
   rainAmount: rainAmount,
   dir16: dir16,
