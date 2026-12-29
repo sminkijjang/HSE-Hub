@@ -783,6 +783,20 @@
     return out;
   }
 
+  /* 저장 대기 목록 전체를 순회해 현재 계정의 대기 여부(dirty)와 소유자·epoch 구분 없는
+     메모리 전용 대기 수(memoryOnly)를 함께 집계한다 — 앞 레코드에서 계산을 멈추지 않는다. */
+  function summarizePending(pending, uid) {
+    var keys = Object.keys(pending || {});
+    var dirty = false, memoryOnly = 0;
+    for (var i = 0; i < keys.length; i++) {
+      var r = pending[keys[i]];
+      if (!r) continue;
+      if (r.memoryOnly === true) memoryOnly++;
+      if (r.uid === uid) dirty = true;
+    }
+    return { dirty: dirty, memoryOnly: memoryOnly };
+  }
+
   /* ============================================================ 공개 API (순수) ============================================================ */
   var api = {
     SB_TABLE: SB_TABLE, SCHEMA: SCHEMA,
@@ -796,7 +810,7 @@
     addLawCheckpoints: addLawCheckpoints, addArticle: addArticle, addCustomItem: addCustomItem, updateItem: updateItem, removeItem: removeItem,
     computeSummary: computeSummary, filterItems: filterItems, buildTrend: buildTrend, copyPreviousInto: copyPreviousInto,
     refLabel: refLabel, buildDetailRows: buildDetailRows, buildCsv: buildCsv, buildXlsxSheets: buildXlsxSheets,
-    buildPrintHtml: buildPrintHtml, buildExportPayload: buildExportPayload, parseImport: parseImport,
+    buildPrintHtml: buildPrintHtml, buildExportPayload: buildExportPayload, parseImport: parseImport, summarizePending: summarizePending,
     buildSamplePeriods: buildSamplePeriods
   };
 
@@ -1068,9 +1082,10 @@
     var el = $('lrSaveState'); if (!el) return;
     el.classList.remove('is-warn');
     if (S.saving) { el.textContent = '저장 중…'; return; }
+    /* 다른 계정·이전 세션에서 저장하지 못해 메모리에만 남은 편집 — 내용·소유자는 노출하지 않는다.
+       일반 저장 실패(lastSaveFailed)보다 우선해 탭 닫기 전 조치 경고가 가려지지 않게 한다. */
+    if (S.memoryOnlyPending) { el.textContent = '저장 실패 — 저장하지 못한 편집 ' + S.memoryOnlyPending + '건이 이 기기에만 남아 있습니다 — 새로고침·탭을 닫으면 사라집니다'; el.classList.add('is-warn'); return; }
     if (S.lastSaveFailed) { el.textContent = '저장 실패 — 계정 DB에도 이 기기 보관함에도 저장하지 못했습니다'; el.classList.add('is-warn'); return; }
-    /* 다른 계정·이전 세션에서 저장하지 못해 메모리에만 남은 편집 — 내용·소유자는 노출하지 않고 일반 경고로 유지 */
-    if (S.memoryOnlyPending) { el.textContent = '저장하지 못한 편집 ' + S.memoryOnlyPending + '건이 이 기기에만 남아 있습니다 — 새로고침·탭을 닫으면 사라집니다'; el.classList.add('is-warn'); return; }
     if (S.dirty) { el.textContent = S.dbState === 'local' ? '이 기기 보관함에 저장 대기 중…' : '저장 대기 중…'; return; }
     if (S.lastSavedAt) {
       var t = String(S.lastSavedAt);
@@ -1087,13 +1102,10 @@
 
   function pendingKey(uid, key) { return String(uid) + '|' + key; }
   function refreshDirtyFlag() {
-    var uid = S.auth.uid;
-    var memOnly = 0;
-    S.dirty = Object.keys(S.pending).some(function (k) {
-      var r = S.pending[k]; if (!r) return false;
-      if (r.memoryOnly === true) memOnly++;
-      return r.uid === uid;
-    });
+    /* 전체 대기 레코드를 끝까지 순회해 집계한다 — 앞 레코드에서 단축 평가로 멈춰 뒤 레코드의 memoryOnly 가 빠지지 않게 */
+    var sum = summarizePending(S.pending, S.auth.uid);
+    var memOnly = sum.memoryOnly;
+    S.dirty = sum.dirty;
     /* 소유자·epoch 구분 없이 어디에도 내구 저장되지 않은(메모리에만 있는) 대기 레코드 수 */
     S.memoryOnlyPending = memOnly;
   }
@@ -1106,6 +1118,15 @@
       snapshot: serializePeriod(period), epoch: (epoch != null ? epoch : S.epoch),
       seq: ++S.pendingSeq, queuedAt: Date.now(), failed: false, memoryOnly: false
     };
+    /* 같은 계정·기간의 기존 대기 레코드가 아직 계정 DB·기기 보관함에 저장 확인되기 전이면
+       memoryOnly·failed·durable 상태를 이어받는다 — epoch 재바인딩·연속 편집 중 경고·이탈 보호가 사라지지 않게 */
+    var prev = S.pending[pendingKey(rec.uid, rec.key)];
+    if (prev && prev.uid === rec.uid && (prev.memoryOnly === true || prev.failed === true || prev.durable === true)) {
+      rec.memoryOnly = prev.memoryOnly === true;
+      rec.failed = prev.failed === true;
+      if (prev.failedAt) rec.failedAt = prev.failedAt;
+      if (prev.durable === true) rec.durable = true;
+    }
     S.pending[pendingKey(rec.uid, rec.key)] = rec;
     refreshDirtyFlag();
     return rec;

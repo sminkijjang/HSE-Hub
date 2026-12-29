@@ -418,6 +418,46 @@ section('11) 회귀 — 원격 덮어쓰기 방지 · 반기 전환 저장 경�
   check('pagehide 시 메모리 전용 편집 재저장 시도 · beforeunload 이탈 경고', src.includes('function persistMemoryOnlyPending()') && src.includes("root.addEventListener('beforeunload'") && src.includes("root.addEventListener('pagehide'") && src.includes('bindUnloadGuard();'));
 }
 
+section('12) 회귀(R5) — 재바인딩 내구성 상태 유지 · memoryOnlyPending 카운트 분리 · 경고 우선순위');
+{
+  /* --- two-order: 저장 대기 순서와 무관하게 memoryOnly 대기 수를 전체 순회로 집계 --- */
+  const recAOrd = { uid: 'uid-a', key: '2026:H2', failed: false, memoryOnly: false };
+  const recBMem = { uid: 'uid-b', key: '2026:H2', failed: true, memoryOnly: true };
+  const order1 = HLR.summarizePending({ 'uid-a|2026:H2': recAOrd, 'uid-b|2026:H2': recBMem }, 'uid-a');
+  check('two-order(순서 1): A 일반 대기 먼저 + B memoryOnly 나중 → dirty · memoryOnly 1', order1.dirty === true && order1.memoryOnly === 1, JSON.stringify(order1));
+  const order2 = HLR.summarizePending({ 'uid-b|2026:H2': recBMem, 'uid-a|2026:H2': recAOrd }, 'uid-a');
+  check('two-order(순서 2): B memoryOnly 먼저 + A 일반 대기 나중 → dirty · memoryOnly 1', order2.dirty === true && order2.memoryOnly === 1, JSON.stringify(order2));
+  const otherOnly = HLR.summarizePending({ 'uid-a|2026:H2': recAOrd, 'uid-b|2026:H1': recBMem, 'uid-b|2026:H2': recBMem }, 'uid-a');
+  check('현재 계정 대기 1건 + 다른 계정 memoryOnly 2건 → memoryOnly 2 (전체 순회)', otherOnly.dirty === true && otherOnly.memoryOnly === 2, JSON.stringify(otherOnly));
+  const noCurrent = HLR.summarizePending({ 'uid-b|2026:H2': recBMem }, 'uid-a');
+  check('현재 계정 대기 없음 + 다른 계정 memoryOnly → dirty false · memoryOnly 1', noCurrent.dirty === false && noCurrent.memoryOnly === 1, JSON.stringify(noCurrent));
+  const empty = HLR.summarizePending(null, 'uid-a');
+  check('빈 대기 목록 → dirty false · memoryOnly 0', empty.dirty === false && empty.memoryOnly === 0, JSON.stringify(empty));
+  const nullRec = HLR.summarizePending({ 'x|null': null, 'uid-a|2026:H2': recAOrd }, 'uid-a');
+  check('비어 있는 레코드 슬롯은 건너뛰고 계속 집계', nullRec.dirty === true && nullRec.memoryOnly === 0, JSON.stringify(nullRec));
+
+  /* --- 소스 정적 검사: 재바인딩 시 queuePending 이 기존 내구성 플래그를 보존 --- */
+  const src = fs.readFileSync(path.join(ROOT, 'js/legal-register.js'), 'utf8');
+  const fnBody = (name, nextMarker) => {
+    const i = src.indexOf('function ' + name + '(');
+    if (i < 0) return '';
+    const j = nextMarker ? src.indexOf(nextMarker, i + 10) : src.length;
+    return src.slice(i, j > i ? j : i + 4000);
+  };
+  const queued = fnBody('queuePending', 'function preservePendingForSwitch');
+  check('queuePending: 같은 계정의 기존 대기 레코드에서 memoryOnly·failed·durable 상태를 이어받는다', /var prev = S\.pending\[pendingKey\(rec\.uid, rec\.key\)\];/.test(queued) && /if \(prev && prev\.uid === rec\.uid && \(prev\.memoryOnly === true \|\| prev\.failed === true \|\| prev\.durable === true\)\)/.test(queued) && queued.includes('rec.memoryOnly = prev.memoryOnly === true;') && queued.includes('rec.failed = prev.failed === true;') && queued.includes('if (prev.failedAt) rec.failedAt = prev.failedAt;') && queued.includes('if (prev.durable === true) rec.durable = true;'));
+  check('queuePending: 다른 계정(prev.uid !== rec.uid)의 레코드에서는 상태를 이어받지 않는다', queued.includes('prev.uid === rec.uid'));
+  check('queuePending: 기본 초기화(failed:false, memoryOnly:false) 뒤에 이어받음(직접 기본값 변경 아님)', queued.indexOf('failed: false, memoryOnly: false') > 0 && queued.indexOf('failed: false, memoryOnly: false') < queued.indexOf('rec.memoryOnly = prev.memoryOnly === true;'));
+  const rebind = fnBody('loadMemberData', 'function renderSaveState');
+  check('loadMemberData: 같은 계정 이전 epoch 레코드를 queuePending 으로 재바인딩(그대로 상태 이어받음)', rebind.includes('queuePending(uid, p, k, epoch);') && rebind.includes('var live = S.pending[pendingKey(uid, k)];') && rebind.includes('if (live && live.uid === uid && live.epoch === epoch) return;'));
+  const refresh = fnBody('refreshDirtyFlag', 'function queuePending');
+  check('refreshDirtyFlag: .some() 부수효과 대신 summarizePending 으로 전체 순회 집계', refresh.includes('summarizePending(S.pending, S.auth.uid)') && !/\.some\(/.test(refresh) && !refresh.includes('memOnly++') && refresh.includes('S.memoryOnlyPending = memOnly;'));
+  const render = fnBody('renderSaveState', 'function pendingKey');
+  check('renderSaveState: memoryOnlyPending 경고를 lastSaveFailed 일반 오류보다 먼저 표시', render.indexOf('if (S.memoryOnlyPending)') > 0 && render.indexOf('if (S.lastSaveFailed)') > 0 && render.indexOf('if (S.memoryOnlyPending)') < render.indexOf('if (S.lastSaveFailed)'));
+  check('renderSaveState: memoryOnly 경고 문구에 저장 실패·탭 닫기 안내 유지', render.includes("저장 실패 — 저장하지 못한 편집 '") && render.includes('이 기기에만 남아 있습니다') && render.includes('새로고침·탭을 닫으면 사라집니다'));
+  check('beforeunload: 대기 레코드(memoryOnly)가 하나라도 있으면 preventDefault, pagehide: 재저장 시도', /\.some\(function \(k\) \{ var r = S\.pending\[k\]; return !!r && r\.memoryOnly === true; \}\)/.test(src) && src.includes("root.addEventListener('beforeunload', function (e) {") && src.includes("root.addEventListener('pagehide', function () { persistMemoryOnlyPending(); });"));
+}
+
 section('결과');
 console.log(`\n────────────────────────────\n결과: ${passed}/${passed + failed} 통과 · 실패 ${failed}`);
 if (failed) { console.log('실패 목록:\n - ' + failures.join('\n - ')); process.exitCode = 1; }
