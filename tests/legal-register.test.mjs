@@ -382,14 +382,25 @@ section('11) 회귀 — 원격 덮어쓰기 방지 · 반기 전환 저장 경�
   const commitCode = commit.replace(/\/\*[\s\S]*?\*\//g, '');
   check('저장 실행: 현재 기간(cur())을 쓰지 않고 레코드의 스냅샷·기간만 저장', !commitCode.includes('cur()') && commit.includes('serializePeriod(rec.snapshot, rec.year, rec.half)'));
   check('저장 실행: await dbSave 뒤 uid 뿐 아니라 epoch·세션까지 재확인', /var r = await dbSave\(uid, snap\);\s*if \(!stillSameAccount\(rec\)\)/.test(commitCode) && src.includes('S.epoch === rec.epoch'));
-  check('저장 실행: 계정이 바뀐 뒤 온 응답은 현재 계정 화면에 반영 안 하고 이전 계정 보관함에 미동기화로 남김', commit.includes("saveLocalPeriod(uid, snap, { synced: false });\n        return { ok: false, stale: true"));
-  check('저장 실행: localStorage 반환값 확인 — 실패 시 저장됨 표시 대신 실패 상태(setLastSaveFailed)', commit.includes('var okLocal = saveLocalPeriod(uid, snap, { synced: false });') && commit.includes('if (!okLocal)') && commit.includes('S.lastSaveFailed = true'));
-  check('saveLocalPeriod 가 lsSet 반환값을 그대로 돌려준다', /function saveLocalPeriod[\s\S]{0,600}return lsSet\(localKey\(uid\)/.test(src));
+  check('저장 실행: 계정이 바뀐 뒤 온 응답은 현재 계정 화면에 반영 안 하고 이전 계정 보관함에 미동기화로 남김', commit.includes('saveLocalPeriod(uid, snap, { synced: false, seq: rec.seq });\n        return { ok: false, stale: true, savedTo: okStale ? \'local\' : \'none\' };'));
+  check('저장 실행: localStorage 반환값 확인 — 실패 시 저장됨 표시 대신 실패 상태(setLastSaveFailed)', commit.includes('var okLocal = saveLocalPeriod(uid, snap, { synced: false, seq: rec.seq });') && commit.includes('if (!okLocal)') && commit.includes('S.lastSaveFailed = true'));
+  check('saveLocalPeriod 가 lsSet 반환값을 그대로 돌려준다', /function saveLocalPeriod[\s\S]{0,900}return lsSet\(localKey\(uid\)/.test(src));
   check('renderSaveState: 저장 실패 문구를 저장됨보다 먼저 표시', src.indexOf('if (S.lastSaveFailed)') > 0 && src.indexOf('if (S.lastSaveFailed)') < src.indexOf("if (S.lastSavedAt) {"));
   const sw = fnBody('switchPeriod', 'function doAddLaw');
   check('switchPeriod: 기간을 바꾸기 전에 대기 저장을 flush(스냅샷은 이미 기간에 묶임)', /flushPending\(false\);\s*\}\s*S\.year = normYear\(year\)/.test(sw));
   const aa = fnBody('applyAuth', 'function setDefaultPeriod');
   check('applyAuth: 초기화 전에 이전 계정의 대기 편집을 보존한다는 순서', /preservePendingForSwitch\(\);\s*S\.auth = snap;\s*S\.epoch\+\+/.test(aa));
+
+  /* --- 회귀(R3): preservePendingForSwitch 실패 시 데이터 유실 · flushPending 이전 rec 덮어쓰기 --- */
+  const pps = fnBody('preservePendingForSwitch', 'function markDirty');
+  check('계정 전환 보존: saveLocalPeriod 성공(true)한 항목만 S.pending 에서 제거 · 실패 항목은 유지 + lastSaveFailed', pps.includes('saveLocalPeriod(rec.uid, rec.snapshot, { synced: false, seq: rec.seq })') && /if \(saved\) delete S\.pending\[k\];/.test(pps) && pps.includes('S.lastSaveFailed = true') && !/S\.pending = \{\}/.test(pps));
+  check('applyAuth: 계정 전환 보존 실패(lastSaveFailed)를 상태 초기화 뒤에도 유지', /var preserveFailed = S\.lastSaveFailed;/.test(aa) && /if \(preserveFailed\) \{ S\.lastSaveFailed = true;/.test(aa));
+  check('저장 대기 레코드: 단조 증가 seq 부여', queued.includes('seq: ++S.pendingSeq') && src.includes('pendingSeq: 0') && src.includes('seq: ++S.pendingSeq, queuedAt: Date.now()'));
+  check('저장 실행: 같은 기간에 더 새로운 대기 레코드(높은 seq)가 있으면 이전 스냅샷으로 덮지 않고 최신 레코드를 우선', src.includes('function pendingNewerThan(uid, key, rec)') && commit.includes('var newerLocal = pendingNewerThan(uid, rec.key, rec);') && commit.includes("return { ok: true, savedTo: 'superseded' };") && commit.includes('var staleNewer = pendingNewerThan(uid, rec.key, rec);'));
+  const flush = fnBody('flushPending', 'async function saveNow');
+  check('flushPending: 실패 복원 시 이미 더 높은 seq 의 새 레코드가 있으면 이전 rec 로 덮어쓰지 않고 보존', /var newerRec = S\.pending\[pk\];/.test(flush) && /if \(newerRec && \(newerRec\.seq \|\| 0\) > \(rec\.seq \|\| 0\)\) continue;\s*rec\.failedAt = Date\.now\(\);\s*S\.pending\[pk\] = rec;/.test(flush));
+  check('flushPending: 이전 계정 레코드를 기기 보관함에도 못 남겼으면 유실 없이 대기 목록에 복원(자동 반복 없음)', /if \(res\.savedTo === 'none'\)/.test(flush) && flush.includes('skip[pk] = true;') && flush.includes('var skip = {};'));
+  check('saveLocalPeriod: 더 낮은 seq 의 미동기화 저장은 더 새로운 미동기화 보관본을 덮지 않는다', /prev\.unsynced === true && prev\.seq > o\.seq\) return true;/.test(src));
   const lm = fnBody('loadMemberData', 'function renderSaveState');
   check('계정 DB 불러오기: mergeRemotePeriods 로 로컬 미동기화 편집을 보존하고 재전송 대기', lm.includes('mergeRemotePeriods(localPeriods, store.meta, remote.periods)') && lm.includes('merged.pushKeys.forEach') && lm.includes('queuePending(uid, p, k, epoch)'));
   check('계정 DB 불러오기: 원격 기간을 무조건 덮어쓰지 않음(직접 대입 없음)', !/periods\[k\] = remote\.periods\[k\]/.test(lm));

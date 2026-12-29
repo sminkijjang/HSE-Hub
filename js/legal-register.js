@@ -814,7 +814,7 @@
     filter: { law: 'all', status: 'all', q: '' },
     ui: { catalogQ: '', expanded: {}, armedReset: false, resetTimer: null, toastTimer: null },
     saving: false, dirty: false, saveTimer: null,
-    pending: {}, flushing: false, flushAgain: false, manualToast: false,
+    pending: {}, pendingSeq: 0, flushing: false, flushAgain: false, manualToast: false,
     lastSaveFailed: false, lastSaveError: '', restoredUnsynced: 0,
     lastSavedAt: '', lastSavedTo: '', sub: 'legal'
   };
@@ -894,9 +894,11 @@
     preservePendingForSwitch();
     S.auth = snap;
     S.epoch++;
+    var preserveFailed = S.lastSaveFailed;   /* 보존 실패는 아래 초기화에서 지우지 않고 유지한다 */
     clearTimeout(S.saveTimer); S.saveTimer = null;
     S.saving = !!S.flushing;
     S.lastSavedAt = ''; S.lastSavedTo = ''; S.lastSaveFailed = false; S.lastSaveError = ''; S.restoredUnsynced = 0;
+    if (preserveFailed) { S.lastSaveFailed = true; S.lastSaveError = 'local_storage_failed'; S.lastSavedTo = 'fail'; }
     S.filter = { law: 'all', status: 'all', q: '' };
     S.ui.armedReset = false;
     if (snap.mode === 'pending') { S.periods = {}; refreshDirtyFlag(); mountAll(); return; }
@@ -983,8 +985,12 @@
     if (!uid || !period) return false;
     var store = loadLocalStore(uid);
     var k = periodKey(period.year, period.half);
+    var prev = store.meta[k] || {};
+    /* 이전 편집(더 낮은 seq)의 미동기화 저장이 이미 더 새로운 미동기화 보관본을 덮지 않게 한다 */
+    if (o.synced !== true && typeof o.seq === 'number' && typeof prev.seq === 'number' && prev.unsynced === true && prev.seq > o.seq) return true;
     store.periods[k] = serializePeriod(period);
     store.meta[k] = { unsynced: !o.synced, savedAt: new Date().toISOString() };
+    if (typeof o.seq === 'number') store.meta[k].seq = o.seq;
     return lsSet(localKey(uid), JSON.stringify({ v: 2, periods: store.periods, meta: store.meta }));
   }
 
@@ -996,6 +1002,11 @@
     var remote = await dbLoad(uid);
     if (epoch !== S.epoch || S.auth.mode !== 'member' || S.auth.uid !== uid) return;
     var store = loadLocalStore(uid);
+    /* 기기 보관함에 남은 seq 보다 새 저장 대기 레코드가 항상 더 높은 seq 를 갖도록 이어 붙인다 */
+    Object.keys(store.meta).forEach(function (mk) {
+      var sq = store.meta[mk] && Number(store.meta[mk].seq);
+      if (isFinite(sq) && sq > S.pendingSeq) S.pendingSeq = sq;
+    });
     var localPeriods = {};
     Object.keys(store.periods).forEach(function (k) {
       var r = store.periods[k];
@@ -1070,20 +1081,36 @@
     var rec = {
       uid: String(uid), key: key || periodKey(period.year, period.half),
       year: normYear(period.year), half: normalizeHalf(period.half),
-      snapshot: serializePeriod(period), epoch: (epoch != null ? epoch : S.epoch), queuedAt: Date.now()
+      snapshot: serializePeriod(period), epoch: (epoch != null ? epoch : S.epoch),
+      seq: ++S.pendingSeq, queuedAt: Date.now()
     };
     S.pending[pendingKey(rec.uid, rec.key)] = rec;
     refreshDirtyFlag();
     return rec;
   }
-  /* 계정 전환 전 — 저장 대기를 이전 계정의 기기 보관함에 '미동기화'로 확정한다 */
+  /* 같은 계정·기간의 저장 대기 레코드 중 rec 보다 더 새로운 편집(높은 seq)이 있으면 그것을 돌려준다 */
+  function pendingNewerThan(uid, key, rec) {
+    var live = S.pending[pendingKey(uid, key)];
+    if (!live || live === rec) return null;
+    return ((live.seq || 0) > (rec.seq || 0)) ? live : null;
+  }
+  /* 계정 전환 전 — 저장 대기를 이전 계정의 기기 보관함에 '미동기화'로 확정한다.
+     기기 보관함에 실제로 저장된 항목만 대기 목록에서 지우고, 실패한 항목은 그대로 남겨
+     재시도 기회를 유지하며 마지막 저장 실패 상태(lastSaveFailed)를 세운다(무음 유실 차단). */
   function preservePendingForSwitch() {
     var keys = Object.keys(S.pending);
+    var failed = 0;
     for (var i = 0; i < keys.length; i++) {
-      var rec = S.pending[keys[i]];
-      if (rec && rec.uid) saveLocalPeriod(rec.uid, rec.snapshot, { synced: false });
+      var k = keys[i];
+      var rec = S.pending[k];
+      if (!rec) { delete S.pending[k]; continue; }
+      var saved = (rec.uid) ? saveLocalPeriod(rec.uid, rec.snapshot, { synced: false, seq: rec.seq }) : false;
+      if (saved) delete S.pending[k];
+      else failed++;
     }
-    S.pending = {};
+    if (failed) { S.lastSaveFailed = true; S.lastSaveError = 'local_storage_failed'; S.lastSavedTo = 'fail'; }
+    else { S.lastSaveFailed = false; S.lastSaveError = ''; S.lastSavedTo = ''; }
+    return failed === 0;
   }
 
   function markDirty() {
@@ -1112,9 +1139,13 @@
       var r = await dbSave(uid, snap);
       if (!stillSameAccount(rec)) {
         /* 기다리는 사이 계정·세션이 바뀌었다 — 응답을 현재 계정 화면에 반영하지 않고
-           편집을 이전 계정의 기기 보관함에 '미동기화'로 남긴다 */
-        saveLocalPeriod(uid, snap, { synced: false });
-        return { ok: false, stale: true, savedTo: 'stale' };
+           편집을 이전 계정의 기기 보관함에 '미동기화'로 남긴다.
+           더 새로운 편집이 있으면 그쪽을 남기고, 기기 보관함 저장 실패도 숨기지 않는다. */
+        var staleNewer = pendingNewerThan(uid, rec.key, rec);
+        var okStale = staleNewer
+          ? saveLocalPeriod(uid, staleNewer.snapshot, { synced: false, seq: staleNewer.seq })
+          : saveLocalPeriod(uid, snap, { synced: false, seq: rec.seq });
+        return { ok: false, stale: true, savedTo: okStale ? 'local' : 'none' };
       }
       if (r && r.ok) {
         S.dbState = 'ok';
@@ -1133,8 +1164,12 @@
       S.lastSavedAt = serverUpdatedAt; S.lastSavedTo = 'db';
       return { ok: true, savedTo: 'db' };
     }
+    /* 기다리는 사이 같은 기간에 더 새로운 편집이 대기 중이면 이전 스냅샷으로 기기 보관함을 덮지 않고
+       다음 차례에 그 최신 레코드를 저장하도록 넘긴다 */
+    var newerLocal = pendingNewerThan(uid, rec.key, rec);
+    if (newerLocal) return { ok: true, savedTo: 'superseded' };
     /* 계정 DB로 저장하지 못했거나(표 없음·오류·연결 전) — 이 기기 계정 보관함에 '미동기화'로 저장 */
-    var okLocal = saveLocalPeriod(uid, snap, { synced: false });
+    var okLocal = saveLocalPeriod(uid, snap, { synced: false, seq: rec.seq });
     if (!same) return { ok: false, stale: true, savedTo: okLocal ? 'local' : 'none' };
     if (!okLocal) {
       S.lastSaveFailed = true; S.lastSaveError = 'local_storage_failed'; S.lastSavedTo = 'fail';
@@ -1157,18 +1192,36 @@
     if (S.flushing) { S.flushAgain = true; return; }
     S.flushing = true; S.saving = true; renderSaveState();
     try {
-      while (Object.keys(S.pending).length) {
-        var keys = Object.keys(S.pending);
+      var skip = {};   /* 이번 실행에서 실패해 다시 시도하지 않을 레코드(자동 반복 없음) */
+      while (true) {
+        var keys = Object.keys(S.pending).filter(function (pk) { return !skip[pk]; });
+        if (!keys.length) break;
         var halt = false;
         for (var i = 0; i < keys.length; i++) {
-          var rec = S.pending[keys[i]];
+          var pk = keys[i];
+          var rec = S.pending[pk];
           if (!rec) continue;
-          delete S.pending[keys[i]];
+          delete S.pending[pk];
           var res = await commitPending(rec, !!S.manualToast);
           S.manualToast = false;
-          if (!res.ok && !res.stale && rec.uid === S.auth.uid) {
+          if (res && res.ok) continue;
+          if (res && res.stale) {
+            /* 이전 계정 레코드 — 기기 보관함에도 못 남겼으면 유실되지 않게 대기 목록에 되돌린다(반복 시도 없음) */
+            if (res.savedTo === 'none') {
+              var staleNow = S.pending[pk];
+              if (!staleNow || (staleNow.seq || 0) <= (rec.seq || 0)) { rec.failedAt = Date.now(); S.pending[pk] = rec; }
+              skip[pk] = true;
+            }
+            continue;
+          }
+          if (rec.uid === S.auth.uid) {
+            /* await 동안 사용자가 같은 기간을 더 새로 편집했으면(높은 seq) 새 레코드를 보존하고
+               이전 rec 로 덮어쓰지 않는다 — 다음 반복에서 최신 레코드를 저장 시도한다 */
+            var newerRec = S.pending[pk];
+            if (newerRec && (newerRec.seq || 0) > (rec.seq || 0)) continue;
             rec.failedAt = Date.now();
-            S.pending[keys[i]] = rec;   /* 다음 편집·수동 저장 때 다시 시도(자동 반복 없음) */
+            S.pending[pk] = rec;   /* 다음 편집·수동 저장 때 다시 시도(자동 반복 없음) */
+            skip[pk] = true;
             halt = true; break;
           }
         }
