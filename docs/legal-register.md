@@ -35,7 +35,8 @@
   - **준수 판정**: 준수 / 일부미흡(관찰) / 미준수 / 미평가 (판정 시 평가일 자동 입력, 오늘 날짜)
   - **평가일 · 담당자/부서 · 증빙자료/근거 · 개선조치 계획 · 완료기한**
 - 대시보드: **총 등록 법규 · 해당 법규 · 준수율(%) · 미준수/일부미흡 건수**.
-  - 준수율 = 준수 ÷ 평가 완료(준수+일부미흡+미준수) × 100. 비해당·미평가는 분모에서 제외(화면에 「평가 완료 N건 기준」 표시).
+  - 준수율 = 준수 ÷ 평가 완료(준수+일부미흡+미준수) × 100. **분모는 평가 완료 항목만**이며 비해당·미평가(미확인)는 분모에서 제외한다.
+  - 화면·Excel·PDF 모두 **분모와 평가 범위(평가 완료 N/해당 M건, coverage %)** 를 함께 표시하고 “잠정치이며 법적 인증이 아니다”를 명시한다(`RATE_DENOM_NOTE`). 평가 전 항목이 있으면 미평가 N건 제외를 표기한다.
   - 상태 칩(준수·일부미흡·미준수·미평가·비해당)과 **법령별 준수율 막대**.
 - 필터: **법령별 선택 · 전체/미준수·일부미흡/미평가/비해당 · 검색**(법령·의무·담당자·증빙·개선조치).
 
@@ -48,9 +49,9 @@
 ### 2-4. 보고서 출력
 | 형식 | 내용 |
 |---|---|
-| **Excel(.xlsx)** | 「준수평가 요약」 (기본정보·법적 근거·ISO·KPI·법령별 준수율·반기 추이) + 「법규등록부·준수평가 상세」 (14열) + 「개선조치(미준수) 목록」. 기존 `js/kma-xlsx.js` (경량 무의존성 OOXML) 재사용. |
+| **Excel(.xlsx)** | 「준수평가 요약」 (기본정보·법적 근거·ISO·KPI·평가 범위·준수율 분모 안내·법령별 준수율·반기 추이) + 「법규등록부·준수평가 상세」 (14열) + 「개선조치(미준수) 목록」. 기존 `js/kma-xlsx.js` (경량 무의존성 OOXML) 재사용. |
 | **CSV** | UTF-8 BOM · 상세 14열 · 쉼표/따옴표/줄바꿈 이스케이프 |
-| **PDF(인쇄)** | A4 세로 `@media print`. `#lrPrintRoot` 만 표시(나머지 화면 숨김). 평가 개요·요약·법령별 준수율·반기 추이·상세·개선조치·서명란(작성/검토/승인)·법적 근거·면책. Ctrl+P(`beforeprint`)도 지원. |
+| **PDF(인쇄)** | A4 세로 `@media print`. `#lrPrintRoot` 만 표시(나머지 화면 숨김). 평가 개요·요약(준수율 라벨에 평가 완료/해당 병기 + 평가 범위·분모 안내 문단)·법령별 준수율·반기 추이·상세·개선조치·서명란(작성/검토/승인)·법적 근거·면책. Ctrl+P(`beforeprint`)도 지원. |
 | JSON 백업/불러오기 | `{schema:'hse-legal-register-v1', period:{...}}` |
 
 ## 3. 권한 — 비회원 예시 vs 정회원 저장
@@ -68,13 +69,21 @@
     `from('hse_legal_registers').select(...)` (불러오기) / `.upsert({user_id, period_year, period_half, data}, {onConflict:'user_id,period_year,period_half'})` (저장).
   - **운영 반영 전 Supabase SQL 실행 필요**: `supabase/hse_legal_registers.sql`.
   - 표가 아직 없거나(PGRST205 등) 저장이 실패하면 **이 기기의 계정 전용 보관함**(`localStorage hsehub.legalreg.local.u.<uid>.v1`)에 저장하고 상태 문구로 안내한다(`계정 DB 표 없음 — 이 기기 보관함에 저장됨`). **운영 DB는 임의로 변경하지 않는다.**
-- 자동 저장: 변경 후 0.9초 디바운스 + [계정에 저장] 버튼. 다른 계정으로 바뀌면 저장 응답을 버린다(epoch 검사).
-- 저장 데이터에는 사용자가 입력한 자기평가 내용만 담는다(법령 후보는 `lawsData.json` 에서 매번 읽음). 개인정보·회사 기밀 입력 금지 안내.
+- 자동 저장·기간/계정 경합 방지(2026-12-29 릴리 리뷰 보완):
+  - 편집할 때마다 **편집 시점의 계정 uid · 기간 키 · 스냅샷(deep copy) · epoch** 를 붙잡은 저장 대기 레코드(`S.pending[uid|key]`)를 만든다. 0.9초 디바운스 타이머는 이 레코드만 소비하며 실행 시점의 현재 기간(`cur()`)을 저장하지 않는다.
+  - **반기 전환(`switchPeriod`)**: 바꾸기 전에 대기 레코드를 즉시 flush한다. 레코드가 자기 기간 키·스냅샷을 들고 있어 빠른 편집 후 전환해도 원래 기간으로 저장되고 다른 기간이 섞이지 않는다.
+  - **계정/epoch 변경(`applyAuth`)**: 초기화 전에 이전 계정의 대기 편집을 그 계정의 기기 보관함(localStorage)에 `unsynced` 로 확정 보존한다. DB 응답을 `await` 한 뒤에는 uid 뿐 아니라 **epoch(세션)** 까지 다시 확인해, 기다리는 사이 계정이 바뀌었으면 응답을 현재 계정 화면에 반영하지 않고 이전 계정 보관함에 미동기화로 남긴다.
+  - **계정 DB 불러오기**: `mergeRemotePeriods()` 로 로컬/원격을 병합한다. 이 기기의 미동기화 편집(`unsynced`)이거나 로컬 `updatedAt` 이 원격보다 최신이면 원격으로 덮어쓰지 않고 보존한 뒤 계정 DB로 다시 올린다(원격에 없는 로컬 기간도 보존·재전송). 삭제되었거나 동일 시각·원격 최신이면 원격을 따른다.
+  - **localStorage 실패 처리**: `saveLocalPeriod()` 가 `lsSet` 반환값을 그대로 돌려주고, 실패하면 화면은 “저장 실패 — 계정 DB에도 이 기기 보관함에도 저장하지 못했습니다”를 표시하며(저장됨이라고 속이지 않음) dirty 와 실패 레코드를 유지한다. 수동 저장 시 토스트로도 안내한다.
+- 저장 데이터에는 사용자가 입력한 자기평가 내용만 담는다(법령 후보는 `lawsData.json` 에서 매번 읽음). 사업장명·담당자·부서·증빙에는 개인정보·회사 기밀 입력 금지 안내(화면 기본정보 섹션·SQL 주석).
 
 ### SQL 마이그레이션 — `supabase/hse_legal_registers.sql`
 - `period_year smallint check (2000~2100)`, `period_half text check ('H1','H2')`, `data jsonb`
 - unique `(user_id, period_year, period_half)`, `updated_at` 트리거(`jsa_touch_updated_at` 재사용)
-- RLS select/insert/update/delete `using (user_id = auth.uid())`, `grant ... to authenticated`, `revoke all from anon`
+- **서버 인가(정회원 역할 검증)**: `public.hse_can_use_legal_registers()` — `SECURITY DEFINER` + `search_path` 고정으로 `public.member_profiles.role in ('member','admin','super_admin')` 인 경우에만 true(pending/suspended/행 없음은 거부). `public·anon` 실행 회수, `authenticated` 만 실행. 전제: `supabase/member_roles.sql` 적용.
+- RLS select/insert/update/delete 모두 `user_id = auth.uid() and public.hse_can_use_legal_registers()`. 관리자도 다른 회원 행은 읽지 못한다(본인 행만). `grant ... to authenticated`, `revoke all from anon`.
+- 주석에 **화면 권한 잠금은 UX 일 뿐 인가 경계는 서버(RLS+역할 함수)** 임을 명시. `data` 의 사업장명·담당자·부서·증빙·개선조치는 민감할 수 있으므로 데이터 최소화 안내(식별번호·연락처·계약 내용 금지, 증빙은 문서명·보관 위치 권장).
+- ⚠️ **운영 DB 미적용** — 이 파일은 아직 운영 Supabase 에 실행하지 않았다.
 
 ## 4. 파일
 
@@ -84,19 +93,19 @@
 | `css/legal-register.css` (신규) | 패널 하위 탭 `.cl-subtab`, 카드·목록·대시보드·모바일·A4 인쇄(`@media print`) |
 | `index.html` | `#panel-checklist` 하위 탭 2개로 재구성(기존 체크리스트 요소 보존), CSS/JS 연결, `go('checklist')` 에서 `HLR.boot()`, 상단 메뉴 라벨 3곳 + 도구 칩 라벨 갱신 |
 | `supabase/hse_legal_registers.sql` (신규) | 계정 저장 테이블 DDL·RLS (운영 미적용) |
-| `tests/legal-register.test.mjs` (신규) | 단위 126개 |
-| `tests/legal-register.browser.mjs` (신규) | 실제 브라우저 137개 (데스크톱 1440 · 모바일 390) |
+| `tests/legal-register.test.mjs` (신규) | 단위 159개 |
+| `tests/legal-register.browser.mjs` (신규) | 실제 브라우저 160개 (데스크톱 1440 · 모바일 390 · 저장 회귀 시나리오) |
 | `deliverables/legal-register/` | 스크린샷(guest/member/모바일), `sample-export.xlsx` · `.csv` · `sample-backup.json` · `sample-report-a4.pdf` |
 
 ## 5. 검증 결과
 
 ```
-node tests/legal-register.test.mjs        # 126/126 통과
-node tests/legal-register.browser.mjs     # 137/137 통과
+node tests/legal-register.test.mjs        # 159/159 통과
+node tests/legal-register.browser.mjs     # 160/160 통과
 ```
 
-- 단위: 법적 근거/ISO 문구, 카탈로그=lawsData 1:1, 프로파일 추천(조건별·없는 법령 0), 핵심의무·조항·직접 항목 등록/중복/삭제, 적용·판정·집계(준수율 분모), 필터·검색, 연도·반기 키·직전 반기 복사·추이, 예시 데이터, CSV BOM/이스케이프, XLSX 3시트 구조, 인쇄 HTML(XSS 이스케이프 포함), JSON 왕복·정규화, SQL 정적 검사, index 연결·개인정보/회사명 0.
-- 브라우저: 비회원 예시 배지·읽기 전용 잠금(80개 입력칸·버튼 disabled + 강제 클릭 차단), 기존 40항목 체크리스트 동작 보존, 정회원 로그인(`HSEAuth.testSession` + 합성 Supabase REST 가로채기) → 프로파일 추천 → 등록 → 판정·메모 → 필터 → 연도/반기 전환 → 직전 반기 복사 → 저장(upsert) → 새로고침 후 불러오기 → Excel(openpyxl 검증)·CSV·JSON·PDF(A4, 451KB) → 계정 DB 없음 fallback, 모바일 390 가로 넘침 0, JS 오류 0.
+- 단위: 법적 근거/ISO 문구, 카탈로그=lawsData 1:1, 프로파일 추천(조건별·없는 법령 0), 핵심의무·조항·직접 항목 등록/중복/삭제, 적용·판정·집계(준수율 분모·평가 범위 coverage), 필터·검색, 연도·반기 키·직전 반기 복사·추이, 예시 데이터, CSV BOM/이스케이프, XLSX 3시트 구조(평가 범위·준수율 분모 안내 포함), 인쇄 HTML(XSS 이스케이프 포함·평가 범위 문단), JSON 왕복·정규화, SQL 정적 검사(역할 함수·정책·주석), index 연결·개인정보/회사명 0, **회귀 33건**: `mergeRemotePeriods` 로컬 미동기화 편집 보존 6, coverage·분모 표기 9, SQL 역할·인가 경계 주석 6, 저장 스냅샷·기간/계정 격리·localStorage 실패 정적 검사 12.
+- 브라우저: 비회원 예시 배지·읽기 전용 잠금(80개 입력칸·버튼 disabled + 강제 클릭 차단), 기존 40항목 체크리스트 동작 보존, 정회원 로그인(`HSEAuth.testSession` + 합성 Supabase REST 가로채기) → 프로파일 추천 → 등록 → 판정·메모 → 필터 → 연도/반기 전환 → 직전 반기 복사 → 저장(upsert) → 새로고침 후 불러오기 → Excel(openpyxl 검증)·CSV·JSON·PDF(A4) → 계정 DB 없음 fallback, 모바일 390 가로 넘침 0, JS 오류 0. **회귀(섹션 6) 23건**: 6a 빠른 편집 직후 반기 전환(타이머 오저장·유실 방지), 6b 원격 로드의 로컬 미동기화 편집 보존·재전송, 6c localStorage 실패 안내·dirty 유지, 6d 계정 전환 중 편집 보존·재로그인 복원, 6e 지연 저장 응답의 epoch 폐기.
 
 ### 참고 — 로컬 재현
 ```

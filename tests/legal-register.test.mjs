@@ -307,6 +307,95 @@ section('10) 저장 SQL · 화면 연결부 정적 검사 · 개인정보/회사
   check('소스: 표시용 이모지 없음(장식 이모지 미사용)', !/[\u{1F300}-\u{1FAFF}]/u.test(src));
 }
 
+section('11) 회귀 — 원격 덮어쓰기 방지 · 반기 전환 저장 경합 · localStorage 실패 · SQL 권한/준수율 표기');
+{
+  /* --- 원격/로컬 병합: 로컬 미동기화 편집 보존 --- */
+  const lp = HLR.emptyPeriod(2026, 'H2');
+  HLR.addCustomItem(lp, { lawName: '로컬 규정', requirement: '이 기기에서만 아직 계정 DB로 못 올린 편집' }, { id: 'local:1' });
+  lp.updatedAt = '2026-12-29T10:00:00.000Z';
+  const rpOld = HLR.emptyPeriod(2026, 'H2');
+  HLR.addCustomItem(rpOld, { lawName: '원격 규정', requirement: '원격에 있던 예전 항목' }, { id: 'remote:1' });
+  rpOld.updatedAt = '2026-12-29T09:00:00.000Z';
+  const rpNew = HLR.emptyPeriod(2026, 'H2');
+  HLR.addCustomItem(rpNew, { lawName: '원격 규정', requirement: '원격 최신 항목' }, { id: 'remote:2' });
+  rpNew.updatedAt = '2026-12-29T12:00:00.000Z';
+
+  const m1 = HLR.mergeRemotePeriods({ '2026:H2': lp }, { '2026:H2': { unsynced: true } }, { '2026:H2': rpNew });
+  check('병합: unsynced 로컬 편집은 원격이 더 최신이어도 덮어쓰지 않고 보존 + 재전송 대상', m1.periods['2026:H2'].items[0].id === 'local:1' && m1.pushKeys.includes('2026:H2') && m1.pulledRemoteKeys.length === 0 && m1.keptLocalKeys.includes('2026:H2'), JSON.stringify(m1.pushKeys));
+  const m2 = HLR.mergeRemotePeriods({ '2026:H2': lp }, {}, { '2026:H2': rpOld });
+  check('병합: meta 없이도 로컬 updatedAt 이 원격보다 최신이면 로컬 보존 + 재전송', m2.periods['2026:H2'].items[0].id === 'local:1' && m2.pushKeys.includes('2026:H2'));
+  const m3 = HLR.mergeRemotePeriods({ '2026:H2': lp }, { '2026:H2': { unsynced: false } }, { '2026:H2': rpNew });
+  check('병합: 동기화 완료(unsynced=false)이고 원격이 더 최신이면 원격으로 갱신', m3.periods['2026:H2'].items[0].id === 'remote:2' && m3.pushKeys.length === 0 && m3.pulledRemoteKeys.includes('2026:H2'));
+  const rpSame = HLR.emptyPeriod(2026, 'H2'); HLR.addCustomItem(rpSame, { lawName: '원격 규정', requirement: '같은 시각 원격' }, { id: 'remote:3' }); rpSame.updatedAt = lp.updatedAt;
+  const m4 = HLR.mergeRemotePeriods({ '2026:H2': lp }, { '2026:H2': { unsynced: false } }, { '2026:H2': rpSame });
+  check('병합: 시각이 같으면 원격을 따른다(동기화 완료 상태)', m4.periods['2026:H2'].items[0].id === 'remote:3' && m4.pushKeys.length === 0);
+  const m5 = HLR.mergeRemotePeriods({ '2026:H1': lp }, {}, {});
+  check('병합: 원격에 없는 로컬 기간은 보존하고 재전송 대상으로 표시', !!m5.periods['2026:H1'] && m5.pushKeys.includes('2026:H1') && m5.pulledRemoteKeys.length === 0);
+  const m6 = HLR.mergeRemotePeriods({}, {}, { '2026:H2': rpNew });
+  check('병합: 로컬 자료가 없으면 원격 그대로 사용', m6.periods['2026:H2'].items[0].id === 'remote:2' && m6.pushKeys.length === 0 && m6.pulledRemoteKeys.includes('2026:H2'));
+
+  /* --- 준수율 분모 · 평가 범위(coverage) 표기 --- */
+  const cp = HLR.emptyPeriod(2026, 'H2');
+  HLR.addLawCheckpoints(cp, LAWS, 'osh');   /* 5건 */
+  const cids = cp.items.map((x) => x.id);
+  HLR.updateItem(cp, cids[0], { status: 'compliant' });
+  HLR.updateItem(cp, cids[1], { status: 'partial' });
+  HLR.updateItem(cp, cids[2], { status: 'noncompliant' });
+  HLR.updateItem(cp, cids[3], { status: 'unassessed' });
+  HLR.updateItem(cp, cids[4], { applicability: 'na' });
+  const cs = HLR.computeSummary(cp.items);
+  check('평가 범위: 해당 4 · 평가 완료 3 → coverage 75% · 준수율 33%(평가 완료 분모)', cs.applicable === 4 && cs.evaluated === 3 && cs.coverage === 75 && cs.rate === 33, JSON.stringify({ cov: cs.coverage, rate: cs.rate }));
+  check('법령별 coverage 도 함께 계산', cs.byLaw[0].coverage === 75 && cs.byLaw[0].evaluated === 3 && cs.byLaw[0].applicable === 4);
+  check('평가 전(전부 미평가) → coverage 0% · 준수율 null (분모 없음)', (() => { const z = HLR.computeSummary([HLR.normalizeItem({ status: 'unassessed' })]); return z.coverage === 0 && z.rate === null && z.evaluated === 0; })());
+  check('RATE_DENOM_NOTE: 평가 완료 분모 · 미평가 제외 잠정치 · 법적 인증 아님 표기', HLR.RATE_DENOM_NOTE.includes('평가 완료') && HLR.RATE_DENOM_NOTE.includes('제외') && HLR.RATE_DENOM_NOTE.includes('법적 인증이 아닙니다'));
+  const sample = HLR.buildSamplePeriods(LAWS);
+  const sh1 = HLR.computeSummary(sample['2026:H1'].items);
+  check('예시 H1: 평가 완료 14/15 → coverage 93% · 준수율 71%', sh1.evaluated === 14 && sh1.applicable === 15 && sh1.coverage === 93 && sh1.rate === 71, JSON.stringify({ cov: sh1.coverage, rate: sh1.rate }));
+  const covSheets = HLR.buildXlsxSheets(sample['2026:H2'], [], { generatedAt: '2026-12-29 13:00' });
+  const covRows = covSheets[0].rows;
+  check('Excel 요약: 평가 범위(평가 완료/해당) 행 15/15 (100%)', covRows.some((r) => r[0] === '평가 범위(평가 완료/해당)' && r[1] === '15/15 (100%)'), JSON.stringify(covRows.find((r) => r[0] === '평가 범위(평가 완료/해당)')));
+  check('Excel 요약: 준수율 분모 안내 행(평가 완료 기준 · 법적 인증 아님)', covRows.some((r) => r[0] === '준수율 분모' && String(r[1]).includes('평가 완료') && String(r[1]).includes('법적 인증이 아닙니다')));
+  const covHtml = HLR.buildPrintHtml(sample['2026:H2'], { generatedAt: '2026-12-29 13:00', dataAsOf: LAWS.meta.dataAsOf });
+  check('PDF: 준수율 라벨에 평가 완료/해당 병기(15/15건 기준)', covHtml.includes('평가 완료 15/15건 기준'));
+  check('PDF: 평가 범위·분모·법적 인증 아님 안내 문단', covHtml.includes('평가 범위: 해당 15건 중 평가 완료 15건(100%)') && covHtml.includes(HLR.RATE_DENOM_NOTE));
+
+  /* --- SQL: 서버 역할 검증(정회원)·인가 경계 주석·민감 필드 최소화 --- */
+  const sql = fs.readFileSync(path.join(ROOT, 'supabase/hse_legal_registers.sql'), 'utf8');
+  check('SQL: 정회원 역할 함수 hse_can_use_legal_registers (SECURITY DEFINER · search_path 고정)', sql.includes('create or replace function public.hse_can_use_legal_registers()') && /security definer\s+set search_path = public, auth/.test(sql));
+  check('SQL: 역할 함수는 member_profiles.role in (member, admin, super_admin) 만 허용', sql.includes('from public.member_profiles mp') && sql.includes("mp.role in ('member', 'admin', 'super_admin')") && sql.includes('mp.user_id = auth.uid()'));
+  check('SQL: 4개 정책 모두 본인 행 + 정회원 역할 함수를 함께 요구(5곳: select 1·insert 1·update 2·delete 1)', (sql.match(/user_id = auth\.uid\(\) and public\.hse_can_use_legal_registers\(\)/g) || []).length === 5, String((sql.match(/user_id = auth\.uid\(\) and public\.hse_can_use_legal_registers\(\)/g) || []).length));
+  check('SQL: 역할 함수는 public·anon 실행 금지 · authenticated 만 허용', sql.includes('revoke all on function public.hse_can_use_legal_registers() from public') && sql.includes('revoke all on function public.hse_can_use_legal_registers() from anon') && sql.includes('grant execute on function public.hse_can_use_legal_registers() to authenticated'));
+  check('SQL: 서버가 유일한 인가 경계 · UI는 UX 일 뿐 · 관리자도 타인 행 못 읽음 주석', sql.includes('유일한 인가 경계') && sql.includes('UX 일 뿐') && sql.includes('다른 회원의 법규등록부 행은 읽지 못한다') && sql.includes('member_roles.sql'));
+  check('SQL: 민감 필드(사업장명·담당자·부서·증빙) 최소화·입력 금지 주석', sql.includes('민감할 수 있는 값') && sql.includes('사업장명·담당자·부서·증빙') && sql.includes('운영 DB 미적용'));
+
+  /* --- 소스 정적 검사: 편집 시점 스냅샷·기간/계정 격리·저장 실패 표면화 --- */
+  const src = fs.readFileSync(path.join(ROOT, 'js/legal-register.js'), 'utf8');
+  const fnBody = (name, nextMarker) => {
+    const i = src.indexOf('function ' + name + '(');
+    if (i < 0) return '';
+    const j = nextMarker ? src.indexOf(nextMarker, i + 10) : src.length;
+    return src.slice(i, j > i ? j : i + 4000);
+  };
+  const queued = fnBody('queuePending', 'function preservePendingForSwitch');
+  check('저장 대기 레코드: 편집 시점의 기간 key·스냅샷·epoch 를 붙잡는다', queued.includes('snapshot: serializePeriod(period)') && queued.includes('key: key || periodKey') && queued.includes('epoch:'));
+  const commit = fnBody('commitPending', 'async function flushPending');
+  const commitCode = commit.replace(/\/\*[\s\S]*?\*\//g, '');
+  check('저장 실행: 현재 기간(cur())을 쓰지 않고 레코드의 스냅샷·기간만 저장', !commitCode.includes('cur()') && commit.includes('serializePeriod(rec.snapshot, rec.year, rec.half)'));
+  check('저장 실행: await dbSave 뒤 uid 뿐 아니라 epoch·세션까지 재확인', /var r = await dbSave\(uid, snap\);\s*if \(!stillSameAccount\(rec\)\)/.test(commitCode) && src.includes('S.epoch === rec.epoch'));
+  check('저장 실행: 계정이 바뀐 뒤 온 응답은 현재 계정 화면에 반영 안 하고 이전 계정 보관함에 미동기화로 남김', commit.includes("saveLocalPeriod(uid, snap, { synced: false });\n        return { ok: false, stale: true"));
+  check('저장 실행: localStorage 반환값 확인 — 실패 시 저장됨 표시 대신 실패 상태(setLastSaveFailed)', commit.includes('var okLocal = saveLocalPeriod(uid, snap, { synced: false });') && commit.includes('if (!okLocal)') && commit.includes('S.lastSaveFailed = true'));
+  check('saveLocalPeriod 가 lsSet 반환값을 그대로 돌려준다', /function saveLocalPeriod[\s\S]{0,600}return lsSet\(localKey\(uid\)/.test(src));
+  check('renderSaveState: 저장 실패 문구를 저장됨보다 먼저 표시', src.indexOf('if (S.lastSaveFailed)') > 0 && src.indexOf('if (S.lastSaveFailed)') < src.indexOf("if (S.lastSavedAt) {"));
+  const sw = fnBody('switchPeriod', 'function doAddLaw');
+  check('switchPeriod: 기간을 바꾸기 전에 대기 저장을 flush(스냅샷은 이미 기간에 묶임)', /flushPending\(false\);\s*\}\s*S\.year = normYear\(year\)/.test(sw));
+  const aa = fnBody('applyAuth', 'function setDefaultPeriod');
+  check('applyAuth: 초기화 전에 이전 계정의 대기 편집을 보존한다는 순서', /preservePendingForSwitch\(\);\s*S\.auth = snap;\s*S\.epoch\+\+/.test(aa));
+  const lm = fnBody('loadMemberData', 'function renderSaveState');
+  check('계정 DB 불러오기: mergeRemotePeriods 로 로컬 미동기화 편집을 보존하고 재전송 대기', lm.includes('mergeRemotePeriods(localPeriods, store.meta, remote.periods)') && lm.includes('merged.pushKeys.forEach') && lm.includes('queuePending(uid, p, k, epoch)'));
+  check('계정 DB 불러오기: 원격 기간을 무조건 덮어쓰지 않음(직접 대입 없음)', !/periods\[k\] = remote\.periods\[k\]/.test(lm));
+  check('화면·보고서에 준수율 분모 안내(RATE_DENOM_NOTE) 사용', src.includes('id="lrRateNote"') && src.includes("s1.push(['준수율 분모', RATE_DENOM_NOTE])") && src.includes('lr-print-note'));
+}
+
 section('결과');
 console.log(`\n────────────────────────────\n결과: ${passed}/${passed + failed} 통과 · 실패 ${failed}`);
 if (failed) { console.log('실패 목록:\n - ' + failures.join('\n - ')); process.exitCode = 1; }

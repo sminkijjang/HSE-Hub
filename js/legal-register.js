@@ -33,6 +33,9 @@
   var LEGAL_BASIS_SHORT = '중대재해처벌법 시행령 제5조 제2항 제1호·제2호(법 제4조 제1항 제4호)';
   var LEGAL_BASIS = '중대재해처벌법 시행령 제5조 제2항 제1호·제2호(법 제4조 제1항 제4호) — 안전·보건 관계 법령에 따른 의무를 이행했는지 반기 1회 이상 점검하고, 이행되지 않은 사실이 확인되면 인력 배치·예산 추가 편성 등 필요한 조치를 해야 합니다.';
   var ISO_LINE = 'ISO 45001 · ISO 14001 법규준수평가 대응';
+  /* 준수율 분모 — 평가 완료(준수+일부미흡+미준수)만. 비해당·미평가(미확인)는 분모에서 빠지므로
+     화면·Excel·PDF 어디에서나 분모와 평가 범위(평가 완료/해당)를 함께 밝히고 법적 인증이 아님을 적는다. */
+  var RATE_DENOM_NOTE = '준수율 = 준수 ÷ 평가 완료(준수+일부미흡+미준수) × 100. 비해당·미평가(미확인) 항목은 분모에서 제외한 잠정치이며 법적 인증이 아닙니다.';
 
   var STATUS_LABEL = { compliant: '준수', partial: '일부미흡', noncompliant: '미준수', unassessed: '미평가' };
   var STATUS_ORDER = ['compliant', 'partial', 'noncompliant', 'unassessed'];
@@ -333,10 +336,11 @@
 
   /* ------------------------------ 집계 · 필터 · 추이 ------------------------------ */
   function rateOf(compliant, evaluated) { return evaluated > 0 ? Math.round((compliant / evaluated) * 100) : null; }
+  function coverageOf(evaluated, applicable) { return applicable > 0 ? Math.round((evaluated / applicable) * 100) : null; }
   function computeSummary(items) {
     var s = {
       total: 0, applicable: 0, na: 0, compliant: 0, partial: 0, noncompliant: 0, unassessed: 0,
-      evaluated: 0, rate: null, byLaw: []
+      evaluated: 0, rate: null, coverage: null, byLaw: []
     };
     var map = {}, order = [];
     (items || []).forEach(function (it) {
@@ -345,7 +349,7 @@
       var key = it.lawId || ('custom:' + (it.lawName || ''));
       var g = map[key];
       if (!g) {
-        g = map[key] = { lawId: key, lawName: it.lawName || '', lawShort: it.lawShort || it.lawName || '', total: 0, applicable: 0, na: 0, compliant: 0, partial: 0, noncompliant: 0, unassessed: 0, evaluated: 0, rate: null };
+        g = map[key] = { lawId: key, lawName: it.lawName || '', lawShort: it.lawShort || it.lawName || '', total: 0, applicable: 0, na: 0, compliant: 0, partial: 0, noncompliant: 0, unassessed: 0, evaluated: 0, rate: null, coverage: null };
         order.push(key);
       }
       g.total++;
@@ -359,10 +363,12 @@
     });
     s.evaluated = s.compliant + s.partial + s.noncompliant;
     s.rate = rateOf(s.compliant, s.evaluated);
+    s.coverage = coverageOf(s.evaluated, s.applicable);
     order.forEach(function (k) {
       var g = map[k];
       g.evaluated = g.compliant + g.partial + g.noncompliant;
       g.rate = rateOf(g.compliant, g.evaluated);
+      g.coverage = coverageOf(g.evaluated, g.applicable);
       s.byLaw.push(g);
     });
     return s;
@@ -427,6 +433,46 @@
     return { ok: true, copied: cur.items.length, from: pk };
   }
 
+  /* ------------------------------ 로컬/원격 불러오기 병합 ------------------------------ */
+  /* 계정 DB(원격)와 이 기기 보관함(localStorage)에 같은 기간이 있을 때,
+     이 기기의 미동기화 편집(meta.unsynced)이거나 로컬 updatedAt 이 원격보다 최신이면
+     원격으로 덮어쓰지 않고 로컬을 보존하며 재전송 대상(pushKeys)으로 돌려준다. */
+  function periodTimeMs(p) {
+    var t = (p && p.updatedAt) ? Date.parse(String(p.updatedAt)) : NaN;
+    return isFinite(t) ? t : NaN;
+  }
+  function mergeRemotePeriods(localPeriods, localMeta, remotePeriods) {
+    var lp = localPeriods || {}, lm = localMeta || {}, rp = remotePeriods || {};
+    var out = { periods: {}, pushKeys: [], keptLocalKeys: [], pulledRemoteKeys: [] };
+    Object.keys(lp).forEach(function (k) { if (lp[k]) out.periods[k] = lp[k]; });
+    Object.keys(rp).forEach(function (k) {
+      var remoteP = rp[k];
+      if (!remoteP) return;
+      var localP = out.periods[k];
+      var meta = lm[k] || {};
+      var keepLocal = false;
+      if (localP) {
+        if (meta.unsynced === true) keepLocal = true;
+        else {
+          var tLocal = periodTimeMs(localP), tRemote = periodTimeMs(remoteP);
+          if (isFinite(tLocal) && (!isFinite(tRemote) || tLocal > tRemote)) keepLocal = true;
+        }
+      }
+      if (keepLocal) {
+        out.keptLocalKeys.push(k);
+        if (out.pushKeys.indexOf(k) === -1) out.pushKeys.push(k);
+      } else {
+        out.periods[k] = remoteP;
+        out.pulledRemoteKeys.push(k);
+      }
+    });
+    Object.keys(lp).forEach(function (k) {
+      if (!lp[k] || rp[k]) return;
+      if (out.pushKeys.indexOf(k) === -1) out.pushKeys.push(k);   /* 원격에 없는 이 기기 기간 — 보존하고 올린다 */
+    });
+    return out;
+  }
+
   /* ------------------------------ 보고서용 행·CSV·Excel ------------------------------ */
   function refLabel(it) {
     if (it.source === 'article') return (trim(it.ref) + ' ' + trim(it.title)).trim() || it.ref || it.title || '';
@@ -478,9 +524,11 @@
     s1.push(['미준수', s.noncompliant]);
     s1.push(['미평가', s.unassessed]);
     s1.push(['평가 완료', s.evaluated]);
+    s1.push(['평가 범위(평가 완료/해당)', s.evaluated + '/' + s.applicable + (s.coverage == null ? '' : ' (' + s.coverage + '%)')]);
     s1.push(['준수율(%)', s.rate == null ? '-' : s.rate]);
+    s1.push(['준수율 분모', RATE_DENOM_NOTE]);
     s1.push([]);
-    s1.push(['법령별 준수율', '총 등록', '해당', '준수', '일부미흡', '미준수', '미평가', '비해당', '준수율(%)']);
+    s1.push(['법령별 준수율(평가 완료 기준)', '총 등록', '해당', '준수', '일부미흡', '미준수', '미평가', '비해당', '준수율(%)']);
     s.byLaw.forEach(function (g) {
       s1.push([g.lawName + (g.lawShort && g.lawShort !== g.lawName ? ' (' + g.lawShort + ')' : ''), g.total, g.applicable, g.compliant, g.partial, g.noncompliant, g.unassessed, g.na, g.rate == null ? '-' : g.rate]);
     });
@@ -546,13 +594,14 @@
     h += '<div class="lr-print-sum">';
     h += '<div class="lr-print-kpi"><b>총 등록</b><span>' + s.total + '</span></div>';
     h += '<div class="lr-print-kpi"><b>해당</b><span>' + s.applicable + '</span></div>';
-    h += '<div class="lr-print-kpi is-rate"><b>준수율 (평가 완료 ' + s.evaluated + '건 기준)</b><span>' + esc(rateText) + '</span></div>';
+    h += '<div class="lr-print-kpi is-rate"><b>준수율 (평가 완료 ' + s.evaluated + '/' + s.applicable + '건 기준)</b><span>' + esc(rateText) + '</span></div>';
     h += '<div class="lr-print-kpi is-issue"><b>미준수 · 일부미흡</b><span>' + (s.noncompliant + s.partial) + '</span></div>';
     h += '<div class="lr-print-kpi"><b>준수</b><span>' + s.compliant + '</span></div>';
     h += '<div class="lr-print-kpi"><b>일부미흡</b><span>' + s.partial + '</span></div>';
     h += '<div class="lr-print-kpi"><b>미준수</b><span>' + s.noncompliant + '</span></div>';
     h += '<div class="lr-print-kpi"><b>미평가 · 비해당</b><span>' + s.unassessed + ' · ' + s.na + '</span></div>';
     h += '</div>';
+    h += '<p class="lr-print-note">평가 범위: 해당 ' + s.applicable + '건 중 평가 완료 ' + s.evaluated + '건(' + (s.coverage == null ? '-' : s.coverage + '%') + '), 미평가 ' + s.unassessed + '건은 준수율 분모에서 제외. ' + esc(RATE_DENOM_NOTE) + '</p>';
 
     h += '<h2>2. 법령별 준수율</h2>';
     h += '<table><colgroup><col style="width:22%"><col style="width:8%"><col style="width:7%"><col style="width:7%"><col style="width:7%"><col style="width:7%"><col style="width:7%"><col style="width:7%"><col style="width:7%"><col style="width:10%"></colgroup>';
@@ -742,7 +791,7 @@
     DETAIL_HEADER: DETAIL_HEADER,
     esc: esc, todayStr: todayStr, nowText: nowText, stamp: stamp, trim: trim,
     periodKey: periodKey, periodLabel: periodLabel, prevPeriodKey: prevPeriodKey, normalizeHalf: normalizeHalf, normYear: normYear,
-    buildCatalog: buildCatalog, recommendLaws: recommendLaws,
+    buildCatalog: buildCatalog, recommendLaws: recommendLaws, mergeRemotePeriods: mergeRemotePeriods, RATE_DENOM_NOTE: RATE_DENOM_NOTE,
     emptyPeriod: emptyPeriod, normalizePeriod: normalizePeriod, normalizeItem: normalizeItem, serializePeriod: serializePeriod,
     addLawCheckpoints: addLawCheckpoints, addArticle: addArticle, addCustomItem: addCustomItem, updateItem: updateItem, removeItem: removeItem,
     computeSummary: computeSummary, filterItems: filterItems, buildTrend: buildTrend, copyPreviousInto: copyPreviousInto,
@@ -764,7 +813,9 @@
     dbState: 'none', year: 0, half: 'H2', periods: {},
     filter: { law: 'all', status: 'all', q: '' },
     ui: { catalogQ: '', expanded: {}, armedReset: false, resetTimer: null, toastTimer: null },
-    saving: false, dirty: false, pendingSave: false, saveTimer: null,
+    saving: false, dirty: false, saveTimer: null,
+    pending: {}, flushing: false, flushAgain: false, manualToast: false,
+    lastSaveFailed: false, lastSaveError: '', restoredUnsynced: 0,
     lastSavedAt: '', lastSavedTo: '', sub: 'legal'
   };
 
@@ -838,17 +889,22 @@
     applyAuth(snap);
   }
   function applyAuth(snap) {
+    /* 계정·세션이 바뀌기 전에 아직 저장되지 않은 편집을 이전 계정의 기기 보관함에 '미동기화'로 확정 저장한다
+       — 초기화보다 먼저 보존하므로 계정 전환 중 편집이 유실되지 않는다. */
+    preservePendingForSwitch();
     S.auth = snap;
     S.epoch++;
-    clearTimeout(S.saveTimer);
-    S.saving = false; S.dirty = false; S.pendingSave = false; S.lastSavedAt = ''; S.lastSavedTo = '';
+    clearTimeout(S.saveTimer); S.saveTimer = null;
+    S.saving = !!S.flushing;
+    S.lastSavedAt = ''; S.lastSavedTo = ''; S.lastSaveFailed = false; S.lastSaveError = ''; S.restoredUnsynced = 0;
     S.filter = { law: 'all', status: 'all', q: '' };
     S.ui.armedReset = false;
-    if (snap.mode === 'pending') { S.periods = {}; mountAll(); return; }
-    if (snap.mode === 'member') { S.dbState = 'pending'; loadMemberData(snap.uid, S.epoch); return; }
+    if (snap.mode === 'pending') { S.periods = {}; refreshDirtyFlag(); mountAll(); return; }
+    if (snap.mode === 'member') { S.dbState = 'pending'; refreshDirtyFlag(); loadMemberData(snap.uid, S.epoch); return; }
     S.periods = buildSamplePeriods(S.lawsData);
     S.dbState = 'guest';
     setDefaultPeriod(true);
+    refreshDirtyFlag();
     mountAll();
   }
 
@@ -907,18 +963,29 @@
     } catch (e) { return { ok: false, error: e }; }
   }
   function localKey(uid) { return LS_LOCAL_PREFIX + 'u.' + encodeURIComponent(String(uid)).slice(0, 80) + '.v1'; }
-  function loadLocal(uid) {
+  function loadLocalStore(uid) {
     var raw = lsGet(localKey(uid));
-    if (!raw) return {};
+    if (!raw) return { periods: {}, meta: {} };
     try {
       var obj = JSON.parse(raw);
-      return (obj && obj.periods && typeof obj.periods === 'object') ? obj.periods : {};
-    } catch (e) { return {}; }
+      if (!obj || typeof obj !== 'object') return { periods: {}, meta: {} };
+      return {
+        periods: (obj.periods && typeof obj.periods === 'object') ? obj.periods : {},
+        meta: (obj.meta && typeof obj.meta === 'object') ? obj.meta : {}
+      };
+    } catch (e) { return { periods: {}, meta: {} }; }
   }
-  function saveLocalPeriod(uid, period) {
-    var all = loadLocal(uid);
-    all[periodKey(period.year, period.half)] = serializePeriod(period);
-    lsSet(localKey(uid), JSON.stringify({ v: 1, periods: all }));
+  function loadLocal(uid) { return loadLocalStore(uid).periods; }
+  /* 이 기기 보관함에 저장하고 성공 여부(true/false)를 그대로 돌려준다 — 저장 실패를 숨기지 않는다.
+     meta[key].unsynced = 계정 DB로 아직 못 올린 편집(원격 로드가 덮어쓰지 않는다). */
+  function saveLocalPeriod(uid, period, opts) {
+    var o = opts || {};
+    if (!uid || !period) return false;
+    var store = loadLocalStore(uid);
+    var k = periodKey(period.year, period.half);
+    store.periods[k] = serializePeriod(period);
+    store.meta[k] = { unsynced: !o.synced, savedAt: new Date().toISOString() };
+    return lsSet(localKey(uid), JSON.stringify({ v: 2, periods: store.periods, meta: store.meta }));
   }
 
   async function loadMemberData(uid, epoch) {
@@ -928,27 +995,56 @@
     mountAll();
     var remote = await dbLoad(uid);
     if (epoch !== S.epoch || S.auth.mode !== 'member' || S.auth.uid !== uid) return;
-    var localRaw = loadLocal(uid);
-    var periods = {};
-    Object.keys(localRaw).forEach(function (k) {
-      var r = localRaw[k];
-      if (r && typeof r === 'object') periods[k] = normalizePeriod(r, r.year, r.half);
+    var store = loadLocalStore(uid);
+    var localPeriods = {};
+    Object.keys(store.periods).forEach(function (k) {
+      var r = store.periods[k];
+      if (r && typeof r === 'object') localPeriods[k] = normalizePeriod(r, r.year, r.half);
     });
+    var periods = {};
+    var restoredCount = 0;
     if (remote.status === 'ok') {
       S.dbState = 'ok';
-      Object.keys(remote.periods).forEach(function (k) { periods[k] = remote.periods[k]; saveLocalPeriod(uid, remote.periods[k]); });
+      var merged = mergeRemotePeriods(localPeriods, store.meta, remote.periods);
+      periods = merged.periods;
+      merged.pulledRemoteKeys.forEach(function (k) { saveLocalPeriod(uid, remote.periods[k], { synced: true }); });
+      /* 원격 로드 중에 편집한 미저장 레코드가 있으면 그것을 우선 보존한다 */
+      Object.keys(S.pending).forEach(function (pk) {
+        var rec = S.pending[pk];
+        if (!rec || rec.uid !== uid) return;
+        periods[rec.key] = normalizePeriod(rec.snapshot, rec.snapshot.year, rec.snapshot.half);
+        if (merged.pushKeys.indexOf(rec.key) === -1) merged.pushKeys.push(rec.key);
+      });
+      if (merged.pushKeys.length) {
+        merged.pushKeys.forEach(function (k) {
+          var p = periods[k]; if (!p) return;
+          if (!S.pending[pendingKey(uid, k)]) queuePending(uid, p, k, epoch);
+        });
+        S.restoredUnsynced = merged.pushKeys.length;
+        restoredCount = merged.pushKeys.length;
+        scheduleSave();
+      }
     } else {
       S.dbState = 'local';
+      periods = localPeriods;
+      Object.keys(S.pending).forEach(function (pk) {
+        var rec = S.pending[pk];
+        if (!rec || rec.uid !== uid) return;
+        periods[rec.key] = normalizePeriod(rec.snapshot, rec.snapshot.year, rec.snapshot.half);
+      });
     }
     S.periods = periods;
     setDefaultPeriod(true);
     mountAll();
+    /* mountAll 이 토스트 요소를 새로 그리므로 안내는 그 뒤에 띄운다 */
+    if (restoredCount) toast('이 기기에 보존된 미동기화 편집 ' + restoredCount + '건을 계정 DB로 다시 저장합니다.', 'warn');
   }
 
   function renderSaveState() {
     var el = $('lrSaveState'); if (!el) return;
     el.classList.remove('is-warn');
     if (S.saving) { el.textContent = '저장 중…'; return; }
+    if (S.lastSaveFailed) { el.textContent = '저장 실패 — 계정 DB에도 이 기기 보관함에도 저장하지 못했습니다'; el.classList.add('is-warn'); return; }
     if (S.dirty) { el.textContent = S.dbState === 'local' ? '이 기기 보관함에 저장 대기 중…' : '저장 대기 중…'; return; }
     if (S.lastSavedAt) {
       var t = String(S.lastSavedAt);
@@ -963,42 +1059,133 @@
     else el.textContent = '불러오는 중…';
   }
 
+  function pendingKey(uid, key) { return String(uid) + '|' + key; }
+  function refreshDirtyFlag() {
+    var uid = S.auth.uid;
+    S.dirty = Object.keys(S.pending).some(function (k) { var r = S.pending[k]; return !!r && r.uid === uid; });
+  }
+  /* 편집 시점의 계정·기간 키·스냅샷을 그대로 붙잡은 저장 대기 레코드(계정+기간 단위) */
+  function queuePending(uid, period, key, epoch) {
+    if (!uid || !period) return null;
+    var rec = {
+      uid: String(uid), key: key || periodKey(period.year, period.half),
+      year: normYear(period.year), half: normalizeHalf(period.half),
+      snapshot: serializePeriod(period), epoch: (epoch != null ? epoch : S.epoch), queuedAt: Date.now()
+    };
+    S.pending[pendingKey(rec.uid, rec.key)] = rec;
+    refreshDirtyFlag();
+    return rec;
+  }
+  /* 계정 전환 전 — 저장 대기를 이전 계정의 기기 보관함에 '미동기화'로 확정한다 */
+  function preservePendingForSwitch() {
+    var keys = Object.keys(S.pending);
+    for (var i = 0; i < keys.length; i++) {
+      var rec = S.pending[keys[i]];
+      if (rec && rec.uid) saveLocalPeriod(rec.uid, rec.snapshot, { synced: false });
+    }
+    S.pending = {};
+  }
+
   function markDirty() {
     if (!isEditable()) return;
-    S.dirty = true;
+    var p = cur(); if (!p) return;
+    queuePending(S.auth.uid, p, curKey());
+    S.lastSaveFailed = false;
     renderSaveState();
     scheduleSave();
   }
   function scheduleSave() {
     if (!isEditable()) return;
     clearTimeout(S.saveTimer);
-    S.saveTimer = setTimeout(function () { saveNow(false); }, 900);
+    S.saveTimer = setTimeout(function () { S.saveTimer = null; flushPending(false); }, 900);
+  }
+  function stillSameAccount(rec) {
+    return S.auth.mode === 'member' && S.auth.uid === rec.uid && S.epoch === rec.epoch;
+  }
+  async function commitPending(rec, manual) {
+    var uid = rec.uid;
+    var snap = serializePeriod(rec.snapshot, rec.year, rec.half);
+    snap.updatedAt = new Date().toISOString();
+    var same = stillSameAccount(rec);
+    var dbErr = null, savedTo = 'local', serverUpdatedAt = '';
+    if (same && S.dbState !== 'local' && S.dbState !== 'pending') {
+      var r = await dbSave(uid, snap);
+      if (!stillSameAccount(rec)) {
+        /* 기다리는 사이 계정·세션이 바뀌었다 — 응답을 현재 계정 화면에 반영하지 않고
+           편집을 이전 계정의 기기 보관함에 '미동기화'로 남긴다 */
+        saveLocalPeriod(uid, snap, { synced: false });
+        return { ok: false, stale: true, savedTo: 'stale' };
+      }
+      if (r && r.ok) {
+        S.dbState = 'ok';
+        savedTo = 'db';
+        serverUpdatedAt = String(r.updatedAt || snap.updatedAt);
+      } else {
+        S.dbState = 'local';
+        dbErr = (r && r.error) || 'db_error';
+      }
+    }
+    if (savedTo === 'db') {
+      snap.updatedAt = serverUpdatedAt;
+      if (!S.pending[pendingKey(uid, rec.key)]) saveLocalPeriod(uid, snap, { synced: true });
+      if (S.periods[rec.key] && serverUpdatedAt > String(S.periods[rec.key].updatedAt || '')) S.periods[rec.key].updatedAt = serverUpdatedAt;
+      S.lastSaveFailed = false; S.lastSaveError = '';
+      S.lastSavedAt = serverUpdatedAt; S.lastSavedTo = 'db';
+      return { ok: true, savedTo: 'db' };
+    }
+    /* 계정 DB로 저장하지 못했거나(표 없음·오류·연결 전) — 이 기기 계정 보관함에 '미동기화'로 저장 */
+    var okLocal = saveLocalPeriod(uid, snap, { synced: false });
+    if (!same) return { ok: false, stale: true, savedTo: okLocal ? 'local' : 'none' };
+    if (!okLocal) {
+      S.lastSaveFailed = true; S.lastSaveError = 'local_storage_failed'; S.lastSavedTo = 'fail';
+      if (manual) toast('저장하지 못했습니다 — 이 기기 저장소(localStorage)에 쓸 수 없습니다. 브라우저 저장 공간·시크릿 모드를 확인하세요.', 'warn');
+      return { ok: false, savedTo: 'none', error: 'local_storage_failed' };
+    }
+    S.lastSaveFailed = false;
+    S.lastSavedAt = snap.updatedAt; S.lastSavedTo = savedTo;
+    if (S.periods[rec.key] && !S.pending[pendingKey(uid, rec.key)] && S.periods[rec.key].updatedAt !== snap.updatedAt) {
+      S.periods[rec.key].updatedAt = snap.updatedAt;
+    }
+    if (manual && dbErr) toast('계정 DB에 저장하지 못해 이 기기의 계정 보관함에 저장했습니다. (' + errText(dbErr) + ')', 'warn');
+    return { ok: true, savedTo: savedTo };
+  }
+  /* 저장 대기 레코드를 순서대로 소비한다 — 레코드가 자기 기간 키·스냅샷을 들고 있어
+     실행 시점의 현재 기간(cur())을 저장하지 않는다. */
+  async function flushPending(manual) {
+    if (!isEditable()) return;
+    if (manual) S.manualToast = true;
+    if (S.flushing) { S.flushAgain = true; return; }
+    S.flushing = true; S.saving = true; renderSaveState();
+    try {
+      while (Object.keys(S.pending).length) {
+        var keys = Object.keys(S.pending);
+        var halt = false;
+        for (var i = 0; i < keys.length; i++) {
+          var rec = S.pending[keys[i]];
+          if (!rec) continue;
+          delete S.pending[keys[i]];
+          var res = await commitPending(rec, !!S.manualToast);
+          S.manualToast = false;
+          if (!res.ok && !res.stale && rec.uid === S.auth.uid) {
+            rec.failedAt = Date.now();
+            S.pending[keys[i]] = rec;   /* 다음 편집·수동 저장 때 다시 시도(자동 반복 없음) */
+            halt = true; break;
+          }
+        }
+        if (halt) break;
+        if (S.flushAgain) S.flushAgain = false;
+      }
+    } finally {
+      S.flushing = false; S.saving = false;
+      refreshDirtyFlag();
+      renderSaveState();
+    }
   }
   async function saveNow(manual) {
     if (!isEditable()) return;
     var p = cur(); if (!p) return;
-    if (S.saving) { S.pendingSave = true; return; }
-    var uid = S.auth.uid;
-    S.saving = true; renderSaveState();
-    p.updatedAt = new Date().toISOString();
-    var savedTo = 'local';
-    if (S.dbState !== 'local' && S.dbState !== 'pending') {
-      var r = await dbSave(uid, p);
-      if (S.auth.mode !== 'member' || S.auth.uid !== uid) { S.saving = false; return; }
-      if (r.ok) {
-        S.dbState = 'ok'; savedTo = 'db';
-        S.lastSavedAt = r.updatedAt || p.updatedAt;
-      } else {
-        S.dbState = 'local';
-        if (manual) toast('계정 DB에 저장하지 못해 이 기기의 계정 보관함에 저장했습니다. (' + errText(r.error) + ')', 'warn');
-      }
-    }
-    saveLocalPeriod(uid, p);
-    if (savedTo === 'local') S.lastSavedAt = p.updatedAt;
-    S.lastSavedTo = savedTo;
-    S.dirty = false; S.saving = false;
-    renderSaveState();
-    if (S.pendingSave) { S.pendingSave = false; scheduleSave(); }
+    queuePending(S.auth.uid, p, curKey());
+    await flushPending(!!manual);
   }
 
   /* ------------------------------ 화면 머리(셸) ------------------------------ */
@@ -1033,7 +1220,7 @@
       + '<div id="lrPeriodBar" class="lr-periodbar"></div>'
       + '<div id="lrToolbar" class="lr-toolbar"></div>'
       + '<section class="lr-sec" aria-label="평가 기본정보">'
-      + '<p class="lr-sec-t">평가 기본정보 <span class="lr-hint">보고서 머리글에 표시됩니다. 입력값은 계정 저장 데이터에만 포함됩니다.</span></p>'
+      + '<p class="lr-sec-t">평가 기본정보 <span class="lr-hint">보고서 머리글에 표시됩니다. 사업장명·담당자·부서에는 개인정보·회사 기밀을 적지 말고, 입력값은 계정 저장 데이터에만 포함됩니다.</span></p>'
       + '<div id="lrInfoGrid" class="lr-info-grid"></div>'
       + '</section>'
       + '<section class="lr-sec" aria-label="사업장 프로파일 빠른 필터">'
@@ -1228,7 +1415,7 @@
     var html = '<div class="lr-kpis">'
       + '<div class="lr-kpi"><p class="lr-kpi-label">총 등록 법규</p><p class="lr-kpi-val" id="lrKpiTotal">' + s.total + '<small>건</small></p><p class="lr-kpi-sub">연도·반기 등록 항목</p></div>'
       + '<div class="lr-kpi"><p class="lr-kpi-label">해당 법규</p><p class="lr-kpi-val" id="lrKpiApplicable">' + s.applicable + '<small>건</small></p><p class="lr-kpi-sub">비해당 ' + s.na + '건 제외</p></div>'
-      + '<div class="lr-kpi lr-kpi-rate"><p class="lr-kpi-label">준수율</p><p class="lr-kpi-val" id="lrKpiRate">' + rateText(s.rate).replace('%', '<small>%</small>') + '</p><p class="lr-kpi-sub">평가 완료 ' + s.evaluated + '건 기준 (준수 ÷ 평가 완료)</p></div>'
+      + '<div class="lr-kpi lr-kpi-rate"><p class="lr-kpi-label">준수율 (평가 완료 기준)</p><p class="lr-kpi-val" id="lrKpiRate">' + rateText(s.rate).replace('%', '<small>%</small>') + '</p><p class="lr-kpi-sub" id="lrKpiRateSub">평가 완료 ' + s.evaluated + '/' + s.applicable + '건 기준 (준수 ÷ 평가 완료)' + (s.unassessed ? ' · 미평가 ' + s.unassessed + '건 제외' : '') + '</p></div>'
       + '<div class="lr-kpi lr-kpi-issue"><p class="lr-kpi-label">미준수 · 일부미흡</p><p class="lr-kpi-val" id="lrKpiIssues">' + issues + '<small>건</small></p><p class="lr-kpi-sub">미준수 ' + s.noncompliant + ' · 일부미흡 ' + s.partial + '</p></div>'
       + '</div>';
     html += '<div class="lr-status-chips">'
@@ -1237,7 +1424,8 @@
       + '<span class="lr-chip lr-chip-non" data-lr-chip="noncompliant">미준수 <b>' + s.noncompliant + '</b></span>'
       + '<span class="lr-chip lr-chip-un" data-lr-chip="unassessed">미평가 <b>' + s.unassessed + '</b></span>'
       + '<span class="lr-chip lr-chip-na" data-lr-chip="na">비해당 <b>' + s.na + '</b></span>'
-      + '</div>';
+      + '</div>'
+      + '<p class="lr-hint lr-rate-note" id="lrRateNote">' + esc(RATE_DENOM_NOTE) + ' 평가 범위: 평가 완료 ' + s.evaluated + '/' + s.applicable + '건' + (s.coverage == null ? '' : ' (' + s.coverage + '%)') + '.</p>';
 
     if (s.byLaw.length) {
       html += '<div class="lr-bylaw" id="lrByLaw">' + s.byLaw.map(function (g) {
@@ -1378,6 +1566,12 @@
   }
 
   function switchPeriod(year, half) {
+    /* 기간을 바꾸기 전에 지금 기간의 미저장 편집을 확정 스냅샷으로 저장 요청한다.
+       저장 레코드는 기간 키·스냅샷을 붙잡으므로 타이머가 나중에 현재 기간(cur())을 저장하지 않는다. */
+    if (isEditable() && Object.keys(S.pending).length) {
+      clearTimeout(S.saveTimer); S.saveTimer = null;
+      flushPending(false);
+    }
     S.year = normYear(year); S.half = normalizeHalf(half);
     S.filter = { law: 'all', status: 'all', q: '' };
     S.ui.armedReset = false;

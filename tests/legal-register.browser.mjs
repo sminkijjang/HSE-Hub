@@ -639,6 +639,210 @@ try {
   check('데스크톱 페이지 JS 오류 0(최종)', pageErrors.length === 0, pageErrors.join(' | ').slice(0, 200));
   await ctxD.close();
 
+  /* ======================================================================== */
+  section('6) 회귀 — 반기 전환 저장 경합(타이머 오저장 방지) · 미동기화 편집 보존 · localStorage 실패 · 계정 전환');
+
+  /* 6a) 빠른 편집 직후 반기 전환 — 타이머가 현재 기간(cur())이 아니라 편집한 기간을 저장해야 한다 */
+  {
+    const dbR = makeDb();
+    const ctxR = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    await routeSupabase(ctxR, dbR);
+    const pr = await ctxR.newPage();
+    const rErrors = [];
+    pr.on('pageerror', (e) => rErrors.push(String(e && e.message || e)));
+    await pr.goto(`${BASE}/index.html#checklist`, { waitUntil: 'domcontentloaded' });
+    await pr.waitForSelector('#legalRegApp[data-lr-mode="guest"]', { timeout: 20000 });
+    await loginMember(pr);
+    await pr.waitForSelector('#legalRegApp[data-lr-mode="member"]', { timeout: 15000 });
+    await pr.waitForFunction(() => { const st = document.getElementById('lrSaveState'); return st && /자동 저장|계정 DB/.test(st.textContent || ''); }, null, { timeout: 8000 });
+    await pr.waitForTimeout(200);
+    check('6a 시작: 2026년 하반기(H2) · 빈 등록부', (await pr.locator('#lrPeriodLabel').innerText()).includes('2026년 하반기(H2)') && (await pr.locator('#lrKpiTotal').innerText()).replace(/\s+/g, '') === '0건');
+
+    /* 2026 H2에서 산안법 5건 등록 → 곧바로(디바운스 900ms 전에) 상반기 H1로 전환 */
+    await pr.click('#lrRecBox [data-lr-rec="osh"] [data-lr-act="add-law"]');
+    await pr.waitForTimeout(40);
+    await pr.click('.lr-half-btn[data-lr-val="H1"]');
+    await pr.waitForTimeout(120);
+    check('6a: 타이머 실행 전에 H1로 전환됨', (await pr.locator('#lrPeriodLabel').innerText()).includes('2026년 상반기(H1)') && (await pr.locator('#lrKpiTotal').innerText()).replace(/\s+/g, '') === '0건');
+    /* H1에서 항목 1건 추가 */
+    await pr.click('#lrCatalog > summary');
+    await pr.fill('#lrCustomLaw', 'H1 전용 규정');
+    await pr.fill('#lrCustomReq', 'H1 기간에만 있는 의무');
+    await pr.click('[data-lr-act="add-custom"]');
+    await pr.click('#lrCatalog > summary');
+    await pr.waitForFunction(() => { const st = document.getElementById('lrSaveState'); return st && /계정 DB에 저장됨/.test(st.textContent || ''); }, null, { timeout: 6000 }).catch(() => {});
+    await pr.waitForTimeout(1400);   /* 디바운스 경과 뒤에도 확인 */
+    const rowH2 = dbR.rows.find((r) => r.period_year === 2026 && r.period_half === 'H2');
+    const rowH1 = dbR.rows.find((r) => r.period_year === 2026 && r.period_half === 'H1');
+    check('6a: 원래 기간(2026 H2)에 산안법 5건이 저장됨 — 전환으로 인한 유실·오저장 없음', !!rowH2 && rowH2.data.items.length === 5 && rowH2.data.items.every((it) => it.lawId === 'osh'), JSON.stringify(rowH2 ? rowH2.data.items.map((it) => it.lawId) : null));
+    check('6a: 2026 H1에는 H1에서 추가한 1건만 저장 — 다른 기간 데이터 섞임 없음', !!rowH1 && rowH1.data.items.length === 1 && rowH1.data.items[0].lawName === 'H1 전용 규정', JSON.stringify(rowH1 ? rowH1.data.items.map((it) => it.lawName) : null));
+    check('6a: 화면은 H1 1건 유지 · 저장 상태 "계정 DB에 저장됨"', (await pr.locator('#lrPeriodLabel').innerText()).includes('2026년 상반기(H1)') && (await pr.locator('#lrKpiTotal').innerText()).replace(/\s+/g, '') === '1건' && (await pr.locator('#lrSaveState').innerText()).includes('계정 DB에 저장됨'));
+    /* 2026 H2로 되돌아가면 원래 편집 5건이 보인다 */
+    await pr.click('.lr-half-btn[data-lr-val="H2"]');
+    await pr.waitForTimeout(150);
+    check('6a: H2로 복귀 → 저장된 산안법 5건 표시', (await pr.locator('#lrKpiTotal').innerText()).replace(/\s+/g, '') === '5건' && (await pr.locator('#lrList').innerText()).includes('산업안전보건법'));
+    check('6a: 페이지 JS 오류 0', rErrors.length === 0, rErrors.join(' | ').slice(0, 200));
+    await ctxR.close();
+  }
+
+  /* 6b) 계정 DB 로드가 이 기기의 미동기화 편집을 무조건 덮어쓰지 않는다 */
+  {
+    const dbU = makeDb();
+    dbU.rows.push({
+      id: 'row-remote', user_id: TEST_UID, period_year: 2026, period_half: 'H2',
+      data: { year: 2026, half: 'H2', info: { siteName: '원격 사업장', evaluator: '', dept: '' }, profile: {}, items: [
+        { id: 'remote:1', lawId: 'osh', lawName: '산업안전보건법', lawShort: '산안법', source: 'custom', ref: '', title: '', requirement: '원격에만 있던 예전 항목', applicability: 'applicable', status: 'compliant', evalDate: '2026-12-01', owner: '', evidence: '', actionPlan: '', dueDate: '' }
+      ], updatedAt: '2026-12-20T01:00:00.000Z' },
+      updated_at: '2026-12-20T01:00:00.000Z'
+    });
+    const ctxU = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    await routeSupabase(ctxU, dbU);
+    const pu = await ctxU.newPage();
+    const uErrors = [];
+    pu.on('pageerror', (e) => uErrors.push(String(e && e.message || e)));
+    await pu.goto(`${BASE}/index.html#checklist`, { waitUntil: 'domcontentloaded' });
+    await pu.waitForSelector('#legalRegApp[data-lr-mode="guest"]', { timeout: 20000 });
+    await pu.evaluate((uid) => {
+      const key = 'hsehub.legalreg.local.u.' + encodeURIComponent(uid).slice(0, 80) + '.v1';
+      const local = { year: 2026, half: 'H2', info: { siteName: '기기 미동기화 사업장', evaluator: '', dept: '' }, profile: {}, items: [
+        { id: 'local:1', lawId: 'osh', lawName: '산업안전보건법', lawShort: '산안법', source: 'custom', ref: '', title: '', requirement: '미동기화 로컬 편집 1', applicability: 'applicable', status: 'compliant', evalDate: '2026-12-29', owner: '', evidence: '', actionPlan: '', dueDate: '' },
+        { id: 'local:2', lawId: 'osh', lawName: '산업안전보건법', lawShort: '산안법', source: 'custom', ref: '', title: '', requirement: '미동기화 로컬 편집 2', applicability: 'applicable', status: 'partial', evalDate: '2026-12-29', owner: '', evidence: '', actionPlan: '', dueDate: '' }
+      ], updatedAt: '2026-12-29T03:00:00.000Z' };
+      localStorage.setItem(key, JSON.stringify({ v: 2, periods: { '2026:H2': local }, meta: { '2026:H2': { unsynced: true, savedAt: '2026-12-29T03:00:00.000Z' } } }));
+    }, TEST_UID);
+    await loginMember(pu);
+    await pu.waitForSelector('#legalRegApp[data-lr-mode="member"]', { timeout: 15000 });
+    await pu.waitForFunction(() => document.querySelectorAll('#lrList .lr-item').length === 2, null, { timeout: 8000 }).catch(() => {});
+    check('6b: 원격 로드가 로컬 미동기화 편집을 덮어쓰지 않음(2건 · 기기 사업장명 유지)', (await pu.locator('#lrKpiTotal').innerText()).replace(/\s+/g, '') === '2건' && (await pu.locator('#lrInfoSiteName').inputValue()) === '기기 미동기화 사업장' && (await pu.locator('#lrList').innerText()).includes('미동기화 로컬 편집 1'));
+    check('6b: 복원 안내 토스트 표시', (await pu.locator('#lrToast').innerText()).includes('미동기화 편집'));
+    let pushed = null;
+    for (let i = 0; i < 40; i++) {
+      pushed = dbU.rows.find((r) => r.period_year === 2026 && r.period_half === 'H2');
+      if (pushed && pushed.data.items.length === 2 && pushed.data.info.siteName === '기기 미동기화 사업장') break;
+      await pu.waitForTimeout(100);
+    }
+    check('6b: 보존한 로컬 편집을 계정 DB로 다시 올림(upsert 2건)', !!pushed && pushed.data.items.length === 2 && pushed.data.info.siteName === '기기 미동기화 사업장' && dbU.posts.length >= 1 && dbU.rows.length === 1, `posts=${dbU.posts.length} rows=${dbU.rows.length}`);
+    check('6b: 페이지 JS 오류 0', uErrors.length === 0, uErrors.join(' | ').slice(0, 200));
+    await ctxU.close();
+  }
+
+  /* 6c) localStorage 저장 실패 — 저장됨으로 속이지 않고 실패를 안내하며 dirty 를 유지한다 */
+  {
+    const ctxL = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    await ctxL.route('**://brvimcswnwizbmipukpe.supabase.co/**', (route) => route.abort());
+    await ctxL.route('**://brvimcswnwizbmipukpe.supabase.co/rest/v1/hse_legal_registers**', (route) => route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ code: 'PGRST205', message: 'no table' }) }));
+    await ctxL.addInitScript(() => {
+      const orig = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (k, v) {
+        if (typeof k === 'string' && k.indexOf('hsehub.legalreg') === 0) throw new Error('QuotaExceededError(test)');
+        return orig.apply(this, arguments);
+      };
+    });
+    const pL = await ctxL.newPage();
+    const lErrors = [];
+    pL.on('pageerror', (e) => lErrors.push(String(e && e.message || e)));
+    await pL.goto(`${BASE}/index.html#checklist`, { waitUntil: 'domcontentloaded' });
+    await pL.waitForSelector('#legalRegApp[data-lr-mode="guest"]', { timeout: 20000 });
+    await loginMember(pL);
+    await pL.waitForSelector('#legalRegApp[data-lr-mode="member"]', { timeout: 15000 });
+    await pL.waitForFunction(() => { const st = document.getElementById('lrSaveState'); return st && /보관함|계정 DB/.test(st.textContent || ''); }, null, { timeout: 8000 });
+    await pL.selectOption('#lrEmployees', '5-49');
+    await pL.click('#lrRecBox [data-lr-rec="osh"] [data-lr-act="add-law"]');
+    await pL.waitForTimeout(1200);   /* 자동 저장 시도 → 계정 DB 표 없음 + localStorage 실패 */
+    const stL = await pL.locator('#lrSaveState').innerText();
+    check('6c: localStorage 실패 + 계정 DB 없음 → 저장 실패 안내(저장됨 표시 안 함)', /저장 실패/.test(stL) && !/저장됨/.test(stL), stL);
+    const stLState = await pL.evaluate(() => { const S = window.HLR._state(); return { dirty: S.dirty, failed: S.lastSaveFailed, err: S.lastSaveError, pending: Object.keys(S.pending).length }; });
+    check('6c: 상태 — dirty 유지 · lastSaveFailed · 실패 레코드 1건 보존(자동 반복 없음)', stLState.dirty === true && stLState.failed === true && stLState.err === 'local_storage_failed' && stLState.pending === 1, JSON.stringify(stLState));
+    await pL.click('#lrSaveBtn');
+    await pL.waitForTimeout(300);
+    const toastL = await pL.locator('#lrToast').innerText();
+    check('6c: 수동 저장 실패 → 토스트 경고(기기 저장소 사용 불가)', toastL.includes('저장하지 못했습니다') && toastL.includes('localStorage'), toastL);
+    check('6c: 페이지 JS 오류 0', lErrors.length === 0, lErrors.join(' | ').slice(0, 200));
+    await ctxL.close();
+  }
+
+  /* 6d) 계정 전환(로그아웃) 중 미저장 편집 보존 → 재로그인 시 복원·재저장 */
+  {
+    const dbA = makeDb();
+    const ctxA = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    await routeSupabase(ctxA, dbA);
+    const pa = await ctxA.newPage();
+    const aErrors = [];
+    pa.on('pageerror', (e) => aErrors.push(String(e && e.message || e)));
+    await pa.goto(`${BASE}/index.html#checklist`, { waitUntil: 'domcontentloaded' });
+    await pa.waitForSelector('#legalRegApp[data-lr-mode="guest"]', { timeout: 20000 });
+    await loginMember(pa);
+    await pa.waitForSelector('#legalRegApp[data-lr-mode="member"]', { timeout: 15000 });
+    await pa.waitForFunction(() => { const st = document.getElementById('lrSaveState'); return st && /자동 저장|계정 DB/.test(st.textContent || ''); }, null, { timeout: 8000 });
+    await pa.click('#lrRecBox [data-lr-rec="osh"] [data-lr-act="add-law"]');
+    await pa.waitForTimeout(60);   /* 디바운스(900ms) 전에 계정 전환 */
+    await pa.evaluate(() => { window.HSEAuth.testSession(null); });
+    await pa.waitForSelector('#legalRegApp[data-lr-mode="guest"]', { timeout: 10000 });
+    await pa.waitForTimeout(1100);
+    check('6d: 로그아웃 직후 게스트 예시 뷰 · 이전 계정 데이터 DB 쓰기 0', (await pa.locator('#legalRegApp').getAttribute('data-lr-mode')) === 'guest' && dbA.posts.length === 0 && (await pa.locator('#lrKpiTotal').innerText()).replace(/\s+/g, '') === '16건', `posts=${dbA.posts.length}`);
+    const localA = await pa.evaluate((uid) => {
+      const raw = localStorage.getItem('hsehub.legalreg.local.u.' + encodeURIComponent(uid).slice(0, 80) + '.v1');
+      if (!raw) return null;
+      const o = JSON.parse(raw);
+      const p = o.periods && o.periods['2026:H2'];
+      return { items: p ? p.items.length : 0, unsynced: !!(o.meta && o.meta['2026:H2'] && o.meta['2026:H2'].unsynced) };
+    }, TEST_UID);
+    check('6d: 전환 전 미저장 편집을 이전 계정 기기 보관함에 미동기화로 보존(5건)', !!localA && localA.items === 5 && localA.unsynced === true, JSON.stringify(localA));
+    await loginMember(pa);
+    await pa.waitForSelector('#legalRegApp[data-lr-mode="member"]', { timeout: 15000 });
+    await pa.waitForFunction(() => document.querySelectorAll('#lrList .lr-item').length === 5, null, { timeout: 8000 }).catch(() => {});
+    check('6d: 재로그인 → 기기에 보존된 미저장 편집 5건 복원', (await pa.locator('#lrKpiTotal').innerText()).replace(/\s+/g, '') === '5건');
+    let restoredRow = null;
+    for (let i = 0; i < 40; i++) {
+      restoredRow = dbA.rows.find((r) => r.period_year === 2026 && r.period_half === 'H2');
+      if (restoredRow && restoredRow.data.items.length === 5) break;
+      await pa.waitForTimeout(100);
+    }
+    check('6d: 복원한 편집을 계정 DB로 다시 저장(2026 H2 5건 행)', !!restoredRow && restoredRow.data.items.length === 5 && restoredRow.data.items[0].lawId === 'osh', JSON.stringify(restoredRow ? restoredRow.data.items.length : null));
+    check('6d: 페이지 JS 오류 0', aErrors.length === 0, aErrors.join(' | ').slice(0, 200));
+    await ctxA.close();
+  }
+
+  /* 6e) 저장 응답이 오는 사이 계정이 바뀌면 응답을 현재 화면에 반영하지 않고 이전 계정 보관함에 남긴다 */
+  {
+    const ctxE = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    let ePosts = 0;
+    await ctxE.route('**://brvimcswnwizbmipukpe.supabase.co/**', (route) => route.abort());
+    await ctxE.route('**://brvimcswnwizbmipukpe.supabase.co/rest/v1/hse_legal_registers**', async (route) => {
+      const req = route.request();
+      if (req.method() === 'GET') return route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
+      ePosts++;
+      await new Promise((r) => setTimeout(r, 700));
+      let payload = null; try { payload = JSON.parse(req.postData() || 'null'); } catch (e) { payload = null; }
+      const row = Array.isArray(payload) ? payload[0] : payload;
+      return route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({ user_id: row && row.user_id, period_year: row && row.period_year, period_half: row && row.period_half, data: row && row.data, updated_at: new Date().toISOString() }) });
+    });
+    const pe = await ctxE.newPage();
+    const eErrors = [];
+    pe.on('pageerror', (e) => eErrors.push(String(e && e.message || e)));
+    await pe.goto(`${BASE}/index.html#checklist`, { waitUntil: 'domcontentloaded' });
+    await pe.waitForSelector('#legalRegApp[data-lr-mode="guest"]', { timeout: 20000 });
+    await loginMember(pe);
+    await pe.waitForSelector('#legalRegApp[data-lr-mode="member"]', { timeout: 15000 });
+    await pe.waitForFunction(() => { const st = document.getElementById('lrSaveState'); return st && /자동 저장|계정 DB/.test(st.textContent || ''); }, null, { timeout: 8000 });
+    await pe.click('#lrRecBox [data-lr-rec="osh"] [data-lr-act="add-law"]');
+    await pe.click('#lrSaveBtn');   /* 계정 DB 저장 시작(합성 응답 700ms 지연) */
+    await pe.waitForTimeout(120);
+    await pe.evaluate(() => { window.HSEAuth.testSession(null); });   /* 응답 오기 전에 로그아웃(계정 전환) */
+    await pe.waitForSelector('#legalRegApp[data-lr-mode="guest"]', { timeout: 10000 });
+    await pe.waitForTimeout(900);
+    const eq = await pe.evaluate((uid) => {
+      const S = window.HLR._state();
+      const raw = localStorage.getItem('hsehub.legalreg.local.u.' + encodeURIComponent(uid).slice(0, 80) + '.v1');
+      let local = null; try { local = raw ? JSON.parse(raw) : null; } catch (e) { local = null; }
+      return { mode: S.auth.mode, saving: S.saving, lastSavedAt: S.lastSavedAt, lastSavedTo: S.lastSavedTo, localItems: local && local.periods && local.periods['2026:H2'] ? local.periods['2026:H2'].items.length : 0, unsynced: !!(local && local.meta && local.meta['2026:H2'] && local.meta['2026:H2'].unsynced) };
+    }, TEST_UID);
+    check('6e: 지연 응답 도착 후 현재(게스트) 화면 상태에 저장됨 표시 안 함', eq.mode === 'guest' && eq.saving === false && eq.lastSavedAt === '' && eq.lastSavedTo === '', JSON.stringify(eq));
+    check('6e: 계정 변경 중이던 편집은 이전 계정 보관함에 미동기화로 남음(5건)', eq.localItems === 5 && eq.unsynced === true, JSON.stringify(eq));
+    check('6e: 저장 요청 1건 발생 · 페이지 JS 오류 0', ePosts === 1 && eErrors.length === 0, `posts=${ePosts} errs=${eErrors.join(' | ').slice(0, 160)}`);
+    await ctxE.close();
+  }
+
   section('결과');
   console.log(`\n────────────────────────────\n결과: ${passed}/${passed + failed} 통과 · 실패 ${failed}`);
   if (failed) { console.log('실패 목록:\n - ' + failures.join('\n - ')); process.exitCode = 1; }

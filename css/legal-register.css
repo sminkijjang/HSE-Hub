@@ -32,6 +32,7 @@
 .lr-sec-t { font-size: 12.5px; font-weight: 800; color: #0f172a; margin: 0 0 8px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .lr-sec-sub { font-size: 11px; font-weight: 500; color: #64748b; margin: 0 0 8px; line-height: 1.6; word-break: keep-all; }
 .lr-hint { font-size: 11px; color: #64748b; line-height: 1.6; word-break: keep-all; }
+.lr-rate-note { margin: 6px 0 0 !important; }
 .lr-mono { font-variant-numeric: tabular-nums; }
 
 /* ---------- 머리글 ---------- */
@@ -336,6 +337,7 @@
   #lrPrintRoot .lr-print-kpi.is-issue span { color: #b91c1c; }
   #lrPrintRoot .lr-print-none { text-align: center; color: #64748b; padding: 8px; }
   #lrPrintRoot .lr-print-foot { margin-top: 10px; padding-top: 5px; border-top: 1px solid #cbd5e1; font-size: 7.2pt; color: #64748b; line-height: 1.55; }
+  #lrPrintRoot .lr-print-note { margin: 0 0 6px; font-size: 7.2pt; color: #475569; line-height: 1.5; }
   #lrPrintRoot .lr-print-sign { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; font-size: 8pt; }
   #lrPrintRoot .lr-print-sign div { border: 1px solid #cbd5e1; border-radius: 3px; padding: 10px 6px 6px; min-height: 42px; }
   #lrPrintRoot .lr-print-pct { width: 34%; }
