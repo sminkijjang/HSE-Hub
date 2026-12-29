@@ -45,6 +45,90 @@
   }
   function pad2(n) { return (n < 10 ? '0' : '') + n; }
 
+  /* ------------------------------ 풍향·풍속 유효성 (CA 오판 방지) ------------------------------ */
+  /* 정온(풍속 0.5 m/s 미만)·결측·음수·범위 밖 풍향(-999° 등)은 방향을 만들지 않고
+     「정온(무풍)」 또는 「관측 불가」로 표기한다. 카드·예보 표·CA 안내·CSV·Excel 공통. */
+  var CALM_SPEED_MS = 0.5;
+  var WIND_STATE_LABELS = { calm: '정온(무풍)', unknown: '관측 불가' };
+
+  function finiteNum(v) {
+    return v !== null && v !== undefined && v !== '' && isFinite(Number(v));
+  }
+  function validWindDir(deg) {
+    if (!finiteNum(deg)) return null;
+    var n = Number(deg);
+    if (n < 0 || n > 360) return null;
+    return ((n % 360) + 360) % 360;
+  }
+  function validWindSpeed(ms) {
+    if (!finiteNum(ms)) return null;
+    var n = Number(ms);
+    if (n < 0) return null;
+    return n;
+  }
+  function windStateOf(r) {
+    if (!r) return 'unknown';
+    if (r.windState === 'ok' || r.windState === 'calm' || r.windState === 'unknown') return r.windState;
+    var sp = validWindSpeed(r.windSpeedMs);
+    if (sp === null) return 'unknown';
+    if (sp < CALM_SPEED_MS) return 'calm';
+    if (validWindDir(r.windDirDeg) === null) return 'unknown';
+    if (!r.windDirLabel || !r.downwindDirLabel) return 'unknown';
+    if (!/풍$/.test(String(r.windDirLabel)) || !/쪽$/.test(String(r.downwindDirLabel))) return 'unknown';
+    return 'ok';
+  }
+  function windDirLabelOf(r) {
+    var st = windStateOf(r);
+    if (st !== 'ok') return WIND_STATE_LABELS[st];
+    return r.windDirLabel || '';
+  }
+  function downwindDirLabelOf(r) {
+    var st = windStateOf(r);
+    if (st !== 'ok') return WIND_STATE_LABELS[st];
+    return r.downwindDirLabel || '';
+  }
+  function windDirText(r) {
+    var st = windStateOf(r);
+    if (st !== 'ok') return WIND_STATE_LABELS[st];
+    var d = validWindDir(r.windDirDeg);
+    return (r.windDirLabel || '—') + (d === null ? '' : ' ' + Math.round(Number(r.windDirDeg)) + '°');
+  }
+  function downwindText(r) {
+    var st = windStateOf(r);
+    if (st !== 'ok') return WIND_STATE_LABELS[st];
+    var d = validWindDir(r.downwindDeg);
+    return (r.downwindDirLabel || '—') + (d === null ? '' : ' ' + Math.round(Number(r.downwindDeg)) + '°');
+  }
+  function okWindDirDeg(r) {
+    return windStateOf(r) === 'ok' && finiteNum(r.windDirDeg) ? Number(r.windDirDeg) : '';
+  }
+  function okDownwindDeg(r) {
+    return windStateOf(r) === 'ok' && finiteNum(r.downwindDeg) ? Number(r.downwindDeg) : '';
+  }
+  function windSpeedValue(r) {
+    var sp = validWindSpeed(r && r.windSpeedMs);
+    return sp === null ? '' : sp;
+  }
+  function windSpeedText(r) {
+    var sp = validWindSpeed(r && r.windSpeedMs);
+    return sp === null ? '—' : fmtNum(sp, 1) + ' m/s';
+  }
+  /* CA 비상대응 참고 문구 — 정온/관측 불가일 때 풍하 방향을 단정하지 않는다. */
+  function caWindOf(c) {
+    c = c || {};
+    var st = windStateOf(c);
+    if (st === 'calm') {
+      return '현재 풍속 ' + fmtNum(validWindSpeed(c.windSpeedMs), 1) + ' m/s로 정온(무풍) 상태입니다. 바람이 사실상 없어 풍향·풍하 방향을 특정할 수 없습니다. 국지 기류·지형·건물 영향으로 방향이 바뀔 수 있으므로 현장 풍향계·연기 흐름으로 직접 확인하세요.';
+    }
+    if (st === 'unknown') {
+      return '풍향·풍속 자료가 결측이거나 정상 범위(풍향 0~360°, 풍속 0 m/s 이상)를 벗어난 이상치여서 풍향·풍하 방향을 판단할 수 없습니다. 방향을 추정하지 말고 현장 풍향계·연기 흐름으로 직접 확인하세요.';
+    }
+    var fromKo = String(c.windDirLabel).replace(/풍$/, '');
+    var toKo = String(c.downwindDirLabel).replace(/쪽$/, '');
+    return '현재 바람은 ' + c.windDirLabel + '(' + Math.round(c.windDirDeg) + '°)으로 ' + fromKo + '에서 ' + toKo +
+      ' 방향으로 붑니다. 풍하 방향은 ' + c.downwindDirLabel + '(' + Math.round(c.downwindDeg) + '°, ' + (c.downwindDir16En || '') + ')입니다.';
+  }
+
   /* ------------------------------ 필요 데이터 항목 ------------------------------ */
   /* 기온 · 체감온도 · 상대습도 · 풍속 · 풍향 · 풍하방향 · 강수(형태·강수량·강수확률) · 하늘상태 */
   var FIELDS = [
@@ -187,12 +271,12 @@
     { field: 'feel', header: '체감온도(°C)', live: function (r) { return numOrBlank(r.feelsLikeC); }, fcst: function (f) { return numOrBlank(f.feelsLikeC); } },
     { field: 'feel', header: '체감온도적용', live: function (r) { return r.feelsLikeApplied ? '적용' : '미적용(기온)'; }, fcst: function (f) { return f.feelsLikeApplied ? '적용' : '미적용(기온)'; } },
     { field: 'humidity', header: '상대습도(%)', live: function (r) { return numOrBlank(r.humidityPct); }, fcst: function (f) { return numOrBlank(f.humidityPct); } },
-    { field: 'windDir', header: '풍향(도)', live: function (r) { return numOrBlank(r.windDirDeg); }, fcst: function (f) { return numOrBlank(f.windDirDeg); } },
-    { field: 'windDir', header: '풍향(16방위)', live: function (r) { return r.windDirLabel || ''; }, fcst: function (f) { return f.windDirLabel || ''; } },
-    { field: 'windDir', header: '풍향(영문)', live: function (r) { return r.windDir16En || ''; }, fcst: function (f) { return f.windDir16En || ''; } },
-    { field: 'downwind', header: '풍하방향(도)', live: function (r) { return numOrBlank(r.downwindDeg); }, fcst: function (f) { return numOrBlank(f.downwindDeg); } },
-    { field: 'downwind', header: '풍하방향(16방위)', live: function (r) { return r.downwindDirLabel || ''; }, fcst: function (f) { return f.downwindDirLabel || ''; } },
-    { field: 'windSpeed', header: '풍속(m/s)', live: function (r) { return numOrBlank(r.windSpeedMs); }, fcst: function (f) { return numOrBlank(f.windSpeedMs); } },
+    { field: 'windDir', header: '풍향(도)', live: function (r) { return okWindDirDeg(r); }, fcst: function (f) { return okWindDirDeg(f); } },
+    { field: 'windDir', header: '풍향(16방위)', live: function (r) { return windDirLabelOf(r); }, fcst: function (f) { return windDirLabelOf(f); } },
+    { field: 'windDir', header: '풍향(영문)', live: function (r) { return windStateOf(r) === 'ok' ? (r.windDir16En || '') : ''; }, fcst: function (f) { return windStateOf(f) === 'ok' ? (f.windDir16En || '') : ''; } },
+    { field: 'downwind', header: '풍하방향(도)', live: function (r) { return okDownwindDeg(r); }, fcst: function (f) { return okDownwindDeg(f); } },
+    { field: 'downwind', header: '풍하방향(16방위)', live: function (r) { return downwindDirLabelOf(r); }, fcst: function (f) { return downwindDirLabelOf(f); } },
+    { field: 'windSpeed', header: '풍속(m/s)', live: function (r) { return windSpeedValue(r); }, fcst: function (f) { return windSpeedValue(f); } },
     { field: 'precip', header: '강수형태', live: function (r) { return r.precipType || ''; }, fcst: function (f) { return f.precipType || ''; } },
     { field: 'precip', header: '강수량(mm)', live: function (r) { return r.precipAmount1hText || ''; }, fcst: function (f) { return f.precipAmount || ''; } },
     { field: 'precip', header: '강수확률(%)', live: function () { return ''; }, fcst: function (f) { return numOrBlank(f.precipProbPct); } },
@@ -311,6 +395,18 @@
     filenameOf: filenameOf,
     filterRegions: filterRegions,
     windKmh: windKmh,
+    CALM_SPEED_MS: CALM_SPEED_MS,
+    WIND_STATE_LABELS: WIND_STATE_LABELS,
+    validWindDir: validWindDir,
+    validWindSpeed: validWindSpeed,
+    windStateOf: windStateOf,
+    windDirLabelOf: windDirLabelOf,
+    downwindDirLabelOf: downwindDirLabelOf,
+    windDirText: windDirText,
+    downwindText: downwindText,
+    windSpeedValue: windSpeedValue,
+    windSpeedText: windSpeedText,
+    caWindOf: caWindOf,
     TABLE_HEADER: TABLE_HEADER,
     BASE_HEADER: BASE_HEADER,
     VAR_COLUMNS: VAR_COLUMNS
@@ -362,7 +458,7 @@
 
   var S = {
     booted: false, regions: [], quick: [], byId: {}, regionId: '',
-    q: '', data: null, loading: false, reqSeq: 0, sub: null, subBound: false,
+    q: '', data: null, loading: false, reqSeq: 0, pendingRegion: '', sub: null, subBound: false,
     regionsError: null,
     sido: '', period: 'all', range: { start: '', end: '' },
     fields: ALL_FIELDS.slice()
@@ -678,10 +774,21 @@
     fillRegionSelect();
   }
 
+  /* 응답 데이터가 어느 지역 것인지 — 현재 선택 지역과 다르면 현재 지역인 것처럼 보여주지 않는다. */
+  function regionIdOfData(d) { return (d && d.region && d.region.id) ? String(d.region.id) : ''; }
+  function dataMatchesRegion(d, id) { return !!d && !!id && regionIdOfData(d) === String(id); }
+
+  function paintLoading(regionName) {
+    var res = $('kwResult');
+    if (!res) return;
+    res.innerHTML = '<div class="kw-loading">' + esc((regionName ? regionName + ' · ' : '') + '기상청 데이터를 불러오는 중…') + '</div>';
+  }
+
   /* 빠른 칩·외부 호출 — 해당 지역의 시·도로 1차를 맞추고 검색을 비운다 */
   function selectRegion(id, refetch) {
     if (!S.byId[id]) return false;
     var r = S.byId[id];
+    var prev = S.regionId;
     S.regionId = id;
     storeSet('hsehub.kma.region', id);
     S.sido = r.sido || '';
@@ -689,7 +796,18 @@
     fillSido();
     fillRegionSelect();
     paintQuick();
-    if (refetch) loadWeather(false);
+    /* 다른 지역으로 바뀌면 이전 지역 데이터·진행 중인 이전 지역 요청을 무효화한다 */
+    if (id !== prev) {
+      if (S.data && !dataMatchesRegion(S.data, id)) S.data = null;
+      if (S.loading && S.pendingRegion !== id) { S.reqSeq++; S.loading = false; S.pendingRegion = ''; }
+    }
+    if (refetch) {
+      loadWeather(false);
+    } else if (!S.data) {
+      paintLoading(r.name);
+      paintPeriod();
+      setStatus('', false);
+    }
     return true;
   }
 
@@ -876,17 +994,32 @@
       btn.disabled = !!busy;
       btn.classList.toggle('is-busy', !!busy);
     }
+    /* 로딩 중에는 이전 데이터를 내려받지 못하게 다운로드 버튼도 잠근다 */
+    var dls = doc.querySelectorAll('[data-kw-dl]');
+    for (var i = 0; i < dls.length; i++) {
+      dls[i].disabled = !!busy;
+      dls[i].setAttribute('aria-disabled', busy ? 'true' : 'false');
+      dls[i].classList.toggle('is-busy', !!busy);
+    }
     var res = $('kwResult');
     if (res) res.classList.toggle('is-loading', !!busy);
   }
 
   function loadWeather(force) {
     if (!S.regionId) return;
-    var r = S.byId[S.regionId];
+    var regionId = S.regionId;
+    var r = S.byId[regionId];
     var seq = ++S.reqSeq;
     S.loading = true;
+    S.pendingRegion = regionId;
+    /* 다른 지역 데이터가 남아 있으면 현재 지역인 것처럼 보여주지 않고 로딩 표시로 바꾼다 */
+    if (S.data && !dataMatchesRegion(S.data, regionId)) {
+      S.data = null;
+      paintPeriod();
+      paintLoading(r ? r.name : '');
+    }
     setStatus((r ? r.name + ' · ' : '') + '기상청 데이터를 불러오는 중…', true);
-    var url = 'api/kma-weather?region=' + encodeURIComponent(S.regionId) + (force ? '&refresh=1' : '');
+    var url = 'api/kma-weather?region=' + encodeURIComponent(regionId) + (force ? '&refresh=1' : '');
     fetch(url, { headers: { Accept: 'application/json' }, cache: 'no-store' })
       .then(function (res) {
         return res.text().then(function (t) {
@@ -896,10 +1029,21 @@
         });
       })
       .then(function (out) {
+        /* 늦게 도착한 이전 요청 응답은 무시한다(요청 세대 + 현재 선택 지역 일치 모두 확인) */
         if (seq !== S.reqSeq) return;
+        if (regionId !== S.regionId) return;
         S.loading = false;
+        S.pendingRegion = '';
         var body = out.body;
         if (body && body.ok) {
+          /* 응답의 지역이 요청한 지역과 다르면 현재 지역 데이터로 쓰지 않는다 */
+          if (body.region && body.region.id && String(body.region.id) !== String(regionId)) {
+            S.data = null;
+            paintPeriod();
+            renderNotice('error', '선택한 지역(' + (r ? r.name : regionId) + ')과 다른 지역의 응답이 와서 표시하지 않았습니다. 다시 불러와 주세요.');
+            setStatus('', false);
+            return;
+          }
           S.data = body;
           paintPeriod();
           renderResult();
@@ -917,7 +1061,9 @@
       })
       .catch(function () {
         if (seq !== S.reqSeq) return;
+        if (regionId !== S.regionId) return;
         S.loading = false;
+        S.pendingRegion = '';
         S.data = null;
         paintPeriod();
         renderNotice('error', '네트워크 연결을 확인한 뒤 다시 시도해 주세요.');
@@ -956,9 +1102,9 @@
     { field: 'temp', label: '기온', w: '.66fr', render: function (f) { return fmtNum(f.tempC, 1) + '°C'; } },
     { field: 'feel', label: '체감', w: '.66fr', render: function (f) { return fmtNum(f.feelsLikeC, 1) + '°C'; } },
     { field: 'humidity', label: '습도', w: '.6fr', render: function (f) { return fmtNum(f.humidityPct, 0) + '%'; } },
-    { field: 'windDir', label: '풍향', w: '1.15fr', render: function (f) { return f.windDirLabel ? (f.windDirLabel + ' ' + Math.round(f.windDirDeg) + '°') : '—'; } },
-    { field: 'windSpeed', label: '풍속', w: '.78fr', render: function (f) { return fmtNum(f.windSpeedMs, 1) + ' m/s'; } },
-    { field: 'downwind', label: '풍하방향', w: '.95fr', render: function (f) { return f.downwindDirLabel ? (f.downwindDirLabel + ' ' + Math.round(f.downwindDeg) + '°') : '—'; } },
+    { field: 'windDir', label: '풍향', w: '1.15fr', render: function (f) { return windDirText(f); } },
+    { field: 'windSpeed', label: '풍속', w: '.78fr', render: function (f) { return windSpeedText(f); } },
+    { field: 'downwind', label: '풍하방향', w: '.95fr', render: function (f) { return downwindText(f); } },
     { field: 'precip', label: '강수확률', w: '.72fr', render: function (f) { return (f.precipProbPct === null || f.precipProbPct === undefined) ? '—' : fmtNum(f.precipProbPct, 0) + '%'; } },
     { field: 'precip', label: '강수', w: '.8fr', render: function (f) { return f.precipAmount || '—'; } },
     { field: 'sky', label: '하늘', w: '.66fr', render: function (f) { return f.sky || '—'; } }
@@ -966,7 +1112,9 @@
 
   function renderResult() {
     var res = $('kwResult');
-    if (!res || !S.data) return;
+    if (!res || !S.data || S.loading) return;
+    var dataRegionId = regionIdOfData(S.data);
+    if (dataRegionId && S.regionId && dataRegionId !== String(S.regionId)) return;
     var data = S.data;
     var r = data.region || {};
     var c = data.current || {};
@@ -996,15 +1144,15 @@
       html += '<p class="kw-partial">일부 자료(' + esc(names.join(' · ')) + ')를 불러오지 못해 있는 자료만 표시합니다.</p>';
     }
 
-    var dirSub = (c.windDirDeg !== null && c.windDirDeg !== undefined && c.windDirLabel)
+    var windSt = windStateOf(c);
+    var dirSub = windSt === 'ok'
       ? Math.round(c.windDirDeg) + '° · 바람이 불어오는 방향'
-      : '—';
-    var dwSub = (c.downwindDeg !== null && c.downwindDeg !== undefined && c.downwindDirLabel)
+      : (windSt === 'calm' ? '정온(무풍) · 풍향 판단 불가' : '결측·이상치 · 현장 확인 필요');
+    var dwSub = windSt === 'ok'
       ? Math.round(c.downwindDeg) + '° · 누출 시 증기 이동 방향(풍하)'
-      : '—';
-    var wsSub = c.windSpeedMs !== null && c.windSpeedMs !== undefined
-      ? fmtNum(windKmh(c.windSpeedMs), 1) + ' km/h'
-      : '';
+      : (windSt === 'calm' ? '정온(무풍) · 풍하 방향 없음' : '관측 불가 · 풍하 방향 산정 불가');
+    var wsv = validWindSpeed(c.windSpeedMs);
+    var wsSub = wsv !== null ? fmtNum(windKmh(wsv), 1) + ' km/h' : '관측 불가';
     var feelSub = c.feelsLikeApplied
       ? (c.feelsLikeSeason === 'summer' ? '여름철 식(기온·습도) 적용' : '겨울철 식(기온·풍속) 적용')
       : '산출 조건 미충족 · 기온 그대로 표시';
@@ -1013,24 +1161,24 @@
     if (has('temp')) mHtml += metricHtml('kw-m-temp', '기온', fmtNum(c.tempC, 1), '°C', has('feel') ? ('체감 ' + fmtNum(c.feelsLikeC, 1) + '°C') : '현재 기온', c.feelsLikeBasis || '');
     if (has('feel')) mHtml += metricHtml('kw-m-feel', '체감온도', fmtNum(c.feelsLikeC, 1), '°C', feelSub, c.feelsLikeBasis || '');
     if (has('humidity')) mHtml += metricHtml('kw-m-hum', '상대습도', fmtNum(c.humidityPct, 0), '%', '결로 · 증기 확산 참고');
-    if (has('windSpeed')) mHtml += metricHtml('kw-m-wsd', '풍속', fmtNum(c.windSpeedMs, 1), 'm/s', wsSub);
-    if (has('windDir')) mHtml += metricHtml('kw-m-dir', '풍향 (16방위)', c.windDirLabel || '—', '', dirSub);
-    if (has('downwind')) mHtml += metricHtml('kw-m-down', '풍하 방향', c.downwindDirLabel || '—', '', dwSub);
+    if (has('windSpeed')) mHtml += metricHtml('kw-m-wsd', '풍속', fmtNum(wsv, 1), 'm/s', wsSub);
+    if (has('windDir')) mHtml += metricHtml('kw-m-dir', '풍향 (16방위)', windDirLabelOf(c) || '—', '', dirSub, c.windNote || '');
+    if (has('downwind')) mHtml += metricHtml('kw-m-down', '풍하 방향', downwindDirLabelOf(c) || '—', '', dwSub, c.windNote || '');
     if (has('precip')) mHtml += metricHtml('kw-m-rain', '강수', c.precipType || '없음', '', '1시간 강수량 ' + (c.precipAmount1hText || '—'));
     if (mHtml) html += '<div class="kw-metrics">' + mHtml + '</div>';
 
-    /* CA 비상대응 참고 — 풍향·풍하·대기 조건·체감온도 근거 */
-    var caWind = '풍향 정보를 확인할 수 없습니다.';
-    if (c.windDirLabel && c.downwindDirLabel) {
-      var fromKo = String(c.windDirLabel).replace(/풍$/, '');
-      var toKo = String(c.downwindDirLabel).replace(/쪽$/, '');
-      caWind = '현재 바람은 ' + c.windDirLabel + '(' + Math.round(c.windDirDeg) + '°)으로 ' + fromKo + '에서 ' + toKo +
-        ' 방향으로 붑니다. 풍하 방향은 ' + c.downwindDirLabel + '(' + Math.round(c.downwindDeg) + '°, ' + (c.downwindDir16En || '') + ')입니다.';
-    }
+    /* CA 비상대응 참고 — 풍향·풍하·대기 조건·체감온도 근거 (정온·관측 불가는 방향을 단정하지 않는다) */
+    var caWind = caWindOf(c);
+    var caGeneric = windSt === 'ok'
+      ? ' 누출 시 가스·증기는 주로 풍하 방향으로 이동하므로 대피·접근 통제와 주민 안내는 풍하 방향과 풍상(바람을 맞는 쪽) 방향을 구분해 판단하세요. 실제 확산은 지형·건물·풍속 변화와 물질 특성(증기밀도)에 따라 달라집니다.'
+      : ' 풍향·풍하 방향을 특정할 수 없는 상태이므로 방향을 추정하지 말고, 대피·접근 통제는 관할 기상청 특보·지자체 지시와 현장 확인(풍향계·연기 흐름·가스감지기)을 기준으로 판단하세요. 실제 확산은 지형·건물·풍속 변화와 물질 특성(증기밀도)에 따라 달라집니다.';
+    var windNoteLine = (c.windNote && windSt !== 'ok')
+      ? '<p class="kw-ca-line kw-ca-warn"><b>풍향·풍속 상태</b> ' + esc(c.windNote) + '</p>'
+      : '';
     html += '<div class="kw-ca">' +
       '<p class="kw-ca-title">화학사고(CA) 비상대응 참고</p>' +
-      '<p class="kw-ca-line"><b>풍향·풍하</b> ' + esc(caWind) +
-        ' 누출 시 가스·증기는 주로 풍하 방향으로 이동하므로 대피·접근 통제와 주민 안내는 풍하 방향과 풍상(바람을 맞는 쪽) 방향을 구분해 판단하세요. 실제 확산은 지형·건물·풍속 변화와 물질 특성(증기밀도)에 따라 달라집니다.</p>' +
+      '<p class="kw-ca-line"><b>풍향·풍하</b> ' + esc(caWind) + esc(caGeneric) + '</p>' +
+      windNoteLine +
       '<p class="kw-ca-line"><b>대기 조건</b> 기온 ' + esc(fmtNum(c.tempC, 1)) + '°C · 습도 ' + esc(fmtNum(c.humidityPct, 0)) + '% · 풍속 ' +
         esc(fmtNum(c.windSpeedMs, 1)) + ' m/s(' + esc(fmtNum(windKmh(c.windSpeedMs), 1)) + ' km/h) · 강수 ' +
         esc(c.precipType || '없음') + '(' + esc(c.precipAmount1hText || '—') + ')</p>' +
@@ -1107,8 +1255,17 @@
   }
 
   function download(kind) {
-    if (!S.data) return false;
     var note = $('kwDlNote');
+    if (!S.data) return false;
+    /* 로딩 중이거나 현재 선택 지역과 다른 데이터는 내려받지 않는다 */
+    if (S.loading) {
+      if (note) note.textContent = '지역 데이터를 불러오는 중입니다. 완료된 뒤 내려받으세요.';
+      return false;
+    }
+    if (S.regionId && !dataMatchesRegion(S.data, S.regionId)) {
+      if (note) note.textContent = '현재 선택한 지역의 데이터가 아니어서 내려받을 수 없습니다.';
+      return false;
+    }
     var opts = periodOpts();
     opts.fields = S.fields;
     var fcCount = filterForecast(S.data, opts).length;
@@ -1143,8 +1300,8 @@
   api.buildXlsxSheets = buildXlsxSheets;
   api.getState = function () {
     return {
-      booted: S.booted, regionId: S.regionId, sido: S.sido, loading: S.loading, sub: S.sub,
-      hasData: !!S.data, regions: S.regions.length, period: S.period, fields: S.fields.slice(), range: S.range
+      booted: S.booted, regionId: S.regionId, sido: S.sido, loading: S.loading, pendingRegion: S.pendingRegion, sub: S.sub,
+      hasData: !!S.data, dataRegionId: regionIdOfData(S.data), regions: S.regions.length, period: S.period, fields: S.fields.slice(), range: S.range
     };
   };
 

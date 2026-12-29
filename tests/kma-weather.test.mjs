@@ -152,6 +152,48 @@ check('여름철 습도 없음 → 미적용', T.calcFeelsLike({ tempC: 28, humi
 check('기온 없음 → null', T.calcFeelsLike({ tempC: null, humidityPct: 50, windSpeedMs: 1, month: 1 }).value === null);
 
 /* ============================================================================ */
+section('1-b) 풍향·풍속 유효성 — 정온(무풍)·결측·이상치(-999°) 방향 오표시 방지');
+check('dir16(-999) → null (이상치)', T.dir16(-999) === null);
+check('dir16(361) → null (범위 밖)', T.dir16(361) === null);
+check('downwindOf(-999) → null', T.downwindOf(-999) === null);
+check('downwindOf(361) → null', T.downwindOf(361) === null);
+check('validWindDir 0~360만 허용 · 360→0', T.validWindDir(0) === 0 && T.validWindDir(360) === 0 && T.validWindDir(-0.1) === null && T.validWindDir(400) === null && T.validWindDir(null) === null);
+check('validWindSpeed 음수·결측 → null · 0 허용', T.validWindSpeed(-0.1) === null && T.validWindSpeed(null) === null && T.validWindSpeed(0) === 0);
+check('CALM_SPEED_MS 0.5', T.CALM_SPEED_MS === 0.5);
+[
+  ['정온 0 m/s·0°', 0, 0, 'calm'],
+  ['정온 0.4 m/s·263°', 263, 0.4, 'calm'],
+  ['정온 0 m/s·-999°(정온 우선)', -999, 0, 'calm'],
+  ['풍속 결측·263°', 263, null, 'unknown'],
+  ['풍속 음수 -1·263°', 263, -1, 'unknown'],
+  ['풍향 -999·2.5 m/s', -999, 2.5, 'unknown'],
+  ['풍향 361·2.5 m/s', 361, 2.5, 'unknown'],
+  ['경계 0.5 m/s·263° → 정상', 263, 0.5, 'ok']
+].forEach(([label, deg, sp, exp]) => check('analyzeWind ' + label + ' → ' + exp, T.analyzeWind(deg, sp).state === exp));
+
+const baseCur = { baseDate: '20261229', baseTime: '1100', observedLabel: '2026.12.29 (화) 11:00 KST', tempC: 4.2, humidityPct: 40, precipTypeCode: '0', precipType: '없음', precipAmount1h: 0, precipAmount1hText: '0 mm', uMs: null, vMs: null, _month: 12 };
+const calmEn = T.enrichCurrent(Object.assign({}, baseCur, { windDirDeg: 0, windSpeedMs: 0 }));
+check('정온 enrich: windState calm · 「정온(무풍)」 · 방향 필드 없음', calmEn.windState === 'calm' && calmEn.windDirLabel === '정온(무풍)' && calmEn.downwindDirLabel === '정온(무풍)' && calmEn.windDir16 === null && calmEn.windDir16En === null && calmEn.downwindDeg === null && calmEn.downwindDir16 === null && calmEn.windDirDeg === null && calmEn.windSpeedMs === 0, JSON.stringify({ st: calmEn.windState, d: calmEn.windDirLabel, dw: calmEn.downwindDirLabel }));
+check('정온 enrich: 풍향/풍하 라벨에 「풍·쪽」 없음', !/풍$/.test(calmEn.windDirLabel) && !/쪽$/.test(calmEn.downwindDirLabel));
+const calm263 = T.enrichCurrent(Object.assign({}, baseCur, { windDirDeg: 263, windSpeedMs: 0 }));
+check('정온(풍향 263° 남아 있어도) → 서풍/동쪽 아님 · 정온(무풍)', calm263.windState === 'calm' && calm263.windDirLabel === '정온(무풍)' && calm263.downwindDirLabel === '정온(무풍)' && calm263.windDir16 === null && calm263.downwindDeg === null);
+const missSp = T.enrichCurrent(Object.assign({}, baseCur, { windDirDeg: 90, windSpeedMs: null }));
+check('풍속 결측 → windState unknown · 「관측 불가」 · 방향 없음', missSp.windState === 'unknown' && missSp.windDirLabel === '관측 불가' && missSp.downwindDirLabel === '관측 불가' && missSp.downwindDeg === null && missSp.windSpeedMs === null);
+const negSp = T.enrichCurrent(Object.assign({}, baseCur, { windDirDeg: 180, windSpeedMs: -2 }));
+check('풍속 음수 → windState unknown · 풍속 null · 「관측 불가」', negSp.windState === 'unknown' && negSp.windSpeedMs === null && negSp.windDirLabel === '관측 불가' && negSp.downwindDirLabel === '관측 불가');
+const sentDir = T.enrichCurrent(Object.assign({}, baseCur, { windDirDeg: -999, windSpeedMs: 2.5 }));
+check('-999°·2.5 m/s → windState unknown · 「관측 불가」 · 풍속 2.5 보존', sentDir.windState === 'unknown' && sentDir.windDirLabel === '관측 불가' && sentDir.windDirDeg === null && sentDir.downwindDirLabel === '관측 불가' && sentDir.downwindDeg === null && sentDir.windSpeedMs === 2.5);
+check('이상치 라벨에 방향 명(풍/쪽) 없음', !/풍$/.test(sentDir.windDirLabel) && !/쪽$/.test(sentDir.downwindDirLabel));
+check('정온/이상치 windNote 안내 포함', /정온/.test(calmEn.windNote) && /이상치|범위/.test(sentDir.windNote));
+const fCalm = T.enrichForecastRow({ source: 'ultra', date: '20261229', time: '1200', tempC: 5, humidityPct: 40, windDirDeg: 0, windSpeedMs: 0 });
+const fBad = T.enrichForecastRow({ source: 'village', date: '20261229', time: '1500', tempC: 5, humidityPct: 40, windDirDeg: -999, windSpeedMs: 3 });
+const fMiss = T.enrichForecastRow({ source: 'village', date: '20261229', time: '1800', tempC: 5, humidityPct: 40, windDirDeg: 270, windSpeedMs: null });
+check('예보 정온 → windState calm · 「정온(무풍)」 · downwind null', fCalm.windState === 'calm' && fCalm.windDirLabel === '정온(무풍)' && fCalm.downwindDirLabel === '정온(무풍)' && fCalm.downwindDeg === null);
+check('예보 -999° → unknown · 「관측 불가」 · downwind null', fBad.windState === 'unknown' && fBad.windDirLabel === '관측 불가' && fBad.downwindDirLabel === '관측 불가' && fBad.downwindDeg === null);
+check('예보 풍속 결측 → unknown · 「관측 불가」', fMiss.windState === 'unknown' && fMiss.windDirLabel === '관측 불가' && fMiss.downwindDeg === null);
+check('정상 풍향은 기존대로 16방위·풍하 산출', T.enrichForecastRow({ source: 'ultra', date: '20261229', time: '1200', tempC: 5, humidityPct: 40, windDirDeg: 263, windSpeedMs: 2.5 }).windDirLabel === '서풍' && T.enrichForecastRow({ source: 'ultra', date: '20261229', time: '1200', tempC: 5, humidityPct: 40, windDirDeg: 263, windSpeedMs: 2.5 }).downwindDirLabel === '동쪽');
+
+/* ============================================================================ */
 section('2) KST 발표시각 계산 · 시간 라벨 · 강수량 파싱');
 const kst = (s) => Date.parse(s);
 let b = T.computeBases(kst('2026-12-29T11:37:00+09:00'));
@@ -371,6 +413,47 @@ try {
   check('URL 에 base_date·base_time·nx·ny·authKey', nUrl && (baseHit(expA) || baseHit(expB)) && nUrl.searchParams.get('nx') === '98' && nUrl.searchParams.get('ny') === '76' && nUrl.searchParams.get('authKey') === FAKE_KEY);
   check('단기예보 numOfRows=1000', vUrl && vUrl.searchParams.get('numOfRows') === '1000');
 
+  // 실황 정온(0 m/s) → 방향 라벨·풍하 없음 · 응답 전체에서 정온(무풍) 표기
+  RL.resetAll();
+  stubFetch(async (url) => {
+    if (url.includes('getUltraSrtNcst')) return jsonResp(ncstJson({ vals: { VEC: '0', WSD: '0' } }));
+    if (url.includes('getUltraSrtFcst')) return jsonResp(ufcstJson());
+    return jsonResp(vfcstJson());
+  });
+  m = mockRes();
+  await handler(reqOf({ region: 'busan' }, { headers: { 'x-forwarded-for': '10.1.2.10' } }), m.res);
+  o = m.get();
+  check('실황 정온(0 m/s) → 200 · windState calm · 「정온(무풍)」 · 방향 없음', o.status === 200 && o.body.current.windState === 'calm' && o.body.current.windDirLabel === '정온(무풍)' && o.body.current.downwindDirLabel === '정온(무풍)' && o.body.current.downwindDeg === null && o.body.current.windDir16 === null && o.body.current.windSpeedMs === 0, JSON.stringify({ st: o.body.current && o.body.current.windState, d: o.body.current && o.body.current.windDirLabel }));
+
+  // 실황 풍향 -999° 이상치 → 관측 불가 · 풍속은 보존
+  RL.resetAll();
+  stubFetch(async (url) => {
+    if (url.includes('getUltraSrtNcst')) return jsonResp(ncstJson({ vals: { VEC: '-999', WSD: '2.5' } }));
+    if (url.includes('getUltraSrtFcst')) return jsonResp(ufcstJson());
+    return jsonResp(vfcstJson());
+  });
+  m = mockRes();
+  await handler(reqOf({ region: 'busan' }, { headers: { 'x-forwarded-for': '10.1.2.11' } }), m.res);
+  o = m.get();
+  check('실황 풍향 -999° → windState unknown · 「관측 불가」 · downwindDeg null · 풍속 2.5', o.status === 200 && o.body.current.windState === 'unknown' && o.body.current.windDirLabel === '관측 불가' && o.body.current.downwindDirLabel === '관측 불가' && o.body.current.downwindDeg === null && o.body.current.windDirDeg === null && o.body.current.windSpeedMs === 2.5);
+
+  // 예보 첫 행도 정온(0 m/s) → 같은 규칙
+  RL.resetAll();
+  stubFetch(async (url) => {
+    if (url.includes('getUltraSrtNcst')) return jsonResp(ncstJson());
+    if (url.includes('getUltraSrtFcst')) {
+      const u = ufcstJson();
+      u.response.body.items.item.forEach((it) => { if (it.fcstTime === '1200' && (it.category === 'WSD' || it.category === 'VEC')) it.fcstValue = '0'; });
+      return jsonResp(u);
+    }
+    return jsonResp(vfcstJson());
+  });
+  m = mockRes();
+  await handler(reqOf({ region: 'busan' }, { headers: { 'x-forwarded-for': '10.1.2.12' } }), m.res);
+  o = m.get();
+  check('예보 첫 행 정온(0 m/s) → windState calm · 「정온(무풍)」 · downwindDeg null', o.status === 200 && o.body.forecast[0].windState === 'calm' && o.body.forecast[0].windDirLabel === '정온(무풍)' && o.body.forecast[0].downwindDirLabel === '정온(무풍)' && o.body.forecast[0].downwindDeg === null);
+  check('같은 응답의 정상 예보 행은 기존대로 풍향·풍하 산출', o.body.forecast[1].windState === 'ok' && /풍$/.test(o.body.forecast[1].windDirLabel) && /쪽$/.test(o.body.forecast[1].downwindDirLabel));
+
   // 실황 첫 기준시각이 03(NODATA) → 이전 시간으로 되돌아가 성공
   RL.resetAll();
   let ncstCalls = 0;
@@ -505,6 +588,39 @@ check('지역 검색 "울주군" → 울산 울주군', HKMA.filterRegions(REGIO
 check('지역 검색 없는 말 → 0곳', HKMA.filterRegions(REGIONS.regions, '없는지역명xyz').length === 0);
 check('지역 검색 빈 문자열 → 전체 286곳', HKMA.filterRegions(REGIONS.regions, '   ').length === 286);
 check('풍속 km/h 변환 2.5 m/s → 9.0', HKMA.windKmh(2.5) === 9);
+
+/* ============================================================================ */
+section('6-a) 정온(무풍)·관측 불가 — 표·CSV·Excel·CA 안내 문구 일관 적용');
+check('windStateOf: 정온 0 m/s → calm · -999° → unknown · 정상 → ok', HKMA.windStateOf({ windSpeedMs: 0, windDirDeg: 0, windDirLabel: '북풍', downwindDirLabel: '남쪽' }) === 'calm' && HKMA.windStateOf({ windSpeedMs: 2.5, windDirDeg: -999, windDirLabel: '동풍', downwindDirLabel: '서쪽' }) === 'unknown' && HKMA.windStateOf(sample.current) === 'ok');
+check('windDirText/downwindText 정상: 「서풍 263°」·「동쪽 83°」', HKMA.windDirText(sample.current) === '서풍 263°' && HKMA.downwindText(sample.current) === '동쪽 83°');
+check('windDirText 정온/이상치: 「정온(무풍)」·「관측 불가」', HKMA.windDirText({ windSpeedMs: 0, windDirLabel: '정온(무풍)', downwindDirLabel: '정온(무풍)' }) === '정온(무풍)' && HKMA.windDirText({ windSpeedMs: 2.5, windDirDeg: -999, windDirLabel: '동풍', downwindDirLabel: '서쪽' }) === '관측 불가' && HKMA.downwindText({ windSpeedMs: 2.5, windDirDeg: -999, windDirLabel: '동풍', downwindDirLabel: '서쪽' }) === '관측 불가');
+const calmData = {
+  ok: true, region: { id: 'busan', name: '부산', sido: '부산광역시', nx: 98, ny: 76 },
+  observedAt: { date: '20261229', time: '1100', label: '2026.12.29 (화) 11:00 KST' },
+  current: { tempC: 4.2, humidityPct: 40, windSpeedMs: 0, windDirDeg: null, windDirLabel: '정온(무풍)', windDir16: null, windDir16En: null, downwindDeg: null, downwindDirLabel: '정온(무풍)', downwindDir16: null, downwindDir16En: null, windState: 'calm', windNote: '풍속 0 m/s — 정온(무풍) 상태이므로 풍향·풍하 방향을 표시하지 않습니다.', precipType: '없음', precipAmount1h: 0, precipAmount1hText: '0 mm', feelsLikeC: 4.2, feelsLikeApplied: false, feelsLikeSeason: 'winter', feelsLikeBasis: 'x' },
+  forecast: [{ source: 'ultra', date: '20261229', time: '1200', timeLabel: '2026.12.29 (화) 12:00', tempC: 5, humidityPct: 45, windSpeedMs: 0, windDirDeg: null, windState: 'calm', windDirLabel: '정온(무풍)', downwindDirLabel: '정온(무풍)', downwindDeg: null, windDir16: null, windDir16En: null, downwindDir16: null, downwindDir16En: null, precipProbPct: 10, precipType: '없음', precipAmount: '없음', sky: '맑음', feelsLikeC: 5, feelsLikeApplied: false }],
+  daily: []
+};
+const calmRows = HKMA.buildTableRows(calmData);
+check('정온 실황 행: 풍향(도)·풍하(도) 공란 · 16방위 「정온(무풍)」 · 풍속 0', calmRows[1][11] === '' && calmRows[1][12] === '정온(무풍)' && calmRows[1][13] === '' && calmRows[1][14] === '' && calmRows[1][15] === '정온(무풍)' && calmRows[1][16] === 0, JSON.stringify(calmRows[1].slice(11, 17)));
+check('정온 예보 행도 동일(도 공란 · 「정온(무풍)」)', calmRows[2][11] === '' && calmRows[2][12] === '정온(무풍)' && calmRows[2][14] === '' && calmRows[2][15] === '정온(무풍)');
+const calmCsv = HKMA.buildCsv(calmData);
+check('정온 CSV: 「정온(무풍)」 포함 · 풍향 방향명(북풍/남쪽/동풍/서쪽) 없음', calmCsv.includes('정온(무풍)') && !/북풍|남쪽|동풍|서쪽/.test(calmCsv));
+const calmSheets = HKMA.buildXlsxSheets(calmData);
+check('정온 XLSX: 「정온(무풍)」 · 방향명 없음', JSON.stringify(calmSheets[0].rows).includes('정온(무풍)') && !/북풍|남쪽|동풍|서쪽/.test(JSON.stringify(calmSheets[0].rows)));
+const badData = JSON.parse(JSON.stringify(sample));
+badData.current.windDirDeg = -999; badData.current.windSpeedMs = 2.5; badData.current.windDirLabel = '동풍'; badData.current.windDir16En = 'E'; badData.current.downwindDeg = -99; badData.current.downwindDirLabel = '서쪽'; badData.current.downwindDir16En = 'W';
+delete badData.current.windState;
+const badRows = HKMA.buildTableRows(badData);
+check('-999° 이상치(레거시 필드) → 풍향·풍하 「관측 불가」 · 도 공란 · 방향명 제거', badRows[1][11] === '' && badRows[1][12] === '관측 불가' && badRows[1][13] === '' && badRows[1][14] === '' && badRows[1][15] === '관측 불가' && !/동풍|서쪽/.test(badRows[1].join(',')));
+const badCsv = HKMA.buildCsv(badData);
+check('-999° CSV: 「관측 불가」 · 동풍/서쪽 없음', badCsv.includes('관측 불가') && !/동풍|서쪽/.test(badCsv));
+const caCalm = HKMA.caWindOf(calmData.current);
+const caBad = HKMA.caWindOf(badData.current);
+const caOk = HKMA.caWindOf(sample.current);
+check('CA 문구 정온 → 「정온(무풍)」·특정 불가 · 방향 단정 없음', caCalm.includes('정온(무풍)') && caCalm.includes('특정할 수 없습니다') && !/북풍|남쪽|동풍|서쪽/.test(caCalm), caCalm);
+check('CA 문구 이상치 → 판단 불가 · 방향 단정 없음', caBad.includes('판단할 수 없습니다') && !/동풍|서쪽/.test(caBad), caBad);
+check('CA 문구 정상 → 기존 서풍·동쪽 안내 유지', caOk.includes('서풍(263°)') && caOk.includes('동쪽(83°, E)'), caOk);
 
 /* ============================================================================ */
 section('6-b) 기한 설정 · 필요 데이터 항목 — 예보 필터 · 열 선택(표·CSV·Excel)');

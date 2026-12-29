@@ -129,6 +129,12 @@ GET /api/kma-weather?nx=98&ny=76            (직접 격자 — 등록 지역과 
 - 기상청 풍향(`VEC`)은 바람이 **불어오는** 방향. `360/16 = 22.5°` 구간, `Math.floor((deg+11.25)/22.5) % 16`.
 - 표기: 한글 16방위(북·북북동·…·북북서) + 영문(N·NNE·…·NNW) + `~풍`(예: 서풍 263°, W).
 - **풍하 방향** = `(풍향 + 180) % 360` (예: 서풍 263° → 동쪽 83°). CA 참고 문구에는 "누출 시 가스·증기는 주로 풍하 방향으로 이동, 대피·접근 통제는 풍하와 풍상(바람을 맞는 쪽)을 구분"을 명시하고, 지형·건물·풍속 변화·물질 특성(증기밀도)에 따라 달라진다고 한계를 밝힌다.
+- **정온(무풍)·관측 불가 — 방향을 단정하지 않는다(CA 오판 방지)**:
+  - 풍속 `0.5 m/s` 미만(`CALM_SPEED_MS = 0.5`, 0 m/s 포함) → `windState:'calm'`, 풍향·풍하 라벨은 **「정온(무풍)」**, `windDir16/En`·`downwindDir16/En`·`downwindDeg`·`windDirDeg`는 `null`. (기상청이 정온일 때 VEC 0 또는 이상값을 보내도 방향을 만들지 않는다.)
+  - 풍속 결측·음수, 풍향 결측·0~360° 범위 밖(예: `-999°` 센티널) → `windState:'unknown'`, 라벨은 **「관측 불가」**, 방향 필드는 `null`. 유효한 풍속은 보존하고, 음수 풍속은 `null`로 정리.
+  - `dir16()`·`downwindOf()`도 0~360° 범위 밖을 `null`로 돌려준다(이상치를 방향으로 변환하지 않음).
+  - 같은 규칙을 **실황 카드 · 예보 표 · CA 참고 문구 · CSV/Excel**에 일관 적용한다. CSV/Excel의 `풍향(도)`·`풍하방향(도)`·`풍향(영문)`은 공란, `풍향(16방위)`·`풍하방향(16방위)`은 「정온(무풍)」/「관측 불가」로 기록한다.
+  - CA 참고 문구: 정온이면 "바람이 사실상 없어 풍향·풍하 방향을 특정할 수 없습니다", 관측 불가이면 "풍향·풍하 방향을 판단할 수 없습니다"로 안내하고 현장 풍향계·연기 흐름으로 직접 확인하도록 명시한다.
 
 ### 체감온도 (`calcFeelsLike`) — 기상청 산출식
 - **여름철(5~9월)** — 기온·습도(Stull 습구온도 추정식)
@@ -143,6 +149,12 @@ GET /api/kma-weather?nx=98&ny=76            (직접 격자 — 등록 지역과 
 ### 강수·하늘 코드
 - `PTY` 0 없음 · 1 비 · 2 비/눈 · 3 눈 · 4 소나기 · 5 빗방울 · 6 빗방울·눈날림 · 7 눈날림. `SKY` 1 맑음 · 3 구름많음 · 4 흐림.
 - `RN1`·`PCP`의 `강수없음` → `없음`, `0` → `0 mm`, 숫자 → `n mm`, `1mm 미만` 같은 구간 문구는 그대로.
+
+### 지역 전환 · 로딩 중 데이터 가드
+- 요청 세대(`reqSeq`)와 현재 선택 지역(`S.regionId`)을 함께 검사해 **늦게 도착한 이전 지역 응답은 무시**한다. 응답의 `region.id`가 요청 지역과 다르면 표시하지 않는다.
+- 다른 지역으로 전환하면 이전 지역 `S.data`를 즉시 비우고 로딩 표시로 바꾼다(이전 지역 데이터를 새 지역인 것처럼 보여주지 않음). 진행 중인 이전 지역 요청도 무효화한다.
+- 로딩 중에는 다운로드 버튼을 비활성화하고 `download()`도 `false`를 돌려줘 **CSV/Excel 내려받기를 차단**한다. 현재 선택 지역과 다른 `S.data`도 내려받지 않는다.
+- 같은 지역 새로고침 중에는 기존 데이터를 유지해 보여주되, 완료 전까지 다운로드는 잠근다.
 
 ### 기한 필터 (`filterForecast`) · 항목 필터 (`normalizeFields`)
 - 예보 시각 키는 `YYYYMMDDHHMM`(KST 벽시계). 프리셋 `6/24/48`은 `기준시각 < 시각 ≤ 기준시각 + N시간`(기준시각은 `observedAt`의 초단기실황 발표시각).
@@ -168,36 +180,36 @@ GET /api/kma-weather?nx=98&ny=76            (직접 격자 — 등록 지역과 
 - 새 서버리스 함수는 `api/kma-weather.js` **1개만** 추가(비`_` 함수 10 → 11, Vercel Hobby 한도 12 안). `api/_ratelimit.js` 규칙 1줄 추가.
 - `data/kmaRegions.json`(약 72KB, 286곳) · `js/kma-weather.js` · `js/kma-xlsx.js` · `css/kma-weather.css` 정적 자산 — `.vercelignore` 제외 대상 아님(런타임 필요).
 - 기상청 API호출은 CDN 캐시 5분(`s-maxage=300`)을 타므로 같은 지역·같은 5분 안의 방문은 기상청 호출을 아낀다. 화면의 `새로고침` 은 `&refresh=1`을 붙여 캐시를 건너뛴다.
-- `index.html`의 자산 버전 쿼리(`?v=20261229-kw2`)를 올려 CSS·JS 캐시를 갱신한다.
+- `index.html`의 자산 버전 쿼리(`?v=20261229-kw3`)를 올려 JS 캐시를 갱신한다.
 
 ## 7. 테스트 · 검증
 
 ```bash
-# 단위·핸들러 오프라인 테스트 (202항목, 외부 호출 0)
-node tests/kma-weather.test.mjs        # 202/202 통과
+# 단위·핸들러 오프라인 테스트 (245항목, 외부 호출 0)
+node tests/kma-weather.test.mjs        # 245/245 통과
 
-# 실제 브라우저(Chromium) · 합성 응답 (120항목, 데스크톱 1440 · 모바일 390)
-node tests/kma-weather.browser.mjs     # 120/120 통과
+# 실제 브라우저(Chromium) · 합성 응답 (141항목, 데스크톱 1440 · 모바일 390)
+node tests/kma-weather.browser.mjs     # 141/141 통과
 
 # 실제 브라우저 · 로컬 서버 → api/kma-weather.js → 실제 기상청 API (KMA_API_KEY 필요)
-KMA_LIVE=1 node tests/kma-weather.browser.mjs   # 112/112 통과 (HTTP 200 · 실제 응답 · forecastAll 68행)
+KMA_LIVE=1 node tests/kma-weather.browser.mjs   # 133/133 통과 (HTTP 200 · 실제 응답 · forecastAll 68행)
 ```
 
-`tests/kma-weather.test.mjs` 검증 범위: 16방위·풍하방향, 체감온도(겨울·여름·경계·미적용), KST 발표시각, 3종 응답 파싱, 병합 예보(중복 제거·24행 제한), **forecastAll 28행·24행 호환·정렬/중복·meta**, 지역 **286곳**·전 지역 격자 변환식 대조(요구 상세 거점 23곳 포함)·검색, 미설정/모르는 지역/405/OPTIONS/성공/이전 기준시각 재시도/인증 오류 30/HTTP 403/네트워크 오류/부분 실패/nx·ny 직접 조회, 키 비노출, CSV BOM·이스케이프·행 수, XLSX 시트·ZIP/CRC32·OOXML, **기한 필터(6·24·48·전체·직접 지정·과거·역전·빈 범위)**, **항목 필터(8종·CA 필수만·normalizeFields)**, **필터 CSV·XLSX 열/행**.
-`tests/kma-weather.browser.mjs` 검증 범위: 하위 탭 전환(기존 계산기 유지), 지표 7종·CA 참고·일별·예보 28행, **1차 시·도 19개 → 2차 구·군·산단 2단 선택(울산 남구 102,84 · 여수국가산단 73,67 · 산단 18곳 · 전체 286곳) · 검색 동기화 · 빠른 칩 · 세종 자동 선택**, **기한 프리셋(6·24·48·전체)·직접 지정(5행)·과거/역전 안내·CSV/XLSX 반영**, **항목 해제(체감·하늘)→표 8열·카드 6개·CSV/XLSX 19열 · CA 필수만 · 최소 1개 보호**, CSV/Excel 다운로드(BOM·헤더·행 수·openpyxl 로 열림), 미설정/오류/재시도 안내, 상단 메뉴 `현장 실무 > 실무 도구 > 기상청 기상정보` 경로, 모바일 390px 가로 넘침 0·카드형 표·2단 선택·필터·다운로드, JS 오류 0.
-스크린샷·다운로드 표본: `deliverables/kma-weather/` — `desktop-1440-weather(.png/-panel.png/-filtered.png/-custom.png)`, `mobile-390-weather(.png/-panel.png/-custom.png)`, `sample-export.csv/.xlsx`, `sample-export-custom-5rows.csv/.xlsx`, `sample-export-fields-6.csv/.xlsx`, `sample-export-mobile-ulsan-ca.csv`.
+`tests/kma-weather.test.mjs` 검증 범위: 16방위·풍하방향, **정온(0 m/s)·풍속 결측/음수·풍향 -999° 이상치 → 「정온(무풍)」/「관측 불가」(카드·표·CA·CSV·XLSX)**, 체감온도(겨울·여름·경계·미적용), KST 발표시각, 3종 응답 파싱, 병합 예보(중복 제거·24행 제한), **forecastAll 28행·24행 호환·정렬/중복·meta**, 지역 **286곳**·전 지역 격자 변환식 대조(요구 상세 거점 23곳 포함)·검색, 미설정/모르는 지역/405/OPTIONS/성공/이전 기준시각 재시도/인증 오류 30/HTTP 403/네트워크 오류/부분 실패/nx·ny 직접 조회, 정온·이상치 실황/예보 핸들러 응답, 키 비노출, CSV BOM·이스케이프·행 수, XLSX 시트·ZIP/CRC32·OOXML, **기한 필터(6·24·48·전체·직접 지정·과거·역전·빈 범위)**, **항목 필터(8종·CA 필수만·normalizeFields)**, **필터 CSV·XLSX 열/행**.
+`tests/kma-weather.browser.mjs` 검증 범위: 하위 탭 전환(기존 계산기 유지), 지표 7종·CA 참고·일별·예보 28행, **1차 시·도 19개 → 2차 구·군·산단 2단 선택(울산 남구 102,84 · 여수국가산단 73,67 · 산단 18곳 · 전체 286곳) · 검색 동기화 · 빠른 칩 · 세종 자동 선택**, **기한 프리셋(6·24·48·전체)·직접 지정(5행)·과거/역전 안내·CSV/XLSX 반영**, **항목 해제(체감·하늘)→표 8열·카드 6개·CSV/XLSX 19열 · CA 필수만 · 최소 1개 보호**, CSV/Excel 다운로드(BOM·헤더·행 수·openpyxl 로 열림), 미설정/오류/재시도 안내, **정온·-999° 이상치 화면/CA/표/CSV/XLSX 방향 오표시 금지**, **빠른 지역 전환(이전 지역 잔류 금지·늦은 응답 무시·로딩 중 다운로드 차단·같은 지역 새로고침 잠금)**, 상단 메뉴 `현장 실무 > 실무 도구 > 기상청 기상정보` 경로, 모바일 390px 가로 넘침 0·카드형 표·2단 선택·필터·다운로드, JS 오류 0.
+스크린샷·다운로드 표본: `deliverables/kma-weather/` — `desktop-1440-weather(.png/-panel.png/-filtered.png/-custom.png)`, `mobile-390-weather(.png/-panel.png/-custom.png)`, `sample-export.csv/.xlsx`, `sample-export-custom-5rows.csv/.xlsx`, `sample-export-fields-6.csv/.xlsx`, `sample-export-mobile-ulsan-ca.csv`, `sample-export-calm.csv/.xlsx`, `sample-export-bad-dir.csv`.
 
 ## 8. 변경 파일
 
 | 파일 | 내용 |
 |---|---|
-| `api/kma-weather.js` | `forecastAll`(전체 유효 예보, 24행 제한 없음) 추가 · `forecast` 앞 24행 호환 유지 · `meta.forecastAllRows/forecastRange` 추가 |
+| `api/kma-weather.js` | `forecastAll`(전체 유효 예보, 24행 제한 없음) 추가 · `forecast` 앞 24행 호환 유지 · `meta.forecastAllRows/forecastRange` 추가 · **정온/결측/이상치 풍향·풍속 → `windState`(ok·calm·unknown) · 「정온(무풍)」/「관측 불가」, 방향 필드 null** |
 | `data/kmaRegions.json` | 82곳 → **286곳**(전국 시·군·구·일반구 + 산업단지 18곳 · `category:"sandan"` · 별칭 보강 · 격자 변환식 대조) |
-| `js/kma-weather.js` | 2단 상세지역 선택(시·도 → 구·군·산단)+검색, 기한 프리셋·직접 지정, 필요 데이터 항목 선택(지표 카드·표·CSV·Excel 연동), 설정 저장 |
+| `js/kma-weather.js` | 2단 상세지역 선택(시·도 → 구·군·산단)+검색, 기한 프리셋·직접 지정, 필요 데이터 항목 선택(지표 카드·표·CSV·Excel 연동), 설정 저장 · **정온/관측 불가 카드·표·CA·CSV·Excel 일관 표기 · 지역 전환 시 이전 데이터 제거·요청 세대 가드·로딩 중 다운로드 차단** |
 | `css/kma-weather.css` | 4열 지역 선택 그리드, 기한·항목 필터 UI(세그먼트·datetime·체크박스 칩), 가변 열 그리드(`--kw-fc-cols`), 모바일 대응 |
-| `index.html` | 자산 버전 쿼리 `20261229-kw2` (CSS·JS 캐시 갱신) |
-| `tests/kma-weather.test.mjs` | 150 → **202항목**: forecastAll·지역 286곳·격자 변환식 전수 대조·기한/항목 필터·필터 CSV/XLSX |
-| `tests/kma-weather.browser.mjs` | 60 → **120항목**: 2단 선택·기한 프리셋/직접 지정·항목 선택과 표/CSV/XLSX 반영·모바일 검증(스텁 120/120 · LIVE 112/112) |
+| `index.html` | 자산 버전 쿼리 `js/kma-weather.js?v=20261229-kw3` (JS 캐시 갱신) |
+| `tests/kma-weather.test.mjs` | 202 → **245항목**: 정온·-999° 이상치, 표·CSV·XLSX·CA 문구, 핸들러 정온/이상치 응답 |
+| `tests/kma-weather.browser.mjs` | 120 → **141항목**: 정온·-999° 화면/CA/표/CSV/XLSX, 빠른 지역 전환·늦은 응답 무시·로딩 중 다운로드 차단(스텁 141/141 · LIVE 133/133) |
 | `docs/kma-weather.md` | 이 문서 |
 | `deliverables/kma-weather/*` | 스크린샷·내보내기 표본 갱신 |
 

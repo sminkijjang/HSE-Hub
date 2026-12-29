@@ -21,12 +21,18 @@
  *     region:{ id,name,sido,nx,ny,lat,lon },
  *     observedAt:{ date,time,label }, baseTimes:{ ncst,ufcst,vfcst },
  *     current:{ tempC, humidityPct, windDirDeg, windDir16, windDir16En, windDirLabel, downwindDeg, downwindDir16, downwindDir16En, downwindDirLabel,
- *               windSpeedMs, precipTypeCode, precipType, precipAmount1h, precipAmount1hText,
+ *               windSpeedMs, windState('ok'|'calm'|'unknown'), windNote, precipTypeCode, precipType, precipAmount1h, precipAmount1hText,
  *               feelsLikeC, feelsLikeApplied, feelsLikeSeason, feelsLikeBasis, uMs, vMs },
+ *               · windState
+ *                   - 'ok'      : 풍속 0.5 m/s 이상 · 풍향 0~360° 정상 → 풍향 16방위·풍하방향 산출
+ *                   - 'calm'    : 풍속 0.5 m/s 미만(정온·무풍) → 풍향·풍하방향을 산출하지 않고 「정온(무풍)」로 표기
+ *                   - 'unknown' : 풍속/풍향 결측·음수·범위 밖(예 -999°) → 「관측 불가」로 표기하고 방향을 추정하지 않음
+ *                   (화학사고 CA 비상대응에서 풍하 방향 오판을 막기 위한 안전 규칙)
  *     forecast:[ ... ]            // 기존 호환 — 앞 24행(초단기 6 + 단기 18)
  *     forecastAll:[ ... ]        // 전체 유효 예보 행(초단기예보 + 단기예보 최대 3일, 24행 제한 없음) — 기한 필터용
  *                  각 행: { source:'ultra'|'village', date, time, dateTime, timeLabel, tempC, humidityPct, windDirDeg, windDir16, windDir16En, windDirLabel,
- *                           downwindDeg, downwindDir16, downwindDir16En, downwindDirLabel, windSpeedMs, precipProbPct, precipTypeCode, precipType,
+ *                           downwindDeg, downwindDir16, downwindDir16En, downwindDirLabel, windSpeedMs, windState, windNote,
+ *                           precipProbPct, precipTypeCode, precipType,
  *                           precipAmount, skyCode, sky, lightning, feelsLikeC, feelsLikeApplied, feelsLikeSeason, feelsLikeBasis }
  *     daily:[ { date, dateLabel, weekday, tminC, tmaxC } ],
  *     warnings:{ available:false, reason:'not_integrated', message },
@@ -99,16 +105,44 @@ function rainAmount(v) {
   return { text: /\d\s*(?:mm|cm)/i.test(s) ? s : s + ' mm', mm: n };
 }
 
+/* 풍향·풍속 유효성 — CA 비상대응에서는 정온·결측·이상치를 방향으로 바꾸지 않는다. */
+const CALM_SPEED_MS = 0.5;   // 이 값 미만은 정온(무풍)으로 본다. 기상청 관측 풍속은 0.1 m/s 단위.
+
+function validWindDir(deg) {
+  if (deg === null || deg === undefined || deg === '') return null;
+  const n = Number(deg);
+  if (!isFinite(n) || n < 0 || n > 360) return null;   // 음수·-999 등 결측 센티널·360 초과 = 이상치
+  return ((n % 360) + 360) % 360;
+}
+
+function validWindSpeed(ms) {
+  if (ms === null || ms === undefined || ms === '') return null;
+  const n = Number(ms);
+  if (!isFinite(n) || n < 0) return null;
+  return n;
+}
+
+/** 풍향·풍속을 상태로 분류한다: ok | calm | unknown */
+function analyzeWind(dirDeg, speedMs) {
+  const sp = validWindSpeed(speedMs);
+  const dg = validWindDir(dirDeg);
+  if (sp === null) return { state: 'unknown', dirDeg: null, speedMs: null, reason: 'speed_missing' };
+  if (sp < CALM_SPEED_MS) return { state: 'calm', dirDeg: null, speedMs: sp, reason: 'calm' };
+  if (dg === null) return { state: 'unknown', dirDeg: null, speedMs: sp, reason: 'dir_invalid' };
+  return { state: 'ok', dirDeg: dg, speedMs: sp, reason: '' };
+}
+
 function dir16(deg) {
-  if (deg === null || deg === undefined || !isFinite(Number(deg))) return null;
-  const d = ((Number(deg) % 360) + 360) % 360;
+  const d = validWindDir(deg);
+  if (d === null) return null;
   const i = Math.floor((d + 11.25) / 22.5) % 16;
   return DIRS16[i];
 }
 
 function downwindOf(deg) {
-  if (deg === null || deg === undefined || !isFinite(Number(deg))) return null;
-  return (Number(deg) + 180) % 360;
+  const d = validWindDir(deg);
+  if (d === null) return null;
+  return (d + 180) % 360;
 }
 
 /**
@@ -355,36 +389,58 @@ function parseVillageFcst(json) {
   return { ok: true, code: code, baseDate: rows[0] ? rows[0].baseDate : '', baseTime: rows[0] ? rows[0].baseTime : '', rows: rows, daily: daily };
 }
 
+/* 풍향·풍속 상태에 따른 공통 필드 — 정온/관측 불가는 방향 라벨을 만들지 않는다. */
+const WIND_STATE_LABELS = { calm: '정온(무풍)', unknown: '관측 불가' };
+
+function windNoteOf(an) {
+  if (an.state === 'calm') return '풍속 ' + an.speedMs + ' m/s — 정온(무풍) 상태이므로 풍향·풍하 방향을 표시하지 않습니다.';
+  if (an.state === 'unknown') {
+    return an.reason === 'dir_invalid'
+      ? '풍향 관측값이 0~360° 범위를 벗어난 이상치여서 풍향·풍하 방향을 표시하지 않습니다(관측 불가).'
+      : '풍속 관측값이 없거나 음수여서 풍향·풍하 방향을 표시하지 않습니다(관측 불가).';
+  }
+  return '';
+}
+
+function windFieldsOf(an) {
+  const ok = an.state === 'ok';
+  const dir = ok ? dir16(an.dirDeg) : null;
+  const dwDeg = ok ? downwindOf(an.dirDeg) : null;
+  const dw = ok ? dir16(dwDeg) : null;
+  const fallback = WIND_STATE_LABELS[an.state] || null;
+  return {
+    windState: an.state,
+    windNote: windNoteOf(an),
+    windDirDeg: ok ? round1(an.dirDeg) : null,
+    windSpeedMs: an.speedMs,
+    windDir16: dir ? dir.ko : null,
+    windDir16En: dir ? dir.en : null,
+    windDirLabel: dir ? dir.ko + '풍' : fallback,
+    downwindDeg: dwDeg === null ? null : round1(dwDeg),
+    downwindDir16: dw ? dw.ko : null,
+    downwindDir16En: dw ? dw.en : null,
+    downwindDirLabel: dw ? dw.ko + '쪽' : fallback
+  };
+}
+
 /* 예보 행 하나에 풍향 16방위·풍하방향·체감온도·시각 라벨을 붙인다. */
 function enrichForecastRow(r) {
   const month = Number(String(r.date || '').slice(4, 6)) || null;
-  const dir = dir16(r.windDirDeg);
-  const dwDeg = downwindOf(r.windDirDeg);
-  const dw = dir16(dwDeg);
-  const fl = calcFeelsLike({ tempC: r.tempC, humidityPct: r.humidityPct, windSpeedMs: r.windSpeedMs, month: month });
-  return Object.assign({}, r, {
+  const an = analyzeWind(r.windDirDeg, r.windSpeedMs);
+  const wf = windFieldsOf(an);
+  const fl = calcFeelsLike({ tempC: r.tempC, humidityPct: r.humidityPct, windSpeedMs: an.speedMs, month: month });
+  return Object.assign({}, r, wf, {
     dateTime: String(r.date || '') + String(r.time || ''),
     timeLabel: dateTimeLabelOf(r.date, r.time),
-    windDir16: dir ? dir.ko : null, windDir16En: dir ? dir.en : null,
-    windDirLabel: dir ? dir.ko + '풍' : null,
-    downwindDeg: dwDeg === null ? null : round1(dwDeg),
-    downwindDir16: dw ? dw.ko : null, downwindDir16En: dw ? dw.en : null,
-    downwindDirLabel: dw ? dw.ko + '쪽' : null,
     feelsLikeC: fl.value, feelsLikeApplied: fl.applied, feelsLikeSeason: fl.season, feelsLikeBasis: fl.basis
   });
 }
 
 function enrichCurrent(cur) {
-  const dir = dir16(cur.windDirDeg);
-  const dwDeg = downwindOf(cur.windDirDeg);
-  const dw = dir16(dwDeg);
-  const fl = calcFeelsLike({ tempC: cur.tempC, humidityPct: cur.humidityPct, windSpeedMs: cur.windSpeedMs, month: cur._month });
-  const out = Object.assign({}, cur, {
-    windDir16: dir ? dir.ko : null, windDir16En: dir ? dir.en : null,
-    windDirLabel: dir ? dir.ko + '풍' : null,
-    downwindDeg: dwDeg === null ? null : round1(dwDeg),
-    downwindDir16: dw ? dw.ko : null, downwindDir16En: dw ? dw.en : null,
-    downwindDirLabel: dw ? dw.ko + '쪽' : null,
+  const an = analyzeWind(cur.windDirDeg, cur.windSpeedMs);
+  const wf = windFieldsOf(an);
+  const fl = calcFeelsLike({ tempC: cur.tempC, humidityPct: cur.humidityPct, windSpeedMs: an.speedMs, month: cur._month });
+  const out = Object.assign({}, cur, wf, {
     feelsLikeC: fl.value, feelsLikeApplied: fl.applied, feelsLikeSeason: fl.season, feelsLikeBasis: fl.basis
   });
   delete out._month;
@@ -632,6 +688,11 @@ module.exports.__test = {
   rainAmount: rainAmount,
   dir16: dir16,
   downwindOf: downwindOf,
+  CALM_SPEED_MS: CALM_SPEED_MS,
+  validWindDir: validWindDir,
+  validWindSpeed: validWindSpeed,
+  analyzeWind: analyzeWind,
+  windFieldsOf: windFieldsOf,
   calcFeelsLike: calcFeelsLike,
   kstParts: kstParts,
   weekdayKo: weekdayKo,

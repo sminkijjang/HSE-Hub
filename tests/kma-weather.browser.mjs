@@ -214,7 +214,7 @@ async function downloadXlsx(page, savePath) {
   return dl;
 }
 function readXlsxInfo(xPath) {
-  const py = `import openpyxl,json,sys\nwb=openpyxl.load_workbook(sys.argv[1])\nws=wb[wb.sheetnames[0]]\nprint(json.dumps({'sheets':wb.sheetnames,'rows':ws.max_row,'cols':ws.max_column,'a1':ws['A1'].value,'b2':ws['B2'].value,'c2':ws['C2'].value,'a3':ws['A3'].value,'headers':[c.value for c in ws[1]]},ensure_ascii=False))`;
+  const py = `import openpyxl,json,sys\nwb=openpyxl.load_workbook(sys.argv[1])\nws=wb[wb.sheetnames[0]]\nprint(json.dumps({'sheets':wb.sheetnames,'rows':ws.max_row,'cols':ws.max_column,'a1':ws['A1'].value,'b2':ws['B2'].value,'c2':ws['C2'].value,'a3':ws['A3'].value,'headers':[c.value for c in ws[1]],'row2':[c.value for c in ws[2]],'row3':[c.value for c in ws[3]]},ensure_ascii=False))`;
   const out = execFileSync('python3', ['-c', py, xPath], { encoding: 'utf8' }).trim();
   return JSON.parse(out);
 }
@@ -531,6 +531,130 @@ try {
   await page.click('#kwResult [data-kw-retry]');
   await waitRegion(page, '서울');
   check('다시 불러오기 → 데이터 표시(카드 7개)', (await metricCount(page)) === 7);
+
+  /* ======================================================================== */
+  section('6-b) 정온(0 m/s)·이상치(-999°) — 카드·CA·예보 표·CSV·Excel 방향 오표시 금지');
+  const calmPayload = stubPayload('seoul');
+  const c0 = calmPayload.current;
+  c0.windSpeedMs = 0; c0.windDirDeg = null; c0.windState = 'calm';
+  c0.windDir16 = null; c0.windDir16En = null; c0.windDirLabel = '정온(무풍)';
+  c0.downwindDeg = null; c0.downwindDir16 = null; c0.downwindDir16En = null; c0.downwindDirLabel = '정온(무풍)';
+  c0.windNote = '풍속 0 m/s — 정온(무풍) 상태이므로 풍향·풍하 방향을 표시하지 않습니다.';
+  const cf0 = calmPayload.forecastAll[0];
+  cf0.windSpeedMs = 0; cf0.windDirDeg = null; cf0.windState = 'calm';
+  cf0.windDir16 = null; cf0.windDir16En = null; cf0.windDirLabel = '정온(무풍)';
+  cf0.downwindDeg = null; cf0.downwindDir16 = null; cf0.downwindDir16En = null; cf0.downwindDirLabel = '정온(무풍)';
+  calmPayload.forecast = calmPayload.forecastAll.slice(0, 24);
+  await page.route('**/api/kma-weather*', (route) => route.fulfill({ status: 200, contentType: 'application/json; charset=utf-8', body: JSON.stringify(calmPayload) }));
+  await page.click('#kwRefresh');
+  await page.waitForFunction(() => window.HKMA && !window.HKMA.getState().loading, null, { timeout: 15000 });
+  await waitRegion(page, '서울');
+  const mDirTxt = await page.locator('.kw-m-dir').innerText();
+  const mDownTxt = await page.locator('.kw-m-down').innerText();
+  check('정온: 풍향·풍하 카드 「정온(무풍)」 · 각도(°)·방향명 없음', mDirTxt.includes('정온(무풍)') && !mDirTxt.includes('°') && mDownTxt.includes('정온(무풍)') && !mDownTxt.includes('°') && !/북풍|남쪽|동풍|서쪽/.test(mDirTxt + mDownTxt), mDirTxt.replace(/\n/g, ' | '));
+  check('정온: 풍속 카드 0.0 m/s', (await page.locator('.kw-m-wsd .kw-m-val').innerText()).replace(/\s+/g, '').startsWith('0.0'));
+  const caCalmText = await page.locator('.kw-ca').innerText();
+  check('정온 CA 안내: 정온(무풍)·특정 불가·「풍향·풍속 상태」 · 방향 단정 없음', caCalmText.includes('정온(무풍)') && caCalmText.includes('특정할 수 없습니다') && caCalmText.includes('풍향·풍속 상태') && !/북풍|남쪽|동쪽/.test(caCalmText));
+  const fcCalmFirst = await page.locator('.kw-fc-row:not(.kw-fc-th)').first().innerText();
+  const calmWindCells = await page.locator('.kw-fc-row:not(.kw-fc-th)').first().locator('[data-label="풍향"], [data-label="풍하방향"]').allInnerTexts();
+  check('정온 예보 표 첫 행: 풍향·풍하방향 칸 「정온(무풍)」 · 각도 없음', calmWindCells.length === 2 && calmWindCells.every((t) => t === '정온(무풍)') && !/동풍|서쪽|북풍|남쪽/.test(fcCalmFirst), calmWindCells.join(' / '));
+  const calmCsvPath = path.join(OUT_DIR, 'sample-export-calm.csv');
+  await downloadCsv(page, calmCsvPath);
+  const calmCsvLines = fs.readFileSync(calmCsvPath, 'utf8').replace(/^\uFEFF/, '').trimEnd().split('\r\n');
+  const cRow = calmCsvLines[1].split(',');
+  const cFcRow = calmCsvLines[2].split(',');
+  check('정온 CSV 실황: 풍향(도)·풍하(도) 공란 · 16방위 「정온(무풍)」 · 풍속 0', cRow[11] === '' && cRow[12] === '정온(무풍)' && cRow[14] === '' && cRow[15] === '정온(무풍)' && cRow[16] === '0', JSON.stringify(cRow.slice(11, 17)));
+  check('정온 CSV 예보 첫 행 「정온(무풍)」 · 실황·첫 예보 행 방향명 없음', cFcRow[12] === '정온(무풍)' && cFcRow[15] === '정온(무풍)' && !/북풍|남쪽|동풍|서쪽/.test(cRow.join(',') + ',' + cFcRow.join(',')), JSON.stringify(cFcRow.slice(11, 17)));
+  const calmXlsxPath = path.join(OUT_DIR, 'sample-export-calm.xlsx');
+  await downloadXlsx(page, calmXlsxPath);
+  let xCalm = null;
+  try { xCalm = readXlsxInfo(calmXlsxPath); } catch (e) { xCalm = { error: String(e.message || e).slice(0, 80) }; }
+  const blankCell = (v) => v === null || v === undefined || v === '';
+  check('정온 XLSX 2행: 풍향(도)·풍하(도) 공란 · 16방위 「정온(무풍)」 · 방향명 없음', !!xCalm.row2 && blankCell(xCalm.row2[11]) && xCalm.row2[12] === '정온(무풍)' && blankCell(xCalm.row2[14]) && xCalm.row2[15] === '정온(무풍)' && !/북풍|남쪽|동풍|서쪽/.test(JSON.stringify(xCalm.row2)), JSON.stringify(xCalm.row2 && xCalm.row2.slice(11, 17)) + (xCalm.error || ''));
+
+  /* -999° 이상치(레거시 필드 형태) — 프런트 자체 가드도 확인 */
+  const badPayload = stubPayload('seoul');
+  const b0 = badPayload.current;
+  b0.windSpeedMs = 2.5; b0.windDirDeg = -999; delete b0.windState;
+  b0.windDir16 = null; b0.windDir16En = 'E'; b0.windDirLabel = '동풍';
+  b0.downwindDeg = -99; b0.downwindDir16 = null; b0.downwindDir16En = 'W'; b0.downwindDirLabel = '서쪽';
+  b0.windNote = '풍향 관측값이 0~360° 범위를 벗어난 이상치여서 풍향·풍하 방향을 표시하지 않습니다(관측 불가).';
+  const bf0 = badPayload.forecastAll[0];
+  bf0.windSpeedMs = 2.0; bf0.windDirDeg = -999; delete bf0.windState; bf0.windDirLabel = '동풍'; bf0.downwindDirLabel = '서쪽'; bf0.downwindDeg = -99;
+  badPayload.forecast = badPayload.forecastAll.slice(0, 24);
+  await page.unroute('**/api/kma-weather*');
+  await page.route('**/api/kma-weather*', (route) => route.fulfill({ status: 200, contentType: 'application/json; charset=utf-8', body: JSON.stringify(badPayload) }));
+  await page.click('#kwRefresh');
+  await page.waitForFunction(() => window.HKMA && !window.HKMA.getState().loading, null, { timeout: 15000 });
+  await waitRegion(page, '서울');
+  const bDir = await page.locator('.kw-m-dir').innerText();
+  const bDown = await page.locator('.kw-m-down').innerText();
+  check('-999° 이상치: 풍향·풍하 카드 「관측 불가」 · 동풍/서쪽·음수 각도 없음', bDir.includes('관측 불가') && bDown.includes('관측 불가') && !/동풍|서쪽|-999|-99/.test(bDir + bDown), bDir.replace(/\n/g, ' | '));
+  const caBadText = await page.locator('.kw-ca').innerText();
+  check('-999° CA 안내: 판단 불가 · 방향 단정 없음', caBadText.includes('판단할 수 없습니다') && !/동풍|서쪽/.test(caBadText));
+  const fcBadFirst = await page.locator('.kw-fc-row:not(.kw-fc-th)').first().innerText();
+  check('-999° 예보 표 첫 행 「관측 불가」 · 동풍/서쪽 없음', fcBadFirst.includes('관측 불가') && !/동풍|서쪽/.test(fcBadFirst));
+  const badCsvPath = path.join(OUT_DIR, 'sample-export-bad-dir.csv');
+  await downloadCsv(page, badCsvPath);
+  const badCsvLines = fs.readFileSync(badCsvPath, 'utf8').replace(/^\uFEFF/, '').trimEnd().split('\r\n');
+  const bRow = badCsvLines[1].split(',');
+  check('-999° CSV 실황: 풍향(도)·풍하(도) 공란 · 16방위 「관측 불가」', bRow[11] === '' && bRow[12] === '관측 불가' && bRow[14] === '' && bRow[15] === '관측 불가' && !/동풍|서쪽/.test(bRow.join(',')), JSON.stringify(bRow.slice(11, 17)));
+  await page.unroute('**/api/kma-weather*');
+  await page.click('#kwRefresh');
+  await page.waitForFunction(() => window.HKMA && !window.HKMA.getState().loading, null, { timeout: 15000 });
+  await waitRegion(page, '서울');
+
+  /* ======================================================================== */
+  section('6-c) 빠른 지역 전환 — 이전 지역 잔류 금지 · 늦은 응답 무시 · 로딩 중 다운로드 차단');
+  await page.route('**/api/kma-weather*', async (route) => {
+    const u = new URL(route.request().url());
+    const region = u.searchParams.get('region');
+    if (region === 'ulsan') await new Promise((r) => setTimeout(r, 1400));
+    await route.fulfill({ status: 200, contentType: 'application/json; charset=utf-8', body: JSON.stringify(stubPayload(region)) });
+  });
+  await page.selectOption('#kwSido', '울산광역시');
+  await page.waitForTimeout(60);
+  await page.selectOption('#kwRegion', 'ulsan');
+  await page.waitForTimeout(120);
+  const stLoad = await page.evaluate(() => window.HKMA.getState());
+  check('울산 요청 중 loading true · pendingRegion ulsan', stLoad.loading === true && stLoad.pendingRegion === 'ulsan' && stLoad.regionId === 'ulsan', JSON.stringify(stLoad));
+  check('로딩 중 이전 서울 데이터 표시 안 함(#kwResult 로딩 표시만)', (await page.locator('#kwResult .kw-region-name').count()) === 0 && (await page.locator('#kwResult .kw-loading').count()) === 1, (await page.locator('#kwResult').innerText()).slice(0, 80));
+  check('로딩 중 CSV·Excel 버튼 없음/비활성', (await page.locator('#kwResult [data-kw-dl]').count()) === 0 || await page.locator('#kwResult [data-kw-dl]').first().isDisabled());
+  const dlDuring = await page.evaluate(() => window.HKMA.download('csv'));
+  check('로딩 중 다운로드 호출 → false 차단', dlDuring === false);
+  await page.click('.kw-chip[data-kw-region="busan"]');
+  await waitRegion(page, '부산', 8000);
+  const stBusan = await page.evaluate(() => window.HKMA.getState());
+  check('빠른 전환 → 부산 데이터 정착 · loading false · dataRegionId busan', stBusan.loading === false && stBusan.hasData === true && stBusan.dataRegionId === 'busan' && stBusan.regionId === 'busan', JSON.stringify(stBusan));
+  await page.waitForTimeout(1600);
+  const afterLate = await page.evaluate(() => ({
+    state: window.HKMA.getState(),
+    name: (document.querySelector('#kwResult .kw-region-name') || {}).textContent || '',
+    temp: (document.querySelector('.kw-m-temp .kw-m-val') || {}).innerText || ''
+  }));
+  check('늦게 도착한 울산 응답 무시 → 부산 유지(제목·기온 5.0)', afterLate.name === '부산' && afterLate.temp.replace(/\s+/g, '').startsWith('5.0') && afterLate.state.dataRegionId === 'busan' && afterLate.state.loading === false, JSON.stringify(afterLate));
+  const [dlBusan] = await Promise.all([page.waitForEvent('download', { timeout: 8000 }), page.click('[data-kw-dl="csv"]')]);
+  check('전환 완료 후 다운로드 정상(부산 CSV)', /^기상정보_부산_\d{8}_\d{4}\.csv$/.test(dlBusan.suggestedFilename()), dlBusan.suggestedFilename());
+
+  /* 같은 지역 새로고침 중에도 다운로드 차단 */
+  await page.unroute('**/api/kma-weather*');
+  await page.route('**/api/kma-weather*', async (route) => {
+    const u = new URL(route.request().url());
+    await new Promise((r) => setTimeout(r, 900));
+    await route.fulfill({ status: 200, contentType: 'application/json; charset=utf-8', body: JSON.stringify(stubPayload(u.searchParams.get('region'))) });
+  });
+  await page.click('#kwRefresh');
+  await page.waitForTimeout(150);
+  const stRef = await page.evaluate(() => window.HKMA.getState());
+  check('같은 지역 새로고침 중 loading true · 다운로드 버튼 비활성', stRef.loading === true && (await page.locator('[data-kw-dl]').first().isDisabled()) === true, JSON.stringify(stRef));
+  check('같은 지역 새로고침 중 download 호출 → false', (await page.evaluate(() => window.HKMA.download('csv'))) === false);
+  await page.waitForTimeout(1100);
+  const stRefDone = await page.evaluate(() => window.HKMA.getState());
+  check('새로고침 완료 후 loading false · 다운로드 버튼 활성', stRefDone.loading === false && (await page.locator('[data-kw-dl]').first().isDisabled()) === false, JSON.stringify(stRefDone));
+  await page.unroute('**/api/kma-weather*');
+  await page.click('.kw-chip[data-kw-region="seoul"]');
+  await waitRegion(page, '서울');
+  await page.waitForFunction(() => window.HKMA && !window.HKMA.getState().loading, null, { timeout: 15000 });
 
   /* ======================================================================== */
   section('7) 상단 메뉴 경로 — 현장 실무 > 실무 도구 > 기상청 기상정보');
