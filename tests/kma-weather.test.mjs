@@ -1376,8 +1376,8 @@ try {
 
 /* 11-b) 한도 오류 분류 일관성 (HTTP 429/503 + 코드) */
 check('limitErrorKindOf: daily_cap_reached·daily_limit → daily_quota (즉시 중단·행 보존)', HKMA.limitErrorKindOf(503, 'daily_cap_reached') === 'daily_quota' && HKMA.limitErrorKindOf(429, 'daily_limit') === 'daily_quota');
-check('limitErrorKindOf: upstream_rate_limit(503 구 API 포함)·rate_limited·HTTP 429/503 → rate_limit (대기·재시도)', HKMA.limitErrorKindOf(503, 'upstream_rate_limit') === 'rate_limit' && HKMA.limitErrorKindOf(429, 'upstream_rate_limit') === 'rate_limit' && HKMA.limitErrorKindOf(429, 'rate_limited') === 'rate_limit' && HKMA.limitErrorKindOf(429, '') === 'rate_limit' && HKMA.limitErrorKindOf(503, 'http_503') === 'rate_limit');
-check('limitErrorKindOf: 일반 오류(502 upstream_auth·400 invalid_range·500)는 한도 아님', HKMA.limitErrorKindOf(502, 'upstream_auth') === '' && HKMA.limitErrorKindOf(400, 'invalid_range') === '' && HKMA.limitErrorKindOf(500, 'upstream_http') === '');
+check('limitErrorKindOf: 확인된 한도(upstream_rate_limit 429/503 구 API 포함·rate_limited·코드 없는 HTTP 429) → rate_limit (대기·재시도)', HKMA.limitErrorKindOf(503, 'upstream_rate_limit') === 'rate_limit' && HKMA.limitErrorKindOf(429, 'upstream_rate_limit') === 'rate_limit' && HKMA.limitErrorKindOf(429, 'rate_limited') === 'rate_limit' && HKMA.limitErrorKindOf(429, '') === 'rate_limit');
+check('limitErrorKindOf: 일반 503(한도 코드 없음: http_503·upstream_http)은 rate_limit 아님 · 502 upstream_auth·400 invalid_range·500 도 한도 아님', HKMA.limitErrorKindOf(503, 'http_503') === '' && HKMA.limitErrorKindOf(503, 'upstream_http') === '' && HKMA.limitErrorKindOf(503, '') === '' && HKMA.limitErrorKindOf(502, 'upstream_auth') === '' && HKMA.limitErrorKindOf(400, 'invalid_range') === '' && HKMA.limitErrorKindOf(500, 'upstream_http') === '');
 
 /* 11-c) 레거시(기준시각 없는) 캐시 엔트리 → 보수적 unknown */
 const legacyEntry = HKMA.freshEntryOf('ncst', { ageMin: 5, ageText: '5분', status: 'fresh', stale: false, label: '2026.12.29 (화) 11:00 KST', source: HKMA.DATA_SOURCES.ncst }, F_NOW);
@@ -1420,6 +1420,37 @@ const mixDiffSheets = HKMA.buildHistoryXlsxSheets(mixRows, mixSum, { stationLabe
 const mixSumRows = mixDiffSheets[0].rows;
 const sumRowOf = (rows, k) => rows.find((r) => r[0] === k);
 check('혼합 실패 Excel 요약 시트: 17+8+1=26행 · 요청 4·시도 3·성공 1·실패 2·미시도 1 · 시간 커버리지 0.1 · 중단 사유 upstream_auth', mixDiffSheets[0].name === '요약' && mixSumRows.length === 26 && sumRowOf(mixSumRows, '수집 구간 — 요청')[1] === 4 && sumRowOf(mixSumRows, '수집 구간 — 시도')[1] === 3 && sumRowOf(mixSumRows, '수집 구간 — 성공')[1] === 1 && sumRowOf(mixSumRows, '수집 구간 — 실패')[1] === 2 && sumRowOf(mixSumRows, '수집 구간 — 미시도')[1] === 1 && sumRowOf(mixSumRows, '시간 커버리지(%)')[1] === 0.1 && sumRowOf(mixSumRows, '수집 중단 사유')[1] === 'upstream_auth', JSON.stringify(mixSumRows.slice(16)));
+
+/* ============================================================================ */
+section('12) 릴리 PR74 잔여 2건 — Retry-After 헤더 파싱/대기 · 반복 한도 중단 · 중간 오류 시 rows 보존');
+
+/* 12-a) Retry-After HTTP 헤더 파싱 — 초 단위 숫자 · HTTP-date · 무효 */
+const RA_NOW = Date.UTC(2026, 11, 29, 8, 0, 0);
+check('parseRetryAfterHeader: 초 단위 숫자 "60" → 60 · 공백 " 120 " → 120 · "0" → 0', HKMA.parseRetryAfterHeader('60') === 60 && HKMA.parseRetryAfterHeader(' 120 ') === 120 && HKMA.parseRetryAfterHeader('0') === 0, JSON.stringify([HKMA.parseRetryAfterHeader('60'), HKMA.parseRetryAfterHeader(' 120 '), HKMA.parseRetryAfterHeader('0')]));
+check('parseRetryAfterHeader: HTTP-date(IMF-fixdate) → 기준 시각 대비 남은 초 · 과거 날짜는 0 · 무효는 null', HKMA.parseRetryAfterHeader('Tue, 29 Dec 2026 08:01:00 GMT', RA_NOW) === 60 && HKMA.parseRetryAfterHeader('Tue, 29 Dec 2026 08:00:00 GMT', RA_NOW) === 0 && HKMA.parseRetryAfterHeader('Tue, 29 Dec 2026 07:59:00 GMT', RA_NOW) === 0 && HKMA.parseRetryAfterHeader('not a date', RA_NOW) === null && HKMA.parseRetryAfterHeader('', RA_NOW) === null && HKMA.parseRetryAfterHeader(null, RA_NOW) === null, JSON.stringify([HKMA.parseRetryAfterHeader('Tue, 29 Dec 2026 08:01:00 GMT', RA_NOW), HKMA.parseRetryAfterHeader('Tue, 29 Dec 2026 07:59:00 GMT', RA_NOW), HKMA.parseRetryAfterHeader('not a date', RA_NOW)]));
+
+/* 12-b) 대기 초 결정 — 헤더 60 이 본문 3·없음보다 우선, 힌트 없으면 기본 3초, 상한 600초 */
+check('historyRetryWaitSecOf: 헤더 Retry-After: 60(body.retryAfterSec 없음) → 60초 (30초 클램프 제거)', HKMA.historyRetryWaitSecOf({ status: 429, body: { error: 'upstream_rate_limit' }, retryAfterSec: 60 }) === 60 && HKMA.historyRetryWaitSecOf({ status: 503, body: { error: 'upstream_rate_limit' }, retryAfterSec: 60 }) === 60, JSON.stringify([HKMA.historyRetryWaitSecOf({ status: 429, body: { error: 'upstream_rate_limit' }, retryAfterSec: 60 }), HKMA.historyRetryWaitSecOf({ status: 503, body: { error: 'upstream_rate_limit' }, retryAfterSec: 60 })]));
+check('historyRetryWaitSecOf: 헤더·본문 모두 있으면 큰 값 · 본문만 있으면 본문 값 · 힌트 없으면 기본 3초 · 상한 600초', HKMA.historyRetryWaitSecOf({ body: { retryAfterSec: 3 }, retryAfterSec: 60 }) === 60 && HKMA.historyRetryWaitSecOf({ body: { retryAfterSec: 45 }, retryAfterSec: null }) === 45 && HKMA.historyRetryWaitSecOf({ body: { retryAfterSec: 5 } }) === 5 && HKMA.historyRetryWaitSecOf({ body: {} }) === 3 && HKMA.historyRetryWaitSecOf({ status: 503, body: null, retryAfterSec: null }) === 3 && HKMA.historyRetryWaitSecOf({ retryAfterSec: 99999 }) === 600 && HKMA.HISTORY_RETRY_WAIT_MAX_SEC === 600 && HKMA.HISTORY_RETRY_WAIT_DEFAULT_SEC === 3, JSON.stringify([HKMA.historyRetryWaitSecOf({ body: { retryAfterSec: 3 }, retryAfterSec: 60 }), HKMA.historyRetryWaitSecOf({ body: { retryAfterSec: 45 }, retryAfterSec: null }), HKMA.historyRetryWaitSecOf({ body: {} }), HKMA.historyRetryWaitSecOf({ retryAfterSec: 99999 })]));
+check('historyRetryHintSecOf: 일반 503처럼 힌트 없으면 null · 헤더만 있으면 값 · 0은 0', HKMA.historyRetryHintSecOf({ status: 503, body: { error: 'upstream_http' } }) === null && HKMA.historyRetryHintSecOf({ retryAfterSec: 60, body: {} }) === 60 && HKMA.historyRetryHintSecOf({ retryAfterSec: 0 }) === 0, JSON.stringify([HKMA.historyRetryHintSecOf({ status: 503, body: { error: 'upstream_http' } }), HKMA.historyRetryHintSecOf({ retryAfterSec: 60, body: {} })]));
+check('반복 한도 중단 상수: HISTORY_RATE_LIMIT_STREAK_MAX = 2 (확인된 upstream_rate_limit 연속 2청크에서 중단 · 기존 혼합 실패 1청크는 계속)', HKMA.HISTORY_RATE_LIMIT_STREAK_MAX === 2);
+
+/* 12-c) 1월 성공 후 2월 중단 오류(configured:false·bad_request) — 1월 rows 보존 · 성공 1·실패 1·미시도 2 · meta.range 1월만 */
+for (const stopErr of ['not_configured', 'bad_request']) {
+  const stopOutcomes = [
+    { attempts: 1, ok: true, error: null },
+    { attempts: 1, ok: false, error: stopErr },
+    { attempts: 0, ok: false, error: null },
+    { attempts: 0, ok: false, error: null }
+  ];
+  const stopCov = HKMA.computeHistoryCoverage(plan4m, stopOutcomes, mixRows);
+  const stopMeta = HKMA.applyCollectionToMeta({}, plan4m, stopCov);
+  check('중간 중단(' + stopErr + ') 집계: 요청 4 · 시도 2 · 성공 1 · 실패 1 · 미시도 2 · HTTP 요청 2회 · complete false', stopCov.requested === 4 && stopCov.attempted === 2 && stopCov.succeeded === 1 && stopCov.failed === 1 && stopCov.notAttempted === 2 && stopCov.requestCount === 2 && stopCov.okLabels.join(',') === '2026-01' && stopCov.failedLabels.join(',') === '2026-02' && stopCov.notAttemptedLabels.join(',') === '2026-03,2026-04' && stopCov.complete === false && stopCov.failedDetails[0].error === stopErr, JSON.stringify({ r: stopCov.requested, a: stopCov.attempted, s: stopCov.succeeded, f: stopCov.failed, n: stopCov.notAttempted, q: stopCov.requestCount, fd: stopCov.failedDetails }));
+  check('중간 중단(' + stopErr + ') meta: range 1월(202601010000~202601312300)만 · plannedRange 4개월 · observed 1월 행 보존', stopMeta.range.start === '202601010000' && stopMeta.range.end === '202601312300' && stopMeta.range.hours === 744 && stopMeta.plannedRange.end === '202604302300' && stopMeta.observed.start === '202601010000' && stopMeta.observed.end === '202601010100' && stopMeta.observed.hours === 2, JSON.stringify({ range: stopMeta.range, planned: stopMeta.plannedRange, obs: stopMeta.observed }));
+  const stopCsv = HKMA.buildHistoryCsv(mixRows, { stationLabel: '부산(159)', summary: mixSum, collection: stopCov, plannedStartLabel: '2026.01.01 00:00', plannedEndLabel: '2026.04.30 23:00', partial: { reason: stopErr, message: stopErr === 'not_configured' ? '키 미설정' : '잘못된 요청' } });
+  const stopCsvLines = stopCsv.replace(/^\uFEFF/, '').trimEnd().split('\r\n');
+  check('중간 중단(' + stopErr + ') CSV 메타: 요청 4·시도 2·성공 1·실패 1(오류코드)·미시도 2 · 수집 중단 사유 ' + stopErr, stopCsvLines.includes('수집 구간 — 요청,4,계획한 1개월(≤31일) 구간 수') && stopCsvLines.includes('수집 구간 — 시도,2,HTTP 요청 2회(재시도 포함)') && stopCsvLines.includes('수집 구간 — 성공,1,2026-01') && stopCsvLines.some((l) => new RegExp('^수집 구간 — 실패,1,2026-02\\(' + stopErr + '\\)').test(l)) && stopCsvLines.some((l) => /^수집 구간 — 미시도,2,"2026-03, 2026-04"$/.test(l)) && stopCsvLines.some((l) => l.startsWith('수집 중단 사유,' + stopErr + ',')), JSON.stringify(stopCsvLines.filter((l) => /수집 구간|중단 사유/.test(l))));
+}
 
 /* ============================================================================ */
 console.log('\n────────────────────────────');

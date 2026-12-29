@@ -305,19 +305,65 @@
   }
 
   /* ------------------------------ 한도·과부하 오류 분류 ------------------------------ */
-  /* API 응답의 HTTP 상태(429/503)와 오류 코드를 한 곳에서 분류한다.
+  /* API 응답의 HTTP 상태와 오류 코드를 한 곳에서 분류한다.
      · 'daily_quota' : daily_cap_reached(전역 일일 상한, API 503) · daily_limit(기능 일일 한도, API 429)
                         → 즉시 중단하고 그때까지 모은 rows 를 보존한다(재시도해도 같은 결과).
-     · 'rate_limit'  : upstream_rate_limit(기상청 호출 한도) · rate_limited(분당 한도) 또는 HTTP 429/503
-                        → Retry-After 만큼 기다렸다 재시도하고, 재시도가 끝나도 실패면 그 구간만 실패로 남긴다.
-     구 API 처럼 같은 코드를 503 으로 내려보내도 코드로 먼저 인식한다. */
+     · 'rate_limit'  : 확인된 한도 코드 upstream_rate_limit(기상청 호출 한도)·rate_limited(분당 한도),
+                        또는 코드 없는 HTTP 429 → Retry-After 만큼 기다렸다 재시도한다.
+     · 일반 503(한도 코드 없음, 예: http_503·upstream_http)은 서버 과부하·일시 장애로 보고 한도로 단정하지 않는다
+       → 0.8s→1.8s 일반 재시도 경로를 탄다(확인된 upstream_rate_limit 만 반복 한도 중단에 센다).
+     구 API 처럼 upstream_rate_limit 코드를 503 으로 내려보내도 코드로 먼저 인식한다. */
   function limitErrorKindOf(status, err) {
     var code = String(err || '');
     if (code === 'daily_cap_reached' || code === 'daily_limit') return 'daily_quota';
     if (code === 'upstream_rate_limit' || code === 'rate_limited') return 'rate_limit';
     var s = Number(status);
-    if (s === 429 || s === 503) return 'rate_limit';
+    if (s === 429) return 'rate_limit';
     return '';
+  }
+
+  /* Retry-After HTTP 헤더 파싱 — 초 단위 숫자("60") 또는 HTTP-date("Wed, 29 Dec 2026 08:01:00 GMT").
+     HTTP-date 는 nowMs 기준 남은 초(올림, 최소 0). 해석할 수 없으면 null. */
+  function parseRetryAfterHeader(value, nowMs) {
+    if (value === null || value === undefined) return null;
+    var s = String(value).trim();
+    if (!s) return null;
+    if (/^\d+$/.test(s)) {
+      var n = Number(s);
+      return isFinite(n) ? n : null;
+    }
+    if (/^\d+\.\d+$/.test(s)) {
+      var f = Math.ceil(Number(s));
+      return isFinite(f) && f >= 0 ? f : null;
+    }
+    var t = Date.parse(s);
+    if (isNaN(t)) return null;
+    var now = (typeof nowMs === 'number' && isFinite(nowMs)) ? nowMs : Date.now();
+    var sec = Math.ceil((t - now) / 1000);
+    return sec > 0 ? sec : 0;
+  }
+
+  /* 한도 응답의 대기 힌트(초) — Retry-After HTTP 헤더(out.retryAfterSec)와 body.retryAfterSec 중
+     큰 유효값. 상한은 HISTORY_RETRY_WAIT_MAX_SEC(600초). 힌트가 없으면 null. */
+  function historyRetryHintSecOf(out) {
+    var vals = [];
+    if (out && out.retryAfterSec !== null && out.retryAfterSec !== undefined) {
+      var h = Number(out.retryAfterSec);
+      if (isFinite(h)) vals.push(Math.max(0, Math.ceil(h)));
+    }
+    if (out && out.body && out.body.retryAfterSec !== null && out.body.retryAfterSec !== undefined) {
+      var b = Number(out.body.retryAfterSec);
+      if (isFinite(b)) vals.push(Math.max(0, Math.ceil(b)));
+    }
+    if (!vals.length) return null;
+    return Math.min(HISTORY_RETRY_WAIT_MAX_SEC, Math.max.apply(Math, vals));
+  }
+
+  /* 한도 대기 초 — 헤더/본문 힌트를 존중(60초면 60초)하고, 없으면 기본 3초. */
+  function historyRetryWaitSecOf(out) {
+    var hint = historyRetryHintSecOf(out);
+    if (hint === null || hint < 1) return HISTORY_RETRY_WAIT_DEFAULT_SEC;
+    return hint;
   }
 
   /* ------------------------------ 필요 데이터 항목 ------------------------------ */
@@ -637,6 +683,9 @@
   var HISTORY_PAGE_SIZE = 100;          /* 화면 표 미리보기 쪽당 행 수 */
   var HISTORY_CHUNK_GAP_MS = 250;       /* 청크 사이 짧은 간격(서버·기상청 부하 완화) */
   var HISTORY_RETRY_MAX = 2;            /* 일시 실패 시 재시도 횟수(총 3회 시도) */
+  var HISTORY_RETRY_WAIT_DEFAULT_SEC = 3;   /* Retry-After 힌트가 없을 때 한도 대기 기본 초 */
+  var HISTORY_RETRY_WAIT_MAX_SEC = 600;     /* Retry-After 해석 상한(10분) — 비정상적으로 먼 HTTP-date 차단 */
+  var HISTORY_RATE_LIMIT_STREAK_MAX = 2;    /* 확인된 upstream_rate_limit 이 연속 N개 청크에서 지속되면 장기 수집 중단 */
 
   function round1f(v) { return Math.round(Number(v) * 10) / 10; }
   function fmtInt(n) { return String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
@@ -1219,6 +1268,12 @@
     computeHistoryCoverage: computeHistoryCoverage,
     applyCollectionToMeta: applyCollectionToMeta,
     limitErrorKindOf: limitErrorKindOf,
+    parseRetryAfterHeader: parseRetryAfterHeader,
+    historyRetryHintSecOf: historyRetryHintSecOf,
+    historyRetryWaitSecOf: historyRetryWaitSecOf,
+    HISTORY_RETRY_WAIT_DEFAULT_SEC: HISTORY_RETRY_WAIT_DEFAULT_SEC,
+    HISTORY_RETRY_WAIT_MAX_SEC: HISTORY_RETRY_WAIT_MAX_SEC,
+    HISTORY_RATE_LIMIT_STREAK_MAX: HISTORY_RATE_LIMIT_STREAK_MAX,
     histSummaryLines: histSummaryLines,
     buildHistoryXlsxSheets: buildHistoryXlsxSheets,
     historyFilenameOf: historyFilenameOf
@@ -2554,10 +2609,14 @@
     var opts = { headers: { Accept: 'application/json' }, cache: 'no-store' };
     if (signal) opts.signal = signal;
     return fetch(url, opts).then(function (res) {
+      /* Retry-After HTTP 헤더(초 숫자·HTTP-date)를 버리지 않고 파싱해 body.retryAfterSec 와 함께 쓴다. */
+      var raRaw = null;
+      try { raRaw = (res.headers && typeof res.headers.get === 'function') ? res.headers.get('Retry-After') : null; } catch (e) { raRaw = null; }
+      var raSec = parseRetryAfterHeader(raRaw, Date.now());
       return res.text().then(function (t) {
         var body = null;
         try { body = t ? JSON.parse(t) : null; } catch (e) { body = null; }
-        return { status: res.status, body: body };
+        return { status: res.status, body: body, retryAfterHeader: raRaw, retryAfterSec: raSec };
       });
     });
   }
@@ -2572,11 +2631,13 @@
       '</div>';
   }
 
-  /* 한도 대기(Retry-After) 시간 — 테스트에서는 window.__HKMA_RETRY_WAIT_MS 로 짧게 바꿀 수 있다. */
+  /* 한도 대기(Retry-After) 실제 대기 ms — 테스트에서는 window.__HKMA_RETRY_WAIT_MS 로 실제 대기만 짧게 바꾼다.
+     표시·판정에 쓰는 waitSec 은 그대로 Retry-After 값을 따른다(60초면 표시도 60초, 실제 테스트 대기는 훅 값). */
   function histRetryWaitMs(sec) {
     var forced = (root && typeof root.__HKMA_RETRY_WAIT_MS === 'number') ? root.__HKMA_RETRY_WAIT_MS : null;
     if (forced !== null && forced >= 0) return forced;
-    return Math.max(1, Number(sec) || 1) * 1000;
+    var s = Math.min(HISTORY_RETRY_WAIT_MAX_SEC, Math.max(1, Number(sec) || 1));
+    return s * 1000;
   }
 
   function runHistory() {
@@ -2599,6 +2660,7 @@
     var rows = [];
     var lastMeta = null;
     var consecutiveFailures = 0;
+    var consecutiveRateLimits = 0;
     var outcomes = plan.chunks.map(function (c) { return { label: c.label, tm1: c.tm1, tm2: c.tm2, attempts: 0, ok: false, error: null }; });
 
     function collectionNow() { return computeHistoryCoverage(plan, outcomes, rows); }
@@ -2694,7 +2756,7 @@
           if (out.body && out.body.ok) { body = out.body; break; }
           if (out.body && out.body.configured === false) {
             oc.error = 'not_configured';
-            stopWithError(out.body.message || '기상청 API 키가 아직 등록되지 않았습니다.', 'not_configured'); return;
+            stopWithPartial(out.body.message || '기상청 API 키가 아직 등록되지 않았습니다.', 'not_configured', chunk.label); return;
           }
           var err = (out.body && out.body.error) || (out.status === 0 ? 'network_error' : ('http_' + out.status));
           chunkError = err;
@@ -2703,19 +2765,22 @@
             oc.error = err;
             stopWithPartial((out.body && out.body.message) || '기상청 API 인증에 실패했습니다. API허브 활용신청 상태와 KMA_API_KEY 를 확인해 주세요.', err, chunk.label); return;
           }
-          if (out.status === 400 || err === 'unknown_region' || err === 'unknown_station' || err === 'invalid_range' || err === 'range_too_long' || err === 'range_future' || err === 'missing_range') {
+          /* 요청·설정 오류(bad_request·invalid_*·unknown_* 등 4xx, 429 제외) — 재시도·후속 청크 없이 즉시 중단.
+             이미 모은 rows 가 있으면 stopWithPartial 이 지우지 않고 그대로 보존한다. */
+          if (out.status === 400 || (out.status >= 400 && out.status < 500 && out.status !== 429) || err === 'bad_request' || err === 'unknown_region' || err === 'unknown_station' || err === 'invalid_range' || err === 'invalid_tm1' || err === 'invalid_tm2' || err === 'range_too_long' || err === 'range_future' || err === 'missing_range' || err === 'station_unavailable') {
             oc.error = err;
-            stopWithError((out.body && out.body.message) || '조회 기간이 올바르지 않습니다.', err); return;
+            stopWithPartial((out.body && out.body.message) || '조회 기간이 올바르지 않습니다.', err, chunk.label); return;
           }
-          /* 한도 오류 — daily_cap_reached·daily_limit 은 즉시 중단하고 수집분 보존,
-             upstream_rate_limit·rate_limited(HTTP 429/503 포함)는 Retry-After 만큼 기다렸다 재시도한다. */
+          /* 한도 오류 — daily_cap_reached·daily_limit 은 즉시 중단하고 수집분 보존.
+             확인된 한도(upstream_rate_limit·rate_limited·HTTP 429)는 Retry-After(HTTP 헤더 우선) 만큼
+             기다렸다 재시도한다. 일반 503(한도 코드 없음)은 여기서 빠져 0.8s→1.8s 일반 재시도로 간다. */
           var limKind = limitErrorKindOf(out.status, err);
           if (limKind === 'daily_quota') {
             oc.error = err;
             stopWithPartial((out.body && out.body.message) || '오늘 이용 한도에 도달했습니다. 내일 다시 이용해 주세요.', err, chunk.label); return;
           }
           if (limKind === 'rate_limit') {
-            var waitSec = Math.min(30, Math.max(1, Number(out.body && out.body.retryAfterSec) || 3));
+            var waitSec = historyRetryWaitSecOf(out);
             if (attempt < HISTORY_RETRY_MAX) {
               setHistStatus(chunk.label + ' · 요청 한도 대기 ' + waitSec + '초…', true);
               await sleepAbortable(histRetryWaitMs(waitSec));
@@ -2724,8 +2789,14 @@
             break;
           }
           if (attempt < HISTORY_RETRY_MAX) {
-            setHistStatus(chunk.label + ' · 재시도 ' + (attempt + 1) + '/' + HISTORY_RETRY_MAX + '…', true);
-            await sleepAbortable(attempt === 0 ? 800 : 1800);
+            var hintSec = historyRetryHintSecOf(out);
+            if (hintSec !== null && hintSec >= 1) {
+              setHistStatus(chunk.label + ' · 서버 응답 대기 ' + hintSec + '초 후 재시도 ' + (attempt + 1) + '/' + HISTORY_RETRY_MAX + '…', true);
+              await sleepAbortable(histRetryWaitMs(hintSec));
+            } else {
+              setHistStatus(chunk.label + ' · 재시도 ' + (attempt + 1) + '/' + HISTORY_RETRY_MAX + '…', true);
+              await sleepAbortable(attempt === 0 ? 800 : 1800);
+            }
             continue;
           }
           break;
@@ -2734,12 +2805,24 @@
         if (!body) {
           oc.error = chunkError || oc.error || 'upstream_error';
           consecutiveFailures++;
+          /* 확인된 upstream_rate_limit 이 연속 HISTORY_RATE_LIMIT_STREAK_MAX(2)개 청크에서 지속되면
+             남은 청크를 무작정 호출하지 않고 중단 + 그때까지 모은 rows 보존(partial). */
+          if (chunkError === 'upstream_rate_limit') {
+            consecutiveRateLimits++;
+            if (consecutiveRateLimits >= HISTORY_RATE_LIMIT_STREAK_MAX) {
+              stopWithPartial('기상청 API허브 호출 한도가 연속으로 걸려 장기 수집을 중단했습니다. 잠시 후 다시 시도하거나 조회 기간을 줄여 다시 조회해 주세요.', 'upstream_rate_limit', chunk.label);
+              return;
+            }
+          } else {
+            consecutiveRateLimits = 0;
+          }
           if (consecutiveFailures >= 3 && rows.length === 0) {
             stopWithError('기상청 API에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.', oc.error);
             return;
           }
         } else {
           consecutiveFailures = 0;
+          consecutiveRateLimits = 0;
           oc.ok = true;
           oc.error = null;
           lastMeta = { region: body.region, station: body.station, source: body.meta && body.meta.source, fetchedAtKST: body.meta && body.meta.fetchedAtKST };
