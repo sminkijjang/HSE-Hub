@@ -815,7 +815,7 @@
     ui: { catalogQ: '', expanded: {}, armedReset: false, resetTimer: null, toastTimer: null },
     saving: false, dirty: false, saveTimer: null,
     pending: {}, pendingSeq: 0, flushing: false, flushAgain: false, manualToast: false,
-    lastSaveFailed: false, lastSaveError: '', restoredUnsynced: 0,
+    lastSaveFailed: false, lastSaveError: '', restoredUnsynced: 0, memoryOnlyPending: 0,
     lastSavedAt: '', lastSavedTo: '', sub: 'legal'
   };
 
@@ -1014,26 +1014,27 @@
     });
     var periods = {};
     var restoredCount = 0;
+    var pendingKeys = {};
     if (remote.status === 'ok') {
       S.dbState = 'ok';
       var merged = mergeRemotePeriods(localPeriods, store.meta, remote.periods);
       periods = merged.periods;
       merged.pulledRemoteKeys.forEach(function (k) { saveLocalPeriod(uid, remote.periods[k], { synced: true }); });
-      /* 원격 로드 중에 편집한 미저장 레코드가 있으면 그것을 우선 보존한다 */
+      /* 원격 로드 중에(또는 이전 세션에서) 남은 이 계정의 미저장 레코드가 있으면 그것을 우선 보존한다 */
       Object.keys(S.pending).forEach(function (pk) {
         var rec = S.pending[pk];
         if (!rec || rec.uid !== uid) return;
         periods[rec.key] = normalizePeriod(rec.snapshot, rec.snapshot.year, rec.snapshot.half);
+        pendingKeys[rec.key] = true;
         if (merged.pushKeys.indexOf(rec.key) === -1) merged.pushKeys.push(rec.key);
       });
       if (merged.pushKeys.length) {
         merged.pushKeys.forEach(function (k) {
           var p = periods[k]; if (!p) return;
-          if (!S.pending[pendingKey(uid, k)]) queuePending(uid, p, k, epoch);
+          pendingKeys[k] = true;
         });
-        S.restoredUnsynced = merged.pushKeys.length;
         restoredCount = merged.pushKeys.length;
-        scheduleSave();
+        S.restoredUnsynced = merged.pushKeys.length;
       }
     } else {
       S.dbState = 'local';
@@ -1042,12 +1043,24 @@
         var rec = S.pending[pk];
         if (!rec || rec.uid !== uid) return;
         periods[rec.key] = normalizePeriod(rec.snapshot, rec.snapshot.year, rec.snapshot.half);
+        pendingKeys[rec.key] = true;
       });
     }
+    /* 같은 계정이 새 epoch(재로그인)로 돌아왔으면 남아 있던 이전 epoch 레코드를 현재 epoch 로 재바인딩하고
+       최신 스냅샷으로 다시 대기시킨다 — flush 가 자기 레코드를 stale 로 오판해 DB 저장 없이 지우지 않게 한다.
+       이미 현재 epoch 로 대기 중인 레코드는 그대로 둔다(다른 계정 레코드는 건드리지 않는다). */
+    Object.keys(pendingKeys).forEach(function (k) {
+      var p = periods[k]; if (!p) return;
+      var live = S.pending[pendingKey(uid, k)];
+      if (live && live.uid === uid && live.epoch === epoch) return;
+      queuePending(uid, p, k, epoch);
+    });
+    var repush = Object.keys(pendingKeys).length > 0;
     S.periods = periods;
     setDefaultPeriod(true);
     mountAll();
-    /* mountAll 이 토스트 요소를 새로 그리므로 안내는 그 뒤에 띄운다 */
+    if (repush) scheduleSave();
+    /* mountAll 이 토스트 요소를 새로 그리므로 안내는 그 뒤에 띄운다 — 현재 epoch 로 재대기된 레코드만 계정 DB 재저장 안내 */
     if (restoredCount) toast('이 기기에 보존된 미동기화 편집 ' + restoredCount + '건을 계정 DB로 다시 저장합니다.', 'warn');
   }
 
@@ -1056,6 +1069,8 @@
     el.classList.remove('is-warn');
     if (S.saving) { el.textContent = '저장 중…'; return; }
     if (S.lastSaveFailed) { el.textContent = '저장 실패 — 계정 DB에도 이 기기 보관함에도 저장하지 못했습니다'; el.classList.add('is-warn'); return; }
+    /* 다른 계정·이전 세션에서 저장하지 못해 메모리에만 남은 편집 — 내용·소유자는 노출하지 않고 일반 경고로 유지 */
+    if (S.memoryOnlyPending) { el.textContent = '저장하지 못한 편집 ' + S.memoryOnlyPending + '건이 이 기기에만 남아 있습니다 — 새로고침·탭을 닫으면 사라집니다'; el.classList.add('is-warn'); return; }
     if (S.dirty) { el.textContent = S.dbState === 'local' ? '이 기기 보관함에 저장 대기 중…' : '저장 대기 중…'; return; }
     if (S.lastSavedAt) {
       var t = String(S.lastSavedAt);
@@ -1073,7 +1088,14 @@
   function pendingKey(uid, key) { return String(uid) + '|' + key; }
   function refreshDirtyFlag() {
     var uid = S.auth.uid;
-    S.dirty = Object.keys(S.pending).some(function (k) { var r = S.pending[k]; return !!r && r.uid === uid; });
+    var memOnly = 0;
+    S.dirty = Object.keys(S.pending).some(function (k) {
+      var r = S.pending[k]; if (!r) return false;
+      if (r.memoryOnly === true) memOnly++;
+      return r.uid === uid;
+    });
+    /* 소유자·epoch 구분 없이 어디에도 내구 저장되지 않은(메모리에만 있는) 대기 레코드 수 */
+    S.memoryOnlyPending = memOnly;
   }
   /* 편집 시점의 계정·기간 키·스냅샷을 그대로 붙잡은 저장 대기 레코드(계정+기간 단위) */
   function queuePending(uid, period, key, epoch) {
@@ -1082,7 +1104,7 @@
       uid: String(uid), key: key || periodKey(period.year, period.half),
       year: normYear(period.year), half: normalizeHalf(period.half),
       snapshot: serializePeriod(period), epoch: (epoch != null ? epoch : S.epoch),
-      seq: ++S.pendingSeq, queuedAt: Date.now()
+      seq: ++S.pendingSeq, queuedAt: Date.now(), failed: false, memoryOnly: false
     };
     S.pending[pendingKey(rec.uid, rec.key)] = rec;
     refreshDirtyFlag();
@@ -1106,10 +1128,15 @@
       if (!rec) { delete S.pending[k]; continue; }
       var saved = (rec.uid) ? saveLocalPeriod(rec.uid, rec.snapshot, { synced: false, seq: rec.seq }) : false;
       if (saved) delete S.pending[k];
-      else failed++;
+      else {
+        /* 기기 보관함에도 못 쓴 레코드는 메모리에만 있음(소유자·epoch)을 표시 — 무음 유실·공유 상태 소거 방지 */
+        rec.memoryOnly = true; rec.failed = true; rec.failedAt = Date.now();
+        failed++;
+      }
     }
     if (failed) { S.lastSaveFailed = true; S.lastSaveError = 'local_storage_failed'; S.lastSavedTo = 'fail'; }
     else { S.lastSaveFailed = false; S.lastSaveError = ''; S.lastSavedTo = ''; }
+    refreshDirtyFlag();
     return failed === 0;
   }
 
@@ -1117,7 +1144,8 @@
     if (!isEditable()) return;
     var p = cur(); if (!p) return;
     queuePending(S.auth.uid, p, curKey());
-    S.lastSaveFailed = false;
+    var failedLeft = Object.keys(S.pending).some(function (k) { var r = S.pending[k]; return !!r && (r.failed === true || r.memoryOnly === true); });
+    if (!failedLeft) { S.lastSaveFailed = false; S.lastSaveError = ''; }
     renderSaveState();
     scheduleSave();
   }
@@ -1160,7 +1188,13 @@
       snap.updatedAt = serverUpdatedAt;
       if (!S.pending[pendingKey(uid, rec.key)]) saveLocalPeriod(uid, snap, { synced: true });
       if (S.periods[rec.key] && serverUpdatedAt > String(S.periods[rec.key].updatedAt || '')) S.periods[rec.key].updatedAt = serverUpdatedAt;
-      S.lastSaveFailed = false; S.lastSaveError = '';
+      rec.failed = false; rec.memoryOnly = false; rec.durable = true;
+      /* 이 레코드 하나의 성공 — 같은 계정·세션의 다른 실패 레코드나 메모리에만 남은 레코드가 있으면 실패 상태를 유지 */
+      var otherFailed = Object.keys(S.pending).some(function (k) {
+        var x = S.pending[k]; if (!x || x === rec) return false;
+        return x.memoryOnly === true || (x.failed === true && x.uid === rec.uid && x.epoch === rec.epoch);
+      });
+      if (!otherFailed) { S.lastSaveFailed = false; S.lastSaveError = ''; }
       S.lastSavedAt = serverUpdatedAt; S.lastSavedTo = 'db';
       return { ok: true, savedTo: 'db' };
     }
@@ -1172,11 +1206,19 @@
     var okLocal = saveLocalPeriod(uid, snap, { synced: false, seq: rec.seq });
     if (!same) return { ok: false, stale: true, savedTo: okLocal ? 'local' : 'none' };
     if (!okLocal) {
+      /* 기기 보관함에도 못 쓴 레코드 — 메모리에만 남았음을 레코드에 표시(소유자·epoch 별 내구성 구분) */
+      rec.memoryOnly = true; rec.failed = true; rec.failedAt = Date.now();
       S.lastSaveFailed = true; S.lastSaveError = 'local_storage_failed'; S.lastSavedTo = 'fail';
       if (manual) toast('저장하지 못했습니다 — 이 기기 저장소(localStorage)에 쓸 수 없습니다. 브라우저 저장 공간·시크릿 모드를 확인하세요.', 'warn');
       return { ok: false, savedTo: 'none', error: 'local_storage_failed' };
     }
-    S.lastSaveFailed = false;
+    rec.failed = false; rec.memoryOnly = false; rec.durable = true;
+    /* 이 레코드 하나의 성공 — 다른 실패·메모리 전용 레코드가 남아 있으면 실패 상태를 지우지 않는다 */
+    var otherFailedLocal = Object.keys(S.pending).some(function (k) {
+      var x = S.pending[k]; if (!x || x === rec) return false;
+      return x.memoryOnly === true || (x.failed === true && x.uid === rec.uid && x.epoch === rec.epoch);
+    });
+    if (!otherFailedLocal) { S.lastSaveFailed = false; S.lastSaveError = ''; }
     S.lastSavedAt = snap.updatedAt; S.lastSavedTo = savedTo;
     if (S.periods[rec.key] && !S.pending[pendingKey(uid, rec.key)] && S.periods[rec.key].updatedAt !== snap.updatedAt) {
       S.periods[rec.key].updatedAt = snap.updatedAt;
@@ -1209,7 +1251,7 @@
             /* 이전 계정 레코드 — 기기 보관함에도 못 남겼으면 유실되지 않게 대기 목록에 되돌린다(반복 시도 없음) */
             if (res.savedTo === 'none') {
               var staleNow = S.pending[pk];
-              if (!staleNow || (staleNow.seq || 0) <= (rec.seq || 0)) { rec.failedAt = Date.now(); S.pending[pk] = rec; }
+              if (!staleNow || (staleNow.seq || 0) <= (rec.seq || 0)) { rec.failedAt = Date.now(); rec.failed = true; rec.memoryOnly = true; S.pending[pk] = rec; }
               skip[pk] = true;
             }
             continue;
@@ -1231,8 +1273,34 @@
     } finally {
       S.flushing = false; S.saving = false;
       refreshDirtyFlag();
+      /* 실패·메모리 전용으로 남은 대기 레코드가 하나도 없을 때만 실패 상태 해제(레코드 단위로 관리) */
+      var anyLeft = Object.keys(S.pending).some(function (k) { var r = S.pending[k]; return !!r && (r.failed === true || r.memoryOnly === true); });
+      if (!anyLeft && S.lastSaveFailed) { S.lastSaveFailed = false; S.lastSaveError = ''; }
       renderSaveState();
     }
+  }
+  /* 메모리에만 남은 저장 대기 편집을 페이지 이탈 전에 알리고(beforeunload), 떠날 때 기기 보관함 저장을 한 번 더 시도한다 */
+  function persistMemoryOnlyPending() {
+    var keys = Object.keys(S.pending);
+    for (var i = 0; i < keys.length; i++) {
+      var rec = S.pending[keys[i]];
+      if (!rec || !rec.uid || rec.memoryOnly !== true) continue;
+      if (saveLocalPeriod(rec.uid, rec.snapshot, { synced: false, seq: rec.seq })) delete S.pending[keys[i]];
+    }
+    refreshDirtyFlag();
+    var anyLeft = Object.keys(S.pending).some(function (k) { var r = S.pending[k]; return !!r && (r.failed === true || r.memoryOnly === true); });
+    if (!anyLeft && S.lastSaveFailed) { S.lastSaveFailed = false; S.lastSaveError = ''; }
+  }
+  function bindUnloadGuard() {
+    if (!root || typeof root.addEventListener !== 'function') return;
+    root.addEventListener('beforeunload', function (e) {
+      var anyMem = Object.keys(S.pending).some(function (k) { var r = S.pending[k]; return !!r && r.memoryOnly === true; });
+      if (!anyMem) return;
+      e.preventDefault();
+      e.returnValue = '';
+      return '';
+    });
+    root.addEventListener('pagehide', function () { persistMemoryOnlyPending(); });
   }
   async function saveNow(manual) {
     if (!isEditable()) return;
@@ -1941,6 +2009,7 @@
     if (S.booted) { if (S.lawsData) onAuthEvent(); return; }
     S.booted = true;
     authEvents();
+    bindUnloadGuard();
     var app = $('legalRegApp');
     if (app) app.innerHTML = '<div class="lr-card"><div class="lr-loading">법규등록부를 준비하는 중…</div></div>';
     fetch('data/lawsData.json', { cache: 'no-cache' })

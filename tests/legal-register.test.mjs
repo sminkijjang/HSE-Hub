@@ -405,6 +405,17 @@ section('11) 회귀 — 원격 덮어쓰기 방지 · 반기 전환 저장 경�
   check('계정 DB 불러오기: mergeRemotePeriods 로 로컬 미동기화 편집을 보존하고 재전송 대기', lm.includes('mergeRemotePeriods(localPeriods, store.meta, remote.periods)') && lm.includes('merged.pushKeys.forEach') && lm.includes('queuePending(uid, p, k, epoch)'));
   check('계정 DB 불러오기: 원격 기간을 무조건 덮어쓰지 않음(직접 대입 없음)', !/periods\[k\] = remote\.periods\[k\]/.test(lm));
   check('화면·보고서에 준수율 분모 안내(RATE_DENOM_NOTE) 사용', src.includes('id="lrRateNote"') && src.includes("s1.push(['준수율 분모', RATE_DENOM_NOTE])") && src.includes('lr-print-note'));
+
+  /* --- 회귀(R4): 저장 실패 내구성(소유자·epoch) 구분 · epoch 재바인딩 · 메모리 전용 경고 --- */
+  check('저장 대기 레코드: 실패·메모리 전용(내구성) 상태 필드 초기화', /seq: \+\+S\.pendingSeq, queuedAt: Date\.now\(\), failed: false, memoryOnly: false/.test(queued));
+  check('계정 전환 보존 실패 레코드에 memoryOnly·failed 표시(소유자·epoch 별 내구성 구분)', /rec\.memoryOnly = true; rec\.failed = true; rec\.failedAt = Date\.now\(\);/.test(pps));
+  check('저장 실행: 로컬 저장 실패 레코드에 memoryOnly·failed 표시', /rec\.memoryOnly = true; rec\.failed = true; rec\.failedAt = Date\.now\(\);\s*S\.lastSaveFailed = true/.test(commitCode));
+  check('저장 성공: 다른 실패·메모리 전용 레코드가 남았으면 lastSaveFailed 유지(레코드 단위 관리)', commitCode.includes('x.memoryOnly === true || (x.failed === true && x.uid === rec.uid && x.epoch === rec.epoch)') && commitCode.includes("if (!otherFailed) { S.lastSaveFailed = false; S.lastSaveError = ''; }") && commitCode.includes("if (!otherFailedLocal) { S.lastSaveFailed = false; S.lastSaveError = ''; }"));
+  check('flushPending: 실패 복원 레코드에 memoryOnly·failed 표시', /rec\.failedAt = Date\.now\(\); rec\.failed = true; rec\.memoryOnly = true; S\.pending\[pk\] = rec;/.test(flush));
+  check('renderSaveState: 메모리에만 남은 편집 일반 경고 표시(소유자·내용 미노출)', src.includes('S.memoryOnlyPending') && src.includes("저장하지 못한 편집 '") && src.includes('이 기기에만 남아 있습니다'));
+  check('refreshDirtyFlag: 메모리 전용 대기 수(memoryOnlyPending) 계산', /S\.memoryOnlyPending = memOnly;/.test(src));
+  check('계정 DB 불러오기: 이전 epoch 대기 레코드를 현재 epoch 로 재바인딩(동일 계정·같은 epoch 는 유지)', lm.includes('var live = S.pending[pendingKey(uid, k)];') && lm.includes('if (live && live.uid === uid && live.epoch === epoch) return;') && lm.includes('queuePending(uid, p, k, epoch);'));
+  check('pagehide 시 메모리 전용 편집 재저장 시도 · beforeunload 이탈 경고', src.includes('function persistMemoryOnlyPending()') && src.includes("root.addEventListener('beforeunload'") && src.includes("root.addEventListener('pagehide'") && src.includes('bindUnloadGuard();'));
 }
 
 section('결과');

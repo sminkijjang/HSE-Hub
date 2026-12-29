@@ -998,6 +998,169 @@ try {
     await ctxH.close();
   }
 
+  /* 6i) R4 회귀 — A 기기 저장 실패 → B 전환 → B 저장 성공: A 메모리 전용 레코드 경고 유지 · B 화면 격리 · 이탈 보호 */
+  {
+    const TEST_UID_B = '00000000-0000-4000-8000-0000000000bb';
+    const rowsI = [];
+    const ctxI = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    await ctxI.route('**://brvimcswnwizbmipukpe.supabase.co/**', (route) => route.abort());
+    await ctxI.route('**://brvimcswnwizbmipukpe.supabase.co/rest/v1/hse_legal_registers**', async (route) => {
+      const req = route.request();
+      if (req.method() === 'GET') return route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
+      if (req.method() === 'POST' || req.method() === 'PATCH') {
+        let payload = null; try { payload = JSON.parse(req.postData() || 'null'); } catch (e) { payload = null; }
+        const arr = Array.isArray(payload) ? payload : [payload];
+        const row = arr[0] || {};
+        if (row.user_id === TEST_UID) return route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ code: 'XX000', message: 'A write fail(test)' }) });
+        const now = new Date().toISOString();
+        let saved = null;
+        for (const r of arr) {
+          const found = rowsI.find((x) => x.user_id === r.user_id && x.period_year === r.period_year && x.period_half === r.period_half);
+          if (found) { found.data = r.data; found.updated_at = now; saved = found; }
+          else { saved = { id: 'row-i' + (rowsI.length + 1), user_id: r.user_id, period_year: r.period_year, period_half: r.period_half, data: r.data, updated_at: now }; rowsI.push(saved); }
+        }
+        return route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify(saved || {}) });
+      }
+      return route.fulfill({ status: 405, contentType: 'application/json', body: JSON.stringify({ message: 'method not allowed' }) });
+    });
+    await ctxI.addInitScript(() => {
+      const orig = Storage.prototype.setItem;
+      window.__failLegalRegStorage = false;
+      Storage.prototype.setItem = function (k, v) {
+        if (window.__failLegalRegStorage && typeof k === 'string' && k.indexOf('hsehub.legalreg') === 0) throw new Error('QuotaExceededError(test)');
+        return orig.apply(this, arguments);
+      };
+    });
+    const pI = await ctxI.newPage();
+    const iErrors = [];
+    pI.on('pageerror', (e) => iErrors.push(String(e && e.message || e)));
+    await pI.goto(`${BASE}/index.html#checklist`, { waitUntil: 'domcontentloaded' });
+    await pI.waitForSelector('#legalRegApp[data-lr-mode="guest"]', { timeout: 20000 });
+    await loginMember(pI);
+    await pI.waitForSelector('#legalRegApp[data-lr-mode="member"]', { timeout: 15000 });
+    await pI.waitForFunction(() => { const st = document.getElementById('lrSaveState'); return st && /자동 저장|계정 DB/.test(st.textContent || ''); }, null, { timeout: 8000 });
+    /* A: localStorage 실패 + 계정 DB 쓰기 실패 상태에서 편집 */
+    await pI.evaluate(() => { window.__failLegalRegStorage = true; });
+    await pI.click('#lrRecBox [data-lr-rec="osh"] [data-lr-act="add-law"]');   /* 5건 */
+    await pI.waitForTimeout(1300);
+    const aState = await pI.evaluate(() => {
+      const S = window.HLR._state(); const keys = Object.keys(S.pending); const rec = keys.length ? S.pending[keys[0]] : null;
+      return { count: keys.length, uid: rec ? rec.uid : '', epoch: rec ? rec.epoch : 0, memoryOnly: rec ? rec.memoryOnly : false, failed: rec ? rec.failed : false, lastSaveFailed: S.lastSaveFailed, memoryOnlyPending: S.memoryOnlyPending };
+    });
+    check('6i: A 저장 실패 → 대기 레코드에 memoryOnly·failed 표시(메모리에만 있음)', aState.count === 1 && aState.uid === TEST_UID && aState.memoryOnly === true && aState.failed === true && aState.lastSaveFailed === true && aState.memoryOnlyPending === 1, JSON.stringify(aState));
+    /* B 로그인(같은 브라우저 localStorage · 다른 계정) */
+    await pI.evaluate((uidB) => {
+      window.HSEAuth.testSession({ access_token: 'test-token-not-real', token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, user: { id: uidB, email: 'test-b@example.invalid', user_metadata: { name: '테스트B' } } }, 'member');
+    }, TEST_UID_B);
+    await pI.waitForSelector('#legalRegApp[data-lr-mode="member"]', { timeout: 15000 });
+    await pI.waitForTimeout(300);
+    const bBefore = await pI.evaluate(() => ({ uid: window.HLR._state().auth.uid, kpi: (document.getElementById('lrKpiTotal') || {}).textContent || '', list: (document.getElementById('lrList') || {}).textContent || '', saveText: (document.getElementById('lrSaveState') || {}).textContent || '' }));
+    check('6i: B 화면에는 A 레코드를 표시하지 않음(빈 등록부 · A 항목명 없음)', bBefore.uid === TEST_UID_B && bBefore.kpi.replace(/\s+/g, '') === '0건' && !bBefore.list.includes('산업안전보건법'), JSON.stringify({ uid: bBefore.uid, kpi: bBefore.kpi, saveText: bBefore.saveText }));
+    check('6i: B 화면 저장 상태에 일반 경고 유지', /저장하지 못한 편집 1건이 이 기기에만 남아 있습니다|저장 실패/.test(bBefore.saveText) && !bBefore.saveText.includes('산업안전'), bBefore.saveText);
+    /* B 편집 → B 계정 DB 저장 성공 */
+    await pI.click('#lrRecBox [data-lr-rec="osh"] [data-lr-act="add-law"]');   /* 5건 */
+    for (let i = 0; i < 60 && !rowsI.some((r) => r.user_id === TEST_UID_B); i++) await pI.waitForTimeout(100);
+    await pI.waitForTimeout(400);
+    const bAfter = await pI.evaluate((uidA) => {
+      const S = window.HLR._state(); const keys = Object.keys(S.pending);
+      const rawA = localStorage.getItem('hsehub.legalreg.local.u.' + encodeURIComponent(uidA).slice(0, 80) + '.v1');
+      return { pendingCount: keys.length, pendingUids: keys.map((k) => S.pending[k].uid), pendingMemoryOnly: keys.map((k) => !!S.pending[k].memoryOnly), dirty: S.dirty, lastSaveFailed: S.lastSaveFailed, memoryOnlyPending: S.memoryOnlyPending, lastSavedTo: S.lastSavedTo, saveText: (document.getElementById('lrSaveState') || {}).textContent || '', kpi: (document.getElementById('lrKpiTotal') || {}).textContent || '', localA: rawA };
+    }, TEST_UID);
+    const bSaved = rowsI.find((r) => r.user_id === TEST_UID_B);
+    check('6i: B 저장 성공(계정 DB B 행 5건 · A 행 0건)', !!bSaved && bSaved.data.items.length === 5 && rowsI.filter((r) => r.user_id === TEST_UID).length === 0, JSON.stringify(rowsI.map((r) => [r.user_id, r.data.items.length])));
+    check('6i: B 성공 뒤에도 A 메모리 전용 레코드·공유 실패/경고 상태 유지(무음 소거 없음)', bAfter.pendingCount === 1 && bAfter.pendingUids[0] === TEST_UID && bAfter.pendingMemoryOnly[0] === true && bAfter.memoryOnlyPending === 1 && bAfter.lastSaveFailed === true && /저장하지 못한 편집 1건|저장 실패/.test(bAfter.saveText) && bAfter.lastSavedTo === 'db', JSON.stringify({ pendingCount: bAfter.pendingCount, uid: bAfter.pendingUids[0], memoryOnlyPending: bAfter.memoryOnlyPending, lastSaveFailed: bAfter.lastSaveFailed, lastSavedTo: bAfter.lastSavedTo, saveText: bAfter.saveText }));
+    check('6i: A 기기 보관함에는 여전히 저장 안 됨(메모리 전용) · B 등록부는 5건만', bAfter.localA === null && bAfter.kpi.replace(/\s+/g, '') === '5건', `localA=${bAfter.localA ? 'present' : null} kpi=${bAfter.kpi}`);
+    /* beforeunload 이탈 경고 · pagehide 때 기기 보관함 재저장 시도(저장소 복구 후) */
+    const unloadGuard = await pI.evaluate(() => { const ev = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(ev); return ev.defaultPrevented; });
+    check('6i: 메모리 전용 편집이 남아 있으면 beforeunload 이탈 경고', unloadGuard === true);
+    await pI.evaluate(() => { window.__failLegalRegStorage = false; window.dispatchEvent(new Event('pagehide')); });
+    const afterHide = await pI.evaluate((uidA) => {
+      const S = window.HLR._state();
+      const rawA = localStorage.getItem('hsehub.legalreg.local.u.' + encodeURIComponent(uidA).slice(0, 80) + '.v1');
+      let local = null; try { local = rawA ? JSON.parse(rawA) : null; } catch (e) { local = null; }
+      return { pendingCount: Object.keys(S.pending).length, memoryOnlyPending: S.memoryOnlyPending, failed: S.lastSaveFailed, itemsA: local && local.periods && local.periods['2026:H2'] ? local.periods['2026:H2'].items.length : 0, unsyncedA: !!(local && local.meta && local.meta['2026:H2'] && local.meta['2026:H2'].unsynced) };
+    }, TEST_UID);
+    check('6i: pagehide 시 A 레코드를 A 기기 보관함에 재저장(5건·미동기화) → 무음 유실 방지', afterHide.pendingCount === 0 && afterHide.memoryOnlyPending === 0 && afterHide.itemsA === 5 && afterHide.unsyncedA === true && afterHide.failed === false, JSON.stringify(afterHide));
+    check('6i: 페이지 JS 오류 0', iErrors.length === 0, iErrors.join(' | ').slice(0, 200));
+    await ctxI.close();
+  }
+
+  /* 6j) R4 회귀 — A 재로그인(새 epoch) 시 이전 epoch 메모리 레코드를 재바인딩해 실제 계정 DB 저장 */
+  {
+    const TEST_UID_B2 = '00000000-0000-4000-8000-0000000000bb';
+    const rowsJ = [];
+    let failAPost = true;
+    const ctxJ = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    await ctxJ.route('**://brvimcswnwizbmipukpe.supabase.co/**', (route) => route.abort());
+    await ctxJ.route('**://brvimcswnwizbmipukpe.supabase.co/rest/v1/hse_legal_registers**', async (route) => {
+      const req = route.request();
+      if (req.method() === 'GET') return route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
+      let payload = null; try { payload = JSON.parse(req.postData() || 'null'); } catch (e) { payload = null; }
+      const arr = Array.isArray(payload) ? payload : [payload];
+      const row = arr[0] || {};
+      if (row.user_id === TEST_UID && failAPost) return route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ code: 'XX000', message: 'A write fail(test)' }) });
+      const now = new Date().toISOString();
+      let saved = null;
+      for (const r of arr) {
+        const found = rowsJ.find((x) => x.user_id === r.user_id && x.period_year === r.period_year && x.period_half === r.period_half);
+        if (found) { found.data = r.data; found.updated_at = now; saved = found; }
+        else { saved = { id: 'row-j' + (rowsJ.length + 1), user_id: r.user_id, period_year: r.period_year, period_half: r.period_half, data: r.data, updated_at: now }; rowsJ.push(saved); }
+      }
+      return route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify(saved || {}) });
+    });
+    await ctxJ.addInitScript(() => {
+      const orig = Storage.prototype.setItem;
+      window.__failLegalRegStorage = false;
+      Storage.prototype.setItem = function (k, v) {
+        if (window.__failLegalRegStorage && typeof k === 'string' && k.indexOf('hsehub.legalreg') === 0) throw new Error('QuotaExceededError(test)');
+        return orig.apply(this, arguments);
+      };
+    });
+    const pJ = await ctxJ.newPage();
+    const jErrors = [];
+    pJ.on('pageerror', (e) => jErrors.push(String(e && e.message || e)));
+    await pJ.goto(`${BASE}/index.html#checklist`, { waitUntil: 'domcontentloaded' });
+    await pJ.waitForSelector('#legalRegApp[data-lr-mode="guest"]', { timeout: 20000 });
+    await loginMember(pJ);
+    await pJ.waitForSelector('#legalRegApp[data-lr-mode="member"]', { timeout: 15000 });
+    await pJ.waitForFunction(() => { const st = document.getElementById('lrSaveState'); return st && /자동 저장|계정 DB/.test(st.textContent || ''); }, null, { timeout: 8000 });
+    await pJ.evaluate(() => { window.__failLegalRegStorage = true; });
+    await pJ.click('#lrRecBox [data-lr-rec="osh"] [data-lr-act="add-law"]');   /* 5건 */
+    await pJ.waitForTimeout(1300);
+    const jA1 = await pJ.evaluate(() => { const S = window.HLR._state(); const keys = Object.keys(S.pending); const rec = keys.length ? S.pending[keys[0]] : null; return { count: keys.length, epoch: rec ? rec.epoch : 0, stateEpoch: S.epoch, memoryOnly: rec ? rec.memoryOnly : false }; });
+    check('6j: A 1차 세션 저장 실패 → 이전 epoch 메모리 전용 레코드 보존', jA1.count === 1 && jA1.memoryOnly === true && jA1.epoch === jA1.stateEpoch, JSON.stringify(jA1));
+    /* B 로그인(기기 저장 실패 유지) → A 재로그인(새 epoch · 기기 저장 여전히 실패 → 보존 실패) */
+    await pJ.evaluate((uidB) => {
+      window.HSEAuth.testSession({ access_token: 'test-token-not-real', token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, user: { id: uidB, email: 'test-b@example.invalid', user_metadata: { name: '테스트B' } } }, 'member');
+    }, TEST_UID_B2);
+    await pJ.waitForSelector('#legalRegApp[data-lr-mode="member"]', { timeout: 15000 });
+    await pJ.waitForTimeout(200);
+    const jBeforeReturn = await pJ.evaluate(() => { const S = window.HLR._state(); const keys = Object.keys(S.pending); return { uid: S.auth.uid, count: keys.length, memoryOnlyPending: S.memoryOnlyPending, epochs: keys.map((k) => S.pending[k].epoch), stateEpoch: S.epoch }; });
+    check('6j: B 전환 중 기기 저장 실패 → A 레코드 보존(메모리 전용)', jBeforeReturn.uid === TEST_UID_B2 && jBeforeReturn.count === 1 && jBeforeReturn.memoryOnlyPending === 1 && jBeforeReturn.epochs[0] === jA1.epoch, JSON.stringify(jBeforeReturn));
+    failAPost = false;
+    await loginMember(pJ);   /* A 재로그인 → 새 epoch */
+    await pJ.waitForSelector('#legalRegApp[data-lr-mode="member"]', { timeout: 15000 });
+    await pJ.waitForFunction(() => { const S = window.HLR._state(); if (S.auth.uid !== '00000000-0000-4000-8000-0000000000aa') return false; const keys = Object.keys(S.pending); return keys.length === 1 && S.pending[keys[0]].epoch === S.epoch; }, null, { timeout: 8000 }).catch(() => {});
+    const jRebound = await pJ.evaluate(() => { const S = window.HLR._state(); const keys = Object.keys(S.pending); const rec = keys.length ? S.pending[keys[0]] : null; return { count: keys.length, epoch: rec ? rec.epoch : 0, stateEpoch: S.epoch, toast: (document.getElementById('lrToast') || {}).textContent || '' }; });
+    check('6j: A 재로그인 직후 대기 레코드가 현재 epoch 로 재바인딩됨(이전 epoch stale 오판 방지)', jRebound.count === 1 && jRebound.epoch === jRebound.stateEpoch, JSON.stringify(jRebound));
+    /* 복원 안내 직후 기기 저장소 복구 → 900ms 뒤 flush 시도 */
+    await pJ.evaluate(() => { window.__failLegalRegStorage = false; });
+    for (let i = 0; i < 60 && !rowsJ.some((r) => r.user_id === TEST_UID); i++) await pJ.waitForTimeout(100);
+    await pJ.waitForTimeout(300);
+    const jAfter = await pJ.evaluate((uidA) => {
+      const S = window.HLR._state();
+      const keys = Object.keys(S.pending);
+      const raw = localStorage.getItem('hsehub.legalreg.local.u.' + encodeURIComponent(uidA).slice(0, 80) + '.v1');
+      let local = null; try { local = raw ? JSON.parse(raw) : null; } catch (e) { local = null; }
+      return { pendingCount: keys.length, lastSaveFailed: S.lastSaveFailed, lastSavedTo: S.lastSavedTo, memoryOnlyPending: S.memoryOnlyPending, saveText: (document.getElementById('lrSaveState') || {}).textContent || '', localItems: local && local.periods && local.periods['2026:H2'] ? local.periods['2026:H2'].items.length : 0 };
+    }, TEST_UID);
+    const rowA = rowsJ.find((r) => r.user_id === TEST_UID);
+    check('6j: A 재로그인 후 이전 epoch 레코드를 현재 epoch 로 재바인딩해 실제 계정 DB 저장(5건)', !!rowA && rowA.data.items.length === 5 && rowA.data.items.every((it) => it.lawId === 'osh') && rowsJ.filter((r) => r.user_id === TEST_UID).length === 1, JSON.stringify(rowsJ.map((r) => [r.user_id, r.data.items.length])));
+    check('6j: 복원 완료 뒤 대기 0건 · 실패 상태 해제 · 저장 상태는 계정 DB 저장됨', jAfter.pendingCount === 0 && jAfter.lastSaveFailed === false && jAfter.memoryOnlyPending === 0 && jAfter.lastSavedTo === 'db' && /계정 DB에 저장됨/.test(jAfter.saveText), JSON.stringify(jAfter).slice(0, 400));
+    check('6j: 페이지 JS 오류 0', jErrors.length === 0, jErrors.join(' | ').slice(0, 200));
+    await ctxJ.close();
+  }
+
   section('결과');
   console.log(`\n────────────────────────────\n결과: ${passed}/${passed + failed} 통과 · 실패 ${failed}`);
   if (failed) { console.log('실패 목록:\n - ' + failures.join('\n - ')); process.exitCode = 1; }

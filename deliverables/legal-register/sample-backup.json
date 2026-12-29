@@ -1,6 +1,6 @@
 {
   "schema": "hse-legal-register-v1",
-  "exportedAt": "2026-12-29T05:33:44.858Z",
+  "exportedAt": "2026-12-29T13:53:04.473Z",
   "legalBasis": "중대재해처벌법 시행령 제5조 제2항 제1호·제2호(법 제4조 제1항 제4호)",
   "iso": "ISO 45001 · ISO 14001 법규준수평가 대응",
   "period": {
@@ -151,7 +151,7 @@
         "dueDate": ""
       },
       {
-        "id": "custom:my89t8m3:8u56",
+        "id": "custom:my8rndk9:j7p4",
         "lawId": "custom:사내 안전보건규정",
         "lawName": "사내 안전보건규정",
         "lawShort": "사내규정",
@@ -171,6 +171,6 @@
         "dueDate": ""
       }
     ],
-    "updatedAt": "2026-12-29T05:33:42.179Z"
+    "updatedAt": "2026-12-29T13:53:01.744Z"
   }
 }

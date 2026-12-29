@@ -77,6 +77,8 @@
   - **localStorage 실패 처리**: `saveLocalPeriod()` 가 `lsSet` 반환값을 그대로 돌려주고, 실패하면 화면은 “저장 실패 — 계정 DB에도 이 기기 보관함에도 저장하지 못했습니다”를 표시하며(저장됨이라고 속이지 않음) dirty 와 실패 레코드를 유지한다. 수동 저장 시 토스트로도 안내한다.
   - **계정 전환 보존 실패(2026-12-29 R3 보완)**: `preservePendingForSwitch()` 는 `saveLocalPeriod()` 가 성공(`true`)한 항목만 `S.pending` 에서 지우고, 실패한 항목은 대기 목록에 남겨 재시도 기회를 유지하며 `lastSaveFailed` 를 유지한다(계정 전환 뒤 상태 초기화에도 지우지 않음 — 무음 유실 차단).
   - **동시 편집 버전(`seq`, R3 보완)**: 저장 대기 레코드마다 단조 증가 `seq` 를 붙인다. `flushPending` 이 DB 응답을 `await` 하는 동안 같은 기간에 더 새로운 편집(높은 `seq`)이 들어오면, 이전 레코드 저장이 실패하거나 기기 보관함으로 fallback 되어도 이전 스냅샷으로 최신 레코드·보관본을 덮지 않는다(최신 레코드를 보존하고 이어서 저장 시도). 기기 보관함 `meta.seq` 도 더 낮은 `unsynced` 저장을 거부해 세션을 건너도 최신 편집을 지킨다. 이전 계정 레코드가 기기 보관함에도 못 남으면 유실 없이 대기 목록에 되돌린다(자동 반복 없음).
+  - **저장 실패 내구성 구분(R4 보완)**: 저장 대기 레코드마다 소유자 `uid`·`epoch` 와 함께 `failed`·`memoryOnly`(어디에도 내구 저장되지 않아 메모리에만 남음)를 둔다. A 계정에서 localStorage 저장이 실패해 전환·보존에 실패한 레코드는 `memoryOnly` 로 표시되고, 다른 계정 B 가 로그인해 저장에 성공해도 그 레코드의 실패 상태는 지워지지 않는다(공유 `lastSaveFailed` 유지, `memoryOnlyPending` 카운트). 실패·경고는 레코드 단위로만 해제되며, B 화면에는 A 레코드의 내용·소유자를 표시하지 않고 “저장하지 못한 편집 N건이 이 기기에만 남아 있습니다 — 새로고침·탭을 닫으면 사라집니다” 일반 경고만 보여 준다. 페이지 이탈 시 `beforeunload` 경고, `pagehide` 때 각 소유자 기기 보관함에 재저장을 한 번 더 시도한다(무음 유실 방지).
+  - **재로그인 epoch 재바인딩(R4 보완)**: 같은 계정이 새 epoch(재로그인)로 돌아오면 `loadMemberData()` 가 남아 있던 이전 epoch 대기 레코드를 현재 epoch 로 다시 묶고 최신 스냅샷으로 재대기시킨다. `flush` 가 자기 레코드를 stale 로 오판해 DB 저장 없이 지우던 문제를 막고, “계정 DB로 다시 저장합니다” 안내 뒤 실제 `upsert` 가 일어난다. 같은 계정·같은 epoch 레코드는 그대로 두고 다른 계정 레코드는 건드리지 않는다.
 - 저장 데이터에는 사용자가 입력한 자기평가 내용만 담는다(법령 후보는 `lawsData.json` 에서 매번 읽음). 사업장명·담당자·부서·증빙에는 개인정보·회사 기밀 입력 금지 안내(화면 기본정보 섹션·SQL 주석).
 
 ### SQL 마이그레이션 — `supabase/hse_legal_registers.sql`
@@ -95,19 +97,19 @@
 | `css/legal-register.css` (신규) | 패널 하위 탭 `.cl-subtab`, 카드·목록·대시보드·모바일·A4 인쇄(`@media print`) |
 | `index.html` | `#panel-checklist` 하위 탭 2개로 재구성(기존 체크리스트 요소 보존), CSS/JS 연결, `go('checklist')` 에서 `HLR.boot()`, 상단 메뉴 라벨 3곳 + 도구 칩 라벨 갱신 |
 | `supabase/hse_legal_registers.sql` (신규) | 계정 저장 테이블 DDL·RLS (운영 미적용) |
-| `tests/legal-register.test.mjs` (신규) | 단위 166개 |
-| `tests/legal-register.browser.mjs` (신규) | 실제 브라우저 171개 (데스크톱 1440 · 모바일 390 · 저장 회귀 시나리오) |
+| `tests/legal-register.test.mjs` (신규) | 단위 175개 |
+| `tests/legal-register.browser.mjs` (신규) | 실제 브라우저 186개 (데스크톱 1440 · 모바일 390 · 저장 회귀 시나리오) |
 | `deliverables/legal-register/` | 스크린샷(guest/member/모바일), `sample-export.xlsx` · `.csv` · `sample-backup.json` · `sample-report-a4.pdf` |
 
 ## 5. 검증 결과
 
 ```
-node tests/legal-register.test.mjs        # 166/166 통과
-node tests/legal-register.browser.mjs     # 171/171 통과
+node tests/legal-register.test.mjs        # 175/175 통과
+node tests/legal-register.browser.mjs     # 186/186 통과
 ```
 
-- 단위: 법적 근거/ISO 문구, 카탈로그=lawsData 1:1, 프로파일 추천(조건별·없는 법령 0), 핵심의무·조항·직접 항목 등록/중복/삭제, 적용·판정·집계(준수율 분모·평가 범위 coverage), 필터·검색, 연도·반기 키·직전 반기 복사·추이, 예시 데이터, CSV BOM/이스케이프, XLSX 3시트 구조(평가 범위·준수율 분모 안내 포함), 인쇄 HTML(XSS 이스케이프 포함·평가 범위 문단), JSON 왕복·정규화, SQL 정적 검사(역할 함수·정책·주석), index 연결·개인정보/회사명 0, **회귀 40건**: `mergeRemotePeriods` 로컬 미동기화 편집 보존 6, coverage·분모 표기 9, SQL 역할·인가 경계 주석 6, 저장 스냅샷·기간/계정 격리·localStorage 실패 정적 검사 12, R3(보존 실패 유지·seq 덮어쓰기 방지·기기 보관함 seq 가드) 정적 검사 7.
-- 브라우저: 비회원 예시 배지·읽기 전용 잠금(80개 입력칸·버튼 disabled + 강제 클릭 차단), 기존 40항목 체크리스트 동작 보존, 정회원 로그인(`HSEAuth.testSession` + 합성 Supabase REST 가로채기) → 프로파일 추천 → 등록 → 판정·메모 → 필터 → 연도/반기 전환 → 직전 반기 복사 → 저장(upsert) → 새로고침 후 불러오기 → Excel(openpyxl 검증)·CSV·JSON·PDF(A4) → 계정 DB 없음 fallback, 모바일 390 가로 넘침 0, JS 오류 0. **회귀(섹션 6) 34건**: 6a 빠른 편집 직후 반기 전환(타이머 오저장·유실 방지), 6b 원격 로드의 로컬 미동기화 편집 보존·재전송, 6c localStorage 실패 안내·dirty 유지, 6d 계정 전환 중 편집 보존·재로그인 복원, 6e 지연 저장 응답의 epoch 폐기, 6f 계정 전환 중 localStorage 실패 시 대기 편집 유지·복구 후 복원, 6g DB 응답 전 새 편집이 이전 rec 로 덮어쓰이지 않음, 6h DB 실패·기기 보관함 성공 시 최신 스냅샷 저장.
+- 단위: 법적 근거/ISO 문구, 카탈로그=lawsData 1:1, 프로파일 추천(조건별·없는 법령 0), 핵심의무·조항·직접 항목 등록/중복/삭제, 적용·판정·집계(준수율 분모·평가 범위 coverage), 필터·검색, 연도·반기 키·직전 반기 복사·추이, 예시 데이터, CSV BOM/이스케이프, XLSX 3시트 구조(평가 범위·준수율 분모 안내 포함), 인쇄 HTML(XSS 이스케이프 포함·평가 범위 문단), JSON 왕복·정규화, SQL 정적 검사(역할 함수·정책·주석), index 연결·개인정보/회사명 0, **회귀 49건**: `mergeRemotePeriods` 로컬 미동기화 편집 보존 6, coverage·분모 표기 9, SQL 역할·인가 경계 주석 6, 저장 스냅샷·기간/계정 격리·localStorage 실패 정적 검사 12, R3(보존 실패 유지·seq 덮어쓰기 방지·기기 보관함 seq 가드) 정적 검사 7, R4(실패 내구성 `memoryOnly`·레코드 단위 해제·일반 경고·epoch 재바인딩·이탈 보호) 정적 검사 9.
+- 브라우저: 비회원 예시 배지·읽기 전용 잠금(80개 입력칸·버튼 disabled + 강제 클릭 차단), 기존 40항목 체크리스트 동작 보존, 정회원 로그인(`HSEAuth.testSession` + 합성 Supabase REST 가로채기) → 프로파일 추천 → 등록 → 판정·메모 → 필터 → 연도/반기 전환 → 직전 반기 복사 → 저장(upsert) → 새로고침 후 불러오기 → Excel(openpyxl 검증)·CSV·JSON·PDF(A4) → 계정 DB 없음 fallback, 모바일 390 가로 넘침 0, JS 오류 0. **회귀(섹션 6) 49건**: 6a 빠른 편집 직후 반기 전환(타이머 오저장·유실 방지), 6b 원격 로드의 로컬 미동기화 편집 보존·재전송, 6c localStorage 실패 안내·dirty 유지, 6d 계정 전환 중 편집 보존·재로그인 복원, 6e 지연 저장 응답의 epoch 폐기, 6f 계정 전환 중 localStorage 실패 시 대기 편집 유지·복구 후 복원, 6g DB 응답 전 새 편집이 이전 rec 로 덮어쓰이지 않음, 6h DB 실패·기기 보관함 성공 시 최신 스냅샷 저장, 6i A 저장 실패→B 전환→B 저장 성공에도 A 메모리 전용 경고 유지·B 화면 격리·beforeunload 이탈 경고·pagehide 재저장, 6j A 재로그인 시 이전 epoch 레코드 재바인딩 후 실제 계정 DB 저장.
 
 ### 참고 — 로컬 재현
 ```
