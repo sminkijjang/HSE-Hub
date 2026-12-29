@@ -742,7 +742,9 @@
   /* 평가 기법(빈도×강도·4M·체크리스트)을 고른 문서의 칸 — 위험요소 쌍에 함께 담긴다 */
   var EVAL_KEYS = ['freq', 'sev', 'score', 'grade', 'residual', 'check', 'm4'];
   /* Q34-02 — 계산 결과와 분리한 수동 전문 판단·재검토 표시 메타 필드(저장·복사·개정에도 보존) */
-  var EVAL_META_KEYS = ['scoreSource', 'calcScore', 'calcGrade', 'manualScore', 'manualGrade', 'manualBasis', 'manualAt', 'reviewRequired', 'reviewLabel', 'aiScore', 'aiGrade', 'evalPending', 'defaulted', 'defaultFields', 'defaultReason', 'evalIssue', 'scaleMemo', 'scaleMemoValidated', 'sourceId'];
+  var EVAL_META_KEYS = ['scoreSource', 'calcScore', 'calcGrade', 'manualScore', 'manualGrade', 'manualBasis', 'manualAt', 'reviewRequired', 'reviewLabel', 'aiScore', 'aiGrade', 'evalPending', 'defaulted', 'defaultFields', 'defaultReason', 'evalIssue', 'scaleMemo', 'scaleMemoValidated', 'sourceId', 'sourceOmitted'];
+  /* [2026-12-29 릴리 R6 P0] 치명 위험 키워드(서버 api/_eval-pair.js FATAL_RE 와 같은 목록) — 누락 복원·게이트 판정용 */
+  var COV_FATAL_RE = /(?:사망|치명|사고사|중대재해|절단|질식|감전|추락|떨어짐|익사|폭발|화재|중독|붕괴|매몰|끼임|협착|말림|말려)/;
   function keepEval(target, src) {
     if (!src) return target;
     EVAL_KEYS.concat(EVAL_META_KEYS).forEach(function (k) {
@@ -3303,8 +3305,8 @@
     JSA.debugClearDocScoped = function () { state.docEpoch++; clearDocScopedState(); batchDetach(); };
 
     /* 기존 JSA 업그레이드 결과를 ③ 편집기에 반영하고 진단 리포트를 그린다 */
-    JSA.debugApplyUpgrade = function (result, info) {
-      applyUpgrade(result, info || { model: 'test', detailLevel: state.detailLevel });
+    JSA.debugApplyUpgrade = function (result, info, opts) {
+      applyUpgrade(result, info || { model: 'test', detailLevel: state.detailLevel }, opts || {});
     };
 
     /* 지금 화면의 문서를 PDF 생성기 입력(buildPrintModel) 그대로 돌려준다 —
@@ -4755,7 +4757,8 @@
         observed: toArr(an.observed), observedStatus: toArr(an.observedStatus), observedLabels: toArr(an.observedLabels),
         needCheck: toArr(an.needCheck), limitations: toArr(an.limitations),
         evidenceSummary: (an.evidenceSummary && typeof an.evidenceSummary === 'object') ? an.evidenceSummary : null,
-        coverage: (an.coverage && typeof an.coverage === 'object') ? an.coverage : null
+        coverage: (an.coverage && typeof an.coverage === 'object') ? an.coverage : null,
+        reverseCoverage: (an.reverseCoverage && typeof an.reverseCoverage === 'object') ? an.reverseCoverage : null
       } : null
     };
   }
@@ -4785,6 +4788,7 @@
         wf.analysis.limitations = Array.isArray(am.limitations) ? am.limitations : [];
         if (am.evidenceSummary) wf.analysis.evidenceSummary = am.evidenceSummary;
         if (am.coverage) wf.analysis.coverage = am.coverage;
+        if (am.reverseCoverage) wf.analysis.reverseCoverage = am.reverseCoverage;
       }
     }
     return {
@@ -4855,7 +4859,8 @@
       observedLabels: Array.isArray(an.observedLabels) ? an.observedLabels : [], needCheck: Array.isArray(an.needCheck) ? an.needCheck : [],
       limitations: Array.isArray(an.limitations) ? an.limitations : [],
       evidenceSummary: (an.evidenceSummary && typeof an.evidenceSummary === 'object') ? an.evidenceSummary : null,
-      coverage: (an.coverage && typeof an.coverage === 'object') ? an.coverage : null
+      coverage: (an.coverage && typeof an.coverage === 'object') ? an.coverage : null,
+      reverseCoverage: (an.reverseCoverage && typeof an.reverseCoverage === 'object') ? an.reverseCoverage : null
     } : null);
     return {
       meta: {
@@ -5278,7 +5283,9 @@
       needCheck: aiNow.needCheck || docAm.needCheck || [],
       limitations: aiNow.limitations || docAm.limitations || [],
       evidenceSummary: aiNow.evidenceSummary || docAm.evidenceSummary || null,
-      coverage: aiNow.coverage || docAm.coverage || null
+      coverage: aiNow.coverage || docAm.coverage || null,
+      reverseCoverage: (aiNow.reverseCoverage && typeof aiNow.reverseCoverage === 'object') ? aiNow.reverseCoverage
+        : ((docAm.reverseCoverage && typeof docAm.reverseCoverage === 'object') ? docAm.reverseCoverage : null)
     };
     return {
       id: (state.current && state.current.id) || null,
@@ -5468,7 +5475,7 @@
      · 검토 완료 체크(티켓)만으로는 지워지지 않는다 — 값이 현장 확인되기 전에는 검토 완료 저장·최종 Excel/PDF 불가.
      · 단순 초안 미리보기(jsa-eval docHtml)는 막지 않고 「초안 미리보기」 안내와 「기본값」 배지만 붙인다. */
   function unresolvedEvalInfo(doc) {
-    var info = { defaults: [], pending: [], review: [], total: 0 };
+    var info = { defaults: [], pending: [], review: [], coverage: [], total: 0 };
     function scan(p, label) {
       if (!p) return;
       var df = trim(p.defaultFields);
@@ -5476,8 +5483,17 @@
       var prov = p.defaulted === '1' || trim(p.scoreSource) === 'default' || /^기본값\(검토 필요\)/.test(rl) || !!df;
       var pendingMsg = trim(p.evalPending);
       var pend = !!pendingMsg || trim(p.scoreSource) === 'pending';
+      var issue = trim(p.evalIssue);
+      /* [2026-12-29 릴리 R6 P0] 역방향 커버리지 누락 복원·미완료 문서 HOLD — 자동 확정·최종 출력 차단.
+         사용자가 평가표에서 값을 실제로 확인·수정하면 applyPairEval 이 evalIssue/evalPending/reviewRequired 를 지워 해제된다. */
+      if (issue === 'source_omitted' || issue === 'source_incomplete' || (trim(p.sourceOmitted) && (pend || prov || trim(p.reviewRequired) === '1'))) {
+        info.coverage.push({
+          label: label || '', issue: issue || 'source_omitted',
+          fatal: issue === 'fatal_unconfirmed' || COV_FATAL_RE.test(trim(p.hazard))
+        });
+      }
       if (prov) info.defaults.push({ label: label || '', fields: df || 'freq,sev', reviewLabel: rl });
-      if (pend) info.pending.push({ label: label || '', pending: pendingMsg || '확인 필요', fatal: trim(p.evalIssue) === 'fatal_unconfirmed' });
+      if (pend) info.pending.push({ label: label || '', pending: pendingMsg || '확인 필요', fatal: issue === 'fatal_unconfirmed' });
       /* [2026-12-28 릴리 R2 P1] 검증되지 않은(구버전·모호) 확인 메모의 reviewRequired 도 게이트에서 막는다.
          현재 엄격 splitScaleValue 로 분리돼 scaleMemoValidated='1' 이 붙은 메모만 통과한다. */
       if (!prov && !pend && trim(p.reviewRequired) === '1' && /^(?:AI 값 정리\(검토 필요\)|확인 필요)/.test(rl) && trim(p.scaleMemoValidated) !== '1') {
@@ -5498,6 +5514,11 @@
     var d = doc || state.doc;
     if (!d) return { blocked: false, kind: '', info: null, message: '' };
     var info = unresolvedEvalInfo(d);
+    if (info.coverage.length) {
+      var covFatal = info.coverage.some(function (x) { return x.fatal; });
+      return { blocked: true, kind: 'coverage', info: info,
+        message: (covFatal ? '치명 위험 누락 복원 ' : '원본 항목 누락(HOLD) ') + info.coverage.length + '건이 남아 있어 자동 확정·최종 출력(Excel/PDF)을 할 수 없습니다 — 누락 복원 행을 확인해 주세요.' };
+    }
     if (info.defaults.length) {
       return { blocked: true, kind: 'defaults', info: info,
         message: '현장 미확인 기본값이 ' + info.defaults.length + '건 남아 있어 검토 완료·최종 출력(Excel/PDF)을 할 수 없습니다 — 평가표에서 기본값을 실제 값으로 확인해 주세요.' };
@@ -5517,8 +5538,11 @@
     try { return !!(window.JSAEval && window.JSAEval.isActive && window.JSAEval.isActive()); } catch (e) { return false; }
   }
   function evalGateActive(doc) {
-    if (!evalModeActive()) return { blocked: false, kind: '', info: null, message: '' };
-    return evalOutputBlocked(doc || state.doc);
+    /* [2026-12-29 릴리 R6 P0] 역방향 커버리지 누락(coverage) 게이트는 평가 기법 선택과 무관하게 차단한다. */
+    if (evalModeActive()) return evalOutputBlocked(doc || state.doc);
+    var b = evalOutputBlocked(doc || state.doc);
+    if (b.blocked && b.kind === 'coverage') return b;
+    return { blocked: false, kind: '', info: b.info, message: '' };
   }
   JSA.unresolvedEvalInfo = unresolvedEvalInfo;
   JSA.evalOutputBlocked = evalOutputBlocked;
@@ -8413,6 +8437,140 @@
     if ($('fDocNo') && !trim($('fDocNo').value)) $('fDocNo').value = autoDocNo();
   }
 
+  /* [2026-12-29 릴리 R6 P0] 역방향 커버리지 대조 — 보냈던 원본 항목(sourceItems)을 기준으로
+     AI 응답이 모든 원본 항목을 덮었는지(역방향) 확인한다. 빠진 원본 항목은 pending/HOLD 행으로
+     복원하고, 누락이 있는 문서는 자동 확정·최종 출력을 막는다(서버 api/jsa-upgrade.js 와 같은 계약). */
+  function covKey(s) {
+    return trim(String(s == null ? '' : s)).toLowerCase()
+      .replace(/(^|\n)\s*(?:\d+[.)]|[-•])\s+/g, '$1')
+      .replace(/[\s\-_.:;,/\\|"'`~!@#$%^&*()+=\[\]{}<>?·•–—]/g, '');
+  }
+  function covSourceFatal(s) {
+    if (!s) return false;
+    if (trim(s.evalIssue) === 'fatal_unconfirmed') return true;
+    if (!COV_FATAL_RE.test(trim(s.hazard))) return false;
+    return !!(trim(s.defaultFields) || trim(s.evalIssue) || trim(s.scoreSource) === 'pending' || trim(s.reviewRequired) === '1');
+  }
+  function covEvalValidFields() {
+    var r = null;
+    try { r = (window.JSAEval && window.JSAEval.rules) ? window.JSAEval.rules() : null; } catch (e) { r = null; }
+    if (!r || !r.kind) return null;
+    if (r.kind === 'checklist') return { fields: ['check'], kind: 'checklist' };
+    if (r.kind === 'level3') return { fields: ['grade'], kind: 'level3' };
+    if (r.freq || r.sev || r.kind === 'freq_sev' || r.kind === 'custom') return { fields: ['freq', 'sev'], kind: 'numeric' };
+    return null;
+  }
+  function covHoldPair(pair, evV, fatal, issue, reason, omittedId) {
+    if (!pair) return;
+    pair.scoreSource = 'pending';
+    pair.evalPending = reason;
+    pair.evalIssue = fatal ? 'fatal_unconfirmed' : issue;
+    pair.reviewRequired = '1';
+    pair.reviewLabel = (fatal ? '치명 위험 미확정 — ' : '확인 필요 — ') + reason;
+    delete pair.score;
+    if (evV) {
+      if (evV.kind === 'checklist') delete pair.check; else delete pair.grade;
+      var cur = trim(pair.defaultFields) ? trim(pair.defaultFields).split(',').map(trim).filter(Boolean) : [];
+      evV.fields.forEach(function (f) { if (cur.indexOf(f) < 0) cur.push(f); });
+      pair.defaulted = '1';
+      pair.defaultFields = cur.join(',');
+      if (!trim(pair.defaultReason)) pair.defaultReason = '원본 항목 누락 복원(HOLD) — 확인 필요';
+    } else {
+      delete pair.grade; delete pair.check;
+    }
+    if (omittedId) pair.sourceOmitted = omittedId;
+  }
+  function reconcileReverseCoverage(phases, sourceItems, opts) {
+    opts = opts || {};
+    var coveredIds = {};
+    var pairs = [];
+    (phases || []).forEach(function (ph) {
+      (ph && ph.rows || []).forEach(function (r) {
+        var hs = (r && Array.isArray(r.hazards)) ? r.hazards : (r ? [r] : []);
+        hs.forEach(function (h) {
+          if (!h) return;
+          pairs.push(h);
+          if (trim(h.sourceId)) coveredIds[trim(h.sourceId)] = true;
+          if (trim(h.sourceOmitted)) coveredIds[trim(h.sourceOmitted)] = true;
+        });
+      });
+    });
+    var missing = [];
+    (sourceItems || []).forEach(function (s) {
+      if (!s) return;
+      var sid = trim(s.sourceId);
+      if (sid && coveredIds[sid]) return;
+      var hk = covKey(s.hazard), mk = covKey(s.measure);
+      var hit = pairs.some(function (h) {
+        if (sid && trim(h.sourceId) === sid) return true;
+        if (trim(h.sourceOmitted)) return false;
+        var hh = covKey(h.hazard);
+        if (!hk || !hh) return false;
+        var hEq = hh === hk;
+        var hPart = Math.min(hh.length, hk.length) >= 3 && (hh.indexOf(hk) >= 0 || hk.indexOf(hh) >= 0);
+        if (!hEq && !hPart) return false;
+        var mm = covKey(h.measure);
+        if (mk && mm && mm !== mk) return false;
+        return true;
+      });
+      if (!hit) missing.push(s);
+    });
+    var evV = covEvalValidFields();
+    var restored = 0;
+    missing.forEach(function (s) {
+      var pidx = 0;
+      var pn = trim(s.phaseName || s.phase || '');
+      if (/작업\s*전|준비|사전/.test(pn) && !/종료/.test(pn)) pidx = 0;
+      else if (/작업\s*시|작업\s*중|수행/.test(pn)) pidx = 1;
+      else if (/종료|작업\s*후|마무리|정리/.test(pn)) pidx = 2;
+      var phObj = phases[pidx]; if (!phObj) return;
+      var pair = { hazard: trim(s.hazard), measure: trim(s.measure) };
+      ['freq', 'sev', 'check', 'grade', 'residual', 'm4', 'scaleMemo', 'scaleMemoValidated', 'manualScore', 'manualGrade', 'manualBasis', 'manualAt'].forEach(function (k) { if (trim(s[k])) pair[k] = trim(s[k]); });
+      delete pair.score; delete pair.grade; delete pair.check;
+      var fatal = covSourceFatal(s) || COV_FATAL_RE.test(pair.hazard);
+      covHoldPair(pair, evV, fatal, 'source_omitted', 'AI 출력에서 원본 항목이 누락되어 보류로 복원 — 현장 확인 필요', trim(s.sourceId) || '1');
+      if (trim(s.sourceId)) pair.sourceId = trim(s.sourceId);
+      var row = ensureRow({ task: trim(s.taskName || s.task) || '원본 항목 복원', hazard: pair.hazard, measure: pair.measure, hazards: [pair], evidence: '기존 문서 · AI 출력 누락 복원(HOLD)' });
+      phObj.rows.push(row);
+      restored++;
+    });
+    var srv = opts.server && typeof opts.server === 'object' ? opts.server : null;
+    var srvMiss = (srv && typeof srv.missing === 'number' && srv.missing >= 0) ? srv.missing : 0;
+    var srvRestored = (srv && typeof srv.restored === 'number' && srv.restored >= 0) ? srv.restored : 0;
+    var incomplete = missing.length > 0 || !!opts.truncated || !!(srv && srv.incomplete === true);
+    return {
+      sourceTotal: (sourceItems || []).length,
+      covered: (sourceItems || []).length - missing.length,
+      missing: Math.max(missing.length, srvMiss),
+      restored: Math.max(restored, srvRestored),
+      missingSourceIds: missing.map(function (s) { return trim(s.sourceId); }).filter(Boolean).slice(0, 50),
+      incomplete: incomplete,
+      truncated: !!opts.truncated
+    };
+  }
+  /* 원본 누락이 있는 문서 — 평가 모드에서는 어떤 쌍도 자동 확정(computed/checked/judged)하지 않고 HOLD로 둔다. */
+  function holdIncompleteDocument(phases, sourceItems) {
+    if (!evalModeActive()) return 0;
+    var evV = covEvalValidFields();
+    if (!evV) return 0;
+    var anyFatalSource = (sourceItems || []).some(covSourceFatal);
+    var held = 0;
+    (phases || []).forEach(function (ph) {
+      (ph && ph.rows || []).forEach(function (r) {
+        var hs = (r && Array.isArray(r.hazards)) ? r.hazards : [];
+        hs.forEach(function (h) {
+          if (!h || (!trim(h.hazard) && !trim(h.measure))) return;
+          if (trim(h.sourceOmitted)) return;           /* 복원 행은 이미 HOLD */
+          if (trim(h.scoreSource) === 'pending') return;
+          var fatal = COV_FATAL_RE.test(trim(h.hazard)) || anyFatalSource;
+          covHoldPair(h, evV, fatal, 'source_incomplete', '원본 항목 누락이 있어 문서 자동 확정 보류 — 현장 확인 필요', '');
+          held++;
+        });
+      });
+    });
+    return held;
+  }
+
   function applyUpgrade(result, info, opts) {
     opts = opts || {};
     var textOnly = !!opts.textOnly;
@@ -8468,6 +8626,16 @@
       return { phase: p, rows: rows.length ? rows : blankRows(1) };
     });
 
+    /* [2026-12-29 릴리 R6 P0] 역방향 커버리지 대조 — 보냈던 원본 항목이 응답에 모두 들어왔는지 확인. */
+    var reverseCov = null;
+    if (Array.isArray(opts.sourceItems)) {
+      reverseCov = reconcileReverseCoverage(phases, opts.sourceItems, {
+        truncated: !!opts.sourceItemsTruncated,
+        server: (result && result.reverseCoverage) || null
+      });
+      if (reverseCov.incomplete) holdIncompleteDocument(phases, opts.sourceItems);
+    }
+
     state.doc = {
       meta: readForm(),
       flow: (up.flowSteps && up.flowSteps.length) ? up.flowSteps.slice() : ['', '', ''],
@@ -8513,7 +8681,10 @@
       photosSent: imagesSent
     };
     var covUp = (result && result.coverage) || (info && info.coverage) || null;
-    var limUp = (result && result.limitations) || [];
+    var limUp = ((result && result.limitations) || []).slice();
+    if (reverseCov && reverseCov.incomplete && !limUp.some(function (x) { return /원본 항목 누락|역방향 대조/.test(String(x || '')); })) {
+      limUp.push('원본 항목 누락(HOLD)이 있어 문서 자동 확정·최종 출력이 차단됩니다 — 누락 복원 행을 확인해 주세요.');
+    }
     var needUp = needRows.slice(0, 24);
     state.ai = {
       model: (info && info.model) || '',
@@ -8526,11 +8697,12 @@
       limitations: limUp,
       evidenceSummary: null,
       coverage: covUp,
+      reverseCoverage: reverseCov,
       textOnly: textOnly,
       basis: basis,
       photosSent: imagesSent
     };
-    state.doc.analysisMeta = { observed: [], observedStatus: [], observedLabels: [], needCheck: needUp, limitations: limUp, evidenceSummary: null, coverage: covUp, upgradeSource: true };
+    state.doc.analysisMeta = { observed: [], observedStatus: [], observedLabels: [], needCheck: needUp, limitations: limUp, evidenceSummary: null, coverage: covUp, reverseCoverage: reverseCov, upgradeSource: true };
 
     $('secResult').classList.remove('hidden');
     renderNotes();
@@ -8870,6 +9042,10 @@
       /* 업그레이드 요청 시작 시점: 전송 payload 와 같은 순간의 불변 경로 스냅샷 */
       var upKp = keyPayload();
       var upRoute = routeSnapshot(upKp);
+      /* [2026-12-29 릴리 R6 P0] 이번 요청에 보내는 원본 항목 스냅샷 — 응답의 역방향 커버리지 대조 기준 */
+      var upSrcSent = upgradeSourceItems();
+      var upSrcTotal = upSourceInfo.total;
+      var upSrcTrunc = !!upSourceInfo.truncated;
       var res = await fetch(CFG.upgradeApi, {
         method: 'POST',
         headers: Object.assign({ 'Content-Type': 'application/json' }, authHeaders()),
@@ -8883,10 +9059,10 @@
           /* Q34-03 — 업그레이드 경로도 일반·영상·일괄과 같은 평가 기준(eval)을 함께 보낸다 */
           eval: (window.JSAEval && window.JSAEval.payload) ? window.JSAEval.payload() : null,
           /* 릴리 R3 P0 — 원본 항목 provenance 대조용(서버 대조 전용, AI 미전송) */
-          sourceItems: upgradeSourceItems(),
+          sourceItems: upSrcSent,
           /* 릴리 R5 P0 — 원본이 200개를 넘어 잘렸는지(서버는 전 쌍 HOLD) */
-          sourceItemsTotal: upSourceInfo.total,
-          sourceItemsTruncated: upSourceInfo.truncated ? true : undefined
+          sourceItemsTotal: upSrcTotal,
+          sourceItemsTruncated: upSrcTrunc ? true : undefined
         }, upKp)),
         signal: upCtl ? upCtl.signal : undefined
       });
@@ -8896,7 +9072,7 @@
       if (!data) throw new Error('서버 응답을 해석하지 못했습니다. (HTTP ' + res.status + ')');
 
       if (data.ok && data.result) {
-        applyUpgrade(restoreResult(data.result, restoreMap), data, { textOnly: skipImages, imagesSent: docImages.length + photos.length });
+        applyUpgrade(restoreResult(data.result, restoreMap), data, { textOnly: skipImages, imagesSent: docImages.length + photos.length, sourceItems: upSrcSent, sourceItemsTruncated: upSrcTrunc });
         var items = (data.result.upgraded.items || []).reduce(function (n, p) { return n + ((p.rows || []).length); }, 0);
         var got = data.detailLevel === 'detailed' ? MODES.detailed : MODES.simple;
         var doneHtml = '<b>' + (data.usedUserKey ? '🔑 ' + esc(keyLabel(data.provider)) + '로 ' : '') + got.icon + ' ' + got.name + ' 진단·개선 완료</b>' +

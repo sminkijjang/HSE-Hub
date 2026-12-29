@@ -20,7 +20,7 @@ const { EVAL_FIELDS } = require('./_eval-rules.js');
 const EVAL_META_KEYS = [
   'scoreSource', 'calcScore', 'calcGrade', 'manualScore', 'manualGrade', 'manualBasis', 'manualAt',
   'reviewRequired', 'reviewLabel', 'aiScore', 'aiGrade', 'evalPending', 'defaulted', 'defaultFields',
-  'defaultReason', 'evalIssue', 'scaleMemo', 'scaleMemoValidated', 'sourceId'
+  'defaultReason', 'evalIssue', 'scaleMemo', 'scaleMemoValidated', 'sourceId', 'sourceOmitted'
 ];
 
 /* AI 응답에서 되돌아온(에코된) 출처(provenance) 키 — 서버가 다시 계산해도 사람 확인 없이 확정으로 승격하지 않는다.
@@ -183,6 +183,37 @@ function holdSourceUnmatched(pair, evalRules, opts) {
   pair.evalIssue = fatal ? 'fatal_unconfirmed' : issue;
   pair.reviewRequired = '1';
   pair.reviewLabel = (fatal ? '치명 위험 미확정 — ' : '확인 필요 — ') + reason;
+}
+
+/* [2026-12-29 릴리 R6 P0] 역방향 커버리지 대조 — AI 출력에서 빠진 원본 항목을 pending/HOLD 행으로 복원·보존한다.
+   · 원본 항목의 평가 값(빈도·강도·판정 등)과 provenance 는 copyEvalFields 로 먼저 옮긴 뒤 호출한다.
+   · 평가 규칙이 있으면 holdSourceUnmatched 와 같은 계약(모든 필드 미확인 기본값·점수/등급/판정 비움·pending·reviewRequired).
+   · 평가 규칙이 없어도(JSA 기본 4열·eval 없음) sourceOmitted/evalIssue/pending/reviewRequired 표식은 남겨
+     클라이언트 게이트가 자동 확정·최종 출력을 막을 수 있게 한다.
+   · 치명 위험이면 evalIssue='fatal_unconfirmed', 아니면 opts.issue('source_omitted' 등). */
+function holdReverseOmitted(pair, evalRules, opts) {
+  if (!pair) return;
+  const o = opts || {};
+  const fatal = !!o.fatal;
+  const issue = cleanText(o.issue, 40) || 'source_omitted';
+  const reason = cleanText(o.reason, 220) || 'AI 출력에서 원본 항목이 누락되어 보류로 복원 — 현장 확인 필요';
+  if (evalRules && evalRules.kind) {
+    holdSourceUnmatched(pair, evalRules, { fatal: fatal, issue: issue, reason: reason });
+  } else {
+    delete pair.score;
+    delete pair.grade;
+    delete pair.check;
+  }
+  delete pair.score;
+  if (evalRules && evalRules.kind === 'checklist') delete pair.check;
+  else delete pair.grade;
+  pair.scoreSource = 'pending';
+  pair.evalPending = reason;
+  pair.evalIssue = fatal ? 'fatal_unconfirmed' : issue;
+  pair.reviewRequired = '1';
+  pair.reviewLabel = (fatal ? '치명 위험 미확정 — ' : '확인 필요 — ') + reason;
+  if (o.omittedSourceId) pair.sourceOmitted = cleanText(o.omittedSourceId, 40) || '1';
+  else if (!cleanText(pair.sourceOmitted, 40)) pair.sourceOmitted = '1';
 }
 
 /* 실제로 확인/수정한 필드만 기본값 목록에서 해제한다(나머지 필드는 출처 유지). */
@@ -441,5 +472,6 @@ module.exports = {
   sourceUnconfirmedFields: sourceUnconfirmedFields,
   sourceConfirmedByHuman: sourceConfirmedByHuman,
   reconcileSource: reconcileSource,
-  holdSourceUnmatched: holdSourceUnmatched
+  holdSourceUnmatched: holdSourceUnmatched,
+  holdReverseOmitted: holdReverseOmitted
 };

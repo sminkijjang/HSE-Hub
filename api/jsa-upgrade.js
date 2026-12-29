@@ -378,7 +378,7 @@ function findSourceMatch(index, hazard, control, ctx) {
   if (sid) {
     const byId = index.filter(function (e) { return e.sourceId === sid; });
     if (byId.length === 1) return { status: 'matched', entry: byId[0], how: 'sourceId' };
-    if (byId.length > 1) return { status: 'ambiguous', reason: 'sourceId', count: byId.length };
+    if (byId.length > 1) return { status: 'ambiguous', reason: 'sourceId', count: byId.length, entries: byId };
   }
   const k = sourceKey(hazard);
   const mk = sourceKey(control);
@@ -392,7 +392,7 @@ function findSourceMatch(index, hazard, control, ctx) {
     }
     exact = narrowSourceByContext(exact, pi, tk);
     if (exact.length === 1) return { status: 'matched', entry: exact[0], how: 'hazard' };
-    if (exact.length > 1) return { status: 'ambiguous', reason: 'hazard', count: exact.length };
+    if (exact.length > 1) return { status: 'ambiguous', reason: 'hazard', count: exact.length, entries: exact };
     /* 표기 흔들림(괄호·수식어 추가 등) — 한쪽이 다른 쪽을 포함하면 같은 항목으로 본다(짧은 1~2자 일치는 제외) */
     if (k.length >= 3) {
       let partial = index.filter(function (e) {
@@ -405,7 +405,7 @@ function findSourceMatch(index, hazard, control, ctx) {
       }
       partial = narrowSourceByContext(partial, pi, tk);
       if (partial.length === 1) return { status: 'matched', entry: partial[0], how: 'hazard-partial' };
-      if (partial.length > 1) return { status: 'ambiguous', reason: 'hazard-partial', count: partial.length };
+      if (partial.length > 1) return { status: 'ambiguous', reason: 'hazard-partial', count: partial.length, entries: partial };
     }
   }
   /* 위험 문구가 크게 바뀐 경우 — 대책 문구가 유일하게 같은 원본 항목이 있으면 그 항목으로 본다 */
@@ -413,7 +413,7 @@ function findSourceMatch(index, hazard, control, ctx) {
     let ctl = index.filter(function (e) { return e.mkey === mk; });
     ctl = narrowSourceByContext(ctl, pi, tk);
     if (ctl.length === 1) return { status: 'matched', entry: ctl[0], how: 'control' };
-    if (ctl.length > 1) return { status: 'ambiguous', reason: 'control', count: ctl.length };
+    if (ctl.length > 1) return { status: 'ambiguous', reason: 'control', count: ctl.length, entries: ctl };
   }
   return { status: 'none', reason: 'unmatched', count: 0 };
 }
@@ -507,6 +507,9 @@ function normalize(raw, detailLevel, hasImages, opts) {
     drafts.forEach(function (d) { allDrafts.push(d); });
   });
   /* 원본 대조 — 같은 원본 항목에 여러 AI 쌍이 대응(분할·중복)하면 모두 모호로 본다(1:1 만 허용) */
+  let reverseCoverage = null;
+  let reverseMissing = [];
+  let reverseIncomplete = false;
   if (sourceMode) {
     allDrafts.forEach(function (d) {
       d.match = findSourceMatch(sourceIndex, d.hz, d.ct, { sourceId: d.h && d.h.sourceId, phase: d.phase, task: d.work });
@@ -519,8 +522,33 @@ function normalize(raw, detailLevel, hasImages, opts) {
       usedBy.get(e).push(d);
     });
     usedBy.forEach(function (list) {
-      if (list.length > 1) list.forEach(function (d) { d.match = { status: 'ambiguous', reason: 'duplicate', count: list.length }; });
+      if (list.length > 1) list.forEach(function (d) {
+        d.match = { status: 'ambiguous', reason: 'duplicate', count: list.length, entries: (d.match.entries || (d.match.entry ? [d.match.entry] : [])) };
+      });
     });
+    /* [2026-12-29 릴리 R6 P0] 역방향 커버리지 대조 — AI 출력이 모든 원본 항목을 덮었는지 확인한다.
+       지금까지는 AI 출력 → 원본 대조만 했으므로, 모델이 원본 항목 하나를 통째로 빠뜨리면
+       그 항목이 조용히 사라졌다. 어떤 AI 쌍(확정·모호·보류 포함)도 가리키지 않는 원본 항목을
+       누락으로 보고 pending/HOLD 행으로 복원한다. */
+    const coveredEntries = new Set();
+    allDrafts.forEach(function (d) {
+      const m = d.match;
+      if (!m) return;
+      if (m.entry) coveredEntries.add(m.entry);
+      if (Array.isArray(m.entries)) m.entries.forEach(function (e) { coveredEntries.add(e); });
+    });
+    reverseMissing = sourceIndex.filter(function (e) { return !coveredEntries.has(e); });
+    reverseIncomplete = reverseMissing.length > 0 || sourceTruncated;
+    reverseCoverage = {
+      sourceTotal: sourceIndex.length,
+      sourceItemsTotal: (opts && typeof opts.sourceItemsTotal === 'number' && isFinite(opts.sourceItemsTotal)) ? opts.sourceItemsTotal : sourceIndex.length,
+      covered: sourceIndex.length - reverseMissing.length,
+      missing: reverseMissing.length,
+      restored: reverseMissing.length,
+      missingSourceIds: reverseMissing.map(function (e) { return e.sourceId || ''; }).filter(Boolean).slice(0, 50),
+      incomplete: reverseIncomplete,
+      truncated: sourceTruncated
+    };
   }
   /* 평가 적용 — 원본 대조 결과에 따라 reconcileSource / HOLD */
   allDrafts.forEach(function (d) {
@@ -532,6 +560,15 @@ function normalize(raw, detailLevel, hasImages, opts) {
         Pair.reconcileSource(pair, src, evalRules);
         applyUpgradeEval(pair, evalRules, { sourcePair: src });
         if (d.match.entry.sourceId) pair.sourceId = d.match.entry.sourceId;
+        if (reverseIncomplete) {
+          /* [2026-12-29 릴리 R6 P0] 원본 누락이 있는 문서 — 어떤 쌍도 자동 확정(computed)하지 않는다 */
+          const fatal = Pair.FATAL_RE.test(cleanText(d.hz, 800)) || sourceHasUnconfirmedFatal;
+          Pair.holdSourceUnmatched(pair, evalRules, {
+            fatal: fatal, issue: 'source_incomplete',
+            reason: '원본 항목 누락이 있어 문서 자동 확정 보류 — 현장 확인 필요'
+          });
+          sourceHeld++;
+        }
         return;
       }
       let issue = 'source_unmatched';
@@ -576,16 +613,64 @@ function normalize(raw, detailLevel, hasImages, opts) {
     }
     buckets[pl.pi].push(rowObj);
   });
-  /* 줄 수 상한은 폭주 방지용 안전판 — 13줄·1쪽에 맞추는 값이 아니다 */
+  /* [2026-12-29 릴리 R6 P0] AI 출력에서 빠진 원본 항목을 pending/HOLD 행으로 복원·보존한다. */
+  const entryFatalUnconfirmed = function (item) {
+    if (!item) return false;
+    if (cleanText(item.evalIssue, 40) === 'fatal_unconfirmed') return true;
+    if (!Pair.FATAL_RE.test(cleanText(item.hazard, 800))) return false;
+    return Pair.sourceUnconfirmedFields(item, evalRules).length > 0;
+  };
+  if (sourceMode && reverseMissing.length) {
+    reverseMissing.forEach(function (e) {
+      const src = e.item || {};
+      const pair = {
+        hazard: cleanText(src.hazard, detailed ? 800 : 300),
+        control: cleanText(src.measure, detailed ? 16000 : 6000)
+      };
+      copyEvalFields(pair, src, evalRules);
+      const fatal = entryFatalUnconfirmed(src);
+      Pair.holdReverseOmitted(pair, evalRules, {
+        fatal: fatal, issue: 'source_omitted',
+        reason: 'AI 출력에서 원본 항목이 누락되어 보류로 복원 — 현장 확인 필요',
+        omittedSourceId: e.sourceId || ''
+      });
+      if (e.sourceId) pair.sourceId = e.sourceId;
+      const rowObj = {
+        work: cleanText(src.taskName || src.task, detailed ? 600 : 300) || '원본 항목 복원',
+        hazard: pair.hazard,
+        control: pair.control,
+        hazards: [pair],
+        evidence: '기존 문서 · AI 출력 누락 복원(HOLD)',
+        needCheck: true
+      };
+      EVAL_FIELDS.forEach(function (k) { if (pair[k]) rowObj[k] = pair[k]; });
+      Pair.EVAL_META_KEYS.forEach(function (k) { if (pair[k]) rowObj[k] = pair[k]; });
+      rowObj.__restored = true;
+      buckets[e.pi >= 0 ? e.pi : 0].push(rowObj);
+    });
+  }
+  /* 줄 수 상한은 폭주 방지용 안전판 — 13줄·1쪽에 맞추는 값이 아니다.
+     복원된 누락 원본 행은 상한으로 잘라 버리지 않는다(누락이 다시 사라지면 안 됨). */
   let omittedRows = 0;
   out.upgraded.items = PHASES.map(function (p, i) {
-    if (buckets[i].length > ROW_CAP) omittedRows += buckets[i].length - ROW_CAP;
-    return { phase: p, rows: buckets[i].slice(0, ROW_CAP) };
+    let rows = buckets[i];
+    if (rows.length > ROW_CAP) {
+      const head = rows.slice(0, ROW_CAP);
+      const tail = rows.slice(ROW_CAP);
+      const keepRestored = tail.filter(function (r) { return r && r.__restored; });
+      omittedRows += tail.length - keepRestored.length;
+      rows = head.concat(keepRestored);
+    }
+    rows.forEach(function (r) { if (r && r.__restored) delete r.__restored; });
+    return { phase: p, rows: rows };
   });
   if (!detailed) out.limitations.push('간단 버전 — 핵심만 다듬은 초안이며 현장 확인 전 안전을 확정하지 않습니다.');
   if (omittedRows) out.limitations.push((detailed ? '표시 안전 한도(단계당 ' + ROW_CAP + '행)를 넘어 ' : '표시 한도로 ') + omittedRows + '행 생략' + (detailed ? ' — 일부 행이 빠진 부분 결과입니다.' : ''));
   if (omittedPairs) out.limitations.push('위험쌍 한도로 ' + omittedPairs + '쌍 생략 — 상세 모드로 다시 분석하세요.');
   if (sourceHeld) out.limitations.push('원본 항목 대조 보류 ' + sourceHeld + '쌍 — 원본과 1:1 대조되지 않아 자동 확정하지 않음(현장 확인 필요).');
+  if (sourceMode && reverseMissing.length) out.limitations.push('원본 항목 누락 복원 ' + reverseMissing.length + '쌍 — AI 출력에서 빠진 원본 항목을 보류(HOLD)로 복원했습니다. 원본 누락이 있는 문서는 자동 확정·최종 출력이 차단됩니다(현장 확인 필요).');
+  if (sourceMode && reverseIncomplete && !reverseMissing.length) out.limitations.push('원본 항목이 200개를 넘어 잘려 역방향 대조가 불완전합니다 — 자동 확정·최종 출력이 차단됩니다.');
+  if (reverseCoverage) out.reverseCoverage = reverseCoverage;
   if (tstat.trunc) out.limitations.push('긴 문장 잘림 — 일부 문장이 칸 길이 한도로 줄어들었습니다(' + tstat.trunc + '곳). 원문 확인이 필요합니다.');
   return out;
 }
@@ -778,7 +863,7 @@ async function hedgedUpgrade(ctx) {
       if (state.settled) return;
       if (r.ok) {
         const parsed = parseJsonLoose(r.text);
-        const result = parsed ? normalize(parsed, ctx.detailLevel, allImages.length > 0, { evalRules: ctx.evalRules || null, sourceItems: ctx.sourceItems || null, sourceItemsTruncated: !!ctx.sourceItemsTruncated }) : null;
+        const result = parsed ? normalize(parsed, ctx.detailLevel, allImages.length > 0, { evalRules: ctx.evalRules || null, sourceItems: ctx.sourceItems || null, sourceItemsTruncated: !!ctx.sourceItemsTruncated, sourceItemsTotal: (typeof ctx.sourceItemsTotal === 'number' ? ctx.sourceItemsTotal : undefined) }) : null;
         if (result && isUseful(result)) {
           settle('groq', { provider: 'groq', model: model, result: result, items: countItems(result), truncated: !!r.truncated, hedged: state.hedged });
           return;
@@ -817,7 +902,7 @@ async function hedgedUpgrade(ctx) {
       }
       if (r.ok) {
         const parsed = parseJsonLoose(r.text);
-        const result = parsed ? normalize(parsed, ctx.detailLevel, allImages.length > 0, { evalRules: ctx.evalRules || null, sourceItems: ctx.sourceItems || null, sourceItemsTruncated: !!ctx.sourceItemsTruncated }) : null;
+        const result = parsed ? normalize(parsed, ctx.detailLevel, allImages.length > 0, { evalRules: ctx.evalRules || null, sourceItems: ctx.sourceItems || null, sourceItemsTruncated: !!ctx.sourceItemsTruncated, sourceItemsTotal: (typeof ctx.sourceItemsTotal === 'number' ? ctx.sourceItemsTotal : undefined) }) : null;
         if (result && isUseful(result)) {
           settle('gemini', { provider: 'gemini', model: model, result: result, items: countItems(result), truncated: r.finish === 'MAX_TOKENS', hedged: state.hedged });
           return;
@@ -870,7 +955,7 @@ async function backupUpgrade(ctx) {
       if (!r.ok) { tries.push(chain.provider + ' ' + model + ' ' + (r.status || '') + ' ' + (r.reason || '')); continue; }
       const parsed = parseJsonLoose(r.text);
       if (!parsed) { tries.push(chain.provider + ' ' + model + ' unparsable'); continue; }
-      const result = normalize(parsed, ctx.detailLevel, allImages.length > 0, { evalRules: ctx.evalRules || null, sourceItems: ctx.sourceItems || null, sourceItemsTruncated: !!ctx.sourceItemsTruncated });
+      const result = normalize(parsed, ctx.detailLevel, allImages.length > 0, { evalRules: ctx.evalRules || null, sourceItems: ctx.sourceItems || null, sourceItemsTruncated: !!ctx.sourceItemsTruncated, sourceItemsTotal: (typeof ctx.sourceItemsTotal === 'number' ? ctx.sourceItemsTotal : undefined) });
       if (!isUseful(result)) { tries.push(chain.provider + ' ' + model + ' empty_result'); continue; }
       return { provider: chain.provider, model: model, result: result, items: countItems(result), truncated: !!r.truncated };
     }
@@ -909,7 +994,7 @@ async function upgradeWithUserKey(ctx) {
     }
     const parsed = parseJsonLoose(r.text);
     if (!parsed) { tries.push(model + ' unparsable'); continue; }
-    const result = normalize(parsed, ctx.detailLevel, (ctx.images || []).length > 0, { evalRules: ctx.evalRules || null, sourceItems: ctx.sourceItems || null, sourceItemsTruncated: !!ctx.sourceItemsTruncated });
+    const result = normalize(parsed, ctx.detailLevel, (ctx.images || []).length > 0, { evalRules: ctx.evalRules || null, sourceItems: ctx.sourceItems || null, sourceItemsTruncated: !!ctx.sourceItemsTruncated, sourceItemsTotal: (typeof ctx.sourceItemsTotal === 'number' ? ctx.sourceItemsTotal : undefined) });
     if (!isUseful(result)) { tries.push(model + ' empty_result'); continue; }
     return { ok: true, provider: ctx.userKey.provider, model: model, result: result, items: countItems(result), truncated: !!r.truncated };
   }
@@ -966,6 +1051,7 @@ module.exports = async function handler(req, res) {
     const sourceItems = sanitizeSourceItems(body && body.sourceItems);
     /* [2026-12-29 릴리 R5 P0] 원본 목록이 200개를 넘어 잘렸으면 대조 불가 → 전 쌍 HOLD(클라이언트 신고값) */
     const sourceItemsTruncated = !!(body && body.sourceItemsTruncated === true);
+    const sourceItemsTotal = (body && typeof body.sourceItemsTotal === 'number' && isFinite(body.sourceItemsTotal) && body.sourceItemsTotal >= 0) ? body.sourceItemsTotal : sourceItems.length;
     const evalBlock = buildEvalBlock(evalRules);
     const systemText = buildSystem(detailLevel, evalBlock);
     const evalInfo = evalRules
@@ -1073,7 +1159,8 @@ module.exports = async function handler(req, res) {
         maxTokens: maxTokens,
         evalRules: evalRules,
         sourceItems: sourceItems,
-        sourceItemsTruncated: sourceItemsTruncated
+        sourceItemsTruncated: sourceItemsTruncated,
+        sourceItemsTotal: sourceItemsTotal
       });
       if (u && u.ok) {
         const covU = COV.attachCoverage(u.result, { detailLevel: detailLevel, provider: 'user:' + u.provider, model: u.model, truncated: !!u.truncated });
@@ -1145,7 +1232,8 @@ module.exports = async function handler(req, res) {
       maxTokens: maxTokens,
       evalRules: evalRules,
       sourceItems: sourceItems,
-      sourceItemsTruncated: sourceItemsTruncated
+      sourceItemsTruncated: sourceItemsTruncated,
+      sourceItemsTotal: sourceItemsTotal
     });
     if (primary && primary.result) {
       const sent=primary.provider==='groq'?Math.min(allImages.length,Math.min(MAX_BACKUP_IMAGES,3)):allImages.length;
@@ -1188,7 +1276,8 @@ module.exports = async function handler(req, res) {
       only: ['openrouter'],
       evalRules: evalRules,
       sourceItems: sourceItems,
-      sourceItemsTruncated: sourceItemsTruncated
+      sourceItemsTruncated: sourceItemsTruncated,
+      sourceItemsTotal: sourceItemsTotal
     });
     if (backup && backup.result) {
       const sent=Math.min(allImages.length,backup.provider==='groq'?Math.min(MAX_BACKUP_IMAGES,3):MAX_BACKUP_IMAGES);

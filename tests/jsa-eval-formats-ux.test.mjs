@@ -1764,6 +1764,252 @@ try {
     }
   }
 
+  /* ------------------------------------------- 13. 2026-12-29 릴리 R6 보완 */
+  console.log('\n[13] 릴리 R6 보완 — P0 역방향 커버리지 누락 복원·HOLD·출력 차단(서버·클라이언트 일관)');
+  {
+    const UP = require(path.join(ROOT, 'api', 'jsa-upgrade.js'))._test;
+    const fsRules13 = ER.readEvalRules({ kind: 'freq_sev', kosha: true, name: 'KOSHA 빈도×강도법 (3×3)', formula: '빈도 × 강도', freq: { label: '빈도(가능성)', items: [{ label: '1' }, { label: '2' }, { label: '3' }] }, sev: { label: '강도(중대성)', items: [{ label: '1' }, { label: '2' }, { label: '3' }] }, grades: [{ label: '낮음', min: '1', max: '3' }, { label: '보통', min: '4', max: '6' }, { label: '높음', min: '7', max: '9' }] });
+    const chkRules13 = ER.readEvalRules({ kind: 'checklist', kosha: true, name: 'KOSHA 체크리스트법 (적정/보완)', formula: '', check: { label: '판정', items: [{ label: '적정', desc: '○', score: '' }, { label: '보완', desc: '×', score: '' }] }, grades: [], cutoff: '보완(×) 시 개선대책 수립' });
+    const upRaw13 = (items) => ({ diagnosis: {}, upgraded: { meta: {}, flowSteps: [], items } });
+    const row13 = (phase, work, hazards) => ({ phase, work, hazards });
+
+    /* 13-1. 서버 P0 — 2-source(사람 확인 1건 + 미확인 치명 1건) 중 AI가 1건만 반환 → 누락 복원·전 쌍 HOLD·limitations */
+    const SRC13_A = { sourceId: 'p0_t0_r0', phaseName: '1. 작업전', taskName: 'LOTO 작업', hazard: '감전 위험', measure: '전원 차단', freq: '2', sev: '3', evalEdited: '1', scoreSource: 'computed' };
+    const SRC13_B = { sourceId: 'p0_t1_r0', phaseName: '1. 작업전', taskName: '환기 작업', hazard: '질식 위험', measure: '환기 및 농도 확인', freq: '2', sev: '2', defaulted: '1', defaultFields: 'freq,sev', scoreSource: 'pending', evalIssue: 'fatal_unconfirmed' };
+    const raw13a = upRaw13([row13('1. 작업전', 'LOTO 작업', [{ hazard: '감전 위험', controls: ['전원 차단'], freq: '2', sev: '3' }])]);
+    const out13a = UP.normalize(raw13a, 'simple', false, { evalRules: fsRules13, sourceItems: [SRC13_A, SRC13_B] });
+    const pairs13a = out13a.upgraded.items.reduce((a, p) => a.concat((p.rows || []).reduce((b, r) => b.concat(r.hazards || []), [])), []);
+    const restored13a = pairs13a.find((h) => h.sourceId === 'p0_t1_r0');
+    const kept13a = pairs13a.find((h) => h.sourceId === 'p0_t0_r0');
+    ok(out13a.reverseCoverage && out13a.reverseCoverage.sourceTotal === 2 && out13a.reverseCoverage.covered === 1 && out13a.reverseCoverage.missing === 1 && out13a.reverseCoverage.restored === 1 && out13a.reverseCoverage.incomplete === true && out13a.reverseCoverage.missingSourceIds.includes('p0_t1_r0'), '서버 R6 P0: 역방향 대조 결과 — 원본 2·커버 1·누락/복원 1·incomplete=true·missingSourceIds', out13a.reverseCoverage);
+    ok(!!restored13a && restored13a.hazard === SRC13_B.hazard && restored13a.control === SRC13_B.measure && restored13a.scoreSource === 'pending' && restored13a.evalIssue === 'fatal_unconfirmed' && restored13a.reviewRequired === '1' && restored13a.defaultFields === 'freq,sev' && restored13a.sourceOmitted === 'p0_t1_r0' && !restored13a.score && !restored13a.grade, '서버 R6 P0: 누락된 미확인 치명 원본이 pending/HOLD 행으로 복원(fatal_unconfirmed·reviewRequired·sourceOmitted·점수/등급 없음)', restored13a);
+    const restoredRow13a = out13a.upgraded.items[0].rows.find((r) => (r.hazards || []).some((h) => h.sourceId === 'p0_t1_r0'));
+    ok(!!restoredRow13a && restoredRow13a.work === '환기 작업' && /누락 복원/.test(restoredRow13a.evidence || '') && restoredRow13a.needCheck === true, '서버 R6 P0: 복원 행은 원본 작업명·누락 복원 근거·needCheck=true', restoredRow13a && [restoredRow13a.work, restoredRow13a.evidence, restoredRow13a.needCheck]);
+    ok(!!kept13a && kept13a.scoreSource === 'pending' && kept13a.evalIssue === 'fatal_unconfirmed' && kept13a.reviewRequired === '1' && !kept13a.score && kept13a.defaultFields === 'freq,sev', '서버 R6 P0: 누락이 있는 문서 — 남아 있던 쌍도 자동 확정(computed)하지 않고 HOLD(source_incomplete→fatal)', kept13a && [kept13a.score, kept13a.scoreSource, kept13a.evalIssue, kept13a.defaultFields]);
+    ok(pairs13a.length === 2 && pairs13a.every((h) => h.scoreSource !== 'computed' && h.reviewRequired === '1'), '서버 R6 P0: 미완료 문서의 어떤 쌍도 computed·reviewRequired 없는 자동 확정 없음', pairs13a.map((h) => [h.scoreSource, h.evalIssue]));
+    ok(out13a.limitations.some((x) => /원본 항목 누락 복원 1쌍/.test(x)) && out13a.limitations.some((x) => /자동 확정·최종 출력이 차단/.test(x)), '서버 R6 P0: limitations 에 누락 사실·자동 확정·출력 차단 기록', out13a.limitations);
+
+    /* 13-2. 누락 없음 — 역방향 완전, computed 유지, 복원 없음 */
+    const SRC13_OK1 = { sourceId: 'p0_t0_r0', phaseName: '1. 작업전', taskName: '청소 작업', hazard: '분진 비산', measure: '방진마스크', freq: '2', sev: '2', evalEdited: '1', scoreSource: 'computed' };
+    const SRC13_OK2 = { sourceId: 'p0_t0_r1', phaseName: '1. 작업전', taskName: '청소 작업', hazard: '소음 노출', measure: '귀마개', freq: '2', sev: '2', evalEdited: '1', scoreSource: 'computed' };
+    const out13b = UP.normalize(upRaw13([row13('1. 작업전', '청소 작업', [{ hazard: '분진 비산', controls: ['방진마스크'], freq: '2', sev: '2' }, { hazard: '소음 노출', controls: ['귀마개'], freq: '2', sev: '2' }])]), 'simple', false, { evalRules: fsRules13, sourceItems: [SRC13_OK1, SRC13_OK2] });
+    const pairs13b = out13b.upgraded.items[0].rows[0].hazards;
+    ok(out13b.reverseCoverage && out13b.reverseCoverage.missing === 0 && out13b.reverseCoverage.covered === 2 && out13b.reverseCoverage.incomplete === false && !out13b.limitations.some((x) => /누락 복원/.test(x)), '서버 R6: 누락 없음 — reverseCoverage.incomplete=false·복원 없음', out13b.reverseCoverage);
+    ok(pairs13b.length === 2 && pairs13b.every((h) => h.score === '4' && h.scoreSource === 'computed' && !h.reviewRequired), '서버 R6: 누락 없는 문서는 기존대로 사람 확인 원본과 1:1 매칭된 쌍 computed 유지', pairs13b.map((h) => [h.score, h.scoreSource]));
+
+    /* 13-3. 평가 규칙 없음(JSA 기본 4열) — 복원 행은 pending/source_omitted/sourceOmitted 로 보존, 단계 위치도 원본 단계 */
+    const SRC13_P1 = { sourceId: 'p0_t0_r0', phaseName: '1. 작업전', taskName: '준비', hazard: '분진 비산', measure: '방진마스크' };
+    const SRC13_P2 = { sourceId: 'p1_t0_r0', phaseName: '2. 작업시', taskName: '청소 작업', hazard: '소음 노출', measure: '귀마개' };
+    const out13c = UP.normalize(upRaw13([row13('1. 작업전', '준비', [{ hazard: '분진 비산', controls: ['방진마스크'] }])]), 'simple', false, { evalRules: null, sourceItems: [SRC13_P1, SRC13_P2] });
+    const row13c = out13c.upgraded.items[1].rows.find((r) => (r.hazards || []).some((h) => h.sourceId === 'p1_t0_r0'));
+    const pair13c = row13c && row13c.hazards[0];
+    ok(out13c.reverseCoverage && out13c.reverseCoverage.incomplete === true && out13c.reverseCoverage.missingSourceIds.includes('p1_t0_r0'), '서버 R6(eval 없음): 역방향 대조 누락 검지', out13c.reverseCoverage);
+    ok(!!pair13c && pair13c.hazard === '소음 노출' && pair13c.control === '귀마개' && pair13c.scoreSource === 'pending' && pair13c.evalIssue === 'source_omitted' && pair13c.reviewRequired === '1' && pair13c.sourceOmitted === 'p1_t0_r0', '서버 R6(eval 없음): 누락 원본을 원본 단계(2. 작업시)에 pending/HOLD(source_omitted)로 복원', pair13c);
+
+    /* 13-4. 체크리스트 — 복원 행은 판정 비움·defaultFields=check·pending */
+    const SRC13_CHK1 = { sourceId: 'p0_t0_r0', phaseName: '1. 작업전', taskName: '점검', hazard: '보호구 착용 확인', measure: '점검표', check: '적정', evalEdited: '1', scoreSource: 'checked' };
+    const SRC13_CHK2 = { sourceId: 'p0_t0_r1', phaseName: '1. 작업전', taskName: '점검', hazard: '통로 상태 확인', measure: '정리', check: '보완', evalEdited: '1', scoreSource: 'checked' };
+    const out13chk = UP.normalize(upRaw13([row13('1. 작업전', '점검', [{ hazard: '보호구 착용 확인', controls: ['점검표'], check: '적정' }])]), 'simple', false, { evalRules: chkRules13, sourceItems: [SRC13_CHK1, SRC13_CHK2] });
+    const pair13chk = out13chk.upgraded.items[0].rows.reduce((a, r) => a.concat(r.hazards || []), []).find((h) => h.sourceId === 'p0_t0_r1');
+    ok(!!pair13chk && !pair13chk.check && pair13chk.scoreSource === 'pending' && pair13chk.evalIssue === 'source_omitted' && pair13chk.reviewRequired === '1' && pair13chk.defaultFields === 'check' && pair13chk.sourceOmitted === 'p0_t0_r1', '서버 R6(체크리스트): 누락 원본 복원 → 판정 비움·pending·source_omitted·defaultFields=check', pair13chk && [pair13chk.check, pair13chk.scoreSource, pair13chk.evalIssue, pair13chk.defaultFields]);
+    const pair13chkKeep = out13chk.upgraded.items[0].rows.reduce((a, r) => a.concat(r.hazards || []), []).find((h) => h.sourceId === 'p0_t0_r0');
+    ok(!!pair13chkKeep && !pair13chkKeep.check && pair13chkKeep.scoreSource === 'pending' && pair13chkKeep.evalIssue === 'source_incomplete' && pair13chkKeep.reviewRequired === '1', '서버 R6(체크리스트): 누락 있는 문서의 다른 쌍도 판정 비움·pending·source_incomplete HOLD', pair13chkKeep && [pair13chkKeep.check, pair13chkKeep.scoreSource, pair13chkKeep.evalIssue]);
+
+    /* 13-5. 표시 행 상한(ROW_CAP)에 복원 행이 잘려 사라지지 않는다 */
+    const manySrc13 = [];
+    const manyItems13 = [];
+    for (let i = 0; i < 7; i++) {
+      manySrc13.push({ sourceId: 'p0_t' + i + '_r0', phaseName: '1. 작업전', taskName: '작업' + i, hazard: '분진 비산 ' + i, measure: '방진마스크 ' + i, freq: '2', sev: '2', evalEdited: '1', scoreSource: 'computed' });
+      manyItems13.push(row13('1. 작업전', '작업' + i, [{ hazard: '분진 비산 ' + i, controls: ['방진마스크 ' + i], freq: '2', sev: '2' }]));
+    }
+    manySrc13.push({ sourceId: 'p0_t7_r0', phaseName: '1. 작업전', taskName: '누락 작업', hazard: '질식 위험', measure: '환기', defaulted: '1', defaultFields: 'freq,sev', scoreSource: 'pending', evalIssue: 'fatal_unconfirmed' });
+    const out13e = UP.normalize(upRaw13(manyItems13), 'simple', false, { evalRules: fsRules13, sourceItems: manySrc13 });
+    const rows13e = out13e.upgraded.items[0].rows;
+    ok(rows13e.length === 7 && rows13e.some((r) => r.work === '누락 작업' && (r.hazards || []).some((h) => h.sourceId === 'p0_t7_r0' && h.evalIssue === 'fatal_unconfirmed')), '서버 R6 P0: ROW_CAP(간단 6행) 초과에도 복원된 누락 행은 잘려 사라지지 않음(7행 유지)', rows13e.map((r) => r.work));
+    ok(out13e.limitations.some((x) => /1행 생략/.test(x)) && out13e.limitations.some((x) => /원본 항목 누락 복원 1쌍/.test(x)), '서버 R6 P0: 상한으로 생략한 행 수와 누락 복원을 limitations 에 함께 기록', out13e.limitations);
+
+    /* 13-6. 원본 잘림(sourceItemsTruncated) — 역방향 불완전 표시 + 기존 전 쌍 HOLD 유지 */
+    const out13f = UP.normalize(upRaw13([row13('1. 작업전', '청소 작업', [{ hazard: '분진 비산', controls: ['방진마스크'], freq: '2', sev: '2' }])]), 'simple', false, { evalRules: fsRules13, sourceItems: [SRC13_OK1], sourceItemsTruncated: true });
+    const h13f = out13f.upgraded.items[0].rows[0].hazards[0];
+    ok(out13f.reverseCoverage && out13f.reverseCoverage.incomplete === true && out13f.reverseCoverage.truncated === true && h13f.scoreSource === 'pending' && h13f.evalIssue === 'source_truncated' && out13f.limitations.some((x) => /역방향 대조가 불완전/.test(x)), '서버 R6: 원본 잘림 → reverseCoverage.incomplete·truncated=true, 전 쌍 HOLD(source_truncated) 유지', [out13f.reverseCoverage, h13f.evalIssue]);
+
+    /* 13-7. 모호·중복(같은 원본 후보 2건/같은 원본에 AI 쌍 2개)은 누락이 아니다 — 복원 과잉 없음 */
+    const SRC13_DUP = { sourceId: 'p0_t0_r0', phaseName: '1. 작업전', taskName: '청소 작업', hazard: '분진 비산', measure: '방진마스크', freq: '2', sev: '2', evalEdited: '1', scoreSource: 'computed' };
+    const out13g = UP.normalize(upRaw13([row13('1. 작업전', '청소 작업', [{ hazard: '분진 비산', controls: ['방진마스크'], freq: '2', sev: '2' }, { hazard: '분진 비산', controls: ['방진마스크'], freq: '2', sev: '2' }])]), 'simple', false, { evalRules: fsRules13, sourceItems: [SRC13_DUP] });
+    ok(out13g.reverseCoverage && out13g.reverseCoverage.missing === 0 && out13g.reverseCoverage.restored === 0 && out13g.reverseCoverage.incomplete === false && out13g.upgraded.items[0].rows.length === 1 && out13g.upgraded.items[0].rows[0].hazards.length === 2 && out13g.upgraded.items[0].rows[0].hazards.every((h) => h.evalIssue === 'source_ambiguous'), '서버 R6: 같은 원본에 AI 쌍 2개(분할·중복)는 누락이 아님 — 복원 0·기존 ambiguous HOLD 유지', [out13g.reverseCoverage, out13g.upgraded.items[0].rows[0].hazards.length]);
+
+    /* 13-8. 소스 계약 — 서버 holdReverseOmitted·reverseCoverage, 클라 reconcileReverseCoverage·holdIncompleteDocument·coverage 게이트 */
+    const srcU13 = fs.readFileSync(path.join(ROOT, 'api', 'jsa-upgrade.js'), 'utf8');
+    const pairU13 = fs.readFileSync(path.join(ROOT, 'api', '_eval-pair.js'), 'utf8');
+    const jsU13 = fs.readFileSync(path.join(ROOT, 'js', 'jsa.js'), 'utf8');
+    ok(/function holdReverseOmitted/.test(pairU13) && /holdReverseOmitted/.test(pairU13) && /holdReverseOmitted/.test(srcU13) && /out\.reverseCoverage = reverseCoverage/.test(srcU13) && /function reconcileReverseCoverage/.test(jsU13) && /function holdIncompleteDocument/.test(jsU13) && /kind: 'coverage'/.test(jsU13) && /issue === 'source_omitted'/.test(jsU13), '계약 R6: 서버 holdReverseOmitted·reverseCoverage · 클라 reconcileReverseCoverage·holdIncompleteDocument·coverage 게이트');
+
+    /* 13-9. 브라우저 A — 서버가 복원해 보낸 결과(2-source 중 1건 복원) → 상태·게이트·출력 차단, 사람 확인 후 해제 */
+    {
+      const srvOutA = JSON.parse(JSON.stringify(out13a));
+      const srcA = [SRC13_A, SRC13_B];
+      const { ctx, page, errors } = await newPage(browser, { width: 1440, height: 900 });
+      await page.goto(u(port), { waitUntil: 'domcontentloaded' });
+      await page.waitForTimeout(900);
+      await page.locator('#evalMethodSelect [data-eval="freq_sev"]').click();
+      await page.waitForTimeout(400);
+      const stA = await page.evaluate(({ out, src }) => {
+        window.JSA.debugApplyUpgrade(out, { model: 'stub', detailLevel: 'simple' }, { sourceItems: src, sourceItemsTruncated: false });
+        const doc = window.JSA.state.doc;
+        const pairs = doc.phases.flatMap((ph) => ph.rows.flatMap((r) => r.hazards || []));
+        const restored = pairs.find((h) => h.sourceId === 'p0_t1_r0');
+        const kept = pairs.find((h) => h.sourceId === 'p0_t0_r0');
+        const blk = window.JSA.evalOutputBlocked(doc);
+        const chk = document.getElementById('chkReviewed');
+        window.__printed = 0; window.print = function () { window.__printed++; };
+        document.getElementById('btnPdf').click();
+        const afterClick = window.__printed;
+        return {
+          restored: restored ? { hz: restored.hazard, m: restored.measure, ss: restored.scoreSource, iss: restored.evalIssue, rr: restored.reviewRequired, df: restored.defaultFields, so: restored.sourceOmitted, score: restored.score || '' } : null,
+          kept: kept ? { ss: kept.scoreSource, iss: kept.evalIssue, rr: kept.reviewRequired, df: kept.defaultFields, score: kept.score || '' } : null,
+          rc: doc.analysisMeta && doc.analysisMeta.reverseCoverage,
+          lim: (doc.analysisMeta && doc.analysisMeta.limitations) || [],
+          blocked: blk.blocked, kind: blk.kind, cov: (blk.info && blk.info.coverage || []).length, pend: (blk.info && blk.info.pending || []).length,
+          chkDis: chk.disabled, chkChecked: chk.checked, ticket: !!window.JSA.reviewTicket(),
+          xDis: document.getElementById('btnXlsx').getAttribute('aria-disabled'),
+          pDis: document.getElementById('btnPdf').getAttribute('aria-disabled'),
+          printed: afterClick
+        };
+      }, { out: srvOutA, src: srcA });
+      ok(!!stA.restored && stA.restored.hz === SRC13_B.hazard && stA.restored.ss === 'pending' && stA.restored.iss === 'fatal_unconfirmed' && stA.restored.rr === '1' && stA.restored.df === 'freq,sev' && stA.restored.so === 'p0_t1_r0' && stA.restored.score === '', '브라우저 R6: 서버가 복원한 누락 치명 행이 ③ 편집기에 pending·fatal_unconfirmed·sourceOmitted 로 남는다', stA.restored);
+      ok(!!stA.kept && stA.kept.ss === 'pending' && stA.kept.iss === 'fatal_unconfirmed' && stA.kept.rr === '1' && stA.kept.score === '' && stA.kept.df === 'freq,sev', '브라우저 R6: 누락 문서의 다른 쌍도 HOLD — computed 아님', stA.kept);
+      ok(!!stA.rc && stA.rc.incomplete === true && stA.rc.missing === 1 && stA.rc.restored === 1 && stA.rc.sourceTotal === 2, '브라우저 R6: 문서 analysisMeta.reverseCoverage 에 불완전·누락 1·복원 1 기록', stA.rc);
+      ok(stA.lim.some((x) => /원본 항목 누락 복원 1쌍/.test(x)), '브라우저 R6: 원본 누락 복원·차단 limitations 표시', stA.lim);
+      ok(stA.blocked === true && stA.kind === 'coverage' && stA.cov === 1 && stA.pend === 2 && stA.chkDis === true && stA.chkChecked === false && stA.ticket === false, '브라우저 R6: 누락 복원 1건+미완료 문서 HOLD 2건 → 자동 확정·검토 완료 체크 잠금(coverage 게이트·티켓 없음)', [stA.kind, stA.cov, stA.pend, stA.chkDis, stA.ticket]);
+      ok(stA.xDis === 'true' && stA.pDis === 'true' && stA.printed === 0, '브라우저 R6: Excel/PDF 최종 출력 잠금 — PDF 클릭해도 인쇄 호출 0', [stA.xDis, stA.pDis, stA.printed]);
+      /* 사람이 평가표에서 두 쌍의 빈도·강도를 실제로 확인(기본값 해제+편집)하면 coverage 게이트가 해제된다 */
+      const stA2 = await page.evaluate(() => {
+        const doc = window.JSA.state.doc;
+        const ev = window.JSAEval;
+        const r = ev.rules();
+        const pairs = doc.phases.flatMap((ph) => ph.rows.flatMap((x) => x.hazards || []));
+        pairs.forEach((p) => { ['freq', 'sev'].forEach((f) => { ev.confirmDefaultField(p, f, r); }); ev.applyPairEval(p, r, 'edit'); });
+        window.JSA.syncOutputButtons();
+        const blk = window.JSA.evalOutputBlocked(doc);
+        const chk = document.getElementById('chkReviewed');
+        const chk0 = { dis: chk.disabled };
+        chk.click();
+        return { blocked: blk.blocked, kind: blk.kind, cov: (blk.info && blk.info.coverage || []).length, dis0: chk0.dis, checked: chk.checked };
+      });
+      ok(stA2.blocked === false && stA2.cov === 0 && stA2.dis0 === false && stA2.checked === true, '브라우저 R6: 사람이 두 쌍의 빈도·강도를 실제 확인하면 coverage 게이트 해제 → 검토 완료 체크 가능(자동 확정은 사람 확인 뒤에만)', stA2);
+      eq(errors.length, 0, '콘솔 오류 0');
+      await ctx.close();
+    }
+
+    /* 13-10. 브라우저 B — 서버 응답이 복원 없이 치명 원본을 빠뜨려도 클라이언트가 역방향 대조로 복원·차단 */
+    {
+      const rawOutB = {
+        diagnosis: {}, limitations: [],
+        upgraded: { meta: {}, flowSteps: ['1. 확인'], items: [{ phase: '1. 작업전', rows: [
+          { work: 'LOTO 작업', hazard: '감전 위험', control: '전원 차단', hazards: [{ hazard: '감전 위험', control: '전원 차단', measure: '전원 차단', freq: '2', sev: '3', score: '6', grade: '보통', scoreSource: 'computed' }], evidence: '기존 문서', needCheck: false }
+        ] }] }
+      };
+      const srcB = [SRC13_A, SRC13_B];
+      const { ctx, page, errors } = await newPage(browser, { width: 1440, height: 900 });
+      await page.goto(u(port), { waitUntil: 'domcontentloaded' });
+      await page.waitForTimeout(900);
+      await page.locator('#evalMethodSelect [data-eval="freq_sev"]').click();
+      await page.waitForTimeout(400);
+      const stB = await page.evaluate(({ out, src }) => {
+        window.JSA.debugApplyUpgrade(out, { model: 'stub', detailLevel: 'simple' }, { sourceItems: src, sourceItemsTruncated: false });
+        const doc = window.JSA.state.doc;
+        const pairs = doc.phases.flatMap((ph) => ph.rows.flatMap((r) => r.hazards || []));
+        const restored = pairs.find((h) => h.sourceId === 'p0_t1_r0');
+        const kept = pairs.find((h) => /감전 위험/.test(h.hazard || ''));
+        const blk = window.JSA.evalOutputBlocked(doc);
+        const chk = document.getElementById('chkReviewed');
+        window.__printed = 0; window.print = function () { window.__printed++; };
+        document.getElementById('btnPdf').click();
+        return {
+          restored: restored ? { hz: restored.hazard, m: restored.measure, ss: restored.scoreSource, iss: restored.evalIssue, rr: restored.reviewRequired, so: restored.sourceOmitted, score: restored.score || '' } : null,
+          kept: kept ? { ss: kept.scoreSource, iss: kept.evalIssue, rr: kept.reviewRequired, score: kept.score || '', df: kept.defaultFields } : null,
+          rc: doc.analysisMeta && doc.analysisMeta.reverseCoverage,
+          lim: (doc.analysisMeta && doc.analysisMeta.limitations) || [],
+          blocked: blk.blocked, kind: blk.kind, cov: (blk.info && blk.info.coverage || []).length, pend: (blk.info && blk.info.pending || []).length,
+          chkDis: chk.disabled, pDis: document.getElementById('btnPdf').getAttribute('aria-disabled'), printed: window.__printed
+        };
+      }, { out: rawOutB, src: srcB });
+      ok(!!stB.restored && stB.restored.hz === SRC13_B.hazard && stB.restored.m === SRC13_B.measure && stB.restored.ss === 'pending' && stB.restored.iss === 'fatal_unconfirmed' && stB.restored.rr === '1' && stB.restored.so === 'p0_t1_r0' && stB.restored.score === '', '브라우저 R6: 서버가 복원 없이 빠뜨린 미확인 치명 원본을 클라이언트가 pending/HOLD 행으로 복원', stB.restored);
+      ok(!!stB.kept && stB.kept.ss === 'pending' && stB.kept.iss === 'fatal_unconfirmed' && stB.kept.rr === '1' && stB.kept.score === '' && !!stB.kept.df, '브라우저 R6: 누락 문서의 기존 computed 쌍도 클라이언트가 HOLD 로 내림(자동 확정 차단)', stB.kept);
+      ok(!!stB.rc && stB.rc.incomplete === true && stB.rc.missing === 1 && stB.rc.restored === 1 && stB.rc.missingSourceIds.includes('p0_t1_r0'), '브라우저 R6: 클라이언트 역방향 대조 — 누락 1·복원 1·incomplete=true', stB.rc);
+      ok(stB.lim.some((x) => /원본 항목 누락\(HOLD\)/.test(x) || /원본 항목 누락 복원/.test(x)), '브라우저 R6: 클라이언트가 누락·차단 limitations 를 기록', stB.lim);
+      ok(stB.blocked === true && stB.kind === 'coverage' && stB.cov >= 1 && stB.pend === 2 && stB.chkDis === true && stB.pDis === 'true' && stB.printed === 0, '브라우저 R6: 클라이언트 복원 후에도 coverage 게이트·미완료 2건 pending·검토완료 잠금·PDF 출력 차단', [stB.kind, stB.cov, stB.pend, stB.chkDis, stB.pDis, stB.printed]);
+      eq(errors.length, 0, '콘솔 오류 0');
+      await ctx.close();
+    }
+
+    /* 13-11. 브라우저 C — eval 없음(JSA 기본 4열)에서도 누락 복원 문서는 출력 차단 */
+    {
+      const srcC = [SRC13_P1, SRC13_P2];
+      const outC = JSON.parse(JSON.stringify(out13c));
+      const { ctx, page, errors } = await newPage(browser, { width: 1440, height: 900 });
+      await page.goto(u(port), { waitUntil: 'domcontentloaded' });
+      await page.waitForTimeout(900);
+      const stC = await page.evaluate(({ out, src }) => {
+        window.JSA.debugApplyUpgrade(out, { model: 'stub', detailLevel: 'simple' }, { sourceItems: src, sourceItemsTruncated: false });
+        const doc = window.JSA.state.doc;
+        const pairs = doc.phases.flatMap((ph) => ph.rows.flatMap((r) => r.hazards || []));
+        const restored = pairs.find((h) => h.sourceId === 'p1_t0_r0');
+        const blk = window.JSA.evalOutputBlocked(doc);
+        const gate = window.JSA.evalGateActive(doc);
+        const chk = document.getElementById('chkReviewed');
+        window.__printed = 0; window.print = function () { window.__printed++; };
+        document.getElementById('btnPdf').click();
+        return {
+          restored: restored ? { hz: restored.hazard, ss: restored.scoreSource, iss: restored.evalIssue, rr: restored.reviewRequired, so: restored.sourceOmitted } : null,
+          blocked: blk.blocked, kind: blk.kind, gateBlocked: gate.blocked, gateKind: gate.kind,
+          chkDis: chk.disabled, pDis: document.getElementById('btnPdf').getAttribute('aria-disabled'), printed: window.__printed,
+          rc: doc.analysisMeta && doc.analysisMeta.reverseCoverage
+        };
+      }, { out: outC, src: srcC });
+      ok(!!stC.restored && stC.restored.hz === '소음 노출' && stC.restored.ss === 'pending' && stC.restored.iss === 'source_omitted' && stC.restored.rr === '1' && stC.restored.so === 'p1_t0_r0', '브라우저 R6(eval 없음): 복원된 누락 행이 pending·source_omitted 로 유지', stC.restored);
+      ok(stC.blocked === true && stC.kind === 'coverage' && stC.gateBlocked === true && stC.gateKind === 'coverage' && stC.chkDis === true && stC.pDis === 'true' && stC.printed === 0, '브라우저 R6(eval 없음): 평가 기법을 고르지 않아도 누락 문서는 검토완료 잠금·최종 출력 차단', [stC.kind, stC.gateKind, stC.chkDis, stC.pDis, stC.printed]);
+      ok(!!stC.rc && stC.rc.incomplete === true && stC.rc.restored === 1, '브라우저 R6(eval 없음): analysisMeta.reverseCoverage.incomplete=true', stC.rc);
+      eq(errors.length, 0, '콘솔 오류 0');
+      await ctx.close();
+    }
+
+    /* 13-12. 브라우저 D — 누락 없는 완전한 서버 결과(2건 모두 매칭·사람 확인 유지)는 차단하지 않는다(오탐 방지) */
+    {
+      const srcD = [SRC13_OK1, SRC13_OK2];
+      const srvOutD = {
+        diagnosis: {}, limitations: [],
+        upgraded: { meta: {}, flowSteps: ['1. 확인'], items: [{ phase: '1. 작업전', rows: [
+          { work: '청소 작업', hazard: '분진 비산', control: '방진마스크', hazards: [
+            { hazard: '분진 비산', control: '방진마스크', measure: '방진마스크', freq: '2', sev: '2', score: '4', grade: '보통', scoreSource: 'computed', sourceId: 'p0_t0_r0' },
+            { hazard: '소음 노출', control: '귀마개', measure: '귀마개', freq: '2', sev: '2', score: '4', grade: '보통', scoreSource: 'computed', sourceId: 'p0_t0_r1' }
+          ], evidence: '기존 문서', needCheck: false }
+        ] }], reverseCoverage: { sourceTotal: 2, covered: 2, missing: 0, restored: 0, incomplete: false, truncated: false } }
+      };
+      const { ctx, page, errors } = await newPage(browser, { width: 1440, height: 900 });
+      await page.goto(u(port), { waitUntil: 'domcontentloaded' });
+      await page.waitForTimeout(900);
+      await page.locator('#evalMethodSelect [data-eval="freq_sev"]').click();
+      await page.waitForTimeout(400);
+      const stD = await page.evaluate(({ out, src }) => {
+        window.JSA.debugApplyUpgrade(out, { model: 'stub', detailLevel: 'simple' }, { sourceItems: src, sourceItemsTruncated: false });
+        const doc = window.JSA.state.doc;
+        const blk = window.JSA.evalOutputBlocked(doc);
+        const chk = document.getElementById('chkReviewed');
+        const pairs = doc.phases.flatMap((ph) => ph.rows.flatMap((r) => r.hazards || []));
+        return {
+          blocked: blk.blocked, kind: blk.kind, cov: (blk.info && blk.info.coverage || []).length,
+          chkDis: chk.disabled, rc: doc.analysisMeta && doc.analysisMeta.reverseCoverage,
+          pairs: pairs.filter(function (h) { return !!(h.hazard || '').trim(); }).map((h) => [h.hazard, h.scoreSource || '', h.evalIssue || ''])
+        };
+      }, { out: srvOutD, src: srcD });
+      ok(stD.blocked === false && stD.cov === 0 && stD.chkDis === false, '브라우저 R6: 누락 없는 완전한 결과는 coverage 게이트가 막지 않는다(오탐 없음)', [stD.blocked, stD.kind, stD.cov, stD.chkDis]);
+      ok(!!stD.rc && stD.rc.incomplete === false && stD.rc.missing === 0 && stD.pairs.length === 2 && stD.pairs.every((p) => p[1] === 'computed' && !p[2]), '브라우저 R6: reverseCoverage.incomplete=false · 2쌍 computed 유지', [stD.rc, stD.pairs]);
+      eq(errors.length, 0, '콘솔 오류 0');
+      await ctx.close();
+    }
+  }
+
 } catch (e) {
   fail++;
   failures.push('예외: ' + (e && e.message));
