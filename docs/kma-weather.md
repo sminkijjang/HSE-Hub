@@ -1,10 +1,13 @@
-# 실무도구 — 기상청 실시간 기상정보 (화학사고 CA 비상대응)
+# 실무도구 — 기상청 실시간 기상정보 (화학사고 CA 비상대응) + 과거 장기 이력(ASOS)
 
 HSE-Hub `현장 실무 > 실무 도구 > 기상청 기상정보` 탭. 기상청 API허브(`apihub.kma.go.kr`)의
 초단기실황·초단기예보·단기예보를 서버에서 불러와 **지역별 기상 + 화학사고(CA) 비상대응에 필요한
 풍향·풍속·풍하방향**을 보여 주고, 조회 결과를 **CSV(UTF-8 BOM) · Excel(.xlsx)** 로 내려받는다.
+같은 탭 아래 **「과거 장기 이력 조회」**에서 기상청 종관기상관측(ASOS) 시간자료(`kma_sfctm3.php`)를
+**최근 7일 ~ 20년**까지 **1개월(최대 31일) 단위로 자동 분할·연속 호출**해 모아, 장기 통계 요약·표 미리보기·
+전체 CSV/Excel로 내려받는다.
 
-- 비용 **0원** — 기상청 API허브 일반회원(자동승인, 하루 20,000건) + Vercel Hobby 무료 함수 1개(`api/kma-weather.js`, 비`_` 함수 10 → 11개).
+- 비용 **0원** — 기상청 API허브 일반회원(자동승인, 하루 20,000건) + Vercel Hobby 무료 함수 1개(`api/kma-weather.js`, 비`_` 함수 11개 그대로 — 새 함수 0).
 - 새 외부 라이브러리 없음. Excel 생성은 저장소 안의 가벼운 OOXML/ZIP 작성기(`js/kma-xlsx.js`).
 - 공개 화면에 개인정보·회사명·직함·특정 회사 전제 문구 없음. 디자인 이모지 없음(사이트 기존 톤 유지).
 
@@ -22,7 +25,7 @@ HSE-Hub `현장 실무 > 실무 도구 > 기상청 기상정보` 탭. 기상청 
    - 프리셋은 현재 기준시각(초단기실황 발표시각)부터 N시간 이내(이상 ~ 이하)의 예보만 남긴다.
    - `직접 지정`은 시작 시각 ~ 종료 시각을 `datetime-local`(1시간 단위)로 지정한다. 입력 범위는 받아온 예보의 처음~마지막 시각으로 제한되며, 기본값은 지금부터 24시간 범위다.
    - 선택한 기한은 화면 예보 표, CSV, Excel에 모두 반영된다. 기한 안에 예보가 없으면 안내 문구만 보인다.
-   - 안내: **현재 연결된 기상청 예특보 API는 실시간~최대 3일(단기예보) 예보만 제공**하므로 과거 날짜·기간의 이력 자료는 별도 관측 API가 필요해 지원하지 않는다(화면에 상시 표기).
+   - 안내: **현재 연결된 기상청 예특보 API는 실시간~최대 3일(단기예보) 예보만 제공**한다. 과거 날짜·기간의 관측 이력은 아래 「과거 장기 이력 조회」(기상청 ASOS 시간자료)에서 최대 20년까지 조회한다(화면에 상시 표기).
 4. **필요 데이터 항목 선택** — 체크박스 칩 8종
    - `기온`, `체감온도`, `상대습도`, `풍속`, `풍향`, `풍하방향`, `강수(형태·강수량·강수확률)`, `하늘상태`.
    - 기본은 **전체 선택**. 빠른 프리셋 `CA 필수만`(기온·상대습도·풍속·풍향·풍하방향·강수 6종)과 `전체` 버튼이 있다. 최소 1개 항목은 남겨야 한다.
@@ -35,25 +38,57 @@ HSE-Hub `현장 실무 > 실무 도구 > 기상청 기상정보` 탭. 기상청 
    - **일별 최고·최저 기온** — 단기예보 `TMX·TMN`.
    - **향후 시간별 예보 표** — 기한 내 예보 행(초단기예보 매시간 + 단기예보). 열: 시각 + 선택 항목(기온·체감·습도·풍향·풍속·풍하방향·강수확률·강수·하늘). 표 상단(`.kw-fc-fresh`)에 **예보 발표시각(초단기예보·단기예보)·출처·불확실성**을 표시하고, 발표시각이 3시간 이상 경과했거나 확인할 수 없으면 주의 문구를 붙인다. 모바일 390px에서는 카드형 2열.
 6. **CSV 다운로드 / Excel(.xlsx) 다운로드** — 실황 1행 + 기한 내 예보 행, 선택 항목 열, 그리고 **데이터출처·예보발표시각(KST)·경과(분)·신선도·불확실성안내** 5열. 파일명 `기상정보_<지역>_<YYYYMMDD>_<HHMM>.csv/.xlsx`.
+7. **과거 장기 이력 조회 (ASOS 시간자료 · 최근 7일 ~ 20년)** — 같은 카드 아래 별도 영역
+   - **관측소 안내**: "가장 가까운 공식 종관관측소: 부산(159) · 약 9.2km · 관측 시작 1904-04-09 — 이 관측소의 ASOS 시간 관측값 기준"을 항상 표시(지역 대표 좌표와의 직선거리).
+   - **기간 프리셋 8종**: `최근 7일` · `최근 30일` · `1년` · `3년` · `5년` · `10년` · `20년` · `직접 지정`(시작일~종료일 date 입력).
+     - `최근 7일` = 6일 전 00:00 ~ 지금(완료된 마지막 정시) · `최근 30일` = 29일 전 00:00 ~ 지금(≤30일, 1회 호출).
+     - `N년` = **최근 12N개월**(N년 전 같은 달 1일 00:00 ~ 지금, 이번 달 포함) → 1년 12개월·3년 36·5년 60·10년 120·20년 240개월(청크).
+     - `직접 지정` = 시작일 00:00 ~ 종료일 23:00(종료일이 오늘이면 현재 완료 정시까지), 최대 20년(241개월). 미래 날짜·역전·20년 초과는 안내 문구만 표시하고 조회하지 않는다.
+   - **조회 전 안내**: "조회 기간 2026.01.01 00:00 ~ 2026.12.29 13:00 · 12개월 = 12회 자동 분할 호출 (최대 31일/회)".
+   - **「과거 이력 조회」 버튼** → 브라우저가 1개월(달력 월) 청크를 **순서대로** 호출(청크 사이 250ms 간격, 일시 실패 시 최대 2회 재시도 — 429는 `Retry-After` 대기, 502/504·네트워크는 0.8s→1.8s 백오프, `daily_cap`·검증 오류는 즉시 중단).
+   - **실시간 진행률**: 진행률 바 + `수집 중… 12 / 120개월 (10%) · 누적 8,702행` + `취소` 버튼(인라인·버튼). `수집 중단` 버튼도 표시.
+   - **취소·지역 전환 가드**: 취소를 누르면 즉시 중단(AbortController + 요청 세대 `histSeq`)하고 수집한 부분 데이터는 저장하지 않는다. 다른 지역으로 전환하면 진행 중인 수집을 즉시 중단하고 이전 지역의 이력 결과를 지운다(데이터 섞임 방지).
+   - **결과**: 제목 `<지역> 과거 이력 결과` + 관측소 줄 + 조회/실제 수집 기간, **요약 카드 10개**, **시간 관측자료 미리보기 표(최신순 · 쪽당 100행 · 처음/이전/다음/마지막 페이지)**, 전체 CSV/Excel 다운로드.
+   - **요약 카드 10개**: ①조회 기간(자동 분할 수·이론 시간 수) ②총 시간 수(결측 제외 유효 건수·결측 건수) ③기온 평균(최고·최저+시각) ④상대습도 평균(최소·최대) ⑤최대 풍속(+시각·km/h) ⑥최대 돌풍(+관측 시각·돌풍시각·돌풍향) ⑦최다 풍향(비율·시간/유효 풍향 시간) ⑧최다 풍하방향(비율) ⑨정온(무풍) 비율(시간/풍속 유효 시간·풍향 관측 불가 시간) ⑩강수량(총량·일최대+날짜·강수 시간).
+   - **일부 기간 실패**: 3개월 연속 실패(수집 0행)면 오류 안내로 중단, 그 외에는 실패 월을 안내 배너(`일부 기간을 받지 못했습니다(1개월: 2020-03). 수집된 N시간으로 요약했습니다.`)로 밝히고 계속 진행한다.
+   - **다운로드**: `기상이력_<지역>_<시작YYYYMMDD>-<종료YYYYMMDD>.csv/.xlsx`. CSV는 전체 행(UTF-8 BOM, 1,000행 묶음 Blob), Excel은 `요약` 시트 + `시간자료` 시트. **Excel(.xlsx)은 한 파일 최대 30,000행**(초과 시 버튼 비활성 + "CSV로 전체를 내려받으세요" 안내).
+   - 기간 프리셋은 localStorage(`hsehub.kma.histPreset`)에 저장한다.
 
 ## 2. 서버 API — `api/kma-weather.js`
 
 ```
-GET /api/kma-weather?region=busan
-GET /api/kma-weather?nx=98&ny=76            (직접 격자 — 등록 지역과 같은 격자면 그 지역명 사용)
+GET /api/kma-weather?region=busan                              (실시간: 초단기실황·초단기예보·단기예보)
+GET /api/kma-weather?nx=98&ny=76                               (실시간: 직접 격자)
+GET /api/kma-weather?mode=history&region=busan&tm1=202612010000&tm2=202612312300   (과거 ASOS 이력 · 1회 최대 31일)
+GET /api/kma-weather?mode=history&stn=159&tm1=...&tm2=...      (과거 ASOS 이력 · 관측소 번호 직접 지정)
 ```
 
 | 항목 | 내용 |
 |---|---|
 | 인증키 | `process.env.KMA_API_KEY` (서버에서만 사용, 응답·로그·오류에 절대 기록하지 않음) |
 | 미설정 환경 | HTTP 200 `{ ok:false, configured:false, error:'not_configured', message }` — 500 크래시 없음, 프론트는 안내만 표시하고 다른 기능 정상 |
-| 레이트리밋 | `api/_ratelimit.js` `'kma-weather'` 규칙 — IP당 분 60 · 일 1,200 · 전역 일일 상한 공유 (`X-RateLimit-Limit: 60`) |
-| 캐시 | `Cache-Control: public, s-maxage=300, stale-while-revalidate=600` (오류·미설정은 `no-store`) |
+| 레이트리밋 | 실시간 `api/_ratelimit.js` `'kma-weather'` 규칙 — IP당 분 60 · 일 1,200 · 전역 일일 상한 공유(`X-RateLimit-Limit: 60`). 과거 이력은 **`'kma-weather-history'` 규칙 — IP당 분 90 · 일 3,000** (실시간 한도와 분리 · 전역 일일 상한 공유) |
+| 캐시 | 실시간: `Cache-Control: public, s-maxage=300, stale-while-revalidate=600` / 과거 이력: 오늘 이전 범위 `public, s-maxage=3600, stale-while-revalidate=86400` · 현재 포함 범위 `no-store` (오류·미설정은 `no-store`) |
 | 메서드 | `GET` · `OPTIONS`(204) · 그 외 405 |
 | CORS | `Access-Control-Allow-Origin: *` (공개 읽기 전용 — `api/live-news.js`·`api/chem-search.js`와 동일) |
-| 시간 상한 | `maxDuration: 15` · 기상청 호출 1회 6초 · 한 종류 전체 11초 예산 (응답 지연 시 이전 기준시각으로 재시도) |
+| 시간 상한 | `maxDuration: 15` · 실시간: 기상청 호출 1회 6초·한 종류 11초 예산 / 과거 이력: 기상청 호출 1회 **10초** 예산 |
 
-### 기상청 API허브 3종 (병렬 호출, `VilageFcstInfoService_2.0`)
+### 과거 ASOS 이력 — `mode=history` (기상청 API허브 `kma_sfctm3.php`)
+
+- 요청: `tm1`·`tm2`(KST `YYYYMMDDHHMM`, 8·10자리도 허용) + `region`(286개 상세지역 id) 또는 `stn`(ASOS 관측소 96곳 중 번호).
+- 검증: 형식 오류 `400 invalid_tm1/invalid_tm2` · 역전 `400 invalid_range` · 미래 시작 `400 range_future`(미래 종료는 현재 정시로 보정) · **32일 초과 `400 range_too_long`** · 모르는 지역/관측소 `400 unknown_region/unknown_station` · ASOS 매핑 없는 미등록 격자 `400 station_unavailable`.
+- **1회 최대 31일**(`HISTORY_MAX_SPAN_HOURS = 743`시간 차 = 744시간 자료 — 31일 달 1일 00:00 ~ 말일 23:00). 프런트가 달력 월 단위로 나눠 순서대로 호출한다.
+- 관측소는 지역 대표 좌표와 **가장 가까운 공식 ASOS 지점**(하버사인 거리, 0.1km 반올림)으로 매핑한다(아래 3-1절).
+- 기상청 호출은 `help=0&disp=1`(JSON 배열) — 응답이 JSON 배열이면 성공, `{ result:{ status, message } }` 면 401/403 `upstream_auth`·404·429·기타 오류로 해석한다. HTTP 401/403 `upstream_auth`, 429 `upstream_rate_limit`(503), 5xx `upstream_http`(502), 10초 초과 `upstream_timeout`(504), 연결 실패 `upstream_network`(502), JSON 아님 `upstream_parse`(502).
+- 행 정규화(가벼운 키 · 클라이언트가 1년~20년 분량을 들고 있으므로 최소화):
+  `{ tm:'YYYYMMDDHHMM', ta:기온°C, hm:상대습도%, wd:풍향°|null, ws:풍속m/s, gd:돌풍향°|null, gs:돌풍속m/s, gt:돌풍시각'HHMM'|null, rn:강수량mm|null, pa:현지기압hPa }`
+  - **WD 36방위 → 도**: `1→10° … 36→360°(북)`, `0`은 정온(무풍)으로 방향 없음(`null`), `-9`·범위 밖은 `null`.
+  - **결측 `-9` 가드**: 풍속·습도(0~100)·현지기압(500~1200)·강수량(≥0)·돌풍은 `-9`/음수/범위 밖 → `null`. **기온(TA)·이슬점(TD)의 `-9`는 겨울철 실측값 사례를 확인해 보존**(값 범위 `-60~60`만 검사). 강수량 `RN -9`는 '무강수 또는 결측'으로 `null`, 합계 계산에서는 0으로 본다.
+  - 응답에서 요청 범위(`tm1 ≤ tm ≤ tm2`) 밖 행은 제외, `tm` 오름차순 정렬·중복 제거. `"-.2"` 같은 기상청 표기도 파싱.
+- 응답: `{ ok:true, configured:true, mode:'history', region:{…, asos:{stn,name,lat,lon,start,distanceKm}}, station:{stn,name,lat,lon,start,distanceKm}, range:{start,end,startLabel,endLabel,hours}, rows:[…], count, meta:{requested, rawCount, dropped, duplicates, count, firstTm, lastTm, source, fetchedAt, fetchedAtKST, units, note} }`.
+- 풍속 0.5 m/s 미만은 **정온(무풍)**, 풍속 결측 또는 풍속 ≥0.5인데 풍향이 `null`이면 **관측 불가** — 방향을 만들지 않는 PR #71 규칙을 표·CSV·요약에 그대로 적용한다.
+
+### 기상청 API허브 3종 (실시간 · 병렬 호출, `VilageFcstInfoService_2.0`)
 
 | 구분 | 엔드포인트 | 활용 항목 |
 |---|---|---|
@@ -140,6 +175,13 @@ GET /api/kma-weather?nx=98&ny=76            (직접 격자 — 등록 지역과 
 - 검색은 이름·시도·id·aliases(예: `대산`, `여수산단`, `녹산산단`, `울주군`, `강남`, `강서구`)를 공백 단위로 모두 포함하는지로 거른다. 같은 이름이 여러 시·도에 있는 지역은 이름에 시·도를 붙였다(예: `강원 고성군`·`경남 고성군`, `서울 중구`·`부산 중구`, `경기 광주`).
 - 지역 목록에는 개인정보·회사 정보가 없다(공개 행정구역·산업단지명만).
 
+### 3-1. ASOS 관측소 매핑 — `data/kmaAsosStations.json` (96곳) ↔ 상세지역 286곳
+
+- 기상청 API허브 지상관측 지점정보(`stn_inf.php`)는 별도 활용신청(현재 403)이 필요해, **기상청 공개 관측 지점 정보**([minwon.kma.go.kr/main/obvStn.do](https://minwon.kma.go.kr/main/obvStn.do), 지상 목록)에서 2026-12-29 조회한 현행 **ASOS 96개 지점**의 번호·명칭·위경도·관측 시작일을 `data/kmaAsosStations.json`에 옭겼다(예: 90 속초, 108 서울 37.57142/126.9658, 159 부산 35.10468/129.03203, 296 북부산).
+- 서버의 `nearestAsos(lat, lon)` 이 286개 지역 대표 좌표와의 **하버사인 직선거리**가 가장 가까운 지점을 찾아 `region.asos`·`station`(stn·name·lat·lon·start·distanceKm)으로 내려준다(응답의 live·history 공통, 미등록 격자는 `asos:null`).
+- 매핑 예: 서울 108(1.2km) · 부산 159(9.2km) · 부산 강서구 296 북부산(7.0km) · 울산 152(5.3km) · 여수 168(7.5km) · 여수국가산단 168(12.2km) · 대산 석유화학단지 129 서산(21.7km) · 구미 279(2.5km) · 포항 138(3.6km) · 창원 255 북창원(0.8km) · 제주 184(1.6km) · 세종 239(4.0km) · 대구 143(4.7km).
+- 286곳 중 90개 지점이 최근접 지점으로 쓰이고, 가장 먼 매핑은 인천 옹진군 → 인천(52.0km, 백령도 지점이 170km 밖) — 단위 테스트에서 **286곳 모두 매핑·거리 0~55km**을 전수 확인하고, 화면에 "가장 가까운 공식 종관관측소: <관측소>(<stn>) · 약 X.Xkm · 관측 시작 <일자> 기준"을 표시해 ASOS가 격자(5km)가 아닌 **지점 관측**임을 투명하게 밝힌다.
+
 ## 4. 계산·표기 규칙
 
 ### 16방위 · 풍하 방향
@@ -157,6 +199,17 @@ GET /api/kma-weather?nx=98&ny=76            (직접 격자 — 등록 지역과 
 - 서버(`api/kma-weather.js`)·프론트(`js/kma-weather.js`) 모두 `toStrictFiniteNumber(v)`로만 수치를 해석한다 — `boolean(true/false)`, `null`, `undefined`, 공백 문자열(`""`, `"   "`), 객체·배열, 숫자 아닌 문자열(`"12abc"`, `"NaN"`, `"Infinity"`, `"0x10"`)은 즉시 `NaN`(= 결측)으로 본다. `Number('   ')`·`Number(true)`를 0°/1 m/s로 받아들이지 않는다.
 - 풍속 물리 유효 범위는 **`0 <= ws <= 100` m/s** (`MAX_WIND_SPEED_MS = 100`). 벗어나면(예: `9999 m/s`) `windState:'unknown'` 「관측 불가」로 표기하고 `windSpeedMs`·방향·각도 필드를 `null`/공란으로 둔다.
 - 풍향은 `0 <= deg <= 360`(360→0)만 허용. 같은 규칙을 실황·예보·CA 참고 문구·CSV/Excel에 공통 적용한다.
+
+### 과거 이력 — 청크 분할(`buildHistoryPlan`) · 진행률 · 통계(`computeHistorySummary`)
+- **청크 분할**: 시각 키는 KST 벽시계 `YYYYMMDDHHMM`. 마지막 관측 시각은 현재 정시의 직전 정시(완료된 시간).
+  - 7일·30일 프리셋: 6일/29일 전 00:00 ~ 지금(1청크).
+  - N년 프리셋: `최근 12N개월`(이번 달 포함) — N년 전 같은 달 1일 00:00 ~ 지금, 달력 월별 청크(첫 달 00:00~말일 23:00, 마지막 달 1일 00:00~지금). 10년이면 정확히 120개월/120청크.
+  - 직접 지정: 달력 월별 청크, 종료일=오늘이면 현재 완료 정시까지. 최대 20년(`HISTORY_MAX_MONTHS = 241`개월).
+  - 모든 청크는 1회 최대 744시간(31일) 이하·인접 청크가 1시간 간격으로 이어진다(단위 테스트 전수 검사).
+- **수집 루프**: 순차 호출 · 청크 사이 250ms(`HISTORY_CHUNK_GAP_MS`) · 시도 최대 3회(최초 1 + 재시도 2, 0.8s→1.8s 백오프; 429 는 `retryAfterSec` 대기 · 최대 30초). 검증/미설정/한도 초과는 즉시 중단. 3청크 연속 실패(수집 0행)면 중단, 그 외 1개월 실패는 배너로 밝히고 계속한다.
+- **가드**: `S.histSeq`(요청 세대) + `AbortController` + `S.regionId` 비교를 매 await 뒤에 검사한다. 취소·지역 전환 시 진행 중 요청을 abort하고, 취소는 수집분을 버리며, 지역 전환은 이전 지역 결과를 지운다. 진행 중에는 `과거 이력 조회` 버튼 잠금.
+- **요약(`computeHistorySummary`)**: 행 1회 순회로 계산 — 총 시간 수(`count`)·결측 제외 유효(`ta|hm|ws` 중 하나라도 있는 행)·기온/습도 최소·최대·평균·시각, 최대 풍속·최대 돌풍(+돌풍시각·돌풍향), 유효 풍향(ws≥0.5·wd 있음)의 16방위 최다 빈도(`topDir`)와 그 반대인 `topDownwind`, 정온(ws<0.5) 비율 = 정온 / 풍속 유효(정온+유효 풍향) 비율, 강수 총량 = RN≥0 합(결측·무강수 `null`은 0)·강수 시간(RN>0)·일최대 = 시간별 합을 날짜(YYYYMMDD)별로 합산한 최대값. 풍향 결측(`ws>=0.5`·`wd null`)은 관측 불가로만 센다.
+- **표 미리보기**: 최신순, 쪽당 `HISTORY_PAGE_SIZE = 100`행(8,700행도 DOM 100행만), 처음/이전/다음/마지막 페이지. 20년(17.5만행)도 표 DOM은 100행으로 유지한다.
 
 ### 체감온도 (`calcFeelsLike`) — 기상청 산출식
 - **여름철(5~9월)** — 기온·습도(Stull 습구온도 추정식)
@@ -196,23 +249,31 @@ GET /api/kma-weather?nx=98&ny=76            (직접 격자 — 등록 지역과 
 - 파일명 예: `기상정보_부산_20261229_1100.csv`, `기상정보_대산_석유화학단지(서산)_20261229_1100.xlsx`.
 - 실황+기한 내 예보가 한 파일에 들어간다(행 구분 `실황`/`예보`, 마지막 열 `초단기실황`/`초단기예보`/`단기예보`).
 
+### 과거 장기 이력(ASOS) 내보내기
+- **CSV** — `\uFEFF`(BOM) + CRLF, 전체 수집 행. 메모리를 줄이려 1,000행 묶음 문자열 조각(`historyCsvParts`)을 Blob에 바로 넘긴다(20년 17.5만행도 문자열 1개로 복제하지 않음). 15열:
+  `관측시각(KST), 관측소, 기온(°C), 상대습도(%), 풍향(도), 풍향(16방위), 풍속(m/s), 풍하방향(도), 풍하방향(16방위), 돌풍 풍속(m/s), 돌풍 풍향(16방위), 돌풍 시각(KST), 강수량(mm), 현지기압(hPa), 풍향 상태`
+  - 정온(무풍)·관측 불가 행은 `풍향(도)`·`풍하방향(도)` 공란, `풍향(16방위)`·`풍하방향(16방위)`·`풍향 상태`는 「정온(무풍)」/「관측 불가」(실시간과 동일 가드). 돌풍 방향은 돌풍속 ≥0.5 m/s이고 돌풍향이 유효할 때만 표기.
+- **Excel(.xlsx)** — 시트 2개: `요약`(항목·값·비고 16항목+머리 1행) + `시간자료`(CSV와 같은 15열 전체 행). **한 파일 최대 30,000행**(`HISTORY_EXCEL_MAX_ROWS`, 약 3.4년분) — 초과 시 Excel 버튼을 비활성화하고 "CSV로 전체를 내려받으세요" 안내, `downloadHistory('xlsx')`도 `false` 차단. 브라우저에서 `js/kma-xlsx.js`로 즉시 생성.
+- 파일명: `기상이력_<지역>_<시작YYYYMMDD>-<종료YYYYMMDD>.csv/.xlsx` (예: `기상이력_서울_20260101-20261229.csv`).
+
 ## 6. 운영 반영 시 필요한 것
 
 - **Vercel 프로젝트(hse-hub1) → Settings → Environment Variables 에 `KMA_API_KEY` 등록**(Production·Preview). 값은 기상청 API허브 마이페이지 인증키(금고의 `KMA_API_KEY`).
   등록 전에는 화면에 "기상청 API 키가 아직 등록되지 않았습니다" 안내만 보이고 사이트는 그대로 동작한다.
-- 새 서버리스 함수는 `api/kma-weather.js` **1개만** 추가(비`_` 함수 10 → 11, Vercel Hobby 한도 12 안). `api/_ratelimit.js` 규칙 1줄 추가.
-- `data/kmaRegions.json`(약 72KB, 286곳) · `js/kma-weather.js` · `js/kma-xlsx.js` · `css/kma-weather.css` 정적 자산 — `.vercelignore` 제외 대상 아님(런타임 필요).
-- 기상청 API호출은 CDN 캐시 5분(`s-maxage=300`)을 타므로 같은 지역·같은 5분 안의 방문은 기상청 호출을 아낀다. 화면의 `새로고침` 은 `&refresh=1`을 붙여 캐시를 건너뛴다.
-- `index.html`의 자산 버전 쿼리(`js/kma-weather.js?v=20261229-kw4` · `css/kma-weather.css?v=20261229-kw3`)를 올려 JS·CSS 캐시를 갱신한다.
+- 새 서버리스 함수는 `api/kma-weather.js` **1개만** 추가(PR #71에서 비`_` 함수 10 → 11, Vercel Hobby 한도 12 안) — **이 PR은 새 `api/*.js` 파일 0** · `api/_ratelimit.js`에 `'kma-weather-history'` 규칙 1줄 추가.
+- `data/kmaRegions.json`(약 72KB, 286곳) · `data/kmaAsosStations.json`(약 13KB, ASOS 96곳) · `js/kma-weather.js` · `js/kma-xlsx.js` · `css/kma-weather.css` 정적 자산 — `.vercelignore` 제외 대상 아님(런타임 필요).
+- **기상청 API허브 활용신청**: 실시간 3종(`VilageFcstInfoService_2.0`) + 과거 이력 `지상관측 > 종관기상관측(ASOS) > 1.2 시간자료(기간 조회)`(`kma_sfctm3.php`) 사용 완료(0원) — `KMA_API_KEY` 하나로 모두 호출한다. 지점정보 `stn_inf.php`는 미신청(403)이라 관측소 목록은 현행 ASOS 96곳 정적 JSON을 쓴다.
+- 기상청 API호출은 CDN 캐시 5분(`s-maxage=300`)을 타므로 같은 지역·같은 5분 안의 방문은 기상청 호출을 아낀다. 화면의 `새로고침` 은 `&refresh=1`을 붙여 캐시를 건너뛴다. 과거 이력은 끝난 과거 달만 `s-maxage=3600` 캐시하고, 오늘이 포함되면 `no-store`.
+- `index.html`의 자산 버전 쿼리(`css/kma-weather.css?v=20261229-kw3`, `js/kma-weather.js?v=20261229-kw4`)를 올려 캐시를 갱신한다.
 
 ## 7. 테스트 · 검증
 
 ```bash
-# 단위·핸들러 오프라인 테스트 (321항목, 외부 호출 0)
-node tests/kma-weather.test.mjs        # 321/321 통과
+# 단위·핸들러 오프라인 테스트 (410항목, 외부 호출 0)
+node tests/kma-weather.test.mjs        # 410/410 통과
 
-# 실제 브라우저(Chromium) · 합성 응답 (158항목, 데스크톱 1440 · 모바일 390)
-node tests/kma-weather.browser.mjs     # 158/158 통과
+# 실제 브라우저(Chromium) · 합성 응답 (212항목, 데스크톱 1440 · 모바일 390)
+node tests/kma-weather.browser.mjs     # 212/212 통과
 
 # 실제 브라우저 · 로컬 서버 → api/kma-weather.js → 실제 기상청 API (KMA_API_KEY 필요)
 KMA_LIVE=1 node tests/kma-weather.browser.mjs   # 149/149 통과 (HTTP 200 · 실제 응답)
@@ -222,25 +283,42 @@ KMA_LIVE=1 node tests/kma-weather.browser.mjs   # 149/149 통과 (HTTP 200 · �
 `tests/kma-weather.browser.mjs` 검증 범위: 하위 탭 전환(기존 계산기 유지), 지표 7종·CA 참고·일별·예보 28행, **실황 카드·예보 표 상단의 관측시각·경과 시간·출처·불확실성·stale 게이트(3시간 이상 경과 주의)**, **1차 시·도 19개 → 2차 구·군·산단 2단 선택(울산 남구 102,84 · 여수국가산단 73,67 · 산단 18곳 · 전체 286곳) · 검색 동기화 · 빠른 칩 · 세종 자동 선택**, **기한 프리셋(6·24·48·전체)·직접 지정(5행)·과거/역전 안내·CSV/XLSX 반영(27열)**, **항목 해제(체감·하늘)→표 8열·카드 6개·CSV/XLSX 24열 · CA 필수만 · 최소 1개 보호**, CSV/Excel 다운로드(BOM·헤더·행 수·신선도 5열·openpyxl 열림), 미설정/오류/재시도 안내, **정온·-999° 이상치·9999 m/s 화면/CA/표/CSV/XLSX 방향 오표시 금지**, **빠른 지역 전환(이전 지역 잔류 금지·늦은 응답 무시·로딩 중 다운로드 차단·같은 지역 새로고침 잠금)**, 상단 메뉴 `현장 실무 > 실무 도구 > 기상청 기상정보` 경로, 모바일 390px 가로 넘침 0·카드형 표·2단 선택·필터·다운로드, JS 오류 0.
 스크린샷·다운로드 표본: `deliverables/kma-weather/` — `desktop-1440-weather(.png/-panel.png/-filtered.png/-custom.png)`, `mobile-390-weather(.png/-panel.png/-custom.png)`, `sample-export.csv/.xlsx`, `sample-export-custom-5rows.csv/.xlsx`, `sample-export-fields-6.csv/.xlsx`, `sample-export-mobile-ulsan-ca.csv`, `sample-export-calm.csv/.xlsx`, `sample-export-bad-dir.csv`, `sample-export-stale.csv/.xlsx`, `sample-export-speed-9999.csv`.
 
+# 과거 이력 실제 기상청 API 실측 (KMA_API_KEY 필요 · 0원) — 3개월 연속 청크
+node tests/kma-weather-history.live.mjs        # 17/17 통과 (744+720+686=2,150행 · 1.7~2.9초/청크)
+```
+
+`tests/kma-weather.test.mjs` 추가 검증(과거 이력): **ASOS 관측소 96곳·286개 지역 최근접 매핑(거리·대표 매핑)**, **36방위 WD 변환·-9 결측 가드(기온 -9 보존)·정렬·중복 제거**, **mode=history 핸들러(성공·범위 필터·미래 보정·stn 직접·빈 결과·검증 오류 7종·미설정·403/result403/500/네트워크/파싱/타임아웃)·캐시·레이트리밋 규칙**, **이력 수집 계획(7일·30일·1·3·5·10·20년·직접 지정·청크 ≤744h·연결성·검증 오류)**, **이력 풍향 가드·요약 통계(기온·습도·최대풍속·돌풍·최다 풍향/풍하·정온 비율·강수 총량/일최대)·이력 CSV 15열/BOM/정온·관측 불가 가드/1,000행 묶음·이력 XLSX 2시트/30,000행 상한/파일명**.
+`tests/kma-weather.browser.mjs` 추가 검증(과거 이력): **관측소 안내(서울 108·1.2km) · 1년(12개월) 12회 청크 순서·진행률 바/텍스트(`수집 중… N / 12개월 (N%)`)/취소 버튼 · 완료 후 요약 카드 10개 · 표 최신순 100행·페이지 이동 · CSV(8,703행·BOM·15열) · Excel(요약·시간자료 시트·openpyxl 8,703행×15열) · 지역 전환 시 결과 지움/수집 중단 · 취소 시 중단·부분 폐기 · 502 2회 후 재시도 성공 · 직접 지정 date(기본 1년전~오늘·역전 오류·2청크) · 5년 60청크 43,766행(Excel 비활성·30,000행 안내·CSV 가능) · 7일 1청크**, 모바일 390px **과거 이력 7일(요약 2열·표 카드형·CSV 다운로드)**.
+스크린샷·표본 추가: `desktop-1440-history.png`, `desktop-1440-history-progress.png`, `mobile-390-history.png`, `sample-history-1y.csv/.xlsx`, `sample-history-mobile-7d.csv`.
+
 ## 8. 변경 파일
 
 | 파일 | 내용 |
 |---|---|
-| `api/kma-weather.js` | `forecastAll`(전체 유효 예보, 24행 제한 없음) 추가 · `forecast` 앞 24행 호환 유지 · `meta.forecastAllRows/forecastRange` 추가 · **정온/결측/이상치 풍향·풍속 → `windState`(ok·calm·unknown) · 「정온(무풍)」/「관측 불가」, 방향 필드 null** · **`toStrictFiniteNumber` 엄격 수치 스키마 · 풍속 0~100 m/s 물리 범위 · `freshness`(180분 stale)·`dataSources`·`uncertainty` 응답 추가** |
+| `api/kma-weather.js` | `forecastAll`(전체 유효 예보, 24행 제한 없음) · `forecast` 앞 24행 호환 · `meta.forecastAllRows/forecastRange` · **정온/결측/이상치 풍향·풍속 → `windState`(ok·calm·unknown)·「정온(무풍)」/「관측 불가」·방향 null** · **`toStrictFiniteNumber` 엄격 수치 스키마 · 풍속 0~100 m/s 물리 범위 · `freshness`(180분 stale)·`dataSources`·`uncertainty` 응답** · **`mode=history` 추가(ASOS `kma_sfctm3.php` · 1회 최대 31일 검증·정규화·36방위 WD→도·-9 결측 가드·기온 -9 보존·`nearestAsos` 매핑·과거 범위 CDN 캐시 3600·10초 타임아웃·`upstream_*` 오류)** · `resolveRegion` 응답에 `asos` 추가 |
+| `api/_ratelimit.js` | `'kma-weather-history'` 규칙 추가(분 90 · 일 3,000 · 실시간과 분리) |
+| `data/kmaAsosStations.json` | **신규(이 PR)** — 기상청 관측 지점 정보(2026-12-29 조회) 현행 ASOS 96곳(번호·명칭·위경도·관측 시작일) |
 | `data/kmaRegions.json` | 82곳 → **286곳**(전국 시·군·구·일반구 + 산업단지 18곳 · `category:"sandan"` · 별칭 보강 · 격자 변환식 대조) |
-| `js/kma-weather.js` | 2단 상세지역 선택(시·도 → 구·군·산단)+검색, 기한 프리셋·직접 지정, 필요 데이터 항목 선택(지표 카드·표·CSV·Excel 연동), 설정 저장 · **정온/관측 불가 카드·표·CA·CSV·Excel 일관 표기 · 지역 전환 시 이전 데이터 제거·요청 세대 가드·로딩 중 다운로드 차단** · **`toStrictFiniteNumber`·풍속 0~100 m/s 차단 · 실황 카드/예보 표 상단 신선도·출처·불확실성 블록 · CSV/Excel 5열 추가** |
-| `css/kma-weather.css` | 4열 지역 선택 그리드, 기한·항목 필터 UI(세그먼트·datetime·체크박스 칩), 가변 열 그리드(`--kw-fc-cols`), 신선도 블록(`.kw-fresh`·`.kw-fc-fresh`), 모바일 대응 |
-| `index.html` | 자산 버전 쿼리 `js/kma-weather.js?v=20261229-kw4` · `css/kma-weather.css?v=20261229-kw3` (캐시 갱신) |
-| `tests/kma-weather.test.mjs` | 245 → **321항목**: 엄격 수치 스키마·풍속 물리 범위·공백/boolean/9999 m/s, 신선도 180분 경계·출처·불확실성·내보내기 5열 |
-| `tests/kma-weather.browser.mjs` | 141 → **158항목**: 신선도 stale 게이트·출처·불확실성 UI/CSV/XLSX, 9999 m/s 차단, 27열 내보내기(스텁 158/158 · LIVE 149/149) |
+| `js/kma-weather.js` | 2단 상세지역 선택(시·도 → 구·군·산단)+검색, 기한 프리셋·직접 지정, 필요 데이터 항목 선택(지표 카드·표·CSV·Excel 연동), 설정 저장 · **정온/관측 불가 카드·표·CA·CSV·Excel 일관 표기 · 지역 전환 시 이전 데이터 제거·요청 세대 가드·로딩 중 다운로드 차단** · **`toStrictFiniteNumber`·풍속 0~100 m/s 차단 · 실황 카드/예보 표 상단 신선도·출처·불확실성 블록 · CSV/Excel 5열 추가** · **과거 장기 이력 UI·순수 함수(`buildHistoryPlan`·`computeHistorySummary`·`historyRowValues`·`historyCsvParts`·`buildHistoryXlsxSheets`·`historyFilenameOf`) · 1개월 청크 순차 수집·재시도·진행률·취소·지역 전환 중단·요약 카드 10개·100행 페이지 표·CSV/Excel(30,000행 상한)** · 과거 이력 안내 문구 갱신 |
+| `css/kma-weather.css` | 4열 지역 선택 그리드, 기한·항목 필터 UI(세그먼트·datetime·체크박스 칩), 가변 열 그리드(`--kw-fc-cols`), 신선도 블록(`.kw-fresh`·`.kw-fc-fresh`), **과거 이력 영역(프리셋·date·진행률 바·요약 카드·100행 표·페이지네이션·모바일 카드형)**, 모바일 대응 |
+| `index.html` | 자산 버전 쿼리 `css/kma-weather.css?v=20261229-kw3` · `js/kma-weather.js?v=20261229-kw4` |
+| `tests/kma-weather.test.mjs` | 245 → **321(PR #71) + 과거 이력 89 = 410항목**: 엄격 수치 스키마·풍속 물리 범위·신선도 180분·내보내기 5열 + ASOS 96곳·286곳 매핑, WD 36방위·결측/기온 -9 보존, mode=history 핸들러·오류·캐시·한도, 수집 계획·요약·CSV·XLSX·파일명 |
+| `tests/kma-weather.browser.mjs` | 141 → **158(PR #71) + 과거 이력 54 = 212항목**: 신선도 stale 게이트·9999 m/s 차단·27열 내보내기 + 1년 12청크 진행률·요약·표·CSV/Excel, 취소·지역 전환 중단·재시도·직접 지정·5년 Excel 상한·모바일 이력(스텁 212/212 · LIVE 149/149 기준선) |
+| `tests/kma-weather-history.live.mjs` | **신규(이 PR)** — 실제 KMA_API_KEY로 3개월(744+720+686행) 연속 청크 실측 17항목 |
 | `docs/kma-weather.md` | 이 문서 |
-| `deliverables/kma-weather/*` | 스크린샷·내보내기 표본 갱신 |
+| `deliverables/kma-weather/*` | 스크린샷(`desktop-1440-history`·`-progress`·`mobile-390-history`)·이력 표본(`sample-history-1y.csv/.xlsx`, `sample-history-mobile-7d.csv`) 추가 |
 
 ## 9. 한계
 
 - 기상청 공공데이터 **참고용**이다. 실제 대피·방재 판단은 관할 기상청 특보·지자체 지시와 현장 확인을 기준으로 한다(화면·문서에 명시).
-- **과거 이력 미지원** — 현재 연결된 예특보 API(초단기실황·초단기예보·단기예보)는 실시간~최대 3일 예보만 제공한다. 과거 날짜 관측 자료는 별도 관측 API(예: 종관기상관측 ASOS 등) 연동이 필요하다.
+- **실시간 예특보 API(초단기실황·초단기예보·단기예보)는 실시간~최대 3일 예보만** 제공한다. 과거 관측 이력은 아래 `과거 장기 이력 조회`(ASOS `kma_sfctm3.php`)로 조회한다.
+- **과거 이력은 공식 종관관측소(ASOS) 지점 관측값**이다 — 5km 격자 평균이 아니고, 지역 대표 좌표와 **가장 가까운 관측소** 기준(인천 옹진군→인천 52km처럼 떨어진 경우 있음)이며, 산단·계곡·해안 국지풍과 다를 수 있다.
+- **기상청 ASOS 기간 조회 API는 1회 최대 31일**이라 1년은 12회, 20년은 240회의 순차 호출이 필요하다. 청크 사이 250ms 간격 때문에 20년 전체는 KMA 응답 속도에 따라 수 분~수십 분이 걸린다(진행률 바·취소로 확인·중단 가능).
+- 기상청 ASOS 응답이 간헐적으로 느리거나(간혹 10초 이상 지연·504) 실패할 수 있어 서버 10초 타임아웃 + 프런트 2회 재시도로 버틴다. 계속 실패하는 달은 결과 배너에 밝히고 나머지로 요약한다.
+- **Excel(.xlsx)은 한 파일 30,000행 상한**(약 3.4년) — 그 이상은 CSV로 전체를 내려받는다. CSV·요약·표는 20년(약 17.5만행)까지 지원한다. 브라우저 메모리에 행 객체를 들고 있어 아주 오래된 기기에서 20년 조회는 느릴 수 있다.
+- 전역 일일 호출 상한(`AI_GLOBAL_DAILY_CAP`, 기본 3,000)을 실시간·AI 호출과 함께 쓴다(20년 1회 = 240회).
 - 기상특보(폭염·한파·화학사고 특보 등)는 현재 API허브 활용신청 승인 전이라 제공하지 않는다.
 - 격자 1칸은 약 5km — 산단 경계·계곡·해안 인접 지역의 국지풍은 대표 격자 값과 다를 수 있다. 구·군·일반구 대표 격자는 청사 소재지·경계 중심 기준이다.
 - 기상청 API허브 응답이 간헐적으로 느릴 때가 있어(수 초~10초) 6초 타임아웃·이전 기준시각 재시도·부분 응답으로 버틴다.
 - 체감온도는 기상청 산출식을 적용한 계산값이며, 기상청이 발표하는 공식 체감온도 예보(생활기상지수)와 소수점 단위에서 다를 수 있다.
+

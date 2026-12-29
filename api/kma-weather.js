@@ -1,10 +1,18 @@
 /**
  * HSE Hub — 기상청 API허브 실시간 기상 조회 API (화학사고 CA 비상대응용)
  *
- *   GET /api/kma-weather?region=busan
- *   GET /api/kma-weather?nx=98&ny=76&name=부산
+ *   GET /api/kma-weather?region=busan                         — 실시간(초단기실황·초단기예보·단기예보)
+ *   GET /api/kma-weather?nx=98&ny=76&name=부산               — 실시간(직접 격자)
+ *   GET /api/kma-weather?mode=history&region=busan&tm1=202612010000&tm2=202612312300
+ *   GET /api/kma-weather?mode=history&stn=159&tm1=...&tm2=... — 과거 ASOS 시간자료(기간 조회, 1회 최대 31일)
  *
- * · 기상청 API허브(apihub.kma.go.kr) VilageFcstInfoService_2.0 3종을 서버에서 병렬 조회한다.
+ * · 과거 장기 이력(mode=history)은 기상청 API허브 지상관측 > 종관기상관측(ASOS) >
+ *   시간자료(기간 조회) kma_sfctm3.php 를 서버에서 1회 최대 31일 범위로 조회해
+ *   가벼운 정규화 행 배열로 돌려준다(프런트가 1개월 단위로 연속 호출해 1년~20년을 모은다).
+ *   관측소는 286개 상세지역 대표 좌표와 가장 가까운 공식 ASOS 지점(96곳, data/kmaAsosStations.json)을
+ *   하버사인 거리로 매핑한다. KMA_API_KEY 는 서버에서만 쓰고 응답·오류에 남기지 않는다.
+ *
+ * · 실시간 모드는 기상청 API허브(apihub.kma.go.kr) VilageFcstInfoService_2.0 3종을 서버에서 병렬 조회한다.
  *     1) getUltraSrtNcst — 초단기실황(매시간) : 기온 T1H · 습도 REH · 풍향 VEC · 풍속 WSD · 강수형태 PTY · 1시간 강수량 RN1
  *     2) getUltraSrtFcst — 초단기예보(향후 6시간, 매시간)
  *     3) getVilageFcst   — 단기예보(3시간 간격, 최대 3일) : 기온 TMP · 습도 REH · 풍향 VEC · 풍속 WSD · 강수확률 POP · 최저/최고 TMN·TMX
@@ -51,8 +59,13 @@
 
 const RL = require('./_ratelimit');
 const REGIONS_DATA = require('../data/kmaRegions.json');
+const ASOS_STATIONS = require('../data/kmaAsosStations.json');
 
 const KMA_ORIGIN = 'https://apihub.kma.go.kr';
+const KMA_ASOS_URL = KMA_ORIGIN + '/api/typ01/url/kma_sfctm3.php';
+const HISTORY_SOURCE_LABEL = '기상청 API허브 · 지상관측(ASOS) 시간자료(기간 조회) kma_sfctm3.php';
+const HISTORY_FETCH_TIMEOUT_MS = 10000;   // 과거 이력 KMA 호출 1회 상한(응답이 느릴 때가 있어 10초 · maxDuration 15초 안)
+const HISTORY_MAX_SPAN_HOURS = 743;      // 1회 최대 31일(31일 달 1일 00:00 ~ 말일 23:00 = 743시간 차) — API 허용 상한
 const KMA_BASE = KMA_ORIGIN + '/api/typ02/openApi/VilageFcstInfoService_2.0';
 const ENDPOINTS = {
   ncst: KMA_BASE + '/getUltraSrtNcst',
@@ -556,6 +569,37 @@ function buildForecast(ultraRows, villageRows, maxRows) {
   return out;
 }
 
+/* ------------------------------ ASOS 관측소 매핑(과거 장기 이력) ------------------------------ */
+const ASOS_BY_STN = new Map((ASOS_STATIONS.stations || []).map((s) => [Number(s.stn), s]));
+
+function haversineKm(lat1, lon1, lat2, lon2) {
+  const R = 6371.0088;
+  const p1 = lat1 * Math.PI / 180, p2 = lat2 * Math.PI / 180;
+  const dp = (lat2 - lat1) * Math.PI / 180, dl = (lon2 - lon1) * Math.PI / 180;
+  const a = Math.sin(dp / 2) * Math.sin(dp / 2) + Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) * Math.sin(dl / 2);
+  return 2 * R * Math.asin(Math.min(1, Math.sqrt(a)));
+}
+
+/** 좌표(lat·lon)와 가장 가까운 공식 ASOS 관측소 — 거리 km(0.1 단위) 포함. */
+function nearestAsos(lat, lon) {
+  const la = Number(lat), lo = Number(lon);
+  if (lat === null || lat === undefined || lon === null || lon === undefined || !isFinite(la) || !isFinite(lo)) return null;
+  let best = null, bestKm = Infinity;
+  for (const s of (ASOS_STATIONS.stations || [])) {
+    const d = haversineKm(la, lo, s.lat, s.lon);
+    if (d < bestKm) { bestKm = d; best = s; }
+  }
+  if (!best) return null;
+  return { stn: best.stn, name: best.name, lat: best.lat, lon: best.lon, start: best.start || '', distanceKm: round1(bestKm) };
+}
+
+function stationInfoOf(s, region) {
+  return {
+    stn: s.stn, name: s.name, lat: s.lat, lon: s.lon, start: s.start || '',
+    distanceKm: region && region.asos && region.asos.stn === s.stn ? region.asos.distanceKm : null
+  };
+}
+
 /* ------------------------------ 지역 해석 ------------------------------ */
 const REGION_BY_ID = new Map((REGIONS_DATA.regions || []).map((r) => [r.id, r]));
 
@@ -564,7 +608,7 @@ function resolveRegion(query) {
   if (q.region) {
     const r = REGION_BY_ID.get(String(q.region));
     if (!r) return { ok: false, status: 400, error: 'unknown_region', message: '지원하지 않는 지역입니다.' };
-    return { ok: true, region: { id: r.id, name: r.name, sido: r.sido, nx: r.nx, ny: r.ny, lat: r.lat, lon: r.lon } };
+    return { ok: true, region: { id: r.id, name: r.name, sido: r.sido, nx: r.nx, ny: r.ny, lat: r.lat, lon: r.lon, asos: nearestAsos(r.lat, r.lon) } };
   }
   if (q.nx !== undefined || q.ny !== undefined) {
     const nx = Number(q.nx), ny = Number(q.ny);
@@ -576,8 +620,8 @@ function resolveRegion(query) {
     const hit = (REGIONS_DATA.regions || []).find((r) => r.nx === nx && r.ny === ny);
     return {
       ok: true,
-      region: hit ? { id: hit.id, name: hit.name, sido: hit.sido, nx: hit.nx, ny: hit.ny, lat: hit.lat, lon: hit.lon }
-        : { id: null, name: name, sido: '', nx: nx, ny: ny, lat: null, lon: null }
+      region: hit ? { id: hit.id, name: hit.name, sido: hit.sido, nx: hit.nx, ny: hit.ny, lat: hit.lat, lon: hit.lon, asos: nearestAsos(hit.lat, hit.lon) }
+        : { id: null, name: name, sido: '', nx: nx, ny: ny, lat: null, lon: null, asos: null }
     };
   }
   return { ok: false, status: 400, error: 'missing_region', message: '지역(region) 또는 격자(nx·ny)를 지정하세요. 예: /api/kma-weather?region=busan' };
@@ -657,6 +701,272 @@ async function fetchWithFallback(kind, nowMs, nx, ny, authKey, parseFn, opts) {
   throw lastErr || makeErr('upstream_no_data', '기상청 자료를 받지 못했습니다.');
 }
 
+/* ------------------------------ 과거 ASOS 이력(mode=history) ------------------------------ */
+/* KST 벽시계 압축키: YYYYMMDDHHMM(12) · YYYYMMDDHH(10) · YYYYMMDD(8) → 12자리. 형식·달력이 이상하면 null. */
+function parseCompactKst(v, isEnd) {
+  if (v === null || v === undefined) return null;
+  let s = String(v).trim().replace(/\D/g, '');
+  if (!s) return null;
+  if (s.length === 8) s = s + (isEnd ? '2300' : '0000');
+  else if (s.length === 10) s = s + '00';
+  if (s.length !== 12) return null;
+  const y = Number(s.slice(0, 4)), mo = Number(s.slice(4, 6)), d = Number(s.slice(6, 8));
+  const hh = Number(s.slice(8, 10)), mi = Number(s.slice(10, 12));
+  if (y < 1900 || y > 2200 || mo < 1 || mo > 12 || d < 1 || d > 31 || hh > 23 || mi > 59) return null;
+  const dt = new Date(Date.UTC(y, mo - 1, d));
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) return null;
+  return s;
+}
+/* KST 벽시계 압축키를 UTC 달력 숫자 ms 로 (KST 는 DST 없음 → 벽시계 산술로 충분) */
+function compactKstMs(k) {
+  return Date.UTC(Number(k.slice(0, 4)), Number(k.slice(4, 6)) - 1, Number(k.slice(6, 8)), Number(k.slice(8, 10)), Number(k.slice(10, 12)));
+}
+/* 지금 KST 시각의 정시 키(YYYYMMDDHH00) — 진행 중인 시간은 아직 완성되지 않아 제외한다. */
+function kstHourKey(nowMs) {
+  const p = kstParts(nowMs);
+  return String(p.y) + pad2(p.m) + pad2(p.d) + pad2(p.hh) + '00';
+}
+function compactLabel(k) {
+  return k.slice(0, 4) + '.' + k.slice(4, 6) + '.' + k.slice(6, 8) + ' ' + k.slice(8, 10) + ':' + k.slice(10, 12);
+}
+
+/* ASOS 응답 수치 — "-.2" 같은 기상청 표기 포함. "", "-", "." 는 null. */
+function histNum(v) {
+  if (typeof v === 'number') return isFinite(v) ? v : null;
+  if (v === null || v === undefined) return null;
+  const s = String(v).trim();
+  if (!s || s === '-' || s === '.') return null;
+  if (!/^-?(?:\d+(?:\.\d+)?|\.\d+)$/.test(s)) return null;
+  const n = Number(s);
+  return isFinite(n) ? n : null;
+}
+function boundedNum(n, min, max) {
+  if (n === null || n === undefined || !isFinite(n)) return null;
+  if (n < min || n > max) return null;
+  return n;
+}
+/* ASOS WD(36방위): 1→10° … 36→360°(북), 0은 정온(무풍)으로 방향 없음. 범위 밖·결측(-9)은 null. */
+function wd36ToDeg(v) {
+  const n = histNum(v);
+  if (n === null || !Number.isInteger(n) || n < 0 || n > 36) return null;
+  if (n === 0) return null;
+  if (n === 36) return 0;
+  return n * 10;
+}
+/* 돌풍 시각 hhmm (-9·결측 → null) */
+function gustTimeOf(v) {
+  const s = String(v === null || v === undefined ? '' : v).trim();
+  if (!/^\d{1,4}$/.test(s)) return null;
+  const t = s.padStart(4, '0');
+  if (Number(t.slice(0, 2)) > 23 || Number(t.slice(2, 4)) > 59) return null;
+  return t;
+}
+
+/**
+ * ASOS 시간행 1개(raw) → 정규화 행(가벼운 키)
+ *   { tm:'YYYYMMDDHHMM', ta:기온°C, hm:습도%, wd:풍향°(null=정온/결측), ws:풍속m/s,
+ *     gd:돌풍향°, gs:돌풍속m/s, gt:돌풍시각'HHMM', rn:강수량mm, pa:현지기압hPa }
+ * · -9 센티널: 풍속·습도·기압·강수·돌풍은 결측(null). 단 기온(TA)·이슬점(TD)의 -9°C 는
+ *   겨울철 실제 관측값 사례를 확인해 보존한다(값 범위 검사만 적용).
+ * · 강수량 RN -9 는 '무강수 또는 결측'(IR=3) → null. 합계 계산에서는 0으로 본다.
+ */
+function normalizeAsosRow(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const tm = String(raw.TM === null || raw.TM === undefined ? '' : raw.TM).trim();
+  if (!/^\d{12}$/.test(tm) || parseCompactKst(tm, false) === null) return null;
+  const ta = boundedNum(histNum(raw.TA), -60, 60);
+  const hm = boundedNum(histNum(raw.HM), 0, 100);
+  let ws = histNum(raw.WS);
+  if (ws !== null && (ws < 0 || ws > MAX_WIND_SPEED_MS)) ws = null;   /* 0~100 m/s 물리 유효 범위(실시간과 동일) */
+  const wd = wd36ToDeg(raw.WD);
+  let gs = histNum(raw.WS_GST);
+  if (gs !== null && (gs < 0 || gs > MAX_WIND_SPEED_MS)) gs = null;
+  const gd = wd36ToDeg(raw.WD_GST);
+  const gt = gustTimeOf(raw.WS_GST_TM);
+  let rn = histNum(raw.RN);
+  if (rn !== null && (rn < 0 || rn > 500)) rn = null;
+  const pa = boundedNum(histNum(raw.PA), 500, 1200);
+  return { tm: tm, ta: ta, hm: hm, wd: wd, ws: ws, gd: gd, gs: gs, gt: gt, rn: rn, pa: pa };
+}
+
+/** kma_sfctm3.php(disp=1) JSON → 정규화 행. 배열이면 성공, result 객체면 오류로 해석. */
+function parseAsosHistory(json) {
+  if (Array.isArray(json)) {
+    const rows = [];
+    let dropped = 0;
+    for (const raw of json) {
+      const r = normalizeAsosRow(raw);
+      if (r) rows.push(r); else dropped++;
+    }
+    rows.sort((a, b) => (a.tm < b.tm ? -1 : a.tm > b.tm ? 1 : 0));
+    const out = [];
+    for (const r of rows) { if (!out.length || out[out.length - 1].tm !== r.tm) out.push(r); }
+    return { ok: true, rows: out, rawCount: json.length, dropped: dropped, duplicates: rows.length - out.length };
+  }
+  if (json && json.result && typeof json.result === 'object') {
+    const status = Number(json.result.status || json.result.code || 0);
+    const msg = String(json.result.message || '');
+    if (status === 401 || status === 403) return { ok: false, code: 'upstream_auth', message: '기상청 API가 이 요청을 거부했습니다. API허브 활용신청 상태를 확인해 주세요.' };
+    if (status === 404) return { ok: false, code: 'upstream_not_found', message: '기상청 API 주소를 찾을 수 없습니다.' };
+    if (status === 429) return { ok: false, code: 'upstream_rate_limit', message: '기상청 API허브 호출 한도에 걸렸습니다.' };
+    return { ok: false, code: 'upstream_error', message: '기상청 API 오류' + (msg ? ': ' + msg.slice(0, 80) : '') };
+  }
+  return { ok: true, rows: [], rawCount: 0, dropped: 0, duplicates: 0 };
+}
+
+function buildAsosUrl(tm1, tm2, stn, authKey) {
+  const params = new URLSearchParams();
+  params.set('tm1', tm1);
+  params.set('tm2', tm2);
+  params.set('stn', String(stn));
+  params.set('help', '0');
+  params.set('disp', '1');
+  params.set('authKey', authKey);
+  return KMA_ASOS_URL + '?' + params.toString();
+}
+
+async function fetchAsosRange(tm1, tm2, stn, authKey, timeoutMs) {
+  let url;
+  try { url = buildAsosUrl(tm1, tm2, stn, authKey); } catch (e) { throw makeErr('bad_request', '요청 주소를 만들지 못했습니다.'); }
+  const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = ctrl ? setTimeout(() => { try { ctrl.abort(); } catch (e) {} }, timeoutMs || HISTORY_FETCH_TIMEOUT_MS) : null;
+  try {
+    const res = await fetch(url, { signal: ctrl ? ctrl.signal : undefined, headers: { Accept: 'application/json' } });
+    if (res.status === 401 || res.status === 403) throw makeErr('upstream_auth', '기상청 API가 이 요청을 거부했습니다(HTTP ' + res.status + ').');
+    if (res.status === 429) throw makeErr('upstream_rate_limit', '기상청 API허브 호출 한도에 걸렸습니다.');
+    if (!res.ok) throw makeErr('upstream_http', '기상청 API가 HTTP ' + res.status + ' 로 응답했습니다.');
+    let text;
+    try { text = (typeof res.text === 'function') ? await res.text() : JSON.stringify(await res.json()); }
+    catch (e) { throw makeErr('upstream_parse', '기상청 API 응답을 해석하지 못했습니다.'); }
+    text = String(text || '').replace(/^\uFEFF/, '').trim();
+    let json;
+    try { json = JSON.parse(text); } catch (e) { throw makeErr('upstream_parse', '기상청 API 응답을 해석하지 못했습니다.'); }
+    const parsed = parseAsosHistory(json);
+    if (!parsed.ok) throw makeErr(parsed.code, parsed.message);
+    return parsed;
+  } catch (e) {
+    if (e && e.kma) throw e;
+    const isAbort = e && (e.name === 'AbortError' || Number(e.code) === 20 || /abort/i.test(String(e.message || '')));
+    throw makeErr(isAbort ? 'upstream_timeout' : 'upstream_network', isAbort ? '기상청 이력 조회 응답 시간이 초과되었습니다.' : '기상청 API에 연결하지 못했습니다.');
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+function resolveHistoryTarget(query) {
+  const q = query || {};
+  if (q.stn !== undefined && q.stn !== null && String(q.stn).trim() !== '') {
+    const stn = Number(String(q.stn).trim());
+    const st = Number.isInteger(stn) ? ASOS_BY_STN.get(stn) : null;
+    if (!st) return { ok: false, status: 400, error: 'unknown_station', message: '지원하지 않는 ASOS 관측소 번호입니다. (예: 108 서울, 159 부산)' };
+    return { ok: true, region: null, station: st };
+  }
+  const reg = resolveRegion(q);
+  if (!reg.ok) return reg;
+  const asos = reg.region.asos || nearestAsos(reg.region.lat, reg.region.lon);
+  if (!asos) {
+    return { ok: false, status: 400, error: 'station_unavailable', message: '이 지역은 가장 가까운 ASOS 관측소 정보가 없어 과거 이력을 조회할 수 없습니다. 지역 목록에서 지역을 선택하세요.' };
+  }
+  const st = ASOS_BY_STN.get(Number(asos.stn)) || { stn: asos.stn, name: asos.name, lat: asos.lat, lon: asos.lon, start: asos.start || '' };
+  return { ok: true, region: reg.region, station: st };
+}
+
+/* 기상청 ASOS 기간 조회 — 1회 최대 31일(743시간 차) 범위를 정규화 행으로 돌려준다. */
+async function handleHistory(req, res, query) {
+  const target = resolveHistoryTarget(query);
+  if (!target.ok) {
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(target.status).json({ ok: false, mode: 'history', error: target.error, message: target.message });
+    return;
+  }
+  const regionInfo = target.region;
+  const station = target.station;
+  const stationOut = stationInfoOf(station, regionInfo);
+  const now = Date.now();
+  const nowKey = kstHourKey(now);
+  const tm1 = parseCompactKst(query.tm1, false);
+  const tm2Parsed = parseCompactKst(query.tm2, true);
+  const rangeError = (error, message) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(400).json({ ok: false, mode: 'history', error: error, message: message, region: regionInfo, station: stationOut });
+  };
+  if (!query.tm1 || !query.tm2) return rangeError('missing_range', '조회 기간(tm1·tm2)을 YYYYMMDDHHMM 형식으로 지정하세요. 예: tm1=202612010000&tm2=202612312300');
+  if (!tm1) return rangeError('invalid_tm1', '시작 시각(tm1) 형식이 올바르지 않습니다. YYYYMMDDHHMM(예: 202612010000)으로 지정하세요.');
+  if (!tm2Parsed) return rangeError('invalid_tm2', '종료 시각(tm2) 형식이 올바르지 않습니다. YYYYMMDDHHMM(예: 202612312300)으로 지정하세요.');
+  let tm2 = tm2Parsed;
+  const ms1 = compactKstMs(tm1), ms2 = compactKstMs(tm2);
+  if (ms1 > ms2) return rangeError('invalid_range', '시작 시각(tm1)이 종료 시각(tm2)보다 늦습니다.');
+  if (tm1 > nowKey) return rangeError('range_future', '미래 기간은 조회할 수 없습니다. 종료 시각을 현재 시각 이전으로 지정하세요.');
+  if (tm2 > nowKey) tm2 = nowKey;
+  const spanHours = (compactKstMs(tm2) - ms1) / 3600000;
+  if (spanHours > HISTORY_MAX_SPAN_HOURS) {
+    return rangeError('range_too_long', '기상청 ASOS 기간 조회 API는 1회 최대 31일까지 조회할 수 있습니다. 30일(1개월) 이하 범위로 나누어 요청하세요.');
+  }
+
+  const authKey = String(process.env.KMA_API_KEY || '').trim();
+  if (!authKey) {
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(200).json({
+      ok: false, configured: false, mode: 'history', error: 'not_configured',
+      message: '기상청 API 인증키(KMA_API_KEY)가 서버 환경변수에 등록되지 않았습니다. 운영(Vercel) 환경변수에 KMA_API_KEY 를 등록하면 바로 조회됩니다.',
+      region: regionInfo, station: stationOut
+    });
+    return;
+  }
+
+  const gate = RL.guard(req, res, 'kma-weather-history');
+  if (!gate.ok) return;
+
+  let parsed;
+  try {
+    parsed = await fetchAsosRange(tm1, tm2, station.stn, authKey);
+  } catch (e) {
+    const code = (e && e.code) || 'upstream_error';
+    const status = code === 'upstream_timeout' ? 504 : (code === 'upstream_rate_limit' ? 503 : 502);
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(status).json({
+      ok: false, configured: true, mode: 'history', error: code,
+      message: code === 'upstream_auth' ? '기상청 API 인증에 실패했습니다. API허브 활용신청 상태와 KMA_API_KEY 를 확인해 주세요.'
+        : (code === 'upstream_timeout' ? '기상청 이력 조회 응답 시간이 초과되었습니다. 잠시 후 다시 시도해 주세요.'
+          : ((e && (e.userMessage || e.message)) || '기상청 이력 자료를 받지 못했습니다. 잠시 후 다시 시도해 주세요.')),
+      region: regionInfo, station: stationOut, range: { start: tm1, end: tm2 }
+    });
+    return;
+  }
+
+  const rows = parsed.rows.filter((r) => r.tm >= tm1 && r.tm <= tm2);
+  const payload = {
+    ok: true,
+    configured: true,
+    mode: 'history',
+    region: regionInfo,
+    station: stationOut,
+    range: {
+      start: tm1, end: tm2, startLabel: compactLabel(tm1), endLabel: compactLabel(tm2),
+      hours: Math.round((compactKstMs(tm2) - ms1) / 3600000) + 1
+    },
+    rows: rows,
+    count: rows.length,
+    meta: {
+      requested: { stn: station.stn, tm1: tm1, tm2: tm2 },
+      rawCount: parsed.rawCount, dropped: parsed.dropped, duplicates: parsed.duplicates || 0, count: rows.length,
+      firstTm: rows.length ? rows[0].tm : null, lastTm: rows.length ? rows[rows.length - 1].tm : null,
+      source: HISTORY_SOURCE_LABEL,
+      fetchedAt: new Date(now).toISOString(), fetchedAtKST: kstDateTimeLabel(now),
+      units: { tm: '관측시각 KST YYYYMMDDHHMM', ta: '°C', hm: '%', wd: '°(36방위→도, null=정온/결측)', ws: 'm/s', gd: '°', gs: 'm/s', gt: 'HHMM', rn: 'mm', pa: 'hPa' },
+      note: '기상청 공공데이터(ASOS 시간자료) 참고용입니다. 결측·이상치는 null 로 내려가며, 풍속 0.5 m/s 미만은 정온(무풍)으로 보아 방향을 쓰지 않습니다.'
+    }
+  };
+  /* 이미 끝난 과거 기간(오늘 이전)은 CDN 캐시를 짧게 허용, 현재가 포함되면 no-store */
+  const todayKey = nowKey.slice(0, 8) + '0000';
+  if (tm2 < todayKey) {
+    res.setHeader('Cache-Control', 'public, s-maxage=3600, stale-while-revalidate=86400');
+  } else {
+    res.setHeader('Cache-Control', 'no-store');
+  }
+  res.status(200).json(payload);
+}
+
 /* ------------------------------ 핸들러 ------------------------------ */
 module.exports = async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -667,6 +977,9 @@ module.exports = async function handler(req, res) {
   if (req.method !== 'GET') { res.status(405).json({ ok: false, error: 'method_not_allowed', message: 'GET 으로 호출하세요.' }); return; }
 
   const query = req.query || {};
+  const mode = String(query.mode || query.action || '').trim().toLowerCase();
+  if (mode === 'history') { await handleHistory(req, res, query); return; }
+
   const reg = resolveRegion(query);
   if (!reg.ok) {
     res.setHeader('Cache-Control', 'no-store');
@@ -829,5 +1142,24 @@ module.exports.__test = {
   resolveRegion: resolveRegion,
   buildKmaUrl: buildKmaUrl,
   fetchWithFallback: fetchWithFallback,
-  REGION_COUNT: (REGIONS_DATA.regions || []).length
+  REGION_COUNT: (REGIONS_DATA.regions || []).length,
+  /* 과거 장기 이력 */
+  ASOS_STATIONS: ASOS_STATIONS,
+  ASOS_STATION_COUNT: (ASOS_STATIONS.stations || []).length,
+  HISTORY_SOURCE_LABEL: HISTORY_SOURCE_LABEL,
+  HISTORY_FETCH_TIMEOUT_MS: HISTORY_FETCH_TIMEOUT_MS,
+  HISTORY_MAX_SPAN_HOURS: HISTORY_MAX_SPAN_HOURS,
+  haversineKm: haversineKm,
+  nearestAsos: nearestAsos,
+  parseCompactKst: parseCompactKst,
+  compactKstMs: compactKstMs,
+  kstHourKey: kstHourKey,
+  histNum: histNum,
+  wd36ToDeg: wd36ToDeg,
+  gustTimeOf: gustTimeOf,
+  normalizeAsosRow: normalizeAsosRow,
+  parseAsosHistory: parseAsosHistory,
+  buildAsosUrl: buildAsosUrl,
+  fetchAsosRange: fetchAsosRange,
+  resolveHistoryTarget: resolveHistoryTarget
 };

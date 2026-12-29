@@ -45,9 +45,23 @@ function check(label, cond, detail = '') {
 }
 const section = (t) => console.log('\n■ ' + t);
 
-/* ---------------- 지역 목록 ---------------- */
+/* ---------------- 지역 목록 · ASOS 관측소 ---------------- */
 const REGIONS = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/kmaRegions.json'), 'utf8'));
 const regionById = new Map(REGIONS.regions.map((r) => [r.id, r]));
+const ASOS_STATIONS = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/kmaAsosStations.json'), 'utf8')).stations;
+function havKm(lat1, lon1, lat2, lon2) {
+  const R = 6371.0088, D = Math.PI / 180;
+  const a = Math.sin((lat2 - lat1) * D / 2) ** 2 + Math.cos(lat1 * D) * Math.cos(lat2 * D) * Math.sin((lon2 - lon1) * D / 2) ** 2;
+  return 2 * R * Math.asin(Math.min(1, Math.sqrt(a)));
+}
+function nearestAsosOf(reg) {
+  let best = null, bestKm = Infinity;
+  for (const s of ASOS_STATIONS) {
+    const d = havKm(reg.lat, reg.lon, s.lat, s.lon);
+    if (d < bestKm) { bestKm = d; best = s; }
+  }
+  return { stn: best.stn, name: best.name, lat: best.lat, lon: best.lon, start: best.start || '', distanceKm: Math.round(bestKm * 10) / 10 };
+}
 
 /* ---------------- 합성 API 응답(스텁 모드) ---------------- */
 function pad2(n) { return (n < 10 ? '0' : '') + n; }
@@ -112,7 +126,7 @@ function stubPayload(id) {
   }
   return {
     ok: true, configured: true,
-    region: { id: r.id, name: r.name, sido: r.sido, nx: r.nx, ny: r.ny, lat: r.lat, lon: r.lon },
+    region: Object.assign({}, { id: r.id, name: r.name, sido: r.sido, nx: r.nx, ny: r.ny, lat: r.lat, lon: r.lon }, { asos: nearestAsosOf(r) }),
     observedAt: { date: '20261229', time: '1100', label: current.observedLabel },
     baseTimes: { ncst: { date: '20261229', time: '1100' }, ufcst: { date: '20261229', time: '1100' }, vfcst: { date: '20261229', time: '1100' } },
     freshness: {
@@ -140,6 +154,52 @@ function stubPayload(id) {
     meta: {
       region: r.name, grid: { nx: r.nx, ny: r.ny }, forecastRows: 24, forecastAllRows: 28,
       forecastRange: { first: '202612291200', last: '202701010900' }, note: '테스트 응답'
+    }
+  };
+}
+
+/* ---------------- 과거 이력 스텁(1개월 청크 = 시간별 합성 행) ---------------- */
+let historyDelayMs = 0;
+const historyRequests = [];
+const pad4 = (n) => String(n).padStart(2, '0');
+function compactMsOf(k) { return Date.UTC(+k.slice(0, 4), +k.slice(4, 6) - 1, +k.slice(6, 8), +k.slice(8, 10), +k.slice(10, 12)); }
+const round1n = (n) => Math.round(n * 10) / 10;
+function stubHistoryPayload(q) {
+  const r = regionById.get(q.region || '');
+  if (!r) return null;
+  const asos = nearestAsosOf(r);
+  const tm1 = String(q.tm1 || ''), tm2 = String(q.tm2 || '');
+  const ms1 = compactMsOf(tm1), ms2 = compactMsOf(tm2);
+  const rows = [];
+  let i = 0;
+  for (let ms = ms1; ms <= ms2; ms += 3600000, i++) {
+    const d = new Date(ms);
+    const y = d.getUTCFullYear(), mo = d.getUTCMonth() + 1, da = d.getUTCDate(), hh = d.getUTCHours();
+    const tm = `${y}${pad4(mo)}${pad4(da)}${pad4(hh)}00`;
+    const dayNum = Math.floor(i / 24);
+    const doy = Math.floor((Date.UTC(y, mo - 1, da) - Date.UTC(y, 0, 1)) / 86400000) + 1;
+    const ta = round1n(12 + 12 * Math.sin(2 * Math.PI * (doy - 80) / 365) + 3 * Math.sin(2 * Math.PI * hh / 24) + (dayNum % 5) * 0.4);
+    const hm = (hh === 3 && dayNum % 7 === 0) ? null : Math.round(55 + 20 * Math.sin(2 * Math.PI * (hh - 3) / 24));
+    let ws, wd;
+    if (hh % 7 === 0) { ws = 0.2; wd = null; }                       /* 정온(무풍) */
+    else if (hh === 5 && dayNum % 17 === 0) { ws = 2.0; wd = null; } /* 풍향 결측(관측 불가) */
+    else { ws = round1n(1.5 + (hh % 5) * 0.8); wd = (hh * 15 + dayNum * 10) % 360; }
+    let gd = null, gs = null, gt = null;
+    if (hh === 14 && dayNum % 3 === 0) { gs = round1n(10 + (dayNum % 5)); gd = ((wd === null ? 200 : wd) + 20) % 360; gt = '1430'; }
+    const rn = (hh === 12 && dayNum % 4 === 0) ? 4.5 : 0;
+    const pa = round1n(1013 + 5 * Math.sin(dayNum / 10));
+    rows.push({ tm, ta, hm, wd, ws, gd, gs, gt, rn, pa });
+  }
+  return {
+    ok: true, configured: true, mode: 'history',
+    region: Object.assign({}, r, { asos }),
+    station: asos,
+    range: { start: tm1, end: tm2, startLabel: tm1, endLabel: tm2, hours: rows.length },
+    rows, count: rows.length,
+    meta: {
+      requested: { stn: asos.stn, tm1, tm2 }, rawCount: rows.length, dropped: 0, count: rows.length,
+      firstTm: rows[0] ? rows[0].tm : null, lastTm: rows[rows.length - 1] ? rows[rows.length - 1].tm : null,
+      source: '기상청 API허브 · 지상관측(ASOS) 시간자료(기간 조회) kma_sfctm3.php', fetchedAtKST: '2026-12-29 14:00 KST'
     }
   };
 }
@@ -178,6 +238,15 @@ const server = http.createServer(async (req, res) => {
       const fakeReq = { method: req.method, query: q, headers: { 'x-forwarded-for': '127.0.0.1', host: req.headers.host || 'localhost' } };
       try { await liveHandler(fakeReq, apiResAdapter(res, Date.now())); }
       catch (e) { res.writeHead(500, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ ok: false, error: 'test_server_error', message: 'handler threw' })); }
+      return;
+    }
+    if (u.searchParams.get('mode') === 'history') {
+      historyRequests.push(u.pathname + '?' + u.searchParams.toString());
+      if (historyDelayMs > 0) await new Promise((r) => setTimeout(r, historyDelayMs));
+      const hbody = stubHistoryPayload({ region: u.searchParams.get('region') || '', tm1: u.searchParams.get('tm1') || '', tm2: u.searchParams.get('tm2') || '' });
+      if (!hbody) { res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' }); res.end(JSON.stringify({ ok: false, error: 'unknown_region', message: '지원하지 않는 지역입니다.' })); return; }
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify(hbody));
       return;
     }
     const body = stubPayload(u.searchParams.get('region') || '');
@@ -226,6 +295,11 @@ async function downloadXlsx(page, savePath) {
 function readXlsxInfo(xPath) {
   const py = `import openpyxl,json,sys\nwb=openpyxl.load_workbook(sys.argv[1])\nws=wb[wb.sheetnames[0]]\nprint(json.dumps({'sheets':wb.sheetnames,'rows':ws.max_row,'cols':ws.max_column,'a1':ws['A1'].value,'b2':ws['B2'].value,'c2':ws['C2'].value,'a3':ws['A3'].value,'headers':[c.value for c in ws[1]],'row2':[c.value for c in ws[2]],'row3':[c.value for c in ws[3]]},ensure_ascii=False))`;
   const out = execFileSync('python3', ['-c', py, xPath], { encoding: 'utf8' }).trim();
+  return JSON.parse(out);
+}
+function readXlsxSheetsInfo(xPath) {
+  const py = `import openpyxl,json,sys\nwb=openpyxl.load_workbook(sys.argv[1],read_only=True)\nout={'sheets':wb.sheetnames,'rows':{},'cols':{}}\nfor n in wb.sheetnames:\n    ws=wb[n]; ws.reset_dimensions()\n    r=0; c=0\n    for row in ws.iter_rows(values_only=True):\n        r+=1; c=max(c,len(row))\n    out['rows'][n]=r; out['cols'][n]=c\nws=wb[wb.sheetnames[1]]; ws.reset_dimensions()\nit=ws.iter_rows(min_row=1,max_row=2,values_only=True)\nout['dataHead']=[list(r) for r in it]\nprint(json.dumps(out,ensure_ascii=False,default=str))`;
+  const out = execFileSync('python3', ['-c', py, xPath], { encoding: 'utf8', maxBuffer: 4 * 1024 * 1024 }).trim();
   return JSON.parse(out);
 }
 
@@ -293,7 +367,7 @@ try {
   check('필요 데이터 항목 체크박스 8개 · 기본 전체 선택', (await page.locator('#kwFields input[data-kw-field]').count()) === 8 && (await page.locator('#kwFields input[data-kw-field]:checked').count()) === 8);
   if (!LIVE) check('기한 안내 문구: 전체 28건(최대 3일)', (await page.locator('#kwPeriodNote').innerText()).includes('전체 28건'), await page.locator('#kwPeriodNote').innerText());
   const hintText = await page.locator('.kw-hint').innerText();
-  check('과거 이력 미지원 안내 표기', hintText.includes('과거') && hintText.includes('지원하지 않습니다') && hintText.includes('3일'), hintText.slice(0, 70));
+  check('기한 안내: 예특보 API는 3일까지 · 과거는 ASOS 장기 이력 조회 안내', hintText.includes('3일') && hintText.includes('과거') && hintText.includes('ASOS') && hintText.includes('20년'), hintText.slice(0, 90));
   check('초기 직접 지정 영역 숨김(직접 지정 선택 전)', !(await page.locator('#kwRangeBox').isVisible()));
 
   /* ---------------- 스크린샷(데스크톱 기본) ---------------- */
@@ -422,7 +496,7 @@ try {
   await page.fill('#kwRangeStart', '2026-12-28T00:00');
   await page.fill('#kwRangeEnd', '2026-12-28T23:00');
   await page.waitForTimeout(120);
-  check('과거 날짜 직접 지정 → 예보 0행 + 과거 이력 미지원 안내', (await fcRowCount(page)) === 0 && (await page.locator('.kw-fc-empty').innerText()).includes('과거 이력은 지원하지 않습니다'), await page.locator('.kw-fc-empty').innerText());
+  check('과거 날짜 직접 지정 → 예보 0행 + 아래 과거 장기 이력 조회 안내', (await fcRowCount(page)) === 0 && (await page.locator('.kw-fc-empty').innerText()).includes('과거 날짜 이력은 아래 「과거 장기 이력 조회」'), await page.locator('.kw-fc-empty').innerText());
   await page.fill('#kwRangeStart', '2026-12-30T12:00');
   await page.fill('#kwRangeEnd', '2026-12-30T00:00');
   await page.waitForTimeout(120);
@@ -734,6 +808,193 @@ try {
   await page.waitForFunction(() => window.HKMA && !window.HKMA.getState().loading, null, { timeout: 15000 });
   await waitRegion(page, '서울');
 
+  /* 과거 장기 이력 브라우저 검증은 스텁 응답 전용 — LIVE 모드(실시간 실측)에서는 건넌다(실제 다중 청크는 tests/kma-weather-history.live.mjs) */
+  if (!LIVE) {
+  section('6-e) 과거 장기 이력 조회 — 1년(12개월) 연속 수집 · 진행률 바 · 요약·표·CSV/Excel');
+  await page.evaluate(() => { window.__HKMA_CHUNK_GAP_MS = 0; });
+  const toMsK = (k) => Date.UTC(+k.slice(0, 4), +k.slice(4, 6) - 1, +k.slice(6, 8), +k.slice(8, 10), +k.slice(10, 12));
+  const expectFromReqs = (reqs) => reqs.reduce((a, u) => { const sp = new URL('http://x' + u).searchParams; return a + Math.round((toMsK(sp.get('tm2')) - toMsK(sp.get('tm1'))) / 3600000) + 1; }, 0);
+  const keyLabel = (k) => k.slice(0, 4) + '.' + k.slice(4, 6) + '.' + k.slice(6, 8) + ' ' + k.slice(8, 10) + ':' + k.slice(10, 12);
+  check('과거 이력 영역 표시 · 프리셋 8종 · 기본 1년 선택', await page.locator('#kwHistory').isVisible() && (await page.locator('[data-kw-hist-preset]').count()) === 8 && (await page.locator('[data-kw-hist-preset="1y"]').getAttribute('aria-pressed')) === 'true');
+  const stationLine = await page.locator('#kwHistStation').innerText();
+  check('가장 가까운 공식 종관관측소 안내(서울 108 · 약 1.2km · 관측 시작 1907-10-01)', stationLine.includes('가장 가까운 공식 종관관측소') && stationLine.includes('서울(108)') && stationLine.includes('1.2km') && stationLine.includes('1907-10-01'), stationLine);
+  const histNote0 = await page.locator('#kwHistNote').innerText();
+  check('조회 예정 안내: 12개월 = 12회 자동 분할 호출 · 2026.01.01 00:00 시작', histNote0.includes('12개월 = 12회 자동 분할 호출') && histNote0.includes('2026.01.01 00:00'), histNote0);
+  historyRequests.length = 0;
+  historyDelayMs = 120;
+  await page.click('#kwHistRun');
+  await page.waitForFunction(() => { const s = window.HKMA.getHistoryState(); return s.loading && s.done >= 2; }, null, { timeout: 15000 });
+  const progMid = await page.locator('#kwHistProgText').innerText();
+  check('실시간 진행률: "수집 중… N / 12개월 (N%)" · 진행률 바·취소 버튼', /^수집 중… \d+ \/ 12개월 \(\d+%\)/.test(progMid) && await page.locator('#kwHistProgress').isVisible() && (await page.locator('#kwHistBarFill').evaluate((el) => parseFloat(el.style.width) > 0)) && await page.locator('#kwHistCancelInline').isVisible() && await page.locator('#kwHistCancel').isVisible(), progMid);
+  await page.evaluate(() => { const el = document.querySelector('#kwHistory'); window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 78, behavior: 'instant' }); });
+  await page.waitForTimeout(60);
+  await page.screenshot({ path: path.join(OUT_DIR, 'desktop-1440-history-progress.png') });
+  check('진행률 스크린샷 저장', fs.existsSync(path.join(OUT_DIR, 'desktop-1440-history-progress.png')) && fs.statSync(path.join(OUT_DIR, 'desktop-1440-history-progress.png')).size > 10000);
+  await page.waitForFunction(() => { const s = window.HKMA.getHistoryState(); return !s.loading && s.rowsCount > 0; }, null, { timeout: 60000 });
+  historyDelayMs = 0;
+  const hs1 = await page.evaluate(() => ({ st: window.HKMA.getHistoryState(), sum: window.HKMA.getHistorySummary() }));
+  const expect1y = expectFromReqs(historyRequests);
+  check('1년 수집 완료: 12개월·12회 청크(전부 mode=history&region=seoul) · 총 ' + expect1y + '시간', hs1.st.rowsCount === expect1y && historyRequests.length === 12 && historyRequests.every((u) => u.includes('mode=history') && u.includes('region=seoul')) && hs1.st.failures === 0, `${hs1.st.rowsCount}/${expect1y} · req ${historyRequests.length}`);
+  const reqMonths = historyRequests.map((u) => new URL('http://x' + u).searchParams.get('tm1').slice(0, 6));
+  check('청크가 2026-01 → 2026-12 달력 월 순서로 12개', JSON.stringify(reqMonths) === JSON.stringify(['202601','202602','202603','202604','202605','202606','202607','202608','202609','202610','202611','202612']), reqMonths.join(','));
+  const chunkSpansOk = historyRequests.every((u) => { const sp = new URL('http://x' + u).searchParams; const h = (toMsK(sp.get('tm2')) - toMsK(sp.get('tm1'))) / 3600000 + 1; return h >= 1 && h <= 744; });
+  check('모든 청크 1회 최대 744시간(31일) 이내', chunkSpansOk);
+  const lastKey1y = new URL('http://x' + historyRequests[11]).searchParams.get('tm2');
+  check('수집 완료 후 진행률·중단 버튼 숨김 · 조회 버튼 복귀', !(await page.locator('#kwHistProgress').isVisible()) && !(await page.locator('#kwHistCancel').isVisible()) && (await page.locator('#kwHistRun').innerText()) === '과거 이력 조회');
+  check('결과 제목·관측소 안내(서울(108) · 약 1.2km · 가장 가까운 공식 종관관측소 기준)', (await page.locator('.kw-hist-res-title').innerText()).includes('서울 과거 이력 결과') && (await page.locator('.kw-hist-res-station').innerText()).includes('서울(108)') && (await page.locator('.kw-hist-res-station').innerText()).includes('약 1.2km') && (await page.locator('.kw-hist-res-station').innerText()).includes('가장 가까운 공식 종관관측소'));
+  const hmLabels = await page.locator('.kw-hm-label').allInnerTexts();
+  check('요약 카드 10개: 조회 기간·총 시간 수·기온·습도·최대 풍속·최대 돌풍·최다 풍향·최다 풍하방향·정온 비율·강수량', hmLabels.length === 10 && ['조회 기간', '총 시간 수', '기온 (평균)', '상대습도 (평균)', '최대 풍속', '최대 돌풍', '최다 풍향', '최다 풍하방향', '정온(무풍) 비율', '강수량'].every((x) => hmLabels.includes(x)), hmLabels.join(' | '));
+  const sumTxt = await page.locator('.kw-hist-summary').innerText();
+  check('요약 값: 최고/최저 기온·정온 비율·일최대 강수량·최대 돌풍 표시(undefined/NaN 없음)', sumTxt.includes('최고 ') && sumTxt.includes('최저 ') && /\d+(\.\d)?%/.test(sumTxt) && sumTxt.includes('일최대') && !sumTxt.includes('undefined') && !sumTxt.includes('NaN'), sumTxt.replace(/\n/g, ' · ').slice(0, 140));
+  check('요약 통계 일관: 최고>최저 · 정온>0 · 강수>0 · 돌풍>0 · 최다 풍향/풍하방향 존재', hs1.sum.temp.max > hs1.sum.temp.min && hs1.sum.wind.calmCount > 0 && hs1.sum.precip.totalMm > 0 && hs1.sum.wind.maxGust > 0 && !!hs1.sum.wind.topDir && !!hs1.sum.wind.topDownwind, JSON.stringify({ max: hs1.sum.temp.max, min: hs1.sum.temp.min, calm: hs1.sum.wind.calmCount, rain: hs1.sum.precip.totalMm, gust: hs1.sum.wind.maxGust, top: hs1.sum.wind.topDir && hs1.sum.wind.topDir.label }));
+  check('요약 일최대 강수: 4.5mm (2026-01-01 첫 최대값)', hs1.sum.precip.maxDailyMm === 4.5 && hs1.sum.precip.maxDailyDate === '20260101');
+  const pageInfo1 = await page.locator('#kwHistPageInfo').innerText();
+  const totalPages1 = Math.ceil(expect1y / 100);
+  check('표 미리보기: 최신순 100행 · 페이지 정보(전체 ' + expect1y.toLocaleString('en-US') + '행 · 1 / ' + totalPages1 + ' 페이지)', (await page.locator('.kw-ht-row:not(.kw-ht-th)').count()) === 100 && pageInfo1.includes('전체 ' + expect1y.toLocaleString('en-US') + '행') && pageInfo1.includes('1 / ' + totalPages1 + ' 페이지'), pageInfo1);
+  const firstRowTxt = await page.locator('.kw-ht-row:not(.kw-ht-th)').first().innerText();
+  check('표 첫 행 = 최신 시각 ' + keyLabel(lastKey1y) + ' (최신 데이터부터)', firstRowTxt.includes(keyLabel(lastKey1y)), firstRowTxt.replace(/\n/g, ' ').slice(0, 90));
+  check('표에 정온(무풍) 표기(풍향 없는 정온 시각)', (await page.locator('#kwHistTableWrap').innerText()).includes('정온(무풍)'));
+  await page.click('[data-kw-hist-page="next"]');
+  await page.waitForTimeout(60);
+  const pageInfo2 = await page.locator('#kwHistPageInfo').innerText();
+  const page2First = keyLabel((() => { const d = new Date(toMsK(lastKey1y) - 100 * 3600000); return `${d.getUTCFullYear()}${pad4(d.getUTCMonth() + 1)}${pad4(d.getUTCDate())}${pad4(d.getUTCHours())}00`; })());
+  check('다음 페이지 → 2 / ' + totalPages1 + ' · 첫 행 시각 100시간 전(' + page2First + ')', pageInfo2.includes('2 / ' + totalPages1) && (await page.locator('.kw-ht-row:not(.kw-ht-th)').first().innerText()).includes(page2First), page2First);
+  await page.click('[data-kw-hist-page="first"]');
+  await page.waitForTimeout(60);
+  check('« 처음 → 1 페이지 복귀', (await page.locator('#kwHistPageInfo').innerText()).includes('1 / ' + totalPages1));
+  await page.evaluate(() => { const el = document.querySelector('#kwHistResult'); window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 78, behavior: 'instant' }); });
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: path.join(OUT_DIR, 'desktop-1440-history.png') });
+  check('과거 이력 결과 스크린샷 저장', fs.existsSync(path.join(OUT_DIR, 'desktop-1440-history.png')) && fs.statSync(path.join(OUT_DIR, 'desktop-1440-history.png')).size > 20000);
+
+  /* CSV·Excel 다운로드 */
+  const histCsvPath = path.join(OUT_DIR, 'sample-history-1y.csv');
+  const [dlHistCsv] = await Promise.all([page.waitForEvent('download', { timeout: 40000 }), page.click('[data-kw-hist-dl="csv"]')]);
+  await dlHistCsv.saveAs(histCsvPath);
+  const hcName = dlHistCsv.suggestedFilename();
+  const hcBuf = fs.readFileSync(histCsvPath);
+  const hcText = hcBuf.toString('utf8');
+  const hcLines = hcText.replace(/^\uFEFF/, '').trimEnd().split('\r\n');
+  const endDateStr = lastKey1y.slice(0, 8);
+  check('이력 CSV: 파일명 기상이력_서울_20260101-' + endDateStr + '.csv · UTF-8 BOM', hcName === `기상이력_서울_20260101-${endDateStr}.csv` && hcBuf[0] === 0xEF && hcBuf[1] === 0xBB && hcBuf[2] === 0xBF, hcName);
+  check('이력 CSV: 헤더 15열 · 전체 ' + expect1y + '행 + 헤더', hcLines.length === expect1y + 1 && hcLines[0].split(',').length === 15 && hcLines[0].startsWith('관측시각(KST),관측소,기온(°C),상대습도(%),풍향(도),풍향(16방위),풍속(m/s),풍하방향(도),풍하방향(16방위)'), `${hcLines.length} / ${hcLines[0].split(',').length}`);
+  check('이력 CSV: 첫 행 2026.01.01 (목) 00:00 · 마지막 행 ' + keyLabel(lastKey1y), hcLines[1].startsWith('2026.01.01 (목) 00:00,서울(108),') && hcLines[hcLines.length - 1].startsWith(keyLabel(lastKey1y).replace(' ', ' (화) ')), hcLines[1].slice(0, 50));
+  check('이력 CSV: 정온(무풍) 가드 · undefined/NaN 없음', hcText.includes('정온(무풍)') && !hcText.includes('undefined') && !hcText.includes('NaN'));
+  check('이력 CSV: 전체 행 규모(500KB 이상)', hcBuf.length > 500000, String(hcBuf.length));
+  const histXlsxPath = path.join(OUT_DIR, 'sample-history-1y.xlsx');
+  const [dlHistX] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.click('[data-kw-hist-dl="xlsx"]')]);
+  await dlHistX.saveAs(histXlsxPath);
+  const hxName = dlHistX.suggestedFilename();
+  const hxInfo = readXlsxSheetsInfo(histXlsxPath);
+  check('이력 Excel: 파일명 기상이력_서울_20260101-' + endDateStr + '.xlsx · 시트 [요약, 시간자료]', hxName === `기상이력_서울_20260101-${endDateStr}.xlsx` && JSON.stringify(hxInfo.sheets) === JSON.stringify(['요약', '시간자료']), hxName + ' / ' + JSON.stringify(hxInfo.sheets));
+  check('이력 Excel: 시간자료 시트 ' + (expect1y + 1) + '행 × 15열 · 헤더 CSV와 동일 (openpyxl)', hxInfo.rows['시간자료'] === expect1y + 1 && hxInfo.cols['시간자료'] === 15 && hxInfo.dataHead[0].join(',') === hcLines[0], JSON.stringify(hxInfo.rows) + ' / ' + JSON.stringify(hxInfo.cols));
+  check('이력 Excel: 요약 시트 17행(항목·값·비고)', hxInfo.rows['요약'] === 17, JSON.stringify(hxInfo.rows));
+  check('다운로드 안내 갱신(내려받음)', (await page.locator('#kwHistDlNote').innerText()).includes('내려받음'));
+
+  /* ======================================================================== */
+  section('6-f) 이력 취소 · 지역 전환 중단 · 일시 실패 재시도 · 직접 지정 · Excel 상한');
+  /* 1) 결과 있는 상태에서 지역 전환 → 이전 지역 결과 지움 */
+  await page.click('.kw-chip[data-kw-region="busan"]');
+  await waitRegion(page, '부산');
+  await page.waitForFunction(() => window.HKMA && !window.HKMA.getState().loading, null, { timeout: 15000 });
+  const hsAfterSwitch = await page.evaluate(() => window.HKMA.getHistoryState());
+  check('지역 전환(서울→부산) → 이전 지역 이력 결과 지움 · 카드 0개', hsAfterSwitch.rowsCount === 0 && (await page.locator('#kwHistResult .kw-hm').count()) === 0);
+  check('지역 전환 안내 문구(이전 지역 결과 지움)', (await page.locator('#kwHistNote').innerText()).includes('지역이 바뀌어 이전 지역의 과거 이력 결과를 지웠습니다'), await page.locator('#kwHistNote').innerText());
+  check('관측소 안내 갱신(부산 159 · 약 9.2km · 관측 시작 1904-04-09)', (await page.locator('#kwHistStation').innerText()).includes('부산(159)') && (await page.locator('#kwHistStation').innerText()).includes('9.2km') && (await page.locator('#kwHistStation').innerText()).includes('1904-04-09'));
+
+  /* 2) 수집 중 취소 */
+  historyRequests.length = 0; historyDelayMs = 250;
+  await page.click('#kwHistRun');
+  await page.waitForFunction(() => { const s = window.HKMA.getHistoryState(); return s.loading && s.done >= 1; }, null, { timeout: 15000 });
+  const progCancel = await page.locator('#kwHistProgText').innerText();
+  check('부산 1년 수집 중 진행률 텍스트·중단 버튼 표시', /^수집 중… \d+ \/ 12개월 \(\d+%\)/.test(progCancel) && await page.locator('#kwHistCancel').isVisible(), progCancel);
+  await page.click('#kwHistCancelInline');
+  await page.waitForFunction(() => !window.HKMA.getHistoryState().loading, null, { timeout: 5000 });
+  const reqAtCancel = historyRequests.length;
+  await page.waitForTimeout(700);
+  const hsCancel = await page.evaluate(() => window.HKMA.getHistoryState());
+  check('취소 즉시 중단: loading false · 결과 없음 · 추가 요청 없음', hsCancel.loading === false && hsCancel.rowsCount === 0 && historyRequests.length === reqAtCancel && (await page.locator('#kwHistResult .kw-hm').count()) === 0, `done ${hsCancel.done} req ${historyRequests.length}/${reqAtCancel}`);
+  check('취소 안내 문구(수집 중단 · 저장하지 않음)', (await page.locator('#kwHistNote').innerText()).includes('수집을 중단했습니다') && (await page.locator('#kwHistNote').innerText()).includes('저장하지 않았습니다'), await page.locator('#kwHistNote').innerText());
+  historyDelayMs = 0;
+
+  /* 3) 수집 중 지역 전환 → 즉시 중단 */
+  historyRequests.length = 0; historyDelayMs = 300;
+  await page.click('#kwHistRun');
+  await page.waitForFunction(() => { const s = window.HKMA.getHistoryState(); return s.loading && s.done >= 1; }, null, { timeout: 15000 });
+  await page.click('.kw-chip[data-kw-region="seoul"]');
+  await waitRegion(page, '서울');
+  await page.waitForFunction(() => window.HKMA && !window.HKMA.getState().loading, null, { timeout: 15000 });
+  const reqAfterSwitch = historyRequests.length;
+  await page.waitForTimeout(800);
+  const hsAbort = await page.evaluate(() => window.HKMA.getHistoryState());
+  check('수집 중 지역 전환 → 진행 중 이력 중단 · 데이터 섞임 없음 · 추가 요청 없음', hsAbort.loading === false && hsAbort.rowsCount === 0 && historyRequests.length === reqAfterSwitch && (await page.locator('#kwHistResult .kw-hm').count()) === 0, `done ${hsAbort.done} req ${historyRequests.length}/${reqAfterSwitch}`);
+  check('수집 중 전환 안내 문구("진행 중이던 과거 이력 수집을 중단")', (await page.locator('#kwHistNote').innerText()).includes('진행 중이던 과거 이력 수집을 중단했습니다'), await page.locator('#kwHistNote').innerText());
+  check('서울 관측소 안내 복귀(서울 108)', (await page.locator('#kwHistStation').innerText()).includes('서울(108)'));
+  historyDelayMs = 0;
+
+  /* 4) 일시 실패 재시도(같은 청크 502 2회 → 3번째 성공) */
+  await page.click('[data-kw-hist-preset="30d"]');
+  await page.waitForTimeout(80);
+  let failAttempts = 0;
+  await page.route('**/api/kma-weather?mode=history*', async (route) => {
+    failAttempts++;
+    if (failAttempts <= 2) { await route.fulfill({ status: 502, contentType: 'application/json; charset=utf-8', body: JSON.stringify({ ok: false, configured: true, mode: 'history', error: 'upstream_timeout', message: '기상청 이력 조회 응답 시간이 초과되었습니다.' }) }); return; }
+    await route.continue();
+  });
+  historyRequests.length = 0;
+  await page.click('#kwHistRun');
+  await page.waitForFunction(() => { const s = window.HKMA.getHistoryState(); return !s.loading && s.rowsCount > 0; }, null, { timeout: 30000 });
+  await page.unroute('**/api/kma-weather?mode=history*');
+  const hsRetry = await page.evaluate(() => window.HKMA.getHistoryState());
+  const expect30 = expectFromReqs(historyRequests);
+  check('30일 프리셋: 1회 청크 · 실패 2회 후 3번째 재시도 성공(' + expect30 + '행)', failAttempts === 3 && historyRequests.length === 1 && hsRetry.rowsCount === expect30 && hsRetry.failures === 0, `attempts ${failAttempts} req ${historyRequests.length} rows ${hsRetry.rowsCount}`);
+
+  /* 5) 직접 지정 */
+  await page.click('[data-kw-hist-preset="custom"]');
+  await page.waitForTimeout(80);
+  const defStart = await page.inputValue('#kwHistStart');
+  const defEnd = await page.inputValue('#kwHistEnd');
+  check('직접 지정 선택 → 시작일·종료일 date 입력 표시(기본 1년 전 ~ 오늘 · max=오늘)', await page.locator('#kwHistRangeBox').isVisible() && /^\d{4}-\d{2}-\d{2}$/.test(defStart) && /^\d{4}-\d{2}-\d{2}$/.test(defEnd) && (await page.locator('#kwHistEnd').getAttribute('max')) === defEnd && (await page.locator('#kwHistStart').getAttribute('max')) === defEnd, `${defStart} ~ ${defEnd}`);
+  await page.fill('#kwHistStart', '2026-11-15');
+  await page.fill('#kwHistEnd', '2026-12-10');
+  await page.waitForTimeout(100);
+  check('직접 지정 11.15~12.10 → 안내 "2개월 = 2회 자동 분할 호출"', (await page.locator('#kwHistNote').innerText()).includes('2개월 = 2회 자동 분할 호출'), await page.locator('#kwHistNote').innerText());
+  await page.fill('#kwHistStart', '2026-12-20');
+  await page.waitForTimeout(100);
+  check('직접 지정 역전(시작 > 종료) → 안내 오류·is-err', (await page.locator('#kwHistNote').innerText()).includes('시작일이 종료일보다 늦습니다') && (await page.locator('#kwHistNote').getAttribute('class')).includes('is-err'));
+  historyRequests.length = 0;
+  await page.fill('#kwHistStart', '2026-11-15');
+  await page.waitForTimeout(100);
+  await page.click('#kwHistRun');
+  await page.waitForFunction(() => { const s = window.HKMA.getHistoryState(); return !s.loading && s.rowsCount > 0; }, null, { timeout: 30000 });
+  const hsCustom = await page.evaluate(() => window.HKMA.getHistoryState());
+  const expectC = expectFromReqs(historyRequests);
+  check('직접 지정 2청크(2026-11-15~11-30 · 2026-12-01~12-10 23:00) · ' + expectC + '행', historyRequests.length === 2 && hsCustom.rowsCount === expectC && hsCustom.meta.range.start === '202611150000' && hsCustom.meta.range.end === '202612102300', `req ${historyRequests.length} rows ${hsCustom.rowsCount}/${expectC}`);
+
+  /* 6) 5년(60개월) → Excel 상한 안내·비활성 */
+  await page.click('[data-kw-hist-preset="5y"]');
+  await page.waitForTimeout(80);
+  historyRequests.length = 0;
+  await page.click('#kwHistRun');
+  await page.waitForFunction(() => { const s = window.HKMA.getHistoryState(); return !s.loading && s.rowsCount > 40000; }, null, { timeout: 90000 });
+  const hs5 = await page.evaluate(() => window.HKMA.getHistoryState());
+  check('5년(60개월) 자동 분할 수집 완료 · 60회 호출 · 4만 행 이상', historyRequests.length === 60 && hs5.rowsCount > 40000 && hs5.failures === 0, `req ${historyRequests.length} rows ${hs5.rowsCount}`);
+  check('5년 결과: Excel 버튼 비활성 + 최대 30,000행 안내(CSV 권장)', await page.locator('[data-kw-hist-dl="xlsx"]').isDisabled() && (await page.locator('#kwHistDlNote').innerText()).includes('최대 30,000행') && (await page.locator('#kwHistDlNote').innerText()).includes('CSV'), await page.locator('#kwHistDlNote').innerText());
+  check('5년 결과도 CSV 버튼 활성(전체 행)', !(await page.locator('[data-kw-hist-dl="csv"]').isDisabled()) && (await page.locator('[data-kw-hist-dl="csv"]').innerText()).includes('CSV 다운로드'));
+  check('상한 초과 downloadHistory("xlsx") → false 차단', (await page.evaluate(() => window.HKMA.downloadHistory('xlsx'))) === false);
+  check('5년 표 미리보기 100행 · 전체 행수 페이지 정보', (await page.locator('.kw-ht-row:not(.kw-ht-th)').count()) === 100 && (await page.locator('#kwHistPageInfo').innerText()).includes('전체 ' + hs5.rowsCount.toLocaleString('en-US') + '행'));
+
+  /* 7) 7일 프리셋(1회 호출) */
+  await page.click('[data-kw-hist-preset="7d"]');
+  await page.waitForTimeout(80);
+  historyRequests.length = 0;
+  await page.click('#kwHistRun');
+  await page.waitForFunction(() => { const s = window.HKMA.getHistoryState(); return !s.loading && s.rowsCount > 0 && s.rowsCount < 1000; }, null, { timeout: 15000 });
+  const hs7 = await page.evaluate(() => window.HKMA.getHistoryState());
+  const expect7 = expectFromReqs(historyRequests);
+  check('최근 7일: 1회 호출 · 7일 구간 ' + expect7 + '행', historyRequests.length === 1 && hs7.rowsCount === expect7 && expect7 >= 158 && expect7 <= 168, `req ${historyRequests.length} rows ${hs7.rowsCount}`);
+  }
+
   /* ======================================================================== */
   section('7) 상단 메뉴 경로 — 현장 실무 > 실무 도구 > 기상청 기상정보');
   const p2 = await ctxD.newPage();
@@ -825,6 +1086,33 @@ try {
   await pm.waitForTimeout(200);
   await pm.locator('.kw-card').screenshot({ path: path.join(OUT_DIR, 'mobile-390-weather-custom.png') });
   check('모바일 직접 지정 스크린샷 저장', fs.existsSync(path.join(OUT_DIR, 'mobile-390-weather-custom.png')));
+
+  /* 모바일 과거 이력 조회(7일 · 1회 호출) — 스텁 전용 */
+  if (!LIVE) {
+  await pm.evaluate(() => { window.__HKMA_CHUNK_GAP_MS = 0; });
+  historyDelayMs = 0;
+  await pm.click('[data-kw-hist-preset="7d"]');
+  await pm.waitForTimeout(80);
+  check('모바일 과거 이력 영역·프리셋 8종·관측소 안내(울산 152)', await pm.locator('#kwHistory').isVisible() && (await pm.locator('[data-kw-hist-preset]').count()) === 8 && (await pm.locator('#kwHistStation').innerText()).includes('울산(152)'), await pm.locator('#kwHistStation').innerText());
+  await pm.click('#kwHistRun');
+  await pm.waitForFunction(() => { const s = window.HKMA.getHistoryState(); return !s.loading && s.rowsCount > 0; }, null, { timeout: 20000 });
+  ov = await pm.evaluate(() => ({ sw: document.documentElement.scrollWidth, iw: window.innerWidth, bodyW: document.body.scrollWidth }));
+  check('모바일 7일 이력 결과: 가로 넘침 0 · 요약 카드 10개', ov.sw <= ov.iw + 1 && ov.bodyW <= ov.iw + 1 && (await pm.locator('.kw-hm').count()) === 10, JSON.stringify(ov));
+  const mHistCss = await pm.evaluate(() => {
+    const hs = document.querySelector('.kw-hist-summary');
+    const th = document.querySelector('.kw-ht-th');
+    const row = document.querySelector('.kw-ht-row:not(.kw-ht-th)');
+    return { sumCols: hs ? getComputedStyle(hs).gridTemplateColumns.split(' ').length : 0, thDisplay: th ? getComputedStyle(th).display : '', rowCols: row ? getComputedStyle(row).gridTemplateColumns.split(' ').length : 0 };
+  });
+  check('모바일 이력 요약 2열 · 표 카드형(헤더 숨김·2열)', mHistCss.sumCols === 2 && mHistCss.thDisplay === 'none' && mHistCss.rowCols === 2, JSON.stringify(mHistCss));
+  const [dlHistM] = await Promise.all([pm.waitForEvent('download', { timeout: 20000 }), pm.click('[data-kw-hist-dl="csv"]')]);
+  await dlHistM.saveAs(path.join(OUT_DIR, 'sample-history-mobile-7d.csv'));
+  check('모바일 이력 CSV 다운로드(울산 · 7일)', /^기상이력_울산_\d{8}-\d{8}\.csv$/.test(dlHistM.suggestedFilename()), dlHistM.suggestedFilename());
+  await pm.evaluate(() => { const el = document.querySelector('#kwHistory'); window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 158, behavior: 'instant' }); });
+  await pm.waitForTimeout(200);
+  await pm.screenshot({ path: path.join(OUT_DIR, 'mobile-390-history.png') });
+  check('모바일 과거 이력 스크린샷 저장', fs.existsSync(path.join(OUT_DIR, 'mobile-390-history.png')) && fs.statSync(path.join(OUT_DIR, 'mobile-390-history.png')).size > 10000);
+  }
   check('모바일 페이지 JS 오류 0', mErrors.length === 0, mErrors.join(' | ').slice(0, 200));
   await ctxM.close();
 

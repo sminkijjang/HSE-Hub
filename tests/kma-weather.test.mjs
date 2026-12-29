@@ -924,6 +924,253 @@ const dv1 = new DataView(x1.buffer, x1.byteOffset, x1.byteLength);
 check('시트 1개 → ZIP 엔트리 6개', dv1.getUint16(x1.length - 22 + 10, true) === 6);
 
 /* ============================================================================ */
+section('8) 과거 장기 이력 — ASOS 관측소 96곳 ↔ 상세지역 286곳 최근접 매핑');
+const ASOS_LIST = T.ASOS_STATIONS.stations;
+check('ASOS 관측소 96곳 · stn 중복 0', ASOS_LIST.length === 96 && T.ASOS_STATION_COUNT === 96 && new Set(ASOS_LIST.map((s) => s.stn)).size === 96, String(ASOS_LIST.length));
+check('관측소 명칭·좌표 유효(한반도 범위) · 부산 159 · 서울 108', ASOS_LIST.every((s) => typeof s.name === 'string' && s.name.length > 0 && s.lat > 33 && s.lat < 39 && s.lon > 124 && s.lon < 132) && ASOS_LIST.find((s) => s.stn === 159).name === '부산' && ASOS_LIST.find((s) => s.stn === 108).name === '서울');
+const s159 = ASOS_LIST.find((s) => s.stn === 159);
+const s108 = ASOS_LIST.find((s) => s.stn === 108);
+check('부산(159) 좌표 35.10468/129.03203 · 관측 시작 1904-04-09', s159.lat === 35.10468 && s159.lon === 129.03203 && s159.start === '1904-04-09', JSON.stringify(s159));
+check('서울(108) 좌표 37.57142/126.9658', s108.lat === 37.57142 && s108.lon === 126.9658);
+check('관측소 메타: 출처 기상청 관측 지점 정보 · 2026-12-29 조회', /minwon\.kma\.go\.kr/.test(T.ASOS_STATIONS.meta.url) && T.ASOS_STATIONS.meta.fetched === '2026-12-29' && T.ASOS_STATIONS.meta.count === 96);
+
+const NMAP = new Map(REGIONS.regions.map((r) => [r.id, T.nearestAsos(r.lat, r.lon)]));
+check('상세지역 286곳 모두 ASOS 관측소로 매핑 · 거리 0~55km', NMAP.size === 286 && Array.from(NMAP.values()).every((a) => a && ASOS_LIST.some((s) => s.stn === a.stn) && a.distanceKm >= 0 && a.distanceKm <= 55), String(NMAP.size));
+check('대표 매핑: 서울→108(1.2km) · 부산→159(9.2km) · 울산→152(5.3km)', NMAP.get('seoul').stn === 108 && NMAP.get('seoul').distanceKm === 1.2 && NMAP.get('busan').stn === 159 && NMAP.get('busan').distanceKm === 9.2 && NMAP.get('ulsan').stn === 152 && NMAP.get('ulsan').distanceKm === 5.3, JSON.stringify({ seoul: NMAP.get('seoul'), busan: NMAP.get('busan'), ulsan: NMAP.get('ulsan') }));
+check('산단 대표 매핑: 여수국가산단→168(12.2km) · 대산 석유화학단지→129(21.7km) · 구미→279(2.5km)', NMAP.get('yeosu-sandan').stn === 168 && NMAP.get('yeosu-sandan').distanceKm === 12.2 && NMAP.get('daesan').stn === 129 && NMAP.get('daesan').distanceKm === 21.7 && NMAP.get('gumi').stn === 279 && NMAP.get('gumi').distanceKm === 2.5, JSON.stringify({ yeosu: NMAP.get('yeosu-sandan'), daesan: NMAP.get('daesan'), gumi: NMAP.get('gumi') }));
+check('부산 강서구→296 북부산(7.0km) · 제주→184(1.6km) · 세종→239(4.0km)', NMAP.get('busan-gangseo-gu').stn === 296 && NMAP.get('busan-gangseo-gu').distanceKm === 7 && NMAP.get('jeju').stn === 184 && NMAP.get('jeju').distanceKm === 1.6 && NMAP.get('sejong').stn === 239 && NMAP.get('sejong').distanceKm === 4, JSON.stringify({ gangseo: NMAP.get('busan-gangseo-gu'), jeju: NMAP.get('jeju'), sejong: NMAP.get('sejong') }));
+check('매핑된 관측소 종수 90곳 이상(지역별 다양한 지점)', new Set(Array.from(NMAP.values()).map((a) => a.stn)).size >= 90, String(new Set(Array.from(NMAP.values()).map((a) => a.stn)).size));
+check('resolveRegion(region=busan) → region.asos {159, 부산, 9.2km}', (() => { const r = T.resolveRegion({ region: 'busan' }); return r.ok && r.region.asos && r.region.asos.stn === 159 && r.region.asos.name === '부산' && r.region.asos.distanceKm === 9.2; })());
+check('resolveRegion(nx=60,ny=127) → 등록 지역 서울의 asos(108)', (() => { const r = T.resolveRegion({ nx: '60', ny: '127' }); return r.ok && r.region.asos && r.region.asos.stn === 108; })());
+check('미등록 격자(10,10) → asos null', (() => { const r = T.resolveRegion({ nx: '10', ny: '10' }); return r.ok && r.region.asos === null; })());
+
+/* ============================================================================ */
+section('9) 과거 이력 API 핸들러 — mode=history · 36방위·결측 가드 · 오류 처리(스텁)');
+check('WD 36방위 변환: 1→10° · 29→290° · 36→0°(북) · 0→null(정온) · -9→null · 37→null', T.wd36ToDeg('1') === 10 && T.wd36ToDeg('29') === 290 && T.wd36ToDeg('36') === 0 && T.wd36ToDeg('0') === null && T.wd36ToDeg('-9') === null && T.wd36ToDeg('37') === null);
+check('histNum: "-.2"→-0.2 · ""·"-"·"."→null · "-9"→-9', T.histNum('-.2') === -0.2 && T.histNum('.2') === 0.2 && T.histNum('') === null && T.histNum('-') === null && T.histNum('.') === null && T.histNum('-9') === -9);
+check('gustTimeOf: "0150"→0150 · "55"→0055 · "-9"→null', T.gustTimeOf('0150') === '0150' && T.gustTimeOf('55') === '0055' && T.gustTimeOf('-9') === null);
+const asosRaw = (tm, over = {}) => Object.assign({ TM: tm, STN_ID: '159', WD: '29', WS: '3.7', WD_GST: '-9', WS_GST: '-9', WS_GST_TM: '-9', PA: '1013.8', PS: '1022.6', TA: '-.1', TD: '-7.6', HM: '57', RN: '-9' }, over);
+const nRow0 = T.normalizeAsosRow(asosRaw('202612280000'));
+check('정규화 기본 행: ta -0.1 · hm 57 · wd 290 · ws 3.7 · rn null · pa 1013.8', nRow0.ta === -0.1 && nRow0.hm === 57 && nRow0.wd === 290 && nRow0.ws === 3.7 && nRow0.rn === null && nRow0.pa === 1013.8 && nRow0.gs === null && nRow0.gd === null && nRow0.gt === null, JSON.stringify(nRow0));
+const nRowCalm = T.normalizeAsosRow(asosRaw('202612280100', { WD: '0', WS: '.2', TA: '-9', HM: '-9', RN: '-9' }));
+check('정온(WD 0·WS 0.2) → wd null · ws 0.2 / 기온 -9는 실제값으로 보존 / HM -9 → null', nRowCalm.wd === null && nRowCalm.ws === 0.2 && nRowCalm.ta === -9 && nRowCalm.hm === null && nRowCalm.rn === null, JSON.stringify(nRowCalm));
+const nRowGust = T.normalizeAsosRow(asosRaw('202612280200', { WD: '-9', WS: '3.0', WD_GST: '31', WS_GST: '12.3', WS_GST_TM: '0150', TA: '15.0', HM: '40', RN: '2.5', PA: '1010' }));
+check('결측 풍향 -9 → wd null · 돌풍 31→310° · 12.3m/s · 0150 · 강수 2.5', nRowGust.wd === null && nRowGust.ws === 3 && nRowGust.gd === 310 && nRowGust.gs === 12.3 && nRowGust.gt === '0150' && nRowGust.rn === 2.5 && nRowGust.pa === 1010, JSON.stringify(nRowGust));
+check('이슬점 -9.5·기온 결측 범위 밖(99)·기압 -9 → null 규칙', T.normalizeAsosRow(asosRaw('202612280300', { TA: '99', PA: '-9', HM: '', RN: '0' })).ta === null && T.normalizeAsosRow(asosRaw('202612280300', { PA: '-9' })).pa === null && T.normalizeAsosRow(asosRaw('202612280300', { HM: '' })).hm === null && T.normalizeAsosRow(asosRaw('202612280300', { RN: '0' })).rn === 0);
+check('잘못된 TM(형식·달력) → null', T.normalizeAsosRow(asosRaw('20261228000')) === null && T.normalizeAsosRow(asosRaw('202613400000')) === null);
+const pHistParse = T.parseAsosHistory([asosRaw('202612280200'), asosRaw('202612280000'), asosRaw('202612280100'), asosRaw('202612280100'), { TM: 'bad' }]);
+check('parseAsosHistory: 오름차순 정렬 · 중복 제거 · 무효행 drop', pHistParse.ok && pHistParse.rows.length === 3 && pHistParse.rows[0].tm === '202612280000' && pHistParse.rows[2].tm === '202612280200' && pHistParse.rawCount === 5 && pHistParse.dropped === 1 && pHistParse.duplicates === 1, JSON.stringify({ n: pHistParse.rows.length, raw: pHistParse.rawCount, dropped: pHistParse.dropped }));
+check('parseAsosHistory(result.status 403) → upstream_auth', (() => { const r = T.parseAsosHistory({ result: { status: 403, message: '활용신청이 필요' } }); return r.ok === false && r.code === 'upstream_auth'; })());
+const asosUrl = T.buildAsosUrl('202612010000', '202612312300', 159, FAKE_KEY);
+check('ASOS URL: kma_sfctm3.php · tm1·tm2·stn=159·help=0·disp=1·authKey', asosUrl.startsWith('https://apihub.kma.go.kr/api/typ01/url/kma_sfctm3.php?') && asosUrl.includes('tm1=202612010000') && asosUrl.includes('tm2=202612312300') && asosUrl.includes('stn=159') && asosUrl.includes('help=0') && asosUrl.includes('disp=1') && asosUrl.includes('authKey=' + encodeURIComponent(FAKE_KEY)));
+
+RL.resetAll();
+process.env.KMA_API_KEY = FAKE_KEY;
+const asosJsonResp = (arr, status = 200) => ({ ok: status >= 200 && status < 300, status, text: async () => JSON.stringify(arr), json: async () => arr });
+try {
+  const histBody = [asosRaw('202612280000'), asosRaw('202612280100', { WD: '0', WS: '.2', TA: '-9', HM: '-9' }), asosRaw('202612280200', { WD: '-9', WS: '3.0', WD_GST: '31', WS_GST: '12.3', WS_GST_TM: '0150', TA: '15.0', HM: '40', RN: '2.5', PA: '1010' }), asosRaw('202612280300', { TA: '-9.5', HM: '', PA: '-9', RN: '0' }), asosRaw('202612290000')];
+  RL.resetAll();
+  stubFetch(async (url) => asosJsonResp(histBody));
+  let m = mockRes();
+  await handler(reqOf({ mode: 'history', region: 'busan', tm1: '202612280000', tm2: '202612280300' }), m.res);
+  let o = m.get();
+  const hBodyStr = JSON.stringify(o.body);
+  check('history 성공 200 · ok:true · mode:history · configured:true', o.status === 200 && o.body.ok === true && o.body.mode === 'history' && o.body.configured === true);
+  check('지역·관측소: 부산(159) · 약 9.2km · 관측 시작 1904-04-09', o.body.region.id === 'busan' && o.body.region.asos.stn === 159 && o.body.station.stn === 159 && o.body.station.name === '부산' && o.body.station.distanceKm === 9.2 && o.body.station.start === '1904-04-09', JSON.stringify(o.body.station));
+  check('범위 필터로 202612290000 제외 · count 4', o.body.count === 4 && o.body.rows.length === 4 && o.body.rows.every((r) => r.tm >= '202612280000' && r.tm <= '202612280300'), String(o.body.count));
+  check('행 정규화: 첫 행 wd 290·ta -0.1 / 둘째 행 wd null·ws 0.2·ta -9·hm null', o.body.rows[0].wd === 290 && o.body.rows[0].ta === -0.1 && o.body.rows[1].wd === null && o.body.rows[1].ws === 0.2 && o.body.rows[1].ta === -9 && o.body.rows[1].hm === null, JSON.stringify(o.body.rows.slice(0, 2)));
+  check('행 정규화: 돌풍 310°·12.3m/s·0150 · 강수 2.5 · 기압 1010', o.body.rows[2].gd === 310 && o.body.rows[2].gs === 12.3 && o.body.rows[2].gt === '0150' && o.body.rows[2].rn === 2.5 && o.body.rows[2].pa === 1010);
+  check('range·meta: hours 4 · firstTm·lastTm · source', o.body.range.start === '202612280000' && o.body.range.end === '202612280300' && o.body.range.hours === 4 && o.body.meta.firstTm === '202612280000' && o.body.meta.lastTm === '202612280300' && /kma_sfctm3\.php/.test(o.body.meta.source));
+  check('KMA 호출 1회 · stn=159·tm1·tm2·disp=1·authKey', fetchCalls.length === 1 && (() => { const u = new URL(fetchCalls[0]); return u.pathname.endsWith('/kma_sfctm3.php') && u.searchParams.get('stn') === '159' && u.searchParams.get('tm1') === '202612280000' && u.searchParams.get('tm2') === '202612280300' && u.searchParams.get('disp') === '1' && u.searchParams.get('help') === '0' && u.searchParams.get('authKey') === FAKE_KEY; })());
+  check('응답·오류에 키 평문 없음', !hBodyStr.includes(FAKE_KEY) && !hBodyStr.includes(encodeURIComponent(FAKE_KEY)));
+  check('과거 기간 캐시 public s-maxage=3600 · X-RateLimit-Limit 90', /s-maxage=3600/.test(o.headers['cache-control'] || '') && o.headers['x-ratelimit-limit'] === '90', `${o.headers['cache-control']} / ${o.headers['x-ratelimit-limit']}`);
+  check('RL 규칙 kma-weather-history 분당 90 · 일 3000 (실시간과 분리)', RL.RULES['kma-weather-history'] && RL.RULES['kma-weather-history'].perMin === 90 && RL.RULES['kma-weather-history'].perDay === 3000 && RL.RULES['kma-weather'].perMin === 60);
+
+  /* 현재가 포함되면 no-store + tm2 미래 → 현재 정시로 보정 */
+  RL.resetAll();
+  const nowK = T.kstHourKey(Date.now());
+  const back2 = T.dateAndHour(nowK.slice(0, 8), Number(nowK.slice(8, 10)) - 2);
+  const fut2 = T.dateAndHour(nowK.slice(0, 8), Number(nowK.slice(8, 10)) + 2);
+  stubFetch(async () => asosJsonResp([asosRaw(back2.date + back2.time)]));
+  m = mockRes();
+  await handler(reqOf({ mode: 'history', region: 'seoul', tm1: back2.date + back2.time, tm2: fut2.date + fut2.time }), m.res);
+  o = m.get();
+  check('tm2 미래 → 현재 정시로 보정 · 현재 포함 범위 no-store', o.status === 200 && o.body.range.end === nowK && /no-store/.test(o.headers['cache-control'] || ''), `${o.body && o.body.range && o.body.range.end} / ${o.headers['cache-control']}`);
+
+  /* stn 직접 지정 · 빈 배열(자료 없음) */
+  RL.resetAll();
+  stubFetch(async () => asosJsonResp([asosRaw('202612280000', { STN_ID: '108' })]));
+  m = mockRes();
+  await handler(reqOf({ mode: 'history', stn: '108', tm1: '202612280000', tm2: '202612280300' }), m.res);
+  o = m.get();
+  check('stn=108 직접 지정 → 200 · region null · station 108 서울 · count 1', o.status === 200 && o.body.ok === true && o.body.region === null && o.body.station.stn === 108 && o.body.station.name === '서울' && o.body.count === 1);
+  RL.resetAll();
+  stubFetch(async () => asosJsonResp([]));
+  m = mockRes();
+  await handler(reqOf({ mode: 'history', region: 'busan', tm1: '202001010000', tm2: '202001020000' }), m.res);
+  o = m.get();
+  check('빈 배열(관측 전 기간) → 200 ok · rows [] · count 0', o.status === 200 && o.body.ok === true && Array.isArray(o.body.rows) && o.body.rows.length === 0 && o.body.count === 0);
+
+  /* 요청 검증 오류 */
+  RL.resetAll();
+  stubFetch(async () => { throw new Error('should not be called'); });
+  const qErr = async (q) => { const mm = mockRes(); await handler(reqOf(Object.assign({ mode: 'history', region: 'busan' }, q)), mm.res); return mm.get(); };
+  o = await qErr({ tm1: '202612280000' });
+  check('tm2 없음 → 400 missing_range', o.status === 400 && o.body.error === 'missing_range');
+  o = await qErr({ tm1: '2026122', tm2: '202612280300' });
+  check('tm1 형식 오류 → 400 invalid_tm1', o.status === 400 && o.body.error === 'invalid_tm1');
+  o = await qErr({ tm1: '202612280000', tm2: '202613990000' });
+  check('tm2 달력 오류 → 400 invalid_tm2', o.status === 400 && o.body.error === 'invalid_tm2');
+  o = await qErr({ tm1: '202612290000', tm2: '202612280000' });
+  check('tm1 > tm2 → 400 invalid_range', o.status === 400 && o.body.error === 'invalid_range');
+  o = await qErr({ tm1: '202611010000', tm2: '202612032300' });
+  check('32일 범위(>31일) → 400 range_too_long', o.status === 400 && o.body.error === 'range_too_long' && /31일/.test(o.body.message || ''));
+  o = await qErr({ tm1: '209901010000', tm2: '209901310000' });
+  check('미래 시작 시각 → 400 range_future', o.status === 400 && o.body.error === 'range_future');
+  o = await qErr({ region: 'no-such', tm1: '202612280000', tm2: '202612280300' });
+  check('모르는 지역 → 400 unknown_region', o.status === 400 && o.body.error === 'unknown_region');
+  o = await qErr({ region: undefined, stn: '999', tm1: '202612280000', tm2: '202612280300' });
+  check('없는 관측소 번호 → 400 unknown_station', o.status === 400 && o.body.error === 'unknown_station');
+  o = await qErr({ region: undefined, nx: '10', ny: '10', tm1: '202612280000', tm2: '202612280300' });
+  check('ASOS 매핑 없는 미등록 격자 → 400 station_unavailable', o.status === 400 && o.body.error === 'station_unavailable');
+  check('검증 오류 시 KMA 호출 0회', fetchCalls.length === 0, String(fetchCalls.length));
+
+  /* 미설정 */
+  RL.resetAll();
+  const savedKey = process.env.KMA_API_KEY;
+  delete process.env.KMA_API_KEY;
+  stubFetch(async () => { throw new Error('should not be called'); });
+  m = mockRes();
+  await handler(reqOf({ mode: 'history', region: 'busan', tm1: '202612280000', tm2: '202612280300' }), m.res);
+  o = m.get();
+  check('KMA_API_KEY 미설정 → 200 configured:false · region·station 포함 · 호출 0', o.status === 200 && o.body.ok === false && o.body.configured === false && o.body.error === 'not_configured' && o.body.station.stn === 159 && fetchCalls.length === 0);
+  process.env.KMA_API_KEY = savedKey;
+
+  /* KMA 상위 오류 */
+  const qOk = { mode: 'history', region: 'busan', tm1: '202612280000', tm2: '202612280300' };
+  RL.resetAll();
+  stubFetch(async () => ({ ok: false, status: 403, text: async () => '{"result":{"status":403,"message":"활용신청이 필요"}}' }));
+  m = mockRes(); await handler(reqOf(qOk), m.res); o = m.get();
+  check('KMA HTTP 403 → 502 upstream_auth (키 미노출)', o.status === 502 && o.body.error === 'upstream_auth' && !JSON.stringify(o.body).includes(FAKE_KEY));
+  RL.resetAll();
+  stubFetch(async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ result: { status: 403, message: '활용신청이 필요' } }) }));
+  m = mockRes(); await handler(reqOf(qOk), m.res); o = m.get();
+  check('KMA result.status 403 → 502 upstream_auth', o.status === 502 && o.body.error === 'upstream_auth');
+  RL.resetAll();
+  stubFetch(async () => ({ ok: false, status: 500, text: async () => 'oops' }));
+  m = mockRes(); await handler(reqOf(qOk), m.res); o = m.get();
+  check('KMA HTTP 500 → 502 upstream_http', o.status === 502 && o.body.error === 'upstream_http');
+  RL.resetAll();
+  stubFetch(async () => { throw new TypeError('fetch failed'); });
+  m = mockRes(); await handler(reqOf(qOk), m.res); o = m.get();
+  check('네트워크 오류 → 502 upstream_network (주소·키 미노출)', o.status === 502 && o.body.error === 'upstream_network' && !JSON.stringify(o.body).includes('apihub') && !JSON.stringify(o.body).includes(FAKE_KEY));
+  RL.resetAll();
+  stubFetch(async () => ({ ok: true, status: 200, text: async () => '<html>not json</html>' }));
+  m = mockRes(); await handler(reqOf(qOk), m.res); o = m.get();
+  check('JSON 아님 → 502 upstream_parse', o.status === 502 && o.body.error === 'upstream_parse');
+  /* 타임아웃(짧은 제한으로 실제 대기 없이 확인) */
+  stubFetch((url, opts) => new Promise((resolve, reject) => {
+    if (opts && opts.signal) opts.signal.addEventListener('abort', () => { const e = new Error('aborted'); e.name = 'AbortError'; reject(e); });
+  }));
+  let toErr = null;
+  try { await T.fetchAsosRange('202612280000', '202612280300', '159', FAKE_KEY, 40); } catch (e) { toErr = e; }
+  check('타임아웃(40ms 제한) → upstream_timeout', toErr && toErr.code === 'upstream_timeout', toErr && toErr.code);
+  check('HISTORY_MAX_SPAN_HOURS 743 · HISTORY_FETCH_TIMEOUT_MS 10000', T.HISTORY_MAX_SPAN_HOURS === 743 && T.HISTORY_FETCH_TIMEOUT_MS === 10000);
+} finally {
+  globalThis.fetch = origFetch;
+  if (origKey === undefined) delete process.env.KMA_API_KEY; else process.env.KMA_API_KEY = origKey;
+}
+
+/* ============================================================================ */
+section('10) 과거 이력 프론트 순수 함수 — 수집 계획 · 풍향 가드 · 통계 · CSV · XLSX');
+const HNOW = Date.parse('2026-12-29T14:18:11+09:00');
+check('프리셋 8종(최근 7일·30일·1년·3년·5년·10년·20년·직접 지정)', HKMA.HISTORY_PRESETS.map((p) => p.key).join(',') === '7d,30d,1y,3y,5y,10y,20y,custom' && HKMA.HISTORY_PRESETS.length === 8);
+const pl7 = HKMA.buildHistoryPlan({ preset: '7d', nowMs: HNOW });
+check('7일: 2026.12.23 00:00 ~ 12.29 13:00 · 1구간', pl7.ok && pl7.total === 1 && pl7.unit === '구간' && pl7.chunks[0].tm1 === '202612230000' && pl7.chunks[0].tm2 === '202612291300');
+const pl30 = HKMA.buildHistoryPlan({ preset: '30d', nowMs: HNOW });
+check('30일: 2026.11.30 00:00 ~ 12.29 13:00 · 1구간 (≤30일)', pl30.ok && pl30.total === 1 && pl30.chunks[0].tm1 === '202611300000' && pl30.chunks[0].tm2 === '202612291300');
+const pl1y = HKMA.buildHistoryPlan({ preset: '1y', nowMs: HNOW });
+check('1년: 최근 12개월(2026-01-01 ~ 2026-12-29 13:00) · 12개월/12청크', pl1y.ok && pl1y.total === 12 && pl1y.unit === '개월' && pl1y.chunks[0].tm1 === '202601010000' && pl1y.chunks[0].tm2 === '202601312300' && pl1y.chunks[11].tm1 === '202612010000' && pl1y.chunks[11].tm2 === '202612291300', `${pl1y.startLabel} ~ ${pl1y.endLabel}`);
+const pl3y = HKMA.buildHistoryPlan({ preset: '3y', nowMs: HNOW });
+const pl5y = HKMA.buildHistoryPlan({ preset: '5y', nowMs: HNOW });
+const pl10y = HKMA.buildHistoryPlan({ preset: '10y', nowMs: HNOW });
+const pl20y = HKMA.buildHistoryPlan({ preset: '20y', nowMs: HNOW });
+check('3년 36 · 5년 60 · 10년 120 · 20년 240개월', pl3y.total === 36 && pl5y.total === 60 && pl10y.total === 120 && pl20y.total === 240);
+check('10년 시작 2017-01 · 20년 시작 2007-01 (지금 달 포함 12N개월)', pl10y.chunks[0].tm1 === '201701010000' && pl20y.chunks[0].tm1 === '200701010000' && pl10y.chunks[119].tm2 === '202612291300');
+const spanOk = [pl7, pl30, pl1y, pl3y, pl5y, pl10y, pl20y].every((pl) => pl.chunks.every((c) => {
+  const toMs = (k) => Date.UTC(+k.slice(0, 4), +k.slice(4, 6) - 1, +k.slice(6, 8), +k.slice(8, 10), +k.slice(10, 12));
+  const h = (toMs(c.tm2) - toMs(c.tm1)) / 3600000 + 1;
+  return h >= 1 && h <= 744;
+}));
+check('모든 청크 1회 최대 744시간(31일) 이내', spanOk);
+const contigOk = [pl1y, pl10y, pl20y].every((pl) => {
+  const toMs = (k) => Date.UTC(+k.slice(0, 4), +k.slice(4, 6) - 1, +k.slice(6, 8), +k.slice(8, 10), +k.slice(10, 12));
+  return pl.chunks.every((c, i) => i === 0 || toMs(c.tm1) - toMs(pl.chunks[i - 1].tm2) === 3600000);
+});
+check('청크가 빈틈·겹침 없이 이어진다', contigOk);
+check('청크 라벨 YYYY-MM (1년 첫 달 2026-01 · 끝 2026-12)', pl1y.chunks[0].label === '2026-01' && pl1y.chunks[11].label === '2026-12');
+const plC = HKMA.buildHistoryPlan({ preset: 'custom', start: '2026-01-15', end: '2026-03-10', nowMs: HNOW });
+check('직접 지정 1.15~3.10 → 3청크(1.15~1.31·2월 전체·3.1~3.10 23:00)', plC.ok && plC.total === 3 && plC.chunks[0].tm1 === '202601150000' && plC.chunks[0].tm2 === '202601312300' && plC.chunks[1].tm1 === '202602010000' && plC.chunks[1].tm2 === '202602282300' && plC.chunks[2].tm1 === '202603010000' && plC.chunks[2].tm2 === '202603102300');
+const plCToday = HKMA.buildHistoryPlan({ preset: 'custom', start: '2026-11-01', end: '2026-12-29', nowMs: HNOW });
+check('직접 지정 종료일=오늘 → 현재 완료 정시(13:00)까지', plCToday.ok && plCToday.chunks[plCToday.chunks.length - 1].tm2 === '202612291300');
+check('직접 지정 검증: 누락·역전·미래·너무 김', (() => {
+  const e1 = HKMA.buildHistoryPlan({ preset: 'custom', start: '', end: '2026-12-29', nowMs: HNOW });
+  const e2 = HKMA.buildHistoryPlan({ preset: 'custom', start: '2026-12-30', end: '2026-12-29', nowMs: HNOW });
+  const e3 = HKMA.buildHistoryPlan({ preset: 'custom', start: '2026-12-29', end: '2027-01-02', nowMs: HNOW });
+  const e4 = HKMA.buildHistoryPlan({ preset: 'custom', start: '2005-01-01', end: '2026-12-29', nowMs: HNOW });
+  return !e1.ok && /지정/.test(e1.error) && !e2.ok && /늦습니다/.test(e2.error) && !e3.ok && /오늘 이후/.test(e3.error) && !e4.ok && /최대 20년/.test(e4.error);
+})());
+
+/* 풍향 가드 */
+const hCalm = { tm: '202601010100', ta: 0.4, hm: 55, wd: 290, ws: 0.2 };
+const hUnk = { tm: '202601010200', ta: 5, hm: null, wd: null, ws: 4.0 };
+const hOk = { tm: '202601010000', ta: -9, hm: 60, wd: 290, ws: 3.7 };
+check('histWindState: 정온(0.2m/s) → calm · wd null(4m/s) → unknown · 정상 → ok', HKMA.histWindState(hCalm) === 'calm' && HKMA.histWindState(hUnk) === 'unknown' && HKMA.histWindState(hOk) === 'ok');
+check('histWindLabel/DownwindLabel: 정상 서북서풍·동남동쪽 / 정온(무풍) / 관측 불가', HKMA.histWindLabel(hOk) === '서북서풍' && HKMA.histDownwindLabel(hOk) === '동남동쪽' && HKMA.histWindLabel(hCalm) === '정온(무풍)' && HKMA.histDownwindLabel(hCalm) === '정온(무풍)' && HKMA.histWindLabel(hUnk) === '관측 불가' && HKMA.histDownwindLabel(hUnk) === '관측 불가');
+const vOk = HKMA.historyRowValues(hOk, '부산(159)');
+const vCalm = HKMA.historyRowValues(hCalm, '부산(159)');
+const vUnk = HKMA.historyRowValues(hUnk, '부산(159)');
+check('CSV 행 값 정상: 풍향 290·서북서풍·풍하 110·동남동쪽·상태 정상', vOk[4] === 290 && vOk[5] === '서북서풍' && vOk[7] === 110 && vOk[8] === '동남동쪽' && vOk[14] === '정상', JSON.stringify(vOk));
+check('CSV 행 값 정온: 풍향도 공란·16방위 정온(무풍)·풍하도 공란', vCalm[4] === '' && vCalm[5] === '정온(무풍)' && vCalm[7] === '' && vCalm[8] === '정온(무풍)' && vCalm[14] === '정온(무풍)');
+check('CSV 행 값 관측 불가: 풍향도 공란·16방위 관측 불가·풍속 4 보존', vUnk[4] === '' && vUnk[5] === '관측 불가' && vUnk[7] === '' && vUnk[8] === '관측 불가' && vUnk[6] === 4 && vUnk[14] === '관측 불가');
+check('CSV 행 값 기온 -9 보존 · 돌풍 방향/시각 표기', HKMA.historyRowValues({ tm: '202601010300', ta: -9, hm: 70, wd: 290, ws: 4, gd: 310, gs: 12.3, gt: '0250', rn: 0, pa: 1010 }, '부산(159)')[2] === -9 && HKMA.historyRowValues({ tm: '202601010300', ta: -9, hm: 70, wd: 290, ws: 4, gd: 310, gs: 12.3, gt: '0250', rn: 0, pa: 1010 }, '부산(159)')[10] === '북서풍' && HKMA.historyRowValues({ tm: '202601010300', ta: -9, hm: 70, wd: 290, ws: 4, gd: 310, gs: 12.3, gt: '0250', rn: 0, pa: 1010 }, '부산(159)')[11] === '02:50');
+
+/* 장기 통계 */
+const histRows = [
+  { tm: '202601010000', ta: -9, hm: 60, wd: 290, ws: 3.7, gd: null, gs: null, gt: null, rn: null, pa: 1013.8 },
+  { tm: '202601010100', ta: 0.4, hm: 55, wd: 0, ws: 0.2, gd: null, gs: null, gt: null, rn: null, pa: 1013.2 },
+  { tm: '202601010200', ta: 5.0, hm: null, wd: null, ws: null, gd: null, gs: null, gt: null, rn: 2.5, pa: null },
+  { tm: '202601010300', ta: -0.2, hm: 70, wd: null, ws: 4.0, gd: 310, gs: 12.3, gt: '0250', rn: 0, pa: 1010 },
+  { tm: '202601010400', ta: null, hm: null, wd: null, ws: null, gd: null, gs: null, gt: null, rn: null, pa: null }
+];
+const hs = HKMA.computeHistorySummary(histRows);
+check('요약: 총 5행 · 유효 4 · 결측 1', hs.count === 5 && hs.validCount === 4 && hs.missingCount === 1, JSON.stringify({ c: hs.count, v: hs.validCount }));
+check('요약 기온: 최저 -9 · 최고 5 · 평균 -0.9 (최저 00:00·최고 02:00)', hs.temp.min === -9 && hs.temp.max === 5 && hs.temp.avg === -0.9 && hs.temp.minTm === '202601010000' && hs.temp.maxTm === '202601010200', JSON.stringify(hs.temp));
+check('요약 습도: 최소 55 · 최대 70 · 평균 61.7', hs.humidity.min === 55 && hs.humidity.max === 70 && hs.humidity.avg === 61.7);
+check('요약 바람: 최대 4.0m/s·돌풍 12.3m/s(북서풍·0250) · 정온 1시간(33.3%) · 관측 불가 3시간', hs.wind.maxSpeed === 4 && hs.wind.maxGust === 12.3 && hs.wind.maxGustDir === '북서풍' && hs.wind.maxGustGt === '0250' && hs.wind.calmCount === 1 && hs.wind.calmPct === 33.3 && hs.wind.okCount === 1 && hs.wind.unknownCount === 3, JSON.stringify({ w: hs.wind.maxSpeed, g: hs.wind.maxGust, calm: hs.wind.calmPct, unk: hs.wind.unknownCount }));
+check('요약 최다 풍향 서북서풍(100%) · 최다 풍하방향 동남동쪽', hs.wind.topDir.label === '서북서풍' && hs.wind.topDir.pct === 100 && hs.wind.topDownwind.label === '동남동쪽');
+check('요약 강수: 총 2.5mm · 일최대 2.5mm(20260101) · 강수 1시간', hs.precip.totalMm === 2.5 && hs.precip.maxDailyMm === 2.5 && hs.precip.maxDailyDate === '20260101' && hs.precip.wetHours === 1);
+check('빈 데이터 요약: count 0 · null 온도 · 나머지 0', (() => { const e = HKMA.computeHistorySummary([]); return e.count === 0 && e.temp.avg === null && e.wind.calmPct === null && e.precip.totalMm === 0; })());
+const hsLines = HKMA.histSummaryLines(hs, { stationLabel: '부산(159)', startLabel: 'a', endLabel: 'b' });
+check('요약 시트 행(17줄)에 기온·습도·풍속·돌풍·풍향·정온·강수 포함', hsLines.length === 16 && hsLines.some((l) => l[0] === '최대 돌풍(m/s)' && l[1] === 12.3) && hsLines.some((l) => l[0] === '정온(무풍) 비율(%)' && l[1] === 33.3) && hsLines.some((l) => l[0] === '일 최대 강수량(mm)' && l[1] === 2.5), String(hsLines.length));
+
+/* CSV */
+const hCsv = HKMA.buildHistoryCsv(histRows, { stationLabel: '부산(159)' });
+const hCsvLines = hCsv.replace(/^\uFEFF/, '').trimEnd().split('\r\n');
+check('이력 CSV: BOM · 헤더 15열 · 5행+헤더', hCsv.charCodeAt(0) === 0xFEFF && hCsvLines.length === 6 && hCsvLines[0].split(',').length === 15 && hCsvLines[0].startsWith('관측시각(KST),관측소,기온(°C),상대습도(%),풍향(도),풍향(16방위),풍속(m/s),풍하방향(도),풍하방향(16방위)'));
+check('이력 CSV: 정온 행 풍향 도 공란·「정온(무풍)」 / 관측 불가 행 구분', hCsvLines[2].includes(',정온(무풍),0.2,,정온(무풍),') && hCsvLines[3].includes(',관측 불가,,,관측 불가,') && hCsvLines[1].includes('서북서풍') && hCsvLines[1].includes('동남동쪽'));
+check('이력 CSV: 행 수와 부분 생성 일치(1,000행 묶음)', (() => { const big = new Array(1500).fill(histRows[0]); const parts = HKMA.historyCsvParts(big, { stationLabel: '부산(159)' }); return parts.length === 3 && HKMA.buildHistoryCsv(big, { stationLabel: '부산(159)' }).replace(/^\uFEFF/, '').trimEnd().split('\r\n').length === 1501; })());
+
+/* XLSX */
+const hSheets = HKMA.buildHistoryXlsxSheets(histRows, hs, { stationLabel: '부산(159)', startLabel: 'a', endLabel: 'b' });
+check('이력 XLSX: 시트 2개(요약·시간자료) · 시간자료 6행×15열', hSheets.length === 2 && hSheets[0].name === '요약' && hSheets[1].name === '시간자료' && hSheets[1].rows.length === 6 && hSheets[1].cols.length === 15, JSON.stringify(hSheets.map((x) => x.name)));
+check('이력 XLSX 요약 시트: 평균 기온 -0.9 · 최대 돌풍 12.3 · 정온 비율 33.3', hSheets[0].rows.some((r) => r[0] === '평균 기온(°C)' && r[1] === -0.9) && hSheets[0].rows.some((r) => r[0] === '최대 돌풍(m/s)' && r[1] === 12.3) && hSheets[0].rows.some((r) => r[0] === '정온(무풍) 비율(%)' && r[1] === 33.3));
+const hXb = HKX.buildWorkbook(hSheets);
+check('이력 XLSX ZIP 서명 유효 · 요약/시간자료 시트 이름 포함', hXb[0] === 0x50 && hXb[1] === 0x4B && hXb.length > 2000 && new TextDecoder('utf-8').decode(hXb).includes('name="시간자료"'));
+check('Excel 상한 30,000행 · 초과 시 시트 생성 null', HKMA.HISTORY_EXCEL_MAX_ROWS === 30000 && HKMA.buildHistoryXlsxSheets(new Array(30001).fill(histRows[0]), hs, { stationLabel: '부산(159)' }) === null);
+check('이력 파일명: 기상이력_부산_20260101-20261229.csv/.xlsx', HKMA.historyFilenameOf({ region: { id: 'busan', name: '부산' }, station: { stn: 159, name: '부산' }, range: { start: '202601010000', end: '202612291300' } }, 'csv') === '기상이력_부산_20260101-20261229.csv' && HKMA.historyFilenameOf({ region: { id: 'busan', name: '부산' }, range: { start: '202601010000', end: '202612291300' } }, 'xlsx') === '기상이력_부산_20260101-20261229.xlsx');
+
+/* ============================================================================ */
 console.log('\n────────────────────────────');
 console.log(`결과: ${passed}/${passed + failed} 통과 · 실패 ${failed}`);
 if (failed) { console.log('실패 목록:\n - ' + failures.join('\n - ')); process.exit(1); }

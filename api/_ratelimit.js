@@ -33,6 +33,7 @@ const RULES = {
   'chem-search': { perMin: 40,  perDay: 800,   maxBody: 256 * 1024 },
   'live-news':   { perMin: 60,  perDay: 1200,  maxBody: 0 },
   'kma-weather': { perMin: 60,  perDay: 1200,  maxBody: 0 },   /* 기상청 API허브 실시간 기상(지역별) — 일일 20,000건 한도 공유 */
+  'kma-weather-history': { perMin: 90, perDay: 3000, maxBody: 0 }, /* 기상청 ASOS 과거 이력(1개월 청크 연속 호출) — 실시간 한도와 분리 */
   /* 표준 문서 분석 — 본문(최대 30,000자) + 스캔 페이지 이미지 2장 */
   'jsa-standard-analyze': { perMin: 6, perDay: 60, maxBody: 5 * 1024 * 1024 },
   'ai-health':   { perMin: 10,  perDay: 50,    maxBody: 4 * 1024 }
