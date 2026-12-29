@@ -310,8 +310,10 @@
                         → 즉시 중단하고 그때까지 모은 rows 를 보존한다(재시도해도 같은 결과).
      · 'rate_limit'  : 확인된 한도 코드 upstream_rate_limit(기상청 호출 한도)·rate_limited(분당 한도),
                         또는 코드 없는 HTTP 429 → Retry-After 만큼 기다렸다 재시도한다.
+                        이 분류에 든 모든 결과(코드 없는 429·rate_limited·upstream_rate_limit)를
+                        연속 한도 중단(HISTORY_RATE_LIMIT_STREAK_MAX)에 센다.
      · 일반 503(한도 코드 없음, 예: http_503·upstream_http)은 서버 과부하·일시 장애로 보고 한도로 단정하지 않는다
-       → 0.8s→1.8s 일반 재시도 경로를 탄다(확인된 upstream_rate_limit 만 반복 한도 중단에 센다).
+       → 0.8s→1.8s 일반 재시도 경로를 탄다(반복 한도 중단에 세지 않는다).
      구 API 처럼 upstream_rate_limit 코드를 503 으로 내려보내도 코드로 먼저 인식한다. */
   function limitErrorKindOf(status, err) {
     var code = String(err || '');
@@ -343,9 +345,10 @@
     return sec > 0 ? sec : 0;
   }
 
-  /* 한도 응답의 대기 힌트(초) — Retry-After HTTP 헤더(out.retryAfterSec)와 body.retryAfterSec 중
-     큰 유효값. 상한은 HISTORY_RETRY_WAIT_MAX_SEC(600초). 힌트가 없으면 null. */
-  function historyRetryHintSecOf(out) {
+  /* 한도 응답이 요구한 대기 힌트(초) — Retry-After HTTP 헤더(out.retryAfterSec)와 body.retryAfterSec 중
+     큰 유효값을 상한(600초)으로 자르지 않고 그대로 돌려준다. 힌트가 없으면 null.
+     HISTORY_RETRY_WAIT_MAX_SEC(600초)를 넘는 값은 대기·재시도하지 않고 즉시 중단하는 판정에 쓴다. */
+  function historyRetryRawSecOf(out) {
     var vals = [];
     if (out && out.retryAfterSec !== null && out.retryAfterSec !== undefined) {
       var h = Number(out.retryAfterSec);
@@ -356,7 +359,21 @@
       if (isFinite(b)) vals.push(Math.max(0, Math.ceil(b)));
     }
     if (!vals.length) return null;
-    return Math.min(HISTORY_RETRY_WAIT_MAX_SEC, Math.max.apply(Math, vals));
+    return Math.max.apply(Math, vals);
+  }
+
+  /* 한도 응답의 대기 힌트(초) — raw 값을 상한 HISTORY_RETRY_WAIT_MAX_SEC(600초)로 자른 값. 힌트가 없으면 null. */
+  function historyRetryHintSecOf(out) {
+    var raw = historyRetryRawSecOf(out);
+    if (raw === null) return null;
+    return Math.min(HISTORY_RETRY_WAIT_MAX_SEC, raw);
+  }
+
+  /* 600초 초과 대기 요구로 즉시 중단할 때의 안내 문구 — "서버가 약 N분 뒤 재시도를 요청해 중단했습니다. 나중에 다시 시도해 주세요". */
+  function historyRetryStopMessageOf(sec) {
+    var n = Number(sec);
+    var min = Math.max(1, Math.round((isFinite(n) ? n : 0) / 60));
+    return '서버가 약 ' + min + '분 뒤 재시도를 요청해 중단했습니다. 나중에 다시 시도해 주세요.';
   }
 
   /* 한도 대기 초 — 헤더/본문 힌트를 존중(60초면 60초)하고, 없으면 기본 3초. */
@@ -684,8 +701,8 @@
   var HISTORY_CHUNK_GAP_MS = 250;       /* 청크 사이 짧은 간격(서버·기상청 부하 완화) */
   var HISTORY_RETRY_MAX = 2;            /* 일시 실패 시 재시도 횟수(총 3회 시도) */
   var HISTORY_RETRY_WAIT_DEFAULT_SEC = 3;   /* Retry-After 힌트가 없을 때 한도 대기 기본 초 */
-  var HISTORY_RETRY_WAIT_MAX_SEC = 600;     /* Retry-After 해석 상한(10분) — 비정상적으로 먼 HTTP-date 차단 */
-  var HISTORY_RATE_LIMIT_STREAK_MAX = 2;    /* 확인된 upstream_rate_limit 이 연속 N개 청크에서 지속되면 장기 수집 중단 */
+  var HISTORY_RETRY_WAIT_MAX_SEC = 600;     /* 최대 대화형 대기(10분) — Retry-After 가 이보다 크면 잘라 재시도하지 않고 즉시 중단 */
+  var HISTORY_RATE_LIMIT_STREAK_MAX = 2;    /* rate_limit 결과(upstream_rate_limit·rate_limited·코드 없는 429)가 연속 N개 청크에서 지속되면 장기 수집 중단 */
 
   function round1f(v) { return Math.round(Number(v) * 10) / 10; }
   function fmtInt(n) { return String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
@@ -1269,8 +1286,10 @@
     applyCollectionToMeta: applyCollectionToMeta,
     limitErrorKindOf: limitErrorKindOf,
     parseRetryAfterHeader: parseRetryAfterHeader,
+    historyRetryRawSecOf: historyRetryRawSecOf,
     historyRetryHintSecOf: historyRetryHintSecOf,
     historyRetryWaitSecOf: historyRetryWaitSecOf,
+    historyRetryStopMessageOf: historyRetryStopMessageOf,
     HISTORY_RETRY_WAIT_DEFAULT_SEC: HISTORY_RETRY_WAIT_DEFAULT_SEC,
     HISTORY_RETRY_WAIT_MAX_SEC: HISTORY_RETRY_WAIT_MAX_SEC,
     HISTORY_RATE_LIMIT_STREAK_MAX: HISTORY_RATE_LIMIT_STREAK_MAX,
@@ -2736,6 +2755,7 @@
         var oc = outcomes[i];
         var body = null;
         var chunkError = null;
+        var chunkRateLimited = false;
         setHistStatus((plan.total > 1 ? chunk.label + ' 조회 중…' : '이력 조회 중…'), true);
         for (var attempt = 0; attempt <= HISTORY_RETRY_MAX; attempt++) {
           if (seq !== S.histSeq || regionId !== S.regionId) return;
@@ -2775,9 +2795,17 @@
              확인된 한도(upstream_rate_limit·rate_limited·HTTP 429)는 Retry-After(HTTP 헤더 우선) 만큼
              기다렸다 재시도한다. 일반 503(한도 코드 없음)은 여기서 빠져 0.8s→1.8s 일반 재시도로 간다. */
           var limKind = limitErrorKindOf(out.status, err);
+          chunkRateLimited = limKind === 'rate_limit';
           if (limKind === 'daily_quota') {
             oc.error = err;
             stopWithPartial((out.body && out.body.message) || '오늘 이용 한도에 도달했습니다. 내일 다시 이용해 주세요.', err, chunk.label); return;
+          }
+          /* 서버가 최대 대화형 대기(HISTORY_RETRY_WAIT_MAX_SEC=600초)보다 긴 대기를 요구하면
+             600초로 줄여 일찍 재요청하지 않고 즉시 중단 + 그때까지 모은 rows 보존(partial). */
+          var rawHintSec = historyRetryRawSecOf(out);
+          if (rawHintSec !== null && rawHintSec > HISTORY_RETRY_WAIT_MAX_SEC) {
+            oc.error = err;
+            stopWithPartial(historyRetryStopMessageOf(rawHintSec), err, chunk.label); return;
           }
           if (limKind === 'rate_limit') {
             var waitSec = historyRetryWaitSecOf(out);
@@ -2805,12 +2833,13 @@
         if (!body) {
           oc.error = chunkError || oc.error || 'upstream_error';
           consecutiveFailures++;
-          /* 확인된 upstream_rate_limit 이 연속 HISTORY_RATE_LIMIT_STREAK_MAX(2)개 청크에서 지속되면
-             남은 청크를 무작정 호출하지 않고 중단 + 그때까지 모은 rows 보존(partial). */
-          if (chunkError === 'upstream_rate_limit') {
+          /* rate_limit 분류(upstream_rate_limit·rate_limited·코드 없는 HTTP 429)가 연속
+             HISTORY_RATE_LIMIT_STREAK_MAX(2)개 청크에서 지속되면 남은 청크를 무작정 호출하지 않고
+             중단 + 그때까지 모은 rows 보존(partial). 일반 503 등은 세지 않는다. */
+          if (chunkRateLimited) {
             consecutiveRateLimits++;
             if (consecutiveRateLimits >= HISTORY_RATE_LIMIT_STREAK_MAX) {
-              stopWithPartial('기상청 API허브 호출 한도가 연속으로 걸려 장기 수집을 중단했습니다. 잠시 후 다시 시도하거나 조회 기간을 줄여 다시 조회해 주세요.', 'upstream_rate_limit', chunk.label);
+              stopWithPartial('기상청 API허브 호출 한도가 연속으로 걸려 장기 수집을 중단했습니다. 잠시 후 다시 시도하거나 조회 기간을 줄여 다시 조회해 주세요.', chunkError || 'rate_limit', chunk.label);
               return;
             }
           } else {

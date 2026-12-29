@@ -326,15 +326,16 @@ function readXlsxSummaryCells(xPath) {
   const py = `import openpyxl,json,sys
 wb=openpyxl.load_workbook(sys.argv[1],read_only=True)
 ws=wb[wb.sheetnames[0]]; ws.reset_dimensions()
-by={}; rows=0; failed=''; failedNote=''
+by={}; rows=0; failed=''; failedNote=''; stopNote=''
 for row in ws.iter_rows(values_only=True):
     rows+=1
     if row and row[0] is not None:
         k=str(row[0]); by[k]=row[1] if len(row)>1 else None
         if k=='수집 구간 — 실패': failed=row[2] or ''; failedNote=str(row[2] or '')
+        if k=='수집 중단 사유': stopNote=str(row[2] or '')
 ws2=wb[wb.sheetnames[1]]; ws2.reset_dimensions(); d=0
 for _ in ws2.iter_rows(values_only=True): d+=1
-print(json.dumps({'rows':rows,'byKey':by,'failedNote':failedNote,'dataRows':d},ensure_ascii=False,default=str))`;
+print(json.dumps({'rows':rows,'byKey':by,'failedNote':failedNote,'stopNote':stopNote,'dataRows':d},ensure_ascii=False,default=str))`;
   const out = execFileSync('python3', ['-c', py, xPath], { encoding: 'utf8', maxBuffer: 4 * 1024 * 1024 }).trim();
   return JSON.parse(out);
 }
@@ -1486,6 +1487,81 @@ try {
     const midXI = readXlsxSummaryCells(midXPath);
     check('중간 ' + midCase.name + ' Excel 요약 시트: 26행 · 수집 구간(요청 5·시도 2·성공 1·실패 1·미시도 3) · 수집 중단 사유 ' + midCase.err + ' · 시간자료 ' + (augHours + 1) + '행', midXI.rows === 26 && midXI.byKey['수집 구간 — 요청'] === 5 && midXI.byKey['수집 구간 — 시도'] === 2 && midXI.byKey['수집 구간 — 성공'] === 1 && midXI.byKey['수집 구간 — 실패'] === 1 && midXI.byKey['수집 구간 — 미시도'] === 3 && String(midXI.byKey['수집 중단 사유']).includes(midCase.err) && midXI.dataRows === augHours + 1, JSON.stringify({ rows: midXI.rows, by: midXI.byKey, d: midXI.dataRows }));
   }
+
+  /* 4-b) 모든 rate_limit 결과(rate_limited · 코드 없는 429) 연속 2청크 → 즉시 중단 · 기존 rows partial 보존 */
+  for (const rlCase of [
+    { name: 'rate_limited', body: { ok: false, configured: true, mode: 'history', error: 'rate_limited', message: '요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.' }, expectErr: 'rate_limited' },
+    { name: 'codeless-429', body: null, expectErr: 'http_429' }
+  ]) {
+    await setHistRange('2026-08-01', '2026-12-10');
+    let cCalls = 0; const cBy = {};
+    await page.route('**/api/kma-weather?mode=history*', async (route) => {
+      const sp = new URL(route.request().url()).searchParams;
+      const m = sp.get('tm1').slice(0, 6);
+      cCalls++; cBy[m] = (cBy[m] || 0) + 1;
+      if (m === '202610' || m === '202611') {
+        await route.fulfill({ status: 429, contentType: 'application/json; charset=utf-8', body: rlCase.body ? JSON.stringify(rlCase.body) : '' });
+        return;
+      }
+      await route.continue();
+    });
+    historyRequests.length = 0;
+    await watchHistStatus();
+    await page.click('#kwHistRun');
+    await page.waitForFunction(() => { const s = window.HKMA.getHistoryState(); return !s.loading && s.rowsCount > 0; }, null, { timeout: 40000 });
+    await page.unroute('**/api/kma-weather?mode=history*');
+    const hsC = await page.evaluate(() => window.HKMA.getHistoryState());
+    const cLog = await statusLogOf();
+    check('rate_limit(' + rlCase.name + '): 10·11월 각 3회 실패 뒤 즉시 중단 · 8·9월 성공 · 12월 미시도(요청 0) · HTTP 요청 8회 · 한도 대기 표시', cCalls === 8 && cBy['202608'] === 1 && cBy['202609'] === 1 && cBy['202610'] === 3 && cBy['202611'] === 3 && !cBy['202612'] && historyRequests.length === 2 && cLog.some((t) => t.includes('요청 한도 대기')), JSON.stringify({ cCalls, cBy, log: cLog.filter((t) => t.includes('대기')).slice(0, 2) }));
+    check('rate_limit(' + rlCase.name + ') partial 보존: 요청 5·시도 4·성공 2·실패 2·미시도 1 · 사유 ' + rlCase.expectErr + ' · 8·9월 ' + okHoursRl + '행 · meta.range 202608010000~202609302300', hsC.partial && hsC.partial.requested === 5 && hsC.partial.attempted === 4 && hsC.partial.succeeded === 2 && hsC.partial.failed === 2 && hsC.partial.notAttempted === 1 && hsC.partial.requestCount === 8 && hsC.partial.reason === rlCase.expectErr && hsC.partial.stoppedAt === '2026-11' && JSON.stringify(hsC.partial.succeededLabels) === JSON.stringify(['2026-08', '2026-09']) && JSON.stringify(hsC.partial.failedLabels) === JSON.stringify(['2026-10', '2026-11']) && JSON.stringify(hsC.partial.notAttemptedLabels) === JSON.stringify(['2026-12']) && hsC.rowsCount === okHoursRl && hsC.meta.range.start === '202608010000' && hsC.meta.range.end === '202609302300' && hsC.collection.complete === false, JSON.stringify({ partial: hsC.partial, rows: hsC.rowsCount, okHoursRl }));
+    const cCov = await page.locator('#kwHistCoverage').innerText();
+    const cBan = await page.locator('#kwHistResult .kw-partial').innerText();
+    check('rate_limit(' + rlCase.name + ') 화면: 커버리지 요청 5·시도 4·성공 2·실패 2·미시도 1 · 중단 배너(수집 중단·' + rlCase.expectErr + ') · 요약 카드 12개', cCov.includes('요청 5') && cCov.includes('시도 4') && cCov.includes('성공 2') && cCov.includes('실패 2') && cCov.includes('미시도 1') && cBan.includes('수집 중단') && cBan.includes(rlCase.expectErr) && (await page.locator('#kwHistResult .kw-hm').count()) === 12, cCov + ' | ' + cBan.slice(0, 120));
+    const cCsvPath = path.join(OUT_DIR, 'sample-history-ratelimit-' + rlCase.name + '.csv');
+    const [dlCCsv] = await Promise.all([page.waitForEvent('download', { timeout: 30000 }), page.click('[data-kw-hist-dl="csv"]')]);
+    await dlCCsv.saveAs(cCsvPath);
+    const cCsvLines = fs.readFileSync(cCsvPath, 'utf8').replace(/^\uFEFF/, '').trimEnd().split('\r\n');
+    check('rate_limit(' + rlCase.name + ') CSV 메타: 보존 8·9월 행(10월 행 없음) · 수집 중단 사유 ' + rlCase.expectErr + ' · 연속 한도 중단 안내', cCsvLines.some((l) => l.startsWith('2026.08.01')) && cCsvLines.some((l) => l.startsWith('2026.09.30')) && !cCsvLines.some((l) => l.startsWith('2026.10.')) && cCsvLines.some((l) => l.startsWith('수집 중단 사유,' + rlCase.expectErr + ',') && l.includes('호출 한도가 연속으로 걸려 장기 수집을 중단했습니다')), JSON.stringify(cCsvLines.filter((l) => l.startsWith('수집 중단 사유'))));
+  }
+
+  /* 4-c) Retry-After: 1200(>600초) → 600초로 잘라 재시도하지 않고 즉시 중단 · 11월 rows partial 보존 · 안내 표시/CSV/Excel */
+  await setHistRange('2026-11-01', '2026-12-10');
+  let bigCalls = 0; let bigDec = 0;
+  await page.route('**/api/kma-weather?mode=history*', async (route) => {
+    const sp = new URL(route.request().url()).searchParams;
+    bigCalls++;
+    if (sp.get('tm1').slice(0, 6) === '202612') {
+      bigDec++;
+      await route.fulfill({ status: 429, contentType: 'application/json; charset=utf-8', headers: { 'Retry-After': '1200' }, body: JSON.stringify({ ok: false, configured: true, mode: 'history', error: 'upstream_rate_limit', message: '기상청 API허브 호출 한도에 걸렸습니다.' }) });
+      return;
+    }
+    await route.continue();
+  });
+  historyRequests.length = 0;
+  await watchHistStatus();
+  await page.click('#kwHistRun');
+  await page.waitForFunction(() => { const s = window.HKMA.getHistoryState(); return !s.loading && s.rowsCount > 0; }, null, { timeout: 30000 });
+  await page.unroute('**/api/kma-weather?mode=history*');
+  const hsBig = await page.evaluate(() => window.HKMA.getHistoryState());
+  const bigLog = await statusLogOf();
+  const novHours = Math.round((msOfK('202611302300') - msOfK('202611010000')) / 3600000) + 1;
+  const stopMsg = '서버가 약 20분 뒤 재시도를 요청해 중단했습니다. 나중에 다시 시도해 주세요.';
+  check('Retry-After:1200: 12월 1회 응답 뒤 재시도 없이 즉시 중단(HTTP 요청 1회) · 11월 ' + novHours + '행 보존', bigCalls === 2 && bigDec === 1 && historyRequests.length === 1 && hsBig.rowsCount === novHours, JSON.stringify({ bigCalls, bigDec, req: historyRequests.length, rows: hsBig.rowsCount, novHours }));
+  check('Retry-After:1200: 600초로 잘라 재시도한 표시 없음(상태 로그에 "요청 한도 대기"·"재시도" 없음)', !bigLog.some((t) => t.includes('요청 한도 대기') || t.includes('재시도')), JSON.stringify(bigLog));
+  check('Retry-After:1200 partial: 요청 2·시도 2·성공 1·실패 1·미시도 0·HTTP 요청 2회 · 사유 upstream_rate_limit · stoppedAt 2026-12 · 안내 "약 20분 뒤" · meta.range.end 202611302300', hsBig.partial && hsBig.partial.requested === 2 && hsBig.partial.attempted === 2 && hsBig.partial.succeeded === 1 && hsBig.partial.failed === 1 && hsBig.partial.notAttempted === 0 && hsBig.partial.requestCount === 2 && hsBig.partial.reason === 'upstream_rate_limit' && hsBig.partial.stoppedAt === '2026-12' && hsBig.partial.message === stopMsg && hsBig.meta.range.end === '202611302300' && hsBig.collection.complete === false, JSON.stringify({ partial: hsBig.partial, range: hsBig.meta && hsBig.meta.range }));
+  const bigBan = await page.locator('#kwHistResult .kw-partial').innerText();
+  const bigCov = await page.locator('#kwHistCoverage').innerText();
+  check('Retry-After:1200 화면: 중단 배너에 "약 20분 뒤" 안내·사유 upstream_rate_limit · 커버리지 요청 2·성공 1·실패 1 · 요약 카드 12개 · 오류 안내 아님', bigBan.includes('수집 중단') && bigBan.includes('약 20분 뒤 재시도를 요청해 중단했습니다') && bigBan.includes('나중에 다시 시도해 주세요') && bigBan.includes('upstream_rate_limit') && bigCov.includes('요청 2') && bigCov.includes('성공 1') && bigCov.includes('실패 1') && (await page.locator('#kwHistResult .kw-hm').count()) === 12 && (await page.locator('#kwHistResult .kw-notice').count()) === 0, bigBan.slice(0, 180));
+  const bigCsvPath = path.join(OUT_DIR, 'sample-history-retry-after-1200.csv');
+  const [dlBigCsv] = await Promise.all([page.waitForEvent('download', { timeout: 20000 }), page.click('[data-kw-hist-dl="csv"]')]);
+  await dlBigCsv.saveAs(bigCsvPath);
+  const bigCsvLines = fs.readFileSync(bigCsvPath, 'utf8').replace(/^\uFEFF/, '').trimEnd().split('\r\n');
+  check('Retry-After:1200 CSV 메타: 보존 11월 ' + novHours + '행(12월 행 없음) · 수집 중단 사유 행에 upstream_rate_limit·"약 20분 뒤" 안내 기록', bigCsvLines.some((l) => l.startsWith('2026.11.01')) && !bigCsvLines.some((l) => l.startsWith('2026.12.')) && bigCsvLines.includes('수집 중단 사유,upstream_rate_limit,' + stopMsg), JSON.stringify(bigCsvLines.filter((l) => l.startsWith('수집 중단 사유'))));
+  const bigXPath = path.join(OUT_DIR, 'sample-history-retry-after-1200.xlsx');
+  const [dlBigX] = await Promise.all([page.waitForEvent('download', { timeout: 30000 }), page.click('[data-kw-hist-dl="xlsx"]')]);
+  await dlBigX.saveAs(bigXPath);
+  const bigXI = readXlsxSummaryCells(bigXPath);
+  check('Retry-After:1200 Excel 요약 시트: 26행 · 수집 중단 사유 upstream_rate_limit · 비고에 "약 20분 뒤" 안내 · 시간자료 ' + (novHours + 1) + '행', bigXI.rows === 26 && bigXI.byKey['수집 중단 사유'] === 'upstream_rate_limit' && bigXI.stopNote.includes('약 20분 뒤 재시도를 요청해 중단했습니다') && bigXI.dataRows === novHours + 1, JSON.stringify({ rows: bigXI.rows, reason: bigXI.byKey['수집 중단 사유'], stopNote: bigXI.stopNote, d: bigXI.dataRows }));
   }
 
   /* 5) 장시간 화면 방치 시 자동 만료 갱신 — 별도 페이지에서 120ms 타이머로 확인 */
