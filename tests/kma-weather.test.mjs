@@ -1,0 +1,478 @@
+/**
+ * 기상청 실시간 기상정보(CA 대응) — 단위·API 핸들러 오프라인 테스트
+ *
+ *   node tests/kma-weather.test.mjs
+ *
+ * 대상: api/kma-weather.js · api/_ratelimit.js('kma-weather' 규칙) ·
+ *       data/kmaRegions.json · js/kma-weather.js(순수 함수) · js/kma-xlsx.js
+ * 외부 네트워크·실제 KMA_API_KEY 를 쓰지 않는다(fetch 스텁 + 합성 기상청 응답).
+ * 여기의 키·좌표·수치는 모두 테스트용 값이다.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const require = createRequire(import.meta.url);
+
+let passed = 0;
+let failed = 0;
+const failures = [];
+const check = (label, cond, detail = '') => {
+  if (cond) { passed++; console.log('  ✔ ' + label + (detail ? ' — ' + detail : '')); }
+  else { failed++; failures.push(label + (detail ? ' — ' + detail : '')); console.log('  ✘ ' + label + (detail ? ' — ' + detail : '')); }
+};
+const section = (t) => console.log('\n■ ' + t);
+
+const handler = require(path.join(ROOT, 'api/kma-weather.js'));
+const T = handler.__test;
+const RL = require(path.join(ROOT, 'api/_ratelimit.js'));
+const HKMA = require(path.join(ROOT, 'js/kma-weather.js'));
+const HKX = require(path.join(ROOT, 'js/kma-xlsx.js'));
+const REGIONS = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/kmaRegions.json'), 'utf8'));
+
+/* ------------------------------ 합성 기상청 응답 ------------------------------ */
+const FAKE_KEY = 'TEST-KEY+/=not-a-real-kma-key-0000';
+const BASE = { date: '20261229', time: '1100', nx: 98, ny: 76 };
+
+function ncstJson(over = {}) {
+  const b = Object.assign({}, BASE, over.base || {});
+  const vals = Object.assign({ PTY: '0', REH: '40', RN1: '0', T1H: '4.2', UUU: '2.5', VEC: '263', VVV: '0.3', WSD: '2.5' }, over.vals || {});
+  const items = Object.keys(vals).map((category) => ({ baseDate: b.date, baseTime: b.time, category, nx: b.nx, ny: b.ny, obsrValue: vals[category] }));
+  return { response: { header: { resultCode: over.code || '00', resultMsg: over.code ? 'TEST' : 'NORMAL_SERVICE' }, body: { dataType: 'JSON', items: { item: over.noItems ? [] : items }, totalCount: items.length } } };
+}
+
+function ufcstJson(over = {}) {
+  const cats = ['T1H', 'REH', 'VEC', 'WSD', 'PTY', 'RN1', 'SKY', 'POP', 'LGT', 'UUU', 'VVV'];
+  const times = ['1200', '1300', '1400', '1500', '1600', '1700'];
+  const items = [];
+  times.forEach((t, i) => {
+    cats.forEach((c) => {
+      let v = '0';
+      if (c === 'T1H') v = String(5 + i);
+      if (c === 'REH') v = String(45 + i);
+      if (c === 'VEC') v = String(250 + i * 5);
+      if (c === 'WSD') v = String(2 + i * 0.5);
+      if (c === 'SKY') v = '1';
+      if (c === 'POP') v = String(10 + i);
+      items.push({ baseDate: BASE.date, baseTime: BASE.time, category: c, fcstDate: BASE.date, fcstTime: t, fcstValue: v, nx: BASE.nx, ny: BASE.ny });
+    });
+  });
+  return { response: { header: { resultCode: over.code || '00', resultMsg: over.code ? 'TEST' : 'NORMAL_SERVICE' }, body: { dataType: 'JSON', items: { item: over.noItems ? [] : items }, totalCount: items.length } } };
+}
+
+function vfcstJson(over = {}) {
+  const steps = [
+    ['20261229', '1200'], ['20261229', '1500'], ['20261229', '1800'], ['20261229', '2100'],
+    ['20261230', '0000'], ['20261230', '0300'], ['20261230', '0600'], ['20261230', '0900'],
+    ['20261230', '1200'], ['20261230', '1500'], ['20261230', '1800'], ['20261230', '2100'],
+    ['20261231', '0000'], ['20261231', '0300'], ['20261231', '0600'], ['20261231', '0900'],
+    ['20261231', '1200'], ['20261231', '1500'], ['20261231', '1800'], ['20261231', '2100'],
+    ['20270101', '0000'], ['20270101', '0300'], ['20270101', '0600'], ['20270101', '0900']
+  ];
+  const items = [];
+  steps.forEach(([d, t], i) => {
+    const cats = {
+      TMP: String(4 + (i % 5)), REH: String(40 + (i % 4) * 5), VEC: String((200 + i * 10) % 360), WSD: String(1 + (i % 4)),
+      POP: String((i % 3) * 10), PTY: '0', PCP: '강수없음', SKY: String(i % 2 ? 3 : 1), SNO: '0', UUU: '1', VVV: '0'
+    };
+    Object.keys(cats).forEach((c) => items.push({ baseDate: BASE.date, baseTime: BASE.time, category: c, fcstDate: d, fcstTime: t, fcstValue: cats[c], nx: BASE.nx, ny: BASE.ny }));
+  });
+  [['20261229', '7.0', null], ['20261230', '9.0', '-2.0'], ['20261231', '5.0', '1.0'], ['20270101', '0.0', '-5.0']].forEach(([d, tmax, tmin]) => {
+    items.push({ baseDate: BASE.date, baseTime: BASE.time, category: 'TMX', fcstDate: d, fcstTime: '1500', fcstValue: tmax, nx: BASE.nx, ny: BASE.ny });
+    if (tmin !== null) items.push({ baseDate: BASE.date, baseTime: BASE.time, category: 'TMN', fcstDate: d, fcstTime: '0600', fcstValue: tmin, nx: BASE.nx, ny: BASE.ny });
+  });
+  return { response: { header: { resultCode: over.code || '00', resultMsg: over.code ? 'TEST' : 'NORMAL_SERVICE' }, body: { dataType: 'JSON', items: { item: over.noItems ? [] : items }, totalCount: items.length } } };
+}
+
+function mockRes() {
+  const headers = {};
+  let statusCode = 200;
+  let body = null;
+  let ended = false;
+  const res = {
+    setHeader(k, v) { headers[String(k).toLowerCase()] = v; },
+    status(c) { statusCode = c; return res; },
+    json(b) { body = b; return res; },
+    end() { ended = true; return res; }
+  };
+  return { res, get: () => ({ status: statusCode, body, headers, ended }) };
+}
+const reqOf = (query, extra = {}) => Object.assign({ method: 'GET', query: query || {}, headers: { 'x-forwarded-for': '10.1.2.3' } }, extra);
+
+const origFetch = globalThis.fetch;
+const origKey = process.env.KMA_API_KEY;
+let fetchCalls = [];
+function stubFetch(impl) {
+  fetchCalls = [];
+  globalThis.fetch = async (url, opts) => {
+    fetchCalls.push(String(url));
+    return impl(String(url), opts);
+  };
+}
+const jsonResp = (obj, status = 200) => ({ ok: status >= 200 && status < 300, status, json: async () => obj });
+
+/* ============================================================================ */
+section('1) 16방위 · 풍하방향 · 체감온도(기상청 산출식)');
+check('0° → 북(N)', T.dir16(0).ko === '북' && T.dir16(0).en === 'N');
+check('90° → 동(E)', T.dir16(90).ko === '동' && T.dir16(90).en === 'E');
+check('180° → 남(S)', T.dir16(180).ko === '남');
+check('270° → 서(W)', T.dir16(270).ko === '서' && T.dir16(270).en === 'W');
+check('263° → 서(W)', T.dir16(263).ko === '서' && T.dir16(263).en === 'W');
+check('22.5° → 북북동(NNE)', T.dir16(22.5).ko === '북북동' && T.dir16(22.5).en === 'NNE');
+check('348.8° → 북(N) 경계', T.dir16(348.8).ko === '북');
+check('360° → 북(N)', T.dir16(360).ko === '북');
+check('null → null', T.dir16(null) === null && T.dir16(undefined) === null);
+check('16방위 표 16개', T.DIRS16.length === 16);
+check('풍하방향 263° → 83°', T.downwindOf(263) === 83);
+check('풍하방향 0° → 180°', T.downwindOf(0) === 180);
+check('풍하방향 180° → 0°', T.downwindOf(180) === 0);
+check('풍하방향 350° → 170°', T.downwindOf(350) === 170);
+check('null 풍하방향 → null', T.downwindOf(null) === null);
+
+const flWinter = T.calcFeelsLike({ tempC: -5, humidityPct: 30, windSpeedMs: 3, month: 1 });
+check('겨울철 체감 -5°C·3m/s → -9.5°C (공식)', flWinter.value === -9.5 && flWinter.applied === true && flWinter.season === 'winter', JSON.stringify(flWinter));
+const flObs = T.calcFeelsLike({ tempC: 4.2, humidityPct: 40, windSpeedMs: 2.5, month: 12 });
+check('겨울철 체감 4.2°C·2.5m/s → 1.9°C', flObs.value === 1.9 && flObs.applied === true);
+check('겨울철 체감 근거 문구(기온 10°C 이하·풍속 1.3 m/s 이상)', /기온 10°C 이하/.test(flObs.basis) && /풍속 1\.3 m\/s/.test(flObs.basis));
+const flWarm = T.calcFeelsLike({ tempC: 15, humidityPct: 40, windSpeedMs: 5, month: 12 });
+check('겨울철 조건 밖(15°C) → 기온 그대로·미적용', flWarm.value === 15 && flWarm.applied === false);
+const flCalm = T.calcFeelsLike({ tempC: 5, humidityPct: 40, windSpeedMs: 1.0, month: 12 });
+check('겨울철 조건 밖(풍속 1.0m/s) → 기온 그대로·미적용', flCalm.value === 5 && flCalm.applied === false);
+const flEdge = T.calcFeelsLike({ tempC: 10, humidityPct: 40, windSpeedMs: 1.3, month: 12 });
+check('겨울철 경계값(10°C·1.3m/s) → 공식 적용', flEdge.applied === true);
+const flSummer = T.calcFeelsLike({ tempC: 30, humidityPct: 70, windSpeedMs: 1, month: 7 });
+check('여름철 체감 30°C·습도 70% → 31.3°C (Stull 습구온도 식)', flSummer.value === 31.3 && flSummer.applied === true && flSummer.season === 'summer', JSON.stringify(flSummer));
+const flSummer2 = T.calcFeelsLike({ tempC: 33, humidityPct: 60, windSpeedMs: 0, month: 8 });
+check('여름철 체감 33°C·습도 60% → 33.5°C', flSummer2.value === 33.5 && flSummer2.applied === true);
+check('여름철 경계 9월 → 여름 식', T.calcFeelsLike({ tempC: 28, humidityPct: 60, windSpeedMs: 0, month: 9 }).season === 'summer');
+check('겨울철 경계 10월 → 겨울 식', T.calcFeelsLike({ tempC: 15, humidityPct: 60, windSpeedMs: 0, month: 10 }).season === 'winter');
+check('여름철 습도 없음 → 미적용', T.calcFeelsLike({ tempC: 28, humidityPct: null, windSpeedMs: 0, month: 7 }).applied === false);
+check('기온 없음 → null', T.calcFeelsLike({ tempC: null, humidityPct: 50, windSpeedMs: 1, month: 1 }).value === null);
+
+/* ============================================================================ */
+section('2) KST 발표시각 계산 · 시간 라벨 · 강수량 파싱');
+const kst = (s) => Date.parse(s);
+let b = T.computeBases(kst('2026-12-29T11:37:00+09:00'));
+check('11:37 KST → 초단기실황 11:00', b.ncst.date === '20261229' && b.ncst.time === '1100', JSON.stringify(b.ncst));
+check('11:37 KST → 초단기예보 11:00', b.ufcst.date === '20261229' && b.ufcst.time === '1100');
+check('11:37 KST → 단기예보 11:00', b.vfcst.date === '20261229' && b.vfcst.time === '1100');
+b = T.computeBases(kst('2026-12-29T11:05:00+09:00'));
+check('11:05 KST → 초단기 10:00', b.ncst.time === '1000');
+check('11:05 KST → 단기예보 08:00 (제공 10분 후)', b.vfcst.time === '0800', JSON.stringify(b.vfcst));
+b = T.computeBases(kst('2026-12-29T14:12:00+09:00'));
+check('14:12 KST → 단기예보 14:00', b.vfcst.time === '1400');
+b = T.computeBases(kst('2026-12-29T00:05:00+09:00'));
+check('00:05 KST → 초단기 전날 23:00', b.ncst.date === '20261228' && b.ncst.time === '2300', JSON.stringify(b.ncst));
+check('00:05 KST → 단기예보 전날 23:00', b.vfcst.date === '20261228' && b.vfcst.time === '2300', JSON.stringify(b.vfcst));
+check('prevSlot 00:00 -1h → 전날 23:00', JSON.stringify(T.prevSlot('20261229', '0000', 1)) === JSON.stringify({ date: '20261228', time: '2300' }));
+check('prevSlot 단기 02:00 -3h → 전날 23:00', JSON.stringify(T.prevSlot('20261229', '0200', 3)) === JSON.stringify({ date: '20261228', time: '2300' }));
+check('prevSlot 단기 11:00 -3h → 08:00', JSON.stringify(T.prevSlot('20261229', '1100', 3)) === JSON.stringify({ date: '20261229', time: '0800' }));
+
+check('요일 20261229 → 화', T.weekdayKo('20261229') === '화');
+check('요일 20270101 → 금', T.weekdayKo('20270101') === '금');
+check('시간 라벨', T.dateTimeLabelOf('20261229', '1100') === '2026.12.29 (화) 11:00', T.dateTimeLabelOf('20261229', '1100'));
+
+check('강수량 0 → "0 mm"/0', T.rainAmount('0').mm === 0 && T.rainAmount('0').text === '0 mm');
+check('강수량 강수없음 → "없음"/0', T.rainAmount('강수없음').mm === 0 && T.rainAmount('강수없음').text === '없음');
+check('강수량 1.5 → "1.5 mm"/1.5', T.rainAmount('1.5').mm === 1.5 && T.rainAmount('1.5').text === '1.5 mm');
+check('강수량 "1mm 미만" 문구 유지', T.rainAmount('1mm 미만').text === '1mm 미만');
+check('toNum "-2.5" → -2.5', T.toNum('-2.5') === -2.5 && T.toNum('') === null && T.toNum(null) === null);
+
+/* ============================================================================ */
+section('3) 기상청 응답 파싱 (실황 · 초단기예보 · 단기예보)');
+const pN = T.parseNcst(ncstJson());
+check('실황 resultCode 00 파싱', pN.ok === true && pN.current.tempC === 4.2 && pN.current.humidityPct === 40);
+check('실황 풍향 263° · 풍속 2.5', pN.current.windDirDeg === 263 && pN.current.windSpeedMs === 2.5);
+check('실황 강수형태 0 → 없음', pN.current.precipType === '없음' && pN.current.precipTypeCode === '0');
+const pN2 = T.parseNcst(ncstJson({ code: '03', noItems: true }));
+check('실황 resultCode 03 → ok:false', pN2.ok === false && pN2.code === '03');
+const pN3 = T.parseNcst(ncstJson({ noItems: true }));
+check('실황 자료 0건 → ok:false', pN3.ok === false);
+
+const en = T.enrichCurrent(pN.current);
+check('실황 enrich: 서풍 · 동쪽 풍하 · 체감 1.9', en.windDirLabel === '서풍' && en.windDir16En === 'W' && en.downwindDir16 === '동' && en.downwindDirLabel === '동쪽' && en.downwindDeg === 83 && en.feelsLikeC === 1.9);
+check('실황 enrich: 관측 시각 라벨', en.observedLabel === '2026.12.29 (화) 11:00 KST', en.observedLabel);
+check('실황 enrich: _month 임시필드 제거', !('_month' in en));
+
+const pU = T.parseUltraFcst(ufcstJson());
+check('초단기예보 6시간 파싱', pU.ok === true && pU.rows.length === 6 && pU.rows[0].time === '1200' && pU.rows[5].time === '1700');
+check('초단기예보 값(기온 5 · 습도 45 · 풍향 250 · 풍속 2)', pU.rows[0].tempC === 5 && pU.rows[0].humidityPct === 45 && pU.rows[0].windDirDeg === 250 && pU.rows[0].windSpeedMs === 2);
+check('초단기예보 하늘 맑음 · 강수확률 10', pU.rows[0].sky === '맑음' && pU.rows[0].precipProbPct === 10);
+
+const pV = T.parseVillageFcst(vfcstJson());
+check('단기예보 시간행 24개', pV.ok === true && pV.rows.length === 24, String(pV.rows.length));
+check('단기예보 시간행에 TMX/TMN 미포함', pV.rows.every((r) => r.tempC !== null));
+check('단기예보 일별 4일(최고/최저)', pV.daily.length === 4 && pV.daily[1].tminC === -2 && pV.daily[1].tmaxC === 9 && pV.daily[0].tminC === null && pV.daily[0].tmaxC === 7, JSON.stringify(pV.daily));
+check('단기예보 일별 라벨', pV.daily[1].dateLabel === '2026.12.30' && pV.daily[1].weekday === '수');
+
+const merged = T.buildForecast(pU.rows, pV.rows, 24);
+check('합친 예보 24행 제한', merged.length === 24, String(merged.length));
+check('합친 예보 첫 행은 초단기(12:00)', merged[0].source === 'ultra' && merged[0].timeLabel === '2026.12.29 (화) 12:00');
+check('초단기 6행 뒤 단기행(18:00)부터', merged[5].source === 'ultra' && merged[6].source === 'village' && merged[6].time === '1800', JSON.stringify({ s: merged[6].source, t: merged[6].time }));
+const keys = merged.map((r) => r.date + r.time);
+check('합친 예보 시각 중복 없음·오름차순', new Set(keys).size === keys.length && keys.every((k, i) => i === 0 || keys[i - 1] < k));
+const lastV = merged[merged.length - 1];
+check('합친 예보 마지막 행 풍향·풍하·체감 필드', typeof lastV.windDir16 === 'string' && typeof lastV.downwindDirLabel === 'string' && typeof lastV.feelsLikeC === 'number');
+const onlyVillage = T.buildForecast([], pV.rows, 5);
+check('초단기 없이 단기만 → 5행', onlyVillage.length === 5 && onlyVillage[0].source === 'village');
+
+/* ============================================================================ */
+section('4) 지역 목록(kmaRegions.json) · 격자 검증');
+check('지역 82곳', REGIONS.regions.length === 82, String(REGIONS.regions.length));
+check('지역 id 중복 0', new Set(REGIONS.regions.map((r) => r.id)).size === REGIONS.regions.length);
+check('모든 격자 nx 1~149 · ny 1~253', REGIONS.regions.every((r) => Number.isInteger(r.nx) && Number.isInteger(r.ny) && r.nx >= 1 && r.nx <= 149 && r.ny >= 1 && r.ny <= 253));
+check('빠른 선택 지역 14곳 모두 존재', REGIONS.quick.length === 14 && REGIONS.quick.every((id) => REGIONS.regions.some((r) => r.id === id)));
+const rSeoul = REGIONS.regions.find((r) => r.id === 'seoul');
+const rBusan = REGIONS.regions.find((r) => r.id === 'busan');
+const rUlsan = REGIONS.regions.find((r) => r.id === 'ulsan');
+const rYeosu = REGIONS.regions.find((r) => r.id === 'yeosu');
+const rDaesan = REGIONS.regions.find((r) => r.id === 'daesan');
+const rGumi = REGIONS.regions.find((r) => r.id === 'gumi');
+const rPohang = REGIONS.regions.find((r) => r.id === 'pohang');
+const rChangwon = REGIONS.regions.find((r) => r.id === 'changwon');
+const rPyeongtaek = REGIONS.regions.find((r) => r.id === 'pyeongtaek');
+const rCheongju = REGIONS.regions.find((r) => r.id === 'cheongju');
+check('서울 격자 60,127 (공식 변환식)', rSeoul.nx === 60 && rSeoul.ny === 127);
+check('부산 격자 98,76 (공식 변환식)', rBusan.nx === 98 && rBusan.ny === 76);
+check('울산 102,84 · 여수 73,66', rUlsan.nx === 102 && rUlsan.ny === 84 && rYeosu.nx === 73 && rYeosu.ny === 66);
+check('주요 산단(대산·구미·포항·창원·평택·청주)', rDaesan.nx === 49 && rDaesan.ny === 113 && !!rGumi && !!rPohang && rChangwon.nx === 91 && rChangwon.ny === 77 && rPyeongtaek.nx === 62 && rPyeongtaek.ny === 114 && rCheongju.nx === 69 && rCheongju.ny === 107);
+
+const rg1 = T.resolveRegion({ region: 'busan' });
+check('resolveRegion region=busan → 98,76', rg1.ok && rg1.region.name === '부산' && rg1.region.nx === 98 && rg1.region.ny === 76);
+const rg2 = T.resolveRegion({ region: 'no-such' });
+check('resolveRegion 모르는 지역 → 400', !rg2.ok && rg2.status === 400 && rg2.error === 'unknown_region');
+const rg3 = T.resolveRegion({ nx: '60', ny: '127' });
+check('resolveRegion nx/ny → 등록 지역(서울) 이름', rg3.ok && rg3.region.name === '서울' && rg3.region.nx === 60);
+const rg4 = T.resolveRegion({ nx: '200', ny: '10' });
+check('resolveRegion 격자 범위 밖 → 400 invalid_grid', !rg4.ok && rg4.error === 'invalid_grid');
+const rg5 = T.resolveRegion({});
+check('resolveRegion 지역 없음 → 400 missing_region', !rg5.ok && rg5.error === 'missing_region');
+const rg6 = T.resolveRegion({ nx: '10', ny: '10' });
+check('resolveRegion 미등록 격자 → custom 이름', rg6.ok && rg6.region.id === null && rg6.region.name === '격자 10,10');
+
+/* ============================================================================ */
+section('5) API 핸들러 — 미설정 · 오류 · 성공(스텁 fetch)');
+RL.resetAll();
+try {
+  delete process.env.KMA_API_KEY;
+  stubFetch(async () => { throw new Error('should not be called'); });
+  let m = mockRes();
+  await handler(reqOf({ region: 'busan' }), m.res);
+  let o = m.get();
+  check('KMA_API_KEY 미설정 → 200 · ok:false · configured:false', o.status === 200 && o.body.ok === false && o.body.configured === false && o.body.error === 'not_configured', JSON.stringify(o.body).slice(0, 140));
+  check('미설정 응답에 안내 문구 KMA_API_KEY', /KMA_API_KEY/.test(o.body.message || ''));
+  check('미설정 시 기상청 호출 0회', fetchCalls.length === 0);
+  check('미설정 응답 no-store', /no-store/.test(o.headers['cache-control'] || ''));
+
+  process.env.KMA_API_KEY = FAKE_KEY;
+  RL.resetAll();
+  m = mockRes();
+  await handler(reqOf({ region: 'no-such' }), m.res);
+  o = m.get();
+  check('모르는 지역 → 400 unknown_region · 호출 0', o.status === 400 && o.body.error === 'unknown_region' && fetchCalls.length === 0);
+
+  m = mockRes();
+  await handler(reqOf({}, { method: 'POST' }), m.res);
+  o = m.get();
+  check('POST → 405', o.status === 405 && o.body.error === 'method_not_allowed');
+
+  m = mockRes();
+  await handler(reqOf({}, { method: 'OPTIONS' }), m.res);
+  o = m.get();
+  check('OPTIONS → 204', o.status === 204 && o.ended === true);
+
+  // 성공 경로
+  RL.resetAll();
+  stubFetch(async (url) => {
+    const u = new URL(url);
+    if (u.searchParams.get('authKey') !== FAKE_KEY) return jsonResp({ response: { header: { resultCode: '30', resultMsg: 'SERVICE_KEY_IS_NOT_REGISTERED_ERROR' }, body: {} } });
+    if (url.includes('getUltraSrtNcst')) return jsonResp(ncstJson());
+    if (url.includes('getUltraSrtFcst')) return jsonResp(ufcstJson());
+    if (url.includes('getVilageFcst')) return jsonResp(vfcstJson());
+    return jsonResp({}, 404);
+  });
+  m = mockRes();
+  await handler(reqOf({ region: 'busan' }), m.res);
+  o = m.get();
+  const bodyStr = JSON.stringify(o.body);
+  check('성공 200 · ok:true · configured:true', o.status === 200 && o.body.ok === true && o.body.configured === true);
+  check('지역 정보(부산 98,76 · 부산광역시)', o.body.region.name === '부산' && o.body.region.sido === '부산광역시' && o.body.region.nx === 98 && o.body.region.ny === 76);
+  check('실황 기온 4.2 · 습도 40 · 풍속 2.5 · 풍향 263', o.body.current.tempC === 4.2 && o.body.current.humidityPct === 40 && o.body.current.windSpeedMs === 2.5 && o.body.current.windDirDeg === 263);
+  check('실황 풍향 서풍 · 풍하 동쪽(83°)', o.body.current.windDirLabel === '서풍' && o.body.current.downwindDirLabel === '동쪽' && o.body.current.downwindDeg === 83);
+  check('실황 체감온도 1.9°C 적용', o.body.current.feelsLikeC === 1.9 && o.body.current.feelsLikeApplied === true);
+  check('실황 강수 없음 · 0 mm', o.body.current.precipType === '없음' && o.body.current.precipAmount1hText === '0 mm' && o.body.current.precipAmount1h === 0);
+  check('관측 시각 라벨', o.body.observedAt.label === '2026.12.29 (화) 11:00 KST', o.body.observedAt.label);
+  check('예보 24행 · 초단기+단기 혼합', o.body.forecast.length === 24 && o.body.forecast[0].source === 'ultra' && o.body.forecast.some((f) => f.source === 'village'));
+  check('예보 행 풍향·풍하·체감·시각 라벨', /풍$/.test(o.body.forecast[0].windDirLabel) && /쪽$/.test(o.body.forecast[0].downwindDirLabel) && typeof o.body.forecast[0].feelsLikeC === 'number' && /^2026\.12\.29/.test(o.body.forecast[0].timeLabel));
+  check('일별 4일 최고/최저', o.body.daily.length === 4 && o.body.daily[1].tmaxC === 9 && o.body.daily[1].tminC === -2);
+  check('기상특보 미제공 안내(의존 안 함)', o.body.warnings && o.body.warnings.available === false && o.body.warnings.reason === 'not_integrated');
+  check('partial 없음', Array.isArray(o.body.partial) && o.body.partial.length === 0);
+  check('응답에 키 평문 없음', !bodyStr.includes(FAKE_KEY) && !bodyStr.includes(encodeURIComponent(FAKE_KEY)));
+  check('Cache-Control s-maxage=300', /s-maxage=300/.test(o.headers['cache-control'] || ''));
+  check('레이트리밋 헤더 X-RateLimit-Limit 60', o.headers['x-ratelimit-limit'] === '60', String(o.headers['x-ratelimit-limit']));
+  check('기상청 호출 3회(실황·초단기·단기)', fetchCalls.length === 3, String(fetchCalls.length));
+  const callU = fetchCalls.map((x) => new URL(x));
+  const vUrl = callU.find((u) => u.pathname.includes('getVilageFcst'));
+  const nUrl = callU.find((u) => u.pathname.includes('getUltraSrtNcst'));
+  check('URL 에 base_date·base_time·nx·ny·authKey', nUrl && nUrl.searchParams.get('base_date') === '20261229' && nUrl.searchParams.get('base_time') === '1100' && nUrl.searchParams.get('nx') === '98' && nUrl.searchParams.get('ny') === '76' && nUrl.searchParams.get('authKey') === FAKE_KEY);
+  check('단기예보 numOfRows=1000', vUrl && vUrl.searchParams.get('numOfRows') === '1000');
+
+  // 실황 첫 기준시각이 03(NODATA) → 이전 시간으로 되돌아가 성공
+  RL.resetAll();
+  let ncstCalls = 0;
+  stubFetch(async (url) => {
+    if (url.includes('getUltraSrtNcst')) {
+      ncstCalls++;
+      if (ncstCalls === 1) return jsonResp(ncstJson({ code: '03', noItems: true }));
+      return jsonResp(ncstJson({ base: { date: '20261229', time: '1000' } }));
+    }
+    if (url.includes('getUltraSrtFcst')) return jsonResp(ufcstJson());
+    return jsonResp(vfcstJson());
+  });
+  m = mockRes();
+  await handler(reqOf({ region: 'busan' }, { headers: { 'x-forwarded-for': '10.1.2.4' } }), m.res);
+  o = m.get();
+  check('실황 NODATA → 이전 기준시각(10:00)으로 재시도 성공', o.status === 200 && o.body.ok === true && o.body.observedAt.time === '1000' && ncstCalls === 2, JSON.stringify({ status: o.status, t: o.body && o.body.observedAt, ncstCalls }));
+
+  // 인증 오류(코드 30) → 502 upstream_auth · 키 노출 없음
+  RL.resetAll();
+  stubFetch(async (url) => {
+    if (url.includes('getUltraSrtNcst')) return jsonResp(ncstJson({ code: '30', noItems: true }));
+    return url.includes('getUltraSrtFcst') ? jsonResp(ufcstJson()) : jsonResp(vfcstJson());
+  });
+  m = mockRes();
+  await handler(reqOf({ region: 'busan' }, { headers: { 'x-forwarded-for': '10.1.2.5' } }), m.res);
+  o = m.get();
+  check('기상청 인증 오류(30) → 502 upstream_auth', o.status === 502 && o.body.ok === false && o.body.error === 'upstream_auth' && /인증/.test(o.body.message || ''));
+  check('오류 응답에 키 없음', !JSON.stringify(o.body).includes(FAKE_KEY));
+
+  // HTTP 403 → upstream_auth
+  RL.resetAll();
+  stubFetch(async (url) => {
+    if (url.includes('getUltraSrtNcst')) return jsonResp({ message: 'forbidden' }, 403);
+    return url.includes('getUltraSrtFcst') ? jsonResp(ufcstJson()) : jsonResp(vfcstJson());
+  });
+  m = mockRes();
+  await handler(reqOf({ region: 'busan' }, { headers: { 'x-forwarded-for': '10.1.2.6' } }), m.res);
+  o = m.get();
+  check('기상청 HTTP 403 → 502 upstream_auth', o.status === 502 && o.body.error === 'upstream_auth');
+
+  // 네트워크 오류 → upstream_network
+  RL.resetAll();
+  stubFetch(async (url) => {
+    if (url.includes('getUltraSrtNcst')) throw new TypeError('fetch failed');
+    return url.includes('getUltraSrtFcst') ? jsonResp(ufcstJson()) : jsonResp(vfcstJson());
+  });
+  m = mockRes();
+  await handler(reqOf({ region: 'busan' }, { headers: { 'x-forwarded-for': '10.1.2.7' } }), m.res);
+  o = m.get();
+  check('네트워크 오류 → 502 upstream_network · 주소/키 미노출', o.status === 502 && o.body.error === 'upstream_network' && !JSON.stringify(o.body).includes(FAKE_KEY) && !JSON.stringify(o.body).includes('apihub'));
+
+  // 부분 실패 — 초단기예보만 계속 NODATA → 실황+단기로 200
+  RL.resetAll();
+  stubFetch(async (url) => {
+    if (url.includes('getUltraSrtNcst')) return jsonResp(ncstJson());
+    if (url.includes('getUltraSrtFcst')) return jsonResp(ufcstJson({ code: '03', noItems: true }));
+    return jsonResp(vfcstJson());
+  });
+  m = mockRes();
+  await handler(reqOf({ region: 'busan' }, { headers: { 'x-forwarded-for': '10.1.2.8' } }), m.res);
+  o = m.get();
+  check('초단기예보 실패 → 200 · partial:[ufcst]', o.status === 200 && o.body.ok === true && o.body.partial.length === 1 && o.body.partial[0] === 'ufcst');
+  check('부분 실패 시 단기예보로 예보 채움', o.body.forecast.length > 0 && o.body.forecast[0].source === 'village');
+  check('부분 실패 시 실황은 정상', o.body.current.tempC === 4.2);
+
+  // 직접 격자 조회(nx·ny)
+  RL.resetAll();
+  stubFetch(async (url) => {
+    if (url.includes('getUltraSrtNcst')) return jsonResp(ncstJson());
+    if (url.includes('getUltraSrtFcst')) return jsonResp(ufcstJson());
+    return jsonResp(vfcstJson());
+  });
+  m = mockRes();
+  await handler(reqOf({ nx: '60', ny: '127', name: '서울현장' }, { headers: { 'x-forwarded-for': '10.1.2.9' } }), m.res);
+  o = m.get();
+  check('nx·ny 직접 조회(60,127) → 서울(등록 지역명)', o.status === 200 && o.body.ok === true && o.body.region.nx === 60 && o.body.region.ny === 127 && o.body.region.name === '서울');
+
+  check('RL 규칙 kma-weather 분당 60 · 일 1200', RL.RULES['kma-weather'] && RL.RULES['kma-weather'].perMin === 60 && RL.RULES['kma-weather'].perDay === 1200);
+} finally {
+  globalThis.fetch = origFetch;
+  if (origKey === undefined) delete process.env.KMA_API_KEY; else process.env.KMA_API_KEY = origKey;
+}
+
+/* ============================================================================ */
+section('6) 프론트 순수 함수 — CSV(UTF-8 BOM) · XLSX 시트 · 파일명 · 지역 검색');
+const sample = {
+  ok: true, region: { id: 'busan', name: '부산', sido: '부산광역시', nx: 98, ny: 76 },
+  observedAt: { date: '20261229', time: '1100', label: '2026.12.29 (화) 11:00 KST' },
+  current: {
+    tempC: 4.2, humidityPct: 40, windDirDeg: 263, windSpeedMs: 2.5, windDir16: '서', windDir16En: 'W', windDirLabel: '서풍',
+    downwindDeg: 83, downwindDir16: '동', downwindDir16En: 'E', downwindDirLabel: '동쪽',
+    precipType: '없음', precipAmount1h: 0, precipAmount1hText: '0 mm',
+    feelsLikeC: 1.9, feelsLikeApplied: true, feelsLikeSeason: 'winter', feelsLikeBasis: '겨울철 식'
+  },
+  forecast: [
+    { source: 'ultra', timeLabel: '2026.12.29 (화) 12:00', tempC: 5, humidityPct: 45, windDirDeg: 250, windSpeedMs: 2, windDirLabel: '서서풍', windDir16En: 'WSW', downwindDeg: 70, downwindDirLabel: '동북동쪽', precipProbPct: 10, precipType: '없음', precipAmount: '없음', sky: '맑음', feelsLikeC: 3.6, feelsLikeApplied: true },
+    { source: 'village', timeLabel: '2026.12.29 (화) 15:00', tempC: 6, humidityPct: 40, windDirDeg: 0, windSpeedMs: 0.8, windDirLabel: '북풍', windDir16En: 'N', downwindDeg: 180, downwindDirLabel: '남쪽', precipProbPct: 0, precipType: '없음', precipAmount: '없음', sky: '맑음', feelsLikeC: 6, feelsLikeApplied: false }
+  ],
+  daily: [{ date: '20261229', dateLabel: '2026.12.29', weekday: '화', tminC: null, tmaxC: 7 }, { date: '20261230', dateLabel: '2026.12.30', weekday: '수', tminC: -2, tmaxC: 9 }]
+};
+
+const rows = HKMA.buildTableRows(sample);
+check('표 헤더 22열', HKMA.TABLE_HEADER.length === 22 && rows[0].length === 22);
+check('표 행 = 헤더 + 실황 1 + 예보 2', rows.length === 4);
+check('실황 행 필드(구분·지역·풍향·풍하·자료종류)', rows[1][0] === '실황' && rows[1][1] === '부산' && rows[1][11] === 263 && rows[1][14] === 83 && rows[1][21] === '초단기실황');
+check('예보 행 자료종류(초단기/단기)', rows[2][21] === '초단기예보' && rows[3][21] === '단기예보');
+
+const csv = HKMA.buildCsv(sample);
+check('CSV 선두 UTF-8 BOM(U+FEFF)', csv.charCodeAt(0) === 0xFEFF);
+check('CSV 헤더 첫 줄', csv.slice(1).split('\r\n')[0].startsWith('구분,지역,시도,격자nx,격자ny,'));
+check('CSV 줄 수 = 4행 + 끝 빈 줄', csv.split('\r\n').length === 5 && csv.endsWith('\r\n'));
+check('CSV 실황 값 포함', csv.includes('실황,부산,부산광역시,98,76,2026.12.29 (화) 11:00 KST'));
+check('CSV 예보 2행 포함', csv.includes('예보,부산') && csv.includes('초단기예보') && csv.includes('단기예보'));
+const csvQ = HKMA.buildCsv({ ok: true, region: { name: '테스트,지역', sido: '시도 "A"', nx: 1, ny: 1 }, observedAt: { label: 'x' }, current: { tempC: 1, feelsLikeC: 1, feelsLikeApplied: false, humidityPct: 1, windDirDeg: 1, windDirLabel: '북풍', windDir16En: 'N', downwindDeg: 181, downwindDirLabel: '남쪽', windSpeedMs: 1, precipType: '없음', precipAmount1hText: '0 mm' }, forecast: [], daily: [] });
+check('CSV 쉼표·따옴표 이스케이프', csvQ.includes('"테스트,지역"') && csvQ.includes('"시도 ""A"""'));
+
+const sheets = HKMA.buildXlsxSheets(sample);
+check('XLSX 시트 2개(실황·예보 + 일별)', sheets.length === 2 && sheets[0].name === '실황·예보' && sheets[1].name === '일별 최고최저');
+check('XLSX 첫 시트 행 = 표 행 그대로', sheets[0].rows.length === 4 && sheets[0].rows[1][1] === '부산');
+check('XLSX 일별 시트(빈 최저는 공란)', sheets[1].rows.length === 3 && sheets[1].rows[1][2] === '' && sheets[1].rows[2][2] === -2 && sheets[1].rows[2][3] === 9);
+
+check('파일명 CSV', HKMA.filenameOf(sample, 'csv') === '기상정보_부산_20261229_1100.csv', HKMA.filenameOf(sample, 'csv'));
+check('파일명 XLSX', HKMA.filenameOf(sample, 'xlsx') === '기상정보_부산_20261229_1100.xlsx');
+check('파일명 공백·괄호 안전 처리', HKMA.filenameOf({ region: { name: '대산 석유화학단지(서산)' }, observedAt: { date: '20261229', time: '1100' } }, 'csv') === '기상정보_대산_석유화학단지(서산)_20261229_1100.csv');
+
+check('지역 검색 "여수" → 여수 + 여수국가산단', HKMA.filterRegions(REGIONS.regions, '여수').length >= 2);
+check('지역 검색 "대산" → 대산 석유화학단지', HKMA.filterRegions(REGIONS.regions, '대산').some((r) => r.id === 'daesan'));
+check('지역 검색 "울산" → 울산/미포/온산 3곳', HKMA.filterRegions(REGIONS.regions, '울산').length === 3);
+check('지역 검색 "여수 산단" → 여수국가산단', HKMA.filterRegions(REGIONS.regions, '여수 산단').length === 1 && HKMA.filterRegions(REGIONS.regions, '여수 산단')[0].id === 'yeosu-sandan');
+check('지역 검색 없는 말 → 0곳', HKMA.filterRegions(REGIONS.regions, '없는지역명xyz').length === 0);
+check('지역 검색 빈 문자열 → 전체 82곳', HKMA.filterRegions(REGIONS.regions, '   ').length === 82);
+check('풍속 km/h 변환 2.5 m/s → 9.0', HKMA.windKmh(2.5) === 9);
+
+/* ============================================================================ */
+section('7) 가벼운 XLSX 생성기(js/kma-xlsx.js) — ZIP/OOXML 무결성');
+check('CRC32("123456789") = CBF43926', HKX.crc32(new TextEncoder().encode('123456789')) === 0xCBF43926);
+check('열 문자 변환 A·Z·AA', HKX.colLetters(0) === 'A' && HKX.colLetters(25) === 'Z' && HKX.colLetters(26) === 'AA');
+check('XML 이스케이프', HKX.xmlEsc('a & <b> "c"') === 'a &amp; &lt;b&gt; &quot;c&quot;');
+const xb = HKX.buildWorkbook(sheets);
+check('XLSX PK 서명(PK\\x03\\x04)', xb instanceof Uint8Array && xb[0] === 0x50 && xb[1] === 0x4B && xb[2] === 0x03 && xb[3] === 0x04);
+const dv = new DataView(xb.buffer, xb.byteOffset, xb.byteLength);
+const eocd = xb.length - 22;
+check('EOCD 서명 06054b50', dv.getUint32(eocd, true) === 0x06054b50);
+check('ZIP 엔트리 7개(시트2+공통5)', dv.getUint16(eocd + 10, true) === 7, String(dv.getUint16(eocd + 10, true)));
+const xbText = new TextDecoder('utf-8').decode(xb);
+check('ZIP 안에 워크시트·워크북·스타일 경로', xbText.includes('xl/worksheets/sheet1.xml') && xbText.includes('xl/worksheets/sheet2.xml') && xbText.includes('xl/workbook.xml') && xbText.includes('xl/styles.xml'));
+check('시트 이름 UTF-8 기록(실황·예보)', xbText.includes('name="실황·예보"'));
+check('셀 값 inlineStr·숫자 기록', xbText.includes('<t xml:space="preserve">부산</t>') && xbText.includes('<v>4.2</v>'));
+check('XLSX 파일 크기 2KB 이상', xb.length > 2000, String(xb.length));
+const x1 = HKX.buildWorkbook([{ name: '단일시트', rows: [['a', 'b'], [1, 2]] }]);
+const dv1 = new DataView(x1.buffer, x1.byteOffset, x1.byteLength);
+check('시트 1개 → ZIP 엔트리 6개', dv1.getUint16(x1.length - 22 + 10, true) === 6);
+
+/* ============================================================================ */
+console.log('\n────────────────────────────');
+console.log(`결과: ${passed}/${passed + failed} 통과 · 실패 ${failed}`);
+if (failed) { console.log('실패 목록:\n - ' + failures.join('\n - ')); process.exit(1); }
