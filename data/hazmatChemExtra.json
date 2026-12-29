@@ -1,0 +1,4927 @@
+{
+ "meta": {
+  "schemaVersion": 1,
+  "title": "HSE-Hub 위험물 계산기 확장 화학물질 규제 DB (KReACH 조회)",
+  "source": "화학물질정보처리시스템(KReACH, kreach.mcee.go.kr) 통합검색 실시간 조회 — api/chem-search.js 와 동일한 파서·판정",
+  "queriedAt": "2026-12-29",
+  "count": 148,
+  "identityOnlyCount": 2,
+  "notice": "내장 65종(data/chemData.json)에 없는 물질 중 KReACH 통합검색에서 CAS 일치로 확인된 화관법 규제(인체등유해성물질·사고대비물질·제한/금지/허가물질·고유번호·함량기준)만 담았습니다. 산안법(관리대상·특별관리·허용기준)·화평법(중점관리물질 등) 항목은 KReACH 이 조회에서 확인되지 않으므로 계산기에서 \"확인 필요\"로 표시합니다. 사고대비물질 규정수량(톤)은 시행규칙 별표 3의2 원문을 확인하세요.",
+  "disclaimer": "참고용 자료입니다. 법적 판단은 법령 별표 원문·KReACH·MSDS로 확인하세요."
+ },
+ "substances": [
+  {
+   "ko": "휘발유",
+   "cas": "8006-61-9",
+   "en": "Light gasoline",
+   "kreachKo": "가솔린, 천연",
+   "kreachEn": "Light gasoline",
+   "ke": "KE-21971",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=8006-61-9",
+   "pubchem": null,
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "등유",
+   "cas": "8008-20-6",
+   "en": "Kerosine; Kerosene",
+   "kreachKo": null,
+   "kreachEn": "Kerosine; Kerosene",
+   "ke": "KE-21778",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=8008-20-6",
+   "pubchem": null,
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "경유",
+   "cas": "68334-30-5",
+   "en": "Fuels, diesel",
+   "kreachKo": null,
+   "kreachEn": "Fuels, diesel",
+   "ke": "KE-17286",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=68334-30-5",
+   "pubchem": null,
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "중유",
+   "cas": "68476-31-3",
+   "en": "Fuel oil, no. 4",
+   "kreachKo": null,
+   "kreachEn": "Fuel oil, no. 4",
+   "ke": null,
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=68476-31-3",
+   "pubchem": null,
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "나프타",
+   "cas": "8030-30-6",
+   "en": "Naphtha; Petroleum benzin, Benzin",
+   "kreachKo": null,
+   "kreachEn": "Naphtha; Petroleum benzin, Benzin",
+   "ke": "KE-25538",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=8030-30-6",
+   "pubchem": null,
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "미네랄스피릿",
+   "cas": "8052-41-3",
+   "en": "Stoddard solvent",
+   "kreachKo": null,
+   "kreachEn": "Stoddard solvent",
+   "ke": "KE-32199",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=8052-41-3",
+   "pubchem": null,
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "오르소자일렌",
+   "cas": "95-47-6",
+   "en": "O-Xylene",
+   "kreachKo": "O-크실렌",
+   "kreachEn": "o-xylene",
+   "ke": "KE-35429",
+   "mttrId": "36563",
+   "registered": "등록유예기간 없음",
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": true,
+    "no": "98",
+    "limitText": "자일렌 및 이를 85% 이상 함유한 혼합물",
+    "pct": 85
+   },
+   "restricted": [],
+   "regs": [
+    {
+     "kind": "사고대비물질",
+     "no": "98",
+     "limit": "자일렌 및 이를 85% 이상 함유한 혼합물",
+     "note": ""
+    }
+   ],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=95-47-6",
+   "pubchem": {
+    "cas": "95-47-6",
+    "formula": "C8H10",
+    "iupac": "1,2-xylene",
+    "cid": 7237,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/7237"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "메타자일렌",
+   "cas": "108-38-3",
+   "en": "M-Xylene",
+   "kreachKo": "M-크실렌",
+   "kreachEn": "m-xylene",
+   "ke": "KE-35428",
+   "mttrId": "36562",
+   "registered": "등록유예기간 없음",
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": true,
+    "no": "98",
+    "limitText": "자일렌 및 이를 85% 이상 함유한 혼합물",
+    "pct": 85
+   },
+   "restricted": [],
+   "regs": [
+    {
+     "kind": "사고대비물질",
+     "no": "98",
+     "limit": "자일렌 및 이를 85% 이상 함유한 혼합물",
+     "note": ""
+    }
+   ],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=108-38-3",
+   "pubchem": {
+    "cas": "108-38-3",
+    "formula": "C8H10",
+    "iupac": "1,3-xylene",
+    "cid": 7929,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/7929"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "파라자일렌",
+   "cas": "106-42-3",
+   "en": "P-Xylene",
+   "kreachKo": "P-자일렌",
+   "kreachEn": "p-xylene",
+   "ke": "KE-35430",
+   "mttrId": "36564",
+   "registered": "등록유예기간 없음",
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": true,
+    "no": "98",
+    "limitText": "자일렌 및 이를 85% 이상 함유한 혼합물",
+    "pct": 85
+   },
+   "restricted": [],
+   "regs": [
+    {
+     "kind": "사고대비물질",
+     "no": "98",
+     "limit": "자일렌 및 이를 85% 이상 함유한 혼합물",
+     "note": ""
+    }
+   ],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=106-42-3",
+   "pubchem": {
+    "cas": "106-42-3",
+    "formula": "C8H10",
+    "iupac": "1,4-xylene",
+    "cid": 7809,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/7809"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "메틸아세테이트",
+   "cas": "79-20-9",
+   "en": "Methyl Acetate",
+   "kreachKo": null,
+   "kreachEn": "Methyl acetate; Acetic acid methyl ester",
+   "ke": "KE-23405",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=79-20-9",
+   "pubchem": {
+    "cas": "79-20-9",
+    "formula": "C3H6O2",
+    "iupac": "methyl acetate",
+    "cid": 6584,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/6584"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "초산프로필",
+   "cas": "109-60-4",
+   "en": "Propyl Acetate",
+   "kreachKo": "아세트산 프로필",
+   "kreachEn": "n-Propyl acetate",
+   "ke": "KE-29778",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=109-60-4",
+   "pubchem": {
+    "cas": "109-60-4",
+    "formula": "C5H10O2",
+    "iupac": "propyl acetate",
+    "cid": 7997,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/7997"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "초산이소부틸",
+   "cas": "110-19-0",
+   "en": "Isobutyl Acetate",
+   "kreachKo": "아세트산 아이소뷰틸",
+   "kreachEn": "Isobutyl acetate",
+   "ke": "KE-00055",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=110-19-0",
+   "pubchem": {
+    "cas": "110-19-0",
+    "formula": "C6H12O2",
+    "iupac": "2-methylpropyl acetate",
+    "cid": 8038,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/8038"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "초산아밀",
+   "cas": "628-63-7",
+   "en": "Amyl Acetate",
+   "kreachKo": "n-아밀 아세테이트",
+   "kreachEn": "Amyl acetate",
+   "ke": "KE-01766",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=628-63-7",
+   "pubchem": {
+    "cas": "628-63-7",
+    "formula": "C7H14O2",
+    "iupac": "pentyl acetate",
+    "cid": 12348,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/12348"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "테트라하이드로퓨란",
+   "cas": "109-99-9",
+   "en": "Tetrahydrofuran",
+   "kreachKo": null,
+   "kreachEn": "Tetrahydrofuran; THF",
+   "ke": "KE-33454",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=109-99-9",
+   "pubchem": {
+    "cas": "109-99-9",
+    "formula": "C4H8O",
+    "iupac": "oxolane",
+    "cid": 8028,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/8028"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "1,4-다이옥산",
+   "cas": "123-91-1",
+   "en": "1,4-Dioxane",
+   "kreachKo": "p-다이옥세인",
+   "kreachEn": "p-Dioxane",
+   "ke": "KE-10463",
+   "mttrId": "11636",
+   "registered": "등록유예기간 없음",
+   "toxic": true,
+   "regNo": "2021-1-1083",
+   "limit": "인체만성유해성 : 0.1%",
+   "limitPct": 0.1,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [
+    {
+     "kind": "인체등유해성물질",
+     "no": "2021-1-1083",
+     "limit": "인체만성유해성 : 0.1%",
+     "note": ""
+    }
+   ],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=123-91-1",
+   "pubchem": {
+    "cas": "123-91-1",
+    "formula": "C4H8O2",
+    "iupac": "1,4-dioxane",
+    "cid": 31275,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/31275"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "메틸터셔리부틸에테르",
+   "cas": "1634-04-4",
+   "en": "tert-Butyl methyl ether",
+   "kreachKo": null,
+   "kreachEn": "Methyl tert-butyl ether",
+   "ke": "KE-23648",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=1634-04-4",
+   "pubchem": {
+    "cas": "1634-04-4",
+    "formula": "C5H12O",
+    "iupac": "2-methoxy-2-methylpropane",
+    "cid": 15413,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/15413"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "디에틸에테르",
+   "cas": "60-29-7",
+   "en": "Diethyl Ether",
+   "kreachKo": "1,1-옥시비스에탄",
+   "kreachEn": "1,1-Oxybisethane",
+   "ke": "KE-27690",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=60-29-7",
+   "pubchem": {
+    "cas": "60-29-7",
+    "formula": "C4H10O",
+    "iupac": "ethoxyethane",
+    "cid": 3283,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/3283"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "1,1,2-트리클로로에탄",
+   "cas": "79-00-5",
+   "en": "1,1,2-Trichloroethane",
+   "kreachKo": "1,1,2-트리클로로에탄",
+   "kreachEn": "1,1,2-Trichloroethane",
+   "ke": "KE-34069",
+   "mttrId": "35207",
+   "registered": "등록유예기간 없음",
+   "toxic": true,
+   "regNo": "2023-1-1113",
+   "limit": "인체급성유해성 : 25%",
+   "limitPct": 25,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [
+    {
+     "kind": "인체등유해성물질",
+     "no": "2023-1-1113",
+     "limit": "인체급성유해성 : 25%",
+     "note": ""
+    }
+   ],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=79-00-5",
+   "pubchem": {
+    "cas": "79-00-5",
+    "formula": "C2H3Cl3",
+    "iupac": "1,1,2-trichloroethane",
+    "cid": 6574,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/6574"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "1,1,2,2-테트라클로로에탄",
+   "cas": "79-34-5",
+   "en": "1,1,2,2-Tetrachloroethane",
+   "kreachKo": "1,1,1,2-사염화에탄",
+   "kreachEn": "1,1,2,2-Tetrachloroethane",
+   "ke": "KE-33293",
+   "mttrId": null,
+   "registered": "등록유예기간 없음",
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=79-34-5",
+   "pubchem": {
+    "cas": "79-34-5",
+    "formula": "C2H2Cl4",
+    "iupac": "1,1,2,2-tetrachloroethane",
+    "cid": 6591,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/6591"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "1-프로판올",
+   "cas": "71-23-8",
+   "en": "1-Propanol",
+   "kreachKo": null,
+   "kreachEn": "1-Propanol; Propyl alcohol",
+   "ke": "KE-29362",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=71-23-8",
+   "pubchem": {
+    "cas": "71-23-8",
+    "formula": "C3H8O",
+    "iupac": "propan-1-ol",
+    "cid": 1031,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/1031"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "n-부탄올",
+   "cas": "71-36-3",
+   "en": "1-Butanol",
+   "kreachKo": "부탄올",
+   "kreachEn": "n-Butyl alcohol",
+   "ke": "KE-03867",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=71-36-3",
+   "pubchem": {
+    "cas": "71-36-3",
+    "formula": "C4H10O",
+    "iupac": "butan-1-ol",
+    "cid": 263,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/263"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "tert-부탄올",
+   "cas": "75-65-0",
+   "en": "tert-Butanol",
+   "kreachKo": null,
+   "kreachEn": "2-Methyl-2-propanol; t-Butanol",
+   "ke": "KE-24895",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=75-65-0",
+   "pubchem": {
+    "cas": "75-65-0",
+    "formula": "C4H10O",
+    "iupac": "2-methylpropan-2-ol",
+    "cid": 6386,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/6386"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "벤질알코올",
+   "cas": "100-51-6",
+   "en": "Benzyl Alcohol",
+   "kreachKo": "벤질알코올",
+   "kreachEn": "Benzyl alcohol",
+   "ke": "KE-02570",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=100-51-6",
+   "pubchem": {
+    "cas": "100-51-6",
+    "formula": "C7H8O",
+    "iupac": "phenylmethanol",
+    "cid": 244,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/244"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "프로필렌글리콜",
+   "cas": "57-55-6",
+   "en": "Propylene Glycol",
+   "kreachKo": "프로필렌 글리콜",
+   "kreachEn": "Propylene glycol",
+   "ke": "KE-29267",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=57-55-6",
+   "pubchem": {
+    "cas": "57-55-6",
+    "formula": "C3H8O2",
+    "iupac": "propane-1,2-diol",
+    "cid": 1030,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/1030"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "에틸렌글리콜",
+   "cas": "107-21-1",
+   "en": "Ethylene Glycol",
+   "kreachKo": null,
+   "kreachEn": "1,2-Ethanediol; Ethylene glycol",
+   "ke": "KE-13169",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=107-21-1",
+   "pubchem": {
+    "cas": "107-21-1",
+    "formula": "C2H6O2",
+    "iupac": "ethane-1,2-diol",
+    "cid": 174,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/174"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "글리세린",
+   "cas": "56-81-5",
+   "en": "Glycerol",
+   "kreachKo": "글리세롤",
+   "kreachEn": "Glycerol",
+   "ke": "KE-29297",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=56-81-5",
+   "pubchem": {
+    "cas": "56-81-5",
+    "formula": "C3H8O3",
+    "iupac": "propane-1,2,3-triol",
+    "cid": 753,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/753"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "2-메톡시에탄올",
+   "cas": "109-86-4",
+   "en": "2-Methoxyethanol",
+   "kreachKo": "2-메톡시에탄올",
+   "kreachEn": "2-Methoxyethano",
+   "ke": "KE-23272",
+   "mttrId": "24431",
+   "registered": "등록유예기간 없음",
+   "toxic": true,
+   "regNo": "2014-1-698",
+   "limit": "인체만성유해성 : 0.3%",
+   "limitPct": 0.3,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [
+    {
+     "kind": "인체등유해성물질",
+     "no": "2014-1-698",
+     "limit": "인체만성유해성 : 0.3%",
+     "note": ""
+    }
+   ],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=109-86-4",
+   "pubchem": {
+    "cas": "109-86-4",
+    "formula": "C3H8O2",
+    "iupac": "2-methoxyethanol",
+    "cid": 8019,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/8019"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "2-에톡시에탄올",
+   "cas": "110-80-5",
+   "en": "Glycol monoethyl ether",
+   "kreachKo": "2-에톡시에탄올",
+   "kreachEn": "Ethylene glycol monoethyl ether",
+   "ke": "KE-13667",
+   "mttrId": "14833",
+   "registered": "등록유예기간 없음",
+   "toxic": true,
+   "regNo": "2014-1-696",
+   "limit": "인체만성유해성 : 0.3%",
+   "limitPct": 0.3,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [
+    {
+     "kind": "인체등유해성물질",
+     "no": "2014-1-696",
+     "limit": "인체만성유해성 : 0.3%",
+     "note": ""
+    }
+   ],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=110-80-5",
+   "pubchem": {
+    "cas": "110-80-5",
+    "formula": "C4H10O2",
+    "iupac": "2-ethoxyethanol",
+    "cid": 8076,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/8076"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "2-에톡시에틸아세테이트",
+   "cas": "111-15-9",
+   "en": "Glycol monoethyl ether acetate",
+   "kreachKo": "아세트산 2-에톡시에틸; 2-에톡시에틸 아세테이트",
+   "kreachEn": "2-ethoxyethyl acetate",
+   "ke": "KE-13668",
+   "mttrId": "14834",
+   "registered": "등록유예기간 없음",
+   "toxic": true,
+   "regNo": "2020-1-984",
+   "limit": "인체만성유해성 : 0.3%",
+   "limitPct": 0.3,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [
+    {
+     "kind": "인체등유해성물질",
+     "no": "2020-1-984",
+     "limit": "인체만성유해성 : 0.3%",
+     "note": ""
+    }
+   ],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=111-15-9",
+   "pubchem": {
+    "cas": "111-15-9",
+    "formula": "C6H12O3",
+    "iupac": "2-ethoxyethyl acetate",
+    "cid": 8095,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/8095"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "2-부톡시에틸아세테이트",
+   "cas": "112-07-2",
+   "en": "Glycol monobutyl ether acetate",
+   "kreachKo": "2-뷰톡시에탄올 아세테이트",
+   "kreachEn": "2-Butoxyethanol acetate",
+   "ke": "KE-04135",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=112-07-2",
+   "pubchem": {
+    "cas": "112-07-2",
+    "formula": "C8H16O3",
+    "iupac": "2-butoxyethyl acetate",
+    "cid": 8160,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/8160"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "디메틸설폭사이드",
+   "cas": "67-68-5",
+   "en": "Dimethyl Sulfoxide",
+   "kreachKo": null,
+   "kreachEn": "Sulfinylbismethane; Dimethyl sulfoxide",
+   "ke": "KE-32367",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=67-68-5",
+   "pubchem": {
+    "cas": "67-68-5",
+    "formula": "C2H6OS",
+    "iupac": "methylsulfinylmethane",
+    "cid": 679,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/679"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "N,N-디메틸아세트아미드",
+   "cas": "127-19-5",
+   "en": "Dimethylacetamide",
+   "kreachKo": "N,N-디메틸아세트아미드; 디엠에이(DMA)",
+   "kreachEn": "N,N-Dimethylacetamide",
+   "ke": "KE-11114",
+   "mttrId": "12283",
+   "registered": "등록유예기간 없음",
+   "toxic": true,
+   "regNo": "2019-1-938",
+   "limit": "인체만성유해성 : 0.3%",
+   "limitPct": 0.3,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [
+    {
+     "kind": "인체등유해성물질",
+     "no": "2019-1-938",
+     "limit": "인체만성유해성 : 0.3%",
+     "note": ""
+    }
+   ],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=127-19-5",
+   "pubchem": {
+    "cas": "127-19-5",
+    "formula": "C4H9NO",
+    "iupac": "N,N-dimethylacetamide",
+    "cid": 31374,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/31374"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "니트로메탄",
+   "cas": "75-52-5",
+   "en": "Nitromethane",
+   "kreachKo": "나이트로메탄",
+   "kreachEn": "Nitromethane",
+   "ke": "KE-26005",
+   "mttrId": "27154",
+   "registered": "등록유예기간 없음",
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": true,
+    "no": "58",
+    "limitText": "니트로메탄 및 이를 25% 이상 함유한 혼합물",
+    "pct": 25
+   },
+   "restricted": [],
+   "regs": [
+    {
+     "kind": "사고대비물질",
+     "no": "58",
+     "limit": "니트로메탄 및 이를 25% 이상 함유한 혼합물",
+     "note": ""
+    }
+   ],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=75-52-5",
+   "pubchem": {
+    "cas": "75-52-5",
+    "formula": "CH3NO2",
+    "iupac": "nitromethane",
+    "cid": 6375,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/6375"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "메틸아크릴레이트",
+   "cas": "96-33-3",
+   "en": "Methyl Acrylate",
+   "kreachKo": "메틸아크릴레이트",
+   "kreachEn": "2-Propenoic acid methyl ester; Methyl acrylate",
+   "ke": "KE-29592",
+   "mttrId": "30732",
+   "registered": "등록유예기간 없음",
+   "toxic": true,
+   "regNo": "2021-1-1048",
+   "limit": "인체급성유해성 : 25%",
+   "limitPct": 25,
+   "accident": {
+    "designated": true,
+    "no": "18",
+    "limitText": "메틸 아크릴레이트 및 이를 25% 이상 함유한 혼합물",
+    "pct": 25
+   },
+   "restricted": [],
+   "regs": [
+    {
+     "kind": "인체등유해성물질",
+     "no": "2021-1-1048",
+     "limit": "인체급성유해성 : 25%",
+     "note": ""
+    },
+    {
+     "kind": "사고대비물질",
+     "no": "18",
+     "limit": "메틸 아크릴레이트 및 이를 25% 이상 함유한 혼합물",
+     "note": ""
+    }
+   ],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=96-33-3",
+   "pubchem": {
+    "cas": "96-33-3",
+    "formula": "C4H6O2",
+    "iupac": "methyl prop-2-enoate",
+    "cid": 7294,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/7294"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "에틸아크릴레이트",
+   "cas": "140-88-5",
+   "en": "Ethyl Acrylate",
+   "kreachKo": "아크릴산 에틸",
+   "kreachEn": "Ethyl acrylate",
+   "ke": "KE-29507",
+   "mttrId": "45603",
+   "registered": null,
+   "toxic": true,
+   "regNo": "2023-1-1152",
+   "limit": "인체급성유해성 : 25%",
+   "limitPct": 25,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [
+    {
+     "kind": "인체등유해성물질",
+     "no": "2023-1-1152",
+     "limit": "인체급성유해성 : 25%",
+     "note": ""
+    }
+   ],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=140-88-5",
+   "pubchem": {
+    "cas": "140-88-5",
+    "formula": "C5H8O2",
+    "iupac": "ethyl prop-2-enoate",
+    "cid": 8821,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/8821"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "부틸아크릴레이트",
+   "cas": "141-32-2",
+   "en": "Butyl Acrylate",
+   "kreachKo": "n-뷰틸 아크릴 산",
+   "kreachEn": "n-Butyl Acrylate",
+   "ke": "KE-29450",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=141-32-2",
+   "pubchem": {
+    "cas": "141-32-2",
+    "formula": "C7H12O2",
+    "iupac": "butyl prop-2-enoate",
+    "cid": 8846,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/8846"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "메틸메타크릴레이트",
+   "cas": "80-62-6",
+   "en": "Methyl Methacrylate",
+   "kreachKo": null,
+   "kreachEn": "2-Methyl-2-propenoic acid methyl ester; Methyl methacrylate, MMA",
+   "ke": "KE-25050",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=80-62-6",
+   "pubchem": {
+    "cas": "80-62-6",
+    "formula": "C5H8O2",
+    "iupac": "methyl 2-methylprop-2-enoate",
+    "cid": 6658,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/6658"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "비닐아세테이트",
+   "cas": "108-05-4",
+   "en": "Vinyl Acetate",
+   "kreachKo": null,
+   "kreachEn": "Vinyl acetate; Ethenyl acetate",
+   "ke": "KE-35324",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=108-05-4",
+   "pubchem": {
+    "cas": "108-05-4",
+    "formula": "C4H6O2",
+    "iupac": "ethenyl acetate",
+    "cid": 7904,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/7904"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "아크릴아미드",
+   "cas": "79-06-1",
+   "en": "Acrylamide",
+   "kreachKo": "아크릴아미드",
+   "kreachEn": "Acrylamide",
+   "ke": "KE-29374",
+   "mttrId": "30515",
+   "registered": "등록유예기간 없음",
+   "toxic": true,
+   "regNo": "97-1-171",
+   "limit": "인체급성유해성 : 25% 인체만성유해성 : 0.1%",
+   "limitPct": 25,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [
+    {
+     "kind": "제한물질",
+     "no": "06-5-14",
+     "limit": "아크릴아미드[Acrylamide; 79-06-1] 및 이를 0.1% 이상 함유한 혼합물",
+     "note": "그라우트 용도로는 제조, 수입, 판매, 보관·저장, 운반, 사용을 금지 ※ 화관법 관련 취급제한 시행일은 고시 2021-295호의 부칙을 참고하시기 바랍니다"
+    }
+   ],
+   "regs": [
+    {
+     "kind": "인체등유해성물질",
+     "no": "97-1-171",
+     "limit": "인체급성유해성 : 25% 인체만성유해성 : 0.1%",
+     "note": ""
+    },
+    {
+     "kind": "제한물질",
+     "no": "06-5-14",
+     "limit": "아크릴아미드[Acrylamide; 79-06-1] 및 이를 0.1% 이상 함유한 혼합물",
+     "note": "그라우트 용도로는 제조, 수입, 판매, 보관·저장, 운반, 사용을 금지 ※ 화관법 관련 취급제한 시행일은 고시 2021-295호의 부칙을 참고하시기 바랍니다"
+    }
+   ],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=79-06-1",
+   "pubchem": {
+    "cas": "79-06-1",
+    "formula": "C3H5NO",
+    "iupac": "prop-2-enamide",
+    "cid": 6579,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/6579"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "에틸아민",
+   "cas": "75-04-7",
+   "en": "Ethylamine",
+   "kreachKo": "에틸아민, 무수",
+   "kreachEn": "Aminoethane",
+   "ke": "KE-01330",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=75-04-7",
+   "pubchem": {
+    "cas": "75-04-7",
+    "formula": "C2H7N",
+    "iupac": "ethanamine",
+    "cid": 6341,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/6341"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "부틸아민",
+   "cas": "109-73-9",
+   "en": "Butylamine",
+   "kreachKo": "n-부틸아민",
+   "kreachEn": "n-Butylamine",
+   "ke": "KE-03750",
+   "mttrId": "4941",
+   "registered": "등록유예기간 없음",
+   "toxic": true,
+   "regNo": "2021-1-1016",
+   "limit": "인체급성유해성 : 5%",
+   "limitPct": 5,
+   "accident": {
+    "designated": true,
+    "no": "30",
+    "limitText": "n-부틸아민 및 이를 25% 이상 함유한 혼합물",
+    "pct": 25
+   },
+   "restricted": [],
+   "regs": [
+    {
+     "kind": "인체등유해성물질",
+     "no": "2021-1-1016",
+     "limit": "인체급성유해성 : 5%",
+     "note": ""
+    },
+    {
+     "kind": "사고대비물질",
+     "no": "30",
+     "limit": "n-부틸아민 및 이를 25% 이상 함유한 혼합물",
+     "note": ""
+    }
+   ],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=109-73-9",
+   "pubchem": {
+    "cas": "109-73-9",
+    "formula": "C4H11N",
+    "iupac": "butan-1-amine",
+    "cid": 8007,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/8007"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "디에틸아민",
+   "cas": "109-89-7",
+   "en": "Diethylamine",
+   "kreachKo": null,
+   "kreachEn": "N-Ethylethanamine; Diethylamine",
+   "ke": "KE-13688",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=109-89-7",
+   "pubchem": {
+    "cas": "109-89-7",
+    "formula": "C4H11N",
+    "iupac": "N-ethylethanamine",
+    "cid": 8021,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/8021"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "트리에탄올아민",
+   "cas": "102-71-6",
+   "en": "Triethanolamine",
+   "kreachKo": "트리에탄올아민",
+   "kreachEn": "Triethanolamine",
+   "ke": "KE-25940",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=102-71-6",
+   "pubchem": {
+    "cas": "102-71-6",
+    "formula": "C6H15NO3",
+    "iupac": "2-[bis(2-hydroxyethyl)amino]ethanol",
+    "cid": 7618,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/7618"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "에틸렌디아민",
+   "cas": "107-15-3",
+   "en": "Ethylenediamine",
+   "kreachKo": "에틸렌디아민",
+   "kreachEn": "ethylenediamine",
+   "ke": "KE-13141",
+   "mttrId": "14309",
+   "registered": "등록유예기간 없음",
+   "toxic": true,
+   "regNo": "2021-1-1031",
+   "limit": "인체급성유해성 : 5%",
+   "limitPct": 5,
+   "accident": {
+    "designated": true,
+    "no": "25",
+    "limitText": "에틸렌디아민 및 이를 25% 이상 함유한 혼합물",
+    "pct": 25
+   },
+   "restricted": [],
+   "regs": [
+    {
+     "kind": "인체등유해성물질",
+     "no": "2021-1-1031",
+     "limit": "인체급성유해성 : 5%",
+     "note": ""
+    },
+    {
+     "kind": "사고대비물질",
+     "no": "25",
+     "limit": "에틸렌디아민 및 이를 25% 이상 함유한 혼합물",
+     "note": ""
+    }
+   ],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=107-15-3",
+   "pubchem": {
+    "cas": "107-15-3",
+    "formula": "C2H8N2",
+    "iupac": "ethane-1,2-diamine",
+    "cid": 3301,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/3301"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "프로피온산",
+   "cas": "79-09-4",
+   "en": "Propionic Acid",
+   "kreachKo": null,
+   "kreachEn": "Propanoic acid; Propionic acid",
+   "ke": "KE-29352",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=79-09-4",
+   "pubchem": {
+    "cas": "79-09-4",
+    "formula": "C3H6O2",
+    "iupac": "propanoic acid",
+    "cid": 1032,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/1032"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "수산화리튬",
+   "cas": "1310-65-2",
+   "en": "Lithium Hydroxide",
+   "kreachKo": "수산화리튬",
+   "kreachEn": "Lithium hydroxide",
+   "ke": "KE-22570",
+   "mttrId": "23730",
+   "registered": null,
+   "toxic": true,
+   "regNo": "2025-1-1249",
+   "limit": "인체급성유해성 : 10%",
+   "limitPct": 10,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [
+    {
+     "kind": "인체등유해성물질",
+     "no": "2025-1-1249",
+     "limit": "인체급성유해성 : 10%",
+     "note": ""
+    }
+   ],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=1310-65-2",
+   "pubchem": {
+    "cas": "1310-65-2",
+    "formula": "HLiO",
+    "iupac": "lithium hydroxide",
+    "cid": 3939,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/3939"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "수산화칼슘",
+   "cas": "1305-62-0",
+   "en": "Calcium Hydroxide",
+   "kreachKo": null,
+   "kreachEn": "Calcium hydroxide",
+   "ke": "KE-04518",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=1305-62-0",
+   "pubchem": {
+    "cas": "1305-62-0",
+    "formula": "CaH2O2",
+    "iupac": "calcium dihydroxide",
+    "cid": 6093208,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/6093208"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "암모니아수",
+   "cas": "1336-21-6",
+   "en": "Ammonium Hydroxide",
+   "kreachKo": "암모늄수산화물",
+   "kreachEn": "Ammonium hydroxide",
+   "ke": "KE-01688",
+   "mttrId": "2882",
+   "registered": "등록유예기간 없음",
+   "toxic": true,
+   "regNo": "97-1-184",
+   "limit": "인체급성유해성 : 10% 생태유해성 : 25%",
+   "limitPct": 25,
+   "accident": {
+    "designated": true,
+    "no": "44",
+    "limitText": "암모니아 및 이를 10% 이상 함유한 혼합물",
+    "pct": 10
+   },
+   "restricted": [],
+   "regs": [
+    {
+     "kind": "인체등유해성물질",
+     "no": "97-1-184",
+     "limit": "인체급성유해성 : 10% 생태유해성 : 25%",
+     "note": ""
+    },
+    {
+     "kind": "사고대비물질",
+     "no": "44",
+     "limit": "암모니아 및 이를 10% 이상 함유한 혼합물",
+     "note": ""
+    }
+   ],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=1336-21-6",
+   "pubchem": {
+    "cas": "1336-21-6",
+    "formula": "H5NO",
+    "iupac": "azanium hydroxide",
+    "cid": 14923,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/14923"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "차아염소산칼슘",
+   "cas": "7778-54-3",
+   "en": "Calcium hypochlorite",
+   "kreachKo": "차아염소산 칼슘",
+   "kreachEn": "Calcium hypochlorite",
+   "ke": "KE-04564",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=7778-54-3",
+   "pubchem": {
+    "cas": "7778-54-3",
+    "formula": "CaCl2O2",
+    "iupac": "calcium dihypochlorite",
+    "cid": 24504,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/24504"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "과황산나트륨",
+   "cas": "7775-27-1",
+   "en": "Sodium Persulfate",
+   "kreachKo": "과황산 나트륨",
+   "kreachEn": "Sodium persulfate",
+   "ke": "KE-12369",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=7775-27-1",
+   "pubchem": {
+    "cas": "7775-27-1",
+    "formula": "Na2O8S2",
+    "iupac": "disodium;sulfonatooxy sulfate",
+    "cid": 62655,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/62655"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "과황산칼륨",
+   "cas": "7727-21-1",
+   "en": "Potassium Persulfate",
+   "kreachKo": "과황산 칼륨",
+   "kreachEn": "Potassium persulfate",
+   "ke": "KE-12177",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=7727-21-1",
+   "pubchem": {
+    "cas": "7727-21-1",
+    "formula": "K2O8S2",
+    "iupac": "dipotassium;sulfonatooxy sulfate",
+    "cid": 24412,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/24412"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "과황산암모늄",
+   "cas": "7727-54-0",
+   "en": "Ammonium Persulfate",
+   "kreachKo": "과황산 암모늄",
+   "kreachEn": "Ammonium persulfate",
+   "ke": "KE-09815",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=7727-54-0",
+   "pubchem": {
+    "cas": "7727-54-0",
+    "formula": "H8N2O8S2",
+    "iupac": "diazanium;sulfonatooxy sulfate",
+    "cid": 62648,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/62648"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "과망간산칼륨",
+   "cas": "7722-64-7",
+   "en": "Potassium Permanganate",
+   "kreachKo": null,
+   "kreachEn": "Potassium permanganate",
+   "ke": "KE-29180",
+   "mttrId": "30321",
+   "registered": "등록유예기간 없음",
+   "toxic": true,
+   "regNo": "2022-1-1088",
+   "limit": "인체급성유해성 : 5% 생태유해성 : 2.5%",
+   "limitPct": 5,
+   "accident": {
+    "designated": true,
+    "no": "65",
+    "limitText": "과망간산 칼륨 및 이를 98% 이상 함유한 혼합물",
+    "pct": 98
+   },
+   "restricted": [],
+   "regs": [
+    {
+     "kind": "인체등유해성물질",
+     "no": "2022-1-1088",
+     "limit": "인체급성유해성 : 5% 생태유해성 : 2.5%",
+     "note": ""
+    },
+    {
+     "kind": "사고대비물질",
+     "no": "65",
+     "limit": "과망간산 칼륨 및 이를 98% 이상 함유한 혼합물",
+     "note": ""
+    }
+   ],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=7722-64-7",
+   "pubchem": {
+    "cas": "7722-64-7",
+    "formula": "KMnO4",
+    "iupac": "potassium permanganate",
+    "cid": 516875,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/516875"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "중크롬산칼륨",
+   "cas": "7778-50-9",
+   "en": "Potassium Dichromate",
+   "kreachKo": "중크롬산칼륨",
+   "kreachEn": "Potassium dichromate (K2Cr2O7)",
+   "ke": "KE-29094",
+   "mttrId": "30235",
+   "registered": "등록유예기간 없음",
+   "toxic": true,
+   "regNo": "99-1-506",
+   "limit": "인체급성유해성 : 1% 인체만성유해성 : 0.1% 생태유해성 : 25%",
+   "limitPct": 25,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [
+    {
+     "kind": "제한물질",
+     "no": "06-5-10",
+     "limit": "크로뮴(6+)화합물[Chromium(6+) compounds; 18540-29-9] 및 이를 0.1% 이상 함유한 혼합물",
+     "note": "1. 다음 각 호의 어느 하나에 해당하는 용도로는 제조, 수입, 판매, 보관·저장, 운반, 사용을 금지한다. 가. 물탱크 방청도료 용도 나. 페인트 용도. 다만, 다음의 어느 하나에 해당하는 경우는 제외한다. 1) 「항공안전법」제2조에 따른 항공기 또는 「항공우주산업개발촉진법」제2조에 따른 항공기와 우주비행체 및 그 부품·부분품의 제작, 유지·보수에 사용하는 경우 및 이 목적으로 제조, 수입, 판매, 보관·저장, 운반하는 경우 2) 「군수품관리법」제2조 및 「방위사업법」제3조제2호에 따른 군수품(「군수품관리법」제3조에 따른 통상품은 제외) 및 그 부품·부분품의 제작, 유지·보수에 사용하는 경우 및 이 목적으로 제조, 수입, 판매, 보관·저장, 운반하는 경우 3) 강판·코일의 표면처리용도로 사용하는 경우(도장과 건조가 사업장 내에서만 이루어지고, 건조 후 크로뮴(3+)화합물로 전량 전환되는 경우에 한한다) 및 이 목적으로 제조, 수입, 판매, 보관·저장, 운반하는 경우 ※ 화관법 관련 취급제한 시행일은 고시 2021-295호의 부칙을 참고하시기 바랍니다"
+    }
+   ],
+   "regs": [
+    {
+     "kind": "인체등유해성물질",
+     "no": "99-1-506",
+     "limit": "인체급성유해성 : 1% 인체만성유해성 : 0.1% 생태유해성 : 25%",
+     "note": ""
+    },
+    {
+     "kind": "제한물질",
+     "no": "06-5-10",
+     "limit": "크로뮴(6+)화합물[Chromium(6+) compounds; 18540-29-9] 및 이를 0.1% 이상 함유한 혼합물",
+     "note": "1. 다음 각 호의 어느 하나에 해당하는 용도로는 제조, 수입, 판매, 보관·저장, 운반, 사용을 금지한다. 가. 물탱크 방청도료 용도 나. 페인트 용도. 다만, 다음의 어느 하나에 해당하는 경우는 제외한다. 1) 「항공안전법」제2조에 따른 항공기 또는 「항공우주산업개발촉진법」제2조에 따른 항공기와 우주비행체 및 그 부품·부분품의 제작, 유지·보수에 사용하는 경우 및 이 목적으로 제조, 수입, 판매, 보관·저장, 운반하는 경우 2) 「군수품관리법」제2조 및 「방위사업법」제3조제2호에 따른 군수품(「군수품관리법」제3조에 따른 통상품은 제외) 및 그 부품·부분품의 제작, 유지·보수에 사용하는 경우 및 이 목적으로 제조, 수입, 판매, 보관·저장, 운반하는 경우 3) 강판·코일의 표면처리용도로 사용하는 경우(도장과 건조가 사업장 내에서만 이루어지고, 건조 후 크로뮴(3+)화합물로 전량 전환되는 경우에 한한다) 및 이 목적으로 제조, 수입, 판매, 보관·저장, 운반하는 경우 ※ 화관법 관련 취급제한 시행일은 고시 2021-295호의 부칙을 참고하시기 바랍니다"
+    }
+   ],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=7778-50-9",
+   "pubchem": {
+    "cas": "7778-50-9",
+    "formula": "Cr2K2O7",
+    "iupac": "dipotassium;oxido-(oxido(dioxo)chromio)oxy-dioxochromium",
+    "cid": 24502,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/24502"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "중크롬산나트륨",
+   "cas": "10588-01-9",
+   "en": "Sodium Dichromate",
+   "kreachKo": "중크롬산나트륨",
+   "kreachEn": "Sodium dichromate",
+   "ke": "KE-31410",
+   "mttrId": "32550",
+   "registered": "등록유예기간 없음",
+   "toxic": true,
+   "regNo": "99-1-506",
+   "limit": "인체급성유해성 : 1% 인체만성유해성 : 0.1% 생태유해성 : 25%",
+   "limitPct": 25,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [
+    {
+     "kind": "제한물질",
+     "no": "06-5-10",
+     "limit": "크로뮴(6+)화합물[Chromium(6+) compounds; 18540-29-9] 및 이를 0.1% 이상 함유한 혼합물",
+     "note": "1. 다음 각 호의 어느 하나에 해당하는 용도로는 제조, 수입, 판매, 보관·저장, 운반, 사용을 금지한다. 가. 물탱크 방청도료 용도 나. 페인트 용도. 다만, 다음의 어느 하나에 해당하는 경우는 제외한다. 1) 「항공안전법」제2조에 따른 항공기 또는 「항공우주산업개발촉진법」제2조에 따른 항공기와 우주비행체 및 그 부품·부분품의 제작, 유지·보수에 사용하는 경우 및 이 목적으로 제조, 수입, 판매, 보관·저장, 운반하는 경우 2) 「군수품관리법」제2조 및 「방위사업법」제3조제2호에 따른 군수품(「군수품관리법」제3조에 따른 통상품은 제외) 및 그 부품·부분품의 제작, 유지·보수에 사용하는 경우 및 이 목적으로 제조, 수입, 판매, 보관·저장, 운반하는 경우 3) 강판·코일의 표면처리용도로 사용하는 경우(도장과 건조가 사업장 내에서만 이루어지고, 건조 후 크로뮴(3+)화합물로 전량 전환되는 경우에 한한다) 및 이 목적으로 제조, 수입, 판매, 보관·저장, 운반하는 경우 ※ 화관법 관련 취급제한 시행일은 고시 2021-295호의 부칙을 참고하시기 바랍니다"
+    }
+   ],
+   "regs": [
+    {
+     "kind": "인체등유해성물질",
+     "no": "99-1-506",
+     "limit": "인체급성유해성 : 1% 인체만성유해성 : 0.1% 생태유해성 : 25%",
+     "note": ""
+    },
+    {
+     "kind": "제한물질",
+     "no": "06-5-10",
+     "limit": "크로뮴(6+)화합물[Chromium(6+) compounds; 18540-29-9] 및 이를 0.1% 이상 함유한 혼합물",
+     "note": "1. 다음 각 호의 어느 하나에 해당하는 용도로는 제조, 수입, 판매, 보관·저장, 운반, 사용을 금지한다. 가. 물탱크 방청도료 용도 나. 페인트 용도. 다만, 다음의 어느 하나에 해당하는 경우는 제외한다. 1) 「항공안전법」제2조에 따른 항공기 또는 「항공우주산업개발촉진법」제2조에 따른 항공기와 우주비행체 및 그 부품·부분품의 제작, 유지·보수에 사용하는 경우 및 이 목적으로 제조, 수입, 판매, 보관·저장, 운반하는 경우 2) 「군수품관리법」제2조 및 「방위사업법」제3조제2호에 따른 군수품(「군수품관리법」제3조에 따른 통상품은 제외) 및 그 부품·부분품의 제작, 유지·보수에 사용하는 경우 및 이 목적으로 제조, 수입, 판매, 보관·저장, 운반하는 경우 3) 강판·코일의 표면처리용도로 사용하는 경우(도장과 건조가 사업장 내에서만 이루어지고, 건조 후 크로뮴(3+)화합물로 전량 전환되는 경우에 한한다) 및 이 목적으로 제조, 수입, 판매, 보관·저장, 운반하는 경우 ※ 화관법 관련 취급제한 시행일은 고시 2021-295호의 부칙을 참고하시기 바랍니다"
+    }
+   ],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=10588-01-9",
+   "pubchem": {
+    "cas": "10588-01-9",
+    "formula": "Cr2Na2O7",
+    "iupac": "disodium;oxido-(oxido(dioxo)chromio)oxy-dioxochromium",
+    "cid": 25408,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/25408"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "질산칼륨",
+   "cas": "7757-79-1",
+   "en": "Potassium Nitrate",
+   "kreachKo": null,
+   "kreachEn": "Potassium nitrate",
+   "ke": "KE-29163",
+   "mttrId": "30304",
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": true,
+    "no": "63",
+    "limitText": "질산 칼륨 및 이를 98% 이상 함유한 혼합물",
+    "pct": 98
+   },
+   "restricted": [],
+   "regs": [
+    {
+     "kind": "사고대비물질",
+     "no": "63",
+     "limit": "질산 칼륨 및 이를 98% 이상 함유한 혼합물",
+     "note": ""
+    }
+   ],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=7757-79-1",
+   "pubchem": {
+    "cas": "7757-79-1",
+    "formula": "KNO3",
+    "iupac": "potassium nitrate",
+    "cid": 24434,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/24434"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "질산나트륨",
+   "cas": "7631-99-4",
+   "en": "Sodium Nitrate",
+   "kreachKo": null,
+   "kreachEn": "Sodium nitrate",
+   "ke": "KE-31545",
+   "mttrId": "32685",
+   "registered": "등록유예기간 없음",
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": true,
+    "no": "67",
+    "limitText": "질산 나트륨 및 이를 98% 이상 함유한 혼합물",
+    "pct": 98
+   },
+   "restricted": [],
+   "regs": [
+    {
+     "kind": "사고대비물질",
+     "no": "67",
+     "limit": "질산 나트륨 및 이를 98% 이상 함유한 혼합물",
+     "note": ""
+    }
+   ],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=7631-99-4",
+   "pubchem": {
+    "cas": "7631-99-4",
+    "formula": "NNaO3",
+    "iupac": "sodium nitrate",
+    "cid": 24268,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/24268"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "질산암모늄",
+   "cas": "6484-52-2",
+   "en": "Ammonium nitrate",
+   "kreachKo": null,
+   "kreachEn": "Ammonium nitrate",
+   "ke": "KE-01715",
+   "mttrId": "2909",
+   "registered": "등록유예기간 없음",
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": true,
+    "no": "59",
+    "limitText": "질산 암모늄 및 이를 33% 이상 함유한 혼합물",
+    "pct": 33
+   },
+   "restricted": [],
+   "regs": [
+    {
+     "kind": "사고대비물질",
+     "no": "59",
+     "limit": "질산 암모늄 및 이를 33% 이상 함유한 혼합물",
+     "note": ""
+    }
+   ],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=6484-52-2",
+   "pubchem": {
+    "cas": "6484-52-2",
+    "formula": "H4N2O3",
+    "iupac": "azanium nitrate",
+    "cid": 22985,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/22985"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "질산은",
+   "cas": "7761-88-8",
+   "en": "Silver Nitrate",
+   "kreachKo": "질산은",
+   "kreachEn": "Silver nitrate",
+   "ke": "KE-31281",
+   "mttrId": "32421",
+   "registered": "등록유예기간 없음",
+   "toxic": true,
+   "regNo": "97-1-92(2)",
+   "limit": "인체급성유해성 : 10% 생태유해성 : 1%",
+   "limitPct": 10,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [
+    {
+     "kind": "인체등유해성물질",
+     "no": "97-1-92(2)",
+     "limit": "인체급성유해성 : 10% 생태유해성 : 1%",
+     "note": ""
+    }
+   ],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=7761-88-8",
+   "pubchem": {
+    "cas": "7761-88-8",
+    "formula": "AgNO3",
+    "iupac": "silver nitrate",
+    "cid": 24470,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/24470"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "염소산나트륨",
+   "cas": "7775-09-9",
+   "en": "Sodium Chlorate",
+   "kreachKo": "염소산소다",
+   "kreachEn": "Sodium chlorate",
+   "ke": "KE-31386",
+   "mttrId": "32526",
+   "registered": "등록유예기간 없음",
+   "toxic": true,
+   "regNo": "97-1-198",
+   "limit": "인체급성유해성 : 25%",
+   "limitPct": 25,
+   "accident": {
+    "designated": true,
+    "no": "66",
+    "limitText": "염소산 나트륨 및 이를 98% 이상 함유한 혼합물",
+    "pct": 98
+   },
+   "restricted": [],
+   "regs": [
+    {
+     "kind": "인체등유해성물질",
+     "no": "97-1-198",
+     "limit": "인체급성유해성 : 25%",
+     "note": ""
+    },
+    {
+     "kind": "사고대비물질",
+     "no": "66",
+     "limit": "염소산 나트륨 및 이를 98% 이상 함유한 혼합물",
+     "note": ""
+    }
+   ],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=7775-09-9",
+   "pubchem": {
+    "cas": "7775-09-9",
+    "formula": "ClNaO3",
+    "iupac": "sodium chlorate",
+    "cid": 516902,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/516902"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "염소산칼륨",
+   "cas": "3811-04-9",
+   "en": "Potassium Chlorate",
+   "kreachKo": "염소산포타슘",
+   "kreachEn": "Potassium chlorate",
+   "ke": "KE-29085",
+   "mttrId": "30226",
+   "registered": "등록유예기간 없음",
+   "toxic": true,
+   "regNo": "97-1-198",
+   "limit": "인체급성유해성 : 25%",
+   "limitPct": 25,
+   "accident": {
+    "designated": true,
+    "no": "62",
+    "limitText": "염소산 칼륨 및 이를 98% 이상 함유한 혼합물",
+    "pct": 98
+   },
+   "restricted": [],
+   "regs": [
+    {
+     "kind": "인체등유해성물질",
+     "no": "97-1-198",
+     "limit": "인체급성유해성 : 25%",
+     "note": ""
+    },
+    {
+     "kind": "사고대비물질",
+     "no": "62",
+     "limit": "염소산 칼륨 및 이를 98% 이상 함유한 혼합물",
+     "note": ""
+    }
+   ],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=3811-04-9",
+   "pubchem": {
+    "cas": "3811-04-9",
+    "formula": "ClKO3",
+    "iupac": "potassium chlorate",
+    "cid": 6426889,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/6426889"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "과염소산칼륨",
+   "cas": "7778-74-7",
+   "en": "Potassium Perchlorate",
+   "kreachKo": "과염소산 포타슘",
+   "kreachEn": "Potassium perchlorate",
+   "ke": "KE-29178",
+   "mttrId": "30319",
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": true,
+    "no": "64",
+    "limitText": "과염소산 칼륨 및 이를 98% 이상 함유한 혼합물",
+    "pct": 98
+   },
+   "restricted": [],
+   "regs": [
+    {
+     "kind": "사고대비물질",
+     "no": "64",
+     "limit": "과염소산 칼륨 및 이를 98% 이상 함유한 혼합물",
+     "note": ""
+    }
+   ],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=7778-74-7",
+   "pubchem": {
+    "cas": "7778-74-7",
+    "formula": "ClKO4",
+    "iupac": "potassium perchlorate",
+    "cid": 516900,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/516900"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "과염소산암모늄",
+   "cas": "7790-98-9",
+   "en": "Ammonium perchlorate",
+   "kreachKo": null,
+   "kreachEn": "Ammonium perchlorate; Perchloric acid ammonium salt",
+   "ke": "KE-01725",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=7790-98-9",
+   "pubchem": {
+    "cas": "7790-98-9",
+    "formula": "ClH4NO4",
+    "iupac": "azanium perchlorate",
+    "cid": 24639,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/24639"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "과염소산나트륨",
+   "cas": "7601-89-0",
+   "en": "Sodium Perchlorate",
+   "kreachKo": null,
+   "kreachEn": "Sodium perchlorate",
+   "ke": "KE-31569",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=7601-89-0",
+   "pubchem": {
+    "cas": "7601-89-0",
+    "formula": "ClNaO4",
+    "iupac": "sodium perchlorate",
+    "cid": 522606,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/522606"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "아염소산나트륨",
+   "cas": "7758-19-2",
+   "en": "Sodium Chlorite",
+   "kreachKo": "아염소산 나트륨",
+   "kreachEn": "Sodium chlorite",
+   "ke": "KE-31388",
+   "mttrId": "32528",
+   "registered": "등록유예기간 없음",
+   "toxic": true,
+   "regNo": "97-1-163",
+   "limit": "인체급성유해성 : 1% 생태유해성 : 2.5%",
+   "limitPct": 2.5,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [
+    {
+     "kind": "인체등유해성물질",
+     "no": "97-1-163",
+     "limit": "인체급성유해성 : 1% 생태유해성 : 2.5%",
+     "note": ""
+    }
+   ],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=7758-19-2",
+   "pubchem": {
+    "cas": "7758-19-2",
+    "formula": "ClNaO2",
+    "iupac": "sodium chlorite",
+    "cid": 23668197,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/23668197"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "아질산나트륨",
+   "cas": "7632-00-0",
+   "en": "Sodium Nitrite",
+   "kreachKo": "아질산 나트륨",
+   "kreachEn": "Sodium nitrite",
+   "ke": "KE-31546",
+   "mttrId": "32686",
+   "registered": null,
+   "toxic": true,
+   "regNo": "97-1-167(1)",
+   "limit": "인체급성유해성 : 25% 생태유해성 : 25%",
+   "limitPct": 25,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [
+    {
+     "kind": "인체등유해성물질",
+     "no": "97-1-167(1)",
+     "limit": "인체급성유해성 : 25% 생태유해성 : 25%",
+     "note": ""
+    }
+   ],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=7632-00-0",
+   "pubchem": {
+    "cas": "7632-00-0",
+    "formula": "NNaO2",
+    "iupac": "sodium nitrite",
+    "cid": 23668193,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/23668193"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "과붕산나트륨",
+   "cas": "7632-04-4",
+   "en": "sodium peroxometaborate",
+   "kreachKo": null,
+   "kreachEn": "sodium peroxometaborate",
+   "ke": "KE-31575",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=7632-04-4",
+   "pubchem": null,
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "황",
+   "cas": "7704-34-9",
+   "en": "Sulfur",
+   "kreachKo": null,
+   "kreachEn": "Sulfur, precipitated, sublimed or colloidal",
+   "ke": "KE-32688",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=7704-34-9",
+   "pubchem": {
+    "cas": "7704-34-9",
+    "formula": "S",
+    "iupac": "sulfane",
+    "cid": 5362487,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/5362487"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "마그네슘",
+   "cas": "7439-95-4",
+   "en": "Magnesium",
+   "kreachKo": null,
+   "kreachEn": "Magnesium",
+   "ke": "KE-22673",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=7439-95-4",
+   "pubchem": {
+    "cas": "7439-95-4",
+    "formula": "Mg",
+    "iupac": "magnesium",
+    "cid": 5462224,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/5462224"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "알루미늄분",
+   "cas": "7429-90-5",
+   "en": "Aluminum",
+   "kreachKo": null,
+   "kreachEn": "Aluminium",
+   "ke": "KE-00881",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=7429-90-5",
+   "pubchem": {
+    "cas": "7429-90-5",
+    "formula": "Al",
+    "iupac": "aluminum",
+    "cid": 5359268,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/5359268"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "철분",
+   "cas": "7439-89-6",
+   "en": "Iron",
+   "kreachKo": null,
+   "kreachEn": "Iron",
+   "ke": "KE-21059",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=7439-89-6",
+   "pubchem": {
+    "cas": "7439-89-6",
+    "formula": "Fe",
+    "iupac": "iron",
+    "cid": 23925,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/23925"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "탄화칼슘",
+   "cas": "75-20-7",
+   "en": "Calcium acetylide",
+   "kreachKo": null,
+   "kreachEn": "Calcium acetylide",
+   "ke": "KE-04470",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=75-20-7",
+   "pubchem": null,
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "수소화나트륨",
+   "cas": "7646-69-7",
+   "en": "Sodium hydride",
+   "kreachKo": null,
+   "kreachEn": "Sodium hydride",
+   "ke": "KE-31467",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=7646-69-7",
+   "pubchem": {
+    "cas": "7646-69-7",
+    "formula": "HNa",
+    "iupac": "sodium hydride",
+    "cid": 24758,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/24758"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "수소화칼슘",
+   "cas": "7789-78-8",
+   "en": "Calcium hydride",
+   "kreachKo": null,
+   "kreachEn": "Calcium hydride",
+   "ke": "KE-04553",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=7789-78-8",
+   "pubchem": null,
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "수소화리튬알루미늄",
+   "cas": "16853-85-3",
+   "en": "Lithium aluminum hydride",
+   "kreachKo": null,
+   "kreachEn": "Aluminium lithium hydride; Lithium tetrahydroaluminate",
+   "ke": "KE-00990",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=16853-85-3",
+   "pubchem": {
+    "cas": "16853-85-3",
+    "formula": "AlH4Li",
+    "iupac": "lithium alumanuide",
+    "cid": 28112,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/28112"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "인화칼슘",
+   "cas": "1305-99-3",
+   "en": "Calcium phosphide",
+   "kreachKo": null,
+   "kreachEn": "Tricalcium diphosphide",
+   "ke": "KE-34051",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=1305-99-3",
+   "pubchem": {
+    "cas": "1305-99-3",
+    "formula": "Ca3P2",
+    "iupac": "tricalcium bis(phosphorus(3-))",
+    "cid": 14780,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/14780"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "칼륨",
+   "cas": "7440-09-7",
+   "en": "Potassium",
+   "kreachKo": "칼륨",
+   "kreachEn": "Potassium",
+   "ke": "KE-29068",
+   "mttrId": "30210",
+   "registered": "등록유예기간 없음",
+   "toxic": true,
+   "regNo": "97-1-256",
+   "limit": "인체급성유해성 : 25%",
+   "limitPct": 25,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [
+    {
+     "kind": "인체등유해성물질",
+     "no": "97-1-256",
+     "limit": "인체급성유해성 : 25%",
+     "note": ""
+    }
+   ],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=7440-09-7",
+   "pubchem": {
+    "cas": "7440-09-7",
+    "formula": "K",
+    "iupac": "potassium",
+    "cid": 5462222,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/5462222"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "나트륨",
+   "cas": "7440-23-5",
+   "en": "Sodium",
+   "kreachKo": "나트륨",
+   "kreachEn": "Sodium",
+   "ke": "KE-31338",
+   "mttrId": "32478",
+   "registered": "등록유예기간 없음",
+   "toxic": true,
+   "regNo": "97-1-7",
+   "limit": "인체급성유해성 : 25%",
+   "limitPct": 25,
+   "accident": {
+    "designated": true,
+    "no": "41",
+    "limitText": "나트륨 및 이를 25% 이상 함유한 혼합물",
+    "pct": 25
+   },
+   "restricted": [],
+   "regs": [
+    {
+     "kind": "인체등유해성물질",
+     "no": "97-1-7",
+     "limit": "인체급성유해성 : 25%",
+     "note": ""
+    },
+    {
+     "kind": "사고대비물질",
+     "no": "41",
+     "limit": "나트륨 및 이를 25% 이상 함유한 혼합물",
+     "note": ""
+    }
+   ],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=7440-23-5",
+   "pubchem": {
+    "cas": "7440-23-5",
+    "formula": "Na",
+    "iupac": "sodium",
+    "cid": 5360545,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/5360545"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "리튬",
+   "cas": "7439-93-2",
+   "en": "Lithium",
+   "kreachKo": null,
+   "kreachEn": "Lithium",
+   "ke": "KE-22543",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=7439-93-2",
+   "pubchem": {
+    "cas": "7439-93-2",
+    "formula": "Li",
+    "iupac": "lithium",
+    "cid": 3028194,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/3028194"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "칼슘",
+   "cas": "7440-70-2",
+   "en": "Calcium",
+   "kreachKo": "칼슘",
+   "kreachEn": "Calcium",
+   "ke": "KE-04462",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=7440-70-2",
+   "pubchem": {
+    "cas": "7440-70-2",
+    "formula": "Ca",
+    "iupac": "calcium",
+    "cid": 5460341,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/5460341"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "황린",
+   "cas": "12185-10-3",
+   "en": "Phosphorus",
+   "kreachKo": "인",
+   "kreachEn": "White phosphorus",
+   "ke": "KE-05-1353",
+   "mttrId": "38147",
+   "registered": "등록유예기간 없음",
+   "toxic": true,
+   "regNo": "97-1-240",
+   "limit": "인체급성유해성 : 1% 생태유해성 : 2.5%",
+   "limitPct": 2.5,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [
+    {
+     "kind": "인체등유해성물질",
+     "no": "97-1-240",
+     "limit": "인체급성유해성 : 1% 생태유해성 : 2.5%",
+     "note": ""
+    }
+   ],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=12185-10-3",
+   "pubchem": {
+    "cas": "12185-10-3",
+    "formula": "P",
+    "iupac": "phosphane",
+    "cid": 5462309,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/5462309"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "트리에틸알루미늄",
+   "cas": "97-93-8",
+   "en": "Triethylaluminum",
+   "kreachKo": "트라이에틸알루미늄",
+   "kreachEn": "Triethyl aluminium",
+   "ke": "KE-34211",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=97-93-8",
+   "pubchem": {
+    "cas": "97-93-8",
+    "formula": "C6H15Al",
+    "iupac": "triethylalumane",
+    "cid": 16682930,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/16682930"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "부틸리튬",
+   "cas": "109-72-8",
+   "en": "Butyllithium",
+   "kreachKo": null,
+   "kreachEn": "1-Butyllithium; n-Butyllithium",
+   "ke": "KE-04320",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=109-72-8",
+   "pubchem": {
+    "cas": "109-72-8",
+    "formula": "C4H9Li",
+    "iupac": null,
+    "cid": 53627823,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/53627823"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "트리클로로실란",
+   "cas": "10025-78-2",
+   "en": "Trichlorosilane",
+   "kreachKo": "트리클로로실란",
+   "kreachEn": "Trichlorosilane",
+   "ke": "KE-34099",
+   "mttrId": "35237",
+   "registered": null,
+   "toxic": true,
+   "regNo": "2023-1-1145",
+   "limit": "인체급성유해성 : 10%",
+   "limitPct": 10,
+   "accident": {
+    "designated": true,
+    "no": "90",
+    "limitText": "트리클로로실란 및 이를 10% 이상 함유한 혼합물",
+    "pct": 10
+   },
+   "restricted": [],
+   "regs": [
+    {
+     "kind": "인체등유해성물질",
+     "no": "2023-1-1145",
+     "limit": "인체급성유해성 : 10%",
+     "note": ""
+    },
+    {
+     "kind": "사고대비물질",
+     "no": "90",
+     "limit": "트리클로로실란 및 이를 10% 이상 함유한 혼합물",
+     "note": ""
+    }
+   ],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=10025-78-2",
+   "pubchem": {
+    "cas": "10025-78-2",
+    "formula": "Cl3HSi",
+    "iupac": "trichlorosilane",
+    "cid": 24811,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/24811"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "테트라클로로실란",
+   "cas": "10026-04-7",
+   "en": "Silicon tetrachloride",
+   "kreachKo": "테트라클로로 실리콘",
+   "kreachEn": "Silicon tetrachloride",
+   "ke": "KE-31044",
+   "mttrId": "32184",
+   "registered": null,
+   "toxic": true,
+   "regNo": "2023-1-1143",
+   "limit": "인체급성유해성 : 10%",
+   "limitPct": 10,
+   "accident": {
+    "designated": true,
+    "no": "96",
+    "limitText": "테트라클로로 실리콘 및 이를 10% 이상 함유한 혼합물",
+    "pct": 10
+   },
+   "restricted": [],
+   "regs": [
+    {
+     "kind": "인체등유해성물질",
+     "no": "2023-1-1143",
+     "limit": "인체급성유해성 : 10%",
+     "note": ""
+    },
+    {
+     "kind": "사고대비물질",
+     "no": "96",
+     "limit": "테트라클로로 실리콘 및 이를 10% 이상 함유한 혼합물",
+     "note": ""
+    }
+   ],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=10026-04-7",
+   "pubchem": {
+    "cas": "10026-04-7",
+    "formula": "Cl4Si",
+    "iupac": "tetrachlorosilane",
+    "cid": 24816,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/24816"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "디클로로실란",
+   "cas": "4109-96-0",
+   "en": "Dichlorosilane",
+   "kreachKo": null,
+   "kreachEn": "Dichlorosilane",
+   "ke": "KE-10209",
+   "mttrId": "11382",
+   "registered": null,
+   "toxic": true,
+   "regNo": "2025-1-1277",
+   "limit": "인체급성유해성 : 1%",
+   "limitPct": 1,
+   "accident": {
+    "designated": true,
+    "no": "89",
+    "limitText": "디클로로실란 및 이를 10% 이상 함유한 혼합물",
+    "pct": 10
+   },
+   "restricted": [],
+   "regs": [
+    {
+     "kind": "인체등유해성물질",
+     "no": "2025-1-1277",
+     "limit": "인체급성유해성 : 1%",
+     "note": ""
+    },
+    {
+     "kind": "사고대비물질",
+     "no": "89",
+     "limit": "디클로로실란 및 이를 10% 이상 함유한 혼합물",
+     "note": ""
+    }
+   ],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=4109-96-0",
+   "pubchem": {
+    "cas": "4109-96-0",
+    "formula": "Cl2H2Si",
+    "iupac": "dichlorosilane",
+    "cid": 61330,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/61330"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "과산화벤조일",
+   "cas": "94-36-0",
+   "en": "Benzoyl Peroxide",
+   "kreachKo": "과산화 벤조일",
+   "kreachEn": "Benzoyl peroxide",
+   "ke": "KE-09889",
+   "mttrId": "11063",
+   "registered": "등록유예기간 없음",
+   "toxic": true,
+   "regNo": "2010-1-613",
+   "limit": "생태유해성 : 25%",
+   "limitPct": 25,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [
+    {
+     "kind": "인체등유해성물질",
+     "no": "2010-1-613",
+     "limit": "생태유해성 : 25%",
+     "note": ""
+    }
+   ],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=94-36-0",
+   "pubchem": {
+    "cas": "94-36-0",
+    "formula": "C14H10O4",
+    "iupac": "benzoyl benzenecarboperoxoate",
+    "cid": 7187,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/7187"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "메틸에틸케톤퍼옥사이드",
+   "cas": "1338-23-4",
+   "en": "Methyl ethyl ketone peroxide",
+   "kreachKo": "과산화 2-부타논",
+   "kreachEn": "2-Butanone, peroxide",
+   "ke": "KE-03883",
+   "mttrId": "5074",
+   "registered": "등록유예기간 없음",
+   "toxic": true,
+   "regNo": "2021-1-1053",
+   "limit": "인체급성유해성 : 10%",
+   "limitPct": 10,
+   "accident": {
+    "designated": true,
+    "no": "39",
+    "limitText": "메틸 에틸 케톤 과산화물 및 이를 25% 이상 함유한 혼합물",
+    "pct": 25
+   },
+   "restricted": [],
+   "regs": [
+    {
+     "kind": "인체등유해성물질",
+     "no": "2021-1-1053",
+     "limit": "인체급성유해성 : 10%",
+     "note": ""
+    },
+    {
+     "kind": "사고대비물질",
+     "no": "39",
+     "limit": "메틸 에틸 케톤 과산화물 및 이를 25% 이상 함유한 혼합물",
+     "note": ""
+    }
+   ],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=1338-23-4",
+   "pubchem": {
+    "cas": "1338-23-4",
+    "formula": "C8H18O6",
+    "iupac": "2-hydroperoxy-2-(2-hydroperoxybutan-2-ylperoxy)butane",
+    "cid": 3672772,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/3672772"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "쿠멘하이드로퍼옥사이드",
+   "cas": "80-15-9",
+   "en": "Cumene Hydroperoxide",
+   "kreachKo": "α,α'-디메틸 벤질하이드로과산화물",
+   "kreachEn": "α,α'-Dimethyl benzylhydroperoxide",
+   "ke": "KE-24814",
+   "mttrId": "25967",
+   "registered": null,
+   "toxic": true,
+   "regNo": "2023-1-1150",
+   "limit": "인체급성유해성 : 1%",
+   "limitPct": 1,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [
+    {
+     "kind": "인체등유해성물질",
+     "no": "2023-1-1150",
+     "limit": "인체급성유해성 : 1%",
+     "note": ""
+    }
+   ],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=80-15-9",
+   "pubchem": {
+    "cas": "80-15-9",
+    "formula": "C9H12O2",
+    "iupac": "2-hydroperoxypropan-2-ylbenzene",
+    "cid": 6629,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/6629"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "다이쿠밀퍼옥사이드",
+   "cas": "80-43-3",
+   "en": "Dicumyl peroxide",
+   "kreachKo": "비스(1-메틸-1-페닐에틸)과산화물",
+   "kreachEn": "Bis(1-methyl-1-phenylethyl) peroxide",
+   "ke": "KE-03299",
+   "mttrId": "4490",
+   "registered": null,
+   "toxic": true,
+   "regNo": "2024-1-1188",
+   "limit": "인체만성유해성 : 0.3%",
+   "limitPct": 0.3,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [
+    {
+     "kind": "인체등유해성물질",
+     "no": "2024-1-1188",
+     "limit": "인체만성유해성 : 0.3%",
+     "note": ""
+    }
+   ],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=80-43-3",
+   "pubchem": {
+    "cas": "80-43-3",
+    "formula": "C18H22O2",
+    "iupac": "2-(2-phenylpropan-2-ylperoxy)propan-2-ylbenzene",
+    "cid": 6641,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/6641"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "tert-부틸퍼옥사이드",
+   "cas": "75-91-2",
+   "en": "tert-Butyl hydroperoxide",
+   "kreachKo": "삼차-부틸 하이드로과산화물",
+   "kreachEn": "t-Butyl hydroperoxide",
+   "ke": "KE-11387",
+   "mttrId": "12556",
+   "registered": null,
+   "toxic": true,
+   "regNo": "2023-1-1149",
+   "limit": "인체급성유해성 : 1%",
+   "limitPct": 1,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [
+    {
+     "kind": "인체등유해성물질",
+     "no": "2023-1-1149",
+     "limit": "인체급성유해성 : 1%",
+     "note": ""
+    }
+   ],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=75-91-2",
+   "pubchem": {
+    "cas": "75-91-2",
+    "formula": "C4H10O2",
+    "iupac": "2-hydroperoxy-2-methylpropane",
+    "cid": 6410,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/6410"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "과산화아세틸",
+   "cas": "110-22-5",
+   "en": "Diacetyl peroxide",
+   "kreachKo": null,
+   "kreachEn": "Diacetyl peroxide",
+   "ke": "KE-09631",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=110-22-5",
+   "pubchem": {
+    "cas": "110-22-5",
+    "formula": "C4H6O4",
+    "iupac": "acetyl ethaneperoxoate",
+    "cid": 8040,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/8040"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "과산화요소",
+   "cas": "124-43-6",
+   "en": "Carbamide Peroxide",
+   "kreachKo": "과산화 우레아",
+   "kreachEn": "Urea peroxide",
+   "ke": "KE-35147",
+   "mttrId": "36281",
+   "registered": null,
+   "toxic": true,
+   "regNo": "97-1-3",
+   "limit": "인체급성유해성 : 17%",
+   "limitPct": 17,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [
+    {
+     "kind": "인체등유해성물질",
+     "no": "97-1-3",
+     "limit": "인체급성유해성 : 17%",
+     "note": ""
+    }
+   ],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=124-43-6",
+   "pubchem": {
+    "cas": "124-43-6",
+    "formula": "CH6N2O3",
+    "iupac": "hydrogen peroxide;urea",
+    "cid": 31294,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/31294"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "니트로셀룰로오스",
+   "cas": "9004-70-0",
+   "en": "Nitrocellulose; Pyroxylin",
+   "kreachKo": null,
+   "kreachEn": "Nitrocellulose; Pyroxylin",
+   "ke": "KE-25980",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=9004-70-0",
+   "pubchem": null,
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "질산구아니딘",
+   "cas": "506-93-4",
+   "en": "Guanidine Nitrate",
+   "kreachKo": null,
+   "kreachEn": "Guanidine mononitrate; Guanidine nitrate",
+   "ke": "KE-18112",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=506-93-4",
+   "pubchem": {
+    "cas": "506-93-4",
+    "formula": "CH6N4O3",
+    "iupac": "guanidine;nitric acid",
+    "cid": 10481,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/10481"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "히드록실아민",
+   "cas": "7803-49-8",
+   "en": "Hydroxylamine",
+   "kreachKo": "히드록실아민",
+   "kreachEn": "Hydroxylamine",
+   "ke": "KE-20595",
+   "mttrId": "21758",
+   "registered": "등록유예기간 없음",
+   "toxic": true,
+   "regNo": "97-1-411",
+   "limit": "인체급성유해성 : 25% 인체만성유해성 : 10% 생태유해성 : 25%",
+   "limitPct": 25,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [
+    {
+     "kind": "인체등유해성물질",
+     "no": "97-1-411",
+     "limit": "인체급성유해성 : 25% 인체만성유해성 : 10% 생태유해성 : 25%",
+     "note": ""
+    }
+   ],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=7803-49-8",
+   "pubchem": {
+    "cas": "7803-49-8",
+    "formula": "H3NO",
+    "iupac": "hydroxylamine",
+    "cid": 787,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/787"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "황산히드록실아민",
+   "cas": "10039-54-0",
+   "en": "Hydroxylamine sulfate",
+   "kreachKo": "황산하이드록실아민",
+   "kreachEn": "Bis(hydroxylammonium) sulfate",
+   "ke": "KE-03210",
+   "mttrId": "4401",
+   "registered": "등록유예기간 없음",
+   "toxic": true,
+   "regNo": "97-1-411",
+   "limit": "인체급성유해성 : 25% 인체만성유해성 : 10% 생태유해성 : 25%",
+   "limitPct": 25,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [
+    {
+     "kind": "인체등유해성물질",
+     "no": "97-1-411",
+     "limit": "인체급성유해성 : 25% 인체만성유해성 : 10% 생태유해성 : 25%",
+     "note": ""
+    }
+   ],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=10039-54-0",
+   "pubchem": {
+    "cas": "10039-54-0",
+    "formula": "H8N2O6S",
+    "iupac": "hydroxyazanium;sulfate",
+    "cid": 24846,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/24846"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "염산히드록실아민",
+   "cas": "5470-11-1",
+   "en": "Hydroxyamine hydrochloride",
+   "kreachKo": "하이드록실아민수화염화물",
+   "kreachEn": "Hydroxylammonium chloride",
+   "ke": "KE-20602",
+   "mttrId": "21765",
+   "registered": "등록유예기간 없음",
+   "toxic": true,
+   "regNo": "97-1-411",
+   "limit": "인체급성유해성 : 25% 인체만성유해성 : 10% 생태유해성 : 25%",
+   "limitPct": 25,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [
+    {
+     "kind": "인체등유해성물질",
+     "no": "97-1-411",
+     "limit": "인체급성유해성 : 25% 인체만성유해성 : 10% 생태유해성 : 25%",
+     "note": ""
+    }
+   ],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=5470-11-1",
+   "pubchem": {
+    "cas": "5470-11-1",
+    "formula": "ClH4NO",
+    "iupac": "hydroxylamine;hydrochloride",
+    "cid": 443297,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/443297"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "페닐히드라진",
+   "cas": "100-63-0",
+   "en": "Phenylhydrazine",
+   "kreachKo": "페닐히드라진",
+   "kreachEn": "Phenylhydrazine",
+   "ke": "KE-28379",
+   "mttrId": "29521",
+   "registered": null,
+   "toxic": true,
+   "regNo": "97-1-335",
+   "limit": "인체급성유해성 : 1% 인체만성유해성 : 0.1% 생태유해성 : 25%",
+   "limitPct": 25,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [
+    {
+     "kind": "인체등유해성물질",
+     "no": "97-1-335",
+     "limit": "인체급성유해성 : 1% 인체만성유해성 : 0.1% 생태유해성 : 25%",
+     "note": ""
+    }
+   ],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=100-63-0",
+   "pubchem": {
+    "cas": "100-63-0",
+    "formula": "C6H8N2",
+    "iupac": "phenylhydrazine",
+    "cid": 7516,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/7516"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "1,1-디메틸히드라진",
+   "cas": "57-14-7",
+   "en": "1,1-Dimethylhydrazine",
+   "kreachKo": null,
+   "kreachEn": "1,1-Dimethylhydrazine",
+   "ke": "KE-11491",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=57-14-7",
+   "pubchem": {
+    "cas": "57-14-7",
+    "formula": "C2H8N2",
+    "iupac": "1,1-dimethylhydrazine",
+    "cid": 5976,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/5976"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "아조디이소부티로니트릴",
+   "cas": "78-67-1",
+   "en": "Azobisisobutyronitrile",
+   "kreachKo": "2,2’-아조비스",
+   "kreachEn": "2,2'-Azobis",
+   "ke": "KE-01998",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=78-67-1",
+   "pubchem": {
+    "cas": "78-67-1",
+    "formula": "C8H12N4",
+    "iupac": "2-(2-cyanopropan-2-yldiazenyl)-2-methylpropanenitrile",
+    "cid": 6547,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/6547"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "아조디카본아미드",
+   "cas": "123-77-3",
+   "en": "Azodicarbonamide",
+   "kreachKo": "아조다이카본아미드",
+   "kreachEn": "Azodicarbon amide",
+   "ke": "KE-09864",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=123-77-3",
+   "pubchem": {
+    "cas": "123-77-3",
+    "formula": "C2H4N4O2",
+    "iupac": "(E)-carbamoyliminourea",
+    "cid": 5462814,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/5462814"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "산소",
+   "cas": "7782-44-7",
+   "en": "Oxygen",
+   "kreachKo": null,
+   "kreachEn": "Oxygen",
+   "ke": "KE-27737",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=7782-44-7",
+   "pubchem": {
+    "cas": "7782-44-7",
+    "formula": "O2",
+    "iupac": "molecular oxygen",
+    "cid": 977,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/977"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "질소",
+   "cas": "7727-37-9",
+   "en": "Nitrogen",
+   "kreachKo": null,
+   "kreachEn": "Nitrogen",
+   "ke": "KE-25994",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=7727-37-9",
+   "pubchem": {
+    "cas": "7727-37-9",
+    "formula": "N2",
+    "iupac": "molecular nitrogen",
+    "cid": 947,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/947"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "아르곤",
+   "cas": "7440-37-1",
+   "en": "Argon",
+   "kreachKo": null,
+   "kreachEn": "Argon",
+   "ke": "KE-01907",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=7440-37-1",
+   "pubchem": {
+    "cas": "7440-37-1",
+    "formula": "Ar",
+    "iupac": "argon",
+    "cid": 23968,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/23968"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "이산화탄소",
+   "cas": "124-38-9",
+   "en": "Carbon Dioxide",
+   "kreachKo": null,
+   "kreachEn": "Carbon dioxide",
+   "ke": "KE-04683",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=124-38-9",
+   "pubchem": {
+    "cas": "124-38-9",
+    "formula": "CO2",
+    "iupac": "carbon dioxide",
+    "cid": 280,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/280"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "헬륨",
+   "cas": "7440-59-7",
+   "en": "Helium",
+   "kreachKo": null,
+   "kreachEn": "Helium",
+   "ke": "KE-18199",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=7440-59-7",
+   "pubchem": {
+    "cas": "7440-59-7",
+    "formula": "He",
+    "iupac": "helium",
+    "cid": 23987,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/23987"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "수소",
+   "cas": "1333-74-0",
+   "en": "Hydrogen",
+   "kreachKo": null,
+   "kreachEn": "Hydrogen",
+   "ke": "KE-20137",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=1333-74-0",
+   "pubchem": {
+    "cas": "1333-74-0",
+    "formula": "H2",
+    "iupac": "molecular hydrogen",
+    "cid": 783,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/783"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "프로판",
+   "cas": "74-98-6",
+   "en": "Propane",
+   "kreachKo": null,
+   "kreachEn": "Propane",
+   "ke": "KE-29258",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=74-98-6",
+   "pubchem": {
+    "cas": "74-98-6",
+    "formula": "C3H8",
+    "iupac": "propane",
+    "cid": 6334,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/6334"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "부탄",
+   "cas": "106-97-8",
+   "en": "Butane",
+   "kreachKo": null,
+   "kreachEn": "Butane",
+   "ke": "KE-03751",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=106-97-8",
+   "pubchem": {
+    "cas": "106-97-8",
+    "formula": "C4H10",
+    "iupac": "butane",
+    "cid": 7843,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/7843"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "액화석유가스",
+   "cas": "68476-85-7",
+   "en": "Petroleum gases, liquefied",
+   "kreachKo": null,
+   "kreachEn": "Petroleum gases, liquefied",
+   "ke": "KE-28191",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=68476-85-7",
+   "pubchem": null,
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "천연가스",
+   "cas": "74-82-8",
+   "en": "Methane",
+   "kreachKo": null,
+   "kreachEn": "Methane",
+   "ke": "KE-23181",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=74-82-8",
+   "pubchem": {
+    "cas": "74-82-8",
+    "formula": "CH4",
+    "iupac": "methane",
+    "cid": 297,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/297"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "아세틸렌",
+   "cas": "74-86-2",
+   "en": "Acetylene",
+   "kreachKo": null,
+   "kreachEn": "Ethyne; Acetylene",
+   "ke": "KE-14085",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=74-86-2",
+   "pubchem": {
+    "cas": "74-86-2",
+    "formula": "C2H2",
+    "iupac": "acetylene",
+    "cid": 6326,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/6326"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "에틸렌",
+   "cas": "74-85-1",
+   "en": "Ethylene",
+   "kreachKo": "에틸렌",
+   "kreachEn": "Ethylene",
+   "ke": "KE-13226",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=74-85-1",
+   "pubchem": {
+    "cas": "74-85-1",
+    "formula": "C2H4",
+    "iupac": "ethene",
+    "cid": 6325,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/6325"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "브롬화메틸",
+   "cas": "74-83-9",
+   "en": "Methyl Bromide",
+   "kreachKo": "브롬화 메틸",
+   "kreachEn": "Methyl bromide",
+   "ke": "KE-03676",
+   "mttrId": "4867",
+   "registered": null,
+   "toxic": true,
+   "regNo": "97-1-113",
+   "limit": "인체급성유해성 : 1% 생태유해성 : 25%",
+   "limitPct": 25,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [
+    {
+     "kind": "제한물질",
+     "no": "06-5-2",
+     "limit": "브롬화 메틸 및 이를 1% 이상 함유한 혼합물",
+     "note": "검역법에 의한 소독기준에서 정해진 검역용을 제외한 용도로는 제조, 수입, 판매, 보관?저장, 운반, 사용을 금지. 다만, 시험·검사·연구용 시약을 그 목적으로 제조, 수입, 판매, 보관?저장, 운반, 사용하는 경우는 제외"
+    }
+   ],
+   "regs": [
+    {
+     "kind": "인체등유해성물질",
+     "no": "97-1-113",
+     "limit": "인체급성유해성 : 1% 생태유해성 : 25%",
+     "note": ""
+    },
+    {
+     "kind": "제한물질",
+     "no": "06-5-2",
+     "limit": "브롬화 메틸 및 이를 1% 이상 함유한 혼합물",
+     "note": "검역법에 의한 소독기준에서 정해진 검역용을 제외한 용도로는 제조, 수입, 판매, 보관?저장, 운반, 사용을 금지. 다만, 시험·검사·연구용 시약을 그 목적으로 제조, 수입, 판매, 보관?저장, 운반, 사용하는 경우는 제외"
+    }
+   ],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=74-83-9",
+   "pubchem": {
+    "cas": "74-83-9",
+    "formula": "CH3Br",
+    "iupac": "bromomethane",
+    "cid": 6323,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/6323"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "포스핀",
+   "cas": "7803-51-2",
+   "en": "Phosphine",
+   "kreachKo": "포스핀",
+   "kreachEn": "Phosphine",
+   "ke": "KE-05-1012",
+   "mttrId": "37806",
+   "registered": null,
+   "toxic": true,
+   "regNo": "97-1-356",
+   "limit": "인체급성유해성 : 1% 생태유해성 : 25%",
+   "limitPct": 25,
+   "accident": {
+    "designated": true,
+    "no": "53",
+    "limitText": "포스핀 및 이를 1% 이상 함유한 혼합물",
+    "pct": 1
+   },
+   "restricted": [],
+   "regs": [
+    {
+     "kind": "인체등유해성물질",
+     "no": "97-1-356",
+     "limit": "인체급성유해성 : 1% 생태유해성 : 25%",
+     "note": ""
+    },
+    {
+     "kind": "사고대비물질",
+     "no": "53",
+     "limit": "포스핀 및 이를 1% 이상 함유한 혼합물",
+     "note": ""
+    }
+   ],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=7803-51-2",
+   "pubchem": {
+    "cas": "7803-51-2",
+    "formula": "H3P",
+    "iupac": "phosphane",
+    "cid": 24404,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/24404"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "아르신",
+   "cas": "7784-42-1",
+   "en": "Arsine",
+   "kreachKo": "아르신",
+   "kreachEn": "Arsenic hydride",
+   "ke": "KE-05-0149",
+   "mttrId": "36944",
+   "registered": null,
+   "toxic": true,
+   "regNo": "97-1-119(4)",
+   "limit": "인체급성유해성 : 1% 인체만성유해성 : 0.1% 생태유해성 : 25%",
+   "limitPct": 25,
+   "accident": {
+    "designated": true,
+    "no": "51",
+    "limitText": "아르신 또는 삼수소화 비소 및 이를 0.1% 이상 함유한 혼합물",
+    "pct": 0.1
+   },
+   "restricted": [],
+   "regs": [
+    {
+     "kind": "인체등유해성물질",
+     "no": "97-1-119(4)",
+     "limit": "인체급성유해성 : 1% 인체만성유해성 : 0.1% 생태유해성 : 25%",
+     "note": ""
+    },
+    {
+     "kind": "사고대비물질",
+     "no": "51",
+     "limit": "아르신 또는 삼수소화 비소 및 이를 0.1% 이상 함유한 혼합물",
+     "note": ""
+    }
+   ],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=7784-42-1",
+   "pubchem": {
+    "cas": "7784-42-1",
+    "formula": "AsH3",
+    "iupac": "arsane",
+    "cid": 23969,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/23969"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "디보란",
+   "cas": "19287-45-7",
+   "en": "CID 12544637",
+   "kreachKo": "디보란",
+   "kreachEn": "Diborane",
+   "ke": "KE-09913",
+   "mttrId": "11087",
+   "registered": null,
+   "toxic": true,
+   "regNo": "2025-1-1269",
+   "limit": "인체급성유해성 : 1%",
+   "limitPct": 1,
+   "accident": {
+    "designated": true,
+    "no": "56",
+    "limitText": "디보란 및 이를 25% 이상 함유한 혼합물",
+    "pct": 25
+   },
+   "restricted": [],
+   "regs": [
+    {
+     "kind": "인체등유해성물질",
+     "no": "2025-1-1269",
+     "limit": "인체급성유해성 : 1%",
+     "note": ""
+    },
+    {
+     "kind": "사고대비물질",
+     "no": "56",
+     "limit": "디보란 및 이를 25% 이상 함유한 혼합물",
+     "note": ""
+    }
+   ],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=19287-45-7",
+   "pubchem": {
+    "cas": "19287-45-7",
+    "formula": "B2H6",
+    "iupac": "borane",
+    "cid": 12544637,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/12544637"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "삼불화질소",
+   "cas": "7783-54-2",
+   "en": "Nitrogen trifluoride",
+   "kreachKo": null,
+   "kreachEn": "Nitrogen trifluoride; Nitrogen fluoride",
+   "ke": "KE-25997",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=7783-54-2",
+   "pubchem": {
+    "cas": "7783-54-2",
+    "formula": "F3N",
+    "iupac": null,
+    "cid": 24553,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/24553"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "삼불화염소",
+   "cas": "7790-91-2",
+   "en": "Chlorine trifluoride",
+   "kreachKo": null,
+   "kreachEn": "Chlorine trifluoride",
+   "ke": "KE-05488",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=7790-91-2",
+   "pubchem": {
+    "cas": "7790-91-2",
+    "formula": "ClF3",
+    "iupac": "trifluoro-lambda3-chlorane",
+    "cid": 24637,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/24637"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "사불화규소",
+   "cas": "7783-61-1",
+   "en": "Silicon tetrafluoride",
+   "kreachKo": "테트라플루오르화 규소",
+   "kreachEn": "Silicon tetrafluoride",
+   "ke": "KE-31045",
+   "mttrId": "32185",
+   "registered": null,
+   "toxic": true,
+   "regNo": "2025-1-1280",
+   "limit": "인체급성유해성 : 1%",
+   "limitPct": 1,
+   "accident": {
+    "designated": true,
+    "no": "97",
+    "limitText": "테트라플루오로 실리콘 및 이를 1% 이상 함유한 혼합물",
+    "pct": 1
+   },
+   "restricted": [],
+   "regs": [
+    {
+     "kind": "인체등유해성물질",
+     "no": "2025-1-1280",
+     "limit": "인체급성유해성 : 1%",
+     "note": ""
+    },
+    {
+     "kind": "사고대비물질",
+     "no": "97",
+     "limit": "테트라플루오로 실리콘 및 이를 1% 이상 함유한 혼합물",
+     "note": ""
+    }
+   ],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=7783-61-1",
+   "pubchem": {
+    "cas": "7783-61-1",
+    "formula": "F4Si",
+    "iupac": "tetrafluorosilane",
+    "cid": 24556,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/24556"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "테레핀유",
+   "cas": "8006-64-2",
+   "en": "Turpentine oil",
+   "kreachKo": null,
+   "kreachEn": "Turpentine oil",
+   "ke": "KE-35026",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=8006-64-2",
+   "pubchem": null,
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "염화칼슘",
+   "cas": "10043-52-4",
+   "en": "Calcium Chloride",
+   "kreachKo": "염화 칼슘",
+   "kreachEn": "Calcium Chloride",
+   "ke": "KE-04496",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=10043-52-4",
+   "pubchem": {
+    "cas": "10043-52-4",
+    "formula": "CaCl2",
+    "iupac": "calcium dichloride",
+    "cid": 5284359,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/5284359"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "황산구리",
+   "cas": "7758-98-7",
+   "en": "Copper Sulfate",
+   "kreachKo": null,
+   "kreachEn": "Copper sulfate",
+   "ke": "KE-08956",
+   "mttrId": "10132",
+   "registered": "등록유예기간 없음",
+   "toxic": true,
+   "regNo": "2022-1-1101",
+   "limit": "생태유해성 : 1%",
+   "limitPct": 1,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [
+    {
+     "kind": "인체등유해성물질",
+     "no": "2022-1-1101",
+     "limit": "생태유해성 : 1%",
+     "note": ""
+    }
+   ],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=7758-98-7",
+   "pubchem": {
+    "cas": "7758-98-7",
+    "formula": "CuO4S",
+    "iupac": "copper sulfate",
+    "cid": 24462,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/24462"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "황산니켈",
+   "cas": "7786-81-4",
+   "en": "Nickel Sulfate",
+   "kreachKo": "황산니켈",
+   "kreachEn": "Nickel sulfate",
+   "ke": "KE-25867",
+   "mttrId": "43162",
+   "registered": "등록유예기간 없음",
+   "toxic": true,
+   "regNo": "2010-1-609",
+   "limit": "인체급성유해성 : 25% 인체만성유해성 : 0.1% 생태유해성 : 25%",
+   "limitPct": 25,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [
+    {
+     "kind": "인체등유해성물질",
+     "no": "2010-1-609",
+     "limit": "인체급성유해성 : 25% 인체만성유해성 : 0.1% 생태유해성 : 25%",
+     "note": ""
+    }
+   ],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=7786-81-4",
+   "pubchem": {
+    "cas": "7786-81-4",
+    "formula": "NiO4S",
+    "iupac": "nickel(2+) sulfate",
+    "cid": 24586,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/24586"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "염화제이철",
+   "cas": "7705-08-0",
+   "en": "Iron chloride (FeCl3)",
+   "kreachKo": null,
+   "kreachEn": "Iron trichloride",
+   "ke": "KE-21134",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=7705-08-0",
+   "pubchem": {
+    "cas": "7705-08-0",
+    "formula": "Cl3Fe",
+    "iupac": "trichloroiron",
+    "cid": 24380,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/24380"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "중크롬산암모늄",
+   "cas": "7789-09-5",
+   "en": "Ammonium dichromate",
+   "kreachKo": "중크롬산암모늄",
+   "kreachEn": "ammonium dichromate",
+   "ke": "KE-01653",
+   "mttrId": "2848",
+   "registered": "등록유예기간 없음",
+   "toxic": true,
+   "regNo": "99-1-506",
+   "limit": "인체급성유해성 : 1% 인체만성유해성 : 0.1% 생태유해성 : 25%",
+   "limitPct": 25,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [
+    {
+     "kind": "제한물질",
+     "no": "06-5-10",
+     "limit": "크로뮴(6+)화합물[Chromium(6+) compounds; 18540-29-9] 및 이를 0.1% 이상 함유한 혼합물",
+     "note": "1. 다음 각 호의 어느 하나에 해당하는 용도로는 제조, 수입, 판매, 보관·저장, 운반, 사용을 금지한다. 가. 물탱크 방청도료 용도 나. 페인트 용도. 다만, 다음의 어느 하나에 해당하는 경우는 제외한다. 1) 「항공안전법」제2조에 따른 항공기 또는 「항공우주산업개발촉진법」제2조에 따른 항공기와 우주비행체 및 그 부품·부분품의 제작, 유지·보수에 사용하는 경우 및 이 목적으로 제조, 수입, 판매, 보관·저장, 운반하는 경우 2) 「군수품관리법」제2조 및 「방위사업법」제3조제2호에 따른 군수품(「군수품관리법」제3조에 따른 통상품은 제외) 및 그 부품·부분품의 제작, 유지·보수에 사용하는 경우 및 이 목적으로 제조, 수입, 판매, 보관·저장, 운반하는 경우 3) 강판·코일의 표면처리용도로 사용하는 경우(도장과 건조가 사업장 내에서만 이루어지고, 건조 후 크로뮴(3+)화합물로 전량 전환되는 경우에 한한다) 및 이 목적으로 제조, 수입, 판매, 보관·저장, 운반하는 경우 ※ 화관법 관련 취급제한 시행일은 고시 2021-295호의 부칙을 참고하시기 바랍니다"
+    }
+   ],
+   "regs": [
+    {
+     "kind": "인체등유해성물질",
+     "no": "99-1-506",
+     "limit": "인체급성유해성 : 1% 인체만성유해성 : 0.1% 생태유해성 : 25%",
+     "note": ""
+    },
+    {
+     "kind": "제한물질",
+     "no": "06-5-10",
+     "limit": "크로뮴(6+)화합물[Chromium(6+) compounds; 18540-29-9] 및 이를 0.1% 이상 함유한 혼합물",
+     "note": "1. 다음 각 호의 어느 하나에 해당하는 용도로는 제조, 수입, 판매, 보관·저장, 운반, 사용을 금지한다. 가. 물탱크 방청도료 용도 나. 페인트 용도. 다만, 다음의 어느 하나에 해당하는 경우는 제외한다. 1) 「항공안전법」제2조에 따른 항공기 또는 「항공우주산업개발촉진법」제2조에 따른 항공기와 우주비행체 및 그 부품·부분품의 제작, 유지·보수에 사용하는 경우 및 이 목적으로 제조, 수입, 판매, 보관·저장, 운반하는 경우 2) 「군수품관리법」제2조 및 「방위사업법」제3조제2호에 따른 군수품(「군수품관리법」제3조에 따른 통상품은 제외) 및 그 부품·부분품의 제작, 유지·보수에 사용하는 경우 및 이 목적으로 제조, 수입, 판매, 보관·저장, 운반하는 경우 3) 강판·코일의 표면처리용도로 사용하는 경우(도장과 건조가 사업장 내에서만 이루어지고, 건조 후 크로뮴(3+)화합물로 전량 전환되는 경우에 한한다) 및 이 목적으로 제조, 수입, 판매, 보관·저장, 운반하는 경우 ※ 화관법 관련 취급제한 시행일은 고시 2021-295호의 부칙을 참고하시기 바랍니다"
+    }
+   ],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=7789-09-5",
+   "pubchem": {
+    "cas": "7789-09-5",
+    "formula": "Cr2H8N2O7",
+    "iupac": "diazanium;oxido-(oxido(dioxo)chromio)oxy-dioxochromium",
+    "cid": 24600,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/24600"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "요오드",
+   "cas": "7553-56-2",
+   "en": "Iodine",
+   "kreachKo": null,
+   "kreachEn": "Iodine",
+   "ke": "KE-21023",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=7553-56-2",
+   "pubchem": {
+    "cas": "7553-56-2",
+    "formula": "I2",
+    "iupac": "molecular iodine",
+    "cid": 807,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/807"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "과요오드산칼륨",
+   "cas": "7790-21-8",
+   "en": "Potassium periodate",
+   "kreachKo": null,
+   "kreachEn": "Potassium periodate",
+   "ke": "KE-29179",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=7790-21-8",
+   "pubchem": {
+    "cas": "7790-21-8",
+    "formula": "IKO4",
+    "iupac": "potassium periodate",
+    "cid": 516896,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/516896"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "수소화붕소나트륨",
+   "cas": "16940-66-2",
+   "en": "Sodium borohydride",
+   "kreachKo": null,
+   "kreachEn": "Sodium borohydride; Sodium tetrahydroborate",
+   "ke": "KE-31365",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=16940-66-2",
+   "pubchem": {
+    "cas": "16940-66-2",
+    "formula": "BH4Na",
+    "iupac": "sodium boranuide",
+    "cid": 4311764,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/4311764"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "염화리튬",
+   "cas": "7447-41-8",
+   "en": "Lithium Chloride",
+   "kreachKo": null,
+   "kreachEn": "Lithium chloride",
+   "ke": "KE-22552",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=7447-41-8",
+   "pubchem": {
+    "cas": "7447-41-8",
+    "formula": "ClLi",
+    "iupac": "lithium chloride",
+    "cid": 433294,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/433294"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "브롬",
+   "cas": "7726-95-6",
+   "en": "Bromine",
+   "kreachKo": "브롬",
+   "kreachEn": "Bromine",
+   "ke": "KE-03605",
+   "mttrId": "4796",
+   "registered": "등록유예기간 없음",
+   "toxic": true,
+   "regNo": "97-1-111",
+   "limit": "인체급성유해성 : 1% 생태유해성 : 25%",
+   "limitPct": 25,
+   "accident": {
+    "designated": true,
+    "no": "76",
+    "limitText": "브롬 및 이를 1% 이상 함유한 혼합물",
+    "pct": 1
+   },
+   "restricted": [],
+   "regs": [
+    {
+     "kind": "인체등유해성물질",
+     "no": "97-1-111",
+     "limit": "인체급성유해성 : 1% 생태유해성 : 25%",
+     "note": ""
+    },
+    {
+     "kind": "사고대비물질",
+     "no": "76",
+     "limit": "브롬 및 이를 1% 이상 함유한 혼합물",
+     "note": ""
+    }
+   ],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=7726-95-6",
+   "pubchem": {
+    "cas": "7726-95-6",
+    "formula": "Br2",
+    "iupac": "molecular bromine",
+    "cid": 24408,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/24408"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "수은",
+   "cas": "7439-97-6",
+   "en": "Mercury",
+   "kreachKo": "수은",
+   "kreachEn": "Mercury(Inorganic metal)",
+   "ke": "KE-23117",
+   "mttrId": "24276",
+   "registered": "등록유예기간 없음",
+   "toxic": true,
+   "regNo": "97-1-140",
+   "limit": "인체급성유해성 : 1% 인체만성유해성 : 0.3% 생태유해성 : 25%",
+   "limitPct": 25,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [
+    {
+     "kind": "인체등유해성물질",
+     "no": "97-1-140",
+     "limit": "인체급성유해성 : 1% 인체만성유해성 : 0.3% 생태유해성 : 25%",
+     "note": "시행일: 2026년 12월 19일"
+    }
+   ],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=7439-97-6",
+   "pubchem": {
+    "cas": "7439-97-6",
+    "formula": "Hg",
+    "iupac": "mercury",
+    "cid": 23931,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/23931"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "황산제일철",
+   "cas": "7720-78-7",
+   "en": "Ferrous Sulfate",
+   "kreachKo": null,
+   "kreachEn": "Iron sulfate",
+   "ke": "KE-21121",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=7720-78-7",
+   "pubchem": {
+    "cas": "7720-78-7",
+    "formula": "FeO4S",
+    "iupac": "iron(2+) sulfate",
+    "cid": 24393,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/24393"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "글리옥살",
+   "cas": "107-22-2",
+   "en": "Glyoxal",
+   "kreachKo": null,
+   "kreachEn": "Oxalaldehyde; Glyoxal",
+   "ke": "KE-27447",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=107-22-2",
+   "pubchem": {
+    "cas": "107-22-2",
+    "formula": "C2H2O2",
+    "iupac": "oxaldehyde",
+    "cid": 7860,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/7860"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "아세토페논",
+   "cas": "98-86-2",
+   "en": "Acetophenone",
+   "kreachKo": "아세토페논",
+   "kreachEn": "1-Phenylethanone",
+   "ke": "KE-28355",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=98-86-2",
+   "pubchem": {
+    "cas": "98-86-2",
+    "formula": "C8H8O",
+    "iupac": "1-phenylethanone",
+    "cid": 7410,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/7410"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "시클로헥사논",
+   "cas": "108-94-1",
+   "en": "Cyclohexanone",
+   "kreachKo": "사이클로헥사논",
+   "kreachEn": "Cyclohexanone",
+   "ke": "KE-09188",
+   "mttrId": "10364",
+   "registered": null,
+   "toxic": true,
+   "regNo": "2023-1-1131",
+   "limit": "인체급성유해성 : 25%",
+   "limitPct": 25,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [
+    {
+     "kind": "인체등유해성물질",
+     "no": "2023-1-1131",
+     "limit": "인체급성유해성 : 25%",
+     "note": ""
+    }
+   ],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=108-94-1",
+   "pubchem": {
+    "cas": "108-94-1",
+    "formula": "C6H10O",
+    "iupac": "cyclohexanone",
+    "cid": 7967,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/7967"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "메틸시클로헥산",
+   "cas": "108-87-2",
+   "en": "Methylcyclohexane",
+   "kreachKo": "메틸사이클로헥산",
+   "kreachEn": "Methylcyclohexane",
+   "ke": "KE-23691",
+   "mttrId": "24849",
+   "registered": null,
+   "toxic": true,
+   "regNo": "2024-1-1200",
+   "limit": "생태유해성 : 25%",
+   "limitPct": 25,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [
+    {
+     "kind": "인체등유해성물질",
+     "no": "2024-1-1200",
+     "limit": "생태유해성 : 25%",
+     "note": ""
+    }
+   ],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=108-87-2",
+   "pubchem": {
+    "cas": "108-87-2",
+    "formula": "C7H14",
+    "iupac": "methylcyclohexane",
+    "cid": 7962,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/7962"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "시클로펜탄",
+   "cas": "287-92-3",
+   "en": "Cyclopentane",
+   "kreachKo": null,
+   "kreachEn": "Cyclopentane",
+   "ke": "KE-09297",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=287-92-3",
+   "pubchem": {
+    "cas": "287-92-3",
+    "formula": "C5H10",
+    "iupac": "cyclopentane",
+    "cid": 9253,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/9253"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "n-펜탄",
+   "cas": "109-66-0",
+   "en": "Pentane",
+   "kreachKo": null,
+   "kreachEn": "Pentane",
+   "ke": "KE-27968",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=109-66-0",
+   "pubchem": {
+    "cas": "109-66-0",
+    "formula": "C5H12",
+    "iupac": "pentane",
+    "cid": 8003,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/8003"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "n-옥탄",
+   "cas": "111-65-9",
+   "en": "Octane",
+   "kreachKo": "옥테인",
+   "kreachEn": "Octane",
+   "ke": "KE-26612",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=111-65-9",
+   "pubchem": {
+    "cas": "111-65-9",
+    "formula": "C8H18",
+    "iupac": "octane",
+    "cid": 356,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/356"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "이소옥탄",
+   "cas": "540-84-1",
+   "en": "2,2,4-Trimethylpentane",
+   "kreachKo": null,
+   "kreachEn": "2,2,4-Trimethylpentane",
+   "ke": "KE-34634",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=540-84-1",
+   "pubchem": {
+    "cas": "540-84-1",
+    "formula": "C8H18",
+    "iupac": "2,2,4-trimethylpentane",
+    "cid": 10907,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/10907"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "이소프렌",
+   "cas": "78-79-5",
+   "en": "Isoprene",
+   "kreachKo": "이소프렌",
+   "kreachEn": "isoprene",
+   "ke": "KE-23526",
+   "mttrId": "24684",
+   "registered": "등록유예기간 없음",
+   "toxic": true,
+   "regNo": "2019-1-932",
+   "limit": "인체만성유해성 : 0.1%",
+   "limitPct": 0.1,
+   "accident": {
+    "designated": true,
+    "no": "78",
+    "limitText": "이소프렌 및 이를 25% 이상 함유한 혼합물",
+    "pct": 25
+   },
+   "restricted": [],
+   "regs": [
+    {
+     "kind": "인체등유해성물질",
+     "no": "2019-1-932",
+     "limit": "인체만성유해성 : 0.1%",
+     "note": ""
+    },
+    {
+     "kind": "사고대비물질",
+     "no": "78",
+     "limit": "이소프렌 및 이를 25% 이상 함유한 혼합물",
+     "note": ""
+    }
+   ],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=78-79-5",
+   "pubchem": {
+    "cas": "78-79-5",
+    "formula": "C5H8",
+    "iupac": "2-methylbuta-1,3-diene",
+    "cid": 6557,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/6557"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "부타디엔",
+   "cas": "106-99-0",
+   "en": "1,3-Butadiene",
+   "kreachKo": "1,3-부타디엔",
+   "kreachEn": "1,3-Butadiene",
+   "ke": "KE-03719",
+   "mttrId": "4910",
+   "registered": "등록유예기간 없음",
+   "toxic": true,
+   "regNo": "2014-1-693",
+   "limit": "인체만성유해성 : 0.1%",
+   "limitPct": 0.1,
+   "accident": {
+    "designated": true,
+    "no": "100",
+    "limitText": "1,3-부타디엔 및 이를 25% 이상 함유한 혼합물",
+    "pct": 25
+   },
+   "restricted": [],
+   "regs": [
+    {
+     "kind": "인체등유해성물질",
+     "no": "2014-1-693",
+     "limit": "인체만성유해성 : 0.1%",
+     "note": ""
+    },
+    {
+     "kind": "사고대비물질",
+     "no": "100",
+     "limit": "1,3-부타디엔 및 이를 25% 이상 함유한 혼합물",
+     "note": ""
+    }
+   ],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=106-99-0",
+   "pubchem": {
+    "cas": "106-99-0",
+    "formula": "C4H6",
+    "iupac": "buta-1,3-diene",
+    "cid": 7845,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/7845"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "1,2-디클로로에틸렌",
+   "cas": "540-59-0",
+   "en": "1,2-Dichloroethylene",
+   "kreachKo": "1,2-다이클로로에틸렌",
+   "kreachEn": "1,2-Dichloroethylene",
+   "ke": "KE-05-0461",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=540-59-0",
+   "pubchem": {
+    "cas": "540-59-0",
+    "formula": "C2H2Cl2",
+    "iupac": "1,2-dichloroethene",
+    "cid": 10900,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/10900"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "차아염소산리튬",
+   "cas": "13840-33-0",
+   "en": "Lithium hypochlorite",
+   "kreachKo": null,
+   "kreachEn": "Lithium hypochlorite",
+   "ke": "KE-22572",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=13840-33-0",
+   "pubchem": {
+    "cas": "13840-33-0",
+    "formula": "ClLiO",
+    "iupac": "lithium hypochlorite",
+    "cid": 23665767,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/23665767"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "수소화붕소칼륨",
+   "cas": "13762-51-1",
+   "en": "Potassium borohydride",
+   "kreachKo": null,
+   "kreachEn": "Tetrahydroborate(1-), potassium; Potassium tetrahydroborate",
+   "ke": "KE-33449",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=13762-51-1",
+   "pubchem": {
+    "cas": "13762-51-1",
+    "formula": "BH4K",
+    "iupac": "potassium boranuide",
+    "cid": 4192641,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/4192641"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "염화철",
+   "cas": "7758-94-3",
+   "en": "Ferrous Chloride",
+   "kreachKo": "염화 제일철",
+   "kreachEn": "Iron dichloride",
+   "ke": "KE-21085",
+   "mttrId": null,
+   "registered": null,
+   "toxic": false,
+   "regNo": null,
+   "limit": null,
+   "limitPct": null,
+   "accident": {
+    "designated": false
+   },
+   "restricted": [],
+   "regs": [],
+   "url": "https://kreach.mcee.go.kr/repwrt/mttr/kr/mttrList.do?searchCasnoKeyword=7758-94-3",
+   "pubchem": {
+    "cas": "7758-94-3",
+    "formula": "Cl2Fe",
+    "iupac": "dichloroiron",
+    "cid": 24458,
+    "url": "https://pubchem.ncbi.nlm.nih.gov/compound/24458"
+   },
+   "source": "KReACH 실시간 조회",
+   "queriedAt": "2026-12-29"
+  }
+ ],
+ "identityOnly": [
+  {
+   "ko": "탄화알루미늄",
+   "cas": "1299-86-1",
+   "en": "Aluminum carbide (Al4C3)",
+   "formula": "C3Al4",
+   "cid": 16685054,
+   "url": "https://pubchem.ncbi.nlm.nih.gov/compound/16685054",
+   "queriedAt": "2026-12-29"
+  },
+  {
+   "ko": "질산크롬",
+   "cas": "7789-02-8",
+   "en": "Chromium nitrate nonahydrate",
+   "formula": "CrH18N3O18",
+   "cid": 9887206,
+   "url": "https://pubchem.ncbi.nlm.nih.gov/compound/9887206",
+   "queriedAt": "2026-12-29"
+  }
+ ]
+}

@@ -1,0 +1,348 @@
+{
+ "at": "2026-12-30T01:30:06.227Z",
+ "passed": 64,
+ "failed": 0,
+ "failures": [],
+ "results": [
+  {
+   "label": "계산기 패널 표시",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "히어로·업로드 영역 렌더",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "예시 3행 자동 분류",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "총 R 2.33배",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "혼재 경고 2건(별표19+별표18)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "다법규 카드 3물질 확인",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "하위 탭 2개(지정수량 계산기 · 기상청 기상정보)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "기상청 탭 전환 시 계산기 숨김·기상 패널 표시",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "지정수량 계산기 탭 복귀 시 입력 유지",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "비우기 후 1빈행",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "헤더 11컬럼 자동 매핑",
+   "ok": true,
+   "detail": "name,clsHint,solubility,qty,unit,threshold,thresholdUnit,density,facility,location,note"
+  },
+  {
+   "label": "매핑 안내에 행 수 표시",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "5행 반영",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "총 R 3.71배 (톨루엔1 + 아세톤0.375 + 질산칼륨0.333 + 과산화수소0.5 + 경유1.5)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "유별 자동 분류 배지(제4류·제1류·제6류)",
+   "ok": true,
+   "detail": "제4류 · 제1석유류(비수용성) / 제4류 · 제1석유류(수용성) / 제1류 · 질산염류 / 제6류 · 과산화수소 / 제4류 · 제2석유류(비수용성)"
+  },
+  {
+   "label": "아세톤 수용성 400L → R 0.38",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "유별 보기 — 제4류 소계 2.88배 · 비중 77.5%",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "CSV 헤더 자동 매핑(물질명·저장량·메모·밀도)",
+   "ok": true,
+   "detail": "name,qty,unit,facility,location,note,density"
+  },
+  {
+   "label": "11행으로 추가 반영",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "총 R 5.96배",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "밀도 환산 행(톨루엔 174kg·0.87 → R 1.00)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "밀도 환산 안내 문구",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "확인 필요 2건(에틸벤질에테르·미확인물질XYZ)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "혼재 금지 경고 2건 이상",
+   "ok": true,
+   "detail": "10"
+  },
+  {
+   "label": "별표 18 Ⅲ.3 황린↔금수성물질 금지 카드",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "제1류×제4류 혼재 불가(별표 19) 카드",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "제1류×제6류 조건부 허용(별표 18 나목) 카드",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "혼재 매트릭스 6×6 렌더(셀 36개)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "옥내저장소 R 소계 3.46배",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "제조소 R 소계 1.00배 · 옥외탱크저장소 1.50배",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "옥내저장소 제조소등 설치허가 대상 표시",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "시설 법적 기준 6항목(설치허가·예방규정·정기점검·정기검사·자체소방대·안전관리자)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "옥내저장소 예방규정 기준 150배 안내",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "다법규 카드 10물질(중복 톨루엔 묶음)",
+   "ok": true,
+   "detail": "10"
+  },
+  {
+   "label": "벤젠 — 내장 DB · 유독물질·사고대비·특별관리",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "벤젠 — 화관법 계획서·영업 안내",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "경유 — KReACH 확장 DB",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "에틸벤질에테르 — KReACH 실시간 조회 결과",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "미확인물질XYZ — 지어내지 않고 미확인·확인 필요",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "/api/chem-search 호출됨(실시간 경로)",
+   "ok": true,
+   "detail": "calls=1"
+  },
+  {
+   "label": "실시간 조회 후 상태 배지 — 확인 필요 1건(미확인물질XYZ만)",
+   "ok": true,
+   "detail": "확인 필요 1건"
+  },
+  {
+   "label": "결과 엑셀 6시트",
+   "ok": true,
+   "detail": "요약,품목별,유별 집계,제조소등별 집계,혼재 점검,다법규 확인"
+  },
+  {
+   "label": "품목별 시트 12행(헤더+11)",
+   "ok": true,
+   "detail": "12"
+  },
+  {
+   "label": "품목별 시트에 제조소등·R값·CAS·화관법·화평법·산안법 헤더",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "다법규 시트에 벤젠·에틸벤질에테르·미확인 규제 요약",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "제조소등별 집계 시트 — 옥내저장소·제조소·옥외탱크저장소·예방규정",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "혼재 점검 시트 — 별표19·별표18 금지",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "결과 CSV UTF-8 BOM",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "결과 CSV 섹션(요약·품목별·유별·제조소등별·혼재·다법규)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "샘플 Excel 2시트(양식·작성안내) + 헤더 일치",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "샘플 CSV UTF-8 BOM + 헤더",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "행 추가 → 12행",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "메탄올 자동 분류(제4류·알코올류) + R 1.00",
+   "ok": true,
+   "detail": "제4류 · 알코올류"
+  },
+  {
+   "label": "추가 행 반영 후 총 R 6.96배",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "행 삭제 → 11행 · 총 R 5.96배 복귀",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "수량 편집(톨루엔 200→300L) → R 1.50 · 총 6.46배",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "수량 되돌림 → 총 5.96배",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "#chem 패널 전환",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "#chemInput에 벤젠 채워짐",
+   "ok": true,
+   "detail": "벤젠"
+  },
+  {
+   "label": "모바일 11행 반영 · 총 R 5.96배",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "모바일 가로 넘침 없음",
+   "ok": true,
+   "detail": "{\"sw\":390,\"iw\":390}"
+  },
+  {
+   "label": "모바일에서 페이지 오류 없음",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "JS 페이지 오류 없음(데스크톱)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "콘솔 오류 없음(외부 리소스 404 제외)",
+   "ok": true,
+   "detail": ""
+  }
+ ],
+ "apiCalls": 2,
+ "screenshots": [
+  "desktop-1440-01-class.png",
+  "desktop-1440-03-facility.png",
+  "desktop-1440-04-mixing.png",
+  "desktop-1440-05-multilaw.png",
+  "desktop-1440-06-legal.png",
+  "downloaded-template.csv",
+  "downloaded-template.xlsx",
+  "mobile-390-01-top-rows.png",
+  "mobile-390-02-summary.png",
+  "mobile-390-03-class-list.png",
+  "mobile-390-04-facility.png",
+  "mobile-390-05-mixing.png",
+  "mobile-390-06-multilaw.png",
+  "result-report.csv",
+  "result-report.xlsx",
+  "sample-upload.csv",
+  "sample-upload.xlsx"
+ ]
+}
