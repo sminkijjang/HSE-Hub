@@ -2,19 +2,23 @@
    HSE-Hub — 실무도구: 기상청 실시간 기상정보 (화학사고 CA 비상대응)
    ------------------------------------------------------------
    · 현장 실무 > 실무 도구 > 계산기(calc) 패널의 하위 탭 「기상청 기상정보」.
+   · 지역 선택 바로 아래 2개 모드 탭 — 「실시간·예보 (오늘~3일)」 ↔ 「과거 장기 이력 (7일~20년)」.
    · api/kma-weather.js(서버)에서 기상청 초단기실황·초단기예보·단기예보를
      받아 지역별로 기온·습도·풍향·풍속·풍하방향·강수·체감온도를 표시한다.
-   · 도시별 상세지역 2단 선택(1차 시·도 → 2차 시·군·구·일반구·주요 산단) + 통합 검색.
-   · 기한 설정(6시간·24시간·48시간·전체(최대 3일)·직접 지정)으로 선택한 기한 내
-     예보만 표·CSV·Excel에 반영한다.
+   · 도시별 상세지역 2단 선택(1차 시·도 → 2차 시·군·구·일반구·주요 산단) + 통합 검색(입력칸 우측 「검색」 버튼·Enter).
+   · 예보 기간(최대 3일) 설정(6시간·24시간·48시간·전체(최대 3일)·직접 지정)으로 선택한 기한 내
+     예보만 표·CSV·Excel에 반영한다. `직접 지정`은 날짜(오늘~3일 날짜만)·시각(00:00~23:00) 셀렉트 4개와
+     「예보 조회」 버튼이고, 셀렉트 변경 시 자동 반영·버튼 클릭 시 피드백을 보여 준다.
    · 필요 데이터 항목 선택(기온·체감온도·상대습도·풍속·풍향·풍하방향·강수·하늘상태) —
      선택 해제한 항목은 화면 예보 표와 CSV/Excel 열에서 제외된다.
    · 조회 결과(실황 + 시간별 예보)를 CSV(UTF-8 BOM) · Excel(.xlsx) 로
      브라우저에서 바로 내려받는다(외부 라이브러리 0 · 0원).
    · 실황·예보 기준시각과 경과 시간(3시간 이상 경과 시 주의), 데이터 출처
      (기상청 초단기실황·초단기예보·단기예보), CA 참고 불확실성을 카드·예보 표 상단·
-     CSV/Excel에 함께 표시한다. 수치는 toStrictFiniteNumber로만 해석하고 풍속은
-     0~100 m/s 물리 유효 범위만 인정한다(초과 시 「관측 불가」).
+     CSV/Excel에 함께 표시한다. 경과 분·신선도는 렌더링·다운로드 시점의 Date.now() 기준으로
+     매번 다시 계산하고, 관측시각이 미래(ageMin < 0)이면 「관측시각 확인 불가(미래 시각)」·
+     unknown 으로 처리하며, stale/unknown/미래 시각일 때 CA 풍향은 현재 바람으로 단정하지 않는다.
+     수치는 toStrictFiniteNumber로만 해석하고 풍속은 0~100 m/s 물리 유효 범위만 인정한다(초과 시 「관측 불가」).
    · 브라우저에서는 window.HKMA, Node(단위 테스트)에서는 module.exports.
    ============================================================ */
 (function (root, factory) {
@@ -56,6 +60,7 @@
   var MAX_WIND_SPEED_MS = 100;
   var WIND_STATE_LABELS = { calm: '정온(무풍)', unknown: '관측 불가' };
   var STALE_THRESHOLD_MIN = 180;
+  var FUTURE_OBS_TEXT = '관측시각 확인 불가(미래 시각)';   /* 관측·발표시각이 현재보다 미래일 때 표기 */
   var DATA_SOURCES = {
     ncst: '기상청 초단기실황(getUltraSrtNcst)',
     ufcst: '기상청 초단기예보(getUltraSrtFcst)',
@@ -135,20 +140,43 @@
     var sp = validWindSpeed(r && r.windSpeedMs);
     return sp === null ? '—' : fmtNum(sp, 1) + ' m/s';
   }
-  /* CA 비상대응 참고 문구 — 정온/관측 불가일 때 풍하 방향을 단정하지 않는다. */
-  function caWindOf(c) {
+  /* CA 비상대응 참고 문구 — 정온/관측 불가일 때 풍하 방향을 단정하지 않는다.
+     둘째 인자 fr(실황 신선도 항목, 또는 {observed:{...}})가 stale·unknown·미래 시각이면
+     "현재 바람은 ~"으로 단정하지 않고 마지막 관측 시각 + 현장 확인 경고를 붙인다. */
+  function caStaleGuardOf(fr) {
+    var f = (fr && fr.observed) ? fr.observed : fr;
+    if (!f || typeof f !== 'object') return null;
+    var future = !!f.future || (typeof f.ageMin === 'number' && f.ageMin < 0);
+    var status = f.status ? String(f.status) : '';
+    if (!future && status !== 'stale' && status !== 'unknown' && f.stale !== true) return null;
+    return { future: future, label: f.label ? String(f.label) : '', ageText: f.ageText ? String(f.ageText) : '' };
+  }
+  function caStaleNoteOf(g) {
+    var when = g.label || '관측시각 미상';
+    if (g.future) return '마지막 관측 시각 ' + when + '(' + FUTURE_OBS_TEXT + ') 기준입니다.';
+    return '마지막 관측 시각 ' + when + (g.ageText ? ' · 경과 ' + g.ageText : '') + ' 기준입니다.';
+  }
+  var CA_STALE_WARNING = '관측 경과(또는 시각 확인 불가)로 현재 풍향과 다를 수 있으므로 현장 풍향계·연기 흐름을 직접 확인하세요.';
+  function caWindOf(c, fr) {
     c = c || {};
     var st = windStateOf(c);
+    var g = caStaleGuardOf(fr);
     if (st === 'calm') {
-      return '현재 풍속 ' + fmtNum(validWindSpeed(c.windSpeedMs), 1) + ' m/s로 정온(무풍) 상태입니다. 바람이 사실상 없어 풍향·풍하 방향을 특정할 수 없습니다. 국지 기류·지형·건물 영향으로 방향이 바뀔 수 있으므로 현장 풍향계·연기 흐름으로 직접 확인하세요.';
+      var calmBody = '풍속 ' + fmtNum(validWindSpeed(c.windSpeedMs), 1) + ' m/s로 정온(무풍) 상태입니다. 바람이 사실상 없어 풍향·풍하 방향을 특정할 수 없습니다. 국지 기류·지형·건물 영향으로 방향이 바뀔 수 있으므로 현장 풍향계·연기 흐름으로 직접 확인하세요.';
+      if (!g) return '현재 ' + calmBody;
+      return caStaleNoteOf(g) + ' ' + calmBody + ' ' + CA_STALE_WARNING;
     }
     if (st === 'unknown') {
-      return '풍향·풍속 자료가 결측이거나 정상 범위(풍향 0~360°, 풍속 0~100 m/s)를 벗어난 이상치여서 풍향·풍하 방향을 판단할 수 없습니다. 방향을 추정하지 말고 현장 풍향계·연기 흐름으로 직접 확인하세요.';
+      var unkBody = '풍향·풍속 자료가 결측이거나 정상 범위(풍향 0~360°, 풍속 0~100 m/s)를 벗어난 이상치여서 풍향·풍하 방향을 판단할 수 없습니다. 방향을 추정하지 말고 현장 풍향계·연기 흐름으로 직접 확인하세요.';
+      if (!g) return unkBody;
+      return caStaleNoteOf(g) + ' ' + unkBody + ' ' + CA_STALE_WARNING;
     }
     var fromKo = String(c.windDirLabel).replace(/풍$/, '');
     var toKo = String(c.downwindDirLabel).replace(/쪽$/, '');
-    return '현재 바람은 ' + c.windDirLabel + '(' + Math.round(c.windDirDeg) + '°)으로 ' + fromKo + '에서 ' + toKo +
+    var dirPart = c.windDirLabel + '(' + Math.round(c.windDirDeg) + '°)으로 ' + fromKo + '에서 ' + toKo +
       ' 방향으로 붑니다. 풍하 방향은 ' + c.downwindDirLabel + '(' + Math.round(c.downwindDeg) + '°, ' + (c.downwindDir16En || '') + ')입니다.';
+    if (!g) return '현재 바람은 ' + dirPart;
+    return caStaleNoteOf(g) + ' 바람은 ' + dirPart + ' ' + CA_STALE_WARNING + ' 현재 풍향·풍하는 현장 확인 결과로 판단하세요.';
   }
 
   /* ------------------------------ 신선도 · 출처 · 불확실성 ------------------------------ */
@@ -178,58 +206,76 @@
   }
   function formatAgeMinutes(min) {
     if (min === null || min === undefined || min === '' || !isFinite(toStrictFiniteNumber(min))) return '확인 불가';
-    var v = Math.max(0, Math.round(Number(min)));
+    var raw = Number(min);
+    if (raw < 0) return FUTURE_OBS_TEXT;   /* 미래 시각을 0분으로 표시하지 않는다 */
+    var v = Math.round(raw);
     if (v < 60) return v + '분';
     var h = Math.floor(v / 60), r = v % 60;
     return r ? h + '시간 ' + r + '분' : h + '시간';
   }
+  /* 신선도 1건 — 서버 응답에 캐시된 ageMin/status 를 우선 사용하지 않고,
+     관측·발표 기준시각(date·time)과 현재 시각(nowMs)으로 경과 분을 다시 계산한다.
+     관측시각이 현재보다 미래(ageMin < 0)이면 fresh 가 아니라 unknown(미래 시각)·stale:true 로 분류한다. */
   function freshEntryOf(kind, src, nowMs) {
-    var date = src && src.date ? String(src.date) : '', time = src && src.time ? String(src.time) : '';
-    var label = (src && src.label) ? String(src.label) : kstLabelOf(date, time);
-    var ageMin = null;
-    if (src && src.ageMin !== undefined && src.ageMin !== null && src.ageMin !== '' && isFinite(toStrictFiniteNumber(src.ageMin))) {
-      ageMin = Number(src.ageMin);
-    } else if (date && time) {
-      ageMin = ageMinutesOf(date, time, nowMs);
+    src = src || {};
+    var date = src.date ? String(src.date) : '', time = src.time ? String(src.time) : '';
+    var label = kstLabelOf(date, time) || (src.label ? String(src.label) : '');
+    var validKst = !!(date && time && kstMillisOf(date, time) !== null);
+    var ageMin = validKst ? ageMinutesOf(date, time, nowMs) : null;
+    if (ageMin === null && !validKst && src.ageMin !== undefined && src.ageMin !== null && src.ageMin !== '' && isFinite(toStrictFiniteNumber(src.ageMin))) {
+      ageMin = Number(src.ageMin);   /* 기준시각이 없는 레거시 항목만 캐시된 경과분을 참고 */
     }
-    var explicit = src && (src.status === 'fresh' || src.status === 'stale' || src.status === 'unknown') ? src.status : null;
-    var status = explicit;
-    if (!status) {
-      if (src && typeof src.stale === 'boolean') status = src.stale ? 'stale' : (ageMin === null ? 'unknown' : 'fresh');
-      else status = ageMin === null ? 'unknown' : (ageMin >= STALE_THRESHOLD_MIN ? 'stale' : 'fresh');
-    }
-    if (status === 'fresh' && ageMin === null) status = 'unknown';
+    var future = ageMin !== null && ageMin < 0;
+    var status;
+    if (ageMin === null) status = 'unknown';
+    else if (future) status = 'unknown';
+    else status = ageMin >= STALE_THRESHOLD_MIN ? 'stale' : 'fresh';
     return {
       kind: kind,
       date: date, time: time, label: label,
       ageMin: ageMin, ageText: formatAgeMinutes(ageMin),
-      status: status, stale: status === 'stale',
+      future: future,
+      status: status, stale: future ? true : (status === 'stale'),
       thresholdMin: STALE_THRESHOLD_MIN,
-      source: (src && src.source) ? String(src.source) : (DATA_SOURCES[kind] || '')
+      source: src.source ? String(src.source) : (DATA_SOURCES[kind] || '')
     };
   }
-  /* 응답의 freshness(서버 계산)를 우선 쓰고, 없으면 observedAt·baseTimes 와 (fetchedAt 또는 nowMs)로 계산한다. */
+  function freshForecastWarning(kindName, e) {
+    if (!e) return '';
+    if (e.future) return kindName + ' 발표시각이 현재 시각보다 미래로 표시되어 확인할 수 없습니다(' + FUTURE_OBS_TEXT + ' · ' + (e.label || '발표시각 미상') + ').';
+    if (e.status === 'unknown') return kindName + ' 발표시각이 누락되어 확인할 수 없습니다(발표시각 미상).';
+    if (e.status === 'stale') return kindName + ' 발표시각이 ' + Math.round(STALE_THRESHOLD_MIN / 60) + '시간 이상 경과했습니다(' + (e.label || '발표시각 미상') + ' · 경과 ' + e.ageText + ').';
+    return '';
+  }
+  /* 응답의 기준시각(observedAt·baseTimes)과 현재 시각(nowMs, 기본 Date.now())으로 매번 다시 계산한다.
+     서버가 응답 시점에 계산한 freshness.ageMin/status/message 는 근거 시각으로만 쓰고 그대로 신뢰하지 않는다. */
   function freshnessOf(data, nowMs, fetchedAtMs) {
     var d = data || {};
     var f = (d.freshness && typeof d.freshness === 'object') ? d.freshness : null;
     var base = (d.baseTimes && typeof d.baseTimes === 'object') ? d.baseTimes : {};
     var obs = (d.observedAt && typeof d.observedAt === 'object') ? d.observedAt : {};
     var now = (nowMs === undefined || nowMs === null || nowMs === '' || !isFinite(toStrictFiniteNumber(nowMs))) ? Date.now() : Number(nowMs);
-    var observedSrc = (f && f.observed) ? f.observed : obs;
-    var ultraSrc = (f && f.ultra) ? f.ultra : base.ufcst;
-    var villageSrc = (f && f.village) ? f.village : base.vfcst;
+    var observedSrc = (f && f.observed) ? mergeTimeSrc(f.observed, obs) : obs;
+    /* 서버 freshness 에 ultra/village 키가 있는데 null 이면 "발표시각 누락"으로 그대로 unknown 처리한다.
+       freshness 자체가 없는 옛 응답만 baseTimes 로 대신한다. */
+    var ultraSrc = f ? (('ultra' in f) ? (f.ultra ? mergeTimeSrc(f.ultra, base.ufcst) : null) : base.ufcst) : base.ufcst;
+    var villageSrc = f ? (('village' in f) ? (f.village ? mergeTimeSrc(f.village, base.vfcst) : null) : base.vfcst) : base.vfcst;
     var observed = freshEntryOf('ncst', observedSrc, now);
     var ultra = freshEntryOf('ufcst', ultraSrc, now);
     var village = freshEntryOf('vfcst', villageSrc, now);
     var message = '';
-    if (observed.stale) {
-      message = (f && f.message) ? String(f.message) : ('실황 관측시각이 ' + Math.round(STALE_THRESHOLD_MIN / 60) + '시간 이상 경과했습니다(경과 ' + observed.ageText + '). 현재 현장 상태와 다를 수 있으므로 새로고침하거나 현장 풍향계로 확인하세요.');
+    if (observed.future) {
+      message = '실황 관측시각이 현재 시각보다 미래로 표시되어 시각을 확인할 수 없습니다(' + FUTURE_OBS_TEXT + ' · ' + (observed.label || '관측시각 미상') + '). 현재 현장 상태를 현장 풍향계로 직접 확인하세요.';
+    } else if (observed.status === 'stale') {
+      message = '실황 관측시각이 ' + Math.round(STALE_THRESHOLD_MIN / 60) + '시간 이상 경과했습니다(경과 ' + observed.ageText + '). 현재 현장 상태와 다를 수 있으므로 새로고침하거나 현장 풍향계로 확인하세요.';
     } else if (observed.status === 'unknown') {
-      message = (f && f.message) ? String(f.message) : '실황 관측시각을 확인할 수 없습니다. 현재 현장 상태를 현장 풍향계로 직접 확인하세요.';
+      message = '실황 관측시각을 확인할 수 없습니다. 현재 현장 상태를 현장 풍향계로 직접 확인하세요.';
     }
     var fw = [];
-    if (ultra.stale) fw.push('초단기예보 발표시각이 ' + Math.round(STALE_THRESHOLD_MIN / 60) + '시간 이상 경과했거나 확인할 수 없습니다(' + (ultra.label || '발표시각 미상') + ').');
-    if (village.stale) fw.push('단기예보 발표시각이 ' + Math.round(STALE_THRESHOLD_MIN / 60) + '시간 이상 경과했거나 확인할 수 없습니다(' + (village.label || '발표시각 미상') + ').');
+    var uw = freshForecastWarning('초단기예보', ultra);
+    if (uw) fw.push(uw);
+    var vw = freshForecastWarning('단기예보', village);
+    if (vw) fw.push(vw);
     return {
       thresholdMin: STALE_THRESHOLD_MIN,
       observed: observed, ultra: ultra, village: village,
@@ -240,8 +286,22 @@
       uncertainty: (f && f.uncertainty) ? String(f.uncertainty) : UNCERTAINTY_NOTE
     };
   }
+  /* 신선도 항목에 기준시각(date·time)이 빠졌으면 응답의 observedAt·baseTimes 에서 보완한다. */
+  function mergeTimeSrc(entry, fallback) {
+    var e = entry || {};
+    var fb = fallback || {};
+    if ((!e.date && fb.date) || (!e.time && fb.time)) {
+      return {
+        date: e.date || fb.date, time: e.time || fb.time, label: e.label, source: e.source,
+        status: e.status, stale: e.stale, ageMin: e.ageMin, ageText: e.ageText, future: e.future
+      };
+    }
+    return e;
+  }
   function freshBadgeOf(e) {
-    if (!e || e.status === 'unknown') return '기준시각 미상';
+    if (!e) return '기준시각 미상';
+    if (e.future) return FUTURE_OBS_TEXT;
+    if (e.status === 'unknown') return '기준시각 미상';
     return e.stale ? '주의(3시간 이상 경과)' : '최신';
   }
 
@@ -304,6 +364,52 @@
     var h = Number(k.slice(8, 10)), mi = Number(k.slice(10, 12));
     var dt = new Date(Date.UTC(y, mo - 1, d, h, mi) + Number(hours) * 3600 * 1000);
     return String(dt.getUTCFullYear()) + pad2(dt.getUTCMonth() + 1) + pad2(dt.getUTCDate()) + pad2(dt.getUTCHours()) + pad2(dt.getUTCMinutes());
+  }
+
+  /* ------------------------------ 예보 기간 「직접 지정」 날짜·시각 셀렉트 순수 함수 ------------------------------ */
+  /* 시각 선택 옵션 — 00:00 ~ 23:00 (매시 정각). */
+  function rangeHourOptions() {
+    var out = [];
+    for (var h = 0; h < 24; h++) out.push({ value: pad2(h), label: pad2(h) + ':00' });
+    return out;
+  }
+  /* 날짜 선택 옵션 — 받아온 예보의 처음 ~ 마지막 날짜(보통 오늘~3일 뒤)만 노출한다.
+     예보 데이터가 없으면 오늘부터 3일 뒤까지 기본 표시. 과거 날짜는 선택지에 넣지 않는다. */
+  function rangeDateOptions(bounds, nowMs) {
+    var first = bounds && bounds.firstKey ? String(bounds.firstKey).slice(0, 8) : '';
+    var last = bounds && bounds.lastKey ? String(bounds.lastKey).slice(0, 8) : '';
+    var todayP = histKstParts(nowMs === undefined ? Date.now() : nowMs);
+    var today = String(todayP.y) + pad2(todayP.m) + pad2(todayP.d);
+    if (!/^\d{8}$/.test(first) || !/^\d{8}$/.test(last) || last < first) {
+      first = today; last = addDaysYmd(today, 3);
+    }
+    var out = [];
+    for (var d = first; d <= last && out.length < 15; d = addDaysYmd(d, 1)) {
+      var wd = HIST_WD[new Date(Date.UTC(+d.slice(0, 4), +d.slice(4, 6) - 1, +d.slice(6, 8))).getUTCDay()] || '';
+      var label = d.slice(4, 6) + '.' + d.slice(6, 8) + ' (' + wd + ')' + (d === today ? ' · 오늘' : '');
+      out.push({ value: d.slice(0, 4) + '-' + d.slice(4, 6) + '-' + d.slice(6, 8), label: label, ymd: d });
+    }
+    return out;
+  }
+  /* 'YYYY-MM-DD' + 'HH' → 'YYYY-MM-DDTHH:00' (기존 S.range·toCompactKey 형식과 호환) */
+  function rangeKeyOf(dateStr, hour) {
+    var d = String(dateStr || '').trim(), h = String(hour || '').trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || !/^\d{1,2}$/.test(h)) return '';
+    var hh = Number(h);
+    if (hh < 0 || hh > 23) return '';
+    return d + 'T' + pad2(hh) + ':00';
+  }
+  /* compact 키(YYYYMMDDHHMM 또는 'YYYY-MM-DDTHH:MM') → { date:'YYYY-MM-DD', hour:'HH' } */
+  function splitRangeKey(key) {
+    var k = toCompactKey(key);
+    if (!k) return { date: '', hour: '' };
+    return { date: k.slice(0, 4) + '-' + k.slice(4, 6) + '-' + k.slice(6, 8), hour: k.slice(8, 10) };
+  }
+  /* 과거 이력 프리셋(7일·30일·N년)이 가리키는 시작일·종료일 — 날짜 입력칸 동기화용 */
+  function histPresetRange(preset, nowMs) {
+    var plan = buildHistoryPlan({ preset: String(preset || '1y'), nowMs: nowMs === undefined ? Date.now() : nowMs });
+    if (!plan.ok) return null;
+    return { start: ymdOfKey(plan.startKey), end: ymdOfKey(plan.endKey), startKey: plan.startKey, endKey: plan.endKey };
   }
   function rowKey(r) {
     if (!r) return null;
@@ -425,7 +531,7 @@
     var obs = (data.observedAt && data.observedAt.label) || '';
     var fr = freshnessOf(data, opts.nowMs, opts.fetchedAtMs);
     var unc = fr.uncertainty || UNCERTAINTY_NOTE;
-    var ageCell = function (e) { return (e && e.ageMin !== null && e.ageMin !== undefined && isFinite(e.ageMin)) ? e.ageMin : ''; };
+    var ageCell = function (e) { return (e && !e.future && e.ageMin !== null && e.ageMin !== undefined && isFinite(e.ageMin)) ? e.ageMin : ''; };
     var rows = [header];
     rows.push(['실황', r.name || '', r.sido || '', numOrBlank(r.nx), numOrBlank(r.ny), obs, obs]
       .concat(cols.map(function (col) { return col.live(c); }))
@@ -621,11 +727,31 @@
         chunks.push({ tm1: t1, tm2: t2, label: String(mj.y) + '-' + pad2(mj.m) });
       }
     }
+    /* 관측소 관측 개시일(start) 이전 기간은 요청하지 않는다 — 불필요한 빈 호출 방지 */
+    var stationStart = parseYmd(opts.stationStart);
+    var trimmedBefore = false;
+    if (stationStart) {
+      var floorKey = stationStart.ymd + '0000';
+      if (chunks.length && chunks[0].tm1 < floorKey) {
+        trimmedBefore = true;
+        var kept = [];
+        for (var ci = 0; ci < chunks.length; ci++) {
+          var ck = chunks[ci];
+          if (ck.tm2 < floorKey) continue;
+          var t1v = ck.tm1 < floorKey ? floorKey : ck.tm1;
+          if (t1v <= ck.tm2) kept.push({ tm1: t1v, tm2: ck.tm2, label: ck.label });
+        }
+        chunks = kept;
+        if (!chunks.length) return { ok: false, error: '관측 개시일(' + stationStart.dash + ') 이후 기간이 없습니다. 조회 종료일을 관측 개시일 이후로 지정하세요.' };
+        startKey = chunks[0].tm1;
+      }
+    }
     if (!chunks.length) return { ok: false, error: '조회할 수 있는 관측 시각이 없습니다. 잠시 후 다시 시도해 주세요.' };
     return {
       ok: true, preset: preset, startKey: startKey, endKey: endKey,
       startLabel: keyToLabel(startKey), endLabel: keyToLabel(endKey),
-      chunks: chunks, total: chunks.length, unit: chunks.length > 1 ? '개월' : '구간'
+      chunks: chunks, total: chunks.length, unit: chunks.length > 1 ? '개월' : '구간',
+      stationStart: stationStart ? stationStart.dash : null, trimmedBefore: trimmedBefore
     };
   }
 
@@ -743,7 +869,7 @@
         maxSpeed: null, maxSpeedTm: null, maxGust: null, maxGustTm: null, maxGustGt: null, maxGustDeg: null, maxGustDir: null,
         topDir: null, topDownwind: null, dirCounts: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
       },
-      precip: { totalMm: 0, wetHours: 0, maxDailyMm: 0, maxDailyDate: null }
+      precip: { totalMm: null, wetHours: 0, maxDailyMm: null, maxDailyDate: null, count: 0, missingCount: 0, observed: false }
     };
     if (!list.length) return s;
     s.firstTm = list[0].tm || null;
@@ -783,11 +909,17 @@
         s.wind.maxGust = gs; s.wind.maxGustTm = r.tm; s.wind.maxGustGt = r.gt || null;
         s.wind.maxGustDeg = validWindDir(r.gd);
       }
-      var rn = finiteNum(r.rn) ? Number(r.rn) : 0;
-      if (rn > 0) s.precip.wetHours++;
-      s.precip.totalMm += rn;
-      var day = String(r.tm || '').slice(0, 8);
-      if (day.length === 8) daily[day] = (daily[day] || 0) + rn;
+      var rnValid = finiteNum(r.rn);
+      if (rnValid) {
+        var rn = Number(r.rn);
+        s.precip.count++;
+        if (rn > 0) s.precip.wetHours++;
+        s.precip.totalMm = (s.precip.totalMm || 0) + rn;
+        var day = String(r.tm || '').slice(0, 8);
+        if (day.length === 8) daily[day] = (daily[day] || 0) + rn;
+      } else {
+        s.precip.missingCount++;   /* rn:null — 0mm(강수 없음)과 구분한다 */
+      }
     }
     s.missingCount = s.count - s.validCount;
     s.temp.avg = s.temp.count ? round1f(s.temp.sum / s.temp.count) : null;
@@ -795,20 +927,34 @@
     s.wind.calmPct = s.wind.count ? round1f(s.wind.calmCount / s.wind.count * 100) : null;
     s.wind.calmPctOfAll = s.count ? round1f(s.wind.calmCount / s.count * 100) : null;
     if (s.wind.okCount > 0) {
-      var best = 0, bestCnt = -1;
-      for (var k = 0; k < 16; k++) { if (s.wind.dirCounts[k] > bestCnt) { bestCnt = s.wind.dirCounts[k]; best = k; } }
-      var pct = round1f(bestCnt / s.wind.okCount * 100);
-      var dw = (best + 8) % 16;
-      s.wind.topDir = { idx: best, ko: DIRS16_F[best].ko, en: DIRS16_F[best].en, label: DIRS16_F[best].ko + '풍', count: bestCnt, pct: pct };
-      s.wind.topDownwind = { idx: dw, ko: DIRS16_F[dw].ko, label: DIRS16_F[dw].ko + '쪽', count: bestCnt, pct: pct };
+      var maxCnt = -1;
+      for (var k = 0; k < 16; k++) { if (s.wind.dirCounts[k] > maxCnt) maxCnt = s.wind.dirCounts[k]; }
+      var ties = [];
+      for (var k2 = 0; k2 < 16; k2++) { if (s.wind.dirCounts[k2] === maxCnt) ties.push(k2); }
+      var pct = round1f(maxCnt / s.wind.okCount * 100);
+      var dirLabels = ties.map(function (idx) { return DIRS16_F[idx].ko + '풍'; });
+      var dwLabels = ties.map(function (idx) { return DIRS16_F[(idx + 8) % 16].ko + '쪽'; });
+      var tie = ties.length > 1;
+      var dwIdxs = ties.map(function (idx) { return (idx + 8) % 16; });
+      /* 최다 풍향이 동률이면 첫 번째 방향만 단독 1위로 찍지 않는다 — "북풍·남풍 (동률)" */
+      s.wind.topDir = { idx: ties[0], idxs: ties, ko: dirLabels.join('·'), en: ties.map(function (idx) { return DIRS16_F[idx].en; }).join('·'), label: dirLabels.join('·') + (tie ? ' (동률)' : ''), count: maxCnt, pct: pct, tie: tie, tieCount: ties.length };
+      s.wind.topDownwind = { idx: dwIdxs[0], idxs: dwIdxs, ko: dwLabels.join('·'), label: dwLabels.join('·') + (tie ? ' (동률)' : ''), count: maxCnt, pct: pct, tie: tie, tieCount: ties.length };
     }
     s.wind.maxGustDir = s.wind.maxGustDeg === null ? null : DIRS16_F[Math.floor((s.wind.maxGustDeg + 11.25) / 22.5) % 16].ko + '풍';
-    s.precip.totalMm = round1f(s.precip.totalMm);
-    var bestDay = null, bestMm = 0;
-    var days = Object.keys(daily).sort();
-    for (var j = 0; j < days.length; j++) { if (daily[days[j]] > bestMm) { bestMm = daily[days[j]]; bestDay = days[j]; } }
-    s.precip.maxDailyMm = round1f(bestMm);
-    s.precip.maxDailyDate = bestDay && bestMm > 0 ? bestDay : null;
+    s.precip.observed = s.precip.count > 0;
+    if (s.precip.observed) {
+      s.precip.totalMm = round1f(s.precip.totalMm);
+      var bestDay = null, bestMm = -1;
+      var days = Object.keys(daily).sort();
+      for (var j = 0; j < days.length; j++) { if (daily[days[j]] > bestMm) { bestMm = daily[days[j]]; bestDay = days[j]; } }
+      if (bestMm < 0) bestMm = 0;
+      s.precip.maxDailyMm = round1f(bestMm);
+      s.precip.maxDailyDate = bestDay && bestMm > 0 ? bestDay : null;
+    } else {
+      s.precip.totalMm = null;
+      s.precip.maxDailyMm = null;
+      s.precip.maxDailyDate = null;
+    }
     return s;
   }
 
@@ -828,11 +974,11 @@
     lines.push(['최대 상대습도(%)', h.max === null || h.max === undefined ? '' : h.max, h.maxTm ? histTmLabel(h.maxTm) : '']);
     lines.push(['최대 풍속(m/s)', w.maxSpeed === null || w.maxSpeed === undefined ? '' : w.maxSpeed, w.maxSpeedTm ? histTmLabel(w.maxSpeedTm) : '']);
     lines.push(['최대 돌풍(m/s)', w.maxGust === null || w.maxGust === undefined ? '' : w.maxGust, w.maxGustTm ? (histTmLabel(w.maxGustTm) + ' 관측' + (w.maxGustGt ? ' · 돌풍시각 ' + String(w.maxGustGt).slice(0, 2) + ':' + String(w.maxGustGt).slice(2) : '') + (w.maxGustDir ? ' · ' + w.maxGustDir : '')) : '']);
-    lines.push(['최다 풍향', w.topDir ? w.topDir.label : '', w.topDir ? (w.topDir.pct + '% · ' + w.topDir.count + '시간 / 유효 풍향 ' + w.okCount + '시간') : '유효 풍향 없음']);
-    lines.push(['최다 풍하방향', w.topDownwind ? w.topDownwind.label : '', w.topDownwind ? (w.topDownwind.pct + '%') : '']);
+    lines.push(['최다 풍향', w.topDir ? w.topDir.label : '', w.topDir ? (w.topDir.pct + '% · ' + w.topDir.count + '시간 / 유효 풍향 ' + w.okCount + '시간' + (w.topDir.tie ? ' · ' + w.topDir.tieCount + '개 방향 동률 — 단일 방향으로 단정하지 말 것' : '')) : '유효 풍향 없음']);
+    lines.push(['최다 풍하방향', w.topDownwind ? w.topDownwind.label : '', w.topDownwind ? (w.topDownwind.pct + '%' + (w.topDownwind.tie ? ' · 동률' : '')) : '']);
     lines.push(['정온(무풍) 비율(%)', w.calmPct === null || w.calmPct === undefined ? '' : w.calmPct, (w.calmCount || 0) + '시간 / 풍속 유효 ' + (w.count || 0) + '시간']);
-    lines.push(['총 강수량(mm)', p.totalMm === null || p.totalMm === undefined ? '' : p.totalMm, '강수 시간 ' + (p.wetHours || 0) + '시간']);
-    lines.push(['일 최대 강수량(mm)', p.maxDailyMm === null || p.maxDailyMm === undefined ? '' : p.maxDailyMm, p.maxDailyDate ? histDateLabel8(p.maxDailyDate) : '강수 없음']);
+    lines.push(['총 강수량(mm)', p.observed ? p.totalMm : '강수 관측 불가', p.observed ? ('강수 시간 ' + (p.wetHours || 0) + '시간 · 유효 ' + (p.count || 0) + '건 / 결측 ' + (p.missingCount || 0) + '건') : ('유효 0건 / 결측 ' + (p.missingCount || 0) + '건')]);
+    lines.push(['일 최대 강수량(mm)', p.observed ? p.maxDailyMm : '강수 관측 불가', p.observed ? (p.maxDailyDate ? histDateLabel8(p.maxDailyDate) : '강수 없음') : ('결측 ' + (p.missingCount || 0) + '건')]);
     return lines;
   }
 
@@ -882,6 +1028,11 @@
     keyToInput: keyToInput,
     keyToLabel: keyToLabel,
     addHoursKey: addHoursKey,
+    rangeHourOptions: rangeHourOptions,
+    rangeDateOptions: rangeDateOptions,
+    rangeKeyOf: rangeKeyOf,
+    splitRangeKey: splitRangeKey,
+    histPresetRange: histPresetRange,
     rowKey: rowKey,
     forecastRowsOf: forecastRowsOf,
     forecastBounds: forecastBounds,
@@ -896,6 +1047,7 @@
     CALM_SPEED_MS: CALM_SPEED_MS,
     MAX_WIND_SPEED_MS: MAX_WIND_SPEED_MS,
     STALE_THRESHOLD_MIN: STALE_THRESHOLD_MIN,
+    FUTURE_OBS_TEXT: FUTURE_OBS_TEXT,
     DATA_SOURCES: DATA_SOURCES,
     UNCERTAINTY_NOTE: UNCERTAINTY_NOTE,
     FRESH_TAIL_HEADERS: FRESH_TAIL_HEADERS,
@@ -906,6 +1058,8 @@
     formatAgeMinutes: formatAgeMinutes,
     freshnessOf: freshnessOf,
     freshBadgeOf: freshBadgeOf,
+    freshEntryOf: freshEntryOf,
+    freshForecastWarning: freshForecastWarning,
     validWindDir: validWindDir,
     validWindSpeed: validWindSpeed,
     windStateOf: windStateOf,
@@ -987,7 +1141,7 @@
   var S = {
     booted: false, regions: [], quick: [], byId: {}, regionId: '',
     q: '', data: null, loading: false, reqSeq: 0, pendingRegion: '', sub: null, subBound: false,
-    regionsError: null,
+    regionsError: null, mode: 'now',
     sido: '', period: 'all', range: { start: '', end: '' },
     fields: ALL_FIELDS.slice(),
     histSeq: 0, histAbort: null, histSleepCancel: null,
@@ -1108,6 +1262,41 @@
       '</div>';
   }
 
+  /* ----- 조회 모드 탭: 실시간·예보(오늘~3일) ↔ 과거 장기 이력(7일~20년) ----- */
+  function setMode(mode) {
+    S.mode = mode === 'hist' ? 'hist' : 'now';
+    var nowPane = $('kwNowPane'), histPane = $('kwHistory');
+    if (nowPane) nowPane.hidden = S.mode !== 'now';
+    if (histPane) histPane.hidden = S.mode !== 'hist';
+    var btns = doc.querySelectorAll('[data-kw-mode]');
+    for (var i = 0; i < btns.length; i++) {
+      var on = btns[i].getAttribute('data-kw-mode') === S.mode;
+      btns[i].classList.toggle('is-on', on);
+      btns[i].setAttribute('aria-selected', on ? 'true' : 'false');
+    }
+    if (S.mode === 'hist') paintHistAll();
+  }
+  function gotoHist() {
+    setMode('hist');
+    var el = $('kwHistory');
+    if (el && el.scrollIntoView) {
+      try { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) { try { el.scrollIntoView(); } catch (e2) {} }
+    }
+  }
+  /* 상단 지역 검색 실행 — Enter·검색 버튼 공통. 결과가 1곳이면 바로 선택·조회한다. */
+  function runSearch() {
+    var si = $('kwSearch');
+    S.q = si ? si.value : '';
+    fillRegionSelect();
+    var list = regionsForSido(S.sido, S.q);
+    if (list.length === 1) { selectFromDetail(list[0].id); return true; }
+    var sel = $('kwRegion');
+    if (sel && sel.focus) { try { sel.focus(); } catch (e) {} }
+    if (list.length === 0) setStatus('검색 결과가 없습니다. 지역명이나 산단명을 바꿔 다시 검색해 보세요.', false);
+    else setStatus('검색 결과 ' + list.length + '곳 — 2차 상세 지역에서 고르세요.', false);
+    return false;
+  }
+
   function renderShell() {
     var app = $('kmaWeatherApp');
     if (!app) return;
@@ -1127,7 +1316,10 @@
         '<div class="kw-controls">' +
           '<div class="kw-field kw-field-search">' +
             '<label class="kw-label" for="kwSearch">지역 검색</label>' +
-            '<input id="kwSearch" class="kw-search" type="text" placeholder="지역·산단 검색 (예: 여수, 대산, 강서구)" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-form-type="other" aria-label="지역 검색">' +
+            '<div class="kw-search-row">' +
+              '<input id="kwSearch" class="kw-search" type="text" placeholder="지역·산단 검색 (예: 여수, 대산, 강서구)" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-form-type="other" aria-label="지역 검색">' +
+              '<button type="button" id="kwSearchBtn" class="kw-btn kw-btn-search" aria-label="지역 검색 실행">검색</button>' +
+            '</div>' +
           '</div>' +
           '<div class="kw-field kw-field-sido">' +
             '<label class="kw-label" for="kwSido">1차 · 시·도</label>' +
@@ -1143,21 +1335,34 @@
           '</button>' +
         '</div>' +
         '<div id="kwQuick" class="kw-quick" role="group" aria-label="주요 지역 빠른 선택"></div>' +
+        '<div class="kw-modes" role="tablist" aria-label="기상정보 조회 구분">' +
+          '<button type="button" class="kw-mode-btn is-on" id="kwModeNow" role="tab" data-kw-mode="now" aria-selected="true" aria-controls="kwNowPane">실시간·예보 <span>오늘~3일</span></button>' +
+          '<button type="button" class="kw-mode-btn" id="kwModeHist" role="tab" data-kw-mode="hist" aria-selected="false" aria-controls="kwHistory">과거 장기 이력 <span>7일~20년</span></button>' +
+        '</div>' +
+        '<div id="kwNowPane" class="kw-pane" role="tabpanel" aria-labelledby="kwModeNow">' +
         '<div class="kw-filters">' +
           '<div class="kw-filter kw-filter-period">' +
             '<div class="kw-filter-head">' +
-              '<span class="kw-filter-t" id="kwPeriodLabel">기한 설정 (예보 기간)</span>' +
+              '<span class="kw-filter-t" id="kwPeriodLabel">예보 기간 (최대 3일)</span>' +
               '<span class="kw-filter-note" id="kwPeriodNote"></span>' +
             '</div>' +
             '<div class="kw-seg" role="group" aria-labelledby="kwPeriodLabel">' + periodBtns + '</div>' +
             '<div class="kw-range" id="kwRangeBox" hidden>' +
-              '<label class="kw-range-f" for="kwRangeStart"><span>시작 시각</span>' +
-                '<input type="datetime-local" id="kwRangeStart" class="kw-dt" step="3600" aria-label="기한 시작 시각"></label>' +
+              '<label class="kw-range-f kw-range-date" for="kwRangeStartDate"><span>시작 날짜</span>' +
+                '<select id="kwRangeStartDate" class="kw-dt kw-sel" aria-label="기한 시작 날짜"></select></label>' +
+              '<label class="kw-range-f kw-range-time" for="kwRangeStartHour"><span>시작 시각</span>' +
+                '<select id="kwRangeStartHour" class="kw-dt kw-sel" aria-label="기한 시작 시각"></select></label>' +
               '<span class="kw-range-sep" aria-hidden="true">~</span>' +
-              '<label class="kw-range-f" for="kwRangeEnd"><span>종료 시각</span>' +
-                '<input type="datetime-local" id="kwRangeEnd" class="kw-dt" step="3600" aria-label="기한 종료 시각"></label>' +
+              '<label class="kw-range-f kw-range-date" for="kwRangeEndDate"><span>종료 날짜</span>' +
+                '<select id="kwRangeEndDate" class="kw-dt kw-sel" aria-label="기한 종료 날짜"></select></label>' +
+              '<label class="kw-range-f kw-range-time" for="kwRangeEndHour"><span>종료 시각</span>' +
+                '<select id="kwRangeEndHour" class="kw-dt kw-sel" aria-label="기한 종료 시각"></select></label>' +
+              '<button type="button" id="kwRangeApply" class="kw-btn kw-btn-apply">예보 조회</button>' +
+              '<span id="kwRangeFeedback" class="kw-range-feedback" role="status" aria-live="polite"></span>' +
+              '<p class="kw-range-hist"><span>과거 날짜·시간 기록은 「과거 장기 이력 조회」(7일~20년) 탭에서 조회하세요.</span> ' +
+                '<button type="button" class="kw-linkbtn" data-kw-goto-hist="1">과거 장기 이력 탭으로 이동</button></p>' +
             '</div>' +
-            '<p class="kw-hint">현재 연결된 기상청 예특보 API는 실시간~최대 3일(단기예보) 예보만 제공합니다. 과거 날짜·기간의 관측 이력은 아래 <b>「과거 장기 이력 조회」(기상청 ASOS 시간자료)</b>에서 최대 20년까지 조회할 수 있습니다.</p>' +
+            '<p class="kw-hint">현재 연결된 기상청 예특보 API는 실시간~최대 3일(단기예보) 예보만 제공합니다. 과거 날짜·시간 기록은 「과거 장기 이력 조회」(기상청 ASOS 시간자료) 탭에서 최대 20년까지 조회할 수 있습니다.</p>' +
           '</div>' +
           '<div class="kw-filter kw-filter-fields">' +
             '<div class="kw-filter-head">' +
@@ -1173,7 +1378,8 @@
         '</div>' +
         '<p id="kwStatus" class="kw-status" role="status" aria-live="polite"></p>' +
         '<div id="kwResult" class="kw-result"></div>' +
-        '<div id="kwHistory" class="kw-hist">' +
+        '</div>' +
+        '<div id="kwHistory" class="kw-hist" role="tabpanel" aria-labelledby="kwModeHist" hidden>' +
           '<div class="kw-hist-head">' +
             '<div class="kw-hist-head-txt">' +
               '<h3 class="kw-hist-title">과거 장기 이력 조회 <span>ASOS 시간자료 · 최근 7일 ~ 20년</span></h3>' +
@@ -1221,7 +1427,14 @@
     paintHistAll();
 
     var search = $('kwSearch');
-    if (search) search.addEventListener('input', function () { S.q = this.value; fillRegionSelect(); });
+    if (search) {
+      search.addEventListener('input', function () { S.q = this.value; fillRegionSelect(); });
+      search.addEventListener('keydown', function (e) {
+        if (e && (e.key === 'Enter' || e.keyCode === 13)) { e.preventDefault(); runSearch(); }
+      });
+    }
+    var searchBtn = $('kwSearchBtn');
+    if (searchBtn) searchBtn.addEventListener('click', function () { runSearch(); });
     var selSido = $('kwSido');
     if (selSido) selSido.addEventListener('change', function () { onSidoChange(this.value); });
     var sel = $('kwRegion');
@@ -1231,7 +1444,8 @@
     var rangeBox = $('kwRangeBox');
     if (rangeBox) {
       rangeBox.addEventListener('change', function (e) {
-        if (e.target && (e.target.id === 'kwRangeStart' || e.target.id === 'kwRangeEnd')) onRangeInput();
+        var id = e.target && e.target.id;
+        if (id === 'kwRangeStartDate' || id === 'kwRangeStartHour' || id === 'kwRangeEndDate' || id === 'kwRangeEndHour') applyCustomRange(false);
       });
     }
     var fieldsBox = $('kwFields');
@@ -1244,6 +1458,10 @@
     app.addEventListener('click', function (e) {
       var t = e.target;
       if (!t || !t.closest) return;
+      var modeBtn = t.closest('[data-kw-mode]');
+      if (modeBtn) { setMode(modeBtn.getAttribute('data-kw-mode')); return; }
+      if (t.closest('[data-kw-goto-hist]')) { gotoHist(); return; }
+      if (t.closest('#kwRangeApply')) { applyCustomRange(true); return; }
       var chip = t.closest('[data-kw-region]');
       if (chip) { selectRegion(chip.getAttribute('data-kw-region'), true); return; }
       var dl = t.closest('[data-kw-dl]');
@@ -1420,41 +1638,99 @@
     return true;
   }
 
-  /* ----- 기한 설정 ----- */
+  /* ----- 예보 기간 (최대 3일) ----- */
   function periodOpts() {
     return { period: S.period, start: S.range.start, end: S.range.end };
+  }
+
+  /* 직접 지정 범위가 없거나 받아온 예보 범위(오늘~3일) 밖이면 가능한 범위 안으로 맞춘다.
+     기본값은 지금부터 24시간 범위. */
+  function normalizeCustomRange(bounds) {
+    var b = bounds || {};
+    if (!b.firstKey || !b.lastKey) return;
+    var baseKey = baseKeyOf(S.data) || b.firstKey;
+    var sk = toCompactKey(S.range.start) || b.firstKey;
+    if (sk < b.firstKey) sk = b.firstKey;
+    if (sk > b.lastKey) sk = b.lastKey;
+    var defEnd = addHoursKey(baseKey, 24);
+    if (defEnd > b.lastKey) defEnd = b.lastKey;
+    if (defEnd < b.firstKey) defEnd = b.lastKey;
+    var ek = toCompactKey(S.range.end) || defEnd;
+    if (ek > b.lastKey) ek = b.lastKey;
+    if (ek < b.firstKey) ek = b.firstKey;
+    S.range = { start: keyToInput(sk), end: keyToInput(ek) };
   }
 
   function setPeriod(p) {
     if (!PERIOD_NOTES[p]) p = 'all';
     S.period = p;
     if (p === 'custom') {
-      var b = forecastBounds(S.data);
-      if (b.firstKey) {
-        var baseKey = baseKeyOf(S.data) || b.firstKey;
-        var sk = toCompactKey(S.range.start) || b.firstKey;
-        if (sk < b.firstKey) sk = b.firstKey;
-        var defEnd = addHoursKey(baseKey, 24);
-        if (defEnd > b.lastKey) defEnd = b.lastKey;
-        if (defEnd < b.firstKey) defEnd = b.lastKey;
-        var ek = toCompactKey(S.range.end) || defEnd;
-        if (ek > b.lastKey) ek = b.lastKey;
-        if (ek < b.firstKey) ek = b.lastKey;
-        S.range = { start: keyToInput(sk), end: keyToInput(ek) };
-      }
+      normalizeCustomRange(forecastBounds(S.data));
     } else {
       storeSet('hsehub.kma.period', p);
     }
+    setRangeFeedback('', '');
     paintPeriod();
     if (S.data) renderResult();
   }
 
-  function onRangeInput() {
-    var a = $('kwRangeStart'), b = $('kwRangeEnd');
+  /* 날짜(예보가 있는 오늘~3일만) · 시각(00:00~23:00) 셀렉트를 S.range 에 맞춰 채운다. */
+  function paintRangeSelects(bounds, nowMs) {
+    var dates = rangeDateOptions(bounds, nowMs);
+    var dateHtml = dates.map(function (o) { return '<option value="' + esc(o.value) + '">' + esc(o.label) + '</option>'; }).join('');
+    var hours = rangeHourOptions();
+    var hourHtml = hours.map(function (o) { return '<option value="' + esc(o.value) + '">' + esc(o.label) + '</option>'; }).join('');
+    var sp = splitRangeKey(S.range.start), ep = splitRangeKey(S.range.end);
+    var startDate = $('kwRangeStartDate'), startHour = $('kwRangeStartHour'), endDate = $('kwRangeEndDate'), endHour = $('kwRangeEndHour');
+    [startDate, endDate].forEach(function (el) {
+      if (!el) return;
+      if (el.getAttribute('data-kw-opts') !== dateHtml) { el.innerHTML = dateHtml; el.setAttribute('data-kw-opts', dateHtml); }
+    });
+    [startHour, endHour].forEach(function (el) {
+      if (!el) return;
+      if (el.getAttribute('data-kw-opts') !== hourHtml) { el.innerHTML = hourHtml; el.setAttribute('data-kw-opts', hourHtml); }
+    });
+    var hasDate = function (d) { for (var i = 0; i < dates.length; i++) if (dates[i].value === d) return true; return false; };
+    if (startDate) startDate.value = hasDate(sp.date) ? sp.date : (dates[0] ? dates[0].value : '');
+    if (endDate) endDate.value = hasDate(ep.date) ? ep.date : (dates[dates.length - 1] ? dates[dates.length - 1].value : '');
+    if (startHour) startHour.value = sp.hour || '00';
+    if (endHour) endHour.value = ep.hour || '00';
+  }
+
+  function readRangeSelects() {
+    var sd = $('kwRangeStartDate'), sh = $('kwRangeStartHour'), ed = $('kwRangeEndDate'), eh = $('kwRangeEndHour');
+    if (!sd || !sh || !ed || !eh) return null;
+    return { start: rangeKeyOf(sd.value, sh.value), end: rangeKeyOf(ed.value, eh.value) };
+  }
+
+  function setRangeFeedback(text, cls) {
+    var fb = $('kwRangeFeedback');
+    if (!fb) return;
+    fb.textContent = text || '';
+    fb.classList.toggle('is-err', cls === 'err');
+    fb.classList.toggle('is-ok', cls === 'ok');
+  }
+
+  /* 「직접 지정」 적용 — 드롭다운 변경 시 자동 반영, 「예보 조회」 버튼 클릭 시 같은 처리 후 피드백을 보여준다. */
+  function applyCustomRange(showFeedback) {
+    var r = readRangeSelects();
+    if (!r) return false;
     S.period = 'custom';
-    S.range = { start: (a && a.value) || '', end: (b && b.value) || '' };
+    S.range = { start: r.start, end: r.end };
+    var sk = toCompactKey(r.start), ek = toCompactKey(r.end);
+    var rows = S.data ? filterForecast(S.data, periodOpts()).length : 0;
+    var ok = false, msg = '';
+    if (!sk || !ek) msg = '시작·종료 시각을 모두 지정하세요.';
+    else if (sk > ek) msg = '시작 시각이 종료 시각보다 늦습니다. 기한을 다시 지정해 주세요.';
+    else {
+      ok = true;
+      msg = '적용됨 · ' + keyToLabel(sk) + ' ~ ' + keyToLabel(ek) + ' · 예보 ' + rows + '건';
+      if (S.data && rows === 0) msg += ' (기한 내 예보 없음 — 과거 날짜 기록은 과거 장기 이력 탭에서 조회)';
+    }
     paintPeriod();
     if (S.data) renderResult();
+    if (showFeedback) setRangeFeedback(msg, ok ? 'ok' : 'err');
+    return ok;
   }
 
   function paintPeriod() {
@@ -1466,17 +1742,8 @@
     }
     var box = $('kwRangeBox');
     var bounds = forecastBounds(S.data);
-    var startEl = $('kwRangeStart'), endEl = $('kwRangeEnd');
     if (box) box.hidden = S.period !== 'custom';
-    if (startEl && endEl) {
-      if (bounds.firstKey) startEl.min = keyToInput(bounds.firstKey);
-      if (bounds.lastKey) { startEl.max = keyToInput(bounds.lastKey); endEl.max = keyToInput(bounds.lastKey); }
-      if (bounds.firstKey) endEl.min = keyToInput(bounds.firstKey);
-      if (S.period === 'custom') {
-        if (S.range.start) startEl.value = S.range.start;
-        if (S.range.end) endEl.value = S.range.end;
-      }
-    }
+    if (S.period === 'custom') paintRangeSelects(bounds, Date.now());
     var note = $('kwPeriodNote');
     if (!note) return;
     if (!S.data) { note.textContent = ''; return; }
@@ -1636,6 +1903,7 @@
             return;
           }
           S.data = body;
+          if (S.period === 'custom') normalizeCustomRange(forecastBounds(S.data));
           paintPeriod();
           renderResult();
           setStatus('', false);
@@ -1747,6 +2015,7 @@
     }
 
     var windSt = windStateOf(c);
+    var windStale = !!(fr.observed && (fr.observed.status === 'stale' || fr.observed.status === 'unknown' || fr.observed.future || fr.observed.stale === true));
     var dirSub = windSt === 'ok'
       ? Math.round(c.windDirDeg) + '° · 바람이 불어오는 방향'
       : (windSt === 'calm' ? '정온(무풍) · 풍향 판단 불가' : '결측·이상치 · 현장 확인 필요');
@@ -1769,9 +2038,11 @@
     if (has('precip')) mHtml += metricHtml('kw-m-rain', '강수', c.precipType || '없음', '', '1시간 강수량 ' + (c.precipAmount1hText || '—'));
     if (mHtml) html += '<div class="kw-metrics">' + mHtml + '</div>';
 
-    /* CA 비상대응 참고 — 풍향·풍하·대기 조건·체감온도 근거 (정온·관측 불가는 방향을 단정하지 않는다) */
-    var caWind = caWindOf(c);
-    var caGeneric = windSt === 'ok'
+    /* CA 비상대응 참고 — 풍향·풍하·대기 조건·체감온도 근거 (정온·관측 불가는 방향을 단정하지 않는다).
+       실황이 3시간 이상 경과(stale)·미래 시각·기준시각 미상(unknown)이면 현재 바람으로 단정하지 않고
+       마지막 관측 시각과 현장 확인 경고를 함께 표시한다. */
+    var caWind = caWindOf(c, fr.observed);
+    var caGeneric = (windSt === 'ok' && !windStale)
       ? ' 누출 시 가스·증기는 주로 풍하 방향으로 이동하므로 대피·접근 통제와 주민 안내는 풍하 방향과 풍상(바람을 맞는 쪽) 방향을 구분해 판단하세요. 실제 확산은 지형·건물·풍속 변화와 물질 특성(증기밀도)에 따라 달라집니다.'
       : ' 풍향·풍하 방향을 특정할 수 없는 상태이므로 방향을 추정하지 말고, 대피·접근 통제는 관할 기상청 특보·지자체 지시와 현장 확인(풍향계·연기 흐름·가스감지기)을 기준으로 판단하세요. 실제 확산은 지형·건물·풍속 변화와 물질 특성(증기밀도)에 따라 달라집니다.';
     var windNoteLine = (c.windNote && windSt !== 'ok')
@@ -1816,7 +2087,7 @@
       var emptyMsg = '선택한 기한 내 예보가 없습니다.';
       var sk = toCompactKey(S.range.start), ek = toCompactKey(S.range.end);
       if (S.period === 'custom' && sk && ek && sk > ek) emptyMsg = '시작 시각이 종료 시각보다 늦습니다. 기한을 다시 지정해 주세요.';
-      else if (S.period === 'custom') emptyMsg = '선택한 기한 내 예보가 없습니다. 현재 연결된 예특보 API는 실시간~최대 3일 예보만 제공합니다. 과거 날짜 이력은 아래 「과거 장기 이력 조회」를 이용하세요.';
+      else if (S.period === 'custom') emptyMsg = '선택한 기한 내 예보가 없습니다. 현재 연결된 예특보 API는 실시간~최대 3일 예보만 제공합니다. 과거 날짜 이력은 「과거 장기 이력 조회」 탭을 이용하세요.';
       html += '<p class="kw-fc-empty">' + esc(emptyMsg) + '</p>';
     } else {
       html += '<div class="kw-fc-table" role="table" aria-label="향후 시간별 기상 예보" style="--kw-fc-cols:' + esc(template) + '">' +
@@ -1842,6 +2113,7 @@
 
     res.innerHTML = html;
     paintHistStation();
+    if (!S.hist.loading) paintHistNote();
   }
 
   function triggerDownload(blob, name) {
@@ -1943,8 +2215,20 @@
     if (!parseYmd(S.hist.start)) S.hist.start = d.start;
     if (!parseYmd(S.hist.end)) S.hist.end = d.end;
   }
+  /* 프리셋(최근 7일·30일·1년 …)을 누르면 #kwHistStart·#kwHistEnd 입력값도 그 기간 날짜로 맞춘다. */
+  function syncHistDatesToPreset() {
+    if (S.hist.preset === 'custom') return;
+    var r = histPresetRange(S.hist.preset, Date.now());
+    if (r) { S.hist.start = r.start; S.hist.end = r.end; }
+  }
+  /* 현재 선택 지역의 가장 가까운 ASOS 관측소 관측 개시일(start) — 이전 기간은 요청하지 않는다. */
+  function currentStationStart() {
+    var reg = (S.data && dataMatchesRegion(S.data, S.regionId) && S.data.region) ? S.data.region : null;
+    var asos = reg && reg.asos;
+    return (asos && asos.start) ? String(asos.start) : '';
+  }
   function histPlanNow() {
-    return buildHistoryPlan({ preset: S.hist.preset, start: S.hist.start, end: S.hist.end, nowMs: Date.now() });
+    return buildHistoryPlan({ preset: S.hist.preset, start: S.hist.start, end: S.hist.end, nowMs: Date.now(), stationStart: currentStationStart() });
   }
 
   function paintHistAll() {
@@ -1955,6 +2239,7 @@
   }
   function paintHistControls() {
     var h = S.hist;
+    syncHistDatesToPreset();
     var btns = doc.querySelectorAll('[data-kw-hist-preset]');
     for (var i = 0; i < btns.length; i++) {
       var on = btns[i].getAttribute('data-kw-hist-preset') === h.preset;
@@ -1991,7 +2276,8 @@
     if (!plan.ok) { el.textContent = plan.error; el.classList.add('is-err'); return; }
     el.classList.remove('is-err');
     el.textContent = '조회 기간 ' + plan.startLabel + ' ~ ' + plan.endLabel + ' · ' +
-      (plan.total > 1 ? (plan.total + '개월 = ' + plan.total + '회 자동 분할 호출') : '1회 호출') + ' (최대 31일/회)';
+      (plan.total > 1 ? (plan.total + '개월 = ' + plan.total + '회 자동 분할 호출') : '1회 호출') + ' (최대 31일/회)' +
+      (plan.trimmedBefore ? ' · 관측 개시일(' + plan.stationStart + ') 이후만 요청' : '');
   }
   function paintHistProgress() {
     var h = S.hist;
@@ -2021,6 +2307,7 @@
     S.hist.note = '';
     storeSet('hsehub.kma.histPreset', key);
     ensureHistDates();
+    syncHistDatesToPreset();
     paintHistAll();
   }
   function onHistDateChange() {
@@ -2045,7 +2332,7 @@
     var preset = h.preset, start = h.start, end = h.end;
     S.hist = {
       preset: preset, start: start, end: end, loading: false, done: 0, total: 0, unit: '개월',
-      rows: [], summary: null, meta: null, failures: [], page: 0, plan: null, note: '', rowCount: 0
+      rows: [], summary: null, meta: null, failures: [], page: 0, plan: null, note: '', rowCount: 0, partial: null
     };
     if (wasLoading) S.hist.note = '지역이 바뀌어 진행 중이던 과거 이력 수집을 중단했습니다. 새 지역 기준으로 다시 조회하세요.';
     else if (hadResult) S.hist.note = '지역이 바뀌어 이전 지역의 과거 이력 결과를 지웠습니다. 새 지역 기준으로 다시 조회하세요.';
@@ -2094,7 +2381,7 @@
     var preset = S.hist.preset, start = S.hist.start, end = S.hist.end;
     S.hist = {
       preset: preset, start: start, end: end, loading: true, done: 0, total: plan.total, unit: plan.unit,
-      rows: [], summary: null, meta: null, failures: [], page: 0, plan: plan, note: '', rowCount: 0
+      rows: [], summary: null, meta: null, failures: [], page: 0, plan: plan, note: '', rowCount: 0, partial: null
     };
     setHistStatus('');
     var res = $('kwHistResult'); if (res) res.innerHTML = '';
@@ -2112,6 +2399,40 @@
       S.hist.note = message;
       S.histAbort = null;
       setHistStatus('');
+      paintHistAll();
+      renderHistError(message);
+    }
+
+    /* 401/403 等 영구(인증·형식) 오류 — 재시도·후속 청크 호출을 즉시 중단하고
+       그때까지 모은 부분 결과와 커버리지를 보존한다. */
+    function stopWithPartial(message, errCode) {
+      if (seq !== S.histSeq) return;
+      S.histSeq++;
+      S.hist.loading = false;
+      S.histAbort = null;
+      setHistStatus('');
+      S.hist.failures = failures;
+      var done = S.hist.done || 0;
+      if (rows.length && done > 0) {
+        var coverEnd = plan.chunks[done - 1].tm2;
+        var meta = lastMeta || {};
+        var dataRegion = (S.data && dataMatchesRegion(S.data, regionId) && S.data.region) ? S.data.region : null;
+        if (!meta.region && dataRegion) meta.region = dataRegion;
+        meta.range = { start: plan.startKey, end: coverEnd, startLabel: keyToLabel(plan.startKey), endLabel: keyToLabel(coverEnd), hours: histRangeHours(plan.startKey, coverEnd), plannedEnd: plan.endKey };
+        S.hist.rows = rows;
+        S.hist.rowCount = rows.length;
+        S.hist.summary = computeHistorySummary(rows);
+        S.hist.meta = meta;
+        S.hist.plan = plan;
+        S.hist.partial = { reason: errCode || 'permanent_error', stoppedAt: plan.chunks[done] ? plan.chunks[done].label : '', done: done, total: plan.total, message: message || '' };
+        S.hist.note = '영구 오류(' + (errCode || 'permanent_error') + ')로 수집을 즉시 중단했습니다 — 수집한 ' + done + '/' + plan.total + (plan.unit || '개월') +
+          ' (' + fmtInt(rows.length) + '행 · ' + keyToLabel(plan.startKey) + ' ~ ' + keyToLabel(coverEnd) + ')은 보존했습니다. ' + (message || '');
+        paintHistAll();
+        renderHistoryResult();
+        return;
+      }
+      S.hist.rows = [];
+      S.hist.note = message;
       paintHistAll();
       renderHistError(message);
     }
@@ -2139,6 +2460,9 @@
           if (out.body && out.body.ok) { body = out.body; break; }
           if (out.body && out.body.configured === false) { stopWithError(out.body.message || '기상청 API 키가 아직 등록되지 않았습니다.'); return; }
           var err = (out.body && out.body.error) || ('http_' + out.status);
+          if (out.status === 401 || out.status === 403 || out.status === 404 || err === 'upstream_auth' || err === 'upstream_forbidden' || err === 'upstream_not_found' || err === 'unexpected_schema') {
+            stopWithPartial((out.body && out.body.message) || '기상청 API 인증에 실패했습니다. API허브 활용신청 상태와 KMA_API_KEY 를 확인해 주세요.', err); return;
+          }
           if (out.status === 400 || err === 'unknown_region' || err === 'unknown_station' || err === 'invalid_range' || err === 'range_too_long' || err === 'range_future' || err === 'missing_range') {
             stopWithError((out.body && out.body.message) || '조회 기간이 올바르지 않습니다.'); return;
           }
@@ -2194,6 +2518,7 @@
       S.hist.failures = failures;
       S.hist.summary = computeHistorySummary(rows);
       S.hist.meta = meta;
+      S.hist.partial = null;
       S.hist.abort = null;
       S.histAbort = null;
       setHistStatus('');
@@ -2335,13 +2660,15 @@
     cards += metric('최대 돌풍', w.maxGust === null ? '—' : fmtNum(w.maxGust, 1), 'm/s',
       w.maxGustTm ? (histTmLabel(w.maxGustTm) + ' 관측' + (w.maxGustGt ? ' · 돌풍시각 ' + String(w.maxGustGt).slice(0, 2) + ':' + String(w.maxGustGt).slice(2) : '') + (w.maxGustDir ? ' · ' + w.maxGustDir : '')) : '돌풍 기록 없음');
     cards += metric('최다 풍향', w.topDir ? w.topDir.label : '—', '',
-      w.topDir ? (w.topDir.pct + '% · ' + fmtInt(w.topDir.count) + '시간 / 유효 풍향 ' + fmtInt(w.okCount) + '시간') : '유효 풍향 없음');
+      w.topDir ? (w.topDir.pct + '% · ' + fmtInt(w.topDir.count) + '시간 / 유효 풍향 ' + fmtInt(w.okCount) + '시간' + (w.topDir.tie ? ' · ' + w.topDir.tieCount + '개 방향 동률 — 과거 통계만으로 단방향 CA 판단 금지' : '')) : '유효 풍향 없음');
     cards += metric('최다 풍하방향', w.topDownwind ? w.topDownwind.label : '—', '',
-      w.topDownwind ? (w.topDownwind.pct + '% · 누출 시 증기 이동 방향') : '유효 풍향 없음');
+      w.topDownwind ? (w.topDownwind.pct + '% · 누출 시 증기 이동 방향' + (w.topDownwind.tie ? ' · 동률 — 단일 방향으로 단정하지 말 것' : '')) : '유효 풍향 없음');
     cards += metric('정온(무풍) 비율', w.calmPct === null ? '—' : fmtNum(w.calmPct, 1), '%',
       fmtInt(w.calmCount) + '시간 / 풍속 유효 ' + fmtInt(w.count) + '시간 · 풍향 관측 불가 ' + fmtInt(w.unknownCount) + '시간');
-    cards += metric('강수량', fmtNum(p.totalMm, 1), 'mm',
-      '일최대 ' + histVal(p.maxDailyMm, 1, ' mm') + (p.maxDailyDate ? ' (' + histDateLabel8(p.maxDailyDate) + ')' : '') + ' · 강수 시간 ' + fmtInt(p.wetHours) + '시간');
+    cards += metric('강수량', p.observed ? fmtNum(p.totalMm, 1) : '강수 관측 불가', p.observed ? 'mm' : '',
+      p.observed
+        ? ('일최대 ' + histVal(p.maxDailyMm, 1, ' mm') + (p.maxDailyDate ? ' (' + histDateLabel8(p.maxDailyDate) + ')' : '') + ' · 강수 시간 ' + fmtInt(p.wetHours) + '시간 · 유효 ' + fmtInt(p.count) + '건 / 결측 ' + fmtInt(p.missingCount) + '건')
+        : ('모든 행 rn 결측(0mm 아님) — 유효 ' + fmtInt(p.count) + '건 / 결측 ' + fmtInt(p.missingCount) + '건'));
 
     var dlDisabled = rows.length > HISTORY_EXCEL_MAX_ROWS;
     var html = '<div class="kw-hist-res-head">' +
@@ -2361,6 +2688,11 @@
     if (h.failures && h.failures.length) {
       var fl = h.failures.slice(0, 6).map(function (f) { return f.label; }).join(', ');
       html += '<p class="kw-partial kw-hist-fail">일부 기간을 받지 못했습니다(' + h.failures.length + '개월: ' + esc(fl) + (h.failures.length > 6 ? ' 외' : '') + '). 수집된 ' + fmtInt(rows.length) + '시간으로 요약했습니다.</p>';
+    }
+    if (h.partial) {
+      html += '<p class="kw-partial kw-hist-fail"><b>수집 중단</b> — ' + esc(h.partial.message || '영구 오류로 수집을 중단했습니다.') +
+        ' 수집한 ' + fmtInt(h.partial.done) + ' / ' + fmtInt(h.partial.total) + '구간(' + fmtInt(rows.length) + '행 · ' + esc(keyToLabel(meta.range && meta.range.start)) + ' ~ ' + esc(keyToLabel(meta.range && meta.range.end)) + ')까지 보존했습니다.' +
+        (h.partial.reason ? ' (사유: ' + esc(h.partial.reason) + ')' : '') + '</p>';
     }
     html += '<div class="kw-hist-summary">' + cards + '</div>';
     html += '<div class="kw-hist-table-head"><h5>시간 관측자료 미리보기</h5><span>최신순 · 쪽당 ' + HISTORY_PAGE_SIZE + '행 · 전체 ' + fmtInt(rows.length) + '행</span></div>' +
@@ -2420,6 +2752,9 @@
   api.loadWeather = loadWeather;
   api.download = download;
   api.setPeriod = setPeriod;
+  api.applyCustomRange = applyCustomRange;
+  api.setMode = setMode;
+  api.runSearch = runSearch;
   api.applyFieldPreset = applyFieldPreset;
   api.runHistory = runHistory;
   api.cancelHistory = cancelHistory;
@@ -2429,6 +2764,7 @@
       loading: S.hist.loading, done: S.hist.done, total: S.hist.total, unit: S.hist.unit, preset: S.hist.preset,
       rowsCount: (S.hist.rows && S.hist.rows.length) || 0, page: S.hist.page, note: S.hist.note,
       hasSummary: !!S.hist.summary, failures: S.hist.failures ? S.hist.failures.length : 0,
+      partial: S.hist.partial || null,
       meta: S.hist.meta ? { regionId: S.hist.meta.region && S.hist.meta.region.id, station: S.hist.meta.station && S.hist.meta.station.stn, range: S.hist.meta.range } : null
     };
   };
@@ -2438,7 +2774,7 @@
   api.getState = function () {
     return {
       booted: S.booted, regionId: S.regionId, sido: S.sido, loading: S.loading, pendingRegion: S.pendingRegion, sub: S.sub,
-      hasData: !!S.data, dataRegionId: regionIdOfData(S.data), regions: S.regions.length, period: S.period, fields: S.fields.slice(), range: S.range,
+      mode: S.mode, hasData: !!S.data, dataRegionId: regionIdOfData(S.data), regions: S.regions.length, period: S.period, fields: S.fields.slice(), range: S.range,
       hist: { loading: S.hist.loading, done: S.hist.done, total: S.hist.total, unit: S.hist.unit, preset: S.hist.preset,
         hasRows: !!(S.hist.rows && S.hist.rows.length), rowsCount: (S.hist.rows && S.hist.rows.length) || 0, page: S.hist.page }
     };
