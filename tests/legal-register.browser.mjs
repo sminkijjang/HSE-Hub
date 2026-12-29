@@ -1,0 +1,651 @@
+/**
+ * HSE 법규등록부 및 법규준수평가 — 실제 브라우저(Playwright · Chromium) 검증
+ *
+ *   node tests/legal-register.browser.mjs
+ *
+ * · 이 작업트리의 index.html·CSS·JS·data 를 로컬 정적 서버로 그대로 서빙한다.
+ * · 비회원(게스트): 예시 배지·읽기 전용 체험 뷰 · 편집/내보내기 잠금 확인.
+ * · 정회원: HSEAuth.testSession(로컬 검증 전용) + Supabase REST 라우트 가로채기(합성 DB)로
+ *   편집 → 연도·반기 전환 → 직전 반기 복사 → 저장(upsert) → 새로고침 후 불러오기 →
+ *   Excel/CSV/JSON/PDF(인쇄) 확인.
+ * · 데스크톱 1440×900 · 모바일 390×844: 가로 넘침 0 · JS 오류 0.
+ * · 스크린샷·다운로드 표본은 deliverables/legal-register/ 에 남긴다.
+ * · 실제 Supabase·운영 DB·실제 계정에는 접속하지 않는다(합성 응답).
+ */
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(HERE, '..');
+const OUT_DIR = path.join(ROOT, 'deliverables', 'legal-register');
+fs.mkdirSync(OUT_DIR, { recursive: true });
+
+/* ---------------- Playwright 로드 ---------------- */
+const PW_CANDS = [process.env.PLAYWRIGHT_CORE, '/workspace/tmp/pw/node_modules/playwright-core/index.mjs',
+  '/workspace/.local/lib/python3.12/site-packages/playwright/driver/package/index.mjs'].filter(Boolean);
+let PW = null;
+for (const c of PW_CANDS) { try { if (fs.existsSync(c)) { PW = await import(pathToFileURL(c).href); break; } } catch (e) { /* next */ } }
+if (!PW) { try { PW = await import('playwright-core'); } catch (e) { /* ignore */ } }
+if (!PW) { console.error('playwright-core 를 찾지 못했습니다 (PLAYWRIGHT_CORE 지정)'); process.exit(2); }
+const chromium = PW.chromium || (PW.default && PW.default.chromium);
+const PW_EXE = process.env.PW_EXE || ['/workspace/.cache/ms-playwright/chromium_headless_shell-1255/chrome-headless-shell-linux64/chrome-headless-shell'].find((p) => fs.existsSync(p));
+if (!process.env.LD_LIBRARY_PATH || !/syslibs/.test(process.env.LD_LIBRARY_PATH)) {
+  process.env.LD_LIBRARY_PATH = '/workspace/tmp/syslibs/usr/lib/x86_64-linux-gnu:/workspace/tmp/syslibs/lib/x86_64-linux-gnu:' + (process.env.LD_LIBRARY_PATH || '');
+}
+
+let passed = 0, failed = 0;
+const failures = [];
+function check(label, cond, detail = '') {
+  if (cond) { passed++; console.log('  ✔ ' + label + (detail ? ' — ' + detail : '')); }
+  else { failed++; failures.push(label + (detail ? ' — ' + detail : '')); console.log('  ✘ ' + label + (detail ? ' — ' + detail : '')); }
+}
+const section = (t) => console.log('\n■ ' + t);
+
+/* ---------------- 로컬 정적 서버 ---------------- */
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript; charset=utf-8', '.mjs': 'application/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.woff2': 'font/woff2', '.ico': 'image/x-icon', '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' };
+const server = http.createServer((req, res) => {
+  const u = new URL(req.url, 'http://localhost');
+  if (u.pathname.startsWith('/api/')) { res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' }); res.end(JSON.stringify({ ok: false, error: 'not_found' })); return; }
+  let rel = decodeURIComponent(u.pathname);
+  if (rel === '/' || rel === '') rel = '/index.html';
+  const fp = path.normalize(path.join(ROOT, rel));
+  if (!fp.startsWith(ROOT + path.sep)) { res.writeHead(403); res.end(); return; }
+  fs.readFile(fp, (err, buf) => {
+    if (err) { res.writeHead(404, { 'Content-Type': 'text/plain' }); res.end('not found'); return; }
+    res.writeHead(200, { 'Content-Type': MIME[path.extname(fp).toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'no-store' });
+    res.end(buf);
+  });
+});
+await new Promise((r) => server.listen(0, '127.0.0.1', r));
+const PORT = server.address().port;
+const BASE = `http://127.0.0.1:${PORT}`;
+console.log('[legal-register browser] ' + BASE);
+
+const browser = await chromium.launch({ executablePath: PW_EXE || undefined });
+
+/* ---------------- 합성 Supabase hse_legal_registers ---------------- */
+const TEST_UID = '00000000-0000-4000-8000-0000000000aa';
+function makeDb() {
+  const db = { rows: [], posts: [], gets: 0 };
+  db.handle = async (route) => {
+    const req = route.request();
+    const url = req.url();
+    const method = req.method();
+    const headers = req.headers();
+    const accept = headers['accept'] || '';
+    const wantObject = accept.includes('application/vnd.pgrst.object+json');
+    if (method === 'GET') {
+      db.gets++;
+      const body = db.rows.slice();
+      return route.fulfill({ status: 200, contentType: 'application/json; charset=utf-8', body: JSON.stringify(body) });
+    }
+    if (method === 'POST' || method === 'PATCH') {
+      let payload = null;
+      try { payload = JSON.parse(req.postData() || 'null'); } catch (e) { payload = null; }
+      const arr = Array.isArray(payload) ? payload : [payload];
+      db.posts.push({ method, url, headers: { prefer: headers['prefer'] || '' }, body: arr });
+      let saved = null;
+      for (const row of arr) {
+        if (!row) continue;
+        const uid = row.user_id || TEST_UID;
+        const found = db.rows.find((r) => r.user_id === uid && r.period_year === row.period_year && r.period_half === row.period_half);
+        const now = new Date().toISOString();
+        if (found) { Object.assign(found, { data: row.data, updated_at: now }); saved = found; }
+        else { saved = { id: 'row-' + (db.rows.length + 1), user_id: uid, period_year: row.period_year, period_half: row.period_half, data: row.data, updated_at: now }; db.rows.push(saved); }
+      }
+      const out = saved || {};
+      return route.fulfill({ status: 201, contentType: 'application/json; charset=utf-8', body: JSON.stringify(wantObject ? out : [out]) });
+    }
+    return route.fulfill({ status: 405, contentType: 'application/json', body: JSON.stringify({ message: 'method not allowed' }) });
+  };
+  return db;
+}
+async function routeSupabase(ctx, db) {
+  /* Playwright 라우트는 나중에 등록한 것이 먼저 검사된다 — abort 를 먼저, 구체 핸들러를 나중에 */
+  await ctx.route('**://brvimcswnwizbmipukpe.supabase.co/**', (route) => route.abort());
+  await ctx.route('**://brvimcswnwizbmipukpe.supabase.co/rest/v1/hse_legal_registers**', db.handle);
+}
+async function loginMember(page) {
+  await page.evaluate((uid) => {
+    window.HSEAuth.testSession({
+      access_token: 'test-token-not-real', token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600,
+      user: { id: uid, email: 'test@example.invalid', user_metadata: { name: '테스트' } }
+    }, 'member');
+  }, TEST_UID);
+}
+
+/* ============================================================================ */
+try {
+  /* ======================================================================== */
+  section('1) 비회원(게스트) — 예시 읽기 전용 체험 뷰 (데스크톱 1440×900)');
+  const ctxD = await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
+  const db = makeDb();
+  await routeSupabase(ctxD, db);
+  const page = await ctxD.newPage();
+  const pageErrors = [];
+  page.on('pageerror', (e) => pageErrors.push(String(e && e.message || e)));
+
+  await page.goto(`${BASE}/index.html#checklist`, { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('#panel-checklist:not(.hidden)', { timeout: 15000 });
+  await page.waitForSelector('#legalRegApp[data-lr-mode="guest"]', { timeout: 20000 });
+  await page.waitForSelector('#lrKpiTotal', { timeout: 15000 });
+
+  check('패널 표시 · 하위 탭 2개(법규등록부·준수평가 / PSM·화관법 40항목)', (await page.locator('#panel-checklist .cl-subtab').count()) === 2);
+  check('기본 활성 탭 = 법규등록부·준수평가', await page.locator('#chkSubLegal').isVisible() && !(await page.locator('#chkSubCheck').isVisible()));
+  const headText = await page.locator('.lr-head').innerText();
+  check('제목: HSE 법규등록부 및 법규준수평가', headText.includes('HSE 법규등록부 및 법규준수평가'));
+  check('상단 배지: ISO 45001 · ISO 14001 법규준수평가 대응', (await page.locator('.lr-head .lr-badge').innerText()).includes('ISO 45001 · ISO 14001 법규준수평가 대응'));
+  const basis = await page.locator('.lr-basis').innerText();
+  check('법적 근거: 중대재해처벌법 시행령 제5조 제2항 제1호·제2호(법 제4조 제1항 제4호)', basis.includes('중대재해처벌법 시행령 제5조 제2항 제1호·제2호(법 제4조 제1항 제4호)'));
+  check('법적 근거 설명: 반기 1회 이상 점검 · 미이행 시 필요한 조치', basis.includes('반기 1회 이상') && basis.includes('이행되지 않은 사실') && basis.includes('필요한 조치'));
+  check('법적 근거 줄에 ISO 문구 함께 표기', basis.includes('ISO 45001 · ISO 14001'));
+  check('오인용(시행령 제4조 제8호) 표기 없음', !basis.includes('제4조 제8호'));
+
+  /* 게스트 배지·안내 */
+  const banner = await page.locator('#lrGuestBanner').innerText();
+  check('비회원 안내 배지 「법규등록부·준수평가 예시」', (await page.locator('#lrGuestBanner .lr-sample-badge').innerText()).trim() === '법규등록부·준수평가 예시');
+  check('읽기 전용 체험 뷰 · 정회원 로그인 안내', banner.includes('읽기 전용 체험 뷰') && banner.includes('정회원 로그인') && banner.includes('연도·반기별'));
+  check('정회원 로그인 버튼 표시', await page.locator('#lrGuestBanner [data-lr-act="login"]').isVisible());
+  check('정회원 저장 모드 막대 없음', (await page.locator('#lrModeBar').count()) === 0);
+  check('저장 버튼 없음(비회원)', (await page.locator('#lrSaveBtn').count()) === 0);
+
+  /* 예시 요약 */
+  const labelTxt = await page.locator('#lrPeriodLabel').innerText();
+  check('기본 기간 = 2026년 하반기(H2)', labelTxt.includes('2026년 하반기(H2)'));
+  check('KPI 총 등록 16건', (await page.locator('#lrKpiTotal').innerText()).replace(/\s+/g, '') === '16건', await page.locator('#lrKpiTotal').innerText());
+  check('KPI 해당 15건', (await page.locator('#lrKpiApplicable').innerText()).replace(/\s+/g, '') === '15건');
+  check('KPI 준수율 93% (평가 완료 15건)', (await page.locator('#lrKpiRate').innerText()).replace(/\s+/g, '') === '93%');
+  check('KPI 미준수·일부미흡 1건 (미준수 0 · 일부미흡 1)', (await page.locator('#lrKpiIssues').innerText()).replace(/\s+/g, '') === '1건');
+  const chips = await page.locator('.lr-status-chips').innerText();
+  check('상태 칩: 준수 14 · 일부미흡 1 · 미준수 0 · 미평가 0 · 비해당 1', /준수\s*14/.test(chips) && /일부미흡\s*1/.test(chips) && /미준수\s*0/.test(chips) && /미평가\s*0/.test(chips) && /비해당\s*1/.test(chips), chips.replace(/\n/g, ' '));
+  check('법령별 준수율 막대 8개 이상', (await page.locator('#lrByLaw .lr-bylaw-row').count()) >= 8, String(await page.locator('#lrByLaw .lr-bylaw-row').count()));
+  const trendRows = await page.locator('#lrTrend .lr-trend-row:not(.lr-trend-head)').allInnerTexts();
+  check('반기 추이: 2026 상반기 71% → 하반기 93% (+22pp)', trendRows.length === 2 && trendRows[0].includes('2026년 상반기(H1)') && trendRows[0].includes('71%') && trendRows[1].includes('2026년 하반기(H2)') && trendRows[1].includes('93%') && trendRows[1].includes('+22pp'), trendRows.join(' | ').replace(/\n/g, ' '));
+
+  /* 예시 목록 */
+  check('항목 카드 16개 표시', (await page.locator('#lrList .lr-item').count()) === 16);
+  check('비해당 항목 1개(화평법 등록)', (await page.locator('#lrList .lr-item[data-lr-app="na"]').count()) === 1);
+  check('비해당 카드 판정 버튼 비활성', await page.locator('#lrList .lr-item[data-lr-app="na"] [data-lr-act="status"]').first().isDisabled());
+  check('항목 카드에 의무 내용·담당자·증빙 입력칸', (await page.locator('#lrList .lr-item').first().locator('[data-lr-field="evidence"]').count()) === 1 && (await page.locator('#lrList .lr-item').first().locator('[data-lr-field="actionPlan"]').count()) === 1);
+  check('표시 건수 표기(16건)', (await page.locator('#lrCount').innerText()).includes('전체 16건'));
+
+  /* 스크린샷(데스크톱 · 게스트) — 패널 맨 위부터 */
+  await page.evaluate(() => { const el = document.getElementById('chkSubLegal'); window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 150); });
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: path.join(OUT_DIR, 'desktop-1440-guest.png') });
+  await page.locator('#chkSubLegal .lr-card').screenshot({ path: path.join(OUT_DIR, 'desktop-1440-guest-panel.png') });
+  check('데스크톱 게스트 스크린샷 저장', fs.existsSync(path.join(OUT_DIR, 'desktop-1440-guest.png')) && fs.statSync(path.join(OUT_DIR, 'desktop-1440-guest.png')).size > 10000);
+  await page.evaluate(() => window.scrollTo(0, 0));
+
+  /* 비회원 잠금 */
+  const lockInfo = await page.evaluate(() => ({
+    info: Array.from(document.querySelectorAll('#lrInfoGrid input')).map((e) => e.disabled),
+    emp: document.getElementById('lrEmployees').disabled,
+    prof: Array.from(document.querySelectorAll('.lr-prof-toggle')).map((e) => e.disabled),
+    fields: Array.from(document.querySelectorAll('#lrList [data-lr-field]')).map((e) => e.disabled),
+    status: Array.from(document.querySelectorAll('#lrList [data-lr-status]:not([data-lr-app="na"]) [data-lr-act="status"]')).map((e) => e.disabled),
+    app: Array.from(document.querySelectorAll('#lrList [data-lr-app="applicable"] [data-lr-act="app"]')).map((e) => e.disabled),
+    remove: Array.from(document.querySelectorAll('#lrList [data-lr-act="remove"]')).map((e) => e.disabled),
+    xlsx: document.getElementById('lrXlsxBtn').disabled, csv: document.getElementById('lrCsvBtn').disabled, print: document.getElementById('lrPrintBtn').disabled,
+    jsonExp: document.getElementById('lrJsonExportBtn').disabled, jsonImp: document.getElementById('lrJsonImportBtn').disabled, reset: document.getElementById('lrResetBtn').disabled,
+    copyPrev: document.querySelector('[data-lr-act="copy-prev"]').disabled,
+    custom: Array.from(document.querySelectorAll('#lrCustomForm input, #lrCustomForm textarea, #lrCustomForm button')).map((e) => e.disabled),
+    catalogAdd: Array.from(document.querySelectorAll('#lrCatalogList [data-lr-act="add-law"]')).slice(0, 5).map((e) => e.disabled)
+  }));
+  check('기본정보 입력칸 잠김(3개)', lockInfo.info.length === 3 && lockInfo.info.every(Boolean));
+  check('프로파일 선택·토글 잠김(15개)', lockInfo.emp && lockInfo.prof.length === 15 && lockInfo.prof.every(Boolean));
+  check('항목 판정·적용·삭제 버튼 잠김', lockInfo.status.length > 0 && lockInfo.status.every(Boolean) && lockInfo.app.length > 0 && lockInfo.app.every(Boolean) && lockInfo.remove.every(Boolean));
+  check('항목 입력칸(평가일·담당자·증빙·개선조치·기한) 잠김', lockInfo.fields.length === 16 * 5 && lockInfo.fields.every(Boolean), String(lockInfo.fields.length));
+  check('내보내기(Excel·CSV·PDF·JSON)·초기화·직전 반기 복사 잠김', lockInfo.xlsx && lockInfo.csv && lockInfo.print && lockInfo.jsonExp && lockInfo.jsonImp && lockInfo.reset && lockInfo.copyPrev);
+  check('직접 항목 추가 폼 잠김', lockInfo.custom.length > 0 && lockInfo.custom.every(Boolean));
+  check('법규 후보 등록 버튼 잠김', lockInfo.catalogAdd.length > 0 && lockInfo.catalogAdd.every(Boolean));
+
+  /* 강제 클릭 시도 → guardEdit 안내, 상태 불변 */
+  await page.evaluate(() => {
+    const btn = document.querySelector('#lrList [data-lr-status]:not([data-lr-app="na"]) [data-lr-act="status"][data-lr-val="noncompliant"]');
+    btn.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  });
+  await page.waitForTimeout(150);
+  check('비회원 강제 클릭 → "정회원 로그인 후 사용할 수 있습니다" 안내', (await page.locator('#lrToast').innerText()).includes('정회원 로그인 후 사용할 수 있습니다'));
+  check('비회원 강제 클릭 후에도 준수율 93% 불변', (await page.locator('#lrKpiRate').innerText()).replace(/\s+/g, '') === '93%');
+
+  /* 게스트: 반기 전환으로 예시 H1 보기 */
+  await page.click('.lr-half-btn[data-lr-val="H1"]');
+  await page.waitForTimeout(120);
+  check('상반기(H1) 전환 → 준수율 71% · 미준수·일부미흡 4건', (await page.locator('#lrKpiRate').innerText()).replace(/\s+/g, '') === '71%' && (await page.locator('#lrKpiIssues').innerText()).replace(/\s+/g, '') === '4건' && (await page.locator('#lrPeriodLabel').innerText()).includes('2026년 상반기(H1)'));
+  check('상반기 H1 활성 표시', (await page.locator('.lr-half-btn[data-lr-val="H1"]').getAttribute('aria-pressed')) === 'true');
+  check('상반기 비해당 항목 1개', (await page.locator('#lrList .lr-item[data-lr-app="na"]').count()) === 1);
+  await page.click('.lr-half-btn[data-lr-val="H2"]');
+  await page.waitForTimeout(120);
+  check('하반기(H2) 복귀 → 93%', (await page.locator('#lrKpiRate').innerText()).replace(/\s+/g, '') === '93%');
+
+  /* 게스트 필터·검색 */
+  await page.click('.lr-fchip[data-lr-val="issues"]');
+  check('판정 필터 「미준수·일부미흡」 → 1건', (await page.locator('#lrList .lr-item').count()) === 1 && (await page.locator('#lrCount').innerText()).includes('1건'));
+  await page.click('.lr-fchip[data-lr-val="all"]');
+  await page.selectOption('#lrLawFilter', 'cca');
+  check('법령별 필터(화관법) → 3건', (await page.locator('#lrList .lr-item').count()) === 3);
+  await page.selectOption('#lrLawFilter', 'all');
+  await page.fill('#lrSearch', '자가측정');
+  await page.waitForTimeout(100);
+  check('검색 "자가측정" → 대기법 1건', (await page.locator('#lrList .lr-item').count()) === 1 && (await page.locator('#lrList').innerText()).includes('자가측정'));
+  await page.fill('#lrSearch', 'zzzz없음');
+  await page.waitForTimeout(100);
+  check('검색 결과 없음 안내', (await page.locator('#lrList .lr-empty').innerText()).includes('필터 조건에 맞는 항목이 없습니다'));
+  await page.fill('#lrSearch', '');
+  await page.waitForTimeout(100);
+  check('검색 비우면 16건 복귀', (await page.locator('#lrList .lr-item').count()) === 16);
+
+  /* 게스트: 법규 후보 탐색(읽기 전용) */
+  await page.click('#lrCatalog > summary');
+  await page.fill('#lrCatalogQ', '화관법');
+  await page.waitForTimeout(120);
+  check('법규 후보 검색 "화관법" → 화학물질관리법 1건', (await page.locator('#lrCatalogList .lr-cat').count()) === 1 && (await page.locator('#lrCatalogList .lr-cat').innerText()).includes('화학물질관리법'));
+  await page.click('#lrCatalogList [data-lr-act="arts"]');
+  await page.waitForTimeout(120);
+  const artRows = await page.locator('#lrCatalogList .lr-art').count();
+  check('조항 보기 → 화관법 조항 7개 표시 · 등록 버튼 잠김', artRows === 7 && await page.locator('#lrCatalogList [data-lr-act="add-art"]').first().isDisabled(), String(artRows));
+  check('화관법 조항에 제26조 자체 점검 포함', (await page.locator('#lrCatalogList .lr-arts').innerText()).includes('제26조') && (await page.locator('#lrCatalogList .lr-arts').innerText()).includes('자체 점검'));
+  check('법규 후보에 없는 법령 지어내기 없음(검색 결과 1건)', (await page.locator('#lrCatalogList .lr-cat').count()) === 1);
+  await page.fill('#lrCatalogQ', '');
+  await page.waitForTimeout(120);
+  check('법규 후보 전체 30법령', (await page.locator('#lrCatalogList .lr-cat').count()) === 30);
+  await page.click('#lrCatalog > summary');   /* 접기 */
+
+  /* 기존 체크리스트 40항목 보존 확인 */
+  await page.click('#chkSubTabCheck');
+  await page.waitForTimeout(150);
+  check('하위 탭 2 → 기존 체크리스트 표시', await page.locator('#chkSubCheck').isVisible() && !(await page.locator('#chkSubLegal').isVisible()));
+  const chkTabTexts = await page.locator('#chkTabs button').allInnerTexts();
+  const totalChk = chkTabTexts.reduce((s, t) => { const m = t.match(/\/(\d+)\s*$/); return s + (m ? Number(m[1]) : 0); }, 0);
+  check('기존 체크리스트 세트 6개 · 전체 40항목', chkTabTexts.length === 6 && totalChk === 40, `${chkTabTexts.length}세트 / ${totalChk}항목`);
+  check('기본 세트(PSM 공정안전관리) 항목 8개 렌더', (await page.locator('#chkList .chk-check, #chkList input[type=checkbox]').count()) === 8, String(await page.locator('#chkList input[type=checkbox]').count()));
+  await page.click('#chkList input[type=checkbox] >> nth=0');
+  await page.waitForTimeout(120);
+  check('기존 체크리스트 체크 동작(1/8 · localStorage 저장)', (await page.locator('#chkNum').innerText()).replace(/\s+/g, '') === '1/8' && await page.evaluate(() => !!localStorage.getItem('hsehub.chk.v1')));
+  await page.click('#chkTabs button >> nth=5');
+  await page.waitForTimeout(120);
+  check('세트 전환(화관법 취급시설) 항목 7개', (await page.locator('#chkList input[type=checkbox]').count()) === 7);
+  await page.click('#chkSubTabLegal');
+  await page.waitForTimeout(120);
+  check('하위 탭 1 복귀 → 법규등록부 표시', await page.locator('#chkSubLegal').isVisible());
+
+  /* 상단 메뉴 라벨 */
+  const pNav = await ctxD.newPage();
+  await pNav.goto(`${BASE}/index.html`, { waitUntil: 'domcontentloaded' });
+  await pNav.waitForSelector('#panel-briefing:not(.hidden)', { timeout: 15000 });
+  await pNav.click('button[data-uh-axis="field"]');
+  await pNav.waitForSelector('#uhPanelField a[data-hb-tab="checklist"]', { state: 'visible', timeout: 5000 });
+  const navTxt = await pNav.locator('#uhPanelField a[data-hb-tab="checklist"]').innerText();
+  check('상단 메뉴 현장 실무 > 실무 도구 > 「법규등록부·준수평가」', navTxt.includes('법규등록부·준수평가') && navTxt.includes('점검 40항목'));
+  await pNav.close();
+
+  check('데스크톱 게스트 JS 오류 0', pageErrors.length === 0, pageErrors.join(' | ').slice(0, 200));
+
+  /* ======================================================================== */
+  section('2) 정회원 로그인 — 편집 · 프로파일 추천 · 등록 (합성 DB)');
+  await loginMember(page);
+  await page.waitForSelector('#legalRegApp[data-lr-mode="member"]', { timeout: 15000 });
+  await page.waitForSelector('#lrModeBar', { timeout: 10000 });
+  await page.waitForFunction(() => { const st = document.getElementById('lrSaveState'); return st && /자동 저장|계정 DB|보관함/.test(st.textContent || ''); }, null, { timeout: 8000 });
+  await page.waitForTimeout(150);
+  check('정회원 모드 전환 · 정회원 저장 모드 막대 표시', (await page.locator('#lrModeBar').innerText()).includes('정회원 저장 모드'));
+  check('비회원 예시 배지 사라짐', (await page.locator('#lrGuestBanner').count()) === 0);
+  check('저장 버튼·내보내기 활성', !(await page.locator('#lrSaveBtn').isDisabled()) && !(await page.locator('#lrXlsxBtn').isDisabled()) && !(await page.locator('#lrCsvBtn').isDisabled()) && !(await page.locator('#lrPrintBtn').isDisabled()));
+  check('계정 DB 조회(GET) 호출됨', db.gets >= 1);
+  check('저장된 자료 없음 → 빈 등록부(KPI 0건·안내)', (await page.locator('#lrKpiTotal').innerText()).replace(/\s+/g, '') === '0건' && (await page.locator('#lrList .lr-empty').innerText()).includes('등록된 법규가 없습니다'));
+  check('저장 상태 안내: 계정 DB', (await page.locator('#lrSaveState').innerText()).includes('계정 DB') || (await page.locator('#lrSaveState').innerText()).includes('자동 저장'));
+
+  /* 프로파일 추천 */
+  check('조건 없음 → 공통 추천 3개(산안법·안전보건규칙·산안법 시행규칙)', (await page.locator('#lrRecBox .lr-rec-row').count()) === 3, String(await page.locator('#lrRecBox .lr-rec-row').count()));
+  await page.selectOption('#lrEmployees', '50-299');
+  await page.waitForTimeout(120);
+  check('상시근로자 50~299명 → 중대재해처벌법 추천', (await page.locator('#lrRecBox [data-lr-rec="sapa"]').count()) === 1 && (await page.locator('#lrRecBox [data-lr-rec="sapa"]').innerText()).includes('5명 이상'));
+  await page.click('.lr-prof-toggle[data-lr-key="chemicals"]');
+  await page.click('.lr-prof-toggle[data-lr-key="hazmat"]');
+  await page.waitForTimeout(150);
+  check('유해화학물질 → 화관법·화평법 추천', (await page.locator('#lrRecBox [data-lr-rec="cca"]').count()) === 1 && (await page.locator('#lrRecBox [data-lr-rec="kreach"]').count()) === 1);
+  check('위험물 → 위험물법·시행규칙 추천', (await page.locator('#lrRecBox [data-lr-rec="hazmat"]').count()) === 1 && (await page.locator('#lrRecBox [data-lr-rec="hazmat_r"]').count()) === 1);
+  check('프로파일 토글 활성 표시(colored is-on)', (await page.locator('.lr-prof-toggle[data-lr-key="chemicals"]').getAttribute('aria-pressed')) === 'true');
+
+  /* 추천 법령 등록 */
+  await page.click('#lrRecBox [data-lr-rec="cca"] [data-lr-act="add-law"]');
+  await page.waitForTimeout(200);
+  check('화관법 핵심의무 5건 등록 → 카드 5개 · KPI 총 5건', (await page.locator('#lrList .lr-item').count()) === 5 && (await page.locator('#lrKpiTotal').innerText()).replace(/\s+/g, '') === '5건');
+  check('등록 직후 준수율 —(평가 전) · 해당 5건', (await page.locator('#lrKpiRate').innerText()).trim() === '—' && (await page.locator('#lrKpiApplicable').innerText()).replace(/\s+/g, '') === '5건');
+  check('카드에 화관법 약칭·핵심의무 라벨', (await page.locator('#lrList .lr-item').first().innerText()).includes('화관법') && (await page.locator('#lrList .lr-item').first().innerText()).includes('핵심의무 1'));
+  check('추천 목록에 등록 5건 반영', (await page.locator('#lrRecBox [data-lr-rec="cca"]').innerText()).includes('등록 5건'));
+  check('모두 등록된 추천 법령 버튼은 「등록됨」으로 잠김', (await page.locator('#lrRecBox [data-lr-rec="cca"] [data-lr-act="add-law"]').innerText()) === '등록됨' && await page.locator('#lrRecBox [data-lr-rec="cca"] [data-lr-act="add-law"]').isDisabled());
+  await page.evaluate(() => { document.querySelector('#lrRecBox [data-lr-rec="cca"] [data-lr-act="add-law"]').dispatchEvent(new MouseEvent('click', { bubbles: true })); });
+  await page.waitForTimeout(150);
+  check('이미 등록된 법령 재시도 → 중복 없음(5건 유지) · 안내', (await page.locator('#lrList .lr-item').count()) === 5 && (await page.locator('#lrToast').innerText()).includes('이미 등록된 법령'));
+
+  /* 법규 후보에서 개별 조항 등록 */
+  await page.click('#lrCatalog > summary');
+  await page.fill('#lrCatalogQ', '산업안전보건법');
+  await page.waitForTimeout(150);
+  await page.click('#lrCatalogList [data-lr-cat="osh"] [data-lr-act="arts"]');
+  await page.waitForTimeout(150);
+  await page.click('#lrCatalogList [data-lr-cat="osh"] [data-lr-act="add-art"][data-lr-idx="1"]');
+  await page.waitForTimeout(200);
+  check('법규 후보 조항 등록(산안법 제15조) → 6건', (await page.locator('#lrList .lr-item').count()) === 6 && (await page.locator('#lrList').innerText()).includes('제15조') && (await page.locator('#lrList').innerText()).includes('안전보건관리책임자'));
+  check('조항 카드에 대상·주기 메타', (await page.locator('#lrList .lr-item', { hasText: '제15조' }).innerText()).includes('지정') || (await page.locator('#lrList .lr-item', { hasText: '제15조' }).innerText()).includes('대상'));
+  await page.fill('#lrCatalogQ', '');
+  await page.waitForTimeout(100);
+
+  /* 직접 항목 추가 */
+  await page.fill('#lrCustomLaw', '사내 안전보건규정');
+  await page.fill('#lrCustomShort', '사내규정');
+  await page.fill('#lrCustomRef', '제12조');
+  await page.fill('#lrCustomReq', '월 1회 자체점검 실시 및 기록 보관');
+  await page.click('[data-lr-act="add-custom"]');
+  await page.waitForTimeout(200);
+  const dcnt = await page.locator('#lrList .lr-item').count();
+  check('직접 항목 추가 → 7건', dcnt === 7 && (await page.locator('#lrList').innerText()).includes('사내 안전보건규정'), `count=${dcnt} kpi=${await page.locator('#lrKpiTotal').innerText()} toast=${await page.locator('#lrToast').innerText()} laws=${(await page.evaluate(() => Array.from(document.querySelectorAll('#lrLawsList li, #lrList .lr-law-badge')).map((e) => e.textContent))).join('/')}`);
+  await page.click('#lrCatalog > summary');
+
+  /* 기본정보 입력 */
+  await page.fill('#lrInfoSiteName', '테스트 공장');
+  await page.fill('#lrInfoEvaluator', '테스트 담당');
+  await page.fill('#lrInfoDept', '안전팀');
+  await page.waitForTimeout(120);
+
+  /* 판정 입력 */
+  const cards = page.locator('#lrList .lr-item');
+  await cards.nth(0).locator('[data-lr-act="status"][data-lr-val="compliant"]').click();
+  await page.waitForTimeout(150);
+  check('1번 항목 준수 → 준수율 100% · 평가일 자동 입력', (await page.locator('#lrKpiRate').innerText()).replace(/\s+/g, '') === '100%' && /^\d{4}-\d{2}-\d{2}$/.test(await cards.nth(0).locator('[data-lr-field="evalDate"]').inputValue()));
+  await cards.nth(1).locator('[data-lr-act="status"][data-lr-val="partial"]').click();
+  await page.waitForTimeout(120);
+  await cards.nth(1).locator('[data-lr-field="actionPlan"]').fill('하반기 보충교육 실시 및 이수 확인');
+  await cards.nth(1).locator('[data-lr-field="owner"]').fill('화학물질관리팀');
+  await cards.nth(1).locator('[data-lr-field="evidence"]').fill('자체점검표 26주분');
+  await cards.nth(1).locator('[data-lr-field="dueDate"]').fill('2027-01-31');
+  await page.waitForTimeout(120);
+  check('2번 항목 일부미흡 → 준수율 50% · 미준수·일부미흡 1건', (await page.locator('#lrKpiRate').innerText()).replace(/\s+/g, '') === '50%' && (await page.locator('#lrKpiIssues').innerText()).replace(/\s+/g, '') === '1건');
+  await cards.nth(2).locator('[data-lr-act="app"][data-lr-val="na"]').click();
+  await page.waitForTimeout(150);
+  check('3번 항목 비해당 → 해당 6건 · 비해당 1건 · 판정 버튼 잠김', (await page.locator('#lrKpiApplicable').innerText()).replace(/\s+/g, '') === '6건' && (await page.locator('.lr-status-chips').innerText()).includes('비해당 1') && await cards.nth(2).locator('[data-lr-act="status"]').first().isDisabled());
+  check('판정 후 미평가 건수 4건(해당 6 − 평가 2)', new RegExp('미평가\\s*4').test(await page.locator('.lr-status-chips').innerText()));
+  /* 법령별 요약 반영 */
+  check('법령별 준수율에 화관법·산안법·사내규정 표시', (await page.locator('#lrByLaw').innerText()).includes('화관법') && (await page.locator('#lrByLaw').innerText()).includes('산안법') && (await page.locator('#lrByLaw').innerText()).includes('사내규정'));
+
+  /* 정회원 필터·검색 */
+  await page.click('.lr-fchip[data-lr-val="issues"]');
+  check('정회원 필터 「미준수·일부미흡」 → 1건', (await page.locator('#lrList .lr-item').count()) === 1);
+  await page.click('.lr-fchip[data-lr-val="na"]');
+  check('필터 「비해당」 → 1건(3번 항목)', (await page.locator('#lrList .lr-item').count()) === 1 && (await page.locator('#lrList .lr-item').getAttribute('data-lr-app')) === 'na');
+  await page.click('.lr-fchip[data-lr-val="all"]');
+  await page.fill('#lrSearch', '월 1회 자체점검');
+  await page.waitForTimeout(100);
+  check('검색 "월 1회 자체점검" → 직접 항목 1건', (await page.locator('#lrList .lr-item').count()) === 1);
+  await page.fill('#lrSearch', '');
+  await page.waitForTimeout(100);
+
+  /* 항목 삭제 */
+  const beforeDel = await page.locator('#lrList .lr-item').count();
+  await page.locator('#lrList .lr-item', { hasText: '사내 안전보건규정' }).locator('[data-lr-act="remove"]').click();
+  await page.waitForTimeout(200);
+  check('항목 삭제 → 6건', (await page.locator('#lrList .lr-item').count()) === beforeDel - 1 && (await page.locator('#lrList').innerText()).indexOf('사내 안전보건규정') === -1);
+  /* 방금 지운 직접 항목을 다시 추가해 7건으로 (저장 검증용) */
+  await page.click('#lrCatalog > summary');
+  await page.fill('#lrCustomLaw', '사내 안전보건규정');
+  await page.fill('#lrCustomRef', '제12조');
+  await page.fill('#lrCustomReq', '월 1회 자체점검 실시 및 기록 보관');
+  await page.click('[data-lr-act="add-custom"]');
+  await page.waitForTimeout(150);
+  await page.click('#lrCatalog > summary');
+  check('직접 항목 재추가 → 7건', (await page.locator('#lrList .lr-item').count()) === 7);
+
+  /* 저장 (계정 DB upsert) */
+  await page.click('#lrSaveBtn');
+  await page.waitForFunction(() => /계정 DB에 저장됨/.test((document.getElementById('lrSaveState') || {}).textContent || ''), null, { timeout: 8000 });
+  await page.waitForTimeout(150);
+  check('저장 → Supabase upsert POST 1건 이상', db.posts.length >= 1 && db.rows.length === 1, `posts=${db.posts.length} rows=${db.rows.length}`);
+  const sent = db.rows[0];
+  check('저장 행: user_id · period_year 2026 · period_half H2', sent.user_id === TEST_UID && sent.period_year === 2026 && sent.period_half === 'H2');
+  check('저장 데이터: 항목 7건 · 기본정보 · 일부미흡 항목 필드', sent.data.items.length === 7 && sent.data.info.siteName === '테스트 공장' && sent.data.info.dept === '안전팀' && sent.data.items[1].status === 'partial' && sent.data.items[1].actionPlan === '하반기 보충교육 실시 및 이수 확인' && sent.data.items[1].owner === '화학물질관리팀' && sent.data.items[1].dueDate === '2027-01-31');
+  check('저장 데이터: 비해당 항목 status 미평가 · 프로파일 저장', sent.data.items[2].applicability === 'na' && sent.data.items[2].status === 'unassessed' && sent.data.profile.employees === '50-299' && sent.data.profile.chemicals === true);
+  check('저장 상태 문구 "계정 DB에 저장됨"', (await page.locator('#lrSaveState').innerText()).includes('계정 DB에 저장됨'));
+
+  /* 새로고침 후 계정 DB 불러오기 */
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('#legalRegApp[data-lr-mode="guest"]', { timeout: 20000 });
+  await loginMember(page);
+  await page.waitForSelector('#legalRegApp[data-lr-mode="member"]', { timeout: 15000 });
+  await page.waitForFunction(() => document.querySelectorAll('#lrList .lr-item').length === 7, null, { timeout: 8000 });
+  await page.waitForTimeout(250);
+  check('새로고침 + 정회원 재로그인 → 계정 DB에서 2026 H2 불러오기(7건 · 50%)', (await page.locator('#lrKpiTotal').innerText()).replace(/\s+/g, '') === '7건' && (await page.locator('#lrKpiRate').innerText()).replace(/\s+/g, '') === '50%');
+  const loadedFields = await page.evaluate(() => ({
+    site: document.getElementById('lrInfoSiteName').value, dept: document.getElementById('lrInfoDept').value,
+    plans: Array.from(document.querySelectorAll('#lrList [data-lr-field="actionPlan"]')).map((e) => e.value),
+    owners: Array.from(document.querySelectorAll('#lrList [data-lr-field="owner"]')).map((e) => e.value)
+  }));
+  check('불러온 기본정보·항목 필드 유지', loadedFields.site === '테스트 공장' && loadedFields.dept === '안전팀' && loadedFields.plans.includes('하반기 보충교육 실시 및 이수 확인') && loadedFields.owners.includes('화학물질관리팀'), JSON.stringify(loadedFields).slice(0, 140));
+  check('불러온 뒤 저장소는 여전히 1행(중복 행 없음)', db.rows.length === 1);
+
+  /* ======================================================================== */
+  section('3) 연도·반기 전환 · 직전 반기 복사해 새 반기 시작');
+  await page.selectOption('#lrYear', '2027');
+  await page.waitForTimeout(150);
+  check('2027년 하반기로 이동 → 빈 반기(0건)', (await page.locator('#lrPeriodLabel').innerText()).includes('2027년 하반기(H2)') && (await page.locator('#lrKpiTotal').innerText()).replace(/\s+/g, '') === '0건');
+  await page.click('.lr-half-btn[data-lr-val="H1"]');
+  await page.waitForTimeout(150);
+  check('2027년 상반기(H1) → 직전 반기는 2026 H2', (await page.locator('#lrPeriodLabel').innerText()).includes('2027년 상반기(H1)'));
+  check('직전 반기 복사 버튼 활성(정회원)', !(await page.locator('[data-lr-act="copy-prev"]').isDisabled()));
+  await page.click('[data-lr-act="copy-prev"]');
+  await page.waitForTimeout(250);
+  check('직전 반기 복사 → 7건 · 해당 6건 모두 미평가 · 준수율 —', (await page.locator('#lrList .lr-item').count()) === 7 && (await page.locator('#lrList .lr-item[data-lr-app="applicable"][data-lr-status="unassessed"]').count()) === 6 && (await page.locator('#lrKpiRate').innerText()).trim() === '—');
+  const copiedFields = await page.evaluate(() => ({
+    owners: Array.from(document.querySelectorAll('#lrList [data-lr-field="owner"]')).map((e) => e.value),
+    plans: Array.from(document.querySelectorAll('#lrList [data-lr-field="actionPlan"]')).map((e) => e.value),
+    due: Array.from(document.querySelectorAll('#lrList [data-lr-field="dueDate"]')).map((e) => e.value),
+    ev: Array.from(document.querySelectorAll('#lrList [data-lr-field="evidence"]')).map((e) => e.value),
+    dates: Array.from(document.querySelectorAll('#lrList [data-lr-field="evalDate"]')).map((e) => e.value)
+  }));
+  check('복사된 항목: 담당자 유지 · 개선조치·기한·증빙·평가일 비움', copiedFields.owners.includes('화학물질관리팀') && copiedFields.plans.every((v) => v === '') && copiedFields.due.every((v) => v === '') && copiedFields.ev.every((v) => v === '') && copiedFields.dates.every((v) => v === ''), JSON.stringify({ owners: copiedFields.owners.slice(0, 3) }));
+  check('복사된 기본정보(사업장명) 유지', (await page.locator('#lrInfoSiteName').inputValue()) === '테스트 공장');
+  check('복사 시 비해당 1건 유지', (await page.locator('#lrList .lr-item[data-lr-app="na"]').count()) === 1);
+  await page.click('[data-lr-act="copy-prev"]');
+  await page.waitForTimeout(150);
+  check('이미 항목 있는 반기에서 재복사 → 안내(중복 복사 없음)', (await page.locator('#lrToast').innerText()).includes('이미 등록 항목이 있습니다') && (await page.locator('#lrList .lr-item').count()) === 7);
+  /* 자동 저장 확인 */
+  await page.waitForFunction(() => {
+    const st = document.getElementById('lrSaveState');
+    return st && /계정 DB에 저장됨|계정 DB 표 없음|저장 대기/.test(st.textContent || '');
+  }, null, { timeout: 6000 });
+  await page.waitForTimeout(600);
+  const row27 = db.rows.find((r) => r.period_year === 2027 && r.period_half === 'H1');
+  check('2027 H1 자동 저장 → 기간별 별도 행(총 2행)', db.rows.length === 2 && !!row27 && row27.data.items.length === 7 && row27.data.items.every((it) => it.status === 'unassessed'));
+
+  /* 반기 추이 비교에 두 기간(2026 H2 50% · 2027 H1 —) 표시 */
+  const trendRows2 = await page.locator('#lrTrend .lr-trend-row:not(.lr-trend-head)').allInnerTexts();
+  check('추이 비교에 2026 H2 · 2027 H1 두 기간 표시', trendRows2.length === 2 && trendRows2[0].includes('2026년 하반기(H2)') && trendRows2[1].includes('2027년 상반기(H1)'), trendRows2.join(' | ').replace(/\n/g, ' '));
+  await page.selectOption('#lrYear', '2026');
+  await page.click('.lr-half-btn[data-lr-val="H2"]');
+  await page.waitForTimeout(200);
+  check('2026 H2 복귀 → 7건 · 50% 유지', (await page.locator('#lrKpiTotal').innerText()).replace(/\s+/g, '') === '7건' && (await page.locator('#lrKpiRate').innerText()).replace(/\s+/g, '') === '50%');
+
+  /* ======================================================================== */
+  section('4) Excel(.xlsx) · CSV · JSON · PDF(인쇄) 내보내기');
+  /* Excel */
+  const [dlX] = await Promise.all([page.waitForEvent('download', { timeout: 15000 }), page.click('#lrXlsxBtn')]);
+  const xName = dlX.suggestedFilename();
+  const xPath = path.join(OUT_DIR, 'sample-export.xlsx');
+  await dlX.saveAs(xPath);
+  const xBuf = fs.readFileSync(xPath);
+  check('Excel 파일명(.xlsx · 기간 포함)', /^HSE_법규등록부_2026_H2_\d{8}\.xlsx$/.test(xName), xName);
+  check('Excel PK 시그니처 · 4KB 이상', xBuf[0] === 0x50 && xBuf[1] === 0x4B && xBuf.length > 4096, String(xBuf.length));
+  let xlOk = false, xlDetail = '';
+  try {
+    const py = `import openpyxl,json,sys\nwb=openpyxl.load_workbook(sys.argv[1])\nws=wb['준수평가 요약']\nd=wb['법규등록부·준수평가 상세']\ni=wb['개선조치(미준수) 목록']\nrows={}\nfor r in ws.iter_rows(values_only=True):\n    if r and r[0]: rows[str(r[0])]=r[1]\nprint(json.dumps({'sheets':wb.sheetnames,'total':rows.get('총 등록 항목'),'app':rows.get('해당'),'na':rows.get('비해당'),'comp':rows.get('준수'),'part':rows.get('일부미흡'),'rate':rows.get('준수율(%)'),'drows':d.max_row,'dcols':d.max_column,'d1':d.cell(2,2).value,'d2':d.cell(2,3).value,'istatus':d.cell(3,9).value,'iact':d.cell(3,13).value,'irows':i.max_row,'a3':ws.cell(3,5).value}, ensure_ascii=False))`;
+    const out = execFileSync('python3', ['-c', py, xPath], { encoding: 'utf8' }).trim();
+    const info = JSON.parse(out);
+    xlOk = info.sheets.length === 3 && info.sheets[0] === '준수평가 요약' && info.sheets[1] === '법규등록부·준수평가 상세' && info.sheets[2] === '개선조치(미준수) 목록'
+      && info.total === 7 && info.app === 6 && info.na === 1 && info.comp === 1 && info.part === 1 && info.rate === 50
+      && info.drows === 8 && info.dcols === 14 && info.d1 === '화학물질관리법' && info.d2 === '화관법' && info.istatus === '일부미흡' && info.iact === '하반기 보충교육 실시 및 이수 확인'
+      && info.irows === 2 && String(info.a3 || '').includes('중대재해처벌법 시행령 제5조 제2항');
+    xlDetail = out;
+  } catch (e) { xlDetail = 'openpyxl 실패: ' + String(e.message || e).slice(0, 120); }
+  check('Excel openpyxl 검증: 시트 3개 · 요약 수치(7/6/1/1/1/50%) · 상세 8행×14열 · 개선조치 2행 · 법적 근거', xlOk, xlDetail);
+
+  /* CSV */
+  const [dlC] = await Promise.all([page.waitForEvent('download', { timeout: 15000 }), page.click('#lrCsvBtn')]);
+  const cName = dlC.suggestedFilename();
+  const cPath = path.join(OUT_DIR, 'sample-export.csv');
+  await dlC.saveAs(cPath);
+  const cBuf = fs.readFileSync(cPath);
+  const cText = cBuf.toString('utf8');
+  check('CSV 파일명(.csv · 기간 포함)', /^HSE_법규등록부_2026_H2_\d{8}\.csv$/.test(cName), cName);
+  check('CSV UTF-8 BOM(EF BB BF)', cBuf[0] === 0xEF && cBuf[1] === 0xBB && cBuf[2] === 0xBF);
+  const cLines = cText.replace(/^\uFEFF/, '').trimEnd().split('\r\n');
+  check('CSV 헤더 14열 · 데이터 7행(총 8줄)', cLines.length === 8 && cLines[0].split(',').length === 14 && cLines[0].startsWith('연번,법령명,약칭,조항·핵심의무'), String(cLines.length));
+  check('CSV 에 일부미흡·개선조치·비해당 포함', cText.includes('일부미흡') && cText.includes('하반기 보충교육 실시 및 이수 확인') && cText.includes('비해당'));
+
+  /* JSON */
+  const [dlJ] = await Promise.all([page.waitForEvent('download', { timeout: 15000 }), page.click('#lrJsonExportBtn')]);
+  const jPath = path.join(OUT_DIR, 'sample-backup.json');
+  await dlJ.saveAs(jPath);
+  const jObj = JSON.parse(fs.readFileSync(jPath, 'utf8'));
+  check('JSON 백업: 스키마 · 기간 · 7항목 · 법적 근거', jObj.schema === 'hse-legal-register-v1' && jObj.period.year === 2026 && jObj.period.half === 'H2' && jObj.period.items.length === 7 && String(jObj.legalBasis).includes('중대재해처벌법 시행령 제5조 제2항'));
+
+  /* PDF 인쇄 */
+  await page.click('#lrPrintBtn');
+  await page.waitForTimeout(250);
+  const printState = await page.evaluate(() => {
+    const root = document.getElementById('lrPrintRoot');
+    return { exists: !!root, len: root ? root.innerHTML.length : 0, html: root ? root.innerHTML : '', printing: document.body.classList.contains('lr-printing') };
+  });
+  check('PDF 인쇄 준비: #lrPrintRoot 생성 · body.lr-printing', printState.exists && printState.len > 3000 && printState.printing, String(printState.len));
+  check('인쇄 보고서: 제목·기간·사업장명·법적 근거·ISO', printState.html.includes('HSE 법규등록부 및 법규준수평가 보고서') && printState.html.includes('2026년 하반기(H2)') && printState.html.includes('테스트 공장') && printState.html.includes('중대재해처벌법 시행령 제5조 제2항 제1호·제2호(법 제4조 제1항 제4호)') && printState.html.includes('ISO 45001 · ISO 14001'));
+  check('인쇄 보고서: 요약 수치 7·6·50%·1 · 개선조치 기재', printState.html.includes('>7<') && printState.html.includes('50%') && printState.html.includes('하반기 보충교육 실시 및 이수 확인'));
+  check('인쇄 보고서: 5개 절(개요·법령별·추이·상세·개선조치)', ['1. 평가 개요', '2. 법령별 준수율', '3. 반기 추이 비교', '4. 법규등록부 · 준수평가 상세', '5. 개선조치 목록'].every((t) => printState.html.includes(t)));
+  await page.emulateMedia({ media: 'print' });
+  const printVis = await page.evaluate(() => {
+    const root = document.getElementById('lrPrintRoot');
+    const panel = document.getElementById('panel-checklist');
+    const main = document.querySelector('.mx-home, main, #app') || panel.parentElement;
+    const vis = (el) => (el && el.checkVisibility ? el.checkVisibility() : (el ? el.getBoundingClientRect().height > 0 : false));
+    return { rootDisp: getComputedStyle(root).display, rootVis: vis(root), panelVis: vis(panel), parentVis: vis(panel.parentElement), rootH: root.getBoundingClientRect().height };
+  });
+  check('인쇄 미디어: #lrPrintRoot 만 표시 · 기존 패널·조상 숨김', printVis.rootDisp === 'block' && printVis.rootVis === true && printVis.panelVis === false && printVis.parentVis === false && printVis.rootH > 500, JSON.stringify(printVis));
+  const pdfPath = path.join(OUT_DIR, 'sample-report-a4.pdf');
+  try {
+    await page.pdf({ path: pdfPath, format: 'A4', printBackground: true, margin: { top: '11mm', bottom: '12mm', left: '10mm', right: '10mm' } });
+  } catch (e) { console.log('  (page.pdf 오류: ' + String(e.message || e).slice(0, 100) + ')'); }
+  await page.emulateMedia({ media: 'screen' });
+  const pdfBuf = fs.existsSync(pdfPath) ? fs.readFileSync(pdfPath) : null;
+  check('A4 PDF 생성(%PDF · 20KB 이상)', !!pdfBuf && pdfBuf.slice(0, 4).toString() === '%PDF' && pdfBuf.length > 20000, pdfBuf ? String(pdfBuf.length) : 'none');
+  try {
+    const pdfTxt = execFileSync('pdftotext', ['-layout', pdfPath, '-'], { encoding: 'utf8' });
+    check('PDF 본문에 보고서 제목·법적 근거·ISO·사업장명·개선조치', pdfTxt.includes('HSE 법규등록부 및 법규준수평가 보고서') && pdfTxt.includes('중대재해처벌법 시행령 제5조 제2항 제1호') && pdfTxt.includes('ISO 45001') && pdfTxt.includes('테스트 공장') && pdfTxt.includes('하반기 보충교육'), pdfTxt.length + ' chars');
+  } catch (e) { console.log('  (pdftotext 확인 생략: ' + String(e.message || e).slice(0, 60) + ')'); }
+
+  /* 스크린샷(데스크톱 · 정회원) — 토스트가 사라진 뒤 */
+  await page.emulateMedia({ media: 'screen' });
+  await page.waitForTimeout(4500);
+  await page.evaluate(() => { const el = document.getElementById('chkSubLegal'); window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 150); });
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: path.join(OUT_DIR, 'desktop-1440-member.png') });
+  await page.locator('#chkSubLegal .lr-card').screenshot({ path: path.join(OUT_DIR, 'desktop-1440-member-panel.png') });
+  check('데스크톱 정회원 스크린샷 저장', fs.existsSync(path.join(OUT_DIR, 'desktop-1440-member.png')) && fs.statSync(path.join(OUT_DIR, 'desktop-1440-member.png')).size > 10000);
+
+  /* 계정 DB 표 없음(오류) → 기기 보관함 fallback */
+  const dbFail = makeDb();
+  const ctxFail = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  await ctxFail.route('**://brvimcswnwizbmipukpe.supabase.co/**', (route) => route.abort());
+  await ctxFail.route('**://brvimcswnwizbmipukpe.supabase.co/rest/v1/hse_legal_registers**', (route) => route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ code: 'PGRST205', message: "Could not find the table 'public.hse_legal_registers' in the schema cache" }) }));
+  const pF = await ctxFail.newPage();
+  const fErrors = [];
+  pF.on('pageerror', (e) => fErrors.push(String(e && e.message || e)));
+  await pF.goto(`${BASE}/index.html#checklist`, { waitUntil: 'domcontentloaded' });
+  await pF.waitForSelector('#legalRegApp[data-lr-mode="guest"]', { timeout: 20000 });
+  await loginMember(pF);
+  await pF.waitForSelector('#legalRegApp[data-lr-mode="member"]', { timeout: 15000 });
+  await pF.waitForFunction(() => { const st = document.getElementById('lrSaveState'); return st && /보관함|계정 DB/.test(st.textContent || ''); }, null, { timeout: 8000 });
+  await pF.waitForTimeout(300);
+  check('계정 DB 표 없음 → 기기 보관함 안내(저장 상태 경고)', (await pF.locator('#lrSaveState').innerText()).includes('이 기기 보관함'), await pF.locator('#lrSaveState').innerText());
+  await pF.selectOption('#lrEmployees', '5-49');
+  await pF.click('.lr-prof-toggle[data-lr-key="psm"]');
+  await pF.click('#lrRecBox [data-lr-rec="osh"] [data-lr-act="add-law"]');
+  await pF.waitForTimeout(300);
+  await pF.click('#lrSaveBtn');
+  await pF.waitForTimeout(600);
+  const localSaved = await pF.evaluate((uid) => {
+    const raw = localStorage.getItem('hsehub.legalreg.local.u.' + encodeURIComponent(uid).slice(0, 80) + '.v1');
+    if (!raw) return null;
+    const o = JSON.parse(raw);
+    return Object.values(o.periods || {})[0] || null;
+  }, TEST_UID);
+  check('표 없음 fallback: 이 기기 계정 보관함(localStorage)에 저장', !!localSaved && localSaved.items.length === 5, localSaved ? String(localSaved.items.length) : 'null');
+  check('fallback 페이지 JS 오류 0', fErrors.length === 0, fErrors.join(' | ').slice(0, 200));
+  await ctxFail.close();
+
+  /* ======================================================================== */
+  section('5) 모바일 390×844 — 가로 넘침 0 · 레이아웃 · 잠금/활성');
+  const ctxM = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, acceptDownloads: true });
+  const dbM = makeDb();
+  await routeSupabase(ctxM, dbM);
+  const pm = await ctxM.newPage();
+  const mErrors = [];
+  pm.on('pageerror', (e) => mErrors.push(String(e && e.message || e)));
+  await pm.goto(`${BASE}/index.html#checklist`, { waitUntil: 'domcontentloaded' });
+  await pm.waitForSelector('#legalRegApp[data-lr-mode="guest"]', { timeout: 20000 });
+  await pm.waitForSelector('#lrKpiTotal', { timeout: 15000 });
+  const ovM = await pm.evaluate(() => ({ sw: document.documentElement.scrollWidth, iw: window.innerWidth, bodyW: document.body.scrollWidth }));
+  check('모바일 게스트 390px 가로 넘침 0', ovM.sw <= ovM.iw + 1 && ovM.bodyW <= ovM.iw + 1, JSON.stringify(ovM));
+  const boxM = await pm.locator('#chkSubLegal').boundingBox();
+  check('모바일 법규등록부 패널이 화면 안', boxM && boxM.x >= -1 && boxM.x + boxM.width <= 391, JSON.stringify(boxM));
+  const kpiCols = await pm.evaluate(() => getComputedStyle(document.querySelector('.lr-kpis')).gridTemplateColumns.split(' ').length);
+  check('모바일 KPI 2열 배치', kpiCols === 2, String(kpiCols));
+  check('모바일 예시 배지·로그인 버튼 표시', (await pm.locator('#lrGuestBanner .lr-sample-badge').innerText()).includes('법규등록부·준수평가 예시'));
+  await pm.evaluate(() => { const el = document.querySelector('#panel-checklist'); window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 128); });
+  await pm.waitForTimeout(250);
+  await pm.screenshot({ path: path.join(OUT_DIR, 'mobile-390-guest.png') });
+  check('모바일 게스트 스크린샷 저장', fs.existsSync(path.join(OUT_DIR, 'mobile-390-guest.png')) && fs.statSync(path.join(OUT_DIR, 'mobile-390-guest.png')).size > 10000);
+
+  await loginMember(pm);
+  await pm.waitForSelector('#legalRegApp[data-lr-mode="member"]', { timeout: 15000 });
+  await pm.waitForFunction(() => { const st = document.getElementById('lrSaveState'); return st && /자동 저장|계정 DB|보관함/.test(st.textContent || ''); }, null, { timeout: 8000 });
+  await pm.waitForTimeout(200);
+  await pm.selectOption('#lrEmployees', '5-49');
+  await pm.click('.lr-prof-toggle[data-lr-key="chemicals"]');
+  await pm.click('#lrRecBox [data-lr-rec="cca"] [data-lr-act="add-law"]');
+  await pm.waitForTimeout(250);
+  check('모바일 정회원: 화관법 5건 등록 표시', (await pm.locator('#lrList .lr-item').count()) === 5 && (await pm.locator('#lrKpiTotal').innerText()).replace(/\s+/g, '') === '5건');
+  await pm.locator('#lrList .lr-item').first().locator('[data-lr-act="status"][data-lr-val="compliant"]').click();
+  await pm.waitForTimeout(200);
+  const ovM2 = await pm.evaluate(() => ({ sw: document.documentElement.scrollWidth, iw: window.innerWidth, bodyW: document.body.scrollWidth }));
+  check('모바일 정회원(항목 5건·입력칸) 가로 넘침 0', ovM2.sw <= ovM2.iw + 1 && ovM2.bodyW <= ovM2.iw + 1, JSON.stringify(ovM2));
+  const segWrap = await pm.evaluate(() => {
+    const c = document.querySelector('#lrList .lr-item');
+    const r = c.getBoundingClientRect();
+    return { left: r.left, right: r.right, iw: window.innerWidth };
+  });
+  check('모바일 항목 카드가 화면 안에 들어옴', segWrap.left >= -1 && segWrap.right <= segWrap.iw + 1, JSON.stringify(segWrap));
+  await pm.waitForTimeout(4500);
+  await pm.evaluate(() => { const el = document.querySelector('#lrSummary'); window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 140); });
+  await pm.waitForTimeout(300);
+  await pm.screenshot({ path: path.join(OUT_DIR, 'mobile-390-member.png') });
+  check('모바일 정회원 스크린샷 저장', fs.existsSync(path.join(OUT_DIR, 'mobile-390-member.png')) && fs.statSync(path.join(OUT_DIR, 'mobile-390-member.png')).size > 10000);
+  const [dlM] = await Promise.all([pm.waitForEvent('download', { timeout: 15000 }), pm.click('#lrCsvBtn')]);
+  check('모바일 CSV 다운로드 동작', /^HSE_법규등록부_2026_H2_\d{8}\.csv$/.test(dlM.suggestedFilename()), dlM.suggestedFilename());
+  check('모바일 페이지 JS 오류 0', mErrors.length === 0, mErrors.join(' | ').slice(0, 200));
+  await ctxM.close();
+
+  check('데스크톱 페이지 JS 오류 0(최종)', pageErrors.length === 0, pageErrors.join(' | ').slice(0, 200));
+  await ctxD.close();
+
+  section('결과');
+  console.log(`\n────────────────────────────\n결과: ${passed}/${passed + failed} 통과 · 실패 ${failed}`);
+  if (failed) { console.log('실패 목록:\n - ' + failures.join('\n - ')); process.exitCode = 1; }
+} catch (e) {
+  console.error('\n[browser test 예외]', e && e.stack || e);
+  process.exitCode = 2;
+} finally {
+  await browser.close();
+  server.close();
+}

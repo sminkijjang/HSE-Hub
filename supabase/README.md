@@ -49,6 +49,7 @@ Supabase 프로젝트 `brvimcswnwizbmipukpe`(hse-hub)의 PostgreSQL `public` 스
 | `jsa_documents.sql` | `jsa_documents` 테이블·RLS·트리거, `jsa_touch_updated_at` | 일치(함수는 공백만 차이) |
 | `jsa_phase5_workflow.sql` | `jsa_documents.workflow` 컬럼, 4단계 status 제약·인덱스 | 일치 |
 | `jsa_eval_profiles.sql` | `jsa_eval_profiles` 테이블·RLS·트리거 | 일치 |
+| `hse_legal_registers.sql` | `hse_legal_registers` 테이블(연도·반기별 법규등록부·준수평가 JSON)·유니크 인덱스·RLS(본인 행만)·트리거 | **운영 미적용(2026-12-29 Draft PR)** — 운영 반영 전 Supabase SQL 실행 필요 |
 | `edu_lms.sql` | `hse_edu_*` 5개 테이블·인덱스·정책 | 운영 DB 객체 목록·정책과 일치 |
 | `risk_academy.sql` | `risk_*` 13개 테이블·인덱스·정책·트리거, `risk_*` 함수 4개 | 함수 원문 md5 일치, 테이블·정책 존재 확인 |
 
