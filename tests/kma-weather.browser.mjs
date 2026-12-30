@@ -1662,6 +1662,25 @@ try {
   const hsEmpty = await page.evaluate(() => window.HKMA.getHistoryState());
   check('성공(200) · 빈 배열 → 「수집된 관측자료가 없습니다」 안내 · 오류 아님 · 실패 0', emptyNotice.includes('수집된 관측자료가 없습니다') && !emptyNotice.includes('과거 이력을 불러오지 못했습니다') && hsEmpty.rowsCount === 0 && hsEmpty.failures === 0, emptyNotice.replace(/\n/g, ' | ').slice(0, 120));
   await page.unroute('**/api/kma-weather?mode=history*');
+
+  /* 4) 성공(200) · 원시 행은 있으나 전부 품질 제외(rows 0 · rawCount 3 · stationMissing 3) → 「관측자료 없음」 아님 · 사유·품질 보류 표시 */
+  await page.route('**/api/kma-weather?mode=history*', async (route) => {
+    const u = new URL(route.request().url());
+    const body = stubHistoryPayload({ region: u.searchParams.get('region') || '', tm1: u.searchParams.get('tm1') || '', tm2: u.searchParams.get('tm2') || '' });
+    body.rows = []; body.count = 0;
+    body.meta.rawCount = 3; body.meta.dropped = 0; body.meta.stationMissing = 3; body.meta.nonHourly = 0; body.meta.otherStation = 0; body.meta.duplicates = 0; body.meta.conflicts = 0;
+    body.meta.count = 0; body.meta.empty = true; body.meta.firstTm = null; body.meta.lastTm = null;
+    await route.fulfill({ status: 200, contentType: 'application/json; charset=utf-8', body: JSON.stringify(body) });
+  });
+  await page.click('#kwHistRun');
+  await page.waitForFunction(() => { const s = window.HKMA.getHistoryState(); return !s.loading && s.rowsCount === 0 && s.quality && s.quality.rawCount === 3; }, null, { timeout: 30000 });
+  const allExNotice = await page.locator('#kwHistResult .kw-notice').innerText();
+  const allExQuality = await page.locator('#kwHistQuality').innerText();
+  const allExFoot = await page.locator('#kwHistResult .kw-foot').innerText();
+  const hsAllEx = await page.evaluate(() => window.HKMA.getHistoryState());
+  check('전량 품질 제외(rawCount 3·stationMissing 3·rows 0): 「전량 제외」·원시 3건·「지점 정보 없는 행 3건 제외」·품질 보류(HOLD) — 「수집된 관측자료가 없습니다」·오류 아님', allExNotice.includes('전량 제외') && allExNotice.includes('원시 행 3건') && allExNotice.includes('지점 정보 없는 행 3건 제외') && allExNotice.includes('품질 보류(HOLD)') && !allExNotice.includes('수집된 관측자료가 없습니다') && !allExNotice.includes('불러오지 못했습니다') && allExQuality.includes('지점 정보 없는 행 3건 제외') && allExQuality.includes('품질 보류(HOLD)') && (await page.locator('#kwHistResult .kw-notice').getAttribute('id')) === 'kwHistAllExcluded', allExNotice.replace(/\n/g, ' | ').slice(0, 200));
+  check('전량 품질 제외 상태: rows 0 · 실패 0 · quality rawCount 3·stationMissing 3 · 수집 성공 1/1 · CA 주의 문구 유지', hsAllEx.rowsCount === 0 && hsAllEx.failures === 0 && hsAllEx.quality && hsAllEx.quality.rawCount === 3 && hsAllEx.quality.stationMissing === 3 && hsAllEx.collection && hsAllEx.collection.succeeded === 1 && hsAllEx.collection.requested === 1 && allExFoot.includes('실제 대피·방재 판단은 관할 기상청 특보·지자체 지시와 현장 확인을 기준으로 하세요'), JSON.stringify({ q: hsAllEx.quality, c: hsAllEx.collection && { s: hsAllEx.collection.succeeded, r: hsAllEx.collection.requested }, foot: allExFoot.slice(0, 80) }));
+  await page.unroute('**/api/kma-weather?mode=history*');
   }
 
   /* ======================================================================== */

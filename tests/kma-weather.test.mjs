@@ -1535,6 +1535,21 @@ try {
   RL.resetAll();
 }
 
+/* 13-f) 결과 0행 안내 — 원시 행 전량 품질 제외(rawCount>0) vs 진짜 빈 응답(rawCount 0) 구분 */
+const s13AllEx = HKMA.historyEmptyNoticeHtml({
+  rows: [],
+  meta: { region: { id: 'busan', name: '부산' }, station: { stn: 159, name: '부산', start: '1904.01.01' }, source: '기상청 API허브 · ASOS 시간자료', range: { start: '202612010000', end: '202612012300' } },
+  quality: { chunks: 1, rawCount: 3, stationMissing: 3 }
+});
+check('전량 제외(rawCount 3·stationMissing 3): 「전량 제외」·원시 3건·「지점 정보 없는 행 3건 제외」·품질 보류(HOLD) — 「수집된 관측자료가 없습니다」 아님', s13AllEx.includes('전량 제외') && s13AllEx.includes('원시 행 3건') && s13AllEx.includes('지점 정보 없는 행 3건 제외') && s13AllEx.includes('품질 보류(HOLD)') && !s13AllEx.includes('수집된 관측자료가 없습니다') && !s13AllEx.includes('과거 이력을 불러오지 못했습니다'), s13AllEx.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 220));
+check('전량 제외 안내: 자료 품질 배너(#kwHistQuality) · 관측소 · CA 참고 한계 문구 유지', s13AllEx.includes('id="kwHistQuality"') && s13AllEx.includes('지점 정보 없는 행 3건 제외') && s13AllEx.includes('이 결과만으로 CA 풍향·대기확산을 판단하지 마세요') && s13AllEx.includes('실제 대피·방재 판단은 관할 기상청 특보·지자체 지시와 현장 확인을 기준으로 하세요') && s13AllEx.includes('관측소 부산(159)'));
+const s13Empty = HKMA.historyEmptyNoticeHtml({ rows: [], meta: { region: { id: 'busan', name: '부산' }, station: { stn: 159, name: '부산', start: '1904.01.01' } }, quality: { chunks: 1, rawCount: 0 } });
+check('진짜 빈 응답(rawCount 0): 「수집된 관측자료가 없습니다」 유지 · 전량 제외 아님 · 품질 배너 없음', s13Empty.includes('수집된 관측자료가 없습니다') && s13Empty.includes('관측 시작일은 1904.01.01') && !s13Empty.includes('전량 제외') && !s13Empty.includes('kwHistQuality'));
+const s13AllExNoReason = HKMA.historyEmptyNoticeHtml({ rows: [], meta: {}, quality: { chunks: 1, rawCount: 3 } });
+check('전량 제외인데 사유 건수가 비어도 「전량 제외」로 구분(사유 정보 없음 표시 · 「수집된 관측자료가 없습니다」 아님)', s13AllExNoReason.includes('전량 제외') && s13AllExNoReason.includes('제외 사유별 건수 정보 없음') && !s13AllExNoReason.includes('수집된 관측자료가 없습니다'));
+const s13AllExMeta = HKMA.historyEmptyNoticeHtml({ rows: [], meta: { quality: { chunks: 1, rawCount: 4, nonHourly: 2, dropped: 2 } }, quality: null });
+check('meta.quality 만 있는 경우도 전량 제외 안내: 비정시 2건·형식·값 오류 2건 제외 · 품질 통과 0행', s13AllExMeta.includes('전량 제외') && s13AllExMeta.includes('정시 위반(비정시) 행 2건 제외') && s13AllExMeta.includes('형식·값 오류 행 2건 제외') && s13AllExMeta.includes('품질 통과 0행'));
+
 /* ============================================================================ */
 console.log('\n────────────────────────────');
 console.log(`결과: ${passed}/${passed + failed} 통과 · 실패 ${failed}`);

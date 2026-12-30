@@ -1165,6 +1165,42 @@
     return lines;
   }
 
+  /* 결과 행이 0건일 때의 안내 HTML — 「성공한 빈 원본 응답(rawCount 0)」과
+     「원시 행은 받았으나 품질 기준으로 전량 제외(rawCount > 0)」를 구분한다.
+     · rawCount === 0 : 원시 행 자체가 없는 경우 → 기존 「수집된 관측자료가 없습니다」 안내
+     · rawCount > 0   : 관측자료 없음으로 오인되지 않게 원시 건수·제외 사유별 건수·품질 보류(HOLD)·CA 참고 한계를 표시
+     실패(오류) 분기는 runHistory 의 별도 분기(renderHistError)가 담당한다. */
+  function historyEmptyNoticeHtml(h) {
+    var st = h || {};
+    var meta = st.meta || {};
+    var region = meta.region || {};
+    var station = meta.station || (region.asos ? { stn: region.asos.stn, name: region.asos.name, distanceKm: region.asos.distanceKm, start: region.asos.start } : null);
+    var stnLabel = station ? (station.name + '(' + station.stn + ')') : (region.name || '');
+    var hq = st.quality || (meta && meta.quality) || null;
+    var rawN = Number(hq && hq.rawCount) || 0;
+    if (rawN > 0) {
+      var issueN = historyQualityIssueCount(hq);
+      var reasonText = issueN > 0 ? historyQualityText(hq) : '제외 사유별 건수 정보 없음';
+      var srcLabel = meta.source || '기상청 API허브 · ASOS 시간자료';
+      return '<div class="kw-notice kw-notice-warn" role="alert" id="kwHistAllExcluded">' +
+          '<p class="kw-notice-t">품질 기준으로 전량 제외된 자료입니다 — 원시 행 ' + fmtInt(rawN) + '건 수집 · 품질 보류(HOLD)</p>' +
+          '<p class="kw-notice-b">기상청 API 조회는 성공했고 원시 행 ' + fmtInt(rawN) + '건을 받았으나, 품질 기준을 통과한 시간 관측 행이 0건이라 요약·표·CSV/Excel을 만들지 않았습니다. ' +
+            '제외 사유별 건수: ' + esc(reasonText) + ' (이상 행 ' + fmtInt(issueN) + '건 정리). ' +
+            '기간을 바꾸기 전에 이 사유를 먼저 확인하세요.</p>' +
+          '<p class="kw-notice-s">원시 행 ' + fmtInt(rawN) + '건 · 품질 통과 0행 · 제외 ' + fmtInt(issueN) + '건' +
+            (station ? ' · 관측소 ' + esc(station.name + '(' + station.stn + ')') : '') +
+            (meta.range && meta.range.start ? ' · 요청 기간 ' + esc(histTmLabel(meta.range.start)) + ' ~ ' + esc(histTmLabel(meta.range.end)) : '') + '</p>' +
+        '</div>' +
+        '<p class="kw-hist-quality" id="kwHistQuality"><b>자료 품질</b> — 원시 ' + fmtInt(rawN) + '행 중 ' + esc(reasonText) + '. 품질 통과 0행 — 품질 보류(HOLD)로 이 결과만으로 CA 풍향·대기확산을 판단하지 마세요.</p>' +
+        '<p class="kw-foot">출처: ' + esc(srcLabel) + ' · 관측소 ' + esc(stnLabel) + ' · 기상청 공공데이터 참고용이며 실제 대피·방재 판단은 관할 기상청 특보·지자체 지시와 현장 확인을 기준으로 하세요.</p>';
+    }
+    return '<div class="kw-notice kw-notice-warn" role="alert">' +
+      '<p class="kw-notice-t">수집된 관측자료가 없습니다</p>' +
+      '<p class="kw-notice-b">' + esc((region.name || '이 지역') + '의 가장 가까운 공식 ASOS 관측소' + (station ? ' ' + station.name + '(' + station.stn + ')' : '') + '에서 선택한 기간의 시간자료가 없습니다. ' +
+        (station && station.start ? ('이 관측소의 관측 시작일은 ' + station.start + '입니다. 시작일 이후 기간으로 다시 조회하세요.') : '관측소 운용 기간(관측 시작일) 이후 날짜로 다시 조회하세요.')) + '</p>' +
+      '</div>';
+  }
+
   /* meta 에 계획 범위·실제 성공 커버리지 범위·실제 관측 범위·수집 집계를 분리해 심는다.
      meta.range 는 '성공한 구간'의 범위만 가리킨다 — 실패한 구간은 끝 시각에 포함되지 않는다. */
   function applyCollectionToMeta(meta, plan, c) {
@@ -1348,6 +1384,7 @@
     historyQualityIssueCount: historyQualityIssueCount,
     historyQualityText: historyQualityText,
     historyQualityLines: historyQualityLines,
+    historyEmptyNoticeHtml: historyEmptyNoticeHtml,
     HISTORY_QUALITY_KEYS: HISTORY_QUALITY_KEYS,
     applyCollectionToMeta: applyCollectionToMeta,
     limitErrorKindOf: limitErrorKindOf,
@@ -3078,11 +3115,7 @@
     var range = meta.range || {};
     var stnLabel = station ? (station.name + '(' + station.stn + ')') : (region.name || '');
     if (!rows.length) {
-      res.innerHTML = '<div class="kw-notice kw-notice-warn" role="alert">' +
-        '<p class="kw-notice-t">수집된 관측자료가 없습니다</p>' +
-        '<p class="kw-notice-b">' + esc((region.name || '이 지역') + '의 가장 가까운 공식 ASOS 관측소' + (station ? ' ' + station.name + '(' + station.stn + ')' : '') + '에서 선택한 기간의 시간자료가 없습니다. ' +
-          (station && station.start ? ('이 관측소의 관측 시작일은 ' + station.start + '입니다. 시작일 이후 기간으로 다시 조회하세요.') : '관측소 운용 기간(관측 시작일) 이후 날짜로 다시 조회하세요.')) + '</p>' +
-        '</div>';
+      res.innerHTML = historyEmptyNoticeHtml(h);
       return;
     }
     var s = h.summary || computeHistorySummary(rows);
