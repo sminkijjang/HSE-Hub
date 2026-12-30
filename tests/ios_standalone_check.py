@@ -6,9 +6,10 @@
 로컬 정적 서버(tests/local_server.py)를 띄우고 Chromium(390x844)으로 확인한다.
 
   1) <head> 메타: apple-mobile-web-app-capable / mobile-web-app-capable /
-     apple-mobile-web-app-status-bar-style=default / apple-mobile-web-app-title=HSE 안전교육
-     — 각 1개(중복 0), viewport-fit=cover 유지
-  2) apple-touch-icon: HTTP 200 · image/png · 180x180 (SVG 파비콘은 iOS 홈 아이콘으로 쓰이지 않음)
+     apple-mobile-web-app-status-bar-style=default / apple-mobile-web-app-title=K-HSE
+     (PR #44 @app-identity 공식 이름) — 각 1개(중복 0), viewport-fit=cover 유지
+  2) apple-touch-icon 3종(180·192·512, PR #44 @app-identity 블록): 180x180 파일 HTTP 200 · image/png
+     (SVG 파비콘은 iOS 홈 아이콘으로 쓰이지 않음)
   3) css/ios-standalone.css: @media (display-mode: standalone) 안에 헤더·A안 플레이어·구형 플레이어의
      env(safe-area-inset-top) 규칙이 실제로 들어 있는지(CSSOM)
   4) 일반 모드 무회귀: 헤더 padding-top 0px, A안 상단바 50px, 콘솔/HTTP 오류 0, 가로 넘침 0px
@@ -61,7 +62,7 @@ want = {
     'apple-mobile-web-app-capable': 'yes',
     'mobile-web-app-capable': 'yes',
     'apple-mobile-web-app-status-bar-style': 'default',
-    'apple-mobile-web-app-title': 'HSE 안전교육',
+    'apple-mobile-web-app-title': 'K-HSE',
 }
 for n, v in want.items():
     hits = [c for name, c in metas if name == n]
@@ -71,15 +72,17 @@ vp = re.search(r'<meta name="viewport" content="([^"]+)"', head)
 check('meta:viewport', bool(vp) and 'viewport-fit=cover' in vp.group(1), vp.group(1) if vp else None)
 
 icons = re.findall(r'<link rel="apple-touch-icon"[^>]*>', head)
-check('link:apple-touch-icon', len(icons) == 1 and 'apple-touch-icon.png' in icons[0] and '180x180' in icons[0], icons)
+icon180 = [i for i in icons if 'sizes="180x180"' in i]
+check('link:apple-touch-icon',
+      len(icons) == 3 and len(icon180) == 1 and 'href="/assets/app-icons/apple-touch-icon.png"' in icon180[0], icons)
 
 # ---------------------------------------------------------------- 2) 아이콘 파일
-icon = os.path.join(ROOT, 'assets', 'apple-touch-icon.png')
+icon = os.path.join(ROOT, 'assets', 'app-icons', 'apple-touch-icon.png')
 raw = open(icon, 'rb').read() if os.path.exists(icon) else b''
 png = raw[:8] == b'\x89PNG\r\n\x1a\n'
 wh = struct.unpack('>II', raw[16:24]) if png and len(raw) > 24 else None
 check('icon:file', png and wh == (180, 180) and len(raw) < 200 * 1024,
-      {'path': 'assets/apple-touch-icon.png', 'png': png, 'size': wh, 'bytes': len(raw)})
+      {'path': 'assets/app-icons/apple-touch-icon.png', 'png': png, 'size': wh, 'bytes': len(raw)})
 
 threading.Thread(target=lambda: ThreadingHTTPServer(('127.0.0.1', PORT), H).serve_forever(), daemon=True).start()
 time.sleep(0.4)
@@ -100,7 +103,7 @@ with sync_playwright() as p:
     page.goto(BASE + '/edu.html', wait_until='load')
     page.wait_for_timeout(1200)
 
-    r = page.request.get(BASE + '/assets/apple-touch-icon.png')
+    r = page.request.get(BASE + '/assets/app-icons/apple-touch-icon.png')
     check('icon:http', r.status == 200 and r.headers.get('content-type', '').startswith('image/png'),
           {'status': r.status, 'type': r.headers.get('content-type'), 'len': len(r.body())})
 

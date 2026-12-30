@@ -3,6 +3,8 @@
 
 무엇을 보는가
   1) index·edu·jsa·risk 네 페이지에 @app-identity 블록이 정확히 하나 있고, 값이 공식(딥네이비 아이콘·K-HSE)이다.
+  1b) edu.html 은 PR #26 standalone 메타(apple-mobile-web-app-capable=yes 등)와 css/ios-standalone.css 를
+      그대로 갖고, 홈 화면 이름·아이콘 링크는 @app-identity 블록 한 곳에만 있다(중복 0).
   2) middleware.ts 의 테스트 블록이 공식 블록과 «같은 모양»이고 값만 테스트(앰버 아이콘·K-HSE 테스트)다.
   3) middleware.ts 의 치환을 그대로 흉내 내면 ①블록만 바뀌고 ②나머지 바이트는 그대로다(사이트를 깨뜨리지 않는다).
   4) js/app-identity.js(클라이언트 보완)의 값·공식 호스트 목록이 middleware.ts 와 같다.
@@ -88,10 +90,24 @@ def main():
         check(html.count('rel="apple-touch-icon"') == 3, f"{page}: apple-touch-icon 링크는 3개뿐")
         check(html.count('rel="manifest"') == 1, f"{page}: manifest 링크는 1개뿐")
 
+    # 1b) PR #26 edu.html standalone 설정 보존 — 아이콘·이름은 @app-identity 블록이 단일 출처
+    edu = read("edu.html")
+    for needle, label in [
+        ('<meta name="apple-mobile-web-app-capable" content="yes">', "apple-mobile-web-app-capable=yes"),
+        ('<meta name="mobile-web-app-capable" content="yes">', "mobile-web-app-capable=yes"),
+        ('<meta name="apple-mobile-web-app-status-bar-style" content="default">', "status-bar-style=default"),
+        ('css/ios-standalone.css', "css/ios-standalone.css 링크"),
+    ]:
+        check(needle in edu, f"edu.html: PR #26 standalone 보존 — {label}")
+    check(edu.count('name="apple-mobile-web-app-title"') == 1,
+          "edu.html: apple-mobile-web-app-title 은 1개(@app-identity 블록)")
+    check('href="assets/apple-touch-icon.png"' not in edu,
+          "edu.html: #26 옛 apple-touch-icon 링크 중복 없음(블록 밖 아이콘 링크 0)")
+
     official_block = BLOCK_RE.search(read("index.html")).group(0)
 
     # 2) middleware.ts 테스트 블록
-    test_block, proxy_src = parse_test_block()
+    test_block, mw_src = parse_test_block()
     check(test_block is not None, "middleware.ts: TEST_BLOCK 을 읽었다")
     if test_block is None:
         return report()
@@ -123,24 +139,24 @@ def main():
     check("/manifest-test.webmanifest" in js, "js/app-identity.js: 테스트 매니페스트 경로")
     check("'K-HSE 테스트'" in js, "js/app-identity.js: 테스트 이름")
     check("'khsehub.com', 'www.khsehub.com'" in js, "js/app-identity.js: 공식 호스트 2개")
-    check(re.search(r"OFFICIAL_HOSTS = \['khsehub\.com', 'www\.khsehub\.com'\]", proxy_src) is not None,
+    check(re.search(r"OFFICIAL_HOSTS = \['khsehub\.com', 'www\.khsehub\.com'\]", mw_src) is not None,
           "middleware.ts: 공식 호스트 2개(js 와 같은 목록)")
 
     # 5) middleware.ts 등록·가드
-    m = re.search(r"export const config = \{\s*matcher: \[([^\]]*)\]", proxy_src)
+    m = re.search(r"export const config = \{\s*matcher: \[([^\]]*)\]", mw_src)
     check(m is not None, "middleware.ts: config.matcher 를 export 한다")
     matcher = re.findall(r"'([^']*)'", m.group(1)) if m else []
     for need in ["/"] + [f"/{p}" for p in PAGES]:
         check(need in matcher, f"middleware.ts: 매처에 {need}")
     check(len(matcher) == 5, f"middleware.ts: 매처는 5개 경로만(전체 실행 방지) — 실제 {len(matcher)}")
-    check("url.searchParams.has(RAW_PARAM)) return passThrough()" in proxy_src,
+    check("url.searchParams.has(RAW_PARAM)) return passThrough()" in mw_src,
           "middleware.ts: 원본 요청(?khse-app-identity-raw)이면 그대로 통과(재귀 차단)")
-    check("OFFICIAL_HOSTS.indexOf(hostOf(request, url)) !== -1) return passThrough()" in proxy_src,
+    check("OFFICIAL_HOSTS.indexOf(hostOf(request, url)) !== -1) return passThrough()" in mw_src,
           "middleware.ts: 공식 호스트면 그대로 통과(운영 HTML 무변경)")
-    check("if (replaced === html) return passThrough()" in proxy_src,
+    check("if (replaced === html) return passThrough()" in mw_src,
           "middleware.ts: 표식을 못 찾으면 원본 통과(사이트를 깨뜨리지 않는다)")
-    check("'cache-control': 'no-store'" in proxy_src, "middleware.ts: 테스트 호스트 응답은 no-store")
-    check("'x-middleware-next': '1'" in proxy_src,
+    check("'cache-control': 'no-store'" in mw_src, "middleware.ts: 테스트 호스트 응답은 no-store")
+    check("'x-middleware-next': '1'" in mw_src,
           "middleware.ts: 통과 응답은 Vercel 라우터 규약(x-middleware-next)")
 
     # 6) 매니페스트·아이콘 파일

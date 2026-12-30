@@ -3,6 +3,19 @@
 아이폰 "홈 화면에 추가"에서 공식(`khsehub.com`)과 테스트서버(`hse-hub-*.vercel.app`)가
 같은 아이콘·같은 이름으로 보여 구분이 안 되던 문제(2026-12-16 제보 `IMG_9859`)를 푼 방식.
 
+## 2026-12-30 확정·정비
+
+- **브랜드명 확정**: 민기님 2026-12-30 13:31 KST `#61018` — `K-HSE` / `K-HSE Insight Hub` 를 그대로 사용한다.
+  (이전에 보류 사유였던 K-HSE 이름 겹침 문제는 이 확정으로 종결.)
+- **최신 main `127803a` 위로 rebase** — 같은 날 병합된 PR #26(`edu.html` iOS standalone)을 포함한 main 기준이다.
+- **PR #26 의 edu.html standalone 동작은 그대로 보존**한다.
+  `apple-mobile-web-app-capable=yes` · `mobile-web-app-capable=yes` · `apple-mobile-web-app-status-bar-style=default` ·
+  `css/ios-standalone.css`(상단 안전영역 `env(safe-area-inset-top)`).
+  단, 홈 화면 **이름·아이콘**은 PR #26 의 별도 `HSE 안전교육`·`assets/apple-touch-icon.png` 대신
+  아래 `@app-identity` 블록 한 곳(공식 `K-HSE` / 테스트 `K-HSE 테스트`, PNG 3종, 매니페스트)에서 정한다.
+  같은 `<head>` 안에 이름 메타·`apple-touch-icon` 링크를 중복으로 두지 않는다(PR #26 의 옛 180 아이콘 파일은 미참조가 되어 제거).
+- **정정**: 예전 HTML 주석의 `proxy.ts` 표기는 실제 파일 이름 `middleware.ts` 로 맞췄다.
+
 ## 지금 동작
 
 | 호스트 | 아이콘 | 홈 화면 이름 | 매니페스트 |
@@ -18,19 +31,22 @@
 
 | 파일 | 역할 |
 | --- | --- |
-| `index.html` · `edu.html` · `jsa.html` · `risk.html` | `<head>` 의 `@app-identity:START` ~ `END` 블록 = **공식 기본값** |
+| `index.html` · `edu.html` · `jsa.html` · `risk.html` | `<head>` 의 `@app-identity:START` ~ `END` 블록 = **공식 기본값** (edu.html 은 PR #26 standalone 메타를 함께 유지) |
 | `middleware.ts` | Vercel Routing Middleware — 비공식 호스트면 그 블록만 테스트 값으로 바꿔 내려보낸다 |
 | `js/app-identity.js` | Vercel 이 아닌 호스트를 위한 클라이언트 보완(같은 값으로 한 번 더 맞춤) |
 | `assets/app-icons/` | `apple-touch-icon[-test][-192|-512].png` (180·192·512) |
 | `manifest.webmanifest` · `manifest-test.webmanifest` | 안드로이드·PWA 용 이름·아이콘·테마색 |
 | `scripts/generate_app_icons.py` | 아이콘 PNG 재생성(1024로 그려 LANCZOS 축소, 글꼴 의존 없음) |
-| `tests/app_identity_check.py` | 표식·치환·매니페스트·아이콘 검사 98건 |
+| `tests/app_identity_check.py` | 표식·치환·매니페스트·아이콘·PR #26 standalone 보존 검사 104건 |
+| `tests/app_identity_browser_check.py` | 헤드리스 Chromium 4페이지 실측 73건(공식 호스트 시뮬레이션·테스트 호스트) |
+| `tests/ios_standalone_check.py` | PR #26 edu.html standalone 스모크 28건(이름·아이콘 기대값을 K-HSE·PNG 3종으로 정합) |
 
 ## 공식 호스트는 내용이 바뀌지 않는다
 
 `middleware.ts` 첫 줄에서 `khsehub.com`·`www.khsehub.com` 은 `passThrough()` 로 그대로 진행시킨다.
 고치는 코드(치환)를 타지 않으므로 운영 도메인의 HTML 은 지금 파일 그대로 나가고, 캐시·SEO·「오픈 준비 중」
 가림(js/coming-soon.js)도 그대로다. 매처는 네 페이지와 `/` 만 덮어 PDF·API·이미지 요청은 실행되지 않는다.
+`.vercelignore`(PR #67)도 `middleware.ts`·`assets/`·`js/`·`manifest*.webmanifest` 를 제외하지 않는다.
 
 ## 테스트 호스트에서 하는 일
 
@@ -47,12 +63,16 @@
 # scripts/generate_app_icons.py 의 색 상수를 고친 뒤
 python3 scripts/generate_app_icons.py
 python3 tests/app_identity_check.py
+python3 tests/app_identity_browser_check.py
+python3 tests/ios_standalone_check.py
 ```
 
 ## 확인
 
 ```bash
-python3 tests/app_identity_check.py
+python3 tests/app_identity_check.py          # 정적 검사 (표식·치환·매니페스트·아이콘·PR #26 standalone 보존)
+python3 tests/app_identity_browser_check.py  # 헤드리스 Chromium 4페이지 (공식 khsehub.com 시뮬레이션 + 테스트 호스트)
+python3 tests/ios_standalone_check.py        # edu.html standalone 28건
 curl -s https://<preview> | grep -A7 '@app-identity:START'   # K-HSE 테스트 값
 curl -s https://khsehub.com  | grep -A7 '@app-identity:START' # K-HSE 값(운영 반영 후)
 ```
