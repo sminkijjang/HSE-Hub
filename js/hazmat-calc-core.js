@@ -305,28 +305,64 @@
     '옥내저장': '옥내저장소', '옥외저장': '옥외저장소', '일반취급': '일반취급소', '이송취급': '이송취급소', '제조': '제조소',
     '저장소': '', '취급소': ''
   };
-  function normalizeFacility(text) {
+  function cleanInstanceTail(s) {
+    return normStr(s || '').replace(/^[\s_\-/:·.,]+/, '').replace(/[\s_\-/:·.,]+$/, '').trim();
+  }
+  /*
+   * normalizeFacility(text, identity) — 제조소등 '유형'과 '개별 인스턴스(명칭·허가번호)'를 함께 보존한다.
+   *  · '옥내저장소'                → typeKey '옥내저장소', instance '',      groupKey '옥내저장소'
+   *  · '옥내저장소 A동'            → typeKey '옥내저장소', instance 'A동',    groupKey '옥내저장소|a동'
+   *  · '옥외탱크저장소 T-101'      → typeKey '옥외탱크저장소', instance 'T-101', groupKey '옥외탱크저장소|t-101'
+   *  · facility='옥내저장소', identity='제2024-001호(허가)' → instance '제2024-001호(허가)'
+   *  · '창고 A' (표준 유형 아님)    → typeKey '', instance '창고 A', groupKey '창고 A'
+   * 같은 유형이라도 인스턴스(명칭·허가번호)가 다르면 groupKey가 달라 별도 제조소등으로 집계된다.
+   */
+  function normalizeFacility(text, identity) {
     var raw = normStr(text).trim();
-    if (!raw) return { key: '', name: '', known: false, facility: null };
-    var k = norm(raw).replace(/[()]/g, '');
+    var uid = normStr(identity == null ? '' : identity).trim();
     var names = CAT.FACILITIES.map(function (f) { return f.key; }).sort(function (a, b) { return b.length - a.length; });
-    for (var i = 0; i < names.length; i++) {
-      if (k === norm(names[i])) return mkFacility(names[i]);
+    var K = null, inst = '';
+    if (raw) {
+      var k = norm(raw).replace(/[()]/g, '');
+      for (var i = 0; i < names.length; i++) {
+        if (k === norm(names[i])) { K = names[i]; break; }
+      }
+      if (!K && FACILITY_SYNONYMS[raw]) K = FACILITY_SYNONYMS[raw];
+      if (!K) {
+        for (var j = 0; j < names.length; j++) {
+          var pos = raw.indexOf(names[j]);
+          if (pos > -1) {
+            K = names[j];
+            inst = cleanInstanceTail(raw.slice(0, pos) + ' ' + raw.slice(pos + names[j].length));
+            break;
+          }
+        }
+      }
+      if (!K) {
+        /* '제조소 1', '옥외탱크저장소 T-1' 같은 표기 → 공백 앞 토큰으로 재시도 */
+        var first = raw.split(/[\s_\-/(]/)[0];
+        if (first && norm(first) !== k) {
+          for (var n = 0; n < names.length; n++) {
+            if (norm(first) === norm(names[n])) { K = names[n]; inst = cleanInstanceTail(raw.slice(first.length)); break; }
+          }
+        }
+      }
     }
-    if (FACILITY_SYNONYMS[raw]) return mkFacility(FACILITY_SYNONYMS[raw]);
-    for (var j = 0; j < names.length; j++) {
-      if (k.indexOf(norm(names[j])) > -1) return mkFacility(names[j]);
+    if (K) {
+      if (uid) inst = inst ? (inst + ' · ' + uid) : uid;
+      var groupKey = inst ? (K + '|' + norm(inst)) : K;
+      var label = inst ? (K + ' · ' + inst) : K;
+      var f = FACILITY_BY_KEY[K];
+      return { key: K, type: K, typeKey: K, name: label, label: label, instance: inst, identity: uid, groupKey: groupKey, known: !!f, facility: f || null };
     }
-    /* '제조소 1', '옥외탱크저장소 T-1' 같은 표기 → 공백 앞 토큰으로 재시도 */
-    var first = normStr(raw).split(/[\s_\-/(]/)[0];
-    if (first && k !== first) {
-      for (var n = 0; n < names.length; n++) if (norm(first) === norm(names[n])) return mkFacility(names[n]);
-    }
-    return { key: raw, name: raw, known: false, facility: null };
+    var rawLabel = raw ? (raw + (uid ? ' · ' + uid : '')) : uid;
+    if (!rawLabel) return { key: '', type: '', typeKey: '', name: '', label: '', instance: '', identity: uid, groupKey: '', known: false, facility: null };
+    var gk = raw ? (uid ? raw + '|' + norm(uid) : raw) : uid;
+    return { key: raw || uid, type: '', typeKey: '', name: rawLabel, label: rawLabel, instance: rawLabel, identity: uid, groupKey: gk, known: false, facility: null };
   }
   function mkFacility(name) {
     var f = FACILITY_BY_KEY[name];
-    return { key: name, name: name, known: !!f, facility: f || null };
+    return { key: name, type: name, typeKey: name, name: name, label: name, instance: '', identity: '', groupKey: name, known: !!f, facility: f || null };
   }
 
   /* ---------------- 행 평가 ---------------- */
@@ -340,7 +376,7 @@
     var qtyRaw = row.qty;
     var qty = parseNum(qtyRaw);
     var density = parseNum(row.density);
-    var fac = normalizeFacility(row.facility || '');
+    var fac = normalizeFacility(row.facility || '', row.facilityId || row.permit || '');
 
     var cr = classifyItem(name, { classHint: clsHint, solubility: row.solubility, water: row.water });
     /* 단위를 비워 두면 분류된 대표 품목의 단위(kg/L)를 따른다 */
@@ -356,7 +392,8 @@
       thresholdAuto: cr.threshold != null,
       qty: qty, unitIn: unit, density: isFinite(density) && density > 0 ? density : null,
       qtyBase: null, qtyBaseUnit: null, ratio: null, status: 'ok', messages: (cr.warnings || []).slice(),
-      auto: false, facility: fac.key, facilityName: fac.name, facilityKnown: fac.known,
+      auto: false, facility: fac.groupKey, facilityType: fac.typeKey || fac.key, facilityName: fac.label || fac.name, facilityKnown: fac.known,
+      facilityInstance: fac.instance || '', facilityId: fac.identity || '',
       location: normStr(row.location || '').trim(), note: normStr(row.note || '').trim(),
       thresholdOverridden: false, pct: cr.inputPct != null ? cr.inputPct : extractPct(name)
     };
@@ -442,18 +479,27 @@
     return out;
   }
 
+  /* 액체(부피 L) 환산량 — 부피 입력뿐 아니라 질량→부피(밀도) 환산분도 포함한다 */
+  function rowLiquidL(r) {
+    if (!r || r.nonHazard) return 0;
+    if (r.converted && r.converted.unit === 'L' && isFinite(r.converted.value)) return r.converted.value;
+    if (r.qtyBase != null && r.qtyBaseUnit === 'L') return r.qtyBase;
+    return 0;
+  }
+
   /* evaluateAll(rows) → 통합 결과 */
   function evaluateAll(rows) {
     var list = (rows || []).map(function (r, i) { return evaluateRow(r, i); });
     var groups = {};
     var order = [];
-    function ensureGroup(key, label, known) {
+    function ensureGroup(key, label, known, typeKey, facility) {
       if (!groups[key]) {
         groups[key] = {
-          key: key, label: label || key, known: !!known, facility: known ? FACILITY_BY_KEY[key] : null,
+          key: key, label: label || key, known: !!known, facility: facility || null, typeKey: typeKey || key, typeLabel: typeKey || key,
           rows: [], classR: { '1': 0, '2': 0, '3': 0, '4': 0, '5': 0, '6': 0 }, classCount: { '1': 0, '2': 0, '3': 0, '4': 0, '5': 0, '6': 0 },
           classItems: { '1': [], '2': [], '3': [], '4': [], '5': [], '6': [] },
-          unclassifiedR: 0, totalR: 0, liquidL: 0, valid: 0, issues: 0
+          unclassifiedR: 0, totalR: 0, liquidL: 0, valid: 0, issues: 0, incomplete: false,
+          issueNames: []
         };
         order.push(key);
       }
@@ -462,7 +508,8 @@
     list.forEach(function (r) {
       var key = r.facility || '__none__';
       var label = r.facility ? r.facilityName : '제조소등 미지정';
-      var g = ensureGroup(key, label, r.facility ? r.facilityKnown : false);
+      var tk = r.facility ? (r.facilityType || r.facility) : '제조소등 미지정';
+      var g = ensureGroup(key, label, r.facility ? r.facilityKnown : false, tk, r.facility ? (FACILITY_BY_KEY[r.facilityType] || null) : null);
       g.rows.push(r);
       if (r.status === 'ok' && r.ratio != null && isFinite(r.ratio)) {
         g.valid++;
@@ -471,8 +518,9 @@
         else { g.unclassifiedR += r.ratio; g.classCount.u = (g.classCount.u || 0) + 1; }
       } else if (r.status !== 'nonhazard') {
         g.issues++;
+        g.issueNames.push(r.name || '(빈 품목)');
       }
-      if (!r.nonHazard && r.qtyBase != null && r.qtyBaseUnit === 'L') g.liquidL += r.qtyBase;
+      g.liquidL += rowLiquidL(r);
     });
     var classTotals = {};
     CAT.CLASSES.forEach(function (c) { classTotals[String(c.no)] = { cls: c.no, name: c.name, property: c.property, r: 0, count: 0, items: [] }; });
@@ -493,15 +541,38 @@
       var g = groups[k];
       g.share = totalR > 0 ? (g.totalR / totalR * 100) : 0;
       g.band = bandOf(g.totalR);
+      g.incomplete = g.issues > 0;
       return g;
     }).sort(function (a, b) {
       if (a.key === '__none__') return 1; if (b.key === '__none__') return -1;
       return b.totalR - a.totalR;
     });
+    /* 유형별(사업장 참고) 집계 — 개별 제조소등(인스턴스)과 분리한다. 혼재·법적 기준은 인스턴스별 적용 */
+    var typeGroups = {}, typeOrder = [];
+    groupList.forEach(function (g) {
+      var tk = g.key === '__none__' ? '__none__' : (g.typeKey || g.key);
+      if (!typeGroups[tk]) {
+        typeGroups[tk] = { key: tk, label: g.key === '__none__' ? '제조소등 미지정' : tk, facility: g.facility || null, instances: [], totalR: 0, valid: 0, issues: 0, incomplete: false };
+        typeOrder.push(tk);
+      }
+      var tg = typeGroups[tk];
+      tg.instances.push(g); tg.totalR += g.totalR; tg.valid += g.valid; tg.issues += g.issues;
+    });
+    var typeGroupList = typeOrder.map(function (k) {
+      var tg = typeGroups[k];
+      tg.incomplete = tg.issues > 0;
+      tg.share = totalR > 0 ? (tg.totalR / totalR * 100) : 0;
+      tg.instanceCount = tg.instances.length;
+      return tg;
+    }).sort(function (a, b) { return b.totalR - a.totalR; });
+    var siteLiquidL = 0;
+    list.forEach(function (r) { siteLiquidL += rowLiquidL(r); });
+    var incomplete = issueCount > 0;
     var result = {
-      rows: list, groups: groups, groupList: groupList,
+      rows: list, groups: groups, groupList: groupList, typeGroups: typeGroups, typeGroupList: typeGroupList,
       classTotals: classTotals, totalR: totalR, unclassifiedR: unclassifiedR, unclassifiedCount: unclassifiedCount,
-      validCount: validCount, issueCount: issueCount, nonHazardCount: nonHazardCount,
+      validCount: validCount, issueCount: issueCount, nonHazardCount: nonHazardCount, siteLiquidL: siteLiquidL,
+      incomplete: incomplete, hold: incomplete, bandIncomplete: incomplete,
       band: bandOf(totalR)
     };
     result.mixing = checkMixing(result);
@@ -695,24 +766,43 @@
   function facilityLegal(g) {
     var f = g.facility;
     var R = g.totalR;
+    var inc = !!(g.issues > 0);
+    var issueNames = (g.issueNames || []).slice(0, 3).join(', ') + ((g.issues || 0) > 3 ? ' 외' : '');
+    var issueNote = inc ? ('미확인 ' + g.issues + '건(' + issueNames + ')으로 합계 불완전') : '';
+    function holdText(base) { return base + ' — ' + issueNote + ' → 판정 보류(HOLD). 남은 품목을 확인한 뒤 다시 판정하세요.'; }
     var out = {
-      totalR: R, band: bandOf(R),
-      permit: { applicable: R >= 1, text: '지정수량 이상 — 제조소등 설치허가 대상(법 제6조)' + (R >= 1 ? '' : ' 아님') }
+      totalR: R, band: bandOf(R), complete: !inc, hold: inc, issueCount: g.issues || 0,
+      stockBasisNote: '입력된 현재 재고·취급 수량 기준의 참고 판정입니다. 설치허가·정기검사·자체소방대 등 법정 기준은 현재 재고가 아니라 허가받은 저장능력·시설 조건(탱크 용량 등)과 관할 소방서 확인이 기준입니다.',
+      permit: { applicable: R >= 1, text: '지정수량 이상 — 제조소등 설치허가 대상(법 제6조)' + (R >= 1 ? '' : ' 아님'), basis: '위험물안전관리법 제6조', hold: inc && R < 1 }
     };
+    if (inc && R < 1) {
+      out.permit.applicable = null;
+      out.permit.text = holdText('제조소등 설치허가(지정수량 이상) 대상 여부');
+    } else if (R >= 1) {
+      out.permit.text = '지정수량 이상(' + fmt2(R) + '배) — 제조소등 설치허가 대상(법 제6조)' + (inc ? ' · ' + issueNote + '(확인되면 더 증가)' : '');
+    } else {
+      out.permit.text = '지정수량 미만(' + fmt2(R) + '배) — 설치허가 대상 아님(시·도 조례 소량위험물 기준 확인)';
+    }
     /* 예방규정 (시행령 제15조①) */
-    var prev = { applicable: null, threshold: null, current: R, text: '', basis: '위험물안전관리법 시행령 제15조제1항' };
+    var prev = { applicable: null, threshold: null, current: R, text: '', basis: '위험물안전관리법 시행령 제15조제1항', hold: false };
     if (f) {
       if (!f.prevention) {
         prev.text = '시행령 제15조제1항 각 호에 없는 시설 유형 — 예방규정 대상 조항 없음(관할 확인)';
       } else if (f.prevention.mode === '무조건') {
         prev.applicable = true; prev.text = f.prevention.text + ' — 예방규정 대상';
         prev.basis = '위험물안전관리법 시행령 제15조제1항 ' + (f.key === '암반탱크저장소' ? '제5호' : '제6호');
+        if (inc) prev.text += ' · ' + issueNote + '(시설 유형상 대상 여부는 변동 없음)';
       } else {
         prev.threshold = f.prevention.mult;
         prev.applicable = R >= f.prevention.mult;
         var no = f.key === '제조소' ? '제1호' : f.key === '옥외저장소' ? '제2호' : f.key === '옥내저장소' ? '제3호' : f.key === '옥외탱크저장소' ? '제4호' : '제7호';
         prev.basis = '위험물안전관리법 시행령 제15조제1항 ' + no;
-        prev.text = f.prevention.text + ' — 현재 ' + fmt2(R) + '배 / 기준 ' + f.prevention.mult + '배 ' + (prev.applicable ? '이상 → 대상' : '미만 → 비대상');
+        if (inc && prev.applicable === false) {
+          prev.applicable = null; prev.hold = true;
+          prev.text = f.prevention.text + ' — 확인된 품목 부분합 ' + fmt2(R) + '배 / 기준 ' + f.prevention.mult + '배 · ' + issueNote + ' → 판정 보류(HOLD). 남은 품목을 확인한 뒤 다시 판정하세요.';
+        } else {
+          prev.text = f.prevention.text + ' — 현재 ' + fmt2(R) + '배 / 기준 ' + f.prevention.mult + '배 ' + (prev.applicable ? '이상 → 대상' : '미만 → 비대상') + (inc ? ' · ' + issueNote + '(확인되면 더 증가)' : '');
+        }
         if (f.key === '일반취급소') prev.note = '제4류(특수인화물 제외)만 지정수량 50배 이하이고 제1석유류·알코올류가 10배 이하인 보일러·버너형 또는 용기에 옮겨 담거나 탱크에 주입하는 일반취급소는 제외.';
       }
     } else {
@@ -721,54 +811,88 @@
     if (prev.applicable && R >= 3000) {
       prev.evaluation = true;
       prev.evaluationText = '최대수량 합계 지정수량 ' + fmt2(R) + '배(3,000배 이상) — 예방규정 이행 실태 평가 대상(시행령 제15조제2항)';
+    } else if (prev.applicable === null) {
+      prev.evaluation = null;
+      prev.evaluationHold = true;
     } else {
       prev.evaluation = false;
     }
     out.prevention = prev;
 
     /* 정기점검 (시행령 제16조) */
-    var ins = { applicable: false, text: '', basis: '위험물안전관리법 시행령 제16조' };
+    var ins = { applicable: false, text: '', basis: '위험물안전관리법 시행령 제16조', hold: false };
     var notes = [];
     if (prev.applicable) { ins.applicable = true; notes.push('제16조제1호 — 예방규정 대상 제조소등'); }
     if (f && (f.key === '지하탱크저장소' || f.key === '이동탱크저장소')) { ins.applicable = true; notes.push('제16조' + (f.key === '지하탱크저장소' ? '제2호(지하탱크저장소)' : '제3호(이동탱크저장소)')); }
     if (f && (f.key === '제조소' || f.key === '주유취급소' || f.key === '일반취급소')) notes.push('제16조제4호 — 지하에 매설된 위험물 탱크가 있는 ' + f.key + '은(는) 정기점검 대상');
     if (f && f.key === '이동탱크저장소') notes.push('이동탱크저장소도 제16조 대상');
-    ins.text = ins.applicable ? ('정기점검 대상 — ' + notes.join(' · ')) : (f ? ('예방규정 대상 아님' + (notes.length ? ' · ' + notes.join(' · ') : ' · 지하 매설탱크가 없으면 제16조 대상 아님')) : '제조소등을 지정하면 판정합니다');
+    if (ins.applicable) {
+      ins.text = '정기점검 대상 — ' + notes.join(' · ');
+      if (prev.hold) ins.text += ' · ' + issueNote + '(예방규정 대상은 확정, 제1호 외 사유 포함 시 증가 가능)';
+    } else if (prev.applicable === null && !prev.hold) {
+      ins.text = f ? ('예방규정 대상 아님' + (notes.length ? ' · ' + notes.join(' · ') : ' · 지하 매설탱크가 없으면 제16조 대상 아님')) : '제조소등을 지정하면 판정합니다';
+    } else if (prev.hold) {
+      ins.applicable = null; ins.hold = true;
+      ins.text = holdText('정기점검 대상 여부(예방규정 대상 제16조제1호)');
+    } else {
+      ins.text = f ? ('예방규정 대상 아님' + (notes.length ? ' · ' + notes.join(' · ') : ' · 지하 매설탱크가 없으면 제16조 대상 아님')) : '제조소등을 지정하면 판정합니다';
+    }
     out.regularInspect = ins;
 
-    /* 정기검사 (시행령 제17조) */
+    /* 정기검사 (시행령 제17조) — 허가받은 저장능력·시설 조건 기준, 현재 재고는 참고값 */
     var liq = g.liquidL || 0;
     var rt = { applicable: false, basis: '위험물안전관리법 시행령 제17조', liquidL: liq };
+    var liqTxt = Math.round(liq).toLocaleString('ko-KR') + ' L';
+    var capNote = '허가받은 저장능력(탱크 총용량)·시설 조건 기준 판정이며, 현재 입력 재고의 부피 환산 합계(' + liqTxt + ', 질량→부피 밀도 환산 포함)는 참고값입니다. 관할 소방서 확인 필요.';
     if (f && f.key === '옥외탱크저장소') {
       rt.applicable = liq >= 500000;
-      rt.text = '액체위험물을 저장·취급하는 50만리터 이상 옥외탱크저장소 — 현재 부피 환산 합계 ' + Math.round(liq).toLocaleString('ko-KR') + ' L ' + (rt.applicable ? '→ 정기검사 대상' : '(50만L 미만)');
+      rt.basisNote = capNote;
+      if (inc && rt.applicable === false) {
+        rt.applicable = null; rt.hold = true;
+        rt.text = '옥외탱크저장소 액체위험물 50만리터 이상(허가 저장능력 기준) — 확인된 품목 부분합 ' + liqTxt + ' · ' + issueNote + ' → 판정 보류(HOLD). ' + capNote;
+      } else {
+        rt.text = '액체위험물을 저장·취급하는 50만리터 이상 옥외탱크저장소 — 현재 입력 재고의 부피 환산 합계 ' + liqTxt + ' ' + (rt.applicable ? '→ 정기검사 대상' : '(50만L 미만)') + (inc ? ' · ' + issueNote + '(확인되면 더 증가)' : '') + ' · ' + capNote;
+      }
     } else {
-      rt.text = '옥외탱크저장소(액체위험물 50만리터 이상)만 대상 — 해당 없음';
+      rt.text = '옥외탱크저장소(액체위험물 50만리터 이상, 허가 저장능력 기준)만 대상 — 해당 없음';
     }
     out.regularTest = rt;
 
     /* 자체소방대 (시행령 제18조) */
-    var fb = { applicable: false, basis: '위험물안전관리법 시행령 제18조' };
+    var fb = { applicable: false, basis: '위험물안전관리법 시행령 제18조', hold: false };
     var cls4 = g.classR['4'];
     if (f && (f.key === '제조소' || f.key === '일반취급소')) {
       fb.threshold = 3000; fb.current = cls4;
       fb.applicable = cls4 >= 3000;
-      fb.text = '제4류 위험물을 취급하는 ' + f.key + ' — 제4류 R ' + fmt2(cls4) + '배 / 기준 3,000배(지정수량 3천배) 이상 ' + (fb.applicable ? '→ 자체소방대 설치 대상' : '미만');
+      if (inc && fb.applicable === false) {
+        fb.applicable = null; fb.hold = true;
+        fb.text = '제4류 위험물을 취급하는 ' + f.key + ' — 확인된 제4류 부분합 R ' + fmt2(cls4) + '배 / 기준 3,000배 · ' + issueNote + ' → 판정 보류(HOLD). 현재 재고 기준 참고이며 법정 기준은 허가된 취급·저장 조건과 관할 확인입니다.';
+      } else {
+        fb.text = '제4류 위험물을 취급하는 ' + f.key + ' — 제4류 R ' + fmt2(cls4) + '배 / 기준 3,000배(지정수량 3천배) 이상 ' + (fb.applicable ? '→ 자체소방대 설치 대상' : '미만') + (inc ? ' · ' + issueNote + '(확인되면 더 증가)' : '') + ' · 현재 재고 기준 참고(허가 조건 확인)';
+      }
     } else if (f && f.key === '옥외탱크저장소') {
       fb.threshold = 500000; fb.current = cls4;
       fb.applicable = cls4 >= 500000;
-      fb.text = '제4류 위험물을 저장하는 옥외탱크저장소 — 제4류 R ' + fmt2(cls4) + '배 / 기준 50만배 이상 ' + (fb.applicable ? '→ 자체소방대 설치 대상' : '미만');
+      if (inc && fb.applicable === false) {
+        fb.applicable = null; fb.hold = true;
+        fb.text = '제4류 위험물을 저장하는 옥외탱크저장소 — 확인된 제4류 부분합 R ' + fmt2(cls4) + '배 / 기준 50만배 · ' + issueNote + ' → 판정 보류(HOLD). 현재 재고 기준 참고이며 법정 기준은 허가 저장능력·시설 조건 확인입니다.';
+      } else {
+        fb.text = '제4류 위험물을 저장하는 옥외탱크저장소 — 제4류 R ' + fmt2(cls4) + '배 / 기준 50만배 이상 ' + (fb.applicable ? '→ 자체소방대 설치 대상' : '미만') + (inc ? ' · ' + issueNote + '(확인되면 더 증가)' : '') + ' · 현재 재고 기준 참고(허가 조건 확인)';
+      }
     } else {
       fb.text = '제4류 위험물을 취급하는 제조소·일반취급소(3,000배 이상) 또는 제4류를 저장하는 옥외탱크저장소(50만배 이상)만 대상 — 해당 없음';
     }
     out.fireBrigade = fb;
 
     /* 안전관리자 (법 제15조) */
-    var mg = { basis: '위험물안전관리법 제15조 · 시행령 [별표 6]' };
+    var mg = { basis: '위험물안전관리법 제15조 · 시행령 [별표 6]', hold: false };
     if (f && f.key === '이동탱크저장소') {
       mg.applicable = false; mg.text = '이동탱크저장소는 법 제15조제1항 단서로 안전관리자 선임 대상에서 제외됩니다.';
     } else if (R >= 1) {
-      mg.applicable = true; mg.text = '제조소등 — 위험물안전관리자(안전관리자) 1인 이상 선임 의무. 자격은 시설 종류·규모별 시행령 별표 6 확인.';
+      mg.applicable = true; mg.text = '제조소등 — 위험물안전관리자(안전관리자) 1인 이상 선임 의무. 자격은 시설 종류·규모별 시행령 별표 6 확인.' + (inc ? ' · ' + issueNote + '(확인되면 더 증가)' : '');
+    } else if (inc) {
+      mg.applicable = null; mg.hold = true;
+      mg.text = '확인된 품목 부분합 ' + fmt2(R) + '배(지정수량 미만) · ' + issueNote + ' → 안전관리자 선임 의무 판정 보류(HOLD). 남은 품목을 확인한 뒤 다시 판정하세요.';
     } else {
       mg.applicable = false; mg.text = '지정수량 미만(제조소등 아님) — 안전관리자 선임 의무는 발생하지 않습니다. (시설 설치 시 허가 대상 여부 확인)';
     }
@@ -1150,6 +1274,7 @@
     { field: 'solubility', labels: ['성상·세부품명', '성상', '세부품명', '용해성', '수용성', '수용성여부', '비수용성', '성질', '세부구분', '성상/세부품명'] },
     { field: 'density', labels: ['밀도', '비중', '밀도(kg/l)', 'density', 'specificgravity'] },
     { field: 'facility', labels: ['제조소등', '시설', '시설구분', '제조소등구분', '저장시설', '취급소', '제조소등/시설', 'facility'] },
+    { field: 'facilityId', labels: ['제조소등명', '제조소등 명칭', '제조소등명칭', '제조소등 식별', '제조소등식별', '시설명', '설치허가번호', '허가번호', 'facilityid', 'permit'] },
     { field: 'location', labels: ['보관장소', '저장장소', '보관위치', '위치', '장소', '구역', 'location', 'area', 'place'] },
     { field: 'note', labels: ['비고', '메모', '참고', '비고(메모)', 'note', 'remark', 'memo'] }
   ];
@@ -1200,7 +1325,7 @@
     for (var r = headerIdx + 1; r < tableRows.length; r++) {
       var row = tableRows[r] || [];
       if (!row.some(function (c) { return String(c == null ? '' : c).trim() !== ''; })) continue;
-      var obj = { qty: '', unit: '', threshold: '', thresholdUnit: '', classHint: '', solubility: '', density: '', facility: '', location: '', note: '', name: '' };
+      var obj = { qty: '', unit: '', threshold: '', thresholdUnit: '', classHint: '', solubility: '', density: '', facility: '', facilityId: '', location: '', note: '', name: '' };
       var hasName = false;
       fields.forEach(function (f, i) {
         if (!f || f === 'ignore') return;
@@ -1221,6 +1346,21 @@
     return out;
   }
 
+  /* ---------------- 업로드 행 수 제한(잘림) 계산 ---------------- */
+  var MAX_ROWS = 300;
+  function applyImportLimit(existingCount, incomingCount, maxRows) {
+    maxRows = maxRows || MAX_ROWS;
+    existingCount = Math.max(0, Number(existingCount) || 0);
+    incomingCount = Math.max(0, Number(incomingCount) || 0);
+    var room = Math.max(0, maxRows - existingCount);
+    var kept = Math.min(incomingCount, room);
+    return {
+      maxRows: maxRows, existingRows: existingCount, incomingRows: incomingCount,
+      keptRows: kept, droppedRows: incomingCount - kept, totalRows: existingCount + kept,
+      truncated: incomingCount > kept
+    };
+  }
+
   var TEMPLATE_HEADERS = ['품목명', '유별', '성상·세부품명', '수량', '단위', '지정수량', '지정수량단위', '밀도(kg/L)', '제조소등', '보관장소', '비고'];
   var TEMPLATE_ROWS = [
     ['톨루엔', '제4류', '제1석유류(비수용성)', 200, 'L', '', '', '', '옥내저장소', 'A동 유기용제 보관소', ''],
@@ -1235,7 +1375,7 @@
     multiLawMap = multiLawMap || {};
     return res.rows.map(function (r, i) {
       var ml = multiLawMap[i] || multiLawMap[r.index] || null;
-      var facility = r.facility || '제조소등 미지정';
+      var facility = r.facilityName || r.facility || '제조소등 미지정';
       return {
         row: r, ml: ml, index: i + 1, facility: facility,
         mlHwaryung: ml ? summarizeLines(ml.hwaryung) : '미확인 — 법령·MSDS 원문 확인 필요',
@@ -1268,12 +1408,18 @@
 
   function buildReportSheets(res, multiLawMap, meta) {
     meta = meta || {};
+    if (meta.truncated) {
+      throw new Error('잘린 업로드 데이터(미반영 ' + (meta.droppedRows != null ? meta.droppedRows : '일부') + '행)로는 최종 법적 보고서를 만들 수 없습니다. 파일을 나눠 전체를 반영한 뒤 다시 내보내세요.');
+    }
     var now = meta.generatedAt || new Date().toISOString();
+    var inc = !!res.incomplete;
+    var holdTxt = inc ? ('불완전(HOLD) — 확인 필요 ' + res.issueCount + '건 · 아래 합계·구간·법적 판정은 확정이 아님') : '완전';
     var rr = resultRowsForReport(res, multiLawMap);
     /* 1) 요약 */
     var s1 = [['HSE-Hub 위험물 지정수량·혼재·다법규 판정 요약'], ['생성시각', now], ['기준 법령', CAT.META.legalBasis], []];
-    s1.push(['전체 R값 합계(배)', roundDisplay(res.totalR, 3)]);
-    s1.push(['구간 판정', res.band.label + ' — ' + res.band.desc]);
+    s1.push(['판정 완결성', holdTxt]);
+    s1.push(['전체 R값 합계(배)', roundDisplay(res.totalR, 3), inc ? '(확인된 품목 부분합 — 미확인 행 있음)' : '']);
+    s1.push(['구간 판정', inc ? ('판정 보류(HOLD) — 확인 필요 ' + res.issueCount + '건 (확인된 품목 부분합 ' + roundDisplay(res.totalR, 3) + '배)') : (res.band.label + ' — ' + res.band.desc)]);
     s1.push(['유효 행 / 문제 행 / 비위험물', res.validCount + ' / ' + res.issueCount + ' / ' + res.nonHazardCount]);
     s1.push(['혼재 금지·저장금지 건', res.mixing.prohibitCount, '조건부/확인 건', res.mixing.conditionalCount]);
     s1.push([]);
@@ -1288,13 +1434,15 @@
     res.groupList.forEach(function (g) {
       var lg = res.legal[g.key] || {};
       var gf = res.mixing.byGroup[g.key] || [];
-      s1.push([g.label, g.rows.length, roundDisplay(g.totalR, 3), roundDisplay(g.share, 1), g.band.label,
+      var bandTxt = g.incomplete ? ('HOLD(확인 필요 ' + g.issues + '건)') : g.band.label;
+      s1.push([g.label, g.rows.length, roundDisplay(g.totalR, 3), roundDisplay(g.share, 1), bandTxt,
         gf.filter(function (f) { return f.level === 'prohibit'; }).length,
-        lg.prevention ? (lg.prevention.applicable === true ? '대상' : lg.prevention.applicable === false ? '비대상' : '확인') : '',
-        lg.fireBrigade ? (lg.fireBrigade.applicable ? '설치 대상' : '비대상') : '']);
+        lg.prevention ? (lg.prevention.applicable === true ? '대상' : lg.prevention.applicable === false ? '비대상' : '확인/보류(HOLD)') : '',
+        lg.fireBrigade ? (lg.fireBrigade.applicable === true ? '설치 대상' : lg.fireBrigade.applicable === false ? '비대상' : '보류(HOLD)') : '']);
     });
     s1.push([]);
-    s1.push(['※ 본 결과는 참고자료입니다. 최종 판단은 위험물안전관리법 시행령 별표 1·시행규칙 별표 18·19, 화관법·화평법·산안법 원문과 관할 소방서·KReACH·MSDS로 확인하세요.']);
+    s1.push(['※ 본 결과는 참고자료입니다 — 확정 판정이 아닙니다. 대표 품목·별칭 사전 기반 자동 분류이므로 실제 제품은 MSDS와 위험물안전관리법 시행령 별표 1·시행규칙 별표 18·19 원문, 화관법·화평법·산안법 원문, 관할 소방서·KReACH으로 확인하세요.']);
+    s1.push(['※ 법적 기준(설치허가·정기검사·자체소방대 등)은 현재 재고가 아니라 허가받은 저장능력·시설 조건 기준이며 관할 소방서 확인이 필요합니다.']);
 
     /* 2) 품목별 */
     var s2 = [['연번', '제조소등', '보관장소', '입력 품목명', '분류 품명', '유별', '세부 품명·성상', '수용성', '수량', '단위', '지정수량', '지정수량단위', '환산 수량', '환산 단위', 'R값(배)', '상태', '비고', '확인사항',
@@ -1324,7 +1472,7 @@
     res.groupList.forEach(function (g) {
       var lg = res.legal[g.key] || {};
       var gf = res.mixing.byGroup[g.key] || [];
-      s4.push([g.label, g.rows.length, roundDisplay(g.totalR, 3), roundDisplay(g.share, 1), g.band.label,
+      s4.push([g.label, g.rows.length, roundDisplay(g.totalR, 3), roundDisplay(g.share, 1), g.incomplete ? ('HOLD(확인 필요 ' + g.issues + '건)') : g.band.label,
         roundDisplay(g.classR['1'], 3), roundDisplay(g.classR['2'], 3), roundDisplay(g.classR['3'], 3), roundDisplay(g.classR['4'], 3), roundDisplay(g.classR['5'], 3), roundDisplay(g.classR['6'], 3),
         gf.filter(function (f) { return f.level === 'prohibit'; }).length,
         gf.filter(function (f) { return f.level === 'conditional' || f.level === 'check'; }).length,
@@ -1383,6 +1531,7 @@
     buildChemIndex: buildChemIndex, lookupChem: lookupChem, apiResultToEntry: apiResultToEntry,
     evaluateMultiLaw: evaluateMultiLaw,
     HEADER_SYNONYMS: HEADER_SYNONYMS, mapHeaders: mapHeaders, findHeaderRow: findHeaderRow, rowsFromTable: rowsFromTable,
+    MAX_ROWS: MAX_ROWS, applyImportLimit: applyImportLimit,
     TEMPLATE_HEADERS: TEMPLATE_HEADERS, TEMPLATE_ROWS: TEMPLATE_ROWS,
     resultRowsForReport: resultRowsForReport, statusLabel: statusLabel, buildReportSheets: buildReportSheets, buildCsvReport: buildCsvReport
   };

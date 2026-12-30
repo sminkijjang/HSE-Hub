@@ -11,7 +11,7 @@
   var LS_V2 = 'hsehub.calc.v2';
   var LS_V1 = 'hsehub.calc.v1';
   var LS_CHEM_CACHE = 'hsehub.calc.chemcache.v1';
-  var MAX_ROWS = 300;
+  var MAX_ROWS = (Core && Core.MAX_ROWS) || 300;
   var root = null;
   var uidSeq = 1;
   var state = {
@@ -19,7 +19,8 @@
     chemIndex: null, chemMeta: null, chemLoadState: 'idle',
     liveEntries: {}, livePending: {}, liveFail: {}, liveUnknown: {}, liveBusy: false,
     mlUnique: [], mlByUid: {}, mlStatus: '대기',
-    upload: null, lastFacility: '', recalcTimer: null
+    upload: null, lastFacility: '', recalcTimer: null,
+    truncation: null
   };
 
   /* ---------------- 유틸 ---------------- */
@@ -40,7 +41,7 @@
   }
   function newUid() { return 'r' + (uidSeq++) + '_' + Date.now().toString(36); }
   function blankRow(fac) {
-    return { __uid: newUid(), name: '', qty: '', unit: '', threshold: '', thresholdUnit: '', density: '', classHint: '', solubility: '', facility: fac || '', location: '', note: '' };
+    return { __uid: newUid(), name: '', qty: '', unit: '', threshold: '', thresholdUnit: '', density: '', classHint: '', solubility: '', facility: fac || '', facilityId: '', location: '', note: '' };
   }
   function seedRows() {
     return [
@@ -56,6 +57,7 @@
     try { saved = JSON.parse(localStorage.getItem(LS_V2) || 'null'); } catch (e) { saved = null; }
     if (saved && Array.isArray(saved.rows)) {
       state.rows = saved.rows.map(sanitizeRow);
+      state.truncation = saved.truncation || null;
       state.view = ['class', 'facility', 'mixing'].indexOf(saved.view) > -1 ? saved.view : 'class';
       return;
     }
@@ -83,11 +85,11 @@
       __uid: r.__uid || newUid(), name: r.name || '', qty: r.qty == null ? '' : r.qty, unit: r.unit || '',
       threshold: r.threshold == null ? '' : r.threshold, thresholdUnit: r.thresholdUnit || '',
       density: r.density == null ? '' : r.density, classHint: r.classHint || '', solubility: r.solubility || '',
-      facility: r.facility || '', location: r.location || '', note: r.note || ''
+      facility: r.facility || '', facilityId: r.facilityId || '', location: r.location || '', note: r.note || ''
     };
   }
   function saveState() {
-    try { localStorage.setItem(LS_V2, JSON.stringify({ v: 2, rows: state.rows, view: state.view })); } catch (e) { /* 저장 공간 부족 등 무시 */ }
+    try { localStorage.setItem(LS_V2, JSON.stringify({ v: 2, rows: state.rows, view: state.view, truncation: state.truncation || null })); } catch (e) { /* 저장 공간 부족 등 무시 */ }
   }
   function loadChemCache() {
     try { return JSON.parse(localStorage.getItem(LS_CHEM_CACHE) || '{}') || {}; } catch (e) { return {}; }
@@ -128,12 +130,17 @@
         '</div>' +
       '</div>' +
 
+      '<div class="hz-limit" id="hzLimitNotice" role="note">' +
+        '<b>확정 판정이 아닙니다 — 참고용 도구 · 대표 품목·별칭 사전 기반 자동 분류</b>' +
+        '<span>이 계산기는 시행령 별표 1의 <b>대표 품목·별칭 사전(' + CAT.ITEMS.length + '품목 · ' + CAT.ITEMS.reduce(function (a, b) { return a + b.aliases.length; }, 0) + '키워드)</b>으로 유별·지정수량을 추정하는 참고 도구입니다. 실제 제품은 성상·농도·인화점·함량에 따라 달라지므로 반드시 <b>제품 MSDS</b>와 <b>시행령 별표 1·시행규칙 별표 18·19 원문</b>, 관할 소방서 확인을 거쳐 판단하세요. 미분류·확인 필요 항목이 하나라도 있으면 합계·구간·법적 기준은 <b>판정 보류(HOLD)</b>로 표시되며, 「지정수량 미만·비대상」으로 단정하지 않습니다.</span>' +
+      '</div>' +
+
       '<div class="hz-card" id="hzUploadCard">' +
         '<div class="hz-card-head"><div><h3>엑셀 · CSV 일괄 업로드</h3><p>파일을 끌어다 놓으면 헤더(품목명·수량·단위·지정수량·제조소등·보관장소 등)를 자동으로 매핑합니다. 파일은 서버로 보내지 않고 브라우저에서만 읽습니다.</p></div></div>' +
         '<div class="hz-card-body">' +
           '<div class="hz-drop" id="hzDrop">' +
             '<p class="hz-drop-title">엑셀(.xlsx) · CSV 파일을 여기로 끌어다 놓으세요</p>' +
-            '<p class="hz-drop-sub">구형 .xls는 Excel에서 .xlsx 또는 CSV로 저장한 뒤 올려 주세요. 최대 20MB · 여러 파일 한 번에 가능</p>' +
+            '<p class="hz-drop-sub">구형 .xls는 Excel에서 .xlsx 또는 CSV로 저장한 뒤 올려 주세요. 최대 20MB · 여러 파일 한 번에 가능 · 한 번에 최대 ' + MAX_ROWS + '행(초과분은 잘리며 잘린 상태로는 결과 내보내기 잠김)</p>' +
             '<div class="hz-drop-actions"><button class="hz-btn hz-btn-primary" id="hzPickBtn" type="button">파일 선택</button>' +
             '<input type="file" id="hzFileInput" accept=".xlsx,.xls,.csv,.tsv,.txt" multiple class="hz-hidden"></div>' +
           '</div>' +
@@ -239,6 +246,7 @@
         '<label class="hz-field"><span>지정단위</span><select class="hz-in hz-thunit" aria-label="지정수량 단위"><option value="kg"' + (thUnitVal === 'kg' ? ' selected' : '') + '>kg</option><option value="L"' + (thUnitVal === 'L' ? ' selected' : '') + '>L</option></select></label>' +
         '<label class="hz-field"><span>밀도 kg/L</span><input class="hz-in hz-density" type="number" min="0" step="any" inputmode="decimal" placeholder="선택" value="' + esc(row.density) + '"></label>' +
         '<label class="hz-field hz-fac-field"><span>제조소등</span><select class="hz-in hz-facility" aria-label="제조소등">' + facilityOptions(row.facility) + '</select></label>' +
+        '<label class="hz-field hz-facid-field"><span>제조소등 명칭·허가번호</span><input class="hz-in hz-facid" type="text" placeholder="예: A동 · 제2024-001호(선택)" value="' + esc(row.facilityId || '') + '"></label>' +
         '<label class="hz-field"><span>보관장소</span><input class="hz-in hz-loc" type="text" placeholder="예: A동 1번 창고" value="' + esc(row.location) + '"></label>' +
         '<label class="hz-field hz-note-field"><span>비고</span><input class="hz-in hz-note" type="text" placeholder="메모" value="' + esc(row.note) + '"></label>' +
       '</div>' +
@@ -288,7 +296,7 @@
     var cls = t.classList;
     var field = cls.contains('hz-name') ? 'name' : cls.contains('hz-qty') ? 'qty' : cls.contains('hz-unit') ? 'unit' : cls.contains('hz-th') ? 'threshold' :
       cls.contains('hz-thunit') ? 'thresholdUnit' : cls.contains('hz-density') ? 'density' : cls.contains('hz-facility') ? 'facility' :
-        cls.contains('hz-loc') ? 'location' : cls.contains('hz-note') ? 'note' : null;
+        cls.contains('hz-facid') ? 'facilityId' : cls.contains('hz-loc') ? 'location' : cls.contains('hz-note') ? 'note' : null;
     if (!field) return;
     row[field] = t.value;
     if (field === 'facility') state.lastFacility = t.value;
@@ -338,6 +346,7 @@
   }
   function clearRows() {
     state.rows = [blankRow('')];
+    state.truncation = null;
     renderRows(); recalc();
     toast('입력 행을 비웠습니다.', 'warn');
   }
@@ -349,17 +358,23 @@
   function renderSummary(res) {
     var box = $('hzSummary'); if (!box) return;
     var total = res.totalR;
+    var inc = !!res.incomplete;
+    var trunc = state.truncation;
     var axisMax = Math.max(2, Math.ceil(total * 1.25 * 2) / 2);
     var w = Math.min(total / axisMax, 1) * 100;
-    var tone = bandTone(res.band);
-    var tox = '';
+    var tone = inc ? 'warn' : bandTone(res.band);
+    var bandHtml = inc
+      ? '<div class="hz-sum-band hz-band-warn">판정 보류(HOLD) <span style="opacity:.75">·</span> 확인 필요 ' + res.issueCount + '건이 있어 합계·구간을 확정하지 않습니다. 확인 전에는 「지정수량 미만·허가 비대상」으로 판단할 수 없습니다.</div>'
+      : '<div class="hz-sum-band hz-band-' + tone + '">' + esc(res.band.label) + ' <span style="opacity:.75">·</span> ' + esc(res.band.desc) + '</div>';
     var html = '<div class="hz-summary">' +
+      (inc ? '<div class="hz-hold-banner" role="status"><b>판정 보류(HOLD)</b> 미분류·확인 필요 ' + res.issueCount + '건(' + esc((res.rows.filter(function (r) { return r.status !== 'ok' && r.status !== 'nonhazard'; }).slice(0, 4).map(function (r) { return r.name || '(빈 품목)'; }).join(', '))) + (res.issueCount > 4 ? ' 외' : '') + ')이 있어 전체 R 합계는 <b>확인된 품목만의 부분합 ' + fmt(total, 2) + '배</b>입니다. 남은 품목을 확인하기 전에는 지정수량 미만·허가 비대상으로 단정할 수 없습니다.</div>' : '') +
+      (trunc ? '<div class="hz-trunc-banner" role="alert"><b>업로드 데이터 잘림 — 결과 내보내기 잠김</b> ' + esc(trunc.file || '업로드 파일') + ' 전체 ' + trunc.incomingRows + '행 중 ' + trunc.keptRows + '행만 반영되었고 <b>' + trunc.droppedRows + '행이 누락(미반영)</b>되었습니다. 잘린 데이터로는 최종 법적 보고서(Excel·CSV)를 내보낼 수 없습니다 — 파일을 ' + MAX_ROWS + '행 이하로 나눠 교체 업로드해 전체를 반영한 뒤 다시 내보내세요.</div>' : '') +
       '<div class="hz-sum-top">' +
-        '<div><div class="hz-sum-label">전체 지정수량 배수 합계 (R = ΣQ<sub>i</sub>/D<sub>i</sub>)</div>' +
-        '<div class="hz-sum-total">' + fmt(total, 2) + '<small>배</small></div></div>' +
-        '<div class="hz-sum-band hz-band-' + tone + '">' + esc(res.band.label) + ' <span style="opacity:.75">·</span> ' + esc(res.band.desc) + '</div>' +
+        '<div><div class="hz-sum-label">전체 지정수량 배수 합계 (R = ΣQ<sub>i</sub>/D<sub>i</sub>)' + (inc ? ' — 확인된 품목 부분합' : '') + '</div>' +
+        '<div class="hz-sum-total">' + fmt(total, 2) + '<small>배' + (inc ? ' · 부분합' : '') + '</small></div></div>' +
+        bandHtml +
       '</div>' +
-      '<div class="hz-bar-wrap"><i class="hz-bar-fill ' + (res.band.tone === 'danger' ? 'is-danger' : res.band.tone === 'ok' ? 'is-ok' : '') + '" style="width:' + w.toFixed(1) + '%"></i>' +
+      '<div class="hz-bar-wrap"><i class="hz-bar-fill ' + (inc ? '' : res.band.tone === 'danger' ? 'is-danger' : res.band.tone === 'ok' ? 'is-ok' : '') + '" style="width:' + w.toFixed(1) + '%"></i>' +
         '<i class="hz-bar-mark" style="left:' + Math.min(0.2 / axisMax, 1) * 100 + '%"></i>' +
         '<i class="hz-bar-mark" style="left:' + Math.min(1 / axisMax, 1) * 100 + '%"></i>' +
       '</div>' +
@@ -370,10 +385,11 @@
         '<div class="hz-kpi' + (res.mixing.prohibitCount ? ' is-danger' : '') + '"><b>' + res.mixing.prohibitCount + '</b><span>혼재·저장 금지 경고</span></div>' +
         '<div class="hz-kpi"><b>' + res.groupList.length + '</b><span>제조소등 구분</span></div>' +
       '</div>' +
+      '<div class="hz-sum-limit">※ 대표 품목·별칭 사전 기반 자동 분류입니다 — 확정 판정이 아니며, 실제 제품은 MSDS와 시행령 별표 1·시행규칙 별표 18·19 원문 확인이 필요합니다.</div>' +
       '<div class="hz-export-row">' +
-        '<button class="hz-btn hz-btn-accent" id="hzExportXlsx" type="button">결과 Excel(.xlsx) 내려받기</button>' +
-        '<button class="hz-btn" id="hzExportCsv" type="button">결과 CSV 내려받기</button>' +
-        '<span class="hz-export-note">유별·제조소등별 집계, 혼재 점검, 화관법·화평법·산안법 요약 포함</span>' +
+        '<button class="hz-btn hz-btn-accent" id="hzExportXlsx" type="button"' + (trunc ? ' disabled title="잘린 업로드 데이터로는 내보낼 수 없습니다"' : '') + '>결과 Excel(.xlsx) 내려받기</button>' +
+        '<button class="hz-btn" id="hzExportCsv" type="button"' + (trunc ? ' disabled title="잘린 업로드 데이터로는 내보낼 수 없습니다"' : '') + '>결과 CSV 내려받기</button>' +
+        '<span class="hz-export-note">' + (trunc ? '업로드 데이터가 잘려(미반영 ' + trunc.droppedRows + '행) 내보내기가 잠겼습니다.' : '유별·제조소등별 집계, 혼재 점검, 화관법·화평법·산안법 요약 포함') + '</span>' +
       '</div>' +
     '</div>';
     box.innerHTML = html;
@@ -474,6 +490,15 @@
     if (!res.groupList.length) { box.innerHTML = '<div class="hz-empty">품목을 입력하면 제조소등별 R값 소계·혼재 판정·법적 기준을 보여 줍니다.</div>'; return; }
     var h = '';
     if (res.groups['__none__']) h += '<div class="hz-finding lv-conditional" style="margin-bottom:10px"><div class="hz-f-head"><span class="hz-badge hz-b-warn">확인</span><span class="hz-f-pair">제조소등이 지정되지 않은 품목이 있습니다</span></div><div class="hz-f-reason">각 품목 행의 「제조소등」을 선택하면 제조소등별 R값·혼재 판정·법적 기준(예방규정·정기점검·자체소방대 등)을 정확히 계산합니다.</div></div>';
+    if (res.groupList.length > 1 && res.typeGroupList) {
+      h += '<div class="hz-typeagg"><h4>제조소등 유형별 합계 — 사업장 참고값</h4>' +
+        '<div class="hz-tbl-wrap"><table class="hz-tbl"><thead><tr><th>제조소등 유형</th><th class="num">제조소등 수(인스턴스)</th><th class="num">R 합계(배)</th><th class="num">비중</th><th>비고</th></tr></thead><tbody>' +
+        res.typeGroupList.map(function (tg) {
+          return '<tr><td><b>' + esc(tg.label) + '</b></td><td class="num">' + tg.instanceCount + '</td><td class="num">' + fmt(tg.totalR, 2) + '</td><td class="num">' + pct(tg.share) + '</td><td>' +
+            (tg.instanceCount > 1 ? '같은 유형 ' + tg.instanceCount + '곳을 합친 참고값 — 혼재·법적 기준은 제조소등별로 따로 적용' : (tg.incomplete ? '확인 필요 ' + tg.issues + '건 — 부분합(HOLD)' : '1곳')) + '</td></tr>';
+        }).join('') + '</tbody></table></div>' +
+        '<div class="hz-typeagg-note">※ 유형별 합계는 사업장 참고값입니다. 설치허가·예방규정·혼재 판정 등 법적 기준은 각 제조소등(인스턴스)에 따로 적용하며, 같은 유형이라도 명칭·허가번호가 다르면 별도 제조소등으로 계산합니다.</div></div>';
+    }
     res.groupList.forEach(function (g) {
       var lg = res.legal[g.key] || {};
       var gf = res.mixing.byGroup[g.key] || [];
@@ -481,11 +506,16 @@
       var cond = gf.filter(function (f) { return f.level === 'conditional' || f.level === 'check'; });
       var f = g.facility;
       var rDanger = g.totalR >= 1 ? ' is-danger' : '';
+      var firstRow = g.rows[0] || {};
+      var identTxt = firstRow.facilityInstance ? (' · 제조소등 식별: ' + esc(firstRow.facilityInstance)) : '';
+      var bandBadge = g.incomplete
+        ? '<span class="hz-badge hz-b-unknown">판정 보류(HOLD) · 확인 필요 ' + g.issues + '건</span>'
+        : '<span class="hz-badge ' + (g.band.tone === 'danger' ? 'hz-b-danger' : g.band.tone === 'warn' ? 'hz-b-warn' : 'hz-b-ok') + '">' + esc(g.band.label) + '</span>';
       h += '<div class="hz-fac">' +
         '<div class="hz-fac-head">' +
           '<div><div class="hz-fac-name">' + esc(g.label) + (f ? ' <span style="font-size:11px;color:#64748b;font-weight:600">' + esc(f.kind) + '</span>' : ' <span class="hz-badge hz-b-unknown">시설 유형 미확인</span>') + '</div>' +
-          '<div class="hz-fac-desc">' + (f ? esc(f.desc) : '표준 제조소등 명칭(제조소·옥내저장소·옥외저장소·옥외탱크저장소 등)을 선택하면 시설 유형 기준을 적용합니다.') + ' · ' + g.rows.length + '품목 · 비중 ' + pct(g.share) + '</div></div>' +
-          '<div style="text-align:right"><div class="hz-fac-r' + rDanger + '">' + fmt(g.totalR, 2) + '<small>배</small></div><div style="margin-top:4px"><span class="hz-badge ' + (g.band.tone === 'danger' ? 'hz-b-danger' : g.band.tone === 'warn' ? 'hz-b-warn' : 'hz-b-ok') + '">' + esc(g.band.label) + '</span></div></div>' +
+          '<div class="hz-fac-desc">' + (f ? esc(f.desc) : '표준 제조소등 명칭(제조소·옥내저장소·옥외저장소·옥외탱크저장소 등)을 선택하면 시설 유형 기준을 적용합니다.') + identTxt + ' · ' + g.rows.length + '품목 · 비중 ' + pct(g.share) + (g.incomplete ? ' · <span style="color:#b45309;font-weight:700">확인 필요 ' + g.issues + '건 — 합계·판정 불완전</span>' : '') + '</div></div>' +
+          '<div style="text-align:right"><div class="hz-fac-r' + rDanger + '">' + fmt(g.totalR, 2) + '<small>배' + (g.incomplete ? ' · 부분합' : '') + '</small></div><div style="margin-top:4px">' + bandBadge + '</div></div>' +
         '</div>' +
         '<div class="hz-fac-body">' +
           '<div class="hz-fac-chips">' +
@@ -498,14 +528,14 @@
           '</div>' +
           '<div class="hz-fac-sec"><h5>품목 목록</h5>' + rowTableHtml(g.rows, { showFacility: false }) + '</div>' +
           (proh.length || cond.length ? '<div class="hz-fac-sec"><h5>이 제조소등의 혼재·저장 판정</h5>' + proh.concat(cond).map(findingHtml).join('') + '</div>' : '') +
-          '<div class="hz-fac-sec"><h5>시설 유형 핵심 법적 기준 (참고)</h5><div class="hz-legal-list">' +
-            legalItemHtml('제조소등 설치허가 (R ≥ 1)', { applicable: g.totalR >= 1, text: g.totalR >= 1 ? '지정수량 이상(' + fmt(g.totalR, 2) + '배) — 제조소등 설치허가 대상(법 제6조)' : '지정수량 미만(' + fmt(g.totalR, 2) + '배) — 설치허가 대상 아님 · 시·도 조례(소량위험물 등) 기준 확인', basis: '위험물안전관리법 제6조' }) +
+          '<div class="hz-fac-sec"><h5>시설 유형 핵심 법적 기준 (참고' + (g.incomplete ? ' · HOLD' : '') + ')</h5><div class="hz-legal-list">' +
+            legalItemHtml('제조소등 설치허가 (R ≥ 1)', lg.permit) +
             legalItemHtml('예방규정 (시행령 제15조)', lg.prevention) +
             legalItemHtml('정기점검 (시행령 제16조)', lg.regularInspect) +
             legalItemHtml('정기검사 (시행령 제17조)', lg.regularTest) +
             legalItemHtml('자체소방대 (시행령 제18조)', lg.fireBrigade) +
             legalItemHtml('위험물안전관리자 선임 (법 제15조)', lg.manager) +
-          '</div></div>' +
+          '</div>' + (lg.stockBasisNote ? '<div class="hz-li-text" style="color:#94a3b8;margin-top:6px">※ ' + esc(lg.stockBasisNote) + '</div>' : '') + '</div>' +
         '</div>' +
       '</div>';
     });
@@ -740,6 +770,7 @@
     { key: 'ignore', label: '— 무시 —' }, { key: 'name', label: '품목명 (필수)' }, { key: 'qty', label: '수량' }, { key: 'unit', label: '단위' },
     { key: 'threshold', label: '지정수량' }, { key: 'thresholdUnit', label: '지정수량 단위' }, { key: 'clsHint', label: '유별 힌트' },
     { key: 'solubility', label: '성상·세부품명' }, { key: 'density', label: '밀도(kg/L)' }, { key: 'facility', label: '제조소등' },
+    { key: 'facilityId', label: '제조소등 명칭·허가번호' },
     { key: 'location', label: '보관장소' }, { key: 'note', label: '비고' }
   ];
   function setUploadMsg(msg, err) {
@@ -818,10 +849,10 @@
       };
       renderMapping();
       var n = Math.max(0, all.length - hIdx - 1);
-      var msg = base.file + (tables.length > 1 ? ' 외 ' + (tables.length - 1) + '개' : '') + ' — ' + n + '행을 읽었습니다. 아래 컬럼 매핑을 확인한 뒤 「표에 반영」을 눌러 주세요.';
+      var msg = base.file + (tables.length > 1 ? ' 외 ' + (tables.length - 1) + '개' : '') + ' — 데이터 ' + n + '행을 읽었습니다' + (n > MAX_ROWS ? ' (최대 ' + MAX_ROWS + '행 반영 — ' + (n - MAX_ROWS) + '행은 잘림 예정)' : '') + '. 아래 컬럼 매핑을 확인한 뒤 「표에 반영」을 눌러 주세요.';
       if (base.note) msg += ' (' + base.note + ')';
       if (errors.length) msg += ' / 제외: ' + errors.join(' / ');
-      setUploadMsg(msg, errors.length > 0 && !n);
+      setUploadMsg(msg, (errors.length > 0 && !n) || n > MAX_ROWS);
     });
   }
   function renderMapping() {
@@ -829,7 +860,9 @@
     if (!u) { box.classList.add('hz-hidden'); box.innerHTML = ''; return; }
     var header = u.rows[u.headerIndex] || [];
     var dataRows = u.rows.slice(u.headerIndex + 1).filter(function (r) { return r && r.some(function (c) { return String(c == null ? '' : c).trim() !== ''; }); });
-    var h = '<h4>컬럼 매핑 — ' + esc(u.file) + '</h4><div class="hz-map-sub">헤더 ' + (u.headerIndex + 1) + '행 기준 · 데이터 ' + dataRows.length + '행. 헤더가 다르면 아래에서 맞는 항목으로 바꿔 주세요.</div><div class="hz-map-grid">';
+    var h = '<h4>컬럼 매핑 — ' + esc(u.file) + '</h4><div class="hz-map-sub">헤더 ' + (u.headerIndex + 1) + '행 기준 · 데이터 ' + dataRows.length + '행' +
+      (dataRows.length > MAX_ROWS ? ' · <b style="color:#b91c1c">최대 ' + MAX_ROWS + '행까지만 반영됩니다 — ' + (dataRows.length - MAX_ROWS) + '행은 잘립니다. 나눠 올려 주세요.</b>' : '') +
+      '. 헤더가 다르면 아래에서 맞는 항목으로 바꿔 주세요.</div><div class="hz-map-grid">';
     header.forEach(function (hname, i) {
       var samples = [];
       for (var r = 0; r < Math.min(dataRows.length, 4) && samples.length < 2; r++) {
@@ -856,23 +889,47 @@
     if (u.fields.indexOf('name') < 0) { toast('「품목명」에 해당하는 컬럼을 하나 지정해 주세요.', 'warn'); return; }
     var makeRows = Core.rowsFromTable(u.rows, u.fields, { headerIndex: u.headerIndex });
     if (!makeRows.length) { toast('반영할 데이터 행이 없습니다.', 'warn'); return; }
-    var added = makeRows.map(function (r) { r.__uid = newUid(); return sanitizeImportRow(r); });
+    var addedAll = makeRows.map(function (r) { r.__uid = newUid(); return sanitizeImportRow(r); });
+    var existing = mode === 'replace' ? 0 : state.rows.length;
+    var lim = Core.applyImportLimit(existing, addedAll.length, MAX_ROWS);
+    var added = addedAll.slice(0, lim.keptRows);
     if (mode === 'replace') state.rows = added; else state.rows = state.rows.concat(added);
-    if (state.rows.length > MAX_ROWS) { state.rows = state.rows.slice(0, MAX_ROWS); toast('최대 ' + MAX_ROWS + '행까지만 반영했습니다.', 'warn'); }
+    /* 잘림 기록: 한 행이라도 누락되면 파일명·전체 행·반영 행·누락 행을 고정하고 내보내기를 잠근다 */
+    if (lim.truncated) {
+      var prevDropped = (state.truncation && state.truncation.droppedRows) || 0;
+      state.truncation = {
+        file: u.file, mode: mode, maxRows: MAX_ROWS,
+        incomingRows: lim.incomingRows, keptRows: lim.keptRows,
+        droppedRows: lim.droppedRows + prevDropped,
+        at: new Date().toISOString()
+      };
+    } else if (mode === 'replace') {
+      state.truncation = null;
+    }
     state.upload = null; renderMapping();
     renderRows(); recalc();
     var res = state.res;
     var auto = res ? res.rows.filter(function (r) { return r.status === 'ok' && r.cls != null; }).length : 0;
     var need = res ? res.rows.filter(function (r) { return r.status !== 'ok' && r.status !== 'nonhazard'; }).length : 0;
-    setUploadMsg(added.length + '행을 ' + (mode === 'replace' ? '표에 반영(교체)' : '표에 추가') + '했습니다. 자동 분류 ' + auto + '건 · 확인 필요 ' + need + '건');
-    toast(added.length + '행 반영 — 자동 분류 ' + auto + '건, 확인 필요 ' + need + '건');
+    if (lim.truncated) {
+      var tm = '업로드 ' + lim.incomingRows + '행 중 ' + lim.keptRows + '행만 반영되었고 ' + lim.droppedRows + '행이 잘렸습니다(미반영, 최대 ' + MAX_ROWS + '행). 잘린 데이터로는 결과 내보내기가 잠깁니다 — 파일을 ' + MAX_ROWS + '행 이하로 나눠 교체 업로드해 전체를 반영하세요. 지금 표 ' + state.rows.length + '행(자동 분류 ' + auto + ' · 확인 필요 ' + need + ')';
+      setUploadMsg(tm, true);
+      toast('데이터 잘림 — ' + lim.droppedRows + '행 미반영, 결과 내보내기 잠김', 'err');
+    } else if (state.truncation) {
+      var tm2 = lim.keptRows + '행을 ' + (mode === 'replace' ? '표에 반영(교체)' : '표에 추가') + '했습니다. 단, 이전에 잘린 업로드 기록(미반영 ' + state.truncation.droppedRows + '행)이 남아 있어 결과 내보내기는 계속 잠깁니다 — 전체를 ' + MAX_ROWS + '행 이하로 나눠 교체 업로드해 주세요.';
+      setUploadMsg(tm2, true);
+      toast('이전 잘림 기록 잔여 — 내보내기 잠김 유지', 'err');
+    } else {
+      setUploadMsg(lim.keptRows + '행을 ' + (mode === 'replace' ? '표에 반영(교체)' : '표에 추가') + '했습니다. 자동 분류 ' + auto + '건 · 확인 필요 ' + need + '건');
+      toast(lim.keptRows + '행 반영 — 자동 분류 ' + auto + '건, 확인 필요 ' + need + '건');
+    }
   }
   function sanitizeImportRow(r) {
     var o = blankRow(r.facility || '');
     o.name = r.name || ''; o.qty = r.qty === '' ? '' : r.qty; o.unit = r.unit || '';
     o.threshold = r.threshold === '' || r.threshold == null ? '' : r.threshold;
     o.thresholdUnit = r.thresholdUnit || ''; o.density = r.density === '' || r.density == null ? '' : r.density;
-    o.classHint = r.classHint || ''; o.solubility = r.solubility || ''; o.location = r.location || ''; o.note = r.note || '';
+    o.classHint = r.classHint || ''; o.solubility = r.solubility || ''; o.facilityId = r.facilityId || ''; o.location = r.location || ''; o.note = r.note || '';
     return o;
   }
 
@@ -916,14 +973,20 @@
   }
   function exportXlsx() {
     if (!state.res) return;
-    var sheets = Core.buildReportSheets(state.res, multiLawMapForReport(state.res), { generatedAt: new Date().toLocaleString('ko-KR') });
+    if (state.truncation) { toast('잘린 업로드 데이터(미반영 ' + state.truncation.droppedRows + '행)로는 결과를 내보낼 수 없습니다 — 파일을 나눠 전체를 반영해 주세요.', 'err'); return; }
+    var sheets;
+    try { sheets = Core.buildReportSheets(state.res, multiLawMapForReport(state.res), { generatedAt: new Date().toLocaleString('ko-KR') }); }
+    catch (e) { toast((e && e.message) || '보고서를 만들 수 없습니다.', 'err'); return; }
     var u8 = Xlsx.buildXlsx(sheets);
     downloadBlob(new Blob([u8], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), 'HSE-Hub_위험물_지정수량_판정_' + dateStamp() + '.xlsx');
     toast('결과 Excel(.xlsx)을 내려받았습니다. (요약·품목별·유별·제조소등별·혼재 점검·다법규)');
   }
   function exportCsv() {
     if (!state.res) return;
-    var text = '\uFEFF' + Core.buildCsvReport(state.res, multiLawMapForReport(state.res), { generatedAt: new Date().toLocaleString('ko-KR') });
+    if (state.truncation) { toast('잘린 업로드 데이터(미반영 ' + state.truncation.droppedRows + '행)로는 결과를 내보낼 수 없습니다 — 파일을 나눠 전체를 반영해 주세요.', 'err'); return; }
+    var text;
+    try { text = '\uFEFF' + Core.buildCsvReport(state.res, multiLawMapForReport(state.res), { generatedAt: new Date().toLocaleString('ko-KR') }); }
+    catch (e) { toast((e && e.message) || '보고서를 만들 수 없습니다.', 'err'); return; }
     downloadBlob(new Blob([text], { type: 'text/csv;charset=utf-8;' }), 'HSE-Hub_위험물_지정수량_판정_' + dateStamp() + '.csv');
     toast('결과 CSV를 내려받았습니다. (UTF-8 BOM — Excel 한글 정상)');
   }

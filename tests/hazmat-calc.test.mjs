@@ -564,3 +564,124 @@ test('결과 보고서 — 엑셀 시트·CSV에 유별/제조소등별 집계·
   assert.equal(wb.sheets[0].name, '요약');
   assert.ok(wb.sheets[1].rows.length === rows.length + 1);
 });
+
+/* ============================================================
+   R3 보완 — 릴리 P0 4건 · 뮤즈 P1 1건
+   ============================================================ */
+test('R3 P0-1 — 미확인·미분류 행이 있으면 합계·구간·법적 판정을 HOLD로 두고 비대상을 단정하지 않는다', () => {
+  const res = Core.evaluateAll([
+    { name: '미지용액', qty: 50, unit: 'L', facility: '옥내저장소' }, // 미분류(지정수량 없음)
+    { name: '톨루엔', qty: 20, unit: 'L', facility: '옥내저장소' }
+  ]);
+  assert.equal(res.incomplete, true);
+  assert.equal(res.issueCount, 1);
+  assert.equal(res.groupList[0].incomplete, true);
+  assert.ok(res.totalR > 0);
+  const lg = res.legal['옥내저장소'];
+  assert.equal(lg.hold, true);
+  assert.equal(lg.permit.applicable, null);
+  assert.match(lg.permit.text, /판정 보류\(HOLD\)/);
+  assert.equal(lg.prevention.applicable, null);
+  assert.equal(lg.prevention.hold, true);
+  assert.doesNotMatch(lg.prevention.text, /미만 → 비대상/);
+  assert.equal(lg.manager.applicable, null);
+  assert.doesNotMatch(lg.manager.text, /선임 의무는 발생하지 않습니다/);
+  assert.equal(lg.regularInspect.applicable, null);
+  assert.equal(lg.regularTest.applicable, false); // 옥외탱크저장소 아님 — 시설 유형상 해당 없음은 확정
+
+  // 합계 0 + 미분류만 있어도 '지정수량 미만'으로 단정하지 않는다
+  const zero = Core.evaluateAll([{ name: '알수없는용액', qty: 50, unit: 'L', facility: '제조소' }]);
+  assert.equal(zero.totalR, 0);
+  assert.equal(zero.incomplete, true);
+  assert.equal(zero.legal['제조소'].permit.applicable, null);
+  assert.equal(zero.legal['제조소'].manager.applicable, null);
+  assert.equal(zero.legal['제조소'].regularInspect.applicable, null);
+  assert.equal(zero.legal['제조소'].fireBrigade.applicable, null);
+
+  // 미확인이 없으면 기존대로 비대상
+  const ok = Core.evaluateAll([{ name: '톨루엔', qty: 20, unit: 'L', facility: '옥내저장소' }]);
+  assert.equal(ok.incomplete, false);
+  assert.equal(ok.legal['옥내저장소'].permit.applicable, false);
+  assert.equal(ok.legal['옥내저장소'].manager.applicable, false);
+  assert.equal(ok.legal['옥내저장소'].prevention.applicable, false);
+
+  // 보고서 요약에도 HOLD 표시
+  const sheets = Core.buildReportSheets(res, {}, { generatedAt: 'test' });
+  const sumTxt = JSON.stringify(sheets[0].rows);
+  assert.match(sumTxt, /불완전\(HOLD\)|판정 보류\(HOLD\)/);
+});
+
+test('R3 P0-2 — 질량→부피(밀도) 환산분이 액체 환산 합계에 포함되고 법적 기준은 허가 저장능력 기준임을 밝힌다', () => {
+  // 톨루엔 435,000 kg ÷ 0.87 kg/L = 500,000 L → 옥외탱크저장소 정기검사 대상(≥ 50만L)
+  const res = Core.evaluateAll([{ name: '톨루엔', qty: 435000, unit: 'kg', density: 0.87, facility: '옥외탱크저장소' }]);
+  assert.equal(res.rows[0].status, 'ok');
+  assert.equal(res.rows[0].converted.unit, 'L');
+  assert.ok(Math.abs(res.rows[0].converted.value - 500000) < 1e-6);
+  const g = res.groups['옥외탱크저장소'];
+  assert.ok(Math.abs(g.liquidL - 500000) < 1e-6);
+  assert.equal(res.legal['옥외탱크저장소'].regularTest.applicable, true);
+  assert.match(res.legal['옥외탱크저장소'].regularTest.text, /허가받은 저장능력|허가 저장능력/);
+  assert.match(res.legal['옥외탱크저장소'].stockBasisNote, /현재 재고가 아니라/);
+
+  const res2 = Core.evaluateAll([{ name: '톨루엔', qty: 434999.13, unit: 'kg', density: 0.87, facility: '옥외탱크저장소' }]);
+  assert.equal(res2.legal['옥외탱크저장소'].regularTest.applicable, false);
+});
+
+test('R3 P0-3 — 같은 유형이라도 제조소등 인스턴스(명칭·허가번호)가 다르면 분리 집계하고 유형별 합계와 구분한다', () => {
+  let res = Core.evaluateAll([
+    { name: '질산칼륨', qty: 100, unit: 'kg', facility: '옥내저장소 A동' },
+    { name: '톨루엔', qty: 300, unit: 'L', facility: '옥내저장소 B동' }
+  ]);
+  assert.equal(res.groupList.length, 2);
+  assert.ok(res.groups['옥내저장소|a동']);
+  assert.ok(res.groups['옥내저장소|b동']);
+  // 서로 다른 저장소이므로 혼재 금지가 교차 적용되지 않는다
+  assert.equal(res.mixing.prohibitCount, 0);
+  // 유형별 참고 집계는 하나의 '옥내저장소'에 2개 인스턴스
+  assert.equal(res.typeGroupList.length, 1);
+  assert.equal(res.typeGroupList[0].key, '옥내저장소');
+  assert.equal(res.typeGroupList[0].instanceCount, 2);
+  assert.ok(Math.abs(res.typeGroupList[0].totalR - (1 / 3 + 1.5)) < 1e-9);
+  // 법적 기준은 인스턴스별 R로 계산(유형 합산하지 않음)
+  assert.equal(res.legal['옥내저장소|a동'].permit.applicable, false);
+  assert.equal(res.legal['옥내저장소|b동'].permit.applicable, true);
+
+  // 별도 facilityId(허가번호) 필드로도 구분
+  res = Core.evaluateAll([
+    { name: '톨루엔', qty: 200, unit: 'L', facility: '옥내저장소', facilityId: '제2024-001호' },
+    { name: '아세톤', qty: 200, unit: 'L', facility: '옥내저장소', facilityId: '제2024-002호' }
+  ]);
+  assert.equal(res.groupList.length, 2);
+  assert.ok(res.groups['옥내저장소|제2024-001호']);
+
+  // 정규화 함수
+  assert.equal(Core.normalizeFacility('옥내저장소 A동').typeKey, '옥내저장소');
+  assert.equal(Core.normalizeFacility('옥내저장소 A동').instance, 'A동');
+  assert.equal(Core.normalizeFacility('옥외탱크저장소 T-101').groupKey, '옥외탱크저장소|t-101');
+  assert.equal(Core.normalizeFacility('옥외탱크저장소 T-101').key, '옥외탱크저장소');
+  // 헤더 매핑 — 제조소등명/허가번호는 facilityId로
+  assert.equal(Core.mapHeaders(['품목명', '수량', '제조소등', '제조소등명']).map((x) => x.field).join(','), 'name,qty,facility,facilityId');
+});
+
+test('R3 P0-4 — 300행 초과 업로드는 잘림을 계산·표시하고 잘린 데이터로는 보고서 내보내기를 막는다', () => {
+  let lim = Core.applyImportLimit(0, 420, 300);
+  assert.equal(lim.keptRows, 300); assert.equal(lim.droppedRows, 120); assert.equal(lim.truncated, true);
+  lim = Core.applyImportLimit(250, 80, 300);
+  assert.equal(lim.keptRows, 50); assert.equal(lim.droppedRows, 30); assert.equal(lim.totalRows, 300);
+  lim = Core.applyImportLimit(0, 300, 300);
+  assert.equal(lim.truncated, false); assert.equal(lim.droppedRows, 0);
+  assert.equal(Core.MAX_ROWS, 300);
+
+  const res = Core.evaluateAll([{ name: '톨루엔', qty: 100, unit: 'L', facility: '옥내저장소' }]);
+  assert.throws(() => Core.buildReportSheets(res, {}, { truncated: true, droppedRows: 120 }), /잘린 업로드 데이터/);
+  assert.throws(() => Core.buildCsvReport(res, {}, { truncated: true, droppedRows: 120 }), /잘린 업로드 데이터/);
+  assert.equal(Core.buildReportSheets(res, {}, {}).length, 6);
+});
+
+test('R3 뮤즈 P1 — 보고서 요약에 사전 기반 한계·확정 판정 아님 안내를 포함', () => {
+  const res = Core.evaluateAll([{ name: '톨루엔', qty: 100, unit: 'L', facility: '옥내저장소' }]);
+  const sumTxt = JSON.stringify(Core.buildReportSheets(res, {}, {})[0].rows);
+  assert.match(sumTxt, /확정 판정이 아닙니다/);
+  assert.match(sumTxt, /대표 품목·별칭 사전/);
+  assert.match(sumTxt, /MSDS/);
+});

@@ -103,6 +103,10 @@ const csvRows = [
 ];
 const sampleCsv = path.join(OUT_DIR, 'sample-upload.csv');
 fs.writeFileSync(sampleCsv, '\uFEFF' + Xlsx.rowsToCsv([csvHeaders].concat(csvRows)));
+// R3 P0-4 — 300행 초과 업로드(320행) 검증용
+const overRows = Array.from({ length: 320 }, () => ['톨루엔', 1, 'L', '옥내저장소']);
+const sampleOverCsv = path.join(OUT_DIR, 'sample-over300.csv');
+fs.writeFileSync(sampleOverCsv, '\uFEFF' + Xlsx.rowsToCsv([['품목명', '수량', '단위', '제조소등']].concat(overRows)));
 
 /* ---------------- 브라우저 ---------------- */
 const browser = await chromium.launch({ executablePath: PW_EXE, args: ['--no-sandbox', '--disable-dev-shm-usage'] });
@@ -196,6 +200,21 @@ check('시설 법적 기준 6항목(설치허가·예방규정·정기점검·�
 check('옥내저장소 예방규정 기준 150배 안내', facTxt.includes('기준 150배 미만 → 비대상'));
 await page.locator('#panel-calc').screenshot({ path: path.join(OUT_DIR, 'desktop-1440-03-facility.png') });
 
+section('5-2. R3 — 한계 안내(뮤즈 P1) · 미확인 HOLD(릴리 P0-1) · 유형별 참고 집계(P0-3)');
+const limitTxt = await page.locator('#hzLimitNotice').textContent();
+check('상단 한계 안내 — 확정 판정 아님·사전 기반·MSDS·별표 원문', limitTxt.includes('확정 판정이 아닙니다') && limitTxt.includes('대표 품목·별칭 사전') && limitTxt.includes('MSDS') && limitTxt.includes('시행령 별표 1'), limitTxt.slice(0, 90));
+const sumLimTxt = await page.locator('.hz-sum-limit').textContent();
+check('요약에도 사전 기반 한계·MSDS 문구', sumLimTxt.includes('대표 품목·별칭 사전 기반 자동 분류') && sumLimTxt.includes('MSDS'));
+const holdTxt = await page.locator('.hz-hold-banner').textContent();
+check('확인 필요 2건 → 판정 보류(HOLD) 배너 + 부분합 표기', holdTxt.includes('판정 보류(HOLD)') && holdTxt.includes('확인 필요 2건') && holdTxt.includes('부분합'), holdTxt.slice(0, 120));
+check('구간 배지가 비대상으로 단정하지 않고 판정 보류(HOLD)', (await page.locator('.hz-sum-band').textContent()).trim().startsWith('판정 보류(HOLD)'));
+check('제조소(미확인 2건) 카드 — HOLD 배지·법적 항목 보류', facTxt.includes('판정 보류(HOLD) · 확인 필요 2건') && facTxt.includes('판정 보류(HOLD)'));
+check('제조소 예방규정·자체소방대 — 비대상 단정 대신 부분합·판정 보류(HOLD)', facTxt.includes('확인된 품목 부분합 1.00배 / 기준 10배') && facTxt.includes('확인된 제4류 부분합 R 1.00배 / 기준 3,000배') && !facTxt.includes('기준 10배 미만 → 비대상'), (facTxt.match(/확인된 품목 부분합[^\n]{0,90}/) || [''])[0]);
+check('법적 기준은 현재 재고가 아닌 허가 저장능력·시설 조건 기준임을 명시', facTxt.includes('현재 재고가 아니라 허가받은 저장능력'));
+const typeAggTxt = await page.locator('.hz-typeagg').textContent();
+check('제조소등 유형별 합계(사업장 참고) 표 렌더', typeAggTxt.includes('제조소등 유형별 합계 — 사업장 참고값') && typeAggTxt.includes('유형별 합계는 사업장 참고값'));
+await page.screenshot({ path: path.join(OUT_DIR, 'desktop-1440-08-hold-limit.png') });
+
 section('6. 물질별 다법규 확인 — 내장 65종 + KReACH 확장 DB + 실시간 조회(모의) + 미확인');
 await page.click('#hzViewTabs .hz-vtab[data-view="class"]');
 await page.waitForTimeout(1500);
@@ -276,11 +295,56 @@ await firstRow.locator('.hz-qty').press('Tab');
 await page.waitForTimeout(300);
 check('수량 되돌림 → 총 5.96배', near((await page.locator('.hz-sum-total').textContent()).replace(/[^0-9.]/g, ''), 5.96));
 
+section('8-3. R3 P0-3 — 같은 유형 제조소등 인스턴스 분리(명칭·허가번호) · 유형별 참고 합계');
+const firstRowFac = page.locator('#hzRowList .hz-row').first();
+await firstRowFac.locator('.hz-facid').fill('A동');
+await firstRowFac.locator('.hz-facid').press('Tab');
+await page.waitForTimeout(400);
+await page.click('#hzViewTabs .hz-vtab[data-view="facility"]');
+await page.waitForTimeout(300);
+const facTxt2 = await page.locator('#hzViewFacility').textContent();
+check('옥내저장소 · A동 인스턴스 분리 카드(4곳)', facTxt2.includes('옥내저장소 · A동') && (await page.locator('#hzViewFacility .hz-fac').count()) === 4, String(await page.locator('#hzViewFacility .hz-fac').count()));
+check('유형별 참고 합계 — 같은 유형 2곳 합친 참고값 안내', (await page.locator('.hz-typeagg').textContent()).includes('같은 유형 2곳을 합친 참고값'));
+check('인스턴스 분리 후에도 전체 R 5.96배 유지', near((await page.locator('.hz-sum-total').textContent()).replace(/[^0-9.]/g, ''), 5.96));
+await firstRowFac.locator('.hz-facid').fill('');
+await firstRowFac.locator('.hz-facid').press('Tab');
+await page.waitForTimeout(400);
+check('식별 제거 → 3개 제조소등으로 복귀', (await page.locator('#hzViewFacility .hz-fac').count()) === 3, String(await page.locator('#hzViewFacility .hz-fac').count()));
+await page.click('#hzViewTabs .hz-vtab[data-view="class"]');
+await page.waitForTimeout(200);
+
 section('9. #chem 탭 연동 — 상세 보기 버튼');
 await page.click('.hz-ml-item[data-query="벤젠"] [data-chem-open]');
 await page.waitForTimeout(1500);
 check('#chem 패널 전환', await page.evaluate(() => !document.getElementById('panel-chem').classList.contains('hidden')));
 check('#chemInput에 벤젠 채워짐', (await page.locator('#chemInput').inputValue()) === '벤젠', await page.locator('#chemInput').inputValue());
+
+section('9-2. R3 P0-4 — 300행 초과 업로드 잘림 표시 · 잘린 데이터 내보내기 잠금');
+await page.evaluate(() => { if (window.HU && window.HU.go) window.HU.go('calc'); });
+await page.waitForTimeout(400);
+await page.setInputFiles('#hzFileInput', sampleOverCsv);
+await page.waitForSelector('#hzMapping:not(.hz-hidden)', { timeout: 10000 });
+const mapSub = await page.locator('#hzMapping .hz-map-sub').textContent();
+check('매핑 안내에 320행 · 최대 300행 초과 경고', mapSub.includes('320행') && mapSub.includes('20행'), mapSub);
+await page.click('#hzMapReplace');
+await page.waitForTimeout(1200);
+check('300행만 반영(320행 중 20행 잘림)', (await page.locator('#hzRowList .hz-row').count()) === 300, String(await page.locator('#hzRowList .hz-row').count()));
+const umsg = await page.locator('#hzUploadMsg').textContent();
+check('업로드 메시지 — 320행 중 300행 반영 · 20행 잘림', umsg.includes('320행 중 300행만 반영') && umsg.includes('20행이 잘렸'), umsg.slice(0, 140));
+const truncTxt = await page.locator('.hz-trunc-banner').textContent();
+check('잘림 배너 — 누락 20행 · 내보내기 잠김 안내', truncTxt.includes('20행이 누락(미반영)') && truncTxt.includes('내보내기 잠김'));
+check('결과 Excel·CSV 버튼 비활성(disabled)', await page.evaluate(() => document.getElementById('hzExportXlsx').disabled && document.getElementById('hzExportCsv').disabled));
+check('state.truncation에 누락 행 기록(320→300, 20)', await page.evaluate(() => !!(window.HHC.state.truncation && window.HHC.state.truncation.droppedRows === 20 && window.HHC.state.truncation.incomingRows === 320)));
+let dlBlocked = false;
+page.once('download', () => { dlBlocked = true; });
+await page.evaluate(() => { window.HHC._exportCsv(); });
+await page.waitForTimeout(400);
+check('잘린 데이터로 CSV 내보내기 호출해도 다운로드 0', dlBlocked === false);
+await page.screenshot({ path: path.join(OUT_DIR, 'desktop-1440-07-truncation.png') });
+await page.click('#hzClearRows');
+await page.waitForTimeout(400);
+check('전체 비우기 → 잘림 기록 해제', await page.evaluate(() => window.HHC.state.truncation === null));
+check('잘림 해제 후 내보내기 버튼 다시 활성', await page.evaluate(() => !document.getElementById('hzExportXlsx').disabled && !document.getElementById('hzExportCsv').disabled));
 
 section('10. 모바일 390×844 — 레이아웃·가로 넘침·스크린샷');
 const mctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, acceptDownloads: true });
