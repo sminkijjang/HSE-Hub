@@ -54,7 +54,6 @@
     flatSd: 1.2,              /* 샘플 휘도 표준편차가 이 값 미만 → 단색(빈) 프레임 */
     samplePx: 24,             /* 빈 프레임 판별용 샘플 격자(24×24) */
     saveThumbs: 4,            /* 문서에 남기는 대표 프레임 수 */
-    actorKey: 'hse.jsa.actors.v1',
     statusKey: 'hse.jsa.p45.status.v1'
   };
 
@@ -1433,8 +1432,22 @@
     return trim(md.name || md.nickname || md.full_name || '');
   }
 
+  /* 결재자 이름은 계정별·게스트별 키에 분리한다. 계정 확인 전·전환 중에는 읽지도 쓰지도 않는다.
+     소유자를 알 수 없는 구 공용 키(v1)는 읽지 않고 그대로 둔다. */
+  function actorScopeKey() {
+    var st = window.JSA && JSA.state;
+    if (!st) return '';
+    if (st.authState === 'member' && st.accountUid) return 'hse.jsa.actors.v2.u.' + encodeURIComponent(st.accountUid);
+    if (st.authState === 'guest') return 'hse.jsa.actors.v2.guest';
+    return '';
+  }
+  window.addEventListener('jsa:account-reset', function () {
+    ['dAuthor', 'dReviewer', 'dApprover'].forEach(function (id) { if ($(id)) $(id).value = ''; });
+  });
+
   function readActors() {
-    var a = lsGet(CFG.actorKey, null);
+    var key = actorScopeKey();
+    var a = key ? lsGet(key, null) : null;
     if (!a || typeof a !== 'object') a = {};
     ['author', 'reviewer', 'approver'].forEach(function (k) { a[k] = trim(a[k] || ''); });
     return a;
@@ -1445,7 +1458,8 @@
       reviewer: trim(($('dReviewer') || {}).value || ''),
       approver: trim(($('dApprover') || {}).value || '')
     };
-    lsSet(CFG.actorKey, a);
+    var key = actorScopeKey();
+    if (key) lsSet(key, a);
     return a;
   }
   function paintActors() {
