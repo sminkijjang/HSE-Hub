@@ -353,7 +353,9 @@ try {
   await page.waitForSelector('#calcSubTabWeather', { timeout: 15000 });
   check('실무도구 패널에 하위 탭 2개', (await page.locator('.calc-subtab').count()) === 2);
   check('첫 진입 기본은 지정수량 계산기(기존 기능 유지)', await page.locator('#calcSubHazard').isVisible() && !(await page.locator('#calcSubWeather').isVisible()));
-  check('기존 계산기 행 렌더 유지', (await page.locator('#calcRows .calc-row').count()) >= 1);
+  // PR #69(위험물 지정수량 계산기 업그레이드) 병합으로 기존 #calcRows 간이 계산기는 #hazmatCalcRoot(js/hazmat-calc.js) 렌더로 대체됐다.
+  await page.waitForSelector('#hzRowList .hz-row', { timeout: 15000 });
+  check('기존 계산기(지정수량 — PR #69 업그레이드) 렌더 유지', (await page.locator('#hazmatCalcRoot .hz-hero').count()) >= 1 && (await page.locator('#hzRowList .hz-row').count()) >= 1);
 
   await page.click('#calcSubTabWeather');
   await page.waitForSelector('#kwRegion', { timeout: 15000 });
