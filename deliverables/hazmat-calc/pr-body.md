@@ -64,14 +64,14 @@
 - `js/hazmat-calc.js` — UI·업로드·매핑·편집기·보기·실시간 KReACH·내보내기
 - `data/hazmatChemExtra.json` — KReACH 조회 기반 확장 규제 DB 148종(+PubChem 식별 2종), 출처·조회일·한계 명시
 - `docs/hazmat-calculator.md` — 기능·법령 근거·데이터·검증·한계 문서
-- `tests/hazmat-calc.test.mjs` — 단위 테스트 16묶음 (R3 5묶음 추가)
-- `tests/hazmat-calc.browser.mjs` — 헤드리스 브라우저 실측 85항목 (R3 21항목 추가)
+- `tests/hazmat-calc.test.mjs` — 단위 테스트 18묶음 (R3 5묶음 · R4 2묶음 추가)
+- `tests/hazmat-calc.browser.mjs` — 헤드리스 브라우저 실측 98항목 (R3 21항목 · R4 13항목 추가)
 - `tests/fixtures/hazmat-sample-real.xlsx` — openpyxl이 만든 실제 deflate xlsx 픽스처
 - `deliverables/hazmat-calc/` — 스크린샷(데스크톱 1440 / 모바일 390), 샘플·결과 xlsx/csv, 테스트 로그
 
 ## 테스트 결과
-- `node --test tests/hazmat-calc.test.mjs` → **16묶음 전부 통과** (분류 46종, 단위/밀도/경계값, R 집계, 혼재 9시나리오, 제조소등 법적 기준 경계값, 다법규·실시간 변환, 헤더 매핑, CSV 인코딩, XLSX 자체 왕복+실제 압축 파일, 보고서 내용)
-- `node tests/hazmat-calc.browser.mjs` → **85/85 통과** (데스크톱 1440×900 + 모바일 390×844, 콘솔/페이지 오류 없음, 모바일 가로 넘침 없음)
+- `node --test tests/hazmat-calc.test.mjs` → **18묶음 전부 통과** (분류 46종, 단위/밀도/경계값, R 집계, 혼재 9시나리오, 제조소등 법적 기준 경계값, 다법규·실시간 변환, 헤더 매핑, CSV 인코딩, XLSX 자체 왕복+실제 압축 파일, 보고서 내용, R3·R4 경계값)
+- `node tests/hazmat-calc.browser.mjs` → **98/98 통과** (데스크톱 1440×900 + 모바일 390×844, 콘솔/페이지 오류 없음, 모바일 가로 넘침 없음)
   - 샘플 xlsx 업로드 → 자동 매핑 → 5행·총 R 3.71배 → CSV(다른 헤더·밀도 환산) 추가 → 11행·총 R 5.96배
   - 혼재 금지 카드(별표 19·별표 18·Ⅲ.3) · 제조소등별 집계/법적 기준 · 다법규(내장 65·확장 148·모의 KReACH 실시간·미확인)
   - 결과 Excel 6시트/CSV 섹션 검증, 샘플 양식, 수동 행 추가·편집·삭제, #chem 탭 연동
@@ -94,3 +94,10 @@
 - **릴리 P0-4 (300행 초과 잘림)**: `Core.applyImportLimit`로 반영/누락 행을 계산해 매핑 안내·업로드 메시지·요약 배너에 `전체 N행 중 K행만 반영 · M행 누락(미반영)`을 고정 표시. 잘린 상태에서는 결과 Excel/CSV 버튼 비활성 + `exportXlsx/exportCsv` 차단 + 코어 `buildReportSheets`가 `meta.truncated`면 예외. 「전체 비우기」 또는 300행 이하 교체 업로드로만 해제(상태는 localStorage에 유지).
 - **뮤즈 P1 (사전 기반 한계 안내)**: 화면 상단에 「확정 판정이 아닙니다 — 대표 품목·별칭 사전 기반 자동 분류 · 실제 제품은 MSDS와 별표 1·시행규칙 별표 18·19 원문 확인」 고정 배너(`#hzLimitNotice`) 추가, 요약·보고서 요약 시트에도 동일 문구.
 - 자산 캐시 버전: `css/hazmat-calc.css`, `js/hazmat-calc-core.js`, `js/hazmat-calc.js` `?v=20261230-hz2`
+
+## R4 보완 (2026-12-30) — 릴리 R3 경계값 HOLD 2건 (`#8207047488`)
+- **미분류 행 + 지정수량 직접입력**: 품목 사전에 없어 `cls == null`인 행에 지정수량을 직접 입력하면 R값은 **참고 계산**(`unresolved`/`referenceOnly`, 행 표시 `R … (참고)`, 보고서 상태 `참고 계산(분류 미확인 — 확인 필요, HOLD)`)으로만 유지하고, 확정 합계(`totalR`)·유효 건수·액체 부피·법적 판정에는 반영하지 않습니다(`referenceR`/`referenceCount`로 별도 표시). `incomplete=true`, 그룹·법적 항목 `판정 보류(HOLD)`(「설치허가 대상 아님」 등 부정 판정 단정 금지).
+- **음수 수량**: 0으로 잘라 확정하던 동작을 제거하고 `status: 'invalid_qty'`, R 없음(`ratio: null`), `판정 보류(HOLD)`로 처리합니다. **명시적으로 입력한 0**은 `status: 'ok'`·`zeroConfirmed: true`·R 0을 유지해 확정 비대상 판정이 가능합니다(음수와 구분).
+- 화면: HOLD 배너에 참고 계산 N건(R …배) 확정 합계 제외 안내, 미분류 참고 카드 `합계 제외`, 음수 행 오류 표시·`수량 오류(음수) — 확인 필요, HOLD` 보고서 라벨.
+- 자산 캐시 버전: `js/hazmat-calc-core.js`·`js/hazmat-calc.js` `?v=20261230-hz3`
+- 테스트: 단위 **18/18** (R4 2묶음 추가) · 브라우저 **98/98** (section 9-3 R4 13항목 추가) · 기상청 회귀 497/497

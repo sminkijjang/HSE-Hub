@@ -156,20 +156,21 @@ test('단위 환산 · 밀도 환산 · 경계값(0·음수·빈값·단위 불�
   // 부피 → 질량(지정수량 kg) 환산
   r = Core.evaluateRow({ name: '과산화수소 36%', qty: 100, unit: 'L', density: 1.1 }, 0);
   assert.equal(r.status, 'ok'); assert.ok(Math.abs(r.ratio - 110 / 300) < 1e-9); assert.equal(r.converted.unit, 'kg');
-  // 음수 → 0 처리
+  // 음수 → 유효하지 않은 수량(0으로 잘라 확정하지 않음, R4)
   r = Core.evaluateRow({ name: '톨루엔', qty: -50, unit: 'L' }, 0);
-  assert.equal(r.status, 'ok'); assert.equal(r.ratio, 0); assert.equal(r.qty, 0); assert.ok(r.messages.some((m) => /음수/.test(m)));
-  // 0 → R 0
-  r = Core.evaluateRow({ name: '톨루엔', qty: 0, unit: 'L' }, 0); assert.equal(r.ratio, 0);
+  assert.equal(r.status, 'invalid_qty'); assert.equal(r.ratio, null); assert.equal(r.qty, -50); assert.ok(r.messages.some((m) => /음수/.test(m)));
+  // 0 → 유효한 확인된 0, R 0
+  r = Core.evaluateRow({ name: '톨루엔', qty: 0, unit: 'L' }, 0); assert.equal(r.status, 'ok'); assert.equal(r.ratio, 0); assert.equal(r.zeroConfirmed, true);
   // 빈 수량
   r = Core.evaluateRow({ name: '톨루엔', qty: '', unit: 'L' }, 0); assert.equal(r.status, 'no_qty');
   // 잘못된 단위
   r = Core.evaluateRow({ name: '톨루엔', qty: 10, unit: '박스' }, 0); assert.equal(r.status, 'invalid_unit');
   // 지정수량 0
   r = Core.evaluateRow({ name: '미지용액', qty: 10, unit: 'L', threshold: 0 }, 0); assert.equal(r.status, 'invalid_threshold');
-  // 미분류 + 지정수량 직접입력 → R 계산
+  // 미분류 + 지정수량 직접입력 → R값은 참고 계산(확정 아님, R4)
   r = Core.evaluateRow({ name: '미지용액', qty: 50, unit: 'L', threshold: 200, thresholdUnit: 'L' }, 0);
   assert.equal(r.status, 'ok'); assert.equal(r.cls, null); assert.ok(Math.abs(r.ratio - 0.25) < 1e-9);
+  assert.equal(r.unresolved, true); assert.equal(r.referenceOnly, true);
   // 미분류 + 지정수량 없음 → 계산 불가
   r = Core.evaluateRow({ name: '미지용액', qty: 50, unit: 'L' }, 0); assert.equal(r.status, 'unclassified'); assert.equal(r.ratio, null);
   // 지정수량 직접 수정 → 입력값 우선 + 경고
@@ -684,4 +685,113 @@ test('R3 뮤즈 P1 — 보고서 요약에 사전 기반 한계·확정 판정 �
   assert.match(sumTxt, /확정 판정이 아닙니다/);
   assert.match(sumTxt, /대표 품목·별칭 사전/);
   assert.match(sumTxt, /MSDS/);
+});
+
+/* ============================================================
+   R4 보완 — 릴리 R3 경계값 HOLD 2건 (미분류+지정수량 직접입력 / 음수 수량)
+   ============================================================ */
+test('R4 경계값 A — 미분류 행에 지정수량을 직접 입력해도 참고 계산일 뿐 HOLD(확정 판정 금지)', () => {
+  // 행 단위: R값은 참고로 계산(0.25)되지만 unresolved/referenceOnly
+  let r = Core.evaluateRow({ name: '알수없는혼합액', qty: 50, unit: 'L', threshold: 200, thresholdUnit: 'L' }, 0);
+  assert.equal(r.status, 'ok'); assert.equal(r.cls, null);
+  assert.equal(r.unresolved, true); assert.equal(r.referenceOnly, true);
+  assert.ok(Math.abs(r.ratio - 0.25) < 1e-9);
+  assert.ok(r.messages.some((m) => /참고 계산/.test(m) && /판정 보류/.test(m)));
+  assert.equal(Core.isIssueRow(r), true);
+
+  // 단독 미분류+지정수량 → incomplete/HOLD, 비대상 단정 금지, 확정 합계 0 + 참고 R 유지
+  let res = Core.evaluateAll([{ name: '알수없는혼합액', qty: 50, unit: 'L', threshold: 200, thresholdUnit: 'L', facility: '옥내저장소' }]);
+  assert.equal(res.incomplete, true); assert.equal(res.hold, true); assert.equal(res.bandIncomplete, true);
+  assert.equal(res.issueCount, 1); assert.equal(res.validCount, 0);
+  assert.equal(res.totalR, 0);
+  assert.ok(Math.abs(res.referenceR - 0.25) < 1e-9); assert.equal(res.referenceCount, 1);
+  assert.equal(res.groupList[0].incomplete, true);
+  assert.equal(res.legal['옥내저장소'].hold, true);
+  assert.equal(res.legal['옥내저장소'].permit.applicable, null);
+  assert.match(res.legal['옥내저장소'].permit.text, /판정 보류\(HOLD\)/);
+  assert.doesNotMatch(res.legal['옥내저장소'].permit.text, /대상 아님/);
+  assert.equal(res.legal['옥내저장소'].prevention.applicable, null);
+  assert.equal(res.legal['옥내저장소'].manager.applicable, null);
+  assert.equal(res.legal['옥내저장소'].regularInspect.applicable, null);
+  assert.equal(res.legal['옥내저장소'].fireBrigade.applicable, false); // 옥내저장소는 시설 유형상 자체소방대 대상 유형 아님(확정)
+  // 참고 액체 부피도 정기검사·자체소방대 판정에 사용하지 않는다(옥외탱크저장소여도 HOLD)
+  let tank = Core.evaluateAll([{ name: '알수없는오일', qty: 600000, unit: 'L', threshold: 1000, thresholdUnit: 'L', facility: '옥외탱크저장소' }]);
+  assert.equal(tank.groups['옥외탱크저장소'].liquidL, 0);
+  assert.equal(tank.legal['옥외탱크저장소'].regularTest.applicable, null);
+  assert.equal(tank.legal['옥외탱크저장소'].fireBrigade.applicable, null);
+
+  // 미분류 참고 행 + 확인된 품목 혼재 — 확인된 품목 부분합만 확정 합계, 판정은 HOLD
+  res = Core.evaluateAll([
+    { name: '알수없는혼합액', qty: 50, unit: 'L', threshold: 200, thresholdUnit: 'L', facility: '옥내저장소' },
+    { name: '톨루엔', qty: 40, unit: 'L', facility: '옥내저장소' }
+  ]);
+  assert.equal(res.incomplete, true); assert.equal(res.issueCount, 1); assert.equal(res.validCount, 1);
+  assert.ok(Math.abs(res.totalR - 0.2) < 1e-9);
+  assert.ok(Math.abs(res.referenceR - 0.25) < 1e-9);
+  assert.equal(res.legal['옥내저장소'].permit.applicable, null);
+  assert.equal(res.legal['옥내저장소'].prevention.applicable, null);
+
+  // 확인된 품목만으로 이미 기준 초과면 대상 유지 + 확인되면 더 증가
+  res = Core.evaluateAll([
+    { name: '알수없는혼합액', qty: 50, unit: 'L', threshold: 200, thresholdUnit: 'L', facility: '옥내저장소' },
+    { name: '톨루엔', qty: 300, unit: 'L', facility: '옥내저장소' }
+  ]);
+  assert.equal(res.incomplete, true);
+  assert.equal(res.legal['옥내저장소'].permit.applicable, true);
+  assert.match(res.legal['옥내저장소'].permit.text, /확인되면 더 증가/);
+
+  // 보고서 — 판정 완결성 HOLD·참고 계산 분리·상태 라벨
+  const sheets = Core.buildReportSheets(res, {}, { generatedAt: 'test' });
+  const sumTxt = JSON.stringify(sheets[0].rows);
+  assert.match(sumTxt, /불완전\(HOLD\)/);
+  const refRow = sheets[0].rows.find((x) => String(x[0]).includes('참고 계산 R'));
+  assert.ok(refRow); assert.equal(refRow[1], 0.25);
+  const itemTxt = JSON.stringify(sheets[1].rows);
+  assert.match(itemTxt, /참고 계산\(분류 미확인 — 확인 필요, HOLD\)/);
+});
+
+test('R4 경계값 B — 음수 수량은 0으로 잘라 확정하지 않고 HOLD, 유효한 확인된 0은 확정 유지', () => {
+  // 음수 수량 → invalid_qty, R 없음, 판정 보류
+  let r = Core.evaluateRow({ name: '톨루엔', qty: -50, unit: 'L' }, 0);
+  assert.equal(r.status, 'invalid_qty'); assert.equal(r.ratio, null);
+  assert.equal(r.qty, -50); assert.equal(Core.isIssueRow(r), true);
+  assert.ok(r.messages.some((m) => /음수/.test(m) && /유효하지 않/.test(m)));
+  assert.equal(Core.statusLabel(r), '수량 오류(음수) — 확인 필요, HOLD');
+
+  let res = Core.evaluateAll([{ name: '톨루엔', qty: -50, unit: 'L', facility: '옥내저장소' }]);
+  assert.equal(res.incomplete, true); assert.equal(res.issueCount, 1); assert.equal(res.validCount, 0);
+  assert.equal(res.totalR, 0);
+  assert.equal(res.groups['옥내저장소'].issues, 1);
+  assert.equal(res.legal['옥내저장소'].permit.applicable, null);
+  assert.doesNotMatch(res.legal['옥내저장소'].permit.text, /대상 아님/);
+  assert.equal(res.legal['옥내저장소'].manager.applicable, null);
+  assert.equal(res.legal['옥내저장소'].prevention.applicable, null);
+
+  // 음수 행과 정상 행이 섞이면 정상 부분합만, 법적 판정은 HOLD
+  res = Core.evaluateAll([
+    { name: '톨루엔', qty: -50, unit: 'L', facility: '옥내저장소' },
+    { name: '아세톤', qty: 200, unit: 'L', facility: '옥내저장소' }
+  ]);
+  assert.equal(res.incomplete, true); assert.equal(res.validCount, 1);
+  assert.ok(Math.abs(res.totalR - 0.5) < 1e-9);
+  assert.equal(res.legal['옥내저장소'].permit.applicable, null);
+
+  // 유효한 '확인된 0' — 확정 R 0, 비대상 확정 가능(음수와 구분)
+  r = Core.evaluateRow({ name: '톨루엔', qty: 0, unit: 'L' }, 0);
+  assert.equal(r.status, 'ok'); assert.equal(r.ratio, 0); assert.equal(r.zeroConfirmed, true);
+  assert.equal(r.unresolved, undefined); assert.equal(Core.isIssueRow(r), false);
+  res = Core.evaluateAll([{ name: '톨루엔', qty: 0, unit: 'L', facility: '옥내저장소' }]);
+  assert.equal(res.incomplete, false); assert.equal(res.issueCount, 0); assert.equal(res.validCount, 1);
+  assert.equal(res.totalR, 0);
+  assert.equal(res.legal['옥내저장소'].permit.applicable, false);
+  assert.match(res.legal['옥내저장소'].permit.text, /설치허가 대상 아님/);
+  assert.equal(res.legal['옥내저장소'].manager.applicable, false);
+  assert.equal(res.legal['옥내저장소'].prevention.applicable, false);
+  const sheets = Core.buildReportSheets(res, {}, { generatedAt: 'test' });
+  assert.match(JSON.stringify(sheets[0].rows), /판정 완결성","완전/);
+  assert.match(JSON.stringify(sheets[1].rows), /확인된 0 \(R 0\)/);
+  // 보고서 상태 라벨도 음수는 오류로 구분
+  const negSheets = Core.buildReportSheets(Core.evaluateAll([{ name: '톨루엔', qty: -50, unit: 'L', facility: '옥내저장소' }]), {}, { generatedAt: 'test' });
+  assert.match(JSON.stringify(negSheets[0].rows), /불완전\(HOLD\)/);
+  assert.match(JSON.stringify(negSheets[1].rows), /수량 오류\(음수\) — 확인 필요, HOLD/);
 });

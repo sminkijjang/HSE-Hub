@@ -346,6 +346,85 @@ await page.waitForTimeout(400);
 check('전체 비우기 → 잘림 기록 해제', await page.evaluate(() => window.HHC.state.truncation === null));
 check('잘림 해제 후 내보내기 버튼 다시 활성', await page.evaluate(() => !document.getElementById('hzExportXlsx').disabled && !document.getElementById('hzExportCsv').disabled));
 
+section('9-3. R4 경계값 HOLD — 미분류+지정수량 직접입력 참고 계산 · 음수 수량 vs 확인된 0');
+// (9-2에서 전체 비우기 완료 → 1빈행)
+const r4row = page.locator('#hzRowList .hz-row').first();
+await r4row.locator('.hz-name').fill('알수없는혼합액R4');
+await r4row.locator('.hz-name').press('Tab');
+await page.waitForTimeout(200);
+await r4row.locator('.hz-qty').fill('50');
+await r4row.locator('.hz-qty').press('Tab');
+await r4row.locator('.hz-unit').selectOption('L');
+await r4row.locator('.hz-th').fill('200');
+await r4row.locator('.hz-th').press('Tab');
+await r4row.locator('.hz-thunit').selectOption('L');
+await r4row.locator('.hz-facility').selectOption('옥내저장소');
+await page.waitForTimeout(500);
+const r4ratioTxt = (await r4row.locator('.hz-r-val').textContent()).replace(/\s+/g, ' ').trim();
+const r4msg = await r4row.locator('.hz-row-msg').textContent();
+check('미분류+지정수량 직접입력 — R 0.25 참고 표시·참고 계산/판정 보류 안내', r4ratioTxt.includes('0.25') && r4ratioTxt.includes('참고') && r4msg.includes('유별·품명이 미확인') && r4msg.includes('판정 보류'), r4ratioTxt + ' / ' + r4msg.slice(0, 80));
+check('미분류 행 배지 — 미분류 · 확인 필요', (await r4row.locator('.hz-cls-badge').textContent()).includes('미분류 · 확인 필요'));
+const r4hold = await page.locator('.hz-hold-banner').textContent();
+check('HOLD 배너 — 참고 계산 1건은 확정 합계에서 제외', r4hold.includes('판정 보류(HOLD)') && r4hold.includes('분류 미확인 참고 계산 1건') && r4hold.includes('확정 합계에서 제외'), r4hold.slice(0, 150));
+check('확정 합계 0.00배(참고 계산 제외) · 구간 배지 판정 보류(HOLD)', near((await page.locator('.hz-sum-total').textContent()).replace(/[^0-9.]/g, ''), 0) && (await page.locator('.hz-sum-band').textContent()).trim().startsWith('판정 보류(HOLD)'));
+const r4classTxt = await page.locator('#hzViewClass').textContent();
+check('유별 보기 — 미분류 참고 R 0.25배(합계 제외)·확정 판정 보류(HOLD)', r4classTxt.includes('참고 R 0.25배(합계 제외)') && r4classTxt.includes('확정 판정 보류(HOLD)'));
+await page.click('#hzViewTabs .hz-vtab[data-view="facility"]');
+await page.waitForTimeout(250);
+const r4fac1 = await page.locator('#hzViewFacility').textContent();
+check('제조소등 카드 — 판정 보류(HOLD) 배지·설치허가 HOLD·대상 아님 단정 없음', r4fac1.includes('판정 보류(HOLD) · 확인 필요 1건') && r4fac1.includes('제조소등 설치허가(지정수량 이상) 대상 여부') && !r4fac1.includes('설치허가 대상 아님'), (r4fac1.match(/제조소등 설치허가[^\n]{0,100}/) || [''])[0]);
+await page.locator('#hzViewsCard').screenshot({ path: path.join(OUT_DIR, 'desktop-1440-09-r4-unclassified-hold.png') });
+await page.click('#hzViewTabs .hz-vtab[data-view="class"]');
+await page.waitForTimeout(150);
+// 같은 행을 음수로 바꾸면 참고 계산도 하지 않고 수량 오류
+await r4row.locator('.hz-qty').fill('-50');
+await r4row.locator('.hz-qty').press('Tab');
+await page.waitForTimeout(400);
+const r4negMsg = await r4row.locator('.hz-row-msg').textContent();
+check('음수로 바꾸면 수량 오류 — 음수 유효하지 않음 안내·R —', r4negMsg.includes('음수 수량(-50)') && r4negMsg.includes('유효하지 않') && (await r4row.locator('.hz-r-val').textContent()).includes('—'), r4negMsg.slice(0, 90));
+check('음수 행 오류 표시(is-err)', await r4row.evaluate((el) => el.classList.contains('is-err')));
+
+// 확인된 0 vs 음수 — 전체 비우고 톨루엔 0 L
+await page.click('#hzClearRows');
+await page.waitForTimeout(200);
+const r4z = page.locator('#hzRowList .hz-row').first();
+await r4z.locator('.hz-name').fill('톨루엔');
+await r4z.locator('.hz-name').press('Tab');
+await page.waitForTimeout(200);
+await r4z.locator('.hz-qty').fill('0');
+await r4z.locator('.hz-qty').press('Tab');
+await r4z.locator('.hz-facility').selectOption('옥내저장소');
+await page.waitForTimeout(500);
+check('확인된 0 — HOLD 배너 없음 · 구간 배지 정상(지정수량 미만)', (await page.locator('.hz-hold-banner').count()) === 0 && (await page.locator('.hz-sum-band').textContent()).includes('지정수량 미만'));
+await page.click('#hzViewTabs .hz-vtab[data-view="facility"]');
+await page.waitForTimeout(250);
+const r4zfac = await page.locator('#hzViewFacility').textContent();
+check('확인된 0 — 설치허가·예방규정·안전관리자 비대상 확정', r4zfac.includes('설치허가 대상 아님') && r4zfac.includes('기준 150배 미만 → 비대상') && r4zfac.includes('선임 의무는 발생하지 않습니다'));
+await page.click('#hzViewTabs .hz-vtab[data-view="class"]');
+await page.waitForTimeout(150);
+// 0 → -50 : 확정 불가 HOLD
+await r4z.locator('.hz-qty').fill('-50');
+await r4z.locator('.hz-qty').press('Tab');
+await page.waitForTimeout(500);
+check('음수 수량 — HOLD 배너 표시·구간 배지 판정 보류(HOLD)', (await page.locator('.hz-hold-banner').count()) === 1 && (await page.locator('.hz-sum-band').textContent()).trim().startsWith('판정 보류(HOLD)'));
+await page.click('#hzViewTabs .hz-vtab[data-view="facility"]');
+await page.waitForTimeout(250);
+const r4nFac = await page.locator('#hzViewFacility').textContent();
+check('음수 수량 — 제조소등 법적 기준 HOLD · 비대상 단정 없음', r4nFac.includes('판정 보류(HOLD) · 확인 필요 1건') && r4nFac.includes('제조소등 설치허가(지정수량 이상) 대상 여부') && !r4nFac.includes('설치허가 대상 아님') && !r4nFac.includes('선임 의무는 발생하지 않습니다'));
+await page.locator('#hzViewsCard').screenshot({ path: path.join(OUT_DIR, 'desktop-1440-10-r4-negative-hold.png') });
+await page.click('#hzViewTabs .hz-vtab[data-view="class"]');
+await page.waitForTimeout(150);
+// -50 → 0 : 확정 0 복귀
+await r4z.locator('.hz-qty').fill('0');
+await r4z.locator('.hz-qty').press('Tab');
+await page.waitForTimeout(500);
+await page.click('#hzViewTabs .hz-vtab[data-view="facility"]');
+await page.waitForTimeout(250);
+const r4backFac = await page.locator('#hzViewFacility').textContent();
+check('0으로 되돌리면 HOLD 해제 · 설치허가 비대상 확정 복귀', (await page.locator('.hz-hold-banner').count()) === 0 && r4backFac.includes('설치허가 대상 아님'));
+await page.click('#hzViewTabs .hz-vtab[data-view="class"]');
+await page.waitForTimeout(150);
+
 section('10. 모바일 390×844 — 레이아웃·가로 넘침·스크린샷');
 const mctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, acceptDownloads: true });
 const mp = await mctx.newPage();

@@ -428,7 +428,12 @@
       return out;
     }
     if (qty < 0) {
-      out.qty = 0; out.messages.push('음수 수량은 0으로 처리했습니다.');
+      /* 음수 수량은 0으로 잘라 확정하지 않는다 — 유효한 '확인된 0'과 구분해 판정 보류 */
+      out.status = 'invalid_qty';
+      out.ratio = null;
+      out.qty = qty;
+      out.messages.push('음수 수량(' + qty + ')은 유효하지 않습니다 — 0 이상의 수량을 입력하세요. 수량이 확인되기 전에는 R값·합계·법적 판정을 확정하지 않습니다(판정 보류).');
+      return out;
     }
     var ui = unitInfo(unit);
     if (!ui) {
@@ -454,7 +459,12 @@
       return out;
     }
     var thBase = toBase(out.threshold, ti.key);
-    if (out.qty <= 0) { out.ratio = 0; out.status = 'ok'; return out; }
+    /* 유별·품명 미확인(미분류) 행은 지정수량을 직접 입력해도 R값은 참고 계산일 뿐이다 — 확정 합계·합격/부적합 판정 금지(HOLD) */
+    if (out.cls == null) {
+      out.unresolved = true; out.referenceOnly = true;
+      out.messages.push('품목이 사전에 없어 유별·품명이 미확인입니다 — 입력한 지정수량(' + out.threshold + ' ' + out.thresholdUnit + ')으로 R값을 참고 계산했지만, 유별·품명을 확인하기 전에는 합계·구간·법적 판정을 확정하지 않습니다(판정 보류).');
+    }
+    if (out.qty === 0) { out.ratio = 0; out.status = 'ok'; out.zeroConfirmed = true; return out; }
 
     if (ui.kind === ti.kind) {
       out.ratio = out.qtyBase / thBase;
@@ -481,7 +491,7 @@
 
   /* 액체(부피 L) 환산량 — 부피 입력뿐 아니라 질량→부피(밀도) 환산분도 포함한다 */
   function rowLiquidL(r) {
-    if (!r || r.nonHazard) return 0;
+    if (!r || r.nonHazard || r.unresolved) return 0;
     if (r.converted && r.converted.unit === 'L' && isFinite(r.converted.value)) return r.converted.value;
     if (r.qtyBase != null && r.qtyBaseUnit === 'L') return r.qtyBase;
     return 0;
@@ -498,7 +508,7 @@
           key: key, label: label || key, known: !!known, facility: facility || null, typeKey: typeKey || key, typeLabel: typeKey || key,
           rows: [], classR: { '1': 0, '2': 0, '3': 0, '4': 0, '5': 0, '6': 0 }, classCount: { '1': 0, '2': 0, '3': 0, '4': 0, '5': 0, '6': 0 },
           classItems: { '1': [], '2': [], '3': [], '4': [], '5': [], '6': [] },
-          unclassifiedR: 0, totalR: 0, liquidL: 0, valid: 0, issues: 0, incomplete: false,
+          unclassifiedR: 0, totalR: 0, referenceR: 0, referenceCount: 0, liquidL: 0, valid: 0, issues: 0, incomplete: false,
           issueNames: []
         };
         order.push(key);
@@ -511,11 +521,18 @@
       var tk = r.facility ? (r.facilityType || r.facility) : '제조소등 미지정';
       var g = ensureGroup(key, label, r.facility ? r.facilityKnown : false, tk, r.facility ? (FACILITY_BY_KEY[r.facilityType] || null) : null);
       g.rows.push(r);
-      if (r.status === 'ok' && r.ratio != null && isFinite(r.ratio)) {
+      if (r.status === 'ok' && r.ratio != null && isFinite(r.ratio) && !r.unresolved) {
         g.valid++;
         g.totalR += r.ratio;
         if (r.cls != null) { g.classR[String(r.cls)] += r.ratio; g.classCount[String(r.cls)]++; g.classItems[String(r.cls)].push(r); }
         else { g.unclassifiedR += r.ratio; g.classCount.u = (g.classCount.u || 0) + 1; }
+      } else if (r.status === 'ok' && r.ratio != null && isFinite(r.ratio) && r.unresolved) {
+        /* 분류 미확인 참고 계산 — R값은 참고로만 남기고 확정 합계·유효 건수에서 제외, 확인 필요로 집계 */
+        g.issues++;
+        g.issueNames.push(r.name || '(빈 품목)');
+        g.referenceR += r.ratio; g.referenceCount++;
+        g.unclassifiedR += r.ratio;
+        g.classCount.u = (g.classCount.u || 0) + 1;
       } else if (r.status !== 'nonhazard') {
         g.issues++;
         g.issueNames.push(r.name || '(빈 품목)');
@@ -524,13 +541,19 @@
     });
     var classTotals = {};
     CAT.CLASSES.forEach(function (c) { classTotals[String(c.no)] = { cls: c.no, name: c.name, property: c.property, r: 0, count: 0, items: [] }; });
-    var totalR = 0, unclassifiedR = 0, unclassifiedCount = 0, validCount = 0, issueCount = 0, nonHazardCount = 0;
+    var totalR = 0, unclassifiedR = 0, unclassifiedCount = 0, validCount = 0, issueCount = 0, nonHazardCount = 0, referenceR = 0, referenceCount = 0;
     list.forEach(function (r) {
       if (r.nonHazard) { nonHazardCount++; return; }
       if (r.status === 'ok' && r.ratio != null && isFinite(r.ratio)) {
-        validCount++; totalR += r.ratio;
-        if (r.cls != null) { var t = classTotals[String(r.cls)]; t.r += r.ratio; t.count++; t.items.push(r); }
-        else { unclassifiedR += r.ratio; unclassifiedCount++; }
+        if (r.unresolved) {
+          /* 분류 미확인 참고 계산 — 참고 합계에만 기록하고 확정 합계·유효 건수에서 제외 */
+          referenceR += r.ratio; referenceCount++; issueCount++;
+          unclassifiedR += r.ratio; unclassifiedCount++;
+        } else {
+          validCount++; totalR += r.ratio;
+          if (r.cls != null) { var t = classTotals[String(r.cls)]; t.r += r.ratio; t.count++; t.items.push(r); }
+          else { unclassifiedR += r.ratio; unclassifiedCount++; }
+        }
       } else { issueCount++; }
     });
     Object.keys(classTotals).forEach(function (k) {
@@ -557,6 +580,7 @@
       }
       var tg = typeGroups[tk];
       tg.instances.push(g); tg.totalR += g.totalR; tg.valid += g.valid; tg.issues += g.issues;
+      tg.referenceR = (tg.referenceR || 0) + (g.referenceR || 0); tg.referenceCount = (tg.referenceCount || 0) + (g.referenceCount || 0);
     });
     var typeGroupList = typeOrder.map(function (k) {
       var tg = typeGroups[k];
@@ -571,6 +595,7 @@
     var result = {
       rows: list, groups: groups, groupList: groupList, typeGroups: typeGroups, typeGroupList: typeGroupList,
       classTotals: classTotals, totalR: totalR, unclassifiedR: unclassifiedR, unclassifiedCount: unclassifiedCount,
+      referenceR: referenceR, referenceCount: referenceCount,
       validCount: validCount, issueCount: issueCount, nonHazardCount: nonHazardCount, siteLiquidL: siteLiquidL,
       incomplete: incomplete, hold: incomplete, bandIncomplete: incomplete,
       band: bandOf(totalR)
@@ -1391,10 +1416,20 @@
     return group.lines.filter(function (l) { return l.tone !== 'no' || /비대상/.test(l.text); })
       .map(function (l) { return '[' + l.label + '] ' + l.text; }).join(' / ');
   }
+  function isIssueRow(r) {
+    if (!r) return false;
+    if (r.status === 'nonhazard') return false;
+    if (r.status === 'ok') return !!r.unresolved;
+    return true;
+  }
   function statusLabel(r) {
     switch (r.status) {
-      case 'ok': return r.cls == null ? 'R 계산(분류 미확인)' : (r.thresholdAuto ? '자동 분류' : '지정수량 입력/수정');
+      case 'ok':
+        if (r.unresolved) return '참고 계산(분류 미확인 — 확인 필요, HOLD)';
+        if (r.zeroConfirmed) return '확인된 0 (R 0) · ' + (r.cls == null ? '분류 미확인' : (r.thresholdAuto ? '자동 분류' : '지정수량 입력/수정'));
+        return r.cls == null ? 'R 계산(분류 미확인)' : (r.thresholdAuto ? '자동 분류' : '지정수량 입력/수정');
       case 'no_qty': return '수량 없음';
+      case 'invalid_qty': return '수량 오류(음수) — 확인 필요, HOLD';
       case 'unclassified': return '미분류 — 품목·지정수량 확인 필요';
       case 'no_threshold': return '지정수량 확인 필요';
       case 'unit_mismatch': return '단위 불일치 — 밀도 입력 필요';
@@ -1413,12 +1448,14 @@
     }
     var now = meta.generatedAt || new Date().toISOString();
     var inc = !!res.incomplete;
-    var holdTxt = inc ? ('불완전(HOLD) — 확인 필요 ' + res.issueCount + '건 · 아래 합계·구간·법적 판정은 확정이 아님') : '완전';
+    var refN = res.referenceCount || 0;
+    var holdTxt = inc ? ('불완전(HOLD) — 확인 필요 ' + res.issueCount + '건' + (refN ? ' (분류 미확인 참고 계산 ' + refN + '건은 확정 합계 제외)' : '') + ' · 아래 합계·구간·법적 판정은 확정이 아님') : '완전';
     var rr = resultRowsForReport(res, multiLawMap);
     /* 1) 요약 */
     var s1 = [['HSE-Hub 위험물 지정수량·혼재·다법규 판정 요약'], ['생성시각', now], ['기준 법령', CAT.META.legalBasis], []];
     s1.push(['판정 완결성', holdTxt]);
     s1.push(['전체 R값 합계(배)', roundDisplay(res.totalR, 3), inc ? '(확인된 품목 부분합 — 미확인 행 있음)' : '']);
+    if (refN) s1.push(['참고 계산 R(분류 미확인 — 확정 합계 제외)', roundDisplay(res.referenceR || 0, 3), refN + '건']);
     s1.push(['구간 판정', inc ? ('판정 보류(HOLD) — 확인 필요 ' + res.issueCount + '건 (확인된 품목 부분합 ' + roundDisplay(res.totalR, 3) + '배)') : (res.band.label + ' — ' + res.band.desc)]);
     s1.push(['유효 행 / 문제 행 / 비위험물', res.validCount + ' / ' + res.issueCount + ' / ' + res.nonHazardCount]);
     s1.push(['혼재 금지·저장금지 건', res.mixing.prohibitCount, '조건부/확인 건', res.mixing.conditionalCount]);
@@ -1428,7 +1465,7 @@
       var t = res.classTotals[String(c.no)];
       s1.push([c.name, c.property, t.count, roundDisplay(t.r, 3), roundDisplay(t.share, 1)]);
     });
-    s1.push(['미분류(지정수량 직접입력)', '', res.unclassifiedCount, roundDisplay(res.unclassifiedR, 3), res.totalR > 0 ? roundDisplay(res.unclassifiedR / res.totalR * 100, 1) : 0]);
+    s1.push(['미분류(지정수량 직접입력 — 참고값, 확정 합계 제외)', '', res.unclassifiedCount, roundDisplay(res.unclassifiedR, 3), refN ? ('참고 ' + roundDisplay(res.referenceR, 3) + '배') : 0]);
     s1.push([]);
     s1.push(['[제조소등별 집계]'], ['제조소등', '품목 수', 'R 소계(배)', '비중(%)', '구간 판정', '혼재 금지 건', '예방규정', '자체소방대']);
     res.groupList.forEach(function (g) {
@@ -1465,7 +1502,7 @@
       var t = res.classTotals[String(c.no)];
       s3.push([c.name, c.property, t.count, roundDisplay(t.r, 3), roundDisplay(t.share, 1)]);
     });
-    s3.push(['미분류', '', res.unclassifiedCount, roundDisplay(res.unclassifiedR, 3), res.totalR > 0 ? roundDisplay(res.unclassifiedR / res.totalR * 100, 1) : 0]);
+    s3.push(['미분류(참고값, 확정 합계 제외)', '', res.unclassifiedCount, roundDisplay(res.unclassifiedR, 3), refN ? ('참고 ' + roundDisplay(res.referenceR, 3) + '배') : 0]);
 
     /* 4) 제조소등별 집계 */
     var s4 = [['제조소등', '품목 수', 'R 소계(배)', '비중(%)', '구간 판정', '제1류 R', '제2류 R', '제3류 R', '제4류 R', '제5류 R', '제6류 R', '혼재 금지 건', '조건부/확인 건', '예방규정', '정기점검', '정기검사', '자체소방대', '안전관리자']];
@@ -1526,7 +1563,7 @@
     UNITS: UNITS, normalizeUnit: normalizeUnit, unitInfo: unitInfo, unitKind: unitKind, toBase: toBase,
     classifyItem: classifyItem, parseClassHint: parseClassHint, parseWaterHint: parseWaterHint,
     normalizeFacility: normalizeFacility,
-    evaluateRow: evaluateRow, evaluateAll: evaluateAll, bandOf: bandOf,
+    evaluateRow: evaluateRow, evaluateAll: evaluateAll, bandOf: bandOf, isIssueRow: isIssueRow,
     checkMixing: checkMixing, facilityLegal: facilityLegal,
     buildChemIndex: buildChemIndex, lookupChem: lookupChem, apiResultToEntry: apiResultToEntry,
     evaluateMultiLaw: evaluateMultiLaw,

@@ -217,7 +217,7 @@
     if (!ev) return '';
     if (ev.nonHazard) return '<span class="hz-badge hz-b-no">비위험물 · 별도 법령</span>';
     if (ev.cls != null) return '<span class="hz-badge hz-b-c' + ev.cls + '">' + esc(ev.clsName) + ' · ' + esc(ev.subclass || ev.property) + '</span>';
-    if (ev.status === 'unclassified') return '<span class="hz-badge hz-b-unknown">미분류 · 확인 필요</span>';
+    if (ev.status === 'unclassified' || ev.unresolved) return '<span class="hz-badge hz-b-unknown">미분류 · 확인 필요</span>';
     return '<span class="hz-badge hz-b-cu">유별 미확인</span>';
   }
   function rowHtml(row, i, ev) {
@@ -226,12 +226,12 @@
     var thUnitVal = row.thresholdUnit || ev.thresholdUnit || 'kg';
     var cls = 'hz-row';
     if (ev.status === 'nonhazard') cls += ' is-nh';
-    else if (['invalid_unit', 'invalid_threshold', 'invalid_threshold_unit'].indexOf(ev.status) > -1) cls += ' is-err';
+    else if (['invalid_unit', 'invalid_threshold', 'invalid_threshold_unit', 'invalid_qty'].indexOf(ev.status) > -1) cls += ' is-err';
     else if (ev.status === 'ok' || ev.status === 'no_qty') { if (ev.thresholdOverridden || ev.messages.length) cls += ' is-warn'; }
     else cls += ' is-err';
     var ratioCls = ev.ratio == null ? 'is-zero' : (ev.ratio >= 1 ? 'is-danger' : (ev.ratio > 0 ? '' : 'is-zero'));
     var ratioTxt = ev.ratio == null ? '—' : fmt(ev.ratio, 2);
-    var msgCls = ev.status === 'ok' ? (ev.messages.length ? 'is-info' : '') : 'is-err';
+    var msgCls = ev.status === 'ok' ? ((ev.messages.length || ev.unresolved) ? 'is-info' : '') : 'is-err';
     return '<div class="' + cls + '" data-uid="' + esc(row.__uid) + '" data-i="' + i + '">' +
       '<div class="hz-row-head">' +
         '<span class="hz-row-num">' + (i + 1) + '</span>' +
@@ -251,7 +251,7 @@
         '<label class="hz-field hz-note-field"><span>비고</span><input class="hz-in hz-note" type="text" placeholder="메모" value="' + esc(row.note) + '"></label>' +
       '</div>' +
       '<div class="hz-row-foot">' +
-        '<span class="hz-r-val ' + ratioCls + '">R ' + ratioTxt + ' 배</span>' +
+        '<span class="hz-r-val ' + ratioCls + '">R ' + ratioTxt + ' 배' + (ev.unresolved ? ' (참고)' : '') + '</span>' +
         '<span class="hz-row-msg ' + msgCls + '">' + esc(ev.messages.join(' · ')) + '</span>' +
       '</div>' +
     '</div>';
@@ -273,17 +273,17 @@
       var el = document.querySelector('#hzRowList .hz-row[data-uid="' + row.__uid + '"]'); if (!el) return;
       el.classList.remove('is-warn', 'is-err', 'is-nh');
       if (ev.status === 'nonhazard') el.classList.add('is-nh');
-      else if (['invalid_unit', 'invalid_threshold', 'invalid_threshold_unit'].indexOf(ev.status) > -1) el.classList.add('is-err');
+      else if (['invalid_unit', 'invalid_threshold', 'invalid_threshold_unit', 'invalid_qty'].indexOf(ev.status) > -1) el.classList.add('is-err');
       else if (ev.status === 'ok' || ev.status === 'no_qty') { if (ev.thresholdOverridden || ev.messages.length) el.classList.add('is-warn'); }
       else el.classList.add('is-err');
       var badge = el.querySelector('.hz-cls-badge'); if (badge) badge.innerHTML = clsBadgeHtml(ev);
       var rv = el.querySelector('.hz-r-val');
       if (rv) {
-        rv.textContent = 'R ' + (ev.ratio == null ? '—' : fmt(ev.ratio, 2)) + ' 배';
+        rv.textContent = 'R ' + (ev.ratio == null ? '—' : fmt(ev.ratio, 2)) + ' 배' + (ev.unresolved ? ' (참고)' : '');
         rv.className = 'hz-r-val ' + (ev.ratio == null ? 'is-zero' : (ev.ratio >= 1 ? 'is-danger' : (ev.ratio > 0 ? '' : 'is-zero')));
       }
       var msg = el.querySelector('.hz-row-msg');
-      if (msg) { msg.textContent = ev.messages.join(' · '); msg.className = 'hz-row-msg ' + (ev.status === 'ok' ? (ev.messages.length ? 'is-info' : '') : 'is-err'); }
+      if (msg) { msg.textContent = ev.messages.join(' · '); msg.className = 'hz-row-msg ' + (ev.status === 'ok' ? ((ev.messages.length || ev.unresolved) ? 'is-info' : '') : 'is-err'); }
       var num = el.querySelector('.hz-row-num'); if (num) num.textContent = ev.index + 1;
     });
   }
@@ -367,7 +367,7 @@
       ? '<div class="hz-sum-band hz-band-warn">판정 보류(HOLD) <span style="opacity:.75">·</span> 확인 필요 ' + res.issueCount + '건이 있어 합계·구간을 확정하지 않습니다. 확인 전에는 「지정수량 미만·허가 비대상」으로 판단할 수 없습니다.</div>'
       : '<div class="hz-sum-band hz-band-' + tone + '">' + esc(res.band.label) + ' <span style="opacity:.75">·</span> ' + esc(res.band.desc) + '</div>';
     var html = '<div class="hz-summary">' +
-      (inc ? '<div class="hz-hold-banner" role="status"><b>판정 보류(HOLD)</b> 미분류·확인 필요 ' + res.issueCount + '건(' + esc((res.rows.filter(function (r) { return r.status !== 'ok' && r.status !== 'nonhazard'; }).slice(0, 4).map(function (r) { return r.name || '(빈 품목)'; }).join(', '))) + (res.issueCount > 4 ? ' 외' : '') + ')이 있어 전체 R 합계는 <b>확인된 품목만의 부분합 ' + fmt(total, 2) + '배</b>입니다. 남은 품목을 확인하기 전에는 지정수량 미만·허가 비대상으로 단정할 수 없습니다.</div>' : '') +
+      (inc ? '<div class="hz-hold-banner" role="status"><b>판정 보류(HOLD)</b> 미분류·확인 필요 ' + res.issueCount + '건(' + esc((res.rows.filter(function (r) { return Core.isIssueRow(r); }).slice(0, 4).map(function (r) { return r.name || '(빈 품목)'; }).join(', '))) + (res.issueCount > 4 ? ' 외' : '') + ')이 있어 전체 R 합계는 <b>확인된 품목만의 부분합 ' + fmt(total, 2) + '배</b>입니다.' + (res.referenceCount ? ' 분류 미확인 참고 계산 ' + res.referenceCount + '건(R ' + fmt(res.referenceR, 2) + '배)은 확정 합계에서 제외했습니다.' : '') + ' 남은 품목을 확인하기 전에는 지정수량 미만·허가 비대상으로 단정할 수 없습니다.</div>' : '') +
       (trunc ? '<div class="hz-trunc-banner" role="alert"><b>업로드 데이터 잘림 — 결과 내보내기 잠김</b> ' + esc(trunc.file || '업로드 파일') + ' 전체 ' + trunc.incomingRows + '행 중 ' + trunc.keptRows + '행만 반영되었고 <b>' + trunc.droppedRows + '행이 누락(미반영)</b>되었습니다. 잘린 데이터로는 최종 법적 보고서(Excel·CSV)를 내보낼 수 없습니다 — 파일을 ' + MAX_ROWS + '행 이하로 나눠 교체 업로드해 전체를 반영한 뒤 다시 내보내세요.</div>' : '') +
       '<div class="hz-sum-top">' +
         '<div><div class="hz-sum-label">전체 지정수량 배수 합계 (R = ΣQ<sub>i</sub>/D<sub>i</sub>)' + (inc ? ' — 확인된 품목 부분합' : '') + '</div>' +
@@ -417,7 +417,7 @@
         '<td class="num">' + (r.qty !== '' && isFinite(r.qty) ? numLocale(r.qty) + ' ' + esc(r.unitIn || '') : '—') + '</td>' +
         '<td class="num">' + (r.threshold != null ? numLocale(r.threshold) + ' ' + esc(r.thresholdUnit || '') : '—') + '</td>' +
         '<td class="num"' + rTone + '>' + (r.ratio != null ? fmt(r.ratio, 2) : '—') + '</td>' +
-        '<td class="hz-msg-cell' + (r.status === 'ok' ? '' : ' is-err') + '">' + esc(msg || (r.status === 'ok' ? (r.location ? '' : '') : Core.statusLabel(r))) + (r.note ? '<span style="color:#94a3b8">' + (msg ? ' · ' : '') + esc(r.note) + '</span>' : '') + '</td>' +
+        '<td class="hz-msg-cell' + (Core.isIssueRow(r) ? ' is-err' : '') + '">' + esc(msg || (r.status === 'ok' ? (r.location ? '' : '') : Core.statusLabel(r))) + (r.note ? '<span style="color:#94a3b8">' + (msg ? ' · ' : '') + esc(r.note) + '</span>' : '') + '</td>' +
       '</tr>';
     });
     h += '</tbody></table></div>';
@@ -432,7 +432,7 @@
       h += '<div class="hz-class-card is-c' + c.no + '"><div class="hz-cc-name">' + esc(c.name) + '</div><div class="hz-cc-prop">' + esc(c.property) + '</div>' +
         '<div class="hz-cc-r">' + fmt(t.r, 2) + '<small>배</small></div><div class="hz-cc-meta">' + t.count + '품목 · 비중 ' + pct(t.share) + '</div></div>';
     });
-    h += '<div class="hz-class-card"><div class="hz-cc-name">미분류</div><div class="hz-cc-prop">지정수량 직접입력 등</div><div class="hz-cc-r">' + fmt(res.unclassifiedR, 2) + '<small>배</small></div><div class="hz-cc-meta">' + res.unclassifiedCount + '품목 · 비중 ' + pct(total > 0 ? res.unclassifiedR / total * 100 : 0) + '</div></div>';
+    h += '<div class="hz-class-card"><div class="hz-cc-name">미분류</div><div class="hz-cc-prop">지정수량 직접입력 — 참고값(합계 제외)</div><div class="hz-cc-r">' + fmt(res.unclassifiedR, 2) + '<small>배</small></div><div class="hz-cc-meta">' + res.unclassifiedCount + '품목 · 확인 필요(HOLD)</div></div>';
     h += '</div>';
 
     CAT.CLASSES.forEach(function (c) {
@@ -446,8 +446,8 @@
     if (res.unclassifiedCount || res.rows.some(function (r) { return r.status === 'ok' && r.cls == null; })) {
       var un = res.rows.filter(function (r) { return r.status === 'ok' && r.cls == null; });
       if (un.length) {
-        h += '<details class="hz-class-block" open><summary><span class="hz-cb-title">미분류 <span style="font-weight:600;color:#64748b;font-size:11px">유별 미확인 — 지정수량 직접입력</span></span>' +
-          '<span class="hz-cb-sub">' + un.length + '품목</span><span class="hz-cb-r">소계 ' + fmt(res.unclassifiedR, 2) + '배</span></summary><div class="hz-class-body">' + rowTableHtml(un, {}) + '</div></details>';
+        h += '<details class="hz-class-block" open><summary><span class="hz-cb-title">미분류 <span style="font-weight:600;color:#64748b;font-size:11px">유별 미확인 — 지정수량 직접입력 참고 계산 · 확정 판정 보류(HOLD)</span></span>' +
+          '<span class="hz-cb-sub">' + un.length + '품목</span><span class="hz-cb-r">참고 R ' + fmt(res.unclassifiedR, 2) + '배(합계 제외)</span></summary><div class="hz-class-body">' + rowTableHtml(un, {}) + '</div></details>';
       }
     }
     var issues = res.rows.filter(function (r) { return r.status !== 'ok' && r.status !== 'nonhazard' && r.status !== 'no_qty'; });
@@ -522,7 +522,7 @@
             CAT.CLASSES.filter(function (c) { return g.classCount[String(c.no)] > 0; }).map(function (c) {
               return '<span class="hz-badge hz-b-c' + c.no + '">' + esc(c.name) + ' ' + fmt(g.classR[String(c.no)], 2) + '배 · ' + g.classCount[String(c.no)] + '품목</span>';
             }).join('') +
-            (g.unclassifiedR > 0 ? '<span class="hz-badge hz-b-cu">미분류 ' + fmt(g.unclassifiedR, 2) + '배</span>' : '') +
+            (g.unclassifiedR > 0 ? '<span class="hz-badge hz-b-cu">미분류 참고 ' + fmt(g.unclassifiedR, 2) + '배(합계 제외 · 확인 필요)</span>' : '') +
             '<span class="hz-badge ' + (proh.length ? 'hz-b-danger' : 'hz-b-ok') + '">혼재·저장 금지 ' + proh.length + '건</span>' +
             (cond.length ? '<span class="hz-badge hz-b-warn">조건부/확인 ' + cond.length + '건</span>' : '') +
           '</div>' +
@@ -910,7 +910,7 @@
     renderRows(); recalc();
     var res = state.res;
     var auto = res ? res.rows.filter(function (r) { return r.status === 'ok' && r.cls != null; }).length : 0;
-    var need = res ? res.rows.filter(function (r) { return r.status !== 'ok' && r.status !== 'nonhazard'; }).length : 0;
+    var need = res ? res.rows.filter(function (r) { return Core.isIssueRow(r); }).length : 0;
     if (lim.truncated) {
       var tm = '업로드 ' + lim.incomingRows + '행 중 ' + lim.keptRows + '행만 반영되었고 ' + lim.droppedRows + '행이 잘렸습니다(미반영, 최대 ' + MAX_ROWS + '행). 잘린 데이터로는 결과 내보내기가 잠깁니다 — 파일을 ' + MAX_ROWS + '행 이하로 나눠 교체 업로드해 전체를 반영하세요. 지금 표 ' + state.rows.length + '행(자동 분류 ' + auto + ' · 확인 필요 ' + need + ')';
       setUploadMsg(tm, true);
