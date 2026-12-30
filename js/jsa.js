@@ -5602,14 +5602,25 @@
     /* [2026-12-29 릴리 R7 P0] 문서 수준 역방향 대조 표식 — 원본 잘림(truncated)은 평가 기법·행 편집과 무관하게 차단한다.
        [2026-12-30 릴리 R7 보완 #8207059262] 누락 복원(incomplete)은 저장된 옛 집계(missing·restored)만으로 해제하지 않는다 —
        지금 이 문서에 남아 있는 복원 행(sourceOmitted) 중 행 단위 HOLD 가 모두 풀려 사람이 확인한 것이
-       기록된 누락 수(missing)를 모두 채우기 전에는 문서 커버리지 블록을 유지한다(수정·저장·재열기 포함). */
+       기록된 누락 수(missing)를 모두 채우기 전에는 문서 커버리지 블록을 유지한다(수정·저장·재열기 포함).
+       [2026-12-30 릴리 R8 보완 #8208594995] 확인된 복원 행은 행 수가 아니라 「고유한 원본 ID(sourceOmitted)」로 센다 —
+       같은 sourceOmitted 를 가진 행이 2개여도 서로 다른 누락 원본 2건을 덮은 것이 아니다(중복 행은 1건으로만).
+       저장된 기대 누락 ID 목록(reverseCoverage.missingSourceIds)이 있으면 그 ID 가 모두 확인돼야 해제하고,
+       남은 ID 를 증명할 수 없으면 보류를 유지한다 — reconcileReverseCoverage 의 source-ID 1:1 대조와 같은 원칙. */
     var phArr = doc && doc.phases;
     var rcDoc = (doc && doc.analysisMeta && doc.analysisMeta.reverseCoverage) || null;
     var docTrunc = !!((phArr && phArr.__coverageTruncated) || (rcDoc && rcDoc.truncated === true));
     var docIncomplete = !!((phArr && phArr.__coverageIncomplete) || (rcDoc && rcDoc.incomplete === true));
     var docMissing = Number((rcDoc && rcDoc.missing != null) ? rcDoc.missing : (phArr ? phArr.__coverageMissing : undefined));
     if (!isFinite(docMissing) || docMissing < 0) docMissing = 0;
-    var covRestoredConfirmed = 0, covRestoredHeld = 0;
+    var covExpectedIds = [];
+    if (rcDoc && Array.isArray(rcDoc.missingSourceIds)) {
+      rcDoc.missingSourceIds.forEach(function (x) {
+        var id = trim(x);
+        if (id && covExpectedIds.indexOf(id) < 0) covExpectedIds.push(id);
+      });
+    }
+    var covConfirmedIds = {}, covConfirmedCount = 0, covRestoredHeld = 0;
     (phArr || []).forEach(function (ph) {
       (ph && ph.rows || []).forEach(function (r) {
         if (!r) return;
@@ -5618,18 +5629,23 @@
           if (!p || !trim(p.sourceOmitted)) return;
           /* 비워진 복원 행은 「복원·유지」로 세지 않는다 — 누락 원본이 문서에 남아 있어야 한다 */
           if (!trim(p.hazard) && !trim(p.measure)) { covRestoredHeld++; return; }
-          if (covPairHeld(p)) covRestoredHeld++; else covRestoredConfirmed++;
+          if (covPairHeld(p)) { covRestoredHeld++; return; }
+          var oid = trim(p.sourceOmitted);
+          if (!covConfirmedIds[oid]) { covConfirmedIds[oid] = true; covConfirmedCount++; }
         });
       });
     });
+    var covMissingExpected = 0;
+    covExpectedIds.forEach(function (id) { if (!covConfirmedIds[id]) covMissingExpected++; });
     if (docTrunc) {
       info.coverage.push({ label: '원본 항목 잘림(역방향 대조 미완료)', issue: 'source_truncated', fatal: false, docLevel: true });
     } else if (docIncomplete) {
-      /* 모든 누락 원본이 지금 문서의 복원 행으로 남아 확인됐을 때만 해제한다 — 하나라도 확인 전이면 행 표식이 이미 막고,
-         행 표식이 보이지 않는데 확인 수가 모자라면(일부 복원·기록 불일치) 문서 블록으로 막는다. */
-      var covAllRestored = docMissing > 0 && covRestoredHeld === 0 && covRestoredConfirmed >= docMissing;
+      /* 모든 누락 원본이 지금 문서의 복원 행으로 남아 「서로 다른 ID」로 확인됐을 때만 해제한다 — 하나라도 확인 전이면 행 표식이 이미 막고,
+         행 표식이 보이지 않는데 고유 확인 ID 가 모자라거나 저장된 기대 ID 가 남아 있으면(일부 복원·중복 행·기록 불일치) 문서 블록으로 막는다. */
+      var covAllRestored = docMissing > 0 && covRestoredHeld === 0 && covConfirmedCount >= docMissing && covMissingExpected === 0;
       if (!covAllRestored && !info.coverage.length) {
-        info.coverage.push({ label: '문서 역방향 대조 미완료', issue: 'source_incomplete', fatal: false, docLevel: true });
+        info.coverage.push({ label: '문서 역방향 대조 미완료', issue: 'source_incomplete', fatal: false, docLevel: true,
+          confirmedUnique: covConfirmedCount, expectedMissing: covMissingExpected });
       }
     }
     info.total = info.defaults.length + info.pending.length + info.review.length;
@@ -8707,7 +8723,17 @@
       covered: (sourceItems || []).length - missing.length,
       missing: missingCount,
       restored: Math.max(restored, srvRestored),
-      missingSourceIds: missing.map(function (s) { return trim(s.sourceId); }).filter(Boolean).slice(0, 50),
+      /* [2026-12-30 릴리 R8 보완 #8208594995] 기대 누락 원본 ID 목록 — 클라이언트가 복원한 누락 항목의 sourceId 뿐 아니라
+         서버가 알려준 missingSourceIds 도 함께 남긴다(서버가 이미 복원 행을 보낸 경우 클라이언트 missing 은 비지만
+         기대 ID 는 서버 목록에 남아 있어, 문서 해제 판정이 그 ID 를 1:1 로 확인할 수 있다). */
+      missingSourceIds: (function () {
+        var ids = [];
+        missing.forEach(function (s) { var id = trim(s && s.sourceId); if (id && ids.indexOf(id) < 0) ids.push(id); });
+        ((srv && Array.isArray(srv.missingSourceIds)) ? srv.missingSourceIds : []).forEach(function (x) {
+          var id = trim(x); if (id && ids.indexOf(id) < 0) ids.push(id);
+        });
+        return ids.slice(0, 50);
+      })(),
       incomplete: incomplete,
       truncated: truncated
     };
