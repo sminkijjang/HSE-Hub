@@ -513,6 +513,33 @@ section('14) 회귀(R7) — 내구성은 스냅샷(내용)에 속함 · 내용�
   check('renderSaveState(P2): memoryOnly 경고가 저장 중… 보다 먼저 — 실제 메모리 전용 데이터가 남으면 저장 중이어도 경고 노출', render.indexOf('if (S.memoryOnlyPending)') > 0 && render.indexOf('if (S.saving)') > 0 && render.indexOf('if (S.memoryOnlyPending)') < render.indexOf('if (S.saving)'));
 }
 
+section('15) 회귀(R8) — 로컬 보관 상태 vs 계정 DB 동기화 완료 라벨 구분 · BFCache pageshow 재큐(덮어쓰기·중복 금지)');
+{
+  const src = fs.readFileSync(path.join(ROOT, 'js/legal-register.js'), 'utf8');
+  const fnBody = (name, nextMarker) => {
+    const i = src.indexOf('function ' + name + '(');
+    if (i < 0) return '';
+    const j = nextMarker ? src.indexOf(nextMarker, i + 10) : src.length;
+    return src.slice(i, j > i ? j : i + 4000);
+  };
+  const loc = fnBody('localUnsyncedSummary', 'async function loadMemberData');
+  check('localUnsyncedSummary: 기기 보관함 meta.unsynced === true 이고 스냅샷이 있는 기간만 센다', src.includes('function localUnsyncedSummary(uid) {') && loc.includes("if (!m || m.unsynced !== true) return;") && loc.includes("if (!store.periods[k] || typeof store.periods[k] !== 'object') return;") && loc.includes('out.count++;') && loc.includes('out.latestAt') && loc.includes('out.latestSeq'));
+  const refresh = fnBody('refreshDirtyFlag', 'function snapshotSig');
+  check('refreshDirtyFlag: 현재 계정의 로컬 미동기화 스냅샷 수·시각(S.localUnsyncedPending/At)을 상태에 반영', refresh.includes('localUnsyncedSummary(S.auth.uid)') && refresh.includes('S.localUnsyncedPending = loc.count;') && refresh.includes('S.localUnsyncedAt = loc.latestAt;'));
+  const render = fnBody('renderSaveState', 'function pendingKey');
+  const locIdx = render.indexOf('localUnsyncedSummary(S.auth.uid)');
+  const lastIdx = render.indexOf('if (S.lastSavedAt)');
+  check('renderSaveState: 기기 보관함 미동기화 스냅샷이 있으면 이전 DB 저장 시각보다 먼저 로컬 보관 라벨을 표시', locIdx > 0 && lastIdx > 0 && locIdx < lastIdx && render.indexOf('if (S.dirty)') < locIdx && render.includes('if (loc.count > 0)'));
+  check('renderSaveState: 미동기화 라벨은 계정 DB 저장 완료 문구(\'계정 DB에 저장됨\')를 재사용하지 않고 is-warn 로 구분', render.includes("'이 기기 보관함에 저장됨 — 계정 DB 미동기화'") && /el\.classList\.add\('is-warn'\);\s*return;/.test(render.slice(locIdx, lastIdx)) && !render.slice(locIdx, lastIdx).includes("'계정 DB에 저장됨"));
+  const persist = fnBody('persistMemoryOnlyPending', 'function bindUnloadGuard');
+  check('persistMemoryOnlyPending: pagehide 보관 뒤 화면 라벨도 즉시 갱신(renderSaveState 호출)', persist.includes('renderSaveState();'));
+  const resume = fnBody('resumeUnsyncedPending', 'function persistMemoryOnlyPending');
+  check('resumeUnsyncedPending: 현재 계정·epoch·로드 완료 상태에서만 기기 보관함 미동기화 스냅샷을 재큐', resume.includes("if (!S.booted || !S.lawsData) return 0;") && resume.includes("if (S.auth.mode !== 'member' || !S.auth.uid) return 0;") && resume.includes("if (S.dbState === 'pending') return 0;") && resume.includes('queuePending(uid, p, k, S.epoch)') && resume.includes('rec.durable = true;') && resume.includes('scheduleSave();'));
+  check('resumeUnsyncedPending: 같은 내용 스냅샷은 재큐 없이 메타데이터만 복구(중복 전송 금지)', resume.indexOf("if (snapshotSig(live.snapshot) === snapshotSig(snap)) {") > 0 && resume.indexOf("if (snapshotSig(live.snapshot) === snapshotSig(snap)) {") < resume.indexOf('queuePending(uid, p, k, S.epoch)') && resume.includes('live.durable = true; live.memoryOnly = false; live.failed = false;'));
+  check('resumeUnsyncedPending: 전송 중(in-flight)·더 새로운 편집(높은 seq)은 보관본으로 덮지 않는다', resume.includes('if (inflight) return;') && resume.includes('if ((live.seq || 0) >= (Number(m.seq) || 0)) return;') && resume.indexOf('if ((live.seq || 0) >= (Number(m.seq) || 0)) return;') < resume.indexOf('queuePending(uid, p, k, S.epoch)'));
+  check('bindUnloadGuard: pageshow 리스너가 resumeUnsyncedPending 을 호출(같은 문서 BFCache 복귀 포함)', src.includes("root.addEventListener('pageshow', function () { resumeUnsyncedPending(); });") && src.includes("root.addEventListener('pagehide', function () { persistMemoryOnlyPending(); });") && src.includes("root.addEventListener('beforeunload', function (e) {"));
+}
+
 section('결과');
 console.log(`\n────────────────────────────\n결과: ${passed}/${passed + failed} 통과 · 실패 ${failed}`);
 if (failed) { console.log('실패 목록:\n - ' + failures.join('\n - ')); process.exitCode = 1; }

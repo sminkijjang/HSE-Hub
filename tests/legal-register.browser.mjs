@@ -1564,6 +1564,185 @@ try {
     await ctxP.close();
   }
 
+  /* 6p) R8 표적 — pagehide 로컬 보관 후 라벨 구분(계정 DB 저장 오표기 금지) · 합성 BFCache 복귀(pageshow persisted) 재큐 · 중복/덮어쓰기 금지 */
+  {
+    const rowsP = [];
+    let pPosts = 0, pHoldNext = false, pRelease = null, pHeld = null;
+    const ctxP = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    await ctxP.route('**://brvimcswnwizbmipukpe.supabase.co/**', (route) => route.abort());
+    await ctxP.route('**://brvimcswnwizbmipukpe.supabase.co/rest/v1/hse_legal_registers**', async (route) => {
+      const req = route.request();
+      if (req.method() === 'GET') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(rowsP) });
+      pPosts++;
+      if (pHoldNext) { pHoldNext = false; await pHeld; }
+      let payload = null; try { payload = JSON.parse(req.postData() || 'null'); } catch (e) { payload = null; }
+      const arr = Array.isArray(payload) ? payload : [payload];
+      const row = arr[0] || {};
+      const now = new Date().toISOString();
+      let saved = rowsP.find((r) => r.user_id === row.user_id && r.period_year === row.period_year && r.period_half === row.period_half);
+      if (saved) { saved.data = row.data; saved.updated_at = now; }
+      else { saved = { id: 'row-p' + (rowsP.length + 1), user_id: row.user_id, period_year: row.period_year, period_half: row.period_half, data: row.data, updated_at: now }; rowsP.push(saved); }
+      return route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify(saved) });
+    });
+    const pP = await ctxP.newPage();
+    const pErrors = [];
+    pP.on('pageerror', (e) => pErrors.push(String(e && e.message || e)));
+    await pP.goto(`${BASE}/index.html#checklist`, { waitUntil: 'domcontentloaded' });
+    await pP.waitForSelector('#legalRegApp[data-lr-mode="guest"]', { timeout: 20000 });
+    await loginMember(pP);
+    await pP.waitForSelector('#legalRegApp[data-lr-mode="member"]', { timeout: 15000 });
+    await pP.waitForFunction(() => { const st = document.getElementById('lrSaveState'); return st && /자동 저장|계정 DB/.test(st.textContent || ''); }, null, { timeout: 8000 });
+    await pP.click('#lrRecBox [data-lr-rec="osh"] [data-lr-act="add-law"]');
+    for (let i = 0; i < 80 && pPosts < 1; i++) await pP.waitForTimeout(100);
+    await pP.waitForFunction(() => /계정 DB에 저장됨/.test((document.getElementById('lrSaveState') || {}).textContent || ''), null, { timeout: 8000 });
+    await pP.waitForTimeout(200);
+    check('6p 준비: 5건 계정 DB 저장 완료 · 라벨 계정 DB에 저장됨 · 로컬 미동기화 0', pPosts === 1 && rowsP.length === 1 && rowsP[0].data.items.length === 5 && (await pP.evaluate(() => window.HLR._state().localUnsyncedPending)) === 0, `posts=${pPosts} rows=${rowsP.length}`);
+
+    /* 편집 직후(900ms 타이머 전) pagehide → 기기 보관함에만 저장(unsynced) · 대기 0 · 라벨을 DB 저장으로 오표기하지 않는다 */
+    await pP.locator('#lrList .lr-item').first().locator('[data-lr-act="status"][data-lr-val="compliant"]').click();
+    const pAfterHide = await pP.evaluate((uid) => {
+      window.dispatchEvent(new Event('pagehide'));
+      const S = window.HLR._state();
+      const raw = localStorage.getItem('hsehub.legalreg.local.u.' + encodeURIComponent(uid).slice(0, 80) + '.v1');
+      let local = null; try { local = raw ? JSON.parse(raw) : null; } catch (e) { local = null; }
+      const m = local && local.meta && local.meta['2026:H2'];
+      const p = local && local.periods && local.periods['2026:H2'];
+      return { pendingCount: Object.keys(S.pending).length, dirty: S.dirty, memoryOnlyPending: S.memoryOnlyPending, localUnsyncedPending: S.localUnsyncedPending,
+        saveText: (document.getElementById('lrSaveState') || {}).textContent || '',
+        metaUnsynced: !!(m && m.unsynced), metaSeq: m && m.seq ? m.seq : 0, localStatus: p && p.items && p.items[0] ? p.items[0].status : '' };
+    }, TEST_UID);
+    check('6p: pagehide 로컬 저장 성공(synced:false) → pending 0 · dirty false · localUnsyncedPending 1 · 최신 바이트(준수) 보관', pAfterHide.pendingCount === 0 && pAfterHide.dirty === false && pAfterHide.memoryOnlyPending === 0 && pAfterHide.localUnsyncedPending === 1 && pAfterHide.metaUnsynced === true && pAfterHide.metaSeq > 0 && pAfterHide.localStatus === 'compliant', JSON.stringify(pAfterHide));
+    check('6p: 미동기화 상태 라벨은 기기 보관함 저장을 정직하게 표시(이전 "계정 DB에 저장됨" 오표기 0)', /이 기기 보관함에 저장됨/.test(pAfterHide.saveText) && /계정 DB 미동기화/.test(pAfterHide.saveText) && !pAfterHide.saveText.includes('계정 DB에 저장됨'), pAfterHide.saveText);
+    check('6p: pagehide 뒤 추가 DB 요청 없음(총 1건 유지)', pPosts === 1);
+
+    /* 합성 BFCache 복귀(pageshow persisted=true) — 보관함 미동기화 스냅샷을 계정 DB 동기화 대기로 재큐 */
+    pHeld = new Promise((resolve) => { pRelease = resolve; }); pHoldNext = true;
+    const pShowStart = await pP.evaluate(() => {
+      window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+      const S = window.HLR._state(); const keys = Object.keys(S.pending); const rec = keys.length ? S.pending[keys[0]] : null;
+      return { count: keys.length, uid: rec ? rec.uid : '', epoch: rec ? rec.epoch : 0, stateEpoch: S.epoch, seq: rec ? rec.seq : 0, durable: rec ? rec.durable === true : false, status: rec && rec.snapshot && rec.snapshot.items[0] ? rec.snapshot.items[0].status : '', dirty: S.dirty };
+    });
+    check('6p: 합성 BFCache 복귀 → 현재 계정·epoch 대기 레코드 재큐(최신 스냅샷·durable=true·dirty=true)', pShowStart.count === 1 && pShowStart.uid === TEST_UID && pShowStart.epoch === pShowStart.stateEpoch && pShowStart.seq > pAfterHide.metaSeq && pShowStart.durable === true && pShowStart.status === 'compliant' && pShowStart.dirty === true, JSON.stringify(pShowStart));
+    for (let i = 0; i < 80 && pPosts < 2; i++) await pP.waitForTimeout(100);
+    await pP.waitForFunction(() => { const S = window.HLR._state(); return S.saving === true && Object.keys(S.inflight).length === 1; }, null, { timeout: 5000 });
+    /* 전송 중(in-flight) 같은 내용으로 pageshow 재발생 → 재큐·중복 전송 없음 */
+    const pShowDup = await pP.evaluate(() => {
+      window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+      const S = window.HLR._state(); const keys = Object.keys(S.pending); const rec = keys.length ? S.pending[keys[0]] : null;
+      return { count: keys.length, inflightCount: Object.keys(S.inflight).length, seq: rec ? rec.seq : 0, durable: rec ? rec.durable === true : false, status: rec && rec.snapshot && rec.snapshot.items[0] ? rec.snapshot.items[0].status : '' };
+    });
+    check('6p: in-flight 중 pageshow 재발생 → 중복 재큐 0(대기 1·같은 seq·durable 유지·DB 요청 2건뿐)', pShowDup.count === 1 && pShowDup.inflightCount === 1 && pShowDup.seq === pShowStart.seq && pShowDup.durable === true && pShowDup.status === 'compliant' && pPosts === 2, JSON.stringify(pShowDup) + ' posts=' + pPosts);
+    pRelease();
+    await pP.waitForFunction(() => { const S = window.HLR._state(); return S.flushing === false && S.saving === false && Object.keys(S.pending).length === 0 && Object.keys(S.inflight).length === 0; }, null, { timeout: 8000 });
+    await pP.waitForFunction(() => /계정 DB에 저장됨/.test((document.getElementById('lrSaveState') || {}).textContent || ''), null, { timeout: 8000 });
+    const pSynced = await pP.evaluate((uid) => {
+      const S = window.HLR._state();
+      const raw = localStorage.getItem('hsehub.legalreg.local.u.' + encodeURIComponent(uid).slice(0, 80) + '.v1');
+      let local = null; try { local = raw ? JSON.parse(raw) : null; } catch (e) { local = null; }
+      const m = local && local.meta && local.meta['2026:H2'];
+      return { pendingCount: Object.keys(S.pending).length, localUnsyncedPending: S.localUnsyncedPending, metaUnsynced: !!(m && m.unsynced), saveText: (document.getElementById('lrSaveState') || {}).textContent || '' };
+    }, TEST_UID);
+    check('6p: 재큐 DB 저장 성공 → 최신 바이트 계정 DB 반영(준수) · 미동기화 해제 · 라벨 계정 DB에 저장됨 · DB 요청 1건 추가(중복 0)', rowsP[0].data.items[0].status === 'compliant' && pPosts === 2 && pSynced.pendingCount === 0 && pSynced.localUnsyncedPending === 0 && pSynced.metaUnsynced === false && /계정 DB에 저장됨/.test(pSynced.saveText) && !/미동기화/.test(pSynced.saveText), JSON.stringify(pSynced) + ` posts=${pPosts} status=${rowsP[0].data.items[0].status}`);
+    /* 동기화 완료 뒤 pageshow 재발생 → 재큐 없음 */
+    const pShowNoop = await pP.evaluate(() => {
+      window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+      const S = window.HLR._state();
+      return { count: Object.keys(S.pending).length, localUnsyncedPending: S.localUnsyncedPending };
+    });
+    check('6p: 동기화 완료 뒤 pageshow 재발생 → 재큐·추가 요청 0', pShowNoop.count === 0 && pShowNoop.localUnsyncedPending === 0 && pPosts === 2, JSON.stringify(pShowNoop));
+
+    /* 최신 편집 보호 — BFCache 복귀 시 보관본(옛 스냅샷)이 더 새로운 대기 편집을 덮지 않는다 */
+    await pP.locator('#lrList .lr-item').first().locator('[data-lr-act="status"][data-lr-val="noncompliant"]').click();
+    const pOldLocal = await pP.evaluate((uid) => {
+      window.dispatchEvent(new Event('pagehide'));
+      const S = window.HLR._state();
+      const raw = localStorage.getItem('hsehub.legalreg.local.u.' + encodeURIComponent(uid).slice(0, 80) + '.v1');
+      let local = null; try { local = raw ? JSON.parse(raw) : null; } catch (e) { local = null; }
+      const m = local && local.meta && local.meta['2026:H2'];
+      const p = local && local.periods && local.periods['2026:H2'];
+      return { pendingCount: Object.keys(S.pending).length, metaSeq: m && m.seq ? m.seq : 0, unsynced: !!(m && m.unsynced), status: p && p.items && p.items[0] ? p.items[0].status : '' };
+    }, TEST_UID);
+    check('6p(최신 편집 보호) 준비: 옛 보관본(미준수·unsynced) + 대기 0', pOldLocal.pendingCount === 0 && pOldLocal.unsynced === true && pOldLocal.metaSeq > 0 && pOldLocal.status === 'noncompliant', JSON.stringify(pOldLocal));
+    await pP.locator('#lrList .lr-item').first().locator('[data-lr-act="status"][data-lr-val="partial"]').click();
+    const pNewEditBefore = await pP.evaluate(() => {
+      const S = window.HLR._state(); const keys = Object.keys(S.pending); const rec = keys.length ? S.pending[keys[0]] : null;
+      return { count: keys.length, seq: rec ? rec.seq : 0, durable: rec ? rec.durable === true : false, status: rec && rec.snapshot && rec.snapshot.items[0] ? rec.snapshot.items[0].status : '' };
+    });
+    const pNewEditAfter = await pP.evaluate(() => {
+      window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+      const S = window.HLR._state(); const keys = Object.keys(S.pending); const rec = keys.length ? S.pending[keys[0]] : null;
+      return { count: keys.length, seq: rec ? rec.seq : 0, durable: rec ? rec.durable === true : false, status: rec && rec.snapshot && rec.snapshot.items[0] ? rec.snapshot.items[0].status : '' };
+    });
+    check('6p(최신 편집 보호): pageshow 복귀가 더 새로운 대기 편집(일부미흡)을 옛 보관본으로 덮지 않는다(seq·스냅샷 유지)', pNewEditBefore.count === 1 && pNewEditAfter.count === 1 && pNewEditAfter.seq === pNewEditBefore.seq && pNewEditAfter.status === 'partial' && pNewEditBefore.status === 'partial' && pNewEditBefore.seq > pOldLocal.metaSeq, JSON.stringify({ before: pNewEditBefore, after: pNewEditAfter, oldSeq: pOldLocal.metaSeq }));
+    for (let i = 0; i < 80 && pPosts < 3; i++) await pP.waitForTimeout(100);
+    await pP.waitForFunction(() => { const S = window.HLR._state(); return S.flushing === false && S.saving === false && Object.keys(S.pending).length === 0; }, null, { timeout: 8000 });
+    check('6p(최신 편집 보호): 최신 편집이 계정 DB에 저장(일부미흡) · 추가 요청 1건뿐 · JS 오류 0', rowsP[0].data.items[0].status === 'partial' && pPosts === 3 && pErrors.length === 0, `posts=${pPosts} status=${rowsP[0].data.items[0].status} errors=${pErrors.join(' | ').slice(0, 200)}`);
+    await ctxP.close();
+  }
+
+  /* 6q) R8 전체 새로고침 복구 — pagehide 로컬 보관(미동기화) 뒤 새 문서 로드 → loadMemberData 가 보관본을 다시 계정 DB로 저장 */
+  {
+    const rowsQ = [];
+    let qPosts = 0;
+    const ctxQ = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    await ctxQ.route('**://brvimcswnwizbmipukpe.supabase.co/**', (route) => route.abort());
+    await ctxQ.route('**://brvimcswnwizbmipukpe.supabase.co/rest/v1/hse_legal_registers**', async (route) => {
+      const req = route.request();
+      if (req.method() === 'GET') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(rowsQ) });
+      qPosts++;
+      let payload = null; try { payload = JSON.parse(req.postData() || 'null'); } catch (e) { payload = null; }
+      const arr = Array.isArray(payload) ? payload : [payload];
+      const row = arr[0] || {};
+      const now = new Date().toISOString();
+      let saved = rowsQ.find((r) => r.user_id === row.user_id && r.period_year === row.period_year && r.period_half === row.period_half);
+      if (saved) { saved.data = row.data; saved.updated_at = now; }
+      else { saved = { id: 'row-q' + (rowsQ.length + 1), user_id: row.user_id, period_year: row.period_year, period_half: row.period_half, data: row.data, updated_at: now }; rowsQ.push(saved); }
+      return route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify(saved) });
+    });
+    const pQ = await ctxQ.newPage();
+    const qErrors = [];
+    pQ.on('pageerror', (e) => qErrors.push(String(e && e.message || e)));
+    await pQ.goto(`${BASE}/index.html#checklist`, { waitUntil: 'domcontentloaded' });
+    await pQ.waitForSelector('#legalRegApp[data-lr-mode="guest"]', { timeout: 20000 });
+    await loginMember(pQ);
+    await pQ.waitForSelector('#legalRegApp[data-lr-mode="member"]', { timeout: 15000 });
+    await pQ.waitForFunction(() => { const st = document.getElementById('lrSaveState'); return st && /자동 저장|계정 DB/.test(st.textContent || ''); }, null, { timeout: 8000 });
+    await pQ.click('#lrRecBox [data-lr-rec="osh"] [data-lr-act="add-law"]');
+    for (let i = 0; i < 80 && qPosts < 1; i++) await pQ.waitForTimeout(100);
+    await pQ.waitForFunction(() => /계정 DB에 저장됨/.test((document.getElementById('lrSaveState') || {}).textContent || ''), null, { timeout: 8000 });
+    await pQ.waitForTimeout(200);
+    await pQ.locator('#lrList .lr-item').first().locator('[data-lr-act="status"][data-lr-val="compliant"]').click();
+    const qAfterHide = await pQ.evaluate((uid) => {
+      window.dispatchEvent(new Event('pagehide'));
+      const S = window.HLR._state();
+      const raw = localStorage.getItem('hsehub.legalreg.local.u.' + encodeURIComponent(uid).slice(0, 80) + '.v1');
+      let local = null; try { local = raw ? JSON.parse(raw) : null; } catch (e) { local = null; }
+      const m = local && local.meta && local.meta['2026:H2'];
+      const p = local && local.periods && local.periods['2026:H2'];
+      return { pendingCount: Object.keys(S.pending).length, localUnsyncedPending: S.localUnsyncedPending, unsynced: !!(m && m.unsynced), metaSeq: m && m.seq ? m.seq : 0, status: p && p.items && p.items[0] ? p.items[0].status : '', saveText: (document.getElementById('lrSaveState') || {}).textContent || '' };
+    }, TEST_UID);
+    check('6q 준비: pagehide 로컬 보관(미동기화·준수) · 대기 0 · 라벨 기기 보관함/미동기화', qAfterHide.pendingCount === 0 && qAfterHide.localUnsyncedPending === 1 && qAfterHide.unsynced === true && qAfterHide.metaSeq > 0 && qAfterHide.status === 'compliant' && /이 기기 보관함에 저장됨/.test(qAfterHide.saveText) && !qAfterHide.saveText.includes('계정 DB에 저장됨') && qPosts === 1, JSON.stringify(qAfterHide));
+
+    /* 전체 새로고침(새 문서) → 정회원 재로그인 → 로컬 보관본 복원·계정 DB 재저장 */
+    await pQ.reload({ waitUntil: 'domcontentloaded' });
+    await pQ.waitForSelector('#legalRegApp[data-lr-mode="guest"]', { timeout: 20000 });
+    await loginMember(pQ);
+    await pQ.waitForSelector('#legalRegApp[data-lr-mode="member"]', { timeout: 15000 });
+    for (let i = 0; i < 100 && qPosts < 2; i++) await pQ.waitForTimeout(100);
+    await pQ.waitForFunction(() => { const S = window.HLR._state(); return S.flushing === false && S.saving === false && Object.keys(S.pending).length === 0; }, null, { timeout: 8000 });
+    await pQ.waitForFunction(() => /계정 DB에 저장됨/.test((document.getElementById('lrSaveState') || {}).textContent || ''), null, { timeout: 8000 });
+    const qDone = await pQ.evaluate((uid) => {
+      const S = window.HLR._state();
+      const raw = localStorage.getItem('hsehub.legalreg.local.u.' + encodeURIComponent(uid).slice(0, 80) + '.v1');
+      let local = null; try { local = raw ? JSON.parse(raw) : null; } catch (e) { local = null; }
+      const m = local && local.meta && local.meta['2026:H2'];
+      return { pendingCount: Object.keys(S.pending).length, localUnsyncedPending: S.localUnsyncedPending, unsynced: !!(m && m.unsynced), saveText: (document.getElementById('lrSaveState') || {}).textContent || '', listStatus: (document.querySelector('#lrList .lr-item [data-lr-act="status"][data-lr-val="compliant"]') || {}).className || '', kpiTotal: ((document.getElementById('lrKpiTotal') || {}).textContent || '').replace(/\s+/g, '') };
+    }, TEST_UID);
+    check('6q: 전체 새로고침 뒤 로컬 보관본이 계정 DB로 복원(준수 반영) · 미동기화 해제 · 라벨 계정 DB에 저장됨', qPosts === 2 && rowsQ.length === 1 && rowsQ[0].data.items.length === 5 && rowsQ[0].data.items[0].status === 'compliant' && qDone.pendingCount === 0 && qDone.localUnsyncedPending === 0 && qDone.unsynced === false && /계정 DB에 저장됨/.test(qDone.saveText) && !/미동기화/.test(qDone.saveText) && qDone.kpiTotal === '5건', JSON.stringify(qDone) + ` posts=${qPosts}`);
+    check('6q: 새 문서 화면에도 최신 상태 반영(일부미흡 표시) · JS 오류 0', /is-on/.test(qDone.listStatus) && qErrors.length === 0, `cls=${qDone.listStatus} errors=${qErrors.join(' | ').slice(0, 200)}`);
+    await ctxQ.close();
+  }
+
   section('결과');
   console.log(`\n────────────────────────────\n결과: ${passed}/${passed + failed} 통과 · 실패 ${failed}`);
   if (failed) { console.log('실패 목록:\n - ' + failures.join('\n - ')); process.exitCode = 1; }

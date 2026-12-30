@@ -830,6 +830,7 @@
     saving: false, dirty: false, saveTimer: null,
     pending: {}, pendingSeq: 0, inflight: {}, flushing: false, flushAgain: false, manualToast: false,
     lastSaveFailed: false, lastSaveError: '', restoredUnsynced: 0, memoryOnlyPending: 0,
+    localUnsyncedPending: 0, localUnsyncedAt: '',
     lastSavedAt: '', lastSavedTo: '', sub: 'legal'
   };
 
@@ -1007,6 +1008,25 @@
     if (typeof o.seq === 'number') store.meta[k].seq = o.seq;
     return lsSet(localKey(uid), JSON.stringify({ v: 2, periods: store.periods, meta: store.meta }));
   }
+  /* 이 계정의 기기 보관함에 남은 '미동기화'(unsynced) 스냅샷 요약 — 로컬 내구성과 계정 DB 동기화를 구분한다.
+     기기 보관함에만 있고 아직 계정 DB에 못 올린 스냅샷의 건수·최신 시각·seq 를 돌려준다. */
+  function localUnsyncedSummary(uid) {
+    var out = { count: 0, latestAt: '', latestSeq: 0, keys: {} };
+    if (!uid) return out;
+    var store = loadLocalStore(uid);
+    Object.keys(store.meta).forEach(function (k) {
+      var m = store.meta[k];
+      if (!m || m.unsynced !== true) return;
+      if (!store.periods[k] || typeof store.periods[k] !== 'object') return;
+      out.count++;
+      var sq = Number(m.seq) || 0;
+      var at = String(m.savedAt || '');
+      out.keys[k] = { seq: sq, savedAt: at };
+      if (sq > out.latestSeq) out.latestSeq = sq;
+      if (at > out.latestAt) out.latestAt = at;
+    });
+    return out;
+  }
 
   async function loadMemberData(uid, epoch) {
     S.periods = {};
@@ -1088,6 +1108,15 @@
     if (S.saving) { el.textContent = '저장 중…'; return; }
     if (S.lastSaveFailed) { el.textContent = '저장 실패 — 계정 DB에도 이 기기 보관함에도 저장하지 못했습니다'; el.classList.add('is-warn'); return; }
     if (S.dirty) { el.textContent = S.dbState === 'local' ? '이 기기 보관함에 저장 대기 중…' : '저장 대기 중…'; return; }
+    /* 로컬 보관 상태와 계정 DB 동기화 완료 상태를 구분한다 — 기기 보관함에만 남은 미동기화 스냅샷이 있는데
+       이전 계정 DB 저장 시각을 '계정 DB에 저장됨'으로 잘못 표시하지 않는다(이탈 pagehide 보관·동기화 실패 포함). */
+    var loc = (S.auth.mode === 'member' && S.auth.uid) ? localUnsyncedSummary(S.auth.uid) : { count: 0, latestAt: '' };
+    if (loc.count > 0) {
+      var lhm = loc.latestAt.length >= 16 ? loc.latestAt.slice(11, 16) : '';
+      el.textContent = '이 기기 보관함에 저장됨 — 계정 DB 미동기화' + (lhm ? ' · ' + lhm : '');
+      el.classList.add('is-warn');
+      return;
+    }
     if (S.lastSavedAt) {
       var t = String(S.lastSavedAt);
       var hm = t.length >= 16 ? t.slice(11, 16) : '';
@@ -1109,6 +1138,10 @@
     S.dirty = sum.dirty;
     /* 소유자·epoch 구분 없이 어디에도 내구 저장되지 않은(메모리에만 있는) 대기 레코드 수 */
     S.memoryOnlyPending = memOnly;
+    /* 현재 계정 기기 보관함에 남은 미동기화 스냅샷 — 로컬 보관 상태와 계정 DB 동기화 완료 상태를 구분한다 */
+    var loc = (S.auth.mode === 'member' && S.auth.uid) ? localUnsyncedSummary(S.auth.uid) : { count: 0, latestAt: '' };
+    S.localUnsyncedPending = loc.count;
+    S.localUnsyncedAt = loc.latestAt;
   }
   /* 스냅샷 내용 지문 — updatedAt 같은 저장 시각을 빼고 정확한 스냅샷 바이트(내용)가 같은지 비교한다.
      내구성(durable)·경고(memoryOnly)는 키가 아니라 이 스냅샷 내용에 속한다. */
@@ -1336,6 +1369,48 @@
       renderSaveState();
     }
   }
+  /* BFCache 복귀(pageshow — 같은 문서로 되돌아온 경우) 시 현재 계정의 기기 보관함에 남은 미동기화 스냅샷을
+     다시 계정 DB 동기화 대기(requeue)로 올린다. 이미 대기·전송 중인 레코드나 더 새로운 편집은 덮지 않고
+     중복 저장을 만들지 않는다. 내용이 정확히 같은 스냅샷이면 로컬 내구성만 다시 확인한다. */
+  function resumeUnsyncedPending() {
+    if (!S.booted || !S.lawsData) return 0;
+    if (S.auth.mode !== 'member' || !S.auth.uid) return 0;
+    if (S.dbState === 'pending') return 0;   /* 인증 전환·초기 불러오기 중에는 loadMemberData 가 복원한다 */
+    var uid = S.auth.uid;
+    var store = loadLocalStore(uid);
+    var requeued = 0, rehydrated = 0;
+    Object.keys(store.meta).forEach(function (k) {
+      var m = store.meta[k];
+      if (!m || m.unsynced !== true) return;
+      var snap = store.periods[k];
+      if (!snap || typeof snap !== 'object') return;
+      var pk = pendingKey(uid, k);
+      var live = S.pending[pk] || null;
+      var inflight = !!S.inflight[pk];
+      if (live) {
+        /* 내용이 정확히 같은 스냅샷이면 재큐·중복 전송 없이 로컬 내구성 메타데이터만 복구 */
+        if (snapshotSig(live.snapshot) === snapshotSig(snap)) {
+          if (live.durable !== true || live.memoryOnly === true || live.failed === true) {
+            live.durable = true; live.memoryOnly = false; live.failed = false;
+            rehydrated++;
+          }
+          return;
+        }
+        /* 전송 중이거나 더 새로운 편집(높은 seq)이 이미 대기 중이면 보관본으로 덮지 않는다 */
+        if (inflight) return;
+        if ((live.seq || 0) >= (Number(m.seq) || 0)) return;
+      }
+      if (inflight) return;
+      var p = normalizePeriod(snap, snap.year, snap.half);
+      var rec = queuePending(uid, p, k, S.epoch);
+      if (!rec) return;
+      rec.durable = true;   /* 기기 보관함에 실제로 저장된 스냅샷 — 로컬 내구성 확인(계정 DB 동기화는 대기) */
+      requeued++;
+    });
+    if (requeued || rehydrated) { refreshDirtyFlag(); renderSaveState(); }
+    if (requeued) scheduleSave();
+    return requeued;
+  }
   /* 내구 저장이 확인되지 않은 저장 대기 스냅샷을 페이지 이탈 전에 알리고(beforeunload),
      떠날 때 기기 보관함 저장을 한 번 더 시도한다(pagehide) — 메모리 전용·전송 중·방금 편집한 새 스냅샷 포함 */
   function persistMemoryOnlyPending() {
@@ -1364,6 +1439,8 @@
     refreshDirtyFlag();
     var anyLeft = Object.keys(S.pending).some(function (k) { var r = S.pending[k]; return !!r && (r.failed === true || r.memoryOnly === true); });
     if (!anyLeft && S.lastSaveFailed) { S.lastSaveFailed = false; S.lastSaveError = ''; }
+    /* pagehide 로 기기 보관함에만 저장(미동기화)된 상태를 화면 라벨에도 바로 반영한다 */
+    renderSaveState();
   }
   function bindUnloadGuard() {
     if (!root || typeof root.addEventListener !== 'function') return;
@@ -1376,6 +1453,7 @@
       return '';
     });
     root.addEventListener('pagehide', function () { persistMemoryOnlyPending(); });
+    root.addEventListener('pageshow', function () { resumeUnsyncedPending(); });
   }
   async function saveNow(manual) {
     if (!isEditable()) return;
