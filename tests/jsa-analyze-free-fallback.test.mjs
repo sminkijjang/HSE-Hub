@@ -19,6 +19,10 @@
  *   D. R2 — 무료 모델 허용 목록(비승인 설정 → 제공자 호출 0건 거부) · serverDetail 정제
  *      (승인 모델 ID·고정 사유 코드만) · 실제 HTTP dispatch 하드 상한 14회(PR77-CALL-BOUND-14:
  *      Gemini 400/Groq 500/OpenRouter 429 경계 fixture 전/후 실측 14·10·7회).
+ *   E. R3 — CAP-BOUND-01: JSA_MAX_PROVIDER_ATTEMPTS 는 정수 1..14 하향 전용(15·999·abc·
+ *      1.5·0·-1 등 비정수/상향 설정 → 제공자 호출 0건 · attempt_cap_config_invalid ·
+ *      기본 14 유지) · 빈/공백 model override 는 미설정(기본 승인 모델과 동일 동작) ·
+ *      override 가 용도(비전/텍스트) 허용 목록과 맞아야 함(텍스트 전용 모델의 비전 자리 거부).
  *
  * 가상 시계로 api/jsa-analyze.js 를 그대로 실행한다(외부 AI 호출 없음 · 유료 API 0).
  */
@@ -497,11 +501,156 @@ console.log('\n[D] R2 — 무료 모델 허용 목록 · serverDetail 정제 · 
     assert.match(src2, /GEMINI_FREE_MODELS = \['gemini-3\.5-flash', 'gemini-3\.6-flash', 'gemini-3\.5-flash-lite'\]/);
     assert.match(src2, /GROQ_FREE_MODELS = \['qwen\/qwen3\.8-27b', 'llama-3\.3-70b-versatile'\]/);
     assert.match(src2, /OPENROUTER_FREE_MODELS = \['nvidia\/nemotron-3\.5-super-vl:free', 'google\/gemma-4-31b-it:free', 'google\/gemma-4-26b-a4b-it:free', 'meta-llama\/llama-3\.3-70b-instruct:free'\]/);
-    assert.match(src2, /JSA_MAX_PROVIDER_ATTEMPTS\) \|\| 14/);
+    /* R3 CAP-BOUND-01: 상한은 정수 1..14 하향 전용(하드 천장 상수 14 · 파서 · 설정 오류 코드) */
+    assert.match(src2, /MAX_PROVIDER_ATTEMPTS_CEILING = 14/);
+    assert.match(src2, /MIN_PROVIDER_ATTEMPTS = 1/);
+    assert.match(src2, /parseProviderAttemptCap\(process\.env\.JSA_MAX_PROVIDER_ATTEMPTS\)/);
+    assert.match(src2, /error: 'attempt_cap_config_invalid'/);
+    assert.doesNotMatch(src2, /Math\.min\(60/);
+    /* R3: 용도별(비전/텍스트) 모델 allowlist와 공백 override 정규화 */
+    assert.match(src2, /GROQ_VISION_FREE_MODELS = \['qwen\/qwen3\.8-27b'\]/);
+    assert.match(src2, /OPENROUTER_VISION_FREE_MODELS = \['nvidia\/nemotron-3\.5-super-vl:free', 'google\/gemma-4-31b-it:free', 'google\/gemma-4-26b-a4b-it:free'\]/);
+    assert.match(src2, /function cleanModelEnv\(v\)/);
     assert.match(src2, /if \(!attemptGuard\(attempts\)\) return \{ ok: false, status: 0, reason: 'attempt_cap' \}/);
     assert.match(src2, /if \(!attemptGuard\(opts && opts\.attempts\)\) return \{ ok: false, status: 0, reason: 'attempt_cap' \}/);
     assert.match(src2, /serverDetail: sanitizeServerDetail\(lastErr\) \|\| undefined/);
     assert.match(src2, /error: 'free_model_not_allowed'/);
+  });
+}
+
+/* ================================================================ E. R3 — CAP-BOUND-01 · override 정합 */
+console.log('\n[E] R3 — 호출 상한 정수 1..14 하향 전용 · 빈 override 기본값 일치 · 용도별 모델 호환');
+{
+  /* E-1. 유효한 하향 상한 경계: 1 · 14(천장) · 기본값 유지(14) */
+  const E1a = await runAnalyze({
+    body: TEXT_BODY, modelEnv: { JSA_MAX_PROVIDER_ATTEMPTS: '1' },
+    gemini: { mode: 'status', status: 400 }, groq: { mode: 'status', status: 500 }, openrouter: { mode: 'status', status: 429 }
+  });
+  t('상한 1(하한 경계) → 실제 dispatch 정확히 1회에서 차단 · attempt_cap · 호출 0은 아님', () => {
+    assert.equal(E1a.status, 200);
+    assert.equal(E1a.out.ok, false);
+    assert.equal(E1a.calls.length, 1, 'total=' + E1a.calls.length);
+    assert.equal(E1a.count.gemini, 1);
+    assert.match(String(E1a.out.serverDetail || ''), /attempt_cap/);
+  });
+
+  const E1b = await runAnalyze({
+    body: TEXT_BODY, modelEnv: { JSA_MAX_PROVIDER_ATTEMPTS: '14' },
+    gemini: { mode: 'status', status: 400 }, groq: { mode: 'status', status: 500 }, openrouter: { mode: 'status', status: 429 }
+  });
+  t('상한 14(천장 경계, 명시 설정) → 400/500/429 경계 fixture 실측 14회 그대로(9·2·3)', () => {
+    assert.equal(E1b.calls.length, 14, 'total=' + E1b.calls.length);
+    assert.equal(E1b.count.gemini, 9);
+    assert.equal(E1b.count.groq, 2);
+    assert.equal(E1b.count.openrouter, 3);
+  });
+
+  /* 빈 값·공백만 있는 상한 설정은 미설정과 같은 기본 14 */
+  for (const raw of ['', '   ']) {
+    const E1c = await runAnalyze({
+      body: TEXT_BODY, modelEnv: { JSA_MAX_PROVIDER_ATTEMPTS: raw },
+      gemini: { mode: 'status', status: 400 }, groq: { mode: 'status', status: 500 }, openrouter: { mode: 'status', status: 429 }
+    });
+    t('상한 설정 ' + JSON.stringify(raw) + '(빈/공백) → 미설정과 동일 · 기본 14회 유지(커버리지 축소 0)', () => {
+      assert.equal(E1c.out.ok, false);
+      assert.equal(E1c.calls.length, 14, 'total=' + E1c.calls.length);
+      assert.equal(E1c.count.gemini, 9);
+      assert.equal(E1c.count.groq, 2);
+      assert.equal(E1c.count.openrouter, 3);
+    });
+  }
+
+  /* 앞뒤 공백이 있는 정수는 제거 후 정상 하향 적용 */
+  const E1d = await runAnalyze({
+    body: TEXT_BODY, modelEnv: { JSA_MAX_PROVIDER_ATTEMPTS: ' 5 ' },
+    gemini: { mode: 'status', status: 400 }, groq: { mode: 'status', status: 500 }, openrouter: { mode: 'status', status: 429 }
+  });
+  t('상한 " 5 "(앞뒤 공백) → 5회 하향 적용', () => {
+    assert.equal(E1d.calls.length, 5, 'total=' + E1d.calls.length);
+  });
+
+  /* E-2. 상한 상향 · 비정수 · 0 · 음수 · NaN 류 → 제공자 호출 0건 즉시 거부(천장 14 강제) */
+  for (const raw of ['15', '999', 'abc', '1.5', '0', '-1', 'NaN', '1e1', '10px', '14.0', '+10', '0xE']) {
+    const R = await runAnalyze({
+      body: TEXT_BODY, modelEnv: { JSA_MAX_PROVIDER_ATTEMPTS: raw },
+      gemini: { mode: 'ok' }, groq: { mode: 'ok' }, openrouter: { mode: 'ok' }
+    });
+    t('상한 설정 ' + JSON.stringify(raw) + ' → 허용 범위(정수 1..14) 밖 · 제공자 호출 0건 · attempt_cap_config_invalid', () => {
+      assert.equal(R.status, 200);
+      assert.equal(R.out.ok, false);
+      assert.equal(R.out.error, 'attempt_cap_config_invalid');
+      assert.equal(R.calls.length, 0, 'calls=' + R.calls.length);
+      assert.equal(R.out.fallbackOccurred, false);
+      assert.ok(!JSON.stringify(R.out).includes(raw), 'raw 설정값이 응답에 나오면 안 된다: ' + raw);
+    });
+  }
+
+  /* E-3. 빈/공백 model override — 검증과 모델 선택이 같은 '미설정' 기준(기본 승인 무료 모델 사용) */
+  for (const raw of ['', '   ']) {
+    const B1 = await runAnalyze({ body: TEXT_BODY, modelEnv: { JSA_MODEL: raw }, gemini: { mode: 'ok' } });
+    t('JSA_MODEL=' + JSON.stringify(raw) + ' → 기본 Gemini 무료 목록으로 성공(gemini-3.5-flash)', () => {
+      assert.equal(B1.out.ok, true);
+      assert.equal(B1.out.provider, 'gemini');
+      assert.equal(B1.out.model, 'gemini-3.5-flash');
+      assert.equal(B1.count.gemini, 1);
+    });
+    const B2 = await runAnalyze({ body: TEXT_BODY, modelEnv: { JSA_GROQ_MODEL: raw }, gemini: { mode: 'hang' }, groq: { mode: 'ok' } });
+    t('JSA_GROQ_MODEL=' + JSON.stringify(raw) + ' → 기본 Groq 비전 무료 모델(qwen/qwen3.8-27b)로 성공', () => {
+      assert.equal(B2.out.ok, true);
+      assert.equal(B2.out.provider, 'groq');
+      assert.equal(B2.out.model, 'qwen/qwen3.8-27b');
+    });
+    const B3 = await runAnalyze({ body: TEXT_BODY, modelEnv: { JSA_OPENROUTER_MODEL: raw }, gemini: { mode: 'hang' }, groq: { mode: 'status', status: 429 }, openrouter: { mode: 'ok' } });
+    t('JSA_OPENROUTER_MODEL=' + JSON.stringify(raw) + ' → 기본 OpenRouter 비전 :free 목록 첫 모델로 성공', () => {
+      assert.equal(B3.out.ok, true);
+      assert.equal(B3.out.provider, 'openrouter');
+      assert.equal(B3.out.model, 'nvidia/nemotron-3.5-super-vl:free');
+    });
+    const B4 = await runAnalyze({ body: { mode: 'split', sourceText: '1. 펌프 정비\n2. 배관 교체' }, modelEnv: { JSA_GROQ_TEXT_MODEL: raw }, gemini: { mode: 'hang' }, groq: { mode: 'ok' }, openrouter: { mode: 'status', status: 429 } });
+    t('JSA_GROQ_TEXT_MODEL=' + JSON.stringify(raw) + ' → 텍스트 분리 기본 Groq 모델(llama-3.3-70b-versatile)로 요청', () => {
+      const gq = B4.calls.filter((c) => c.kind === 'groq');
+      assert.equal(gq.length, 1, 'groq calls=' + gq.length);
+      assert.equal(gq[0].model, 'llama-3.3-70b-versatile');
+    });
+  }
+
+  /* 앞뒤 공백이 있는 승인 override 는 trim 후 검증·선택 모두 일치 */
+  const TR = await runAnalyze({ body: TEXT_BODY, modelEnv: { JSA_MODEL: '  gemini-3.6-flash  ' }, gemini: { mode: 'ok' } });
+  t('JSA_MODEL="  gemini-3.6-flash  " → trim 후 승인 목록 통과 · 공백 없는 모델 ID로 dispatch', () => {
+    assert.equal(TR.out.ok, true);
+    assert.equal(TR.out.model, 'gemini-3.6-flash');
+    assert.ok(TR.calls.every((c) => c.model === 'gemini-3.6-flash'));
+  });
+
+  /* E-4. 모달리티 정합 — 텍스트 전용 모델을 비전 자리 override 로 넣으면 거부(호출 0) */
+  const M1 = await runAnalyze({ body: TEXT_BODY, modelEnv: { JSA_GROQ_MODEL: 'llama-3.3-70b-versatile' }, gemini: { mode: 'ok' }, groq: { mode: 'ok' } });
+  t('JSA_GROQ_MODEL=llama-3.3-70b-versatile(텍스트 전용) → 비전 자리 승인 목록 밖 · 호출 0건 거부', () => {
+    assert.equal(M1.out.ok, false);
+    assert.equal(M1.out.error, 'free_model_not_allowed');
+    assert.equal(M1.calls.length, 0, 'calls=' + M1.calls.length);
+  });
+  const M2 = await runAnalyze({ body: TEXT_BODY, modelEnv: { JSA_OPENROUTER_MODEL: 'meta-llama/llama-3.3-70b-instruct:free' }, gemini: { mode: 'ok' }, openrouter: { mode: 'ok' } });
+  t('JSA_OPENROUTER_MODEL=meta-llama/llama-3.3-70b-instruct:free(텍스트 전용) → 비전 자리 승인 목록 밖 · 호출 0건 거부', () => {
+    assert.equal(M2.out.ok, false);
+    assert.equal(M2.out.error, 'free_model_not_allowed');
+    assert.equal(M2.calls.length, 0, 'calls=' + M2.calls.length);
+  });
+
+  /* 비전 모델을 텍스트 자리(JSA_GROQ_TEXT_MODEL)에 쓰는 것은 호환(텍스트 가능) — 정상 동작 */
+  const M3 = await runAnalyze({ body: { mode: 'split', sourceText: '1. 펌프 정비\n2. 배관 교체' }, modelEnv: { JSA_GROQ_TEXT_MODEL: 'qwen/qwen3.8-27b' }, gemini: { mode: 'hang' }, groq: { mode: 'ok' }, openrouter: { mode: 'status', status: 429 } });
+  t('JSA_GROQ_TEXT_MODEL=qwen/qwen3.8-27b(텍스트 호환) → 허용 · 텍스트 분리 Groq 요청에 그 모델 사용', () => {
+    assert.notEqual(M3.out.error, 'free_model_not_allowed');
+    const gq = M3.calls.filter((c) => c.kind === 'groq');
+    assert.equal(gq.length, 1, 'groq calls=' + gq.length);
+    assert.equal(gq[0].model, 'qwen/qwen3.8-27b');
+  });
+
+  /* 비전 승인 모델을 비전 자리 override 로 쓰면 정상 동작 */
+  const M4 = await runAnalyze({ body: TEXT_BODY, modelEnv: { JSA_OPENROUTER_MODEL: 'google/gemma-4-31b-it:free' }, gemini: { mode: 'hang' }, groq: { mode: 'status', status: 429 }, openrouter: { mode: 'ok' } });
+  t('JSA_OPENROUTER_MODEL=google/gemma-4-31b-it:free(비전 :free) → 승인 · 그 모델로 성공', () => {
+    assert.equal(M4.out.ok, true);
+    assert.equal(M4.out.provider, 'openrouter');
+    assert.equal(M4.out.model, 'google/gemma-4-31b-it:free');
   });
 }
 

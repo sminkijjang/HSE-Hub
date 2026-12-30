@@ -20,9 +20,14 @@ const ES = require('./_eval-score');
 const COV = require('./_jsa-coverage');
 
 const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models';
+/* [R3] 환경변수 override 정규화 — 앞뒤 공백을 제거하고, 공백만 있는 값은 '미설정'으로 본다.
+   검증(freeModelConfigError)과 모델 선택이 같은 기준을 쓰도록 통일했다(R2 지적: "   " 가
+   검증은 통과하는데 모델 이름으로는 그대로 dispatch 되던 불일치). */
+function cleanModelEnv(v) { const s = v == null ? '' : String(v).trim(); return s || ''; }
+const JSA_MODEL_OVERRIDE = cleanModelEnv(process.env.JSA_MODEL);
 /* 무료 티어에서 실제 응답하는 모델부터. 429/503 이면 같은 모델 1회 재시도 → 다음 모델. */
-const MODELS = process.env.JSA_MODEL
-  ? [process.env.JSA_MODEL]
+const MODELS = JSA_MODEL_OVERRIDE
+  ? [JSA_MODEL_OVERRIDE]
   : ['gemini-3.5-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite'];
 /* ---- 시간 예산: 한 덩어리(전체)가 아니라 공급자별 단계 예산으로 나눈다 ----------------
    기존에는 전체 100초를 Gemini 가 다 쓰면 백업이 남은 시간 20초 미만이라는 이유로
@@ -51,12 +56,14 @@ const GROQ_CALL_MS = 24000;       /* Groq 호출 1회 상한 */
      사진은 백업 단계에서 최대 3장으로 줄여 무료 티어 TPM 한도를 넘기지 않는다.
    · 셋 다 실패해도 안전 뼈대(blankSkeleton)로 200 을 돌려준다(500·빈 화면 없음). */
 const GROQ_ENDPOINT = 'https://api.groq.com/openai/v1/chat/completions';
-const GROQ_VISION_MODELS = process.env.JSA_GROQ_MODEL
-  ? [process.env.JSA_GROQ_MODEL]
+const JSA_GROQ_MODEL_OVERRIDE = cleanModelEnv(process.env.JSA_GROQ_MODEL);
+const GROQ_VISION_MODELS = JSA_GROQ_MODEL_OVERRIDE
+  ? [JSA_GROQ_MODEL_OVERRIDE]
   : ['qwen/qwen3.8-27b'];
 const OPENROUTER_ENDPOINT = 'https://openrouter.ai/api/v1/chat/completions';
-const OPENROUTER_VISION_MODELS = process.env.JSA_OPENROUTER_MODEL
-  ? [process.env.JSA_OPENROUTER_MODEL]
+const JSA_OPENROUTER_MODEL_OVERRIDE = cleanModelEnv(process.env.JSA_OPENROUTER_MODEL);
+const OPENROUTER_VISION_MODELS = JSA_OPENROUTER_MODEL_OVERRIDE
+  ? [JSA_OPENROUTER_MODEL_OVERRIDE]
   : ['nvidia/nemotron-3.5-super-vl:free', 'google/gemma-4-31b-it:free', 'google/gemma-4-26b-a4b-it:free'];
 const OPENROUTER_REFERER = process.env.OPENROUTER_REFERER || 'https://hse-hub-mu.vercel.app';
 /* ---- [R2 FREE-ONLY] 명시적 무료 모델 허용 목록 -----------------------------------
@@ -67,19 +74,28 @@ const OPENROUTER_REFERER = process.env.OPENROUTER_REFERER || 'https://hse-hub-mu
    돌려준다(환경변수 '이름'만 안내하고 raw 값은 응답에 넣지 않는다).
    기본 목록은 위 상수 그대로(승인 목록과 동일한 무료 모델만)다. */
 const GEMINI_FREE_MODELS = ['gemini-3.5-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite'];
+/* [R3] 용도(비전/텍스트)별 승인 목록 — override 가 쓰이는 자리의 모달리티와 맞아야 한다.
+   · Groq 비전 자리(JSA_GROQ_MODEL)에는 비전 무료 모델(qwen/qwen3.8-27b)만 — 텍스트 전용
+     llama-3.3-70b-versatile 은 사진을 못 보내므로 비전 자리에 허용하지 않는다.
+   · Groq 텍스트 자리(JSA_GROQ_TEXT_MODEL)는 텍스트 가능한 무료 모델(qwen 겸용·llama).
+   · OpenRouter 비전 자리(JSA_OPENROUTER_MODEL)에는 비전 :free 3종만 — 텍스트 전용
+     meta-llama/llama-3.3-70b-instruct:free 는 비전 override 로 허용하지 않는다. */
+const GROQ_VISION_FREE_MODELS = ['qwen/qwen3.8-27b'];
+const GROQ_TEXT_FREE_MODELS = ['qwen/qwen3.8-27b', 'llama-3.3-70b-versatile'];
 const GROQ_FREE_MODELS = ['qwen/qwen3.8-27b', 'llama-3.3-70b-versatile'];
+const OPENROUTER_VISION_FREE_MODELS = ['nvidia/nemotron-3.5-super-vl:free', 'google/gemma-4-31b-it:free', 'google/gemma-4-26b-a4b-it:free'];
 const OPENROUTER_FREE_MODELS = ['nvidia/nemotron-3.5-super-vl:free', 'google/gemma-4-31b-it:free', 'google/gemma-4-26b-a4b-it:free', 'meta-llama/llama-3.3-70b-instruct:free'];
 function freeModelConfigError() {
   const checks = [
     ['JSA_MODEL', process.env.JSA_MODEL, GEMINI_FREE_MODELS],
-    ['JSA_GROQ_MODEL', process.env.JSA_GROQ_MODEL, GROQ_FREE_MODELS],
-    ['JSA_OPENROUTER_MODEL', process.env.JSA_OPENROUTER_MODEL, OPENROUTER_FREE_MODELS],
-    ['JSA_GROQ_TEXT_MODEL', process.env.JSA_GROQ_TEXT_MODEL, GROQ_FREE_MODELS]
+    ['JSA_GROQ_MODEL', process.env.JSA_GROQ_MODEL, GROQ_VISION_FREE_MODELS],
+    ['JSA_OPENROUTER_MODEL', process.env.JSA_OPENROUTER_MODEL, OPENROUTER_VISION_FREE_MODELS],
+    ['JSA_GROQ_TEXT_MODEL', process.env.JSA_GROQ_TEXT_MODEL, GROQ_TEXT_FREE_MODELS]
   ];
   const bad = [];
   for (let i = 0; i < checks.length; i++) {
-    const v = checks[i][1];
-    if (v != null && String(v).trim() !== '' && checks[i][2].indexOf(String(v)) < 0) bad.push(checks[i][0]);
+    const v = cleanModelEnv(checks[i][1]);
+    if (v !== '' && checks[i][2].indexOf(v) < 0) bad.push(checks[i][0]);
   }
   return bad.length ? bad : null;
 }
@@ -94,7 +110,31 @@ const MODEL_CONFIG_ERROR = freeModelConfigError();
    확인해 상한을 넘는 추가 전송은 차단한다(fail-closed, reason 'attempt_cap').
    상한 기본값은 실측 최대 14 — 무료 모델·커버리지 축소 없음. BYOK(본인 키)는 사용자
    계정 경로로 이 상한 밖이며 기존 가드(동의·시간 상한)를 그대로 쓴다. */
-const MAX_PROVIDER_HTTP_ATTEMPTS = Math.max(1, Math.min(60, Number(process.env.JSA_MAX_PROVIDER_ATTEMPTS) || 14));
+/* ---- [R3 CAP-BOUND-01] 상한 설정은 하향 전용 정수 1..14 만 허용 -------------------
+   릴리 R2 독립검증(#8218430307 · R2-CAP-BOUND-01): 선언한 상한 14 를 코드가 강제하지 않아
+   JSA_MAX_PROVIDER_ATTEMPTS=60 같은 상향 값과 1.5·abc 같은 비정수가 그대로 통과했다.
+   이제
+   - 미설정·빈 값·공백만 있는 값 → 기본 14 (분석 커버리지 축소 없음)
+   - 앞뒤 공백을 제거한 10진 정수 1..14 만 유효한 하향 설정
+   - 그 밖의 값(15·999·0·-1·NaN·1.5·abc·기타 표기)은 설정 오류 — 요청을 즉시 거부한다
+     (attempt_cap_config_invalid · 제공자 호출 0건 · raw 설정값은 응답에 넣지 않는다)
+   상한을 올리는 설정은 승인 없이 받아들이지 않는다. */
+const MAX_PROVIDER_ATTEMPTS_CEILING = 14;
+const MIN_PROVIDER_ATTEMPTS = 1;
+function parseProviderAttemptCap(raw) {
+  if (raw == null) return { ok: true, value: MAX_PROVIDER_ATTEMPTS_CEILING };
+  const s = String(raw).trim();
+  if (s === '') return { ok: true, value: MAX_PROVIDER_ATTEMPTS_CEILING };
+  if (!/^\d+$/.test(s)) return { ok: false, value: MAX_PROVIDER_ATTEMPTS_CEILING };
+  const n = Number(s);
+  if (!Number.isSafeInteger(n) || n < MIN_PROVIDER_ATTEMPTS || n > MAX_PROVIDER_ATTEMPTS_CEILING) {
+    return { ok: false, value: MAX_PROVIDER_ATTEMPTS_CEILING };
+  }
+  return { ok: true, value: n };
+}
+const ATTEMPT_CAP_CONFIG = parseProviderAttemptCap(process.env.JSA_MAX_PROVIDER_ATTEMPTS);
+const MAX_PROVIDER_HTTP_ATTEMPTS = ATTEMPT_CAP_CONFIG.value;
+const ATTEMPT_CAP_CONFIG_ERROR = ATTEMPT_CAP_CONFIG.ok ? null : 'JSA_MAX_PROVIDER_ATTEMPTS';
 /* 요청마다 새로 만든다(모듈 상태를 요청 간 재사용하지 않는다) */
 function newAttemptCounter() { return { n: 0, cap: MAX_PROVIDER_HTTP_ATTEMPTS }; }
 /* dispatch 전 확인 — 허용이면 카운터를 올리고 true, 상한 도달이면 false */
@@ -1485,7 +1525,7 @@ async function handleSplit(res, body, started, ctxAttempts) {
     '{"tasks":[{"taskName":"작업명","process":"공정","summary":"문서에 적힌 내용만으로 쓴 개요","permit":"","keyPoints":["키워드"]}],"note":""}'
   ].join('\n');
   const chains = [
-    { provider: 'groq', endpoint: GROQ_ENDPOINT, key: process.env.GROQ_API_KEY, model: (process.env.JSA_GROQ_TEXT_MODEL || 'llama-3.3-70b-versatile'), headers: {}, untilMs: 60000, callMs: 24000 },
+    { provider: 'groq', endpoint: GROQ_ENDPOINT, key: process.env.GROQ_API_KEY, model: (cleanModelEnv(process.env.JSA_GROQ_TEXT_MODEL) || 'llama-3.3-70b-versatile'), headers: {}, untilMs: 60000, callMs: 24000 },
     { provider: 'openrouter', endpoint: OPENROUTER_ENDPOINT, key: process.env.OPENROUTER_API_KEY, model: 'meta-llama/llama-3.3-70b-instruct:free', headers: { 'HTTP-Referer': OPENROUTER_REFERER, 'X-Title': 'HSE-Hub' }, untilMs: 78000, callMs: 26000 }
   ];
   for (const chain of chains) {
@@ -1551,6 +1591,20 @@ module.exports = async function handler(req, res) {
         message: '서버 AI 모델 설정(' + MODEL_CONFIG_ERROR.join(', ') + ')이 무료 승인 목록을 벗어났습니다. 관리자가 승인된 무료 모델로 설정해야 분석을 실행합니다.',
         failureCategory: 'config_free_only_blocked',
         serverFailureCategory: 'config_free_only_blocked',
+        fallbackOccurred: false
+      });
+      return;
+    }
+    /* [R3 CAP-BOUND-01] 상한 설정이 정수 1..14 밖이면 어떤 제공자도 호출하지 않고 즉시 거부.
+       응답에는 환경변수 '이름'만 넣고 raw 설정값은 넣지 않는다. */
+    if (ATTEMPT_CAP_CONFIG_ERROR) {
+      res.setHeader('Cache-Control', 'no-store');
+      res.status(200).json({
+        ok: false,
+        error: 'attempt_cap_config_invalid',
+        message: '서버 AI 호출 상한 설정(' + ATTEMPT_CAP_CONFIG_ERROR + ')이 허용 범위(정수 1..14, 하향만)를 벗어났습니다. 관리자가 승인된 정수로 설정해야 분석을 실행합니다.',
+        failureCategory: 'config_attempt_cap_blocked',
+        serverFailureCategory: 'config_attempt_cap_blocked',
         fallbackOccurred: false
       });
       return;
