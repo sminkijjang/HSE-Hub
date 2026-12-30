@@ -5,9 +5,9 @@
 
 ## 2026-12-30 확정·정비
 
-- **브랜드명 확정**: 민기님 2026-12-30 13:31 KST `#61018` — `K-HSE` / `K-HSE Insight Hub` 를 그대로 사용한다.
-  (이전에 보류 사유였던 K-HSE 이름 겹침 문제는 이 확정으로 종결.)
-- **최신 main `127803a` 위로 rebase** — 같은 날 병합된 PR #26(`edu.html` iOS standalone)을 포함한 main 기준이다.
+- **브랜드명 확정**: 민기님 2026-12-30 15:52 KST 확정(릴리 `#8212830293`) — 정식 풀 브랜드명은 **`K HSE insight HUB`**(공백, 하이픈 없음, insight 소문자, HUB 대문자)이고 도메인은 그대로다. 아이폰 홈 화면의 짧은 식별 이름은 공식 `K-HSE` / 테스트 `K-HSE 테스트` 로 따로 유지한다.
+  (이전에 보류 사유였던 K-HSE 이름 겹침 문제는 민기님 2026-12-30 13:31 KST `#61018` 확정으로 종결.)
+- **최신 main `4a70f92` 위로 rebase** — 같은 날 병합된 PR #26(`edu.html` iOS standalone)·PR #70·PR #76(`jsa.html` AI 위험성평가 모바일 UX, `.evmx-*`)을 포함한 main 기준이다. PR #76 의 `jsa.html` `.evmx-*` CSS 와 `js/jsa-eval.js`·`js/jsa.js` 변경은 그대로 보존한다.
 - **PR #26 의 edu.html standalone 동작은 그대로 보존**한다.
   `apple-mobile-web-app-capable=yes` · `mobile-web-app-capable=yes` · `apple-mobile-web-app-status-bar-style=default` ·
   `css/ios-standalone.css`(상단 안전영역 `env(safe-area-inset-top)`).
