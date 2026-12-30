@@ -16,6 +16,9 @@
  *      · 전부 실패 → 200 ai_failed + 빈 뼈대 + serverDetail(시도 사유, 300자 이내, 키 원문 없음)
  *      · 전부 무응답 → 최대 시간 110초 예산 안(호출 상한 이내)
  *   C. 기존 가드 보존(회귀): aiRoute=free 무료 경로 · BYOK 실패 시 자동 전환 동의 · 전송 동의 · 최대 시간 상수.
+ *   D. R2 — 무료 모델 허용 목록(비승인 설정 → 제공자 호출 0건 거부) · serverDetail 정제
+ *      (승인 모델 ID·고정 사유 코드만) · 실제 HTTP dispatch 하드 상한 14회(PR77-CALL-BOUND-14:
+ *      Gemini 400/Groq 500/OpenRouter 429 경계 fixture 전/후 실측 14·10·7회).
  *
  * 가상 시계로 api/jsa-analyze.js 를 그대로 실행한다(외부 AI 호출 없음 · 유료 API 0).
  */
@@ -93,7 +96,7 @@ const videoBody = (n, detail) => ({
 });
 
 const KY = { gemini: 'synthetic-gemini-key-0001', groq: 'synthetic-groq-key-0001', openrouter: 'synthetic-openrouter-key-0001' };
-const MODEL_ENVS = ['JSA_MODEL', 'JSA_GROQ_MODEL', 'JSA_OPENROUTER_MODEL', 'JSA_GROQ_TEXT_MODEL'];
+const MODEL_ENVS = ['JSA_MODEL', 'JSA_GROQ_MODEL', 'JSA_OPENROUTER_MODEL', 'JSA_GROQ_TEXT_MODEL', 'JSA_MAX_PROVIDER_ATTEMPTS'];
 
 async function runAnalyze(scn) {
   now = START; timers.clear();
@@ -309,9 +312,9 @@ console.log('\n[B] 폴백 동작 — 공평 배분 · 일시 실패 1회 재시�
     assert.ok(S8.elapsed <= 110, 'elapsed=' + S8.elapsed);
     assert.ok(S8.elapsed >= 100, 'elapsed=' + S8.elapsed);
   });
-  t('timeout: 무료 호출 상한(Gemini 3모델×2 + Groq 1모델×2 + OpenRouter 3모델 = 최대 11) 이내', () => {
-    assert.ok(S8.calls.length <= 11, 'calls=' + S8.calls.length);
-    assert.ok((S8.count.gemini || 0) <= 6 && (S8.count.groq || 0) <= 2 && (S8.count.openrouter || 0) <= 3, JSON.stringify(S8.count));
+  t('timeout: 무료 호출 상한(R2 하드 상한 14회 — 실측 이 시나리오는 7회) 이내', () => {
+    assert.ok(S8.calls.length <= 14, 'calls=' + S8.calls.length);
+    assert.ok((S8.count.gemini || 0) <= 9 && (S8.count.groq || 0) <= 2 && (S8.count.openrouter || 0) <= 3, JSON.stringify(S8.count));
   });
   t('timeout: 실패 응답 serverDetail 에 시도 사유(타임아웃) 기록', () => {
     assert.match(String(S8.out.serverDetail || ''), /timeout/);
@@ -391,6 +394,114 @@ console.log('\n[C] 기존 가드 보존 — 무료 경로 강제 · BYOK 동의 
       'https://generativelanguage.googleapis.com/v1beta/models',
       'https://openrouter.ai/api/v1/chat/completions'
     ], '공급자 엔드포인트는 무료 3곳 그대로여야 한다');
+  });
+}
+
+/* ================================================================ D. R2 — FREE-ONLY 허용 목록 · serverDetail 정제 · CALL-BOUND 하드 상한 */
+console.log('\n[D] R2 — 무료 모델 허용 목록 · serverDetail 정제 · dispatch 하드 상한(PR77-CALL-BOUND-14)');
+{
+  /* D-1. 비승인/유료/알 수 없는 모델 설정 — 어떤 제공자도 호출하지 않고 즉시 거부 */
+  const UNAPPROVED = 'paid-or-unknown-model-9x';
+  for (const env of ['JSA_MODEL', 'JSA_GROQ_MODEL', 'JSA_OPENROUTER_MODEL', 'JSA_GROQ_TEXT_MODEL']) {
+    const R = await runAnalyze({
+      body: TEXT_BODY, modelEnv: { [env]: UNAPPROVED },
+      gemini: { mode: 'ok' }, groq: { mode: 'ok' }, openrouter: { mode: 'ok' }
+    });
+    t(env + ' 비승인 모델 설정 → 제공자 호출 0건 · free_model_not_allowed 즉시 거부', () => {
+      assert.equal(R.status, 200);
+      assert.equal(R.out.ok, false);
+      assert.equal(R.out.error, 'free_model_not_allowed');
+      assert.equal(R.calls.length, 0, 'calls=' + R.calls.length);
+      assert.equal(R.out.fallbackOccurred, false);
+      /* raw 설정값은 응답 어디에도 나오지 않는다(환경변수 '이름'만 안내) */
+      assert.ok(!JSON.stringify(R.out).includes(UNAPPROVED));
+    });
+  }
+
+  /* D-2. 승인된 무료 모델 override 는 기존과 동일하게 동작 */
+  const D2 = await runAnalyze({ body: TEXT_BODY, modelEnv: { JSA_MODEL: 'gemini-3.6-flash' }, gemini: { mode: 'ok' } });
+  t('승인 목록 안 override(JSA_MODEL=gemini-3.6-flash) → 기존과 동일하게 그 모델로 성공', () => {
+    assert.equal(D2.out.ok, true);
+    assert.equal(D2.out.provider, 'gemini');
+    assert.equal(D2.out.model, 'gemini-3.6-flash');
+    assert.equal(D2.count.gemini, 1);
+  });
+
+  /* D-3. serverDetail 정제 — 승인 모델 ID·고정 사유 코드·3자리 상태코드만(≤300자) */
+  const D3 = await runAnalyze({ body: TEXT_BODY, gemini: { mode: 'status', status: 429 }, groq: { mode: 'status', status: 429 }, openrouter: { mode: 'status', status: 429 } });
+  t('serverDetail 정제: 모든 토큰이 승인 모델 ID·공급자명·고정 사유 코드·3자리 상태코드뿐', () => {
+    const d = String(D3.out.serverDetail || '');
+    assert.ok(d.length > 0 && d.length <= 300, 'len=' + d.length);
+    const allowed = new Set([
+      'gemini-3.5-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite',
+      'qwen/qwen3.8-27b', 'llama-3.3-70b-versatile',
+      'nvidia/nemotron-3.5-super-vl:free', 'google/gemma-4-31b-it:free', 'google/gemma-4-26b-a4b-it:free', 'meta-llama/llama-3.3-70b-instruct:free',
+      'gemini', 'groq', 'openrouter', 'user',
+      'skipped:no_key', 'skipped:budget', 'provider_http_error', 'provider_transport_error',
+      'provider_empty', 'provider_response_blocked', 'timeout', 'unusable', 'unparsable',
+      'budget', 'empty', 'empty_result', 'auth', 'quota', 'error', 'no_key', 'attempt_cap'
+    ]);
+    const bad = d.split(/ \|\|? /).flatMap((e) => e.split(/\s+/)).filter((t) => t && !allowed.has(t) && !/^\d{3}$/.test(t));
+    assert.deepEqual(bad, [], '허용 밖 토큰: ' + JSON.stringify(bad));
+    assert.ok(d.includes('gemini-3.5-flash 429') && d.includes('qwen/qwen3.8-27b 429'));
+  });
+
+  /* D-4. PR77-CALL-BOUND-14 경계 fixture — 실제 dispatch 정확히 14회(c09e335 실측과 동일) */
+  const D4 = await runAnalyze({ body: TEXT_BODY, gemini: { mode: 'status', status: 400 }, groq: { mode: 'status', status: 500 }, openrouter: { mode: 'status', status: 429 } });
+  t('Gemini 400 / Groq 500 / OpenRouter 429 → 실제 dispatch 14회(Gemini 400 되묾 3모델×3전송=9 · Groq 재시도 2 · OpenRouter 3)', () => {
+    assert.equal(D4.status, 200);
+    assert.equal(D4.out.ok, false);
+    assert.equal(D4.out.error, 'ai_failed');
+    assert.equal(D4.calls.length, 14, 'total=' + D4.calls.length);
+    assert.equal(D4.count.gemini, 9, 'gemini=' + D4.count.gemini);
+    assert.equal(D4.count.groq, 2, 'groq=' + D4.count.groq);
+    assert.equal(D4.count.openrouter, 3, 'openrouter=' + D4.count.openrouter);
+  });
+
+  /* D-5. 나머지 경계 fixture 실측 — all 429 = 10회 · all hang = 7회 */
+  const D5a = await runAnalyze({ body: TEXT_BODY, gemini: { mode: 'status', status: 429 }, groq: { mode: 'status', status: 429 }, openrouter: { mode: 'status', status: 429 } });
+  t('all 429 → 실제 dispatch 10회(Gemini 429 재시도 3모델×2=6 · Groq 1 · OpenRouter 3)', () => {
+    assert.equal(D5a.calls.length, 10, 'total=' + D5a.calls.length);
+    assert.equal(D5a.count.gemini, 6);
+    assert.equal(D5a.count.groq, 1);
+    assert.equal(D5a.count.openrouter, 3);
+  });
+  const D5b = await runAnalyze({ body: TEXT_BODY, gemini: { mode: 'hang' }, groq: { mode: 'hang' }, openrouter: { mode: 'hang' } });
+  t('all hang → 실제 dispatch 7회 · 110초 예산 안 · 하드 상한 14회 이내', () => {
+    assert.equal(D5b.calls.length, 7, 'total=' + D5b.calls.length);
+    assert.equal(D5b.count.gemini, 2);
+    assert.equal(D5b.count.groq, 2);
+    assert.equal(D5b.count.openrouter, 3);
+    assert.ok(D5b.elapsed <= 110, 'elapsed=' + D5b.elapsed);
+  });
+
+  /* D-6. 하드 상한이 실제로 차단하는지 — 상한을 10으로 내려 같은 경계 fixture 재실행 */
+  const D6 = await runAnalyze({
+    body: TEXT_BODY, modelEnv: { JSA_MAX_PROVIDER_ATTEMPTS: '10' },
+    gemini: { mode: 'status', status: 400 }, groq: { mode: 'status', status: 500 }, openrouter: { mode: 'status', status: 429 }
+  });
+  t('하드 상한(JSA_MAX_PROVIDER_ATTEMPTS=10) → 정확히 10회에서 추가 dispatch 차단 · attempt_cap 기록', () => {
+    assert.equal(D6.status, 200);
+    assert.equal(D6.out.ok, false);
+    assert.equal(D6.out.error, 'ai_failed');
+    assert.equal(D6.calls.length, 10, 'total=' + D6.calls.length);
+    assert.equal(D6.count.gemini, 8, 'gemini=' + D6.count.gemini);
+    assert.equal(D6.count.groq, 2, 'groq=' + D6.count.groq);
+    assert.equal(D6.count.openrouter || 0, 0, 'OpenRouter 는 호출되지 않는다 — ' + JSON.stringify(D6.count));
+    assert.match(String(D6.out.serverDetail || ''), /attempt_cap/);
+  });
+
+  /* D-7. 정적 계약 — R2 상수·가드·정제가 소스에 있다 */
+  const src2 = fs.readFileSync(HANDLER, 'utf8');
+  t('정적 계약 R2: 허용 목록 상수 · 상한 14 · dispatch 전 attemptGuard · serverDetail 정제', () => {
+    assert.match(src2, /GEMINI_FREE_MODELS = \['gemini-3\.5-flash', 'gemini-3\.6-flash', 'gemini-3\.5-flash-lite'\]/);
+    assert.match(src2, /GROQ_FREE_MODELS = \['qwen\/qwen3\.8-27b', 'llama-3\.3-70b-versatile'\]/);
+    assert.match(src2, /OPENROUTER_FREE_MODELS = \['nvidia\/nemotron-3\.5-super-vl:free', 'google\/gemma-4-31b-it:free', 'google\/gemma-4-26b-a4b-it:free', 'meta-llama\/llama-3\.3-70b-instruct:free'\]/);
+    assert.match(src2, /JSA_MAX_PROVIDER_ATTEMPTS\) \|\| 14/);
+    assert.match(src2, /if \(!attemptGuard\(attempts\)\) return \{ ok: false, status: 0, reason: 'attempt_cap' \}/);
+    assert.match(src2, /if \(!attemptGuard\(opts && opts\.attempts\)\) return \{ ok: false, status: 0, reason: 'attempt_cap' \}/);
+    assert.match(src2, /serverDetail: sanitizeServerDetail\(lastErr\) \|\| undefined/);
+    assert.match(src2, /error: 'free_model_not_allowed'/);
   });
 }
 
