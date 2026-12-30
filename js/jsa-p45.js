@@ -1441,13 +1441,26 @@
     if (st.authState === 'guest') return 'hse.jsa.actors.v2.guest';
     return '';
   }
+  /* 게스트 이름은 공용 기기에서 다음 사람에게 남지 않도록 탭·세션과 함께 사라지는
+     sessionStorage 에만 둔다. 회원은 계정별 localStorage 키에 남긴다. */
+  function actorStore() {
+    var st = window.JSA && JSA.state;
+    return (st && st.authState === 'guest') ? window.sessionStorage : window.localStorage;
+  }
+  function actorGet(key) {
+    try { var s = actorStore().getItem(key); return s ? JSON.parse(s) : null; } catch (e) { return null; }
+  }
+  function actorSet(key, val) {
+    try { actorStore().setItem(key, JSON.stringify(val)); return true; } catch (e) { return false; }
+  }
   window.addEventListener('jsa:account-reset', function () {
     ['dAuthor', 'dReviewer', 'dApprover'].forEach(function (id) { if ($(id)) $(id).value = ''; });
+    try { window.sessionStorage.removeItem('hse.jsa.actors.v2.guest'); } catch (e) { /* ignore */ }
   });
 
   function readActors() {
     var key = actorScopeKey();
-    var a = key ? lsGet(key, null) : null;
+    var a = key ? actorGet(key) : null;
     if (!a || typeof a !== 'object') a = {};
     ['author', 'reviewer', 'approver'].forEach(function (k) { a[k] = trim(a[k] || ''); });
     return a;
@@ -1459,7 +1472,7 @@
       approver: trim(($('dApprover') || {}).value || '')
     };
     var key = actorScopeKey();
-    if (key) lsSet(key, a);
+    if (key) actorSet(key, a);
     return a;
   }
   function paintActors() {
