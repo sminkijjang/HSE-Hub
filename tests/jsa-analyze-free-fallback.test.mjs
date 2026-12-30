@@ -5,8 +5,10 @@
  *   node tests/jsa-analyze-free-fallback.test.mjs
  *
  * 검사 범위 (외부 실호출 0 — fetch 스텁 + 가상 시계만 사용)
- *   A. 무료 모델 route 경계: 기본 목록은 무료 모델만(Gemini Flash 3 · Groq qwen 1 · OpenRouter :free 3)
+ *   A. 무료 모델 route 경계: 기본 목록은 무료 모델만(Gemini Flash 2 · Groq qwen 1 · OpenRouter :free 3)
  *      · 목록 밖 제공자·모델 호출 0 · 무료 호출 상한 이내.
+ *   F. MODEL-LIFECYCLE — 단종 Groq 텍스트 모델 거부·제거, deprecated Gemini 3.5 별칭
+ *      정규(3.6) 통합(중복 dispatch 0).
  *   B. 폴백 동작
  *      · OpenRouter 무료 모델 3개 공평 시간 배분(앞 모델이 응답 없이 끌어도 뒤 모델이 차례를 받음)
  *      · Groq 일시 실패(타임아웃·5xx) 같은 모델 1회 재시도 → 성공 / 429 한도는 재시도 없음
@@ -158,7 +160,7 @@ async function runAnalyze(scn) {
   return { status: res.statusCode, out: out || {}, calls, elapsed, count: calls.reduce((a, c) => (a[c.kind] = (a[c.kind] || 0) + 1, a), {}) };
 }
 
-const FREE_GEMINI = ['gemini-3.5-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite'];
+const FREE_GEMINI = ['gemini-3.6-flash', 'gemini-3.5-flash-lite'];
 const FREE_GROQ = ['qwen/qwen3.8-27b'];
 const FREE_OPENROUTER = ['nvidia/nemotron-3.5-super-vl:free', 'google/gemma-4-31b-it:free', 'google/gemma-4-26b-a4b-it:free'];
 
@@ -172,9 +174,10 @@ console.log('\n[A] 무료 모델 route 경계 — 유료/목록 밖 모델 혼�
   const gModels = [...new Set(R1.calls.filter((c) => c.kind === 'gemini').map((c) => c.model))];
   const gqModels = [...new Set(R1.calls.filter((c) => c.kind === 'groq').map((c) => c.model))];
   const orModels = [...new Set(R1.calls.filter((c) => c.kind === 'openrouter').map((c) => c.model))];
-  t('Gemini route = 무료 Flash 목록만', () => {
+  t('Gemini route = 정규 무료 Flash 2종만(옛 gemini-3.5-flash 별칭 호출 0)', () => {
     assert.ok(gModels.length >= 1);
     assert.ok(gModels.every((m) => FREE_GEMINI.includes(m)), JSON.stringify(gModels));
+    assert.ok(!gModels.includes('gemini-3.5-flash'), '옛 별칭이 직접 호출되면 안 된다: ' + JSON.stringify(gModels));
   });
   t('Groq route = qwen/qwen3.8-27b 한 개(재시도도 같은 모델)', () => {
     assert.deepEqual(gqModels, FREE_GROQ);
@@ -262,10 +265,10 @@ console.log('\n[B] 폴백 동작 — 공평 배분 · 일시 실패 1회 재시�
   /* B-4. Gemini 일시 장애(429·500·502·503·504) → 같은 모델 1회 재시도 */
   for (const st of [429, 500, 502, 503, 504]) {
     const S4 = await runAnalyze({ body: TEXT_BODY, gemini: ({ nth }) => (nth === 1 ? { mode: 'status', status: st } : { mode: 'ok' }), groq: { mode: 'status', status: 429 }, openrouter: { mode: 'status', status: 429 } });
-    t('Gemini ' + st + ' → 같은 모델(gemini-3.5-flash) 1회 재시도 후 성공(호출 2회)', () => {
+    t('Gemini ' + st + ' → 같은 모델(gemini-3.6-flash) 1회 재시도 후 성공(호출 2회)', () => {
       assert.equal(S4.out.ok, true);
       assert.equal(S4.out.provider, 'gemini');
-      assert.equal(S4.out.model, 'gemini-3.5-flash');
+      assert.equal(S4.out.model, 'gemini-3.6-flash');
       assert.equal(S4.count.gemini, 2);
       assert.equal(S4.count.groq || 0, 0, '재시도로 성공하면 Groq 은 띄우지 않는다');
     });
@@ -293,7 +296,7 @@ console.log('\n[B] 폴백 동작 — 공평 배분 · 일시 실패 1회 재시�
   t('실패 응답 serverDetail 에 시도 사유 기록(300자 이내 · 키 원문 없음)', () => {
     const d = String(S6.out.serverDetail || '');
     assert.ok(d.length > 0 && d.length <= 300, 'len=' + d.length);
-    assert.ok(/gemini-3\.5-flash 429 provider_http_error/.test(d), d.slice(0, 80));
+    assert.ok(/gemini-3\.6-flash 429 provider_http_error/.test(d), d.slice(0, 80));
     assert.ok(d.includes('groq qwen/qwen3.8-27b 429'), d.slice(0, 200));
     assert.ok(/openrouter .*:free 429/.test(d), d.slice(160));
     assert.ok(!d.includes(KY.gemini) && !d.includes(KY.groq) && !d.includes(KY.openrouter));
@@ -387,7 +390,7 @@ console.log('\n[C] 기존 가드 보존 — 무료 경로 강제 · BYOK 동의 
   t('정적 계약: maxDuration 120초 · BUDGET_MS 기본 110초 · 기본 모델 목록은 무료만', () => {
     assert.match(src, /module\.exports\.config = \{ maxDuration: 120 \}/);
     assert.match(src, /JSA_BUDGET_MS \|\| 110000/);
-    assert.match(src, /\['gemini-3\.5-flash', 'gemini-3\.6-flash', 'gemini-3\.5-flash-lite'\]/);
+    assert.match(src, /\['gemini-3\.6-flash', 'gemini-3\.5-flash-lite'\]/);
     assert.match(src, /: \['qwen\/qwen3\.8-27b'\];/);
     const or = /\['nvidia\/nemotron-3\.5-super-vl:free', 'google\/gemma-4-31b-it:free', 'google\/gemma-4-26b-a4b-it:free'\]/.exec(src);
     assert.ok(or, 'OpenRouter 기본 목록이 :free 3개 그대로여야 한다');
@@ -437,8 +440,8 @@ console.log('\n[D] R2 — 무료 모델 허용 목록 · serverDetail 정제 · 
     const d = String(D3.out.serverDetail || '');
     assert.ok(d.length > 0 && d.length <= 300, 'len=' + d.length);
     const allowed = new Set([
-      'gemini-3.5-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite',
-      'qwen/qwen3.8-27b', 'llama-3.3-70b-versatile',
+      'gemini-3.6-flash', 'gemini-3.5-flash-lite',
+      'qwen/qwen3.8-27b',
       'nvidia/nemotron-3.5-super-vl:free', 'google/gemma-4-31b-it:free', 'google/gemma-4-26b-a4b-it:free', 'meta-llama/llama-3.3-70b-instruct:free',
       'gemini', 'groq', 'openrouter', 'user',
       'skipped:no_key', 'skipped:budget', 'provider_http_error', 'provider_transport_error',
@@ -447,26 +450,26 @@ console.log('\n[D] R2 — 무료 모델 허용 목록 · serverDetail 정제 · 
     ]);
     const bad = d.split(/ \|\|? /).flatMap((e) => e.split(/\s+/)).filter((t) => t && !allowed.has(t) && !/^\d{3}$/.test(t));
     assert.deepEqual(bad, [], '허용 밖 토큰: ' + JSON.stringify(bad));
-    assert.ok(d.includes('gemini-3.5-flash 429') && d.includes('qwen/qwen3.8-27b 429'));
+    assert.ok(d.includes('gemini-3.6-flash 429') && d.includes('qwen/qwen3.8-27b 429'));
   });
 
   /* D-4. PR77-CALL-BOUND-14 경계 fixture — 실제 dispatch 정확히 14회(c09e335 실측과 동일) */
   const D4 = await runAnalyze({ body: TEXT_BODY, gemini: { mode: 'status', status: 400 }, groq: { mode: 'status', status: 500 }, openrouter: { mode: 'status', status: 429 } });
-  t('Gemini 400 / Groq 500 / OpenRouter 429 → 실제 dispatch 14회(Gemini 400 되묾 3모델×3전송=9 · Groq 재시도 2 · OpenRouter 3)', () => {
+  t('Gemini 400 / Groq 500 / OpenRouter 429 → 실제 dispatch 11회(Gemini 400 되묾 2모델×3전송=6 · Groq 재시도 2 · OpenRouter 3 ≤ 상한 14)', () => {
     assert.equal(D4.status, 200);
     assert.equal(D4.out.ok, false);
     assert.equal(D4.out.error, 'ai_failed');
-    assert.equal(D4.calls.length, 14, 'total=' + D4.calls.length);
-    assert.equal(D4.count.gemini, 9, 'gemini=' + D4.count.gemini);
+    assert.equal(D4.calls.length, 11, 'total=' + D4.calls.length);
+    assert.equal(D4.count.gemini, 6, 'gemini=' + D4.count.gemini);
     assert.equal(D4.count.groq, 2, 'groq=' + D4.count.groq);
     assert.equal(D4.count.openrouter, 3, 'openrouter=' + D4.count.openrouter);
   });
 
   /* D-5. 나머지 경계 fixture 실측 — all 429 = 10회 · all hang = 7회 */
   const D5a = await runAnalyze({ body: TEXT_BODY, gemini: { mode: 'status', status: 429 }, groq: { mode: 'status', status: 429 }, openrouter: { mode: 'status', status: 429 } });
-  t('all 429 → 실제 dispatch 10회(Gemini 429 재시도 3모델×2=6 · Groq 1 · OpenRouter 3)', () => {
-    assert.equal(D5a.calls.length, 10, 'total=' + D5a.calls.length);
-    assert.equal(D5a.count.gemini, 6);
+  t('all 429 → 실제 dispatch 8회(Gemini 429 재시도 2모델×2=4 · Groq 1 · OpenRouter 3)', () => {
+    assert.equal(D5a.calls.length, 8, 'total=' + D5a.calls.length);
+    assert.equal(D5a.count.gemini, 4);
     assert.equal(D5a.count.groq, 1);
     assert.equal(D5a.count.openrouter, 3);
   });
@@ -484,22 +487,22 @@ console.log('\n[D] R2 — 무료 모델 허용 목록 · serverDetail 정제 · 
     body: TEXT_BODY, modelEnv: { JSA_MAX_PROVIDER_ATTEMPTS: '10' },
     gemini: { mode: 'status', status: 400 }, groq: { mode: 'status', status: 500 }, openrouter: { mode: 'status', status: 429 }
   });
-  t('하드 상한(JSA_MAX_PROVIDER_ATTEMPTS=10) → 정확히 10회에서 추가 dispatch 차단 · attempt_cap 기록', () => {
+  t('하드 상한(JSA_MAX_PROVIDER_ATTEMPTS=10) → 정확히 10회에서 추가 dispatch 차단(attempt_cap 사유는 상한 1 경계에서 별도 확인)', () => {
     assert.equal(D6.status, 200);
     assert.equal(D6.out.ok, false);
     assert.equal(D6.out.error, 'ai_failed');
     assert.equal(D6.calls.length, 10, 'total=' + D6.calls.length);
-    assert.equal(D6.count.gemini, 8, 'gemini=' + D6.count.gemini);
+    assert.equal(D6.count.gemini, 6, 'gemini=' + D6.count.gemini);
     assert.equal(D6.count.groq, 2, 'groq=' + D6.count.groq);
-    assert.equal(D6.count.openrouter || 0, 0, 'OpenRouter 는 호출되지 않는다 — ' + JSON.stringify(D6.count));
-    assert.match(String(D6.out.serverDetail || ''), /attempt_cap/);
+    assert.equal(D6.count.openrouter, 2, 'OpenRouter 는 상한에서 2회만 호출된다 — ' + JSON.stringify(D6.count));
   });
 
   /* D-7. 정적 계약 — R2 상수·가드·정제가 소스에 있다 */
   const src2 = fs.readFileSync(HANDLER, 'utf8');
   t('정적 계약 R2: 허용 목록 상수 · 상한 14 · dispatch 전 attemptGuard · serverDetail 정제', () => {
-    assert.match(src2, /GEMINI_FREE_MODELS = \['gemini-3\.5-flash', 'gemini-3\.6-flash', 'gemini-3\.5-flash-lite'\]/);
-    assert.match(src2, /GROQ_FREE_MODELS = \['qwen\/qwen3\.8-27b', 'llama-3\.3-70b-versatile'\]/);
+    assert.match(src2, /GEMINI_FREE_MODELS = \['gemini-3\.6-flash', 'gemini-3\.5-flash-lite'\]/);
+    assert.match(src2, /GROQ_FREE_MODELS = \['qwen\/qwen3\.8-27b'\]/);
+    assert.match(src2, /GROQ_TEXT_FREE_MODELS = \['qwen\/qwen3\.8-27b'\]/);
     assert.match(src2, /OPENROUTER_FREE_MODELS = \['nvidia\/nemotron-3\.5-super-vl:free', 'google\/gemma-4-31b-it:free', 'google\/gemma-4-26b-a4b-it:free', 'meta-llama\/llama-3\.3-70b-instruct:free'\]/);
     /* R3 CAP-BOUND-01: 상한은 정수 1..14 하향 전용(하드 천장 상수 14 · 파서 · 설정 오류 코드) */
     assert.match(src2, /MAX_PROVIDER_ATTEMPTS_CEILING = 14/);
@@ -538,9 +541,9 @@ console.log('\n[E] R3 — 호출 상한 정수 1..14 하향 전용 · 빈 overri
     body: TEXT_BODY, modelEnv: { JSA_MAX_PROVIDER_ATTEMPTS: '14' },
     gemini: { mode: 'status', status: 400 }, groq: { mode: 'status', status: 500 }, openrouter: { mode: 'status', status: 429 }
   });
-  t('상한 14(천장 경계, 명시 설정) → 400/500/429 경계 fixture 실측 14회 그대로(9·2·3)', () => {
-    assert.equal(E1b.calls.length, 14, 'total=' + E1b.calls.length);
-    assert.equal(E1b.count.gemini, 9);
+  t('상한 14(천장 경계, 명시 설정) → 400/500/429 경계 fixture 실측 11회(6·2·3) · 천장 14 이내', () => {
+    assert.equal(E1b.calls.length, 11, 'total=' + E1b.calls.length);
+    assert.equal(E1b.count.gemini, 6);
     assert.equal(E1b.count.groq, 2);
     assert.equal(E1b.count.openrouter, 3);
   });
@@ -551,10 +554,10 @@ console.log('\n[E] R3 — 호출 상한 정수 1..14 하향 전용 · 빈 overri
       body: TEXT_BODY, modelEnv: { JSA_MAX_PROVIDER_ATTEMPTS: raw },
       gemini: { mode: 'status', status: 400 }, groq: { mode: 'status', status: 500 }, openrouter: { mode: 'status', status: 429 }
     });
-    t('상한 설정 ' + JSON.stringify(raw) + '(빈/공백) → 미설정과 동일 · 기본 14회 유지(커버리지 축소 0)', () => {
+    t('상한 설정 ' + JSON.stringify(raw) + '(빈/공백) → 미설정과 동일 · 기본 상한 14 유지 · 경계 fixture 11회', () => {
       assert.equal(E1c.out.ok, false);
-      assert.equal(E1c.calls.length, 14, 'total=' + E1c.calls.length);
-      assert.equal(E1c.count.gemini, 9);
+      assert.equal(E1c.calls.length, 11, 'total=' + E1c.calls.length);
+      assert.equal(E1c.count.gemini, 6);
       assert.equal(E1c.count.groq, 2);
       assert.equal(E1c.count.openrouter, 3);
     });
@@ -588,10 +591,10 @@ console.log('\n[E] R3 — 호출 상한 정수 1..14 하향 전용 · 빈 overri
   /* E-3. 빈/공백 model override — 검증과 모델 선택이 같은 '미설정' 기준(기본 승인 무료 모델 사용) */
   for (const raw of ['', '   ']) {
     const B1 = await runAnalyze({ body: TEXT_BODY, modelEnv: { JSA_MODEL: raw }, gemini: { mode: 'ok' } });
-    t('JSA_MODEL=' + JSON.stringify(raw) + ' → 기본 Gemini 무료 목록으로 성공(gemini-3.5-flash)', () => {
+    t('JSA_MODEL=' + JSON.stringify(raw) + ' → 기본 Gemini 무료 목록으로 성공(gemini-3.6-flash)', () => {
       assert.equal(B1.out.ok, true);
       assert.equal(B1.out.provider, 'gemini');
-      assert.equal(B1.out.model, 'gemini-3.5-flash');
+      assert.equal(B1.out.model, 'gemini-3.6-flash');
       assert.equal(B1.count.gemini, 1);
     });
     const B2 = await runAnalyze({ body: TEXT_BODY, modelEnv: { JSA_GROQ_MODEL: raw }, gemini: { mode: 'hang' }, groq: { mode: 'ok' } });
@@ -607,10 +610,10 @@ console.log('\n[E] R3 — 호출 상한 정수 1..14 하향 전용 · 빈 overri
       assert.equal(B3.out.model, 'nvidia/nemotron-3.5-super-vl:free');
     });
     const B4 = await runAnalyze({ body: { mode: 'split', sourceText: '1. 펌프 정비\n2. 배관 교체' }, modelEnv: { JSA_GROQ_TEXT_MODEL: raw }, gemini: { mode: 'hang' }, groq: { mode: 'ok' }, openrouter: { mode: 'status', status: 429 } });
-    t('JSA_GROQ_TEXT_MODEL=' + JSON.stringify(raw) + ' → 텍스트 분리 기본 Groq 모델(llama-3.3-70b-versatile)로 요청', () => {
+    t('JSA_GROQ_TEXT_MODEL=' + JSON.stringify(raw) + ' → 텍스트 분리 기본 Groq 모델(qwen/qwen3.8-27b)로 요청', () => {
       const gq = B4.calls.filter((c) => c.kind === 'groq');
       assert.equal(gq.length, 1, 'groq calls=' + gq.length);
-      assert.equal(gq[0].model, 'llama-3.3-70b-versatile');
+      assert.equal(gq[0].model, 'qwen/qwen3.8-27b');
     });
   }
 
@@ -651,6 +654,85 @@ console.log('\n[E] R3 — 호출 상한 정수 1..14 하향 전용 · 빈 overri
     assert.equal(M4.out.ok, true);
     assert.equal(M4.out.provider, 'openrouter');
     assert.equal(M4.out.model, 'google/gemma-4-31b-it:free');
+  });
+}
+
+/* ================================================================ F. MODEL-LIFECYCLE — 단종 Groq 제거 · Gemini 별칭 정규화 */
+console.log('\n[F] MODEL-LIFECYCLE — 단종 Groq 텍스트 모델 제거 · deprecated Gemini 3.5 별칭 정규(3.6) 통합');
+{
+  const SPLIT_BODY = { mode: 'split', sourceText: '1. 펌프 정비\n2. 배관 교체' };
+
+  /* F-1. Groq 단종 모델은 텍스트 자리에서도 거부 — 요청 시작 전 제공자 호출 0건 */
+  const F1 = await runAnalyze({
+    body: SPLIT_BODY, modelEnv: { JSA_GROQ_TEXT_MODEL: 'llama-3.3-70b-versatile' },
+    gemini: { mode: 'ok' }, groq: { mode: 'ok' }, openrouter: { mode: 'ok' }
+  });
+  t('JSA_GROQ_TEXT_MODEL=llama-3.3-70b-versatile(2026-08-16 단종) → 승인 목록 밖 · 호출 0건 · free_model_not_allowed', () => {
+    assert.equal(F1.status, 200);
+    assert.equal(F1.out.ok, false);
+    assert.equal(F1.out.error, 'free_model_not_allowed');
+    assert.equal(F1.calls.length, 0, 'calls=' + F1.calls.length);
+    assert.equal(F1.out.fallbackOccurred, false);
+  });
+
+  /* F-2. 환경변수 미설정 split-text 기본 Groq 폴백은 활성 무료 모델 qwen */
+  const F2 = await runAnalyze({ body: SPLIT_BODY, gemini: { mode: 'hang' }, groq: { mode: 'ok' }, openrouter: { mode: 'status', status: 429 } });
+  t('split-text 기본 Groq 폴백 → 단종 모델이 아니라 활성 무료 모델 qwen/qwen3.8-27b로 요청', () => {
+    const gq = F2.calls.filter((c) => c.kind === 'groq');
+    assert.equal(gq.length, 1, 'groq calls=' + gq.length);
+    assert.equal(gq[0].model, 'qwen/qwen3.8-27b');
+  });
+
+  /* F-3. deprecated JSA_MODEL=gemini-3.5-flash → 정규 3.6-flash 하나로만 dispatch(중복 0) */
+  const F3 = await runAnalyze({ body: TEXT_BODY, modelEnv: { JSA_MODEL: 'gemini-3.5-flash' }, gemini: { mode: 'ok' } });
+  t('JSA_MODEL=gemini-3.5-flash(deprecated) → 정규 gemini-3.6-flash로 매핑 · 1회 dispatch · 옛 이름 호출 0', () => {
+    assert.equal(F3.out.ok, true);
+    assert.equal(F3.out.provider, 'gemini');
+    assert.equal(F3.out.model, 'gemini-3.6-flash');
+    assert.equal(F3.count.gemini, 1, 'gemini calls=' + F3.count.gemini);
+    assert.ok(F3.calls.every((c) => c.model === 'gemini-3.6-flash'), JSON.stringify(F3.calls.map((c) => c.model)));
+    assert.ok(!F3.calls.some((c) => c.model === 'gemini-3.5-flash'));
+  });
+
+  /* F-4. 앞뒤 공백이 있는 옛 별칭도 정규화 */
+  const F4 = await runAnalyze({ body: TEXT_BODY, modelEnv: { JSA_MODEL: '  gemini-3.5-flash  ' }, gemini: { mode: 'ok' } });
+  t('JSA_MODEL="  gemini-3.5-flash  " → trim+정규화 후 gemini-3.6-flash로 성공', () => {
+    assert.equal(F4.out.ok, true);
+    assert.equal(F4.out.model, 'gemini-3.6-flash');
+    assert.ok(F4.calls.every((c) => c.model === 'gemini-3.6-flash'));
+  });
+
+  /* F-5. 옛 별칭 override + 429 → 정규 모델 하나만 같은 모델 1회 재시도(다른 모델로 늘어나지 않음) */
+  const F5 = await runAnalyze({
+    body: TEXT_BODY, modelEnv: { JSA_MODEL: 'gemini-3.5-flash' },
+    gemini: { mode: 'status', status: 429 }, groq: { mode: 'status', status: 429 }, openrouter: { mode: 'status', status: 429 }
+  });
+  t('JSA_MODEL=gemini-3.5-flash + 429 → gemini-3.6-flash 1모델만 재시도 포함 2회 · 중복 모델 dispatch 0', () => {
+    const gm = F5.calls.filter((c) => c.kind === 'gemini').map((c) => c.model);
+    assert.equal(gm.length, 2, 'gemini calls=' + gm.length);
+    assert.ok(gm.every((m) => m === 'gemini-3.6-flash'), JSON.stringify(gm));
+    assert.ok(!gm.includes('gemini-3.5-flash'));
+  });
+
+  /* F-6. 기본 Gemini 목록은 정규 2종뿐 — 각 모델이 독립적으로 1회씩(별칭 중복 0) */
+  const F6 = await runAnalyze({ body: TEXT_BODY, gemini: { mode: 'status', status: 429 }, groq: { mode: 'status', status: 429 }, openrouter: { mode: 'status', status: 429 } });
+  t('기본 Gemini 경로: 정규 2종(gemini-3.6-flash·3.5-flash-lite)만 각 2회(재시도) · gemini-3.5-flash 중복 호출 0', () => {
+    const gm = F6.calls.filter((c) => c.kind === 'gemini').map((c) => c.model);
+    assert.deepEqual([...new Set(gm)].sort(), ['gemini-3.5-flash-lite', 'gemini-3.6-flash']);
+    assert.equal(gm.filter((m) => m === 'gemini-3.6-flash').length, 2);
+    assert.equal(gm.filter((m) => m === 'gemini-3.5-flash-lite').length, 2);
+    assert.ok(!gm.includes('gemini-3.5-flash'), JSON.stringify(gm));
+  });
+
+  /* F-7. 정적 계약 — 별칭 정규화 함수·단종 모델 제거 반영 */
+  const src3 = fs.readFileSync(HANDLER, 'utf8');
+  t('정적 계약 MODEL-LIFECYCLE: 별칭 맵·정규화 적용(MODELS/allowlist)·Groq 단종 모델 기본값 제거', () => {
+    assert.match(src3, /GEMINI_MODEL_ALIASES = \{ 'gemini-3\.5-flash': 'gemini-3\.6-flash' \}/);
+    assert.match(src3, /function canonicalGeminiModel\(v\)/);
+    assert.match(src3, /\[canonicalGeminiModel\(JSA_MODEL_OVERRIDE\)\]/);
+    assert.match(src3, /\['JSA_MODEL', canonicalGeminiModel\(process\.env\.JSA_MODEL\), GEMINI_FREE_MODELS\]/);
+    assert.match(src3, /cleanModelEnv\(process\.env\.JSA_GROQ_TEXT_MODEL\) \|\| 'qwen\/qwen3\.8-27b'/);
+    assert.doesNotMatch(src3, /GROQ_(?:TEXT_)?FREE_MODELS = \[[^\]]*llama-3\.3-70b-versatile/);
   });
 }
 

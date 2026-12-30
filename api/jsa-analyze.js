@@ -24,11 +24,20 @@ const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models';
    검증(freeModelConfigError)과 모델 선택이 같은 기준을 쓰도록 통일했다(R2 지적: "   " 가
    검증은 통과하는데 모델 이름으로는 그대로 dispatch 되던 불일치). */
 function cleanModelEnv(v) { const s = v == null ? '' : String(v).trim(); return s || ''; }
+/* [MODEL-LIFECYCLE] Google 은 gemini-3.5-flash 를 deprecated 로 안내하고 자동으로
+   gemini-3.6-flash 로 라우팅한다. 두 이름을 독립 모델처럼 목록에 함께 두면 같은 모델에
+   중복 호출하므로, 옛 이름은 정규 이름 하나로만 매핑한다(중복 dispatch 0). */
+const GEMINI_MODEL_ALIASES = { 'gemini-3.5-flash': 'gemini-3.6-flash' };
+function canonicalGeminiModel(v) {
+  const s = cleanModelEnv(v);
+  return GEMINI_MODEL_ALIASES[s] || s;
+}
 const JSA_MODEL_OVERRIDE = cleanModelEnv(process.env.JSA_MODEL);
-/* 무료 티어에서 실제 응답하는 모델부터. 429/503 이면 같은 모델 1회 재시도 → 다음 모델. */
+/* 무료 티어에서 실제 응답하는 모델부터. 429/503 이면 같은 모델 1회 재시도 → 다음 모델.
+   (gemini-3.5-flash 는 gemini-3.6-flash 의 옛 별칭이므로 독립 항목으로 넣지 않는다.) */
 const MODELS = JSA_MODEL_OVERRIDE
-  ? [JSA_MODEL_OVERRIDE]
-  : ['gemini-3.5-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite'];
+  ? [canonicalGeminiModel(JSA_MODEL_OVERRIDE)]
+  : ['gemini-3.6-flash', 'gemini-3.5-flash-lite'];
 /* ---- 시간 예산: 한 덩어리(전체)가 아니라 공급자별 단계 예산으로 나눈다 ----------------
    기존에는 전체 100초를 Gemini 가 다 쓰면 백업이 남은 시간 20초 미만이라는 이유로
    'budget' 만 남기고 호출조차 되지 않았다(제보: Gemini timeout → Groq budget → OpenRouter budget).
@@ -73,21 +82,23 @@ const OPENROUTER_REFERER = process.env.OPENROUTER_REFERER || 'https://hse-hub-mu
    거부한다 — 요청 시 어떤 제공자도 호출하지 않고 명시적 오류(free_model_not_allowed)를
    돌려준다(환경변수 '이름'만 안내하고 raw 값은 응답에 넣지 않는다).
    기본 목록은 위 상수 그대로(승인 목록과 동일한 무료 모델만)다. */
-const GEMINI_FREE_MODELS = ['gemini-3.5-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite'];
+/* 정규 무료 모델 목록 — deprecated gemini-3.5-flash 별칭은 canonicalGeminiModel 로
+   gemini-3.6-flash 에 합치므로 여기에는 정규 이름만 둔다(중복 dispatch 0). */
+const GEMINI_FREE_MODELS = ['gemini-3.6-flash', 'gemini-3.5-flash-lite'];
 /* [R3] 용도(비전/텍스트)별 승인 목록 — override 가 쓰이는 자리의 모달리티와 맞아야 한다.
-   · Groq 비전 자리(JSA_GROQ_MODEL)에는 비전 무료 모델(qwen/qwen3.8-27b)만 — 텍스트 전용
-     llama-3.3-70b-versatile 은 사진을 못 보내므로 비전 자리에 허용하지 않는다.
-   · Groq 텍스트 자리(JSA_GROQ_TEXT_MODEL)는 텍스트 가능한 무료 모델(qwen 겸용·llama).
+   · Groq 비전 자리(JSA_GROQ_MODEL)에는 비전 무료 모델(qwen/qwen3.8-27b)만.
+   · Groq 텍스트 자리(JSA_GROQ_TEXT_MODEL)도 현재 활성 무료 모델(qwen/qwen3.8-27b)만 허용한다.
+     llama-3.3-70b-versatile 은 2026-08-16 무료/개발자 티어에서 단종되어 목록에서 제거했다.
    · OpenRouter 비전 자리(JSA_OPENROUTER_MODEL)에는 비전 :free 3종만 — 텍스트 전용
      meta-llama/llama-3.3-70b-instruct:free 는 비전 override 로 허용하지 않는다. */
 const GROQ_VISION_FREE_MODELS = ['qwen/qwen3.8-27b'];
-const GROQ_TEXT_FREE_MODELS = ['qwen/qwen3.8-27b', 'llama-3.3-70b-versatile'];
-const GROQ_FREE_MODELS = ['qwen/qwen3.8-27b', 'llama-3.3-70b-versatile'];
+const GROQ_TEXT_FREE_MODELS = ['qwen/qwen3.8-27b'];
+const GROQ_FREE_MODELS = ['qwen/qwen3.8-27b'];
 const OPENROUTER_VISION_FREE_MODELS = ['nvidia/nemotron-3.5-super-vl:free', 'google/gemma-4-31b-it:free', 'google/gemma-4-26b-a4b-it:free'];
 const OPENROUTER_FREE_MODELS = ['nvidia/nemotron-3.5-super-vl:free', 'google/gemma-4-31b-it:free', 'google/gemma-4-26b-a4b-it:free', 'meta-llama/llama-3.3-70b-instruct:free'];
 function freeModelConfigError() {
   const checks = [
-    ['JSA_MODEL', process.env.JSA_MODEL, GEMINI_FREE_MODELS],
+    ['JSA_MODEL', canonicalGeminiModel(process.env.JSA_MODEL), GEMINI_FREE_MODELS],
     ['JSA_GROQ_MODEL', process.env.JSA_GROQ_MODEL, GROQ_VISION_FREE_MODELS],
     ['JSA_OPENROUTER_MODEL', process.env.JSA_OPENROUTER_MODEL, OPENROUTER_VISION_FREE_MODELS],
     ['JSA_GROQ_TEXT_MODEL', process.env.JSA_GROQ_TEXT_MODEL, GROQ_TEXT_FREE_MODELS]
@@ -1525,7 +1536,7 @@ async function handleSplit(res, body, started, ctxAttempts) {
     '{"tasks":[{"taskName":"작업명","process":"공정","summary":"문서에 적힌 내용만으로 쓴 개요","permit":"","keyPoints":["키워드"]}],"note":""}'
   ].join('\n');
   const chains = [
-    { provider: 'groq', endpoint: GROQ_ENDPOINT, key: process.env.GROQ_API_KEY, model: (cleanModelEnv(process.env.JSA_GROQ_TEXT_MODEL) || 'llama-3.3-70b-versatile'), headers: {}, untilMs: 60000, callMs: 24000 },
+    { provider: 'groq', endpoint: GROQ_ENDPOINT, key: process.env.GROQ_API_KEY, model: (cleanModelEnv(process.env.JSA_GROQ_TEXT_MODEL) || 'qwen/qwen3.8-27b'), headers: {}, untilMs: 60000, callMs: 24000 },
     { provider: 'openrouter', endpoint: OPENROUTER_ENDPOINT, key: process.env.OPENROUTER_API_KEY, model: 'meta-llama/llama-3.3-70b-instruct:free', headers: { 'HTTP-Referer': OPENROUTER_REFERER, 'X-Title': 'HSE-Hub' }, untilMs: 78000, callMs: 26000 }
   ];
   for (const chain of chains) {
