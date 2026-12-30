@@ -201,6 +201,8 @@
 <link rel="stylesheet" href="css/admin.css?v=20261216-ha2">
 <!-- 실무도구 하위 탭 + 기상청 실시간 기상정보(CA 대응) 카드 전용 -->
 <link rel="stylesheet" href="css/kma-weather.css?v=20261229-kw5">
+<!-- 위험물 지정수량 · 혼재 · 다법규 판정 계산기(#panel-calc) 전용 -->
+<link rel="stylesheet" href="css/hazmat-calc.css?v=20261230-hz2">
 </head>
 
 <body class="mx-body bg-slate-50 text-slate-800 font-sans antialiased selection:bg-amber-500 selection:text-white">
@@ -491,53 +493,10 @@
         </div>
 
         <div id="calcSubHazard" class="calc-subpanel" role="tabpanel" aria-labelledby="calcSubTabHazard">
-        <div class="rounded-2xl bg-navy-900 text-white border border-slate-800 shadow-sm overflow-hidden">
-          <div class="px-5 pt-5 pb-4 border-b border-slate-800">
-            <div class="flex items-start justify-between gap-3">
-              <h2 class="text-base sm:text-lg font-bold">위험물 지정수량 배수 간이 계산기</h2>
-              <span class="text-[11px] px-2 py-1 rounded-lg bg-amber-500/15 text-amber-300 border border-amber-500/30 shrink-0">간이 판정 · 참고용</span>
-            </div>
-            <p class="text-[12px] text-slate-400 mt-1.5 leading-relaxed">위험물안전관리법 시행령 별표 1의 제1~6류 대표 품목 41종. 품목별 수량을 지정수량으로 나눈 합계(ΣQ<sub>i</sub>/D<sub>i</sub>)가 1.0 이상이면 제조소등 설치 허가 대상입니다.</p>
+          <!-- 위험물 지정수량 · 혼재 · 다법규 판정 — js/hazmat-calc.js 가 #hazmatCalcRoot 에 그린다 -->
+          <div id="hazmatCalcRoot">
+            <div class="hz-card" style="padding:18px"><p style="margin:0;font-size:13px;color:#64748b">위험물 지정수량 계산기를 불러오는 중…</p></div>
           </div>
-
-          <div class="p-4 sm:p-5">
-            <div class="hidden sm:grid grid-cols-[1fr_90px_110px_80px_36px] gap-2 px-1 mb-2 text-[11px] font-semibold text-slate-400">
-              <span>품목</span><span>수량</span><span>지정수량</span><span class="text-right">배수</span><span></span>
-            </div>
-            <div id="calcRows" class="space-y-2"></div>
-            <div class="flex flex-wrap items-center gap-2 mt-3">
-              <button onclick="HU.addCalcRow()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 text-xs font-semibold border border-slate-700 transition">
-                <span class="text-base leading-none">＋</span> 품목 추가
-              </button>
-              <button onclick="HU.clearCalcRows()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-transparent hover:bg-slate-800 text-slate-400 text-xs font-medium border border-slate-800 transition">비우기</button>
-            </div>
-
-            <div class="mt-5 rounded-xl bg-navy-950 border border-slate-800 p-4">
-              <div class="flex items-end justify-between gap-3 flex-wrap">
-                <div>
-                  <p class="text-[11px] font-semibold text-slate-400">지정수량 대비 합계</p>
-                  <p class="mt-1 text-3xl font-bold text-amber-300 mono"><span id="calcTotal">0.00</span><small class="text-sm font-semibold text-slate-400 ml-1">배</small></p>
-                </div>
-                <p id="calcAxisNote" class="text-[11px] text-slate-500">1.0 = 허가 기준</p>
-              </div>
-              <div class="relative h-2.5 rounded-full bg-slate-800 mt-3 overflow-hidden">
-                <i id="calcBar" class="absolute left-0 top-0 h-full rounded-full bg-gradient-to-r from-amber-500 to-orange-600 transition-all duration-300" style="width:0%"></i>
-                <i id="calcThr" class="absolute top-0 h-full w-0.5 bg-white/70" style="left:50%"></i>
-              </div>
-              <div id="calcVerdict" class="mt-4 flex items-start gap-3 rounded-lg bg-slate-900/60 border border-slate-800 px-3.5 py-3">
-                <div class="text-sm">
-                  <p id="calcVerdictTitle" class="font-bold text-slate-200">품목과 수량을 입력하세요</p>
-                  <p id="calcVerdictDesc" class="text-[12px] text-slate-400 mt-1 leading-relaxed">제1~6류 대표 품목을 고르거나 직접 입력하면 배수 합계를 실시간으로 계산합니다.</p>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div class="mt-3 rounded-xl bg-amber-50 border border-amber-200 p-4 text-[12px] text-amber-900 leading-relaxed">
-          <p class="font-bold mb-1">계산 결과의 한계</p>
-          <p>지정수량은 품목·성상·농도에 따라 달라지고, 제조소등 종류와 배수 구간에 따라 허가·신고 기준이 나뉩니다. 이 계산기는 대표 품목의 간이 판정용이며, 실제 판단은 위험물안전관리법 시행령·시행규칙 원문과 관할 소방서 확인을 기준으로 하세요. 화관법 규정수량·산안법 취급 기준은 별도로 적용됩니다.</p>
-        </div>
         </div><!-- /calcSubHazard -->
 
         <div id="calcSubWeather" class="calc-subpanel hidden" role="tabpanel" aria-labelledby="calcSubTabWeather">
@@ -1260,7 +1219,7 @@
 const HU = (function () {
   'use strict';
 
-  const LS_CALC = 'hsehub.calc.v1';
+  /* 위험물 계산기 localStorage 키(hsehub.calc.v1/v2)는 js/hazmat-calc.js 가 관리한다 */
   const LS_CHK = 'hsehub.chk.v1';
   const CAT = {
     safety: { name: '산업안전/중대재해', badge: 'bg-orange-100 text-orange-800 border-orange-200', dot: 'bg-orange-500', pill: 'hover:border-orange-400 hover:text-orange-700' },
@@ -1273,7 +1232,7 @@ const HU = (function () {
   let DATA = null;
   /* 실시간(api/live-news)으로 받아 온 새 항목 — 아카이브 DATA와 별도로 보관하고 화면에서만 합친다 */
   const LIVE = { briefings: [], accidents: [], fetchedAt: null, loading: false, error: null };
-  const state = { tab: 'briefing', cat: 'all', section: 'all', topic: 'all', dday: 'off', q: '', rq: '', set: null, calc: [], rMonth: 'all', rType: 'all', windowDays: 7,
+  const state = { tab: 'briefing', cat: 'all', section: 'all', topic: 'all', dday: 'off', q: '', rq: '', set: null, rMonth: 'all', rType: 'all', windowDays: 7,
     page: { briefing: 1, recent: 1, lessons: 1 }, size: { briefing: null, recent: null, lessons: null }, settings: null };
   /* 최근 사고 사고유형 표준 분류 — 아카이브·실시간(live-news) 공통 체계 */
   const RECENT_TYPES = [
@@ -1477,7 +1436,6 @@ const HU = (function () {
   /* ---------- UI init ---------- */
   function initUi() {
     state.set = DATA.checklists[0] ? DATA.checklists[0].id : null;
-    state.calc = load(LS_CALC, null) || seedCalc();
     state.windowDays = [0, 7, 30].indexOf(Number(load(LS_WIN, 7))) > -1 ? Number(load(LS_WIN, 7)) : 7;
     const defSec = (cfg().briefing || {}).defaultSection;
     state.section = ['all', 'law', 'accident', 'news'].includes(defSec) ? defSec : 'all';
@@ -1492,7 +1450,6 @@ const HU = (function () {
     renderWorks();
     renderCheckTabs();
     renderChecklist();
-    renderCalc();
     const wsWanted = WS_REQUESTED;
     go(location.hash ? location.hash.slice(1) : defaultTab(), true);
     if (state.q) paintUnified();   /* ?q= 로 들어온 경우 통합 검색 결과도 바로 그린다 */
@@ -2584,160 +2541,6 @@ const HU = (function () {
     toast('이 세트의 체크를 초기화했습니다.', 'warn');
   }
 
-  /* ---------- calculator ---------- */
-  function hazardItems() {
-    const out = [];
-    DATA.hazardMaterials.forEach((g) => g.items.forEach((it) => out.push({ group: g.group, ...it })));
-    return out;
-  }
-
-  function seedCalc() {
-    return [
-      { sel: '제1석유류·비수용성(가솔린·톨루엔 등)|200|L', qty: '300', base: '', unit: 'kg' },
-      { sel: '제2석유류·비수용성(등유·경유 등)|1000|L', qty: '800', base: '', unit: 'kg' },
-      { sel: '알코올류(메탄올·에탄올 등)|400|L', qty: '200', base: '', unit: 'kg' }
-    ];
-  }
-
-  function optionsHtml(selected) {
-    const groups = DATA.hazardMaterials.map((g) => `<optgroup label="${esc(g.group)}">` + g.items.map((it) => {
-      const val = `${it.name}|${it.threshold}|${it.unit}`;
-      return `<option value="${esc(val)}" ${val === selected ? 'selected' : ''}>${esc(it.name)}</option>`;
-    }).join('') + '</optgroup>').join('');
-    return `<option value="" ${!selected ? 'selected' : ''}>품목 선택…</option>${groups}<option value="custom" ${selected === 'custom' ? 'selected' : ''}>직접 입력 (지정수량·단위)</option>`;
-  }
-
-  function renderCalc() {
-    const box = $('calcRows');
-    box.innerHTML = state.calc.map((row, i) => {
-      const isCustom = row.sel === 'custom';
-      return `<div class="calc-row grid grid-cols-2 sm:grid-cols-[1fr_90px_110px_80px_36px] gap-2 items-center rounded-xl bg-navy-800/60 border border-slate-800 p-2.5">
-        <select class="sel col-span-2 sm:col-span-1 bg-navy-950 text-slate-100 text-xs rounded-lg border border-slate-700 px-2.5 py-2 focus:outline-none focus:border-amber-500" onchange="HU.onCalcSelect(${i},this.value)" aria-label="위험물 품목">
-          ${optionsHtml(row.sel)}
-        </select>
-        <input class="qty appearance-none bg-navy-950 text-slate-100 text-xs rounded-lg border border-slate-700 px-2.5 py-2 focus:outline-none focus:border-amber-500 mono" type="number" min="0" step="any" inputmode="decimal" placeholder="수량" value="${esc(nonNegative(row.qty))}" oninput="HU.onCalcQty(${i},this.value)" aria-label="보관·취급량">
-        <div class="flex items-center gap-1">
-          ${isCustom
-            ? `<input class="cbase appearance-none w-16 bg-navy-950 text-slate-100 text-xs rounded-lg border border-slate-700 px-2 py-2 mono" type="number" min="0" step="any" placeholder="지정수량" value="${esc(nonNegative(row.base))}" oninput="HU.onCalcBase(${i},this.value)" aria-label="지정수량">
-               <select class="cunit bg-navy-950 text-slate-100 text-[11px] rounded-lg border border-slate-700 px-1.5 py-2" onchange="HU.onCalcUnit(${i},this.value)" aria-label="단위">
-                 <option value="kg" ${row.unit === 'kg' ? 'selected' : ''}>kg</option><option value="L" ${row.unit === 'L' ? 'selected' : ''}>L</option>
-               </select>`
-            : `<span class="d text-[11px] text-slate-400 mono">—</span>`}
-        </div>
-        <span class="b text-right text-xs font-bold text-amber-300 mono">0.00</span>
-        <button onclick="HU.removeCalcRow(${i})" class="x justify-self-end text-slate-500 hover:text-rose-400 p-1.5 rounded-lg hover:bg-slate-800 transition" aria-label="이 품목 삭제">
-          <svg viewBox="0 0 24 24" fill="none" class="w-4 h-4" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-        </button>
-      </div>`;
-    }).join('');
-    calcAll();
-  }
-
-  function calcAll() {
-    let total = 0;
-    document.querySelectorAll('#calcRows .calc-row').forEach((r, i) => {
-      const row = state.calc[i] || {};
-      /* 음수(-50)는 배수를 -0.13배로 만들어 판정과 모순되므로 0으로 본다 */
-      const qty = Math.max(0, parseFloat(row.qty) || 0);
-      const dEl = r.querySelector('.d');
-      const bEl = r.querySelector('.b');
-      let ratio = 0;
-      if (row.sel === 'custom') {
-        const base = Math.max(0, parseFloat(row.base) || 0);
-        if (dEl) dEl.textContent = base ? base.toLocaleString('ko-KR') + ' ' + (row.unit || 'kg') : '지정수량';
-        ratio = base ? qty / base : 0;
-        bEl.textContent = base ? ratio.toFixed(2) : '—';
-      } else if (row.sel) {
-        const p = row.sel.split('|');
-        const base = parseFloat(p[1]) || 0;
-        if (dEl) dEl.textContent = base.toLocaleString('ko-KR') + ' ' + p[2];
-        ratio = base ? qty / base : 0;
-        bEl.textContent = ratio.toFixed(2);
-      } else {
-        if (dEl) dEl.textContent = '—';
-        bEl.textContent = '0.00';
-      }
-      total += ratio;
-      bEl.style.color = ratio >= 1 ? '#FDA4AF' : ratio > 0 ? '#FCD34D' : '';
-    });
-
-    total = Math.round(total * 100) / 100;
-    $('calcTotal').textContent = total.toFixed(2);
-    const axisMax = Math.max(2, Math.ceil(total * 1.25 * 2) / 2);
-    const pct = Math.min(total / axisMax, 1) * 100;
-    $('calcBar').style.width = pct + '%';
-    $('calcThr').style.left = (1 / axisMax) * 100 + '%';
-    $('calcAxisNote').textContent = `1.0 = 허가 기준 · 눈금 0 ~ ${axisMax.toFixed(1)}배`;
-    $('calcTotal').style.color = total >= 1 ? '#FDA4AF' : '#FCD34D';
-
-    const title = $('calcVerdictTitle'), desc = $('calcVerdictDesc'), box = $('calcVerdict');
-    if (total >= 1) {
-      box.className = 'mt-4 flex items-start gap-3 rounded-lg bg-rose-500/10 border border-rose-500/40 px-3.5 py-3';
-      title.textContent = '지정수량 이상 — 제조소등 설치 허가 대상';
-      title.style.color = '#FDA4AF';
-      desc.textContent = `합계 ${total.toFixed(2)}배. 위험물안전관리법상 지정수량 이상 저장·취급 시 제조소·저장소·취급소 설치 허가가 필요합니다. 제조소등 종류와 배수 구간에 따라 기준이 달라지므로 관할 소방서와 확인하세요.`;
-    } else if (total >= 0.5) {
-      box.className = 'mt-4 flex items-start gap-3 rounded-lg bg-amber-500/10 border border-amber-500/40 px-3.5 py-3';
-      title.textContent = '지정수량의 절반 이상 — 관리 강화 필요';
-      title.style.color = '#FCD34D';
-      desc.textContent = `합계 ${total.toFixed(2)}배. 지금은 허가 대상이 아니지만 수량 증가·품목 추가 시 기준을 넘을 수 있습니다. 저장장소 구조·혼재 금지 물질·소화설비를 점검하세요.`;
-    } else {
-      box.className = 'mt-4 flex items-start gap-3 rounded-lg bg-slate-900/60 border border-slate-800 px-3.5 py-3';
-      title.textContent = total > 0 ? '지정수량 미만 — 제조소등 허가 대상 아님' : '품목과 수량을 입력하세요';
-      title.style.color = '';
-      desc.textContent = total > 0
-        ? `합계 ${total.toFixed(2)}배. 다만 시·도 조례, 저장 형태, 화관법·산안법상 취급 기준은 별도로 적용됩니다.`
-        : '제1~6류 대표 품목을 고르거나 직접 입력하면 배수 합계를 실시간으로 계산합니다.';
-    }
-  }
-
-  function persistCalc() { store(LS_CALC, state.calc); }
-
-  function onCalcSelect(i, v) { if (!state.calc[i]) return; state.calc[i].sel = v; renderCalc(); persistCalc(); }
-  /* 음수 입력은 0으로 되돌린다 — 그대로 두면 배수 합계가 음수로 표시되고 판정 문구와 모순된다 */
-  function nonNegative(v) {
-    if (v === '' || v == null) return '';
-    const n = parseFloat(v);
-    if (isFinite(n) && n < 0) return '0';
-    /* '-50'을 0으로 되돌린 뒤 이어 친 숫자가 '00'·'05'로 남지 않게 앞자리 0을 정리한다 */
-    return String(v).replace(/^0+(?=\d)/, '');
-  }
-  function setRowInput(i, cls, val) {
-    const row = document.querySelectorAll('#calcRows .calc-row')[i];
-    const el = row && row.querySelector(cls);
-    if (el && el.value !== val) el.value = val;
-  }
-  function onCalcQty(i, v) {
-    if (!state.calc[i]) return;
-    const val = nonNegative(v);
-    state.calc[i].qty = val;
-    if (val !== v) setRowInput(i, '.qty', val);
-    calcAll(); persistCalc();
-  }
-  function onCalcBase(i, v) {
-    if (!state.calc[i]) return;
-    const val = nonNegative(v);
-    state.calc[i].base = val;
-    if (val !== v) setRowInput(i, '.cbase', val);
-    calcAll(); persistCalc();
-  }
-  function onCalcUnit(i, v) { if (!state.calc[i]) return; state.calc[i].unit = v; calcAll(); persistCalc(); }
-  function addCalcRow() {
-    if (state.calc.length >= 20) { toast('한 번에 20개 품목까지 계산할 수 있습니다.', 'warn'); return; }
-    state.calc.push({ sel: '', qty: '', base: '', unit: 'kg' });
-    renderCalc(); persistCalc();
-  }
-  function removeCalcRow(i) {
-    if (state.calc.length <= 1) { state.calc[0] = { sel: '', qty: '', base: '', unit: 'kg' }; }
-    else state.calc.splice(i, 1);
-    renderCalc(); persistCalc();
-  }
-  function clearCalcRows() {
-    state.calc = [{ sel: '', qty: '', base: '', unit: 'kg' }];
-    renderCalc(); persistCalc();
-    toast('계산 입력을 비웠습니다.', 'warn');
-  }
-
   /* ---------- detail modal ---------- */
   /* 실시간(수집) 항목의 원문 주소 — url · sourceUrl · source.url 순서로 찾는다 */
   function detailUrlOf(b) {
@@ -3012,6 +2815,7 @@ const HU = (function () {
     if (tab === 'laws' && window.HL) { try { HL.boot(); } catch (e) {} }
     if (tab === 'chem' && window.HC) { try { HC.boot(); } catch (e) {} }
     if (tab === 'calc' && window.HKMA) { try { HKMA.boot(); } catch (e) {} }
+    if (tab === 'calc' && window.HHC) { try { HHC.boot(); } catch (e) {} }
     document.querySelectorAll('.tab-btn').forEach((b) => {
       const on = b.dataset.tab === tab;
       b.className = on
@@ -3985,9 +3789,7 @@ const HU = (function () {
     goPage, setPageSize, pagerHtml, applySettings,
     nextTicker, prevTicker, openTicker,
     openDetail, closeDetail, openDday, closeDday, searchDday, askDday, browseDday, ddayLinks, wsGo,
-    setCheckSet, toggleCheck, resetChecklist,
-    addCalcRow, removeCalcRow, clearCalcRows,
-    onCalcSelect, onCalcQty, onCalcBase, onCalcUnit
+    setCheckSet, toggleCheck, resetChecklist
   };
 })();
 window.HU = HU;
@@ -4044,6 +3846,11 @@ if (document.readyState !== 'loading') HU.boot();
 <script src="js/shell.js?v=20261216-m51a"></script>
 <script src="js/kma-xlsx.js?v=20261229-kw2"></script>
 <script src="js/kma-weather.js?v=20261229-kw8"></script>
+<!-- 위험물 지정수량 계산기 모듈 (별표 1 사전 · xlsx/CSV · 코어 엔진 · UI) -->
+<script src="js/hazmat-catalog.js?v=20261229-hz1"></script>
+<script src="js/hazmat-xlsx.js?v=20261229-hz1"></script>
+<script src="js/hazmat-calc-core.js?v=20261230-hz3"></script>
+<script src="js/hazmat-calc.js?v=20261230-hz3"></script>
 <script src="js/workspace.js?v=20261216-cs2"></script>
 <script src="js/cert-quiz.js?v=20261216-cs2"></script>
 <script>
