@@ -56,3 +56,43 @@
 - `mobile-390-wording-freqsev-formfit.png` — 「내 위험성평가 양식으로 출력」
 - `mobile-390-fatal-hold-cards.png` — 치명 위험 보류 안내 + 빈 등급 기본값 배지 제거
 - `pc-1440-freqsev-eval-matrix.png` — PC 매트릭스 + 평가표 표
+- `mobile-390-matrix-hold-note.png` — (R2) 확정 0건·보류 4건일 때 매트릭스 하단 보류·미확정 안내
+
+---
+
+## R2 보완 (2026-12-30 · 릴리 PR #76 독립 표적 실행 `#8210800780` · `MATRIX HOLD`)
+
+릴리의 `#8210800780` 지적 2건(매트릭스 결함)과 `api/jsa-analyze.js` 표적 확인 요청을 오프라인으로 보완했습니다.
+경계: `0원 · 오프라인 · Draft PR #76 유지 · main 병합/운영 배포 금지 · 유료 API/외부 실호출 0 · RELEASE HOLD`
+
+### 결함 (1) 매트릭스 확정/보류 건수 분리 — `js/jsa-eval.js` `matrixHtml`·`matrixRowClass`
+- 이전: `{freq:'2', sev:'2', score:'', grade:'', evalIssue:'fatal_unconfirmed'}` 같은 치명 위험 보류 행도 2·2 칸 「1건」 배지로 집계 → 평가표의 HOLD 와 상반되는 확정처럼 보임.
+- 보완: 칸 배지(`N건`)에는 **확정(confirmed) 행만** 센다. 확정 = `score`·`grade`가 있고 `evalIssue`·`evalPending`·`scoreSource=pending` 없음, 미확인 기본값(`scoreSource=default`·`defaultFields`) 없음, 저장 `score`/`grade`가 규칙 계산(`evalScore`)과 같음.
+- 확정에서 빠지는 행: ① 치명 위험·계산 보류(`evalIssue`=`fatal_unconfirmed`·`score_pending`·`scale_invalid`, `scoreSource=pending`) ② 미확인 기본값 초안(`scoreSource=default`) ③ 점수·등급 누락 ④ 수동점수·등급이 규칙 계산과 불일치 ⑤ 빈도·강도 미입력·척도 밖(위치 없음).
+- 매트릭스 하단에 사유별 별도 안내: `⚠ 보류·미확정 N건은 확정 건수에서 제외 — 치명 위험·계산 보류 n건 · 미확인 기본값(초안) n건 · 점수·등급 누락 n건 · 수동점수·규칙 불일치 n건 · 빈도·강도 미입력·척도 밖 n건` (0건이면 안내 없음). 머리 안내도 `현재 평가표 확정 N건 위치 · 보류·미확정 M건 제외`.
+- 셀 자체의 규칙 점수·등급·색은 그대로 유지(예: 2·2 칸은 4 · 보통 유지, 건수 배지·진한 테두리만 제외). 안전 게이트·점수/등급 계산·저장 데이터 변경 0.
+
+### 결함 (2) 매트릭스 색상 기준 — `js/jsa-eval.js` `matrixGradeTone`·`gradeNameRank`
+- 이전: `grades` 배열 인덱스로 초록/노랑/빨강을 정해 배열 순서가 뒤집히면 색도 뒤바뀜.
+- 보완: ① 검증된 점수 범위(`gradeProblems` 통과·숫자 min/max 정렬: 낮은 범위=초록 `evmx-g0`, 3단계 가운데=노랑 `evmx-g1`, 높은 범위=빨강 `evmx-g2`)와 ② 등급 이름 의미(낮음/하/저·보통/중·높음/상/고 등)를 대조해 결정. 3단계 이하에서 이름 의미와 점수 범위 순위가 어긋나거나 기준에 문제가 있으면 **중립색 `evmx-g9`**. `data-evmx-tone` 속성(0/1/2/-1) 부가.
+- 실측: `grades=[높음 7~9, 보통 4~6, 낮음 1~3]` 및 릴리 재현 `[높음 5~9, 보통 3~4, 낮음 1~2]` → 9점 높음=빨강 · 4점 보통=노랑 · 1점 낮음=초록. 이름과 범위가 어긋난 `[낮음 8~9, 높음 1~4]` → 중립색.
+- CSS: `jsa.html` `.evmx-hold` 안내 스타일 추가(390px 넘침 없음 346px ≤ 358px).
+
+### (3) `api/jsa-analyze.js` 표적 확인 (코드·합성 테스트 · 외부 실호출 0)
+- **무료 모델 route 제한(기본 설정, env override 없음)** — 기본 호출 목록: Gemini `gemini-3.5-flash`·`gemini-3.6-flash`·`gemini-3.5-flash-lite`, Groq 비전 `qwen/qwen3.8-27b`, OpenRouter `nvidia/nemotron-3.5-super-vl:free`·`google/gemma-4-31b-it:free`·`google/gemma-4-26b-a4b-it:free`(모두 `:free`). 기본 설정에서는 목록 밖 제공자·모델 호출 0(합성 시험).
+- **환경 override로 비무료 모델 지정 가능 — 코드에 무료 allowlist·`:free` 강제 없음** — `JSA_MODEL`(Gemini 목록 전체 교체), `JSA_GROQ_MODEL`, `JSA_OPENROUTER_MODEL`, `JSA_GROQ_TEXT_MODEL` 은 env 문자열을 그대로 모델로 호출한다. 합성 시험: `JSA_MODEL=gemini-3-pro-paid-synthetic` → 호출 모델이 그 이름 그대로(기본 무료 목록 미사용). **따라서 운영 환경변수에 override 가 없는지 명시 확인 전에는 「무료 모델만 호출」 단정 금지**(기본값 기준으로만 무료 목록).
+- **재시도 횟수(합성)** — Gemini: 모델 3개 × 모델당 최대 1회 재시도(429/500/502/503/504) = 최대 6회. Groq: 모델 1개 × 일시 실패(타임아웃·transport·빈 응답·5xx) 1회 재시도 = 최대 2회, 429는 재시도 없음. OpenRouter: `:free` 3개 각 1회(재시도 없음). **최악 호출 상한 = 6+2+3 = 11회**(모두 무료 한도 내 호출 수).
+- **timeout/429/503(합성·가상 시계)** — 전부 무응답: 200 `ai_failed` + 빈 뼈대 · 소요 **106.5초 ≤ 110초**(예산 `BUDGET_MS` 기본 110000, 최소 30000) · 호출 7회 ≤ 상한 11 · `serverDetail` 에 시도 사유. 429: Gemini 6회·Groq 1회·OpenRouter 3회. 503: Gemini 6회·Groq 2회. 기존 6건(OpenRouter 3번째 성공 87초·Groq 재시도 33초·429 무재시도·503 재시도 등)도 유지.
+- **사용자 전송 동의 흐름** — ① `aiRoute='free'`: body 에 `userKey`+`fallbackToServer:true` 가 와도 개인 키를 쓰지 않고(무료 서버 키만) 어떤 요청에도 개인 키를 싣지 않음. ② `aiRoute='byok'`+키 없음: 무음 무료 전환 없이 `user_key_missing`·외부 호출 0. ③ `aiRoute='byok'`+실패+`fallbackToServer` 없음: `user_key_failed`·`fallbackOccurred=false`·서버 무료 체인 호출 0(개인 키 호출 1회만, 키는 헤더로만·본문/응답에 원문 없음). ④ `fallbackToServer:true` 명시 시에만 서버 무료 체인 전환 + `userKeyWarning`. ⑤ 고지: `jsa.html` 「AI 전송 안내 · 사진 저장 정책」·「내 AI 키를 연결한 경우에는 선택한 공급자(내 계정)로만 전송됩니다」 문구 유지, 클라이언트는 AI 경로 상태를 확인하지 못하면 자동 전환 없이 요청 중단.
+- **최대 시간** — `module.exports.config = { maxDuration: 120 }` · `BUDGET_MS` 기본 110초. **API 코드 변경 없음**(확인·시험만 추가).
+- 미확인(정직하게 남김): 기본 모델 이름들이 실제 제공자 무료 티어인지는 오프라인으로 확인 불가(운영 실호출 0) · 실제 iOS 확대 동작 미실측(전 라운드와 동일) · 운영 env 에 override 존재 여부 미확인.
+
+### R2 테스트 결과 (0원 · 오프라인 · 헤드리스 Chromium · 가상 시계)
+- `tests/jsa-mobile-ux-20261230.test.mjs` **78/78 PASS** (R1 40 → R2 78: API 표적 25건[1b] + 매트릭스 결함 표적 11건[5] + [2]/[3] 확정·보류 확인 2건 추가, 기존 40건 유지)
+  - 실행: `HSE_AI_PERSISTENT_LIMIT=offline-test-only node tests/jsa-mobile-ux-20261230.test.mjs`
+- `tests/jsa-eval.test.mjs` **172/172 PASS** (매트릭스 변경 회귀 — 전체 스위트 재반복 안 함)
+- 스크린샷 8장(기존 7장 갱신 + `mobile-390-matrix-hold-note.png` 추가)
+
+### R2 변경 파일
+- `js/jsa-eval.js` (매트릭스 보류 분리·색상 기준), `jsa.html` (`.evmx-hold` CSS), `tests/jsa-mobile-ux-20261230.test.mjs`, `deliverables/pr-jsa-mobile-ux-20261230/` (README·result.json·스크린샷)
+- `api/jsa-analyze.js` 변경 없음
