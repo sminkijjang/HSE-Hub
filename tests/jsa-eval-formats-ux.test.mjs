@@ -861,7 +861,7 @@ try {
     const revTxt = await page.locator('#evalResultWrap .ev-review').innerText();
     ok(/AI 값 정리\(검토 필요\)/.test(revTxt) && /작업대 주변 통로 상태확인 필요/.test(revTxt), '화면: 분리한 확인 메모가 검토 표시에 남음', revTxt.split('\n')[1]);
     ok(!/계산 보류|척도에 없음/.test(revTxt), '화면: "강도 값이 척도에 없음" 경고 없음');
-    /* 4번 표준 미리보기와 5번 평가표가 같은 값·같은 빈도×강도법 */
+    /* [2026-12-30 순서 개편] 4번 평가표(미리보기 위)와 5번 표준 미리보기가 같은 값·같은 빈도×강도법 */
     const pvRows = await page.evaluate(() => Array.from(document.querySelectorAll('#previewInner .ev-doc table.ev-sheet tbody tr')).map((tr) => tr.innerText.replace(/\s+/g, ' ').trim()));
     ok(pvRows.length >= 4 && pvRows.every((r) => !/Check|작업대 주변 통로 상태확인/.test(r)), '미리보기 표 칸에는 정리된 숫자·위험도만(오염 문자열 없음)', pvRows[0]);
     ok(pvRows.some((r) => /2 2 4 보통/.test(r)) && pvRows.some((r) => /2 1 2 낮음/.test(r)), '미리보기에 2 2 4 보통 · 2 1 2 낮음 계산 결과 표시', pvRows[0]);
@@ -959,9 +959,9 @@ try {
       chkEvidenceHidden: document.getElementById('chkEvidenceWrap').classList.contains('hidden')
     }));
     ok(pv.evTables >= 1 && pv.jsaTables === 0 && !/Job Safety Analysis/.test(pv.html), '체크리스트법: 4번 표준 미리보기가 JSA(Job Safety Analysis) 4열이 아니라 체크리스트 표로 일원화', pv.heads);
-    eq(pv.heads, ['구분', '작업 내용', '위험 요인', '판정', '감소 대책'], '체크리스트법 미리보기 5열 = 5번 평가표와 같은 열');
+    eq(pv.heads, ['구분', '작업 내용', '위험 요인', '판정', '감소 대책'], '체크리스트법 미리보기 5열 = 4번 평가표와 같은 열');
     ok(/위험성평가표/.test(pv.text) && /KOSHA 체크리스트법/.test(pv.text), '체크리스트법 미리보기 제목·기준 표시');
-    ok(pv.chkEvidenceHidden && /5\. 평가표/.test(pv.hint), '평가 방식 선택 시 「근거 표시」 숨김 · 편집 위치 안내를 5번 평가표로 변경', pv.hint);
+    ok(pv.chkEvidenceHidden && /위 「4\. 평가표」/.test(pv.hint) && !/5\. 평가표/.test(pv.hint), '평가 방식 선택 시 「근거 표시」 숨김 · 편집 위치 안내를 위 4번 평가표로 변경(2026-12-30 순서 개편)', pv.hint);
     await shot(page, '#secResult', path.join(SHOTS, 'pc-1440-checklist-unified.png'));
     state.analyze = ANALYSIS_FS;
     await page.locator('#evalMethodSelect [data-eval="freq_sev"]').click();
