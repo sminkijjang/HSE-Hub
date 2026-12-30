@@ -2687,11 +2687,11 @@
         : '📱 「PDF / 인쇄」를 누르면 PDF 파일을 직접 만들어 공유(파일에 저장)·다운로드로 넘겨 줍니다. 인쇄 창이 필요하면 결과 패널의 「인쇄 창 열기」를 누르세요.';
     }
     /* 평가 방식(빈도×강도·체크리스트 등)을 고른 경우: 미리보기는 읽기 전용 출력본이고,
-       고치는 곳은 「5. 평가표」다. 「근거(사진 파일명) 표시」도 JSA 4열 양식에만 쓰인다. */
+       고치는 곳은 「4. 평가표」(미리보기 위)다. 「근거(사진 파일명) 표시」도 JSA 4열 양식에만 쓰인다. */
     var hint = $('pvEditHint');
     if (hint) {
       hint.innerHTML = evOn
-        ? '👆 고치는 곳은 아래 <b>「5. 평가표」</b>입니다 — 여기서 고치면 이 미리보기와 Excel·PDF 출력에 바로 반영됩니다.'
+        ? '👆 고치는 곳은 위 <b>「4. 평가표」</b>입니다 — 여기서 고치면 이 미리보기와 Excel·PDF 출력에 바로 반영됩니다.'
         : '👆 <b>칸을 누르면 그 자리에서 고칠 수 있습니다</b> — 고친 내용은 저장·Excel·PDF에 그대로 들어갑니다.';
     }
     var evWrap = $('chkEvidenceWrap');
@@ -6437,6 +6437,30 @@
     paintBatchAnalyzeLabel();
   }
 
+  /* ---------------------------------------- 기법에 맞는 명칭 (JSA / 위험성평가)
+     JSA(기본)가 아닌 기법(빈도×강도·체크리스트·3단계·4M·회사 기준)을 고르면
+     생성 방식 선택·내 양식으로 출력 문구의 「JSA」를 「위험성평가」로 바꾼다. */
+  function evalChosenKind() {
+    try { return (window.JSAEval && window.JSAEval.kind) ? window.JSAEval.kind() : 'jsa'; } catch (e) { return 'jsa'; }
+  }
+  function evalNoun() { return evalChosenKind() === 'jsa' ? 'JSA' : '위험성평가'; }
+  JSA.evalNoun = evalNoun;
+  function paintEvalWording() {
+    var n = esc(evalNoun());
+    var set = function (id, html) { var el = $(id); if (el) el.innerHTML = html; };
+    set('batchModeSingleName', '① 한 작업으로 통합 (' + n + ' 1건)');
+    set('batchModeSingleDesc', '여러 각도·장면을 한 작업으로 보고 ' + n + ' 1건을 만듭니다(기존 방식)');
+    set('batchModePerName', '② 작업별 분리 (사진마다 ' + n + ' 여러 건)');
+    set('batchModePerDesc', '사진 한 장 = 작업 하나로 보고 ' + n + '를 여러 건 만듭니다(순차 생성·진행률)');
+    set('formFitTitle', '내 ' + n + ' 양식으로 출력');
+    set('batchResultsTitle', '📚 생성된 ' + n + ' 목록');
+    set('formFitDesc', '회사에서 쓰는 ' + n + ' 양식(Excel·Word·한글·PDF·사진)을 올리면 <b>그 양식의 항목·표에 맞춰</b> 결과를 채웁니다. Excel은 원본 서식을 그대로 두고 값만 채웁니다.');
+    /* 안내 문구·분석 버튼 글자도 같은 명칭으로 다시 그린다 */
+    paintBatchPhotoMode();
+    paintBatchAnalyzeLabel();
+  }
+  JSA.paintEvalWording = paintEvalWording;
+
   function renderBatchPhotoMode() {
     var box = $('batchPhotoMode');
     if (!box) return;
@@ -6465,9 +6489,10 @@
     if (cnt) cnt.textContent = n ? n + '장' : '';
     var hint = $('batchPhotoHint');
     if (hint) {
+      var noun = esc(evalNoun());
       hint.innerHTML = on === 'perPhoto'
-        ? '올린 사진 <b>' + n + '장</b>을 각각 다른 작업으로 보고 <b>JSA ' + n + '건</b>을 만듭니다. 한 건씩 순차로 만들고(진행률 표시), 다 만들면 아래 「생성된 JSA 목록」에서 골라 편집·출력합니다.'
-        : '사진 <b>' + n + '장</b>을 <b>한 작업</b>의 여러 장면으로 보고 <b>JSA 1건</b>으로 만듭니다(기존 방식). 서로 다른 작업이 섞여 있으면 오른쪽을 고르세요.';
+        ? '올린 사진 <b>' + n + '장</b>을 각각 다른 작업으로 보고 <b>' + noun + ' ' + n + '건</b>을 만듭니다. 한 건씩 순차로 만들고(진행률 표시), 다 만들면 아래 「생성된 ' + noun + ' 목록」에서 골라 편집·출력합니다.'
+        : '사진 <b>' + n + '장</b>을 <b>한 작업</b>의 여러 장면으로 보고 <b>' + noun + ' 1건</b>으로 만듭니다(기존 방식). 서로 다른 작업이 섞여 있으면 오른쪽을 고르세요.';
     }
   }
 
@@ -6478,7 +6503,7 @@
     var lv = MODES[state.detailLevel] || MODES.simple;
     var n = state.photos.length;
     if (state.batch.mode === 'perPhoto' && n >= 2) {
-      label.textContent = '작업별 JSA ' + n + '건 만들기';
+      label.textContent = '작업별 ' + evalNoun() + ' ' + n + '건 만들기';
       return;
     }
     label.textContent = 'AI 초안 만들기 (' + lv.icon + ' ' + lv.name + ')';
@@ -9003,7 +9028,7 @@
 
     html += '<div class="flex flex-wrap items-center gap-2">' +
       '<button type="button" data-upg-act="go" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-navy-900 hover:bg-navy-800 text-white font-bold text-[12.5px] transition active:scale-95">③ 검토·편집으로 이동</button>' +
-      '<button type="button" data-upg-act="preview" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 font-bold text-[12px] transition">④ 표준 양식 미리보기</button>' +
+      '<button type="button" data-upg-act="preview" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 font-bold text-[12px] transition">⑤ 표준 양식 미리보기</button>' +
       '<button type="button" data-upg-act="again" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 font-bold text-[12px] transition">다시 진단</button>' +
       '<span class="text-[11px] text-slate-500">검토 완료 체크 후 Excel·PDF가 열립니다.</span>' +
       '</div>';
@@ -9752,6 +9777,7 @@
     initPhase2();
     initUpgrade();
     initBatch();
+    try { paintEvalWording(); } catch (e) { /* ignore */ }
     /* 🔒 전송 전 가림 패널(텍스트 미리보기·금지어·사람 자동 가리기 설정) */
     if (window.JSARedact && window.JSARedact.init) { try { window.JSARedact.init(); } catch (e) { console.error(e); } }
   }

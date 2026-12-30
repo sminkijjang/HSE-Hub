@@ -969,6 +969,8 @@
     render();
     markDocIfChanged(beforeFp, beforeSig);
     try { if (window.JSA && JSA.syncOutputButtons) JSA.syncOutputButtons(); } catch (e) { /* ignore */ }
+    /* 기법에 따라 「JSA」/「위험성평가」 문구(생성 방식 선택·내 양식으로 출력)를 바꾼다 */
+    try { if (window.JSA && JSA.paintEvalWording) JSA.paintEvalWording(); } catch (e) { /* ignore */ }
     if (kind !== 'jsa' && !opts.quiet) {
       var box = $('evalStdBox');
       if (box && !box.open && !(readActive()[kind])) box.open = true;
@@ -2033,6 +2035,8 @@
     if (!isDef) return '';
     if (col === 'freq' || col === 'sev') { if (f && f.indexOf(col) < 0) return ''; }
     else if (col !== 'grade' && col !== 'check') return '';
+    /* 값이 비어 있는(—) 등급·판정 칸에는 기본값 배지를 붙이지 않는다 — 보류 상태를 기본값으로 오해하지 않게 */
+    if ((col === 'grade' || col === 'check') && !trim(ln[col])) return '';
     var confirmable = (f ? f.split(',').map(trim).indexOf(col) >= 0 : (col === 'freq' || col === 'sev' || ln.defaulted === '1'));
     var tip = (trim(ln.defaultReason) || '기본값 — 검토 필요') + (confirmable ? ' · 눌러서 이 값으로 확인' : '');
     if (!confirmable) return ' <span class="ev-def" title="' + esc(tip) + '">기본값</span>';
@@ -2059,6 +2063,8 @@
     }
     var editable = !opts.plain && (SCORE_FIELDS[col] || col === 'task' || col === 'hazard' || col === 'measure');
     var tip = headerTitle(col, opts.rules);
+    /* 점수·등급을 비워 둔 보류(치명 위험 미확정) 칸은 이유를 마우스 안내에 남긴다 */
+    if (!val && trim(ln.evalIssue) === 'fatal_unconfirmed' && (col === 'score' || col === 'grade')) tip = '치명 위험 — 현장 확인 전 점수 확정 보류(미확인 기본값 있음). 빈도·강도를 직접 확인하면 계산됩니다.';
     return '<td class="' + cls + '"' + attrs + (editable ? ' contenteditable="true" spellcheck="false" role="textbox" aria-label="' + esc(HEAD[col] || col) + '"' : '') +
       (tip ? ' title="' + esc(tip) + '"' : '') + '>' + nl2br(val) + defBadge(ln, col) + '</td>';
   }
@@ -2159,12 +2165,17 @@
         var desc = sel ? selectedDesc(c, ln, rules) : '';
         return '<label class="ev-mob-chip inline-flex flex-col items-start gap-0.5 rounded-lg border border-slate-200 bg-white px-1.5 py-0.5"><span class="inline-flex items-center gap-1"><b class="text-[10px] text-slate-500 whitespace-nowrap">' + esc(headerOf(c, rules)) + '</b> ' + inner + defBadge(ln, c) + '</span>' + (desc ? '<span class="ev-sel-desc">' + esc(desc) + '</span>' : '') + '</label>';
       }).join('');
-      return '<div class="rounded-xl border border-slate-200 bg-white p-2.5">' +
+      /* 치명 위험 + 미확인 기본값 → 위험도·등급을 비워 두는 의도된 보류. 카드 안에서 바로 이유를 보여 준다 */
+      var holdNote = (trim(ln.evalIssue) === 'fatal_unconfirmed')
+        ? '<p class="ev-hold-note" data-eval-hold="fatal_unconfirmed">⚠ 치명 위험 — 빈도·강도가 아직 현장 미확인 기본값이라 위험도·등급을 보류했습니다. 빈도·강도를 직접 고르거나 옆의 「기본값」 배지를 눌러 확인하면 규칙대로 계산됩니다.</p>'
+        : '';
+      return '<div class="rounded-xl border border-slate-200 bg-white p-2.5"' + (holdNote ? ' data-eval-hold-card="1"' : '') + '>' +
         '<div class="flex items-center justify-between gap-1.5"><span class="chip bg-slate-100 text-slate-600 border border-slate-200">' + esc(ln.phase) + '</span><span class="text-[10.5px] text-slate-400">' + esc(KINDS[st.kind] ? KINDS[st.kind].short : '') + '</span></div>' +
         '<p class="mt-1 text-[12px] font-bold text-slate-800">' + (nl2br(ln.task) || '—') + '</p>' +
         '<p class="mt-1 text-[11.5px] text-rose-900"><b>위험</b> ' + (nl2br(ln.hazard) || '—') + '</p>' +
         '<p class="mt-0.5 text-[11.5px] text-emerald-900"><b>대책</b> ' + (nl2br(ln.measure) || '—') + '</p>' +
         (scoreChips ? '<div class="mt-1.5 flex flex-wrap gap-1">' + scoreChips + '</div>' : '') +
+        holdNote +
         '</div>';
     }).join('');
   }
@@ -2186,13 +2197,92 @@
     });
   }
 
+  /* 위험도 매트릭스 — 빈도×강도(또는 빈도·강도 축이 있는 회사 기준) 기법에서만.
+     세로 = 빈도, 가로 = 강도, 칸마다 점수·등급(색)·현재 평가표의 위험 건수 배지.
+     행을 고치면 commit() → render() 로 다시 그려져 건수도 바로 갱신된다. */
+  function matrixScaleItems(scale, highFirst) {
+    var items = (scale && Array.isArray(scale.items) ? scale.items : []).filter(Boolean);
+    if (!items.length) return [];
+    var allNum = items.every(function (it) { return isFinite(itemNum(it)); });
+    var out = items.slice();
+    if (allNum) out.sort(function (a, b) { return highFirst ? (itemNum(b) - itemNum(a)) : (itemNum(a) - itemNum(b)); });
+    return out;
+  }
+  function scaleShort(desc) {
+    var t = trim(desc);
+    if (!t) return '';
+    var m = t.split('(')[0].trim();
+    return m || t;
+  }
+  function matrixHtml(rows, r) {
+    if (!r || !r.freq || !r.sev) return '';
+    if (r.kind === 'checklist' || r.kind === 'level3') return '';
+    if (!formulaOp(r)) return '';
+    var freqItems = matrixScaleItems(r.freq, true);      /* 세로: 높은 빈도(3)가 위, 1 이 아래 */
+    var sevItems = matrixScaleItems(r.sev, false);       /* 가로: 낮은 강도(1)가 왼쪽, 3 이 오른쪽 */
+    if (!freqItems.length || !sevItems.length) return '';
+    var freqSet = {}, sevSet = {};
+    freqItems.forEach(function (it) { freqSet[trim(it.label)] = 1; });
+    sevItems.forEach(function (it) { sevSet[trim(it.label)] = 1; });
+    var counts = {}, total = 0;
+    (rows || []).forEach(function (ln) {
+      var f = trim(ln.freq), sv = trim(ln.sev);
+      if (!f || !sv || !freqSet[f] || !sevSet[sv]) return;
+      var k = f + '\u0001' + sv;
+      counts[k] = (counts[k] || 0) + 1;
+      total++;
+    });
+    var grades = (Array.isArray(r.grades) ? r.grades : []).filter(Boolean);
+    function gradeClass(g) {
+      var idx = -1;
+      for (var i = 0; i < grades.length; i++) if (trim(grades[i].label) === trim(g)) { idx = i; break; }
+      if (idx < 0) return 'evmx-g9';
+      if (grades.length <= 2) return idx === 0 ? 'evmx-g0' : 'evmx-g2';
+      if (idx === 0) return 'evmx-g0';
+      if (idx === grades.length - 1) return 'evmx-g2';
+      return 'evmx-g1';
+    }
+    var h = ['<div class="evmx-wrap" data-eval-matrix="1">' +
+      '<div class="evmx-head"><p class="evmx-title">위험도 매트릭스</p>' +
+      '<p class="evmx-hint">세로 빈도 · 가로 강도 · 현재 평가표 ' + total + '건 위치(진한 테두리 = 건수 있는 칸)</p></div>' +
+      '<table class="evmx" aria-label="위험도 매트릭스 (세로 빈도, 가로 강도)">'];
+    h.push('<thead><tr><th class="evmx-corner">빈도＼강도</th>');
+    sevItems.forEach(function (si) {
+      var d = scaleShort(si.desc);
+      h.push('<th title="' + esc(trim((r.sev.label || '강도') + ' ' + si.label + (si.desc ? ' · ' + si.desc : ''))) + '"><b>' + esc(trim(si.label)) + '</b>' + (d ? ' ' + esc(d.slice(0, 6)) : '') + '</th>');
+    });
+    h.push('</tr></thead><tbody>');
+    freqItems.forEach(function (fi) {
+      var fd = scaleShort(fi.desc);
+      h.push('<tr><th title="' + esc(trim((r.freq.label || '빈도') + ' ' + fi.label + (fi.desc ? ' · ' + fi.desc : ''))) + '"><b>' + esc(trim(fi.label)) + '</b>' + (fd ? ' ' + esc(fd.slice(0, 6)) : '') + '</th>');
+      sevItems.forEach(function (si) {
+        var fl = trim(fi.label), sl = trim(si.label);
+        var res = evalScore(fl, sl, r);
+        var k = fl + '\u0001' + sl;
+        var c = counts[k] || 0;
+        var grade = res.ok ? res.grade : '';
+        var cellCls = 'evmx-cell ' + (res.ok ? gradeClass(grade) : 'evmx-g9') + (c ? ' has-count' : '');
+        var aria = '빈도 ' + fl + (fi.desc ? ' ' + scaleShort(fi.desc) : '') + ' · 강도 ' + sl + (si.desc ? ' ' + scaleShort(si.desc) : '') +
+          (res.ok ? ' → 위험도 ' + res.score + (grade ? ' · ' + grade : '') : ' → 계산 불가') + ' · ' + c + '건';
+        h.push('<td class="' + cellCls + '" data-evmx-freq="' + esc(fl) + '" data-evmx-sev="' + esc(sl) + '" data-evmx-score="' + esc(res.ok ? res.score : '') + '" data-evmx-grade="' + esc(grade) + '" data-evmx-count="' + c + '" aria-label="' + esc(aria) + '">' +
+          '<span class="evmx-score">' + esc(res.ok ? res.score : '—') + '</span>' +
+          '<span class="evmx-grade">' + esc(grade || '—') + '</span>' +
+          '<span class="evmx-count' + (c ? '' : ' is-zero') + '">' + c + '건</span></td>');
+      });
+      h.push('</tr>');
+    });
+    h.push('</tbody></table></div>');
+    return h.join('');
+  }
+
   function render() {
     var card = $('evalResultCard');
     if (!card) return;
     var doc = liveDoc();
     if (st.kind === 'jsa' || !st.rules || !doc) {
       card.classList.add('hidden');
-      /* JSA(기본)로 돌아오면 4번 표준 미리보기도 JSA 4열 양식으로 되돌린다
+      var mx0 = $('evalMatrix'); if (mx0) mx0.innerHTML = '';
+      /* JSA(기본)로 돌아오면 5번 표준 미리보기도 JSA 4열 양식으로 되돌린다
          (미리보기에 평가표가 떠 있을 때만 — JSA 화면에서는 불필요한 재렌더를 하지 않는다) */
       var pvBox = $('previewInner');
       if (pvBox && pvBox.querySelector('.ev-doc') && window.JSA && JSA.renderPreview && !st.previewing) { try { JSA.renderPreview(); } catch (e) { /* ignore */ } }
@@ -2227,6 +2317,8 @@
     }
     var wrap = $('evalResultWrap');
     if (wrap) wrap.innerHTML = legendHtml(st.rules) + '<div class="ev-desk">' + tableHtml(rows, st.rules) + '</div><div class="ev-mob">' + cardsHtml(rows, st.rules) + '</div>' + reviewNotesHtml(rows);
+    var mx = $('evalMatrix');
+    if (mx) mx.innerHTML = matrixHtml(rows, st.rules);
     card.classList.remove('hidden');
     bindCells();
     bindCards();
@@ -2797,6 +2889,7 @@
   EV.docHtml = docHtml;
   EV.buildXlsxWorkbook = buildXlsxWorkbook;
   EV.legendHtml = legendHtml;
+  EV.matrixHtml = matrixHtml;
   EV.columnHeaders = function () { return st.rules ? columnsOf(st.rules).map(function (c) { return headerOf(c, st.rules); }) : []; };
   EV.applyPairEval = applyPairEval;
   EV.rules = function () { return st.rules ? JSON.parse(JSON.stringify(st.rules)) : null; };

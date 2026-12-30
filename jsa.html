@@ -188,6 +188,53 @@
   .ev-def[data-confirm-default]:hover, .ev-def[data-confirm-default]:focus { background:#FDE68A; outline:1px solid #B45309; }
   .ev-draft-notice { margin:0 0 6px; padding:5px 8px; border:1px dashed #F59E0B; border-radius:8px; background:#FFFBEB; color:#92400E; font-size:10.5px; font-weight:700; line-height:1.45; }
   .ev-mob .ev-sel-desc { display:block; font-size:10px; line-height:1.28; color:#475569; font-weight:600; }
+  /* [2026-12-30] 모바일에서 평가표 선택 상자 글자가 16px(전역 iOS 확대 방지 규칙 !important)로 커져
+     「2 · 가끔 (1주일에…)」가 잘리던 문제 — 평가표 안의 select 만 13px(모바일 카드)·11px(태블릿 표)로 낮춘다.
+     iOS 의 포커스 확대는 텍스트 입력칸(input·textarea·contenteditable)에서만 일어나고 select 는 네이티브 선택창이 열린다. */
+  @media (max-width: 1024px) {
+    #evalResultWrap select.ev-cell-sel { font-size:11px !important; }
+  }
+  @media (max-width: 639px) {
+    #evalResultWrap .ev-mob-chip { max-width:100%; }
+    #evalResultWrap .ev-mob-chip > span { max-width:100%; min-width:0; }
+    #evalResultWrap select.ev-mob-sel { font-size:13px !important; max-width:100%; min-width:0; height:2rem; padding:0 4px; }
+  }
+  /* ---------- 위험도 매트릭스 (빈도×강도 기법) — 세로 빈도 · 가로 강도 ---------- */
+  .evmx-wrap { border:1px solid #E2E8F0; border-radius:10px; background:#F8FAFC; padding:6px 8px; }
+  .evmx-head { display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:2px 8px; margin-bottom:4px; }
+  .evmx-title { font-size:11px; font-weight:800; color:#0F172A; margin:0; }
+  .evmx-hint { font-size:9.5px; color:#64748B; margin:0; }
+  /* 공통 규칙(body[data-hb-page] main table { display:block; overflow-x:auto })보다 우선해 표 레이아웃을 유지한다 */
+  body[data-hb-page] main table.evmx { display:table; overflow:visible; }
+  @media (max-width: 767px) {
+    /* 공통 모바일 표 규칙이 thead·tbody 에 min-width:520px 를 주는 것을 매트릭스에선 풀어 준다 */
+    body[data-hb-page] main table.evmx :where(thead, tbody) { min-width:0; width:100%; }
+  }
+  table.evmx { width:100%; max-width:100%; border-collapse:collapse; table-layout:fixed; background:#fff; }
+  table.evmx th, table.evmx td { border:1px solid #CBD5E1; text-align:center; vertical-align:middle; }
+  table.evmx thead th { background:#F1F5F9; font-size:10px; font-weight:800; color:#0F172A; padding:3px 2px; line-height:1.2; }
+  table.evmx thead th.evmx-corner { width:16%; font-size:9px; color:#475569; font-weight:700; }
+  table.evmx tbody th { background:#F8FAFC; font-size:9.5px; font-weight:700; color:#334155; padding:3px 4px; text-align:left; line-height:1.22; word-break:keep-all; }
+  table.evmx td { padding:3px 2px; line-height:1.15; }
+  .evmx-cell.evmx-g0 { background:#DCFCE7; }
+  .evmx-cell.evmx-g1 { background:#FEF3C7; }
+  .evmx-cell.evmx-g2 { background:#FEE2E2; }
+  .evmx-cell.evmx-g9 { background:#F1F5F9; }
+  .evmx-cell.has-count { box-shadow:inset 0 0 0 2px #0F172A; }
+  .evmx-score { display:block; font-size:13px; font-weight:900; color:#0F172A; line-height:1.15; }
+  .evmx-grade { display:block; font-size:9.5px; font-weight:700; color:#334155; line-height:1.2; }
+  .evmx-count { display:inline-block; margin-top:2px; padding:0 5px; border-radius:999px; background:#0F172A; color:#fff; font-size:9px; font-weight:800; line-height:1.5; white-space:nowrap; }
+  .evmx-count.is-zero { display:none; }
+  @media (max-width: 639px) {
+    .evmx-wrap { padding:5px 5px; }
+    table.evmx thead th.evmx-corner { width:28%; }
+    table.evmx tbody th { font-size:9px; padding:2px 3px; }
+    table.evmx thead th { font-size:9.5px; padding:2px 1px; }
+    .evmx-score { font-size:12.5px; }
+    .evmx-grade { font-size:9px; }
+  }
+  /* ---------- 치명 위험 보류 안내 (평가표 카드) ---------- */
+  .ev-hold-note { margin:4px 0 0; padding:4px 7px; border:1px dashed #F59E0B; border-radius:8px; background:#FFFBEB; color:#92400E; font-size:10px; font-weight:700; line-height:1.4; }
   .ev-legend { margin:0 0 6px; padding:6px 8px; border:1px solid #E2E8F0; border-radius:10px; background:#F8FAFC; font-size:10.5px; line-height:1.5; color:#334155; display:flex; flex-direction:column; gap:2px; }
   .ev-legend .ev-lg-item b { color:#0F172A; margin-right:4px; }
   #previewInner .ev-doc .ev-print-head h1 { font-size:19px; font-weight:900; text-align:center; margin:0 0 4px; }
@@ -883,12 +930,12 @@
         </div>
         <div id="batchPhotoModes" class="grid grid-cols-1 sm:grid-cols-2 gap-2" role="radiogroup" aria-label="사진 생성 방식">
           <button type="button" data-batch-mode="single" role="radio" aria-checked="true" class="mode-btn">
-            <span class="mode-name">① 한 작업으로 통합 (JSA 1건)</span>
-            <span class="mode-desc">여러 각도·장면을 한 작업으로 보고 JSA 1건을 만듭니다(기존 방식)</span>
+            <span class="mode-name" id="batchModeSingleName">① 한 작업으로 통합 (JSA 1건)</span>
+            <span class="mode-desc" id="batchModeSingleDesc">여러 각도·장면을 한 작업으로 보고 JSA 1건을 만듭니다(기존 방식)</span>
           </button>
           <button type="button" data-batch-mode="perPhoto" role="radio" aria-checked="false" class="mode-btn">
-            <span class="mode-name">② 작업별 분리 (사진마다 JSA 여러 건)</span>
-            <span class="mode-desc">사진 한 장 = 작업 하나로 보고 JSA를 여러 건 만듭니다(순차 생성·진행률)</span>
+            <span class="mode-name" id="batchModePerName">② 작업별 분리 (사진마다 JSA 여러 건)</span>
+            <span class="mode-desc" id="batchModePerDesc">사진 한 장 = 작업 하나로 보고 JSA를 여러 건 만듭니다(순차 생성·진행률)</span>
           </button>
         </div>
         <p id="batchPhotoHint" class="mt-1.5 text-[11px] leading-relaxed text-amber-900"></p>
@@ -920,7 +967,7 @@
       <!-- 다건 일괄 생성: 만들어진 JSA 목록(전환 · 검토 · 개별/일괄 출력) -->
       <div id="batchResultsBar" class="card p-3 sm:p-4 mb-4 hidden" aria-label="생성된 JSA 목록">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <p class="text-[12.5px] font-bold flex items-center gap-2">📚 생성된 JSA 목록 <span id="batchResultsCount" class="chip bg-slate-100 text-slate-600"></span></p>
+          <p class="text-[12.5px] font-bold flex items-center gap-2"><span id="batchResultsTitle">📚 생성된 JSA 목록</span> <span id="batchResultsCount" class="chip bg-slate-100 text-slate-600"></span></p>
           <div class="flex flex-wrap gap-1.5">
             <button id="btnBatchReviewAll" type="button" class="px-2.5 py-1.5 rounded-lg bg-white border border-emerald-500 text-emerald-700 text-[11.5px] font-bold hover:bg-emerald-50">✔ 전체 검토 완료</button>
             <button id="btnBatchPrintAll" type="button" class="hidden px-2.5 py-1.5 rounded-lg bg-navy-900 hover:bg-navy-800 text-white text-[11.5px] font-bold">🖨 일괄 인쇄(PDF)</button>
@@ -1077,11 +1124,30 @@
         </div>
       </div>
 
-      <!-- ================= 4. 표준 양식 미리보기 · 출력 ================= -->
+      <!-- ================= 4. 평가표 (JSA 가 아닌 기법을 고른 경우에만) — 미리보기보다 먼저 ================= -->
+      <div id="evalResultCard" class="card p-4 sm:p-5 mb-5 hidden">
+        <div class="flex flex-wrap items-start justify-between gap-2 mb-2">
+          <div class="min-w-0">
+            <h2 class="text-base font-bold flex items-center gap-2">
+              <span class="w-6 h-6 rounded-lg bg-amber-500 text-white text-[11px] font-black flex items-center justify-center">4</span>
+              <span class="whitespace-nowrap">평가표</span>
+              <span id="evalResultKind" class="chip bg-amber-50 text-amber-800 border border-amber-200 hidden"></span>
+            </h2>
+            <p class="text-[11.5px] text-slate-500 mt-0.5">빈도·강도(기법별 판정·등급)를 여기서 먼저 고르면 바로 아래 미리보기·출력에 반영됩니다.</p>
+          </div>
+          <button id="evalRegen" type="button" class="shrink-0 inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 font-bold text-[12px] transition active:scale-95">이 기준으로 다시 생성</button>
+        </div>
+        <div id="evalResultRule" class="rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2 mb-2"></div>
+        <div id="evalMatrix" class="mb-2"></div>
+        <div id="evalResultWrap" class="overflow-x-auto"></div>
+        <p class="mt-1.5 text-[10.5px] leading-relaxed text-slate-400">아래 「표준 양식 미리보기」도 지금 고른 평가 방식의 열로 표시됩니다 — 여기서 고친 작업 내용·위험요인·대책·점수는 미리보기와 출력에 바로 반영됩니다.</p>
+      </div>
+
+      <!-- ================= 5. 표준 양식 미리보기 · 출력 ================= -->
       <div class="card p-4 sm:p-5 mb-5">
         <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
           <h2 class="text-base font-bold flex items-center gap-2">
-            <span class="w-6 h-6 rounded-lg bg-navy-900 text-white text-[11px] font-black flex items-center justify-center">4</span>
+            <span class="w-6 h-6 rounded-lg bg-navy-900 text-white text-[11px] font-black flex items-center justify-center">5</span>
             표준 양식 미리보기 · 출력
             <span id="previewModeBadge" class="chip bg-amber-50 text-amber-700 border border-amber-200 hidden">⚡ 간단 버전</span>
           </h2>
@@ -1143,8 +1209,8 @@
           <summary class="flex cursor-pointer items-start gap-2 p-3">
             <span class="w-6 h-6 shrink-0 rounded-lg bg-sky-600 text-white text-[11px] font-black flex items-center justify-center" aria-hidden="true">📄</span>
             <span class="min-w-0">
-              <span class="block text-[13px] font-bold text-slate-800">내 JSA 양식으로 출력 <span class="chip bg-sky-100 text-sky-700">NEW</span></span>
-              <span class="block text-[11px] leading-snug text-slate-500">회사에서 쓰는 JSA 양식(Excel·Word·한글·PDF·사진)을 올리면 <b>그 양식의 항목·표에 맞춰</b> 결과를 채웁니다. Excel은 원본 서식을 그대로 두고 값만 채웁니다.</span>
+              <span class="block text-[13px] font-bold text-slate-800"><span id="formFitTitle">내 JSA 양식으로 출력</span> <span class="chip bg-sky-100 text-sky-700">NEW</span></span>
+              <span class="block text-[11px] leading-snug text-slate-500"><span id="formFitDesc">회사에서 쓰는 JSA 양식(Excel·Word·한글·PDF·사진)을 올리면 <b>그 양식의 항목·표에 맞춰</b> 결과를 채웁니다. Excel은 원본 서식을 그대로 두고 값만 채웁니다.</span></span>
             </span>
           </summary>
           <div class="px-3 pb-3">
@@ -1165,20 +1231,6 @@
         </details>
       </div>
 
-      <!-- ================= 평가표 (JSA 가 아닌 기법을 고른 경우에만) ================= -->
-      <div id="evalResultCard" class="card p-4 sm:p-5 mb-5 hidden">
-        <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
-          <h2 class="text-base font-bold flex items-center gap-2">
-            <span class="w-6 h-6 rounded-lg bg-amber-500 text-white text-[11px] font-black flex items-center justify-center">5</span>
-            평가표
-            <span id="evalResultKind" class="chip bg-amber-50 text-amber-800 border border-amber-200 hidden"></span>
-          </h2>
-        </div>
-          <button id="evalRegen" type="button" class="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 font-bold text-[12px] transition active:scale-95">이 기준으로 다시 생성</button>
-        <div id="evalResultRule" class="rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2 mb-2"></div>
-        <div id="evalResultWrap" class="overflow-x-auto"></div>
-        <p class="mt-1.5 text-[10.5px] leading-relaxed text-slate-400">위 「표준 양식 미리보기」도 지금 고른 평가 방식의 열로 표시됩니다 — 여기서 고친 작업 내용·위험요인·대책·점수는 미리보기와 출력에 바로 반영됩니다.</p>
-      </div>
     </section>
     <section id="secBatch" class="card p-4 sm:p-5 mb-5" aria-labelledby="batchTitle">
       <details id="batchDetails" class="jsa-batch-details">
@@ -1565,10 +1617,10 @@
 <script src="js/jsa-video.js?v=20261222-ux01"></script>
 <script src="js/jsa-redact.js?v=20261222-ux01"></script>
 <script src="js/jsa-pdf.js?v=20261215-multi"></script>
-<script src="js/jsa.js?v=20261228-evalformats-ux"></script>
+<script src="js/jsa.js?v=20261230-mobileux"></script>
 <script src="js/jsa-preview.js?v=20261216-pv1"></script>
-<script src="js/jsa-formfit.js?v=20261228-evalformats-ux"></script>
-<script src="js/jsa-eval.js?v=20261228-evalformats-ux"></script>
+<script src="js/jsa-formfit.js?v=20261230-mobileux"></script>
+<script src="js/jsa-eval.js?v=20261230-mobileux"></script>
 <script src="js/jsa-p45.js?v=20261222-ux01"></script>
 <script src="agent.js?v=20261220-sec05a"></script>
 <script src="js/brand.js?v=20261214-ws1"></script>

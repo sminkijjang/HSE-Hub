@@ -1,0 +1,37 @@
+{
+  "task_id": "HSE-JSA-MOBILE-UX-01",
+  "date": "2026-12-30",
+  "base_main": "127803a",
+  "branch": "pickle/jsa-mobile-ux-20261230",
+  "status": "DRAFT",
+  "release_hold": true,
+  "cost_krw": 0,
+  "tests": {
+    "tests/jsa-mobile-ux-20261230.test.mjs": { "passed": 40, "failed": 0 },
+    "tests/jsa-ai-budget.test.mjs": { "passed": 28, "failed": 0 },
+    "tests/jsa-eval.test.mjs": { "passed": 172, "failed": 0 },
+    "tests/jsa-eval-formats-ux.test.mjs": { "passed": 366, "failed": 0, "note": "section-split run (51+40+81+101+93); one stale expectation updated for the new 4번 평가표 order" },
+    "tests/jsa-r7-method-projection.test.mjs": { "passed": 10, "failed": 0 },
+    "tests/jsa-r8-coverage-formfit.test.mjs": { "passed": 45, "failed": 0 },
+    "tests/jsa-r9-unique-source-ids.test.mjs": { "passed": 28, "failed": 0 },
+    "tests/jsa-multi-hazards.test.mjs": { "passed": 14, "failed": 0 },
+    "tests/jsa-batch.test.mjs": { "passed": 29, "failed": 1, "note": "pre-existing on baseline main 046770f (individual PDF button click timeout), unrelated" }
+  },
+  "changes": [
+    "기법별 JSA→위험성평가 문구 동적화 (생성 방식 선택·안내·버튼·내 양식으로 출력·생성된 목록 제목)",
+    "화면 순서: ③ AI 분석 결과 → ④ 평가표 → ⑤ 표준 양식 미리보기·출력 (번호·안내 문구 정합)",
+    "모바일 평가표 select 13px / 태블릿 표 11px (전역 16px !important 우회) · 잘림 없음",
+    "치명 위험 보류(위험도 —) 카드 내 안내 + 빈 등급 칸 기본값 배지 제거 (의도된 보류임을 명시)",
+    "무료 AI 폴백: OpenRouter 무료 모델 공평 시간 배분 · Groq 일시 실패 1회 재시도(429 제외) · Gemini 5xx 재시도 · serverDetail 기록",
+    "위험도 매트릭스(빈도×강도·빈도/강도 축이 있는 custom): 점수·등급 색·건수 배지, 실시간 갱신, 390px 대응"
+  ],
+  "screens": [
+    "screens/mobile-390-freqsev-eval-matrix.png",
+    "screens/mobile-390-freqsev-eval-matrix-viewport.png",
+    "screens/mobile-390-freqsev-result.png",
+    "screens/mobile-390-wording-checklist-batchmode.png",
+    "screens/mobile-390-wording-freqsev-formfit.png",
+    "screens/mobile-390-fatal-hold-cards.png",
+    "screens/pc-1440-freqsev-eval-matrix.png"
+  ]
+}
