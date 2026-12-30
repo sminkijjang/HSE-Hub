@@ -20,9 +20,14 @@ const ES = require('./_eval-score');
 const COV = require('./_jsa-coverage');
 
 const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models';
+/* [R3] 환경변수 override 정규화 — 앞뒤 공백을 제거하고, 공백만 있는 값은 '미설정'으로 본다.
+   검증(freeModelConfigError)과 모델 선택이 같은 기준을 쓰도록 통일했다(R2 지적: "   " 가
+   검증은 통과하는데 모델 이름으로는 그대로 dispatch 되던 불일치). */
+function cleanModelEnv(v) { const s = v == null ? '' : String(v).trim(); return s || ''; }
+const JSA_MODEL_OVERRIDE = cleanModelEnv(process.env.JSA_MODEL);
 /* 무료 티어에서 실제 응답하는 모델부터. 429/503 이면 같은 모델 1회 재시도 → 다음 모델. */
-const MODELS = process.env.JSA_MODEL
-  ? [process.env.JSA_MODEL]
+const MODELS = JSA_MODEL_OVERRIDE
+  ? [JSA_MODEL_OVERRIDE]
   : ['gemini-3.5-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite'];
 /* ---- 시간 예산: 한 덩어리(전체)가 아니라 공급자별 단계 예산으로 나눈다 ----------------
    기존에는 전체 100초를 Gemini 가 다 쓰면 백업이 남은 시간 20초 미만이라는 이유로
@@ -51,14 +56,126 @@ const GROQ_CALL_MS = 24000;       /* Groq 호출 1회 상한 */
      사진은 백업 단계에서 최대 3장으로 줄여 무료 티어 TPM 한도를 넘기지 않는다.
    · 셋 다 실패해도 안전 뼈대(blankSkeleton)로 200 을 돌려준다(500·빈 화면 없음). */
 const GROQ_ENDPOINT = 'https://api.groq.com/openai/v1/chat/completions';
-const GROQ_VISION_MODELS = process.env.JSA_GROQ_MODEL
-  ? [process.env.JSA_GROQ_MODEL]
+const JSA_GROQ_MODEL_OVERRIDE = cleanModelEnv(process.env.JSA_GROQ_MODEL);
+const GROQ_VISION_MODELS = JSA_GROQ_MODEL_OVERRIDE
+  ? [JSA_GROQ_MODEL_OVERRIDE]
   : ['qwen/qwen3.8-27b'];
 const OPENROUTER_ENDPOINT = 'https://openrouter.ai/api/v1/chat/completions';
-const OPENROUTER_VISION_MODELS = process.env.JSA_OPENROUTER_MODEL
-  ? [process.env.JSA_OPENROUTER_MODEL]
+const JSA_OPENROUTER_MODEL_OVERRIDE = cleanModelEnv(process.env.JSA_OPENROUTER_MODEL);
+const OPENROUTER_VISION_MODELS = JSA_OPENROUTER_MODEL_OVERRIDE
+  ? [JSA_OPENROUTER_MODEL_OVERRIDE]
   : ['nvidia/nemotron-3.5-super-vl:free', 'google/gemma-4-31b-it:free', 'google/gemma-4-26b-a4b-it:free'];
 const OPENROUTER_REFERER = process.env.OPENROUTER_REFERER || 'https://hse-hub-mu.vercel.app';
+/* ---- [R2 FREE-ONLY] 명시적 무료 모델 허용 목록 -----------------------------------
+   릴리 독립검증(#8216384651) 지적: 환경변수 override(JSA_MODEL·JSA_GROQ_MODEL·
+   JSA_OPENROUTER_MODEL·JSA_GROQ_TEXT_MODEL)가 비승인/유료/알 수 없는 모델을 그대로
+   받아들였다. 이제 override 값이 아래 승인 목록과 정확히 일치하지 않으면 설정 자체를
+   거부한다 — 요청 시 어떤 제공자도 호출하지 않고 명시적 오류(free_model_not_allowed)를
+   돌려준다(환경변수 '이름'만 안내하고 raw 값은 응답에 넣지 않는다).
+   기본 목록은 위 상수 그대로(승인 목록과 동일한 무료 모델만)다. */
+const GEMINI_FREE_MODELS = ['gemini-3.5-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite'];
+/* [R3] 용도(비전/텍스트)별 승인 목록 — override 가 쓰이는 자리의 모달리티와 맞아야 한다.
+   · Groq 비전 자리(JSA_GROQ_MODEL)에는 비전 무료 모델(qwen/qwen3.8-27b)만 — 텍스트 전용
+     llama-3.3-70b-versatile 은 사진을 못 보내므로 비전 자리에 허용하지 않는다.
+   · Groq 텍스트 자리(JSA_GROQ_TEXT_MODEL)는 텍스트 가능한 무료 모델(qwen 겸용·llama).
+   · OpenRouter 비전 자리(JSA_OPENROUTER_MODEL)에는 비전 :free 3종만 — 텍스트 전용
+     meta-llama/llama-3.3-70b-instruct:free 는 비전 override 로 허용하지 않는다. */
+const GROQ_VISION_FREE_MODELS = ['qwen/qwen3.8-27b'];
+const GROQ_TEXT_FREE_MODELS = ['qwen/qwen3.8-27b', 'llama-3.3-70b-versatile'];
+const GROQ_FREE_MODELS = ['qwen/qwen3.8-27b', 'llama-3.3-70b-versatile'];
+const OPENROUTER_VISION_FREE_MODELS = ['nvidia/nemotron-3.5-super-vl:free', 'google/gemma-4-31b-it:free', 'google/gemma-4-26b-a4b-it:free'];
+const OPENROUTER_FREE_MODELS = ['nvidia/nemotron-3.5-super-vl:free', 'google/gemma-4-31b-it:free', 'google/gemma-4-26b-a4b-it:free', 'meta-llama/llama-3.3-70b-instruct:free'];
+function freeModelConfigError() {
+  const checks = [
+    ['JSA_MODEL', process.env.JSA_MODEL, GEMINI_FREE_MODELS],
+    ['JSA_GROQ_MODEL', process.env.JSA_GROQ_MODEL, GROQ_VISION_FREE_MODELS],
+    ['JSA_OPENROUTER_MODEL', process.env.JSA_OPENROUTER_MODEL, OPENROUTER_VISION_FREE_MODELS],
+    ['JSA_GROQ_TEXT_MODEL', process.env.JSA_GROQ_TEXT_MODEL, GROQ_TEXT_FREE_MODELS]
+  ];
+  const bad = [];
+  for (let i = 0; i < checks.length; i++) {
+    const v = cleanModelEnv(checks[i][1]);
+    if (v !== '' && checks[i][2].indexOf(v) < 0) bad.push(checks[i][0]);
+  }
+  return bad.length ? bad : null;
+}
+/* 모듈 적재 시점 판정 — 승인 목록 밖 설정이면 요청 처리 시작과 함께 거부한다 */
+const MODEL_CONFIG_ERROR = freeModelConfigError();
+
+/* ---- [R2 CALL-BOUND] 실제 HTTP 공급자 dispatch 카운터 + 하드 상한(PR77-CALL-BOUND-14) ----
+   기존 안내의 '최악 11회'는 callModel 이 400(thinkingConfig·responseSchema 거절)을
+   되묻는 내부 재시도(호출 1회가 최대 3회 전송)를 세지 않은 값이었다. 합성 경계 fixture
+   실측(c09e335): Gemini 400 3모델×3전송=9 + Groq 500 일시재시도 2 + OpenRouter 3 =
+   14 회(base 4349f18 은 13 회). 이제 서버 무료 체인의 모든 dispatch 전에 카운터를
+   확인해 상한을 넘는 추가 전송은 차단한다(fail-closed, reason 'attempt_cap').
+   상한 기본값은 실측 최대 14 — 무료 모델·커버리지 축소 없음. BYOK(본인 키)는 사용자
+   계정 경로로 이 상한 밖이며 기존 가드(동의·시간 상한)를 그대로 쓴다. */
+/* ---- [R3 CAP-BOUND-01] 상한 설정은 하향 전용 정수 1..14 만 허용 -------------------
+   릴리 R2 독립검증(#8218430307 · R2-CAP-BOUND-01): 선언한 상한 14 를 코드가 강제하지 않아
+   JSA_MAX_PROVIDER_ATTEMPTS=60 같은 상향 값과 1.5·abc 같은 비정수가 그대로 통과했다.
+   이제
+   - 미설정·빈 값·공백만 있는 값 → 기본 14 (분석 커버리지 축소 없음)
+   - 앞뒤 공백을 제거한 10진 정수 1..14 만 유효한 하향 설정
+   - 그 밖의 값(15·999·0·-1·NaN·1.5·abc·기타 표기)은 설정 오류 — 요청을 즉시 거부한다
+     (attempt_cap_config_invalid · 제공자 호출 0건 · raw 설정값은 응답에 넣지 않는다)
+   상한을 올리는 설정은 승인 없이 받아들이지 않는다. */
+const MAX_PROVIDER_ATTEMPTS_CEILING = 14;
+const MIN_PROVIDER_ATTEMPTS = 1;
+function parseProviderAttemptCap(raw) {
+  if (raw == null) return { ok: true, value: MAX_PROVIDER_ATTEMPTS_CEILING };
+  const s = String(raw).trim();
+  if (s === '') return { ok: true, value: MAX_PROVIDER_ATTEMPTS_CEILING };
+  if (!/^\d+$/.test(s)) return { ok: false, value: MAX_PROVIDER_ATTEMPTS_CEILING };
+  const n = Number(s);
+  if (!Number.isSafeInteger(n) || n < MIN_PROVIDER_ATTEMPTS || n > MAX_PROVIDER_ATTEMPTS_CEILING) {
+    return { ok: false, value: MAX_PROVIDER_ATTEMPTS_CEILING };
+  }
+  return { ok: true, value: n };
+}
+const ATTEMPT_CAP_CONFIG = parseProviderAttemptCap(process.env.JSA_MAX_PROVIDER_ATTEMPTS);
+const MAX_PROVIDER_HTTP_ATTEMPTS = ATTEMPT_CAP_CONFIG.value;
+const ATTEMPT_CAP_CONFIG_ERROR = ATTEMPT_CAP_CONFIG.ok ? null : 'JSA_MAX_PROVIDER_ATTEMPTS';
+/* 요청마다 새로 만든다(모듈 상태를 요청 간 재사용하지 않는다) */
+function newAttemptCounter() { return { n: 0, cap: MAX_PROVIDER_HTTP_ATTEMPTS }; }
+/* dispatch 전 확인 — 허용이면 카운터를 올리고 true, 상한 도달이면 false */
+function attemptGuard(c) {
+  if (!c) return true;
+  if (c.n >= c.cap) return false;
+  c.n++;
+  return true;
+}
+
+/* ---- [R2] 공개 진단 문자열(serverDetail) 정제 --------------------------------------
+   승인된 모델 ID·공급자명·3자리 상태코드·고정 사유 코드만 남기고 나머지 토큰은
+   버린다 — raw 설정값(환경변수 문자열)·키·프롬프트·사용자 입력은 구조상 들어올 수
+   없고, 필터로도 걸러진다. 300자 제한은 그대로 유지한다. */
+const FIXED_TRY_TOKENS = [
+  'gemini', 'groq', 'openrouter', 'user',
+  'skipped:no_key', 'skipped:budget', 'provider_http_error', 'provider_transport_error',
+  'provider_empty', 'provider_response_blocked', 'timeout', 'unusable', 'unparsable',
+  'budget', 'empty', 'empty_result', 'auth', 'quota', 'error', 'no_key', 'attempt_cap'
+];
+function sanitizeServerDetail(s) {
+  const ok = {};
+  GEMINI_FREE_MODELS.concat(GROQ_FREE_MODELS, OPENROUTER_FREE_MODELS).forEach(function (m) { ok[m] = 1; });
+  FIXED_TRY_TOKENS.forEach(function (t) { ok[t] = 1; });
+  const entries = String(s || '').split(/ \|\|? /);
+  const out = [];
+  for (let i = 0; i < entries.length; i++) {
+    const toks = entries[i].split(/\s+/).filter(function (t) {
+      return t && (ok[t] || /^\d{3}$/.test(t));
+    });
+    if (toks.length) out.push(toks.join(' '));
+  }
+  /* 300자를 넘으면 항목 경계에서 자른다 — 토큰을 반쪽으로 남기지 않는다 */
+  let acc = '';
+  for (let i = 0; i < out.length; i++) {
+    const next = acc ? acc + ' | ' + out[i] : out[i];
+    if (next.length > 300) break;
+    acc = next;
+  }
+  return acc;
+}
 const BACKUP_PHOTO_MAX = 3;
 /* Groq·OpenRouter 는 기본 런타임 UA 가 Cloudflare 에 막히는 경우가 있어 브라우저 UA 를 쓴다 */
 const CHAT_USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
@@ -712,14 +829,21 @@ async function callModel(model, parts, timeoutMs, useSchema, opts) {
     try { j = JSON.parse(text); } catch (e) { j = {}; }
     return { res: res, j: j };
   };
+  const attempts = opts && opts.attempts;
   try {
+    /* [R2 CALL-BOUND] dispatch 마다 상한 확인 */
+    if (!attemptGuard(attempts)) return { ok: false, status: 0, reason: 'attempt_cap' };
     let r = await send(gen);
     /* thinkingConfig / responseSchema 를 거절하는 모델이면 설정을 빼고 한 번 더 */
     if (r.res.status === 400 && (gen.thinkingConfig || gen.responseSchema)) {
+      if (!attemptGuard(attempts)) return { ok: false, status: r.res.status, reason: 'attempt_cap' };
       const retry = Object.assign({}, baseGen);
       if (useSchema) { retry.responseMimeType = 'application/json'; retry.responseSchema = schema; }
       r = await send(retry);
-      if (r.res.status === 400) r = await send(baseGen);
+      if (r.res.status === 400) {
+        if (!attemptGuard(attempts)) return { ok: false, status: r.res.status, reason: 'attempt_cap' };
+        r = await send(baseGen);
+      }
     }
     if (!r.res.ok) {
       const msg = (r.j && r.j.error && r.j.error.message) || '';
@@ -767,6 +891,8 @@ async function visionChat(opts) {
     Authorization: 'Bearer ' + opts.key
   }, opts.headers || {});
   try {
+    /* [R2 CALL-BOUND] dispatch 마다 상한 확인 */
+    if (!attemptGuard(opts && opts.attempts)) return { ok: false, status: 0, reason: 'attempt_cap' };
     const res = await fetch(opts.endpoint, {
       method: 'POST', redirect: 'error', headers: headers, signal: ctl.signal, body: JSON.stringify(body)
     });
@@ -877,36 +1003,50 @@ async function hedgedPrimary(ctx) {
     if (state.groqDone) settle('none', { reason: tries.join(' | ').slice(0, 300), tries: tries });
   }
 
-  /* 2순위 Groq — 헤지 타이머 또는 Gemini 실패 시 한 번만 띄운다 */
+  /* 2순위 Groq — 헤지 타이머 또는 Gemini 실패 시 한 번 띄운다.
+     [2026-12-30] 무료 모델이 여러 개면 차례로 시도하고, 일시 실패(타임아웃·5xx·응답 없음)는
+     같은 모델을 1회만 재시도한다(429 한도는 재시도하지 않음). 재시도는 Gemini 단계가 끝나기 전까지의
+     남은 시간 안에서만 — 무료 호출을 늘리지 않고 일시 장애만 넘긴다. */
   function startGroq() {
     if (state.groqStarted || state.settled) return;
     state.groqStarted = true;
     const key = process.env.GROQ_API_KEY;
     if (!key) { tries.push('groq skipped:no_key'); state.groqDone = true; exhausted(); return; }
     const until = Math.min(started + GROQ_UNTIL_MS, started + BUDGET_MS);
-    const left = Math.min(GROQ_CALL_MS, until - Date.now());
-    if (left < 6000) { tries.push('groq skipped:budget'); state.groqDone = true; exhausted(); return; }
-    groqAb = makeAbort(left);
-    const model = GROQ_VISION_MODELS[0];
-    visionChat({
-      endpoint: GROQ_ENDPOINT, key: key, model: model,
-      systemText: ctx.systemText + backupJsonNote(ctx.evalRules), promptText: ctx.promptText, images: images,
-      headers: {}, timeoutMs: left, maxTokens: Math.min(ctx.maxTokens || 4096, 8192), abort: groqAb
-    }).then(function (r) {
-      if (state.settled) return;
-      const u = usableResult(r, ctx.detailLevel, hasImages, Object.assign({ sentImages: groqSentImages }, nOpts));
-      if (u) {
-        settle('groq', { provider: 'groq', model: model, result: u.result, rows: u.rows, truncated: !!r.truncated, hedged: state.hedged });
-        return;
+    const models = GROQ_VISION_MODELS.length ? GROQ_VISION_MODELS : [];
+    (async function () {
+      for (let gi = 0; gi < models.length; gi++) {
+        const model = models[gi];
+        for (let attempt = 0; attempt < 2; attempt++) {
+          if (state.settled) return;
+          const capUntil = attempt === 0 ? until : Math.min(until, phaseEnd);
+          const left = Math.min(GROQ_CALL_MS, capUntil - Date.now());
+          if (left < 6000) { tries.push('groq skipped:budget'); state.groqDone = true; exhausted(); return; }
+          groqAb = makeAbort(left);
+          let r;
+          try {
+            r = await visionChat({
+              endpoint: GROQ_ENDPOINT, key: key, model: model,
+              systemText: ctx.systemText + backupJsonNote(ctx.evalRules), promptText: ctx.promptText, images: images,
+              headers: {}, timeoutMs: left, maxTokens: Math.min(ctx.maxTokens || 4096, 8192), abort: groqAb,
+              attempts: ctx.attempts
+            });
+          } catch (e) { r = { ok: false, status: 0, reason: 'provider_transport_error' }; }
+          if (state.settled) return;
+          const u = usableResult(r, ctx.detailLevel, hasImages, Object.assign({ sentImages: groqSentImages }, nOpts));
+          if (u) {
+            settle('groq', { provider: 'groq', model: model, result: u.result, rows: u.rows, truncated: !!r.truncated, hedged: state.hedged });
+            return;
+          }
+          tries.push('groq ' + model + ' ' + (r.status || '') + ' ' + (r.reason || '') + (r.ok ? ' unusable' : ''));
+          const transient = !r.ok && (r.reason === 'timeout' || r.reason === 'provider_transport_error' || r.reason === 'provider_empty' || r.status >= 500);
+          if (attempt === 0 && transient && (Math.min(until, phaseEnd) - Date.now()) >= 10000) continue;
+          break;
+        }
       }
-      tries.push('groq ' + model + ' ' + (r.status || '') + ' ' + (r.reason || '') + (r.ok ? ' unusable' : ''));
       state.groqDone = true;
       exhausted();
-    }, function (e) {
-      tries.push('groq error ' + 'provider_transport_error');
-      state.groqDone = true;
-      exhausted();
-    });
+    })();
   }
 
   /* 1순위 Gemini — 모델 순서대로, 429·503 만 짧게 재시도(타임아웃은 재시도하지 않는다) */
@@ -918,15 +1058,15 @@ async function hedgedPrimary(ctx) {
       let left = Math.min(GEMINI_CALL_MS, phaseEnd - Date.now());
       if (left < 8000) { tries.push('gemini skipped:budget'); break; }
       geminiAb = makeAbort(left);
-      let r = await callModel(model, ctx.parts, left, true, Object.assign({}, ctx.callOpts, { abort: geminiAb }));
+      let r = await callModel(model, ctx.parts, left, true, Object.assign({}, ctx.callOpts, { abort: geminiAb, attempts: ctx.attempts }));
       if (state.settled) break;
-      if (!r.ok && (r.status === 429 || r.status === 503) && (phaseEnd - Date.now()) > 10000) {
+      if (!r.ok && (r.status === 429 || r.status === 500 || r.status === 502 || r.status === 503 || r.status === 504) && (phaseEnd - Date.now()) > 10000) {
         await sleep(700);
         if (state.settled) break;
         left = Math.min(GEMINI_CALL_MS, phaseEnd - Date.now());
         if (left > 6000) {
           geminiAb = makeAbort(left);
-          r = await callModel(model, ctx.parts, left, true, Object.assign({}, ctx.callOpts, { abort: geminiAb }));
+          r = await callModel(model, ctx.parts, left, true, Object.assign({}, ctx.callOpts, { abort: geminiAb, attempts: ctx.attempts }));
           if (state.settled) break;
         }
       }
@@ -937,6 +1077,8 @@ async function hedgedPrimary(ctx) {
           return;
         }
         tries.push(model + ' unusable');
+        /* 형식이 깨진 응답이면 다음 모델로 가면서 Groq 도 함께 띄운다(일시 장애와 같은 폴백 경로) */
+        if (!state.groqStarted) startGroq();
         continue;
       }
       tries.push(model + ' ' + (r.status || '') + ' ' + (r.reason || ''));
@@ -975,15 +1117,23 @@ async function backupAnalyze(ctx) {
     if (!chain.key) { tries.push(chain.provider + ' skipped:no_key'); continue; }
     /* 공급자마다 자기 마감 시각이 있다 — Gemini 가 늦어도 여기 몫은 남아 있다. */
     const chainDeadline = Math.min(started + chain.untilMs, started + BUDGET_MS);
-    for (const model of chain.models) {
+    for (let mi = 0; mi < chain.models.length; mi++) {
+      const model = chain.models[mi];
       const left = chainDeadline - Date.now();
       if (left < 6000) { tries.push(chain.provider + ' skipped:budget'); break; }
+      /* [2026-12-30] 남은 시간을 남은 무료 모델 수로 나눠 공평하게 쓴다 —
+         앞 모델이 응답 없이 끌어도 뒤 무료 모델이 차례를 받는다(전에는 앞 두 모델이 예산을 다 써
+         세 번째 무료 모델은 시도조차 못 했다). */
+      const remainingModels = Math.max(1, chain.models.length - mi);
+      const fair = Math.floor((left - 1500) / remainingModels);
+      const timeoutMs = Math.max(6000, Math.min(chain.callMs, fair > 0 ? fair : left - 1500));
       const r = await visionChat({
         endpoint: chain.endpoint, key: chain.key, model: model,
         systemText: ctx.systemText + backupJsonNote(ctx.evalRules), promptText: ctx.promptText, images: images,
         headers: chain.headers,
-        timeoutMs: Math.min(chain.callMs, left - 1500),
-        maxTokens: chain.maxTokens
+        timeoutMs: timeoutMs,
+        maxTokens: chain.maxTokens,
+        attempts: ctx.attempts
       });
       if (!r.ok) { tries.push(chain.provider + ' ' + model + ' ' + (r.status || '') + ' ' + (r.reason || '')); continue; }
       const u = usableResult(r, ctx.detailLevel, hasImages, nOpts);
@@ -1290,7 +1440,7 @@ function routePrecheck(body, res) {
 }
 
 /* mode:'split' 처리 — AI 3단 → 규칙 기반 순서. 언제나 200 + 목록을 돌려준다. */
-async function handleSplit(res, body, started) {
+async function handleSplit(res, body, started, ctxAttempts) {
   const rawText = String((body && (body.sourceText || body.text)) || '').replace(/\r/g, '').trim();
   if (!rawText) {
     res.status(400).json({ ok: false, error: 'missing_source', message: '작업 목록이 담긴 문서 내용이 비어 있습니다.' });
@@ -1357,7 +1507,7 @@ async function handleSplit(res, body, started) {
     for (const model of MODELS) {
       const left = Math.min(GEMINI_CALL_MS, 45000 - (Date.now() - started));
       if (left < 6000) { tries.push('gemini skipped:budget'); break; }
-      const r = await callModel(model, [{ text: promptText }], left, true, { system: SPLIT_SYSTEM, maxTokens: 3000, schema: SPLIT_SCHEMA });
+      const r = await callModel(model, [{ text: promptText }], left, true, { system: SPLIT_SYSTEM, maxTokens: 3000, schema: SPLIT_SCHEMA, attempts: ctxAttempts });
       if (!r.ok) { tries.push('gemini ' + model + ' ' + (r.status || '') + ' ' + (r.reason || '')); continue; }
       const norm = normalizeSplit(parseJsonLoose(r.text));
       if (!norm.tasks.length) { tries.push('gemini ' + model + ' empty'); continue; }
@@ -1375,7 +1525,7 @@ async function handleSplit(res, body, started) {
     '{"tasks":[{"taskName":"작업명","process":"공정","summary":"문서에 적힌 내용만으로 쓴 개요","permit":"","keyPoints":["키워드"]}],"note":""}'
   ].join('\n');
   const chains = [
-    { provider: 'groq', endpoint: GROQ_ENDPOINT, key: process.env.GROQ_API_KEY, model: (process.env.JSA_GROQ_TEXT_MODEL || 'llama-3.3-70b-versatile'), headers: {}, untilMs: 60000, callMs: 24000 },
+    { provider: 'groq', endpoint: GROQ_ENDPOINT, key: process.env.GROQ_API_KEY, model: (cleanModelEnv(process.env.JSA_GROQ_TEXT_MODEL) || 'llama-3.3-70b-versatile'), headers: {}, untilMs: 60000, callMs: 24000 },
     { provider: 'openrouter', endpoint: OPENROUTER_ENDPOINT, key: process.env.OPENROUTER_API_KEY, model: 'meta-llama/llama-3.3-70b-instruct:free', headers: { 'HTTP-Referer': OPENROUTER_REFERER, 'X-Title': 'HSE-Hub' }, untilMs: 78000, callMs: 26000 }
   ];
   for (const chain of chains) {
@@ -1385,7 +1535,7 @@ async function handleSplit(res, body, started) {
     const r = await visionChat({
       endpoint: chain.endpoint, key: chain.key, model: chain.model,
       systemText: SPLIT_SYSTEM + chatNote, promptText: promptText, images: [],
-      headers: chain.headers, timeoutMs: left, maxTokens: 3000
+      headers: chain.headers, timeoutMs: left, maxTokens: 3000, attempts: ctxAttempts
     });
     if (!r.ok) { tries.push(chain.provider + ' ' + (r.status || '') + ' ' + (r.reason || '')); continue; }
     const norm = normalizeSplit(parseJsonLoose(r.text));
@@ -1423,12 +1573,42 @@ module.exports = async function handler(req, res) {
   if (!a.ok) return;
 
   const started = Date.now();
+  /* [R2 CALL-BOUND] 이 요청의 서버 무료 체인 dispatch 카운터 */
+  const providerAttempts = newAttemptCounter();
   try {
     const body = await readBody(req);
     responseGuard.addKey(body && body.userKey && body.userKey.apiKey);
     /* 스키마·텍스트/이미지 상한 검증 — 실패하면 외부 AI 호출 0회 */
     const v = G.validate('jsa-analyze', body);
     if (!v.ok) { res.status(v.status || 400).json({ ok: false, error: v.error, message: v.message }); return; }
+    /* [R2 FREE-ONLY] 승인 목록 밖 모델 설정 — 어떤 제공자도 호출하지 않고 즉시 거부한다.
+       응답에는 환경변수 '이름'만 넣고 raw 설정값은 넣지 않는다. */
+    if (MODEL_CONFIG_ERROR) {
+      res.setHeader('Cache-Control', 'no-store');
+      res.status(200).json({
+        ok: false,
+        error: 'free_model_not_allowed',
+        message: '서버 AI 모델 설정(' + MODEL_CONFIG_ERROR.join(', ') + ')이 무료 승인 목록을 벗어났습니다. 관리자가 승인된 무료 모델로 설정해야 분석을 실행합니다.',
+        failureCategory: 'config_free_only_blocked',
+        serverFailureCategory: 'config_free_only_blocked',
+        fallbackOccurred: false
+      });
+      return;
+    }
+    /* [R3 CAP-BOUND-01] 상한 설정이 정수 1..14 밖이면 어떤 제공자도 호출하지 않고 즉시 거부.
+       응답에는 환경변수 '이름'만 넣고 raw 설정값은 넣지 않는다. */
+    if (ATTEMPT_CAP_CONFIG_ERROR) {
+      res.setHeader('Cache-Control', 'no-store');
+      res.status(200).json({
+        ok: false,
+        error: 'attempt_cap_config_invalid',
+        message: '서버 AI 호출 상한 설정(' + ATTEMPT_CAP_CONFIG_ERROR + ')이 허용 범위(정수 1..14, 하향만)를 벗어났습니다. 관리자가 승인된 정수로 설정해야 분석을 실행합니다.',
+        failureCategory: 'config_attempt_cap_blocked',
+        serverFailureCategory: 'config_attempt_cap_blocked',
+        fallbackOccurred: false
+      });
+      return;
+    }
     /* mode:'split' — 작업 목록 문서를 공정·작업별 카드로 나누기만 한다(사진·JSA 생성 없음).
        기존 분석 경로(detailLevel·photos)는 그대로 둔다 — 이 분기만 먼저 빠져나간다. */
     if (String((body && body.mode) || '').trim().toLowerCase() === 'split') {
@@ -1442,7 +1622,7 @@ module.exports = async function handler(req, res) {
       const lim = await L.reserve({ sub: a.auth.sub, role: a.auth.role, route: 'jsa-analyze' });
       if (!lim.ok) { L.sendUnavailable(res, lim); return; }
       if (lim.allowed === false) { L.sendDenied(res, lim); return; }
-      await handleSplit(res, body, started);
+      await handleSplit(res, body, started, providerAttempts);
       return;
     }
     const meta = (body && body.meta) || {};
@@ -1633,7 +1813,8 @@ module.exports = async function handler(req, res) {
       maxTokens: maxTokens,
       evalRules: evalRules,
       isVideo: isVideo,
-      geminiSentImages: geminiSentImages
+      geminiSentImages: geminiSentImages,
+      attempts: providerAttempts
     });
 
     if (primary && primary.result) {
@@ -1649,7 +1830,7 @@ module.exports = async function handler(req, res) {
         upgraded = true;
         const moreParts = parts.concat([{ text: '분량이 상세 버전 기준에 모자란다. 각 단계 4~8행, 한 작업의 파악 가능한 모든 위험을 hazards에, 각각의 모든 예방대책을 measures 배열에 기록하고 flow는 근거가 서는 범위에서 다시 작성하라. 줄 수나 한 쪽에 맞추려 줄이지 말고, 같은 내용을 반복하지 말고 동작·원인·대책 절차를 더 나누어라. 단순한 작업이어 근거가 더없으면 억지로 늘리지 말고 coverage.scope="simple" 과 needCheck 로 미확인 범위를 밝혀라.' }]);
         const left3 = Math.min(GEMINI_CALL_MS, geminiDeadline - Date.now());
-        const r2 = await callModel(primary.model, moreParts, left3, true, { maxTokens: maxTokens, system: systemText });
+        const r2 = await callModel(primary.model, moreParts, left3, true, { maxTokens: maxTokens, system: systemText, attempts: providerAttempts });
         if (r2.ok) {
           const p2 = parseJsonLoose(r2.text);
           if (p2) {
@@ -1699,7 +1880,8 @@ module.exports = async function handler(req, res) {
       maxTokens: maxTokens,
       only: ['openrouter'],
       evalRules: evalRules,
-      isVideo: isVideo
+      isVideo: isVideo,
+      attempts: providerAttempts
     });
     if (backup && backup.result) {
       COV.noteMediaCoverage(backup.result, usable.length);
@@ -1737,6 +1919,7 @@ module.exports = async function handler(req, res) {
       serverFailureCategory: 'provider_failed',
       fallbackOccurred: !!userKeyFailCategory,
       detail: 'provider_failed',
+      serverDetail: sanitizeServerDetail(lastErr) || undefined,
       fallback: blankSkeleton()
     });
   } catch (e) {

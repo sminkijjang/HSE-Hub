@@ -287,9 +287,10 @@ const BASE_ENV = {
   GEMINI_MODEL: 'test-gemini-model',
   GROQ_MODEL: 'test-groq-model',
   OPENROUTER_MODEL: 'test-openrouter-model',
-  JSA_MODEL: 'test-gemini-model',
-  JSA_GROQ_MODEL: 'test-groq-model',
-  JSA_OPENROUTER_MODEL: 'test-openrouter-model',
+  /* R2 무료 모델 허용 목록 — 승인된 무료 모델 ID 로 설정해야 한다 */
+  JSA_MODEL: 'gemini-3.5-flash',
+  JSA_GROQ_MODEL: 'qwen/qwen3.8-27b',
+  JSA_OPENROUTER_MODEL: 'nvidia/nemotron-3.5-super-vl:free',
   JSA_STD_MODEL: 'test-gemini-model',
   JSA_HEDGE_MS: '0',
   AI_GLOBAL_DAILY_CAP: '100000',
