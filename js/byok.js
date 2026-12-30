@@ -1,6 +1,6 @@
 /* ============================================================================
    BYOK (Bring Your Own Key) — 내 AI 키 연결 — js/byok.js
-   · AI JSA(jsa.html)와 HSE AI 어시스턴트(index.html)가 함께 쓰는 공용 모듈.
+   · AI 위험성평가 (JSA 등)(jsa.html)와 HSE AI 어시스턴트(index.html)가 함께 쓰는 공용 모듈.
    · Issue #34 ISO-BYOK-01 — 키는 계정별로 분리 보관한다.
        · 로그인 계정: 이 브라우저 localStorage `hse.userApiKey.v2.<user_id>` (ownerId 일치 검증)
        · 게스트(비로그인): 현재 탭 sessionStorage `hse.userApiKey.v2.guest` (탭을 닫으면 삭제)
@@ -489,15 +489,16 @@
   function routeButtonsHtml(variant) {
     var st = state();
     return '<div class="byok-routes" role="radiogroup" aria-label="AI 경로 선택" data-byok-route-group="' + esc(variant || 'bar') + '">' +
-      '<button type="button" class="byok-route-btn' + (st.route === 'free' ? ' on' : '') + '" data-byok-route="free" role="radio" aria-checked="' + (st.route === 'free' ? 'true' : 'false') + '">사이트 기본 무료 AI<small>저장된 내 키는 보내지 않음</small></button>' +
-      '<button type="button" class="byok-route-btn' + (st.route === 'byok' ? ' on' : '') + '" data-byok-route="byok" role="radio" aria-checked="' + (st.route === 'byok' ? 'true' : 'false') + '">개인 API 키(BYOK)<small>' + (st.hasKey ? '내 ' + esc(providerOf(st.provider).short) + ' 키 사용' : '키 등록 필요') + '</small></button>' +
-      '<button type="button" class="byok-route-btn" data-byok-route="byos" role="radio" aria-checked="false" disabled aria-disabled="true" title="' + esc(BYOS.note) + '">' + esc(BYOS.labelText) + '<small>공식 승인 전 사용 불가</small></button>' +
+      '<button type="button" class="byok-route-btn' + (st.route === 'free' ? ' on' : '') + '" data-byok-route="free" role="radio" aria-checked="' + (st.route === 'free' ? 'true' : 'false') + '">사이트 기본 무료 AI<small style="display:block">저장된 내 키는 보내지 않음</small></button>' +
+      '<button type="button" class="byok-route-btn' + (st.route === 'byok' ? ' on' : '') + '" data-byok-route="byok" role="radio" aria-checked="' + (st.route === 'byok' ? 'true' : 'false') + '">개인 API 키(BYOK)<small style="display:block">' + (st.hasKey ? '내 ' + esc(providerOf(st.provider).short) + ' 키 사용' : '키 등록 필요') + '</small></button>' +
+      '<button type="button" class="byok-route-btn" data-byok-route="byos" role="radio" aria-checked="false" disabled aria-disabled="true" title="' + esc(BYOS.note) + '">' + esc(BYOS.labelText) + '<small style="display:block">공식 승인 전 사용 불가</small></button>' +
       '</div>';
   }
 
   function renderMount(m) {
     var el = m.el;
     if (!el) return;
+    ensureStyle();
     var st = state();
     var s = st.blocked ? null : readForUid(resolveAccess().uid);
     if (m.variant === 'chip') {
@@ -553,6 +554,7 @@
 
   function mount(el, opts) {
     if (!el) return null;
+    ensureStyle();
     var m = { el: el, variant: (opts && opts.variant) || 'bar' };
     mounts = mounts.filter(function (x) { return x.el !== el; });
     mounts.push(m);
@@ -720,12 +722,21 @@
     return MASK_CSS ? input.classList.contains('is-shown') : input.type === 'text';
   }
 
+  /* AI 경로 버튼 CSS 는 모달을 열지 않아도 늘 적용되어야 한다 — 예전에는 ensureModal() 안에서만
+     <style> 을 넣어서, 모달을 아직 안 연 화면의 「AI 경로」 버튼이 CSS 없이 글자만 붙어 보였다. */
+  function ensureStyle() {
+    try {
+      if (document.getElementById('byokStyle')) return;
+      var st = document.createElement('style');
+      st.id = 'byokStyle';
+      st.textContent = STYLE;
+      (document.head || document.documentElement).appendChild(st);
+    } catch (e) { /* ignore */ }
+  }
+
   function ensureModal() {
     if (document.getElementById('byokOverlay')) return;
-    var st = document.createElement('style');
-    st.id = 'byokStyle';
-    st.textContent = STYLE;
-    document.head.appendChild(st);
+    ensureStyle();
 
     var wrap = document.createElement('div');
     wrap.id = 'byokOverlay';
@@ -735,7 +746,7 @@
         '<div class="byok-head">' +
           '<div style="min-width:0">' +
             '<h3 id="byokTitle">🔑 내 AI 키 연결</h3>' +
-            '<p>내 키를 쓰면 사이트 기본 무료 AI 대신 내 계정 한도로 처리합니다. AI JSA와 HSE AI 어시스턴트에 함께 적용됩니다.</p>' +
+            '<p>내 키를 쓰면 사이트 기본 무료 AI 대신 내 계정 한도로 처리합니다. AI 위험성평가 (JSA 등)와 HSE AI 어시스턴트에 함께 적용됩니다.</p>' +
           '</div>' +
           '<button type="button" class="byok-x" data-byok-close aria-label="닫기">×</button>' +
         '</div>' +

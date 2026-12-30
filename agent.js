@@ -52,7 +52,7 @@ const HAI = (function () {
     law: '법령명 또는 조문 (예: 산업안전보건법 제36조)'
   };
   const PAGE_LABEL = {
-    index: '포털 홈', edu: '안전보건교육 LMS', risk: '위험성평가 아카데미', jsa: 'AI JSA'
+    index: '포털 홈', edu: '안전보건교육 LMS', risk: '위험성평가 아카데미', jsa: 'AI 위험성평가 (JSA 등)'
   };
   let pageKey = (document.body && document.body.dataset.hbPage) || 'index';
   if (!PAGE_LABEL[pageKey]) pageKey = 'index';

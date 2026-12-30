@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>AI JSA Management — HSE Insight Hub</title>
+<title>AI 위험성평가 (JSA 등) — HSE Insight Hub</title>
 <meta name="description" content="현장 사진과 작업정보로 작업 Flow와 3단계(작업전·작업시·작업종료 후) 위험요인·안전대책을 만들고, 간단(A4 1장 요약)·상세(세부 Flow·정밀 대책) 버전을 골라 표준 양식 또는 업로드한 맞춤 양식으로 Excel·PDF 출력합니다. 작성한 JSA는 저장·검색·복제하고 유사 사례를 참고할 수 있습니다.">
 <meta name="robots" content="index,follow">
 <meta name="theme-color" content="#0F172A">
@@ -180,6 +180,24 @@
   .ev-mob-sel, .ev-mob-inp { font-size:11px; font-weight:700; color:#0F172A; background:#fff; border:1px solid #CBD5E1; border-radius:6px; padding:0 2px; max-width:7.5rem; height:1.6rem; }
   .ev-mob-inp { width:3.2rem; text-align:center; }
   .ev-mob-sel:focus, .ev-mob-inp:focus { outline:2px solid #F59E0B; outline-offset:0; }
+  /* PC·태블릿 표의 선택 드롭다운 · 기본값 배지 · 단계별 기준 범례 */
+  table.ev-sheet select.ev-cell-sel { width:100%; min-width:2.4rem; height:1.55rem; font-size:10px; font-weight:800; color:#0F172A; background:#fff; border:1px solid #CBD5E1; border-radius:5px; padding:0 1px; }
+  table.ev-sheet select.ev-cell-sel:focus { outline:2px solid #F59E0B; outline-offset:0; background:#FFFBEB; }
+  .ev-def { display:inline-block; margin-top:1px; padding:0 3px; border-radius:4px; background:#FEF3C7; border:1px solid #F59E0B; color:#92400E; font-size:8.5px; font-weight:800; line-height:1.3; white-space:nowrap; }
+  .ev-def[data-confirm-default] { cursor:pointer; }
+  .ev-def[data-confirm-default]:hover, .ev-def[data-confirm-default]:focus { background:#FDE68A; outline:1px solid #B45309; }
+  .ev-draft-notice { margin:0 0 6px; padding:5px 8px; border:1px dashed #F59E0B; border-radius:8px; background:#FFFBEB; color:#92400E; font-size:10.5px; font-weight:700; line-height:1.45; }
+  .ev-mob .ev-sel-desc { display:block; font-size:10px; line-height:1.28; color:#475569; font-weight:600; }
+  .ev-legend { margin:0 0 6px; padding:6px 8px; border:1px solid #E2E8F0; border-radius:10px; background:#F8FAFC; font-size:10.5px; line-height:1.5; color:#334155; display:flex; flex-direction:column; gap:2px; }
+  .ev-legend .ev-lg-item b { color:#0F172A; margin-right:4px; }
+  #previewInner .ev-doc .ev-print-head h1 { font-size:19px; font-weight:900; text-align:center; margin:0 0 4px; }
+  #previewInner .ev-doc .ev-print-head p { text-align:center; font-size:12px; color:#475569; margin:0 0 8px; }
+  #previewInner .ev-doc table.ev-meta, .ev-doc table.ev-meta { width:100%; border-collapse:collapse; margin-bottom:8px; }
+  .ev-doc table.ev-meta th, .ev-doc table.ev-meta td { border:1px solid #94A3B8; font-size:10.5px; padding:3px 4px; text-align:left; }
+  .ev-doc table.ev-meta th { background:#F1F5F9; font-weight:800; width:14%; }
+  .ev-doc table.ev-sheet { width:100%; border-collapse:collapse; table-layout:fixed; background:#fff; }
+  .ev-doc table.ev-sheet th { background:#F1F5F9; border:1px solid #94A3B8; padding:4px 3px; font-size:10.5px; font-weight:800; color:#0F172A; text-align:center; }
+  .ev-doc table.ev-sheet td { border:1px solid #94A3B8; padding:3px 4px; font-size:10.5px; line-height:1.4; vertical-align:top; white-space:pre-wrap; word-break:break-word; }
   #evalResultWrap .ev-mob { display:none; }
   @media (max-width:639px) {
     #evalResultWrap { overflow-x:visible; }
@@ -197,6 +215,9 @@
     .ev-doc table.ev-meta th { background:#fff; font-weight:700; width:16%; }
     .ev-doc table.ev-sheet th, .ev-doc table.ev-sheet td { border:1px solid #000; font-size:8.2pt; padding:1.5px 3px; }
     .ev-doc table.ev-sheet th { background:#fff; }
+    .ev-doc .ev-legend { border:1px solid #000; background:#fff; font-size:7.4pt; padding:2px 4px; }
+    .ev-doc .ev-def { border:1px solid #000; background:#fff; color:#000; }
+    .ev-doc .ev-draft-notice { border:1px solid #000; background:#fff; color:#000; font-size:7.6pt; }
     .ev-doc table.ev-sheet thead { display:table-header-group; }
     .ev-doc table.ev-sheet tr { break-inside:avoid; page-break-inside:avoid; }
     #evalResultWrap .ev-desk { display:block !important; }
@@ -272,7 +293,7 @@
   @media (max-width: 767px) {
     #mainWrap { padding-top: 4px; }
     #mainWrap > .jsa-compact-heading { margin-top: 0; margin-bottom: 4px; }
-    #mainWrap > section[aria-label="AI JSA 기능"] { margin-bottom: 10px; }
+    #mainWrap > section[aria-label="AI 위험성평가 기능"] { margin-bottom: 10px; }
     #mainWrap > section.mb-4 { margin-bottom: 6px; }
     #storageBar { padding: 4px 10px; gap: 4px 6px; margin-bottom: 4px; }
     #storageText { font-size: 11px; line-height: 1.3; }
@@ -400,7 +421,7 @@
 <link rel="stylesheet" href="css/tokens.css?v=20261212-s1">
 <link rel="stylesheet" href="css/base.css?v=20261212-s2">
 <link rel="stylesheet" href="css/components.css?v=20261216-m51a">
-<link rel="stylesheet" href="css/unified.css?v=20261216-m51a">
+<link rel="stylesheet" href="css/unified.css?v=20261228-evalformats-ux">
 <link rel="stylesheet" href="css/tailwind-built.css?v=20261213-tw3">
 <!-- 가림 대상 호스트(khsehub.com · www.khsehub.com · 백업 hse-hub-3zv.pages.dev)는 「오픈 준비 중」 화면 하나로 가린다 — js/coming-soon.js -->
 <script src="js/coming-soon.js?v=20261216-cs5"></script>
@@ -410,8 +431,8 @@
 <a class="hb-skip" href="#mainWrap">본문으로 바로가기</a>
 
 <!-- ===================== 통합 헤더 (3단계) — 4대 축 =====================
-     PC : 브랜드 · [오늘의 HSE | 법령·물질 | AI JSA | 현장 실무 | 커뮤니티·관리] · 검색 · [포털|작업공간] · 계정
-     모바일(<1024px) : 브랜드 · 검색 · 계정 · 메뉴 + 5칸 축 바(4축은 시트, AI JSA 는 바로 이동)
+     PC : 브랜드 · [오늘의 HSE | 법령·물질 | AI 위험성평가 | 현장 실무 | 커뮤니티·관리] · 검색 · [포털|작업공간] · 계정
+     모바일(<1024px) : 브랜드 · 검색 · 계정 · 메뉴 + 5칸 축 바(4축은 시트, AI 위험성평가 (JSA 등)는 바로 이동)
      동작 : js/nav.js(축·검색) · js/auth.js(로그인·계정) · js/shell.js(메뉴·활성·뒤로) -->
 <header class="uh-header print-hide" data-hb-header>
   <div class="uh-wrap uh-bar">
@@ -425,7 +446,7 @@
     </a>
 
     <nav class="uh-nav" aria-label="주요 메뉴">
-      <div class="uh-item"><button type="button" class="uh-link" data-uh-axis="today" aria-expanded="false" aria-haspopup="true" aria-controls="uhPanelToday">오늘의 HSE<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button><div class="uh-panel" id="uhPanelToday" data-uh-panel="today" hidden><p class="uh-panel-t">오늘의 HSE</p><a href="index.html"><span class="uh-ic " aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10.5L12 4l8 6.5V20H4z"/><path d="M9.5 20v-5h5v5"/></svg></span><span><b>포털 홈</b><small>오늘의 브리핑·지표 한눈에</small></span></a><a href="index.html#briefing" data-hb-key="briefing" data-hb-tab="briefing"><span class="uh-ic " aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h13v14H6a2 2 0 01-2-2z"/><path d="M17 8h3v9a2 2 0 01-2 2h-1"/><path d="M7 9h7M7 12.5h7M7 16h4"/></svg></span><span><b>오늘의 브리핑</b><small>법규·뉴스 실데이터</small></span></a><a href="index.html#briefing" data-hb-tab="briefing" data-uh-go="briefing" data-uh-dday="30"><span class="uh-ic " aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v16M7.5 20h9M5 8h14"/><path d="M8 8l-3 4.5h6zM16 8l-3 4.5h6z"/></svg></span><span><b>법령 개정</b><small>시행·의견 마감 30일</small></span></a><a href="index.html#recent" data-hb-key="recent" data-hb-tab="recent"><span class="uh-ic " aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l9 16H3z"/><path d="M12 9v4.5M12 16.5h.01"/></svg></span><span><b>주요 사고</b><small>최근 1년 사고 사례</small></span></a><a href="index.html#lessons" data-hb-key="lessons" data-hb-tab="lessons"><span class="uh-ic " aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M5 12v5l7 4 7-4v-5"/></svg></span><span><b>사고사례·Lessons</b><small>중대재해 분석 15건</small></span></a><button type="button" class="uh-pitem" data-uh-search><span class="uh-ic " aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="11" cy="11" r="6.6"/><path d="M20 20l-4-4"/></svg></span><span><b>통합검색</b><small>법령·물질·사고·교육</small></span></button></div></div><div class="uh-item"><button type="button" class="uh-link" data-uh-axis="law" aria-expanded="false" aria-haspopup="true" aria-controls="uhPanelLaw">법령·물질<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button><div class="uh-panel" id="uhPanelLaw" data-uh-panel="law" hidden><p class="uh-panel-t">법령·물질</p><a href="index.html#laws" data-hb-key="laws" data-hb-tab="laws"><span class="uh-ic " aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v16M7.5 20h9M5 8h14"/><path d="M8 8l-3 4.5h6zM16 8l-3 4.5h6z"/></svg></span><span><b>법령·KOSHA GUIDE</b><small>국내 28법령·GUIDE 1,039</small></span></a><a href="index.html#chem" data-hb-key="chem" data-hb-tab="chem"><span class="uh-ic " aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6M10 3v6l-5.2 9A2 2 0 006.5 21h11a2 2 0 001.7-3L14 9V3"/><path d="M7.5 15h9"/></svg></span><span><b>화학물질 규제·MSDS</b><small>규제 구분·MSDS 65종</small></span></a></div></div><div class="uh-item"><a class="uh-link uh-link--direct" href="jsa.html" data-uh-axis="jsa" data-hb-key="jsa"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h7l4 4v14H7z"/><path d="M10 11h6M10 15h4"/></svg><span>AI JSA</span></a></div><div class="uh-item"><button type="button" class="uh-link" data-uh-axis="field" aria-expanded="false" aria-haspopup="true" aria-controls="uhPanelField">현장 실무<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button><div class="uh-panel" id="uhPanelField" data-uh-panel="field" hidden><p class="uh-panel-t">현장 실무</p><a href="edu.html" data-hb-key="edu"><span class="uh-ic " aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M6 10.5V15c0 1.7 2.7 3 6 3s6-1.3 6-3v-4.5"/><path d="M21 8v5"/></svg></span><span><b>안전보건교육</b><small>법정·전문 52과정 · 위험성평가</small></span></a><a href="index.html#workspace" data-hb-key="workspace" data-hb-tab="workspace" data-uh-go="workspace"><span class="uh-ic " aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M3.5 9.5h17M9 9.5v10"/></svg></span><span><b>내 작업공간</b><small>오늘 할 일·이어서 하기</small></span></a><p class="uh-panel-sub">실무 도구</p><a href="index.html#calc" data-hb-key="calc" data-hb-tab="calc"><span class="uh-ic " aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="14" height="18" rx="2.5"/><path d="M8.5 7h7M8.5 11h.01M12 11h.01M15.5 11h.01M8.5 14.5h.01M12 14.5h.01M15.5 14.5h.01M8.5 18h7"/></svg></span><span><b>안전계산기</b><small>지정수량 등 현장 계산</small></span></a><a href="index.html#checklist" data-hb-key="checklist" data-hb-tab="checklist"><span class="uh-ic " aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h9a2 2 0 012 2v14H7V6a2 2 0 012-2z"/><path d="M9 4V3h4v1M10 11.5l2 2 4-4"/></svg></span><span><b>PSM·화관법 점검</b><small>점검 체크리스트 40항목</small></span></a></div></div><div class="uh-item"><button type="button" class="uh-link" data-uh-axis="community" aria-expanded="false" aria-haspopup="true" aria-controls="uhPanelCommunity">커뮤니티·관리<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button><div class="uh-panel" id="uhPanelCommunity" data-uh-panel="community" hidden><p class="uh-panel-t">커뮤니티·관리</p><a href="index.html#board" data-hb-key="board" data-hb-tab="board"><span class="uh-ic " aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12.5h5"/></svg></span><span><b>정보공유 게시판</b><small>Q&A·사례·자유</small></span></a><button type="button" class="uh-pitem" data-hb-admin data-ha-admin-static hidden><span class="uh-ic red" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 3v2.2M12 18.8V21M3 12h2.2M18.8 12H21M5.6 5.6l1.6 1.6M16.8 16.8l1.6 1.6M18.4 5.6l-1.6 1.6M7.2 16.8l-1.6 1.6"/></svg></span><span><b>관리자</b><small>회원·설정·통계(권한자)</small></span></button></div></div>
+      <div class="uh-item"><button type="button" class="uh-link" data-uh-axis="today" aria-expanded="false" aria-haspopup="true" aria-controls="uhPanelToday">오늘의 HSE<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button><div class="uh-panel" id="uhPanelToday" data-uh-panel="today" hidden><p class="uh-panel-t">오늘의 HSE</p><a href="index.html"><span class="uh-ic " aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10.5L12 4l8 6.5V20H4z"/><path d="M9.5 20v-5h5v5"/></svg></span><span><b>포털 홈</b><small>오늘의 브리핑·지표 한눈에</small></span></a><a href="index.html#briefing" data-hb-key="briefing" data-hb-tab="briefing"><span class="uh-ic " aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h13v14H6a2 2 0 01-2-2z"/><path d="M17 8h3v9a2 2 0 01-2 2h-1"/><path d="M7 9h7M7 12.5h7M7 16h4"/></svg></span><span><b>오늘의 브리핑</b><small>법규·뉴스 실데이터</small></span></a><a href="index.html#briefing" data-hb-tab="briefing" data-uh-go="briefing" data-uh-dday="30"><span class="uh-ic " aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v16M7.5 20h9M5 8h14"/><path d="M8 8l-3 4.5h6zM16 8l-3 4.5h6z"/></svg></span><span><b>법령 개정</b><small>시행·의견 마감 30일</small></span></a><a href="index.html#recent" data-hb-key="recent" data-hb-tab="recent"><span class="uh-ic " aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l9 16H3z"/><path d="M12 9v4.5M12 16.5h.01"/></svg></span><span><b>주요 사고</b><small>최근 1년 사고 사례</small></span></a><a href="index.html#lessons" data-hb-key="lessons" data-hb-tab="lessons"><span class="uh-ic " aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M5 12v5l7 4 7-4v-5"/></svg></span><span><b>사고사례·Lessons</b><small>중대재해 분석 15건</small></span></a><button type="button" class="uh-pitem" data-uh-search><span class="uh-ic " aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="11" cy="11" r="6.6"/><path d="M20 20l-4-4"/></svg></span><span><b>통합검색</b><small>법령·물질·사고·교육</small></span></button></div></div><div class="uh-item"><button type="button" class="uh-link" data-uh-axis="law" aria-expanded="false" aria-haspopup="true" aria-controls="uhPanelLaw">법령·물질<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button><div class="uh-panel" id="uhPanelLaw" data-uh-panel="law" hidden><p class="uh-panel-t">법령·물질</p><a href="index.html#laws" data-hb-key="laws" data-hb-tab="laws"><span class="uh-ic " aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v16M7.5 20h9M5 8h14"/><path d="M8 8l-3 4.5h6zM16 8l-3 4.5h6z"/></svg></span><span><b>법령·KOSHA GUIDE</b><small>국내 28법령·GUIDE 1,039</small></span></a><a href="index.html#chem" data-hb-key="chem" data-hb-tab="chem"><span class="uh-ic " aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6M10 3v6l-5.2 9A2 2 0 006.5 21h11a2 2 0 001.7-3L14 9V3"/><path d="M7.5 15h9"/></svg></span><span><b>화학물질 규제·MSDS</b><small>규제 구분·MSDS 65종</small></span></a></div></div><div class="uh-item"><a class="uh-link uh-link--direct" href="jsa.html" data-uh-axis="jsa" data-hb-key="jsa"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h7l4 4v14H7z"/><path d="M10 11h6M10 15h4"/></svg><span>AI 위험성평가 (JSA 등)</span></a></div><div class="uh-item"><button type="button" class="uh-link" data-uh-axis="field" aria-expanded="false" aria-haspopup="true" aria-controls="uhPanelField">현장 실무<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button><div class="uh-panel" id="uhPanelField" data-uh-panel="field" hidden><p class="uh-panel-t">현장 실무</p><a href="edu.html" data-hb-key="edu"><span class="uh-ic " aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M6 10.5V15c0 1.7 2.7 3 6 3s6-1.3 6-3v-4.5"/><path d="M21 8v5"/></svg></span><span><b>안전보건교육</b><small>법정·전문 52과정 · 위험성평가</small></span></a><a href="index.html#workspace" data-hb-key="workspace" data-hb-tab="workspace" data-uh-go="workspace"><span class="uh-ic " aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M3.5 9.5h17M9 9.5v10"/></svg></span><span><b>내 작업공간</b><small>오늘 할 일·이어서 하기</small></span></a><p class="uh-panel-sub">실무 도구</p><a href="index.html#calc" data-hb-key="calc" data-hb-tab="calc"><span class="uh-ic " aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="14" height="18" rx="2.5"/><path d="M8.5 7h7M8.5 11h.01M12 11h.01M15.5 11h.01M8.5 14.5h.01M12 14.5h.01M15.5 14.5h.01M8.5 18h7"/></svg></span><span><b>안전계산기</b><small>지정수량 등 현장 계산</small></span></a><a href="index.html#checklist" data-hb-key="checklist" data-hb-tab="checklist"><span class="uh-ic " aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h9a2 2 0 012 2v14H7V6a2 2 0 012-2z"/><path d="M9 4V3h4v1M10 11.5l2 2 4-4"/></svg></span><span><b>PSM·화관법 점검</b><small>점검 체크리스트 40항목</small></span></a></div></div><div class="uh-item"><button type="button" class="uh-link" data-uh-axis="community" aria-expanded="false" aria-haspopup="true" aria-controls="uhPanelCommunity">커뮤니티·관리<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button><div class="uh-panel" id="uhPanelCommunity" data-uh-panel="community" hidden><p class="uh-panel-t">커뮤니티·관리</p><a href="index.html#board" data-hb-key="board" data-hb-tab="board"><span class="uh-ic " aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12.5h5"/></svg></span><span><b>정보공유 게시판</b><small>Q&A·사례·자유</small></span></a><button type="button" class="uh-pitem" data-hb-admin data-ha-admin-static hidden><span class="uh-ic red" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 3v2.2M12 18.8V21M3 12h2.2M18.8 12H21M5.6 5.6l1.6 1.6M16.8 16.8l1.6 1.6M18.4 5.6l-1.6 1.6M7.2 16.8l-1.6 1.6"/></svg></span><span><b>관리자</b><small>회원·설정·통계(권한자)</small></span></button></div></div>
     </nav>
 
     <div class="uh-actions">
@@ -460,16 +481,16 @@
     </div>
   </div>
 
-  <!-- 모바일 축 바 — 4대 축 + AI JSA(바로 이동) -->
+  <!-- 모바일 축 바 — 4대 축 + AI 위험성평가 (JSA 등)(바로 이동) -->
   <div class="uh-axisbar" aria-label="주요 메뉴 바로가기">
-    <div class="uh-wrap uh-axisbar-in"><button type="button" class="uh-axis" data-uh-axis="today" aria-expanded="false" aria-controls="uhSheetToday"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><span>오늘</span></button><button type="button" class="uh-axis" data-uh-axis="law" aria-expanded="false" aria-controls="uhSheetLaw"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v16M7.5 20h9M5 8h14"/><path d="M8 8l-3 4.5h6zM16 8l-3 4.5h6z"/></svg><span>법령·물질</span></button><a class="uh-axis uh-axis--direct" href="jsa.html" data-uh-axis="jsa" data-hb-key="jsa"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h7l4 4v14H7z"/><path d="M10 11h6M10 15h4"/></svg><span>AI JSA</span></a><button type="button" class="uh-axis" data-uh-axis="field" aria-expanded="false" aria-controls="uhSheetField"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20V10l5 3V10l5 3V7l8 4v9z"/><path d="M7 20v-3M12 20v-3M17 20v-3"/></svg><span>현장</span></button><button type="button" class="uh-axis" data-uh-axis="community" aria-expanded="false" aria-controls="uhSheetCommunity"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8.5" r="3.2"/><path d="M3.5 20c.7-3.2 2.9-4.8 5.5-4.8s4.8 1.6 5.5 4.8"/><path d="M16.5 6.2a3 3 0 010 5.6M17.5 15.4c1.7.5 2.8 1.9 3.2 4.1"/></svg><span>커뮤니티</span></button></div>
+    <div class="uh-wrap uh-axisbar-in"><button type="button" class="uh-axis" data-uh-axis="today" aria-expanded="false" aria-controls="uhSheetToday"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><span>오늘</span></button><button type="button" class="uh-axis" data-uh-axis="law" aria-expanded="false" aria-controls="uhSheetLaw"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v16M7.5 20h9M5 8h14"/><path d="M8 8l-3 4.5h6zM16 8l-3 4.5h6z"/></svg><span>법령·물질</span></button><a class="uh-axis uh-axis--direct" href="jsa.html" data-uh-axis="jsa" data-hb-key="jsa"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h7l4 4v14H7z"/><path d="M10 11h6M10 15h4"/></svg><span>AI 위험성평가 (JSA 등)</span></a><button type="button" class="uh-axis" data-uh-axis="field" aria-expanded="false" aria-controls="uhSheetField"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20V10l5 3V10l5 3V7l8 4v9z"/><path d="M7 20v-3M12 20v-3M17 20v-3"/></svg><span>현장</span></button><button type="button" class="uh-axis" data-uh-axis="community" aria-expanded="false" aria-controls="uhSheetCommunity"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8.5" r="3.2"/><path d="M3.5 20c.7-3.2 2.9-4.8 5.5-4.8s4.8 1.6 5.5 4.8"/><path d="M16.5 6.2a3 3 0 010 5.6M17.5 15.4c1.7.5 2.8 1.9 3.2 4.1"/></svg><span>커뮤니티</span></button></div>
     <div class="uh-axis-sheet" id="uhSheetToday" data-uh-sheet="today" hidden><p class="uh-panel-t">오늘의 HSE</p><div class="uh-sheet-grid"><a href="index.html"><span class="uh-ic " aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10.5L12 4l8 6.5V20H4z"/><path d="M9.5 20v-5h5v5"/></svg></span><span><b>포털 홈</b><small>오늘의 브리핑·지표 한눈에</small></span></a><a href="index.html#briefing" data-hb-key="briefing" data-hb-tab="briefing"><span class="uh-ic " aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h13v14H6a2 2 0 01-2-2z"/><path d="M17 8h3v9a2 2 0 01-2 2h-1"/><path d="M7 9h7M7 12.5h7M7 16h4"/></svg></span><span><b>오늘의 브리핑</b><small>법규·뉴스 실데이터</small></span></a><a href="index.html#briefing" data-hb-tab="briefing" data-uh-go="briefing" data-uh-dday="30"><span class="uh-ic " aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v16M7.5 20h9M5 8h14"/><path d="M8 8l-3 4.5h6zM16 8l-3 4.5h6z"/></svg></span><span><b>법령 개정</b><small>시행·의견 마감 30일</small></span></a><a href="index.html#recent" data-hb-key="recent" data-hb-tab="recent"><span class="uh-ic " aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l9 16H3z"/><path d="M12 9v4.5M12 16.5h.01"/></svg></span><span><b>주요 사고</b><small>최근 1년 사고 사례</small></span></a><a href="index.html#lessons" data-hb-key="lessons" data-hb-tab="lessons"><span class="uh-ic " aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M5 12v5l7 4 7-4v-5"/></svg></span><span><b>사고사례·Lessons</b><small>중대재해 분석 15건</small></span></a><button type="button" class="uh-pitem" data-uh-search><span class="uh-ic " aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="11" cy="11" r="6.6"/><path d="M20 20l-4-4"/></svg></span><span><b>통합검색</b><small>법령·물질·사고·교육</small></span></button></div></div><div class="uh-axis-sheet" id="uhSheetLaw" data-uh-sheet="law" hidden><p class="uh-panel-t">법령·물질</p><div class="uh-sheet-grid"><a href="index.html#laws" data-hb-key="laws" data-hb-tab="laws"><span class="uh-ic " aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v16M7.5 20h9M5 8h14"/><path d="M8 8l-3 4.5h6zM16 8l-3 4.5h6z"/></svg></span><span><b>법령·KOSHA GUIDE</b><small>국내 28법령·GUIDE 1,039</small></span></a><a href="index.html#chem" data-hb-key="chem" data-hb-tab="chem"><span class="uh-ic " aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6M10 3v6l-5.2 9A2 2 0 006.5 21h11a2 2 0 001.7-3L14 9V3"/><path d="M7.5 15h9"/></svg></span><span><b>화학물질 규제·MSDS</b><small>규제 구분·MSDS 65종</small></span></a></div></div><div class="uh-axis-sheet" id="uhSheetField" data-uh-sheet="field" hidden><p class="uh-panel-t">현장 실무</p><div class="uh-sheet-grid"><a href="edu.html" data-hb-key="edu"><span class="uh-ic " aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M6 10.5V15c0 1.7 2.7 3 6 3s6-1.3 6-3v-4.5"/><path d="M21 8v5"/></svg></span><span><b>안전보건교육</b><small>법정·전문 52과정 · 위험성평가</small></span></a><a href="index.html#workspace" data-hb-key="workspace" data-hb-tab="workspace" data-uh-go="workspace"><span class="uh-ic " aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M3.5 9.5h17M9 9.5v10"/></svg></span><span><b>내 작업공간</b><small>오늘 할 일·이어서 하기</small></span></a><p class="uh-sheet-sub">실무 도구</p><a href="index.html#calc" data-hb-key="calc" data-hb-tab="calc"><span class="uh-ic " aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="14" height="18" rx="2.5"/><path d="M8.5 7h7M8.5 11h.01M12 11h.01M15.5 11h.01M8.5 14.5h.01M12 14.5h.01M15.5 14.5h.01M8.5 18h7"/></svg></span><span><b>안전계산기</b><small>지정수량 등 현장 계산</small></span></a><a href="index.html#checklist" data-hb-key="checklist" data-hb-tab="checklist"><span class="uh-ic " aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h9a2 2 0 012 2v14H7V6a2 2 0 012-2z"/><path d="M9 4V3h4v1M10 11.5l2 2 4-4"/></svg></span><span><b>PSM·화관법 점검</b><small>점검 체크리스트 40항목</small></span></a></div></div><div class="uh-axis-sheet" id="uhSheetCommunity" data-uh-sheet="community" hidden><p class="uh-panel-t">커뮤니티·관리</p><div class="uh-sheet-grid"><a href="index.html#board" data-hb-key="board" data-hb-tab="board"><span class="uh-ic " aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12.5h5"/></svg></span><span><b>정보공유 게시판</b><small>Q&A·사례·자유</small></span></a><button type="button" class="uh-pitem" data-hb-admin data-ha-admin-static hidden><span class="uh-ic red" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 3v2.2M12 18.8V21M3 12h2.2M18.8 12H21M5.6 5.6l1.6 1.6M16.8 16.8l1.6 1.6M18.4 5.6l-1.6 1.6M7.2 16.8l-1.6 1.6"/></svg></span><span><b>관리자</b><small>회원·설정·통계(권한자)</small></span></button></div></div>
   </div>
 
   <!-- 전체 메뉴(햄버거) — 4대 축 그대로 -->
   <div class="uh-drawer" id="uhDrawer" data-hb-menu hidden>
     <div class="uh-drawer-in">
-      <div><p class="uh-dgroup-t"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>오늘의 HSE</p><div class="uh-dlist"><a href="index.html">포털 홈</a><a href="index.html#briefing" data-hb-key="briefing">오늘의 브리핑</a><a href="index.html#briefing">법령 개정</a><a href="index.html#recent" data-hb-key="recent">주요 사고</a><a href="index.html#lessons" data-hb-key="lessons">사고사례·Lessons</a><button type="button" data-uh-search>통합검색</button></div></div><div><p class="uh-dgroup-t"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v16M7.5 20h9M5 8h14"/><path d="M8 8l-3 4.5h6zM16 8l-3 4.5h6z"/></svg>법령·물질</p><div class="uh-dlist"><a href="index.html#laws" data-hb-key="laws">법령·KOSHA GUIDE</a><a href="index.html#chem" data-hb-key="chem">화학물질 규제·MSDS</a></div></div><div><p class="uh-dgroup-t"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20V10l5 3V10l5 3V7l8 4v9z"/><path d="M7 20v-3M12 20v-3M17 20v-3"/></svg>현장 실무</p><div class="uh-dlist"><a href="jsa.html" data-hb-key="jsa">AI JSA</a><a href="edu.html" data-hb-key="edu">안전보건교육</a><a href="index.html#workspace" data-hb-key="workspace">내 작업공간</a></div><p class="uh-dlist-sub">실무 도구</p><div class="uh-dlist"><a href="index.html#calc" data-hb-key="calc">안전계산기</a><a href="index.html#checklist" data-hb-key="checklist">PSM·화관법 점검</a></div></div><div><p class="uh-dgroup-t"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8.5" r="3.2"/><path d="M3.5 20c.7-3.2 2.9-4.8 5.5-4.8s4.8 1.6 5.5 4.8"/><path d="M16.5 6.2a3 3 0 010 5.6M17.5 15.4c1.7.5 2.8 1.9 3.2 4.1"/></svg>커뮤니티·관리</p><div class="uh-dlist"><a href="index.html#board" data-hb-key="board">정보공유 게시판</a><button type="button" data-hb-admin data-ha-admin-static hidden>관리자</button></div></div>
+      <div><p class="uh-dgroup-t"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>오늘의 HSE</p><div class="uh-dlist"><a href="index.html">포털 홈</a><a href="index.html#briefing" data-hb-key="briefing">오늘의 브리핑</a><a href="index.html#briefing">법령 개정</a><a href="index.html#recent" data-hb-key="recent">주요 사고</a><a href="index.html#lessons" data-hb-key="lessons">사고사례·Lessons</a><button type="button" data-uh-search>통합검색</button></div></div><div><p class="uh-dgroup-t"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v16M7.5 20h9M5 8h14"/><path d="M8 8l-3 4.5h6zM16 8l-3 4.5h6z"/></svg>법령·물질</p><div class="uh-dlist"><a href="index.html#laws" data-hb-key="laws">법령·KOSHA GUIDE</a><a href="index.html#chem" data-hb-key="chem">화학물질 규제·MSDS</a></div></div><div><p class="uh-dgroup-t"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20V10l5 3V10l5 3V7l8 4v9z"/><path d="M7 20v-3M12 20v-3M17 20v-3"/></svg>현장 실무</p><div class="uh-dlist"><a href="jsa.html" data-hb-key="jsa">AI 위험성평가 (JSA 등)</a><a href="edu.html" data-hb-key="edu">안전보건교육</a><a href="index.html#workspace" data-hb-key="workspace">내 작업공간</a></div><p class="uh-dlist-sub">실무 도구</p><div class="uh-dlist"><a href="index.html#calc" data-hb-key="calc">안전계산기</a><a href="index.html#checklist" data-hb-key="checklist">PSM·화관법 점검</a></div></div><div><p class="uh-dgroup-t"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8.5" r="3.2"/><path d="M3.5 20c.7-3.2 2.9-4.8 5.5-4.8s4.8 1.6 5.5 4.8"/><path d="M16.5 6.2a3 3 0 010 5.6M17.5 15.4c1.7.5 2.8 1.9 3.2 4.1"/></svg>커뮤니티·관리</p><div class="uh-dlist"><a href="index.html#board" data-hb-key="board">정보공유 게시판</a><button type="button" data-hb-admin data-ha-admin-static hidden>관리자</button></div></div>
       <p class="uh-drawer-note">로그인하면 글쓰기·교육 수료 기록·화학물질 이력이 계정에 저장됩니다. 로그인은 지금 보는 화면에서 그대로 이뤄집니다.</p>
     </div>
   </div>
@@ -479,24 +500,24 @@
 
   <!-- 작업 도구: 소개 카드 대신 바로 입력 -->
   <section class="jsa-compact-heading" aria-labelledby="jsaHeroTitle">
-    <div><h1 id="jsaHeroTitle">AI JSA · 작업안전분석</h1><p>작업정보와 현장 자료로 위험·대책 초안을 만들고 검토하세요.</p></div>
+    <div><h1 id="jsaHeroTitle">AI 위험성평가 (JSA 등)</h1><p>작업정보와 현장 자료로 위험·대책 초안을 만들고 검토하세요.</p></div>
     <button type="button" id="btnNewDoc" class="jsa-start-over">＋ 새로 시작</button>
   </section>
 
   <!-- ================= 첫 화면 : '새 JSA 작성' · '기존 JSA' 두 갈래 ================= -->
-  <section aria-label="AI JSA 기능" class="mb-4">
+  <section aria-label="AI 위험성평가 기능" class="mb-4">
     <div id="tabBar" class="grid grid-cols-2 gap-2">
       <button type="button" data-tab="new" class="tab-btn is-on text-left card jsa-primary-tab" aria-pressed="true">
         <div class="flex items-center gap-2 mb-1">
           <span class="w-7 h-7 rounded-lg bg-amber-500 text-white text-[12px] font-black flex items-center justify-center">1</span>
-          <span class="text-[13.5px] font-bold t-title">새 JSA 작성</span>
+          <span class="text-[13.5px] font-bold t-title">새 위험성평가 작성</span>
         </div>
         <p class="text-[11px] text-slate-500 leading-snug">작업명·첨부 → 검토·저장</p>
       </button>
       <button type="button" data-tab="existing" class="tab-btn text-left card jsa-primary-tab" aria-pressed="false">
         <div class="flex items-center gap-2 mb-1">
           <span class="w-7 h-7 rounded-lg bg-navy-900 text-white text-[12px] font-black flex items-center justify-center">2</span>
-          <span class="text-[13.5px] font-bold t-title">기존 JSA</span>
+          <span class="text-[13.5px] font-bold t-title">기존 위험성평가</span>
         </div>
         <p class="text-[11px] text-slate-500 leading-snug">저장·참고·기존 파일 개선</p>
       </button>
@@ -576,12 +597,70 @@
   <div id="viewNew">
 
     <!-- ================= 0. 첫 화면 : 작업명만 입력하고 사진·영상을 붙이면 끝 (나머지는 접힘) ================= -->
+    <!-- ================= 0. 위험성평가 방법 선택 (첫 화면 단계 — 작업·자료 입력 전에 먼저 고른다) ================= -->
+    <section id="secMethodFirst" class="card p-4 sm:p-5 mb-5" aria-labelledby="methodFirstTitle">
+      <h2 id="methodFirstTitle" class="text-base font-bold flex items-center gap-2 mb-2">
+        <span class="w-6 h-6 rounded-lg bg-navy-900 text-white text-[11px] font-black flex items-center justify-center">1</span>
+        위험성평가 방법 선택
+      </h2>
+    <!-- 평가 방식: 기본은 JSA. 올린 양식·회사 표준에 따라 다른 기법을 고르고 그 방식대로 출력한다 -->
+    <div id="evalBox" class="rounded-2xl border border-slate-200 bg-slate-50 p-2.5 sm:p-3 mb-3">
+      <div class="flex flex-wrap items-baseline justify-between gap-1 mb-1.5">
+        <p class="text-[13px] font-bold text-slate-800">위험성평가 방법 선택 <span class="text-[10.5px] font-medium text-slate-400">— 기본은 JSA(기본) · 먼저 기법을 고르면 그 기법 양식대로만 나옵니다</span></p>
+        <p class="text-[10.5px] text-slate-400">결과 화면에서 언제든 바꿔 다시 만들 수 있습니다</p>
+      </div>
+      <div id="evalMethodSelect" class="grid grid-cols-2 lg:grid-cols-4 gap-2" role="radiogroup" aria-label="평가 방식">
+        <button type="button" data-eval="jsa" role="radio" aria-checked="true" class="mode-btn">
+          <span class="mode-name">📋 JSA (기본)</span>
+          <span class="mode-desc">3단계 작업안전분석 · 점수 없음</span>
+        </button>
+        <button type="button" data-eval="freq_sev" role="radio" aria-checked="false" class="mode-btn">
+          <span class="mode-name">⚖️ KOSHA 빈도×강도법 (3×3)</span>
+          <span class="mode-desc">빈도·강도 3단계 → 위험도 1~9점·등급</span>
+        </button>
+        <button type="button" data-eval="checklist" role="radio" aria-checked="false" class="mode-btn">
+          <span class="mode-name">✅ KOSHA 체크리스트법</span>
+          <span class="mode-desc">적정(○)·보완(×) 판정 · 보완 시 개선대책</span>
+        </button>
+        <button type="button" data-eval="level3" role="radio" aria-checked="false" class="mode-btn">
+          <span class="mode-name">📊 KOSHA 3단계 판단법</span>
+          <span class="mode-desc">위험성 수준 상·중·하 판단</span>
+        </button>
+      </div>
+      <p id="evalMethodHint" class="mt-1.5 text-[11px] leading-relaxed text-slate-500"></p>
+      <div id="evalActiveRow" class="hidden mt-1.5"></div>
+      <div id="evalFormHint" class="hidden mt-1.5"></div>
+
+      <details id="evalStdBox" class="mt-2 rounded-xl border border-slate-200 bg-white">
+        <summary class="flex cursor-pointer items-start gap-2 p-2.5">
+          <span class="w-6 h-6 shrink-0 rounded-lg bg-slate-700 text-white text-[11px] font-black flex items-center justify-center" aria-hidden="true">📑</span>
+          <span class="min-w-0">
+            <span class="block text-[12.5px] font-bold text-slate-800">회사 위험성평가 표준·양식 등록 <span class="chip bg-slate-100 text-slate-600 border border-slate-200">선택</span></span>
+            <span class="block text-[11px] leading-snug text-slate-500">회사 지침·절차서·평가표(PDF·Word·Excel·TXT·사진)를 올리면 <b>기법·척도·등급 기준</b>을 뽑아 그 기준으로 평가합니다. 기본은 <b>KOSHA 공식 기준 (안내서)</b>이며, 올린 회사 기준으로 바뀝니다. 원본 문서는 서버에 저장하지 않고, 뽑아낸 <b>규칙만</b> 저장합니다.</span>
+          </span>
+        </summary>
+        <div class="px-2.5 pb-2.5">
+          <div id="evalStdDrop" class="rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 p-3 text-center cursor-pointer hover:border-sky-400 hover:bg-sky-50/40 transition">
+            <p class="text-[12px] font-semibold text-slate-700">표준 문서를 끌어다 놓거나 눌러서 선택</p>
+            <p class="text-[10.5px] text-slate-500 mt-0.5">PDF · DOCX · HWPX · XLSX · TXT · CSV · 사진(JPG/PNG) · 20MB 이하</p>
+            <input id="evalStdInput" type="file" accept=".pdf,.docx,.doc,.hwpx,.hwp,.xlsx,.xls,.txt,.csv,.jpg,.jpeg,.png,.webp,.heic,.heif" class="hidden">
+          </div>
+          <div id="evalStdStatus" class="hidden mt-2 rounded-xl border p-2.5 text-[11.5px]"></div>
+          <div id="evalStdRules" class="hidden mt-2 rounded-xl border border-slate-200 bg-slate-50 p-2.5"></div>
+          <details id="evalEditorBox" class="hidden mt-2 rounded-xl border border-slate-200 bg-white"></details>
+          <div id="evalProfilesBox" class="hidden mt-2 rounded-xl border border-slate-200 bg-slate-50 p-2.5"></div>
+        </div>
+      </details>
+    </div>
+
+    </section>
+
     <section id="quickStart" class="card p-4 sm:p-5 mb-5" aria-labelledby="quickStartTitle">
       <div class="flex items-start justify-between gap-3 mb-3">
         <div class="min-w-0">
           <h2 id="quickStartTitle" class="text-base font-bold flex items-center gap-2">
-            <span class="w-6 h-6 rounded-lg bg-amber-500 text-white text-[11px] font-black flex items-center justify-center">1</span>
-            새 JSA 작성
+            <span class="w-6 h-6 rounded-lg bg-amber-500 text-white text-[11px] font-black flex items-center justify-center">2</span>
+            새 위험성평가 작성
           </h2>
           <p class="text-[11.5px] text-slate-500 mt-0.5">작업명을 적고 분석 범위를 선택하세요.</p>
         </div>
@@ -708,56 +787,6 @@
 
       <!-- 🔑 내 AI 키(BYOK) — 이 브라우저(localStorage)에만 저장, JSA·어시스턴트 공용 -->
       <div id="hseByokBar" class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 mb-3"></div>
-
-      <!-- 평가 방식: 기본은 JSA. 올린 양식·회사 표준에 따라 다른 기법을 고르고 그 방식대로 출력한다 -->
-      <div id="evalBox" class="rounded-2xl border border-slate-200 bg-slate-50 p-2.5 sm:p-3 mb-3">
-        <div class="flex flex-wrap items-baseline justify-between gap-1 mb-1.5">
-          <p class="text-[12px] font-bold text-slate-700">평가 방식 <span class="text-[10.5px] font-medium text-slate-400">— 기본은 JSA · 양식·표준에 따라 선택</span></p>
-          <p class="text-[10.5px] text-slate-400">결과 화면에서 언제든 바꿔 다시 만들 수 있습니다</p>
-        </div>
-        <div id="evalMethodSelect" class="grid grid-cols-2 lg:grid-cols-4 gap-2" role="radiogroup" aria-label="평가 방식">
-          <button type="button" data-eval="jsa" role="radio" aria-checked="true" class="mode-btn">
-            <span class="mode-name">📋 JSA (기본)</span>
-            <span class="mode-desc">3단계 작업안전분석 · 점수 없음</span>
-          </button>
-          <button type="button" data-eval="freq_sev" role="radio" aria-checked="false" class="mode-btn">
-            <span class="mode-name">⚖️ KOSHA 빈도×강도법 (3×3)</span>
-            <span class="mode-desc">빈도·강도 3단계 → 위험도 1~9점·등급</span>
-          </button>
-          <button type="button" data-eval="checklist" role="radio" aria-checked="false" class="mode-btn">
-            <span class="mode-name">✅ KOSHA 체크리스트법</span>
-            <span class="mode-desc">적정(○)·보완(×) 판정 · 보완 시 개선대책</span>
-          </button>
-          <button type="button" data-eval="level3" role="radio" aria-checked="false" class="mode-btn">
-            <span class="mode-name">📊 KOSHA 3단계 판단법</span>
-            <span class="mode-desc">위험성 수준 상·중·하 판단</span>
-          </button>
-        </div>
-        <p id="evalMethodHint" class="mt-1.5 text-[11px] leading-relaxed text-slate-500"></p>
-        <div id="evalActiveRow" class="hidden mt-1.5"></div>
-        <div id="evalFormHint" class="hidden mt-1.5"></div>
-
-        <details id="evalStdBox" class="mt-2 rounded-xl border border-slate-200 bg-white">
-          <summary class="flex cursor-pointer items-start gap-2 p-2.5">
-            <span class="w-6 h-6 shrink-0 rounded-lg bg-slate-700 text-white text-[11px] font-black flex items-center justify-center" aria-hidden="true">📑</span>
-            <span class="min-w-0">
-              <span class="block text-[12.5px] font-bold text-slate-800">회사 위험성평가 표준·양식 등록 <span class="chip bg-slate-100 text-slate-600 border border-slate-200">선택</span></span>
-              <span class="block text-[11px] leading-snug text-slate-500">회사 지침·절차서·평가표(PDF·Word·Excel·TXT·사진)를 올리면 <b>기법·척도·등급 기준</b>을 뽑아 그 기준으로 평가합니다. 기본은 <b>KOSHA 공식 기준 (안내서)</b>이며, 올린 회사 기준으로 바뀝니다. 원본 문서는 서버에 저장하지 않고, 뽑아낸 <b>규칙만</b> 저장합니다.</span>
-            </span>
-          </summary>
-          <div class="px-2.5 pb-2.5">
-            <div id="evalStdDrop" class="rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 p-3 text-center cursor-pointer hover:border-sky-400 hover:bg-sky-50/40 transition">
-              <p class="text-[12px] font-semibold text-slate-700">표준 문서를 끌어다 놓거나 눌러서 선택</p>
-              <p class="text-[10.5px] text-slate-500 mt-0.5">PDF · DOCX · HWPX · XLSX · TXT · CSV · 사진(JPG/PNG) · 20MB 이하</p>
-              <input id="evalStdInput" type="file" accept=".pdf,.docx,.doc,.hwpx,.hwp,.xlsx,.xls,.txt,.csv,.jpg,.jpeg,.png,.webp,.heic,.heif" class="hidden">
-            </div>
-            <div id="evalStdStatus" class="hidden mt-2 rounded-xl border p-2.5 text-[11.5px]"></div>
-            <div id="evalStdRules" class="hidden mt-2 rounded-xl border border-slate-200 bg-slate-50 p-2.5"></div>
-            <details id="evalEditorBox" class="hidden mt-2 rounded-xl border border-slate-200 bg-white"></details>
-            <div id="evalProfilesBox" class="hidden mt-2 rounded-xl border border-slate-200 bg-slate-50 p-2.5"></div>
-          </div>
-        </details>
-      </div>
 
       <div class="grid grid-cols-2 md:grid-cols-4 gap-2.5">
         <div><label class="lbl" for="fDate">작업일자</label><input id="fDate" type="date" class="fld mono"></div>
@@ -1086,15 +1115,15 @@
         </div>
 
         <p class="text-[11px] text-slate-500 mb-2">출력은 ③ 검토·편집의 <a href="#reviewGate" class="underline font-bold">검토 완료</a> 바로 아래에 표시됩니다.</p>
-        <p class="text-[11px] text-slate-500 mb-1">A4 세로 · 표준 양식 · 분석표 4열 고정(점수 열 없음) · 페이지마다 제목 반복</p>
-        <p class="text-[11px] text-slate-500 mb-2.5">📱 「PDF / 인쇄」를 누르면 <b>PDF 파일을 직접 만들어</b> 공유(파일에 저장)·다운로드로 넘겨 줍니다. 인쇄 창이 필요하면 결과 패널의 「인쇄 창 열기」를 누르세요.</p>
-        <label class="inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-slate-600 mb-2.5 cursor-pointer">
+        <p id="previewFormatNote" class="text-[11px] text-slate-500 mb-1">A4 세로 · 표준 양식 · 분석표 4열 고정(점수 열 없음) · 페이지마다 제목 반복</p>
+        <p id="pdfButtonNote" class="text-[11px] text-slate-500 mb-2.5">📱 「PDF / 인쇄」를 누르면 <b>PDF 파일을 직접 만들어</b> 공유(파일에 저장)·다운로드로 넘겨 줍니다. 인쇄 창이 필요하면 결과 패널의 「인쇄 창 열기」를 누르세요.</p>
+        <label id="chkEvidenceWrap" class="inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-slate-600 mb-2.5 cursor-pointer">
           <input id="chkEvidence" type="checkbox" checked class="w-3.5 h-3.5 accent-amber-600">
           근거(사진 파일명) 표시 — 끄면 작업 내용에 근거 줄이 빠집니다
         </label>
         <!-- 미리보기 조작 — 처음에는 창 너비에 맞춰(fit) 표 전체가 다 보이고, 여기서 확대·축소한다 -->
         <div class="mb-1.5 flex flex-wrap items-center justify-between gap-1.5">
-          <p class="text-[11px] leading-snug text-slate-500">👆 <b>칸을 누르면 그 자리에서 고칠 수 있습니다</b> — 고친 내용은 저장·Excel·PDF에 그대로 들어갑니다.</p>
+          <p id="pvEditHint" class="text-[11px] leading-snug text-slate-500">👆 <b>칸을 누르면 그 자리에서 고칠 수 있습니다</b> — 고친 내용은 저장·Excel·PDF에 그대로 들어갑니다.</p>
           <div class="inline-flex items-center gap-1 shrink-0" role="group" aria-label="미리보기 확대·축소">
             <button id="pvZoomOut" type="button" title="축소(창 크기까지)" aria-label="축소" class="w-8 h-8 rounded-lg border border-slate-300 bg-white text-slate-700 font-bold text-[15px] leading-none hover:bg-slate-50 active:scale-95">−</button>
             <span id="pvZoomLabel" class="min-w-[3.2rem] text-center text-[11px] font-bold text-slate-600 mono" title="창에 맞춤 = 100%">100%</span>
@@ -1148,7 +1177,7 @@
           <button id="evalRegen" type="button" class="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 font-bold text-[12px] transition active:scale-95">이 기준으로 다시 생성</button>
         <div id="evalResultRule" class="rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2 mb-2"></div>
         <div id="evalResultWrap" class="overflow-x-auto"></div>
-        <p class="mt-1.5 text-[10.5px] leading-relaxed text-slate-400">이 표는 위 「표준 양식 미리보기」와 <b>같은 내용</b>에 점수·등급을 붙인 것입니다 — 위에서 고친 작업 내용·위험요인·대책이 여기에도 그대로 반영됩니다.</p>
+        <p class="mt-1.5 text-[10.5px] leading-relaxed text-slate-400">위 「표준 양식 미리보기」도 지금 고른 평가 방식의 열로 표시됩니다 — 여기서 고친 작업 내용·위험요인·대책·점수는 미리보기와 출력에 바로 반영됩니다.</p>
       </div>
     </section>
     <section id="secBatch" class="card p-4 sm:p-5 mb-5" aria-labelledby="batchTitle">
@@ -1445,14 +1474,14 @@
   <div class="hb-wrap hb-footer-in">
     <div class="hb-footer-brand">
       <p class="hb-footer-name">HSE Insight Hub</p>
-      <p class="hb-footer-desc">AI JSA Management · 작업 위험성 평가서 작성·출력</p>
+      <p class="hb-footer-desc">AI 위험성평가 (JSA 등) · 작업 위험성 평가서 작성·출력</p>
     </div>
     <nav class="hb-footer-nav" aria-label="바닥글 메뉴">
       <a href="index.html#briefing">브리핑</a>
       <a href="index.html#laws">법령</a>
       <a href="index.html#recent">사고</a>
       <a href="index.html#chem">화학물질</a>
-      <a href="jsa.html">AI JSA</a>
+      <a href="jsa.html">AI 위험성평가 (JSA 등)</a>
       <a href="edu.html">안전교육</a>
       <a href="index.html#board">게시판</a>
     </nav>
@@ -1536,10 +1565,10 @@
 <script src="js/jsa-video.js?v=20261222-ux01"></script>
 <script src="js/jsa-redact.js?v=20261222-ux01"></script>
 <script src="js/jsa-pdf.js?v=20261215-multi"></script>
-<script src="js/jsa.js?v=20261224-gateui-jsa"></script>
+<script src="js/jsa.js?v=20261228-evalformats-ux"></script>
 <script src="js/jsa-preview.js?v=20261216-pv1"></script>
-<script src="js/jsa-formfit.js?v=20261224-r8final1-formfit"></script>
-<script src="js/jsa-eval.js?v=20261224-panelrm1-eval"></script>
+<script src="js/jsa-formfit.js?v=20261228-evalformats-ux"></script>
+<script src="js/jsa-eval.js?v=20261228-evalformats-ux"></script>
 <script src="js/jsa-p45.js?v=20261222-ux01"></script>
 <script src="agent.js?v=20261220-sec05a"></script>
 <script src="js/brand.js?v=20261214-ws1"></script>

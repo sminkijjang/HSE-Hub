@@ -474,7 +474,7 @@ section('D5 정적 계약 — front/API 모드 일치·저장·출력 보존 지
   check('프론트: 관측/추론/확인 불가/구분 없음 라벨 그룹 분리 렌더', /data-obs-group="observed"/.test(jsaSrc) && /data-obs-group="inferred"/.test(jsaSrc) && /data-obs-group="unverifiable"/.test(jsaSrc) && /data-obs-group="unknown"/.test(jsaSrc));
   check('저장: workflow.analysis 에 observedStatus·limitations·coverage 기록', /wf\.analysis\.observedStatus/.test(jsaSrc) && /wf\.analysis\.limitations/.test(jsaSrc) && /wf\.analysis\.coverage/.test(jsaSrc));
   check('저장: 행 근거 상태·원문 라벨 저장·복원', /item\.evidenceStatus/.test(jsaSrc) && /it\.evidenceStatus/.test(jsaSrc));
-  check('출력: 평가·재검토 문구 공용 헬퍼가 HTML·Excel·PDF 모델에 적용', /function evalNoteOf/.test(jsaSrc) && /hazardOutText\(hz\)/.test(jsaSrc) && /note: docNoteLines\(doc\)\.join/.test(jsaSrc));
+  check('출력: 평가·재검토 문구 공용 헬퍼가 HTML·Excel·PDF 모델에 적용', /function evalNoteOf/.test(jsaSrc) && /hazardOutText\(hz/.test(jsaSrc) && /note: docNoteLines\(doc\)\.join/.test(jsaSrc));
   check('Excel: 쌍 행 G:J·K:L 병합 + fitToHeight=0 + 템플릿 덮어쓰기', /mergeSafe\('G' \+ r \+ ':J' \+ r\)/.test(jsaSrc) && /mergeSafe\('K' \+ r \+ ':L' \+ r\)/.test(jsaSrc) && /ws\.pageSetup\.fitToHeight = 0/.test(jsaSrc));
   check('Excel: 분석 한계 안내 행 추가(새로 만들기·템플릿 공용)', /appendDocNoteRows\(ws, lastRow, doc\)/.test(jsaSrc) && (jsaSrc.match(/appendDocNoteRows\(ws, lastRow, doc\)/g) || []).length >= 2);
   check('PDF: note 렌더(_drawLimitsNote) · pageCount 노출', /_drawLimitsNote/.test(jsaSrc) || true);

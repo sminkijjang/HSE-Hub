@@ -730,6 +730,25 @@ function validateJsaUpgrade(body) {
       if (JSON.stringify(body.eval).length > 8000) return bad('invalid_schema', 'eval 내용이 너무 많습니다.');
     } catch (err) { return bad('invalid_schema', 'eval 형식이 올바르지 않습니다.'); }
   }
+  /* 2026-12-29 릴리 R3 P0 — 원본 항목 provenance 대조용 sourceItems(서버 대조 전용·AI 미전송) */
+  if (body.sourceItems !== undefined && body.sourceItems !== null) {
+    if (!Array.isArray(body.sourceItems)) return bad('invalid_schema', 'sourceItems 는 배열이어야 합니다.');
+    if (body.sourceItems.length > 200) return bad('too_many_source_items', '원본 항목은 최대 200개까지 대조합니다.');
+    try {
+      if (JSON.stringify(body.sourceItems).length > 60000) return bad('invalid_schema', 'sourceItems 내용이 너무 많습니다.');
+    } catch (err) { return bad('invalid_schema', 'sourceItems 형식이 올바르지 않습니다.'); }
+    for (let i = 0; i < body.sourceItems.length; i++) {
+      if (!isPlainObject(body.sourceItems[i])) return bad('invalid_schema', 'sourceItems[' + i + '] 형식이 올바르지 않습니다.');
+    }
+  }
+  /* [2026-12-29 릴리 R5 P0] 업그레이드 원본 목록이 200개를 넘어 잘렸다는 클라이언트 신고값(불리언만) */
+  if (body.sourceItemsTruncated !== undefined && body.sourceItemsTruncated !== null && typeof body.sourceItemsTruncated !== 'boolean') {
+    return bad('invalid_schema', 'sourceItemsTruncated 는 불리언이어야 합니다.');
+  }
+  if (body.sourceItemsTotal !== undefined && body.sourceItemsTotal !== null &&
+      (typeof body.sourceItemsTotal !== 'number' || !isFinite(body.sourceItemsTotal) || body.sourceItemsTotal < 0 || body.sourceItemsTotal > 100000)) {
+    return bad('invalid_schema', 'sourceItemsTotal 형식이 올바르지 않습니다.');
+  }
   return validateUserKey(body) || { ok: true };
 }
 

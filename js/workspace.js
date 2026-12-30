@@ -267,7 +267,7 @@
     jsa: ['내 JSA', '이 브라우저와 내 계정에 저장된 작업안전분석(JSA)입니다. 열어서 고치거나 PDF로 다시 출력하세요.'],
     edu: ['교육·학습 기록', '수강 중인 과정의 진도와 학습 기록을 모아 봅니다. 모든 교시를 마치면 이수 기록을 남길 수 있습니다.'],
     cert: ['자격시험', (window.HSECS && window.HSECS.certBlocked)
-      ? '자격시험 모의고사를 개편 준비 중입니다. 그동안 오늘의 브리핑·법령 검색·AI JSA는 그대로 쓸 수 있습니다.'
+      ? '자격시험 모의고사를 개편 준비 중입니다. 그동안 오늘의 브리핑·법령 검색·AI 위험성평가 (JSA 등)는 그대로 쓸 수 있습니다.'
       : '산업안전지도사(화공안전) 1차 객관식·2차 서술을 직접 풀고 채점합니다 — 점수·해설·오답 노트까지 한 화면.'],
     saved: ['저장함', '포털에서 ★로 담은 자료와 최근에 열어 본 화학물질을 모았습니다.'],
     posts: ['내 글', '정보공유 게시판에 내가 쓴 글입니다. 누르면 그 글로 이동합니다.']
@@ -455,7 +455,7 @@
     var jsa = jsaDocs()[0];
     if (jsa) {
       cards.push({
-        kind: 'AI JSA',
+        kind: 'AI 위험성평가 (JSA 등)',
         title: (jsa.meta && (jsa.meta.taskName || jsa.meta.docNo)) || '내 JSA',
         sub: [(jsa.meta && jsa.meta.docNo), 'Rev ' + ((jsa.meta && jsa.meta.rev) || 0), relWhen(jsa.updatedAt)].filter(Boolean).join(' · '),
         when: '수정',
@@ -503,7 +503,7 @@
     }
 
     if (!cards.length) {
-      box.innerHTML = emptyHtml('아직 이어서 할 작업이 없습니다', '새 JSA를 쓰거나 교육을 시작하면 여기에 이어서 하기가 쌓입니다.', 'jsa.html?from=workspace', '첫 AI JSA 만들기');
+      box.innerHTML = emptyHtml('아직 이어서 할 작업이 없습니다', '새 JSA를 쓰거나 교육을 시작하면 여기에 이어서 하기가 쌓입니다.', 'jsa.html?from=workspace', '첫 AI 위험성평가 만들기');
       return;
     }
     box.innerHTML = cards.slice(0, 3).map(function (c) {
@@ -876,7 +876,7 @@
     markBox(box, 'ok');
     var list = jsaDocs();
     if (!list.length) {
-      box.innerHTML = emptyHtml('저장된 JSA가 없습니다', '사진·문서로 3단계 위험성 분석표를 만들면 여기에 쌓입니다.', 'jsa.html?from=workspace', '첫 AI JSA 만들기');
+      box.innerHTML = emptyHtml('저장된 JSA가 없습니다', '사진·문서로 3단계 위험성 분석표를 만들면 여기에 쌓입니다.', 'jsa.html?from=workspace', '첫 AI 위험성평가 만들기');
       return;
     }
     box.innerHTML = list.slice(0, 30).map(function (d) {

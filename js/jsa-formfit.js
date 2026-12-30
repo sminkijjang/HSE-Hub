@@ -62,23 +62,54 @@
     { field: 'notes', re: /(특이\s*사항|비\s*고|note)/i }
   ];
   /* 양식의 열 이름 → 문서 필드. 회사 위험성평가 양식의 점수 열(빈도·강도·위험도·등급·
-     잔여위험·판정·4M·위험성 수준)까지 알아본다(2026-12-17).
-     앞의 규칙이 먼저 잡는다 — '위험성 수준'은 grade, '점검항목'은 hazard, '보완대책'은 measure. */
+     잔여위험·판정·4M·위험성 수준)까지 알아본다(2026-12-17 · 2026-12-28 보강).
+     앞의 규칙이 먼저 잡는다 — '위험성 수준'은 grade, '위험성' 단독은 grade(등급),
+     '점검항목'은 hazard, '보완대책·조치사항'은 measure, '적정'/'보완' 두 열은 판정 2열로 따로 본다. */
   var TABLE_COLS = [
     { key: 'phase', re: /(구\s*분|단\s*계|공\s*정|phase)/i },
     { key: 'task', re: /(작업\s*내용|작업내용|세부\s*작업|작업\s*명|공정\s*내용|task)/i },
     { key: 'freq', re: /(빈\s*도|가\s*능\s*성|frequency|likelihood)/i },
     { key: 'sev', re: /(강\s*도|중\s*대\s*성|severity|consequence)/i },
-    { key: 'score', re: /((^|[^가-힣])위험\s*도|위험성\s*지수|risk\s*(score|level)|점\s*수)/i },
-    { key: 'grade', re: /(등\s*급|수\s*준|평가\s*결과)/ },
-    { key: 'residual', re: /(잔여\s*위험|재\s*평\s*가|개선\s*후)/ },
+    { key: 'score', re: /(위험\s*도|위험성\s*지수|risk\s*(score|level)|점\s*수)/i },
+    { key: 'residual', re: /(잔여\s*위험|재\s*평\s*가|개선\s*후)/i },
     { key: 'm4', re: /(4M|인적|기계적|작업\s*환경|관리적)/i },
-    { key: 'measure', re: /(안전\s*대책|개선\s*대책|감소\s*대책|안전\s*조치|대\s*책|measure|control)/i },
-    { key: 'hazard', re: /(위험\s*요소|유해\s*위험\s*요인|위험\s*요인|위험\s*성|점검\s*항목|확인\s*항목|질문|hazard)/i },
-    { key: 'check', re: /(체크|판정|적합|적\s*정|보\s*완|조치\s*필요)/ }
+    { key: 'measure', re: /(안전\s*대책|개선\s*대책|감소\s*대책|안전\s*조치|조치\s*사항|대\s*책|measure|control)/i },
+    { key: 'checkOk', re: /^(적\s*정|양\s*호|○|O|적합)$/i },
+    { key: 'checkNg', re: /^(보\s*완|개\s*선|불\s*량|×|X|미\s*흡|조치\s*필요)$/i },
+    { key: 'check', re: /(체크|판정|적합|적\s*정|보\s*완|조치\s*필요)/ },
+    { key: 'hazard', re: /(위험\s*요소|유해\s*위험\s*요인|위험\s*요인|점검\s*항목|확인\s*항목|질문|hazard)/i },
+    { key: 'grade', re: /(등\s*급|수\s*준|평가\s*결과|^위험\s*성$|위험\s*성\s*(수준|등급))/ }
   ];
   /* 점수 열 — 값이 없는 양식이면 비워 둔다(지어내지 않는다) */
   var EVAL_COLS = ['freq', 'sev', 'score', 'grade', 'residual', 'check', 'm4'];
+  /* [2026-12-30 릴리 R7 보완 #8207336939] 평가 기법(evalMethod)별로 출력하는 점수 열.
+     선택 기법에 속하지 않는 옛 점수·등급·판정은 문서에 남겨 두고 출력(미리보기·Excel·인쇄)에는 싣지 않는다.
+     (기준 열 구성은 js/jsa-eval.js COLSETS 와 같다) */
+  var EVAL_COLS_BY_METHOD = {
+    jsa: [],
+    checklist: ['check'],
+    level3: ['grade'],
+    freq_sev: ['freq', 'sev', 'score', 'grade', 'residual'],
+    fourm: ['m4', 'score', 'grade'],
+    custom: ['freq', 'sev', 'score', 'grade', 'residual']
+  };
+  function evalColsFor(doc) {
+    var J = window.JSA;
+    if (J && typeof J.methodKindOf === 'function') {
+      /* 실제 앱 경로 — 문서 evalMethod 스냅샷(없으면 지금 고른 기법, 기본 JSA) 기준 */
+      var mk = 'jsa';
+      try { mk = J.methodKindOf(doc) || 'jsa'; } catch (e) { mk = 'jsa'; }
+      var list = EVAL_COLS_BY_METHOD[mk];
+      return list ? list.slice() : [];
+    }
+    /* methodKindOf 없는 격리 실행(하네스) — 문서 스냅샷이 있으면 그것 기준, 없으면 기존처럼 인식된 점수 칸 전체 */
+    var evM = (doc && doc.evalMethod && doc.evalMethod.kind) || (doc && doc.analysisMeta && doc.analysisMeta.evalMethod && doc.analysisMeta.evalMethod.kind) || '';
+    if (evM) {
+      var l2 = EVAL_COLS_BY_METHOD[evM];
+      return l2 ? l2.slice() : [];
+    }
+    return EVAL_COLS.slice();
+  }
   function headerKeys(headers) {
     return (headers || []).map(function (h) {
       var t = trim(h);
@@ -117,10 +148,18 @@
       default: return '';
     }
   }
+  function methodTitle(doc) {
+    try { if (window.JSA && window.JSA.methodTitleOf) return window.JSA.methodTitleOf(doc); } catch (e) { /* ignore */ }
+    return '위험성평가 (JSA)';
+  }
   /* 분석표에 넣을 줄 — 【구분 / 작업내용 / 위험요소 / 안전대책】 순서 */
   function tableLines(doc) {
     var out = [];
     var phases = (doc && doc.phases) || [];
+    /* [2026-12-30 릴리 R7 보완 #8207336939] 선택 기법(evalMethod) 기준을 이 함수 하나에서 정한다(표 값·메모 모두). */
+    var mk = 'jsa';
+    try { mk = (window.JSA && window.JSA.methodKindOf) ? window.JSA.methodKindOf(doc) : 'jsa'; } catch (e) { mk = 'jsa'; }
+    var allowCols = evalColsFor(doc);
     phases.forEach(function (ph) {
       var rows = (ph.rows || []).filter(function (r) {
         if (!r) return false;
@@ -133,22 +172,28 @@
         pairs.forEach(function (h) {
           if (!trim(h.hazard) && !trim(h.measure)) return;
           var line = { phase: ph.phase, task: trim(r.task), hazard: trim(h.hazard), measure: trim(h.measure) };
-          /* 평가 기법을 골랐으면 점수 칸도 함께 — 쌍에 없으면 행 값을 쓴다 */
-          EVAL_COLS.forEach(function (k) {
+          /* 평가 기법을 골랐으면 그 기법의 점수 칸만 — 쌍에 없으면 행 값을 쓴다.
+             [2026-12-30 릴리 R7 보완] 다른 기법의 옛 점수·등급·판정이 남아 있어도 출력 줄에는 싣지 않는다(원본 문서는 보존). */
+          allowCols.forEach(function (k) {
             var v = trim(h[k]) || trim(r[k]);
             if (v) line[k] = v;
           });
-          /* 평가값·재검토 라벨은 양식에 점수 열이 없어도 유지되도록 별도 문구로 둔다(리뷰 4) */
+          /* 평가값·재검토 라벨은 양식에 점수 열이 없어도 유지되도록 별도 문구로 둔다(리뷰 4).
+             [2026-12-29 R7] 선택한 기법에 속하는 값만 적는다 — 기본 JSA 에는 점수 메모를 붙이지 않는다. */
           var noteBits = [];
           var fsv = [];
-          if (trim(h.freq)) fsv.push('빈도 ' + trim(h.freq));
-          if (trim(h.sev)) fsv.push('강도 ' + trim(h.sev));
-          if (trim(h.score)) fsv.push('위험도 ' + trim(h.score));
-          if (trim(h.grade)) fsv.push('등급 ' + trim(h.grade));
-          if (fsv.length) noteBits.push('[평가] ' + fsv.join(' · '));
-          if (trim(h.residual)) noteBits.push('잔여위험 ' + trim(h.residual));
-          if (trim(h.check)) noteBits.push('판정 ' + trim(h.check));
-          if (trim(h.m4)) noteBits.push('4M ' + trim(h.m4));
+          if (mk === 'checklist') {
+            if (trim(h.check)) noteBits.push('판정 ' + trim(h.check));
+          } else if (mk === 'level3') {
+            if (trim(h.grade)) noteBits.push('등급 ' + trim(h.grade));
+          } else if (mk !== 'jsa') {
+            if (trim(h.freq) && allowCols.indexOf('freq') >= 0) fsv.push('빈도 ' + trim(h.freq));
+            if (trim(h.sev) && allowCols.indexOf('sev') >= 0) fsv.push('강도 ' + trim(h.sev));
+            if (trim(h.score) && allowCols.indexOf('score') >= 0) fsv.push('위험도 ' + trim(h.score));
+            if (trim(h.grade) && allowCols.indexOf('grade') >= 0) fsv.push('등급 ' + trim(h.grade));
+            if (fsv.length) noteBits.push('[평가] ' + fsv.join(' · '));
+            if (trim(h.residual) && allowCols.indexOf('residual') >= 0) noteBits.push('잔여위험 ' + trim(h.residual));
+          }
           if (trim(h.reviewRequired)) noteBits.push('재검토: ' + (trim(h.reviewLabel) || '재검토 필요') + (trim(h.manualBasis) ? ' — 근거: ' + trim(h.manualBasis) : ''));
           if (trim(h.evalPending)) noteBits.push('계산 보류: ' + trim(h.evalPending));
           if (noteBits.length) line.evalNote = noteBits.join(' ');
@@ -235,26 +280,63 @@
       }
     }
 
-    /* ② 분석표 머리행: 열 이름 4개 중 3개 이상이 한 행에 있으면 표로 본다 */
+    /* ② 분석표 머리행 — 한 행 또는 두 행(그룹 머리글 + 하위 머리글)을 합쳐 열을 읽는다.
+       예: 「위험성」(4~6열 병합) 아래 「빈도 | 강도 | 위험도」 → 빈도·강도·위험도 열로 인식 */
+    function mergedTextAt(r, c) {
+      var key = merges.slave[cellKey(r, c)] || cellKey(r, c);
+      var p = key.split(':');
+      var mr = Number(p[0]), mc = Number(p[1]);
+      return { text: trim(cellText(ws.getCell(colName(mc) + mr))), row: mr, col: mc };
+    }
+    function readHeaderBlock(hr) {
+      var cols = {}, labelsByKey = {}, colSet = {}, usedSub = false;
+      for (var c = 1; c <= maxCol; c++) {
+        var a = mergedTextAt(hr, c);
+        var top = a.text;
+        if (top.length > 30) continue;   /* 긴 문장은 머리글이 아니다 */
+        var span = (merges.master[cellKey(a.row, a.col)] || {}).cols || 1;
+        var topKey = top ? (headerKeys([top])[0] || '') : '';
+        var bottom = '', botKey = '';
+        /* 2행 머리글: 위 칸이 가로 병합(그룹)이거나 열 이름이 아닐 때 아래 행의 하위 머리글을 본다 */
+        if ((span > 1 || !topKey) && hr + 1 <= maxRow) {
+          var b = mergedTextAt(hr + 1, c);
+          if (b.text && b.text.length <= 30 && !(b.row === a.row && b.col === a.col)) {
+            bottom = b.text;
+            botKey = headerKeys([bottom])[0] || '';
+          }
+        }
+        var key = topKey, label = top;
+        if (bottom && botKey && (span > 1 || !topKey || topKey === 'grade')) {
+          /* 하위 머리글이 열 이름이면 그것을 우선한다(그룹 이름 「감소대책」+하위 「등급」→ 등급 열) */
+          key = botKey || headerKeys([top + ' ' + bottom])[0] || '';
+          label = (top + ' ' + bottom).trim();
+          usedSub = true;
+        }
+        if (!key) continue;
+        if (key === 'checkOk' || key === 'checkNg') {
+          if (!cols[key]) { cols[key] = c; labelsByKey[key] = label; colSet[c] = 1; }
+          if (!cols.check) { cols.check = c; labelsByKey.check = labelsByKey.check || label; colSet[c] = 1; }
+          continue;
+        }
+        if (cols[key] != null) continue;   /* 같은 이름의 열은 첫 열만 */
+        cols[key] = c; labelsByKey[key] = label; colSet[c] = 1;
+      }
+      return { cols: cols, labels: labelsByKey, colCount: Object.keys(colSet).length, usedSub: usedSub };
+    }
     var best = null;
     for (var hr = 1; hr <= maxRow; hr++) {
-      var cols = {};
-      for (var hc = 1; hc <= maxCol; hc++) {
-        var ht = trim(cellText(ws.getCell(colName(hc) + hr)));
-        if (!ht || ht.length > 24) continue;
-        var hk = headerKeys([ht])[0];
-        if (hk && !cols[hk]) cols[hk] = hc;
-      }
-      var n = Object.keys(cols).length;
-      if (n >= 3 && (!best || n > best.count)) best = { headerRow: hr, cols: cols, count: n };
+      var hb = readHeaderBlock(hr);
+      if (hb.colCount >= 3 && (!best || hb.colCount > best.count)) best = { headerRow: hr, cols: hb.cols, labels: hb.labels, count: hb.colCount, usedSub: hb.usedSub };
     }
     var table = null;
-    /* 표로 보는 조건 — 위험요소 열이 있고, 작업 내용·대책 중 하나라도 있으면 분석표로 본다
-       (회사 위험성평가 양식은 「위험요인 | 빈도 | 강도 | 위험도 | 감소대책」처럼 열 구성이 다르다) */
-    if (best && best.cols.hazard && (best.cols.task || best.cols.measure)) {
-      /* 데이터 행 범위: 머리행 아래에서 표가 끝나는 곳까지(테두리·값 기준) */
-      var start = best.headerRow + 1;
+    /* 표로 보는 조건 — 위험요인·등급·판정 열 중 하나가 있고, 작업 내용·대책·구분 중 하나라도 있으면 분석표로 본다
+       (회사 위험성평가 양식은 「위험요인 | 빈도 | 강도 | 위험도 | 감소대책」, 「확인 항목 | 체크 | 조치사항」,
+        「작업내용 | 위험성 | 감소대책」처럼 열 구성이 다르다) */
+    if (best && (best.cols.hazard || best.cols.grade || best.cols.check) && (best.cols.task || best.cols.measure || best.cols.phase)) {
+      /* 데이터 행 범위: 머리행(2행 머리글이면 그 아래)부터 표가 끝나는 곳까지(테두리·값 기준) */
+      var start = best.headerRow + (best.usedSub ? 2 : 1);
       var end = start;
+      var endCol = best.cols.task || best.cols.hazard || best.cols.measure || best.cols.phase || 1;
       for (var dr = start; dr <= Math.min(maxRow, start + 200); dr++) {
         var any = false;
         Object.keys(best.cols).forEach(function (key) {
@@ -263,18 +345,18 @@
         /* 테두리가 있으면 빈 줄도 표의 일부로 본다 */
         var bordered = false;
         try {
-          var c0 = ws.getCell(colName(best.cols.task) + dr);
+          var c0 = ws.getCell(colName(endCol) + dr);
           bordered = !!(c0.border && c0.border.top && c0.border.top.style);
         } catch (e) { /* ignore */ }
         if (any || bordered) end = dr;
       }
-      table = { headerRow: best.headerRow, cols: best.cols, start: start, end: Math.max(start, end) };
+      table = { headerRow: best.headerRow, cols: best.cols, labels: best.labels, start: start, end: Math.max(start, end), usedSub: !!best.usedSub };
     }
     var headers = [];
     if (best) {
       Object.keys(best.cols).sort(function (a, b) { return best.cols[a] - best.cols[b]; }).forEach(function (k) {
-        var t = trim(cellText(ws.getCell(colName(best.cols[k]) + best.headerRow)));
-        if (t) headers.push(t);
+        var t = best.labels[k] || trim(cellText(ws.getCell(colName(best.cols[k]) + best.headerRow)));
+        if (t && headers.indexOf(t) < 0) headers.push(t);
       });
     }
     return { labels: labels, table: table, headers: headers, maxRow: maxRow, maxCol: maxCol, merges: merges, sheet: ws.name };
@@ -287,25 +369,42 @@
       var p = key.split(':');
       return { row: Number(p[0]), col: Number(p[1]) };
     }
-    var filled = 0;
+    function masterCell(row, col) {
+      var t = target(row, col);
+      return ws.getCell(colName(t.col) + t.row);
+    }
+    /* 수식 칸인가 — 수식은 지우지 않는다 */
+    function isFormulaCell(cell) {
+      var v = cell && cell.value;
+      return !!(v && typeof v === 'object' && (v.formula || v.sharedFormula));
+    }
+    var filled = 0, cleared = 0;
     /* 라벨 값 */
     map.labels.forEach(function (l) {
       var v = docValue(doc, l.field);
-      if (!v) return;
       var t = target(l.row, l.col);
       var cell = ws.getCell(colName(t.col) + t.row);
+      /* [2026-12-30 릴리 R7 보완 #8207336939] 현재 문서에 값이 없는 매핑 변수 칸은 템플릿의 옛 예시 값을 지운다
+         — 라벨(정적 제목)과 수식 칸은 그대로 둔다. */
+      if (!v) {
+        if (!isFormulaCell(cell) && cell.value != null && cell.value !== '') { cell.value = null; cleared++; }
+        return;
+      }
       cell.value = v;
       filled++;
     });
     /* 분석표 */
     var lineCount = 0;
     if (map.table) {
+      var tb = map.table;
       var lines = tableLines(doc);
-      var rowsAvail = map.table.end - map.table.start + 1;
-      /* 양식 행이 모자라면 마지막 데이터 행의 서식을 복사해 아래에 덧붙인다 */
+      var start = tb.start;
+      var end = tb.end;
+      var rowsAvail = end - start + 1;
+      /* 양식 행이 모자라면 마지막 데이터 행의 서식을 복사해 아래에 덧붙인다(로컬 end — 공유 map 은 바꾸지 않는다) */
       if (lines.length > rowsAvail) {
         var extra = lines.length - rowsAvail;
-        var lastRowIdx = map.table.end;
+        var lastRowIdx = end;
         for (var e = 0; e < extra; e++) {
           var nr = lastRowIdx + e + 1;
           for (var c = 1; c <= map.maxCol; c++) {
@@ -320,46 +419,66 @@
             dst.value = null;
           }
         }
-        map.table.end = lastRowIdx + extra;
+        end = lastRowIdx + extra;
       }
-      var prevPhase = '';
+      /* [2026-12-29 릴리 R7 P0] 데이터 영역을 먼저 비운다 — 이전 문서·미리보기의 옛 행·옛 판정(○)·옛 점수가
+         남지 않도록. 매핑된 열만, 데이터 행 범위에서만 지운다(머리글·정적 열·서식·수식은 유지). */
+      var clearCols = [];
+      Object.keys(tb.cols || {}).forEach(function (k) {
+        var cc = tb.cols[k];
+        if (cc && clearCols.indexOf(cc) < 0) clearCols.push(cc);
+      });
+      for (var rr = start; rr <= end; rr++) {
+        for (var ci = 0; ci < clearCols.length; ci++) masterCell(rr, clearCols[ci]).value = null;
+      }
+      /* [2026-12-30 릴리 R7 보완 #8207336939] 선택 기법(evalMethod)에 속하는 점수 열만 — 표 쓰기·메모 분기 모두 이 목록 기준 */
+      var allowCols = evalColsFor(doc);
+      var hasScoreCols = allowCols.some(function (k) { return !!tb.cols[k]; });
       lines.forEach(function (ln, i) {
-        var row = map.table.start + i;
-        if (row > map.table.end) return;
-        var pcell = null;
-        if (map.table.cols.phase) {
-          var tp = target(row, map.table.cols.phase);
-          pcell = ws.getCell(colName(tp.col) + tp.row);
-          if (ln.phase !== prevPhase) { pcell.value = ln.phase; prevPhase = ln.phase; }
+        var row = start + i;
+        if (row > end) return;
+        if (tb.cols.phase) masterCell(row, tb.cols.phase).value = ln.phase;
+        if (tb.cols.task) masterCell(row, tb.cols.task).value = ln.task;
+        var noteInHazard = false;
+        if (tb.cols.hazard) {
+          masterCell(row, tb.cols.hazard).value = ln.hazard + ((ln.evalNote && !hasScoreCols) ? ('\n' + ln.evalNote) : '');
+          noteInHazard = !!(ln.evalNote && !hasScoreCols);
         }
-        if (map.table.cols.task) {
-          var tt = target(row, map.table.cols.task);
-          var tcell = ws.getCell(colName(tt.col) + tt.row);
-          if (!trim(cellText(tcell))) tcell.value = ln.task;
-        }
-        var th = target(row, map.table.cols.hazard);
-        var hasScoreCols = EVAL_COLS.some(function (k) { return !!map.table.cols[k]; });
-        ws.getCell(colName(th.col) + th.row).value = ln.hazard + ((ln.evalNote && !hasScoreCols) ? ('\n' + ln.evalNote) : '');
-        if (map.table.cols.measure) {
-          var tm = target(row, map.table.cols.measure);
-          ws.getCell(colName(tm.col) + tm.row).value = ln.measure + ((ln.evalNote && hasScoreCols && trim(ln.reviewRequired)) ? '' : '');
+        if (tb.cols.measure) {
+          /* 위험요인 열이 없는 양식(작업내용 | 위험성 | 감소대책)은 대책 앞에 위험요인을 붙여 남긴다 */
+          var mText = (!tb.cols.hazard && ln.hazard) ? (ln.hazard + (ln.measure ? (' → ' + ln.measure) : '')) : ln.measure;
+          if (ln.evalNote && !hasScoreCols && !noteInHazard) mText += '\n' + ln.evalNote;
+          masterCell(row, tb.cols.measure).value = mText;
           if (ln.evalNote && hasScoreCols && /재검토/.test(ln.evalNote)) {
-            var curM = ws.getCell(colName(tm.col) + tm.row).value;
-            ws.getCell(colName(tm.col) + tm.row).value = String(curM || '') + ((ln.evalNote.match(/재검토:[^\[]*/) || [''])[0] ? '\n' + (ln.evalNote.match(/재검토:[^\[]*/) || [''])[0].trim() : '');
+            var curM = masterCell(row, tb.cols.measure).value;
+            var rm = ln.evalNote.match(/재검토:[^\[]*/);
+            masterCell(row, tb.cols.measure).value = String(curM || '') + (rm && rm[0] ? '\n' + rm[0].trim() : '');
           }
         }
-        /* 점수 열(빈도·강도·위험도·등급·잔여위험·판정·4M) — 양식에 그 열이 있을 때만 */
-        EVAL_COLS.forEach(function (k) {
-          if (!map.table.cols[k]) return;
+        /* 점수 열(빈도·강도·위험도·등급·잔여위험·판정·4M) — 양식에 그 열이 있고 선택 기법에 속할 때만 쓴다.
+           [2026-12-30 릴리 R7 보완] 기법 필터를 여기 쓰기 직전에도 적용한다(레거시 문서의 옛 점수·등급·판정 차단) */
+        var colOk = tb.cols.checkOk, colNg = tb.cols.checkNg;
+        var checkPair = !!(colOk || colNg);
+        allowCols.forEach(function (k) {
+          if (k === 'check' && checkPair) return;   /* 적정/보완 두 열 양식은 아래에서 해당 열에 ○ 표시 */
+          if (!tb.cols[k]) return;
           var v = trim(ln[k]);
           if (!v) return;
-          var tv = target(row, map.table.cols[k]);
-          ws.getCell(colName(tv.col) + tv.row).value = v;
+          masterCell(row, tb.cols[k]).value = v;
         });
+        /* 「적정 | 보완」처럼 판정이 두 열로 나뉜 양식 — clear 뒤 해당하는 열에만 ○ 를 찍는다(반대 열은 비움) */
+        if (checkPair && allowCols.indexOf('check') >= 0) {
+          var cv = trim(ln.check);
+          if (cv) {
+            var ngV = /보\s*완|불\s*량|미\s*흡|개\s*선|×|X|조치\s*필요/i.test(cv);
+            var useCol = ngV ? (colNg || colOk) : (colOk || colNg);
+            if (useCol) masterCell(row, useCol).value = '○';
+          }
+        }
         lineCount++;
       });
     }
-    return { labels: filled, lines: lineCount };
+    return { labels: filled, cleared: cleared, lines: lineCount };
   }
 
   /* --------------------------------------------------- XLSX → 화면 표(미리보기) */
@@ -436,7 +555,7 @@
     h.push('<colgroup><col style="width:180px">');
     for (var c = 1; c < cols; c++) h.push('<col style="width:' + (cols <= 4 ? 180 : 110) + 'px">');
     h.push('</colgroup><tbody>');
-    h.push('<tr><td colspan="' + cols + '" style="text-align:center;font-size:15px;font-weight:900;padding:6px">Job Safety Analysis</td></tr>');
+    h.push('<tr><td colspan="' + cols + '" style="text-align:center;font-size:15px;font-weight:900;padding:6px">' + esc(methodTitle(doc)) + '</td></tr>');
     /* 라벨·값 두 줄씩 */
     var pairs = schema.labels.filter(function (l) { return docValue(doc, l.field); });
     for (var i = 0; i < pairs.length; i += 2) {
@@ -454,6 +573,8 @@
         if (!k) return '';
         if (k === 'phase') return ln.phase !== prev ? ln.phase : '';
         if (k === 'task') return ln.task;
+        if (k === 'checkOk') return /적\s*정|양\s*호|○|O|적\s*합/i.test(ln.check || '') ? '○' : '';
+        if (k === 'checkNg') return /보\s*완|개\s*선|불\s*량|×|X|미\s*흡|조치\s*필요/i.test(ln.check || '') ? '○' : '';
         var v = ln[k];
         return v == null ? '' : String(v);
       });
@@ -493,6 +614,35 @@
       if (n > bestCount) { bestCount = n; ws = s; }
     });
     return { wb: wb, ws: ws };
+  }
+
+  /* [2026-12-29 릴리 R7 P0] 원본 통합문서는 한 번도 바꾸지 않는다 — 미리보기·Excel·인쇄마다
+     원본 모델의 깊은 사본으로 새 Workbook 을 만들어 채운다(반복 미리보기→출력 누적 방지).
+     ExcelJS worksheet model 은 merges 를 mergeCells 로 다시 읽으므로 이름을 맞춰 준다. */
+  function cloneWorkbook(origWb) {
+    if (!origWb) return null;
+    var mm = JSON.parse(JSON.stringify(origWb.model));
+    ['created', 'modified', 'lastPrinted'].forEach(function (k) { if (typeof mm[k] === 'string') mm[k] = new Date(mm[k]); });
+    (mm.worksheets || []).forEach(function (w) {
+      w.mergeCells = w.merges || [];
+      (w.rows || []).forEach(function (row) {
+        (row.cells || []).forEach(function (c) {
+          if (c && c.type === 4 && typeof c.value === 'string') c.value = new Date(c.value);
+        });
+      });
+    });
+    var ExcelJS = window.ExcelJS;
+    if (!ExcelJS) return null;
+    var wb2 = new ExcelJS.Workbook();
+    wb2.model = mm;
+    return wb2;
+  }
+  function freshSheet() {
+    var wb2 = cloneWorkbook(ff.wb);
+    if (!wb2) return null;
+    var ws2 = (ff.map && ff.map.sheet) ? wb2.getWorksheet(ff.map.sheet) : null;
+    if (!ws2) ws2 = wb2.worksheets[0];
+    return ws2 ? { wb: wb2, ws: ws2 } : null;
   }
 
   /* ------------------------------------------------------------- UI 렌더 */
@@ -694,13 +844,16 @@
   function filledHtml() {
     var doc = window.JSA && JSA.currentDoc ? JSA.currentDoc() : null;
     if (!doc) return '';
-    if (ff.kind === 'xlsx' && ff.ws) {
-      var written = writeXlsx(ff.ws, ff.map, doc);
+    if (ff.kind === 'xlsx' && ff.wb) {
+      var freshP = freshSheet();
+      if (!freshP) return '';
+      var pws = freshP.ws;
+      var written = writeXlsx(pws, ff.map, doc);
       /* 값이 양식 행보다 많으면 writeXlsx 가 아래에 행을 덧붙인다 —
          미리보기도 그 늘어난 행까지 그려야 채운 내용이 잘리지 않는다 */
-      var mr = Math.max(ff.map.maxRow, ff.ws.rowCount || 0);
-      var mc = Math.max(ff.map.maxCol, ff.ws.columnCount || 0);
-      return sheetHtml(ff.ws, mr, mc, ff.map.merges,
+      var mr = Math.max(ff.map.maxRow, pws.rowCount || 0);
+      var mc = Math.max(ff.map.maxCol, pws.columnCount || 0);
+      return sheetHtml(pws, mr, mc, ff.map.merges,
         ff.map.table ? ff.map.table.headerRow : 0) + basisNoteHtml(doc) +
         '<!-- ff:labels=' + written.labels + ' lines=' + written.lines + ' -->';
     }
@@ -739,20 +892,23 @@
       var doc = window.JSA && JSA.currentDoc ? JSA.currentDoc() : null;
       if (!doc) { toast('먼저 JSA 초안을 만들어 주세요.', 'err'); return; }
       if (ff.kind === 'xlsx' && ff.wb) {
-        var written = writeXlsx(ff.ws, ff.map, doc);
+        /* [2026-12-29 릴리 R7 P0] 원본 통합문서 사본에 채운다 — 미리보기·반복 출력이 원본을 오염시키지 않는다 */
+        var freshD = freshSheet();
+        if (!freshD) { toast('양식 원본을 준비하지 못했습니다. 양식을 다시 올려 주세요.', 'err'); return; }
+        var dwb = freshD.wb, dws = freshD.ws;
+        var written = writeXlsx(dws, ff.map, doc);
         /* 텍스트 기반 초안이면 사용자 양식 Excel 맨 아래에도 근거 안내 행을 남긴다 */
-        var noteCol = Math.max(ff.map.maxCol, ff.ws.columnCount || 0, 1);
-        var noteRow = Math.max(ff.map.maxRow, ff.map.table ? ff.map.table.end : 0) + 2;
-        if (ff._basisRow) { try { ff.ws.getCell(ff._basisRow, 1).value = null; } catch (e2) { /* 무시 */ } }
-        if (isTextBasis(doc)) { appendBasisRowXlsx(ff.ws, noteRow, noteCol, doc); ff._basisRow = noteRow; }
-        else ff._basisRow = 0;
-        var buf = await ff.wb.xlsx.writeBuffer();
+        var noteCol = Math.max(ff.map.maxCol, dws.columnCount || 0, 1);
+        /* 실제로 채운 마지막 데이터 행 아래에 쓴다 — map.table.end 는 안 늘리므로 기록된 줄 수로 계산 */
+        var lastDataRow = ff.map.table ? (ff.map.table.start + Math.max(0, (written.lines || 0) - 1)) : 0;
+        var noteRow = Math.max(ff.map.maxRow, ff.map.table ? ff.map.table.end : 0, lastDataRow) + 2;
+        if (isTextBasis(doc)) appendBasisRowXlsx(dws, noteRow, noteCol, doc);
         /* 사용자 양식도 행이 잘리지 않게 전체 쪽으로 나눠 인쇄한다 */
         try {
-          ff.ws.pageSetup = Object.assign({}, ff.ws.pageSetup || {}, { fitToPage: true, fitToWidth: 1, fitToHeight: 0 });
-          if (ff.map && ff.map.table && ff.map.table.headerRow) ff.ws.pageSetup.printTitlesRow = ff.map.table.headerRow + ':' + ff.map.table.headerRow;
+          dws.pageSetup = Object.assign({}, dws.pageSetup || {}, { fitToPage: true, fitToWidth: 1, fitToHeight: 0 });
+          if (ff.map && ff.map.table && ff.map.table.headerRow) dws.pageSetup.printTitlesRow = ff.map.table.headerRow + ':' + ff.map.table.headerRow;
         } catch (e) { /* ignore */ }
-        var buf = await ff.wb.xlsx.writeBuffer();
+        var buf = await dwb.xlsx.writeBuffer();
         var base = (ff.name || 'JSA').replace(/\.[a-z0-9]+$/i, '');
         if (!JSA.reviewTicketValid(ticket)) { toast('검토 상태가 바뀌었습니다. 다시 검토한 뒤 출력하세요.', 'err'); return; }
         download(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }),
@@ -771,7 +927,7 @@
       var r = 1;
       ws.mergeCells(r, 1, r, Math.max(4, cols.length));
       var title = ws.getCell(r, 1);
-      title.value = 'Job Safety Analysis';
+      title.value = methodTitle(doc);
       title.font = { name: '맑은 고딕', size: 14, bold: true };
       title.alignment = { horizontal: 'center', vertical: 'middle' };
       r += 2;

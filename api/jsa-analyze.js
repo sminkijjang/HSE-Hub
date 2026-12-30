@@ -142,6 +142,7 @@ const SPEC = {
 /* SEC-06 — 평가 기법(eval) 정규화·프롬프트 블록은 api/_eval-rules.js 한 곳에서 만든다.
    api/_privacy.js 도 같은 함수를 써서 '실제 전송 문자열 = 검증 대상'을 보장한다. */
 const { EVAL_FIELDS, readEvalRules, buildEvalBlock } = require('./_eval-rules');
+const Pair = require('./_eval-pair.js');
 
 function buildSystem(detailLevel, evalBlock) {
   return [SYSTEM, '', SPEC[detailLevel === 'detailed' ? 'detailed' : 'simple'], '', PHASE_GUIDE, '', CONVEYOR_NOTE]
@@ -175,12 +176,12 @@ const SCHEMA = {
                       hazard: { type: 'string', description: '위험 요소(발생 조건 + 결과)' },
                       measures: { type: 'array', items: { type: 'string' }, description: '이 위험요인에 해당하는 구체적인 복수 예방대책, 한 항목에 한 대책' },
                       /* 평가 기법을 고른 경우에만 채운다(기본 JSA 는 비운다) */
-                      freq: { type: 'string', description: '빈도(가능성) — 고른 기법의 단계 표기' },
-                      sev: { type: 'string', description: '강도(중대성) — 고른 기법의 단계 표기' },
+                      freq: { type: 'string', description: '빈도(가능성) — 고른 기법의 단계 표기 하나만(예: "2"). 설명·메모·괄호를 붙이지 않는다' },
+                      sev: { type: 'string', description: '강도(중대성) — 고른 기법의 단계 표기 하나만(예: "3"). 설명·메모·괄호를 붙이지 않는다' },
                       score: { type: 'string', description: '위험도(계산식으로 계산한 숫자)' },
-                      grade: { type: 'string', description: '위험도 등급 — 규칙의 등급 이름 그대로' },
+                      grade: { type: 'string', description: '위험도 등급 — 규칙의 등급 이름만 그대로(설명·메모를 붙이지 않는다)' },
                       residual: { type: 'string', description: '감소대책 후 잔여위험도' },
-                      check: { type: 'string', description: '체크리스트 판정(규칙의 판정 표기 그대로 — 적정/보완, 상·중·하 등)' },
+                      check: { type: 'string', description: '체크리스트 판정 — 규칙의 판정 표기 하나만 그대로(예: "적정"·"보완"). 설명·메모를 붙이지 않는다' },
                       m4: { type: 'string', description: '4M 구분(인적·기계적·작업환경·관리적)' }
                     },
                     required: ['hazard', 'measures']
@@ -222,7 +223,7 @@ const META_FIELDS = [
   ['tools', '작업공구'], ['notes', '특이사항']
 ];
 
-function buildPrompt(meta, photoNames, video) {
+function buildPrompt(meta, photoNames, video, evalRules) {
   const lines = [];
   lines.push('<작업정보>');
   META_FIELDS.forEach(function (f) {
@@ -240,6 +241,13 @@ function buildPrompt(meta, photoNames, video) {
     lines.push('따라서 flow 는 프레임에서 확인되는 장면의 진행 순서(작업전 → 작업시 → 작업종료 후)를 따라 작성한다.');
     lines.push('프레임 사이에 일어났을 것으로 보이는 일은 단정하지 말고, 필요하면 needCheck 에 "프레임 사이 구간 확인 필요(00분03초~00분08초)"처럼 적는다.');
     lines.push('각 행의 evidence 에는 근거가 된 프레임의 파일명(예: "영상 00분03초")을 그대로 적는다.');
+    if (evalRules) {
+      lines.push('평가 기법이 선택되어 있으므로 각 위험요소의 평가 칸도 영상에서 보고 자연스럽게 판단해 채운다.');
+      if (evalRules.kind === 'freq_sev' || evalRules.kind === 'custom' || evalRules.kind === 'fourm') {
+        lines.push('영상에서 같은 동작이 반복되거나 장시간 지속되면 빈도를 높게, 드물게 한 번 지나가는 장면이면 낮게 본다. 강도는 그 장면이 실제로 일어났을 때의 결과(부상·설비 손상 범위)로 판단한다.');
+        lines.push('프레임 사이 구간 때문에 확신이 낮더라도 근거가 되는 장면을 들어 가장 가까운 빈도·강도 단계를 고르고, 빈도·강도를 빈 문자열로 두지 않는다. 추정인 항목은 needCheck에 "영상 기반 빈도·강도는 현장 확인 필요"처럼 적는다.');
+      }
+    }
   } else if (photoNames.length) {
     lines.push('<현장사진 목록>');
     photoNames.forEach(function (n) { lines.push('- ' + n); });
@@ -252,6 +260,9 @@ function buildPrompt(meta, photoNames, video) {
   lines.push('');
   lines.push('위 작업정보' + (photoNames.length ? (video ? '와 작업영상 프레임' : '와 사진') : '') + '을 근거로 JSA 초안을 JSON 으로 만들어라.');
   lines.push('작업명이 비어 있으면 사진에서 확인되는 설비·작업으로 작업명을 정하고, 그 사실을 needCheck 에 "작업명 확인 필요"로 적는다.');
+  if (evalRules) {
+    lines.push('평가 기법이 선택되어 있으므로 각 hazards 항목의 평가 칸(freq·sev·score·grade 또는 check·grade 등)을 가능한 한 모두 채운다. 근거가 약하면 가장 가까운 단계를 고르고, 추정인 경우 needCheck에 그 사실을 적는다.');
+  }
   return lines.join('\n');
 }
 
@@ -385,39 +396,15 @@ function makeEvidenceVerifier(sentImages) {
 
 /* Q34-01/Q34-02/Q34-04 — 서버 정규화에서도 같은 엄격 계산 계약을 적용한다.
    AI가 3×3인데 score=1/grade=낮음 같은 틀린 점수를 보내면 규칙값으로 보정하고,
-   원래 AI 값은 aiScore/aiGrade 로 남겨 재검토 표시를 붙인다(원문 기록 보존). */
+   원래 AI 값은 aiScore/aiGrade 로 남겨 재검토 표시를 붙인다(원문 기록 보존).
+   2026-12-28 (Lily P0/P1/P3) — 필드별 기본값 출처 보존·치명 위험 미확정 시 점수화 금지·
+   엄격 splitScaleValue·체크리스트/3단계 pending 계약을 api/_eval-pair.js 한 곳에서 쓴다
+   (jsa-upgrade.js 와 같은 함수·같은 계약). */
 function applyServerEvalToPair(pair, evalRules) {
-  if (!pair || !evalRules) return;
-  const kind = evalRules.kind;
-  if (kind === 'checklist') { delete pair.score; delete pair.grade; return; }
-  if (kind === 'level3') { delete pair.score; return; }
-  if (!evalRules.freq && !evalRules.sev) return;
-  const hadS = cleanText(pair.score, 24);
-  const hadG = cleanText(pair.grade, 24);
-  const res = ES.evalScore(pair.freq, pair.sev, evalRules);
-  if (res.ok) {
-    if (hadS && hadS !== res.score && !pair.aiScore) pair.aiScore = hadS;
-    if (hadG && hadG !== res.grade && !pair.aiGrade) pair.aiGrade = hadG;
-    pair.score = res.score;
-    if (res.grade) pair.grade = res.grade; else delete pair.grade;
-    pair.scoreSource = 'computed';
-    delete pair.evalPending;
-    if (pair.aiScore || pair.aiGrade) {
-      pair.reviewRequired = '1';
-      pair.reviewLabel = 'AI 제공 점수 보정됨 — 재검토 필요';
-    }
-  } else {
-    const hasInput = !!(cleanText(pair.freq, 24) || cleanText(pair.sev, 24));
-    if (hasInput || hadS || hadG) {
-      if (hadS && !pair.aiScore) pair.aiScore = hadS;
-      if (hadG && !pair.aiGrade) pair.aiGrade = hadG;
-      delete pair.score; delete pair.grade;
-      pair.scoreSource = 'pending';
-      pair.evalPending = res.reason || '확인 필요';
-      pair.reviewRequired = '1';
-      pair.reviewLabel = '계산 보류 — ' + pair.evalPending;
-    }
-  }
+  return Pair.applyEvalToPair(pair, evalRules);
+}
+function copyEvalFields(pair, src, evalRules) {
+  return Pair.copyEvalFields(pair, src, evalRules);
 }
 
 /* 모델이 스키마를 어겨도 화면이 깨지지 않도록 형태를 강제한다.
@@ -563,10 +550,7 @@ function normalize(raw, detailLevel, hasImages, opts) {
         if (!hz && !ms) return;
         const pair = { hazard: hz, measure: ms };
         /* 평가 기법(빈도×강도·4M·체크리스트)을 고른 경우의 칸 — 값이 있을 때만 담는다 */
-        EVAL_FIELDS.forEach(function (k) {
-          const v = cleanText(h && h[k], k === 'residual' ? 200 : 24);
-          if (v) pair[k] = v;
-        });
+        copyEvalFields(pair, h, evalRules);
         applyServerEvalToPair(pair, evalRules);
         pairs.push(pair);
       });
@@ -575,10 +559,7 @@ function normalize(raw, detailLevel, hasImages, opts) {
         const ms = cleanText(COV.controlsText(r), detailed ? 16000 : 6000, tstat);
         if (hz || ms) {
           const pair = { hazard: hz, measure: ms };
-          EVAL_FIELDS.forEach(function (k) {
-            const v = cleanText(r && r[k], k === 'residual' ? 200 : 24);
-            if (v) pair[k] = v;
-          });
+          copyEvalFields(pair, r, evalRules);
           applyServerEvalToPair(pair, evalRules);
           pairs.push(pair);
         }
@@ -610,7 +591,7 @@ function normalize(raw, detailLevel, hasImages, opts) {
       /* 평가 칸은 쌍(hazards[])에만 두고, 첫 쌍 값을 행에도 비춰 둔다(저장·양식 채우기 호환) */
       if (keptPairs.length) {
         EVAL_FIELDS.forEach(function (k) { if (keptPairs[0][k]) row[k] = keptPairs[0][k]; });
-        ['scoreSource', 'reviewRequired', 'reviewLabel', 'aiScore', 'aiGrade', 'evalPending'].forEach(function (k) {
+        Pair.EVAL_META_KEYS.forEach(function (k) {
           if (keptPairs[0][k]) row[k] = keptPairs[0][k];
         });
       }
@@ -822,6 +803,32 @@ const BACKUP_JSON_NOTE = [
   '짧은 단순 작업이면 억지로 늘리지 말고 coverage.scope="simple" 과 unverified·needCheck 로 미확인 범위를 밝힌다.'
 ].join('\n');
 
+/* 백업 모델(OpenAI 호환)에도 평가 기법(eval)이 있을 때는 그 칸을 JSON 예시·지시에 넣는다.
+   2026-12-28 — 전에는 eval 키 없이 보내 모델이 빈도·강도를 자주 빠뜨렸다. */
+function backupJsonNote(evalRules) {
+  if (!evalRules || !evalRules.kind) return BACKUP_JSON_NOTE;
+  const kind = evalRules.kind;
+  let fields = '', keys = '';
+  if (kind === 'freq_sev' || kind === 'custom' || kind === 'fourm') {
+    const fEx = evalRules.freq && evalRules.freq.items && evalRules.freq.items.length ? evalRules.freq.items[evalRules.freq.items.length - 1].label : '3';
+    const sEx = evalRules.sev && evalRules.sev.items && evalRules.sev.items.length ? evalRules.sev.items[evalRules.sev.items.length - 1].label : '3';
+    fields = ',"freq":"' + fEx + '","sev":"' + sEx + '","score":"1~9 숫자","grade":"등급 이름"';
+    keys = 'freq·sev·score·grade';
+    if (kind === 'fourm') fields = ',"m4":"인적·기계적·작업환경·관리적 중 하나","score":"1~9 숫자","grade":"등급 이름"';
+  } else if (kind === 'checklist') {
+    const cl = (evalRules.check && evalRules.check.items && evalRules.check.items.length) ? evalRules.check.items.map(function (i) { return i.label; }).join('|') : '적정|보완';
+    fields = ',"check":"' + cl + ' 중 하나"';
+    keys = 'check';
+  } else if (kind === 'level3') {
+    const gl = (evalRules.grades && evalRules.grades.length) ? evalRules.grades.map(function (g) { return g.label; }).join('|') : '하|중|상';
+    fields = ',"grade":"' + gl + ' 중 하나"';
+    keys = 'grade';
+  }
+  return BACKUP_JSON_NOTE
+    .replace('{"hazard":"","measures":["예방대책"]}', '{"hazard":"","measures":["예방대책"]' + fields + '}')
+    .replace('summary·observed·needCheck 는 비우지 말고 채운다.', 'summary·observed·needCheck 는 비우지 말고 채운다. 선택한 평가 기법의 칸(' + keys + ')도 비우지 말고 근거가 약하면 가장 가까운 단계로라도 채우고 needCheck에 검토 필요를 적는다.');
+}
+
 /* 응답 문자열 → 채택 가능한 JSA 인지 확인한다(파싱·정규화·행 수). */
 function usableResult(r, detailLevel, hasImages, opts) {
   if (!r || !r.ok) return null;
@@ -883,7 +890,7 @@ async function hedgedPrimary(ctx) {
     const model = GROQ_VISION_MODELS[0];
     visionChat({
       endpoint: GROQ_ENDPOINT, key: key, model: model,
-      systemText: ctx.systemText + BACKUP_JSON_NOTE, promptText: ctx.promptText, images: images,
+      systemText: ctx.systemText + backupJsonNote(ctx.evalRules), promptText: ctx.promptText, images: images,
       headers: {}, timeoutMs: left, maxTokens: Math.min(ctx.maxTokens || 4096, 8192), abort: groqAb
     }).then(function (r) {
       if (state.settled) return;
@@ -973,7 +980,7 @@ async function backupAnalyze(ctx) {
       if (left < 6000) { tries.push(chain.provider + ' skipped:budget'); break; }
       const r = await visionChat({
         endpoint: chain.endpoint, key: chain.key, model: model,
-        systemText: ctx.systemText + BACKUP_JSON_NOTE, promptText: ctx.promptText, images: images,
+        systemText: ctx.systemText + backupJsonNote(ctx.evalRules), promptText: ctx.promptText, images: images,
         headers: chain.headers,
         timeoutMs: Math.min(chain.callMs, left - 1500),
         maxTokens: chain.maxTokens
@@ -998,7 +1005,7 @@ async function analyzeWithUserKey(ctx) {
   const tries = [];
   let lastKind = 'error';
   const isChat = ctx.userKey.provider !== 'gemini';
-  const systemText = ctx.systemText + (isChat ? BACKUP_JSON_NOTE : '');
+  const systemText = ctx.systemText + (isChat ? backupJsonNote(ctx.evalRules) : '');
   const hasImages = (ctx.images || []).length > 0;
   const byokSentImages = (ctx.images || []).map(function (im) { return { name: im && im.name, ts: im && im.ts }; });
   const nOpts = { evalRules: ctx.evalRules || null, isVideo: !!ctx.isVideo, sentImages: byokSentImages };
@@ -1512,7 +1519,7 @@ module.exports = async function handler(req, res) {
     if (!lim.ok) { L.sendUnavailable(res, lim); return; }
     if (lim.allowed === false) { L.sendDenied(res, lim); return; }
 
-    const parts = [{ text: buildPrompt(meta, usable.map(function (p) { return p.name; }), isVideo) }];
+    const parts = [{ text: buildPrompt(meta, usable.map(function (p) { return p.name; }), isVideo, evalRules) }];
     const promptText = parts[0].text;
     const geminiSentImages = [];
     usable.forEach(function (p) {
@@ -1766,4 +1773,4 @@ function blankSkeleton() {
 
 module.exports.config = { maxDuration: 120 };   /* BUDGET_MS(110초) + 응답·오버헤드 여유 */
 /* 오프라인 회귀 시험용 내부 함수 참조(요청 처리에는 쓰이지 않는다) */
-module.exports._test = { normalize: normalize, makeEvidenceVerifier: makeEvidenceVerifier };
+module.exports._test = { normalize: normalize, makeEvidenceVerifier: makeEvidenceVerifier, buildPrompt: buildPrompt, backupJsonNote: backupJsonNote, applyServerEvalToPair: applyServerEvalToPair };
