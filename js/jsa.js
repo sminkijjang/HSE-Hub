@@ -5554,6 +5554,18 @@
      · 기본값 출처(defaultFields/defaulted/scoreSource='default')가 남은 항목과 계산 보류(pending)를 문서 전체에서 찾는다.
      · 검토 완료 체크(티켓)만으로는 지워지지 않는다 — 값이 현장 확인되기 전에는 검토 완료 저장·최종 Excel/PDF 불가.
      · 단순 초안 미리보기(jsa-eval docHtml)는 막지 않고 「초안 미리보기」 안내와 「기본값」 배지만 붙인다. */
+  /* [2026-12-30 릴리 R7 보완 #8207059262] 복원 행(sourceOmitted)이 아직 행 단위 커버리지 HOLD 인가 —
+     scan() 의 coverage 판정과 같은 조건. 이 HOLD 가 풀려야 그 누락 원본이 「확인됨」으로 센다. */
+  function covPairHeld(p) {
+    if (!p) return false;
+    var issue = trim(p.evalIssue);
+    if (issue === 'source_omitted' || issue === 'source_incomplete') return true;
+    var rl = trim(p.reviewLabel);
+    var df = trim(p.defaultFields);
+    var prov = p.defaulted === '1' || trim(p.scoreSource) === 'default' || /^기본값\(검토 필요\)/.test(rl) || !!df;
+    var pend = !!trim(p.evalPending) || trim(p.scoreSource) === 'pending';
+    return !!(trim(p.sourceOmitted) && (pend || prov || trim(p.reviewRequired) === '1'));
+  }
   function unresolvedEvalInfo(doc) {
     var info = { defaults: [], pending: [], review: [], coverage: [], total: 0 };
     function scan(p, label) {
@@ -5588,16 +5600,37 @@
       });
     });
     /* [2026-12-29 릴리 R7 P0] 문서 수준 역방향 대조 표식 — 원본 잘림(truncated)은 평가 기법·행 편집과 무관하게 차단한다.
-       누락 복원 행이 없는데 incomplete 로 기록된 문서도 차단한다(복원 행이 있으면 그 행 확인 전까지는 행 표식이 막는다). */
+       [2026-12-30 릴리 R7 보완 #8207059262] 누락 복원(incomplete)은 저장된 옛 집계(missing·restored)만으로 해제하지 않는다 —
+       지금 이 문서에 남아 있는 복원 행(sourceOmitted) 중 행 단위 HOLD 가 모두 풀려 사람이 확인한 것이
+       기록된 누락 수(missing)를 모두 채우기 전에는 문서 커버리지 블록을 유지한다(수정·저장·재열기 포함). */
     var phArr = doc && doc.phases;
     var rcDoc = (doc && doc.analysisMeta && doc.analysisMeta.reverseCoverage) || null;
     var docTrunc = !!((phArr && phArr.__coverageTruncated) || (rcDoc && rcDoc.truncated === true));
     var docIncomplete = !!((phArr && phArr.__coverageIncomplete) || (rcDoc && rcDoc.incomplete === true));
-    var docRestored = Number((phArr && phArr.__coverageRestored) || (rcDoc && rcDoc.restored) || 0);
+    var docMissing = Number((rcDoc && rcDoc.missing != null) ? rcDoc.missing : (phArr ? phArr.__coverageMissing : undefined));
+    if (!isFinite(docMissing) || docMissing < 0) docMissing = 0;
+    var covRestoredConfirmed = 0, covRestoredHeld = 0;
+    (phArr || []).forEach(function (ph) {
+      (ph && ph.rows || []).forEach(function (r) {
+        if (!r) return;
+        var hs = (Array.isArray(r.hazards) && r.hazards.length) ? r.hazards : [r];
+        hs.forEach(function (p) {
+          if (!p || !trim(p.sourceOmitted)) return;
+          /* 비워진 복원 행은 「복원·유지」로 세지 않는다 — 누락 원본이 문서에 남아 있어야 한다 */
+          if (!trim(p.hazard) && !trim(p.measure)) { covRestoredHeld++; return; }
+          if (covPairHeld(p)) covRestoredHeld++; else covRestoredConfirmed++;
+        });
+      });
+    });
     if (docTrunc) {
       info.coverage.push({ label: '원본 항목 잘림(역방향 대조 미완료)', issue: 'source_truncated', fatal: false, docLevel: true });
-    } else if (docIncomplete && !info.coverage.length && !(docRestored > 0)) {
-      info.coverage.push({ label: '문서 역방향 대조 미완료', issue: 'source_incomplete', fatal: false, docLevel: true });
+    } else if (docIncomplete) {
+      /* 모든 누락 원본이 지금 문서의 복원 행으로 남아 확인됐을 때만 해제한다 — 하나라도 확인 전이면 행 표식이 이미 막고,
+         행 표식이 보이지 않는데 확인 수가 모자라면(일부 복원·기록 불일치) 문서 블록으로 막는다. */
+      var covAllRestored = docMissing > 0 && covRestoredHeld === 0 && covRestoredConfirmed >= docMissing;
+      if (!covAllRestored && !info.coverage.length) {
+        info.coverage.push({ label: '문서 역방향 대조 미완료', issue: 'source_incomplete', fatal: false, docLevel: true });
+      }
     }
     info.total = info.defaults.length + info.pending.length + info.review.length;
     return info;
@@ -8660,16 +8693,19 @@
     var srvRestored = (srv && typeof srv.restored === 'number' && srv.restored >= 0) ? srv.restored : 0;
     var incomplete = missing.length > 0 || !!opts.truncated || !!(srv && srv.incomplete === true);
     var truncated = !!(opts.truncated || (srv && srv.truncated === true));
-    /* 문서 수준 표식 — 평가 기법 선택·행 편집과 무관하게 잘림(truncated)을 잠근다. */
+    var missingCount = Math.max(missing.length, srvMiss);
+    /* [2026-12-30 릴리 R7 보완 #8207059262] 누락 수(재현 가능한 목표치)만 기록한다 — restored 집계는 이력이고,
+       해제 판단은 unresolvedEvalInfo 가 지금 문서의 복원 행(sourceOmitted) 확인 상태로 다시 센다. */
     try {
       phases.__coverageIncomplete = !!incomplete;
       phases.__coverageTruncated = truncated;
-      phases.__coverageRestored = restored;
+      phases.__coverageRestored = Math.max(restored, srvRestored);
+      phases.__coverageMissing = missingCount;
     } catch (e) { /* ignore */ }
     return {
       sourceTotal: (sourceItems || []).length,
       covered: (sourceItems || []).length - missing.length,
-      missing: Math.max(missing.length, srvMiss),
+      missing: missingCount,
       restored: Math.max(restored, srvRestored),
       missingSourceIds: missing.map(function (s) { return trim(s.sourceId); }).filter(Boolean).slice(0, 50),
       incomplete: incomplete,

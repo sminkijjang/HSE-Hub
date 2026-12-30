@@ -82,6 +82,34 @@
   ];
   /* 점수 열 — 값이 없는 양식이면 비워 둔다(지어내지 않는다) */
   var EVAL_COLS = ['freq', 'sev', 'score', 'grade', 'residual', 'check', 'm4'];
+  /* [2026-12-30 릴리 R7 보완 #8207336939] 평가 기법(evalMethod)별로 출력하는 점수 열.
+     선택 기법에 속하지 않는 옛 점수·등급·판정은 문서에 남겨 두고 출력(미리보기·Excel·인쇄)에는 싣지 않는다.
+     (기준 열 구성은 js/jsa-eval.js COLSETS 와 같다) */
+  var EVAL_COLS_BY_METHOD = {
+    jsa: [],
+    checklist: ['check'],
+    level3: ['grade'],
+    freq_sev: ['freq', 'sev', 'score', 'grade', 'residual'],
+    fourm: ['m4', 'score', 'grade'],
+    custom: ['freq', 'sev', 'score', 'grade', 'residual']
+  };
+  function evalColsFor(doc) {
+    var J = window.JSA;
+    if (J && typeof J.methodKindOf === 'function') {
+      /* 실제 앱 경로 — 문서 evalMethod 스냅샷(없으면 지금 고른 기법, 기본 JSA) 기준 */
+      var mk = 'jsa';
+      try { mk = J.methodKindOf(doc) || 'jsa'; } catch (e) { mk = 'jsa'; }
+      var list = EVAL_COLS_BY_METHOD[mk];
+      return list ? list.slice() : [];
+    }
+    /* methodKindOf 없는 격리 실행(하네스) — 문서 스냅샷이 있으면 그것 기준, 없으면 기존처럼 인식된 점수 칸 전체 */
+    var evM = (doc && doc.evalMethod && doc.evalMethod.kind) || (doc && doc.analysisMeta && doc.analysisMeta.evalMethod && doc.analysisMeta.evalMethod.kind) || '';
+    if (evM) {
+      var l2 = EVAL_COLS_BY_METHOD[evM];
+      return l2 ? l2.slice() : [];
+    }
+    return EVAL_COLS.slice();
+  }
   function headerKeys(headers) {
     return (headers || []).map(function (h) {
       var t = trim(h);
@@ -128,6 +156,10 @@
   function tableLines(doc) {
     var out = [];
     var phases = (doc && doc.phases) || [];
+    /* [2026-12-30 릴리 R7 보완 #8207336939] 선택 기법(evalMethod) 기준을 이 함수 하나에서 정한다(표 값·메모 모두). */
+    var mk = 'jsa';
+    try { mk = (window.JSA && window.JSA.methodKindOf) ? window.JSA.methodKindOf(doc) : 'jsa'; } catch (e) { mk = 'jsa'; }
+    var allowCols = evalColsFor(doc);
     phases.forEach(function (ph) {
       var rows = (ph.rows || []).filter(function (r) {
         if (!r) return false;
@@ -140,14 +172,14 @@
         pairs.forEach(function (h) {
           if (!trim(h.hazard) && !trim(h.measure)) return;
           var line = { phase: ph.phase, task: trim(r.task), hazard: trim(h.hazard), measure: trim(h.measure) };
-          /* 평가 기법을 골랐으면 점수 칸도 함께 — 쌍에 없으면 행 값을 쓴다 */
-          EVAL_COLS.forEach(function (k) {
+          /* 평가 기법을 골랐으면 그 기법의 점수 칸만 — 쌍에 없으면 행 값을 쓴다.
+             [2026-12-30 릴리 R7 보완] 다른 기법의 옛 점수·등급·판정이 남아 있어도 출력 줄에는 싣지 않는다(원본 문서는 보존). */
+          allowCols.forEach(function (k) {
             var v = trim(h[k]) || trim(r[k]);
             if (v) line[k] = v;
           });
           /* 평가값·재검토 라벨은 양식에 점수 열이 없어도 유지되도록 별도 문구로 둔다(리뷰 4).
              [2026-12-29 R7] 선택한 기법에 속하는 값만 적는다 — 기본 JSA 에는 점수 메모를 붙이지 않는다. */
-          var mk = (window.JSA && window.JSA.methodKindOf) ? window.JSA.methodKindOf(doc) : 'jsa';
           var noteBits = [];
           var fsv = [];
           if (mk === 'checklist') {
@@ -155,12 +187,12 @@
           } else if (mk === 'level3') {
             if (trim(h.grade)) noteBits.push('등급 ' + trim(h.grade));
           } else if (mk !== 'jsa') {
-            if (trim(h.freq)) fsv.push('빈도 ' + trim(h.freq));
-            if (trim(h.sev)) fsv.push('강도 ' + trim(h.sev));
-            if (trim(h.score)) fsv.push('위험도 ' + trim(h.score));
-            if (trim(h.grade)) fsv.push('등급 ' + trim(h.grade));
+            if (trim(h.freq) && allowCols.indexOf('freq') >= 0) fsv.push('빈도 ' + trim(h.freq));
+            if (trim(h.sev) && allowCols.indexOf('sev') >= 0) fsv.push('강도 ' + trim(h.sev));
+            if (trim(h.score) && allowCols.indexOf('score') >= 0) fsv.push('위험도 ' + trim(h.score));
+            if (trim(h.grade) && allowCols.indexOf('grade') >= 0) fsv.push('등급 ' + trim(h.grade));
             if (fsv.length) noteBits.push('[평가] ' + fsv.join(' · '));
-            if (trim(h.residual)) noteBits.push('잔여위험 ' + trim(h.residual));
+            if (trim(h.residual) && allowCols.indexOf('residual') >= 0) noteBits.push('잔여위험 ' + trim(h.residual));
           }
           if (trim(h.reviewRequired)) noteBits.push('재검토: ' + (trim(h.reviewLabel) || '재검토 필요') + (trim(h.manualBasis) ? ' — 근거: ' + trim(h.manualBasis) : ''));
           if (trim(h.evalPending)) noteBits.push('계산 보류: ' + trim(h.evalPending));
@@ -341,13 +373,23 @@
       var t = target(row, col);
       return ws.getCell(colName(t.col) + t.row);
     }
-    var filled = 0;
+    /* 수식 칸인가 — 수식은 지우지 않는다 */
+    function isFormulaCell(cell) {
+      var v = cell && cell.value;
+      return !!(v && typeof v === 'object' && (v.formula || v.sharedFormula));
+    }
+    var filled = 0, cleared = 0;
     /* 라벨 값 */
     map.labels.forEach(function (l) {
       var v = docValue(doc, l.field);
-      if (!v) return;
       var t = target(l.row, l.col);
       var cell = ws.getCell(colName(t.col) + t.row);
+      /* [2026-12-30 릴리 R7 보완 #8207336939] 현재 문서에 값이 없는 매핑 변수 칸은 템플릿의 옛 예시 값을 지운다
+         — 라벨(정적 제목)과 수식 칸은 그대로 둔다. */
+      if (!v) {
+        if (!isFormulaCell(cell) && cell.value != null && cell.value !== '') { cell.value = null; cleared++; }
+        return;
+      }
       cell.value = v;
       filled++;
     });
@@ -389,7 +431,9 @@
       for (var rr = start; rr <= end; rr++) {
         for (var ci = 0; ci < clearCols.length; ci++) masterCell(rr, clearCols[ci]).value = null;
       }
-      var hasScoreCols = EVAL_COLS.some(function (k) { return !!tb.cols[k]; });
+      /* [2026-12-30 릴리 R7 보완 #8207336939] 선택 기법(evalMethod)에 속하는 점수 열만 — 표 쓰기·메모 분기 모두 이 목록 기준 */
+      var allowCols = evalColsFor(doc);
+      var hasScoreCols = allowCols.some(function (k) { return !!tb.cols[k]; });
       lines.forEach(function (ln, i) {
         var row = start + i;
         if (row > end) return;
@@ -411,10 +455,11 @@
             masterCell(row, tb.cols.measure).value = String(curM || '') + (rm && rm[0] ? '\n' + rm[0].trim() : '');
           }
         }
-        /* 점수 열(빈도·강도·위험도·등급·잔여위험·판정·4M) — 양식에 그 열이 있을 때만 */
+        /* 점수 열(빈도·강도·위험도·등급·잔여위험·판정·4M) — 양식에 그 열이 있고 선택 기법에 속할 때만 쓴다.
+           [2026-12-30 릴리 R7 보완] 기법 필터를 여기 쓰기 직전에도 적용한다(레거시 문서의 옛 점수·등급·판정 차단) */
         var colOk = tb.cols.checkOk, colNg = tb.cols.checkNg;
         var checkPair = !!(colOk || colNg);
-        EVAL_COLS.forEach(function (k) {
+        allowCols.forEach(function (k) {
           if (k === 'check' && checkPair) return;   /* 적정/보완 두 열 양식은 아래에서 해당 열에 ○ 표시 */
           if (!tb.cols[k]) return;
           var v = trim(ln[k]);
@@ -422,7 +467,7 @@
           masterCell(row, tb.cols[k]).value = v;
         });
         /* 「적정 | 보완」처럼 판정이 두 열로 나뉜 양식 — clear 뒤 해당하는 열에만 ○ 를 찍는다(반대 열은 비움) */
-        if (checkPair) {
+        if (checkPair && allowCols.indexOf('check') >= 0) {
           var cv = trim(ln.check);
           if (cv) {
             var ngV = /보\s*완|불\s*량|미\s*흡|개\s*선|×|X|조치\s*필요/i.test(cv);
@@ -433,7 +478,7 @@
         lineCount++;
       });
     }
-    return { labels: filled, lines: lineCount };
+    return { labels: filled, cleared: cleared, lines: lineCount };
   }
 
   /* --------------------------------------------------- XLSX → 화면 표(미리보기) */
