@@ -510,14 +510,14 @@
       <button type="button" data-tab="new" class="tab-btn is-on text-left card jsa-primary-tab" aria-pressed="true">
         <div class="flex items-center gap-2 mb-1">
           <span class="w-7 h-7 rounded-lg bg-amber-500 text-white text-[12px] font-black flex items-center justify-center">1</span>
-          <span class="text-[13.5px] font-bold t-title">새 JSA 작성</span>
+          <span class="text-[13.5px] font-bold t-title">새 위험성평가 작성</span>
         </div>
         <p class="text-[11px] text-slate-500 leading-snug">작업명·첨부 → 검토·저장</p>
       </button>
       <button type="button" data-tab="existing" class="tab-btn text-left card jsa-primary-tab" aria-pressed="false">
         <div class="flex items-center gap-2 mb-1">
           <span class="w-7 h-7 rounded-lg bg-navy-900 text-white text-[12px] font-black flex items-center justify-center">2</span>
-          <span class="text-[13.5px] font-bold t-title">기존 JSA</span>
+          <span class="text-[13.5px] font-bold t-title">기존 위험성평가</span>
         </div>
         <p class="text-[11px] text-slate-500 leading-snug">저장·참고·기존 파일 개선</p>
       </button>
@@ -597,12 +597,70 @@
   <div id="viewNew">
 
     <!-- ================= 0. 첫 화면 : 작업명만 입력하고 사진·영상을 붙이면 끝 (나머지는 접힘) ================= -->
+    <!-- ================= 0. 위험성평가 방법 선택 (첫 화면 단계 — 작업·자료 입력 전에 먼저 고른다) ================= -->
+    <section id="secMethodFirst" class="card p-4 sm:p-5 mb-5" aria-labelledby="methodFirstTitle">
+      <h2 id="methodFirstTitle" class="text-base font-bold flex items-center gap-2 mb-2">
+        <span class="w-6 h-6 rounded-lg bg-navy-900 text-white text-[11px] font-black flex items-center justify-center">1</span>
+        위험성평가 방법 선택
+      </h2>
+    <!-- 평가 방식: 기본은 JSA. 올린 양식·회사 표준에 따라 다른 기법을 고르고 그 방식대로 출력한다 -->
+    <div id="evalBox" class="rounded-2xl border border-slate-200 bg-slate-50 p-2.5 sm:p-3 mb-3">
+      <div class="flex flex-wrap items-baseline justify-between gap-1 mb-1.5">
+        <p class="text-[13px] font-bold text-slate-800">위험성평가 방법 선택 <span class="text-[10.5px] font-medium text-slate-400">— 기본은 JSA(기본) · 먼저 기법을 고르면 그 기법 양식대로만 나옵니다</span></p>
+        <p class="text-[10.5px] text-slate-400">결과 화면에서 언제든 바꿔 다시 만들 수 있습니다</p>
+      </div>
+      <div id="evalMethodSelect" class="grid grid-cols-2 lg:grid-cols-4 gap-2" role="radiogroup" aria-label="평가 방식">
+        <button type="button" data-eval="jsa" role="radio" aria-checked="true" class="mode-btn">
+          <span class="mode-name">📋 JSA (기본)</span>
+          <span class="mode-desc">3단계 작업안전분석 · 점수 없음</span>
+        </button>
+        <button type="button" data-eval="freq_sev" role="radio" aria-checked="false" class="mode-btn">
+          <span class="mode-name">⚖️ KOSHA 빈도×강도법 (3×3)</span>
+          <span class="mode-desc">빈도·강도 3단계 → 위험도 1~9점·등급</span>
+        </button>
+        <button type="button" data-eval="checklist" role="radio" aria-checked="false" class="mode-btn">
+          <span class="mode-name">✅ KOSHA 체크리스트법</span>
+          <span class="mode-desc">적정(○)·보완(×) 판정 · 보완 시 개선대책</span>
+        </button>
+        <button type="button" data-eval="level3" role="radio" aria-checked="false" class="mode-btn">
+          <span class="mode-name">📊 KOSHA 3단계 판단법</span>
+          <span class="mode-desc">위험성 수준 상·중·하 판단</span>
+        </button>
+      </div>
+      <p id="evalMethodHint" class="mt-1.5 text-[11px] leading-relaxed text-slate-500"></p>
+      <div id="evalActiveRow" class="hidden mt-1.5"></div>
+      <div id="evalFormHint" class="hidden mt-1.5"></div>
+
+      <details id="evalStdBox" class="mt-2 rounded-xl border border-slate-200 bg-white">
+        <summary class="flex cursor-pointer items-start gap-2 p-2.5">
+          <span class="w-6 h-6 shrink-0 rounded-lg bg-slate-700 text-white text-[11px] font-black flex items-center justify-center" aria-hidden="true">📑</span>
+          <span class="min-w-0">
+            <span class="block text-[12.5px] font-bold text-slate-800">회사 위험성평가 표준·양식 등록 <span class="chip bg-slate-100 text-slate-600 border border-slate-200">선택</span></span>
+            <span class="block text-[11px] leading-snug text-slate-500">회사 지침·절차서·평가표(PDF·Word·Excel·TXT·사진)를 올리면 <b>기법·척도·등급 기준</b>을 뽑아 그 기준으로 평가합니다. 기본은 <b>KOSHA 공식 기준 (안내서)</b>이며, 올린 회사 기준으로 바뀝니다. 원본 문서는 서버에 저장하지 않고, 뽑아낸 <b>규칙만</b> 저장합니다.</span>
+          </span>
+        </summary>
+        <div class="px-2.5 pb-2.5">
+          <div id="evalStdDrop" class="rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 p-3 text-center cursor-pointer hover:border-sky-400 hover:bg-sky-50/40 transition">
+            <p class="text-[12px] font-semibold text-slate-700">표준 문서를 끌어다 놓거나 눌러서 선택</p>
+            <p class="text-[10.5px] text-slate-500 mt-0.5">PDF · DOCX · HWPX · XLSX · TXT · CSV · 사진(JPG/PNG) · 20MB 이하</p>
+            <input id="evalStdInput" type="file" accept=".pdf,.docx,.doc,.hwpx,.hwp,.xlsx,.xls,.txt,.csv,.jpg,.jpeg,.png,.webp,.heic,.heif" class="hidden">
+          </div>
+          <div id="evalStdStatus" class="hidden mt-2 rounded-xl border p-2.5 text-[11.5px]"></div>
+          <div id="evalStdRules" class="hidden mt-2 rounded-xl border border-slate-200 bg-slate-50 p-2.5"></div>
+          <details id="evalEditorBox" class="hidden mt-2 rounded-xl border border-slate-200 bg-white"></details>
+          <div id="evalProfilesBox" class="hidden mt-2 rounded-xl border border-slate-200 bg-slate-50 p-2.5"></div>
+        </div>
+      </details>
+    </div>
+
+    </section>
+
     <section id="quickStart" class="card p-4 sm:p-5 mb-5" aria-labelledby="quickStartTitle">
       <div class="flex items-start justify-between gap-3 mb-3">
         <div class="min-w-0">
           <h2 id="quickStartTitle" class="text-base font-bold flex items-center gap-2">
-            <span class="w-6 h-6 rounded-lg bg-amber-500 text-white text-[11px] font-black flex items-center justify-center">1</span>
-            새 JSA 작성
+            <span class="w-6 h-6 rounded-lg bg-amber-500 text-white text-[11px] font-black flex items-center justify-center">2</span>
+            새 위험성평가 작성
           </h2>
           <p class="text-[11.5px] text-slate-500 mt-0.5">작업명을 적고 분석 범위를 선택하세요.</p>
         </div>
@@ -729,56 +787,6 @@
 
       <!-- 🔑 내 AI 키(BYOK) — 이 브라우저(localStorage)에만 저장, JSA·어시스턴트 공용 -->
       <div id="hseByokBar" class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 mb-3"></div>
-
-      <!-- 평가 방식: 기본은 JSA. 올린 양식·회사 표준에 따라 다른 기법을 고르고 그 방식대로 출력한다 -->
-      <div id="evalBox" class="rounded-2xl border border-slate-200 bg-slate-50 p-2.5 sm:p-3 mb-3">
-        <div class="flex flex-wrap items-baseline justify-between gap-1 mb-1.5">
-          <p class="text-[12px] font-bold text-slate-700">평가 방식 <span class="text-[10.5px] font-medium text-slate-400">— 기본은 JSA · 양식·표준에 따라 선택</span></p>
-          <p class="text-[10.5px] text-slate-400">결과 화면에서 언제든 바꿔 다시 만들 수 있습니다</p>
-        </div>
-        <div id="evalMethodSelect" class="grid grid-cols-2 lg:grid-cols-4 gap-2" role="radiogroup" aria-label="평가 방식">
-          <button type="button" data-eval="jsa" role="radio" aria-checked="true" class="mode-btn">
-            <span class="mode-name">📋 JSA (기본)</span>
-            <span class="mode-desc">3단계 작업안전분석 · 점수 없음</span>
-          </button>
-          <button type="button" data-eval="freq_sev" role="radio" aria-checked="false" class="mode-btn">
-            <span class="mode-name">⚖️ KOSHA 빈도×강도법 (3×3)</span>
-            <span class="mode-desc">빈도·강도 3단계 → 위험도 1~9점·등급</span>
-          </button>
-          <button type="button" data-eval="checklist" role="radio" aria-checked="false" class="mode-btn">
-            <span class="mode-name">✅ KOSHA 체크리스트법</span>
-            <span class="mode-desc">적정(○)·보완(×) 판정 · 보완 시 개선대책</span>
-          </button>
-          <button type="button" data-eval="level3" role="radio" aria-checked="false" class="mode-btn">
-            <span class="mode-name">📊 KOSHA 3단계 판단법</span>
-            <span class="mode-desc">위험성 수준 상·중·하 판단</span>
-          </button>
-        </div>
-        <p id="evalMethodHint" class="mt-1.5 text-[11px] leading-relaxed text-slate-500"></p>
-        <div id="evalActiveRow" class="hidden mt-1.5"></div>
-        <div id="evalFormHint" class="hidden mt-1.5"></div>
-
-        <details id="evalStdBox" class="mt-2 rounded-xl border border-slate-200 bg-white">
-          <summary class="flex cursor-pointer items-start gap-2 p-2.5">
-            <span class="w-6 h-6 shrink-0 rounded-lg bg-slate-700 text-white text-[11px] font-black flex items-center justify-center" aria-hidden="true">📑</span>
-            <span class="min-w-0">
-              <span class="block text-[12.5px] font-bold text-slate-800">회사 위험성평가 표준·양식 등록 <span class="chip bg-slate-100 text-slate-600 border border-slate-200">선택</span></span>
-              <span class="block text-[11px] leading-snug text-slate-500">회사 지침·절차서·평가표(PDF·Word·Excel·TXT·사진)를 올리면 <b>기법·척도·등급 기준</b>을 뽑아 그 기준으로 평가합니다. 기본은 <b>KOSHA 공식 기준 (안내서)</b>이며, 올린 회사 기준으로 바뀝니다. 원본 문서는 서버에 저장하지 않고, 뽑아낸 <b>규칙만</b> 저장합니다.</span>
-            </span>
-          </summary>
-          <div class="px-2.5 pb-2.5">
-            <div id="evalStdDrop" class="rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 p-3 text-center cursor-pointer hover:border-sky-400 hover:bg-sky-50/40 transition">
-              <p class="text-[12px] font-semibold text-slate-700">표준 문서를 끌어다 놓거나 눌러서 선택</p>
-              <p class="text-[10.5px] text-slate-500 mt-0.5">PDF · DOCX · HWPX · XLSX · TXT · CSV · 사진(JPG/PNG) · 20MB 이하</p>
-              <input id="evalStdInput" type="file" accept=".pdf,.docx,.doc,.hwpx,.hwp,.xlsx,.xls,.txt,.csv,.jpg,.jpeg,.png,.webp,.heic,.heif" class="hidden">
-            </div>
-            <div id="evalStdStatus" class="hidden mt-2 rounded-xl border p-2.5 text-[11.5px]"></div>
-            <div id="evalStdRules" class="hidden mt-2 rounded-xl border border-slate-200 bg-slate-50 p-2.5"></div>
-            <details id="evalEditorBox" class="hidden mt-2 rounded-xl border border-slate-200 bg-white"></details>
-            <div id="evalProfilesBox" class="hidden mt-2 rounded-xl border border-slate-200 bg-slate-50 p-2.5"></div>
-          </div>
-        </details>
-      </div>
 
       <div class="grid grid-cols-2 md:grid-cols-4 gap-2.5">
         <div><label class="lbl" for="fDate">작업일자</label><input id="fDate" type="date" class="fld mono"></div>

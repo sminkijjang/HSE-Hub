@@ -875,7 +875,7 @@ try {
     ok(evRes.afterBoth.freq === '1' && evRes.afterBoth.sev === '3' && evRes.afterBoth.def === '' && evRes.afterBoth.df === '' && evRes.afterBoth.ss === 'computed' && evRes.afterBoth.score === '3' && evRes.afterBoth.grade === '낮음' && evRes.afterBoth.rr === '', '두 필드 모두 명시 확인: 기본값 출처 해제·3 낮음 확정 계산', evRes.afterBoth);
     ok(evRes.afterDel.freq === '' && evRes.afterDel.sev === '2' && evRes.afterDel.df === 'sev' && evRes.afterDel.ss === 'pending' && evRes.afterDel.score === '' && evRes.afterDel.grade === '' && /빈도·강도 미입력/.test(evRes.afterDel.ep || ''), '한 필드 삭제: 남은 강도 기본값 출처 보존·점수 비움·계산 보류', evRes.afterDel);
     ok(evRes.fatal.score === '' && evRes.fatal.grade === '' && evRes.fatal.ss === 'pending' && evRes.fatal.issue === 'fatal_unconfirmed' && evRes.fatal.df === 'freq,sev', '치명 위험 미확인 기본값: 점수·등급 비움(확정 보류)', evRes.fatal);
-    ok(evRes.strict.sev === '2h' && evRes.strict.score === '' && evRes.strict.grade === '' && evRes.strict.ss === 'pending' && /척도에 없음/.test(evRes.strict.ep || ''), '엄격 입력(2h)은 기본값으로 추정하지 않고 계산 보류', evRes.strict);
+    ok((evRes.strict.sev || '') === '' && evRes.strict.score === '' && evRes.strict.grade === '' && evRes.strict.ss === 'pending' && /척도 밖/.test(evRes.strict.ep || ''), '엄격 입력(2h)은 값 칸에서 지우고(원문 미보존) 기본값 추정 없이 계산 보류', evRes.strict);
     /* 중앙 gate — 미확인 기본값이 남으면 검토 티켓이 있어도 최종 출력 불가 */
     const gate = await page.evaluate(() => {
       const doc = window.JSA.state.doc;

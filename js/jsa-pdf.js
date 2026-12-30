@@ -385,7 +385,7 @@
     /* ---------- ② 제목 + Date / Doc. No. — 오른쪽 두 칸 높이의 합에 제목 칸을 맞춘다 */
     var rDate = metaRow('Date', str(m.date));
     var rDoc = metaRow('Doc. No.', str(m.docNo));
-    var titleLines = wrapText('Job Safety Analysis', titleW - 12, FS.title, 900);
+    var titleLines = wrapText(str(this.m.title || '위험성평가 (JSA)'), titleW - 12, FS.title, 900);
     var titleNeed = titleLines.length * FS.title * LINE + PADV * 2 + 2;
     var pairH = Math.max(titleNeed, rDate.h + rDoc.h);
     var extra1 = pairH - (rDate.h + rDoc.h);      /* 제목이 더 크면 두 칸에 나눠 늘린다 */

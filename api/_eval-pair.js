@@ -339,7 +339,7 @@ function applyChoiceEvalToPair(pair, evalRules) {
   if (labels.length && labels.indexOf(val) < 0) {
     delete pair[field];
     pair.scoreSource = 'pending';
-    pair.evalPending = word + ' 값이 기준에 없음: ' + val.slice(0, 20);
+    pair.evalPending = word + ' 값이 기준에 없음 — 다시 골라 주세요';
     pair.evalIssue = field + '_invalid';
     pair.reviewRequired = '1';
     pair.reviewLabel = '확인 필요 — ' + pair.evalPending;

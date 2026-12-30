@@ -3290,7 +3290,7 @@ const HU = (function () {
     /* 기록이 화면 이름과 같을 때(제목=종류) 같은 말을 두 번 쓰지 않고 무엇을 이어 하는지 보여 준다 */
     const sub = (w.title && w.title !== w.kind) ? w.title : (WORK_DESC[w.kind] || '이어서 열기');
     return `<button type="button" class="mx-recent-row" data-work="${esc(w.href || '')}">`
-      + `<span class="tag">${esc(w.kind)}</span><span class="t">${esc(sub)}</span>`
+      + `<span class="tag">${esc(WORK_LABEL[w.kind] || w.kind)}</span><span class="t">${esc(sub)}</span>`
       + `<span class="when">${esc(workWhen(w.ts))}</span>`
       + `<svg class="go" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>`;
   }

@@ -251,7 +251,7 @@ console.log('\n[0] 서버 규칙 — 기본값 · 누락 표시 · 동영상 프
   const lv = ER.readEvalRules({ kind: 'level3', kosha: true, name: 'KOSHA 위험성 수준 3단계 판단법 (상·중·하)', grades: [{ label: '하' }, { label: '중' }, { label: '상' }] });
   const badRaw = JSON.parse(JSON.stringify(BASE_RAW)); badRaw.phases[0].rows[0].hazards[0].grade = '최상';
   const o3 = T.normalize(badRaw, 'simple', false, { evalRules: lv }).phases[0].rows[0].hazards[0];
-  ok(!o3.grade && /등급 값이 기준에 없음: 최상/.test(o3.evalPending || '') && o3.reviewRequired === '1', '서버 3단계: 기준에 없는 등급은 저장하지 않고 확인 필요', o3.evalPending);
+  ok(!o3.grade && /등급 값이 기준에 없음/.test(o3.evalPending || '') && !/최상/.test(o3.evalPending || '') && o3.reviewRequired === '1', '서버 3단계: 기준에 없는 등급은 저장하지 않고(원문 미노출) 확인 필요', o3.evalPending);
   const pVideo = T.buildPrompt({ taskName: '컨베이어 청소' }, ['영상 00분03초', '영상 00분08초'], true, fsRules);
   ok(/영상 프레임/.test(pVideo) && /빈도·강도/.test(pVideo) && /빈도·강도를 빈 문자열로 두지 않는다/.test(pVideo), '동영상 프롬프트에 빈도·강도 자연 판단 지침 포함', pVideo.split('\n').filter((l) => /빈도/.test(l)).length);
   ok(!/빈도·강도를 빈 문자열로 두지 않는다/.test(T.buildPrompt({ taskName: 'x' }, ['영상 00분03초'], true, null)), '평가 기법이 없으면(JSA) 동영상 평가 지침을 넣지 않음');
@@ -975,7 +975,7 @@ try {
     ok(!pvLv.hasJsa && pvLv.heads.join('|') === '구분|작업 내용|위험 요인|등급|감소 대책', '방식 전환(→3단계): 미리보기가 5열 등급 표로 바뀜', pvLv.heads);
     await page.locator('#evalMethodSelect [data-eval="jsa"]').click();
     await page.waitForTimeout(400);
-    const pvJsa = await page.evaluate(() => ({ jsa: document.querySelectorAll('#previewInner table.jsa-sheet').length, title: /Job Safety Analysis/.test(document.getElementById('previewInner').innerHTML), hint: document.getElementById('pvEditHint').textContent, evVisible: !document.getElementById('chkEvidenceWrap').classList.contains('hidden') }));
+    const pvJsa = await page.evaluate(() => ({ jsa: document.querySelectorAll('#previewInner table.jsa-sheet').length, title: /위험성평가 \(JSA\)/.test(document.getElementById('previewInner').innerHTML), hint: document.getElementById('pvEditHint').textContent, evVisible: !document.getElementById('chkEvidenceWrap').classList.contains('hidden') }));
     ok(pvJsa.jsa >= 1 && pvJsa.title && pvJsa.evVisible && /칸을 누르면/.test(pvJsa.hint), 'JSA(기본) 선택 시에만 JSA 4열 미리보기·근거 표시·칸 편집 안내', pvJsa);
     eq(errors.length, 0, '콘솔 오류 0');
     await ctx.close();

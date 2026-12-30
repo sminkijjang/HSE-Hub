@@ -1781,7 +1781,7 @@
     if (labels.length && labels.indexOf(v) < 0) {
       /* 기준에 없는 값(또는 모순 기호) — 그대로 저장·출력하지 않고 비운 뒤 확인 필요로 표시 */
       clearKey(pair, field);
-      setPendingEval(pair, word + ' 값이 기준에 없음: ' + v.slice(0, 20), field + '_invalid');
+      setPendingEval(pair, word + ' 값이 기준에 없음 — 다시 골라 주세요', field + '_invalid');
       if (defList.length) setDefaultFieldList(pair, defList);
       return;
     }
@@ -1817,10 +1817,23 @@
       /* AI 응답에 「척도 표기 + 확인 메모」가 붙어 온 값(예: "2Check 작업대 주변 통로 상태확인 필요")은
          선행 척도 숫자만 계산에 쓰고 메모는 scaleMemo 로 분리해 보존한다. 직접 고른 값(edit)은 건드리지 않는다. */
       var memos = trim(pair.scaleMemo);
+      var invalidScaleCleared = false;
       ['freq', 'sev'].forEach(function (k) {
         var sc = k === 'freq' ? r.freq : r.sev;
-        var sp = splitScaleValue(sc, pair[k]);
-        if (!sp || sp.exact) return;
+        var raw = trim(pair[k]);
+        if (!raw) return;
+        var sp = splitScaleValue(sc, raw);
+        if (!sp) {
+          /* [2026-12-29 R7 · 민기님 P0] 기준 척도 밖 원시 문자열(날짜·ID·오염 값)은 값 칸에서 지운다 —
+             원문은 남기지 않고 '빈도·강도 확인 필요' 로만 표시(계산·PDF·내보내기에 원문 미노출). */
+          clearKey(pair, k);
+          var bit = (sc && sc.label ? sc.label : (k === 'freq' ? '빈도' : '강도')) + ' 값이 기준 척도 밖 — 지우고 확인 필요로 표시';
+          memos = memos ? memos + ' / ' + bit : bit;
+          pair.scaleMemoValidated = '1';
+          invalidScaleCleared = true;
+          return;
+        }
+        if (sp.exact) return;
         pair[k] = sp.label;
         var bit = (sc.label || (k === 'freq' ? '빈도' : '강도')) + ' 확인 메모 분리 — "' + sp.memo.slice(0, 120) + '" (숫자 ' + sp.label + '로 계산)';
         memos = memos ? memos + ' / ' + bit : bit;
@@ -1835,7 +1848,7 @@
     /* AI 응답 누락·방식 전환·참고 DB 불러오기 — 빈도·강도가 비면 규칙 기반 기본값을 채운다.
        사용자가 직접 비운 경우(mode='edit' 또는 evalEdited)는 채우지 않고 확인 필요로 남긴다. */
     if (!wasDefault && mode !== 'edit' && hasContent && pair.evalEdited !== '1' && !mScore && !mGrade &&
-        (!trim(pair.freq) || !trim(pair.sev))) {
+        (!trim(pair.freq) || !trim(pair.sev)) && !invalidScaleCleared) {
       var def = defaultScorePair(pair, r);
       if (def) {
         if (def.fields.indexOf('freq') >= 0) pair.freq = def.freq;
@@ -1935,8 +1948,9 @@
         /* 남은 미확인 기본값 출처는 그대로 보존한다(예: 빈도만 삭제해도 강도 기본값 출처 유지) */
         if (defList.length) setDefaultFieldList(pair, defList); else setDefaultFieldList(pair, []);
         pair.scoreSource = 'pending';
-        pair.evalPending = res.reason || '확인 필요';
-        pair.evalIssue = 'score_pending';
+        /* [2026-12-29 R7] 척도 밖 원문을 지운 경우 — 그 이유를 표시하고, 원문 문자열은 어디에도 남기지 않는다 */
+        pair.evalPending = invalidScaleCleared ? '빈도·강도 값이 기준 척도 밖 — 확인 필요' : (res.reason || '확인 필요');
+        pair.evalIssue = invalidScaleCleared ? 'scale_invalid' : 'score_pending';
         pair.reviewRequired = '1';
         pair.reviewLabel = '계산 보류 — ' + pair.evalPending;
       }
@@ -2115,7 +2129,12 @@
       html.push('<option value="' + esc(it.label) + '"' + (trim(it.label) === cur ? ' selected' : '') +
         (desc ? ' title="' + esc(desc) + '"' : '') + '>' + esc(text) + '</option>');
     });
-    if (cur && !known) html.push('<option value="' + esc(cur) + '" selected title="기준 척도 밖 값">' + esc(cur) + (opts.compact ? '' : ' (척도 밖)') + '</option>');
+    /* [2026-12-29 R7 · 민기님 P0] 기준 척도 밖 원시 문자열(날짜·ID 같은 값)은 선택 상자에 절대 되비추지 않는다.
+       선택은 비워 두고(—) 확인 필요로 남긴다 — 계산·PDF·내보내기에도 원문이 새지 않는다. */
+    if (cur && !known) {
+      html[0] = '<option value="" selected>—</option>';
+      if (!opts.compact) html.push('<option value="" disabled title="기준 척도 밖 값 — 다시 골라 주세요">확인 필요 (기준 척도 밖)</option>');
+    }
     return '<select class="' + cls + '" data-pi="' + ln.pi + '" data-ri="' + ln.ri + '" data-hi="' + ln.hi + '" data-field="' + col + '" aria-label="' + esc(headerOf(col, rules)) + '" title="' + esc(headerTitle(col, rules) || headerOf(col, rules)) + '">' + html.join('') + '</select>';
   }
 
@@ -2539,7 +2558,9 @@
       var wb = await buildXlsxWorkbook(doc);
       var buf = await wb.xlsx.writeBuffer();
       if (!JSA.reviewTicketValid(ticket)) { toast('검토 상태가 바뀌었습니다. 다시 검토한 뒤 출력하세요.', 'err'); return; }
-      var base = 'evaluation_' + ((doc.meta && doc.meta.docNo) || 'report').replace(/[^\w.-]+/g, '_');
+      var mk = (window.JSA && JSA.methodKindOf) ? JSA.methodKindOf(doc) : 'jsa';
+      var mtag = mk === 'freq_sev' ? '빈도강도' : mk === 'checklist' ? '체크리스트' : mk === 'level3' ? '3단계' : (mk && mk !== 'jsa' ? '회사기준' : 'JSA');
+      var base = '위험성평가_' + mtag + '_' + ((doc.meta && doc.meta.docNo) || 'report').replace(/[^\w.-]+/g, '_');
       download(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), base + '.xlsx');
       toast('평가표 Excel을 만들었습니다 (' + lines(doc).length + '줄).', 'ok');
     } catch (e) {

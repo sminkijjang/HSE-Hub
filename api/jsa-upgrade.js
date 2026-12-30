@@ -424,6 +424,14 @@ function findSourceEntry(index, hazard, control, ctx) {
 
 /* SEC-06 FIX-02 — hasImages(실제 전송 이미지 유무)가 정본.
    이미지가 없으면 사진·프레임 파일명 evidence 를 "기존 문서"로 되돌리고 결과 basis 를 text 로 남긴다. */
+/* [2026-12-29 R7] 쌍 ↔ 원본 항목 커버리지 표식 — 결과 JSON·화면에는 보이지 않는 비열거 속성.
+   행 수 상한(ROW_CAP) 뒤 최종 반환 행 기준으로 역방향 커버리지를 다시 계산하는 데 쓴다. */
+function hideCoverage(pair, entries) {
+  try {
+    Object.defineProperty(pair, '__srcEntries', { value: entries || [], enumerable: false, configurable: true, writable: true });
+  } catch (e) { /* 동결 객체 등 — 커버리지 재계산에서만 빠진다 */ }
+}
+
 function normalize(raw, detailLevel, hasImages, opts) {
   const detailed = detailLevel === 'detailed';
   const noImages = hasImages === false;
@@ -560,15 +568,9 @@ function normalize(raw, detailLevel, hasImages, opts) {
         Pair.reconcileSource(pair, src, evalRules);
         applyUpgradeEval(pair, evalRules, { sourcePair: src });
         if (d.match.entry.sourceId) pair.sourceId = d.match.entry.sourceId;
-        if (reverseIncomplete) {
-          /* [2026-12-29 릴리 R6 P0] 원본 누락이 있는 문서 — 어떤 쌍도 자동 확정(computed)하지 않는다 */
-          const fatal = Pair.FATAL_RE.test(cleanText(d.hz, 800)) || sourceHasUnconfirmedFatal;
-          Pair.holdSourceUnmatched(pair, evalRules, {
-            fatal: fatal, issue: 'source_incomplete',
-            reason: '원본 항목 누락이 있어 문서 자동 확정 보류 — 현장 확인 필요'
-          });
-          sourceHeld++;
-        }
+        hideCoverage(pair, [d.match.entry]);
+        /* [2026-12-29 릴리 R7] 원본 누락(HOLD) 처리는 행 상한 적용 뒤 최종 반환 행 기준으로 한다 —
+           잘려 나간 행이 있으면 그 원본 항목도 누락으로 잡혀야 하기 때문. */
         return;
       }
       let issue = 'source_unmatched';
@@ -586,6 +588,7 @@ function normalize(raw, detailLevel, hasImages, opts) {
       const fatal = Pair.FATAL_RE.test(cleanText(d.hz, 800)) || sourceHasUnconfirmedFatal;
       applyUpgradeEval(pair, evalRules, null);
       Pair.holdSourceUnmatched(pair, evalRules, { fatal: fatal, issue: issue, reason: reason });
+      hideCoverage(pair, (d.match && Array.isArray(d.match.entries)) ? d.match.entries : []);
       sourceHeld++;
       return;
     }
@@ -635,6 +638,7 @@ function normalize(raw, detailLevel, hasImages, opts) {
         omittedSourceId: e.sourceId || ''
       });
       if (e.sourceId) pair.sourceId = e.sourceId;
+      hideCoverage(pair, [e]);
       const rowObj = {
         work: cleanText(src.taskName || src.task, detailed ? 600 : 300) || '원본 항목 복원',
         hazard: pair.hazard,
@@ -664,12 +668,61 @@ function normalize(raw, detailLevel, hasImages, opts) {
     rows.forEach(function (r) { if (r && r.__restored) delete r.__restored; });
     return { phase: p, rows: rows };
   });
+  /* [2026-12-29 릴리 R7 P0] 행 상한 적용 뒤 최종 반환 행으로 역방향 커버리지를 다시 계산한다.
+     상한으로 잘려 나간 행이 있으면 그 원본 항목도 '누락'이다 — 잘린 문서는 불완전(HOLD)이며
+     남은 쌍도 자동 확정하지 않는다(문서 자동 확정·최종 출력 차단). */
+  let finalMissing = reverseMissing;
+  let finalRestored = 0;
+  if (sourceMode) {
+    const finalCovered = new Set();
+    let restoredAlive = 0;
+    out.upgraded.items.forEach(function (ph) {
+      (ph.rows || []).forEach(function (r) {
+        (r.hazards || []).forEach(function (h) {
+          if (!h) return;
+          if (h.sourceOmitted) { restoredAlive++; return; }   /* 복원 행은 AI 가 덮은 것이 아니다 — 누락으로 센다 */
+          const ents = h.__srcEntries || [];
+          ents.forEach(function (e) { finalCovered.add(e); });
+        });
+      });
+    });
+    finalMissing = sourceIndex.filter(function (e) { return !finalCovered.has(e); });
+    finalRestored = restoredAlive;
+    reverseIncomplete = finalMissing.length > 0 || sourceTruncated;
+    reverseCoverage = {
+      sourceTotal: sourceIndex.length,
+      sourceItemsTotal: (opts && typeof opts.sourceItemsTotal === 'number' && isFinite(opts.sourceItemsTotal)) ? opts.sourceItemsTotal : sourceIndex.length,
+      covered: sourceIndex.length - finalMissing.length,
+      missing: finalMissing.length,
+      restored: finalRestored,
+      missingSourceIds: finalMissing.map(function (e) { return e.sourceId || ''; }).filter(Boolean).slice(0, 50),
+      omittedByCap: omittedRows,
+      incomplete: reverseIncomplete,
+      truncated: sourceTruncated
+    };
+    if (reverseIncomplete) {
+      out.upgraded.items.forEach(function (ph) {
+        (ph.rows || []).forEach(function (r) {
+          (r.hazards || []).forEach(function (h) {
+            if (!h || h.sourceOmitted) return;                 /* 복원 행은 이미 HOLD */
+            if (cleanText(h.scoreSource, 20) === 'pending') return; /* 이미 HOLD */
+            const fatal = Pair.FATAL_RE.test(cleanText(h.hazard, 800)) || sourceHasUnconfirmedFatal;
+            Pair.holdSourceUnmatched(h, evalRules, {
+              fatal: fatal, issue: 'source_incomplete',
+              reason: '원본 항목 누락이 있어 문서 자동 확정 보류 — 현장 확인 필요'
+            });
+            sourceHeld++;
+          });
+        });
+      });
+    }
+  }
   if (!detailed) out.limitations.push('간단 버전 — 핵심만 다듬은 초안이며 현장 확인 전 안전을 확정하지 않습니다.');
-  if (omittedRows) out.limitations.push((detailed ? '표시 안전 한도(단계당 ' + ROW_CAP + '행)를 넘어 ' : '표시 한도로 ') + omittedRows + '행 생략' + (detailed ? ' — 일부 행이 빠진 부분 결과입니다.' : ''));
+  if (omittedRows) out.limitations.push((detailed ? '표시 안전 한도(단계당 ' + ROW_CAP + '행)를 넘어 ' : '표시 한도로 ') + omittedRows + '행 생략' + (detailed ? ' — 일부 행이 빠진 부분 결과입니다.' : '') + ' — 반환 행 기준으로 불완전(HOLD) 처리됩니다.');
   if (omittedPairs) out.limitations.push('위험쌍 한도로 ' + omittedPairs + '쌍 생략 — 상세 모드로 다시 분석하세요.');
   if (sourceHeld) out.limitations.push('원본 항목 대조 보류 ' + sourceHeld + '쌍 — 원본과 1:1 대조되지 않아 자동 확정하지 않음(현장 확인 필요).');
-  if (sourceMode && reverseMissing.length) out.limitations.push('원본 항목 누락 복원 ' + reverseMissing.length + '쌍 — AI 출력에서 빠진 원본 항목을 보류(HOLD)로 복원했습니다. 원본 누락이 있는 문서는 자동 확정·최종 출력이 차단됩니다(현장 확인 필요).');
-  if (sourceMode && reverseIncomplete && !reverseMissing.length) out.limitations.push('원본 항목이 200개를 넘어 잘려 역방향 대조가 불완전합니다 — 자동 확정·최종 출력이 차단됩니다.');
+  if (sourceMode && finalRestored) out.limitations.push('원본 항목 누락 복원 ' + finalRestored + '쌍 — AI 출력에서 빠진 원본 항목을 보류(HOLD)로 복원했습니다. 원본 누락이 있는 문서는 자동 확정·최종 출력이 차단됩니다(현장 확인 필요).');
+  if (sourceMode && reverseIncomplete && !finalRestored) out.limitations.push(sourceTruncated ? '원본 항목이 200개를 넘어 잘려 역방향 대조가 불완전합니다 — 자동 확정·최종 출력이 차단됩니다.' : '최종 반환 행에서 원본 항목 ' + finalMissing.length + '건이 빠져 역방향 대조가 불완전합니다 — 자동 확정·최종 출력이 차단됩니다.');
   if (reverseCoverage) out.reverseCoverage = reverseCoverage;
   if (tstat.trunc) out.limitations.push('긴 문장 잘림 — 일부 문장이 칸 길이 한도로 줄어들었습니다(' + tstat.trunc + '곳). 원문 확인이 필요합니다.');
   return out;

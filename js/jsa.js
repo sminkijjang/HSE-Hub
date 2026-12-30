@@ -2344,6 +2344,7 @@
   function currentDoc() {
     var doc = state.doc || blankDoc();
     doc.meta = readForm();
+    try { doc.evalMethod = evalMethodSnapshot(); } catch (e) { /* ignore */ }
     doc.record = recStamp(state.current);
     /* 저장된 문서를 고친 뒤 아직 저장하지 않았는지 — 승인 띠(화면·PDF·인쇄본)가 참고한다 */
     doc.edited = !!(state.edited && state.current && state.current.id);
@@ -2394,18 +2395,81 @@
   /* --------------------------------------- 출력 공통 표기 (리뷰 2·4)
      평가값·재검토 라벨과 근거 상태(관측/추론/확인 불가)를 PDF·인쇄 HTML·Excel
      모두 같은 문구로 적는다. */
-  function evalNoteOf(hz) {
+  /* [2026-12-29 릴리 R7 · 민기님 P0] 선택한 평가 기법만 출력한다 — 문서에 저장된 기법 스냅샷을 우선 쓰고,
+     없으면 지금 고른 기법(기본 JSA)을 쓴다. JSA(기본)에는 점수 메모를 붙이지 않는다. */
+  function evalMethodOf(doc) {
+    if (doc && doc.evalMethod && doc.evalMethod.kind) return doc.evalMethod;
+    if (doc && doc.analysisMeta && doc.analysisMeta.evalMethod && doc.analysisMeta.evalMethod.kind) return doc.analysisMeta.evalMethod;
+    try {
+      if (window.JSAEval && window.JSAEval.kind) {
+        var k = window.JSAEval.kind();
+        if (k && k !== 'jsa') {
+          var rr = (window.JSAEval.rules && window.JSAEval.rules()) || {};
+          return { kind: k, name: rr.name || '' };
+        }
+      }
+    } catch (e) { /* ignore */ }
+    return { kind: 'jsa', name: '' };
+  }
+  function methodKindOf(doc) { return evalMethodOf(doc).kind || 'jsa'; }
+  function methodTitleOf(doc) {
+    var m = evalMethodOf(doc), k = m.kind || 'jsa';
+    if (k === 'freq_sev') return '위험성평가 (빈도×강도법)';
+    if (k === 'checklist') return '위험성평가 (체크리스트법)';
+    if (k === 'level3') return '위험성평가 (3단계 판단법)';
+    if (k === 'fourm') return '위험성평가 (4M 기법)';
+    if (k === 'custom') return '위험성평가 (' + (trim(m.name) || '회사 기준') + ')';
+    return '위험성평가 (JSA)';
+  }
+  function evalMethodSnapshot() {
+    try {
+      if (window.JSAEval && window.JSAEval.kind) {
+        var k = window.JSAEval.kind();
+        if (k && k !== 'jsa') {
+          var r = (window.JSAEval.rules && window.JSAEval.rules()) || null;
+          return { kind: k, name: (r && r.name) || '', rules: r, version: '2026-12-29-r7' };
+        }
+      }
+    } catch (e) { /* ignore */ }
+    return { kind: 'jsa', name: 'JSA', version: '2026-12-29-r7' };
+  }
+  /* 저장본을 그 기법 기준으로 그릴 때만 잠깐 규칙을 바꿔 끼운다 — 지금 편집 중인 기법 설정은 되돌린다. */
+  function withEvalMethod(doc, fn) {
+    var evM = evalMethodOf(doc);
+    var st = (window.JSAEval && window.JSAEval.state) || null;
+    if (!st || !evM || evM.kind === 'jsa') return fn();
+    var prevK = st.kind, prevR = st.rules, swap = false;
+    if ((prevK !== evM.kind || !prevR) && evM.rules) { st.kind = evM.kind; st.rules = evM.rules; swap = true; }
+    try { return fn(); } finally { if (swap) { st.kind = prevK; st.rules = prevR; } }
+  }
+  /* 저장본을 열면 그 문서가 만들어진 기법으로 편집 기법 선택을 맞춘다(문서 스키마 고정). */
+  function applyDocEvalMethod(doc) {
+    var evM = doc && doc.evalMethod;
+    if (!evM || !evM.kind) return;
+    try {
+      if (!window.JSAEval || !window.JSAEval.setKind) return;
+      window.JSAEval.setKind(evM.kind === 'jsa' ? 'jsa' : evM.kind, { quiet: true, rules: (evM.kind !== 'jsa' && evM.rules) ? evM.rules : undefined });
+    } catch (e) { /* ignore */ }
+  }
+  /* 평가 항목 중 선택 기법에 속하는 것만 — 기법에 없는 값은 출력하지 않는다(내부 보존만). */
+  function evalNoteOf(hz, kind) {
     if (!hz) return '';
+    var k = kind || 'jsa';
+    if (k === 'jsa') return '';   /* 기본 JSA = 작업·위험·대책만 */
     var parts = [];
     var fs = [];
-    if (trim(hz.freq)) fs.push('빈도 ' + trim(hz.freq));
-    if (trim(hz.sev)) fs.push('강도 ' + trim(hz.sev));
-    if (trim(hz.score)) fs.push('위험도 ' + trim(hz.score));
-    if (trim(hz.grade)) fs.push('등급 ' + trim(hz.grade));
-    if (fs.length) parts.push('[평가] ' + fs.join(' · '));
-    if (trim(hz.residual)) parts.push('잔여위험 ' + trim(hz.residual));
-    if (trim(hz.check)) parts.push('판정 ' + trim(hz.check));
-    if (trim(hz.m4)) parts.push('4M ' + trim(hz.m4));
+    if (k === 'checklist') {
+      if (trim(hz.check)) parts.push('판정 ' + trim(hz.check));
+    } else if (k === 'level3') {
+      if (trim(hz.grade)) parts.push('등급 ' + trim(hz.grade));
+    } else {
+      if (trim(hz.freq)) fs.push('빈도 ' + trim(hz.freq));
+      if (trim(hz.sev)) fs.push('강도 ' + trim(hz.sev));
+      if (trim(hz.score)) fs.push('위험도 ' + trim(hz.score));
+      if (trim(hz.grade)) fs.push('등급 ' + trim(hz.grade));
+      if (fs.length) parts.push('[평가] ' + fs.join(' · '));
+      if (trim(hz.residual)) parts.push('잔여위험 ' + trim(hz.residual));
+    }
     if (trim(hz.reviewRequired)) {
       var aiOrig = [trim(hz.aiScore) ? '위험도 ' + trim(hz.aiScore) : '', trim(hz.aiGrade) ? '등급 ' + trim(hz.aiGrade) : ''].filter(Boolean).join(' · ');
       parts.push('재검토: ' + (trim(hz.reviewLabel) || '재검토 필요') + (aiOrig ? ' (AI 원래값 ' + aiOrig + ')' : '') + (trim(hz.manualBasis) ? ' — 근거: ' + trim(hz.manualBasis) : ''));
@@ -2416,9 +2480,9 @@
     }
     return parts.join(' ');
   }
-  function hazardOutText(hz) {
+  function hazardOutText(hz, kind) {
     var base = trim(hz && hz.hazard);
-    var note = evalNoteOf(hz);
+    var note = evalNoteOf(hz, kind);
     return base + (note ? (base ? '\n' : '') + note : '');
   }
   function evidenceLabelOf(r) {
@@ -2464,7 +2528,7 @@
     h.push('<table class="jsa-sheet">' + colgroup());
     /* 1~2행: 제목 + Date / Doc. No. */
     h.push('<tr>' +
-      '<td class="title" colspan="10" rowspan="2">Job Safety Analysis</td>' +
+      '<td class="title" colspan="10" rowspan="2">' + esc(methodTitleOf(doc)) + '</td>' +
       '<td class="meta-label">Date</td><td class="meta-val" data-edit="meta.date" data-single="1" title="눌러서 수정">' + esc(m.date || '') + '</td></tr>');
     h.push('<tr><td class="meta-label">Doc. No.</td><td class="meta-val" data-edit="meta.docNo" data-single="1" title="눌러서 수정">' + esc(m.docNo || '') + '</td></tr>');
     /* 3~4행: 작업명 + Revision / Page */
@@ -2561,7 +2625,7 @@
           } else if (!merge) {
             h.push('<td class="task-cell task-cont" colspan="3"></td>');
           }
-          h.push('<td class="hazard" data-col="hazard" colspan="4" data-edit="row" data-pi="' + g.pi + '" data-ri="' + b.ri + '" data-hi="' + hz.sourceHi + '" data-field="hazard" title="눌러서 수정">' + nl2br(hazardOutText(hz)) + '</td>');
+          h.push('<td class="hazard" data-col="hazard" colspan="4" data-edit="row" data-pi="' + g.pi + '" data-ri="' + b.ri + '" data-hi="' + hz.sourceHi + '" data-field="hazard" title="눌러서 수정">' + nl2br(hazardOutText(hz, methodKindOf(doc))) + '</td>');
           h.push('<td class="measure" data-col="measure" colspan="2" data-edit="row" data-pi="' + g.pi + '" data-ri="' + b.ri + '" data-hi="' + hz.sourceHi + '" data-field="measure" title="눌러서 수정">' + nl2br(hz.measure) + '</td>');
           h.push('</tr>');
           rowIdx++;
@@ -2638,9 +2702,9 @@
     if (!box || !state.doc) return;
     var doc = currentDoc();
     /* 평가 방식(빈도×강도·체크리스트·3단계 등)을 골랐으면 미리보기도 JSA 4열이 아니라 그 방식의 열로 그린다 */
-    if (window.JSAEval && window.JSAEval.isActive && window.JSAEval.isActive() && window.JSAEval.previewHtml) {
+    if (window.JSAEval && window.JSAEval.previewHtml && methodKindOf(doc) !== 'jsa') {
       var evHtml = '';
-      try { evHtml = window.JSAEval.previewHtml(doc); } catch (e) { evHtml = ''; }
+      try { evHtml = withEvalMethod(doc, function () { return window.JSAEval.previewHtml(doc); }) || ''; } catch (e) { evHtml = ''; }
       if (evHtml) { box.innerHTML = evHtml; updatePreviewNotes(); return; }
     }
     box.innerHTML = formHtml(doc);
@@ -2938,7 +3002,7 @@
         var tOut = t.task + ((state.showEvidence && t.evidence)
           ? '\n(근거: ' + ed.text + ((ed.label === '확인 불가' && ed.raw) ? ' (원문: ' + ed.raw + ')' : '') + ')' : '');
         hs.forEach(function (hz, hi) {
-          var hzOut = blank ? '' : hazardOutText(hz);
+          var hzOut = blank ? '' : hazardOutText(hz, methodKindOf(doc));
           var taskChunks = excelTextChunks(hi === 0 ? tOut : '', 36);
           var hazardChunks = excelTextChunks(hzOut, 45);
           var measureChunks = excelTextChunks(trim(hz.measure), 51);
@@ -3003,7 +3067,7 @@
     ws.getRow(5).height = 10;
 
     ws.mergeCells('A1:J2');
-    ws.getCell('A1').value = 'Job Safety Analysis';
+    ws.getCell('A1').value = methodTitleOf(doc);
     styleCell(ws.getCell('A1'), { bold: true, size: 20, align: { vertical: 'middle', horizontal: 'center' } });
 
     ws.getCell('K1').value = 'Date';
@@ -3098,10 +3162,19 @@
     var ExcelJS = await ensureExcelJS();
     var doc = blank ? blankDoc() : (docArg ? JSON.parse(JSON.stringify(docArg)) : currentDoc());
     if (!blank && !docArg) doc.meta = readForm();
-    /* 평가 방식(빈도×강도·체크리스트·3단계 등)을 골랐으면 「Excel(.xlsx)」도 JSA 4열이 아니라 그 방식의 열로 내보낸다 */
-    if (!blank && !docArg && window.JSAEval && window.JSAEval.isActive && window.JSAEval.isActive() && typeof window.JSAEval.buildXlsxWorkbook === 'function') {
-      var evalWb = await window.JSAEval.buildXlsxWorkbook(doc);
-      if (evalWb) return evalWb;
+    /* 평가 방식(빈도×강도·체크리스트·3단계 등)이 골라진 문서면 「Excel(.xlsx)」도 JSA 4열이 아니라
+       그 문서의 기법 스냅샷 기준 열로 내보낸다 — 저장본·일괄·doc 인자 경로도 같은 스키마. */
+    if (!blank && window.JSAEval && typeof window.JSAEval.buildXlsxWorkbook === 'function' && methodKindOf(doc) !== 'jsa') {
+      var evState = window.JSAEval.state;
+      var prevK = evState ? evState.kind : '', prevR = evState ? evState.rules : null, swapped = false;
+      var evM = evalMethodOf(doc);
+      if (evState && (prevK !== evM.kind || !prevR) && evM.rules) { evState.kind = evM.kind; evState.rules = evM.rules; swapped = true; }
+      try {
+        var evalWb = await window.JSAEval.buildXlsxWorkbook(doc);
+        if (evalWb) return evalWb;
+      } finally {
+        if (swapped) { evState.kind = prevK; evState.rules = prevR; }
+      }
     }
     var wb;
     if (CFG.templateUrl && !blank) {
@@ -3120,7 +3193,9 @@
     var m = (doc && doc.meta) || {};
     var base = (m.docNo || autoDocNo()).replace(/[\\/:*?"<>|\s]+/g, '_');
     var task = trim(m.taskName || '').replace(/[\\/:*?"<>|\s]+/g, '_').slice(0, 30);
-    return (base + (task ? '_' + task : '') + '.' + ext);
+    var mk = methodKindOf(doc);
+    var tag = mk === 'freq_sev' ? '_빈도강도' : mk === 'checklist' ? '_체크리스트' : mk === 'level3' ? '_3단계' : (mk && mk !== 'jsa' ? '_' + methodTitleOf(doc).replace(/^위험성평가 \(|\)$/g, '').replace(/[\\/:*?"<>|\s]+/g, '_') : '');
+    return (base + (task ? '_' + task : '') + tag + '.' + ext);
   }
 
   var XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
@@ -3670,9 +3745,9 @@
             return {
               task: t.task,
               /* 첫 쌍은 예전 필드에도 그대로 — hazard/measure 만 읽는 코드와 호환 */
-              hazard: hs[0] ? hazardOutText(hs[0]) : '',
+              hazard: hs[0] ? hazardOutText(hs[0], methodKindOf(doc)) : '',
               measure: hs[0].measure,
-              hazards: hs.map(function (hz) { return { hazard: hazardOutText(hz), measure: trim(hz.measure) }; }),
+              hazards: hs.map(function (hz) { return { hazard: hazardOutText(hz, methodKindOf(doc)), measure: trim(hz.measure) }; }),
               evidence: evOut,
               evidenceStatus: trim(r.evidenceStatus || ''),
               evidenceLabel: ed.label
@@ -3681,6 +3756,8 @@
         };
       }),
       stamp: stampOfDoc(doc),
+      title: methodTitleOf(doc),
+      methodKind: methodKindOf(doc),
       basis: normBasis(doc && doc.basis),
       note: docNoteLines(doc).join('\n')
     };
@@ -4877,6 +4954,7 @@
       textOnly: to,
       photosSent: ps,
       analysisMeta: am,
+      evalMethod: (am && am.evalMethod && am.evalMethod.kind) ? am.evalMethod : null,
       /* 승인 띠·출력 게이트가 이 문서의 저장 상태를 쓰도록 스냅샷을 함께 들고 간다 */
       record: recStamp(rec)
     };
@@ -5285,7 +5363,9 @@
       evidenceSummary: aiNow.evidenceSummary || docAm.evidenceSummary || null,
       coverage: aiNow.coverage || docAm.coverage || null,
       reverseCoverage: (aiNow.reverseCoverage && typeof aiNow.reverseCoverage === 'object') ? aiNow.reverseCoverage
-        : ((docAm.reverseCoverage && typeof docAm.reverseCoverage === 'object') ? docAm.reverseCoverage : null)
+        : ((docAm.reverseCoverage && typeof docAm.reverseCoverage === 'object') ? docAm.reverseCoverage : null),
+      /* [2026-12-29 R7] 이 문서를 만든 평가 기법 스냅샷 — 저장·재열기·일괄·회사양식 출력이 이 스키마를 따른다 */
+      evalMethod: (docAm.evalMethod && docAm.evalMethod.kind) ? docAm.evalMethod : evalMethodSnapshot()
     };
     return {
       id: (state.current && state.current.id) || null,
@@ -5507,6 +5587,18 @@
         else scan(r, trim(r.hazard) || trim(r.task));
       });
     });
+    /* [2026-12-29 릴리 R7 P0] 문서 수준 역방향 대조 표식 — 원본 잘림(truncated)은 평가 기법·행 편집과 무관하게 차단한다.
+       누락 복원 행이 없는데 incomplete 로 기록된 문서도 차단한다(복원 행이 있으면 그 행 확인 전까지는 행 표식이 막는다). */
+    var phArr = doc && doc.phases;
+    var rcDoc = (doc && doc.analysisMeta && doc.analysisMeta.reverseCoverage) || null;
+    var docTrunc = !!((phArr && phArr.__coverageTruncated) || (rcDoc && rcDoc.truncated === true));
+    var docIncomplete = !!((phArr && phArr.__coverageIncomplete) || (rcDoc && rcDoc.incomplete === true));
+    var docRestored = Number((phArr && phArr.__coverageRestored) || (rcDoc && rcDoc.restored) || 0);
+    if (docTrunc) {
+      info.coverage.push({ label: '원본 항목 잘림(역방향 대조 미완료)', issue: 'source_truncated', fatal: false, docLevel: true });
+    } else if (docIncomplete && !info.coverage.length && !(docRestored > 0)) {
+      info.coverage.push({ label: '문서 역방향 대조 미완료', issue: 'source_incomplete', fatal: false, docLevel: true });
+    }
     info.total = info.defaults.length + info.pending.length + info.review.length;
     return info;
   }
@@ -5544,6 +5636,9 @@
     if (b.blocked && b.kind === 'coverage') return b;
     return { blocked: false, kind: '', info: b.info, message: '' };
   }
+  JSA.methodKindOf = methodKindOf;
+  JSA.methodTitleOf = methodTitleOf;
+  JSA.evalMethodOf = evalMethodOf;
   JSA.unresolvedEvalInfo = unresolvedEvalInfo;
   JSA.evalOutputBlocked = evalOutputBlocked;
   JSA.evalGateActive = evalGateActive;
@@ -5953,6 +6048,7 @@
     var doc = docFromRec(rec);
     fillForm(doc.meta);
     state.doc = doc;
+    applyDocEvalMethod(doc);
     try { if (window.JSAEval && window.JSAEval.ensure) window.JSAEval.ensure(doc); } catch (e) { /* ignore */ }
     state.appliedLevel = rec.detailLevel || 'simple';
     state.detailLevel = rec.detailLevel === 'detailed' ? 'detailed' : 'simple';
@@ -5999,6 +6095,7 @@
     doc.meta.rev = '0';
     fillForm(doc.meta);
     state.doc = doc;
+    applyDocEvalMethod(doc);
     try { if (window.JSAEval && window.JSAEval.ensure) window.JSAEval.ensure(doc); } catch (e) { /* ignore */ }
     state.appliedLevel = rec.detailLevel || 'simple';
     state.current = null;
@@ -7707,7 +7804,7 @@
           rowsHtml += '<tr class="border-t border-slate-200 align-top">' +
             '<td class="p-1.5 font-bold text-slate-700 bg-slate-50">' + esc(ph.phase) + '</td>' +
             '<td class="p-1.5">' + nl2br(r.task) + (ed.text ? '<div class="text-[10.5px] text-slate-600">근거: ' + esc(ed.text) + '</div>' : '') + '</td>' +
-            '<td class="p-1.5">' + nl2br(hazardOutText(hz)) + '</td>' +
+            '<td class="p-1.5">' + nl2br(hazardOutText(hz, methodKindOf(doc))) + '</td>' +
             '<td class="p-1.5">' + nl2br(hz.measure) + '</td></tr>';
         });
       });
@@ -8480,40 +8577,64 @@
     }
     if (omittedId) pair.sourceOmitted = omittedId;
   }
+  function covPhaseIdxOf(pn) {
+    var t = trim(pn);
+    if (/작업\s*전|준비|사전/.test(t) && !/종료/.test(t)) return 0;
+    if (/작업\s*시|작업\s*중|수행/.test(t)) return 1;
+    if (/종료|작업\s*후|마무리|정리/.test(t)) return 2;
+    return -1;
+  }
+  /* [2026-12-29 릴리 R7 P0] 문구 대조는 1:1 폴백일 때만 — 작업·단계 문맥이 다르면 다른 항목으로 본다. */
+  function covTextMatch(p, s) {
+    var hk = covKey(s.hazard), mk = covKey(s.measure);
+    var hh = covKey(p.h && p.h.hazard);
+    if (!hk || !hh) return false;
+    var hEq = hh === hk;
+    var hPart = Math.min(hh.length, hk.length) >= 3 && (hh.indexOf(hk) >= 0 || hk.indexOf(hh) >= 0);
+    if (!hEq && !hPart) return false;
+    var mm = covKey(p.h && p.h.measure);
+    if (mk && mm && mm !== mk) return false;
+    var st = covKey(s.taskName || s.task || ''), pt = covKey(p.task || '');
+    if (st && pt && st !== pt) return false;
+    var sp = covPhaseIdxOf(s.phaseName || s.phase || ''), pp = covPhaseIdxOf(p.phase || '');
+    if (sp >= 0 && pp >= 0 && sp !== pp) return false;
+    return true;
+  }
   function reconcileReverseCoverage(phases, sourceItems, opts) {
     opts = opts || {};
-    var coveredIds = {};
     var pairs = [];
     (phases || []).forEach(function (ph) {
       (ph && ph.rows || []).forEach(function (r) {
         var hs = (r && Array.isArray(r.hazards)) ? r.hazards : (r ? [r] : []);
-        hs.forEach(function (h) {
-          if (!h) return;
-          pairs.push(h);
-          if (trim(h.sourceId)) coveredIds[trim(h.sourceId)] = true;
-          if (trim(h.sourceOmitted)) coveredIds[trim(h.sourceOmitted)] = true;
-        });
+        hs.forEach(function (h) { if (h) pairs.push({ h: h, task: trim(r && r.task), phase: trim(ph && ph.phase) }); });
       });
     });
-    var missing = [];
+    /* 1) 명시적 sourceId(·sourceOmitted)는 그 ID만 커버한다 — 서로 다른 ID가 같은 문구여도 1:1 로만 센다.
+       이미 ID로 원본에 묶인 쌍은 문구 대조 후보에서 뺀다(다른 ID의 같은 문구를 덮지 않음). */
+    var coveredIds = {};
+    pairs.forEach(function (p) {
+      var sid = trim(p.h.sourceId), om = trim(p.h.sourceOmitted);
+      if (sid) { coveredIds[sid] = true; p.noText = true; }
+      if (om) { coveredIds[om] = true; p.noText = true; }
+    });
+    var remaining = [];
     (sourceItems || []).forEach(function (s) {
       if (!s) return;
       var sid = trim(s.sourceId);
       if (sid && coveredIds[sid]) return;
-      var hk = covKey(s.hazard), mk = covKey(s.measure);
-      var hit = pairs.some(function (h) {
-        if (sid && trim(h.sourceId) === sid) return true;
-        if (trim(h.sourceOmitted)) return false;
-        var hh = covKey(h.hazard);
-        if (!hk || !hh) return false;
-        var hEq = hh === hk;
-        var hPart = Math.min(hh.length, hk.length) >= 3 && (hh.indexOf(hk) >= 0 || hk.indexOf(hh) >= 0);
-        if (!hEq && !hPart) return false;
-        var mm = covKey(h.measure);
-        if (mk && mm && mm !== mk) return false;
-        return true;
-      });
-      if (!hit) missing.push(s);
+      remaining.push(s);
+    });
+    /* 2) ID 가 없는 원본만 — 같은 작업·단계 문맥의 ID 없는 쌍과 1:1 문구 대조. 한 쌍은 한 원본만 커버한다. */
+    var usedPair = {};
+    var missing = [];
+    remaining.forEach(function (s) {
+      var hit = -1;
+      for (var i = 0; i < pairs.length; i++) {
+        if (usedPair[i] || pairs[i].noText) continue;
+        if (covTextMatch(pairs[i], s)) { hit = i; break; }
+      }
+      if (hit >= 0) { usedPair[hit] = true; return; }
+      missing.push(s);
     });
     var evV = covEvalValidFields();
     var restored = 0;
@@ -8538,6 +8659,13 @@
     var srvMiss = (srv && typeof srv.missing === 'number' && srv.missing >= 0) ? srv.missing : 0;
     var srvRestored = (srv && typeof srv.restored === 'number' && srv.restored >= 0) ? srv.restored : 0;
     var incomplete = missing.length > 0 || !!opts.truncated || !!(srv && srv.incomplete === true);
+    var truncated = !!(opts.truncated || (srv && srv.truncated === true));
+    /* 문서 수준 표식 — 평가 기법 선택·행 편집과 무관하게 잘림(truncated)을 잠근다. */
+    try {
+      phases.__coverageIncomplete = !!incomplete;
+      phases.__coverageTruncated = truncated;
+      phases.__coverageRestored = restored;
+    } catch (e) { /* ignore */ }
     return {
       sourceTotal: (sourceItems || []).length,
       covered: (sourceItems || []).length - missing.length,
@@ -8545,7 +8673,7 @@
       restored: Math.max(restored, srvRestored),
       missingSourceIds: missing.map(function (s) { return trim(s.sourceId); }).filter(Boolean).slice(0, 50),
       incomplete: incomplete,
-      truncated: !!opts.truncated
+      truncated: truncated
     };
   }
   /* 원본 누락이 있는 문서 — 평가 모드에서는 어떤 쌍도 자동 확정(computed/checked/judged)하지 않고 HOLD로 둔다. */
@@ -8702,7 +8830,8 @@
       basis: basis,
       photosSent: imagesSent
     };
-    state.doc.analysisMeta = { observed: [], observedStatus: [], observedLabels: [], needCheck: needUp, limitations: limUp, evidenceSummary: null, coverage: covUp, reverseCoverage: reverseCov, upgradeSource: true };
+    state.doc.analysisMeta = { observed: [], observedStatus: [], observedLabels: [], needCheck: needUp, limitations: limUp, evidenceSummary: null, coverage: covUp, reverseCoverage: reverseCov, upgradeSource: true, evalMethod: evalMethodSnapshot() };
+    state.doc.evalMethod = evalMethodSnapshot();
 
     $('secResult').classList.remove('hidden');
     renderNotes();
