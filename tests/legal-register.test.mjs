@@ -445,7 +445,7 @@ section('12) 회귀(R5) — 재바인딩 내구성 상태 유지 · memoryOnlyPe
     return src.slice(i, j > i ? j : i + 4000);
   };
   const queued = fnBody('queuePending', 'function preservePendingForSwitch');
-  check('queuePending: 같은 계정의 기존 대기 레코드에서 memoryOnly·failed·durable 상태를 이어받는다', /var prev = S\.pending\[pendingKey\(rec\.uid, rec\.key\)\];/.test(queued) && /if \(prev && prev\.uid === rec\.uid && \(prev\.memoryOnly === true \|\| prev\.failed === true \|\| prev\.durable === true\)\)/.test(queued) && queued.includes('rec.memoryOnly = prev.memoryOnly === true;') && queued.includes('rec.failed = prev.failed === true;') && queued.includes('if (prev.failedAt) rec.failedAt = prev.failedAt;') && queued.includes('if (prev.durable === true) rec.durable = true;'));
+  check('queuePending: 같은 계정·기간의 기존 대기 레코드라도 스냅샷 내용(snapshotSig)이 같을 때만 memoryOnly·failed·durable 상태를 이어받는다', /var prev = S\.pending\[pendingKey\(rec\.uid, rec\.key\)\];/.test(queued) && queued.includes('if (prev && prev.uid === rec.uid) {') && queued.includes('if (snapshotSig(prev.snapshot) === snapshotSig(rec.snapshot)) {') && queued.includes('rec.memoryOnly = prev.memoryOnly === true;') && queued.includes('rec.failed = prev.failed === true;') && queued.includes('if (prev.failedAt) rec.failedAt = prev.failedAt;') && queued.includes('if (prev.durable === true) rec.durable = true;'));
   check('queuePending: 다른 계정(prev.uid !== rec.uid)의 레코드에서는 상태를 이어받지 않는다', queued.includes('prev.uid === rec.uid'));
   check('queuePending: 기본 초기화(failed:false, memoryOnly:false) 뒤에 이어받음(직접 기본값 변경 아님)', queued.indexOf('failed: false, memoryOnly: false') > 0 && queued.indexOf('failed: false, memoryOnly: false') < queued.indexOf('rec.memoryOnly = prev.memoryOnly === true;'));
   const rebind = fnBody('loadMemberData', 'function renderSaveState');
@@ -455,7 +455,7 @@ section('12) 회귀(R5) — 재바인딩 내구성 상태 유지 · memoryOnlyPe
   const render = fnBody('renderSaveState', 'function pendingKey');
   check('renderSaveState: memoryOnlyPending 경고를 lastSaveFailed 일반 오류보다 먼저 표시', render.indexOf('if (S.memoryOnlyPending)') > 0 && render.indexOf('if (S.lastSaveFailed)') > 0 && render.indexOf('if (S.memoryOnlyPending)') < render.indexOf('if (S.lastSaveFailed)'));
   check('renderSaveState: memoryOnly 경고 문구에 저장 실패·탭 닫기 안내 유지', render.includes("저장 실패 — 저장하지 못한 편집 '") && render.includes('이 기기에만 남아 있습니다') && render.includes('새로고침·탭을 닫으면 사라집니다'));
-  check('beforeunload: 대기 레코드(memoryOnly)가 하나라도 있으면 preventDefault, pagehide: 재저장 시도', /\.some\(function \(k\) \{ var r = S\.pending\[k\]; return !!r && r\.memoryOnly === true; \}\)/.test(src) && src.includes("root.addEventListener('beforeunload', function (e) {") && src.includes("root.addEventListener('pagehide', function () { persistMemoryOnlyPending(); });"));
+  check('beforeunload: 내구 저장이 확인되지 않은(durable !== true) 대기 스냅샷이 하나라도 있으면 preventDefault, pagehide: 재저장 시도', src.includes('var anyUnstored = Object.keys(S.pending).some(function (k) { var r = S.pending[k]; return !!r && r.durable !== true; });') && src.includes("root.addEventListener('beforeunload', function (e) {") && src.includes("root.addEventListener('pagehide', function () { persistMemoryOnlyPending(); });"));
 }
 
 section('13) 회귀(R6) — 전송 중(in-flight) 내구성 보호: pending 고정 · beforeunload/pagehide · 중복 전송 방지 · 최신 seq 비교');
@@ -475,15 +475,42 @@ section('13) 회귀(R6) — 전송 중(in-flight) 내구성 보호: pending 고�
   check('flushPending: 응답 뒤 finally 에서 in-flight 표시 해제', /finally \{\s*if \(S\.inflight\[pk\] === rec\) delete S\.inflight\[pk\];\s*\}/.test(flushCode));
   check('flushPending: 성공 시 슬롯이 이번 rec 일 때만 대기 해제(더 새 레코드 보존)', /if \(res && res\.ok\) \{[\s\S]{0,300}if \(S\.pending\[pk\] === rec\) delete S\.pending\[pk\];/.test(flushCode));
   check('flushPending: 실패 복원 시 더 새로운(높은 seq) 레코드만 보존하고 같은 rec 는 덮지 않는다', /if \(newerRec && newerRec !== rec && \(newerRec\.seq \|\| 0\) > \(rec\.seq \|\| 0\)\) continue;/.test(flushCode));
-  check('flushPending: stale 복원은 슬롯이 비었거나 이번 rec/더 낮은 seq 일 때만 · 로컬 보존 성공 시에만 rec 슬롯 삭제', /if \(!staleNow \|\| staleNow === rec \|\| \(staleNow\.seq \|\| 0\) <= \(rec\.seq \|\| 0\)\)/.test(flushCode) && /else if \(S\.pending\[pk\] === rec\) \{\s*delete S\.pending\[pk\];\s*\}/.test(flushCode));
-  check('commitPending: DB 성공 시 슬롯이 비었거나 이번 rec 일 때만 동기화 보관본 기록', /var slotDb = S\.pending\[pendingKey\(uid, rec\.key\)\];\s*if \(!slotDb \|\| slotDb === rec\) saveLocalPeriod\(uid, snap, \{ synced: true \}\);/.test(src));
+  check('flushPending: stale 복원은 슬롯이 비었거나 이번 rec/더 낮은 seq 일 때만 · 로컬 보존 성공 시에만 rec 슬롯 삭제', /if \(!staleSuperseded && \(!staleNow \|\| staleNow === rec \|\| \(staleNow\.seq \|\| 0\) <= \(rec\.seq \|\| 0\)\)\)/.test(flushCode) && flushCode.includes('var staleSuperseded = !!(rec.supersededBy && rec.supersededBy > (rec.seq || 0));') && /else if \(S\.pending\[pk\] === rec\) \{\s*delete S\.pending\[pk\];\s*\}/.test(flushCode));
+  check('commitPending: DB 성공 시 슬롯이 비었거나 이번 rec 이고 superseded 가 아닐 때만 동기화 보관본 기록(seq 가드 포함)', /var slotDb = S\.pending\[pendingKey\(uid, rec\.key\)\];\s*if \(\(!slotDb \|\| slotDb === rec\) && !\(rec\.supersededBy && rec\.supersededBy > \(rec\.seq \|\| 0\)\)\) saveLocalPeriod\(uid, snap, \{ synced: true, seq: rec\.seq \}\);/.test(src));
   const persist = fnBody('persistMemoryOnlyPending', 'function bindUnloadGuard');
   check('persistMemoryOnlyPending: in-flight 레코드는 대기 목록에 고정한 채 내구성(durable)만 표시', persist.includes('if (S.inflight[pk] === rec) { rec.memoryOnly = false; rec.failed = false; rec.durable = true; }') && /else delete S\.pending\[pk\];/.test(persist));
-  check('beforeunload/pagehide 가 S.pending 의 memoryOnly(in-flight 포함) 레코드를 그대로 검사', src.includes('var anyMem = Object.keys(S.pending).some(function (k) { var r = S.pending[k]; return !!r && r.memoryOnly === true; });') && src.includes('persistMemoryOnlyPending();'));
+  check('beforeunload/pagehide 가 S.pending 의 durable !== true(미저장·memoryOnly·in-flight) 레코드를 그대로 검사', src.includes('var anyUnstored = Object.keys(S.pending).some(function (k) { var r = S.pending[k]; return !!r && r.durable !== true; });') && src.includes('persistMemoryOnlyPending();'));
   /* 순수 집계: in-flight 레코드가 S.pending 에 남아 있는 동안 memoryOnlyPending·dirty 에 포함된다 */
   const inFlightRec = { uid: 'uid-a', key: '2026:H2', failed: true, memoryOnly: true, epoch: 3, seq: 7 };
   const sum = HLR.summarizePending({ 'uid-a|2026:H2': inFlightRec }, 'uid-a');
   check('in-flight 레코드가 S.pending 에 고정되면 memoryOnlyPending=1 · dirty=true 로 집계', sum.memoryOnly === 1 && sum.dirty === true, JSON.stringify(sum));
+}
+
+section('14) 회귀(R7) — 내구성은 스냅샷(내용)에 속함 · 내용이 바뀐 새 스냅샷 보호 · 이탈 보호 우선순위(P2)');
+{
+  const src = fs.readFileSync(path.join(ROOT, 'js/legal-register.js'), 'utf8');
+  const fnBody = (name, nextMarker) => {
+    const i = src.indexOf('function ' + name + '(');
+    if (i < 0) return '';
+    const j = nextMarker ? src.indexOf(nextMarker, i + 10) : src.length;
+    return src.slice(i, j > i ? j : i + 4000);
+  };
+  const queued = fnBody('queuePending', 'function pendingNewerThan');
+  check('snapshotSig: 저장 시각(updatedAt)을 제외한 정확한 스냅샷 내용 지문으로 동일성을 비교', src.includes('function snapshotSig(period) {') && /return JSON\.stringify\(\[s\.year, s\.half, s\.info, s\.profile, s\.items\]\);/.test(src) && queued.includes('if (snapshotSig(prev.snapshot) === snapshotSig(rec.snapshot)) {'));
+  check('queuePending: durable·memoryOnly·failed 이어받기는 같은 스냅샷 내용일 때만(내용이 바뀌면 절대 상속 안 함)', queued.indexOf('if (snapshotSig(prev.snapshot) === snapshotSig(rec.snapshot)) {') < queued.indexOf('if (prev.durable === true) rec.durable = true;') && queued.includes('failed: false, memoryOnly: false, durable: false'));
+  check('queuePending: 내용이 바뀐 새 스냅샷은 durable=false 로 시작 · 이전 레코드는 supersededBy 로 표시', queued.includes('failed: false, memoryOnly: false, durable: false') && queued.indexOf('durable: false') < queued.indexOf('if (snapshotSig') && queued.includes('if ((prev.seq || 0) > 0) prev.supersededBy = rec.seq;'));
+  const commit = fnBody('commitPending', 'async function flushPending');
+  const commitCode = commit.replace(/\/\*[\s\S]*?\*\//g, '');
+  check('commitPending: superseded 레코드는 슬롯이 비었더라도 기기 보관함을 덮지 않고 넘김', /if \(rec\.supersededBy && rec\.supersededBy > \(rec\.seq \|\| 0\)\) return \{ ok: true, savedTo: 'superseded' \};/.test(commitCode));
+  const flush = fnBody('flushPending', 'async function saveNow');
+  const flushCode = flush.replace(/\/\*[\s\S]*?\*\//g, '');
+  check('flushPending: 실패 복원 시 superseded 된 옛 레코드를 되살리지 않는다', /if \(rec\.supersededBy && rec\.supersededBy > \(rec\.seq \|\| 0\)\) continue;/.test(flushCode) && flushCode.indexOf('if (rec.supersededBy') < flushCode.indexOf('rec.failedAt = Date.now();\n            S.pending[pk] = rec;'));
+  check('saveLocalPeriod: 동기화 저장(synced:true)도 더 새로운 미동기화 보관본(높은 seq)을 덮지 않는다', !src.includes('o.synced !== true') && /if \(typeof o\.seq === 'number' && typeof prev\.seq === 'number' && prev\.unsynced === true && prev\.seq > o\.seq\) return true;/.test(src));
+  const persist = fnBody('persistMemoryOnlyPending', 'function bindUnloadGuard');
+  check('persistMemoryOnlyPending: durable !== true 인 모든 스냅샷(방금 편집·전송 중·memoryOnly)을 pagehide 때 저장 시도', persist.includes('if (rec.durable === true && rec.memoryOnly !== true) continue;') && persist.includes('saveLocalPeriod(rec.uid, rec.snapshot, { synced: false, seq: rec.seq })'));
+  check('persistMemoryOnlyPending: 저장소 실패 시 새 스냅샷도 memoryOnly·failed 표시 + lastSaveFailed 유지(거짓 durable 없음)', /rec\.memoryOnly = true; rec\.failed = true;\s*if \(!rec\.failedAt\) rec\.failedAt = Date\.now\(\);\s*failedNow = true;/.test(persist) && persist.includes("if (failedNow) { S.lastSaveFailed = true; S.lastSaveError = 'local_storage_failed'; S.lastSavedTo = 'fail'; }"));
+  const render = fnBody('renderSaveState', 'function pendingKey');
+  check('renderSaveState(P2): memoryOnly 경고가 저장 중… 보다 먼저 — 실제 메모리 전용 데이터가 남으면 저장 중이어도 경고 노출', render.indexOf('if (S.memoryOnlyPending)') > 0 && render.indexOf('if (S.saving)') > 0 && render.indexOf('if (S.memoryOnlyPending)') < render.indexOf('if (S.saving)'));
 }
 
 section('결과');

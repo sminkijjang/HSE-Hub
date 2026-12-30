@@ -1366,6 +1366,7 @@ try {
     check('6m: DB 응답 대기(in-flight) 중에도 memoryOnly 레코드가 S.pending 에 1건 고정 · memoryOnlyPending=1 · saving=true', nFlight.saving === true && nFlight.flushing === true && nFlight.count === 1 && nFlight.memoryOnly === true && nFlight.memoryOnlyPending === 1 && nFlight.lastSaveFailed === true, JSON.stringify(nFlight).slice(0, 400));
     check('6m: in-flight 레코드는 S.inflight 에 같은 객체로 표시 · 소유자·epoch·seq 유지(응답 뒤까지 pin)', nFlight.inflightCount === 1 && nFlight.inflightSame === true && nFlight.uid === TEST_UID && nFlight.epoch === nFlight.stateEpoch && nFlight.seq >= nSeed.seq, JSON.stringify({ inflightCount: nFlight.inflightCount, inflightSame: nFlight.inflightSame, uid: nFlight.uid, epoch: nFlight.epoch, stateEpoch: nFlight.stateEpoch, seq: nFlight.seq }));
     check('6m: in-flight 중 beforeunload 이탈 경고(preventDefault) 동작 — 전송 중 보호 유지', nFlight.unloadPrevented === true);
+    check('6m: 저장 중(saving=true)이어도 실제 memoryOnly 데이터가 있으면 경고 우선 표시(P2 — 저장 중…에 가리지 않음)', nFlight.saving === true && nFlight.memoryOnlyPending === 1 && /저장하지 못한 편집 1건이 이 기기에만 남아 있습니다/.test(nFlight.saveText) && nFlight.saveText !== '저장 중…', nFlight.saveText);
     check('6m: in-flight 중 pagehide 가 기기 보관함 재저장 시도(≥1회) · 저장소 실패면 레코드 유지 · memoryOnly·경고 유지', nFlight.pagehideAttempts >= 1 && nFlight.pagehideFailures >= 1 && nFlight.count === 1 && nFlight.memoryOnly === true && nFlight.memoryOnlyPending === 1, JSON.stringify({ attempts: nFlight.pagehideAttempts, failures: nFlight.pagehideFailures, count: nFlight.count, memoryOnly: nFlight.memoryOnly, memPending: nFlight.memoryOnlyPending }).slice(0, 300));
 
     /* 보류 중 중복 전송 0 확인 — 잠시 기다려도 DB 요청은 여전히 1건뿐 */
@@ -1458,6 +1459,109 @@ try {
     check('6n: A 응답 실패 뒤에도 소유자 A 레코드 무음 유실 없이 대기 복원(memoryOnly·failed) · B 화면 0건 유지 · in-flight 해제', oAfter.pendingCount === 1 && oAfter.pendingUid === TEST_UID && oAfter.memoryOnly === true && oAfter.failed === true && oAfter.memoryOnlyPending === 1 && oAfter.lastSaveFailed === true && oAfter.inflightCount === 0 && oAfter.kpi === '0건' && oPosts === oPostsBefore + 1, JSON.stringify(oAfter).slice(0, 400));
     check('6n: 페이지 JS 오류 0', oErrors.length === 0, oErrors.join(' | ').slice(0, 200));
     await ctxO.close();
+  }
+
+  /* 6o) R7 표적 — 전송 중 옛 스냅샷(seq1)이 로컬 durable 인 채 같은 기간을 새 스냅샷(seq2)으로 수정 → 거짓 durable 상속 금지 · 즉시 pagehide(저장소 실패/복구) · 최신 바이트 저장 · 옛 rec 미부활 */
+  {
+    const ctxP = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    let pPosts = 0, pHoldNext = false, pRelease = null, pHeld = null;
+    await ctxP.route('**://brvimcswnwizbmipukpe.supabase.co/**', (route) => route.abort());
+    await ctxP.route('**://brvimcswnwizbmipukpe.supabase.co/rest/v1/hse_legal_registers**', async (route) => {
+      const req = route.request();
+      if (req.method() === 'GET') return route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
+      pPosts++;
+      if (pHoldNext) { pHoldNext = false; await pHeld; }
+      return route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ code: 'XX000', message: 'write fail(test)' }) });
+    });
+    await ctxP.addInitScript(() => {
+      const orig = Storage.prototype.setItem;
+      window.__failLegalRegStorage = false;
+      window.__legalRegStorageWrites = 0;
+      window.__legalRegStorageFailures = 0;
+      Storage.prototype.setItem = function (k, v) {
+        if (typeof k === 'string' && k.indexOf('hsehub.legalreg') === 0) {
+          window.__legalRegStorageWrites++;
+          if (window.__failLegalRegStorage) { window.__legalRegStorageFailures++; throw new Error('QuotaExceededError(test)'); }
+        }
+        return orig.apply(this, arguments);
+      };
+    });
+    const pP = await ctxP.newPage();
+    const pErrors = [];
+    pP.on('pageerror', (e) => pErrors.push(String(e && e.message || e)));
+    await pP.goto(`${BASE}/index.html#checklist`, { waitUntil: 'domcontentloaded' });
+    await pP.waitForSelector('#legalRegApp[data-lr-mode="guest"]', { timeout: 20000 });
+    await loginMember(pP);
+    await pP.waitForSelector('#legalRegApp[data-lr-mode="member"]', { timeout: 15000 });
+    await pP.waitForFunction(() => { const st = document.getElementById('lrSaveState'); return st && /자동 저장|계정 DB/.test(st.textContent || ''); }, null, { timeout: 8000 });
+    await pP.evaluate(() => { window.__failLegalRegStorage = true; });
+    await pP.click('#lrRecBox [data-lr-rec="osh"] [data-lr-act="add-law"]');   /* 5건 → 저장 실패 → memoryOnly seq1 */
+    await pP.waitForTimeout(1300);
+    await pP.evaluate(() => { window.HSEAuth.testSession(null); });
+    await pP.waitForSelector('#legalRegApp[data-lr-mode="guest"]', { timeout: 10000 });
+    const pPostsBefore = pPosts;
+    pHeld = new Promise((resolve) => { pRelease = resolve; }); pHoldNext = true;
+    await loginMember(pP);
+    await pP.waitForSelector('#legalRegApp[data-lr-mode="member"]', { timeout: 15000 });
+    for (let i = 0; i < 80 && pPosts < pPostsBefore + 1; i++) await pP.waitForTimeout(100);
+    await pP.waitForFunction(() => { const S = window.HLR._state(); return S.saving === true && S.flushing === true; }, null, { timeout: 5000 });
+    /* 준비: 전송 중 옛 스냅샷(seq1')이 저장소 복구 + pagehide 로 durable=true */
+    const pRecover = await pP.evaluate((uidA) => {
+      window.__failLegalRegStorage = false;
+      window.dispatchEvent(new Event('pagehide'));
+      const S = window.HLR._state(); const keys = Object.keys(S.pending); const rec = keys.length ? S.pending[keys[0]] : null;
+      const ev = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(ev);
+      const raw = localStorage.getItem('hsehub.legalreg.local.u.' + encodeURIComponent(uidA).slice(0, 80) + '.v1');
+      let local = null; try { local = raw ? JSON.parse(raw) : null; } catch (e) { local = null; }
+      return { count: keys.length, inflightCount: Object.keys(S.inflight).length, saving: S.saving, memoryOnly: rec ? rec.memoryOnly === true : null, durable: rec ? rec.durable === true : false, seq: rec ? rec.seq : 0, memoryOnlyPending: S.memoryOnlyPending, unloadPrevented: ev.defaultPrevented, items: local && local.periods && local.periods['2026:H2'] ? local.periods['2026:H2'].items.length : 0, status: local && local.periods && local.periods['2026:H2'] ? local.periods['2026:H2'].items[0].status : '' };
+    }, TEST_UID);
+    check('6o 준비: 전송 중 옛 스냅샷(seq1)이 저장소 복구 + pagehide 로 durable=true · beforeunload 해제 · in-flight 1', pRecover.items === 5 && pRecover.durable === true && pRecover.memoryOnly === false && pRecover.seq > 0 && pRecover.count === 1 && pRecover.inflightCount === 1 && pRecover.saving === true && pRecover.unloadPrevented === false && pRecover.status === 'unassessed', JSON.stringify(pRecover));
+    /* in-flight 인 채 같은 기간을 새 스냅샷(seq2)으로 수정 */
+    await pP.locator('#lrList .lr-item').first().locator('[data-lr-act="status"][data-lr-val="compliant"]').click();
+    const pNewSeq = await pP.evaluate((uidA) => {
+      const S = window.HLR._state(); const keys = Object.keys(S.pending); const rec = keys.length ? S.pending[keys[0]] : null;
+      const ev = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(ev);
+      const raw = localStorage.getItem('hsehub.legalreg.local.u.' + encodeURIComponent(uidA).slice(0, 80) + '.v1');
+      let local = null; try { local = raw ? JSON.parse(raw) : null; } catch (e) { local = null; }
+      return { count: keys.length, inflightCount: Object.keys(S.inflight).length, saving: S.saving, recIsInflight: !!rec && S.inflight[keys[0]] === rec, durable: rec ? rec.durable === true : null, memoryOnly: rec ? rec.memoryOnly === true : false, seq: rec ? rec.seq : 0, memoryOnlyPending: S.memoryOnlyPending, unloadPrevented: ev.defaultPrevented, recStatus: rec && rec.snapshot && rec.snapshot.items[0] ? rec.snapshot.items[0].status : '', localStatus: local && local.periods && local.periods['2026:H2'] ? local.periods['2026:H2'].items[0].status : '' };
+    }, TEST_UID);
+    check('6o P1: 내용이 바뀐 새 스냅샷(seq2)은 옛 durable=true·memoryOnly=false 를 상속하지 않는다(durable=false · 거짓 durable 0)', pNewSeq.count === 1 && pNewSeq.inflightCount === 1 && pNewSeq.seq > pRecover.seq && pNewSeq.recIsInflight === false && pNewSeq.durable === false && pNewSeq.recStatus === 'compliant' && pNewSeq.localStatus === 'unassessed', JSON.stringify(pNewSeq));
+    check('6o P1: 새 스냅샷이 미저장이면 저장 중(saving=true)에도 beforeunload 이탈 경고(preventDefault=true)가 켜진다', pNewSeq.saving === true && pNewSeq.unloadPrevented === true);
+    /* 즉시 pagehide — 저장소 실패 지속: 최신 스냅샷은 memoryOnly 로 남고 durable=false 유지 */
+    const pFailHide = await pP.evaluate(() => {
+      window.__failLegalRegStorage = true;
+      const w0 = window.__legalRegStorageWrites;
+      window.dispatchEvent(new Event('pagehide'));
+      const S = window.HLR._state(); const keys = Object.keys(S.pending); const rec = keys.length ? S.pending[keys[0]] : null;
+      const ev = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(ev);
+      return { attempts: window.__legalRegStorageWrites - w0, failures: window.__legalRegStorageFailures, count: Object.keys(S.pending).length, inflightCount: Object.keys(S.inflight).length, durable: rec ? rec.durable === true : null, memoryOnly: rec ? rec.memoryOnly === true : false, failed: rec ? rec.failed === true : false, memoryOnlyPending: S.memoryOnlyPending, lastSaveFailed: S.lastSaveFailed, unloadPrevented: ev.defaultPrevented, seq: rec ? rec.seq : 0 };
+    });
+    check('6o P1(저장소 실패): 즉시 pagehide 가 최신 스냅샷 저장을 시도(≥1회·실패) · 거짓 durable 없이 memoryOnly=true·경고 유지 · 레코드 보존', pFailHide.attempts >= 1 && pFailHide.failures >= 1 && pFailHide.count === 1 && pFailHide.inflightCount === 1 && pFailHide.durable === false && pFailHide.memoryOnly === true && pFailHide.failed === true && pFailHide.memoryOnlyPending === 1 && pFailHide.lastSaveFailed === true && pFailHide.unloadPrevented === true && pFailHide.seq > pRecover.seq, JSON.stringify(pFailHide));
+    /* 저장소 복구 후 pagehide — 최신 스냅샷 바이트가 기기 보관함에 저장 */
+    const pOkHide = await pP.evaluate((uidA) => {
+      window.__failLegalRegStorage = false;
+      const w0 = window.__legalRegStorageWrites;
+      window.dispatchEvent(new Event('pagehide'));
+      const S = window.HLR._state();
+      const raw = localStorage.getItem('hsehub.legalreg.local.u.' + encodeURIComponent(uidA).slice(0, 80) + '.v1');
+      let local = null; try { local = raw ? JSON.parse(raw) : null; } catch (e) { local = null; }
+      const ev = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(ev);
+      return { attempts: window.__legalRegStorageWrites - w0, count: Object.keys(S.pending).length, inflightCount: Object.keys(S.inflight).length, memoryOnlyPending: S.memoryOnlyPending, lastSaveFailed: S.lastSaveFailed, unloadPrevented: ev.defaultPrevented, items: local && local.periods && local.periods['2026:H2'] ? local.periods['2026:H2'].items.length : 0, status: local && local.periods && local.periods['2026:H2'] ? local.periods['2026:H2'].items[0].status : '', metaSeq: local && local.meta && local.meta['2026:H2'] ? local.meta['2026:H2'].seq : 0, unsynced: !!(local && local.meta && local.meta['2026:H2'] && local.meta['2026:H2'].unsynced) };
+    }, TEST_UID);
+    check('6o P1(저장소 복구): pagehide 가 최신 스냅샷(seq2) 바이트를 기기 보관함에 저장(항목 1 준수) · 대기 0 · 경고 해제 · in-flight 옛 rec 는 응답까지 고정', pOkHide.attempts >= 1 && pOkHide.items === 5 && pOkHide.status === 'compliant' && pOkHide.unsynced === true && pOkHide.metaSeq === pFailHide.seq && pOkHide.count === 0 && pOkHide.inflightCount === 1 && pOkHide.memoryOnlyPending === 0 && pOkHide.lastSaveFailed === false && pOkHide.unloadPrevented === false, JSON.stringify(pOkHide));
+    /* 보류해 둔 옛 seq1 DB 응답(500) 해제 → superseded 옛 rec 은 되살아나지 않고 최신 보관본을 덮지도 않는다 */
+    pRelease();
+    await pP.waitForFunction(() => { const S = window.HLR._state(); return S.flushing === false && S.saving === false && Object.keys(S.inflight).length === 0; }, null, { timeout: 6000 });
+    await pP.waitForTimeout(400);
+    const pDone = await pP.evaluate((uidA) => {
+      const S = window.HLR._state();
+      const raw = localStorage.getItem('hsehub.legalreg.local.u.' + encodeURIComponent(uidA).slice(0, 80) + '.v1');
+      let local = null; try { local = raw ? JSON.parse(raw) : null; } catch (e) { local = null; }
+      return { pendingCount: Object.keys(S.pending).length, inflightCount: Object.keys(S.inflight).length, memoryOnlyPending: S.memoryOnlyPending, lastSaveFailed: S.lastSaveFailed, items: local && local.periods && local.periods['2026:H2'] ? local.periods['2026:H2'].items.length : 0, status: local && local.periods && local.periods['2026:H2'] ? local.periods['2026:H2'].items[0].status : '', metaSeq: local && local.meta && local.meta['2026:H2'] ? local.meta['2026:H2'].seq : 0, unsynced: !!(local && local.meta && local.meta['2026:H2'] && local.meta['2026:H2'].unsynced) };
+    }, TEST_UID);
+    check('6o P1(응답 완료): 옛 seq1 실패 응답 뒤에도 superseded 옛 rec 미복원 · 최신 seq2 보관본 유지(항목 1 준수·meta.seq 유지)', pDone.pendingCount === 0 && pDone.inflightCount === 0 && pDone.memoryOnlyPending === 0 && pDone.items === 5 && pDone.status === 'compliant' && pDone.metaSeq === pFailHide.seq && pDone.unsynced === true, JSON.stringify(pDone));
+    check('6o: 응답 보류 동안 추가 DB 요청 0(총 1건) · 페이지 JS 오류 0', pPosts === pPostsBefore + 1 && pErrors.length === 0, `posts=${pPosts - pPostsBefore} errors=${pErrors.join(' | ').slice(0, 200)}`);
+    await ctxP.close();
   }
 
   section('결과');

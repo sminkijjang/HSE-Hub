@@ -1000,8 +1000,8 @@
     var store = loadLocalStore(uid);
     var k = periodKey(period.year, period.half);
     var prev = store.meta[k] || {};
-    /* 이전 편집(더 낮은 seq)의 미동기화 저장이 이미 더 새로운 미동기화 보관본을 덮지 않게 한다 */
-    if (o.synced !== true && typeof o.seq === 'number' && typeof prev.seq === 'number' && prev.unsynced === true && prev.seq > o.seq) return true;
+    /* 이전 스냅샷(더 낮은 seq)의 저장은 동기화 저장이라도 이미 더 새로운 미동기화 보관본을 덮지 않는다 */
+    if (typeof o.seq === 'number' && typeof prev.seq === 'number' && prev.unsynced === true && prev.seq > o.seq) return true;
     store.periods[k] = serializePeriod(period);
     store.meta[k] = { unsynced: !o.synced, savedAt: new Date().toISOString() };
     if (typeof o.seq === 'number') store.meta[k].seq = o.seq;
@@ -1081,10 +1081,11 @@
   function renderSaveState() {
     var el = $('lrSaveState'); if (!el) return;
     el.classList.remove('is-warn');
-    if (S.saving) { el.textContent = '저장 중…'; return; }
     /* 다른 계정·이전 세션에서 저장하지 못해 메모리에만 남은 편집 — 내용·소유자는 노출하지 않는다.
-       일반 저장 실패(lastSaveFailed)보다 우선해 탭 닫기 전 조치 경고가 가려지지 않게 한다. */
+       '저장 중…'·일반 저장 실패(lastSaveFailed)보다 우선해, 실제 메모리 전용 데이터가 남아 있으면
+       저장 중이어도 탭 닫기 전 조치 경고가 가려지지 않게 한다(비차단 경고). */
     if (S.memoryOnlyPending) { el.textContent = '저장 실패 — 저장하지 못한 편집 ' + S.memoryOnlyPending + '건이 이 기기에만 남아 있습니다 — 새로고침·탭을 닫으면 사라집니다'; el.classList.add('is-warn'); return; }
+    if (S.saving) { el.textContent = '저장 중…'; return; }
     if (S.lastSaveFailed) { el.textContent = '저장 실패 — 계정 DB에도 이 기기 보관함에도 저장하지 못했습니다'; el.classList.add('is-warn'); return; }
     if (S.dirty) { el.textContent = S.dbState === 'local' ? '이 기기 보관함에 저장 대기 중…' : '저장 대기 중…'; return; }
     if (S.lastSavedAt) {
@@ -1109,6 +1110,12 @@
     /* 소유자·epoch 구분 없이 어디에도 내구 저장되지 않은(메모리에만 있는) 대기 레코드 수 */
     S.memoryOnlyPending = memOnly;
   }
+  /* 스냅샷 내용 지문 — updatedAt 같은 저장 시각을 빼고 정확한 스냅샷 바이트(내용)가 같은지 비교한다.
+     내구성(durable)·경고(memoryOnly)는 키가 아니라 이 스냅샷 내용에 속한다. */
+  function snapshotSig(period) {
+    var s = serializePeriod(period);
+    return JSON.stringify([s.year, s.half, s.info, s.profile, s.items]);
+  }
   /* 편집 시점의 계정·기간 키·스냅샷을 그대로 붙잡은 저장 대기 레코드(계정+기간 단위) */
   function queuePending(uid, period, key, epoch) {
     if (!uid || !period) return null;
@@ -1116,16 +1123,21 @@
       uid: String(uid), key: key || periodKey(period.year, period.half),
       year: normYear(period.year), half: normalizeHalf(period.half),
       snapshot: serializePeriod(period), epoch: (epoch != null ? epoch : S.epoch),
-      seq: ++S.pendingSeq, queuedAt: Date.now(), failed: false, memoryOnly: false
+      seq: ++S.pendingSeq, queuedAt: Date.now(), failed: false, memoryOnly: false, durable: false
     };
-    /* 같은 계정·기간의 기존 대기 레코드가 아직 계정 DB·기기 보관함에 저장 확인되기 전이면
-       memoryOnly·failed·durable 상태를 이어받는다 — epoch 재바인딩·연속 편집 중 경고·이탈 보호가 사라지지 않게 */
     var prev = S.pending[pendingKey(rec.uid, rec.key)];
-    if (prev && prev.uid === rec.uid && (prev.memoryOnly === true || prev.failed === true || prev.durable === true)) {
-      rec.memoryOnly = prev.memoryOnly === true;
-      rec.failed = prev.failed === true;
-      if (prev.failedAt) rec.failedAt = prev.failedAt;
-      if (prev.durable === true) rec.durable = true;
+    if (prev && prev.uid === rec.uid) {
+      /* 같은 계정·기간의 기존 대기 레코드라도 정확한 스냅샷 내용이 같을 때(재바인딩·같은 내용 수동 저장)에만
+         memoryOnly·failed·durable 상태를 이어받는다. 내용이 바뀐 새 스냅샷은 이전 스냅샷의 durable=true 를
+         절대 물려받지 않는다 — 새 스냅샷은 실제로 기기 보관함·계정 DB에 저장 확인되기 전까지 보호(durable=false) 상태다. */
+      if (snapshotSig(prev.snapshot) === snapshotSig(rec.snapshot)) {
+        rec.memoryOnly = prev.memoryOnly === true;
+        rec.failed = prev.failed === true;
+        if (prev.failedAt) rec.failedAt = prev.failedAt;
+        if (prev.durable === true) rec.durable = true;
+      }
+      /* 이전 스냅샷이 아직 전송 중이면 superseded 로 표시 — 응답이 와도 되살아나 최신 스냅샷·보관본을 덮지 않게 한다 */
+      if ((prev.seq || 0) > 0) prev.supersededBy = rec.seq;
     }
     S.pending[pendingKey(rec.uid, rec.key)] = rec;
     refreshDirtyFlag();
@@ -1207,9 +1219,10 @@
     }
     if (savedTo === 'db') {
       snap.updatedAt = serverUpdatedAt;
-      /* 전송 중에는 rec 가 S.pending 에 고정되어 있으므로, 슬롯이 비었거나 이 rec 뿐일 때만 동기화 보관본을 쓴다 */
+      /* 전송 중에는 rec 가 S.pending 에 고정되어 있으므로, 슬롯이 비었거나 이 rec 뿐이고
+         더 새로운 편집으로 대체되지 않았을 때만 동기화 보관본을 쓴다(낮은 seq 가 최신 미동기화 보관본을 덮지 않음) */
       var slotDb = S.pending[pendingKey(uid, rec.key)];
-      if (!slotDb || slotDb === rec) saveLocalPeriod(uid, snap, { synced: true });
+      if ((!slotDb || slotDb === rec) && !(rec.supersededBy && rec.supersededBy > (rec.seq || 0))) saveLocalPeriod(uid, snap, { synced: true, seq: rec.seq });
       if (S.periods[rec.key] && serverUpdatedAt > String(S.periods[rec.key].updatedAt || '')) S.periods[rec.key].updatedAt = serverUpdatedAt;
       rec.failed = false; rec.memoryOnly = false; rec.durable = true;
       /* 이 레코드 하나의 성공 — 같은 계정·세션의 다른 실패 레코드나 메모리에만 남은 레코드가 있으면 실패 상태를 유지 */
@@ -1225,6 +1238,8 @@
        다음 차례에 그 최신 레코드를 저장하도록 넘긴다 */
     var newerLocal = pendingNewerThan(uid, rec.key, rec);
     if (newerLocal) return { ok: true, savedTo: 'superseded' };
+    /* 더 새로운 스냅샷으로 대체된 레코드는 슬롯이 비었더라도(pagehide 저장으로 정리됨) 최신 보관본을 덮지 않는다 */
+    if (rec.supersededBy && rec.supersededBy > (rec.seq || 0)) return { ok: true, savedTo: 'superseded' };
     /* 계정 DB로 저장하지 못했거나(표 없음·오류·연결 전) — 이 기기 계정 보관함에 '미동기화'로 저장 */
     var okLocal = saveLocalPeriod(uid, snap, { synced: false, seq: rec.seq });
     if (!same) return { ok: false, stale: true, savedTo: okLocal ? 'local' : 'none' };
@@ -1288,7 +1303,8 @@
             /* 이전 계정 레코드 — 기기 보관함에도 못 남겼으면 유실되지 않게 대기 목록에 되돌린다(반복 시도 없음) */
             if (res.savedTo === 'none') {
               var staleNow = S.pending[pk];
-              if (!staleNow || staleNow === rec || (staleNow.seq || 0) <= (rec.seq || 0)) { rec.failedAt = Date.now(); rec.failed = true; rec.memoryOnly = true; S.pending[pk] = rec; }
+              var staleSuperseded = !!(rec.supersededBy && rec.supersededBy > (rec.seq || 0));
+              if (!staleSuperseded && (!staleNow || staleNow === rec || (staleNow.seq || 0) <= (rec.seq || 0))) { rec.failedAt = Date.now(); rec.failed = true; rec.memoryOnly = true; S.pending[pk] = rec; }
               skip[pk] = true;
             } else if (S.pending[pk] === rec) {
               delete S.pending[pk];
@@ -1297,7 +1313,9 @@
           }
           if (rec.uid === S.auth.uid) {
             /* await 동안 사용자가 같은 기간을 더 새로 편집했으면(높은 seq) 새 레코드를 보존하고
-               이전 rec 로 덮어쓰지 않는다 — 다음 반복에서 최신 레코드를 저장 시도한다 */
+               이전 rec 로 덮어쓰지 않는다 — 다음 반복에서 최신 레코드를 저장 시도한다.
+               더 새로운 스냅샷으로 대체된(superseded) rec 은 슬롯이 비었더라도(pagehide 저장으로 정리됨) 되살리지 않는다. */
+            if (rec.supersededBy && rec.supersededBy > (rec.seq || 0)) continue;
             var newerRec = S.pending[pk];
             if (newerRec && newerRec !== rec && (newerRec.seq || 0) > (rec.seq || 0)) continue;
             rec.failedAt = Date.now();
@@ -1318,19 +1336,31 @@
       renderSaveState();
     }
   }
-  /* 메모리에만 남은 저장 대기 편집을 페이지 이탈 전에 알리고(beforeunload), 떠날 때 기기 보관함 저장을 한 번 더 시도한다 */
+  /* 내구 저장이 확인되지 않은 저장 대기 스냅샷을 페이지 이탈 전에 알리고(beforeunload),
+     떠날 때 기기 보관함 저장을 한 번 더 시도한다(pagehide) — 메모리 전용·전송 중·방금 편집한 새 스냅샷 포함 */
   function persistMemoryOnlyPending() {
     var keys = Object.keys(S.pending);
+    var failedNow = false;
     for (var i = 0; i < keys.length; i++) {
       var pk = keys[i];
       var rec = S.pending[pk];
-      if (!rec || !rec.uid || rec.memoryOnly !== true) continue;
+      if (!rec || !rec.uid) continue;
+      /* 정확한 이 스냅샷이 이미 기기 보관함·계정 DB에 내구 저장된 경우에만 건너뛴다.
+         durable 은 스냅샷에 속하므로, 내용이 바뀐 새 스냅샷(durable=false)은 pagehide 때 저장을 시도한다. */
+      if (rec.durable === true && rec.memoryOnly !== true) continue;
       if (saveLocalPeriod(rec.uid, rec.snapshot, { synced: false, seq: rec.seq })) {
+        rec.memoryOnly = false; rec.failed = false; rec.durable = true;
         /* 전송 중(in-flight) 레코드는 응답이 올 때까지 대기 목록에 고정한 채 내구성만 표시한다 */
         if (S.inflight[pk] === rec) { rec.memoryOnly = false; rec.failed = false; rec.durable = true; }
         else delete S.pending[pk];
+      } else {
+        /* 기기 보관함에도 못 쓴 스냅샷 — 메모리에만 남았음을 표시하고 경고·이탈 보호를 유지한다 */
+        rec.memoryOnly = true; rec.failed = true;
+        if (!rec.failedAt) rec.failedAt = Date.now();
+        failedNow = true;
       }
     }
+    if (failedNow) { S.lastSaveFailed = true; S.lastSaveError = 'local_storage_failed'; S.lastSavedTo = 'fail'; }
     refreshDirtyFlag();
     var anyLeft = Object.keys(S.pending).some(function (k) { var r = S.pending[k]; return !!r && (r.failed === true || r.memoryOnly === true); });
     if (!anyLeft && S.lastSaveFailed) { S.lastSaveFailed = false; S.lastSaveError = ''; }
@@ -1338,8 +1368,9 @@
   function bindUnloadGuard() {
     if (!root || typeof root.addEventListener !== 'function') return;
     root.addEventListener('beforeunload', function (e) {
-      var anyMem = Object.keys(S.pending).some(function (k) { var r = S.pending[k]; return !!r && r.memoryOnly === true; });
-      if (!anyMem) return;
+      /* 이탈하면 사라질 수 있는 스냅샷 — durable=true 로 확인된 레코드만 보호 대상에서 제외한다 */
+      var anyUnstored = Object.keys(S.pending).some(function (k) { var r = S.pending[k]; return !!r && r.durable !== true; });
+      if (!anyUnstored) return;
       e.preventDefault();
       e.returnValue = '';
       return '';
