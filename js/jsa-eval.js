@@ -2229,6 +2229,46 @@
     if (GRADE_NAME_RANK.high.indexOf(s) >= 0) return 2;
     return -1;
   }
+  /* 등급을 점수 범위(lo·hi) 오름차순으로 정렬한다. 숫자로 읽을 수 없는 범위가 있으면 null. */
+  function matrixGradeOrder(grades) {
+    var order = grades.map(function (g, k) {
+      return { k: k, lo: strictNum(g.min), hi: strictNum(g.max) };
+    });
+    for (var a = 0; a < order.length; a++) {
+      if (!isFinite(order[a].lo) && !isFinite(order[a].hi)) return null;
+    }
+    order.sort(function (x, y) {
+      var xl = isFinite(x.lo) ? x.lo : -Infinity, yl = isFinite(y.lo) ? y.lo : -Infinity;
+      if (xl !== yl) return xl - yl;
+      return (isFinite(x.hi) ? x.hi : Infinity) - (isFinite(y.hi) ? y.hi : Infinity);
+    });
+    return order;
+  }
+  /* 4단계 이상(4/5단계 등) 등급 기준에서 등급 이름 의미와 점수 범위 순서가 모순인지.
+     범위 오름차순(낮은 점수→높은 점수)으로 놓았을 때 이름 의미(낮음 0 < 보통 1 < 높음 2)가
+     뒤로 갈수록 낮아지거나(예: [높음 1~2, 중상 3~4, 중하 5~6, 낮음 7~9] → 낮은 점수=높음·높은 점수=낮음),
+     가장 낮은 범위가 「높음」이거나 가장 높은 범위가 「낮음」이면 모순으로 본다(2026-12-30 릴리 PR76 R3).
+     정상적인 4/5단계 오름차순 규칙은 모순이 아니다. */
+  function matrixGradeConflict(grades, order) {
+    var n = order.length, prev = -1;
+    for (var c = 0; c < n; c++) {
+      var rk = gradeNameRank(grades[order[c].k].label);
+      if (rk < 0) continue;
+      if (prev >= 0 && rk < prev) return true;
+      prev = rk;
+    }
+    if (gradeNameRank(grades[order[0].k].label) === 2) return true;
+    if (gradeNameRank(grades[order[n - 1].k].label) === 0) return true;
+    return false;
+  }
+  function matrixGradeRuleConflict(grades) {
+    var gs = (grades || []).filter(Boolean);
+    if (gs.length < 4) return false;
+    if (gradeProblems({ grades: gs }) !== '') return false;
+    var order = matrixGradeOrder(gs);
+    if (!order) return false;
+    return matrixGradeConflict(gs, order);
+  }
   /* 등급 하나의 매트릭스 색 — 검증된 점수 범위(낮은 범위→초록, 높은 범위→빨강)와 등급 이름 의미를 대조한다.
      등급 기준에 문제가 있거나(gradeProblems) 이름과 점수 범위가 서로 어긋나면 기준 불명확으로 보고 중립색(evmx-g9). */
   function matrixGradeTone(grades, label, r) {
@@ -2236,17 +2276,8 @@
     var idx = -1;
     for (var i = 0; i < grades.length; i++) if (trim(grades[i].label) === trim(label)) { idx = i; break; }
     if (idx < 0) return { tone: -1, cls: 'evmx-g9' };
-    var order = grades.map(function (g, k) {
-      return { k: k, lo: strictNum(g.min), hi: strictNum(g.max) };
-    });
-    for (var a = 0; a < order.length; a++) {
-      if (!isFinite(order[a].lo) && !isFinite(order[a].hi)) return { tone: -1, cls: 'evmx-g9' };
-    }
-    order.sort(function (x, y) {
-      var xl = isFinite(x.lo) ? x.lo : -Infinity, yl = isFinite(y.lo) ? y.lo : -Infinity;
-      if (xl !== yl) return xl - yl;
-      return (isFinite(x.hi) ? x.hi : Infinity) - (isFinite(y.hi) ? y.hi : Infinity);
-    });
+    var order = matrixGradeOrder(grades);
+    if (!order) return { tone: -1, cls: 'evmx-g9' };
     var pos = -1;
     for (var b = 0; b < order.length; b++) if (order[b].k === idx) { pos = b; break; }
     var n = grades.length, byRange = -1;
@@ -2257,6 +2288,8 @@
     var byName = gradeNameRank(grades[idx].label);
     /* 3단계 이하에서 이름 의미와 점수 범위 순위가 다르면 기준 불명확 → 중립색 */
     if (n <= 3 && byName >= 0 && byRange >= 0 && byName !== byRange) return { tone: -1, cls: 'evmx-g9' };
+    /* 4단계 이상에서도 이름 의미와 점수 범위 순서가 모순이면 안심 색을 칠하지 않고 중립색 */
+    if (n >= 4 && matrixGradeConflict(grades, order)) return { tone: -1, cls: 'evmx-g9' };
     var tone = byName >= 0 ? byName : byRange;
     if (tone === 0) return { tone: 0, cls: 'evmx-g0' };
     if (tone === 1) return { tone: 1, cls: 'evmx-g1' };
@@ -2307,6 +2340,7 @@
     });
     var excludedTotal = excl.hold + excl.def + excl.missing + excl.mismatch + excl.unplaced;
     var grades = (Array.isArray(r.grades) ? r.grades : []).filter(Boolean);
+    var gradeConflict = matrixGradeRuleConflict(grades);
     var h = ['<div class="evmx-wrap" data-eval-matrix="1" data-evmx-confirmed="' + total + '" data-evmx-excluded="' + excludedTotal + '">' +
       '<div class="evmx-head"><p class="evmx-title">위험도 매트릭스</p>' +
       '<p class="evmx-hint">세로 빈도 · 가로 강도 · 현재 평가표 확정 ' + total + '건 위치(진한 테두리 = 확정 건수 있는 칸)' +
@@ -2339,6 +2373,9 @@
       h.push('</tr>');
     });
     h.push('</tbody></table>');
+    if (gradeConflict) {
+      h.push('<p class="evmx-rulecheck" data-evmx-rulecheck="1">⚠ 등급 기준 확인 필요 — 등급 이름(높음·낮음)과 점수 범위 순서가 서로 맞지 않아 매트릭스 칸 색을 중립색으로 표시했습니다. 「등급 기준」에서 등급 이름과 점수 범위를 확인해 주세요. 이 칸의 점수·등급 글자는 규칙대로 계산한 값 그대로입니다.</p>');
+    }
     if (excludedTotal > 0) {
       var parts = [];
       if (excl.hold) parts.push('치명 위험·계산 보류 ' + excl.hold + '건');

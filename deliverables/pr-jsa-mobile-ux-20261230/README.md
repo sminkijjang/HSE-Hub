@@ -1,11 +1,14 @@
-# HSE-Hub Draft PR — AI 위험성평가 모바일 실사용 UX·문구·순서·폴백 개선 (2026-12-30)
+# HSE-Hub Draft PR — AI 위험성평가 모바일 실사용 UX·문구·순서·위험도 매트릭스 개선 (2026-12-30)
+
+> **R3 (2026-12-30)**: 릴리 `#8211623878` 보완 — 4/5단계 등급에서도 이름 의미·점수 범위가 모순이면 중립색 + 등급 기준 확인 안내.
+> `api/jsa-analyze.js` 무료 모델 변경분은 이 PR 에서 **분리(원복, `main` 과 diff 0)** — 별도 API 게이트 후속으로 넘겼습니다(§R3 참고).
 
 민기님 아이폰 실기기 실사용 제보(`IMG_0351`~`IMG_0361`, 2026-12-30 13:12 KST) 5건 + 추가 요청 1건
 (2026-12-30 13:19 KST "빈도강도는 위험도 매트릭스도 같이 볼수있어야할것 같은데…")을 반영한 오프라인 수정입니다.
 
 - 범위: `0원 · 오프라인 · Draft PR 유지 · main 병합/운영 배포 금지 · 유료 API 0`
 - 기준: `origin/main` `127803a` (PR #65 `046770f`·PR #75 포함)
-- 변경 파일: `jsa.html`, `js/jsa.js`, `js/jsa-eval.js`, `api/jsa-analyze.js`, `tests/jsa-eval-formats-ux.test.mjs`(기대값 1줄 정합), `tests/jsa-mobile-ux-20261230.test.mjs`(신규 40건)
+- 변경 파일(R3 기준): `jsa.html`, `js/jsa.js`, `js/jsa-eval.js`, `tests/jsa-eval-formats-ux.test.mjs`(기대값 1줄 정합), `tests/jsa-mobile-ux-20261230.test.mjs`, `deliverables/pr-jsa-mobile-ux-20261230/` — **`api/jsa-analyze.js` 변경 없음(R3 분리, main 과 동일)**
 
 ## 반영 내용
 
@@ -96,3 +99,28 @@
 ### R2 변경 파일
 - `js/jsa-eval.js` (매트릭스 보류 분리·색상 기준), `jsa.html` (`.evmx-hold` CSS), `tests/jsa-mobile-ux-20261230.test.mjs`, `deliverables/pr-jsa-mobile-ux-20261230/` (README·result.json·스크린샷)
 - `api/jsa-analyze.js` 변경 없음
+
+---
+
+## R3 보완 (2026-12-30 · 릴리 `#8211623878` `4+ GRADE RESIDUAL HOLD` · `api` 분리)
+
+경계: `0원 · 오프라인 · Draft PR #76 유지 · main 병합/운영 배포 금지 · 유료 API/외부 실호출 0 · RELEASE HOLD`
+
+### (1) 4/5단계 등급 모순 색상 — `js/jsa-eval.js` `matrixGradeConflict`·`matrixGradeOrder`·`matrixGradeRuleConflict`·`matrixGradeTone`
+- 이전: `matrixGradeTone` 이 이름 의미와 점수 범위 순위의 모순을 `n <= 3` 일 때만 감지 → 4단계 이상 회사 맞춤 규칙 `[높음 1~2, 중상 3~4, 중하 5~6, 낮음 7~9]` 에서 9점 「낮음」이 초록(안심 색)·1점 「높음」이 빨강으로 칠해짐.
+- 보완: 4단계 이상(`n >= 4`)에서도 **점수 범위 오름차순으로 놓았을 때 등급 이름 의미(낮음 0 < 보통 1 < 높음 2)가 뒤로 갈수록 낮아지거나**(예: 낮은 점수=높음·높은 점수=낮음), **가장 낮은 범위가 「높음」이거나 가장 높은 범위가 「낮음」이면** 모순으로 판정 → **모든 칸 중립색 `evmx-g9`** (`data-evmx-tone=-1`).
+- 모순이면 매트릭스 아래 **등급 기준 확인 안내**(`.evmx-rulecheck[data-evmx-rulecheck="1"]`): `⚠ 등급 기준 확인 필요 — 등급 이름(높음·낮음)과 점수 범위 순서가 서로 맞지 않아 매트릭스 칸 색을 중립색으로 표시했습니다. 「등급 기준」에서 등급 이름과 점수 범위를 확인해 주세요. 이 칸의 점수·등급 글자는 규칙대로 계산한 값 그대로입니다.`
+- 정상 4/5단계 오름차순 규칙(예: `[낮음 1~2, 중하 3~4, 중상 5~6, 높음 7~9]`, `[낮음 1~2, 보통 3~4, 높음 5~7, 매우높음 8~9]`, `[매우낮음 1~2, 낮음 3~4, 보통 5~6, 높음 7~8, 매우높음 9]`)은 **색 그대로 보존** — 모순 안내 없음. `n <= 3` 규칙(역순 3단계·2단계 모순)은 R2 그대로.
+- **점수·등급 계산(`evalScore`)·확정 게이트·저장·출력 데이터 변경 0** — 표시 색과 안내만.
+- CSS: `jsa.html` `.evmx-rulecheck` 추가.
+
+### (2) `api/jsa-analyze.js` 분리 — PR #76 은 순수 프런트(매트릭스/UI)만
+- PR #76 에서 `api/jsa-analyze.js` 를 `origin/main` 과 **동일하게 원복**(diff 0). 무료 모델 폴백 변경(OpenRouter 공평 배분·Groq 일시 실패 재시도·Gemini 5xx 재시도·`serverDetail`)은 **별도 API 게이트 후속 이슈/PR** 로 분리합니다.
+- `tests/jsa-mobile-ux-20261230.test.mjs` 에서도 서버 API 직접 실행(Part 1·1b, 31건)을 제거 — 이 테스트 파일은 서버 API 를 실행하지 않습니다.
+- 릴리 R2 확인대로 운영 env override 는 실제 호출/운영 env 확인 전까지 확정 불가한 별도 게이트입니다. (분리된 패치는 `work/hse-hub-pr76-r3/api-split-followup/` 에 보관)
+
+### R3 테스트 결과 (0원 · 오프라인 · 헤드리스 Chromium)
+- `tests/jsa-mobile-ux-20261230.test.mjs` **54/54 PASS** — [2] 16 · [3] 14 · [4] 6 · [5] 18(보류 분리 6 · 역순/불명확 3 · R3 4/5단계 모순·정상 6 + 390px 넘침 확인 2 + 콘솔 0 1)
+- `tests/jsa-eval.test.mjs` **172/172 PASS** · `tests/jsa-ai-budget.test.mjs` **28/28 PASS**(원복된 main API 기준)
+- R3 스크린샷: `screens/mobile-390-matrix-rulecheck.png` — 390px 매트릭스, 4단계 모순 규칙에서 9칸 중립색 + 등급 기준 확인 안내(넘침 346px ≤ 358px)
+

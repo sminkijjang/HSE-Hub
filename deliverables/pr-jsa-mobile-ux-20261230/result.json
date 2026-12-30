@@ -1,6 +1,6 @@
 {
   "task_id": "HSE-JSA-MOBILE-UX-01",
-  "revision": "R2",
+  "revision": "R3",
   "date": "2026-12-30",
   "base_main": "414dc71",
   "branch": "pickle/jsa-mobile-ux-20261230",
@@ -8,32 +8,39 @@
   "release_hold": true,
   "cost_krw": 0,
   "tests": {
-    "tests/jsa-mobile-ux-20261230.test.mjs": { "passed": 78, "failed": 0, "note": "R1 40 + R2 38 (API 표적 25[1b] · 매트릭스 결함 표적 11[5] · [2]/[3] 확정·보류 확인 2); HSE_AI_PERSISTENT_LIMIT=offline-test-only" },
-    "tests/jsa-eval.test.mjs": { "passed": 172, "failed": 0 },
-    "tests/jsa-ai-budget.test.mjs": { "passed": 28, "failed": 0, "note": "R1 실행값 · R2 api/jsa-analyze.js 변경 없음" },
-    "tests/jsa-eval-formats-ux.test.mjs": { "passed": 366, "failed": 0, "note": "R1 실행값 · R2 미변경 영역" },
+    "tests/jsa-mobile-ux-20261230.test.mjs": { "passed": 54, "failed": 0, "note": "R1 UI 40 + R2 매트릭스 결함 표적 + R3 4/5단계 모순·정상 7건; 서버 API 직접 실행(Part 1·1b 31건)은 API 분리와 함께 제거 · HSE_AI_PERSISTENT_LIMIT=offline-test-only" },
+    "tests/jsa-eval.test.mjs": { "passed": 172, "failed": 0, "note": "R3 재실행" },
+    "tests/jsa-ai-budget.test.mjs": { "passed": 28, "failed": 0, "note": "R3 재실행 (원복된 main api/jsa-analyze.js 기준)" },
+    "tests/jsa-eval-formats-ux.test.mjs": { "passed": 366, "failed": 0, "note": "R1 실행값 · R3 미변경 영역" },
     "tests/jsa-r7-method-projection.test.mjs": { "passed": 10, "failed": 0, "note": "R1 실행값" },
     "tests/jsa-r8-coverage-formfit.test.mjs": { "passed": 45, "failed": 0, "note": "R1 실행값" },
     "tests/jsa-r9-unique-source-ids.test.mjs": { "passed": 28, "failed": 0, "note": "R1 실행값" },
     "tests/jsa-multi-hazards.test.mjs": { "passed": 14, "failed": 0, "note": "R1 실행값" },
     "tests/jsa-batch.test.mjs": { "passed": 29, "failed": 1, "note": "R1 참고: pre-existing on baseline main 046770f (individual PDF button click timeout), unrelated" }
   },
+  "r3_fixes": [
+    "4/5단계(지원하는 모든 등급 수)에서 등급 이름 의미와 점수 범위 순서가 모순이면(예: [높음 1~2, 중상 3~4, 중하 5~6, 낮음 7~9]) 모든 칸 중립색(evmx-g9) + 매트릭스 아래 「등급 기준 확인」 안내(.evmx-rulecheck)",
+    "정상 4단계·5단계 오름차순 회사 맞춤 규칙은 색 보존(오판 없음) — 예: [낮음 1~2, 중하 3~4, 중상 5~6, 높음 7~9], [낮음 1~2, 보통 3~4, 높음 5~7, 매우높음 8~9], [매우낮음 1~2, 낮음 3~4, 보통 5~6, 높음 7~8, 매우높음 9]",
+    "api/jsa-analyze.js 를 origin/main 과 동일하게 원복(PR #76 순수 프런트/매트릭스 유지) — 무료 모델 폴백 변경은 별도 API 게이트 후속으로 분리",
+    "tests/jsa-mobile-ux-20261230.test.mjs 에서 서버 API 직접 실행(Part 1·1b 31건) 제거, R3 표적 7건 추가"
+  ],
   "r2_fixes": [
     "매트릭스 확정/보류 건수 분리: 확정(score·grade 있음 + evalIssue/evalPending/pending 없음 + 미확인 기본값 없음 + 규칙 계산 일치) 행만 칸 배지에 세고, 매트릭스 하단에 사유별 보류·미확정 건수 안내 (셀 규칙 점수·등급·색 유지)",
-    "매트릭스 색상 기준: grades 배열 인덱스 대신 검증된 점수 범위 + 등급 이름 의미로 초록/노랑/빨강 결정, 이름·범위가 어긋나거나 기준 문제가 있으면 중립색 evmx-g9",
-    "api/jsa-analyze.js 표적 확인(코드 변경 없음): 기본 무료 모델 route · env override(JSA_MODEL 등)로 비무료 모델 지정 가능(무료 allowlist 없음) · 재시도 상한 Gemini 6 + Groq 2 + OpenRouter 3 = 11회 · timeout 106.5초 ≤ 110초 · 전송 동의(aiRoute free/byok, fallbackToServer opt-in) · maxDuration 120초"
+    "매트릭스 색상 기준: grades 배열 인덱스 대신 검증된 점수 범위 + 등급 이름 의미로 초록/노랑/빨강 결정, 이름·범위가 어긋나거나 기준 문제가 있으면 중립색 evmx-g9"
   ],
   "changes": [
     "기법별 JSA→위험성평가 문구 동적화 (생성 방식 선택·안내·버튼·내 양식으로 출력·생성된 목록 제목)",
     "화면 순서: ③ AI 분석 결과 → ④ 평가표 → ⑤ 표준 양식 미리보기·출력 (번호·안내 문구 정합)",
     "모바일 평가표 select 13px / 태블릿 표 11px (전역 16px !important 우회) · 잘림 없음",
     "치명 위험 보류(위험도 —) 카드 내 안내 + 빈 등급 칸 기본값 배지 제거 (의도된 보류임을 명시)",
-    "무료 AI 폴백: OpenRouter 무료 모델 공평 시간 배분 · Groq 일시 실패 1회 재시도(429 제외) · Gemini 5xx 재시도 · serverDetail 기록",
     "위험도 매트릭스(빈도×강도·빈도/강도 축이 있는 custom): 점수·등급 색·건수 배지, 실시간 갱신, 390px 대응",
     "R2: 매트릭스 확정/보류 건수 분리 + 하단 보류·미확정 안내",
-    "R2: 매트릭스 색상 기준을 등급 의미·점수 범위 기반으로(역순 grades 대응, 불명확 시 중립색)"
+    "R2: 매트릭스 색상 기준을 등급 의미·점수 범위 기반으로(역순 grades 대응, 불명확 시 중립색)",
+    "R3: 4/5단계 등급 모순 감지(중립색 + 등급 기준 확인 안내), 정상 4/5단계 색 보존",
+    "R3: api/jsa-analyze.js 무료 모델 변경분 분리(원복) — 별도 API 게이트 후속"
   ],
   "screens": [
+    "screens/mobile-390-matrix-rulecheck.png",
     "screens/mobile-390-freqsev-eval-matrix.png",
     "screens/mobile-390-freqsev-eval-matrix-viewport.png",
     "screens/mobile-390-freqsev-result.png",

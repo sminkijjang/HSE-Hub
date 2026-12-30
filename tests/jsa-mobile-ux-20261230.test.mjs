@@ -1,5 +1,5 @@
 /* ============================================================================
-   HSE-Hub — AI 위험성평가 모바일 실사용 UX·문구·순서·폴백 회귀 (2026-12-30)
+   HSE-Hub — AI 위험성평가 모바일 실사용 UX·문구·순서·매트릭스 회귀 (2026-12-30)
 
    민기님 아이폰 실기기 제보(IMG_0351~0361) + 추가 요청 반영 확인
      ① 기법별 문구 동적화: JSA가 아닌 기법(빈도×강도·체크리스트 등)을 고르면
@@ -8,23 +8,21 @@
      ③ 모바일 평가표 select 글자 크기 13px·잘림 없음(전역 16px !important 우회).
      ④ 위험도 「—」 누락: 치명 위험 + 미확인 기본값은 의도된 보류 — 카드 안에 보류 안내를 보여 주고
         빈 등급 칸에 「기본값」 배지를 붙이지 않는다.
-     ⑤ 무료 AI 폴백: OpenRouter 무료 모델 3개 공평 배분 · Groq 일시 실패 1회 재시도(429 제외) ·
-        Gemini 5xx 재시도 · 실패 응답에 시도 사유(serverDetail).
-     ⑥ 위험도 매트릭스: 빈도×강도 기법에서 세로 빈도·가로 강도 칸에 점수·등급 색·건수 배지,
+     ⑤ 위험도 매트릭스: 빈도×강도 기법에서 세로 빈도·가로 강도 칸에 점수·등급 색·건수 배지,
         행을 고치면 건수 즉시 갱신, 390px 모바일에서도 한눈에 들어온다.
+     ⑥ 매트릭스 색상 기준(R2·R3): 등급 배열 순서가 아니라 등급 이름 의미와 점수 범위로 색을 정하고,
+        3단계 이하 및 4/5단계에서 이름 의미와 점수 범위가 모순이면 중립색 + 등급 기준 확인 안내.
+     (API 무료 AI 폴백 변경은 PR #76 에서 분리 — 별도 API 게이트 후속. 이 파일은 서버 API를 실행하지 않는다.)
 
    실행
      PLAYWRIGHT_CORE=… PW_EXE=… node tests/jsa-mobile-ux-20261230.test.mjs
-     (외부 AI 호출 없음 · /api/* 는 페이지/가상 시계에서 가로챈다 · 유료 API 0)
+     (외부 AI 호출 없음 · /api/* 는 페이지에서 가로챈다 · 유료 API 0)
    ========================================================================== */
 import assert from 'node:assert';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createRequire } from 'node:module';
-
-const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SHOTS = process.env.MOBILE_UX_SHOTS || path.join(ROOT, 'deliverables', 'pr-jsa-mobile-ux-20261230', 'screens');
 fs.mkdirSync(SHOTS, { recursive: true });
@@ -64,116 +62,6 @@ function ok(cond, label, detail) {
   else { fail++; failures.push(label); console.log('FAIL  ' + label + (detail !== undefined ? '  — ' + JSON.stringify(detail) : '')); }
 }
 function eq(a, b, label) { ok(JSON.stringify(a) === JSON.stringify(b), label, a); }
-
-/* ============================================================================
-   Part 1 — 서버 무료 AI 폴백 (가상 시계 · api/jsa-analyze.js 직접 실행)
-   ========================================================================== */
-const API_DIR = path.join(ROOT, 'api');
-const HANDLER = path.join(API_DIR, 'jsa-analyze.js');
-const GuardAuth = require(path.join(ROOT, 'tests', 'helpers', 'sec05a-test-auth.cjs'));
-GuardAuth.installEnv();
-
-const START = Date.UTC(2026, 11, 30, 4, 0, 0);
-let now = START;
-const realNow = Date.now;
-Date.now = () => now;
-const timers = new Map();
-let tid = 0;
-const realSetTimeout = globalThis.setTimeout;
-const realClearTimeout = globalThis.clearTimeout;
-let inVirtual = false;
-globalThis.setTimeout = (fn, ms) => {
-  if (!inVirtual) return realSetTimeout(fn, ms);
-  const id = ++tid; timers.set(id, { fn, due: now + Math.max(0, ms | 0) }); return id;
-};
-globalThis.clearTimeout = (id) => (inVirtual ? timers.delete(id) : realClearTimeout(id));
-const nextDue = () => { let b = null; for (const [id, x] of timers) if (!b || x.due < b.due || (x.due === b.due && id < b.id)) b = { id, ...x }; return b; };
-/* Part 1(가상 시계)에서만 runAnalyze 가 잠깐 가상 시계를 켠다 — 브라우저(Playwright)는 실제 타이머를 쓴다 */
-
-const GOOD = {
-  summary: '컨베이어 롤러 교체. 방호덮개가 열려 있다.',
-  flow: ['1. 작업허가', '2. LOTO', '3. 덮개 해체', '4. 롤러 교체', '5. 복구·재가동'],
-  phases: [
-    { phase: '1. 작업전', rows: [{ task: 'LOTO', hazard: '재가동 끼임', measure: '전원 차단·잠금', evidence: '입력정보 기반' }] },
-    { phase: '2. 작업시', rows: [{ task: '교체', hazard: '협착', measure: '공구 사용', evidence: '입력정보 기반' }] },
-    { phase: '3. 작업종료 후', rows: [{ task: '복구', hazard: '재가동', measure: '방호장치 확인', evidence: '입력정보 기반' }] }
-  ],
-  observed: ['컨베이어'], needCheck: ['프레임 사이 확인'], ppe: ['안전화'], tools: ['렌치']
-};
-const TEXT_BODY = {
-  detailLevel: 'simple',
-  meta: { taskName: '컨베이어 롤러 교체', taskSummary: '컨베이어 롤러 교체 작업.', equipment: '컨베이어(CV-201)' },
-  photos: []
-};
-/* 영상 8프레임 본문 (유효 JPEG) */
-function jpegBuf() {
-  return Buffer.concat([
-    Buffer.from([0xFF, 0xD8]),
-    Buffer.from([0xFF, 0xC0, 0, 11, 8, 0x02, 0x58, 0x03, 0x20, 1, 1, 0x11, 0]),
-    Buffer.from([0xFF, 0xDA, 0, 8, 1, 1, 0, 0, 0x3F, 0]), Buffer.from([0x12, 0x34, 0x56]), Buffer.from([0xFF, 0xD9])
-  ]);
-}
-const REAL_FRAME_B64 = jpegBuf().toString('base64');
-const videoBody = (n, detail) => ({
-  detailLevel: detail || 'detailed', sourceType: 'video',
-  frameTimestamps: Array.from({ length: n }, (_, i) => +(i * (16 / n)).toFixed(1)),
-  meta: { taskName: '크레인 화물 인양' },
-  photos: Array.from({ length: n }, (_, i) => ({ name: '영상 00분' + String(Math.floor(i * (16 / n))).padStart(2, '0') + '초', mimeType: 'image/jpeg', data: REAL_FRAME_B64 }))
-});
-
-const MODEL_ENVS = ['JSA_MODEL', 'JSA_GROQ_MODEL', 'JSA_OPENROUTER_MODEL', 'JSA_GROQ_TEXT_MODEL'];
-async function runAnalyze(scn) {
-  now = START; timers.clear();
-  inVirtual = true;
-  Date.now = () => now;
-  const calls = [];
-  const payloadFor = (kind) => (kind === 'gemini'
-    ? { ok: true, status: 200, text: async () => JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(GOOD) }] }, finishReason: 'STOP' }] }) }
-    : { ok: true, status: 200, text: async () => JSON.stringify({ choices: [{ message: { content: JSON.stringify(GOOD) }, finish_reason: 'stop' }] }) });
-  globalThis.fetch = async (url, opts) => {
-    const kind = /generativelanguage/.test(url) ? 'gemini' : /api\.groq\.com/.test(url) ? 'groq' : /openrouter\.ai/.test(url) ? 'openrouter' : /api\.openai\.com/.test(url) ? 'openai' : 'other';
-    let model = '';
-    try { model = JSON.parse(String(opts.body || '{}')).model || ''; } catch (e) { /* gemini 는 URL 에 모델 */ }
-    if (!model) { const m = /\/models\/([^/]+):/.exec(String(url)); model = m ? m[1] : ''; }
-    const call = { kind, model, at: now - START, aborted: false, headers: Object.assign({}, opts.headers || {}), bodyText: String(opts.body || ''), url: String(url) };
-    calls.push(call);
-    if (opts.signal) opts.signal.addEventListener('abort', () => { call.aborted = true; }, { once: true });
-    const nth = calls.filter((c) => c.kind === kind).length;
-    const spec = typeof scn[kind] === 'function' ? scn[kind]({ model, nth, kind }) : (scn[kind] || { mode: 'hang' });
-    if (!spec) return new Promise((_, rej) => { const err = new Error('aborted'); const fire = () => rej(err); if (opts.signal && opts.signal.aborted) return fire(); if (opts.signal) opts.signal.addEventListener('abort', fire, { once: true }); });
-    if (spec.mode === 'hang') {
-      return new Promise((_, rej) => { const err = new Error('aborted'); const fire = () => rej(err); if (opts.signal && opts.signal.aborted) return fire(); if (opts.signal) opts.signal.addEventListener('abort', fire, { once: true }); });
-    }
-    if (spec.mode === 'status') return { ok: false, status: spec.status, text: async () => JSON.stringify({ error: { message: 'err ' + spec.status } }) };
-    return payloadFor(kind);
-  };
-  for (const k of Object.keys(require.cache)) if (k.startsWith(API_DIR)) delete require.cache[k];
-  process.env.GEMINI_API_KEY = 'x'; process.env.GROQ_API_KEY = 'x'; process.env.OPENROUTER_API_KEY = 'x';
-  if (scn.hedgeMs == null) delete process.env.JSA_HEDGE_MS; else process.env.JSA_HEDGE_MS = String(scn.hedgeMs);
-  /* 모델 환경 override — 기본 실행에서는 지우고, 표적 시험(scn.modelEnv)에서만 잠시 지정한다 */
-  for (const k of MODEL_ENVS) delete process.env[k];
-  if (scn.modelEnv) for (const k of Object.keys(scn.modelEnv)) process.env[k] = String(scn.modelEnv[k]);
-  const handler = require(HANDLER);
-  GuardAuth.installRoleResolver(require(path.join(API_DIR, '_guard.js')), 'member');
-  let out = null;
-  const res = { statusCode: 200, headers: {}, setHeader() { }, status(c) { this.statusCode = c; return this; }, json(o) { out = o; return this; }, end() { } };
-  const req = { method: 'POST', headers: Object.assign({ 'content-type': 'application/json' }, GuardAuth.authHeader()), body: scn.body || TEXT_BODY, socket: { remoteAddress: '10.9.9.9' } };
-  let done = false;
-  const p = Promise.resolve(handler(req, res)).then(() => { done = true; }, () => { done = true; });
-  const guard = realNow() + 15000;
-  while (!done && realNow() < guard) {
-    await new Promise((r) => setImmediate(r));
-    if (done) break;
-    const d = nextDue();
-    if (d) { timers.delete(d.id); now = Math.max(now, d.due); d.fn(); }
-  }
-  await p;
-  const elapsed = (now - START) / 1000;
-  for (const k of MODEL_ENVS) delete process.env[k];
-  Date.now = realNow;
-  inVirtual = false;
-  return { status: res.statusCode, out: out || {}, calls, elapsed, count: calls.reduce((a, c) => (a[c.kind] = (a[c.kind] || 0) + 1, a), {}) };
-}
 
 /* ============================================================================
    Part 2 — 브라우저 (390×844 모바일 · 1440×900 PC)
@@ -247,144 +135,6 @@ const pw = await loadPlaywright();
 const browser = await pw.chromium.launch({ executablePath: process.env.PW_EXE || undefined, args: ['--no-sandbox'] });
 
 try {
-  /* ======================================================= Part 1. 서버 폴백 */
-  console.log('\n[1] 서버 무료 AI 폴백 — 공평 배분 · 일시 실패 재시도 · 시도 사유');
-  {
-    /* 1-1. OpenRouter 무료 모델 3개 중 앞 두 개가 무응답이어도 세 번째가 차례를 받는다 */
-    const S1 = await runAnalyze({
-      body: videoBody(8, 'detailed'),
-      gemini: { mode: 'hang' },
-      groq: { mode: 'status', status: 429 },
-      openrouter: ({ model }) => (/gemma-4-26b/.test(model) ? { mode: 'ok' } : { mode: 'hang' })
-    });
-    ok(S1.out.ok === true && S1.out.provider === 'openrouter' && /gemma-4-26b/.test(String(S1.out.model)), '앞 무료 모델 2개 무응답 → 세 번째 OpenRouter 무료 모델로 성공', [S1.out.ok, S1.out.provider, S1.out.model]);
-    ok((S1.count.openrouter || 0) === 3 && S1.elapsed <= 110, 'OpenRouter 무료 모델 3개 모두 시도 · 예산 110초 안', [S1.count.openrouter, S1.elapsed]);
-
-    /* 1-2. Groq 일시 타임아웃 → 같은 모델 1회 재시도로 성공 (무료 호출 1회 추가) */
-    const S2 = await runAnalyze({
-      body: TEXT_BODY,
-      gemini: { mode: 'hang' },
-      groq: ({ nth }) => (nth === 1 ? { mode: 'hang' } : { mode: 'ok' })
-    });
-    ok(S2.out.ok === true && S2.out.provider === 'groq' && (S2.count.groq || 0) === 2, 'Groq 첫 호출 타임아웃 → 1회 재시도 성공', [S2.out.provider, S2.count.groq, S2.elapsed]);
-
-    /* 1-3. Groq 429(한도)는 재시도하지 않고 다음 무료 제공자로 */
-    const S3 = await runAnalyze({
-      body: TEXT_BODY,
-      gemini: { mode: 'hang' },
-      groq: { mode: 'status', status: 429 },
-      openrouter: { mode: 'ok' }
-    });
-    ok(S3.out.ok === true && S3.out.provider === 'openrouter' && (S3.count.groq || 0) === 1, 'Groq 429 → 재시도 없이 OpenRouter 로 폴백', [S3.count.groq, S3.out.provider]);
-
-    /* 1-4. Gemini 503 → 같은 모델 1회 재시도 후 실패 시 다음 모델 */
-    let g503 = 0;
-    const S4 = await runAnalyze({
-      body: TEXT_BODY,
-      gemini: ({ nth }) => (nth === 1 && g503++ < 1 ? { mode: 'status', status: 503 } : { mode: 'ok' }),
-      groq: { mode: 'status', status: 429 },
-      openrouter: { mode: 'status', status: 429 }
-    });
-    ok(S4.out.ok === true && S4.out.provider === 'gemini' && (S4.count.gemini || 0) === 2, 'Gemini 503 → 같은 모델 1회 재시도 후 성공', [S4.count.gemini, S4.out.provider]);
-
-    /* 1-5. 전부 실패 → 실패 응답에 시도 사유(serverDetail)가 남는다 */
-    const S5 = await runAnalyze({
-      body: TEXT_BODY,
-      gemini: { mode: 'status', status: 429 },
-      groq: { mode: 'status', status: 429 },
-      openrouter: { mode: 'status', status: 429 }
-    });
-    ok(S5.out.ok === false && S5.out.error === 'ai_failed' && /groq|openrouter/.test(String(S5.out.serverDetail || '')), '전부 실패해도 200 + 빈 뼈대 · serverDetail 에 시도 사유 기록', String(S5.out.serverDetail || '').slice(0, 80));
-  }
-
-  /* ======================================================= Part 1b. API 표적 확인 (합성 · 외부 실호출 0)
-     릴리 PR76 #8210800780 요청: timeout/429/503 · 무료 모델 route 제한 · 사용자 전송 동의 · 최대 시간.
-     운영 실호출 없이 fetch 스텁·가상 시계만으로 api/jsa-analyze.js 를 직접 실행한다. */
-  console.log('\n[1b] API 표적 확인 — 무료 모델 route · 환경 override · timeout/429 · 전송 동의 · 최대 시간');
-  {
-    /* 1b-1. 기본 설정(override 없음)의 무료 모델 route — 기본 목록 밖 모델은 호출되지 않는다 */
-    const R1 = await runAnalyze({
-      body: TEXT_BODY,
-      gemini: { mode: 'hang' }, groq: { mode: 'status', status: 429 }, openrouter: { mode: 'status', status: 429 }
-    });
-    const gModels = [...new Set(R1.calls.filter((c) => c.kind === 'gemini').map((c) => c.model))];
-    const gqModels = [...new Set(R1.calls.filter((c) => c.kind === 'groq').map((c) => c.model))];
-    const orModels = [...new Set(R1.calls.filter((c) => c.kind === 'openrouter').map((c) => c.model))];
-    ok(gModels.length >= 1 && gModels.every((m) => m === 'gemini-3.5-flash' || m === 'gemini-3.6-flash' || m === 'gemini-3.5-flash-lite'), '기본 Gemini route = 무료 Flash 목록만', gModels);
-    eq(gqModels, ['qwen/qwen3.8-27b'], '기본 Groq 비전 route = qwen/qwen3.8-27b 한 개');
-    ok(orModels.length === 3 && orModels.every((m) => /:free$/.test(m)), '기본 OpenRouter 비전 route = :free 모델 3개만', orModels);
-    ok(R1.calls.every((c) => c.kind !== 'other' && c.kind !== 'openai'), '목록 밖 제공자·모델 호출 0', R1.calls.map((c) => c.kind + ':' + c.model).slice(0, 3));
-
-    /* 1b-2. 환경 override — 모델 이름을 그대로 쓴다(무료 allowlist·:free 강제 없음). 운영 env 확인 전 무료 단정 금지 근거 */
-    const R2 = await runAnalyze({
-      body: TEXT_BODY, modelEnv: { JSA_MODEL: 'gemini-3-pro-paid-synthetic', JSA_GROQ_MODEL: 'paid-groq-vision-synthetic', JSA_OPENROUTER_MODEL: 'anthropic/paid-model-synthetic' },
-      gemini: { mode: 'ok' }
-    });
-    ok(R2.out.ok === true && R2.calls[0] && R2.calls[0].model === 'gemini-3-pro-paid-synthetic', 'JSA_MODEL override 는 무료 검사 없이 이름을 그대로 호출한다(환경변수로 비무료 모델 지정 가능)', R2.calls[0] && R2.calls[0].model);
-    ok(!/gemini-3\.5-flash/.test(R2.calls.map((c) => c.model).join(',')), 'JSA_MODEL override 가 있으면 기본 무료 목록은 쓰이지 않는다', R2.calls.map((c) => c.model));
-
-    /* 1b-3. timeout — 전부 무응답이어도 최대 시간(110초 예산) 안에서 끝나고 빈 뼈대로 200 */
-    const R3 = await runAnalyze({ body: TEXT_BODY, gemini: { mode: 'hang' }, groq: { mode: 'hang' }, openrouter: { mode: 'hang' } });
-    ok(R3.status === 200 && R3.out.ok === false && R3.out.error === 'ai_failed', 'timeout: 전부 무응답 → 200 ai_failed(빈 뼈대)', [R3.status, R3.out.ok, R3.out.error]);
-    ok(R3.elapsed <= 110, 'timeout: 최대 시간 110초 예산 안 (BUDGET_MS 기본 110000)', R3.elapsed);
-    ok(R3.calls.length <= 11, 'timeout: 무료 호출 상한(Gemini 3모델×2 + Groq 1모델×2 + OpenRouter 3모델) 이내', R3.calls.length);
-    ok(/groq|openrouter|gemini/.test(String(R3.out.serverDetail || '')), 'timeout: 실패 응답 serverDetail 에 시도 사유 기록', String(R3.out.serverDetail || '').slice(0, 60));
-
-    /* 1b-4. 429 — Gemini 는 같은 모델 1회 재시도(모델 3개 × 최대 2회), Groq 은 재시도 없음 */
-    const R4 = await runAnalyze({
-      body: TEXT_BODY,
-      gemini: { mode: 'status', status: 429 }, groq: { mode: 'status', status: 429 }, openrouter: { mode: 'status', status: 429 }
-    });
-    ok((R4.count.gemini || 0) === 6, '429: Gemini 무료 모델 3개 × 1회 재시도 = 최대 6회 호출', R4.count.gemini);
-    ok((R4.count.groq || 0) === 1, '429: Groq 한도 응답은 재시도하지 않는다(1회)', R4.count.groq);
-    ok((R4.count.openrouter || 0) === 3 && R4.out.ok === false, '429: OpenRouter :free 3개 시도 후 200 ai_failed', [R4.count.openrouter, R4.out.ok]);
-
-    /* 1b-5. 503 — Gemini 일시 장애 1회 재시도 경로(전부 503 이면 429 와 같은 상한 6회) */
-    const R5 = await runAnalyze({
-      body: TEXT_BODY,
-      gemini: { mode: 'status', status: 503 }, groq: { mode: 'status', status: 503 }, openrouter: { mode: 'status', status: 429 }
-    });
-    ok((R5.count.gemini || 0) === 6, '503: Gemini 일시 장애도 모델당 1회 재시도(최대 6회)', R5.count.gemini);
-    ok((R5.count.groq || 0) === 2, '503: Groq 5xx 는 같은 모델 1회 재시도(2회)', R5.count.groq);
-
-    /* 1b-6. 전송 동의 — aiRoute='free' 면 userKey 가 함께 와도 개인 키를 쓰지 않는다(서버 무료 키만) */
-    const SYN_USER_KEY = 'sec-synthetic-user-key-00000001';
-    const R6 = await runAnalyze({
-      body: Object.assign({}, TEXT_BODY, { aiRoute: 'free', userKey: { provider: 'openai', apiKey: SYN_USER_KEY }, fallbackToServer: true }),
-      gemini: { mode: 'ok' }
-    });
-    ok(R6.out.ok === true && R6.out.provider === 'gemini' && !R6.out.usedUserKey, 'aiRoute=free: userKey 가 와도 개인 키 경로를 타지 않는다(무료 경로)', [R6.out.provider, R6.out.usedUserKey]);
-    ok((R6.count.openai || 0) === 0 && R6.calls.every((c) => !JSON.stringify(c.headers).includes(SYN_USER_KEY) && !c.bodyText.includes(SYN_USER_KEY)), 'aiRoute=free: 개인 키는 어떤 요청에도 싣지 않는다');
-
-    /* 1b-7. 전송 동의 — aiRoute='byok' 인데 키가 없으면 무음 무료 전환 없이 명시적 오류(외부 호출 0) */
-    const R7 = await runAnalyze({ body: Object.assign({}, TEXT_BODY, { aiRoute: 'byok' }), gemini: { mode: 'ok' } });
-    ok(R7.status === 200 && R7.out.ok === false && R7.out.error === 'user_key_missing' && R7.calls.length === 0, 'aiRoute=byok + 키 없음 → user_key_missing · 외부 호출 0', [R7.out.error, R7.calls.length]);
-
-    /* 1b-8. 전송 동의 — BYOK 실패 시 자동 전환 동의(fallbackToServer)가 없으면 서버 무료 체인으로 넘어가지 않는다 */
-    const R8 = await runAnalyze({
-      body: Object.assign({}, TEXT_BODY, { aiRoute: 'byok', userKey: { provider: 'gemini', apiKey: SYN_USER_KEY } }),
-      gemini: ({ nth }) => (nth === 1 ? { mode: 'status', status: 401 } : { mode: 'ok' })
-    });
-    ok(R8.out.ok === false && R8.out.error === 'user_key_failed' && R8.out.fallbackOccurred === false, 'BYOK 실패 + 동의 없음 → user_key_failed · fallbackOccurred=false', [R8.out.error, R8.out.fallbackOccurred]);
-    ok((R8.count.gemini || 0) === 1, 'BYOK 실패 + 동의 없음 → 서버 무료 체인 호출 0(개인 키 호출 1회만)', R8.count.gemini);
-    ok(String(R8.calls[0].headers['x-goog-api-key'] || '') === SYN_USER_KEY && !R8.calls[0].bodyText.includes(SYN_USER_KEY), 'BYOK 키는 헤더로만, 응답·본문에 키 원문 없음');
-
-    /* 1b-9. 전송 동의 — fallbackToServer=true 를 명시한 경우에만 서버 무료 체인으로 전환한다 */
-    const R9 = await runAnalyze({
-      body: Object.assign({}, TEXT_BODY, { aiRoute: 'byok', userKey: { provider: 'gemini', apiKey: SYN_USER_KEY }, fallbackToServer: true }),
-      gemini: ({ nth }) => (nth === 1 ? { mode: 'status', status: 401 } : { mode: 'ok' })
-    });
-    ok(R9.out.ok === true && R9.out.provider === 'gemini' && R9.out.fallbackOccurred === true && /자동 전환/.test(String(R9.out.userKeyWarning || '')), 'BYOK 실패 + fallbackToServer=true → 서버 무료 체인 전환 + userKeyWarning', [R9.out.provider, R9.out.fallbackOccurred]);
-
-    /* 1b-10. 정적 계약 — 최대 시간 설정·AI 전송 안내 문구(동의 고지) */
-    const apiSrc = fs.readFileSync(HANDLER, 'utf8');
-    ok(/module\.exports\.config = \{ maxDuration: 120 \}/.test(apiSrc) && /JSA_BUDGET_MS \|\| 110000/.test(apiSrc), 'API 최대 시간: BUDGET_MS 기본 110초 · maxDuration 120초');
-    const htmlSrc = fs.readFileSync(path.join(ROOT, 'jsa.html'), 'utf8');
-    ok(/AI 전송 안내/.test(htmlSrc) && /내 AI 키를 연결한 경우에는 선택한 공급자\(내 계정\)로만 전송됩니다/.test(htmlSrc), '전송 고지: AI 전송 안내·내 키 연결 시 해당 공급자로만 전송 문구 유지');
-    const jsaSrc = fs.readFileSync(path.join(ROOT, 'js', 'jsa.js'), 'utf8');
-    ok(/내 AI 키 상태를 확인하지 못해 요청을 중단했습니다\. 자동 전환하지 않습니다\./.test(jsaSrc), '전송 동의: AI 경로 상태를 확인하지 못하면 자동 전환 없이 요청 중단(클라이언트)');
-  }
-
   /* ======================================================= Part 2. 모바일 390 */
   console.log('\n[2] 390×844 모바일 — 순서(④ 평가표 → ⑤ 미리보기) · 매트릭스 · select 13px');
   {
@@ -608,10 +358,12 @@ try {
     await ctx.close();
   }
 
-  /* ======================================================= Part 5. 매트릭스 결함 2건 표적 (합성 규칙·행)
+  /* ======================================================= Part 5. 매트릭스 결함 2건 + R3 4/5단계 모순 표적 (합성 규칙·행)
      릴리 PR76 #8210800780: (1) 보류/미확정/누락/수동점수 불일치 행은 확정 건수에서 분리 + 하단 안내
-                            (2) grades 배열 순서가 뒤집혀도 색이 뒤바뀌지 않게 의미·점수 범위로 색 결정, 불명확하면 중립색 */
-  console.log('\n[5] 매트릭스 결함 2건 표적 — 보류 분리 · 역순 grades 색상 · 기준 불명확 중립색');
+                            (2) grades 배열 순서가 뒤집혀도 색이 뒤바뀌지 않게 의미·점수 범위로 색 결정, 불명확하면 중립색
+     릴리 PR76 #8211623878 R3: (3) 4/5단계 등급에서도 이름 의미·점수 범위 모순이면 중립색 + 규칙 확인 안내,
+                                정상 4/5단계 오름차순 규칙은 색 보존 */
+  console.log('\n[5] 매트릭스 결함 표적 — 보류 분리 · 역순 grades 색상 · 기준 불명확 중립색 · 4/5단계 모순/정상');
   {
     const { ctx, page, errors } = await newPage(browser, { width: 390, height: 844 }, ANALYSIS_FS);
     await page.goto(u(port), { waitUntil: 'domcontentloaded' });
@@ -633,9 +385,11 @@ try {
           };
         });
         const n = host.querySelector('.evmx-hold');
+        const rc = host.querySelector('.evmx-rulecheck');
         const hint = host.querySelector('.evmx-hint');
         return { confirmed: w && w.getAttribute('data-evmx-confirmed'), excluded: w && w.getAttribute('data-evmx-excluded'), cells,
           hint: hint ? hint.textContent : '',
+          rulecheck: rc ? { text: rc.textContent, attr: rc.getAttribute('data-evmx-rulecheck') } : null,
           note: n ? { text: n.textContent, hold: n.getAttribute('data-evmx-hold'), h: n.getAttribute('data-evmx-hold-hold'), d: n.getAttribute('data-evmx-hold-default'), m: n.getAttribute('data-evmx-hold-missing'), mm: n.getAttribute('data-evmx-hold-mismatch'), u: n.getAttribute('data-evmx-hold-unplaced') } : null };
       }
       /* (1) 보류·미확정 분리 */
@@ -662,7 +416,23 @@ try {
       const Kconf = Object.assign({}, K, { grades: [{ label: '낮음', min: '8', max: '9' }, { label: '높음', min: '1', max: '4' }] });
       const rowsD = [{ freq: '3', sev: '3', score: '9', grade: '낮음' }, { freq: '1', sev: '1', score: '1', grade: '높음' }];
       const D = render(rowsD, Kconf);
-      return { A, B, C, D };
+      /* (3) R3 — 4단계 모순: [높음 1~2, 중상 3~4, 중하 5~6, 낮음 7~9] → 1점 높음·9점 낮음, 안심 색 금지 */
+      const K4bad = Object.assign({}, K, { grades: [{ label: '높음', min: '1', max: '2' }, { label: '중상', min: '3', max: '4' }, { label: '중하', min: '5', max: '6' }, { label: '낮음', min: '7', max: '9' }] });
+      const rowsE = [{ freq: '3', sev: '3', score: '9', grade: '낮음' }, { freq: '1', sev: '1', score: '1', grade: '높음' }];
+      const E = render(rowsE, K4bad);
+      /* (3b) 정상 4단계 오름차순: [낮음 1~2, 중하 3~4, 중상 5~6, 높음 7~9] → 색 보존 */
+      const K4ok = Object.assign({}, K, { grades: [{ label: '낮음', min: '1', max: '2' }, { label: '중하', min: '3', max: '4' }, { label: '중상', min: '5', max: '6' }, { label: '높음', min: '7', max: '9' }] });
+      const rowsF = [{ freq: '3', sev: '3', score: '9', grade: '높음' }, { freq: '2', sev: '2', score: '4', grade: '중하' }, { freq: '1', sev: '1', score: '1', grade: '낮음' }];
+      const F = render(rowsF, K4ok);
+      /* (3c) 정상 4단계(높음·매우높음 꼭대기 둘): [낮음 1~2, 보통 3~4, 높음 5~7, 매우높음 8~9] → 모순 아님 */
+      const K4ok2 = Object.assign({}, K, { grades: [{ label: '낮음', min: '1', max: '2' }, { label: '보통', min: '3', max: '4' }, { label: '높음', min: '5', max: '7' }, { label: '매우높음', min: '8', max: '9' }] });
+      const rowsG = [{ freq: '3', sev: '3', score: '9', grade: '매우높음' }, { freq: '2', sev: '2', score: '4', grade: '보통' }, { freq: '1', sev: '1', score: '1', grade: '낮음' }];
+      const G = render(rowsG, K4ok2);
+      /* (3d) 정상 5단계 오름차순: [매우낮음 1~2, 낮음 3~4, 보통 5~6, 높음 7~8, 매우높음 9] → 색 보존 */
+      const K5ok = Object.assign({}, K, { grades: [{ label: '매우낮음', min: '1', max: '2' }, { label: '낮음', min: '3', max: '4' }, { label: '보통', min: '5', max: '6' }, { label: '높음', min: '7', max: '8' }, { label: '매우높음', min: '9', max: '9' }] });
+      const rowsH = [{ freq: '3', sev: '3', score: '9', grade: '매우높음' }, { freq: '2', sev: '3', score: '6', grade: '보통' }, { freq: '2', sev: '2', score: '4', grade: '낮음' }, { freq: '1', sev: '1', score: '1', grade: '매우낮음' }];
+      const H = render(rowsH, K5ok);
+      return { A, B, C, D, E, F, G, H };
     });
     const A = syn.A;
     ok(A.cells['3x3'].count === 1 && A.cells['1x2'].count === 1, '보류 분리: 확정 행 2건(3·3=9 높음 · 1·2=2 낮음)만 칸 배지로 센다', [A.cells['3x3'].count, A.cells['1x2'].count]);
@@ -674,6 +444,14 @@ try {
     ok(syn.B.cells['3x3'].tone === '2' && /evmx-g2/.test(syn.B.cells['3x3'].cls) && syn.B.cells['2x2'].tone === '1' && /evmx-g1/.test(syn.B.cells['2x2'].cls) && syn.B.cells['1x1'].tone === '0' && /evmx-g0/.test(syn.B.cells['1x1'].cls), '역순 grades[높음7~9, 보통4~6, 낮음1~3]: 9점 높음=빨강 · 4점 보통=노랑 · 1점 낮음=초록', [syn.B.cells['3x3'].cls, syn.B.cells['2x2'].cls, syn.B.cells['1x1'].cls]);
     ok(syn.C.cells['3x3'].tone === '2' && /evmx-g2/.test(syn.C.cells['3x3'].cls) && syn.C.cells['2x2'].tone === '1' && syn.C.cells['1x1'].tone === '0' && /evmx-g0/.test(syn.C.cells['1x1'].cls), '릴리 재현 grades[높음5~9, 보통3~4, 낮음1~2]: 9점 높음=빨강(녹색 아님) · 1점 낮음=초록(빨강 아님)', [syn.C.cells['3x3'].cls, syn.C.cells['1x1'].cls]);
     ok(syn.D.cells['3x3'].tone === '-1' && /evmx-g9/.test(syn.D.cells['3x3'].cls) && syn.D.cells['1x1'].tone === '-1' && /evmx-g9/.test(syn.D.cells['1x1'].cls), '기준 불명확(이름과 점수 범위가 어긋남) → 초록/노랑/빨강 대신 중립색(evmx-g9)', [syn.D.cells['3x3'].cls, syn.D.cells['1x1'].cls]);
+    /* (3) R3 — 4/5단계 모순·정상 */
+    const allNeutralE = Object.keys(syn.E.cells).length === 9 && Object.keys(syn.E.cells).every((k) => syn.E.cells[k].tone === '-1' && /evmx-g9/.test(syn.E.cells[k].cls));
+    ok(allNeutralE, 'R3 4단계 모순[높음1~2, 중상3~4, 중하5~6, 낮음7~9]: 9칸 전부 중립색(evmx-g9) — 초록/노랑/빨강 없음', [syn.E.cells['1x1'].cls, syn.E.cells['3x3'].cls]);
+    ok(syn.E.rulecheck && syn.E.rulecheck.attr === '1' && /등급 기준 확인/.test(syn.E.rulecheck.text) && /중립색/.test(syn.E.rulecheck.text) && /점수 범위/.test(syn.E.rulecheck.text), 'R3 4단계 모순: 매트릭스에 「등급 기준 확인」 안내 표시', syn.E.rulecheck && syn.E.rulecheck.text.slice(0, 60));
+    ok(syn.E.cells['1x1'].score === '1' && syn.E.cells['1x1'].grade === '높음' && syn.E.cells['3x3'].score === '9' && syn.E.cells['3x3'].grade === '낮음', 'R3 4단계 모순: 칸의 점수·등급 글자는 규칙 계산 그대로(1점 높음 · 9점 낮음)', [syn.E.cells['1x1'].score, syn.E.cells['1x1'].grade, syn.E.cells['3x3'].score, syn.E.cells['3x3'].grade]);
+    ok(syn.F.rulecheck === null && syn.F.cells['1x1'].tone === '0' && /evmx-g0/.test(syn.F.cells['1x1'].cls) && syn.F.cells['2x2'].tone === '1' && /evmx-g1/.test(syn.F.cells['2x2'].cls) && syn.F.cells['3x3'].tone === '2' && /evmx-g2/.test(syn.F.cells['3x3'].cls), 'R3 정상 4단계[낮음1~2, 중하3~4, 중상5~6, 높음7~9]: 1점 낮음=초록 · 4점 중하=노랑 · 9점 높음=빨강 보존 · 안내 없음', [syn.F.cells['1x1'].cls, syn.F.cells['2x2'].cls, syn.F.cells['3x3'].cls]);
+    ok(syn.G.rulecheck === null && syn.G.cells['1x1'].tone === '0' && /evmx-g0/.test(syn.G.cells['1x1'].cls) && syn.G.cells['2x2'].tone === '1' && /evmx-g1/.test(syn.G.cells['2x2'].cls) && syn.G.cells['3x3'].tone === '2' && /evmx-g2/.test(syn.G.cells['3x3'].cls), 'R3 정상 4단계[낮음1~2, 보통3~4, 높음5~7, 매우높음8~9]: 높음·매우높음이 한 칸 위여도 정상 색 보존(오판 없음)', [syn.G.cells['1x1'].cls, syn.G.cells['2x2'].cls, syn.G.cells['3x3'].cls]);
+    ok(syn.H.rulecheck === null && syn.H.cells['1x1'].tone === '0' && /evmx-g0/.test(syn.H.cells['1x1'].cls) && syn.H.cells['2x2'].tone === '0' && /evmx-g0/.test(syn.H.cells['2x2'].cls) && syn.H.cells['2x3'].tone === '1' && /evmx-g1/.test(syn.H.cells['2x3'].cls) && syn.H.cells['3x3'].tone === '2' && /evmx-g2/.test(syn.H.cells['3x3'].cls), 'R3 정상 5단계[매우낮음1~2, 낮음3~4, 보통5~6, 높음7~8, 매우높음9]: 1점=초록 · 4점 낮음=초록 · 6점 보통=노랑 · 9점 매우높음=빨강 보존', [syn.H.cells['1x1'].cls, syn.H.cells['2x2'].cls, syn.H.cells['2x3'].cls, syn.H.cells['3x3'].cls]);
     /* 합성 매트릭스를 화면에 붙여 좁은 390px에서 하단 안내가 넘치지 않는지 확인 */
     const noteBox = await page.evaluate((htmlA) => {
       const host = document.createElement('div'); host.id = 'synthMxHost'; host.style.width = '358px'; host.innerHTML = htmlA; document.body.appendChild(host);
@@ -682,6 +460,15 @@ try {
       host.remove(); return out;
     }, await page.evaluate((rows) => window.JSAEval.matrixHtml(rows, { kind: 'freq_sev', formula: '빈도 × 강도', kosha: true, freq: { label: '빈도', items: [{ label: '1', score: '1' }, { label: '2', score: '2' }, { label: '3', score: '3' }] }, sev: { label: '강도', items: [{ label: '1', score: '1' }, { label: '2', score: '2' }, { label: '3', score: '3' }] }, grades: [{ label: '낮음', min: '1', max: '3' }, { label: '보통', min: '4', max: '6' }, { label: '높음', min: '7', max: '9' }] }), [{ freq: '2', sev: '2', score: '', grade: '', evalIssue: 'fatal_unconfirmed' }]));
     ok(noteBox.w <= noteBox.hw, '390px 폭에서 매트릭스 하단 보류 안내가 넘치지 않음', noteBox);
+    /* R3 4단계 모순 매트릭스 — 390px 폭에서 확인 안내가 넘치지 않는지 + 모바일 스크린샷 1장 */
+    const rcBox = await page.evaluate((htmlE) => {
+      const host = document.createElement('div'); host.id = 'synthMxRuleHost'; host.style.width = '358px'; host.innerHTML = htmlE; document.body.appendChild(host);
+      const r = host.querySelector('.evmx-rulecheck').getBoundingClientRect();
+      return { w: Math.round(r.width), hw: Math.round(host.getBoundingClientRect().width), h: Math.round(r.height), cellsNeutral: host.querySelectorAll('td.evmx-g9').length, cellsColored: host.querySelectorAll('td.evmx-g0,td.evmx-g1,td.evmx-g2').length };
+    }, await page.evaluate((rows) => window.JSAEval.matrixHtml(rows, { kind: 'freq_sev', formula: '빈도 × 강도', kosha: true, freq: { label: '빈도', items: [{ label: '1', score: '1' }, { label: '2', score: '2' }, { label: '3', score: '3' }] }, sev: { label: '강도', items: [{ label: '1', score: '1' }, { label: '2', score: '2' }, { label: '3', score: '3' }] }, grades: [{ label: '높음', min: '1', max: '2' }, { label: '중상', min: '3', max: '4' }, { label: '중하', min: '5', max: '6' }, { label: '낮음', min: '7', max: '9' }] }), [{ freq: '3', sev: '3', score: '9', grade: '낮음', scoreSource: 'computed' }, { freq: '1', sev: '1', score: '1', grade: '높음', scoreSource: 'computed' }]));
+    ok(rcBox.w <= rcBox.hw && rcBox.cellsNeutral === 9 && rcBox.cellsColored === 0, '390px 폭에서 R3 등급 기준 확인 안내가 넘치지 않음 · 9칸 모두 중립색', rcBox);
+    await shot(page, '#synthMxRuleHost', 'mobile-390-matrix-rulecheck.png');
+    await page.evaluate(() => { const h = document.getElementById('synthMxRuleHost'); if (h) h.remove(); });
     eq(errors.length, 0, '콘솔 오류 0');
     await ctx.close();
   }
