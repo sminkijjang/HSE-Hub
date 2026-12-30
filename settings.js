@@ -1,5 +1,5 @@
 /* ============================================================
-   HSE Insight Hub — 사이트 설정 로더 (관리자 모드 저장값 반영)
+   K HSE insight HUB — 사이트 설정 로더 (관리자 모드 저장값 반영)
    · Supabase public.site_settings 1행(모든 방문자 읽기)
    · localStorage 캐시 병행 → 오프라인/지연 시에도 즉시 반영
    · 실제 화면 반영은 index.html의 HU.applySettings(settings)
@@ -51,7 +51,8 @@ const HS = (function () {
   ];
 
   const DEFAULTS = {
-    site: { title: 'HSE Insight Hub', subtitle: '보건·안전·환경 법규 브리핑 & 실무 도구' },
+    /* 기본 브랜드명은 'K HSE insight HUB' — index.html <head> 정적 제목과 같은 값 (2026-12-30 PR #37) */
+    site: { title: 'K HSE insight HUB', subtitle: '보건·안전·환경 법규 브리핑 & 실무 도구' },
     layout: {
       showKpi: true, showToday: true, showSidebar: true, pageSize: 10, theme: 'navy',
       width: 'default', sidebar: '', defaultTab: '', density: 'normal', cols: 'auto', showTicker: true

@@ -1,14 +1,14 @@
 /* ============================================================
-   HSE Insight Hub — 하위 페이지 브랜드명 (2026-12-14)
+   K HSE insight HUB — 하위 페이지 브랜드명 (2026-12-14)
    ------------------------------------------------------------
    사용자 제보(IMG_9764): edu·risk·jsa 상단 브랜드명이 'HSE-Hub'로 남아
-   첫 화면(관리자 설정값 「K-HSE Insight Hub」)과 달랐다.
+   첫 화면(관리자 설정값 「K HSE insight HUB」)과 달랐다.
 
    · 첫 화면(index.html)은 관리자 설정(settings.js → HU.applySettings)이
      #siteTitle / #siteSubtitle 을 그리고 있다.
    · 하위 페이지에는 settings.js 가 없어 정적 기본값만 보였다.
    이 파일은 하위 페이지에서
-     1) 정적 기본값(HTML)을 첫 화면과 같은 「K-HSE Insight Hub」로 맞추고,
+     1) 정적 기본값(HTML)을 첫 화면과 같은 「K HSE insight HUB」로 맞추고,
      2) 관리자 설정값이 있으면(localStorage 캐시 → public.site_settings) 그것으로 덮어쓴다.
    값이 없거나 요청이 실패하면 기본값을 그대로 둔다(빈칸으로 만들지 않는다).
    ============================================================ */
@@ -18,7 +18,7 @@
   var SB_URL = 'https://brvimcswnwizbmipukpe.supabase.co';
   var SB_KEY = 'sb_publishable_dt_CFcIjLcnSr5mnChZeRQ_lXGqrBHe';
   var LS_KEY = 'hsehub.settings.v1';
-  var DEFAULT_TITLE = 'K-HSE Insight Hub';
+  var DEFAULT_TITLE = 'K HSE insight HUB';
   var DEFAULT_SUB = '안전보건 통합 플랫폼';
 
   function $(id) { return document.getElementById(id); }
