@@ -51,7 +51,8 @@ const HS = (function () {
   ];
 
   const DEFAULTS = {
-    site: { title: 'HSE Insight Hub', subtitle: '보건·안전·환경 법규 브리핑 & 실무 도구' },
+    /* 기본 브랜드명은 'K-HSE Insight Hub' — index.html <head> 정적 제목과 같은 값 (2026-12-30 PR #37) */
+    site: { title: 'K-HSE Insight Hub', subtitle: '보건·안전·환경 법규 브리핑 & 실무 도구' },
     layout: {
       showKpi: true, showToday: true, showSidebar: true, pageSize: 10, theme: 'navy',
       width: 'default', sidebar: '', defaultTab: '', density: 'normal', cols: 'auto', showTicker: true
