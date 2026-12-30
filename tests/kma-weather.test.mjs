@@ -1464,6 +1464,93 @@ for (const stopErr of ['not_configured', 'bad_request']) {
 }
 
 /* ============================================================================ */
+section('13) CA USE HOLD 잔여 보완 — 돌풍 공식 필드·지점 출처 누락·강수/강수형태 결측 구분·이력 자료 품질 명시');
+
+/* 13-a) ASOS 돌풍 필드 — 공식 명세 GST_* 와 이전 표기 _GST 둘 다 읽는다 */
+const s13Gst = T.normalizeAsosRow(asosRaw('202612280000', { STN_ID: undefined, STN: '159', GST_WD: '31', GST_WS: '12.3', GST_TM: '0150', WD_GST: undefined, WS_GST: undefined, WS_GST_TM: undefined }));
+check('ASOS 돌풍 공식 필드 GST_WD/GST_WS/GST_TM → gd 310° · gs 12.3 m/s · gt 0150 · STN 지점 159', !!s13Gst && s13Gst.gd === 310 && s13Gst.gs === 12.3 && s13Gst.gt === '0150' && s13Gst.stn === 159, JSON.stringify(s13Gst));
+const s13Legacy = T.normalizeAsosRow(asosRaw('202612280000', { WD_GST: '10', WS_GST: '8.0', WS_GST_TM: '0205' }));
+check('ASOS 돌풍 이전 표기 WD_GST/WS_GST/WS_GST_TM 도 계속 인식(100° · 8 m/s · 0205)', s13Legacy.gd === 100 && s13Legacy.gs === 8 && s13Legacy.gt === '0205', JSON.stringify({ gd: s13Legacy.gd, gs: s13Legacy.gs, gt: s13Legacy.gt }));
+check('pickAlias: 공식 GST_WS 가 _GST 보다 우선 · null/undefined 는 다음 별칭으로', T.pickAlias({ GST_WS: '5', WS_GST: '9' }, ['GST_WS', 'WS_GST']) === '5' && T.pickAlias({ GST_WS: null, WS_GST: '9' }, ['GST_WS', 'WS_GST']) === '9' && T.pickAlias({}, ['GST_WS']) === undefined);
+const s13GstRow = T.parseAsosHistory([asosRaw('202612280000', { STN_ID: undefined, STN: '159', WD_GST: undefined, WS_GST: undefined, WS_GST_TM: undefined, GST_WD: '31', GST_WS: '12.3', GST_TM: '0150' })], { expectedStn: 159 });
+check('parseAsosHistory(실응답 필드 STN·GST_*): stationMissing 0 · otherStation 0 · 행 1 · 돌풍 310°/12.3/0150', s13GstRow.ok && s13GstRow.rows.length === 1 && s13GstRow.stationMissing === 0 && s13GstRow.otherStation === 0 && s13GstRow.rows[0].gd === 310 && s13GstRow.rows[0].gs === 12.3 && s13GstRow.rows[0].gt === '0150', JSON.stringify({ n: s13GstRow.rows.length, sm: s13GstRow.stationMissing, row: s13GstRow.rows[0] }));
+
+/* 13-b) 지점 출처 없는 행 — expectedStn 이 있으면 stationMissing 으로 제외 */
+const s13NoStn = T.parseAsosHistory([asosRaw('202612280000', { STN_ID: undefined, STN: undefined }), asosRaw('202612280100', { STN_ID: '159' }), asosRaw('202612280200', { STN_ID: '108' })], { expectedStn: 159 });
+check('expectedStn=159: STN 없는 행 stationMissing 1 제외 · 다른 지점 1 제외 · 159 일치 1행만 유지', s13NoStn.ok && s13NoStn.rows.length === 1 && s13NoStn.rows[0].tm === '202612280100' && s13NoStn.stationMissing === 1 && s13NoStn.otherStation === 1, JSON.stringify({ n: s13NoStn.rows.length, sm: s13NoStn.stationMissing, o: s13NoStn.otherStation }));
+check('expectedStn 없으면 지점 없는 행도 유지(stn null) · stationMissing 0', (() => { const r = T.parseAsosHistory([asosRaw('202612280000', { STN_ID: undefined, STN: undefined })]); return r.ok && r.rows.length === 1 && r.rows[0].stn === null && r.stationMissing === 0; })());
+
+/* 13-c) 강수·강수형태 결측 구분 */
+check('rainAmount 결측(빈 값·-9·범위 밖) → text "" · mm null (강수 없음 0 mm 아님)', T.rainAmount('').mm === null && T.rainAmount('').text === '' && T.rainAmount('-9').mm === null && T.rainAmount('-9').text === '' && T.rainAmount('600').mm === null && T.rainAmount(null).mm === null && T.rainAmount(undefined).mm === null, JSON.stringify([T.rainAmount(''), T.rainAmount('-9')]));
+check('rainAmount 관측 0("0") → "0 mm"/0 · 명시적 강수없음 → "없음"/0 유지', T.rainAmount('0').mm === 0 && T.rainAmount('0').text === '0 mm' && T.rainAmount('강수없음').mm === 0 && T.rainAmount('강수없음').text === '없음');
+check('precipTypeOf: 0 → 없음 · 1 → 비 · 누락/빈 값/null → 결측', T.precipTypeOf('0') === '없음' && T.precipTypeOf('1') === '비' && T.precipTypeOf(undefined) === '결측' && T.precipTypeOf(null) === '결측' && T.precipTypeOf('') === '결측' && T.precipTypeOf('  ') === '결측');
+const s13Pc = T.parseNcst(ncstJson({ vals: { T1H: '1.0', PTY: undefined, RN1: '-9' } }));
+check('parseNcst: PTY 누락 → precipType 「결측」 · RN1 -9 → 강수량 null/빈 문구', s13Pc.ok && s13Pc.current.precipType === '결측' && s13Pc.current.precipTypeCode === '' && s13Pc.current.precipAmount1h === null && s13Pc.current.precipAmount1hText === '', JSON.stringify({ pt: s13Pc.current && s13Pc.current.precipType, rn: s13Pc.current && s13Pc.current.precipAmount1h }));
+const s13Ufc = ufcstJson();
+s13Ufc.response.body.items.item = s13Ufc.response.body.items.item.filter((it) => it.category !== 'PTY');
+check('parseUltraFcst: PTY 범주 누락 행 → precipType 「결측」', T.parseUltraFcst(s13Ufc).rows[0].precipType === '결측');
+const s13Vfc = vfcstJson();
+s13Vfc.response.body.items.item = s13Vfc.response.body.items.item.filter((it) => it.category !== 'PTY');
+check('parseVillageFcst: PTY 범주 누락 행 → precipType 「결측」', T.parseVillageFcst(s13Vfc).rows[0].precipType === '결측');
+const s13NoBase = ncstJson();
+s13NoBase.response.body.items.item = s13NoBase.response.body.items.item.map((it) => { const o = Object.assign({}, it); delete o.baseDate; delete o.baseTime; return o; });
+check('parseNcst: baseDate·baseTime 누락 → observedLabel 빈 문자열(가짜 " () 00:00 KST" 없음)', T.parseNcst(s13NoBase).current.observedLabel === '' && T.observedLabelOf('', '') === '' && T.observedLabelOf('20261229', '1100') === '2026.12.29 (화) 11:00 KST');
+const s13Row = HKMA.historyRowValues({ tm: '202612280000', ta: 1, hm: 50, wd: 90, ws: 9999, gs: 9999, gd: 90, rn: 0, pa: 1013 }, '부산(159)');
+check('historyRowValues: 풍속 9999 m/s(물리 범위 밖) → 풍속 칸 공란 · 풍향 상태 「관측 불가」 · 돌풍 칸 공란', s13Row[6] === '' && s13Row[4] === '' && s13Row[5] === '관측 불가' && s13Row[9] === '' && s13Row[14] === '관측 불가', JSON.stringify(s13Row));
+
+/* 13-d) 이력 자료 품질 집계·명시(CSV·Excel 요약 포함) */
+const s13Q0 = HKMA.emptyHistoryQuality();
+const s13Q1 = HKMA.addHistoryQuality(s13Q0, { rawCount: 100, dropped: 1, stationMissing: 1, nonHourly: 2, otherStation: 1, duplicates: 1, conflicts: 1 });
+const s13Q2 = HKMA.addHistoryQuality(s13Q1, { rawCount: 50, nonHourly: 1, duplicates: 2 });
+check('자료 품질 집계(2구간): rawCount 150 · 비정시 3 · 다른 지점 1 · 지점 누락 1 · 형식 오류 1 · 같은 값 중복 3 · 충돌 1 · 이상 합 10', s13Q2.chunks === 2 && s13Q2.rawCount === 150 && s13Q2.nonHourly === 3 && s13Q2.otherStation === 1 && s13Q2.stationMissing === 1 && s13Q2.dropped === 1 && s13Q2.duplicates === 3 && s13Q2.conflicts === 1 && HKMA.historyQualityIssueCount(s13Q2) === 10, JSON.stringify(s13Q2));
+const s13QText = HKMA.historyQualityText(s13Q2);
+check('자료 품질 텍스트: 정시 위반 3건 · 다른 지점 1건 · 지점 정보 없음 1건 · 형식·값 오류 1건 · 같은 값 중복 3건 · 값 충돌 1건 명시', s13QText.includes('정시 위반(비정시) 행 3건 제외') && s13QText.includes('다른 지점 행 1건 제외') && s13QText.includes('지점 정보 없는 행 1건 제외') && s13QText.includes('형식·값 오류 행 1건 제외') && s13QText.includes('같은 값 중복 관측 3건 제거') && s13QText.includes('값 충돌 중복 관측 1건(먼저 온 값 유지)'), s13QText);
+const s13QL = HKMA.historyQualityLines(s13Q2);
+check('자료 품질 요약줄(이상 행 있을 때만): 7줄 — 원시 행 1줄 + 이상 6종 · 이상 없으면 0줄', s13QL.length === 7 && s13QL[0][0] === '자료 품질 — 원시 행' && s13QL[0][1] === 150 && s13QL.some((l) => l[0] === '제외 — 비정시(정시 위반) 행' && l[1] === 3) && s13QL.some((l) => l[0] === '중복 관측 — 값 충돌' && l[1] === 1) && HKMA.historyQualityLines(HKMA.emptyHistoryQuality()).length === 0 && HKMA.historyQualityLines(HKMA.addHistoryQuality(HKMA.emptyHistoryQuality(), { rawCount: 10 })).length === 0, JSON.stringify(s13QL));
+const s13Sum = HKMA.computeHistorySummary(histRows);
+const s13LinesQ = HKMA.histSummaryLines(s13Sum, { stationLabel: '부산(159)', startLabel: 'a', endLabel: 'b', quality: s13Q2 });
+const s13LinesNoQ = HKMA.histSummaryLines(s13Sum, { stationLabel: '부산(159)', startLabel: 'a', endLabel: 'b', quality: HKMA.emptyHistoryQuality() });
+const s13LinesNoQArg = HKMA.histSummaryLines(s13Sum, { stationLabel: '부산(159)', startLabel: 'a', endLabel: 'b' });
+check('histSummaryLines: quality 이상 있으면 「자료 품질」+제외 6줄 추가 · 이상 없으면(quality 인자 포함) 0줄 추가로 기존과 동일', s13LinesQ.length === s13LinesNoQ.length + 7 && s13LinesNoQ.length === s13LinesNoQArg.length && s13LinesQ.some((l) => l[0] === '제외 — 비정시(정시 위반) 행' && l[1] === 3) && s13LinesQ.some((l) => l[0] === '중복 관측 — 값 충돌' && l[1] === 1), JSON.stringify({ withQ: s13LinesQ.length, noQ: s13LinesNoQ.length, noArg: s13LinesNoQArg.length }));
+const s13Csv = HKMA.buildHistoryCsv(histRows, { stationLabel: '부산(159)', summary: s13Sum, quality: s13Q2 });
+const s13CsvMeta = s13Csv.replace(/^\uFEFF/, '').trimEnd().split('\r\n');
+check('이력 CSV [요약·수집 메타]에 자료 품질 줄 기록: 비정시 3 · 지점 정보 없음 1 · 형식 오류 1 · 값 충돌 1', s13CsvMeta.includes('자료 품질 — 원시 행,150,수집 2구간 · 이상 행 10건 정리 후 사용') && s13CsvMeta.some((l) => l.startsWith('제외 — 비정시(정시 위반) 행,3,')) && s13CsvMeta.some((l) => l.startsWith('제외 — 지점 정보 없는 행,1,')) && s13CsvMeta.some((l) => l.startsWith('제외 — 형식·값 오류 행,1,')) && s13CsvMeta.some((l) => l.startsWith('중복 관측 — 값 충돌,1,')), JSON.stringify(s13CsvMeta.filter((l) => /자료 품질|제외 —|중복 관측/.test(l))));
+const s13Sheets = HKMA.buildHistoryXlsxSheets(histRows, s13Sum, { stationLabel: '부산(159)', startLabel: 'a', endLabel: 'b', quality: s13Q2 });
+const s13SumRows = s13Sheets[0].rows;
+check('Excel 요약 시트: 자료 품질 7줄 포함 — 「제외 — 비정시(정시 위반) 행」 3 · 「중복 관측 — 값 충돌」 1 · 24행(헤더 17 + 품질 7)', s13SumRows.length === 24 && s13SumRows.some((r) => r[0] === '자료 품질 — 원시 행' && r[1] === 150) && s13SumRows.some((r) => r[0] === '제외 — 비정시(정시 위반) 행' && r[1] === 3) && s13SumRows.some((r) => r[0] === '중복 관측 — 값 충돌' && r[1] === 1), JSON.stringify({ len: s13SumRows.length, keys: s13SumRows.map((r) => r[0]) }));
+
+/* 13-e) mode=history 핸들러 meta.stationMissing — 지점 정보 없는 행을 세어 내려준다 */
+RL.resetAll();
+process.env.KMA_API_KEY = FAKE_KEY;
+try {
+  RL.resetAll();
+  stubFetch(async () => asosJsonResp([asosRaw('202612280000', { STN_ID: undefined, STN: undefined }), asosRaw('202612280100', { STN_ID: '159' })]));
+  const m13 = mockRes();
+  await handler(reqOf({ mode: 'history', region: 'busan', tm1: '202612280000', tm2: '202612280300' }), m13.res);
+  const o13 = m13.get();
+  check('handler meta: stationMissing 1 · count 1 · STN 159 행만 반환 · 키 미노출', o13.status === 200 && o13.body.count === 1 && o13.body.meta.stationMissing === 1 && o13.body.rows.length === 1 && o13.body.rows[0].tm === '202612280100' && !JSON.stringify(o13.body).includes(FAKE_KEY), JSON.stringify({ s: o13.status, c: o13.body && o13.body.count, meta: o13.body && o13.body.meta && { sm: o13.body.meta.stationMissing } }));
+} finally {
+  globalThis.fetch = origFetch;
+  if (origKey === undefined) delete process.env.KMA_API_KEY; else process.env.KMA_API_KEY = origKey;
+  RL.resetAll();
+}
+
+/* 13-f) 결과 0행 안내 — 원시 행 전량 품질 제외(rawCount>0) vs 진짜 빈 응답(rawCount 0) 구분 */
+const s13AllEx = HKMA.historyEmptyNoticeHtml({
+  rows: [],
+  meta: { region: { id: 'busan', name: '부산' }, station: { stn: 159, name: '부산', start: '1904.01.01' }, source: '기상청 API허브 · ASOS 시간자료', range: { start: '202612010000', end: '202612012300' } },
+  quality: { chunks: 1, rawCount: 3, stationMissing: 3 }
+});
+check('전량 제외(rawCount 3·stationMissing 3): 「전량 제외」·원시 3건·「지점 정보 없는 행 3건 제외」·품질 보류(HOLD) — 「수집된 관측자료가 없습니다」 아님', s13AllEx.includes('전량 제외') && s13AllEx.includes('원시 행 3건') && s13AllEx.includes('지점 정보 없는 행 3건 제외') && s13AllEx.includes('품질 보류(HOLD)') && !s13AllEx.includes('수집된 관측자료가 없습니다') && !s13AllEx.includes('과거 이력을 불러오지 못했습니다'), s13AllEx.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 220));
+check('전량 제외 안내: 자료 품질 배너(#kwHistQuality) · 관측소 · CA 참고 한계 문구 유지', s13AllEx.includes('id="kwHistQuality"') && s13AllEx.includes('지점 정보 없는 행 3건 제외') && s13AllEx.includes('이 결과만으로 CA 풍향·대기확산을 판단하지 마세요') && s13AllEx.includes('실제 대피·방재 판단은 관할 기상청 특보·지자체 지시와 현장 확인을 기준으로 하세요') && s13AllEx.includes('관측소 부산(159)'));
+const s13Empty = HKMA.historyEmptyNoticeHtml({ rows: [], meta: { region: { id: 'busan', name: '부산' }, station: { stn: 159, name: '부산', start: '1904.01.01' } }, quality: { chunks: 1, rawCount: 0 } });
+check('진짜 빈 응답(rawCount 0): 「수집된 관측자료가 없습니다」 유지 · 전량 제외 아님 · 품질 배너 없음', s13Empty.includes('수집된 관측자료가 없습니다') && s13Empty.includes('관측 시작일은 1904.01.01') && !s13Empty.includes('전량 제외') && !s13Empty.includes('kwHistQuality'));
+const s13AllExNoReason = HKMA.historyEmptyNoticeHtml({ rows: [], meta: {}, quality: { chunks: 1, rawCount: 3 } });
+check('전량 제외인데 사유 건수가 비어도 「전량 제외」로 구분(사유 정보 없음 표시 · 「수집된 관측자료가 없습니다」 아님)', s13AllExNoReason.includes('전량 제외') && s13AllExNoReason.includes('제외 사유별 건수 정보 없음') && !s13AllExNoReason.includes('수집된 관측자료가 없습니다'));
+const s13AllExMeta = HKMA.historyEmptyNoticeHtml({ rows: [], meta: { quality: { chunks: 1, rawCount: 4, nonHourly: 2, dropped: 2 } }, quality: null });
+check('meta.quality 만 있는 경우도 전량 제외 안내: 비정시 2건·형식·값 오류 2건 제외 · 품질 통과 0행', s13AllExMeta.includes('전량 제외') && s13AllExMeta.includes('정시 위반(비정시) 행 2건 제외') && s13AllExMeta.includes('형식·값 오류 행 2건 제외') && s13AllExMeta.includes('품질 통과 0행'));
+
+/* ============================================================================ */
 console.log('\n────────────────────────────');
 console.log(`결과: ${passed}/${passed + failed} 통과 · 실패 ${failed}`);
 if (failed) { console.log('실패 목록:\n - ' + failures.join('\n - ')); process.exit(1); }

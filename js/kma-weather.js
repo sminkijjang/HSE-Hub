@@ -888,7 +888,7 @@
     var st = histWindState(r);
     var ok = st === 'ok';
     var dirIdx = ok ? histDir16(r.wd) : -1;
-    var dwDeg = ok ? ((Number(r.wd) + 180) % 360) : '';
+    var dwDeg = ok ? ((Number(validWindDir(r.wd)) + 180) % 360) : '';
     var gs = validWindSpeed(r.gs);
     var gustDir = '';
     if (gs !== null) {
@@ -902,12 +902,12 @@
       stationLabel || '',
       numOrBlank(r.ta),
       numOrBlank(r.hm),
-      ok ? Number(r.wd) : '',
+      ok ? Number(validWindDir(r.wd)) : '',
       ok ? DIRS16_F[dirIdx].ko + '풍' : WIND_STATE_LABELS[st],
-      numOrBlank(r.ws),
+      numOrBlank(validWindSpeed(r.ws)),
       ok ? dwDeg : '',
       ok ? DIRS16_F[(dirIdx + 8) % 16].ko + '쪽' : WIND_STATE_LABELS[st],
-      numOrBlank(r.gs),
+      numOrBlank(gs),
       gustDir,
       gt,
       numOrBlank(r.rn),
@@ -1108,6 +1108,99 @@
     };
   }
 
+  /* --------------------- 과거 이력 자료 품질(API meta) 집계 ---------------------
+     서버는 구간별 응답 meta 에 rawCount·dropped·stationMissing·nonHourly·otherStation·duplicates·conflicts 를 담아 보낸다.
+     프런트는 이를 구간마다 합산해 화면·요약(CSV/Excel)에 그대로 명시한다 — 조용히 버리지 않는다. */
+  var HISTORY_QUALITY_KEYS = ['rawCount', 'dropped', 'stationMissing', 'nonHourly', 'otherStation', 'duplicates', 'conflicts'];
+  function emptyHistoryQuality() {
+    return { chunks: 0, rawCount: 0, dropped: 0, stationMissing: 0, nonHourly: 0, otherStation: 0, duplicates: 0, conflicts: 0 };
+  }
+  function cloneHistoryQuality(q) {
+    var out = emptyHistoryQuality();
+    if (!q || typeof q !== 'object') return out;
+    out.chunks = Number(q.chunks) || 0;
+    for (var i = 0; i < HISTORY_QUALITY_KEYS.length; i++) {
+      var k = HISTORY_QUALITY_KEYS[i];
+      out[k] = Number(q[k]) || 0;
+    }
+    return out;
+  }
+  function addHistoryQuality(acc, meta) {
+    var a = acc || emptyHistoryQuality();
+    var m = (meta && typeof meta === 'object') ? meta : {};
+    a.chunks = (Number(a.chunks) || 0) + 1;
+    for (var i = 0; i < HISTORY_QUALITY_KEYS.length; i++) {
+      var k = HISTORY_QUALITY_KEYS[i];
+      var v = Number(m[k]);
+      a[k] = (Number(a[k]) || 0) + ((isFinite(v) && v > 0) ? Math.floor(v) : 0);
+    }
+    return a;
+  }
+  function historyQualityIssueCount(q) {
+    if (!q || typeof q !== 'object') return 0;
+    return (Number(q.dropped) || 0) + (Number(q.stationMissing) || 0) + (Number(q.nonHourly) || 0) + (Number(q.otherStation) || 0) + (Number(q.duplicates) || 0) + (Number(q.conflicts) || 0);
+  }
+  function historyQualityText(q) {
+    if (!q || typeof q !== 'object') return '';
+    var parts = [];
+    if (q.nonHourly) parts.push('정시 위반(비정시) 행 ' + q.nonHourly + '건 제외');
+    if (q.otherStation) parts.push('다른 지점 행 ' + q.otherStation + '건 제외');
+    if (q.stationMissing) parts.push('지점 정보 없는 행 ' + q.stationMissing + '건 제외');
+    if (q.dropped) parts.push('형식·값 오류 행 ' + q.dropped + '건 제외');
+    if (q.duplicates) parts.push('같은 값 중복 관측 ' + q.duplicates + '건 제거');
+    if (q.conflicts) parts.push('값 충돌 중복 관측 ' + q.conflicts + '건(먼저 온 값 유지)');
+    return parts.join(' · ');
+  }
+  /* CSV·Excel 요약 블록용 줄 — 정리한 이상 행이 없으면 빈 배열(기존 요약 행 수 유지). */
+  function historyQualityLines(q) {
+    var lines = [];
+    if (!q || typeof q !== 'object' || historyQualityIssueCount(q) <= 0) return lines;
+    lines.push(['자료 품질 — 원시 행', Number(q.rawCount) || 0, '수집 ' + (Number(q.chunks) || 0) + '구간 · 이상 행 ' + historyQualityIssueCount(q) + '건 정리 후 사용']);
+    if (q.nonHourly) lines.push(['제외 — 비정시(정시 위반) 행', q.nonHourly, '관측시각 분이 00이 아닌 행(예: 08:15) — 시간자료에서 제외']);
+    if (q.otherStation) lines.push(['제외 — 다른 지점 행', q.otherStation, '요청 관측소 번호와 다른 지점(STN) 행 — 제외']);
+    if (q.stationMissing) lines.push(['제외 — 지점 정보 없는 행', q.stationMissing, 'STN·STN_ID 없음 — 지점 일치를 확인할 수 없어 제외']);
+    if (q.dropped) lines.push(['제외 — 형식·값 오류 행', q.dropped, 'TM 형식·달력 오류 또는 객체 아님 — 제외']);
+    if (q.duplicates) lines.push(['중복 관측 — 같은 값', q.duplicates, '같은 시각·같은 값 중복 행 — 1행만 유지']);
+    if (q.conflicts) lines.push(['중복 관측 — 값 충돌', q.conflicts, '같은 시각 값이 다른 행 — 먼저 온 행 유지 · 충돌 기록']);
+    return lines;
+  }
+
+  /* 결과 행이 0건일 때의 안내 HTML — 「성공한 빈 원본 응답(rawCount 0)」과
+     「원시 행은 받았으나 품질 기준으로 전량 제외(rawCount > 0)」를 구분한다.
+     · rawCount === 0 : 원시 행 자체가 없는 경우 → 기존 「수집된 관측자료가 없습니다」 안내
+     · rawCount > 0   : 관측자료 없음으로 오인되지 않게 원시 건수·제외 사유별 건수·품질 보류(HOLD)·CA 참고 한계를 표시
+     실패(오류) 분기는 runHistory 의 별도 분기(renderHistError)가 담당한다. */
+  function historyEmptyNoticeHtml(h) {
+    var st = h || {};
+    var meta = st.meta || {};
+    var region = meta.region || {};
+    var station = meta.station || (region.asos ? { stn: region.asos.stn, name: region.asos.name, distanceKm: region.asos.distanceKm, start: region.asos.start } : null);
+    var stnLabel = station ? (station.name + '(' + station.stn + ')') : (region.name || '');
+    var hq = st.quality || (meta && meta.quality) || null;
+    var rawN = Number(hq && hq.rawCount) || 0;
+    if (rawN > 0) {
+      var issueN = historyQualityIssueCount(hq);
+      var reasonText = issueN > 0 ? historyQualityText(hq) : '제외 사유별 건수 정보 없음';
+      var srcLabel = meta.source || '기상청 API허브 · ASOS 시간자료';
+      return '<div class="kw-notice kw-notice-warn" role="alert" id="kwHistAllExcluded">' +
+          '<p class="kw-notice-t">품질 기준으로 전량 제외된 자료입니다 — 원시 행 ' + fmtInt(rawN) + '건 수집 · 품질 보류(HOLD)</p>' +
+          '<p class="kw-notice-b">기상청 API 조회는 성공했고 원시 행 ' + fmtInt(rawN) + '건을 받았으나, 품질 기준을 통과한 시간 관측 행이 0건이라 요약·표·CSV/Excel을 만들지 않았습니다. ' +
+            '제외 사유별 건수: ' + esc(reasonText) + ' (이상 행 ' + fmtInt(issueN) + '건 정리). ' +
+            '기간을 바꾸기 전에 이 사유를 먼저 확인하세요.</p>' +
+          '<p class="kw-notice-s">원시 행 ' + fmtInt(rawN) + '건 · 품질 통과 0행 · 제외 ' + fmtInt(issueN) + '건' +
+            (station ? ' · 관측소 ' + esc(station.name + '(' + station.stn + ')') : '') +
+            (meta.range && meta.range.start ? ' · 요청 기간 ' + esc(histTmLabel(meta.range.start)) + ' ~ ' + esc(histTmLabel(meta.range.end)) : '') + '</p>' +
+        '</div>' +
+        '<p class="kw-hist-quality" id="kwHistQuality"><b>자료 품질</b> — 원시 ' + fmtInt(rawN) + '행 중 ' + esc(reasonText) + '. 품질 통과 0행 — 품질 보류(HOLD)로 이 결과만으로 CA 풍향·대기확산을 판단하지 마세요.</p>' +
+        '<p class="kw-foot">출처: ' + esc(srcLabel) + ' · 관측소 ' + esc(stnLabel) + ' · 기상청 공공데이터 참고용이며 실제 대피·방재 판단은 관할 기상청 특보·지자체 지시와 현장 확인을 기준으로 하세요.</p>';
+    }
+    return '<div class="kw-notice kw-notice-warn" role="alert">' +
+      '<p class="kw-notice-t">수집된 관측자료가 없습니다</p>' +
+      '<p class="kw-notice-b">' + esc((region.name || '이 지역') + '의 가장 가까운 공식 ASOS 관측소' + (station ? ' ' + station.name + '(' + station.stn + ')' : '') + '에서 선택한 기간의 시간자료가 없습니다. ' +
+        (station && station.start ? ('이 관측소의 관측 시작일은 ' + station.start + '입니다. 시작일 이후 기간으로 다시 조회하세요.') : '관측소 운용 기간(관측 시작일) 이후 날짜로 다시 조회하세요.')) + '</p>' +
+      '</div>';
+  }
+
   /* meta 에 계획 범위·실제 성공 커버리지 범위·실제 관측 범위·수집 집계를 분리해 심는다.
      meta.range 는 '성공한 구간'의 범위만 가리킨다 — 실패한 구간은 끝 시각에 포함되지 않는다. */
   function applyCollectionToMeta(meta, plan, c) {
@@ -1172,6 +1265,8 @@
         lines.push(['수집 중단 사유', opts.partial.reason, opts.partial.message || '']);
       }
     }
+    var qLines = historyQualityLines(opts.quality);
+    for (var qli = 0; qli < qLines.length; qli++) lines.push(qLines[qli]);
     return lines;
   }
 
@@ -1283,6 +1378,14 @@
     buildHistoryCsv: buildHistoryCsv,
     computeHistorySummary: computeHistorySummary,
     computeHistoryCoverage: computeHistoryCoverage,
+    emptyHistoryQuality: emptyHistoryQuality,
+    cloneHistoryQuality: cloneHistoryQuality,
+    addHistoryQuality: addHistoryQuality,
+    historyQualityIssueCount: historyQualityIssueCount,
+    historyQualityText: historyQualityText,
+    historyQualityLines: historyQualityLines,
+    historyEmptyNoticeHtml: historyEmptyNoticeHtml,
+    HISTORY_QUALITY_KEYS: HISTORY_QUALITY_KEYS,
     applyCollectionToMeta: applyCollectionToMeta,
     limitErrorKindOf: limitErrorKindOf,
     parseRetryAfterHeader: parseRetryAfterHeader,
@@ -1352,7 +1455,7 @@
     freshTimer: null, freshTickMs: null, freshTimerBound: false,
     hist: {
       preset: '1y', start: '', end: '', loading: false, done: 0, total: 0, unit: '개월',
-      rows: [], summary: null, meta: null, failures: [], page: 0, plan: null, collection: null
+      rows: [], summary: null, meta: null, failures: [], page: 0, plan: null, collection: null, quality: null
     }
   };
 
@@ -2260,7 +2363,7 @@
     if (has('windSpeed')) mHtml += metricHtml('kw-m-wsd', '풍속', fmtNum(wsv, 1), 'm/s', wsSub);
     if (has('windDir')) mHtml += metricHtml('kw-m-dir', '풍향 (16방위)', windDirLabelOf(c) || '—', '', dirSub, c.windNote || '');
     if (has('downwind')) mHtml += metricHtml('kw-m-down', '풍하 방향', downwindDirLabelOf(c) || '—', '', dwSub, c.windNote || '');
-    if (has('precip')) mHtml += metricHtml('kw-m-rain', '강수', c.precipType || '없음', '', '1시간 강수량 ' + (c.precipAmount1hText || '—'));
+    if (has('precip')) mHtml += metricHtml('kw-m-rain', '강수', c.precipType || '결측', '', '1시간 강수량 ' + (c.precipAmount1hText || '—'));
     if (mHtml) html += '<div class="kw-metrics">' + mHtml + '</div>';
 
     /* CA 비상대응 참고 — 풍향·풍하·대기 조건·체감온도 근거 (정온·관측 불가는 방향을 단정하지 않는다).
@@ -2275,7 +2378,7 @@
       windNoteLine +
       '<p class="kw-ca-line"><b>대기 조건</b> 기온 ' + esc(fmtNum(c.tempC, 1)) + '°C · 습도 ' + esc(fmtNum(c.humidityPct, 0)) + '% · 풍속 ' +
         esc(fmtNum(c.windSpeedMs, 1)) + ' m/s(' + esc(fmtNum(windKmh(c.windSpeedMs), 1)) + ' km/h) · 강수 ' +
-        esc(c.precipType || '없음') + '(' + esc(c.precipAmount1hText || '—') + ')</p>' +
+        esc(c.precipType || '결측') + '(' + esc(c.precipAmount1hText || '—') + ')</p>' +
       '<p class="kw-ca-line"><b>체감온도 기준</b> ' + esc(c.feelsLikeBasis || '—') + '</p>' +
       '<p class="kw-ca-line kw-ca-warn"><b>기상특보</b> ' + esc((data.warnings && data.warnings.message) || '기상특보 정보는 제공되지 않습니다.') + '</p>' +
     '</div>';
@@ -2608,7 +2711,7 @@
     var preset = h.preset, start = h.start, end = h.end;
     S.hist = {
       preset: preset, start: start, end: end, loading: false, done: 0, total: 0, unit: '개월',
-      rows: [], summary: null, meta: null, failures: [], page: 0, plan: null, note: '', rowCount: 0, partial: null, collection: null
+      rows: [], summary: null, meta: null, failures: [], page: 0, plan: null, note: '', rowCount: 0, partial: null, collection: null, quality: null
     };
     if (wasLoading) S.hist.note = '지역이 바뀌어 진행 중이던 과거 이력 수집을 중단했습니다. 새 지역 기준으로 다시 조회하세요.';
     else if (hadResult) S.hist.note = '지역이 바뀌어 이전 지역의 과거 이력 결과를 지웠습니다. 새 지역 기준으로 다시 조회하세요.';
@@ -2670,7 +2773,7 @@
     var preset = S.hist.preset, start = S.hist.start, end = S.hist.end;
     S.hist = {
       preset: preset, start: start, end: end, loading: true, done: 0, total: plan.total, unit: plan.unit,
-      rows: [], summary: null, meta: null, failures: [], page: 0, plan: plan, note: '', rowCount: 0, partial: null, collection: null
+      rows: [], summary: null, meta: null, failures: [], page: 0, plan: plan, note: '', rowCount: 0, partial: null, collection: null, quality: null
     };
     setHistStatus('');
     var res = $('kwHistResult'); if (res) res.innerHTML = '';
@@ -2678,6 +2781,7 @@
 
     var rows = [];
     var lastMeta = null;
+    var quality = emptyHistoryQuality();
     var consecutiveFailures = 0;
     var consecutiveRateLimits = 0;
     var outcomes = plan.chunks.map(function (c) { return { label: c.label, tm1: c.tm1, tm2: c.tm2, attempts: 0, ok: false, error: null }; });
@@ -2688,6 +2792,7 @@
       var dataRegion = (S.data && dataMatchesRegion(S.data, regionId) && S.data.region) ? S.data.region : null;
       if (!meta.region && dataRegion) meta.region = dataRegion;
       if (!meta.station && dataRegion && dataRegion.asos) meta.station = dataRegion.asos;
+      meta.quality = cloneHistoryQuality(quality);
       return applyCollectionToMeta(meta, plan, collectionNow());
     }
     function failuresOf(c) {
@@ -2701,6 +2806,7 @@
       S.hist.note = message;
       S.histAbort = null;
       S.hist.collection = collectionNow();
+      S.hist.quality = cloneHistoryQuality(quality);
       if (errCode) S.hist.collection.stopReason = errCode;
       setHistStatus('');
       paintHistAll();
@@ -2718,6 +2824,7 @@
       var c = collectionNow();
       S.hist.collection = c;
       S.hist.failures = failuresOf(c);
+      S.hist.quality = cloneHistoryQuality(quality);
       if (rows.length && c.succeeded > 0) {
         var meta = metaWithCoverage(lastMeta);
         S.hist.rows = rows;
@@ -2854,6 +2961,7 @@
           consecutiveRateLimits = 0;
           oc.ok = true;
           oc.error = null;
+          addHistoryQuality(quality, body.meta);
           lastMeta = { region: body.region, station: body.station, source: body.meta && body.meta.source, fetchedAtKST: body.meta && body.meta.fetchedAtKST };
           var list = Array.isArray(body.rows) ? body.rows : [];
           for (var k = 0; k < list.length; k++) rows.push(list[k]);
@@ -2871,11 +2979,33 @@
       if (seq !== S.histSeq || regionId !== S.regionId) return;
       /* 완료 */
       var c = collectionNow();
+      /* 관측 행이 하나도 없는데 실패 구간이 있으면 "관측자료 없음"이 아니라 오류로 알린다(실패와 자료 없음 구분). */
+      if (rows.length === 0 && c.failed > 0) {
+        var f0 = (c.failedDetails && c.failedDetails[0]) || null;
+        var failMsg = '과거 이력을 불러오지 못했습니다 — 요청 ' + c.requested + '구간 중 성공 ' + c.succeeded + ' · 실패 ' + c.failed + ' · 미시도 ' + c.notAttempted + '구간' +
+          (f0 && f0.error ? ' (오류: ' + f0.error + ')' : '') + '. 잠시 후 다시 시도해 주세요.';
+        S.hist.loading = false;
+        S.hist.rows = [];
+        S.hist.rowCount = 0;
+        S.hist.collection = c;
+        S.hist.quality = cloneHistoryQuality(quality);
+        S.hist.failures = failuresOf(c);
+        S.hist.summary = null;
+        S.hist.meta = null;
+        S.hist.partial = null;
+        S.histAbort = null;
+        S.hist.note = failMsg;
+        setHistStatus('');
+        paintHistAll();
+        renderHistError(failMsg);
+        return;
+      }
       var meta = metaWithCoverage(lastMeta);
       S.hist.loading = false;
       S.hist.rows = rows;
       S.hist.rowCount = rows.length;
       S.hist.collection = c;
+      S.hist.quality = cloneHistoryQuality(quality);
       S.hist.failures = failuresOf(c);
       S.hist.summary = computeHistorySummary(rows);
       S.hist.meta = meta;
@@ -2897,7 +3027,7 @@
     if (S.histAbort) { try { S.histAbort.abort(); } catch (e) {} }
     if (S.histSleepCancel) S.histSleepCancel();
     S.histAbort = null;
-    h.loading = false; h.done = 0; h.total = 0; h.rows = []; h.summary = null; h.meta = null; h.failures = []; h.rowCount = 0; h.page = 0; h.collection = null; h.partial = null;
+    h.loading = false; h.done = 0; h.total = 0; h.rows = []; h.summary = null; h.meta = null; h.failures = []; h.rowCount = 0; h.page = 0; h.collection = null; h.partial = null; h.quality = null;
     h.note = '과거 이력 수집을 중단했습니다 (' + done + ' / ' + total + unit + ' 수집 후 중단 · 수집한 데이터는 저장하지 않았습니다).';
     setHistStatus('');
     var res = $('kwHistResult'); if (res) res.innerHTML = '';
@@ -2985,11 +3115,7 @@
     var range = meta.range || {};
     var stnLabel = station ? (station.name + '(' + station.stn + ')') : (region.name || '');
     if (!rows.length) {
-      res.innerHTML = '<div class="kw-notice kw-notice-warn" role="alert">' +
-        '<p class="kw-notice-t">수집된 관측자료가 없습니다</p>' +
-        '<p class="kw-notice-b">' + esc((region.name || '이 지역') + '의 가장 가까운 공식 ASOS 관측소' + (station ? ' ' + station.name + '(' + station.stn + ')' : '') + '에서 선택한 기간의 시간자료가 없습니다. ' +
-          (station && station.start ? ('이 관측소의 관측 시작일은 ' + station.start + '입니다. 시작일 이후 기간으로 다시 조회하세요.') : '관측소 운용 기간(관측 시작일) 이후 날짜로 다시 조회하세요.')) + '</p>' +
-        '</div>';
+      res.innerHTML = historyEmptyNoticeHtml(h);
       return;
     }
     var s = h.summary || computeHistorySummary(rows);
@@ -3070,6 +3196,11 @@
         ' · 요청 ' + fmtInt(h.partial.requested) + '구간 중 성공 ' + fmtInt(h.partial.succeeded) + ' · 실패 ' + fmtInt(h.partial.failed) + ' · 미시도 ' + fmtInt(h.partial.notAttempted) + '구간' + esc(pFailed) +
         ' · 실제 관측 ' + esc(s.firstTm ? histTmLabel(s.firstTm) : '—') + ' ~ ' + esc(s.lastTm ? histTmLabel(s.lastTm) : '—') + ' (' + fmtInt(rows.length) + '행)까지 보존했습니다.</p>';
     }
+    var hq = h.quality || (meta && meta.quality) || null;
+    if (historyQualityIssueCount(hq) > 0) {
+      html += '<p class="kw-hist-quality" id="kwHistQuality"><b>자료 품질</b> — 수집 ' + fmtInt(hq.chunks || 0) + '구간 원시 ' + fmtInt(hq.rawCount || 0) + '행 중 ' + esc(historyQualityText(hq)) +
+        '. 제외·정리한 행을 뺀 나머지로 요약·표·CSV·Excel을 만들었습니다.</p>';
+    }
     html += '<div class="kw-hist-summary">' + cards + '</div>';
     html += '<div class="kw-hist-table-head"><h5>시간 관측자료 미리보기</h5><span>최신순 · 쪽당 ' + HISTORY_PAGE_SIZE + '행 · 전체 ' + fmtInt(rows.length) + '행</span></div>' +
       '<div id="kwHistTableWrap"></div>' +
@@ -3101,6 +3232,7 @@
       summary: h.summary,
       collection: coll,
       partial: h.partial || null,
+      quality: h.quality || meta.quality || null,
       plannedStartLabel: planned.start ? keyToLabel(planned.start) : '',
       plannedEndLabel: planned.end ? keyToLabel(planned.end) : ''
     };
@@ -3150,7 +3282,8 @@
       failureList: (S.hist.failures || []).map(function (f) { return { label: f.label, error: f.error || null, attempts: f.attempts || 0 }; }),
       partial: S.hist.partial || null,
       collection: S.hist.collection || null,
-      meta: S.hist.meta ? { regionId: S.hist.meta.region && S.hist.meta.region.id, station: S.hist.meta.station && S.hist.meta.station.stn, range: S.hist.meta.range, plannedRange: S.hist.meta.plannedRange || null, observed: S.hist.meta.observed || null } : null
+      quality: S.hist.quality || null,
+      meta: S.hist.meta ? { regionId: S.hist.meta.region && S.hist.meta.region.id, station: S.hist.meta.station && S.hist.meta.station.stn, range: S.hist.meta.range, plannedRange: S.hist.meta.plannedRange || null, observed: S.hist.meta.observed || null, quality: S.hist.meta.quality || null } : null
     };
   };
   api.getFreshTimerState = function () { return { active: !!S.freshTimer, intervalMs: S.freshTickMs || null }; };

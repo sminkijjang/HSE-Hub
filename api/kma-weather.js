@@ -126,6 +126,26 @@ function toStrictFiniteNumber(v) {
   const n = Number(s);
   return isFinite(n) ? n : NaN;
 }
+/* 강수형태(PTY) 코드 해석 — 코드 누락·빈 값은 「없음」이 아니라 「결측」으로 구분한다(비 오는지 안 오는지 단정 금지). */
+function precipTypeOf(code) {
+  if (code === null || code === undefined) return '결측';
+  const s = String(code).trim();
+  if (s === '') return '결측';
+  return PTY[s] || s;
+}
+/* 관측시각 라벨 — 기준시각이 없거나 형식이 어긋나면 빈 문자열(가짜 " () 00:00 KST" 라벨을 만들지 않는다). */
+function observedLabelOf(dateStr, timeStr) {
+  if (kstMillisOf(dateStr, timeStr) === null) return '';
+  return dateTimeLabelOf(dateStr, timeStr) + ' KST';
+}
+/* ASOS 원시 행에서 별칭이 다른 필드를 고른다 — 공식 API 명세는 GST_WD·GST_WS·GST_TM 을 쓴다. */
+function pickAlias(obj, keys) {
+  if (!obj || typeof obj !== 'object') return undefined;
+  for (const k of keys) {
+    if (obj[k] !== undefined && obj[k] !== null) return obj[k];
+  }
+  return undefined;
+}
 function strictOrNull(v) {
   const n = toStrictFiniteNumber(v);
   return isFinite(n) ? n : null;
@@ -142,12 +162,15 @@ function round1(n) {
   return Math.round(Number(n) * 10) / 10;
 }
 
+/* 강수량 해석 — 빈 값·음수(-9 센티널)·물리 범위 밖은 '강수 없음(0 mm)'이 아니라 결측(null)으로 구분한다. */
 function rainAmount(v) {
   if (v === null || v === undefined) return { text: '', mm: null };
   const s = String(v).trim();
-  if (!s || /강수없음|없음/.test(s)) return { text: '없음', mm: 0 };
+  if (!s) return { text: '', mm: null };                     // 빈 값 = 결측(강수 없음 0 mm 아님)
+  if (/강수없음|없음/.test(s)) return { text: '없음', mm: 0 };
   const n = toNum(s);
   if (n === null) return { text: s, mm: null };
+  if (n < 0 || n > 500) return { text: '', mm: null };      // -9 센티널·물리 범위 밖 = 결측
   if (n === 0) return { text: '0 mm', mm: 0 };
   return { text: /\d\s*(?:mm|cm)/i.test(s) ? s : s + ' mm', mm: n };
 }
@@ -432,10 +455,10 @@ function parseNcst(json) {
     ok: true, code: code, baseDate: baseDate, baseTime: baseTime,
     current: {
       baseDate: baseDate, baseTime: baseTime,
-      observedLabel: dateTimeLabelOf(baseDate, baseTime) + ' KST',
+      observedLabel: observedLabelOf(baseDate, baseTime),
       tempC: tempC, humidityPct: humidityPct,
       windDirDeg: windDirDeg, windSpeedMs: windSpeedMs,
-      precipTypeCode: ptyCode, precipType: PTY[ptyCode] || (ptyCode ? ptyCode : '없음'),
+      precipTypeCode: ptyCode, precipType: precipTypeOf(m.PTY),
       precipAmount1h: rain.mm, precipAmount1hText: rain.text,
       uMs: strictOrNull(m.UUU), vMs: strictOrNull(m.VVV),
       _month: Number(baseDate.slice(4, 6)) || null
@@ -466,7 +489,7 @@ function parseUltraFcst(json) {
       tempC: strictOrNull(v.T1H), humidityPct: strictOrNull(v.REH),
       windDirDeg: strictOrNull(v.VEC), windSpeedMs: strictOrNull(v.WSD),
       precipProbPct: strictOrNull(v.POP), precipTypeCode: v.PTY !== undefined ? String(v.PTY) : '',
-      precipType: PTY[String(v.PTY)] || (v.PTY !== undefined ? String(v.PTY) : '없음'),
+      precipType: precipTypeOf(v.PTY),
       precipAmount: rainAmount(v.RN1).text,
       skyCode: v.SKY !== undefined ? String(v.SKY) : '', sky: SKY[String(v.SKY)] || '',
       lightning: strictOrNull(v.LGT), uMs: strictOrNull(v.UUU), vMs: strictOrNull(v.VVV)
@@ -500,7 +523,7 @@ function parseVillageFcst(json) {
       tempC: strictOrNull(v.TMP !== undefined ? v.TMP : v.T1H), humidityPct: strictOrNull(v.REH),
       windDirDeg: strictOrNull(v.VEC), windSpeedMs: strictOrNull(v.WSD),
       precipProbPct: strictOrNull(v.POP), precipTypeCode: v.PTY !== undefined ? String(v.PTY) : '',
-      precipType: PTY[String(v.PTY)] || (v.PTY !== undefined ? String(v.PTY) : '없음'),
+      precipType: precipTypeOf(v.PTY),
       precipAmount: rainAmount(v.PCP).text,
       skyCode: v.SKY !== undefined ? String(v.SKY) : '', sky: SKY[String(v.SKY)] || '',
       lightning: null, uMs: strictOrNull(v.UUU), vMs: strictOrNull(v.VVV)
@@ -784,7 +807,7 @@ function gustTimeOf(v) {
 }
 
 /**
- * ASOS 시간행 1개(raw) → 정규화 행(가벼운 키)
+ * ASOS 시간행 1개(raw) → 정규화 행(가벼운 키) — 돌풍은 GST_* 공식 명세와 _GST 이전 표기를 모두 읽는다.
  *   { tm:'YYYYMMDDHHMM', ta:기온°C, hm:습도%, wd:풍향°(null=정온/결측), ws:풍속m/s,
  *     gd:돌풍향°, gs:돌풍속m/s, gt:돌풍시각'HHMM', rn:강수량mm, pa:현지기압hPa }
  * · -9 센티널: 풍속·습도·기압·강수·돌풍은 결측(null). 단 기온(TA)·이슬점(TD)의 -9°C 는
@@ -802,10 +825,11 @@ function normalizeAsosRow(raw) {
   let ws = histNum(raw.WS);
   if (ws !== null && (ws < 0 || ws > MAX_WIND_SPEED_MS)) ws = null;   /* 0~100 m/s 물리 유효 범위(실시간과 동일) */
   const wd = wd36ToDeg(raw.WD);
-  let gs = histNum(raw.WS_GST);
+  /* 돌풍 필드는 공식 명세(GST_WD·GST_WS·GST_TM)와 이전 표기(WD_GST·WS_GST·WS_GST_TM)를 모두 읽는다. */
+  let gs = histNum(pickAlias(raw, ['GST_WS', 'WS_GST']));
   if (gs !== null && (gs < 0 || gs > MAX_WIND_SPEED_MS)) gs = null;
-  const gd = wd36ToDeg(raw.WD_GST);
-  const gt = gustTimeOf(raw.WS_GST_TM);
+  const gd = wd36ToDeg(pickAlias(raw, ['GST_WD', 'WD_GST']));
+  const gt = gustTimeOf(pickAlias(raw, ['GST_TM', 'WS_GST_TM']));
   let rn = histNum(raw.RN);
   if (rn !== null && (rn < 0 || rn > 500)) rn = null;
   const pa = boundedNum(histNum(raw.PA), 500, 1200);
@@ -820,22 +844,22 @@ function asosRowSig(r) {
  *  · result 객체면 오류로 해석,
  *  · 그 밖의 예상치 못한 형식(null·문자열·객체 등)은 0행 ok:true 로 통과시키지 않고
  *    code:'unexpected_schema' 오류로 구분한다.
- *  opts.expectedStn 이 있으면 다른 지점(STN_ID/STN) 행은 otherStation 으로 제외하고,
+ *  opts.expectedStn 이 있으면 다른 지점(STN_ID/STN) 행은 otherStation, 지점 정보가 없는 행은 stationMissing 으로 제외하고,
  *  정시(00분)가 아닌 행은 nonHourly 로 제외 · 같은 시각의 값이 다른 중복은 첫 행을 유지하고 conflicts 로 기록한다. */
 function parseAsosHistory(json, opts) {
   const o = opts || {};
   const expectedStn = (o.expectedStn !== undefined && o.expectedStn !== null && String(o.expectedStn).trim() !== '') ? Number(o.expectedStn) : null;
   if (Array.isArray(json)) {
     const rows = [];
-    let dropped = 0, nonHourly = 0, otherStation = 0;
+    let dropped = 0, nonHourly = 0, otherStation = 0, stationMissing = 0;
     for (const raw of json) {
       if (!raw || typeof raw !== 'object') { dropped++; continue; }
       if (expectedStn !== null && isFinite(expectedStn)) {
         const rawStn = raw.STN_ID !== undefined ? raw.STN_ID : (raw.STN !== undefined ? raw.STN : raw.stn);
-        if (rawStn !== null && rawStn !== undefined && String(rawStn).trim() !== '') {
-          const n = Number(String(rawStn).trim());
-          if (isFinite(n) && n !== expectedStn) { otherStation++; continue; }
-        }
+        const stnStr = (rawStn === null || rawStn === undefined) ? '' : String(rawStn).trim();
+        if (stnStr === '') { stationMissing++; continue; }   // 지점 출처를 확인할 수 없는 행은 요청 관측소 일치를 요구할 수 없어 제외
+        const n = Number(stnStr);
+        if (!isFinite(n) || n !== expectedStn) { otherStation++; continue; }
       }
       const r = normalizeAsosRow(raw);
       if (!r) { dropped++; continue; }
@@ -854,7 +878,7 @@ function parseAsosHistory(json, opts) {
       }
       out.push(r);
     }
-    return { ok: true, rows: out, rawCount: json.length, dropped: dropped, duplicates: duplicates, nonHourly: nonHourly, otherStation: otherStation, conflicts: conflicts, empty: out.length === 0 };
+    return { ok: true, rows: out, rawCount: json.length, dropped: dropped, duplicates: duplicates, nonHourly: nonHourly, otherStation: otherStation, stationMissing: stationMissing, conflicts: conflicts, empty: out.length === 0 };
   }
   if (json && typeof json === 'object' && json.result && typeof json.result === 'object') {
     const status = Number(json.result.status || json.result.code || 0);
@@ -1005,7 +1029,7 @@ async function handleHistory(req, res, query) {
     meta: {
       requested: { stn: station.stn, tm1: tm1, tm2: tm2 },
       rawCount: parsed.rawCount, dropped: parsed.dropped, duplicates: parsed.duplicates || 0, count: rows.length,
-      nonHourly: parsed.nonHourly || 0, otherStation: parsed.otherStation || 0, conflicts: parsed.conflicts || 0, empty: rows.length === 0,
+      nonHourly: parsed.nonHourly || 0, otherStation: parsed.otherStation || 0, stationMissing: parsed.stationMissing || 0, conflicts: parsed.conflicts || 0, empty: rows.length === 0,
       firstTm: rows.length ? rows[0].tm : null, lastTm: rows.length ? rows[rows.length - 1].tm : null,
       source: HISTORY_SOURCE_LABEL,
       fetchedAt: new Date(now).toISOString(), fetchedAtKST: kstDateTimeLabel(now),
@@ -1161,6 +1185,9 @@ module.exports.__test = {
   toNum: toNum,
   toStrictFiniteNumber: toStrictFiniteNumber,
   strictOrNull: strictOrNull,
+  precipTypeOf: precipTypeOf,
+  observedLabelOf: observedLabelOf,
+  pickAlias: pickAlias,
   MAX_WIND_SPEED_MS: MAX_WIND_SPEED_MS,
   STALE_THRESHOLD_MIN: STALE_THRESHOLD_MIN,
   FUTURE_OBS_TEXT: FUTURE_OBS_TEXT,
