@@ -89,9 +89,9 @@ GET /api/kma-weather?mode=history&stn=159&tm1=...&tm2=...      (과거 ASOS 이�
   `{ tm:'YYYYMMDDHHMM', stn:지점번호|null, ta:기온°C, hm:상대습도%, wd:풍향°|null, ws:풍속m/s, gd:돌풍향°|null, gs:돌풍속m/s, gt:돌풍시각'HHMM'|null, rn:강수량mm|null, pa:현지기압hPa }`
   - **WD 36방위 → 도**: `1→10° … 36→360°(북)`, `0`은 정온(무풍)으로 방향 없음(`null`), `-9`·범위 밖은 `null`.
   - **결측 `-9` 가드**: 풍속·습도(0~100)·현지기압(500~1200)·강수량(≥0)·돌풍은 `-9`/음수/범위 밖 → `null`. **기온(TA)·이슬점(TD)의 `-9`는 겨울철 실측값 사례를 확인해 보존**(값 범위 `-60~60`만 검사). 강수량 `RN -9`는 '무강수 또는 결측'으로 `null`.
-  - **지점·정시·중복 검증**: `expectedStn`(요청 관측소 번호)이 있으면 다른 지점(`STN_ID`/`STN`) 행은 `otherStation` 으로 제외하고, **정시(00분)가 아닌 행(예: 08:15)은 `nonHourly` 로 제외**한다. 같은 시각에 값이 같은 중복은 `duplicates`, **값이 다른 충돌은 덮어쓰지 않고 먼저 온 행을 유지한 채 `conflicts` 로 기록**한다.
-  - 응답에서 요청 범위(`tm1 ≤ tm ≤ tm2`) 밖 행은 제외, `tm` 오름차순 정렬. `"-.2"` 같은 기상청 표기도 파싱.
-- 응답: `{ ok:true, configured:true, mode:'history', region:{…, asos:{stn,name,lat,lon,start,distanceKm}}, station:{stn,name,lat,lon,start,distanceKm}, range:{start,end,startLabel,endLabel,hours}, rows:[…], count, meta:{requested, rawCount, dropped, duplicates, nonHourly, otherStation, conflicts, empty, count, firstTm, lastTm, source, fetchedAt, fetchedAtKST, units, note} }`.
+  - **지점·정시·중복 검증**: `expectedStn`(요청 관측소 번호)이 있으면 다른 지점(`STN_ID`/`STN`) 행은 `otherStation`, **지점 정보(`STN_ID`/`STN`)가 없는 행은 `stationMissing`** 으로 제외하고, **정시(00분)가 아닌 행(예: 08:15)은 `nonHourly` 로 제외**한다. 같은 시각에 값이 같은 중복은 `duplicates`, **값이 다른 충돌은 덮어쓰지 않고 먼저 온 행을 유지한 채 `conflicts` 로 기록**한다. 이 5가지 이상 행 수는 **프런트가 구간별로 합산해 결과 배너(`#kwHistQuality`) · CSV/Excel `자료 품질` 요약 줄에 명시**한다(조용히 버리지 않음).
+  - **돌풍 필드 별칭**: 공식 API 명세의 `GST_WD`·`GST_WS`·`GST_TM` 과 이전 표기 `WD_GST`·`WS_GST`·`WS_GST_TM` 을 모두 읽는다(`pickAlias`, 공식 필드 우선).
+- 응답: `{ ok:true, configured:true, mode:'history', region:{…, asos:{stn,name,lat,lon,start,distanceKm}}, station:{stn,name,lat,lon,start,distanceKm}, range:{start,end,startLabel,endLabel,hours}, rows:[…], count, meta:{requested, rawCount, dropped, duplicates, nonHourly, otherStation, stationMissing, conflicts, empty, count, firstTm, lastTm, source, fetchedAt, fetchedAtKST, units, note} }`.
 - 풍속 0.5 m/s 미만은 **정온(무풍)**, 풍속 결측 또는 풍속 ≥0.5인데 풍향이 `null`이면 **관측 불가** — 방향을 만들지 않는 PR #71 규칙을 표·CSV·요약에 그대로 적용한다.
 
 ### 기상청 API허브 3종 (실시간 · 병렬 호출, `VilageFcstInfoService_2.0`)
@@ -217,6 +217,9 @@ GET /api/kma-weather?mode=history&stn=159&tm1=...&tm2=...      (과거 ASOS 이�
 - **수집 루프**: 순차 호출 · 청크 사이 250ms(`HISTORY_CHUNK_GAP_MS`) · 시도 최대 3회(최초 1 + 재시도 2, 0.8s→1.8s 백오프; 한도 오류 `upstream_rate_limit`·`rate_limited`·HTTP 429 는 코드·상태를 함께 분류하고 `fetchHistoryChunk` 가 `Retry-After` HTTP 헤더(초 숫자·HTTP-date)를 파싱해 `body.retryAfterSec` 와 함께 큰 값으로 대기 · 기본 3초 · 상한 600초 · 표시 문구도 실제 대기 초). **일반 503(한도 코드 없음, `http_503`·`upstream_http`)은 `limitErrorKindOf` 가 `''` 로 분류해 일반 재시도**를 타고(힌트가 있으면 그 값만 대기), **`rate_limit` 분류(코드 없는 429·`rate_limited`·`upstream_rate_limit`) 연속 2청크(`HISTORY_RATE_LIMIT_STREAK_MAX=2`)에서 중단한다. **서버가 `HISTORY_RETRY_WAIT_MAX_SEC`(600초)를 넘는 `Retry-After` 를 요구하면 600초로 자르지 않고 즉시 중단**하고 `historyRetryStopMessageOf`(「서버가 약 N분 뒤 재시도를 요청해 중단했습니다. 나중에 다시 시도해 주세요.」) 안내를 `partial.message`·화면 배너·CSV/Excel `수집 중단 사유` 행에 기록한다. 검증/미설정/요청 오류(`configured:false`, `bad_request`, 400/4xx)는 즉시 중단하고, 이미 모은 `rows` 가 있으면 `stopWithPartial` 로 보존. **401/403·`upstream_auth`·`upstream_not_found`·`unexpected_schema` 영구 오류와 `daily_cap_reached`·`daily_limit` 일일 한도 도달도 재시도·후속 청크 없이 즉시 중단하고 수집분·커버리지를 보존**(`S.hist.partial`·`S.hist.collection`). 3청크 연속 실패(수집 0행)면 중단, 그 외 실패 구간은 배너로 밝히고 계속한다.
 - **수집 집계(`computeHistoryCoverage`)**: 요청=`plan.chunks.length`, 시도=1회 이상 호출한 구간, 성공=ok 구간, 실패=시도했으나 실패 구간, 미시도=요청하지 않은 구간, `requestCount`=재시도 포함 실제 HTTP 요청 수. `covered`=성공 구간만의 start/end/시간 합, `observed`=실제 행(tm 중복 제거) start/end/시간 수, `coveragePct`=관측 시간/계획 시간(%), `coveredPct`=성공 구간 시간/계획 시간(%). 실패 구간은 `covered`·`observed`에 포함되지 않는다.
 - **가드**: `S.histSeq`(요청 세대) + `AbortController` + `S.regionId` 비교를 매 await 뒤에 검사한다. 취소·지역 전환 시 진행 중 요청을 abort하고, 취소는 수집분을 버리며, 지역 전환은 이전 지역 결과를 지운다. 진행 중에는 `과거 이력 조회` 버튼 잠금.
+- **자료 품질 명시(CA USE HOLD 보완)**: `runHistory` 가 성공한 구간마다 `body.meta` 의 `rawCount·dropped·stationMissing·nonHourly·otherStation·duplicates·conflicts` 를 합산(`emptyHistoryQuality`·`addHistoryQuality`)해 `S.hist.quality`·`meta.quality` 로 남긴다. 이상 행이 1건이라도 있으면 결과 화면에 `#kwHistQuality` 배너(「자료 품질 — 수집 N구간 원시 M행 중 정시 위반(비정시) 행 X건 제외 · …」)를 띄우고, CSV `[요약·수집 메타]`·Excel `요약` 시트에 `자료 품질 — 원시 행` + `제외 — 비정시(정시 위반) 행`·`제외 — 다른 지점 행`·`제외 — 지점 정보 없는 행`·`제외 — 형식·값 오류 행`·`중복 관측 — 같은 값`·`중복 관측 — 값 충돌` 줄을 기록한다(이상 행이 없으면 줄을 추가하지 않아 기존 요약 행 수 유지).
+- **실패와 자료 없음 구분**: 단일 청크 등에서 성공 구간이 하나도 없고 실패 구간만 있으면 (`rows.length === 0 && failed > 0`) 「수집된 관측자료가 없습니다」가 아니라 **오류 안내**("과거 이력을 불러오지 못했습니다 — 요청 N구간 중 성공 0 · 실패 N · … (오류: upstream_http)")를 보여준다. 200 응답 + 빈 배열(관측 전 기간)만 자료 없음 안내다.
+- **강수·강수형태 결측**: `rainAmount` 는 빈 값·`-9`·물리 범위 밖을 `0 mm`/「강수 없음」이 아니라 결측(`mm:null`, 문구 공란)으로 본다. `PTY` 코드가 누락·빈 값이면 「없음」이 아니라 **「결측」**으로 적는다(실황·초단기·단기 모두). `observedLabel` 은 기준시각이 없으면 빈 문자열(가짜 `" () 00:00 KST"` 없음). 이력 CSV의 풍속·돌풍 칸도 물리 범위 밖 값은 공란 + 「관측 불가」.
 - **요약(`computeHistorySummary`)**: 행 1회 순회로 계산 — 총 시간 수(`count`)·결측 제외 유효(`ta|hm|ws` 중 하나라도 있는 행)·기온/습도 최소·최대·평균·시각, 최대 풍속·최대 돌풍(+돌풍시각·돌풍향), 유효 풍향(ws≥0.5·wd 있음)의 16방위 최다 빈도(`topDir`, 동률이면 `tie:true`·`idxs[]`·`북풍·남풍 (동률)`)와 그 반대인 `topDownwind`, 정온(ws<0.5) 비율 = 정온 / 풍속 유효(정온+유효 풍향) 비율. **강수는 `rn` 이 유한 수인 행만 유효(`count`)로 합산하고 `null`(결측)은 `missingCount` 로 따로 센다** — 유효 행이 0건이면 `observed:false`·`totalMm:null` 로 「강수 관측 불가」(0mm 와 구분). 풍향 결측(`ws>=0.5`·`wd null`)은 관측 불가로만 센다.
 - **표 미리보기**: 최신순, 쪽당 `HISTORY_PAGE_SIZE = 100`행(8,700행도 DOM 100행만), 처음/이전/다음/마지막 페이지. 20년(17.5만행)도 표 DOM은 100행으로 유지한다.
 
@@ -231,8 +234,8 @@ GET /api/kma-weather?mode=history&stn=159&tm1=...&tm2=...      (과거 ASOS 이�
 - 화면·CSV·Excel에 `feelsLikeApplied`, `feelsLikeBasis`(산출 근거 문구)를 함께 남긴다.
 
 ### 강수·하늘 코드
-- `PTY` 0 없음 · 1 비 · 2 비/눈 · 3 눈 · 4 소나기 · 5 빗방울 · 6 빗방울·눈날림 · 7 눈날림. `SKY` 1 맑음 · 3 구름많음 · 4 흐림.
-- `RN1`·`PCP`의 `강수없음` → `없음`, `0` → `0 mm`, 숫자 → `n mm`, `1mm 미만` 같은 구간 문구는 그대로.
+- `PTY` 0 없음 · 1 비 · 2 비/눈 · 3 눈 · 4 소나기 · 5 빗방울 · 6 빗방울·눈날림 · 7 눈날림. 코드 누락·빈 값은 「결측」. `SKY` 1 맑음 · 3 구름많음 · 4 흐림.
+- `RN1`·`PCP`의 `강수없음` → `없음`, `0` → `0 mm`, 숫자 → `n mm`, `1mm 미만` 같은 구간 문구는 그대로. 빈 값·`-9`·물리 범위 밖은 **결측(문구 공란, `mm:null`)**으로 「강수 없음」과 구분한다.
 
 ### 지역 전환 · 로딩 중 데이터 가드
 - 요청 세대(`reqSeq`)와 현재 선택 지역(`S.regionId`)을 함께 검사해 **늦게 도착한 이전 지역 응답은 무시**한다. 응답의 `region.id`가 요청 지역과 다르면 표시하지 않는다.
@@ -273,16 +276,16 @@ GET /api/kma-weather?mode=history&stn=159&tm1=...&tm2=...      (과거 ASOS 이�
 - `data/kmaRegions.json`(약 72KB, 286곳) · `data/kmaAsosStations.json`(약 13KB, ASOS 96곳) · `js/kma-weather.js` · `js/kma-xlsx.js` · `css/kma-weather.css` 정적 자산 — `.vercelignore` 제외 대상 아님(런타임 필요).
 - **기상청 API허브 활용신청**: 실시간 3종(`VilageFcstInfoService_2.0`) + 과거 이력 `지상관측 > 종관기상관측(ASOS) > 1.2 시간자료(기간 조회)`(`kma_sfctm3.php`) 사용 완료(0원) — `KMA_API_KEY` 하나로 모두 호출한다. 지점정보 `stn_inf.php`는 미신청(403)이라 관측소 목록은 현행 ASOS 96곳 정적 JSON을 쓴다.
 - 기상청 API호출은 CDN 캐시 5분(`s-maxage=300`)을 타므로 같은 지역·같은 5분 안의 방문은 기상청 호출을 아낀다. 화면의 `새로고침` 은 `&refresh=1`을 붙여 캐시를 건너뛴다. 과거 이력은 끝난 과거 달만 `s-maxage=3600` 캐시하고, 오늘이 포함되면 `no-store`.
-- `index.html`의 자산 버전 쿼리(`css/kma-weather.css?v=20261229-kw5`, `js/kma-weather.js?v=20261229-kw8`)를 올려 캐시를 갱신한다.
+- `index.html`의 자산 버전 쿼리(`css/kma-weather.css?v=20261230-kw6`, `js/kma-weather.js?v=20261230-kw9`)를 올려 캐시를 갱신한다.
 
 ## 7. 테스트 · 검증
 
 ```bash
-# 단위·핸들러 오프라인 테스트 (491항목, 외부 호출 0)
-node tests/kma-weather.test.mjs        # 491/491 통과
+# 단위·핸들러 오프라인 테스트 (518항목, 외부 호출 0)
+node tests/kma-weather.test.mjs        # 518/518 통과
 
-# 실제 브라우저(Chromium) · 합성 응답 (299항목, 데스크톱 1440 · 모바일 390)
-node tests/kma-weather.browser.mjs     # 299/299 통과
+# 실제 브라우저(Chromium) · 합성 응답 (320항목, 데스크톱 1440 · 모바일 390)
+node tests/kma-weather.browser.mjs     # 320/320 통과
 
 # 실제 브라우저 · 로컬 서버 → api/kma-weather.js → 실제 기상청 API (KMA_API_KEY 필요)
 KMA_LIVE=1 node tests/kma-weather.browser.mjs   # 149/149 통과 (HTTP 200 · 실제 응답)
@@ -310,9 +313,9 @@ node tests/kma-weather-history.live.mjs        # 17/17 통과 (744+720+686=2,150
 | `data/kmaRegions.json` | 82곳 → **286곳**(전국 시·군·구·일반구 + 산업단지 18곳 · `category:"sandan"` · 별칭 보강 · 격자 변환식 대조) |
 | `js/kma-weather.js` | 2단 상세지역 선택(시·도 → 구·군·산단)+검색, 기한 프리셋·직접 지정, 필요 데이터 항목 선택(지표 카드·표·CSV·Excel 연동), 설정 저장 · **정온/관측 불가 카드·표·CA·CSV·Excel 일관 표기 · 지역 전환 시 이전 데이터 제거·요청 세대 가드·로딩 중 다운로드 차단** · **`toStrictFiniteNumber`·풍속 0~100 m/s 차단 · 실황 카드/예보 표 상단 신선도·출처·불확실성 블록 · CSV/Excel 5열 추가** · **과거 장기 이력 UI·순수 함수(`buildHistoryPlan`·`computeHistorySummary`·`historyRowValues`·`historyCsvParts`·`buildHistoryXlsxSheets`·`historyFilenameOf`) · 1개월 청크 순차 수집·재시도·진행률·취소·지역 전환 중단·요약 카드 10개·100행 페이지 표·CSV/Excel(30,000행 상한)** · 과거 이력 안내 문구 갱신 |
 | `css/kma-weather.css` | 4열 지역 선택 그리드, 기한·항목 필터 UI(세그먼트·날짜/시각 셀렉트·「예보 조회」 버튼·피드백·체크박스 칩·검색 버튼·모드 탭), 가변 열 그리드(`--kw-fc-cols`), 신선도 블록(`.kw-fresh`·`.kw-fc-fresh`), **과거 이력 영역(프리셋·date·진행률 바·요약 카드·100행 표·페이지네이션·모바일 카드형)**, 모바일 대응 |
-| `index.html` | 자산 버전 쿼리 `css/kma-weather.css?v=20261229-kw3` · `js/kma-weather.js?v=20261229-kw4` |
-| `tests/kma-weather.test.mjs` | 245 → **321(PR #71) + 과거 이력 89 = 461항목** → PR #74 보완 후 **491항목** → PR #74 R3 보완 후 **497항목**: 엄격 수치 스키마·풍속 물리 범위·신선도 180분·내보내기 5열 + ASOS 96곳·286곳 매핑, WD 36방위·결측/기온 -9 보존, mode=history 핸들러·오류·캐시·한도, 수집 계획·요약·CSV·XLSX·파일명 + 미래 시각/now 재계산/CA 가드·날짜시각 셀렉트·프리셋 동기화·ASOS 스키마/지점/정시/충돌 가드·강수 null·풍향 동률·개시일 트리밍 + **Retry-After 헤더(초 숫자·HTTP-date) 파싱·대기 초(헤더 60·상한 600·기본 3)·일반 503 구분·중간 not_configured/bad_request rows 보존 커버리지/CSV + **모든 rate_limit 결과 연속 한도 중단 분류·historyRetryRawSecOf(1200 비클램프)·600초 초과 중단 안내 문구·CSV/Excel 중단 사유 메타** |
-| `tests/kma-weather.browser.mjs` | 141 → **158(PR #71) + 과거 이력 54 = 254항목** → PR #74 보완 후 **299항목** → PR #74 R3 보완 후 **313항목**: 신선도 stale 게이트·9999 m/s 차단·27열 내보내기 + 1년 12청크 진행률·요약·표·CSV/Excel, 취소·지역 전환 중단·재시도·직접 지정·5년 Excel 상한·모바일 이력 + 모드 탭·날짜/시각 셀렉트·「예보 조회」·「검색」 버튼·now 재계산·미래 시각·CA stale 가드·프리셋 날짜 동기화·개시일 트리밍·upstream_auth 즉시 중단 + **Retry-After:60 헤더 표시·반복 upstream_rate_limit 2청크 중단(rows 보존·미시도)·일반 503 계속 조회·중간 configured:false/bad_request 8월 rows 보존+partial/CSV/Excel + **rate_limited·코드 없는 429 연속 2청크 중단·rows 보존/CSV · Retry-After:1200 즉시 중단(600초 조기 재시도 없음)·partial/CSV/Excel 안내(스텁 313/313)** |
+| `index.html` | 자산 버전 쿼리 `css/kma-weather.css?v=20261230-kw6` · `js/kma-weather.js?v=20261230-kw9` |
+| `tests/kma-weather.test.mjs` | 245 → **321(PR #71) + 과거 이력 89 = 461항목** → PR #74 보완 후 **491항목** → PR #74 R3 보완 후 **497항목** → **CA HOLD 잔여 보완 후 518항목**: 엄격 수치 스키마·풍속 물리 범위·신선도 180분·내보내기 5열 + ASOS 96곳·286곳 매핑, WD 36방위·결측/기온 -9 보존, mode=history 핸들러·오류·캐시·한도, 수집 계획·요약·CSV·XLSX·파일명 + 미래 시각/now 재계산/CA 가드·날짜시각 셀렉트·프리셋 동기화·ASOS 스키마/지점/정시/충돌 가드·강수 null·풍향 동률·개시일 트리밍 + **Retry-After 헤더(초 숫자·HTTP-date) 파싱·대기 초(헤더 60·상한 600·기본 3)·일반 503 구분·중간 not_configured/bad_request rows 보존 커버리지/CSV + 모두 rate_limit 결과 연속 한도 중단 분류·historyRetryRawSecOf(1200 비클램프)·600초 초과 중단 안내 문구·CSV/Excel 중단 사유 메타 + **GST_* 돌풍 공식 필드·stationMissing 지점 출처 누락·강수/PTY 결측 구분·observedLabel 빈 값·자료 품질 집계/텍스트/CSV·Excel 요약 줄** |
+| `tests/kma-weather.browser.mjs` | 141 → **158(PR #71) + 과거 이력 54 = 254항목** → PR #74 보완 후 **299항목** → PR #74 R3 보완 후 **313항목** → **CA HOLD 잔여 보완 후 320항목**: 신선도 stale 게이트·9999 m/s 차단·27열 내보내기 + 1년 12청크 진행률·요약·표·CSV/Excel, 취소·지역 전환 중단·재시도·직접 지정·5년 Excel 상한·모바일 이력 + 모드 탭·날짜/시각 셀렉트·「예보 조회」·「검색」 버튼·now 재계산·미래 시각·CA stale 가드·프리셋 날짜 동기화·개시일 트리밍·upstream_auth 즉시 중단 + **Retry-After:60 헤더 표시·반복 upstream_rate_limit 2청크 중단(rows 보존·미시도)·일반 503 계속 조회·중간 configured:false/bad_request 8월 rows 보존+partial/CSV/Excel + rate_limited·코드 없는 429 연속 2청크 중단·rows 보존/CSV · Retry-After:1200 즉시 중단(600초 조기 재시도 없음)·partial/CSV/Excel 안내 + **자료 품질 배너·상태·CSV/Excel 요약 7줄 · 단일 청크 전패(502×3) 오류 안내 vs 200 빈 배열 자료 없음 안내 구분(스텁 320/320)** |
 | `tests/kma-weather-history.live.mjs` | **신규(이 PR)** — 실제 KMA_API_KEY로 3개월(744+720+686행) 연속 청크 실측 17항목 |
 | `docs/kma-weather.md` | 이 문서 |
 | `deliverables/kma-weather/*` | 스크린샷(`desktop-1440-history`·`-progress`·`mobile-390-history`)·이력 표본(`sample-history-1y.csv/.xlsx`, `sample-history-mobile-7d.csv`) 추가 |

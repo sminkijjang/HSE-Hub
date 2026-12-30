@@ -1598,6 +1598,73 @@ try {
 
 
   /* ======================================================================== */
+  section('6-i) CA USE HOLD 잔여 — 이력 자료 품질(비정시·중복·충돌·타지점·지점 누락) 명시 · 실패 vs 자료 없음 구분');
+  if (!LIVE) {
+  /* 1) 자료 품질 이상 행 — 화면 배너·상태·CSV·Excel 요약에 명시 */
+  await page.click('[data-kw-hist-preset="30d"]');
+  await page.waitForTimeout(80);
+  const qualityRoute = async (route) => {
+    const u = new URL(route.request().url());
+    const body = stubHistoryPayload({ region: u.searchParams.get('region') || '', tm1: u.searchParams.get('tm1') || '', tm2: u.searchParams.get('tm2') || '' });
+    if (body && body.meta) {
+      body.meta.rawCount = body.rows.length + 8;
+      body.meta.dropped = 1; body.meta.stationMissing = 1; body.meta.nonHourly = 2;
+      body.meta.otherStation = 1; body.meta.duplicates = 1; body.meta.conflicts = 1;
+    }
+    await route.fulfill({ status: 200, contentType: 'application/json; charset=utf-8', body: JSON.stringify(body) });
+  };
+  await page.route('**/api/kma-weather?mode=history*', qualityRoute);
+  await page.click('#kwHistRun');
+  await page.waitForFunction(() => { const s = window.HKMA.getHistoryState(); return !s.loading && s.rowsCount > 0 && !!s.quality; }, null, { timeout: 30000 });
+  const hsQ = await page.evaluate(() => window.HKMA.getHistoryState());
+  const qBanner = await page.locator('#kwHistQuality').innerText();
+  check('자료 품질 상태: 1구간 · 비정시 2·다른 지점 1·지점 누락 1·형식 오류 1·같은 값 중복 1·충돌 1 (meta.quality 동일)', hsQ.quality && hsQ.quality.chunks === 1 && hsQ.quality.nonHourly === 2 && hsQ.quality.otherStation === 1 && hsQ.quality.stationMissing === 1 && hsQ.quality.dropped === 1 && hsQ.quality.duplicates === 1 && hsQ.quality.conflicts === 1 && hsQ.meta.quality && hsQ.meta.quality.nonHourly === 2, JSON.stringify(hsQ.quality));
+  check('자료 품질 배너: 비정시 2건 제외 · 다른 지점 1건 · 지점 정보 없음 1건 · 형식·값 오류 1건 · 같은 값 중복 1건 · 값 충돌 1건 표시', qBanner.includes('자료 품질') && qBanner.includes('정시 위반(비정시) 행 2건 제외') && qBanner.includes('다른 지점 행 1건 제외') && qBanner.includes('지점 정보 없는 행 1건 제외') && qBanner.includes('형식·값 오류 행 1건 제외') && qBanner.includes('같은 값 중복 관측 1건 제거') && qBanner.includes('값 충돌 중복 관측 1건(먼저 온 값 유지)'), qBanner.replace(/\n/g, ' | ').slice(0, 220));
+  const qCsvPath = path.join(OUT_DIR, 'sample-history-quality.csv');
+  const [dlQCsv] = await Promise.all([page.waitForEvent('download', { timeout: 30000 }), page.click('[data-kw-hist-dl="csv"]')]);
+  await dlQCsv.saveAs(qCsvPath);
+  const qCsvLines = fs.readFileSync(qCsvPath, 'utf8').replace(/^\uFEFF/, '').trimEnd().split('\r\n');
+  check('자료 품질 CSV 요약 메타: 자료 품질 — 원시 행 · 제외 — 비정시 2 · 지점 정보 없음 1 · 형식 오류 1 · 중복 관측 — 같은 값 1 · 값 충돌 1', qCsvLines.some((l) => l.startsWith('자료 품질 — 원시 행,')) && qCsvLines.some((l) => l.startsWith('제외 — 비정시(정시 위반) 행,2,')) && qCsvLines.some((l) => l.startsWith('제외 — 지점 정보 없는 행,1,')) && qCsvLines.some((l) => l.startsWith('제외 — 형식·값 오류 행,1,')) && qCsvLines.some((l) => l.startsWith('중복 관측 — 같은 값,1,')) && qCsvLines.some((l) => l.startsWith('중복 관측 — 값 충돌,1,')), JSON.stringify(qCsvLines.filter((l) => /자료 품질|제외 —|중복 관측/.test(l))));
+  const qXlsxPath = path.join(OUT_DIR, 'sample-history-quality.xlsx');
+  const [dlQX] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.click('[data-kw-hist-dl="xlsx"]')]);
+  await dlQX.saveAs(qXlsxPath);
+  const qXI = readXlsxSummaryCells(qXlsxPath);
+  check('자료 품질 Excel 요약 시트 32행(기존 25 + 품질 7) · 「제외 — 비정시(정시 위반) 행」 2 · 「중복 관측 — 같은 값」 1 · 「중복 관측 — 값 충돌」 1', qXI.rows === 32 && qXI.byKey['제외 — 비정시(정시 위반) 행'] === 2 && qXI.byKey['제외 — 다른 지점 행'] === 1 && qXI.byKey['제외 — 지점 정보 없는 행'] === 1 && qXI.byKey['제외 — 형식·값 오류 행'] === 1 && qXI.byKey['중복 관측 — 같은 값'] === 1 && qXI.byKey['중복 관측 — 값 충돌'] === 1, JSON.stringify({ rows: qXI.rows, keys: Object.keys(qXI.byKey).filter((k) => /자료 품질|제외 —|중복 관측/.test(k)) }));
+  await page.unroute('**/api/kma-weather?mode=history*');
+
+  /* 2) 성공 구간 0 + 실패만 있는 단일 청크 → "관측자료 없음"이 아니라 오류 안내 */
+  await page.click('[data-kw-hist-preset="30d"]');
+  await page.waitForTimeout(80);
+  let failCalls = 0;
+  await page.route('**/api/kma-weather?mode=history*', async (route) => {
+    failCalls++;
+    await route.fulfill({ status: 502, contentType: 'application/json; charset=utf-8', body: JSON.stringify({ ok: false, configured: true, mode: 'history', error: 'upstream_http', message: '기상청 API가 HTTP 502 로 응답했습니다.' }) });
+  });
+  await page.click('#kwHistRun');
+  await page.waitForFunction(() => { const s = window.HKMA.getHistoryState(); return !s.loading && s.failures > 0; }, null, { timeout: 30000 });
+  const hsFail = await page.evaluate(() => window.HKMA.getHistoryState());
+  const failNotice = await page.locator('#kwHistResult .kw-notice').innerText();
+  check('단일 청크 모두 실패(502×3): 오류 안내(「과거 이력을 불러오지 못했습니다」·요청 1구간 중 성공 0·실패 1·오류 upstream_http) — 「수집된 관측자료가 없습니다」 아님', hsFail.loading === false && hsFail.rowsCount === 0 && hsFail.failures === 1 && hsFail.failureList[0] && hsFail.failureList[0].error === 'upstream_http' && failNotice.includes('과거 이력을 불러오지 못했습니다') && failNotice.includes('요청 1구간 중 성공 0 · 실패 1 · 미시도 0구간') && failNotice.includes('오류: upstream_http') && !failNotice.includes('수집된 관측자료가 없습니다') && (await page.locator('#kwHistNote').innerText()).includes('불러오지 못했습니다') && (await page.locator('#kwHistResult .kw-hm').count()) === 0, failNotice.replace(/\n/g, ' | ').slice(0, 180));
+  check('단일 청크 실패: 요청 3회 시도(재시도 2회) · 커버리지 성공 0/1', failCalls === 3 && hsFail.collection && hsFail.collection.requested === 1 && hsFail.collection.attempted === 1 && hsFail.collection.succeeded === 0 && hsFail.collection.failed === 1 && hsFail.collection.requestCount === 3, JSON.stringify({ failCalls, c: hsFail.collection && { r: hsFail.collection.requested, s: hsFail.collection.succeeded, f: hsFail.collection.failed, q: hsFail.collection.requestCount } }));
+  await page.unroute('**/api/kma-weather?mode=history*');
+
+  /* 3) 성공(200)했는데 빈 배열 → 자료 없음 안내(오류와 구분) */
+  await page.route('**/api/kma-weather?mode=history*', async (route) => {
+    const u = new URL(route.request().url());
+    const body = stubHistoryPayload({ region: u.searchParams.get('region') || '', tm1: u.searchParams.get('tm1') || '', tm2: u.searchParams.get('tm2') || '' });
+    body.rows = []; body.count = 0;
+    body.meta.rawCount = 0; body.meta.count = 0; body.meta.empty = true; body.meta.firstTm = null; body.meta.lastTm = null;
+    await route.fulfill({ status: 200, contentType: 'application/json; charset=utf-8', body: JSON.stringify(body) });
+  });
+  await page.click('#kwHistRun');
+  await page.waitForFunction(() => { const s = window.HKMA.getHistoryState(); return !s.loading && s.rowsCount === 0 && s.failures === 0; }, null, { timeout: 30000 });
+  const emptyNotice = await page.locator('#kwHistResult .kw-notice').innerText();
+  const hsEmpty = await page.evaluate(() => window.HKMA.getHistoryState());
+  check('성공(200) · 빈 배열 → 「수집된 관측자료가 없습니다」 안내 · 오류 아님 · 실패 0', emptyNotice.includes('수집된 관측자료가 없습니다') && !emptyNotice.includes('과거 이력을 불러오지 못했습니다') && hsEmpty.rowsCount === 0 && hsEmpty.failures === 0, emptyNotice.replace(/\n/g, ' | ').slice(0, 120));
+  await page.unroute('**/api/kma-weather?mode=history*');
+  }
+
+  /* ======================================================================== */
   section('7) 상단 메뉴 경로 — 현장 실무 > 실무 도구 > 기상청 기상정보');
   const p2 = await ctxD.newPage();
   await p2.goto(`${BASE}/index.html`, { waitUntil: 'domcontentloaded' });
