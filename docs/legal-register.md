@@ -81,6 +81,7 @@
   - **재로그인 epoch 재바인딩(R4 보완)**: 같은 계정이 새 epoch(재로그인)로 돌아오면 `loadMemberData()` 가 남아 있던 이전 epoch 대기 레코드를 현재 epoch 로 다시 묶고 최신 스냅샷으로 재대기시킨다. `flush` 가 자기 레코드를 stale 로 오판해 DB 저장 없이 지우던 문제를 막고, “계정 DB로 다시 저장합니다” 안내 뒤 실제 `upsert` 가 일어난다. 같은 계정·같은 epoch 레코드는 그대로 두고 다른 계정 레코드는 건드리지 않는다.
   - **재바인딩 내구성 상태 유지(R5 보완)**: `queuePending()` 은 같은 계정(`uid`)·기간의 기존 대기 레코드가 아직 계정 DB·기기 보관함에 저장 확인되기 전이면 `memoryOnly`·`failed`·`durable` 상태를 새 레코드가 이어받는다(다른 계정 레코드에서는 이어받지 않는다). 재로그인(새 epoch) 재바인딩 직후 900ms 저장 대기 중에도 `memoryOnlyPending`·`lastSaveFailed` 가 유지되어 `beforeunload` 이탈 경고(`preventDefault`)와 `pagehide` 재저장 시도가 동작한다.
   - **대기 수 집계·경고 우선순위(R5 보완)**: `refreshDirtyFlag()` 는 `summarizePending()` 으로 전체 대기 레코드를 끝까지 순회해 `memoryOnlyPending` 을 센다(앞 레코드에서 단축 평가로 멈추지 않아 레코드 순서와 무관하게 정확). `renderSaveState()` 는 `memoryOnlyPending > 0` 경고를 `lastSaveFailed` 일반 오류보다 먼저 표시해 탭 닫기 전 조치 안내가 가려지지 않게 한다.
+  - **전송 중(in-flight) 내구성 보호(R6 보완)**: `flushPending()` 은 `await commitPending()` 전에 `S.pending[pk]` 를 지우지 않고, 소유자·epoch·seq 가 묶인 레코드를 응답이 올 때까지 `S.pending` 에 고정한다(같은 객체를 `S.inflight[pk]` 로 표시). 따라서 전송 중에도 `memoryOnlyPending` 집계·`beforeunload` 이탈 경고(`preventDefault`)·`pagehide` 기기 보관함 재저장 시도가 그대로 동작하고, 같은 레코드는 `S.inflight` 로 제외해 중복 전송하지 않는다. 응답 뒤에는 슬롯이 이번 rec 일 때만 대기 해제하고, 같은 기간에 더 새로운(높은 `seq`) 레코드가 있으면 그 레코드를 보존해 이어서 저장한다(실패 복원·stale 복원 모두 같은 `seq` 비교). `pagehide` 재저장이 성공하면 in-flight 레코드는 대기 목록에 고정한 채 `memoryOnly` 만 해제하고 `durable=true` 로 표시하며, 계정이 바뀌어도 레코드는 원래 소유자 키에 남아 다른 계정 화면·보관함에 내용이 새지 않는다.
 - 저장 데이터에는 사용자가 입력한 자기평가 내용만 담는다(법령 후보는 `lawsData.json` 에서 매번 읽음). 사업장명·담당자·부서·증빙에는 개인정보·회사 기밀 입력 금지 안내(화면 기본정보 섹션·SQL 주석).
 
 ### SQL 마이그레이션 — `supabase/hse_legal_registers.sql`
@@ -99,19 +100,19 @@
 | `css/legal-register.css` (신규) | 패널 하위 탭 `.cl-subtab`, 카드·목록·대시보드·모바일·A4 인쇄(`@media print`) |
 | `index.html` | `#panel-checklist` 하위 탭 2개로 재구성(기존 체크리스트 요소 보존), CSS/JS 연결, `go('checklist')` 에서 `HLR.boot()`, 상단 메뉴 라벨 3곳 + 도구 칩 라벨 갱신 |
 | `supabase/hse_legal_registers.sql` (신규) | 계정 저장 테이블 DDL·RLS (운영 미적용) |
-| `tests/legal-register.test.mjs` (신규) | 단위 189개 |
-| `tests/legal-register.browser.mjs` (신규) | 실제 브라우저 199개 (데스크톱 1440 · 모바일 390 · 저장 회귀 시나리오) |
+| `tests/legal-register.test.mjs` (신규) | 단위 200개 |
+| `tests/legal-register.browser.mjs` (신규) | 실제 브라우저 213개 (데스크톱 1440 · 모바일 390 · 저장 회귀 시나리오) |
 | `deliverables/legal-register/` | 스크린샷(guest/member/모바일), `sample-export.xlsx` · `.csv` · `sample-backup.json` · `sample-report-a4.pdf` |
 
 ## 5. 검증 결과
 
 ```
-node tests/legal-register.test.mjs        # 189/189 통과
-node tests/legal-register.browser.mjs     # 199/199 통과
+node tests/legal-register.test.mjs        # 200/200 통과
+node tests/legal-register.browser.mjs     # 213/213 통과
 ```
 
-- 단위: 법적 근거/ISO 문구, 카탈로그=lawsData 1:1, 프로파일 추천(조건별·없는 법령 0), 핵심의무·조항·직접 항목 등록/중복/삭제, 적용·판정·집계(준수율 분모·평가 범위 coverage), 필터·검색, 연도·반기 키·직전 반기 복사·추이, 예시 데이터, CSV BOM/이스케이프, XLSX 3시트 구조(평가 범위·준수율 분모 안내 포함), 인쇄 HTML(XSS 이스케이프 포함·평가 범위 문단), JSON 왕복·정규화, SQL 정적 검사(역할 함수·정책·주석), index 연결·개인정보/회사명 0, **회귀 63건**: `mergeRemotePeriods` 로컬 미동기화 편집 보존 6, coverage·분모 표기 9, SQL 역할·인가 경계 주석 6, 저장 스냅샷·기간/계정 격리·localStorage 실패 정적 검사 12, R3(보존 실패 유지·seq 덮어쓰기 방지·기기 보관함 seq 가드) 정적 검사 7, R4(실패 내구성 `memoryOnly`·레코드 단위 해제·일반 경고·epoch 재바인딩·이탈 보호) 정적 검사 9, R5(`summarizePending` two-order 6·재바인딩 상태 이어받기·전체 순회 카운트·경고 우선순위·이탈 보호) 14.
-- 브라우저: 비회원 예시 배지·읽기 전용 잠금(80개 입력칸·버튼 disabled + 강제 클릭 차단), 기존 40항목 체크리스트 동작 보존, 정회원 로그인(`HSEAuth.testSession` + 합성 Supabase REST 가로채기) → 프로파일 추천 → 등록 → 판정·메모 → 필터 → 연도/반기 전환 → 직전 반기 복사 → 저장(upsert) → 새로고침 후 불러오기 → Excel(openpyxl 검증)·CSV·JSON·PDF(A4) → 계정 DB 없음 fallback, 모바일 390 가로 넘침 0, JS 오류 0. **회귀(섹션 6) 62건**: 6a 빠른 편집 직후 반기 전환(타이머 오저장·유실 방지), 6b 원격 로드의 로컬 미동기화 편집 보존·재전송, 6c localStorage 실패 안내·dirty 유지, 6d 계정 전환 중 편집 보존·재로그인 복원, 6e 지연 저장 응답의 epoch 폐기, 6f 계정 전환 중 localStorage 실패 시 대기 편집 유지·복구 후 복원, 6g DB 응답 전 새 편집이 이전 rec 로 덮어쓰이지 않음, 6h DB 실패·기기 보관함 성공 시 최신 스냅샷 저장, 6i A 저장 실패→B 전환→B 저장 성공에도 A 메모리 전용 경고 유지·B 화면 격리·beforeunload 이탈 경고·pagehide 재저장, 6j A 재로그인 시 이전 epoch 레코드 재바인딩 후 실제 계정 DB 저장, 6k 재로그인 재바인딩 직후 900ms 대기 중 memoryOnly·failed 유지·beforeunload 경고·pagehide 재저장 시도(실패 지속 시 유지, 복구 시 저장), 6l two-order(순서 1 A 일반→B memoryOnly / 순서 2 B memoryOnly→A 일반) 모두 memoryOnlyPending 1·탭 닫기 방지 경고 우선 표시·beforeunload.
+- 단위: 법적 근거/ISO 문구, 카탈로그=lawsData 1:1, 프로파일 추천(조건별·없는 법령 0), 핵심의무·조항·직접 항목 등록/중복/삭제, 적용·판정·집계(준수율 분모·평가 범위 coverage), 필터·검색, 연도·반기 키·직전 반기 복사·추이, 예시 데이터, CSV BOM/이스케이프, XLSX 3시트 구조(평가 범위·준수율 분모 안내 포함), 인쇄 HTML(XSS 이스케이프 포함·평가 범위 문단), JSON 왕복·정규화, SQL 정적 검사(역할 함수·정책·주석), index 연결·개인정보/회사명 0, **회귀 74건**: `mergeRemotePeriods` 로컬 미동기화 편집 보존 6, coverage·분모 표기 9, SQL 역할·인가 경계 주석 6, 저장 스냅샷·기간/계정 격리·localStorage 실패 정적 검사 12, R3(보존 실패 유지·seq 덮어쓰기 방지·기기 보관함 seq 가드) 정적 검사 7, R4(실패 내구성 `memoryOnly`·레코드 단위 해제·일반 경고·epoch 재바인딩·이탈 보호) 정적 검사 9, R5(`summarizePending` two-order 6·재바인딩 상태 이어받기·전체 순회 카운트·경고 우선순위·이탈 보호) 14, R6(in-flight pending 고정·중복 전송 방지·seq 비교·pagehide 내구화·비확산) 11.
+- 브라우저: 비회원 예시 배지·읽기 전용 잠금(80개 입력칸·버튼 disabled + 강제 클릭 차단), 기존 40항목 체크리스트 동작 보존, 정회원 로그인(`HSEAuth.testSession` + 합성 Supabase REST 가로채기) → 프로파일 추천 → 등록 → 판정·메모 → 필터 → 연도/반기 전환 → 직전 반기 복사 → 저장(upsert) → 새로고침 후 불러오기 → Excel(openpyxl 검증)·CSV·JSON·PDF(A4) → 계정 DB 없음 fallback, 모바일 390 가로 넘침 0, JS 오류 0. **회귀(섹션 6) 76건**: 6a 빠른 편집 직후 반기 전환(타이머 오저장·유실 방지), 6b 원격 로드의 로컬 미동기화 편집 보존·재전송, 6c localStorage 실패 안내·dirty 유지, 6d 계정 전환 중 편집 보존·재로그인 복원, 6e 지연 저장 응답의 epoch 폐기, 6f 계정 전환 중 localStorage 실패 시 대기 편집 유지·복구 후 복원, 6g DB 응답 전 새 편집이 이전 rec 로 덮어쓰이지 않음, 6h DB 실패·기기 보관함 성공 시 최신 스냅샷 저장, 6i A 저장 실패→B 전환→B 저장 성공에도 A 메모리 전용 경고 유지·B 화면 격리·beforeunload 이탈 경고·pagehide 재저장, 6j A 재로그인 시 이전 epoch 레코드 재바인딩 후 실제 계정 DB 저장, 6k 재로그인 재바인딩 직후 900ms 대기 중 memoryOnly·failed 유지·beforeunload 경고·pagehide 재저장 시도(실패 지속 시 유지, 복구 시 저장), 6l two-order(순서 1 A 일반→B memoryOnly / 순서 2 B memoryOnly→A 일반) 모두 memoryOnlyPending 1·탭 닫기 방지 경고 우선 표시·beforeunload, 6m DB 응답 보류(in-flight) 중 memoryOnly 레코드 pending 고정·beforeunload preventDefault·pagehide 재저장 시도(실패 시 유지, 복구 시 durable)·중복 전송 0, 6n in-flight 중 계정 전환 시 다른 계정 화면·보관함에 내용 미노출·이전 계정 레코드 복원.
 
 ### 참고 — 로컬 재현
 ```

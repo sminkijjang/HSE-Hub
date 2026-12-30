@@ -398,7 +398,7 @@ section('11) 회귀 — 원격 덮어쓰기 방지 · 반기 전환 저장 경�
   check('저장 대기 레코드: 단조 증가 seq 부여', queued.includes('seq: ++S.pendingSeq') && src.includes('pendingSeq: 0') && src.includes('seq: ++S.pendingSeq, queuedAt: Date.now()'));
   check('저장 실행: 같은 기간에 더 새로운 대기 레코드(높은 seq)가 있으면 이전 스냅샷으로 덮지 않고 최신 레코드를 우선', src.includes('function pendingNewerThan(uid, key, rec)') && commit.includes('var newerLocal = pendingNewerThan(uid, rec.key, rec);') && commit.includes("return { ok: true, savedTo: 'superseded' };") && commit.includes('var staleNewer = pendingNewerThan(uid, rec.key, rec);'));
   const flush = fnBody('flushPending', 'async function saveNow');
-  check('flushPending: 실패 복원 시 이미 더 높은 seq 의 새 레코드가 있으면 이전 rec 로 덮어쓰지 않고 보존', /var newerRec = S\.pending\[pk\];/.test(flush) && /if \(newerRec && \(newerRec\.seq \|\| 0\) > \(rec\.seq \|\| 0\)\) continue;\s*rec\.failedAt = Date\.now\(\);\s*S\.pending\[pk\] = rec;/.test(flush));
+  check('flushPending: 실패 복원 시 이미 더 높은 seq 의 새 레코드가 있으면 이전 rec 로 덮어쓰지 않고 보존', /var newerRec = S\.pending\[pk\];/.test(flush) && /if \(newerRec && newerRec !== rec && \(newerRec\.seq \|\| 0\) > \(rec\.seq \|\| 0\)\) continue;\s*rec\.failedAt = Date\.now\(\);\s*S\.pending\[pk\] = rec;/.test(flush));
   check('flushPending: 이전 계정 레코드를 기기 보관함에도 못 남겼으면 유실 없이 대기 목록에 복원(자동 반복 없음)', /if \(res\.savedTo === 'none'\)/.test(flush) && flush.includes('skip[pk] = true;') && flush.includes('var skip = {};'));
   check('saveLocalPeriod: 더 낮은 seq 의 미동기화 저장은 더 새로운 미동기화 보관본을 덮지 않는다', /prev\.unsynced === true && prev\.seq > o\.seq\) return true;/.test(src));
   const lm = fnBody('loadMemberData', 'function renderSaveState');
@@ -456,6 +456,34 @@ section('12) 회귀(R5) — 재바인딩 내구성 상태 유지 · memoryOnlyPe
   check('renderSaveState: memoryOnlyPending 경고를 lastSaveFailed 일반 오류보다 먼저 표시', render.indexOf('if (S.memoryOnlyPending)') > 0 && render.indexOf('if (S.lastSaveFailed)') > 0 && render.indexOf('if (S.memoryOnlyPending)') < render.indexOf('if (S.lastSaveFailed)'));
   check('renderSaveState: memoryOnly 경고 문구에 저장 실패·탭 닫기 안내 유지', render.includes("저장 실패 — 저장하지 못한 편집 '") && render.includes('이 기기에만 남아 있습니다') && render.includes('새로고침·탭을 닫으면 사라집니다'));
   check('beforeunload: 대기 레코드(memoryOnly)가 하나라도 있으면 preventDefault, pagehide: 재저장 시도', /\.some\(function \(k\) \{ var r = S\.pending\[k\]; return !!r && r\.memoryOnly === true; \}\)/.test(src) && src.includes("root.addEventListener('beforeunload', function (e) {") && src.includes("root.addEventListener('pagehide', function () { persistMemoryOnlyPending(); });"));
+}
+
+section('13) 회귀(R6) — 전송 중(in-flight) 내구성 보호: pending 고정 · beforeunload/pagehide · 중복 전송 방지 · 최신 seq 비교');
+{
+  const src = fs.readFileSync(path.join(ROOT, 'js/legal-register.js'), 'utf8');
+  const fnBody = (name, nextMarker) => {
+    const i = src.indexOf('function ' + name + '(');
+    if (i < 0) return '';
+    const j = nextMarker ? src.indexOf(nextMarker, i + 10) : src.length;
+    return src.slice(i, j > i ? j : i + 4000);
+  };
+  const flush = fnBody('flushPending', 'async function saveNow');
+  const flushCode = flush.replace(/\/\*[\s\S]*?\*\//g, '');
+  check('S: in-flight 레코드 표시 맵 inflight 를 상태에 둔다', /inflight: \{\}/.test(src) && src.includes('S.inflight[pk] = rec;'));
+  check('flushPending: await commitPending 전에 S.pending 에서 레코드를 삭제하지 않는다(전송 중 고정)', !/delete S\.pending\[pk\];\s*var res = await commitPending/.test(flushCode) && /S\.inflight\[pk\] = rec;[\s\S]{0,200}await commitPending\(rec/.test(flushCode));
+  check('flushPending: in-flight 레코드는 대기 키 순회에서 제외해 중복 전송하지 않는다', flushCode.includes('!skip[pk] && !S.inflight[pk]') && flushCode.includes('if (S.inflight[pk] === rec) continue;'));
+  check('flushPending: 응답 뒤 finally 에서 in-flight 표시 해제', /finally \{\s*if \(S\.inflight\[pk\] === rec\) delete S\.inflight\[pk\];\s*\}/.test(flushCode));
+  check('flushPending: 성공 시 슬롯이 이번 rec 일 때만 대기 해제(더 새 레코드 보존)', /if \(res && res\.ok\) \{[\s\S]{0,300}if \(S\.pending\[pk\] === rec\) delete S\.pending\[pk\];/.test(flushCode));
+  check('flushPending: 실패 복원 시 더 새로운(높은 seq) 레코드만 보존하고 같은 rec 는 덮지 않는다', /if \(newerRec && newerRec !== rec && \(newerRec\.seq \|\| 0\) > \(rec\.seq \|\| 0\)\) continue;/.test(flushCode));
+  check('flushPending: stale 복원은 슬롯이 비었거나 이번 rec/더 낮은 seq 일 때만 · 로컬 보존 성공 시에만 rec 슬롯 삭제', /if \(!staleNow \|\| staleNow === rec \|\| \(staleNow\.seq \|\| 0\) <= \(rec\.seq \|\| 0\)\)/.test(flushCode) && /else if \(S\.pending\[pk\] === rec\) \{\s*delete S\.pending\[pk\];\s*\}/.test(flushCode));
+  check('commitPending: DB 성공 시 슬롯이 비었거나 이번 rec 일 때만 동기화 보관본 기록', /var slotDb = S\.pending\[pendingKey\(uid, rec\.key\)\];\s*if \(!slotDb \|\| slotDb === rec\) saveLocalPeriod\(uid, snap, \{ synced: true \}\);/.test(src));
+  const persist = fnBody('persistMemoryOnlyPending', 'function bindUnloadGuard');
+  check('persistMemoryOnlyPending: in-flight 레코드는 대기 목록에 고정한 채 내구성(durable)만 표시', persist.includes('if (S.inflight[pk] === rec) { rec.memoryOnly = false; rec.failed = false; rec.durable = true; }') && /else delete S\.pending\[pk\];/.test(persist));
+  check('beforeunload/pagehide 가 S.pending 의 memoryOnly(in-flight 포함) 레코드를 그대로 검사', src.includes('var anyMem = Object.keys(S.pending).some(function (k) { var r = S.pending[k]; return !!r && r.memoryOnly === true; });') && src.includes('persistMemoryOnlyPending();'));
+  /* 순수 집계: in-flight 레코드가 S.pending 에 남아 있는 동안 memoryOnlyPending·dirty 에 포함된다 */
+  const inFlightRec = { uid: 'uid-a', key: '2026:H2', failed: true, memoryOnly: true, epoch: 3, seq: 7 };
+  const sum = HLR.summarizePending({ 'uid-a|2026:H2': inFlightRec }, 'uid-a');
+  check('in-flight 레코드가 S.pending 에 고정되면 memoryOnlyPending=1 · dirty=true 로 집계', sum.memoryOnly === 1 && sum.dirty === true, JSON.stringify(sum));
 }
 
 section('결과');

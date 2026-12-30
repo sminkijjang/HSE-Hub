@@ -1303,6 +1303,163 @@ try {
     await ctxM.close();
   }
 
+  /* 6m) R6 회귀 — DB 응답 대기(in-flight) 중에도 memoryOnly 레코드를 S.pending 에 고정: beforeunload·pagehide 재저장·중복 전송 0 · 저장소 복구 시 pagehide 내구화 */
+  {
+    const ctxN = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    let nPosts = 0, holdNext = false, releaseHold = null;
+    let held = null;
+    const armHold = () => { held = new Promise((resolve) => { releaseHold = resolve; }); };
+    await ctxN.route('**://brvimcswnwizbmipukpe.supabase.co/**', (route) => route.abort());
+    await ctxN.route('**://brvimcswnwizbmipukpe.supabase.co/rest/v1/hse_legal_registers**', async (route) => {
+      const req = route.request();
+      if (req.method() === 'GET') return route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
+      nPosts++;
+      if (holdNext) { holdNext = false; await held; }
+      return route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ code: 'XX000', message: 'write fail(test)' }) });
+    });
+    await ctxN.addInitScript(() => {
+      const orig = Storage.prototype.setItem;
+      window.__failLegalRegStorage = false;
+      window.__legalRegStorageWrites = 0;
+      window.__legalRegStorageFailures = 0;
+      Storage.prototype.setItem = function (k, v) {
+        if (typeof k === 'string' && k.indexOf('hsehub.legalreg') === 0) {
+          window.__legalRegStorageWrites++;
+          if (window.__failLegalRegStorage) { window.__legalRegStorageFailures++; throw new Error('QuotaExceededError(test)'); }
+        }
+        return orig.apply(this, arguments);
+      };
+    });
+    const pN = await ctxN.newPage();
+    const nErrors = [];
+    pN.on('pageerror', (e) => nErrors.push(String(e && e.message || e)));
+    await pN.goto(`${BASE}/index.html#checklist`, { waitUntil: 'domcontentloaded' });
+    await pN.waitForSelector('#legalRegApp[data-lr-mode="guest"]', { timeout: 20000 });
+    await loginMember(pN);
+    await pN.waitForSelector('#legalRegApp[data-lr-mode="member"]', { timeout: 15000 });
+    await pN.waitForFunction(() => { const st = document.getElementById('lrSaveState'); return st && /자동 저장|계정 DB/.test(st.textContent || ''); }, null, { timeout: 8000 });
+    await pN.evaluate(() => { window.__failLegalRegStorage = true; });
+    await pN.click('#lrRecBox [data-lr-rec="osh"] [data-lr-act="add-law"]');   /* 5건 → 저장 실패 → memoryOnly 레코드 */
+    await pN.waitForTimeout(1300);
+    const nSeed = await pN.evaluate(() => { const S = window.HLR._state(); const keys = Object.keys(S.pending); const rec = keys.length ? S.pending[keys[0]] : null; return { count: keys.length, memoryOnly: rec ? rec.memoryOnly === true : false, failed: rec ? rec.failed === true : false, seq: rec ? rec.seq : 0, uid: rec ? rec.uid : '', epoch: rec ? rec.epoch : 0, stateEpoch: S.epoch }; });
+    check('6m 시작: 저장 실패 → memoryOnly·failed 레코드 1건(소유자·epoch·seq)', nSeed.count === 1 && nSeed.memoryOnly === true && nSeed.failed === true && nSeed.uid === TEST_UID && nSeed.epoch === nSeed.stateEpoch && nSeed.seq > 0, JSON.stringify(nSeed));
+
+    /* 첫 자동 저장이 DB 500 으로 실패해 dbState='local' 이므로, 재로그인(새 epoch)으로 dbState 를 ok 로 되돌린 뒤
+       재바인딩된 memoryOnly 레코드의 자동 저장(900ms)이 DB 응답을 붙잡은 채 진행되게 한다 —
+       이전에는 await commitPending 전에 S.pending[pk] 를 지워 in-flight 동안 보호가 사라졌다 */
+    await pN.evaluate(() => { window.HSEAuth.testSession(null); });
+    await pN.waitForSelector('#legalRegApp[data-lr-mode="guest"]', { timeout: 10000 });
+    const nPostsBefore = nPosts;
+    armHold(); holdNext = true;
+    await loginMember(pN);
+    await pN.waitForSelector('#legalRegApp[data-lr-mode="member"]', { timeout: 15000 });
+    for (let i = 0; i < 80 && nPosts < nPostsBefore + 1; i++) await pN.waitForTimeout(100);
+    await pN.waitForFunction(() => { const S = window.HLR._state(); return S.saving === true && S.flushing === true; }, null, { timeout: 5000 });
+    const nFlight = await pN.evaluate(() => {
+      const S = window.HLR._state(); const keys = Object.keys(S.pending); const rec = keys.length ? S.pending[keys[0]] : null;
+      const ev = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(ev);
+      const w0 = window.__legalRegStorageWrites;
+      window.dispatchEvent(new Event('pagehide'));   /* 저장소 실패 지속 중 pagehide 재저장 시도 */
+      const S2 = window.HLR._state(); const rec2 = keys.length ? S2.pending[keys[0]] : null;
+      return { saving: S.saving, flushing: S.flushing, count: keys.length, memoryOnly: rec2 ? rec2.memoryOnly === true : false, memoryOnlyPending: S2.memoryOnlyPending, lastSaveFailed: S2.lastSaveFailed, unloadPrevented: ev.defaultPrevented, inflightCount: Object.keys(S2.inflight).length, inflightSame: !!rec2 && S2.inflight[keys[0]] === rec2, uid: rec2 ? rec2.uid : '', epoch: rec2 ? rec2.epoch : 0, stateEpoch: S2.epoch, seq: rec2 ? rec2.seq : 0, pagehideAttempts: window.__legalRegStorageWrites - w0, pagehideFailures: window.__legalRegStorageFailures, saveText: (document.getElementById('lrSaveState') || {}).textContent || '' };
+    });
+    check('6m: DB 응답 대기(in-flight) 중에도 memoryOnly 레코드가 S.pending 에 1건 고정 · memoryOnlyPending=1 · saving=true', nFlight.saving === true && nFlight.flushing === true && nFlight.count === 1 && nFlight.memoryOnly === true && nFlight.memoryOnlyPending === 1 && nFlight.lastSaveFailed === true, JSON.stringify(nFlight).slice(0, 400));
+    check('6m: in-flight 레코드는 S.inflight 에 같은 객체로 표시 · 소유자·epoch·seq 유지(응답 뒤까지 pin)', nFlight.inflightCount === 1 && nFlight.inflightSame === true && nFlight.uid === TEST_UID && nFlight.epoch === nFlight.stateEpoch && nFlight.seq >= nSeed.seq, JSON.stringify({ inflightCount: nFlight.inflightCount, inflightSame: nFlight.inflightSame, uid: nFlight.uid, epoch: nFlight.epoch, stateEpoch: nFlight.stateEpoch, seq: nFlight.seq }));
+    check('6m: in-flight 중 beforeunload 이탈 경고(preventDefault) 동작 — 전송 중 보호 유지', nFlight.unloadPrevented === true);
+    check('6m: in-flight 중 pagehide 가 기기 보관함 재저장 시도(≥1회) · 저장소 실패면 레코드 유지 · memoryOnly·경고 유지', nFlight.pagehideAttempts >= 1 && nFlight.pagehideFailures >= 1 && nFlight.count === 1 && nFlight.memoryOnly === true && nFlight.memoryOnlyPending === 1, JSON.stringify({ attempts: nFlight.pagehideAttempts, failures: nFlight.pagehideFailures, count: nFlight.count, memoryOnly: nFlight.memoryOnly, memPending: nFlight.memoryOnlyPending }).slice(0, 300));
+
+    /* 보류 중 중복 전송 0 확인 — 잠시 기다려도 DB 요청은 여전히 1건뿐 */
+    await pN.waitForTimeout(1100);
+    const nDup = await pN.evaluate(() => { const S = window.HLR._state(); const keys = Object.keys(S.pending); return { count: keys.length, inflightCount: Object.keys(S.inflight).length, saving: S.saving }; });
+    check('6m: 응답 보류 중 중복 전송 0(DB 요청 1건뿐) · 대기 1건 유지', nPosts === nPostsBefore + 1 && nDup.count === 1 && nDup.inflightCount === 1 && nDup.saving === true, `posts=${nPosts} ${JSON.stringify(nDup)}`);
+
+    /* 저장소 복구 후 in-flight 인 채 pagehide → 기기 보관함에 5건 내구 저장 · memoryOnly 해제 · 응답 전까지 레코드는 고정 */
+    const nRecover = await pN.evaluate((uidA) => {
+      window.__failLegalRegStorage = false;
+      window.dispatchEvent(new Event('pagehide'));
+      const ev = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(ev);
+      const S = window.HLR._state(); const keys = Object.keys(S.pending); const rec = keys.length ? S.pending[keys[0]] : null;
+      const raw = localStorage.getItem('hsehub.legalreg.local.u.' + encodeURIComponent(uidA).slice(0, 80) + '.v1');
+      let local = null; try { local = raw ? JSON.parse(raw) : null; } catch (e) { local = null; }
+      return { count: keys.length, inflightCount: Object.keys(S.inflight).length, saving: S.saving, memoryOnly: rec ? rec.memoryOnly === true : null, durable: rec ? rec.durable === true : false, memoryOnlyPending: S.memoryOnlyPending, lastSaveFailed: S.lastSaveFailed, unloadPrevented: ev.defaultPrevented, items: local && local.periods && local.periods['2026:H2'] ? local.periods['2026:H2'].items.length : 0, unsynced: !!(local && local.meta && local.meta['2026:H2'] && local.meta['2026:H2'].unsynced) };
+    }, TEST_UID);
+    check('6m: in-flight 중 저장소 복구 + pagehide → 기기 보관함에 5건 미동기화 저장 · durable=true · memoryOnly 0(보호 경고 해제)', nRecover.items === 5 && nRecover.unsynced === true && nRecover.memoryOnly === false && nRecover.durable === true && nRecover.memoryOnlyPending === 0 && nRecover.count === 1 && nRecover.saving === true, JSON.stringify(nRecover));
+    check('6m: 내구 저장 확인 뒤에는 beforeunload 경고 해제(이미 기기에 남음) · 응답 전까지 pending/in-flight 레코드는 고정', nRecover.unloadPrevented === false && nRecover.count === 1 && nRecover.inflightCount === 1, JSON.stringify({ prevented: nRecover.unloadPrevented, count: nRecover.count, inflight: nRecover.inflightCount }));
+
+    /* 붙잡아 둔 DB 응답을 500 실패로 해제 → await 완료 뒤 레코드 정리 · 기기 보관함 보존 */
+    releaseHold();
+    await pN.waitForFunction(() => { const S = window.HLR._state(); return S.flushing === false && S.saving === false && Object.keys(S.inflight).length === 0 && Object.keys(S.pending).length === 0; }, null, { timeout: 6000 });
+    const nDone = await pN.evaluate((uidA) => {
+      const S = window.HLR._state();
+      const raw = localStorage.getItem('hsehub.legalreg.local.u.' + encodeURIComponent(uidA).slice(0, 80) + '.v1');
+      let local = null; try { local = raw ? JSON.parse(raw) : null; } catch (e) { local = null; }
+      return { count: Object.keys(S.pending).length, inflightCount: Object.keys(S.inflight).length, memoryOnlyPending: S.memoryOnlyPending, lastSaveFailed: S.lastSaveFailed, savedTo: S.lastSavedTo, dbState: S.dbState, items: local && local.periods && local.periods['2026:H2'] ? local.periods['2026:H2'].items.length : 0, unsynced: !!(local && local.meta && local.meta['2026:H2'] && local.meta['2026:H2'].unsynced), saveText: (document.getElementById('lrSaveState') || {}).textContent || '' };
+    }, TEST_UID);
+    check('6m: 보류 DB 실패 응답 뒤(in-flight 해제) 대기 0 · in-flight 0 · 경고 해제 · 기기 보관함 5건 미동기화 보존', nDone.count === 0 && nDone.inflightCount === 0 && nDone.memoryOnlyPending === 0 && nDone.lastSaveFailed === false && nDone.items === 5 && nDone.unsynced === true && nDone.savedTo === 'local', JSON.stringify(nDone).slice(0, 400));
+    check('6m: 응답 보류 동안 추가 DB 요청·재전송 0(총 1건) · 페이지 JS 오류 0', nPosts === nPostsBefore + 1 && nErrors.length === 0, `posts=${nPosts} errors=${nErrors.join(' | ').slice(0, 200)}`);
+    await ctxN.close();
+  }
+
+  /* 6n) R6 회귀 — in-flight 중 계정 전환: 다른 계정 화면에 내용 미노출 · 이전 계정 레코드 소유자·epoch 유지 · 응답 뒤 복원 */
+  {
+    const TEST_UID_B5 = '00000000-0000-4000-8000-0000000000bb';
+    const ctxO = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    let oPosts = 0, oHoldNext = false, oRelease = null, oHeld = null;
+    await ctxO.route('**://brvimcswnwizbmipukpe.supabase.co/**', (route) => route.abort());
+    await ctxO.route('**://brvimcswnwizbmipukpe.supabase.co/rest/v1/hse_legal_registers**', async (route) => {
+      const req = route.request();
+      if (req.method() === 'GET') return route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
+      oPosts++;
+      if (oHoldNext) { oHoldNext = false; await oHeld; }
+      return route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ code: 'XX000', message: 'write fail(test)' }) });
+    });
+    await ctxO.addInitScript(() => {
+      const orig = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (k, v) {
+        if (typeof k === 'string' && k.indexOf('hsehub.legalreg') === 0) throw new Error('QuotaExceededError(test)');
+        return orig.apply(this, arguments);
+      };
+    });
+    const pO = await ctxO.newPage();
+    const oErrors = [];
+    pO.on('pageerror', (e) => oErrors.push(String(e && e.message || e)));
+    await pO.goto(`${BASE}/index.html#checklist`, { waitUntil: 'domcontentloaded' });
+    await pO.waitForSelector('#legalRegApp[data-lr-mode="guest"]', { timeout: 20000 });
+    await loginMember(pO);
+    await pO.waitForSelector('#legalRegApp[data-lr-mode="member"]', { timeout: 15000 });
+    await pO.waitForFunction(() => { const st = document.getElementById('lrSaveState'); return st && /자동 저장|계정 DB/.test(st.textContent || ''); }, null, { timeout: 8000 });
+    await pO.click('#lrRecBox [data-lr-rec="osh"] [data-lr-act="add-law"]');   /* A 5건 → 저장 실패 memoryOnly */
+    await pO.waitForTimeout(1300);
+    await pO.evaluate(() => { window.HSEAuth.testSession(null); });
+    await pO.waitForSelector('#legalRegApp[data-lr-mode="guest"]', { timeout: 10000 });
+    oHeld = new Promise((resolve) => { oRelease = resolve; }); oHoldNext = true;
+    const oPostsBefore = oPosts;
+    await loginMember(pO);
+    await pO.waitForSelector('#legalRegApp[data-lr-mode="member"]', { timeout: 15000 });
+    for (let i = 0; i < 80 && oPosts < oPostsBefore + 1; i++) await pO.waitForTimeout(100);
+    await pO.waitForFunction(() => { const S = window.HLR._state(); return S.saving === true && S.flushing === true; }, null, { timeout: 5000 });
+    const oA1 = await pO.evaluate(() => { const S = window.HLR._state(); const keys = Object.keys(S.pending); const rec = keys.length ? S.pending[keys[0]] : null; return { count: keys.length, key: keys[0] || '', uid: rec ? rec.uid : '', epoch: rec ? rec.epoch : 0, seq: rec ? rec.seq : 0, memoryOnly: rec ? rec.memoryOnly === true : false, inflightCount: Object.keys(S.inflight).length }; });
+    check('6n 시작: A in-flight memoryOnly 레코드 1건 고정(소유자 A·현재 epoch)', oA1.count === 1 && oA1.uid === TEST_UID && oA1.epoch > 0 && oA1.memoryOnly === true && oA1.inflightCount === 1 && oA1.key === TEST_UID + '|2026:H2', JSON.stringify(oA1));
+    /* in-flight 중 B 로그인 — A 레코드가 B 화면·B 보관함에 새지 않아야 한다 */
+    await pO.evaluate((uidB) => {
+      window.HSEAuth.testSession({ access_token: 'test-token-not-real', token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, user: { id: uidB, email: 'test-b@example.invalid', user_metadata: { name: '테스트B' } } }, 'member');
+    }, TEST_UID_B5);
+    await pO.waitForSelector('#legalRegApp[data-lr-mode="member"]', { timeout: 15000 });
+    await pO.waitForFunction(() => { const S = window.HLR._state(); return S.auth.uid === '00000000-0000-4000-8000-0000000000bb' && S.dbState === 'ok'; }, null, { timeout: 8000 });
+    const oB = await pO.evaluate((uidB) => {
+      const S = window.HLR._state(); const keys = Object.keys(S.pending); const rec = keys.length ? S.pending[keys[0]] : null;
+      const rawB = localStorage.getItem('hsehub.legalreg.local.u.' + encodeURIComponent(uidB).slice(0, 80) + '.v1');
+      return { authUid: S.auth.uid, pendingCount: keys.length, pendingKey: keys[0] || '', pendingUid: rec ? rec.uid : '', memoryOnly: rec ? rec.memoryOnly === true : false, memoryOnlyPending: S.memoryOnlyPending, inflightCount: Object.keys(S.inflight).length, kpi: ((document.getElementById('lrKpiTotal') || {}).textContent || '').replace(/\s+/g, ''), listHasA: (document.getElementById('lrList') || {}).innerText ? document.getElementById('lrList').innerText.includes('산업안전보건법') : false, localB: rawB }; });
+    check('6n: in-flight 중 B 전환 — B 화면에 A 내용 미노출(0건 · 법령명 없음) · A 레코드는 소유자 A 키로 유지 · B 보관함 비어 있음', oB.authUid === TEST_UID_B5 && oB.kpi === '0건' && oB.listHasA === false && oB.pendingCount === 1 && oB.pendingKey === TEST_UID + '|2026:H2' && oB.pendingUid === TEST_UID && oB.memoryOnly === true && oB.memoryOnlyPending === 1 && oB.localB === null, JSON.stringify(oB).slice(0, 400));
+    /* 붙잡아 둔 A DB 응답(500) 해제 → stale 판정 · 기기 보관함 저장 실패이므로 A 레코드를 잃지 않고 되돌린다 */
+    oRelease();
+    await pO.waitForFunction(() => { const S = window.HLR._state(); return S.flushing === false && S.saving === false; }, null, { timeout: 6000 });
+    const oAfter = await pO.evaluate(() => { const S = window.HLR._state(); const keys = Object.keys(S.pending); const rec = keys.length ? S.pending[keys[0]] : null; return { pendingCount: keys.length, pendingUid: rec ? rec.uid : '', pendingEpoch: rec ? rec.epoch : 0, memoryOnly: rec ? rec.memoryOnly === true : false, failed: rec ? rec.failed === true : false, memoryOnlyPending: S.memoryOnlyPending, lastSaveFailed: S.lastSaveFailed, inflightCount: Object.keys(S.inflight).length, kpi: ((document.getElementById('lrKpiTotal') || {}).textContent || '').replace(/\s+/g, '') }; });
+    check('6n: A 응답 실패 뒤에도 소유자 A 레코드 무음 유실 없이 대기 복원(memoryOnly·failed) · B 화면 0건 유지 · in-flight 해제', oAfter.pendingCount === 1 && oAfter.pendingUid === TEST_UID && oAfter.memoryOnly === true && oAfter.failed === true && oAfter.memoryOnlyPending === 1 && oAfter.lastSaveFailed === true && oAfter.inflightCount === 0 && oAfter.kpi === '0건' && oPosts === oPostsBefore + 1, JSON.stringify(oAfter).slice(0, 400));
+    check('6n: 페이지 JS 오류 0', oErrors.length === 0, oErrors.join(' | ').slice(0, 200));
+    await ctxO.close();
+  }
+
   section('결과');
   console.log(`\n────────────────────────────\n결과: ${passed}/${passed + failed} 통과 · 실패 ${failed}`);
   if (failed) { console.log('실패 목록:\n - ' + failures.join('\n - ')); process.exitCode = 1; }

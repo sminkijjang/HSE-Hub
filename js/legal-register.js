@@ -828,7 +828,7 @@
     filter: { law: 'all', status: 'all', q: '' },
     ui: { catalogQ: '', expanded: {}, armedReset: false, resetTimer: null, toastTimer: null },
     saving: false, dirty: false, saveTimer: null,
-    pending: {}, pendingSeq: 0, flushing: false, flushAgain: false, manualToast: false,
+    pending: {}, pendingSeq: 0, inflight: {}, flushing: false, flushAgain: false, manualToast: false,
     lastSaveFailed: false, lastSaveError: '', restoredUnsynced: 0, memoryOnlyPending: 0,
     lastSavedAt: '', lastSavedTo: '', sub: 'legal'
   };
@@ -1207,7 +1207,9 @@
     }
     if (savedTo === 'db') {
       snap.updatedAt = serverUpdatedAt;
-      if (!S.pending[pendingKey(uid, rec.key)]) saveLocalPeriod(uid, snap, { synced: true });
+      /* 전송 중에는 rec 가 S.pending 에 고정되어 있으므로, 슬롯이 비었거나 이 rec 뿐일 때만 동기화 보관본을 쓴다 */
+      var slotDb = S.pending[pendingKey(uid, rec.key)];
+      if (!slotDb || slotDb === rec) saveLocalPeriod(uid, snap, { synced: true });
       if (S.periods[rec.key] && serverUpdatedAt > String(S.periods[rec.key].updatedAt || '')) S.periods[rec.key].updatedAt = serverUpdatedAt;
       rec.failed = false; rec.memoryOnly = false; rec.durable = true;
       /* 이 레코드 하나의 성공 — 같은 계정·세션의 다른 실패 레코드나 메모리에만 남은 레코드가 있으면 실패 상태를 유지 */
@@ -1257,23 +1259,39 @@
     try {
       var skip = {};   /* 이번 실행에서 실패해 다시 시도하지 않을 레코드(자동 반복 없음) */
       while (true) {
-        var keys = Object.keys(S.pending).filter(function (pk) { return !skip[pk]; });
+        var keys = Object.keys(S.pending).filter(function (pk) { return !skip[pk] && !S.inflight[pk]; });
         if (!keys.length) break;
         var halt = false;
         for (var i = 0; i < keys.length; i++) {
           var pk = keys[i];
           var rec = S.pending[pk];
           if (!rec) continue;
-          delete S.pending[pk];
-          var res = await commitPending(rec, !!S.manualToast);
+          if (S.inflight[pk] === rec) continue;
+          /* 전송 중(in-flight)에도 레코드를 S.pending 에 고정해 둔다 — await 동안 소유자·epoch·seq 가 묶인
+             레코드가 이탈 보호(beforeunload)·pagehide 재저장·memoryOnly 카운트에서 사라지지 않게 한다.
+             같은 레코드는 S.inflight 로 표시해 중복 전송하지 않는다. */
+          S.inflight[pk] = rec;
+          var res;
+          try {
+            res = await commitPending(rec, !!S.manualToast);
+          } finally {
+            if (S.inflight[pk] === rec) delete S.inflight[pk];
+          }
           S.manualToast = false;
-          if (res && res.ok) continue;
+          if (res && res.ok) {
+            /* 전송 성공 — 그 사이 같은 기간에 더 새 편집(높은 seq)이 들어와 슬롯을 차지했으면 그 레코드를
+               남기고 다음 반복에서 저장한다. 슬롯이 이번 rec 뿐이면(또는 다른 경로로 이미 정리됐으면) 해제한다 */
+            if (S.pending[pk] === rec) delete S.pending[pk];
+            continue;
+          }
           if (res && res.stale) {
             /* 이전 계정 레코드 — 기기 보관함에도 못 남겼으면 유실되지 않게 대기 목록에 되돌린다(반복 시도 없음) */
             if (res.savedTo === 'none') {
               var staleNow = S.pending[pk];
-              if (!staleNow || (staleNow.seq || 0) <= (rec.seq || 0)) { rec.failedAt = Date.now(); rec.failed = true; rec.memoryOnly = true; S.pending[pk] = rec; }
+              if (!staleNow || staleNow === rec || (staleNow.seq || 0) <= (rec.seq || 0)) { rec.failedAt = Date.now(); rec.failed = true; rec.memoryOnly = true; S.pending[pk] = rec; }
               skip[pk] = true;
+            } else if (S.pending[pk] === rec) {
+              delete S.pending[pk];
             }
             continue;
           }
@@ -1281,7 +1299,7 @@
             /* await 동안 사용자가 같은 기간을 더 새로 편집했으면(높은 seq) 새 레코드를 보존하고
                이전 rec 로 덮어쓰지 않는다 — 다음 반복에서 최신 레코드를 저장 시도한다 */
             var newerRec = S.pending[pk];
-            if (newerRec && (newerRec.seq || 0) > (rec.seq || 0)) continue;
+            if (newerRec && newerRec !== rec && (newerRec.seq || 0) > (rec.seq || 0)) continue;
             rec.failedAt = Date.now();
             S.pending[pk] = rec;   /* 다음 편집·수동 저장 때 다시 시도(자동 반복 없음) */
             skip[pk] = true;
@@ -1304,9 +1322,14 @@
   function persistMemoryOnlyPending() {
     var keys = Object.keys(S.pending);
     for (var i = 0; i < keys.length; i++) {
-      var rec = S.pending[keys[i]];
+      var pk = keys[i];
+      var rec = S.pending[pk];
       if (!rec || !rec.uid || rec.memoryOnly !== true) continue;
-      if (saveLocalPeriod(rec.uid, rec.snapshot, { synced: false, seq: rec.seq })) delete S.pending[keys[i]];
+      if (saveLocalPeriod(rec.uid, rec.snapshot, { synced: false, seq: rec.seq })) {
+        /* 전송 중(in-flight) 레코드는 응답이 올 때까지 대기 목록에 고정한 채 내구성만 표시한다 */
+        if (S.inflight[pk] === rec) { rec.memoryOnly = false; rec.failed = false; rec.durable = true; }
+        else delete S.pending[pk];
+      }
     }
     refreshDirtyFlag();
     var anyLeft = Object.keys(S.pending).some(function (k) { var r = S.pending[k]; return !!r && (r.failed === true || r.memoryOnly === true); });
