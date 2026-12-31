@@ -15,6 +15,7 @@
    ========================================================================== */
 
 const BYOK = require('./_byok');
+const HTTP400 = require('./_gemini-http400-retry');
 const RESPONSE = require('./_safe-ai-response');
 const RL = require('./_ratelimit');
 const G = require('./_guard');
@@ -768,7 +769,7 @@ async function callGemini(model, parts, promptText, uploads, timeoutMs, systemTe
   const ab = own ? makeAbort(timeoutMs) : opts.abort;
   const ctl = ab.ctl;
   const baseGen = { temperature: 0.2, topP: 0.9, maxOutputTokens: maxTokens || 6144 };
-  const gen = Object.assign({}, baseGen, { responseMimeType: 'application/json', responseSchema: SCHEMA });
+  let gen = Object.assign({}, baseGen, { responseMimeType: 'application/json', responseSchema: SCHEMA });
   if (!/-lite/.test(model)) gen.thinkingConfig = { thinkingLevel: 'low' };
   const send = async function (g) {
     const res = await fetch(ENDPOINT + '/' + model + ':generateContent', {
@@ -784,14 +785,21 @@ async function callGemini(model, parts, promptText, uploads, timeoutMs, systemTe
     const text = await res.text();
     let j = {};
     try { j = JSON.parse(text); } catch (e) { j = {}; }
-    return { res: res, j: j };
+    return { res: res, j: j, rawText: text };
   };
   try {
     let r = await send(gen);
-    if (r.res.status === 400 && (gen.thinkingConfig || gen.responseSchema)) {
-      const retry = Object.assign({}, baseGen, { responseMimeType: 'application/json', responseSchema: SCHEMA });
-      r = await send(retry);
-      if (r.res.status === 400) r = await send(baseGen);
+    /* 오류 인식형 400 정책: 응답이 명시적으로 거절한 옵션만 제거해 최대 2회(매번 payload 변경).
+       일반 400·사유 미상 400 → 재시도 0. 두 옵션 모두 거절 시 thinking → schema 순. */
+    const sentConfigs = new Set([JSON.stringify(gen)]);
+    for (let retryN = 0; r.res.status === 400 && retryN < 2; retryN++) {
+      const next = HTTP400.nextGenerationConfigOn400(gen, r.j, r.rawText);
+      if (!next) break;
+      const nextKey = JSON.stringify(next);
+      if (sentConfigs.has(nextKey)) break;
+      sentConfigs.add(nextKey);
+      gen = next;
+      r = await send(gen);
     }
     if (!r.res.ok) {
       const msg = (r.j && r.j.error && r.j.error.message) || '';
@@ -1416,5 +1424,5 @@ module.exports = async function handler(req, res) {
   }
 };
 
-module.exports._test = { normalize: normalize, applyEvalToPair: applyUpgradeEval, copyEvalFields: copyEvalFields, splitScaleValue: ES.splitScaleValue, reconcileSource: Pair.reconcileSource, sanitizeSourceItems: sanitizeSourceItems, findSourceEntry: findSourceEntry, findSourceMatch: findSourceMatch, buildSourceIndex: buildSourceIndex, holdSourceUnmatched: Pair.holdSourceUnmatched };
+module.exports._test = { normalize: normalize, parseJsonLoose: parseJsonLoose, applyEvalToPair: applyUpgradeEval, copyEvalFields: copyEvalFields, splitScaleValue: ES.splitScaleValue, reconcileSource: Pair.reconcileSource, sanitizeSourceItems: sanitizeSourceItems, findSourceEntry: findSourceEntry, findSourceMatch: findSourceMatch, buildSourceIndex: buildSourceIndex, holdSourceUnmatched: Pair.holdSourceUnmatched, callGemini: callGemini, isUseful: isUseful };
 module.exports.config = { maxDuration: 120 };

@@ -19,8 +19,9 @@
  *      · 전부 무응답 → 최대 시간 110초 예산 안(호출 상한 이내)
  *   C. 기존 가드 보존(회귀): aiRoute=free 무료 경로 · BYOK 실패 시 자동 전환 동의 · 전송 동의 · 최대 시간 상수.
  *   D. R2 — 무료 모델 허용 목록(비승인 설정 → 제공자 호출 0건 거부) · serverDetail 정제
- *      (승인 모델 ID·고정 사유 코드만) · 실제 HTTP dispatch 하드 상한 14회(PR77-CALL-BOUND-14:
- *      Gemini 400/Groq 500/OpenRouter 429 경계 fixture 전/후 실측 14·10·7회).
+ *      (승인 모델 ID·고정 사유 코드만) · 실제 HTTP dispatch 하드 상한 14회(PR77-CALL-BOUND-14).
+ *      2026-12-31 오류 인식형 HTTP 400 정책 이후: 일반 400 은 모델당 1회만 전송하므로
+ *      Gemini 400/Groq 500/OpenRouter 429 경계 fixture 는 7회(2·2·3)다.
  *   E. R3 — CAP-BOUND-01: JSA_MAX_PROVIDER_ATTEMPTS 는 정수 1..14 하향 전용(15·999·abc·
  *      1.5·0·-1 등 비정수/상향 설정 → 제공자 호출 0건 · attempt_cap_config_invalid ·
  *      기본 14 유지) · 빈/공백 model override 는 미설정(기본 승인 모델과 동일 동작) ·
@@ -453,14 +454,14 @@ console.log('\n[D] R2 — 무료 모델 허용 목록 · serverDetail 정제 · 
     assert.ok(d.includes('gemini-3.6-flash 429') && d.includes('qwen/qwen3.8-27b 429'));
   });
 
-  /* D-4. PR77-CALL-BOUND-14 경계 fixture — 실제 dispatch 정확히 14회(c09e335 실측과 동일) */
+  /* D-4. PR77-CALL-BOUND-14 경계 fixture — 2026-12-31 오류 인식형 400 정책: 일반 400 은 모델당 1회 */
   const D4 = await runAnalyze({ body: TEXT_BODY, gemini: { mode: 'status', status: 400 }, groq: { mode: 'status', status: 500 }, openrouter: { mode: 'status', status: 429 } });
-  t('Gemini 400 / Groq 500 / OpenRouter 429 → 실제 dispatch 11회(Gemini 400 되묾 2모델×3전송=6 · Groq 재시도 2 · OpenRouter 3 ≤ 상한 14)', () => {
+  t('Gemini 일반 400 / Groq 500 / OpenRouter 429 → 실제 dispatch 7회(Gemini 400 재시도 0: 2모델×1 = 2 · Groq 재시도 2 · OpenRouter 3 ≤ 상한 14)', () => {
     assert.equal(D4.status, 200);
     assert.equal(D4.out.ok, false);
     assert.equal(D4.out.error, 'ai_failed');
-    assert.equal(D4.calls.length, 11, 'total=' + D4.calls.length);
-    assert.equal(D4.count.gemini, 6, 'gemini=' + D4.count.gemini);
+    assert.equal(D4.calls.length, 7, 'total=' + D4.calls.length);
+    assert.equal(D4.count.gemini, 2, 'gemini=' + D4.count.gemini);
     assert.equal(D4.count.groq, 2, 'groq=' + D4.count.groq);
     assert.equal(D4.count.openrouter, 3, 'openrouter=' + D4.count.openrouter);
   });
@@ -482,19 +483,16 @@ console.log('\n[D] R2 — 무료 모델 허용 목록 · serverDetail 정제 · 
     assert.ok(D5b.elapsed <= 110, 'elapsed=' + D5b.elapsed);
   });
 
-  /* D-6. 하드 상한이 실제로 차단하는지 — 상한을 10으로 내려 같은 경계 fixture 재실행 */
+  /* D-6. 하드 상한이 실제로 차단하는지 — 상한을 5로 내려 같은 경계 fixture(잠재 7회) 재실행 */
   const D6 = await runAnalyze({
-    body: TEXT_BODY, modelEnv: { JSA_MAX_PROVIDER_ATTEMPTS: '10' },
+    body: TEXT_BODY, modelEnv: { JSA_MAX_PROVIDER_ATTEMPTS: '5' },
     gemini: { mode: 'status', status: 400 }, groq: { mode: 'status', status: 500 }, openrouter: { mode: 'status', status: 429 }
   });
-  t('하드 상한(JSA_MAX_PROVIDER_ATTEMPTS=10) → 정확히 10회에서 추가 dispatch 차단(attempt_cap 사유는 상한 1 경계에서 별도 확인)', () => {
+  t('하드 상한(JSA_MAX_PROVIDER_ATTEMPTS=5) → 정확히 5회에서 추가 dispatch 차단(잠재 7회, attempt_cap 사유는 상한 1 경계에서 별도 확인)', () => {
     assert.equal(D6.status, 200);
     assert.equal(D6.out.ok, false);
     assert.equal(D6.out.error, 'ai_failed');
-    assert.equal(D6.calls.length, 10, 'total=' + D6.calls.length);
-    assert.equal(D6.count.gemini, 6, 'gemini=' + D6.count.gemini);
-    assert.equal(D6.count.groq, 2, 'groq=' + D6.count.groq);
-    assert.equal(D6.count.openrouter, 2, 'OpenRouter 는 상한에서 2회만 호출된다 — ' + JSON.stringify(D6.count));
+    assert.equal(D6.calls.length, 5, 'total=' + D6.calls.length);
   });
 
   /* D-7. 정적 계약 — R2 상수·가드·정제가 소스에 있다 */
@@ -541,9 +539,9 @@ console.log('\n[E] R3 — 호출 상한 정수 1..14 하향 전용 · 빈 overri
     body: TEXT_BODY, modelEnv: { JSA_MAX_PROVIDER_ATTEMPTS: '14' },
     gemini: { mode: 'status', status: 400 }, groq: { mode: 'status', status: 500 }, openrouter: { mode: 'status', status: 429 }
   });
-  t('상한 14(천장 경계, 명시 설정) → 400/500/429 경계 fixture 실측 11회(6·2·3) · 천장 14 이내', () => {
-    assert.equal(E1b.calls.length, 11, 'total=' + E1b.calls.length);
-    assert.equal(E1b.count.gemini, 6);
+  t('상한 14(천장 경계, 명시 설정) → 일반 400/500/429 경계 fixture 실측 7회(2·2·3) · 천장 14 이내', () => {
+    assert.equal(E1b.calls.length, 7, 'total=' + E1b.calls.length);
+    assert.equal(E1b.count.gemini, 2);
     assert.equal(E1b.count.groq, 2);
     assert.equal(E1b.count.openrouter, 3);
   });
@@ -554,10 +552,10 @@ console.log('\n[E] R3 — 호출 상한 정수 1..14 하향 전용 · 빈 overri
       body: TEXT_BODY, modelEnv: { JSA_MAX_PROVIDER_ATTEMPTS: raw },
       gemini: { mode: 'status', status: 400 }, groq: { mode: 'status', status: 500 }, openrouter: { mode: 'status', status: 429 }
     });
-    t('상한 설정 ' + JSON.stringify(raw) + '(빈/공백) → 미설정과 동일 · 기본 상한 14 유지 · 경계 fixture 11회', () => {
+    t('상한 설정 ' + JSON.stringify(raw) + '(빈/공백) → 미설정과 동일 · 기본 상한 14 유지 · 경계 fixture 7회', () => {
       assert.equal(E1c.out.ok, false);
-      assert.equal(E1c.calls.length, 11, 'total=' + E1c.calls.length);
-      assert.equal(E1c.count.gemini, 6);
+      assert.equal(E1c.calls.length, 7, 'total=' + E1c.calls.length);
+      assert.equal(E1c.count.gemini, 2);
       assert.equal(E1c.count.groq, 2);
       assert.equal(E1c.count.openrouter, 3);
     });

@@ -11,6 +11,7 @@
    ========================================================================== */
 
 const BYOK = require('./_byok');
+const HTTP400 = require('./_gemini-http400-retry');
 const RESPONSE = require('./_safe-ai-response');
 const RL = require('./_ratelimit');
 const G = require('./_guard');
@@ -818,7 +819,7 @@ async function callModel(model, parts, timeoutMs, useSchema, opts) {
   const ctl = ab.ctl;
   const baseGen = { temperature: 0.2, topP: 0.9, maxOutputTokens: (opts && opts.maxTokens) || 4096 };
   const schema = (opts && opts.schema) || SCHEMA;   /* mode:'split' 은 자기 스키마를 넘긴다 */
-  const gen = Object.assign({}, baseGen);
+  let gen = Object.assign({}, baseGen);
   if (useSchema) {
     gen.responseMimeType = 'application/json';
     gen.responseSchema = schema;
@@ -838,23 +839,25 @@ async function callModel(model, parts, timeoutMs, useSchema, opts) {
     const text = await res.text();
     let j = {};
     try { j = JSON.parse(text); } catch (e) { j = {}; }
-    return { res: res, j: j };
+    return { res: res, j: j, rawText: text };
   };
   const attempts = opts && opts.attempts;
   try {
     /* [R2 CALL-BOUND] dispatch 마다 상한 확인 */
     if (!attemptGuard(attempts)) return { ok: false, status: 0, reason: 'attempt_cap' };
     let r = await send(gen);
-    /* thinkingConfig / responseSchema 를 거절하는 모델이면 설정을 빼고 한 번 더 */
-    if (r.res.status === 400 && (gen.thinkingConfig || gen.responseSchema)) {
+    /* 오류 인식형 400 정책: 명시적으로 거절된 옵션만 빼서, 달라진 payload 로 최대 2회 재시도.
+       일반·사유 미상 400 은 재시도하지 않는다(같은 payload 재전송 금지). */
+    const sentConfigs = new Set([JSON.stringify(gen)]);
+    for (let retryN = 0; r.res.status === 400 && retryN < 2; retryN++) {
+      const next = HTTP400.nextGenerationConfigOn400(gen, r.j, r.rawText);
+      if (!next) break;
+      const nextKey = JSON.stringify(next);
+      if (sentConfigs.has(nextKey)) break;
       if (!attemptGuard(attempts)) return { ok: false, status: r.res.status, reason: 'attempt_cap' };
-      const retry = Object.assign({}, baseGen);
-      if (useSchema) { retry.responseMimeType = 'application/json'; retry.responseSchema = schema; }
-      r = await send(retry);
-      if (r.res.status === 400) {
-        if (!attemptGuard(attempts)) return { ok: false, status: r.res.status, reason: 'attempt_cap' };
-        r = await send(baseGen);
-      }
+      sentConfigs.add(nextKey);
+      gen = next;
+      r = await send(gen);
     }
     if (!r.res.ok) {
       const msg = (r.j && r.j.error && r.j.error.message) || '';
@@ -1967,4 +1970,4 @@ function blankSkeleton() {
 
 module.exports.config = { maxDuration: 120 };   /* BUDGET_MS(110초) + 응답·오버헤드 여유 */
 /* 오프라인 회귀 시험용 내부 함수 참조(요청 처리에는 쓰이지 않는다) */
-module.exports._test = { normalize: normalize, makeEvidenceVerifier: makeEvidenceVerifier, buildPrompt: buildPrompt, backupJsonNote: backupJsonNote, applyServerEvalToPair: applyServerEvalToPair };
+module.exports._test = { normalize: normalize, makeEvidenceVerifier: makeEvidenceVerifier, buildPrompt: buildPrompt, backupJsonNote: backupJsonNote, applyServerEvalToPair: applyServerEvalToPair, callModel: callModel, usableResult: usableResult };
