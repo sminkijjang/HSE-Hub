@@ -1,0 +1,552 @@
+/**
+ * 무료 쿼터 HTTP 400 중복 재시도 개선 — 오류 인식형(error-aware) 최소 재시도 정책
+ * (2026-12-31 · 0원 · 오프라인 · 합성 fetch 스텁만 사용)
+ *
+ *   node tests/http400-retry-guard-20261231.test.mjs
+ *
+ * 대상 4개 모듈:
+ *   api/jsa-analyze.js  callModel      (Gemini 3.6 / 3.5 Flash-Lite, schema 포함)
+ *   api/jsa-upgrade.js  callGemini     (Gemini 3.6 / 3.5 Flash-Lite, schema 포함)
+ *   api/_byok.js        callProvider   (Gemini BYOK, schema 포함)
+ *   api/hse-agent.js    geminiCall     (Gemini 3.6 / 3.5 Flash-Lite, thinking 옵션만)
+ *
+ * 검증:
+ *   - 일반/malformed/상세 없음/모호한 400 → 1회만 전송(재시도 0)
+ *   - 명시적 thinking 미지원 400 → thinkingConfig가 실제로 있을 때만 제거 후 1회 재시도
+ *   - 명시적 schema 미지원 400 → schema 옵션을 제거 후 1회 재시도, 엄격 파서/검증기·HOLD 유지
+ *   - 둘 다 명시 → 최대 2회 변경 재시도, byte-identical 재전송 0
+ *   - 429/503 일시 오류 동작 보존(함수 내부 400 정책 재시도 0)
+ *   - BYOK 자동 폴백 없음(opt-in 없음)·키/원문 오류 비노출 유지
+ */
+import assert from 'node:assert';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+
+const require = createRequire(import.meta.url);
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(HERE, '..');
+const API_DIR = path.join(ROOT, 'api');
+
+const SYNTH_KEY = 'http400-test-gemini-key-not-real-0001';
+const RAW_MARKER = 'RAW_PROVIDER_ERROR_MARKER_DO_NOT_ECHO';
+process.env.GEMINI_API_KEY = SYNTH_KEY;
+for (const k of ['JSA_MODEL', 'JSA_GROQ_MODEL', 'JSA_OPENROUTER_MODEL', 'JSA_STD_MODEL', 'GEMINI_MODEL', 'GROQ_MODEL', 'OPENROUTER_MODEL']) delete process.env[k];
+process.env.JSA_HEDGE_MS = '0';
+process.env.HSE_AI_PERSISTENT_LIMIT = 'offline-test-only';
+
+const HTTP400 = require(path.join(API_DIR, '_gemini-http400-retry.js'));
+const ER = require(path.join(API_DIR, '_eval-rules.js'));
+const FS_RULES = ER.readEvalRules({
+  kind: 'freq_sev', kosha: true, name: 'KOSHA 빈도×강도법 (3×3)', formula: '빈도 × 강도',
+  freq: { label: '빈도', items: [{ label: '1' }, { label: '2' }, { label: '3' }] },
+  sev: { label: '강도', items: [{ label: '1' }, { label: '2' }, { label: '3' }] },
+  grades: [{ label: '낮음', min: '1', max: '3' }, { label: '보통', min: '4', max: '6' }, { label: '높음', min: '7', max: '9' }]
+});
+const byok = require(path.join(API_DIR, '_byok.js'));
+const analyze = require(path.join(API_DIR, 'jsa-analyze.js'));
+const upgrade = require(path.join(API_DIR, 'jsa-upgrade.js'));
+const agent = require(path.join(API_DIR, 'hse-agent.js'));
+
+const M36 = 'gemini-3.6-flash';
+const MLITE = 'gemini-3.5-flash-lite';
+
+const GOOD_ANALYZE = {
+  summary: '테스트 작업개요', flow: ['1. 준비', '2. 작업', '3. 정리'],
+  phases: [
+    { phase: '1. 작업전', rows: [{ task: '작업장 확인', hazard: '전도', measure: '정리정돈', evidence: '입력정보 기반' }] },
+    { phase: '2. 작업시', rows: [{ task: '본작업', hazard: '협착', measure: '방호덮개', evidence: '입력정보 기반' }] },
+    { phase: '3. 작업종료 후', rows: [{ task: '정리', hazard: '재가동', measure: '확인 후 재가동', evidence: '입력정보 기반' }] }
+  ],
+  observed: [], needCheck: ['테스트 확인'], ppe: ['안전모'], tools: ['렌치']
+};
+const GOOD_UPGRADE = {
+  diagnosis: {
+    summary: '테스트 진단 요약입니다.', missingSteps: ['LOTO 절차'], weakHazards: ['협착 조건'], weakControls: ['복구 확인'],
+    improvements: [{ before: '전원 차단', after: 'LOTO 걸고 무에너지 확인' }]
+  },
+  upgraded: {
+    meta: { docTitle: '테스트 JSA', processName: '테스트 공정', equipment: '설비', ppe: ['안전화'], tools: ['렌치'], jobSummary: '테스트 작업' },
+    flowSteps: ['1. 작업허가', '2. LOTO', '3. 작업', '4. 복구'],
+    items: [
+      { phase: '1. 작업전', work: 'LOTO', hazard: '재가동 끼임', control: '잠금·표지', evidence: '기존 문서' },
+      { phase: '2. 작업시', work: '본작업', hazard: '협착', control: '공구 사용', evidence: '기존 문서' }
+    ]
+  }
+};
+const LONG_MD = '### 안전모 착용 의무\n- 산업안전보건법상 사업주는 근로자에게 안전모를 지급하고 착용하도록 해야 합니다.\n- 현장에서는 턱끈을 조이고 이상이 있으면 즉시 교체합니다.\n근거: 산업안전보건기준에 관한 규칙';
+
+const OK_ANALYZE = () => success(JSON.stringify(GOOD_ANALYZE));
+const OK_UPGRADE = () => success(JSON.stringify(GOOD_UPGRADE));
+const OK_AGENT = () => success(LONG_MD);
+
+function success(text) {
+  return { status: 200, json: { candidates: [{ content: { parts: [{ text }] }, finishReason: 'STOP' }] } };
+}
+function err400(message) {
+  return { status: 400, json: { error: { code: 400, status: 'INVALID_ARGUMENT', message: message || 'Invalid JSON payload received. Request is malformed.' } } };
+}
+function err400Detail(field, description) {
+  return {
+    status: 400,
+    json: {
+      error: {
+        code: 400, status: 'INVALID_ARGUMENT', message: 'Bad Request',
+        details: [{ '@type': 'type.googleapis.com/google.rpc.BadRequest', fieldViolations: [{ field: field, description: description }] }]
+      }
+    }
+  };
+}
+function statusErr(status, message) {
+  return { status: status, json: { error: { code: status, status: status === 429 ? 'RESOURCE_EXHAUSTED' : 'UNAVAILABLE', message: message || ('stub ' + status + ' ' + RAW_MARKER) } } };
+}
+const MSG_THINKING = 'Invalid JSON payload received. Unknown name "thinkingConfig" at \'generation_config\': Cannot find field. ' + RAW_MARKER;
+const MSG_SCHEMA = 'Invalid JSON payload received. Unknown name "responseSchema" at \'generation_config\': Cannot find field. ' + RAW_MARKER;
+const MSG_BOTH = 'Invalid JSON payload received. Unknown name "thinkingConfig" and "responseSchema" at \'generation_config\': Cannot find field. ' + RAW_MARKER;
+const MSG_GENERIC = 'Invalid JSON payload received. Request is malformed. ' + RAW_MARKER;
+const MSG_AMBIGUOUS = 'Unknown name "unrelatedOption" at \'generation_config\': Cannot find field. ' + RAW_MARKER;
+
+function stubFetch(responses) {
+  const calls = [];
+  global.fetch = async (url, init) => {
+    const bodyText = String((init && init.body) || '');
+    let body = null;
+    try { body = JSON.parse(bodyText); } catch (e) { /* raw */ }
+    const call = {
+      url: String(url), bodyText: bodyText, bytes: Buffer.byteLength(bodyText),
+      headers: Object.assign({}, (init && init.headers) || {}),
+      body: body, cfg: body && body.generationConfig
+    };
+    calls.push(call);
+    const idx = calls.length - 1;
+    const spec = typeof responses === 'function' ? responses(idx, call)
+      : (Array.isArray(responses) ? responses[Math.min(idx, responses.length - 1)] : responses);
+    if (spec && spec.throw) throw spec.throw;
+    const st = (spec && spec.status) || 200;
+    const text = spec && spec.text !== undefined ? spec.text : JSON.stringify((spec && spec.json) || {});
+    return { ok: st >= 200 && st < 300, status: st, text: async () => text };
+  };
+  return calls;
+}
+
+function cfgOf(call) { return call.body && call.body.generationConfig; }
+function assertDistinct(calls) {
+  const seen = new Set(calls.map((c) => c.bodyText));
+  assert.equal(seen.size, calls.length, 'byte-identical dispatch 가 있다: ' + calls.length + '회 중 ' + seen.size + '개만 다름');
+}
+function assertNoRaw(result) {
+  const s = JSON.stringify(result);
+  assert.ok(s.indexOf(RAW_MARKER) < 0, 'raw provider error detail 이 결과에 노출되면 안 된다');
+  assert.ok(s.indexOf(SYNTH_KEY) < 0, 'synthetic key 가 결과에 노출되면 안 된다');
+}
+function hasSchema(cfg) {
+  return !!(cfg && (Object.prototype.hasOwnProperty.call(cfg, 'responseSchema') || Object.prototype.hasOwnProperty.call(cfg, 'responseJsonSchema') || Object.prototype.hasOwnProperty.call(cfg, 'responseMimeType')));
+}
+function hasThinking(cfg) { return !!(cfg && Object.prototype.hasOwnProperty.call(cfg, 'thinkingConfig')); }
+
+async function runAnalyze(model, responses, extraOpts) {
+  const calls = stubFetch(responses);
+  const result = await analyze._test.callModel(model, [{ text: '테스트 프롬프트' }], 5000, true, Object.assign({ system: 'TEST_SYSTEM', maxTokens: 512 }, extraOpts || {}));
+  return { calls, result };
+}
+async function runUpgrade(model, responses) {
+  const calls = stubFetch(responses);
+  const result = await upgrade._test.callGemini(model, [{ text: '테스트 프롬프트' }], '테스트 프롬프트', [], 5000, 'TEST_SYSTEM', 512, {});
+  return { calls, result };
+}
+async function runByok(model, responses, schema) {
+  const calls = stubFetch(responses);
+  const result = await byok.callProvider({
+    provider: 'gemini', apiKey: SYNTH_KEY, model: model, system: 'TEST_SYSTEM', prompt: '테스트 프롬프트', images: [],
+    maxTokens: 512, timeoutMs: 5000, schema: schema === undefined ? { type: 'object', properties: { summary: { type: 'string' } } } : schema
+  });
+  return { calls, result };
+}
+async function runAgent(model, responses) {
+  const calls = stubFetch(responses);
+  const result = await agent._test.geminiCall(model, '테스트 프롬프트', 5000);
+  return { calls, result };
+}
+
+let passed = 0, failed = 0;
+const failures = [];
+async function test(name, fn) {
+  try { await fn(); passed++; console.log('  PASS ' + name); }
+  catch (e) { failed++; failures.push(name); console.log('  FAIL ' + name + ' — ' + (e && e.message)); }
+}
+const section = (s) => console.log('\n■ ' + s);
+
+/* ================================================================ 0. 공용 정책 단위 ================================================================ */
+section('0. 공용 정책 단위 — 명시적 필드 거절만 인식 · 달라진 config 만 반환');
+
+await test('일반/malformed/상세 없음 400 → 정책 재시도 null', () => {
+  assert.equal(HTTP400.nextGenerationConfigOn400({ thinkingConfig: {}, responseSchema: {} }, err400(MSG_GENERIC).json), null);
+  assert.equal(HTTP400.nextGenerationConfigOn400({ thinkingConfig: {}, responseSchema: {} }, { error: { message: 'Bad Request' } }), null);
+});
+await test('명시적 thinking 미지원 → thinkingConfig 만 제거, schema 유지', () => {
+  const cur = { temperature: 0.2, responseMimeType: 'application/json', responseSchema: { type: 'object' }, thinkingConfig: { thinkingLevel: 'low' } };
+  const next = HTTP400.nextGenerationConfigOn400(cur, err400(MSG_THINKING).json);
+  assert.ok(next && !hasThinking(next) && hasSchema(next), JSON.stringify(next));
+  assert.ok(hasThinking(cur), '원본 config 를 변형하면 안 된다');
+});
+await test('중첩 fieldViolations 의 responseJsonSchema 명시 → schema 계열 전부 제거, thinking 유지', () => {
+  const cur = { temperature: 0.2, responseMimeType: 'application/json', responseSchema: { type: 'object' }, thinkingConfig: { thinkingLevel: 'low' } };
+  const body = err400Detail('generationConfig.responseJsonSchema', 'Unknown field').json;
+  const next = HTTP400.nextGenerationConfigOn400(cur, body);
+  assert.ok(next && hasThinking(next) && !hasSchema(next), JSON.stringify(next));
+});
+await test('미지원 문구 없는 옵션 언급(Invalid value 등)은 모호 400 → 재시도 null', () => {
+  const body = { error: { code: 400, message: 'Invalid value at \'generation_config.thinkingConfig\'', status: 'INVALID_ARGUMENT' } };
+  assert.equal(HTTP400.nextGenerationConfigOn400({ thinkingConfig: { thinkingLevel: 'low' }, responseSchema: {} }, body), null);
+});
+await test('둘 다 명시 → thinking 제거 → schema 제거 순, 매 단계 실제로 다름', () => {
+  const cur = { temperature: 0.2, responseMimeType: 'application/json', responseSchema: { type: 'object' }, thinkingConfig: { thinkingLevel: 'low' } };
+  const body = err400(MSG_BOTH).json;
+  const n1 = HTTP400.nextGenerationConfigOn400(cur, body);
+  assert.ok(n1 && !hasThinking(n1) && hasSchema(n1));
+  const n2 = HTTP400.nextGenerationConfigOn400(n1, body);
+  assert.ok(n2 && !hasThinking(n2) && !hasSchema(n2));
+  assert.notEqual(JSON.stringify(n1), JSON.stringify(cur));
+  assert.notEqual(JSON.stringify(n2), JSON.stringify(n1));
+  assert.equal(HTTP400.nextGenerationConfigOn400(n2, body), null, '더 제거할 옵션이 없으면 재전송 금지');
+});
+await test('Lite 처럼 thinkingConfig 없음 + thinking 미지원 명시 → 재시도 null(동일 payload 금지)', () => {
+  const cur = { temperature: 0.2, responseMimeType: 'application/json', responseSchema: { type: 'object' } };
+  assert.equal(HTTP400.nextGenerationConfigOn400(cur, err400(MSG_THINKING).json), null);
+});
+
+/* ================================================================ A. jsa-analyze callModel ================================================================ */
+section('A. api/jsa-analyze.js callModel — 4개 모듈 중 1 (schema 사용)');
+
+for (const model of [M36, MLITE]) {
+  await test('A1 [' + model + '] 일반/malformed 400 → 1회만 전송(재시도 0), raw 오류 비노출', async () => {
+    const { calls, result } = await runAnalyze(model, [err400(MSG_GENERIC)]);
+    assert.equal(calls.length, 1);
+    assert.equal(result.ok, false); assert.equal(result.status, 400); assert.equal(result.reason, 'provider_http_error');
+    assertDistinct(calls); assertNoRaw(result);
+  });
+  await test('A2 [' + model + '] 상세 없는 plain 400 → 1회만 전송', async () => {
+    const { calls, result } = await runAnalyze(model, [{ status: 400, text: 'Bad Request' }]);
+    assert.equal(calls.length, 1); assert.equal(result.ok, false);
+  });
+  await test('A3 [' + model + '] 모호한 400(무관한 unknown field) → 1회만 전송', async () => {
+    const { calls, result } = await runAnalyze(model, [err400(MSG_AMBIGUOUS)]);
+    assert.equal(calls.length, 1); assert.equal(result.ok, false);
+  });
+  await test('A4 [' + model + '] 명시적 thinking 미지원 400 → 3.6은 제거 후 1회 재시도 성공 / Lite는 동일 재전송 0', async () => {
+    if (model === M36) {
+      const { calls, result } = await runAnalyze(model, [err400(MSG_THINKING), OK_ANALYZE()]);
+      assert.equal(calls.length, 2); assert.equal(result.ok, true);
+      assert.ok(hasThinking(cfgOf(calls[0])) && hasSchema(cfgOf(calls[0])));
+      assert.ok(!hasThinking(cfgOf(calls[1])) && hasSchema(cfgOf(calls[1])));
+      assertDistinct(calls); assertNoRaw(result);
+    } else {
+      const { calls, result } = await runAnalyze(model, [err400(MSG_THINKING)]);
+      assert.equal(calls.length, 1); assert.equal(result.ok, false);
+      assert.ok(!hasThinking(cfgOf(calls[0])));
+    }
+  });
+  await test('A5 [' + model + '] 명시적 schema 미지원 400 → schema 제거 후 1회 재시도 성공', async () => {
+    const r400 = model === MLITE ? err400Detail('generationConfig.responseSchema', 'Unknown field. ' + RAW_MARKER) : err400(MSG_SCHEMA);
+    const { calls, result } = await runAnalyze(model, [r400, OK_ANALYZE()]);
+    assert.equal(calls.length, 2); assert.equal(result.ok, true);
+    assert.ok(hasSchema(cfgOf(calls[0])));
+    assert.ok(!hasSchema(cfgOf(calls[1])), '재시도 config 에 schema 옵션이 남았다: ' + JSON.stringify(cfgOf(calls[1])));
+    assert.equal(hasThinking(cfgOf(calls[1])), model === M36);
+    assertDistinct(calls); assertNoRaw(result);
+  });
+  await test('A6 [' + model + '] 둘 다 명시적 미지원 400 → 최대 2회 변경 재시도, 매번 payload 다름', async () => {
+    if (model === M36) {
+      const { calls, result } = await runAnalyze(model, [err400(MSG_BOTH), err400(MSG_BOTH), OK_ANALYZE()]);
+      assert.equal(calls.length, 3); assert.equal(result.ok, true);
+      assert.ok(hasThinking(cfgOf(calls[0])) && hasSchema(cfgOf(calls[0])));
+      assert.ok(!hasThinking(cfgOf(calls[1])) && hasSchema(cfgOf(calls[1])));
+      assert.ok(!hasThinking(cfgOf(calls[2])) && !hasSchema(cfgOf(calls[2])));
+      assertDistinct(calls); assertNoRaw(result);
+    } else {
+      const { calls, result } = await runAnalyze(model, [err400(MSG_BOTH), OK_ANALYZE()]);
+      assert.equal(calls.length, 2); assert.equal(result.ok, true);
+      assert.ok(hasSchema(cfgOf(calls[0])) && !hasThinking(cfgOf(calls[0])));
+      assert.ok(!hasSchema(cfgOf(calls[1])) && !hasThinking(cfgOf(calls[1])));
+      assertDistinct(calls);
+    }
+  });
+}
+await test('A7 [3.6] schema 미지원 후 두 번째가 일반 400 → 1회 변경 재시도 뒤 중단(2회)', async () => {
+  const { calls, result } = await runAnalyze(M36, [err400(MSG_SCHEMA), err400(MSG_GENERIC), OK_ANALYZE()]);
+  assert.equal(calls.length, 2); assert.equal(result.ok, false); assert.equal(result.status, 400);
+  assert.ok(hasSchema(cfgOf(calls[0])) && !hasSchema(cfgOf(calls[1])) && hasThinking(cfgOf(calls[1])));
+  assertDistinct(calls); assertNoRaw(result);
+});
+await test('A8 [3.6] schema 제거 후 비정상/빈 출력 → 엄격 검증기 usableResult 가 거부(HOLD, 채택 0)', async () => {
+  const invalid = await runAnalyze(M36, [err400(MSG_SCHEMA), success('설명만 있고 JSON 이 아닙니다.')]);
+  assert.equal(invalid.calls.length, 2); assert.equal(invalid.result.ok, true);
+  assert.equal(analyze._test.usableResult(invalid.result, 'simple', false, {}), null, '비정상 JSON 은 채택되면 안 된다');
+  const empty = await runAnalyze(M36, [err400(MSG_SCHEMA), success(JSON.stringify({ summary: 'x', flow: [], phases: [] }))]);
+  assert.equal(empty.calls.length, 2);
+  assert.equal(analyze._test.usableResult(empty.result, 'simple', false, {}), null, '빈/부분 출력은 HOLD(채택 0)여야 한다');
+  const good = await runAnalyze(M36, [err400(MSG_SCHEMA), OK_ANALYZE()]);
+  assert.ok(analyze._test.usableResult(good.result, 'simple', false, {}));
+});
+await test('A9 [3.6] 429/503 기존 일시 오류 동작 보존 — 함수 내부 400 정책 재시도 0, 상태 그대로', async () => {
+  const r429 = await runAnalyze(M36, [statusErr(429)]);
+  assert.equal(r429.calls.length, 1); assert.equal(r429.result.status, 429); assert.equal(r429.result.reason, 'provider_http_error'); assertNoRaw(r429.result);
+  const r503 = await runAnalyze(M36, [statusErr(503)]);
+  assert.equal(r503.calls.length, 1); assert.equal(r503.result.status, 503); assert.equal(r503.result.reason, 'provider_http_error'); assertNoRaw(r503.result);
+});
+await test('A10 [3.6] [R2 CALL-BOUND] attempts 상한 유지 — 변경 재시도 중 상한 도달 시 attempt_cap', async () => {
+  const attempts = { n: 0, cap: 2 };
+  const { calls, result } = await runAnalyze(M36, [err400(MSG_BOTH)], { attempts });
+  assert.equal(calls.length, 2); assert.equal(result.ok, false); assert.equal(result.reason, 'attempt_cap');
+  assert.equal(attempts.n, 2); assertDistinct(calls);
+});
+
+/* ================================================================ B. jsa-upgrade callGemini ================================================================ */
+section('B. api/jsa-upgrade.js callGemini — 4개 모듈 중 2 (schema 사용)');
+
+for (const model of [M36, MLITE]) {
+  await test('B1 [' + model + '] 일반/malformed 400 → 1회만 전송(재시도 0), raw 오류 비노출', async () => {
+    const { calls, result } = await runUpgrade(model, [err400(MSG_GENERIC)]);
+    assert.equal(calls.length, 1);
+    assert.equal(result.ok, false); assert.equal(result.status, 400); assert.equal(result.reason, 'provider_http_error');
+    assertDistinct(calls); assertNoRaw(result);
+  });
+  await test('B2 [' + model + '] 상세 없는 plain 400 → 1회만 전송', async () => {
+    const { calls, result } = await runUpgrade(model, [{ status: 400, text: 'Bad Request' }]);
+    assert.equal(calls.length, 1); assert.equal(result.ok, false);
+  });
+  await test('B3 [' + model + '] 모호한 400(무관한 unknown field) → 1회만 전송', async () => {
+    const { calls, result } = await runUpgrade(model, [err400(MSG_AMBIGUOUS)]);
+    assert.equal(calls.length, 1); assert.equal(result.ok, false);
+  });
+  await test('B4 [' + model + '] 명시적 thinking 미지원 400 → 3.6은 제거 후 1회 재시도 성공 / Lite는 동일 재전송 0', async () => {
+    if (model === M36) {
+      const { calls, result } = await runUpgrade(model, [err400(MSG_THINKING), OK_UPGRADE()]);
+      assert.equal(calls.length, 2); assert.equal(result.ok, true);
+      assert.ok(hasThinking(cfgOf(calls[0])) && hasSchema(cfgOf(calls[0])));
+      assert.ok(!hasThinking(cfgOf(calls[1])) && hasSchema(cfgOf(calls[1])));
+      assertDistinct(calls); assertNoRaw(result);
+    } else {
+      const { calls, result } = await runUpgrade(model, [err400(MSG_THINKING)]);
+      assert.equal(calls.length, 1); assert.equal(result.ok, false);
+      assert.ok(!hasThinking(cfgOf(calls[0])));
+    }
+  });
+  await test('B5 [' + model + '] 명시적 schema 미지원 400 → schema 제거 후 1회 재시도 성공', async () => {
+    const r400 = model === MLITE ? err400Detail('generationConfig.responseJsonSchema', 'Unknown field. ' + RAW_MARKER) : err400(MSG_SCHEMA);
+    const { calls, result } = await runUpgrade(model, [r400, OK_UPGRADE()]);
+    assert.equal(calls.length, 2); assert.equal(result.ok, true);
+    assert.ok(hasSchema(cfgOf(calls[0])));
+    assert.ok(!hasSchema(cfgOf(calls[1])));
+    assert.equal(hasThinking(cfgOf(calls[1])), model === M36);
+    assertDistinct(calls); assertNoRaw(result);
+  });
+  await test('B6 [' + model + '] 둘 다 명시적 미지원 400 → 최대 2회 변경 재시도, 매번 payload 다름', async () => {
+    if (model === M36) {
+      const { calls, result } = await runUpgrade(model, [err400(MSG_BOTH), err400(MSG_BOTH), OK_UPGRADE()]);
+      assert.equal(calls.length, 3); assert.equal(result.ok, true);
+      assert.ok(hasThinking(cfgOf(calls[0])) && hasSchema(cfgOf(calls[0])));
+      assert.ok(!hasThinking(cfgOf(calls[1])) && hasSchema(cfgOf(calls[1])));
+      assert.ok(!hasThinking(cfgOf(calls[2])) && !hasSchema(cfgOf(calls[2])));
+      assertDistinct(calls); assertNoRaw(result);
+    } else {
+      const { calls, result } = await runUpgrade(model, [err400(MSG_BOTH), OK_UPGRADE()]);
+      assert.equal(calls.length, 2); assert.equal(result.ok, true);
+      assert.ok(hasSchema(cfgOf(calls[0])) && !hasThinking(cfgOf(calls[0])));
+      assert.ok(!hasSchema(cfgOf(calls[1])) && !hasThinking(cfgOf(calls[1])));
+      assertDistinct(calls);
+    }
+  });
+}
+await test('B7 [3.6] schema 미지원 후 두 번째 일반 400 → 1회 변경 재시도 뒤 중단(2회)', async () => {
+  const { calls, result } = await runUpgrade(M36, [err400(MSG_SCHEMA), err400(MSG_GENERIC), OK_UPGRADE()]);
+  assert.equal(calls.length, 2); assert.equal(result.ok, false); assert.equal(result.status, 400);
+  assert.ok(hasSchema(cfgOf(calls[0])) && !hasSchema(cfgOf(calls[1])) && hasThinking(cfgOf(calls[1])));
+  assertDistinct(calls); assertNoRaw(result);
+});
+await test('B8 [3.6] schema 제거 후 비정상 출력 → 엄격 파서 거부 · 부분 결과 HOLD/차단 유지', async () => {
+  const invalid = await runUpgrade(M36, [err400(MSG_SCHEMA), success('설명만 있고 JSON 이 아닙니다.')]);
+  assert.equal(invalid.calls.length, 2); assert.equal(invalid.result.ok, true);
+  assert.equal(upgrade._test.parseJsonLoose(invalid.result.text), null, '비정상 출력은 파서가 거부해야 한다');
+  const good = await runUpgrade(M36, [err400(MSG_SCHEMA), OK_UPGRADE()]);
+  assert.equal(good.calls.length, 2); assert.equal(good.result.ok, true);
+  const parsed = upgrade._test.parseJsonLoose(good.result.text);
+  assert.ok(parsed, '정상 JSON 은 파서 통과');
+  const norm = upgrade._test.normalize(parsed, 'simple', false, { sourceItems: [], evalRules: FS_RULES });
+  const pair = (((norm.upgraded.items || [])[0] || {}).rows || []).flatMap((r) => r.hazards || [])[0];
+  assert.ok(pair, '정규화된 위험 쌍이 있어야 한다');
+  assert.equal(pair.reviewRequired, '1', '부분/원본 누락 결과는 HOLD(reviewRequired=1)여야 한다');
+  assert.equal(pair.scoreSource, 'pending');
+  assert.match(String(pair.evalIssue || ''), /^(?:source_missing|fatal_unconfirmed)$/);
+  assert.ok(!pair.score && !pair.grade, 'HOLD 쌍에 점수·등급을 채우면 안 된다');
+});
+await test('B9 [3.6] 429/503 기존 일시 오류 동작 보존 — 함수 내부 400 정책 재시도 0, 상태 그대로', async () => {
+  const r429 = await runUpgrade(M36, [statusErr(429)]);
+  assert.equal(r429.calls.length, 1); assert.equal(r429.result.status, 429); assert.equal(r429.result.reason, 'provider_http_error'); assertNoRaw(r429.result);
+  const r503 = await runUpgrade(M36, [statusErr(503)]);
+  assert.equal(r503.calls.length, 1); assert.equal(r503.result.status, 503); assert.equal(r503.result.reason, 'provider_http_error'); assertNoRaw(r503.result);
+});
+
+/* ================================================================ C. _byok callProvider(callGemini) ================================================================ */
+section('C. api/_byok.js callProvider(Gemini) — 4개 모듈 중 3 (schema 사용 · BYOK)');
+
+for (const model of [M36, MLITE]) {
+  await test('C1 [' + model + '] 일반/malformed 400 → 1회만 전송(재시도 0), raw 오류·키 비노출', async () => {
+    const { calls, result } = await runByok(model, [err400(MSG_GENERIC)]);
+    assert.equal(calls.length, 1);
+    assert.equal(result.ok, false); assert.equal(result.status, 400); assert.equal(result.kind, 'error'); assert.equal(result.reason, 'provider_http_error');
+    assertDistinct(calls); assertNoRaw(result);
+  });
+  await test('C2 [' + model + '] 상세 없는 plain 400 → 1회만 전송', async () => {
+    const { calls, result } = await runByok(model, [{ status: 400, text: 'Bad Request' }]);
+    assert.equal(calls.length, 1); assert.equal(result.ok, false);
+  });
+  await test('C3 [' + model + '] 모호한 400(무관한 unknown field) → 1회만 전송', async () => {
+    const { calls, result } = await runByok(model, [err400(MSG_AMBIGUOUS)]);
+    assert.equal(calls.length, 1); assert.equal(result.ok, false);
+  });
+  await test('C4 [' + model + '] 명시적 thinking 미지원 400 → 3.6은 제거 후 1회 재시도 성공 / Lite는 동일 재전송 0', async () => {
+    if (model === M36) {
+      const { calls, result } = await runByok(model, [err400(MSG_THINKING), OK_ANALYZE()]);
+      assert.equal(calls.length, 2); assert.equal(result.ok, true);
+      assert.ok(hasThinking(cfgOf(calls[0])) && hasSchema(cfgOf(calls[0])));
+      assert.ok(!hasThinking(cfgOf(calls[1])) && hasSchema(cfgOf(calls[1])));
+      assertDistinct(calls); assertNoRaw(result);
+    } else {
+      const { calls, result } = await runByok(model, [err400(MSG_THINKING)]);
+      assert.equal(calls.length, 1); assert.equal(result.ok, false);
+      assert.ok(!hasThinking(cfgOf(calls[0])));
+    }
+  });
+  await test('C5 [' + model + '] 명시적 schema 미지원 400 → schema 제거 후 1회 재시도 성공', async () => {
+    const r400 = model === MLITE ? err400Detail('generationConfig.responseSchema', 'Unknown field. ' + RAW_MARKER) : err400(MSG_SCHEMA);
+    const { calls, result } = await runByok(model, [r400, OK_ANALYZE()]);
+    assert.equal(calls.length, 2); assert.equal(result.ok, true);
+    assert.ok(hasSchema(cfgOf(calls[0])) && !hasSchema(cfgOf(calls[1])));
+    assert.equal(hasThinking(cfgOf(calls[1])), model === M36);
+    assertDistinct(calls); assertNoRaw(result);
+  });
+  await test('C6 [' + model + '] 둘 다 명시적 미지원 400 → 최대 2회 변경 재시도, 매번 payload 다름', async () => {
+    if (model === M36) {
+      const { calls, result } = await runByok(model, [err400(MSG_BOTH), err400(MSG_BOTH), OK_ANALYZE()]);
+      assert.equal(calls.length, 3); assert.equal(result.ok, true);
+      assert.ok(hasThinking(cfgOf(calls[0])) && hasSchema(cfgOf(calls[0])));
+      assert.ok(!hasThinking(cfgOf(calls[1])) && hasSchema(cfgOf(calls[1])));
+      assert.ok(!hasThinking(cfgOf(calls[2])) && !hasSchema(cfgOf(calls[2])));
+      assertDistinct(calls); assertNoRaw(result);
+    } else {
+      const { calls, result } = await runByok(model, [err400(MSG_BOTH), OK_ANALYZE()]);
+      assert.equal(calls.length, 2); assert.equal(result.ok, true);
+      assert.ok(hasSchema(cfgOf(calls[0])) && !hasThinking(cfgOf(calls[0])));
+      assert.ok(!hasSchema(cfgOf(calls[1])) && !hasThinking(cfgOf(calls[1])));
+      assertDistinct(calls);
+    }
+  });
+}
+await test('C7 [3.6] schema 미지원 후 두 번째 일반 400 → 1회 변경 재시도 뒤 중단(2회)', async () => {
+  const { calls, result } = await runByok(M36, [err400(MSG_SCHEMA), err400(MSG_GENERIC), OK_ANALYZE()]);
+  assert.equal(calls.length, 2); assert.equal(result.ok, false); assert.equal(result.status, 400);
+  assert.ok(hasSchema(cfgOf(calls[0])) && !hasSchema(cfgOf(calls[1])) && hasThinking(cfgOf(calls[1])));
+  assertDistinct(calls); assertNoRaw(result);
+});
+await test('C8 [3.6] schema 제거 후 비정상 출력 → BYOK 는 원문만 전달, 소비자 엄격 검증기가 거부(HOLD)', async () => {
+  const invalid = await runByok(M36, [err400(MSG_SCHEMA), success('설명만 있고 JSON 이 아닙니다.')]);
+  assert.equal(invalid.calls.length, 2); assert.equal(invalid.result.ok, true);
+  assert.equal(analyze._test.usableResult(invalid.result, 'simple', false, {}), null);
+  assert.equal(upgrade._test.parseJsonLoose(invalid.result.text), null);
+  assertNoRaw(invalid.result);
+});
+await test('C9 [3.6] 429/503 기존 일시 오류 동작 보존 — 함수 내부 400 정책 재시도 0, 상태·kind 그대로', async () => {
+  const r429 = await runByok(M36, [statusErr(429)]);
+  assert.equal(r429.calls.length, 1); assert.equal(r429.result.status, 429); assert.equal(r429.result.kind, 'quota'); assert.equal(r429.result.reason, 'provider_http_error'); assertNoRaw(r429.result);
+  const r503 = await runByok(M36, [statusErr(503)]);
+  assert.equal(r503.calls.length, 1); assert.equal(r503.result.status, 503); assert.equal(r503.result.kind, 'error'); assert.equal(r503.result.reason, 'provider_http_error'); assertNoRaw(r503.result);
+});
+await test('C10 BYOK 계약 보존 — 키는 x-goog-api-key 헤더로만, 자동 폴백 기본 꺼짐, 다른 공급자 호출 0', async () => {
+  const { calls, result } = await runByok(M36, [err400(MSG_GENERIC), OK_ANALYZE()]);
+  assert.equal(calls.length, 1, '일반 400 이후 다른 공급자/서버 키로 자동 전환하면 안 된다');
+  assert.ok(calls.every((c) => /generativelanguage\.googleapis\.com\/v1beta\/models\/gemini-3\.6-flash:generateContent$/.test(c.url)), '승인된 Gemini 엔드포인트만 호출해야 한다');
+  assert.equal(calls[0].headers['x-goog-api-key'], SYNTH_KEY);
+  assert.ok(!calls[0].url.includes(SYNTH_KEY) && !calls[0].bodyText.includes(SYNTH_KEY), '키가 URL/본문에 들어가면 안 된다');
+  const parsed = byok.readUserKey({ userKey: { provider: 'gemini', apiKey: SYNTH_KEY } });
+  assert.equal(parsed.fallbackToServer, false, 'BYOK 자동 폴백 기본값은 꺼짐이어야 한다');
+  assert.ok(result && result.ok === false);
+  assertNoRaw(result);
+});
+
+/* ================================================================ D. hse-agent geminiCall ================================================================ */
+section('D. api/hse-agent.js geminiCall — 4개 모듈 중 4 (thinking 옵션만 · schema 없음)');
+
+for (const model of [M36, MLITE]) {
+  await test('D1 [' + model + '] 일반/malformed 400 → 1회만 전송(재시도 0), raw 오류 비노출', async () => {
+    const { calls, result } = await runAgent(model, [err400(MSG_GENERIC)]);
+    assert.equal(calls.length, 1);
+    assert.equal(result.ok, false); assert.equal(result.status, 400); assert.equal(result.reason, 'provider_http_error');
+    assertDistinct(calls); assertNoRaw(result);
+  });
+  await test('D2 [' + model + '] 상세 없는 plain 400 → 1회만 전송', async () => {
+    const { calls, result } = await runAgent(model, [{ status: 400, text: 'Bad Request' }]);
+    assert.equal(calls.length, 1); assert.equal(result.ok, false);
+  });
+  await test('D3 [' + model + '] 모호한 400(무관한 unknown field) → 1회만 전송', async () => {
+    const { calls, result } = await runAgent(model, [err400(MSG_AMBIGUOUS)]);
+    assert.equal(calls.length, 1); assert.equal(result.ok, false);
+  });
+  await test('D4 [' + model + '] 명시적 thinking 미지원 400 → 3.6은 제거 후 1회 재시도 성공 / Lite는 동일 재전송 0', async () => {
+    if (model === M36) {
+      const { calls, result } = await runAgent(model, [err400(MSG_THINKING), OK_AGENT()]);
+      assert.equal(calls.length, 2); assert.equal(result.ok, true);
+      assert.ok(hasThinking(cfgOf(calls[0])) && !hasThinking(cfgOf(calls[1])));
+      assertDistinct(calls); assertNoRaw(result);
+    } else {
+      const { calls, result } = await runAgent(model, [err400(MSG_THINKING)]);
+      assert.equal(calls.length, 1); assert.equal(result.ok, false);
+      assert.ok(!hasThinking(cfgOf(calls[0])));
+    }
+  });
+  await test('D5 [' + model + '] schema 미지원 명시 400(옵션 자체가 없음) → 변경 불가 · 1회만 전송', async () => {
+    const { calls, result } = await runAgent(model, [err400(MSG_SCHEMA)]);
+    assert.equal(calls.length, 1); assert.equal(result.ok, false);
+    assert.ok(!hasSchema(cfgOf(calls[0])));
+  });
+  await test('D6 [' + model + '] 둘 다 명시 400 → 3.6은 thinking 제거 1회 뒤 성공(2회) / Lite는 변경 옵션 없어 1회', async () => {
+    if (model === M36) {
+      const { calls, result } = await runAgent(model, [err400(MSG_BOTH), OK_AGENT()]);
+      assert.equal(calls.length, 2); assert.equal(result.ok, true);
+      assert.ok(hasThinking(cfgOf(calls[0])) && !hasThinking(cfgOf(calls[1])));
+      assertDistinct(calls); assertNoRaw(result);
+    } else {
+      const { calls, result } = await runAgent(model, [err400(MSG_BOTH)]);
+      assert.equal(calls.length, 1); assert.equal(result.ok, false);
+      assert.ok(!hasThinking(cfgOf(calls[0])) && !hasSchema(cfgOf(calls[0])));
+    }
+  });
+  await test('D7 [' + model + '] 명시적 thinking 후 두 번째 일반 400 → 3.6은 1회 변경 재시도 뒤 중단(2회)', async () => {
+    if (model === M36) {
+      const { calls, result } = await runAgent(model, [err400(MSG_THINKING), err400(MSG_GENERIC), OK_AGENT()]);
+      assert.equal(calls.length, 2); assert.equal(result.ok, false); assert.equal(result.status, 400);
+      assert.ok(hasThinking(cfgOf(calls[0])) && !hasThinking(cfgOf(calls[1])));
+      assertDistinct(calls); assertNoRaw(result);
+    } else {
+      const { calls, result } = await runAgent(model, [err400(MSG_THINKING)]);
+      assert.equal(calls.length, 1); assert.equal(result.ok, false);
+    }
+  });
+}
+await test('D8 [3.6] 중첩 fieldViolations 의 thinkingConfig 명시 → 제거 후 1회 재시도 성공', async () => {
+  const r400 = err400Detail('generationConfig.thinkingConfig', 'Unknown field. ' + RAW_MARKER);
+  const { calls, result } = await runAgent(M36, [r400, OK_AGENT()]);
+  assert.equal(calls.length, 2); assert.equal(result.ok, true);
+  assert.ok(hasThinking(cfgOf(calls[0])) && !hasThinking(cfgOf(calls[1])));
+  assertDistinct(calls); assertNoRaw(result);
+});
+await test('D9 [3.6] 429/503 기존 일시 오류 동작 보존 — 함수 내부 400 정책 재시도 0, 상태 그대로', async () => {
+  const r429 = await runAgent(M36, [statusErr(429)]);
+  assert.equal(r429.calls.length, 1); assert.equal(r429.result.status, 429); assert.equal(r429.result.reason, 'provider_http_error'); assertNoRaw(r429.result);
+  const r503 = await runAgent(M36, [statusErr(503)]);
+  assert.equal(r503.calls.length, 1); assert.equal(r503.result.status, 503); assert.equal(r503.result.reason, 'provider_http_error'); assertNoRaw(r503.result);
+});
+
+console.log('\n' + (failed ? 'FAILED ' + failed + ' / PASSED ' + passed : 'ALL PASSED ' + passed));
+if (failed) console.log('실패 목록: ' + failures.join(' | '));
+process.exit(failed ? 1 : 0);

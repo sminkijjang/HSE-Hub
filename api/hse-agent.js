@@ -22,6 +22,7 @@
 
 const { AsyncLocalStorage } = require('node:async_hooks');
 const BYOK = require('./_byok');
+const HTTP400 = require('./_gemini-http400-retry');
 const RESPONSE = require('./_safe-ai-response');
 const RL = require('./_ratelimit');
 const G = require('./_guard');
@@ -2197,7 +2198,7 @@ async function geminiCall(model, prompt, timeoutMs, keyOverride) {
   /* Flash 3.x는 thinking 토큰이 출력 한도를 잡아먹어 답변이 중간에 잘린다.
      thinkingLevel low로 두면 4~6초에 완결된 답변이 나온다(thinking 미지원 lite 모델은 설정하지 않는다). */
   const baseGen = { temperature: 0.25, topP: 0.9, maxOutputTokens: 4096 };
-  const gen = /-lite/.test(model) ? baseGen : Object.assign({ thinkingConfig: { thinkingLevel: 'low' } }, baseGen);
+  let gen = /-lite/.test(model) ? Object.assign({}, baseGen) : Object.assign({ thinkingConfig: { thinkingLevel: 'low' } }, baseGen);
   const send = async (generationConfig) => {
     const res = await fetch(`${GEMINI_ENDPOINT}/${model}:generateContent`, {
       method: 'POST', redirect: 'error',
@@ -2212,14 +2213,23 @@ async function geminiCall(model, prompt, timeoutMs, keyOverride) {
     const text = await res.text();
     let j = {};
     try { j = JSON.parse(text); } catch (e) { j = {}; }
-    return { res, j };
+    return { res, j, rawText: text };
   };
   try {
-    let { res, j } = await send(gen);
-    /* thinkingConfig를 거절하는 모델이면 설정 없이 한 번 다시 보낸다 */
-    if (res.status === 400 && gen.thinkingConfig) {
-      ({ res, j } = await send(baseGen));
+    let r = await send(gen);
+    /* 오류 인식형 400 정책: 응답이 thinkingConfig 등 옵션을 명시적으로 거절할 때만
+       그 옵션을 빼서 한 번 더(매번 payload 변경). 일반 400·사유 미상 400 → 재시도 0. */
+    const sentConfigs = new Set([JSON.stringify(gen)]);
+    for (let retryN = 0; r.res.status === 400 && retryN < 2; retryN++) {
+      const next = HTTP400.nextGenerationConfigOn400(gen, r.j, r.rawText);
+      if (!next) break;
+      const nextKey = JSON.stringify(next);
+      if (sentConfigs.has(nextKey)) break;
+      sentConfigs.add(nextKey);
+      gen = next;
+      r = await send(gen);
     }
+    const { res, j } = r;
     if (!res.ok) {
       const msg = (j && j.error && j.error.message) || '';
       return { ok: false, status: res.status, reason: 'provider_http_error' };
@@ -3888,3 +3898,5 @@ module.exports.chemEvidence = chemEvidence;
 /* 테스트에서 근거 카드 구분 규칙을 직접 검사할 수 있게 노출한다(응답 형식에는 영향 없음) */
 module.exports.scopeSubstanceLegal = scopeSubstanceLegal;
 module.exports.lawKindOf = lawKindOf;
+/* 오프라인 회귀 시험용 내부 함수 참조(요청 처리에는 쓰이지 않는다) */
+module.exports._test = { geminiCall: geminiCall };
