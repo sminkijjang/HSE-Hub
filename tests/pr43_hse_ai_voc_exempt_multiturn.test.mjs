@@ -17,6 +17,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import vm from 'node:vm';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
@@ -215,8 +216,99 @@ check('문자열 history 도 사용자 발화로 받는다', aStrings.followUp =
 section('8) 모바일 AI 패널 — "← 뒤로" 알약이 안내 문구를 덮지 않는다');
 const shellSrc = fs.readFileSync(path.join(ROOT, 'js/shell.js'), 'utf8');
 const unifiedCss = fs.readFileSync(path.join(ROOT, 'css/unified.css'), 'utf8');
-check('shell.js: 올릴 자리가 없으면 버튼을 숨긴다', /BAR_ROOM_TOP/.test(shellSrc) && /FB\.el\.hidden = true; return;/.test(shellSrc));
-check('shell.js: 패널 위 간격(BAR_GAP)을 쓴다', /BAR_GAP/.test(shellSrc) && /innerHeight - top \+ BAR_GAP/.test(shellSrc));
+/* 정적 regex(BAR_GAP/BAR_ROOM_TOP) 대신 최신 shell.js(syncFloatBack)의 실제 동작을 합성 DOM 으로 검증한다. */
+const SHELL_TAIL_RE = /\n\s*if \(document\.readyState === 'loading'\) document\.addEventListener\('DOMContentLoaded', bootShell\);\s*\n\s*else bootShell\(\);\s*\n\}\)\(\);\s*$/;
+const SHELL_SRC = shellSrc.replace(SHELL_TAIL_RE, "\n  window.__shellTest = { panelEl: panelEl, avoiderAtButton: avoiderAtButton, modalCoversButton: modalCoversButton, syncFloatBack: syncFloatBack, ensureFloatBack: ensureFloatBack, FB: FB };\n  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bootShell);\n})();\n");
+if (SHELL_SRC === shellSrc) { console.error('js/shell.js 끝 구조가 바뀌어 테스트 연결점을 붙이지 못했습니다.'); process.exit(2); }
+
+function makeShellEnv() {
+  function cls(initial) {
+    const s = new Set(String(initial || '').split(/\s+/).filter(Boolean));
+    return { add(c) { s.add(c); }, remove(c) { s.delete(c); }, toggle(c, v) { if (v === undefined ? !s.has(c) : v) s.add(c); else s.delete(c); }, contains(c) { return s.has(c); } };
+  }
+  function el(id, box) {
+    return {
+      id: id || '', hidden: false, style: {}, className: '', innerHTML: '', textContent: '', type: '',
+      _box: box || { left: 0, top: 0, width: 96, height: 44 },
+      classList: cls(), children: [], _attrs: {},
+      setAttribute(k, v) { this._attrs[k] = String(v); }, getAttribute(k) { return this._attrs[k] === undefined ? null : this._attrs[k]; },
+      removeAttribute(k) { delete this._attrs[k]; },
+      addEventListener() {}, removeEventListener() {}, appendChild(c) { this.children.push(c); return c; }, removeChild() {},
+      getBoundingClientRect() { return Object.assign({}, this._box); },
+      querySelector() { return null; }, querySelectorAll() { return []; }
+    };
+  }
+  const panel = el('hseAgentPanel');
+  panel.classList.add('hidden');
+  const body = el('body');
+  const modals = [];
+  const st = { scrollY: 400, avoidEls: [], modalStyle: {} };
+  const avoidCard = { closest(sel) { return sel === '[data-hb-fab-avoid]' ? avoidCard : null; } };
+  const document = {
+    readyState: 'loading',
+    getElementById(id) { return id === 'hseAgentPanel' ? panel : null; },
+    querySelector() { return null; },
+    querySelectorAll(sel) { return sel === '.hb-modal' ? modals.slice() : []; },
+    addEventListener() {}, removeEventListener() {}, createElement(tag) { return el('_new_' + tag); },
+    body, documentElement: el('html'), referrer: '',
+    elementsFromPoint() { return st.avoidEls.slice(); }
+  };
+  const window = {
+    document, innerWidth: 390, innerHeight: 844,
+    get scrollY() { return st.scrollY; },
+    getComputedStyle(m) { return st.modalStyle[m && m.id] || { display: 'flex', visibility: 'visible' }; },
+    addEventListener() {}, removeEventListener() {},
+    location: { origin: 'https://hse.example', href: 'https://hse.example/edu.html' }, history: { length: 2, back() {} },
+    setTimeout, clearTimeout, console
+  };
+  window.window = window;
+  const sandbox = { window, document, console, setTimeout, clearTimeout, URLSearchParams };
+  sandbox.self = sandbox;
+  vm.createContext(sandbox);
+  vm.runInContext(SHELL_SRC, sandbox, { filename: 'js/shell.js' });
+  return { T: window.__shellTest, window, document, body, panel, modals, st, avoidCard };
+}
+
+const se = makeShellEnv();
+const ST = se.T, SW = se.window, SB = se.body, SP = se.panel, SM = se.modals, SS = se.st, SAV = se.avoidCard;
+SW.HBShell.floatBack.setShown(true);
+const fbEl = SW.HBShell.floatBack.el();
+SB.setAttribute('data-hb-page', 'edu');
+ST.syncFloatBack();
+check('shell.js 동작: 기본 상태(하위 페이지·스크롤 후·패널 닫힘·메뉴 닫힘·모달 없음) → 뒤로 알약 표시', fbEl.hidden === false && fbEl.style.top === '' && fbEl.style.bottom === '', JSON.stringify({ hidden: fbEl.hidden, style: fbEl.style }));
+SP.classList.remove('hidden'); ST.syncFloatBack();
+check('shell.js 동작: AI 패널 열림 → 숨김', fbEl.hidden === true);
+SP.classList.add('hidden'); ST.syncFloatBack();
+check('shell.js 동작: AI 패널 닫힘 → 다시 표시', fbEl.hidden === false);
+SS.scrollY = 100; ST.syncFloatBack();
+check('shell.js 동작: 하위 페이지 맨 위(히어로, scrollY<160) → 숨김', fbEl.hidden === true);
+SS.scrollY = 400;
+SB.classList.add('hb-menu-open'); ST.syncFloatBack();
+check('shell.js 동작: 전체 메뉴 드로어 열림 → 숨김', fbEl.hidden === true);
+SB.classList.remove('hb-menu-open');
+SB.setAttribute('data-portal-view', 'workspace'); ST.syncFloatBack();
+check('shell.js 동작: 개인 작업실 모드 → 숨김', fbEl.hidden === true);
+SB.removeAttribute('data-portal-view');
+let modalLeft = 0;
+const modal = {
+  id: 'loginModal',
+  firstElementChild: { getBoundingClientRect() { return { left: modalLeft, top: 100, width: 360, height: 500 }; } },
+  classList: { contains() { return false; } }
+};
+SM.push(modal); ST.syncFloatBack();
+check('shell.js 동작: 모달 카드가 좌측 알약 자리까지 덮으면 숨김', fbEl.hidden === true);
+modalLeft = 300; ST.syncFloatBack();
+check('shell.js 동작: 모달 왼쪽에 여백이 있으면 표시', fbEl.hidden === false);
+SM.length = 0; modalLeft = 0;
+SS.avoidEls = [SAV]; ST.syncFloatBack();
+check('shell.js 동작: 개인정보 가림 카드(data-hb-fab-avoid)가 알약 자리로 오면 숨김', fbEl.hidden === true);
+SS.avoidEls = []; ST.syncFloatBack();
+check('shell.js 동작: 가림 카드가 지나가면 다시 표시', fbEl.hidden === false);
+SW.HBShell.floatBack.setShown(false);
+check('shell.js 동작: 뒤로 버튼 비활성(FB.on=false) → 숨김', fbEl.hidden === true);
+SW.HBShell.floatBack.setShown(true);
+check('shell.js 동작: 다시 활성 → 표시', fbEl.hidden === false);
+check('shell.js 동작: 표시/숨김 어느 경우에도 인라인 top/bottom 을 남기지 않는다(스타일 깨끗)', fbEl.style.top === '' && fbEl.style.bottom === '', JSON.stringify(fbEl.style));
 check('css: .hb-floatback bottom 에서 !important 제거', !/\.hb-floatback\s*\{[^}]*!important/.test(unifiedCss));
 check('css: 기본 위치 규칙은 남아 있다', /\.hb-floatback\s*\{\s*bottom: calc\(14px \+ var\(--uh-safe-b\)\);\s*\}/.test(unifiedCss));
 const agentSrc = fs.readFileSync(path.join(ROOT, 'agent.js'), 'utf8');
