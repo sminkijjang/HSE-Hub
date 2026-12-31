@@ -1441,8 +1441,10 @@
     if (st.authState === 'guest') return 'hse.jsa.actors.v2.guest';
     return '';
   }
-  /* 게스트 이름은 공용 기기에서 다음 사람에게 남지 않도록 탭·세션과 함께 사라지는
-     sessionStorage 에만 둔다. 회원은 계정별 localStorage 키에 남긴다. */
+  /* 게스트 이름은 탭을 닫으면 사라지는 sessionStorage 에 둔다. 다만 같은 브라우저에서
+     window.open·탭 복제(opener 가 sessionStorage 를 복사)하거나 브라우저 세션 복원으로
+     탭이 되살아나면 남을 수 있으므로 "절대 남지 않는다"고 단정하지 않는다.
+     회원은 계정별 localStorage 키에 남긴다(개인 PC 선택 기억 유지 · 다른 키 일괄 삭제 없음). */
   function actorStore() {
     var st = window.JSA && JSA.state;
     return (st && st.authState === 'guest') ? window.sessionStorage : window.localStorage;
@@ -1453,9 +1455,62 @@
   function actorSet(key, val) {
     try { actorStore().setItem(key, JSON.stringify(val)); return true; } catch (e) { return false; }
   }
+
+  /* 계정 세대(epoch) — 액션·모달을 만든 시점의 확정 소유자(회원 UID 또는 게스트)와
+     단조 증가 accountEpoch 를 캡처하고, await 전후·계정 리셋마다 현재 상태와 대조한다.
+     unknown·transition·failed 처럼 확정되지 않은 상태에서는 ok=false(차단). */
+  function accountSnapshot() {
+    var st = window.JSA && JSA.state;
+    if (!st) return { ok: false, kind: '', uid: '', epoch: -1, authState: 'unknown' };
+    var ast = st.authState || 'unknown';
+    var uid = (st.accountUid == null) ? null : String(st.accountUid);
+    var epoch = (st.accountEpoch || 0);
+    if (ast === 'member' && uid) return { ok: true, kind: 'member', uid: uid, epoch: epoch, authState: ast };
+    if (ast === 'guest' && uid === '') return { ok: true, kind: 'guest', uid: '', epoch: epoch, authState: ast };
+    return { ok: false, kind: '', uid: uid == null ? '' : uid, epoch: epoch, authState: ast };
+  }
+  function snapshotStillCurrent(snap) {
+    if (!snap || !snap.ok) return false;
+    var cur = accountSnapshot();
+    return cur.ok && cur.kind === snap.kind && cur.uid === snap.uid && cur.epoch === snap.epoch;
+  }
+  var OWNER_KEYS = ['ownerId', 'owner_id', 'user_id', 'uid'];
+  function isGuestOwnedDoc(d) {
+    if (!d || !d.id) return false;
+    for (var i = 0; i < OWNER_KEYS.length; i++) {
+      if (Object.prototype.hasOwnProperty.call(d, OWNER_KEYS[i])) return false;
+    }
+    return true;
+  }
+  /* 레코드 소유자 확인 — 원격 레코드는 확정 회원의 UID 와 존재하는 모든 소유자 필드가
+     일치해야 하고(누락·불일치 fail-closed), 로컬 레코드는 확정 게스트의 소유자 필드 없는
+     게스트 문서만 허용한다. 클라이언트 ID 일치만으로 접근을 가정하지 않는다. */
+  function recordOwnerCheck(rec, snap) {
+    if (!rec || !snap || !snap.ok) return false;
+    if (rec.origin === 'remote') {
+      if (snap.kind !== 'member' || !snap.uid) return false;
+      var seen = 0;
+      for (var i = 0; i < OWNER_KEYS.length; i++) {
+        var k = OWNER_KEYS[i];
+        if (!Object.prototype.hasOwnProperty.call(rec, k)) continue;
+        if (rec[k] == null || String(rec[k]) === '' || String(rec[k]) !== snap.uid) return false;
+        seen++;
+      }
+      return seen > 0;
+    }
+    if (snap.kind !== 'guest') return false;
+    return isGuestOwnedDoc(rec);
+  }
+
+  /* 계정 리셋으로 무효화할 진행 중 비동기 작업(원격 변경·대시보드 조회) */
+  var pendingAccountOps = [];
+  function trackAccountOp(ctl) { if (ctl) pendingAccountOps.push(ctl); return ctl; }
+  function untrackAccountOp(ctl) { var i = pendingAccountOps.indexOf(ctl); if (i >= 0) pendingAccountOps.splice(i, 1); }
+
   window.addEventListener('jsa:account-reset', function () {
     ['dAuthor', 'dReviewer', 'dApprover'].forEach(function (id) { if ($(id)) $(id).value = ''; });
     try { window.sessionStorage.removeItem('hse.jsa.actors.v2.guest'); } catch (e) { /* ignore */ }
+    resetP45AccountState();
   });
 
   function readActors() {
@@ -1502,49 +1557,92 @@
     return wf;
   }
 
-  function patchStorageRecord(id, patch) {
+  function patchStorageRecord(id, patch, snap) {
+    /* 로컬 저장소(게스트 문서)는 확정 게스트일 때만, 소유자 필드가 없는 게스트 문서만 고친다.
+       다른 계정·소유자 필드가 남은 레코드는 건드리지 않는다(fail-closed). */
+    if (!snap || snap.kind !== 'guest') return false;
+    var changed = false;
     ['hse.jsa.docs.v1', 'hse.jsa.cache.v1'].forEach(function (key) {
       try {
         var arr = JSON.parse(window.localStorage.getItem(key) || '[]');
         if (!Array.isArray(arr)) return;
         var hit = false;
         arr = arr.map(function (d) {
-          if (d && d.id === id) { hit = true; return Object.assign({}, d, patch); }
+          if (d && d.id === id && isGuestOwnedDoc(d)) { hit = true; return Object.assign({}, d, patch); }
           return d;
         });
-        if (hit) window.localStorage.setItem(key, JSON.stringify(arr));
+        if (hit) { window.localStorage.setItem(key, JSON.stringify(arr)); changed = true; }
       } catch (e) { /* ignore */ }
     });
+    return changed;
   }
 
+  var STATUS_NEXT = { reviewed: 1, approved: 1, rejected: 1, draft: 1 };
+
+  /* 상태 변경 — 액션을 만든 시점의 (owner, accountEpoch) 스냅샷을 받아 await 전후와
+     원격 쓰기 직전·직후에 현재 상태·권위 세션·레코드 소유자를 대조한다.
+     하나라도 불일치·미확인·전환 중이면 조용히 false 를 돌려주고 어떤 변경·성공 표시·
+     캐시 갱신도 하지 않는다. */
   async function changeStatus(rec, next, opts) {
     opts = opts || {};
-    if (!rec) return false;
+    if (!rec || !STATUS_NEXT[next]) return false;
+    var snap = opts.accountSnapshot || accountSnapshot();
+    if (!snap || !snap.ok) return false;                       /* 미확인·전환 중·실패 */
+    if (!snapshotStillCurrent(snap)) return false;
+    if (!recordOwnerCheck(rec, snap)) return false;            /* 소유자·권한 불일치 */
+    if (rec.origin === 'remote' && snap.kind !== 'member') return false;
+    if (rec.origin !== 'remote' && snap.kind !== 'guest') return false;
     var cur = statusOf(rec);
     if (cur === next) { toast('이미 ' + STATUS[next].label + ' 상태입니다.', 'warn'); return false; }
     var actors = readActors();
     var wf = JSON.parse(JSON.stringify(wfOf(rec)));
     var now = new Date().toISOString();
     var by = '';
-    if (next === 'reviewed') { by = actors.reviewer || actorName(await getSession()) || actors.author || '검토자'; wf.reviewed = { by: by, at: now }; delete wf.rejected; }
-    else if (next === 'approved') { by = actors.approver || actorName(await getSession()) || '승인자'; wf.approved = { by: by, at: now }; }
+    var sess = null;
+    if (snap.kind === 'member') {
+      sess = await getSession(true);                            /* 권위 세션 확인 */
+      if (!snapshotStillCurrent(snap)) return false;
+      if (!sess || !sess.user || String(sess.user.id) !== snap.uid) return false;
+    }
+    var authName = actorName(sess);
+    if (next === 'reviewed') { by = actors.reviewer || authName || actors.author || '검토자'; wf.reviewed = { by: by, at: now }; delete wf.rejected; }
+    else if (next === 'approved') { by = actors.approver || authName || '승인자'; wf.approved = { by: by, at: now }; }
     else if (next === 'rejected') {
-      by = actors.approver || actorName(await getSession()) || '승인자';
+      by = actors.approver || authName || '승인자';
       wf.rejected = { by: by, at: now, reason: trim(opts.reason || '') };
       delete wf.approved;
     } else if (next === 'draft') { by = actors.author || ''; }
-    if (!wf.author) wf.author = actors.author || actorName(await getSession()) || '';
+    if (!wf.author) wf.author = actors.author || authName || '';
     addHistory(wf, cur, next, by, opts.reason || '');
 
     if (rec.origin === 'remote') {
       var sb = await getClient();
-      var sess = await getSession(true);
-      if (!sb || !sess) throw new Error('로그인이 필요합니다. 로그인한 뒤 다시 시도해 주세요.');
-      var r = await sb.from('jsa_documents').update({ status: next, workflow: wf }).eq('id', rec.id).select('id,status,workflow').single();
-      if (r.error) throw new Error(r.error.message || 'DB 저장 실패');
+      if (!snapshotStillCurrent(snap)) return false;
+      sess = await getSession(true);
+      if (!snapshotStillCurrent(snap)) return false;
+      if (!sb || !sess || !sess.user || String(sess.user.id) !== snap.uid) return false;
+      if (!recordOwnerCheck(rec, snap)) return false;
+      var ctl = trackAccountOp((typeof AbortController !== 'undefined') ? new AbortController() : null);
+      try {
+        var q = sb.from('jsa_documents').update({ status: next, workflow: wf })
+          .eq('id', rec.id).eq('user_id', snap.uid).select('id,status,workflow,user_id').single();
+        if (ctl && typeof q.abortSignal === 'function') q.abortSignal(ctl.signal);
+        var r = await q;
+        if ((ctl && ctl.signal.aborted) || !snapshotStillCurrent(snap)) return false;
+        if (r && r.error) throw new Error(r.error.message || 'DB 저장 실패');
+        if (!r || !r.data || !r.data.user_id || String(r.data.user_id) !== snap.uid) return false;
+        if (r.data.workflow && typeof r.data.workflow === 'object') wf = r.data.workflow;
+      } catch (eUpd) {
+        if ((ctl && ctl.signal.aborted) || !snapshotStillCurrent(snap)) return false;
+        throw eUpd;
+      } finally {
+        untrackAccountOp(ctl);
+      }
     } else {
-      pointStorage(rec.id, next, wf);
+      if (!snapshotStillCurrent(snap) || !recordOwnerCheck(rec, snap) || snap.kind !== 'guest') return false;
+      if (!pointStorage(rec.id, next, wf, snap)) return false;
     }
+    if (!snapshotStillCurrent(snap)) return false;
     rec.status = next;
     rec.workflow = wf;
     if (window.JSA && JSA.state && Array.isArray(JSA.state.docs)) {
@@ -1552,7 +1650,7 @@
       /* 편집기에 같은 문서가 열려 있으면 그 문서도 같은 상태를 쓴다(편집기를 다시 열 필요 없음) */
       if (typeof JSA.applyStatusChange === 'function') JSA.applyStatusChange(rec.id, next, wf);
     }
-    patchStorageRecord(rec.id, { status: next, workflow: wf });
+    if (rec.origin === 'remote') patchStorageRecord(rec.id, { status: next, workflow: wf }, snap);
     var i;
     for (i = 0; i < dash.docs.length; i++) {
       if (dash.docs[i].id === rec.id) { dash.docs[i].status = next; dash.docs[i].workflow = wf; }
@@ -1565,14 +1663,23 @@
   }
 
   /* 게스트 문서(localStorage)를 직접 고친다 */
-  function pointStorage(id, next, wf) {
-    patchStorageRecord(id, { status: next, workflow: wf });
+  function pointStorage(id, next, wf, snap) {
+    return patchStorageRecord(id, { status: next, workflow: wf }, snap);
   }
 
   /* ------------------------------------------------- 반려 사유 · 이력 모달 */
+  var activeModal = null;
+  /* 열려 있는 p45 모달을 명시적으로 닫고 closure 상태(closed)를 정리한다.
+     계정 리셋 때 남은 이전 계정의 반려 모달·액션이 계속 동작하지 않게 한다. */
+  function closeP45Modal() {
+    var m = activeModal;
+    activeModal = null;
+    if (m) { m.closed = true; if (m.el && m.el.parentNode) m.el.parentNode.removeChild(m.el); }
+    var el = $('p45Modal');
+    if (el && el.parentNode) el.parentNode.removeChild(el);
+  }
   function showModal(opts) {
-    var old = $('p45Modal');
-    if (old) old.parentNode.removeChild(old);
+    closeP45Modal();
     var wrap = document.createElement('div');
     wrap.id = 'p45Modal';
     wrap.className = 'fixed inset-0 z-[60] bg-navy-950/60 px-3 py-6 overflow-y-auto';
@@ -1583,6 +1690,15 @@
       '<div class="p-4 text-[12.5px] text-slate-700 max-h-[62vh] overflow-y-auto">' + (opts.body || '') + '</div>' +
       '<div class="px-4 py-3 border-t border-slate-200 bg-slate-50 flex flex-wrap justify-end gap-2" data-p45foot></div></div>';
     document.body.appendChild(wrap);
+    var modal = { el: wrap, closed: false, snapshot: opts.accountSnapshot || null };
+    activeModal = modal;
+    function dismiss() {
+      if (modal.closed) return;
+      modal.closed = true;
+      if (activeModal === modal) activeModal = null;
+      if (wrap.parentNode) wrap.parentNode.removeChild(wrap);
+    }
+    modal.dismiss = dismiss;
     var foot = wrap.querySelector('[data-p45foot]');
     (opts.actions || []).forEach(function (a) {
       var b = document.createElement('button');
@@ -1590,21 +1706,28 @@
       b.className = a.cls || 'px-3.5 py-2 rounded-xl bg-navy-900 hover:bg-navy-800 text-white font-bold text-[12px]';
       b.textContent = a.label;
       b.addEventListener('click', function () {
-        if (a.onClick && a.onClick(wrap) === false) return;
-        if (!a.keepOpen) wrap.parentNode.removeChild(wrap);
+        if (modal.closed) return;
+        if (a.onClick && a.onClick(wrap, modal) === false) return;
+        if (!a.keepOpen) dismiss();
       });
       foot.appendChild(b);
     });
-    wrap.addEventListener('click', function (ev) { if (ev.target === wrap) wrap.parentNode.removeChild(wrap); });
+    wrap.addEventListener('click', function (ev) { if (ev.target === wrap) dismiss(); });
     wrap.querySelectorAll('[data-p45close]').forEach(function (b) {
-      b.addEventListener('click', function () { if (wrap.parentNode) wrap.parentNode.removeChild(wrap); });
+      b.addEventListener('click', function () { dismiss(); });
     });
     return wrap;
   }
 
   function promptReject(rec, done) {
+    var snap = accountSnapshot();
+    if (!snap.ok || !recordOwnerCheck(rec, snap)) return false;
+    if (rec.origin === 'remote' && snap.kind !== 'member') return false;
+    if (rec.origin !== 'remote' && snap.kind !== 'guest') return false;
+    var modalRef = null;
     showModal({
       title: '반려 사유 입력 — ' + (rec.docNo || (rec.meta && rec.meta.docNo) || ''),
+      accountSnapshot: snap,
       body: '<p class="mb-2 text-[11.5px] text-slate-500">반려 사유는 문서 이력에 남습니다. (예: LOTO 절차 보완 후 재상신)</p>' +
         '<textarea id="p45Reason" rows="3" class="fld" placeholder="반려 사유를 적어 주세요"></textarea>',
       actions: [
@@ -1612,15 +1735,26 @@
         {
           label: '반려하기', cls: 'px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-[12px]',
           onClick: function (wrap) {
+            if (modalRef && modalRef.closed) return false;
+            /* 모달을 연 뒤 계정이 바뀌었거나 신원이 미확정이면 로컬·원격 변경 없이 닫는다 */
+            if (!snapshotStillCurrent(snap) || !recordOwnerCheck(rec, snap)) { closeP45Modal(); return false; }
             var v = trim((wrap.querySelector('#p45Reason') || {}).value || '');
             if (v.length < 2) { toast('반려 사유를 2자 이상 적어 주세요.', 'err'); return false; }
-            changeStatus(rec, 'rejected', { reason: v }).then(function (ok) {
-              if (ok) { toast('반려로 기록했습니다.', 'ok'); if (done) done(); }
-            }).catch(function (e) { toast('반려 처리 실패: ' + e.message, 'err'); });
+            changeStatus(rec, 'rejected', { reason: v, accountSnapshot: snap }).then(function (ok) {
+              if (ok) {
+                if (snapshotStillCurrent(snap)) toast('반려로 기록했습니다.', 'ok');
+                if (done) done();
+              }
+            }).catch(function (e) {
+              if (!snapshotStillCurrent(snap)) return;
+              toast('반려 처리 실패: ' + e.message, 'err');
+            });
           }
         }
       ]
     });
+    modalRef = activeModal;
+    return true;
   }
 
   function historyModal(rec) {
@@ -1641,6 +1775,7 @@
     var no = wf.rejected ? '<p class="mt-1 text-[11.5px] text-rose-700">반려 <b>' + esc(wf.rejected.by || '') + '</b> · ' + esc(fmtDate(wf.rejected.at)) + (wf.rejected.reason ? ' — ' + esc(wf.rejected.reason) : '') + '</p>' : '';
     showModal({
       title: '결재 이력 — ' + ((rec.meta && rec.meta.docNo) || rec.docNo || ''),
+      accountSnapshot: accountSnapshot(),
       body: html + ok + no,
       actions: [{ label: '닫기', cls: 'px-3 py-2 rounded-xl bg-navy-900 text-white font-bold text-[12px]' }]
     });
@@ -1725,11 +1860,18 @@
       var act = b.getAttribute('data-p45act');
       var cur = (window.JSA && JSA.state) ? JSA.state.current : null;
       if (!cur || !cur.id) return;
+      var snap = accountSnapshot();
+      if (!snap.ok || !recordOwnerCheck(cur, snap)) return;   /* 미확인·전환 중·소유자 불일치 → 조용히 차단 */
       if (act === 'history') return historyModal(cur);
       if (act === 'rejected') return promptReject(cur, function () { syncApprovalBar(true); });
-      changeStatus(cur, act, {}).then(function (ok) {
-        if (ok) toast(STATUS[act].label + '로 바꿨습니다.', 'ok');
-      }).catch(function (e) { toast('상태 변경 실패: ' + e.message, 'err'); });
+      changeStatus(cur, act, { accountSnapshot: snap }).then(function (ok) {
+        if (ok) {
+          if (snapshotStillCurrent(snap)) toast(STATUS[act].label + '로 바꿨습니다.', 'ok');
+        }
+      }).catch(function (e) {
+        if (!snapshotStillCurrent(snap)) return;
+        toast('상태 변경 실패: ' + e.message, 'err');
+      });
     });
   }
 
@@ -1737,10 +1879,34 @@
      5) 이력 · 통계 대시보드
      ====================================================================== */
   var dash = { docs: [], loaded: false, err: '', filter: '', busy: false };
+  var dashSeq = 0;   /* 진행 중인 대시보드 조회 세대 — 계정 리셋·새 조회가 이전 응답을 무효화한다 */
+  var dashBusyToken = null;
+
+  /* 계정 리셋 시 p45 대시보드 데이터·캐시·모달·진행 중 작업을 모두 정리한다.
+     jsa.js 가 accountEpoch 를 올린 뒤 jsa:account-reset 을 보내므로, 캜처한 epoch 와
+     달라진 비동기 완료 결과는 이후 snapshotStillCurrent / dashSeq 검사에서 버려진다. */
+  function resetP45AccountState() {
+    dashSeq++;
+    pendingAccountOps.slice().forEach(function (c) { try { c.abort(); } catch (e) { /* ignore */ } });
+    pendingAccountOps.length = 0;
+    dash.docs = []; dash.loaded = false; dash.err = ''; dash.filter = ''; dash.busy = false;
+    dashBusyToken = null;
+    closeP45Modal();
+    ['dKpi', 'dMode', 'dHazard', 'dProcess', 'dEquip', 'dTimeline', 'dFilters', 'dList'].forEach(function (id) {
+      var el = $(id); if (el) el.innerHTML = '';
+    });
+    var cnt = $('dCount'); if (cnt) cnt.textContent = '';
+    var auth = $('dAuth');
+    if (auth) {
+      auth.className = 'mt-2.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-[11.5px] text-slate-600';
+      auth.textContent = '저장소 확인 중…';
+    }
+    lastBarSig = ''; stampSig = '';
+  }
 
   function mapRow(r) {
     return {
-      id: r.id, origin: 'remote', docNo: r.doc_no, rev: r.revision_no,
+      id: r.id, origin: 'remote', ownerId: r.user_id ? String(r.user_id) : '', docNo: r.doc_no, rev: r.revision_no,
       title: r.job_title, process: r.process_name, equipment: r.equipment,
       level: r.detail_level === 'detailed' ? 'detailed' : 'simple',
       status: STATUS[r.status] ? r.status : 'draft',
@@ -1753,7 +1919,7 @@
   function mapRec(d) {
     var m = d.meta || {};
     return {
-      id: d.id, origin: d.origin || 'local', docNo: m.docNo, rev: m.rev,
+      id: d.id, origin: 'local', docNo: m.docNo, rev: m.rev,
       title: m.taskName, process: m.process, equipment: m.equipment,
       level: d.detailLevel === 'detailed' ? 'detailed' : 'simple',
       status: STATUS[d.status] ? d.status : 'draft',
@@ -1762,48 +1928,113 @@
     };
   }
 
-  async function loadDash(force) {
-    if (dash.busy) return;
-    dash.busy = true;
-    var sb = await getClient();
-    var sess = sb ? await getSession(force) : null;
-    var docs = [];
-    dash.err = '';
-    if (sb && sess) {
-      try {
-        var r = await sb.from('jsa_documents')
-          .select('id,doc_no,revision_no,job_title,process_name,equipment,detail_level,status,workflow,items,media_refs,doc_date,updated_at,created_at')
-          .order('updated_at', { ascending: false }).limit(500);
-        if (r.error) dash.err = r.error.message || 'DB 조회 오류';
-        else docs = (r.data || []).map(mapRow);
-      } catch (e) { dash.err = (e && e.message) || String(e); }
-    }
-    var local = (window.JSA && JSA.state && JSA.state.docs) || [];
-    local.forEach(function (d) {
-      if (!d || !d.id) return;
-      if (d.origin !== 'local') return;
-      if (docs.some(function (x) { return x.id === d.id; })) return;
-      docs.push(mapRec(d));
-    });
-    dash.docs = docs;
-    dash.loaded = true;
-    dash.busy = false;
-
-    var auth = $('dAuth');
-    if (auth) {
-      if (sess) {
-        var nm = actorName(sess) || '로그인 사용자';
-        auth.className = 'mt-2.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11.5px] text-emerald-900';
-        auth.innerHTML = '✅ <b>서버 저장</b> — ' + esc(nm) + ' 계정의 JSA ' + docs.length + '건을 DB에서 불러왔습니다. 승인 상태·이력이 서버에 기록됩니다.';
-      } else {
-        auth.className = 'mt-2.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11.5px] text-amber-900';
-        auth.innerHTML = '⚠️ <b>게스트 모드</b> — 이 브라우저에 저장된 JSA ' + docs.length + '건만 보입니다. ' +
-          '승인 상태를 서버에 기록하려면 <a class="font-bold underline" href="#login" data-hse-login>로그인 →</a>' +
-          ' 후 다시 열어 주세요. (게스트 문서도 이 브라우저 안에서는 결재 상태를 바꿀 수 있습니다)';
+  function waitForAccountSettlement(ms) {
+    return new Promise(function (resolve) {
+      var done = false, timer = null, iv = null;
+      function finish() {
+        if (done) return; done = true;
+        if (timer) clearTimeout(timer);
+        if (iv) clearInterval(iv);
+        window.removeEventListener('jsa:account-reset', finish);
+        window.removeEventListener('jsa:account-changed', finish);
+        resolve();
       }
-      if (dash.err) auth.innerHTML += '<br><span class="text-rose-700">DB 조회 오류: ' + esc(dash.err) + '</span>';
+      timer = setTimeout(finish, ms || 1800);
+      window.addEventListener('jsa:account-reset', finish);
+      window.addEventListener('jsa:account-changed', finish);
+      iv = setInterval(function () { if (accountSnapshot().ok) finish(); }, 40);
+    });
+  }
+
+  async function loadDash(force) {
+    var snap = accountSnapshot();
+    if (!snap.ok) {
+      /* 미확인(unknown)·전환 중(transition)에는 조회·렌더하지 않는다. 다만 첫 확인이 곧 끝나는
+         경우에는 계정 확인·리셋이 끝날 때까지만 기다렸다가 다시 판정한다(여전히 미확인이면 종료).
+         failed 는 기다리지 않고 바로 차단한다. */
+      var ast0 = snap.authState;
+      if (ast0 === 'unknown' || ast0 === 'transition') await waitForAccountSettlement(1800);
+      snap = accountSnapshot();
+      if (!snap.ok) return;
     }
-    renderDashAll();
+    /* 같은 계정·같은 세대의 조회가 이미 진행 중일 때만 중복 호출을 합친다.
+       계정·세대가 바뀐 이전 조회가 남아 있으면 그 결과는 버리고 새 조회로 대체한다. */
+    if (dash.busy && dashBusyToken && dashBusyToken.kind === snap.kind &&
+        dashBusyToken.uid === snap.uid && dashBusyToken.epoch === snap.epoch) return;
+    var seq = ++dashSeq;
+    dash.busy = true;
+    dashBusyToken = snap;
+    var sb = null, sess = null, docs = [], errMsg = '';
+    var ctl = trackAccountOp((typeof AbortController !== 'undefined') ? new AbortController() : null);
+    function stale() { return seq !== dashSeq || !snapshotStillCurrent(snap); }
+    try {
+      sb = await getClient();
+      if (stale()) return;
+      if (sb) {
+        sess = await getSession(force);
+        if (stale()) return;
+      }
+      var sessionOk = true;
+      if (snap.kind === 'member') {
+        /* 회원: 권위 세션 UID 가 캜처한 소유자와 같을 때만 원격 조회 */
+        if (!sess || !sess.user || String(sess.user.id) !== snap.uid) sessionOk = false;
+      } else {
+        sess = null;                         /* 게스트: 서버 행을 섞지 않는다 */
+      }
+      if (!sessionOk) errMsg = '로그인 계정을 다시 확인하지 못해 서버 목록을 불러오지 않았습니다.';
+      if (sb && sess && sessionOk) {
+        try {
+          var q = sb.from('jsa_documents')
+            .select('id,user_id,doc_no,revision_no,job_title,process_name,equipment,detail_level,status,workflow,items,media_refs,doc_date,updated_at,created_at')
+            .order('updated_at', { ascending: false }).limit(500);
+          if (ctl && typeof q.abortSignal === 'function') q.abortSignal(ctl.signal);
+          var r = await q;
+          if (stale()) return;
+          if (r.error) errMsg = r.error.message || 'DB 조회 오류';
+          else docs = (r.data || []).filter(function (row) {
+            /* 소유자(user_id)가 현재 캜처한 계정과 일치하는 행만 — 누락·불일치 fail-closed */
+            return !!(row && row.user_id && String(row.user_id) === snap.uid);
+          }).map(mapRow);
+        } catch (e) { if (stale()) return; errMsg = (e && e.message) || String(e); }
+      }
+      if (stale()) return;
+      if (snap.kind === 'guest') {
+        var local = (window.JSA && JSA.state && JSA.state.docs) || [];
+        local.forEach(function (d) {
+          if (!d || !d.id) return;
+          if (d.origin !== 'local') return;
+          if (!isGuestOwnedDoc(d)) return;   /* 소유자 필드가 남은 문서는 게스트 화면에 올리지 않는다 */
+          if (docs.some(function (x) { return x.id === d.id; })) return;
+          docs.push(mapRec(d));
+        });
+      }
+      if (stale()) return;
+      dash.docs = docs;
+      dash.loaded = true;
+      dash.err = errMsg;
+
+      var auth = $('dAuth');
+      if (auth) {
+        if (sessionOk && sess) {
+          var nm = actorName(sess) || '로그인 사용자';
+          auth.className = 'mt-2.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11.5px] text-emerald-900';
+          auth.innerHTML = '✅ <b>서버 저장</b> — ' + esc(nm) + ' 계정의 JSA ' + docs.length + '건을 DB에서 불러왔습니다. 승인 상태·이력이 서버에 기록됩니다.';
+        } else if (snap.kind === 'member') {
+          auth.className = 'mt-2.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11.5px] text-amber-900';
+          auth.innerHTML = '⚠️ <b>로그인 확인 필요</b> — ' + esc(errMsg || '계정 정보를 다시 확인하지 못해 서버 목록을 불러오지 않았습니다.');
+        } else {
+          auth.className = 'mt-2.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11.5px] text-amber-900';
+          auth.innerHTML = '⚠️ <b>게스트 모드</b> — 이 브라우저에 저장된 JSA ' + docs.length + '건만 보입니다. ' +
+            '승인 상태를 서버에 기록하려면 <a class="font-bold underline" href="#login" data-hse-login>로그인 →</a>' +
+            ' 후 다시 열어 주세요. (게스트 문서도 이 브라우저 안에서는 결재 상태를 바꿀 수 있습니다)';
+        }
+        if (snap.kind === 'guest' && dash.err) auth.innerHTML += '<br><span class="text-rose-700">DB 조회 오류: ' + esc(dash.err) + '</span>';
+      }
+      renderDashAll();
+    } finally {
+      untrackAccountOp(ctl);
+      if (seq === dashSeq) { dash.busy = false; dashBusyToken = null; }
+    }
   }
 
   function bar(label, value, max, tone) {
@@ -1996,17 +2227,27 @@
       var rec = null;
       (dash.docs || []).forEach(function (d) { if (d.id === id) rec = d; });
       if (!rec) return;
+      var snap = accountSnapshot();
+      if (!snap.ok || !recordOwnerCheck(rec, snap)) return;   /* 미확인·전환 중·소유자 불일치 → 조용히 차단 */
       if (act === 'history') return historyModal(rec);
       if (act === 'open') return openDoc(id);
       if (act === 'rejected') {
         return promptReject(rec, function () { loadDash(true); });
       }
-      changeStatus(rec, act, {}).then(function (ok) {
-        if (ok) { toast((STATUS[act] || {}).label + '(으)로 바꿨습니다.', 'ok'); loadDash(true); }
-      }).catch(function (e) { toast('상태 변경 실패: ' + e.message, 'err'); });
+      changeStatus(rec, act, { accountSnapshot: snap }).then(function (ok) {
+        if (ok) {
+          if (snapshotStillCurrent(snap)) {
+            toast((STATUS[act] || {}).label + '(으)로 바꿨습니다.', 'ok');
+            loadDash(true);
+          }
+        }
+      }).catch(function (e) {
+        if (!snapshotStillCurrent(snap)) return;
+        toast('상태 변경 실패: ' + e.message, 'err');
+      });
     });
     var rf = $('dRefresh');
-    if (rf) rf.addEventListener('click', function () { loadDash(true); toast('새로고침했습니다.'); });
+    if (rf) rf.addEventListener('click', function () { if (!accountSnapshot().ok) return; loadDash(true); toast('새로고침했습니다.'); });
     ['dAuthor', 'dReviewer', 'dApprover'].forEach(function (id) {
       var el = $(id);
       if (el) el.addEventListener('change', function () { saveActors(); });
@@ -2214,6 +2455,17 @@
   P45.openAdmin = openAdmin;
   P45.canAdmin = canAdmin;
   P45.showP45 = showP45;
+  /* 합성 holdout 검증용 진단 훅(운영 UI 동작에는 쓰이지 않는다) */
+  P45.__test = {
+    accountSnapshot: accountSnapshot,
+    snapshotStillCurrent: snapshotStillCurrent,
+    recordOwnerCheck: recordOwnerCheck,
+    changeStatus: changeStatus,
+    promptReject: promptReject,
+    loadDash: loadDash,
+    dashState: function () { return dash; },
+    activeModal: function () { return activeModal; }
+  };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
