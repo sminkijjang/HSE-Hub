@@ -320,6 +320,112 @@ await test('R2-P2 scoped fieldViolations(원소별 thinking/schema 명시)는 �
   assert.deepEqual(f3, { thinking: true, schema: false });
 });
 
+/* ================================================================ 0-C. R3 엄격 템플릿 화이트리스트 ================================================================ */
+section('0-C. R3 엄격 화이트리스트 — 릴리 R2 신규 오탐 5건 차단 · 공식 템플릿 양성 · 경로/문구 엄격');
+
+await test('R3-N1 [릴리 R2-1] Unknown name \'contents[0].parts[0].responseSchema\': Cannot find field. → schema 오탐 없음', () => {
+  assertNoFlags('Unknown name \'contents[0].parts[0].responseSchema\': Cannot find field.');
+  assertNoFlags('Unknown name "contents[0].parts[0].responseSchema": Cannot find field.');
+  assertNoFlags('Unknown name \'contents[0].parts[0].thinkingConfig\': Cannot find field.');
+});
+await test('R3-N2 [릴리 R2-2] contents[0].parts[0].thinkingConfig is unsupported → thinking 오탐 없음', () => {
+  assertNoFlags('contents[0].parts[0].thinkingConfig is unsupported');
+  assertNoFlags('contents[0].parts[0].responseSchema is not supported');
+  assertNoFlags('user.responseSchema is not supported');
+  assertNoFlags('tools[0].thinkingConfig: unknown field');
+});
+await test('R3-N3 [릴리 R2-3] The quoted user message was \'responseSchema is not supported\' → schema 오탐 없음', () => {
+  assertNoFlags('The quoted user message was \'responseSchema is not supported\'');
+  assertNoFlags('The quoted user message was "thinkingConfig is not supported"');
+});
+await test('R3-N4 [릴리 R2-4] Invalid request: \'unsupported responseSchema\' is user input → schema 오탐 없음', () => {
+  assertNoFlags('Invalid request: \'unsupported responseSchema\' is user input');
+  assertNoFlags('Invalid request: \'responseSchema is not a valid parameter\' is user input');
+});
+await test('R3-N5 [릴리 R2-5] fieldViolation 정확 field + description \'unsupported image format\' → schema 오탐 없음', () => {
+  const body = err400Violations([{ field: 'generationConfig.responseSchema', description: 'unsupported image format' }]).json;
+  assert.deepEqual(HTTP400.classify400Detail(body), { thinking: false, schema: false });
+  assert.equal(HTTP400.nextGenerationConfigOn400(FULL_CFG(), body), null);
+  const body2 = err400Violations([{ field: 'generationConfig.thinkingConfig', description: 'unsupported media type' }]).json;
+  assert.deepEqual(HTTP400.classify400Detail(body2), { thinking: false, schema: false });
+});
+await test('R3-N6 [릴리 9건 전부] R1 4건 + R2 신규 5건 = 9건 모두 차단(false,false)·재시도 0·옵션 유지', () => {
+  const msgs = [HOLD1, HOLD2, HOLD4,
+    'Unknown name \'contents[0].parts[0].responseSchema\': Cannot find field.',
+    'contents[0].parts[0].thinkingConfig is unsupported',
+    'The quoted user message was \'responseSchema is not supported\'',
+    'Invalid request: \'unsupported responseSchema\' is user input'];
+  for (const m of msgs) assertNoFlags(m);
+  assert.deepEqual(HTTP400.classify400Detail(HOLD3.json, JSON.stringify(HOLD3.json)), { thinking: false, schema: false });
+  assert.deepEqual(HTTP400.classify400Detail(err400Violations([{ field: 'generationConfig.responseSchema', description: 'unsupported image format' }]).json), { thinking: false, schema: false });
+});
+await test('R3-N7 부분 경로·임의 prefix·.type·at 루트 불일치는 전부 거절', () => {
+  assertNoFlags('Unknown name "generationConfig.responseSchema.type": Cannot find field.');
+  assertNoFlags('Unknown name "responseSchema" at \'contents\': Cannot find field.');
+  assertNoFlags('Unknown field "generationConfig.responseSchema.type"');
+  assertNoFlags('generationConfig.responseSchema.type: unknown field');
+  assertNoFlags('generationConfig.responseSchema.field is not supported');
+  assertNoFlags('Unknown name "unrelatedOption" at \'generation_config\': Cannot find field.');
+  assertNoFlags('Invalid JSON payload received. Unknown name "contents[0].parts[0].responseSchema" at \'generation_config\': Cannot find field.');
+});
+await test('R3-N8 fieldViolation description 은 필드 미지원/알 수 없는 필드 문구만 — 값/포맷 오류·타 옵션·부정형 거절', () => {
+  const bad = [
+    'unsupported image format', 'unsupported media type', 'unsupported mime type',
+    'Unsupported MIME type', 'invalid value', 'Invalid value for responseSchema.',
+    'responseSchema is supported', 'thinkingConfig is not supported',
+    '지원되지 않는 이미지 형식', 'Unsupported input: responseSchema'
+  ];
+  for (const d of bad) {
+    const body = err400Violations([{ field: 'generationConfig.responseSchema', description: d }]).json;
+    assert.deepEqual(HTTP400.classify400Detail(body), { thinking: false, schema: false }, '오탐 description: ' + d);
+  }
+  const badPaths = [
+    { field: 'contents[0].parts[0].responseSchema', description: 'Unknown field' },
+    { field: 'generationConfig.responseSchema.type', description: 'Unknown field' },
+    { field: 'user.responseSchema', description: 'Unknown field' },
+    { field: 'generation_config.response_schema.extra', description: 'Unknown field' },
+    { field: 'responseSchema ', description: 'Unknown field' }
+  ];
+  for (const v of badPaths) {
+    const body = err400Violations([v]).json;
+    assert.deepEqual(HTTP400.classify400Detail(body), { thinking: false, schema: false }, '오탐 field: ' + JSON.stringify(v.field));
+  }
+});
+await test('R3-P1 공식 스타일 양성 — Unknown name/at, camel·snake, Unknown field, 단독 템플릿 전부 PASS', () => {
+  assertFlags('Unknown name "responseSchema" at \'generation_config\': Cannot find field.', { thinking: false, schema: true });
+  assertFlags('Unknown name "thinkingConfig" at \'generationConfig\': Cannot find field.', { thinking: true, schema: false });
+  assertFlags('Invalid JSON payload received. Unknown name "responseSchema" at \'generation_config\': Cannot find field.', { thinking: false, schema: true });
+  assertFlags('Unknown name "thinking_config" at \'generation_config\': Cannot find field.', { thinking: true, schema: false });
+  assertFlags('Unknown name "thinking_budget" at \'generation_config\': Cannot find field.', { thinking: true, schema: false });
+  assertFlags('Unknown name "response_schema" at \'generation_config\': Cannot find field.', { thinking: false, schema: true });
+  assertFlags('Unknown name "response_json_schema" at \'generation_config\': Cannot find field.', { thinking: false, schema: true });
+  assertFlags('Unknown name "response_mime_type" at \'generation_config\': Cannot find field.', { thinking: false, schema: true });
+  assertFlags('Unknown name "response_schema" and "thinking_config" at \'generation_config\': Cannot find field.', { thinking: true, schema: true });
+  assertFlags('Unknown name \'responseSchema\' at \'generationConfig\': Cannot find field.', { thinking: false, schema: true });
+  assertFlags('Unknown field "responseSchema"', { thinking: false, schema: true });
+  assertFlags('Unknown field "generation_config.thinking_budget"', { thinking: true, schema: false });
+  assertFlags('responseSchema is not supported', { thinking: false, schema: true });
+  assertFlags('thinkingConfig is unsupported', { thinking: true, schema: false });
+  assertFlags('responseJsonSchema: unknown field', { thinking: false, schema: true });
+  assertFlags('responseMimeType is not a valid parameter', { thinking: false, schema: true });
+  assertFlags('generation_config.response_schema is not supported', { thinking: false, schema: true });
+});
+await test('R3-P2 fieldViolations — 정확 field + 필드 미지원 문구 화이트리스트는 양성', () => {
+  const cases = [
+    [{ field: 'generationConfig.responseSchema', description: 'Unknown field' }, { thinking: false, schema: true }],
+    [{ field: 'generationConfig.responseSchema', description: 'Cannot find field' }, { thinking: false, schema: true }],
+    [{ field: 'generationConfig.thinkingConfig', description: 'not supported for this model' }, { thinking: true, schema: false }],
+    [{ field: 'generationConfig.thinkingConfig', description: 'thinkingConfig is not supported' }, { thinking: true, schema: false }],
+    [{ field: 'generation_config.thinking_config', description: 'field is unsupported' }, { thinking: true, schema: false }],
+    [{ field: 'generation_config.response_schema', description: 'is not a valid parameter' }, { thinking: false, schema: true }],
+    [{ field: 'generationConfig.responseJsonSchema', description: '지원되지 않는 필드' }, { thinking: false, schema: true }],
+    [{ field: 'generationConfig.responseMimeType', description: 'Unknown field. ' + RAW_MARKER }, { thinking: false, schema: true }]
+  ];
+  for (const [v, expected] of cases) {
+    assert.deepEqual(HTTP400.classify400Detail(err400Violations([v]).json), expected, JSON.stringify(v));
+  }
+});
+
 /* ================================================================ A. jsa-analyze callModel ================================================================ */
 section('A. api/jsa-analyze.js callModel — 4개 모듈 중 1 (schema 사용)');
 
@@ -683,6 +789,52 @@ await test('E4 [릴리 홀드아웃 4] "responseSchema supported; unsupported me
   const a = await runAnalyze(M36, [err400(HOLD4), OK_ANALYZE()]);
   assert.equal(a.calls.length, 1); assert.equal(a.result.ok, false);
   assert.ok(hasSchema(cfgOf(a.calls[0])) && hasThinking(cfgOf(a.calls[0]))); assertDistinct(a.calls); assertNoRaw(a.result);
+});
+
+/* ================================================================ F. R3 릴리 신규 오탐 5건 모듈 실검증 ================================================================ */
+section('F. R3 릴리 신규 오탐 5건 — 4개 모듈이 재시도하지 않고 옵션을 유지하는지 + 공식 양성 재시도');
+
+const R3_1 = 'Unknown name \'contents[0].parts[0].responseSchema\': Cannot find field.';
+const R3_2 = 'contents[0].parts[0].thinkingConfig is unsupported';
+const R3_3 = 'The quoted user message was \'responseSchema is not supported\'';
+const R3_4 = 'Invalid request: \'unsupported responseSchema\' is user input';
+const R3_5 = err400Violations([{ field: 'generationConfig.responseSchema', description: 'unsupported image format' }]);
+
+await test('F1 [R3-1/3] analyze·upgrade — contents 경로·인용 문구 400 → 1회만 전송, schema·thinking 유지', async () => {
+  for (const msg of [R3_1, R3_3]) {
+    const a = await runAnalyze(M36, [err400(msg), OK_ANALYZE()]);
+    assert.equal(a.calls.length, 1); assert.equal(a.result.ok, false);
+    assert.ok(hasSchema(cfgOf(a.calls[0])) && hasThinking(cfgOf(a.calls[0]))); assertNoRaw(a.result);
+    const u = await runUpgrade(M36, [err400(msg), OK_UPGRADE()]);
+    assert.equal(u.calls.length, 1); assert.equal(u.result.ok, false);
+    assert.ok(hasSchema(cfgOf(u.calls[0])) && hasThinking(cfgOf(u.calls[0]))); assertNoRaw(u.result);
+  }
+});
+await test('F2 [R3-2/4] agent·byok — unsupported 경로·Invalid request 문구 400 → 1회만 전송, 옵션 유지', async () => {
+  const g = await runAgent(M36, [err400(R3_2), OK_AGENT()]);
+  assert.equal(g.calls.length, 1); assert.equal(g.result.ok, false);
+  assert.ok(hasThinking(cfgOf(g.calls[0]))); assertNoRaw(g.result);
+  const b = await runByok(M36, [err400(R3_4), OK_ANALYZE()]);
+  assert.equal(b.calls.length, 1); assert.equal(b.result.ok, false);
+  assert.ok(hasSchema(cfgOf(b.calls[0])) && hasThinking(cfgOf(b.calls[0]))); assertNoRaw(b.result);
+});
+await test('F3 [R3-5] fieldViolation description \'unsupported image format\' → analyze·byok·upgrade 1회만 전송', async () => {
+  const a = await runAnalyze(M36, [R3_5, OK_ANALYZE()]);
+  assert.equal(a.calls.length, 1); assert.equal(a.result.ok, false);
+  assert.ok(hasSchema(cfgOf(a.calls[0])) && hasThinking(cfgOf(a.calls[0]))); assertNoRaw(a.result);
+  const b = await runByok(M36, [R3_5, OK_ANALYZE()]);
+  assert.equal(b.calls.length, 1); assert.equal(b.result.ok, false);
+  assert.ok(hasSchema(cfgOf(b.calls[0]))); assertNoRaw(b.result);
+  const u = await runUpgrade(M36, [R3_5, OK_UPGRADE()]);
+  assert.equal(u.calls.length, 1); assert.equal(u.result.ok, false);
+  assert.ok(hasSchema(cfgOf(u.calls[0]))); assertNoRaw(u.result);
+});
+await test('F4 [R3 양성] 공식 Unknown name(snake) 400 → analyze 1회 재시도 성공 · byte-identical 0', async () => {
+  const msg = 'Unknown name "response_schema" at \'generation_config\': Cannot find field. ' + RAW_MARKER;
+  const { calls, result } = await runAnalyze(M36, [err400(msg), OK_ANALYZE()]);
+  assert.equal(calls.length, 2); assert.equal(result.ok, true);
+  assert.ok(hasSchema(cfgOf(calls[0])) && !hasSchema(cfgOf(calls[1])) && hasThinking(cfgOf(calls[1])));
+  assertDistinct(calls); assertNoRaw(result);
 });
 
 console.log('\n' + (failed ? 'FAILED ' + failed + ' / PASSED ' + passed : 'ALL PASSED ' + passed));
