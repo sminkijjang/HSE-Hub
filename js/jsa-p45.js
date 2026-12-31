@@ -1382,10 +1382,16 @@
   /* ======================================================================
      4) 승인 워크플로 (Supabase jsa_documents.workflow)
      ====================================================================== */
-  var sbClient = null, sbLoading = null, sessCache = { at: 0, session: null };
+  var sbClient = null, sbLoading = null;
+  /* 세션 캐시 — session 과 함께 캐시를 만든 세대 (accountEpoch, roleEpoch) 를 태그로 남긴다. */
+  var sessCache = { at: 0, session: null, epoch: -1, repoch: -1 };
+  /* 권한 상실·계정 리셋마다 증가하는 세대 — 그 전에 만든 스냅샷·진행 작업·세션 캐시를 영구 무효화한다.
+     같은 UID 라도 권한이 잠깐 상실됐다 회복된 경우에 낡은 작업이 되살아나지 않게 한다. */
+  var roleEpoch = 0;
   /* 세션 캐시 명시 초기화 — 계정 리셋·권한 상실 때 이전 계정·권한 상태의 세션을 남기지 않는다 */
-  function clearSessCache() { sessCache = { at: 0, session: null }; }
+  function clearSessCache() { sessCache = { at: 0, session: null, epoch: -1, repoch: -1 }; }
   function currentAccountEpoch() { return (window.JSA && JSA.state && typeof JSA.state.accountEpoch === 'number') ? JSA.state.accountEpoch : 0; }
+  function currentRoleEpoch() { return (typeof roleEpoch === 'number') ? roleEpoch : 0; }
 
   function getClient() {
     if (sbClient) return Promise.resolve(sbClient);
@@ -1419,16 +1425,20 @@
 
   async function getSession(force) {
     var now = Date.now();
-    if (!force && sessCache.session !== undefined && (now - sessCache.at) < 5000) return sessCache.session;
-    /* 비동기 getSession 응답이 늦게 도착해도 바뀐 계정 세대의 캐시를 덮어쓰지 않도록 시작 시점 epoch 를 캡처한다. */
-    var epoch0 = currentAccountEpoch();
+    /* 시작 시점의 계정 세대(accountEpoch)와 권한 세대(roleEpoch)를 함께 캡처한다. */
+    var epoch0 = currentAccountEpoch(), repoch0 = currentRoleEpoch();
+    /* 캐시 조회: 저장된 (accountEpoch, roleEpoch) 태그가 현재와 모두 일치할 때만 반환한다.
+       같은 UID 라도 권한 상실·회복이 있었으면 이전 세대 캐시를 재사용하지 않는다. */
+    if (!force && sessCache.session !== undefined && sessCache.epoch === epoch0 && sessCache.repoch === repoch0 && (now - sessCache.at) < 5000) return sessCache.session;
     var sb = await getClient();
     var sess = null;
     if (sb) {
       try { var r = await sb.auth.getSession(); sess = (r && r.data && r.data.session) || null; } catch (e) { sess = null; }
     }
-    if (currentAccountEpoch() !== epoch0) return null;   /* 계정 세대가 바뀐 낡은 응답 — sessCache 에 쓰지 않고 폐기 */
-    sessCache = { at: Date.now(), session: sess };
+    /* 비동기 응답이 늦게 도착해도 계정 세대 또는 권한 세대가 하나라도 바뀌었으면
+       sessCache 에 쓰지 않고 null 반환 — 낡은 세션이 캐시를 다시 오염시키지 않는다. */
+    if (currentAccountEpoch() !== epoch0 || currentRoleEpoch() !== repoch0) return null;
+    sessCache = { at: Date.now(), session: sess, epoch: epoch0, repoch: repoch0 };
     return sess;
   }
 
@@ -1467,10 +1477,6 @@
   function roleConfirmedAdmin() {
     try { return canAdmin() === true; } catch (e) { return false; }
   }
-  /* 권한 상실·계정 리셋마다 증가하는 세대 — 그 전에 만든 스냅샷·진행 작업을 영구 무효화한다.
-     같은 UID 라도 권한이 잠깐 상실됐다 회복된 경우에 낡은 작업이 되살아나지 않게 한다. */
-  var roleEpoch = 0;
-
   /* 계정 세대(epoch) — 액션·모달을 만든 시점의 확정 소유자(회원 UID 또는 게스트)와
      단조 증가 accountEpoch·roleEpoch, 확정 원격 권한(admin)을 캡처하고, await 전후·계정 리셋마다
      현재 상태와 대조한다. unknown·transition·failed·권한 미확인에서는 ok/authorized 가 차단된다. */

@@ -19,6 +19,7 @@
  *   H9. (R3 ROLE) 권한 미확인(unknown) 차단 · hse:role 권한 상실 시 모달 닫힘·대시보드/진행 작업 무효화
  *   H10. (R3 ROLE) sessCache 리셋 · 지연 getSession 응답의 epoch 미기록 가드
  *   H11. (R3 ROLE) loadDash 쿼리 .eq('user_id', snap.uid) 확인
+ *   H12. (R4 ROLE CACHE) 동일 UID 권한 상실→회복 사이 지연 getSession 응답의 sessCache 재오염 금지 + 새 세션 양성 대조군
  *
  * R3 — 운영 코드 js/jsa-p45.js 에서는 P45.__test 훅을 완전히 제거했다. 이 시험 파일의
  * 로컬 HTTP 서버만 /js/jsa-p45.js 를 내줄 때 IIFE 끝에 테스트 전용 계측(TEST_HOOK_INJECTION)을
@@ -213,7 +214,7 @@ const TEST_HOOK_INJECTION = `
     dashState: function () { return dash; },
     activeModal: function () { return activeModal; },
     resetP45AccountState: resetP45AccountState,
-    sessCache: function () { return { at: sessCache.at, hasSession: !!sessCache.session, sessionUid: (sessCache.session && sessCache.session.user && sessCache.session.user.id) ? String(sessCache.session.user.id) : null }; },
+    sessCache: function () { return { at: sessCache.at, hasSession: !!sessCache.session, sessionUid: (sessCache.session && sessCache.session.user && sessCache.session.user.id) ? String(sessCache.session.user.id) : null, epoch: (typeof sessCache.epoch === 'number') ? sessCache.epoch : null, repoch: (typeof sessCache.repoch === 'number') ? sessCache.repoch : null }; },
     roleEpoch: function () { return (typeof roleEpoch === 'number') ? roleEpoch : null; }
   };
 `;
@@ -937,6 +938,78 @@ try {
     check('loadDash select 쿼리에 user_id=현재 계정 조건 포함', selLog.length >= 1 && lastEq.some((e) => e[0] === 'user_id' && e[1] === 'synth-user-A'), JSON.stringify(lastEq));
     await ctx.close();
     check('H11 페이지 JS 오류 0건', pageErrors.length === 0, pageErrors.slice(0, 2).join(' | '));
+  }
+
+  /* ======================================================================
+     H12. (R4 ROLE CACHE) 동일 UID 권한 상실→회복 사이 지연 getSession 응답 회귀 + 새 세션 양성 대조군
+     ====================================================================== */
+  section('H12. (R4) 동일 UID 권한 상실→회복 사이 지연 getSession 응답 — sessCache 재오염 금지 + 새 조회 정상 캐시');
+  {
+    const cfg = { authDelayMs: 60, session: SESS_A, role: 'member', rows: freshRows() };
+    const { ctx, page, pageErrors } = await newPage(cfg, { 'hse.jsa.actors.v2.u.synth-user-A': A_ACTORS });
+    await page.goto(BASE + 'jsa.html', { waitUntil: 'domcontentloaded' });
+    await waitState(page, 'member', 'synth-user-A');
+    await waitMemberRole(page);
+    await openDash(page);
+    await sleep(60);
+    const pre = await stateInfo(page);
+    check('전제: A 세션 캐시 존재 · 저장된 캐시 태그(accountEpoch, roleEpoch)가 현재 세대와 일치',
+      !!pre.sessCache && pre.sessCache.hasSession === true && pre.sessCache.sessionUid === 'synth-user-A' && pre.sessCache.at > 0 &&
+      pre.sessCache.epoch === pre.epoch && pre.sessCache.repoch === pre.roleEpoch,
+      JSON.stringify({ cache: pre.sessCache, epoch: pre.epoch, roleEpoch: pre.roleEpoch }));
+
+    /* 캐시를 비운 뒤 지연 getSession(약 1200ms) 출발 — 그 사이 같은 UID 로 권한 상실→회복 */
+    await page.evaluate(() => {
+      window.JSAP45.__test.resetP45AccountState();
+      window.__hseTest.resetLog();
+      window.__hseTest.set({ authDelayMs: 1200 });
+      window.__ldLate = window.JSAP45.refreshDashboard().catch(() => {});
+    });
+    await page.waitForFunction(() => window.__hseTest.ops('getSession') >= 1, null, { timeout: 4000 });
+    const roleBeforeLoss = await page.evaluate(() => window.JSAP45.__test.roleEpoch());
+    await setRole(page, 'pending');       /* 같은 UID — 권한 상실 */
+    await waitRole(page, 'pending');
+    await sleep(60);
+    const lossSt = await stateInfo(page);
+    check('권한 상실 시: roleEpoch 증가 · sessCache 비움',
+      lossSt.roleEpoch !== null && roleBeforeLoss !== null && lossSt.roleEpoch > roleBeforeLoss && !!lossSt.sessCache && lossSt.sessCache.at === 0 && lossSt.sessCache.hasSession === false,
+      JSON.stringify({ roleBeforeLoss, roleEpoch: lossSt.roleEpoch, cache: lossSt.sessCache }));
+    /* 회복 시 해시(#dashboard)로 인한 자동 재조회가 끼어들지 않게 주소 해시를 비운다 */
+    await page.evaluate(() => { try { history.replaceState(null, '', location.pathname); } catch (e) {} });
+    await setRole(page, 'member');        /* 같은 UID — 권한 회복(지연 응답 도착 전) */
+    await waitRole(page, 'member');
+    await sleep(60);
+    const regainSt = await stateInfo(page);
+    check('권한 회복 시: UID·accountEpoch 그대로 · roleEpoch 는 상실 전보다 큼(회복이 세대를 되돌리지 않음)',
+      regainSt.uid === 'synth-user-A' && regainSt.epoch === pre.epoch && regainSt.roleEpoch > roleBeforeLoss,
+      JSON.stringify({ uid: regainSt.uid, epoch: regainSt.epoch, roleEpoch: regainSt.roleEpoch, roleBeforeLoss }));
+
+    /* 지연 getSession 응답 도착 — accountEpoch 는 같지만 roleEpoch 가 바뀌었으므로 sessCache 에 쓰면 안 된다 */
+    await page.evaluate(() => window.__ldLate);
+    await sleep(150);
+    const afterLate = await stateInfo(page);
+    check('회귀: 권한 상실→회복 사이 출발한 지연 getSession 응답은 sessCache 에 기록되지 않음(재오염 0)',
+      !!afterLate.sessCache && afterLate.sessCache.at === 0 && afterLate.sessCache.hasSession === false && afterLate.sessCache.sessionUid === null,
+      JSON.stringify(afterLate.sessCache));
+    check('회귀: 지연 응답 경유 loadDash 는 낡은 세션으로 대시보드를 채우지 않음(문서 0)',
+      !!afterLate.dash && afterLate.dash.docs.length === 0 && !/SYN-A-001|합성A 배관/.test(afterLate.listTxt),
+      JSON.stringify({ ids: afterLate.dash && afterLate.dash.docs.map((d) => d.id), list: afterLate.listTxt.slice(0, 60) }));
+
+    /* 양성 대조군: 회복 뒤 새 조회는 낡은 캐시를 재사용하지 않고 새 getSession 으로 현재 세대 태그를 캐시한다 */
+    await page.evaluate(() => { window.__hseTest.set({ authDelayMs: 60 }); window.__hseTest.resetLog(); });
+    await openDash(page);
+    await sleep(80);
+    const post = await stateInfo(page);
+    const gsOps = await ops(page, 'getSession');
+    check('대조군: 회복 뒤 새 조회는 새 getSession 호출 후 A 문서 정상 로드',
+      gsOps >= 1 && /SYN-A-001/.test(post.listTxt) && !!post.dash && post.dash.docs.length === 1,
+      JSON.stringify({ gsOps, ids: post.dash && post.dash.docs.map((d) => d.id), list: post.listTxt.slice(0, 60) }));
+    check('대조군: 새 sessCache 는 A 세션이며 현재 (accountEpoch, roleEpoch) 태그와 일치',
+      !!post.sessCache && post.sessCache.hasSession === true && post.sessCache.sessionUid === 'synth-user-A' && post.sessCache.at > 0 &&
+      post.sessCache.epoch === post.epoch && post.sessCache.repoch === post.roleEpoch && post.roleEpoch > roleBeforeLoss,
+      JSON.stringify({ cache: post.sessCache, epoch: post.epoch, roleEpoch: post.roleEpoch }));
+    await ctx.close();
+    check('H12 페이지 JS 오류 0건', pageErrors.length === 0, pageErrors.slice(0, 2).join(' | '));
   }
 } catch (e) {
   failed++;
