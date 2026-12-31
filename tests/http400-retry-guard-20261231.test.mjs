@@ -215,6 +215,111 @@ await test('Lite 처럼 thinkingConfig 없음 + thinking 미지원 명시 → �
   assert.equal(HTTP400.nextGenerationConfigOn400(cur, err400(MSG_THINKING).json), null);
 });
 
+/* ================================================================ 0-B. R2 절·필드 단위 귀속 ================================================================ */
+section('0-B. R2 절·필드 귀속 — 릴리 오탐 홀드아웃 4건 차단 · 인용/부정/모호 거절 · 명시 양성 유지');
+
+const FULL_CFG = () => ({ temperature: 0.2, responseMimeType: 'application/json', responseSchema: { type: 'object' }, thinkingConfig: { thinkingLevel: 'low' } });
+const HOLD1 = 'Unsupported image MIME type; invalid value for responseSchema';
+const HOLD2 = 'Unsupported input: request includes an image caption mentioning thinkingConfig';
+const HOLD4 = 'responseSchema supported; unsupported media format';
+function err400Violations(violations) {
+  return {
+    status: 400,
+    json: {
+      error: {
+        code: 400, status: 'INVALID_ARGUMENT', message: 'Bad Request',
+        details: [{ '@type': 'type.googleapis.com/google.rpc.BadRequest', fieldViolations: violations }]
+      }
+    }
+  };
+}
+const HOLD3 = err400Violations([
+  { field: 'contents[0].parts[0].inlineData.mimeType', description: 'Unsupported MIME type' },
+  { field: 'generationConfig.responseSchema', description: 'Invalid value for responseSchema.' }
+]);
+function flagsOfMessage(msg) {
+  const body = { error: { code: 400, status: 'INVALID_ARGUMENT', message: msg } };
+  return HTTP400.classify400Detail(body, JSON.stringify(body));
+}
+function assertNoFlags(msg) {
+  const f = flagsOfMessage(msg);
+  assert.equal(f.thinking, false, 'thinking 오탐: ' + msg);
+  assert.equal(f.schema, false, 'schema 오탐: ' + msg);
+  assert.equal(HTTP400.nextGenerationConfigOn400(FULL_CFG(), { error: { message: msg } }, msg), null, '재시도하면 안 된다: ' + msg);
+  assert.equal(HTTP400.nextGenerationConfigOn400(FULL_CFG(), null, msg), null, 'rawText 단독에서도 재시도하면 안 된다: ' + msg);
+}
+function assertFlags(msg, expected) {
+  const f = flagsOfMessage(msg);
+  assert.deepEqual(f, expected, '분류 불일치: ' + msg);
+}
+
+await test('R2-H1 [릴리 홀드아웃 1] "Unsupported image MIME type; invalid value for responseSchema" → schema 오탐 없음·재시도 0', () => {
+  assertNoFlags(HOLD1);
+});
+await test('R2-H2 [릴리 홀드아웃 2] "Unsupported input: request includes an image caption mentioning thinkingConfig" → thinking 오탐 없음', () => {
+  assertNoFlags(HOLD2);
+  assertNoFlags('Unsupported input, request includes an image caption mentioning thinkingConfig');
+  assertNoFlags('Unsupported input: request includes an image caption mentioning thinkingConfig and responseSchema');
+});
+await test('R2-H3 [릴리 홀드아웃 3] 별도 fieldViolations(unsupported inlineData + invalid responseSchema) → 원소 단위 검사로 schema 오탐 없음', () => {
+  const f = HTTP400.classify400Detail(HOLD3.json, JSON.stringify(HOLD3.json));
+  assert.deepEqual(f, { thinking: false, schema: false });
+  assert.equal(HTTP400.nextGenerationConfigOn400(FULL_CFG(), HOLD3.json, JSON.stringify(HOLD3.json)), null);
+  /* 같은 원소 안에서도 'invalid value' 는 미지원 표시가 아니다 */
+  const f2 = HTTP400.classify400Detail(err400Violations([{ field: 'generationConfig.responseSchema', description: 'Invalid value' }]).json);
+  assert.deepEqual(f2, { thinking: false, schema: false });
+});
+await test('R2-H4 [릴리 홀드아웃 4] "responseSchema supported; unsupported media format" → schema 오탐 없음', () => {
+  assertNoFlags(HOLD4);
+});
+
+await test('R2-N1 부정/가능 표현(is supported · supported)은 미지원으로 보지 않는다', () => {
+  assertNoFlags('responseSchema is supported');
+  assertNoFlags('thinkingConfig is supported');
+  assertNoFlags('responseSchema is supported; unsupported media format');
+  assertNoFlags('thinkingConfig is supported by gemini-3.5-flash-lite');
+});
+await test('R2-N2 인용·메타 언급(caption mentioning · 따옴표 안 구문)은 거절한다', () => {
+  assertNoFlags('Request includes an image caption mentioning thinkingConfig and responseSchema');
+  assertNoFlags('Unsupported input: caption text mentions responseSchema');
+  assertNoFlags('Request caption contains "thinkingConfig is not supported"');
+  assertNoFlags('The literal text "responseSchema" appears in the input description');
+});
+await test('R2-N3 무관한 필드/부분 경로·다른 옵션 섞임은 거절한다', () => {
+  assertNoFlags('Invalid value for responseSchema; unknown field "unrelatedOption"');
+  assertNoFlags('Unknown field "unrelatedOption" at generationConfig: cannot find field; responseSchema passed');
+  assertNoFlags('Unknown field "generationConfig.responseSchema.type"');
+  assertNoFlags('Unsupported field "contents[0].parts[0].inlineData.mimeType"');
+  const f = HTTP400.classify400Detail(err400Violations([
+    { field: 'generationConfig.responseSchema', description: 'thinkingConfig is not supported' },
+    { field: 'unrelated.field', description: 'Unknown field' },
+    { field: 'generationConfig.responseSchema', description: 'responseSchema is supported' }
+  ]).json);
+  assert.deepEqual(f, { thinking: false, schema: false });
+});
+await test('R2-P1 명시적 단독/둘 다/경로/후치 표현은 양성으로 유지한다', () => {
+  assertFlags(MSG_THINKING, { thinking: true, schema: false });
+  assertFlags(MSG_SCHEMA, { thinking: false, schema: true });
+  assertFlags(MSG_BOTH, { thinking: true, schema: true });
+  assertFlags('Unknown field "generationConfig.thinkingConfig"', { thinking: true, schema: false });
+  assertFlags('generationConfig.responseSchema: unknown field', { thinking: false, schema: true });
+  assertFlags('thinkingConfig is not supported by gemini-3.5-flash-lite', { thinking: true, schema: false });
+  assertFlags('"responseJsonSchema" is not a valid parameter', { thinking: false, schema: true });
+  assertFlags('thinkingConfig는 지원되지 않습니다', { thinking: true, schema: false });
+  assertFlags('Unknown name "generationConfig.responseSchema" at \'generation_config\': Cannot find field.', { thinking: false, schema: true });
+});
+await test('R2-P2 scoped fieldViolations(원소별 thinking/schema 명시)는 양성으로 유지한다', () => {
+  const f = HTTP400.classify400Detail(err400Violations([
+    { field: 'generationConfig.thinkingConfig', description: 'Unknown field' },
+    { field: 'generationConfig.responseJsonSchema', description: 'Unknown field. ' + RAW_MARKER }
+  ]).json);
+  assert.deepEqual(f, { thinking: true, schema: true });
+  const f2 = HTTP400.classify400Detail(err400Violations([{ field: 'generationConfig.responseSchema', description: 'Unknown field' }]).json);
+  assert.deepEqual(f2, { thinking: false, schema: true });
+  const f3 = HTTP400.classify400Detail(err400Violations([{ field: 'generation_config.thinking_config', description: 'Unsupported field' }]).json);
+  assert.deepEqual(f3, { thinking: true, schema: false });
+});
+
 /* ================================================================ A. jsa-analyze callModel ================================================================ */
 section('A. api/jsa-analyze.js callModel — 4개 모듈 중 1 (schema 사용)');
 
@@ -545,6 +650,39 @@ await test('D9 [3.6] 429/503 기존 일시 오류 동작 보존 — 함수 내�
   assert.equal(r429.calls.length, 1); assert.equal(r429.result.status, 429); assert.equal(r429.result.reason, 'provider_http_error'); assertNoRaw(r429.result);
   const r503 = await runAgent(M36, [statusErr(503)]);
   assert.equal(r503.calls.length, 1); assert.equal(r503.result.status, 503); assert.equal(r503.result.reason, 'provider_http_error'); assertNoRaw(r503.result);
+});
+
+/* ================================================================ E. R2 릴리 오탐 홀드아웃 모듈 실검증 ================================================================ */
+section('E. R2 릴리 오탐 홀드아웃 4건 — 4개 모듈이 재시도하지 않고 옵션을 유지하는지');
+
+await test('E1 [릴리 홀드아웃 1] MIME 오류 400 → analyze 1회만 전송, schema 유지·strict 파서/HOLD 그대로', async () => {
+  const { calls, result } = await runAnalyze(M36, [err400(HOLD1), OK_ANALYZE()]);
+  assert.equal(calls.length, 1); assert.equal(result.ok, false); assert.equal(result.status, 400);
+  assert.ok(hasSchema(cfgOf(calls[0])) && hasThinking(cfgOf(calls[0])));
+  assertDistinct(calls); assertNoRaw(result);
+  const up = await runUpgrade(M36, [err400(HOLD1), OK_UPGRADE()]);
+  assert.equal(up.calls.length, 1); assert.ok(hasSchema(cfgOf(up.calls[0])));
+});
+await test('E2 [릴리 홀드아웃 2] caption 언급 400 → analyze·agent 1회만 전송, thinking 유지', async () => {
+  const a = await runAnalyze(M36, [err400(HOLD2), OK_ANALYZE()]);
+  assert.equal(a.calls.length, 1); assert.equal(a.result.ok, false);
+  assert.ok(hasThinking(cfgOf(a.calls[0])) && hasSchema(cfgOf(a.calls[0]))); assertNoRaw(a.result);
+  const g = await runAgent(M36, [err400(HOLD2), OK_AGENT()]);
+  assert.equal(g.calls.length, 1); assert.equal(g.result.ok, false);
+  assert.ok(hasThinking(cfgOf(g.calls[0]))); assertNoRaw(g.result);
+});
+await test('E3 [릴리 홀드아웃 3] 별도 fieldViolations 400 → analyze·byok 1회만 전송', async () => {
+  const a = await runAnalyze(M36, [HOLD3, OK_ANALYZE()]);
+  assert.equal(a.calls.length, 1); assert.equal(a.result.ok, false);
+  assert.ok(hasSchema(cfgOf(a.calls[0])) && hasThinking(cfgOf(a.calls[0]))); assertNoRaw(a.result);
+  const b = await runByok(M36, [HOLD3, OK_ANALYZE()]);
+  assert.equal(b.calls.length, 1); assert.equal(b.result.ok, false);
+  assert.ok(hasSchema(cfgOf(b.calls[0]))); assertNoRaw(b.result);
+});
+await test('E4 [릴리 홀드아웃 4] "responseSchema supported; unsupported media format" 400 → analyze 1회만 전송, schema 유지', async () => {
+  const a = await runAnalyze(M36, [err400(HOLD4), OK_ANALYZE()]);
+  assert.equal(a.calls.length, 1); assert.equal(a.result.ok, false);
+  assert.ok(hasSchema(cfgOf(a.calls[0])) && hasThinking(cfgOf(a.calls[0]))); assertDistinct(a.calls); assertNoRaw(a.result);
 });
 
 console.log('\n' + (failed ? 'FAILED ' + failed + ' / PASSED ' + passed : 'ALL PASSED ' + passed));
