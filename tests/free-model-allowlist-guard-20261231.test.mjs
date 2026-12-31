@@ -18,6 +18,10 @@
  *      기존 경로 그대로 성공. BYOK 실패 후 서버 폴백으로 넘어가는 경우에는 제공자 호출 0.
  *   D. 기본값(override 없음) — 옛 Gemini 별칭 직접 호출 0 · jsa-standard-analyze 의
  *      단종 Groq 기본값(llama-3.3-70b-versatile)은 dispatch 되지 않음.
+ *   E. [R2] 불변 정규 기본값(process.env 분리) — 공백 전용 override 9개 env 변수 전부가
+ *      '미설정'과 동일하게 동작해 승인된 정규 기본값을 선택(빈 모델·undefined 모델 0).
+ *   F. [R2] 빈 선택 모델 독립 차단 — 관리자 ai-health ping 포함 모든 dispatch 진입점이
+ *      모델 목록이 비면 제공자 호출 0으로 no_approved_model 명시 스킵(부분 빈 선택 포함).
  */
 import assert from 'node:assert';
 import path from 'node:path';
@@ -452,6 +456,198 @@ await ta('jsa-standard-analyze · override 없음 + Gemini 실패 → 단종 기
   assert.equal(r.body.model, 'meta-llama/llama-3.3-70b-instruct:free');
   assert.equal(providerCallsOf(r, 'groq').length, 0);
   assert.ok(!r.calls.some((c) => c.model === 'llama-3.3-70b-versatile'));
+});
+
+/* ================================================================ E. R2 공백 override · 불변 기본값 ================================================================ */
+section('E. [R2] 공백 전용(whitespace-only) override 9개 변수 — 불변 정규 기본값 선택(미설정과 동일)');
+t('ROUTE_DEFAULTS·ROUTE_ENV 는 Object.freeze 불변 상수 · 라우트 4곳 × 3slot = env 9개 변수 전부 덮음', () => {
+  assert.ok(Object.isFrozen(FMG.ROUTE_DEFAULTS));
+  const envNames = new Set();
+  for (const route of Object.keys(ROUTES)) {
+    assert.ok(Object.isFrozen(FMG.ROUTE_DEFAULTS[route]), route);
+    for (const slot of SLOTS) {
+      assert.ok(Object.isFrozen(FMG.ROUTE_DEFAULTS[route][slot]), route + ':' + slot);
+      assert.throws(() => { FMG.ROUTE_DEFAULTS[route][slot].push('x'); }, TypeError);
+      envNames.add(FMG.ROUTE_ENV[route][slot]);
+      assert.equal(FMG.ROUTE_ENV[route][slot], ROUTES[route].vars[slot]);
+    }
+  }
+  assert.deepEqual([...envNames].sort(), ALL_MODEL_ENVS.slice().sort());
+});
+t('resolveRouteModels — 공백만/탭·줄바꿈/빈값 override 는 미설정과 같은 불변 정규 기본값을 고른다', () => {
+  for (const route of Object.keys(ROUTES)) {
+    for (const slot of SLOTS) {
+      const def = FMG.ROUTE_DEFAULTS[route][slot];
+      const unset = FMG.resolveRouteModels(route, {});
+      assert.equal(unset.errors, null);
+      assert.deepEqual(unset.models[slot], def.slice());
+      for (const raw of ['   ', '\t\n ', '', null, undefined]) {
+        const r = FMG.resolveRouteModels(route, { [slot]: raw });
+        assert.equal(r.errors, null, route + ' ' + slot + ' raw=' + JSON.stringify(raw));
+        assert.deepEqual(r.models[slot], def.slice(), route + ' ' + slot + ' raw=' + JSON.stringify(raw));
+        assert.deepEqual(r.models, unset.models, route + ' ' + slot + ' raw=' + JSON.stringify(raw));
+      }
+    }
+  }
+});
+t('ROUTE_DEFAULTS 는 전부 승인 목록 안의 정규 모델 — 공백 override 결과도 승인 모델만', () => {
+  for (const route of Object.keys(ROUTES)) {
+    const r = FMG.resolveRouteModels(route, {});
+    for (const slot of SLOTS) {
+      assert.deepEqual(r.models[slot], FMG.ROUTE_DEFAULTS[route][slot].slice());
+      const allow = slot === 'gemini' ? FMG.GEMINI_FREE_MODELS
+        : slot === 'groq' ? (route === 'jsa-upgrade' ? FMG.GROQ_VISION_FREE_MODELS : FMG.GROQ_TEXT_FREE_MODELS)
+        : (route === 'jsa-upgrade' ? FMG.OPENROUTER_VISION_FREE_MODELS : FMG.OPENROUTER_TEXT_FREE_MODELS);
+      for (const m of r.models[slot]) {
+        assert.equal(FMG.canonicalGeminiModel(m), m, route + ' ' + slot + ' ' + m);
+        assert.ok(allow.indexOf(m) >= 0, route + ' ' + slot + ' ' + m);
+      }
+    }
+  }
+});
+t('라우트 4파일 소스 — env 파생 defaults 제거 · 불변 기본값은 resolveRouteModels 표만 사용', () => {
+  const fs = require('node:fs');
+  for (const route of Object.keys(ROUTES)) {
+    const src = fs.readFileSync(HANDLER_PATHS[route], 'utf8');
+    assert.ok(src.includes("FMG.resolveRouteModels('" + route + "'"), route + ' resolveRouteModels');
+    assert.ok(!/resolveSharedModels\s*\(/.test(src), route + ' still calls resolveSharedModels');
+    assert.ok(!/defaults\s*:\s*[A-Za-z_]/.test(src), route + ' still passes defaults');
+    assert.ok(!/const\s+(GEMINI_MODELS|GROQ_MODELS|OPENROUTER_MODELS|GROQ_VISION_MODELS|OPENROUTER_VISION_MODELS|MODELS)\s*=\s*process\.env/.test(src), route + ' legacy env-derived defaults remain');
+  }
+});
+
+const callSig = (r) => r.providerCalls.map((c) => c.cls + ':' + c.model);
+const seenEnvNames = new Set();
+for (const route of Object.keys(ROUTES)) {
+  const cfg = ROUTES[route];
+  for (const slot of SLOTS) {
+    const envName = cfg.vars[slot];
+    await ta(route + ' · ' + envName + "='   '(공백만) → 미설정과 동일한 정규 기본값 dispatch · 빈/undefined 모델 0", async () => {
+      seenEnvNames.add(envName);
+      const unset = await invoke(route, { env: {}, plan: planForUsedSlot(route, slot) });
+      const ws = await invoke(route, { env: { [envName]: '   ' }, plan: planForUsedSlot(route, slot) });
+      assert.equal(ws.status, 200);
+      assert.notEqual(ws.body.error, 'free_model_not_allowed', JSON.stringify(ws.body).slice(0, 200));
+      assert.deepEqual(callSig(ws), callSig(unset));
+      assert.ok(ws.providerCalls.every((c) => c.model && c.model !== 'undefined' && c.model.trim() === c.model), JSON.stringify(ws.providerCalls));
+      const defaults = FMG.ROUTE_DEFAULTS[route][slot];
+      const slotCalls = providerCallsOf(ws, slot);
+      if (defaults.length === 0) {
+        /* 정규 승인 기본값이 없는 자리(jsa-standard-analyze Groq — main 단종 기본값) */
+        assert.equal(slotCalls.length, 0, 'empty canonical default must not dispatch');
+        assert.equal(ws.body.ok, true, JSON.stringify(ws.body).slice(0, 200));
+        assert.equal(ws.body.provider, 'openrouter');
+      } else {
+        assert.ok(slotCalls.length >= 1, slot + ' canonical default dispatch 0');
+        assert.ok(slotCalls.every((c) => defaults.indexOf(c.model) >= 0), JSON.stringify(slotCalls.map((c) => c.model)));
+        assert.equal(slotCalls[0].model, defaults[0]);
+      }
+    });
+  }
+}
+await ta('E-라우트 핸들러 — 공백 전용 override env 변수 9개 전부 시험됨', () => {
+  assert.deepEqual([...seenEnvNames].sort(), ALL_MODEL_ENVS.slice().sort());
+});
+
+/* ================================================================ F. R2 빈 선택 모델 독립 차단 ================================================================ */
+section('F. [R2] 빈 선택 모델 독립 차단 — 관리자 health ping 포함 모든 dispatch 진입점 네트워크 호출 0 · no_approved_model 명시 스킵');
+
+async function invokeWithSelectedModels(route, models) {
+  baseEnv({});
+  const guardPath = require.resolve(path.join(API_DIR, '_free-model-guard.js'));
+  delete require.cache[guardPath];
+  const G = require(guardPath);
+  G.resolveRouteModels = function () {
+    return { errors: null, models: {
+      gemini: (models.gemini || []).slice(),
+      groq: (models.groq || []).slice(),
+      openrouter: (models.openrouter || []).slice()
+    } };
+  };
+  let handler;
+  try {
+    handler = freshHandler(route);
+  } finally {
+    delete require.cache[guardPath]; /* 이후 테스트는 실제 가드를 새로 적재한다 */
+  }
+  const calls = [];
+  global.fetch = async (url, init) => {
+    const u = String(url);
+    const cls = classify(u);
+    const bodyText = String((init && init.body) || '');
+    calls.push({ cls: cls, model: extractModel(cls, u, bodyText), url: u });
+    if (cls === 'other') return failReply(500);
+    return cls === 'gemini' ? geminiOk(route) : chatOk(route);
+  };
+  const ip = nextIp();
+  const headers = { 'content-type': 'application/json', 'x-forwarded-for': ip };
+  if (route === 'ai-health') headers['x-ai-health-key'] = BASE_ENV.AI_HEALTH_KEY;
+  else headers.Authorization = 'Bearer ' + signJwt();
+  const req = { method: 'POST', url: '/api/' + route, headers: headers, query: {}, body: buildBody(route, {}), socket: { remoteAddress: ip } };
+  const res = mkRes();
+  await handler(req, res);
+  return { status: res.statusCode, body: res.body || {}, calls: calls, providerCalls: calls.filter((c) => c.cls !== 'other') };
+}
+
+await ta('ai-health · 빈 선택 3종(관리자 ping) → 제공자 호출 0 · 각 provider no_approved_model', async () => {
+  const r = await invokeWithSelectedModels('ai-health', { gemini: [], groq: [], openrouter: [] });
+  assert.equal(r.status, 200);
+  assert.equal(r.calls.length, 0, JSON.stringify(r.calls));
+  assert.equal(r.body.ok, false);
+  for (const p of ['gemini', 'groq', 'openrouter']) {
+    assert.equal(r.body.providers[p].ok, false);
+    assert.equal(r.body.providers[p].reason, 'no_approved_model');
+  }
+});
+await ta('ai-health · Gemini 만 빈 선택 → gemini 만 no_approved_model 스킵 · undefined 모델 요청 0', async () => {
+  const r = await invokeWithSelectedModels('ai-health', { gemini: [], groq: ['openai/gpt-oss-120b'], openrouter: ['nvidia/nemotron-3.5-super-vl:free'] });
+  assert.equal(r.body.providers.gemini.ok, false);
+  assert.equal(r.body.providers.gemini.reason, 'no_approved_model');
+  assert.ok(!r.calls.some((c) => c.cls === 'gemini' || /undefined/.test(c.url)));
+  assert.deepEqual(providerCallsOf(r, 'groq').map((c) => c.model), ['openai/gpt-oss-120b']);
+  assert.deepEqual(providerCallsOf(r, 'openrouter').map((c) => c.model), ['nvidia/nemotron-3.5-super-vl:free']);
+});
+await ta('hse-agent · 빈 선택 3종 → 제공자 호출 0 · 내장 엔진 + no_approved_model 명시', async () => {
+  const r = await invokeWithSelectedModels('hse-agent', { gemini: [], groq: [], openrouter: [] });
+  assert.equal(r.status, 200);
+  assert.equal(r.providerCalls.length, 0, JSON.stringify(r.providerCalls));
+  assert.equal(r.body.engine, 'builtin');
+  assert.ok(String(r.body.llm && r.body.llm.reason).includes('no_approved_model'), JSON.stringify(r.body.llm));
+});
+await ta('hse-agent · Gemini 만 빈 선택 → gemini 스킵 후 Groq 기본 모델로 성공', async () => {
+  const r = await invokeWithSelectedModels('hse-agent', { gemini: [], groq: ['openai/gpt-oss-120b'], openrouter: ['nvidia/nemotron-3.5-super-vl:free'] });
+  assert.equal(providerCallsOf(r, 'gemini').length, 0);
+  assert.equal(r.body.ok, true, JSON.stringify(r.body).slice(0, 200));
+  assert.equal(r.body.engine, 'groq');
+  assert.equal(r.body.llm.model, 'openai/gpt-oss-120b');
+});
+await ta('jsa-upgrade · 빈 선택 3종 → 제공자 호출 0 · ai_failed', async () => {
+  const r = await invokeWithSelectedModels('jsa-upgrade', { gemini: [], groq: [], openrouter: [] });
+  assert.equal(r.status, 200);
+  assert.equal(r.providerCalls.length, 0, JSON.stringify(r.providerCalls));
+  assert.equal(r.body.ok, false);
+  assert.equal(r.body.error, 'ai_failed');
+});
+await ta('jsa-upgrade · Gemini 만 빈 선택 → gemini 스킵 후 Groq 비전(qwen)으로 성공', async () => {
+  const r = await invokeWithSelectedModels('jsa-upgrade', { gemini: [], groq: ['qwen/qwen3.8-27b'], openrouter: [] });
+  assert.equal(providerCallsOf(r, 'gemini').length, 0);
+  assert.equal(r.body.ok, true, JSON.stringify(r.body).slice(0, 200));
+  assert.equal(r.body.provider, 'groq');
+  assert.equal(r.body.model, 'qwen/qwen3.8-27b');
+});
+await ta('jsa-standard-analyze · 빈 선택 3종 → 제공자 호출 0 · ai_failed', async () => {
+  const r = await invokeWithSelectedModels('jsa-standard-analyze', { gemini: [], groq: [], openrouter: [] });
+  assert.equal(r.status, 200);
+  assert.equal(r.providerCalls.length, 0, JSON.stringify(r.providerCalls));
+  assert.equal(r.body.ok, false);
+  assert.equal(r.body.error, 'ai_failed');
+});
+await ta('jsa-standard-analyze · Gemini 만 빈 선택 → gemini 스킵 후 Groq 텍스트로 성공', async () => {
+  const r = await invokeWithSelectedModels('jsa-standard-analyze', { gemini: [], groq: ['qwen/qwen3.8-27b'], openrouter: ['meta-llama/llama-3.3-70b-instruct:free'] });
+  assert.equal(providerCallsOf(r, 'gemini').length, 0);
+  assert.equal(r.body.ok, true, JSON.stringify(r.body).slice(0, 200));
+  assert.equal(r.body.provider, 'groq');
+  assert.equal(r.body.model, 'qwen/qwen3.8-27b');
 });
 
 /* ================================================================ 결과 ================================================================ */

@@ -20,13 +20,8 @@ const RESPONSE = require('./_safe-ai-response');
 const FMG = require('./_free-model-guard');
 
 const GEMINI_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models';
-const GEMINI_MODELS = process.env.GEMINI_MODEL
-  ? [process.env.GEMINI_MODEL]
-  : ['gemini-3.5-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite'];
 const GROQ_ENDPOINT = 'https://api.groq.com/openai/v1/chat/completions';
-const GROQ_MODEL = process.env.GROQ_MODEL || 'openai/gpt-oss-120b';
 const OPENROUTER_ENDPOINT = 'https://openrouter.ai/api/v1/chat/completions';
-const OPENROUTER_MODEL = process.env.OPENROUTER_MODEL || 'nvidia/nemotron-3.5-super-vl:free';
 const OPENROUTER_REFERER = process.env.OPENROUTER_REFERER || 'https://hse-hub-mu.vercel.app';
 const CHAT_USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 const PING_PROMPT = '한국어로 "정상"이라고만 답하라.';
@@ -35,6 +30,8 @@ async function pingGemini() {
   const key = process.env.GEMINI_API_KEY;
   if (!key) return { configured: false, ok: false, reason: 'no_key' };
   const model = SELECTED_GEMINI_MODELS[0];
+  /* [FREE-MODEL-GUARD] 빈 선택 모델은 제공자 호출 0으로 명시 스킵 */
+  if (!model) return { configured: true, ok: false, reason: FMG.NO_APPROVED_MODEL };
   const started = Date.now();
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), 12000);
@@ -64,6 +61,8 @@ async function pingGemini() {
 
 async function pingOpenAiCompatible(opts) {
   if (!opts.key) return { configured: false, ok: false, reason: 'no_key' };
+  /* [FREE-MODEL-GUARD] 빈 선택 모델은 제공자 호출 0으로 명시 스킵 */
+  if (!opts.model) return { configured: true, ok: false, reason: FMG.NO_APPROVED_MODEL };
   const started = Date.now();
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), 20000);
@@ -99,14 +98,14 @@ async function pingOpenAiCompatible(opts) {
 }
 
 /* [FREE-MODEL-GUARD] 공용(서버 키) 경로 무료 모델 허용목록 가드 — fail-closed.
-   환경변수 override(GEMINI_MODEL·GROQ_MODEL·OPENROUTER_MODEL)가 승인된 무료 모델이
-   아니면 어떤 제공자도 ping 하지 않고 free_model_not_allowed 로 거부한다.
-   허용된 override 는 canonical 모델 하나만 선택하고, 미설정이면 기본 목록도
-   허용목록 안의 canonical 모델만 사용한다(옛 Gemini 별칭 중복 제거). */
-const FREE_CFG = FMG.resolveSharedModels({
-  gemini: { env: 'GEMINI_MODEL', raw: process.env.GEMINI_MODEL, purpose: 'gemini', defaults: GEMINI_MODELS },
-  groq: { env: 'GROQ_MODEL', raw: process.env.GROQ_MODEL, purpose: 'groqText', defaults: [GROQ_MODEL] },
-  openrouter: { env: 'OPENROUTER_MODEL', raw: process.env.OPENROUTER_MODEL, purpose: 'openrouterText', defaults: [OPENROUTER_MODEL] }
+   환경변수 override(GEMINI_MODEL·GROQ_MODEL·OPENROUTER_MODEL) 원값만 넘기고, 기본값은
+   _free-model-guard.js 의 불변 정규 기본값(ROUTE_DEFAULTS)만 쓴다 — env 파생 기본값 분리.
+   공백만 있는 override('   ')는 미설정과 같이 취급되어 정규 승인 기본값이 선택된다.
+   빈 선택 모델은 pingGemini·pingOpenAiCompatible 이 각각 제공자 호출 0으로 명시 스킵한다. */
+const FREE_CFG = FMG.resolveRouteModels('ai-health', {
+  gemini: process.env.GEMINI_MODEL,
+  groq: process.env.GROQ_MODEL,
+  openrouter: process.env.OPENROUTER_MODEL
 });
 const FREE_MODEL_CONFIG_ERROR = FREE_CFG.errors;
 const SELECTED_GEMINI_MODELS = FREE_CFG.models.gemini;
