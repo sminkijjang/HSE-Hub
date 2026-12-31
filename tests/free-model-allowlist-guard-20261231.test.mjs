@@ -17,7 +17,7 @@
  *   C. BYOK(사용자 본인 키) 계약 보존 — 서버 모델 설정이 잘못돼도 명시적 BYOK 요청은
  *      기존 경로 그대로 성공. BYOK 실패 후 서버 폴백으로 넘어가는 경우에는 제공자 호출 0.
  *   D. 기본값(override 없음) — 옛 Gemini 별칭 직접 호출 0 · jsa-standard-analyze 의
- *      단종 Groq 기본값(llama-3.3-70b-versatile)은 dispatch 되지 않음.
+ *      Groq 기본값은 PR #80 의 qwen/qwen3.8-27b(단종 llama-3.3-70b-versatile dispatch 0).
  *   E. [R2] 불변 정규 기본값(process.env 분리) — 공백 전용 override 9개 env 변수 전부가
  *      '미설정'과 동일하게 동작해 승인된 정규 기본값을 선택(빈 모델·undefined 모델 0).
  *   F. [R2] 빈 선택 모델 독립 차단 — 관리자 ai-health ping 포함 모든 dispatch 진입점이
@@ -445,7 +445,24 @@ for (const route of Object.keys(ROUTES)) {
     assert.ok(!r.calls.some((c) => /gemini-3\.5-flash(?!-lite)/.test(c.model)));
   });
 }
-await ta('jsa-standard-analyze · override 없음 + Gemini 실패 → 단종 기본 Groq(llama-3.3-70b-versatile) 호출 0 · OpenRouter :free 로 폴백', async () => {
+await ta('[통합] jsa-standard-analyze · ROUTE_DEFAULTS.groq = [qwen/qwen3.8-27b] (PR #80 qwen 정규 기본값 보존)', () => {
+  assert.deepEqual(FMG.ROUTE_DEFAULTS['jsa-standard-analyze'].groq.slice(), ['qwen/qwen3.8-27b']);
+  assert.ok(!JSON.stringify(FMG.ROUTE_DEFAULTS).includes('llama-3.3-70b-versatile'));
+});
+await ta('[통합] jsa-standard-analyze · override 없음 + Gemini 실패 → 기본 Groq(qwen/qwen3.8-27b) 1회 호출 후 성공 · 단종 llama 호출 0', async () => {
+  const r = await invoke('jsa-standard-analyze', {
+    env: {},
+    plan: (cls) => (cls === 'gemini' ? failReply(400) : (cls === 'openrouter' ? failReply(500) : chatOk('jsa-standard-analyze')))
+  });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.ok, true, JSON.stringify(r.body).slice(0, 200));
+  assert.equal(r.body.provider, 'groq');
+  assert.equal(r.body.model, 'qwen/qwen3.8-27b');
+  assert.deepEqual(providerCallsOf(r, 'groq').map((c) => c.model), ['qwen/qwen3.8-27b']);
+  assert.ok(!r.calls.some((c) => c.model === 'llama-3.3-70b-versatile'));
+  assert.equal(providerCallsOf(r, 'openrouter').length, 0);
+});
+await ta('[통합] jsa-standard-analyze · override 없음 + Gemini·Groq 모두 실패 → OpenRouter :free 폴백(기본 Groq qwen 시도 · 단종 llama 호출 0)', async () => {
   const r = await invoke('jsa-standard-analyze', {
     env: {},
     plan: (cls) => (cls === 'gemini' || cls === 'groq' ? failReply(400) : (cls === 'openrouter' ? chatOk('jsa-standard-analyze') : failReply(500)))
@@ -454,7 +471,7 @@ await ta('jsa-standard-analyze · override 없음 + Gemini 실패 → 단종 기
   assert.equal(r.body.ok, true, JSON.stringify(r.body).slice(0, 200));
   assert.equal(r.body.provider, 'openrouter');
   assert.equal(r.body.model, 'meta-llama/llama-3.3-70b-instruct:free');
-  assert.equal(providerCallsOf(r, 'groq').length, 0);
+  assert.deepEqual(providerCallsOf(r, 'groq').map((c) => c.model), ['qwen/qwen3.8-27b']);
   assert.ok(!r.calls.some((c) => c.model === 'llama-3.3-70b-versatile'));
 });
 
@@ -533,7 +550,7 @@ for (const route of Object.keys(ROUTES)) {
       const defaults = FMG.ROUTE_DEFAULTS[route][slot];
       const slotCalls = providerCallsOf(ws, slot);
       if (defaults.length === 0) {
-        /* 정규 승인 기본값이 없는 자리(jsa-standard-analyze Groq — main 단종 기본값) */
+        /* 정규 승인 기본값이 없는 자리(현재 통합 후보에는 없음 — 방어 분기) */
         assert.equal(slotCalls.length, 0, 'empty canonical default must not dispatch');
         assert.equal(ws.body.ok, true, JSON.stringify(ws.body).slice(0, 200));
         assert.equal(ws.body.provider, 'openrouter');

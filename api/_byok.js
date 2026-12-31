@@ -42,8 +42,8 @@ function userKeyFailureCategory(kind) {
    vision: 사진(멀티모달) + JSON 스키마/JSON 출력, text: 법령 근거 정리(마크다운) */
 const MODELS = {
   gemini: {
-    vision: ['gemini-3.5-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite'],
-    text: ['gemini-3.5-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite']
+    vision: ['gemini-3.6-flash', 'gemini-3.5-flash-lite'],
+    text: ['gemini-3.6-flash', 'gemini-3.5-flash-lite']
   },
   openai: {
     vision: ['gpt-4o-mini', 'gpt-4o'],

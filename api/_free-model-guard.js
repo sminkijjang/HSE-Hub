@@ -84,9 +84,8 @@ const ROUTE_DEFAULTS = Object.freeze({
   }),
   'jsa-standard-analyze': Object.freeze({
     gemini: Object.freeze(['gemini-3.6-flash', 'gemini-3.5-flash-lite']),
-    /* main 기본값 llama-3.3-70b-versatile 은 단종(승인 목록 밖)이라 승인 기본값이 없다 → Groq 건너뜀.
-       PR #80 이 병합돼 기본값이 qwen/qwen3.8-27b 로 바뀌면 이 자리도 ['qwen/qwen3.8-27b'] 로 갱신한다. */
-    groq: Object.freeze([]),
+    /* PR #80 반영: Groq 기본은 단종 llama-3.3-70b-versatile 대신 승인 무료 텍스트 모델 qwen/qwen3.8-27b. */
+    groq: Object.freeze(['qwen/qwen3.8-27b']),
     openrouter: Object.freeze(['meta-llama/llama-3.3-70b-instruct:free'])
   })
 });
