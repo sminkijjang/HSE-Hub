@@ -1,6 +1,18 @@
 -- ============================================================================
 -- HSE-Hub AI JSA — 서버 역할 경계(role boundary) 후보 · jsa_documents 상태/워크플로 변경
 --   2027-01-01 · 오프라인 초안(Draft PR #88) · 운영 DB 미적용 · 무료(0원)
+--   R3 보완(2027-01-01 · Issue #23 댓글 #8264049435 대응) — fail-closed 카탈로그 preflight:
+--     · begin 직후, 어떤 DDL(CREATE OR REPLACE FUNCTION · DROP POLICY · CREATE POLICY · GRANT/REVOKE · COMMENT)보다
+--       먼저 읽기 전용 DO 블록이 pg_proc(+pg_namespace/pg_roles/pg_language/소유자·ACL·prosecdef·prosrc·proconfig)와
+--       pg_policy(+pg_class/permissive/cmd/roles/qual/with_check; pg_get_expr)를 점검한다.
+--     · 우리 후보 객체 4개(함수 2 · 정책 2)를 3상태로 판별한다.
+--         ① Clean initial install      — 우리 이름 객체 0개 → 정상 설치 진행
+--         ② Exact known installed      — 4개 모두 스키마·시그니처·소유자·정의·ACL·정책식이 정확히 일치 → 멱등 재적용 통과
+--         ③ Unexpected / partial       — 동일 이름·시그니처인데 소유자/정의/ACL/정책식이 다르거나, 일부만 존재하거나,
+--                                        같은 이름의 다른 시그니처(오버로드)가 있음 → RAISE EXCEPTION 으로
+--                                        아무 변경 없이 즉시 중단(트랜잭션 롤백)
+--     · preflight 는 카탈로그만 읽는다(DDL/DML 없음). 알 수 없는 기존 객체를 절대 덮어쓰지 않는다.
+--
 --   R2 보완(2027-01-01 · Issue #23 댓글 #8262833498 대응):
 --     · RESTRICTIVE UPDATE 의 USING 도 「확인된 승인 역할 OR 기본 초안 상태」로 강화 —
 --       갱신 전 기존 행(OLD, USING)과 갱신 후 새 행(NEW, WITH CHECK)을 모두 검사한다.
@@ -46,15 +58,184 @@
 --       → 이 키가 하나라도 있거나 모르는 키가 생기면 기본 초안 상태가 아니다(fail-closed).
 --       → workflow 가 객체가 아니거나(배열·문자열·null) status 가 'draft' 가 아니어도 아니다.
 --
---   적용 전제/순서
+--   적용 전제/순서 (자세한 절차는 docs/jsa-role-boundary-candidate.md §11.2)
 --     · PostgreSQL 15+ (Supabase). SQL 편집기에서 postgres 역할로 실행. 파일 전체가 한 트랜잭션.
 --     · 선행(운영 DB 는 이미 적용 상태 — supabase/README.md 참조):
 --       supabase/jsa_documents.sql → supabase/jsa_phase5_workflow.sql → supabase/member_roles.sql
---     · 롤백: supabase/candidates/jsa_documents_role_boundary_candidate_rollback.sql
+--     · 적용 전에 반드시 격리 엔진 시험 U01~U20 을 먼저 통과한다. 그 뒤 별도 운영 승인과
+--       읽기 전용 카탈로그 preflight/롤백 준비가 확인된 경우에만 이 파일을 실행한다.
+--     · 롤백: supabase/candidates/jsa_documents_role_boundary_candidate_rollback.sql (롤백에도 fail-closed preflight 있음)
 --     · 이 파일은 운영 DB · Supabase 대시보드 · 실계정에 접속하지 않고 작성한 초안이다.
 -- ============================================================================
 
 begin;
+
+-- ---------------------------------------------------------------- 0. fail-closed 카탈로그 preflight (R3)
+-- 설치·재적용 전에 이 후보 이름의 객체(함수 2 · 정책 2)만 카탈로그에서 읽어 3상태로 판별한다.
+--   ① clean initial install : 4개 모두 없음 → 진행
+--   ② exact known candidate : 4개 모두 이 후보가 설치한 상태와 정확히 일치 → 멱등 재적용 진행
+--   ③ unexpected/partial    : 하나라도 다르거나 일부만 존재, 또는 같은 이름의 다른 시그니처 → RAISE EXCEPTION(변경 0)
+-- 이 블록은 카탈로그 읽기만 하며 DDL/DML 을 하지 않는다. 실제 PostgreSQL 엔진에서 실행해 검증하지 않은 오프라인 초안이다.
+do $$
+declare
+  v_owner     oid;
+  v_auth      oid;
+  v_anon      oid;
+  v_svc       oid;
+  v_sql       oid;
+  v_ns        oid;
+  v_rel       oid;
+  v_fn        oid;
+  v_named     int := 0;
+  v_fn_found  int := 0;
+  v_pol_found int := 0;
+  v_total     int := 0;
+  v_missing   text := '';
+  v_bad       text := '';
+  v_ok        boolean;
+  v_expected  text;
+  r           record;
+begin
+  v_expected := lower(replace(regexp_replace(
+                  'public.jsa_confirmed_role() is not null or public.jsa_draft_only_state(status, workflow)',
+                  '[\s()"]', '', 'g'), 'public.', ''));
+
+  select oid into v_owner from pg_roles where rolname = current_user;
+  select oid into v_auth  from pg_roles where rolname = 'authenticated';
+  select oid into v_anon  from pg_roles where rolname = 'anon';
+  select oid into v_svc   from pg_roles where rolname = 'service_role';
+  select oid into v_sql   from pg_language where lanname = 'sql';
+  select oid into v_ns    from pg_namespace where nspname = 'public';
+  if v_ns is null then
+    raise exception 'JSA role-boundary preflight: schema public 없음 — 중단(변경 0).';
+  end if;
+  if v_auth is null then
+    raise exception 'JSA role-boundary preflight: role authenticated 없음 — 중단(변경 0).';
+  end if;
+  if v_sql is null then
+    raise exception 'JSA role-boundary preflight: language sql 없음 — 중단(변경 0).';
+  end if;
+  select c.oid into v_rel
+    from pg_class c
+   where c.relnamespace = v_ns and c.relname = 'jsa_documents' and c.relkind in ('r', 'p');
+  if v_rel is null then
+    raise exception 'JSA role-boundary preflight: public.jsa_documents 테이블 없음 — 중단(변경 0).';
+  end if;
+
+  -- 0-1. 후보 함수 2개 — 스키마·이름·시그니처로 찾고 소유자·정의(prosrc)·속성·ACL·같은 이름 오버로드를 검사한다.
+  select count(*) into v_named
+    from pg_proc
+   where pronamespace = v_ns
+     and proname in ('jsa_confirmed_role', 'jsa_draft_only_state');
+
+  for r in
+    select * from (values
+      ('jsa_confirmed_role'::text, ''::text, ''::text, 'text'::regtype, true,
+       'select mp.role from public.member_profiles mp where mp.user_id = auth.uid() and mp.role in (''member'', ''admin'', ''super_admin'') limit 1'::text),
+      ('jsa_draft_only_state'::text, 'text, jsonb'::text, 'p_status,p_workflow'::text, 'boolean'::regtype, false,
+       'select case when p_status = ''draft'' and jsonb_typeof(p_workflow) = ''object'' then (p_workflow - ''analysis'' - ''save'') = ''{}''::jsonb else false end'::text)
+    ) as t(fname, sigtypes, argnames, rettype, secdef, src_body)
+  loop
+    v_fn := to_regprocedure('public.' || r.fname || '(' || r.sigtypes || ')')::oid;
+    if v_fn is null then
+      v_missing := v_missing || 'function ' || r.fname || '(' || r.sigtypes || ') ';
+      continue;
+    end if;
+    v_fn_found := v_fn_found + 1;
+    select p.proowner = v_owner
+       and p.prorettype = r.rettype
+       and p.provolatile = 's'
+       and p.prosecdef = r.secdef
+       and p.prolang = v_sql
+       and oidvectortypes(p.proargtypes) = r.sigtypes
+       and coalesce(array_to_string(p.proargnames, ','), '') = r.argnames
+       and p.proconfig is not null
+       and array_length(p.proconfig, 1) = 1
+       and regexp_replace(replace(p.proconfig[1], '"', ''), '\s', '', 'g') = 'search_path=public,pg_temp'
+       and btrim(regexp_replace(p.prosrc, '\s+', ' ', 'g')) = r.src_body
+      into v_ok
+      from pg_proc p
+     where p.oid = v_fn;
+    if not coalesce(v_ok, false) then
+      v_bad := v_bad || 'function ' || r.fname || ': owner/definition/attribute mismatch; ';
+    end if;
+    select not exists (
+             select 1
+               from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+              where a.is_grantable
+                 or a.grantee = 0
+                 or a.grantee = v_anon
+                 or (a.grantee <> p.proowner and a.grantee <> v_auth
+                     and (v_svc is null or a.grantee <> v_svc))
+           )
+       and exists (
+             select 1
+               from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+              where a.grantee = v_auth and a.privilege_type = 'EXECUTE' and not a.is_grantable
+           )
+      into v_ok
+      from pg_proc p
+     where p.oid = v_fn;
+    if not coalesce(v_ok, false) then
+      v_bad := v_bad || 'function ' || r.fname || ': ACL mismatch (PUBLIC/anon/other/grantable or authenticated missing); ';
+    end if;
+  end loop;
+
+  if v_named <> v_fn_found then
+    raise exception 'JSA role-boundary preflight: 후보 함수 이름의 다른 시그니처(오버로드) 또는 예상 밖 함수가 있습니다(named=%, exact=%) — 중단(변경 0).', v_named, v_fn_found;
+  end if;
+
+  -- 0-2. 후보 정책 2개 — public.jsa_documents 의 같은 이름 정책의 permissive/cmd/roles/qual/with_check 를 검사한다.
+  for r in
+    select * from (values
+      ('jsa_documents_role_boundary_insert'::text, 'a'::text, false),
+      ('jsa_documents_role_boundary_update'::text, 'w'::text, true)
+    ) as t(pname, pcmd, needs_qual)
+  loop
+    if not exists (select 1 from pg_policy p where p.polrelid = v_rel and p.polname = r.pname) then
+      v_missing := v_missing || 'policy ' || r.pname || ' ';
+      continue;
+    end if;
+    v_pol_found := v_pol_found + 1;
+    select p.polcmd::text = r.pcmd
+       and p.polpermissive = false
+       and p.polroles = array[v_auth]::oid[]
+       and (case when r.needs_qual
+                 then p.polqual is not null
+                      and lower(replace(regexp_replace(pg_get_expr(p.polqual, p.polrelid), '[\s()"]', '', 'g'), 'public.', '')) = v_expected
+                 else p.polqual is null
+            end)
+       and p.polwithcheck is not null
+       and lower(replace(regexp_replace(pg_get_expr(p.polwithcheck, p.polrelid), '[\s()"]', '', 'g'), 'public.', '')) = v_expected
+      into v_ok
+      from pg_policy p
+     where p.polrelid = v_rel and p.polname = r.pname;
+    if not coalesce(v_ok, false) then
+      v_bad := v_bad || 'policy ' || r.pname || ': definition mismatch; ';
+    end if;
+  end loop;
+
+  v_total := v_fn_found + v_pol_found;
+
+  if v_total = 0 then
+    -- ① clean initial install — 어떤 후보 객체도 없다. 정상 설치로 진행.
+    return;
+  end if;
+
+  if v_total < 4 then
+    -- ③ partial collision — 일부만 존재. 아무것도 바꾸지 않고 중단.
+    raise exception 'JSA role-boundary preflight: 후보 객체 일부만 존재합니다(found=%/4, missing: %) — 중단(변경 0).', v_total, v_missing;
+  end if;
+
+  if v_bad <> '' then
+    -- ③ unexpected collision — 이름은 같지만 정의·소유자·ACL·정책식이 이 후보의 설치 상태와 다르다. 덮어쓰지 않는다.
+    raise exception 'JSA role-boundary preflight: 같은 이름의 기존 객체가 이 후보의 설치 상태와 다릅니다(%) — 덮어쓰지 않고 중단(변경 0).', v_bad;
+  end if;
+
+  -- ② exact known installed candidate — 멱등 재적용으로 진행.
+  return;
+end
+$$;
 
 -- ---------------------------------------------------------------- 1. 함수
 -- 1-1. 이 요청의 「확인된 승인 역할」 — member_profiles 직접 조회, 폴백 없음.

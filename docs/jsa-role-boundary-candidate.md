@@ -1,9 +1,10 @@
 # AI JSA 서버 역할 경계 후보 — `jsa_documents` 상태·워크플로 변경 (오프라인 초안)
 
-- 상태: **Draft 후보 R2 · 운영 DB 미적용 · `main` 미병합 · 비용 0원 · `RELEASE HOLD` 유지**
-- 작성일: 2027-01-01 (R2 보완 2027-01-01)
+- 상태: **Draft 후보 R3 · 운영 DB 미적용 · `main` 미병합 · 비용 0원 · `RELEASE HOLD` 유지**
+- 작성일: 2027-01-01 (R2·R3 보완 2027-01-01)
 - 기준: `sminkijjang/HSE-Hub` `main` `2aabb19` (2026-12-31) 에서 분기한 `pickle/jsa-server-role-boundary-candidate-20270101`
-- 지시 출처: `sminkijjang/HSE-Hub-AI-Collaboration` Issue #23 댓글 `#8262201759` (R1) + 릴리 R2 보완 요청 댓글 `#8262833498` (`OLD-TO-NEW GATE CORRECTION · HOLD`)
+- 지시 출처: `sminkijjang/HSE-Hub-AI-Collaboration` Issue #23 댓글 `#8262201759` (R1) + 릴리 R2 보완 요청 `#8262833498` (`OLD-TO-NEW GATE CORRECTION · HOLD`) + 릴리 R3 보완 요청 `#8264049435` (`ROLLBACK / MIGRATION PREFLIGHT GATE · TARGETED STATIC FOLLOW-UP`); 직전 릴리 권고 `#8263470664`(`SECURITY INVOKER` 검토)
+- R3 변경: 후보·롤백 SQL 에 **fail-closed 카탈로그 preflight `DO` 블록**(`pg_proc`·`pg_policy` 3상태 판별, 충돌 시 `RAISE EXCEPTION`·변경 0) · §11.2 실행 순서 교정(격리 U01~U20 먼저 → 운영 승인 → preflight/롤백 준비 → 적용) · U02/U17 충돌 시나리오 · `jsa_confirmed_role()` `SECURITY INVOKER` 전환을 다음 격리 엔진 시험 전 확인 항목으로 명시(글로벌 함수 무변경)
 - R2 변경: RESTRICTIVE UPDATE `USING` 에 기존 행(OLD) 보호 추가 · `jsa_draft_only_state` CASE 가드 · `USING` 0행 vs `WITH CHECK` 42501 의미 분리 · 216조합 진리표 · U13/U14 갱신
 - 건드리지 않은 것: PR #79(`4d0e732`) 브랜치·파일, `QA01B`, 공용 역할 도우미(`hse_*`), 다른 테이블, 운영 DB·Supabase·실계정·AI API·자격증명
 
@@ -22,6 +23,9 @@
   그래서 미확인 역할이 기존 `reviewed`/`approved`/`rejected` 또는 표시 워크플로가 든 `draft` 행(보호 행)을 `draft`+`{}` 로 초기화해
   표시 이력을 지우는 24/216 조합을 차단한다(`USING` 필터 → 0행).
 - `jsa_draft_only_state` 는 `CASE` 가드로 스칼라·배열·`NULL` workflow 에서 예외 없이 결정적 `false` 를 돌려준다.
+- **R3**: 후보 SQL 은 `begin;` 직후, 롤백 SQL 도 `DROP` 전에 **읽기 전용 `DO $$ … $$` fail-closed 카탈로그 preflight** 를 실행한다(§5.8).
+  후보 객체 4개(함수 2 · 정책 2)를 3상태 — **Clean initial install**(0개 → 설치 진행) / **Exact known installed candidate**(4개 모두 스키마·시그니처·소유자·정의·ACL·정책식 일치 → 멱등 재적용) / **Unexpected·partial collision**(불일치·일부만 존재·오버로드 → `RAISE EXCEPTION`, 변경 0건) — 로 판별해 알 수 없는 기존 객체를 덮어쓰거나 지우지 않는다.
+- **다음 격리 엔진 시험 전 확인 항목**: `public.jsa_confirmed_role()` 의 `SECURITY INVOKER` 전환 검토(릴리 `#8263470664`, §12.1). 이 Draft 는 `SECURITY DEFINER` 유지, 글로벌(공용) 함수 무변경.
 - 초안 저장·자동저장·내용 수정·읽기·삭제·가져오기/내보내기, 게스트(localStorage) 동작은 기준선과 같다.
 - 자기관리 **표시** 워크플로와 **기업 결재**(미승인 범위)를 문서·SQL 주석에서 분리하고, 이 후보는 기업 결재 기능을 만들지 않는다.
 - 역할 판정은 **문장(statement) 시작 시점 스냅샷**을 읽는다 — 이미 진행 중인 트랜잭션·문장을 소급해 취소하지는 못한다(§5.7).
@@ -29,7 +33,7 @@
 
 **실행 검증 한계(먼저 밝힘)**: 이 환경에는 PostgreSQL 서버도 PGlite 도 없어(새 설치 금지) **실제 엔진에서의 RLS 실행 테스트 20건은
 실행하지 못했다**(§10). 실행한 것은 이미 설치된 PostgreSQL 파서(pglast 8.9)로 한 **구문 파싱 · AST 구조 계약 · 정적 매트릭스 유도 ·
-216조합 진리표 전수 · 문서 의미 정합 137개 항목**이다. 137개 통과는 SQL 의미(정책이 실제로 그렇게 동작하는지)의 증명이 **아니다**.
+216조합 진리표 전수 · R3 preflight 계약 · 문서 의미 정합 174개 항목**이다. 174개 통과는 SQL 의미(정책이 실제로 그렇게 동작하는지)의 증명이 **아니다**.
 
 ## 1. 범위와 금지 준수
 
@@ -37,6 +41,7 @@
 |---|---|
 | 오프라인 서버 역할 경계 후보 **1건만** | 후보 SQL 1개(`supabase/candidates/…candidate.sql`) + 롤백 1개 + 문서 1개 + 정적 검증 1개. 다른 변경 0 |
 | R2 보완(릴리 `#8262833498`) | UPDATE `USING` 에 OLD 행 보호 · `CASE` 가드 · `USING` 0행 vs `WITH CHECK` 42501 분리 · 216조합 진리표 · U13/U14 갱신 |
+| R3 보완(릴리 `#8264049435`) | 후보·롤백 SQL fail-closed 카탈로그 preflight `DO` 블록(3상태·`RAISE EXCEPTION`·변경 0) · §11.2 순서 교정 · U02/U17 충돌 시나리오 · `SECURITY INVOKER` 검토 항목(`#8263470664`) 명시 |
 | 현재 소유자 CRUD·초안·자동저장·가져오기/내보내기 보존 | 기존 정책 4개·권한·클라이언트 무변경. 매트릭스 O1~O4·O10·O17 기준선=후보 |
 | 자기관리 표시 워크플로 ↔ 기업 결재(미승인) 분리 | §6 에 정의·경계·미승인 항목 명시. 결재 기능·표는 추가하지 않음 |
 | 현재 허용되는 초안/회원 흐름 특성화 | §4 (클라이언트 코드 줄 인용 + 기준선 정책 AST 특성화) |
@@ -54,9 +59,9 @@
 
 | 파일 | 내용 | sha256 |
 |---|---|---|
-| `supabase/candidates/jsa_documents_role_boundary_candidate.sql` | 함수 2개 + RESTRICTIVE 정책 2개 + 함수 EXECUTE 회수/부여 (1 트랜잭션). R2: UPDATE `USING` OLD 보호 · `CASE` 가드 | `126d5b0c41ac88ced7283b7a9a67edfc8a7186c94de9f38f038843eb724f7a69` |
-| `supabase/candidates/jsa_documents_role_boundary_candidate_rollback.sql` | 후보가 더한 정책 2개 → 함수 2개만 제거 (R2 변경 없음) | `b36bd6882c02bef0a654a4a45e102a820ec7983c13f8d7af36815acfa6a0d7de` |
-| `tests/jsa_role_boundary_candidate_check.py` | 오프라인 정적 검증(pglast 파싱·AST 계약·정적 매트릭스·R2 USING/CASE AST·216조합 진리표·문서 의미 정합). 실행 테스트 아님 | `d1015e80cb7597af4a2664c6c39b4c2264b5f7f85c8198d002c433ce9c7483b1` |
+| `supabase/candidates/jsa_documents_role_boundary_candidate.sql` | 함수 2개 + RESTRICTIVE 정책 2개 + 함수 EXECUTE 회수/부여 + R3 fail-closed preflight `DO` (1 트랜잭션). R2: UPDATE `USING` OLD 보호 · `CASE` 가드 | `7a2bf77883c00cacf111c31fadea71ded5033d3e7a9921240e032f33c824e901` |
+| `supabase/candidates/jsa_documents_role_boundary_candidate_rollback.sql` | R3 fail-closed preflight `DO` 뒤 후보가 더한 정책 2개 → 함수 2개만 제거(불일치·부분 상태면 삭제 0건 중단) | `5460a0fcf66d01ddacb8e57595b512b7e27c8c4c9f4b370fb16a59dd324246a9` |
+| `tests/jsa_role_boundary_candidate_check.py` | 오프라인 정적 검증(pglast SQL/PL-pgSQL 파싱·AST 계약·정적 매트릭스·R2 USING/CASE AST·216조합 진리표·R3 preflight 계약·문서 의미 정합). 실행 테스트 아님 | `53cfac867099a3494ce27f3b87396263e6492c86658dada67e712d7e35bb56c5` |
 | `docs/jsa-role-boundary-candidate.md` | 이 문서 | — |
 
 기존 원문(`supabase/jsa_documents.sql`, `jsa_phase5_workflow.sql`, `jsa_eval_profiles.sql`, `member_roles.sql`, `supabase/README.md`)은
@@ -254,6 +259,27 @@ UPDATE 는 **갱신 전 기존 행(OLD, `USING`)** 과 **갱신 후 새 행(NEW,
 - 이 후보는 변경 불가 감사 로그·기업 결재(서명·승인자 지정·이력 보존)·역할 변경 즉시 무효화 기능을 제공하지 않는다.
   그런 요구는 별도 설계와 정책 결정이 필요한 미승인 범위다.
 
+### 5.8 R3 fail-closed 카탈로그 preflight (설치·롤백 전 상태 판별)
+
+릴리 `#8264049435` 지적: 후보는 `CREATE OR REPLACE FUNCTION` 과 `DROP POLICY IF EXISTS` 로 4개 이름을 쓰고, 롤백은 같은 이름을 무조건 지운다. 같은 이름·시그니처의 객체가 다른 소유자·정의·ACL 로 이미 있으면 적용이 덮어쓰고 롤백은 복원하지 못한다. 그래서 후보·롤백 SQL 모두 `begin;` 직후·모든 DDL/DROP 앞에 **읽기 전용 fail-closed 카탈로그 preflight `DO $$ … $$`** 를 둔다.
+
+| 구분 | 내용 |
+|---|---|
+| 읽는 카탈로그(읽기 전용, DDL/DML 없음) | `pg_proc`(소유자 `proowner` · 반환형 `prorettype` · 변동성 `provolatile` · `prosecdef` · 언어 `prolang` · 인자 `proargtypes`/`proargnames` · `proconfig` 의 `search_path=public, pg_temp` · 정규화한 `prosrc` 정의 · `proacl`/`acldefault`/`aclexplode` ACL), `pg_namespace`(public), `pg_roles`(현재 사용자·`authenticated`·`anon`·`service_role`), `pg_language`(sql), `pg_class`(`public.jsa_documents`), `pg_policy`(`polname` · `polrelid` · `polpermissive` · `polcmd` · `polroles` · `polqual` · `polwithcheck`), `pg_get_expr` 정규화 정책식, `to_regprocedure` 시그니처 판별 |
+| 후보 객체 4개 | 함수 `public.jsa_confirmed_role()`, `public.jsa_draft_only_state(text, jsonb)` + 정책 `jsa_documents_role_boundary_insert`, `jsa_documents_role_boundary_update` (같은 이름의 다른 시그니처(오버로드)도 충돌로 본다) |
+
+| 상태 | 판별 | 후보 SQL preflight | 롤백 SQL preflight |
+|---|---|---|---|
+| ① **Clean initial install** | 후보 이름 객체 0개 · 같은 이름 오버로드 0개 | 진행(설치) | `DROP IF EXISTS` no-op(이미 없음) |
+| ② **Exact known installed candidate** | 4개 모두 스키마·시그니처·소유자·정의·ACL·정책식이 정확히 일치 | 멱등 재적용 진행 | 후보가 만든 것으로 확인 → 삭제 진행 |
+| ③ **Unexpected / partial collision** | 일부만 존재(1~3개) · 소유자/정의/ACL/정책식 다름 · 같은 이름 다른 시그니처 | `RAISE EXCEPTION` → 트랜잭션 롤백, **변경 0건** | `RAISE EXCEPTION` → 삭제하지 않고 **삭제 0건** |
+
+- **비교 기준** — 동일 이름·시그니처라도 ① 소유자(`proowner` ≠ 현재 실행 역할) 또는 ② 정의(공백 정규화 후 `prosrc` 불일치) · 속성(`prorettype`·`provolatile`·`prosecdef`·`prolang`·`proargtypes`·`proargnames`·`proconfig`) 또는 ③ ACL(PUBLIC·`anon`·기타 역할에 EXECUTE, GRANT OPTION, `authenticated` EXECUTE 없음) 또는 ④ 정책식(`polpermissive`·`polcmd`·`polroles`·`polqual`·`polwithcheck`)이 다르면 덮어쓰지 않고 중단한다.
+- **정책식 정규화** — `pg_get_expr` 결과와 기대식에서 공백·괄호·큰따옴표·`public.` 접두를 제거하고 소문자로 바꿔 비교한다(`jsa_confirmed_role() is not null or jsa_draft_only_state(status, workflow)`). INSERT 정책은 `USING` 이 없어야 하고, UPDATE 정책은 `USING`·`WITH CHECK` 모두 이 식과 일치해야 한다.
+- **ACL 기대값** — `authenticated` EXECUTE(필수), PUBLIC·`anon` 없음, 함수 소유자와 Supabase 기본 권한이 남길 수 있는 `service_role` 외 다른 역할 없음, GRANT OPTION 없음.
+- **중단 보장** — preflight 가 `RAISE EXCEPTION` 을 내면 같은 트랜잭션(`begin; … commit;`)이 롤백되어 `CREATE OR REPLACE FUNCTION`·`DROP POLICY IF EXISTS`·`CREATE POLICY`·`GRANT/REVOKE`·`COMMENT` 어느 것도 남지 않는다. 카탈로그만 읽으므로 중단 시 변경은 정확히 **0건**이다.
+- **한계(미실행)** — 이 블록은 실제 PostgreSQL 엔진에서 실행해 검증하지 않았다(§10.3). 정적 검사는 ① pglast SQL 파서로 `DO` 문장 구문·AST, ② pglast PL/pgSQL 파서로 블록 본문 구문, ③ 카탈로그·ACL·정의·정책식 항목과 `RAISE EXCEPTION` 존재, ④ `DROP`/`CREATE` 보다 preflight 문장이 먼저인지, ⑤ 읽기 전용(DDL/DML 토큰 없음), ⑥ preflight 기대 함수 본문이 후보 SQL 의 실제 함수 본문과 같은지만 확인한다.
+
 ## 6. 자기관리 표시 워크플로 vs 기업 결재 (미승인)
 
 | 구분 | 자기관리 표시 워크플로 (self-managed display workflow) | 기업 결재 (enterprise approval) |
@@ -407,13 +433,13 @@ select d.id, d.user_id, coalesce(mp.role, '(프로필 없음)') as owner_role,
 
 ### 10.2 실행한 검증 — `python3 tests/jsa_role_boundary_candidate_check.py`
 
-결과: **통과 137 · 실패 0** (exit 0). 실행 테스트 20건은 「미실행」으로 별도 표시.
+결과: **통과 174 · 실패 0** (exit 0). 실행 테스트 20건은 「미실행」으로 별도 표시.
 
 검증 내용:
 
 1. **핀 고정** — 릴리 PR #79 R4 7개 blob 핀이 이 저장소 기준선 파일과 일치(blob SHA-1·sha256 이중).
-2. **실제 PostgreSQL 파서 구문 검증** — 후보 14문장·롤백 6문장·기준선 3파일이 pglast 파싱 성공.
-3. **변경 범위** — 문장 종류는 트랜잭션·함수 2·주석 2·권한 4·정책 DROP 2·정책 2뿐. 테이블·인덱스·트리거·뷰 변경 0, DML 0.
+2. **실제 PostgreSQL 파서 구문 검증** — 후보 15문장·롤백 7문장·기준선 3파일이 pglast 파싱 성공. R3 `DO` 블록 본문은 pglast PL/pgSQL 파서로도 구문 파싱 성공.
+3. **변경 범위** — 문장 종류는 트랜잭션·`DO` preflight 1·함수 2·주석 2·권한 4·정책 DROP 2·정책 2뿐. 테이블·인덱스·트리거·뷰 변경 0, DML 0.
    AST 의 테이블 참조는 `public.jsa_documents` 하나. 순수 코드에 금지 토큰(`hse_*`·다른 테이블·`jsa_eval_profiles`·DDL/DML) 0.
 4. **함수 계약** — `jsa_confirmed_role`: `text`, sql, stable, security definer, `search_path=public,pg_temp`, `public.member_profiles`
    직접 조회, 승인 역할 3종 IN, `auth.uid()` 일치, COALESCE/CASE 없음(폴백 없음), `LIMIT 1`.
@@ -429,7 +455,8 @@ select d.id, d.user_id, coalesce(mp.role, '(프로필 없음)') as owner_role,
 8. **R2 216조합 진리표 전수** — §7.1. 6 역할 × 6 OLD × 6 NEW = 216: 기준선 216 · R1 144 · R2 120 · 차이 24(미확인 역할 × 보호 OLD 4 × 기본초안 NEW 2).
    역할 강등·초안 정상 저장(12조합)·보호→초안 초기화 케이스를 별도로 검사.
 9. **문서·주석 의미 정합** — USING 0행 vs WITH CHECK 42501 분리, 문장(statement) 시작 스냅샷·소급 불가, 216/144/120/차이 24, U13/U14 갱신을 검사.
-10. 미실행 목록 출력.
+10. **R3 fail-closed preflight 계약(37개 신규)** — 후보·롤백 SQL 각 1개 `DO` 블록 AST, `begin` 직후·모든 DDL/DROP 보다 먼저 실행, PL/pgSQL 구문 파싱, `RAISE EXCEPTION`(ELOG ERROR) 전부 exception 레벨, `pg_proc`·`pg_policy`·`pg_class`·`pg_namespace`·`pg_roles`·`pg_language`·`prosecdef`·`prosrc`·`proconfig`·`proowner`·`proacl`·`aclexplode`·`polpermissive`·`polcmd`·`polroles`·`polqual`·`polwithcheck`·`pg_get_expr` 점검, 3상태 표지·분기 임계값(0/4/불일치)·오버로드 차단, 읽기 전용(DDL/DML 없음), 기대 함수 본문 = 실제 함수 본문(공백 정규화), 3상태 정적 모델 5케이스, §11.2 순서 교정·U02/U17 충돌 시나리오·`SECURITY INVOKER` 검토 항목 문서 정합.
+11. 미실행 목록 출력.
 
 ### 10.3 실행하지 못한 테스트 (미실행 — 통과로 세지 않음)
 
@@ -438,7 +465,7 @@ select d.id, d.user_id, coalesce(mp.role, '(프로필 없음)') as owner_role,
 실행해야 할 항목이다. (검증 스크립트가 같은 목록을 출력한다.)
 
 - [U01] 기준선 `jsa_documents.sql` → `jsa_phase5_workflow.sql` → `member_roles.sql` 적용 뒤 후보 적용(문법·의존성)
-- [U02] 후보 재적용(멱등) → 정책 6개(permissive 4 + restrictive 2)·함수 2개 그대로
+- [U02] clean install → 후보 재적용(멱등) → 롤백 → 정책 6개(permissive 4 + restrictive 2)·함수 2개 그대로 / 의도적으로 충돌하는 함수(같은 이름·시그니처, 다른 정의·소유자·ACL)와 정책을 심은 뒤 후보 적용 → `RAISE EXCEPTION` abort로 변경 0건(기존 객체·정책 불변, 새 객체 0)
 - [U03] `anon`: select/insert/update/delete 전부 거부(42501)
 - [U04] 승인 역할 A(member/admin/super_admin 각각): draft·reviewed·approved INSERT, 상태 전이 UPDATE 전부 허용
 - [U05] `pending` A: insert/update 기본 초안 상태(`draft` + `{}` / `{save}` / `{analysis,save}`) 허용
@@ -453,14 +480,15 @@ select d.id, d.user_id, coalesce(mp.role, '(프로필 없음)') as owner_role,
 - [U14] pending A 본인이 레거시 `reviewed` 행을 `draft` + `{}` 로 초기화 → R2 `USING` 필터로 0행(미확인 역할 초기화 차단) / 승인 역할 A 는 자기 레거시 `reviewed` 행을 `draft` + `{}` 로 초기화 허용 / 정리는 `service_role`·`postgres` 로만
 - [U15] `service_role`·`postgres`(소유자) 세션: 상태·워크플로 쓰기 허용(영향 없음)
 - [U16] `authenticated` 의 `jsa_confirmed_role()` 직접 호출 = 자기 역할만, `anon` 은 EXECUTE 거부
-- [U17] 롤백 실행 → 정책 4개·함수 0개 복귀, 기준선 동작과 동일
+- [U17] 롤백 실행 → 정책 4개·함수 0개 복귀, 기준선 동작과 동일 / exact known 설치 상태일 때만 삭제되고, 의도적으로 충돌하는 함수·정책(또는 일부만 남은 partial 상태)이 있으면 롤백도 `RAISE EXCEPTION` abort로 삭제 0건·기존 객체 불변
 - [U18] 적용 전후 기존 정책 4개 정의(`pg_policies`) 문자열 동일
 - [U19] 게스트(세션 없음) 브라우저 localStorage 문서 저장·열기 — DB 요청 0 (브라우저)
 - [U20] `js/jsa.js` `recToRow`(초안·reviewed) 와 `js/jsa-p45.js` `changeStatus`(4전이) 실제 payload 로 U04~U14 재현
 
 **미실행이 남기는 미확정**: PG 15~18 의 RESTRICTIVE 정책 결합 의미(이 설계의 핵심 가정)와 UPDATE `USING`(OLD) 필터가
-0행으로 끝나는지, `CASE` 가드가 비객체·NULL workflow 에서 실제로 예외 없이 false 를 돌려주는지는 문서·파서로만 확인했고 실행으로
-확인하지 않았다. 실행 전에는 「검증 완료」로 부르지 않는다. 릴리·레아가 PGlite 로 U01~U18 을 돌려 통과시키는 것이 다음 관문이다.
+0행으로 끝나는지, `CASE` 가드가 비객체·NULL workflow 에서 실제로 예외 없이 false 를 돌려주는지, 그리고 R3 `DO` preflight 가
+실제 카탈로그에서 clean / exact / partial·unknown collision 을 구분해 변경 0으로 중단하는지는 문서·파서로만 확인했고 실행으로
+확인하지 않았다. 실행 전에는 「검증 완료」로 부르지 않는다. 릴리·레아가 PGlite 로 U01~U20 을 돌려 통과시키는 것이 다음 관문이다.
 
 ## 11. 핀과 롤백 계획
 
@@ -472,16 +500,21 @@ select d.id, d.user_id, coalesce(mp.role, '(프로필 없음)') as owner_role,
 
 ### 11.2 적용 절차 (승인 후에만 — 이 Draft 는 하지 않음)
 
-1. §8 의 점검 쿼리 2개(읽기 전용)로 레거시 영향 확인 → 있으면 P-3 결정.
-2. Supabase SQL Editor(또는 psql)에서 `supabase/candidates/jsa_documents_role_boundary_candidate.sql` **파일 전체** 실행(1 트랜잭션).
-3. 확인: `pg_policies` 에 `jsa_documents` 정책 6행(기존 4 permissive= t + 후보 2 restrictive= f), `pg_proc` 에 함수 2행
-   (`prosecdef=t`, `proconfig` 에 `search_path`).
-4. 합성 계정으로 U01~U18 실행·기록(별도 검증 단계). 그 전까지 운영 반영 완료를 선언하지 않는다.
+**순서 교정(R3 · 릴리 `#8264049435`)**: ① 격리 엔진 시험 U01~U20 통과 → ② 별도 운영 승인 → ③ 읽기 전용 카탈로그 preflight/롤백 준비 확인 → ④ 적용. 격리 엔진 시험을 통과하기 전에는 운영 승인이나 적용을 요청하지 않는다.
+
+1. **격리 엔진 시험 먼저** — 합성 격리 DB(PGlite 또는 무료 로컬 PostgreSQL, 운영 DB 아님)에서 U01~U20 전체를 실행해 통과·기록한다(§10.3, U02·U17 의 의도적 충돌 abort 시나리오 포함). 통과 기록과 미해결 가정이 정리되기 전에는 다음 단계로 가지 않는다.
+2. **별도 운영 승인** — 격리 엔진 시험 결과와 §12 의 정책 결정(P-1~P-5)을 민기님·릴리가 검토해 운영 반영을 별도로 승인한다. 이 Draft 는 승인 전이다.
+3. **읽기 전용 카탈로그 preflight/롤백 준비** — §8 의 점검 쿼리 2개(읽기 전용)로 레거시 영향을 확인하고, 승인된 읽기 전용 계정으로 후보 SQL·롤백 SQL 의 fail-closed preflight 가 기대하는 3상태(Clean initial install / Exact known installed candidate / Unexpected·partial collision)와 실제 카탈로그가 일치하는지 미리 확인한다. 쓰기 0.
+4. **적용** — Supabase SQL Editor(또는 psql)에서 `supabase/candidates/jsa_documents_role_boundary_candidate.sql` **파일 전체** 실행(1 트랜잭션). `begin;` 직후의 `DO` preflight 가 모든 DDL 보다 먼저 실행되고, 충돌·부분 상태면 `RAISE EXCEPTION` 으로 변경 0건 중단된다.
+5. **확인** — `pg_policies` 에 `jsa_documents` 정책 6행(기존 4 permissive= t + 후보 2 restrictive= f), `pg_proc` 에 함수 2행(`prosecdef=t` for `jsa_confirmed_role`, `proconfig` 에 `search_path`), `proacl` ACL.
+6. **롤백 준비 확인** — 롤백 파일은 `begin;` 직후 preflight 로 후보가 설치한 정확한 상태(4객체 일치)일 때만 삭제하고, 불일치·부분 상태면 삭제 0건 중단한다.
 
 ### 11.3 롤백
 
 - 실행: `supabase/candidates/jsa_documents_role_boundary_candidate_rollback.sql` 파일 전체(1 트랜잭션).
-  후보가 더한 정책 2개 → 함수 2개만 제거한다. 기존 정책·권한·데이터는 후보가 건드리지 않았으므로 복원할 것이 없다.
+  `begin;` 직후 fail-closed preflight 가 후보 객체 4개가 이 후보가 설치한 정확한 정의·소유자·ACL·정책식과 일치하는지 검증하고,
+  일치할 때만 정책 2개 → 함수 2개를 제거한다. 불일치·partial 상태(unknown drift)면 `RAISE EXCEPTION` 으로 삭제 0건 중단한다.
+  기존 정책·권한·데이터는 후보가 건드리지 않았으므로 복원할 것이 없다.
 - 롤백 판단 기준(예): 실행 테스트에서 승인 역할 정상 흐름이 막히는 사례가 나오거나, 정책 결정 P-1·P-2 와 다른 방향으로
   바뀌거나, 운영 반영 후 오류가 확인될 때. 롤백은 데이터 손실이 없다.
 
@@ -493,7 +526,12 @@ select d.id, d.user_id, coalesce(mp.role, '(프로필 없음)') as owner_role,
 | P-2 | `approved`/`rejected` 를 기업 결재 **예약값**으로 돌릴지(승인 역할도 표시용으로 못 쓰게) | 승인 역할은 표시용으로 그대로 허용 | 지금은 기준선 보존. 기업 결재 설계 때 함께 결정 |
 | P-3 | 레거시 비확인 계정의 비초안 행 처리 | 읽기·삭제만 허용, 내용 수정·초안 초기화 거부(R2 `USING` 0행). 데이터는 유지 | §8 점검 결과 0행이면 불필요. 있으면 서비스 역할로 `draft`+`{}` 정리 또는 그대로 보존 |
 | P-4 | `jsa_eval_profiles` 역할 요구(A/B/C) | 변경 없음 | A 유지(지금). 「승인 회원만 계정 동기화」면 B 를 별도 후보로 |
-| P-5 | 실행 검증 환경(PGlite 무료 로컬 허용 등)과 운영 반영 승인 | 미실행·미반영·`RELEASE HOLD` | PGlite 무료 로컬로 U01~U18 실행 뒤 운영 반영 판단 |
+| P-5 | 실행 검증 환경(PGlite 무료 로컬 허용 등)과 운영 반영 승인 | 미실행·미반영·`RELEASE HOLD` | PGlite 무료 로컬로 U01~U20 실행 뒤 운영 반영 판단 |
+
+### 12.1 다음 격리 엔진 시험 전 확인 항목
+
+- **`public.jsa_confirmed_role()` `SECURITY INVOKER` 전환 검토 (릴리 `#8263470664`)** — Supabase 공식 RLS 지침은 노출 스키마(`public`)의 `SECURITY DEFINER` 함수를 권장하지 않는다. 현재 함수는 `auth.uid()` 로 본인 역할만 조회해 교차 계정 노출은 증명되지 않았고 본인 `member_profiles` SELECT 는 기준선 ACL/RLS 로 이미 허용되지만, **다음 격리 엔진 시험 전 확인**으로 ① `SECURITY INVOKER` + 명시적 `auth.uid()` 전환을 검토하고 ② 전환 시 승인 역할 허용 목록·프로필 없음(NULL)·역할 재귀/ACL 회귀가 없는지 U04~U16 으로 확인한다. **글로벌(공용) 함수(`hse_*`·`hse_my_role()`)는 무변경**이며, 전환 여부는 이 후보의 후속 보완 범위다(이 Draft 는 `SECURITY DEFINER` 유지).
+- **R3 preflight 엔진 실행** — `DO` preflight 는 아직 실제 PostgreSQL 에서 실행하지 않았다(§10.3). 격리 엔진 시험에서 clean install·exact reapply·partial/unknown collision abort·overload abort 를 U02·U17 로 확인한다.
 
 ## 13. 재현
 
@@ -503,6 +541,8 @@ python3 tests/jsa_role_boundary_candidate_check.py
 
 ## 14. 참고
 
+- Issue #23 댓글 `#8264049435` — R3 fail-closed preflight·§11.2 순서 교정 요청 원문(릴리, `ROLLBACK / MIGRATION PREFLIGHT GATE · TARGETED STATIC FOLLOW-UP`)
+- Issue #23 댓글 `#8263470664` — PR #88 R2 정적 통과·`SECURITY INVOKER` 전환 검토 권고 원문(릴리, `ENGINE HOLD`)
 - Issue #23 댓글 `#8262201759` — R1 범위 지시(릴리)
 - Issue #23 댓글 `#8262833498` — R2 보완 요청 원문(릴리, `OLD-TO-NEW GATE CORRECTION · HOLD`): UPDATE `USING` OLD 보호·CASE 가드·0행 vs 42501·216조합 진리표 요구
 - Issue #23 댓글 `#8261802552` — PR #79 R4 7개 blob 독립 대조 원문(릴리, `INDEPENDENT STATIC INTAKE · HOLD`)

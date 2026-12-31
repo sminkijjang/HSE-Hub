@@ -12,6 +12,10 @@
    · R2 보완 검사 — RESTRICTIVE UPDATE 의 USING(OLD 행) 판정식 AST, jsa_draft_only_state 의
      CASE 가드 AST, 6 역할 × 6 OLD × 6 NEW = 216조합 진리표 전수, 0행(USING) vs 42501(WITH CHECK)·
      문장 스냅샷 한계 문서·주석 정합을 검사한다.
+   · R3 보완 검사 — 후보/롤백 SQL 의 fail-closed 카탈로그 preflight DO 블록이 실제 PostgreSQL 파서와
+     PL/pgSQL 파서로 파싱되는지, pg_proc/pg_policy·정의·ACL·정책식·RAISE EXCEPTION 검사, DDL(DROP/CREATE)보다
+     preflight 가 먼저인지, 읽기 전용인지, 기대 함수 본문이 실제 함수 정의와 일치하는지, §11.2 순서 교정·
+     U02/U17 충돌 시나리오·role-helper 검토 항목 문서 정합을 검사한다.
 
  무엇을 「실행하지 않았나」 (아래 Unexecuted 섹션에 그대로 출력)
    · 실제 PostgreSQL 엔진에서의 RLS · 함수 실행 테스트. 이 환경에는 PostgreSQL 서버가 없고
@@ -196,7 +200,7 @@ check("기준선 jsa_eval_profiles.sql 파싱 성공", len(base_eval_stmts) > 0,
 # ══════════════════════════════════════════════════════════════ 3. 후보 문장 목록
 section("3. 후보가 바꾸는 객체 — JSA 전용 함수 2개 + RESTRICTIVE 정책 2개만")
 cand_types = [type(s).__name__ for s in cand_stmts]
-allowed_types = {"TransactionStmt", "CreateFunctionStmt", "CommentStmt", "GrantStmt", "DropStmt", "CreatePolicyStmt"}
+allowed_types = {"TransactionStmt", "DoStmt", "CreateFunctionStmt", "CommentStmt", "GrantStmt", "DropStmt", "CreatePolicyStmt"}
 check("허용 문장 종류만 사용", set(cand_types) <= allowed_types, ", ".join(sorted(set(cand_types))))
 check("테이블 변경 문장 없음(ALTER/CREATE TABLE·INDEX·TRIGGER·VIEW)", not any(
     t in cand_types for t in ("AlterTableStmt", "CreateStmt", "IndexStmt", "CreateTrigStmt", "ViewStmt", "CreateTableAsStmt")
@@ -495,7 +499,7 @@ check("기준선 jsa_eval_profiles 정책 4개 그대로(후보가 건드리지 
 # ══════════════════════════════════════════════════════════════ 6. 롤백 계약
 section("6. 롤백 계약 — 후보가 더한 것만 의존성 역순으로 제거")
 roll_types = [type(s).__name__ for s in roll_stmts]
-check("롤백 문장 종류 = TransactionStmt·DropStmt 뿐", set(roll_types) == {"TransactionStmt", "DropStmt"},
+check("롤백 문장 종류 = TransactionStmt·DoStmt·DropStmt 뿐", set(roll_types) == {"TransactionStmt", "DoStmt", "DropStmt"},
       ", ".join(sorted(set(roll_types))))
 check("롤백 트랜잭션 begin…commit", [s.kind for s in roll_stmts if isinstance(s, ast.TransactionStmt)] == [0, 2])
 r_drops = [s for s in roll_stmts if isinstance(s, ast.DropStmt)]
@@ -515,6 +519,178 @@ check("롤백은 테이블·데이터를 지우지 않음", not any(t in roll_ty
 roll_code = strip_sql_noncode(roll_text)
 check("롤백 금지 토큰 0건",
       not any(t in roll_code for t in ("drop table", "truncate", "delete from", "alter table", "update public.", "jsa_eval_profiles", "hse_")) and "member_profiles" not in roll_code)
+
+
+# ══════════════════════════════════════════════════════════════ 6-R3. R3 preflight 계약
+section("6-R3. R3 fail-closed 카탈로그 preflight — 후보·롤백 DO 블록 계약")
+
+
+def do_bodies(stmts):
+    out = []
+    for s in stmts:
+        if isinstance(s, ast.DoStmt):
+            for a in s.args or []:
+                if a.defname == "as" and isinstance(a.arg, ast.String):
+                    out.append(a.arg.sval)
+    return out
+
+
+def normalize_ws(text):
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def sql_literal(s):
+    return "'" + s.replace("'", "''") + "'"
+
+
+def collect_plpgsql(node, key, acc=None):
+    if acc is None:
+        acc = []
+    if isinstance(node, dict):
+        for k, v in node.items():
+            if k == key:
+                acc.append(v)
+            collect_plpgsql(v, key, acc)
+    elif isinstance(node, list):
+        for x in node:
+            collect_plpgsql(x, key, acc)
+    return acc
+
+
+def parse_plpgsql_do(body):
+    try:
+        return pglast.parse_plpgsql("do $$" + body + "$$;"), None
+    except Exception as e:  # pragma: no cover
+        return None, str(e).splitlines()[0]
+
+
+def body_is_read_only(body):
+    """DO 본문에서 문자열 리터럴·주석을 제거한 뒤 DDL/DML 키워드가 없는지(카탈로그 읽기 전용)."""
+    b = re.sub(r"'(?:[^']|'')*'", " ", body)
+    b = re.sub(r"--[^\n]*", " ", b)
+    return not re.search(r"\b(drop|create|alter|grant|revoke|insert|update|delete|truncate)\b", b, re.I)
+
+
+cand_dos = do_bodies(cand_stmts)
+roll_dos = do_bodies(roll_stmts)
+check("후보 SQL에 DO preflight 블록 정확히 1개", len(cand_dos) == 1, str(len(cand_dos)))
+check("롤백 SQL에 DO preflight 블록 정확히 1개", len(roll_dos) == 1, str(len(roll_dos)))
+cand_do = cand_dos[0] if cand_dos else ""
+roll_do = roll_dos[0] if roll_dos else ""
+
+# ① 위치 — begin 직후, 모든 DDL(DROP·CREATE·GRANT·COMMENT)보다 먼저 실행
+cand_begin_i = next((i for i, s in enumerate(cand_stmts)
+                     if isinstance(s, ast.TransactionStmt) and int(s.kind) == 0), -1)
+cand_commit_i = next((i for i, s in enumerate(cand_stmts)
+                      if isinstance(s, ast.TransactionStmt) and int(s.kind) == 2), -1)
+cand_do_i = next((i for i, s in enumerate(cand_stmts) if isinstance(s, ast.DoStmt)), -1)
+cand_ddl_i = min((i for i, s in enumerate(cand_stmts) if isinstance(
+    s, (ast.CreateFunctionStmt, ast.CommentStmt, ast.GrantStmt, ast.DropStmt, ast.CreatePolicyStmt))), default=-1)
+check("후보: preflight DO 가 begin 직후·트랜잭션 안에서 모든 DDL 보다 먼저 실행",
+      cand_begin_i != -1 and cand_do_i == cand_begin_i + 1 and cand_ddl_i != -1 and cand_do_i < cand_ddl_i < cand_commit_i,
+      f"begin={cand_begin_i} do={cand_do_i} first_ddl={cand_ddl_i} commit={cand_commit_i}")
+check("후보: CREATE OR REPLACE FUNCTION·DROP POLICY IF EXISTS 보다 preflight 가 앞선다",
+      cand_do_i < min(i for i, s in enumerate(cand_stmts)
+                      if isinstance(s, (ast.CreateFunctionStmt, ast.DropStmt))))
+
+roll_begin_i = next((i for i, s in enumerate(roll_stmts)
+                     if isinstance(s, ast.TransactionStmt) and int(s.kind) == 0), -1)
+roll_commit_i = next((i for i, s in enumerate(roll_stmts)
+                      if isinstance(s, ast.TransactionStmt) and int(s.kind) == 2), -1)
+roll_do_i = next((i for i, s in enumerate(roll_stmts) if isinstance(s, ast.DoStmt)), -1)
+roll_drop_i = min((i for i, s in enumerate(roll_stmts) if isinstance(s, ast.DropStmt)), default=-1)
+check("롤백: preflight DO 가 begin 직후·트랜잭션 안에서 모든 DROP 보다 먼저 실행",
+      roll_begin_i != -1 and roll_do_i == roll_begin_i + 1 and roll_drop_i != -1 and roll_do_i < roll_drop_i < roll_commit_i,
+      f"begin={roll_begin_i} do={roll_do_i} first_drop={roll_drop_i} commit={roll_commit_i}")
+
+# ② PL/pgSQL 구문 파싱(pglast parse_plpgsql — 실제 PostgreSQL PL/pgSQL 파서)
+cand_plp, cand_plp_err = parse_plpgsql_do(cand_do)
+roll_plp, roll_plp_err = parse_plpgsql_do(roll_do)
+check("후보 preflight DO 본문 PL/pgSQL 구문 파싱 성공(pglast)", cand_plp is not None, cand_plp_err or "")
+check("롤백 preflight DO 본문 PL/pgSQL 구문 파싱 성공(pglast)", roll_plp is not None, roll_plp_err or "")
+
+cand_raises = collect_plpgsql(cand_plp or [], "PLpgSQL_stmt_raise")
+roll_raises = collect_plpgsql(roll_plp or [], "PLpgSQL_stmt_raise")
+check("후보 preflight: RAISE EXCEPTION(ELOG ERROR=21) 전부 exception 레벨",
+      len(cand_raises) >= 3 and all(r.get("elog_level") == 21 for r in cand_raises),
+      f"{len(cand_raises)}개 레벨={[r.get('elog_level') for r in cand_raises]}")
+check("롤백 preflight: RAISE EXCEPTION(ELOG ERROR=21) 전부 exception 레벨",
+      len(roll_raises) >= 3 and all(r.get("elog_level") == 21 for r in roll_raises),
+      f"{len(roll_raises)}개 레벨={[r.get('elog_level') for r in roll_raises]}")
+
+# ③ 카탈로그·정의·ACL·정책식 점검 항목
+REQ_CATALOG_TERMS = [
+    "pg_proc", "pg_policy", "pg_class", "pg_namespace", "pg_roles", "pg_language",
+    "prosecdef", "prosrc", "proconfig", "proowner", "proacl", "acldefault", "aclexplode",
+    "polname", "polrelid", "polpermissive", "polcmd", "polroles", "polqual", "polwithcheck",
+    "pg_get_expr", "to_regprocedure",
+]
+miss_c = [t for t in REQ_CATALOG_TERMS if t not in cand_do]
+check("후보 preflight: pg_proc/pg_policy + 소유자·정의(prosrc)·prosecdef·ACL·정책식 점검", not miss_c,
+      "누락: " + ", ".join(miss_c) if miss_c else "전부 포함")
+miss_r = [t for t in REQ_CATALOG_TERMS if t not in roll_do]
+check("롤백 preflight: pg_proc/pg_policy + 소유자·정의(prosrc)·prosecdef·ACL·정책식 점검", not miss_r,
+      "누락: " + ", ".join(miss_r) if miss_r else "전부 포함")
+
+for label, body in (("후보", cand_do), ("롤백", roll_do)):
+    low = body.lower()
+    check(f"{label} preflight: 3상태 표지(clean initial install · exact known · unexpected · partial) 명시",
+          all(t in low for t in ("clean initial install", "exact known", "unexpected", "partial")))
+    check(f"{label} preflight: DDL/DML 없음(카탈로그 읽기 전용)", body_is_read_only(body))
+    check(f"{label} preflight: RAISE EXCEPTION 으로 중단·변경 0/삭제 0 명시",
+          "raise exception" in low and ("변경 0" in body or "삭제 0" in body))
+    check(f"{label} preflight: 후보 함수 2개·정책 2개 이름 정확히 참조",
+          all(t in body for t in ("jsa_confirmed_role", "jsa_draft_only_state",
+                                  "jsa_documents_role_boundary_insert", "jsa_documents_role_boundary_update")))
+    check(f"{label} preflight: 정규화 기대 정책식·search_path·authenticated ACL 검사 포함",
+          all(t in body for t in (
+              "'public.jsa_confirmed_role() is not null or public.jsa_draft_only_state(status, workflow)'",
+              "search_path=public,pg_temp", "array[v_auth]", "privilege_type = 'EXECUTE'",
+              "polpermissive = false", "polqual", "polwithcheck")))
+    check(f"{label} preflight: 3상태 분기 임계값(0/4/불일치) 코드 존재",
+          all(t in body for t in ("v_total = 0", "v_total < 4", "v_bad <> ''")))
+
+# ④ preflight 기대 함수 본문 = 후보 SQL 실제 함수 본문(공백 정규화 후) — 설치 정의와 검증식의 드리프트 방지
+func_bodies_r3 = {}
+for f in cand_funcs:
+    for o in f.options:
+        if o.defname == "as" and o.arg:
+            func_bodies_r3[names_of(f.funcname)[-1]] = normalize_ws(o.arg[0].sval)
+ok_c = all(sql_literal(b) in cand_do for b in func_bodies_r3.values()) and len(func_bodies_r3) == 2
+check("후보 preflight 기대 함수 본문 = 후보 SQL 실제 함수 본문(공백 정규화)", ok_c,
+      ", ".join(sorted(func_bodies_r3)))
+ok_r = all(sql_literal(b) in roll_do for b in func_bodies_r3.values()) and len(func_bodies_r3) == 2
+check("롤백 preflight 기대 함수 본문 = 후보 SQL 실제 함수 본문(공백 정규화)", ok_r,
+      ", ".join(sorted(func_bodies_r3)))
+check("후보·롤백 preflight 기대 본문 동일(롤백이 후보가 만든 정의만 지우도록)", cand_do.count("select mp.role from public.member_profiles mp") >= 1
+      and roll_do.count("select mp.role from public.member_profiles mp") >= 1
+      and cand_do.count("jsonb_typeof(p_workflow) = ''object''") >= 1
+      and roll_do.count("jsonb_typeof(p_workflow) = ''object''") >= 1)
+
+# ⑤ 3상태 판정 모델(정적) — 카탈로그에서 읽은 개수/불일치에 따른 결정
+
+def preflight_decision(found_total, bad_detail, overload):
+    if overload:
+        return "abort"
+    if found_total == 0:
+        return "proceed"
+    if found_total < 4:
+        return "abort"
+    if bad_detail:
+        return "abort"
+    return "proceed"
+
+
+TRI_STATES = [
+    ("clean initial install(0객체)", 0, "", False, "proceed"),
+    ("exact known candidate(4객체 일치)", 4, "", False, "proceed"),
+    ("partial collision(1~3객체)", 2, "", False, "abort"),
+    ("unexpected collision(4객체 중 정의·소유자·ACL·정책식 불일치)", 4, "function jsa_confirmed_role: owner/definition mismatch; ", False, "abort"),
+    ("overload collision(같은 이름 다른 시그니처)", 4, "", True, "abort"),
+]
+check("preflight 3상태 정적 모델 5케이스 — clean·exact 만 진행, partial·unexpected·overload 는 중단",
+      all(preflight_decision(n, bad, ov) == want for _, n, bad, ov, want in TRI_STATES)
+      and sum(1 for *_, w in TRI_STATES if w == "proceed") == 2)
 
 
 # ══════════════════════════════════════════════════════════════ 7. 결정 매트릭스(정적 유도)
@@ -772,7 +948,7 @@ U_TEXT = """  · 이 환경 확인 결과: psql 18.7 클라이언트만 있고 p
   · 아래 항목은 PGlite 또는 무료 로컬 PostgreSQL 이 준비된 뒤 합성 격리 DB에서 실행해야 한다:
 
     [U01] 기준선 jsa_documents.sql + jsa_phase5_workflow.sql + member_roles.sql 적용 → 후보 적용(문법·의존성)
-    [U02] 후보 재적용(멱등) → 정책 6개(permissive 4 + restrictive 2)·함수 2개 그대로
+    [U02] clean install → 후보 재적용(멱등) → 롤백 → 정책 6개(permissive 4 + restrictive 2)·함수 2개가 초기 설치 그대로인지 확인 / 재적용 없이 두 번째 적용도 동일. + 의도적으로 충돌하는 함수(같은 이름·시그니처, 다른 정의/소유자/ACL)와 정책(같은 이름, 다른 표현식)을 심은 뒤 후보 적용 → RAISE EXCEPTION abort로 변경 0건(기존 객체 그대로, 정책·함수 추가 없음)
     [U03] anon: select/insert/update/delete 전부 거부(42501)
     [U04] 승인 역할 A(member/admin/super_admin 각각): insert draft·insert reviewed·insert approved·update 상태 전이 전부 허용
     [U05] pending A: insert/update 기본 초안 상태(draft + {} / {save} / {analysis,save}) 허용
@@ -787,7 +963,7 @@ U_TEXT = """  · 이 환경 확인 결과: psql 18.7 클라이언트만 있고 p
     [U14] pending A 본인이 레거시 reviewed 행을 draft+{} 로 초기화 → R2 USING 필터로 0행(미확인 역할 초기화 차단) / 승인 역할 A 는 자기 레거시 reviewed 행을 draft+{} 로 초기화 허용 / 정리는 service_role·postgres 로만
     [U15] service_role 및 postgres(테이블 소유자) 세션: 정책 우회로 상태·워크플로 쓰기 허용(영향 없음)
     [U16] authenticated 의 jsa_confirmed_role() 직접 호출 = 자기 역할만, anon 은 EXECUTE 거부
-    [U17] 후보 롤백 실행 → 정책 4개·함수 0개로 복귀, 기준선 동작과 동일
+    [U17] 롤백 실행 → 정책 4개·함수 0개로 복귀, 기준선 동작과 동일 / exact known 설치 상태에서만 삭제되고, 의도적으로 충돌하는 함수·정책(또는 일부만 남은 partial 상태)이 있으면 롤백도 RAISE EXCEPTION abort로 삭제 0건·기존 객체 불변 확인
     [U18] 후보 적용 전후 기존 정책 4개 정의(pg_policies) 문자열 동일
     [U19] 게스트(세션 없음) 브라우저 localStorage 문서 저장·열기 — 클라이언트 변경 0, DB 요청 0 (브라우저 테스트)
     [U20] js/jsa.js recToRow(초안·reviewed)와 js/jsa-p45.js changeStatus(4전이) 실제 payload 로 U04~U14 재현"""
@@ -817,6 +993,33 @@ ok, d = has_terms(docs_text, ["U13", "U14", "초기화 차단"])
 check("문서: U13/U14 설명을 R2 「미확인 역할 초기화 차단」 기준으로 갱신", ok, d)
 ok, d = has_terms(docs_text, ["R2", "#8262833498"])
 check("문서: R2 보완 출처(릴리 #8262833498) 기재", ok and "초기화 차단" in U_TEXT, d)
+
+
+# ══════════════════════════════════════════════════════════════ 8-R3. R3 문서 의미 정합
+section("8-R3. R3 문서 의미 정합 — §11.2 순서 교정 · U02/U17 충돌 시나리오 · role-helper 검토 항목")
+check("문서·후보·롤백 주석에 R3 출처(#8264049435) 기재",
+      all("#8264049435" in t for t in (docs_text, cand_text, roll_text)))
+sec112 = docs_text.split("### 11.2")[1].split("### 11.3")[0] if "### 11.2" in docs_text and "### 11.3" in docs_text else ""
+check("§11.2 존재", bool(sec112))
+check("§11.2: 격리 엔진 시험 U01~U20 이 운영 승인·SQL Editor 적용보다 먼저",
+      bool(sec112) and "U01~U20" in sec112 and "격리" in sec112
+      and "운영 승인" in sec112 and "SQL Editor" in sec112
+      and sec112.index("U01~U20") < sec112.index("운영 승인") < sec112.index("SQL Editor"))
+check("§11.2: 읽기 전용 카탈로그 preflight/롤백 준비 단계가 적용 앞에 기재",
+      bool(sec112) and "preflight" in sec112 and "롤백" in sec112
+      and sec112.index("preflight") < sec112.index("SQL Editor"))
+check("문서에 옛 순서(운영 적용 2단계 → 합성 계정 U01~U18 4단계) 없음",
+      "합성 계정으로 U01~U18" not in docs_text and "4. 합성 계정으로" not in docs_text)
+ok, d = has_terms(docs_text, ["U02", "U17", "clean install", "멱등", "의도적", "충돌", "변경 0", "삭제 0"])
+check("문서: U02/U17 에 clean install → 재적용(멱등) → 롤백 + 의도적 충돌 시 변경 0건 abort 시나리오 기재", ok, d)
+ok, d = has_terms(docs_text, ["SECURITY INVOKER", "jsa_confirmed_role", "다음 격리 엔진 시험 전 확인", "#8263470664", "글로벌", "무변경"])
+check("문서: jsa_confirmed_role() SECURITY INVOKER 전환 검토를 「다음 격리 엔진 시험 전 확인 항목」으로 명시(글로벌 함수 무변경)", ok, d)
+ok, d = has_terms(docs_text, ["Clean initial install", "Exact known", "Unexpected", "partial", "RAISE EXCEPTION", "fail-closed"])
+check("문서: preflight 3상태·RAISE EXCEPTION·fail-closed 기재", ok, d)
+ok, d = has_terms(docs_text, ["pg_proc", "pg_policy", "pg_class", "pg_roles", "prosecdef", "prosrc", "proacl", "polpermissive", "polcmd", "polroles", "polqual", "polwithcheck"])
+check("문서: preflight 가 점검하는 카탈로그·ACL·정책식 열 기재", ok, d)
+ok, d = has_terms(U_TEXT, ["U02", "U17", "의도적", "충돌", "변경 0", "삭제 0"])
+check("미실행 목록(U_TEXT): U02/U17 충돌·abort 시나리오 포함", ok, d)
 
 
 # ══════════════════════════════════════════════════════════════ 9. 실행하지 못한 테스트
