@@ -3041,7 +3041,7 @@
 
   function buildFromScratch(ExcelJS, doc, blank) {
     var wb = new ExcelJS.Workbook();
-    wb.creator = 'HSE Insight Hub — AI 위험성평가';
+    wb.creator = 'K HSE insight HUB — AI 위험성평가';
     wb.created = new Date();
     var ws = wb.addWorksheet('JSA', {
       pageSetup: {

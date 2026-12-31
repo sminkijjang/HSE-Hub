@@ -1123,7 +1123,7 @@
           '<div class="rounded-xl bg-slate-50 border border-slate-200 p-3"><p class="text-[10.5px] font-black text-slate-500">수료 기준</p><p class="text-[12.5px] font-extrabold text-navy-900 mt-0.5">' + (c.tracks && c.tracks.length ? '선택한 트랙 교시 이수' : '전 교시 이수') + ' + 퀴즈 합격</p><p class="text-[10.5px] text-slate-500 mt-1" id="orientQuizRule">' + esc(qm ? ('교시당 ' + qm.text) : '교시 확인 퀴즈 · 기준은 교시 슬라이드에 표시') + '</p></div>' +
           '<div class="rounded-xl bg-slate-50 border border-slate-200 p-3"><p class="text-[10.5px] font-black text-slate-500">평가·이수</p><p class="text-[12.5px] font-extrabold text-navy-900 mt-0.5">슬라이드 학습 후 확인 퀴즈</p><p class="text-[10.5px] text-slate-500 mt-1">진도 자동 저장</p></div>' +
         '</div>' +
-        '<p class="mt-3 text-[11.5px] text-slate-500 leading-relaxed">' + esc(ori.notice || 'HSE Insight Hub 자체 온라인 안전보건교육입니다.') + '</p>' +
+        '<p class="mt-3 text-[11.5px] text-slate-500 leading-relaxed">' + esc(ori.notice || 'K HSE insight HUB 자체 온라인 안전보건교육입니다.') + '</p>' +
         (_isSpecial(c) ? '<p class="mt-1.5 text-[11.5px] ' + (isCommonCredited() ? 'text-emerald-700 font-bold' : 'text-slate-600') + '">' + (isCommonCredited() ? '✓ 공통 8교시가 이미 인정되어 제9교시(작업별 전문)부터 학습하면 16시간 수료증이 발급됩니다.' : '공통 8교시(채용 시 교육 내용)를 먼저 이수하면 이후 다른 특별교육에서 공통 8교시가 자동 인정됩니다.') + '</p>' : '') +
       '</div>';
 
@@ -2754,7 +2754,7 @@
           : (c.id === 'hire8' ? '산업안전보건법 제29조 · 시행규칙 별표 4' : '산업안전보건법 제29조 · 시행규칙 별표 5');
     return '<div class="cert-sheet"><div class="cert-inner"><div class="cert-inner2">' +
       '<div style="display:flex;justify-content:space-between;align-items:flex-start"><div>' +
-        '<p class="cert-kicker">HSE INSIGHT HUB · SAFETY EDUCATION</p>' +
+        '<p class="cert-kicker">K HSE insight HUB · SAFETY EDUCATION</p>' +
         '<p class="cert-sub">산업안전보건법 제29조 · 시행규칙 제26조 및 별표 4·5</p></div>' +
         '<div class="cert-seal">HSE<br>EDU<br>CERT</div></div>' +
       '<div style="text-align:center;margin-top:22px"><p class="cert-title">수 료 증</p><p class="cert-sub">CERTIFICATE OF COMPLETION</p></div>' +
@@ -2771,7 +2771,7 @@
         '</table></div>' +
       '<div style="display:flex;justify-content:space-between;align-items:flex-end;gap:28px;margin-top:auto;padding-top:14px">' +
         '<div><p class="cert-no">발급일 ' + esc(rec.issued) + '</p><p class="cert-no" style="margin-top:3px">발급번호 ' + esc(rec.no) + '</p></div>' +
-        '<div style="text-align:center"><p style="font-size:12.5px;color:#334155;margin-bottom:5px">HSE Insight Hub 안전보건교육 LMS</p><p style="font-size:11px;color:#94A3B8">개인 학습 이수 확인용 · 회사 공식 증빙은 사내 절차로 발급</p></div>' +
+        '<div style="text-align:center"><p style="font-size:12.5px;color:#334155;margin-bottom:5px">K HSE insight HUB 안전보건교육 LMS</p><p style="font-size:11px;color:#94A3B8">개인 학습 이수 확인용 · 회사 공식 증빙은 사내 절차로 발급</p></div>' +
       '</div></div></div></div>';
   }
   function printCert() {
@@ -2975,7 +2975,7 @@
   }
   function pptFooter(s, page) {
     pptBox(s, { x: 0, y: 5.40, w: 10, h: 0.008, fill: P.line });
-    pptTxt(s, 'HSE Insight Hub 온라인 안전보건교육', { x: 0.42, y: 5.44, w: 6.2, h: 0.17, size: 6.8, color: '94A3B8' });
+    pptTxt(s, 'K HSE insight HUB 온라인 안전보건교육', { x: 0.42, y: 5.44, w: 6.2, h: 0.17, size: 6.8, color: '94A3B8' });
     pptTxt(s, String(page), { x: 9.0, y: 5.44, w: 0.58, h: 0.17, size: 6.8, color: '94A3B8', align: 'right' });
   }
   /* 표 셀 줄바꿈 — 뷰어(파워포인트·LibreOffice)에 따라 표 셀 자동 줄바꿈이 다르게 처리되므로
@@ -3105,7 +3105,7 @@
     var c = ctx.course, s = pptx.addSlide();
     s.background = { color: P.navy };
     pptBox(s, { x: 0, y: 0, w: 10, h: 0.09, fill: P.orange });
-    pptTxt(s, 'HSE INSIGHT HUB · SAFETY EDUCATION', { x: 0.42, y: 0.52, w: 6.0, h: 0.24, size: 8.5, color: P.amber, bold: true, spacing: 2.2 });
+    pptTxt(s, 'K HSE insight HUB · SAFETY EDUCATION', { x: 0.42, y: 0.52, w: 6.0, h: 0.24, size: 8.5, color: P.amber, bold: true, spacing: 2.2 });
     pptTxt(s, '안전보건교육 교안', { x: 0.42, y: 0.86, w: 5.2, h: 0.30, size: 12.5, color: 'CBD5E1', spacing: 1.2 });
     var titleTxt = String(ctx.label || c.title || '');
     var titleSize = titleTxt.length > 26 ? 21 : (titleTxt.length > 18 ? 25 : 30);
@@ -3126,7 +3126,7 @@
       bx += w + 0.10;
     });
     pptTxt(s, '근거 · 산업안전보건법 제29조 · 시행규칙 제26조 및 별표 4·5', { x: 0.42, y: 3.22, w: 5.5, h: 0.24, size: 8.5, color: '94A3B8' });
-    pptTxt(s, '본 교안은 HSE Insight Hub 자체 온라인 안전보건교육 자료입니다. 법정 교육기관 지정·위탁 과정이 아니며, 회사 공식 이수 증빙은 사내 절차로 발급합니다.', { x: 0.42, y: 3.62, w: 5.45, h: 0.62, size: 7.5, color: '94A3B8', lsm: 1.2 });
+    pptTxt(s, '본 교안은 K HSE insight HUB 자체 온라인 안전보건교육 자료입니다. 법정 교육기관 지정·위탁 과정이 아니며, 회사 공식 이수 증빙은 사내 절차로 발급합니다.', { x: 0.42, y: 3.62, w: 5.45, h: 0.62, size: 7.5, color: '94A3B8', lsm: 1.2 });
     pptTxt(s, '생성일 ' + new Date().toISOString().slice(0, 10) + ' · 발표자 노트에 강사 해설 수록', { x: 0.42, y: 4.36, w: 5.5, h: 0.22, size: 7.5, color: '64748B' });
 
     /* 우측 현장 이미지 — 오렌지 프레임 + 둥근 모서리 */
@@ -3781,8 +3781,8 @@
     }
     var pptx = new window.PptxGenJS();
     pptx.layout = 'LAYOUT_16x9';
-    pptx.author = 'HSE Insight Hub';
-    pptx.company = 'HSE Insight Hub';
+    pptx.author = 'K HSE insight HUB';
+    pptx.company = 'K HSE insight HUB';
     pptx.subject = '안전보건교육 교안';
     pptx.title = info.label + ' 교안';
 
