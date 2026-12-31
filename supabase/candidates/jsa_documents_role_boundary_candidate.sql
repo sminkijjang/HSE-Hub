@@ -1,6 +1,18 @@
 -- ============================================================================
 -- HSE-Hub AI JSA — 서버 역할 경계(role boundary) 후보 · jsa_documents 상태/워크플로 변경
---   2027-01-01 · 오프라인 초안(Draft PR) · 운영 DB 미적용 · 무료(0원)
+--   2027-01-01 · 오프라인 초안(Draft PR #88) · 운영 DB 미적용 · 무료(0원)
+--   R2 보완(2027-01-01 · Issue #23 댓글 #8262833498 대응):
+--     · RESTRICTIVE UPDATE 의 USING 도 「확인된 승인 역할 OR 기본 초안 상태」로 강화 —
+--       갱신 전 기존 행(OLD, USING)과 갱신 후 새 행(NEW, WITH CHECK)을 모두 검사한다.
+--       → 미확인 역할(pending/suspended/프로필 없음)이 기존 reviewed/approved/rejected 또는
+--         표시 워크플로 키가 든 draft 행(보호 행)을 draft+{} 로 초기화해 표시 이력을 지우는
+--         경로를 막는다.
+--     · jsa_draft_only_state 는 CASE 가드로 비객체 workflow(스칼라·배열·문자열)와 NULL 에서
+--       jsonb 빼기 연산(-)을 실행하지 않고 결정적 false 를 반환한다(예외 없음).
+--     · UPDATE 차단 의미 구분: USING 불통과 = 그 행이 갱신 대상에서 필터됨(0행, SQL 오류 아님) /
+--       WITH CHECK 불통과 = SQLSTATE 42501 (new row violates row-level security policy).
+--     · 역할 판정(jsa_confirmed_role)은 문장(statement) 시작 시점 스냅샷의 member_profiles 를 읽는다.
+--       이미 진행 중인 트랜잭션·문장의 판정을 소급해 취소하지 못한다(감사·기업 결재 미포함).
 --
 --   무엇을 하나
 --     · public.jsa_documents 의 기존 permissive 정책 4개(select/insert/update/delete_own)와
@@ -68,20 +80,24 @@ comment on function public.jsa_confirmed_role() is
 
 -- 1-2. 그 상태가 「기본 초안 상태」인가 —
 --      status = 'draft' + workflow 가 JSON 객체 + 최상위 키가 analysis · save 뿐.
+--      CASE 가드: status/workflow 가 NULL 이거나 workflow 가 객체가 아니면(스칼라·배열·문자열·null)
+--      jsonb 빼기 연산(-)을 실행하지 않고 ELSE false 로 결정적 false 를 돌려준다(예외 없음).
 create or replace function public.jsa_draft_only_state(p_status text, p_workflow jsonb)
 returns boolean
 language sql
 stable
 set search_path = public, pg_temp
 as $$
-  select coalesce(p_status, '') = 'draft'
-     and p_workflow is not null
-     and jsonb_typeof(p_workflow) = 'object'
-     and (p_workflow - 'analysis' - 'save') = '{}'::jsonb
+  select case
+           when p_status = 'draft'
+            and jsonb_typeof(p_workflow) = 'object'
+           then (p_workflow - 'analysis' - 'save') = '{}'::jsonb
+           else false
+         end
 $$;
 
 comment on function public.jsa_draft_only_state(text, jsonb) is
-  'JSA 상태/워크플로 경계 후보: 기본 초안 상태(status=draft, workflow 객체, 최상위 키가 analysis·save 뿐)일 때만 true. 표시 워크플로 키·모르는 키·비객체는 false.';
+  'JSA 상태/워크플로 경계 후보: 기본 초안 상태(status=draft, workflow 객체, 최상위 키가 analysis·save 뿐)일 때만 true. CASE 가드로 비객체·NULL workflow 에서도 예외 없이 false. 표시 워크플로 키·모르는 키·비객체는 false.';
 
 -- 함수 EXECUTE — 공개(PUBLIC)·anon 회수, authenticated 만 허용.
 revoke all on function public.jsa_confirmed_role() from public, anon;
@@ -92,9 +108,14 @@ grant execute on function public.jsa_draft_only_state(text, jsonb) to authentica
 -- ---------------------------------------------------------------- 2. 정책
 -- 기존 permissive 정책(jsa_documents_insert_own · jsa_documents_update_own)은 그대로 둔다.
 -- 추가하는 RESTRICTIVE 정책은 기존 허용 조건(소유자 본인 행)과 AND 로 묶인다.
---   · INSERT: 새 행이 기본 초안 상태이거나, 요청자가 확인된 승인 역할이면 통과.
---   · UPDATE: 갱신 뒤 새 행이 기본 초안 상태이거나, 요청자가 확인된 승인 역할이면 통과.
---     (USING 은 true — 어느 행을 갱신할 수 있는지는 기존 permissive 정책이 그대로 정한다.)
+--   · INSERT: 새 행(NEW)이 기본 초안 상태이거나, 요청자가 확인된 승인 역할이면 통과.
+--   · UPDATE: 갱신 전 행(OLD, USING)과 갱신 후 행(NEW, WITH CHECK) 모두
+--     「확인된 승인 역할」이거나 「기본 초안 상태」여야 통과한다.
+--     · USING 불통과 → 그 행은 갱신 후보에서 필터되어 0행 갱신(PostgreSQL 오류 없음).
+--     · WITH CHECK 불통과 → SQLSTATE 42501 (신규 행 RLS 위반).
+--     → 미확인 역할은 기본 초안 상태인 행만 갱신할 수 있다. 기존 reviewed/approved/rejected
+--       또는 표시 워크플로 키가 든 draft 행(보호 행)은 USING 에서 필터되고(0행),
+--       새 행을 보호 상태로 바꾸는 갱신은 WITH CHECK 에서 42501 로 거부된다.
 
 drop policy if exists jsa_documents_role_boundary_insert on public.jsa_documents;
 create policy jsa_documents_role_boundary_insert on public.jsa_documents
@@ -111,7 +132,10 @@ create policy jsa_documents_role_boundary_update on public.jsa_documents
   as restrictive
   for update
   to authenticated
-  using (true)
+  using (
+    public.jsa_confirmed_role() is not null
+    or public.jsa_draft_only_state(status, workflow)
+  )
   with check (
     public.jsa_confirmed_role() is not null
     or public.jsa_draft_only_state(status, workflow)

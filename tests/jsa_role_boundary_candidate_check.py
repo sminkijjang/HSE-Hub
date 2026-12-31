@@ -9,6 +9,9 @@
    · 파싱된 AST 에서 함수 본문·정책·권한을 읽어 후보의 구조 계약을 확인한다.
    · AST 에서 읽어낸 상수(승인 역할 목록 · 기본 초안 workflow 허용 키)로
      기준선 vs 후보의 결정 매트릭스를 「정적으로 유도」해 출력한다.
+   · R2 보완 검사 — RESTRICTIVE UPDATE 의 USING(OLD 행) 판정식 AST, jsa_draft_only_state 의
+     CASE 가드 AST, 6 역할 × 6 OLD × 6 NEW = 216조합 진리표 전수, 0행(USING) vs 42501(WITH CHECK)·
+     문장 스냅샷 한계 문서·주석 정합을 검사한다.
 
  무엇을 「실행하지 않았나」 (아래 Unexecuted 섹션에 그대로 출력)
    · 실제 PostgreSQL 엔진에서의 RLS · 함수 실행 테스트. 이 환경에는 PostgreSQL 서버가 없고
@@ -109,6 +112,43 @@ def walk(node):
 
 def names_of(node):
     return [n.sval for n in node]
+
+
+def is_boundary_or(node):
+    """R2 판정식 AST 확인: OR( public.jsa_confirmed_role() IS NOT NULL,
+    public.jsa_draft_only_state(status, workflow) ) — USING·WITH CHECK 공통."""
+    if not isinstance(node, ast.BoolExpr) or int(node.boolop) != 1:  # OR_EXPR
+        return False
+    args = list(node.args or [])
+    if len(args) != 2:
+        return False
+
+    def is_role_not_null(x):
+        if not isinstance(x, ast.NullTest) or int(x.nulltesttype) != 1 or bool(x.argisrow):
+            return False  # 1 = IS_NOT_NULL
+        fc = x.arg
+        return (isinstance(fc, ast.FuncCall)
+                and [s.sval for s in fc.funcname] in (["public", "jsa_confirmed_role"], ["jsa_confirmed_role"])
+                and not (fc.args or []))
+
+    def is_draft_call(x):
+        if not isinstance(x, ast.FuncCall):
+            return False
+        if [s.sval for s in x.funcname] not in (["public", "jsa_draft_only_state"], ["jsa_draft_only_state"]):
+            return False
+        fargs = list(x.args or [])
+        if len(fargs) != 2:
+            return False
+        cols = []
+        for f in fargs:
+            if isinstance(f, ast.ColumnRef) and len(f.fields) == 1 and isinstance(f.fields[0], ast.String):
+                cols.append(f.fields[0].sval)
+            else:
+                return False
+        return cols == ["status", "workflow"]
+
+    a, b = args
+    return (is_role_not_null(a) and is_draft_call(b)) or (is_role_not_null(b) and is_draft_call(a))
 
 
 # ══════════════════════════════════════════════════════════════ 1. 핀 고정
@@ -321,6 +361,42 @@ if draft_fn is not None:
               {"p_status", "p_workflow"} <= {n.fields[0].sval for n in nodes
                                              if isinstance(n, ast.ColumnRef) and len(n.fields) == 1
                                              and isinstance(n.fields[0], ast.String)})
+        # --- R2: CASE 가드 AST 검증 (비객체 workflow 에서 jsonb 빼기 연산 예외 방지) ---
+        tlexpr = bstmt.targetList[0].val if getattr(bstmt, "targetList", None) else None
+        case_node = tlexpr if isinstance(tlexpr, ast.CaseExpr) else None
+        check("R2 CASE 가드 존재 — 최상위 식이 searched CASE(arg 없음)",
+              case_node is not None and case_node.arg is None, type(tlexpr).__name__)
+        when_ok = False
+        else_ok = False
+        subtract_inside_then_only = False
+        if case_node is not None:
+            whens = list(case_node.args or [])
+            if len(whens) == 1:
+                w = whens[0]
+                wnodes = list(walk(w.expr))
+                has_status_eq = any(
+                    isinstance(n, ast.A_Expr) and int(n.kind) == 0 and names_of(n.name) == ["="]
+                    and isinstance(n.lexpr, ast.ColumnRef) and names_of(n.lexpr.fields) == ["p_status"]
+                    and isinstance(n.rexpr, ast.A_Const) and getattr(n.rexpr.val, "sval", None) == "draft"
+                    for n in wnodes)
+                has_typeof_eq = any(
+                    isinstance(n, ast.A_Expr) and int(n.kind) == 0 and names_of(n.name) == ["="]
+                    and isinstance(n.lexpr, ast.FuncCall)
+                    and [s.sval for s in n.lexpr.funcname] == ["jsonb_typeof"]
+                    and isinstance(n.rexpr, ast.A_Const) and getattr(n.rexpr.val, "sval", None) == "object"
+                    for n in wnodes)
+                and_expr = isinstance(w.expr, ast.BoolExpr) and int(w.expr.boolop) == 0  # AND_EXPR
+                when_ok = has_status_eq and has_typeof_eq and and_expr
+                else_ok = (isinstance(case_node.defresult, ast.A_Const)
+                           and getattr(case_node.defresult.val, "boolval", None) is False)
+                then_ids = {id(n) for n in walk(w.result)}
+                minus_nodes = [n for n in nodes
+                               if isinstance(n, ast.A_Expr) and int(n.kind) == 0 and names_of(n.name) == ["-"]]
+                subtract_inside_then_only = bool(minus_nodes) and all(id(n) in then_ids for n in minus_nodes)
+        check("R2 CASE WHEN 조건 = p_status = 'draft' AND jsonb_typeof(p_workflow) = 'object'", when_ok)
+        check("R2 CASE ELSE false — NULL·비객체도 결정적 false", else_ok)
+        check("R2 jsonb 빼기(-) 연산은 CASE THEN 안에만 위치 — 스칼라·배열·NULL 에서 예외 없음",
+              subtract_inside_then_only)
     else:
         benign_keys = set()
 else:
@@ -356,7 +432,7 @@ check("GRANT EXECUTE: authenticated 에게만 2개 함수",
 
 
 # ══════════════════════════════════════════════════════════════ 5. 정책 계약
-section("5. 정책 계약 — RESTRICTIVE · authenticated · INSERT/UPDATE both WITH CHECK")
+section("5. 정책 계약 — RESTRICTIVE · authenticated · INSERT WITH CHECK(NEW) · UPDATE USING(OLD)+WITH CHECK(NEW)")
 pol_by_name = {p.policy_name: p for p in cand_policies}
 for pname, cmd in (("jsa_documents_role_boundary_insert", "insert"), ("jsa_documents_role_boundary_update", "update")):
     p = pol_by_name.get(pname)
@@ -377,7 +453,15 @@ for pname, cmd in (("jsa_documents_role_boundary_insert", "insert"), ("jsa_docum
         check(pname + " — INSERT 에 USING 없음", p.qual is None, str(p.qual))
     else:
         q = RawStream()(p.qual) if p.qual is not None else ""
-        check(pname + " — UPDATE USING 은 true(행 선택은 기존 permissive 정책 그대로)", q.strip().upper() == "TRUE", q)
+        check(pname + " — R2 UPDATE USING 에 확인된 역할 함수",
+              "public.jsa_confirmed_role() IS NOT NULL" in q, q)
+        check(pname + " — R2 UPDATE USING 에 기본 초안 상태 함수(갱신 전 OLD 행의 status, workflow)",
+              "public.jsa_draft_only_state(status, workflow)" in q, q)
+        check(pname + " — R2 UPDATE USING 이 OR 로 결합 · WITH CHECK 와 동일 판정식(OLD·NEW 모두 보호)",
+              q.replace("(", "").replace(")", "").strip().upper().startswith("PUBLIC.JSA_CONFIRMED_ROLE IS NOT NULL OR")
+              and " ".join(q.split()) == " ".join(wc.split()), q)
+        check(pname + " — R2 UPDATE USING AST 구조 = OR(확인역할 IS NOT NULL, 기본초안상태(status, workflow))",
+              is_boundary_or(p.qual), q)
     check(pname + " — DROP IF EXISTS 가 먼저(멱등)", any(
         d.objects and d.objects[0][-1].sval == pname for d in cand_drops))
 
@@ -452,8 +536,19 @@ def draft_only_state(status, wf):
     return (set(wf.keys()) - benign_keys) == set()
 
 
-def candidate_owner_state_ok(profile_role, status, wf):
+def candidate_insert_ok(profile_role, status, wf):
+    """INSERT 는 새 행(NEW)만 검사한다."""
     return is_confirmed(profile_role) or draft_only_state(status, wf)
+
+
+def r1_update_ok(profile_role, new_state):
+    """R1(이전 후보): UPDATE USING true → WITH CHECK(NEW)만 검사."""
+    return is_confirmed(profile_role) or draft_only_state(*new_state)
+
+
+def candidate_update_ok(profile_role, old_state, new_state):
+    """R2(현재 후보): UPDATE USING(OLD 행) AND WITH CHECK(NEW 행) 모두 검사."""
+    return is_confirmed(profile_role) or (draft_only_state(*old_state) and draft_only_state(*new_state))
 
 
 # 페르소나: (id, 설명, jwt, member_profiles.role, 행 소유자 여부)
@@ -492,7 +587,25 @@ OPS = [
     ("O16", "update", "draft", {}, "타인(B)의 행 갱신 시도"),
     ("O17", "delete", None, None, "본인 문서 삭제(상태 무관)"),
     ("O18", "select", None, None, "타인의 행 읽기"),
+    ("O19", "update", "draft", {}, "R2 보호(reviewed) 행을 draft+{} 로 초기화(표시 이력 삭제)"),
+    ("O20", "update", "draft", {}, "R2 보호(draft+표시 워크플로) 행을 draft+{} 로 초기화"),
+    ("O21", "update", "draft", {"analysis": {"v": 1}, "save": {"key": "k"}}, "R2 보호(approved) 행을 기본 초안으로 초기화"),
 ]
+
+# UPDATE 조작의 갱신 전(OLD) 행 상태 — 명시하지 않은 update 조작은 기본 초안(draft+{})에서 시작한다.
+REVIEWED_PROTECTED = ("reviewed", {"author": "A", "reviewed": {"by": "A"}, "history": [{}]})
+APPROVED_PROTECTED = ("approved", {"author": "A", "approved": {"by": "A"}, "history": [{}]})
+DRAFT_WORKFLOW_PROTECTED = ("draft", {"author": "A", "history": [{}]})
+OLD_STATES = {
+    "O10": ("draft", {"save": {"key": "k0"}}),
+    "O11": ("draft", {"save": {"key": "k0"}}),
+    "O12": REVIEWED_PROTECTED,
+    "O13": REVIEWED_PROTECTED,
+    "O14": ("reviewed", {"analysis": {"v": 1}}),
+    "O19": REVIEWED_PROTECTED,
+    "O20": DRAFT_WORKFLOW_PROTECTED,
+    "O21": APPROVED_PROTECTED,
+}
 
 
 def outcome(policy, pid, jwt, profile_role, owner, op):
@@ -513,7 +626,10 @@ def outcome(policy, pid, jwt, profile_role, owner, op):
         return "거부"  # 기존 permissive with check: user_id = auth.uid()
     if policy == "baseline":
         return "허용"
-    return "허용" if candidate_owner_state_ok(profile_role, st, wf) else "거부"
+    if kind == "insert":
+        return "허용" if candidate_insert_ok(profile_role, st, wf) else "거부"
+    old_state = OLD_STATES.get(oid, ("draft", {}))
+    return "허용" if candidate_update_ok(profile_role, old_state, (st, wf)) else "거부"
 
 
 matrix = {}
@@ -527,10 +643,10 @@ for pid, desc, jwt, pr, _ in PERSONAS:
 
 diff_rows = [(pid, oid, b, c) for (pid, oid), (b, c) in matrix.items() if b != c]
 unconfirmed_owner_ids = {"A_pending", "A_suspended", "A_noprofile"}
-expected_diff_ops = {"O5", "O6", "O7", "O8", "O9", "O11", "O12", "O13", "O14"}
+expected_diff_ops = {"O5", "O6", "O7", "O8", "O9", "O11", "O12", "O13", "O14", "O19", "O20", "O21"}
 
-check("기준선 허용 → 후보 거부로 바뀌는 행 27개(3 미확인 × 9 상태/워크플로 변경)",
-      len(diff_rows) == 27, str(len(diff_rows)))
+check("기준선 허용 → 후보 거부로 바뀌는 행 36개(3 미확인 × 12 상태·워크플로 변경 + 보호→초안 초기화)",
+      len(diff_rows) == 36, str(len(diff_rows)))
 check("바뀐 행은 모두 pending/suspended/프로필없음 × 상태·워크플로 변경 조작",
       all(pid in unconfirmed_owner_ids and oid in expected_diff_ops for pid, oid, _, _ in diff_rows)
       and {(pid, oid) for pid, oid, _, _ in diff_rows}
@@ -540,11 +656,11 @@ check("승인 역할 3종(member/admin/super_admin)은 기준선·후보 모두 
           for p in ("A_admin", "A_super") for op in OPS)
       and all(matrix[(p, o[0])] == ("허용", "허용")
               for p in ("A_member", "A_admin", "A_super") for o in OPS if o[0] not in ("O15", "O16", "O18")))
-check("승인 역할은 상태·워크플로 조작(O5·O6·O9·O11·O12·O13·O14) 모두 후보에서도 허용",
+check("승인 역할은 상태·워크플로 조작·보호→초안 초기화(O5~O9·O11~O14·O19~O21) 모두 후보에서도 허용",
       all(matrix[("A_member", oid)][1] == "허용" for oid in expected_diff_ops))
 check("미확인 역할도 초안 저장·자동저장·수정·읽기·삭제(O1·O2·O3·O4·O10·O17)는 후보에서 허용",
       all(matrix[(p, oid)][1] == "허용" for p in unconfirmed_owner_ids for oid in ("O1", "O2", "O3", "O4", "O10", "O17")))
-check("미확인 역할은 상태·워크플로 변경(O5·O6·O7·O8·O9·O11·O12·O13·O14) 후보에서 전부 거부",
+check("미확인 역할은 상태·워크플로 변경·보호→초안 초기화(O5~O9·O11~O14·O19~O21) 후보에서 전부 거부",
       all(matrix[(p, oid)][1] == "거부" for p in unconfirmed_owner_ids for oid in expected_diff_ops))
 check("workflow 에 모르는 키(O9)·비객체(O8)·표시 워크플로 키(O7)는 fail-closed 로 거부",
       all(matrix[(p, oid)][1] == "거부" for p in unconfirmed_owner_ids for oid in ("O7", "O8", "O9")))
@@ -569,13 +685,87 @@ for pid in ("A_pending", "A_suspended", "A_noprofile"):
             desc = next(o[4] for o in OPS if o[0] == oid)
             print(f"    {pid:<12} {oid:<4} {desc:<52} 기준선={b} → 후보={c}")
 print("\n  [매트릭스 — 그 밖의 행 요약]")
-print("    anon 18조작: 기준선=거부 후보=거부 · B(타인) 18조작: 0행·거부 양쪽 동일")
+print("    anon 21조작: 기준선=거부 후보=거부 · B(타인) 21조작: 0행·거부 양쪽 동일")
 print("    service_role/postgres: 허용 양쪽 동일 · 게스트 localStorage: DB 요청 0 양쪽 동일")
 
 
-# ══════════════════════════════════════════════════════════════ 8. 실행하지 못한 테스트
-section("8. 실행하지 못한 테스트 (정직 고지) — 실제 PostgreSQL 엔진 없음")
-print("""  · 이 환경 확인 결과: psql 18.7 클라이언트만 있고 postgres·initdb·pg_ctl 서버 바이너리 없음,
+# ---- R2: 216조합 진리표 (6 역할 × 6 OLD × 6 NEW) ------------------------------
+print("\n  [R2 216조합 진리표 — 6 역할 상태 × 6 OLD × 6 NEW (정적 유도 — 실행 아님)]")
+TRUTH_ROLES = [
+    ("member", True), ("admin", True), ("super_admin", True),
+    ("pending", False), ("suspended", False), ("NO_PROFILE", False),
+]
+TRUTH_STATES = [
+    ("S1", "draft", {}, True, "기본 초안 draft+{}"),
+    ("S2", "draft", {"analysis": {"v": 1}, "save": {"key": "k"}}, True, "기본 초안 draft+{analysis,save}"),
+    ("S3", "draft", {"author": "A", "history": [{}]}, False, "보호 draft+표시 워크플로 키"),
+    ("S4", "reviewed", {"author": "A", "reviewed": {"by": "A"}, "history": [{}]}, False, "보호 reviewed"),
+    ("S5", "approved", {"author": "A", "approved": {"by": "A"}, "history": [{}]}, False, "보호 approved"),
+    ("S6", "rejected", {"author": "A", "rejected": {"by": "A"}, "history": [{}]}, False, "보호 rejected"),
+]
+check("진리표 6 상태 = 기본 초안 2(S1·S2) + 보호 4(S3~S6)",
+      sum(1 for _, st, wf, b, _ in TRUTH_STATES if draft_only_state(st, wf) == b) == 6
+      and sum(1 for _, _, _, b, _ in TRUTH_STATES if b) == 2)
+
+truth = {}
+for rname, confirmed in TRUTH_ROLES:
+    for sid_o, st_o, wf_o, basic_o, _ in TRUTH_STATES:
+        for sid_n, st_n, wf_n, basic_n, _ in TRUTH_STATES:
+            # 소유자 본인 행 UPDATE 가정 — 기존 permissive(user_id = auth.uid())는 통과.
+            base_ok = True  # 기준선은 역할·상태를 보지 않는다
+            r1_ok = confirmed or basic_n                       # R1: USING true + WITH CHECK(NEW)
+            r2_ok = confirmed or (basic_o and basic_n)         # R2: USING(OLD) + WITH CHECK(NEW)
+            truth[(rname, sid_o, sid_n)] = (base_ok, r1_ok, r2_ok)
+
+total_combos = len(truth)
+base_n = sum(1 for v in truth.values() if v[0])
+r1_n = sum(1 for v in truth.values() if v[1])
+r2_n = sum(1 for v in truth.values() if v[2])
+diff_r1_r2 = {k for k, v in truth.items() if v[1] and not v[2]}
+confirmed_names = {r for r, c in TRUTH_ROLES if c}
+unconfirmed_names = {r for r, c in TRUTH_ROLES if not c}
+basic_ids = {s for s, _, _, b, _ in TRUTH_STATES if b}
+protected_ids = {s for s, _, _, b, _ in TRUTH_STATES if not b}
+
+check("R2 진리표 전체 조합 = 216 (6 역할 × 6 OLD × 6 NEW)", total_combos == 216, str(total_combos))
+check("기준선(소유자 permissive만) 허용 = 216/216 — 역할·상태를 보지 않음", base_n == 216, str(base_n))
+check("R1 허용 = 144 (확인 역할 108 + 미확인 역할 × OLD 6 × NEW 기본초안 2 = 36)", r1_n == 144, str(r1_n))
+check("R2 허용 = 120 (확인 역할 108 + 미확인 역할 × OLD 기본초안 2 × NEW 기본초안 2 = 12)", r2_n == 120, str(r2_n))
+check("R1 → R2 차이 = 24 (미확인 역할 3 × 보호 OLD 4 × 기본초안 NEW 2) — 보호→초안 초기화 차단",
+      len(diff_r1_r2) == 24
+      and diff_r1_r2 == {(r, o, n) for r in unconfirmed_names for o in protected_ids for n in basic_ids},
+      str(len(diff_r1_r2)))
+check("승인 역할 3종(member/admin/super_admin) 108조합: 기준선·R1·R2 모두 허용(기능 저하 0)",
+      sum(1 for k in truth if k[0] in confirmed_names) == 108
+      and all(all(v) for k, v in truth.items() if k[0] in confirmed_names))
+check("초안 정상 저장(미확인 역할 · OLD 기본초안 → NEW 기본초안, 12조합): 기준선·R1·R2 모두 허용",
+      sum(1 for k in truth if k[0] in unconfirmed_names and k[1] in basic_ids and k[2] in basic_ids) == 12
+      and all(v[0] and v[1] and v[2] for k, v in truth.items()
+              if k[0] in unconfirmed_names and k[1] in basic_ids and k[2] in basic_ids))
+check("미확인 역할의 NEW 보호 상태 쓰기(기본초안→보호 24 + 보호→보호 48 = 72조합): 기준선 허용 → R1·R2 거부",
+      sum(1 for k in truth if k[0] in unconfirmed_names and k[2] in protected_ids) == 72
+      and all(v[0] and not v[1] and not v[2] for k, v in truth.items()
+              if k[0] in unconfirmed_names and k[2] in protected_ids))
+check("미확인 역할 '보호 OLD → 기본초안 NEW' 초기화(24조합): 기준선·R1 허용 → R2 거부(이번 R2 신규 차단)",
+      all(truth[(r, o, n)] == (True, True, False)
+          for r in unconfirmed_names for o in protected_ids for n in basic_ids))
+check("역할 강등 사례(승인→pending/suspended/프로필없음 후 기존 보호 행, 72조합): R2 UPDATE 전부 거부",
+      all(not truth[(r, o, n)][2]
+          for r in unconfirmed_names for o in protected_ids for n in basic_ids | protected_ids))
+
+for rname, confirmed in TRUTH_ROLES:
+    row = " ".join(
+        f"{sid_o}->{sum(1 for sid_n, *_ in TRUTH_STATES if truth[(rname, sid_o, sid_n)][2])}/6"
+        for sid_o, *_ in TRUTH_STATES)
+    print(f"    {rname:<10} R2 허용(OLD 출발별): {row}")
+print(f"    합계: 기준선 {base_n}/216 · R1 {r1_n}/216 · R2 {r2_n}/216 · 차이 {len(diff_r1_r2)}")
+print("    R2 차이 24 = 미확인 역할(3) × 보호 OLD(S3~S6, 4) × 기본초안 NEW(S1·S2, 2)")
+print("    · 보호 → 초안 초기화: 위 24조합 R1 허용 → R2 0행(USING 필터) 차단")
+print("    · 역할 강등: 승인→미확인으로 바뀐 뒤 기존 보호 행은 수정·초기화 모두 차단(읽기·삭제는 그대로)")
+print("    · 초안 정상 저장: 미확인 역할도 OLD 기본초안 → NEW 기본초안 12조합은 R2 에서도 허용")
+
+
+U_TEXT = """  · 이 환경 확인 결과: psql 18.7 클라이언트만 있고 postgres·initdb·pg_ctl 서버 바이너리 없음,
     PGlite(@electric-sql/pglite) 미설치, node_modules 없음, docker/supabase CLI 없음.
     새 패키지 설치 금지 · 실제 DB/자격증명 접속 금지 → 아래는 전부 「미실행」이다.
   · SQLite 는 PostgreSQL RLS 정책·SECURITY DEFINER·jsonb 연산·plpgsql 을 실행하지 못하므로 대체 실행으로 쓰지 않았다.
@@ -590,17 +780,48 @@ print("""  · 이 환경 확인 결과: psql 18.7 클라이언트만 있고 post
     [U07] suspended A: U05·U06 과 동일 결과
     [U08] 프로필 없는 A: U05·U06 과 동일 결과 (hse_my_role 은 'member' 를 돌려주지만 후보는 거부 — 폴백 미사용 증명)
     [U09] 확인된 A 가 workflow 에 표시 키(reviewed/approved/rejected/author/history) 기록 → 허용
-    [U10] pending A 가 draft + workflow {history:[...]} 또는 {알 수 없는 키} 또는 workflow 배열 → 거부
+    [U10] pending A 가 draft + workflow {history:[...]} 또는 {알 수 없는 키} 또는 workflow 배열 → 거부(CASE 가드로 예외 없이 false)
     [U11] 타인 B(승인 역할·pending 각각)가 A 행 select/update/delete → 0행
-    [U12] A 가 자기 행 user_id 를 B 로 update → 거부(기존 permissive with check)
-    [U13] 승인 역할 A: 레거시 reviewed 행 내용 수정(상태 유지) 허용 / pending A: 같은 시도 거부(고지된 영향)
-    [U14] 승인 역할 A 가 pending A 의 레거시 reviewed 행을 draft+{} 로 되돌리는 update 허용(정리 경로)
+    [U12] A 가 자기 행 user_id 를 B 로 update → 거부(기존 permissive with check, 42501)
+    [U13] 승인 역할 A: 레거시 reviewed 행 내용 수정(상태 유지) 허용 / pending A: 같은 시도 0행 필터(USING, SQL 오류 아님) — 레거시 비초안 행은 읽기·삭제만 가능(자동 강등 없음)
+    [U14] pending A 본인이 레거시 reviewed 행을 draft+{} 로 초기화 → R2 USING 필터로 0행(미확인 역할 초기화 차단) / 승인 역할 A 는 자기 레거시 reviewed 행을 draft+{} 로 초기화 허용 / 정리는 service_role·postgres 로만
     [U15] service_role 및 postgres(테이블 소유자) 세션: 정책 우회로 상태·워크플로 쓰기 허용(영향 없음)
     [U16] authenticated 의 jsa_confirmed_role() 직접 호출 = 자기 역할만, anon 은 EXECUTE 거부
     [U17] 후보 롤백 실행 → 정책 4개·함수 0개로 복귀, 기준선 동작과 동일
     [U18] 후보 적용 전후 기존 정책 4개 정의(pg_policies) 문자열 동일
     [U19] 게스트(세션 없음) 브라우저 localStorage 문서 저장·열기 — 클라이언트 변경 0, DB 요청 0 (브라우저 테스트)
-    [U20] js/jsa.js recToRow(초안·reviewed)와 js/jsa-p45.js changeStatus(4전이) 실제 payload 로 U04~U13 재현""")
+    [U20] js/jsa.js recToRow(초안·reviewed)와 js/jsa-p45.js changeStatus(4전이) 실제 payload 로 U04~U14 재현"""
+
+
+# ══════════════════════════════════════════════════════════════ 8. R2 문서·주석 의미 정합
+section("8. R2 문서·주석 의미 정합 — USING 0행 vs WITH CHECK 42501 · 스냅샷 한계 · 216 진리표")
+docs_text = (ROOT / "docs/jsa-role-boundary-candidate.md").read_text(encoding="utf-8")
+
+
+def has_terms(text, terms):
+    missing = [t for t in terms if t not in text]
+    return (not missing), ("누락: " + ", ".join(missing) if missing else "포함")
+
+
+ok, d = has_terms(cand_text, ["USING", "WITH CHECK", "OLD", "NEW", "42501", "0행", "CASE", "스냅샷", "소급"])
+check("후보 SQL 주석: USING(OLD)·WITH CHECK(NEW)·0행·42501·CASE 가드·문장 스냅샷·소급 불가 명시", ok, d)
+ok, d = has_terms(docs_text, ["0행", "42501", "USING", "WITH CHECK"])
+check("문서: USING 필터(0행, SQL 오류 아님)와 WITH CHECK(42501) 분리 기재", ok, d)
+ok, d = has_terms(docs_text, ["216", "144", "120", "차이 24"])
+check("문서: 216조합 진리표 · R1 144 → R2 120 · 차이 24 기재", ok, d)
+ok, d = has_terms(docs_text, ["보호 → 기본 초안", "역할 강등", "초안 정상 저장"])
+check("문서: 보호 → 기본 초안 초기화 · 역할 강등 · 초안 정상 저장 케이스 기재", ok, d)
+ok, d = has_terms(docs_text, ["문장(statement) 시작", "진행 중인", "소급"])
+check("문서: 문장(statement) 시작 역할 스냅샷이 진행 중인 트랜잭션·문장을 소급 취소하지 못함 명시", ok, d)
+ok, d = has_terms(docs_text, ["U13", "U14", "초기화 차단"])
+check("문서: U13/U14 설명을 R2 「미확인 역할 초기화 차단」 기준으로 갱신", ok, d)
+ok, d = has_terms(docs_text, ["R2", "#8262833498"])
+check("문서: R2 보완 출처(릴리 #8262833498) 기재", ok and "초기화 차단" in U_TEXT, d)
+
+
+# ══════════════════════════════════════════════════════════════ 9. 실행하지 못한 테스트
+section("9. 실행하지 못한 테스트 (정직 고지) — 실제 PostgreSQL 엔진 없음")
+print(U_TEXT)
 unexecuted = 20
 print(f"\n  미실행 실행 테스트: {unexecuted}건 (위 U01~U20) — 통과로 세지 않았다.")
 
