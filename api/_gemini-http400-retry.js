@@ -5,6 +5,16 @@
    R3 — 엄격한 공식 provider 오류 템플릿 화이트리스트만 인정한다.
    (넓은 임의 문자열 매칭/재귀 스캔/부분 일치는 전부 제거, 기본값은 재시도 0)
 
+   R4 — 임의 재귀 탐색을 완전히 제거하고 직접 구조화 경로만 읽는다.
+     · 메시지: parsed.error.message (또는 JSON 이 아닌 plain text 응답 원문 자체)만.
+       metadata·echo·임의 nested object 값은 절대 읽지 않는다.
+     · fieldViolations: parsed.error.details 배열의 직접 원소 중
+       '@type' === 'type.googleapis.com/google.rpc.BadRequest' 인 원소(또는
+       ErrorInfo/DebugInfo/metadata 가 아니면서 fieldViolations 배열을 가진 원소)의
+       fieldViolations[] 직접 원소만. details 안 다른 타입/메타데이터는 전부 무시.
+     · splitClauses 는 따옴표 인지(quote-aware): "..." 또는 '...' 안의
+       ; . ! ? 줄바꿈에서는 절을 분리하지 않는다.
+
    · 인정하는 옵션 경로(exactPath) — 정확히 아래 표기만:
        thinkingConfig, thinking_config, thinkingBudget, thinking_budget,
        responseSchema, response_schema, responseJsonSchema, response_json_schema,
@@ -73,7 +83,7 @@ const DESC_CLAUSE_RES = [
   /^(?:필드|파라미터|옵션)(?:가|는|이)?\s*(?:지원되지\s*않습니다|지원하지\s*않습니다|미지원입니다)$/
 ];
 
-const FIELD_VIOLATIONS_KEY_RE = /^field_?violations$/i;
+const BAD_REQUEST_TYPE = 'type.googleapis.com/google.rpc.BadRequest';
 
 /* exactPath 판별: 정확한 옵션명 또는 generationConfig.<옵션> / generation_config.<옵션> 만. */
 function classifyOptionPath(raw) {
@@ -84,32 +94,80 @@ function classifyOptionPath(raw) {
   return null;
 }
 
-function addStrings(value, out, depth) {
-  if (out._len >= MAX_ERROR_TEXT || value == null || depth > 12) return;
-  if (typeof value === 'string') {
-    const slice = value.slice(0, Math.max(0, MAX_ERROR_TEXT - out._len));
-    if (slice) { out.push(slice); out._len += slice.length + 1; }
-    return;
-  }
-  if (Array.isArray(value)) {
-    for (let i = 0; i < value.length && i < 200 && out._len < MAX_ERROR_TEXT; i++) addStrings(value[i], out, depth + 1);
-    return;
-  }
-  if (typeof value === 'object') {
-    const keys = Object.keys(value);
-    for (let i = 0; i < keys.length && i < 200 && out._len < MAX_ERROR_TEXT; i++) {
-      if (FIELD_VIOLATIONS_KEY_RE.test(keys[i])) continue; /* fieldViolations 는 원소 단위로 따로 검사 */
-      addStrings(value[keys[i]], out, depth + 1);
-    }
-  }
+/* 직접 경로만 읽는다 — 임의 중첩 객체 순회(재귀 탐색)는 하지 않는다. */
+function directErrorMessage(parsed) {
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return '';
+  const err = parsed.error;
+  if (!err || typeof err !== 'object' || Array.isArray(err)) return '';
+  return typeof err.message === 'string' ? err.message : '';
 }
 
-/* 절 단위 분리 — 마침표는 공백/끝 앞일 때만(식별자 내부 점 generationConfig.responseSchema 보존). */
+function isBadRequestDetailsEntry(d) {
+  if (!d || typeof d !== 'object' || Array.isArray(d)) return false;
+  const t = d['@type'];
+  if (typeof t === 'string' && t) {
+    /* BadRequest 만 인정. ErrorInfo·DebugInfo·기타 metadata 타입은 전부 무시. */
+    return t === BAD_REQUEST_TYPE && Array.isArray(d.fieldViolations);
+  }
+  /* @type 없는 원소는 fieldViolations 배열이 있고 ErrorInfo/DebugInfo 형태가 아닐 때만. */
+  if (hasOwn(d, 'metadata') || hasOwn(d, 'reason') || hasOwn(d, 'stackEntries')) return false;
+  return Array.isArray(d.fieldViolations);
+}
+
+/* parsed.error.details 의 직접 원소 중 BadRequest 원소의 fieldViolations[] 직접 원소만. */
+function directFieldViolations(parsed) {
+  const out = [];
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return out;
+  const err = parsed.error;
+  if (!err || typeof err !== 'object' || Array.isArray(err)) return out;
+  const details = err.details;
+  if (!Array.isArray(details)) return out;
+  for (let i = 0; i < details.length && i < 200 && out.length < 200; i++) {
+    const d = details[i];
+    if (!isBadRequestDetailsEntry(d)) continue;
+    const list = d.fieldViolations;
+    for (let j = 0; j < list.length && j < 200 && out.length < 200; j++) {
+      const el = list[j];
+      if (el && typeof el === 'object' && !Array.isArray(el)) out.push(el);
+    }
+  }
+  return out;
+}
+
+/* 절 단위 분리 — 마침표는 공백/끝 앞일 때만(식별자 내부 점 generationConfig.responseSchema 보존).
+   따옴표 인지(quote-aware): "..." 또는 '...' 안의 ; . ! ? 줄바꿈은 절을 분리하지 않는다. */
 function splitClauses(text) {
-  return String(text || '')
-    .split(/[;\n\r]+|(?:[.!?](?=\s|$))/)
-    .map(function (s) { return s.trim(); })
-    .filter(Boolean);
+  const s = String(text || '');
+  const out = [];
+  let buf = '';
+  let quote = null;
+  const flush = function () {
+    const t = buf.trim();
+    if (t) out.push(t);
+    buf = '';
+  };
+  for (let i = 0; i < s.length; i++) {
+    const ch = s.charAt(i);
+    if (quote) {
+      buf += ch;
+      if (ch === '\\' && i + 1 < s.length) { buf += s.charAt(i + 1); i++; continue; }
+      if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === '"') { quote = '"'; buf += ch; continue; }
+    if (ch === "'") {
+      const prev = i > 0 ? s.charAt(i - 1) : '';
+      /* it's / don't 같은 단어 내부 아포스트로피는 따옴표 시작이 아니다. */
+      if (!prev || !/[A-Za-z0-9]/.test(prev)) { quote = "'"; buf += ch; continue; }
+      buf += ch;
+      continue;
+    }
+    if (ch === ';' || ch === '\n' || ch === '\r') { flush(); continue; }
+    if ((ch === '.' || ch === '!' || ch === '?') && (i + 1 >= s.length || /\s/.test(s.charAt(i + 1)))) { flush(); continue; }
+    buf += ch;
+  }
+  flush();
+  return out;
 }
 
 /* 따옴표로 감싼 경로 목록: "thinkingConfig" and "responseSchema" (각 경로는 정확한 exactPath). */
@@ -173,27 +231,6 @@ function matchClause(clause) {
   return null;
 }
 
-function collectFieldViolations(value, out, depth) {
-  if (!value || typeof value !== 'object' || depth > 12 || out.length >= 200) return;
-  if (Array.isArray(value)) {
-    for (let i = 0; i < value.length && i < 200 && out.length < 200; i++) collectFieldViolations(value[i], out, depth + 1);
-    return;
-  }
-  const keys = Object.keys(value);
-  for (let i = 0; i < keys.length && out.length < 200; i++) {
-    const k = keys[i];
-    if (FIELD_VIOLATIONS_KEY_RE.test(k) && Array.isArray(value[k])) {
-      for (let j = 0; j < value[k].length && j < 200 && out.length < 200; j++) {
-        const el = value[k][j];
-        if (el && typeof el === 'object' && !Array.isArray(el)) out.push(el);
-      }
-      continue;
-    }
-    const v = value[k];
-    if (v && typeof v === 'object') collectFieldViolations(v, out, depth + 1);
-  }
-}
-
 /* 같은 fieldViolation 원소의 description 절이 '필드 자체 미지원/알 수 없는 필드' 문구인지. */
 function descriptionIndicatesUnsupported(el, target) {
   if (typeof el.description !== 'string' || !el.description) return false;
@@ -227,21 +264,23 @@ function classify400Detail(body, rawText) {
       if (p && typeof p === 'object') parsed = p;
     } catch (e) { /* JSON 아님 → 아래에서 일반 텍스트로 검사 */ }
   }
-  /* fieldViolations[] — 원소 단위로 field 경로와 description 을 함께 본다. */
-  const violations = [];
-  if (parsed) collectFieldViolations(parsed, violations, 0);
+  /* fieldViolations[] — error.details 의 BadRequest 원소만 직접 읽어 원소 단위로 검사. */
+  const violations = directFieldViolations(parsed);
   for (let i = 0; i < violations.length; i++) {
     const el = violations[i];
     const target = classifyOptionPath(el.field);
     if (!target) continue;
     if (descriptionIndicatesUnsupported(el, target)) flags[target] = true;
   }
-  /* 일반 메시지는 절 단위로, 공식 템플릿 전체 일치만 인정한다. */
-  const out = [];
-  out._len = 0;
-  if (parsed) addStrings(parsed, out, 0);
-  if (typeof rawText === 'string' && rawText && !isJsonObjectText(rawText)) addStrings(rawText, out, 0);
-  const text = out.join('\n').slice(0, MAX_ERROR_TEXT);
+  /* 메시지는 parsed.error.message 만(또는 JSON 이 아닌 plain text 원문 자체만) 읽는다.
+     metadata·echo·임의 nested object 값은 읽지 않는다. */
+  const parts = [];
+  if (parsed) {
+    const msg = directErrorMessage(parsed);
+    if (msg) parts.push(msg);
+  }
+  if (typeof rawText === 'string' && rawText && !isJsonObjectText(rawText)) parts.push(rawText);
+  const text = parts.join('\n').slice(0, MAX_ERROR_TEXT);
   if (text) {
     const clauses = splitClauses(text);
     for (let i = 0; i < clauses.length; i++) {

@@ -426,6 +426,78 @@ await test('R3-P2 fieldViolations — 정확 field + 필드 미지원 문구 화
   }
 });
 
+/* ================================================================ 0-D. R4 직접 구조화 경로 · 따옴표 인지 절 분리 ================================================================ */
+section('0-D. R4 릴리 잔여 2건 — ErrorInfo.metadata·따옴표 내부 구분자 차단 · 공식 템플릿 양성 유지');
+
+const R4_META_MSG = 'responseSchema is unsupported';
+const R4_QUOTE_MSG = 'Invalid input data. The supplied text was: "example; thinkingConfig is not supported; example"';
+function err400ErrorInfo(metadata, extra) {
+  return {
+    error: {
+      code: 400, status: 'INVALID_ARGUMENT', message: 'Bad Request',
+      details: [Object.assign({ '@type': 'type.googleapis.com/google.rpc.ErrorInfo', reason: 'INVALID_REQUEST', domain: 'googleapis.com', metadata: metadata }, extra || {})]
+    }
+  };
+}
+
+await test('R4-N1 [릴리 잔여 1] ErrorInfo.metadata {input:\'responseSchema is unsupported\'} → schema 오탐 없음·재시도 null', () => {
+  const body = err400ErrorInfo({ input: R4_META_MSG });
+  assert.deepEqual(HTTP400.classify400Detail(body, JSON.stringify(body)), { thinking: false, schema: false });
+  assert.equal(HTTP400.nextGenerationConfigOn400(FULL_CFG(), body, JSON.stringify(body)), null);
+  assert.equal(HTTP400.nextGenerationConfigOn400(FULL_CFG(), body), null);
+  const body2 = err400ErrorInfo({ input: 'thinkingConfig is not supported', echo: 'Unknown name "responseSchema" at \'generation_config\': Cannot find field.' });
+  assert.deepEqual(HTTP400.classify400Detail(body2, JSON.stringify(body2)), { thinking: false, schema: false });
+  assert.equal(HTTP400.nextGenerationConfigOn400(FULL_CFG(), body2), null);
+});
+await test('R4-N1b 임의 중첩 객체(echo·DebugInfo·@type 없는 metadata)는 절대 읽지 않는다', () => {
+  const nested = { error: { code: 400, message: 'Bad Request',
+    echo: { thinkingConfig: 'is not supported', responseSchema: 'Unknown field' },
+    details: [
+      { '@type': 'type.googleapis.com/google.rpc.DebugInfo', detail: 'thinkingConfig is unsupported', stackEntries: ['responseSchema is unsupported'] },
+      { '@type': 'type.googleapis.com/google.rpc.ErrorInfo', metadata: { 'thinkingConfig': 'responseSchema is unsupported' }, fieldViolations: [{ field: 'generationConfig.responseSchema', description: 'Unknown field' }] },
+      { metadata: { input: 'responseSchema is unsupported' }, fieldViolations: [{ field: 'generationConfig.responseSchema', description: 'Unknown field' }] },
+      { echo: 'thinkingConfig is not supported' }
+    ] } };
+  assert.deepEqual(HTTP400.classify400Detail(nested, JSON.stringify(nested)), { thinking: false, schema: false });
+  assert.equal(HTTP400.nextGenerationConfigOn400(FULL_CFG(), nested), null);
+});
+await test('R4-N2 [릴리 잔여 2] 따옴표 안 "; thinkingConfig is not supported;" → thinking 오탐 없음·재시도 null', () => {
+  assertNoFlags(R4_QUOTE_MSG);
+  assertNoFlags('Invalid input data. The supplied text was: \'example; thinkingConfig is not supported; example\'');
+  assertNoFlags('Invalid input data. The supplied text was: "example. responseSchema is unsupported. example"');
+  assertNoFlags('The quoted input was: "foo; responseSchema is unsupported; bar"');
+});
+await test('R4-P1 인용 포함 공식 템플릿·직접 메시지는 양성 유지', () => {
+  assertFlags(MSG_THINKING, { thinking: true, schema: false });
+  assertFlags(MSG_SCHEMA, { thinking: false, schema: true });
+  assertFlags(MSG_BOTH, { thinking: true, schema: true });
+  assertFlags(R4_META_MSG, { thinking: false, schema: true }); /* 메시지 자체면 양성 */
+  assertFlags('Unknown name "responseSchema" at \'generation_config\': Cannot find field.', { thinking: false, schema: true });
+  assertFlags('Invalid JSON payload received. Unknown name "thinkingConfig" at \'generationConfig\': Cannot find field.', { thinking: true, schema: false });
+  /* 단어 내부 아포스트로피(don't)는 따옴표로 보지 않아 뒤 절이 계속 인식된다. */
+  assertFlags('Bad input; don\'t send. thinkingConfig is not supported', { thinking: true, schema: false });
+});
+await test('R4-P2 fieldViolations 는 BadRequest 원소의 직접 배열만 — ErrorInfo 등은 무시, 정상 BadRequest 는 유지', () => {
+  const mixed = {
+    error: {
+      code: 400, status: 'INVALID_ARGUMENT', message: 'Bad Request',
+      details: [
+        { '@type': 'type.googleapis.com/google.rpc.ErrorInfo', metadata: { input: 'responseSchema is unsupported' } },
+        { '@type': 'type.googleapis.com/google.rpc.BadRequest', fieldViolations: [{ field: 'generationConfig.thinkingConfig', description: 'Unknown field' }] }
+      ]
+    }
+  };
+  assert.deepEqual(HTTP400.classify400Detail(mixed, JSON.stringify(mixed)), { thinking: true, schema: false });
+  const next = HTTP400.nextGenerationConfigOn400(FULL_CFG(), mixed);
+  assert.ok(next && !hasThinking(next) && hasSchema(next), JSON.stringify(next));
+  /* @type 없는 BadRequest 형태는 계속 인정 */
+  const typeless = { error: { code: 400, message: 'Bad Request', details: [{ fieldViolations: [{ field: 'generationConfig.responseSchema', description: 'Unknown field' }] }] } };
+  assert.deepEqual(HTTP400.classify400Detail(typeless), { thinking: false, schema: true });
+  /* 다른 @type 원소 안 fieldViolations 는 무시 */
+  const otherType = { error: { code: 400, message: 'Bad Request', details: [{ '@type': 'type.googleapis.com/google.rpc.DebugInfo', fieldViolations: [{ field: 'generationConfig.responseSchema', description: 'Unknown field' }] }] } };
+  assert.deepEqual(HTTP400.classify400Detail(otherType), { thinking: false, schema: false });
+});
+
 /* ================================================================ A. jsa-analyze callModel ================================================================ */
 section('A. api/jsa-analyze.js callModel — 4개 모듈 중 1 (schema 사용)');
 
@@ -835,6 +907,41 @@ await test('F4 [R3 양성] 공식 Unknown name(snake) 400 → analyze 1회 재�
   assert.equal(calls.length, 2); assert.equal(result.ok, true);
   assert.ok(hasSchema(cfgOf(calls[0])) && !hasSchema(cfgOf(calls[1])) && hasThinking(cfgOf(calls[1])));
   assertDistinct(calls); assertNoRaw(result);
+});
+
+/* ================================================================ G. R4 릴리 잔여 2건 모듈 실검증 ================================================================ */
+section('G. R4 릴리 잔여 2건 — ErrorInfo.metadata·따옴표 구분자 400 → 4개 모듈 재시도 0·옵션 유지');
+
+const R4_META_ERR = () => ({ status: 400, json: err400ErrorInfo({ input: R4_META_MSG }) });
+const R4_QUOTE_ERR = () => err400(R4_QUOTE_MSG);
+
+await test('G1 [R4-1] ErrorInfo.metadata 오탐 400 → analyze·upgrade·byok·agent 모두 1회만 전송, 옵션 유지', async () => {
+  const a = await runAnalyze(M36, [R4_META_ERR(), OK_ANALYZE()]);
+  assert.equal(a.calls.length, 1); assert.equal(a.result.ok, false);
+  assert.ok(hasSchema(cfgOf(a.calls[0])) && hasThinking(cfgOf(a.calls[0]))); assertNoRaw(a.result);
+  const u = await runUpgrade(M36, [R4_META_ERR(), OK_UPGRADE()]);
+  assert.equal(u.calls.length, 1); assert.equal(u.result.ok, false);
+  assert.ok(hasSchema(cfgOf(u.calls[0])) && hasThinking(cfgOf(u.calls[0]))); assertNoRaw(u.result);
+  const b = await runByok(M36, [R4_META_ERR(), OK_ANALYZE()]);
+  assert.equal(b.calls.length, 1); assert.equal(b.result.ok, false);
+  assert.ok(hasSchema(cfgOf(b.calls[0])) && hasThinking(cfgOf(b.calls[0]))); assertNoRaw(b.result);
+  const g = await runAgent(M36, [R4_META_ERR(), OK_AGENT()]);
+  assert.equal(g.calls.length, 1); assert.equal(g.result.ok, false);
+  assert.ok(hasThinking(cfgOf(g.calls[0]))); assertNoRaw(g.result);
+});
+await test('G2 [R4-2] 따옴표 안 구분자 400 → analyze·upgrade·byok·agent 모두 1회만 전송, 옵션 유지', async () => {
+  const a = await runAnalyze(M36, [R4_QUOTE_ERR(), OK_ANALYZE()]);
+  assert.equal(a.calls.length, 1); assert.equal(a.result.ok, false);
+  assert.ok(hasSchema(cfgOf(a.calls[0])) && hasThinking(cfgOf(a.calls[0]))); assertNoRaw(a.result);
+  const u = await runUpgrade(M36, [R4_QUOTE_ERR(), OK_UPGRADE()]);
+  assert.equal(u.calls.length, 1); assert.equal(u.result.ok, false);
+  assert.ok(hasSchema(cfgOf(u.calls[0])) && hasThinking(cfgOf(u.calls[0]))); assertNoRaw(u.result);
+  const b = await runByok(M36, [R4_QUOTE_ERR(), OK_ANALYZE()]);
+  assert.equal(b.calls.length, 1); assert.equal(b.result.ok, false);
+  assert.ok(hasSchema(cfgOf(b.calls[0])) && hasThinking(cfgOf(b.calls[0]))); assertNoRaw(b.result);
+  const g = await runAgent(M36, [R4_QUOTE_ERR(), OK_AGENT()]);
+  assert.equal(g.calls.length, 1); assert.equal(g.result.ok, false);
+  assert.ok(hasThinking(cfgOf(g.calls[0]))); assertNoRaw(g.result);
 });
 
 console.log('\n' + (failed ? 'FAILED ' + failed + ' / PASSED ' + passed : 'ALL PASSED ' + passed));
