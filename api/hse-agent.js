@@ -2052,7 +2052,7 @@ async function answerByCas(q, casList) {
 const GEMINI_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models';
 const GEMINI_MODELS = process.env.GEMINI_MODEL
   ? [process.env.GEMINI_MODEL]
-  : ['gemini-3.5-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite'];
+  : ['gemini-3.6-flash', 'gemini-3.5-flash-lite'];
 const GEMINI_BUDGET_MS = Math.max(4000, Number(process.env.GEMINI_BUDGET_MS || 24000));
 
 /* -------------------- 무료 AI 3단 백업 체인: Gemini → Groq → OpenRouter --------------------

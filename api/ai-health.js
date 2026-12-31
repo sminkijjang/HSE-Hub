@@ -21,7 +21,7 @@ const RESPONSE = require('./_safe-ai-response');
 const GEMINI_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models';
 const GEMINI_MODELS = process.env.GEMINI_MODEL
   ? [process.env.GEMINI_MODEL]
-  : ['gemini-3.5-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite'];
+  : ['gemini-3.6-flash', 'gemini-3.5-flash-lite'];
 const GROQ_ENDPOINT = 'https://api.groq.com/openai/v1/chat/completions';
 const GROQ_MODEL = process.env.GROQ_MODEL || 'openai/gpt-oss-120b';
 const OPENROUTER_ENDPOINT = 'https://openrouter.ai/api/v1/chat/completions';

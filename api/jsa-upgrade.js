@@ -28,7 +28,7 @@ const Pair = require('./_eval-pair.js');
 const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models';
 const MODELS = process.env.JSA_MODEL
   ? [process.env.JSA_MODEL]
-  : ['gemini-3.5-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite'];
+  : ['gemini-3.6-flash', 'gemini-3.5-flash-lite'];
 /* 단계 예산 — Gemini 가 전체 시간을 쓰면 백업이 'budget' 으로만 끝나던 문제를 막는다 */
 const BUDGET_MS = Math.max(30000, Number(process.env.JSA_BUDGET_MS || 110000));
 const GEMINI_PHASE_MS = Math.max(12000, Math.min(BUDGET_MS - 40000, Number(process.env.JSA_GEMINI_PHASE_MS || 48000)));

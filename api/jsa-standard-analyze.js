@@ -33,10 +33,10 @@ const P = require('./_privacy');
 const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models';
 const MODELS = process.env.JSA_STD_MODEL
   ? [process.env.JSA_STD_MODEL]
-  : ['gemini-3.5-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite'];
+  : ['gemini-3.6-flash', 'gemini-3.5-flash-lite'];
 const GROQ_ENDPOINT = 'https://api.groq.com/openai/v1/chat/completions';
 /* 기존 분석(split)과 같은 텍스트 모델 계열을 쓴다(무료 티어 텍스트 한도) */
-const GROQ_MODEL = process.env.JSA_STD_GROQ_MODEL || 'llama-3.3-70b-versatile';
+const GROQ_MODEL = process.env.JSA_STD_GROQ_MODEL || 'qwen/qwen3.8-27b';
 const OPENROUTER_ENDPOINT = 'https://openrouter.ai/api/v1/chat/completions';
 const OPENROUTER_MODEL = process.env.JSA_STD_OPENROUTER_MODEL || 'meta-llama/llama-3.3-70b-instruct:free';
 const OPENROUTER_REFERER = process.env.OPENROUTER_REFERER || 'https://hse-hub-mu.vercel.app';
