@@ -61,6 +61,53 @@ function allowlistFor(purpose) {
   return list;
 }
 
+/* [R2] 불변 정규 기본값 — process.env 와 완전히 분리한 Object.freeze 상수.
+   라우트는 override 원값(process.env.X)만 raw 로 넘기고, override 가 없거나 공백만
+   있을 때 쓰는 기본값은 항상 이 표의 승인 모델만 쓴다.
+   (예전에는 각 라우트가 env 에서 파생한 목록을 defaults 로 넘겨서, '   ' 같은
+    공백 전용 override 가 ['   '] → 필터 후 [] 로 비어 버리는 경계 결함이 있었다.) */
+const ROUTE_DEFAULTS = Object.freeze({
+  'ai-health': Object.freeze({
+    gemini: Object.freeze(['gemini-3.6-flash', 'gemini-3.5-flash-lite']),
+    groq: Object.freeze(['openai/gpt-oss-120b']),
+    openrouter: Object.freeze(['nvidia/nemotron-3.5-super-vl:free'])
+  }),
+  'hse-agent': Object.freeze({
+    gemini: Object.freeze(['gemini-3.6-flash', 'gemini-3.5-flash-lite']),
+    groq: Object.freeze(['openai/gpt-oss-120b', 'openai/gpt-oss-20b']),
+    openrouter: Object.freeze(['nvidia/nemotron-3.5-super-vl:free', 'google/gemma-4-31b-it:free'])
+  }),
+  'jsa-upgrade': Object.freeze({
+    gemini: Object.freeze(['gemini-3.6-flash', 'gemini-3.5-flash-lite']),
+    groq: Object.freeze(['qwen/qwen3.8-27b']),
+    openrouter: Object.freeze(['nvidia/nemotron-3.5-super-vl:free', 'google/gemma-4-31b-it:free', 'google/gemma-4-26b-a4b-it:free'])
+  }),
+  'jsa-standard-analyze': Object.freeze({
+    gemini: Object.freeze(['gemini-3.6-flash', 'gemini-3.5-flash-lite']),
+    /* main 기본값 llama-3.3-70b-versatile 은 단종(승인 목록 밖)이라 승인 기본값이 없다 → Groq 건너뜀.
+       PR #80 이 병합돼 기본값이 qwen/qwen3.8-27b 로 바뀌면 이 자리도 ['qwen/qwen3.8-27b'] 로 갱신한다. */
+    groq: Object.freeze([]),
+    openrouter: Object.freeze(['meta-llama/llama-3.3-70b-instruct:free'])
+  })
+});
+
+const ROUTE_ENV = Object.freeze({
+  'ai-health': Object.freeze({ gemini: 'GEMINI_MODEL', groq: 'GROQ_MODEL', openrouter: 'OPENROUTER_MODEL' }),
+  'hse-agent': Object.freeze({ gemini: 'GEMINI_MODEL', groq: 'GROQ_MODEL', openrouter: 'OPENROUTER_MODEL' }),
+  'jsa-upgrade': Object.freeze({ gemini: 'JSA_MODEL', groq: 'JSA_GROQ_MODEL', openrouter: 'JSA_OPENROUTER_MODEL' }),
+  'jsa-standard-analyze': Object.freeze({ gemini: 'JSA_STD_MODEL', groq: 'JSA_STD_GROQ_MODEL', openrouter: 'JSA_STD_OPENROUTER_MODEL' })
+});
+
+const ROUTE_PURPOSES = Object.freeze({
+  'ai-health': Object.freeze({ gemini: 'gemini', groq: 'groqText', openrouter: 'openrouterText' }),
+  'hse-agent': Object.freeze({ gemini: 'gemini', groq: 'groqText', openrouter: 'openrouterText' }),
+  'jsa-upgrade': Object.freeze({ gemini: 'gemini', groq: 'groqVision', openrouter: 'openrouterVision' }),
+  'jsa-standard-analyze': Object.freeze({ gemini: 'gemini', groq: 'groqText', openrouter: 'openrouterText' })
+});
+
+/* 빈 선택 모델을 dispatch 진입점이 명시적으로 건너뛸 때 쓰는 사유 토큰. */
+const NO_APPROVED_MODEL = 'no_approved_model';
+
 /* override 원값 → canonical 값(문자열). 빈 값은 ''(미설정). Gemini 만 별칭 정규화. */
 function canonicalFor(purpose, raw) {
   const v = cleanModelEnv(raw);
@@ -110,7 +157,24 @@ function resolveSharedModels(spec) {
       models[slot] = filterDefaultModels(f.purpose, f.defaults);
     }
   });
+  ['gemini', 'groq', 'openrouter'].forEach(function (slot) { Object.freeze(models[slot]); });
   return { errors: errors.length ? errors : null, models: models };
+}
+
+/* 라우트 하나의 공용 모델 설정을 판정한다(kind별 env 이름·용도·불변 기본값은 이 파일의 표).
+   overrides = { gemini: process.env.X, groq: ..., openrouter: ... } — override 원값만 받는다.
+   공백만 있는 override('   ')는 cleanModelEnv 로 '' 이 되어 '미설정'과 똑같이 불변 기본값을 쓴다. */
+function resolveRouteModels(route, overrides) {
+  const defaults = ROUTE_DEFAULTS[route];
+  const envNames = ROUTE_ENV[route];
+  const purposes = ROUTE_PURPOSES[route];
+  if (!defaults || !envNames || !purposes) throw new Error('unknown free-model route: ' + route);
+  const raw = overrides || {};
+  const spec = {};
+  ['gemini', 'groq', 'openrouter'].forEach(function (slot) {
+    spec[slot] = { env: envNames[slot], raw: raw[slot], purpose: purposes[slot], defaults: defaults[slot] };
+  });
+  return resolveSharedModels(spec);
 }
 
 /* 모든 라우트가 같은 실패 응답 계약을 쓰도록 한 곳에 둔다.
@@ -140,5 +204,10 @@ module.exports = {
   OPENROUTER_FREE_MODELS: OPENROUTER_TEXT_FREE_MODELS,
   resolveSharedModels: resolveSharedModels,
   filterDefaultModels: filterDefaultModels,
-  blockedPayload: blockedPayload
+  blockedPayload: blockedPayload,
+  ROUTE_DEFAULTS: ROUTE_DEFAULTS,
+  ROUTE_ENV: ROUTE_ENV,
+  ROUTE_PURPOSES: ROUTE_PURPOSES,
+  NO_APPROVED_MODEL: NO_APPROVED_MODEL,
+  resolveRouteModels: resolveRouteModels
 };

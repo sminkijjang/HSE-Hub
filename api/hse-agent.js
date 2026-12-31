@@ -2051,9 +2051,6 @@ async function answerByCas(q, casList) {
    · 1순위 Gemini(무료 Flash) → 429·503·타임아웃·키 오류면 2순위 Groq(무료 티어) → 3순위 OpenRouter(:free)
    · 셋 다 실패하면 내장 엔진으로 무중단 Fallback(500·빈 화면 없음). 답한 AI 는 engine·llm.provider 에 표기. */
 const GEMINI_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models';
-const GEMINI_MODELS = process.env.GEMINI_MODEL
-  ? [process.env.GEMINI_MODEL]
-  : ['gemini-3.5-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite'];
 const GEMINI_BUDGET_MS = Math.max(4000, Number(process.env.GEMINI_BUDGET_MS || 24000));
 
 /* -------------------- 무료 AI 3단 백업 체인: Gemini → Groq → OpenRouter --------------------
@@ -2132,13 +2129,7 @@ function contextualQuery(asked) {
 }
 
 const GROQ_ENDPOINT = 'https://api.groq.com/openai/v1/chat/completions';
-const GROQ_MODELS = process.env.GROQ_MODEL
-  ? [process.env.GROQ_MODEL]
-  : ['openai/gpt-oss-120b', 'openai/gpt-oss-20b'];
 const OPENROUTER_ENDPOINT = 'https://openrouter.ai/api/v1/chat/completions';
-const OPENROUTER_MODELS = process.env.OPENROUTER_MODEL
-  ? [process.env.OPENROUTER_MODEL]
-  : ['nvidia/nemotron-3.5-super-vl:free', 'google/gemma-4-31b-it:free'];
 const OPENROUTER_REFERER = process.env.OPENROUTER_REFERER || 'https://hse-hub-mu.vercel.app';
 const OPENROUTER_TITLE = 'HSE-Hub';
 /* Gemini 한 단계에 줄 시간 / 체인 전체에 줄 시간(앞단 근거 조회 시간까지 더해 maxDuration 45초 안에서 끝낸다) */
@@ -2397,6 +2388,8 @@ function groundingNote(changed) {
 /* 1순위 — Gemini 단독 시도 */
 async function geminiPhase(prompt) {
   if (!process.env.GEMINI_API_KEY) return { failed: true, reason: 'no_key' };
+  /* [FREE-MODEL-GUARD] 빈 선택 모델은 제공자 호출 0으로 명시 스킵 */
+  if (!SELECTED_GEMINI_MODELS.length) return { failed: true, reason: FMG.NO_APPROVED_MODEL };
   const started = Date.now();
   let lastErr = '';
   for (const model of SELECTED_GEMINI_MODELS) {
@@ -2473,6 +2466,8 @@ async function chatCompletion(opts) {
 /* 2순위 — Groq(무료 티어) */
 async function groqPhase(prompt, started) {
   if (!process.env.GROQ_API_KEY) return { failed: true, reason: 'no_key' };
+  /* [FREE-MODEL-GUARD] 빈 선택 모델은 제공자 호출 0으로 명시 스킵 */
+  if (!SELECTED_GROQ_MODELS.length) return { failed: true, reason: FMG.NO_APPROVED_MODEL };
   const errs = [];
   for (const model of SELECTED_GROQ_MODELS) {
     const left = AI_TOTAL_BUDGET_MS - (Date.now() - started);
@@ -2499,6 +2494,8 @@ async function groqPhase(prompt, started) {
    무료 티어는 분당 요청 한도로 429 가 종종 나므로 첫 모델은 짧게 한 번 더 시도한다. */
 async function openRouterPhase(prompt, started) {
   if (!process.env.OPENROUTER_API_KEY) return { failed: true, reason: 'no_key' };
+  /* [FREE-MODEL-GUARD] 빈 선택 모델은 제공자 호출 0으로 명시 스킵 */
+  if (!SELECTED_OPENROUTER_MODELS.length) return { failed: true, reason: FMG.NO_APPROVED_MODEL };
   const errs = [];
   for (const model of SELECTED_OPENROUTER_MODELS) {
     for (let attempt = 0; attempt < 2; attempt++) {
@@ -3743,14 +3740,16 @@ async function answer(question) {
 }
 
 /* [FREE-MODEL-GUARD] 공용(서버 키) 경로 무료 모델 허용목록 가드 — fail-closed.
-   환경변수 override(GEMINI_MODEL·GROQ_MODEL·OPENROUTER_MODEL)가 승인된 무료 모델이
-   아니면 공용 경로 요청을 어떤 제공자도 호출하지 않고 free_model_not_allowed 로 거부한다.
-   사용자가 직접 보낸 본인 키(BYOK) 요청은 이 가드로 막지 않는다(기존 계약 보존).
-   BYOK 실패 후 서버 체인으로 넘어가는 경우(llmAnswer)에는 호출 전에 같은 판정을 다시 본다. */
-const FREE_CFG = FMG.resolveSharedModels({
-  gemini: { env: 'GEMINI_MODEL', raw: process.env.GEMINI_MODEL, purpose: 'gemini', defaults: GEMINI_MODELS },
-  groq: { env: 'GROQ_MODEL', raw: process.env.GROQ_MODEL, purpose: 'groqText', defaults: GROQ_MODELS },
-  openrouter: { env: 'OPENROUTER_MODEL', raw: process.env.OPENROUTER_MODEL, purpose: 'openrouterText', defaults: OPENROUTER_MODELS }
+   환경변수 override(GEMINI_MODEL·GROQ_MODEL·OPENROUTER_MODEL) 원값만 넘기고, 기본값은
+   _free-model-guard.js 의 불변 정규 기본값(ROUTE_DEFAULTS)만 쓴다 — 공백만 override 는 미설정.
+   승인 목록 밖 override 면 공용 경로 요청을 어떤 제공자도 호출하지 않고 free_model_not_allowed 로
+   거부한다. 사용자가 직접 보낸 본인 키(BYOK) 요청은 이 가드로 막지 않는다(기존 계약 보존).
+   BYOK 실패 후 서버 체인으로 넘어가는 경우(llmAnswer)에는 호출 전에 같은 판정을 다시 본다.
+   빈 선택 모델은 geminiPhase·groqPhase·openRouterPhase 가 각각 호출 0으로 명시 스킵한다. */
+const FREE_CFG = FMG.resolveRouteModels('hse-agent', {
+  gemini: process.env.GEMINI_MODEL,
+  groq: process.env.GROQ_MODEL,
+  openrouter: process.env.OPENROUTER_MODEL
 });
 const FREE_MODEL_CONFIG_ERROR = FREE_CFG.errors;
 const SELECTED_GEMINI_MODELS = FREE_CFG.models.gemini;

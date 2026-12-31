@@ -27,9 +27,6 @@ const { EVAL_FIELDS, readEvalRules, buildEvalBlock } = require('./_eval-rules');
 const Pair = require('./_eval-pair.js');
 
 const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models';
-const MODELS = process.env.JSA_MODEL
-  ? [process.env.JSA_MODEL]
-  : ['gemini-3.5-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite'];
 /* 단계 예산 — Gemini 가 전체 시간을 쓰면 백업이 'budget' 으로만 끝나던 문제를 막는다 */
 const BUDGET_MS = Math.max(30000, Number(process.env.JSA_BUDGET_MS || 110000));
 const GEMINI_PHASE_MS = Math.max(12000, Math.min(BUDGET_MS - 40000, Number(process.env.JSA_GEMINI_PHASE_MS || 48000)));
@@ -46,11 +43,7 @@ const GROQ_UNTIL_MS = 78000;
 const GROQ_CALL_MS = 24000;
 
 const GROQ_ENDPOINT = 'https://api.groq.com/openai/v1/chat/completions';
-const GROQ_VISION_MODELS = process.env.JSA_GROQ_MODEL ? [process.env.JSA_GROQ_MODEL] : ['qwen/qwen3.8-27b'];
 const OPENROUTER_ENDPOINT = 'https://openrouter.ai/api/v1/chat/completions';
-const OPENROUTER_VISION_MODELS = process.env.JSA_OPENROUTER_MODEL
-  ? [process.env.JSA_OPENROUTER_MODEL]
-  : ['nvidia/nemotron-3.5-super-vl:free', 'google/gemma-4-31b-it:free', 'google/gemma-4-26b-a4b-it:free'];
 const OPENROUTER_REFERER = process.env.OPENROUTER_REFERER || 'https://hse-hub-mu.vercel.app';
 const CHAT_USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
@@ -907,7 +900,7 @@ async function hedgedUpgrade(ctx) {
     if (left < 6000) { tries.push('groq skipped:budget'); state.groqDone = true; exhausted(); return; }
     groqAb = makeAbort(left);
     const model = SELECTED_GROQ_VISION_MODELS[0];
-    if (!model) { tries.push('groq skipped:no_model'); state.groqDone = true; exhausted(); return; }
+    if (!model) { tries.push('groq skipped:' + FMG.NO_APPROVED_MODEL); state.groqDone = true; exhausted(); return; }
     /* Groq 비전은 요청당 3장 상한 — 4장 이상이면 400 이므로 균등 간격 3장만 */
     const images = pickEven(allImages, Math.min(MAX_BACKUP_IMAGES, 3));
     visionChat({
@@ -937,9 +930,12 @@ async function hedgedUpgrade(ctx) {
   }
 
   (async function () {
-    for (let mi = 0; mi < (ctx.models || []).length; mi++) {
+    const gemModels = Array.isArray(ctx.models) ? ctx.models : [];
+    /* [FREE-MODEL-GUARD] 빈 선택 모델은 제공자 호출 0으로 명시 스킵 */
+    if (!gemModels.length) tries.push('gemini skipped:' + FMG.NO_APPROVED_MODEL);
+    for (let mi = 0; mi < gemModels.length; mi++) {
       if (state.settled) break;
-      const model = ctx.models[mi];
+      const model = gemModels[mi];
       let left = Math.min(GEMINI_CALL_MS, phaseEnd - Date.now());
       if (left < 8000) { tries.push('gemini skipped:budget'); break; }
       geminiAb = makeAbort(left);
@@ -994,6 +990,8 @@ async function backupUpgrade(ctx) {
     const only = Array.isArray(ctx.only) ? ctx.only : null;
     if (only && only.indexOf(chain.provider) < 0) continue;
     if (!chain.key) { tries.push(chain.provider + ' skipped:no_key'); continue; }
+    /* [FREE-MODEL-GUARD] 빈 선택 모델은 제공자 호출 0으로 명시 스킵 */
+    if (!chain.models || !chain.models.length) { tries.push(chain.provider + ' skipped:' + FMG.NO_APPROVED_MODEL); continue; }
     const chainDeadline = Math.min(started + chain.untilMs, started + BUDGET_MS);
     const images = pickEven(allImages, chain.maxImages);
     for (let mi = 0; mi < chain.models.length; mi++) {
@@ -1077,13 +1075,15 @@ function safeName(n, i) {
 }
 
 /* [FREE-MODEL-GUARD] 공용(서버 키) 경로 무료 모델 허용목록 가드 — fail-closed.
-   환경변수 override(JSA_MODEL·JSA_GROQ_MODEL·JSA_OPENROUTER_MODEL)가 승인된 무료 모델이
-   아니면 공용 경로 요청을 어떤 제공자도 호출하지 않고 free_model_not_allowed 로 거부한다.
-   BYOK 요청은 이 가드로 막지 않는다(기존 계약 보존). BYOK 실패 후 서버 폴백 시 다시 본다. */
-const FREE_CFG = FMG.resolveSharedModels({
-  gemini: { env: 'JSA_MODEL', raw: process.env.JSA_MODEL, purpose: 'gemini', defaults: MODELS },
-  groq: { env: 'JSA_GROQ_MODEL', raw: process.env.JSA_GROQ_MODEL, purpose: 'groqVision', defaults: GROQ_VISION_MODELS },
-  openrouter: { env: 'JSA_OPENROUTER_MODEL', raw: process.env.JSA_OPENROUTER_MODEL, purpose: 'openrouterVision', defaults: OPENROUTER_VISION_MODELS }
+   환경변수 override(JSA_MODEL·JSA_GROQ_MODEL·JSA_OPENROUTER_MODEL) 원값만 넘기고, 기본값은
+   _free-model-guard.js 의 불변 정규 기본값(ROUTE_DEFAULTS)만 쓴다 — 공백만 override 는 미설정.
+   승인 목록 밖 override 면 공용 경로 요청을 어떤 제공자도 호출하지 않고 free_model_not_allowed 로
+   거부한다. BYOK 요청은 이 가드로 막지 않는다(기존 계약 보존). BYOK 실패 후 서버 폴백 시 다시 본다.
+   빈 선택 모델은 hedgedUpgrade·backupUpgrade 가 각각 호출 0으로 명시 스킵한다. */
+const FREE_CFG = FMG.resolveRouteModels('jsa-upgrade', {
+  gemini: process.env.JSA_MODEL,
+  groq: process.env.JSA_GROQ_MODEL,
+  openrouter: process.env.JSA_OPENROUTER_MODEL
 });
 const FREE_MODEL_CONFIG_ERROR = FREE_CFG.errors;
 const SELECTED_GEMINI_MODELS = FREE_CFG.models.gemini;
