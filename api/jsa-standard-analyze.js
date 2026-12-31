@@ -29,6 +29,7 @@ const RL = require('./_ratelimit');
 const G = require('./_guard');
 const L = require('./_limit');
 const P = require('./_privacy');
+const FMG = require('./_free-model-guard');
 
 const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models';
 const MODELS = process.env.JSA_STD_MODEL
@@ -397,6 +398,20 @@ async function callChat(opts) {
   }
 }
 
+/* [FREE-MODEL-GUARD] 공용(서버 키) 경로 무료 모델 허용목록 가드 — fail-closed.
+   환경변수 override(JSA_STD_MODEL·JSA_STD_GROQ_MODEL·JSA_STD_OPENROUTER_MODEL)가 승인된
+   무료 모델이 아니면 공용 경로 요청을 어떤 제공자도 호출하지 않고 free_model_not_allowed 로
+   거부한다. BYOK 요청은 이 가드로 막지 않는다(기존 계약 보존). BYOK 실패 후 서버 폴백 시 다시 본다. */
+const FREE_CFG = FMG.resolveSharedModels({
+  gemini: { env: 'JSA_STD_MODEL', raw: process.env.JSA_STD_MODEL, purpose: 'gemini', defaults: MODELS },
+  groq: { env: 'JSA_STD_GROQ_MODEL', raw: process.env.JSA_STD_GROQ_MODEL, purpose: 'groqText', defaults: [GROQ_MODEL] },
+  openrouter: { env: 'JSA_STD_OPENROUTER_MODEL', raw: process.env.JSA_STD_OPENROUTER_MODEL, purpose: 'openrouterText', defaults: [OPENROUTER_MODEL] }
+});
+const FREE_MODEL_CONFIG_ERROR = FREE_CFG.errors;
+const SELECTED_GEMINI_MODELS = FREE_CFG.models.gemini;
+const SELECTED_GROQ_MODEL = FREE_CFG.models.groq[0] || '';
+const SELECTED_OPENROUTER_MODEL = FREE_CFG.models.openrouter[0] || '';
+
 module.exports = async function handler(req, res) {
   const responseGuard=RESPONSE.protect(res);
   /* 공통 보안 관문 — Origin/CORS(허용 목록만 반사, * 제거) → 메서드 → Content-Type */
@@ -440,6 +455,15 @@ module.exports = async function handler(req, res) {
     const pv = P.inspect('jsa-standard-analyze', body);
     if (!pv.ok) { P.reject(res, pv); return; }
 
+    /* [FREE-MODEL-GUARD] 공용(서버 키) 경로만 거부한다 — 명시적 BYOK 요청은 기존 계약대로 통과.
+       quota 예약·제공자 호출 전에 판정해 승인 목록 밖 모델로는 dispatch 0건. */
+    const preUserKey = BYOK.readUserKey(body);
+    if (FREE_MODEL_CONFIG_ERROR && !preUserKey) {
+      res.setHeader('Cache-Control', 'no-store');
+      res.status(200).json(FMG.blockedPayload(FREE_MODEL_CONFIG_ERROR, '표준 문서 분석'));
+      return;
+    }
+
     const lim = await L.reserve({ sub: a.auth.sub, role: a.auth.role, route: 'jsa-standard-analyze' });
     if (!lim.ok) { L.sendUnavailable(res, lim); return; }
     if (lim.allowed === false) { L.sendDenied(res, lim); return; }
@@ -448,7 +472,7 @@ module.exports = async function handler(req, res) {
     const tries = [];
 
     /* 0순위: 본인 AI 키 */
-    const userKey = BYOK.readUserKey(body);
+    const userKey = preUserKey;
     if (userKey) {
       const models = BYOK.modelsFor(userKey.provider, text ? 'text' : 'vision');
       for (const model of models) {
@@ -479,9 +503,16 @@ module.exports = async function handler(req, res) {
       }
     }
 
+    /* [FREE-MODEL-GUARD] BYOK 실패 후 서버 폴백으로 넘어가는 경우 — 승인 밖 설정이면 호출 0 */
+    if (FREE_MODEL_CONFIG_ERROR) {
+      res.setHeader('Cache-Control', 'no-store');
+      res.status(200).json(Object.assign(FMG.blockedPayload(FREE_MODEL_CONFIG_ERROR, '표준 문서 분석'), { headings: headingsFrom(text) }));
+      return;
+    }
+
     /* 1순위 Gemini */
     if (process.env.GEMINI_API_KEY) {
-      for (const model of MODELS) {
+      for (const model of SELECTED_GEMINI_MODELS) {
         const left = Math.min(CALL_MS, 50000 - (Date.now() - started));
         if (left < 6000) { tries.push('gemini skipped:budget'); break; }
         const r = await callGemini({ model: model, apiKey: process.env.GEMINI_API_KEY, system: SYSTEM, prompt: prompt, images: images, timeoutMs: left });
@@ -504,11 +535,12 @@ module.exports = async function handler(req, res) {
       '문서에 없는 항목은 넣지 말고 missing 에 적는다.'
     ].join('\n');
     const chains = [
-      { provider: 'groq', endpoint: GROQ_ENDPOINT, key: process.env.GROQ_API_KEY, model: GROQ_MODEL, headers: {}, untilMs: 62000 },
-      { provider: 'openrouter', endpoint: OPENROUTER_ENDPOINT, key: process.env.OPENROUTER_API_KEY, model: OPENROUTER_MODEL, headers: { 'HTTP-Referer': OPENROUTER_REFERER, 'X-Title': 'HSE-Hub' }, untilMs: BUDGET_MS }
+      { provider: 'groq', endpoint: GROQ_ENDPOINT, key: process.env.GROQ_API_KEY, model: SELECTED_GROQ_MODEL, headers: {}, untilMs: 62000 },
+      { provider: 'openrouter', endpoint: OPENROUTER_ENDPOINT, key: process.env.OPENROUTER_API_KEY, model: SELECTED_OPENROUTER_MODEL, headers: { 'HTTP-Referer': OPENROUTER_REFERER, 'X-Title': 'HSE-Hub' }, untilMs: BUDGET_MS }
     ];
     for (const chain of chains) {
       if (!chain.key) { tries.push(chain.provider + ' skipped:no_key'); continue; }
+      if (!chain.model) { tries.push(chain.provider + ' skipped:no_model'); continue; }
       const left = Math.min(CALL_MS, chain.untilMs - (Date.now() - started));
       if (left < 6000) { tries.push(chain.provider + ' skipped:budget'); continue; }
       const r = await callChat({

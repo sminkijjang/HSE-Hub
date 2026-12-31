@@ -27,6 +27,7 @@ const RL = require('./_ratelimit');
 const G = require('./_guard');
 const L = require('./_limit');
 const P = require('./_privacy');
+const FMG = require('./_free-model-guard');
 
 const HSE = require('../data/hseData.json');
 const LAWS = require('../data/lawsData.json');
@@ -2398,7 +2399,7 @@ async function geminiPhase(prompt) {
   if (!process.env.GEMINI_API_KEY) return { failed: true, reason: 'no_key' };
   const started = Date.now();
   let lastErr = '';
-  for (const model of GEMINI_MODELS) {
+  for (const model of SELECTED_GEMINI_MODELS) {
     const left = GEMINI_PHASE_MS - (Date.now() - started);
     if (left < 2500) { lastErr = lastErr || 'budget'; break; }
     let r = await geminiCall(model, prompt, Math.min(12000, left));
@@ -2473,7 +2474,7 @@ async function chatCompletion(opts) {
 async function groqPhase(prompt, started) {
   if (!process.env.GROQ_API_KEY) return { failed: true, reason: 'no_key' };
   const errs = [];
-  for (const model of GROQ_MODELS) {
+  for (const model of SELECTED_GROQ_MODELS) {
     const left = AI_TOTAL_BUDGET_MS - (Date.now() - started);
     if (left < 6000) { errs.push('budget'); break; }
     const r = await chatCompletion({
@@ -2499,7 +2500,7 @@ async function groqPhase(prompt, started) {
 async function openRouterPhase(prompt, started) {
   if (!process.env.OPENROUTER_API_KEY) return { failed: true, reason: 'no_key' };
   const errs = [];
-  for (const model of OPENROUTER_MODELS) {
+  for (const model of SELECTED_OPENROUTER_MODELS) {
     for (let attempt = 0; attempt < 2; attempt++) {
       const left = AI_TOTAL_BUDGET_MS - (Date.now() - started);
       if (left < 4000) { errs.push('budget'); return { failed: true, reason: errs.join(' | ') }; }
@@ -2599,6 +2600,9 @@ async function llmAnswer(question, evidence, builtin, typeHint) {
     ctx.userKeyWarning = why + ' 사이트 기본 AI(Gemini·Groq·OpenRouter)로 자동 전환했습니다.';
     tries.push('user:' + userKey.provider + ' ' + ((u && u.reason) || ''));
   }
+
+  /* [FREE-MODEL-GUARD] BYOK 실패 후 서버 체인으로 넘어가는 경우에도 승인 목록 밖 설정이면 제공자 호출 0 */
+  if (FREE_MODEL_CONFIG_ERROR) return { failed: true, reason: 'config_free_only_blocked' };
 
   const g = await geminiPhase(prompt);
   if (g && g.markdown) { const g0 = guarded(g); return { markdown: g0.markdown, provider: 'gemini', model: g0.model, ms: Date.now() - started, truncated: !!g0.truncated, grounding: g0.grounding }; }
@@ -3730,10 +3734,28 @@ async function answer(question) {
     if (g && g.reason === 'ai_requires_post') {
       out.notes.push('AI 상세 답변은 POST 요청으로만 제공합니다(GET 질문은 URL 로그에 남을 수 있어 내장 검색만 실행). 질문을 다시 보내면 AI 답변을 받을 수 있습니다.');
     }
+    if (g && g.reason === 'config_free_only_blocked') {
+      out.notes.push('서버 AI 모델 설정이 무료 승인 목록을 벗어나 AI 답변을 실행하지 않았습니다. 관리자에게 문의해 주세요.');
+    }
   }
 
   return out;
 }
+
+/* [FREE-MODEL-GUARD] 공용(서버 키) 경로 무료 모델 허용목록 가드 — fail-closed.
+   환경변수 override(GEMINI_MODEL·GROQ_MODEL·OPENROUTER_MODEL)가 승인된 무료 모델이
+   아니면 공용 경로 요청을 어떤 제공자도 호출하지 않고 free_model_not_allowed 로 거부한다.
+   사용자가 직접 보낸 본인 키(BYOK) 요청은 이 가드로 막지 않는다(기존 계약 보존).
+   BYOK 실패 후 서버 체인으로 넘어가는 경우(llmAnswer)에는 호출 전에 같은 판정을 다시 본다. */
+const FREE_CFG = FMG.resolveSharedModels({
+  gemini: { env: 'GEMINI_MODEL', raw: process.env.GEMINI_MODEL, purpose: 'gemini', defaults: GEMINI_MODELS },
+  groq: { env: 'GROQ_MODEL', raw: process.env.GROQ_MODEL, purpose: 'groqText', defaults: GROQ_MODELS },
+  openrouter: { env: 'OPENROUTER_MODEL', raw: process.env.OPENROUTER_MODEL, purpose: 'openrouterText', defaults: OPENROUTER_MODELS }
+});
+const FREE_MODEL_CONFIG_ERROR = FREE_CFG.errors;
+const SELECTED_GEMINI_MODELS = FREE_CFG.models.gemini;
+const SELECTED_GROQ_MODELS = FREE_CFG.models.groq;
+const SELECTED_OPENROUTER_MODELS = FREE_CFG.models.openrouter;
 
 /* ------------------------------ handler ------------------------------ */
 module.exports = async function handler(req, res) {
@@ -3804,6 +3826,14 @@ module.exports = async function handler(req, res) {
       gateAiAllowed = false;
       gateDeniedReason = 'ai_requires_login';
     }
+    const reqUserKey = req.method === 'POST' ? BYOK.readUserKey(body) : null;
+    /* [FREE-MODEL-GUARD] 공용(서버 키) 경로만 거부한다 — 명시적 BYOK 요청은 기존 계약대로 통과.
+       quota 예약·내장 검색 전에 판정해 제공자 호출 0건으로 끝낸다. */
+    if (gateAiAllowed && FREE_MODEL_CONFIG_ERROR && !reqUserKey) {
+      res.setHeader('Cache-Control', 'no-store');
+      res.status(200).json(FMG.blockedPayload(FREE_MODEL_CONFIG_ERROR, 'HSE AI 답변 생성'));
+      return;
+    }
     if (gateAiAllowed) {
       const lim = await L.reserve({ sub: a.auth.sub, role: a.auth.role, route: 'hse-agent' });
       if (!lim.ok) {
@@ -3820,7 +3850,7 @@ module.exports = async function handler(req, res) {
     const store = {
       aiAllowed: gateAiAllowed,
       aiDeniedReason: gateDeniedReason,
-      userKey: req.method === 'POST' ? BYOK.readUserKey(body) : null,
+      userKey: reqUserKey,
       /* 최근 대화 턴 — "그거 VOC 대상이야?" 같은 이어 묻기를 직전 주제로 풀어 준다(agent.js 가 보낸다) */
       history: req.method === 'POST' ? normalizeHistory(body && body.history) : [],
       usedUserKey: false,
