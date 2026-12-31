@@ -633,7 +633,7 @@ const HC = (function () {
     const byFile = msds && state.view !== 'all' && files > 0;
     el.innerHTML = `<div style="border-bottom:2px solid #0F172A;padding-bottom:6px;margin-bottom:8px">
       <div style="font-size:15px;font-weight:800;color:#0F172A">화학물질 규제·관리 검토 보고서</div>
-      <div style="font-size:10.5px;color:#475569;margin-top:2px">${esc(kind)} · ${n}개 물질${files ? ` · MSDS 파일 ${files}건` : ''}${byFile ? ' (파일별 구분)' : ''} · 출력 ${esc(fmtDate(new Date().toISOString()))} · HSE Insight Hub</div>
+      <div style="font-size:10.5px;color:#475569;margin-top:2px">${esc(kind)} · ${n}개 물질${files ? ` · MSDS 파일 ${files}건` : ''}${byFile ? ' (파일별 구분)' : ''} · 출력 ${esc(fmtDate(new Date().toISOString()))} · K HSE insight HUB</div>
     </div>`;
   }
 

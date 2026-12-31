@@ -84,14 +84,14 @@ const BASE_ENV = {
   GEMINI_API_KEY: 'sec05b-test-gemini-key',
   GROQ_API_KEY: 'sec05b-test-groq-key',
   OPENROUTER_API_KEY: 'sec05b-test-openrouter-key',
-  GEMINI_MODEL: 'test-gemini-model',
-  GROQ_MODEL: 'test-groq-model',
-  OPENROUTER_MODEL: 'test-openrouter-model',
+  GEMINI_MODEL: 'gemini-3.6-flash',
+  GROQ_MODEL: 'openai/gpt-oss-120b',
+  OPENROUTER_MODEL: 'nvidia/nemotron-3.5-super-vl:free',
   /* R2 무료 모델 허용 목록 — worker 자식 프로세스도 승인된 무료 모델 ID 로 적재한다 */
-  JSA_MODEL: 'gemini-3.5-flash',
+  JSA_MODEL: 'gemini-3.6-flash',
   JSA_GROQ_MODEL: 'qwen/qwen3.8-27b',
   JSA_OPENROUTER_MODEL: 'nvidia/nemotron-3.5-super-vl:free',
-  JSA_STD_MODEL: 'test-gemini-model',
+  JSA_STD_MODEL: 'gemini-3.6-flash',
   JSA_HEDGE_MS: '0',
   AI_GLOBAL_DAILY_CAP: '100000',
   HSE_AGENT_DAILY_CAP: '100000',
@@ -756,10 +756,18 @@ limiterEnv(); resetStore();
   const warns = [];
   const origWarn = console.warn;
   console.warn = (...a) => { warns.push(a.map((x) => String(x)).join(' ')); };
-  let r1, r2, r3, r4, r5, r6;
+  let r1, r2, rClean, r3, r4, r5, r6;
+  let r2ReserveDelta = null, rCleanReserveDelta = null;
   try {
     r1 = await call('jsa-analyze', { headers: authHeader(U_MEMBER), ip: '203.0.113.77', stub: 'analyze' });
+    /* 합성 전화번호(PII) 질문 — SEC06 개인정보 검사가 limiter 전에 422로 차단(부정 케이스) */
+    const claimsBeforeR2 = claimsCount();
     r2 = await call('hse-agent', { headers: authHeader(U_MEMBER), ip: '203.0.113.78', body: { question: secretQuestion }, stub: 'agent' });
+    r2ReserveDelta = claimsCount() - claimsBeforeR2;
+    /* 개인정보가 없는 깨끗한 정상 인증 질문 — 200 · 예약 1 (긍정 케이스) */
+    const claimsBeforeClean = claimsCount();
+    rClean = await call('hse-agent', { headers: authHeader(U_MEMBER), ip: '203.0.113.80', body: { question: '안전모 착용 의무 알려줘' }, stub: 'agent' });
+    rCleanReserveDelta = claimsCount() - claimsBeforeClean;
     /* Origin 거부 로그 + 비정상 전달 헤더(개인정보 모사) */
     r3 = await call('jsa-analyze', {
       headers: Object.assign({ origin: 'https://evil.example', 'x-forwarded-for': 'synthetic-secret:marker:010-1234-5678' }, authHeader(U_MEMBER)),
@@ -792,13 +800,15 @@ limiterEnv(); resetStore();
   } finally {
     console.warn = origWarn;
   }
-  check('정상 허용 2건 — 200', r1.status === 200 && r2.status === 200);
+  check('정상 허용 2건 — 200', r1.status === 200 && rClean.status === 200);
+  check('합성 전화번호(PII) 질문 — 422 privacy_blocked · 공급자 0 · 예약 0', r2.status === 422 && !!r2.body && r2.body.error === 'privacy_blocked' && Array.isArray(r2.body.categories) && r2.body.categories.indexOf('phone') >= 0 && r2.ai.length === 0 && r2ReserveDelta === 0, 'status=' + r2.status + ' reserveDelta=' + r2ReserveDelta + ' ai=' + r2.ai.length);
+  check('깨끗한 정상 인증 질문 — 200 · 예약 1', rClean.status === 200 && rCleanReserveDelta === 1, 'status=' + rClean.status + ' reserveDelta=' + rCleanReserveDelta);
   check('Origin 거부 — 403 · AI 0', r3.status === 403 && r3.ai.length === 0);
   check('저장소 장애 — 503 · AI 0', r4.status === 503 && r4.ai.length === 0);
   check('관리자 인증 실패 — 401', r5.status === 401 && r6.status === 401);
   const allWarns = warns.join('\n');
   check('로그에 비정상 헤더 원문·개인정보 모사 문자열 없음', !allWarns.includes('synthetic-secret') && !allWarns.includes('010-1234-5678') && !allWarns.includes('010-9876-5432'));
-  check('로그에 원문 IPv4 없음(마스킹 203.0.x.x)', !allWarns.includes('203.0.113.77') && !allWarns.includes('203.0.113.78') && !allWarns.includes('203.0.113.79') && !allWarns.includes('203.0.113.44') && allWarns.includes('203.0.x.x'));
+  check('로그에 원문 IPv4 없음(마스킹 203.0.x.x)', !allWarns.includes('203.0.113.77') && !allWarns.includes('203.0.113.78') && !allWarns.includes('203.0.113.79') && !allWarns.includes('203.0.113.80') && !allWarns.includes('203.0.113.44') && allWarns.includes('203.0.x.x'));
   check('로그에 비정상 헤더 → ip:"invalid" 고정', allWarns.includes('"ip":"invalid"'));
   check('로그에 원문 UUID 없음', !allWarns.includes(U_MEMBER) && !allWarns.includes(U_ADMIN));
   check('로그에 질문 원문 없음', !allWarns.includes('합성질문-민감문구'));

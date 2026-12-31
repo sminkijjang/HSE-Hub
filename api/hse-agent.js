@@ -22,11 +22,13 @@
 
 const { AsyncLocalStorage } = require('node:async_hooks');
 const BYOK = require('./_byok');
+const HTTP400 = require('./_gemini-http400-retry');
 const RESPONSE = require('./_safe-ai-response');
 const RL = require('./_ratelimit');
 const G = require('./_guard');
 const L = require('./_limit');
 const P = require('./_privacy');
+const FMG = require('./_free-model-guard');
 
 const HSE = require('../data/hseData.json');
 const LAWS = require('../data/lawsData.json');
@@ -2050,9 +2052,6 @@ async function answerByCas(q, casList) {
    · 1순위 Gemini(무료 Flash) → 429·503·타임아웃·키 오류면 2순위 Groq(무료 티어) → 3순위 OpenRouter(:free)
    · 셋 다 실패하면 내장 엔진으로 무중단 Fallback(500·빈 화면 없음). 답한 AI 는 engine·llm.provider 에 표기. */
 const GEMINI_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models';
-const GEMINI_MODELS = process.env.GEMINI_MODEL
-  ? [process.env.GEMINI_MODEL]
-  : ['gemini-3.5-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite'];
 const GEMINI_BUDGET_MS = Math.max(4000, Number(process.env.GEMINI_BUDGET_MS || 24000));
 
 /* -------------------- 무료 AI 3단 백업 체인: Gemini → Groq → OpenRouter --------------------
@@ -2131,13 +2130,7 @@ function contextualQuery(asked) {
 }
 
 const GROQ_ENDPOINT = 'https://api.groq.com/openai/v1/chat/completions';
-const GROQ_MODELS = process.env.GROQ_MODEL
-  ? [process.env.GROQ_MODEL]
-  : ['openai/gpt-oss-120b', 'openai/gpt-oss-20b'];
 const OPENROUTER_ENDPOINT = 'https://openrouter.ai/api/v1/chat/completions';
-const OPENROUTER_MODELS = process.env.OPENROUTER_MODEL
-  ? [process.env.OPENROUTER_MODEL]
-  : ['nvidia/nemotron-3.5-super-vl:free', 'google/gemma-4-31b-it:free'];
 const OPENROUTER_REFERER = process.env.OPENROUTER_REFERER || 'https://hse-hub-mu.vercel.app';
 const OPENROUTER_TITLE = 'HSE-Hub';
 /* Gemini 한 단계에 줄 시간 / 체인 전체에 줄 시간(앞단 근거 조회 시간까지 더해 maxDuration 45초 안에서 끝낸다) */
@@ -2205,7 +2198,7 @@ async function geminiCall(model, prompt, timeoutMs, keyOverride) {
   /* Flash 3.x는 thinking 토큰이 출력 한도를 잡아먹어 답변이 중간에 잘린다.
      thinkingLevel low로 두면 4~6초에 완결된 답변이 나온다(thinking 미지원 lite 모델은 설정하지 않는다). */
   const baseGen = { temperature: 0.25, topP: 0.9, maxOutputTokens: 4096 };
-  const gen = /-lite/.test(model) ? baseGen : Object.assign({ thinkingConfig: { thinkingLevel: 'low' } }, baseGen);
+  let gen = /-lite/.test(model) ? Object.assign({}, baseGen) : Object.assign({ thinkingConfig: { thinkingLevel: 'low' } }, baseGen);
   const send = async (generationConfig) => {
     const res = await fetch(`${GEMINI_ENDPOINT}/${model}:generateContent`, {
       method: 'POST', redirect: 'error',
@@ -2220,14 +2213,23 @@ async function geminiCall(model, prompt, timeoutMs, keyOverride) {
     const text = await res.text();
     let j = {};
     try { j = JSON.parse(text); } catch (e) { j = {}; }
-    return { res, j };
+    return { res, j, rawText: text };
   };
   try {
-    let { res, j } = await send(gen);
-    /* thinkingConfig를 거절하는 모델이면 설정 없이 한 번 다시 보낸다 */
-    if (res.status === 400 && gen.thinkingConfig) {
-      ({ res, j } = await send(baseGen));
+    let r = await send(gen);
+    /* 오류 인식형 400 정책: 응답이 thinkingConfig 등 옵션을 명시적으로 거절할 때만
+       그 옵션을 빼서 한 번 더(매번 payload 변경). 일반 400·사유 미상 400 → 재시도 0. */
+    const sentConfigs = new Set([JSON.stringify(gen)]);
+    for (let retryN = 0; r.res.status === 400 && retryN < 2; retryN++) {
+      const next = HTTP400.nextGenerationConfigOn400(gen, r.j, r.rawText);
+      if (!next) break;
+      const nextKey = JSON.stringify(next);
+      if (sentConfigs.has(nextKey)) break;
+      sentConfigs.add(nextKey);
+      gen = next;
+      r = await send(gen);
     }
+    const { res, j } = r;
     if (!res.ok) {
       const msg = (j && j.error && j.error.message) || '';
       return { ok: false, status: res.status, reason: 'provider_http_error' };
@@ -2396,9 +2398,11 @@ function groundingNote(changed) {
 /* 1순위 — Gemini 단독 시도 */
 async function geminiPhase(prompt) {
   if (!process.env.GEMINI_API_KEY) return { failed: true, reason: 'no_key' };
+  /* [FREE-MODEL-GUARD] 빈 선택 모델은 제공자 호출 0으로 명시 스킵 */
+  if (!SELECTED_GEMINI_MODELS.length) return { failed: true, reason: FMG.NO_APPROVED_MODEL };
   const started = Date.now();
   let lastErr = '';
-  for (const model of GEMINI_MODELS) {
+  for (const model of SELECTED_GEMINI_MODELS) {
     const left = GEMINI_PHASE_MS - (Date.now() - started);
     if (left < 2500) { lastErr = lastErr || 'budget'; break; }
     let r = await geminiCall(model, prompt, Math.min(12000, left));
@@ -2472,8 +2476,10 @@ async function chatCompletion(opts) {
 /* 2순위 — Groq(무료 티어) */
 async function groqPhase(prompt, started) {
   if (!process.env.GROQ_API_KEY) return { failed: true, reason: 'no_key' };
+  /* [FREE-MODEL-GUARD] 빈 선택 모델은 제공자 호출 0으로 명시 스킵 */
+  if (!SELECTED_GROQ_MODELS.length) return { failed: true, reason: FMG.NO_APPROVED_MODEL };
   const errs = [];
-  for (const model of GROQ_MODELS) {
+  for (const model of SELECTED_GROQ_MODELS) {
     const left = AI_TOTAL_BUDGET_MS - (Date.now() - started);
     if (left < 6000) { errs.push('budget'); break; }
     const r = await chatCompletion({
@@ -2498,8 +2504,10 @@ async function groqPhase(prompt, started) {
    무료 티어는 분당 요청 한도로 429 가 종종 나므로 첫 모델은 짧게 한 번 더 시도한다. */
 async function openRouterPhase(prompt, started) {
   if (!process.env.OPENROUTER_API_KEY) return { failed: true, reason: 'no_key' };
+  /* [FREE-MODEL-GUARD] 빈 선택 모델은 제공자 호출 0으로 명시 스킵 */
+  if (!SELECTED_OPENROUTER_MODELS.length) return { failed: true, reason: FMG.NO_APPROVED_MODEL };
   const errs = [];
-  for (const model of OPENROUTER_MODELS) {
+  for (const model of SELECTED_OPENROUTER_MODELS) {
     for (let attempt = 0; attempt < 2; attempt++) {
       const left = AI_TOTAL_BUDGET_MS - (Date.now() - started);
       if (left < 4000) { errs.push('budget'); return { failed: true, reason: errs.join(' | ') }; }
@@ -2599,6 +2607,9 @@ async function llmAnswer(question, evidence, builtin, typeHint) {
     ctx.userKeyWarning = why + ' 사이트 기본 AI(Gemini·Groq·OpenRouter)로 자동 전환했습니다.';
     tries.push('user:' + userKey.provider + ' ' + ((u && u.reason) || ''));
   }
+
+  /* [FREE-MODEL-GUARD] BYOK 실패 후 서버 체인으로 넘어가는 경우에도 승인 목록 밖 설정이면 제공자 호출 0 */
+  if (FREE_MODEL_CONFIG_ERROR) return { failed: true, reason: 'config_free_only_blocked' };
 
   const g = await geminiPhase(prompt);
   if (g && g.markdown) { const g0 = guarded(g); return { markdown: g0.markdown, provider: 'gemini', model: g0.model, ms: Date.now() - started, truncated: !!g0.truncated, grounding: g0.grounding }; }
@@ -3730,10 +3741,30 @@ async function answer(question) {
     if (g && g.reason === 'ai_requires_post') {
       out.notes.push('AI 상세 답변은 POST 요청으로만 제공합니다(GET 질문은 URL 로그에 남을 수 있어 내장 검색만 실행). 질문을 다시 보내면 AI 답변을 받을 수 있습니다.');
     }
+    if (g && g.reason === 'config_free_only_blocked') {
+      out.notes.push('서버 AI 모델 설정이 무료 승인 목록을 벗어나 AI 답변을 실행하지 않았습니다. 관리자에게 문의해 주세요.');
+    }
   }
 
   return out;
 }
+
+/* [FREE-MODEL-GUARD] 공용(서버 키) 경로 무료 모델 허용목록 가드 — fail-closed.
+   환경변수 override(GEMINI_MODEL·GROQ_MODEL·OPENROUTER_MODEL) 원값만 넘기고, 기본값은
+   _free-model-guard.js 의 불변 정규 기본값(ROUTE_DEFAULTS)만 쓴다 — 공백만 override 는 미설정.
+   승인 목록 밖 override 면 공용 경로 요청을 어떤 제공자도 호출하지 않고 free_model_not_allowed 로
+   거부한다. 사용자가 직접 보낸 본인 키(BYOK) 요청은 이 가드로 막지 않는다(기존 계약 보존).
+   BYOK 실패 후 서버 체인으로 넘어가는 경우(llmAnswer)에는 호출 전에 같은 판정을 다시 본다.
+   빈 선택 모델은 geminiPhase·groqPhase·openRouterPhase 가 각각 호출 0으로 명시 스킵한다. */
+const FREE_CFG = FMG.resolveRouteModels('hse-agent', {
+  gemini: process.env.GEMINI_MODEL,
+  groq: process.env.GROQ_MODEL,
+  openrouter: process.env.OPENROUTER_MODEL
+});
+const FREE_MODEL_CONFIG_ERROR = FREE_CFG.errors;
+const SELECTED_GEMINI_MODELS = FREE_CFG.models.gemini;
+const SELECTED_GROQ_MODELS = FREE_CFG.models.groq;
+const SELECTED_OPENROUTER_MODELS = FREE_CFG.models.openrouter;
 
 /* ------------------------------ handler ------------------------------ */
 module.exports = async function handler(req, res) {
@@ -3804,6 +3835,14 @@ module.exports = async function handler(req, res) {
       gateAiAllowed = false;
       gateDeniedReason = 'ai_requires_login';
     }
+    const reqUserKey = req.method === 'POST' ? BYOK.readUserKey(body) : null;
+    /* [FREE-MODEL-GUARD] 공용(서버 키) 경로만 거부한다 — 명시적 BYOK 요청은 기존 계약대로 통과.
+       quota 예약·내장 검색 전에 판정해 제공자 호출 0건으로 끝낸다. */
+    if (gateAiAllowed && FREE_MODEL_CONFIG_ERROR && !reqUserKey) {
+      res.setHeader('Cache-Control', 'no-store');
+      res.status(200).json(FMG.blockedPayload(FREE_MODEL_CONFIG_ERROR, 'HSE AI 답변 생성'));
+      return;
+    }
     if (gateAiAllowed) {
       const lim = await L.reserve({ sub: a.auth.sub, role: a.auth.role, route: 'hse-agent' });
       if (!lim.ok) {
@@ -3820,7 +3859,7 @@ module.exports = async function handler(req, res) {
     const store = {
       aiAllowed: gateAiAllowed,
       aiDeniedReason: gateDeniedReason,
-      userKey: req.method === 'POST' ? BYOK.readUserKey(body) : null,
+      userKey: reqUserKey,
       /* 최근 대화 턴 — "그거 VOC 대상이야?" 같은 이어 묻기를 직전 주제로 풀어 준다(agent.js 가 보낸다) */
       history: req.method === 'POST' ? normalizeHistory(body && body.history) : [],
       usedUserKey: false,
@@ -3859,3 +3898,5 @@ module.exports.chemEvidence = chemEvidence;
 /* 테스트에서 근거 카드 구분 규칙을 직접 검사할 수 있게 노출한다(응답 형식에는 영향 없음) */
 module.exports.scopeSubstanceLegal = scopeSubstanceLegal;
 module.exports.lawKindOf = lawKindOf;
+/* 오프라인 회귀 시험용 내부 함수 참조(요청 처리에는 쓰이지 않는다) */
+module.exports._test = { geminiCall: geminiCall };

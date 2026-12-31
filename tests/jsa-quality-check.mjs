@@ -249,10 +249,123 @@ section('Q34-03 공통 평가 기준(eval) 전달 — 일반·일괄·업그레�
   check('일반 분석(jsa.js analyze) eval 전달', /detailLevel: level,[\s\S]{0,400}?eval: \(window\.JSAEval/.test(jsaSrc));
   check('일괄 생성(jsa.js batchRequest) eval 전달', /function batchRequest[\s\S]{0,1400}?eval: \(window\.JSAEval/.test(jsaSrc));
   check('업그레이드(jsa.js runUpgrade) eval 전달', /upgradeApi[\s\S]{0,1400}?eval: \(window\.JSAEval/.test(jsaSrc));
-  check('전용 영상(jsa-p45.js runVideoAnalyze) eval 전달', /sourceType: 'video'[\s\S]{0,900}?eval: \(window\.JSAEval/.test(p45Src));
+  check('전용 영상(jsa-p45.js runVideoAnalyze) eval 전달 — 실제 sourceType 식(textOnly?photo:video)과 eval 블록', /sourceType:\s*textOnly\s*\?\s*'photo'\s*:\s*'video'[\s\S]{0,900}?eval: \(window\.JSAEval/.test(p45Src));
   check('jsa.js 에 eval 전달 지점 3곳', count(jsaSrc, evalLine) === 3, String(count(jsaSrc, evalLine)));
   check('jsa-p45.js 에 eval 전달 1곳', count(p45Src, evalLine) === 1, String(count(p45Src, evalLine)));
   check('기존 UI 삭제 없음 — 전용 영상 패널·평가 방식 선택 HTML/버튼 보존', fs.readFileSync(path.join(ROOT, 'jsa.html'), 'utf8').includes('videoDedicatedBox') && fs.readFileSync(path.join(ROOT, 'jsa.html'), 'utf8').includes('evalMethodSelect') && p45Src.includes("id=\"vAnalyze\""));
+}
+
+/* Q34-03 전용 영상 — 정적 regex 대신 실제 runVideoAnalyze 동작(합성 DOM·BYOK·fetch 스텁, 외부 호출 0) */
+{
+  const P45_RAW = fs.readFileSync(path.join(ROOT, 'js/jsa-p45.js'), 'utf8');
+  const P45_TAIL_RE = /\n\s*if \(document\.readyState === 'loading'\) document\.addEventListener\('DOMContentLoaded', init\);\s*\n\s*else init\(\);\s*\n\}\)\(\);\s*$/;
+  const P45_SRC = P45_RAW.replace(P45_TAIL_RE, '\n  window.__p45test = { runVideoAnalyze: runVideoAnalyze, V: V };\n})();\n');
+  if (P45_SRC === P45_RAW) { console.error('jsa-p45.js 끝 구조가 바뀌어 테스트 연결점을 붙이지 못했습니다.'); process.exit(2); }
+
+  function mkP45Env(byok) {
+    const els = new Map();
+    function el(id) {
+      if (!els.has(id)) {
+        const set = new Set();
+        els.set(id, {
+          id, value: '', innerHTML: '', textContent: '', disabled: false, className: '', hidden: false,
+          style: {}, dataset: {}, files: null,
+          classList: { add(c) { set.add(c); }, remove(c) { set.delete(c); }, toggle(c, v) { if (v === undefined ? !set.has(c) : v) set.add(c); else set.delete(c); }, contains(c) { return set.has(c); } },
+          setAttribute() {}, getAttribute() { return null; }, removeAttribute() {}, addEventListener() {}, removeEventListener() {},
+          appendChild() {}, removeChild() {}, querySelector() { return null; }, querySelectorAll() { return []; }, focus() {}, blur() {}, click() {}, scrollIntoView() {}
+        });
+      }
+      return els.get(id);
+    }
+    const calls = { fetch: [], applied: [], views: [] };
+    const EVAL_PAYLOAD = { kind: 'freq_sev', name: 'KOSHA 빈도×강도법 (3×3)', formula: '빈도 × 강도', freq: KOSHA_3X3.freq, sev: KOSHA_3X3.sev, grades: KOSHA_3X3.grades };
+    let analyzingDuringFetch = null;
+    const timers = [];
+    const document = {
+      readyState: 'loading',
+      getElementById: el, querySelector() { return null; }, querySelectorAll() { return []; },
+      addEventListener() {}, removeEventListener() {}, createElement(tag) { return el('_new_' + tag); },
+      body: el('body'), documentElement: el('html')
+    };
+    const window = {
+      document, localStorage: { getItem() { return null; }, setItem() {}, removeItem() {} },
+      sessionStorage: { getItem() { return null; }, setItem() {}, removeItem() {} },
+      location: { hash: '', href: 'https://hse.example/jsa.html' }, history: { replaceState() {} },
+      innerWidth: 390, innerHeight: 844, addEventListener() {}, removeEventListener() {},
+      confirm() { return true; }, alert() {}, scrollTo() {},
+      JSAEval: { payload() { return EVAL_PAYLOAD; } },
+      HSEBYOK: byok,
+      HSEAuth: { authHeaders() { return { Authorization: 'Bearer synthetic-test-jwt' }; } },
+      JSARedact: { isOn() { return false; } },
+      JSA: null
+    };
+    const JSA = {
+      state: { docEpoch: 1, detailLevel: 'detailed', docs: [], doc: null, edited: false, analyzing: false, busy: false, mediaRefs: null, current: null },
+      readForm() { return { taskName: '컨베이어 점검', date: '2026-12-31' }; },
+      p45: { applyExternal(result, info, level, extra) { calls.applied.push({ info, level, extra }); } },
+      setView(v) { calls.views.push(v); }
+    };
+    window.JSA = JSA;
+    window.window = window;
+    const sandbox = {
+      window, document, JSA, console,
+      setTimeout(fn, ms) { timers.push(ms); return timers.length; },
+      clearTimeout() {}, setInterval() { return 0; }, clearInterval() {},
+      fetch: async (url, opts) => {
+        analyzingDuringFetch = window.__p45test.V.analyzing;
+        calls.fetch.push({ url: String(url), method: opts && opts.method, body: JSON.parse(String((opts && opts.body) || '{}')) });
+        return { ok: true, status: 200, json: async () => ({ ok: true, model: 'stub-vision', ms: 12, result: { summary: '영상 점검', flow: ['1. 준비', '2. 작업'], phases: [{ phase: '1. 작업전', rows: [] }], needCheck: [] } }) };
+      },
+      confirm() { return true; }, alert() {}, URLSearchParams
+    };
+    sandbox.self = sandbox;
+    vm.createContext(sandbox);
+    vm.runInContext(P45_SRC, sandbox, { filename: 'jsa-p45.js' });
+    return { T: window.__p45test, window, document, els, calls, EVAL_PAYLOAD, analyzing: () => analyzingDuringFetch, timers };
+  }
+  const FRAME = (t) => ({ ts: '00:0' + t, t: t, b64: 'FRAME_B64_' + t, thumb: 'data:image/jpeg;base64,AAAA', tw: 320, th: 180, kb: 12, regions: [] });
+  const OK_BYOK = { analysisAllowed: () => true, state: () => ({ blocked: false, hasKey: false, provider: '', fallbackToServer: false }), payload: () => ({}) };
+
+  /* 잠금 — BYOK 상태 확인 전(analysisAllowed=false)이면 어떤 fetch 도 하지 않는다 */
+  const locked = mkP45Env({ analysisAllowed: () => false, state: () => ({ blocked: true }), payload: () => ({}) });
+  locked.T.V.frames = [FRAME(3)]; locked.T.V.sourceEpoch = 1;
+  await locked.T.runVideoAnalyze();
+  const lockStatus = locked.els.get('vAnalyzeStatus');
+  check('runVideoAnalyze 잠금: BYOK 차단 상태면 fetch 0회 · analyzing=false · 차단 안내',
+    locked.calls.fetch.length === 0 && locked.T.V.analyzing === false && lockStatus && /영상 분석을 잠시 막았습니다/.test(String(lockStatus.innerHTML || '')),
+    'fetch=' + locked.calls.fetch.length + ' analyzing=' + locked.T.V.analyzing);
+
+  /* video 모드 — fetch 1회 · eval 포함 · sourceType=video · 프레임 1장 · analyzing 리셋 */
+  const vid = mkP45Env(OK_BYOK);
+  vid.T.V.frames = [FRAME(12)]; vid.T.V.sourceEpoch = 1;
+  await vid.T.runVideoAnalyze();
+  const vb = vid.calls.fetch[0] && vid.calls.fetch[0].body;
+  check('runVideoAnalyze video 모드: fetch 1회 · eval 페이로드 · sourceType=video · 프레임 1장+frameTimestamps [12] · 개인정보 가드(오디오 제외) 유지',
+    vid.calls.fetch.length === 1 && vb && vb.eval && vb.eval.kind === 'freq_sev' && vb.eval.formula === '빈도 × 강도' &&
+    vb.sourceType === 'video' && Array.isArray(vb.photos) && vb.photos.length === 1 &&
+    Array.isArray(vb.frameTimestamps) && vb.frameTimestamps.length === 1 && vb.frameTimestamps[0] === 12 &&
+    vb.redaction && vb.redaction.audio === 'excluded' &&
+    vid.calls.applied.length === 1 && vid.calls.applied[0].extra && vid.calls.applied[0].extra.textOnly === false && vid.calls.applied[0].extra.photosSent === 1,
+    'fetch=' + vid.calls.fetch.length + ' sourceType=' + (vb && vb.sourceType) + ' photos=' + (vb && vb.photos && vb.photos.length));
+  const vStatus = vid.els.get('vAnalyzeStatus');
+  const vCancel = vid.els.get('vCancelAnalyze');
+  const vBtn = vid.els.get('vAnalyze');
+  check('runVideoAnalyze analyzing 리셋: 요청 중 analyzing=true · 완료 뒤 false · 버튼 재활성화 · 취소 버튼 숨김',
+    vid.analyzing() === true && vid.T.V.analyzing === false && vBtn.disabled === false && vCancel.classList.contains('hidden') === true && /영상 분석 완료/.test(String(vStatus.innerHTML || '')),
+    'during=' + vid.analyzing() + ' after=' + vid.T.V.analyzing);
+
+  /* text-only 모드 — 프레임 0장 · sourceType=photo · eval 포함 · 1회 */
+  const txt = mkP45Env(OK_BYOK);
+  txt.T.V.frames = [FRAME(12)]; txt.T.V.sourceEpoch = 1;
+  await txt.window.JSAP45.retryVideoTextOnly();
+  const tb = txt.calls.fetch[0] && txt.calls.fetch[0].body;
+  check('runVideoAnalyze text-only 모드: fetch 1회 · eval 페이로드 · sourceType=photo · 프레임 0장 · images 가림 0 · textOnly 전달',
+    txt.calls.fetch.length === 1 && tb && tb.eval && tb.eval.kind === 'freq_sev' &&
+    tb.sourceType === 'photo' && Array.isArray(tb.photos) && tb.photos.length === 0 && !tb.frameTimestamps &&
+    tb.redaction && tb.redaction.images === 0 && tb.redaction.audio === 'excluded' &&
+    txt.calls.applied.length === 1 && txt.calls.applied[0].extra && txt.calls.applied[0].extra.textOnly === true && txt.calls.applied[0].extra.photosSent === 0 &&
+    txt.T.V.analyzing === false && txt.analyzing() === true,
+    'fetch=' + txt.calls.fetch.length + ' sourceType=' + (tb && tb.sourceType) + ' photos=' + (tb && tb.photos && tb.photos.length));
 }
 
 /* ==========================================================================
@@ -284,14 +397,14 @@ const BASE_ENV = {
   GEMINI_API_KEY: 'q34-gemini-key-not-real',
   GROQ_API_KEY: 'q34-groq-key-not-real',
   OPENROUTER_API_KEY: 'q34-openrouter-key-not-real',
-  GEMINI_MODEL: 'test-gemini-model',
-  GROQ_MODEL: 'test-groq-model',
-  OPENROUTER_MODEL: 'test-openrouter-model',
+  GEMINI_MODEL: 'gemini-3.6-flash',
+  GROQ_MODEL: 'openai/gpt-oss-120b',
+  OPENROUTER_MODEL: 'nvidia/nemotron-3.5-super-vl:free',
   /* R2 무료 모델 허용 목록 — 승인된 무료 모델 ID 로 설정해야 한다 */
-  JSA_MODEL: 'gemini-3.5-flash',
+  JSA_MODEL: 'gemini-3.6-flash',
   JSA_GROQ_MODEL: 'qwen/qwen3.8-27b',
   JSA_OPENROUTER_MODEL: 'nvidia/nemotron-3.5-super-vl:free',
-  JSA_STD_MODEL: 'test-gemini-model',
+  JSA_STD_MODEL: 'gemini-3.6-flash',
   JSA_HEDGE_MS: '0',
   AI_GLOBAL_DAILY_CAP: '100000',
   HSE_AGENT_DAILY_CAP: '100000',
@@ -536,35 +649,76 @@ section('Q34-04 무이미지 텍스트 — 입력정보 기반 추론 표시·�
 section('Q34-03 업그레이드 API — 공통 eval 전달·보존·엄격 계산 · 개인정보 검사 대상 포함');
 {
   applyEnv(BASE_ENV);
-  const upReply = {
+  const UP_TEXT = '기존 JSA 문서 원문입니다. 전원을 차단하고 밸브를 교체한 뒤 누출을 확인합니다. 작업자는 안전화를 착용합니다.';
+  const upReply = (hazards) => ({
     diagnosis: { summary: '진단', missingSteps: [], weakHazards: [], weakControls: [], improvements: [] },
     upgraded: {
       meta: { docTitle: '밸브 교체', processName: '공정', equipment: '설비', ppe: [], tools: [], jobSummary: '개요' },
       flowSteps: ['1. 준비', '2. 작업'],
-      items: [{
-        phase: '2. 작업시', work: '밸브 교체', evidence: '기존 문서', needCheck: false,
-        hazards: [
-          { hazard: '누출', control: '확인', freq: '3', sev: '3', score: '1', grade: '낮음' },
-          { hazard: '협착', control: '고정', freq: '2', sev: '2' }
-        ]
-      }]
+      items: [{ phase: '2. 작업시', work: '밸브 교체', evidence: '기존 문서', needCheck: false, hazards }]
     }
-  };
-  fetchPlan = () => geminiReply(upReply);
+  });
+  const firstRow = (resp) => resp && resp.result && resp.result.upgraded && resp.result.upgraded.items && resp.result.upgraded.items.reduce((a, p) => a.concat(p.rows || []), [])[0];
+  const AI_PAIRS = [
+    { hazard: '누출', control: '확인', freq: '3', sev: '3', score: '1', grade: '낮음' },
+    { hazard: '협착', control: '고정', freq: '2', sev: '2' }
+  ];
+  /* 긍정 fixture — 원본 항목(sourceItems)을 동일 hazard/control/task/phase·사람 확인(evalEdited=1)으로 명시 */
+  const CONFIRMED_SOURCES = [
+    { hazard: '누출', measure: '확인', phase: '2. 작업시', task: '밸브 교체', freq: '3', sev: '3', evalEdited: '1' },
+    { hazard: '협착', measure: '고정', phase: '2. 작업시', task: '밸브 교체', freq: '2', sev: '2', evalEdited: '1' }
+  ];
+  fetchPlan = () => geminiReply(upReply(AI_PAIRS));
   const r = await call('jsa-upgrade', {
-    detailLevel: 'simple',
-    text: '기존 JSA 문서 원문입니다. 전원을 차단하고 밸브를 교체한 뒤 누출을 확인합니다. 작업자는 안전화를 착용합니다.',
-    docImages: [], photos: [], eval: EVAL_BODY, meta: { docTitle: '밸브 교체' }
+    detailLevel: 'simple', text: UP_TEXT, docImages: [], photos: [], eval: EVAL_BODY, meta: { docTitle: '밸브 교체' },
+    sourceItems: CONFIRMED_SOURCES, sourceItemsTotal: CONFIRMED_SOURCES.length, sourceItemsTruncated: false
   });
   const out = r.body || {};
   const res = out.result || {};
-  const item = res.upgraded && res.upgraded.items && res.upgraded.items.reduce((a, p) => a.concat(p.rows || []), [])[0];
+  const item = firstRow(out);
   const sent = fetchLog.find((x) => x.cls === 'gemini');
   check('업그레이드 200 ok · 공급자 요청에 평가 기법 블록 포함', r.status === 200 && out.ok === true && sent && /\[평가 기법/.test(sent.bodyText) && /빈도×강도/.test(sent.bodyText), 'status=' + r.status);
   check('응답에 evaluation 규칙 정보 포함', out.evaluation && out.evaluation.kind === 'freq_sev' && out.evaluation.formula === '빈도 × 강도', JSON.stringify(out.evaluation));
   check('업그레이드 간단 모드도 2번째 위험쌍 보존', item && item.hazards && item.hazards.length === 2 && item.hazards[1].hazard === '협착', item && JSON.stringify(item.hazards && item.hazards.map((h) => h.hazard)));
-  check('업그레이드 점수 보정: 3×3=9/높음 · AI 원문(1/낮음) 보존', item && item.hazards[0].score === '9' && item.hazards[0].grade === '높음' && item.hazards[0].aiScore === '1' && item.hazards[0].aiGrade === '낮음', item && JSON.stringify([item.hazards[0].score, item.hazards[0].grade, item.hazards[0].aiScore]));
-  check('업그레이드 두 번째 쌍도 계산(2×2=4/보통)', item && item.hazards && item.hazards[1] && item.hazards[1].score === '4' && item.hazards[1].grade === '보통');
+  check('업그레이드 점수 보정: 확정 원본 대조 3×3=9/높음 · AI 원문(1/낮음) 보존', item && item.hazards[0].score === '9' && item.hazards[0].grade === '높음' && item.hazards[0].aiScore === '1' && item.hazards[0].aiGrade === '낮음', item && JSON.stringify([item.hazards[0].score, item.hazards[0].grade, item.hazards[0].aiScore]));
+  check('업그레이드 두 번째 쌍도 계산(2×2=4/보통)', item && item.hazards && item.hazards[1] && item.hazards[1].score === '4' && item.hazards[1].grade === '보통', item && item.hazards[1] && (item.hazards[1].score + '/' + item.hazards[1].grade));
+  check('확정 원본 대조 통과: 두 쌍 모두 scoreSource=computed · 미확인 defaultFields 없음 · sourceItems 는 AI로 전송되지 않음',
+    item && item.hazards[0].scoreSource === 'computed' && item.hazards[1].scoreSource === 'computed' && !item.hazards[0].defaultFields && !item.hazards[1].defaultFields && sent && !/evalEdited/.test(sent.bodyText),
+    item && JSON.stringify([item.hazards[0].scoreSource, item.hazards[0].defaultFields, item.hazards[1].scoreSource]));
+
+  /* 부정 1 — 원본 항목 누락: 점수 미산출 보류(HOLD), AI 원문은 보존 */
+  fetchPlan = () => geminiReply(upReply(AI_PAIRS));
+  const rMiss = await call('jsa-upgrade', { detailLevel: 'simple', text: UP_TEXT, docImages: [], photos: [], eval: EVAL_BODY, meta: { docTitle: '밸브 교체' } });
+  const missRow = firstRow(rMiss.body || {});
+  const mh0 = missRow && missRow.hazards[0], mh1 = missRow && missRow.hazards[1];
+  check('원본 sourceItems 누락 → 점수·등급 미산출(pending HOLD)·reviewRequired·AI 원문 1/낮음 보존',
+    mh0 && !mh0.score && !mh0.grade && mh0.scoreSource === 'pending' && mh0.reviewRequired === '1' && mh0.evalIssue === 'source_missing' && mh0.aiScore === '1' && mh0.aiGrade === '낮음' &&
+    mh1 && !mh1.score && !mh1.grade && mh1.scoreSource === 'pending' && mh1.reviewRequired === '1',
+    JSON.stringify(mh0 && [mh0.score, mh0.grade, mh0.scoreSource, mh0.evalIssue, mh0.aiScore]));
+
+  /* 부정 2 — 원본은 있으나 사람 확인 전(미확인 기본값): 비치명은 default/재검토 표시만, computed 승격 없음 */
+  fetchPlan = () => geminiReply(upReply([{ hazard: '누출', control: '확인', freq: '3', sev: '3', score: '1', grade: '낮음' }]));
+  const rDef = await call('jsa-upgrade', {
+    detailLevel: 'simple', text: UP_TEXT, docImages: [], photos: [], eval: EVAL_BODY, meta: { docTitle: '밸브 교체' },
+    sourceItems: [{ hazard: '누출', measure: '확인', phase: '2. 작업시', task: '밸브 교체', freq: '3', sev: '3', defaultFields: 'freq,sev', defaulted: '1' }]
+  });
+  const defRow = firstRow(rDef.body || {});
+  const dh0 = defRow && defRow.hazards[0];
+  check('미확인 원본(비치명): computed 로 승격되지 않고 default·reviewRequired 유지',
+    dh0 && dh0.scoreSource === 'default' && dh0.reviewRequired === '1' && /freq/.test(String(dh0.defaultFields || '')) && /sev/.test(String(dh0.defaultFields || '')) && dh0.scoreSource !== 'computed' && dh0.aiScore === '1',
+    JSON.stringify(dh0 && [dh0.score, dh0.grade, dh0.scoreSource, dh0.defaultFields, dh0.reviewRequired]));
+
+  /* 부정 3 — 미확인 원본 + 끼임(치명): 점수·등급 미산출, fatal_unconfirmed */
+  fetchPlan = () => geminiReply(upReply([{ hazard: '끼임', control: '방호덮개', freq: '3', sev: '3', score: '1', grade: '낮음' }]));
+  const rFatal = await call('jsa-upgrade', {
+    detailLevel: 'simple', text: UP_TEXT, docImages: [], photos: [], eval: EVAL_BODY, meta: { docTitle: '밸브 교체' },
+    sourceItems: [{ hazard: '끼임', measure: '방호덮개', phase: '2. 작업시', task: '밸브 교체', freq: '3', sev: '3', defaultFields: 'freq,sev', defaulted: '1' }]
+  });
+  const fatRow = firstRow(rFatal.body || {});
+  const fh0 = fatRow && fatRow.hazards[0];
+  check('미확인 원본 + 끼임(치명): 점수·등급 삭제 · fatal_unconfirmed · reviewRequired · 치명 위험 미확정 라벨',
+    fh0 && !fh0.score && !fh0.grade && fh0.scoreSource === 'pending' && fh0.evalIssue === 'fatal_unconfirmed' && fh0.reviewRequired === '1' && /치명 위험 미확정/.test(String(fh0.reviewLabel || '')) && fh0.aiScore === '1',
+    JSON.stringify(fh0 && [fh0.score, fh0.grade, fh0.scoreSource, fh0.evalIssue, fh0.reviewLabel]));
 
   const evalWithPhone = Object.assign({}, EVAL_BODY, { name: '연락 010-1234-5678 기준' });
   const sentTexts = P.collectSentTexts('jsa-upgrade', { text: '원문', eval: evalWithPhone });
@@ -587,3 +741,5 @@ if (failures.length) {
   console.log('실패 목록:\n - ' + failures.join('\n - '));
   process.exit(1);
 }
+/* 남아 있는 타이머(저장소·레이트리밋 정리) 때문에 프로세스가 매달리지 않게 명시 종료 */
+process.exit(0);

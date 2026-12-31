@@ -10,6 +10,7 @@
      fallbackToServer:true 를 명시한 경우에만 서버 체인으로 넘어간다.
    ========================================================================== */
 
+const HTTP400 = require('./_gemini-http400-retry');
 const RESPONSE = require('./_safe-ai-response');
 const GEMINI_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models';
 const OPENAI_ENDPOINT = 'https://api.openai.com/v1/chat/completions';
@@ -42,8 +43,8 @@ function userKeyFailureCategory(kind) {
    vision: 사진(멀티모달) + JSON 스키마/JSON 출력, text: 법령 근거 정리(마크다운) */
 const MODELS = {
   gemini: {
-    vision: ['gemini-3.5-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite'],
-    text: ['gemini-3.5-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite']
+    vision: ['gemini-3.6-flash', 'gemini-3.5-flash-lite'],
+    text: ['gemini-3.6-flash', 'gemini-3.5-flash-lite']
   },
   openai: {
     vision: ['gpt-4o-mini', 'gpt-4o'],
@@ -140,7 +141,7 @@ async function callGemini(opts) {
     if (im && im.data) parts.push({ inlineData: { mimeType: im.mimeType || 'image/jpeg', data: im.data } });
   });
   const baseGen = { temperature: 0.25, topP: 0.9, maxOutputTokens: opts.maxTokens || 4096 };
-  const gen = Object.assign({}, baseGen);
+  let gen = Object.assign({}, baseGen);
   if (opts.schema) {
     gen.responseMimeType = 'application/json';
     gen.responseSchema = opts.schema;
@@ -161,16 +162,21 @@ async function callGemini(opts) {
     const text = await res.text();
     let j = {};
     try { j = JSON.parse(text); } catch (e) { j = {}; }
-    return { res: res, j: j };
+    return { res: res, j: j, rawText: text };
   };
   try {
     let r = await send(gen);
-    /* thinkingConfig·responseSchema 를 거절하는 모델이면 설정을 빼고 한 번 더 */
-    if (r.res.status === 400 && (gen.thinkingConfig || gen.responseSchema)) {
-      const retry = Object.assign({}, baseGen);
-      if (opts.schema) { retry.responseMimeType = 'application/json'; retry.responseSchema = opts.schema; }
-      r = await send(retry);
-      if (r.res.status === 400) r = await send(baseGen);
+    /* 오류 인식형 400 정책: 명시적으로 거절된 옵션만 제거해 최대 2회(매번 payload 변경).
+       일반 400·사유 미상 400 → 재시도 0. 같은 payload 재전송 금지. */
+    const sentConfigs = new Set([JSON.stringify(gen)]);
+    for (let retryN = 0; r.res.status === 400 && retryN < 2; retryN++) {
+      const next = HTTP400.nextGenerationConfigOn400(gen, r.j, r.rawText);
+      if (!next) break;
+      const nextKey = JSON.stringify(next);
+      if (sentConfigs.has(nextKey)) break;
+      sentConfigs.add(nextKey);
+      gen = next;
+      r = await send(gen);
     }
     if (!r.res.ok) {
       const msg = (r.j && r.j.error && r.j.error.message) || '';

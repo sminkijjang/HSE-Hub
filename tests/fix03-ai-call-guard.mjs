@@ -258,10 +258,36 @@ section('J4. js/jsa-eval.js — 표준 문서 분석(analyzeStandard) 도 BYOK �
   const EV_SRC = EV_SRC_RAW.replace(/\}\)\(\);\s*$/, EV_HOOK);
   if (EV_SRC === EV_SRC_RAW) { console.error('jsa-eval.js 끝 구조가 바뀌어 연결점을 붙이지 못했습니다.'); process.exit(2); }
 
-  function makeEvalEnv(HSEBYOK) {
+  /* Issue #34 FIX03 테스트 하네스 보완(2026-12-31) — 실제 js/jsa-eval.js 의 authSnap() 은
+     HSEAuth.sessionReady() === true · HSEAuth.session() 과 정합된 JSA.state(authState/accountUid/accountEpoch)를
+     요구한다. 실제 로그인·실키 없이 합성 fixture 로 확정 게스트 · 확정 회원 · 신원 미확인을 명시적으로 만든다.
+     운영 코드의 신원·BYOK 가드는 그대로 둔다(약화 없음). */
+  function makeEvalAuth(kind, sessionUid, accountUid) {
+    if (kind === 'unavailable') {   /* 기존 변형 1: HSEAuth 없음 + JSA.state = {} (준비 여부 미확인) */
+      return { HSEAuth: undefined, jsaState: {} };
+    }
+    if (kind === 'unready') {       /* 기존 변형 2: HSEAuth.sessionReady() === false */
+      return { HSEAuth: { sessionReady: () => false, session: () => null }, jsaState: { authState: 'guest', accountUid: '', accountEpoch: 7, docEpoch: 0 } };
+    }
+    if (kind === 'state-unknown') { /* HSEAuth 는 준비됐으나 JSA.state.authState 미확정 */
+      return { HSEAuth: { sessionReady: () => true, session: () => null }, jsaState: { authState: 'unknown', accountUid: '', accountEpoch: 7, docEpoch: 0 } };
+    }
+    if (kind === 'guest') {         /* 확정 게스트: 세션 없음 + authState 'guest' */
+      return { HSEAuth: { sessionReady: () => true, session: () => null }, jsaState: { authState: 'guest', accountUid: '', accountEpoch: 7, docEpoch: 0 } };
+    }
+    if (kind === 'member') {        /* 확정 회원: 세션 uid 와 accountUid 일치(또는 호출자가 지정한 불일치) */
+      return {
+        HSEAuth: { sessionReady: () => true, session: () => makeSession(sessionUid) },
+        jsaState: { authState: 'member', accountUid: accountUid === undefined ? sessionUid : accountUid, accountEpoch: 7, docEpoch: 0 }
+      };
+    }
+    throw new Error('unknown eval auth fixture: ' + kind);
+  }
+  function makeEvalEnv(HSEBYOK, auth) {
     const dom = makeMiniDom();
     const calls = [];
     const fetchStub = async (url, o) => { calls.push({ url: String(url), body: String((o && o.body) || '') }); return { status: 200, ok: true, headers: { get() { return ''; } }, json: async () => ({ ok: true, rules: { technique: { key: 'jsa', name: 'JSA' } } }) }; };
+    const fx = auth || makeEvalAuth('unavailable');
     const window = {
       innerWidth: 1200, location: { search: '', href: 'https://hse.example/jsa.html', hash: '' },
       localStorage: { getItem() { return null; }, setItem() {}, removeItem() {} },
@@ -270,30 +296,77 @@ section('J4. js/jsa-eval.js — 표준 문서 분석(analyzeStandard) 도 BYOK �
       addEventListener() {}, removeEventListener() {}, dispatchEvent() { return true; },
       confirm() { return true; }, console, fetch: fetchStub,
       CustomEvent: class { constructor(t, init) { this.type = t; this.detail = init && init.detail; } },
-      JSA: { toast() {}, state: {} },
+      JSA: { toast() {}, state: fx.jsaState },
       HSEDocExtract: { extract: async () => ({ text: '표준 문서 본문입니다. '.repeat(10), images: [] }) }
     };
+    if (fx.HSEAuth) window.HSEAuth = fx.HSEAuth;
     window.window = window;
     if (HSEBYOK) window.HSEBYOK = HSEBYOK;
     const sandbox = { window, document: dom.doc, console, setTimeout, clearTimeout, setInterval, clearInterval, fetch: fetchStub, URLSearchParams,
       navigator: window.navigator, location: window.location, localStorage: window.localStorage, CustomEvent: window.CustomEvent, JSA: window.JSA,
       HSEBYOK: window.HSEBYOK };
+    if (fx.HSEAuth) sandbox.HSEAuth = window.HSEAuth;
     sandbox.self = sandbox;
     vm.createContext(sandbox);
     vm.runInContext(EV_SRC, sandbox, { filename: 'jsa-eval.js' });
     return { T: window.__fix03eval, el: dom.el, calls };
   }
-  const real = makeRealByok('user-A');
-  real.B.refreshSession();
-  real.B.resetAccountView('logout', 'user-A');
-  const e1 = makeEvalEnv(real.facade);
-  await e1.T.analyzeStandard({ name: '표준문서.pdf' });
-  check('BYOK 잠금 중 analyzeStandard → fetch 0건 · 명시 차단 안내', e1.calls.length === 0 && String(e1.el('evalStdStatus').innerHTML).indexOf('잠시 막았습니다') >= 0);
+  const ACCOUNT_NOTICE = '계정 정보를 확인하는 중입니다';
 
-  real.holder.uid = null; real.B.refreshSession();
-  const e2 = makeEvalEnv(real.facade);
-  await e2.T.analyzeStandard({ name: '표준문서.pdf' });
-  check('BYOK 확정 후 analyzeStandard → 정상 분석 요청 1건 · userKey 없음', e2.calls.length === 1 && e2.calls[0].url.indexOf('jsa-standard-analyze') >= 0 && !('userKey' in JSON.parse(e2.calls[0].body)) && String(e2.el('evalStdStatus').innerHTML).indexOf('잠시 막았습니다') < 0, 'calls=' + e2.calls.length);
+  /* (1) 신원 미확인 부정 케이스 — 기존 fixture 변형 2종 + authState 미확정, 모두 0 fetch · 계정 확인 안내 */
+  {
+    const g0 = makeRealByok(null);
+    g0.B.refreshSession();
+    check('준비: BYOK 게스트 확정(키 없음) → analysisAllowed true', g0.S.analysisAllowed() === true && g0.S.state().blocked === false);
+    for (const kind of ['unavailable', 'unready', 'state-unknown']) {
+      const e = makeEvalEnv(g0.facade, makeEvalAuth(kind));
+      await e.T.analyzeStandard({ name: '표준문서.pdf' });
+      check('신원 미확인 fixture(' + kind + ') analyzeStandard → fetch 0건 · 계정 확인 안내',
+        e.calls.length === 0 && String(e.el('evalStdStatus').innerHTML).indexOf(ACCOUNT_NOTICE) >= 0 && String(e.el('evalStdStatus').innerHTML).indexOf('잠시 막았습니다') < 0,
+        'calls=' + e.calls.length);
+    }
+  }
+
+  /* (2) 확정 게스트 + BYOK 전환 잠금 → 0 fetch · 명시적 「잠시 막았습니다」 안내 */
+  {
+    const locked = makeRealByok('user-A');
+    locked.B.refreshSession();
+    locked.B.resetAccountView('logout', 'user-A');
+    check('준비: BYOK 전환 잠금 → analysisAllowed false', locked.S.analysisAllowed() === false && locked.S.state().blocked === true);
+    const e1 = makeEvalEnv(locked.facade, makeEvalAuth('guest'));
+    await e1.T.analyzeStandard({ name: '표준문서.pdf' });
+    check('확정 게스트 + BYOK 잠금 analyzeStandard → fetch 0건 · 명시 차단 안내(잠시 막았습니다)',
+      e1.calls.length === 0 && String(e1.el('evalStdStatus').innerHTML).indexOf('잠시 막았습니다') >= 0, 'calls=' + e1.calls.length);
+  }
+
+  /* (3) 확정 게스트 + BYOK 해제(키 없음) → 1 synthetic fetch · userKey 없음 */
+  {
+    const guest = makeRealByok(null);
+    guest.B.refreshSession();
+    const e2 = makeEvalEnv(guest.facade, makeEvalAuth('guest'));
+    await e2.T.analyzeStandard({ name: '표준문서.pdf' });
+    check('확정 게스트 + BYOK 해제 analyzeStandard → 정상 분석 요청 1건 · userKey 없음',
+      e2.calls.length === 1 && e2.calls[0].url.indexOf('jsa-standard-analyze') >= 0 && !('userKey' in JSON.parse(e2.calls[0].body)) && String(e2.el('evalStdStatus').innerHTML).indexOf('잠시 막았습니다') < 0,
+      'calls=' + e2.calls.length);
+  }
+
+  /* (4) 확정 회원 A/A → 1 synthetic fetch (BYOK 키 경로) · (5) 회원 세션 A / 계정 B 불일치 → 0 fetch */
+  {
+    const mem = makeRealByok('user-A');
+    mem.B.refreshSession();
+    check('준비: BYOK 회원 A 확정 → analysisAllowed true', mem.S.analysisAllowed() === true && mem.S.state().blocked === false);
+    const e3 = makeEvalEnv(mem.facade, makeEvalAuth('member', 'user-A', 'user-A'));
+    await e3.T.analyzeStandard({ name: '표준문서.pdf' });
+    const body3 = e3.calls.length === 1 ? JSON.parse(e3.calls[0].body) : {};
+    check('확정 회원 A/A analyzeStandard → 정상 분석 요청 1건 · userKey 있음',
+      e3.calls.length === 1 && e3.calls[0].url.indexOf('jsa-standard-analyze') >= 0 && body3.userKey && body3.userKey.apiKey === 'AIzaAAAA-1111',
+      'calls=' + e3.calls.length);
+
+    const e4 = makeEvalEnv(mem.facade, makeEvalAuth('member', 'user-A', 'user-B'));
+    await e4.T.analyzeStandard({ name: '표준문서.pdf' });
+    check('회원 A/B 불일치 analyzeStandard → fetch 0건 · 계정 확인 안내',
+      e4.calls.length === 0 && String(e4.el('evalStdStatus').innerHTML).indexOf(ACCOUNT_NOTICE) >= 0, 'calls=' + e4.calls.length);
+  }
 }
 
 /* ============================================================ jsa-p45.js */

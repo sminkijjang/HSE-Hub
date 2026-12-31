@@ -17,15 +17,11 @@
 
 const RL = require('./_ratelimit');
 const RESPONSE = require('./_safe-ai-response');
+const FMG = require('./_free-model-guard');
 
 const GEMINI_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models';
-const GEMINI_MODELS = process.env.GEMINI_MODEL
-  ? [process.env.GEMINI_MODEL]
-  : ['gemini-3.5-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite'];
 const GROQ_ENDPOINT = 'https://api.groq.com/openai/v1/chat/completions';
-const GROQ_MODEL = process.env.GROQ_MODEL || 'openai/gpt-oss-120b';
 const OPENROUTER_ENDPOINT = 'https://openrouter.ai/api/v1/chat/completions';
-const OPENROUTER_MODEL = process.env.OPENROUTER_MODEL || 'nvidia/nemotron-3.5-super-vl:free';
 const OPENROUTER_REFERER = process.env.OPENROUTER_REFERER || 'https://hse-hub-mu.vercel.app';
 const CHAT_USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 const PING_PROMPT = '한국어로 "정상"이라고만 답하라.';
@@ -33,7 +29,9 @@ const PING_PROMPT = '한국어로 "정상"이라고만 답하라.';
 async function pingGemini() {
   const key = process.env.GEMINI_API_KEY;
   if (!key) return { configured: false, ok: false, reason: 'no_key' };
-  const model = GEMINI_MODELS[0];
+  const model = SELECTED_GEMINI_MODELS[0];
+  /* [FREE-MODEL-GUARD] 빈 선택 모델은 제공자 호출 0으로 명시 스킵 */
+  if (!model) return { configured: true, ok: false, reason: FMG.NO_APPROVED_MODEL };
   const started = Date.now();
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), 12000);
@@ -63,6 +61,8 @@ async function pingGemini() {
 
 async function pingOpenAiCompatible(opts) {
   if (!opts.key) return { configured: false, ok: false, reason: 'no_key' };
+  /* [FREE-MODEL-GUARD] 빈 선택 모델은 제공자 호출 0으로 명시 스킵 */
+  if (!opts.model) return { configured: true, ok: false, reason: FMG.NO_APPROVED_MODEL };
   const started = Date.now();
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), 20000);
@@ -96,6 +96,21 @@ async function pingOpenAiCompatible(opts) {
     clearTimeout(timer);
   }
 }
+
+/* [FREE-MODEL-GUARD] 공용(서버 키) 경로 무료 모델 허용목록 가드 — fail-closed.
+   환경변수 override(GEMINI_MODEL·GROQ_MODEL·OPENROUTER_MODEL) 원값만 넘기고, 기본값은
+   _free-model-guard.js 의 불변 정규 기본값(ROUTE_DEFAULTS)만 쓴다 — env 파생 기본값 분리.
+   공백만 있는 override('   ')는 미설정과 같이 취급되어 정규 승인 기본값이 선택된다.
+   빈 선택 모델은 pingGemini·pingOpenAiCompatible 이 각각 제공자 호출 0으로 명시 스킵한다. */
+const FREE_CFG = FMG.resolveRouteModels('ai-health', {
+  gemini: process.env.GEMINI_MODEL,
+  groq: process.env.GROQ_MODEL,
+  openrouter: process.env.OPENROUTER_MODEL
+});
+const FREE_MODEL_CONFIG_ERROR = FREE_CFG.errors;
+const SELECTED_GEMINI_MODELS = FREE_CFG.models.gemini;
+const SELECTED_GROQ_MODEL = FREE_CFG.models.groq[0] || '';
+const SELECTED_OPENROUTER_MODEL = FREE_CFG.models.openrouter[0] || '';
 
 module.exports = async function handler(req, res) {
   const responseGuard=RESPONSE.protect(res);
@@ -135,6 +150,11 @@ module.exports = async function handler(req, res) {
   }
   const body = rb.body || {};
     responseGuard.addKey(body && body.userKey && body.userKey.apiKey);
+  /* [FREE-MODEL-GUARD] 승인 목록 밖 모델 설정 — 제공자 호출 0으로 즉시 거부 */
+  if (FREE_MODEL_CONFIG_ERROR) {
+    res.status(200).json(FMG.blockedPayload(FREE_MODEL_CONFIG_ERROR, 'AI 상태 점검'));
+    return;
+  }
   const configured = {
     gemini: !!process.env.GEMINI_API_KEY,
     groq: !!process.env.GROQ_API_KEY,
@@ -146,7 +166,7 @@ module.exports = async function handler(req, res) {
       ok: true,
       chain: ['gemini', 'groq', 'openrouter', 'builtin'],
       configured: configured,
-      models: { gemini: GEMINI_MODELS, groq: GROQ_MODEL, openrouter: OPENROUTER_MODEL },
+      models: { gemini: SELECTED_GEMINI_MODELS, groq: SELECTED_GROQ_MODEL, openrouter: SELECTED_OPENROUTER_MODEL },
       hint: 'POST 본문 {"ping": true} 로 실제 응답까지 확인합니다.'
     });
     return;
@@ -155,11 +175,11 @@ module.exports = async function handler(req, res) {
   const [gemini, groq, openrouter] = await Promise.all([
     pingGemini(),
     pingOpenAiCompatible({
-      endpoint: GROQ_ENDPOINT, key: process.env.GROQ_API_KEY, model: GROQ_MODEL,
+      endpoint: GROQ_ENDPOINT, key: process.env.GROQ_API_KEY, model: SELECTED_GROQ_MODEL,
       maxTokens: 256
     }),
     pingOpenAiCompatible({
-      endpoint: OPENROUTER_ENDPOINT, key: process.env.OPENROUTER_API_KEY, model: OPENROUTER_MODEL,
+      endpoint: OPENROUTER_ENDPOINT, key: process.env.OPENROUTER_API_KEY, model: SELECTED_OPENROUTER_MODEL,
       maxTokens: 2000,
       headers: { 'HTTP-Referer': OPENROUTER_REFERER, 'X-Title': 'HSE-Hub' }
     })

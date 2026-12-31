@@ -333,7 +333,7 @@
      ============================================================ */
   var COPY = {
     edu: {
-      docTitle: '안전보건교육 준비 중 — K-HSE Insight Hub',
+      docTitle: '안전보건교육 준비 중 — K HSE insight HUB',
       chips: [
         ['now', '안전보건교육 개편 중'],
         ['soft', '법정안전보건교육 · 전문화교육'],
@@ -349,7 +349,7 @@
       ]
     },
     risk: {
-      docTitle: '위험성평가 교육 준비 중 — K-HSE Insight Hub',
+      docTitle: '위험성평가 교육 준비 중 — K HSE insight HUB',
       chips: [
         ['now', '전문화 교육으로 개편 중'],
         ['soft', '안전보건교육 안으로 통합'],

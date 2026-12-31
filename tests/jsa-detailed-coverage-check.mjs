@@ -159,14 +159,14 @@ const BASE_ENV = {
   GEMINI_API_KEY: 'q34-gemini-key-not-real',
   GROQ_API_KEY: 'q34-groq-key-not-real',
   OPENROUTER_API_KEY: 'q34-openrouter-key-not-real',
-  GEMINI_MODEL: 'test-gemini-model',
-  GROQ_MODEL: 'test-groq-model',
-  OPENROUTER_MODEL: 'test-openrouter-model',
+  GEMINI_MODEL: 'gemini-3.6-flash',
+  GROQ_MODEL: 'openai/gpt-oss-120b',
+  OPENROUTER_MODEL: 'nvidia/nemotron-3.5-super-vl:free',
   /* R2 무료 모델 허용 목록 — 승인된 무료 모델 ID 로 설정해야 한다 */
-  JSA_MODEL: 'gemini-3.5-flash',
+  JSA_MODEL: 'gemini-3.6-flash',
   JSA_GROQ_MODEL: 'qwen/qwen3.8-27b',
   JSA_OPENROUTER_MODEL: 'nvidia/nemotron-3.5-super-vl:free',
-  JSA_STD_MODEL: 'test-gemini-model',
+  JSA_STD_MODEL: 'gemini-3.6-flash',
   JSA_HEDGE_MS: '0',
   AI_GLOBAL_DAILY_CAP: '100000',
   HSE_AGENT_DAILY_CAP: '100000',
@@ -346,8 +346,18 @@ section('D2 공급자·BYOK·truncated — 같은 충분성 기준, 자동 반�
     JSON.stringify(rG.body.coverage && rG.body.coverage.reasons));
   check('Groq partial → result.limitations·needCheck 에 같은 안내 추가',
     (rG.body.result.limitations || []).some((x) => /부분 결과 · 누락 가능/.test(x)) && (rG.body.result.needCheck || []).some((x) => /상세 버전 보완 확인 필요/.test(x)));
-  check('Groq 자동 재호출 없음 — Groq 1회 · Gemini 보강 없음(공급자 무관 판정)',
-    (gCalls.groq || 0) === 1 && (gCalls.gemini || 0) <= 1, JSON.stringify(gCalls));
+  /* 폴백 전 Gemini 일시 오류(500) 재시도 1회는 설정된 동작 — 결과(partial Groq)가 나온 뒤에는 추가 호출 0.
+     순서를 제한해 검증: Gemini(초기 1 + 일시재시도 최대 1) → Groq 1회로 끝, 보강 마커 없음, partial 유지. */
+  const gSeq = fetchLog.map((x) => x.cls);
+  const gBodies = fetchLog.map((x) => x.bodyText);
+  const gOrderedBounded = gSeq.length >= 2 && gSeq.length <= 3 &&
+    gSeq.slice(0, -1).every((c) => c === 'gemini') && gSeq.slice(0, -1).length <= 2 &&
+    gSeq[gSeq.length - 1] === 'groq';
+  check('Groq 자동 재호출 없음 — 폴백 전 Gemini 일시재시도(최대 2회) 뒤 Groq 1회 · partial 결과 이후 추가 호출 0 · 보강 마커 없음 · partial 유지',
+    gOrderedBounded && (gCalls.groq || 0) === 1 && (gCalls.gemini || 0) >= 1 && (gCalls.gemini || 0) <= 2 &&
+    !gBodies.some((b) => /분량이 상세 버전 기준에 모자란다/.test(b)) &&
+    rG.body.coverage.status === 'partial' && rG.body.coverage.sufficient === false && rG.body.coverage.supplemented !== true,
+    JSON.stringify({ seq: gSeq, gCalls }));
 
   /* OpenRouter 폴백: Gemini·Groq 실패 → OpenRouter 짧은 상세 */
   fetchPlan = (cls) => cls === 'openrouter' ? chatReply(weak) : { ok: false, status: 500, text: '{}' };
