@@ -1,0 +1,438 @@
+# AI JSA 서버 역할 경계 후보 — `jsa_documents` 상태·워크플로 변경 (오프라인 초안)
+
+- 상태: **Draft 후보 · 운영 DB 미적용 · `main` 미병합 · 비용 0원 · `RELEASE HOLD` 유지**
+- 작성일: 2027-01-01
+- 기준: `sminkijjang/HSE-Hub` `main` `2aabb19` (2026-12-31) 에서 분기한 `pickle/jsa-server-role-boundary-candidate-20270101`
+- 지시 출처: `sminkijjang/HSE-Hub-AI-Collaboration` Issue #23 댓글 `#8262201759` (릴리 PR #79 R4 대조 `#8261802552` 확인 뒤 지정된 0원 오프라인 범위 1건)
+- 건드리지 않은 것: PR #79(`4d0e732`) 브랜치·파일, `QA01B`, 공용 역할 도우미(`hse_*`), 다른 테이블, 운영 DB·Supabase·실계정·AI API·자격증명
+
+## 0. 요약
+
+기준선 `jsa_documents` RLS 정책 4개는 **행 소유자**(`user_id = auth.uid()`)만 확인하고 **회원 역할**은 전혀 보지 않는다.
+그 결과 로그인 세션만 있으면 `member_profiles.role` 이 `pending`·`suspended` 이거나 프로필 행이 아예 없어도, 본인 문서의
+`status`(reviewed/approved/rejected) 와 `workflow`(author·reviewed·approved·rejected·history)를 INSERT·UPDATE 로 쓸 수 있다.
+
+이 후보는 **기존 정책 4개와 테이블 권한을 한 글자도 바꾸지 않고**, JSA 전용 함수 2개와 RESTRICTIVE 정책 2개만 더한다.
+
+- `status`/`workflow` 를 **「기본 초안 상태」가 아니게** 쓰는 INSERT·UPDATE 는 `member_profiles` 를 **직접 조회해 확인된 승인 역할**
+  (`member` · `admin` · `super_admin`)에만 허용한다.
+- `pending` · `suspended` · 프로필 없음(NULL)은 그런 쓰기를 **거부**(fail-closed)한다.
+- 초안 저장·자동저장·내용 수정·읽기·삭제·가져오기/내보내기, 게스트(localStorage) 동작은 기준선과 같다.
+- 자기관리 **표시** 워크플로와 **기업 결재**(미승인 범위)를 문서·SQL 주석에서 분리하고, 이 후보는 기업 결재 기능을 만들지 않는다.
+- `jsa_eval_profiles` 는 **바꾸지 않는다** — 제품상 필요한 역할 요구를 §9 에서 별도로 평가하고 결정을 남긴다.
+
+**실행 검증 한계(먼저 밝힘)**: 이 환경에는 PostgreSQL 서버도 PGlite 도 없어(새 설치 금지) **실제 엔진에서의 RLS 실행 테스트 20건은
+실행하지 못했다**(§10). 실행한 것은 이미 설치된 PostgreSQL 파서(pglast 8.9)로 한 **구문 파싱 · AST 구조 계약 · 정적 매트릭스 유도
+112개 항목**이다. 112개 통과는 SQL 의미(정책이 실제로 그렇게 동작하는지)의 증명이 **아니다**.
+
+## 1. 범위와 금지 준수
+
+| 지시 | 이 Draft 에서의 처리 |
+|---|---|
+| 오프라인 서버 역할 경계 후보 **1건만** | 후보 SQL 1개(`supabase/candidates/…candidate.sql`) + 롤백 1개 + 문서 1개 + 정적 검증 1개. 다른 변경 0 |
+| 현재 소유자 CRUD·초안·자동저장·가져오기/내보내기 보존 | 기존 정책 4개·권한·클라이언트 무변경. 매트릭스 O1~O4·O10·O17 기준선=후보 |
+| 자기관리 표시 워크플로 ↔ 기업 결재(미승인) 분리 | §6 에 정의·경계·미승인 항목 명시. 결재 기능·표는 추가하지 않음 |
+| 현재 허용되는 초안/회원 흐름 특성화 | §4 (클라이언트 코드 줄 인용 + 기준선 정책 AST 특성화) |
+| INSERT·UPDATE 모두에 엄격한 확인 역할 검사 | RESTRICTIVE 정책 2개(INSERT·UPDATE) 각각 `WITH CHECK` 에 확인 역할 OR 기본 초안 상태 |
+| pending/suspended/프로필 없음 거부 | `jsa_confirmed_role()` 이 승인 역할 3종만 반환(그 외 NULL). 폴백 없음 |
+| 공용 전역 역할 도우미·무관 테이블 무변경 | `hse_my_role` 등 `hse_*` 대체·수정 0, `risk_*`·`edu_*`·`hse_posts`·`member_profiles` DDL/DML 0 (검증 §4·§5) |
+| `jsa_eval_profiles` 는 별도 평가 뒤에만 | 파일 무변경. §9 에 별도 평가·결정 항목 |
+| 합성 격리 SQL 테스트(A/B, anon/authenticated, 소유자/타인, 승인 vs pending/suspended/없음, 게스트 로컬, 초안 전이, 서비스 역할) | 엔진 부재로 **미실행**. 케이스 20건(U01~U20)을 §10 에 그대로 열거하고 검증 스크립트가 출력 |
+| 이미 설치된 무료 로컬 엔진만, 설치 금지 | 환경 확인 결과 PostgreSQL 서버·PGlite 없음 → 설치하지 않고 미실행 고지 |
+| 실제 DB/자격증명 0, 운영 변경·병합·배포 0 | DB 접속 0. 변경은 Draft PR 파일뿐 |
+| PR #79·QA01B 무변경 | PR #79 브랜치 파일 무접촉. 이 브랜치는 `main` `2aabb19` 에서 독립 분기 |
+| 반환물: 기준선 vs 후보 실제 케이스, 핀·롤백 계획, 미실행 고지 | §7, §11, §10 |
+
+## 2. 변경 파일
+
+| 파일 | 내용 | sha256 |
+|---|---|---|
+| `supabase/candidates/jsa_documents_role_boundary_candidate.sql` | 함수 2개 + RESTRICTIVE 정책 2개 + 함수 EXECUTE 회수/부여 (1 트랜잭션) | `372072b41736bbcb7cdbf06378a26e82715e9636ba7d3b118390fd0ace14390f` |
+| `supabase/candidates/jsa_documents_role_boundary_candidate_rollback.sql` | 후보가 더한 정책 2개 → 함수 2개만 제거 | `b36bd6882c02bef0a654a4a45e102a820ec7983c13f8d7af36815acfa6a0d7de` |
+| `tests/jsa_role_boundary_candidate_check.py` | 오프라인 정적 검증(pglast 파싱·AST 계약·정적 매트릭스). 실행 테스트 아님 | `66b749e903debf6483fcfcaf52a692085da0dd2d9ce8a0f8c1d0beac20446797` |
+| `docs/jsa-role-boundary-candidate.md` | 이 문서 | — |
+
+기존 원문(`supabase/jsa_documents.sql`, `jsa_phase5_workflow.sql`, `jsa_eval_profiles.sql`, `member_roles.sql`, `supabase/README.md`)은
+**덮어쓰지 않았다**. README 도 고치지 않아 릴리의 7개 blob 핀이 그대로 유지된다(§3).
+
+## 3. 기준선 핀 (릴리 PR #79 R4 대조 7개 blob 과 일치 확인)
+
+릴리 독립 대조(`#8261802552`)가 PR #79 `4d0e732` 에서 고정한 7개 파일의 blob 앞 8자리와, 이 브랜치(`main` `2aabb19`)의
+같은 파일이 **전부 일치**한다. 즉 이 후보가 분석한 기준선 SQL 은 릴리가 본 것과 같은 바이트다.
+
+| 파일 | blob(앞 8) — 릴리 핀 = 본 후보 | sha256 |
+|---|---|---|
+| `supabase/jsa_documents.sql` | `2f1bf927` | `f9027d4a64346eaca69dff8490ef3224eb9902d70487d7cfdc6428bac2cd6df7` |
+| `supabase/jsa_phase5_workflow.sql` | `7b0d0fac` | `d9913f96908b1f75a63170487c83048fcbd68f4186d880c13da5340897872015` |
+| `supabase/jsa_eval_profiles.sql` | `e9bf8bf4` | `7800a8badcfd7c15ff5208dfacd657c3289ecabba283513c5d8b515381c144f5` |
+| `supabase/member_roles.sql` | `e0afa925` | `93e795a09afcb7ead0a2a84e36307acdc4ec06d7f470503d44086037049cdcd6` |
+| `supabase/p0-3-admin-rpc-lock.sql` | `ab4e372a` | `6eed46a42efc7d1a6015d100b80e169d315aff5bf15a08291f6f023217959e6e` |
+| `supabase/README.md` | `8db267a2` | `1b92124bd5896f201ce92b37ffa4d3d23d3909f0ec59982b7b2040235a3a1904` |
+| `tests/risk_sql_test.mjs` | `dfe25789` | `fa7ec4ec93b2ae23cc4df9d15a3a9dd55302df4b9197cc8e3a1c01a6f2aa4f4e` |
+
+클라이언트 기준선(이 후보가 동작을 보존해야 하는 상대): `js/jsa.js` `533c96e2…`, `js/jsa-p45.js`(main) `058b98f0…`, `js/jsa-eval.js` `fa84dfb5…`.
+PR #79 브랜치의 `js/jsa-p45.js`(`3f6f935b…`)도 `changeStatus` 가 쓰는 `status`·`workflow` 키 집합은 같다(세션 캐시·계정 가드만 변경).
+
+## 4. 기준선 특성화 — 지금 서버가 허용하는 흐름
+
+### 4.1 서버 규칙(기준선)
+
+- `jsa_documents` 정책 4개는 모두 `to authenticated` 이고 조건은 `user_id = auth.uid()` 하나뿐이다
+  (select/delete 는 `USING`, insert/update 는 `WITH CHECK`, update 는 양쪽). **역할을 보는 조건이 0개**다.
+- 테이블 권한: `authenticated` 에게 `select, insert, update, delete` 부여, `anon` 은 전부 회수.
+- `jsa_phase5_workflow.sql` 는 `workflow` 컬럼과 `status` 4값(`draft`/`reviewed`/`approved`/`rejected`) 제약만 더하고
+  RLS 정책을 바꾸지 않는다고 주석에 명시한다(실제로도 `create/drop policy` 문장 없음 — 검증 §5).
+- `member_profiles`: 본인 행만 `select` 가능. 역할은 `super_admin/admin/member/pending/suspended`.
+- `hse_my_role()` 은 프로필 행이 없으면 `coalesce(v_role, 'member')` 로 **`member` 를 돌려준다**(`supabase/member_roles.sql:95`).
+  소유자 이메일 예외(`hse_is_owner`)도 있다. → 이 값은 「확인된 역할」의 증거가 될 수 없어 후보의 근거로 쓰지 않는다.
+- 결론: **로그인 세션(authenticated)이 있으면 역할과 무관하게 본인 문서의 `status`·`workflow` 를 INSERT·UPDATE 할 수 있다.**
+
+### 4.2 클라이언트 흐름 (기준선 `main`)
+
+| 흐름 | 위치 | 서버로 가는 내용 |
+|---|---|---|
+| 게스트(비로그인) 저장·불러오기 | `js/jsa.js` 게스트 저장소 | DB 요청 없음(localStorage 만). `anon` 권한도 회수 상태 |
+| 본인 문서 목록 | `js/jsa.js:4964` `fetchRemote` → `select('*')` | `select` 본인 행, 응답 `user_id === 현재 uid` 만 채택 |
+| 저장(신규) | `js/jsa.js:4842` `recToRow` → `:5210` `insert(row)` | `status` = `draft` 또는 `reviewed`(`:4888`), `workflow` = `{save?, analysis?}`(`:4850`,`:4855`) |
+| 저장(수정·자동저장) | `js/jsa.js:5103` `saveDoc` → `:5139`/`:5141` `update(row)` | 같은 `row` 전체. 참고 사진 있으면 `updated_at` CAS |
+| 저장 응답 유실 복구 | `js/jsa.js:5072` `contains('workflow', { save: { key } })` | **`workflow.save.key` 를 조건으로 SELECT** |
+| 삭제 | `js/jsa.js:5302` `delete().eq('id', rec.id)` | 본인 행 삭제(상태 무관) |
+| Phase 5 상태 전이 | `js/jsa-p45.js:1493` `changeStatus` → `:1516` `update({status, workflow})` | `next` ∈ draft/reviewed/approved/rejected. `workflow` 에 `author`·`reviewed`/`approved`/`rejected`(`:1502`,`:1503`,`:1506`,`:1509`)·`history`(`:1473`) 기록 |
+| 평가 규칙 보관함(`jsa_eval_profiles`) | `js/jsa-eval.js:669` select · `:726` insert · `:778` delete | `name`·`kind`·`rules`(비식별 JSON). 현재 코드에 update 호출 없음. insert 실패 시 계정 전용 로컬로 대체(`:741`) |
+
+`workflow` JSON 의 최상위 키는 클라이언트가 쓰는 것만 세면 두 무리다.
+
+- **namespaced 저장 보조 키**: `analysis`(분석 근거, `jsa.js`), `save`(저장 멱등 키, `jsa.js`)
+- **표시 워크플로 키**: `author` · `reviewed` · `approved` · `rejected` · `history` (`jsa-p45.js`)
+
+클라이언트의 `authState === 'member'` 는 **로그인 세션 있음**을 뜻할 뿐 확인된 역할이 아니다(`js/jsa.js:4638`).
+`js/auth.js` 는 별도로 `roleConfirmed`(서버 `hse_my_role`/`sync_my_member_profile` 응답)를 들지만 화면 표시용이고, 그 값도
+프로필 없음 → `member` 폴백을 포함한다. **역할 경계는 서버(RLS)에서만 강제할 수 있다.**
+
+### 4.3 기준선에서 문제가 되는 행동
+
+`pending`·`suspended`·프로필 없는 `authenticated` 계정이 본인 문서에 대해 다음을 할 수 있다.
+
+- `status='reviewed'|'approved'|'rejected'` INSERT·UPDATE, `workflow` 에 `approved`·`rejected`·`history` 기록
+- `draft` 라도 `workflow` 에 임의 키 기록, `workflow` 를 객체가 아닌 값으로 기록
+
+이번 후보는 이 부분만 막는다. 기존 침해 사례가 확인된 것은 아니며(릴리 대조와 같은 판단), 배포된 정책의 실측도 이 Draft 범위 밖이다.
+
+## 5. 후보 설계
+
+### 5.1 추가하는 객체 (전부 `public`, JSA 전용)
+
+```sql
+-- 1-1) 확인된 승인 역할 — member_profiles 직접 조회, 폴백 없음
+create or replace function public.jsa_confirmed_role()
+returns text language sql stable security definer
+set search_path = public, pg_temp as $$
+  select mp.role from public.member_profiles mp
+   where mp.user_id = auth.uid()
+     and mp.role in ('member', 'admin', 'super_admin')
+   limit 1
+$$;
+
+-- 1-2) 「기본 초안 상태」인가 — status='draft' + workflow 객체 + 최상위 키가 analysis·save 뿐
+create or replace function public.jsa_draft_only_state(p_status text, p_workflow jsonb)
+returns boolean language sql stable
+set search_path = public, pg_temp as $$
+  select coalesce(p_status, '') = 'draft'
+     and p_workflow is not null
+     and jsonb_typeof(p_workflow) = 'object'
+     and (p_workflow - 'analysis' - 'save') = '{}'::jsonb
+$$;
+
+revoke all on function public.jsa_confirmed_role() from public, anon;
+revoke all on function public.jsa_draft_only_state(text, jsonb) from public, anon;
+grant execute on function public.jsa_confirmed_role() to authenticated;
+grant execute on function public.jsa_draft_only_state(text, jsonb) to authenticated;
+
+-- 2) 기존 정책 4개는 그대로. RESTRICTIVE 2개만 추가(기존 permissive 와 AND).
+create policy jsa_documents_role_boundary_insert on public.jsa_documents
+  as restrictive for insert to authenticated
+  with check (public.jsa_confirmed_role() is not null
+              or public.jsa_draft_only_state(status, workflow));
+
+create policy jsa_documents_role_boundary_update on public.jsa_documents
+  as restrictive for update to authenticated
+  using (true)
+  with check (public.jsa_confirmed_role() is not null
+              or public.jsa_draft_only_state(status, workflow));
+```
+
+(실제 파일에는 `drop policy if exists` 선행 · `begin; … commit;` · 주석이 더 있다. 위는 요지.)
+
+### 5.2 판정식
+
+INSERT·UPDATE 의 새 행에 대해
+
+```
+소유자 조건(기존 permissive)                         user_id = auth.uid()
+  AND  역할 경계(새 RESTRICTIVE)                     jsa_confirmed_role() IS NOT NULL
+                                                      OR jsa_draft_only_state(status, workflow)
+```
+
+- **확인된 승인 역할**(`member`·`admin`·`super_admin`): 상태·워크플로 값에 제한 없음 → 기준선과 동일(기능 저하 0).
+- **pending · suspended · 프로필 없음**: `jsa_draft_only_state` 가 참인 새 행만 통과.
+  - `status = 'draft'` 이고 `workflow` 가 JSON 객체이며 최상위 키가 `analysis`·`save` 뿐일 때만 참.
+  - `reviewed`/`approved`/`rejected`, 표시 워크플로 키(`author`·`reviewed`·`approved`·`rejected`·`history`),
+    모르는 키, 객체가 아닌 `workflow`, `NULL` → 거짓. **fail-closed**(허용 목록에 없는 것은 전부 거부).
+- `select`·`delete` 는 기존 정책 그대로(역할 조건 없음). `update` 의 행 선택(`USING`)도 기존 정책 그대로이고,
+  새 RESTRICTIVE 의 `USING (true)` 는 아무것도 좁히지 않는다.
+- `anon`: 테이블 권한이 이미 회수되어 있어 그대로 거부(변화 없음).
+
+### 5.3 왜 «기존 정책 교체»가 아니라 «RESTRICTIVE 추가»인가
+
+- 기존 permissive 정책 4개·테이블 권한·컬럼·트리거를 **바이트 그대로** 둔다. 릴리가 고정한 기준선 핀과 diff 가 쉽게 검증된다.
+- PostgreSQL 에서 같은 명령에 permissive 정책 여러 개는 OR, restrictive 정책은 AND 로 결합된다. 기존 소유자 허용은 그대로,
+  그 위에 역할 조건이 AND 로 얹힌다.
+- 롤백이 «더한 것만 제거»로 끝난다(§11). 기준선 정책을 다시 쓰지 않으므로 롤백 오작성 위험이 없다.
+
+### 5.4 왜 트리거를 쓰지 않았나
+
+- 트리거는 테이블 소유자·`service_role`·`postgres` 세션에서도 발화한다. 그러면 신뢰 서비스 역할을 따로 예외 처리해야 하고
+  백필·운영 작업이 막힐 수 있다.
+- RLS 는 `BYPASSRLS`(서비스 역할)와 테이블 소유자에게 적용되지 않으므로 **후보는 신뢰 서비스 역할에 영향이 없다**(매트릭스 `service`).
+- RLS 만으로 INSERT·UPDATE «새 행» 판정이 충분하다. OLD/NEW 비교가 꼭 필요한 요구(예: 상태가 바뀔 때만 거부)는 이번 범위에 없다.
+
+### 5.5 이 후보가 바꾸지 않는 것
+
+- 기존 정책 4개, 테이블 권한, 컬럼·제약·인덱스·트리거(`jsa_touch_updated_at` 그대로), 데이터
+- `hse_my_role`·`hse_is_admin`·`hse_can_post`·`hse_is_owner`·`hse_is_super`·`hse_is_owner` 등 공용 함수와 `member_profiles`
+- `jsa_eval_profiles` 및 그 정책, `risk_*`·`edu_*`·`hse_posts`·`hse_comments` 등 다른 테이블
+- 클라이언트 코드 일체(`js/jsa.js`, `js/jsa-p45.js`, `js/jsa-eval.js`, `jsa.html`) — PR #79 포함 무접촉
+
+### 5.6 거부될 때 클라이언트가 보는 것
+
+- Postgres RLS 위반은 SQLSTATE `42501`(`new row violates row-level security policy for table "jsa_documents"`)로 올라오고,
+  PostgREST/Supabase JS 는 이것을 `error.message` 로 돌려준다. `jsa.js` 저장 실패 경로(`saveDoc`)와 `jsa-p45.js` `changeStatus` 는
+  이미 `error.message` 를 오류로 표시한다.
+- **사용자용 안내 문구 개선**(예: 「승인된 회원만 상태를 바꿀 수 있습니다」)은 클라이언트 변경이라 이 후보 범위 밖이다.
+  뮤즈 P2 항목으로 분리한다(릴리 지시와 동일: 숨은 기록을 노출하지 않는 범위에서 별도 처리).
+
+## 6. 자기관리 표시 워크플로 vs 기업 결재 (미승인)
+
+| 구분 | 자기관리 표시 워크플로 (self-managed display workflow) | 기업 결재 (enterprise approval) |
+|---|---|---|
+| 지금 무엇인가 | 본인 문서에 붙이는 **표시 라벨**. `status` 4값 + `workflow.author/reviewed/approved/rejected/history` | 조직이 문서를 공식 승인하는 **권한 행사**와 그 기록 |
+| 누가 정하나 | 문서 소유자 본인 (Phase 5 버튼) | 작성자와 다른 승인자·역할·절차 (아직 설계·승인 전) |
+| 기준선 서버 | 값만 저장. 아무도 검증하지 않음 | 없음 |
+| 이 후보 서버 | **확인된 승인 역할**만 라벨을 바꿀 수 있게 경계를 세움. 라벨의 의미·권위는 여전히 표시용 | **아무것도 구현·허용하지 않음** |
+| 이 후보가 보장하는 것 | pending/suspended/프로필 없음은 표시 라벨을 새로 쓰거나 바꿀 수 없다 | 없음(미승인 범위) |
+| 이 후보가 보장하지 **않는** 것 | 라벨이 실제 결재를 뜻한다는 것, 승인자 신원·서명·시각의 진본성, 라벨 위조 불가(본인 문서는 승인 역할이면 자유) | 승인 워크플로 전체 |
+
+기업 결재를 나중에 하려면 별도 정책 결정과 설계·검증이 필요한 것(이번에 하지 않음):
+승인자 역할 모델(작성자≠승인자), 승인 상태를 소유자 UPDATE 에서 분리(예: 승인 전용 RPC/테이블), 변경 불가 감사 기록,
+승인·반려 알림, 관리자 화면, 감사 로그 보존, 클라이언트 결재 UI. 이 후보의 `approved`/`rejected` 는 **기업 결재가 아니다**.
+
+## 7. 기준선 vs 후보 매트릭스 (정적 유도 — 실행 결과 아님)
+
+아래 표는 `tests/jsa_role_boundary_candidate_check.py` 가 후보 SQL 의 AST 에서 읽어낸 상수
+(승인 역할 `{member, admin, super_admin}`, 허용 namespaced 키 `{analysis, save}`)로 판정식을 그대로 옮겨 **정적으로 유도**한
+기대값이다. 실제 PostgreSQL 에서 실행해 확인한 값이 **아니다**(§10 의 U01~U20 미실행). 행 소유자 A 는 자기 문서에,
+B 는 A 의 문서에 접근한다.
+
+| ID | 조작(새 행 상태) | 승인 역할 (기준선→후보) | pending/suspended/프로필없음 (기준선→후보) |
+|---|---|---|---|
+| O1 | 본인 문서 읽기 `select *` | 허용 → 허용 | 허용 → 허용 |
+| O2 | 새 초안 INSERT `draft`, `{}` | 허용 → 허용 | 허용 → 허용 |
+| O3 | 자동저장 INSERT `draft`, `{save}` | 허용 → 허용 | 허용 → 허용 |
+| O4 | 초안 INSERT `draft`, `{analysis,save}` | 허용 → 허용 | 허용 → 허용 |
+| O5 | `reviewed` 문서 저장 INSERT `reviewed`, `{analysis,save}` | 허용 → 허용 | **허용 → 거부** |
+| O6 | `approved` 로 새 행 INSERT | 허용 → 허용 | **허용 → 거부** |
+| O7 | `draft` + 표시 워크플로 키 `{history,author}` | 허용 → 허용 | **허용 → 거부** |
+| O8 | `draft` + `workflow` 가 객체 아님(배열 등) | 허용 → 허용 | **허용 → 거부** |
+| O9 | `draft` + 모르는 최상위 키 `{memo}` | 허용 → 허용 | **허용 → 거부** |
+| O10 | 초안 내용 수정·자동저장 UPDATE `draft`, `{analysis,save}` | 허용 → 허용 | 허용 → 허용 |
+| O11 | `changeStatus` draft→reviewed UPDATE | 허용 → 허용 | **허용 → 거부** |
+| O12 | `changeStatus` reviewed→approved UPDATE | 허용 → 허용 | **허용 → 거부** |
+| O13 | `changeStatus` reviewed→draft(이력 기록 포함) UPDATE | 허용 → 허용 | **허용 → 거부** |
+| O14 | 레거시 `reviewed` 행 내용 수정(상태 유지) UPDATE | 허용 → 허용 | **허용 → 거부** |
+| O15 | 본인 행 `user_id` 를 타인으로 UPDATE | 거부 → 거부 (기존 `WITH CHECK`) | 거부 → 거부 |
+| O16 | 타인(B)의 행 UPDATE | 0행·거부 → 0행·거부 | 0행·거부 → 0행·거부 |
+| O17 | 본인 문서 DELETE(상태 무관) | 허용 → 허용 | 허용 → 허용 |
+| O18 | 타인의 행 SELECT | 0행·거부 → 0행·거부 | 0행·거부 → 0행·거부 |
+
+그 밖의 행(정적 유도, 전부 기준선=후보):
+
+| 행 | 기준선 | 후보 | 근거 |
+|---|---|---|---|
+| `anon` 세션 — 전 조작 | 거부 | 거부 | 테이블 권한 회수 그대로 |
+| `B`(타인, 승인 역할·pending 각각) — A 행 전 조작 | 0행·거부 | 0행·거부 | 기존 permissive 소유자 조건 |
+| `service_role` · `postgres`(테이블 소유자) | 허용 | 허용 | RLS 우회. 트리거 없음 |
+| 게스트(세션 없음, localStorage) | DB 요청 0 | DB 요청 0 | 클라이언트 무변경 |
+| `jsa_eval_profiles` 본인 행 select/insert/delete | 허용 | 허용 | 파일 무변경(§9) |
+
+차이 나는 행은 정확히 **3 미확인 역할 × 9 상태·워크플로 변경 조작 = 27행**(허용 → 거부)이며, 승인 역할 3종과 모든 초안·읽기·삭제·게스트·서비스 역할 행은 바뀌지 않는다.
+
+## 8. 레거시 행 영향과 적용 전 점검
+
+후보 적용 전에 `pending`·`suspended`·프로필 없음 계정이 이미 `reviewed` 이상(또는 표시 워크플로 키가 든) 행을 만들어 두었다면:
+
+- **읽기·삭제는 그대로 된다**(select/delete 정책 무변경). 문서는 사라지지 않는다.
+- 그 행을 **내용만 고쳐 저장하면 거부**된다(새 행이 여전히 `reviewed`, `workflow` 에 분석 키만 있어도 O14 = 거부).
+  `jsa.js` `recToRow` 는 `reviewed` 를 그대로 다시 쓰므로 클라이언트 저장도 실패로 표시된다.
+- `jsa-p45.js` `changeStatus(draft)` 도 `history`·`author` 를 남기므로 미확인 역할은 UI 로 되돌릴 수 없다(O13).
+  **정리 경로**는 `status='draft'`, `workflow='{}'`(또는 analysis/save 만)로 만드는 UPDATE 하나이며, 이 새 행은 조건을 통과해
+  본인도 실행할 수 있다(U14) — 또는 서비스 역할(service_role)로 정리한다.
+- 후보 파일은 **데이터를 바꾸지 않는다**. 자동 강등 마이그레이션도 넣지 않았다(정책 결정 사항).
+
+적용 전 읽기 전용 점검(운영 DB 에서 실행할지는 별도 승인 — 이 Draft 는 실행하지 않았다):
+
+```sql
+-- 1) 소유자 역할별·상태별 분포
+select coalesce(mp.role, '(프로필 없음)') as owner_role, d.status, count(*)
+  from public.jsa_documents d
+  left join public.member_profiles mp on mp.user_id = d.user_id
+ group by 1, 2
+ order by 1, 2;
+
+-- 2) 후보 적용 시 «읽기만 되고 내용 수정은 거부»될 후보 행
+select d.id, d.user_id, coalesce(mp.role, '(프로필 없음)') as owner_role,
+       d.status, jsonb_object_keys(d.workflow) as workflow_key, d.updated_at
+  from public.jsa_documents d
+  left join public.member_profiles mp on mp.user_id = d.user_id
+ where coalesce(mp.role, '') not in ('member', 'admin', 'super_admin')
+   and (d.status <> 'draft'
+        or jsonb_typeof(d.workflow) <> 'object'
+        or (d.workflow - 'analysis' - 'save') <> '{}'::jsonb)
+ order by d.updated_at desc;
+```
+
+2번 결과가 0행이면 레거시 영향이 없다. 행이 있으면 §6 의 결정 P-3(그대로 두고 읽기만 허용 / 서비스 역할로 초안 강등)을 정한다.
+
+## 9. `jsa_eval_profiles` 별도 평가 (이 후보에서 변경 없음)
+
+**현재(기준선)**: 정책 4개 모두 `user_id = auth.uid()` 소유자 조건만 있고 역할 조건은 없다. `authenticated` CRUD, `anon` 회수.
+클라이언트(`js/jsa-eval.js`)는 로그인 세션이 있으면 자기 행을 `select`(`:669`)·`insert`(`:726`)·`delete`(`:778`) 하고,
+**insert 가 실패하면 계정 전용 브라우저 보관함으로 자동 대체**한다(`:741`). 즉 이 표에 역할 경계를 걸어도 클라이언트는 깨지지 않고
+동기화만 꺼진다.
+
+**저장 내용**: 회사 위험성평가 표준 문서에서 뽑은 **비식별 평가 규칙 JSON**(기법·척도·등식·등급 기준·양식 열 이름)과 사용자가 붙인 이름.
+원본 문서는 저장하지 않는다. `status`·`workflow` 같은 **승인 의미의 상태가 없다**. 다른 사용자·관리자에게 노출되지도 않는다.
+
+**제품상 역할 요구 — 선택지**
+
+| 안 | 내용 | 장점 | 단점 / 비용 |
+|---|---|---|---|
+| A. 현행 유지 | 로그인한 본인 행 CRUD(승인 역할 무관) | 기준선 보존, 변경 0 | `pending`·`suspended` 도 기기 간 동기화 가능. 단, 개인 설정 수준이라 남용 표면이 작다 |
+| B. 확인된 승인 역할만 | `jsa_confirmed_role() is not null` 일 때만 DB 저장. 그 외는 로컬 보관함 | `jsa_documents` 와 같은 «승인 회원만 계정 기능» 일관성 | `pending` 은 가입 직후 동기화를 못 하고 로컬로만 저장(클라이언트는 자동 대체하므로 오류는 아님) |
+| C. admin/super_admin 만 | 관리자만 | — | 대상이 틀렸다. 이 표는 **모든 회원의 개인 설정**이다 |
+
+**이 후보의 판단**: 이 표에는 승인·표시 같은 권위 있는 상태가 없어 「역할 경계」의 이유(승인 라벨을 미확인 계정이 못 쓰게)가
+직접 적용되지 않는다. 그리고 어떤 안이든 클라이언트 동작을 바꾸지 않아도 되지만 제품 의미가 달라진다(동기화 가능 여부).
+따라서 **변경하지 않고 결정 항목 P-4 로 남긴다**. 릴리 지시(「정확한 제품 역할 요구를 별도 평가한 뒤에만 변경」)와 같다.
+권고: 지금은 A 유지, 「승인 회원만 계정 동기화」라는 제품 규칙을 정하면 B 를 별도 후보로.
+
+## 10. 검증 — 실행한 것과 실행하지 못한 것
+
+### 10.1 이 환경 확인(설치 0)
+
+| 엔진/도구 | 확인 결과 | 사용 |
+|---|---|---|
+| `psql` | 18.7 **클라이언트만** (`/usr/bin/psql`) | 서버 없음 → SQL 실행 불가 |
+| PostgreSQL 서버 | `/usr/lib/postgresql/18/bin` 에 `postgres`·`initdb`·`pg_ctl` **없음** (클라이언트 유틸만 19개) | 사용 불가 |
+| `@electric-sql/pglite` | 미설치, `node_modules` 없음, `node` 는 `.tools` 의 v22 만 | 설치 금지 → 미사용 |
+| docker · podman · supabase CLI | 없음 | 미사용 |
+| SQLite (Python 내장 3.46.1) | 있음 | PostgreSQL RLS·`SECURITY DEFINER`·jsonb·plpgsql 을 실행할 수 없어 **대체 실행으로 쓰지 않음** |
+| `pglast` 8.9 (Python, **이미 설치됨**) | 있음 | 실제 PostgreSQL 파서(libpg_query)로 구문 파싱·AST 검사에 사용 |
+
+### 10.2 실행한 검증 — `python3 tests/jsa_role_boundary_candidate_check.py`
+
+결과: **통과 112 · 실패 0** (exit 0). 실행 테스트 20건은 「미실행」으로 별도 표시.
+
+검증 내용:
+
+1. **핀 고정** — 릴리 PR #79 R4 7개 blob 핀이 이 저장소 기준선 파일과 일치(blob SHA-1·sha256 이중).
+2. **실제 PostgreSQL 파서 구문 검증** — 후보 14문장·롤백 6문장·기준선 3파일이 pglast 파싱 성공.
+3. **변경 범위** — 문장 종류는 트랜잭션·함수 2·주석 2·권한 4·정책 DROP 2·정책 2뿐. 테이블·인덱스·트리거·뷰 변경 0, DML 0.
+   AST 의 테이블 참조는 `public.jsa_documents` 하나. 순수 코드에 금지 토큰(`hse_*`·다른 테이블·`jsa_eval_profiles`·DDL/DML) 0.
+4. **함수 계약** — `jsa_confirmed_role`: `text`, sql, stable, security definer, `search_path=public,pg_temp`, `public.member_profiles`
+   직접 조회, 승인 역할 3종 IN, `auth.uid()` 일치, COALESCE/CASE 없음(폴백 없음), `LIMIT 1`.
+   `jsa_draft_only_state`: boolean, sql, stable, definer 아님, `search_path` 고정, 인자 `(text, jsonb)`, 테이블 조회 0,
+   `jsonb_typeof`·`'draft'`·`'object'`·`'{}'`·빼는 키 `{analysis, save}`. EXECUTE 는 PUBLIC·anon 회수, authenticated 만.
+5. **정책 계약** — 두 정책 모두 RESTRICTIVE, `TO authenticated`, `WITH CHECK` 가 `jsa_confirmed_role() IS NOT NULL OR
+   jsa_draft_only_state(status, workflow)`, INSERT `USING` 없음, UPDATE `USING` true, `DROP IF EXISTS` 선행.
+   기준선 정책 4개가 `user_id = auth.uid()` 만 쓰고 역할 조건이 0임을 AST 로 확인. 기준선 Phase5 는 정책 변경 0.
+6. **롤백 계약** — 트랜잭션 + 정책 2 DROP → 함수 2 DROP(의존성 역순), 모두 `IF EXISTS`, 다른 객체·데이터 0.
+7. **결정 매트릭스 정적 유도** — §7 표. 차이 27행이 정확히 (pending/suspended/없음 × 상태·워크플로 변경)임을 확인.
+8. 미실행 목록 출력.
+
+### 10.3 실행하지 못한 테스트 (미실행 — 통과로 세지 않음)
+
+사유: PostgreSQL 서버·PGlite 없음, 새 패키지 설치 금지, 실제 DB·자격증명 접속 금지.
+다음은 PGlite(무료 WASM, 하네스 `tests/risk_sql_test.mjs` 방식) 또는 무료 로컬 PostgreSQL 이 준비된 뒤 **합성 격리 DB**에서
+실행해야 할 항목이다. (검증 스크립트가 같은 목록을 출력한다.)
+
+- [U01] 기준선 `jsa_documents.sql` → `jsa_phase5_workflow.sql` → `member_roles.sql` 적용 뒤 후보 적용(문법·의존성)
+- [U02] 후보 재적용(멱등) → 정책 6개(permissive 4 + restrictive 2)·함수 2개 그대로
+- [U03] `anon`: select/insert/update/delete 전부 거부(42501)
+- [U04] 승인 역할 A(member/admin/super_admin 각각): draft·reviewed·approved INSERT, 상태 전이 UPDATE 전부 허용
+- [U05] `pending` A: insert/update 기본 초안 상태(`draft` + `{}` / `{save}` / `{analysis,save}`) 허용
+- [U06] `pending` A: insert/update `reviewed`|`approved`|`rejected` 거부(신규 행 RLS 위반 42501)
+- [U07] `suspended` A: U05·U06 과 같은 결과
+- [U08] 프로필 없는 A: U05·U06 과 같은 결과 (`hse_my_role` 은 `member` 반환, 후보는 거부 → 폴백 미사용 증명)
+- [U09] 확인된 A 가 표시 워크플로 키(`reviewed`/`approved`/`rejected`/`author`/`history`) 기록 → 허용
+- [U10] pending A 가 `draft` + `{history}` / 모르는 키 / 배열 `workflow` → 거부
+- [U11] 타인 B(승인 역할·pending)가 A 행 select/update/delete → 0행
+- [U12] A 가 자기 행 `user_id` 를 B 로 update → 거부(기존 permissive `WITH CHECK`)
+- [U13] 승인 역할 A: 레거시 `reviewed` 행 내용 수정 허용 / pending A: 같은 시도 거부(§8 고지)
+- [U14] 승인 역할 A 가 pending A 의 레거시 `reviewed` 행을 `draft` + `{}` 로 되돌리는 update 허용(정리 경로)
+- [U15] `service_role`·`postgres`(소유자) 세션: 상태·워크플로 쓰기 허용(영향 없음)
+- [U16] `authenticated` 의 `jsa_confirmed_role()` 직접 호출 = 자기 역할만, `anon` 은 EXECUTE 거부
+- [U17] 롤백 실행 → 정책 4개·함수 0개 복귀, 기준선 동작과 동일
+- [U18] 적용 전후 기존 정책 4개 정의(`pg_policies`) 문자열 동일
+- [U19] 게스트(세션 없음) 브라우저 localStorage 문서 저장·열기 — DB 요청 0 (브라우저)
+- [U20] `js/jsa.js` `recToRow`(초안·reviewed) 와 `js/jsa-p45.js` `changeStatus`(4전이) 실제 payload 로 U04~U14 재현
+
+**미실행이 남기는 미확정**: PG 15~18 의 RESTRICTIVE 정책 결합 의미(이 설계의 핵심 가정)는 문서·파서로만 확인했고 실행으로
+확인하지 않았다. 실행 전에는 「검증 완료」로 부르지 않는다. 릴리·레아가 PGlite 로 U01~U18 을 돌려 통과시키는 것이 다음 관문이다.
+
+## 11. 핀과 롤백 계획
+
+### 11.1 핀
+
+- 기준선 7개 파일: §3 표(blob 앞 8자리·sha256). 후보가 이 파일들을 수정하지 않는다.
+- 후보·롤백 SQL: §2 표의 sha256. 이 Draft 의 커밋에서 다시 `sha256sum` 으로 확인한다.
+- PR #79: `4d0e732`(head blob `js/jsa-p45.js` `3f6f935b…`), `QA01B` 무접촉. 이 브랜치는 `main` `2aabb19` 분기.
+
+### 11.2 적용 절차 (승인 후에만 — 이 Draft 는 하지 않음)
+
+1. §8 의 점검 쿼리 2개(읽기 전용)로 레거시 영향 확인 → 있으면 P-3 결정.
+2. Supabase SQL Editor(또는 psql)에서 `supabase/candidates/jsa_documents_role_boundary_candidate.sql` **파일 전체** 실행(1 트랜잭션).
+3. 확인: `pg_policies` 에 `jsa_documents` 정책 6행(기존 4 permissive= t + 후보 2 restrictive= f), `pg_proc` 에 함수 2행
+   (`prosecdef=t`, `proconfig` 에 `search_path`).
+4. 합성 계정으로 U01~U18 실행·기록(별도 검증 단계). 그 전까지 운영 반영 완료를 선언하지 않는다.
+
+### 11.3 롤백
+
+- 실행: `supabase/candidates/jsa_documents_role_boundary_candidate_rollback.sql` 파일 전체(1 트랜잭션).
+  후보가 더한 정책 2개 → 함수 2개만 제거한다. 기존 정책·권한·데이터는 후보가 건드리지 않았으므로 복원할 것이 없다.
+- 롤백 판단 기준(예): 실행 테스트에서 승인 역할 정상 흐름이 막히는 사례가 나오거나, 정책 결정 P-1·P-2 와 다른 방향으로
+  바뀌거나, 운영 반영 후 오류가 확인될 때. 롤백은 데이터 손실이 없다.
+
+## 12. 남은 정책 결정 (민기님·릴리 — 이 Draft 는 정하지 않고 권고만)
+
+| 번호 | 결정할 것 | 이 후보의 현재 동작 | 권고 |
+|---|---|---|---|
+| P-1 | pending/suspended 의 **초안(draft) 저장**도 막을지 | 허용(기준선 보존) | 초안까지 막으면 정상 사용 흐름 저하가 커지므로 허용 유지 |
+| P-2 | `approved`/`rejected` 를 기업 결재 **예약값**으로 돌릴지(승인 역할도 표시용으로 못 쓰게) | 승인 역할은 표시용으로 그대로 허용 | 지금은 기준선 보존. 기업 결재 설계 때 함께 결정 |
+| P-3 | 레거시 비확인 계정의 비초안 행 처리 | 읽기·삭제만 허용, 내용 수정 거부. 데이터는 유지 | §8 점검 결과 0행이면 불필요. 있으면 서비스 역할로 `draft`+`{}` 정리 또는 그대로 보존 |
+| P-4 | `jsa_eval_profiles` 역할 요구(A/B/C) | 변경 없음 | A 유지(지금). 「승인 회원만 계정 동기화」면 B 를 별도 후보로 |
+| P-5 | 실행 검증 환경(PGlite 무료 로컬 허용 등)과 운영 반영 승인 | 미실행·미반영·`RELEASE HOLD` | PGlite 무료 로컬로 U01~U18 실행 뒤 운영 반영 판단 |
+
+## 13. 재현
+
+```bash
+python3 tests/jsa_role_boundary_candidate_check.py
+```
+
+## 14. 참고
+
+- Issue #23 댓글 `#8262201759` — 이번 범위 지시(릴리)
+- Issue #23 댓글 `#8261802552` — PR #79 R4 7개 blob 독립 대조 원문(릴리, `INDEPENDENT STATIC INTAKE · HOLD`)
+- PR #79 브랜치 `pickle/claude-qa01-actor-isolation-20261230` head `4d0e732` (무접촉)
+- `supabase/jsa_documents.sql` · `supabase/jsa_phase5_workflow.sql` · `supabase/jsa_eval_profiles.sql` · `supabase/member_roles.sql` · `supabase/p0-3-admin-rpc-lock.sql` · `supabase/README.md`
+- `tests/risk_sql_test.mjs` — PGlite 하네스 선례(이번에는 엔진 미설치로 실행하지 않음)
+- `docs/sql/sec05b_ai_rate_limit.sql` · `…_rollback.sql` — 오프라인 SQL 초안·롤백 문서 형식 선례
