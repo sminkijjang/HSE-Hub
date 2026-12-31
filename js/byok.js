@@ -41,7 +41,7 @@
         '왼쪽 위 「Get API key」 → 「Create API key」 클릭',
         '「AIza…」로 시작하는 키를 복사( Ctrl/Cmd+C )'
       ],
-      hint: 'gemini-3.5-flash 로 글·사진을 분석합니다. Google AI Studio에서 무료 키를 발급받을 수 있습니다.'
+      hint: 'gemini-3.6-flash 로 글·사진을 분석합니다. Google AI Studio에서 무료 키를 발급받을 수 있습니다.'
     },
     {
       id: 'openai', name: 'OpenAI', short: 'OpenAI', sub: 'GPT-4o · 4o-mini',
