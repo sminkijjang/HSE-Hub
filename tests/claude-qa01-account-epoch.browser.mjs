@@ -14,6 +14,15 @@
  *   H4. guest/로컬 문서 전환 중 낡은 반려 → 로컬 mutation 0 (+ 같은 게스트 긍정 경로)
  *   H5. 동일 계정 A 긍정 워크플로 + 결재자 이름 계정별 분리(actor preference) 보존 · 소유자 필터
  *   H6. loadDash 지연 응답 중 계정 전환 → 낡은 데이터 미렌더
+ *   H7. (R3 ROLE) 동일 소유자 UID 인데 canUseAdmin=false → 원격/로컬 변화 0
+ *   H8. (R3 ROLE) 첫 getSession await 도중 동일 UID 권한 강등(member→pending) → 변화 0
+ *   H9. (R3 ROLE) 권한 미확인(unknown) 차단 · hse:role 권한 상실 시 모달 닫힘·대시보드/진행 작업 무효화
+ *   H10. (R3 ROLE) sessCache 리셋 · 지연 getSession 응답의 epoch 미기록 가드
+ *   H11. (R3 ROLE) loadDash 쿼리 .eq('user_id', snap.uid) 확인
+ *
+ * R3 — 운영 코드 js/jsa-p45.js 에서는 P45.__test 훅을 완전히 제거했다. 이 시험 파일의
+ * 로컬 HTTP 서버만 /js/jsa-p45.js 를 내줄 때 IIFE 끝에 테스트 전용 계측(TEST_HOOK_INJECTION)을
+ * 주입한다(운영 파일·배포 번들 무변경). H0 에서 운영 파일에 __test 가 없음을 grep 으로 확인한다.
  *
  * sessionStorage 주의: 게스트 이름은 sessionStorage 에만 두지만, 같은 브라우저의 새 탭을
  * window.open 으로 열면 opener 의 sessionStorage 가 복사될 수 있고 브라우저 세션 복원으로
@@ -188,6 +197,26 @@ const FAKE_SUPABASE = String.raw`
 `;
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript; charset=utf-8', '.mjs': 'application/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.woff2': 'font/woff2', '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8' };
+
+/* 테스트 전용 계측 — 운영 js/jsa-p45.js 에는 없다. 테스트 서버가 /js/jsa-p45.js 를 내줄 때만
+   IIFE 끝(})();) 앞에 삽입해 내부 함수·상태를 JSAP45.__test 로 노출한다(소스 추출/주입 방식).
+   old head(5cbbf5e)에도 같은 삽입이 적용되도록 그 버전에 존재하는 이름만 사용한다. */
+const TEST_HOOK_INJECTION = `
+  /* === TEST-ONLY instrumentation (never in production js/jsa-p45.js) === */
+  P45.__test = {
+    accountSnapshot: accountSnapshot,
+    snapshotStillCurrent: snapshotStillCurrent,
+    recordOwnerCheck: recordOwnerCheck,
+    changeStatus: changeStatus,
+    promptReject: promptReject,
+    loadDash: loadDash,
+    dashState: function () { return dash; },
+    activeModal: function () { return activeModal; },
+    resetP45AccountState: resetP45AccountState,
+    sessCache: function () { return { at: sessCache.at, hasSession: !!sessCache.session, sessionUid: (sessCache.session && sessCache.session.user && sessCache.session.user.id) ? String(sessCache.session.user.id) : null }; },
+    roleEpoch: function () { return (typeof roleEpoch === 'number') ? roleEpoch : null; }
+  };
+`;
 function startServer() {
   return new Promise((resolve) => {
     const srv = http.createServer((req, res) => {
@@ -200,6 +229,15 @@ function startServer() {
         }
         const file = path.join(ROOT, p);
         if (!file.startsWith(ROOT) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); res.end('not found'); return; }
+        if (p === '/js/jsa-p45.js') {
+          /* 테스트 전용 주입: 실제 파일은 그대로 두고 이 서버가 내주는 사본에만 훅을 붙인다 */
+          let src = fs.readFileSync(file, 'utf8');
+          const cut = src.lastIndexOf('})();');
+          if (cut < 0) { res.writeHead(500); res.end('injection point not found'); return; }
+          src = src.slice(0, cut) + TEST_HOOK_INJECTION + '\n' + src.slice(cut);
+          res.writeHead(200, { 'Content-Type': MIME['.js'], 'Cache-Control': 'no-store' });
+          res.end(src); return;
+        }
         res.writeHead(200, { 'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'no-store' });
         fs.createReadStream(file).pipe(res);
       } catch (e) { res.writeHead(500); res.end('error'); }
@@ -247,15 +285,29 @@ const stateInfo = (page) => page.evaluate(() => {
   const T = window.JSAP45 && window.JSAP45.__test;
   return {
     authState: st ? st.authState : null, uid: st ? st.accountUid : null, epoch: st ? (st.accountEpoch || 0) : null,
+    view: st ? st.view : null,
+    role: (window.HSEAuth && HSEAuth.role) ? HSEAuth.role() : null,
+    canAdmin: (window.JSAP45 && window.JSAP45.canAdmin) ? window.JSAP45.canAdmin() : null,
     snap: T ? T.accountSnapshot() : null,
     dash: T ? JSON.parse(JSON.stringify({ docs: T.dashState().docs, loaded: T.dashState().loaded, busy: T.dashState().busy })) : null,
     modal: !!document.getElementById('p45Modal'),
     activeModal: T ? !!T.activeModal() : null,
+    sessCache: (T && T.sessCache) ? T.sessCache() : null,
+    roleEpoch: (T && T.roleEpoch) ? T.roleEpoch() : null,
     toast: (document.getElementById('toast') || {}).textContent || '',
     toastCls: (document.getElementById('toast') || {}).className || '',
-    listTxt: (document.getElementById('dList') || {}).textContent || ''
+    listTxt: (document.getElementById('dList') || {}).textContent || '',
+    viewDashHidden: (() => { const el = document.getElementById('viewDash'); return el ? el.classList.contains('hidden') : null; })()
   };
 });
+/* 동일 UID 역할 변경(합성 HSEAuth.testSession — localhost 전용) — 계정 UID·accountEpoch 는 그대로 */
+const setRole = (page, role) => page.evaluate((role) => {
+  const c = window.__HSE_TEST_CFG || {};
+  try { return window.HSEAuth.testSession(c.session, role); } catch (e) { return 'ERR:' + e.message; }
+}, role);
+const waitRole = (page, role) => page.waitForFunction((role) => {
+  return !!(window.HSEAuth && HSEAuth.roleReady && HSEAuth.roleReady() && HSEAuth.role() === role);
+}, role, { timeout: 15000 });
 const waitState = (page, authState, uid) => page.waitForFunction(({ authState, uid }) => {
   const st = window.JSA && window.JSA.state;
   if (!st) return false;
@@ -287,6 +339,17 @@ const dumpLS = (page) => page.evaluate(() => {
 const hasToastSuccess = (st) => /바꿨습니다|기록했습니다/.test(st.toast || '') && !/hidden/.test(st.toastCls || '');
 
 try {
+  /* ======================================================================
+     H0. 운영 코드에 P45.__test 훅이 없음 (테스트 전용 주입만 사용)
+     ====================================================================== */
+  section('H0. 운영 js/jsa-p45.js — P45.__test 훅 미노출 확인');
+  {
+    const rawP45 = fs.readFileSync(path.join(ROOT, 'js', 'jsa-p45.js'), 'utf8');
+    const hits = (rawP45.match(/__test/g) || []).length;
+    check('운영 js/jsa-p45.js 에 __test 훅 없음', hits === 0 && !/TEST-ONLY instrumentation/.test(rawP45), 'matches=' + hits);
+    check('계측 주입은 테스트 파일에만 존재(TEST_HOOK_INJECTION)', /TEST-ONLY instrumentation/.test(TEST_HOOK_INJECTION));
+  }
+
   /* ======================================================================
      H1. 열린 반려 모달이 낡은 계정 A의 rec 를 잡은 상태에서 B 전환
      ====================================================================== */
@@ -477,7 +540,7 @@ try {
     await page.goto(BASE + 'jsa.html', { waitUntil: 'domcontentloaded' });
     await waitState(page, 'guest', '');
     const hasHook = await page.evaluate(() => !!(window.JSAP45 && window.JSAP45.__test && window.JSAP45.__test.changeStatus));
-    check('진단 훅 존재(신본 __test.changeStatus)', hasHook === true);
+    check('테스트 전용 주입 훅 존재(__test.changeStatus)', hasHook === true);
     if (hasHook) {
       const opened = await page.evaluate(() => {
         const T = window.JSAP45.__test;
@@ -623,6 +686,257 @@ try {
     const afterB = await stateInfo(page);
     check('B 계정 새로고침 → B 문서만 정상 표시(A 문서 미혼입)', /SYN-B-001/.test(afterB.listTxt) && !/SYN-A-001/.test(afterB.listTxt) && (!afterB.dash || (afterB.dash.loaded === true && afterB.dash.docs.length === 1 && afterB.dash.docs[0].id === 'b-doc-1')), JSON.stringify(afterB.dash && afterB.dash.docs.map((d) => d.id)));
     check('H6 페이지 JS 오류 0건', pageErrors.length === 0, pageErrors.slice(0, 2).join(' | '));
+    await ctx.close();
+  }
+
+  /* ======================================================================
+     H7. (R3 ROLE) 동일 소유자 UID · canUseAdmin=false → 원격/로컬 mutation 0
+     ====================================================================== */
+  section('H7. (ROLE) 동일 소유자 UID · canUseAdmin=false → 원격/로컬 mutation 0');
+  {
+    const cfg = { authDelayMs: 60, session: SESS_A, role: 'pending', rows: freshRows() };
+    const { ctx, page, pageErrors } = await newPage(cfg, { 'hse.jsa.actors.v2.u.synth-user-A': A_ACTORS });
+    await page.goto(BASE + 'jsa.html', { waitUntil: 'domcontentloaded' });
+    await waitState(page, 'member', 'synth-user-A');
+    await waitRole(page, 'pending');
+    await sleep(80);
+    const pre = await stateInfo(page);
+    check('전제: 동일 UID 회원 A 확정이지만 역할 pending → canAdmin=false', pre.authState === 'member' && pre.uid === 'synth-user-A' && pre.role === 'pending' && pre.canAdmin === false, JSON.stringify({ role: pre.role, canAdmin: pre.canAdmin }));
+    check('스냅샷: member A 이지만 admin=false(권한 미통과)', pre.snap && pre.snap.ok === true && pre.snap.kind === 'member' && pre.snap.admin === false, JSON.stringify(pre.snap));
+    await page.evaluate(() => window.__hseTest.resetLog());
+    const recBase = { id: 'a-doc-1', origin: 'remote', ownerId: 'synth-user-A', docNo: 'SYN-A-001', status: 'reviewed', workflow: { history: [] }, title: '합성A 배관 작업' };
+    /* (a) 직접 changeStatus */
+    const r1 = await page.evaluate(async (recBase) => {
+      const T = window.JSAP45 && window.JSAP45.__test;
+      if (!T) return 'NO_HOOK';
+      const rec = JSON.parse(JSON.stringify(recBase));
+      const r = await T.changeStatus(rec, 'approved', {});
+      return { r, status: rec.status };
+    }, recBase);
+    check('changeStatus 직접 호출 → false · rec 로컬 상태 변경 0', r1 && r1.r === false && r1.status === 'reviewed', JSON.stringify(r1));
+    /* (b) promptReject */
+    const r2 = await page.evaluate((recBase) => {
+      const T = window.JSAP45 && window.JSAP45.__test;
+      if (!T) return 'NO_HOOK';
+      return T.promptReject(JSON.parse(JSON.stringify(recBase)));
+    }, recBase);
+    const st2 = await stateInfo(page);
+    check('promptReject → false · 모달 열림 0', r2 === false && st2.modal === false && !st2.activeModal, JSON.stringify({ r2, modal: st2.modal }));
+    /* (c) loadDash */
+    await page.evaluate(async () => { try { await window.JSAP45.refreshDashboard(); } catch (e) {} });
+    await sleep(120);
+    const st3 = await stateInfo(page);
+    const sel = await ops(page, 'jsa_documents:select');
+    check('loadDash(refreshDashboard) → 원격 select 0 · 대시보드 데이터 0', sel === 0 && st3.dash && st3.dash.loaded === false && st3.dash.docs.length === 0, JSON.stringify({ sel, dash: st3.dash }));
+    /* (d) bindDash 위임 클릭: dash.docs 에 rec 를 두고 승인 버튼 클릭 */
+    await page.evaluate((recBase) => {
+      const T = window.JSAP45.__test;
+      const rec = JSON.parse(JSON.stringify(recBase));
+      T.dashState().docs.push(rec);
+      const list = document.getElementById('dList');
+      if (list) list.innerHTML = '<button type="button" data-dact="approved" data-id="a-doc-1">승인</button>';
+      const b = document.querySelector('#dList [data-dact="approved"][data-id="a-doc-1"]');
+      if (b) b.click();
+    }, recBase);
+    await sleep(200);
+    const upd = await ops(page, 'jsa_documents:update');
+    const muts = await mutations(page);
+    const rowA = await rowOf(page, 'a-doc-1');
+    const st4 = await stateInfo(page);
+    check('bindDash 승인 버튼 클릭도 조용히 차단(update 0 · mutation 0)', upd === 0 && muts.length === 0, 'update=' + upd + ' muts=' + JSON.stringify(muts));
+    check('A 문서 상태 reviewed 유지 · 성공 토스트 0', rowA.status === 'reviewed' && !hasToastSuccess(st4), JSON.stringify({ status: rowA.status, toast: st4.toast }));
+    await ctx.close();
+    check('H7 페이지 JS 오류 0건', pageErrors.length === 0, pageErrors.slice(0, 2).join(' | '));
+  }
+
+  /* ======================================================================
+     H8. (R3 ROLE) 첫 getSession await 도중 동일 UID 권한 강등 → 변화 0
+     ====================================================================== */
+  section('H8. (ROLE) 첫 getSession await 도중 동일 UID 권한 강등 → 원격/로컬 mutation 0');
+  {
+    const cfg = { authDelayMs: 60, session: SESS_A, role: 'member', rows: freshRows() };
+    const { ctx, page, pageErrors } = await newPage(cfg, { 'hse.jsa.actors.v2.u.synth-user-A': A_ACTORS });
+    await page.goto(BASE + 'jsa.html', { waitUntil: 'domcontentloaded' });
+    await waitState(page, 'member', 'synth-user-A');
+    await waitMemberRole(page);
+    await openDash(page);
+    const snapBefore = await page.evaluate(() => { window.__snapBefore = window.JSAP45.__test.accountSnapshot(); return window.__snapBefore; });
+    const roleEpochBefore = await page.evaluate(() => { const T = window.JSAP45.__test; return T.roleEpoch ? T.roleEpoch() : null; });
+    await page.evaluate(() => { window.__hseTest.resetLog(); window.__hseTest.set({ authDelayMs: 900 }); });
+    await page.click('#dList [data-dact="approved"][data-id="a-doc-1"]');
+    await page.waitForFunction(() => window.__hseTest.ops('getSession') >= 1, null, { timeout: 4000 });
+    const epochBefore = (await stateInfo(page)).epoch;
+    /* 같은 UID 그대로, 역할만 member → pending 강등 */
+    const sr = await setRole(page, 'pending');
+    await waitRole(page, 'pending');
+    await sleep(80);
+    const mid = await stateInfo(page);
+    check('await 중 강등: 같은 UID·같은 accountEpoch 유지, 역할 pending · canAdmin=false',
+      sr === true && mid.uid === 'synth-user-A' && mid.epoch === epochBefore && mid.role === 'pending' && mid.canAdmin === false,
+      JSON.stringify({ sr, uid: mid.uid, epoch: mid.epoch, epochBefore, role: mid.role, canAdmin: mid.canAdmin }));
+    check('강등 즉시: 열린 p45Modal 없음 · 대시보드 데이터 초기화 · 관리자 뷰 숨김',
+      mid.modal === false && mid.dash && mid.dash.loaded === false && mid.dash.docs.length === 0 && mid.view !== 'admin',
+      JSON.stringify({ modal: mid.modal, dash: mid.dash, view: mid.view }));
+    await page.evaluate(() => window.__hseTest.set({ authDelayMs: 60 }));
+    await sleep(1100);   /* 지연된 getSession(900ms) 응답이 도착한 뒤까지 관찰 */
+    const upd = await ops(page, 'jsa_documents:update');
+    const muts = await mutations(page);
+    const rowA = await rowOf(page, 'a-doc-1');
+    const after = await stateInfo(page);
+    const snapStill = await page.evaluate(() => window.JSAP45.__test.snapshotStillCurrent(window.__snapBefore));
+    check('지연 응답 뒤에도 원격 update 0 · mutation 0', upd === 0 && muts.length === 0, 'update=' + upd + ' muts=' + JSON.stringify(muts));
+    check('A 문서 reviewed 유지 · UI 성공 표시 0', rowA.status === 'reviewed' && rowA.workflow.approved === undefined && !hasToastSuccess(after), JSON.stringify({ status: rowA.status, toast: after.toast }));
+    check('강등 전 스냅샷 무효(snapshotStillCurrent=false)', snapStill === false, JSON.stringify({ snapStill, snapBefore }));
+    check('roleEpoch 증가(강등 전 세대 무효화)', roleEpochBefore !== null && after.roleEpoch !== null && after.roleEpoch > roleEpochBefore, JSON.stringify({ roleEpochBefore, after: after.roleEpoch }));
+    await ctx.close();
+    check('H8 페이지 JS 오류 0건', pageErrors.length === 0, pageErrors.slice(0, 2).join(' | '));
+  }
+
+  /* ======================================================================
+     H9a. (R3 ROLE) 역할 미확인(unknown/pending) → 조회·변경 차단, 확인 뒤 정상
+     ====================================================================== */
+  section('H9a. (ROLE) 역할 미확인(unknown/pending) → 조회·변경 차단 · 확인 뒤 정상');
+  {
+    const cfg = { authDelayMs: 60, roleDelayMs: 1500, session: SESS_A, role: 'member', rows: freshRows() };
+    const { ctx, page, pageErrors } = await newPage(cfg, { 'hse.jsa.actors.v2.u.synth-user-A': A_ACTORS });
+    await page.goto(BASE + 'jsa.html', { waitUntil: 'domcontentloaded' });
+    await waitState(page, 'member', 'synth-user-A');
+    await sleep(100);
+    const pre = await stateInfo(page);
+    check('전제: 세션 A 확정이지만 역할 확인 전 → canAdmin=false · 스냅샷 admin=false',
+      pre.authState === 'member' && pre.canAdmin === false && pre.snap && pre.snap.ok === true && pre.snap.admin === false,
+      JSON.stringify({ role: pre.role, canAdmin: pre.canAdmin, snap: pre.snap }));
+    await page.evaluate(() => window.__hseTest.resetLog());
+    const recBase = { id: 'a-doc-1', origin: 'remote', ownerId: 'synth-user-A', docNo: 'SYN-A-001', status: 'reviewed', workflow: { history: [] }, title: '합성A 배관 작업' };
+    const r1 = await page.evaluate(async (recBase) => {
+      const T = window.JSAP45 && window.JSAP45.__test;
+      if (!T) return 'NO_HOOK';
+      const rec = JSON.parse(JSON.stringify(recBase));
+      const r = await T.changeStatus(rec, 'approved', {});
+      const p = T.promptReject(JSON.parse(JSON.stringify(recBase)));
+      return { r, p, status: rec.status };
+    }, recBase);
+    await page.evaluate(async () => { try { await window.JSAP45.refreshDashboard(); } catch (e) {} });
+    await sleep(120);
+    const st = await stateInfo(page);
+    const sel0 = await ops(page, 'jsa_documents:select');
+    const upd0 = await ops(page, 'jsa_documents:update');
+    check('역할 미확인: changeStatus/promptReject 모두 false · 로컬 상태 0 · 모달 0',
+      r1 && r1.r === false && r1.p === false && r1.status === 'reviewed' && st.modal === false, JSON.stringify(r1));
+    check('역할 미확인: loadDash 원격 select 0 · update 0 · 대시보드 빈 상태',
+      sel0 === 0 && upd0 === 0 && st.dash && st.dash.loaded === false && st.dash.docs.length === 0,
+      JSON.stringify({ sel0, upd0, dash: st.dash }));
+    /* 역할 확인 완료(1.5s) 후에는 정상 */
+    await waitMemberRole(page);
+    await openDash(page);
+    const okSt = await stateInfo(page);
+    check('대조군: 역할 member 확인 뒤 대시보드 정상 로드(A 문서 표시)', /SYN-A-001/.test(okSt.listTxt) && okSt.dash && okSt.dash.docs.length === 1, JSON.stringify(okSt.dash && okSt.dash.docs.map((d) => d.id)));
+    await ctx.close();
+    check('H9a 페이지 JS 오류 0건', pageErrors.length === 0, pageErrors.slice(0, 2).join(' | '));
+  }
+
+  /* ======================================================================
+     H9b. (R3 ROLE) hse:role 권한 상실 → 모달 닫힘·대시보드/진행 작업 무효화
+     ====================================================================== */
+  section('H9b. (ROLE) hse:role 권한 상실 → 모달 닫힘 · 대시보드/진행 작업 무효화 · 스냅샷 무효');
+  {
+    const cfg = { authDelayMs: 60, session: SESS_A, role: 'member', rows: freshRows() };
+    const { ctx, page, pageErrors } = await newPage(cfg, { 'hse.jsa.actors.v2.u.synth-user-A': A_ACTORS });
+    await page.goto(BASE + 'jsa.html', { waitUntil: 'domcontentloaded' });
+    await waitState(page, 'member', 'synth-user-A');
+    await waitMemberRole(page);
+    await openDash(page);
+    /* 반려 모달 열기 */
+    await page.click('#dList [data-dact="rejected"][data-id="a-doc-1"]');
+    await page.waitForSelector('#p45Modal #p45Reason', { timeout: 4000 });
+    /* 진행 중 loadDash 시작(지연 1500ms) */
+    await page.evaluate(() => { window.__snapBefore = window.JSAP45.__test.accountSnapshot(); window.__hseTest.resetLog(); window.__hseTest.set({ opDelays: { 'jsa_documents:select': 1500 } }); window.__ldP = window.JSAP45.refreshDashboard().catch(() => {}); });
+    await page.waitForFunction(() => window.__hseTest.ops('jsa_documents:select') >= 1, null, { timeout: 4000 });
+    const reBefore = await page.evaluate(() => { const T = window.JSAP45.__test; return T.roleEpoch ? T.roleEpoch() : null; });
+    await setRole(page, 'pending');
+    await waitRole(page, 'pending');
+    await sleep(80);
+    const mid = await stateInfo(page);
+    check('권한 상실 즉시: 열린 p45Modal 닫힘', mid.modal === false && (mid.activeModal === null || mid.activeModal === false), JSON.stringify({ modal: mid.modal, activeModal: mid.activeModal }));
+    check('권한 상실 즉시: 대시보드 데이터·목록 초기화 · 관리자 뷰 숨김', mid.dash && mid.dash.loaded === false && mid.dash.docs.length === 0 && !/SYN-A-001|합성A 배관/.test(mid.listTxt) && mid.view !== 'admin', JSON.stringify({ dash: mid.dash, view: mid.view }));
+    check('권한 상실: roleEpoch 증가', reBefore !== null && mid.roleEpoch !== null && mid.roleEpoch > reBefore, JSON.stringify({ reBefore, after: mid.roleEpoch }));
+    const snapStillMid = await page.evaluate(() => window.JSAP45.__test.snapshotStillCurrent(window.__snapBefore));
+    check('권한 상실: 상실 전 스냅샷 무효(false)', snapStillMid === false, JSON.stringify({ snapStillMid }));
+    await page.evaluate(() => window.__hseTest.set({ opDelays: {} }));
+    await page.evaluate(() => window.__ldP);
+    await sleep(300);
+    const after = await stateInfo(page);
+    check('진행 중 loadDash 응답이 끝난 뒤에도 낡은 A 데이터 미렌더', after.dash && after.dash.docs.length === 0 && !/SYN-A-001|합성A 배관/.test(after.listTxt), JSON.stringify({ ids: after.dash && after.dash.docs.map((d) => d.id), list: after.listTxt.slice(0, 60) }));
+    /* 같은 UID 역할 회복(member) — 낡은 스냅샷은 여전히 무효, 새 조회는 정상 */
+    await setRole(page, 'member');
+    await waitRole(page, 'member');
+    await sleep(100);
+    const snapStillAfterRegain = await page.evaluate(() => window.JSAP45.__test.snapshotStillCurrent(window.__snapBefore));
+    const regSt = await stateInfo(page);
+    check('권한 회복 뒤에도 상실 전 스냅샷은 무효(false) · 재조회 없이는 데이터 없음', snapStillAfterRegain === false && regSt.dash && regSt.dash.docs.length === 0, JSON.stringify({ snapStillAfterRegain, docs: regSt.dash && regSt.dash.docs.length }));
+    await openDash(page);
+    const okSt = await stateInfo(page);
+    check('대조군: 권한 회복 뒤 새 조회는 정상(A 문서 표시)', /SYN-A-001/.test(okSt.listTxt) && okSt.dash && okSt.dash.docs.length === 1, JSON.stringify(okSt.dash && okSt.dash.docs.map((d) => d.id)));
+    await ctx.close();
+    check('H9b 페이지 JS 오류 0건', pageErrors.length === 0, pageErrors.slice(0, 2).join(' | '));
+  }
+
+  /* ======================================================================
+     H10. (R3 ROLE) sessCache 리셋 · 지연 getSession 응답 epoch 미기록 가드
+     ====================================================================== */
+  section('H10. (ROLE) sessCache 리셋 · 지연 getSession 응답 epoch 미기록 가드');
+  {
+    const cfg = { authDelayMs: 60, session: SESS_A, role: 'member', rows: freshRows() };
+    const { ctx, page, pageErrors } = await newPage(cfg, { 'hse.jsa.actors.v2.u.synth-user-A': A_ACTORS });
+    await page.goto(BASE + 'jsa.html', { waitUntil: 'domcontentloaded' });
+    await waitState(page, 'member', 'synth-user-A');
+    await waitMemberRole(page);
+    await openDash(page);
+    await sleep(80);
+    const cache0 = await page.evaluate(() => window.JSAP45.__test.sessCache());
+    check('전제: loadDash 후 sessCache 에 A 세션 캐시 존재', !!cache0 && cache0.hasSession === true && cache0.sessionUid === 'synth-user-A' && cache0.at > 0, JSON.stringify(cache0));
+    /* (a) resetP45AccountState → sessCache 명시 초기화 */
+    const cache1 = await page.evaluate(() => { window.JSAP45.__test.resetP45AccountState(); return window.JSAP45.__test.sessCache(); });
+    check('resetP45AccountState 후 sessCache 초기화(at=0 · 세션 없음)', !!cache1 && cache1.at === 0 && cache1.hasSession === false && cache1.sessionUid === null, JSON.stringify(cache1));
+
+    /* (b) 지연 getSession 응답 도중 계정 전환(epoch 변경) → sessCache 에 쓰지 않음 */
+    await page.evaluate(() => { window.__hseTest.resetLog(); window.__hseTest.set({ authDelayMs: 900 }); window.__ldS = window.JSAP45.refreshDashboard().catch(() => {}); });
+    await page.waitForFunction(() => window.__hseTest.ops('getSession') >= 1, null, { timeout: 4000 });
+    await page.evaluate(() => window.__hseTest.signInAs('synth-user-B', '합성B'));
+    await waitState(page, 'member', 'synth-user-B');
+    await page.evaluate(() => window.__hseTest.set({ authDelayMs: 60 }));
+    await waitMemberRole(page);
+    await page.evaluate(() => window.__ldS);
+    await sleep(1100);   /* 지연된 getSession(900ms) 응답 도착 후 */
+    const cache2 = await page.evaluate(() => window.JSAP45.__test.sessCache());
+    check('지연 getSession 응답(A)은 epoch 변경 뒤 sessCache 에 기록되지 않음', !!cache2 && cache2.at === 0 && cache2.hasSession === false && cache2.sessionUid === null, JSON.stringify(cache2));
+    /* B 새 조회는 B 세션을 정상 캐시 */
+    await refreshDash(page);
+    await sleep(80);
+    const cache3 = await page.evaluate(() => window.JSAP45.__test.sessCache());
+    const stB = await stateInfo(page);
+    check('대조군: B 계정 새 조회 → B 문서 로드 · sessCache 에 B 세션 기록', !!cache3 && cache3.hasSession === true && cache3.sessionUid === 'synth-user-B' && /SYN-B-001/.test(stB.listTxt), JSON.stringify({ cache3, list: stB.listTxt.slice(0, 60) }));
+    await ctx.close();
+    check('H10 페이지 JS 오류 0건', pageErrors.length === 0, pageErrors.slice(0, 2).join(' | '));
+  }
+
+  /* ======================================================================
+     H11. (R3 ROLE) loadDash 쿼리 .eq('user_id', snap.uid) 확인
+     ====================================================================== */
+  section('H11. (ROLE) loadDash select 쿼리에 .eq("user_id", snap.uid) 적용');
+  {
+    const cfg = { authDelayMs: 60, session: SESS_A, role: 'member', rows: freshRows() };
+    const { ctx, page, pageErrors } = await newPage(cfg, { 'hse.jsa.actors.v2.u.synth-user-A': A_ACTORS });
+    await page.goto(BASE + 'jsa.html', { waitUntil: 'domcontentloaded' });
+    await waitState(page, 'member', 'synth-user-A');
+    await waitMemberRole(page);
+    await page.evaluate(() => window.__hseTest.resetLog());
+    await openDash(page);
+    const selLog = await page.evaluate(() => window.__hseTest.log.filter((x) => x.op === 'jsa_documents:select'));
+    const lastEq = (selLog.length && selLog[selLog.length - 1].eqs) || [];
+    check('loadDash select 쿼리에 user_id=현재 계정 조건 포함', selLog.length >= 1 && lastEq.some((e) => e[0] === 'user_id' && e[1] === 'synth-user-A'), JSON.stringify(lastEq));
+    await ctx.close();
+    check('H11 페이지 JS 오류 0건', pageErrors.length === 0, pageErrors.slice(0, 2).join(' | '));
   }
 } catch (e) {
   failed++;

@@ -1383,6 +1383,9 @@
      4) 승인 워크플로 (Supabase jsa_documents.workflow)
      ====================================================================== */
   var sbClient = null, sbLoading = null, sessCache = { at: 0, session: null };
+  /* 세션 캐시 명시 초기화 — 계정 리셋·권한 상실 때 이전 계정·권한 상태의 세션을 남기지 않는다 */
+  function clearSessCache() { sessCache = { at: 0, session: null }; }
+  function currentAccountEpoch() { return (window.JSA && JSA.state && typeof JSA.state.accountEpoch === 'number') ? JSA.state.accountEpoch : 0; }
 
   function getClient() {
     if (sbClient) return Promise.resolve(sbClient);
@@ -1417,12 +1420,15 @@
   async function getSession(force) {
     var now = Date.now();
     if (!force && sessCache.session !== undefined && (now - sessCache.at) < 5000) return sessCache.session;
+    /* 비동기 getSession 응답이 늦게 도착해도 바뀐 계정 세대의 캐시를 덮어쓰지 않도록 시작 시점 epoch 를 캡처한다. */
+    var epoch0 = currentAccountEpoch();
     var sb = await getClient();
     var sess = null;
     if (sb) {
       try { var r = await sb.auth.getSession(); sess = (r && r.data && r.data.session) || null; } catch (e) { sess = null; }
     }
-    sessCache = { at: now, session: sess };
+    if (currentAccountEpoch() !== epoch0) return null;   /* 계정 세대가 바뀐 낡은 응답 — sessCache 에 쓰지 않고 폐기 */
+    sessCache = { at: Date.now(), session: sess };
     return sess;
   }
 
@@ -1456,23 +1462,45 @@
     try { actorStore().setItem(key, JSON.stringify(val)); return true; } catch (e) { return false; }
   }
 
+  /* 확정된 원격 권한 — HSEAuth 가 서버에서 확인한 역할(member/admin/super_admin)일 때만 true.
+     미확인(pending)·조회 실패·강등 등급은 모두 false (fail-closed). */
+  function roleConfirmedAdmin() {
+    try { return canAdmin() === true; } catch (e) { return false; }
+  }
+  /* 권한 상실·계정 리셋마다 증가하는 세대 — 그 전에 만든 스냅샷·진행 작업을 영구 무효화한다.
+     같은 UID 라도 권한이 잠깐 상실됐다 회복된 경우에 낡은 작업이 되살아나지 않게 한다. */
+  var roleEpoch = 0;
+
   /* 계정 세대(epoch) — 액션·모달을 만든 시점의 확정 소유자(회원 UID 또는 게스트)와
-     단조 증가 accountEpoch 를 캡처하고, await 전후·계정 리셋마다 현재 상태와 대조한다.
-     unknown·transition·failed 처럼 확정되지 않은 상태에서는 ok=false(차단). */
+     단조 증가 accountEpoch·roleEpoch, 확정 원격 권한(admin)을 캡처하고, await 전후·계정 리셋마다
+     현재 상태와 대조한다. unknown·transition·failed·권한 미확인에서는 ok/authorized 가 차단된다. */
   function accountSnapshot() {
     var st = window.JSA && JSA.state;
-    if (!st) return { ok: false, kind: '', uid: '', epoch: -1, authState: 'unknown' };
+    if (!st) return { ok: false, kind: '', uid: '', epoch: -1, repoch: roleEpoch, admin: false, authState: 'unknown' };
     var ast = st.authState || 'unknown';
     var uid = (st.accountUid == null) ? null : String(st.accountUid);
     var epoch = (st.accountEpoch || 0);
-    if (ast === 'member' && uid) return { ok: true, kind: 'member', uid: uid, epoch: epoch, authState: ast };
-    if (ast === 'guest' && uid === '') return { ok: true, kind: 'guest', uid: '', epoch: epoch, authState: ast };
-    return { ok: false, kind: '', uid: uid == null ? '' : uid, epoch: epoch, authState: ast };
+    if (ast === 'member' && uid) return { ok: true, kind: 'member', uid: uid, epoch: epoch, repoch: roleEpoch, admin: roleConfirmedAdmin(), authState: ast };
+    if (ast === 'guest' && uid === '') return { ok: true, kind: 'guest', uid: '', epoch: epoch, repoch: roleEpoch, admin: false, authState: ast };
+    return { ok: false, kind: '', uid: uid == null ? '' : uid, epoch: epoch, repoch: roleEpoch, admin: false, authState: ast };
   }
   function snapshotStillCurrent(snap) {
     if (!snap || !snap.ok) return false;
     var cur = accountSnapshot();
-    return cur.ok && cur.kind === snap.kind && cur.uid === snap.uid && cur.epoch === snap.epoch;
+    if (!(cur.ok && cur.kind === snap.kind && cur.uid === snap.uid && cur.epoch === snap.epoch)) return false;
+    if (cur.repoch !== snap.repoch) return false;             /* 권한 상실·리셋이 있었으면 그 전 스냅샷은 무효 */
+    /* 회원 경로(원격 요청 가능)는 캡처 시점과 현재 모두 확정 원격 권한(canAdmin)이 true 여야 한다.
+       게스트 로컬 전용(원격 요청 없음)은 권한 요구 대상이 아니므로 그대로 허용한다. */
+    if (snap.kind === 'member') {
+      if (snap.admin !== true || cur.admin !== true || !roleConfirmedAdmin()) return false;
+    }
+    return true;
+  }
+  /* 계정 세대 + 확정 원격 권한을 함께 확인한다(회원 경로는 canAdmin 까지 요구, 게스트 로컬은 세대만). */
+  function stillAuthorized(snap) {
+    if (!snap || !snap.ok) return false;
+    if (snap.kind === 'member' && !roleConfirmedAdmin()) return false;
+    return snapshotStillCurrent(snap);
   }
   var OWNER_KEYS = ['ownerId', 'owner_id', 'user_id', 'uid'];
   function isGuestOwnedDoc(d) {
@@ -1586,11 +1614,13 @@
   async function changeStatus(rec, next, opts) {
     opts = opts || {};
     if (!rec || !STATUS_NEXT[next]) return false;
+    /* 진입 시점: 확정 원격 권한(회원 경로)과 계정 세대·소유자를 모두 확인한다 */
+    if (rec.origin === 'remote' && !roleConfirmedAdmin()) return false;
     var snap = opts.accountSnapshot || accountSnapshot();
     if (!snap || !snap.ok) return false;                       /* 미확인·전환 중·실패 */
-    if (!snapshotStillCurrent(snap)) return false;
+    if (!stillAuthorized(snap)) return false;                  /* 세대·권한 상실·미확인 */
     if (!recordOwnerCheck(rec, snap)) return false;            /* 소유자·권한 불일치 */
-    if (rec.origin === 'remote' && snap.kind !== 'member') return false;
+    if (rec.origin === 'remote' && (snap.kind !== 'member' || snap.admin !== true)) return false;
     if (rec.origin !== 'remote' && snap.kind !== 'guest') return false;
     var cur = statusOf(rec);
     if (cur === next) { toast('이미 ' + STATUS[next].label + ' 상태입니다.', 'warn'); return false; }
@@ -1601,7 +1631,7 @@
     var sess = null;
     if (snap.kind === 'member') {
       sess = await getSession(true);                            /* 권위 세션 확인 */
-      if (!snapshotStillCurrent(snap)) return false;
+      if (!stillAuthorized(snap)) return false;                 /* await 후: 세대·확정 권한 재확인 */
       if (!sess || !sess.user || String(sess.user.id) !== snap.uid) return false;
     }
     var authName = actorName(sess);
@@ -1617,32 +1647,37 @@
 
     if (rec.origin === 'remote') {
       var sb = await getClient();
-      if (!snapshotStillCurrent(snap)) return false;
+      if (!stillAuthorized(snap)) return false;                 /* await 후: 세대·확정 권한 재확인 */
       sess = await getSession(true);
-      if (!snapshotStillCurrent(snap)) return false;
+      if (!stillAuthorized(snap)) return false;                 /* await 후: 세대·확정 권한 재확인 */
       if (!sb || !sess || !sess.user || String(sess.user.id) !== snap.uid) return false;
       if (!recordOwnerCheck(rec, snap)) return false;
+      /* 원격 dispatch 직전: 확정 원격 권한·세대를 다시 확인한다. 불통과면 아무 요청도 보내지 않는다. */
+      if (!roleConfirmedAdmin() || !stillAuthorized(snap)) return false;
+      /* AbortController.abort 는 늦은 응답을 클라이언트 결과로 반영하지 않게 할 뿐,
+         이미 서버에 전달된 요청의 서버 쪽 반영(롤백)을 보장하지 않는다. 최종 차단은 서버 RLS·정책 몫이다. */
       var ctl = trackAccountOp((typeof AbortController !== 'undefined') ? new AbortController() : null);
       try {
         var q = sb.from('jsa_documents').update({ status: next, workflow: wf })
           .eq('id', rec.id).eq('user_id', snap.uid).select('id,status,workflow,user_id').single();
         if (ctl && typeof q.abortSignal === 'function') q.abortSignal(ctl.signal);
         var r = await q;
-        if ((ctl && ctl.signal.aborted) || !snapshotStillCurrent(snap)) return false;
+        /* 응답 직후: 중단·세대 변경·권한 상실이면 어떤 로컬 상태·캐시·표시도 반영하지 않는다 */
+        if ((ctl && ctl.signal.aborted) || !stillAuthorized(snap)) return false;
         if (r && r.error) throw new Error(r.error.message || 'DB 저장 실패');
         if (!r || !r.data || !r.data.user_id || String(r.data.user_id) !== snap.uid) return false;
         if (r.data.workflow && typeof r.data.workflow === 'object') wf = r.data.workflow;
       } catch (eUpd) {
-        if ((ctl && ctl.signal.aborted) || !snapshotStillCurrent(snap)) return false;
+        if ((ctl && ctl.signal.aborted) || !stillAuthorized(snap)) return false;
         throw eUpd;
       } finally {
         untrackAccountOp(ctl);
       }
     } else {
-      if (!snapshotStillCurrent(snap) || !recordOwnerCheck(rec, snap) || snap.kind !== 'guest') return false;
+      if (!stillAuthorized(snap) || !recordOwnerCheck(rec, snap) || snap.kind !== 'guest') return false;
       if (!pointStorage(rec.id, next, wf, snap)) return false;
     }
-    if (!snapshotStillCurrent(snap)) return false;
+    if (!stillAuthorized(snap)) return false;
     rec.status = next;
     rec.workflow = wf;
     if (window.JSA && JSA.state && Array.isArray(JSA.state.docs)) {
@@ -1720,9 +1755,11 @@
   }
 
   function promptReject(rec, done) {
+    /* 진입 시점: 회원 경로는 확정 원격 권한(canAdmin)까지 확인한다. 불통과·미확인·강등은 조용히 차단 */
+    if (rec && rec.origin === 'remote' && !roleConfirmedAdmin()) return false;
     var snap = accountSnapshot();
-    if (!snap.ok || !recordOwnerCheck(rec, snap)) return false;
-    if (rec.origin === 'remote' && snap.kind !== 'member') return false;
+    if (!snap.ok || !stillAuthorized(snap) || !recordOwnerCheck(rec, snap)) return false;
+    if (rec.origin === 'remote' && (snap.kind !== 'member' || snap.admin !== true)) return false;
     if (rec.origin !== 'remote' && snap.kind !== 'guest') return false;
     var modalRef = null;
     showModal({
@@ -1736,17 +1773,17 @@
           label: '반려하기', cls: 'px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-[12px]',
           onClick: function (wrap) {
             if (modalRef && modalRef.closed) return false;
-            /* 모달을 연 뒤 계정이 바뀌었거나 신원이 미확정이면 로컬·원격 변경 없이 닫는다 */
-            if (!snapshotStillCurrent(snap) || !recordOwnerCheck(rec, snap)) { closeP45Modal(); return false; }
+            /* 모달을 연 뒤 계정이 바뀌었거나 신원·권한이 미확정·상실이면 로컬·원격 변경 없이 닫는다 */
+            if (!stillAuthorized(snap) || !recordOwnerCheck(rec, snap)) { closeP45Modal(); return false; }
             var v = trim((wrap.querySelector('#p45Reason') || {}).value || '');
             if (v.length < 2) { toast('반려 사유를 2자 이상 적어 주세요.', 'err'); return false; }
             changeStatus(rec, 'rejected', { reason: v, accountSnapshot: snap }).then(function (ok) {
               if (ok) {
-                if (snapshotStillCurrent(snap)) toast('반려로 기록했습니다.', 'ok');
+                if (stillAuthorized(snap)) toast('반려로 기록했습니다.', 'ok');
                 if (done) done();
               }
             }).catch(function (e) {
-              if (!snapshotStillCurrent(snap)) return;
+              if (!stillAuthorized(snap)) return;
               toast('반려 처리 실패: ' + e.message, 'err');
             });
           }
@@ -1861,15 +1898,15 @@
       var cur = (window.JSA && JSA.state) ? JSA.state.current : null;
       if (!cur || !cur.id) return;
       var snap = accountSnapshot();
-      if (!snap.ok || !recordOwnerCheck(cur, snap)) return;   /* 미확인·전환 중·소유자 불일치 → 조용히 차단 */
+      if (!snap.ok || !stillAuthorized(snap) || !recordOwnerCheck(cur, snap)) return;   /* 미확인·전환 중·권한 상실·소유자 불일치 → 조용히 차단 */
       if (act === 'history') return historyModal(cur);
       if (act === 'rejected') return promptReject(cur, function () { syncApprovalBar(true); });
       changeStatus(cur, act, { accountSnapshot: snap }).then(function (ok) {
         if (ok) {
-          if (snapshotStillCurrent(snap)) toast(STATUS[act].label + '로 바꿨습니다.', 'ok');
+          if (stillAuthorized(snap)) toast(STATUS[act].label + '로 바꿨습니다.', 'ok');
         }
       }).catch(function (e) {
-        if (!snapshotStillCurrent(snap)) return;
+        if (!stillAuthorized(snap)) return;
         toast('상태 변경 실패: ' + e.message, 'err');
       });
     });
@@ -1882,11 +1919,14 @@
   var dashSeq = 0;   /* 진행 중인 대시보드 조회 세대 — 계정 리셋·새 조회가 이전 응답을 무효화한다 */
   var dashBusyToken = null;
 
-  /* 계정 리셋 시 p45 대시보드 데이터·캐시·모달·진행 중 작업을 모두 정리한다.
-     jsa.js 가 accountEpoch 를 올린 뒤 jsa:account-reset 을 보내므로, 캜처한 epoch 와
-     달라진 비동기 완료 결과는 이후 snapshotStillCurrent / dashSeq 검사에서 버려진다. */
+  /* 계정 리셋·권한 상실 시 p45 대시보드 데이터·캐시·모달·진행 중 작업을 모두 정리한다.
+     jsa.js 가 accountEpoch 를 올린 뒤 jsa:account-reset 을 보내므로 캜처한 epoch 와
+     달라진 비동기 완료 결과는 이후 stillAuthorized / dashSeq 검사에서 버려진다.
+     abort 는 클라이언트가 늦은 응답을 결과로 반영하지 않게 할 뿐 서버 롤백을 보장하지 않는다. */
   function resetP45AccountState() {
     dashSeq++;
+    roleEpoch++;                       /* 이전 권한·스냅샷으로 만든 작업을 영구 무효화 */
+    clearSessCache();                  /* 이전 계정·권한 상태의 세션 캐시 초기화 */
     pendingAccountOps.slice().forEach(function (c) { try { c.abort(); } catch (e) { /* ignore */ } });
     pendingAccountOps.length = 0;
     dash.docs = []; dash.loaded = false; dash.err = ''; dash.filter = ''; dash.busy = false;
@@ -1957,6 +1997,10 @@
       snap = accountSnapshot();
       if (!snap.ok) return;
     }
+    /* 진입 시점: 회원 경로는 확정 원격 권한(canAdmin)이 있어야 조회·렌더한다.
+       불통과·미확인·강등이면 요청도 렌더도 없이 조용히 차단(게스트 로컬 전용은 그대로 허용). */
+    if (snap.kind === 'member' && !roleConfirmedAdmin()) return;
+    if (!stillAuthorized(snap)) return;
     /* 같은 계정·같은 세대의 조회가 이미 진행 중일 때만 중복 호출을 합친다.
        계정·세대가 바뀐 이전 조회가 남아 있으면 그 결과는 버리고 새 조회로 대체한다. */
     if (dash.busy && dashBusyToken && dashBusyToken.kind === snap.kind &&
@@ -1965,8 +2009,9 @@
     dash.busy = true;
     dashBusyToken = snap;
     var sb = null, sess = null, docs = [], errMsg = '';
+    /* abort 는 늦은 응답을 클라이언트 결과로 반영하지 않게 할 뿐 서버 쪽 처리·롤백을 보장하지 않는다 */
     var ctl = trackAccountOp((typeof AbortController !== 'undefined') ? new AbortController() : null);
-    function stale() { return seq !== dashSeq || !snapshotStillCurrent(snap); }
+    function stale() { return seq !== dashSeq || !stillAuthorized(snap); }
     try {
       sb = await getClient();
       if (stale()) return;
@@ -1976,7 +2021,8 @@
       }
       var sessionOk = true;
       if (snap.kind === 'member') {
-        /* 회원: 권위 세션 UID 가 캜처한 소유자와 같을 때만 원격 조회 */
+        /* 회원: 확정 원격 권한(canAdmin)과 권위 세션 UID 가 캜처한 소유자와 같을 때만 원격 조회 */
+        if (!roleConfirmedAdmin() || !stillAuthorized(snap)) return;   /* await 후: 권한·세대 재확인 */
         if (!sess || !sess.user || String(sess.user.id) !== snap.uid) sessionOk = false;
       } else {
         sess = null;                         /* 게스트: 서버 행을 섞지 않는다 */
@@ -1984,12 +2030,15 @@
       if (!sessionOk) errMsg = '로그인 계정을 다시 확인하지 못해 서버 목록을 불러오지 않았습니다.';
       if (sb && sess && sessionOk) {
         try {
+          /* 원격 dispatch 직전: 확정 원격 권한·세대 재확인 */
+          if (snap.kind === 'member' && (!roleConfirmedAdmin() || !stillAuthorized(snap))) return;
           var q = sb.from('jsa_documents')
             .select('id,user_id,doc_no,revision_no,job_title,process_name,equipment,detail_level,status,workflow,items,media_refs,doc_date,updated_at,created_at')
+            .eq('user_id', snap.uid)
             .order('updated_at', { ascending: false }).limit(500);
           if (ctl && typeof q.abortSignal === 'function') q.abortSignal(ctl.signal);
           var r = await q;
-          if (stale()) return;
+          if (stale()) return;               /* 응답 직후: 세대·권한 재확인(상실·강등이면 미반영) */
           if (r.error) errMsg = r.error.message || 'DB 조회 오류';
           else docs = (r.data || []).filter(function (row) {
             /* 소유자(user_id)가 현재 캜처한 계정과 일치하는 행만 — 누락·불일치 fail-closed */
@@ -2228,7 +2277,7 @@
       (dash.docs || []).forEach(function (d) { if (d.id === id) rec = d; });
       if (!rec) return;
       var snap = accountSnapshot();
-      if (!snap.ok || !recordOwnerCheck(rec, snap)) return;   /* 미확인·전환 중·소유자 불일치 → 조용히 차단 */
+      if (!snap.ok || !stillAuthorized(snap) || !recordOwnerCheck(rec, snap)) return;   /* 미확인·전환 중·권한 상실·소유자 불일치 → 조용히 차단 */
       if (act === 'history') return historyModal(rec);
       if (act === 'open') return openDoc(id);
       if (act === 'rejected') {
@@ -2236,18 +2285,18 @@
       }
       changeStatus(rec, act, { accountSnapshot: snap }).then(function (ok) {
         if (ok) {
-          if (snapshotStillCurrent(snap)) {
+          if (stillAuthorized(snap)) {
             toast((STATUS[act] || {}).label + '(으)로 바꿨습니다.', 'ok');
             loadDash(true);
           }
         }
       }).catch(function (e) {
-        if (!snapshotStillCurrent(snap)) return;
+        if (!stillAuthorized(snap)) return;
         toast('상태 변경 실패: ' + e.message, 'err');
       });
     });
     var rf = $('dRefresh');
-    if (rf) rf.addEventListener('click', function () { if (!accountSnapshot().ok) return; loadDash(true); toast('새로고침했습니다.'); });
+    if (rf) rf.addEventListener('click', function () { if (!stillAuthorized(accountSnapshot())) return; loadDash(true); toast('새로고침했습니다.'); });
     ['dAuthor', 'dReviewer', 'dApprover'].forEach(function (id) {
       var el = $(id);
       if (el) el.addEventListener('change', function () { saveActors(); });
@@ -2429,12 +2478,19 @@
       new MutationObserver(function () { syncApprovalBar(false); })
         .observe(admin, { attributes: true, attributeFilter: ['class'] });
     }
-    /* 권한(정회원·관리자)이 확인되면 승인 도구를 그때 갱신한다 */
+    /* 권한(정회원·관리자)이 확인되면 승인 도구를 그때 갱신한다.
+       권한이 상실·미확인으로 바뀌면(같은 UID 라도 등급 강등) 관리자 뷰만 숨기지 않고
+       열린 권한 민감 모달(p45Modal)·대시보드 데이터·진행 중 작업을 즉시 닫고 무효화한다
+       (모달 닫기 · 진행 중 조회/변경 abort · roleEpoch/dashSeq 증가 · sessCache 초기화). */
     document.addEventListener('hse:role', function () {
       syncApprovalBar(true);
+      if (!canAdmin()) {
+        if (accountSnapshot().kind === 'member') resetP45AccountState();
+        if (window.JSA && JSA.state && JSA.state.view === 'admin') JSA.setView('new');
+        return;
+      }
       var h = (location.hash || '').replace('#', '');
-      if (h === 'dashboard' && canAdmin() && window.JSA && JSA.state && JSA.state.view !== 'admin') openAdmin('dashboard');
-      if (!canAdmin() && window.JSA && JSA.state && JSA.state.view === 'admin') JSA.setView('new');
+      if (h === 'dashboard' && window.JSA && JSA.state && JSA.state.view !== 'admin') openAdmin('dashboard');
     });
     if (!$('viewDash').classList.contains('hidden')) loadDash(false);
     /* 해시로 바로 열기(#video / #dashboard) */
@@ -2455,17 +2511,6 @@
   P45.openAdmin = openAdmin;
   P45.canAdmin = canAdmin;
   P45.showP45 = showP45;
-  /* 합성 holdout 검증용 진단 훅(운영 UI 동작에는 쓰이지 않는다) */
-  P45.__test = {
-    accountSnapshot: accountSnapshot,
-    snapshotStillCurrent: snapshotStillCurrent,
-    recordOwnerCheck: recordOwnerCheck,
-    changeStatus: changeStatus,
-    promptReject: promptReject,
-    loadDash: loadDash,
-    dashState: function () { return dash; },
-    activeModal: function () { return activeModal; }
-  };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
