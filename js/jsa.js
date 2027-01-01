@@ -551,7 +551,10 @@
     FILE_POLICY: FILE_POLICY, sniffSignature: sniffSignature, classifyMedia: classifyMedia,
     fileContentKey: fileContentKey, bytesKeyOf: bytesKeyOf, fileToBitmap: fileToBitmap, fileExt: fileExt
   };
-  JSA.readForm = function () { return readForm(); };
+  /* 공개 readForm 은 다른 모듈(영상 분석 js/jsa-p45.js · 가림 js/jsa-redact.js)이 폼 값을 읽는 창구다.
+     위험성평가 법정 기록(RA_META_KEYS)은 저장·화면·PDF·인쇄·Excel 출력용 내부 readForm() 에만 남기고,
+     공개 창구에서는 빼서 영상 분석처럼 maskMetaForSend 를 거치지 않는 전송 경로로도 새지 않게 한다. */
+  JSA.readForm = function () { return raFreeMetaForSend(readForm()); };
   JSA.toast = function (msg, kind) { toast(msg, kind); };
   /* SEC-06 — 사진 없이 가려진 작업정보·텍스트만으로 다시 분석(서버의 이미지 전송 차단에 대한 대체 흐름) */
   JSA.retryTextOnly = function () { return analyze({ textOnly: true }); };
@@ -564,10 +567,21 @@
   /* 2026-12-21 제품 결정(사진·영상 유지): 브라우저 가림은 기존처럼 동작한다.
      가림 엔진이 없거나 가림 설정이 꺼져 있어도 분석·업로드를 막지 않는다.
      서버 텍스트 가드(SEC-06)가 실제로 전송되는 텍스트에서 민감정보를 2차 검출한다. */
+  /* AI 전송용 메타 projection — 위험성평가 법정 기록(RA_META_KEYS) 10키는 저장·화면·PDF·인쇄·Excel 출력에만
+     보존하고, 전송 사본에서는 가림 ON/OFF 와 무관하게 항상 완전히 제거한다(최소수집 + _guard meta 값 2,000자
+     상한 초과 HTTP 400 invalid_schema 차단 방지). 원본 meta 객체는 바꾸지 않는다. */
+  function raFreeMetaForSend(meta) {
+    var out = {};
+    Object.keys(meta || {}).forEach(function (k) {
+      if (RA_META_KEYS.indexOf(k) < 0) out[k] = meta[k];
+    });
+    return out;
+  }
   function maskMetaForSend(meta) {
+    var base = raFreeMetaForSend(meta);
     var r = redact();
-    if (!r || !r.isOn()) return { meta: meta, total: 0, hits: {} };
-    try { return r.maskMeta(meta); } catch (e) { console.error(e); return { meta: meta, total: 0, hits: {} }; }
+    if (!r || !r.isOn()) return { meta: base, total: 0, hits: {} };
+    try { return r.maskMeta(base); } catch (e) { console.error(e); return { meta: base, total: 0, hits: {} }; }
   }
   function maskTextForSend(text) {
     var r = redact();
@@ -819,14 +833,34 @@
   /* 법정 기록 메타 키 — 저장은 기존 jsa_documents 스키마를 바꾸지 않고 workflow(jsonb).compliance 에만 기록한다 */
   var RA_META_KEYS = ['raType', 'raDate', 'raOwner', 'raParticipants', 'raRep', 'raJoinMethod',
     'raSharePlan', 'raShareResult', 'raShareTarget', 'raImproveDone'];
-  /* 보존 기한(개선대책 수립 완료일 + 3년) — 기산은 완료일 다음 날부터(고시 제21조) */
+  /* 실제 달력 날짜 검증 — YYYY-MM-DD(4자리 연·2자리 월·2자리 일) + 월 1~12 + 그 달의 실제 일수(윤년 규칙 포함).
+     HTML date 입력은 일반 입력을 막지만 workflow(jsonb)에서 복원·import 된 문자열은 그대로 들어올 수 있으므로
+     계산 전에 반드시 이 검증을 거친다. jsa-eval.js 의 대체 함수도 같은 규칙을 쓴다. */
+  function raDaysInMonth(y, mo) {
+    if (mo === 2) return ((y % 4 === 0 && y % 100 !== 0) || (y % 400 === 0)) ? 29 : 28;
+    return [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][mo - 1] || 0;
+  }
+  function raYmdParts(s) {
+    var mm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trim(s || ''));
+    if (!mm) return null;
+    var y = Number(mm[1]), mo = Number(mm[2]), d = Number(mm[3]);
+    if (y < 1 || mo < 1 || mo > 12 || d < 1) return null;
+    if (d > raDaysInMonth(y, mo)) return null;
+    return { y: y, mo: mo, d: d };
+  }
+  function raDateValid(s) { return !!raYmdParts(s); }
+  /* 보존 기한(개선대책 수립 완료일 + 3년) — 기산은 완료일 다음 날부터(고시 제21조).
+     실제 달력에 없는 날짜(2027-02-30 등)는 빈 문자열을 돌려주어 허위 기한을 만들지 않는다. */
   function raRetentionDue(m) {
-    var mm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trim((m && m.raImproveDone) || ''));
-    if (!mm) return '';
-    var y = Number(mm[1]) + 3, mo = Number(mm[2]), d = Number(mm[3]);
-    var last = new Date(y, mo, 0).getDate();
+    var p = raYmdParts(m && m.raImproveDone);
+    if (!p) return '';
+    var y = p.y + 3, mo = p.mo, d = p.d;
+    if (y > 9999) return '';
+    var last = raDaysInMonth(y, mo);
     if (d > last) d = last;
-    return y + '-' + (mo < 10 ? '0' : '') + mo + '-' + (d < 10 ? '0' : '') + d;
+    var ys = String(y);
+    while (ys.length < 4) ys = '0' + ys;
+    return ys + '-' + (mo < 10 ? '0' : '') + mo + '-' + (d < 10 ? '0' : '') + d;
   }
   /* 메타 → 출력용 법정 기록 줄 (값이 하나도 없으면 빈 배열 — 기존 문서 출력은 바뀌지 않는다) */
   function raLines(m) {
@@ -847,9 +881,12 @@
     if (trim(m.raShareResult)) c.push('실시 후 ' + trim(m.raShareResult));
     if (trim(m.raShareTarget)) c.push('대상 ' + trim(m.raShareTarget));
     if (c.length) out.push('공유: ' + c.join(' · '));
+    var doneRaw = trim(m.raImproveDone || '');
     var due = raRetentionDue(m);
-    if (out.length || due) {
-      out.push('보존: 3년' + (due ? ' (개선대책 수립 완료 ' + trim(m.raImproveDone) + ', 만료 ' + due + ')' : ' (개선대책 수립 완료일 다음 날부터 기산)'));
+    if (out.length || due || doneRaw) {
+      if (due) out.push('보존: 3년 (개선대책 수립 완료 ' + doneRaw + ', 만료 ' + due + ')');
+      else if (doneRaw) out.push('보존: 3년 (개선대책 수립 완료 ' + doneRaw + ' — 확인/수정 필요 (유효하지 않은 날짜): 달력에 없는 날짜라 3년 기한을 계산하지 않습니다)');
+      else out.push('보존: 3년 (개선대책 수립 완료일 다음 날부터 기산)');
     }
     return out;
   }
@@ -883,6 +920,9 @@
     if (due) {
       el.textContent = '보존 만료 예정일: ' + due + ' (개선대책 수립 완료 다음 날부터 3년)';
       el.className = 'mt-0.5 text-[11.5px] font-bold text-emerald-800';
+    } else if (done) {
+      el.textContent = '확인/수정 필요 (유효하지 않은 날짜): 개선대책 수립 완료일 ' + done + ' — 달력에 없는 날짜입니다. 올바른 날짜를 입력하세요.';
+      el.className = 'mt-0.5 text-[11.5px] font-bold text-amber-800';
     } else {
       el.textContent = '개선대책 수립 완료일을 입력하면 3년 보존 만료일을 계산합니다.';
       el.className = 'mt-0.5 text-[11px] text-slate-500';
@@ -9607,6 +9647,7 @@
   JSA.metaInputs = META_INPUTS;
   JSA.raLines = function (meta) { return raLines(meta); };
   JSA.raRetentionDue = raRetentionDue;
+  JSA.raDateValid = raDateValid;
   JSA.raMetaKeys = RA_META_KEYS.slice();
   JSA.syncRow = function (row) { return ensureRow(row); };
   JSA.markEdited = function () { return markEdited(); };

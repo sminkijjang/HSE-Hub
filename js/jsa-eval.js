@@ -2804,7 +2804,20 @@
     return false;
   }
   function badgeText(r) { return r.kosha ? ' (KOSHA 공식 기준 · 안내서)' : r.example ? ' (예시 기준)' : ''; }
-  /* 위험성평가 법정 기록(실시·참여·공유·3년 보존) — jsa.js 의 JSA.raLines 와 같은 문구 */
+  /* 위험성평가 법정 기록(실시·참여·공유·3년 보존) — jsa.js 의 JSA.raLines 와 같은 문구·같은 날짜 검증 */
+  function raDaysInMonthOf(y, mo) {
+    if (mo === 2) return ((y % 4 === 0 && y % 100 !== 0) || (y % 400 === 0)) ? 29 : 28;
+    return [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][mo - 1] || 0;
+  }
+  function raYmdPartsOf(s) {
+    var tr0 = String(s == null ? '' : s).replace(/^\s+|\s+$/g, '');
+    var mm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(tr0);
+    if (!mm) return null;
+    var y = Number(mm[1]), mo = Number(mm[2]), d = Number(mm[3]);
+    if (y < 1 || mo < 1 || mo > 12 || d < 1) return null;
+    if (d > raDaysInMonthOf(y, mo)) return null;
+    return { y: y, mo: mo, d: d };
+  }
   function raLinesOf(m) {
     if (window.JSA && typeof window.JSA.raLines === 'function') { try { return window.JSA.raLines(m || {}) || []; } catch (e) { /* 아래 대체 */ } }
     m = m || {};
@@ -2825,16 +2838,23 @@
     if (tr(m.raShareResult)) c.push('실시 후 ' + tr(m.raShareResult));
     if (tr(m.raShareTarget)) c.push('대상 ' + tr(m.raShareTarget));
     if (c.length) out.push('공유: ' + c.join(' · '));
+    var doneRaw = tr(m.raImproveDone);
     var due = '';
-    var mm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(tr(m.raImproveDone));
-    if (mm) {
-      var y = Number(mm[1]) + 3, mo = Number(mm[2]), d = Number(mm[3]);
-      var last = new Date(y, mo, 0).getDate();
-      if (d > last) d = last;
-      due = y + '-' + (mo < 10 ? '0' : '') + mo + '-' + (d < 10 ? '0' : '') + d;
+    var p = raYmdPartsOf(doneRaw);
+    if (p) {
+      var y = p.y + 3, mo = p.mo, d = p.d;
+      if (y <= 9999) {
+        var last = raDaysInMonthOf(y, mo);
+        if (d > last) d = last;
+        var ys = String(y);
+        while (ys.length < 4) ys = '0' + ys;
+        due = ys + '-' + (mo < 10 ? '0' : '') + mo + '-' + (d < 10 ? '0' : '') + d;
+      }
     }
-    if (out.length || due) {
-      out.push('보존: 3년' + (due ? ' (개선대책 수립 완료 ' + tr(m.raImproveDone) + ', 만료 ' + due + ')' : ' (개선대책 수립 완료일 다음 날부터 기산)'));
+    if (out.length || due || doneRaw) {
+      if (due) out.push('보존: 3년 (개선대책 수립 완료 ' + doneRaw + ', 만료 ' + due + ')');
+      else if (doneRaw) out.push('보존: 3년 (개선대책 수립 완료 ' + doneRaw + ' — 확인/수정 필요 (유효하지 않은 날짜): 달력에 없는 날짜라 3년 기한을 계산하지 않습니다)');
+      else out.push('보존: 3년 (개선대책 수립 완료일 다음 날부터 기산)');
     }
     return out;
   }
