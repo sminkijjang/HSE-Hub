@@ -21,6 +21,14 @@
  *   R6-G  무관한 타 탭 승인 뒤 응답유실 복구 시도 → 덮어쓰기·중복 INSERT 0
  *   R6-I  무관한 타 탭 승인 뒤 UPDATE 응답유실 복구 시도 → 덮어쓰기 0
  *   R6-J  원본 버전 누락(updated_at 없음) → dispatch 0·fail-closed·편집 보존
+ *
+ * R7(릴리 #8275385050 미디어 전용 복구 결함 보완 — media_refs 를 제외한 내용 지문이 같은 재시도에서
+ *    승인 썸네일이 누락된 채 성공하던 좁은 엣지)
+ *   R7-0  원본 소스 정적 확인 — 복구 검증·CAS append·media_conflict fail-closed
+ *   R7-A  (a) 응답 유실 후 동일 승인 media_refs 재시도 → 중복 없이 1건 유지·추가 쓰기 0
+ *   R7-B  (b) 응답 유실 후 동일 텍스트 + 새 썸네일 추가 재시도 → mediaCount 1 실제 저장(구본 c153fb3 실패 재현)
+ *   R7-B2 텍스트 추가 편집 + 새 썸네일 재시도(지문 불일치 경로) — 현재 버전 CAS append 유지
+ *   R7-C  (c) 충돌하는 중복 ref 재시도 → stale_conflict/media_conflict fail-closed·보호 데이터/캐시 무변경
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -348,8 +356,8 @@ section('R6-0. 원본 소스 정적 확인 — 버전 잠금·지문·캐시 마
   check('시도 상관관계 지문(saveFingerprintOf·verifySaveAttemptSig)과 복구 검증(findSavedAttemptByKey) 존재',
     /function saveFingerprintOf\(row\)/.test(JSA_RAW) && /function verifySaveAttemptSig\(row\)/.test(JSA_RAW) && /findSavedAttemptByKey\(recKey, uid, epoch\)/.test(JSA_RAW));
   const html = fs.readFileSync(path.join(ROOT, 'jsa.html'), 'utf8');
-  check('jsa.html: js/jsa.js 캐시버스팅 마커 R6 갱신 + PR #89 racompliance-r2·10필드·p45 R5 마커 보존',
-    /js\/jsa\.js\?v=20270101-racompliance-r2-qa01-r6/.test(html) && /js\/jsa-eval\.js\?v=20270101-racompliance-r2/.test(html) &&
+  check('jsa.html: js/jsa.js 캐시버스팅 마커 R7 갱신 + PR #89 racompliance-r2·10필드·p45 R5 마커 보존',
+    /js\/jsa\.js\?v=20270101-racompliance-r2-qa01-r7/.test(html) && /js\/jsa-eval\.js\?v=20270101-racompliance-r2/.test(html) &&
     /js\/jsa-p45\.js\?v=20270101-qa01-r5/.test(html) && /id="raComplianceBox"/.test(html) && /id="fRaParticipants"/.test(html));
 }
 
@@ -757,8 +765,180 @@ section('R6-H. (양성) 새 개정판 · 새 사본 저장 그대로 동작 — 
   }
 }
 
+/* ====================================================================== R7-0 */
+section('R7-0. 원본 소스 정적 확인 — 승인 썸네일 복구 검증·CAS append·media_conflict fail-closed');
+{
+  check('복구 분기: 내용 지문 일치 시 mergeApprovedMedia(curRow.media_refs, addedMedia) 로 승인 ref 정확 일치 검증',
+    /if \(saveFingerprintOf\(retryRow\) === saveFingerprintOf\(curRow\)\) \{[\s\S]{0,1400}verifiedMedia = mergeApprovedMedia\(curRow\.media_refs, addedMedia\)/.test(JSA_RAW));
+  check('새 승인 ref 가 있으면 상관 입증된 현재 버전 updated_at CAS(updateOwnedRow(rec.id, rec, curAt)) 로 append',
+    /verifiedMedia\.length === curMediaLen[\s\S]{0,500}res = await updateOwnedRow\(rec\.id, rec, curAt\)/.test(JSA_RAW));
+  check('mergeApprovedMedia 검증 실패는 kind media_conflict 로 태그 · 복구 분기는 stale_conflict/media_conflict 로 중단',
+    /e\.kind = 'media_conflict'/.test(JSA_RAW) && /e\.reason = 'media_conflict'/.test(JSA_RAW) && /throw mediaConflictError\(\)/.test(JSA_RAW));
+  check('doSave: media_conflict 를 성공/일반 충돌과 구분한 안내 문구 표시',
+    /e\.reason === 'media_conflict'/.test(JSA_RAW) && /참고 사진이 이미 저장된 사진과 충돌합니다/.test(JSA_RAW) &&
+    /추가하려는 참고 사진이 이미 저장된 사진과 충돌하여 저장하지 않았습니다/.test(JSA_RAW));
+}
+
+/* ====================================================================== R7-A */
+section('R7-A. (a) 응답 유실 후 동일 승인 media_refs 재시도 — 중복 없이 1건 유지 · 추가 쓰기 0');
+{
+  const K = 'sv_r7_media_same';
+  const { E, env } = await setupOpened(baseRow());
+  const rec1 = E.B.currentRecord({ status: 'draft' });
+  rec1.saveKey = K;
+  rec1.meta.taskName = 'R7 동일 썸네일 재시도';
+  rec1.mediaIntent = 'approved';
+  rec1.approvedMedia = [thumb(K + ':thumb:0', 'AAAA')];
+  rec1.mediaDocEpoch = E.B.state.docEpoch;
+  env.env.loseNextUpdateResponse = true;
+  let err1 = null;
+  try { await E.B.saveDoc(rec1, 'update'); } catch (e) { err1 = e; }
+  const row1 = rowById(env.env, 'a-doc-1');
+  const at1 = row1.updated_at;
+  check('전제: 1차 승인 썸네일 UPDATE 커밋 후 응답 유실 — 행 media 1건·updated_at 변경·상관 지문 유효',
+    !!err1 && row1.media_refs.length === 1 && row1.media_refs[0].refId === K + ':thumb:0' && at1 !== T0 && sigOk(E, row1),
+    JSON.stringify({ err: err1 && err1.kind, refs: row1.media_refs.map((m) => m.refId), at: at1 }));
+  const row1Snapshot = JSON.stringify(row1);
+  const mutsBefore = env.env.mutations.length;
+  const upsBefore = logsOf(env.env, 'update').length;
+  const rec2 = E.B.currentRecord({ status: 'draft' });
+  rec2.saveKey = K;
+  rec2.meta.taskName = 'R7 동일 썸네일 재시도';
+  rec2.mediaIntent = 'approved';
+  rec2.approvedMedia = [thumb(K + ':thumb:0', 'AAAA')];
+  rec2.mediaDocEpoch = E.B.state.docEpoch;
+  let err2 = null, saved2 = null;
+  try { saved2 = await E.B.saveDoc(rec2, 'update'); } catch (e) { err2 = e; }
+  const row2 = rowById(env.env, 'a-doc-1');
+  check('동일 승인 media_refs 재시도: 오류 없이 성공 복구 · 행 사진은 중복 없이 정확히 1건 그대로',
+    !err2 && !!saved2 && row2.media_refs.length === 1 && row2.media_refs[0].refId === K + ':thumb:0' &&
+    saved2.media.length === 1 && saved2.updatedAt === at1,
+    JSON.stringify({ err: err2 && (err2.kind + ':' + err2.message), refs: row2.media_refs.map((m) => m.refId), saved: saved2 && saved2.media.length }));
+  check('추가 쓰기 0: 재시도에서 UPDATE·INSERT mutation 0 · 행 스냅샷 무변경',
+    env.env.mutations.length === mutsBefore && logsOf(env.env, 'update').length === upsBefore && JSON.stringify(row2) === row1Snapshot,
+    JSON.stringify({ muts: env.env.mutations.length - mutsBefore, ups: logsOf(env.env, 'update').length - upsBefore }));
+  check('캐시 반영 1건(사진 1장) · 성공 응답의 updatedAt = 현재 행 버전',
+    cacheOf(E).some((d) => d.id === 'a-doc-1' && d.updatedAt === at1 && Array.isArray(d.media) && d.media.length === 1) &&
+    saved2.updatedAt === row2.updated_at);
+}
+
+/* ====================================================================== R7-B */
+section('R7-B. (b) 응답 유실 후 동일 텍스트 + 새 썸네일 추가 재시도 — mediaCount 1 실제 저장(CAS append)');
+{
+  const K = 'sv_r7_media_add';
+  const { E, env } = await setupOpened(baseRow());
+  editDoc(E, 'R7 텍스트 편집 후 썸네일 추가', 'R7 텍스트 편집 단계');
+  const rec1 = E.B.currentRecord({ status: 'draft' });
+  rec1.saveKey = K;
+  rec1.mediaIntent = 'preserve';
+  rec1.approvedMedia = [];
+  rec1.mediaDocEpoch = E.B.state.docEpoch;
+  env.env.loseNextUpdateResponse = true;
+  let err1 = null;
+  try { await E.B.saveDoc(rec1, 'update'); } catch (e) { err1 = e; }
+  const row1 = rowById(env.env, 'a-doc-1');
+  const at1 = row1.updated_at;
+  check('전제: 1차 UPDATE(새 사진 없음) 커밋 후 응답 유실 — 행 media 0·updated_at 변경·상관 지문 유효',
+    !!err1 && err1.kind === 'save_failed' && row1.media_refs.length === 0 && at1 !== T0 && sigOk(E, row1) && row1.job_title === 'R7 텍스트 편집 후 썸네일 추가',
+    JSON.stringify({ err: err1 && err1.kind, media: row1.media_refs.length, at: at1 }));
+  const mutsBefore = env.env.mutations.length;
+  const rec2 = E.B.currentRecord({ status: 'draft' });
+  check('전제: 재시도 레코드의 텍스트는 1차와 동일 · updatedAt 은 아직 옛 버전 T0',
+    rec2.meta.taskName === 'R7 텍스트 편집 후 썸네일 추가' && rec2.updatedAt === T0);
+  rec2.saveKey = K;
+  rec2.mediaIntent = 'approved';
+  rec2.approvedMedia = [thumb(K + ':thumb:0', 'BBBB')];
+  rec2.mediaDocEpoch = E.B.state.docEpoch;
+  let err2 = null, saved2 = null;
+  try { saved2 = await E.B.saveDoc(rec2, 'update'); } catch (e) { err2 = e; }
+  const row2 = rowById(env.env, 'a-doc-1');
+  check('동일 텍스트 + 새 썸네일 재시도: 오류 없이 성공 · mediaCount 1 실제 저장(Draft 구본 c153fb3 에서는 0)',
+    !err2 && !!saved2 && saved2.media.length === 1 && saved2.media[0].refId === K + ':thumb:0' &&
+    row2.media_refs.length === 1 && row2.media_refs[0].refId === K + ':thumb:0' &&
+    row2.media_refs[0].thumb === 'data:image/jpeg;base64,BBBB',
+    JSON.stringify({ err: err2 && (err2.kind + ':' + err2.message), savedMedia: saved2 && saved2.media.length, rowMedia: row2.media_refs.map((m) => m.refId) }));
+  const upd = logsOf(env.env, 'update');
+  check('상관 입증된 현재 버전(at1) updated_at CAS append UPDATE 1회 · 새 updated_at · 텍스트 보존',
+    env.env.mutations.length === mutsBefore + 1 && upd.length === 2 && hasEq(upd[1], 'id', 'a-doc-1') && hasEq(upd[1], 'user_id', UID_A) && hasEq(upd[1], 'updated_at', at1) &&
+    row2.updated_at !== at1 && saved2.updatedAt === row2.updated_at && row2.job_title === 'R7 텍스트 편집 후 썸네일 추가',
+    JSON.stringify(upd.map((u) => u.eqs)));
+  check('법정 기록 10키·이력 보존 · 캐시 1건(사진 1장) · 성공 응답',
+    !!row2.workflow.compliance && Object.keys(COMPLIANCE_V1).every((k) => row2.workflow.compliance[k] === COMPLIANCE_V1[k]) && Array.isArray(row2.workflow.history) && row2.workflow.history.length === 1 &&
+    cacheOf(E).some((d) => d.id === 'a-doc-1' && d.updatedAt === row2.updated_at && Array.isArray(d.media) && d.media.length === 1 && d.media[0].refId === K + ':thumb:0'));
+}
+
+/* ====================================================================== R7-B2 */
+section('R7-B2. 텍스트 추가 편집 + 새 썸네일 재시도(지문 불일치 경로) — 현재 버전 CAS append 유지');
+{
+  const K = 'sv_r7_media_add_text';
+  const { E, env } = await setupOpened(baseRow());
+  editDoc(E, 'R7 1차 텍스트', 'R7 1차 단계');
+  const rec1 = E.B.currentRecord({ status: 'draft' });
+  rec1.saveKey = K;
+  rec1.mediaIntent = 'preserve';
+  rec1.approvedMedia = [];
+  rec1.mediaDocEpoch = E.B.state.docEpoch;
+  env.env.loseNextUpdateResponse = true;
+  let err1 = null;
+  try { await E.B.saveDoc(rec1, 'update'); } catch (e) { err1 = e; }
+  const row1 = rowById(env.env, 'a-doc-1');
+  const at1 = row1.updated_at;
+  editDoc(E, 'R7 2차 텍스트 + 썸네일', 'R7 2차 단계');
+  const rec2 = E.B.currentRecord({ status: 'draft' });
+  rec2.saveKey = K;
+  rec2.mediaIntent = 'approved';
+  rec2.approvedMedia = [thumb(K + ':thumb:0', 'CCCC')];
+  rec2.mediaDocEpoch = E.B.state.docEpoch;
+  let err2 = null, saved2 = null;
+  try { saved2 = await E.B.saveDoc(rec2, 'update'); } catch (e) { err2 = e; }
+  const row2 = rowById(env.env, 'a-doc-1');
+  const upd = logsOf(env.env, 'update');
+  check('1차 유실 후 2차 텍스트+썸네일: 현재 버전(at1) CAS UPDATE 로 텍스트·사진 모두 반영 · mediaCount 1',
+    !!err1 && !err2 && !!saved2 && row2.job_title === 'R7 2차 텍스트 + 썸네일' && row2.media_refs.length === 1 && row2.media_refs[0].refId === K + ':thumb:0' &&
+    saved2.media.length === 1 &&
+    upd.length === 2 && hasEq(upd[1], 'updated_at', at1) && row2.updated_at !== at1,
+    JSON.stringify({ err: err2 && (err2.kind + ':' + err2.message), media: row2.media_refs.length, eqs: upd.map((u) => u.eqs) }));
+}
+
+/* ====================================================================== R7-C */
+section('R7-C. (c) 충돌하는 중복 ref 재시도 — fail-closed(media_conflict) · 보호 데이터/캐시 무변경');
+{
+  const K = 'sv_r7_media_conflict';
+  const { E, env } = await setupOpened(baseRow());
+  const rec1 = E.B.currentRecord({ status: 'draft' });
+  rec1.saveKey = K;
+  rec1.mediaIntent = 'approved';
+  rec1.approvedMedia = [thumb(K + ':thumb:0', 'AAAA')];
+  rec1.mediaDocEpoch = E.B.state.docEpoch;
+  env.env.loseNextUpdateResponse = true;
+  let err1 = null;
+  try { await E.B.saveDoc(rec1, 'update'); } catch (e) { err1 = e; }
+  const row1 = rowById(env.env, 'a-doc-1');
+  check('전제: 1차 썸네일(A) 저장 후 응답 유실 — 행 사진 1건(A)·상관 지문 유효',
+    !!err1 && row1.media_refs.length === 1 && row1.media_refs[0].thumb === 'data:image/jpeg;base64,AAAA' && sigOk(E, row1));
+  const protectedSnap = JSON.stringify(row1);
+  const mutsBefore = env.env.mutations.length;
+  const cacheBefore = JSON.stringify(cacheOf(E));
+  const rec2 = E.B.currentRecord({ status: 'draft' });
+  rec2.saveKey = K;
+  rec2.mediaIntent = 'approved';
+  rec2.approvedMedia = [thumb(K + ':thumb:0', 'ZZZZ')];   /* 같은 refId · 다른 내용 = 충돌 중복 ref */
+  rec2.mediaDocEpoch = E.B.state.docEpoch;
+  let err2 = null, saved2 = null;
+  try { saved2 = await E.B.saveDoc(rec2, 'update'); } catch (e) { err2 = e; }
+  check('충돌 중복 ref 재시도: stale_conflict/media_conflict 로 중단 · 성공 반환 0',
+    !!err2 && err2.kind === 'stale_conflict' && err2.reason === 'media_conflict' && saved2 === null,
+    JSON.stringify({ err: err2 && (err2.kind + ':' + err2.reason + ':' + err2.message), saved: !!saved2 }));
+  const rowAfter = rowById(env.env, 'a-doc-1');
+  check('보호 데이터 무변경(기존 사진 A 그대로·updated_at·내용) · 추가 mutation 0 · 새 ref 미기록',
+    JSON.stringify(rowAfter) === protectedSnap && env.env.mutations.length === mutsBefore &&
+    !rowAfter.media_refs.some((m) => m.thumb === 'data:image/jpeg;base64,ZZZZ'),
+    JSON.stringify({ muts: env.env.mutations.length - mutsBefore, refs: rowAfter.media_refs.map((m) => m.thumb) }));
+  check('캐시 무변경(성공 처리 0)', JSON.stringify(cacheOf(E)) === cacheBefore);
+}
+
 console.log('\n============================================================');
-console.log(` CLAUDE-QA-01 R6 일반 저장 충돌 방지 회귀: ${passed} / ${passed + failed} PASS, 실패 ${failed}`);
+console.log(` CLAUDE-QA-01 R6+R7 일반 저장 충돌 방지·썸네일 복구 회귀: ${passed} / ${passed + failed} PASS, 실패 ${failed}`);
 console.log('============================================================');
 if (failures.length) { console.log('\n실패 목록:'); failures.forEach((f) => console.log(' - ' + f)); }
 process.exit(failed ? 1 : 0);

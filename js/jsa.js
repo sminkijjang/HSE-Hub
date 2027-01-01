@@ -5266,16 +5266,19 @@
   }
 
   function mergeApprovedMedia(old, added) {
-    if (!Array.isArray(old) || !Array.isArray(added)) throw new Error('기존 참고 사진 형식을 확인하지 못했습니다. 원본을 변경하지 않았습니다.');
+    /* [R7] 승인 썸네일 검증 실패는 kind='media_conflict' 로 구분한다 — 복구 분기가 충돌을
+       성공/캐시 처리하지 않고 fail-closed(stale_conflict/media_conflict)로 중단하는 데 쓴다. */
+    function mediaErr(msg) { var e = new Error(msg); e.kind = 'media_conflict'; return e; }
+    if (!Array.isArray(old) || !Array.isArray(added)) throw mediaErr('기존 참고 사진 형식을 확인하지 못했습니다. 원본을 변경하지 않았습니다.');
     var out = old.slice();
     function sameRef(a,b) { var ka=Object.keys(a).sort(),kb=Object.keys(b).sort(); return ka.length===kb.length&&ka.every(function(k,i){return k===kb[i]&&a[k]===b[k];}); }
     added.forEach(function (item) {
-      if (!item || typeof item.refId !== 'string' || !safeThumbUrl(item.thumb)) throw new Error('승인된 썸네일 형식이 아닙니다.');
+      if (!item || typeof item.refId !== 'string' || !safeThumbUrl(item.thumb)) throw mediaErr('승인된 썸네일 형식이 아닙니다.');
       var hits = out.filter(function (v) { return v && v.refId === item.refId; });
-      if (hits.length > 1 || (hits.length && !sameRef(hits[0],item))) throw new Error('썸네일 저장 충돌 — 기존 자료를 변경하지 않았습니다.');
+      if (hits.length > 1 || (hits.length && !sameRef(hits[0],item))) throw mediaErr('썸네일 저장 충돌 — 기존 자료를 변경하지 않았습니다.');
       if (!hits.length) out.push(item);
     });
-    if (out.length > 20 && out.length > old.length) throw new Error('참고 사진은 최대 20장까지 저장합니다. 기존 사진은 그대로 보존합니다.');
+    if (out.length > 20 && out.length > old.length) throw mediaErr('참고 사진은 최대 20장까지 저장합니다. 기존 사진은 그대로 보존합니다.');
     return out;
   }
   async function saveDoc(rec, mode) {
@@ -5301,6 +5304,12 @@
         : '문서가 그 사이 다른 곳에서 변경되어 저장하지 않았습니다. 새로고침 후 최신 내용과 비교한 뒤 다시 시도해 주세요.');
       e.kind = 'stale_conflict';
       e.reason = missing ? 'missing_version' : 'version_conflict';
+      return e;
+    }
+    function mediaConflictError() {
+      var e = new Error('추가하려는 참고 사진이 이미 저장된 사진과 충돌하여 저장하지 않았습니다. 기존 자료는 변경하지 않았습니다.');
+      e.kind = 'stale_conflict';
+      e.reason = 'media_conflict';
       return e;
     }
     var baseUpdatedAt = (rec && typeof rec.updatedAt === 'string') ? rec.updatedAt : '';
@@ -5425,9 +5434,29 @@
           if (!curAt) throw saveConflictError('missing_version');
           var retryRow = recToRow(Object.assign({}, rec, { media: addedMedia }), { omitMedia: true });
           if (saveFingerprintOf(retryRow) === saveFingerprintOf(curRow)) {
-            res = { data: curRow, error: null };
+            /* [R7] 내용 지문(saveFingerprintOf)은 media_refs 를 의도적으로 제외하므로,
+               텍스트는 그대로 두고 썸네일만 새로 승인해 재시도한 경우 지문이 같다.
+               no-op 성공으로 돌려주기 전에 이번 요청의 승인 media_refs 가 현재 행에 '정확히' 이미
+               들어있는지 mergeApprovedMedia 로 검증하고, 새 ref 가 있으면 상관 입증된 현재 버전
+               updated_at CAS 로 append UPDATE 한다. 같은 refId 라도 내용이 다르거나 중복이면
+               fail-closed(stale_conflict/media_conflict) — 성공·캐시 처리하지 않는다. */
+            if (addedMedia.length) {
+              var verifiedMedia;
+              try { verifiedMedia = mergeApprovedMedia(curRow.media_refs, addedMedia); }
+              catch (me) { throw mediaConflictError(); }
+              var curMediaLen = Array.isArray(curRow.media_refs) ? curRow.media_refs.length : 0;
+              if (verifiedMedia.length === curMediaLen) {
+                res = { data: curRow, error: null };   /* 요청한 승인 썸네일이 모두 정확히 이미 저장됨 — 추가 쓰기 0 */
+              } else {
+                try { res = await updateOwnedRow(rec.id, rec, curAt); }
+                catch (me2) { if (me2 && me2.kind === 'media_conflict') throw mediaConflictError(); throw me2; }
+              }
+            } else {
+              res = { data: curRow, error: null };
+            }
           } else {
-            res = await updateOwnedRow(rec.id, rec, curAt);
+            try { res = await updateOwnedRow(rec.id, rec, curAt); }
+            catch (me3) { if (me3 && me3.kind === 'media_conflict') throw mediaConflictError(); throw me3; }
           }
         }
       } else {
@@ -6251,16 +6280,22 @@
         /* 원본 버전 누락 또는 0행(다른 탭의 편집·승인으로 버전 변경·RLS 차단) —
            DB·캐시를 건드리지 않았고 편집 내용은 화면에 그대로 보존한다. 최신 버전을 몰래 채택하지 않는다. */
         var missingVer = !!(e && e.reason === 'missing_version');
+        var mediaVer = !!(e && e.reason === 'media_conflict');
         if (hint) {
           hint.innerHTML = missingVer
             ? '<b>저장하지 않았습니다 — 문서의 원본 버전 정보를 확인하지 못했습니다.</b><br>' +
               '편집 내용은 이 화면에 그대로 보존했습니다. 새로고침(F5) 후 문서 목록에서 최신 문서를 다시 열어 내용을 비교한 뒤 다시 시도해 주세요.'
-            : '<b>저장하지 않았습니다 — 문서가 그 사이 다른 곳에서 변경되었습니다.</b><br>' +
-              '편집 내용은 이 화면에 그대로 보존했습니다. 새로고침(F5) 후 문서 목록에서 최신 내용을 다시 열어 비교한 뒤 다시 시도해 주세요. 편집을 살리려면 「새 문서로」·「새 개정판」 저장을 이용해 주세요.';
+            : mediaVer
+              ? '<b>저장하지 않았습니다 — 추가하려는 참고 사진이 이미 저장된 사진과 충돌합니다.</b><br>' +
+                '기존 저장본과 사진은 변경하지 않았습니다. 편집 내용은 이 화면에 그대로 보존했습니다. 새로고침(F5) 후 문서 목록에서 최신 내용을 다시 열어 사진을 확인한 뒤 다시 시도해 주세요.'
+              : '<b>저장하지 않았습니다 — 문서가 그 사이 다른 곳에서 변경되었습니다.</b><br>' +
+                '편집 내용은 이 화면에 그대로 보존했습니다. 새로고침(F5) 후 문서 목록에서 최신 내용을 다시 열어 비교한 뒤 다시 시도해 주세요. 편집을 살리려면 「새 문서로」·「새 개정판」 저장을 이용해 주세요.';
         }
         toast(missingVer
           ? '문서의 원본 버전 정보를 확인하지 못해 저장하지 않았습니다. 새로고침 후 다시 열어 비교해 주세요. (편집 내용 보존)'
-          : '문서가 그 사이 변경되어 저장하지 않았습니다. 새로고침 후 최신 내용과 비교한 뒤 다시 시도해 주세요. (편집 내용 보존)', 'warn');
+          : mediaVer
+            ? '추가하려는 참고 사진이 이미 저장된 사진과 충돌하여 저장하지 않았습니다. 기존 자료는 변경하지 않았습니다. (편집 내용 보존)'
+            : '문서가 그 사이 변경되어 저장하지 않았습니다. 새로고침 후 최신 내용과 비교한 뒤 다시 시도해 주세요. (편집 내용 보존)', 'warn');
       } else if (kind === 'recover_update_failed') {
         /* 기존 행 회복 뒤 편집 반영 UPDATE 실패 — 이전 저장본과 아직 저장되지 않은 편집을
            분리해 보여 준다. 편집 내용·dirty·saveKey·saveAttempt(키·문서번호·개정)는 그대로 두어
