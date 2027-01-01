@@ -16,6 +16,11 @@
      PL/pgSQL 파서로 파싱되는지, pg_proc/pg_policy·정의·ACL·정책식·RAISE EXCEPTION 검사, DDL(DROP/CREATE)보다
      preflight 가 먼저인지, 읽기 전용인지, 기대 함수 본문이 실제 함수 정의와 일치하는지, §11.2 순서 교정·
      U02/U17 충돌 시나리오·role-helper 검토 항목 문서 정합을 검사한다.
+   · R4 통합 검사 — 누락 의미 속성 7종(proisstrict·proretset·prokind·proparallel·proleakproof·pronargdefaults·
+     proargmodes)과 prosecdef=false(SECURITY INVOKER), proconfig 원본 text[] 정확 리터럴, pg_get_expr 원본 문자열
+     정확 비교(손실 정규화 토큰 0건), pg_get_functiondef 이중 대조, pg_depend 함수 OID, has_function_privilege
+     유효 ACL, lower(proname) 대소문자 변형 차단, 기대 본문 정확 원문, 회귀 5건·중단 메시지 가독성 문서 정합을 검사한다.
+     실제 PostgreSQL/PGlite 엔진 실행은 하지 않는다(새 패키지 설치 금지).
 
  무엇을 「실행하지 않았나」 (아래 Unexecuted 섹션에 그대로 출력)
    · 실제 PostgreSQL 엔진에서의 RLS · 함수 실행 테스트. 이 환경에는 PostgreSQL 서버가 없고
@@ -288,7 +293,8 @@ if role_fn is not None:
     check("반환형 text", names_of(role_fn.returnType.names) == ["text"])
     check("LANGUAGE sql", o.get("language") and o["language"].arg.sval == "sql")
     check("STABLE", o.get("volatility") and o["volatility"].arg.sval == "stable")
-    check("SECURITY DEFINER", "security" in o and o["security"].arg.boolval is True)
+    check("SECURITY INVOKER 전환(R4, DEFINER 아님)", ("security" not in o) or o["security"].arg.boolval is False)
+    check("SECURITY INVOKER 명시(R4)", "security" in o and o["security"].arg.boolval is False)
     sp = o.get("set")
     check("search_path 고정(public, pg_temp)",
           sp is not None and sp.arg.name == "search_path"
@@ -330,7 +336,7 @@ if draft_fn is not None:
     check("반환형 boolean", names_of(draft_fn.returnType.names)[-1] in ("bool", "boolean"), str(names_of(draft_fn.returnType.names)))
     check("LANGUAGE sql", o.get("language") and o["language"].arg.sval == "sql")
     check("STABLE", o.get("volatility") and o["volatility"].arg.sval == "stable")
-    check("SECURITY DEFINER 아님(불필요한 권한 없음)", "security" not in o)
+    check("SECURITY INVOKER(DEFINER 아님·불필요한 권한 없음)", ("security" not in o) or o["security"].arg.boolval is False)
     sp = o.get("set")
     check("search_path 고정(public, pg_temp)",
           sp is not None and sp.arg.name == "search_path"
@@ -622,14 +628,17 @@ check("롤백 preflight: RAISE EXCEPTION(ELOG ERROR=21) 전부 exception 레벨"
 REQ_CATALOG_TERMS = [
     "pg_proc", "pg_policy", "pg_class", "pg_namespace", "pg_roles", "pg_language",
     "prosecdef", "prosrc", "proconfig", "proowner", "proacl", "acldefault", "aclexplode",
+    "proisstrict", "proretset", "prokind", "proparallel", "proleakproof", "pronargdefaults",
+    "proargmodes", "proallargtypes", "proargtypes", "proargnames", "prorettype", "provolatile",
+    "prolang", "probin", "prosqlbody", "pg_get_functiondef", "pg_depend", "has_function_privilege",
     "polname", "polrelid", "polpermissive", "polcmd", "polroles", "polqual", "polwithcheck",
     "pg_get_expr", "to_regprocedure",
 ]
 miss_c = [t for t in REQ_CATALOG_TERMS if t not in cand_do]
-check("후보 preflight: pg_proc/pg_policy + 소유자·정의(prosrc)·prosecdef·ACL·정책식 점검", not miss_c,
+check("후보 preflight: pg_proc(모든 의미 속성)·pg_depend·유효 ACL·정책식 점검", not miss_c,
       "누락: " + ", ".join(miss_c) if miss_c else "전부 포함")
 miss_r = [t for t in REQ_CATALOG_TERMS if t not in roll_do]
-check("롤백 preflight: pg_proc/pg_policy + 소유자·정의(prosrc)·prosecdef·ACL·정책식 점검", not miss_r,
+check("롤백 preflight: pg_proc(모든 의미 속성)·pg_depend·유효 ACL·정책식 점검", not miss_r,
       "누락: " + ", ".join(miss_r) if miss_r else "전부 포함")
 
 for label, body in (("후보", cand_do), ("롤백", roll_do)):
@@ -642,30 +651,50 @@ for label, body in (("후보", cand_do), ("롤백", roll_do)):
     check(f"{label} preflight: 후보 함수 2개·정책 2개 이름 정확히 참조",
           all(t in body for t in ("jsa_confirmed_role", "jsa_draft_only_state",
                                   "jsa_documents_role_boundary_insert", "jsa_documents_role_boundary_update")))
-    check(f"{label} preflight: 정규화 기대 정책식·search_path·authenticated ACL 검사 포함",
+    check(f"{label} preflight: R4 정확 원본 비교 — proconfig text[]·pg_get_expr 정확 문자열(대소문자·따옴표 보존)·pg_get_functiondef·pg_depend·유효 ACL",
           all(t in body for t in (
-              "'public.jsa_confirmed_role() is not null or public.jsa_draft_only_state(status, workflow)'",
-              "search_path=public,pg_temp", "array[v_auth]", "privilege_type = 'EXECUTE'",
-              "polpermissive = false", "polqual", "polwithcheck")))
+              "array['search_path=public, pg_temp']::text[]",
+              "((public.jsa_confirmed_role() IS NOT NULL) OR public.jsa_draft_only_state(status, workflow))",
+              "((jsa_confirmed_role() IS NOT NULL) OR jsa_draft_only_state(status, workflow))",
+              "pg_get_functiondef", "pg_depend", "has_function_privilege",
+              "proisstrict", "proretset", "prokind", "proparallel", "proleakproof",
+              "pronargdefaults", "proargmodes", "prosecdef", "proallargtypes", "proargnames",
+              "array[v_auth]", "privilege_type = 'EXECUTE'", "polpermissive", "polqual", "polwithcheck")))
+    check(f"{label} preflight: 손실 정규화 토큰 0건(lower/따옴표·공백·괄호 제거 없음)",
+          not any(t in body for t in (
+              "lower(pg_get_expr", "regexp_replace(pg_get_expr", "replace(p.proconfig[1]",
+              "p.proconfig[1]", "replace(regexp_replace(", "'public.jsa_confirmed_role() is not null",
+              "search_path=public,pg_temp")))
+    check(f"{label} preflight: 함수명 lower(proname) 대소문자 변형·오버로드 충돌 차단",
+          "lower(pp.proname)" in body and "v_variant_cnt <> v_fn_found" in body)
+    check(f"{label} preflight: RAISE 메시지에 불일치 항목·기대/실제·다음 조치 포함",
+          all(t in body for t in ("불일치 항목", "기대=", "실제=", "다음 조치", "트랜잭션 롤백")))
     check(f"{label} preflight: 3상태 분기 임계값(0/4/불일치) 코드 존재",
           all(t in body for t in ("v_total = 0", "v_total < 4", "v_bad <> ''")))
 
-# ④ preflight 기대 함수 본문 = 후보 SQL 실제 함수 본문(공백 정규화 후) — 설치 정의와 검증식의 드리프트 방지
-func_bodies_r3 = {}
+# ④ preflight 기대 함수 본문 = 후보 SQL 실제 함수 본문(정확 원문, 손실 정규화 없음) — 설치 정의와 검증식의 드리프트 방지
+func_bodies_r4 = {}
 for f in cand_funcs:
     for o in f.options:
         if o.defname == "as" and o.arg:
-            func_bodies_r3[names_of(f.funcname)[-1]] = normalize_ws(o.arg[0].sval)
-ok_c = all(sql_literal(b) in cand_do for b in func_bodies_r3.values()) and len(func_bodies_r3) == 2
-check("후보 preflight 기대 함수 본문 = 후보 SQL 실제 함수 본문(공백 정규화)", ok_c,
-      ", ".join(sorted(func_bodies_r3)))
-ok_r = all(sql_literal(b) in roll_do for b in func_bodies_r3.values()) and len(func_bodies_r3) == 2
-check("롤백 preflight 기대 함수 본문 = 후보 SQL 실제 함수 본문(공백 정규화)", ok_r,
-      ", ".join(sorted(func_bodies_r3)))
-check("후보·롤백 preflight 기대 본문 동일(롤백이 후보가 만든 정의만 지우도록)", cand_do.count("select mp.role from public.member_profiles mp") >= 1
-      and roll_do.count("select mp.role from public.member_profiles mp") >= 1
-      and cand_do.count("jsonb_typeof(p_workflow) = ''object''") >= 1
-      and roll_do.count("jsonb_typeof(p_workflow) = ''object''") >= 1)
+            func_bodies_r4[names_of(f.funcname)[-1]] = o.arg[0].sval
+SRC_TAGS = {"jsa_confirmed_role": "$src_role$", "jsa_draft_only_state": "$src_draft$"}
+ok_c = len(func_bodies_r4) == 2 and all(
+    (SRC_TAGS[n] + b + SRC_TAGS[n]) in cand_do for n, b in func_bodies_r4.items())
+check("후보 preflight 기대 함수 본문 = 후보 SQL 실제 함수 본문 정확 원문($src_role$/$src_draft$)", ok_c,
+      ", ".join(sorted(func_bodies_r4)))
+ok_r = len(func_bodies_r4) == 2 and all(
+    (SRC_TAGS[n] + b + SRC_TAGS[n]) in roll_do for n, b in func_bodies_r4.items())
+check("롤백 preflight 기대 함수 본문 = 후보 SQL 실제 함수 본문 정확 원문($src_role$/$src_draft$)", ok_r,
+      ", ".join(sorted(func_bodies_r4)))
+check("후보·롤백 preflight 기대 본문 동일(롤백이 후보가 만든 정의만 지우도록)",
+      all((SRC_TAGS[n] + b + SRC_TAGS[n]) in cand_do and (SRC_TAGS[n] + b + SRC_TAGS[n]) in roll_do
+          for n, b in func_bodies_r4.items()))
+check("preflight pg_get_functiondef 기대 템플릿 = PostgreSQL 15~17 출력 형식",
+      all(t in cand_do for t in ("'CREATE OR REPLACE FUNCTION public.'", "' RETURNS '", "' LANGUAGE sql'",
+                                 "' STABLE'", "' SET search_path TO ''public'', ''pg_temp'''", "'AS $function$'", "'$function$'"))
+      and all(t in roll_do for t in ("'CREATE OR REPLACE FUNCTION public.'", "' RETURNS '", "' LANGUAGE sql'",
+                                      "' STABLE'", "' SET search_path TO ''public'', ''pg_temp'''", "'AS $function$'", "'$function$'")))
 
 # ⑤ 3상태 판정 모델(정적) — 카탈로그에서 읽은 개수/불일치에 따른 결정
 
@@ -948,7 +977,7 @@ U_TEXT = """  · 이 환경 확인 결과: psql 18.7 클라이언트만 있고 p
   · 아래 항목은 PGlite 또는 무료 로컬 PostgreSQL 이 준비된 뒤 합성 격리 DB에서 실행해야 한다:
 
     [U01] 기준선 jsa_documents.sql + jsa_phase5_workflow.sql + member_roles.sql 적용 → 후보 적용(문법·의존성)
-    [U02] clean install → 후보 재적용(멱등) → 롤백 → 정책 6개(permissive 4 + restrictive 2)·함수 2개가 초기 설치 그대로인지 확인 / 재적용 없이 두 번째 적용도 동일. + 의도적으로 충돌하는 함수(같은 이름·시그니처, 다른 정의/소유자/ACL)와 정책(같은 이름, 다른 표현식)을 심은 뒤 후보 적용 → RAISE EXCEPTION abort로 변경 0건(기존 객체 그대로, 정책·함수 추가 없음)
+    [U02] clean install → 후보 재적용(멱등) → 롤백 → 정책 6개(permissive 4 + restrictive 2)·함수 2개가 초기 설치 그대로인지 확인 / 재적용 없이 두 번째 적용도 동일. + 의도적으로 충돌하는 함수(같은 이름·시그니처, 다른 정의/소유자/ACL)와 정책(같은 이름, 다른 표현식)을 심은 뒤 후보 적용 → RAISE EXCEPTION abort로 변경 0건(기존 객체 그대로, 정책·함수 추가 없음). + R4 회귀 5건(apply abort): 같은 본문 STRICT(proisstrict=true) 함수 / 따옴표 단일 스키마 search_path="public, pg_temp" / 별도 따옴표 대문자 함수 public."JSA_CONFIRMED_ROLE"() 참조 정책 · 누락 의미 속성 7종(proisstrict·proretset·prokind·proparallel·proleakproof·pronargdefaults·proargmodes) 각각 변조·prosecdef=true(SECURITY DEFINER)·다른 proconfig 원본 배열도 abort · 메시지 불일치 항목/기대/실제/다음 조치 확인
     [U03] anon: select/insert/update/delete 전부 거부(42501)
     [U04] 승인 역할 A(member/admin/super_admin 각각): insert draft·insert reviewed·insert approved·update 상태 전이 전부 허용
     [U05] pending A: insert/update 기본 초안 상태(draft + {} / {save} / {analysis,save}) 허용
@@ -963,10 +992,13 @@ U_TEXT = """  · 이 환경 확인 결과: psql 18.7 클라이언트만 있고 p
     [U14] pending A 본인이 레거시 reviewed 행을 draft+{} 로 초기화 → R2 USING 필터로 0행(미확인 역할 초기화 차단) / 승인 역할 A 는 자기 레거시 reviewed 행을 draft+{} 로 초기화 허용 / 정리는 service_role·postgres 로만
     [U15] service_role 및 postgres(테이블 소유자) 세션: 정책 우회로 상태·워크플로 쓰기 허용(영향 없음)
     [U16] authenticated 의 jsa_confirmed_role() 직접 호출 = 자기 역할만, anon 은 EXECUTE 거부
-    [U17] 롤백 실행 → 정책 4개·함수 0개로 복귀, 기준선 동작과 동일 / exact known 설치 상태에서만 삭제되고, 의도적으로 충돌하는 함수·정책(또는 일부만 남은 partial 상태)이 있으면 롤백도 RAISE EXCEPTION abort로 삭제 0건·기존 객체 불변 확인
+    [U17] 롤백 실행 → 정책 4개·함수 0개로 복귀, 기준선 동작과 동일 / exact known 설치 상태에서만 삭제되고, 의도적으로 충돌하는 함수·정책(또는 일부만 남은 partial 상태)이 있으면 롤백도 RAISE EXCEPTION abort로 삭제 0건·기존 객체 불변 확인. + R4 회귀(rollback abort·삭제 0건): 같은 본문 STRICT(proisstrict=true) 함수 / 따옴표 단일 스키마 search_path="public, pg_temp" 함수 / 누락 의미 속성 7종 각각 변조·prosecdef=true·대문자 함수 참조 정책
     [U18] 후보 적용 전후 기존 정책 4개 정의(pg_policies) 문자열 동일
     [U19] 게스트(세션 없음) 브라우저 localStorage 문서 저장·열기 — 클라이언트 변경 0, DB 요청 0 (브라우저 테스트)
-    [U20] js/jsa.js recToRow(초안·reviewed)와 js/jsa-p45.js changeStatus(4전이) 실제 payload 로 U04~U14 재현"""
+    [U20] js/jsa.js recToRow(초안·reviewed)와 js/jsa-p45.js changeStatus(4전이) 실제 payload 로 U04~U14 재현
+
+  · 릴리 격리 엔진 참고(#8270102597, R3): U01~U18 중 21/26 PASS·기대 abort 5건 실패(위 R4 회귀 5건),
+    U19 브라우저·U20 실제 프런트 payload 재현은 NOT RUN. R4 통합 후보로 전체 U01~U20 재실행을 요청한다."""
 
 
 # ══════════════════════════════════════════════════════════════ 8. R2 문서·주석 의미 정합
@@ -1012,14 +1044,42 @@ check("문서에 옛 순서(운영 적용 2단계 → 합성 계정 U01~U18 4단
       "합성 계정으로 U01~U18" not in docs_text and "4. 합성 계정으로" not in docs_text)
 ok, d = has_terms(docs_text, ["U02", "U17", "clean install", "멱등", "의도적", "충돌", "변경 0", "삭제 0"])
 check("문서: U02/U17 에 clean install → 재적용(멱등) → 롤백 + 의도적 충돌 시 변경 0건 abort 시나리오 기재", ok, d)
-ok, d = has_terms(docs_text, ["SECURITY INVOKER", "jsa_confirmed_role", "다음 격리 엔진 시험 전 확인", "#8263470664", "글로벌", "무변경"])
-check("문서: jsa_confirmed_role() SECURITY INVOKER 전환 검토를 「다음 격리 엔진 시험 전 확인 항목」으로 명시(글로벌 함수 무변경)", ok, d)
+ok, d = has_terms(docs_text, ["SECURITY INVOKER", "jsa_confirmed_role", "member_profiles_self_read",
+                              "hse_my_role", "auth.uid()", "실행 권한", "상속", "유효 ACL",
+                              "#8263470664", "글로벌", "무변경"])
+check("문서: SECURITY INVOKER 전환·호출자 member_profiles 본인 행 SELECT RLS·hse_my_role 미사용·유효 ACL(상속)·글로벌 무변경 명시", ok, d)
 ok, d = has_terms(docs_text, ["Clean initial install", "Exact known", "Unexpected", "partial", "RAISE EXCEPTION", "fail-closed"])
 check("문서: preflight 3상태·RAISE EXCEPTION·fail-closed 기재", ok, d)
 ok, d = has_terms(docs_text, ["pg_proc", "pg_policy", "pg_class", "pg_roles", "prosecdef", "prosrc", "proacl", "polpermissive", "polcmd", "polroles", "polqual", "polwithcheck"])
 check("문서: preflight 가 점검하는 카탈로그·ACL·정책식 열 기재", ok, d)
 ok, d = has_terms(U_TEXT, ["U02", "U17", "의도적", "충돌", "변경 0", "삭제 0"])
 check("미실행 목록(U_TEXT): U02/U17 충돌·abort 시나리오 포함", ok, d)
+
+
+# ══════════════════════════════════════════════════════════════ 8-R4. R4 문서·검사 정합
+section("8-R4. R4 통합 정합 — 회귀 5건 · 누락 속성 7종 · 손실 정규화 제거 · SECURITY INVOKER · 메시지 가독성")
+check("문서·후보·롤백 주석에 R4 출처(#8264643422·#8270102597·#8270131940) 기재",
+      all(t in docs_text for t in ("#8264643422", "#8270102597", "#8270131940"))
+      and all(t in cand_text for t in ("#8264643422", "#8270102597", "#8270131940"))
+      and all(t in roll_text for t in ("#8264643422", "#8270102597", "#8270131940")))
+R4_ATTRS = ["proisstrict", "proretset", "prokind", "proparallel", "proleakproof", "pronargdefaults", "proargmodes"]
+ok, d = has_terms(docs_text, R4_ATTRS + ["SECURITY INVOKER", "prosecdef", "proallargtypes", "proargnames",
+                                           "pg_get_functiondef", "pg_get_expr", "pg_depend", "has_function_privilege",
+                                           "ARRAY['search_path=public, pg_temp']", "손실 정규화", "원본 문자열", "유효 ACL", "상속"])
+check("문서: 누락 속성 7종·정확 원본 비교·pg_get_functiondef/pg_get_expr/pg_depend/유효 ACL·손실 정규화 금지 기재", ok, d)
+ok, d = has_terms(docs_text, ["STRICT", 'search_path = "public, pg_temp"', 'public."JSA_CONFIRMED_ROLE"()',
+                              "R4 회귀 5건", "apply abort", "rollback abort"])
+check("문서: R4 회귀 5건(STRICT apply/rollback · 따옴표 단일 스키마 search_path apply/rollback · 대문자 함수 정책 apply) 기재", ok, d)
+ok, d = has_terms(docs_text, ["불일치 항목", "기대=", "실제=", "다음 조치", "변경 0건", "삭제 0건"])
+check("문서: 중단 메시지에 불일치 항목·기대/실제·다음 조치 기재(뮤즈 #8270131940)", ok, d)
+ok, d = has_terms(U_TEXT, ["STRICT", 'search_path="public, pg_temp"', 'public."JSA_CONFIRMED_ROLE"()', "R4 회귀 5건"] + R4_ATTRS)
+check("미실행 목록(U_TEXT): R4 회귀 5건·누락 속성 7종 U02/U17 명세 포함", ok, d)
+check("후보·롤백 SQL 모두 pg_proc 속성 7종과 prosecdef=false(SECURITY INVOKER) 기대",
+      all(t in cand_do for t in R4_ATTRS + ["prosecdef(기대=false(SECURITY INVOKER)"])
+      and all(t in roll_do for t in R4_ATTRS + ["prosecdef(기대=false(SECURITY INVOKER)"])
+      and "security invoker" in cand_text.lower().split("create or replace function public.jsa_confirmed_role()")[1][:400])
+check("문서: SECURITY INVOKER 작동 근거(member_profiles 본인 행 RLS·hse_my_role 미호출·상속 ACL 주의) 기재",
+      all(t in docs_text for t in ("member_profiles_self_read", "본인 행만", "호출하지 않는다", "글로벌(공용) 함수 무변경", "역할 상속")))
 
 
 # ══════════════════════════════════════════════════════════════ 9. 실행하지 못한 테스트
