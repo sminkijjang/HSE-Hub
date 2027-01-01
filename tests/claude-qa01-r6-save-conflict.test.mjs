@@ -356,9 +356,12 @@ section('R6-0. 원본 소스 정적 확인 — 버전 잠금·지문·캐시 마
   check('시도 상관관계 지문(saveFingerprintOf·verifySaveAttemptSig)과 복구 검증(findSavedAttemptByKey) 존재',
     /function saveFingerprintOf\(row\)/.test(JSA_RAW) && /function verifySaveAttemptSig\(row\)/.test(JSA_RAW) && /findSavedAttemptByKey\(recKey, uid, epoch\)/.test(JSA_RAW));
   const html = fs.readFileSync(path.join(ROOT, 'jsa.html'), 'utf8');
-  check('jsa.html: js/jsa.js 캐시버스팅 마커 R7 갱신 + PR #89 racompliance-r2·10필드·p45 R5 마커 보존',
-    /js\/jsa\.js\?v=20270101-racompliance-r2-qa01-r7/.test(html) && /js\/jsa-eval\.js\?v=20270101-racompliance-r2/.test(html) &&
+  check('jsa.html: js/jsa.js 캐시버스팅 마커 R8 통합(pr79-r8-pr90-sync) + PR #90 riskout-cols·p45 R5·10필드 마커 보존',
+    /js\/jsa\.js\?v=20270102-pr79-r8-pr90-sync/.test(html) && /js\/jsa-eval\.js\?v=20270101-riskout-cols/.test(html) &&
     /js\/jsa-p45\.js\?v=20270101-qa01-r5/.test(html) && /id="raComplianceBox"/.test(html) && /id="fRaParticipants"/.test(html));
+  check('jsa.html: PR #90 위험성평가 출력표 마커 보존(components.css riskout-mobile·data-hb-fab-avoid 2곳)',
+    /css\/components\.css\?v=20270101-riskout-mobile/.test(html) &&
+    (html.match(/data-hb-fab-avoid="1"/g) || []).length >= 3);
 }
 
 /* ====================================================================== R6-1 */
