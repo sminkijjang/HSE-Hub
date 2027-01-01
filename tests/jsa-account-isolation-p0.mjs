@@ -32,6 +32,7 @@ const BRIDGE = `
     classifySessionResult: classifySessionResult, decideTransition: decideTransition, expectationOf: expectationOf,
     getAuthState: function () { return state.authState; }, getSessionSeq: function () { return sessionSeq; },
     recoverSavedByKey: recoverSavedByKey, openRecord: openRecord, renderHistory: renderHistory, renderSimilar: renderSimilar,
+    saveFingerprintOf: saveFingerprintOf, verifySaveAttemptSig: verifySaveAttemptSig, stampSaveAttemptSig: stampSaveAttemptSig,
     setSession: function (s) { session = s; }, getSession: function () { return session; },
     setSb: function (c) { sb = c; }, forceNoClient: function () { sb = null; sbLoading = Promise.resolve(null); },
     getDbError: function () { return dbError; }, clearDbError: function () { dbError = null; },
@@ -1020,8 +1021,11 @@ section('15. 원격 조회·회수·저장 응답 fail-closed — 명시적 user
   {
     const sb3 = makeSupabase();
     const k2 = 'sv_update_key';
-    sb3.env.rows.push(serverRow(UID_B, 'r-pre', 'D-4', '이전 저장본', { workflow: { save: { key: k2 } } }));
+    const rpre = serverRow(UID_B, 'r-pre', 'D-4', '이전 저장본', { workflow: { save: { key: k2 } } });
+    sb3.env.rows.push(rpre);
     const E3 = makeEnv({ localStorage: makeLocalStorage(), supabase: sb3 });
+    /* R6 시도 상관관계 지문 — 같은 저장 키의 행이 '내 직전 시도 그대로'임을 입증하는 서명을 채운다 */
+    rpre.workflow.save.sig = E3.B.saveFingerprintOf(rpre);
     sb3.env.serverSession = sessionObj(UID_B);
     await E3.B.refreshSession();
     await E3.B.loadDocs();
