@@ -48,3 +48,9 @@
 
 - 실기기(iPhone) Safari 인쇄·미리보기, Vercel Preview 배포 후 실서버 AI 응답 시간(운영 배포 안 함), 실제 제보 사진으로의 재측정(실측은 글 프롬프트 + 합성 720×960 JPEG 로 진행).
 - 실측에 쓴 무료 한도: Groq 요청 5회 내외, Gemini 2회(모두 무료 티어, 결제 0원).
+
+### Preview
+
+- Vercel: https://hse-hub-git-pickle-risk-output-columns-speed-20270101-hse-hub1.vercel.app (Draft 빌드 완료 · Vercel 로그인 보호)
+- Cloudflare Pages: https://pickle-risk-output-columns-s.hse-hub-3zv.pages.dev/jsa (정적 자산 확인용 · `/api/*` 미동작)
+- 첫 푸시(30abe9e)는 Vercel 이 "Ignored Build Step" 으로 건너뛰어 빈 커밋(2d52639)으로 다시 띄웠습니다. 코드 내용은 30abe9e 와 같습니다.
