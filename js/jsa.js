@@ -810,8 +810,84 @@
     date: 'fDate', docNo: 'fDocNo', rev: 'fRev', site: 'fSite', process: 'fProcess',
     taskName: 'fTaskName', taskSummary: 'fSummary', dept: 'fDept', owner: 'fOwner',
     crew: 'fCrew', permit: 'fPermit', equipment: 'fEquipment', ppe: 'fPpe',
-    tools: 'fTools', notes: 'fNotes'
+    tools: 'fTools', notes: 'fNotes',
+    /* 위험성평가 법정 기록(실시·참여·공유·3년 보존) — 시행규칙 제37조의2~제37조의4 */
+    raType: 'fRaType', raDate: 'fRaDate', raOwner: 'fRaOwner', raParticipants: 'fRaParticipants',
+    raRep: 'fRaRep', raJoinMethod: 'fRaJoinMethod', raSharePlan: 'fRaSharePlan',
+    raShareResult: 'fRaShareResult', raShareTarget: 'fRaShareTarget', raImproveDone: 'fRaImproveDone'
   };
+  /* 법정 기록 메타 키 — 저장은 기존 jsa_documents 스키마를 바꾸지 않고 workflow(jsonb).compliance 에만 기록한다 */
+  var RA_META_KEYS = ['raType', 'raDate', 'raOwner', 'raParticipants', 'raRep', 'raJoinMethod',
+    'raSharePlan', 'raShareResult', 'raShareTarget', 'raImproveDone'];
+  /* 보존 기한(개선대책 수립 완료일 + 3년) — 기산은 완료일 다음 날부터(고시 제21조) */
+  function raRetentionDue(m) {
+    var mm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trim((m && m.raImproveDone) || ''));
+    if (!mm) return '';
+    var y = Number(mm[1]) + 3, mo = Number(mm[2]), d = Number(mm[3]);
+    var last = new Date(y, mo, 0).getDate();
+    if (d > last) d = last;
+    return y + '-' + (mo < 10 ? '0' : '') + mo + '-' + (d < 10 ? '0' : '') + d;
+  }
+  /* 메타 → 출력용 법정 기록 줄 (값이 하나도 없으면 빈 배열 — 기존 문서 출력은 바뀌지 않는다) */
+  function raLines(m) {
+    m = m || {};
+    var out = [];
+    var a = [];
+    if (trim(m.raType)) a.push('구분 ' + trim(m.raType));
+    if (trim(m.raDate)) a.push('실시일 ' + trim(m.raDate));
+    if (trim(m.raOwner)) a.push('담당자 ' + trim(m.raOwner));
+    if (a.length) out.push('실시: ' + a.join(' · '));
+    var b = [];
+    if (trim(m.raParticipants)) b.push('근로자 ' + trim(m.raParticipants).replace(/\s*\n\s*/g, ', '));
+    if (trim(m.raRep)) b.push('근로자대표 ' + trim(m.raRep));
+    if (trim(m.raJoinMethod)) b.push('방법 ' + trim(m.raJoinMethod));
+    if (b.length) out.push('참여: ' + b.join(' · '));
+    var c = [];
+    if (trim(m.raSharePlan)) c.push('실시 전 ' + trim(m.raSharePlan));
+    if (trim(m.raShareResult)) c.push('실시 후 ' + trim(m.raShareResult));
+    if (trim(m.raShareTarget)) c.push('대상 ' + trim(m.raShareTarget));
+    if (c.length) out.push('공유: ' + c.join(' · '));
+    var due = raRetentionDue(m);
+    if (out.length || due) {
+      out.push('보존: 3년' + (due ? ' (개선대책 수립 완료 ' + trim(m.raImproveDone) + ', 만료 ' + due + ')' : ' (개선대책 수립 완료일 다음 날부터 기산)'));
+    }
+    return out;
+  }
+  function raComplianceFromMeta(m) {
+    var o = {}, any = false;
+    RA_META_KEYS.forEach(function (k) { var v = trim((m && m[k]) || ''); if (v) { o[k] = v; any = true; } });
+    return any ? o : null;
+  }
+  function raMetaFromObj(o) {
+    var out = {};
+    RA_META_KEYS.forEach(function (k) { out[k] = (o && typeof o[k] === 'string') ? o[k] : ''; });
+    return out;
+  }
+  function raMetaFromWorkflow(wf) {
+    var w = workflowObj(wf);
+    return raMetaFromObj(w && w.compliance);
+  }
+  function raMetaForDoc(m, wf) {
+    var w = raMetaFromWorkflow(wf), out = {};
+    RA_META_KEYS.forEach(function (k) {
+      var v = trim((m && typeof m[k] === 'string') ? m[k] : '');
+      out[k] = v || w[k] || '';
+    });
+    return out;
+  }
+  function updateRaRetentionUI() {
+    var el = $('raRetentionDue');
+    if (!el) return;
+    var done = $('fRaImproveDone') ? trim($('fRaImproveDone').value) : '';
+    var due = raRetentionDue({ raImproveDone: done });
+    if (due) {
+      el.textContent = '보존 만료 예정일: ' + due + ' (개선대책 수립 완료 다음 날부터 3년)';
+      el.className = 'mt-0.5 text-[11.5px] font-bold text-emerald-800';
+    } else {
+      el.textContent = '개선대책 수립 완료일을 입력하면 3년 보존 만료일을 계산합니다.';
+      el.className = 'mt-0.5 text-[11px] text-slate-500';
+    }
+  }
   function readForm() {
     var m = {};
     Object.keys(META_INPUTS).forEach(function (k) {
@@ -2372,6 +2448,8 @@
     if (m.permit) line2.push('작업허가서: ' + m.permit);
     if (line2.length) extras.push(line2.join('   '));
     if (m.notes) extras.push('특이사항: ' + m.notes);
+    /* 위험성평가 법정 기록(실시·참여·공유·3년 보존) — 입력된 항목만 줄로 붙인다 */
+    raLines(m).forEach(function (l) { extras.push(l); });
     if (extras.length) v.summary = (v.summary ? v.summary + '\n\n' : '') + extras.join('\n');
     v.ppe = trim(m.ppe);
     v.tools = trim(m.tools);
@@ -4814,7 +4892,8 @@
         site: r.site_name || '', process: r.process_name || '', taskName: r.job_title || '',
         taskSummary: r.job_summary || '', dept: r.department || '', owner: r.manager_name || '',
         crew: r.participants || '', permit: r.permit_type || '', equipment: r.equipment || '',
-        ppe: r.ppe || '', tools: r.tools || '', notes: r.notes || ''
+        ppe: r.ppe || '', tools: r.tools || '', notes: r.notes || '',
+        ...raMetaFromWorkflow(r.workflow)
       },
       flow: toArr(r.flow_steps),
       items: toArr(r.items),
@@ -4849,6 +4928,10 @@
     if (sk) {
       wf.save = Object.assign({}, (wf.save && typeof wf.save === 'object') ? wf.save : {}, { key: sk, at: new Date().toISOString() });
     }
+    /* 위험성평가 법정 기록은 새 컬럼 없이 workflow.compliance 에만 기록한다(기존 analysis·승인·이력 키 보존) */
+    var comp = raComplianceFromMeta(m);
+    if (comp) wf.compliance = comp;
+    else if (wf.compliance) delete wf.compliance;
     if (b) {
       /* 승인·이력 등 기존 workflow 키는 그대로 두고 analysis 키만 추가·갱신한다 */
       var am = rec.analysisMeta || (rec.workflow && rec.workflow.analysis && rec.workflow.analysis.analysisMeta) || null;
@@ -4945,7 +5028,8 @@
         site: m.site || '', process: m.process || '', taskName: m.taskName || '',
         taskSummary: m.taskSummary || '', dept: m.dept || '', owner: m.owner || '',
         crew: m.crew || '', permit: m.permit || '', equipment: m.equipment || '',
-        ppe: m.ppe || '', tools: m.tools || '', notes: m.notes || ''
+        ppe: m.ppe || '', tools: m.tools || '', notes: m.notes || '',
+        ...raMetaForDoc(m, rec.workflow)
       },
       flow: (rec.flow || []).slice(),
       phases: phasesFromItems(rec.items),
@@ -5500,6 +5584,7 @@
         el.value = v;
       }
     });
+    try { updateRaRetentionUI(); } catch (e) { /* ignore */ }
   }
 
   /* ------------------------------------------------------- 저장 UI · 실행 */
@@ -9520,6 +9605,9 @@
   /* ================================================================= 9) 초기화 */
   /* 다른 모듈(js/jsa-preview.js · js/jsa-formfit.js)이 쓰는 공개 API */
   JSA.metaInputs = META_INPUTS;
+  JSA.raLines = function (meta) { return raLines(meta); };
+  JSA.raRetentionDue = raRetentionDue;
+  JSA.raMetaKeys = RA_META_KEYS.slice();
   JSA.syncRow = function (row) { return ensureRow(row); };
   JSA.markEdited = function () { return markEdited(); };
   JSA.renderFlow = function () { return renderFlow(); };
@@ -9733,10 +9821,12 @@
       if (!el) return;
       el.addEventListener('input', function () {
         state.dirty = true;
+        if (k === 'raImproveDone') { try { updateRaRetentionUI(); } catch (e) { /* ignore */ } }
         if (state.doc) { state.doc.meta = readForm(); markEdited(); schedulePreview(); }
       });
       el.addEventListener('change', function () {
         state.dirty = true;
+        if (k === 'raImproveDone') { try { updateRaRetentionUI(); } catch (e) { /* ignore */ } }
         if (state.doc) { state.doc.meta = readForm(); markEdited(); schedulePreview(); }
       });
     });
