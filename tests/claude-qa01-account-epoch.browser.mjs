@@ -1264,14 +1264,15 @@ try {
   /* ======================================================================
      H18. (R5 통합) jsa.html 에 PR89 법정 기록·racompliance-r2 마커 + PR79 p45 R5 캐시버스팅 공존
      ====================================================================== */
-  section('H18. (R5 통합) PR #89 법정 기록 10필드·racompliance-r2 마커 + PR #79 jsa-p45 R5 캐시버스팅 공존');
+  section('H18. (R8 통합) PR #89 법정 기록 10필드·PR #90 riskout-cols·PR #79 통합 마커 + jsa-p45 R5 캐시버스팅 공존');
   {
     const html = fs.readFileSync(path.join(ROOT, 'jsa.html'), 'utf8');
     const raIds = ['fRaType', 'fRaDate', 'fRaOwner', 'fRaParticipants', 'fRaRep', 'fRaJoinMethod', 'fRaSharePlan', 'fRaShareResult', 'fRaShareTarget', 'fRaImproveDone'];
     const miss = raIds.filter((id) => !new RegExp('id="' + id + '"').test(html));
     check('PR #89 법정 기록 입력칸 10개 + raComplianceBox 유지', /id="raComplianceBox"/.test(html) && miss.length === 0, 'missing=' + JSON.stringify(miss));
-    check('PR #89 racompliance-r2 스크립트 마커 2개(jsa.js·jsa-eval.js) 유지',
-      /js\/jsa\.js\?v=20270101-racompliance-r2/.test(html) && /js\/jsa-eval\.js\?v=20270101-racompliance-r2/.test(html));
+    check('PR #89 법정 기록 유지 + R8 통합 스크립트 마커(jsa.js pr79-r8-pr90-sync·jsa-eval.js riskout-cols) 유지',
+      /js\/jsa\.js\?v=20270102-pr79-r8-pr90-sync/.test(html) && /js\/jsa-eval\.js\?v=20270101-riskout-cols/.test(html) &&
+      /css\/components\.css\?v=20270101-riskout-mobile/.test(html));
     check('PR #79 jsa-p45.js 캐시버스팅 R5 마커 유지(중복 1개)', (html.match(/js\/jsa-p45\.js\?v=20270101-qa01-r5/g) || []).length === 1);
     check('jsa.html 에 병합 충돌 마커 없음', !/^(<<<<<<< |=======$|>>>>>>> )/m.test(html));
   }
