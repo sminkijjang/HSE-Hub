@@ -3,6 +3,10 @@
 --   supabase/candidates/jsa_documents_role_boundary_candidate.sql 을 적용한 경우에만 실행한다.
 --   2027-01-01 · 오프라인 초안 · 운영 DB 미적용 상태(이 파일도 운영 DB 에서 실행하지 않았다).
 --
+--   R5 통합 보완(2027-01-01 · Issue #23 릴리 `#8270544494`·`#8270613016` 대응):
+--     · 후보 SQL R5 와 jsa_draft_only_state 본문(workflow.compliance 허용 10키·문자열 값 검증)을 100% 동기화한다.
+--       롤백 preflight 는 이 R5 본문과 정확히 일치하는 함수 2개·정책 2개만 삭제한다(R5 이전 본문이 남은 DB 는 불일치로 중단).
+--     · 롤백은 삭제만 하므로 DDL 이후 사후 ACL 블록은 없다(사전 preflight 가 직접 ACL·유효 권한을 계속 검사).
 --   R4 통합 보완(2027-01-01 · Issue #23 릴리 `#8264643422`·`#8270102597` / 뮤즈 `#8270131940` 대응):
 --     · 적용 SQL 과 같은 수준의 정확한 fail-closed preflight 를 롤백에도 적용한다.
 --     · pg_proc 의미 속성 누락 7종(proisstrict·proretset·prokind·proparallel·proleakproof·pronargdefaults·proargmodes)과
@@ -119,7 +123,19 @@ $src_role$::text),
   select case
            when p_status = 'draft'
             and jsonb_typeof(p_workflow) = 'object'
-           then (p_workflow - 'analysis' - 'save') = '{}'::jsonb
+           then case
+                  when (p_workflow - 'analysis' - 'save' - 'compliance') <> '{}'::jsonb then false
+                  when not (p_workflow ? 'compliance') then true
+                  when jsonb_typeof(p_workflow -> 'compliance') <> 'object' then false
+                  when ((p_workflow -> 'compliance') - 'raType' - 'raDate' - 'raOwner' - 'raParticipants'
+                        - 'raRep' - 'raJoinMethod' - 'raSharePlan' - 'raShareResult' - 'raShareTarget'
+                        - 'raImproveDone') <> '{}'::jsonb then false
+                  else not exists (
+                    select 1
+                      from jsonb_each(p_workflow -> 'compliance') as e(key, value)
+                     where jsonb_typeof(e.value) <> 'string'
+                  )
+                end
            else false
          end
 $src_draft$::text)

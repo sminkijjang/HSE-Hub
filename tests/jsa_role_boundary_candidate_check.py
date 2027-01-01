@@ -21,6 +21,10 @@
      정확 비교(손실 정규화 토큰 0건), pg_get_functiondef 이중 대조, pg_depend 함수 OID, has_function_privilege
      유효 ACL, lower(proname) 대소문자 변형 차단, 기대 본문 정확 원문, 회귀 5건·중단 메시지 가독성 문서 정합을 검사한다.
      실제 PostgreSQL/PGlite 엔진 실행은 하지 않는다(새 패키지 설치 금지).
+   · R5 통합 검사 — DDL 직후·COMMIT 전 사후 검증 DO 블록(aclexplode 직접 ACL·has_function_privilege 유효 권한·비슈퍼유저
+     역할 순회·역할/기본 권한 무변경), 클린 설치 정적 모델(anon→authenticated 상속·ALTER DEFAULT PRIVILEGES extra_role →
+     트랜잭션 롤백·후보 객체 0개), PR #89 workflow.compliance 허용 10키(문자열 값만)·승인/이력 키 차단·중첩 CASE AST,
+     보호 OLD 행 → compliance-only 초안 차단 보존, 6역할×기존/신규 payload 27종 매트릭스(162셀×2)·문서 정합을 검사한다.
 
  무엇을 「실행하지 않았나」 (아래 Unexecuted 섹션에 그대로 출력)
    · 실제 PostgreSQL 엔진에서의 RLS · 함수 실행 테스트. 이 환경에는 PostgreSQL 서버가 없고
@@ -359,14 +363,65 @@ if draft_fn is not None:
         check("'draft' 문자열 비교", "draft" in strings)
         check("'object' 타입 검사", "object" in strings)
         check("빈 객체 '{}' 비교", "{}" in strings)
-        minus_keys = set()
-        for n in nodes:
-            if isinstance(n, ast.A_Expr) and int(n.kind) == 0 and names_of(n.name) == ["-"]:
-                if isinstance(n.rexpr, ast.A_Const) and getattr(n.rexpr.val, "sval", None):
-                    minus_keys.add(n.rexpr.val.sval)
-        benign_keys = minus_keys  # 본문에서 실제로 빼는 키 = 승인 없이 허용되는 namespaced 키
-        check("허용 namespaced 키 = {analysis, save} (표시 워크플로 키 author/reviewed/approved/rejected/history 는 제외)",
-              benign_keys == {"analysis", "save"}, ", ".join(sorted(benign_keys)))
+        def op_is(node, op):
+            return isinstance(node, ast.A_Expr) and int(node.kind) == 0 and names_of(node.name) == [op]
+
+        def is_col(node, col):
+            return isinstance(node, ast.ColumnRef) and names_of(node.fields) == [col]
+
+        def is_str_const(node, val=None):
+            if isinstance(node, ast.A_Const):
+                s = getattr(node.val, "sval", None)
+                return isinstance(s, str) and (val is None or s == val)
+            return False
+
+        def is_bool_const(node, val):
+            return isinstance(node, ast.A_Const) and getattr(node.val, "boolval", None) is val
+
+        def is_empty_jsonb(node):
+            return (isinstance(node, ast.TypeCast) and is_str_const(node.arg, "{}")
+                    and names_of(node.typeName.names) == ["jsonb"])
+
+        def subtract_chain(node):
+            keys = []
+            cur = node
+            while op_is(cur, "-") and is_str_const(cur.rexpr):
+                keys.append(cur.rexpr.val.sval)
+                cur = cur.lexpr
+            return cur, keys
+
+        def is_compliance_ref(node):
+            return (op_is(node, "->") and is_col(node.lexpr, "p_workflow")
+                    and is_str_const(node.rexpr, "compliance"))
+
+        minus_all = [n for n in nodes if op_is(n, "-")]
+        minus_lexprs = {id(n.lexpr) for n in minus_all if op_is(n.lexpr, "-")}
+        minus_roots = [n for n in minus_all if id(n) not in minus_lexprs]
+        top_keys = set()
+        comp_keys = set()
+        other_chains = 0
+        for n in minus_roots:
+            base, keys = subtract_chain(n)
+            if is_col(base, "p_workflow"):
+                top_keys |= set(keys)
+            elif is_compliance_ref(base):
+                comp_keys |= set(keys)
+            else:
+                other_chains += 1
+        benign_keys = top_keys  # 최상위에서 빼는 키 = 승인 없이 허용되는 최상위 키
+        compliance_keys = comp_keys  # compliance 객체에서 빼는 키 = 허용되는 compliance 키
+        check("R5 허용 최상위 키 = {analysis, save, compliance} (표시 워크플로 키 author/reviewed/approved/rejected/history 는 제외)",
+              benign_keys == {"analysis", "save", "compliance"} and other_chains == 0,
+              ", ".join(sorted(benign_keys)))
+        check("R5 허용 compliance 키 = PR #89 RA_META_KEYS 10개(raType·raDate·raOwner·raParticipants·raRep·raJoinMethod·raSharePlan·raShareResult·raShareTarget·raImproveDone)",
+              compliance_keys == {"raType", "raDate", "raOwner", "raParticipants", "raRep", "raJoinMethod",
+                                  "raSharePlan", "raShareResult", "raShareTarget", "raImproveDone"},
+              ", ".join(sorted(compliance_keys)) + f" (총 {len(compliance_keys)}개)")
+        FORBIDDEN_APPROVAL_KEYS = {"approved", "history", "status", "role", "reviewer", "rejected", "author",
+                                   "pending", "signature", "approver", "signed", "deleted"}
+        check("승인/반려/결재/이력 키(approved·history·status·role·reviewer·rejected 등)는 최상위·compliance 허용 목록에 0개",
+              not (FORBIDDEN_APPROVAL_KEYS & (benign_keys | compliance_keys)),
+              ", ".join(sorted(FORBIDDEN_APPROVAL_KEYS & (benign_keys | compliance_keys))))
         check("열 이름 p_status · p_workflow 참조",
               {"p_status", "p_workflow"} <= {n.fields[0].sval for n in nodes
                                              if isinstance(n, ast.ColumnRef) and len(n.fields) == 1
@@ -407,10 +462,93 @@ if draft_fn is not None:
         check("R2 CASE ELSE false — NULL·비객체도 결정적 false", else_ok)
         check("R2 jsonb 빼기(-) 연산은 CASE THEN 안에만 위치 — 스칼라·배열·NULL 에서 예외 없음",
               subtract_inside_then_only)
+
+        # --- R5: 중첩 CASE — compliance 만 따로 검증(객체/키/문자열 값), 비객체에서 jsonb 연산·jsonb_each 예외 방지 ---
+        nested = None
+        if case_node is not None and len(list(case_node.args or [])) == 1:
+            res = case_node.args[0].result
+            nested = res if isinstance(res, ast.CaseExpr) else None
+        check("R5 THEN 안 compliance 분기 = 중첩 searched CASE(arg 없음)",
+              nested is not None and nested.arg is None, type(case_node.args[0].result).__name__ if case_node is not None and case_node.args else "none")
+        n_when_ok = [False] * 4
+        n_def_ok = False
+        n_guard_order_ok = False
+        if nested is not None:
+            nw = list(nested.args or [])
+
+            def neq_empty_chain(expr, base_pred):
+                if not op_is(expr, "<>") or not is_empty_jsonb(expr.rexpr):
+                    return False
+                base, ks = subtract_chain(expr.lexpr)
+                return base_pred(base) and bool(ks)
+
+            # 0) 최상위 잔여 키: (p_workflow - analysis - save - compliance) <> '{}'::jsonb THEN false
+            if len(nw) >= 1:
+                e0 = nw[0].expr
+                n_when_ok[0] = (neq_empty_chain(e0, lambda b: is_col(b, "p_workflow"))
+                                and is_bool_const(nw[0].result, False))
+            # 1) compliance 키가 없으면 true: NOT (p_workflow ? 'compliance')
+            if len(nw) >= 2:
+                e1 = nw[1].expr
+                not_q = (isinstance(e1, ast.BoolExpr) and int(e1.boolop) == 2 and len(list(e1.args or [])) == 1
+                         and op_is(e1.args[0], "?") and is_col(e1.args[0].lexpr, "p_workflow")
+                         and is_str_const(e1.args[0].rexpr, "compliance"))
+                n_when_ok[1] = not_q and is_bool_const(nw[1].result, True)
+            # 2) compliance 가 객체가 아니면 false: jsonb_typeof(p_workflow -> 'compliance') <> 'object'
+            if len(nw) >= 3:
+                e2 = nw[2].expr
+                typeof_obj = (op_is(e2, "<>") and isinstance(e2.lexpr, ast.FuncCall)
+                              and [s.sval for s in e2.lexpr.funcname] == ["jsonb_typeof"]
+                              and len(list(e2.lexpr.args or [])) == 1
+                              and is_compliance_ref(e2.lexpr.args[0])
+                              and is_str_const(e2.rexpr, "object"))
+                n_when_ok[2] = typeof_obj and is_bool_const(nw[2].result, False)
+            # 3) compliance 잔여 키(허용 10키 외) <> '{}' THEN false
+            if len(nw) >= 4:
+                e3 = nw[3].expr
+                n_when_ok[3] = (neq_empty_chain(e3, is_compliance_ref)
+                                and is_bool_const(nw[3].result, False))
+            # ELSE: NOT EXISTS (SELECT 1 FROM jsonb_each(p_workflow -> 'compliance') e(key,value) WHERE jsonb_typeof(e.value) <> 'string')
+            d = nested.defresult
+            if isinstance(d, ast.BoolExpr) and int(d.boolop) == 2 and len(list(d.args or [])) == 1:
+                sl = d.args[0]
+                if isinstance(sl, ast.SubLink) and int(sl.subLinkType) == 0:  # EXISTS_SUBLINK
+                    sel = sl.subselect
+                    rfs = [f for f in (sel.fromClause or []) if isinstance(f, ast.RangeFunction)]
+                    fc_ok = False
+                    if len(rfs) == 1:
+                        fns = rfs[0].functions
+                        first = fns[0] if fns else None
+                        if isinstance(first, (list, tuple)):
+                            first = first[0] if first else None
+                        fc = first if isinstance(first, ast.FuncCall) else None
+                        fc_ok = (fc is not None and [s.sval for s in fc.funcname] == ["jsonb_each"]
+                                 and len(list(fc.args or [])) == 1 and is_compliance_ref(fc.args[0]))
+                    wc = sel.whereClause
+                    wc_ok = (op_is(wc, "<>") and isinstance(wc.lexpr, ast.FuncCall)
+                             and [s.sval for s in wc.lexpr.funcname] == ["jsonb_typeof"]
+                             and len(list(wc.lexpr.args or [])) == 1
+                             and isinstance(wc.lexpr.args[0], ast.ColumnRef)
+                             and names_of(wc.lexpr.args[0].fields) == ["e", "value"]
+                             and is_str_const(wc.rexpr, "string"))
+                    n_def_ok = fc_ok and wc_ok
+            # 순서 보장: 중첩 CASE 는 WHEN 순서대로 평가 — ③ jsonb_typeof(...)=object 검사가 ④ compliance 빼기·ELSE jsonb_each 보다 먼저
+            n_guard_order_ok = (len(nw) == 4 and n_when_ok[2] and n_when_ok[3]
+                                and nested.args[2].location < nested.args[3].location < (nested.defresult.location or 0))
+        check("R5 중첩 CASE ① 최상위 잔여 키(analysis·save·compliance 외) <> '{}' → false", n_when_ok[0])
+        check("R5 중첩 CASE ② compliance 키 없음(NOT p_workflow ? 'compliance') → true", n_when_ok[1])
+        check("R5 중첩 CASE ③ jsonb_typeof(p_workflow -> 'compliance') <> 'object' → false (비객체 compliance 차단·가드)", n_when_ok[2])
+        check("R5 중첩 CASE ④ compliance 잔여 키(허용 10키 외: approved·history·status·role·reviewer·rejected 등) <> '{}' → false", n_when_ok[3])
+        check("R5 중첩 CASE ELSE = NOT EXISTS(jsonb_each(compliance) 값 중 jsonb_typeof <> 'string') — 문자열 값만 허용",
+              n_def_ok)
+        check("R5 중첩 CASE 순서 보장 — ③ compliance 객체 타입 검사가 ④ compliance 키 검사·ELSE jsonb_each 보다 먼저(비객체에서 예외 없음)",
+              n_guard_order_ok)
     else:
         benign_keys = set()
+        compliance_keys = set()
 else:
     benign_keys = set()
+    compliance_keys = set()
 
 # EXECUTE 권한: PUBLIC · anon 회수, authenticated 부여
 revokes = [g for g in cand_grants if not g.is_grant]
@@ -579,25 +717,37 @@ def body_is_read_only(body):
 
 cand_dos = do_bodies(cand_stmts)
 roll_dos = do_bodies(roll_stmts)
-check("후보 SQL에 DO preflight 블록 정확히 1개", len(cand_dos) == 1, str(len(cand_dos)))
+check("후보 SQL에 DO 블록 정확히 2개(R5: 사전 preflight 1 + DDL 이후·COMMIT 전 사후 검증 1)", len(cand_dos) == 2, str(len(cand_dos)))
 check("롤백 SQL에 DO preflight 블록 정확히 1개", len(roll_dos) == 1, str(len(roll_dos)))
 cand_do = cand_dos[0] if cand_dos else ""
+cand_post_do = cand_dos[1] if len(cand_dos) > 1 else ""
 roll_do = roll_dos[0] if roll_dos else ""
+check("후보 첫 DO = 사전 preflight(clean initial install 표지·v_total=0 조기 반환), 둘째 DO = R5 사후 검증(사후 검증 표지)",
+      "clean initial install" in cand_do.lower() and "v_total = 0" in cand_do and "사후" not in cand_do
+      and "사후 검증" in cand_post_do and "v_total = 0" not in cand_post_do)
 
 # ① 위치 — begin 직후, 모든 DDL(DROP·CREATE·GRANT·COMMENT)보다 먼저 실행
 cand_begin_i = next((i for i, s in enumerate(cand_stmts)
                      if isinstance(s, ast.TransactionStmt) and int(s.kind) == 0), -1)
 cand_commit_i = next((i for i, s in enumerate(cand_stmts)
                       if isinstance(s, ast.TransactionStmt) and int(s.kind) == 2), -1)
-cand_do_i = next((i for i, s in enumerate(cand_stmts) if isinstance(s, ast.DoStmt)), -1)
-cand_ddl_i = min((i for i, s in enumerate(cand_stmts) if isinstance(
-    s, (ast.CreateFunctionStmt, ast.CommentStmt, ast.GrantStmt, ast.DropStmt, ast.CreatePolicyStmt))), default=-1)
+cand_do_idxs = [i for i, s in enumerate(cand_stmts) if isinstance(s, ast.DoStmt)]
+cand_do_i = cand_do_idxs[0] if cand_do_idxs else -1
+cand_post_do_i = cand_do_idxs[1] if len(cand_do_idxs) > 1 else -1
+cand_ddl_idxs = [i for i, s in enumerate(cand_stmts) if isinstance(
+    s, (ast.CreateFunctionStmt, ast.CommentStmt, ast.GrantStmt, ast.DropStmt, ast.CreatePolicyStmt))]
+cand_ddl_i = min(cand_ddl_idxs, default=-1)
+cand_last_ddl_i = max(cand_ddl_idxs, default=-1)
 check("후보: preflight DO 가 begin 직후·트랜잭션 안에서 모든 DDL 보다 먼저 실행",
       cand_begin_i != -1 and cand_do_i == cand_begin_i + 1 and cand_ddl_i != -1 and cand_do_i < cand_ddl_i < cand_commit_i,
       f"begin={cand_begin_i} do={cand_do_i} first_ddl={cand_ddl_i} commit={cand_commit_i}")
 check("후보: CREATE OR REPLACE FUNCTION·DROP POLICY IF EXISTS 보다 preflight 가 앞선다",
       cand_do_i < min(i for i, s in enumerate(cand_stmts)
                       if isinstance(s, (ast.CreateFunctionStmt, ast.DropStmt))))
+check("후보: R5 사후 검증 DO 가 마지막 DDL(정책 CREATE) 직후·COMMIT 직전 — 같은 트랜잭션 안",
+      cand_post_do_i != -1 and cand_last_ddl_i != -1 and cand_post_do_i == cand_last_ddl_i + 1
+      and cand_post_do_i == cand_commit_i - 1,
+      f"last_ddl={cand_last_ddl_i} post_do={cand_post_do_i} commit={cand_commit_i}")
 
 roll_begin_i = next((i for i, s in enumerate(roll_stmts)
                      if isinstance(s, ast.TransactionStmt) and int(s.kind) == 0), -1)
@@ -611,8 +761,10 @@ check("롤백: preflight DO 가 begin 직후·트랜잭션 안에서 모든 DROP
 
 # ② PL/pgSQL 구문 파싱(pglast parse_plpgsql — 실제 PostgreSQL PL/pgSQL 파서)
 cand_plp, cand_plp_err = parse_plpgsql_do(cand_do)
+cand_post_plp, cand_post_plp_err = parse_plpgsql_do(cand_post_do)
 roll_plp, roll_plp_err = parse_plpgsql_do(roll_do)
 check("후보 preflight DO 본문 PL/pgSQL 구문 파싱 성공(pglast)", cand_plp is not None, cand_plp_err or "")
+check("후보 R5 사후 검증 DO 본문 PL/pgSQL 구문 파싱 성공(pglast)", cand_post_plp is not None, cand_post_plp_err or "")
 check("롤백 preflight DO 본문 PL/pgSQL 구문 파싱 성공(pglast)", roll_plp is not None, roll_plp_err or "")
 
 cand_raises = collect_plpgsql(cand_plp or [], "PLpgSQL_stmt_raise")
@@ -623,6 +775,10 @@ check("후보 preflight: RAISE EXCEPTION(ELOG ERROR=21) 전부 exception 레벨"
 check("롤백 preflight: RAISE EXCEPTION(ELOG ERROR=21) 전부 exception 레벨",
       len(roll_raises) >= 3 and all(r.get("elog_level") == 21 for r in roll_raises),
       f"{len(roll_raises)}개 레벨={[r.get('elog_level') for r in roll_raises]}")
+post_raises = collect_plpgsql(cand_post_plp or [], "PLpgSQL_stmt_raise")
+check("후보 R5 사후 검증: RAISE EXCEPTION(ELOG ERROR=21) 존재·전부 exception 레벨",
+      len(post_raises) >= 1 and all(r.get("elog_level") == 21 for r in post_raises),
+      f"{len(post_raises)}개 레벨={[r.get('elog_level') for r in post_raises]}")
 
 # ③ 카탈로그·정의·ACL·정책식 점검 항목
 REQ_CATALOG_TERMS = [
@@ -722,6 +878,70 @@ check("preflight 3상태 정적 모델 5케이스 — clean·exact 만 진행, p
       and sum(1 for *_, w in TRI_STATES if w == "proceed") == 2)
 
 
+# ══════════════════════════════════════════════════════════════ 6-R5. R5 사후 ACL·유효 권한 검증 계약
+section("6-R5. R5 DDL 이후 사후 검증 — 직접 ACL(aclexplode)·유효 권한(has_function_privilege)·역할/기본권한 무변경·클린 설치 롤백")
+R5_POST_TERMS = [
+    "aclexplode", "acldefault", "has_function_privilege", "pg_roles", "rolsuper", "service_role",
+    "anon", "authenticated", "proacl", "is_grantable", "grantee = 0", "grantee = v_anon",
+    "privilege_type = 'EXECUTE'", "pg_get_expr", "pg_get_functiondef", "pg_depend", "to_regprocedure",
+    "lower(pp.proname)", "jsa_confirmed_role", "jsa_draft_only_state",
+    "jsa_documents_role_boundary_insert", "jsa_documents_role_boundary_update", "v_variant_cnt <> 2",
+]
+miss_p = [x for x in R5_POST_TERMS if x not in cand_post_do]
+check("후보 R5 사후 검증: 카탈로그(함수 2·정책 2·pg_get_expr 원본·pg_get_functiondef·pg_depend)·직접 ACL·유효 권한 점검", not miss_p,
+      "누락: " + ", ".join(miss_p) if miss_p else "전부 포함")
+check("후보 R5 사후 검증: DDL/DML 없음(읽기 전용 — ALTER DEFAULT PRIVILEGES·역할·권한 변경 없음)", body_is_read_only(cand_post_do))
+code_low = strip_sql_noncode(cand_text)
+check("후보 SQL 순수 코드에 역할·기본 권한·함수/정책 변경(ALTER DEFAULT PRIVILEGES·ALTER/CREATE/DROP ROLE·ALTER FUNCTION/POLICY) 0건",
+      not any(x in code_low for x in ("alter default privileges", "alter role", "alter user", "create role", "drop role",
+                                      "alter function", "alter policy", "alter table", "set role", "grant role")))
+check("후보 R5 사후 검증 RAISE 메시지에 불일치 항목·기대=·실제=·다음 조치·변경 0건(트랜잭션 롤백) 포함",
+      all(x in cand_post_do for x in ("불일치 항목", "기대=", "실제=", "다음 조치", "변경 0건(트랜잭션 롤백)",
+                                      "트랜잭션 전체가 롤백", "후보 객체 0개")))
+check("후보 R5 사후 검증: 직접 ACL — PUBLIC(0)·anon·소유자/authenticated/service_role 외 임의 역할(extra_role 등)·GRANT OPTION 차단",
+      all(x in cand_post_do for x in ("a.is_grantable", "a.grantee = 0", "a.grantee = v_anon",
+                                      "a.grantee <> p.proowner and a.grantee <> v_auth",
+                                      "a.grantee <> v_svc", "a.privilege_type = 'EXECUTE'",
+                                      "coalesce(p.proacl, acldefault('f', p.proowner))",
+                                      "직접 ACL authenticated EXECUTE")))
+check("후보 R5 사후 검증: 유효 권한 — authenticated EXECUTE=true 필수·anon EXECUTE=true 금지(anon→authenticated 상속 포함·v_anon_super 예외)",
+      all(x in cand_post_do for x in ("has_function_privilege(v_auth, r.fn_oid, 'EXECUTE')",
+                                      "has_function_privilege(v_anon, r.fn_oid, 'EXECUTE')", "v_anon_super",
+                                      "anon→authenticated 상속")))
+check("후보 R5 사후 검증: 비슈퍼유저 임의 역할(pg_roles 순회) 유효 EXECUTE 차단 — 기본 권한(ALTER DEFAULT PRIVILEGES) extra_role·역할 상속",
+      all(x in cand_post_do for x in ("from pg_roles ro", "not ro.rolsuper", "ro.oid <> v_auth",
+                                      "ro.oid <> p.proowner", "ro.oid <> v_svc",
+                                      "has_function_privilege(ro.oid, r.fn_oid, 'EXECUTE')",
+                                      "ALTER DEFAULT PRIVILEGES")))
+check("후보 R5 사후 검증 기대 함수 본문도 실제 함수 본문과 정확 원문($src_role$/$src_draft$)",
+      all((SRC_TAGS[n] + b + SRC_TAGS[n]) in cand_post_do for n, b in func_bodies_r4.items()),
+      ", ".join(sorted(func_bodies_r4)))
+check("롤백 SQL 에 R5 사후 검증 DO 없음(삭제만 — 사전 preflight 1개 유지)", len(roll_dos) == 1 and "사후 검증" not in roll_do)
+
+
+def post_ddl_verdict(direct_acl_bad, anon_effective, other_role_effective, auth_effective=True, policy_bad=False):
+    """R5 사후 검증 블록의 판정을 정적으로 옮긴 것. 반환: (판정, 트랜잭션 결과, 잔존 후보 객체 수)."""
+    if direct_acl_bad or anon_effective or other_role_effective or not auth_effective or policy_bad:
+        return ("abort", "rollback", 0)
+    return ("proceed", "commit", 4)
+
+
+R5_CLEAN_CASES = [
+    ("정상 클린 설치(추가 역할·상속·기본 권한 없음)", False, False, False, True, False, ("proceed", "commit", 4)),
+    ("anon→authenticated 상속 멤버십(직접 ACL 정상, has_function_privilege(anon)=true) — #8270544494 FAIL 1", False, True, False, True, False, ("abort", "rollback", 0)),
+    ("ALTER DEFAULT PRIVILEGES GRANT EXECUTE TO extra_role(직접 ACL extra_role·유효 EXECUTE=true) — #8270544494 FAIL 2", True, False, True, True, False, ("abort", "rollback", 0)),
+    ("직접 ACL 은 정상, 다른 비슈퍼유저 역할이 상속으로 유효 EXECUTE=true", False, False, True, True, False, ("abort", "rollback", 0)),
+    ("authenticated 유효 EXECUTE 없음", False, False, False, False, False, ("abort", "rollback", 0)),
+    ("정책식·참조 함수 OID 불일치", False, False, False, True, True, ("abort", "rollback", 0)),
+]
+check("R5 클린 설치 정적 모델 6케이스 — 정상만 4객체 잔존(commit), anon 상속·extra_role 기본권한·임의 역할 유효 권한·auth 누락·정책 불일치는 abort → 트랜잭션 롤백(후보 객체 0개)",
+      all(post_ddl_verdict(d, a, o, au, pb) == want for _, d, a, o, au, pb, want in R5_CLEAN_CASES)
+      and sum(1 for *_, w in R5_CLEAN_CASES if w[0] == "proceed") == 1
+      and all(w[2] == 0 for *_, w in R5_CLEAN_CASES if w[0] == "abort"))
+check("R5 클린 설치에서 사전 preflight(0객체)는 조기 반환(proceed) — 사후 검증 블록이 유일한 차단 장치",
+      preflight_decision(0, "", False) == "proceed")
+
+
 # ══════════════════════════════════════════════════════════════ 7. 결정 매트릭스(정적 유도)
 section("7. 기준선 vs 후보 결정 매트릭스 — AST 에서 읽은 상수로 정적으로 유도(실행 아님)")
 APPROVED_ROLES = {"member", "admin", "super_admin"}
@@ -731,6 +951,20 @@ def is_confirmed(profile_role):
     return profile_role in APPROVED_ROLES
 
 
+ALLOWED_TOP_KEYS = set(benign_keys)
+ALLOWED_COMPLIANCE_KEYS = set(compliance_keys)
+
+
+def compliance_ok(c):
+    """jsa_draft_only_state 중첩 CASE 의 compliance 분기와 같은 판정(정적 모델).
+    ① JSON 객체 ② 키는 PR #89 RA_META_KEYS 10개뿐 ③ 값은 모두 JSON 문자열(파이썬 str)일 때만 True."""
+    if not isinstance(c, dict):
+        return False
+    if not set(c.keys()) <= ALLOWED_COMPLIANCE_KEYS:
+        return False
+    return all(isinstance(v, str) for v in c.values())
+
+
 def draft_only_state(status, wf):
     """후보 함수 jsa_draft_only_state 본문과 같은 판정을 파이썬으로 옮긴 것.
     wf: dict = JSON 객체, list/str/None = 객체 아님."""
@@ -738,7 +972,11 @@ def draft_only_state(status, wf):
         return False
     if not isinstance(wf, dict):
         return False
-    return (set(wf.keys()) - benign_keys) == set()
+    if (set(wf.keys()) - ALLOWED_TOP_KEYS) != set():
+        return False
+    if "compliance" not in wf:
+        return True
+    return compliance_ok(wf["compliance"])
 
 
 def candidate_insert_ok(profile_role, status, wf):
@@ -970,6 +1208,121 @@ print("    · 역할 강등: 승인→미확인으로 바뀐 뒤 기존 보호 �
 print("    · 초안 정상 저장: 미확인 역할도 OLD 기본초안 → NEW 기본초안 12조합은 R2 에서도 허용")
 
 
+# ---- R5: 6역할 × 기존/신규(PR #89 workflow.compliance) payload 매트릭스 ----------------------
+print("\n  [R5 6역할 × 기존/신규 payload 매트릭스 — 정적 유도(실행 아님)]")
+FULL_COMPLIANCE = {
+    "raType": "정기", "raDate": "2027-01-05", "raOwner": "안전관리자",
+    "raParticipants": "생산2팀 홍길동(조작)\n정비팀 김철수(정비)", "raRep": "근로자대표 박대표",
+    "raJoinMethod": "사업장 순회 점검", "raSharePlan": "2026-12-30 09:00 설명회",
+    "raShareResult": "2027-01-08 10:00 안전보건교육", "raShareTarget": "전 근로자",
+    "raImproveDone": "2027-02-01",
+}
+check("R5 FULL_COMPLIANCE 키 집합 = AST 에서 읽은 compliance 허용 키 10개와 정확히 일치(PR #89 RA_META_KEYS)",
+      set(FULL_COMPLIANCE) == ALLOWED_COMPLIANCE_KEYS and len(FULL_COMPLIANCE) == 10
+      and all(isinstance(v, str) for v in FULL_COMPLIANCE.values()))
+R5_PAYLOADS = [
+    ("E1", "draft", {}, True, "기존", "기본 초안 draft+{}"),
+    ("E2", "draft", {"save": {"key": "k"}}, True, "기존", "자동저장 draft+{save}"),
+    ("E3", "draft", {"analysis": {"v": 1, "basis": "text"}, "save": {"key": "k"}}, True, "기존", "초안 draft+{analysis,save}"),
+    ("E4", "draft", {"author": "A", "history": [{}]}, False, "기존", "draft+표시 워크플로 키"),
+    ("E5", "reviewed", {"author": "A", "reviewed": {"by": "A"}, "history": [{}]}, False, "기존", "reviewed"),
+    ("E6", "approved", {"author": "A", "approved": {"by": "A"}, "history": [{}]}, False, "기존", "approved"),
+    ("E7", "draft", {"memo": "x"}, False, "기존", "draft+모르는 최상위 키"),
+    ("E8", "draft", ["draft"], False, "기존", "workflow 비객체(배열)"),
+    ("C1", "draft", {"compliance": dict(FULL_COMPLIANCE)}, True, "신규", "PR #89 법정기록 10키(전부 문자열)"),
+    ("C2", "draft", {"analysis": {"v": 1}, "save": {"key": "k"}, "compliance": dict(FULL_COMPLIANCE)}, True, "신규", "compliance + analysis·save 공존"),
+    ("C3", "draft", {"compliance": {"raType": "정기", "raDate": "2027-01-05"}}, True, "신규", "PR #89 부분 키(문자열)"),
+    ("C4", "draft", {"compliance": {}}, True, "신규", "빈 compliance 객체(구조상 안전)"),
+    ("C5", "draft", {"compliance": {"raType": "정기", "approved": {"by": "A"}}}, False, "신규", "compliance 안 approved"),
+    ("C6", "draft", {"compliance": {"history": []}}, False, "신규", "compliance 안 history"),
+    ("C7", "draft", {"compliance": {"status": "approved"}}, False, "신규", "compliance 안 status"),
+    ("C8", "draft", {"compliance": {"role": "admin"}}, False, "신규", "compliance 안 role"),
+    ("C9", "draft", {"compliance": {"reviewer": "A"}}, False, "신규", "compliance 안 reviewer"),
+    ("C10", "draft", {"compliance": {"rejected": {"by": "A"}}}, False, "신규", "compliance 안 rejected"),
+    ("C11", "draft", {"compliance": {"raType": 123}}, False, "신규", "값 number(비문자열)"),
+    ("C12", "draft", {"compliance": {"raType": {"x": 1}}}, False, "신규", "값 object(비문자열)"),
+    ("C13", "draft", {"compliance": ["raType"]}, False, "신규", "compliance 배열(비객체)"),
+    ("C14", "draft", {"compliance": "정기"}, False, "신규", "compliance 문자열(비객체)"),
+    ("C15", "draft", {"compliance": None}, False, "신규", "compliance null(비객체)"),
+    ("C16", "draft", {"compliance": dict(FULL_COMPLIANCE), "approved": {"by": "A"}}, False, "신규", "compliance 밖 최상위 approved"),
+    ("C17", "draft", {"compliance": dict(FULL_COMPLIANCE), "history": [{}]}, False, "신규", "compliance 밖 최상위 history"),
+    ("C18", "draft", {"compliance": dict(FULL_COMPLIANCE), "memo": "x"}, False, "신규", "compliance 밖 모르는 최상위 키"),
+    ("C19", "reviewed", {"compliance": dict(FULL_COMPLIANCE)}, False, "신규", "status reviewed + compliance"),
+]
+old_n = sum(1 for x in R5_PAYLOADS if x[4] == "기존")
+new_n = sum(1 for x in R5_PAYLOADS if x[4] == "신규")
+check("R5 payload 27건 = 기존 8 + 신규(PR #89 compliance) 19", len(R5_PAYLOADS) == 27 and old_n == 8 and new_n == 19,
+      f"기존 {old_n} · 신규 {new_n}")
+check("R5 payload safe 기대값 = jsa_draft_only_state 모델 판정과 전부 일치(허용 키·비허용 키·비문자열·비객체·보호 상태)",
+      all(draft_only_state(st, wf) == safe for _, st, wf, safe, _, _ in R5_PAYLOADS),
+      ", ".join(pid for pid, st, wf, safe, _, _ in R5_PAYLOADS if draft_only_state(st, wf) != safe))
+
+R5_ROLES = [("member", True), ("admin", True), ("super_admin", True),
+            ("pending", False), ("suspended", False), ("NO_PROFILE", False)]
+r5_cells = {}
+for rname, conf in R5_ROLES:
+    for pid, st, wf, safe, cat, desc in R5_PAYLOADS:
+        ins_ok = is_confirmed(rname) or draft_only_state(st, wf)
+        # UPDATE: OLD 는 기본 초안 draft+{} (소유자 본인 행)
+        upd_ok = is_confirmed(rname) or (draft_only_state("draft", {}) and draft_only_state(st, wf))
+        r5_cells[(rname, pid)] = (ins_ok, upd_ok)
+conf_roles = [r for r, c in R5_ROLES if c]
+unconf_roles = [r for r, c in R5_ROLES if not c]
+safe_ids = {pid for pid, _, _, safe, _, _ in R5_PAYLOADS if safe}
+unsafe_ids = {pid for pid, _, _, safe, _, _ in R5_PAYLOADS if not safe}
+check("R5 6역할 × 27 payload = 162셀 × INSERT/UPDATE 324판정 — 승인 역할 162판정 전부 허용(기능 저하 0)",
+      len(r5_cells) == 162 and all(r5_cells[(r, p)] == (True, True)
+                                   for r in conf_roles for p, *_ in R5_PAYLOADS))
+check("R5 미확인 역할 3종 × 27 payload: 기존 초안(E1~E3) + 정상 compliance(C1~C4) 7종만 허용(21셀×2=42), 나머지 20종 60셀×2=120 거부",
+      all(r5_cells[(r, p)] == ((p in safe_ids), (p in safe_ids)) for r in unconf_roles for p in safe_ids | unsafe_ids)
+      and sum(1 for r in unconf_roles for p in safe_ids if r5_cells[(r, p)] == (True, True)) == 21
+      and sum(1 for r in unconf_roles for p in unsafe_ids if r5_cells[(r, p)] == (False, False)) == 60)
+check("R5 신규 PR #89 정상 법정기록 저장(C1·C2·C3·C4)은 pending·suspended·프로필없음 모두 INSERT·UPDATE 허용 — RA-COMPLIANCE-RLS-01 해소",
+      all(r5_cells[(r, p)] == (True, True) for r in unconf_roles for p in ("C1", "C2", "C3", "C4")))
+check("R5 compliance 안 승인·반려·결재·이력·상태·역할·검토자 키(C5~C10)와 비문자열(C11·C12)·비객체(C13~C15)·최상위 승인 키(C16~C19)는 미확인 역할 전부 거부",
+      all(r5_cells[(r, p)] == (False, False) for r in unconf_roles
+          for p in ("C5", "C6", "C7", "C8", "C9", "C10", "C11", "C12", "C13", "C14", "C15", "C16", "C17", "C18", "C19")))
+check("R5 승인 역할 3종은 C1~C19 포함 전 payload 허용(승인 역할은 상태·워크플로 무제한 — 기준선과 동일)",
+      all(r5_cells[(r, p)] == (True, True) for r in conf_roles for p, *_ in R5_PAYLOADS))
+
+R5_OLD_PROTECTED = [
+    ("S3", "draft", {"author": "A", "history": [{}]}, "보호 draft+표시 워크플로"),
+    ("S4", "reviewed", {"author": "A", "reviewed": {"by": "A"}, "history": [{}]}, "보호 reviewed"),
+    ("S5", "approved", {"author": "A", "approved": {"by": "A"}, "history": [{}]}, "보호 approved"),
+]
+R5_NEW_COMPLIANCE = [
+    ("C1", "draft", {"compliance": dict(FULL_COMPLIANCE)}),
+    ("C2", "draft", {"analysis": {"v": 1}, "save": {"key": "k"}, "compliance": dict(FULL_COMPLIANCE)}),
+]
+r5_prot = {}
+for rname, conf in R5_ROLES:
+    for oid_, ost, owf, _ in R5_OLD_PROTECTED:
+        for nid_, nst, nwf in R5_NEW_COMPLIANCE:
+            # UPDATE USING(OLD) AND WITH CHECK(NEW)
+            r5_prot[(rname, oid_, nid_)] = is_confirmed(rname) or (draft_only_state(ost, owf) and draft_only_state(nst, nwf))
+check("R5 보호 OLD 행을 compliance-only 초안으로 덮는 공격 차단 100% 보존: 6역할 × 보호 OLD 3 × NEW 2 = 36셀 — 승인 18 허용·미확인 18 거부(USING 0행)",
+      len(r5_prot) == 36
+      and sum(1 for k, v in r5_prot.items() if k[0] in conf_roles and v) == 18
+      and sum(1 for k, v in r5_prot.items() if k[0] in unconf_roles and not v) == 18)
+check("R5 미확인 역할: compliance 초안 수정(OLD draft+{compliance} → NEW C1/C2) 허용 — 법정 기록 수정 기능 저하 0",
+      all(draft_only_state("draft", {"compliance": dict(FULL_COMPLIANCE)}) and draft_only_state(nst, nwf)
+          for _ in unconf_roles for _, nst, nwf in R5_NEW_COMPLIANCE))
+check("R5 미확인 역할: compliance 초안에 승인 키를 더하면(WITH CHECK) 거부 · compliance 안 history/승인 키도 거부",
+      all(not draft_only_state("draft", {"compliance": dict(FULL_COMPLIANCE), "approved": {"by": "A"}})
+          and not draft_only_state("draft", {"compliance": dict(FULL_COMPLIANCE), "history": [{}]})
+          and not draft_only_state("draft", {"compliance": {"approved": "A"}})
+          and not draft_only_state("draft", {"compliance": {"history": []}})
+          for _ in unconf_roles))
+
+for rname, conf in R5_ROLES:
+    ok_ins = sum(1 for p, *_ in R5_PAYLOADS if r5_cells[(rname, p)][0])
+    ok_upd = sum(1 for p, *_ in R5_PAYLOADS if r5_cells[(rname, p)][1])
+    print(f"    {rname:<10} INSERT 허용 {ok_ins:>2}/27 · UPDATE(OLD draft+{{}}) 허용 {ok_upd:>2}/27")
+print("    신규 compliance 정상(C1~C4): 승인 역할=허용, pending/suspended/프로필없음=허용(초안 법정기록 저장)")
+print("    compliance 안팎 승인/이력 키·비문자열·비객체(C5~C19): 승인 역할 외 전부 거부(42501 또는 USING 0행)")
+print("    보호 OLD(S3~S5) → compliance-only 초안: 미확인 역할 18/18 거부(USING 0행) · 승인 역할 18/18 허용")
+
+
 U_TEXT = """  · 이 환경 확인 결과: psql 18.7 클라이언트만 있고 postgres·initdb·pg_ctl 서버 바이너리 없음,
     PGlite(@electric-sql/pglite) 미설치, node_modules 없음, docker/supabase CLI 없음.
     새 패키지 설치 금지 · 실제 DB/자격증명 접속 금지 → 아래는 전부 「미실행」이다.
@@ -996,9 +1349,14 @@ U_TEXT = """  · 이 환경 확인 결과: psql 18.7 클라이언트만 있고 p
     [U18] 후보 적용 전후 기존 정책 4개 정의(pg_policies) 문자열 동일
     [U19] 게스트(세션 없음) 브라우저 localStorage 문서 저장·열기 — 클라이언트 변경 0, DB 요청 0 (브라우저 테스트)
     [U20] js/jsa.js recToRow(초안·reviewed)와 js/jsa-p45.js changeStatus(4전이) 실제 payload 로 U04~U14 재현
+    [U21] (R5 · #8270544494 FAIL 1) clean install + 합성 anon→authenticated 상속 멤버십(GRANT authenticated TO anon) 상태에서 후보 적용 → 사전 preflight 는 v_total=0 으로 조기 반환하지만 DDL 직후 사후 검증 DO 가 has_function_privilege(anon, fn, 'EXECUTE')=true 를 검출해 RAISE EXCEPTION → 트랜잭션 전체 롤백. 확인: 후보 함수 2·정책 2 = 0개 잔존, 기존 정책 4개 그대로, anon 유효 EXECUTE 없음, 변경 0건(트랜잭션 롤백) 메시지
+    [U22] (R5 · #8270544494 FAIL 2) clean install + 합성 ALTER DEFAULT PRIVILEGES GRANT EXECUTE ON FUNCTIONS TO extra_role 상태에서 후보 적용 → 직접 ACL(aclexplode)에 extra_role EXECUTE·유효 권한 true 검출 → RAISE EXCEPTION·롤백, 후보 객체 0개 잔존. 후보는 ALTER DEFAULT PRIVILEGES·역할·기본 권한을 변경·삭제하지 않았다(원래 설정 그대로 — 사후에도 extra_role 기본 권한 설정 존재)
+    [U23] (R5 · #8270613016 RA-COMPLIANCE-RLS-01) 정상 역할·상속·기본 권한 없는 clean install → 사후 검증 통과·commit(함수 2·정책 2 생성) / PR #89 payload: pending·suspended·프로필없음 각각 status=draft, workflow={"compliance":{"raType":"정기","raDate":"2027-01-05","raOwner":…,"raImproveDone":"2027-02-01"}}(RA_META_KEYS 10키 문자열) INSERT 및 기존 draft→compliance UPDATE 허용
+    [U24] (R5) 미확인 역할: compliance 안팎에 approved·history·status·role·reviewer·rejected 키(또는 모르는 키)·비문자열 값(number/object)·비객체 compliance(배열/문자열/null)·최상위 승인 키·status=reviewed+compliance → INSERT/UPDATE 42501 거부. 보호 OLD 행(reviewed/approved/draft+표시 워크플로)을 compliance-only 초안으로 덮는 UPDATE → USING 필터 0행
+    [U25] (R5) 6역할(member·admin·super_admin·pending·suspended·프로필없음) × 기존/신규 payload 27종(기존 8 + PR #89 compliance 19) INSERT·UPDATE 매트릭스 엔진 실측(정적 모델 162셀×2)
 
-  · 릴리 격리 엔진 참고(#8270102597, R3): U01~U18 중 21/26 PASS·기대 abort 5건 실패(위 R4 회귀 5건),
-    U19 브라우저·U20 실제 프런트 payload 재현은 NOT RUN. R4 통합 후보로 전체 U01~U20 재실행을 요청한다."""
+  · 릴리 격리 엔진 참고: #8270102597(R3, PG 17.5) 21/26 PASS·R4 회귀 5건 → R4(#8264643422)에서 보완, #8270544494(R4 실제 엔진 27/29 — R3 26/26 PASS·INVOKER 6역할 PASS, 클린 설치 ACL 실패 2건) → R5(U21·U22)에서 보완, #8270613016(PG 19.0 · PR #89 연동 6건 42501) → R5(U23·U24)에서 보완.
+    R5 통합 후보로 전체 U01~U25 재실행을 요청한다. U19 브라우저·U20 실제 프런트 payload 재현은 여전히 NOT RUN 이다."""
 
 
 # ══════════════════════════════════════════════════════════════ 8. R2 문서·주석 의미 정합
@@ -1033,10 +1391,10 @@ check("문서·후보·롤백 주석에 R3 출처(#8264049435) 기재",
       all("#8264049435" in t for t in (docs_text, cand_text, roll_text)))
 sec112 = docs_text.split("### 11.2")[1].split("### 11.3")[0] if "### 11.2" in docs_text and "### 11.3" in docs_text else ""
 check("§11.2 존재", bool(sec112))
-check("§11.2: 격리 엔진 시험 U01~U20 이 운영 승인·SQL Editor 적용보다 먼저",
-      bool(sec112) and "U01~U20" in sec112 and "격리" in sec112
+check("§11.2: 격리 엔진 시험 U01~U25 이 운영 승인·SQL Editor 적용보다 먼저",
+      bool(sec112) and "U01~U25" in sec112 and "격리" in sec112
       and "운영 승인" in sec112 and "SQL Editor" in sec112
-      and sec112.index("U01~U20") < sec112.index("운영 승인") < sec112.index("SQL Editor"))
+      and sec112.index("U01~U25") < sec112.index("운영 승인") < sec112.index("SQL Editor"))
 check("§11.2: 읽기 전용 카탈로그 preflight/롤백 준비 단계가 적용 앞에 기재",
       bool(sec112) and "preflight" in sec112 and "롤백" in sec112
       and sec112.index("preflight") < sec112.index("SQL Editor"))
@@ -1082,11 +1440,48 @@ check("문서: SECURITY INVOKER 작동 근거(member_profiles 본인 행 RLS·hs
       all(t in docs_text for t in ("member_profiles_self_read", "본인 행만", "호출하지 않는다", "글로벌(공용) 함수 무변경", "역할 상속")))
 
 
+# ══════════════════════════════════════════════════════════════ 8-R5. R5 문서·검사 정합
+section("8-R5. R5 통합 정합 — 사후 ACL·유효 권한 · PR #89 workflow.compliance 계약 · 6역할×기존/신규 payload 매트릭스")
+COMPLIANCE_KEYS_10 = ["raType", "raDate", "raOwner", "raParticipants", "raRep",
+                      "raJoinMethod", "raSharePlan", "raShareResult", "raShareTarget", "raImproveDone"]
+check("문서·후보·롤백에 R5 출처(#8270544494·#8270613016) 기재",
+      all(x in docs_text for x in ("#8270544494", "#8270613016", "RA-COMPLIANCE-RLS-01"))
+      and all(x in cand_text for x in ("#8270544494", "#8270613016", "RA-COMPLIANCE-RLS-01"))
+      and all(x in roll_text for x in ("#8270544494", "#8270613016")))
+ok, d = has_terms(docs_text, ["사후 검증", "DDL 실행 직후", "COMMIT 직전", "같은 트랜잭션", "aclexplode", "has_function_privilege",
+                               "anon→authenticated", "ALTER DEFAULT PRIVILEGES", "extra_role", "GRANT OPTION",
+                               "변경 0건(트랜잭션 롤백)", "후보 객체 0개", "v_total = 0", "조기 반환", "무관한 역할",
+                               "바꾸지 않는다", "직접 ACL", "유효 권한", "상속"])
+check("문서 §5.9(A): R5 사후 검증 위치·직접 ACL·유효 권한(상속)·역할/기본 권한 무변경·클린 설치 롤백 후보 객체 0개 기재", ok, d)
+ok, d = has_terms(docs_text, ["workflow.compliance", "RA_META_KEYS", "PR #89", "39763122", "문자열", "jsonb_each",
+                               "비객체", "비문자열", "approved", "history", "status", "role", "reviewer", "rejected",
+                               "보호 OLD", "100% 보존", "USING", "WITH CHECK", "0행", "42501"])
+check("문서 §5.9(B): PR #89 workflow.compliance 실제 계약(객체·10키·문자열 값)·승인/이력 키 차단·보호 OLD 보존 기재", ok, d)
+ok, d = has_terms(docs_text, COMPLIANCE_KEYS_10)
+check("문서: PR #89 RA_META_KEYS 10키 정확 명칭 모두 기재", ok, d)
+ok, d = has_terms(cand_text, COMPLIANCE_KEYS_10 + ["compliance", "RA_META_KEYS", "jsonb_each", "R5"])
+check("후보 SQL 주석·본문: compliance 10키·RA_META_KEYS·jsonb_each·R5 기재", ok, d)
+ok, d = has_terms(roll_text, ["compliance"] + COMPLIANCE_KEYS_10)
+check("롤백 SQL preflight 기대 본문: R5 compliance 10키 동기화", ok, d)
+ok, d = has_terms(docs_text, ["§7.2", "6역할", "기존 8", "신규 PR #89 19", "27 payload", "162셀", "324판정",
+                               "36셀", "C1~C4", "C5~C19", "E1~E3", "RA-COMPLIANCE-RLS-01 해소", "보호 OLD 행"])
+check("문서 §7.2: 6역할×기존/신규 payload 매트릭스(27종·162셀·324판정)·보호 OLD 36셀·RA-COMPLIANCE-RLS-01 해소 기재", ok, d)
+ok, d = has_terms(docs_text, ["U21", "U22", "U23", "U24", "U25", "R5 사후 검증 블록", "연동 회귀"])
+check("문서 §10.3: U21~U25(R5 클린 설치 2건·PR #89 compliance·매트릭스) 명세 기재", ok, d)
+ok, d = has_terms(U_TEXT, ["U21", "U22", "U23", "U24", "U25", "anon→authenticated", "ALTER DEFAULT PRIVILEGES",
+                            "extra_role", "compliance", "RA-COMPLIANCE-RLS-01", "후보 함수 2·정책 2 = 0개", "42501", "0행"])
+check("미실행 목록(U_TEXT): U21~U25·anon→authenticated·ALTER DEFAULT PRIVILEGES extra_role·compliance 42501/0행 명세 포함", ok, d)
+check("후보·롤백 preflight 기대 본문에 R5 compliance 분기 포함(문서 §5.1 코드 스니펫과 동일 원문)",
+      "jsonb_each(p_workflow -> 'compliance') as e(key, value)" in docs_text
+      and "jsonb_each(p_workflow -> 'compliance') as e(key, value)" in cand_do
+      and "jsonb_each(p_workflow -> 'compliance') as e(key, value)" in roll_do)
+
+
 # ══════════════════════════════════════════════════════════════ 9. 실행하지 못한 테스트
 section("9. 실행하지 못한 테스트 (정직 고지) — 실제 PostgreSQL 엔진 없음")
 print(U_TEXT)
-unexecuted = 20
-print(f"\n  미실행 실행 테스트: {unexecuted}건 (위 U01~U20) — 통과로 세지 않았다.")
+unexecuted = 25
+print(f"\n  미실행 실행 테스트: {unexecuted}건 (위 U01~U25) — 통과로 세지 않았다.")
 
 
 # ══════════════════════════════════════════════════════════════ 요약

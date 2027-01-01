@@ -1,6 +1,19 @@
 -- ============================================================================
 -- HSE-Hub AI JSA — 서버 역할 경계(role boundary) 후보 · jsa_documents 상태/워크플로 변경
 --   2027-01-01 · 오프라인 초안(Draft PR #88) · 운영 DB 미적용 · 무료(0원)
+--   R5 통합 보완(2027-01-01 · Issue #23 릴리 `#8270544494`·`#8270613016` 대응):
+--     · (A) 클린 설치(v_total=0) 사후 ACL 결함: 사전 preflight 는 객체 0개일 때 조기 반환하므로, DDL 실행 직후·COMMIT 직전
+--       같은 트랜잭션 안에서 사후 검증 DO 블록이 카탈로그·직접 ACL(aclexplode)·유효 권한(has_function_privilege, 상속 포함)을
+--       다시 fail-closed 로 검사한다. PUBLIC·anon·소유자/authenticated/service_role 외 임의 역할(ALTER DEFAULT PRIVILEGES 로
+--       붙은 extra_role 포함)에 EXECUTE 가 있거나 anon→authenticated 상속으로 anon 유효 EXECUTE 가 true 이면
+--       RAISE EXCEPTION → 트랜잭션 전체 롤백(후보 객체 0개 잔존). 무관한 역할·기본 권한은 바꾸지 않는다(읽기 전용).
+--     · (B) PR #88 R4 × PR #89(`39763122`) 연동 회귀(RA-COMPLIANCE-RLS-01): PR #89 의 위험성평가 법정 기록은
+--       workflow.compliance jsonb 키에 저장된다(실제 PR #89 RA_META_KEYS 10키: raType·raDate·raOwner·raParticipants·raRep·
+--       raJoinMethod·raSharePlan·raShareResult·raShareTarget·raImproveDone — 값은 모두 문자열). jsa_draft_only_state 는
+--       「기본 초안 상태」의 최상위 허용 키에 'compliance' 하나를 더하되, compliance 는 ① JSON 객체 ② 위 10키 외 키 없음
+--       ③ 값은 모두 JSON 문자열 일 때만 인정한다. approved·history·status·role·reviewer·rejected 같은 승인/반려/결재/이력·
+--       상태 키가 compliance 안팎에 섞이거나 값이 문자열이 아니거나 객체가 아니면 즉시 false(fail-closed).
+--       UPDATE USING(OLD)+WITH CHECK(NEW) 는 그대로이므로 보호 행을 compliance-only 초안으로 덮는 공격 차단은 100% 보존.
 --   R4 통합 보완(2027-01-01 · Issue #23 릴리 `#8264643422`·`#8270102597` / 뮤즈 `#8270131940` 대응):
 --     · pg_proc 의미 속성 누락 7종(proisstrict·proretset·prokind·proparallel·proleakproof·pronargdefaults·proargmodes) 포함,
 --       prosecdef(false=SECURITY INVOKER)·provolatile·prorettype·proargtypes·proallargtypes·proargnames·proconfig·prosrc·
@@ -67,18 +80,23 @@
 --
 --   「기본 초안 상태」 = 승인 역할 없이도 쓸 수 있는 유일한 상태 (통과 조건, 대소문자·공백까지 그대로)
 --     status 가 'draft' 이고, workflow 가 JSON 객체이며,
---     최상위 키 중 namespaced 키 'analysis' · 'save' 외에는 아무 키도 없다.
---     · 'analysis' : 사진/텍스트 분석 근거 — js/jsa.js recToRow 가 기록
---     · 'save'     : 저장 멱등 키 — js/jsa.js recToRow 가 기록
+--     최상위 키 중 namespaced 키 'analysis' · 'save' · 'compliance' 외에는 아무 키도 없다.
+--     · 'analysis'   : 사진/텍스트 분석 근거 — js/jsa.js recToRow 가 기록
+--     · 'save'       : 저장 멱등 키 — js/jsa.js recToRow 가 기록
+--     · 'compliance' : R5 — PR #89(`39763122`) 위험성평가 법정 기록(실시·참여·공유·3년 보존) 메타.
+--                      JSON 객체이고, 허용 키는 정확히 10개(raType · raDate · raOwner · raParticipants · raRep ·
+--                      raJoinMethod · raSharePlan · raShareResult · raShareTarget · raImproveDone)뿐이며,
+--                      모든 값은 JSON 문자열이어야 한다. 키가 하나라도 다르거나 값이 문자열이 아니거나 객체가 아니면 false.
 --     · 'author' · 'reviewed' · 'approved' · 'rejected' · 'history' : Phase 5 표시 워크플로
 --       → 이 키가 하나라도 있거나 모르는 키가 생기면 기본 초안 상태가 아니다(fail-closed).
+--       → approved·history·status·role·reviewer·rejected 등은 compliance 안팎 어디에 섞여도 모르는 키로 차단된다.
 --       → workflow 가 객체가 아니거나(배열·문자열·null) status 가 'draft' 가 아니어도 아니다.
 --
 --   적용 전제/순서 (자세한 절차는 docs/jsa-role-boundary-candidate.md §11.2)
 --     · PostgreSQL 15+ (Supabase). SQL 편집기에서 postgres 역할로 실행. 파일 전체가 한 트랜잭션.
 --     · 선행(운영 DB 는 이미 적용 상태 — supabase/README.md 참조):
 --       supabase/jsa_documents.sql → supabase/jsa_phase5_workflow.sql → supabase/member_roles.sql
---     · 적용 전에 반드시 격리 엔진 시험 U01~U20 을 먼저 통과한다. 그 뒤 별도 운영 승인과
+--     · 적용 전에 반드시 격리 엔진 시험 U01~U25(U21~U25 R5 사후 ACL·compliance)을 먼저 통과한다. 그 뒤 별도 운영 승인과
 --       읽기 전용 카탈로그 preflight/롤백 준비가 확인된 경우에만 이 파일을 실행한다.
 --     · 롤백: supabase/candidates/jsa_documents_role_boundary_candidate_rollback.sql (롤백에도 fail-closed preflight 있음)
 --     · 이 파일은 운영 DB · Supabase 대시보드 · 실계정에 접속하지 않고 작성한 초안이다.
@@ -174,7 +192,19 @@ $src_role$::text),
   select case
            when p_status = 'draft'
             and jsonb_typeof(p_workflow) = 'object'
-           then (p_workflow - 'analysis' - 'save') = '{}'::jsonb
+           then case
+                  when (p_workflow - 'analysis' - 'save' - 'compliance') <> '{}'::jsonb then false
+                  when not (p_workflow ? 'compliance') then true
+                  when jsonb_typeof(p_workflow -> 'compliance') <> 'object' then false
+                  when ((p_workflow -> 'compliance') - 'raType' - 'raDate' - 'raOwner' - 'raParticipants'
+                        - 'raRep' - 'raJoinMethod' - 'raSharePlan' - 'raShareResult' - 'raShareTarget'
+                        - 'raImproveDone') <> '{}'::jsonb then false
+                  else not exists (
+                    select 1
+                      from jsonb_each(p_workflow -> 'compliance') as e(key, value)
+                     where jsonb_typeof(e.value) <> 'string'
+                  )
+                end
            else false
          end
 $src_draft$::text)
@@ -425,9 +455,11 @@ comment on function public.jsa_confirmed_role() is
   'JSA 상태/워크플로 경계 후보: member_profiles 에서 확인된 승인 역할(member/admin/super_admin)만 반환. pending/suspended/프로필 없음은 NULL(fail-closed). SECURITY INVOKER·hse_my_role 폴백을 쓰지 않는다.';
 
 -- 1-2. 그 상태가 「기본 초안 상태」인가 —
---      status = 'draft' + workflow 가 JSON 객체 + 최상위 키가 analysis · save 뿐.
---      CASE 가드: status/workflow 가 NULL 이거나 workflow 가 객체가 아니면(스칼라·배열·문자열·null)
---      jsonb 빼기 연산(-)을 실행하지 않고 ELSE false 로 결정적 false 를 돌려준다(예외 없음).
+--      status = 'draft' + workflow 가 JSON 객체 + 최상위 키가 analysis · save · compliance 뿐.
+--      compliance(R5, PR #89 법정 기록)는 JSON 객체 + 허용 키 10개(raType·raDate·raOwner·raParticipants·raRep·
+--      raJoinMethod·raSharePlan·raShareResult·raShareTarget·raImproveDone)만 + 값은 모두 JSON 문자열일 때만 인정.
+--      CASE 가드(중첩): status/workflow 가 NULL 이거나 workflow 가 객체가 아니면 jsonb 빼기(-)를 실행하지 않고
+--      ELSE false, compliance 가 객체가 아니면 빼기/jsonb_each 를 실행하지 않고 false 로 결정적 false 를 돌려준다(예외 없음).
 create or replace function public.jsa_draft_only_state(p_status text, p_workflow jsonb)
 returns boolean
 language sql
@@ -438,13 +470,25 @@ as $$
   select case
            when p_status = 'draft'
             and jsonb_typeof(p_workflow) = 'object'
-           then (p_workflow - 'analysis' - 'save') = '{}'::jsonb
+           then case
+                  when (p_workflow - 'analysis' - 'save' - 'compliance') <> '{}'::jsonb then false
+                  when not (p_workflow ? 'compliance') then true
+                  when jsonb_typeof(p_workflow -> 'compliance') <> 'object' then false
+                  when ((p_workflow -> 'compliance') - 'raType' - 'raDate' - 'raOwner' - 'raParticipants'
+                        - 'raRep' - 'raJoinMethod' - 'raSharePlan' - 'raShareResult' - 'raShareTarget'
+                        - 'raImproveDone') <> '{}'::jsonb then false
+                  else not exists (
+                    select 1
+                      from jsonb_each(p_workflow -> 'compliance') as e(key, value)
+                     where jsonb_typeof(e.value) <> 'string'
+                  )
+                end
            else false
          end
 $$;
 
 comment on function public.jsa_draft_only_state(text, jsonb) is
-  'JSA 상태/워크플로 경계 후보: 기본 초안 상태(status=draft, workflow 객체, 최상위 키가 analysis·save 뿐)일 때만 true. CASE 가드로 비객체·NULL workflow 에서도 예외 없이 false. 표시 워크플로 키·모르는 키·비객체는 false.';
+  'JSA 상태/워크플로 경계 후보: 기본 초안 상태(status=draft, workflow 객체, 최상위 키가 analysis·save·compliance 뿐)일 때만 true. compliance 는 R5 법정 기록 10키(모두 문자열)만 허용. 중첩 CASE 가드로 비객체·NULL workflow·비객체 compliance 에서도 예외 없이 false. 표시 워크플로 키·승인/이력 키·모르는 키·비문자열 값은 false.';
 
 -- 함수 EXECUTE — 공개(PUBLIC)·anon 회수, authenticated 만 허용.
 revoke all on function public.jsa_confirmed_role() from public, anon;
@@ -487,6 +531,255 @@ create policy jsa_documents_role_boundary_update on public.jsa_documents
     public.jsa_confirmed_role() is not null
     or public.jsa_draft_only_state(status, workflow)
   );
+
+-- ---------------------------------------------------------------- 3. DDL 이후·COMMIT 전 사후 검증 (R5)
+-- 사전 preflight 는 clean install(v_total=0)일 때 카탈로그만 보고 조기 반환하므로, DDL 직후 같은 트랜잭션 안에서
+-- ① 카탈로그(함수 2·정책 2·정의·정책식) ② 직접 ACL(aclexplode) ③ 상속을 포함한 유효 권한(has_function_privilege)을
+-- 다시 fail-closed 로 검증한다. 하나라도 어긋나면 RAISE EXCEPTION → 트랜잭션 전체 롤백(후보 객체 0개 잔존).
+--   · 직접 ACL 금지: PUBLIC(0)·anon·소유자/authenticated/service_role 외 임의 역할(ALTER DEFAULT PRIVILEGES 로 붙는
+--     extra_role 포함)·GRANT OPTION.
+--   · 유효 권한 금지: anon→authenticated 상속 멤버십처럼 직접 ACL 에 없어도 EXECUTE 가 생기는 경우와
+--     authenticated·소유자·service_role 외 비슈퍼유저 역할에 EXECUTE 가 생기는 경우.
+--   · 무관한 역할·기본 권한(ALTER DEFAULT PRIVILEGES)·권한을 바꾸거나 지우지 않는다(읽기 전용).
+do $$
+declare
+  v_owner        oid;
+  v_auth         oid;
+  v_anon         oid;
+  v_anon_super   boolean := false;
+  v_svc          oid;
+  v_ns           oid;
+  v_rel          oid;
+  v_role_fn      oid;
+  v_draft_fn     oid;
+  v_variant_cnt  int := 0;
+  v_variant_list text := '';
+  v_bad          text := '';
+  v_acl_actual   text;
+  v_expr         text;
+  v_deps         oid[];
+  v_cfg          text[];
+  v_expected_q   text;
+  v_expected_u   text;
+  v_fdef         text;
+  r              record;
+  p              record;
+  g              record;
+begin
+  v_cfg := array['search_path=public, pg_temp']::text[];
+  v_expected_q := '((public.jsa_confirmed_role() IS NOT NULL) OR public.jsa_draft_only_state(status, workflow))';
+  v_expected_u := '((jsa_confirmed_role() IS NOT NULL) OR jsa_draft_only_state(status, workflow))';
+
+  select oid into v_owner from pg_roles where rolname = current_user;
+  select oid into v_auth from pg_roles where rolname = 'authenticated';
+  select oid, rolsuper into v_anon, v_anon_super from pg_roles where rolname = 'anon';
+  select oid into v_svc from pg_roles where rolname = 'service_role';
+  select oid into v_ns from pg_namespace where nspname = 'public';
+  select c.oid into v_rel
+    from pg_class c
+   where c.relnamespace = v_ns and c.relname = 'jsa_documents' and c.relkind in ('r', 'p');
+
+  v_role_fn := to_regprocedure('public.jsa_confirmed_role()')::oid;
+  v_draft_fn := to_regprocedure('public.jsa_draft_only_state(text, jsonb)')::oid;
+  if v_role_fn is null then
+    v_bad := v_bad || 'function public.jsa_confirmed_role(): 기대=존재 · 실제=없음; ';
+  end if;
+  if v_draft_fn is null then
+    v_bad := v_bad || 'function public.jsa_draft_only_state(text, jsonb): 기대=존재 · 실제=없음; ';
+  end if;
+
+  select count(*),
+         coalesce(string_agg(format('public.%I(%s)', pp.proname, oidvectortypes(pp.proargtypes)), ', ' order by pp.proname, pp.oid), '')
+    into v_variant_cnt, v_variant_list
+    from pg_proc pp
+   where pp.pronamespace = v_ns
+     and lower(pp.proname) in ('jsa_confirmed_role', 'jsa_draft_only_state');
+  if v_variant_cnt <> 2 then
+    v_bad := v_bad || format('function 후보 이름 집합: 기대=정확히 2개(jsa_confirmed_role·jsa_draft_only_state) · 실제=%s개 [%s]; ', v_variant_cnt, v_variant_list);
+  end if;
+
+  -- 3-1. 함수 2개 — 정의·속성 재확인 + 직접 ACL(aclexplode) + 유효 권한(has_function_privilege, 상속 포함)
+  for r in
+    select * from (values
+      (v_role_fn, 'jsa_confirmed_role'::text, ''::text, 'text'::text, null::text[], 'text'::regtype,
+       $src_role$
+  select mp.role
+    from public.member_profiles mp
+   where mp.user_id = auth.uid()
+     and mp.role in ('member', 'admin', 'super_admin')
+   limit 1
+$src_role$::text),
+      (v_draft_fn, 'jsa_draft_only_state'::text, 'text, jsonb'::text, 'boolean'::text,
+       array['p_status', 'p_workflow']::text[], 'boolean'::regtype,
+       $src_draft$
+  select case
+           when p_status = 'draft'
+            and jsonb_typeof(p_workflow) = 'object'
+           then case
+                  when (p_workflow - 'analysis' - 'save' - 'compliance') <> '{}'::jsonb then false
+                  when not (p_workflow ? 'compliance') then true
+                  when jsonb_typeof(p_workflow -> 'compliance') <> 'object' then false
+                  when ((p_workflow -> 'compliance') - 'raType' - 'raDate' - 'raOwner' - 'raParticipants'
+                        - 'raRep' - 'raJoinMethod' - 'raSharePlan' - 'raShareResult' - 'raShareTarget'
+                        - 'raImproveDone') <> '{}'::jsonb then false
+                  else not exists (
+                    select 1
+                      from jsonb_each(p_workflow -> 'compliance') as e(key, value)
+                     where jsonb_typeof(e.value) <> 'string'
+                  )
+                end
+           else false
+         end
+$src_draft$::text)
+    ) as t(fn_oid, fname, dargs, retname, argnames, rettype, src_body)
+  loop
+    if r.fn_oid is null then
+      continue;
+    end if;
+    select * into p from pg_proc pp where pp.oid = r.fn_oid;
+
+    if p.pronamespace is distinct from v_ns then
+      v_bad := v_bad || format('function %s: pronamespace(기대=%s · 실제=%s); ', r.fname, v_ns, coalesce(p.pronamespace::text, 'NULL'));
+    end if;
+    if p.proname is distinct from r.fname then
+      v_bad := v_bad || format('function %s: proname(기대=%s · 실제=%s); ', r.fname, r.fname, coalesce(p.proname, 'NULL'));
+    end if;
+    if p.proowner is distinct from v_owner then
+      v_bad := v_bad || format('function %s: proowner(기대=%s · 실제=%s); ', r.fname, v_owner, coalesce(p.proowner::text, 'NULL'));
+    end if;
+    if p.prorettype is distinct from r.rettype then
+      v_bad := v_bad || format('function %s: prorettype(기대=%s · 실제=%s); ', r.fname, r.rettype, coalesce(p.prorettype::text, 'NULL'));
+    end if;
+    if p.prosecdef is distinct from false then
+      v_bad := v_bad || format('function %s: prosecdef(기대=false(SECURITY INVOKER) · 실제=%s); ', r.fname, coalesce(p.prosecdef::text, 'NULL'));
+    end if;
+    if p.proargnames is distinct from r.argnames then
+      v_bad := v_bad || format('function %s: proargnames(기대=%s · 실제=%s); ', r.fname, coalesce(r.argnames::text, 'NULL'), coalesce(p.proargnames::text, 'NULL'));
+    end if;
+    if p.proconfig is distinct from v_cfg then
+      v_bad := v_bad || format('function %s: proconfig 원본 배열(기대=%s · 실제=%s); ', r.fname, v_cfg::text, coalesce(p.proconfig::text, 'NULL'));
+    end if;
+    if p.prosrc is distinct from r.src_body then
+      v_bad := v_bad || format('function %s: prosrc 원본 정의(기대=%s · 실제=%s); ', r.fname, r.src_body, coalesce(p.prosrc, 'NULL'));
+    end if;
+
+    v_fdef := 'CREATE OR REPLACE FUNCTION public.' || r.fname || '(' || r.dargs || ')' || chr(10)
+              || ' RETURNS ' || r.retname || chr(10)
+              || ' LANGUAGE sql' || chr(10)
+              || ' STABLE' || chr(10)
+              || ' SET search_path TO ''public'', ''pg_temp''' || chr(10)
+              || 'AS $function$' || r.src_body || '$function$' || chr(10);
+    if pg_catalog.pg_get_functiondef(r.fn_oid) is distinct from v_fdef then
+      v_bad := v_bad || format('function %s: pg_get_functiondef(기대=%s · 실제=%s); ', r.fname, v_fdef, coalesce(pg_catalog.pg_get_functiondef(r.fn_oid), 'NULL'));
+    end if;
+
+    -- 직접 ACL(aclexplode): 허용 = 소유자·authenticated·service_role EXECUTE 만. PUBLIC(0)·anon·임의 역할·GRANT OPTION 금지.
+    if exists (
+         select 1
+           from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+          where a.is_grantable
+             or a.grantee = 0
+             or a.grantee = v_anon
+             or (a.grantee <> p.proowner and a.grantee <> v_auth
+                 and (v_svc is null or a.grantee <> v_svc))
+       ) then
+      v_acl_actual := case when p.proacl is null then 'NULL(기본 ACL)' else p.proacl::text end;
+      v_bad := v_bad || format('function %s: 직접 ACL(기대=소유자+authenticated(+service_role) EXECUTE 만·PUBLIC/anon/기타 역할/grantable 없음 · 실제=%s); ', r.fname, v_acl_actual);
+    end if;
+    if not exists (
+         select 1
+           from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+          where a.grantee = v_auth and a.privilege_type = 'EXECUTE' and not a.is_grantable
+       ) then
+      v_acl_actual := case when p.proacl is null then 'NULL(기본 ACL)' else p.proacl::text end;
+      v_bad := v_bad || format('function %s: 직접 ACL authenticated EXECUTE(기대=있음 · 실제=없음 · proacl=%s); ', r.fname, v_acl_actual);
+    end if;
+
+    -- 유효 권한(상속 역할 포함): authenticated=true · anon=false · 그 외 비슈퍼유저 역할(소유자·authenticated·service_role 외)은 모두 false.
+    if not pg_catalog.has_function_privilege(v_auth, r.fn_oid, 'EXECUTE') then
+      v_bad := v_bad || format('function %s: 유효 ACL authenticated EXECUTE(기대=true · 실제=false); ', r.fname);
+    end if;
+    if coalesce(v_anon_super, false) = false and pg_catalog.has_function_privilege(v_anon, r.fn_oid, 'EXECUTE') then
+      v_bad := v_bad || format('function %s: 유효 ACL anon EXECUTE(기대=false · 실제=true — anon→authenticated 상속 멤버십 포함); ', r.fname);
+    end if;
+    for g in
+      select ro.oid, ro.rolname
+        from pg_roles ro
+       where not ro.rolsuper
+         and ro.oid <> v_auth
+         and ro.oid <> p.proowner
+         and (v_anon is null or ro.oid <> v_anon)
+         and (v_svc is null or ro.oid <> v_svc)
+         and pg_catalog.has_function_privilege(ro.oid, r.fn_oid, 'EXECUTE')
+    loop
+      v_bad := v_bad || format('function %s: 유효 ACL 역할 %s EXECUTE(기대=false · 실제=true — 직접 부여·기본 권한(ALTER DEFAULT PRIVILEGES)·역할 상속); ', r.fname, g.rolname);
+    end loop;
+  end loop;
+
+  -- 3-2. 정책 2개 — 존재·속성·정책식 원본·참조 함수 OID 재확인
+  for r in
+    select * from (values
+      ('jsa_documents_role_boundary_insert'::text, 'a'::text, false),
+      ('jsa_documents_role_boundary_update'::text, 'w'::text, true)
+    ) as t(pname, pcmd, needs_qual)
+  loop
+    select * into p
+      from pg_policy pp
+     where pp.polrelid = v_rel and pp.polname = r.pname;
+    if not found then
+      v_bad := v_bad || format('policy %s: 기대=존재 · 실제=없음; ', r.pname);
+      continue;
+    end if;
+    if p.polpermissive is distinct from false then
+      v_bad := v_bad || format('policy %s: polpermissive(기대=false · 실제=%s); ', r.pname, coalesce(p.polpermissive::text, 'NULL'));
+    end if;
+    if p.polcmd::text is distinct from r.pcmd then
+      v_bad := v_bad || format('policy %s: polcmd(기대=%s · 실제=%s); ', r.pname, r.pcmd, coalesce(p.polcmd::text, 'NULL'));
+    end if;
+    if p.polroles is distinct from array[v_auth]::oid[] then
+      v_bad := v_bad || format('policy %s: polroles(기대={authenticated oid %s} · 실제=%s); ', r.pname, v_auth, coalesce(p.polroles::text, 'NULL'));
+    end if;
+    if r.needs_qual then
+      if p.polqual is null then
+        v_bad := v_bad || format('policy %s: polqual(기대=정책식 · 실제=NULL); ', r.pname);
+      else
+        v_expr := pg_catalog.pg_get_expr(p.polqual, p.polrelid);
+        if v_expr is distinct from v_expected_q and v_expr is distinct from v_expected_u then
+          v_bad := v_bad || format('policy %s: polqual pg_get_expr(기대=%s 또는 %s · 실제=%s); ', r.pname, v_expected_q, v_expected_u, v_expr);
+        end if;
+      end if;
+    elsif p.polqual is not null then
+      v_bad := v_bad || format('policy %s: polqual(기대=NULL · 실제=%s); ', r.pname, pg_catalog.pg_get_expr(p.polqual, p.polrelid));
+    end if;
+    if p.polwithcheck is null then
+      v_bad := v_bad || format('policy %s: polwithcheck(기대=정책식 · 실제=NULL); ', r.pname);
+    else
+      v_expr := pg_catalog.pg_get_expr(p.polwithcheck, p.polrelid);
+      if v_expr is distinct from v_expected_q and v_expr is distinct from v_expected_u then
+        v_bad := v_bad || format('policy %s: polwithcheck pg_get_expr(기대=%s 또는 %s · 실제=%s); ', r.pname, v_expected_q, v_expected_u, v_expr);
+      end if;
+    end if;
+    if v_role_fn is not null and v_draft_fn is not null then
+      select coalesce(array_agg(distinct d.refobjid order by d.refobjid), array[]::oid[])
+        into v_deps
+        from pg_depend d
+       where d.classid = 'pg_policy'::regclass
+         and d.objid = p.oid
+         and d.refclassid = 'pg_proc'::regclass
+         and d.deptype = 'n';
+      if array_length(v_deps, 1) is distinct from 2
+         or not (v_deps @> array[v_role_fn, v_draft_fn])
+         or not (v_deps <@ array[v_role_fn, v_draft_fn]) then
+        v_bad := v_bad || format('policy %s: 참조 함수 OID(pg_depend)(기대={jsa_confirmed_role oid %s, jsa_draft_only_state oid %s} · 실제=%s); ', r.pname, v_role_fn, v_draft_fn, coalesce(v_deps::text, 'NULL'));
+      end if;
+    end if;
+  end loop;
+
+  if v_bad <> '' then
+    raise exception 'JSA role-boundary 사후 검증 중단 [DDL 이후 ACL·효과적 권한 불일치] 불일치 항목: % / 기대: 후보 함수 2개·정책 2개 생성, 직접 ACL 은 소유자+authenticated(+service_role) EXECUTE 만, authenticated 유효 EXECUTE=true, anon 과 그 밖의 역할 유효 EXECUTE=false, 정책식 원본 일치 / 실제: 위 항목 불일치 / 다음 조치: 같은 트랜잭션 전체가 롤백되어 후보 객체 0개로 남습니다. anon→authenticated 상속 멤버십이나 ALTER DEFAULT PRIVILEGES 로 EXECUTE 를 주는 역할을 정리한 뒤 다시 실행하세요. 이번 실행은 변경 0건(트랜잭션 롤백).', v_bad;
+  end if;
+end
+$$;
 
 commit;
 
