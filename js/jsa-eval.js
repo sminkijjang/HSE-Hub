@@ -2688,6 +2688,10 @@
       if (m.site) info.push(['사업장', m.site]);
       if (m.date) info.push(['작성일', m.date]);
       if (m.docNo) info.push(['문서번호', m.docNo + ' (Rev ' + (m.rev || 0) + ')']);
+      raLinesOf(m).forEach(function (ln) {
+        var ci = ln.indexOf(':');
+        info.push([ci > 0 ? ln.slice(0, ci) : '법정 기록', ci > 0 ? ln.slice(ci + 1).replace(/^\s+/, '') : ln]);
+      });
       if (st.rules.formula) info.push(['계산식', st.rules.formula]);
       if (st.rules.freq && st.rules.sev) info.push(['척도', st.rules.freq.label + ' ' + st.rules.freq.items.length + '단계 × ' + st.rules.sev.label + ' ' + st.rules.sev.items.length + '단계']);
       if (st.rules.check && st.rules.check.items && st.rules.check.items.length) info.push([st.rules.check.label || '판정', st.rules.check.items.map(function (i) { return i.label + (i.desc ? '(' + i.desc + ')' : ''); }).join(' / ')]);
@@ -2800,6 +2804,60 @@
     return false;
   }
   function badgeText(r) { return r.kosha ? ' (KOSHA 공식 기준 · 안내서)' : r.example ? ' (예시 기준)' : ''; }
+  /* 위험성평가 법정 기록(실시·참여·공유·3년 보존) — jsa.js 의 JSA.raLines 와 같은 문구·같은 날짜 검증 */
+  function raDaysInMonthOf(y, mo) {
+    if (mo === 2) return ((y % 4 === 0 && y % 100 !== 0) || (y % 400 === 0)) ? 29 : 28;
+    return [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][mo - 1] || 0;
+  }
+  function raYmdPartsOf(s) {
+    var tr0 = String(s == null ? '' : s).replace(/^\s+|\s+$/g, '');
+    var mm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(tr0);
+    if (!mm) return null;
+    var y = Number(mm[1]), mo = Number(mm[2]), d = Number(mm[3]);
+    if (y < 1 || mo < 1 || mo > 12 || d < 1) return null;
+    if (d > raDaysInMonthOf(y, mo)) return null;
+    return { y: y, mo: mo, d: d };
+  }
+  function raLinesOf(m) {
+    if (window.JSA && typeof window.JSA.raLines === 'function') { try { return window.JSA.raLines(m || {}) || []; } catch (e) { /* 아래 대체 */ } }
+    m = m || {};
+    function tr(v) { return String(v == null ? '' : v).replace(/^\s+|\s+$/g, ''); }
+    var out = [];
+    var a = [];
+    if (tr(m.raType)) a.push('구분 ' + tr(m.raType));
+    if (tr(m.raDate)) a.push('실시일 ' + tr(m.raDate));
+    if (tr(m.raOwner)) a.push('담당자 ' + tr(m.raOwner));
+    if (a.length) out.push('실시: ' + a.join(' · '));
+    var b = [];
+    if (tr(m.raParticipants)) b.push('근로자 ' + tr(m.raParticipants).replace(/\s*\n\s*/g, ', '));
+    if (tr(m.raRep)) b.push('근로자대표 ' + tr(m.raRep));
+    if (tr(m.raJoinMethod)) b.push('방법 ' + tr(m.raJoinMethod));
+    if (b.length) out.push('참여: ' + b.join(' · '));
+    var c = [];
+    if (tr(m.raSharePlan)) c.push('실시 전 ' + tr(m.raSharePlan));
+    if (tr(m.raShareResult)) c.push('실시 후 ' + tr(m.raShareResult));
+    if (tr(m.raShareTarget)) c.push('대상 ' + tr(m.raShareTarget));
+    if (c.length) out.push('공유: ' + c.join(' · '));
+    var doneRaw = tr(m.raImproveDone);
+    var due = '';
+    var p = raYmdPartsOf(doneRaw);
+    if (p) {
+      var y = p.y + 3, mo = p.mo, d = p.d;
+      if (y <= 9999) {
+        var last = raDaysInMonthOf(y, mo);
+        if (d > last) d = last;
+        var ys = String(y);
+        while (ys.length < 4) ys = '0' + ys;
+        due = ys + '-' + (mo < 10 ? '0' : '') + mo + '-' + (d < 10 ? '0' : '') + d;
+      }
+    }
+    if (out.length || due || doneRaw) {
+      if (due) out.push('보존: 3년 (개선대책 수립 완료 ' + doneRaw + ', 만료 ' + due + ')');
+      else if (doneRaw) out.push('보존: 3년 (개선대책 수립 완료 ' + doneRaw + ' — 확인/수정 필요 (유효하지 않은 날짜): 달력에 없는 날짜라 3년 기한을 계산하지 않습니다)');
+      else out.push('보존: 3년 (개선대책 수립 완료일 다음 날부터 기산)');
+    }
+    return out;
+  }
   function metaTableHtml(doc, r) {
     var m = (doc && doc.meta) || {};
     var rows = [];
@@ -2812,6 +2870,8 @@
     else rows.push(left + '<th>평가 기법</th><td>' + esc(r.name) + '</td></tr>');
     if (r.source) rows.push('<tr><th>기준 출처</th><td colspan="3">' + esc(r.kosha ? 'KOSHA 공식 기준 (안내서) — ' + r.source : r.source) + '</td></tr>');
     if (r.cutoff) rows.push('<tr><th>' + (r.kind === 'checklist' ? '조치 기준' : '허용 기준') + '</th><td colspan="3">' + esc(r.cutoff) + '</td></tr>');
+    var raLs = raLinesOf(m);
+    if (raLs.length) rows.push('<tr><th>법정 기록</th><td colspan="3">' + raLs.map(esc).join('<br>') + '</td></tr>');
     return '<table class="ev-meta"><tbody>' + rows.join('') + '</tbody></table>';
   }
   function reviewSummaryHtml(rows) {
@@ -3013,6 +3073,7 @@
   EV.defaultFieldList = defaultFieldList;
   EV.confirmDefaultField = confirmDefaultField;
   EV.draftNoticeHtml = draftNoticeHtml;
+  EV.raLinesOf = raLinesOf;
   EV.gradeOf = gradeOf;
   EV.lines = lines;
   EV.ensureScores = ensureScores;
