@@ -19,7 +19,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const SRC_RAW = fs.readFileSync(path.join(ROOT, 'js/jsa.js'), 'utf8');
-const HOOK = '\n  window.__ra = { state: state, currentRecord: currentRecord, docFromRec: docFromRec, recToRow: recToRow, rowToRec: rowToRec, itemValues: itemValues, readForm: readForm, fillForm: fillForm, buildPrintModel: buildPrintModel, formHtml: formHtml };\n})();\n';
+const HOOK = '\n  window.__ra = { state: state, currentRecord: currentRecord, docFromRec: docFromRec, recToRow: recToRow, rowToRec: rowToRec, itemValues: itemValues, readForm: readForm, fillForm: fillForm, buildPrintModel: buildPrintModel, formHtml: formHtml, updateRaRetentionUI: updateRaRetentionUI };\n})();\n';
 const SRC = SRC_RAW.replace(/\}\)\(\);\s*$/, HOOK);
 if (SRC === SRC_RAW) { console.error('jsa.js 끝 구조가 바뀌어 테스트 연결점을 붙이지 못했습니다.'); process.exit(2); }
 
@@ -107,6 +107,8 @@ section('1) jsa.html 입력칸 — 과태료 4대 항목과 1:1');
   check('실시 후 결과 공유는 일시·방법 라벨', html.indexOf('실시 후 결과 공유 (일시·방법)') >= 0);
   check('3년 보존 법정 문구(시행규칙 제37조의4·고시 제21조)', html.indexOf('3년간 보존') >= 0 && html.indexOf('고시 제21조') >= 0);
   check('과태료 시행일·규모 안내(2027-01-01·50인 이상)', html.indexOf('2027-01-01') >= 0 && html.indexOf('50인 이상') >= 0);
+  const evalSrc = fs.readFileSync(path.join(ROOT, 'js/jsa-eval.js'), 'utf8');
+  check('평가표(jsa-eval.js)가 같은 법정 기록 줄을 출력', evalSrc.indexOf('raLinesOf') >= 0 && evalSrc.indexOf('JSA.raLines') >= 0 && evalSrc.indexOf('법정 기록') >= 0);
 }
 
 section('2) 읽기/쓰기 — 기존 메타와 함께 법정 기록 왕복');
@@ -207,6 +209,12 @@ section('5) 3년 보존 만료일 계산(고시 제21조 — 완료일 다음 �
   check('빈 값·형식 오류 → 빈 문자열', JSA.raRetentionDue({}) === '' && JSA.raRetentionDue({ raImproveDone: '2027/02/01' }) === '');
   check('완료일만 있어도 보존 줄 출력', JSA.raLines({ raImproveDone: '2027-02-01' }).join('|').indexOf('보존: 3년 (개선대책 수립 완료 2027-02-01, 만료 2030-02-01)') >= 0);
   check('완료일 없이 다른 항목만 있으면 3년·기산 안내', JSA.raLines({ raType: '최초' }).join('|').indexOf('보존: 3년 (개선대책 수립 완료일 다음 날부터 기산)') >= 0);
+  el('fRaImproveDone').value = '2027-02-01';
+  T.updateRaRetentionUI();
+  check('화면 보존 만료 안내가 실시간 계산값을 표시', el('raRetentionDue').textContent.indexOf('2030-02-01') >= 0, el('raRetentionDue').textContent);
+  el('fRaImproveDone').value = '';
+  T.updateRaRetentionUI();
+  check('완료일 비우면 안내가 기본 문구로 돌아감', el('raRetentionDue').textContent.indexOf('계산합니다') >= 0);
 }
 
 section('6) 값 비우기 → workflow.compliance 제거');
