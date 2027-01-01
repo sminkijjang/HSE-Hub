@@ -50,11 +50,15 @@ const GEMINI_CALL_MS = Math.max(8000, Number(process.env.JSA_GEMINI_CALL_MS || 2
    · 먼저 쓸 만한 JSA 를 낸 쪽을 채택하고 나머지는 즉시 중단한다(둘 다 실패하면 OpenRouter).
    · 기본 9초(16초→9초) — 영상 프레임도 5~6장으로 줄여 Gemini 응답이 그보다 빨리 오는 일이 많다.
      JSA_HEDGE_MS=0 이면 예전처럼 Gemini 를 다 기다린 뒤 Groq.
-   · 상세 모드(detailed)는 출력이 8192 토큰까지 길어 Gemini 가 9초를 넘기는 일이 잦다. 그때 Groq
-     (프레임 3장)이 먼저 채택되면 정밀도가 떨어지므로 상세 모드만 1.8배(약 16초)를 기다린다.
-   · Groq 무료 한도(요청당 이미지 3장·RPD)를 더 쓰는 대신 속도를 얻는 맞바꿈이다. */
+   · [2027-01-01 속도 진단 — IMG_0422] 예전에는 상세 모드만 1.8배(약 16.2초)를 기다렸다.
+     그런데 같은 상세 프롬프트로 실측하니 Gemini 3.6-flash 는 28.3초, 다시 부르니 45초 넘게
+     걸려(타임아웃) 이 대기 안에 답한 적이 없었고, 그 16.2초 뒤에 띄운 Groq(qwen3.8-27b)이
+     글만 4.2초 · 720×960 사진 포함 8.7초에 답했다. 그래서 상세 요청의 23.1초는 대부분
+     이 대기 시간이었다(16.2초 대기 + Groq 7~9초). 지금은 상세도 같은 9초에 Groq 을 띄운다 —
+     실측 조건에서는 먼저 채택되는 쪽(Groq)이 그대로라 결과 품질의 변화는 없고, 체감 시간만 준다.
+     상세 모드의 대기를 되돌리려면 이 배율만 1.8 로 바꾸면 된다. */
 const HEDGE_MS = Number(process.env.JSA_HEDGE_MS == null ? 9000 : process.env.JSA_HEDGE_MS);
-const HEDGE_DETAILED_FACTOR = 1.8;   /* 상세 모드 헤지 대기 배율(9초 → 약 16초) */
+const HEDGE_DETAILED_FACTOR = 1.0;   /* 상세 모드 헤지 대기 배율(9초 × 1.0 = 9초) — 2027-01-01 실측 근거 */
 const hedgeMsFor = (detailLevel) => (HEDGE_MS > 0
   ? (detailLevel === 'detailed' ? Math.round(HEDGE_MS * HEDGE_DETAILED_FACTOR) : HEDGE_MS)
   : 0);
@@ -981,7 +985,7 @@ function usableResult(r, detailLevel, hasImages, opts) {
 }
 
 /* ---- 1순위 Gemini ∥ 2순위 Groq 헤지드 분석 ------------------------------------
-   · Gemini 첫 호출을 띄우고 HEDGE_MS(상세 모드는 1.8배) 안에 답이 없으면 Groq(프레임 3장)을 동시에 띄운다.
+   · Gemini 첫 호출을 띄우고 HEDGE_MS(2027-01-01 부터 상세 모드도 같은 9초) 안에 답이 없으면 Groq(프레임 3장)을 동시에 띄운다.
    · 둘 중 먼저 '쓸 만한' 결과를 낸 쪽을 채택하고, 다른 쪽 요청은 AbortController 로 끊는다.
    · Gemini 가 먼저 실패(429·503·키 오류)하면 기다리지 않고 곧바로 Groq 을 띄운다.
    · 둘 다 실패하면 { reason } 으로 끝나 호출한 쪽이 OpenRouter 로 이어 간다.

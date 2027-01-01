@@ -213,12 +213,12 @@ t('헤지드 끄기(JSA_HEDGE_MS=0) → Gemini 단계 뒤에 Groq', () => {
   assert.ok(F.elapsed >= 25, F.elapsed + '초');
 });
 
-/* 상세 모드는 출력이 길어 Gemini 정밀 결과를 1.8배(≈16.2초)까지 기다린다 */
+/* 2027-01-01 속도 진단(IMG_0422) — 상세 업그레이드도 같은 9초에 Groq 을 띄운다 */
 const G = await run({ body: Object.assign({}, TEXT_BODY, { detailLevel: 'detailed' }), gemini: { mode: 'hang' }, groq: { mode: 'ok' } });
-t('헤지드: 상세 모드는 1.8배(약 16초) 기다린 뒤 Groq', () => {
+t('헤지드: 상세 모드도 9초에 Groq 을 띄워 바로 끝난다', () => {
   assert.equal(G.out.provider, 'groq');
   assert.equal(G.out.hedged, true);
-  assert.ok(G.elapsed >= 15.5 && G.elapsed <= 17, G.elapsed + '초');
+  assert.ok(G.elapsed >= 8.5 && G.elapsed <= 9.6, G.elapsed + '초');
 });
 
 /* ================================================================ BYOK·실패 계약 */
