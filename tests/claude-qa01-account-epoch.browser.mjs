@@ -77,6 +77,7 @@ const FAKE_SUPABASE = String.raw`
     });
   }
   var listeners = [];
+  var updSeq = 0;   /* R5: jsa_documents_touch 트리거처럼 UPDATE 마다 updated_at 을 새 값으로 올린다 */
   window.__hseTest = {
     log: [], mutations: [],
     signInAs: function (uid, name, email) {
@@ -161,6 +162,7 @@ const FAKE_SUPABASE = String.raw`
           for (var j = 0; j < st.eqs.length; j++) { if (r0[st.eqs[j][0]] !== st.eqs[j][1]) { ok = false; break; } }
           if (!ok) continue;
           Object.assign(r0, st.payload || {});
+          if (st.table === 'jsa_documents') { updSeq++; r0.updated_at = new Date(Date.parse('2027-01-01T00:00:00Z') + updSeq * 1000).toISOString(); }
           touched.push(Object.assign({}, r0));
         }
         if (touched.length) window.__hseTest.mutations.push({ table: st.table, op: 'update', by: reqUid, eqs: JSON.parse(JSON.stringify(st.eqs)), ids: touched.map(function (x) { return x.id; }), payload: JSON.parse(JSON.stringify(st.payload || {})) });
@@ -338,6 +340,32 @@ const dumpLS = (page) => page.evaluate(() => {
   return o;
 });
 const hasToastSuccess = (st) => /바꿨습니다|기록했습니다/.test(st.toast || '') && !/hidden/.test(st.toastCls || '');
+const hasToastWarn = (st) => !/hidden/.test(st.toastCls || '') && /bg-amber-600/.test(st.toastCls || '') && /새로고침 후 다시 확인/.test(st.toast || '');
+const hasEq = (entry, k, v) => !!(entry && Array.isArray(entry.eqs) && entry.eqs.some((e) => e[0] === k && e[1] === v));
+const COMPLIANCE_BASE = {
+  raType: '정기', raDate: '2026-12-30', raOwner: '안전관리자 홍길동',
+  raParticipants: '생산2팀 홍길동(조작), 김철수(정비)',
+  raRep: '근로자대표 이대표', raJoinMethod: '사업장 순회 점검 + 설문조사',
+  raSharePlan: '2026-12-29 09:00 설명회·게시', raShareResult: '2027-01-05 10:00 안전보건교육',
+  raShareTarget: '전 근로자', raImproveDone: '2027-01-10'
+};
+const complianceRows = (opts) => {
+  opts = opts || {};
+  const T0 = opts.updatedAt !== undefined ? opts.updatedAt : '2026-12-26T01:00:00Z';
+  const rows = freshRows();
+  const wf = {
+    compliance: JSON.parse(JSON.stringify(Object.assign({}, COMPLIANCE_BASE, opts.compliance || {}))),
+    author: '김작성A',
+    history: opts.history || [{ at: '2026-12-26T01:00:00Z', from: 'draft', to: 'reviewed', by: '이검토A', note: '' }]
+  };
+  if (opts.status === 'draft') wf.history = [{ at: '2026-12-26T01:00:00Z', from: '', to: 'draft', by: '김작성A', note: '' }];
+  rows.jsa_documents[0] = {
+    id: 'a-doc-1', user_id: 'synth-user-A', doc_no: 'SYN-A-001', revision_no: 1, job_title: '합성A 배관 작업',
+    status: opts.status || 'reviewed', workflow: wf, items: [], created_at: T0
+  };
+  if (!opts.missingVersion) rows.jsa_documents[0].updated_at = T0;
+  return rows;
+};
 
 try {
   /* ======================================================================
@@ -1010,6 +1038,242 @@ try {
       JSON.stringify({ cache: post.sessCache, epoch: post.epoch, roleEpoch: post.roleEpoch }));
     await ctx.close();
     check('H12 페이지 JS 오류 0건', pageErrors.length === 0, pageErrors.slice(0, 2).join(' | '));
+  }
+
+  /* ======================================================================
+     H13. (R5) 최신 읽기 → 승인 성공: 법정 기록 10키·이력 보존 + 새 updated_at + 연속 전환
+     ====================================================================== */
+  section('H13. (R5) 최신 읽기 → 승인 성공 — 법정 기록 10키·이력 보존 + 새 updated_at 갱신 + 연속 전환');
+  {
+    const T0 = '2026-12-26T01:00:00Z';
+    const cfg = { authDelayMs: 60, session: SESS_A, role: 'member', rows: complianceRows({}) };
+    const { ctx, page, pageErrors } = await newPage(cfg, { 'hse.jsa.actors.v2.u.synth-user-A': A_ACTORS });
+    await page.goto(BASE + 'jsa.html', { waitUntil: 'domcontentloaded' });
+    await waitState(page, 'member', 'synth-user-A');
+    await waitMemberRole(page);
+    await openDash(page);
+    await sleep(120);
+    await page.evaluate(() => window.__hseTest.resetLog());
+    await page.click('#dList [data-dact="approved"][data-id="a-doc-1"]');
+    await sleep(350);
+    const logU1 = await page.evaluate(() => window.__hseTest.log.filter((x) => x.op === 'jsa_documents:update'));
+    const row1 = await rowOf(page, 'a-doc-1');
+    const st1 = await stateInfo(page);
+    const doc1 = st1.dash && st1.dash.docs.find((d) => d.id === 'a-doc-1');
+    check('승인 UPDATE 에 낙관적 잠금 조건 updated_at=읽은 버전 포함(id·user_id·updated_at)',
+      logU1.length === 1 && hasEq(logU1[0], 'id', 'a-doc-1') && hasEq(logU1[0], 'user_id', 'synth-user-A') && hasEq(logU1[0], 'updated_at', T0),
+      JSON.stringify(logU1[0] && logU1[0].eqs));
+    check('최신 읽기 → 승인 성공: status=approved · 법정 기록 10키 전부 보존',
+      row1.status === 'approved' && JSON.stringify(row1.workflow.compliance) === JSON.stringify(COMPLIANCE_BASE) && Object.keys(row1.workflow.compliance || {}).length === 10,
+      JSON.stringify({ status: row1.status, keys: Object.keys(row1.workflow.compliance || {}) }));
+    check('승인 성공: 기존 이력 보존 + 새 승인 이력 추가(2건)',
+      Array.isArray(row1.workflow.history) && row1.workflow.history.length === 2 && row1.workflow.history[0].to === 'reviewed' && row1.workflow.history[1].to === 'approved',
+      JSON.stringify(row1.workflow.history));
+    check('승인 성공: DB 새 updated_at 이 읽은 버전과 다르고 대시보드 레코드에 반영',
+      typeof row1.updated_at === 'string' && !!row1.updated_at && row1.updated_at !== T0 && !!doc1 && doc1.updatedAt === row1.updated_at && doc1.status === 'approved',
+      JSON.stringify({ newAt: row1.updated_at, dashAt: doc1 && doc1.updatedAt, dashStatus: doc1 && doc1.status }));
+    check('승인 성공: UI 성공 표시', hasToastSuccess(st1), JSON.stringify({ toast: st1.toast }));
+    /* 연속 전환(승인 → 검토완료 되돌리기)도 새 버전으로 안전하게 성공해야 한다 */
+    await page.waitForSelector('#dList [data-dact="reviewed"][data-id="a-doc-1"]', { timeout: 4000 });
+    await page.click('#dList [data-dact="reviewed"][data-id="a-doc-1"]');
+    await sleep(350);
+    const logU2 = await page.evaluate(() => window.__hseTest.log.filter((x) => x.op === 'jsa_documents:update'));
+    const row2 = await rowOf(page, 'a-doc-1');
+    check('연속 전환: 두 번째 UPDATE 도 새 updated_at 을 잠금 조건으로 사용 · 성공',
+      logU2.length === 2 && hasEq(logU2[1], 'updated_at', row1.updated_at) && row2.status === 'reviewed' && row2.updated_at !== row1.updated_at,
+      JSON.stringify({ eqs2: logU2[1] && logU2[1].eqs, status: row2.status, at2: row2.updated_at }));
+    check('연속 전환 뒤에도 법정 기록 10키·이력 3건 보존',
+      JSON.stringify(row2.workflow.compliance) === JSON.stringify(COMPLIANCE_BASE) && row2.workflow.history.length === 3,
+      JSON.stringify({ keys: Object.keys(row2.workflow.compliance || {}).length, history: row2.workflow.history.length }));
+    await ctx.close();
+    check('H13 페이지 JS 오류 0건', pageErrors.length === 0, pageErrors.slice(0, 2).join(' | '));
+  }
+
+  /* ======================================================================
+     H14. (R5) 동일 소유자 stale compliance — 최신 참여 명단 저장 뒤 옛 버전 승인 → 차단·덮어쓰기 0
+     ====================================================================== */
+  section('H14. (R5) 동일 소유자 stale compliance — 더 최신 참여자 명단 저장 뒤 옛 버전 승인 → 차단·UI/캐시 미변경');
+  {
+    const T0 = '2026-12-26T01:00:00Z';
+    const NEW_PART = '생산2팀 홍길동(조작), 김철수(정비), 박신규(입회) — 2027-01-01 수정';
+    const NEW_AT = '2026-12-31T09:00:00Z';
+    const cfg = { authDelayMs: 60, session: SESS_A, role: 'member', rows: complianceRows({}) };
+    const { ctx, page, pageErrors } = await newPage(cfg, { 'hse.jsa.actors.v2.u.synth-user-A': A_ACTORS });
+    await page.goto(BASE + 'jsa.html', { waitUntil: 'domcontentloaded' });
+    await waitState(page, 'member', 'synth-user-A');
+    await waitMemberRole(page);
+    await openDash(page);
+    await sleep(120);
+    const lsBefore = await dumpLS(page);
+    await page.evaluate(() => window.__hseTest.resetLog());
+    /* 더 최신의 참여 근로자 명단 수정이 DB 에 저장됨 — 화면의 대시보드 레코드는 옛 스냅샷(T0·옛 명단) 그대로 */
+    await page.evaluate(({ NEW_PART, NEW_AT }) => {
+      const r = window.__HSE_TEST_CFG.rows.jsa_documents.find((x) => x.id === 'a-doc-1');
+      r.workflow.compliance.raParticipants = NEW_PART;
+      r.updated_at = NEW_AT;
+    }, { NEW_PART, NEW_AT });
+    await page.click('#dList [data-dact="approved"][data-id="a-doc-1"]');
+    await sleep(350);
+    const logU = await page.evaluate(() => window.__hseTest.log.filter((x) => x.op === 'jsa_documents:update'));
+    const muts = await mutations(page);
+    const rowAfter = await rowOf(page, 'a-doc-1');
+    const stAfter = await stateInfo(page);
+    const docAfter = stAfter.dash && stAfter.dash.docs.find((d) => d.id === 'a-doc-1');
+    const lsAfter = await dumpLS(page);
+    check('stale 승인 시도: 옛 updated_at 조건으로 1회 전송됐지만 0행 업데이트 → mutation 0',
+      logU.length === 1 && hasEq(logU[0], 'updated_at', T0) && muts.length === 0,
+      JSON.stringify({ eqs: logU[0] && logU[0].eqs, muts }));
+    check('최신 참여 명단·updated_at·상태 보존(옛 값 덮어쓰기 0)',
+      rowAfter.status === 'reviewed' && rowAfter.updated_at === NEW_AT && rowAfter.workflow.compliance.raParticipants === NEW_PART && !rowAfter.workflow.approved,
+      JSON.stringify({ status: rowAfter.status, at: rowAfter.updated_at, part: rowAfter.workflow.compliance.raParticipants }));
+    check('법정 기록 10키·기존 이력 1건 그대로',
+      Object.keys(rowAfter.workflow.compliance || {}).length === 10 && Object.keys(rowAfter.workflow.compliance).every((k) => COMPLIANCE_BASE[k] === rowAfter.workflow.compliance[k] || k === 'raParticipants') && rowAfter.workflow.history.length === 1,
+      JSON.stringify({ keys: Object.keys(rowAfter.workflow.compliance || {}), history: rowAfter.workflow.history.length }));
+    check('UI/캐시 미변경: 대시보드 레코드 status=reviewed·updatedAt=T0 그대로',
+      !!docAfter && docAfter.status === 'reviewed' && docAfter.updatedAt === T0 && !rowAfter.workflow.approved,
+      JSON.stringify({ dashStatus: docAfter && docAfter.status, dashAt: docAfter && docAfter.updatedAt }));
+    check('성공 표시 0 · "최신 내용으로 새로고침 후 다시 확인" 경고 안내',
+      !hasToastSuccess(stAfter) && hasToastWarn(stAfter), JSON.stringify({ toast: stAfter.toast, cls: stAfter.toastCls }));
+    check('로컬 저장소 변화 0', JSON.stringify(lsAfter) === JSON.stringify(lsBefore), 'changed=' + Object.keys(lsAfter).filter((k) => lsAfter[k] !== lsBefore[k]).join(','));
+    await ctx.close();
+    check('H14 페이지 JS 오류 0건', pageErrors.length === 0, pageErrors.slice(0, 2).join(' | '));
+  }
+
+  /* ======================================================================
+     H15. (R5) 동일 소유자 stale history — 최신 reviewed/반려 이력 추가 뒤 옛 버전 승인 → 차단·이력 보존
+     ====================================================================== */
+  section('H15. (R5) 동일 소유자 stale history — 더 최신 검토 이력 저장 뒤 옛 버전 승인 → 차단·이력 보존');
+  {
+    const T0 = '2026-12-26T01:00:00Z';
+    const NEW_AT = '2026-12-31T10:00:00Z';
+    const cfg = { authDelayMs: 60, session: SESS_A, role: 'member', rows: complianceRows({}) };
+    const { ctx, page, pageErrors } = await newPage(cfg, { 'hse.jsa.actors.v2.u.synth-user-A': A_ACTORS });
+    await page.goto(BASE + 'jsa.html', { waitUntil: 'domcontentloaded' });
+    await waitState(page, 'member', 'synth-user-A');
+    await waitMemberRole(page);
+    await openDash(page);
+    await sleep(120);
+    await page.evaluate(() => window.__hseTest.resetLog());
+    /* 더 최신의 반려(검토 이력) 저장 — 화면 레코드는 옛 reviewed 스냅샷 그대로 */
+    await page.evaluate(({ NEW_AT }) => {
+      const r = window.__HSE_TEST_CFG.rows.jsa_documents.find((x) => x.id === 'a-doc-1');
+      r.status = 'rejected';
+      r.workflow.history.push({ at: NEW_AT, from: 'reviewed', to: 'rejected', by: '박승인A', note: '보완 후 재상신' });
+      r.workflow.rejected = { by: '박승인A', at: NEW_AT, reason: '보완 후 재상신' };
+      r.updated_at = NEW_AT;
+    }, { NEW_AT });
+    await page.click('#dList [data-dact="approved"][data-id="a-doc-1"]');
+    await sleep(350);
+    const logU = await page.evaluate(() => window.__hseTest.log.filter((x) => x.op === 'jsa_documents:update'));
+    const muts = await mutations(page);
+    const rowAfter = await rowOf(page, 'a-doc-1');
+    const stAfter = await stateInfo(page);
+    const docAfter = stAfter.dash && stAfter.dash.docs.find((d) => d.id === 'a-doc-1');
+    check('stale 승인 시도: 1회 전송 · 0행 업데이트 → mutation 0', logU.length === 1 && hasEq(logU[0], 'updated_at', T0) && muts.length === 0, JSON.stringify({ muts }));
+    check('최신 이력 2건·반려 기록·상태 rejected 보존(이력 삭제 0)',
+      rowAfter.status === 'rejected' && rowAfter.workflow.history.length === 2 && rowAfter.workflow.history[1].to === 'rejected' && rowAfter.workflow.history[1].note === '보완 후 재상신' && rowAfter.workflow.rejected && rowAfter.workflow.rejected.reason === '보완 후 재상신',
+      JSON.stringify({ status: rowAfter.status, history: rowAfter.workflow.history, rejected: rowAfter.workflow.rejected }));
+    check('updated_at 이 최신 값 유지 · approved 기록 없음', rowAfter.updated_at === NEW_AT && !rowAfter.workflow.approved, JSON.stringify({ at: rowAfter.updated_at, approved: rowAfter.workflow.approved }));
+    check('UI/캐시 미변경: 대시보드 레코드 옛 reviewed·T0 그대로 · 성공 표시 0 · 경고 안내',
+      !!docAfter && docAfter.status === 'reviewed' && docAfter.updatedAt === T0 && !hasToastSuccess(stAfter) && hasToastWarn(stAfter),
+      JSON.stringify({ dashStatus: docAfter && docAfter.status, dashAt: docAfter && docAfter.updatedAt, toast: stAfter.toast }));
+    await ctx.close();
+    check('H15 페이지 JS 오류 0건', pageErrors.length === 0, pageErrors.slice(0, 2).join(' | '));
+  }
+
+  /* ======================================================================
+     H16. (R5) 버전 누락(updated_at 없음) 승인 시도 → fail-closed 차단 · update 0
+     ====================================================================== */
+  section('H16. (R5) 버전 누락(missing updated_at) 승인 시도 → fail-closed 차단 · 요청 0 · UI/캐시 미변경');
+  {
+    const cfg = { authDelayMs: 60, session: SESS_A, role: 'member', rows: complianceRows({ missingVersion: true }) };
+    const { ctx, page, pageErrors } = await newPage(cfg, { 'hse.jsa.actors.v2.u.synth-user-A': A_ACTORS });
+    await page.goto(BASE + 'jsa.html', { waitUntil: 'domcontentloaded' });
+    await waitState(page, 'member', 'synth-user-A');
+    await waitMemberRole(page);
+    await openDash(page);
+    await sleep(120);
+    const stPre = await stateInfo(page);
+    const docPre = stPre.dash && stPre.dash.docs.find((d) => d.id === 'a-doc-1');
+    check('전제: 행에 updated_at 이 없어 대시보드 레코드 updatedAt 이 빈 값', !!docPre && docPre.updatedAt === '', JSON.stringify({ updatedAt: docPre && docPre.updatedAt }));
+    await page.evaluate(() => window.__hseTest.resetLog());
+    await page.click('#dList [data-dact="approved"][data-id="a-doc-1"]');
+    await sleep(300);
+    const upd = await ops(page, 'jsa_documents:update');
+    const rowAfter = await rowOf(page, 'a-doc-1');
+    const stAfter = await stateInfo(page);
+    const docAfter = stAfter.dash && stAfter.dash.docs.find((d) => d.id === 'a-doc-1');
+    check('버전 누락: 원격 update 요청 0 · mutation 0 (dispatch 전 fail-closed)', upd === 0 && (await mutations(page)).length === 0, 'updateOps=' + upd);
+    check('버전 누락: DB 행·대시보드 레코드 status reviewed 그대로 · approved 0',
+      rowAfter.status === 'reviewed' && !rowAfter.workflow.approved && !!docAfter && docAfter.status === 'reviewed' && docAfter.updatedAt === '',
+      JSON.stringify({ dbStatus: rowAfter.status, dashStatus: docAfter && docAfter.status }));
+    check('버전 누락: 성공 표시 0 · "새로고침 후 다시 확인" 경고 안내', !hasToastSuccess(stAfter) && hasToastWarn(stAfter), JSON.stringify({ toast: stAfter.toast, cls: stAfter.toastCls }));
+    /* 직접 호출도 동일하게 fail-closed */
+    const direct = await page.evaluate(async () => {
+      const T = window.JSAP45.__test; window.__hseTest.resetLog();
+      const rec = { id: 'a-doc-1', origin: 'remote', ownerId: 'synth-user-A', status: 'reviewed', workflow: { history: [] } };
+      const r = await T.changeStatus(rec, 'approved', { accountSnapshot: T.accountSnapshot() });
+      return { r, status: rec.status, upd: window.__hseTest.ops('jsa_documents:update') };
+    });
+    check('버전 누락 직접 호출 → false · update 요청 0 · rec 상태 미변경', direct && direct.r === false && direct.upd === 0 && direct.status === 'reviewed', JSON.stringify(direct));
+    await ctx.close();
+    check('H16 페이지 JS 오류 0건', pageErrors.length === 0, pageErrors.slice(0, 2).join(' | '));
+  }
+
+  /* ======================================================================
+     H17. (R5) 타 소유자 / 역할 강등 차단 유지 (낙관적 잠금 추가 뒤에도)
+     ====================================================================== */
+  section('H17. (R5) 타 소유자 · 역할 강등 차단 유지');
+  {
+    const cfg = { authDelayMs: 60, session: SESS_A, role: 'member', rows: complianceRows({}) };
+    const { ctx, page, pageErrors } = await newPage(cfg, { 'hse.jsa.actors.v2.u.synth-user-A': A_ACTORS });
+    await page.goto(BASE + 'jsa.html', { waitUntil: 'domcontentloaded' });
+    await waitState(page, 'member', 'synth-user-A');
+    await waitMemberRole(page);
+    await openDash(page);
+    await sleep(120);
+    /* 타 소유자(B 문서) rec 를 A 세션으로 승인 시도 */
+    const other = await page.evaluate(async () => {
+      const T = window.JSAP45.__test; window.__hseTest.resetLog();
+      const rec = { id: 'b-doc-1', origin: 'remote', ownerId: 'synth-user-B', status: 'reviewed', workflow: { history: [] }, updatedAt: '2026-12-26T02:00:00Z' };
+      const r = await T.changeStatus(rec, 'approved', { accountSnapshot: T.accountSnapshot() });
+      return { r, status: rec.status, upd: window.__hseTest.ops('jsa_documents:update') };
+    });
+    const rowB = await rowOf(page, 'b-doc-1');
+    check('타 소유자(B) 문서 승인 시도 → false · update 0 · B 행 불변', other && other.r === false && other.upd === 0 && other.status === 'reviewed' && rowB.status === 'reviewed' && !rowB.workflow.approved, JSON.stringify({ other, rowB: rowB.status }));
+    /* 같은 UID 라도 역할 강등(member→pending) → 승인 차단 */
+    await page.evaluate(() => { const T = window.JSAP45.__test; window.__r5rec = T.dashState().docs.find((d) => d.id === 'a-doc-1'); window.__hseTest.resetLog(); });
+    await setRole(page, 'pending');
+    await waitRole(page, 'pending');
+    await sleep(80);
+    await page.evaluate(() => window.__hseTest.resetLog());
+    const down = await page.evaluate(async () => {
+      const T = window.JSAP45.__test;
+      const rec = window.__r5rec;
+      const r = await T.changeStatus(rec, 'approved', {});
+      return { r, status: rec.status, upd: window.__hseTest.ops('jsa_documents:update'), canAdmin: T.accountSnapshot().admin };
+    });
+    const rowA = await rowOf(page, 'a-doc-1');
+    check('역할 강등(member→pending) 뒤 승인 시도 → false · update 0 · A 행 reviewed 그대로',
+      down && down.r === false && down.upd === 0 && down.status === 'reviewed' && down.canAdmin === false && rowA.status === 'reviewed' && !rowA.workflow.approved,
+      JSON.stringify({ down, rowA: rowA.status }));
+    await ctx.close();
+    check('H17 페이지 JS 오류 0건', pageErrors.length === 0, pageErrors.slice(0, 2).join(' | '));
+  }
+
+  /* ======================================================================
+     H18. (R5 통합) jsa.html 에 PR89 법정 기록·racompliance-r2 마커 + PR79 p45 R5 캐시버스팅 공존
+     ====================================================================== */
+  section('H18. (R5 통합) PR #89 법정 기록 10필드·racompliance-r2 마커 + PR #79 jsa-p45 R5 캐시버스팅 공존');
+  {
+    const html = fs.readFileSync(path.join(ROOT, 'jsa.html'), 'utf8');
+    const raIds = ['fRaType', 'fRaDate', 'fRaOwner', 'fRaParticipants', 'fRaRep', 'fRaJoinMethod', 'fRaSharePlan', 'fRaShareResult', 'fRaShareTarget', 'fRaImproveDone'];
+    const miss = raIds.filter((id) => !new RegExp('id="' + id + '"').test(html));
+    check('PR #89 법정 기록 입력칸 10개 + raComplianceBox 유지', /id="raComplianceBox"/.test(html) && miss.length === 0, 'missing=' + JSON.stringify(miss));
+    check('PR #89 racompliance-r2 스크립트 마커 2개(jsa.js·jsa-eval.js) 유지',
+      /js\/jsa\.js\?v=20270101-racompliance-r2/.test(html) && /js\/jsa-eval\.js\?v=20270101-racompliance-r2/.test(html));
+    check('PR #79 jsa-p45.js 캐시버스팅 R5 마커 유지(중복 1개)', (html.match(/js\/jsa-p45\.js\?v=20270101-qa01-r5/g) || []).length === 1);
+    check('jsa.html 에 병합 충돌 마커 없음', !/^(<<<<<<< |=======$|>>>>>>> )/m.test(html));
   }
 } catch (e) {
   failed++;

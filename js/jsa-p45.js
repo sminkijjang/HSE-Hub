@@ -1613,10 +1613,20 @@
 
   var STATUS_NEXT = { reviewed: 1, approved: 1, rejected: 1, draft: 1 };
 
+  /* 낙관적 잠금(버전 조건) 불일치·버전 누락 — 성공으로 처리하지 않고 재조회를 안내한다.
+     UI·캐시·저장소는 어떤 것도 바꾸지 않는다. */
+  function staleVersionNotice() {
+    toast('문서가 그 사이 변경되었습니다. 최신 내용으로 새로고침 후 다시 확인해 주세요.', 'warn');
+  }
+
   /* 상태 변경 — 액션을 만든 시점의 (owner, accountEpoch) 스냅샷을 받아 await 전후와
      원격 쓰기 직전·직후에 현재 상태·권위 세션·레코드 소유자를 대조한다.
      하나라도 불일치·미확인·전환 중이면 조용히 false 를 돌려주고 어떤 변경·성공 표시·
-     캐시 갱신도 하지 않는다. */
+     캐시 갱신도 하지 않는다.
+     원격 문서는 읽을 때 확보한 버전(rec.updatedAt ← DB updated_at)을 UPDATE 조건
+     (id + user_id + updated_at)에 넣는 원자적 낙관적 잠금으로 최신 명단·이력의
+     lost-update 를 막는다. 버전 누락·0행(충돌)은 fail-closed 로 차단하고, 성공 시
+     반환된 새 updated_at 을 문서·캐시에 반영해 연속 전환도 안전하게 한다. */
   async function changeStatus(rec, next, opts) {
     opts = opts || {};
     if (!rec || !STATUS_NEXT[next]) return false;
@@ -1628,6 +1638,12 @@
     if (!recordOwnerCheck(rec, snap)) return false;            /* 소유자·권한 불일치 */
     if (rec.origin === 'remote' && (snap.kind !== 'member' || snap.admin !== true)) return false;
     if (rec.origin !== 'remote' && snap.kind !== 'guest') return false;
+    /* 원격 문서는 버전(updated_at)이 확인되지 않으면 어떤 요청도 보내지 않는다(fail-closed) */
+    var expectedUpdatedAt = '';
+    if (rec.origin === 'remote') {
+      expectedUpdatedAt = (typeof rec.updatedAt === 'string') ? rec.updatedAt : '';
+      if (!expectedUpdatedAt) { staleVersionNotice(); return false; }
+    }
     var cur = statusOf(rec);
     if (cur === next) { toast('이미 ' + STATUS[next].label + ' 상태입니다.', 'warn'); return false; }
     var actors = readActors();
@@ -1651,6 +1667,7 @@
     if (!wf.author) wf.author = actors.author || authName || '';
     addHistory(wf, cur, next, by, opts.reason || '');
 
+    var newUpdatedAt = '';
     if (rec.origin === 'remote') {
       var sb = await getClient();
       if (!stillAuthorized(snap)) return false;                 /* await 후: 세대·확정 권한 재확인 */
@@ -1664,15 +1681,26 @@
          이미 서버에 전달된 요청의 서버 쪽 반영(롤백)을 보장하지 않는다. 최종 차단은 서버 RLS·정책 몫이다. */
       var ctl = trackAccountOp((typeof AbortController !== 'undefined') ? new AbortController() : null);
       try {
+        /* 원자적 낙관적 잠금: 읽은 시점의 버전(updated_at)까지 WHERE 조건에 걸어,
+           그 사이 다른 저장·검토로 행이 바뀌었으면 0행(충돌)이 되어 덮어쓰지 않는다.
+           (jsa_documents_touch 트리거가 UPDATE 시 updated_at 을 now() 로 갱신) */
         var q = sb.from('jsa_documents').update({ status: next, workflow: wf })
-          .eq('id', rec.id).eq('user_id', snap.uid).select('id,status,workflow,user_id').single();
+          .eq('id', rec.id).eq('user_id', snap.uid).eq('updated_at', expectedUpdatedAt)
+          .select('id,status,workflow,user_id,updated_at');
         if (ctl && typeof q.abortSignal === 'function') q.abortSignal(ctl.signal);
         var r = await q;
         /* 응답 직후: 중단·세대 변경·권한 상실이면 어떤 로컬 상태·캐시·표시도 반영하지 않는다 */
         if ((ctl && ctl.signal.aborted) || !stillAuthorized(snap)) return false;
         if (r && r.error) throw new Error(r.error.message || 'DB 저장 실패');
-        if (!r || !r.data || !r.data.user_id || String(r.data.user_id) !== snap.uid) return false;
-        if (r.data.workflow && typeof r.data.workflow === 'object') wf = r.data.workflow;
+        var rowsUpd = (r && r.data) ? (Array.isArray(r.data) ? r.data : [r.data]) : [];
+        /* 0행 = 버전 불일치(더 최신 저장·검토 있음) 또는 RLS 차단 → fail-closed, UI/캐시 미변경 */
+        if (!rowsUpd.length) { staleVersionNotice(); return false; }
+        var rowUpd = rowsUpd[0];
+        if (!rowUpd || !rowUpd.user_id || String(rowUpd.user_id) !== snap.uid) return false;
+        /* 새 버전이 응답에 없으면 다음 전환의 잠금을 보장할 수 없으므로 성공으로 처리하지 않는다 */
+        newUpdatedAt = (typeof rowUpd.updated_at === 'string') ? rowUpd.updated_at : '';
+        if (!newUpdatedAt) { staleVersionNotice(); return false; }
+        if (rowUpd.workflow && typeof rowUpd.workflow === 'object') wf = rowUpd.workflow;
       } catch (eUpd) {
         if ((ctl && ctl.signal.aborted) || !stillAuthorized(snap)) return false;
         throw eUpd;
@@ -1686,15 +1714,17 @@
     if (!stillAuthorized(snap)) return false;
     rec.status = next;
     rec.workflow = wf;
+    if (newUpdatedAt) rec.updatedAt = newUpdatedAt;             /* 성공 시 새 버전을 문서에 반영 */
     if (window.JSA && JSA.state && Array.isArray(JSA.state.docs)) {
-      JSA.state.docs.forEach(function (d) { if (d.id === rec.id) { d.status = next; d.workflow = wf; } });
+      JSA.state.docs.forEach(function (d) { if (d.id === rec.id) { d.status = next; d.workflow = wf; if (newUpdatedAt) d.updatedAt = newUpdatedAt; } });
+      if (newUpdatedAt && JSA.state.current && JSA.state.current.id === rec.id) JSA.state.current.updatedAt = newUpdatedAt;
       /* 편집기에 같은 문서가 열려 있으면 그 문서도 같은 상태를 쓴다(편집기를 다시 열 필요 없음) */
       if (typeof JSA.applyStatusChange === 'function') JSA.applyStatusChange(rec.id, next, wf);
     }
-    if (rec.origin === 'remote') patchStorageRecord(rec.id, { status: next, workflow: wf }, snap);
+    if (rec.origin === 'remote') patchStorageRecord(rec.id, { status: next, workflow: wf, updatedAt: newUpdatedAt }, snap);
     var i;
     for (i = 0; i < dash.docs.length; i++) {
-      if (dash.docs[i].id === rec.id) { dash.docs[i].status = next; dash.docs[i].workflow = wf; }
+      if (dash.docs[i].id === rec.id) { dash.docs[i].status = next; dash.docs[i].workflow = wf; if (newUpdatedAt) dash.docs[i].updatedAt = newUpdatedAt; }
     }
     syncApprovalBar(true);
     stampSig = '';
