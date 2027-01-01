@@ -9,7 +9,7 @@
  *      공급자에게 전달된다 → HTTP 200 · 공급자 호출 ≥1 · 요청에 프레임 데이터 포함.
  *   B. 정상 텍스트 요청 기반 회귀: 시간 예산·헤지드·3단 폴백·BYOK·실패 계약을
  *      이미지 없는 정상 텍스트 요청(meta.taskName 등)으로 검사한다.
- *   C. 정적 계약: API 기본 헤지 대기값 9초(상세 1.8배) · 프론트 프레임 경량화 상수가 유지된다.
+ *   C. 정적 계약: API 기본 헤지 대기값 9초(상세도 같은 9초) · 프론트 프레임 경량화 상수가 유지된다.
  *
  * 가상 시계 + fetch 스텁으로 api/jsa-analyze.js 를 그대로 실행한다.
  * 2026-12-13 제보(20초 MP4 8프레임 → Gemini timeout · Groq budget · OpenRouter budget) 재현에서 출발.
@@ -249,12 +249,12 @@ t('헤지드 끄기(JSA_HEDGE_MS=0) → 예전처럼 Gemini 단계가 끝난 뒤
   assert.equal(I.out.hedged, undefined);
 });
 
-/* 상세 모드는 Gemini 정밀 결과를 더 기다린다(9초 × 1.8 ≈ 16.2초) */
+/* 2027-01-01 속도 진단(IMG_0422) — 상세 모드도 같은 9초에 Groq 을 띄운다(실측: Gemini 3.6-flash 상세 28.3초·45초 타임아웃, Groq 4.2~8.7초) */
 const J = await run({ body: Object.assign({}, TEXT_BODY, { detailLevel: 'detailed' }), gemini: { mode: 'hang' }, groq: { mode: 'ok' } });
-t('헤지드: 상세 모드는 1.8배(약 16초) 기다린 뒤 Groq', () => {
+t('헤지드: 상세 모드도 9초에 Groq 을 띄워 바로 끝난다', () => {
   assert.equal(J.out.provider, 'groq');
   assert.equal(J.out.hedged, true);
-  assert.ok(J.elapsed >= 15.5 && J.elapsed <= 17, J.elapsed + '초 걸림');
+  assert.ok(J.elapsed >= 8.5 && J.elapsed <= 9.6, J.elapsed + '초 걸림');
 });
 
 /* ================================================================ BYOK·실패 계약 */
@@ -308,7 +308,8 @@ console.log('\n[정적 계약 — 소스 상수]');
 t('API 기본 헤지 대기값이 9초로 단축돼 있다', () => {
   const a = fs.readFileSync(HANDLER, 'utf8');
   assert.match(a, /JSA_HEDGE_MS == null \? 9000 :/);
-  assert.match(a, /HEDGE_DETAILED_FACTOR\s*=\s*1\.8/);
+  assert.match(a, /HEDGE_DETAILED_FACTOR\s*=\s*1\.0/);
+  assert.match(fs.readFileSync(path.join(API_DIR, 'jsa-upgrade.js'), 'utf8'), /HEDGE_DETAILED_FACTOR\s*=\s*1\.0/);
   const u = fs.readFileSync(path.join(API_DIR, 'jsa-upgrade.js'), 'utf8');
   assert.match(u, /JSA_HEDGE_MS == null \? 9000 :/);
 });

@@ -81,9 +81,12 @@
     fourm: ['phase', 'task', 'm4', 'hazard', 'measure', 'score', 'grade'],
     custom: ['phase', 'task', 'hazard', 'measure', 'freq', 'sev', 'score', 'grade']
   };
+  /* 열 너비(%) — 합이 100이 안 되면 브라우저가 비율대로 늘려 채운다.
+     [2027-01-01 제보 IMG_0420·IMG_0421] 구분(7%)·등급(6%) 이 너무 좁아 「1. 작업 / 전」·「보 / 통」처럼
+     글자 중간에서 꺽였다. 구분·등급·빈도·강도를 조금 넓히고 작업·위험요인·감소 대책에서 그만큼 덜어 왔다. */
   var WIDTHS = {
-    phase: '7%', task: '16%', hazard: '20%', measure: '20%',
-    freq: '8%', sev: '8%', score: '6%', grade: '6%', residual: '6%', check: '8%', m4: '8%'
+    phase: '9%', task: '15%', hazard: '19%', measure: '18%',
+    freq: '8%', sev: '7.5%', score: '6%', grade: '6.5%', residual: '6%', check: '8%', m4: '8%'
   };
   var SCORE_FIELDS = { freq: 1, sev: 1, score: 1, grade: 1, residual: 1, check: 1, m4: 1 };
 

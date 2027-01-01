@@ -1666,6 +1666,9 @@
     if (opts.actual !== false) bits.push('<span data-ai-actual-provider="' + esc(act.actual) + '">실제 사용: <b>' + esc(act.actual) + '</b></span>');
     if (data && (data.ok || opts.withSource)) bits.push('<span data-ai-result-source="' + (act.mock ? 'mock' : 'live') + '">' + esc(act.sourceLabel) + '</span>');
     if (data && typeof data.fallbackOccurred === 'boolean') bits.push('<span data-ai-fallback-occurred="' + (fb ? 'true' : 'false') + '">자동 전환(폴백): <b>' + (fb ? '발생함' : '발생 안 함') + '</b></span>');
+    /* 2027-01-01 — 서버 hedged(첫 모델이 늦어 빠른 무료 모델을 병렬로 띄워 먼저 받음)는 위 폴백과 다른 사실이다.
+       폴백(내 키→서버 기본 AI)만 보면 '발생 안 함'으로 보여 실제 경로를 오해한다(IMG_0422 23.1초 진단). */
+    if (data && data.hedged === true) bits.push('<span data-ai-hedged="true">병렬 대체(헤지): <b>발생함</b></span>');
     if (cat) bits.push('<span data-ai-failure-category="' + esc(String(data.failureCategory)) + '">실패 범주: <b>' + esc(cat) + '</b></span>');
     return '<div data-ai-route-status="1" data-ai-route-snapshot="1" class="mt-1.5 text-[11px] leading-relaxed text-slate-600">' + bits.join(' · ') + '</div>';
   }
@@ -1896,7 +1899,8 @@
 
       setStatus('<b>' + MODES[level].icon + ' ' + MODES[level].name + ' 초안을 만들고 있습니다.</b> ' +
         (textOnly ? '사진 없이 가려진 작업정보·텍스트만으로 ' : (sendPhotos.length ? '사진 ' + sendPhotos.length + '장과 ' : '')) +
-        '작업정보를 분석합니다. 보통 5~25초 걸립니다. 화면을 닫지 마세요.');
+        '작업정보를 분석합니다. 보통 ' + (level === 'detailed' ? '10~25' : '5~15') + '초 걸립니다. ' +
+        '첫 모델이 늦으면 빠른 무료 모델을 함께 띄워 먼저 온 결과를 씁니다. 화면을 닫지 마세요.');
 
       /* ---- 전송 전 가림: 작업정보·사진 파일명을 브라우저에서 치환한 사본을 보낸다 ---- */
       var metaSent = maskMetaForSend(meta);
