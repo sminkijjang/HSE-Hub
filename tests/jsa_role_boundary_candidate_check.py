@@ -942,6 +942,83 @@ check("R5 클린 설치에서 사전 preflight(0객체)는 조기 반환(proceed
       preflight_decision(0, "", False) == "proceed")
 
 
+# ══════════════════════════════════════════════════════════════ 6-R6. R6 함수 인자명 일치 회귀 검사
+section("6-R6. R6 회귀 — preflight·postflight·rollback 의 jsa_draft_only_state 기대 인자 문자열 바이트 일치(#8270900606)")
+
+
+def _tuple_fields_after(body, anchor):
+    """anchor 뒤부터 괄호 깊이 0 의 쉼표로 나눈 SQL VALUES 필드 원문(작은따옴표 문자열 내부 쉼표·괄호는 무시)."""
+    if anchor not in body:
+        return []
+    i = body.index(anchor) + len(anchor)
+    fields, cur, depth, in_q = [], [], 0, False
+    while i < len(body):
+        ch = body[i]
+        if in_q:
+            cur.append(ch)
+            if ch == "'":
+                if i + 1 < len(body) and body[i + 1] == "'":
+                    cur.append("'")
+                    i += 2
+                    continue
+                in_q = False
+        elif ch == "'":
+            in_q = True
+            cur.append(ch)
+        elif ch == "(":
+            depth += 1
+            cur.append(ch)
+        elif ch == ")":
+            if depth == 0:
+                fields.append("".join(cur).strip())
+                break
+            depth -= 1
+            cur.append(ch)
+        elif ch == "," and depth == 0:
+            fields.append("".join(cur).strip())
+            cur = []
+        else:
+            cur.append(ch)
+        i += 1
+    return fields
+
+
+def draft_dargs_literal(body):
+    """DO 본문의 jsa_draft_only_state VALUES 행에서 dargs 필드의 문자열 리터럴 값을 그대로 꺼낸다.
+
+    두 행 배치를 모두 지원한다(값 순서가 다름):
+      · preflight/rollback: ('jsa_draft_only_state'::text, <sigtypes>, <dargs>, <argnames>, …) → dargs = anchor 뒤 1번째
+      · postflight:         (v_draft_fn, 'jsa_draft_only_state'::text, <dargs>, <retname>, …)     → dargs = anchor 뒤 0번째
+    """
+    anchor = "'jsa_draft_only_state'::text,"
+    if anchor not in body:
+        return None
+    pos = body.index(anchor)
+    before = body[body.rfind("(", 0, pos) + 1:pos].strip()
+    fields = _tuple_fields_after(body, anchor)
+    idx = 0 if before else 1
+    if len(fields) <= idx:
+        return None
+    m = re.fullmatch(r"'((?:[^']|'')*)'::text", fields[idx])
+    return m.group(1).replace("''", "'") if m else None
+
+
+R6_DARGS = {
+    "후보 preflight": draft_dargs_literal(cand_do),
+    "후보 postflight": draft_dargs_literal(cand_post_do),
+    "롤백 preflight": draft_dargs_literal(roll_do),
+}
+R6_FROM_DEF = (", ".join(f"{p.name} {names_of(p.argType.names)[-1]}" for p in (draft_fn.parameters or []))
+               if draft_fn is not None else None)
+R6_WANT = "p_status text, p_workflow jsonb"
+check("R6 회귀: jsa_draft_only_state 기대 인자 문자열이 후보 preflight·후보 postflight·롤백 preflight 3곳 모두 바이트 단위로 'p_status text, p_workflow jsonb' 와 일치(함수 정의의 인자명·타입에서 유도한 값과도 일치)",
+      R6_FROM_DEF == R6_WANT
+      and len(R6_DARGS) == 3
+      and all(v == R6_WANT for v in R6_DARGS.values())
+      and len(set(R6_DARGS.values())) == 1,
+      " / ".join(f"{k}={v!r}" for k, v in R6_DARGS.items()) + f" / 함수정의={R6_FROM_DEF!r}")
+
+
 # ══════════════════════════════════════════════════════════════ 7. 결정 매트릭스(정적 유도)
 section("7. 기준선 vs 후보 결정 매트릭스 — AST 에서 읽은 상수로 정적으로 유도(실행 아님)")
 APPROVED_ROLES = {"member", "admin", "super_admin"}

@@ -609,7 +609,7 @@ begin
      and mp.role in ('member', 'admin', 'super_admin')
    limit 1
 $src_role$::text),
-      (v_draft_fn, 'jsa_draft_only_state'::text, 'text, jsonb'::text, 'boolean'::text,
+      (v_draft_fn, 'jsa_draft_only_state'::text, 'p_status text, p_workflow jsonb'::text, 'boolean'::text,
        array['p_status', 'p_workflow']::text[], 'boolean'::regtype,
        $src_draft$
   select case

@@ -1,9 +1,10 @@
 # AI JSA 서버 역할 경계 후보 — `jsa_documents` 상태·워크플로 변경 (오프라인 초안)
 
-- 상태: **Draft 후보 R5 · 운영 DB 미적용 · `main` 미병합 · 비용 0원 · `RELEASE HOLD` 유지**
-- 작성일: 2027-01-01 (R2·R3·R4·R5 보완 2027-01-01)
+- 상태: **Draft 후보 R6(R5 + 1줄 수정) · 운영 DB 미적용 · `main` 미병합 · 비용 0원 · `RELEASE HOLD` 유지**
+- 작성일: 2027-01-01 (R2·R3·R4·R5·R6 보완 2027-01-01)
 - 기준: `sminkijjang/HSE-Hub` `main` `2aabb19` (2026-12-31) 에서 분기한 `pickle/jsa-server-role-boundary-candidate-20270101`
-- 지시 출처: `sminkijjang/HSE-Hub-AI-Collaboration` Issue #23 댓글 `#8262201759` (R1) + 릴리 R2 보완 요청 `#8262833498` (`OLD-TO-NEW GATE CORRECTION · HOLD`) + 릴리 R3 보완 요청 `#8264049435` (`ROLLBACK / MIGRATION PREFLIGHT GATE · TARGETED STATIC FOLLOW-UP`) + 릴리 R3 정적 지적 `#8264643422` (`PR88 R3 TARGETED PREFLIGHT INTAKE · ENGINE HOLD`) + 릴리 격리 엔진 결과 `#8270102597` (`PR88 R3 ACTUAL ISOLATED POSTGRESQL ENGINE · 21/26 · HOLD`) + 뮤즈 판정 `#8270131940` (중단 메시지 가독성) + 릴리 R4 실제 엔진 결과 `#8270544494` (`PR88 R4 ACTUAL ENGINE REPLAY · 27/29 · TWO CLEAN INSTALL ACL FAILURES · HOLD`) + 릴리 R4×PR #89 연동 회귀 `#8270613016` (`PR88 R4 × PR89 INTEGRATION REGRESSION · RA-COMPLIANCE-RLS-01 · HOLD · 0원`); 직전 릴리 권고 `#8263470664`(`SECURITY INVOKER` 검토 → R4 반영)
+- 지시 출처: `sminkijjang/HSE-Hub-AI-Collaboration` Issue #23 댓글 `#8262201759` (R1) + 릴리 R2 보완 요청 `#8262833498` (`OLD-TO-NEW GATE CORRECTION · HOLD`) + 릴리 R3 보완 요청 `#8264049435` (`ROLLBACK / MIGRATION PREFLIGHT GATE · TARGETED STATIC FOLLOW-UP`) + 릴리 R3 정적 지적 `#8264643422` (`PR88 R3 TARGETED PREFLIGHT INTAKE · ENGINE HOLD`) + 릴리 격리 엔진 결과 `#8270102597` (`PR88 R3 ACTUAL ISOLATED POSTGRESQL ENGINE · 21/26 · HOLD`) + 뮤즈 판정 `#8270131940` (중단 메시지 가독성) + 릴리 R4 실제 엔진 결과 `#8270544494` (`PR88 R4 ACTUAL ENGINE REPLAY · 27/29 · TWO CLEAN INSTALL ACL FAILURES · HOLD`) + 릴리 R4×PR #89 연동 회귀 `#8270613016` (`PR88 R4 × PR89 INTEGRATION REGRESSION · RA-COMPLIANCE-RLS-01 · HOLD · 0원`) + 릴리 R5 실제 엔진 결과 `#8270900606` (`PR88 R5 ACTUAL PG17.5 REPLAY · ONE LINE BLOCKER · DIAGNOSTIC 43/43 · HOLD · 0원`); 직전 릴리 권고 `#8263470664`(`SECURITY INVOKER` 검토 → R4 반영)
+- R6 1줄 수정(2027-01-01 · `#8270900606`): 사후 검증 `DO` 의 `jsa_draft_only_state` `VALUES` 행 dargs 가 `'text, jsonb'`(타입 시그니처만)라 실제 `pg_get_functiondef` 출력 `public.jsa_draft_only_state(p_status text, p_workflow jsonb)` 와 달라, 정상 클린 설치도 `pg_get_functiondef` 불일치로 중단되던 결함을 preflight·rollback 과 같은 `'p_status text, p_workflow jsonb'` 로 고쳤다(L612 1줄). 정적 회귀 검사 1건 추가 — preflight·후보 postflight·rollback 3곳의 `jsa_draft_only_state` 기대 인자 문자열이 바이트 단위로 같은지 확인. 그 밖의 변경 0(리팩터링·정책 완화 없음)
 - R5 통합 변경(2027-01-01 · `#8270544494` + `#8270613016` 동시 해결): ① **(A) 클린 설치 사후 ACL·유효 권한 결함** — 사전 preflight 가 `v_total = 0` 일 때 조기 반환하므로, DDL 실행 직후·COMMIT 직전 **같은 트랜잭션 안**에 사후 검증 `DO` 블록을 추가했다. `aclexplode` 직접 ACL(PUBLIC·anon·소유자/authenticated/service_role 외 임의 역할·GRANT OPTION 금지) + `has_function_privilege` 유효 권한(상속 포함: authenticated=true·anon=false·그 밖의 비슈퍼유저 역할=false)을 다시 검사하고, 하나라도 어긋나면 `RAISE EXCEPTION` → 트랜잭션 전체 롤백(**후보 객체 0개 잔존**). 무관한 역할·기본 권한(`ALTER DEFAULT PRIVILEGES`)은 바꾸지 않는다(읽기 전용). ② **(B) PR #88 R4 × PR #89(`39763122`) 연동 회귀 RA-COMPLIANCE-RLS-01** — PR #89 의 위험성평가 법정 기록은 `workflow.compliance` 에 저장된다(실제 PR #89 `RA_META_KEYS` 10키: `raType`·`raDate`·`raOwner`·`raParticipants`·`raRep`·`raJoinMethod`·`raSharePlan`·`raShareResult`·`raShareTarget`·`raImproveDone`, 값은 모두 문자열). `jsa_draft_only_state()` 의 「기본 초안 상태」 최상위 허용 키에 `compliance` 를 더하되, ① JSON 객체 ② 허용 키 10개뿐 ③ 값은 모두 JSON 문자열일 때만 인정한다. `approved`·`history`·`status`·`role`·`reviewer`·`rejected` 등 승인/반려/결재/이력/상태 키가 compliance 안팎에 섞이거나 비문자열·비객체이면 즉시 `false`. UPDATE `USING`(OLD)+`WITH CHECK`(NEW) 그대로 — **보호 OLD 행을 compliance-only 초안으로 덮는 공격 차단 100% 보존**. ③ 후보·롤백 preflight 의 `$src_draft$` 기대 본문·`pg_get_functiondef` 기대 원문을 새 본문과 정확히 동기화
 - R4 통합 변경: ① `pg_proc` 의미 속성 누락 7종(`proisstrict`·`proretset`·`prokind`·`proparallel`·`proleakproof`·`pronargdefaults`·`proargmodes`) 포함 모든 의미 속성·원본 `proconfig` text[](정확히 `ARRAY['search_path=public, pg_temp']`)·원본 `prosrc`·`pg_get_functiondef` 정확 대조 ② 정책식 `pg_get_expr` 원본 문자열(대소문자·따옴표·스키마·인자 보존) 정확 비교 + `pg_depend` 함수 OID 정체성 — 손실 정규화(lower·따옴표/공백/괄호 제거) 완전 제거 ③ `lower(proname)` 기준 오버로드·대소문자 변형(`public."JSA_CONFIRMED_ROLE"()`) 차단 ④ `public.jsa_confirmed_role()` **`SECURITY INVOKER` 전환** ⑤ `RAISE EXCEPTION` 에 불일치 항목·기대/실제·다음 조치 명시(뮤즈 `#8270131940`)
 - R3 변경(유지): 후보·롤백 SQL 에 **fail-closed 카탈로그 preflight `DO` 블록**(`pg_proc`·`pg_policy` 3상태 판별, 충돌 시 `RAISE EXCEPTION`·변경 0) · §11.2 실행 순서 교정(격리 U01~U25 먼저 → 운영 승인 → preflight/롤백 준비 → 적용) · U02/U17 충돌 시나리오
@@ -37,7 +38,7 @@
 
 **실행 검증 한계(먼저 밝힘)**: 이 환경에는 PostgreSQL 서버도 PGlite 도 없어(새 설치 금지) **실제 엔진에서의 RLS 실행 테스트 25건은
 실행하지 못했다**(§10). 실행한 것은 이미 설치된 PostgreSQL 파서(pglast 8.9)로 한 **구문 파싱 · AST 구조 계약 · 정적 매트릭스 유도 ·
-216조합 진리표 전수 · R3/R4/R5 preflight·사후 검증 계약 · R5 PR #89 compliance 매트릭스 · 문서 의미 정합 234개 항목**이다. 정적 통과는 SQL 의미(정책이 실제로 그렇게 동작하는지)의 증명이 **아니다**.
+216조합 진리표 전수 · R3/R4/R5 preflight·사후 검증 계약 · R5 PR #89 compliance 매트릭스 · R6 인자명 일치 회귀 · 문서 의미 정합 235개 항목**이다. 정적 통과는 SQL 의미(정책이 실제로 그렇게 동작하는지)의 증명이 **아니다**.
 
 ## 1. 범위와 금지 준수
 
@@ -48,6 +49,7 @@
 | R3 보완(릴리 `#8264049435`) | 후보·롤백 SQL fail-closed 카탈로그 preflight `DO` 블록(3상태·`RAISE EXCEPTION`·변경 0) · §11.2 순서 교정 · U02/U17 충돌 시나리오 |
 | R4 통합 보완(릴리 `#8264643422`·`#8270102597`, 뮤즈 `#8270131940`) | 누락 의미 속성 7종 포함 모든 `pg_proc` 속성 · `proconfig` 원본 `text[]` 정확 일치 · `pg_get_functiondef` 이중 대조 · `pg_get_expr` 원본 문자열 정확 비교(손실 정규화 제거) · `pg_depend` 함수 OID 정체성 · `lower(proname)` 변형/오버로드 차단 · `jsa_confirmed_role()` `SECURITY INVOKER` 전환 · 중단 메시지 가독성 |
 | R5 통합 보완(릴리 `#8270544494`·`#8270613016`) | (A) DDL 직후·COMMIT 전 사후 검증 `DO` 블록 — 직접 ACL(`aclexplode`)·유효 권한(`has_function_privilege`, 상속) fail-closed, 클린 설치 `anon→authenticated` 상속·`ALTER DEFAULT PRIVILEGES` extra_role 시 트랜잭션 롤백(후보 객체 0개), 역할·기본 권한 무변경 | (B) `workflow.compliance` 허용 — PR #89 `RA_META_KEYS` 10키(문자열 값만)·객체만, 승인/이력/상태 키 안팎 차단, 보호 OLD→compliance-only 초안 차단 보존, preflight 기대 본문·`pg_get_functiondef` 동기화 |
+| R6 1줄 수정(릴리 `#8270900606`) | 사후 검증 `DO` L612 `jsa_draft_only_state` `VALUES` dargs `'text, jsonb'` → `'p_status text, p_workflow jsonb'`(명명 인자, preflight·rollback 과 동일) + 정적 회귀 검사 1건(preflight·postflight·rollback 3곳 인자 문자열 바이트 일치). 다른 파일·정책 변화 0 |
 | 현재 소유자 CRUD·초안·자동저장·가져오기/내보내기 보존 | 기존 정책 4개·권한·클라이언트 무변경. 매트릭스 O1~O4·O10·O17 기준선=후보 |
 | 자기관리 표시 워크플로 ↔ 기업 결재(미승인) 분리 | §6 에 정의·경계·미승인 항목 명시. 결재 기능·표는 추가하지 않음 |
 | 현재 허용되는 초안/회원 흐름 특성화 | §4 (클라이언트 코드 줄 인용 + 기준선 정책 AST 특성화) |
@@ -65,9 +67,9 @@
 
 | 파일 | 내용 | sha256 |
 |---|---|---|
-| `supabase/candidates/jsa_documents_role_boundary_candidate.sql` | 함수 2개(`SECURITY INVOKER`) + RESTRICTIVE 정책 2개 + 함수 EXECUTE 회수/부여 + R3/R4 fail-closed 사전 preflight `DO` + **R5 DDL 이후·COMMIT 전 사후 검증 `DO`** (1 트랜잭션). R2: UPDATE `USING` OLD 보호 · `CASE` 가드. R5: `jsa_draft_only_state` `workflow.compliance` 허용 10키·문자열 값 | `271bfc82bf75fea60a047f7f5ef8daf7b16af95d09db9979dc0077ec268d90ab` |
+| `supabase/candidates/jsa_documents_role_boundary_candidate.sql` | 함수 2개(`SECURITY INVOKER`) + RESTRICTIVE 정책 2개 + 함수 EXECUTE 회수/부여 + R3/R4 fail-closed 사전 preflight `DO` + **R5 DDL 이후·COMMIT 전 사후 검증 `DO`** (1 트랜잭션). R2: UPDATE `USING` OLD 보호 · `CASE` 가드. R5: `jsa_draft_only_state` `workflow.compliance` 허용 10키·문자열 값. R6: 사후 검증 `VALUES` dargs L612 1줄(`p_status text, p_workflow jsonb`) | `843ba68b4812e0a7cb70e4ee0bd4933fbceb158fb645aa2a06ec7c68db1d67cb` |
 | `supabase/candidates/jsa_documents_role_boundary_candidate_rollback.sql` | R4 fail-closed 사전 preflight `DO`(적용 SQL 과 같은 엄격도, R5 `jsa_draft_only_state` 본문 동기화) 뒤 후보가 더한 정책 2개 → 함수 2개만 제거(불일치·부분 상태면 삭제 0건 중단). R5 사후 `DO` 없음 | `486d0257bda497fb66122ff2ae4a372704d38bad55897577ee72d6b32780e6e5` |
-| `tests/jsa_role_boundary_candidate_check.py` | 오프라인 정적 검증(pglast SQL/PL-pgSQL 파싱·AST 계약·정적 매트릭스·R2 USING/CASE AST·216조합 진리표·R3/R4 사전 preflight·R5 사후 검증 계약·R5 6역할×27 payload 매트릭스·문서 의미 정합). 실행 테스트 아님 | `66c5e8a562ffaa9f702734132af184082cf0e59adc6f30d9840013e6fcfba0f4` |
+| `tests/jsa_role_boundary_candidate_check.py` | 오프라인 정적 검증(pglast SQL/PL-pgSQL 파싱·AST 계약·정적 매트릭스·R2 USING/CASE AST·216조합 진리표·R3/R4 사전 preflight·R5 사후 검증 계약·R5 6역할×27 payload 매트릭스·R6 인자명 일치 회귀·문서 의미 정합). 실행 테스트 아님 | `1f026d8be29ee5478ab6a07776400c09fce5b6ef51cfc072482fe5e19c6255c8` |
 | `docs/jsa-role-boundary-candidate.md` | 이 문서 | — |
 
 기존 원문(`supabase/jsa_documents.sql`, `jsa_phase5_workflow.sql`, `jsa_eval_profiles.sql`, `member_roles.sql`, `supabase/README.md`)은
@@ -553,7 +555,7 @@ select d.id, d.user_id, coalesce(mp.role, '(프로필 없음)') as owner_role,
 
 ### 10.2 실행한 검증 — `python3 tests/jsa_role_boundary_candidate_check.py`
 
-결과: **통과 234 · 실패 0** (exit 0). 실행 테스트 25건은 「미실행」으로 별도 표시.
+결과: **통과 235 · 실패 0** (exit 0). 실행 테스트 25건은 「미실행」으로 별도 표시.
 
 검증 내용:
 
@@ -579,12 +581,13 @@ select d.id, d.user_id, coalesce(mp.role, '(프로필 없음)') as owner_role,
 10. **R3/R4 fail-closed preflight 계약** — 후보·롤백 SQL 각 1개 `DO` 블록 AST, `begin` 직후·모든 DDL/DROP 보다 먼저 실행, PL/pgSQL 구문 파싱, `RAISE EXCEPTION`(ELOG ERROR) 전부 exception 레벨, `pg_proc`·`pg_policy`·`pg_class`·`pg_namespace`·`pg_roles`·`pg_language`·`prosecdef`·`prosrc`·`proconfig`·`proowner`·`proacl`·`aclexplode`·`polpermissive`·`polcmd`·`polroles`·`polqual`·`polwithcheck`·`pg_get_expr` 점검, 3상태 표지·분기 임계값(0/4/불일치)·오버로드 차단, 읽기 전용(DDL/DML 없음), 3상태 정적 모델 5케이스, §11.2 순서 교정·U02/U17 충돌 시나리오 문서 정합. **R4 신규** — 누락 의미 속성 7종(`proisstrict`·`proretset`·`prokind`·`proparallel`·`proleakproof`·`pronargdefaults`·`proargmodes`)과 `prosecdef=false`·`proallargtypes`·`proargnames` 점검, `proconfig` 원본 `text[]` 정확 리터럴, `pg_get_expr` 정확 원본 문자열 2형태(대소문자·따옴표 보존), `pg_get_functiondef` 이중 대조, `pg_depend` 함수 OID 정체성, `has_function_privilege` 유효 ACL, `lower(proname)` 변형 차단, 손실 정규화 토큰(`lower(pg_get_expr`·`regexp_replace(pg_get_expr`·`p.proconfig[1]`) 0건, 기대 함수 본문 = 실제 함수 본문 **정확 원문**(`$src_role$`/`$src_draft$`), 중단 메시지의 불일치 항목·기대/실제·다음 조치 문구, R4 출처·회귀 5건·U02/U17 문서 정합.
 11. **R5 사후 ACL·유효 권한 검증 계약** — 후보에 `DO` 블록 정확히 2개(사전 preflight 는 `begin` 직후·모든 DDL 앞, 사후 검증은 마지막 DDL 직후·COMMIT 직전·같은 트랜잭션), 사후 검증 본문 PL/pgSQL 파싱·`RAISE EXCEPTION` exception 레벨, 읽기 전용, `aclexplode`/`acldefault`/`has_function_privilege`/`pg_roles`/`rolsuper`/`pg_get_expr`/`pg_get_functiondef`/`pg_depend`/`to_regprocedure`/`lower(pp.proname)`·후보 함수 2·정책 2 참조, 직접 ACL(PUBLIC·anon·임의 역할·GRANT OPTION 금지)·유효 권한(auth=true·anon=false·비슈퍼유저 임의 역할 순회 false), `불일치 항목`·`기대=`·`실제=`·`다음 조치`·`변경 0건(트랜잭션 롤백)`·`후보 객체 0개`, 순수 코드에 `ALTER DEFAULT PRIVILEGES`·역할 변경 0, 기대 함수 본문 정확 원문, 롤백은 사후 `DO` 없음. **클린 설치 정적 모델 6케이스** — 정상만 4객체 잔존(commit), `anon→authenticated` 상속·`ALTER DEFAULT PRIVILEGES` extra_role·임의 역할 유효 권한·auth 누락·정책 불일치는 abort → 트랜잭션 롤백(후보 객체 0개), 사전 preflight(0객체)는 조기 반환.
 12. **R5 `workflow.compliance` 계약·매트릭스** — PR #89 실제 `RA_META_KEYS` 10키·문자열 값만(§5.9), §7.2 payload 27종(기존 8 + 신규 19)·safe 기대값 = 모델 판정, 6역할 × 27 payload = 162셀×INSERT/UPDATE(승인 162판정 허용, 미확인은 E1~E3·C1~C4 7종 42판정만 허용·20종 120판정 거부), 보호 OLD 3 × NEW 2 × 6역할 = 36셀(승인 18 허용·미확인 18 거부), 미확인 compliance 초안 수정 허용·승인 키 추가 거부. 문서 R5 의미 정합.
-13. 미실행 목록 출력.
+13. **R6 인자명 일치 회귀** — 후보 preflight·후보 postflight·롤백 preflight 3곳의 `jsa_draft_only_state` `VALUES` 행에서 dargs 문자열 리터럴을 꺼내(작은따옴표·괄호 보존 파서) 셋 모두 바이트 단위로 `p_status text, p_workflow jsonb` 와 같고, `jsa_draft_only_state` 함수 정의의 인자명·타입에서 유도한 문자열과도 같은지 검사한다. R5 의 `'text, jsonb'`(L612)로 되돌리면 이 검사가 실패하는 것을 확인했다(234 통과·1 실패 → 수정 후 235 통과·0 실패).
+14. 미실행 목록 출력.
 
 ### 10.3 실행하지 못한 테스트 (미실행 — 통과로 세지 않음)
 
 사유: 이 머신에는 PostgreSQL 서버·PGlite 없음, 새 패키지 설치 금지, 실제 DB·자격증명 접속 금지.
-(릴리 클라우드에는 무료 격리 PGlite 0.3.14 가 준비되어 `#8270102597` 에서 R3 를 21/26 로 실행했고, `#8270544494` 에서 R4 를 27/29 로 실행했으며, R5 는 그 재실행(클린 설치 2건·compliance 포함)을 요청한다.)
+(릴리 클라우드에는 무료 격리 PGlite 0.3.14 가 준비되어 `#8270102597` 에서 R3 를 21/26 로 실행했고, `#8270544494` 에서 R4 를 27/29 로 실행했다. R5 실제 재실행 `#8270900606`(PG 17.5)은 정상 클린 설치가 L612 dargs 1줄 결함으로 중단되어 12/29 로 집계됐고, 릴리는 진단용 사본에서 그 1줄만 고쳐 **43/43 그룹 PASS**(사전 29그룹·클린 설치 ACL 2건·6역할×27 payload×INSERT/UPDATE 324판정·보호 OLD 36판정 포함)를 확인했다. R6 exact head 의 재실행을 요청한다.)
 다음은 격리 PGlite 또는 무료 로컬 PostgreSQL 에서 **합성 격리 DB**로 실행해야 할 항목이다. (검증 스크립트가 같은 목록을 출력한다.)
 
 - [U01] 기준선 `jsa_documents.sql` → `jsa_phase5_workflow.sql` → `member_roles.sql` 적용 뒤 후보 적용(문법·의존성)
@@ -616,7 +619,7 @@ select d.id, d.user_id, coalesce(mp.role, '(프로필 없음)') as owner_role,
 **미실행이 남기는 미확정**: PG 15~18 의 RESTRICTIVE 정책 결합 의미(이 설계의 핵심 가정)와 UPDATE `USING`(OLD) 필터가
 0행으로 끝나는지, `CASE` 가드(중첩 CASE 포함)가 비객체·NULL workflow·비객체 compliance 에서 실제로 예외 없이 false 를 돌려주는지, 그리고 R3/R4 `DO` preflight 가
 실제 카탈로그에서 clean / exact / partial·unknown collision·회귀 5건을 구분해 변경 0으로 중단하는지는 문서·파서로만 확인했고 실행으로
-확인하지 않았다. 릴리 R4 실제 엔진(`#8270544494`, PG 17.5)은 기존 26/26·INVOKER 6역할·R3 회귀 5건을 PASS 로 확인했고, R4×PR #89(`#8270613016`, PG 19.0)는 R4 정상 매트릭스 285/285 PASS 와 compliance 6건 42501 거부를 확인했다. R5 의 **사후 검증 블록**(클린 설치 anon 상속·`ALTER DEFAULT PRIVILEGES` extra_role → 롤백 후 후보 객체 0개)과 **PR #89 compliance 허용**(U23·U24)·6역할×27 payload(U25)는 아직 어떤 실제 엔진에서도 실행하지 않았다(PG 17.5 WASM 에서 `pg_get_expr`·`pg_get_functiondef` 원본 문자열 형식·`has_function_privilege` 상속 의미도 함께 확인 필요). 실행 전에는 「검증 완료」로 부르지 않는다. 릴리 클라우드 PGlite 로 U01~U25(R4 회귀 5건·R5 클린 설치 2건·compliance 포함)를 돌려 통과시키는 것이 다음 관문이다.
+확인하지 않았다. 릴리 R4 실제 엔진(`#8270544494`, PG 17.5)은 기존 26/26·INVOKER 6역할·R3 회귀 5건을 PASS 로 확인했고, R4×PR #89(`#8270613016`, PG 19.0)는 R4 정상 매트릭스 285/285 PASS 와 compliance 6건 42501 거부를 확인했다. R5 의 **사후 검증 블록**(클린 설치 anon 상속·`ALTER DEFAULT PRIVILEGES` extra_role → 롤백 후 후보 객체 0개)과 **PR #89 compliance 허용**(U23·U24)·6역할×27 payload(U25)는 아직 어떤 실제 엔진에서도 실행하지 않았다(PG 17.5 WASM 에서 `pg_get_expr`·`pg_get_functiondef` 원본 문자열 형식·`has_function_privilege` 상속 의미도 함께 확인 필요). 실행 전에는 「검증 완료」로 부르지 않는다. 릴리 클라우드 PGlite 로 U01~U25(R4 회귀 5건·R5 클린 설치 2건·compliance 포함)를 돌려 통과시키는 것이 다음 관문이다. 릴리 R5 실제 재실행(`#8270900606`, PG 17.5)은 후보 SQL L612 dargs 1줄 결함으로 정상 클린 설치가 중단됐고, 진단 사본에서 그 1줄만 고쳐 43/43 그룹 PASS 를 확인했으며 R6 exact head 재실행을 요청했다. 수정 후 후보 SQL sha256 `843ba68b…` 은 릴리 진단 사본 해시와 정확히 같다.
 
 ## 11. 핀과 롤백 계획
 
