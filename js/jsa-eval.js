@@ -1049,8 +1049,37 @@
      PR #55 의 「회사 표준 문서 분석」은 사진·스캔 PDF 의 픽셀을 그대로 보냈다.
      보내기 전에 브라우저에서 회사명·부서·이름·연락처·얼굴만 덮는다 —
      기법·척도·등급·계산식처럼 AI 가 읽어야 하는 글자는 그대로 남긴다. */
+  /* SEC-06 FOLLOW-UP R2 — 가림 결과 한 장의 보수적 상태('ok' = 자동 가림 확인).
+     'ok' 는 결과가 있고 · 오류·부분 OFF(ocr_off 포함)·unverified·textUnverified 가 모두 없으며 ·
+     가림 엔진이 실제로 돈 것이 확인될 때만. 결과 없음(out=null)·엔진 없음·판단 불가는 모두 'unverified'. */
+  function evalMaskStateOf(m) {
+    if (!m || typeof m !== 'object') return 'unverified';
+    if (m.error) return 'unverified';
+    if (m.unverified !== false || m.textUnverified !== false) return 'unverified';
+    var eng = String(m.engine == null ? '' : m.engine);
+    if (!eng || eng === 'none' || eng === 'off' || eng === 'loading' || eng === 'idle') return 'unverified';
+    return 'ok';
+  }
+  /* 동의 시점의 이미지 묶음·내용 해시·가림 상태 스냅샷 */
+  function evalImageDigest(im) {
+    var s = String((im && (im.data != null ? im.data : im.b64)) || '');
+    var h = 2166136261;
+    for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return s.length + ':' + (h >>> 0).toString(16) + ':' + String((im && im.mimeType) || '');
+  }
+  function evalImageSnapshot(images, states) {
+    var arr = images || [];
+    var st = states || [];
+    return Object.freeze({ count: arr.length, sig: arr.map(function (im, i) { return (st[i] === 'ok' ? 'ok' : 'unverified') + '/' + evalImageDigest(im); }).join('|') });
+  }
+  function evalImageSnapshotSame(snap, images, states) {
+    if (!snap) return false;
+    var now = evalImageSnapshot(images, states);
+    return now.count === snap.count && now.sig === snap.sig;
+  }
   async function maskStandardImages(images) {
-    var info = { total: images.length, masked: 0, regions: 0, faces: 0, error: '', off: false };
+    var states = images.map(function () { return 'unverified'; });   /* 확인되기 전에는 모두 미확인 */
+    var info = { total: images.length, masked: 0, regions: 0, faces: 0, error: '', off: false, verified: 0, unverified: images.length, states: states };
     var R = window.JSARedact;
     if (!R || !R.maskDocDataUrl) { info.error = 'no_engine'; return info; }
     try { if (R.retryText) R.retryText(); } catch (e) { /* ignore */ }
@@ -1069,7 +1098,12 @@
       info.faces += out.faces || 0;
       if (out.error === 'ocr_unavailable') info.error = 'ocr_unavailable';
       else if (out.error && out.error !== 'ocr_off' && !info.error) info.error = out.error;
+      /* R2 — 장별 상태: 얼굴만 가려지고 글자 OCR 가 꺼진 부분 OFF(ocr_off), unverified·textUnverified·오류·
+         엔진 없음은 절대 'ok' 로 올리지 않는다. */
+      states[i] = evalMaskStateOf(out);
     }
+    info.verified = states.filter(function (s) { return s === 'ok'; }).length;
+    info.unverified = images.length - info.verified;
     return info;
   }
 
@@ -1128,6 +1162,11 @@
     var usingKey=route==='byok'&&(!!p.userKey||!!(s&&s.hasKey&&s.route==='byok'));
     var routeLabel=route==='free'?'사이트 기본 무료 AI':'개인 API 키(BYOK'+(provider?' · 내 '+stdProviderName(provider)+' 키':' · 키 미등록')+')';
     return Object.freeze({route:route,routeLabel:routeLabel,label:routeLabel,provider:provider,usingKey:usingKey,fallbackOptIn:fallbackOptIn});
+  }
+  /* 경로 스냅샷 비교(동의 시점 stdRouteSnapshot ↔ 요청 직전 snapshot) — 키 원문 없음 */
+  function evalRouteSnapshotSame(a,b){
+    if(!a||!b)return false;
+    return String(a.route||'')===String(b.route||'')&&String(a.provider||'')===String(b.provider||'')&&!!a.usingKey===!!b.usingKey&&!!a.fallbackOptIn===!!b.fallbackOptIn;
   }
   function stdActualInfo(data,snap){
     data=data||{};
@@ -1238,9 +1277,15 @@
         if(pendingStandard!==p||staleStd())return;
         p.preview=images.map(function(x){return Object.assign({},x);});
       }
-      /* SEC-06 FOLLOW-UP — 이미지 전송 직전 확인. 취소하면 이미지·요청을 보내지 않는다(fail-closed). */
+      /* SEC-06 FOLLOW-UP — 이미지 전송 직전 확인. 취소하면 이미지·요청을 보내지 않는다(fail-closed).
+         R2 — 장별 보수적 가림 상태(states)로 미확인 장수를 세고, 동의 시점의 이미지 묶음·내용 해시·
+         가림 상태·공급자 경로를 고정한다. Await 뒤에 달라졌으면 보내지 않는다. */
+      var stdImgSnap=null,preRoute=null;
       if(!textOnly&&images.length){
-        var imgList=images.map(function(){return {maskState:((imgMask&&!imgMask.error&&!imgMask.off)?'ok':'unverified')};});
+        var imgStates=(imgMask&&imgMask.states)?imgMask.states:[];
+        var imgList=images.map(function(_x,i){return {maskState:(imgStates[i]==='ok')?'ok':'unverified'};});
+        stdImgSnap=evalImageSnapshot(images,imgStates);
+        try{preRoute=stdRouteSnapshot(checkedKeyPayload());}catch(_e){preRoute=null;}
         var gateFn=(window.JSA&&typeof window.JSA.confirmImageSend==='function')?window.JSA.confirmImageSend:evalConfirmImageSend;
         if(!gateFn('표준 문서',imgList)){
           setStdStatus('<b>표준 문서 이미지 전송을 취소했습니다.</b> 이미지는 전송하지 않았습니다. <button type="button" onclick="window.JSAEval && JSAEval.retryStandardTextOnly && JSAEval.retryStandardTextOnly()" class="ml-1 px-2 py-0.5 rounded bg-amber-600 text-white font-bold text-[11px]">이미지 없이 텍스트만으로 분석</button>','warn');
@@ -1266,6 +1311,19 @@
       var stdKp=checkedKeyPayload();
       Object.assign(body,stdKp);
       var stdRoute=stdRouteSnapshot(stdKp);
+      /* R2 — 동의 시점과 이미지 내용·가림 상태·경로가 다르면 전송을 중단한다 */
+      if(stdImgSnap){
+        if(!evalImageSnapshotSame(stdImgSnap,images,imgMask&&imgMask.states)){
+          setStdStatus('<b>전송 동의 후 문서 이미지가 바뀌어 전송을 중단했습니다.</b> 이미지는 전송하지 않았습니다. 다시 시도해 주세요.','warn');
+          toast('동의 후 문서 이미지가 바뀌어 전송을 중단했습니다.','warn');
+          return;
+        }
+        if(preRoute&&!evalRouteSnapshotSame(preRoute,stdRoute)){
+          setStdStatus('<b>전송 동의 후 AI 경로가 바뀌어 전송을 중단했습니다.</b> 이미지는 전송하지 않았습니다. 바뀐 경로로 다시 동의해 주세요.','warn');
+          toast('동의 후 AI 경로가 바뀌어 전송을 중단했습니다.','warn');
+          return;
+        }
+      }
       if (staleStd()) return;
       var resp = await fetch(API_STD, { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, authHeaders()), body: JSON.stringify(body), signal: ctl ? ctl.signal : undefined });
       var data = null;

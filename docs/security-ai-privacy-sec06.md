@@ -423,3 +423,41 @@
 - 자동 가림(얼굴·글자 OCR)은 누락 가능 — 확인 창이 미확인 장수를 알리고 사용자가 「가리기」로 직접 확인하는 것을 전제로 한다.
 - 배포 시 서버와 정적 JS 를 함께 반영해야 한다 — 구버전 캐시 클라이언트의 이미지 요청은 `422 image_consent_required` 로 fail-closed 된다(이미지 미전송, 텍스트만 분석은 가능).
 - 공급자 정책(SEC-13/14)·실제 외부 전송/유출 여부·실브라우저 로그인 E2E 는 미검증. 운영 DB/키/배포/`main` 병합 0, `RELEASE HOLD` 유지.
+
+---
+
+## 15. SEC-06 FOLLOW-UP R2 — 이미지별 보수적 가림 표기 · 동의 직후 불변 스냅샷 (2027-01-02, 오프라인 후보)
+
+- 계기: `sminkijjang/HSE-Hub-AI-Collaboration#34` 댓글 `#8301602339`(릴리 독립 표적 검증, `a65a88a` HOLD) — 결함 2건 재현 보고.
+- 기준: `a65a88a011d2414263d87ac815f9a02c4c39a3e7` (브랜치 `pickle/sec06-followup-image-consent-alignment-20270102`). 최소 변경 R2 커밋.
+- 범위: **OFFLINE CANDIDATE ONLY** — 실제 사진/영상·외부 AI·운영 DB/키·운영 배포·`main` 병합 0, `RELEASE HOLD` 유지. A안 정책(미확인도 명시 경고 뒤 사용자 동의 시 전송, 취소·텍스트 대체 유지) 그대로.
+
+### 15-1. R2-1 — 가림 결과 한 장의 상태는 보수적으로만 'ok'
+
+- `js/jsa.js` `maskResultState(m)` · `sendImageStateOf(p)` · `js/jsa-eval.js` `evalMaskStateOf(m)` · `js/jsa-p45.js` `p45MaskStateOf(m)` —
+  한 장이 **'ok'(자동 가림 확인)** 가 되려면 ① 결과 객체가 있고 ② `error` 없음(부분 OFF `ocr_off`·`text_off`·`ocr_unavailable` 포함) ③ `unverified === false` ④ `textUnverified === false` ⑤ `engine` 이 비어 있지 않고 `none/off/loading/idle` 이 아닐 때뿐. `out=null`·예외·필드 누락(가림 꺼짐 조기 반환 모양)·판단 불가는 모두 **'unverified'**.
+- `js/jsa-eval.js` `maskStandardImages`: 집계 `error/off` 만 보던 것을 **장별 `states[]`**(확인되기 전 모두 'unverified', 위 기준으로만 'ok') + `verified/unverified` 수로 바꿈. 확인 창 목록은 이 `states[]` 를 그대로 쓴다.
+- `js/jsa.js` `maskPhotoForSend`: `mr.error||unverified||textUnverified` → `maskResultState(mr)`. 결과 없음·가림 꺼짐·엔진 없음도 'unverified'.
+- `js/jsa.js` 문서 업그레이드: `addMaskInfo` 가 `ocr_off`·`unverified`·`textUnverified`·결과 없음·엔진 없음을 `unverified` 로 집계(`verified/unverified`), `maskUpDocImages` 가 장마다 `p.maskState` 를 남김(가림 꺼짐·엔진 없음·out=null 포함), 확인 창은 이 장별 `maskState` 를 쓴다. `renderUpDocImages` 배지도 같은 기준.
+- `js/jsa-p45.js` `maskFramePeople`: `mr=null`·부분 OFF·`unverified`·`textUnverified`·엔진 없음 → 'unverified' (이전 'ok' 잔존 금지). 사람 자동 가림이 꺼져 있으면 'unverified'.
+
+### 15-2. R2-2 — 동의 직후 payload·경로 불변 스냅샷 + 변경 시 전송 중단
+
+- `imageSendSnapshot` — confirm 직전에 이미지 **장수·장별 내용 해시(fnv1a+길이)·가림 상태·가림 영역 수**를 서명으로 고정. `routeSnapshotSame` — 동의 시점 `selectedRouteInfo()` 와 요청 직전 `routeSnapshot(kp)`(무료↔BYOK·공급자·키 사용·폴백 동의) 비교. 계정 `accountToken()`·`state.docEpoch` 도 동의 시점 기준으로 비교.
+- `js/jsa.js` analyze: confirm 직전 스냅샷 → `await prepareNewDocNo()` 뒤 계정/문서 세대·사진 묶음(같은 장수 내용 변경 포함) 검증 → `keyPayload()` 뒤 경로 검증. 하나라도 다르면 상태 안내 후 **fetch 0**. 사진 0장으로 동의 없이 진행된 뒤 사진이 추가돼도 중단.
+- `js/jsa.js` 사진별 일괄 `batchGenerateAll`: 동의 시 항목별 스냅샷·경로·계정/문서 세대 고정. `await ensureDocsLoaded()` 뒤와 항목마다(429 대기 뒤 재시도 포함) 검증 — 바뀐 항목부터 남은 요청을 보내지 않고 실행 상태 해제.
+- `js/jsa.js` runUpgrade: 동의 시점 스냅샷·경로·계정을 fetch 직전에 검증.
+- `js/jsa-eval.js` analyzeStandard: 장별 상태·이미지 내용 해시·`stdRouteSnapshot` 비교를 fetch 직전에 검증.
+- `js/jsa-p45.js` runVideoAnalyze: 프레임 묶음·내용 해시·가림 상태·`docEpoch` 를 confirm 직전에 고정해 fetch 직전에 검증(확인↔전송 사이 await 없음. kp 는 confirm 전에 캡처한 값을 그대로 실음).
+
+### 15-3. 검증 (오프라인 VM · 가상 base64만 · Node v22.14.0)
+
+- 신규 `tests/sec06-followup-r2-boundary.test.mjs` **65/65 PASS** — 혼합 2장, 얼굴 ON/OCR OFF(부분 OFF), `textUnverified:true`, `unverified:true`, `engine` null, `out=null`/예외, 가림 꺼짐, 같은 장수·같은 길이 내용 변경(same-count), 다른 사진으로 교체, 경로 변경(무료→BYOK), 계정 epoch 무효화, 취소, 사진 0장 뒤 추가. 기준 `a65a88a`: 42/65 실패로 결함 재현.
+- 회귀: `sec06-followup-image-consent-client` 32/32 · `sec06-followup-image-consent-server` 26/26 · `ai-privacy-sec06` 86/86 · `ai-privacy-sec06-fix1` 37/37 · `ai-privacy-sec06-fix2` 12/12 · `jsa-quality-check` 91/91 · `jsa-detailed-coverage-check` 82/82 · `jsa-sec06-fix1-front` 40/40 · `jsa-sec06-fix2-front` 88/88 · `jsa-ra-compliance-20270101` 118/118 · `jsa-quality-store-check` 14/14 · `jsa-account-isolation-p0` 334/335(기준과 동일한 기존 실패 1건).
+- 기존 환경 실패 유지(코드 변경 무관, 기준과 동일 목록): `jsa-ai-budget` 5/28 · `jsa-upgrade-budget` 0/18 (`HSE_AI_PERSISTENT_LIMIT` 미설정 503). 브라우저 회귀(`jsa-redaction` 등)는 Playwright 미설치로 미실행.
+
+### 15-4. 한계 (과장 금지)
+
+- 스냅샷·확인 창은 **클라이언트 측 장치**다. `imageConsent` 는 여전히 클라이언트 신고값이며, 서버는 "사람이 실제로 클릭했다"거나 "동의한 그 바이트가 올라왔다"를 암호학적으로 증명하지 못한다(서버는 개수·형식만 검사).
+- 같은 장수 내용 변경·경로 변경은 **동의와 전송 사이**(await 구간)의 변조를 막는 것이 목적이며, 동일 출처 스크립트·개발자도구를 쥔 사용자 스스로를 상대로 한 보증이 아니다.
+- 실제 세션·요청에 묶이는 서버 측 동의 기록·감사 로그 설계는 별도 검토(운영 DB 변경 없음). 자동 가림 누락 가능성·공급자 정책(SEC-13/14) 미검증은 14-4 와 동일.

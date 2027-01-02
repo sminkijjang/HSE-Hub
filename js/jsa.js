@@ -564,15 +564,28 @@
      2026-12-21 제품 결정(사진·영상 유지) 이후 이미지는 브라우저 가림 사본이 외부 AI로 실제 전송된다.
      사용자가 전송 직전 확인 창에서 가림을 확인하고 동의한 경우에만 이미지와 imageConsent 를 싣는다.
      취소하면 요청을 보내지 않는다(fail-closed). 텍스트만 있는 요청은 이 관문을 거치지 않는다. */
+  /* SEC-06 FOLLOW-UP R2 — 가림 결과 한 장의 보수적 상태('ok' = 자동 가림 확인).
+     'ok' 는 결과가 있고 · 오류·부분 OFF(ocr_off 포함)·unverified·textUnverified 가 모두 없으며 ·
+     가림 엔진이 실제로 돈 것이 확인될 때만. 결과 없음(out=null)·엔진 없음·판단 불가는 모두 'unverified'. */
+  function maskResultState(m) {
+    if (!m || typeof m !== 'object') return 'unverified';
+    if (m.error) return 'unverified';
+    if (m.unverified !== false || m.textUnverified !== false) return 'unverified';
+    var eng = String(m.engine == null ? '' : m.engine);
+    if (!eng || eng === 'none' || eng === 'off' || eng === 'loading' || eng === 'idle') return 'unverified';
+    return 'ok';
+  }
+  /* 전송 목록의 이미지 한 장 상태 — 명시 maskState 가 있을 때만 믿고, 없으면 mask 결과를 같은 기준으로 판정 */
+  function sendImageStateOf(p) {
+    if (!p || typeof p !== 'object') return 'unverified';
+    if (p.maskState === 'ok' || p.maskState === 'unverified') return p.maskState;
+    if (p.mask) return maskResultState(p.mask);
+    return 'unverified';
+  }
   function imageSendStats(list) {
     var arr = list || [];
     var unverified = 0;
-    arr.forEach(function (p) {
-      if (!p) return;
-      var st = p.maskState;
-      if (!st && p.mask) st = (p.mask.unverified || p.mask.error) ? 'unverified' : 'ok';
-      if (st !== 'ok') unverified++;
-    });
+    arr.forEach(function (p) { if (sendImageStateOf(p) !== 'ok') unverified++; });
     return { count: arr.length, unverified: unverified };
   }
   function confirmImageSend(label, list) {
@@ -595,8 +608,39 @@
     if (!arr.length) return undefined;
     return { v: 1, acknowledged: true, maskReviewed: true, images: arr.length };
   }
+  /* SEC-06 FOLLOW-UP R2 — 동의 시점의 이미지 묶음·내용 해시·가림 상태 스냅샷.
+     confirm 직후 await 사이에 같은 장수로 내용이 바뀌거나 가림 상태가 달라지면 승인 범위를 벗어난다. */
+  function imgDigestOf(p) {
+    var b = p ? ((p.b64 !== undefined && p.b64 !== null) ? p.b64 : p.data) : '';
+    var s = String(b == null ? '' : b);
+    return s.length + ':' + fnv1a(s);
+  }
+  function imageSendSnapshot(list) {
+    var arr = list || [];
+    var sig = arr.map(function (p) {
+      return sendImageStateOf(p) + '/' + (((p && p.regions) || []).length) + '/' + imgDigestOf(p);
+    }).join('|');
+    return Object.freeze({ count: arr.length, sig: sig });
+  }
+  function imageSendSnapshotSame(snap, list) {
+    if (!snap) return false;
+    var now = imageSendSnapshot(list);
+    return now.count === snap.count && now.sig === snap.sig;
+  }
+  /* 경로 스냅샷 비교(동의 시점 selectedRouteInfo ↔ 요청 직전 routeSnapshot) — 키 원문 없음 */
+  function routeSnapshotSame(a, b) {
+    if (!a || !b) return false;
+    var af = (a.fallbackOptIn !== undefined) ? a.fallbackOptIn : a.fallbackToServer;
+    var bf = (b.fallbackOptIn !== undefined) ? b.fallbackOptIn : b.fallbackToServer;
+    return String(a.route || '') === String(b.route || '') &&
+      String(a.provider || '') === String(b.provider || '') &&
+      !!a.usingKey === !!b.usingKey && !!af === !!bf;
+  }
   JSA.confirmImageSend = confirmImageSend;
   JSA.imageConsentOf = imageConsentOf;
+  JSA.maskResultState = maskResultState;
+  JSA.sendImageStateOf = sendImageStateOf;
+  JSA.imageSendSnapshot = imageSendSnapshot;
 
   /* ------------------------------------- 전송 전 민감정보 가림 (js/jsa-redact.js)
      AI 로 보내는 사본에만 적용한다 — 화면·PDF·저장 문서의 값은 원본 그대로다. */
@@ -1344,7 +1388,8 @@
     if (!(rr.isPersonOn && rr.isPersonOn()) && !(rr.isTextOn && rr.isTextOn())) return Object.assign({}, enc, { maskGate: '자동 가림 꺼짐', maskState: 'unverified' });
     try {
       var mr = await rr.maskDataUrl(enc.dataUrl, { w: enc.w, h: enc.h });
-      var unv = !!(mr && (mr.error || mr.unverified || mr.textUnverified));
+      /* R2 — 결과 없음(out=null)·오류·부분 OFF(ocr_off 등)·unverified·textUnverified·엔진 없음은 모두 'unverified' */
+      var unv = maskResultState(mr) !== 'ok';
       if (mr && mr.masked) {
         return {
           dataUrl: mr.dataUrl, b64: mr.b64, w: mr.w, h: mr.h,
@@ -1909,7 +1954,12 @@
       $('fTaskName').focus();
       return;
     }
-    /* SEC-06 FOLLOW-UP — 이미지 전송 직전 확인. 취소하면 이미지·요청을 보내지 않는다(fail-closed). */
+    /* SEC-06 FOLLOW-UP — 이미지 전송 직전 확인. 취소하면 이미지·요청을 보내지 않는다(fail-closed).
+       R2 — 확인 창이 보여 준 이미지 묶음·내용 해시·가림 상태·공급자 경로·계정/문서 세대를 그 시점에 고정한다. */
+    var imgSnap = sendPhotos.length ? imageSendSnapshot(sendPhotos) : null;
+    var imgRoute0 = sendPhotos.length ? selectedRouteInfo() : null;
+    var imgAcct0 = accountToken();
+    var imgEpoch0 = state.docEpoch;
     if (sendPhotos.length && !confirmImageSend('새 JSA', sendPhotos)) {
       setStatus('<b>이미지 전송을 취소했습니다.</b> 사진·영상 프레임은 전송하지 않았습니다. ' +
         (meta.taskName
@@ -1944,6 +1994,28 @@
       }
       if (!meta.docNo) { $('fDocNo').value = autoDocNo(); meta = readForm(); }
 
+      /* SEC-06 FOLLOW-UP R2 — 동의 직후 await 사이에 계정·문서 세대·사진 내용·가림 상태가 바뀌면
+         승인 범위 밖이므로 이미지를 보내지 않는다(같은 장수로 내용만 바뀐 경우 포함). */
+      if (!textOnly) {
+        if (imgSnap) {
+          if (!accountStillValid(imgAcct0) || state.docEpoch !== imgEpoch0) {
+            setStatus('<b>전송 동의 후 계정 또는 문서가 바뀌어 이미지 전송을 중단했습니다.</b> 사진은 전송하지 않았습니다. 같은 계정·문서에서 다시 시도해 주세요.', 'warn');
+            toast('동의 후 계정·문서가 바뀌어 이미지 전송을 중단했습니다.', 'warn');
+            return;
+          }
+          if (!imageSendSnapshotSame(imgSnap, state.photos)) {
+            setStatus('<b>전송 동의 후 사진 내용·가림 상태가 바뀌어 이미지 전송을 중단했습니다.</b> 사진은 전송하지 않았습니다. 바뀐 내용으로 다시 시도해 주세요.', 'warn');
+            toast('동의 후 사진이 바뀌어 이미지 전송을 중단했습니다.', 'warn');
+            return;
+          }
+        } else if (state.photos.length) {
+          setStatus('<b>전송 동의 없이 사진이 추가되어 전송을 중단했습니다.</b> 사진은 전송하지 않았습니다. 다시 시도해 주세요.', 'warn');
+          toast('동의 없이 사진이 추가되어 전송을 중단했습니다.', 'warn');
+          return;
+        }
+        sendPhotos = state.photos;
+      }
+
       setStatus('<b>' + MODES[level].icon + ' ' + MODES[level].name + ' 초안을 만들고 있습니다.</b> ' +
         (textOnly ? '사진 없이 가려진 작업정보·텍스트만으로 ' : (sendPhotos.length ? '사진 ' + sendPhotos.length + '장과 ' : '')) +
         '작업정보를 분석합니다. 보통 ' + (level === 'detailed' ? '10~25' : '5~15') + '초 걸립니다. ' +
@@ -1961,6 +2033,12 @@
       /* 요청 시작 시점: 전송 payload 와 같은 순간의 불변 경로 스냅샷을 캡처한다(응답 표시는 이 스냅샷만 사용) */
       var reqKp = keyPayload();
       var reqRoute = routeSnapshot(reqKp);
+      /* R2 — 동의 후 AI 경로(무료↔BYOK·공급자·폴백 동의)가 바뀌었으면 보내지 않는다 */
+      if (imgSnap && !routeSnapshotSame(imgRoute0, reqRoute)) {
+        setStatus('<b>전송 동의 후 AI 경로가 바뀌어 이미지 전송을 중단했습니다.</b> 사진은 전송하지 않았습니다. 바뀐 경로로 다시 동의해 주세요.', 'warn');
+        toast('동의 후 AI 경로가 바뀌어 전송을 중단했습니다.', 'warn');
+        return;
+      }
       var res = await fetch(CFG.api, {
         method: 'POST',
         headers: Object.assign({ 'Content-Type': 'application/json' }, authHeaders()),
@@ -7210,17 +7288,30 @@
     var items = batchItems();
     var queue = (indices || []).filter(function (i) { return !!items[i]; });
     if (!queue.length) { toast('생성할 작업을 1개 이상 골라 주세요.', 'err'); return; }
-    /* SEC-06 FOLLOW-UP — 사진이 실리는 일괄 요청은 묶어서 전송 직전 확인 1회. 취소하면 요청 0건. */
+    /* SEC-06 FOLLOW-UP — 사진이 실리는 일괄 요청은 묶어서 전송 직전 확인 1회. 취소하면 요청 0건.
+       R2 — 동의 시점의 이미지별 내용 해시·가림 상태·공급자 경로·계정/문서 세대를 고정한다. */
+    var acct = accountToken();
     var batchImgItems = textOnly ? [] : queue.map(function (i) { return items[i]; }).filter(function (it) { return it && it.photo && !it.doc; });
-    if (batchImgItems.length && !confirmImageSend('사진별 JSA 일괄', batchImgItems.map(function (it) { return it.photo; }))) {
-      batchSetStatus('<b>이미지 전송을 취소했습니다.</b> 사진 ' + batchImgItems.length + '장은 전송하지 않았습니다. 사진 없이 텍스트만으로 만들려면 사진을 빼거나 각 항목을 직접 작성해 주세요.', 'warn');
-      toast('이미지 전송을 취소했습니다 — 사진은 전송하지 않았습니다.', 'warn');
-      return;
+    var batchImgSnap = null;
+    if (batchImgItems.length) {
+      var snapByItem = new Map();
+      batchImgItems.forEach(function (it) { snapByItem.set(it, imageSendSnapshot([it.photo])); });
+      batchImgSnap = { route: selectedRouteInfo(), acct: acct, epoch: state.docEpoch, items: snapByItem };
+      if (!confirmImageSend('사진별 JSA 일괄', batchImgItems.map(function (it) { return it.photo; }))) {
+        batchSetStatus('<b>이미지 전송을 취소했습니다.</b> 사진 ' + batchImgItems.length + '장은 전송하지 않았습니다. 사진 없이 텍스트만으로 만들려면 사진을 빼거나 각 항목을 직접 작성해 주세요.', 'warn');
+        toast('이미지 전송을 취소했습니다 — 사진은 전송하지 않았습니다.', 'warn');
+        return;
+      }
+      /* 동의 직후(같은 확인 창 안에서) 계정·문서가 바뀌었으면 요청을 보내지 않는다 */
+      if (!accountStillValid(batchImgSnap.acct) || state.docEpoch !== batchImgSnap.epoch) {
+        batchSetStatus('<b>전송 동의 후 계정 또는 문서가 바뀌어 일괄 이미지 전송을 중단했습니다.</b> 사진은 전송하지 않았습니다. 다시 시도해 주세요.', 'warn');
+        toast('동의 후 계정·문서가 바뀌어 전송을 중단했습니다.', 'warn');
+        return;
+      }
     }
     pendingBatchTextOnly=null;
     state.batch.running = true;
     state.batch.stop = false;
-    var acct = accountToken();
     /* R7 P1 — 계정·문서 세대(docEpoch)·목록 세대(gen)·이 실행(runId)·같은 목록 객체를 캡처한다.
        같은 계정에서 openRecord/clearDocScopedState 로 목록·문서가 비워지면 다음 AI 요청·detached 문서 생성 없이 즉시 중단. */
     var runGen = currentBatchGen();
@@ -7247,6 +7338,24 @@
     var batchFallback = false;
     await ensureDocsLoaded();
     if (!runValid()) return;
+    /* R2 — 동의한 사진 묶음·내용·가림 상태·경로·계정/문서 세대가 그대로일 때만 보낸다 */
+    var batchImageSendBlock = function (it) {
+      if (textOnly || !it || !it.photo) return '';
+      if (!batchImgSnap) return '전송 동의 없이 사진이 추가되어 일괄 이미지 전송을 중단했습니다.';
+      if (!accountStillValid(batchImgSnap.acct) || state.docEpoch !== batchImgSnap.epoch) return '전송 동의 후 계정 또는 문서가 바뀌어 일괄 이미지 전송을 중단했습니다.';
+      if (!imageSendSnapshotSame(batchImgSnap.items.get(it), [it.photo])) return '전송 동의 후 사진 내용·가림 상태가 바뀌어 일괄 이미지 전송을 중단했습니다.';
+      if (!routeSnapshotSame(batchImgSnap.route, selectedRouteInfo())) return '전송 동의 후 AI 경로가 바뀌어 일괄 이미지 전송을 중단했습니다.';
+      return '';
+    };
+    var abortBatchImageSend = function (why) {
+      state.batch.running = false;
+      if (btn) btn.disabled = false;
+      if (stopBtn) stopBtn.classList.add('hidden');
+      batchSetStatus('<b>' + esc(why) + '</b> 남은 사진은 전송하지 않았습니다. 바뀐 내용으로 다시 시도해 주세요.', 'warn');
+      toast('동의 후 이미지·경로가 바뀌어 일괄 전송을 중단했습니다.', 'warn');
+      renderBatchTasks();
+      paintBatchSelection();
+    };
     var nos = batchDocNos(queue.length);
     var done = 0, okCount = 0, failCount = 0, limitEnd = false, stopped = false;
     batchSetStatus('<b>JSA 초안을 1건씩 만들고 있습니다.</b> 무료 AI 한도·시간 초과를 피하려고 순차로 요청합니다. 화면을 닫지 마세요.');
@@ -7257,6 +7366,9 @@
       var it = items[queue[k]];
       if (!it) continue;
       if (it.doc) { done++; paintBatchProgress(done, queue.length, it, null, 0, batchQueueStats(queue, items)); continue; }
+
+      var batchImgBlock = batchImageSendBlock(it);
+      if (batchImgBlock) { abortBatchImageSend(batchImgBlock); return; }
 
       var meta = batchItemMeta(base, it);
       if (!it.meta || !trim(it.meta.docNo || '')) meta.docNo = nos[k] || meta.docNo;
@@ -7274,6 +7386,8 @@
         paintBatchProgress(done, queue.length, it, 'limit', wait, batchQueueStats(queue, items));
         await batchSleep(wait * 1000);
         if (!runValid()) return;
+        var batchImgBlock2 = batchImageSendBlock(it);
+        if (batchImgBlock2) { abortBatchImageSend(batchImgBlock2); return; }
         r = await batchRequest(meta, (!textOnly&&it.photo) ? [it.photo] : [], it.level || level);
         if (!runValid()) return;
         tries++;
@@ -8606,7 +8720,7 @@
     }
     box.innerHTML = state.upDocImages.map(function (p, i) {
       var tag = p.source === 'scan' ? '스캔 ' + (p.page || '') + '쪽' : '문서 사진';
-      var maskUnv = !!(p.mask && (p.mask.error || p.mask.unverified || p.mask.textUnverified || p.mask.textError));
+      var maskUnv = !!(p.mask && maskResultState(p.mask) !== 'ok');
       var maskTag = p.mask
         ? (maskUnv
           ? '<span class="chip bg-rose-100 text-rose-800 border border-rose-300 text-[9px] font-bold" data-docmask="unverified">가림 일부 미확인 — 직접 확인 필요</span>'
@@ -9257,29 +9371,40 @@
     ]);
   }
 
+  /* SEC-06 FOLLOW-UP R2 — 한 장 상태를 보수적으로 집계한다.
+     ocr_off(글자 가림 OFF)·unverified·textUnverified·오류·결과 없음·엔진 없음은 모두 'unverified' 로 센다. */
   function addMaskInfo(acc, m) {
-    if (!m) return;
+    if (!m) { acc.unverified = (acc.unverified || 0) + 1; return; }
     if (m.masked || m.count) acc.masked++;
     acc.regions += m.count || 0;
     acc.faces += m.faces || 0;
     acc.text += m.text || 0;
     acc.kept += m.keptCount || 0;
     acc.engine = acc.engine || m.engine || '';
+    if (maskResultState(m) === 'ok') acc.verified = (acc.verified || 0) + 1;
+    else acc.unverified = (acc.unverified || 0) + 1;
     if (m.error === 'ocr_unavailable') acc.error = 'ocr_unavailable';
     else if (m.error && m.error !== 'ocr_off' && !acc.error) acc.error = m.error;
+    else if (m.error === 'ocr_off' && !acc.error) acc.error = 'ocr_off';
   }
 
   /* 업그레이드 문서 이미지 전장(최대 5장)을 가린다. 결과는 목록 썸네일에 그대로 보인다. */
   async function maskUpDocImages() {
     var list = state.upDocImages || [];
-    var info = { total: list.length, masked: 0, regions: 0, faces: 0, text: 0, kept: 0, engine: '', error: '', off: false, changed: false };
+    var info = { total: list.length, masked: 0, regions: 0, faces: 0, text: 0, kept: 0, engine: '', error: '', off: false, changed: false, verified: 0, unverified: 0 };
     if (!list.length) return info;
     var r = redact();
-    if (!r || !r.maskDocDataUrl) { info.error = 'no_engine'; return info; }
+    if (!r || !r.maskDocDataUrl) {
+      info.error = 'no_engine'; info.unverified = list.length;
+      list.forEach(function (p) { if (p) p.maskState = 'unverified'; });
+      return info;
+    }
     if (!redactOn() && !r.isPersonOn() && !r.isTextOn()) {
       /* 가림을 모두 끄면 사용자가 고른 대로 원본을 보낸다 — 미리 가려 둔 사본을 원본으로 되돌린다 */
       info.off = true;
+      info.unverified = list.length;
       list.forEach(function (p) {
+        if (p) p.maskState = 'unverified';
         if (!p || !p.origB64) return;
         p.b64 = p.origB64;
         p.dataUrl = p.origDataUrl;
@@ -9295,16 +9420,17 @@
     var sig = docMaskSig();
     for (var i = 0; i < list.length; i++) {
       var p = list[i];
-      if (!p || !p.b64) continue;
+      if (!p || !p.b64) { if (p) p.maskState = 'unverified'; info.unverified++; continue; }
       /* 원본은 한 번만 기억해 둔다 — 설정을 바꾸면 원본에서 다시 가린다(모자이크는 되돌릴 수 없다) */
       if (!p.origB64) { p.origB64 = p.b64; p.origDataUrl = p.dataUrl; p.origW = p.w; p.origH = p.h; }
-      if (p.mask && p.mask.sig === sig) { addMaskInfo(info, p.mask); continue; }
+      if (p.mask && p.mask.sig === sig) { p.maskState = maskResultState(p.mask); addMaskInfo(info, p.mask); continue; }
       setUpgStatus('<b>문서 이미지에서 개인정보를 가리는 중입니다…</b> (' + (i + 1) + '/' + list.length + '장) 회사명·부서·이름·전화·얼굴만 덮고 작업내용·위험요인 글자는 남깁니다.', 'busy');
       var out = null;
       try { out = await r.maskDocDataUrl(p.origDataUrl, { w: p.origW, h: p.origH, form: null }); } catch (e) { out = null; }
-      if (!out) { info.error = info.error || 'mask_failed'; continue; }
+      if (!out) { p.maskState = 'unverified'; info.error = info.error || 'mask_failed'; addMaskInfo(info, null); continue; }
       out.sig = sig;
       p.mask = out;
+      p.maskState = maskResultState(out);
       if (out.masked && out.b64) {
         p.b64 = out.b64; p.dataUrl = out.dataUrl;
         p.w = out.w || p.w; p.h = out.h || p.h;
@@ -9427,15 +9553,16 @@
       });
       var photos = skipImages ? [] : state.upPhotos.map(function (p) { return { name: p.name, mimeType: p.mimeType, data: p.b64 }; });
 
-      /* SEC-06 FOLLOW-UP — 문서 이미지·현장 사진도 전송 직전 확인. 취소하면 이미지·요청을 보내지 않는다. */
+      /* SEC-06 FOLLOW-UP R2 — 문서 이미지·현장 사진도 전송 직전 확인. 이미지별 보수적 상태(maskState)로 집계하고,
+         동의 시점의 이미지 묶음·내용 해시·가림 상태·공급자 경로·계정을 고정한다. 취소·변경 시 전송하지 않는다. */
       var upgImgList = [];
       if (!skipImages) {
-        state.upDocImages.forEach(function (p) {
-          var unv = !!(docMask && (docMask.error || docMask.off)) || !!(p && p.mask && (p.mask.unverified || p.mask.error));
-          upgImgList.push({ maskState: unv ? 'unverified' : 'ok' });
-        });
-        state.upPhotos.forEach(function (p) { upgImgList.push({ maskState: (p && p.maskState) || 'unverified' }); });
+        state.upDocImages.forEach(function (p) { upgImgList.push({ maskState: sendImageStateOf(p) }); });
+        state.upPhotos.forEach(function (p) { upgImgList.push({ maskState: sendImageStateOf(p) }); });
       }
+      var upgSnap = upgImgList.length ? imageSendSnapshot(state.upDocImages.concat(state.upPhotos)) : null;
+      var upgAcct0 = accountToken();
+      var upgRoute0 = selectedRouteInfo();
       if (upgImgList.length && !confirmImageSend('기존 JSA 진단·개선', upgImgList)) {
         setUpgStatus('<b>이미지 전송을 취소했습니다.</b> 문서 이미지·현장 사진은 전송하지 않았습니다. ' +
           (raw.length >= 40
@@ -9461,6 +9588,24 @@
       /* 업그레이드 요청 시작 시점: 전송 payload 와 같은 순간의 불변 경로 스냅샷 */
       var upKp = keyPayload();
       var upRoute = routeSnapshot(upKp);
+      /* R2 — 동의 시점과 이미지 내용·가림 상태·경로·계정이 다르면 전송을 중단한다 */
+      if (upgSnap) {
+        if (!imageSendSnapshotSame(upgSnap, state.upDocImages.concat(state.upPhotos))) {
+          setUpgStatus('<b>전송 동의 후 문서 이미지·현장 사진이 바뀌어 전송을 중단했습니다.</b> 이미지는 전송하지 않았습니다. 바뀐 내용으로 다시 실행해 주세요.', 'warn');
+          toast('동의 후 이미지가 바뀌어 전송을 중단했습니다.', 'warn');
+          return;
+        }
+        if (!accountStillValid(upgAcct0)) {
+          setUpgStatus('<b>전송 동의 후 계정이 바뀌어 전송을 중단했습니다.</b> 이미지는 전송하지 않았습니다. 다시 시도해 주세요.', 'warn');
+          toast('동의 후 계정이 바뀌어 전송을 중단했습니다.', 'warn');
+          return;
+        }
+        if (!routeSnapshotSame(upgRoute0, upRoute)) {
+          setUpgStatus('<b>전송 동의 후 AI 경로가 바뀌어 전송을 중단했습니다.</b> 이미지는 전송하지 않았습니다. 바뀐 경로로 다시 동의해 주세요.', 'warn');
+          toast('동의 후 AI 경로가 바뀌어 전송을 중단했습니다.', 'warn');
+          return;
+        }
+      }
       /* [2026-12-29 릴리 R6 P0] 이번 요청에 보내는 원본 항목 스냅샷 — 응답의 역방향 커버리지 대조 기준 */
       var upSrcSent = upgradeSourceItems();
       var upSrcTotal = upSourceInfo.total;

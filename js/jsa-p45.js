@@ -941,15 +941,39 @@
   }
 
   /* 프레임 한 장 — 브라우저 안에서 사람(정면·측면)을 찾아 픽셀을 모자이크한다(AI 호출 없음).
-     가림 확인 상태를 f.maskState 에 남긴다(ok / unverified) — 전송 전 확인 창의 미확인 경고에 쓴다. */
+     가림 확인 상태를 f.maskState 에 남긴다(ok / unverified) — 전송 전 확인 창의 미확인 경고에 쓴다.
+     R2 — 결과 없음·오류·부분 OFF(ocr_off 등)·unverified·textUnverified·엔진 없음은 모두 'unverified'.
+     이전에 'ok' 였어도 이번 자동 가림이 확인되지 않으면 덮어쓴다(이전 ok 잔존 금지). */
+  function p45MaskStateOf(m) {
+    if (!m || typeof m !== 'object') return 'unverified';
+    if (m.error) return 'unverified';
+    if (m.unverified !== false || m.textUnverified !== false) return 'unverified';
+    var eng = String(m.engine == null ? '' : m.engine);
+    if (!eng || eng === 'none' || eng === 'off' || eng === 'loading' || eng === 'idle') return 'unverified';
+    return 'ok';
+  }
+  function p45Digest(f) {
+    var s = String((f && (f.b64 != null ? f.b64 : f.data)) || '');
+    var h = 2166136261;
+    for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return s.length + ':' + (h >>> 0).toString(16) + ':' + String((f && f.ts) || '');
+  }
+  function p45FrameSnapshot(frames) {
+    var arr = frames || [];
+    return Object.freeze({ count: arr.length, sig: arr.map(function (f) { return ((f && f.maskState === 'ok') ? 'ok' : 'unverified') + '/' + (((f && f.regions) || []).length) + '/' + p45Digest(f); }).join('|') });
+  }
+  function p45FrameSnapshotSame(snap, frames) {
+    if (!snap) return false;
+    var now = p45FrameSnapshot(frames);
+    return now.count === snap.count && now.sig === snap.sig;
+  }
   async function maskFramePeople(f) {
     var r = window.JSARedact;
     if (!f || !f.b64) return f;
-    if (!r || !r.isPersonOn || !r.isPersonOn()) { f.maskState = f.maskState || 'unverified'; return f; }
+    if (!r || !r.isPersonOn || !r.isPersonOn() || typeof r.maskDataUrl !== 'function') { f.maskState = 'unverified'; return f; }
     try {
       var mr = await r.maskDataUrl('data:image/jpeg;base64,' + f.b64, { w: f.w, h: f.h, quality: CFG.frameQuality });
-      if (mr && (mr.error || mr.unverified || mr.textUnverified)) f.maskState = 'unverified';
-      else if (!f.maskState) f.maskState = 'ok';
+      f.maskState = p45MaskStateOf(mr) === 'ok' ? 'ok' : 'unverified';
       if (mr && mr.masked) {
         f.b64 = mr.b64;
         f.regions = mr.regions || [];
@@ -1218,13 +1242,22 @@
     }
 
     var kp;try{kp=checkedKeyPayload();}catch(_){setVStatus('내 AI 키 상태를 확인하지 못했습니다. 자동 전환하지 않습니다.','warn');return;}
-    /* SEC-06 FOLLOW-UP — 프레임 전송 직전 확인. 취소하면 프레임·요청을 보내지 않는다(fail-closed). */
+    /* SEC-06 FOLLOW-UP — 프레임 전송 직전 확인. 취소하면 프레임·요청을 보내지 않는다(fail-closed).
+       R2 — 확인 창이 보여 준 프레임 묶음·내용 해시·가림 상태·문서 세대를 그 시점에 고정한다. */
+    var frameSnap = (!textOnly && V.frames.length) ? p45FrameSnapshot(V.frames) : null;
+    var frameEpoch0 = (window.JSA && JSA.state) ? JSA.state.docEpoch : 0;
     if (!textOnly && V.frames.length) {
       var gateFn = (window.JSA && typeof window.JSA.confirmImageSend === 'function') ? window.JSA.confirmImageSend : p45ConfirmImageSend;
       var frameList = V.frames.map(function (f) { return { maskState: (f && f.maskState) || 'unverified' }; });
       if (!gateFn('영상 프레임', frameList)) {
         setVStatus('<b>영상 프레임 전송을 취소했습니다.</b> 프레임은 전송하지 않았습니다. 프레임 없이 분석하려면 「텍스트만으로 분석」을 이용하거나 프레임을 확인한 뒤 다시 시도해 주세요.', 'warn');
         toast('영상 프레임 전송을 취소했습니다 — 전송하지 않았습니다.', 'warn');
+        return;
+      }
+      /* 동의 뒤 프레임 내용·가림 상태·문서 세대가 바뀌었으면 보내지 않는다 */
+      if (!p45FrameSnapshotSame(frameSnap, V.frames) || ((window.JSA && JSA.state) ? JSA.state.docEpoch : 0) !== frameEpoch0) {
+        setVStatus('<b>전송 동의 후 프레임 내용·가림 상태 또는 문서가 바뀌어 전송을 중단했습니다.</b> 프레임은 전송하지 않았습니다. 다시 시도해 주세요.', 'warn');
+        toast('동의 후 프레임이 바뀌어 전송을 중단했습니다.', 'warn');
         return;
       }
     }
