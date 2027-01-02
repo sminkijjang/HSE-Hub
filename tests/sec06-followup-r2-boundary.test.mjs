@@ -165,6 +165,7 @@ function makeJsaEnv(fetchImpl, opts = {}) {
   const byok = mkByok();
   const redact = {
     isOn() { return true; }, isPersonOn() { return true; }, isTextOn() { return true; }, refresh() {},
+    maskPolicySig() { return 'ft'; },
     maskMeta(meta) { return { meta: meta, hits: {}, total: 0, map: {} }; },
     maskMetaForSend(meta) { return { meta: meta, hits: {}, total: 0, map: {} }; },
     maskText(t) { return { text: t, hits: {}, total: 0 }; },
@@ -214,7 +215,7 @@ function makeJsaEnv(fetchImpl, opts = {}) {
 const photo = (name, over = {}) => Object.assign({
   name: name || 'virtual-scene.jpg', mimeType: 'image/jpeg', b64: VIRTUAL_B64,
   dataUrl: 'data:image/jpeg;base64,' + VIRTUAL_B64, w: 100, h: 100, sizeKB: 1,
-  regions: [], masked: true, keptCount: 0, maskGate: '자동 가림 결과', maskState: 'ok'
+  regions: [], masked: true, keptCount: 0, maskGate: '자동 가림 결과', maskState: 'ok', maskSig: 'ft'
 }, over);
 const docImg = (name, over = {}) => Object.assign({
   name: name || 'virtual-existing-jsa-scan.png', b64: VIRTUAL_B64,
@@ -319,6 +320,7 @@ function makeP45Env(fetchImpl, opts = {}) {
   };
   const redact = {
     isOn() { return true; }, isPersonOn() { return true; }, isTextOn() { return true; }, refresh() {},
+    maskPolicySig() { return 'ft'; },
     maskMeta(meta) { return { meta: meta, hits: {}, total: 0, map: {} }; },
     maskText(t) { return { text: t, hits: {}, total: 0 }; },
     maskDataUrl: async (d) => maskOk({ dataUrl: d, masked: true, regions: [{ x: 1, y: 1, w: 2, h: 2 }], faces: 1, text: 0 }),
@@ -738,7 +740,7 @@ section('E) js/jsa-eval.js 표준 문서 — 장별 상태(states) · 부분 OFF
 /* ================================================================ F. jsa-p45 영상 */
 section('F) js/jsa-p45.js 영상 — mr 없음/부분 OFF·이전 ok 잔존 제거 · 스냅샷');
 {
-  const frame = (i, over = {}) => Object.assign({ b64: VIRTUAL_B64, ts: '00:0' + i, t: i, w: 100, h: 100, kb: 1, thumb: 'data:image/jpeg;base64,' + VIRTUAL_B64, regions: [], masked: true, maskState: 'ok' }, over);
+  const frame = (i, over = {}) => Object.assign({ b64: VIRTUAL_B64, ts: '00:0' + i, t: i, w: 100, h: 100, kb: 1, thumb: 'data:image/jpeg;base64,' + VIRTUAL_B64, regions: [], masked: true, maskState: 'ok', maskSig: 'ft' }, over);
   /* F-1 mr=null → 이전 ok 여도 unverified */
   {
     const env = makeP45Env(async () => ({ status: 200, body: { ok: true, result: ANALYZE_PHOTO, model: 'stub', ms: 9, detailLevel: 'simple' } }));

@@ -953,16 +953,19 @@
     if (!eng || eng === 'none' || eng === 'off' || eng === 'loading' || eng === 'idle') return 'unverified';
     return 'ok';
   }
-  /* R3 — 캐시된 프레임의 'ok' 는 그때의 가림 정책 서명과 현재 설정이 같을 때만 인정한다(설정 변경 뒤 옛 ok 상속 금지). */
+  /* R3 — 캐시된 프레임의 'ok' 는 그때의 가림 정책 서명과 현재 설정이 같을 때만 인정한다(설정 변경 뒤 옛 ok 상속 금지).
+     R4 — 'ok'(자동 가림 확인)는 서명이 있고 현재 정책 서명과 정확히 일치할 때만. 서명이 없는 구버전(legacy) 'ok'·
+     서명 불일치·현재 서명 확인 불가는 'unverified'. 'manual'(수동 가림 저장)도 서명이 맞을 때만 표기한다. */
   function p45FrameStateOf(f) {
     if (!f || typeof f !== 'object') return 'unverified';
-    var st = (f.maskState === 'ok' || f.maskState === 'unverified') ? f.maskState : 'unverified';
-    if (st === 'ok') {
+    var ps = f.maskState;
+    var st = (ps === 'ok' || ps === 'unverified' || ps === 'manual') ? ps : 'unverified';
+    if (st === 'ok' || st === 'manual') {
       var r = window.JSARedact;
       var cur = '';
       try { cur = (r && typeof r.maskPolicySig === 'function') ? String(r.maskPolicySig() || '') : ''; } catch (e) { cur = ''; }
       var sig = (f.maskSig != null && f.maskSig !== '') ? String(f.maskSig) : '';
-      if (cur && sig && sig !== cur) return 'unverified';
+      if (!cur || !sig || sig !== cur) return 'unverified';
     }
     return st;
   }
@@ -1015,7 +1018,8 @@
         f.w = out.w; f.h = out.h;
         f.regions = out.regions || f.regions || [];
         f.masked = true;
-        f.maskState = 'ok';
+        /* R4 — 수동 저장은 자동 스캔 완료 증빙이 없다. 'ok'(자동 가림 확인)가 아니라 'manual'로 남긴다. */
+        f.maskState = 'manual';
         f.maskSig = (r && typeof r.maskPolicySig === 'function') ? r.maskPolicySig() : null;
         f.kb = Math.round(out.b64.length * 0.75 / 1024);
         r.makeThumb(out.dataUrl, CFG.thumbPx, CFG.thumbQuality).then(function (th) {
@@ -1264,7 +1268,8 @@
     var frameEpoch0 = (window.JSA && JSA.state) ? JSA.state.docEpoch : 0;
     if (!textOnly && V.frames.length) {
       var gateFn = (window.JSA && typeof window.JSA.confirmImageSend === 'function') ? window.JSA.confirmImageSend : p45ConfirmImageSend;
-      var frameList = V.frames.map(function (f) { return { maskState: p45FrameStateOf(f) }; });
+      /* R4 — 판정한 상태와 함께 프레임 서명(maskSig)을 넘겨 확인 관문의 재판정이 서명 검증을 거치게 한다. */
+      var frameList = V.frames.map(function (f) { return { maskState: p45FrameStateOf(f), maskSig: (f && f.maskSig != null) ? f.maskSig : null }; });
       if (!gateFn('영상 프레임', frameList)) {
         setVStatus('<b>영상 프레임 전송을 취소했습니다.</b> 프레임은 전송하지 않았습니다. 프레임 없이 분석하려면 「텍스트만으로 분석」을 이용하거나 프레임을 확인한 뒤 다시 시도해 주세요.', 'warn');
         toast('영상 프레임 전송을 취소했습니다 — 전송하지 않았습니다.', 'warn');

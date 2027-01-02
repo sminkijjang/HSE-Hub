@@ -143,6 +143,7 @@ function makeJsaEnv(fetchImpl, opts = {}) {
     print() { window.__printCount = (window.__printCount || 0) + 1; },
     JSARedact: {
       isOn() { return true; }, isPersonOn() { return true; }, isTextOn() { return true; }, refresh() {},
+      maskPolicySig() { return 'ft'; },
       maskMeta(meta) { return { meta: meta, hits: {}, total: 0, map: {} }; },
       maskMetaForSend(meta) { return { meta: meta, hits: {}, total: 0, map: {} }; },
       maskText(t) { return { text: t, hits: {}, total: 0 }; },
@@ -172,7 +173,7 @@ function makeJsaEnv(fetchImpl, opts = {}) {
 const photo = (name, over = {}) => Object.assign({
   name: name || 'virtual-scene.jpg', mimeType: 'image/jpeg', b64: VIRTUAL_B64,
   dataUrl: 'data:image/jpeg;base64,' + VIRTUAL_B64, w: 100, h: 100, sizeKB: 1,
-  regions: [], masked: true, keptCount: 0, maskGate: '자동 가림 결과', maskState: 'ok'
+  regions: [], masked: true, keptCount: 0, maskGate: '자동 가림 결과', maskState: 'ok', maskSig: 'ft'
 }, over);
 const docImg = (name, over = {}) => Object.assign({
   name: name || 'virtual-existing-jsa-scan.png', b64: VIRTUAL_B64,
@@ -286,6 +287,7 @@ function makeP45Env(fetchImpl) {
     HSEBYOK: { analysisAllowed: () => true, state: () => ({ blocked: false, route: 'free', hasKey: false, provider: '', fallbackToServer: false }), payload: () => ({ aiRoute: 'free' }) },
     JSARedact: {
       isOn() { return true; }, isPersonOn() { return true; }, isTextOn() { return true; }, refresh() {},
+      maskPolicySig() { return 'ft'; },
       maskMeta(meta) { return { meta: meta, hits: {}, total: 0, map: {} }; },
       maskText(t) { return { text: t, hits: {}, total: 0 }; },
       maskDataUrl: async (d) => ({ dataUrl: d, b64: VIRTUAL_B64, w: 100, h: 100, masked: true, regions: [{ x: 1, y: 1, w: 2, h: 2 }], faces: 1, text: 0, error: '' })
@@ -449,7 +451,7 @@ section('3) js/jsa.js runUpgrade — 문서 이미지·현장 사진 전송 직�
 /* ================================================================ 4. 영상 프레임 (jsa-p45) */
 section('4) js/jsa-p45.js 영상 프레임 — 전송 직전 확인 · 취소 시 보류 · 동의 시 imageConsent');
 {
-  const frame = (i) => ({ b64: VIRTUAL_B64, ts: '00:0' + i, t: i, w: 100, h: 100, kb: 1, thumb: 'data:image/jpeg;base64,' + VIRTUAL_B64, regions: [], masked: true, maskState: 'ok' });
+  const frame = (i) => ({ b64: VIRTUAL_B64, ts: '00:0' + i, t: i, w: 100, h: 100, kb: 1, thumb: 'data:image/jpeg;base64,' + VIRTUAL_B64, regions: [], masked: true, maskState: 'ok', maskSig: 'ft' });
   const env = makeP45Env(async () => ({ status: 200, body: { ok: true, result: ANALYZE_PHOTO, model: 'stub', ms: 9, detailLevel: 'simple' } }));
   const { P45, T, el, calls, confirmMsgs, setConfirm } = env;
   T.V.frames = [frame(1), frame(3), frame(5)]; T.V.sourceEpoch = 0; T.V.busy = false; T.V.analyzing = false;

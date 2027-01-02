@@ -582,15 +582,19 @@
     try { return (r && typeof r.maskPolicySig === 'function') ? String(r.maskPolicySig() || '') : ''; } catch (e) { return ''; }
   }
   /* 전송 목록의 이미지 한 장 상태 — 명시 maskState 가 있을 때만 믿고, 없으면 mask 결과를 같은 기준으로 판정.
-     R3 — 가림 뒤 자동 가림 설정이 바뀌면 그 결과의 정책 서명이 달라지므로 옛 'ok'를 상속하지 않는다. */
+     R3 — 가림 뒤 자동 가림 설정이 바뀌면 그 결과의 정책 서명이 달라지므로 옛 'ok'를 상속하지 않는다.
+     R4 — 'ok'(자동 가림 확인)는 양쪽 스캔 완료 결과 + 현재 설정과 일치하는 정책 서명이 있을 때만 인정한다.
+     서명이 없는 구버전(legacy) 'ok'·서명 불일치·현재 서명 확인 불가는 'unverified'.
+     'manual'(수동 가림 저장)은 자동 가림 확인이 아니며, 서명이 없거나 현재 설정과 다르면 'unverified'. */
   function sendImageStateOf(p) {
     if (!p || typeof p !== 'object') return 'unverified';
-    var st = (p.maskState === 'ok' || p.maskState === 'unverified') ? p.maskState : (p.mask ? maskResultState(p.mask) : 'unverified');
-    if (st === 'ok') {
-      if (p.mask && maskResultState(p.mask) !== 'ok') return 'unverified';
+    var ps = p.maskState;
+    var st = (ps === 'ok' || ps === 'unverified' || ps === 'manual') ? ps : (p.mask ? maskResultState(p.mask) : 'unverified');
+    if (st === 'ok' || st === 'manual') {
+      if (st === 'ok' && p.mask && maskResultState(p.mask) !== 'ok') return 'unverified';
       var cur = currentMaskPolicySig();
       var sig = (p.maskSig != null && p.maskSig !== '') ? String(p.maskSig) : (p.mask && p.mask.policy != null ? String(p.mask.policy) : '');
-      if (cur && sig && sig !== cur) return 'unverified';
+      if (!cur || !sig || sig !== cur) return 'unverified';
     }
     return st;
   }
@@ -1616,7 +1620,9 @@
         p.regions = out.regions || p.regions || [];
         p.masked = true;
         p.maskGate = '수동 가림 저장';
-        p.maskState = 'ok';
+        /* R4 — 수동 편집 저장은 자동 스캔 완료 증빙(faceScan/textScan done)이 없다. 'ok'(자동 가림 확인)로 승격하지 않고
+           'manual'(수동 가림 저장)로 남긴다. 전송 직전 확인 창에서 미확인으로 세어 경고하고, 사용자가 명시 동의하면 보낸다. */
+        p.maskState = 'manual';
         p.maskSig = currentMaskPolicySig() || null;
         p.contentKey = await contentKeyOf(p.b64);
         renderPhotos();
@@ -9575,8 +9581,9 @@
          동의 시점의 이미지 묶음·내용 해시·가림 상태·공급자 경로·계정을 고정한다. 취소·변경 시 전송하지 않는다. */
       var upgImgList = [];
       if (!skipImages) {
-        state.upDocImages.forEach(function (p) { upgImgList.push({ maskState: sendImageStateOf(p) }); });
-        state.upPhotos.forEach(function (p) { upgImgList.push({ maskState: sendImageStateOf(p) }); });
+        /* R4 — 장별 상태는 confirmImageSend 가 원본 사진·문서 이미지에서 직접 판정한다(서명 포함). */
+        state.upDocImages.forEach(function (p) { upgImgList.push(p); });
+        state.upPhotos.forEach(function (p) { upgImgList.push(p); });
       }
       var upgSnap = upgImgList.length ? imageSendSnapshot(state.upDocImages.concat(state.upPhotos)) : null;
       var upgAcct0 = accountToken();

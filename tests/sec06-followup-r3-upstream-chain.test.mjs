@@ -570,7 +570,7 @@ let RP_SIG = '';
   };
   if (typeof env.T.openPhotoRedactor === 'function') await env.T.openPhotoRedactor('pman');
   await tick();
-  check('C-6 수동 편집 저장 → maskState ok · 저장 시점 정책 서명 기록', env.T.state.photos[0].maskState === 'ok' && env.T.state.photos[0].maskSig === RP_SIG,
+  check('C-6 수동 편집 저장 → 자동 가림 확인(ok) 아님(manual) · 저장 시점 정책 서명 기록', env.T.state.photos[0].maskState === 'manual' && env.T.state.photos[0].maskSig === RP_SIG,
     'maskState=' + env.T.state.photos[0].maskState + ' maskSig=' + env.T.state.photos[0].maskSig);
   RP.R.set({ person: true, text: false });
   check('C-7 수동 편집 사진도 설정 변경 뒤 옛 ok 상속 금지(unverified)', env.T.sendImageStateOf(env.T.state.photos[0]) === 'unverified',
@@ -796,7 +796,7 @@ section('D5) js/jsa-p45.js 영상 — maskDataUrl 실제 연결 · 부분 ON/설
     };
     if (typeof env.T.openFrameRedactor === 'function') env.T.openFrameRedactor(0);
     await tick();
-    check('D5-6 수동 프레임 편집 저장 → maskState ok · 저장 시점 정책 서명 기록', f.maskState === 'ok' && f.maskSig === RP_SIG,
+    check('D5-6 수동 프레임 편집 저장 → 자동 가림 확인(ok) 아님(manual) · 저장 시점 정책 서명 기록', f.maskState === 'manual' && f.maskSig === RP_SIG,
       'maskState=' + f.maskState + ' maskSig=' + f.maskSig);
     RP.R.set({ person: true, text: false });
     await env.T.runVideoAnalyze();
