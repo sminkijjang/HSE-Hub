@@ -564,23 +564,35 @@
      2026-12-21 제품 결정(사진·영상 유지) 이후 이미지는 브라우저 가림 사본이 외부 AI로 실제 전송된다.
      사용자가 전송 직전 확인 창에서 가림을 확인하고 동의한 경우에만 이미지와 imageConsent 를 싣는다.
      취소하면 요청을 보내지 않는다(fail-closed). 텍스트만 있는 요청은 이 관문을 거치지 않는다. */
-  /* SEC-06 FOLLOW-UP R2 — 가림 결과 한 장의 보수적 상태('ok' = 자동 가림 확인).
-     'ok' 는 결과가 있고 · 오류·부분 OFF(ocr_off 포함)·unverified·textUnverified 가 모두 없으며 ·
-     가림 엔진이 실제로 돈 것이 확인될 때만. 결과 없음(out=null)·엔진 없음·판단 불가는 모두 'unverified'. */
+  /* SEC-06 FOLLOW-UP R3 — 가림 결과 한 장의 보수적 상태('ok' = 자동 가림 확인).
+     'ok' 는 결과가 있고 · 오류·부분 OFF·unverified·textUnverified 가 없으며 · 얼굴/글자 두 스캔이
+     모두 done 이고 · 가림 엔진이 실제로 돈 것이 확인될 때만. 결과 없음(out=null)·엔진 없음·
+     스캔 누락(disabled/failed/unknown)·판단 불가는 모두 'unverified'. */
   function maskResultState(m) {
     if (!m || typeof m !== 'object') return 'unverified';
     if (m.error) return 'unverified';
     if (m.unverified !== false || m.textUnverified !== false) return 'unverified';
+    if (m.faceScan !== 'done' || m.textScan !== 'done') return 'unverified';
     var eng = String(m.engine == null ? '' : m.engine);
     if (!eng || eng === 'none' || eng === 'off' || eng === 'loading' || eng === 'idle') return 'unverified';
     return 'ok';
   }
-  /* 전송 목록의 이미지 한 장 상태 — 명시 maskState 가 있을 때만 믿고, 없으면 mask 결과를 같은 기준으로 판정 */
+  function currentMaskPolicySig() {
+    var r = redact();
+    try { return (r && typeof r.maskPolicySig === 'function') ? String(r.maskPolicySig() || '') : ''; } catch (e) { return ''; }
+  }
+  /* 전송 목록의 이미지 한 장 상태 — 명시 maskState 가 있을 때만 믿고, 없으면 mask 결과를 같은 기준으로 판정.
+     R3 — 가림 뒤 자동 가림 설정이 바뀌면 그 결과의 정책 서명이 달라지므로 옛 'ok'를 상속하지 않는다. */
   function sendImageStateOf(p) {
     if (!p || typeof p !== 'object') return 'unverified';
-    if (p.maskState === 'ok' || p.maskState === 'unverified') return p.maskState;
-    if (p.mask) return maskResultState(p.mask);
-    return 'unverified';
+    var st = (p.maskState === 'ok' || p.maskState === 'unverified') ? p.maskState : (p.mask ? maskResultState(p.mask) : 'unverified');
+    if (st === 'ok') {
+      if (p.mask && maskResultState(p.mask) !== 'ok') return 'unverified';
+      var cur = currentMaskPolicySig();
+      var sig = (p.maskSig != null && p.maskSig !== '') ? String(p.maskSig) : (p.mask && p.mask.policy != null ? String(p.mask.policy) : '');
+      if (cur && sig && sig !== cur) return 'unverified';
+    }
+    return st;
   }
   function imageSendStats(list) {
     var arr = list || [];
@@ -1223,7 +1235,8 @@
       masked: !!(masked.regions && masked.regions.length),
       keptCount: masked.keptCount || 0,
       maskGate: masked.maskGate || null,
-      maskState: masked.maskState || null
+      maskState: masked.maskState || null,
+      maskSig: masked.maskSig || null
     };
   }
 
@@ -1367,6 +1380,7 @@
       cur.keptCount = masked.keptCount || 0;
       cur.maskGate = masked.maskGate || null;
       cur.maskState = masked.maskState || null;
+      cur.maskSig = masked.maskSig || null;
       renderPhotos();
       onMainPhotosChanged();
       toast('선택한 사진을 교체했습니다 — 작업명과 편집 내용은 그대로입니다.', 'ok');
@@ -1388,20 +1402,22 @@
     if (!(rr.isPersonOn && rr.isPersonOn()) && !(rr.isTextOn && rr.isTextOn())) return Object.assign({}, enc, { maskGate: '자동 가림 꺼짐', maskState: 'unverified' });
     try {
       var mr = await rr.maskDataUrl(enc.dataUrl, { w: enc.w, h: enc.h });
-      /* R2 — 결과 없음(out=null)·오류·부분 OFF(ocr_off 등)·unverified·textUnverified·엔진 없음은 모두 'unverified' */
+      /* R3 — 결과 없음·오류·부분 OFF·두 스캔 중 미완료·미확인·엔진 없음은 모두 'unverified'.
+         마스킹 시점 정책 서명(maskSig)을 남겨 설정 변경 뒤 옛 'ok' 상속을 막는다. */
       var unv = maskResultState(mr) !== 'ok';
+      var mSig = (mr && mr.policy != null) ? mr.policy : ((rr.maskPolicySig) ? rr.maskPolicySig() : null);
       if (mr && mr.masked) {
         return {
           dataUrl: mr.dataUrl, b64: mr.b64, w: mr.w, h: mr.h,
           regions: mr.regions || [], keptCount: mr.keptCount || 0,
           faces: mr.faces || 0, text: mr.text || 0,
           maskGate: unv ? '자동 가림 일부 미확인' : '자동 가림 결과',
-          maskState: unv ? 'unverified' : 'ok'
+          maskState: unv ? 'unverified' : 'ok', maskSig: mSig
         };
       }
       if (mr) return Object.assign({}, enc, { regions: [], keptCount: mr.keptCount || 0,
         maskGate: unv ? '자동 가림 일부 미확인' : '자동 가림 결과',
-        maskState: unv ? 'unverified' : 'ok' });
+        maskState: unv ? 'unverified' : 'ok', maskSig: mSig });
     } catch (e) { console.error(e); }
     return Object.assign({}, enc, { maskGate: '자동 가림 실패', maskState: 'unverified' });
   }
@@ -1491,6 +1507,7 @@
         keptCount: masked.keptCount || 0,
         maskGate: masked.maskGate || null,
         maskState: masked.maskState || null,
+        maskSig: masked.maskSig || null,
         fromVideo: true, ts: fr.ts, t: fr.t, videoName: file.name, videoGroup: videoGroup
       });
     }
@@ -1600,6 +1617,7 @@
         p.masked = true;
         p.maskGate = '수동 가림 저장';
         p.maskState = 'ok';
+        p.maskSig = currentMaskPolicySig() || null;
         p.contentKey = await contentKeyOf(p.b64);
         renderPhotos();
         onMainPhotosChanged();
@@ -7259,7 +7277,7 @@
         /* SEC-06 FIX-02 — 사진 항목의 가림 영역·상태 정보를 그대로 넘긴다(사진·영상 유지: 차단 조건으로 쓰지 않음). */
         photo: {
           name: p.name, mimeType: p.mimeType, data: p.b64,
-          maskGate: p.maskGate || null, maskState: p.maskState || null, regions: p.regions || [],
+          maskGate: p.maskGate || null, maskState: p.maskState || null, maskSig: p.maskSig || null, regions: p.regions || [],
           masked: !!p.masked, keptCount: p.keptCount || 0,
           fromVideo: !!p.fromVideo, ts: p.ts, t: p.t
         },

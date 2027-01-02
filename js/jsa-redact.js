@@ -69,6 +69,15 @@
     save();
   };
 
+  /* 현재 가림 정책 서명 — 얼굴/글자 자동 가림 토글 상태.
+     캐시·수동 편집 가림 결과가 설정 변경 뒤 옛 'ok'를 상속하지 않도록 소비자가 마스킹 시점 서명과 비교한다. */
+  function maskPolicySig() { return (settings.person ? 'f' : '-') + (settings.text ? 't' : '-'); }
+  R.maskPolicySig = maskPolicySig;
+  function engineUsable(e) {
+    e = String(e == null ? '' : e);
+    return !!e && e !== 'none' && e !== 'off' && e !== 'loading' && e !== 'idle';
+  }
+
   /* -------------------------------------------------------- 1) 텍스트 가림 */
   /* 치환 표식 — 서버 프롬프트에 그대로 들어가도 문장이 읽히도록 한국어 표식만 쓴다. */
   var CATS = [
@@ -646,10 +655,14 @@
     opts = opts || {};
     var res = {
       count: 0, regions: [], engine: '', ms: 0, error: '',
-      faces: 0, text: 0, kept: [], keptCount: 0, textEngine: '', textError: '', unverified: false, textUnverified: false
+      faces: 0, text: 0, kept: [], keptCount: 0, textEngine: '', textError: '',
+      unverified: true, textUnverified: false,
+      faceScan: 'disabled', textScan: 'disabled', policy: maskPolicySig()
     };
     var regions = [];
-    /* opts.force(게시판 첨부) — 화면 설정과 무관하게 얼굴을 찾는다. opts.face === false 이면 건너뛴다. */
+    /* opts.force(게시판 첨부) — 화면 설정과 무관하게 얼굴을 찾는다. opts.face === false 이면 건너뛴다.
+       faceScan / textScan: done(실제 실행·0검출 성공 포함) · disabled(끔/건너뜀) · failed(오류) · unknown(확인 불가).
+       두 스캔이 모두 done 일 때만 'ok'(자동 가림 확인) 후보가 된다. */
     if ((settings.person || opts.force) && opts.face !== false) {
       var found = await R.detectFaces(canvas, opts);
       res.engine = found.engine;
@@ -659,13 +672,12 @@
         regions.push({ x: r.x, y: r.y, w: r.w, h: r.h, kind: 'face' });
       });
       res.faces = found.regions.length;
+      res.faceScan = found.error ? 'failed' : (engineUsable(found.engine) ? 'done' : 'unknown');
     }
     if (settings.text && opts.text !== false) {
       var tres = await R.detectText(canvas, opts);
       res.textEngine = tres.engine;
       res.textError = tres.error || '';
-      res.textUnverified = !!tres.unverified;
-      if (res.textUnverified || res.textError) res.unverified = true;
       res.ms += tres.ms || 0;
       res.kept = tres.kept || [];
       res.keptCount = (tres.kept || []).length;
@@ -674,7 +686,13 @@
       });
       res.text = (tres.regions || []).length;
       if (!res.engine && tres.engine) res.engine = tres.engine;
+      if (res.textError) res.textScan = 'failed';
+      else if (tres.unverified) res.textScan = 'unknown';
+      else if (!engineUsable(tres.engine)) res.textScan = 'unknown';
+      else res.textScan = 'done';
+      res.textUnverified = !!tres.unverified || res.textScan !== 'done';
     }
+    res.unverified = !(res.faceScan === 'done' && res.textScan === 'done') || !!res.textUnverified;
     if (!regions.length) {
       res.count = 0;
       res.regions = [];
@@ -704,8 +722,12 @@
   /* dataURL → (자동 사람 가리기) → 새 dataURL. 사람이 없으면 원본 그대로 돌려준다. */
   R.maskDataUrl = async function (dataUrl, opts) {
     opts = opts || {};
-    var out = { dataUrl: dataUrl, b64: String(dataUrl || '').split(',')[1] || '', regions: [], masked: false };
-    if (!dataUrl || (!settings.person && !settings.text)) return out;
+    var out = {
+      dataUrl: dataUrl, b64: String(dataUrl || '').split(',')[1] || '', regions: [], masked: false,
+      faceScan: 'unknown', textScan: 'unknown', policy: maskPolicySig(), unverified: true, textUnverified: false
+    };
+    if (!dataUrl) return out;
+    if (!settings.person && !settings.text) { out.faceScan = 'disabled'; out.textScan = 'disabled'; return out; }
     try {
       var img = await loadImage(dataUrl);
       var canvas = document.createElement('canvas');
@@ -715,13 +737,16 @@
       ctx.fillStyle = '#fff';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
       ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-      var res = await R.autoMaskCanvas(canvas);
+      var res = await R.autoMaskCanvas(canvas, { face: opts.face, text: opts.text });
       out.error = res.textError || res.error || '';
       out.engine = res.engine || '';
       out.textError = res.textError || '';
       out.keptCount = res.keptCount || 0;
       out.textUnverified = !!res.textUnverified;
-      out.unverified = !!(res.unverified || out.textUnverified || out.error);
+      out.faceScan = res.faceScan || 'unknown';
+      out.textScan = res.textScan || 'unknown';
+      out.policy = res.policy || maskPolicySig();
+      out.unverified = !!(res.unverified || out.textUnverified || out.error || out.faceScan !== 'done' || out.textScan !== 'done');
       if (!res.count) return out;
       var enc = canvasToJpeg(canvas, opts.quality == null ? 0.80 : opts.quality);
       return {
@@ -729,10 +754,12 @@
         regions: res.regions, masked: true, engine: res.engine,
         faces: res.faces, text: res.text, kept: res.kept, keptCount: res.keptCount,
         textEngine: res.textEngine, textError: res.textError, error: out.error,
+        faceScan: out.faceScan, textScan: out.textScan, policy: out.policy,
         unverified: out.unverified, textUnverified: out.textUnverified
       };
     } catch (e) {
       out.error = String((e && e.message) || 'mask_failed');
+      out.faceScan = 'unknown'; out.textScan = 'unknown'; out.unverified = true;
       return out;
     }
   };
@@ -749,10 +776,14 @@
     var out = {
       dataUrl: dataUrl, b64: String(dataUrl || '').split(',')[1] || '', regions: [], masked: false,
       count: 0, faces: 0, text: 0, keptCount: 0, engine: '', textEngine: '', error: '', ms: 0, mode: 'doc',
-      unverified: false, textUnverified: false
+      unverified: true, textUnverified: false,
+      faceScan: 'unknown', textScan: 'unknown', policy: maskPolicySig()
     };
     if (!dataUrl) { out.error = 'empty'; return out; }
-    if (!settings.person && !settings.text) { out.error = 'off'; out.ms = Math.round(nowMs() - t0); return out; }
+    if (!settings.person && !settings.text) {
+      out.error = 'off'; out.faceScan = 'disabled'; out.textScan = 'disabled';
+      out.ms = Math.round(nowMs() - t0); return out;
+    }
     try {
       var img = await loadImage(dataUrl);
       var W = opts.w || img.naturalWidth || img.width;
@@ -765,7 +796,7 @@
       ctx.drawImage(img, 0, 0, W, H);
       var res = await R.autoMaskCanvas(canvas, {
         doc: true, side: opts.side || 1600, maxLines: opts.maxLines || 80,
-        form: opts.form, face: opts.face, text: opts.text, solid: opts.solid !== false
+        form: opts.form, face: opts.face, text: opts.text, force: opts.force, solid: opts.solid !== false
       });
       out.count = res.count;
       out.regions = res.regions;
@@ -776,7 +807,10 @@
       out.textEngine = res.textEngine || '';
       out.error = res.textError || res.error || '';
       out.textUnverified = !!res.textUnverified;
-      out.unverified = !!(res.unverified || out.textUnverified || out.error);
+      out.faceScan = res.faceScan || 'unknown';
+      out.textScan = res.textScan || 'unknown';
+      out.policy = res.policy || maskPolicySig();
+      out.unverified = !!(res.unverified || out.textUnverified || out.error || out.faceScan !== 'done' || out.textScan !== 'done');
       if (!res.count) { out.ms = Math.round(nowMs() - t0); return out; }
       var enc = canvasToJpeg(canvas, opts.quality == null ? 0.82 : opts.quality);
       out.dataUrl = enc.dataUrl;
@@ -788,6 +822,7 @@
       return out;
     } catch (e) {
       out.error = String((e && e.message) || e);
+      out.faceScan = 'unknown'; out.textScan = 'unknown';
       out.unverified = true;
       out.ms = Math.round(nowMs() - t0);
       return out;

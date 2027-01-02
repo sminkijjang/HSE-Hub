@@ -1049,13 +1049,15 @@
      PR #55 의 「회사 표준 문서 분석」은 사진·스캔 PDF 의 픽셀을 그대로 보냈다.
      보내기 전에 브라우저에서 회사명·부서·이름·연락처·얼굴만 덮는다 —
      기법·척도·등급·계산식처럼 AI 가 읽어야 하는 글자는 그대로 남긴다. */
-  /* SEC-06 FOLLOW-UP R2 — 가림 결과 한 장의 보수적 상태('ok' = 자동 가림 확인).
-     'ok' 는 결과가 있고 · 오류·부분 OFF(ocr_off 포함)·unverified·textUnverified 가 모두 없으며 ·
-     가림 엔진이 실제로 돈 것이 확인될 때만. 결과 없음(out=null)·엔진 없음·판단 불가는 모두 'unverified'. */
+  /* SEC-06 FOLLOW-UP R3 — 가림 결과 한 장의 보수적 상태('ok' = 자동 가림 확인).
+     'ok' 는 결과가 있고 · 오류·부분 OFF·unverified·textUnverified 가 없으며 · 얼굴/글자 두 스캔이
+     모두 done 이고 · 가림 엔진이 실제로 돈 것이 확인될 때만. 결과 없음(out=null)·엔진 없음·
+     스캔 누락(disabled/failed/unknown)·판단 불가는 모두 'unverified'. */
   function evalMaskStateOf(m) {
     if (!m || typeof m !== 'object') return 'unverified';
     if (m.error) return 'unverified';
     if (m.unverified !== false || m.textUnverified !== false) return 'unverified';
+    if (m.faceScan !== 'done' || m.textScan !== 'done') return 'unverified';
     var eng = String(m.engine == null ? '' : m.engine);
     if (!eng || eng === 'none' || eng === 'off' || eng === 'loading' || eng === 'idle') return 'unverified';
     return 'ok';

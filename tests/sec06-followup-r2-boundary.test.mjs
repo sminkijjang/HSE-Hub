@@ -92,7 +92,8 @@ const FAKE_KEY = 'FAKE-SEC06-R2-TEST-KEY-NOT-REAL';                      /* 실�
 const maskOk = (over = {}) => Object.assign({
   dataUrl: 'data:image/jpeg;base64,' + VIRTUAL_B64, b64: VIRTUAL_B64, w: 100, h: 100,
   masked: true, count: 1, regions: [], faces: 0, text: 0, keptCount: 0,
-  error: '', unverified: false, textUnverified: false, engine: 'yunet-worker', textEngine: 'tesseract.js-ko-en'
+  error: '', unverified: false, textUnverified: false, engine: 'yunet-worker', textEngine: 'tesseract.js-ko-en',
+  faceScan: 'done', textScan: 'done', policy: 'ft'
 }, over);
 
 /* ------------------------------ DOM 가짜 ------------------------------ */
