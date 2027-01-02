@@ -356,3 +356,70 @@
 - `tests/jsa-ai-budget.test.mjs` **28/28** · `tests/jsa-upgrade-budget.test.mjs` **18/18**: 영상 프레임·현장 사진·문서 이미지가 공급자에게 전달되는 계약으로 A 섹션 갱신(시간예산·헤지드·폴백·BYOK 회귀는 유지).
 - 회귀(오프라인): `ai-guard-sec05a` 256/256 · `ai-limit-sec05b` 254/255(기존에 알려진 1건) · `security_hotfix_test` 63/63 · `jsa-multi-hazards` 14/14 · `pr18` 96/96 · `pr19` 54/54 · `pr43` 57/59(기존 `js/shell.js` 2건) · `live-news-clean-sources` 43/43 · `edu-reveal` 22/22.
 - 미검증: 실제 공급자 계약·실데이터 전송 적합성, 실브라우저 로그인 E2E(오프라인 스텁·VM·합성 이미지만 검증).
+
+---
+
+## 14. SEC-06 FOLLOW-UP — 이미지 전송 안내 정합성 진단 · 명시 동의 관문 (2027-01-02, 오프라인 후보)
+
+- 계기: `sminkijjang/HSE-Hub-AI-Collaboration#34` 댓글 `#8301008470`(릴리 독립 확인, 2027-01-02 15:40 KST), 피클 발견 `#8300889040`.
+- 기준: `origin/main` `e6bb321` (데이터 커밋 `7eee623` 외 코드 변경 없음). 확인 blob — `jsa.html 795bbae` · `js/jsa.js 4a8b3f7` · `api/jsa-analyze.js a213373` · `api/jsa-upgrade.js 0bf4631` · `api/_privacy.js 8441b3e`.
+- 범위: **OFFLINE CANDIDATE ONLY** — 실제 고객/회사 이미지·외부 AI·운영 DB/API/키·운영 배포·`main` 병합 0, 비용 0원, `RELEASE HOLD` 유지.
+
+### 14-1. 진단 — 현행 안내와 실제 동작의 불일치 (기준 `e6bb321`)
+
+| # | 안내(사용자 기대) | 실제 코드 동작 | 라인 |
+|---|---|---|---|
+| M1 | "사진·영상 프레임은 브라우저에만 보존, 앱 서버와 외부 AI로 보내지 않음 / AI가 이미지를 분석하지 않음" | 현장 사진·영상 프레임·문서 이미지 base64를 `/api/jsa-analyze`·`/api/jsa-upgrade`·`/api/jsa-standard-analyze`로 POST | `jsa.html:946-948` ↔ `js/jsa.js:1905-1926, 9365-9401, js/jsa-p45.js:1212-1241, js/jsa-eval.js:1200-1240` |
+| M2 | "현재 이미지 전송은 차단 / 외부 AI 이미지 전송 차단 중" | 서버 `P.inspect`는 이미지 존재로 차단하지 않고 텍스트만 검사(2026-12-21 사진·영상 유지 결정). Gemini `inlineData`(최대 20장·폴백 3장), Groq/OpenRouter `image_url`, BYOK 공급자로 **가려진 사본 이미지가 실제 전송** | `jsa.html:1454,1458,1482,1521-1523, js/jsa-p45.js:181-182,208,210` ↔ `js/jsa.js:1905-1926, 9365-9401`, `api/jsa-analyze.js:1702-1732`, `api/jsa-upgrade.js:1183-1201`, `api/jsa-standard-analyze.js:316-317`, `api/_privacy.js:558-586` |
+| M3 | "가림이 미확인돼도 전송 차단(fail-closed)"·"사진은 AI로 전송되지 않습니다" 토스트 | 가림 미확인(`maskState:'unverified'`)·자동 가림 꺼짐·OCR 실패·얼굴 감지 실패 사진도 **확인 창 없이 그대로 전송**. `confirmDocImageSend` 는 정의만 있고 호출 0(이미지 있으면 false 반환) | `js/jsa.js:1264-1323, 1433-1461, 1523, 9266` · `js/jsa-redact.js:622-636` · `js/jsa-p45.js:944-961` · `docs/security-ai-privacy-sec06.md:13-17, 345` |
+| M4 | "원본 영상·소리 미전송" | **대체로 사실** — `<video>`→`<canvas>`로 뽑은 JPEG 프레임만 전송, 오디오 경로 없음(`audio:'excluded'`, 체크박스 checked disabled). 다만 프레임이 외부 AI로 전송된다는 점이 안내에 없음 | `js/jsa-video.js:6`, `js/jsa-p45.js:203-210,1212-1241` |
+| M5 | 코드 주석 | `api/jsa-analyze.js:1703`, `api/jsa-upgrade.js:1197`, `api/jsa-standard-analyze.js:448` 주석은 아직 "이미지 있으면 하드 차단(422)"이라고 설명 — 실제 코드는 하드 차단 없음 | 각 파일 해당 줄 |
+
+**실제 흐름 정리(기준 `e6bb321`)**
+
+| 매체 | 클라이언트 처리 | 서버 전송 여부 | 제공자 | 전송 전 동의/확인(기준) |
+|---|---|---|---|---|
+| 원본 동영상 파일 | 브라우저 `<video>`→`<canvas>` 장면 추출(최대 20장)만, 파일 자체는 업로드 안 함 | **전송 안 함**(경로 없음) | — | — |
+| 원본 음성 | 추출 경로 없음(`audio:'excluded'`) | **전송 안 함** | — | — |
+| 영상 추출 프레임(JPEG) | 얼굴·글자 자동 가림 후 base64 | **전송됨** — `/api/jsa-analyze` `sourceType:'video'`+`frameTimestamps` | Gemini(최대 20) → Groq(헤지드·폴백, 최대 3) → OpenRouter(백업, 최대 3) / BYOK | 없음(확인 창 0) |
+| 현장 사진(JPEG) | 압축·자동 가림 후 base64 | **전송됨** — `/api/jsa-analyze`, `/api/jsa-upgrade(photos)` | 위와 동일 | 없음 |
+| 문서 이미지(사진·스캔 PDF 페이지·표준 문서) | 자동 가림 후 base64 | **전송됨** — `/api/jsa-upgrade(docImages)`, `/api/jsa-standard-analyze(images)` | 위와 동일 | 없음 |
+| 텍스트(작업정보 meta 13·원문·파일명·eval) | 자동 가림(기본 켜짐, 끌 수 있음) | **전송됨** | 위와 동일 + hse-agent | 없음(서버 텍스트 2차 검출 `privacy_blocked` 422) |
+
+- 확인 못 한 것: 실제 외부 전송/유출 발생 여부(운영 호출 0), 실제 공급자 계약(SEC-13/14), 실제 iPhone 실기기.
+
+### 14-2. 수정 후보 (최소 변경)
+
+1) **서버 fail-closed 계약 — `api/_privacy.js`**  
+   이미지(사진·영상 프레임·문서 이미지)가 실린 요청은 `imageConsent = { v:1, acknowledged:true, maskReviewed:true, images:<전송 이미지 수> }` 가 있어야만 통과한다.
+   - 없음·형식 오류·`acknowledged/maskReviewed` 거짓 → `422 image_consent_required`
+   - `images` 개수 불일치 → `422 image_consent_mismatch`
+   - 텍스트 검사보다 먼저, quota 예약·공급자 호출보다 먼저 실행 — 차단 시 공급자·BYOK·폴백 0, quota 0, 응답/로그에 이미지 바이트·원문 0.
+   - 텍스트만 있는 요청은 `imageConsent` 불필요(기존 그대로). 텍스트 개인정보 가드(`privacy_blocked`)는 그대로.
+2) **클라이언트 전송 직전 확인 창 — `js/jsa.js`·`js/jsa-p45.js`·`js/jsa-eval.js`**  
+   이미지가 실리는 전송(단건 JSA·사진별 일괄·기존 문서 업그레이드·영상 프레임·표준 문서 이미지) 직전에 확인 창 1회:
+   이미지 장수 · 보내는 것(가려진 사본+가려진 작업정보) · 보내지 않는 것(원본 영상 파일과 소리) · 전송처(Google Gemini, 한도·장애 시 Groq·OpenRouter, 내 AI 키 연결 시 선택 공급자) · 가림 상태(확인 N장/미확인 M장) · 자동 가림 한계.
+   - `취소` → **요청 0건(보류)**. 텍스트만으로 대체하는 기존 버튼/`textOnly` 경로는 확인 창 없이 동작(이미지 미전송).
+   - 가림 미확인(`maskState!=='ok'`)이 1장이라도 있으면 별도 경고 문구 + 「직접 확인」 안내.
+   - 동의한 요청에만 `imageConsent` 를 싣는다(텍스트만·`textOnly` 요청에는 없음).
+3) **안내 문구 정합 — `jsa.html`·`js/jsa-p45.js`·`js/jsa-redact.js`**  
+   "브라우저에만 보존·전송 안 함·분석하지 않음·차단 중" 문구를 실제 동작(가림 확인 후 동의한 경우에만 가려진 사본이 앱 서버를 거쳐 위 제공자로 전송, 원본 영상·소리는 미전송·프레임만 전송, 자동 가림 한계, 서버는 이미지 픽셀 가림 미검증)으로 교체. OCR 실패 토스트의 "AI로 전송되지 않습니다" 도 실제(미확인 상태 경고 후 확인 창)에 맞게 수정.
+4) **주석 정정** — `api/jsa-analyze.js`·`api/jsa-upgrade.js`·`api/jsa-standard-analyze.js` 의 stale "하드 차단(422)" 주석을 실제 계약(imageConsent)으로 수정.
+
+- 기존 `Draft PR #79 R8`(CLAUDE-QA-01, head `ccd6054`: `js/jsa.js`·`js/jsa-p45.js`·`jsa.html` 결재자 이름 분리)와 같은 파일을 건드리지만 다른 영역(이미지 전송 관문)이다. `git merge-tree --write-tree HEAD origin/pickle/claude-qa01-actor-isolation-20261230` → 충돌 0(clean tree `64e7717685d2`). `Draft PR #88 R6`(head `51aaf9a`, `docs/`·`supabase/candidates/`·`tests/` SQL 후보)와는 파일 겹침 0, merge-tree 충돌 0(clean tree `2f2390eb67b0`).
+
+### 14-3. 격리 오프라인 검증 (네트워크 차단 · 가상 payload만 · 실제 AI/DB/고객 이미지 0)
+
+- 신규 `tests/sec06-followup-image-consent-server.test.mjs` — 신규/기존/표준 문서 × 사진/영상 프레임/텍스트만 × 게스트(무인증)/회원 × 동의 없음/위조 동의(개수 불일치·maskReviewed 거짓)/위조 redaction.
+  - 기준 `e6bb321`: **16/26** (동의 없음·위조 동의도 200·inlineData 구성). 수정 후보: **26/26 PASS**.
+- 신규 `tests/sec06-followup-image-consent-client.test.mjs` — js/jsa.js analyze·사진별 일괄·runUpgrade, js/jsa-p45.js 영상 프레임, js/jsa-eval.js 표준 문서 VM.
+  - 기준 `e6bb321`: **7/32** (확인 창 0, 취소 불가, imageConsent 없음). 수정 후보: **32/32 PASS**.
+- 계약 변경에 맞춰 이미지 발송 픽스처를 `imageConsent` 포함으로 갱신: `tests/ai-privacy-sec06.test.mjs` **86/86**(+동의 없음·불일치·위조 5건 추가), `tests/jsa-quality-check.mjs` 91/91, `tests/jsa-detailed-coverage-check.mjs` 82/82, `tests/jsa-ai-budget.test.mjs`·`tests/jsa-upgrade-budget.test.mjs`(기존 환경 실패 유지: 5/28·0/18, `HSE_AI_PERSISTENT_LIMIT` 미설정 503), `tests/ai-guard-sec05a.test.mjs`(기존 실패 36건과 동일 목록).
+- 회귀 유지: `ai-privacy-sec06-fix1` 37/37 · `ai-privacy-sec06-fix2` 12/12 · `ai-limit-sec05b` 257/257 · `jsa-sec06-fix1-front` 40/40 · `jsa-sec06-fix2-front` 88/88 · `jsa-ra-compliance-20270101` 118/118 · `initial-state-ux01` 68/68 · `fix03-ai-call-guard` 36/36 · `jsa-account-isolation-p0` 334/335(기존 실패 1건 동일) · `jsa-quality-store-check` 14/14.
+
+### 14-4. 한계·남은 것 (과장 금지)
+
+- `imageConsent` 는 클라이언트가 보내는 신고값이다 — 서버가 "사람이 실제로 확인 창을 눌렀다"를 증명하지는 못한다. 이 계약은 ① 동의 없이 이미지가 나가는 기본 동작 차단 ② 위조·개수 불일치 요청 거절 ③ 서버 text 가드 유지가 범위이며, 서버 측 이미지 픽셀 가림 검증(얼굴·글자·서명)은 여전히 없다.
+- 자동 가림(얼굴·글자 OCR)은 누락 가능 — 확인 창이 미확인 장수를 알리고 사용자가 「가리기」로 직접 확인하는 것을 전제로 한다.
+- 배포 시 서버와 정적 JS 를 함께 반영해야 한다 — 구버전 캐시 클라이언트의 이미지 요청은 `422 image_consent_required` 로 fail-closed 된다(이미지 미전송, 텍스트만 분석은 가능).
+- 공급자 정책(SEC-13/14)·실제 외부 전송/유출 여부·실브라우저 로그인 E2E 는 미검증. 운영 DB/키/배포/`main` 병합 0, `RELEASE HOLD` 유지.

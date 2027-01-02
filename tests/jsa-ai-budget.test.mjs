@@ -69,7 +69,9 @@ const videoBody = (n, detailLevel, real) => ({
   detailLevel: detailLevel || 'simple', sourceType: 'video',
   frameTimestamps: Array.from({ length: n }, (_, i) => +(i * (20 / n)).toFixed(1)),
   meta: { taskName: '컨베이어 롤러 교체' },
-  photos: Array.from({ length: n }, (_, i) => ({ name: '영상 00분' + String(Math.floor(i * (20 / n))).padStart(2, '0') + '초', mimeType: 'image/jpeg', data: real ? REAL_FRAME_B64 : frame(i) }))
+  photos: Array.from({ length: n }, (_, i) => ({ name: '영상 00분' + String(Math.floor(i * (20 / n))).padStart(2, '0') + '초', mimeType: 'image/jpeg', data: real ? REAL_FRAME_B64 : frame(i) })),
+  /* SEC-06 FOLLOW-UP — 이미지 전송 직전 확인(동의·가림 확인) 계약 */
+  imageConsent: { v: 1, acknowledged: true, maskReviewed: true, images: n }
 });
 
 /* ---------------- B. 정상 텍스트 요청(이미지 없음) ---------------- */

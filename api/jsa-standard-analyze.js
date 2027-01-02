@@ -445,7 +445,8 @@ module.exports = async function handler(req, res) {
     }
 
     /* SEC-06 개인정보 전송 가드 — 외부 AI·BYOK·모든 폴백 호출 전, quota 예약 전에 최종 판정.
-       · 문서 이미지(images)가 있으면 하드 차단(422) — 서버 가림 검증 불가.
+       · 문서 이미지(images)는 존재만으로 차단하지 않는다(2026-12-21 사진·영상 유지 결정).
+         대신 전송 직전 확인(동의·가림 확인) imageConsent 가 없거나 개수가 다르면 P.inspect 가 422 로 거절한다.
        · 텍스트는 실제 전송 값(문서 본문 최대 3만자)만 정규화 후 2차 검출.
        · 클라이언트 redaction 플래그는 신뢰하지 않는다. */
     const pv = P.inspect('jsa-standard-analyze', body);

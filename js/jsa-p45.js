@@ -178,7 +178,7 @@
       '<h2 class="text-base font-bold flex items-center gap-2">' +
       '<span class="w-6 h-6 rounded-lg bg-navy-900 text-white text-[11px] font-black flex items-center justify-center">2</span>' +
       '영상 상세 설정 — 프레임 선택</h2>' +
-      '<p class="text-[11.5px] text-slate-500 mt-0.5">작업 영상을 올리면 <b>브라우저에서 장면 5~20장을 뽑아</b> 확인할 수 있습니다. 현재 외부 AI 이미지 전송은 보안 정책으로 차단됩니다. ' +
+      '<p class="text-[11.5px] text-slate-500 mt-0.5">작업 영상을 올리면 <b>브라우저에서 장면 5~20장을 뽑아</b> 확인할 수 있습니다. 선택한 프레임은 가림을 확인하고 전송에 동의한 경우에만 외부 AI로 전송됩니다(전송 전 확인 창). ' +
       '<b>원본 영상은 서버로 전송·저장하지 않아</b> 저장 비용이 들지 않습니다.</p></div>' +
       '<span class="chip bg-sky-50 text-sky-700 border border-sky-200 shrink-0">MP4 · MOV · WEBM</span></div>' +
       '<div id="vDropZone" role="button" tabindex="0" class="mt-3 rounded-xl border-2 border-dashed border-slate-300 hover:border-amber-400 bg-slate-50 hover:bg-amber-50/40 transition p-5 text-center cursor-pointer">' +
@@ -205,9 +205,9 @@
       '<input id="vAudioExclude" type="checkbox" checked disabled class="mt-0.5 w-4 h-4 accent-emerald-600" aria-label="오디오 제외 전송">' +
       '<span class="text-[11px] leading-relaxed text-emerald-900"><b>🔇 오디오(음성·사내 방송) 제외 — 항상 켜짐.</b> ' +
       '이 브라우저는 <b>프레임 이미지만</b> 만들고, 원본 영상과 소리는 서버로 전송되지 않습니다. ' +
-      '가림 도구가 지원되는 경우 얼굴 등 민감정보를 가릴 수 있습니다. 자동 가림의 성공 여부를 확인하세요. 이미지 전송은 현재 차단됩니다.</span></div>' +
+      '가림 도구가 지원되는 경우 얼굴 등 민감정보를 가릴 수 있습니다. 자동 가림은 누락될 수 있으므로 전송 전 확인 창에서 가림과 전송에 동의한 경우에만 프레임이 외부 AI(Gemini, 한도·장애 시 Groq·OpenRouter)로 전송됩니다.</span></div>' +
       '<div id="vFrameGrid" class="mt-2.5 grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2"></div>' +
-      '<p class="mt-1.5 text-[10.5px] text-slate-400">시간 순서대로 장면을 확인할 수 있습니다. 현재 AI 이미지 전송은 차단됩니다. 필요 없는 장면은 ✕ 로 빼세요. 영상 자체는 저장되지 않고, 저장 시에는 대표 3~5장만 경량 썸네일로 남습니다.</p>' +
+      '<p class="mt-1.5 text-[10.5px] text-slate-400">시간 순서대로 장면을 확인할 수 있습니다. 프레임은 가림 확인 후 외부 AI로 전송됩니다. 필요 없는 장면은 ✕ 로 빼세요. 영상 자체는 저장되지 않고, 저장 시에는 대표 3~5장만 경량 썸네일로 남습니다.</p>' +
       '</section>' +
       /* 공통 작업정보·모드·AI 키는 새 JSA 작성의 단일 입력을 사용한다. */
       '<section class="card p-3 mb-3">' +
@@ -940,12 +940,16 @@
     try { if (window.JSARedact && JSARedact.refresh) JSARedact.refresh(); } catch (e) { /* ignore */ }
   }
 
-  /* 프레임 한 장 — 브라우저 안에서 사람(정면·측면)을 찾아 픽셀을 모자이크한다(AI 호출 없음) */
+  /* 프레임 한 장 — 브라우저 안에서 사람(정면·측면)을 찾아 픽셀을 모자이크한다(AI 호출 없음).
+     가림 확인 상태를 f.maskState 에 남긴다(ok / unverified) — 전송 전 확인 창의 미확인 경고에 쓴다. */
   async function maskFramePeople(f) {
     var r = window.JSARedact;
-    if (!f || !f.b64 || !r || !r.isPersonOn || !r.isPersonOn()) return f;
+    if (!f || !f.b64) return f;
+    if (!r || !r.isPersonOn || !r.isPersonOn()) { f.maskState = f.maskState || 'unverified'; return f; }
     try {
       var mr = await r.maskDataUrl('data:image/jpeg;base64,' + f.b64, { w: f.w, h: f.h, quality: CFG.frameQuality });
+      if (mr && (mr.error || mr.unverified || mr.textUnverified)) f.maskState = 'unverified';
+      else if (!f.maskState) f.maskState = 'ok';
       if (mr && mr.masked) {
         f.b64 = mr.b64;
         f.regions = mr.regions || [];
@@ -956,7 +960,7 @@
           f.thumb = th.thumb; f.tw = th.tw; f.th = th.th;
         } catch (e) { /* 썸네일은 원본 유지 */ }
       }
-    } catch (e) { /* 감지 실패 → 가림 없이 전송 */ }
+    } catch (e) { f.maskState = 'unverified'; /* 감지 실패 → 미확인으로 기록(전송 전 확인 창에서 경고) */ }
     return f;
   }
   P45.maskFramePeople = maskFramePeople;
@@ -972,12 +976,13 @@
         f.w = out.w; f.h = out.h;
         f.regions = out.regions || f.regions || [];
         f.masked = true;
+        f.maskState = 'ok';
         f.kb = Math.round(out.b64.length * 0.75 / 1024);
         r.makeThumb(out.dataUrl, CFG.thumbPx, CFG.thumbQuality).then(function (th) {
           f.thumb = th.thumb; f.tw = th.tw; f.th = th.th;
           renderFrames();
         }, function () { renderFrames(); });
-        toast('프레임 가림을 저장했습니다 — 현재 외부 AI 이미지 전송은 차단됩니다.', 'ok');
+        toast('프레임 가림을 저장했습니다 — 전송 전 확인 창에서 동의한 경우에만 외부 AI로 전송됩니다.', 'ok');
       }
     });
   }
@@ -1170,6 +1175,23 @@
       return p;
     }catch(_){throw Error('내 AI 키 상태를 확인하지 못해 요청을 중단했습니다. 자동 전환하지 않습니다.');}
   }
+  /* SEC-06 FOLLOW-UP — 영상 프레임 전송 직전 확인(동의·가림 확인). js/jsa.js 와 같은 문구·계약. */
+  function p45ConfirmImageSend(label, list) {
+    var arr = list || [];
+    if (!arr.length) return true;
+    var unverified = 0;
+    arr.forEach(function (p) { if (!p || p.maskState !== 'ok') unverified++; });
+    var lines = [
+      '[' + (label || '영상 프레임') + '] 이미지 ' + arr.length + '장을 외부 AI로 전송합니다.',
+      '· 보내는 것: 브라우저에서 가린 영상 장면 프레임 사본과 가려진 작업정보 텍스트',
+      '· 보내지 않는 것: 원본 영상 파일과 소리 (영상은 브라우저에서 뽑은 프레임 이미지만 전송)',
+      '· 전송처: Google Gemini (한도·장애 시 Groq·OpenRouter로 전송될 수 있음, 내 AI 키 연결 시 선택한 공급자)',
+      '· 가림 상태: 자동 가림 확인 ' + (arr.length - unverified) + '장 / 미확인 ' + unverified + '장'
+    ];
+    if (unverified > 0) lines.push('⚠️ 자동 가림을 확인하지 못한 이미지가 ' + unverified + '장 있습니다. 「가리기」로 직접 확인하지 않았다면 취소를 눌러 주세요.');
+    lines.push('자동 가림은 모든 개인정보를 확인한다고 보장하지 않습니다. 화면에서 가림을 확인했고 위 전송에 동의합니까?');
+    try { return !!window.confirm(lines.join('\n')); } catch (e) { return false; }
+  }
   P45.retryVideoTextOnly=function(){return runVideoAnalyze({textOnly:true});};
   async function runVideoAnalyze(opts) {
     var textOnly=!!(opts&&opts.textOnly);
@@ -1196,6 +1218,16 @@
     }
 
     var kp;try{kp=checkedKeyPayload();}catch(_){setVStatus('내 AI 키 상태를 확인하지 못했습니다. 자동 전환하지 않습니다.','warn');return;}
+    /* SEC-06 FOLLOW-UP — 프레임 전송 직전 확인. 취소하면 프레임·요청을 보내지 않는다(fail-closed). */
+    if (!textOnly && V.frames.length) {
+      var gateFn = (window.JSA && typeof window.JSA.confirmImageSend === 'function') ? window.JSA.confirmImageSend : p45ConfirmImageSend;
+      var frameList = V.frames.map(function (f) { return { maskState: (f && f.maskState) || 'unverified' }; });
+      if (!gateFn('영상 프레임', frameList)) {
+        setVStatus('<b>영상 프레임 전송을 취소했습니다.</b> 프레임은 전송하지 않았습니다. 프레임 없이 분석하려면 「텍스트만으로 분석」을 이용하거나 프레임을 확인한 뒤 다시 시도해 주세요.', 'warn');
+        toast('영상 프레임 전송을 취소했습니다 — 전송하지 않았습니다.', 'warn');
+        return;
+      }
+    }
     var btn = $('vAnalyze'), label = $('vAnalyzeText');
     V.analyzing = true;
     var anToken = (V.anToken = (V.anToken || 0) + 1);
@@ -1230,6 +1262,7 @@
         audio: 'excluded', local: true
       }
     },kp);
+    if (!textOnly && framesSent.length) body.imageConsent = { v: 1, acknowledged: true, maskReviewed: true, images: framesSent.length };
     /* frameTimestamps 는 숫자 초 계약 — 시각이 하나라도 없으면 빼고 보낸다 */
     var frameStamps = (textOnly?[]:V.frames).map(frameSeconds);
     var stampsOk = frameStamps.length > 0 && frameStamps.every(function (x) {

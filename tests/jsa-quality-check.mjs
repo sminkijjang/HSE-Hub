@@ -467,6 +467,16 @@ function mkRes() {
   return r;
 }
 async function call(apiRoute, body) {
+  /* SEC-06 FOLLOW-UP — 이미지가 실리는 요청은 클라이언트가 전송 직전 확인 imageConsent 를 함께 보낸다.
+     이 파일은 이미지 근거·점수·커버리지 회귀가 목적이므로, 이미지가 있으면 정상 동의를 자동으로 붙인다.
+     (동의 없음·불일치·위조 동의 차단은 tests/sec06-followup-image-consent-server.test.mjs 가 검증한다.) */
+  if (body && !body.imageConsent) {
+    const cnt = (arr) => (Array.isArray(arr) ? arr.filter((p) => p && typeof p.data === 'string' && p.data.length > 0).length : 0);
+    const n = apiRoute === 'jsa-analyze' ? (String(body.mode || '').toLowerCase() === 'split' ? 0 : cnt(body.photos))
+      : apiRoute === 'jsa-upgrade' ? (cnt(body.docImages) + cnt(body.photos))
+      : apiRoute === 'jsa-standard-analyze' ? cnt(body.images) : 0;
+    if (n > 0) body = Object.assign({}, body, { imageConsent: { v: 1, acknowledged: true, maskReviewed: true, images: n } });
+  }
   RL.resetAll();
   store.reset();
   fetchLog = [];

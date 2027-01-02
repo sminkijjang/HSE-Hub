@@ -560,6 +560,44 @@
   JSA.retryTextOnly = function () { return analyze({ textOnly: true }); };
   JSA.retryUpgradeTextOnly = function () { return runUpgrade({ skipImages: true }); };
 
+  /* SEC-06 FOLLOW-UP — 이미지(사진·영상 프레임·문서 이미지) 전송 직전 확인 관문.
+     2026-12-21 제품 결정(사진·영상 유지) 이후 이미지는 브라우저 가림 사본이 외부 AI로 실제 전송된다.
+     사용자가 전송 직전 확인 창에서 가림을 확인하고 동의한 경우에만 이미지와 imageConsent 를 싣는다.
+     취소하면 요청을 보내지 않는다(fail-closed). 텍스트만 있는 요청은 이 관문을 거치지 않는다. */
+  function imageSendStats(list) {
+    var arr = list || [];
+    var unverified = 0;
+    arr.forEach(function (p) {
+      if (!p) return;
+      var st = p.maskState;
+      if (!st && p.mask) st = (p.mask.unverified || p.mask.error) ? 'unverified' : 'ok';
+      if (st !== 'ok') unverified++;
+    });
+    return { count: arr.length, unverified: unverified };
+  }
+  function confirmImageSend(label, list) {
+    var arr = list || [];
+    if (!arr.length) return true;
+    var st = imageSendStats(arr);
+    var lines = [
+      '[' + (label || 'JSA') + '] 이미지 ' + st.count + '장을 외부 AI로 전송합니다.',
+      '· 보내는 것: 브라우저에서 가린 사진·영상 프레임·문서 이미지 사본과 가려진 작업정보 텍스트',
+      '· 보내지 않는 것: 원본 영상 파일과 소리 (영상은 브라우저에서 뽑은 프레임 이미지만 전송)',
+      '· 전송처: Google Gemini (한도·장애 시 Groq·OpenRouter로 전송될 수 있음, 내 AI 키 연결 시 선택한 공급자)',
+      '· 가림 상태: 자동 가림 확인 ' + (st.count - st.unverified) + '장 / 미확인 ' + st.unverified + '장'
+    ];
+    if (st.unverified > 0) lines.push('⚠️ 자동 가림을 확인하지 못한 이미지가 ' + st.unverified + '장 있습니다. 「가리기」로 직접 확인하지 않았다면 취소를 눌러 주세요.');
+    lines.push('자동 가림은 모든 개인정보를 확인한다고 보장하지 않습니다. 화면에서 가림을 확인했고 위 전송에 동의합니까?');
+    try { return !!window.confirm(lines.join('\n')); } catch (e) { return false; }
+  }
+  function imageConsentOf(list) {
+    var arr = list || [];
+    if (!arr.length) return undefined;
+    return { v: 1, acknowledged: true, maskReviewed: true, images: arr.length };
+  }
+  JSA.confirmImageSend = confirmImageSend;
+  JSA.imageConsentOf = imageConsentOf;
+
   /* ------------------------------------- 전송 전 민감정보 가림 (js/jsa-redact.js)
      AI 로 보내는 사본에만 적용한다 — 화면·PDF·저장 문서의 값은 원본 그대로다. */
   function redact() { return window.JSARedact || null; }
@@ -1520,7 +1558,7 @@
         p.contentKey = await contentKeyOf(p.b64);
         renderPhotos();
         onMainPhotosChanged();
-        toast('가림을 저장했습니다 — 현재 사진은 브라우저에서만 검토합니다.', 'ok');
+        toast('가림을 저장했습니다 — 전송 전 확인 창에서 동의하면 가려진 사본이 외부 AI로 전송됩니다.', 'ok');
       }
     });
   }
@@ -1871,6 +1909,15 @@
       $('fTaskName').focus();
       return;
     }
+    /* SEC-06 FOLLOW-UP — 이미지 전송 직전 확인. 취소하면 이미지·요청을 보내지 않는다(fail-closed). */
+    if (sendPhotos.length && !confirmImageSend('새 JSA', sendPhotos)) {
+      setStatus('<b>이미지 전송을 취소했습니다.</b> 사진·영상 프레임은 전송하지 않았습니다. ' +
+        (meta.taskName
+          ? '<button type="button" onclick="window.JSA && JSA.retryTextOnly && JSA.retryTextOnly()" class="ml-1 px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11.5px]">사진 빼고 텍스트만으로 분석</button>'
+          : '작업명을 입력하면 사진 없이 텍스트만으로 분석할 수 있습니다.'), 'warn');
+      toast('이미지 전송을 취소했습니다 — 사진은 전송하지 않았습니다.', 'warn');
+      return;
+    }
     /* 저장하지 않은 직접 수정 내용을 새 AI 초안이 덮어쓰기 전에 명시적 확인 */
     if (state.doc && state.edited && !opts.confirmed) {
       var okGo = window.confirm('작업 Flow·분석표에 직접 수정한 내용이 있습니다.\n새 AI 초안을 만들면 이 수정 내용은 새 결과로 바뀝니다.\n계속할까요?');
@@ -1909,6 +1956,7 @@
       });
       var maskedImgs = sendPhotos.filter(function (p) { return (p.regions || []).length; }).length;
       var videoOpts = videoPayload(sendPhotos);
+      var imgConsent = imageConsentOf(sendPhotos);
 
       /* 요청 시작 시점: 전송 payload 와 같은 순간의 불변 경로 스냅샷을 캡처한다(응답 표시는 이 스냅샷만 사용) */
       var reqKp = keyPayload();
@@ -1923,7 +1971,7 @@
           redaction: redactionNote([metaSent], maskedImgs),
           /* 평가 기법(빈도×강도·4M·체크리스트·표준 기준) — 기본 JSA 면 null */
           eval: (window.JSAEval && window.JSAEval.payload) ? window.JSAEval.payload() : null
-        }, videoOpts, reqKp)),
+        }, imgConsent ? { imageConsent: imgConsent } : {}, videoOpts, reqKp)),
         signal: ctl ? ctl.signal : undefined
       });
       var data = null;
@@ -7031,6 +7079,7 @@
     });
     var maskedImgs = sendPhotos.filter(function (p) { return (p.regions || []).length; }).length;
     var videoOpts = videoPayload(sendPhotos);
+    var imgConsent = imageConsentOf(sendPhotos);
     return fetch(CFG.api, {
       method: 'POST',
       headers: Object.assign({ 'Content-Type': 'application/json' }, authHeaders()),
@@ -7041,7 +7090,7 @@
         redaction: redactionNote([metaSent], maskedImgs),
         /* 여러 건 일괄 생성도 같은 평가 기준을 쓴다 */
         eval: (window.JSAEval && window.JSAEval.payload) ? window.JSAEval.payload() : null
-      }, videoOpts, kp))
+      }, imgConsent ? { imageConsent: imgConsent } : {}, videoOpts, kp))
     }).then(function (res) {
       return res.json().catch(function () { return null; }).then(function (data) {
         return {
@@ -7161,6 +7210,13 @@
     var items = batchItems();
     var queue = (indices || []).filter(function (i) { return !!items[i]; });
     if (!queue.length) { toast('생성할 작업을 1개 이상 골라 주세요.', 'err'); return; }
+    /* SEC-06 FOLLOW-UP — 사진이 실리는 일괄 요청은 묶어서 전송 직전 확인 1회. 취소하면 요청 0건. */
+    var batchImgItems = textOnly ? [] : queue.map(function (i) { return items[i]; }).filter(function (it) { return it && it.photo && !it.doc; });
+    if (batchImgItems.length && !confirmImageSend('사진별 JSA 일괄', batchImgItems.map(function (it) { return it.photo; }))) {
+      batchSetStatus('<b>이미지 전송을 취소했습니다.</b> 사진 ' + batchImgItems.length + '장은 전송하지 않았습니다. 사진 없이 텍스트만으로 만들려면 사진을 빼거나 각 항목을 직접 작성해 주세요.', 'warn');
+      toast('이미지 전송을 취소했습니다 — 사진은 전송하지 않았습니다.', 'warn');
+      return;
+    }
     pendingBatchTextOnly=null;
     state.batch.running = true;
     state.batch.stop = false;
@@ -9371,6 +9427,24 @@
       });
       var photos = skipImages ? [] : state.upPhotos.map(function (p) { return { name: p.name, mimeType: p.mimeType, data: p.b64 }; });
 
+      /* SEC-06 FOLLOW-UP — 문서 이미지·현장 사진도 전송 직전 확인. 취소하면 이미지·요청을 보내지 않는다. */
+      var upgImgList = [];
+      if (!skipImages) {
+        state.upDocImages.forEach(function (p) {
+          var unv = !!(docMask && (docMask.error || docMask.off)) || !!(p && p.mask && (p.mask.unverified || p.mask.error));
+          upgImgList.push({ maskState: unv ? 'unverified' : 'ok' });
+        });
+        state.upPhotos.forEach(function (p) { upgImgList.push({ maskState: (p && p.maskState) || 'unverified' }); });
+      }
+      if (upgImgList.length && !confirmImageSend('기존 JSA 진단·개선', upgImgList)) {
+        setUpgStatus('<b>이미지 전송을 취소했습니다.</b> 문서 이미지·현장 사진은 전송하지 않았습니다. ' +
+          (raw.length >= 40
+            ? '<button type="button" onclick="window.JSA && JSA.retryUpgradeTextOnly && JSA.retryUpgradeTextOnly()" class="ml-1 px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11.5px]">이미지 빼고 원문만으로 진단</button>'
+            : '② 칸에 기존 문서 원문을 붙여넣으면 이미지 없이 텍스트만으로 진단할 수 있습니다.'), 'warn');
+        toast('이미지 전송을 취소했습니다 — 이미지는 전송하지 않았습니다.', 'warn');
+        return;
+      }
+
       setUpgStatus('<b>' + MODES[level].icon + ' ' + MODES[level].name + '로 기존 문서를 진단하고 개선 초안을 만듭니다.</b> ' +
         (text.length ? '원문 ' + text.length.toLocaleString() + '자' : '원문 없이') +
         (docImages.length ? ' · 문서 이미지 ' + docImages.length + '장' + (docMask.masked ? ' (가림 ' + docMask.regions.toLocaleString() + '곳)' : '') : '') +
@@ -9391,6 +9465,7 @@
       var upSrcSent = upgradeSourceItems();
       var upSrcTotal = upSourceInfo.total;
       var upSrcTrunc = !!upSourceInfo.truncated;
+      var upImgConsent = imageConsentOf(docImages.concat(photos).filter(function (p) { return p && p.data; }));
       var res = await fetch(CFG.upgradeApi, {
         method: 'POST',
         headers: Object.assign({ 'Content-Type': 'application/json' }, authHeaders()),
@@ -9408,7 +9483,7 @@
           /* 릴리 R5 P0 — 원본이 200개를 넘어 잘렸는지(서버는 전 쌍 HOLD) */
           sourceItemsTotal: upSrcTotal,
           sourceItemsTruncated: upSrcTrunc ? true : undefined
-        }, upKp)),
+        }, upImgConsent ? { imageConsent: upImgConsent } : {}, upKp)),
         signal: upCtl ? upCtl.signal : undefined
       });
       var data = null;

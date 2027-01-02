@@ -657,7 +657,7 @@
     </div>
 
     <div id="redactPreview" class="hidden mt-2.5 rounded-xl border border-slate-200 bg-white p-3"></div>
-    <p class="mt-1.5 text-[10.5px] leading-relaxed text-slate-400">가림은 <b>전송용 사본</b>에만 적용합니다 — 화면·PDF·저장 문서에는 원래 값이 그대로 남습니다. 사진은 썸네일의 「가리기」에서 문지르기·네모·지우개로 직접 덧칠할 수 있습니다.</p>
+    <p class="mt-1.5 text-[10.5px] leading-relaxed text-slate-400">가림은 <b>전송용 사본</b>에만 적용합니다 — 화면·PDF·저장 문서에는 원래 값이 그대로 남습니다. 사진은 썸네일의 「가리기」에서 문지르기·네모·지우개로 직접 덧칠할 수 있습니다. 자동 가림은 모든 개인정보를 확인한다고 보장하지 않으므로, 사진·영상 프레임·문서 이미지는 전송 전 확인 창에서 미확인 장수를 확인하고 동의한 경우에만 외부 AI로 전송됩니다.</p>
       <p class="mt-1 rounded-lg bg-navy-900/5 px-2.5 py-1.5 text-[10.5px] leading-relaxed text-navy-900"><b>사업장·작업책임자 이름은 AI로 전송되지 않습니다.</b> AI에는 <span class="mono">[사업장]</span>·<span class="mono">[담당부서]</span>·<span class="mono">[작업책임자]</span> 표식만 가고, AI가 만든 초안을 화면·PDF·Excel 로 보여 줄 때 입력한 원래 이름으로 되돌립니다(원래 값은 이 브라우저에만 있습니다).</p>
       </div>
     </details>
@@ -943,7 +943,8 @@
       <details class="mt-2 rounded-xl bg-sky-50 border border-sky-200 px-3 py-2">
         <summary class="text-[11.5px] font-bold text-sky-900 cursor-pointer">AI 전송 안내 · 사진 저장 정책</summary>
         <p class="mt-1.5 text-[11.5px] leading-relaxed text-sky-900">
-          <b>현재 사진·영상 프레임은 브라우저에만 보존하며 앱 서버와 외부 AI로 보내지 않습니다.</b> 사진은 첨부·검토할 수 있지만 AI가 이미지를 분석하지 않습니다. 텍스트 기반 분석을 선택하면 가려진 작업정보가 Google Gemini로 전송되며, 한도·장애 시 Groq·OpenRouter로 전송될 수 있습니다.
+          <b>현장 사진과 영상에서 뽑은 프레임은 AI 분석을 실행할 때, 화면에서 가림을 확인하고 전송에 동의한 경우에만 가려진 사본(JPEG)이 앱 서버를 거쳐 외부 AI(Google Gemini, 한도·장애 시 Groq·OpenRouter / 내 AI 키 연결 시 선택한 공급자)로 전송되어 이미지 분석에 쓰입니다.</b> 동의하지 않으면 사진은 전송되지 않으며 작업명 등 텍스트만으로 분석할 수 있습니다.
+          원본 동영상 파일과 소리는 전송·저장하지 않습니다 — 브라우저 안에서 뽑은 장면 프레임 이미지만 전송됩니다. 자동 가림(얼굴·개인정보 글자)은 모든 개인정보를 확인한다고 보장하지 않으므로 전송 전 확인 창에서 미확인 장수를 확인하고 「가리기」로 직접 확인하세요. 서버는 이미지 픽셀의 가림 여부를 검증하지 않으며, 전송되는 텍스트는 서버에서 한 번 더 검사합니다.
           공급자 정책과 회사의 외부 전송 승인 여부를 확인하세요. 유료 티어·개인 키·자동 가림만으로 회사 기밀 전송이 허용되는 것은 아닙니다. 원본 사진·영상은 저장하지 않습니다(저장 시 320px 경량 썸네일만 선택 보관).
           <b>🔑 내 AI 키를 연결한 경우에는 선택한 공급자(내 계정)로만 전송됩니다.</b>
         </p>
@@ -958,7 +959,7 @@
         <svg viewBox="0 0 24 24" fill="none" class="w-7 h-7 mx-auto text-slate-400" aria-hidden="true"><path d="M12 16V5m0 0l-3.5 3.5M12 5l3.5 3.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M4.5 15.5v2A2.5 2.5 0 007 20h10a2.5 2.5 0 002.5-2.5v-2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
         <p class="mt-1 text-[12.5px] font-semibold text-slate-700">사진·동영상을 끌어다 놓거나 눌러서 선택</p>
         <p class="text-[11px] text-slate-500 mt-0.5">사진 JPG · PNG · WEBP · HEIC(장당 20MB) / 동영상 MP4 · MOV · M4V · WEBM(200MB)<br>
-          동영상은 브라우저 안에서 길이·간단/상세에 따라 최대 20장 장면을 뽑습니다 — 원본 영상은 전송·저장하지 않습니다</p>
+          동영상은 브라우저 안에서 길이·간단/상세에 따라 최대 20장 장면을 뽑습니다 — 원본 영상·소리는 전송·저장하지 않고, 뽑은 장면 프레임(이미지)만 가림 확인 후 전송됩니다</p>
         <input id="fileInput" type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/bmp,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.gif,.bmp,.heic,.heif,video/mp4,video/quicktime,video/webm,video/x-m4v,.mp4,.mov,.m4v,.webm" multiple class="hidden">
       </div>
       <!-- 사진 교체용 단일 파일 입력 (선택한 사진만 교체 · 추가와 구분 · 사진만 허용) -->
@@ -1451,11 +1452,11 @@
           <svg viewBox="0 0 24 24" fill="none" class="w-7 h-7 mx-auto text-slate-400" aria-hidden="true"><path d="M12 16V5m0 0l-3.5 3.5M12 5l3.5 3.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M4.5 15.5v2A2.5 2.5 0 007 20h10a2.5 2.5 0 002.5-2.5v-2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
           <p class="mt-1 text-[12.5px] font-semibold text-slate-700">기존 JSA 문서를 끌어다 놓거나 눌러서 선택</p>
           <p class="text-[11px] text-slate-500 mt-0.5">본문은 이 브라우저에서만 읽고, 추출된 텍스트만 AI로 전송합니다 · 파일당 30MB 이하</p>
-          <p class="text-[11px] text-slate-500 mt-0.5"><b class="text-amber-700">종이 JSA 사진은 첨부할 수 있습니다.</b> 현재 이미지 전송은 차단되므로 내용을 텍스트로 입력하거나 추출한 뒤 분석하세요.</p>
+          <p class="text-[11px] text-slate-500 mt-0.5"><b class="text-amber-700">종이 JSA 사진은 첨부할 수 있습니다.</b> 사진은 브라우저에서 가린 뒤 전송 확인을 거쳐 외부 AI로 전송되어 표를 판독합니다. 원하지 않으면 내용을 텍스트로 입력하거나 추출한 뒤 분석하세요.</p>
           <input id="upgFileInput" type="file" accept=".pdf,.docx,.doc,.hwpx,.xlsx,.xls,.txt,.csv,.jpg,.jpeg,.png,.webp,.gif,.bmp,.heic,.heif" multiple class="hidden">
         </div>
         <div id="upgDocImgWrap" class="hidden mt-2 rounded-xl border border-amber-200 bg-amber-50/60 p-2.5">
-          <p class="text-[11px] font-bold text-amber-900">문서 판독용 이미지 <span class="text-[10px] font-semibold text-amber-700">(외부 AI 이미지 전송 차단 중)</span> <span id="upgDocCount" class="ml-0.5 text-[10px] font-bold text-amber-700"></span></p>
+          <p class="text-[11px] font-bold text-amber-900">문서 판독용 이미지 <span class="text-[10px] font-semibold text-amber-700">(가림 확인 후 외부 AI로 전송)</span> <span id="upgDocCount" class="ml-0.5 text-[10px] font-bold text-amber-700"></span></p>
           <p id="upgDocNote" class="mt-0.5 text-[10.5px] leading-relaxed text-amber-800"></p>
           <div id="upgDocImgList" class="mt-2 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2"></div>
         </div>
@@ -1479,7 +1480,7 @@
           <label class="text-[12px] font-bold text-slate-700" for="upgPaste">② 또는 원문 직접 붙여넣기</label>
           <span id="upgPasteChars" class="text-[10.5px] text-slate-400 mono">0자</span>
         </div>
-        <p class="text-[10.5px] text-slate-400 mt-0.5">글자를 못 뽑는 문서는 내용을 복사해 붙여 넣어도 됩니다. 현재 이미지 전송은 차단되므로 추출·복사한 텍스트로만 분석합니다.</p>
+        <p class="text-[10.5px] text-slate-400 mt-0.5">글자를 못 뽑는 문서는 내용을 복사해 붙여 넣어도 됩니다. 사진·스캔 문서 이미지는 가림 확인 후 외부 AI로 전송되고, 텍스트만 추출·복사해 분석할 수도 있습니다.</p>
         <textarea id="upgPaste" rows="4" class="fld mt-1.5" placeholder="기존 JSA 표 내용을 그대로 붙여 넣으세요.&#10;예) 구분 | 작업내용 | 위험요소 | 안전대책&#10;작업전 | 전원 차단 확인 | 감전 | 차단기 잠금 후 검전"></textarea>
       </div>
 
@@ -1518,7 +1519,7 @@
       <div class="rounded-xl bg-sky-50 border border-sky-200 p-3 flex gap-2 mb-3">
         <svg viewBox="0 0 24 24" fill="none" class="w-4 h-4 text-sky-600 shrink-0 mt-0.5" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.8"/><path d="M12 11v5M12 7.6v.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
         <p class="text-[11.5px] leading-relaxed text-sky-900">
-          <b>현재 문서 이미지(사진·스캔 PDF 페이지)와 현장 사진은 브라우저에만 보존하며 앱 서버와 외부 AI로 보내지 않습니다.</b> 텍스트만 분석할 수 있으며, 가려진 텍스트는 Google Gemini로 전송되고 한도·장애 시 Groq·OpenRouter로 전송될 수 있습니다.
+          <b>문서 이미지(사진·스캔 PDF 페이지)와 현장 사진은 기존 JSA 진단·개선을 실행할 때, 화면에서 가림을 확인하고 전송에 동의한 경우에만 가려진 사본이 앱 서버를 거쳐 외부 AI(Google Gemini, 한도·장애 시 Groq·OpenRouter / 내 AI 키 연결 시 선택한 공급자)로 전송되어 표를 판독합니다.</b> 동의하지 않으면 이미지는 전송되지 않고 붙여넣거나 추출한 원문 텍스트만으로 진단합니다. 자동 가림은 모든 개인정보를 확인한다고 보장하지 않으며 서버는 이미지 픽셀의 가림 여부를 검증하지 않습니다.
           회사 승인 없는 기밀 자료는 유료 티어·개인 키로도 전송하지 마세요. 원본 파일은 서버로 보내지 않고 저장하지도 않습니다.
           <b>🔑 내 AI 키를 연결한 경우에는 선택한 공급자(내 계정)로만 전송됩니다.</b>
         </p>

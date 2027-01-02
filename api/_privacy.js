@@ -24,10 +24,19 @@
         클라이언트가 [연락처]·[사업장] 같은 표식으로 실제 치환한 자리만
         표식 그대로(원문이 사라진 값) 통과한다.
      4) 사진·스캔 문서·영상 프레임(제품 결정 2026-12-21: 사진·영상 유지)
-        — 이미지가 있다는 이유만으로 외부 AI 전송을 막지 않는다. 사진·영상 JSA 분석
-        기능을 유지하고, 이미지 가림은 기존 브라우저 로컬 가림/모자이크가 담당한다.
+        — 사진·영상 JSA 분석 기능을 유지하고, 이미지 가림은 기존 브라우저 로컬 가림/모자이크가 담당한다.
         서버 가드는 실제로 전송되는 텍스트(질문·대화 내역·meta·문서 원문·파일명 등)만
         검사한다. inspectOneImage() 는 이미지 형식 점검용 보조 함수로 남겨 둔다.
+     4-b) 이미지 전송 직전 확인(동의·가림 확인) 계약 — SEC-06 FOLLOW-UP (2027-01-02)
+        이미지는 브라우저 가림 사본이 외부 AI로 실제 전송된다. 서버는 이미지 픽셀의 가림을
+        검증할 수 없으므로, 클라이언트가 전송 직전 확인 창에서 사용자의 동의·가림 확인을
+        거쳐 보낸 imageConsent = { v:1, acknowledged:true, maskReviewed:true, images:<수> }
+        가 있고 그 수가 실제 전송 이미지 수와 같을 때만 이미지를 공급자에게 보낸다(fail-closed).
+        없거나 형식·개수가 다르면 422(image_consent_required / image_consent_mismatch)로 거절하고
+        어떤 공급자·BYOK·폴백도 호출하지 않는다(quota 예약 전). 텍스트만 있는 요청은 요구하지 않는다.
+        ※ imageConsent 는 클라이언트 신고값이다 — 사용자의 실제 클릭을 서버가 증명하지는 않는다.
+          이 계약은 ① 동의 없이 이미지가 나가는 기본 동작을 막고 ② 위조·개수 불일치 요청을
+          거절하는 전송 계약이며, 텍스트 개인정보 가드(privacy_blocked)는 그대로 유지된다.
      5) 발견·불확실·검증 실패는 모두 422 + 유형 코드만 반환한다.
         원문·매칭 문자열·이미지 바이트·BYOK 키는 응답·로그·저장 어디에도 남기지 않는다.
         로그에는 경로·코드·유형 코드만 남긴다.
@@ -177,6 +186,51 @@ function collectJsaStandard(body) {
   const text = String((body && body.text) || '');
   if (text.trim()) out.push({ field: 'text', text: text.slice(0, 30000) });
   return out;
+}
+
+/* ------------------------------ 이미지 전송 직전 확인(동의·가림 확인) 계약 ------------------------------
+   SEC-06 FOLLOW-UP — 이미지가 있으면 imageConsent(동의·가림 확인)가 있어야만 외부 AI로 보낸다.
+   허용 라우트: jsa-analyze(photos) · jsa-upgrade(docImages+photos) · jsa-standard-analyze(images).
+   hse-agent·split 모드에는 이미지가 없다. */
+const IMAGE_CONSENT_VERSION = 1;
+function isUsableImageEntry(p) {
+  return !!p && typeof p === 'object' && typeof p.data === 'string' && p.data.length > 0;
+}
+function countSentImages(route, body) {
+  if (!isObj(body)) return 0;
+  if (route === 'jsa-analyze') {
+    if (String(body.mode || '').trim().toLowerCase() === 'split') return 0;
+    return Array.isArray(body.photos) ? body.photos.filter(isUsableImageEntry).length : 0;
+  }
+  if (route === 'jsa-upgrade') {
+    const d = Array.isArray(body.docImages) ? body.docImages.filter(isUsableImageEntry).length : 0;
+    const p = Array.isArray(body.photos) ? body.photos.filter(isUsableImageEntry).length : 0;
+    return d + p;
+  }
+  if (route === 'jsa-standard-analyze') {
+    return Array.isArray(body.images) ? body.images.filter(isUsableImageEntry).length : 0;
+  }
+  return 0;
+}
+function inspectImageConsent(route, body) {
+  const images = countSentImages(route, body);
+  if (!images) return { ok: true };
+  const c = body && body.imageConsent;
+  if (!isObj(c) || c.v !== IMAGE_CONSENT_VERSION || c.acknowledged !== true || c.maskReviewed !== true) {
+    return {
+      ok: false, error: 'image_consent_required', code: 'image_consent_required',
+      categories: ['image_consent'],
+      message: '이미지(사진·영상 프레임·문서 이미지)를 외부 AI로 보내려면 전송 직전 확인(가림 확인·전송 동의)이 필요합니다. 화면에서 가림을 확인하고 동의한 뒤 다시 시도하거나, 이미지 없이 텍스트만으로 분석해 주세요.'
+    };
+  }
+  if (typeof c.images !== 'number' || !isFinite(c.images) || c.images !== images) {
+    return {
+      ok: false, error: 'image_consent_required', code: 'image_consent_mismatch',
+      categories: ['image_consent'],
+      message: '전송 동의를 받은 이미지 수와 실제 전송하려는 이미지 수가 다릅니다. 화면에서 다시 확인해 주세요.'
+    };
+  }
+  return { ok: true };
 }
 
 /* 실제로 외부 공급자에게 전송되는 텍스트 값 전수(화이트리스트).
@@ -560,8 +614,10 @@ function inspect(route, body) {
     if (ROUTES.indexOf(route) < 0) return checkFailed();
     if (!isObj(body)) return checkFailed();
 
-    /* 1) 사진·문서 이미지·영상 프레임(제품 결정 2026-12-21: 사진·영상 유지)
-       — 이미지 존재만으로 차단하지 않는다. 기존 브라우저 로컬 가림/모자이크를 유지한다. */
+    /* 1) 이미지 — 존재만으로 차단하지 않지만(제품 결정 2026-12-21: 사진·영상 유지),
+       전송 직전 확인(동의·가림 확인) imageConsent 가 없거나 개수가 다르면 fail-closed 로 거절한다. */
+    const consent = inspectImageConsent(route, body);
+    if (!consent.ok) { logBlocked(route, consent); return consent; }
 
     /* 2) 텍스트 — 실제 전송 값 화이트리스트만 검사 */
     const values = collectSentTexts(route, body);
@@ -610,6 +666,9 @@ module.exports = {
   inspect: inspect,
   reject: reject,
   collectSentTexts: collectSentTexts,
+  countSentImages: countSentImages,
+  inspectImageConsent: inspectImageConsent,
+  IMAGE_CONSENT_VERSION: IMAGE_CONSENT_VERSION,
   detectText: detectText,
   normalizeForScan: normalizeForScan,
   inspectOneImage: inspectOneImage,

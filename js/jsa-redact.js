@@ -619,21 +619,22 @@
       out.error = (e && e.code) ? e.code : String((e && e.message) || e);
     }
     /* 판독 실패는 한 종류마다 한 번만 알린다 — 조용히 넘어가면 사용자는 「글자도 가려졌다」고
-       오해할 수 있다. 실패해도 사진 원본·미리보기는 보존되고 이미지가 AI·서버로 전송되지 않는다(fail-closed).
+       오해할 수 있다. 실패해도 사진 원본·미리보기는 보존되며, 자동 가림이 미확인 상태가 된다
+       — 전송 전 확인 창에서 직접 확인하고 동의한 경우에만 외부 AI로 전송된다(SEC-06 FOLLOW-UP).
        취소(ocr_cancelled)는 사용자가 문서를 바꾼 정상 흐름이므로 알리지 않는다. */
     if (!out.error && out.ocr) TEXT_WARNED = '';
     if (out.error && out.error !== 'ocr_off' && out.error !== 'ocr_cancelled' && TEXT_WARNED !== out.error) {
       TEXT_WARNED = out.error;
       if (out.error === 'ocr_unsupported_device') {
-        toastSafe('이 기기·브라우저에서는 로컬 글자 판독을 실행할 수 없습니다(WebAssembly/SIMD 미지원 또는 코어 로드 실패) — 사진은 보존되고 AI로 전송되지 않습니다. 얼굴 가림은 그대로 동작합니다. 필요한 글자는 「가리기」로 직접 가려 주세요.');
+        toastSafe('이 기기·브라우저에서는 로컬 글자 판독을 실행할 수 없습니다(WebAssembly/SIMD 미지원 또는 코어 로드 실패) — 사진은 보존되지만 자동 가림이 미확인입니다. 얼굴 가림은 그대로 동작하며, 전송 전 확인 창에서 직접 확인해야 외부 AI로 전송됩니다. 필요한 글자는 「가리기」로 직접 가려 주세요.');
       } else if (out.error === 'ocr_unavailable' || out.error === 'ocr_init_timeout' || out.error === 'ocr_script_timeout') {
-        toastSafe('글자 판독을 쓸 수 없습니다(OCR 자산 로드 실패 또는 응답 시간 초과) — 사진은 보존되고 AI로 전송되지 않습니다. 얼굴 가림은 그대로 동작합니다. 필요한 글자는 「가리기」로 직접 가려 주세요.');
+        toastSafe('글자 판독을 쓸 수 없습니다(OCR 자산 로드 실패 또는 응답 시간 초과) — 사진은 보존되지만 자동 가림이 미확인입니다. 얼굴 가림은 그대로 동작하며, 전송 전 확인 창에서 직접 확인해야 외부 AI로 전송됩니다. 필요한 글자는 「가리기」로 직접 가려 주세요.');
       } else if (out.error === 'ocr_task_timeout' || out.error === 'ocr_scan_timeout') {
-        toastSafe('글자 판독 응답 시간이 초과되어 자동 가림을 마치지 못했습니다 — 사진은 보존되고 AI로 전송되지 않습니다. 「가리기」로 직접 확인해 주세요.');
+        toastSafe('글자 판독 응답 시간이 초과되어 자동 가림을 마치지 못했습니다 — 사진은 보존되지만 자동 가림이 미확인입니다. 전송 전 확인 창에서 「가리기」로 직접 확인해 주세요.');
       } else if (out.error === 'ocr_busy') {
         toastSafe('사진이 많아 글자 판독이 밀리고 있습니다 — 잠시 뒤 다시 시도하거나 「가리기」로 직접 확인해 주세요.');
       } else if (out.error.indexOf('ocr_') !== 0) {
-        toastSafe('글자 판독 중 문제가 있었습니다(' + String(out.error).slice(0, 60) + ') — 사진은 보존되고 AI로 전송되지 않습니다. 「가리기」로 직접 확인해 주세요.');
+        toastSafe('글자 판독 중 문제가 있었습니다(' + String(out.error).slice(0, 60) + ') — 사진은 보존되지만 자동 가림이 미확인입니다. 전송 전 확인 창에서 「가리기」로 직접 확인해 주세요.');
       }
     }
     return out;

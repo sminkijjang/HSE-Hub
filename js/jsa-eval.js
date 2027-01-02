@@ -1073,6 +1073,24 @@
     return info;
   }
 
+  /* SEC-06 FOLLOW-UP — 표준 문서 이미지 전송 직전 확인(동의·가림 확인). js/jsa.js 와 같은 문구·계약. */
+  function evalConfirmImageSend(label, list) {
+    var arr = list || [];
+    if (!arr.length) return true;
+    var unverified = 0;
+    arr.forEach(function (p) { if (!p || p.maskState !== 'ok') unverified++; });
+    var lines = [
+      '[' + (label || '표준 문서') + '] 이미지 ' + arr.length + '장을 외부 AI로 전송합니다.',
+      '· 보내는 것: 브라우저에서 가린 문서 이미지 사본과 가려진 문서 본문 텍스트',
+      '· 보내지 않는 것: 원본 문서 파일 (서버에 저장하지 않음)',
+      '· 전송처: Google Gemini (한도·장애 시 Groq·OpenRouter로 전송될 수 있음, 내 AI 키 연결 시 선택한 공급자)',
+      '· 가림 상태: 자동 가림 확인 ' + (arr.length - unverified) + '장 / 미확인 ' + unverified + '장'
+    ];
+    if (unverified > 0) lines.push('⚠️ 자동 가림을 확인하지 못한 이미지가 ' + unverified + '장 있습니다. 직접 확인하지 않았다면 취소를 눌러 주세요.');
+    lines.push('자동 가림은 모든 개인정보를 확인한다고 보장하지 않습니다. 화면에서 가림을 확인했고 위 전송에 동의합니까?');
+    try { return !!window.confirm(lines.join('\n')); } catch (e) { return false; }
+  }
+
   function checkedKeyPayload(){
     var B=window.HSEBYOK;
     var s=null,p=null;
@@ -1220,6 +1238,16 @@
         if(pendingStandard!==p||staleStd())return;
         p.preview=images.map(function(x){return Object.assign({},x);});
       }
+      /* SEC-06 FOLLOW-UP — 이미지 전송 직전 확인. 취소하면 이미지·요청을 보내지 않는다(fail-closed). */
+      if(!textOnly&&images.length){
+        var imgList=images.map(function(){return {maskState:((imgMask&&!imgMask.error&&!imgMask.off)?'ok':'unverified')};});
+        var gateFn=(window.JSA&&typeof window.JSA.confirmImageSend==='function')?window.JSA.confirmImageSend:evalConfirmImageSend;
+        if(!gateFn('표준 문서',imgList)){
+          setStdStatus('<b>표준 문서 이미지 전송을 취소했습니다.</b> 이미지는 전송하지 않았습니다. <button type="button" onclick="window.JSAEval && JSAEval.retryStandardTextOnly && JSAEval.retryStandardTextOnly()" class="ml-1 px-2 py-0.5 rounded bg-amber-600 text-white font-bold text-[11px]">이미지 없이 텍스트만으로 분석</button>','warn');
+          toast('이미지 전송을 취소했습니다 — 이미지는 전송하지 않았습니다.','warn');
+          return;
+        }
+      }
       if(textOnly&&(!pendingStandard||pendingStandard!==retry))return;
       setStdStatus('<b>표준 문서를 분석하는 중…</b> 기법·척도·등급 기준을 문서에서만 뽑습니다. 보통 5~20초 걸립니다.' +
         (maskedCount ? '<br><span class="text-[11px]">전송 전 가림 ' + maskedCount + '곳을 치환했습니다.</span>' : '') +
@@ -1233,6 +1261,7 @@
           imageFaces: imgMask.faces, audio: 'excluded', local: true
         }
       };
+      if (!textOnly && images.length) body.imageConsent = { v: 1, acknowledged: true, maskReviewed: true, images: images.length };
       /* 요청 시작 시점: 전송 payload 와 같은 순간의 불변 경로 스냅샷을 캡처한다 */
       var stdKp=checkedKeyPayload();
       Object.assign(body,stdKp);

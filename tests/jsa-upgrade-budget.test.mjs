@@ -67,7 +67,8 @@ const TEXT_BODY = {
 /* ---------------- A. 이미지 차단 계약 입력 ---------------- */
 const IMG_DATA = 'Rk' + 0 + 'A'.repeat(4001);   /* base64 형식은 맞지만 JPEG 매직바이트 아님 */
 const PHOTO_BODY = Object.assign({}, TEXT_BODY, {
-  photos: Array.from({ length: 3 }, (_, i) => ({ name: '현장' + (i + 1) + '.jpg', mimeType: 'image/jpeg', data: 'Rk' + i + 'A'.repeat(4001) }))
+  photos: Array.from({ length: 3 }, (_, i) => ({ name: '현장' + (i + 1) + '.jpg', mimeType: 'image/jpeg', data: 'Rk' + i + 'A'.repeat(4001) })),
+  imageConsent: { v: 1, acknowledged: true, maskReviewed: true, images: 3 }
 });
 function jpegBuf() {
   const parts = [Buffer.from([0xFF, 0xD8])];
@@ -77,10 +78,12 @@ function jpegBuf() {
 }
 const REAL_IMG_B64 = jpegBuf().toString('base64');
 const REAL_PHOTO_BODY = Object.assign({}, TEXT_BODY, {
-  photos: [{ name: '현장1.jpg', mimeType: 'image/jpeg', data: REAL_IMG_B64 }]
+  photos: [{ name: '현장1.jpg', mimeType: 'image/jpeg', data: REAL_IMG_B64 }],
+  imageConsent: { v: 1, acknowledged: true, maskReviewed: true, images: 1 }
 });
 const REAL_DOCIMG_BODY = Object.assign({}, TEXT_BODY, {
-  docImages: [{ name: '문서1.jpg', mimeType: 'image/jpeg', data: REAL_IMG_B64, page: 1 }]
+  docImages: [{ name: '문서1.jpg', mimeType: 'image/jpeg', data: REAL_IMG_B64, page: 1 }],
+  imageConsent: { v: 1, acknowledged: true, maskReviewed: true, images: 1 }
 });
 const BYOK_OPENAI = { provider: 'openai', apiKey: 'sk-sec06-upgrade-synthetic-key-0001' };
 

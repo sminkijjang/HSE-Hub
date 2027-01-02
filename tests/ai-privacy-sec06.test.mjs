@@ -10,9 +10,10 @@
  *   1) hse-agent POST — 질문·history·unicode 우회·위조 redaction 차단(422, 공급자 0)
  *      정상 질문·마스킹 표식 통과, BYOK 정책 우회 불가·키 비노출, GET 외부 AI 제한
  *   2) jsa-analyze split — 문서 원문·meta 검사, 정상 규칙/AI 경로 보존
- *   3) jsa-analyze 일반 — meta 13필드·eval·파일명, 이미지 하드 차단(valid/위조/원본/영상/배치)
- *   4) jsa-upgrade — 원문·meta·docImages/photos 이미지 차단
- *   5) jsa-standard-analyze — 본문·images 이미지 차단
+ *   3) jsa-analyze 일반 — meta 13필드·eval·파일명, 이미지 유지(2026-12-21 결정) + 전송 직전 확인 imageConsent
+ *      없음·불일치·위조 redaction → 422(공급자 0). 정상 동의 시 이미지 전달(200)
+ *   4) jsa-upgrade — 원문·meta·docImages/photos 이미지 유지 + imageConsent 계약
+ *   5) jsa-standard-analyze — 본문·images 이미지 유지 + imageConsent 계약
  *   6) 전 라우트 스텁 공급자 실제 요청 payload 바이트 0 · 응답/로그 원문 0
  *   7) 개인정보 차단은 quota 예약 전 — 차단 시 저장소 예약 0, 정상 텍스트만 1
  *   8) 폴백·헤지드 체인 앞에서 차단 — Gemini/Groq/OpenRouter/BYOK 모두 0회
@@ -291,6 +292,8 @@ function heicBuf() {
 const B64 = (buf) => buf.toString('base64');
 const IMG = (over = {}) => Object.assign({ name: 'photo.jpg', mimeType: 'image/jpeg', data: B64(jpegBuf(false)) }, over);
 const PNG_IMG = (over = {}) => Object.assign({ name: 'doc.png', mimeType: 'image/png', data: B64(pngBuf(false)) }, over);
+/* SEC-06 FOLLOW-UP — 이미지 전송 직전 확인(동의·가림 확인) 계약 객체 */
+const consent = (n) => ({ v: 1, acknowledged: true, maskReviewed: true, images: n });
 
 /* 합성 개인정보 토큰 — 실제 인물·회사 정보 아님 */
 const RAW = {
@@ -551,36 +554,45 @@ baseEnv(); resetStore();
   const e1 = await call('jsa-analyze', { headers: authHeader(), body: extraBody });
   check('전송되지 않는 meta 확장 필드는 차단하지 않음(화이트리스트)', e1.status === 200 && e1.ai.length >= 1 && e1.ai[0].bodyText.indexOf(RAW.phone) < 0, 'status=' + e1.status);
 
-  /* 사진·영상 — 제품 결정(2026-12-21: 사진·영상 유지): 이미지 존재만으로 차단하지 않는다 */
+  /* 사진·영상 — 제품 결정(2026-12-21: 사진·영상 유지) + SEC-06 FOLLOW-UP(2027-01-02):
+     이미지는 전송 직전 확인 imageConsent 가 있을 때만 전송한다. 없거나 개수가 다르면 422. */
   const img = IMG();
   const claimsBeforeImg = claimsCount();
-  const i1 = await call('jsa-analyze', { headers: authHeader(), body: { detailLevel: 'simple', meta: { taskName: '컨베이어 청소' }, photos: [img] } });
+  const i1 = await call('jsa-analyze', { headers: authHeader(), body: { detailLevel: 'simple', meta: { taskName: '컨베이어 청소' }, photos: [img], imageConsent: consent(1) } });
   check('유효 JPEG 사진 → 200 · 공급자에게 사진 전달(사진 유지)', i1.status === 200 && i1.body.ok === true && i1.ai.length >= 1 && i1.ai[0].bodyText.indexOf(img.data) >= 0, 'status=' + i1.status + ' ai=' + i1.ai.length);
   check('사진 요청도 quota 예약 1 · 응답에 이미지 바이트 없음', claimsCount() === claimsBeforeImg + 1 && JSON.stringify(i1.body).indexOf(img.data.slice(0, 24)) < 0);
 
-  const i2 = await call('jsa-analyze', { headers: authHeader(), body: { detailLevel: 'simple', meta: { taskName: '컨베이어 청소' }, photos: [img], redaction: { applied: true, maskedCount: 12, images: 1 } } });
+  const i2 = await call('jsa-analyze', { headers: authHeader(), body: { detailLevel: 'simple', meta: { taskName: '컨베이어 청소' }, photos: [img], imageConsent: consent(1), redaction: { applied: true, maskedCount: 12, images: 1 } } });
   check('redaction 플래그가 있어도 사진은 그대로 전송(200)', i2.status === 200 && i2.ai.length >= 1 && i2.ai[0].bodyText.indexOf(img.data) >= 0);
-  const i3 = await call('jsa-analyze', { headers: authHeader(), body: { detailLevel: 'simple', meta: { taskName: '컨베이어 청소' }, photos: [Object.assign({}, img, { masked: true, maskedCount: 5, applied: true, maskedRegions: 9 })] } });
+  const i3 = await call('jsa-analyze', { headers: authHeader(), body: { detailLevel: 'simple', meta: { taskName: '컨베이어 청소' }, photos: [Object.assign({}, img, { masked: true, maskedCount: 5, applied: true, maskedRegions: 9 })], imageConsent: consent(1) } });
   check('자작 마스킹 메타가 붙은 사진도 차단하지 않음(200)', i3.status === 200 && i3.ai.length >= 1);
-  const i4 = await call('jsa-analyze', { headers: authHeader(), body: { detailLevel: 'simple', meta: { taskName: '컨베이어 청소' }, photos: [{ name: 'doc.jpg', mimeType: 'image/jpeg', data: B64(pngBuf(false)) }] } });
+  const i4 = await call('jsa-analyze', { headers: authHeader(), body: { detailLevel: 'simple', meta: { taskName: '컨베이어 청소' }, photos: [{ name: 'doc.jpg', mimeType: 'image/jpeg', data: B64(pngBuf(false)) }], imageConsent: consent(1) } });
   check('사진 MIME 표기 차이도 프라이버시 가드가 막지 않음(200)', i4.status === 200 && i4.ai.length >= 1, 'status=' + i4.status);
-  const i5 = await call('jsa-analyze', { headers: authHeader(), body: { detailLevel: 'simple', meta: { taskName: '컨베이어 청소' }, photos: [{ name: 'x.jpg', mimeType: 'image/jpeg', data: 'AAAA' }] } });
+  const i5 = await call('jsa-analyze', { headers: authHeader(), body: { detailLevel: 'simple', meta: { taskName: '컨베이어 청소' }, photos: [{ name: 'x.jpg', mimeType: 'image/jpeg', data: 'AAAA' }], imageConsent: consent(1) } });
   check('손상 사진도 프라이버시 가드가 막지 않음(200)', i5.status === 200 && i5.ai.length >= 1, 'status=' + i5.status);
-  const i6 = await call('jsa-analyze', { headers: authHeader(), body: { detailLevel: 'simple', meta: { taskName: '컨베이어 청소' }, photos: [PNG_IMG({ name: 'scan.png' })] } });
+  const i6 = await call('jsa-analyze', { headers: authHeader(), body: { detailLevel: 'simple', meta: { taskName: '컨베이어 청소' }, photos: [PNG_IMG({ name: 'scan.png' })], imageConsent: consent(1) } });
   check('PNG 스캔 문서 사진 → 200 · 공급자 전달', i6.status === 200 && i6.ai.length >= 1 && i6.ai[0].bodyText.indexOf(PNG_IMG().data) >= 0);
-  const i6c = await call('jsa-analyze', { headers: authHeader(), body: { detailLevel: 'simple', meta: { taskName: '컨베이어 청소' }, photos: [IMG({ data: B64(jpegBuf(true)) })] } });
+  const i6c = await call('jsa-analyze', { headers: authHeader(), body: { detailLevel: 'simple', meta: { taskName: '컨베이어 청소' }, photos: [IMG({ data: B64(jpegBuf(true)) })], imageConsent: consent(1) } });
   check('EXIF 포함 사진도 차단하지 않음(200)', i6c.status === 200 && i6c.ai.length >= 1);
-  const i7 = await call('jsa-analyze', { headers: authHeader(), body: { detailLevel: 'simple', meta: { taskName: '컨베이어 청소' }, photos: [IMG({ name: '연락처 ' + RAW.phone + '.jpg' })] } });
+  const i7 = await call('jsa-analyze', { headers: authHeader(), body: { detailLevel: 'simple', meta: { taskName: '컨베이어 청소' }, photos: [IMG({ name: '연락처 ' + RAW.phone + '.jpg' })], imageConsent: consent(1) } });
   check('파일명에 개인정보가 있으면 텍스트 가드가 422로 차단(사진 때문이 아님)', i7.status === 422 && i7.body.error === 'privacy_blocked' && i7.body.categories.indexOf('phone') >= 0 && i7.ai.length === 0, 'status=' + i7.status + ' cats=' + JSON.stringify(i7.body && i7.body.categories));
 
+  /* SEC-06 FOLLOW-UP — 전송 직전 확인(동의·가림 확인) 계약 */
+  const i8 = await call('jsa-analyze', { headers: authHeader(), body: { detailLevel: 'simple', meta: { taskName: '컨베이어 청소' }, photos: [img] } });
+  check('사진+동의 없음 → 422 image_consent_required · 공급자 0 · 이미지 0', i8.status === 422 && i8.body.code === 'image_consent_required' && i8.ai.length === 0, 'status=' + i8.status + ' code=' + (i8.body && i8.body.code));
+  const i9 = await call('jsa-analyze', { headers: authHeader(), body: { detailLevel: 'simple', meta: { taskName: '컨베이어 청소' }, photos: [img], imageConsent: consent(2) } });
+  check('사진 1장인데 동의 images=2(위조/불일치) → 422 image_consent_mismatch · 공급자 0', i9.status === 422 && i9.body.code === 'image_consent_mismatch' && i9.ai.length === 0, 'status=' + i9.status + ' code=' + (i9.body && i9.body.code));
+  const i10 = await call('jsa-analyze', { headers: authHeader(), body: { detailLevel: 'simple', meta: { taskName: '컨베이어 청소' }, photos: [img], redaction: { applied: true, acknowledged: true, maskReviewed: true, images: 1 } } });
+  check('위조 redaction 플래그만으로는 사진 전송 불가(422) · 공급자 0', i10.status === 422 && i10.body.code === 'image_consent_required' && i10.ai.length === 0, 'status=' + i10.status + ' code=' + (i10.body && i10.body.code));
+
   /* 영상 프레임(시간 축 값 포함) */
-  const v1 = await call('jsa-analyze', { headers: authHeader(), body: { detailLevel: 'simple', sourceType: 'video', frameTimestamps: [0, 3.2], meta: { taskName: '컨베이어 청소' }, photos: [IMG({ name: '영상 00분00초' }), IMG({ name: '영상 00분03초' })] } });
+  const v1 = await call('jsa-analyze', { headers: authHeader(), body: { detailLevel: 'simple', sourceType: 'video', frameTimestamps: [0, 3.2], meta: { taskName: '컨베이어 청소' }, photos: [IMG({ name: '영상 00분00초' }), IMG({ name: '영상 00분03초' })], imageConsent: consent(2) } });
   check('영상 프레임 2장 → 200 · 공급자에게 프레임 전달(영상 유지)', v1.status === 200 && v1.body.ok === true && v1.ai.length >= 1 && v1.ai[0].bodyText.indexOf(IMG().data) >= 0, 'status=' + v1.status);
   /* 배치(사진 여러 장) */
-  const b1 = await call('jsa-analyze', { headers: authHeader(), body: { detailLevel: 'simple', meta: { taskName: '컨베이어 청소' }, photos: [IMG({ name: 'a.jpg' }), IMG({ name: 'b.jpg' }), IMG({ name: 'c.jpg' })] } });
+  const b1 = await call('jsa-analyze', { headers: authHeader(), body: { detailLevel: 'simple', meta: { taskName: '컨베이어 청소' }, photos: [IMG({ name: 'a.jpg' }), IMG({ name: 'b.jpg' }), IMG({ name: 'c.jpg' })], imageConsent: consent(3) } });
   check('배치 사진 3장 → 200 · 공급자 호출', b1.status === 200 && b1.ai.length >= 1, 'status=' + b1.status);
   /* 이미지 + BYOK */
-  const byokImg = await call('jsa-analyze', { headers: authHeader(), body: { detailLevel: 'simple', meta: { taskName: '컨베이어 청소' }, photos: [img], userKey: { provider: 'gemini', apiKey: 'sec06-byok-gemini-key-NOT-REAL-0001', fallbackToServer: true } } });
+  const byokImg = await call('jsa-analyze', { headers: authHeader(), body: { detailLevel: 'simple', meta: { taskName: '컨베이어 청소' }, photos: [img], imageConsent: consent(1), userKey: { provider: 'gemini', apiKey: 'sec06-byok-gemini-key-NOT-REAL-0001', fallbackToServer: true } } });
   check('이미지 + BYOK → 200 · BYOK 공급자 호출 · 응답에 키 없음', byokImg.status === 200 && byokImg.all.length >= 1 && JSON.stringify(byokImg.body).indexOf('sec06-byok-gemini-key-NOT-REAL-0001') < 0, 'status=' + byokImg.status);
   /* 파일명에 개인정보만 있는 요청(이미지 없음)은 파일명이 전송되지 않으므로 오탐 없음 */
   const nameOnly = await call('jsa-analyze', { headers: authHeader(), body: { detailLevel: 'simple', meta: { taskName: '컨베이어 청소' }, photos: [] } });
@@ -599,15 +611,17 @@ baseEnv(); resetStore();
   const u3 = await call('jsa-upgrade', { headers: authHeader(), body: { detailLevel: 'simple', text: baseText, meta: { site: '[사업장]', docTitle: '컨베이어 롤러 교체', process: '제1공정', equipment: '컨베이어' }, docImages: [], photos: [] } });
   check('upgrade 마스킹 표식 정상 텍스트 → 200 · 공급자 호출 ≥1', u3.status === 200 && u3.body.ok === true && u3.ai.length >= 1, 'status=' + u3.status + ' ai=' + u3.ai.length);
   const u4Img = IMG({ name: '기존문서.jpg' });
-  const u4 = await call('jsa-upgrade', { headers: authHeader(), body: { detailLevel: 'simple', text: baseText, docImages: [u4Img], photos: [] } });
+  const u4 = await call('jsa-upgrade', { headers: authHeader(), body: { detailLevel: 'simple', text: baseText, docImages: [u4Img], photos: [], imageConsent: consent(1) } });
   check('upgrade 문서 이미지(docImages) → 200 · 공급자에게 이미지 전달(사진 유지)', u4.status === 200 && u4.body.ok === true && u4.ai.length >= 1 && u4.ai[0].bodyText.indexOf(u4Img.data) >= 0, 'status=' + u4.status);
   const u5Img = IMG({ name: '현장.jpg' });
-  const u5 = await call('jsa-upgrade', { headers: authHeader(), body: { detailLevel: 'simple', text: baseText, docImages: [], photos: [u5Img] } });
+  const u5 = await call('jsa-upgrade', { headers: authHeader(), body: { detailLevel: 'simple', text: baseText, docImages: [], photos: [u5Img], imageConsent: consent(1) } });
   check('upgrade 현장 사진(photos) → 200 · 공급자에게 사진 전달', u5.status === 200 && u5.ai.length >= 1 && u5.ai[0].bodyText.indexOf(u5Img.data) >= 0, 'status=' + u5.status);
-  const u6 = await call('jsa-upgrade', { headers: authHeader(), body: { detailLevel: 'simple', text: baseText, docImages: [{ name: 'scan.png', mimeType: 'image/png', data: B64(pngBuf(false)) }], photos: [], redaction: { applied: true, imagesMasked: 1, maskedCount: 5 } } });
+  const u6 = await call('jsa-upgrade', { headers: authHeader(), body: { detailLevel: 'simple', text: baseText, docImages: [{ name: 'scan.png', mimeType: 'image/png', data: B64(pngBuf(false)) }], photos: [], imageConsent: consent(1), redaction: { applied: true, imagesMasked: 1, maskedCount: 5 } } });
   check('upgrade PNG 문서 이미지 + redaction 플래그 → 200', u6.status === 200 && u6.ai.length >= 1, 'status=' + u6.status);
-  const u7 = await call('jsa-upgrade', { headers: authHeader(), body: { detailLevel: 'simple', text: baseText, docImages: [{ name: 'bad.jpg', mimeType: 'image/jpeg', data: B64(pngBuf(false)) }], photos: [] } });
+  const u7 = await call('jsa-upgrade', { headers: authHeader(), body: { detailLevel: 'simple', text: baseText, docImages: [{ name: 'bad.jpg', mimeType: 'image/jpeg', data: B64(pngBuf(false)) }], photos: [], imageConsent: consent(1) } });
   check('upgrade MIME 표기 이미지 → 프라이버시 가드가 막지 않음(200)', u7.status === 200 && u7.ai.length >= 1, 'status=' + u7.status);
+  const u7b = await call('jsa-upgrade', { headers: authHeader(), body: { detailLevel: 'simple', text: baseText, docImages: [IMG({ name: '기존문서.jpg' })], photos: [] } });
+  check('upgrade 문서 이미지+동의 없음 → 422 image_consent_required · 공급자 0', u7b.status === 422 && u7b.body.code === 'image_consent_required' && u7b.ai.length === 0, 'status=' + u7b.status + ' code=' + (u7b.body && u7b.body.code));
   const u8 = await call('jsa-upgrade', { headers: authHeader(), body: { detailLevel: 'simple', text: baseText + ' ' + RAW.rrn, docImages: [], photos: [], userKey: { provider: 'gemini', apiKey: 'sec06-byok-gemini-key-NOT-REAL-0001' } } });
   check('upgrade BYOK + 개인정보 원문 → 422 · BYOK 포함 호출 0', u8.status === 422 && u8.all.length === 0);
 }
@@ -619,10 +633,12 @@ baseEnv(); resetStore();
   const baseText = '테스트용 위험성평가 표준 문서 본문입니다. 빈도와 강도, 위험도 등급 기준이 표로 적혀 있습니다.';
   const t1 = await call('jsa-standard-analyze', { headers: authHeader(), body: { text: baseText + ' 문의 ' + RAW.email, images: [] } });
   check('standard 본문에 이메일 → 422 · 공급자 0', t1.status === 422 && t1.body.categories.indexOf('email') >= 0 && t1.ai.length === 0);
-  const t2 = await call('jsa-standard-analyze', { headers: authHeader(), body: { text: baseText, images: [PNG_IMG()] } });
+  const t2 = await call('jsa-standard-analyze', { headers: authHeader(), body: { text: baseText, images: [PNG_IMG()], imageConsent: consent(1) } });
   check('standard 스캔 이미지(images) → 200 · 공급자에게 이미지 전달(사진 유지)', t2.status === 200 && t2.body.ok === true && t2.ai.length >= 1 && t2.ai[0].bodyText.indexOf(PNG_IMG().data) >= 0, 'status=' + t2.status);
-  const t3 = await call('jsa-standard-analyze', { headers: authHeader(), body: { text: baseText, images: [{ name: 'x.jpg', mimeType: 'image/jpeg', data: B64(pngBuf(false)) }] } });
+  const t3 = await call('jsa-standard-analyze', { headers: authHeader(), body: { text: baseText, images: [{ name: 'x.jpg', mimeType: 'image/jpeg', data: B64(pngBuf(false)) }], imageConsent: consent(1) } });
   check('standard MIME 표기 이미지 → 프라이버시 가드가 막지 않음(200)', t3.status === 200 && t3.ai.length >= 1, 'status=' + t3.status);
+  const t3b = await call('jsa-standard-analyze', { headers: authHeader(), body: { text: baseText, images: [PNG_IMG()] } });
+  check('standard 스캔 이미지+동의 없음 → 422 image_consent_required · 공급자 0', t3b.status === 422 && t3b.body.code === 'image_consent_required' && t3b.ai.length === 0, 'status=' + t3b.status + ' code=' + (t3b.body && t3b.body.code));
   const t4 = await call('jsa-standard-analyze', { headers: authHeader(), body: { text: baseText, images: [] } });
   check('standard 정상 텍스트 → 200 · 공급자 호출 ≥1', t4.status === 200 && t4.body.ok === true && t4.ai.length >= 1, 'status=' + t4.status + ' ai=' + t4.ai.length);
   const t5 = await call('jsa-standard-analyze', { headers: authHeader(), body: { text: baseText + ' ' + RAW.phone, images: [], userKey: { provider: 'openai', apiKey: 'sec06-byok-openai-key-NOT-REAL-0002' } } });
