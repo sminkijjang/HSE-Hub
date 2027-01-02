@@ -4995,7 +4995,7 @@
         if (am.reverseCoverage) wf.analysis.reverseCoverage = am.reverseCoverage;
       }
     }
-    return {
+    var rowOut = {
       doc_no: trim(m.docNo) || autoDocNo(),
       revision_no: Number(m.rev) || 0,
       doc_date: m.date || null,
@@ -5019,6 +5019,10 @@
       ...(opts.omitMedia ? {} : { media_refs: rec.media || [] }),
       workflow: wf
     };
+    /* 멱등 저장 시도 지문 — 응답 유실 뒤 같은 저장 키의 행이 '내 시도 그대로'인지 검증한다.
+       다른 탭의 편집·승인이 뒤따르면 내용 지문이 달라져 복구 채택을 막는다. */
+    if (sk) stampSaveAttemptSig(rowOut);
+    return rowOut;
   }
   function phasesFromItems(items) {
     var grouped = {};
@@ -5189,7 +5193,48 @@
     if (typeof wf === 'string') { try { wf = JSON.parse(wf); } catch (e) { wf = null; } }
     return (wf && typeof wf === 'object' && wf.save && wf.save.key) ? String(wf.save.key) : '';
   }
-  async function recoverSavedByKey(recKey, uid, epoch) {
+  /* 저장 시도 지문 — 행 페이로드의 내용(workflow.save.sig·at 제외, media_refs 제외)을 정규화해 해시한다.
+     INSERT/UPDATE 직후 응답 유실 뒤 재시도에서 그 행이 정말 '내 직전 시도'의 결과인지,
+     다른 탭의 편집·승인이 뒤따라 내용이 바뀌지 않았는지 입증하는 데만 쓴다(보안 토큰 아님). */
+  function saveStableJson(v) {
+    /* JSON 직렬화 왕복(DB 저장·복원)과 같은 규칙: 객체의 undefined 키는 빼고, 배열의 undefined 는 null */
+    if (v === undefined) return 'null';
+    if (v === null || typeof v !== 'object') return JSON.stringify(v);
+    if (Array.isArray(v)) return '[' + v.map(saveStableJson).join(',') + ']';
+    var ks = Object.keys(v).filter(function (k) { return v[k] !== undefined; }).sort();
+    return '{' + ks.map(function (k) { return JSON.stringify(k) + ':' + saveStableJson(v[k]); }).join(',') + '}';
+  }
+  function saveFingerprintOf(row) {
+    var src = row || {};
+    var proj = {};
+    ['doc_no','revision_no','doc_date','site_name','process_name','job_title','job_summary','department','manager_name','participants','equipment','permit_type','ppe','tools','notes','detail_level','status','source_doc_id','flow_steps','items'].forEach(function (k) {
+      proj[k] = (src[k] === undefined) ? null : src[k];
+    });
+    var wf = src.workflow;
+    if (typeof wf === 'string') { try { wf = JSON.parse(wf); } catch (e) { wf = null; } }
+    wf = (wf && typeof wf === 'object' && !Array.isArray(wf)) ? JSON.parse(JSON.stringify(wf)) : {};
+    if (wf.save && typeof wf.save === 'object') { delete wf.save.sig; delete wf.save.at; }
+    proj.workflow = wf;
+    var canon = saveStableJson(proj);
+    return 'sig_' + fnv1a(canon) + '_' + fnv1a(canon.split('').reverse().join('')) + '_' + canon.length;
+  }
+  function stampSaveAttemptSig(row) {
+    if (!row || !row.workflow || typeof row.workflow !== 'object') return row;
+    var sv = row.workflow.save;
+    if (!sv || typeof sv !== 'object' || !sv.key) return row;
+    delete sv.sig;
+    sv.sig = saveFingerprintOf(row);
+    return row;
+  }
+  function verifySaveAttemptSig(row) {
+    var wf = row && row.workflow;
+    if (typeof wf === 'string') { try { wf = JSON.parse(wf); } catch (e) { wf = null; } }
+    var sv = (wf && typeof wf === 'object') ? wf.save : null;
+    if (!sv || typeof sv !== 'object' || !sv.key || typeof sv.sig !== 'string' || !sv.sig) return false;
+    return sv.sig === saveFingerprintOf(row);
+  }
+  /* 같은 저장 키의 행을 찾아 '시도 상관관계(내 지문 그대로)' 여부까지 돌려준다 */
+  async function findSavedAttemptByKey(recKey, uid, epoch) {
     var myUid = uid || currentUid();
     var myEpoch = (typeof epoch === 'number') ? epoch : (state.accountEpoch || 0);
     if (transitionGate.active) return null;
@@ -5201,31 +5246,43 @@
         /* 계정이 바뀌었거나 전환이 시작된 뒤 도착한 응답은 버린다 */
         if (transitionGate.active || myEpoch !== (state.accountEpoch || 0) || myUid !== currentUid()) return null;
         if (r && !r.error && r.data && r.data.length) {
+          var hit = null;
           for (var i = 0; i < r.data.length; i++) {
             var row = r.data[i];
             /* user_id 누락·불일치 행은 fail-closed 로 제외 — 소유권 미확인 행을 현재 계정 것으로 취급하지 않는다 */
             if (!row || !row.user_id || String(row.user_id) !== myUid) continue;
             var rec = rowToRec(row);
             rec.ownerId = String(row.user_id);
-            if (saveKeyOfRec(rec) === recKey) return rec;
+            if (saveKeyOfRec(rec) !== recKey) continue;
+            var corr = verifySaveAttemptSig(row);
+            if (!hit || corr) hit = { rec: rec, correlated: corr };
+            if (corr) break;
           }
+          return hit;
         }
       }
     } catch (e) { /* 조회 실패는 아래에서 새 저장을 시도한다 */ }
     return null;
   }
+  async function recoverSavedByKey(recKey, uid, epoch) {
+    var hit = await findSavedAttemptByKey(recKey, uid, epoch);
+    return hit ? hit.rec : null;
+  }
 
   function mergeApprovedMedia(old, added) {
-    if (!Array.isArray(old) || !Array.isArray(added)) throw new Error('기존 참고 사진 형식을 확인하지 못했습니다. 원본을 변경하지 않았습니다.');
+    /* [R7] 승인 썸네일 검증 실패는 kind='media_conflict' 로 구분한다 — 복구 분기가 충돌을
+       성공/캐시 처리하지 않고 fail-closed(stale_conflict/media_conflict)로 중단하는 데 쓴다. */
+    function mediaErr(msg) { var e = new Error(msg); e.kind = 'media_conflict'; return e; }
+    if (!Array.isArray(old) || !Array.isArray(added)) throw mediaErr('기존 참고 사진 형식을 확인하지 못했습니다. 원본을 변경하지 않았습니다.');
     var out = old.slice();
     function sameRef(a,b) { var ka=Object.keys(a).sort(),kb=Object.keys(b).sort(); return ka.length===kb.length&&ka.every(function(k,i){return k===kb[i]&&a[k]===b[k];}); }
     added.forEach(function (item) {
-      if (!item || typeof item.refId !== 'string' || !safeThumbUrl(item.thumb)) throw new Error('승인된 썸네일 형식이 아닙니다.');
+      if (!item || typeof item.refId !== 'string' || !safeThumbUrl(item.thumb)) throw mediaErr('승인된 썸네일 형식이 아닙니다.');
       var hits = out.filter(function (v) { return v && v.refId === item.refId; });
-      if (hits.length > 1 || (hits.length && !sameRef(hits[0],item))) throw new Error('썸네일 저장 충돌 — 기존 자료를 변경하지 않았습니다.');
+      if (hits.length > 1 || (hits.length && !sameRef(hits[0],item))) throw mediaErr('썸네일 저장 충돌 — 기존 자료를 변경하지 않았습니다.');
       if (!hits.length) out.push(item);
     });
-    if (out.length > 20 && out.length > old.length) throw new Error('참고 사진은 최대 20장까지 저장합니다. 기존 사진은 그대로 보존합니다.');
+    if (out.length > 20 && out.length > old.length) throw mediaErr('참고 사진은 최대 20장까지 저장합니다. 기존 사진은 그대로 보존합니다.');
     return out;
   }
   async function saveDoc(rec, mode) {
@@ -5244,6 +5301,22 @@
       return oe;
     }
     function isOwnRow(row) { return !!(row && row.user_id && String(row.user_id) === uid); }
+    function saveConflictError(reason) {
+      var missing = reason === 'missing_version';
+      var e = new Error(missing
+        ? '문서의 원본 버전 정보를 확인하지 못해 저장하지 않았습니다. 새로고침 후 문서를 다시 열어 최신 내용과 비교한 뒤 다시 시도해 주세요.'
+        : '문서가 그 사이 다른 곳에서 변경되어 저장하지 않았습니다. 새로고침 후 최신 내용과 비교한 뒤 다시 시도해 주세요.');
+      e.kind = 'stale_conflict';
+      e.reason = missing ? 'missing_version' : 'version_conflict';
+      return e;
+    }
+    function mediaConflictError() {
+      var e = new Error('추가하려는 참고 사진이 이미 저장된 사진과 충돌하여 저장하지 않았습니다. 기존 자료는 변경하지 않았습니다.');
+      e.kind = 'stale_conflict';
+      e.reason = 'media_conflict';
+      return e;
+    }
+    var baseUpdatedAt = (rec && typeof rec.updatedAt === 'string') ? rec.updatedAt : '';
     if (transitionGate.active) throw accountChangedError();
     // No default media write on UPDATE, including recovered INSERT. Only current reviewed additions may append.
     var addedMedia = rec.mediaIntent === 'approved' ? rec.approvedMedia : [];
@@ -5253,25 +5326,36 @@
           !safeThumbUrl(m.thumb) || !m.thumb.startsWith('data:image/jpeg;base64,');})) throw new Error('썸네일 승인 정보를 확인하지 못했습니다.');
     function ensureMediaDocument() { if (addedMedia.length && rec.mediaDocEpoch!==state.docEpoch) throw accountChangedError(); }
     ensureMediaDocument();
-    async function updateOwnedRow(id, rec2) {
+    async function updateOwnedRow(id, rec2, expectedUpdatedAt) {
       ensureStillMine(); ensureMediaDocument();
+      var expAt = (typeof expectedUpdatedAt === 'string') ? expectedUpdatedAt : '';
+      if (!expAt) throw saveConflictError('missing_version');
       var row = recToRow(rec2, {omitMedia:true});
       var q;
       if (addedMedia.length) {
-        // Separate owner-bound reread + CAS; if unavailable/conflicting, fail without altering old refs.
-        var prior = await sb.from('jsa_documents').select('id,user_id,media_refs,updated_at').eq('id',id).eq('user_id',uid).single();
+        /* 로드 당시 원본 버전(expAt)을 그대로 잠금 조건으로 쓴다. 최신 행을 다시 읽어 그 버전으로
+           덮어쓰면 다른 탭의 최신 편집·승인을 옛 폼 데이터로 지우게 되므로 금지. */
+        var prior = await sb.from('jsa_documents').select('id,user_id,media_refs,updated_at').eq('id',id).eq('user_id',uid).eq('updated_at',expAt).single();
         ensureStillMine();
-        if (!prior || prior.error || !isOwnRow(prior.data) || prior.data.id!==id || typeof prior.data.updated_at!=='string' || !prior.data.updated_at) throw new Error('기존 썸네일을 안전하게 확인하지 못했습니다. 저장하지 않았습니다.');
+        var prErr = (prior && prior.error) || null;
+        if (prErr && prErr.code && prErr.code !== 'PGRST116') throw new Error('기존 썸네일을 안전하게 확인하지 못했습니다. 저장하지 않았습니다.');
+        if (!prior || prErr || !prior.data || !isOwnRow(prior.data) || prior.data.id!==id ||
+            typeof prior.data.updated_at!=='string' || prior.data.updated_at !== expAt) {
+          throw saveConflictError('version_conflict');
+        }
         var merged = mergeApprovedMedia(prior.data.media_refs, addedMedia);
-        if (merged.length !== prior.data.media_refs.length) row.media_refs = merged;
-        q = sb.from('jsa_documents').update(row).eq('id',id).eq('user_id',uid).eq('updated_at',prior.data.updated_at);
+        if (merged.length !== (Array.isArray(prior.data.media_refs) ? prior.data.media_refs.length : 0)) row.media_refs = merged;
+        q = sb.from('jsa_documents').update(row).eq('id',id).eq('user_id',uid).eq('updated_at',expAt);
       } else {
-        q = sb.from('jsa_documents').update(row).eq('id',id);
+        q = sb.from('jsa_documents').update(row).eq('id',id).eq('user_id',uid).eq('updated_at',expAt);
       }
       ensureStillMine(); ensureMediaDocument();
-      var result = await q.select('*').single();
-      if (addedMedia.length && (!result || result.error || !result.data)) throw new Error('참고 사진 저장 중 충돌 또는 확인 실패. 기존 자료를 변경하지 않았는지 확인 후 다시 시도해 주세요.');
-      return result;
+      var result = await q.select('*');
+      ensureStillMine();
+      if (result && result.error) return { data: null, error: result.error };
+      var data = (result && Array.isArray(result.data)) ? (result.data[0] || null) : ((result && result.data) || null);
+      if (!data) throw saveConflictError('version_conflict');   /* 0행 = 버전 불일치·RLS 차단 → stale 중단 */
+      return { data: data, error: null };
     }
     /* Issue #34 FIX-02 — 같은 저장 키로 이미 기록된 행(응답 유실 뒤 재시도)을 찾았을 때,
        재시도 사이에 고친 편집을 같은 행에 UPDATE 로 반영한다. 이 UPDATE 가 오류를 반환하거나
@@ -5299,10 +5383,13 @@
       if (!sameId) {
         throw recoveredEditError(prev, rec2, new Error('같은 저장 키의 이전 저장본과 문서 번호·개정이 달라 편집을 반영하지 못했습니다.'));
       }
+      var prevAt = (typeof prev.updatedAt === 'string') ? prev.updatedAt : '';
+      if (!prevAt) throw saveConflictError('missing_version');
       var upRes;
       try {
-        upRes = await updateOwnedRow(prev.id,rec2);
+        upRes = await updateOwnedRow(prev.id, rec2, prevAt);
       } catch (e) {
+        if (e && e.kind === 'stale_conflict') throw e;
         throw recoveredEditError(prev, rec2, e);
       }
       if (!stillMine()) throw accountChangedError();
@@ -5319,21 +5406,63 @@
       return upRec;
     }
     if (uid && sb) {
-      /* 같은 저장 키로 이미 저장된 행이 있으면(이전 응답 유실 뒤 재시도) 새로 넣지 않고 그 행을 갱신한다 */
+      /* 같은 저장 키로 이미 저장된 행이 있으면(이전 응답 유실 뒤 재시도) 새로 넣지 않고 그 행을 갱신한다.
+         단, 그 행 내용이 내 직전 시도 지문 그대로일 때만(상관관계 입증) 복구한다 —
+         다른 탭의 편집·승인이 뒤따라 내용이 바뀌었으면 최신 버전을 채택하거나 덮어쓰지 않고 중단한다. */
       if (!(mode === 'update' && rec.id)) {
-        var prev = await recoverSavedByKey(recKey, uid, epoch);
+        var found = await findSavedAttemptByKey(recKey, uid, epoch);
         ensureStillMine();
-        if (prev) {
-          /* 내 이전 시도가 이미 기록됐다(응답 유실) — 새 행을 만들지 않고 그 행에
-             재시도 사이의 편집을 반영한다. 반영 실패는 성공으로 돌려주지 않는다(FIX-02). */
-          return await applyRecoveredEdits(prev, rec);
+        if (found) {
+          if (!found.correlated) throw saveConflictError('version_conflict');
+          return await applyRecoveredEdits(found.rec, rec);
         }
       }
       ensureMediaDocument(); var row = recToRow(Object.assign({},rec,{media:addedMedia}), {omitMedia:mode==='update'&&!!rec.id});
       ensureStillMine();   /* 요청 직전 재확인 — 계정이 바뀐 뒤 새 계정으로 잘못 저장하지 않는다 */
       var res;
       if (mode === 'update' && rec.id) {
-        res = await updateOwnedRow(rec.id,rec);
+        try {
+          res = await updateOwnedRow(rec.id, rec, baseUpdatedAt);
+        } catch (ue) {
+          /* 응답 유실 복구(같은 저장 키) — 직전 UPDATE 가 이미 반영됐는지 내용 지문으로 입증될 때만
+             현재 행의 버전을 채택한다. 다른 탭의 편집·승인이 뒤따랐으면 지문이 달라 채택하지 않는다. */
+          if (!(ue && ue.kind === 'stale_conflict' && ue.reason === 'version_conflict' && baseUpdatedAt && recKey)) throw ue;
+          var curQ = await sb.from('jsa_documents').select('*').eq('id', rec.id).eq('user_id', uid).single();
+          ensureStillMine();
+          var curRow = curQ && !curQ.error ? curQ.data : null;
+          if (!curRow || !isOwnRow(curRow) || String(curRow.id) !== String(rec.id)) throw ue;
+          var curWf = workflowObj(curRow.workflow);
+          var curSave = (curWf && curWf.save && typeof curWf.save === 'object') ? curWf.save : null;
+          if (!(curSave && String(curSave.key) === String(recKey) && verifySaveAttemptSig(curRow))) throw ue;
+          var curAt = (typeof curRow.updated_at === 'string') ? curRow.updated_at : '';
+          if (!curAt) throw saveConflictError('missing_version');
+          var retryRow = recToRow(Object.assign({}, rec, { media: addedMedia }), { omitMedia: true });
+          if (saveFingerprintOf(retryRow) === saveFingerprintOf(curRow)) {
+            /* [R7] 내용 지문(saveFingerprintOf)은 media_refs 를 의도적으로 제외하므로,
+               텍스트는 그대로 두고 썸네일만 새로 승인해 재시도한 경우 지문이 같다.
+               no-op 성공으로 돌려주기 전에 이번 요청의 승인 media_refs 가 현재 행에 '정확히' 이미
+               들어있는지 mergeApprovedMedia 로 검증하고, 새 ref 가 있으면 상관 입증된 현재 버전
+               updated_at CAS 로 append UPDATE 한다. 같은 refId 라도 내용이 다르거나 중복이면
+               fail-closed(stale_conflict/media_conflict) — 성공·캐시 처리하지 않는다. */
+            if (addedMedia.length) {
+              var verifiedMedia;
+              try { verifiedMedia = mergeApprovedMedia(curRow.media_refs, addedMedia); }
+              catch (me) { throw mediaConflictError(); }
+              var curMediaLen = Array.isArray(curRow.media_refs) ? curRow.media_refs.length : 0;
+              if (verifiedMedia.length === curMediaLen) {
+                res = { data: curRow, error: null };   /* 요청한 승인 썸네일이 모두 정확히 이미 저장됨 — 추가 쓰기 0 */
+              } else {
+                try { res = await updateOwnedRow(rec.id, rec, curAt); }
+                catch (me2) { if (me2 && me2.kind === 'media_conflict') throw mediaConflictError(); throw me2; }
+              }
+            } else {
+              res = { data: curRow, error: null };
+            }
+          } else {
+            try { res = await updateOwnedRow(rec.id, rec, curAt); }
+            catch (me3) { if (me3 && me3.kind === 'media_conflict') throw mediaConflictError(); throw me3; }
+          }
+        }
       } else {
         res = await sb.from('jsa_documents').insert(row).select('*').single();
       }
@@ -5347,9 +5476,12 @@
           /* 혹시 내 직전 시도가 이미 들어갔는지 저장 키로 한 번 더 확인.
              23505 회복 분기도 같은 계약 — 찾은 기존 행에 편집을 UPDATE 로 반영하고,
              그 UPDATE 가 실패하면 기존 행을 성공처럼 반환하지 않고 실패를 던진다(FIX-02). */
-          var mine = await recoverSavedByKey(recKey, uid, epoch);
+          var mineFound = await findSavedAttemptByKey(recKey, uid, epoch);
           ensureStillMine();
-          if (mine) return await applyRecoveredEdits(mine, rec);
+          if (mineFound) {
+            if (!mineFound.correlated) throw saveConflictError('version_conflict');
+            return await applyRecoveredEdits(mineFound.rec, rec);
+          }
           err.kind = 'docno_conflict';
         } else {
           err.kind = 'save_failed';
@@ -5507,7 +5639,8 @@
       status: evalOutputBlocked(doc).blocked ? 'draft' : (opts.status || ($('chkReviewed') && $('chkReviewed').checked ? 'reviewed' : 'draft')),
       sourceDocId: (state.reference && state.reference.sourceId) || (state.current && state.current.sourceDocId) || null,
       createdAt: (state.current && state.current.createdAt) || '',
-      updatedAt: '',
+      /* 로드된 원본 행의 정밀 REST 타임스탬프 원문 — 저장 시 updated_at 낙관적 잠금(원자적 비교) 기준으로 쓴다 */
+      updatedAt: (state.current && typeof state.current.updatedAt === 'string') ? state.current.updatedAt : '',
       /* SEC-06 FIX-02 — 분석 근거(basis)와 텍스트 기반 표시를 저장 레코드에 보존한다 */
       basis: normBasis(doc && doc.basis),
       textOnly: !!(state.ai && (state.ai.textOnly || doc && doc.textOnly)),
@@ -6147,6 +6280,26 @@
         /* 계정이 바뀌어 이전 계정 화면의 저장은 중단됐다 — 새 계정의 화면·목록은 그대로 둔다 */
         if (hint) hint.textContent = '계정이 변경되어 이전 계정의 저장을 중단했습니다.';
         toast('계정이 변경되어 저장을 중단했습니다.', 'warn');
+      } else if (kind === 'stale_conflict') {
+        /* 원본 버전 누락 또는 0행(다른 탭의 편집·승인으로 버전 변경·RLS 차단) —
+           DB·캐시를 건드리지 않았고 편집 내용은 화면에 그대로 보존한다. 최신 버전을 몰래 채택하지 않는다. */
+        var missingVer = !!(e && e.reason === 'missing_version');
+        var mediaVer = !!(e && e.reason === 'media_conflict');
+        if (hint) {
+          hint.innerHTML = missingVer
+            ? '<b>저장하지 않았습니다 — 문서의 원본 버전 정보를 확인하지 못했습니다.</b><br>' +
+              '편집 내용은 이 화면에 그대로 보존했습니다. 새로고침(F5) 후 문서 목록에서 최신 문서를 다시 열어 내용을 비교한 뒤 다시 시도해 주세요.'
+            : mediaVer
+              ? '<b>저장하지 않았습니다 — 추가하려는 참고 사진이 이미 저장된 사진과 충돌합니다.</b><br>' +
+                '기존 저장본과 사진은 변경하지 않았습니다. 편집 내용은 이 화면에 그대로 보존했습니다. 새로고침(F5) 후 문서 목록에서 최신 내용을 다시 열어 사진을 확인한 뒤 다시 시도해 주세요.'
+              : '<b>저장하지 않았습니다 — 문서가 그 사이 다른 곳에서 변경되었습니다.</b><br>' +
+                '편집 내용은 이 화면에 그대로 보존했습니다. 새로고침(F5) 후 문서 목록에서 최신 내용을 다시 열어 비교한 뒤 다시 시도해 주세요. 편집을 살리려면 「새 문서로」·「새 개정판」 저장을 이용해 주세요.';
+        }
+        toast(missingVer
+          ? '문서의 원본 버전 정보를 확인하지 못해 저장하지 않았습니다. 새로고침 후 다시 열어 비교해 주세요. (편집 내용 보존)'
+          : mediaVer
+            ? '추가하려는 참고 사진이 이미 저장된 사진과 충돌하여 저장하지 않았습니다. 기존 자료는 변경하지 않았습니다. (편집 내용 보존)'
+            : '문서가 그 사이 변경되어 저장하지 않았습니다. 새로고침 후 최신 내용과 비교한 뒤 다시 시도해 주세요. (편집 내용 보존)', 'warn');
       } else if (kind === 'recover_update_failed') {
         /* 기존 행 회복 뒤 편집 반영 UPDATE 실패 — 이전 저장본과 아직 저장되지 않은 편집을
            분리해 보여 준다. 편집 내용·dirty·saveKey·saveAttempt(키·문서번호·개정)는 그대로 두어
